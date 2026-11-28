@@ -1037,6 +1037,7 @@
         "resolved": "This proposal was already answered differently. Reload the page.",
         "changed": "The proposal changed while you were looking at it: it is now {amount}. Nothing was accepted; review the new amount and decide again.",
         "alreadyResolved": "This proposal is no longer available (it was answered or we withdrew it). We refreshed the card so you can see how it ended up.",
+        "reviewing": "We are reviewing your card. Your proposal is still open; we will let you know as soon as we can close it.",
         "notFound": "We could not find this proposal.",
         "generic": "We could not record your answer. Try again."
       }

@@ -301,7 +301,7 @@ export function SellCartContents({
                             en vez del texto plano del acabado — mismo lenguaje que la teja. */}
                         <FinishMark finish={l.finish} className="translate-y-[1px]" />
                         {isSpanish && <LanguageChip language="es" size="tile" />}
-                        {lineStamp(l) && <StampChip type={lineStamp(l)!.type as StampType} size="tile" />}
+                        {lineStamp(l) && <StampChip type={lineStamp(l)!.type as StampType} size="tile" neutral />}
                         <span aria-hidden>·</span>
                         <span>
                           ×<span className="tabular">{l.quantity}</span>

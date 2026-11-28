@@ -6,7 +6,8 @@
  * recogida («Entregada»). Regla de oro: el front MUESTRA lo que manda el servidor (neto de la baja, texto de las causas
  * como vista previa) y no suma dinero. Anexo §3–§6 de `docs/API_CONTRACT_BUYLIST_FLUJO.md`.
  */
-import { versionErrorText } from './version-errors';
+import { versionErrorCode, versionErrorText } from './version-errors';
+import { receivedPayload, type ReceivedPick } from './ReceivedVersion';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
@@ -118,7 +119,7 @@ export function ReviewItemActions({
           {t('waiting.cancelsNote')}
         </span>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="primary" loading={approving} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
+          <Button size="sm" variant="primary" loading={approving} disabled={approveDisabled} onClick={onApprove} data-testid={`f2-approve-${item.id}`}>
             {t('actions.approveCancels')}
           </Button>
           <Button
@@ -192,12 +193,18 @@ export function RevisePricePanel({
   req,
   item,
   getError,
+  received = null,
+  onVersionNotConfirmed,
   onClose,
   onDone,
 }: {
   req: AdminBuylistDTO;
   item: AdminSellItemDTO;
   getError: (e: unknown) => string;
+  /** §4.7: versión que el staff eligió en el selector de la fila (sin default). `null` y sin `receivedVersionSet` ⇒ no se envía. */
+  received?: ReceivedPick | null;
+  /** 409 `VERSION_NOT_CONFIRMED`: el padre vacía la elección para reabrir el selector. */
+  onVersionNotConfirmed?: () => void;
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
@@ -230,9 +237,13 @@ export function RevisePricePanel({
         revisedPriceCents: cents as number,
         reasonCode,
         ...(note.trim() ? { note: note.trim() } : {}),
+        ...receivedPayload(received),
       }),
     onSuccess: () => onDone(t('sent', { card: item.card.name })),
-    onError: (e) => setError(versionErrorText(e, tVerr, locale) ?? mapReviseError(e, t, offered, locale) ?? getError(e)),
+    onError: (e) => {
+      if (versionErrorCode(e) === 'VERSION_NOT_CONFIRMED') onVersionNotConfirmed?.();
+      setError(versionErrorText(e, tVerr, locale) ?? mapReviseError(e, t, offered, locale) ?? getError(e));
+    },
   });
 
   const noteTrim = note.trim();
@@ -286,7 +297,7 @@ export function RevisePricePanel({
           </Button>
           <Button
             variant="accent"
-            disabled={!lower || !noteOk}
+            disabled={!lower || !noteOk || (item.receivedVersionSet !== true && received == null)}
             loading={send.isPending}
             onClick={() => send.mutate()}
             data-testid={`f2-revise-send-${item.id}`}

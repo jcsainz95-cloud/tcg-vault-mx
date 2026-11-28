@@ -44,6 +44,8 @@ function RevisionCard({
     onError: (e) => {
       if (e instanceof ApiClientError && e.status === 409) {
         setConfirmDecline(false);
+        // §4.7 (2): el staff aún confirma la versión recibida; la propuesta sigue viva y no hay nada que recargar.
+        if (e.code === 'VERSION_NOT_CONFIRMED') return;
         if (e.code === 'REVISION_CHANGED') {
           const cur = (e.details as { currentRevisedPriceCents?: unknown } | undefined)?.currentRevisedPriceCents;
           onConflict(line.id, 'changed', typeof cur === 'number' ? cur : undefined);
@@ -55,7 +57,9 @@ function RevisionCard({
   const errText =
     err instanceof ApiClientError
       ? err.status === 409
-        ? null // lo explica el aviso del padre (sobrevive a la recarga)
+        ? err.code === 'VERSION_NOT_CONFIRMED'
+          ? t('revision.errors.reviewing')
+          : null // lo explica el aviso del padre (sobrevive a la recarga)
         : err.status === 404
           ? t('revision.errors.notFound')
           : t('revision.errors.generic')

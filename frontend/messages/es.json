@@ -1037,6 +1037,7 @@
         "resolved": "Esta propuesta ya se respondió de otra forma. Recarga la página.",
         "changed": "La propuesta cambió mientras la veías: ahora es de {amount}. No se aceptó nada; revisa el monto nuevo y decide de nuevo.",
         "alreadyResolved": "Esta propuesta ya no está disponible (se respondió o la retiramos). Actualizamos la tarjeta para que veas cómo quedó.",
+        "reviewing": "Estamos revisando tu carta. Tu propuesta sigue vigente; te avisamos en cuanto podamos cerrarla.",
         "notFound": "No encontramos esta propuesta.",
         "generic": "No pudimos registrar tu respuesta. Intenta de nuevo."
       }

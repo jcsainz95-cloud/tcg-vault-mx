@@ -367,6 +367,8 @@ describe('F-33 · BRJ-UI-5 = FE-BRJ-4 — `409 CONFLICT {reason: ITEM_FINAL}`', 
     async (_c, itemStatus) => {
       vi.spyOn(api, 'decideBuylistItem').mockRejectedValue(itemFinal(itemStatus));
       await renderStale('convertida_inventario');
+      // §4.7: sin versión confirmada «Ajustar» queda deshabilitado; un toque en «declarado» la confirma.
+      fireEvent.click(screen.getByTestId('m5-item-it-a').querySelector('button[data-lang="en"]')!);
       fireEvent.click(within(screen.getByTestId('m5-item-it-a')).getByRole('button', { name: es.admin.m5.adjust }));
       const dialog = await screen.findByRole('dialog');
       fireEvent.click(within(dialog).getByRole('button', { name: es.admin.m5.adjustConfirm }));

@@ -20,6 +20,9 @@ export interface RevisePriceInput {
   reasonCode: BuylistReviseReasonCode;
   /** 3–500; obligatoria con `other`. */
   note?: string;
+  /** §4.7: versión que el staff confirmó (sin default); `receivedProductId: null` = normal. */
+  receivedLanguage?: 'en' | 'es';
+  receivedProductId?: number | null;
 }
 
 /** `POST /admin/buylist/items/:itemId/revise-price` (staff) ⇒ 200 request DTO; correo C3 al vendedor. */

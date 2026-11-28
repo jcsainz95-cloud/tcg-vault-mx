@@ -1,6 +1,6 @@
 'use client';
 
-import { ReceivedVersionSelector, declaredPick, type ReceivedPick } from './ReceivedVersion';
+import { ReceivedVersionSelector, completePick, receivedPayload, type PartialPick, type ReceivedPick } from './ReceivedVersion';
 import { versionErrorCode, versionErrorText } from './version-errors';
 import { LanguageChip } from '@/components/domain/VersionChip';
 import { useEffect, useRef, useState } from 'react';
@@ -365,7 +365,7 @@ export function M5View() {
   const [adjustPrice, setAdjustPrice] = useState('');
   const [adjustError, setAdjustError] = useState<string | null>(null);
   // §BUYLIST-ES F3 (§4.1): idioma recibido por línea (solo lo que el operador tocó; el resto = declarado) y el aviso de «sin precio».
-  const [receivedPicks, setReceivedPicks] = useState<Record<string, ReceivedPick>>({});
+  const [receivedPicks, setReceivedPicks] = useState<Record<string, PartialPick>>({});
   const [versionIssue, setVersionIssue] = useState<{ itemId: string; text: string } | null>(null);
   const adjustCents = pesosToCents(adjustPrice);
 
@@ -476,19 +476,14 @@ export function M5View() {
       // El rechazo (siempre con `reasonCode`) vive en `RejectPanel` (§BUYLIST-FLUJO F2b), no aquí.
       decision: 'approve' | 'adjust';
       approvedPriceCents?: number;
-      /** §BUYLIST-ES F3 (§4.1): idioma recibido que vio el operador (default = declarado). Solo con `approve`. */
+      /** §BUYLIST-ES F3 (§4.1): versión recibida que eligió el operador (sin default, §4.7). Con `approve` y `adjust`. */
       received?: ReceivedPick;
     }) =>
       decideBuylistItem(vars.itemId, {
         decision: vars.decision,
         approvedPriceCents: vars.approvedPriceCents,
-        ...(vars.received
-          ? {
-              receivedLanguage: vars.received.language,
-              // F4: solo si la carta tiene liga que elegir (`undefined` = no aplica; `null` = normal).
-              ...(vars.received.productId !== undefined ? { receivedProductId: vars.received.productId } : {}),
-            }
-          : {}),
+        // F4: `receivedProductId` solo si la carta tiene liga que elegir (`undefined` = no aplica; `null` = normal).
+        ...receivedPayload(vars.received),
       }),
     onSuccess: (d, vars) => {
       if (vars.decision === 'adjust') closeAdjust();
@@ -1684,8 +1679,8 @@ export function M5View() {
                         {canDecide && decidable && !notBought && (
                           <>
                             {/* §BUYLIST-FLUJO F2 (diseño A): Aprobar al pactado · Bajar precio · No aceptar · No llegó, en la fila. */}
-                            {/* §BUYLIST-ES F3 (§4.1): «Idioma recibido» por línea; default = declarado, un toque para cambiarlo. */}
-                            {it.revision?.state !== 'pending' && it.itemStatus !== 'aprobada' && it.receivedVersionSet !== true && (
+                            {/* §BUYLIST-ES F3 (§4.1): «Idioma recibido» por línea, SIN default (§4.7); también con baja viva (B1). */}
+                            {it.itemStatus !== 'aprobada' && it.receivedVersionSet !== true && (
                               <ReceivedVersionSelector
                                 item={it}
                                 pick={receivedPicks[it.id] ?? null}
@@ -1702,18 +1697,23 @@ export function M5View() {
                               onPanel={setReviewPanel}
                               approving={decisionPending && decisionMutation.variables?.decision === 'approve'}
                               // BES-1: hay que confirmar lo recibido (un toque, aunque coincida con lo declarado) antes de aprobar.
-                              approveDisabled={it.receivedVersionSet !== true && it.revision?.state !== 'pending' && !receivedPicks[it.id]}
+                              approveDisabled={it.receivedVersionSet !== true && !completePick(it, receivedPicks[it.id])}
                               onApprove={() =>
                                 decisionMutation.mutate({
                                   requestId: req.id,
                                   itemId: it.id,
                                   decision: 'approve',
-                                  received: it.receivedVersionSet === true ? undefined : receivedPicks[it.id],
+                                  received: it.receivedVersionSet === true ? undefined : (completePick(it, receivedPicks[it.id]) ?? undefined),
                                 })
                               }
                             />
                             {canAdjust && it.revision?.state !== 'pending' && (
-                              <Button size="sm" variant="ghost" onClick={() => openAdjust(req.id, it)}>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                disabled={it.receivedVersionSet !== true && !completePick(it, receivedPicks[it.id])}
+                                onClick={() => openAdjust(req.id, it)}
+                              >
                                 {t('adjust')}
                               </Button>
                             )}
@@ -1762,6 +1762,14 @@ export function M5View() {
                         req={req}
                         item={it}
                         getError={getError}
+                        received={it.receivedVersionSet === true ? null : completePick(it, receivedPicks[it.id])}
+                        onVersionNotConfirmed={() =>
+                          setReceivedPicks((p) => {
+                            const { [it.id]: _gone, ...rest } = p;
+                            void _gone;
+                            return rest;
+                          })
+                        }
                         onClose={() => setReviewPanel(null)}
                         onDone={(msg) => {
                           setReviewPanel(null);
@@ -2142,7 +2150,7 @@ export function M5View() {
               {tc('cancel')}
             </Button>
             <Button
-              disabled={adjustCents == null}
+              disabled={adjustCents == null || (adjustTarget != null && adjustTarget.item.receivedVersionSet !== true && !completePick(adjustTarget.item, receivedPicks[adjustTarget.item.id]))}
               loading={decisionMutation.isPending && decisionMutation.variables?.decision === 'adjust'}
               onClick={() =>
                 adjustTarget &&
@@ -2152,6 +2160,7 @@ export function M5View() {
                   itemId: adjustTarget.item.id,
                   decision: 'adjust',
                   approvedPriceCents: adjustCents,
+                  received: adjustTarget.item.receivedVersionSet === true ? undefined : (completePick(adjustTarget.item, receivedPicks[adjustTarget.item.id]) ?? undefined),
                 })
               }
             >

@@ -483,7 +483,7 @@ function Detail({
                   <span className="mt-1 flex flex-wrap gap-1">
                     {line.language === 'es' && <LanguageChip language="es" size="tile" />}
                     {/* §BUYLIST-ES F4: chip de liga (el servidor manda `stamp` en la línea declarada de liga). */}
-                    {line.stamp && <StampChip type={line.stamp.type as StampType} size="tile" />}
+                    {line.stamp && <StampChip type={line.stamp.type as StampType} size="tile" neutral />}
                   </span>
                 )}
               </span>

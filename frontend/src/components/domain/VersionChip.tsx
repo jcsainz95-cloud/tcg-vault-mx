@@ -39,9 +39,12 @@ export function StampChip({
   type,
   size = 'tile',
   onInk = false,
+  neutral = false,
   className,
 }: {
   type: StampType;
+  /** M4 (§BUYLIST-ES §5): en la compra de cartas («De liga» del cotizador, carrito y solicitud) el chip es NEUTRO como «Español»: contorno tinta, sin rojo de alerta. */
+  neutral?: boolean;
   size?: VersionChipSize;
   /** Dentro de una burbuja elegida (fondo tinta): contorno y texto papel (rojo sobre tinta 2.5:1 no vale, IDS-UX.8). */
   onInk?: boolean;
@@ -55,7 +58,7 @@ export function StampChip({
         BASE,
         SIZE[size],
         'border-[1.5px] bg-transparent',
-        onInk ? 'border-primary-fg text-primary-fg' : 'border-accent text-accent',
+        onInk ? 'border-primary-fg text-primary-fg' : neutral ? 'border-text text-text' : 'border-accent text-accent',
         className,
       )}
     >

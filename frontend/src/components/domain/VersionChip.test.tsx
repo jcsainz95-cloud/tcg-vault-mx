@@ -163,3 +163,13 @@ describe('IDS-F6 · catálogo de textos `version`', () => {
     }
   });
 });
+
+describe('M4 · chip «De liga» neutro en compra', () => {
+  it('con `neutral` el chip no usa el rojo de alerta (contorno y texto tinta)', () => {
+    const { container } = renderWithIntl(<StampChip type="prize_pack" neutral />);
+    const chip = container.querySelector('[data-version-chip="stamp"]')!;
+    expect(chip.className).toContain('text-text');
+    expect(chip.className).not.toContain('text-accent');
+    expect(chip.className).not.toContain('border-accent');
+  });
+});

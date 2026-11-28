@@ -3,14 +3,14 @@ import { useState } from 'react';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithIntl } from '@/test/render';
 import type { AdminSellItemDTO } from '@/types/contract';
-import { ReceivedVersionSelector, declaredPick, stampChoices, type ReceivedPick } from './ReceivedVersion';
+import { ReceivedVersionSelector, declaredPick, stampChoices, type PartialPick } from './ReceivedVersion';
 
 const PP = { productId: 648703, type: 'prize_pack', label: 'Prize Pack' };
 const item = (o: Partial<AdminSellItemDTO> = {}): AdminSellItemDTO =>
   ({ id: 'i1', card: { id: 'c', name: 'Pikachu ex' }, productType: 'raw', finish: 'holofoil', itemStatus: 'recibida', ...o }) as AdminSellItemDTO;
 
-function Host({ it, onPick }: { it: AdminSellItemDTO; onPick: (p: ReceivedPick) => void }) {
-  const [pick, setPick] = useState<ReceivedPick>(declaredPick(it));
+function Host({ it, onPick }: { it: AdminSellItemDTO; onPick: (p: PartialPick) => void }) {
+  const [pick, setPick] = useState<PartialPick>(declaredPick(it));
   return (
     <ReceivedVersionSelector
       item={it}

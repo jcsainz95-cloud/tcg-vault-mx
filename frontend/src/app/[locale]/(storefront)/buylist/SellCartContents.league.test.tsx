@@ -102,6 +102,7 @@ describe('SellCartContents · liga (BUYLIST-ES F4)', () => {
     expect(within(line).getByText('MX$4,000.00')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Prize Pack/ })).toHaveAttribute('aria-pressed', 'true');
     expect(document.querySelector('[data-version-chip="stamp"]')).toHaveTextContent('De liga');
+    expect(document.querySelector('[data-version-chip="stamp"]')!.className).not.toContain('text-accent'); // M4: neutro
     // idioma: la ficha de idioma ahora ofrece las cifras de la LIGA
     const es = screen.getByTestId('language-segment').querySelector('button[data-lang="es"]')!;
     expect(es).toHaveTextContent('MX$3,400.00');

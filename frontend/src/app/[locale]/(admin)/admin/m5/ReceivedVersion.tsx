@@ -5,8 +5,8 @@ import type { AdminSellItemDTO, BuylistStampDTO, CardLanguage } from '@/types/co
 import { cn } from '@/lib/cn';
 
 /**
- * §BUYLIST-ES F3 (§4.1) · «Idioma recibido: Inglés | Español» por línea, en la mesa de recepción. Default = lo declarado; si
- * coincide no hay nada que capturar. Un toque, objetivo táctil ≥ 44 px, foco visible, radios 0. ⛔ No calcula dinero: solo
+ * §BUYLIST-ES F3 (§4.1) · «Idioma recibido: Inglés | Español» por línea, en la mesa de recepción. SIN default (M3, §4.7): arranca vacío y aprobar/ajustar/bajar
+ * quedan deshabilitados hasta que el staff toque una opción (tocar «declarado» cuenta). Un toque, objetivo táctil ≥ 44 px, foco visible, radios 0. ⛔ No calcula dinero: solo
  * elige qué versión se manda a `PATCH …/decision` (`receivedLanguage`); el servidor decide si baja, sube o paga igual.
  */
 export interface ReceivedPick {
@@ -26,6 +26,22 @@ export function stampChoices(item: Pick<AdminSellItemDTO, 'versions' | 'versionO
   return [...out.values()];
 }
 
+/** Lo tocado hasta ahora: en una carta con liga son DOS dimensiones y ninguna se rellena sola (BES-1). */
+export type PartialPick = { language?: CardLanguage; productId?: number | null };
+
+/** La elección completa (idioma y, si hay liga que elegir, versión) o `null`: mientras sea `null` nada se aprueba ni se baja. */
+export function completePick(item: Pick<AdminSellItemDTO, 'versions' | 'versionOptions' | 'stamp'>, p: PartialPick | null | undefined): ReceivedPick | null {
+  if (!p || p.language === undefined) return null;
+  if (stampChoices(item).length > 0) return p.productId === undefined ? null : { language: p.language, productId: p.productId };
+  return { language: p.language };
+}
+
+/** Campos que viajan al servidor (`decision`, `revise-price`): `productId` solo si la carta tiene liga que elegir. */
+export function receivedPayload(pick: ReceivedPick | null | undefined): { receivedLanguage?: CardLanguage; receivedProductId?: number | null } {
+  if (!pick) return {};
+  return { receivedLanguage: pick.language, ...(pick.productId !== undefined ? { receivedProductId: pick.productId } : {}) };
+}
+
 export function declaredPick(item: Pick<AdminSellItemDTO, 'language' | 'stamp' | 'versions' | 'versionOptions'>): ReceivedPick {
   return {
     language: item.language === 'es' ? 'es' : 'en',
@@ -41,8 +57,8 @@ export function ReceivedVersionSelector({
 }: {
   item: AdminSellItemDTO;
   /** `null` = el operador AÚN no confirmó lo recibido (BES-1): ningún botón marcado y aprobar queda bloqueado. */
-  pick: ReceivedPick | null;
-  onChange: (next: ReceivedPick) => void;
+  pick: PartialPick | null;
+  onChange: (next: PartialPick) => void;
   disabled?: boolean;
 }) {
   const t = useTranslations('admin.m5.flow.f2.version');
@@ -54,8 +70,9 @@ export function ReceivedVersionSelector({
     { productId: null, label: tn('normal') },
     ...stamps.map((o) => ({ productId: o.productId, label: o.label || tn('league') })),
   ];
-  const cur = pick ?? declared;
-  const differs = pick != null && (pick.language !== declared.language || (pick.productId ?? null) !== (declared.productId ?? null));
+  const cur: PartialPick = pick ?? {};
+  const done = completePick(item, pick);
+  const differs = done != null && (done.language !== declared.language || (done.productId ?? null) !== (declared.productId ?? null));
   const nameOf = (lang: CardLanguage, productId: number | null | undefined) =>
     stamps.length > 0
       ? `${t(lang)} · ${productId == null ? tn('normal') : (stamps.find((s) => s.productId === productId)?.label ?? tn('league'))}`
@@ -95,7 +112,7 @@ export function ReceivedVersionSelector({
           <span className="eyebrow mt-1">{t('versionLabel')}</span>
           <div role="group" aria-label={t('versionGroup', { card: item.card.name })} className="flex w-full max-w-[420px] flex-wrap">
             {stampOpts.map((o, i) => {
-              const selected = pick != null && (pick.productId ?? null) === o.productId;
+              const selected = pick != null && pick.productId !== undefined && pick.productId === o.productId;
               return (
                 <button
                   key={o.productId ?? 'normal'}
@@ -120,7 +137,7 @@ export function ReceivedVersionSelector({
           </div>
         </>
       )}
-      {pick == null && (
+      {done == null && (
         <span className="text-xs leading-[1.5] text-accent" data-testid={`received-version-confirm-${item.id}`}>
           {t('confirmHint')}
         </span>
