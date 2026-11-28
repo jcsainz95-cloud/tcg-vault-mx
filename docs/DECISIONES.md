@@ -859,6 +859,8 @@ La oferta de liga parte del mercado de SU producto de liga y pasa por el mismo c
 `curveBp` informativo derivado del dinero (tolerancia ≤ 1 centavo, nunca recalcula monto) + `curveOfferCents` + `cap{reason,cents}`; override sí recibe castigo ES; mesa ES muestra % real de curva más «−15 % idioma»; desglose y mesa leen solo `offerBreakdown` congelado; se elimina `esOnlyPending`. Dinero cobrado intacto.
 ### Medición backend b1f75ddf (2026-11-28, arquitecto)
 Tolerancia de `curveBp` pasa a ≤ 2 centavos hasta MX$2,000 (medido: 53/1738 con 2 c, solo tramo MX$100–500); sin más resolución, el «≈» ya lo cubre. `cap.reason:'floor'` ratificado también para el recorte `min(…, ref)`; no hay otro valor.
+### Gate combinado F3+F4 sobre 34cb0e35 (2026-11-28, arquitecto; contrato §4.7, §9.2, §6.15)
+Versión recibida obligatoria en TODO camino (`revise-price`, aceptación de baja del vendedor, `convertToInventory`): 409 `VERSION_NOT_CONFIRMED`, todo o nada. El selector de la mesa NO tiene default (reemplaza «default = declarado» del punto 4) y Aprobar queda deshabilitado hasta tocar. Aprobación + versión en una transacción (si falla por tope/AML no queda versión escrita). Piso de compra = información de negocio (orquestador): `/quote` y `/quote/batch` anónimos también omiten `curveOfferCents`/`cap.cents`. `receivedProductId:null` en promo/deck_exclusive = la versión declarada. `receivedProductId` fuera de int32 ⇒ 400; `receive` con `items[]` atómico. Chip «De liga» neutro.
 ### Defaults de lo demás (se avisan, no se preguntan)
 Si llega inglés cuando se declaró español (o liga cuando se declaró normal) se paga la versión recibida. Sin bounty en español ni en liga. Promo/deck_exclusive/Pattern/graduada no elegibles para ES ni liga.
 
