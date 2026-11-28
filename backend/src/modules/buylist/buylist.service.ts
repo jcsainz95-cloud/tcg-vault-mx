@@ -542,7 +542,7 @@ const REJECTION_CODE_DEFAULT_REASON = {
   revision_expired: 'El vendedor no respondió a la propuesta de precio en 7 días',
 } as const;
 
-const redactedItemMoney = { quotedPriceCents: null, approvedPriceCents: null, offeredPriceCents: null, marketMxnCents: null, breakdown: null } as const;
+const redactedItemMoney = { quotedPriceCents: null, approvedPriceCents: null, offeredPriceCents: null, marketMxnCents: null, breakdown: null, receivedBreakdown: null } as const;
 
 function isMoneyRedactedClosure(r: { status: SellRequestStatus } & SellRequestCycleRow): boolean {
   return r.status === 'expirada' && r.expiredReason != null && MONEY_REDACTED_EXPIRY.includes(r.expiredReason);
@@ -738,7 +738,7 @@ export interface BuylistQuotePayload {
   language: CardLanguage;
   offers: { en: number | null; es: number | null };
   versions: BuyVersionOffer[];
-  breakdown: BuyBreakdown | null;
+  breakdown: ClientBuyBreakdown | null;
   spanishEligible: boolean;
   /** Fichas de liga de la carta+acabado (catálogo `CardProduct stamped`; vacío si no hay o el dial de liga está apagado). */
   stampOptions: { productId: number; type: string; label: string | null }[];
@@ -2124,7 +2124,8 @@ export class BuylistService implements OnModuleInit {
       offers: line.offers,
       // ⛔ `marketCents` (la referencia por versión) es del congelado interno (`versionMarkets`): no viaja en el DTO público.
       versions: line.versions.map(({ marketCents: _m, ...v }) => v),
-      breakdown: line.breakdown,
+      // BES-4b (§9.2): el público anónimo NUNCA ve el piso de compra: mismo serializador de cliente que la solicitud (sin `curveOfferCents` ni `cap.cents`).
+      breakdown: line.breakdown ? BuylistService.clientBreakdown(line.breakdown) : null,
       spanishEligible: line.spanishEligible,
       stampOptions: line.stampOptions,
     };
@@ -7386,7 +7387,8 @@ export class BuylistService implements OnModuleInit {
         plans.push(await this.planReceivedVersion(byId.get(v.itemId) as VersionItemRow, req0, v));
       }
     }
-    let row = await this.prisma.$transaction(async (tx) => {
+    const written: { plan: VersionPlan; w: { applied: boolean; revised: boolean; now: Date } }[] = [];
+    const row = await this.prisma.$transaction(async (tx) => {
       // v1.68 · §M5-S: el `where` exige el PASO CORRECTO (`en_transito`) o el destino (idempotente).
       const guard = await tx.sellRequest.updateMany({
         where: { id, ...this.stepWhere('receive') },
@@ -7399,6 +7401,9 @@ export class BuylistService implements OnModuleInit {
         where: { sellRequestId: id, itemStatus: { in: ['cotizada', 'precio_pendiente'] } },
         data: { itemStatus: 'recibida' },
       });
+      // BES-8: la versión recibida de TODAS las líneas va en la MISMA transacción que la transición: si una falla (409/422/CAS) no se escribe NINGUNA
+      // (ni la transición ni las versiones previas).
+      for (const plan of plans) written.push({ plan, w: await this.writeReceivedVersion(tx, plan) });
       // PROJECTION-EXEMPT: fila cruda DENTRO de la tx; se proyecta abajo con la lista blanca admin.
       // `updateMany` no devuelve filas ⇒ la relectura es la única forma de responder lo ya escrito.
       return tx.sellRequest.findUnique(
@@ -7406,11 +7411,7 @@ export class BuylistService implements OnModuleInit {
       );
     });
     if (!row) throw BusinessException.notFound();
-    if (plans.length > 0) {
-      for (const plan of plans) await this.persistReceivedVersion(plan);
-      row = await this.prisma.sellRequest.findUnique({ where: { id }, include: ADMIN_DTO_INCLUDE });
-      if (!row) throw BusinessException.notFound();
-    }
+    for (const { plan, w } of written) await this.mailReceivedVersion(plan, w, null); // best-effort, post-commit
     // ⭐ `AV-8` (§R.3, pregunta 75) — ACUSE DE RECIBIDO, post-commit y best-effort. **Sin sello**: la
     // «una sola vez» ya la da el motor (`stepWhere('receive')` + `count === 1` + `sealOnceTx`), así
     // que una repetición idempotente **no transiciona** y no llega hasta aquí.
@@ -8417,24 +8418,42 @@ export class BuylistService implements OnModuleInit {
 
     // ------- §BUYLIST-ES F3 §4.1: la versión recibida se decide ANTES del veredicto (CAS, una vez). Una baja `version_mismatch` es la decisión: la línea
     // queda a la espera del «sí» del vendedor y NO se aprueba ni ajusta en la misma llamada. -------
+    // M5 (§4.7 cierre 4): salvo la baja (que ES la decisión y se escribe sola, atómica), la versión recibida NO se escribe aquí: se escribe DENTRO de la
+    // misma transacción que la aprobación (más abajo). Si el tope, el AML o el CAS fallan después, no queda versión escrita.
+    let pendingVersion: VersionPlan | null = null;
     if (decision !== 'reject' && received && (received.receivedLanguage !== undefined || received.receivedProductId !== undefined)) {
       const full = await this.loadVersionItem(itemId);
       const plan = await this.planReceivedVersion(full, { offerSentAt: item.sellRequest.offerSentAt }, received);
-      const done = await this.persistReceivedVersion(plan, { user: item.sellRequest.user });
-      if (done.revised) {
-        const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
-        if (!updated) throw BusinessException.notFound();
-        return toAdminSellItemRow(updated);
+      // La versión ya decidida manda ANTES que cualquier otra regla (misma respuesta que da la escritura con CAS): otra versión ⇒ 409 `VERSION_ALREADY_SET`;
+      // la misma ⇒ idempotente (no hay nada que escribir).
+      if (full.receivedVersionSet) {
+        if (full.receivedLanguage !== plan.receivedLanguage || (full.receivedCardProductId ?? null) !== plan.receivedCardProductId) {
+          throw BusinessException.conflict('VERSION_ALREADY_SET', 'The received version of this card was already decided', {
+            itemId,
+            receivedLanguage: full.receivedLanguage,
+            receivedProductId: full.receivedCardProductId ?? null,
+          });
+        }
+      } else if (BuylistService.versionWouldRevise(plan)) {
+        const done = await this.persistReceivedVersion(plan, { user: item.sellRequest.user });
+        if (done.revised) {
+          const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
+          if (!updated) throw BusinessException.notFound();
+          return toAdminSellItemRow(updated);
+        }
+      } else {
+        pendingVersion = plan;
       }
-      Object.assign(item, { receivedVersionSet: true, receivedBreakdown: plan.breakdown ?? null, receivedLanguage: plan.receivedLanguage, receivedCardProductId: plan.receivedCardProductId });
+      if (!full.receivedVersionSet) {
+        Object.assign(item, { receivedVersionSet: true, receivedBreakdown: plan.breakdown ?? null, receivedLanguage: plan.receivedLanguage, receivedCardProductId: plan.receivedCardProductId });
+      }
     }
     // §4.7 (BES-1) — VERSIÓN CONFIRMADA OBLIGATORIA, la garantiza el servidor (la UI manda lo recibido, pero no nos fiamos): con el dial del español
     // encendido, o si la línea es ES o de liga, aprobar/ajustar exige `receivedVersionSet` (o lo recibido en ESTA llamada, ya persistido arriba). Si no ⇒ 409
     // `VERSION_NOT_CONFIRMED` y NO se escribió nada (este chequeo va antes de cualquier escritura de la decisión). Dial apagado + EN normal: no se exige.
     if (decision !== 'reject' && !item.receivedVersionSet) {
-      const isEsOrLeague = item.language === 'es' || BuylistService.declaredKeyOf(item) !== item.language;
-      if (isEsOrLeague || (await this.loadSpanishConfig()).enabled) {
-        throw BusinessException.conflict('VERSION_NOT_CONFIRMED', 'The received language/version of this card must be confirmed before approving it', { itemId });
+      if (await this.versionRequired(item)) {
+        throw BuylistService.versionNotConfirmed([itemId]);
       }
     }
     // BES-1 / §9: una baja viva `version_mismatch` NO se retira aprobando al pactado (pagaría la versión declarada por lo que llegó como otra).
@@ -8588,7 +8607,10 @@ export class BuylistService implements OnModuleInit {
     // suelto**: sobre una solicitud cerrada dejaba el plazo de 7 días puesto aunque la decisión no
     // prosperara. *Una precondición y su efecto son una operación del motor, no dos pasos que una
     // carrera pueda separar.*
+    const vw: { w: { applied: boolean; revised: boolean; now: Date } | null } = { w: null };
     const updated = await this.prisma.$transaction(async (tx) => {
+      // M5: la versión recibida y la aprobación van en UNA transacción (un 409/422 de la versión o del CAS de abajo deshace las dos).
+      vw.w = pendingVersion ? await this.writeReceivedVersion(tx, pendingVersion) : null;
       const guard = await tx.sellRequestItem.updateMany({
         where: {
           id: itemId,
@@ -8622,6 +8644,7 @@ export class BuylistService implements OnModuleInit {
       return tx.sellRequestItem.findUnique({ where: { id: itemId } });
     });
     if (!updated) throw BusinessException.notFound();
+    if (pendingVersion && vw.w) await this.mailReceivedVersion(pendingVersion, vw.w, item.sellRequest.user);
     // RB-6 / SEC-D3: deriva y persiste `approvedTotalCents` server-side desde los montos aprobados
     // por ítem, en el punto donde esos montos cambian. Lo lee el P&L / la tarjeta "buylist del periodo".
     await this.recomputeApprovedTotal(item.sellRequestId);
@@ -9346,6 +9369,11 @@ export class BuylistService implements OnModuleInit {
         { itemStatus: item.itemStatus },
       );
     }
+    // B1/BES-1 (§4.7 cierre 3): nunca se da de alta con el idioma declarado por defecto. Línea ES/liga (o dial del español encendido) sin versión recibida
+    // confirmada ⇒ 409 `VERSION_NOT_CONFIRMED` con `details.itemIds`, ANTES de cualquier escritura (0 piezas, 0 movimientos, ni folio).
+    if (!item.receivedVersionSet && (await this.versionRequired(item))) {
+      throw BuylistService.versionNotConfirmed([itemId]);
+    }
     // SEC-A3: el pre-check por sí solo sufre TOCTOU (dos llamadas concurrentes ven
     // `inventoryItemId=null`). La guardia real es el índice único en
     // `InventoryItem.sourceSellRequestItemId`: la creación concurrente colisiona (P2002)
@@ -9572,7 +9600,9 @@ export class BuylistService implements OnModuleInit {
     const declaredKey = BuylistService.declaredKeyOf(item);
     const declaredIsStamp = declaredKey !== declaredLang;
     const recvLang: CardLanguage = input.receivedLanguage ?? declaredLang;
-    const recvPid = input.receivedProductId === undefined ? declaredPid : input.receivedProductId;
+    // I1: en una línea de producto separado que NO es liga (promo/deck_exclusive: su `cardProductId` no es una versión congelada) `receivedProductId:null` es
+    // «la versión declarada», no «normal»; solo con liga o carta normal `null` = normal (§4.6).
+    const recvPid = input.receivedProductId === undefined || (input.receivedProductId === null && declaredPid != null && !declaredIsStamp) ? declaredPid : input.receivedProductId;
     const receivedKey = recvPid == null ? recvLang : declaredPid === recvPid && !declaredIsStamp ? recvLang : `${recvLang}.${recvPid}`;
     const base = {
       item,
@@ -9631,6 +9661,20 @@ export class BuylistService implements OnModuleInit {
     return decide(cap != null ? Math.min(es.offerCents, cap) : es.offerCents, ref, cfg.penaltyPct);
   }
 
+  /**
+   * §4.7 / cierre B1 — ¿esta línea EXIGE versión recibida confirmada para aprobar, dar de alta o repreciar? Sí con el dial del español encendido o si la
+   * línea es ES o de liga. Dial apagado + EN normal: no se exige (conducta de antes). Lo mide el servidor, no la UI.
+   */
+  private async versionRequired(item: { language: CardLanguage; cardProductId: number | null; versionOffers: Prisma.JsonValue | null }): Promise<boolean> {
+    if (item.language === 'es' || BuylistService.declaredKeyOf(item) !== item.language) return true;
+    return (await this.loadSpanishConfig()).enabled;
+  }
+
+  /** 409 `VERSION_NOT_CONFIRMED` todo o nada (`details.itemIds`): ninguna escritura la precede. */
+  private static versionNotConfirmed(itemIds: string[], message = 'The received language/version of this card must be confirmed first'): BusinessException {
+    return BusinessException.conflict('VERSION_NOT_CONFIRMED', message, { itemId: itemIds[0], itemIds });
+  }
+
   private async loadVersionItem(itemId: string): Promise<VersionItemRow> {
     const row = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId }, include: { card: true } });
     if (!row) throw BusinessException.notFound();
@@ -9647,6 +9691,37 @@ export class BuylistService implements OnModuleInit {
     plan: VersionPlan,
     opts: { suppressRevision?: boolean; locale?: string | null; user?: { email: string | null; name: string; locale: string | null } | null } = {},
   ): Promise<{ applied: boolean; revised: boolean }> {
+    const w = await this.writeReceivedVersion(this.prisma, plan, opts);
+    await this.mailReceivedVersion(plan, w, opts.user ?? null);
+    return { applied: w.applied, revised: w.revised };
+  }
+
+  /** ¿Esta decisión de versión abriría la baja F2c `version_mismatch` (la propia decisión)? Misma condición que `writeReceivedVersion`. */
+  private static versionWouldRevise(plan: VersionPlan, opts: { suppressRevision?: boolean } = {}): boolean {
+    const { item } = plan;
+    return plan.kind === 'lower' && plan.inCycle && !opts.suppressRevision && !hasLivePendingRevision(item) && item.revisionState == null && item.offerDecision === 'buy' && plan.targetCents != null;
+  }
+
+  /** Correos de la decisión de versión (best-effort, SIEMPRE post-commit): baja ⇒ C3 con `version_mismatch`; alza ⇒ «te pagamos MX$X». */
+  private async mailReceivedVersion(
+    plan: VersionPlan,
+    w: { applied: boolean; revised: boolean; now: Date },
+    user: { email: string | null; name: string; locale: string | null } | null,
+  ): Promise<void> {
+    if (w.applied && (w.revised || (plan.kind === 'higher' && plan.breakdown?.finalOfferCents != null))) {
+      await this.sendVersionMail(plan, w.revised, w.now, user);
+    }
+  }
+
+  /**
+   * Escritura de la versión recibida SIN correo, sobre el cliente que se le pase (`this.prisma` o una `tx`): así la recepción, la aprobación y la baja por
+   * condición escriben versión + efecto en UNA transacción (§4.7 M5, BES-8). Lanza 409/422 si no puede; dentro de una `tx` eso la deshace entera.
+   */
+  private async writeReceivedVersion(
+    db: Pick<Prisma.TransactionClient, 'sellRequestItem'>,
+    plan: VersionPlan,
+    opts: { suppressRevision?: boolean } = {},
+  ): Promise<{ applied: boolean; revised: boolean; now: Date }> {
     const { item } = plan;
     const target = plan.targetCents;
     const live = hasLivePendingRevision(item);
@@ -9658,7 +9733,7 @@ export class BuylistService implements OnModuleInit {
         capCents: target,
       });
     }
-    const revise = plan.kind === 'lower' && plan.inCycle && !opts.suppressRevision && !live && item.revisionState == null && item.offerDecision === 'buy' && target != null;
+    const revise = BuylistService.versionWouldRevise(plan, opts);
     const now = new Date();
     const data: Prisma.SellRequestItemUncheckedUpdateManyInput = {
       receivedVersionSet: true,
@@ -9692,15 +9767,15 @@ export class BuylistService implements OnModuleInit {
         sellRequest: { status: { in: ['recibida', 'verificacion'] }, closedAt: null, offerSentAt: { not: null } },
       };
     }
-    const written = await this.prisma.sellRequestItem.updateMany({ where, data });
+    const written = await db.sellRequestItem.updateMany({ where, data });
     if (written.count !== 1) {
-      const fresh = await this.prisma.sellRequestItem.findUnique({
+      const fresh = await db.sellRequestItem.findUnique({
         where: { id: item.id },
         select: { receivedVersionSet: true, receivedLanguage: true, receivedCardProductId: true, itemStatus: true },
       });
       if (fresh?.receivedVersionSet) {
         if (fresh.receivedLanguage === plan.receivedLanguage && (fresh.receivedCardProductId ?? null) === plan.receivedCardProductId) {
-          return { applied: false, revised: false }; // idempotente: ya se decidió (otra recepción ganó la carrera con lo mismo)
+          return { applied: false, revised: false, now }; // idempotente: ya se decidió (otra recepción ganó la carrera con lo mismo)
         }
         throw BusinessException.conflict('VERSION_ALREADY_SET', 'The received version of this card was already decided', {
           itemId: item.id,
@@ -9713,11 +9788,7 @@ export class BuylistService implements OnModuleInit {
       }
       throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', { itemId: item.id, reason: 'CONCURRENT_UPDATE' });
     }
-    // Correos (best-effort, post-commit): baja ⇒ C3 con `version_mismatch`; alta ⇒ «te pagamos MX$X».
-    if (revise || (plan.kind === 'higher' && plan.breakdown?.finalOfferCents != null)) {
-      await this.sendVersionMail(plan, revise, now, opts.user ?? null);
-    }
-    return { applied: true, revised: revise };
+    return { applied: true, revised: revise, now };
   }
 
   private async sendVersionMail(plan: VersionPlan, lower: boolean, proposedAt: Date, user: { email: string | null; name: string; locale: string | null } | null): Promise<void> {
@@ -9892,51 +9963,60 @@ export class BuylistService implements OnModuleInit {
       );
     }
     const { item, req, revised } = await this.loadRevisableItem(itemId, dto.revisedPriceCents);
+    // B1/BES-1: una baja por condición NUNCA se emite sin versión confirmada (en la llamada o ya escrita). 0 escrituras.
+    if (dto.receivedLanguage === undefined && dto.receivedProductId === undefined && !item.receivedVersionSet && (await this.versionRequired(item))) {
+      throw BuylistService.versionNotConfirmed([itemId]);
+    }
     if (hasLivePendingRevision(item) && item.revisedPriceCents === revised) {
       return this.adminGet(item.sellRequestId, actor); // idempotente: ni escritura ni correo nuevo.
     }
     // §BUYLIST-ES F3 §4.1 punto 4: condición Y versión distintas ⇒ manda `condition_mismatch` (una causa por acto) y el monto revisado se topa en lo que vale
     // lo recibido (422 `OVER_VERSION_CAP`). Se guarda lo recibido sin abrir otra baja.
+    let pendingVersion: VersionPlan | null = null;
     if (dto.receivedLanguage !== undefined || dto.receivedProductId !== undefined) {
       const full = await this.loadVersionItem(itemId);
       const plan = await this.planReceivedVersion(full, { offerSentAt: req.offerSentAt }, dto);
       BuylistService.assertWithinReceivedVersion(revised, plan.breakdown?.finalOfferCents ?? null, itemId);
-      await this.persistReceivedVersion(plan, { suppressRevision: true });
+      pendingVersion = plan;
     } else {
       BuylistService.assertWithinReceivedVersion(revised, BuylistService.receivedPayCentsOf(item), itemId);
     }
     const now = new Date();
-    const written = await this.prisma.sellRequestItem.updateMany({
-      where: {
-        id: itemId,
-        offerDecision: 'buy',
-        offeredPriceCents: { gt: revised },
-        itemStatus: { in: BuylistService.REVISABLE_ITEM_STATUSES },
-        OR: [{ revisionState: null }, { revisionState: 'pending', itemStatus: 'ajustada' }],
-        sellRequest: { status: { in: ['recibida', 'verificacion'] }, closedAt: null, offerSentAt: { not: null } },
-      },
-      data: {
-        itemStatus: 'ajustada',
-        revisionState: 'pending',
-        revisedPriceCents: revised,
-        revisionProposedAt: now,
-        revisionRespondedAt: null,
-        revisionReasonCode: dto.reasonCode,
-        revisionNote: note || null,
-        revisionReminderSentAt: null,
-        approvedPriceCents: null,
-      },
-    });
-    if (written.count !== 1) {
-      const fresh = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId }, select: { itemStatus: true } });
-      if (fresh && BuylistService.REVISION_RESOLVED_ITEM_STATUSES.includes(fresh.itemStatus)) {
-        throw BusinessException.conflict('REVISION_ALREADY_RESOLVED', 'This line was already resolved', { itemId, itemStatus: fresh.itemStatus });
-      }
-      throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', {
-        itemId,
-        reason: 'CONCURRENT_UPDATE',
+    // M5: la versión recibida y la baja en UNA transacción (si la baja no casa, el throw deshace también la versión).
+    await this.prisma.$transaction(async (tx) => {
+      if (pendingVersion) await this.writeReceivedVersion(tx, pendingVersion, { suppressRevision: true });
+      const written = await tx.sellRequestItem.updateMany({
+        where: {
+          id: itemId,
+          offerDecision: 'buy',
+          offeredPriceCents: { gt: revised },
+          itemStatus: { in: BuylistService.REVISABLE_ITEM_STATUSES },
+          OR: [{ revisionState: null }, { revisionState: 'pending', itemStatus: 'ajustada' }],
+          sellRequest: { status: { in: ['recibida', 'verificacion'] }, closedAt: null, offerSentAt: { not: null } },
+        },
+        data: {
+          itemStatus: 'ajustada',
+          revisionState: 'pending',
+          revisedPriceCents: revised,
+          revisionProposedAt: now,
+          revisionRespondedAt: null,
+          revisionReasonCode: dto.reasonCode,
+          revisionNote: note || null,
+          revisionReminderSentAt: null,
+          approvedPriceCents: null,
+        },
       });
-    }
+      if (written.count !== 1) {
+        const fresh = await tx.sellRequestItem.findUnique({ where: { id: itemId }, select: { itemStatus: true } });
+        if (fresh && BuylistService.REVISION_RESOLVED_ITEM_STATUSES.includes(fresh.itemStatus)) {
+          throw BusinessException.conflict('REVISION_ALREADY_RESOLVED', 'This line was already resolved', { itemId, itemStatus: fresh.itemStatus });
+        }
+        throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', {
+          itemId,
+          reason: 'CONCURRENT_UPDATE',
+        });
+      }
+    });
     // C3 al vendedor: best-effort POST-commit (su fallo no revierte la propuesta).
     await this.sendRevisionMail(item, req.user, {
       reminder: false,
@@ -10045,6 +10125,11 @@ export class BuylistService implements OnModuleInit {
     }
     if (item.revisionProposedAt && item.revisionProposedAt.getTime() <= revisionCutoff(now).getTime()) throw already(); // venció (el barrido lo sella)
     if (decision === 'accept' && item.revisedPriceCents !== expectedRevisedPriceCents) throw changed(item.revisedPriceCents);
+    // B1/BES-1: aceptar una baja APRUEBA la línea: sin versión recibida confirmada (ES/liga o dial encendido) NO aprueba — 409, nada escrito, la propuesta
+    // sigue viva y el staff la resuelve en la mesa. El vendedor ve el texto genérico (sin jerga de versión).
+    if (decision === 'accept' && !item.receivedVersionSet && (await this.versionRequired(item))) {
+      throw BuylistService.versionNotConfirmed([itemId], 'We are reviewing your card');
+    }
     const guard: Prisma.SellRequestItemWhereInput = {
       id: itemId,
       revisionState: 'pending',

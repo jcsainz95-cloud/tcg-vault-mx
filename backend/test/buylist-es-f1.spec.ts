@@ -97,6 +97,17 @@ function buildSvc(opts: { market: number | null; dials?: Dials; rarity?: string;
   return { svc, prisma, created };
 }
 
+/** Desglose INTERNO (el de staff: con `curveOfferCents` y `cap.cents`). `publicQuote` ya sirve el del CLIENTE (BES-4b: sin esos dos campos). */
+async function internalLine(svc: BuylistService, language?: 'en' | 'es') {
+  const s = svc as any;
+  const curve = await s.pricing.loadPricingCurve();
+  const card = await s.prisma.card.findUnique({ where: { id: 'c1' } });
+  return s.decideBuyLine({ card, productType: raw.productType, rawCondition: raw.rawCondition, finish: raw.finish, curve, override: await s.pricing.getVariantOverride(), language, spanish: await s.loadSpanishConfig() }) as {
+    breakdown: any;
+    quotedPriceCents: number | null;
+  };
+}
+
 const ON = { enabled: true, penalty: 15 };
 const raw = { productType: 'raw' as never, rawCondition: 'NM' as never, finish: 'normal' as never };
 /** Curva semilla, sin redondeo (§N.1): lo que paga la compra inglesa por un mercado. */
@@ -113,7 +124,7 @@ describe('§BUYLIST-ES F1 · §3 — el ejemplo del contrato: MX$1,000 → MX$85
     expect(es.offers).toEqual({ en: 50_000, es: 42_500 });
     expect(es.spanishEligible).toBe(true);
     expect(es.stampOptions).toEqual([]);
-    expect(es.breakdown).toEqual({
+    expect((await internalLine(svc, 'es')).breakdown).toEqual({
       marketMxnCents: 100_000,
       languagePenalty: { pct: 15, cents: -15_000 },
       adjustedMarketCents: 85_000,
@@ -148,7 +159,7 @@ describe('§BUYLIST-ES F1 · contrato 3bd37eee — ejemplo único con tramo de 7
     const curve = { ...DEFAULT_PRICING_CURVE, buy: { binCents: 100, points: [{ marketCents: 2500, pctBp: 7000 }, { marketCents: 50000, pctBp: 7000 }] } };
     const { svc } = buildSvc({ market: 100_000, dials: ON, curve });
     const es = await svc.publicQuote('c1', raw.productType, raw.rawCondition, raw.finish, undefined, 'es');
-    expect(es.breakdown).toEqual({
+    expect((await internalLine(svc, 'es')).breakdown).toEqual({
       marketMxnCents: 100_000,
       languagePenalty: { pct: 15, cents: -15_000 },
       adjustedMarketCents: 85_000,
@@ -194,11 +205,11 @@ describe('§BUYLIST-ES F1 · §3.2 / criterio 3 — invariante y tolerancia del 
     for (const P of [0, 15, 40]) {
       for (const m of MARKETS) {
         const { svc } = buildSvc({ market: m, dials: { enabled: true, penalty: P } });
-        const es = await svc.publicQuote('c1', raw.productType, raw.rawCondition, raw.finish, undefined, 'es');
+        const es = await internalLine(svc, 'es');
         const b = es.breakdown!;
         expect(b.marketMxnCents! + (b.languagePenalty?.cents ?? 0)).toBe(b.adjustedMarketCents);
         expect(b.finalOfferCents).toBe(b.cap?.cents ?? b.curveOfferCents);
-        expect(b.finalOfferCents).toBe(es.quote.quotedPriceCents);
+        expect(b.finalOfferCents).toBe(es.quotedPriceCents);
         expect(b.curveBp).toBe(half(b.curveOfferCents! * 10_000, b.adjustedMarketCents!));
         const err = Math.abs(b.curveOfferCents! - half(b.adjustedMarketCents! * b.curveBp! , 10_000));
         peor.push({ adj: b.adjustedMarketCents!, err });
@@ -218,8 +229,13 @@ describe('§BUYLIST-ES F1 · §3.2 / criterio 3 — invariante y tolerancia del 
   it('tope visible: el de inglés cuando recorta (P=0 con la curva que cae al piso) y el piso cuando la curva queda bajo el bin', async () => {
     const curve = { ...DEFAULT_PRICING_CURVE, buy: { binCents: 5_000, points: [{ marketCents: 2500, pctBp: 1000 }, { marketCents: 50000, pctBp: 1000 }] } };
     // mercado 10_000 · curva 10 % = 1_000 < piso 5_000 ⇒ el piso fija el monto (cap floor) y curveOfferCents es lo que dio la curva sin piso.
-    const es = await buildSvc({ market: 10_000, dials: { enabled: true, penalty: 0 }, curve }).svc.publicQuote('c1', raw.productType, raw.rawCondition, raw.finish, undefined, 'es');
-    expect(es.breakdown).toMatchObject({ curveOfferCents: 1_000, cap: { reason: 'floor', cents: 5_000 }, finalOfferCents: 5_000 });
+    const { svc: svcF } = buildSvc({ market: 10_000, dials: { enabled: true, penalty: 0 }, curve });
+    const es = await svcF.publicQuote('c1', raw.productType, raw.rawCondition, raw.finish, undefined, 'es');
+    expect((await internalLine(svcF, 'es')).breakdown).toMatchObject({ curveOfferCents: 1_000, cap: { reason: 'floor', cents: 5_000 }, finalOfferCents: 5_000 });
+    // BES-4b: el anónimo no ve el piso: ni `curveOfferCents`, ni `cap.cents`, ni el `curveBp` de la curva (con piso ⇒ null).
+    expect(es.breakdown).toMatchObject({ cap: { reason: 'floor' }, curveBp: null, finalOfferCents: 5_000 });
+    expect(es.breakdown).not.toHaveProperty('curveOfferCents');
+    expect(es.breakdown!.cap).not.toHaveProperty('cents');
     // Tope de inglés: el piso del castigado NO puede pasar la oferta inglesa; se fuerza con un override en la inglesa NO (es otra rama) —
     // aquí la inglesa paga lo mismo que la española con P=0 y el tope no recorta (cap = piso, no en_offer).
     expect(es.offers.es).toBe(es.offers.en);
@@ -339,7 +355,7 @@ describe('§BUYLIST-ES F1 · §3.4 — anti-inflado y detenciones heredadas', ()
     expect(es.quote).toEqual({ status: 'precio_pendiente', quotedPriceCents: null, currency: 'MXN' });
     expect(es.offers).toEqual({ en: null, es: null });
     // I2 (§3.3): la ES pendiente congela igual su desglose: solo el castigo P, sin montos.
-    expect(es.breakdown).toEqual({
+    expect((await internalLine(svc, 'es')).breakdown).toEqual({
       marketMxnCents: null,
       languagePenalty: { pct: 15, cents: null },
       adjustedMarketCents: null,
@@ -356,7 +372,7 @@ describe('§BUYLIST-ES F1 · §3.4 — anti-inflado y detenciones heredadas', ()
     const es = await svc.publicQuote('c1', raw.productType, raw.rawCondition, raw.finish, undefined, 'es');
     expect(es.offers.en).toBe(10_000);
     expect(es.quote.quotedPriceCents).toBe(8_500);
-    expect(es.breakdown).toEqual({
+    expect((await internalLine(svc, 'es')).breakdown).toEqual({
       marketMxnCents: 10_000,
       languagePenalty: { pct: 15, cents: -1_500 },
       adjustedMarketCents: 8_500,
@@ -488,7 +504,7 @@ describe('§BUYLIST-ES §3.3 — M1: una sola fórmula de castigo (10010 c a 15 
   it('camino de override: mismo castigo y ajustado; curveBp/curveOfferCents null; el monto es el ajustado', async () => {
     const { svc } = buildSvc({ market: 100_000, dials: ON, override: { buyOverrideCents: 10_010 } });
     const es = await svc.publicQuote('c1', raw.productType, raw.rawCondition, raw.finish, undefined, 'es');
-    expect(es.breakdown).toEqual({
+    expect((await internalLine(svc, 'es')).breakdown).toEqual({
       marketMxnCents: 10_010,
       languagePenalty: { pct: 15, cents: -1_502 },
       adjustedMarketCents: 8_508,
@@ -509,10 +525,15 @@ describe('§BUYLIST-ES §3.4 (BES-3) — el anti-inflado `Math.min(curva, EN, re
     const en = await svc.publicQuote('c1', raw.productType, raw.rawCondition, raw.finish);
     const es = await svc.publicQuote('c1', raw.productType, raw.rawCondition, raw.finish, undefined, 'es');
     expect(en.quote.quotedPriceCents).toBe(1_000);
-    expect(es.breakdown!.curveOfferCents).toBeGreaterThan(1_000); // sin el Math.min esto sería el monto
+    const inner = await internalLine(svc, 'es');
+    expect(inner.breakdown.curveOfferCents).toBeGreaterThan(1_000); // sin el Math.min esto sería el monto
     expect(es.quote.quotedPriceCents).toBe(1_000);
     expect(es.offers.es as number).toBeLessThanOrEqual(es.offers.en as number);
-    expect(es.breakdown).toMatchObject({ cap: { reason: 'en_offer', cents: 1_000 }, finalOfferCents: 1_000 });
+    expect(inner.breakdown).toMatchObject({ cap: { reason: 'en_offer', cents: 1_000 }, finalOfferCents: 1_000 });
+    // BES-4b: el público anónimo ve el MISMO desglose sin el piso/curva: ni `curveOfferCents` ni `cap.cents`.
+    expect(es.breakdown).toMatchObject({ cap: { reason: 'en_offer' }, finalOfferCents: 1_000 });
+    expect(es.breakdown).not.toHaveProperty('curveOfferCents');
+    expect(es.breakdown!.cap).not.toHaveProperty('cents');
   });
 });
 
@@ -590,5 +611,20 @@ describe('§BUYLIST-ES §3.3 — B1/M2: campos de mesa de una línea ES desde lo
   });
   it('sin desglose congelado: todo null, nada se re-deriva', () => {
     expect(f(null, 42_500, 'curve', 100_000)).toEqual({ standardPctBp: null, standardOfferCents: null, standardKind: null, marketDriftCents: null, adjustment: null });
+  });
+});
+
+describe('§BUYLIST-ES M1 — la redacción de dinero del cliente (cierre de solicitud) también anula `receivedBreakdown`', () => {
+  it('itemDTO con redactQuotedPrice ⇒ quoted/approved/offered/market/breakdown/receivedBreakdown = null; sin redacción conserva el desglose recibido', () => {
+    const { svc } = buildSvc({ market: 100_000, dials: ON });
+    const rb = { marketMxnCents: 100_000, finalOfferCents: 42_500, source: 'received' };
+    const item: any = {
+      id: 'it-1', cardId: 'c1', card: { id: 'c1', name: 'X', number: '1' }, productType: 'raw', rawCondition: 'NM', finish: 'normal', rarity: 'Common',
+      priceBasis: 'curve', quotedPriceCents: 50_000, approvedPriceCents: 42_500, itemStatus: 'aprobada', inventoryItemId: null,
+      offeredPriceCents: 50_000, marketMxnCents: 100_000, language: 'en', receivedVersionSet: true, receivedLanguage: 'es', receivedBreakdown: rb,
+    };
+    const red = (svc as any).itemDTO(item, { redactQuotedPrice: true });
+    expect([red.quotedPriceCents, red.approvedPriceCents, red.offeredPriceCents, red.marketMxnCents, red.breakdown, red.receivedBreakdown]).toEqual([null, null, null, null, null, null]);
+    expect((svc as any).itemDTO(item, { redactQuotedPrice: false }).receivedBreakdown).toMatchObject(rb);
   });
 });

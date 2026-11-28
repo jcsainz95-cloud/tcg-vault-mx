@@ -115,11 +115,12 @@ describe('E2E — §BUYLIST-ES F1 (idioma en la compra)', () => {
         languagePenalty: { pct: 15, cents: -15000 },
         adjustedMarketCents: 85000,
         curveBp: 5000,
-        curveOfferCents: 42500,
         cap: null,
         source: 'curve',
         finalOfferCents: 42500,
       });
+      // BES-4b: el anónimo ve el desglose de CLIENTE (sin el piso ni la curva sin tope).
+      expect(q.body.breakdown).not.toHaveProperty('curveOfferCents');
       const b = await h.api('POST', '/buylist/quote/batch', { json: { items: [{ cardId, ...base, language: 'es' }] } });
       expect(b.body.results[0].quote.quotedPriceCents).toBe(42500);
       const r = await request([{}, { language: 'es' }]);
@@ -220,7 +221,7 @@ describe('E2E — §BUYLIST-ES F1 (idioma en la compra)', () => {
     await h.prisma.sellRequestItem.update({ where: { id: items[2].id }, data: { receivedLanguage: 'en', receivedVersionSet: true } });
     const langs: string[] = [];
     for (const it of items) {
-      await h.prisma.sellRequestItem.update({ where: { id: it.id }, data: { itemStatus: 'aprobada', approvedPriceCents: it.quotedPriceCents, offerDecision: 'buy', offeredPriceCents: it.quotedPriceCents } });
+      await h.prisma.sellRequestItem.update({ where: { id: it.id }, data: { itemStatus: 'aprobada', approvedPriceCents: it.quotedPriceCents, offerDecision: 'buy', offeredPriceCents: it.quotedPriceCents, ...(it.id === items[2].id ? {} : { receivedVersionSet: true, receivedLanguage: it.language }) } });
       const c = await h.api('POST', `/admin/buylist/items/${it.id}/convert-to-inventory`, { token: operator, json: {} });
       expect(c.status).toBe(200);
       converted.push(c.body.inventoryItemId);

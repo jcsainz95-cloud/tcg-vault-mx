@@ -71,7 +71,7 @@ describe('⚠️ BL-25 — el disparador (a): `convert-to-inventory` PIDE, no or
     const svc = new BuylistService(
       prisma as PrismaService,
       {} as unknown as PricingService,
-      { getNumber: jest.fn(async () => 7) } as unknown as SettingsService,
+      { getNumber: jest.fn(async () => 7), getRaw: jest.fn(async () => false) } as unknown as SettingsService,
       {} as UsersService,
       pii,
       undefined,
@@ -175,7 +175,7 @@ describe('⚠️ BL-25 — el disparador (a): `convert-to-inventory` PIDE, no or
         })),
       } as unknown as PrismaService,
       {} as unknown as PricingService,
-      {} as unknown as SettingsService,
+      { getRaw: jest.fn(async () => false) } as unknown as SettingsService,
       {} as UsersService,
       pii,
     );
@@ -221,7 +221,7 @@ describe('⚠️⚠️ BL-26 — el `total` cuenta EXACTAMENTE lo que `data` pag
     const svc = new BuylistService(
       prisma as PrismaService,
       {} as unknown as PricingService,
-      { getNumber: jest.fn(async () => 5) } as unknown as SettingsService,
+      { getNumber: jest.fn(async () => 5), getRaw: jest.fn(async () => false) } as unknown as SettingsService,
       {} as UsersService,
       pii,
     );
