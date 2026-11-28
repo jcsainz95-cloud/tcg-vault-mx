@@ -7,6 +7,7 @@
  *  - B-2: formato estricto de la vista previa; convert-all con `locationId` no uuid => 400 sin efectos.
  */
 import { E2EHarness } from './helpers/e2e-app';
+import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
 import { BuylistSweepJobService } from '../../src/jobs/buylist-sweep.service';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { seedE2E } from '../../prisma/seed-e2e';
@@ -16,6 +17,8 @@ const CLABE = '012345678901234567';
 
 describe('E2E — §BUYLIST-FLUJO F2 cierre (B-1, I-1, F2-2, B-2)', () => {
   let h: E2EHarness;
+  /** Diales ES apagados por fixture (esta suite prueba el comportamiento EN); no dependen del valor que deje la migración de encendido. */
+  let restoreEsDials: (() => Promise<void>) | undefined;
   let customerToken: string;
   let operatorToken: string;
   let adminToken: string;
@@ -61,6 +64,7 @@ describe('E2E — §BUYLIST-FLUJO F2 cierre (B-1, I-1, F2-2, B-2)', () => {
 
   beforeAll(async () => {
     h = await E2EHarness.create();
+    restoreEsDials = await pinBuylistEsDialsOff(h.prisma);
     await seedE2E(h.prisma);
     customerToken = await h.login(E2E_USERS.customer2.email, E2E_USERS.customer2.password);
     operatorToken = await h.login(E2E_USERS.operator.email, E2E_USERS.operator.password);
@@ -80,6 +84,7 @@ describe('E2E — §BUYLIST-FLUJO F2 cierre (B-1, I-1, F2-2, B-2)', () => {
   });
   afterAll(async () => {
     spy?.mockRestore();
+    await restoreEsDials?.();
     await h?.close();
   });
 

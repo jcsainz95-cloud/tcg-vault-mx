@@ -13,6 +13,7 @@
  * entero: `helpers/row-lock-barrier.ts`), y (b) N ≥ 10 rondas simultáneas con la proporción en el log (O-3).
  */
 import { E2EHarness } from './helpers/e2e-app';
+import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_CARDS, E2E_USERS } from '../../prisma/e2e-fixtures';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
@@ -27,6 +28,8 @@ const CAP_KEY = 'buylist_cap_per_month_cents';
 
 describe('E2E — v1.82.1 §PNL.10 · ITEM_FINAL en la decisión por carta y CAS en la conversión (💰)', () => {
   let h: E2EHarness;
+  /** Diales ES apagados por fixture (esta suite prueba el comportamiento EN); no dependen del valor que deje la migración de encendido. */
+  let restoreEsDials: (() => Promise<void>) | undefined;
   let customerToken: string;
   let operatorToken: string;
   let charizardId: string;
@@ -137,6 +140,7 @@ describe('E2E — v1.82.1 §PNL.10 · ITEM_FINAL en la decisión por carta y CAS
 
   beforeAll(async () => {
     h = await E2EHarness.create();
+    restoreEsDials = await pinBuylistEsDialsOff(h.prisma);
     await seedE2E(h.prisma);
     customerToken = await h.login(E2E_USERS.customer.email, E2E_USERS.customer.password);
     operatorToken = await h.login(E2E_USERS.operator.email, E2E_USERS.operator.password);
@@ -173,6 +177,7 @@ describe('E2E — v1.82.1 §PNL.10 · ITEM_FINAL en la decisión por carta y CAS
         await h.prisma.configSetting.delete({ where: { key: CAP_KEY } }).catch(() => undefined);
       }
     }
+    await restoreEsDials?.();
     await h?.close();
   });
 

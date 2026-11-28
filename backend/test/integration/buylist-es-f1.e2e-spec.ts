@@ -1,4 +1,6 @@
 import { Prisma } from '@prisma/client';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 /**
  * §BUYLIST-ES F1 — POR HTTP, CONTRA POSTGRES REAL. quote / batch / requests con idioma, dial apagado = hoy, anti-inflado,
  * `quote-policy`, migración (siembra idempotente, 100 % `language='en'`) y `convertToInventory` con idioma / `received*`.
@@ -40,6 +42,10 @@ describe('E2E — §BUYLIST-ES F1 (idioma en la compra)', () => {
     addressId = (await h.prisma.address.findFirstOrThrow({ where: { userId: u.id }, orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }] })).id;
     for (const k of [...KEYS, CAP_KEY]) prev[k] = (await h.prisma.configSetting.findUnique({ where: { key: k } }))?.valueJson;
     await setDial(CAP_KEY, 1_000_000_000);
+    // Diales fijados por fixture: esta suite no depende del valor que dejen las migraciones posteriores (`buylist_es_enable` enciende ES y liga).
+    await setDial('buylist_spanish_penalty_pct', 15);
+    await setDial('buylist_spanish_enabled', false);
+    await setDial('buylist_league_enabled', false);
     spy = jest.spyOn(h.app.get<MailPort>(MAIL_PORT), 'send').mockImplementation(async (_m: MailMessage) => ({ id: 'e2e' }));
   });
 
@@ -56,10 +62,12 @@ describe('E2E — §BUYLIST-ES F1 (idioma en la compra)', () => {
   });
 
   it('migración: los tres diales sembrados (15 / false / false) y toda línea previa en `en`', async () => {
-    // La fila puede haber sido pisada por otra suite: se valida el sembrado por el valor ORIGINAL guardado en `prev` o el default.
-    expect(prev['buylist_spanish_penalty_pct'] ?? 15).toBe(15);
-    expect(prev['buylist_spanish_enabled'] ?? false).toBe(false);
-    expect(prev['buylist_league_enabled'] ?? false).toBe(false);
+    // Lo que SIEMBRA la migración F1 se lee de su propio SQL: la fila viva ya no vale (la migración `buylist_es_enable` la enciende, y otra suite pudo pisarla).
+    const sql = readFileSync(join(__dirname, '../../prisma/migrations/20261214120100_buylist_es_f1/migration.sql'), 'utf8');
+    expect(sql).toContain("('buylist_spanish_penalty_pct', '15'::jsonb");
+    expect(sql).toContain("('buylist_spanish_enabled', 'false'::jsonb");
+    expect(sql).toContain("('buylist_league_enabled', 'false'::jsonb");
+    for (const k of KEYS) expect(prev[k]).not.toBeUndefined(); // las tres filas existen (la migración las sembró; `prev` es el valor previo a esta suite)
     expect(await h.prisma.sellRequestItem.count({ where: { NOT: { language: 'en' } } })).toBe(0);
   });
 

@@ -9,6 +9,7 @@
  * Datos ficticios (seed e2e).
  */
 import { E2EHarness } from './helpers/e2e-app';
+import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_CARDS, E2E_USERS } from '../../prisma/e2e-fixtures';
 
@@ -16,6 +17,8 @@ const CLABE = '012345678901234567';
 
 describe('E2E — §BUYLIST-FLUJO F1: neto a transferir, 409 sin efectos, CLABE y DTOs derivados', () => {
   let h: E2EHarness;
+  /** Diales ES apagados por fixture (esta suite prueba el comportamiento EN); no dependen del valor que deje la migración de encendido. */
+  let restoreEsDials: (() => Promise<void>) | undefined;
   let customerToken: string;
   let operatorToken: string;
   let adminToken: string;
@@ -77,6 +80,7 @@ describe('E2E — §BUYLIST-FLUJO F1: neto a transferir, 409 sin efectos, CLABE 
 
   beforeAll(async () => {
     h = await E2EHarness.create();
+    restoreEsDials = await pinBuylistEsDialsOff(h.prisma);
     await seedE2E(h.prisma);
     customerToken = await h.login(E2E_USERS.customer2.email, E2E_USERS.customer2.password);
     operatorToken = await h.login(E2E_USERS.operator.email, E2E_USERS.operator.password);
@@ -87,6 +91,7 @@ describe('E2E — §BUYLIST-FLUJO F1: neto a transferir, 409 sin efectos, CLABE 
     addressId = (await h.prisma.address.findFirst({ where: { userId: customerId } }))!.id;
   });
   afterAll(async () => {
+    await restoreEsDials?.();
     await h?.close();
   });
 
