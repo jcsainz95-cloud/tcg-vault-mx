@@ -339,6 +339,8 @@ export const ErrorCode = {
   ES_OVER_CAP: 'ES_OVER_CAP',
   VERSION_ALREADY_SET: 'VERSION_ALREADY_SET',
   VERSION_MISMATCH_PENDING: 'VERSION_MISMATCH_PENDING',
+  // §4.7: 409 al aprobar/ajustar sin versión recibida confirmada (dial del español encendido, o línea ES/liga).
+  VERSION_NOT_CONFIRMED: 'VERSION_NOT_CONFIRMED',
   // ⚠️ v1.54 · **B-3 — BACKSTOP, y HOY ES INALCANZABLE.** No es un caso de negocio ni un error del
   // actor: dispara solo si `BUYLIST_ACCEPTED_PRODUCT_TYPES` autoriza un `productType` para el que
   // `BuylistService.gradeKeyInputFor` **no sabe derivar la identidad de la variante** (p. ej. añadir

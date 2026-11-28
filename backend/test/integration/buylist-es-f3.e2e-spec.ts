@@ -6,6 +6,7 @@ import { randomUUID } from 'crypto';
  */
 import { E2EHarness } from './helpers/e2e-app';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
+import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 
@@ -334,6 +335,53 @@ describe('E2E — §BUYLIST-ES F3 (recepción con idioma recibido)', () => {
         if ((await entries(c)).length === 0) ok += 1;
       }
       expect(ok).toBe(2);
+    });
+  });
+
+  describe('§4.7 versión confirmada obligatoria y §4.5 candado por llave', () => {
+    it('aprobar SIN versión confirmada ⇒ 409 VERSION_NOT_CONFIRMED en 20/20 y 0 filas cambiadas (línea ES, línea EN con dial del español encendido); con dial apagado y EN normal NO se exige', async () => {
+      const c = await card('v47', 100_000);
+      const t = await toTransit([{ cardId: c, language: 'es' }, { cardId: c }]);
+      expect((await receive(t.srId)).status).toBe(200); // recepción SIN items: nada confirmado
+      expect((await h.api('POST', `/admin/buylist/${t.srId}/verify`, { token: operator })).status).toBe(200);
+      const snap = () => h.prisma.sellRequestItem.findMany({ where: { id: { in: t.ids } }, orderBy: { id: 'asc' } });
+      const before = JSON.stringify(await snap());
+      let blocked = 0;
+      for (let n = 0; n < 10; n++) {
+        for (const id of t.ids) {
+          const r = await h.api('PATCH', `/admin/buylist/items/${id}/decision`, { token: operator, json: { decision: 'approve' } });
+          if (r.status === 409 && err(r).code === 'VERSION_NOT_CONFIRMED') blocked += 1;
+        }
+      }
+      expect(blocked).toBe(20);
+      expect(JSON.stringify(await snap())).toBe(before);
+      // dial apagado + EN normal: se aprueba como hoy
+      await setDial('buylist_spanish_enabled', false);
+      try {
+        const enId = (await detail(t.srId)).items.find((i: any) => i.language === 'en').id as string;
+        const ok = await h.api('PATCH', `/admin/buylist/items/${enId}/decision`, { token: operator, json: { decision: 'approve' } });
+        expect(ok.status).toBe(200);
+        // la línea ES sigue exigiéndola aunque el dial esté apagado
+        const esId = (await detail(t.srId)).items.find((i: any) => i.language === 'es').id as string;
+        const no = await h.api('PATCH', `/admin/buylist/items/${esId}/decision`, { token: operator, json: { decision: 'approve' } });
+        expect([no.status, err(no).code]).toEqual([409, 'VERSION_NOT_CONFIRMED']);
+      } finally {
+        await setDial('buylist_spanish_enabled', true);
+      }
+    });
+
+    it('2 escaladas simultáneas de la misma llave ⇒ 1 sola fila abierta (candado por llave), 10/10; otra versión (idioma) sí abre la suya', async () => {
+      const pricing = h.app.get(PricingService);
+      let one = 0;
+      for (let n = 0; n < 10; n++) {
+        const c = await card(`lk${n}`, null);
+        const ids = await Promise.all([1, 2, 3, 4].map(() => pricing.escalatePending(c, 'raw', 'raw:NM', 'buylist', undefined, 'normal', null, null, 'no_market', 'en')));
+        const rows = await h.prisma.pendingPriceEntry.count({ where: { cardId: c, status: 'open' } });
+        if (rows === 1 && new Set(ids).size === 1) one += 1;
+        await pricing.escalatePending(c, 'raw', 'raw:NM', 'buylist', undefined, 'normal', null, null, 'no_market', 'es');
+        expect(await h.prisma.pendingPriceEntry.count({ where: { cardId: c, status: 'open' } })).toBe(2);
+      }
+      expect(one).toBe(10);
     });
   });
 

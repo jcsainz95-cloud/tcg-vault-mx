@@ -158,7 +158,7 @@ function fakeDb(opts: {
   const svc = new BuylistService(
     prisma as PrismaService,
     {} as PricingService,
-    { getNumber: jest.fn(async () => 100_000_000) } as unknown as SettingsService,
+    { getRaw: jest.fn(async () => false) /* §4.7: dial del español apagado */, getNumber: jest.fn(async () => 100_000_000) } as unknown as SettingsService,
     {} as UsersService,
     pii,
   );
@@ -321,7 +321,7 @@ function fakePayDb(opts: {
   const svc = new BuylistService(
     prisma as PrismaService,
     {} as PricingService,
-    { getNumber: jest.fn(async () => opts.capPerMonth ?? 100_000_000) } as unknown as SettingsService,
+    { getRaw: jest.fn(async () => false) /* §4.7: dial del español apagado */, getNumber: jest.fn(async () => opts.capPerMonth ?? 100_000_000) } as unknown as SettingsService,
     {} as UsersService,
     pii,
   );

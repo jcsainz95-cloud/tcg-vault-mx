@@ -56,6 +56,8 @@ function buildHarness() {
     e.status === w.status;
 
   const prisma: any = {
+    $executeRaw: jest.fn(async () => 0), // §BUYLIST-ES §4.5: candado por llave de la cola
+    $transaction: jest.fn(async (fn: any) => fn(prisma)),
     inventoryItem: {
       findMany: jest.fn(async ({ where }: any) =>
         items.filter((i) => where.id.in.includes(i.id)),

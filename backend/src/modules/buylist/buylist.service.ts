@@ -8428,6 +8428,15 @@ export class BuylistService implements OnModuleInit {
       }
       Object.assign(item, { receivedVersionSet: true, receivedBreakdown: plan.breakdown ?? null, receivedLanguage: plan.receivedLanguage, receivedCardProductId: plan.receivedCardProductId });
     }
+    // §4.7 (BES-1) — VERSIÓN CONFIRMADA OBLIGATORIA, la garantiza el servidor (la UI manda lo recibido, pero no nos fiamos): con el dial del español
+    // encendido, o si la línea es ES o de liga, aprobar/ajustar exige `receivedVersionSet` (o lo recibido en ESTA llamada, ya persistido arriba). Si no ⇒ 409
+    // `VERSION_NOT_CONFIRMED` y NO se escribió nada (este chequeo va antes de cualquier escritura de la decisión). Dial apagado + EN normal: no se exige.
+    if (decision !== 'reject' && !item.receivedVersionSet) {
+      const isEsOrLeague = item.language === 'es' || BuylistService.declaredKeyOf(item) !== item.language;
+      if (isEsOrLeague || (await this.loadSpanishConfig()).enabled) {
+        throw BusinessException.conflict('VERSION_NOT_CONFIRMED', 'The received language/version of this card must be confirmed before approving it', { itemId });
+      }
+    }
     // BES-1 / §9: una baja viva `version_mismatch` NO se retira aprobando al pactado (pagaría la versión declarada por lo que llegó como otra).
     if (decision === 'approve' && hasLivePendingRevision(item) && item.revisionReasonCode === 'version_mismatch') {
       throw BusinessException.conflict('VERSION_MISMATCH_PENDING', 'This card arrived as a different version: wait for the seller to answer the new price', { itemId });

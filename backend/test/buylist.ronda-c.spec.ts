@@ -17,7 +17,7 @@ const pii = new PiiCryptoService(new ConfigService({}));
  */
 function buildSettings(capPerRequest = 300_000): SettingsService {
   return {
-    getNumber: jest.fn(async (key: string) =>
+    getRaw: jest.fn(async () => false) /* §4.7: dial del español apagado */, getNumber: jest.fn(async (key: string) =>
       key === 'buylist_cap_per_request_cents' ? capPerRequest : 0,
     ),
   } as unknown as SettingsService;
@@ -213,7 +213,7 @@ describe('closedAt — SEC-D2 sella el cierre en transiciones terminales', () =>
     const svc = new BuylistService(
       prisma as PrismaService,
       {} as PricingService,
-      { getNumber: jest.fn(async () => 100_000_000) } as unknown as SettingsService,
+      { getRaw: jest.fn(async () => false) /* §4.7: dial del español apagado */, getNumber: jest.fn(async () => 100_000_000) } as unknown as SettingsService,
       {} as UsersService,
       pii,
     );
@@ -245,7 +245,7 @@ describe('closedAt — SEC-D2 sella el cierre en transiciones terminales', () =>
     const svc = new BuylistService(
       prisma as PrismaService,
       {} as PricingService,
-      { getNumber: jest.fn(async () => 100_000_000) } as unknown as SettingsService,
+      { getRaw: jest.fn(async () => false) /* §4.7: dial del español apagado */, getNumber: jest.fn(async () => 100_000_000) } as unknown as SettingsService,
       {} as UsersService,
       pii,
     );

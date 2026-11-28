@@ -34,7 +34,7 @@ function buildMail(overrides?: Partial<MailPort>): MailPort {
 
 function buildSettings(): SettingsService {
   return {
-    getNumber: jest.fn(async (key: string) =>
+    getRaw: jest.fn(async () => false) /* §4.7: dial del español apagado */, getNumber: jest.fn(async (key: string) =>
       key === 'buylist_cap_per_request_cents' ? 300_000 : 0,
     ),
   } as unknown as SettingsService;

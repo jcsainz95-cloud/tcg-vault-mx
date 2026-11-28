@@ -318,7 +318,7 @@ describe('E2E — §BUYLIST-ES F4 (cartas de liga)', () => {
       const rev = (await itemOf(t.srId, esLeague.id)).revision;
       expect((await h.api('POST', `/buylist/requests/${t.srId}/items/${esLeague.id}/revision-response`, { token: customer, json: { decision: 'accept', expectedRevisedPriceCents: rev.proposedCents } })).status).toBe(200);
       for (const r of rows.filter((x) => x.id !== esLeague.id)) {
-        expect((await h.api('PATCH', `/admin/buylist/items/${r.id}/decision`, { token: operator, json: { decision: 'approve' } })).status).toBe(200);
+        expect((await h.api('PATCH', `/admin/buylist/items/${r.id}/decision`, { token: operator, json: { decision: 'approve', receivedLanguage: r.language, ...(r.cardProductId != null ? { receivedProductId: r.cardProductId } : { receivedProductId: null }) } })).status).toBe(200); // §4.7: la versión se confirma en la misma llamada
       }
       const loc = await h.prisma.vaultLocation.create({ data: { zone: 'platform_stock', box: `F4${Date.now()}`, row: '1', slot: '1', label: 'F4-1' } });
       const cv = await h.api<any>('POST', `/admin/buylist/${t.srId}/convert-all`, { token: operator, json: { locationId: loc.id } });

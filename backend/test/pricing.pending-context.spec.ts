@@ -35,6 +35,8 @@ function buildPricing() {
 
   const createdCount = { n: 0 };
   const prisma: any = {
+    $executeRaw: jest.fn(async () => 0), // §BUYLIST-ES §4.5: candado por llave de la cola
+    $transaction: jest.fn(async (fn: any) => fn(prisma)),
     pendingPriceEntry: {
       // v2.1 (§4.36.5c): `pendingQueue` agrega los counts por motivo en el MISMO snapshot.
       groupBy: jest.fn(async () => []),

@@ -55,6 +55,8 @@ function buildHarness() {
   };
 
   const prisma = {
+    $executeRaw: jest.fn(async () => 0), // §BUYLIST-ES §4.5: candado por llave de la cola
+    $transaction: jest.fn(async (fn: any) => fn(prisma)),
     pendingPriceEntry: {
       findFirst: jest.fn(async ({ where }: never) => rows.find((e) => matches(e, where)) ?? null),
       create: jest.fn(async ({ data }: never) => {

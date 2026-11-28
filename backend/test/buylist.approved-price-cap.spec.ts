@@ -15,7 +15,7 @@ const pii = new PiiCryptoService(new ConfigService({}));
  */
 function buildSettings(capPerRequest = 300_000): SettingsService {
   return {
-    getNumber: jest.fn(async (key: string) => {
+    getRaw: jest.fn(async () => false) /* §4.7: dial del español apagado */, getNumber: jest.fn(async (key: string) => {
       if (key === 'buylist_cap_per_request_cents') return capPerRequest;
       return 0;
     }),
