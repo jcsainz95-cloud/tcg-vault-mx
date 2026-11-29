@@ -14,6 +14,7 @@ import type {
   BuylistQuoteResponse,
   BatchInventoryItemInput,
   BatchInventoryLineResult,
+  CardLanguage,
 } from '@/types/contract';
 import { Button } from '@/components/ui/Button';
 import { Banner } from '@/components/ui/Banner';
@@ -39,7 +40,17 @@ interface Props {
    * (carta, acabado) al carrito de VENTA del cotizador (BuylistView es dueño del carrito).
    */
   /** v1.80 (P-71): `setPtcgoCode` = código del set/parte de la celda (lo resuelve el binder). */
-  onAddToSellCart?: (cell: MasterSetCardCellDTO, variant: MasterSetVariantDTO, setPtcgoCode: string | null) => void;
+  onAddToSellCart?: (
+    cell: MasterSetCardCellDTO,
+    variant: MasterSetVariantDTO,
+    setPtcgoCode: string | null,
+    language?: CardLanguage,
+  ) => void;
+  /** §BUYLIST-ES-VISIBLE, solo `quoter`: dials del servidor; apagados ⇒ la teja es la de siempre (un precio y «Agregar»). */
+  spanishEnabled?: boolean;
+  leagueEnabled?: boolean;
+  /** Abre el carrito de venta (la etiqueta «También con sello de liga» lleva ahí, donde ya se elige). */
+  onOpenCart?: (opener: HTMLElement | null) => void;
   /**
    * v1.30 (§4.29), solo `quoter`: clic en «Agregar» de un PRODUCTO SEPARADO (deck_exclusive/promo)
    * lo agrega al carrito de VENTA como LÍNEA PROPIA por su `productId` (precio propio, no fusionado
@@ -78,6 +89,9 @@ export function MasterSetPanel({
   userId,
   onBuyMissing,
   onAddToSellCart,
+  spanishEnabled,
+  leagueEnabled,
+  onOpenCart,
   onAddProductToSellCart,
   onOpenVariant,
   onSetOpened,
@@ -211,6 +225,9 @@ export function MasterSetPanel({
           }}
           onOpenCell={(cell) => setOpenCell(cell)}
           onAddVariant={onAddToSellCart}
+          spanishEnabled={spanishEnabled}
+          leagueEnabled={leagueEnabled}
+          onOpenCart={onOpenCart}
           onAddProduct={onAddProductToSellCart}
           onOpenVariant={onOpenVariant}
           isInCart={isInCart}

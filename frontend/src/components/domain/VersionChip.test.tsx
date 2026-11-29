@@ -22,6 +22,12 @@ function strings(obj: unknown, prefix = ''): [string, string][] {
   return Object.entries(obj as Record<string, unknown>).flatMap(([k, v]) => strings(v, prefix ? `${prefix}.${k}` : k));
 }
 
+/**
+ * Única excepción a «sello» en textos de cliente: la frase literal del dueño «B y sello de liga» (HECHOS 2026-11-29,
+ * §BUYLIST-ES-VISIBLE): renglón de /buylist y etiqueta «También con sello de liga» de la rejilla. Cualquier otra aparición falla.
+ */
+const SELLO_OK = new Set(['sellCart.sellsSpanish', 'masterSet.quoterLeagueTag', 'masterSet.quoterLeagueTagAria']);
+
 describe('VersionChip · textos D-6 v3 (IDS-UX.1)', () => {
   it('ES: «Español» relleno + «De liga» contorno, en ese orden; inglés sin liga = sin insignia', () => {
     const { container, rerender } = renderWithIntl(
@@ -157,6 +163,7 @@ describe('IDS-F6 · catálogo de textos `version`', () => {
       const offenders = Object.entries(cat)
         .filter(([ns]) => ns !== 'admin')
         .flatMap(([ns, v]) => strings(v, ns))
+        .filter(([k]) => !SELLO_OK.has(k))
         .filter(([, v]) => /\bsellos?\b|\bstamped?\b/i.test(v))
         .map(([k]) => k);
       expect(offenders).toEqual([]);

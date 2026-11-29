@@ -18,6 +18,7 @@ import type {
   BuylistQuoteItemDTO,
   BuylistQuoteResponse,
   BuylistBatchQuoteResultDTO,
+  CardLanguage,
   CardProductDTO,
   Finish,
   MasterSetBinderResponse,
@@ -97,7 +98,21 @@ interface Props {
   onOpenCell: (cell: MasterSetCardCellDTO) => void;
   /** Solo modo `quoter`: clic en una casilla de acabado agrega esa combinación al carrito de venta. */
   /** v1.80 (P-71): `setPtcgoCode` = el código del set (o de la parte) de esa celda, para la línea del carrito. */
-  onAddVariant?: (cell: MasterSetCardCellDTO, variant: MasterSetVariantDTO, setPtcgoCode: string | null) => void;
+  onAddVariant?: (
+    cell: MasterSetCardCellDTO,
+    variant: MasterSetVariantDTO,
+    setPtcgoCode: string | null,
+    language?: CardLanguage,
+  ) => void;
+  /**
+   * §BUYLIST-ES-VISIBLE · solo `quoter`: dials del servidor. Con `spanishEnabled` una carta con español muestra DOS botones con
+   * precio (Inglés / Español, sin idioma por defecto); con `leagueEnabled` una carta con liga lleva la etiqueta «También con sello
+   * de liga». Apagados ⇒ la teja de siempre.
+   */
+  spanishEnabled?: boolean;
+  leagueEnabled?: boolean;
+  /** Abre el carrito de venta (donde ya se elige la liga). */
+  onOpenCart?: (opener: HTMLElement | null) => void;
   /**
    * v1.30 (§4.29) · Solo modo `quoter`: clic en «Agregar» de un PRODUCTO SEPARADO
    * (deck_exclusive/promo) agrega ESE producto al carrito de venta como LÍNEA PROPIA por su
@@ -219,6 +234,8 @@ async function fetchQuoterBinder(
             referencePrice: r.referencePrice,
             ...(r.offers ? { offers: r.offers } : {}),
             ...(r.spanishEligible != null ? { spanishEligible: r.spanishEligible } : {}),
+            ...(r.stampOptions?.length ? { stampOptions: r.stampOptions } : {}),
+            ...(r.versions ? { versions: r.versions } : {}),
           }
         : null;
       return { finish: f, count: 0, covered: quote != null, buyable: undefined, quote, displayed: display.includes(f) };
@@ -292,7 +309,7 @@ function fetchBinder(
  * `availableFinishes`, orden canónico: normal a la izquierda, reverse holo a la derecha); el
  * contador «X/Y» cuenta variantes. Prohibida la casilla de relleno.
  */
-export function MasterSetBinder({ mode, userId, set, onBack, onOpenCell, onAddVariant, onAddProduct, onOpenVariant, onCanonicalResolved, isInCart }: Props) {
+export function MasterSetBinder({ mode, userId, set, onBack, onOpenCell, onAddVariant, onAddProduct, onOpenVariant, onCanonicalResolved, isInCart, spanishEnabled, leagueEnabled, onOpenCart }: Props) {
   const t = useTranslations('masterSet');
   const tFinish = useTranslations('finish');
   const isQuoter = mode === 'quoter';
@@ -575,6 +592,16 @@ export function MasterSetBinder({ mode, userId, set, onBack, onOpenCell, onAddVa
       {isQuoter && (
         <p className="mt-2 max-w-prose text-xs leading-relaxed text-muted">{t('quoterPriceNote')}</p>
       )}
+      {/* §BUYLIST-ES-VISIBLE: una sola vez por set, solo si alguna carta ofrece los dos precios. */}
+      {isQuoter &&
+        spanishEnabled === true &&
+        binder.data?.cells.some((c) =>
+          c.variants.some((v) => v.quote?.spanishEligible === true && v.quote.offers?.es != null),
+        ) && (
+          <p className="max-w-prose text-[15px] leading-snug text-text" data-testid="quoter-pick-hint">
+            {t.rich('quoterPickHint', { b: (chunks) => <strong>{chunks}</strong> })}
+          </p>
+        )}
 
       {waitUntil != null && binder.isLoading && <RateLimitWaitNotice until={waitUntil} />}
 
@@ -649,7 +676,14 @@ export function MasterSetBinder({ mode, userId, set, onBack, onOpenCell, onAddVa
                             imageLargeUrl={binder.data?.imageLargeByCardId?.[tile.cell.cardId]}
                             inCart={isInCart?.(tile.cell.cardId, tile.variant.finish)}
                             setCode={codeOfCell(tile.cell)}
-                            onAdd={() => onAddVariant?.(tile.cell, tile.variant, codeOfCell(tile.cell))}
+                            onAdd={(language) =>
+                              language
+                                ? onAddVariant?.(tile.cell, tile.variant, codeOfCell(tile.cell), language)
+                                : onAddVariant?.(tile.cell, tile.variant, codeOfCell(tile.cell))
+                            }
+                            spanishEnabled={spanishEnabled}
+                            leagueEnabled={leagueEnabled}
+                            onOpenCart={onOpenCart}
                           />
                         ) : (
                           <BinderTile
@@ -989,11 +1023,14 @@ function SellPriceBlock({
   price,
   pending,
   fallback,
+  labelOnly,
 }: {
   market: string | null;
   price: string | null;
   pending: boolean;
   fallback: string | null;
+  /** §BUYLIST-ES-VISIBLE: los precios van en los dos botones de abajo; aquí solo el rótulo «Te pagamos». */
+  labelOnly?: boolean;
 }) {
   const t = useTranslations('masterSet');
   const tSell = useTranslations('buylist.sellPrice');
@@ -1016,9 +1053,11 @@ function SellPriceBlock({
         </>
       )}
       <dt className={cn(dt, market != null && 'mt-1.5')}>{tSell('wePay')}</dt>
-      <dd className="mt-0 whitespace-nowrap font-mono tabular-nums text-[15px] text-text">
-        {pending ? <span className="text-accent">{t('quoterPending')}</span> : price}
-      </dd>
+      {!labelOnly && (
+        <dd className="mt-0 whitespace-nowrap font-mono tabular-nums text-[15px] text-text">
+          {pending ? <span className="text-accent">{t('quoterPending')}</span> : price}
+        </dd>
+      )}
     </dl>
   );
 }
@@ -1037,11 +1076,17 @@ function QuoterTile({
   inCart,
   setCode,
   eager,
+  spanishEnabled,
+  leagueEnabled,
+  onOpenCart,
 }: {
   cell: MasterSetCardCellDTO;
   variant: MasterSetVariantDTO;
   eager?: boolean;
-  onAdd: () => void;
+  onAdd: (language?: CardLanguage) => void;
+  spanishEnabled?: boolean;
+  leagueEnabled?: boolean;
+  onOpenCart?: (opener: HTMLElement | null) => void;
   /** P-43: imagen grande (client-only del cotizador) para el pop-up de detalle; fallback a la chica. */
   imageLargeUrl?: string;
   /** P-42: ¿esta (carta, acabado) ya está en el carrito? → teja sombreada/destacada. */
@@ -1063,6 +1108,12 @@ function QuoterTile({
     variant.quote ? { quote: { status: variant.quote.status }, referencePrice: variant.quote.referencePrice } : null,
   );
   const market = marketCents != null ? formatMoneyCents(marketCents, locale) : null;
+  // §BUYLIST-ES-VISIBLE: dos botones solo si el dial está encendido, el servidor dice que la carta es elegible y trae las dos cifras.
+  // Todas las cifras son del servidor (`quotedPriceCents` = inglés, `offers.es` = español); el cliente no calcula dinero.
+  const esCents = variant.quote?.offers?.es ?? null;
+  const twoPrices = spanishEnabled === true && variant.quote?.spanishEligible === true && esCents != null && !pending && price != null;
+  const esPrice = esCents != null ? formatMoneyCents(esCents, locale) : null;
+  const hasLeague = leagueEnabled === true && (variant.quote?.stampOptions?.length ?? 0) > 0;
   return (
     <div
       // P-42: sombreado «ya está en el carro» — pozo de papel + regla de tinta discreta. Doble canal:
@@ -1095,6 +1146,7 @@ function QuoterTile({
         price={price}
         pending={pending}
         fallback={!pending && price == null ? t('quoterUnavailable') : null}
+        labelOnly={twoPrices}
       />
       {/* P-42: marca textual «En el carrito» (doble canal del sombreado). */}
       {inCart && (
@@ -1102,13 +1154,49 @@ function QuoterTile({
           {t('quoterInCart')}
         </p>
       )}
+      {hasLeague && (
+        // «También con sello de liga»: lleva al carrito, donde ya se elige la versión (segmento «De liga»).
+        <button
+          type="button"
+          data-testid="league-tag"
+          className="mt-1 text-left font-mono text-[10px] uppercase leading-tight tracking-[0.06em] text-muted underline underline-offset-2"
+          aria-label={t('quoterLeagueTagAria', { name: cell.name })}
+          onClick={(e) => (inCart && onOpenCart ? onOpenCart(e.currentTarget) : setDetailOpen(true))}
+        >
+          {t('quoterLeagueTag')}
+        </button>
+      )}
       <div className="mt-auto pt-2.5">
+        {twoPrices ? (
+          <div className="flex flex-col gap-px" role="group" aria-label={cell.name}>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full justify-between gap-1 !px-2 !tracking-normal"
+              onClick={() => onAdd('en')}
+              aria-label={t('quoterPickAriaEn', { name: cell.name, finish: finishLabel, price: price ?? '' })}
+            >
+              <span>{t('quoterPickEn')}</span>
+              <span className="whitespace-nowrap font-mono text-[11px] tabular-nums">{price} +</span>
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="w-full justify-between gap-1 !px-2 !tracking-normal"
+              onClick={() => onAdd('es')}
+              aria-label={t('quoterPickAriaEs', { name: cell.name, finish: finishLabel, price: esPrice ?? '' })}
+            >
+              <span>{t('quoterPickEs')}</span>
+              <span className="whitespace-nowrap font-mono text-[11px] tabular-nums">{esPrice} +</span>
+            </Button>
+          </div>
+        ) : (
         <Button
           variant="secondary"
           size="sm"
           className="w-full"
           disabled={!variant.quote}
-          onClick={onAdd}
+          onClick={() => onAdd()}
           // §BMK.4 (criterio 858): el botón anuncia lo que la teja enseña, con los mismos rótulos. La
           // variante la elige el ESTADO de la teja, nunca una comparación de cifras.
           aria-label={
@@ -1125,6 +1213,7 @@ function QuoterTile({
         >
           {t('quoterAdd')}
         </Button>
+        )}
       </div>
 
       <CardDetailModal

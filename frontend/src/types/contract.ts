@@ -4024,6 +4024,9 @@ export interface MasterSetVariantDTO {
     // §BUYLIST-ES (ADITIVOS, solo con el dial encendido): pasan tal cual del batch para que el carrito ofrezca el segmento.
     offers?: BuylistLanguageOffersDTO;
     spanishEligible?: boolean;
+    // §BUYLIST-ES-VISIBLE (hallazgo d): ligas y versiones de la carta; pasan tal cual del batch para que el carrito ofrezca «De liga».
+    stampOptions?: BuylistStampDTO[];
+    versions?: BuylistVersionDTO[];
   } | null;
   // v1.22-2-finish-display (N-16): espejo de conveniencia = (finish ∈ displayFinishes de la celda).
   // Es la variante que el render PLANO pinta (una tarjeta por variante `displayed===true`). Opcional
