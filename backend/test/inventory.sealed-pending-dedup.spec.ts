@@ -57,6 +57,7 @@ function buildHarness() {
     e.status === w.status;
 
   const prisma: any = {
+    $executeRaw: jest.fn(async () => 0), // §BUYLIST-ES §4.5: candado por llave de la cola
     $transaction: jest.fn(async (fn: any) => fn(prisma)),
     sealedProduct: {
       findUnique: jest.fn(async ({ where }: any) =>

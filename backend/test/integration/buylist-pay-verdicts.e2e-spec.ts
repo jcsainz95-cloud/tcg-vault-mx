@@ -26,6 +26,7 @@
  * cierre: es la única excepción a «nada de sembrar», y está acotada a ese paso.
  */
 import { E2EHarness } from './helpers/e2e-app';
+import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
 import { payoutNet } from './helpers/pay-net';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_CARDS, E2E_USERS } from '../../prisma/e2e-fixtures';
@@ -35,6 +36,8 @@ const CLABE = '012345678901234567';
 
 describe('E2E — §M5-V: no se paga lo que no se ha juzgado (BL-45)', () => {
   let h: E2EHarness;
+  /** Diales ES apagados por fixture (esta suite prueba el comportamiento EN); no dependen del valor que deje la migración de encendido. */
+  let restoreEsDials: (() => Promise<void>) | undefined;
   let customerToken: string;
   let customer2Token: string;
   let address2Id: string;
@@ -146,6 +149,7 @@ describe('E2E — §M5-V: no se paga lo que no se ha juzgado (BL-45)', () => {
 
   beforeAll(async () => {
     h = await E2EHarness.create();
+    restoreEsDials = await pinBuylistEsDialsOff(h.prisma);
     await seedE2E(h.prisma);
     customerToken = await h.login(E2E_USERS.customer.email, E2E_USERS.customer.password);
     customer2Token = await h.login(E2E_USERS.customer2.email, E2E_USERS.customer2.password);
@@ -163,6 +167,7 @@ describe('E2E — §M5-V: no se paga lo que no se ha juzgado (BL-45)', () => {
   });
 
   afterAll(async () => {
+    await restoreEsDials?.();
     await h?.close();
   });
 

@@ -41,6 +41,7 @@ function buildHarness(opts: { sourceOn?: boolean; withAudit?: boolean; ownerDisp
   };
 
   const prisma: any = {
+    $executeRaw: jest.fn(async () => 0), // §BUYLIST-ES §4.5: candado por llave de la cola
     // H-1 (SEC): el alta single/lote corre en $transaction; el mock ejecuta el callback con el mismo
     // prisma como cliente de tx (los writes usan los mismos jest.fn, incluido el override manual).
     $transaction: jest.fn(async (fn: any) => fn(prisma)),

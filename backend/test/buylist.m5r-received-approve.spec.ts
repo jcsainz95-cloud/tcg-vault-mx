@@ -191,7 +191,7 @@ function fakeDb(opts: Opts = {}) {
     $queryRaw: jest.fn(async () => [{ id: "locked" }]),
     $transaction: jest.fn(async (cb: any) => (typeof cb === 'function' ? cb(prisma) : cb)),
   };
-  const settings = { getNumber: jest.fn(async () => 300000) };
+  const settings = { getRaw: jest.fn(async () => false) /* §4.7: dial del español apagado */, getNumber: jest.fn(async () => 300000) };
   const mail: MailPort = { send: jest.fn(async () => ({ id: 'm1' })) };
   const svc = new BuylistService(
     prisma as PrismaService,

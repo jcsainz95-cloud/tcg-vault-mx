@@ -62,6 +62,16 @@ describe('SellerFlujoLines · baja de precio (variante A)', () => {
     expect(document.body.textContent).not.toContain('srv');
   });
 
+  it('409 VERSION_NOT_CONFIRMED (§4.7) ⇒ «Estamos revisando tu carta», sin jerga, la propuesta sigue viva y sin aviso de conflicto', async () => {
+    vi.spyOn(flujo, 'respondBuylistRevision').mockRejectedValue(new ApiClientError(409, { code: 'VERSION_NOT_CONFIRMED', message: 'srv' }));
+    renderWithProviders(<SellerFlujoLines sellRequestId="sr-3020" lines={lines()} />, 'es');
+    fireEvent.click(screen.getByTestId('seller-revision-accept-sri-f2c-1'));
+    expect(await screen.findByText(/Estamos revisando tu carta/)).toBeInTheDocument();
+    expect(screen.queryByTestId('seller-revision-notice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('seller-revision-accept-sri-f2c-1')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/srv|VERSION_NOT_CONFIRMED/);
+  });
+
   it('409 REVISION_ALREADY_RESOLVED ⇒ explica qué pasó, y el aviso sobrevive aunque la tarjeta desaparezca al recargar', async () => {
     vi.spyOn(flujo, 'respondBuylistRevision').mockRejectedValue(new ApiClientError(409, { code: 'REVISION_ALREADY_RESOLVED', message: 'srv' }));
     const l = lines();

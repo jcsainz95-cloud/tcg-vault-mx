@@ -258,7 +258,7 @@ describe('BuylistService.convertToInventory — SEC-A3 doble conversión', () =>
       },
       inventoryMovement: { create: jest.fn() },
     };
-    const svc = new BuylistService(prisma as PrismaService, {} as PricingService, { getNumber: jest.fn(async () => 100_000_000) } as unknown as SettingsService, (usersStubM61() as unknown as UsersService), pii);
+    const svc = new BuylistService(prisma as PrismaService, {} as PricingService, { getNumber: jest.fn(async () => 100_000_000), getRaw: jest.fn(async () => false) } as unknown as SettingsService, (usersStubM61() as unknown as UsersService), pii);
 
     const res1 = await svc.convertToInventory('sri-1', 'actor');
     const res2 = await svc.convertToInventory('sri-1', 'actor');
@@ -293,7 +293,7 @@ describe('BuylistService.paySpei — SEC-M5 idempotencia + guardia de estado', (
         findMany: jest.fn().mockResolvedValue([]), // AML-1: pagos previos del mes (ninguno).
       },
     };
-    const svc = new BuylistService(prisma as PrismaService, {} as PricingService, { getNumber: jest.fn(async () => 100_000_000) } as unknown as SettingsService, (usersStubM61() as unknown as UsersService), pii);
+    const svc = new BuylistService(prisma as PrismaService, {} as PricingService, { getNumber: jest.fn(async () => 100_000_000), getRaw: jest.fn(async () => false) } as unknown as SettingsService, (usersStubM61() as unknown as UsersService), pii);
     const res = await svc.paySpei('sr', 'SPEI-REF', 'admin');
     expect(res).toMatchObject({ status: 'pagada' });
     expect(prisma.sellRequest.updateMany).not.toHaveBeenCalled();
@@ -331,7 +331,7 @@ describe('BuylistService.paySpei — SEC-M5 idempotencia + guardia de estado', (
       sellRequestItem: { findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn(async (cb: any) => cb(prisma)),
     };
-    const svc = new BuylistService(prisma as PrismaService, {} as PricingService, { getNumber: jest.fn(async () => 100_000_000) } as unknown as SettingsService, (usersStubM61() as unknown as UsersService), pii);
+    const svc = new BuylistService(prisma as PrismaService, {} as PricingService, { getNumber: jest.fn(async () => 100_000_000), getRaw: jest.fn(async () => false) } as unknown as SettingsService, (usersStubM61() as unknown as UsersService), pii);
     const res = await svc.paySpei('sr', 'SPEI-REF', 'admin');
     expect(res).toMatchObject({ status: 'pagada' });
     // ⚠️⚠️ v1.61.1 · **B1** — el `where` se afirma EVALUÁNDOLO, no leyendo sus claves planas: se

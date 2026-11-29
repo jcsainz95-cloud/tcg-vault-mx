@@ -125,6 +125,8 @@ function harness(rarity: string | null) {
     e.status === w.status;
 
   const prisma = {
+    $executeRaw: jest.fn(async () => 0), // §BUYLIST-ES §4.5: candado por llave de la cola
+    $transaction: jest.fn(async (fn: any) => fn(prisma)),
     inventoryItem: {
       findMany: jest.fn(async () => [item]),
       updateMany: jest.fn(async ({ where, data }: { where: { id: string; status: { in: string[] } }; data: Record<string, unknown> }) => {

@@ -60,7 +60,7 @@ function build(itemOverrides: Record<string, unknown> = {}) {
   const svc = new BuylistService(
     prisma as PrismaService,
     {} as PricingService,
-    {} as SettingsService,
+    { getRaw: jest.fn(async () => false) } as unknown as SettingsService,
     {} as UsersService,
     pii,
   );

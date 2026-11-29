@@ -39,6 +39,8 @@ function buildHarness() {
   const hooks: { afterSelection?: () => void } = {};
 
   const prisma: any = {
+    $executeRaw: jest.fn(async () => 0), // §BUYLIST-ES §4.5: candado por llave de la cola
+    $transaction: jest.fn(async (fn: any) => fn(prisma)),
     cardSet: {
       findUnique: jest.fn(async ({ where }: any) =>
         ['set-1', 'set-2'].includes(where.id) ? { id: where.id } : null,

@@ -17,6 +17,7 @@
  * por la puerta.
  */
 import { E2EHarness } from './helpers/e2e-app';
+import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
 import { payoutNet } from './helpers/pay-net';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
@@ -31,6 +32,8 @@ const MARKET = 100_000; // MX$1,000 (contrato: 1000)
 
 describe('E2E — tope de pago del bounty `min(bounty, mercado)` (§M2-B.11)', () => {
   let h: E2EHarness;
+  /** Diales ES apagados por fixture (esta suite prueba el comportamiento EN); no dependen del valor que deje la migración de encendido. */
+  let restoreEsDials: (() => Promise<void>) | undefined;
   let adminToken: string;
   let operatorToken: string;
   let customerToken: string;
@@ -166,6 +169,7 @@ describe('E2E — tope de pago del bounty `min(bounty, mercado)` (§M2-B.11)', (
 
   beforeAll(async () => {
     h = await E2EHarness.create();
+    restoreEsDials = await pinBuylistEsDialsOff(h.prisma);
     await seedE2E(h.prisma);
     adminToken = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
     operatorToken = await h.login(E2E_USERS.operator.email, E2E_USERS.operator.password);
@@ -184,6 +188,7 @@ describe('E2E — tope de pago del bounty `min(bounty, mercado)` (§M2-B.11)', (
   afterAll(async () => {
     // Una fila de bounty viva contaminaría la vitrina pública de cualquier spec posterior.
     if (h) await cleanup();
+    await restoreEsDials?.();
     await h?.close();
   });
 

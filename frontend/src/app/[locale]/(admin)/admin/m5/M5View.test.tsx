@@ -173,11 +173,13 @@ describe('M5View · Buylist admin end-to-end', () => {
     });
     renderWithProviders(<M5View />, 'es');
     await openStage('Verificando');
+    // BES-1: se confirma el idioma recibido antes de aprobar.
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Inglés/ }))[0]);
     const approveButtons = await screen.findAllByRole('button', { name: 'Aprobar al pactado' });
     fireEvent.click(approveButtons[0]);
 
     await waitFor(() =>
-      expect(spy).toHaveBeenCalledWith('sri-1', { decision: 'approve', approvedPriceCents: undefined }),
+      expect(spy).toHaveBeenCalledWith('sri-1', { decision: 'approve', approvedPriceCents: undefined, receivedLanguage: 'en' }),
     );
     expect(await screen.findByText('Ítem aprobado.')).toBeInTheDocument();
   });
@@ -192,6 +194,8 @@ describe('M5View · Buylist admin end-to-end', () => {
     renderWithProviders(<M5View />, 'es');
     await openStage('Verificando');
     const adjustButtons = await screen.findAllByRole('button', { name: 'Ajustar' });
+    // §4.7: «Ajustar» exige confirmar la versión recibida (sin default); un toque en el idioma lo habilita.
+    fireEvent.click(adjustButtons[0].closest('[data-testid^="m5-item-"]')!.querySelector('button[data-lang="en"]')!);
     fireEvent.click(adjustButtons[0]);
 
     const dialog = await screen.findByRole('dialog', { name: 'Ajustar precio del ítem' });
@@ -201,7 +205,7 @@ describe('M5View · Buylist admin end-to-end', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Enviar ajuste' }));
 
     await waitFor(() =>
-      expect(spy).toHaveBeenCalledWith('sri-1', { decision: 'adjust', approvedPriceCents: 9999900 }),
+      expect(spy).toHaveBeenCalledWith('sri-1', { decision: 'adjust', approvedPriceCents: 9999900, receivedLanguage: 'en' }),
     );
     // Copy i18n del código del contrato, no un genérico — **y se lee del catálogo**, no de un
     // fragmento tecleado aquí: el texto es de ux-ui (DESIGN_SYSTEM §26.3) y este test no debe

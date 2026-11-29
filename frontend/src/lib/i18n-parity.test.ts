@@ -572,12 +572,42 @@ describe('códigos de error del contrato ↔ catálogo (candado de EXISTENCIA, n
    * declara poder recibir tiene que existir en LOS DOS idiomas: no basta con que es y en coincidan,
    * porque coincidían perfectamente en el defecto que originó este test.
    */
+  /*
+   * §BUYLIST-ES F3/F4 · códigos que SOLO puede recibir el back-office (recepción de M5 y mesa): su texto vive en el namespace
+   * `admin` (el que de verdad viaja a esa pantalla), no en `error.*` (namespace de la portada, con trinquete de bytes). Es la
+   * misma garantía —cada código declarado tiene texto en es y en— en el namespace que llega a quien lo ve. Un código solo
+   * entra aquí si ninguna pantalla de cliente lo recibe; el resto sigue exigiendo `error.<CODE>`.
+   */
+  const ADMIN_ONLY_ERROR_TEXT: Record<string, string> = {
+    VERSION_PRICE_UNAVAILABLE: 'admin.m5.flow.f2.version.errors.unavailable',
+    OVER_VERSION_CAP: 'admin.m5.flow.f2.version.errors.overVersionCap',
+    ES_OVER_CAP: 'admin.m5.flow.f2.version.errors.esOverCap',
+    VERSION_ALREADY_SET: 'admin.m5.flow.f2.version.errors.alreadySet',
+    VERSION_MISMATCH_PENDING: 'admin.m5.flow.f2.version.errors.mismatchPending',
+    VERSION_NOT_CONFIRMED: 'admin.m5.flow.f2.version.errors.notConfirmed',
+  };
+  const clientDeclared = declared.filter((code) => !(code in ADMIN_ONLY_ERROR_TEXT));
+  const adminDeclared = declared.filter((code) => code in ADMIN_ONLY_ERROR_TEXT);
+
+  it('los códigos solo-admin siguen declarados en el cliente (si desaparecen, se quita su entrada)', () => {
+    expect(adminDeclared.sort()).toEqual(Object.keys(ADMIN_ONLY_ERROR_TEXT).sort());
+  });
+
+  it.each([
+    ['es', es],
+    ['en', en],
+  ])('%s: cada código solo-admin tiene su texto en el namespace admin', (locale, catalog) => {
+    const keys = new Set(keyPaths(catalog));
+    const missing = adminDeclared.filter((code) => !keys.has(ADMIN_ONLY_ERROR_TEXT[code]));
+    expect(missing, `${locale}: sin texto admin para ${missing.join(', ')}`).toEqual([]);
+  });
+
   it.each([
     ['es', es],
     ['en', en],
   ])('%s traduce TODO código de error que el cliente declara recibir', (locale, catalog) => {
     const keys = new Set(keyPaths(catalog));
-    const missing = declared.filter((code) => !keys.has(`error.${code}`));
+    const missing = clientDeclared.filter((code) => !keys.has(`error.${code}`));
     expect(missing, `${locale}: sin \`error.<CODE>\` para ${missing.join(', ')}`).toEqual([]);
   });
 

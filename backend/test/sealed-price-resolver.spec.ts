@@ -245,7 +245,9 @@ describe('H-1 — inventory.bulkPublish es el 4º consumidor del resolver único
     // el prisma COMPARTIDO necesita `pendingPriceEntry` para que la rama priceless devuelva
     // PRICE_PENDING (no un TypeError). PricingService e InventoryService comparten el MISMO prisma
     // (como en producción), así que la escalada se ejerce de verdad.
-    const prismaInv = {
+    const prismaInv: any = {
+      $executeRaw: jest.fn(async () => 0), // §BUYLIST-ES §4.5
+      $transaction: jest.fn(async (fn: any) => fn(prismaInv)),
       inventoryItem: {
         findMany: jest.fn(async () => [unmapped, mapped]),
         updateMany: jest.fn(async () => ({ count: 1 })),
@@ -313,8 +315,10 @@ describe('H-1 v1.43 (IMP-C) — bucle cerrado: dial OFF + override manual mata e
     const priceRefs: any[] = [];
     const pending: any[] = [];
     let seq = 0;
-    return {
+    const shared: any = {
       _pending: pending,
+      $executeRaw: jest.fn(async () => 0), // §BUYLIST-ES §4.5
+      $transaction: jest.fn(async (fn: any) => fn(shared)),
       // H-PERF-1: getReferencesBatch poda el histórico vía $queryRaw; el emulador lee `priceRefs` VIVO
       // (el mismo array que create/update mutan), igual que el findMany mockeado.
       $queryRaw: makeRefsRawQuery(priceRefs),
@@ -409,7 +413,8 @@ describe('H-1 v1.43 (IMP-C) — bucle cerrado: dial OFF + override manual mata e
           return { count: c };
         }),
       },
-    } as any;
+    };
+    return shared;
   }
 
   it('publicar (dial off, sin precio)→PRICE_PENDING; FIJAR PRECIO; re-publicar→sellable sin re-escalar', async () => {

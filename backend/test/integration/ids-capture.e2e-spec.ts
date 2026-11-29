@@ -12,6 +12,7 @@
  */
 import { randomUUID } from 'crypto';
 import { E2EHarness } from './helpers/e2e-app';
+import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
@@ -23,6 +24,8 @@ jest.setTimeout(120_000);
 
 describe('E2E — §IDS.4 captura por versión', () => {
   let h: E2EHarness;
+  /** IDS-B13 prueba el dial de liga APAGADO (400 STAMP_NOT_AVAILABLE): lo fija por fixture, no depende de la migración `buylist_es_enable`. */
+  let restoreEsDials: (() => Promise<void>) | undefined;
   let admin: string;
   let lp: ListingPriceService;
   const run = randomUUID().slice(0, 8);
@@ -50,6 +53,7 @@ describe('E2E — §IDS.4 captura por versión', () => {
 
   beforeAll(async () => {
     h = await E2EHarness.create();
+    restoreEsDials = await pinBuylistEsDialsOff(h.prisma);
     await seedE2E(h.prisma);
     admin = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
     lp = h.app.get(ListingPriceService);
@@ -82,6 +86,7 @@ describe('E2E — §IDS.4 captura por versión', () => {
       await h.prisma.cardProduct.deleteMany({ where: { cardId: { in: cardIds } } });
       await h.prisma.card.deleteMany({ where: { id: { in: cardIds } } });
       await h.prisma.cardSet.deleteMany({ where: { id: setId } });
+      await restoreEsDials?.();
       await h.close();
     }
   });
@@ -203,7 +208,7 @@ describe('E2E — §IDS.4 captura por versión', () => {
 
   it('IDS-B13 (528, I-6): la buylist no cotiza la liga y la lista de deseos no casa una pieza en español', async () => {
     const q = await h.api('POST', '/buylist/quote', { json: { cardId: cardA, productType: 'raw', productId: pid, finish: 'holofoil' } });
-    expect([q.status, err(q).code]).toEqual([422, 'PRODUCT_NOT_FOUND']);
+    expect([q.status, err(q).code]).toEqual([400, 'STAMP_NOT_AVAILABLE']); // §BUYLIST-ES F4: dial de liga apagado ⇒ 400 (antes 422 PRODUCT_NOT_FOUND)
     const esListed = await h.prisma.inventoryItem.create({
       data: { folio: `IDC-${run}-W`, cardId: cardA, productType: 'raw', rawCondition: 'NM', finish: 'normal', status: 'listed', acquisitionType: 'compra', language: 'es' },
     });

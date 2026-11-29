@@ -72,7 +72,7 @@ describe('RevisePricePanel · neto en vivo del servidor (F2c)', () => {
     const req = reqOf('sr-3020');
     const item = req.items.find((i) => i.id === 'sri-f2-2')!;
     const onDone = vi.fn();
-    renderWithProviders(<RevisePricePanel req={req} item={item} getError={getErr} onClose={() => {}} onDone={onDone} />, 'es');
+    renderWithProviders(<RevisePricePanel req={req} item={item} received={{ language: 'en' }} getError={getErr} onClose={() => {}} onDone={onDone} />, 'es');
     return { req, item, onDone };
   }
   const type = (v: string) => fireEvent.change(screen.getByTestId('f2-revise-amount-sri-f2-2'), { target: { value: v } });
@@ -95,7 +95,7 @@ describe('RevisePricePanel · neto en vivo del servidor (F2c)', () => {
     expect((await screen.findByTestId('f2-revise-net-value-sri-f2-2')).textContent).toBe('MX$25,320.00');
     fireEvent.click(screen.getByTestId('f2-revise-send-sri-f2-2'));
     await waitFor(() =>
-      expect(send).toHaveBeenCalledWith('sri-f2-2', { revisedPriceCents: 570_000, reasonCode: 'condition_mismatch' }),
+      expect(send).toHaveBeenCalledWith('sri-f2-2', { revisedPriceCents: 570_000, reasonCode: 'condition_mismatch', receivedLanguage: 'en' }),
     );
     await waitFor(() => expect(onDone).toHaveBeenCalled());
   });

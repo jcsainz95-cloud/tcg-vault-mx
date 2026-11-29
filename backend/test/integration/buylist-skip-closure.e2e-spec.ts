@@ -14,6 +14,7 @@
  * `h.prisma`, la CONDUCTA va por HTTP.
  */
 import { E2EHarness } from './helpers/e2e-app';
+import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_CARDS, E2E_USERS } from '../../prisma/e2e-fixtures';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
@@ -33,6 +34,8 @@ type ReglaC = {
 
 describe('E2E — v1.82.3 §PNL.12 · las líneas `skip` no cuentan para cerrar la solicitud (SKP-1…6)', () => {
   let h: E2EHarness;
+  /** Diales ES apagados por fixture (esta suite prueba el comportamiento EN); no dependen del valor que deje la migración de encendido. */
+  let restoreEsDials: (() => Promise<void>) | undefined;
   let customerToken: string;
   let operatorToken: string;
   let charizardId: string;
@@ -52,7 +55,8 @@ describe('E2E — v1.82.3 §PNL.12 · las líneas `skip` no cuentan para cerrar 
     expect(created.status).toBe(201);
     const srId = created.body.sellRequestId as string;
     const first = await h.prisma.sellRequestItem.findFirstOrThrow({ where: { sellRequestId: srId } });
-    const { id: _id, ...clon } = first;
+    // §BUYLIST-ES: las columnas Json nulas no se reenvían a `create` (Prisma exige DbNull) ⇒ se omiten.
+    const { id: _id, versionOffers: _vo, offerBreakdown: _ob, versionMarkets: _vm, receivedBreakdown: _rb, ...clon } = first;
     const extra = [];
     for (let i = 0; i < 2; i++) extra.push((await h.prisma.sellRequestItem.create({ data: { ...clon } })).id);
     return { srId, items: [first.id, ...extra] };
@@ -160,6 +164,7 @@ describe('E2E — v1.82.3 §PNL.12 · las líneas `skip` no cuentan para cerrar 
 
   beforeAll(async () => {
     h = await E2EHarness.create();
+    restoreEsDials = await pinBuylistEsDialsOff(h.prisma);
     await seedE2E(h.prisma);
     customerToken = await h.login(E2E_USERS.customer.email, E2E_USERS.customer.password);
     operatorToken = await h.login(E2E_USERS.operator.email, E2E_USERS.operator.password);
@@ -183,6 +188,7 @@ describe('E2E — v1.82.3 §PNL.12 · las líneas `skip` no cuentan para cerrar 
 
   afterAll(async () => {
     spy?.mockRestore();
+    await restoreEsDials?.();
     await h?.close();
   });
 

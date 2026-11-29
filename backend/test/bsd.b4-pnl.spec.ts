@@ -289,7 +289,7 @@ describe('💰 BSD-B35 — sin doble cuenta, por ausencia: el costo de la pieza 
       },
       inventoryMovement: { create: jest.fn() },
     };
-    const svc = new BuylistService(prisma as PrismaService, {} as PricingService, {} as SettingsService, {} as UsersService, pii);
+    const svc = new BuylistService(prisma as PrismaService, {} as PricingService, { getRaw: jest.fn(async () => false) } as unknown as SettingsService, {} as UsersService, pii);
     await svc.convertToInventory('sri-1', 'actor');
     return seen.create.acquisitionCostCents;
   }
