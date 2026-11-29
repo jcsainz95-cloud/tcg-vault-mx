@@ -12,7 +12,7 @@
 
 | ID | Qué | Medido | Dueño | Comprobación |
 |---|---|---|---|---|
-| SUBIDA-INE | Solución de fondo de la subida de INE (todas las páginas y navegadores, incluidos los de WhatsApp/Instagram). Contrato `docs/API_CONTRACT_SUBIDA_INE.md`. Falta que el dueño confirme el parche CORS en Cloudflare y la prueba de subida. | 2026-11-29 | devops → backend → frontend | HECHOS 2026-11-28 «Hagamos lo de cloudfsre…» |
+| ~~SUBIDA-INE~~ | CERRADO 2026-11-29: el dueño confirma que la subida ya funciona y pide no tocarla. Antes: solución de fondo de la subida de INE (todas las páginas y navegadores, incluidos los de WhatsApp/Instagram). Contrato `docs/API_CONTRACT_SUBIDA_INE.md`. Falta que el dueño confirme el parche CORS en Cloudflare y la prueba de subida. | 2026-11-29 | devops → backend → frontend | HECHOS 2026-11-28 «Hagamos lo de cloudfsre…» |
 | PISO-COSTO | Motor de precios único + costo obligatorio + piso de costo con margen 10 % neto. Decidido por el dueño, sin construir. | 2026-11-29 | arquitecto → backend/frontend | HECHOS 2026-11-28 §PISO-COSTO |
 | I-R3-1 | Apagar y volver a encender el dial ES deja las líneas EN aprobadas en el intervalo sin poder convertirse desde la mesa (`M5View.tsx:1683`; falta traducción de `VERSION_REQUIRES_REVIEW`). Salida: por API, o apagando el dial. Caduca 2027-01-15. | 2026-11-29 | arquitecto → frontend | fila qa 2026-11-29 en `docs/STATUS.md` |
 | M-R3-1 | `adminGet` lista los ítems sin `orderBy` (`buylist.service.ts:3924`): el orden de las líneas de la mesa puede moverse; spec posicional `buylist-es-r2.e2e-spec.ts:271` intermitente en paralelo (2/10). | 2026-11-29 | backend | ídem |
