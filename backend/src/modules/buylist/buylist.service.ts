@@ -3504,6 +3504,7 @@ export class BuylistService implements OnModuleInit {
     );
     // §BUYLIST-FLUJO F1: `payout.clabeOnFile` (snapshot o KYC) — UNA lectura por pagina, solo de quien no tiene snapshot.
     const kycClabeUsers = await this.usersWithKycClabe(rows);
+    const spanishEnabled = await this.spanishDialForNeedsVersion(rows.flatMap((r) => r.items ?? []));
     // Los diales se izan UNA vez por request (no por fila): son los mismos para todas.
     const data = rows.map((r) => ({
       // ⚠️ v1.51.20 · **BL-29** — la fila del listado sale de **LA MISMA proyección** que el detalle
@@ -3520,7 +3521,7 @@ export class BuylistService implements OnModuleInit {
         kycClabeOnFile: kycClabeUsers.has(r.userId),
       }),
       seller: this.sellerRef(r.user),
-      items: r.items.map((i) => this.adminItemDTO(i, r)),
+      items: r.items.map((i) => this.adminItemDTO(i, r, spanishEnabled)),
       // ⚠️ **LO QUE ESTA COLA NO GANA, y es deliberado: `pickupAddress`.** Un LISTADO paginado de
       // domicilios es **cosecha masiva de PII** (N filas por request) — misma decisión y mismo
       // argumento que `AdminOrderSummaryDTO`, que ya excluye `shippingAddressSnapshot`. La dirección
@@ -3836,8 +3837,14 @@ export class BuylistService implements OnModuleInit {
       offerGrossCents?: number | null;
       quotedTotalCents?: number | null;
     },
+    spanishEnabled = false,
   ) {
     const dto = this.itemDTO(i, { audience: 'admin' });
+    // §4.8 I-R2-1: `needsVersion` = aprobada sin convertir, o con baja viva, sin versión confirmada y que la exige (regla derivada: línea anterior EN no).
+    const needsVersion =
+      !i.receivedVersionSet &&
+      ((i.itemStatus === 'aprobada' && i.inventoryItemId == null) || hasLivePendingRevision(i)) &&
+      BuylistService.versionRequiredWith({ language: i.language ?? 'en', cardProductId: i.cardProductId ?? null, versionOffers: i.versionOffers ?? null }, spanishEnabled);
     const revision = dto.revision as (AdminRevisionDTO & { netIfAcceptedCents?: number | null }) | null;
     // §3.1: el neto «si el vendedor acepta» se DERIVA en cada lectura con `projectPayoutNetCents` (la misma funcion que la vista previa
     // y que la barra `payout`); no se guarda. Solo una baja VIVA (`pending ∧ ajustada`, invariante §3.2).
@@ -3848,7 +3855,7 @@ export class BuylistService implements OnModuleInit {
       ).netCents;
     }
     // F2c: pactado FINAL = `approvedPriceCents` si hubo baja aceptada, si no lo ofertado.
-    return { ...dto, agreedPriceCents: agreedPriceCentsOf(i) };
+    return { ...dto, agreedPriceCents: agreedPriceCentsOf(i), needsVersion };
   }
 
   /**
@@ -3952,6 +3959,7 @@ export class BuylistService implements OnModuleInit {
           'served and piiUnavailable is flagged. Ciphertext is never logged.',
       );
     }
+    const spanishEnabled = await this.spanishDialForNeedsVersion(req.items ?? []);
     // La CLABE cifrada NUNCA se expone en la vista de detalle; solo por el reveal dedicado.
     // El join de User tampoco se propaga crudo: se proyecta SOLO el AdminSellerRef.
     // S49-M1: la cabecera pasa por la MISMA lista blanca que `receive`/`verify`/`pay-spei` — antes
@@ -3977,7 +3985,7 @@ export class BuylistService implements OnModuleInit {
       // leyendo la libreta viva.**
       pickupAddress: req.pickupAddressSnapshot ?? null,
       // v1.18-buylist-rejects: items como SellItemDTO (incluye campos de rechazo + plazos derivados).
-      items: (req.items ?? []).map((i) => this.adminItemDTO(i, req)),
+      items: (req.items ?? []).map((i) => this.adminItemDTO(i, req, spanishEnabled)),
       clabeMasked,
       // ADITIVO y SOLO en el estado degradado (§ robustez PII de arriba).
       ...(clabeUnavailable ? { piiUnavailable: true } : {}),
@@ -8434,6 +8442,26 @@ export class BuylistService implements OnModuleInit {
             receivedProductId: full.receivedCardProductId ?? null,
           });
         }
+      } else if (item.itemStatus === 'aprobada' && item.inventoryItemId == null && decision === 'approve' && (await this.versionRequired(full))) {
+        // §4.8 I-R2-1 (`needsVersion`): línea aprobada sin convertir y sin versión. MISMA llave que la declarada ⇒ solo se escribe la versión (precio intacto);
+        // llave distinta ⇒ 409 `VERSION_REQUIRES_REVIEW` sin escritura (se resuelve por el rechazo de cartas existente).
+        if (plan.kind !== 'same') {
+          throw BusinessException.conflict('VERSION_REQUIRES_REVIEW', 'This approved card arrived as a different version: reject it or review it with the seller', {
+            itemId,
+            declaredKey: plan.declaredKey,
+            receivedKey: plan.receivedKey,
+          });
+        }
+        const written = await this.prisma.sellRequestItem.updateMany({
+          where: { id: itemId, receivedVersionSet: false, itemStatus: 'aprobada', inventoryItemId: null },
+          data: { receivedVersionSet: true, receivedLanguage: plan.receivedLanguage, receivedCardProductId: plan.receivedCardProductId },
+        });
+        if (written.count !== 1) {
+          throw BusinessException.conflict('CONFLICT', 'This card was modified by another operation; nothing was changed. Please retry.', { itemId, reason: 'CONCURRENT_UPDATE' });
+        }
+        const updated = await this.prisma.sellRequestItem.findUnique({ where: { id: itemId } });
+        if (!updated) throw BusinessException.notFound();
+        return toAdminSellItemRow(updated);
       } else if (BuylistService.versionWouldRevise(plan)) {
         const done = await this.persistReceivedVersion(plan, { user: item.sellRequest.user });
         if (done.revised) {
@@ -9666,8 +9694,35 @@ export class BuylistService implements OnModuleInit {
    * línea es ES o de liga. Dial apagado + EN normal: no se exige (conducta de antes). Lo mide el servidor, no la UI.
    */
   private async versionRequired(item: { language: CardLanguage; cardProductId: number | null; versionOffers: Prisma.JsonValue | null }): Promise<boolean> {
+    if (BuylistService.isLegacyEnLine(item)) return false;
     if (item.language === 'es' || BuylistService.declaredKeyOf(item) !== item.language) return true;
     return (await this.loadSpanishConfig()).enabled;
+  }
+
+  /** §4.8 I-R2-1 — marcador de «línea anterior al encendido»: `versionOffers` NULL (todo código nuevo lo escribe, aunque sea `{}`) e idioma `en` ⇒ se recibió como lo declarado. */
+  private static isLegacyEnLine(item: { language: CardLanguage; versionOffers: Prisma.JsonValue | null }): boolean {
+    return item.versionOffers == null && item.language === 'en';
+  }
+
+  /** Lee el dial del español SOLO si alguna línea candidata a `needsVersion` depende de él (EN, no heredada, sin versión): una lectura por página, ninguna si no hace falta. */
+  private async spanishDialForNeedsVersion(
+    items: readonly { language?: CardLanguage | null; cardProductId?: number | null; versionOffers?: Prisma.JsonValue | null; receivedVersionSet?: boolean | null; revisionState?: string | null; itemStatus: string; inventoryItemId: string | null }[],
+  ): Promise<boolean> {
+    const dependsOnDial = items.some(
+      (i) =>
+        !i.receivedVersionSet &&
+        ((i.itemStatus === 'aprobada' && i.inventoryItemId == null) || hasLivePendingRevision(i)) &&
+        !BuylistService.isLegacyEnLine({ language: i.language ?? 'en', versionOffers: i.versionOffers ?? null }) &&
+        !BuylistService.versionRequiredWith({ language: i.language ?? 'en', cardProductId: i.cardProductId ?? null, versionOffers: i.versionOffers ?? null }, false),
+    );
+    return dependsOnDial ? (await this.loadSpanishConfig()).enabled : false;
+  }
+
+  /** Misma regla que `versionRequired`, pura (con el dial ya leído): para proyectar `needsVersion` en lote sin una lectura por línea. */
+  private static versionRequiredWith(item: { language: CardLanguage; cardProductId: number | null; versionOffers: Prisma.JsonValue | null }, spanishEnabled: boolean): boolean {
+    if (BuylistService.isLegacyEnLine(item)) return false;
+    if (item.language === 'es' || BuylistService.declaredKeyOf(item) !== item.language) return true;
+    return spanishEnabled;
   }
 
   /** 409 `VERSION_NOT_CONFIRMED` todo o nada (`details.itemIds`): ninguna escritura la precede. */
@@ -9968,7 +10023,25 @@ export class BuylistService implements OnModuleInit {
       throw BuylistService.versionNotConfirmed([itemId]);
     }
     if (hasLivePendingRevision(item) && item.revisedPriceCents === revised) {
-      return this.adminGet(item.sellRequestId, actor); // idempotente: ni escritura ni correo nuevo.
+      // §4.8 I-R2-2: el retorno idempotente va DESPUÉS de resolver la versión. Mismo monto + `received*` y versión aún sin poner ⇒ se escribe la versión (CAS,
+      // sin abrir otra baja ni correo); versión ya puesta igual ⇒ idempotente puro (0 escrituras); distinta ⇒ 409 `VERSION_ALREADY_SET`.
+      if (dto.receivedLanguage !== undefined || dto.receivedProductId !== undefined) {
+        const full = await this.loadVersionItem(itemId);
+        const plan = await this.planReceivedVersion(full, { offerSentAt: req.offerSentAt }, dto);
+        if (full.receivedVersionSet) {
+          if (full.receivedLanguage !== plan.receivedLanguage || (full.receivedCardProductId ?? null) !== plan.receivedCardProductId) {
+            throw BusinessException.conflict('VERSION_ALREADY_SET', 'The received version of this card was already decided', {
+              itemId,
+              receivedLanguage: full.receivedLanguage,
+              receivedProductId: full.receivedCardProductId ?? null,
+            });
+          }
+        } else {
+          BuylistService.assertWithinReceivedVersion(revised, plan.breakdown?.finalOfferCents ?? null, itemId);
+          await this.writeReceivedVersion(this.prisma, plan, { suppressRevision: true });
+        }
+      }
+      return this.adminGet(item.sellRequestId, actor); // idempotente: ni baja ni correo nuevo.
     }
     // §BUYLIST-ES F3 §4.1 punto 4: condición Y versión distintas ⇒ manda `condition_mismatch` (una causa por acto) y el monto revisado se topa en lo que vale
     // lo recibido (422 `OVER_VERSION_CAP`). Se guarda lo recibido sin abrir otra baja.
