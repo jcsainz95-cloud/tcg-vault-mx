@@ -931,6 +931,7 @@
     "bountyBadge": "Bounty",
     "quoterDetailAria": "Ver detalle de {name} ({finish})",
     "quoterInCart": "En el carrito",
+    "quoterInCartLang": "En el carrito · {lang}",
     "bountyOutbidAria": "Bounty rebasado: la tarifa estándar paga más que tu oferta."
   },
   "portfolio": {

@@ -53,11 +53,7 @@ describe('PieceVersion (lista de inventario admin)', () => {
   });
 });
 
-/**
- * Única excepción a «sello» en textos de cliente: la frase literal del dueño «B y sello de liga» (HECHOS 2026-11-29,
- * §BUYLIST-ES-VISIBLE): renglón de /buylist y etiqueta «También con sello de liga» de la rejilla. Cualquier otra aparición falla.
- */
-const SELLO_OK = new Set(['sellCart.sellsSpanish', 'masterSet.quoterLeagueTag', 'masterSet.quoterLeagueTagAria']);
+import { SELLO_OK_KEYS as SELLO_OK } from '@/test/sello-ok';
 
 describe('PieceVersionFilters (filtros de un toque del cajón de piezas, HECHOS 2026-11-04)', () => {
   function setup(language: 'all' | 'en' | 'es' = 'all', stamped: 'all' | 'true' | 'false' = 'all') {

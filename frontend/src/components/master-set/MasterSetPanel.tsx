@@ -76,6 +76,7 @@ interface Props {
    * propaga al binder.
    */
   isInCart?: (cardId: string, finish: Finish, productId?: number) => boolean;
+  cartLanguage?: (cardId: string, finish: Finish) => CardLanguage | null;
 }
 
 /**
@@ -96,6 +97,7 @@ export function MasterSetPanel({
   onOpenVariant,
   onSetOpened,
   isInCart,
+  cartLanguage,
 }: Props) {
   const t = useTranslations('masterSet');
   const queryClient = useQueryClient();
@@ -231,6 +233,7 @@ export function MasterSetPanel({
           onAddProduct={onAddProductToSellCart}
           onOpenVariant={onOpenVariant}
           isInCart={isInCart}
+          cartLanguage={cartLanguage}
           onCanonicalResolved={(canonical) => {
             // v1.33 (P-27, §4.31b.6): el binder se abrió por un subset y el backend lo normalizó a su
             // principal. Canoniza la selección (id + nombre del master) para que la vista/estado —y

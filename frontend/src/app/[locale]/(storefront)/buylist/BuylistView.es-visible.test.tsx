@@ -176,6 +176,47 @@ describe('§BUYLIST-ES-VISIBLE · rejilla', () => {
     expect(within(zap).queryByTestId('league-tag')).toBeNull();
   });
 
+  it('I-1: la etiqueta de liga no es un botón muerto; con la carta ya en el carrito abre el carrito donde se elige «De liga»', async () => {
+    mockServer(true);
+    renderWithProviders(<BuylistView />, 'es');
+    const add = await tileButtons('Pikachu');
+    const tile = add.closest('li')!;
+    // fuera del carrito: solo informativa (no es botón) y dice dónde se elige
+    expect(within(tile).getByTestId('league-tag').tagName).not.toBe('BUTTON');
+    expect(within(tile).getByTestId('league-tag')).toHaveTextContent('También con sello de liga');
+    await waitFor(() => expect(add).toBeEnabled());
+    fireEvent.click(add);
+    // en el carrito: botón que abre el carrito con el segmento «De liga»
+    const tag = within(tile).getByTestId('league-tag');
+    expect(tag.tagName).toBe('BUTTON');
+    fireEvent.click(tag);
+    expect(await screen.findByTestId('stamp-segment')).toBeInTheDocument();
+  });
+
+  it('M-1: «Te pagamos» va pegado a los botones (sin hueco de altura mínima entre ambos)', async () => {
+    mockServer(true);
+    renderWithProviders(<BuylistView />, 'es');
+    await openBaseSet();
+    const es = await screen.findByRole('button', { name: /^Agregar Charizard \(Normal\) en español/ });
+    const group = es.closest('[role="group"]')!;
+    const block = group.parentElement!.previousElementSibling as HTMLElement;
+    expect(block).toHaveAttribute('data-testid', 'sell-price-block');
+    expect(block.className).not.toMatch(/min-h/);
+  });
+
+  it('M-2: al agregar, la teja dice el idioma («En el carrito · Español») y el botón elegido queda relleno', async () => {
+    mockServer(true);
+    renderWithProviders(<BuylistView />, 'es');
+    await openBaseSet();
+    const es = await screen.findByRole('button', { name: /^Agregar Charizard \(Normal\) en español/ });
+    const tile = es.closest('li')!;
+    expect(es).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(es);
+    expect(tile).toHaveTextContent('En el carrito · Español');
+    expect(within(tile).getByRole('button', { name: /en español/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(tile).getByRole('button', { name: /en inglés/ })).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('dial apagado: la rejilla y el carrito no muestran nada de idioma ni de liga', async () => {
     mockServer(false);
     renderWithProviders(<BuylistView />, 'es');

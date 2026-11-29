@@ -931,6 +931,7 @@
     "bountyBadge": "Bounty",
     "quoterDetailAria": "View {name} ({finish}) details",
     "quoterInCart": "In cart",
+    "quoterInCartLang": "In cart · {lang}",
     "bountyOutbidAria": "Bounty outbid: the standard rate pays more than your offer."
   },
   "portfolio": {

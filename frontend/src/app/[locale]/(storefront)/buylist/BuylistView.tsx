@@ -129,6 +129,7 @@ export function BuylistView() {
     pendingCardCount,
     cartCount,
     isInCart,
+    cartLanguage,
     restore,
     requoting,
     requoteFailed,
@@ -447,6 +448,7 @@ export function BuylistView() {
               onOpenCart={openDrawerFrom}
               onAddProductToSellCart={addFromMasterSetProduct}
               isInCart={isInCart}
+              cartLanguage={cartLanguage}
             />
         </main>
 
