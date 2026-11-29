@@ -8,6 +8,19 @@
 > sus cuerpos **verbatim**; la de abajo manda sobre ellas.
 
 
+## 2026-11-29 — Abiertos tras publicar §BUYLIST-ES F1-F4 (#166) y §BUYLIST-ES-VISIBLE (#167)
+
+| ID | Qué | Medido | Dueño | Comprobación |
+|---|---|---|---|---|
+| SUBIDA-INE | Solución de fondo de la subida de INE (todas las páginas y navegadores, incluidos los de WhatsApp/Instagram). Contrato `docs/API_CONTRACT_SUBIDA_INE.md`. Falta que el dueño confirme el parche CORS en Cloudflare y la prueba de subida. | 2026-11-29 | devops → backend → frontend | HECHOS 2026-11-28 «Hagamos lo de cloudfsre…» |
+| PISO-COSTO | Motor de precios único + costo obligatorio + piso de costo con margen 10 % neto. Decidido por el dueño, sin construir. | 2026-11-29 | arquitecto → backend/frontend | HECHOS 2026-11-28 §PISO-COSTO |
+| I-R3-1 | Apagar y volver a encender el dial ES deja las líneas EN aprobadas en el intervalo sin poder convertirse desde la mesa (`M5View.tsx:1683`; falta traducción de `VERSION_REQUIRES_REVIEW`). Salida: por API, o apagando el dial. Caduca 2027-01-15. | 2026-11-29 | arquitecto → frontend | fila qa 2026-11-29 en `docs/STATUS.md` |
+| M-R3-1 | `adminGet` lista los ítems sin `orderBy` (`buylist.service.ts:3924`): el orden de las líneas de la mesa puede moverse; spec posicional `buylist-es-r2.e2e-spec.ts:271` intermitente en paralelo (2/10). | 2026-11-29 | backend | ídem |
+| ES-VIS-MENORES | M-R1: con la misma carta en los dos idiomas, `cartLanguage` (`useSellCart.ts:631-637`) marca solo uno. M-R2: `import` a mitad de archivo en 2 pruebas. M-5: la siembra E2E no tiene una carta de liga cotizable (la liga no se puede probar de punta a punta). Semgrep: regex en un test (`BuylistView.es-visible.test.tsx:102`), sin riesgo. | 2026-11-29 | frontend / backend o devops | filas qa 2026-11-29 |
+| DEUDA-TL | `buylist.service.ts` ~11 070 líneas: extraer el bloque de versión recibida y unificar la regla heredada duplicada (`versionRequired`/`versionRequiredWith`). Caduca 2027-01-15. | 2026-11-29 | backend | sección de seguridad en `docs/STATUS.md` |
+| STATUS-LARGO | `docs/STATUS.md` ~296 líneas (tope 150); `API_CONTRACT_BUYLIST_ES.md` 44,6 KB (¿aplica el tope de 25 KB?). | 2026-11-29 | orquestador / arquitecto | `wc -l docs/STATUS.md` |
+| KYC-WEBVIEW | Navegadores dentro de apps (WhatsApp/Instagram) en el flujo de INE: entra en SUBIDA-INE. | 2026-11-29 | — | — |
+
 ## 2026-11-27 — Abiertos de §AUTO-ENLACE fases 2-4 (gates aprobados sobre 08968d8e)
 
 | ID | Qué | Medido | Dueño | Comprobación |
