@@ -876,6 +876,13 @@
     "quoterSearchCard": "Buscar carta",
     "quoterSearchCardPlaceholder": "Nombre o número",
     "quoterAdd": "Agregar",
+    "quoterPickHint": "<b>Toca el precio de la carta que tienes:</b> en inglés o en español.",
+    "quoterPickEn": "Inglés",
+    "quoterPickEs": "Español",
+    "quoterPickAriaEn": "Agregar {name} ({finish}) en inglés · te pagamos {price}",
+    "quoterPickAriaEs": "Agregar {name} ({finish}) en español · te pagamos {price}",
+    "quoterLeagueTag": "También con sello de liga",
+    "quoterLeagueTagAria": "{name}: también compramos la versión con sello de liga; se elige en el carrito",
     "quoterAddAria": "Agregar {name} ({finish}) a la venta · {price}",
     "quoterRateLimitWait": "Cotizando… continúa en {seconds} s",
     "quoterPending": "Precio pendiente",
@@ -924,6 +931,7 @@
     "bountyBadge": "Bounty",
     "quoterDetailAria": "Ver detalle de {name} ({finish})",
     "quoterInCart": "En el carrito",
+    "quoterInCartLang": "En el carrito · {lang}",
     "bountyOutbidAria": "Bounty rebasado: la tarifa estándar paga más que tu oferta."
   },
   "portfolio": {
@@ -9992,6 +10000,9 @@
     "pending": "Precio pendiente"
   },
   "sellCart": {
+    "sellsSpanish": "<b>Compramos cartas en inglés y en español.</b> También las que traen sello de liga.",
+    "sellsSpanishOnly": "<b>Compramos cartas en inglés y en español.</b>",
+    "addedLineEs": "{name} ({finish}) agregada al carrito (en español).",
     "restored": "Tu lista de venta se conservó: {count} carta(s).",
     "repriced": "Actualizamos tu lista con los precios de hoy: antes {before}, ahora {after}.",
     "linesDropped": "Quitamos {count} carta(s) que ya no podemos cotizar.",

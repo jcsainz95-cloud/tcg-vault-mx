@@ -627,6 +627,15 @@ export function useSellCart() {
     [inCartKeys],
   );
 
+  // §BUYLIST-ES-VISIBLE (M-2): idioma de la línea ya agregada (carta lisa; primera coincidencia).
+  const cartLanguage = useCallback(
+    (cardId: string, finish: Finish): CardLanguage | null => {
+      const l = cart.find((x) => x.card.id === cardId && x.finish === finish && x.productId == null);
+      return l ? lineLanguage(l) : null;
+    },
+    [cart],
+  );
+
   // Expansión cantidad → items: N entradas por línea (1 item por carta física).
   const requestItems: BuylistRequestItem[] = useMemo(
     () =>
@@ -663,6 +672,7 @@ export function useSellCart() {
     pendingCardCount,
     cartCount,
     isInCart,
+    cartLanguage,
     requestItems,
     /** Qué pasó al rehidratar (para los `role="status"` de §33.11). */
     restore,

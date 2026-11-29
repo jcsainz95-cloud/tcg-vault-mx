@@ -876,6 +876,13 @@
     "quoterSearchCard": "Search card",
     "quoterSearchCardPlaceholder": "Name or number",
     "quoterAdd": "Add",
+    "quoterPickHint": "<b>Tap the price of the card you have:</b> in English or in Spanish.",
+    "quoterPickEn": "English",
+    "quoterPickEs": "Spanish",
+    "quoterPickAriaEn": "Add {name} ({finish}) in English · we pay {price}",
+    "quoterPickAriaEs": "Add {name} ({finish}) in Spanish · we pay {price}",
+    "quoterLeagueTag": "Also with a league stamp",
+    "quoterLeagueTagAria": "{name}: we also buy the league-stamped version; you pick it in the cart",
     "quoterAddAria": "Add {name} ({finish}) to the sale · {price}",
     "quoterRateLimitWait": "Pricing… resuming in {seconds} s",
     "quoterPending": "Price pending",
@@ -924,6 +931,7 @@
     "bountyBadge": "Bounty",
     "quoterDetailAria": "View {name} ({finish}) details",
     "quoterInCart": "In cart",
+    "quoterInCartLang": "In cart · {lang}",
     "bountyOutbidAria": "Bounty outbid: the standard rate pays more than your offer."
   },
   "portfolio": {
@@ -9992,6 +10000,9 @@
     "pending": "Price pending"
   },
   "sellCart": {
+    "sellsSpanish": "<b>We buy cards in English and in Spanish.</b> We also take those with a league stamp.",
+    "sellsSpanishOnly": "<b>We buy cards in English and in Spanish.</b>",
+    "addedLineEs": "{name} ({finish}) added to the cart (in Spanish).",
     "restored": "Your sell list was kept: {count} card(s).",
     "repriced": "We updated your list with today's prices: was {before}, now {after}.",
     "linesDropped": "We removed {count} card(s) we can no longer quote.",

@@ -53,6 +53,8 @@ describe('PieceVersion (lista de inventario admin)', () => {
   });
 });
 
+import { SELLO_OK_KEYS as SELLO_OK } from '@/test/sello-ok';
+
 describe('PieceVersionFilters (filtros de un toque del cajón de piezas, HECHOS 2026-11-04)', () => {
   function setup(language: 'all' | 'en' | 'es' = 'all', stamped: 'all' | 'true' | 'false' = 'all') {
     const onLanguage = vi.fn();
@@ -117,8 +119,8 @@ describe('PieceVersionFilters (filtros de un toque del cajón de piezas, HECHOS 
       stampNo: 'Regular',
     });
     expect(en.admin.m1.ids.filter.stampNo).toBe(en.admin.m1.ids.noStamp);
-    expect(strings(es).filter(([, v]) => /\b(con|sin) sello\b/i.test(v))).toEqual([]);
-    expect(strings(en).filter(([, v]) => /\bnot stamped\b|^stamped$/i.test(v))).toEqual([]);
+    expect(strings(es).filter(([k, v]) => !SELLO_OK.has(k) && /\b(con|sin) sello\b/i.test(v))).toEqual([]);
+    expect(strings(en).filter(([k, v]) => !SELLO_OK.has(k) && /\bnot stamped\b|^stamped$/i.test(v))).toEqual([]);
   });
 });
 

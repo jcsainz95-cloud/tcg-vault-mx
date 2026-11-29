@@ -22,6 +22,8 @@ function strings(obj: unknown, prefix = ''): [string, string][] {
   return Object.entries(obj as Record<string, unknown>).flatMap(([k, v]) => strings(v, prefix ? `${prefix}.${k}` : k));
 }
 
+import { SELLO_OK, SELLO_OK_KEYS as SELLO_SET } from '@/test/sello-ok';
+
 describe('VersionChip · textos D-6 v3 (IDS-UX.1)', () => {
   it('ES: «Español» relleno + «De liga» contorno, en ese orden; inglés sin liga = sin insignia', () => {
     const { container, rerender } = renderWithIntl(
@@ -122,6 +124,14 @@ describe('IDS-F6 · catálogo de textos `version`', () => {
       expect(offenders).toEqual([]);
     }
   });
+  it('M-3: las 3 claves de la excepción «sello» existen y dicen EXACTAMENTE el texto fijado (es/en)', () => {
+    const get = (cat: unknown, key: string) => Object.fromEntries(strings(cat))[key];
+    expect(Object.keys(SELLO_OK)).toHaveLength(3);
+    for (const [key, txt] of Object.entries(SELLO_OK)) {
+      expect(get(es, key)).toBe(txt.es);
+      expect(get(en, key)).toBe(txt.en);
+    }
+  });
   it('(7) las cinco claves de FinishLabel, los cinco StampType y los dos idiomas existen en ambos', () => {
     for (const [cat, catD] of [
       [es.version, es.versionDetail],
@@ -157,6 +167,7 @@ describe('IDS-F6 · catálogo de textos `version`', () => {
       const offenders = Object.entries(cat)
         .filter(([ns]) => ns !== 'admin')
         .flatMap(([ns, v]) => strings(v, ns))
+        .filter(([k]) => !SELLO_SET.has(k))
         .filter(([, v]) => /\bsellos?\b|\bstamped?\b/i.test(v))
         .map(([k]) => k);
       expect(offenders).toEqual([]);

@@ -9,6 +9,7 @@ import type {
   Finish,
   BuylistQuoteResponse,
   BuylistBatchQuoteResultDTO,
+  CardLanguage,
   MasterSetCardCellDTO,
   MasterSetVariantDTO,
   PublicBountyDTO,
@@ -128,6 +129,7 @@ export function BuylistView() {
     pendingCardCount,
     cartCount,
     isInCart,
+    cartLanguage,
     restore,
     requoting,
     requoteFailed,
@@ -137,7 +139,7 @@ export function BuylistView() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const fabRef = useRef<HTMLButtonElement>(null);
   const barButtonRef = useRef<HTMLButtonElement>(null);
-  const [lastAdded, setLastAdded] = useState<{ name: string; label: string } | null>(null);
+  const [lastAdded, setLastAdded] = useState<{ name: string; label: string; es?: boolean } | null>(null);
   const drawerId = useId();
 
   /**
@@ -223,26 +225,34 @@ export function BuylistView() {
    * una identidad nueva por render — prepara el `memo` de tiles si algún día hace falta.
    */
   const addFromMasterSet = useCallback(
-    (cell: MasterSetCardCellDTO, variant: MasterSetVariantDTO, setPtcgoCode: string | null) => {
+    (cell: MasterSetCardCellDTO, variant: MasterSetVariantDTO, setPtcgoCode: string | null, language?: CardLanguage) => {
       if (!variant.quote) return;
+      // §BUYLIST-ES-VISIBLE: «Español» agrega con la cifra en español que YA mandó el servidor (`offers.es`); el cliente no calcula nada.
+      const esCents = language === 'es' ? variant.quote.offers?.es ?? null : null;
+      const asSpanish = esCents != null;
       const quote: BuylistQuoteResponse = {
         rarity: variant.quote.rarity ?? '',
         finish: variant.finish,
         priceBasis: variant.quote.priceBasis,
-        quote: { status: variant.quote.status, quotedPriceCents: variant.quote.quotedPriceCents, currency: 'MXN' },
+        quote: { status: variant.quote.status, quotedPriceCents: asSpanish ? esCents : variant.quote.quotedPriceCents, currency: 'MXN' },
         referencePrice: variant.quote.referencePrice,
         paymentNotice: 'PAY_AFTER_RECEIPT',
         ...(variant.quote.offers ? { offers: variant.quote.offers } : {}),
         ...(variant.quote.spanishEligible != null ? { spanishEligible: variant.quote.spanishEligible } : {}),
+        // Hallazgo (d): sin estas dos el carrito no ofrecía «De liga» para líneas agregadas desde la rejilla.
+        ...(variant.quote.stampOptions?.length ? { stampOptions: variant.quote.stampOptions } : {}),
+        ...(variant.quote.versions ? { versions: variant.quote.versions } : {}),
+        ...(asSpanish ? { language: 'es' as const } : {}),
       };
       addLine({
         card: { id: cell.cardId, name: cell.name, number: cell.number, imageSmallUrl: cell.imageSmallUrl, setPtcgoCode },
         productType: 'raw',
         rawCondition: 'NM',
         finish: variant.finish,
+        ...(asSpanish ? { language: 'es' as const } : {}),
         quote,
       });
-      setLastAdded({ name: cell.name, label: tFinish(variant.finish) });
+      setLastAdded({ name: cell.name, label: tFinish(variant.finish), ...(asSpanish ? { es: true } : {}) });
     },
     [addLine, tFinish],
   );
@@ -333,6 +343,12 @@ export function BuylistView() {
         <div className="gutter border-b border-border pb-7 pt-10 lg:pt-[46px]">
           <h1 className="font-serif text-[30px] leading-[1.1] text-text lg:text-[40px]">{t('title')}</h1>
           <p className="mt-3 max-w-[560px] text-[15px] leading-[1.65] text-muted">{t('subtitle')}</p>
+          {/* §BUYLIST-ES-VISIBLE (dueño 2026-11-29): el cliente ve desde el inicio que compramos en español y de liga. Dial apagado ⇒ nada. */}
+          {spanishEnabled && (
+            <p className="mt-3 max-w-[560px] text-[15px] leading-[1.65] text-text" data-testid="buylist-spanish-line">
+              {tSellCart.rich(leagueEnabled ? 'sellsSpanish' : 'sellsSpanishOnly', { b: (chunks) => <strong>{chunks}</strong> })}
+            </p>
+          )}
           {/* PAY_AFTER_RECEIPT (PROJECT AC 33, DESIGN §7.5), visible desde el inicio. Sigue
               siendo cierto bajo D2/D9: el pago ocurre tras verificar; lo que no ocurre es
               repreciar (§23.14.5). */}
@@ -389,7 +405,9 @@ export function BuylistView() {
         <main className="gutter min-w-0 pb-24 pt-8">
             {lastAdded && (
               <p role="status" className="mb-3 font-mono text-[11px] text-success">
-                {t('addedLine', { name: lastAdded.name, finish: lastAdded.label })}
+                {lastAdded.es
+                  ? tSellCart('addedLineEs', { name: lastAdded.name, finish: lastAdded.label })
+                  : t('addedLine', { name: lastAdded.name, finish: lastAdded.label })}
               </p>
             )}
             {/* §33.11 (P-55): qué pasó con la lista guardada al volver (caducó / se conservó /
@@ -425,8 +443,12 @@ export function BuylistView() {
             <MasterSetPanel
               mode="quoter"
               onAddToSellCart={addFromMasterSet}
+              spanishEnabled={spanishEnabled}
+              leagueEnabled={leagueEnabled}
+              onOpenCart={openDrawerFrom}
               onAddProductToSellCart={addFromMasterSetProduct}
               isInCart={isInCart}
+              cartLanguage={cartLanguage}
             />
         </main>
 
