@@ -3,20 +3,21 @@
  * liberar con precio mínimo y revocar. Todo el dinero en centavos enteros y la aritmética es `money.ts` (`netOfSaleCents` & cía.): el panel
  * NO calcula nada (PC-20).
  */
-import { Injectable, Optional } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { AuditService } from '../audit/audit.service';
 import { BusinessException } from '../../common/business.exception';
-import { breakevenPriceCents, marginOfCents, netOfSaleCents, SEALED_SALE_PRICE_INCLUDE, suggestedPriceCents } from '../../common/money';
+import { breakevenPriceCents, clampCents, IvaDials, marginOfCents, netOfSaleCents, ownPieceDisplayCents, SEALED_SALE_PRICE_INCLUDE, suggestedPriceCents } from '../../common/money';
 import type { SaleItem } from './sale-decision.service';
 import { MAX_LIST_PRICE_CENTS } from '../inventory/dto/inventory.dto';
-import { CostFloorConfig, ownerPieceVerdict, parseSkuKey, skuKeyOfItem } from './cost-floor';
+import { CostFloorConfig, ownerPieceVerdict, parseSkuKey } from './cost-floor';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
-import { costSkuKeyOf, skuCostStats } from '../inventory/cost-capture';
+import { costSkuKeyOf } from '../inventory/cost-capture';
 import { CostFloorService, lockCostFloorExclusive } from './cost-floor.service';
-import { ListingPriceService, ownerEntriesOf } from './listing-price.service';
+import { ListingPriceService } from './listing-price.service';
 import { PricingService } from './pricing.service';
 
 export const COST_FLOOR_PAGE_SIZE = 50;
@@ -27,7 +28,6 @@ const PIECE_RELEASED_ACTION = 'cost_floor.piece_released';
 const PIECE_REVOKED_ACTION = 'cost_floor.piece_release_revoked';
 const BELOW_COST_LIST_CAP = 200;
 const DISCOUNT_WINDOW_DAYS = 30;
-const OWNER_SCAN_CHUNK = 500;
 
 interface CostFloorItemBase {
   /** `skuKey` (kind sku) o `pieceId` (kind piece): la acción del panel va por `kind` (`skus/:skuKey/…` o `pieces/:pieceId/…`). */
@@ -85,6 +85,33 @@ export interface CostFloorListDTO {
   /** Solo en `page=1` (informativo, sin acciones). */
   discountBelowCost?: DiscountBelowCostDTO[];
 }
+
+/** Un grupo de la agregación de `shadow`: piezas de un SKU con el mismo precio del dueño. */
+interface ShadowGroupRow {
+  cardId: string;
+  finish: string;
+  language: string;
+  cardProductId: number | null;
+  c: number;
+  source: 'piece' | 'override';
+  price: number;
+  ids: string[];
+}
+
+/** `GET /admin/cost-floor/count` (PC-37). */
+export interface CostFloorCountDTO {
+  mode: 'off' | 'shadow' | 'on';
+  blocked: number;
+  released: number;
+  blockedPieces: number;
+  releasedPieces: number;
+}
+
+/** Mediciones de `Pm` en paralelo dentro de una página (el pool de conexiones es de 5). */
+const PM_CONCURRENCY = 4;
+
+/** PC-37: vigencia de lo calculado en `shadow`. */
+export const SHADOW_CACHE_TTL_MS = 60_000;
 
 interface PieceContext {
   itemOf: Map<string, SaleItem>;
@@ -146,6 +173,11 @@ export function suggestedFor(costCents: number, pmCents: number, cfg: CostFloorC
 
 @Injectable()
 export class CostFloorAdminService {
+  private readonly logger = new Logger(CostFloorAdminService.name);
+  /** PC-37: lo calculado en `shadow` por `(modo, hash de diales)`; `shadowInflight` junta las llamadas simultáneas en UN cálculo. */
+  private readonly shadowCache = new Map<string, { at: number; value: OwnerPieceEntry[] }>();
+  private readonly shadowInflight = new Map<string, Promise<OwnerPieceEntry[]>>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SettingsService,
@@ -174,15 +206,17 @@ export class CostFloorAdminService {
     const piecesBlocked = pieceAll.filter((x) => x.status === 'held');
     const piecesReleased = pieceAll.filter((x) => x.status === 'released');
     const pieceSort = wantPiece ? pieceAll.filter((x) => status === 'all' || (status === 'blocked' ? x.status === 'held' : x.status === 'released')) : [];
-    // `Pm` de cada pieza con precio del dueño ANTES de ordenar: sin mercado exhibible la fila va AL FINAL (y sus campos de mercado salen `null`, nunca 0).
-    const pre = await this.pieceContext(pieceSort);
-    const sorted: { kind: 'sku' | 'piece'; id: string; loss: number; noMarket: number }[] = [
-      ...skuSort.map((r) => ({ kind: 'sku' as const, id: r.skuKey, loss: lossOf(r), noMarket: 0 })),
-      ...pieceSort.map((r) => ({ kind: 'piece' as const, id: r.pieceId, loss: Math.max(0, r.lossCents), noMarket: pre.pm.get(r.pieceId) == null ? 1 : 0 })),
-    ].sort((x, y) => x.noMarket - y.noMarket || y.loss - x.loss || (x.kind === y.kind ? 0 : x.kind === 'sku' ? -1 : 1) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+    // `estLoss*` de una pieza es `C − N(Po)`: NO depende del mercado (nunca `null` por falta de mercado) y ordena la fila. Solo la fila `sku` sin mercado
+    // lleva `estLoss*` `null` (no existe fila de SKU sin mercado: la transición exige `Pm`). El `Pm` de las piezas se mide solo para la página pedida.
+    const sorted: { kind: 'sku' | 'piece'; id: string; loss: number }[] = [
+      ...skuSort.map((r) => ({ kind: 'sku' as const, id: r.skuKey, loss: lossOf(r) })),
+      ...pieceSort.map((r) => ({ kind: 'piece' as const, id: r.pieceId, loss: Math.max(0, r.lossCents) })),
+    ].sort((x, y) => y.loss - x.loss || (x.kind === y.kind ? 0 : x.kind === 'sku' ? -1 : 1) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
     const slice = sorted.slice((page - 1) * COST_FLOOR_PAGE_SIZE, page * COST_FLOOR_PAGE_SIZE);
     const skuItems = await this.skuItems(slice.filter((x) => x.kind === 'sku').map((x) => x.id), cfg);
-    const pieceItems = await this.pieceItems(pieceSort.filter((x) => slice.some((y) => y.kind === 'piece' && y.id === x.pieceId)), cfg, pre);
+    const pagePieceIds = new Set(slice.filter((x) => x.kind === 'piece').map((x) => x.id));
+    const pageEntries = pieceSort.filter((x) => pagePieceIds.has(x.pieceId));
+    const pieceItems = await this.pieceItems(pageEntries, cfg, await this.pieceContext(pageEntries));
     const byId = new Map<string, CostFloorSkuDTO | CostFloorPieceDTO>([...skuItems.map((x): [string, CostFloorSkuDTO | CostFloorPieceDTO] => [`sku:${x.id}`, x]), ...pieceItems.map((x): [string, CostFloorSkuDTO | CostFloorPieceDTO] => [`piece:${x.id}`, x])]);
     const items = slice.flatMap((x) => {
       const it = byId.get(`${x.kind}:${x.id}`);
@@ -275,10 +309,15 @@ export class CostFloorAdminService {
     })) as SaleItem[];
     out.itemOf = new Map(items.map((i) => [i.id, i]));
     out.skuRows = new Map((await this.prisma.costFloorSku.findMany({ where: { skuKey: { in: [...new Set(entries.map((e) => e.skuKey))] } } })).map((r) => [r.skuKey, r]));
-    for (const e of entries) {
-      const it = out.itemOf.get(e.pieceId);
-      const sku = out.skuRows.get(e.skuKey);
-      out.pm.set(e.pieceId, sku?.marketPriceCents ?? (it && this.listingPrices ? await this.listingPrices.marketPriceOf(it, dials).catch(() => null) : null));
+    // `Pm` en vivo solo para las piezas cuyo SKU no tiene fila; de 4 en 4 (el pool de conexiones es chico, PC-37).
+    for (let i = 0; i < entries.length; i += PM_CONCURRENCY) {
+      await Promise.all(
+        entries.slice(i, i + PM_CONCURRENCY).map(async (e) => {
+          const it = out.itemOf.get(e.pieceId);
+          const sku = out.skuRows.get(e.skuKey);
+          out.pm.set(e.pieceId, sku?.marketPriceCents ?? (it && this.listingPrices ? await this.listingPrices.marketPriceOf(it, dials).catch(() => null) : null));
+        }),
+      );
     }
     return out;
   }
@@ -336,33 +375,105 @@ export class CostFloorAdminService {
       const rows = await this.prisma.costFloorPiece.findMany();
       return rows.map((r) => ({ pieceId: r.pieceId, skuKey: r.skuKey, source: r.source, ownPriceCents: r.ownPriceCents, avgCostNetCents: r.avgCostNetCents, netCents: r.netCents, lossCents: r.lossCents, status: r.status, releasedPriceCents: r.releasedPriceCents }));
     }
-    if (!this.listingPrices) return [];
+    return this.shadowOwnerPieces(cfg);
+  }
+
+  /**
+   * `shadow` (PC-37): las piezas con precio del dueño que se frenarían, SIN recorrer piezas en JS ni correr `decide` por pieza. Dos agregaciones SQL por
+   * `skuKey` (solo SKU con `C ≥ umbral`; solo piezas con precio del dueño): `C` = `round(Σ neto / n)` sobre costo neto > 0 (la misma `skuCostStats`) y las
+   * piezas agrupadas por `(SKU, precio del dueño)`: precio propio de la pieza (`listPriceCents > 0`) o el `sellOverrideCents` de la variante (solo versión
+   * por defecto: inglés sin liga; el de la pieza gana). `Po` = `ownPieceDisplayCents` (el mismo `P` que `decide`) se calcula UNA vez por grupo.
+   * Caché 60 s por `(modo, hash de diales)`: otro dial ⇒ otra clave (y se purgan las viejas); vencida y con fallo del cálculo ⇒ el último resultado.
+   */
+  private async shadowOwnerPieces(cfg: CostFloorConfig): Promise<OwnerPieceEntry[]> {
     const dials = await this.settings.getIvaDials();
-    const all: OwnerPieceEntry[] = [];
-    const statsBySku = new Map<string, ReturnType<typeof skuCostStats>>();
-    let cursor: string | undefined;
-    for (;;) {
-      const pieces = (await this.prisma.inventoryItem.findMany({
-        where: { ownerType: 'platform', productType: 'raw', status: { in: ['in_stock', 'listed'] } },
-        include: { card: { include: { set: true } }, ...SEALED_SALE_PRICE_INCLUDE },
-        orderBy: { id: 'asc' },
-        take: OWNER_SCAN_CHUNK,
-        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      })) as SaleItem[];
-      if (pieces.length === 0) break;
-      cursor = pieces[pieces.length - 1].id;
-      const keys = [...new Set(pieces.flatMap((p) => { const k = skuKeyOfItem(p); return k && !statsBySku.has(k) ? [k] : []; }))];
-      for (const [k, v] of await this.floor.statsFor(keys)) statsBySku.set(k, v);
-      // En `shadow` el contexto no frena: las decisiones salen crudas y el precio del dueño se ve tal cual.
-      const sales = await this.listingPrices.salesFor(pieces, dials);
-      for (const e of ownerEntriesOf(pieces, sales)) {
-        const v = ownerPieceVerdict(e.po, statsBySku.get(e.skuKey)?.avgCostNetCents, cfg);
-        if (v == null || !v.held) continue;
-        all.push({ pieceId: e.pieceId, skuKey: e.skuKey, source: e.source, ownPriceCents: e.po, avgCostNetCents: v.costCents, netCents: v.netCents, lossCents: v.lossCents, status: 'held', releasedPriceCents: null });
+    const key = `${cfg.mode}|${createHash('sha256').update(JSON.stringify([cfg, dials])).digest('hex')}`;
+    const now = Date.now();
+    const hit = this.shadowCache.get(key);
+    if (hit && now - hit.at < SHADOW_CACHE_TTL_MS) return hit.value;
+    const inflight = this.shadowInflight.get(key);
+    if (inflight) return inflight;
+    const run = this.computeShadowOwnerPieces(cfg, dials)
+      .then((value) => {
+        for (const k of this.shadowCache.keys()) if (k !== key) this.shadowCache.delete(k); // un dial cambió ⇒ lo calculado con los viejos ya no sirve
+        this.shadowCache.set(key, { at: Date.now(), value });
+        return value;
+      })
+      .catch((e: unknown) => {
+        if (hit) {
+          this.logger.warn(`cost-floor shadow: el cálculo falló (${(e as Error).message}); se devuelve el último resultado (de hace ${Math.round((Date.now() - hit.at) / 1000)} s).`);
+          return hit.value;
+        }
+        throw e;
+      })
+      .finally(() => this.shadowInflight.delete(key));
+    this.shadowInflight.set(key, run);
+    return run;
+  }
+
+  /** Vacía la caché de `shadow` (PC-37): lo calculado se descarta y el próximo listado/conteo recalcula. Las pruebas la usan tras cambiar piezas o precios. */
+  invalidateShadowCache(): void {
+    this.shadowCache.clear();
+  }
+
+  private async computeShadowOwnerPieces(cfg: CostFloorConfig, dials: IvaDials): Promise<OwnerPieceEntry[]> {
+    const rows = await this.prisma.$queryRaw<ShadowGroupRow[]>(Prisma.sql`
+      WITH sku AS (
+        SELECT "cardId", "finish", "language", "cardProductId",
+               SUM("acquisitionCostCents" - "acquisitionCostIvaCents") AS sum_net, COUNT(*) AS n
+          FROM "InventoryItem"
+         WHERE "ownerType" = 'platform' AND "productType" = 'raw' AND "status" IN ('in_stock', 'listed')
+           AND "acquisitionCostCents" IS NOT NULL AND "acquisitionCostCents" - "acquisitionCostIvaCents" > 0
+         GROUP BY "cardId", "finish", "language", "cardProductId"
+        HAVING ROUND(SUM("acquisitionCostCents" - "acquisitionCostIvaCents")::numeric / COUNT(*)) >= ${cfg.minCostCents}::numeric
+      )
+      SELECT s."cardId", i."finish"::text AS finish, i."language"::text AS language, s."cardProductId",
+             ROUND(s.sum_net::numeric / s.n)::int AS c, 'piece'::text AS source, i."listPriceCents"::int AS price, array_agg(i."id" ORDER BY i."id") AS ids
+        FROM sku s
+        JOIN "InventoryItem" i ON i."cardId" = s."cardId" AND i."finish" = s."finish" AND i."language" = s."language" AND i."cardProductId" IS NOT DISTINCT FROM s."cardProductId"
+       WHERE i."ownerType" = 'platform' AND i."productType" = 'raw' AND i."status" IN ('in_stock', 'listed') AND i."listPriceCents" > 0
+       GROUP BY s."cardId", i."finish", i."language", s."cardProductId", s.sum_net, s.n, i."listPriceCents"
+      UNION ALL
+      SELECT s."cardId", i."finish"::text, i."language"::text, s."cardProductId",
+             ROUND(s.sum_net::numeric / s.n)::int, 'override'::text, v."sellOverrideCents"::int, array_agg(i."id" ORDER BY i."id")
+        FROM sku s
+        JOIN "InventoryItem" i ON i."cardId" = s."cardId" AND i."finish" = s."finish" AND i."language" = s."language" AND i."cardProductId" IS NOT DISTINCT FROM s."cardProductId"
+        JOIN "VariantPriceOverride" v ON v."cardId" = i."cardId" AND v."productType" = 'raw' AND v."finish" = i."finish" AND v."gradeKey" = 'raw:' || COALESCE(i."rawCondition"::text, 'NM')
+       WHERE i."ownerType" = 'platform' AND i."productType" = 'raw' AND i."status" IN ('in_stock', 'listed')
+         AND (i."listPriceCents" IS NULL OR i."listPriceCents" <= 0)
+         AND i."language" = 'en' AND i."cardProductId" IS NULL AND v."sellOverrideCents" > 0
+       GROUP BY s."cardId", i."finish", i."language", s."cardProductId", s.sum_net, s.n, v."sellOverrideCents"`);
+    const out: OwnerPieceEntry[] = [];
+    for (const g of rows) {
+      const l = g.source === 'override' ? clampCents(g.price) : g.price;
+      const po = ownPieceDisplayCents(l, dials);
+      const v = ownerPieceVerdict(po, g.c, cfg);
+      if (v == null || !v.held) continue;
+      const skuKey = costSkuKeyOf({ cardId: g.cardId, finish: g.finish, language: g.language, cardProductId: g.cardProductId });
+      for (const id of g.ids) {
+        out.push({ pieceId: id, skuKey, source: g.source, ownPriceCents: po, avgCostNetCents: v.costCents, netCents: v.netCents, lossCents: v.lossCents, status: 'held', releasedPriceCents: null });
       }
-      if (pieces.length < OWNER_SCAN_CHUNK) break;
     }
-    return all;
+    return out;
+  }
+
+  /**
+   * `GET /admin/cost-floor/count` (PC-37): lo que necesita la insignia, SIN `estLoss*` ni tarjetas ni páginas. Los mismos números que `totals` del listado
+   * (`on`: conteos de las tablas; `shadow`: el cálculo cacheado; `off`: piezas 0).
+   */
+  async count(): Promise<CostFloorCountDTO> {
+    const cfg = await this.floor.config();
+    const [blocked, released] = await Promise.all([this.prisma.costFloorSku.count({ where: { status: 'blocked' } }), this.prisma.costFloorSku.count({ where: { status: 'released' } })]);
+    let blockedPieces = 0;
+    let releasedPieces = 0;
+    if (cfg.mode === 'on') {
+      const g = await this.prisma.costFloorPiece.groupBy({ by: ['status'], _count: { _all: true } });
+      blockedPieces = g.find((x) => x.status === 'held')?._count._all ?? 0;
+      releasedPieces = g.find((x) => x.status === 'released')?._count._all ?? 0;
+    } else if (cfg.mode === 'shadow') {
+      blockedPieces = (await this.shadowOwnerPieces(cfg)).length;
+    }
+    return { mode: cfg.mode, blocked, released, blockedPieces, releasedPieces };
   }
 
   /** Ventas pagadas con código de descuento (últimos 30 días) cuyo neto, con el descuento, quedó bajo el costo de la pieza (P3: solo se reporta). `unitPriceCents` YA es lo cobrado. */

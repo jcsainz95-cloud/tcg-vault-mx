@@ -234,14 +234,6 @@ interface AxisRow {
    */
   readonly filaEn0Q?: 'transcrita' | 'PENDIENTE-ARQUITECTO';
   /**
-   * ⚠️ EXCEPCIÓN MEDIDA Y ABIERTA (no es estilo de módulo): el código de rechazo del valor fuera de dominio. Por defecto `400` (§0-Q punto 1-3, ratificado:
-   * «un `422` en un eje de query es incumplimiento»). `422` SOLO en los dos ejes de `GET /admin/cost-floor/skus`, porque su contrato
-   * (`API_CONTRACT_PISO_COSTO.md` §4 y PC-28: «`status`/`kind` inválido ⇒ 422 `VALIDATION_ERROR` con `details.field/allowed`; es el código de toda la familia»)
-   * lo manda así y choca con §0-Q. Pendiente del ARQUITECTO: reconciliar (una de las dos líneas cede); al ceder la del anexo, se quita esta propiedad y el
-   * controlador pasa a `400` (un cambio de una línea).
-   */
-  readonly rechazoStatus?: 422;
-  /**
    * §0-Q punto 2: `details.value` es **CONDICIONAL**. ✅ obligatorio en los seis ejes de dominio
    * cerrado de los DOS catálogos públicos (ya estaba publicado antes de que §0-Q existiera);
    * ⛔ prohibido en cualquier otro.
@@ -1003,8 +995,8 @@ const REGISTRO: readonly AxisRow[] = [
   // ⭐ §PISO-COSTO F3 (API_CONTRACT_PISO_COSTO §4 «Clase de @Query»; fila `transcrita`): `status` y `kind` del listado único del freno por costo. Clase L (unión
   // de literales `blocked|released|all` y `sku|piece|all`, no enum Prisma); vacío ≡ ausente ⇒ `all`; otro ⇒ 422 `VALIDATION_ERROR` con `field`/`allowed`.
   // Fixture (s): dos filas `CostFloorSku` (una `blocked`, una `released`) y NINGUNA pieza con precio del dueño ⇒ `kind=piece` da lista vacía y `kind=sku` las dos.
-  { route: 'GET /admin/cost-floor/skus', param: 'status', clazz: 'L', allowed: COST_FLOOR_STATUS_FILTERS, valid: 'blocked', alterno: 'released', obs: OBS_COST_FLOOR, auth: 'admin', echoValue: false, rechazoStatus: 422 },
-  { route: 'GET /admin/cost-floor/skus', param: 'kind', clazz: 'L', allowed: COST_FLOOR_KIND_FILTERS, valid: 'piece', alterno: 'sku', obs: OBS_COST_FLOOR, auth: 'admin', echoValue: false, rechazoStatus: 422 },
+  { route: 'GET /admin/cost-floor/skus', param: 'status', clazz: 'L', allowed: COST_FLOOR_STATUS_FILTERS, valid: 'blocked', alterno: 'released', obs: OBS_COST_FLOOR, auth: 'admin', echoValue: false },
+  { route: 'GET /admin/cost-floor/skus', param: 'kind', clazz: 'L', allowed: COST_FLOOR_KIND_FILTERS, valid: 'piece', alterno: 'sku', obs: OBS_COST_FLOOR, auth: 'admin', echoValue: false },
 ];
 
 /**
@@ -1709,8 +1701,8 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
       }
     },
     error: (row, res) => {
-      // `400` y no `422`: es query, no cuerpo. Un `422` aquí es incumplimiento, no estilo de módulo (única excepción abierta: `rechazoStatus`).
-      expect(res.status).toBe(row.rechazoStatus ?? 400);
+      // `400` y no `422`: es query, no cuerpo. Un `422` aquí es incumplimiento, no estilo de módulo.
+      expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
       // `details.field` OBLIGATORIO SIEMPRE — el nombre del param tal como lo mandó el cliente.
       expect(res.body.error.details.field).toBe(row.field ?? row.param);
@@ -1728,10 +1720,10 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
     },
     // `' pending'` es entrada mal formada ⇒ `400`; no es un `pending` con adornos. En un eje CSV la
     // regla única «se recorta la SINTAXIS, nunca el TOKEN» hace que `%20tok` sí filtre.
-    sinNormalizar: (row, res) => expect(res.status).toBe(row.csv ? 200 : (row.rechazoStatus ?? 400)),
+    sinNormalizar: (row, res) => expect(res.status).toBe(row.csv ? 200 : 400),
     cota: (_row, res) => {
       expect(_row).toBeDefined();
-      expect(res.status).toBe(_row.rechazoStatus ?? 400);
+      expect(res.status).toBe(400);
       // Ni en `message` ni en `details`: las DOS puntas del eco, no una.
       expect(res.text.includes(LARGO)).toBe(false);
       expect(res.text.length).toBeLessThan(2000);

@@ -26,15 +26,13 @@ export const COST_FLOOR_STATUS_FILTERS = ['blocked', 'released', 'all'] as const
 export const COST_FLOOR_KIND_FILTERS = ['sku', 'piece', 'all'] as const;
 
 /**
- * Eje de clase L del listado (dominio literal, no enum Prisma): vacío o solo espacios ≡ ausente ⇒ `all`; fuera del dominio ⇒ `422 VALIDATION_ERROR` con
- * `details.field` y `details.allowed` (sin `value`), como manda `API_CONTRACT_PISO_COSTO.md` §4/PC-28.
- * ⚠️ §0-Q (ratificado) manda `400` en ejes de query: el choque lo reconcilia el arquitecto; `enum-query-axes` lo registra como excepción (`rechazoStatus`).
- * Reconciliar a `400` = cambiar `unprocessable` por `badRequest` aquí y quitar `rechazoStatus` de las dos filas.
+ * Eje de clase L del listado (dominio literal, no enum Prisma): vacío o solo espacios ≡ ausente ⇒ `all`; fuera del dominio ⇒ `400 VALIDATION_ERROR` con
+ * `details.field` y `details.allowed` (sin `value`). §0-Q manda 400 en ejes de query (transversal, sin excepción de código; el arquitecto lo cerró 2026-11-30).
  */
 function literalAxis<T extends string>(field: string, raw: string | undefined, allowed: readonly T[]): T {
   if (raw === undefined || raw.trim() === '') return 'all' as T;
   if (!(allowed as readonly string[]).includes(raw)) {
-    throw BusinessException.validation('VALIDATION_ERROR', `${field} must be ${allowed.join('|')}`, { field, allowed: [...allowed] });
+    throw BusinessException.badRequest('VALIDATION_ERROR', `${field} must be ${allowed.join('|')}`, { field, allowed: [...allowed] });
   }
   return raw as T;
 }
@@ -49,10 +47,16 @@ export class CostFloorController {
 
   @Get('skus')
   list(@Query('status') status?: string, @Query('page') page?: string, @Query('kind') kind?: string) {
-    // Clase L (§0-Q, `enum-query-axes`): unión de literales, no enum Prisma. Vacío ≡ ausente ⇒ `all`; otro valor ⇒ 400 con `field` y `allowed` (contrato PISO_COSTO §4: 422; §0-Q diría 400: ver `literalAxis`).
+    // Clase L (§0-Q, `enum-query-axes`): unión de literales, no enum Prisma. Vacío ≡ ausente ⇒ `all`; otro valor ⇒ 400 con `field` y `allowed` (§0-Q).
     const st = literalAxis('status', status, COST_FLOOR_STATUS_FILTERS);
     const kd = literalAxis('kind', kind, COST_FLOOR_KIND_FILTERS);
     return this.admin.list(st, parsePage(page), kd);
+  }
+
+  /** PC-37: lo que pinta la insignia del menú (solo conteos, sin `estLoss*` ni páginas). Mismos números que `totals` del listado. */
+  @Get('count')
+  count() {
+    return this.admin.count();
   }
 
   @Get('skus/:skuKey/simulate')
@@ -93,6 +97,6 @@ export class CostFloorController {
 function parsePage(page: string | undefined): number {
   if (page === undefined || page === '') return 1;
   const n = Number(page);
-  if (!Number.isInteger(n) || n < 1 || n > MAX_PAGE) throw BusinessException.validation('VALIDATION_ERROR', 'page must be an integer in [1, 100000]', { field: 'page' });
+  if (!Number.isInteger(n) || n < 1 || n > MAX_PAGE) throw BusinessException.badRequest('VALIDATION_ERROR', 'page must be an integer in [1, 100000]', { field: 'page' });
   return n;
 }

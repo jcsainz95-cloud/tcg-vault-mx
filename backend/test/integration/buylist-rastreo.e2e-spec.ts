@@ -23,6 +23,11 @@ const RUN = randomBytes(4).toString('hex');
 const DAY = 24 * 3600 * 1000;
 const H = 3600 * 1000;
 const PAST_NOW = new Date('2026-09-11T18:00:00.000Z');
+/**
+ * Último escaneo por defecto del doble: RELATIVO a la corrida (hace 2 h), nunca una fecha de calendario. Con una fecha fija (2026-11-20) la prueba I-1
+ * se volvió roja el día que ese escaneo cumplió `stalled_days` (10) frente al reloj real: `stalledDays` 10 ≠ null. Ligado al día de hoy = bomba de tiempo.
+ */
+const DEFAULT_SCAN_AT = new Date(Date.now() - 2 * 3_600_000).toISOString();
 const SNAPSHOT = { recipientName: 'Vendedor RT', line1: 'Calle Privada 12', city: 'CDMX', state: 'CDMX', postalCode: '01000', country: 'MX', phone: '5500001111' };
 
 let h: E2EHarness;
@@ -145,7 +150,7 @@ async function fixture(opts: { sr?: Over; row?: Over; carrier?: { status: string
         error: null,
         carrierStatus: c.status,
         unknownCarrierStatus: null,
-        statusUpdatedAt: c.at ?? '2026-11-20T15:00:00.000Z',
+        statusUpdatedAt: c.at ?? DEFAULT_SCAN_AT,
         events: [],
         providerReference: null,
         raw: { id: pid },
@@ -204,7 +209,7 @@ describe('§BUYLIST-RASTREO — sondeo de la guía de entrada', () => {
     expect(await money(f.sr.id)).toEqual(before);
     const det = await h.api('GET', `/admin/buylist/${f.sr.id}`, { token: operator.token });
     expect(det.body.inboundCarrier).toMatchObject({ status: 'delivered', estimatedDeliveryAt: null, pollError: false });
-    expect(det.body.inboundCarrier.deliveredAt).toBe('2026-11-20T15:00:00.000Z');
+    expect(det.body.inboundCarrier.deliveredAt).toBe(DEFAULT_SCAN_AT);
     expect(Object.keys(det.body.inboundCarrier).sort()).toEqual(['deliveredAt', 'estimatedDeliveryAt', 'pollError', 'polledAt', 'stalledDays', 'status', 'statusAt']);
     const mine = await h.api('GET', `/buylist/requests/${f.sr.id}`, { token: f.token });
     expect(mine.body.inboundCarrier).toMatchObject({ status: 'delivered' });

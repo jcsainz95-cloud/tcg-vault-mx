@@ -12,6 +12,7 @@ import { createWshWorld, WshWorld } from './helpers/wishlist-db';
 import { costSkuKeyOf } from '../../src/modules/inventory/cost-capture';
 import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
 import { COST_FLOOR_NAMESPACE, CostFloorService } from '../../src/modules/pricing/cost-floor.service';
+import { CostFloorAdminService } from '../../src/modules/pricing/cost-floor-admin.service';
 import { OrdersService } from '../../src/modules/orders/orders.service';
 import { MerchantFeedService } from '../../src/modules/catalog/merchant-feed.service';
 import { hypotheticalRawSaleItem } from '../../src/modules/pricing/sale-decision.service';
@@ -487,7 +488,7 @@ describe('PC-14 / PC-3 / PC-20 / PC-21 — permisos, neto por IVA y simulate', (
     expect((await admin('GET', `/admin/cost-floor/skus/${keyOf(s.card.id)}/simulate?priceCents=abc`)).status).toBe(422);
   });
 
-  it('lista: totales, filtro y página inválida (page=1e20 ⇒ 422, no 500); la pieza con precio del dueño bajo costo sale en la MISMA lista (kind=piece)', async () => {
+  it('lista: totales, filtro y página inválida (page=1e20 ⇒ 400, no 500); la pieza con precio del dueño bajo costo sale en la MISMA lista (kind=piece)', async () => {
     await w.h.prisma.costFloorPiece.deleteMany({});
     await mode('on');
     const s = await mkSku({ n: 1, cost: 100000 });
@@ -498,9 +499,15 @@ describe('PC-14 / PC-3 / PC-20 / PC-21 — permisos, neto por IVA y simulate', (
     expect(Object.keys(r.body.totals).sort()).toEqual(['blocked', 'blockedPieces', 'discountBelowCostCount', 'estLossTotalCents', 'released', 'releasedPieces']);
     expect(r.body.ownerHeld).toBeUndefined();
     expect((await inList(own, 'kind=piece&status=blocked')).hit).toMatchObject({ kind: 'piece', status: 'blocked' });
-    expect((await admin('GET', '/admin/cost-floor/skus?kind=otra')).status).toBe(422);
-    expect((await admin('GET', '/admin/cost-floor/skus?page=1e20')).status).toBe(422);
-    expect((await admin('GET', '/admin/cost-floor/skus?status=otra')).status).toBe(422);
+    expect((await admin('GET', '/admin/cost-floor/skus?kind=otra')).status).toBe(400);
+    expect((await admin('GET', '/admin/cost-floor/skus?page=1e20')).status).toBe(400);
+    for (const bad of ['page=0', 'page=abc', 'page=-1', 'page=1.5', 'status=x', 'kind=x']) {
+      const r = await admin('GET', `/admin/cost-floor/skus?${bad}`);
+      expect([bad, r.status, r.body.error.code]).toEqual([bad, 400, 'VALIDATION_ERROR']); // PC-28 (§0-Q): 400, nunca 422
+      expect(r.body.error.details.field).toBe(bad.split('=')[0]);
+    }
+    expect((await admin('GET', `/admin/cost-floor/skus/${keyOf(s.card.id)}/simulate?priceCents=abc`)).status).toBe(422); // `simulate::priceCents` sigue en 422
+    expect((await admin('GET', '/admin/cost-floor/skus?status=otra')).status).toBe(400);
   });
 });
 
@@ -637,6 +644,7 @@ describe('PC-26 / PC-27 / PC-28 / PC-29 / PC-30 / PC-31 — cierre de dudas del 
     await run([c.id]);
     expect((await row(c.id))!.status).toBe('priced');
     expect(await w.h.prisma.costFloorPiece.count({ where: { pieceId: c.id } })).toBe(0);
+    w.h.app.get(CostFloorAdminService).invalidateShadowCache(); // `shadow` cachea 60 s (PC-37): la pieza cambió de precio hace un instante
     const l = await inList(c.id);
     expect(l.body.mode).toBe('shadow');
     expect(l.hit).toMatchObject({ kind: 'piece', status: 'blocked' });
@@ -774,7 +782,7 @@ describe('PC-26 / PC-27 / PC-28 / PC-29 / PC-30 / PC-31 — cierre de dudas del 
     expect(Object.keys((q.body.unavailableItems as any[])[0]).sort()).toEqual(['cardName', 'inventoryItemId']);
   });
 
-  it('PC-28: /skus con 120 SKU + 30 piezas mezclados ⇒ 50/50/50 por página, total=150, orden por pérdida total desc y skuKey asc; page=0|abc ⇒ 422; release/simulate sin fila ⇒ 409; revoke idempotente ⇒ 200', async () => {
+  it('PC-28: /skus con 120 SKU + 30 piezas mezclados ⇒ 50/50/50 por página, total=150, orden por pérdida total desc y skuKey asc; page=0|abc ⇒ 400 (§0-Q); release/simulate sin fila ⇒ 409; revoke idempotente ⇒ 200', async () => {
     await w.h.prisma.costFloorSku.deleteMany({});
     const now = new Date();
     const data = Array.from({ length: 120 }, (_, i) => ({
@@ -815,7 +823,7 @@ describe('PC-26 / PC-27 / PC-28 / PC-29 / PC-30 / PC-31 — cierre de dudas del 
     expect(pages[1].body.totals.discountBelowCostCount).toBeUndefined();
     expect(pages[1].body.discountBelowCost).toBeUndefined();
     await w.h.prisma.costFloorPiece.deleteMany({});
-    for (const bad of ['0', 'abc', '-1', '1.5']) expect((await admin('GET', `/admin/cost-floor/skus?page=${bad}`)).status).toBe(422);
+    for (const bad of ['0', 'abc', '-1', '1.5']) expect((await admin('GET', `/admin/cost-floor/skus?page=${bad}`)).status).toBe(400);
     await w.h.prisma.costFloorSku.deleteMany({});
     const s = await mkSku({ n: 1 });
     const k = keyOf(s.card.id);

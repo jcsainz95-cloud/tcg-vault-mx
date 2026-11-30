@@ -3,10 +3,11 @@
  *
  *  PC-32 (B4) filas `piece` con `skuStatus`, `minPriceCents` (mínimo vigente) y `minSource` · PC-33 (I3) `shadow` solo informa: 409 `reason='shadow'`
  *  PC-34 (SC-1) la reserva recalcula `decide` en la tx: cotizado < mínimo vigente ⇒ 0 filas · PC-35 (SC-2) aviso DURABLE (`queued`) + evaluación en línea
- *  PC-36 (M2/M4/M8) chip `costFloor` solo en `on`, sin mercado ⇒ null y al final, `publish` falla cerrado en `on`.
+ *  PC-36 (M2/M4/M8) chip `costFloor` solo en `on`, sin mercado ⇒ null (la pieza ordena por C−N(Po)), `publish` falla cerrado en `on`.
  * El orden de las carreras lo fuerza el gancho (pasos secuenciales), no el tiempo. Concurrencia ≤ 2 transacciones abiertas (pool CI = 5).
  */
 import { createWshWorld, WshWorld } from './helpers/wishlist-db';
+import { netOfSaleCents } from '../../src/common/money';
 import { costSkuKeyOf } from '../../src/modules/inventory/cost-capture';
 import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
 import { CostFloorService } from '../../src/modules/pricing/cost-floor.service';
@@ -293,7 +294,7 @@ describe('PC-35 (SC-2) — aviso durable (fila queued en la MISMA transacción) 
   }, 120_000);
 });
 
-describe('PC-36 (M2/M4/M8) — chip solo en on, sin mercado ⇒ null y al final, publish falla cerrado en on', () => {
+describe('PC-36 (M2/M4/M8) — chip solo en on, sin mercado ⇒ null (la pieza ordena por su pérdida), publish falla cerrado en on', () => {
   const chipOf = async (cardId: string, id: string) => {
     const inv = await admin('GET', `/admin/inventory/items?cardId=${cardId}&pageSize=50`);
     return (inv.body.data as any[]).find((x) => x.id === id).costFloor;
@@ -315,7 +316,7 @@ describe('PC-36 (M2/M4/M8) — chip solo en on, sin mercado ⇒ null y al final,
     await mode('on');
   }, 60_000);
 
-  it('sin mercado: marketPriceCents/marketNetCents null (nunca 0) y la fila va AL FINAL aunque pierda más (N=2 piezas)', async () => {
+  it('sin mercado: marketPriceCents/marketNetCents null (nunca 0), pero estLoss de la PIEZA = C−N(Po) (nunca null) y ordena por él: la que pierde más va primero (N=2 piezas)', async () => {
     await mode('on');
     // A: con mercado, pérdida chica. Z: sin mercado, pérdida enorme.
     const sa = await mkSku({ n: 0 });
@@ -332,11 +333,15 @@ describe('PC-36 (M2/M4/M8) — chip solo en on, sin mercado ⇒ null y al final,
     expect(a.marketPriceCents).not.toBeNull();
     expect(z.marketPriceCents).toBeNull();
     expect(z.marketNetCents).toBeNull();
+    // `estLoss*` de la pieza NO depende del mercado: C − N(Po), nunca null.
+    const cfg = await floor.config();
+    const cz = (await w.h.prisma.costFloorPiece.findUniqueOrThrow({ where: { pieceId: Z } })).avgCostNetCents;
+    expect(typeof z.estLossPerPieceCents).toBe('number');
+    expect(z.estLossPerPieceCents).toBe(cz - netOfSaleCents(z.ownPriceCents, cfg));
+    expect(z.estLossTotalCents).toBe(z.estLossPerPieceCents);
     expect(z.estLossTotalCents).toBeGreaterThan(a.estLossTotalCents); // pierde más…
-    expect(items.indexOf(a)).toBeLessThan(items.indexOf(z)); // …pero va después
-    // todas las filas sin mercado van después de todas las que lo tienen
-    const firstNull = items.findIndex((x) => x.marketPriceCents == null);
-    expect(items.slice(firstNull).every((x) => x.marketPriceCents == null)).toBe(true);
+    expect(items.indexOf(z)).toBeLessThan(items.indexOf(a)); // …y va ANTES (orden por pérdida, sin degradar por falta de mercado)
+    for (let i = 1; i < items.length; i++) expect(items[i - 1].estLossTotalCents).toBeGreaterThanOrEqual(items[i].estLossTotalCents);
   }, 60_000);
 
   it('publish: en on, si la evaluación del SKU falla ⇒ la pieza NO queda listed y 0 filas a mercado (N=10); en shadow/off solo se loguea y publica', async () => {
