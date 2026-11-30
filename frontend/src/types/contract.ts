@@ -4003,8 +4003,8 @@ export interface SkuCostDTO {
   avgCostNetCents: number | null;
   minCostCents: number | null;
   maxCostCents: number | null;
-  /** Precio final de tienda (`salesFor`); `null` si todas las piezas están frenadas/pendientes. */
-  salePriceCents: number | null;
+  /** Precio final de tienda (`salesFor`, IVA incluido); `null` si todas las piezas están frenadas/pendientes. */
+  displayPriceCents: number | null;
   saleBasis?: PriceBasis;
   /** Precio con que se calcula el margen: el de venta o, si el SKU está `blocked`, el de mercado. */
   refPriceCents: number | null;

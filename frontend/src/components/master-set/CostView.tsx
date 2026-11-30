@@ -4,7 +4,6 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { Badge } from '@/components/ui/Badge';
 import type { MasterSetVariantDTO } from '@/types/contract';
-import { skuSalePriceCents } from '@/lib/cost-view';
 import { formatCount, formatMoneyCents, formatSignedMoneyCents } from '@/lib/format';
 import type { SkuCostDTO, VariantCostViewDTO } from '@/types/contract';
 
@@ -90,7 +89,7 @@ function SkuRow({ sku }: { sku: SkuCostDTO }) {
       </p>
       <dl className="grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-xs tabular-nums text-text sm:grid-cols-4">
         <Cell label={t('avgCost')} value={`${money(sku.avgCostNetCents)}${costRange}`} />
-        <Cell label={t('salePrice')} value={blocked ? t('notOffered') : money(skuSalePriceCents(sku))} testId="ms-sale" />
+        <Cell label={t('salePrice')} value={blocked ? t('notOffered') : money(sku.displayPriceCents)} testId="ms-sale" />
         <Cell
           label={blocked ? t('lossAtMarket') : t('margin')}
           value={

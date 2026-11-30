@@ -8,12 +8,12 @@ import type { MasterSetCardCellDTO, MasterSetVariantDTO, SkuCostDTO, VariantCost
 /** §MS-9 (front): celda y cajón con normal, negativo, «—», frenada y varios idiomas; sin costView no hay nada. */
 const sku = (o: Partial<SkuCostDTO>): SkuCostDTO => ({
   skuKey: 'k', language: 'en', ligaLabel: null, piecesCount: 2, zeroCostPieces: 0, avgCostNetCents: 7_000, minCostCents: 7_000, maxCostCents: 7_000,
-  salePriceCents: 11_600, refPriceCents: 11_600, netSaleCents: 8_000, marginCents: 1_000, marginBps: 1_429, ownPricedPieces: 0, costFloor: null, suspect: false, ...o,
+  displayPriceCents: 11_600, refPriceCents: 11_600, netSaleCents: 8_000, marginCents: 1_000, marginBps: 1_429, ownPricedPieces: 0, costFloor: null, suspect: false, ...o,
 });
 const NORMAL = sku({ skuKey: 'normal' });
 const NEG = sku({ skuKey: 'neg', language: 'es', avgCostNetCents: 9_000, minCostCents: 8_000, maxCostCents: 10_000, marginCents: -1_000, marginBps: -1_111 });
-const NULLS = sku({ skuKey: 'nulls', language: 'en', ligaLabel: 'Liga X', avgCostNetCents: null, minCostCents: null, maxCostCents: null, salePriceCents: null, refPriceCents: null, netSaleCents: null, marginCents: null, marginBps: null });
-const BLOCKED = sku({ skuKey: 'blk', language: 'es', ligaLabel: 'Liga Y', salePriceCents: null, refPriceCents: 6_000, marginCents: -3_000, marginBps: -4_285, costFloor: { status: 'blocked', heldPieces: 2, mode: 'on' } });
+const NULLS = sku({ skuKey: 'nulls', language: 'en', ligaLabel: 'Liga X', avgCostNetCents: null, minCostCents: null, maxCostCents: null, displayPriceCents: null, refPriceCents: null, netSaleCents: null, marginCents: null, marginBps: null });
+const BLOCKED = sku({ skuKey: 'blk', language: 'es', ligaLabel: 'Liga Y', displayPriceCents: null, refPriceCents: 6_000, marginCents: -3_000, marginBps: -4_285, costFloor: { status: 'blocked', heldPieces: 2, mode: 'on' } });
 const view = (skus: SkuCostDTO[], worst: number | null): VariantCostViewDTO => ({ skus, worstMarginBps: worst });
 const variant = (costView?: VariantCostViewDTO): MasterSetVariantDTO => ({ finish: 'normal', count: 1, covered: true, ...(costView ? { costView } : {}) }) as MasterSetVariantDTO;
 
