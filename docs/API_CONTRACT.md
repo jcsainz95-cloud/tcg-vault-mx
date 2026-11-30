@@ -88,7 +88,7 @@
 - POST `/admin/buylist/:id/offer` · staff
 - PATCH `/admin/buylist/:id/pickup-address` · staff
 - POST `/admin/buylist/:id/decline-accepted` · staff
-- POST `/admin/buylist/:id/receive` · staff · (PUT/DELETE `/admin/buylist/:id/in-person`: `API_CONTRACT_BUYLIST_PERSONA.md`)
+- POST `/admin/buylist/:id/receive` · staff · `receivedVia?`,`idChecked?` (PUT/DELETE `/admin/buylist/:id/in-person`: `API_CONTRACT_BUYLIST_PERSONA.md`)
 - POST `/admin/buylist/:id/verify` · staff
 - POST `/admin/buylist/:id/reject-items` · staff
 - PATCH `/admin/buylist/items/:itemId/decision` · staff
