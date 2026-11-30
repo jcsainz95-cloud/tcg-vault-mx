@@ -541,6 +541,7 @@ describe('⚠️⚠️ (3) LOS PRODUCTORES: se emiten los correos REALES y se le
         findUnique: jest.fn(async () => ({ userId: 'u-1', clabeEnc: pii.encrypt(CLABE) })),
       },
       inventoryItem: { groupBy: jest.fn(async () => []) },
+      $queryRaw: jest.fn(async () => []),
       $transaction: jest.fn(async (cb: any) => cb(prisma)),
     };
 

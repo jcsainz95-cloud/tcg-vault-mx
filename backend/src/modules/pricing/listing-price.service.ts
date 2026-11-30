@@ -422,12 +422,14 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
           if (rows.length === 0) return [] as { id: string; scopeItemIds: string[] }[];
           const ids = rows.map((r) => r.id);
           // Retoma: el reclamo viejo se REEMPLAZA (`startedAt = now`) para que otra instancia no la vuelva a tomar mientras ésta trabaja. Va ANTES de
-          // pasar las `queued` a `running` (si no, éstas —de `startedAt` viejo— también se re-sellarían). La primera vez no se toca `startedAt`.
+          // pasar las `queued` a `running` (si no, éstas —ya con `startedAt = now`— también cuentan como retomadas).
           const stale = rows.filter((r) => r.status === 'running').map((r) => r.id);
           if (stale.length > 0) {
             await tx.listingPriceRun.updateMany({ where: { id: { in: stale }, status: 'running', startedAt: { lt: staleBefore } }, data: { startedAt: now } });
           }
-          await tx.listingPriceRun.updateMany({ where: { id: { in: ids }, status: 'queued' }, data: { status: 'running' } });
+          // M1 (SC-6): reclamar una `queued` TAMBIÉN sella `startedAt = now`: un aviso encolado hace > umbral no debe verse «viejo» para otra instancia
+          // en cuanto pasa a `running` (la retomaría y lo atendería dos veces).
+          await tx.listingPriceRun.updateMany({ where: { id: { in: ids }, status: 'queued' }, data: { status: 'running', startedAt: now } });
           return tx.listingPriceRun.findMany({ where: { id: { in: ids }, status: 'running' }, select: { id: true, scopeItemIds: true } });
         });
         if (claimed.length === 0) break;

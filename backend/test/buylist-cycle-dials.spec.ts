@@ -405,7 +405,8 @@ describe('M-46 §4.39l — la cruzada se evalúa sobre el ESTADO RESULTANTE, no 
   it('un PUT que no toca ninguna de las tres NO paga la lectura (corto circuito)', async () => {
     boot(DEFAULTS_VIGENTES);
     await service.update({ buylistOfferReissueAlertCount: 3 });
-    expect(prisma.configSetting.findMany).not.toHaveBeenCalled();
+    // La ÚNICA lectura es la de M3 (el valor vigente de la clave escrita): la lectura de la cruzada (las tres claves) no ocurre.
+    expect(prisma.configSetting.findMany.mock.calls.map((c: any[]) => c[0].where.key.in)).toEqual([['buylist_offer_reissue_alert_count']]);
   });
 
   it('el dial 10 se puede mover a cualquier valor legal sin tocar la cruzada', async () => {
@@ -413,7 +414,7 @@ describe('M-46 §4.39l — la cruzada se evalúa sobre el ESTADO RESULTANTE, no 
     await expect(service.update({ buylistOfferReissueAlertCount: 5 })).resolves.toEqual({
       buylistOfferReissueAlertCount: 5,
     });
-    expect(prisma.configSetting.findMany).not.toHaveBeenCalled();
+    expect(prisma.configSetting.findMany.mock.calls.map((c: any[]) => c[0].where.key.in)).toEqual([['buylist_offer_reissue_alert_count']]);
   });
 
   it('la validación POR DIAL sigue corriendo ANTES que la cruzada (un 0 en el piso no llega)', async () => {

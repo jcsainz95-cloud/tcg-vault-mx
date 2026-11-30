@@ -199,6 +199,7 @@ function build(opts: Opts = {}) {
     },
     kycProfile: { findUnique: jest.fn(async () => null) },
     inventoryItem: { groupBy: jest.fn(async () => []) },
+    $queryRaw: jest.fn(async () => []),
     $transaction: jest.fn(async (cb: any) => {
       callOrder.push('tx.begin');
       const r = await cb(prisma);

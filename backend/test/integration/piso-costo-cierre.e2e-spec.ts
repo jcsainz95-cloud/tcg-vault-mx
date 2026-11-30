@@ -400,6 +400,40 @@ describe('PC-35b (SC-6) — una fila `running` huérfana (el proceso murió tras
     expect([stuck, notEarly, once, retaken, evaluated]).toEqual([N, N, N, N, N]);
   }, 180_000);
 
+  it('M1 · dos instancias (dos apps sobre la misma BD) con un aviso `queued` de > 15 min: UNA sola atención (reclamar sella `startedAt`)', async () => {
+    const { E2EHarness } = await import('./helpers/e2e-app');
+    const h2 = await E2EHarness.create();
+    const lp2 = h2.app.get(ListingPriceService);
+    const created: string[] = [];
+    let once = 0;
+    const R = 3;
+    try {
+      for (let i = 0; i < R; i++) {
+        const s = await mkSku({ n: 1, cost: 1000 });
+        const old = new Date(Date.now() - 20 * 60_000);
+        const q = await w.h.prisma.listingPriceRun.create({
+          data: { businessDate: new Date('2030-02-01'), trigger: 'cost_change', status: 'queued', scopeItemCount: 1, scopeItemIds: s.ids, startedAt: old },
+        });
+        created.push(q.id);
+        // La instancia A reclama y queda EN VUELO (su evaluación no termina); la B pasa entonces: no debe retomarla.
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>((r) => { release = r; });
+        const runSpy = jest.spyOn(lp, 'run').mockImplementation((async () => { await gate; return { status: 'ok' }; }) as never);
+        const first = lp.drainQueued(new Date());
+        for (let t = 0; t < 100 && (await w.h.prisma.listingPriceRun.findUnique({ where: { id: q.id } }))!.status !== 'running'; t++) await new Promise((r) => setTimeout(r, 20));
+        const second = await lp2.drainQueued(new Date());
+        release();
+        const firstN = await first;
+        runSpy.mockRestore();
+        if (firstN + second === 1 && second === 0) once++;
+      }
+    } finally {
+      await w.h.prisma.listingPriceRun.deleteMany({ where: { id: { in: created } } });
+      await h2.close();
+    }
+    expect(once).toBe(R);
+  }, 120_000);
+
   it('una fila `running` de una corrida normal (sin piezas en `scopeItemIds`) NUNCA se retoma', async () => {
     const r = await w.h.prisma.listingPriceRun.create({
       data: { businessDate: new Date('2030-01-01'), trigger: 'cost_change', status: 'running', scopeItemCount: 3, startedAt: new Date('2030-01-01T00:00:00Z') },

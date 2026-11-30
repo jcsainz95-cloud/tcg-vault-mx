@@ -33,7 +33,14 @@ import {
 import { SpendAlertsService } from '../modules/spend-alerts/spend-alerts.service';
 import { SpendMailService } from '../modules/spend-alerts/spend-mail.service';
 import { BuylistService } from '../modules/buylist/buylist.service';
-import { sellRequestPersonaClosedTemplate } from '../modules/buylist/buylist-persona-mail.templates';
+import { sellRequestPersonaClosedTemplate, sellRequestPersonaMarkedTemplate } from '../modules/buylist/buylist-persona-mail.templates';
+import {
+  PERSONA_MAIL_MAX_ATTEMPTS,
+  PersonaMailKind,
+  PersonaMailParams,
+  recordPersonaMail,
+  shortMailError,
+} from '../modules/buylist/buylist-persona-mail-log';
 
 /** 💰 rev BSD-1 (§BSD.7.5): una cancelación de Skydropx sin confirmar pasada esta ventana abre la tarea (regla 10). */
 export const INBOUND_CANCEL_RECONCILE_MS = 60 * 60 * 1000;
@@ -113,6 +120,7 @@ export class BuylistSweepJobService {
     revisionsExpired: number;
     revisionReminders: number;
     personaClosed: number;
+    personaMailsRetried: number;
   }> {
     const rule1 = await this.expireUnansweredOffers(now);
     const rule2 = await this.expireUnshippedPackages(now);
@@ -131,12 +139,14 @@ export class BuylistSweepJobService {
     const rule11r = await this.isolated('regla 11 (recordatorio)', () => this.remindUnansweredRevisions(now));
     // §BUYLIST-PERSONA §1.7 — regla 12: la entrega en persona que no llegó en `buylist_persona_deadline_days` se cierra sola.
     const rule12 = await this.isolated('regla 12', () => this.closeUndeliveredPersona(now));
+    // §BUYLIST-PERSONA criterio 6 — regla 13: reintento del correo «en persona» fallido (máx. 3 intentos en total).
+    const rule13 = await this.isolated('regla 13', () => this.retryPersonaMails(now));
 
     this.logger.log(
       `buylist-sweep: ${rule1} ofertas vencidas, ${rule2} envíos vencidos, ${reminders} recordatorios, ` +
         `${rule5} ajustes sin responder, ${rule6} abandonadas, ${rule7} sin oferta (no procederemos), ` +
         `${rule9} avisos AG-23, ${rule8} sin guía (no continuamos), ${rule10} tareas de cancelación abiertas, ` +
-        `${rule11} bajas de precio vencidas, ${rule11r} recordatorios de baja, ${rule12} entregas en persona vencidas.`,
+        `${rule11} bajas de precio vencidas, ${rule11r} recordatorios de baja, ${rule12} entregas en persona vencidas, ${rule13} correos de persona reintentados.`,
     );
     return {
       // `rejected` conserva su nombre y su significado histórico (la regla 5) para no romper a
@@ -153,6 +163,7 @@ export class BuylistSweepJobService {
       revisionsExpired: rule11,
       revisionReminders: rule11r,
       personaClosed: rule12,
+      personaMailsRetried: rule13,
     };
   }
 
@@ -639,30 +650,139 @@ export class BuylistSweepJobService {
     });
     let n = 0;
     for (const req of rows) {
-      const moved = await this.closeWithGuideTask(req.id, now, where, {
-        status: 'expirada',
-        expiredReason: SellRequestExpiryReason.not_continued,
-        closedAt: now,
-        declinedBy: null,
-      });
+      const moved = await this.closeWithGuideTask(
+        req.id,
+        now,
+        where,
+        {
+          status: 'expirada',
+          expiredReason: SellRequestExpiryReason.not_continued,
+          closedAt: now,
+          declinedBy: null,
+        },
+        // M4: la bitácora del cierre en la MISMA transacción (cierre y rastro commitean o revierten juntos).
+        async (tx) => {
+          await tx.auditLog.create({
+            data: { actorUserId: null, actorRole: null, action: 'buylist.persona.deadline_close', entityType: 'SellRequest', entityId: req.id, after: { reason: 'persona_no_delivery', deadlineDays: days } },
+          });
+        },
+      );
       if (!moved) continue;
       n += 1;
-      try {
-        await this.prisma.auditLog.create({
-          data: { actorUserId: null, actorRole: null, action: 'buylist.persona.deadline_close', entityType: 'SellRequest', entityId: req.id, after: { reason: 'persona_no_delivery', deadlineDays: days } },
-        });
-      } catch (e) {
-        this.logger.error(`buylist-sweep: bitácora de regla 12 falló para ${req.id}: ${e instanceof Error ? e.message : String(e)}`);
-      }
-      await this.sendMail(req.id, req.user, () =>
-        sellRequestPersonaClosedTemplate(
-          { folio: req.id, deadlineDays: days, portalUrl: buylistPortalUrl(req.id, req.user?.locale) },
-          req.user?.name ?? '',
-          req.user?.locale,
-        ),
-      );
+      await this.sendPersonaMailTracked(req.id, req.user, { kind: 'deadline_close', eventKey: now.toISOString(), params: { deadlineDays: days } }, 1);
     }
     return n;
+  }
+
+  /** Arma el correo de persona de un tipo con sus parámetros guardados en la bitácora. `null` = tipo sin plantilla. */
+  private buildPersonaMail(
+    id: string,
+    kind: string,
+    params: { netCents?: number; deadlineDays?: number; guideCancelled?: boolean },
+    user: { name: string; locale: string | null },
+  ): { to: string; subject: string; html: string; text: string } | null {
+    const portalUrl = buylistPortalUrl(id, user.locale);
+    if (kind === 'deadline_close' && typeof params.deadlineDays === 'number') {
+      return sellRequestPersonaClosedTemplate({ folio: id, deadlineDays: params.deadlineDays, portalUrl }, user.name ?? '', user.locale) as never;
+    }
+    if (kind === 'mark' && typeof params.netCents === 'number' && typeof params.deadlineDays === 'number') {
+      return sellRequestPersonaMarkedTemplate(
+        { folio: id, netCents: params.netCents, deadlineDays: params.deadlineDays, guideCancelled: params.guideCancelled === true, portalUrl },
+        user.name ?? '',
+        user.locale,
+      ) as never;
+    }
+    return null;
+  }
+
+  /**
+   * Intento `attempt` (1 = inmediato, 2-3 = reintentos del barrido) de un correo de persona, con su rastro en la bitácora:
+   * éxito ⇒ `mail_sent`; fallo ⇒ `mail_failed` y, al tercero, `mail_gave_up` (⛔ ningún 4.º intento). Nunca lanza.
+   */
+  private async sendPersonaMailTracked(
+    id: string,
+    user: { name: string; email: string | null; locale: string | null } | null | undefined,
+    track: { kind: PersonaMailKind; eventKey: string; params: PersonaMailParams },
+    attempt: number,
+  ): Promise<boolean> {
+    let error: string | null = null;
+    try {
+      if (!this.mail || !user?.email) {
+        this.logger.warn(`buylist-sweep persona mail skipped for ${id}: ${this.mail ? 'no recipient email' : 'MAIL_PORT unavailable'}`);
+        return false;
+      }
+      const msg = this.buildPersonaMail(id, track.kind, track.params, user);
+      if (!msg) return false;
+      await this.mail.send({ ...msg, to: user.email });
+    } catch (e) {
+      error = shortMailError(e);
+      this.logger.error(`buylist-sweep persona mail failed for ${id}: ${error}`);
+    }
+    try {
+      if (error == null) {
+        await recordPersonaMail(this.prisma, id, 'mail_sent', { kind: track.kind, eventKey: track.eventKey, attempt });
+        return true;
+      }
+      await recordPersonaMail(this.prisma, id, 'mail_failed', { kind: track.kind, eventKey: track.eventKey, attempt, error, params: track.params });
+      if (attempt >= PERSONA_MAIL_MAX_ATTEMPTS) {
+        await recordPersonaMail(this.prisma, id, 'mail_gave_up', { kind: track.kind, eventKey: track.eventKey, attempts: attempt, reason: 'max_attempts' });
+      }
+    } catch (e) {
+      this.logger.error(`buylist-sweep persona mail log failed for ${id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    return false;
+  }
+
+  /**
+   * **Regla 13 (§BUYLIST-PERSONA criterio 6 / §4 b) — reintento del correo «en persona».** Un evento con `mail_failed` y sin `mail_sent` ni
+   * `mail_gave_up` se reintenta aquí, 1 intento por barrido, hasta 3 en total. Estado DERIVADO de la bitácora (sin migración). Un correo de
+   * «marca» cuya marca ya no está vigente se descarta (`mail_gave_up`, `obsolete`): sería informar de algo que ya no es cierto.
+   * @returns los correos entregados en este barrido.
+   */
+  private async retryPersonaMails(now: Date): Promise<number> {
+    if (!this.settings) return 0; // unitarios sin `SettingsService` (misma compuerta que la regla 12)
+    const since = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
+    const logs = await this.prisma.auditLog.findMany({
+      where: {
+        action: { in: ['buylist.persona.mail_failed', 'buylist.persona.mail_sent', 'buylist.persona.mail_gave_up'] },
+        entityType: 'SellRequest',
+        createdAt: { gte: since },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { entityId: true, action: true, after: true },
+    });
+    type G = { id: string; kind: PersonaMailKind; eventKey: string; failed: number; closed: boolean; params: PersonaMailParams };
+    const groups = new Map<string, G>();
+    for (const l of logs) {
+      const a = (l.after ?? {}) as { kind?: PersonaMailKind; eventKey?: string; params?: PersonaMailParams };
+      if (!l.entityId || !a.kind || !a.eventKey) continue;
+      const key = `${l.entityId}|${a.kind}|${a.eventKey}`;
+      const g = groups.get(key) ?? { id: l.entityId, kind: a.kind, eventKey: a.eventKey, failed: 0, closed: false, params: {} };
+      if (l.action === 'buylist.persona.mail_failed') {
+        g.failed += 1;
+        if (a.params) g.params = a.params;
+      } else g.closed = true;
+      groups.set(key, g);
+    }
+    let delivered = 0;
+    for (const g of groups.values()) {
+      if (g.closed || g.failed === 0) continue;
+      if (g.failed >= PERSONA_MAIL_MAX_ATTEMPTS) {
+        await recordPersonaMail(this.prisma, g.id, 'mail_gave_up', { kind: g.kind, eventKey: g.eventKey, attempts: g.failed, reason: 'max_attempts' });
+        continue;
+      }
+      const req = await this.prisma.sellRequest.findUnique({
+        where: { id: g.id },
+        select: { deliveryMode: true, personaMarkedAt: true, user: { select: { name: true, email: true, locale: true } } },
+      });
+      if (!req) continue;
+      if (g.kind === 'mark' && !(req.deliveryMode === 'in_person' && req.personaMarkedAt?.toISOString() === g.eventKey)) {
+        await recordPersonaMail(this.prisma, g.id, 'mail_gave_up', { kind: g.kind, eventKey: g.eventKey, attempts: g.failed, reason: 'obsolete' });
+        continue;
+      }
+      if (await this.sendPersonaMailTracked(g.id, req.user, { kind: g.kind, eventKey: g.eventKey, params: g.params }, g.failed + 1)) delivered += 1;
+    }
+    return delivered;
   }
 
   /**
@@ -773,6 +893,8 @@ export class BuylistSweepJobService {
     now: Date,
     guard: Prisma.SellRequestWhereInput,
     data: Prisma.SellRequestUpdateManyMutationInput,
+    /** Escrituras que van en la MISMA transacción del cierre (solo si la fila se movió): si fallan, el cierre revierte (§PERSONA M4). */
+    inTx?: (tx: Prisma.TransactionClient) => Promise<void>,
   ): Promise<InboundCloseResult | null> {
     const closed = await this.prisma.$transaction(async (tx) => {
       // 💰 rev BSD-1 (I-BSD-4): PRIMERO la solicitud y después la fila de entrada. Con el candado ya tomado, el `updateMany`
@@ -790,6 +912,7 @@ export class BuylistSweepJobService {
         data,
       });
       if (res.count !== 1) return null;
+      if (inTx) await inTx(tx);
       // 💰 rev BSD-1 (I-BSD-1, §BSD.7.3): la fila de entrada sale con la solicitud, EN ESTA transacción: `solicitado|guia ⇒
       // cancelado` y la guía viva de Skydropx sellada para cancelarse post-commit.
       const inbound = await closeInboundShipment(tx, id, 'close', now);

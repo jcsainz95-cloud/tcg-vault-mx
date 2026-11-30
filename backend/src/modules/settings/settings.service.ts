@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { isDeepStrictEqual } from 'util';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
@@ -673,7 +674,7 @@ export class SettingsService implements OnModuleInit {
 
     // TODO O NADA DE VERDAD: los upserts y la bitácora, en una sola transacción.
     let fxModePinned = false;
-    const applied = await this.prisma.$transaction(async (tx) => {
+    const appliedResult = await this.prisma.$transaction(async (tx) => {
       // ⭐⭐ La puerta única del FX. Se toma **solo** cuando este `PUT` toca el valor del tipo de
       // cambio: los otros veinte diales no comparten invariante con nadie y no tienen por qué
       // serializarse entre sí.
@@ -711,23 +712,35 @@ export class SettingsService implements OnModuleInit {
           update: { valueJson: fxPin.pinnedMode as unknown as object, updatedBy: actorUserId },
         });
       }
+      // §BUYLIST-PERSONA M3: un `PUT` con el MISMO valor vigente no escribe, no audita y no dispara `dial_change`. El valor vigente se
+      // lee por el MISMO `tx` (tras el candado); una clave sin fila se escribe (materializa el valor).
+      const currentRows = await tx.configSetting.findMany({
+        where: { key: { in: validated.map((v) => v.settingKey) } },
+        select: { key: true, valueJson: true },
+      });
+      const currentByKey = new Map(currentRows.map((r) => [r.key as string, r.valueJson]));
       const applied: Record<string, unknown> = {};
+      const changedKeys: SettingKeyType[] = [];
       for (const { dtoKey, settingKey, value } of validated) {
+        // Sin fila ⇒ se escribe (materializa el valor); con fila y valor idéntico ⇒ nada.
+        if (currentByKey.has(settingKey) && isDeepStrictEqual(currentByKey.get(settingKey), value)) continue;
         await tx.configSetting.upsert({
           where: { key: settingKey },
           create: { key: settingKey, valueJson: value as object, updatedBy: actorUserId },
           update: { valueJson: value as object, updatedBy: actorUserId },
         });
         applied[dtoKey] = value;
+        changedKeys.push(settingKey);
       }
       // Dentro del alcance del fallo: si esto revienta, los diales revierten; si un dial revienta,
       // no queda bitácora de un cambio que no ocurrió.
-      if (auditWithin) await auditWithin(tx, applied, { fxPin: fxPin ?? undefined });
-      return applied;
+      if (auditWithin && (changedKeys.length > 0 || fxPin?.materialized)) await auditWithin(tx, applied, { fxPin: fxPin ?? undefined });
+      return { applied, changedKeys };
     });
+    const applied = appliedResult.applied;
     // 💰 v1.113⟨portada⟩ (§DYN.5.3): ya confirmado ⇒ los oyentes (precio del día: `dial_change` si alguna mueve `P`).
     this.notifyKeysWritten([
-      ...validated.map((v) => v.settingKey),
+      ...appliedResult.changedKeys,
       ...(fxModePinned ? [SettingKey.FX_RATE_MODE] : []),
     ]);
     return applied;

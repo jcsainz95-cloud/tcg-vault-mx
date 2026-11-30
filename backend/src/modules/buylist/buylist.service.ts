@@ -167,6 +167,7 @@ import { afterAutoCloseVia } from '../shipments/label-auto-close';
 import { GuideClockDials, guideDueFieldsOf, personaDueAtOf } from './guide-clock';
 import { PERSONA_ABSORB_GUIDE_COST, PERSONA_DEADLINE_DEFAULT_DAYS, personaPayoutOf } from './buylist-persona';
 import { sellRequestPersonaMarkedTemplate } from './buylist-persona-mail.templates';
+import { PersonaMailKind, PersonaMailParams, recordPersonaMail, shortMailError } from './buylist-persona-mail-log';
 import { openGuideTaskIfCancelUnconfirmed } from './inbound-cancel-task';
 import { resyncInboundAddress } from './inbound-address-sync';
 import { INBOUND_LABEL_SELECT, labelPdfAvailableOf } from '../shipments/label-inbound';
@@ -5099,7 +5100,7 @@ export class BuylistService implements OnModuleInit {
     // ---- 4-5. Bruto → envío CONGELADO → neto ----
     const buyLines = resolved.filter((r) => r.decision === 'buy');
     const offerGrossCents = buyLines.reduce((a, r) => a + (r.offeredPriceCents as number), 0);
-    const [shippingFeeCents, minimumOfferNetCents, operatorCapCents, acceptDeadlineDays] =
+    const [settingFeeCents, minimumOfferNetCents, operatorCapCents, acceptDeadlineDays] =
       await Promise.all([
         this.settings.getNumber(SettingKey.BUYLIST_SHIPPING_FEE_CENTS),
         this.settings.getNumber(SettingKey.BUYLIST_MINIMUM_OFFER_NET_CENTS),
@@ -5111,6 +5112,10 @@ export class BuylistService implements OnModuleInit {
     // defensa: es la DEFINICIÓN. Bruto $100 con tarifa $180 ⇒ **MX$0**, no −$80, y jamás un cargo,
     // un adeudo ni una retención contra operaciones futuras. *El peor caso para un vendedor es
     // cobrar $0 — nunca deber.*
+    // §BUYLIST-PERSONA PB-1 (criterio 10): la tarifa se sella SIEMPRE desde el `deliveryMode` VIGENTE de la fila (`in_person` ⇒ 0), nunca
+    // copiada de una emisión anterior. Cancelar la oferta ya repone `ship`; esto es la defensa en profundidad (y el `where` lo exige abajo).
+    const sealedDeliveryMode = req.deliveryMode;
+    const shippingFeeCents = sealedDeliveryMode === 'in_person' ? 0 : settingFeeCents;
     const offerNetCents = Math.max(0, offerGrossCents - shippingFeeCents);
 
     // ---- 6. PISO DE NETO (D34/D40) — ANTES del tope: nada inofertable llega a la cola ----
@@ -5303,6 +5308,7 @@ export class BuylistService implements OnModuleInit {
             id,
             status: 'cotizada',
             closedAt: null,
+            deliveryMode: sealedDeliveryMode,
             OR: [{ offerState: null }, { offerState: 'cancelled' }],
           },
           data: {
@@ -5478,9 +5484,20 @@ export class BuylistService implements OnModuleInit {
     );
     const now = new Date();
     const updated = await this.prisma.$transaction(async (tx) => {
+      // §BUYLIST-PERSONA PB-1: el neto se SELLA aquí desde el `deliveryMode` vigente (la marca puede haberse puesto/quitado en la espera).
+      await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${id} FOR UPDATE`;
+      const cur = await tx.sellRequest.findUnique({
+        where: { id },
+        select: { deliveryMode: true, offerGrossCents: true, offerShippingFeeCents: true, offerNetCents: true },
+      });
+      const personaSeal =
+        cur?.deliveryMode === 'in_person' && cur.offerGrossCents != null
+          ? { offerShippingFeeCents: 0, offerNetCents: cur.offerGrossCents }
+          : {};
       const guard = await tx.sellRequest.updateMany({
-        where: { id, offerState: 'pending_authorization', status: 'cotizada', closedAt: null },
+        where: { id, offerState: 'pending_authorization', status: 'cotizada', closedAt: null, ...(cur ? { deliveryMode: cur.deliveryMode } : {}) },
         data: {
+          ...personaSeal,
           offerState: 'sent',
           status: 'ofertada',
           offerAuthorizedBy: actor.id,
@@ -5556,6 +5573,9 @@ export class BuylistService implements OnModuleInit {
     // respuesta.
     const dials = await this.adminCycleDials();
     const outcome = await this.prisma.$transaction(async (tx) => {
+      // §BUYLIST-PERSONA PB-1: el candado de la solicitud primero (como marcar/quitar), para que la marca no cambie entre la lectura y la guarda.
+      await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "ShipmentRequest" WHERE "sellRequestId" = ${id} FOR UPDATE`;
       const before = await tx.sellRequest.findUnique({
         where: { id },
         include: { items: true, user: { select: { id: true, name: true, email: true, locale: true } } },
@@ -5602,6 +5622,10 @@ export class BuylistService implements OnModuleInit {
           // {null, cancelled}`), así que **se puede volver a ofertar sin cambiar nada**.
           offerCancelledAt: now,
           offerCancelReason: reason?.trim() ? reason.trim() : null,
+          // §BUYLIST-PERSONA PB-1 (criterio 10): cancelar la oferta REPONE `ship` y limpia la marca (la tarifa ya se anuló con OFFER_FROZEN_NULL).
+          deliveryMode: 'ship',
+          personaMarkedAt: null,
+          personaMarkedBy: null,
           // D38 + v1.51.4 + ⚠️ v1.55/D44: los CUATRO efectos, bajo la MISMA condición y con el MISMO
           // `now()`. El cuarto —`offerSentCancelledAt`, LA PANTALLA— entra aquí y no en otro sitio
           // porque hasta v1.54 el correo y el reloj colgaban de este `if` **y la pantalla colgaba de
@@ -5635,6 +5659,21 @@ export class BuylistService implements OnModuleInit {
         where: { sellRequestId: id },
         data: { ...BuylistService.OFFER_LINE_NULL },
       });
+      if (before.deliveryMode === 'in_person') {
+        // La fila de entrada cancelada al marcar se reabre para que la nueva oferta compre su guía al aceptar.
+        await BuylistService.reopenInboundAfterPersona(tx, id);
+        await tx.auditLog.create({
+          data: {
+            actorUserId: actor.id,
+            actorRole: actor.role,
+            action: 'buylist.persona.unmark',
+            entityType: 'SellRequest',
+            entityId: id,
+            before: { deliveryMode: 'in_person', netCents: before.offerNetCents ?? null, shippingFeeCents: before.offerShippingFeeCents ?? 0 },
+            after: { deliveryMode: 'ship', netCents: null, shippingFeeCents: null, reason: 'offer_cancelled' },
+          },
+        });
+      }
       // PROJECTION-EXEMPT: se proyecta con `toAdminSellRequestDTO` fuera de la tx (la lista blanca
       // que excluye `clabeSnapshotEnc`).
       const after = await tx.sellRequest.findUnique(
@@ -6616,10 +6655,15 @@ export class BuylistService implements OnModuleInit {
         select: {
           status: true,
           guideSentAt: true,
+          deliveryMode: true,
           inboundShipment: { select: { labelSource: true, providerShipmentId: true, providerCanceledAt: true } },
         },
       });
       if (!before) throw BusinessException.notFound();
+      // §BUYLIST-PERSONA M2 (criterio 11): una marcada solo avanza `aceptada → recibida`, nunca pasa por `en_transito`.
+      if (before.deliveryMode === 'in_person') {
+        throw BusinessException.conflict('PERSONA_IN_PERSON', 'This sell request is delivered in person', { status: before.status });
+      }
       // 💰 rev BSD-1 (§BSD.4.5): con guía de Skydropx VIVA el costo lo da el proveedor (`shippingCostCents` de la fila de
       // entrada) ⇒ ⛔ dos fuentes para un costo. Antes de cualquier escritura.
       const inb = before.inboundShipment;
@@ -6632,7 +6676,7 @@ export class BuylistService implements OnModuleInit {
       const guard = await tx.sellRequest.updateMany({
         // Regla dura (criterio 114): **solo** `aceptada`. No existe secuencia que llegue a
         // `en_transito` sin pasar por `ofertada` y `aceptada`, y la guarda va en el `where`.
-        where: { id, status: 'aceptada', closedAt: null },
+        where: { id, status: 'aceptada', closedAt: null, deliveryMode: 'ship' },
         data: {
           status: 'en_transito',
           shipmentConfirmedAt: now,
@@ -6644,8 +6688,11 @@ export class BuylistService implements OnModuleInit {
       if (guard.count !== 1) {
         const current = await tx.sellRequest.findUnique({
           where: { id },
-          select: { status: true },
+          select: { status: true, deliveryMode: true },
         });
+        if (current?.deliveryMode === 'in_person') {
+          throw BusinessException.conflict('PERSONA_IN_PERSON', 'This sell request is delivered in person', { status: current.status });
+        }
         throw BusinessException.conflict(
           'NOT_ACCEPTED',
           'Shipment can only be confirmed on an accepted sell request',
@@ -7255,13 +7302,14 @@ export class BuylistService implements OnModuleInit {
     sellerShippedDeclaredAt: Date | null;
     shipmentConfirmedAt: Date | null;
     offerGrossCents: number | null;
+    offerState?: string | null;
   }): BusinessException | null {
     const details = { status: r.status };
     if (r.status === 'en_transito') return BusinessException.conflict('PERSONA_ALREADY_SHIPPED', 'The seller already shipped this request', details);
     if (['recibida', 'verificacion', 'aprobada', 'pagada'].includes(r.status)) {
       return BusinessException.conflict('PERSONA_LOCKED', 'The delivery mode can no longer be changed after reception', details);
     }
-    if (r.closedAt != null || !BuylistService.PERSONA_OPEN_STATES.includes(r.status) || r.offerGrossCents == null) {
+    if (r.closedAt != null || !BuylistService.personaOpen(r) || r.offerGrossCents == null) {
       return BusinessException.conflict('PERSONA_NOT_ALLOWED', 'The delivery mode only changes on an open offered or accepted request', details);
     }
     if (r.sellerShippedDeclaredAt != null || r.shipmentConfirmedAt != null) {
@@ -7270,10 +7318,17 @@ export class BuylistService implements OnModuleInit {
     return null;
   }
 
+  /** Abierta para marcar/quitar: `ofertada`/`aceptada`, o `cotizada` con la oferta en `pending_authorization` (PB-1, criterio 10). */
+  private static personaOpen(r: { status: SellRequestStatus; closedAt: Date | null; offerState?: string | null }): boolean {
+    if (r.closedAt != null) return false;
+    return BuylistService.PERSONA_OPEN_STATES.includes(r.status) || (r.status === 'cotizada' && r.offerState === 'pending_authorization');
+  }
+
   /** Lo que marcar/quitar leen de la solicitud, bajo su candado. */
   private static readonly PERSONA_ROW_SELECT = {
     id: true,
     status: true,
+    offerState: true,
     closedAt: true,
     deliveryMode: true,
     offerGrossCents: true,
@@ -7324,7 +7379,28 @@ export class BuylistService implements OnModuleInit {
       if (!row) throw BusinessException.notFound();
       const gross = computePayoutNetCents(row).grossCents;
       await this.assertPersonaCap(actor, gross);
-      if (row.deliveryMode === 'in_person' && row.closedAt == null && BuylistService.PERSONA_OPEN_STATES.includes(row.status)) {
+      if (row.deliveryMode === 'in_person' && BuylistService.personaOpen(row)) {
+        // PB-1: idempotente, pero si la tarifa sellada ≠ 0 (mezcla heredada) se RE-SELLA a 0/bruto, bajo CAS, sin segundo correo.
+        if ((row.offerShippingFeeCents ?? 0) !== 0 || (row.offerNetCents != null && row.offerNetCents !== gross)) {
+          const fix = await tx.sellRequest.updateMany({
+            where: { id, status: row.status, closedAt: null, deliveryMode: 'in_person' },
+            data: { offerShippingFeeCents: 0, offerNetCents: gross },
+          });
+          if (fix.count === 1) {
+            await tx.auditLog.create({
+              data: {
+                actorUserId: actor.id,
+                actorRole: actor.role,
+                action: 'buylist.persona.reseal',
+                entityType: 'SellRequest',
+                entityId: id,
+                before: { netCents: row.offerNetCents ?? null, shippingFeeCents: row.offerShippingFeeCents ?? 0 },
+                after: { netCents: gross, shippingFeeCents: 0 },
+              },
+            });
+          }
+          return { changed: false as const, closed: null, user: row.user, netCents: gross, guideCancelled: false };
+        }
         return { changed: false as const, closed: null, user: row.user, netCents: row.offerNetCents ?? gross, guideCancelled: false };
       }
       const block = this.personaBlock(row);
@@ -7399,12 +7475,16 @@ export class BuylistService implements OnModuleInit {
         await openGuideTaskIfCancelUnconfirmed(this.prisma, id, out.closed.shipmentId, now);
       }
       const days = await this.settings.getNumber(SettingKey.BUYLIST_PERSONA_DEADLINE_DAYS);
-      await this.sendPersonaMail(id, out.user, (u) =>
-        sellRequestPersonaMarkedTemplate(
-          { folio: id, netCents: out.netCents, deadlineDays: days, guideCancelled: out.guideCancelled, portalUrl: buylistPortalUrl(id, u.locale) },
-          u.name ?? '',
-          u.locale,
-        ),
+      await this.sendPersonaMail(
+        id,
+        out.user,
+        (u) =>
+          sellRequestPersonaMarkedTemplate(
+            { folio: id, netCents: out.netCents, deadlineDays: days, guideCancelled: out.guideCancelled, portalUrl: buylistPortalUrl(id, u.locale) },
+            u.name ?? '',
+            u.locale,
+          ),
+        { kind: 'mark', eventKey: now.toISOString(), params: { netCents: out.netCents, deadlineDays: days, guideCancelled: out.guideCancelled } },
       );
     }
     return this.personaResponse(id, actor, now);
@@ -7456,34 +7536,7 @@ export class BuylistService implements OnModuleInit {
         const again = cur ? this.personaBlock(cur) : null;
         throw again ?? BusinessException.conflict('PERSONA_ALREADY_SHIPPED', 'The request changed concurrently', { status: cur?.status });
       }
-      // La fila de entrada cancelada al marcar vuelve a `solicitado` si no queda una guía de Skydropx por confirmar su cancelación.
-      await tx.shipmentRequest.updateMany({
-        where: {
-          sellRequestId: id,
-          status: 'cancelado',
-          OR: [{ providerShipmentId: null }, { providerCancelConfirmedAt: { not: null } }],
-        },
-        data: {
-          status: 'solicitado',
-          labelSource: null,
-          providerShipmentId: null,
-          carrier: null,
-          trackingNumber: null,
-          labelUrl: null,
-          trackingUrl: null,
-          carrierStatus: null,
-          carrierStatusAt: null,
-          labelProcessingSince: null,
-          providerCanceledAt: null,
-          providerCancelReason: null,
-          providerCancelConfirmedAt: null,
-          labelPurchasedAt: null,
-          shippingCostCents: 0,
-          shippingCostIvaCents: 0,
-          insuranceCostCents: 0,
-          shippingIvaSource: null,
-        },
-      });
+      await BuylistService.reopenInboundAfterPersona(tx, id);
       await tx.auditLog.create({
         data: {
           actorUserId: actor.id,
@@ -7500,20 +7553,72 @@ export class BuylistService implements OnModuleInit {
     return this.personaResponse(id, actor, now);
   }
 
-  /** Correo de la entrega en persona, best-effort POST-commit (su fallo no revierte la marca). */
+  /** La fila de entrada cancelada al marcar vuelve a `solicitado` si no queda una guía de Skydropx por confirmar su cancelación. */
+  private static async reopenInboundAfterPersona(tx: Prisma.TransactionClient, id: string): Promise<void> {
+    await tx.shipmentRequest.updateMany({
+      where: {
+        sellRequestId: id,
+        status: 'cancelado',
+        OR: [{ providerShipmentId: null }, { providerCancelConfirmedAt: { not: null } }],
+      },
+      data: {
+        status: 'solicitado',
+        labelSource: null,
+        providerShipmentId: null,
+        carrier: null,
+        trackingNumber: null,
+        labelUrl: null,
+        trackingUrl: null,
+        carrierStatus: null,
+        carrierStatusAt: null,
+        labelProcessingSince: null,
+        providerCanceledAt: null,
+        providerCancelReason: null,
+        providerCancelConfirmedAt: null,
+        labelPurchasedAt: null,
+        shippingCostCents: 0,
+        shippingCostIvaCents: 0,
+        insuranceCostCents: 0,
+        shippingIvaSource: null,
+      },
+    });
+  }
+
+  /**
+   * Correo de la entrega en persona, best-effort POST-commit (su fallo no revierte la marca). Intento INMEDIATO: éxito ⇒ `mail_sent`;
+   * fallo ⇒ `mail_failed` (con los parámetros para rehacerlo) y el barrido lo reintenta hasta 3 intentos en total (criterio 6).
+   */
   private async sendPersonaMail(
     id: string,
     user: { name: string; email: string | null; locale: string | null } | null | undefined,
     build: (u: { name: string; locale: string | null }) => { to: string; subject: string; html: string; text: string },
+    track?: { kind: PersonaMailKind; eventKey: string; params: PersonaMailParams },
   ): Promise<void> {
+    let sent = false;
+    let error: string | null = null;
     try {
       if (!this.mail || !user?.email) {
         this.logger.warn(`buylist persona mail skipped for ${id}: ${this.mail ? 'no recipient email' : 'MAIL_PORT unavailable'}`);
         return;
       }
       await this.mail.send({ ...build(user), to: user.email });
+      sent = true;
     } catch (e) {
-      this.logger.error(`buylist persona mail failed for ${id}: ${e instanceof Error ? e.message : String(e)}`);
+      error = shortMailError(e);
+      this.logger.error(`buylist persona mail failed for ${id}: ${error}`);
+    }
+    if (!track) return;
+    try {
+      await recordPersonaMail(
+        this.prisma,
+        id,
+        sent ? 'mail_sent' : 'mail_failed',
+        sent
+          ? { kind: track.kind, eventKey: track.eventKey, attempt: 1 }
+          : { kind: track.kind, eventKey: track.eventKey, attempt: 1, error, params: track.params },
+      );
+    } catch (e) {
+      this.logger.error(`buylist persona mail log failed for ${id}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 

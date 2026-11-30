@@ -47,6 +47,7 @@ function build(rows: Rows, opts: { mailFails?: boolean; noOfferExpiry?: unknown 
     return value === cond;
   };
   const prisma: any = {
+    auditLog: { findMany: jest.fn(async () => []), create: jest.fn(async () => ({})) }, // regla 13 (reintento del correo de persona)
     // rev BSD-1 (B-3): `closeWithGuideTask` corre en UNA transacción con los candados de I-BSD-4 y llama a
     // `closeInboundShipment` (sin fila de entrada aquí ⇒ `$queryRaw` vacío); la regla 10 lee `shipmentRequest`.
     $transaction: jest.fn(async (fn: any) => fn(prisma)),
@@ -558,12 +559,14 @@ describe('El job es UNO: mismo barrido, mismo cron', () => {
       revisionReminders: 0,
       // §BUYLIST-PERSONA §1.7: la regla 12 (entrega en persona vencida).
       personaClosed: 0,
+      personaMailsRetried: 0,
     });
     expect(mail.send).not.toHaveBeenCalled();
   });
 
   it('sin `MAIL_PORT` las transiciones IGUAL ocurren (el correo es best-effort)', async () => {
     const prisma: any = {
+      auditLog: { findMany: jest.fn(async () => []), create: jest.fn(async () => ({})) },
       // rev BSD-1 (B-3): `closeWithGuideTask` corre en UNA transacción con los candados de I-BSD-4 y llama a
       // `closeInboundShipment` (sin fila de entrada aquí ⇒ `$queryRaw` vacío); la regla 10 lee `shipmentRequest`.
       $transaction: jest.fn(async (fn: any) => fn(prisma)),

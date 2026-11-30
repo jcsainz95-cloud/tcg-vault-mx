@@ -1749,6 +1749,8 @@ export const OWNER_ONLY_SETTING_KEYS: readonly SettingKeyType[] = [
   SettingKey.COST_FLOOR_MARGIN_BPS,
   SettingKey.COST_FLOOR_SUGGEST_MARGIN_BPS,
   SettingKey.COST_FLOOR_INCLUDE_FIXED,
+  // §BUYLIST-PERSONA M5 (criterio 12): el plazo de las entregas en persona lo cambia solo el dueño.
+  SettingKey.BUYLIST_PERSONA_DEADLINE_DAYS,
 ];
 
 /** Los nombres del DTO (camelCase) de `OWNER_ONLY_SETTING_KEYS`, ordenados: la MISMA lista de `403 {keys}` y de AG-22 `facts.keys` (S-GAS-9). */
