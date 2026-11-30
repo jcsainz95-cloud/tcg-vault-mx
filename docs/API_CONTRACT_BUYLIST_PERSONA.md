@@ -1,43 +1,47 @@
-# API_CONTRACT_BUYLIST_PERSONA — el vendedor entrega en persona (§BUYLIST-PERSONA)
+# API_CONTRACT_BUYLIST_PERSONA — «entrega en persona» marcada por el dueño (§BUYLIST-PERSONA)
 
-Dueño 2026-11-30 (literal): «una opción cuando nos venden de que en vez de que sea con guía una opción de que nos pasan a dejar o que nos entregan en persona». Módulo `buylist` con dinero y KYC ⇒ gates qa + seguridad-lead. Estado: DISEÑO; los valores marcados **[Q]** son defaults hasta que el dueño conteste (§9). Reutiliza: reloj de cierre sin guía (`guide-clock.ts`), cierre de fila de entrada (`closeInboundShipment`), cola de correo, `POST /admin/buylist/:id/receive`, patrón «Entregado en persona» (§PERSONA) y «recoger en persona» (§BUYLIST-FLUJO §5).
+Dueño 2026-11-30 (HECHOS, literal): «No no yo les doy la opción solo de mi lado se puede y es porque me escriben antes». El vendedor NO elige ni ve la opción: el dueño, que ya acordó por mensaje el punto y la hora, marca la solicitud desde el panel. Sin agenda, citas, recordatorios ni diales de horario. Módulo `buylist` con dinero y KYC ⇒ gates qa + seguridad-lead. Estado: DISEÑO; **[Q]** = default hasta que conteste el dueño (§7). Reutiliza: D22 (`closeInboundShipment` + tarea «guía muerta»), reloj sin guía (`guide-clock.ts`), cola de correo, `POST /admin/buylist/:id/receive`.
 
-## 1. Regla de negocio
-1. **Cuándo elige:** al **aceptar la oferta** (`POST /buylist/requests/:id/offer-response`, `decision:'accept'` suma `deliveryMode:'ship'|'in_person'`, default `'ship'` = hoy). Puede **cambiar** mientras el paquete no esté declarado enviado ni recibido (`PATCH /buylist/requests/:id/delivery-mode`). Solo si el dial `buylist_persona_enabled=on` y la zona lo permite (§6); si no, la opción no se ofrece.
-2. **Dinero (centavos):** `in_person` ⇒ **no hay guía ⇒ envío descontado = 0**; `payout.netCents = brutoCents` (base única del neto, FLUJO §3.1). Pasar de `ship` a `in_person` cancela la guía viva por la maquinaria existente (`closeInboundShipment` + tarea «cancelar guía no usada» si Skydropx no confirma) y el costo de una guía ya pagada **se descuenta igual** (el vendedor la causó; mismo trato que hoy en D22). De `in_person` a `ship`: guía nueva, reloj reiniciado.
-3. **Cita automática:** la tienda publica un punto y una agenda semanal (diales **[Q]**: `buylist_persona_point` {nombre, dirección, referencia}, `buylist_persona_schedule` {día→rango}, `buylist_persona_slot_minutes`=30, `buylist_persona_capacity_per_slot`=1). El vendedor **elige un hueco libre** (reserva atómica, sin humano). Solo en el punto de la tienda; nunca domicilio del vendedor ni terceros.
-4. **Plazos (naturales, diales; todo cierra solo):** sin cita en **7 días** desde aceptar ⇒ se cierra sola (misma regla 8 del reloj de guía, motivo `no_appointment`; correo existente BSD-M1 con variante persona). Cita no cumplida (no llegó hasta fin del hueco + 2 h) ⇒ se libera el hueco y **una** reprogramación gratis dentro de 7 días desde la cita fallida; segunda falla o vence ⇒ cierre `no_show`. Nunca hay cobro al vendedor.
-5. **Recepción:** el staff (`vault_operator`+) registra con `POST /admin/buylist/:id/receive` más `receivedVia:'in_person'` y `idChecked:true` (**obligatorio**: acto físico inevitable, coteja INE vs. nombre/foto del KYC; sin él ⇒ 422 `PERSONA_ID_CHECK_REQUIRED`). Mismos estados `recibida → verificacion → aprobada`, mismas verificaciones de carta, mismas decisiones y baja de precio (FLUJO §3). No pasa por `en_transito`: `aceptada → recibida` directo. KYC no verificado por el dueño ⇒ la entrega se recibe pero **no se paga** (igual que hoy).
-6. **Pago:** igual que hoy, **SPEI tras verificar** (solo súper-admin, topes AML). Sin efectivo en el mostrador **[Q2]**.
-7. **Idempotencia/concurrencia:** reserva de hueco con `UNIQUE(slotStartsAt, slotIndex)` y CAS sobre `status='aceptada' ∧ deliveryMode`; 2 reservas simultáneas ⇒ 1 gana, la otra 409 `SLOT_TAKEN` con 3 huecos alternos; cambiar de modo repetido ⇒ 200 idempotente; `receive` ya idempotente.
+## 1. Reglas
+1. **Quién marca:** `super_admin` siempre; `vault_operator` solo si el bruto de la solicitud ≤ su tope de ofertas (dial M10), si no 403 `OVER_OPERATOR_CAP`. Cliente/invitado: nunca (403); el vendedor no tiene botón ni endpoint.
+2. **Cuándo se puede marcar o quitar:** en cualquier estado previo a `recibida` que siga abierto (oferta enviada, `aceptada`). Si la oferta aún no se acepta, la marca queda y al aceptar **no se compra guía** (D21 ya compra al aceptar). Si ya hay estado `en_transito` (vendedor declaró envío) ⇒ 409 `PERSONA_ALREADY_SHIPPED`. Desde `recibida` ⇒ 409 `PERSONA_LOCKED` (ni marcar ni quitar). Cerradas/canceladas ⇒ 409.
+3. **Guía ya comprada al marcar (D22 vigente):** se cancela por `closeInboundShipment` + tarea «cancelar guía no usada» si Skydropx no confirma; PDF deja de estar disponible. Costo: **lo absorbe la tienda** (el vendedor no la causó; decisión del dueño) ⇒ nunca se descuenta del vendedor **[Q1 A]**. Quitar la marca ⇒ guía nueva (compra al aceptar, como hoy) y reloj reiniciado.
+4. **Dinero (centavos):** `deliveryMode='in_person'` ⇒ `payout.shippingDeductCents=0` y `payout.netCents = brutoCents`, recalculado con la misma función que el neto sellado (paridad), y registrado en auditoría (`buylist.persona.mark|unmark`: actor, bruto, neto antes/después, `guideCancelled`, costo de guía absorbido). El front no suma.
+5. **Qué ve y recibe el vendedor:** correo (cola existente, el fallo no revierte) y estado en su cuenta sin botón de guía/PDF (`labelPdfAvailable:false`, `inboundShipment:null`): «Acordamos contigo entregar tus cartas en persona (solicitud {folio}). No necesitas imprimir guía. Lleva tu INE original y las cartas listadas; el lugar y la hora son los que acordamos por mensaje. Se te paga el total acordado MX$X por SPEI tras verificar. Si no las entregas en {N} días, la solicitud se cierra.» Si ya había guía descargada: «La guía anterior quedó cancelada; no la uses.» **Sin dirección ni punto en el repo, el correo ni la base**: el punto lo dio el dueño por mensaje.
+6. **Recepción:** el mismo `POST /admin/buylist/:id/receive` con `receivedVia:'in_person'` e `idChecked:true` **obligatorio** (coteja INE contra nombre/foto del KYC); sin él ⇒ 422 `PERSONA_ID_CHECK_REQUIRED`. `aceptada → recibida` directo; luego `verificacion → aprobada`, verificaciones y bajas de precio como hoy. KYC no verificado ⇒ se recibe pero **no se paga** (cuarentena, cola KYC existente). Si falta `receivedVia`, en una solicitud marcada, se asume `in_person`.
+7. **Reloj:** la regla 8 del reloj «sin guía en 7 días» **no** aplica a una marcada. Aplica el plazo propio: `buylist_persona_deadline_days` **[Q2: A=7 / B=14]** contado desde el **último** entre aceptación y marca; vencido sin `receive` ⇒ cierre automático por el barrido horario existente (motivo `persona_no_delivery`, correo de cierre, sin cobro al vendedor). Quitar la marca devuelve el reloj de guía (7 d desde ese momento). Marcar tras haber vencido (ya cerrada) ⇒ 409.
+8. **Pago:** igual que hoy, SPEI tras verificar (solo súper-admin, topes AML).
+9. **Idempotencia/concurrencia:** marca/quitar con CAS en el `where` sobre `status` y `deliveryMode` + `count===1`; repetir la misma acción ⇒ 200 idempotente, un solo correo y una sola auditoría; marcar vs. `declare-shipped` simultáneos ⇒ gana uno, el otro 409.
 
-## 2. Datos (migración aditiva; no corre hasta que dueño decida Q)
-`SellRequest`: `deliveryMode` enum `ship|in_person` default `ship`; `personaSlotStartsAt DateTime?`, `personaSlotCount Int @default(0)` (máx. 2), `personaDueAt` derivado (no se persiste). Nueva tabla `BuylistPersonaSlot` {id, startsAt, slotIndex, sellRequestId UNIQUE?, createdAt} con `UNIQUE(startsAt, slotIndex)`. `receivedVia` y `idCheckedBy/At` en la solicitud. Diales nuevos arriba + `buylist_persona_max_gross_cents` **[Q3]**. Reversa: `buylist_persona_enabled=off` oculta la opción; las ya elegidas siguen su curso.
+## 2. Datos (migración aditiva, sin backfill)
+`SellRequest`: `deliveryMode` enum `ship|in_person` default `ship`; `personaMarkedAt DateTime?`, `personaMarkedBy String?`, `receivedVia String?`, `idCheckedBy String?`, `idCheckedAt DateTime?`. Dial `buylist_persona_deadline_days` (def. 7, rango 3..30). Sin tablas de citas. Reversa: columnas ignoradas por el código previo; quitar marcas = `DELETE` del endpoint.
 
 ## 3. Endpoints
-| Método y ruta | Rol | Request → response resumido |
+| Método y ruta | Rol | Request → response |
 |---|---|---|
-| `GET /buylist/persona/availability?from&to` | cuenta | `{point, slots:[{startsAt,free}]}`; 403 `PERSONA_NOT_AVAILABLE` fuera de zona/tope/dial |
-| `POST /buylist/requests/:id/offer-response` | cuenta | suma `deliveryMode?` |
-| `PATCH /buylist/requests/:id/delivery-mode` | cuenta | `{deliveryMode}` ⇒ DTO; 409 `DELIVERY_MODE_LOCKED` si declarada/recibida |
-| `PUT /buylist/requests/:id/appointment` | cuenta | `{startsAt}` ⇒ reserva/reprograma; 409 `SLOT_TAKEN`, 409 `APPOINTMENT_LIMIT` (3.ª) |
-| `DELETE /buylist/requests/:id/appointment` | cuenta | libera hueco (≥ 2 h antes) |
-| `GET /admin/buylist/persona/agenda?date` | staff | citas del día con folio, nombre, `kycState`, # cartas, bruto |
-| `POST /admin/buylist/:id/receive` | staff | suma `receivedVia`, `idChecked` |
+| `PUT /admin/buylist/:id/in-person` | staff (§1.1) | `{}` ⇒ DTO admin; 403 `OVER_OPERATOR_CAP`; 409 `PERSONA_ALREADY_SHIPPED` / `PERSONA_LOCKED` |
+| `DELETE /admin/buylist/:id/in-person` | staff (§1.1) | ⇒ DTO admin; mismos 409 |
+| `POST /admin/buylist/:id/receive` | staff | suma `receivedVia?`, `idChecked?` |
 
-DTOs (cuenta y admin) suman `deliveryMode`, `appointment:{startsAt,point}|null`, `personaDueAt|null`, `personaDueInDays`; con `in_person`: `inboundShipment:null`, `labelPdfAvailable:false`, `payout.shippingDeductCents:0`.
+DTOs (cuenta y admin) suman `deliveryMode`, `personaMarkedAt`, `personaDueAt|null`; con `in_person`: `inboundShipment:null`, `labelPdfAvailable:false`, `payout.shippingDeductCents:0`. Panel: interruptor «Entrega en persona» en la ficha de la solicitud, con confirmación que muestra el neto nuevo (bruto) y si se cancelará una guía.
 
-## 4. Jobs automáticos (AUTO)
-(a) Barrido existente de cierre sin guía (cada hora) gana la rama `in_person` (sin cita ⇒ 7 d; no-show ⇒ §1.4). (b) Recordatorio **24 h y 2 h antes** (cola de correo, reintento existente). (c) Liberación de huecos vencidos y marca `no_show` por el mismo barrido. (d) Escala: la agenda se deriva de los diales, sin tablas a mano; más volumen = más `capacity_per_slot`. Datos dudosos: KYC sin verificar o `idChecked` ausente ⇒ cuarentena (no se paga, cola KYC existente).
+## 4. AUTO (a/b/c/d)
+(a) Disparo: la marca la hace el dueño (decisión de negocio ya acordada con el cliente, no tarea operativa); cierre por plazo = barrido horario existente. (b) Correos con la cola y reintento existentes; guía no cancelada por Skydropx ⇒ tarea «guía muerta» que reintenta sola. (c) Dato dudoso: KYC sin verificar o `idChecked` ausente ⇒ no se paga/422, sin lista manual. (d) Sin tablas a mano ni trabajo por set/carta.
 
-## 5. Correos (es/en; cola existente, el fallo no revierte)
-Aceptación `in_person`: «Elegiste entregarnos tus cartas en persona (solicitud {folio}). Reserva tu hora: {enlace}. Sin envío: se te paga el total acordado MX$X.» · Cita confirmada (lugar, hora, qué llevar: INE oficial y las cartas listadas) · recordatorios 24 h/2 h · no-show con reprogramación · cierre por falta de cita/no-show · recibido (acuse existente) · pago SPEI (existente). Sin plazos de pago nuevos.
+## 5. Criterios de aceptación (qa)
+1. Cliente/invitado en PUT/DELETE ⇒ 403; operador con bruto > tope ⇒ 403 `OVER_OPERATOR_CAP`; operador ≤ tope y súper-admin ⇒ 200.
+2. Marcar en oferta enviada y en `aceptada` ⇒ 200; en `en_transito` ⇒ 409; en `recibida` o posterior, cerrada ⇒ 409; quitar en `recibida` ⇒ 409.
+3. Marcar con guía comprada ⇒ guía cancelada (o tarea «guía muerta»), `labelPdfAvailable:false`, sin descuento al vendedor; N=3 casos de neto: `netCents == brutoCents` y paridad con el sellado al pagar.
+4. Marcar sin guía ⇒ al aceptar no se compra guía (0 llamadas a Skydropx).
+5. Auditoría: 1 fila por cambio real con bruto, neto antes/después y `guideCancelled`; 2 PUT seguidos ⇒ 1 fila y 1 correo; PUT vs. `declare-shipped` simultáneos ⇒ uno 200, otro 409.
+6. Correo es/en sin «imprimir guía», sin dirección; texto con folio, MX$ y plazo; fallo del proveedor no revierte y reintenta.
+7. `receive` sin `idChecked` en solicitud marcada ⇒ 422; con él ⇒ `recibida` con `idCheckedBy/At`; KYC no verificado ⇒ recibida y no pagable; pago SPEI solo tras verificar.
+8. Marcada no se cierra a los 7 días de guía; sin `receive` tras `deadline_days` ⇒ cierre `persona_no_delivery` con correo; quitar la marca reinicia el reloj de guía.
+9. `ship` (sin marca) conserva el comportamiento actual (regresión).
 
-## 6. Topes y restricciones
-Seguridad del vendedor y de la tienda: solo en punto publicado, solo con KYC cargado, INE cotejada en persona, tope de bruto por solicitud `buylist_persona_max_gross_cents` (default = tope del vendedor existente), cuenta SPEI a nombre del KYC (sin cambios). Zona **[Q4]**: default toda la república (reserva libre; cierra sola si no viene).
+## 6. Fuera de alcance (retirado)
+Elección del vendedor, `offer-response.deliveryMode`, `PATCH delivery-mode`, agenda/citas/huecos, recordatorios, diales de punto/horario/capacidad/zona/tope propio.
 
-## 7. Preguntas abiertas
-Ver reporte al dueño (Q1-Q5); defaults entre corchetes arriba.
-
-## 8. Criterios de aceptación
-Elegir `in_person` ⇒ sin guía, neto = bruto · 2 reservas simultáneas del mismo hueco ⇒ 1 gana · cambiar ship→in_person cancela guía viva y suma su costo si ya estaba pagada · sin cita 7 d ⇒ cierre automático con correo · no-show ⇒ 1 reprogramación, luego cierre · `receive` sin `idChecked` ⇒ 422 · recepción deja mismo audit, estados y verificación que hoy · pago solo SPEI tras verificar · opción oculta con dial off.
+## 7. Preguntas abiertas al dueño
+- **Q1 · Guía ya comprada.** A (recomendada): la tienda absorbe el costo si Skydropx no la reembolsa, el vendedor recibe el bruto íntegro. B: se le descuenta igual. Va con A porque él no pidió el cambio.
+- **Q2 · Plazo para entregar.** A (recomendada): 7 días, igual que la guía. B: 14 días. Pasado el plazo se cierra sola; tú puedes quitar la marca para reiniciar.

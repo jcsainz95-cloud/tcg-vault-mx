@@ -88,7 +88,7 @@
 - POST `/admin/buylist/:id/offer` · staff
 - PATCH `/admin/buylist/:id/pickup-address` · staff
 - POST `/admin/buylist/:id/decline-accepted` · staff
-- POST `/admin/buylist/:id/receive` · staff
+- POST `/admin/buylist/:id/receive` · staff · (PUT/DELETE `/admin/buylist/:id/in-person`: `API_CONTRACT_BUYLIST_PERSONA.md`)
 - POST `/admin/buylist/:id/verify` · staff
 - POST `/admin/buylist/:id/reject-items` · staff
 - PATCH `/admin/buylist/items/:itemId/decision` · staff
@@ -104,7 +104,7 @@
 - PATCH `/buylist/requests/:id/pickup-address` · cuenta
 - POST `/buylist/requests/:id/respond` · cuenta
 - POST `/buylist/requests/:id/offer-response` · cuenta
-- POST `/buylist/requests/:id/declare-shipped` · cuenta (persona: `API_CONTRACT_BUYLIST_PERSONA.md`)
+- POST `/buylist/requests/:id/declare-shipped` · cuenta
 
 ### card-show
 - GET `/admin/card-show/leads` · admin
