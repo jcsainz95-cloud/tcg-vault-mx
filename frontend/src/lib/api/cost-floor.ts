@@ -1,0 +1,99 @@
+/**
+ * §PISO-COSTO F3 — freno por costo (`docs/API_CONTRACT_PISO_COSTO.md` §4, todos `super_admin`).
+ *
+ *  - `GET  /admin/cost-floor/skus?status&page` → lista de SKU frenados/liberados + totales + `mode`.
+ *  - `GET  /admin/cost-floor/skus/:skuKey/simulate?priceCents=` → margen del precio tecleado.
+ *  - `POST /admin/cost-floor/skus/:skuKey/release` `{priceCents, confirmLoss?, idempotencyKey}`.
+ *  - `POST /admin/cost-floor/skus/:skuKey/revoke` `{}`.
+ *
+ * ⛔ El front NO calcula dinero (PC-20): costo, equilibrio, sugerido, neto y margen vienen del servidor; aquí solo se
+ * convierte lo tecleado (pesos) a centavos enteros. Mocks: sin backend la lista vuelve vacía en modo prueba.
+ */
+import { apiRequest } from '../api-client';
+import { config } from '../config';
+import type { CardLanguage, Finish } from '@/types/contract';
+
+export type CostFloorMode = 'off' | 'shadow' | 'on';
+export type CostFloorStatus = 'blocked' | 'released';
+
+export interface CostFloorSkuDTO {
+  skuKey: string;
+  card: { id: string; name: string; setName: string | null; imageUrl: string | null };
+  finish: Finish;
+  language?: CardLanguage | null;
+  ligaLabel?: string | null;
+  piecesCount: number;
+  avgCostNetCents: number;
+  minCostCents: number;
+  maxCostCents: number;
+  zeroCostPieces: number;
+  marketPriceCents: number;
+  marketNetCents: number;
+  estLossPerPieceCents: number;
+  estLossTotalCents: number;
+  breakevenCents: number;
+  suggestedPriceCents: number;
+  status: CostFloorStatus;
+  minPriceCents?: number | null;
+  belowCost?: boolean;
+  expiresInDays?: number | null;
+  blockedSince: string | null;
+  suspect: boolean;
+}
+
+export interface CostFloorListDTO {
+  items: CostFloorSkuDTO[];
+  totals: { blocked: number; released: number; estLossTotalCents: number };
+  mode: CostFloorMode;
+}
+
+export interface CostFloorSimulationDTO {
+  avgCostNetCents: number;
+  piecesCount: number;
+  marketPriceCents: number;
+  breakevenCents: number;
+  suggestedPriceCents: number;
+  suggestMarginBps: number;
+  at: { priceCents: number; netCents: number; marginCents: number; marginBps: number; positive: boolean };
+}
+
+export interface CostFloorReleaseBody {
+  priceCents: number;
+  confirmLoss?: boolean;
+  idempotencyKey: string;
+}
+
+export interface CostFloorReleaseResponse {
+  status: 'released';
+  minPriceCents: number;
+  belowCost: boolean;
+  estLossPerPieceCents: number;
+  marginCents: number;
+  marginBps: number;
+}
+
+export const COST_FLOOR_KEY = ['admin-cost-floor'] as const;
+
+const sku = (skuKey: string) => encodeURIComponent(skuKey);
+
+export function getCostFloorSkus(status: CostFloorStatus | 'all' = 'all', page = 1): Promise<CostFloorListDTO> {
+  if (config.useMocks) {
+    return Promise.resolve({ items: [], totals: { blocked: 0, released: 0, estLossTotalCents: 0 }, mode: 'shadow' });
+  }
+  return apiRequest<CostFloorListDTO>(`/admin/cost-floor/skus?status=${status}&page=${page}`);
+}
+
+export function simulateCostFloor(skuKey: string, priceCents: number): Promise<CostFloorSimulationDTO> {
+  if (config.useMocks) return Promise.reject(new Error('Mock: la simulación necesita backend.'));
+  return apiRequest<CostFloorSimulationDTO>(`/admin/cost-floor/skus/${sku(skuKey)}/simulate?priceCents=${priceCents}`);
+}
+
+export function releaseCostFloorSku(skuKey: string, body: CostFloorReleaseBody): Promise<CostFloorReleaseResponse> {
+  if (config.useMocks) return Promise.reject(new Error('Mock: liberar necesita backend.'));
+  return apiRequest<CostFloorReleaseResponse>(`/admin/cost-floor/skus/${sku(skuKey)}/release`, { method: 'POST', body });
+}
+
+export function revokeCostFloorSku(skuKey: string): Promise<unknown> {
+  if (config.useMocks) return Promise.reject(new Error('Mock: quitar el mínimo necesita backend.'));
+  return apiRequest<unknown>(`/admin/cost-floor/skus/${sku(skuKey)}/revoke`, { method: 'POST', body: {} });
+}

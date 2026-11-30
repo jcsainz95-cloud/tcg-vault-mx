@@ -1833,6 +1833,7 @@
       "vaults": "Bóvedas de clientes",
       "m2Bounties": "Bounties",
       "m4Badge": "{count, plural, one {# pedido por preparar} other {# pedidos por preparar}}",
+      "m1FloorBadge": "{missing, plural, one {# pieza sin costo} other {# piezas sin costo}} · {blocked, plural, one {# frenada por costo} other {# frenadas por costo}}",
       "m1Badge": "{count, plural, one {# pieza sin costo} other {# piezas sin costo}}",
       "m4BadgeOverdue": "con casos vencidos",
       "manualRefundsBadge": "{count, plural, one {# transferencia pendiente} other {# transferencias pendientes}}",
@@ -7575,6 +7576,48 @@
       }
     },
     "inventory": {
+      "costFloor": {
+        "title": "Frenadas por costo",
+        "intro": "Piezas que se venderían con pérdida: el costo promedio (neto de IVA) es mayor que lo que te queda de la venta al precio de mercado, tras IVA y comisión. Si las liberas, tú pones el precio y ese precio queda como mínimo hasta que el mercado lo supere.",
+        "superOnly": "Solo el dueño puede ver y liberar piezas frenadas.",
+        "badge": "{count, plural, one {# frenada por costo} other {# frenadas por costo}}",
+        "mode": {
+          "shadow": { "title": "Modo prueba", "body": "La lista se llena para que veas qué se frenaría, pero NO se oculta ninguna pieza ni cambia ningún precio en la tienda." },
+          "on": { "title": "Freno activo", "body": "Las piezas frenadas NO se ofrecen en la tienda; las liberadas se venden a su precio mínimo si el mercado baja de él." },
+          "off": { "title": "Freno apagado", "body": "No se evalúa ni se frena nada: la tienda se comporta como antes." }
+        },
+        "totals": "{blocked, plural, one {# frenada} other {# frenadas}} · {released, plural, one {# liberada} other {# liberadas}} · pérdida estimada {loss}",
+        "filterLabel": "Filtrar por estado",
+        "filter": { "all": "Todas", "blocked": "Frenadas", "released": "Liberadas" },
+        "status": { "blocked": "Frenada", "released": "Liberada" },
+        "suspect": "Dato dudoso",
+        "belowCost": "Mínimo bajo el costo",
+        "empty": "No hay piezas en esta lista.",
+        "col": { "pieces": "Piezas", "avgCost": "Costo promedio", "minMax": "Costo mín – máx", "market": "Precio de mercado", "estLoss": "Pérdida por pieza · total", "minPrice": "Precio mínimo", "zeroCost": "Sin costo (fuera del promedio)", "breakeven": "Precio de equilibrio", "suggested": "Precio sugerido" },
+        "expiresIn": "{days, plural, one {El mínimo vence en # día} other {El mínimo vence en # días}} si no hay existencias.",
+        "release": "Liberar con precio…",
+        "edit": "Cambiar precio mínimo…",
+        "revoke": "Quitar el mínimo",
+        "revokeConfirm": "Se vuelve a evaluar la pieza: si sigue perdiendo, queda frenada.",
+        "revokeYes": "Sí, quitar",
+        "cancel": "Cancelar",
+        "released": "Liberada: {name}.",
+        "revoked": "Mínimo quitado: {name}.",
+        "modal": {
+          "title": "Liberar {name}",
+          "intro": "Elige el precio al que se venderá. Queda como mínimo hasta que el mercado lo supere. Los márgenes los calcula el servidor, ya descontados IVA y comisión.",
+          "atSuggested": "Con el precio sugerido",
+          "atTyped": "Con el precio que escribes",
+          "priceLabel": "Precio de venta (MXN, con IVA)",
+          "priceHint": "Se precarga el sugerido: deja un margen del 10 % neto.",
+          "priceInvalid": "Escribe un importe en pesos.",
+          "salePrice": "Precio {price} · te quedan {net} netos",
+          "margin": "Margen {cents} ({pct})",
+          "lossWarning": "A este precio vendes con pérdida (hoy perderías {loss} por pieza al mercado).",
+          "confirmLoss": "Entiendo que vendo con pérdida y quiero liberarla así.",
+          "confirm": "Liberar con este precio"
+        }
+      },
       "missingCost": {
         "title": "Piezas sin costo",
         "intro": "Estas piezas están en existencia, pero no sabemos cuánto costaron: no cuentan en el costo promedio. Captura el costo cuando lo tengas. Es opcional y no frena ninguna venta.",
@@ -7586,13 +7629,15 @@
         "saved": "Costo guardado: {name}.",
         "acquiredAt": "Alta: {date}",
         "loadMore": "Ver más",
+        "origin": { "compra": "Compra", "aportacion_en_especie": "Aportación en especie", "buylist": "Compra a vendedor", "unknown": "Origen desconocido" },
         "badge": "{count, plural, one {# pieza sin costo} other {# piezas sin costo}}"
       },
       "tabs": {
         "masterSet": "Master Set",
         "sealed": "Sellado",
         "graded": "Gradeadas",
-        "missingCost": "Piezas sin costo"
+        "missingCost": "Piezas sin costo",
+        "costFloor": "Frenadas por costo"
       },
       "pieceDetail": {
         "title": "Detalle de pieza",
@@ -7736,6 +7781,10 @@
       "zeroNeedsGift": "Escribe un importe mayor a cero, o marca «regalo» si costó $0.",
       "errors": {
         "ACQUISITION_COST_REQUIRED": "Falta el costo de la pieza. Escribe lo que pagaste o marca «regalo» (costo $0).",
+        "COST_NET_ZERO": "El IVA no puede ser igual o mayor que el costo. Si fue regalo, marca la casilla de regalo (costo $0).",
+        "COST_FLOOR_NOT_BLOCKED": "Esa pieza ya no está frenada ni liberada por costo. Actualiza la lista.",
+        "COST_FLOOR_PRICE_INVALID": "Ese precio no es válido. Escribe un importe en pesos dentro del rango permitido.",
+        "COST_FLOOR_LOSS_UNCONFIRMED": "Ese precio está por debajo del costo. Marca que aceptas vender con pérdida para continuar.",
         "BUYLIST_COST_MISSING": "Esta carta no tiene un precio acordado, así que no se puede dar de alta con costo. Revisa el precio en la solicitud y vuelve a intentar."
       }
     },

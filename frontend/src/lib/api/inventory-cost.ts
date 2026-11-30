@@ -14,7 +14,7 @@ import type { CardLanguage, Finish } from '@/types/contract';
 
 export interface MissingCostItemDTO {
   itemId: string;
-  card: { id: string; name: string; setName: string; imageUrl: string | null };
+  card: { id: string; name: string; setName: string | null; imageUrl: string | null };
   finish: Finish;
   language?: CardLanguage | null;
   condition: string | null;
@@ -39,7 +39,7 @@ export interface SetItemCostResponse {
   itemId: string;
   costCents: number;
   netCostCents: number;
-  previous: number | null;
+  previous: { costCents: number | null; ivaCents: number; costExplicit: boolean };
 }
 
 export const MISSING_COST_KEY = ['admin-missing-cost'] as const;

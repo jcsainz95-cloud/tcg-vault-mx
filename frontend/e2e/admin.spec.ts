@@ -70,6 +70,8 @@ test.describe('admin · M1 inventario', () => {
     await expect(page.getByRole('tab', { name: t('es', 'admin.inventory.tabs.graded') })).toBeVisible();
     // «Piezas sin costo» (solo del dueño) sí está; la pestaña vieja «Piezas» no vuelve (exact: no casa por subcadena).
     await expect(page.getByRole('tab', { name: 'Piezas sin costo', exact: true })).toBeVisible();
+    // §PISO-COSTO F3: «Frenadas por costo» (solo del dueño); en mocks la lista vuelve vacía en modo prueba.
+    await expect(page.getByRole('tab', { name: 'Frenadas por costo', exact: true })).toBeVisible();
     await expect(page.getByRole('tab', { name: 'Piezas', exact: true })).toHaveCount(0);
     // Buscador por folio persistente (abre el drill-down de la variante dueña).
     await expect(page.getByLabel(t('es', 'admin.inventory.folioSearch.label'))).toBeVisible();

@@ -97,6 +97,15 @@ function MissingCostRow({ item, onSaved }: { item: MissingCostItemDTO; onSaved: 
   const idem = useIdemKey();
   const [price, setPrice] = useState('');
   const [gift, setGift] = useState(false);
+  // Llave nueva si cambia el importe o «regalo»: un reintento con otro cuerpo no debe reusar la llave anterior (PC-2).
+  const changeAmount = (v: string) => {
+    idem.renew();
+    setPrice(v);
+  };
+  const changeGift = (v: boolean) => {
+    idem.renew();
+    setGift(v);
+  };
   const cost = acquisitionCostFor(price, gift);
 
   const save = useMutation({
@@ -115,6 +124,8 @@ function MissingCostRow({ item, onSaved }: { item: MissingCostItemDTO; onSaved: 
     },
   });
 
+  const originLabel = (src: string | null) =>
+    src === 'compra' || src === 'aportacion_en_especie' || src === 'buylist' ? t(`origin.${src}`) : t('origin.unknown');
   const lang = item.language && item.language !== 'en' ? ` · ${tv(`language.${item.language}`)}` : '';
   return (
     <li className="flex flex-col gap-3 py-4 md:flex-row md:items-start md:justify-between" data-testid={`missing-cost-row-${item.itemId}`}>
@@ -123,22 +134,22 @@ function MissingCostRow({ item, onSaved }: { item: MissingCostItemDTO; onSaved: 
           {item.card.name}
         </p>
         <p className="font-mono text-xs text-muted">
-          {item.card.setName} · {tFinish(item.finish)}
+          {item.card.setName ? `${item.card.setName} · ` : ''}{tFinish(item.finish)}
           {lang}
           {item.condition ? ` · ${item.condition}` : ''}
         </p>
         <p className="font-mono text-xs text-muted">
           {t('acquiredAt', { date: formatDate(item.acquiredAt, locale) })}
-          {item.source ? ` · ${item.source}` : ''}
+          {` · ${originLabel(item.source)}`}
         </p>
       </div>
       <div className="flex w-full flex-col gap-2 md:w-72">
         <CostCaptureField
           label={t('costLabel')}
           value={price}
-          onChange={setPrice}
+          onChange={changeAmount}
           gift={gift}
-          onGiftChange={setGift}
+          onGiftChange={changeGift}
           showError={price.trim() !== ''}
         />
         {save.isError && (

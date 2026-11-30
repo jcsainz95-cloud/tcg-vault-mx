@@ -7,6 +7,7 @@ import { useReportPeriodSearch } from '@/lib/reports/period-store';
 import { cn } from '@/lib/cn';
 import { usePickingSummary } from '@/hooks/usePickingSummary';
 import { useMissingCostCount } from '@/hooks/useMissingCostCount';
+import { useCostFloorCount } from '@/hooks/useCostFloorCount';
 import type { PickingListSummaryDTO } from '@/types/contract';
 
 export interface Item {
@@ -203,9 +204,14 @@ export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
 
   // §PISO-COSTO F0b: «Inventario» lleva el conteo de piezas sin costo (solo super_admin; sin dato ⇒ sin insignia).
   const missingCost = useMissingCostCount();
+  // §PISO-COSTO F3: y el de SKU frenados por costo (en modo prueba, los que se frenarían).
+  const costFloor = useCostFloorCount();
 
   function badgeFor(item: Item) {
-    if (item.key === 'm1') return isSuperAdmin && missingCost ? { count: missingCost } : null;
+    if (item.key === 'm1') {
+      const total = (missingCost ?? 0) + (costFloor ?? 0);
+      return isSuperAdmin && total ? { count: total } : null;
+    }
     if (!item.badge || !summary.data) return null;
     if (item.superAdminOnly && !isSuperAdmin) return null;
     return item.badge(summary.data);
@@ -231,7 +237,9 @@ export function AdminSidebar({ onNavigate }: { onNavigate?: () => void }) {
                   : item.key === 'spendAlerts'
                     ? t('modules.spendAlertsBadge', { count: badge.count })
                     : item.key === 'm1'
-                      ? t('modules.m1Badge', { count: badge.count })
+                      ? costFloor
+                        ? t('modules.m1FloorBadge', { missing: missingCost ?? 0, blocked: costFloor })
+                        : t('modules.m1Badge', { count: badge.count })
                       : `${t('modules.m4Badge', { count: badge.count })}${badge.overdue ? ` · ${t('modules.m4BadgeOverdue')}` : ''}`
                 : null;
               return (

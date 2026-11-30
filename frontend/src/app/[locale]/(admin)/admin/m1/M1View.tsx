@@ -38,6 +38,8 @@ import { VariantDrawer } from './VariantDrawer';
 import { SealedTab } from './SealedTab';
 import { GradedTab } from './GradedTab';
 import { MissingCostTab } from './MissingCostTab';
+import { CostFloorTab } from './CostFloorTab';
+import { useCostFloorCount } from '@/hooks/useCostFloorCount';
 import { useMissingCostCount } from '@/hooks/useMissingCostCount';
 import { AddGradedModal } from './AddGradedModal';
 
@@ -49,15 +51,17 @@ import { AddGradedModal } from './AddGradedModal';
  * Tarjetas de valor P-24 solo super_admin (omitidas por completo para vault_operator).
  */
 
-type M1Tab = 'masterSet' | 'sealed' | 'graded' | 'missingCost';
+type M1Tab = 'masterSet' | 'sealed' | 'graded' | 'missingCost' | 'costFloor';
 const TABS: M1Tab[] = ['masterSet', 'sealed', 'graded'];
 /** §PISO-COSTO F0b: «Piezas sin costo» solo la ve `super_admin` (se suma a TABS en el render). */
 const COST_TAB: M1Tab = 'missingCost';
+/** §PISO-COSTO F3: «Frenadas por costo», también solo `super_admin`. */
+const FLOOR_TAB: M1Tab = 'costFloor';
 
 function initialTab(): M1Tab {
   if (typeof window === 'undefined') return 'masterSet';
   const q = new URLSearchParams(window.location.search).get('tab');
-  return q === 'sealed' || q === 'graded' || q === 'missingCost' ? q : 'masterSet';
+  return q === 'sealed' || q === 'graded' || q === 'missingCost' || q === 'costFloor' ? q : 'masterSet';
 }
 
 /** Nombre de archivo de la exportación (P-31): `inventario-tcghunt-YYYYMMDD.xlsx`. */
@@ -106,6 +110,7 @@ export function M1View() {
   const queryClient = useQueryClient();
   const { isSuperAdmin } = useRole();
   const missingCost = useMissingCostCount();
+  const costFloorBlocked = useCostFloorCount();
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
 
   const [tab, setTabState] = useState<M1Tab>(initialTab);
@@ -361,7 +366,7 @@ export function M1View() {
       {/* Toolbar: pestañas a la izquierda; acciones a la derecha. */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border">
         <div className="flex gap-4" role="tablist" aria-label={t('title')}>
-          {(isSuperAdmin ? [...TABS, COST_TAB] : TABS).map((key) => (
+          {(isSuperAdmin ? [...TABS, COST_TAB, FLOOR_TAB] : TABS).map((key) => (
             <button
               key={key}
               type="button"
@@ -376,6 +381,11 @@ export function M1View() {
               {key === COST_TAB && missingCost ? (
                 <span className="tabular ml-2 font-mono text-[11px] text-accent" data-testid="tab-badge-missingCost" aria-label={tInv('missingCost.badge', { count: missingCost })}>
                   {missingCost}
+                </span>
+              ) : null}
+              {key === FLOOR_TAB && costFloorBlocked ? (
+                <span className="tabular ml-2 font-mono text-[11px] text-accent" data-testid="tab-badge-costFloor" aria-label={tInv('costFloor.badge', { count: costFloorBlocked })}>
+                  {costFloorBlocked}
                 </span>
               ) : null}
             </button>
@@ -414,6 +424,7 @@ export function M1View() {
         />
       )}
       {tab === 'missingCost' && <MissingCostTab />}
+      {tab === 'costFloor' && <CostFloorTab />}
       {tab === 'graded' && (
         <GradedTab
           onOpenGroup={openGradedGroup}

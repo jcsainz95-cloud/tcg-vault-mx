@@ -1833,6 +1833,7 @@
       "vaults": "Customer vaults",
       "m2Bounties": "Bounties",
       "m4Badge": "{count, plural, one {# order to prepare} other {# orders to prepare}}",
+      "m1FloorBadge": "{missing, plural, one {# piece without cost} other {# pieces without cost}} · {blocked, plural, one {# held for cost} other {# held for cost}}",
       "m1Badge": "{count, plural, one {# piece without cost} other {# pieces without cost}}",
       "m4BadgeOverdue": "with overdue cases",
       "manualRefundsBadge": "{count, plural, one {# pending transfer} other {# pending transfers}}",
@@ -7575,6 +7576,48 @@
       }
     },
     "inventory": {
+      "costFloor": {
+        "title": "Held for cost",
+        "intro": "Pieces that would sell at a loss: the average cost (net of VAT) is higher than what you keep from a sale at the market price, after VAT and fees. If you release them, you set the price and it stays as a minimum until the market goes above it.",
+        "superOnly": "Only the owner can see and release held pieces.",
+        "badge": "{count, plural, one {# held for cost} other {# held for cost}}",
+        "mode": {
+          "shadow": { "title": "Test mode", "body": "The list fills up so you can see what would be held, but NO piece is hidden and NO price changes in the store." },
+          "on": { "title": "Hold active", "body": "Held pieces are NOT offered in the store; released ones sell at their minimum price if the market drops below it." },
+          "off": { "title": "Hold off", "body": "Nothing is evaluated or held: the store behaves as before." }
+        },
+        "totals": "{blocked, plural, one {# held} other {# held}} · {released, plural, one {# released} other {# released}} · estimated loss {loss}",
+        "filterLabel": "Filter by status",
+        "filter": { "all": "All", "blocked": "Held", "released": "Released" },
+        "status": { "blocked": "Held", "released": "Released" },
+        "suspect": "Doubtful data",
+        "belowCost": "Minimum below cost",
+        "empty": "There are no pieces in this list.",
+        "col": { "pieces": "Pieces", "avgCost": "Average cost", "minMax": "Cost min – max", "market": "Market price", "estLoss": "Loss per piece · total", "minPrice": "Minimum price", "zeroCost": "No cost (outside the average)", "breakeven": "Break-even price", "suggested": "Suggested price" },
+        "expiresIn": "{days, plural, one {The minimum expires in # day} other {The minimum expires in # days}} if there is no stock.",
+        "release": "Release with a price…",
+        "edit": "Change minimum price…",
+        "revoke": "Remove the minimum",
+        "revokeConfirm": "The piece is evaluated again: if it still loses money, it is held.",
+        "revokeYes": "Yes, remove",
+        "cancel": "Cancel",
+        "released": "Released: {name}.",
+        "revoked": "Minimum removed: {name}.",
+        "modal": {
+          "title": "Release {name}",
+          "intro": "Choose the price it will sell at. It stays as a minimum until the market goes above it. Margins are computed by the server, after VAT and fees.",
+          "atSuggested": "At the suggested price",
+          "atTyped": "At the price you type",
+          "priceLabel": "Sale price (MXN, VAT included)",
+          "priceHint": "The suggested price is preloaded: it leaves a 10% net margin.",
+          "priceInvalid": "Enter an amount in pesos.",
+          "salePrice": "Price {price} · you keep {net} net",
+          "margin": "Margin {cents} ({pct})",
+          "lossWarning": "At this price you sell at a loss (today you would lose {loss} per piece at market).",
+          "confirmLoss": "I understand I am selling at a loss and want to release it this way.",
+          "confirm": "Release at this price"
+        }
+      },
       "missingCost": {
         "title": "Pieces without cost",
         "intro": "These pieces are in stock, but we do not know what they cost, so they are left out of the average cost. Enter the cost when you have it. It is optional and does not hold back any sale.",
@@ -7586,13 +7629,15 @@
         "saved": "Cost saved: {name}.",
         "acquiredAt": "Added: {date}",
         "loadMore": "Show more",
+        "origin": { "compra": "Purchase", "aportacion_en_especie": "In-kind contribution", "buylist": "Buylist purchase", "unknown": "Unknown origin" },
         "badge": "{count, plural, one {# piece without cost} other {# pieces without cost}}"
       },
       "tabs": {
         "masterSet": "Master Set",
         "sealed": "Sealed",
         "graded": "Graded",
-        "missingCost": "Pieces without cost"
+        "missingCost": "Pieces without cost",
+        "costFloor": "Held for cost"
       },
       "pieceDetail": {
         "title": "Piece detail",
@@ -7736,6 +7781,10 @@
       "zeroNeedsGift": "Enter an amount above zero, or tick “gift” if it cost $0.",
       "errors": {
         "ACQUISITION_COST_REQUIRED": "The piece cost is missing. Enter what you paid or tick “gift” (cost $0).",
+        "COST_NET_ZERO": "The VAT cannot be equal to or greater than the cost. If it was a gift, tick the gift box (cost $0).",
+        "COST_FLOOR_NOT_BLOCKED": "That piece is no longer held or released by cost. Refresh the list.",
+        "COST_FLOOR_PRICE_INVALID": "That price is not valid. Enter an amount in pesos within the allowed range.",
+        "COST_FLOOR_LOSS_UNCONFIRMED": "That price is below cost. Tick that you accept selling at a loss to continue.",
         "BUYLIST_COST_MISSING": "This card has no agreed price, so it cannot be added with a cost. Check the price on the request and try again."
       }
     },
