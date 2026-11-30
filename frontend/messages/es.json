@@ -7601,6 +7601,17 @@
         "revokeConfirm": "Se vuelve a evaluar la pieza: si sigue perdiendo, queda frenada.",
         "revokeYes": "Sí, quitar",
         "cancel": "Cancelar",
+        "pager": { "label": "Paginación", "prev": "Anterior", "next": "Siguiente", "of": "Página {page} de {pages} · {total, plural, one {# producto} other {# productos}}" },
+        "info": {
+          "summary": "Informativo",
+          "intro": "Solo para que lo veas; no hay nada que hacer aquí. El freno no toca los precios que tú pones a mano.",
+          "ownerTitle": "Tu precio a mano, por debajo del costo",
+          "discountTitle": "Descuentos que bajaron una venta de costo (30 días)",
+          "ownerRow": "{name} · precio {price} · neto {net} · costo {cost} · pérdida {loss}",
+          "discountRow": "{name} · código {code} · pagó {paid} · neto {net} · costo {cost} · pérdida {loss}",
+          "source": { "piece": "precio de la pieza", "override": "precio fijado", "bounty": "bounty" },
+          "more": "y {count, plural, one {# más} other {# más}}"
+        },
         "released": "Liberada: {name}.",
         "revoked": "Mínimo quitado: {name}.",
         "modal": {
@@ -7609,8 +7620,8 @@
           "atSuggested": "Con el precio sugerido",
           "atTyped": "Con el precio que escribes",
           "priceLabel": "Precio de venta (MXN, con IVA)",
-          "priceHint": "Se precarga el sugerido: deja un margen del 10 % neto.",
-          "priceInvalid": "Escribe un importe en pesos.",
+          "priceHint": "Pesos enteros. Se precarga el sugerido: deja un margen del 10 % neto.",
+          "priceInvalid": "Escribe pesos enteros, sin centavos.",
           "salePrice": "Precio {price} · te quedan {net} netos",
           "margin": "Margen {cents} ({pct})",
           "lossWarning": "A este precio vendes con pérdida (hoy perderías {loss} por pieza al mercado).",
@@ -7782,8 +7793,8 @@
       "errors": {
         "ACQUISITION_COST_REQUIRED": "Falta el costo de la pieza. Escribe lo que pagaste o marca «regalo» (costo $0).",
         "COST_NET_ZERO": "El IVA no puede ser igual o mayor que el costo. Si fue regalo, marca la casilla de regalo (costo $0).",
-        "COST_FLOOR_NOT_BLOCKED": "Esa pieza ya no está frenada ni liberada por costo. Actualiza la lista.",
-        "COST_FLOOR_PRICE_INVALID": "Ese precio no es válido. Escribe un importe en pesos dentro del rango permitido.",
+        "COST_FLOOR_NOT_BLOCKED": "Ese producto ya no está frenado ni liberado por costo (se recuperó o ya no aplica). Actualiza la lista; no hace falta hacer nada más.",
+        "COST_FLOOR_PRICE_INVALID": "Ese precio no es válido. Escribe pesos enteros (sin centavos) dentro del rango permitido.",
         "COST_FLOOR_LOSS_UNCONFIRMED": "Ese precio está por debajo del costo. Marca que aceptas vender con pérdida para continuar.",
         "BUYLIST_COST_MISSING": "Esta carta no tiene un precio acordado, así que no se puede dar de alta con costo. Revisa el precio en la solicitud y vuelve a intentar."
       }

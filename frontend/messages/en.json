@@ -7601,6 +7601,17 @@
         "revokeConfirm": "The piece is evaluated again: if it still loses money, it is held.",
         "revokeYes": "Yes, remove",
         "cancel": "Cancel",
+        "pager": { "label": "Pagination", "prev": "Previous", "next": "Next", "of": "Page {page} of {pages} · {total, plural, one {# product} other {# products}}" },
+        "info": {
+          "summary": "For information",
+          "intro": "For your eyes only; there is nothing to do here. The hold never touches prices you set by hand.",
+          "ownerTitle": "Your hand-set price, below cost",
+          "discountTitle": "Discounts that pushed a sale below cost (30 days)",
+          "ownerRow": "{name} · price {price} · net {net} · cost {cost} · loss {loss}",
+          "discountRow": "{name} · code {code} · paid {paid} · net {net} · cost {cost} · loss {loss}",
+          "source": { "piece": "piece price", "override": "fixed price", "bounty": "bounty" },
+          "more": "and {count, plural, one {# more} other {# more}}"
+        },
         "released": "Released: {name}.",
         "revoked": "Minimum removed: {name}.",
         "modal": {
@@ -7609,8 +7620,8 @@
           "atSuggested": "At the suggested price",
           "atTyped": "At the price you type",
           "priceLabel": "Sale price (MXN, VAT included)",
-          "priceHint": "The suggested price is preloaded: it leaves a 10% net margin.",
-          "priceInvalid": "Enter an amount in pesos.",
+          "priceHint": "Whole pesos. The suggested price is preloaded: it leaves a 10% net margin.",
+          "priceInvalid": "Enter whole pesos, no cents.",
           "salePrice": "Price {price} · you keep {net} net",
           "margin": "Margin {cents} ({pct})",
           "lossWarning": "At this price you sell at a loss (today you would lose {loss} per piece at market).",
@@ -7782,8 +7793,8 @@
       "errors": {
         "ACQUISITION_COST_REQUIRED": "The piece cost is missing. Enter what you paid or tick “gift” (cost $0).",
         "COST_NET_ZERO": "The VAT cannot be equal to or greater than the cost. If it was a gift, tick the gift box (cost $0).",
-        "COST_FLOOR_NOT_BLOCKED": "That piece is no longer held or released by cost. Refresh the list.",
-        "COST_FLOOR_PRICE_INVALID": "That price is not valid. Enter an amount in pesos within the allowed range.",
+        "COST_FLOOR_NOT_BLOCKED": "That product is no longer held or released by cost (it recovered or no longer applies). Refresh the list; nothing else is needed.",
+        "COST_FLOOR_PRICE_INVALID": "That price is not valid. Enter whole pesos (no cents) within the allowed range.",
         "COST_FLOOR_LOSS_UNCONFIRMED": "That price is below cost. Tick that you accept selling at a loss to continue.",
         "BUYLIST_COST_MISSING": "This card has no agreed price, so it cannot be added with a cost. Check the price on the request and try again."
       }

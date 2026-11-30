@@ -35,6 +35,9 @@ const list = (mode: cf.CostFloorMode, items = [SKU]): cf.CostFloorListDTO => ({
   items,
   totals: { blocked: items.length, released: 0, estLossTotalCents: 9_000 },
   mode,
+  page: 1,
+  pageSize: 50,
+  total: items.length,
 });
 const sim = (priceCents: number, marginCents: number, marginBps: number): cf.CostFloorSimulationDTO => ({
   avgCostNetCents: 10_000, piecesCount: 3, marketPriceCents: 9_000, breakevenCents: 13_000, suggestedPriceCents: 13_900, suggestMarginBps: 1000,
@@ -75,7 +78,7 @@ describe('PISO-COSTO F3 · pestaña «Frenadas por costo»', () => {
     renderWithProviders(<CostFloorTab />, 'es');
     fireEvent.click(await screen.findByRole('button', { name: 'Liberar con precio…' }));
     const dlg = await screen.findByRole('dialog');
-    expect(within(dlg).getByLabelText('Precio de venta (MXN, con IVA)')).toHaveValue('139.00');
+    expect(within(dlg).getByLabelText('Precio de venta (MXN, con IVA)')).toHaveValue('139');
     const s = await within(dlg).findByTestId('cost-floor-margin-suggested');
     expect(s).toHaveTextContent('Margen MX$10.55 (10.6 %)');
     expect(spy).toHaveBeenCalledWith(SKU.skuKey, 13_900);
@@ -123,6 +126,71 @@ describe('PISO-COSTO F3 · pestaña «Frenadas por costo»', () => {
     fireEvent.click(within(row).getByRole('button', { name: 'Quitar el mínimo' }));
     fireEvent.click(within(row).getByRole('button', { name: 'Sí, quitar' }));
     await waitFor(() => expect(revoke).toHaveBeenCalledWith(SKU.skuKey));
+  });
+
+  it('PC-28: más de 50 SKU ⇒ anterior/siguiente y «Página 1 de 3 · 120 productos»; pide la página 2', async () => {
+    const spy = vi.spyOn(cf, 'getCostFloorSkus').mockImplementation(async (_s, page = 1) => ({
+      ...list('shadow'),
+      page,
+      total: 120,
+    }));
+    renderWithProviders(<CostFloorTab />, 'es');
+    const pager = await screen.findByTestId('cost-floor-pager');
+    expect(pager).toHaveTextContent('Página 1 de 3 · 120 productos');
+    expect(within(pager).getByRole('button', { name: 'Anterior' })).toBeDisabled();
+    fireEvent.click(within(pager).getByRole('button', { name: 'Siguiente' }));
+    await waitFor(() => expect(spy).toHaveBeenLastCalledWith('all', 2));
+    expect(await screen.findByText(/Página 2 de 3/)).toBeInTheDocument();
+  });
+
+  it('PC-28: precio con centavos no se envía (campo en pesos enteros) y el 422 del servidor se muestra', async () => {
+    vi.spyOn(cf, 'getCostFloorSkus').mockResolvedValue(list('on'));
+    vi.spyOn(cf, 'simulateCostFloor').mockImplementation(simulate);
+    const rel = vi
+      .spyOn(cf, 'releaseCostFloorSku')
+      .mockRejectedValue(new ApiClientError(422, { code: 'COST_FLOOR_PRICE_INVALID', message: 'x' }));
+    renderWithProviders(<CostFloorTab />, 'es');
+    fireEvent.click(await screen.findByRole('button', { name: 'Liberar con precio…' }));
+    const dlg = await screen.findByRole('dialog');
+    const input = within(dlg).getByLabelText('Precio de venta (MXN, con IVA)');
+    fireEvent.change(input, { target: { value: '139.50' } });
+    expect(within(dlg).getByText('Escribe pesos enteros, sin centavos.')).toBeInTheDocument();
+    expect(within(dlg).getByRole('button', { name: 'Liberar con este precio' })).toBeDisabled();
+    fireEvent.change(input, { target: { value: '139' } });
+    await within(dlg).findByTestId('cost-floor-margin-typed');
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Liberar con este precio' }));
+    await waitFor(() => expect(rel.mock.calls[0][1].priceCents).toBe(13_900));
+    expect(await within(dlg).findByText(/Escribe pesos enteros \(sin centavos\)/)).toBeInTheDocument();
+  });
+
+  it('PC-30: sección plegada «Informativo» con precios a mano y descuentos bajo costo, y «y N más»', async () => {
+    vi.spyOn(cf, 'getCostFloorSkus').mockResolvedValue({
+      ...list('shadow'),
+      totals: { blocked: 1, released: 0, estLossTotalCents: 9_000, ownerBelowCostCount: 3, discountBelowCostCount: 1 },
+      ownerBelowCost: [
+        { pieceId: 'p1', skuKey: SKU.skuKey, cardName: 'Pikachu', priceCents: 6_000, source: 'piece', avgCostNetCents: 10_000, netCents: 4_000, lossCents: 6_000 },
+      ],
+      discountBelowCost: [
+        { orderId: 'o1', code: 'HUNT10', skuKey: SKU.skuKey, cardName: 'Mew', paidCents: 9_000, netCents: 7_000, costCents: 10_000, lossCents: 3_000, at: '2026-11-29T10:00:00.000Z' },
+      ],
+    });
+    renderWithProviders(<CostFloorTab />, 'es');
+    const info = await screen.findByTestId('cost-floor-info');
+    expect(info).not.toHaveAttribute('open');
+    expect(info).toHaveTextContent('Informativo (4)');
+    expect(within(info).getByTestId('cost-floor-info-owner')).toHaveTextContent('Pikachu · precio MX$60.00');
+    expect(within(info).getByTestId('cost-floor-info-owner')).toHaveTextContent('y 2 más');
+    expect(within(info).getByTestId('cost-floor-info-discount')).toHaveTextContent('código HUNT10');
+    expect(within(info).queryByRole('button')).toBeNull();
+  });
+
+  it('PC-28: simulate sobre SKU sin fila (409) dice claro que ya no está frenado', async () => {
+    vi.spyOn(cf, 'getCostFloorSkus').mockResolvedValue(list('on'));
+    vi.spyOn(cf, 'simulateCostFloor').mockRejectedValue(new ApiClientError(409, { code: 'COST_FLOOR_NOT_BLOCKED', message: 'x' }));
+    renderWithProviders(<CostFloorTab />, 'es');
+    fireEvent.click(await screen.findByRole('button', { name: 'Liberar con precio…' }));
+    const dlg = await screen.findByRole('dialog');
+    expect(await within(dlg).findAllByText(/ya no está frenado ni liberado por costo/)).not.toHaveLength(0);
   });
 
   it('en inglés existe todo el texto', async () => {

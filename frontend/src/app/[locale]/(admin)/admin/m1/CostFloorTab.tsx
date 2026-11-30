@@ -18,7 +18,12 @@ import {
   revokeCostFloorSku,
   simulateCostFloor,
 } from '@/lib/api/cost-floor';
-import type { CostFloorSimulationDTO, CostFloorSkuDTO, CostFloorStatus } from '@/lib/api/cost-floor';
+import type {
+  CostFloorListDTO,
+  CostFloorSimulationDTO,
+  CostFloorSkuDTO,
+  CostFloorStatus,
+} from '@/lib/api/cost-floor';
 import { parseCostPesos } from '@/lib/api/inventory-cost';
 import { useIdemKey } from '@/lib/api/use-idem-key';
 import { formatCount, formatMoneyCents, formatSignedMoneyCents } from '@/lib/format';
@@ -33,6 +38,12 @@ import { useRole } from '@/lib/role';
 type Filter = 'all' | CostFloorStatus;
 const FILTERS: Filter[] = ['all', 'blocked', 'released'];
 
+/** Pesos enteros tecleados → centavos (×100). `null` si trae centavos o no es número: el servidor exige múltiplo de 100. */
+function parseWholePesos(raw: string): number | null {
+  const cents = parseCostPesos(raw);
+  return cents != null && cents % 100 === 0 ? cents : null;
+}
+
 /** bps → «10.5 %» (solo presentación del porcentaje que manda el servidor). */
 function formatBps(bps: number, locale: AppLocale): string {
   return `${new Intl.NumberFormat(locale === 'es' ? 'es-MX' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(bps / 100)} %`;
@@ -42,13 +53,14 @@ export function CostFloorTab() {
   const t = useTranslations('admin.inventory.costFloor');
   const { isSuperAdmin } = useRole();
   const [filter, setFilter] = useState<Filter>('all');
+  const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<CostFloorSkuDTO | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const locale = useLocale() as AppLocale;
 
   const list = useQuery({
-    queryKey: [...COST_FLOOR_KEY, 'list', filter],
-    queryFn: () => getCostFloorSkus(filter, 1),
+    queryKey: [...COST_FLOOR_KEY, 'list', filter, page],
+    queryFn: () => getCostFloorSkus(filter, page),
     enabled: isSuperAdmin,
   });
 
@@ -94,7 +106,10 @@ export function CostFloorTab() {
             key={f}
             type="button"
             aria-pressed={filter === f}
-            onClick={() => setFilter(f)}
+            onClick={() => {
+              setFilter(f);
+              setPage(1);
+            }}
             className={`-mb-px border-b-2 px-1 pb-2 text-sm ${filter === f ? 'border-primary text-text' : 'border-transparent text-muted hover:text-text'}`}
           >
             {t(`filter.${f}`)}
@@ -114,6 +129,10 @@ export function CostFloorTab() {
           </ul>
         )}
       </QueryState>
+      {data && data.total > data.pageSize && (
+        <Pager data={data} onPage={setPage} />
+      )}
+      {data && page === 1 && <InfoSection data={data} />}
       {editing && (
         <ReleaseModal
           sku={editing}
@@ -125,6 +144,86 @@ export function CostFloorTab() {
         />
       )}
     </section>
+  );
+}
+
+function Pager({ data, onPage }: { data: CostFloorListDTO; onPage: (p: number) => void }) {
+  const t = useTranslations('admin.inventory.costFloor.pager');
+  const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+  return (
+    <nav className="flex items-center justify-between gap-3" aria-label={t('label')} data-testid="cost-floor-pager">
+      <Button size="sm" variant="secondary" disabled={data.page <= 1} onClick={() => onPage(data.page - 1)}>
+        {t('prev')}
+      </Button>
+      <p className="font-mono text-xs tabular-nums text-muted" aria-live="polite">
+        {t('of', { page: data.page, pages, total: data.total })}
+      </p>
+      <Button size="sm" variant="secondary" disabled={data.page >= pages} onClick={() => onPage(data.page + 1)}>
+        {t('next')}
+      </Button>
+    </nav>
+  );
+}
+
+/** §4 informativo (sin acciones): precios a mano y descuentos bajo costo. Todo viene calculado del servidor. */
+function InfoSection({ data }: { data: CostFloorListDTO }) {
+  const t = useTranslations('admin.inventory.costFloor.info');
+  const locale = useLocale() as AppLocale;
+  const money = (c: number) => formatMoneyCents(c, locale);
+  const owner = data.ownerBelowCost ?? [];
+  const disc = data.discountBelowCost ?? [];
+  const ownerCount = data.totals.ownerBelowCostCount ?? owner.length;
+  const discCount = data.totals.discountBelowCostCount ?? disc.length;
+  if (ownerCount === 0 && discCount === 0) return null;
+  return (
+    <details className="border-t border-border pt-3" data-testid="cost-floor-info">
+      <summary className="cursor-pointer text-sm font-medium text-text focus-visible:shadow-focus">
+        {t('summary')} ({ownerCount + discCount})
+      </summary>
+      <div className="mt-3 flex flex-col gap-4">
+        <p className="text-sm text-muted">{t('intro')}</p>
+        <div className="flex flex-col gap-1" data-testid="cost-floor-info-owner">
+          <h3 className="text-sm font-medium text-text">
+            {t('ownerTitle')} ({ownerCount})
+          </h3>
+          <ul className="flex flex-col gap-1 font-mono text-xs tabular-nums text-text">
+            {owner.map((o) => (
+              <li key={`${o.pieceId}-${o.source}`}>
+                {t('ownerRow', {
+                  name: o.cardName,
+                  price: money(o.priceCents),
+                  net: money(o.netCents),
+                  cost: money(o.avgCostNetCents),
+                  loss: money(o.lossCents),
+                })}{' '}
+                <span className="text-muted">({t(`source.${o.source}`)})</span>
+              </li>
+            ))}
+          </ul>
+          {ownerCount > owner.length && <p className="text-xs text-muted">{t('more', { count: ownerCount - owner.length })}</p>}
+        </div>
+        <div className="flex flex-col gap-1" data-testid="cost-floor-info-discount">
+          <h3 className="text-sm font-medium text-text">
+            {t('discountTitle')} ({discCount})
+          </h3>
+          <ul className="flex flex-col gap-1 font-mono text-xs tabular-nums text-text">
+            {disc.map((d) => (
+              <li key={`${d.orderId}-${d.skuKey}`}>
+                {t('discountRow', {
+                  name: d.cardName,
+                  code: d.code,
+                  paid: money(d.paidCents),
+                  net: money(d.netCents),
+                  cost: money(d.costCents),
+                  loss: money(d.lossCents),
+                })}
+              </li>
+            ))}
+          </ul>
+          {discCount > disc.length && <p className="text-xs text-muted">{t('more', { count: discCount - disc.length })}</p>}
+        </div>
+      </div>
+    </details>
   );
 }
 
@@ -267,9 +366,9 @@ function ReleaseModal({
 
   // Precarga: el mínimo actual si se edita; si no, el sugerido del servidor (en pesos tecleables).
   const initialCents = sku.status === 'released' && sku.minPriceCents ? sku.minPriceCents : sku.suggestedPriceCents;
-  const [price, setPrice] = useState((initialCents / 100).toFixed(2));
+  const [price, setPrice] = useState(String(Math.round(initialCents / 100)));
   const [confirmLoss, setConfirmLoss] = useState(false);
-  const cents = parseCostPesos(price);
+  const cents = parseWholePesos(price);
 
   // `simulate` con un pequeño retardo: el margen se actualiza mientras se teclea sin una petición por letra.
   const [debounced, setDebounced] = useState<number | null>(cents);
