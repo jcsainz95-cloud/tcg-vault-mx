@@ -28,10 +28,12 @@ import {
   guideAnchorOf,
   guideCloseDueWhere,
   guideWarnDueWhere,
+  personaCloseDueWhere,
 } from '../modules/buylist/guide-clock';
 import { SpendAlertsService } from '../modules/spend-alerts/spend-alerts.service';
 import { SpendMailService } from '../modules/spend-alerts/spend-mail.service';
 import { BuylistService } from '../modules/buylist/buylist.service';
+import { sellRequestPersonaClosedTemplate } from '../modules/buylist/buylist-persona-mail.templates';
 
 /** 💰 rev BSD-1 (§BSD.7.5): una cancelación de Skydropx sin confirmar pasada esta ventana abre la tarea (regla 10). */
 export const INBOUND_CANCEL_RECONCILE_MS = 60 * 60 * 1000;
@@ -110,6 +112,7 @@ export class BuylistSweepJobService {
     cancelTasksOpened: number;
     revisionsExpired: number;
     revisionReminders: number;
+    personaClosed: number;
   }> {
     const rule1 = await this.expireUnansweredOffers(now);
     const rule2 = await this.expireUnshippedPackages(now);
@@ -126,12 +129,14 @@ export class BuylistSweepJobService {
     // recordatorio C4 (una vez, 1 dia habil antes). (El anexo la llama «regla 8»; ese numero ya es el cierre sin guia de BSD-1.)
     const rule11 = await this.isolated('regla 11', () => this.expireUnansweredRevisions(now));
     const rule11r = await this.isolated('regla 11 (recordatorio)', () => this.remindUnansweredRevisions(now));
+    // §BUYLIST-PERSONA §1.7 — regla 12: la entrega en persona que no llegó en `buylist_persona_deadline_days` se cierra sola.
+    const rule12 = await this.isolated('regla 12', () => this.closeUndeliveredPersona(now));
 
     this.logger.log(
       `buylist-sweep: ${rule1} ofertas vencidas, ${rule2} envíos vencidos, ${reminders} recordatorios, ` +
         `${rule5} ajustes sin responder, ${rule6} abandonadas, ${rule7} sin oferta (no procederemos), ` +
         `${rule9} avisos AG-23, ${rule8} sin guía (no continuamos), ${rule10} tareas de cancelación abiertas, ` +
-        `${rule11} bajas de precio vencidas, ${rule11r} recordatorios de baja.`,
+        `${rule11} bajas de precio vencidas, ${rule11r} recordatorios de baja, ${rule12} entregas en persona vencidas.`,
     );
     return {
       // `rejected` conserva su nombre y su significado histórico (la regla 5) para no romper a
@@ -147,6 +152,7 @@ export class BuylistSweepJobService {
       cancelTasksOpened: rule10,
       revisionsExpired: rule11,
       revisionReminders: rule11r,
+      personaClosed: rule12,
     };
   }
 
@@ -604,6 +610,53 @@ export class BuylistSweepJobService {
       await this.sendMail(req.id, req.user, () =>
         sellRequestNotContinuedTemplate(
           { folio: req.id, portalUrl: buylistPortalUrl(req.id, req.user?.locale) },
+          req.user?.name ?? '',
+          req.user?.locale,
+        ),
+      );
+    }
+    return n;
+  }
+
+  /**
+   * **Regla 12 (§BUYLIST-PERSONA §1.7) — la entrega en persona que no llegó.** `aceptada` marcada `in_person` a `buylist_persona_deadline_days`
+   * días naturales del ÚLTIMO entre la aceptación y la marca ⇒ `expirada`/`not_continued` (sin culpa del vendedor; el motivo
+   * `persona_no_delivery` queda en la bitácora), `closeInboundShipment` en la MISMA transacción (D22) y correo de cierre. El predicado es el
+   * MISMO en la lectura y en la escritura (B-1): si el dueño quitó la marca o llegó el paquete entre las dos, no se cierra.
+   * Sin `SettingsService` (unitarios) la regla queda apagada.
+   */
+  private async closeUndeliveredPersona(now: Date): Promise<number> {
+    if (!this.settings) return 0;
+    const days = await this.settings.getNumber(SettingKey.BUYLIST_PERSONA_DEADLINE_DAYS);
+    if (!Number.isInteger(days) || days < 3) {
+      this.logger.error(`buylist-sweep: dial buylist_persona_deadline_days ilegible (${days}); regla 12 omitida`);
+      return 0;
+    }
+    const where = personaCloseDueWhere(now, days);
+    const rows = await this.prisma.sellRequest.findMany({
+      where,
+      select: { id: true, user: { select: { name: true, email: true, locale: true } } },
+    });
+    let n = 0;
+    for (const req of rows) {
+      const moved = await this.closeWithGuideTask(req.id, now, where, {
+        status: 'expirada',
+        expiredReason: SellRequestExpiryReason.not_continued,
+        closedAt: now,
+        declinedBy: null,
+      });
+      if (!moved) continue;
+      n += 1;
+      try {
+        await this.prisma.auditLog.create({
+          data: { actorUserId: null, actorRole: null, action: 'buylist.persona.deadline_close', entityType: 'SellRequest', entityId: req.id, after: { reason: 'persona_no_delivery', deadlineDays: days } },
+        });
+      } catch (e) {
+        this.logger.error(`buylist-sweep: bitácora de regla 12 falló para ${req.id}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+      await this.sendMail(req.id, req.user, () =>
+        sellRequestPersonaClosedTemplate(
+          { folio: req.id, deadlineDays: days, portalUrl: buylistPortalUrl(req.id, req.user?.locale) },
           req.user?.name ?? '',
           req.user?.locale,
         ),

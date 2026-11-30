@@ -982,8 +982,13 @@ export class OrdersService {
         // Otro checkout ya reservó/vendió esta pieza (o cambió de estado/titularidad, o de lo preciado: PT-IDS-1).
         throw BusinessException.conflict('ITEM_UNAVAILABLE', `Item ${item.folio} unavailable`);
       }
-      await notifyStockChange([item.id], tx); // §PISO-COSTO F1 (§3, SC-2): la pieza reservada sale de las existencias de su SKU (aviso durable en esta tx)
     }
+    // §PISO-COSTO F1 (§3, SC-2): las piezas reservadas salen de las existencias de su SKU. UNA sola fila de aviso durable por transacción de reserva
+    // (no una por pieza), escrita en esta misma tx: si alguna línea falló arriba, la tx entera —y con ella el aviso— se deshace.
+    await notifyStockChange(
+      items.map((i) => i.id),
+      tx,
+    );
   }
 
   /**

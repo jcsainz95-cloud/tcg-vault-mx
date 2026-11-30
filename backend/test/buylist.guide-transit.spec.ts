@@ -75,6 +75,8 @@ function build(opts: Opts = {}) {
     guideCancellationDoneBy: null,
     guideActualCostCents: opts.guideActualCostCents ?? null,
     expiredReason: null,
+    deliveryMode: 'ship', // §BUYLIST-PERSONA
+    personaMarkedAt: null,
   };
   const _matches = (value: unknown, cond: unknown): boolean => {
     if (cond !== null && typeof cond === 'object' && !(cond instanceof Date)) {

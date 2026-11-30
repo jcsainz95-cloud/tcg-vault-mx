@@ -86,6 +86,7 @@ export class InboundShipmentService {
           select: {
             status: true,
             closedAt: true,
+            deliveryMode: true,
             sellerShippedDeclaredAt: true,
             shipmentTrackingNumber: true,
             pickupAddressSnapshot: true,
@@ -94,6 +95,7 @@ export class InboundShipmentService {
         });
         if (sr.status !== 'aceptada') throw guideNotAllowed(sr.status, 'status');
         if (sr.closedAt !== null) throw guideNotAllowed(sr.status, 'closed');
+        if (sr.deliveryMode === 'in_person') throw guideNotAllowed(sr.status, 'in_person');
         if (sr.sellerShippedDeclaredAt !== null) throw guideNotAllowed(sr.status, 'seller_declared_shipped');
         if (sr.shipmentTrackingNumber !== null && sr.inboundShipment?.labelSource !== 'skydropx') throw manualGuideTaken();
         if (sr.pickupAddressSnapshot === null) {

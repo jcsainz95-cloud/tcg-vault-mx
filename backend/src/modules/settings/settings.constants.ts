@@ -326,6 +326,8 @@ export const SettingKey = {
   // solicitudes EN CURSO (el barrido las lee en cada pasada). Claves nuevas ⇒ basta el default de abajo.
   BUYLIST_GUIDE_CLOSE_CALENDAR_DAYS: 'buylist_guide_close_calendar_days',
   BUYLIST_GUIDE_WARN_DAYS_BEFORE_CLOSE: 'buylist_guide_warn_days_before_close',
+  // §BUYLIST-PERSONA (Q2): plazo para entregar en persona, desde el último entre aceptación y marca; vencido ⇒ cierre `persona_no_delivery`.
+  BUYLIST_PERSONA_DEADLINE_DAYS: 'buylist_persona_deadline_days',
 
   // ===========================================================================================
   // ⚠️⚠️ NO ES EL DIAL 11. Es el INTERRUPTOR DEL PASO 6 DE M-46 (B-4).
@@ -667,6 +669,7 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   // rev BSD-1 (§BSD.9): 7 días naturales (`HECHOS.md` 2026-10-06) y aviso el día 5 (P-BSD-1 ⇒ 2 días antes).
   [SettingKey.BUYLIST_GUIDE_CLOSE_CALENDAR_DAYS]: 7,
   [SettingKey.BUYLIST_GUIDE_WARN_DAYS_BEFORE_CLOSE]: 2,
+  [SettingKey.BUYLIST_PERSONA_DEADLINE_DAYS]: 7, // Q2 A (B = 14: cambiar este número o el dial)
   // ⚠️ B-4 — el interruptor del PASO 6 de M-46 nace **APAGADO**, y ése ES el mecanismo. Un entorno
   // recién desplegado NO caduca ninguna `cotizada` ni manda un solo correo de «no procederemos»
   // hasta que un humano haya hecho el censo/triage y encienda esta fila a mano.
@@ -1396,6 +1399,7 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   // un validador por clave no ve la otra).
   [SettingKey.BUYLIST_GUIDE_CLOSE_CALENDAR_DAYS]: (v) => (isInt(v) && v >= 1 && v <= 60 ? null : 'must be an integer 1..60 (calendar days)'),
   [SettingKey.BUYLIST_GUIDE_WARN_DAYS_BEFORE_CLOSE]: (v) => (isInt(v) && v >= 0 && v <= 30 ? null : 'must be an integer 0..30 (days)'),
+  [SettingKey.BUYLIST_PERSONA_DEADLINE_DAYS]: (v) => (isInt(v) && v >= 3 && v <= 30 ? null : 'must be an integer 3..30 (calendar days)'),
   // ⚠️ B-4 — interruptor del paso 6 (NO es el dial 11). `on|off` estricto, por el mismo motivo que
   // `grading_hook_enabled`: que un `true` o un `'ON'` no queden guardados **pareciendo encendidos**
   // en la fila que decide si se mandan correos terminales a vendedores reales.
@@ -1575,6 +1579,7 @@ export const SETTING_DTO_MAP: Record<string, SettingKeyType> = {
   // rev BSD-1 (§BSD.9): los dos diales del cierre sin guía (M10, `super_admin`).
   buylistGuideCloseCalendarDays: SettingKey.BUYLIST_GUIDE_CLOSE_CALENDAR_DAYS,
   buylistGuideWarnDaysBeforeClose: SettingKey.BUYLIST_GUIDE_WARN_DAYS_BEFORE_CLOSE,
+  buylistPersonaDeadlineDays: SettingKey.BUYLIST_PERSONA_DEADLINE_DAYS,
   // ⭐💰 v1.81 (M-66, §19.13 + §19.19.12): los doce de Skydropx. `shippingLabelPurchase`, `shippingInsuranceTiers` y
   // `shippingLabelFormat` entran (v1.80.11); `shippingDeclaredValueCapCents` NO existe (retirado, §19.19.5).
   shippingProvider: SettingKey.SHIPPING_PROVIDER,

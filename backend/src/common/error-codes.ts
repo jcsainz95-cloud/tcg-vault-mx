@@ -671,6 +671,21 @@ export const ErrorCode = {
   // el correo 4 afirma que NUNCA ofertamos. La vía correcta es `offer/cancel` y declinar después.
   // Sin `200` idempotente: este verbo manda un correo a una persona. `details: { status, offerState }`. 409.
   DECLINE_NOT_ALLOWED: 'DECLINE_NOT_ALLOWED',
+  // §BUYLIST-PERSONA (docs/API_CONTRACT_BUYLIST_PERSONA.md) — marcar/quitar la entrega en persona y recibirla.
+  // 403 — el operador marca solo con bruto ≤ su tope de ofertas. `details: { grossCents, capCents }`.
+  OVER_OPERATOR_CAP: 'OVER_OPERATOR_CAP',
+  // 409 — la solicitud ya está `en_transito` (o el vendedor ya declaró envío): no se marca ni se quita.
+  PERSONA_ALREADY_SHIPPED: 'PERSONA_ALREADY_SHIPPED',
+  // 409 — desde `recibida` en adelante ni se marca ni se quita.
+  PERSONA_LOCKED: 'PERSONA_LOCKED',
+  // 409 — la solicitud no está en un estado abierto previo a la recepción (cotizada sin oferta, cerrada, cancelada).
+  PERSONA_NOT_ALLOWED: 'PERSONA_NOT_ALLOWED',
+  // 409 — «ya lo mandé» (declare-shipped) o compra de guía sobre una solicitud marcada en persona.
+  PERSONA_IN_PERSON: 'PERSONA_IN_PERSON',
+  // 409 — `receive` con `receivedVia='in_person'` sobre una solicitud que NO está marcada.
+  PERSONA_NOT_MARKED: 'PERSONA_NOT_MARKED',
+  // 422 — `receive` sobre una marcada sin `idChecked: true` (INE cotejada).
+  PERSONA_ID_CHECK_REQUIRED: 'PERSONA_ID_CHECK_REQUIRED',
 
   // Guest checkout (v1.21) — API_CONTRACT §0 / §4-G. Todos ADITIVOS: ningún código previo cambia.
   // El invitado eligió destino bóveda. NO es un error de UI: es la señal del UPSELL (criterio 48),

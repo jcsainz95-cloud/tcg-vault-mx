@@ -178,6 +178,7 @@ describe('writeSellRequestGuide (§BSD.4.7) — UN cuerpo, extraído de adminGui
   const base = (over: Row = {}): Row => ({
     id: 'sr-1',
     status: 'aceptada',
+    deliveryMode: 'ship', // §BUYLIST-PERSONA
     closedAt: null,
     shipmentCarrier: null,
     shipmentTrackingNumber: null,

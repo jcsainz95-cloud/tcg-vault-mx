@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   HttpCode,
@@ -8,6 +9,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Res,
 } from '@nestjs/common';
@@ -534,6 +536,23 @@ export class AdminBuylistController {
   }
 
   /**
+   * §BUYLIST-PERSONA — marcar / quitar «entrega en persona» (solo el panel; el vendedor no tiene endpoint). `super_admin` siempre;
+   * `vault_operator` solo con bruto ≤ su tope de ofertas (`403 OVER_OPERATOR_CAP`). La bitácora (`buylist.persona.mark|unmark`) la escribe
+   * el servicio DENTRO de la transacción del cambio (una fila por cambio real; repetir ⇒ 200 sin fila).
+   */
+  @Put(':id/in-person')
+  @HttpCode(HttpStatus.OK)
+  async markInPerson(@Param('id') id: string, @CurrentUser() user: { id: string; role: Role }) {
+    return this.buylist.adminMarkInPerson(id, user);
+  }
+
+  @Delete(':id/in-person')
+  @HttpCode(HttpStatus.OK)
+  async unmarkInPerson(@Param('id') id: string, @CurrentUser() user: { id: string; role: Role }) {
+    return this.buylist.adminUnmarkInPerson(id, user);
+  }
+
+  /**
    * ⚠️ v1.56 (§M5 `receive`/`verify`, punto 4) — **`200`, NO el `201` del default de `POST` de Nest.**
    *
    * El contrato **nunca declaró `201`** para estos dos: era el default del decorador. Ningún verbo de
@@ -556,7 +575,7 @@ export class AdminBuylistController {
   @HttpCode(HttpStatus.OK)
   async receive(@Param('id') id: string, @Body() dto: ReceiveRequestDto, @CurrentUser() user: { id: string; role: Role }) {
     // §BUYLIST-ES F3 §4.1: `items[]` OPCIONAL con lo recibido por línea; sin él, la recepción de siempre.
-    const res = await this.buylist.receive(id, dto?.items);
+    const res = await this.buylist.receive(id, dto?.items, { actorId: user.id, receivedVia: dto?.receivedVia, idChecked: dto?.idChecked });
     await this.audit.log({
       actorUserId: user.id,
       actorRole: user.role,

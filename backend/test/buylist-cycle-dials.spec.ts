@@ -205,7 +205,8 @@ describe('M-46 §4.39l — exposición en el DTO de M10 (los DIEZ, y nada más)'
         !k.startsWith('buylistCap') &&
         !k.startsWith('buylistGuide') &&
         !k.startsWith('buylistSpanish') &&
-        !k.startsWith('buylistLeague'),
+        !k.startsWith('buylistLeague') &&
+        !k.startsWith('buylistPersona'), // §BUYLIST-PERSONA: el plazo de la entrega en persona (lo ancla `buylist-persona.spec.ts`)
     );
     expect(delCiclo.sort()).toEqual(
       [
@@ -482,7 +483,8 @@ describe('B-4 — `buylist_no_offer_expiry_enabled` (gate del paso 6, NO un dial
         !k.startsWith('buylistCap') &&
         !k.startsWith('buylistGuide') &&
         !k.startsWith('buylistSpanish') &&
-        !k.startsWith('buylistLeague'),
+        !k.startsWith('buylistLeague') &&
+        !k.startsWith('buylistPersona'), // §BUYLIST-PERSONA: el plazo de la entrega en persona (lo ancla `buylist-persona.spec.ts`)
     );
     expect(delCiclo).toHaveLength(10);
   });

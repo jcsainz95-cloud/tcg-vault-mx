@@ -96,7 +96,8 @@ export class CostFloorController {
 
 function parsePage(page: string | undefined): number {
   if (page === undefined || page === '') return 1;
-  const n = Number(page);
+  // Solo dígitos decimales: `Number()` aceptaría `1.0`, `0x2` y `1e1` como enteros válidos.
+  const n = /^\d{1,6}$/.test(page) ? Number(page) : NaN;
   if (!Number.isInteger(n) || n < 1 || n > MAX_PAGE) throw BusinessException.badRequest('VALIDATION_ERROR', 'page must be an integer in [1, 100000]', { field: 'page' });
   return n;
 }

@@ -556,6 +556,8 @@ describe('El job es UNO: mismo barrido, mismo cron', () => {
       cancelTasksOpened: 0,
       revisionsExpired: 0,
       revisionReminders: 0,
+      // §BUYLIST-PERSONA §1.7: la regla 12 (entrega en persona vencida).
+      personaClosed: 0,
     });
     expect(mail.send).not.toHaveBeenCalled();
   });

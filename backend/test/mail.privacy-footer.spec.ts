@@ -5,6 +5,7 @@ import * as accountTpl from '../src/modules/mail/mail.templates';
 import * as guestTpl from '../src/modules/orders/mail/guest-order.templates';
 import * as orderTpl from '../src/modules/orders/mail/order-notice.templates';
 import * as buylistTpl from '../src/modules/buylist/buylist-mail.templates';
+import * as personaTpl from '../src/modules/buylist/buylist-persona-mail.templates';
 import * as flujoTpl from '../src/modules/buylist/buylist-flujo-mail.templates';
 import * as buylistNoticeTpl from '../src/modules/buylist/buylist-notice.templates';
 import * as refundTpl from '../src/modules/payments/refunds/mail/refund-notice.templates';
@@ -184,6 +185,10 @@ const RENDERS: Record<string, Render> = {
   // 💰 rev BSD-1 (§BSD.8.1): BSD-M1 «no continuamos» (vendedor ⇒ `customer`, con el aviso de privacidad).
   sellRequestNotContinuedTemplate: (l) =>
     buylistTpl.sellRequestNotContinuedTemplate({ folio: 'BL-1', portalUrl: PORTAL }, 'Ana', l),
+  // §BUYLIST-PERSONA: los dos correos de la entrega en persona (vendedor ⇒ `customer`).
+  sellRequestPersonaMarkedTemplate: (l) =>
+    personaTpl.sellRequestPersonaMarkedTemplate({ folio: 'BL-1', netCents: 150000, deadlineDays: 7, guideCancelled: false, portalUrl: PORTAL }, 'Ana', l),
+  sellRequestPersonaClosedTemplate: (l) => personaTpl.sellRequestPersonaClosedTemplate({ folio: 'BL-1', deadlineDays: 7, portalUrl: PORTAL }, 'Ana', l),
   // §BUYLIST-RASTREO: correo de rectificación de la reapertura automática (vendedor ⇒ `customer`).
   sellRequestReopenedTemplate: (l) => buylistTpl.sellRequestReopenedTemplate({ folio: 'BL-1', portalUrl: PORTAL }, 'Ana', l),
   sellGuideTemplate: (l) =>

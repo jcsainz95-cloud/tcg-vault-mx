@@ -294,6 +294,125 @@ describe('PC-35 (SC-2) — aviso durable (fila queued en la MISMA transacción) 
   }, 120_000);
 });
 
+describe('SC-6 (menor) — una sola fila de aviso por transacción de reserva', () => {
+  it('reservar 3 piezas en UNA transacción deja 1 fila `queued` con las 3 piezas (N=5); una reserva que falla no deja ninguna', async () => {
+    let ok = 0;
+    for (let i = 0; i < 5; i++) {
+      const s = await mkSku({ n: 3, cost: 1000 });
+      await mode('off');
+      await run(s.ids);
+      const order = await w.h.prisma.order.create({
+        data: {
+          userId: null, fulfillmentMode: 'direct_ship', orderNumber: `PCC-${w.run}-m${seq++}`, status: 'pending', subtotalCents: 100, processingFeeCents: 0, ivaCents: 0, totalCents: 100,
+          priceConvention: 'IVA_EXCLUSIVE', feeConvention: 'FEE_ON_TOP', shippingAddressSnapshot: { line1: 'x' }, guestEmail: `pcm.${w.run}.${seq}@example.com`,
+        } as never,
+      });
+      const pieces = await w.h.prisma.inventoryItem.findMany({ where: { id: { in: s.ids } } });
+      const priced = pieces.map((p) => ({ id: p.id, folio: p.folio, language: p.language, cardProductId: p.cardProductId, listPriceCents: p.listPriceCents, gradingCompany: p.gradingCompany, gradeValue: p.gradeValue }));
+      await w.h.prisma.$transaction(async (tx) => {
+        await orders.reserveItems(tx, priced as never, null, { orderId: order.id, reservedUntil: new Date(Date.now() + 600_000) });
+      });
+      discardInMemoryStockChanges();
+      const q = await w.h.prisma.listingPriceRun.findMany({ where: { status: 'queued', scopeItemIds: { hasSome: s.ids } } });
+      if (q.length === 1 && [...q[0].scopeItemIds].sort().join() === [...s.ids].sort().join() && q[0].scopeItemCount === 3) ok++;
+      await lp.drainQueued();
+    }
+    expect(ok).toBe(5);
+    // una pieza no disponible en la tercera línea ⇒ ITEM_UNAVAILABLE y 0 avisos
+    const s = await mkSku({ n: 3, cost: 1000 });
+    await mode('off');
+    await run(s.ids);
+    await w.h.prisma.inventoryItem.update({ where: { id: s.ids[2] }, data: { status: 'shipped' } });
+    const order = await w.h.prisma.order.create({
+      data: {
+        userId: null, fulfillmentMode: 'direct_ship', orderNumber: `PCC-${w.run}-m${seq++}`, status: 'pending', subtotalCents: 100, processingFeeCents: 0, ivaCents: 0, totalCents: 100,
+        priceConvention: 'IVA_EXCLUSIVE', feeConvention: 'FEE_ON_TOP', shippingAddressSnapshot: { line1: 'x' }, guestEmail: `pcm.${w.run}.${seq}@example.com`,
+      } as never,
+    });
+    const pieces = await w.h.prisma.inventoryItem.findMany({ where: { id: { in: s.ids } } });
+    const priced = pieces.map((p) => ({ id: p.id, folio: p.folio, language: p.language, cardProductId: p.cardProductId, listPriceCents: p.listPriceCents, gradingCompany: p.gradingCompany, gradeValue: p.gradeValue }));
+    await expect(
+      w.h.prisma.$transaction(async (tx) => {
+        await orders.reserveItems(tx, priced as never, null, { orderId: order.id, reservedUntil: new Date(Date.now() + 600_000) });
+      }),
+    ).rejects.toMatchObject({ code: 'ITEM_UNAVAILABLE' });
+    discardInMemoryStockChanges();
+    expect(await w.h.prisma.listingPriceRun.count({ where: { scopeItemIds: { hasSome: s.ids } } })).toBe(0);
+  }, 120_000);
+});
+
+describe('SC-6 (menor) — `page` de /admin/cost-floor/skus es un entero decimal o 400', () => {
+  it.each(['1.0', '0x2', '1e1', '+2', ' 2', '-1', '0', '1.5', 'abc', '100001', '1234567'])('page=%s ⇒ 400 VALIDATION_ERROR {field:page}', async (page) => {
+    const r = await admin('GET', `/admin/cost-floor/skus?page=${encodeURIComponent(page)}`);
+    expect(r.status).toBe(400);
+    expect(r.body.error).toMatchObject({ code: 'VALIDATION_ERROR', details: { field: 'page' } });
+  });
+  it.each(['1', '2', '007'])('page=%s ⇒ 200', async (page) => {
+    expect((await admin('GET', `/admin/cost-floor/skus?page=${page}`)).status).toBe(200);
+  });
+});
+
+describe('PC-35b (SC-6) — una fila `running` huérfana (el proceso murió tras reclamarla) se retoma, una sola vez, bajo el candado', () => {
+  const N = 5;
+  const STALE = 15 * 60_000;
+  it(`el reclamo muere antes de evaluar y de cerrar (N=${N}) ⇒ ${N}/${N} queda running, no se retoma antes del umbral, y una pasada posterior la deja ok con el SKU evaluado; dos pasadas a la vez la atienden UNA vez`, async () => {
+    let stuck = 0;
+    let notEarly = 0;
+    let retaken = 0;
+    let evaluated = 0;
+    let once = 0;
+    const created: string[] = [];
+    for (let i = 0; i < N; i++) {
+      const s = await mkSku({ n: 1, cost: 1000 });
+      const id = s.ids[0];
+      await mode('on');
+      await run([id]);
+      const quoted = (await row(id))!.unitPriceCents!;
+      await w.h.prisma.$transaction(async (tx) => {
+        await tx.inventoryItem.update({ where: { id }, data: { acquisitionCostCents: quoted * 3 } });
+        await notifyStockChange([id], tx);
+      });
+      discardInMemoryStockChanges();
+      const q = (await w.h.prisma.listingPriceRun.findMany({ where: { status: 'queued', scopeItemIds: { has: id } } }))[0];
+      created.push(q.id);
+      // El proceso muere tras reclamar: ni la evaluación ni la actualización final ocurren.
+      const upd = jest.spyOn(w.h.prisma.listingPriceRun, 'updateMany');
+      const runSpy = jest.spyOn(lp, 'run').mockRejectedValueOnce(new Error('proceso muerto'));
+      const orig = w.h.prisma.listingPriceRun.updateMany.bind(w.h.prisma.listingPriceRun);
+      upd.mockImplementation(((a: { data?: { status?: string } }) => (a?.data?.status === 'ok' || a?.data?.status === 'failed' ? Promise.reject(new Error('muerte')) : orig(a as never))) as never);
+      const claimedAt = new Date();
+      await lp.drainQueued(claimedAt);
+      upd.mockRestore();
+      runSpy.mockRestore();
+      if ((await w.h.prisma.listingPriceRun.findUnique({ where: { id: q.id } }))!.status === 'running' && (await floorRow(s.card.id)) === null) stuck++;
+      // Antes del umbral NO se retoma (podría estar viva en otra instancia).
+      await lp.drainQueued(new Date(claimedAt.getTime() + STALE - 60_000));
+      if ((await w.h.prisma.listingPriceRun.findUnique({ where: { id: q.id } }))!.status === 'running' && (await floorRow(s.card.id)) === null) notEarly++;
+      // Pasado el umbral, dos pasadas a la vez: una sola la atiende (el reclamo reescribe `startedAt`).
+      const later = new Date(claimedAt.getTime() + STALE + 60_000);
+      const [a, b] = await Promise.all([lp.drainQueued(later), lp.drainQueued(later)]);
+      if (a + b === 1) once++;
+      if ((await w.h.prisma.listingPriceRun.findUnique({ where: { id: q.id } }))!.status === 'ok') retaken++;
+      if ((await floorRow(s.card.id))?.status === 'blocked') evaluated++;
+    }
+    // La retoma reescribe `startedAt` con un «ahora» FUTURO de la prueba: se borran estas filas para no ser la «última corrida» de otras suites (`piso-costo-f1` PC-12).
+    await w.h.prisma.listingPriceRun.deleteMany({ where: { id: { in: created } } });
+    expect([stuck, notEarly, once, retaken, evaluated]).toEqual([N, N, N, N, N]);
+  }, 180_000);
+
+  it('una fila `running` de una corrida normal (sin piezas en `scopeItemIds`) NUNCA se retoma', async () => {
+    const r = await w.h.prisma.listingPriceRun.create({
+      data: { businessDate: new Date('2030-01-01'), trigger: 'cost_change', status: 'running', scopeItemCount: 3, startedAt: new Date('2030-01-01T00:00:00Z') },
+    });
+    try {
+      expect(await lp.drainQueued(new Date('2031-01-01T00:00:00Z'))).toBe(0);
+      expect((await w.h.prisma.listingPriceRun.findUnique({ where: { id: r.id } }))!.status).toBe('running');
+    } finally {
+      await w.h.prisma.listingPriceRun.delete({ where: { id: r.id } });
+    }
+  });
+});
+
 describe('PC-36 (M2/M4/M8) — chip solo en on, sin mercado ⇒ null (la pieza ordena por su pérdida), publish falla cerrado en on', () => {
   const chipOf = async (cardId: string, id: string) => {
     const inv = await admin('GET', `/admin/inventory/items?cardId=${cardId}&pageSize=50`);

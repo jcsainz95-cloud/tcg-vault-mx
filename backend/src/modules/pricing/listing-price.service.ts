@@ -224,6 +224,11 @@ async function costFloorCtxOf(decider: SaleDecisionService | undefined, items: r
 const DRAIN_QUEUED_EVERY_MS = 60_000;
 /** SC-2: tope de avisos reclamados por pasada. */
 const DRAIN_QUEUED_BATCH = 200;
+/**
+ * SC-6: un aviso reclamado (`running` con `scopeItemIds`) que lleva más de esto sin cerrar se da por huérfano (el proceso murió entre el reclamo y la
+ * actualización final) y la siguiente pasada del worker lo retoma. Margen holgado sobre una corrida normal (segundos); reevaluar es idempotente.
+ */
+export const DRAIN_RUNNING_STALE_MS = 15 * 60_000;
 
 /** D9-7: a cuántos `partial` consecutivos de `formulaTick` se alerta. */
 const FORMULA_PARTIAL_ALERT_AT = 3;
@@ -238,6 +243,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   private flushScheduled = false;
   private destroyed = false;
   private drainTimer: NodeJS.Timeout | null = null;
+  private drainChain: Promise<number> = Promise.resolve(0);
 
   constructor(
     private readonly prisma: PrismaService,
@@ -393,16 +399,36 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
    * misma), las pasa a `running` y reevalúa los SKU de sus piezas (`enqueueSkuOfItems`: solo las existencias restantes de CADA SKU afectado). Cada fila
    * queda `ok` al terminar o `failed` con su error (`daily` es la red). Nunca lanza. Devuelve cuántos avisos atendió.
    */
-  async drainQueued(): Promise<number> {
+  drainQueued(now: Date = new Date()): Promise<number> {
+    // En proceso las pasadas se encadenan (nunca dos a la vez en esta instancia): la retoma por antigüedad no debe pisar una pasada propia en vuelo.
+    const p = this.drainChain.then(() => this.drainQueuedOnce(now));
+    this.drainChain = p.catch(() => 0);
+    return p;
+  }
+
+  private async drainQueuedOnce(now: Date): Promise<number> {
     let total = 0;
+    // SC-6: además de las `queued`, retoma las `running` de un aviso (con piezas) cuyo reclamo es más viejo que el umbral: el proceso murió antes de
+    // cerrarlas. El reclamo (re)escribe `startedAt = now`, así que ninguna otra instancia las vuelve a tomar mientras ésta trabaja.
+    const staleBefore = new Date(now.getTime() - DRAIN_RUNNING_STALE_MS);
     try {
       for (;;) {
         const claimed = await this.prisma.$transaction(async (tx) => {
-          const rows = await tx.$queryRaw<{ id: string }[]>`
-            SELECT id FROM "ListingPriceRun" WHERE status = 'queued' ORDER BY "startedAt", id LIMIT ${DRAIN_QUEUED_BATCH}::int FOR UPDATE SKIP LOCKED`;
+          const rows = await tx.$queryRaw<{ id: string; status: string }[]>`
+            SELECT id, status::text AS status FROM "ListingPriceRun"
+             WHERE status = 'queued'
+                OR (status = 'running' AND trigger = 'cost_change' AND cardinality("scopeItemIds") > 0 AND "startedAt" < ${staleBefore})
+             ORDER BY "startedAt", id LIMIT ${DRAIN_QUEUED_BATCH}::int FOR UPDATE SKIP LOCKED`;
           if (rows.length === 0) return [] as { id: string; scopeItemIds: string[] }[];
-          await tx.listingPriceRun.updateMany({ where: { id: { in: rows.map((r) => r.id) }, status: 'queued' }, data: { status: 'running' } });
-          return tx.listingPriceRun.findMany({ where: { id: { in: rows.map((r) => r.id) } }, select: { id: true, scopeItemIds: true } });
+          const ids = rows.map((r) => r.id);
+          // Retoma: el reclamo viejo se REEMPLAZA (`startedAt = now`) para que otra instancia no la vuelva a tomar mientras ésta trabaja. Va ANTES de
+          // pasar las `queued` a `running` (si no, éstas —de `startedAt` viejo— también se re-sellarían). La primera vez no se toca `startedAt`.
+          const stale = rows.filter((r) => r.status === 'running').map((r) => r.id);
+          if (stale.length > 0) {
+            await tx.listingPriceRun.updateMany({ where: { id: { in: stale }, status: 'running', startedAt: { lt: staleBefore } }, data: { startedAt: now } });
+          }
+          await tx.listingPriceRun.updateMany({ where: { id: { in: ids }, status: 'queued' }, data: { status: 'running' } });
+          return tx.listingPriceRun.findMany({ where: { id: { in: ids }, status: 'running' }, select: { id: true, scopeItemIds: true } });
         });
         if (claimed.length === 0) break;
         const ids = [...new Set(claimed.flatMap((c) => c.scopeItemIds))];

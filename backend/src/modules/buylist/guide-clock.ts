@@ -46,6 +46,8 @@ export interface GuideClockSellRequest {
   readonly shipmentConfirmedAt: Date | null;
   readonly inboundGuideClockStartedAt: Date | null;
   readonly acceptedAt: Date | null;
+  /** §BUYLIST-PERSONA: una solicitud `in_person` NO corre este reloj (corre el plazo propio, `personaCloseDueWhere`). Ausente ⇒ `ship`. */
+  readonly deliveryMode?: 'ship' | 'in_person';
 }
 
 /** Lo que el reloj lee de la fila de entrada (o `null` si la solicitud no tiene). */
@@ -63,6 +65,7 @@ export function guideAnchorOf(sr: Pick<GuideClockSellRequest, 'inboundGuideClock
 /** «Sin guía» en JS (la MISMA regla que `guideClockRunningWhere`). Sin ancla ⇒ `false` (fail-closed). */
 export function guideClockRunning(sr: GuideClockSellRequest, inbound: GuideClockInbound | null | undefined): boolean {
   if (sr.status !== 'aceptada' || sr.closedAt != null) return false;
+  if (sr.deliveryMode === 'in_person') return false;
   if (sr.guideSentAt != null || sr.shipmentTrackingNumber != null) return false;
   if (sr.sellerShippedDeclaredAt != null || sr.shipmentConfirmedAt != null) return false;
   if (guideAnchorOf(sr) == null) return false;
@@ -110,6 +113,7 @@ export function guideClockRunningWhere(): Prisma.SellRequestWhereInput {
   return {
     status: 'aceptada',
     closedAt: null,
+    deliveryMode: 'ship',
     guideSentAt: null,
     shipmentTrackingNumber: null,
     sellerShippedDeclaredAt: null,
@@ -168,4 +172,33 @@ export function guideWarnDueWhere(now: Date, d: GuideClockDials): Prisma.SellReq
 export function guideDueSoonWhere(now: Date, d: GuideClockDials): Prisma.SellRequestWhereInput {
   const warn = effectiveWarnDays(d);
   return { AND: [guideClockRunningWhere(), guideAnchorWindowWhere(new Date(now.getTime() - (d.closeDays - warn) * GUIDE_DAY_MS))] };
+}
+
+// ===================================================================================== §BUYLIST-PERSONA: el plazo propio
+
+const PERSONA_DAY_MS = GUIDE_DAY_MS;
+
+/**
+ * §BUYLIST-PERSONA §1.7: `aceptada` marcada `in_person`, abierta, a `days` días naturales del ÚLTIMO entre la aceptación y la marca
+ * (`max(acceptedAt, personaMarkedAt) ≤ now − days` ⇔ las dos ≤ corte). Ancla nula ⇒ no casa (fail-closed). El MISMO objeto lee y escribe.
+ */
+export function personaCloseDueWhere(now: Date, days: number): Prisma.SellRequestWhereInput {
+  const cutoff = new Date(now.getTime() - days * PERSONA_DAY_MS);
+  return {
+    status: 'aceptada',
+    closedAt: null,
+    deliveryMode: 'in_person',
+    acceptedAt: { not: null, lte: cutoff },
+    personaMarkedAt: { not: null, lte: cutoff },
+  };
+}
+
+/** `personaDueAt` del DTO: `max(acceptedAt, personaMarkedAt) + days`; `null` si no es `in_person`, no está `aceptada` o falta un ancla. */
+export function personaDueAtOf(
+  sr: { status: SellRequestStatus; closedAt: Date | null; deliveryMode?: 'ship' | 'in_person'; acceptedAt: Date | null; personaMarkedAt?: Date | null },
+  days: number,
+): Date | null {
+  if (sr.deliveryMode !== 'in_person' || sr.closedAt != null || sr.status !== 'aceptada') return null;
+  if (!sr.acceptedAt || !sr.personaMarkedAt) return null;
+  return new Date(Math.max(sr.acceptedAt.getTime(), sr.personaMarkedAt.getTime()) + days * PERSONA_DAY_MS);
 }
