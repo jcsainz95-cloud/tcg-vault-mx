@@ -1,3 +1,4 @@
+import { notifyStockChange } from '../pricing/stock-change';
 import { measurementColumnsData, type MeasurementColumns } from '../measurement/measurement-input';
 import { visitColumnsData, type VisitColumns } from '../../common/visit-origin';
 import { Injectable, Logger, Optional } from '@nestjs/common';
@@ -27,6 +28,8 @@ import { FinishLabel, frozenVersionColumnsOf, orderLineVersionOf, pieceVersionOf
 import { PricingService } from '../pricing/pricing.service';
 import { SaleDecision, SaleDecisionService, SaleItem } from '../pricing/sale-decision.service';
 import { ListingPriceService } from '../pricing/listing-price.service';
+import { isCostFloorHeld } from '../pricing/cost-floor';
+import { CostFloorService } from '../pricing/cost-floor.service';
 import { SettingsService } from '../settings/settings.service';
 import { StripeService } from '../payments/stripe.service';
 import { CatalogService } from '../catalog/catalog.service';
@@ -256,6 +259,8 @@ export class OrdersService {
     // OBLIGATORIO (`PricingModule` lo exporta; si falta, el arranque falla en vez de cobrar en vivo con la fila presente).
     // El `?` de TS es solo para los unitarios que construyen el servicio a mano: sin él, se cobra en vivo por el cuerpo único.
     private readonly listingPrices?: ListingPriceService,
+    // §PISO-COSTO F1: el candado/estado del SKU en la reserva. Obligatorio en la app (`PricingModule` lo exporta); el `?` es de los unitarios.
+    private readonly costFloor?: CostFloorService,
   ) {
     this.decider = new SaleDecisionService(this.pricing);
   }
@@ -457,7 +462,7 @@ export class OrdersService {
         // Una pieza ya reservada por mí conserva su precio congelado: no se re-precia ni se rompe
         // el reintento porque el catálogo dejó de resolver (§4-R.2 regla 5).
         // ⚠ COND-1: SOLO `PRICE_PENDING`. Ver {@link isPricePending}.
-        if (!isPricePending(e) || !frozen) throw e;
+        if (!(isPricePending(e) || isCostFloorHeld(e)) || !frozen) throw e;
         line = this.frozenLine(item, frozen);
       }
       subtotalCents += line.unitPriceCents;
@@ -623,6 +628,7 @@ export class OrdersService {
     // ⭐ Izados una vez por carrito (ver `priceCartForOrder`).
     const ivaDials = await this.settings.getIvaDials();
     const lines: OrderLineData[] = [];
+    const keptItems: SaleItem[] = [];
     let subtotalCents = 0;
     for (const item of valid) {
       const frozen = frozenLineByItem.get(item.id);
@@ -635,17 +641,34 @@ export class OrdersService {
         } catch (e) {
           const own = ownOrders.flatMap((o) => o.items).find((oi) => oi.inventoryItemId === item.id);
           // ⚠ COND-1: SOLO `PRICE_PENDING`. Ver {@link isPricePending}.
-          if (!isPricePending(e) || !own) throw e;
+          if (!(isPricePending(e) || isCostFloorHeld(e)) || !own) throw e;
           line = this.frozenLine(item, own);
         }
       } else {
-        line = (await this.buildLines([item], ivaDials)).lines[0];
+        try {
+          line = (await this.buildLines([item], ivaDials)).lines[0];
+        } catch (e) {
+          // §PISO-COSTO F1 (PC-6c): una pieza `held` es «no disponible» SOLO en su línea; las demás se cotizan.
+          if (!isCostFloorHeld(e)) throw e;
+          unavailableItems.push({
+            inventoryItemId: item.id,
+            cardName: pieceDisplayIdentityOf({
+              productType: item.productType,
+              card: item.card,
+              sealedProductId: item.sealedProductId,
+              sealedProductName: item.sealedProductName,
+              sealedImageUrl: item.sealedImageUrl,
+            }).name,
+          });
+          continue;
+        }
       }
+      keptItems.push(item);
       subtotalCents += line.unitPriceCents;
       lines.push(line);
     }
     return {
-      items: valid,
+      items: keptItems,
       subtotalCents,
       lines,
       ivaDials,
@@ -931,6 +954,8 @@ export class OrdersService {
     ownership: ReservationOwnership,
     reservation: { orderId: string; reservedUntil: Date },
   ): Promise<void> {
+    // ⭐ §PISO-COSTO F1 (§5 «Reserva (carrera)», PC-6d): candado COMPARTIDO del SKU + estado releído DENTRO de esta transacción.
+    await this.costFloor?.assertReservable(tx, items);
     for (const item of items) {
       const reserved = await tx.inventoryItem.updateMany({
         where: {
@@ -954,6 +979,7 @@ export class OrdersService {
         // Otro checkout ya reservó/vendió esta pieza (o cambió de estado/titularidad, o de lo preciado: PT-IDS-1).
         throw BusinessException.conflict('ITEM_UNAVAILABLE', `Item ${item.folio} unavailable`);
       }
+      notifyStockChange([item.id]); // §PISO-COSTO F1 (§3): la pieza reservada sale de las existencias de su SKU
     }
   }
 
@@ -979,6 +1005,7 @@ export class OrdersService {
           where: { id: { in: itemIds }, ...reservationGuard(orderId) },
           data: releaseReservationData,
         });
+        notifyStockChange(itemIds); // §PISO-COSTO F1 (§3): la compensación devuelve las piezas a las existencias
         // 💰 v1.86⟨accesorios⟩ (§AC.6 (2)): los apartados de accesorio de la orden, en la MISMA tx (candado AC-B37).
         await releaseAccessoryReservations(tx, orderId);
       })
@@ -1166,6 +1193,7 @@ export class OrdersService {
       },
       data: releaseReservationData,
     });
+    notifyStockChange(order.items.map((i) => i.inventoryItemId)); // §PISO-COSTO F1 (§3)
     // 💰 v1.86⟨accesorios⟩ (§AC.4 reuso, §AC.6 (2)): la sustitución suelta también los apartados de accesorio.
     await releaseAccessoryReservations(tx, order.id);
   }
@@ -1319,6 +1347,7 @@ export class OrdersService {
           where: { id: { in: itemIds }, ...reservationGuard(orderId) },
           data: releaseReservationData,
         });
+        if (count > 0) notifyStockChange(itemIds); // §PISO-COSTO F1 (§3): la reserva vencida vuelve a las existencias
         // 💰 v1.86⟨accesorios⟩ (§AC.6 (2)/(3)): mismo cuerpo de soltar, misma tx. Cuenta como liberado.
         const acc = order.status === 'pending' ? await releaseAccessoryReservations(tx, orderId) : { lines: 0 };
         return count + acc.lines;

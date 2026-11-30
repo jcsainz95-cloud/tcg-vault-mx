@@ -1,9 +1,12 @@
+import { costIvaCentsOf } from './cost-capture';
+import { notifyStockChange } from '../pricing/stock-change';
 import { CardLanguage, StampType } from '@prisma/client';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { hypotheticalRawSaleItem, isPricePending, SaleDecisionService, SaleItem } from '../pricing/sale-decision.service';
 import { PatrimonyValuationService } from '../pricing/patrimony-valuation.service';
 import { isDefaultVersion, PieceVersion, pieceVersionOf, StampRef, versionDtoOf } from '../../common/card-version';
 import { ListingPriceService } from '../pricing/listing-price.service';
+import { COST_FLOOR_OFF } from '../pricing/cost-floor';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
   AcquisitionType,
@@ -41,6 +44,7 @@ import { SettingKey } from '../settings/settings.constants';
 // H-1 (§4.36.6): «presente ⇔ > 0» en UN solo predicado compartido — prohibido repetirlo a mano.
 import {
   computeAportacionCostCents,
+  FeeFormulaError,
   firstPresentAmount,
   hasManualPrice,
   IvaDials,
@@ -50,7 +54,6 @@ import {
   SEALED_SALE_PRICE_INCLUDE,
   SealedPriceOrigin,
   sealedPriceBasisOf,
-  taxBaseCentsOf,
 } from '../../common/money';
 // v2.0 (P-48, §4.36): la CURVA sustituye a las reglas de venta por rareza/acabado en la publicación.
 import { PendingReason, PremiumFloorPolicy, PricingCurve } from '../../common/pricing-curve';
@@ -1097,7 +1100,8 @@ export class InventoryService {
     let acquisitionCostIvaCents = 0;
     if (dto.acquisitionType !== 'aportacion_en_especie' && acquisitionCostCents != null) {
       const { ivaRatePct } = await this.settings.getIvaDials();
-      acquisitionCostIvaCents = acquisitionCostCents - taxBaseCentsOf(acquisitionCostCents, ivaRatePct);
+      // CB-1b: el MISMO cálculo que `PATCH …/cost` (`costIvaCentsOf`); el alta no teclea crédito, así que `COST_NET_ZERO` no se alcanza aquí.
+      acquisitionCostIvaCents = costIvaCentsOf({ costCents: acquisitionCostCents, acquisitionType: dto.acquisitionType, ivaRatePct, explicitZero: true });
     }
 
     const sealedNeedsEscalate = dto.productType === 'sealed' && dto.listPriceCents == null;
@@ -1562,6 +1566,7 @@ export class InventoryService {
   private async createItemRow(tx: Prisma.TransactionClient, data: Prisma.InventoryItemUncheckedCreateInput) {
     try {
       const created = await tx.inventoryItem.create({ data });
+      notifyStockChange([created.id]); // §PISO-COSTO F1 (§3): una pieza nueva entra a las existencias de su SKU
       return created;
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003' && data.cardProductId != null && String(e.meta?.field_name ?? e.meta?.constraint ?? '').includes('cardProductId')) {
@@ -1979,9 +1984,15 @@ export class InventoryService {
     const batch = await decider.loadBatch(candidates, hoisted);
     for (const i of candidates) {
       try {
-        const d = await decider.decide(i, ivaDials, batch);
+        // §PISO-COSTO F1: la cola de publicación muestra el precio CRUDO de mercado (el freno actúa al dejar la pieza `listed`, en línea).
+        const d = await decider.decide(i, ivaDials, { ...batch, costFloor: COST_FLOOR_OFF });
         out.set(i.id, { ok: true, listCents: d.listPriceCents, basis: d.priceBasis });
       } catch (e) {
+        // Un error de FÓRMULA (diales inválidos) deja esa pieza sin precio en la cola; ⛔ no tumba la lista entera.
+        if (e instanceof FeeFormulaError) {
+          out.set(i.id, { ok: false, reason: 'fee_formula' });
+          continue;
+        }
         if (!isPricePending(e)) throw e;
         out.set(i.id, { ok: false, reason: String((e.details as { reason?: string } | undefined)?.reason ?? 'no_market') });
       }
@@ -2013,9 +2024,15 @@ export class InventoryService {
     const batch = await this.decider.loadBatch(versioned);
     for (const i of versioned) {
       try {
-        const d = await this.decider.decide(i, ivaDials, batch);
+        // §PISO-COSTO F1: la cola de publicación muestra el precio CRUDO de mercado (el freno actúa al dejar la pieza `listed`, en línea).
+        const d = await this.decider.decide(i, ivaDials, { ...batch, costFloor: COST_FLOOR_OFF });
         out.set(i.id, { ok: true, listCents: d.listPriceCents, basis: d.priceBasis });
       } catch (e) {
+        // Un error de FÓRMULA (diales inválidos) deja esa pieza sin precio en la cola; ⛔ no tumba la lista entera.
+        if (e instanceof FeeFormulaError) {
+          out.set(i.id, { ok: false, reason: 'fee_formula' });
+          continue;
+        }
         if (!isPricePending(e)) throw e;
         out.set(i.id, { ok: false, reason: String((e.details as { reason?: string } | undefined)?.reason ?? 'no_market') });
       }
@@ -2333,15 +2350,21 @@ export class InventoryService {
     // `'location'` (`missing ⊆ ['price']`). Revertir = devolver aquí
     // `if (item.locationId == null) missing.push('location');` (primero) y el corte de `reevaluateOne`.
     const derived = this.derivePublishSalePrice(item, null, ctx);
+    // Un error de FÓRMULA (diales inválidos) en UNA pieza la deja «sin precio»; ⛔ no tumba toda la cola (menor del gate F0/F0b).
+    let displayCents: number | null = null;
     if (derived.ok) {
+      try {
+        displayCents = saleDisplayCentsOf({ listPriceCents: derived.salePriceCents, fixedDisplayCents: derived.fixedDisplayCents }, ctx.ivaDials);
+      } catch (e) {
+        if (!(e instanceof FeeFormulaError)) throw e;
+      }
+    }
+    if (derived.ok && displayCents != null) {
       return {
         missing,
         resolvedSalePriceCents: derived.salePriceCents,
         // 💰 v1.83.1 (§M11-SP.12.4): `P` por EL camino único (con precio del dueño, el suyo tal cual).
-        resolvedDisplayPriceCents: saleDisplayCentsOf(
-          { listPriceCents: derived.salePriceCents, fixedDisplayCents: derived.fixedDisplayCents },
-          ctx.ivaDials,
-        ),
+        resolvedDisplayPriceCents: displayCents,
         ...(derived.sealedOrigin ? { sealedPriceOrigin: derived.sealedOrigin } : {}),
         priceBasis: derived.priceBasis,
         pendingReason: null,
@@ -2366,7 +2389,7 @@ export class InventoryService {
       // ⭐ v1.80.8.7 (S-1): el MISMO motivo con que `resolvePublishSalePrice` escalaría esta pieza
       // (`derived.pendingReason ?? 'no_market'`, también para el sellado) — una sola respuesta para la cola y
       // para M2. Sin variante (gradeada sin slab, `pendingKey == null`) no se escala ⇒ `null`.
-      pendingReason: derived.pendingKey == null ? null : (derived.pendingReason ?? 'no_market'),
+      pendingReason: derived.pendingKey == null ? null : ((derived.ok ? undefined : derived.pendingReason) ?? 'no_market'),
     };
   }
 
@@ -2627,6 +2650,8 @@ export class InventoryService {
     // de dos filas con el mismo «antes»). Los caminos de lote (`bulk-publish`, `publish-all`, reevaluación)
     // no cambian: ni tx propia, ni precio en el CAS, ni esta bitácora (no son la captura del criterio 255).
     const db = audited?.tx ?? this.prisma;
+    // ⭐ §PISO-COSTO F1 (A1): el SKU se evalúa ANTES de dejar la pieza `listed` (el `PATCH` publicante ya lo hizo fuera de su tx).
+    if (!audited) await this.listingPrices?.evaluateCostFloorFor([item]);
     const claimed = await db.inventoryItem.updateMany({
       where: {
         id: item.id,
@@ -3388,6 +3413,7 @@ export class InventoryService {
     // ⭐ v1.80.8.7 (`M1-SFP` punto 1): el CAS y su bitácora `inventory.item_updated` van en UNA `$transaction`
     // (si la fila de bitácora falla, no se publica); el precio leído entra al CAS (cambió ⇒ `409 CONFLICT`).
     // `resolvePublishSalePrice` sigue ANTES y fuera de ella, sin cambio.
+    await this.listingPrices?.evaluateCostFloorFor([resulting]);
     await this.prisma.$transaction(
       (tx) =>
         this.claimListed(resulting, patch.listPriceCents, fields, {

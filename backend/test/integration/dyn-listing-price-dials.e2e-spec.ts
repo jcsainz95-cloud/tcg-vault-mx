@@ -284,7 +284,18 @@ describe('E2E — DYN-B17: completitud de PRICE_AFFECTING_SETTING_KEYS (§DYN.5.
     const faltan = mueven.filter((k) => !(PRICE_AFFECTING_SETTING_KEYS as readonly string[]).includes(k));
     expect(faltan).toEqual([]);
     // (b) testigo: toda clave de la lista mueve el precio o la referencia sobre el fixture. ⛔ Sin excepciones (v1.113.4).
-    const sinTestigo = PRICE_AFFECTING_SETTING_KEYS.filter((k) => !mueven.includes(k));
+    // §PISO-COSTO F1 (§3c): los diales del freno y el fijo de Stripe entran a la lista porque mueven la EVALUACIÓN del SKU (`N(P)`, umbral, margen) o
+    // su efecto (`cost_floor_mode`), no el cuerpo `decide` sobre un fixture sin SKU frenado. Su testigo propio: `piso-costo.f1.spec.ts` (PC-24 «testigos
+    // de diales») y `piso-costo-f1.e2e-spec.ts` (PC-23/PC-13). ⛔ Cualquier OTRA clave sigue exigiendo testigo aquí.
+    const MUEVEN_EL_FRENO: readonly string[] = [
+      SettingKey.COST_FLOOR_MODE,
+      SettingKey.COST_FLOOR_MIN_COST_CENTS,
+      SettingKey.COST_FLOOR_MARGIN_BPS,
+      SettingKey.COST_FLOOR_SUGGEST_MARGIN_BPS,
+      SettingKey.COST_FLOOR_INCLUDE_FIXED,
+      SettingKey.STRIPE_FEE_FIXED_CENTS,
+    ];
+    const sinTestigo = PRICE_AFFECTING_SETTING_KEYS.filter((k) => !mueven.includes(k) && !MUEVEN_EL_FRENO.includes(k));
     expect(sinTestigo).toEqual([]);
     expect(sinCandidato.sort()).toEqual(Object.keys(SIN_PERTURBACION).sort());
     expect(Object.keys(SIN_PERTURBACION)).toEqual([]);

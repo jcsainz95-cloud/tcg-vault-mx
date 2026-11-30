@@ -152,8 +152,14 @@ const ALLOWLIST: Allow[] = [
   {
     file: 'src/modules/inventory/inventory-cost.service.ts',
     snippet: 'card: { id: r.card.id, name: r.card.name, setName: r.card.set?.name ?? null, imageUrl: r.card.imageSmallUrl },',
-    lines: [70],
+    lines: [74],
     reason: '§PISO-COSTO F0b «Piezas sin costo»: `UNKNOWN_COST_WHERE` exige `productType=raw`; nunca un sellado.',
+  },
+  {
+    file: 'src/modules/pricing/cost-floor-admin.service.ts',
+    snippet: "card: { id: p.cardId, name: card?.name ?? p.cardId, setName: card?.set?.name ?? null, imageUrl: card?.imageSmallUrl ?? null },",
+    lines: [125],
+    reason: '§PISO-COSTO F3 (lista del freno): la `skuKey` es `cardId|raw|…` (solo piezas raw de plataforma, §1: graded y sellado fuera de v1); nunca un sellado.',
   },
   {
     file: 'src/modules/catalog/finish-review.service.ts',

@@ -21,6 +21,7 @@ import { marketBracketOf, PremiumFloorPolicy, PricingCurve } from '../../common/
 import { variantKey } from '../../common/variant-key';
 import { isDefaultVersion, PieceVersion, pieceVersionOf, scaleByPct, StampRef, versionKeyOf } from '../../common/card-version';
 import { cardProductRefKey, PriceInfo, PricingService } from './pricing.service';
+import { applyCostFloor, COST_FLOOR_OFF, CostFloorContext, CostFloorSource, skuKeyOfItem } from './cost-floor';
 
 /**
  * 💰 v1.116⟨ids⟩ (§IDS.2/.4) — por qué una VERSIÓN no tiene precio publicable (`unavailableReason` de la captura). Viaja en
@@ -157,6 +158,11 @@ export interface SaleDecisionBatch {
   spanishPct: number | null;
   /** v1.116.2⟨ids⟩ (D-IDS-1): `cardProductId` del lote que son `promo`/`deck_exclusive` (⇒ `pending`). Ausente ⇒ ninguno. */
   separateProducts?: Set<number>;
+  /**
+   * §PISO-COSTO F1: el contexto del freno para las piezas del lote (modo + estado de sus SKU). Ausente ⇒ `decide` lo lee de la fuente
+   * registrada. `COST_FLOOR_OFF` ⇒ decisión CRUDA (sin freno): con ella se mide `Pm` y se calcula la cola de publicación.
+   */
+  costFloor?: CostFloorContext;
 }
 
 /**
@@ -198,7 +204,25 @@ export function isPricePending(e: unknown): e is BusinessException {
 
 @Injectable()
 export class SaleDecisionService {
+  /**
+   * §PISO-COSTO F1: la fuente del contexto del freno. Estática A PROPÓSITO: catálogo, checkout, inventario y sellado construyen su propio
+   * `SaleDecisionService`; con una fuente por instancia bastaría olvidar una para ofrecer a mercado un SKU frenado. La registra
+   * `CostFloorService.onModuleInit`; sin ella (pruebas unitarias con dobles) no hay freno.
+   */
+  static costFloorSource: CostFloorSource | null = null;
+
   constructor(private readonly pricing: PricingService) {}
+
+  /** El contexto del freno de estas piezas (modo + estado de sus SKU). Sin fuente registrada ⇒ apagado. */
+  async costFloorContextFor(items: readonly Parameters<typeof skuKeyOfItem>[0][]): Promise<CostFloorContext> {
+    const src = SaleDecisionService.costFloorSource;
+    if (!src) return COST_FLOOR_OFF;
+    const keys = items.flatMap((i) => {
+      const k = skuKeyOfItem(i);
+      return k ? [k] : [];
+    });
+    return src.contextFor(keys);
+  }
 
   /**
    * Las referencias de mercado de un lote en UNA lectura (`getReferencesBatch`; ausente ⇒ `pending`, misma regla que
@@ -306,7 +330,7 @@ export class SaleDecisionService {
           return gk ? [{ cardId: i.cardId, productType: i.productType, gradeKey: gk, finish: i.finish }] : [];
         }),
     );
-    return { curve, premiumFloorPolicy, sealedSpreads, refs, variantOverrides, stamps, stampedRefs, spanishPct, separateProducts };
+    return { curve, premiumFloorPolicy, sealedSpreads, refs, variantOverrides, stamps, stampedRefs, spanishPct, separateProducts, costFloor: await this.costFloorContextFor(items) };
   }
 
   /**
@@ -460,6 +484,15 @@ export class SaleDecisionService {
    * quien la lee (`isSellable` del checkout, `listed` del catálogo).
    */
   async decide(item: SaleItem, dials: IvaDials, batch?: SaleDecisionBatch): Promise<SaleDecision> {
+    const d = await this.decideBody(item, dials, batch);
+    // ⭐ §PISO-COSTO F1: el freno VIVE AQUÍ, no en el escritor de filas. `blocked` ⇒ lanza `held` (no es `pending`); `released` ⇒ max(P, mínimo).
+    // Con `mode ≠ on` (o sin fuente) la decisión sale tal cual.
+    if (skuKeyOfItem(item) == null) return d;
+    return applyCostFloor(d, item, batch?.costFloor ?? (await this.costFloorContextFor([item])), dials);
+  }
+
+  /** El cuerpo de §DYN.5.1 SIN el freno por costo (`P` derivado). */
+  private async decideBody(item: SaleItem, dials: IvaDials, batch?: SaleDecisionBatch): Promise<SaleDecision> {
     return this.derive(await this.resolve(item, dials, batch), dials);
   }
 

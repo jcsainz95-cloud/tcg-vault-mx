@@ -12,6 +12,7 @@
  * (`orders.service.ts`, «soltar de más es peor que soltar de menos»). Las legadas siguen en su runbook (`RSV-L1`).
  * ⛔ El movimiento solo con `count === 1`: una reentrega del webhook (o el barrido detrás) no duplica historial.
  */
+import { notifyStockChange } from '../../pricing/stock-change';
 import { Prisma } from '@prisma/client';
 import { releaseReservationData } from '../../orders/reservation';
 import { releaseAccessoryReservations } from '../../orders/accessory-stock';
@@ -56,6 +57,7 @@ export async function releaseReservedOfUnsettledRefund(
       data: releaseReservationData,
     });
     if (r.count !== 1) continue;
+    notifyStockChange([id]); // §PISO-COSTO F1 (§3): reembolso sin liquidar devuelve la pieza
     const before = await tx.inventoryItem.findUniqueOrThrow({ where: { id }, select: { locationId: true } });
     await tx.inventoryMovement.create({
       data: {

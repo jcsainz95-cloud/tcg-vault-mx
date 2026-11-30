@@ -846,7 +846,7 @@ export class MarketingAnalyticsService {
     const onSale = cardIds.length
       ? await this.prisma.inventoryItem.groupBy({
           by: ['cardId'],
-          where: { cardId: { in: cardIds }, ownerType: 'platform', status: 'listed' },
+          where: { cardId: { in: cardIds }, ownerType: 'platform', status: 'listed', listingPrice: { isNot: { status: 'held' } } },
           _count: { _all: true },
         })
       : [];
@@ -909,7 +909,7 @@ export class MarketingAnalyticsService {
     const ids = ranked.map((x) => x.p!.id);
     const [cards, onSale] = await Promise.all([
       this.prisma.card.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, number: true, set: { select: { name: true } } } }),
-      this.prisma.inventoryItem.groupBy({ by: ['cardId'], where: { cardId: { in: ids }, ownerType: 'platform', status: 'listed' }, _count: { _all: true } }),
+      this.prisma.inventoryItem.groupBy({ by: ['cardId'], where: { cardId: { in: ids }, ownerType: 'platform', status: 'listed', listingPrice: { isNot: { status: 'held' } } }, _count: { _all: true } }),
     ]);
     const cardBy = new Map(cards.map((c) => [c.id, `${c.name} · ${c.set.name} ${c.number}`]));
     const stockBy = new Map(onSale.map((r) => [r.cardId, r._count._all]));
@@ -1066,7 +1066,7 @@ export class MarketingAnalyticsService {
     if (cardIds.length === 0) return [];
     const [cards, onSale] = await Promise.all([
       this.prisma.card.findMany({ where: { id: { in: cardIds } }, select: { id: true, name: true, number: true, set: { select: { name: true } } } }),
-      this.prisma.inventoryItem.groupBy({ by: ['cardId'], where: { cardId: { in: cardIds }, ownerType: 'platform', status: 'listed' }, _count: { _all: true } }),
+      this.prisma.inventoryItem.groupBy({ by: ['cardId'], where: { cardId: { in: cardIds }, ownerType: 'platform', status: 'listed', listingPrice: { isNot: { status: 'held' } } }, _count: { _all: true } }),
     ]);
     const cardBy = new Map(cards.map((c) => [c.id, c]));
     const onSaleBy = new Map(onSale.map((r) => [r.cardId, r._count._all]));
@@ -1945,7 +1945,7 @@ export class MarketingAnalyticsService {
     if (hot.length === 0) return [];
     const ids = hot.map((g) => g.cardId);
     const [listed, cards] = await Promise.all([
-      this.prisma.inventoryItem.groupBy({ by: ['cardId'], where: { cardId: { in: ids }, ownerType: 'platform', status: 'listed' }, _count: { _all: true } }),
+      this.prisma.inventoryItem.groupBy({ by: ['cardId'], where: { cardId: { in: ids }, ownerType: 'platform', status: 'listed', listingPrice: { isNot: { status: 'held' } } }, _count: { _all: true } }),
       this.prisma.card.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, number: true, set: { select: { name: true } } } }),
     ]);
     const listedBy = new Map(listed.map((l) => [l.cardId, l._count._all]));

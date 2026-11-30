@@ -4031,6 +4031,8 @@ model GradedEstimateSetScan {
 enum ListingPriceStatus {
   priced
   pending
+  // §PISO-COSTO F1: oculta por el freno de costo (`CostFloorSku.status = blocked`, modo `on`). Sin P ni L; NO es `pending`.
+  held
 }
 
 // Clase E. Por qué corrió un cálculo del precio del día (§DYN.5.3). `review_open` v1.114 (§DYN.5.9).
@@ -4044,8 +4046,38 @@ enum ListingPriceRunTrigger {
   bootstrap
   missing_row
   review_open
-  // §PISO-COSTO F0b: cambió el costo de las piezas de un SKU (captura `PATCH /admin/inventory/:itemId/cost`). Sin efecto de precio hasta F1.
+  // §PISO-COSTO F0b: cambió el costo de las piezas de un SKU (captura `PATCH /admin/inventory/:itemId/cost`). Desde F1 reevalúa el freno del SKU.
   cost_change
+}
+
+// §PISO-COSTO F1 (API_CONTRACT_PISO_COSTO §2). Sin fila = normal.
+enum CostFloorStatus {
+  blocked
+  released
+}
+
+// Un SKU frenado/liberado por costo. `skuKey` = `cardId|raw|finish|language|cardProductId` (`costSkuKeyOf`). Las cifras son
+// una foto de la última evaluación (`evaluatedAt`); el estado y `minPriceCents` son los que gobiernan. Dinero: centavos enteros.
+model CostFloorSku {
+  skuKey               String          @id
+  status               CostFloorStatus
+  avgCostNetCents      Int
+  minCostCents         Int
+  maxCostCents         Int
+  zeroCostPieces       Int             @default(0)
+  marketPriceCents     Int
+  marketNetCents       Int
+  estLossPerPieceCents Int
+  piecesCount          Int
+  minPriceCents        Int? // solo `released`: P final con IVA
+  belowCost            Boolean         @default(false)
+  blockedSince         DateTime
+  releasedBy           String?
+  releasedAt           DateTime?
+  evaluatedAt          DateTime
+  lastStockAt          DateTime
+
+  @@index([status])
 }
 
 // Clase E.

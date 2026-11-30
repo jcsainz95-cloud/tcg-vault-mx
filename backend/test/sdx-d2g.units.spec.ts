@@ -65,8 +65,8 @@ describe('PS-165 — `OWNER_ONLY_SETTING_KEYS` ⊇ los diales de §Z', () => {
     expect(keys).toHaveLength(11);
     expect(keys).toEqual(expect.arrayContaining(['operator_label_cap_24h_cents', 'skydropx_low_balance_cents', 'spend_alerts_disabled']));
   });
-  it('las 11 + `shipping_label_purchase` = 12 en la constante; y todo `spend_alert*` del código está dentro', () => {
-    expect(OWNER_ONLY_SETTING_KEYS).toHaveLength(12);
+  it('las 11 + `shipping_label_purchase` + los 5 diales del freno por costo (§PISO-COSTO §4) = 17 en la constante; y todo `spend_alert*` del código está dentro', () => {
+    expect(OWNER_ONLY_SETTING_KEYS).toHaveLength(17);
     expect(ownerOnlyProblems(OWNER_ONLY_SETTING_KEYS, Object.values(SettingKey), contractOwnerDials())).toEqual([]);
   });
   it('CANARIO: un dial `spend_alert_nuevo` fuera de la constante ⇒ rojo; quitar `shipping_label_purchase` ⇒ rojo', () => {
@@ -79,6 +79,11 @@ describe('PS-165 — `OWNER_ONLY_SETTING_KEYS` ⊇ los diales de §Z', () => {
     const dto = Object.keys(SETTING_DTO_MAP).filter(ownerOnlyDtoKey).sort();
     expect(dto).toEqual(
       [
+        'costFloorIncludeFixed',
+        'costFloorMarginBps',
+        'costFloorMinCostCents',
+        'costFloorMode',
+        'costFloorSuggestMarginBps',
         'operatorLabelCap24hCents',
         'shippingLabelPurchase',
         'shippingLabelReissueMaxPerShipment',

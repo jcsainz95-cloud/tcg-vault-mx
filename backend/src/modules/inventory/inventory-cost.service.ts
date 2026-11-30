@@ -15,11 +15,11 @@ import { SettingsService } from '../settings/settings.service';
 import { AuditService } from '../audit/audit.service';
 import { ListingPriceService } from '../pricing/listing-price.service';
 import { BusinessException } from '../../common/business.exception';
-import { taxBaseCentsOf } from '../../common/money';
-import { UNKNOWN_COST_WHERE } from './cost-capture';
+import { costIvaCentsOf, UNKNOWN_COST_WHERE } from './cost-capture';
 import { SetItemCostDto } from './dto/inventory-cost.dto';
 
 export const MISSING_COST_PAGE_SIZE = 50;
+export const MISSING_COST_MAX_PAGE = 100_000;
 
 export interface MissingCostItemDTO {
   itemId: string;
@@ -53,7 +53,11 @@ export class InventoryCostService {
   ) {}
 
   async listMissingCost(page: number): Promise<{ items: MissingCostItemDTO[]; total: number }> {
-    const safePage = Number.isInteger(page) && page >= 1 ? page : 1;
+    // `page` acotado: `1e20` es «entero» para JS y reventaba el `skip` de la BD con un 500.
+    if (!Number.isInteger(page) || page < 1 || page > MISSING_COST_MAX_PAGE) {
+      throw BusinessException.validation('VALIDATION_ERROR', `page must be an integer in [1, ${MISSING_COST_MAX_PAGE}]`, { field: 'page' });
+    }
+    const safePage = page;
     const [rows, total] = await Promise.all([
       this.prisma.inventoryItem.findMany({
         where: UNKNOWN_COST_WHERE,
@@ -99,6 +103,13 @@ export class InventoryCostService {
         orderBy: { createdAt: 'asc' },
       });
       if (prior) {
+        // PC-2: la MISMA llave con OTRO cuerpo no es una réplica: 409 (nunca devolver el resultado de otra petición).
+        const sent = prior.after as unknown as { costCents: number; ivaCents: number; costExplicit: boolean };
+        const sameBody =
+          sent.costCents === dto.costCents &&
+          (dto.ivaCents == null || sent.ivaCents === dto.ivaCents) &&
+          (dto.costCents > 0 || sent.costExplicit === (dto.explicitZero === true));
+        if (!sameBody) throw BusinessException.conflict('CONFLICT', 'The idempotencyKey was already used with a different body');
         // La bitácora es JSONB (reordena las llaves): se reconstruye con el orden canónico del DTO ⇒ réplica byte a byte igual al original.
         const r = (prior.after as unknown as { result: SetCostResultDTO }).result;
         const body: SetCostResultDTO = {
@@ -115,13 +126,13 @@ export class InventoryCostService {
       }
       // El MISMO neto que el alta: aportación = costo ya neto (IVA 0); compra firme/buylist = bruto − base gravable al `iva_pct` vigente,
       // o el crédito que tecleó el operador (acotado al bruto). ⛔ Nada se deriva al leer (IVA-5): se congela aquí.
-      const ivaCents =
-        item.acquisitionType === 'aportacion_en_especie'
-          ? 0
-          : (dto.ivaCents ?? dto.costCents - taxBaseCentsOf(dto.costCents, ivaRatePct));
-      if (ivaCents < 0 || ivaCents > dto.costCents) {
-        throw BusinessException.validation('VALIDATION_ERROR', 'ivaCents must be between 0 and costCents', { field: 'ivaCents' });
-      }
+      const ivaCents = costIvaCentsOf({
+        costCents: dto.costCents,
+        ivaCents: dto.ivaCents,
+        acquisitionType: item.acquisitionType,
+        ivaRatePct,
+        explicitZero: dto.explicitZero,
+      });
       const costExplicit = dto.costCents > 0 || dto.explicitZero === true;
       const previous = { costCents: item.acquisitionCostCents, ivaCents: item.acquisitionCostIvaCents, costExplicit: item.costExplicit };
       // Escritura condicionada: solo si la pieza sigue siendo de plataforma y en un estado editable.

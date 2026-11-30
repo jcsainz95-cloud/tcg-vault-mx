@@ -15,7 +15,7 @@
  * ⛔ Las corridas AUTOMÁTICAS de `price-ingest` no disparan nada aquí (el dueño pidió «una vez al día», §X.1 / DYN-B18).
  */
 import { createHash } from 'crypto';
-import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
 import { ListingPrice, ListingPriceRunTrigger, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
@@ -40,6 +40,9 @@ import {
   SaleDecisionService,
   SaleItem,
 } from './sale-decision.service';
+import { applyCostFloor, COST_FLOOR_OFF, CostFloorContext, CostFloorHeldException, isCostFloorHeld, isMarketDecision, skuKeyOfItem } from './cost-floor';
+import { CostFloorService } from './cost-floor.service';
+import { registerStockChangeSink } from './stock-change';
 
 /** Candado consultivo de las escrituras de `ListingPrice` (una transacción de lote a la vez entre instancias). */
 export const LISTING_PRICE_LOCK_KEY = 91_130_102;
@@ -71,7 +74,7 @@ const SCOPE_STATUSES = ['listed', 'in_stock'] as const;
  * que `P`: el de la fila si la hay, el del lote en vivo si no. Ya trae el gate del sellado; las proyecciones públicas (sin
  * `source`, el `iff` de D2, §MIV.2) van encima, en el lector.
  */
-export type PieceSale = ({ kind: 'priced'; decision: SaleDecision; from: 'row' | 'live' } | { kind: 'pending' }) & {
+export type PieceSale = ({ kind: 'priced'; decision: SaleDecision; from: 'row' | 'live' } | { kind: 'pending' } | { kind: 'held' }) & {
   reference: PriceInfo;
 };
 /** La variante de un disparador `manual_price` (§DYN.5.3): la clave de la referencia o del override que se escribió. */
@@ -91,6 +94,8 @@ export interface ListingPriceRunResult {
   pendingCount: number;
   /** Piezas del alcance que `FOR KEY SHARE SKIP LOCKED` saltó (conservan su fila; las recoge el siguiente cálculo). */
   skippedCount: number;
+  /** §PISO-COSTO F1: piezas que el freno dejó `held` en esta corrida (0 con `mode ≠ on`). */
+  heldCount?: number;
 }
 
 export interface ListingPricesHealth {
@@ -171,11 +176,35 @@ export async function liveSalesFor(
     try {
       out.set(item.id, { kind: 'priced', decision: await decider.decide(item, dials, batch), from: 'live', reference });
     } catch (e) {
+      // §PISO-COSTO F1: `held` ≠ `pending` (nunca «precio pendiente»): fuera de oferta, sin motivo.
+      if (isCostFloorHeld(e)) {
+        out.set(item.id, { kind: 'held', reference });
+        continue;
+      }
       if (!isPricePending(e)) throw e;
       out.set(item.id, { kind: 'pending', reference });
     }
   }
   return out;
+}
+
+/**
+ * §PISO-COSTO F1 — el efecto del freno sobre una venta ya decidida (fila o crudo): `held` si el SKU está frenado, `max(P, mínimo)` si está
+ * liberado. Con `mode ≠ on` es la identidad. La MISMA `applyCostFloor` que corre `decide`.
+ */
+export function applyCostFloorToSale(s: PieceSale, item: SaleItem, ctx: CostFloorContext, dials: IvaDials): PieceSale {
+  if (s.kind !== 'priced' || ctx.mode !== 'on') return s;
+  try {
+    return { ...s, decision: applyCostFloor(s.decision, item, ctx, dials) };
+  } catch (e) {
+    if (isCostFloorHeld(e)) return { kind: 'held', reference: s.reference };
+    throw e;
+  }
+}
+
+/** El contexto del freno de estas piezas; un decisor sin la capacidad (dobles unitarios) ⇒ apagado. Función suelta: los unitarios prestan los métodos con `.call`. */
+async function costFloorCtxOf(decider: SaleDecisionService | undefined, items: readonly SaleItem[]): Promise<CostFloorContext> {
+  return decider?.costFloorContextFor ? decider.costFloorContextFor(items) : COST_FLOOR_OFF;
 }
 
 /** D9-7: a cuántos `partial` consecutivos de `formulaTick` se alerta. */
@@ -195,6 +224,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     private readonly prisma: PrismaService,
     private readonly decider: SaleDecisionService,
     private readonly settings: SettingsService,
+    // §PISO-COSTO F1: ausente en los dobles unitarios ⇒ sin freno.
+    @Optional() private readonly costFloor?: CostFloorService,
   ) {}
 
   // ───────────────────────────────────────────── disparadores ─────────────────────────────────────────────
@@ -203,6 +234,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   async onApplicationBootstrap(): Promise<void> {
     // Toda escritura de una clave que mueve el precio dispara `dial_change` (§DYN.5.3/.4), venga por la puerta que venga.
     this.settings.onKeysWritten((keys) => this.onSettingsWritten(keys));
+    registerStockChangeSink((ids) => this.enqueueSkuOfItems(ids));
     if (isSchedulerDisabled()) return;
     try {
       const done = await this.prisma.listingPriceRun.findFirst({ where: { trigger: 'bootstrap', status: 'ok' }, select: { id: true } });
@@ -216,6 +248,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
 
   /** Al cerrar: deja terminar lo que corre (una corrida a medias no deja filas incoherentes, pero sí ruido) y no lanza más. */
   async onModuleDestroy(): Promise<void> {
+    registerStockChangeSink(null);
     this.queued.clear();
     this.destroyed = true;
     let timer: NodeJS.Timeout | undefined;
@@ -257,6 +290,66 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
         void this.enqueue(trigger, rows.map((r) => r.id));
       })
       .catch((e: Error) => this.logger.error(`listing-price ${trigger}: no se pudo leer el alcance: ${e.message}`));
+    return this.chain;
+  }
+
+  /**
+   * ⭐ §PISO-COSTO F1 (A1) — evalúa el SKU de estas piezas AHORA, en línea y sin pasar por la cola de corridas (no espera a una `daily` en curso):
+   * `Pm` por el cuerpo único SIN freno y la transición de `CostFloorService`. `publish` lo llama ANTES de dejar la pieza `listed`, así nunca hay
+   * una ventana a mercado. `off` o sin servicio ⇒ nada. Un fallo no impide publicar (la decisión en vivo y la corrida siguen siendo la red).
+   */
+  async evaluateCostFloorFor(items: readonly SaleItem[]): Promise<void> {
+    if (!this.costFloor) return;
+    try {
+      const cfg = await this.costFloor.config();
+      if (cfg.mode === 'off') return;
+      const dials = await this.settings.getIvaDials();
+      const raw = await liveSalesFor(this.decider, items, dials, { ...(await this.decider.loadBatch([...items])), costFloor: COST_FLOOR_OFF });
+      const markets = new Map<string, number | null>();
+      for (const item of items) {
+        const key = skuKeyOfItem(item);
+        if (key == null) continue;
+        const sale = raw.get(item.id);
+        const pm = sale?.kind === 'priced' && isMarketDecision(sale.decision) ? sale.decision.unitPriceCents : null;
+        const prev = markets.get(key);
+        markets.set(key, pm == null ? (prev ?? null) : prev == null ? pm : Math.min(prev, pm));
+      }
+      await this.costFloor.evaluateSkus(markets, cfg);
+    } catch (e) {
+      this.logger.error(`cost-floor: evaluación en línea falló: ${(e as Error).message}`);
+    }
+  }
+
+  /**
+   * §PISO-COSTO F1 (§3, PC-12) — `cost_change` de los SKU de estas piezas (entraron o salieron de las existencias): se reevalúan las piezas
+   * restantes de CADA SKU afectado y SOLO esos. Nunca lanza.
+   */
+  enqueueSkuOfItems(itemIds: readonly string[]): Promise<unknown> {
+    this.chain = this.chain
+      .then(async () => {
+        if (itemIds.length === 0) return;
+        const rows = await this.prisma.inventoryItem.findMany({
+          where: { id: { in: [...itemIds] }, productType: 'raw' },
+          select: { cardId: true, finish: true, language: true, cardProductId: true },
+        });
+        const seen = new Set<string>();
+        const sku = rows.filter((r) => {
+          const k = `${r.cardId}|${r.finish}|${r.language}|${r.cardProductId ?? ''}`;
+          return seen.has(k) ? false : (seen.add(k), true);
+        });
+        if (sku.length === 0) return;
+        const pieces = await this.prisma.inventoryItem.findMany({
+          where: {
+            ownerType: 'platform',
+            productType: 'raw',
+            status: { in: [...SCOPE_STATUSES] },
+            OR: sku.map((r) => ({ cardId: r.cardId, finish: r.finish, language: r.language, cardProductId: r.cardProductId })),
+          },
+          select: { id: true },
+        });
+        void this.enqueue('cost_change', pieces.map((p) => p.id));
+      })
+      .catch((e: Error) => this.logger.error(`listing-price cost_change: no se pudo leer el alcance: ${e.message}`));
     return this.chain;
   }
 
@@ -337,9 +430,12 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     });
     let priced = 0;
     let pending = 0;
+    let heldN = 0;
     let skipped = 0;
     let scope = 0;
     try {
+      // §PISO-COSTO F1: los diales del freno, UNA lectura por corrida (`off` ⇒ ni se evalúa ni se aplica nada).
+      const cfCfg = this.costFloor ? await this.costFloor.config() : null;
       // Los dos diales que derivan `P`, UNA lectura por corrida (⛔ nunca por pieza: dos piezas con posiciones distintas del
       // dial darían precios que no corresponden a ninguna posición).
       const dials = await this.settings.getIvaDials();
@@ -359,7 +455,25 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       for (let i = 0; i < items.length; i += LISTING_PRICE_BATCH_SIZE) {
         const chunk = items.slice(i, i + LISTING_PRICE_BATCH_SIZE);
         const batch = await this.decider.loadBatch(chunk);
-        const sales = await liveSalesFor(this.decider, chunk, dials, batch);
+        // ⭐ §PISO-COSTO F1: primero el precio CRUDO (sin freno) para medir `Pm`; luego se evalúa el SKU y se aplica el MISMO efecto que `decide`.
+        let sales = await liveSalesFor(this.decider, chunk, dials, { ...batch, costFloor: COST_FLOOR_OFF });
+        let cfCtx: CostFloorContext = COST_FLOOR_OFF;
+        if (this.costFloor && cfCfg && cfCfg.mode !== 'off') {
+          const markets = new Map<string, number | null>();
+          for (const item of chunk) {
+            const key = skuKeyOfItem(item);
+            if (key == null) continue;
+            const sale = sales.get(item.id);
+            const pm = sale?.kind === 'priced' && isMarketDecision(sale.decision) ? sale.decision.unitPriceCents : null;
+            const prev = markets.get(key);
+            // `Pm` = P normal con mercado; si las piezas del SKU difieren (no debería), el MENOR (lado conservador del freno).
+            markets.set(key, pm == null ? (prev ?? null) : prev == null ? pm : Math.min(prev, pm));
+          }
+          await this.costFloor.evaluateSkus(markets, cfCfg);
+          cfCtx = await this.costFloor.contextFor([...markets.keys()]);
+          const byId = new Map(chunk.map((c) => [c.id, c]));
+          sales = new Map([...sales].map(([id, sv]) => [id, applyCostFloorToSale(sv, byId.get(id)!, cfCtx, dials)]));
+        }
         await this.prisma.$transaction(
           async (tx) => {
             await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LISTING_PRICE_LOCK_KEY})`;
@@ -380,7 +494,11 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
                 continue;
               }
               const s = sales.get(item.id)!;
+              // A5: una pieza APARTADA bajo un SKU frenado/liberado no se reescribe (se paga al precio congelado en su reserva).
+              const sk = skuKeyOfItem(item);
+              if (item.status === 'reserved' && cfCtx.mode === 'on' && sk != null && cfCtx.skus.has(sk)) continue;
               if (s.kind === 'priced') priced += 1;
+              else if (s.kind === 'held') heldN += 1;
               else pending += 1;
               const version = this.decider.versionOf(item, batch);
               await this.writeRow(tx, item, s, this.decider.exhibitedReferenceOf(item, batch), dials, run.id, startedAt, version);
@@ -412,7 +530,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       this.logger.log(
         `listing-price ${trigger}: ${scope} piezas (${priced} priced, ${pending} pending, ${skipped} saltadas por SKIP LOCKED), día ${businessDate}.`,
       );
-      return { runId: run.id, trigger, status: 'ok', scopeItemCount: scope, pricedCount: priced, pendingCount: pending, skippedCount: skipped };
+      return { runId: run.id, trigger, status: 'ok', scopeItemCount: scope, pricedCount: priced, pendingCount: pending, skippedCount: skipped, heldCount: heldN };
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       this.logger.error(
@@ -446,11 +564,12 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   ): Promise<void> {
     const vk = listingPriceVariantKey(item, this.decider.gradeKeyOf(item), version);
     const d = s.kind === 'priced' ? s.decision : null;
+    const rowStatus = s.kind === 'priced' ? 'priced' : s.kind === 'held' ? 'held' : 'pending';
     await tx.$executeRaw`
       INSERT INTO "ListingPrice" ("inventoryItemId", "variantKey", "runId", "status", "unitPriceCents", "listPriceCents",
         "fixedDisplayCents", "priceBasis", "marketMxnCents", "ivaRatePct", "ivaTransferPct", "referenceMxnCents",
         "referenceCapturedDate", "computedAt")
-      VALUES (${item.id}, ${vk}, ${runId}, ${d ? 'priced' : 'pending'}::"ListingPriceStatus", ${d?.unitPriceCents ?? null}::int,
+      VALUES (${item.id}, ${vk}, ${runId}, ${rowStatus}::"ListingPriceStatus", ${d?.unitPriceCents ?? null}::int,
         ${d?.listPriceCents ?? null}::int, ${d?.fixedDisplayCents ?? null}::int, ${d?.priceBasis ?? null}::"PriceBasis",
         ${d?.marketMxnCents ?? null}::int, ${dials.ivaRatePct}::int, ${dials.ivaTransferPct}::int, ${ref.referenceMxnCents}::int,
         ${ref.capturedDate}::date, ${computedAt})
@@ -483,11 +602,23 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
    * el `PATCH`: no cubre la corrida en vuelo y obliga a cada escritor a acordarse.
    * Lecturas: las filas (1) y, solo si alguna pieza CON fila trae `cardProductId`, los productos de liga (≤ 1, `stampsOf`).
    */
-  async currentRowsFor(items: readonly SaleItem[]): Promise<Map<string, ListingPrice>> {
+  async currentRowsFor(items: readonly SaleItem[], ctx?: CostFloorContext): Promise<Map<string, ListingPrice>> {
     // §D9 8.2 (c): mientras la versión de la fórmula difiera NINGUNA fila vieja se exhibe ni se cobra: todo se calcula en vivo.
     if (await this.isFormulaStale()) return new Map();
     const rows = await this.rowsFor(items.map((i) => i.id));
     if (rows.size === 0) return rows;
+    // §PISO-COSTO F1 (PC-23): con el freno apagado (`off`/`shadow`) una fila `held`, o la de un SKU liberado (puede traer su mínimo), ya no
+    // vale: se precia en vivo en la MISMA petición, sin esperar la corrida.
+    const cf = ctx ?? (await costFloorCtxOf(this?.decider, items));
+    if (cf.mode !== 'on') {
+      for (const item of items) {
+        const r = rows.get(item.id);
+        if (!r) continue;
+        const k = skuKeyOfItem(item);
+        if (r.status === 'held' || (k != null && cf.skus.get(k)?.status === 'released')) rows.delete(item.id);
+      }
+      if (rows.size === 0) return rows;
+    }
     const withRow = items.filter((i) => rows.has(i.id));
     const stamps = await this.decider.stampsOf(withRow);
     const out = new Map<string, ListingPrice>();
@@ -517,14 +648,17 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
    */
   async salesFor(items: readonly SaleItem[], dials: IvaDials): Promise<Map<string, PieceSale>> {
     // 💰 v1.116.5: solo la fila VIGENTE (una de otra versión o grado = sin fila ⇒ vivo + `missing_row`).
-    const rows = await this.currentRowsFor(items);
+    const cf = await costFloorCtxOf(this?.decider, items);
+    const rows = await this.currentRowsFor(items, cf);
     const out = new Map<string, PieceSale>();
     const missing: SaleItem[] = [];
     for (const item of items) {
       const row = rows.get(item.id);
       if (!row) missing.push(item);
       else if (row.status === 'pending') out.set(item.id, { kind: 'pending', reference: referenceOfRow(row) });
-      else out.set(item.id, { kind: 'priced', decision: decisionOfRow(row, item), from: 'row', reference: referenceOfRow(row) });
+      else if (row.status === 'held') out.set(item.id, { kind: 'held', reference: referenceOfRow(row) });
+      // La fila también pasa por el freno: una fila vieja (de antes de que el SKU se frenara) JAMÁS se ofrece a mercado (PC-6b).
+      else out.set(item.id, applyCostFloorToSale({ kind: 'priced', decision: decisionOfRow(row, item), from: 'row', reference: referenceOfRow(row) }, item, cf, dials));
     }
     if (missing.length > 0) {
       // Las entradas del cuerpo, izadas SOLO para las piezas sin fila (con fila no se lee curva, política ni override).
@@ -546,7 +680,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
    */
   async chargeDecisionsFor(items: readonly SaleItem[], dials: IvaDials): Promise<SaleDecision[]> {
     // 💰 v1.116.5: la MISMA fila vigente que exhibe `salesFor` (exhibido = cobrado). ⛔ `rowsFor` aquí cobraría la de otra versión.
-    const rows = await this.currentRowsFor(items);
+    const cf = await costFloorCtxOf(this?.decider, items);
+    const rows = await this.currentRowsFor(items, cf);
     const out: SaleDecision[] = [];
     const missing: string[] = [];
     // 💰 v1.116⟨ids⟩ (§IDS.5): el `422 PRICE_PENDING` de hoy + `details.items: [{ inventoryItemId, version }]` (aditivo: nombra
@@ -565,8 +700,10 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     for (const item of items) {
       const row = rows.get(item.id);
       if (row?.status === 'pending') throw await pendingFor(item);
+      // §PISO-COSTO F1: `held` ⇒ «pieza no disponible» (no `PRICE_PENDING`): la línea no se cobra.
+      if (row?.status === 'held') throw new CostFloorHeldException(skuKeyOfItem(item) ?? item.id);
       if (row) {
-        out.push(decisionOfRow(row, item));
+        out.push(applyCostFloor(decisionOfRow(row, item), item, cf, dials));
       } else {
         try {
           out.push(await this.decider.decide(item, dials));
@@ -698,6 +835,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     // §DYN.5.10 — una vez por día de portada, tras su `daily` ok: la poda de corridas viejas sin fila. Su fallo no tumba el tic.
     if (res.status === 'ok') void this.formulaTick();
     if (res.status === 'ok') await this.pruneRuns().catch((e: Error) => this.logger.error(`listing-price: poda falló: ${e.message}`));
+    // §PISO-COSTO F1: purga de mínimos liberados sin existencias hace 90 días (una vez por día de portada; su fallo no tumba el tic).
+    if (res.status === 'ok') await this.costFloor?.purgeExpired().catch((e: Error) => this.logger.error(`cost-floor: purga falló: ${e.message}`));
     return { status: res.status === 'ok' ? 'ran' : 'failed', businessDate: day };
   }
 
