@@ -284,7 +284,7 @@ function Detail({
         {/* §23.2b: en el portal el recorrido es SIEMPRE vertical, con fecha y hora — el vendedor
             no lee un pipeline, lee el historial de su venta. */}
         <PipelineStepper
-          steps={steps}
+          steps={data.deliveryMode === 'in_person' ? steps.filter((s) => s.key !== 'en_transito') : steps}
           current={data.status}
           errored={data.isTerminal && data.status !== 'pagada'}
           orientation="vertical"
@@ -445,7 +445,7 @@ function Detail({
                   antes de la oferta no existe tarifa congelada, así que cualquier cifra aquí
                   sería la del dial de hoy. Antes de la oferta, la frase; desde la oferta, los
                   tres montos. */}
-              <BuylistShippingNote className="mt-4 max-w-[62ch]" />
+              {data.deliveryMode !== 'in_person' && <BuylistShippingNote className="mt-4 max-w-[62ch]" />}
             </>
           )}
           <ClosedNotice data={data} />

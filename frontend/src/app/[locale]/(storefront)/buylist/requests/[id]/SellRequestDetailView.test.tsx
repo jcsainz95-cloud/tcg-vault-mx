@@ -141,6 +141,19 @@ describe('Portal del vendedor — LA OFERTA (§23.5)', () => {
     expect(screen.getByTestId('offer-net')).toHaveTextContent('MX$1,020.00');
   });
 
+  it('entrega en persona con la oferta aún sin mostrar: sin nota de guía y sin paso «En tránsito»', async () => {
+    asSeller();
+    vi.spyOn(api, 'getSellRequest').mockResolvedValue({
+      ...detail({ status: 'cotizada', offer: null }),
+      deliveryMode: 'in_person',
+    } as SellRequestDetailDTO);
+    renderWithProviders(<SellRequestDetailView sellRequestId="sr-1" />);
+
+    await screen.findByText('Todavía no mandes nada');
+    expect(screen.queryByTestId('buylist-shipping-note')).toBeNull();
+    expect(screen.queryByText('En tránsito')).toBeNull();
+  });
+
   it('la condición NM va pegada al monto de CADA línea comprada, verbatim del servidor', async () => {
     asSeller();
     vi.spyOn(api, 'getSellRequest').mockResolvedValue(detail());

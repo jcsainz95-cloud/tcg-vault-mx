@@ -1370,7 +1370,7 @@ export function M5View() {
                     {tDesk('cancelOffer.action')}
                   </Button>
                 )}
-                {/* §BUYLIST-PERSONA: el dueño marca/quita «Entrega en persona» (ofertada o aceptada; el servidor manda con su 409/403). */}
+                {/* §BUYLIST-PERSONA: el dueño marca/quita «Entrega en persona» (ofertada, pending_authorization o aceptada; el servidor manda con su 409/403). */}
                 <InPersonControl req={req} onDone={(text) => setPageNotice(text)} />
                 {/* En persona y aceptada: la recepción pide «INE cotejada» (no hay `en_transito`: sin guía ni «ya lo mandé»). */}
                 {req.status === 'aceptada' && req.deliveryMode === 'in_person' && (
