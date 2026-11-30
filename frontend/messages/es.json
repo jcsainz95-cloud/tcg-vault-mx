@@ -6800,6 +6800,7 @@
           "spendAlertCancelRefundDays": "el aviso de reembolso de cancelación",
           "spendAlertLabelNotShippedDays": "el aviso de guía que no sale",
           "shippingLabelPurchase": "quién puede comprar guías",
+          "buylistPersonaDeadlineDays": "el plazo de entrega en persona",
           "other": "un ajuste del dueño"
         }
       },
@@ -6811,7 +6812,8 @@
           "amounts": "Montos (MX$)",
           "alerts": "Alertas y sugerencias",
           "buylistGuideClose": "Cierre sin guía (días naturales)",
-          "buylistGuideCloseNote": "Cuentan sábados y domingos. A diferencia del resto del grupo, aplican también a las solicitudes en curso: se leen cada día."
+          "buylistGuideCloseNote": "Cuentan sábados y domingos. A diferencia del resto del grupo, aplican también a las solicitudes en curso: se leen cada día.",
+          "inPerson": "Entrega en persona (días naturales)"
         },
         "labels": {
           "buylistOfferIssueDeadlineBusinessDays": "Plazo para mandar la oferta",
@@ -6825,7 +6827,8 @@
           "buylistOfferReissueAlertCount": "Alerta por ofertas canceladas",
           "buylistVariantPositionCap": "Tope de copias por variante (sugerencia)",
           "buylistGuideCloseCalendarDays": "Cierre de una aceptada sin guía",
-          "buylistGuideWarnDaysBeforeClose": "Aviso antes del cierre sin guía"
+          "buylistGuideWarnDaysBeforeClose": "Aviso antes del cierre sin guía",
+          "buylistPersonaDeadlineDays": "Plazo para entregar en persona"
         },
         "help": {
           "buylistOfferIssueDeadlineBusinessDays": "Días hábiles que tenemos para ofertar. Si se vencen, la solicitud se cierra y el vendedor recibe el correo de «no procederemos».",
@@ -6839,7 +6842,8 @@
           "buylistOfferReissueAlertCount": "A partir de cuántas cancelaciones de una oferta ya enviada se marca la solicitud en alerta. No bloquea ni sale en correos.",
           "buylistVariantPositionCap": "Con esta cantidad, la mesa sugiere «no comprar» en cartas sin bounty. Nunca bloquea.",
           "buylistGuideCloseCalendarDays": "Días naturales desde que el vendedor aceptó (o desde que se canceló su guía para cambiarla). Si para entonces no tiene guía, se cierra sola y le llega el correo de «no continuamos». No cuenta en su contra.",
-          "buylistGuideWarnDaysBeforeClose": "Cuántos días naturales antes del cierre se marca la solicitud y te llega un correo. 0 = sin aviso. Si pones tantos días como el cierre o más, el aviso sale al día siguiente de aceptar."
+          "buylistGuideWarnDaysBeforeClose": "Cuántos días naturales antes del cierre se marca la solicitud y te llega un correo. 0 = sin aviso. Si pones tantos días como el cierre o más, el aviso sale al día siguiente de aceptar.",
+          "buylistPersonaDeadlineDays": "Días naturales que tiene el vendedor, desde que acepta, para llegar con sus cartas a la tienda. Solo lo cambia el dueño."
         },
         "rule": {
           "buylistOfferIssueDeadlineBusinessDays": "Número entero, 1 o más.",
@@ -6853,7 +6857,8 @@
           "buylistOfferReissueAlertCount": "Número entero, 1 o más.",
           "buylistVariantPositionCap": "Número entero, 1 o más.",
           "buylistGuideCloseCalendarDays": "Número entero, de 1 a 60.",
-          "buylistGuideWarnDaysBeforeClose": "Número entero, de 0 a 30."
+          "buylistGuideWarnDaysBeforeClose": "Número entero, de 0 a 30.",
+          "buylistPersonaDeadlineDays": "Número entero, de 3 a 30."
         },
         "checkFields": "Revisa los campos marcados. No se guardó nada.",
         "cross": "La guía que se descuenta ({fee}) más el mínimo que recibe el vendedor ({net}) no puede pasar del mínimo para cotizar ({min}). No se guardó nada.",

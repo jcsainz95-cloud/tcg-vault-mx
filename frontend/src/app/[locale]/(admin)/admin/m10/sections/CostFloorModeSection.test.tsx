@@ -10,8 +10,9 @@ import { CostFloorModeSection } from './CostFloorModeSection';
 
 /** PC-38 · interruptor del freno por costo en M10: 3 estados, confirmación con `/count`, aviso al salir de `on`, solo super_admin. */
 
-const role = vi.hoisted(() => ({ isSuperAdmin: true }));
-vi.mock('@/lib/role', () => ({ useRole: () => ({ isSuperAdmin: role.isSuperAdmin, role: role.isSuperAdmin ? 'super_admin' : 'vault_operator' }) }));
+const role = vi.hoisted(() => ({ isOwner: true, role: 'super_admin' }));
+vi.mock('@/lib/role', () => ({ useRole: () => ({ isSuperAdmin: role.role === 'super_admin', role: role.role }) }));
+vi.mock('../../_owner/useIsOwner', () => ({ useIsOwner: () => ({ isOwner: role.isOwner, known: true, userId: 'u1' }) }));
 const count = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/api/cost-floor', async (orig) => ({ ...(await orig<typeof import('@/lib/api/cost-floor')>()), getCostFloorCount: count }));
 
@@ -21,7 +22,8 @@ const c = (over = {}) => ({ mode: 'shadow', blocked: 0, released: 0, blockedPiec
 beforeEach(() => {
   vi.restoreAllMocks();
   count.mockReset();
-  role.isSuperAdmin = true;
+  role.isOwner = true;
+  role.role = 'super_admin';
 });
 
 describe('PC-38 · interruptor del freno por costo', () => {
@@ -92,7 +94,7 @@ describe('PC-38 · interruptor del freno por costo', () => {
     await waitFor(() => expect(put).toHaveBeenCalledWith({ costFloorMode: 'shadow' }));
   });
 
-  it('un 403 del servidor se muestra y no se pinta nada si no eres super_admin', async () => {
+  it('un 403 del servidor se muestra y no se pinta nada si eres super_admin pero no el dueño', async () => {
     count.mockResolvedValue(c());
     vi.spyOn(api, 'updateSettings').mockRejectedValue(new ApiClientError(403, { code: 'OWNER_ONLY_SETTING', message: 'owner only' }));
     const { unmount } = renderWithProviders(<CostFloorModeSection />, 'es');
@@ -101,7 +103,7 @@ describe('PC-38 · interruptor del freno por costo', () => {
     fireEvent.click(screen.getByTestId('cost-floor-mode-save'));
     await screen.findByRole('alert');
     unmount();
-    role.isSuperAdmin = false;
+    role.isOwner = false; // super_admin que no es la cuenta del dueño
     const { container } = renderWithProviders(<CostFloorModeSection />, 'es');
     expect(container.querySelector('[data-testid="cost-floor-mode-section"]')).toBeNull();
     expect(count).toHaveBeenCalledTimes(1);

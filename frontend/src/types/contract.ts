@@ -7039,6 +7039,8 @@ export interface SettingsDTO {
   buylistGuideCloseCalendarDays?: number;
   /** 💰 rev BSD-1 (§BSD.9): días naturales antes del cierre para AG-23 y `guideDueSoon` (0..30, default 2; 0 = sin aviso). */
   buylistGuideWarnDaysBeforeClose?: number;
+  /** §BUYLIST-PERSONA criterio 12: días naturales para entregar en persona (3..30, default 7). Dial del DUEÑO (403 OWNER_ONLY_SETTING). */
+  buylistPersonaDeadlineDays?: number;
   /**
    * 💰 §AC.11 (aditivos): diales `energy_bundle_price_cents` (1..100_000, default 2000) y
    * `accessory_suggestion_count` (0..6, default 3). El nombre camelCase sigue la convención de `SETTING_DTO_MAP`
@@ -7181,6 +7183,7 @@ export const OWNER_ONLY_SETTING_DTO_KEYS = [
   'spendAlertLabelNotShippedDays',
   'shippingLabelPurchase',
   'costFloorMode',
+  'buylistPersonaDeadlineDays',
 ] as const satisfies readonly (keyof SettingsDTO)[];
 export type OwnerOnlySettingKey = (typeof OWNER_ONLY_SETTING_DTO_KEYS)[number];
 /** `403 OWNER_ONLY_SETTING {keys}` (§19.30.2 (1)): nombres del DTO, ordenados. */

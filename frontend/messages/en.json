@@ -6800,6 +6800,7 @@
           "spendAlertCancelRefundDays": "the cancellation-refund alert",
           "spendAlertLabelNotShippedDays": "the unshipped-label alert",
           "shippingLabelPurchase": "who can buy labels",
+          "buylistPersonaDeadlineDays": "the in-person hand-over deadline",
           "other": "an owner setting"
         }
       },
@@ -6811,7 +6812,8 @@
           "amounts": "Amounts (MX$)",
           "alerts": "Alerts and suggestions",
           "buylistGuideClose": "Closing without a label (calendar days)",
-          "buylistGuideCloseNote": "Saturdays and Sundays count. Unlike the rest of the group, they also apply to requests in progress: they're read every day."
+          "buylistGuideCloseNote": "Saturdays and Sundays count. Unlike the rest of the group, they also apply to requests in progress: they're read every day.",
+          "inPerson": "In-person hand-over (calendar days)"
         },
         "labels": {
           "buylistOfferIssueDeadlineBusinessDays": "Deadline to send the offer",
@@ -6825,7 +6827,8 @@
           "buylistOfferReissueAlertCount": "Cancelled offers alert",
           "buylistVariantPositionCap": "Copies per variant cap (suggestion)",
           "buylistGuideCloseCalendarDays": "Closing an accepted request without a label",
-          "buylistGuideWarnDaysBeforeClose": "Alert before closing without a label"
+          "buylistGuideWarnDaysBeforeClose": "Alert before closing without a label",
+          "buylistPersonaDeadlineDays": "Deadline to hand over in person"
         },
         "help": {
           "buylistOfferIssueDeadlineBusinessDays": "Business days we have to make the offer. If they run out, the request closes and the seller gets the “we won't proceed” email.",
@@ -6839,7 +6842,8 @@
           "buylistOfferReissueAlertCount": "From how many cancellations of an already-sent offer the request is flagged. It doesn't block or show in emails.",
           "buylistVariantPositionCap": "At this quantity, the desk suggests “don't buy” for cards without a bounty. It never blocks.",
           "buylistGuideCloseCalendarDays": "Calendar days since the seller accepted (or since their label was cancelled to replace it). If it still has no label by then, it closes on its own and they get the “not continuing” email. It doesn't count against them.",
-          "buylistGuideWarnDaysBeforeClose": "How many calendar days before closing the request is flagged and you get an email. 0 = no alert. If you set as many days as the closing or more, the alert goes out the day after accepting."
+          "buylistGuideWarnDaysBeforeClose": "How many calendar days before closing the request is flagged and you get an email. 0 = no alert. If you set as many days as the closing or more, the alert goes out the day after accepting.",
+          "buylistPersonaDeadlineDays": "Calendar days the seller has, from accepting, to bring the cards to the store. Only the owner can change it."
         },
         "rule": {
           "buylistOfferIssueDeadlineBusinessDays": "Whole number, 1 or more.",
@@ -6853,7 +6857,8 @@
           "buylistOfferReissueAlertCount": "Whole number, 1 or more.",
           "buylistVariantPositionCap": "Whole number, 1 or more.",
           "buylistGuideCloseCalendarDays": "Whole number, 1 to 60.",
-          "buylistGuideWarnDaysBeforeClose": "Whole number, 0 to 30."
+          "buylistGuideWarnDaysBeforeClose": "Whole number, 0 to 30.",
+          "buylistPersonaDeadlineDays": "Whole number, 3 to 30."
         },
         "checkFields": "Check the marked fields. Nothing was saved.",
         "cross": "The label fee deducted ({fee}) plus the minimum the seller receives ({net}) can't exceed the minimum to quote ({min}). Nothing was saved.",

@@ -44,7 +44,7 @@ function hasLiveGuide(r: AdminBuylistDTO): boolean {
 
 /**
  * Botón «Entrega en persona» / «Quitar entrega en persona» con confirmación que dice qué cambia. El neto que se muestra
- * es el del servidor (`payout.grossCents`, ya con envío 0 tras marcar): ⛔ aquí no se resta ni se suma nada.
+ * es el del servidor (`offerNet.grossCents`: en `ofertada`/`aceptada` el servidor manda `payout: null`; con envío 0 tras marcar neto = bruto): ⛔ aquí no se resta ni se suma nada.
  */
 export function InPersonControl({ req, onDone }: { req: AdminBuylistDTO; onDone?: (text: string) => void }) {
   const t = useTranslations('admin.m5.persona');
@@ -65,7 +65,7 @@ export function InPersonControl({ req, onDone }: { req: AdminBuylistDTO; onDone?
   });
 
   if (!MARKABLE.has(req.status) || (!inPerson && !!req.sellerShippedDeclaredAt)) return null;
-  const gross = req.payout?.grossCents;
+  const gross = req.offerNet?.grossCents ?? req.payout?.grossCents;
 
   function close() {
     setOpen(false);

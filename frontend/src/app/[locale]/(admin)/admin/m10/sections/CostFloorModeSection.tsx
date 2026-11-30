@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { updateSettings } from '@/lib/api';
 import { COST_FLOOR_KEY, getCostFloorCount, type CostFloorCountDTO, type CostFloorMode } from '@/lib/api/cost-floor';
-import { useRole } from '@/lib/role';
+import { useIsOwner } from '../../_owner/useIsOwner';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -20,7 +20,7 @@ type Confirm =
   | { kind: 'disable'; target: CostFloorMode };
 
 /**
- * §PISO-COSTO PC-38 — el interruptor del freno por costo (`cost_floor_mode`), solo `super_admin`.
+ * §PISO-COSTO PC-38 — el interruptor del freno por costo (`cost_floor_mode`), solo la cuenta del dueño (`useIsOwner`; autoriza el servidor).
  * El modo vigente sale de `GET /admin/cost-floor/count`; se guarda con el `PUT /admin/settings` de siempre (`costFloorMode`).
  * ⛔ Cifras del servidor tal cual (el front no suma). `off ↔ shadow` guarda directo; a `on` pide confirmar con `/count`
  * leído al abrir (si falla no se puede confirmar; se reintenta al reabrir); salir de `on` avisa antes de guardar.
@@ -28,7 +28,7 @@ type Confirm =
 export function CostFloorModeSection() {
   const t = useTranslations('admin.m10.costFloorMode');
   const tc = useTranslations('common');
-  const { isSuperAdmin } = useRole();
+  const { isOwner } = useIsOwner();
   const qc = useQueryClient();
   const getError = useErrorMessage('operator');
   const [draft, setDraft] = useState<CostFloorMode | null>(null);
@@ -37,7 +37,7 @@ export function CostFloorModeSection() {
   const current = useQuery({
     queryKey: [...COST_FLOOR_KEY, 'count'],
     queryFn: () => getCostFloorCount(),
-    enabled: isSuperAdmin,
+    enabled: isOwner,
     retry: false,
   });
 
@@ -52,7 +52,7 @@ export function CostFloorModeSection() {
     onError: () => setConfirm(null),
   });
 
-  if (!isSuperAdmin) return null;
+  if (!isOwner) return null;
 
   const saved = current.data?.mode;
   const value = draft ?? saved ?? null;

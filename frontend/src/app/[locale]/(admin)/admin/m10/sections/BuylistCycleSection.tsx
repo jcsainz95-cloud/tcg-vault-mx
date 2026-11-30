@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Banner } from '@/components/ui/Banner';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
+import { useIsOwner } from '../../_owner/useIsOwner';
 
 type CycleKey =
   | 'buylistOfferIssueDeadlineBusinessDays'
@@ -26,7 +27,8 @@ type CycleKey =
   | 'buylistOfferReissueAlertCount'
   | 'buylistVariantPositionCap'
   | 'buylistGuideCloseCalendarDays'
-  | 'buylistGuideWarnDaysBeforeClose';
+  | 'buylistGuideWarnDaysBeforeClose'
+  | 'buylistPersonaDeadlineDays';
 
 interface CycleDial {
   key: CycleKey & keyof SettingsDTO;
@@ -76,7 +78,13 @@ export const BUYLIST_CYCLE_GROUPS: { group: 'deadlines' | 'buylistGuideClose' | 
     ],
   },
 ];
-const ALL_DIALS = BUYLIST_CYCLE_GROUPS.flatMap((g) => g.dials);
+/**
+ * §BUYLIST-PERSONA criterio 12: plazo (días naturales, 3..30, default 7) para entregar las cartas en persona. Dial del DUEÑO:
+ * solo se pinta para su cuenta (`useIsOwner`; autoriza el servidor, `403 OWNER_ONLY_SETTING`). Fuera de `BUYLIST_CYCLE_GROUPS`
+ * (la lista del candado M10-BL-1).
+ */
+const PERSONA_DIAL: CycleDial = { key: 'buylistPersonaDeadlineDays', kind: 'int' };
+const ALL_DIALS = [...BUYLIST_CYCLE_GROUPS.flatMap((g) => g.dials), PERSONA_DIAL];
 /** Los tres montos de la regla cruzada (§M10): guía + neto mínimo ≤ mínimo para cotizar. */
 const CROSS_KEYS: CycleKey[] = ['buylistShippingFeeCents', 'buylistMinimumOfferNetCents', 'buylistMinimumRequestCents'];
 const CROSS_RULE = 'buylist_fee_plus_min_net_le_min_request';
@@ -104,6 +112,7 @@ export function BuylistCycleSection() {
   const tc = useTranslations('common');
   const locale = useLocale() as AppLocale;
   const qc = useQueryClient();
+  const { isOwner } = useIsOwner();
   const getError = useErrorMessage('operator');
   const settings = useQuery({ queryKey: ['admin-settings'], queryFn: getSettings });
   const [draft, setDraft] = useState<Partial<Record<CycleKey, string>>>({});
@@ -171,6 +180,32 @@ export function BuylistCycleSection() {
     return out as Partial<SettingsDTO>;
   }
 
+  function renderDial(dial: CycleDial) {
+    const bad = fieldErrors.has(dial.key);
+    return (
+      <Input
+        key={dial.key}
+        label={t(`labels.${dial.key}`)}
+        hint={bad ? undefined : t(`help.${dial.key}`)}
+        error={bad ? t(`rule.${dial.key}`) : undefined}
+        type="text"
+        inputMode={dial.kind === 'cents' ? 'decimal' : 'numeric'}
+        prefix={dial.kind === 'cents' ? 'MX$' : undefined}
+        value={value(dial)}
+        onChange={(e) => {
+          setDraft((prev) => ({ ...prev, [dial.key]: e.target.value }));
+          setFieldErrors((cur) => {
+            if (!cur.has(dial.key)) return cur;
+            const next = new Set(cur);
+            next.delete(dial.key);
+            return next;
+          });
+        }}
+        data-testid={`m10-cycle-${dial.key}`}
+      />
+    );
+  }
+
   return (
     <section className="flex flex-col gap-3" data-testid="m10-buylist-cycle">
       <h2 className="text-h2 font-semibold">{t('title')}</h2>
@@ -191,35 +226,15 @@ export function BuylistCycleSection() {
                     {t('groups.buylistGuideCloseNote')}
                   </p>
                 )}
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                  {g.dials.map((dial) => {
-                    const bad = fieldErrors.has(dial.key);
-                    return (
-                      <Input
-                        key={dial.key}
-                        label={t(`labels.${dial.key}`)}
-                        hint={bad ? undefined : t(`help.${dial.key}`)}
-                        error={bad ? t(`rule.${dial.key}`) : undefined}
-                        type="text"
-                        inputMode={dial.kind === 'cents' ? 'decimal' : 'numeric'}
-                        prefix={dial.kind === 'cents' ? 'MX$' : undefined}
-                        value={value(dial)}
-                        onChange={(e) => {
-                          setDraft((prev) => ({ ...prev, [dial.key]: e.target.value }));
-                          setFieldErrors((cur) => {
-                            if (!cur.has(dial.key)) return cur;
-                            const next = new Set(cur);
-                            next.delete(dial.key);
-                            return next;
-                          });
-                        }}
-                        data-testid={`m10-cycle-${dial.key}`}
-                      />
-                    );
-                  })}
-                </div>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{g.dials.map(renderDial)}</div>
               </div>
             ))}
+            {isOwner && (
+              <div className="flex flex-col gap-3" data-testid="m10-cycle-persona">
+                <h3 className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{t('groups.inPerson')}</h3>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{renderDial(PERSONA_DIAL)}</div>
+              </div>
+            )}
             {crossWarn && (
               <Banner variant="warning" role="status">
                 {t('cross', {

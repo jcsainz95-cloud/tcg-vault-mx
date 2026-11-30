@@ -520,7 +520,7 @@ function Detail({
           dirección (esa sigue oculta hasta la aceptación, criterio 114). */}
       {/* M-2 (gate QA): en un cierre SIN guía (`no_offer`, `not_continued`) nunca habrá etiqueta: ni «va impresa en la guía»
           ni el bloque, que ya no le sirve al vendedor para nada. */}
-      {data.pickupAddress && !closedWithoutGuide && (
+      {data.pickupAddress && !closedWithoutGuide && data.deliveryMode !== 'in_person' && (
         <section className="gutter mt-10" data-testid="seller-pickup-address">
           <h2 className="eyebrow">{tb('request.address.label')}</h2>
           <address className="mt-2 not-italic text-sm leading-[1.7] text-text">

@@ -19,6 +19,7 @@ import { SellerInPersonNote } from '../../../(storefront)/buylist/requests/[id]/
 const T = es.admin.m5.persona;
 const base = mockAdminBuylistDTO(mockAdminBuylist[0]!);
 const req = (over: Partial<AdminBuylistDTO> = {}): AdminBuylistDTO => ({ ...base, id: 'sr-9', status: 'aceptada', sellerShippedDeclaredAt: null, ...over });
+const OFFER_NET = { grossCents: 2653000, shippingFeeCents: 18000, netCents: 2635000, expiresAt: '2026-12-01T18:00:00.000Z' };
 const PAYOUT = { grossCents: 2653000, shippingFeeCents: 18000, netCents: 2635000, isFinal: true, clabeOnFile: true };
 
 beforeEach(() => vi.restoreAllMocks());
@@ -27,7 +28,7 @@ describe('marca y confirmación', () => {
   it('marcar: el diálogo dice sin guía/sin descuento y muestra el bruto del servidor; confirmar llama PUT', async () => {
     const put = vi.spyOn(persona, 'markBuylistInPerson').mockResolvedValue(req({ deliveryMode: 'in_person' }));
     const onDone = vi.fn();
-    renderWithProviders(<InPersonControl req={req({ payout: PAYOUT })} onDone={onDone} />, 'es');
+    renderWithProviders(<InPersonControl req={req({ payout: null, offerNet: OFFER_NET })} onDone={onDone} />, 'es');
     fireEvent.click(screen.getByTestId('in-person-toggle-sr-9'));
     const body = screen.getByTestId('in-person-confirm-body');
     expect(body).toHaveTextContent(formatMoneyCents(2653000, 'es'));
@@ -39,7 +40,7 @@ describe('marca y confirmación', () => {
   });
 
   it('con guía ya comprada, la confirmación avisa que se cancela', () => {
-    renderWithProviders(<InPersonControl req={req({ shipmentTrackingNumber: 'TRK1', payout: PAYOUT })} />, 'es');
+    renderWithProviders(<InPersonControl req={req({ shipmentTrackingNumber: 'TRK1', payout: null, offerNet: OFFER_NET })} />, 'es');
     fireEvent.click(screen.getByTestId('in-person-toggle-sr-9'));
     expect(screen.getByTestId('in-person-guide-warning')).toHaveTextContent('se cancelará');
   });
