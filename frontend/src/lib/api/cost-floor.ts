@@ -151,6 +151,20 @@ export function getCostFloorSkus(
   return apiRequest<CostFloorListDTO>(`/admin/cost-floor/skus?status=${status}&kind=${kind}&page=${page}`);
 }
 
+export interface CostFloorCountDTO {
+  mode: 'off' | 'shadow' | 'on';
+  blocked: number;
+  released: number;
+  blockedPieces: number;
+  releasedPieces: number;
+}
+
+/** PC-37: conteo barato (super_admin) para insignias; la insignia SOLO llama aquí, nunca al listado. */
+export function getCostFloorCount(): Promise<CostFloorCountDTO> {
+  if (config.useMocks) return Promise.resolve({ mode: 'shadow', blocked: 0, released: 0, blockedPieces: 0, releasedPieces: 0 });
+  return apiRequest<CostFloorCountDTO>('/admin/cost-floor/count');
+}
+
 /** `pieceId`: simula para una pieza con precio del dueño frenada (usa el costo de su SKU aunque no tenga fila). */
 export function simulateCostFloor(skuKey: string, priceCents: number, pieceId?: string): Promise<CostFloorSimulationDTO> {
   if (config.useMocks) return Promise.reject(new Error('Mock: la simulación necesita backend.'));

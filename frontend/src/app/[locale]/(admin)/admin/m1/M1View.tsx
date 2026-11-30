@@ -39,7 +39,7 @@ import { SealedTab } from './SealedTab';
 import { GradedTab } from './GradedTab';
 import { MissingCostTab } from './MissingCostTab';
 import { CostFloorTab } from './CostFloorTab';
-import { useCostFloorCount } from '@/hooks/useCostFloorCount';
+import { useCostFloorCount, useCostFloorMode } from '@/hooks/useCostFloorCount';
 import { useMissingCostCount } from '@/hooks/useMissingCostCount';
 import { AddGradedModal } from './AddGradedModal';
 
@@ -111,6 +111,8 @@ export function M1View() {
   const { isSuperAdmin } = useRole();
   const missingCost = useMissingCostCount();
   const costFloorBlocked = useCostFloorCount();
+  // PC-37: solo en `on` la insignia alarma (acento); en `shadow` nada está oculto ⇒ neutra.
+  const costFloorMode = useCostFloorMode();
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
 
   const [tab, setTabState] = useState<M1Tab>(initialTab);
@@ -389,7 +391,7 @@ export function M1View() {
                 </span>
               ) : null}
               {key === FLOOR_TAB && costFloorBlocked ? (
-                <span className="tabular ml-2 font-mono text-[11px] text-accent" data-testid="tab-badge-costFloor" aria-label={tInv('costFloor.badge', { count: costFloorBlocked })}>
+                <span className={`tabular ml-2 font-mono text-[11px] ${costFloorMode === 'on' ? 'text-accent' : 'text-ink-muted'}`} data-testid="tab-badge-costFloor" aria-label={tInv('costFloor.badge', { count: costFloorBlocked })}>
                   {costFloorBlocked}
                 </span>
               ) : null}
