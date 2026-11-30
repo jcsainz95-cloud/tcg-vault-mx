@@ -85,7 +85,7 @@ describe('marca visible, barra y recepción', () => {
   });
 
   it('la barra muestra Envío 0 y el neto del servidor, con la marca', () => {
-    const p = { ...PAYOUT, shippingFeeCents: 0, shippingDeductCents: 0, netCents: 2653000 };
+    const p = { ...PAYOUT, shippingFeeCents: 0, netCents: 2653000 };
     renderWithProviders(<PayoutBar req={req({ deliveryMode: 'in_person', payout: p })} pendingDecisions={0} action={null} />, 'es');
     expect(screen.getByTestId('payout-shipping')).toHaveTextContent(formatMoneyCents(0, 'es'));
     expect(screen.getByTestId('payout-net')).toHaveTextContent(formatMoneyCents(2653000, 'es'));
@@ -131,6 +131,21 @@ describe('colas', () => {
     } as never);
     renderWithProviders(<BuylistCycleQueues isSuperAdmin onOpenRequest={vi.fn()} />, 'es');
     await screen.findByText('Ash');
+    expect(screen.getAllByTestId('in-person-tag')).toHaveLength(1);
+  });
+  it('la cola de guías por cancelar marca «En persona» leyendo deliveryMode de la fila', async () => {
+    vi.spyOn(api, 'getPendingOfferAuthorizations').mockResolvedValue({ data: [], page: 1, pageSize: 20, total: 0 } as never);
+    vi.spyOn(api, 'getPendingGuideCancellations').mockResolvedValue({
+      data: [
+        { sellRequestId: 'sr-g1', seller: { id: 'u', name: 'Brock', email: 'b@x.mx' }, deliveryMode: 'in_person' },
+        { sellRequestId: 'sr-g2', seller: { id: 'v', name: 'Dawn', email: 'd@x.mx' }, deliveryMode: 'ship' },
+      ],
+      page: 1, pageSize: 20, total: 2,
+    } as never);
+    renderWithProviders(<BuylistCycleQueues isSuperAdmin onOpenRequest={vi.fn()} />, 'es');
+    const tabs = await screen.findAllByRole('tab');
+    fireEvent.click(tabs[2]!);
+    await screen.findByText('Brock');
     expect(screen.getAllByTestId('in-person-tag')).toHaveLength(1);
   });
 });

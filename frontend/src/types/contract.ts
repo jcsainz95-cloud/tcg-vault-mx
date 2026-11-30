@@ -5253,7 +5253,7 @@ export interface PendingOfferAuthorizationRowDTO {
    * de `createdAt`. *Una cola cuyas filas se mueren sin avisar es una cola que se trabaja a ciegas.*
    */
   caducityAt: string;
-  /** §BUYLIST-PERSONA (aditivo; pendiente de backend en las colas). */
+  /** §BUYLIST-PERSONA (anexo §3: lo manda el servidor en las filas de las colas). */
   deliveryMode?: BuylistDeliveryMode;
 }
 
@@ -5394,8 +5394,6 @@ export type BuylistDeliveryMode = 'ship' | 'in_person';
 export interface BuylistPayoutDTO {
   grossCents: number;
   shippingFeeCents: number;
-  /** Nombre del contrato PERSONA (§1.4) para el mismo descuento; se lee `shippingDeductCents ?? shippingFeeCents`. */
-  shippingDeductCents?: number;
   netCents: number;
   /** `false` ⇒ hay líneas sin decidir o con baja pendiente: cifra provisional. */
   isFinal: boolean;

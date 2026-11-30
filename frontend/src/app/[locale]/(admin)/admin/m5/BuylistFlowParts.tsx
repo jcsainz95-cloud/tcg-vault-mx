@@ -274,7 +274,7 @@ export function PayoutBar({
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-on-ink-muted">{t('shipping')}</p>
           <p className="tabular font-mono text-lg" data-testid="payout-shipping">
-            {formatMoneyCents(p.shippingDeductCents ?? p.shippingFeeCents, locale)}
+            {formatMoneyCents(p.shippingFeeCents, locale)}
           </p>
           {/* §BUYLIST-PERSONA: en persona no hay envío que descontar; el 0 y el neto son del servidor. */}
           <InPersonTag deliveryMode={req.deliveryMode} className="mt-1 inline-block border-on-ink-muted text-on-ink" />
