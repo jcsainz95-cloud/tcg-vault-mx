@@ -15,10 +15,14 @@ import {
   COST_FLOOR_KEY,
   getCostFloorSkus,
   releaseCostFloorSku,
+  releaseCostFloorPiece,
+  revokeCostFloorPiece,
   revokeCostFloorSku,
   simulateCostFloor,
 } from '@/lib/api/cost-floor';
 import type {
+  CostFloorItemDTO,
+  CostFloorKindFilter,
   CostFloorListDTO,
   CostFloorSimulationDTO,
   CostFloorSkuDTO,
@@ -37,6 +41,7 @@ import { useRole } from '@/lib/role';
  */
 type Filter = 'all' | CostFloorStatus;
 const FILTERS: Filter[] = ['all', 'blocked', 'released'];
+const KIND_FILTERS: CostFloorKindFilter[] = ['all', 'sku', 'piece'];
 
 /** Pesos enteros tecleados → centavos (×100). `null` si trae centavos o no es número: el servidor exige múltiplo de 100. */
 function parseWholePesos(raw: string): number | null {
@@ -54,13 +59,14 @@ export function CostFloorTab() {
   const { isSuperAdmin } = useRole();
   const [filter, setFilter] = useState<Filter>('all');
   const [page, setPage] = useState(1);
-  const [editing, setEditing] = useState<CostFloorSkuDTO | null>(null);
+  const [kind, setKind] = useState<CostFloorKindFilter>('all');
+  const [editing, setEditing] = useState<CostFloorItemDTO | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const locale = useLocale() as AppLocale;
 
   const list = useQuery({
-    queryKey: [...COST_FLOOR_KEY, 'list', filter, page],
-    queryFn: () => getCostFloorSkus(filter, page),
+    queryKey: [...COST_FLOOR_KEY, 'list', filter, kind, page],
+    queryFn: () => getCostFloorSkus(filter, page, kind),
     enabled: isSuperAdmin,
   });
 
@@ -91,6 +97,8 @@ export function CostFloorTab() {
           {t('totals', {
             blocked: data.totals.blocked,
             released: data.totals.released,
+            blockedPieces: data.totals.blockedPieces ?? 0,
+            releasedPieces: data.totals.releasedPieces ?? 0,
             loss: formatMoneyCents(data.totals.estLossTotalCents, locale),
           })}
         </p>
@@ -116,6 +124,22 @@ export function CostFloorTab() {
           </button>
         ))}
       </div>
+      <div className="flex gap-4 border-b border-border" role="group" aria-label={t('kindLabel')}>
+        {KIND_FILTERS.map((k) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={kind === k}
+            onClick={() => {
+              setKind(k);
+              setPage(1);
+            }}
+            className={`-mb-px border-b-2 px-1 pb-2 text-sm ${kind === k ? 'border-primary text-text' : 'border-transparent text-muted hover:text-text'}`}
+          >
+            {t(`kind.${k}`)}
+          </button>
+        ))}
+      </div>
       <QueryState isLoading={list.isLoading} isError={list.isError} error={list.error} onRetry={() => void list.refetch()}>
         {data && data.items.length === 0 ? (
           <p className="text-sm text-muted" data-testid="cost-floor-empty">
@@ -124,7 +148,7 @@ export function CostFloorTab() {
         ) : (
           <ul className="divide-y divide-border border-y border-border">
             {data?.items.map((s) => (
-              <CostFloorRow key={s.skuKey} sku={s} onRelease={() => setEditing(s)} onDone={setDone} />
+              <CostFloorRow key={`${s.kind}-${s.id}`} item={s} onRelease={() => setEditing(s)} onDone={setDone} />
             ))}
           </ul>
         )}
@@ -132,10 +156,10 @@ export function CostFloorTab() {
       {data && data.total > data.pageSize && (
         <Pager data={data} onPage={setPage} />
       )}
-      {data && page === 1 && <InfoSection data={data} />}
+            {data && page === 1 && <InfoSection data={data} />}
       {editing && (
         <ReleaseModal
-          sku={editing}
+          item={editing}
           onClose={() => setEditing(null)}
           onReleased={(name) => {
             setEditing(null);
@@ -165,43 +189,21 @@ function Pager({ data, onPage }: { data: CostFloorListDTO; onPage: (p: number) =
   );
 }
 
-/** §4 informativo (sin acciones): precios a mano y descuentos bajo costo. Todo viene calculado del servidor. */
+/** §4 informativo (sin acciones): descuentos que bajaron una venta de costo. Todo viene calculado del servidor. */
 function InfoSection({ data }: { data: CostFloorListDTO }) {
   const t = useTranslations('admin.inventory.costFloor.info');
   const locale = useLocale() as AppLocale;
   const money = (c: number) => formatMoneyCents(c, locale);
-  const owner = data.ownerBelowCost ?? [];
   const disc = data.discountBelowCost ?? [];
-  const ownerCount = data.totals.ownerBelowCostCount ?? owner.length;
   const discCount = data.totals.discountBelowCostCount ?? disc.length;
-  if (ownerCount === 0 && discCount === 0) return null;
+  if (discCount === 0) return null;
   return (
     <details className="border-t border-border pt-3" data-testid="cost-floor-info">
       <summary className="cursor-pointer text-sm font-medium text-text focus-visible:shadow-focus">
-        {t('summary')} ({ownerCount + discCount})
+        {t('summary')} ({discCount})
       </summary>
       <div className="mt-3 flex flex-col gap-4">
         <p className="text-sm text-muted">{t('intro')}</p>
-        <div className="flex flex-col gap-1" data-testid="cost-floor-info-owner">
-          <h3 className="text-sm font-medium text-text">
-            {t('ownerTitle')} ({ownerCount})
-          </h3>
-          <ul className="flex flex-col gap-1 font-mono text-xs tabular-nums text-text">
-            {owner.map((o) => (
-              <li key={`${o.pieceId}-${o.source}`}>
-                {t('ownerRow', {
-                  name: o.cardName,
-                  price: money(o.priceCents),
-                  net: money(o.netCents),
-                  cost: money(o.avgCostNetCents),
-                  loss: money(o.lossCents),
-                })}{' '}
-                <span className="text-muted">({t(`source.${o.source}`)})</span>
-              </li>
-            ))}
-          </ul>
-          {ownerCount > owner.length && <p className="text-xs text-muted">{t('more', { count: ownerCount - owner.length })}</p>}
-        </div>
         <div className="flex flex-col gap-1" data-testid="cost-floor-info-discount">
           <h3 className="text-sm font-medium text-text">
             {t('discountTitle')} ({discCount})
@@ -228,11 +230,11 @@ function InfoSection({ data }: { data: CostFloorListDTO }) {
 }
 
 function CostFloorRow({
-  sku,
+  item,
   onRelease,
   onDone,
 }: {
-  sku: CostFloorSkuDTO;
+  item: CostFloorItemDTO;
   onRelease: () => void;
   onDone: (msg: string) => void;
 }) {
@@ -244,56 +246,77 @@ function CostFloorRow({
   const errorMessage = useErrorMessage('operator');
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const money = (c: number) => formatMoneyCents(c, locale);
+  const isPiece = item.kind === 'piece';
 
   const revoke = useMutation({
-    mutationFn: () => revokeCostFloorSku(sku.skuKey),
+    mutationFn: () => (item.kind === 'piece' ? revokeCostFloorPiece(item.id) : revokeCostFloorSku(item.skuKey)),
     onSuccess: () => {
       setConfirmRevoke(false);
-      onDone(t('revoked', { name: sku.card.name }));
+      onDone(t(isPiece ? 'owner.revoked' : 'revoked', { name: item.card.name }));
       void qc.invalidateQueries({ queryKey: COST_FLOOR_KEY });
+      void qc.invalidateQueries({ queryKey: ['admin-inventory'] });
     },
   });
 
-  const lang = sku.language && sku.language !== 'en' ? ` · ${tv(`language.${sku.language}`)}` : '';
-  const blocked = sku.status === 'blocked';
+  const lang = item.language && item.language !== 'en' ? ` · ${tv(`language.${item.language}`)}` : '';
+  const blocked = item.status === 'blocked';
   return (
-    <li className="flex flex-col gap-3 py-4 md:flex-row md:items-start md:justify-between" data-testid={`cost-floor-row-${sku.skuKey}`}>
+    <li className="flex flex-col gap-3 py-4 md:flex-row md:items-start md:justify-between" data-testid={`cost-floor-row-${item.id}`} data-kind={item.kind}>
       <div className="flex min-w-0 flex-col gap-1">
         <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-text">
-          <span lang="en">{sku.card.name}</span>
+          <span lang="en">{item.card.name}</span>
           <Badge tone={blocked ? 'danger' : 'info'} shape="outline">
-            {t(`status.${sku.status}`)}
+            {t(`status.${item.status}`)}
           </Badge>
-          {sku.suspect && <Badge tone="warning">{t('suspect')}</Badge>}
-          {sku.belowCost && <Badge tone="warning">{t('belowCost')}</Badge>}
+          {item.kind === 'piece' && <Badge tone="neutral">{t('owner.chip')}</Badge>}
+          {item.kind === 'sku' && item.suspect && <Badge tone="warning">{t('suspect')}</Badge>}
+          {item.belowCost && <Badge tone="warning">{t('belowCost')}</Badge>}
         </p>
         <p className="font-mono text-xs text-muted">
-          {sku.card.setName ? `${sku.card.setName} · ` : ''}
-          {tFinish(sku.finish)}
+          {item.card.setName ? `${item.card.setName} · ` : ''}
+          {tFinish(item.finish)}
           {lang}
-          {sku.ligaLabel ? ` · ${sku.ligaLabel}` : ''}
+          {item.ligaLabel ? ` · ${item.ligaLabel}` : ''}
         </p>
         <dl className="mt-1 grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-xs tabular-nums text-text sm:grid-cols-3">
-          <Stat label={t('col.pieces')} value={formatCount(sku.piecesCount, locale)} />
-          <Stat label={t('col.avgCost')} value={money(sku.avgCostNetCents)} />
-          <Stat label={t('col.minMax')} value={`${money(sku.minCostCents)} – ${money(sku.maxCostCents)}`} />
-          <Stat label={t('col.market')} value={money(sku.marketPriceCents)} />
-          <Stat label={t('col.estLoss')} value={`${money(sku.estLossPerPieceCents)} · ${money(sku.estLossTotalCents)}`} />
-          {sku.minPriceCents != null && <Stat label={t('col.minPrice')} value={money(sku.minPriceCents)} />}
-          {sku.zeroCostPieces > 0 && <Stat label={t('col.zeroCost')} value={formatCount(sku.zeroCostPieces, locale)} />}
+          {item.kind === 'sku' ? (
+            <>
+              <Stat label={t('col.pieces')} value={formatCount(item.piecesCount, locale)} />
+              <Stat label={t('col.avgCost')} value={money(item.avgCostNetCents)} />
+              <Stat label={t('col.minMax')} value={`${money(item.minCostCents)} – ${money(item.maxCostCents)}`} />
+            </>
+          ) : (
+            <>
+              <Stat label={t('owner.col.ownPrice')} value={`${money(item.ownPriceCents)} (${t(`owner.source.${item.source}`)})`} />
+              <Stat label={t('owner.col.net')} value={money(item.netCents)} />
+              <Stat label={t('col.avgCost')} value={money(item.avgCostNetCents)} />
+            </>
+          )}
+          <Stat label={t('col.market')} value={money(item.marketPriceCents)} />
+          <Stat
+            label={t('col.estLoss')}
+            value={item.kind === 'piece' ? money(item.estLossPerPieceCents) : `${money(item.estLossPerPieceCents)} · ${money(item.estLossTotalCents)}`}
+          />
+          {item.minPriceCents != null && <Stat label={t('col.minPrice')} value={money(item.minPriceCents)} />}
+          {item.kind === 'sku' && item.zeroCostPieces > 0 && <Stat label={t('col.zeroCost')} value={formatCount(item.zeroCostPieces, locale)} />}
         </dl>
-        {sku.expiresInDays != null && (
-          <p className="font-mono text-xs text-muted">{t('expiresIn', { days: sku.expiresInDays })}</p>
+        {item.kind === 'piece' && item.status === 'released' && item.minSource && (
+          <p className="font-mono text-xs text-muted">{t(`owner.minSource.${item.minSource}`)}</p>
+        )}
+        {item.kind === 'sku' && item.expiresInDays != null && (
+          <p className="font-mono text-xs text-muted">{t('expiresIn', { days: item.expiresInDays })}</p>
         )}
       </div>
       <div className="flex w-full flex-col gap-2 md:w-60">
-        <Button size="sm" onClick={onRelease}>
-          {blocked ? t('release') : t('edit')}
-        </Button>
+        {(blocked || item.kind === 'sku') && (
+          <Button size="sm" onClick={onRelease}>
+            {blocked ? t('release') : t('edit')}
+          </Button>
+        )}
         {!blocked &&
           (confirmRevoke ? (
             <div className="flex flex-col gap-2">
-              <p className="text-sm text-muted">{t('revokeConfirm')}</p>
+              <p className="text-sm text-muted">{t(isPiece ? 'owner.revokeConfirm' : 'revokeConfirm')}</p>
               <div className="flex gap-2">
                 <Button size="sm" variant="secondary" onClick={() => revoke.mutate()} loading={revoke.isPending}>
                   {t('revokeYes')}
@@ -305,7 +328,7 @@ function CostFloorRow({
             </div>
           ) : (
             <Button size="sm" variant="secondary" onClick={() => setConfirmRevoke(true)}>
-              {t('revoke')}
+              {isPiece ? t('owner.revoke') : t('revoke')}
             </Button>
           ))}
         {revoke.isError && (
@@ -348,11 +371,11 @@ function MarginLine({ label, at, testId }: { label: string; at: CostFloorSimulat
 }
 
 function ReleaseModal({
-  sku,
+  item,
   onClose,
   onReleased,
 }: {
-  sku: CostFloorSkuDTO;
+  item: CostFloorItemDTO;
   onClose: () => void;
   onReleased: (name: string) => void;
 }) {
@@ -363,10 +386,32 @@ function ReleaseModal({
   const idem = useIdemKey();
   const confirmId = useId();
   const money = (c: number) => formatMoneyCents(c, locale);
+  const sku: CostFloorSkuDTO | undefined = item.kind === 'sku' ? item : undefined;
+  const piece = item.kind === 'piece' ? item : undefined;
+  const skuKey = item.skuKey;
+  const name = item.card.name;
+  const pieceId = piece?.id;
+  // Pieza que sigue el mínimo vigente de su SKU: solo se muestra y se confirma (no se envía `priceCents`, 422 si se envía).
+  const fixedMin = piece && piece.minSource === 'sku' && piece.minPriceCents ? piece.minPriceCents : null;
 
-  // Precarga: el mínimo actual si se edita; si no, el sugerido del servidor (en pesos tecleables).
-  const initialCents = sku.status === 'released' && sku.minPriceCents ? sku.minPriceCents : sku.suggestedPriceCents;
-  const [price, setPrice] = useState(String(Math.round(initialCents / 100)));
+  // Semilla de `simulate`: el sugerido del SKU si lo tenemos; si no, el precio propio de la pieza en pesos enteros (solo
+  // para que el servidor devuelva sugerido y equilibrio; no es un cálculo de dinero).
+  const seedCents = sku?.suggestedPriceCents ?? Math.max(2500, Math.round(piece!.ownPriceCents / 100) * 100);
+  const base = useQuery({
+    queryKey: [...COST_FLOOR_KEY, 'sim', skuKey, seedCents, pieceId ?? null],
+    queryFn: () => (pieceId ? simulateCostFloor(skuKey, seedCents, pieceId) : simulateCostFloor(skuKey, seedCents)),
+    retry: false,
+    enabled: fixedMin == null,
+  });
+  const suggestedCents = sku?.suggestedPriceCents ?? base.data?.suggestedPriceCents ?? null;
+
+  // Precarga: el mínimo actual si se edita un SKU liberado; si no, el sugerido del servidor (en pesos tecleables).
+  const initialCents = sku?.status === 'released' && sku.minPriceCents && !piece ? sku.minPriceCents : suggestedCents;
+  const [price, setPrice] = useState(initialCents != null ? String(Math.round(initialCents / 100)) : '');
+  const [touched, setTouched] = useState(false);
+  useEffect(() => {
+    if (!touched && price === '' && suggestedCents != null) setPrice(String(Math.round(suggestedCents / 100)));
+  }, [touched, price, suggestedCents]);
   const [confirmLoss, setConfirmLoss] = useState(false);
   const cents = parseWholePesos(price);
 
@@ -378,43 +423,45 @@ function ReleaseModal({
   }, [cents]);
 
   const typed = useQuery({
-    queryKey: [...COST_FLOOR_KEY, 'sim', sku.skuKey, debounced],
-    queryFn: () => simulateCostFloor(sku.skuKey, debounced!),
-    enabled: debounced != null && debounced > 0,
-    retry: false,
-  });
-  const suggested = useQuery({
-    queryKey: [...COST_FLOOR_KEY, 'sim', sku.skuKey, sku.suggestedPriceCents],
-    queryFn: () => simulateCostFloor(sku.skuKey, sku.suggestedPriceCents),
+    queryKey: [...COST_FLOOR_KEY, 'sim', skuKey, debounced, pieceId ?? null],
+    queryFn: () => (pieceId ? simulateCostFloor(skuKey, debounced!, pieceId) : simulateCostFloor(skuKey, debounced!)),
+    enabled: fixedMin == null && debounced != null && debounced > 0,
     retry: false,
   });
 
   const release = useMutation({
-    mutationFn: () =>
-      releaseCostFloorSku(sku.skuKey, {
-        priceCents: cents!,
-        ...(confirmLoss ? { confirmLoss: true } : {}),
-        idempotencyKey: idem.get(),
-      }),
+    mutationFn: () => {
+      const loss = confirmLoss ? { confirmLoss: true as const } : {};
+      if (piece) {
+        return releaseCostFloorPiece(piece.id, {
+          ...(fixedMin == null ? { priceCents: cents! } : {}),
+          ...loss,
+          idempotencyKey: idem.get(),
+        });
+      }
+      return releaseCostFloorSku(skuKey, { priceCents: cents!, ...loss, idempotencyKey: idem.get() });
+    },
     onSuccess: () => {
       idem.renew();
       void qc.invalidateQueries({ queryKey: COST_FLOOR_KEY });
       void qc.invalidateQueries({ queryKey: ['admin-inventory'] });
-      onReleased(sku.card.name);
+      onReleased(name);
     },
   });
 
   const sim = typed.data && typed.data.at.priceCents === cents ? typed.data : null;
   // El servidor decide si hay pérdida (`positive`) y, si no confirmaron, responde 422 `COST_FLOOR_LOSS_UNCONFIRMED`.
-  const loss = sim ? !sim.at.positive : release.error instanceof ApiClientError && release.error.code === 'COST_FLOOR_LOSS_UNCONFIRMED';
-  const lossBlocked = loss && !confirmLoss;
   const lossUnconfirmed422 = release.error instanceof ApiClientError && release.error.code === 'COST_FLOOR_LOSS_UNCONFIRMED';
+  const loss = fixedMin != null ? Boolean(piece?.belowCost) || lossUnconfirmed422 : sim ? !sim.at.positive : lossUnconfirmed422;
+  const lossBlocked = loss && !confirmLoss;
+  const stats = sku ?? base.data ?? null;
+  const lossPerPiece = sku?.estLossPerPieceCents;
 
   return (
     <Modal
       open
       onClose={onClose}
-      title={t('modal.title', { name: sku.card.name })}
+      title={t('modal.title', { name })}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -423,46 +470,57 @@ function ReleaseModal({
           <Button
             onClick={() => release.mutate()}
             loading={release.isPending}
-            disabled={cents == null || cents <= 0 || lossBlocked || !sim}
+            disabled={fixedMin != null ? lossBlocked : cents == null || cents <= 0 || lossBlocked || !sim}
           >
-            {t('modal.confirm')}
+            {fixedMin != null ? t('owner.modal.confirmFixed') : t('modal.confirm')}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3">
-        <p className="text-sm text-muted">{t('modal.intro')}</p>
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-xs tabular-nums text-text">
-          <Stat label={t('col.avgCost')} value={money(sku.avgCostNetCents)} />
-          <Stat label={t('col.minMax')} value={`${money(sku.minCostCents)} – ${money(sku.maxCostCents)}`} />
-          <Stat label={t('col.market')} value={money(sku.marketPriceCents)} />
-          <Stat label={t('col.breakeven')} value={money(sku.breakevenCents)} />
-          <Stat label={t('col.suggested')} value={money(sku.suggestedPriceCents)} />
-        </dl>
-        {suggested.data && <MarginLine label={t('modal.atSuggested')} at={suggested.data.at} testId="cost-floor-margin-suggested" />}
-        <Input
-          label={t('modal.priceLabel')}
-          prefix="MX$"
-          inputMode="decimal"
-          value={price}
-          onChange={(e) => {
-            idem.renew();
-            setConfirmLoss(false);
-            setPrice(e.target.value);
-          }}
-          error={price.trim() !== '' && cents == null ? t('modal.priceInvalid') : undefined}
-          hint={t('modal.priceHint')}
-        />
-        {sim && <MarginLine label={t('modal.atTyped')} at={sim.at} testId="cost-floor-margin-typed" />}
-        {typed.isError && (
-          <Banner variant="danger" role="alert">
-            {errorMessage(typed.error)}
-          </Banner>
+        <p className="text-sm text-muted">{piece ? t('owner.modal.intro') : t('modal.intro')}</p>
+        {fixedMin != null ? (
+          <p className="font-mono text-sm tabular-nums text-text" data-testid="cost-floor-owner-fixed-min">
+            {t('owner.modal.fixedMin', { min: money(fixedMin) })}
+          </p>
+        ) : (
+          <>
+            {stats && (
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-xs tabular-nums text-text">
+                <Stat label={t('col.avgCost')} value={money(stats.avgCostNetCents)} />
+                {sku && <Stat label={t('col.minMax')} value={`${money(sku.minCostCents)} – ${money(sku.maxCostCents)}`} />}
+                <Stat label={t('col.market')} value={money(stats.marketPriceCents)} />
+                <Stat label={t('col.breakeven')} value={money(stats.breakevenCents)} />
+                <Stat label={t('col.suggested')} value={money(stats.suggestedPriceCents)} />
+              </dl>
+            )}
+            {base.data && <MarginLine label={t('modal.atSuggested')} at={base.data.at} testId="cost-floor-margin-suggested" />}
+            <Input
+              label={t('modal.priceLabel')}
+              prefix="MX$"
+              inputMode="decimal"
+              value={price}
+              onChange={(e) => {
+                idem.renew();
+                setTouched(true);
+                setConfirmLoss(false);
+                setPrice(e.target.value);
+              }}
+              error={price.trim() !== '' && cents == null ? t('modal.priceInvalid') : undefined}
+              hint={t('modal.priceHint')}
+            />
+            {sim && <MarginLine label={t('modal.atTyped')} at={sim.at} testId="cost-floor-margin-typed" />}
+            {typed.isError && (
+              <Banner variant="danger" role="alert">
+                {errorMessage(typed.error)}
+              </Banner>
+            )}
+          </>
         )}
-        {(loss || lossUnconfirmed422) && (
+        {loss && (
           <div className="flex flex-col gap-2 border-l-2 border-accent pl-3" data-testid="cost-floor-loss">
             <p className="text-sm text-accent">
-              {t('modal.lossWarning', { loss: money(sku.estLossPerPieceCents) })}
+              {lossPerPiece != null && !piece ? t('modal.lossWarning', { loss: money(lossPerPiece) }) : t('owner.modal.lossWarning')}
             </p>
             <label htmlFor={confirmId} className="flex cursor-pointer items-center gap-3 text-sm text-text">
               <input
