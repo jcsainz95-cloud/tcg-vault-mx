@@ -137,6 +137,11 @@ export function M1View() {
    */
   const searchParams = useSearchParams();
   const wantsLocations = searchParams?.get('locations') === 'open';
+  // Enlace «Frenadas por costo» del cajón del master set (§MS): `?tab=costFloor` cambia de pestaña sin re-montar la vista.
+  const wantsCostFloor = searchParams?.get('tab') === 'costFloor';
+  useEffect(() => {
+    if (wantsCostFloor && isSuperAdmin) setTabState('costFloor');
+  }, [wantsCostFloor, isSuperAdmin]);
   useEffect(() => {
     if (!wantsLocations) return;
     setLocationsOpen(true);

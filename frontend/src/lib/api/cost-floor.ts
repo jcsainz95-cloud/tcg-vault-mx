@@ -29,10 +29,11 @@ interface CostFloorItemBase {
   language?: CardLanguage | null;
   ligaLabel?: string | null;
   avgCostNetCents: number;
-  marketPriceCents: number;
-  marketNetCents: number;
-  estLossPerPieceCents: number;
-  estLossTotalCents: number;
+  /** Sin mercado: `null` (el panel pinta «—», nunca 0). */
+  marketPriceCents: number | null;
+  marketNetCents: number | null;
+  estLossPerPieceCents: number | null;
+  estLossTotalCents: number | null;
   /** En pieza, `blocked` = frenada. En modo prueba lo dice `mode`. */
   status: CostFloorStatus;
   minPriceCents?: number | null;
@@ -58,7 +59,9 @@ export interface CostFloorPieceDTO extends CostFloorItemBase {
   source: 'piece' | 'override' | 'bounty';
   ownPriceCents: number;
   netCents: number;
-  /** `sku` = sigue el mínimo vigente de su SKU; `own` = mínimo propio de la pieza. */
+  /** Estado de su SKU (PC-32). */
+  skuStatus?: 'normal' | 'blocked' | 'released';
+  /** `sku` = sigue el mínimo vigente de su SKU (el modal solo lo muestra); `own` = mínimo propio de la pieza. */
   minSource?: 'sku' | 'own' | null;
 }
 
@@ -67,7 +70,7 @@ export type CostFloorItemDTO = CostFloorSkuDTO | CostFloorPieceDTO;
 /** §4 informativo: venta con código de descuento que quedó bajo costo (últimos 30 días, ≤ 200). */
 export interface DiscountBelowCostDTO {
   orderId: string;
-  code: string;
+  code: string | null;
   skuKey: string;
   cardName: string;
   paidCents: number;
@@ -102,7 +105,7 @@ export interface CostFloorListDTO {
 export interface CostFloorSimulationDTO {
   avgCostNetCents: number;
   piecesCount: number;
-  marketPriceCents: number;
+  marketPriceCents: number | null;
   breakevenCents: number;
   suggestedPriceCents: number;
   suggestMarginBps: number;

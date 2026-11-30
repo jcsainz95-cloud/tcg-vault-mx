@@ -7582,11 +7582,12 @@
         "superOnly": "Solo el dueño puede ver y liberar piezas frenadas.",
         "badge": "{count, plural, one {# frenada por costo} other {# frenadas por costo}}",
         "mode": {
-          "shadow": { "title": "Modo prueba", "body": "La lista se llena para que veas qué se frenaría, pero NO se oculta ninguna pieza ni cambia ningún precio en la tienda." },
+          "shadow": { "title": "Modo prueba", "body": "La lista se llena para que veas qué se frenaría, pero NO se oculta ninguna pieza ni cambia ningún precio en la tienda. Solo informa: liberar o quitar un mínimo se habilita cuando el freno esté activo." },
           "on": { "title": "Freno activo", "body": "Las piezas frenadas NO se ofrecen en la tienda; las liberadas se venden a su precio mínimo si el mercado baja de él." },
           "off": { "title": "Freno apagado", "body": "No se evalúa ni se frena nada: la tienda se comporta como antes." }
         },
         "totals": "{blocked, plural, one {# producto frenado} other {# productos frenados}} · {released, plural, one {# liberado} other {# liberados}} · {blockedPieces, plural, one {# pieza con tu precio frenada} other {# piezas con tu precio frenadas}} · {releasedPieces, plural, one {# liberada} other {# liberadas}} · pérdida estimada {loss}",
+        "shadowBlocked": "El modo prueba solo informa: liberar o quitar un mínimo se habilita cuando el freno esté activo. No se guardó nada.",
         "filterLabel": "Filtrar por estado",
         "filter": { "all": "Todas", "blocked": "Frenadas", "released": "Liberadas" },
         "status": { "blocked": "Frenada", "released": "Liberada" },
@@ -7627,6 +7628,7 @@
         "chip": { "blocked": "Frenada por costo", "blockedTest": "Se frenaría (prueba)", "released": "Liberada", "testHint": "Modo prueba: no se oculta nada ni cambia ningún precio." },
         "ms": {
           "title": "Costo y margen",
+          "floorLink": "Ver en «Frenadas por costo»",
           "worstMargin": "Peor margen",
           "empty": "Sin existencias de plataforma en esta variante.",
           "sku": "Producto",

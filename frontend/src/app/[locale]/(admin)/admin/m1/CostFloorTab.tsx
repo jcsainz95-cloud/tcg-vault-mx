@@ -30,7 +30,7 @@ import type {
 } from '@/lib/api/cost-floor';
 import { parseCostPesos } from '@/lib/api/inventory-cost';
 import { useIdemKey } from '@/lib/api/use-idem-key';
-import { formatCount, formatMoneyCents, formatSignedMoneyCents } from '@/lib/format';
+import { formatBpsPct, formatCount, formatMoneyCents, formatSignedMoneyCents } from '@/lib/format';
 import { useRole } from '@/lib/role';
 
 /**
@@ -49,9 +49,13 @@ function parseWholePesos(raw: string): number | null {
   return cents != null && cents % 100 === 0 ? cents : null;
 }
 
-/** bps → «10.5 %» (solo presentación del porcentaje que manda el servidor). */
-function formatBps(bps: number, locale: AppLocale): string {
-  return `${new Intl.NumberFormat(locale === 'es' ? 'es-MX' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(bps / 100)} %`;
+const formatBps = formatBpsPct;
+
+const DASH = '—';
+
+/** 409 `COST_FLOOR_NOT_BLOCKED` con `details.reason='shadow'` (PC-33): el modo prueba solo informa. */
+function isShadow409(err: unknown): boolean {
+  return err instanceof ApiClientError && err.code === 'COST_FLOOR_NOT_BLOCKED' && err.details?.reason === 'shadow';
 }
 
 export function CostFloorTab() {
@@ -148,7 +152,7 @@ export function CostFloorTab() {
         ) : (
           <ul className="divide-y divide-border border-y border-border">
             {data?.items.map((s) => (
-              <CostFloorRow key={`${s.kind}-${s.id}`} item={s} onRelease={() => setEditing(s)} onDone={setDone} />
+              <CostFloorRow key={`${s.kind}-${s.id}`} item={s} canAct={data.mode === 'on'} onRelease={() => setEditing(s)} onDone={setDone} />
             ))}
           </ul>
         )}
@@ -209,11 +213,11 @@ function InfoSection({ data }: { data: CostFloorListDTO }) {
             {t('discountTitle')} ({discCount})
           </h3>
           <ul className="flex flex-col gap-1 font-mono text-xs tabular-nums text-text">
-            {disc.map((d) => (
-              <li key={`${d.orderId}-${d.skuKey}`}>
+            {disc.map((d, i) => (
+              <li key={`${d.orderId}-${d.skuKey}-${d.at}-${i}`}>
                 {t('discountRow', {
                   name: d.cardName,
-                  code: d.code,
+                  code: d.code ?? DASH,
                   paid: money(d.paidCents),
                   net: money(d.netCents),
                   cost: money(d.costCents),
@@ -231,10 +235,13 @@ function InfoSection({ data }: { data: CostFloorListDTO }) {
 
 function CostFloorRow({
   item,
+  canAct,
   onRelease,
   onDone,
 }: {
   item: CostFloorItemDTO;
+  /** Solo en modo `on` (PC-33): en `shadow`/`off` la lista solo informa. */
+  canAct: boolean;
   onRelease: () => void;
   onDone: (msg: string) => void;
 }) {
@@ -245,7 +252,7 @@ function CostFloorRow({
   const qc = useQueryClient();
   const errorMessage = useErrorMessage('operator');
   const [confirmRevoke, setConfirmRevoke] = useState(false);
-  const money = (c: number) => formatMoneyCents(c, locale);
+  const money = (c: number | null) => (c != null ? formatMoneyCents(c, locale) : DASH);
   const isPiece = item.kind === 'piece';
 
   const revoke = useMutation({
@@ -300,7 +307,7 @@ function CostFloorRow({
           {item.minPriceCents != null && <Stat label={t('col.minPrice')} value={money(item.minPriceCents)} />}
           {item.kind === 'sku' && item.zeroCostPieces > 0 && <Stat label={t('col.zeroCost')} value={formatCount(item.zeroCostPieces, locale)} />}
         </dl>
-        {item.kind === 'piece' && item.status === 'released' && item.minSource && (
+        {item.kind === 'piece' && item.minSource && (
           <p className="font-mono text-xs text-muted">{t(`owner.minSource.${item.minSource}`)}</p>
         )}
         {item.kind === 'sku' && item.expiresInDays != null && (
@@ -308,12 +315,13 @@ function CostFloorRow({
         )}
       </div>
       <div className="flex w-full flex-col gap-2 md:w-60">
-        {(blocked || item.kind === 'sku') && (
+        {canAct && (blocked || item.kind === 'sku') && (
           <Button size="sm" onClick={onRelease}>
             {blocked ? t('release') : t('edit')}
           </Button>
         )}
-        {!blocked &&
+        {canAct &&
+          !blocked &&
           (confirmRevoke ? (
             <div className="flex flex-col gap-2">
               <p className="text-sm text-muted">{t(isPiece ? 'owner.revokeConfirm' : 'revokeConfirm')}</p>
@@ -333,7 +341,7 @@ function CostFloorRow({
           ))}
         {revoke.isError && (
           <Banner variant="danger" role="alert">
-            {errorMessage(revoke.error)}
+            {isShadow409(revoke.error) ? t('shadowBlocked') : errorMessage(revoke.error)}
           </Banner>
         )}
       </div>
@@ -385,7 +393,7 @@ function ReleaseModal({
   const errorMessage = useErrorMessage('operator');
   const idem = useIdemKey();
   const confirmId = useId();
-  const money = (c: number) => formatMoneyCents(c, locale);
+  const money = (c: number | null) => (c != null ? formatMoneyCents(c, locale) : DASH);
   const sku: CostFloorSkuDTO | undefined = item.kind === 'sku' ? item : undefined;
   const piece = item.kind === 'piece' ? item : undefined;
   const skuKey = item.skuKey;
@@ -394,9 +402,9 @@ function ReleaseModal({
   // Pieza que sigue el mínimo vigente de su SKU: solo se muestra y se confirma (no se envía `priceCents`, 422 si se envía).
   const fixedMin = piece && piece.minSource === 'sku' && piece.minPriceCents ? piece.minPriceCents : null;
 
-  // Semilla de `simulate`: el sugerido del SKU si lo tenemos; si no, el precio propio de la pieza en pesos enteros (solo
-  // para que el servidor devuelva sugerido y equilibrio; no es un cálculo de dinero).
-  const seedCents = sku?.suggestedPriceCents ?? Math.max(2500, Math.round(piece!.ownPriceCents / 100) * 100);
+  // Semilla de `simulate`: el sugerido del SKU si lo tenemos; en pieza, una sonda neutra (MX$1) solo para que el servidor
+  // devuelva sugerido y equilibrio (no es un cálculo de dinero ni el precio propio de la pieza). Después se simula AL sugerido.
+  const seedCents = sku?.suggestedPriceCents ?? 100;
   const base = useQuery({
     queryKey: [...COST_FLOOR_KEY, 'sim', skuKey, seedCents, pieceId ?? null],
     queryFn: () => (pieceId ? simulateCostFloor(skuKey, seedCents, pieceId) : simulateCostFloor(skuKey, seedCents)),
@@ -404,6 +412,13 @@ function ReleaseModal({
     enabled: fixedMin == null,
   });
   const suggestedCents = sku?.suggestedPriceCents ?? base.data?.suggestedPriceCents ?? null;
+  const atSuggestedQ = useQuery({
+    queryKey: [...COST_FLOOR_KEY, 'sim', skuKey, suggestedCents, pieceId ?? null],
+    queryFn: () => simulateCostFloor(skuKey, suggestedCents!, pieceId),
+    retry: false,
+    enabled: fixedMin == null && piece != null && suggestedCents != null && suggestedCents > 0,
+  });
+  const atSuggested = sku ? base.data : atSuggestedQ.data;
 
   // Precarga: el mínimo actual si se edita un SKU liberado; si no, el sugerido del servidor (en pesos tecleables).
   const initialCents = sku?.status === 'released' && sku.minPriceCents && !piece ? sku.minPriceCents : suggestedCents;
@@ -494,7 +509,7 @@ function ReleaseModal({
                 <Stat label={t('col.suggested')} value={money(stats.suggestedPriceCents)} />
               </dl>
             )}
-            {base.data && <MarginLine label={t('modal.atSuggested')} at={base.data.at} testId="cost-floor-margin-suggested" />}
+            {atSuggested && <MarginLine label={t('modal.atSuggested')} at={atSuggested.at} testId="cost-floor-margin-suggested" />}
             <Input
               label={t('modal.priceLabel')}
               prefix="MX$"
@@ -512,7 +527,7 @@ function ReleaseModal({
             {sim && <MarginLine label={t('modal.atTyped')} at={sim.at} testId="cost-floor-margin-typed" />}
             {typed.isError && (
               <Banner variant="danger" role="alert">
-                {errorMessage(typed.error)}
+                {isShadow409(typed.error) ? t('shadowBlocked') : errorMessage(typed.error)}
               </Banner>
             )}
           </>
@@ -539,7 +554,7 @@ function ReleaseModal({
         )}
         {release.isError && !lossUnconfirmed422 && (
           <Banner variant="danger" role="alert">
-            {errorMessage(release.error)}
+            {isShadow409(release.error) ? t('shadowBlocked') : errorMessage(release.error)}
           </Banner>
         )}
       </div>

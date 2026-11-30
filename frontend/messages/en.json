@@ -7582,11 +7582,12 @@
         "superOnly": "Only the owner can see and release held pieces.",
         "badge": "{count, plural, one {# held for cost} other {# held for cost}}",
         "mode": {
-          "shadow": { "title": "Test mode", "body": "The list fills up so you can see what would be held, but NO piece is hidden and NO price changes in the store." },
+          "shadow": { "title": "Test mode", "body": "The list fills up so you can see what would be held, but NO piece is hidden and NO price changes in the store. It is informational only: releasing or removing a minimum is enabled once the hold is active." },
           "on": { "title": "Hold active", "body": "Held pieces are NOT offered in the store; released ones sell at their minimum price if the market drops below it." },
           "off": { "title": "Hold off", "body": "Nothing is evaluated or held: the store behaves as before." }
         },
         "totals": "{blocked, plural, one {# product held} other {# products held}} · {released, plural, one {# released} other {# released}} · {blockedPieces, plural, one {# piece with your price held} other {# pieces with your price held}} · {releasedPieces, plural, one {# released} other {# released}} · estimated loss {loss}",
+        "shadowBlocked": "Test mode is informational only: releasing or removing a minimum is enabled once the hold is active. Nothing was saved.",
         "filterLabel": "Filter by status",
         "filter": { "all": "All", "blocked": "Held", "released": "Released" },
         "status": { "blocked": "Held", "released": "Released" },
@@ -7627,6 +7628,7 @@
         "chip": { "blocked": "Held by cost", "blockedTest": "Would be held (test)", "released": "Released", "testHint": "Test mode: nothing is hidden and no price changes." },
         "ms": {
           "title": "Cost and margin",
+          "floorLink": "See in “Held by cost”",
           "worstMargin": "Worst margin",
           "empty": "No platform stock in this variant.",
           "sku": "Product",

@@ -3,8 +3,9 @@
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { Badge } from '@/components/ui/Badge';
+import { Link } from '@/i18n/navigation';
 import type { MasterSetVariantDTO } from '@/types/contract';
-import { formatCount, formatMoneyCents, formatSignedMoneyCents } from '@/lib/format';
+import { formatBpsPct, formatCount, formatMoneyCents, formatSignedMoneyCents } from '@/lib/format';
 import type { SkuCostDTO, VariantCostViewDTO } from '@/types/contract';
 
 /**
@@ -14,10 +15,7 @@ import type { SkuCostDTO, VariantCostViewDTO } from '@/types/contract';
  */
 const DASH = '—';
 
-/** bps → «10.5 %» (solo presentación del porcentaje que manda el servidor). */
-function bpsLabel(bps: number, locale: AppLocale): string {
-  return `${new Intl.NumberFormat(locale === 'es' ? 'es-MX' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(bps / 100)} %`;
-}
+const bpsLabel = formatBpsPct;
 
 /** Insignia de la teja: el peor margen de la variante; chip si algún SKU está frenado/liberado. */
 export function CostCellBadge({ costView }: { costView: VariantCostViewDTO | undefined }) {
@@ -52,6 +50,11 @@ export function CostSkuRows({ costView }: { costView: VariantCostViewDTO | undef
   return (
     <section className="flex flex-col gap-2" aria-label={t('title')} data-testid="ms-cost-drawer">
       <h3 className="text-h3">{t('title')}</h3>
+      {costView.skus.some((s) => s.costFloor) && (
+        <Link href="/admin/m1?tab=costFloor" className="text-sm font-medium underline focus-visible:shadow-focus" data-testid="ms-cost-floor-link">
+          {t('floorLink')}
+        </Link>
+      )}
       {costView.skus.length === 0 ? (
         <p className="text-sm text-muted" data-testid="ms-cost-empty">
           {t('empty')}
