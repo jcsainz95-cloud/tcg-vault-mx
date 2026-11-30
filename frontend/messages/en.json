@@ -1020,6 +1020,13 @@
     "cancelado": "Cancelled"
   },
   "sellerFlujo": {
+    "persona": {
+      "title": "In-person handover",
+      "body": "We agreed with you to hand over your cards in person. There is no label to print and no address to ship to.",
+      "bring": "Bring your original ID and the cards in your request. The place and time are the ones we agreed by message; payment is by SPEI after verification.",
+      "due": "If you don't hand them over before {datetime}, the request closes on its own.",
+      "listNote": "In-person handover, as we agreed: you don't need to print a label."
+    },
     "eyebrow": "Your account · Request {id}",
     "listNote": "You have a new-price proposal waiting for your answer.",
     "revision": {
@@ -4341,6 +4348,32 @@
         "tag": "Closes on its own",
         "note": "When it closes, the seller gets the “not continuing” email and it doesn't count against them. To avoid it, generate their label or decline it yourself.",
         "inDays": "{n, plural, =0 {any moment now} one {in under 24 h} other {in # days}}"
+      },
+      "persona": {
+        "tag": "In person",
+        "markAction": "In-person handover",
+        "unmarkAction": "Remove in-person handover",
+        "markTitle": "Mark as in-person handover?",
+        "markBody1": "Only if you already agreed it with the seller by message. This request will have no label and no shipping deduction.",
+        "markNet": "They will be paid the agreed total: {gross} (no shipping deduction).",
+        "markNetNoFigure": "They will be paid the agreed total, with no shipping deduction.",
+        "markGuide": "A label was already bought: it will be cancelled and the seller can no longer use it. The store absorbs the cost.",
+        "markBody2": "When you receive the cards you must tick “ID checked”. If they are not handed over in time, the request closes on its own.",
+        "markConfirm": "Mark in person",
+        "unmarkTitle": "Remove the in-person handover?",
+        "unmarkBody1": "The request goes back to shipping with a label: a label is bought on acceptance and shipping is deducted from the payout, as usual.",
+        "unmarkBody2": "It can only be removed until you receive the cards.",
+        "unmarkConfirm": "Remove the mark",
+        "marked": "Request {id} marked as in-person handover.",
+        "unmarked": "Request {id}: in-person handover removed.",
+        "due": "In-person handover: closes on its own on {datetime} if not handed over by then.",
+        "idChecked": "ID checked",
+        "errors": {
+          "OVER_OPERATOR_CAP": "This request is over your operator limit. Ask the owner to mark it.",
+          "PERSONA_ALREADY_SHIPPED": "The seller already declared they shipped the package; it can no longer be marked in person.",
+          "PERSONA_LOCKED": "The cards were already received: in-person handover can no longer be marked or removed.",
+          "PERSONA_ID_CHECK_REQUIRED": "Tick “ID checked” before receiving: confirm the ID matches the name and photo from their verification."
+        }
       }
     },
     "m2": {
@@ -6271,6 +6304,32 @@
         "label": "Bulk ingest provider",
         "save": "Save ingest provider",
         "saved": "Ingest provider saved."
+      },
+      "costFloorMode": {
+        "title": "Cost brake",
+        "note": "Decides whether the store hides pieces that would sell at a loss. Only the owner can change it.",
+        "current": "Currently: {mode}.",
+        "legend": "Brake mode",
+        "mode": {
+          "off": { "label": "Off", "help": "Measures and hides nothing." },
+          "shadow": { "label": "Test: measure without hiding", "help": "Measures how much you would lose, without hiding anything." },
+          "on": { "label": "On: hide the ones that lose", "help": "Hides the pieces that would sell at a loss." }
+        },
+        "save": "Save brake mode",
+        "saved": "Brake mode saved. Prices recalculate on their own.",
+        "enable": {
+          "title": "Turn the cost brake on?",
+          "counts": "{products, plural, one {# product} other {# products}} and {pieces, plural, one {# piece} other {# pieces}} with their own price will be hidden.",
+          "none": "Today no product or piece with its own price would be hidden. You can continue.",
+          "review": "Review the list in Cost floor before going ahead.",
+          "countError": "We couldn't read how many products would be hidden, so this can't be confirmed. Close and try again.",
+          "confirm": "Turn brake on"
+        },
+        "disable": {
+          "title": "Leave On?",
+          "body": "Braked pieces go back on sale when the price is recalculated (today, on the next run).",
+          "confirm": "Save"
+        }
       },
       "audit": {
         "was": {

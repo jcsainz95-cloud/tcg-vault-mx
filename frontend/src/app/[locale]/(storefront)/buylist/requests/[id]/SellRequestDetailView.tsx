@@ -30,6 +30,7 @@ import { SellerLabelBlock } from './SellerLabelBlock';
 import { SellerFlujoLines } from './SellerFlujoLines';
 import { SellerVersionOutcome } from './SellerVersionOutcome';
 import { SellerCarrierLine } from './SellerCarrierLine';
+import { SellerInPersonNote } from './SellerInPersonNote';
 
 /** Identidad de la carta bajo su nombre: set · número · acabado. Mismo renglón que el correo. */
 function LineSpec({ line }: { line: SellItemDTO }) {
@@ -464,6 +465,8 @@ function Detail({
       )}
 
       {!notContinued && (data.status === 'aceptada' || data.status === 'en_transito') ? <SellerCarrierLine data={data} /> : null}
+      {/* §BUYLIST-PERSONA: acordaron entrega en persona ⇒ sin guía ni dirección; lo dice el servidor (`deliveryMode`). */}
+      {!notContinued && data.deliveryMode === 'in_person' && data.status === 'aceptada' ? <SellerInPersonNote data={data} /> : null}
 
       <section className="gutter mt-10">
         <h2 className="eyebrow">{t('cardsTitle')}</h2>

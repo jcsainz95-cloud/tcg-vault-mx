@@ -239,6 +239,11 @@ export function MyRequestsSection({ ready, isAuthenticated, emptyAction }: MyReq
                     {/* 💰 rev BSD-1 (§BSD-UX.4b punto 2): la descarga sin entrar ⇔ `labelPdfAvailable === true` (BSD-1.1 C-1:
                         viaja también en la LISTA). ⛔ Nunca por el número de guía. */}
                     {r.labelPdfAvailable === true && <SellerLabelLink sellRequestId={r.sellRequestId} />}
+                    {r.deliveryMode === 'in_person' && r.status === 'aceptada' && (
+                      <p className="mt-3 text-sm text-text" data-testid="seller-in-person-list-note">
+                        {tf('persona.listNote')}
+                      </p>
+                    )}
                     <Link
                       href={`/buylist/requests/${r.sellRequestId}`}
                       className="mt-4 inline-block border-b border-accent pb-1.5 text-xs font-medium text-accent hover:border-text hover:text-text"

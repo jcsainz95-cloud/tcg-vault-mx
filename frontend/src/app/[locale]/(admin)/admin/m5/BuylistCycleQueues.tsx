@@ -22,6 +22,7 @@ import { Modal } from '@/components/ui/Modal';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { cn } from '@/lib/cn';
+import { InPersonTag } from './BuylistInPerson';
 
 type QueueKey = 'pendingAuth' | 'pendingShipment' | 'pendingGuide' | 'liveSellers';
 const QUEUE_ORDER: QueueKey[] = ['pendingAuth', 'pendingShipment', 'pendingGuide', 'liveSellers'];
@@ -265,7 +266,7 @@ export function BuylistCycleQueues({ isSuperAdmin, onOpenRequest }: BuylistCycle
                       <tr key={row.sellRequestId} className="border-b border-border last:border-b-0">
                         <Td>
                           <span className="flex flex-col">
-                            <span>{row.seller.name}</span>
+                            <span className="flex items-center gap-2">{row.seller.name}<InPersonTag deliveryMode={row.deliveryMode} /></span>
                             <span className="tabular font-mono text-[11px] text-muted">
                               {row.sellRequestId}
                             </span>
@@ -424,7 +425,7 @@ export function BuylistCycleQueues({ isSuperAdmin, onOpenRequest }: BuylistCycle
                     <tr key={row.sellRequestId} className="border-b border-border last:border-b-0">
                       <Td>
                         <span className="flex flex-col">
-                          <span>{row.seller.name}</span>
+                          <span className="flex items-center gap-2">{row.seller.name}<InPersonTag deliveryMode={row.deliveryMode} /></span>
                           <span className="tabular font-mono text-[11px] text-muted">
                             {row.sellRequestId}
                           </span>
