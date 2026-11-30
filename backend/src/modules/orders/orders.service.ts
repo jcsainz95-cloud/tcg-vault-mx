@@ -650,6 +650,7 @@ export class OrdersService {
         } catch (e) {
           // §PISO-COSTO F1 (PC-6c): una pieza `held` es «no disponible» SOLO en su línea; las demás se cotizan.
           if (!isCostFloorHeld(e)) throw e;
+          this.logger.warn(`cotización: pieza ${item.id} fuera por freno de costo (${e.reason}, ${e.skuKey})`);
           unavailableItems.push({
             inventoryItemId: item.id,
             cardName: pieceDisplayIdentityOf({

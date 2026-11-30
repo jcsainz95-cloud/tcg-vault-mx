@@ -290,6 +290,12 @@ describe('PC-7 / PC-25 / PC-11 / PC-8 — liberar, idempotencia, recuperación',
     const url = `/admin/cost-floor/skus/${keyOf(s.card.id)}/release`;
     const bad = await admin('POST', url, { priceCents: 2499, idempotencyKey: `bad-${w.run}-${s.card.id}` });
     expect([bad.status, bad.body.error.code]).toEqual([422, 'COST_FLOOR_PRICE_INVALID']);
+    // PC-28: pesos enteros — un precio que no es múltiplo de 100 ⇒ 422 (N=3), y el SKU sigue blocked
+    for (const pc of [5050, 12345, 99999]) {
+      const nm = await admin('POST', url, { priceCents: pc, idempotencyKey: `nm-${pc}-${w.run}-${s.card.id}` });
+      expect([nm.status, nm.body.error.code]).toEqual([422, 'COST_FLOOR_PRICE_INVALID']);
+    }
+    expect((await floorRow(s.card.id))!.status).toBe('blocked');
     const normal = await mkSku({ n: 1 });
     const nb = await admin('POST', `/admin/cost-floor/skus/${keyOf(normal.card.id)}/release`, { priceCents: 5000, idempotencyKey: `nb-${w.run}-${normal.card.id}` });
     expect([nb.status, nb.body.error.code]).toEqual([409, 'COST_FLOOR_NOT_BLOCKED']);
@@ -475,8 +481,8 @@ describe('PC-14 / PC-3 / PC-20 / PC-21 — permisos, neto por IVA y simulate', (
     const own = await w.piece(s.card.id, { listCents: 1000, acquisitionCostCents: 100000 }); // el dueño puso MX$11.60 a una pieza de costo MX$1000
     const r = await admin('GET', '/admin/cost-floor/skus?status=all&page=1');
     expect(r.status).toBe(200);
-    expect(Object.keys(r.body.totals).sort()).toEqual(['blocked', 'estLossTotalCents', 'released']);
-    expect(r.body.ownerBelowCost.some((x: any) => x.itemId === own)).toBe(true);
+    expect(Object.keys(r.body.totals).sort()).toEqual(['blocked', 'discountBelowCostCount', 'estLossTotalCents', 'ownerBelowCostCount', 'released']);
+    expect(r.body.ownerBelowCost.some((x: any) => x.pieceId === own)).toBe(true);
     expect((await admin('GET', '/admin/cost-floor/skus?page=1e20')).status).toBe(422);
     expect((await admin('GET', '/admin/cost-floor/skus?status=otra')).status).toBe(422);
   });
@@ -536,5 +542,198 @@ describe('PISO-COSTO — lo aditivo: la migración no toca filas existentes', ()
     await expect(
       w.h.prisma.$executeRaw(Prisma.sql`UPDATE "ListingPrice" SET "status" = 'held', "unitPriceCents" = NULL, "listPriceCents" = NULL WHERE "inventoryItemId" = ${s.ids[0]}`),
     ).resolves.toBe(1);
+  });
+});
+
+// ───────────────────────── e8a50040: PC-26..PC-31 ─────────────────────────
+describe('PC-26 / PC-27 / PC-28 / PC-29 / PC-30 / PC-31 — cierre de dudas del contrato (e8a50040)', () => {
+  /** La respuesta pública de una pieza no disponible (vendida) con su folio enmascarado: la forma que debe tener la de una `held`. */
+  const shape = (body: unknown, folio: string) => JSON.stringify(body).split(folio).join('<FOLIO>').split(/[0-9a-f]{8}-[0-9a-f-]{27}/).join('<ID>');
+
+  it('PC-26: pieza con precio del dueño en SKU blocked sigue a su precio (listed/priced), las demás held; el mínimo de released no le aplica (N=3 piezas)', async () => {
+    const s = await blockedSku(2);
+    const own = await w.piece(s.card.id, { listCents: 4000, acquisitionCostCents: s.pm * 3, status: 'listed' });
+    await run([...s.ids, own]);
+    expect((await Promise.all(s.ids.map(row))).map((r) => r!.status)).toEqual(['held', 'held']);
+    const ro = (await row(own))!;
+    expect([ro.status, ro.unitPriceCents != null]).toEqual(['priced', true]);
+    expect((await listing(own)).status).toBe(200);
+    expect((await listing(s.ids[0])).status).toBe(404);
+    // released con mínimo MUY por encima del precio del dueño: la pieza del dueño conserva su precio
+    const priceBefore = ro.unitPriceCents;
+    const rel = await admin('POST', `/admin/cost-floor/skus/${keyOf(s.card.id)}/release`, { priceCents: 900000, confirmLoss: true, idempotencyKey: `own-${w.run}-${s.card.id}` });
+    expect(rel.status).toBe(200);
+    await run([...s.ids, own]);
+    expect((await row(own))!.unitPriceCents).toBe(priceBefore);
+    expect((await row(s.ids[0]))!.unitPriceCents).toBe(900000);
+    // y sale en el informativo (neto < costo)
+    const r = await admin('GET', '/admin/cost-floor/skus?status=all&page=1');
+    const hit = (r.body.ownerBelowCost as any[]).find((x) => x.pieceId === own);
+    expect(hit).toMatchObject({ skuKey: skuKey(s.card.id), source: 'piece', priceCents: priceBefore });
+    expect(hit.lossCents).toBe(hit.avgCostNetCents - hit.netCents);
+  });
+
+  it('PC-27: la respuesta pública de carrito/checkout/ficha con una pieza held no lleva cost_floor ni costo y la línea es byte-igual a la de una pieza no disponible (N=4 rutas)', async () => {
+    const held = await blockedSku(1);
+    const ok = await mkSku({ n: 1, cost: 1000 });
+    await mode('on');
+    await run(ok.ids);
+    const soldId = await w.piece(ok.card.id, { listCents: null, acquisitionCostCents: 1000, status: 'withdrawn' });
+    const bodies: string[] = [];
+    const q = await w.h.api('POST', '/checkout/quote', { token: customerToken, json: { inventoryItemIds: [held.ids[0], ...ok.ids] } });
+    bodies.push(JSON.stringify(q.body));
+    const ses = await w.h.api('POST', '/checkout/session', { token: customerToken, json: { inventoryItemIds: [held.ids[0], ...ok.ids] } });
+    bodies.push(JSON.stringify(ses.body));
+    bodies.push(JSON.stringify((await w.h.api('GET', `/catalog/cards/${held.card.id}`)).body));
+    bodies.push(JSON.stringify((await listing(held.ids[0])).body));
+    for (const b of bodies) expect(b).not.toMatch(/cost_floor|costFloor|acquisitionCost|avgCost/i);
+    // forma: la misma que la de una pieza vendida
+    const heldFolio = (await w.h.prisma.inventoryItem.findUnique({ where: { id: held.ids[0] } }))!.folio;
+    const soldFolio = (await w.h.prisma.inventoryItem.findUnique({ where: { id: soldId } }))!.folio;
+    const sold = await w.h.api('POST', '/checkout/session', { token: customerToken, json: { inventoryItemIds: [soldId, ...ok.ids] } });
+    expect(ses.status).toBe(sold.status);
+    expect(shape(ses.body, heldFolio)).toBe(shape(sold.body, soldFolio));
+    expect(Object.keys((q.body.unavailableItems as any[])[0]).sort()).toEqual(['cardName', 'inventoryItemId']);
+  });
+
+  it('PC-28: /skus con 120 SKU ⇒ 50/50/20 por página, total=120, orden por pérdida total desc y skuKey asc; page=0|abc ⇒ 422; release/simulate sin fila ⇒ 409; revoke idempotente ⇒ 200', async () => {
+    await w.h.prisma.costFloorSku.deleteMany({});
+    const now = new Date();
+    const data = Array.from({ length: 120 }, (_, i) => ({
+      skuKey: `pc28-${String(i).padStart(3, '0')}|raw|normal|en|`,
+      status: 'blocked' as const,
+      avgCostNetCents: 10000,
+      minCostCents: 10000,
+      maxCostCents: 10000,
+      marketPriceCents: 5000,
+      marketNetCents: 4000,
+      estLossPerPieceCents: 6000 - (i % 10) * 100,
+      piecesCount: 1,
+      blockedSince: now,
+      evaluatedAt: now,
+      lastStockAt: now,
+    }));
+    await w.h.prisma.costFloorSku.createMany({ data });
+    const pages = [] as any[];
+    for (const pg of [1, 2, 3]) pages.push(await admin('GET', `/admin/cost-floor/skus?status=blocked&page=${pg}`));
+    expect(pages.map((p) => p.status)).toEqual([200, 200, 200]);
+    expect(pages.map((p) => p.body.items.length)).toEqual([50, 50, 20]);
+    const keys = pages.flatMap((p) => p.body.items.map((x: any) => x.skuKey));
+    expect(new Set(keys).size).toBe(120);
+    // mismo total de pérdida salvo i%10: orden por pérdida desc y, a igualdad, skuKey asc
+    expect(keys.slice(0, 12)).toEqual(['pc28-000','pc28-010','pc28-020','pc28-030','pc28-040','pc28-050','pc28-060','pc28-070','pc28-080','pc28-090','pc28-100','pc28-110'].map((k) => `${k}|raw|normal|en|`));
+    expect(pages.map((p) => [p.body.page, p.body.pageSize, p.body.total])).toEqual([[1, 50, 120], [2, 50, 120], [3, 50, 120]]);
+    expect(pages[0].body.totals.ownerBelowCostCount).toBeDefined();
+    expect(pages[1].body.totals.ownerBelowCostCount).toBeUndefined();
+    expect(pages[1].body.ownerBelowCost).toBeUndefined();
+    for (const bad of ['0', 'abc', '-1', '1.5']) expect((await admin('GET', `/admin/cost-floor/skus?page=${bad}`)).status).toBe(422);
+    await w.h.prisma.costFloorSku.deleteMany({});
+    const s = await mkSku({ n: 1 });
+    const k = keyOf(s.card.id);
+    const rel = await admin('POST', `/admin/cost-floor/skus/${k}/release`, { priceCents: 5000, idempotencyKey: `nr-${w.run}-${s.card.id}` });
+    expect([rel.status, rel.body.error.code]).toEqual([409, 'COST_FLOOR_NOT_BLOCKED']);
+    expect((await admin('GET', `/admin/cost-floor/skus/${k}/simulate?priceCents=5000`)).status).toBe(409);
+    for (let i = 0; i < 2; i++) {
+      const rv = await admin('POST', `/admin/cost-floor/skus/${k}/revoke`, {});
+      expect([rv.status, rv.body.status]).toEqual([200, 'normal']);
+    }
+  });
+
+  it('PC-28 (orden): la página 1 va por pérdida total (pérdida × piezas) desc, a igualdad skuKey asc (N=3 SKU reales)', async () => {
+    await w.h.prisma.costFloorSku.deleteMany({});
+    const a = await blockedSku(1);
+    const b = await blockedSku(3);
+    const r = await admin('GET', '/admin/cost-floor/skus?status=blocked');
+    const ids = (r.body.items as any[]).map((x) => x.card.id);
+    const totals = (r.body.items as any[]).map((x) => x.estLossTotalCents);
+    expect([...totals].sort((x, y) => y - x)).toEqual(totals);
+    expect(ids).toEqual(expect.arrayContaining([a.card.id, b.card.id]));
+    expect(ids.indexOf(b.card.id)).toBeLessThan(ids.indexOf(a.card.id)); // 3 piezas pierden más que 1 con el mismo múltiplo de costo
+  });
+
+  it('PC-29: corrida de precios concurrente con la transición a blocked, N=30 ⇒ 0 filas priced a mercado de un SKU blocked', async () => {
+    await mode('off');
+    let leaked = 0;
+    let blockedN = 0;
+    const key = (id: string) => skuKey(id);
+    for (let i = 0; i < 30; i += 5) {
+      await Promise.all(
+        Array.from({ length: 5 }, async () => {
+          const s = await mkSku({ n: 2, cost: 1000 });
+          const pm = await pmOf(s); // filas priced a mercado
+          await w.h.prisma.inventoryItem.updateMany({ where: { id: { in: s.ids } }, data: { acquisitionCostCents: pm * 3 } });
+          await mode('on');
+          const cfg = await floor.config();
+          await Promise.all([run(s.ids), floor.evaluateSkus(new Map([[key(s.card.id), pm]]), cfg), run(s.ids)]);
+          const blocked = (await floorRow(s.card.id))?.status === 'blocked';
+          if (blocked) blockedN += 1;
+          const rows = await Promise.all(s.ids.map(row));
+          leaked += blocked ? rows.filter((r) => r!.status === 'priced').length : 0;
+        }),
+      );
+    }
+    // eslint-disable-next-line no-console
+    console.log(`[PC-29] N=30 SKU: blocked ${blockedN}/30, filas priced a mercado de un SKU blocked: ${leaked}`);
+    expect(blockedN).toBe(30);
+    expect(leaked).toBe(0);
+  }, 120_000);
+
+  it('PC-30: ownerBelowCost y discountBelowCost con la forma de §4, ordenados por lossCents, conteos reales en totals solo en page=1 (N=3 + N=1)', async () => {
+    await w.h.prisma.costFloorSku.deleteMany({});
+    await mode('shadow');
+    const s = await mkSku({ n: 1, cost: 100000 });
+    const o1 = await w.piece(s.card.id, { listCents: 1000, acquisitionCostCents: 100000, status: 'listed' });
+    const o2 = await w.piece(s.card.id, { listCents: 2000, acquisitionCostCents: 100000, status: 'listed' });
+    const r = await admin('GET', '/admin/cost-floor/skus?status=all&page=1');
+    const own = r.body.ownerBelowCost as any[];
+    expect(own.length).toBeLessThanOrEqual(200);
+    expect(Object.keys(own[0]).sort()).toEqual(['avgCostNetCents', 'cardName', 'lossCents', 'netCents', 'pieceId', 'priceCents', 'skuKey', 'source']);
+    const losses = own.map((x) => x.lossCents);
+    expect([...losses].sort((x, y) => y - x)).toEqual(losses);
+    const i1 = own.findIndex((x) => x.pieceId === o1);
+    const i2 = own.findIndex((x) => x.pieceId === o2);
+    expect(i1).toBeGreaterThanOrEqual(0);
+    expect(i1).toBeLessThan(i2); // el de $10 pierde más que el de $20
+    expect(r.body.totals.ownerBelowCostCount).toBeGreaterThanOrEqual(own.length);
+    expect(r.body.totals.ownerBelowCostCount).toBe(own.length); // < 200 aquí: el conteo real coincide
+    expect(Array.isArray(r.body.discountBelowCost)).toBe(true);
+    expect(typeof r.body.totals.discountBelowCostCount).toBe('number');
+    // descuento: una venta liquidada con descuento cuyo neto cae bajo el costo
+    const sold = await w.piece(s.card.id, { listCents: null, acquisitionCostCents: 100000, status: 'withdrawn' });
+    const order = await w.h.prisma.order.create({
+      data: {
+        userId: null, fulfillmentMode: 'direct_ship', orderNumber: `PC30-${w.run}`, status: 'settled', settledAt: new Date(), subtotalCents: 3000, processingFeeCents: 0, ivaCents: 0, totalCents: 3000,
+        priceConvention: 'IVA_EXCLUSIVE', feeConvention: 'FEE_ON_TOP', shippingAddressSnapshot: { line1: 'x' }, guestEmail: `pc30.${w.run}@example.com`,
+      } as never,
+    });
+    await w.h.prisma.orderItem.create({ data: { orderId: order.id, inventoryItemId: sold, cardSnapshot: { name: 'X' }, unitPriceCents: 3000, unitDiscountCents: 500 } as never });
+    const d = await admin('GET', '/admin/cost-floor/skus?status=all&page=1');
+    const hit = (d.body.discountBelowCost as any[]).find((x) => x.orderId === order.id);
+    expect(hit).toBeDefined();
+    expect(Object.keys(hit).sort()).toEqual(['at', 'cardName', 'code', 'costCents', 'lossCents', 'netCents', 'orderId', 'paidCents', 'skuKey']);
+    expect(hit.paidCents).toBe(3000); // `unitPriceCents` ya es lo cobrado: no se descuenta dos veces
+    expect(hit.lossCents).toBe(hit.costCents - hit.netCents);
+    expect(d.body.totals.discountBelowCostCount).toBeGreaterThanOrEqual(1);
+    expect((await admin('GET', '/admin/cost-floor/skus?status=all&page=2')).body.discountBelowCost).toBeUndefined();
+  });
+
+  it('PC-31: ficha de carta con TODAS sus piezas held ⇒ 200 y 0 «precio pendiente» (N=3 piezas)', async () => {
+    const s = await blockedSku(3);
+    const f = await w.h.api('GET', `/catalog/cards/${s.card.id}`);
+    expect(f.status).toBe(200);
+    expect(JSON.stringify(f.body)).not.toMatch(/"pricePending":true|PRICE_PENDING|precio pendiente/i);
+  });
+
+  it('N(P): el IVA de la comisión sale de iva_pct, no de stripe_fee_iva_pct (iva 8 ⇒ comisión ×1.08) (N=2 valores)', async () => {
+    await w.setDial('iva_pct', 8);
+    try {
+      const cfg = await floor.config();
+      expect(cfg.ivaRatePct).toBe(8);
+      const P = 10500;
+      const expected = Math.round(P / 1.08) - Math.round(Math.round(P * 0.036) * 1.08) - Math.round(300 * 1.08);
+      expect(netOfSaleCents(P, cfg)).toBe(expected);
+    } finally {
+      await w.setDial('iva_pct', 16);
+    }
   });
 });

@@ -701,7 +701,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       const row = rows.get(item.id);
       if (row?.status === 'pending') throw await pendingFor(item);
       // §PISO-COSTO F1: `held` ⇒ «pieza no disponible» (no `PRICE_PENDING`): la línea no se cobra.
-      if (row?.status === 'held') throw new CostFloorHeldException(skuKeyOfItem(item) ?? item.id);
+      if (row?.status === 'held') throw new CostFloorHeldException(skuKeyOfItem(item) ?? item.id, item.folio);
       if (row) {
         out.push(applyCostFloor(decisionOfRow(row, item), item, cf, dials));
       } else {

@@ -138,7 +138,7 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     if (m !== 'on' || items.length === 0) return;
     const pieces = await tx.inventoryItem.findMany({
       where: { id: { in: items.map((i) => i.id) } },
-      select: { id: true, cardId: true, finish: true, language: true, cardProductId: true, ownerType: true, productType: true, listPriceCents: true },
+      select: { id: true, folio: true, cardId: true, finish: true, language: true, cardProductId: true, ownerType: true, productType: true, listPriceCents: true },
     });
     const keyOfItem = new Map<string, string>();
     for (const p of pieces) {
@@ -149,7 +149,11 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     for (const k of keys) await lockCostFloorShared(tx, k);
     if (keys.length === 0) return;
     const blocked = new Set((await tx.costFloorSku.findMany({ where: { skuKey: { in: keys }, status: 'blocked' }, select: { skuKey: true } })).map((r) => r.skuKey));
-    for (const k of keyOfItem.values()) if (blocked.has(k)) throw new CostFloorHeldException(k);
+    for (const [id, k] of keyOfItem) {
+      if (!blocked.has(k)) continue;
+      this.logger.warn(`reserva rechazada: pieza ${id} en SKU frenado (cost_floor_held, ${k})`);
+      throw new CostFloorHeldException(k, pieces.find((p) => p.id === id)?.folio);
+    }
   }
 
   /** Estadística de costo por SKU (existencias `in_stock|listed` de plataforma, raw), en una consulta. */

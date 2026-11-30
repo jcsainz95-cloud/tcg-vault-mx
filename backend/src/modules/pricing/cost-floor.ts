@@ -52,10 +52,18 @@ export function parseSkuKey(skuKey: string): { cardId: string; finish: string; l
   return { cardId: p[0], finish: p[2], language: p[3], cardProductId };
 }
 
-/** La pieza que se ofrece está retenida por el freno: NO es `pending` (nunca «precio pendiente»), es «no ofrecida». */
+/**
+ * La pieza que se ofrece está retenida por el freno: NO es `pending` (nunca «precio pendiente»), es «no ofrecida». PC-27: la respuesta pública
+ * es la de una pieza no disponible (`409 ITEM_UNAVAILABLE`, `Item <folio> unavailable`, `details` vacío): el motivo y el SKU viajan en campos
+ * NO serializados (`reason`, `skuKey`) y solo salen a log.
+ */
 export class CostFloorHeldException extends BusinessException {
-  constructor(skuKey: string) {
-    super('ITEM_UNAVAILABLE', HttpStatus.CONFLICT, 'Item unavailable', { reason: 'cost_floor_held', skuKey });
+  readonly reason = 'cost_floor_held' as const;
+  constructor(
+    readonly skuKey: string,
+    folio?: string,
+  ) {
+    super('ITEM_UNAVAILABLE', HttpStatus.CONFLICT, folio ? `Item ${folio} unavailable` : 'Item unavailable', {});
   }
 }
 
@@ -82,7 +90,7 @@ export function applyCostFloor(
   const fromMin = d.priceBasis === 'override' && d.fixedDisplayCents != null;
   const marketDriven = d.priceBasis === 'market' || d.priceBasis === 'floor' || fromMin;
   if (!marketDriven) return d; // precio del dueño (pieza/override/bounty): no se evalúa, no se frena
-  if (st.status === 'blocked') throw new CostFloorHeldException(key);
+  if (st.status === 'blocked') throw new CostFloorHeldException(key, (item as { folio?: string }).folio);
   const min = st.minPriceCents;
   if (min == null || d.unitPriceCents >= min) return d;
   return {
