@@ -671,6 +671,11 @@ export function saleDisplayCentsOf(
   return feeIncludedPriceCentsOf(withIva, d.stripeFeePct, d.ivaRatePct);
 }
 
+/** `Po` (P final con IVA y comisión) de una pieza con precio del dueño `listPriceCents` (el `P` que `decide` da al precio de la pieza); lo usa la reserva del freno. */
+export function ownPieceDisplayCents(listPriceCents: number, dials: IvaDials): number {
+  return saleDisplayCentsOf({ listPriceCents, fixedDisplayCents: null }, dials);
+}
+
 /** Divisor mínimo de la fórmula de `P` (1 − pct×(1+IVA)): por debajo, el precio se dispararía ⇒ no se calcula. */
 export const FEE_FORMULA_MIN_DIVISOR = 0.75;
 

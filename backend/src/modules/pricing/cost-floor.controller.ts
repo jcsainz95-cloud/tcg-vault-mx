@@ -13,6 +13,13 @@ export class CostFloorReleaseDto {
   @IsString() @IsNotEmpty() @MaxLength(100) idempotencyKey!: string;
 }
 
+/** `POST /admin/cost-floor/pieces/:pieceId/release`: `priceCents` solo si el SKU no está liberado (el servicio lo decide). */
+export class CostFloorPieceReleaseDto {
+  @IsOptional() @IsInt() priceCents?: number;
+  @IsOptional() @IsBoolean() confirmLoss?: boolean;
+  @IsString() @IsNotEmpty() @MaxLength(100) idempotencyKey!: string;
+}
+
 const MAX_PAGE = 100_000;
 
 /**
@@ -24,23 +31,39 @@ export class CostFloorController {
   constructor(private readonly admin: CostFloorAdminService) {}
 
   @Get('skus')
-  list(@Query('status') status?: string, @Query('page') page?: string) {
+  list(@Query('status') status?: string, @Query('page') page?: string, @Query('kind') kind?: string) {
     const st = status === undefined || status === '' ? 'all' : status;
     if (st !== 'blocked' && st !== 'released' && st !== 'all') {
       throw BusinessException.validation('VALIDATION_ERROR', 'status must be blocked|released|all', { field: 'status' });
     }
-    return this.admin.list(st, parsePage(page));
+    const kd = kind === undefined || kind === '' ? 'all' : kind;
+    if (kd !== 'sku' && kd !== 'piece' && kd !== 'all') {
+      throw BusinessException.validation('VALIDATION_ERROR', 'kind must be sku|piece|all', { field: 'kind' });
+    }
+    return this.admin.list(st, parsePage(page), kd);
   }
 
   @Get('skus/:skuKey/simulate')
-  simulate(@Param('skuKey') skuKey: string, @Query('priceCents') priceCents?: string) {
-    return this.admin.simulate(skuKey, priceCents === undefined || priceCents === '' ? NaN : Number(priceCents));
+  simulate(@Param('skuKey') skuKey: string, @Query('priceCents') priceCents?: string, @Query('pieceId') pieceId?: string) {
+    return this.admin.simulate(skuKey, priceCents === undefined || priceCents === '' ? NaN : Number(priceCents), pieceId || undefined);
   }
 
   @Post('skus/:skuKey/release')
   @HttpCode(200)
   release(@Param('skuKey') skuKey: string, @Body() dto: CostFloorReleaseDto, @CurrentUser() user: { id: string; role: Role }) {
     return this.admin.release(skuKey, dto, user);
+  }
+
+  @Post('pieces/:pieceId/release')
+  @HttpCode(200)
+  releasePiece(@Param('pieceId') pieceId: string, @Body() dto: CostFloorPieceReleaseDto, @CurrentUser() user: { id: string; role: Role }) {
+    return this.admin.releasePiece(pieceId, dto, user);
+  }
+
+  @Post('pieces/:pieceId/revoke')
+  @HttpCode(200)
+  revokePiece(@Param('pieceId') pieceId: string, @CurrentUser() user: { id: string; role: Role }) {
+    return this.admin.revokePiece(pieceId, user);
   }
 
   @Post('skus/:skuKey/revoke')

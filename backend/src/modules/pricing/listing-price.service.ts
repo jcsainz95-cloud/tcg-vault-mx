@@ -40,7 +40,7 @@ import {
   SaleDecisionService,
   SaleItem,
 } from './sale-decision.service';
-import { applyCostFloor, COST_FLOOR_OFF, CostFloorContext, CostFloorHeldException, isCostFloorHeld, isMarketDecision, skuKeyOfItem } from './cost-floor';
+import { applyCostFloor, COST_FLOOR_OFF, CostFloorContext, CostFloorHeldException, isCostFloorHeld, isMarketDecision, isOwnerPriceDecision, skuKeyOfItem } from './cost-floor';
 import { CostFloorService } from './cost-floor.service';
 import { registerStockChangeSink } from './stock-change';
 
@@ -202,6 +202,19 @@ export function applyCostFloorToSale(s: PieceSale, item: SaleItem, ctx: CostFloo
   }
 }
 
+/** Las piezas con PRECIO DEL DUEÑO (pieza, override, bounty) de un lote ya decidido CRUDO (sin freno): su `Po` y su fuente. Las `reserved` no entran (A5). */
+export function ownerEntriesOf(items: readonly SaleItem[], sales: ReadonlyMap<string, PieceSale>): { pieceId: string; skuKey: string; source: 'piece' | 'override' | 'bounty'; po: number }[] {
+  const out: { pieceId: string; skuKey: string; source: 'piece' | 'override' | 'bounty'; po: number }[] = [];
+  for (const item of items) {
+    const skuKey = skuKeyOfItem(item);
+    const sale = sales.get(item.id);
+    if (skuKey == null || item.status === 'reserved' || sale?.kind !== 'priced' || !isOwnerPriceDecision(sale.decision)) continue;
+    const source = item.listPriceCents != null && item.listPriceCents > 0 ? 'piece' : sale.decision.priceBasis === 'bounty' ? 'bounty' : 'override';
+    out.push({ pieceId: item.id, skuKey, source, po: sale.decision.unitPriceCents });
+  }
+  return out;
+}
+
 /** El contexto del freno de estas piezas; un decisor sin la capacidad (dobles unitarios) ⇒ apagado. Función suelta: los unitarios prestan los métodos con `.call`. */
 async function costFloorCtxOf(decider: SaleDecisionService | undefined, items: readonly SaleItem[]): Promise<CostFloorContext> {
   return decider?.costFloorContextFor ? decider.costFloorContextFor(items) : COST_FLOOR_OFF;
@@ -315,8 +328,46 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
         markets.set(key, pm == null ? (prev ?? null) : prev == null ? pm : Math.min(prev, pm));
       }
       await this.costFloor.evaluateSkus(markets, cfg);
+      await this.costFloor.evaluatePieces(ownerEntriesOf(items, raw), items.filter((c) => c.status !== 'reserved').map((c) => c.id), cfg);
     } catch (e) {
       this.logger.error(`cost-floor: evaluación en línea falló: ${(e as Error).message}`);
+    }
+  }
+
+  /** `Pm` de una pieza medido sin su precio del dueño (para el panel); `null` sin mercado. */
+  async marketPriceOf(item: SaleItem, dials: IvaDials): Promise<number | null> {
+    return this.decider.marketPriceIgnoringOwner(item, dials);
+  }
+
+  /**
+   * ⭐ Precio del dueño (2026-11-30, §3) — al crear/editar/quitar un precio del dueño (pieza, override, bounty) la pieza se reevalúa EN LÍNEA: se
+   * espera aquí la corrida `cost_change` de esas piezas (evalúa `N(Po) < C`, escribe la fila `held`/precio y el caché `CostFloorPiece` bajo el
+   * candado del SKU) antes de contestar. Solo con `mode = on`. Nunca lanza; espera como mucho 15 s (una `daily` en curso no cuelga la petición:
+   * la corrida sigue en la cadena y `decide` en vivo es la red).
+   */
+  async costChangeNow(ids: readonly string[]): Promise<void> {
+    if (!this.costFloor || ids.length === 0) return;
+    try {
+      if ((await this.costFloor.mode()) !== 'on') return;
+      await Promise.race([this.run('cost_change', ids).catch(() => undefined), new Promise((r) => setTimeout(r, 15_000).unref?.())]);
+    } catch (e) {
+      this.logger.error(`cost-floor: reevaluación en línea del precio del dueño falló: ${(e as Error).message}`);
+    }
+  }
+
+  /** Lo mismo para las piezas de una variante (override de venta). */
+  async costChangeNowForVariant(v: PriceVariant): Promise<void> {
+    if (!this.costFloor) return;
+    try {
+      if ((await this.costFloor.mode()) !== 'on') return;
+      const rows = (await this.prisma.inventoryItem.findMany({
+        where: { ownerType: 'platform', cardId: v.cardId, productType: v.productType, status: { in: [...SCOPE_STATUSES] } },
+        include: { card: { include: { set: true } }, ...SEALED_SALE_PRICE_INCLUDE },
+      })) as SaleItem[];
+      const ids = rows.filter((it) => { const k = this.decider.refKeyOf(it); return k != null && k.gradeKey === v.gradeKey && k.finish === v.finish; }).map((it) => it.id);
+      await this.costChangeNow(ids);
+    } catch (e) {
+      this.logger.error(`cost-floor: reevaluación en línea de la variante falló: ${(e as Error).message}`);
     }
   }
 
@@ -470,7 +521,9 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
             markets.set(key, pm == null ? (prev ?? null) : prev == null ? pm : Math.min(prev, pm));
           }
           await this.costFloor.evaluateSkus(markets, cfCfg);
-          cfCtx = await this.costFloor.contextFor([...markets.keys()]);
+          // Precio del dueño: `N(Po) < C` ⇒ fila `held` (caché del panel y del candado de la reserva); las demás filas del lote se limpian.
+          await this.costFloor.evaluatePieces(ownerEntriesOf(chunk, sales), chunk.filter((c) => c.status !== 'reserved').map((c) => c.id), cfCfg);
+          cfCtx = await this.costFloor.contextFor([...markets.keys()], chunk.map((c) => c.id));
           const byId = new Map(chunk.map((c) => [c.id, c]));
           sales = new Map([...sales].map(([id, sv]) => [id, applyCostFloorToSale(sv, byId.get(id)!, cfCtx, dials)]));
         }
@@ -496,7 +549,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
               const s = sales.get(item.id)!;
               // A5: una pieza APARTADA bajo un SKU frenado/liberado no se reescribe (se paga al precio congelado en su reserva).
               const sk = skuKeyOfItem(item);
-              if (item.status === 'reserved' && cfCtx.mode === 'on' && sk != null && cfCtx.skus.has(sk)) continue;
+              if (item.status === 'reserved' && cfCtx.mode === 'on' && sk != null && (cfCtx.skus.has(sk) || s.kind === 'held')) continue;
               if (s.kind === 'priced') priced += 1;
               else if (s.kind === 'held') heldN += 1;
               else pending += 1;
@@ -507,6 +560,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
           { timeout: 120_000 },
         );
       }
+      // Precio del dueño: las filas del caché de piezas vendidas/retiradas salen (la liberación no sobrevive a la salida de existencias).
+      if (this.costFloor && cfCfg?.mode === 'on') await this.costFloor.purgePieceRows().catch((e: Error) => this.logger.error(`cost-floor: limpieza de piezas falló: ${e.message}`));
       // Fuera de alcance (vendida, apartada, retirada…) ⇒ su fila sale: si vuelve a la venta, el lector la precia en vivo y
       // encola `missing_row` (nunca un precio de antes de irse). Solo filas de corridas que empezaron ANTES que ésta.
       const inScope = new Set(items.map((x) => x.id));
@@ -646,7 +701,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
    * `missing_row` encolado. v1.113.3: el «valor de mercado» de cada pieza sale de la MISMA fuente que su `P` (la fila, o el
    * lote en vivo de las piezas sin fila); ⛔ con fila no se lee ninguna referencia.
    */
-  async salesFor(items: readonly SaleItem[], dials: IvaDials): Promise<Map<string, PieceSale>> {
+  async salesFor(items: readonly SaleItem[], dials: IvaDials, opts: { readOnly?: boolean } = {}): Promise<Map<string, PieceSale>> {
     // 💰 v1.116.5: solo la fila VIGENTE (una de otra versión o grado = sin fila ⇒ vivo + `missing_row`).
     const cf = await costFloorCtxOf(this?.decider, items);
     const rows = await this.currentRowsFor(items, cf);
@@ -664,7 +719,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       // Las entradas del cuerpo, izadas SOLO para las piezas sin fila (con fila no se lee curva, política ni override).
       const b = await this.decider.loadBatch(missing);
       for (const [id, s] of await liveSalesFor(this.decider, missing, dials, b)) out.set(id, s);
-      if (!(await this.isFormulaStale())) void this.enqueue('missing_row', missing.map((m) => m.id));
+      // `readOnly` (lecturas del panel de costos, MS-7): ni escribe ni encola.
+      if (opts.readOnly !== true && !(await this.isFormulaStale())) void this.enqueue('missing_row', missing.map((m) => m.id));
     }
     return out;
   }

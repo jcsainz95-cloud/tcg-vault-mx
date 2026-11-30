@@ -25,8 +25,10 @@ import {
   parseSkuKey,
   skuKeyOfItem,
   CostFloorHeldException,
+  ownerPieceVerdict,
 } from './cost-floor';
 import { SaleDecisionService } from './sale-decision.service';
+import { ownPieceDisplayCents } from '../../common/money';
 
 /** Cuántos días sin existencias se conserva el mínimo de un SKU liberado (HECHOS 2026-11-28). */
 export const COST_FLOOR_PURGE_DAYS = 90;
@@ -53,6 +55,8 @@ export async function lockCostFloorShared(tx: Prisma.TransactionClient, skuKey: 
 export async function lockCostFloorExclusive(tx: Prisma.TransactionClient, skuKey: string): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(${COST_FLOOR_NAMESPACE}::int, hashtext(${skuKey}))`;
 }
+
+const COST_CHUNK = 400;
 
 const PIECE_SELECT = {
   cardId: true,
@@ -111,8 +115,11 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     return (await this.config()).mode;
   }
 
-  /** El contexto de estos SKU: el modo y el estado de los que tienen fila (sin fila = normal). Una lectura de la tabla (PK). */
-  async contextFor(skuKeys: readonly string[], db: Db = this.prisma): Promise<CostFloorContext> {
+  /**
+   * El contexto de estos SKU/piezas: el modo y el estado de los SKU con fila (sin fila = normal). Con `on` además: `C` de cada SKU con existencias
+   * (en lote, UNA consulta por trozo) y las piezas con precio del dueño LIBERADAS (precio del dueño: `N(Po) < C` ⇒ `held`).
+   */
+  async contextFor(skuKeys: readonly string[], pieceIds: readonly string[] = [], db: Db = this.prisma): Promise<CostFloorContext> {
     const keys = [...new Set(skuKeys)];
     const [raw, rows] = await Promise.all([
       this.settings.getRawMany([SettingKey.COST_FLOOR_MODE]),
@@ -123,7 +130,15 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     const m = raw.has(SettingKey.COST_FLOOR_MODE) ? raw.get(SettingKey.COST_FLOOR_MODE) : SETTING_DEFAULTS[SettingKey.COST_FLOOR_MODE];
     const mode: CostFloorMode = (COST_FLOOR_MODE_VALUES as readonly unknown[]).includes(m) ? (m as CostFloorMode) : 'shadow';
     if (rows.length === 0 && mode === 'off') return COST_FLOOR_OFF;
-    return { mode, skus: new Map(rows.map((r): [string, CostFloorSkuState] => [r.skuKey, { status: r.status as CostFloorStatusT, minPriceCents: r.minPriceCents }])) };
+    const skus = new Map(rows.map((r): [string, CostFloorSkuState] => [r.skuKey, { status: r.status as CostFloorStatusT, minPriceCents: r.minPriceCents }]));
+    if (mode !== 'on' || keys.length === 0) return { mode, skus, costs: new Map(), cfg: null, pieces: new Map() };
+    const costs = new Map<string, number>();
+    for (let i = 0; i < keys.length; i += COST_CHUNK) {
+      for (const [k, st] of await this.statsFor(keys.slice(i, i + COST_CHUNK), db)) if (st.avgCostNetCents != null) costs.set(k, st.avgCostNetCents);
+    }
+    const ids = [...new Set(pieceIds)];
+    const rel = ids.length > 0 ? await db.costFloorPiece.findMany({ where: { pieceId: { in: ids }, status: 'released' }, select: { pieceId: true, releasedPriceCents: true, ownPriceCents: true } }) : [];
+    return { mode, skus, costs, cfg: await this.config(), pieces: new Map(rel.map((r): [string, { releasedPriceCents: number | null; ownPriceCents: number }] => [r.pieceId, { releasedPriceCents: r.releasedPriceCents, ownPriceCents: r.ownPriceCents }])) };
   }
 
   /**
@@ -143,16 +158,59 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     const keyOfItem = new Map<string, string>();
     for (const p of pieces) {
       const k = skuKeyOfItem(p);
-      if (k != null && !(p.listPriceCents != null && p.listPriceCents > 0)) keyOfItem.set(p.id, k);
+      if (k != null) keyOfItem.set(p.id, k);
     }
     const keys = [...new Set(keyOfItem.values())].sort();
     for (const k of keys) await lockCostFloorShared(tx, k);
     if (keys.length === 0) return;
-    const blocked = new Set((await tx.costFloorSku.findMany({ where: { skuKey: { in: keys }, status: 'blocked' }, select: { skuKey: true } })).map((r) => r.skuKey));
-    for (const [id, k] of keyOfItem) {
-      if (!blocked.has(k)) continue;
-      this.logger.warn(`reserva rechazada: pieza ${id} en SKU frenado (cost_floor_held, ${k})`);
-      throw new CostFloorHeldException(k, pieces.find((p) => p.id === id)?.folio);
+    const ids = [...keyOfItem.keys()];
+    const [skuRows, pieceRows, priceRows, cfg, dials] = await Promise.all([
+      tx.costFloorSku.findMany({ where: { skuKey: { in: keys }, status: 'blocked' }, select: { skuKey: true } }),
+      tx.costFloorPiece.findMany({ where: { pieceId: { in: ids } }, select: { pieceId: true, status: true, ownPriceCents: true } }),
+      tx.listingPrice.findMany({ where: { inventoryItemId: { in: ids } }, select: { inventoryItemId: true, priceBasis: true, fixedDisplayCents: true } }),
+      this.config(),
+      this.settings.getIvaDials(tx),
+    ]);
+    const blocked = new Set(skuRows.map((r) => r.skuKey));
+    const pieceRow = new Map(pieceRows.map((r) => [r.pieceId, r]));
+    const basisOf = new Map(priceRows.map((r) => [r.inventoryItemId, r]));
+    const costs = new Map<string, number | null>();
+    const costOf = async (k: string): Promise<number | null> => {
+      if (!costs.has(k)) costs.set(k, (await this.statsFor([k], tx)).get(k)?.avgCostNetCents ?? null);
+      return costs.get(k)!;
+    };
+    for (const p of pieces) {
+      const k = keyOfItem.get(p.id);
+      if (k == null) continue;
+      const cache = pieceRow.get(p.id);
+      const rowBasis = basisOf.get(p.id);
+      // Precio del dueño (2026-11-30): `piece` ⇒ se recalcula AQUÍ bajo el candado con su `Po` vigente (PC-26c); override/bounty ⇒ el caché que escribe
+      // la evaluación en línea bajo el mismo candado; con su `Po` por la fila de precio de la pieza (la reserva congela ese precio).
+      let owner = false;
+      let po: number | null = null;
+      if (p.listPriceCents != null && p.listPriceCents > 0) {
+        owner = true;
+        po = ownPieceDisplayCents(p.listPriceCents, dials);
+      } else if (rowBasis != null && (rowBasis.priceBasis === 'bounty' || (rowBasis.priceBasis === 'override' && rowBasis.fixedDisplayCents == null))) {
+        owner = true;
+      }
+      if (cache?.status === 'released' && (po == null || po === cache.ownPriceCents)) continue; // liberada vigente
+      if (owner) {
+        let loss = cache?.status === 'held' && (po == null || po === cache.ownPriceCents);
+        if (po != null) {
+          const v = ownerPieceVerdict(po, await costOf(k), cfg);
+          loss = v != null && v.held;
+        }
+        if (loss) {
+          this.logger.warn(`reserva rechazada: pieza ${p.id} con precio del dueño bajo costo (cost_floor_held, ${k})`);
+          throw new CostFloorHeldException(k, p.folio);
+        }
+        continue;
+      }
+      if (blocked.has(k)) {
+        this.logger.warn(`reserva rechazada: pieza ${p.id} en SKU frenado (cost_floor_held, ${k})`);
+        throw new CostFloorHeldException(k, p.folio);
+      }
     }
   }
 
@@ -226,6 +284,76 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     return res;
   }
 
+  /**
+   * ⭐ Precio del dueño (HECHOS 2026-11-30) — evalúa y persiste el caché `CostFloorPiece` de las piezas con precio del dueño de este lote:
+   * `N(Po) < C` ⇒ fila `held`; si no, la fila se borra (recuperación automática: sube `Po`, baja `C`). Una fila `released` sigue mientras `Po` no
+   * cambie; si cambió, caduca (se evalúa de nuevo). `owners` = las piezas del lote CON precio del dueño; `batchIds` = todas las piezas del lote
+   * (las que ya no tienen precio del dueño pierden su fila). Solo con `mode = on` (en `shadow` no se escriben filas `held`: la lista usa `wouldHold`).
+   * Por SKU, bajo el candado EXCLUSIVO y releyendo `C` dentro de la transacción. Devuelve las piezas que quedaron `held`.
+   */
+  async evaluatePieces(
+    owners: readonly { pieceId: string; skuKey: string; source: 'piece' | 'override' | 'bounty'; po: number }[],
+    batchIds: readonly string[],
+    cfg: CostFloorConfig,
+    now: Date = new Date(),
+  ): Promise<Set<string>> {
+    const held = new Set<string>();
+    if (cfg.mode !== 'on') return held;
+    const ownerIds = new Set(owners.map((o) => o.pieceId));
+    const bySku = new Map<string, typeof owners[number][]>();
+    for (const o of owners) bySku.set(o.skuKey, [...(bySku.get(o.skuKey) ?? []), o]);
+    // Piezas del lote que ya NO tienen precio del dueño ⇒ su fila (held o liberada) se borra: «se rige por el SKU».
+    const gone = batchIds.filter((id) => !ownerIds.has(id));
+    if (gone.length > 0) {
+      const dropped = await this.prisma.costFloorPiece.findMany({ where: { pieceId: { in: [...gone] } }, select: { pieceId: true, skuKey: true, status: true, ownPriceCents: true, avgCostNetCents: true } });
+      for (const r of dropped) {
+        await this.prisma.$transaction(async (tx) => {
+          await lockCostFloorExclusive(tx, r.skuKey);
+          const del = await tx.costFloorPiece.deleteMany({ where: { pieceId: r.pieceId } });
+          if (del.count > 0) await this.audit.log({ action: r.status === 'released' ? 'cost_floor.piece_release_revoked' : 'cost_floor.piece_recovered', entityType: 'CostFloorPiece', entityId: r.pieceId, before: { status: r.status, ownPriceCents: r.ownPriceCents, avgCostNetCents: r.avgCostNetCents }, after: { reason: 'price_removed' } }, tx);
+        });
+      }
+    }
+    for (const [skuKey, list] of bySku) {
+      await this.prisma.$transaction(async (tx) => {
+        await lockCostFloorExclusive(tx, skuKey);
+        const c = (await this.statsFor([skuKey], tx)).get(skuKey)?.avgCostNetCents ?? null;
+        const rows = new Map((await tx.costFloorPiece.findMany({ where: { pieceId: { in: list.map((o) => o.pieceId) } } })).map((r) => [r.pieceId, r]));
+        for (const o of list) {
+          const cur = rows.get(o.pieceId);
+          // Liberación vigente (mismo `Po`): se conserva (pegajosa); si `Po` cambió, caduca y se reevalúa.
+          if (cur?.status === 'released' && cur.ownPriceCents === o.po) continue;
+          if (cur?.status === 'released') {
+            await this.audit.log({ action: 'cost_floor.piece_release_revoked', entityType: 'CostFloorPiece', entityId: o.pieceId, before: { ownPriceCents: cur.ownPriceCents, releasedPriceCents: cur.releasedPriceCents }, after: { reason: 'price_changed', ownPriceCents: o.po } }, tx);
+          }
+          const v = ownerPieceVerdict(o.po, c, cfg);
+          if (v != null && v.held) {
+            held.add(o.pieceId);
+            const data = { skuKey, source: o.source, ownPriceCents: o.po, avgCostNetCents: v.costCents, netCents: v.netCents, lossCents: v.lossCents, status: 'held' as const, releasedPriceCents: null, releasedAt: null, evaluatedAt: now };
+            await tx.costFloorPiece.upsert({ where: { pieceId: o.pieceId }, create: { pieceId: o.pieceId, ...data }, update: data });
+            if (!cur || cur.status !== 'held') {
+              await this.audit.log({ action: 'cost_floor.piece_held', entityType: 'CostFloorPiece', entityId: o.pieceId, after: { avgCostNetCents: v.costCents, ownPriceCents: o.po, netCents: v.netCents, source: o.source } }, tx);
+            }
+          } else if (cur) {
+            await tx.costFloorPiece.deleteMany({ where: { pieceId: o.pieceId } });
+            if (cur.status === 'held') {
+              await this.audit.log({ action: 'cost_floor.piece_recovered', entityType: 'CostFloorPiece', entityId: o.pieceId, before: { ownPriceCents: cur.ownPriceCents, avgCostNetCents: cur.avgCostNetCents }, after: { avgCostNetCents: c, ownPriceCents: o.po } }, tx);
+            }
+          }
+        }
+      });
+    }
+    return held;
+  }
+
+  /** Filas de piezas que ya no están en existencias (vendidas, retiradas, no de plataforma): se borran. Las `reserved` se conservan. */
+  async purgePieceRows(): Promise<number> {
+    const n = await this.prisma.$executeRaw`
+      DELETE FROM "CostFloorPiece" p WHERE NOT EXISTS (
+        SELECT 1 FROM "InventoryItem" i WHERE i.id = p."pieceId" AND i."ownerType" = 'platform' AND i.status IN ('in_stock', 'listed', 'reserved'))`;
+    return n;
+  }
+
   /** Purga diaria: SKU sin existencias hace más de 90 días ⇒ fila borrada (el mínimo se pierde; un reabasto posterior es un SKU nuevo). */
   async purgeExpired(now: Date = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - COST_FLOOR_PURGE_DAYS * 86_400_000);
@@ -243,6 +371,7 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
         }
       });
     }
+    await this.purgePieceRows();
     if (n > 0) this.logger.log(`cost-floor purga: ${n} SKU sin existencias hace más de ${COST_FLOOR_PURGE_DAYS} días.`);
     return n;
   }

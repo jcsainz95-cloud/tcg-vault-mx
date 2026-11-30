@@ -320,12 +320,12 @@ export class SettingsService implements OnModuleInit {
    * `getStripeFee()` **sigue sin contener una sola referencia a `IVA_TRANSFER_PCT`**: si el dial de
    * traslación entrara en el cálculo de la comisión, **mover un precio movería una comisión**.
    */
-  async getIvaDials(): Promise<IvaDials> {
+  async getIvaDials(db: Pick<Prisma.TransactionClient, 'configSetting'> = this.prisma): Promise<IvaDials> {
     // ⭐ **UNA query, no dos.** Este camino es **caliente**: lo recorre cada carga del catálogo y
     // cada cotización. `getRawMany` trae las dos filas en un `findMany`; el fallback a
     // `SETTING_DEFAULTS` es el mismo que hace `get()`, escrito aquí porque `getRawMany` —a propósito—
     // distingue «la fila no existe» de «existe con el valor del seed».
-    const filas = await this.getRawMany([SettingKey.IVA_TRANSFER_PCT, SettingKey.IVA_PCT, SettingKey.STRIPE_FEE_PCT]);
+    const filas = await this.getRawMany([SettingKey.IVA_TRANSFER_PCT, SettingKey.IVA_PCT, SettingKey.STRIPE_FEE_PCT], db);
     const leer = (k: SettingKeyType) =>
       Number(filas.has(k) ? filas.get(k) : SETTING_DEFAULTS[k]);
     return {

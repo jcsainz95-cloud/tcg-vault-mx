@@ -4080,6 +4080,36 @@ model CostFloorSku {
   @@index([status])
 }
 
+// §PISO-COSTO (2026-11-30, precio del dueño). Una pieza con precio del dueño (pieza, override, bounty) frenada o liberada por costo.
+// Es CACHÉ del panel y del candado de la reserva; la verdad es `SaleDecisionService.decide` en vivo. Sin fila = normal.
+enum CostFloorPieceStatus {
+  held
+  released
+}
+
+enum CostFloorPieceSource {
+  piece
+  override
+  bounty
+}
+
+model CostFloorPiece {
+  pieceId            String               @id
+  skuKey             String
+  source             CostFloorPieceSource
+  ownPriceCents      Int // `Po`: P final con IVA del dueño
+  avgCostNetCents    Int // `C` del SKU al evaluar
+  netCents           Int // `N(Po)`
+  lossCents          Int // `C − N(Po)`
+  status             CostFloorPieceStatus
+  releasedPriceCents Int? // solo `released`: el `Po` liberado (cambia `Po` ⇒ caduca)
+  releasedAt         DateTime?
+  evaluatedAt        DateTime
+
+  @@index([skuKey])
+  @@index([status])
+}
+
 // Clase E.
 enum ListingPriceRunStatus {
   running

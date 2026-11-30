@@ -349,6 +349,8 @@ describe('BANDA 3 UNIVERSAL — todo enum de `schema.prisma` ⇄ su línea canó
   const SIN_LINEA_CANONICA: readonly string[] = [
     'NameSource',
     'CostFloorStatus', // §PISO-COSTO F1: vive en el ANEXO `API_CONTRACT_PISO_COSTO.md` §2 (blocked|released); §0 no lo conoce
+    'CostFloorPieceStatus', // §PISO-COSTO (2026-11-30): vive en el ANEXO `API_CONTRACT_PISO_COSTO.md` §2 (held|released); §0 no lo conoce
+    'CostFloorPieceSource', // §PISO-COSTO (2026-11-30): ANEXO §2 (piece|override|bounty); §0 no lo conoce
     'PriceConvention',
     'FeeConvention', // §D9 (M-100): convención de comisión por fila, espejo de PriceConvention; contrato en §3 D9, no en §0
     'PriceRefKind',

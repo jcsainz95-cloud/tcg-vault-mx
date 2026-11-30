@@ -21,7 +21,7 @@ import { marketBracketOf, PremiumFloorPolicy, PricingCurve } from '../../common/
 import { variantKey } from '../../common/variant-key';
 import { isDefaultVersion, PieceVersion, pieceVersionOf, scaleByPct, StampRef, versionKeyOf } from '../../common/card-version';
 import { cardProductRefKey, PriceInfo, PricingService } from './pricing.service';
-import { applyCostFloor, COST_FLOOR_OFF, CostFloorContext, CostFloorSource, skuKeyOfItem } from './cost-floor';
+import { applyCostFloor, COST_FLOOR_OFF, CostFloorContext, CostFloorSource, isMarketDecision, isOwnerPriceDecision, pieceMinOf, skuKeyOfItem } from './cost-floor';
 
 /**
  * 💰 v1.116⟨ids⟩ (§IDS.2/.4) — por qué una VERSIÓN no tiene precio publicable (`unavailableReason` de la captura). Viaja en
@@ -214,14 +214,15 @@ export class SaleDecisionService {
   constructor(private readonly pricing: PricingService) {}
 
   /** El contexto del freno de estas piezas (modo + estado de sus SKU). Sin fuente registrada ⇒ apagado. */
-  async costFloorContextFor(items: readonly Parameters<typeof skuKeyOfItem>[0][]): Promise<CostFloorContext> {
+  async costFloorContextFor(items: readonly (Parameters<typeof skuKeyOfItem>[0] & { id?: string })[]): Promise<CostFloorContext> {
     const src = SaleDecisionService.costFloorSource;
     if (!src) return COST_FLOOR_OFF;
     const keys = items.flatMap((i) => {
       const k = skuKeyOfItem(i);
       return k ? [k] : [];
     });
-    return src.contextFor(keys);
+    const ids = items.flatMap((i) => (i.id != null && skuKeyOfItem(i) != null ? [i.id] : []));
+    return src.contextFor(keys, ids);
   }
 
   /**
@@ -488,7 +489,28 @@ export class SaleDecisionService {
     // ⭐ §PISO-COSTO F1: el freno VIVE AQUÍ, no en el escritor de filas. `blocked` ⇒ lanza `held` (no es `pending`); `released` ⇒ max(P, mínimo).
     // Con `mode ≠ on` (o sin fuente) la decisión sale tal cual.
     if (skuKeyOfItem(item) == null) return d;
-    return applyCostFloor(d, item, batch?.costFloor ?? (await this.costFloorContextFor([item])), dials);
+    const ctx = batch?.costFloor ?? (await this.costFloorContextFor([item]));
+    // Precio del dueño con liberación VIGENTE (mismo `Po`): vende a `max(Pm, mínimo de la pieza)`, nunca a `Po` ⇒ se mide `Pm` sin el precio del dueño.
+    let pm: number | null = null;
+    const rel = ctx.mode === 'on' ? ctx.pieces?.get(item.id) : undefined;
+    const relKey = skuKeyOfItem(item);
+    if (rel != null && relKey != null && pieceMinOf(ctx.skus.get(relKey), rel.releasedPriceCents) != null && isOwnerPriceDecision(d) && d.unitPriceCents === rel.ownPriceCents) {
+      pm = await this.marketPriceIgnoringOwner(item, dials, batch);
+    }
+    return applyCostFloor(d, item, ctx, dials, pm);
+  }
+
+  /** `Pm` de una pieza como si NO tuviera precio del dueño (ni override de variante): el precio normal con mercado, o `null` sin mercado. */
+  async marketPriceIgnoringOwner(item: SaleItem, dials: IvaDials, batch?: SaleDecisionBatch): Promise<number | null> {
+    const bare = { ...item, listPriceCents: null } as SaleItem;
+    const b = { ...(batch ?? (await this.loadBatch([bare], undefined))), variantOverrides: new Map<string, VariantPriceOverride>() };
+    try {
+      const m = await this.decideBody(bare, dials, b);
+      return isMarketDecision(m) ? m.unitPriceCents : null;
+    } catch (e) {
+      if (isPricePending(e)) return null;
+      throw e;
+    }
   }
 
   /** El cuerpo de §DYN.5.1 SIN el freno por costo (`P` derivado). */

@@ -6,7 +6,7 @@ import { hypotheticalRawSaleItem, isPricePending, SaleDecisionService, SaleItem 
 import { PatrimonyValuationService } from '../pricing/patrimony-valuation.service';
 import { isDefaultVersion, PieceVersion, pieceVersionOf, StampRef, versionDtoOf } from '../../common/card-version';
 import { ListingPriceService } from '../pricing/listing-price.service';
-import { COST_FLOOR_OFF } from '../pricing/cost-floor';
+import { COST_FLOOR_OFF, skuKeyOfItem } from '../pricing/cost-floor';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
   AcquisitionType,
@@ -3031,6 +3031,8 @@ export class InventoryService {
     // v1.116⟨ids⟩ (§IDS.4): versión — idioma (clase E) y «de liga» (`true`/`false`).
     language?: CardLanguage;
     stamped?: boolean;
+    /** §PISO-COSTO: solo `super_admin` ve `costFloor` en la fila (nunca en lo público). */
+    isOwner?: boolean;
     page: number;
     pageSize: number;
   }) {
@@ -3094,7 +3096,36 @@ export class InventoryService {
       const piecesOf = sealedProductId != null ? pieces.get(sealedProductId) : undefined;
       return { ...base, ...price, ...(piecesOf ? { sealedProductPieces: piecesOf } : {}) };
     });
+    if (q.isOwner) {
+      const chips = await this.costFloorChipsOf(rows);
+      return { data: data.map((d) => ({ ...d, costFloor: chips.get(d.id) ?? null })), page: q.page, pageSize: q.pageSize, total };
+    }
     return { data, page: q.page, pageSize: q.pageSize, total };
+  }
+
+  /** §PISO-COSTO: `costFloor: {kind, status}` por pieza del listado admin (solo `super_admin`): su fila de pieza con precio del dueño, o el estado de su SKU. */
+  private async costFloorChipsOf(
+    rows: readonly { id: string; ownerType: string; productType: string; cardId: string; finish: string; language: string; cardProductId: number | null }[],
+  ): Promise<Map<string, { kind: 'sku' | 'piece'; status: 'blocked' | 'released' }>> {
+    const out = new Map<string, { kind: 'sku' | 'piece'; status: 'blocked' | 'released' }>();
+    const keyOf = new Map<string, string>();
+    for (const r of rows) {
+      const k = skuKeyOfItem(r);
+      if (k != null) keyOf.set(r.id, k);
+    }
+    if (keyOf.size === 0) return out;
+    const [pieces, skus] = await Promise.all([
+      this.prisma.costFloorPiece.findMany({ where: { pieceId: { in: [...keyOf.keys()] } }, select: { pieceId: true, status: true } }),
+      this.prisma.costFloorSku.findMany({ where: { skuKey: { in: [...new Set(keyOf.values())] } }, select: { skuKey: true, status: true } }),
+    ]);
+    const skuStatus = new Map(skus.map((x) => [x.skuKey, x.status]));
+    const pieceStatus = new Map(pieces.map((x) => [x.pieceId, x.status]));
+    for (const [id, k] of keyOf) {
+      const ps = pieceStatus.get(id);
+      if (ps) out.set(id, { kind: 'piece', status: ps === 'held' ? 'blocked' : 'released' });
+      else if (skuStatus.has(k)) out.set(id, { kind: 'sku', status: skuStatus.get(k)! });
+    }
+    return out;
   }
 
   /**
@@ -3248,6 +3279,8 @@ export class InventoryService {
     // grado…, que entran al precio) ⇒ `publish`. La corrida filtra el alcance (solo plataforma vendible).
     // v1.116⟨ids⟩ (§IDS.4): cambiar el idioma de la pieza ⇒ `manual_price` de esa pieza.
     void this.listingPrices?.enqueue(dto.listPriceCents !== undefined || dto.language !== undefined ? 'manual_price' : 'publish', [id]);
+    // ⭐ Precio del dueño (§PISO-COSTO): crear/editar/quitar `listPriceCents` reevalúa la pieza EN LÍNEA (antes de contestar).
+    if (dto.listPriceCents !== undefined) await this.listingPrices?.costChangeNow([id]);
     return res;
   }
 

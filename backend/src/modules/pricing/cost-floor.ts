@@ -26,10 +26,15 @@ export interface CostFloorSkuState {
 export interface CostFloorContext {
   mode: CostFloorMode;
   skus: ReadonlyMap<string, CostFloorSkuState>;
+  /** Precio del dueño (2026-11-30): `C` (costo promedio neto) de cada SKU del lote CON existencias con costo, y los diales de `N(P)`. Solo con `mode = on`. */
+  costs?: ReadonlyMap<string, number>;
+  cfg?: CostFloorConfig | null;
+  /** Piezas con precio del dueño LIBERADAS (fila `CostFloorPiece.released`): `pieceId → mínimo de la pieza y `Po` al liberar`. Cambia `Po` ⇒ la liberación caduca. */
+  pieces?: ReadonlyMap<string, { releasedPriceCents: number | null; ownPriceCents: number }>;
 }
 
 /** Contexto vacío y apagado: restaura el comportamiento de antes del freno (y es el «crudo» con el que se mide `Pm`). */
-export const COST_FLOOR_OFF: CostFloorContext = { mode: 'off', skus: new Map() };
+export const COST_FLOOR_OFF: CostFloorContext = { mode: 'off', skus: new Map(), costs: new Map(), cfg: null, pieces: new Map() };
 
 export interface CostFloorConfig extends NetOfSaleConfig {
   mode: CostFloorMode;
@@ -71,25 +76,68 @@ export function isCostFloorHeld(e: unknown): e is CostFloorHeldException {
   return e instanceof CostFloorHeldException;
 }
 
+/** ¿La decisión es un precio DEL DUEÑO (pieza, override, bounty)? `override` + `fixedDisplayCents` en una pieza raw es un mínimo liberado, no del dueño. */
+export function isOwnerPriceDecision(d: Pick<SaleDecision, 'priceBasis' | 'fixedDisplayCents'>): boolean {
+  return d.priceBasis === 'bounty' || (d.priceBasis === 'override' && d.fixedDisplayCents == null);
+}
+
+/** Resultado de evaluar una pieza con precio del dueño contra el costo de su SKU: `C` y `N(Po)`; `held` ⇔ `C ≥ umbral` y `N(Po) < C`. */
+export function ownerPieceVerdict(po: number, c: number | null | undefined, cfg: CostFloorConfig): { held: boolean; netCents: number; lossCents: number; costCents: number } | null {
+  if (c == null || c < cfg.minCostCents) return null;
+  const net = netOfSaleCents(po, cfg);
+  return { held: net < c, netCents: net, lossCents: c - net, costCents: c };
+}
+
 /**
- * El efecto del freno sobre la decisión de venta de UNA pieza. `mode ≠ on` ⇒ la misma decisión. `blocked` ⇒ lanza `held` (salvo precios
- * del DUEÑO: pieza/override/bounty, exentos). `released` ⇒ `P = max(P, mínimo)`: si domina el mínimo, base `override` con ese `P` fijo.
+ * Mínimo VIGENTE de una pieza liberada (HECHOS 2026-11-30, opción B «unificamos precio»): el `minPriceCents` del SKU si está `released` (la pieza lo
+ * SIGUE en vivo: editarlo cambia el de la pieza); si no, su respaldo `releasedPriceCents`. El SKU sin mínimo NO adopta el de la pieza.
+ */
+export function pieceMinOf(sku: CostFloorSkuState | undefined, backupCents: number | null): number | null {
+  return sku?.status === 'released' && sku.minPriceCents != null ? sku.minPriceCents : backupCents;
+}
+
+/** El precio `max(Pm, mínimo)` de una pieza liberada, SIEMPRE con base `override` y `P` fijo (así una fila ya ajustada vuelve igual y el SKU no la frena). `pm = null` ⇒ el mínimo. */
+function atLeastMin(d: SaleDecision, min: number, pm: number | null, dials: IvaDials): SaleDecision {
+  const p = Math.max(pm ?? 0, min);
+  return { ...d, unitPriceCents: p, listPriceCents: listEquivalentCentsOf(p, dials), fixedDisplayCents: p, priceBasis: 'override' };
+}
+
+/**
+ * El efecto del freno sobre la decisión de venta de UNA pieza. `mode ≠ on` ⇒ la misma decisión.
+ *  - PRECIO DEL DUEÑO (pieza/override/bounty; HECHOS 2026-11-30): se evalúa con SU `Po` contra `C` de su SKU, sin importar el estado del SKU:
+ *    `N(Po) < C` ⇒ `held`; `N(Po) ≥ C` ⇒ la misma decisión (empate vende). Ni `Pm` ni el mínimo del SKU aplican.
+ *    Liberada (HECHOS «al mínimo el chiste es proteger margen»): mientras `Po` no cambie vende a `max(Pm, mínimo de la pieza)`, nunca a `Po`
+ *    (`pmOfOwnerPiece` = `Pm` que mide `decide`; sin él, en filas, el mínimo).
+ *  - Precio de mercado: `blocked` ⇒ lanza `held`; `released` ⇒ `P = max(P, mínimo)`: si domina el mínimo, base `override` con ese `P` fijo.
  * Idempotente: aplicarla dos veces da lo mismo (una fila ya ajustada vuelve igual).
  */
 export function applyCostFloor(
   d: SaleDecision,
-  item: Parameters<typeof skuKeyOfItem>[0],
+  item: Parameters<typeof skuKeyOfItem>[0] & { id?: string },
   ctx: CostFloorContext,
   dials: IvaDials,
+  pmOfOwnerPiece: number | null = null,
 ): SaleDecision {
   if (ctx.mode !== 'on') return d;
   const key = skuKeyOfItem(item);
-  const st = key == null ? undefined : ctx.skus.get(key);
-  if (key == null || !st) return d;
-  // Una decisión con `override` + `fixedDisplayCents` en una pieza raw la dejó un mínimo liberado (el precio de la pieza del dueño es `L`).
+  if (key == null) return d;
+  const rel = item.id != null ? ctx.pieces?.get(item.id) : undefined;
+  const relMin = rel != null ? pieceMinOf(ctx.skus.get(key), rel.releasedPriceCents) : null;
   const fromMin = d.priceBasis === 'override' && d.fixedDisplayCents != null;
-  const marketDriven = d.priceBasis === 'market' || d.priceBasis === 'floor' || fromMin;
-  if (!marketDriven) return d; // precio del dueño (pieza/override/bounty): no se evalúa, no se frena
+  if (rel != null && relMin != null) {
+    // Fila de una pieza liberada (ya al mínimo): sube al mínimo de la pieza si hiciera falta; jamás `held` ni `blocked` del SKU.
+    if (fromMin) return d.unitPriceCents >= relMin ? d : atLeastMin(d, relMin, null, dials);
+    if (isOwnerPriceDecision(d) && d.unitPriceCents === rel.ownPriceCents) return atLeastMin(d, relMin, pmOfOwnerPiece, dials);
+  }
+  if (isOwnerPriceDecision(d)) {
+    if (!ctx.cfg) return d;
+    const v = ownerPieceVerdict(d.unitPriceCents, ctx.costs?.get(key), ctx.cfg);
+    if (v == null || !v.held) return d;
+    throw new CostFloorHeldException(key, (item as { folio?: string }).folio);
+  }
+  const st = ctx.skus.get(key);
+  if (!st) return d;
+  if (d.priceBasis !== 'market' && d.priceBasis !== 'floor' && !fromMin) return d;
   if (st.status === 'blocked') throw new CostFloorHeldException(key, (item as { folio?: string }).folio);
   const min = st.minPriceCents;
   if (min == null || d.unitPriceCents >= min) return d;
@@ -225,5 +273,5 @@ export function evaluateCostFloor(input: {
 
 /** La fuente del contexto que `SaleDecisionService` consulta (la registra `CostFloorService`; sin fuente = freno inexistente). */
 export interface CostFloorSource {
-  contextFor(skuKeys: readonly string[]): Promise<CostFloorContext>;
+  contextFor(skuKeys: readonly string[], pieceIds?: readonly string[]): Promise<CostFloorContext>;
 }

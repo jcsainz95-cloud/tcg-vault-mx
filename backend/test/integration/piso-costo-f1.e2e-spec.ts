@@ -31,6 +31,16 @@ const skuKey = (cardId: string) => costSkuKeyOf({ cardId, finish: 'normal', lang
 const row = (id: string) => w.h.prisma.listingPrice.findUnique({ where: { inventoryItemId: id } });
 const floorRow = (cardId: string) => w.h.prisma.costFloorSku.findUnique({ where: { skuKey: skuKey(cardId) } });
 const run = (ids: string[]) => lp.run('cost_change', ids);
+/** Busca una fila del listado único recorriendo las páginas (otras suites dejan filas; la lista es paginada de 50). */
+async function inList(id: string, qs = 'kind=piece') {
+  for (let pg = 1; pg <= 50; pg++) {
+    const r = await admin('GET', `/admin/cost-floor/skus?${qs}&page=${pg}`);
+    const hit = (r.body.items as any[]).find((x) => x.id === id);
+    if (hit) return { hit, body: r.body };
+    if (pg * 50 >= r.body.total) return { hit: undefined, body: r.body };
+  }
+  return { hit: undefined, body: {} as any };
+}
 
 /** Un SKU propio: carta nueva con mercado `market` y `n` piezas de costo neto `cost` (precio por mercado, sin precio a mano). */
 async function mkSku(o: { n?: number; cost?: number; market?: number; status?: 'listed' | 'in_stock' } = {}) {
@@ -476,13 +486,18 @@ describe('PC-14 / PC-3 / PC-20 / PC-21 — permisos, neto por IVA y simulate', (
     expect((await admin('GET', `/admin/cost-floor/skus/${keyOf(s.card.id)}/simulate?priceCents=abc`)).status).toBe(422);
   });
 
-  it('lista: totales, filtro y página inválida (page=1e20 ⇒ 422, no 500); ownerBelowCost informa el precio del dueño bajo costo', async () => {
+  it('lista: totales, filtro y página inválida (page=1e20 ⇒ 422, no 500); la pieza con precio del dueño bajo costo sale en la MISMA lista (kind=piece)', async () => {
+    await w.h.prisma.costFloorPiece.deleteMany({});
+    await mode('on');
     const s = await mkSku({ n: 1, cost: 100000 });
     const own = await w.piece(s.card.id, { listCents: 1000, acquisitionCostCents: 100000 }); // el dueño puso MX$11.60 a una pieza de costo MX$1000
+    await run([...s.ids, own]);
     const r = await admin('GET', '/admin/cost-floor/skus?status=all&page=1');
     expect(r.status).toBe(200);
-    expect(Object.keys(r.body.totals).sort()).toEqual(['blocked', 'discountBelowCostCount', 'estLossTotalCents', 'ownerBelowCostCount', 'released']);
-    expect(r.body.ownerBelowCost.some((x: any) => x.pieceId === own)).toBe(true);
+    expect(Object.keys(r.body.totals).sort()).toEqual(['blocked', 'blockedPieces', 'discountBelowCostCount', 'estLossTotalCents', 'released', 'releasedPieces']);
+    expect(r.body.ownerHeld).toBeUndefined();
+    expect((await inList(own, 'kind=piece&status=blocked')).hit).toMatchObject({ kind: 'piece', status: 'blocked' });
+    expect((await admin('GET', '/admin/cost-floor/skus?kind=otra')).status).toBe(422);
     expect((await admin('GET', '/admin/cost-floor/skus?page=1e20')).status).toBe(422);
     expect((await admin('GET', '/admin/cost-floor/skus?status=otra')).status).toBe(422);
   });
@@ -550,28 +565,189 @@ describe('PC-26 / PC-27 / PC-28 / PC-29 / PC-30 / PC-31 — cierre de dudas del 
   /** La respuesta pública de una pieza no disponible (vendida) con su folio enmascarado: la forma que debe tener la de una `held`. */
   const shape = (body: unknown, folio: string) => JSON.stringify(body).split(folio).join('<FOLIO>').split(/[0-9a-f]{8}-[0-9a-f-]{27}/).join('<ID>');
 
-  it('PC-26: pieza con precio del dueño en SKU blocked sigue a su precio (listed/priced), las demás held; el mínimo de released no le aplica (N=3 piezas)', async () => {
-    const s = await blockedSku(2);
-    const own = await w.piece(s.card.id, { listCents: 4000, acquisitionCostCents: s.pm * 3, status: 'listed' });
-    await run([...s.ids, own]);
-    expect((await Promise.all(s.ids.map(row))).map((r) => r!.status)).toEqual(['held', 'held']);
-    const ro = (await row(own))!;
-    expect([ro.status, ro.unitPriceCents != null]).toEqual(['priced', true]);
-    expect((await listing(own)).status).toBe(200);
-    expect((await listing(s.ids[0])).status).toBe(404);
-    // released con mínimo MUY por encima del precio del dueño: la pieza del dueño conserva su precio
-    const priceBefore = ro.unitPriceCents;
-    const rel = await admin('POST', `/admin/cost-floor/skus/${keyOf(s.card.id)}/release`, { priceCents: 900000, confirmLoss: true, idempotencyKey: `own-${w.run}-${s.card.id}` });
-    expect(rel.status).toBe(200);
-    await run([...s.ids, own]);
-    expect((await row(own))!.unitPriceCents).toBe(priceBefore);
-    expect((await row(s.ids[0]))!.unitPriceCents).toBe(900000);
-    // y sale en el informativo (neto < costo)
-    const r = await admin('GET', '/admin/cost-floor/skus?status=all&page=1');
-    const hit = (r.body.ownerBelowCost as any[]).find((x) => x.pieceId === own);
-    expect(hit).toMatchObject({ skuKey: skuKey(s.card.id), source: 'piece', priceCents: priceBefore });
-    expect(hit.lossCents).toBe(hit.avgCostNetCents - hit.netCents);
+  /** Pieza (o override) con precio del dueño; el costo se fija en `net(Po) + adj` ⇒ adj>0 pierde (held), adj=0 empata (vende), adj<0 gana. */
+  async function ownerCase(source: 'piece' | 'override', adj: number) {
+    const card = await w.card({ finishes: ['normal'] });
+    await w.market(card.id, 'normal', 100000);
+    if (source === 'override') await w.h.prisma.variantPriceOverride.create({ data: { cardId: card.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', sellOverrideCents: 20000 } });
+    const id = await w.piece(card.id, { listCents: source === 'piece' ? 20000 : null, acquisitionCostCents: 10000, status: 'listed' });
+    await mode('off');
+    await run([id]);
+    const po = (await row(id))!.unitPriceCents!;
+    const cfg = await floor.config();
+    const net = netOfSaleCents(po, cfg);
+    await w.h.prisma.inventoryItem.update({ where: { id }, data: { acquisitionCostCents: net + adj } });
+    await mode('on');
+    return { card, id, po, net };
+  }
+
+  it('PC-26: pieza y override del dueño: N(Po)<C ⇒ held (SKU normal); empate y N(Po)>C ⇒ vende a Po; sube Po / baja C ⇒ vuelve sola en 3 corridas; quitar el precio ⇒ se rige por el SKU (N=6 f + 3 corridas)', async () => {
+    for (const source of ['piece', 'override'] as const) {
+      const lose = await ownerCase(source, +1);
+      await run([lose.id]);
+      expect((await row(lose.id))!.status).toBe('held');
+      expect((await w.h.prisma.costFloorPiece.findUnique({ where: { pieceId: lose.id } }))).toMatchObject({ status: 'held', source, ownPriceCents: lose.po, netCents: lose.net, lossCents: 1 });
+      expect((await listing(lose.id)).status).toBe(404);
+      expect((await w.h.prisma.costFloorSku.findUnique({ where: { skuKey: skuKey(lose.card.id) } }))).toBeNull(); // el SKU sigue normal
+      // baja C ⇒ vuelve sola (3 corridas sin parpadeo)
+      await w.h.prisma.inventoryItem.update({ where: { id: lose.id }, data: { acquisitionCostCents: lose.net } });
+      for (let i = 0; i < 3; i++) {
+        await run([lose.id]);
+        expect([(await row(lose.id))!.status, (await row(lose.id))!.unitPriceCents]).toEqual(['priced', lose.po]);
+      }
+      expect((await w.h.prisma.costFloorPiece.findUnique({ where: { pieceId: lose.id } }))).toBeNull();
+      const tie = await ownerCase(source, 0);
+      const win = await ownerCase(source, -1);
+      for (const c of [tie, win]) {
+        await run([c.id]);
+        expect([(await row(c.id))!.status, (await row(c.id))!.unitPriceCents]).toEqual(['priced', c.po]);
+        expect((await listing(c.id)).status).toBe(200);
+      }
+    }
   });
+
+  it('PC-26 (SKU blocked/released): la pieza que gana sigue a su precio con el SKU blocked y con released (el mínimo no le aplica); la que pierde sigue held en ambos (N=2 piezas × 2 estados)', async () => {
+    const s = await blockedSku(2);
+    const hi = await w.piece(s.card.id, { listCents: 900000, acquisitionCostCents: s.pm * 3, status: 'listed' });
+    const lo = await w.piece(s.card.id, { listCents: 4000, acquisitionCostCents: s.pm * 3, status: 'listed' });
+    await run([...s.ids, hi, lo]);
+    expect((await Promise.all(s.ids.map(row))).map((r) => r!.status)).toEqual(['held', 'held']);
+    const poHi = (await row(hi))!.unitPriceCents!;
+    expect([(await row(hi))!.status, (await row(lo))!.status]).toEqual(['priced', 'held']);
+    const rel = await admin('POST', `/admin/cost-floor/skus/${keyOf(s.card.id)}/release`, { priceCents: 1500000, confirmLoss: true, idempotencyKey: `own-${w.run}-${s.card.id}` });
+    expect(rel.status).toBe(200);
+    await run([...s.ids, hi, lo]);
+    expect([(await row(hi))!.unitPriceCents, (await row(lo))!.status, (await row(s.ids[0]))!.unitPriceCents]).toEqual([poHi, 'held', 1500000]);
+  });
+
+  it('PC-26 (editar en línea / shadow / reservada): PATCH de Po ⇒ la fila cambia ANTES de contestar; shadow ⇒ 0 ocultas y 0 filas held, aparece en la lista; reservada intacta (N=3)', async () => {
+    const c = await ownerCase('piece', +1);
+    await run([c.id]);
+    expect((await row(c.id))!.status).toBe('held');
+    const up = await admin('PATCH', `/admin/inventory/items/${c.id}`, { listPriceCents: 400000 });
+    expect(up.status).toBe(200);
+    expect((await row(c.id))!.status).toBe('priced'); // sin corrida explícita: reevaluada en línea
+    const down = await admin('PATCH', `/admin/inventory/items/${c.id}`, { listPriceCents: 2000 });
+    expect(down.status).toBe(200);
+    expect((await row(c.id))!.status).toBe('held');
+    // shadow
+    await w.h.prisma.costFloorPiece.deleteMany({});
+    await mode('shadow');
+    await run([c.id]);
+    expect((await row(c.id))!.status).toBe('priced');
+    expect(await w.h.prisma.costFloorPiece.count({ where: { pieceId: c.id } })).toBe(0);
+    const l = await inList(c.id);
+    expect(l.body.mode).toBe('shadow');
+    expect(l.hit).toMatchObject({ kind: 'piece', status: 'blocked' });
+    // reservada: ni estado ni fila cambian
+    await mode('on');
+    const before = await row(c.id);
+    await w.h.prisma.inventoryItem.update({ where: { id: c.id }, data: { status: 'reserved' } });
+    await run([c.id]);
+    expect((await row(c.id))!.status).toBe(before!.status);
+    expect((await w.h.prisma.inventoryItem.findUnique({ where: { id: c.id } }))!.status).toBe('reserved');
+  });
+
+  it('PC-26b: liberar pieza ⇒ max(Pm, mínimo) y nunca Po; SKU released usa su mínimo (priceCents ⇒ 422); sin mínimo exige priceCents y el SKU no cambia; editar el mínimo del SKU mueve el de la pieza; Po cambia ⇒ caduca; doble llave ⇒ 1 efecto; 403; simulate?pieceId; revoke del SKU ⇒ piezas liberadas reevaluadas (N=2 piezas)', async () => {
+    // SKU con 1 pieza estándar (costo alto ⇒ blocked) y 2 piezas del dueño: A (pierde siempre), B (pierde ahora, gana luego)
+    const s = await blockedSku(1);
+    const A = await w.piece(s.card.id, { listCents: 3000, acquisitionCostCents: s.pm * 3, status: 'listed' });
+    const B = await w.piece(s.card.id, { listCents: 20000, acquisitionCostCents: s.pm * 3, status: 'listed' });
+    await run([...s.ids, A, B]);
+    expect([(await row(A))!.status, (await row(B))!.status]).toEqual(['held', 'held']);
+    const url = (id: string, what: string) => `/admin/cost-floor/pieces/${id}/${what}`;
+    const key = (k: string) => ({ idempotencyKey: `pr-${w.run}-${k}` });
+    // sin mínimo del SKU: priceCents obligatorio y válido
+    expect((await admin('POST', url(A, 'release'), { confirmLoss: true, ...key('a0') })).body.error.code).toBe('COST_FLOOR_PRICE_INVALID');
+    expect((await admin('POST', url(A, 'release'), { priceCents: 150, confirmLoss: true, ...key('a1') })).body.error.code).toBe('COST_FLOOR_PRICE_INVALID');
+    expect((await admin('POST', url(A, 'release'), { priceCents: 5000, ...key('a2') })).body.error.code).toBe('COST_FLOOR_LOSS_UNCONFIRMED');
+    expect((await admin('GET', `/admin/cost-floor/skus/${keyOf(s.card.id)}/simulate?priceCents=5000&pieceId=${A}`)).status).toBe(200);
+    // non super_admin ⇒ 403
+    expect((await w.h.api('POST', url(A, 'release'), { token: customerToken, json: { priceCents: 5000, confirmLoss: true, ...key('a3') } })).status).toBe(403);
+    // doble en paralelo ⇒ 1 efecto, 1 AuditLog
+    const both = await Promise.all([1, 2].map(() => admin('POST', url(A, 'release'), { priceCents: 500000, confirmLoss: true, ...key('a4') })));
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    expect(await w.h.prisma.auditLog.count({ where: { action: 'cost_floor.piece_released', entityId: A } })).toBe(1);
+    expect(both[0].body).toMatchObject({ status: 'released', minPriceCents: 500000 });
+    // el SKU NO cambió de estado ni adoptó el mínimo de la pieza
+    expect((await w.h.prisma.costFloorSku.findUnique({ where: { skuKey: skuKey(s.card.id) } }))).toMatchObject({ status: 'blocked', minPriceCents: null });
+    await run([...s.ids, A, B]);
+    expect([(await row(A))!.status, (await row(A))!.unitPriceCents, (await row(A))!.priceBasis]).toEqual(['priced', 500000, 'override']); // max(Pm, mín), no Po
+    expect((await row(B))!.status).toBe('held');
+    // liberar el SKU NO libera la pieza B; sí fija el mínimo que SIGUE la pieza A
+    expect((await admin('POST', `/admin/cost-floor/skus/${keyOf(s.card.id)}/release`, { priceCents: 700000, confirmLoss: true, idempotencyKey: `pr-${w.run}-sku` })).status).toBe(200);
+    await run([...s.ids, A, B]);
+    expect((await row(B))!.status).toBe('held');
+    expect((await row(A))!.unitPriceCents).toBe(700000); // sigue el mínimo vigente del SKU (edición ⇒ cambia)
+    // SKU released: B usa el del SKU y priceCents ⇒ 422
+    expect((await admin('POST', url(B, 'release'), { priceCents: 800000, confirmLoss: true, ...key('b0') })).body.error.code).toBe('COST_FLOOR_PRICE_INVALID');
+    expect((await admin('POST', url(B, 'release'), { confirmLoss: true, ...key('b1') })).body).toMatchObject({ status: 'released', minPriceCents: 700000 });
+    await run([...s.ids, A, B]);
+    expect([(await row(B))!.status, (await row(B))!.unitPriceCents]).toEqual(['priced', 700000]);
+    // cambia Po de A ⇒ la liberación caduca (A vuelve a held: su nuevo Po sigue bajo costo)
+    expect((await admin('PATCH', `/admin/inventory/items/${A}`, { listPriceCents: 3500 })).status).toBe(200);
+    expect((await row(A))!.status).toBe('held');
+    expect((await w.h.prisma.costFloorPiece.findUnique({ where: { pieceId: A } }))!.status).toBe('held');
+    // C baja (B pasaría a ganar) y el SKU se revoca: 0 released; B (ya sin respaldo) sale de la lista y vende a Po; A (held) sigue held
+    const poB = (await w.h.prisma.costFloorPiece.findUnique({ where: { pieceId: B } }))!.ownPriceCents;
+    const netB = netOfSaleCents(poB, await floor.config());
+    await w.h.prisma.inventoryItem.updateMany({ where: { id: { in: [...s.ids, A, B] } }, data: { acquisitionCostCents: netB } });
+    expect((await admin('POST', `/admin/cost-floor/skus/${keyOf(s.card.id)}/revoke`, {})).status).toBe(200);
+    expect(await w.h.prisma.costFloorPiece.count({ where: { skuKey: skuKey(s.card.id), status: 'released' } })).toBe(0);
+    expect((await row(B))!.status).toBe('priced');
+    expect((await row(B))!.unitPriceCents).toBe(poB);
+    expect(await w.h.prisma.auditLog.count({ where: { action: 'cost_floor.piece_release_revoked', entityId: B } })).toBe(1);
+    const again = await admin('POST', `/admin/cost-floor/skus/${keyOf(s.card.id)}/revoke`, {});
+    expect(again.status).toBe(200);
+    expect(await w.h.prisma.auditLog.count({ where: { action: 'cost_floor.piece_release_revoked', entityId: B } })).toBe(1);
+    // revoke de la pieza A (held ⇒ idempotente)
+    expect((await admin('POST', url(A, 'revoke'), {})).body.status).toBe('held');
+  }, 60_000);
+
+  it('PC-26c: reserva concurrente con la edición de Po (N=50): la reserva que llega con el candado de la edición tomado espera y pierde (0 reservas de pieza held); la que ya lo tiene deja esperar a la edición', async () => {
+    const orders = w.h.app.get(OrdersService);
+    const prisma = w.h.prisma;
+    await mode('on');
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const one = async (editFirst: boolean, via: 'po' | 'cost') => {
+      const c = await ownerCase('piece', -1); // gana ahora (vende a Po)
+      await mode('on');
+      await run([c.id]);
+      const order = await prisma.order.create({
+        data: { userId: null, fulfillmentMode: 'direct_ship', orderNumber: `PC26C-${w.run}-${c.id.slice(0, 8)}`, status: 'pending', subtotalCents: 100, processingFeeCents: 0, ivaCents: 0, totalCents: 100, priceConvention: 'IVA_EXCLUSIVE', feeConvention: 'FEE_ON_TOP', shippingAddressSnapshot: { line1: 'x' }, guestEmail: `pc26c.${w.run}.${c.id.slice(0, 6)}@example.com` },
+      });
+      const piece = (await prisma.inventoryItem.findUnique({ where: { id: c.id } }))!;
+      const priced = { id: c.id, folio: piece.folio, language: piece.language, cardProductId: piece.cardProductId, listPriceCents: piece.listPriceCents, gradingCompany: piece.gradingCompany, gradeValue: piece.gradeValue };
+      const key = skuKey(c.card.id);
+      const edit = () =>
+        prisma.$transaction(async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(${COST_FLOOR_NAMESPACE}::int, hashtext(${key}))`;
+          // Po bajo costo (edición de `Po`) o costo sobre `N(Po)` (el otro lado de la misma desigualdad): la reserva relee ambos bajo el candado
+          await tx.inventoryItem.update({ where: { id: c.id }, data: via === 'po' ? { listPriceCents: 1000 } : { acquisitionCostCents: c.net + 5000 } });
+          if (editFirst) await sleep(80);
+        });
+      const reserve = async () => {
+        try {
+          await prisma.$transaction(async (tx) => {
+            await orders.reserveItems(tx, [priced as never], null, { orderId: order.id, reservedUntil: new Date(Date.now() + 600_000) });
+            if (!editFirst) await sleep(80);
+          });
+          return 'reserved';
+        } catch (e) {
+          return (e as { code?: string }).code ?? 'error';
+        }
+      };
+      const [, r] = editFirst ? await Promise.all([edit(), (async () => (await sleep(25), reserve()))()]) : await Promise.all([(async () => (await sleep(25), edit()))(), reserve()]);
+      return { r, st: (await prisma.inventoryItem.findUnique({ where: { id: c.id } }))!.status };
+    };
+    const A: Awaited<ReturnType<typeof one>>[] = [];
+    for (let i = 0; i < 25; i++) A.push(await one(true, i % 2 === 0 ? 'po' : 'cost'));
+    const B: Awaited<ReturnType<typeof one>>[] = [];
+    for (let i = 0; i < 25; i++) B.push(await one(false, i % 2 === 0 ? 'po' : 'cost'));
+    expect(A.filter((x) => x.st === 'reserved').length).toBe(0);
+    expect(A.map((x) => x.r)).toEqual(Array(25).fill('ITEM_UNAVAILABLE'));
+    expect(B.map((x) => x.r)).toEqual(Array(25).fill('reserved'));
+  }, 180_000);
 
   it('PC-27: la respuesta pública de carrito/checkout/ficha con una pieza held no lleva cost_floor ni costo y la línea es byte-igual a la de una pieza no disponible (N=4 rutas)', async () => {
     const held = await blockedSku(1);
@@ -596,7 +772,7 @@ describe('PC-26 / PC-27 / PC-28 / PC-29 / PC-30 / PC-31 — cierre de dudas del 
     expect(Object.keys((q.body.unavailableItems as any[])[0]).sort()).toEqual(['cardName', 'inventoryItemId']);
   });
 
-  it('PC-28: /skus con 120 SKU ⇒ 50/50/20 por página, total=120, orden por pérdida total desc y skuKey asc; page=0|abc ⇒ 422; release/simulate sin fila ⇒ 409; revoke idempotente ⇒ 200', async () => {
+  it('PC-28: /skus con 120 SKU + 30 piezas mezclados ⇒ 50/50/50 por página, total=150, orden por pérdida total desc y skuKey asc; page=0|abc ⇒ 422; release/simulate sin fila ⇒ 409; revoke idempotente ⇒ 200', async () => {
     await w.h.prisma.costFloorSku.deleteMany({});
     const now = new Date();
     const data = Array.from({ length: 120 }, (_, i) => ({
@@ -614,18 +790,29 @@ describe('PC-26 / PC-27 / PC-28 / PC-29 / PC-30 / PC-31 — cierre de dudas del 
       lastStockAt: now,
     }));
     await w.h.prisma.costFloorSku.createMany({ data });
+    // 30 piezas con precio del dueño (filas held del caché, pérdida chica ⇒ van al final de la lista)
+    await mode('on');
+    await w.h.prisma.costFloorPiece.deleteMany({});
+    const pcs: string[] = [];
+    const pc = await w.card({ finishes: ['normal'] });
+    for (let i = 0; i < 30; i++) pcs.push(await w.piece(pc.id, { listCents: 1000 + i, acquisitionCostCents: 10000, status: 'listed' }));
+    await w.h.prisma.costFloorPiece.createMany({ data: pcs.map((id) => ({ pieceId: id, skuKey: skuKey(pc.id), source: 'piece' as const, ownPriceCents: 1100, avgCostNetCents: 10000, netCents: 900, lossCents: 100 + 1, status: 'held' as const, evaluatedAt: now })) });
     const pages = [] as any[];
     for (const pg of [1, 2, 3]) pages.push(await admin('GET', `/admin/cost-floor/skus?status=blocked&page=${pg}`));
     expect(pages.map((p) => p.status)).toEqual([200, 200, 200]);
-    expect(pages.map((p) => p.body.items.length)).toEqual([50, 50, 20]);
-    const keys = pages.flatMap((p) => p.body.items.map((x: any) => x.skuKey));
+    expect(pages.map((p) => p.body.items.length)).toEqual([50, 50, 50]);
+    expect(pages.flatMap((p) => p.body.items).filter((x: any) => x.kind === 'piece').length).toBe(30);
+    expect(pages.flatMap((p) => p.body.items).filter((x: any) => x.kind === 'sku').length).toBe(120);
+    expect((await admin('GET', '/admin/cost-floor/skus?kind=piece&status=blocked')).body.total).toBe(30);
+    const keys = pages.flatMap((p) => p.body.items.filter((x: any) => x.kind === 'sku').map((x: any) => x.skuKey));
     expect(new Set(keys).size).toBe(120);
     // mismo total de pérdida salvo i%10: orden por pérdida desc y, a igualdad, skuKey asc
     expect(keys.slice(0, 12)).toEqual(['pc28-000','pc28-010','pc28-020','pc28-030','pc28-040','pc28-050','pc28-060','pc28-070','pc28-080','pc28-090','pc28-100','pc28-110'].map((k) => `${k}|raw|normal|en|`));
-    expect(pages.map((p) => [p.body.page, p.body.pageSize, p.body.total])).toEqual([[1, 50, 120], [2, 50, 120], [3, 50, 120]]);
-    expect(pages[0].body.totals.ownerBelowCostCount).toBeDefined();
-    expect(pages[1].body.totals.ownerBelowCostCount).toBeUndefined();
-    expect(pages[1].body.ownerBelowCost).toBeUndefined();
+    expect(pages.map((p) => [p.body.page, p.body.pageSize, p.body.total])).toEqual([[1, 50, 150], [2, 50, 150], [3, 50, 150]]);
+    expect(pages[0].body.totals.discountBelowCostCount).toBeDefined();
+    expect(pages[1].body.totals.discountBelowCostCount).toBeUndefined();
+    expect(pages[1].body.discountBelowCost).toBeUndefined();
+    await w.h.prisma.costFloorPiece.deleteMany({});
     for (const bad of ['0', 'abc', '-1', '1.5']) expect((await admin('GET', `/admin/cost-floor/skus?page=${bad}`)).status).toBe(422);
     await w.h.prisma.costFloorSku.deleteMany({});
     const s = await mkSku({ n: 1 });
@@ -678,26 +865,34 @@ describe('PC-26 / PC-27 / PC-28 / PC-29 / PC-30 / PC-31 — cierre de dudas del 
     expect(leaked).toBe(0);
   }, 120_000);
 
-  it('PC-30: ownerBelowCost y discountBelowCost con la forma de §4, ordenados por lossCents, conteos reales en totals solo en page=1 (N=3 + N=1)', async () => {
+  it('PC-30: listado único con filas sku y piece en la forma de §4 (acciones por kind, conteos en totals) y discountBelowCost ≤ 200 con conteo real (N=3 + N=1)', async () => {
     await w.h.prisma.costFloorSku.deleteMany({});
-    await mode('shadow');
+    await w.h.prisma.costFloorPiece.deleteMany({});
+    await mode('on');
     const s = await mkSku({ n: 1, cost: 100000 });
     const o1 = await w.piece(s.card.id, { listCents: 1000, acquisitionCostCents: 100000, status: 'listed' });
     const o2 = await w.piece(s.card.id, { listCents: 2000, acquisitionCostCents: 100000, status: 'listed' });
+    await run([...s.ids, o1, o2]);
     const r = await admin('GET', '/admin/cost-floor/skus?status=all&page=1');
-    const own = r.body.ownerBelowCost as any[];
-    expect(own.length).toBeLessThanOrEqual(200);
-    expect(Object.keys(own[0]).sort()).toEqual(['avgCostNetCents', 'cardName', 'lossCents', 'netCents', 'pieceId', 'priceCents', 'skuKey', 'source']);
-    const losses = own.map((x) => x.lossCents);
+    const own = (r.body.items as any[]).filter((x) => x.kind === 'piece');
+    expect(r.body.items.length).toBeLessThanOrEqual(50);
+    expect(Object.keys(own[0]).sort()).toEqual(['avgCostNetCents', 'belowCost', 'card', 'estLossPerPieceCents', 'estLossTotalCents', 'finish', 'id', 'kind', 'language', 'marketNetCents', 'marketPriceCents', 'minPriceCents', 'netCents', 'ownPriceCents', 'skuKey', 'source', 'status'].filter((k) => k in own[0]));
+    for (const k of ['kind', 'id', 'skuKey', 'card', 'source', 'ownPriceCents', 'netCents', 'status', 'avgCostNetCents', 'estLossTotalCents']) expect(own[0]).toHaveProperty(k);
+    const losses = (r.body.items as any[]).map((x) => x.estLossTotalCents);
     expect([...losses].sort((x, y) => y - x)).toEqual(losses);
-    const i1 = own.findIndex((x) => x.pieceId === o1);
-    const i2 = own.findIndex((x) => x.pieceId === o2);
+    const i1 = own.findIndex((x) => x.id === o1);
+    const i2 = own.findIndex((x) => x.id === o2);
     expect(i1).toBeGreaterThanOrEqual(0);
     expect(i1).toBeLessThan(i2); // el de $10 pierde más que el de $20
-    expect(r.body.totals.ownerBelowCostCount).toBeGreaterThanOrEqual(own.length);
-    expect(r.body.totals.ownerBelowCostCount).toBe(own.length); // < 200 aquí: el conteo real coincide
+    expect(r.body.totals.blockedPieces).toBeGreaterThanOrEqual(2);
+    expect(r.body.ownerHeld).toBeUndefined();
+    expect(r.body.ownerBelowCost).toBeUndefined();
     expect(Array.isArray(r.body.discountBelowCost)).toBe(true);
     expect(typeof r.body.totals.discountBelowCostCount).toBe('number');
+    // el listado admin de inventario lleva `costFloor` solo para super_admin
+    const inv = await admin('GET', `/admin/inventory/items?cardId=${s.card.id}&pageSize=50`);
+    const mine = (inv.body.data as any[]).find((x) => x.id === o1);
+    expect(mine.costFloor).toEqual({ kind: 'piece', status: 'blocked' });
     // descuento: una venta liquidada con descuento cuyo neto cae bajo el costo
     const sold = await w.piece(s.card.id, { listCents: null, acquisitionCostCents: 100000, status: 'withdrawn' });
     const order = await w.h.prisma.order.create({

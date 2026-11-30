@@ -130,8 +130,15 @@ export class InventoryController {
   }
 
   @Get('inventory/master-sets/:setId')
-  masterSetBinder(@Param('setId') setId: string) {
-    return this.masterSetService.binder(setId);
+  async masterSetBinder(
+    @Param('setId') setId: string,
+    @CurrentUser() user: { id: string; role: Role },
+    @Res({ passthrough: true }) res: { setHeader(k: string, v: string): void },
+  ) {
+    // §COSTO-EN-MASTERSET: solo `super_admin` recibe `costView` (la clave no existe para los demás); con costo la respuesta no se guarda en cachés.
+    const owner = user?.role === Role.super_admin;
+    if (owner) res.setHeader('Cache-Control', 'private, no-store');
+    return this.masterSetService.binder(setId, { kind: 'platform' }, owner ? { includeCostView: true } : {});
   }
 
   // ===== v1.28 (P-25/P-20, §4.26g/h) — pestañas «Sellado» (por set) y «Gradeadas» =====
@@ -621,6 +628,7 @@ export class InventoryController {
     // v1.116⟨ids⟩ (§IDS.4): `language` (§0-Q, clase E) y `stamped` (`true` | `false`).
     @Query('language') language?: string,
     @Query('stamped') stamped?: string,
+    @CurrentUser() user?: { id: string; role: Role },
   ) {
     const languageFilter = parseEnumFilter('language', language, CARD_LANGUAGE_VALUES);
     const stampedFilter = parseEnumFilter('stamped', stamped, STAMPED_FILTER_VALUES);
@@ -641,6 +649,7 @@ export class InventoryController {
       productType: productTypeFilter,
       language: languageFilter,
       stamped: stampedFilter === undefined ? undefined : stampedFilter === 'true',
+      isOwner: user?.role === Role.super_admin,
       page: Math.max(1, parseInt(page, 10) || 1),
       pageSize: Math.min(100, Math.max(1, parseInt(pageSize, 10) || 20)),
     });
