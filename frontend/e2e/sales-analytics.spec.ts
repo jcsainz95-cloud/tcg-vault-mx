@@ -43,8 +43,16 @@ test.describe('admin · Reportes › Ventas', () => {
     test.skip(IS_REAL, 'la cifra depende del seed: en real lo mide QA con el stack');
     // El demo trae el P&L plano; el servidor real (v1.95.2+) siempre manda el estado de resultados: se enciende aquí.
     await page.addInitScript(() => window.sessionStorage.setItem('tcg.mock.pnlStatement', '1'));
+    // Día fijo a mitad de mes: «a la fecha» depende de hoy (el último día del mes ya es periodo cerrado, m-7).
+    await page.clock.setFixedTime('2026-11-15T18:00:00Z');
     await loginAs(page, 'admin');
     await page.goto('/es/admin/reportes');
+    // El periodo inicial lo resuelve el servidor de Next con la fecha REAL (el reloj fijo solo gobierna al navegador): se vuelve a elegir en el navegador.
+    const reselectMonth = async () => {
+      await page.getByRole('button', { name: t('es', 'admin.reports.period.last-month'), exact: true }).click();
+      await page.getByRole('button', { name: t('es', 'admin.reports.period.month'), exact: true }).click();
+    };
+    await reselectMonth();
     const note = page.getByTestId('board-period');
     await expect(note).toContainText('Mes a la fecha');
     await expect(note).toContainText('comparado con');
@@ -56,9 +64,11 @@ test.describe('admin · Reportes › Ventas', () => {
     for (const jerga of ['MTD', 'YTD', 'basis', 'clamped']) await expect(page.locator('body')).not.toContainText(jerga);
 
     await page.goto('/es/admin/m9');
+    await reselectMonth();
     await expect(page.getByTestId('sales-compare')).toContainText('Mes a la fecha');
 
     await page.goto('/es/admin/m7');
+    await reselectMonth();
     await expect(page.getByTestId('pnl-compare')).toContainText('Mes a la fecha');
     await expect(page.getByTestId('cmp-cells')).toHaveCount(8);
     // «Todo»: sin columna y con su rótulo.
