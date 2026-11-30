@@ -7,7 +7,7 @@ Origen: HECHOS 2026-11-28 (últimas 2 filas §PISO-COSTO; literal del dueño ah�
 | Consumidor | Hoy | Cambio |
 |---|---|---|
 | Master set / binder (`inventory/master-set.service.ts:1201-1279`, `resolveBuyables`) | `decideSalePrice(...).priceCents` en vivo, SIN `saleDisplayCentsOf` (`money.ts:662`): muestra precio sin IVA ni comisión (`CellDrawer.tsx:249`; hueco en `contract.ts:3953-3969`) | `salesFor`; mismo precio que catálogo/carrito |
-| Admin inventario (`inventory.service.ts:2246,:2306`) publicadas | cálculo vivo propio | `salesFor` |
+| Admin inventario: derivación de publicación (`inventory.service.ts` `liveSalesOf`→`ctx.live`) y cola de piezas sin precio (`:2246,:2306`) | cálculo vivo propio | `SaleDecisionService.decide` (cuerpo único; el precio raw se observa en la derivación; la cola solo lista piezas SIN precio) |
 | Wishlist (`wishlist-market.service.ts:70-81`) | vivo con IVA/comisión (correcto pero aparte) | `decide` en modo `previewLive` (misma fórmula, sin fila) |
 | Catálogo, sellado, checkout (`catalog.service.ts:845,938`, `sealed-catalog.service.ts:281`, `orders.service.ts:406`) | ya usan la puerta | sin cambio |
 | `price-ingest.service.ts:1324` | solo publicable/pendiente | se queda (no fija precio de oferta) |
@@ -15,7 +15,7 @@ Contrato de API: los campos de precio del binder (`salePriceCents` y afines) pas
 **Criterios (f = fixture; N = n):**
 - **MP-1** Para ≥ 20 cartas (mezcla de acabados/idiomas/ligas) el precio del binder = catálogo = carrito (centavos), 0 discrepancias. Caso f: mercado que da base $100 ⇒ binder muestra el precio final con IVA y comisión (no $100).
 - **MP-2** Admin inventario y wishlist = catálogo en las mismas ≥ 20 cartas, 0 discrepancias; con fila stale (cambio de `iva_pct`) también 0.
-- **MP-3** Prueba estática: 0 llamadas a `decideSalePrice`/`getReferencesBatch` fuera de `SaleDecisionService`/`ListingPriceService` y `price-ingest` (lista blanca en un test de arquitectura).
+- **MP-3** Prueba estática (`test/pricing.single-engine-census.spec.ts`): `decideSalePrice` solo dentro de `SaleDecisionService`/`ListingPriceService`; `getReferencesBatch` solo en la lista blanca CERRADA con razón por fichero: motor (`SaleDecisionService`/`ListingPriceService`), `price-ingest`, valuación, sellado y cotizador de compra (ninguno fija precio de VENTA de oferta). Fichero nuevo fuera de la lista ⇒ el test falla; ampliarla exige pasar por arquitecto.
 - **MP-4** Con `cost_floor_mode=off` los precios en catálogo/carrito no cambian (regresión): 0 diferencias en N≥200 SKU.
 - **MP-5** `pending`/sin mercado en binder ⇒ `null` («—»), nunca 0.
 Revertir: es solo cambio de lector; revert del commit restaura. Sin migración.
@@ -36,6 +36,16 @@ Revertir: es solo cambio de lector; revert del commit restaura. Sin migración.
 - **CB-5** `zeroCostPieces` del panel = conteo de la lista por SKU (0 discrepancias, N≥10 SKU).
 - **CB-6** Nada cambia de precios públicos ni de ventas (regresión MP-4).
 Migración: aditiva (flag `costExplicit` si hace falta; sin backfill de costos). Revertir: revert de DTO/endpoint; datos capturados se conservan.
+
+## Cierre de dudas de implementación (arquitecto 2026-11-30; vigente)
+- **Retención del candado:** medido por backend: `getReferencesBatch` NO la aplica; binder, deseos y derivación ahora leen con retención (misma vía que catálogo). Es el comportamiento correcto.
+- **Alcance de MP-1/MP-2:** se comparan acabado y versión por defecto; español y liga NO se comparan (el binder solo ofrece la versión por defecto). `normalPriceOf` recibe `card` (firma interna, no contrato). `details.reason` en `PRICE_PENDING` es aditivo.
+- **«Piezas sin costo»:** solo `productType=raw` (v1 del freno; graduadas y selladas fuera hasta que el freno las cubra). El DTO no lleva grado. `language` es opcional en el DTO (puede faltar ⇒ no se pinta). Página fija de 50 por orden de antigüedad (`?page` desde 1); `total` = conteo completo; el front acumula con «Ver más».
+- **PATCH cost:** `costCents=0` sin `explicitZero` ⇒ 200 pero la pieza SIGUE en la lista (no se confirma regalo); con `explicitZero:true` ⇒ regalo. Pieza `shipped`/`delivered` ⇒ 409 `CONFLICT` (no se reescribe el costo de ventas ya hechas). `previous` = `{costCents, ivaCents, costExplicit}` (forma ratificada).
+- **Ajuste «encontrada»:** no declara costo y queda exento del 422; nace como costo desconocido (entra a «Piezas sin costo», fuera del promedio). Coherente con AUTO: no bloquea la operación.
+- **Buylist:** `BUYLIST_COST_MISSING` también aplica por línea en convertir-todo (`failed[].code`); la línea queda sin convertir y las demás siguen.
+- **Alta por lote (`AddItemModal`):** `acquisitionCostCents` es POR PIEZA y el mismo costo se aplica a todas las cartas del lote (ratificado; costos distintos = altas separadas).
+- **`cost_change`:** entra en F0b solo como valor de enum (migración `…listing_price_trigger_cost_change`) + encolado; sin efecto de precio hasta F1. Ver `API_CONTRACT_PISO_COSTO.md` §3.
 
 ## Medición previa (AUTO, sin dueño)
 Reporte read-only al desplegar F0b: cuántas piezas `platform` en existencia están en costo desconocido (hoy **NO MEDIDO**); lo calcula el endpoint `missing-cost.total`.

@@ -96,10 +96,6 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
     n: 1,
     why: 'CONTEO de posición por variante (buylist), no valuación: la clave es de variante/cola.',
   },
-  'modules/inventory/master-set.service.ts': {
-    n: 2,
-    why: '`resolveBuyables` del binder: el `where` excluye `productType:\'sealed\'`.',
-  },
   'modules/inventory/sealed-graded.service.ts': {
     n: 1,
     why: 'Pestaña de slabs: siempre `productType:\'graded\'` literal; jamás produce `\'sealed\'`.',

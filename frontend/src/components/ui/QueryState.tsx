@@ -252,6 +252,8 @@ export function useErrorMessage(surfaceAudience?: ErrorAudience) {
       if (detailed && t.has(detailedKey)) return t(detailedKey, detailed);
       if (t.has(key)) return t(key);
     }
+    // §PISO-COSTO F0b: copy de los 422 de costo (viven en `admin`, no en `error`, que viaja con la portada).
+    if (t.has(`admin.costCapture.errors.${code}`)) return t(`admin.costCapture.errors.${code}`);
     // ⚠️ Último recurso, y para los códigos de §26 es **inalcanzable por construcción** (todos
     // tienen base en los dos catálogos, y el candado lo verifica): el inglés del servidor está
     // escrito para un desarrollador, no para quien decide una compra.

@@ -133,6 +133,8 @@ async function altaGradeada(status: InventoryStatus) {
   );
   const dialog = await screen.findByRole('dialog', { name: 'Agregar gradeada' });
   fireEvent.change(within(dialog).getByLabelText('Número de certificado'), { target: { value: '12345678' } });
+  // §PISO-COSTO F0b: el costo es obligatorio (sin él el CTA queda deshabilitado).
+  fireEvent.change(within(dialog).getByLabelText('Costo TOTAL de la factura, IVA incluido (MXN)'), { target: { value: '1500' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta al inventario' }));
   await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(onToast).toHaveBeenCalledTimes(1));
@@ -250,6 +252,8 @@ describe('SU-UX-10 · Toda alta correcta refresca «Listas para publicar» (`[\'
     fireEvent.click(within(dialog).getByRole('button', { name: 'Buscar' }));
     fireEvent.click(await within(dialog).findByRole('option', { name: /Fake Card 1/ }));
     fireEvent.change(within(dialog).getByLabelText('Número de certificado'), { target: { value: '12345678' } });
+    // §PISO-COSTO F0b: el costo es obligatorio (sin él el CTA queda deshabilitado).
+    fireEvent.change(within(dialog).getByLabelText('Costo TOTAL de la factura, IVA incluido (MXN)'), { target: { value: '1500' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Dar de alta al inventario' }));
     await waitFor(() => expect(spy).toHaveBeenCalledWith(PENDING));
     expect(await screen.findByText(/Gradeada dada de alta · folio INV-000999\. Aún no está a la venta/)).toBeInTheDocument();

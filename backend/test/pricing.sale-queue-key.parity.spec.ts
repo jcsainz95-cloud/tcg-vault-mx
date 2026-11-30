@@ -151,7 +151,13 @@ const ctx = (refs: Map<string, any> = new Map()) => ({
 });
 
 function derive(pricing: PricingService, item: any, refs?: Map<string, any>) {
-  return (InventoryService.prototype as any).derivePublishSalePrice.call({ pricing }, item, null, ctx(refs));
+  // §PISO-COSTO F0: raw/graded ya NO se derivan en la cola: el cuerpo único (`ctx.live`) trae el veredicto. Una pieza raw con referencia
+  // `priced` en `refs` ⇒ decidida (precio fijo de prueba); sin ella ⇒ ausente ⇒ no se publica (falla cerrado) y escala con su llave.
+  const live = new Map<string, any>();
+  if (item.productType !== 'sealed' && [...(refs?.keys() ?? [])].some((k) => k.startsWith(`${item.cardId}|raw|`))) {
+    live.set(item.id, { ok: true, listCents: 120_000, basis: 'market' });
+  }
+  return (InventoryService.prototype as any).derivePublishSalePrice.call({ pricing }, item, null, { ...ctx(refs), live });
 }
 
 describe('D-1 — la clave del barrido VQ ES la `pendingKey` de `derivePublishSalePrice`', () => {

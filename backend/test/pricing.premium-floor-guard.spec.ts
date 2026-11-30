@@ -184,6 +184,7 @@ function harness(rarity: string | null) {
     fallbackPct: 25,
     sourceOn: false,
   });
+  jest.spyOn(pricing, 'saleRetentionFor').mockResolvedValue(new Map()); // §PISO-COSTO F0: el cuerpo único lee la retención del candado
   // El lote de referencias devuelve lo que el "barrido" haya escrito hasta el momento.
   jest.spyOn(pricing, 'getReferencesBatch').mockImplementation(async (keys) => {
     const m = new Map<string, { status: 'priced' | 'pending'; referenceMxnCents?: number }>();
@@ -507,13 +508,11 @@ describe('candado — el eje de VENTA solo se resuelve por el SEAM (§4.36.5b)',
     expect(scanned.some((f) => f.includes(join('src', 'common', 'pricing-curve.ts')))).toBe(true);
   });
 
-  it('los CINCO consumidores del eje de venta pasan por el seam (`decideSalePrice`/`computeSalePriceForItem`)', () => {
+  it('los consumidores del eje de venta pasan por el seam (`decideSalePrice`/`computeSalePriceForItem`)', () => {
     const consumers = [
       // v1.113⟨portada⟩ (§DYN.5.1): catálogo y checkout ya no llaman al seam a mano: los dos (y el escritor del precio del
       // día) pasan por el cuerpo ÚNICO extraído, que es el que llama al seam. Ver el `it` siguiente.
       join(SRC, 'modules', 'pricing', 'sale-decision.service.ts'),
-      join(SRC, 'modules', 'inventory', 'inventory.service.ts'),
-      join(SRC, 'modules', 'inventory', 'master-set.service.ts'),
       // v2.1.1 (§4.36.5b-ter): el barrido también re-resuelve, y por el MISMO cuerpo.
       join(SRC, 'modules', 'pricing', 'price-ingest.service.ts'),
     ];
@@ -532,6 +531,19 @@ describe('candado — el eje de VENTA solo se resuelve por el SEAM (§4.36.5b)',
       expect({ f, seam: /\.(decideSalePrice|computeSalePriceForItem|resolveSealedSalePrice)\(/.test(src) }).toEqual({ f, seam: false });
       expect(src).toContain('new SaleDecisionService(this.pricing)');
     }
+  });
+
+  it('§PISO-COSTO F0 (MP-3): binder (`master-set`), cola/admin de inventario (`inventory`) y wishlist NO llaman al seam: leen el cuerpo único', () => {
+    for (const f of [
+      join(SRC, 'modules', 'inventory', 'master-set.service.ts'),
+      join(SRC, 'modules', 'wishlist', 'wishlist-market.service.ts'),
+    ]) {
+      const src = readFileSync(f, 'utf8');
+      expect({ f, seam: /\.(decideSalePrice|computeSalePriceForItem)\(/.test(src) }).toEqual({ f, seam: false });
+    }
+    // `inventory.service` conserva `resolveSealedSalePrice` (sellado: otra cadena, sin curva) pero NUNCA la curva de raw/graded.
+    const inv = readFileSync(join(SRC, 'modules', 'inventory', 'inventory.service.ts'), 'utf8');
+    expect({ seam: /\.(decideSalePrice|computeSalePriceForItem)\(/.test(inv) }).toEqual({ seam: false });
   });
 
   it('el seam SUPRIME el monto cuando bloquea: `pendingReason != null` ⇒ `priceCents === null` y basis `pending`', () => {

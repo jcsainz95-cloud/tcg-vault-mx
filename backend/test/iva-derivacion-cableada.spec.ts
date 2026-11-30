@@ -58,9 +58,7 @@ describe('⭐⭐ la pieza 7 — `displayPriceCents` SALIÓ del módulo del dial 
       // 💰 v1.113⟨portada⟩ (§DYN.5.1): EL cuerpo único del precio de venta (escritor del precio del día, checkout y piezas
       // sin fila). Catálogo, rejilla de sellado y checkout ya NO derivan: leen el `P` resuelto (fila del día o este cuerpo).
       'modules/pricing/sale-decision.service.ts',
-      // rev v1.87⟨wishlist⟩ (§WSH.3 `normalDisplay`): el `P` del precio NORMAL en la lista de compra del dueño (proyección
-      // admin, `super_admin`), por el MISMO camino de venta. ⛔ No cobra ni publica nada.
-      'modules/wishlist/wishlist-market.service.ts',
+      // §PISO-COSTO F0: ni wishlist ni binder derivan `P`: lo leen del cuerpo único (`previewLive` / `salesFor`).
     ]);
   });
 

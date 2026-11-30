@@ -1,3 +1,4 @@
+import { NO_LISTING_PRICES, NO_SETTINGS } from './helpers/master-set-sales';
 import { MasterSetService } from '../src/modules/inventory/master-set.service';
 import { PROMO_GATE_KEY } from '../src/modules/catalog/promo-collection-link.service';
 import { DEFAULT_PRICING_CURVE, DEFAULT_SALE_PREMIUM_FLOOR_POLICY } from '../src/common/pricing-curve';
@@ -61,7 +62,7 @@ function world(opts: { gate: boolean; stamps?: boolean; linked?: boolean; owned?
     getVariantOverridesBatch: jest.fn(async () => new Map()),
     getVariantOverride: jest.fn(async () => null),
   };
-  return { svc: new MasterSetService(prisma, pricing), prisma, pricing };
+  return { svc: new MasterSetService(prisma, pricing, NO_LISTING_PRICES, NO_SETTINGS), prisma, pricing };
 }
 
 describe('collectionPromos - apartado «Promos de la colección»', () => {

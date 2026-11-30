@@ -1,3 +1,4 @@
+import { NO_LISTING_PRICES, NO_SETTINGS, stubSales } from './helpers/master-set-sales';
 import { MasterSetService } from '../src/modules/inventory/master-set.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { PricingService } from '../src/modules/pricing/pricing.service';
@@ -52,7 +53,7 @@ describe('BLOQ-3 — el binder groupBy EXCLUYE productType=sealed (solo singles)
     (prisma.card.findMany as jest.Mock).mockResolvedValue([
       { id: 'c1', number: '1', name: 'Charizard', rarity: 'Rare', imageSmallUrl: null, availableFinishes: ['normal'] },
     ]);
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     await svc.binder('s1');
 
     const where = (prisma.inventoryItem.groupBy as jest.Mock).mock.calls[0][0].where;
@@ -68,7 +69,7 @@ describe('BLOQ-3 — el binder groupBy EXCLUYE productType=sealed (solo singles)
       { id: 'c1', number: '1', name: 'Charizard', rarity: 'Rare', imageSmallUrl: null, availableFinishes: ['normal'] },
     ]);
     (prisma.inventoryItem.groupBy as jest.Mock).mockResolvedValue([]); // sealed excluido ⇒ 0 singles
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('s1');
     const c1 = res.cells.find((c) => c.cardId === 'c1')!;
     expect(c1.totalCount).toBe(0);
@@ -81,7 +82,7 @@ describe('BLOQ-3 — el binder groupBy EXCLUYE productType=sealed (solo singles)
     const prisma = buildPrisma();
     (prisma.cardSet.findMany as jest.Mock).mockResolvedValue([SET]);
     (prisma.card.groupBy as jest.Mock).mockResolvedValue([{ setId: 's1', _count: { _all: 200 } }]);
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     await svc.index({ page: 1, pageSize: 20, sort: 'release_desc' });
 
     const invCall = (prisma.$queryRaw as jest.Mock).mock.calls.find((c) =>
@@ -92,7 +93,7 @@ describe('BLOQ-3 — el binder groupBy EXCLUYE productType=sealed (solo singles)
 });
 
 describe('BLOQ-3b — buyable resuelve SOLO singles (sealed excluido)', () => {
-  function setupCustomerBinder(listedItems: any[], pricingOver: any = {}) {
+  function setupCustomerBinder(listedItems: any[], pricingOver: any = {}, sales: Record<string, number | null> = {}) {
     const prisma = buildPrisma();
     (prisma.cardSet.findUnique as jest.Mock).mockResolvedValue(SET);
     (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'u1', name: 'Ana', email: 'a@x.mx' });
@@ -102,7 +103,7 @@ describe('BLOQ-3b — buyable resuelve SOLO singles (sealed excluido)', () => {
     (prisma.inventoryItem.groupBy as jest.Mock).mockResolvedValue([]); // c1 faltante (0 singles del user)
     (prisma.inventoryItem.findMany as jest.Mock).mockResolvedValue(listedItems);
     const pricing = buildPricing(pricingOver);
-    return { prisma, svc: new MasterSetService(prisma, pricing) };
+    return { prisma, svc: new MasterSetService(prisma, pricing, stubSales(sales), NO_SETTINGS) };
   }
 
   it('la búsqueda de comprables filtra productType != sealed (un ETB ya no llena la casilla del single)', async () => {
@@ -125,7 +126,7 @@ describe('BLOQ-3b — buyable resuelve SOLO singles (sealed excluido)', () => {
   it('un single graded publicado SÍ es buyable (solo sealed se excluye)', async () => {
     const { svc } = setupCustomerBinder([
       { id: 'i-graded', cardId: 'c1', finish: 'normal', productType: 'graded', listPriceCents: 8000, card: { rarity: 'Rare' } },
-    ]);
+    ], {}, { 'i-graded': 8000 });
     const res = await svc.binder('s1', { kind: 'user_vault', userId: 'u1' }, { includeBuyable: true });
     const missing = res.cells[0].variants.find((v) => v.finish === 'normal')!;
     expect(missing.buyable).toEqual({ inventoryItemId: 'i-graded', salePriceCents: 8000 });

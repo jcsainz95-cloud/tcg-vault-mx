@@ -5,9 +5,11 @@ import { CardProductKind, Finish, InventoryStatus, Prisma, ProductType, StampTyp
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
 import { PricingService } from '../pricing/pricing.service';
+import { ListingPriceService } from '../pricing/listing-price.service';
+import { SettingsService } from '../settings/settings.service';
 import { parseEnumFilter } from '../../common/enum-filter';
 // H-1 (§4.36.6): «presente ⇔ > 0» en UN solo predicado compartido — prohibido repetirlo a mano.
-import { manualSaleOf, SEALED_SALE_PRICE_INCLUDE } from '../../common/money';
+import { SEALED_SALE_PRICE_INCLUDE } from '../../common/money';
 // v1.28 (P-18, §4.26b): composer ÚNICO del `pricing?` de la variante (consola de tres precios).
 import { VariantPricingDTO, composeVariantPricing, resolveMarketReference } from '../pricing/variant-pricing';
 import { CARD_ORDER_BY_IN_SET, FINISH_ORDER, computeDisplayFinishes } from '../../common/card-order';
@@ -367,6 +369,9 @@ export class MasterSetService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly pricing: PricingService,
+    // ⭐ §PISO-COSTO F0: la puerta única de precio de venta (`salesFor`) y los diales de IVA/comisión.
+    private readonly listingPrices: ListingPriceService,
+    private readonly settings: SettingsService,
   ) {}
 
   /**
@@ -1223,53 +1228,17 @@ export class MasterSetService implements OnModuleInit {
     const candidates = listed.filter((i) => wanted.has(`${i.cardId}|${i.finish}`));
     if (candidates.length === 0) return map;
 
-    const curve = await this.pricing.loadPricingCurve();
-    // v1.80.8.5 (`M2-PF`): la política de VENTA, izada una vez (mismo veredicto que el storefront).
-    const premiumFloorPolicy = await this.pricing.loadSalePremiumFloorPolicy();
-    const derivableKeys = candidates
-      // H-1 (E5-bis): `<= 0` es AUSENTE ⇒ esas piezas también derivan precio.
-      // v1.83 (§M11-SP.1): «tiene precio a mano» ⇔ `manualSaleOf(i) != null`.
-      .filter((i) => manualSaleOf(i) == null)
-      // v1.53 (§4.40.4b, MONEY) — LECTURA: una graduada sin identidad de slab no aporta clave; abajo
-      // cae al `continue` (no comprable), que es lo correcto. Antes se ofrecía al precio de un PSA 10.
-      .flatMap((i) => {
-        const gk = this.pricing.tryGradeKeyFor(i);
-        return gk ? [{ cardId: i.cardId, productType: i.productType, gradeKey: gk, finish: i.finish }] : [];
-      });
-    const refs = await this.pricing.getReferencesBatch(derivableKeys);
-    // v1.28 (P-18, §4.26b) · v2.0 (§4.36): el `buyable` del binder cobra EXACTAMENTE lo que el
-    // storefront — misma CURVA, mismo sellOverride de variante (mismo cuerpo único; lote sin N+1).
-    const variantOverrides = await this.pricing.getVariantOverridesBatch(derivableKeys);
-
+    // ⭐ §PISO-COSTO F0 (MP-1/MP-5): UNA sola puerta de precio de venta. El binder ya no calcula con `decideSalePrice` +
+    // `getReferencesBatch` (que NO aplica la retención del candado y NO sumaba IVA/comisión): pregunta a `salesFor`, la MISMA
+    // función que catálogo y carrito (`listing-price.service.ts`), y ofrece su `P` final (IVA y comisión incluidos).
+    // `pending` / sin mercado / guardarraíl ⇒ no comprable (`continue`), jamás 0 ni `null` disfrazado de precio.
+    const sales = await this.listingPrices.salesFor(candidates, await this.settings.getIvaDials());
     for (const item of candidates) {
-      let salePriceCents: number | null;
-      // v1.83 (§M11-SP.1): el predicado único. El binder solo ofrece singles (`productType != sealed`), así que el
-      // peldaño del producto no aplica aquí; si aplicara, `manualSaleOf` lo devolvería y NO se trataría como pieza.
-      const manual = manualSaleOf(item);
-      if (manual?.origin === 'piece') {
-        salePriceCents = manual.listCents; // override manual POR PIEZA gana siempre (§4.9/§4.26b)
-      } else if (manual != null) {
-        continue; // (inalcanzable: sellado fuera del binder) — nunca se compara un `P` contra `L`.
-      } else {
-        // v1.53 (§4.40.4b): sin clave no hay referencia ⇒ `null` ⇒ `continue` de abajo (no buyable).
-        const gradeKey = this.pricing.tryGradeKeyFor(item);
-        if (gradeKey == null) continue;
-        const key = `${item.cardId}|${item.productType}|${gradeKey}|${item.finish}`;
-        const ref = refs.get(key);
-        const refCents = ref && ref.status === 'priced' ? (ref.referenceMxnCents ?? null) : null;
-        // SEAM ÚNICO (§4.36.5b): monto + veredicto juntos. Una variante bloqueada por el guardarraíl
-        // vuelve con `priceCents=null` y cae en el `continue` de abajo — NO se ofrece como buyable.
-        salePriceCents = this.pricing.decideSalePrice({
-          referenceMxnCents: refCents,
-          // SOLO para el veredicto (criterio 84): no entra al monto.
-          rarityCanonical: item.card.rarityCanonical ?? item.card.rarity,
-          controls: variantOverrides.get(key) ?? null,
-          curve,
-          premiumFloorPolicy,
-        }).priceCents;
-      }
+      const sale = sales.get(item.id);
+      if (!sale || sale.kind !== 'priced') continue;
+      const salePriceCents = sale.decision.unitPriceCents;
       // Sin precio resoluble (>0) → no comprable (paridad con `sellable` de la ficha §4.9).
-      if (salePriceCents == null || salePriceCents <= 0) continue;
+      if (!(salePriceCents > 0)) continue;
       const key = `${item.cardId}|${item.finish}`;
       const prev = map.get(key);
       if (!prev || salePriceCents < prev.salePriceCents) {

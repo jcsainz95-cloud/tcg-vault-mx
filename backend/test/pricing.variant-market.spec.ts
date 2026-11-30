@@ -1,3 +1,4 @@
+import { NO_LISTING_PRICES, NO_SETTINGS } from './helpers/master-set-sales';
 import { AdminBountiesService } from '../src/modules/pricing/admin-bounties.service';
 import { MasterSetService } from '../src/modules/inventory/master-set.service';
 import { VariantControlsService } from '../src/modules/pricing/variant-controls.service';
@@ -189,7 +190,7 @@ async function binderVariants() {
     getVariantOverridesBatch: jest.fn(async () => overridesByKey),
     getVariantOverride: jest.fn(async () => null),
   } as unknown as PricingService;
-  const res = await new MasterSetService(prisma, pricing).binder(SET.id);
+  const res = await new MasterSetService(prisma, pricing, NO_LISTING_PRICES, NO_SETTINGS).binder(SET.id);
   const cell = JSON.parse(JSON.stringify(res.cells.find((c) => c.cardId === CARD_ID)));
   return new Map<B14Finish, any>(cell.variants.map((v: any) => [v.finish as B14Finish, v]));
 }

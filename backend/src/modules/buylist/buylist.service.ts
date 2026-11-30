@@ -9402,6 +9402,17 @@ export class BuylistService implements OnModuleInit {
     if (!item.receivedVersionSet && (await this.versionRequired(item))) {
       throw BuylistService.versionNotConfirmed([itemId]);
     }
+    // ⭐ §PISO-COSTO F0b (CB-2): la pieza nace con el costo PACTADO. Antes `?? 0` convertía una línea sin precio en una pieza de costo 0
+    // (invisible para el piso de costo y con 100 % de «margen» en M7). Sin precio pactado/aprobado/cotizado ⇒ 422 `BUYLIST_COST_MISSING`,
+    // ANTES de reservar folio o escribir nada: la línea no se convierte y conserva su estado. (El 0 pactado de verdad sí pasa: es un número.)
+    const agreedCostCents = agreedPriceCentsOf(item) ?? item.approvedPriceCents ?? item.quotedPriceCents ?? null;
+    if (agreedCostCents == null) {
+      throw BusinessException.validation(
+        'BUYLIST_COST_MISSING',
+        'This line has no agreed/approved/quoted price; it cannot be converted to inventory',
+        { itemId },
+      );
+    }
     // SEC-A3: el pre-check por sí solo sufre TOCTOU (dos llamadas concurrentes ven
     // `inventoryItemId=null`). La guardia real es el índice único en
     // `InventoryItem.sourceSellRequestItemId`: la creación concurrente colisiona (P2002)
@@ -9449,7 +9460,9 @@ export class BuylistService implements OnModuleInit {
             // no. Mezclarlos ensuciaría el P&L por carta que M7 existe para mostrar.
             // §BUYLIST-FLUJO F2c: con baja ACEPTADA el costo es lo realmente pactado (`approvedPriceCents`); sin baja, `offeredPriceCents`
             // como siempre (`agreedPriceCentsOf`: UNA definicion del pactado para el DTO y para el costo).
-            acquisitionCostCents: agreedPriceCentsOf(item) ?? item.approvedPriceCents ?? item.quotedPriceCents ?? 0,
+            acquisitionCostCents: agreedCostCents,
+            // §PISO-COSTO F0b: el costo viene de un precio pactado de verdad (un 0 aquí es un 0 pactado, no un hueco).
+            costExplicit: true,
             sourceSellRequestItemId: item.id,
           },
         });

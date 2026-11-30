@@ -3,17 +3,19 @@
  * normal** para las cuatro superficies que los usan (lista, preview, aviso y lista de compra): *dos fuentes para un precio*
  * es la clase de defecto que este proyecto más repite.
  *
- * - `M` = la `PriceReference` vigente `raw:NM` + acabado, set_base, por `pricing.getReferencesBatch` (la misma que alimenta la
- *   curva del catálogo). `pending` ⇒ `null` (807).
- * - Precio normal = `decideSalePrice({M, rareza, override de la variante, curva, política})` → `saleDisplayCentsOf` (P = L con los diales);
- *   `null` si la decisión es `pending`. ⛔ Ningún cálculo de precio propio.
+ * - `M` = la referencia vigente `raw:NM` + acabado, set_base, por `SaleDecisionService.loadReferences` (la MISMA entrada del cuerpo
+ *   único de venta, con la retención del candado). `pending` ⇒ `null` (807).
+ * - Precio normal = el cuerpo único `decide` en modo `previewLive` (`ListingPriceService.previewLive`): misma fórmula que catálogo y
+ *   carrito (IVA y comisión dentro), sin fila ni cola; `null` si la decisión es `pending`. ⛔ Ningún cálculo de precio propio
+ *   (§PISO-COSTO F0, MP-2/MP-3: ni `decideSalePrice` ni `getReferencesBatch` aquí).
  */
 import { Injectable } from '@nestjs/common';
-import { Finish } from '@prisma/client';
-import { PricingService } from '../pricing/pricing.service';
+import { Card, CardSet, Finish } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service';
+import { SaleDecisionService, hypotheticalRawSaleItem } from '../pricing/sale-decision.service';
+import { ListingPriceService } from '../pricing/listing-price.service';
 import { variantKey } from '../../common/variant-key';
-import { IvaDials, saleDisplayCentsOf } from '../../common/money';
+import { IvaDials } from '../../common/money';
 
 export interface VariantRef {
   cardId: string;
@@ -23,11 +25,16 @@ export interface VariantRef {
 export const keyOf = (k: VariantRef) => `${k.cardId}|${k.finish}`;
 const RAW_NM = 'raw:NM';
 
+/** La pieza hipotética raw NM inglesa de plataforma de (carta, acabado): lo que el cuerpo único precia sin tocar inventario. */
+const hypotheticalOf = (card: Card & { set?: CardSet | null }, finish: Finish) =>
+  hypotheticalRawSaleItem({ id: `wishlist:${card.id}:${finish}`, folio: `wishlist:${card.id}`, card, finish, language: 'en', cardProductId: null });
+
 @Injectable()
 export class WishlistMarketService {
   constructor(
-    private readonly pricing: PricingService,
     private readonly settings: SettingsService,
+    private readonly decider: SaleDecisionService,
+    private readonly listingPrices: ListingPriceService,
   ) {}
 
   ivaDials(): Promise<IvaDials> {
@@ -37,8 +44,18 @@ export class WishlistMarketService {
   /** `M` por (carta, acabado); `null` ⇔ precio pendiente. */
   async marketOf(keys: VariantRef[]): Promise<Map<string, number | null>> {
     const uniq = [...new Map(keys.map((k) => [keyOf(k), k])).values()];
-    const refs = await this.pricing.getReferencesBatch(
-      uniq.map((k) => ({ cardId: k.cardId, productType: 'raw' as const, gradeKey: RAW_NM, finish: k.finish })),
+    const refs = await this.decider.loadReferences(
+      uniq.map((k) => ({
+        cardId: k.cardId,
+        productType: 'raw' as const,
+        finish: k.finish,
+        rawCondition: 'NM' as const,
+        gradingCompany: null,
+        gradeValue: null,
+        tcgplayerProductId: null,
+        language: 'en' as const,
+        cardProductId: null,
+      })),
     );
     const out = new Map<string, number | null>();
     for (const k of uniq) {
@@ -49,36 +66,26 @@ export class WishlistMarketService {
   }
 
   /**
-   * Precio normal de hoy (`L` sin IVA, `P` con IVA) por (carta, acabado), por el SEAM ÚNICO de venta y EL camino a `P`
-   * (`saleDisplayCentsOf`, candado SP-19). `null` sin mercado o
-   * con decisión `pending` (guardarraíl).
+   * Precio normal de hoy (`L` sin IVA, `P` con IVA y comisión) por (carta, acabado), por el cuerpo único de venta en `previewLive`.
+   * `null` sin mercado o con decisión `pending` (guardarraíl). `market` se conserva en la firma por los llamadores.
    */
   async normalPriceOf(
-    keys: (VariantRef & { rarity: string | null })[],
-    market: Map<string, number | null>,
+    keys: (VariantRef & { card: Card & { set?: CardSet | null } })[],
+    _market: Map<string, number | null>,
     dials: IvaDials,
   ): Promise<Map<string, { listCents: number; displayCents: number } | null>> {
     const out = new Map<string, { listCents: number; displayCents: number } | null>();
     if (keys.length === 0) return out;
-    const curve = await this.pricing.loadPricingCurve();
-    const premiumFloorPolicy = await this.pricing.loadSalePremiumFloorPolicy();
-    const overrides = await this.pricing.getVariantOverridesBatch(
-      keys.map((k) => ({ cardId: k.cardId, productType: 'raw' as const, gradeKey: RAW_NM, finish: k.finish })),
+    const items = keys.map((k) => ({ k, item: hypotheticalOf(k.card, k.finish) }));
+    const sales = await this.listingPrices.previewLive(
+      items.map((i) => i.item),
+      dials,
     );
-    for (const k of keys) {
-      const M = market.get(keyOf(k)) ?? null;
-      const decision = this.pricing.decideSalePrice({
-        referenceMxnCents: M,
-        rarityCanonical: k.rarity,
-        controls: overrides.get(variantKey({ cardId: k.cardId, productType: 'raw', gradeKey: RAW_NM, finish: k.finish })) ?? null,
-        curve,
-        premiumFloorPolicy,
-      });
+    for (const { k, item } of items) {
+      const s = sales.get(item.id);
       out.set(
         keyOf(k),
-        decision.priceCents == null
-          ? null
-          : { listCents: decision.priceCents, displayCents: saleDisplayCentsOf({ listPriceCents: decision.priceCents, fixedDisplayCents: null }, dials) },
+        s?.kind === 'priced' ? { listCents: s.decision.listPriceCents, displayCents: s.decision.unitPriceCents } : null,
       );
     }
     return out;

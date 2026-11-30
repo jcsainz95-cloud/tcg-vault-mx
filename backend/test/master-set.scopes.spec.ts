@@ -1,3 +1,4 @@
+import { NO_LISTING_PRICES, NO_SETTINGS, stubSales } from './helpers/master-set-sales';
 import { Role } from '@prisma/client';
 import {
   MasterSetService,
@@ -106,7 +107,7 @@ describe('binder — variants[] por celda: cobertura, drift y contadores (§4.20
       ],
     );
     (prisma.inventoryItem.groupBy as jest.Mock).mockResolvedValue(groupByRows);
-    return { prisma, svc: new MasterSetService(prisma, buildPricing()) };
+    return { prisma, svc: new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS) };
   }
 
   it('normal+reverse = 2 casillas; covered por acabado; expected/covered cuentan variantes', async () => {
@@ -168,7 +169,7 @@ describe('scope user_vault — filtro de agregación + owner por vista (§4.20a)
       { id: 'c1', number: '1', name: 'A', rarity: 'Common', imageSmallUrl: null, availableFinishes: ['normal'] },
     ]);
     (prisma.inventoryItem.groupBy as jest.Mock).mockResolvedValue([]);
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     await svc.binder('s1', { kind: 'user_vault', userId: 'u1' });
 
     const where = (prisma.inventoryItem.groupBy as jest.Mock).mock.calls[0][0].where;
@@ -187,7 +188,7 @@ describe('scope user_vault — filtro de agregación + owner por vista (§4.20a)
     (prisma.user.findUnique as jest.Mock).mockResolvedValue(USER);
     (prisma.card.findMany as jest.Mock).mockResolvedValue([]);
     (prisma.inventoryItem.groupBy as jest.Mock).mockResolvedValue([]);
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
 
     const admin = await svc.binder('s1', { kind: 'user_vault', userId: 'u1' }, { includeOwnerEmail: true });
     expect(admin.scope).toBe('user_vault');
@@ -206,7 +207,7 @@ describe('scope user_vault — filtro de agregación + owner por vista (§4.20a)
     const prisma = buildPrisma();
     (prisma.cardSet.findUnique as jest.Mock).mockResolvedValue(SET);
     (prisma.user.findUnique as jest.Mock).mockResolvedValue(null);
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     await expect(
       svc.binder('s1', { kind: 'user_vault', userId: 'nope' }, { includeOwnerEmail: true }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -231,7 +232,7 @@ describe('scope user_vault — filtro de agregación + owner por vista (§4.20a)
       // El usuario solo tiene piezas en s1.
       inventoryRows: [{ setId: 's1', pieces: 2n, distinctCards: 2n, distinctVariants: 2n }],
     });
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.index(
       { page: 1, pageSize: 20, sort: 'release_desc' },
       { kind: 'user_vault', userId: 'u1' },
@@ -250,7 +251,7 @@ describe('scope user_vault — filtro de agregación + owner por vista (§4.20a)
 });
 
 describe('buyable — SOLO vista (iii); pieza listed más barata o null (§4.20d)', () => {
-  function setupCustomerBinder(listedItems: any[], pricingOver: any = {}) {
+  function setupCustomerBinder(listedItems: any[], pricingOver: any = {}, sales: Record<string, number | null> = {}) {
     const prisma = buildPrisma();
     (prisma.cardSet.findUnique as jest.Mock).mockResolvedValue(SET);
     (prisma.user.findUnique as jest.Mock).mockResolvedValue({ id: 'u1', name: 'Ana', email: 'a@x.mx' });
@@ -263,14 +264,14 @@ describe('buyable — SOLO vista (iii); pieza listed más barata o null (§4.20d
     ]);
     (prisma.inventoryItem.findMany as jest.Mock).mockResolvedValue(listedItems);
     const pricing = buildPricing(pricingOver);
-    return { prisma, pricing, svc: new MasterSetService(prisma, pricing) };
+    return { prisma, pricing, svc: new MasterSetService(prisma, pricing, stubSales(sales), NO_SETTINGS) };
   }
 
   it('elige la pieza listed MÁS BARATA del (cardId, finish) faltante; cubiertas sin buyable', async () => {
     const { prisma, svc } = setupCustomerBinder([
       { id: 'i-cara', cardId: 'c1', finish: 'reverse_holo', productType: 'raw', listPriceCents: 9000, card: { rarity: 'Common' } },
       { id: 'i-barata', cardId: 'c1', finish: 'reverse_holo', productType: 'raw', listPriceCents: 5000, card: { rarity: 'Common' } },
-    ]);
+    ], {}, { 'i-cara': 9000, 'i-barata': 5000 });
     const res = await svc.binder('s1', { kind: 'user_vault', userId: 'u1' }, { includeBuyable: true });
     const c1 = res.cells[0];
     const missing = c1.variants.find((v) => v.finish === 'reverse_holo')!;
@@ -291,106 +292,27 @@ describe('buyable — SOLO vista (iii); pieza listed más barata o null (§4.20d
     expect(missing.buyable).toBeNull();
   });
 
-  it('precio derivado (sin override) usa reglas de venta + referencia del acabado; sin precio resoluble → null', async () => {
-    const refs = new Map([
-      ['c1|raw|raw_NM|reverse_holo', { status: 'priced', referenceMxnCents: 10000 }],
-    ]);
+  it('§PISO-COSTO F0 (MP-5): `pending` (sin mercado, guardarraíl, piso de premium) ⇒ buyable null, jamás un 0', async () => {
     const { svc } = setupCustomerBinder(
-      [
-        // Derivada: Common pct 15% arriba de mercado → 11500.
-        { id: 'i-derivada', cardId: 'c1', finish: 'reverse_holo', productType: 'raw', listPriceCents: null, card: { rarity: 'Common' } },
-      ],
-      { getReferencesBatch: jest.fn().mockResolvedValue(refs) },
+      [{ id: 'i-sin-precio', cardId: 'c1', finish: 'reverse_holo', productType: 'raw', listPriceCents: null, card: { rarity: 'Common' } }],
+      {},
+      { 'i-sin-precio': null },
     );
     const res = await svc.binder('s1', { kind: 'user_vault', userId: 'u1' }, { includeBuyable: true });
-    const missing = res.cells[0].variants.find((v) => v.finish === 'reverse_holo')!;
-    expect(missing.buyable).toEqual({ inventoryItemId: 'i-derivada', salePriceCents: 11500 });
+    expect(res.cells[0].variants.find((v) => v.finish === 'reverse_holo')!.buyable).toBeNull();
   });
 
-  /**
-   * v2.1.1 (P-48, gate techlead — BLOQUEO 1) — el binder pasa por el SEAM ÚNICO del eje de venta, así
-   * que hereda el GUARDARRAÍL. Antes calculaba el monto con la función pura y se saltaba el veredicto:
-   * el storefront ocultaba la carta, el checkout la rechazaba con `PRICE_PENDING`… y el binder la
-   * seguía ofreciendo como `buyable` con CTA a un checkout que iba a fallar. Dos superficies de la
-   * MISMA decisión de dinero discrepando.
-   */
-  it('GUARDARRAÍL: una PREMIUM que aterriza en el PISO NO se ofrece como buyable (paridad con storefront y checkout)', async () => {
-    // Mercado absurdo ($10) para una Special Illustration Rare ⇒ venta cruda $11.50 < piso $25 ⇒
-    // `basis='floor'` ⇒ `premium_at_floor`. Es el escenario exacto de P-48.
-    const refs = new Map([
-      ['c1|raw|raw_NM|reverse_holo', { status: 'priced', referenceMxnCents: 1000 }],
-    ]);
-    const { svc } = setupCustomerBinder(
-      [
-        {
-          id: 'i-premium-en-piso',
-          cardId: 'c1',
-          finish: 'reverse_holo',
-          productType: 'raw',
-          listPriceCents: null,
-          card: { rarity: 'Special Illustration Rare' },
-        },
-      ],
-      { getReferencesBatch: jest.fn().mockResolvedValue(refs) },
+  it('§PISO-COSTO F0: el binder NO calcula precio por su cuenta (nunca llama a decideSalePrice)', async () => {
+    const { svc, pricing } = setupCustomerBinder(
+      [{ id: 'i-d', cardId: 'c1', finish: 'reverse_holo', productType: 'raw', listPriceCents: null, card: { rarity: 'Common' } }],
+      {},
+      { 'i-d': 11500 },
     );
     const res = await svc.binder('s1', { kind: 'user_vault', userId: 'u1' }, { includeBuyable: true });
-    const missing = res.cells[0].variants.find((v) => v.finish === 'reverse_holo')!;
-    // NO se ofrece: ni a MX$25 (el piso) ni a ningún otro precio.
-    expect(missing.buyable).toBeNull();
+    expect(res.cells[0].variants.find((v) => v.finish === 'reverse_holo')!.buyable).toEqual({ inventoryItemId: 'i-d', salePriceCents: 11500 });
+    expect((pricing as any).decideSalePrice).not.toHaveBeenCalled();
   });
 
-  it('recíproco: la MISMA carta premium con mercado SANO sí se ofrece (el guardarraíl no es un apagón por rareza)', async () => {
-    const refs = new Map([
-      ['c1|raw|raw_NM|reverse_holo', { status: 'priced', referenceMxnCents: 100000 }],
-    ]);
-    const { svc } = setupCustomerBinder(
-      [
-        {
-          id: 'i-premium-sana',
-          cardId: 'c1',
-          finish: 'reverse_holo',
-          productType: 'raw',
-          listPriceCents: null,
-          card: { rarity: 'Special Illustration Rare' },
-        },
-      ],
-      { getReferencesBatch: jest.fn().mockResolvedValue(refs) },
-    );
-    const res = await svc.binder('s1', { kind: 'user_vault', userId: 'u1' }, { includeBuyable: true });
-    const missing = res.cells[0].variants.find((v) => v.finish === 'reverse_holo')!;
-    expect(missing.buyable).toEqual({ inventoryItemId: 'i-premium-sana', salePriceCents: 115000 });
-  });
-
-  /**
-   * v1.80.8.5 (API_CONTRACT §M2 `M2-PF`) — el binder hereda la política de VENTA por el seam: con el seed
-   * del dial, una `Double Rare` en el piso SE OFRECE al piso (MX$25); con el dial en `none`, la misma
-   * pieza vuelve a no ofrecerse (la aserción original de arriba). La SIR de arriba sigue retenida con el seed.
-   */
-  it.each([
-    ['seed (DR publicada al piso)', DEFAULT_SALE_PREMIUM_FLOOR_POLICY, { inventoryItemId: 'i-dr-piso', salePriceCents: 2500 }],
-    ['dial none (DR retenida)', { mode: 'none' as const, rarities: [] }, null],
-  ])('M2-PF · %s: una Double Rare en el PISO en el binder', async (_g, policy, expected) => {
-    const refs = new Map([['c1|raw|raw_NM|reverse_holo', { status: 'priced', referenceMxnCents: 1000 }]]);
-    const { svc } = setupCustomerBinder(
-      [
-        {
-          id: 'i-dr-piso',
-          cardId: 'c1',
-          finish: 'reverse_holo',
-          productType: 'raw',
-          listPriceCents: null,
-          card: { rarity: 'Double Rare', rarityCanonical: 'Double Rare' },
-        },
-      ],
-      {
-        getReferencesBatch: jest.fn().mockResolvedValue(refs),
-        loadSalePremiumFloorPolicy: jest.fn(async () => policy),
-      },
-    );
-    const res = await svc.binder('s1', { kind: 'user_vault', userId: 'u1' }, { includeBuyable: true });
-    const missing = res.cells[0].variants.find((v) => v.finish === 'reverse_holo')!;
-    expect(missing.buyable).toEqual(expected);
-  });
 
   it('vista admin (ii) y platform (i): buyable OMITIDO aunque haya faltantes', async () => {
     const { svc } = setupCustomerBinder([

@@ -1833,6 +1833,7 @@
       "vaults": "Bóvedas de clientes",
       "m2Bounties": "Bounties",
       "m4Badge": "{count, plural, one {# pedido por preparar} other {# pedidos por preparar}}",
+      "m1Badge": "{count, plural, one {# pieza sin costo} other {# piezas sin costo}}",
       "m4BadgeOverdue": "con casos vencidos",
       "manualRefundsBadge": "{count, plural, one {# transferencia pendiente} other {# transferencias pendientes}}",
       "refunds": "Reembolsos",
@@ -3879,6 +3880,7 @@
             "retry": "Puedes reintentar: las ya dadas de alta se omiten.",
             "locationGone": "Esa ubicación ya no está disponible; elige otra.",
             "failCodes": {
+              "BUYLIST_COST_MISSING": "falta el precio acordado; revísalo en la solicitud",
               "LOCATION_NOT_AVAILABLE": "la ubicación no está disponible; elige otra",
               "NOT_APPROVED": "la carta no está aprobada",
               "CONVERT_FAILED": "no se pudo dar de alta; intenta de nuevo",
@@ -7573,10 +7575,24 @@
       }
     },
     "inventory": {
+      "missingCost": {
+        "title": "Piezas sin costo",
+        "intro": "Estas piezas están en existencia, pero no sabemos cuánto costaron: no cuentan en el costo promedio. Captura el costo cuando lo tengas. Es opcional y no frena ninguna venta.",
+        "total": "{count, plural, one {# pieza sin costo} other {# piezas sin costo}}",
+        "empty": "No hay piezas sin costo. Todo en orden.",
+        "superOnly": "Solo el dueño puede capturar costos.",
+        "costLabel": "Costo por pieza (MXN, con IVA)",
+        "save": "Guardar costo",
+        "saved": "Costo guardado: {name}.",
+        "acquiredAt": "Alta: {date}",
+        "loadMore": "Ver más",
+        "badge": "{count, plural, one {# pieza sin costo} other {# piezas sin costo}}"
+      },
       "tabs": {
         "masterSet": "Master Set",
         "sealed": "Sellado",
-        "graded": "Gradeadas"
+        "graded": "Gradeadas",
+        "missingCost": "Piezas sin costo"
       },
       "pieceDetail": {
         "title": "Detalle de pieza",
@@ -7710,6 +7726,17 @@
         "seeInPendingQueue": "Ver en la cola de pendientes",
         "heldByGuardrailSell": "No se publica: rareza premium que aterrizó en el piso. Está en la cola de precio pendiente para revisar su mercado.",
         "heldByGuardrailBuy": "No se cotiza: rareza premium que aterrizó en el mínimo de compra."
+      }
+    },
+    "costCapture": {
+      "priceLabel": "Lo que pagamos por pieza (MXN, con IVA)",
+      "giftLabel": "Fue un regalo o promo (costo $0)",
+      "giftHint": "Se guarda con costo $0 a propósito: no aparece en «Piezas sin costo».",
+      "required": "Escribe lo que pagaste por pieza o marca «regalo».",
+      "zeroNeedsGift": "Escribe un importe mayor a cero, o marca «regalo» si costó $0.",
+      "errors": {
+        "ACQUISITION_COST_REQUIRED": "Falta el costo de la pieza. Escribe lo que pagaste o marca «regalo» (costo $0).",
+        "BUYLIST_COST_MISSING": "Esta carta no tiene un precio acordado, así que no se puede dar de alta con costo. Revisa el precio en la solicitud y vuelve a intentar."
       }
     },
     "quickAdd": {

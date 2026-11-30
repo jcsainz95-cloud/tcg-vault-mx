@@ -3992,23 +3992,11 @@ export interface MasterSetVariantDTO {
   count: number;
   covered: boolean;
   /**
-   * ⚠️⚠️ **HUECO DE CONTRATO, SOLICITADO AL ARQUITECTO — §M10-IVA.3 no enumera este DTO.**
-   *
-   * `buyable` es **superficie de cliente** (el contrato lo dice arriba: *«SOLO scope cliente (iii)»*)
-   * y **pinta un precio de compra** —el CTA «Comprar MX$X» de `CellDrawer`—, pero la tabla de
-   * §M10-IVA.3 enumera **seis** DTOs y deja éste fuera. ⇒ el campo conserva el nombre
-   * `salePriceCents`, que esa misma sección **retiró** de la superficie pública *porque conservar el
-   * nombre cambiando el significado es el defecto de D54 un nivel más abajo*.
-   *
-   * **Mientras tanto**, el simulador emite aquí el **`P`** (`fixtures.ts` `cheapestListedFor`), para
-   * que el cajón del binder no sea la única superficie de la tienda mostrando la base limpia; y la
-   * pantalla **⛔ no rotula convención**, porque sin `ivaIncluded` no hay ninguna que afirmar.
-   *
-   * ⇒ **Petición:** `salePriceCents` → `displayPriceCents`, + `ivaIncluded` + `ivaRatePct`.
-   * Registrada en `docs/FRONTEND_NOTES.md`. El candado que la recuerda:
-   * `src/test/frontend-never-multiplies.test.ts`.
+   * §PISO-COSTO F0 (`API_CONTRACT_MOTOR_PRECIO.md`): `salePriceCents` es el **precio final de tienda** (IVA y comisión
+   * incluidos), el mismo de catálogo y carrito (puerta `salesFor`). Sin campo nuevo. `null` (pending / sin mercado) ⇒
+   * la pantalla pinta «—», nunca 0. ⛔ El front no suma IVA ni comisión. Candado: `test/frontend-never-multiplies.test.ts`.
    */
-  buyable?: { inventoryItemId: string; salePriceCents: number } | null;
+  buyable?: { inventoryItemId: string; salePriceCents: number | null } | null;
   // SOLO mode="quoter" (frontend, WS-cotizador): NO viaja del backend en ningún endpoint del
   // contrato — el cotizador compone este campo 100% client-side a partir de POST
   // /buylist/quote/batch (mismo shape que BuylistQuoteResponse) para reusar el binder de

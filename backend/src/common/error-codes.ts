@@ -980,6 +980,13 @@ export const ErrorCode = {
   VERSION_BUSY: 'VERSION_BUSY',
   // §FICHA-CLIENTE (contrato §1b): el cliente ya tiene 200 notas internas vivas (409).
   NOTE_LIMIT: 'NOTE_LIMIT',
+
+  // §PISO-COSTO F0b (API_CONTRACT_MOTOR_PRECIO): 422. Un alta de tipo `compra` sin `acquisitionCostCents` (0 explícito SÍ vale:
+  // regalo/promo). Emisor: `inventory` (alta única, por lote y graduadas). details { field: 'acquisitionCostCents' }.
+  ACQUISITION_COST_REQUIRED: 'ACQUISITION_COST_REQUIRED',
+  // §PISO-COSTO F0b: 422. Convertir a inventario una línea de buylist SIN precio pactado/aprobado/cotizado: antes el costo caía a 0
+  // en silencio. La línea no se convierte y conserva su estado. Emisor: `buylist` (convert-to-inventory). details { itemId }.
+  BUYLIST_COST_MISSING: 'BUYLIST_COST_MISSING',
 } as const;
 
 export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];

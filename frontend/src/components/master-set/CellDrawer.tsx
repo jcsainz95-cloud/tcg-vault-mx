@@ -18,6 +18,8 @@ import type {
 } from '@/types/contract';
 import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents } from '@/lib/format';
+import { CostCaptureField } from '@/components/admin/CostCaptureField';
+import { acquisitionCostFor } from '@/lib/api/inventory-cost';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -229,7 +231,7 @@ function VariantSlots({
                   </span>
                   {/* CTA de compra: SOLO vista (iii); el DTO ya omitió `buyable` en scopes admin. */}
                   {mode === 'user_vault_self' &&
-                    (v.buyable ? (
+                    (v.buyable && v.buyable.salePriceCents != null && v.buyable.salePriceCents > 0 ? (
                       <Button
                         size="sm"
                         onClick={() => {
@@ -238,16 +240,19 @@ function VariantSlots({
                         }}
                       >
                         {/*
-                         * ⚠️ **HUECO DE CONTRATO — §M10-IVA.3 no enumera `MasterSetVariantDTO`.**
-                         * El importe que llega **ya es `P`** (con el IVA dentro, como el resto de la
-                         * tienda), pero el campo conserva el nombre `salePriceCents`, que §M10-IVA.3
-                         * retiró de la superficie pública. ⛔ No lo renombro yo: el contrato es del
-                         * arquitecto. Por eso **este CTA no rotula convención**: sin `ivaIncluded`
-                         * en el DTO, la pantalla ⛔ no afirma ninguna.
-                         * Solicitud registrada en `docs/FRONTEND_NOTES.md`.
-                         * `// MOCK: pendiente de contrato` */}
+                         * §PISO-COSTO F0 (MP-1/MP-5): `salePriceCents` llega del servidor como el PRECIO FINAL de tienda
+                         * (IVA y comisión incluidos, misma puerta `salesFor` que catálogo y carrito). ⛔ El front no suma
+                         * IVA ni comisión: lo pinta tal cual. Sin precio resoluble (`null`/pending) ⇒ «—», nunca 0.
+                         */}
                         {t('buyCta', { price: formatMoneyCents(v.buyable.salePriceCents, locale) })}
                       </Button>
+                    ) : v.buyable ? (
+                      <span
+                        className="font-mono text-[10px] uppercase tracking-wide text-muted"
+                        aria-label={t('notAvailable')}
+                      >
+                        —
+                      </span>
                     ) : (
                       <span className="font-mono text-[10px] uppercase tracking-wide text-muted">
                         {t('notAvailable')}
@@ -294,6 +299,7 @@ function QuickAddSection({
 }) {
   const t = useTranslations('masterSet');
   const tp = useTranslations('admin.m1');
+  const tc = useTranslations('admin.costCapture');
   const tFinish = useTranslations('finish');
 
   const availableFinishes = FINISH_ORDER.filter((f) => (cell.availableFinishes ?? []).includes(f));
@@ -301,6 +307,9 @@ function QuickAddSection({
   const [finish, setFinish] = useState<Finish>(availableFinishes[0] ?? 'normal');
   const [acq, setAcq] = useState<AcquisitionType>('aportacion_en_especie');
   const [pct, setPct] = useState('70');
+  // §PISO-COSTO F0b: costo obligatorio al comprar; «regalo» = 0 explícito.
+  const [costInput, setCostInput] = useState('');
+  const [gift, setGift] = useState(false);
   const [qty, setQty] = useState('1');
   const [gradingCompany, setGradingCompany] = useState<GradingCompany>('PSA');
   const [gradeValue, setGradeValue] = useState('10');
@@ -309,6 +318,8 @@ function QuickAddSection({
   const [queued, setQueued] = useState(false);
 
   const gradedCertMissing = productType === 'graded' && certNumber.trim() === '';
+  const cost = acq === 'compra' ? acquisitionCostFor(costInput, gift) : null;
+  const costMissing = acq === 'compra' && cost == null;
   const qtyNum = Math.max(1, Math.floor(Number(qty) || 1));
 
   function buildLine(): CaptureLine {
@@ -326,6 +337,7 @@ function QuickAddSection({
       locationId: locationId || undefined,
       acquisitionType: acq,
       acquisitionPct: acq === 'aportacion_en_especie' ? Number(pct) : undefined,
+      acquisitionCostCents: acq === 'compra' ? cost?.cents : undefined,
       qty: productType === 'graded' ? 1 : qtyNum,
     };
   }
@@ -395,6 +407,16 @@ function QuickAddSection({
       {acq === 'aportacion_en_especie' && (
         <Input label={tp('acquisitionPct')} inputMode="numeric" value={pct} onChange={(e) => setPct(e.target.value)} />
       )}
+      {acq === 'compra' && (
+        <CostCaptureField
+          label={tc('priceLabel')}
+          value={costInput}
+          onChange={setCostInput}
+          gift={gift}
+          onGiftChange={setGift}
+          showError={costInput.trim() !== ''}
+        />
+      )}
       {productType === 'raw' && (
         <Input label={t('qty')} type="number" min={1} inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} />
       )}
@@ -414,12 +436,12 @@ function QuickAddSection({
         <div className="flex flex-wrap gap-2">
           <Button
             onClick={intakeNow}
-            disabled={gradedCertMissing || batch.isPending}
+            disabled={gradedCertMissing || costMissing || batch.isPending}
             loading={batch.isPending}
           >
             {t('addToInventory')}
           </Button>
-          <Button variant="secondary" onClick={queueLine} disabled={gradedCertMissing || batch.isPending}>
+          <Button variant="secondary" onClick={queueLine} disabled={gradedCertMissing || costMissing || batch.isPending}>
             {t('addToBatch')}
           </Button>
         </div>

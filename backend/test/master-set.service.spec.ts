@@ -1,3 +1,4 @@
+import { NO_LISTING_PRICES, NO_SETTINGS } from './helpers/master-set-sales';
 import {
   MasterSetService,
   compareByNumber,
@@ -119,7 +120,7 @@ describe('MasterSetService.index — agregados vs conteos reales, sin N+1 (scope
       inventoryRows: [{ setId: 's1', pieces: 5n, distinctCards: 3n, distinctVariants: 4n }],
     });
 
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.index({ page: 1, pageSize: 20, sort: 'release_desc' });
 
     // v1.20: el scope default sigue siendo platform (respuesta aditiva, endpoints v1.16 intactos).
@@ -154,7 +155,7 @@ describe('MasterSetService.index — agregados vs conteos reales, sin N+1 (scope
       { id: 's1', name: 'Surging Sparks', releaseDate: '2024/11/08', printedTotal: 191 },
     ]);
     (prisma.card.groupBy as jest.Mock).mockResolvedValue([]);
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.index({ page: 1, pageSize: 20, sort: 'release_desc' });
     expect(res.data.map((r) => r.setId)).toEqual(['s1', 's2']);
   });
@@ -182,7 +183,7 @@ describe('MasterSetService.binder — countsByFinish, orden natural, secret rare
       { cardId: 'c2', finish: 'normal', _count: { _all: 3 } },
     ]);
 
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('s1');
 
     // v1.20: scope default platform, sin owner y SIN buyable en ninguna variante.
@@ -230,7 +231,7 @@ describe('MasterSetService.binder — countsByFinish, orden natural, secret rare
   it('404 si el set no existe', async () => {
     const prisma = buildPrisma();
     (prisma.cardSet.findUnique as jest.Mock).mockResolvedValue(null);
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     await expect(svc.binder('nope')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });

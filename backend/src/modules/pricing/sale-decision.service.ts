@@ -89,6 +89,7 @@ export function hypotheticalRawSaleItem(p: {
     acquisitionType: 'compra',
     acquisitionCostCents: null,
     acquisitionCostIvaCents: 0,
+    costExplicit: false,
     acquisitionPct: null,
     sourceSellRequestItemId: null,
     supplyPurchaseId: null,
@@ -275,12 +276,17 @@ export class SaleDecisionService {
    * Las entradas del cuerpo para un LOTE de piezas, en UNA lectura cada una (el «pago mínimo» de BE-25 que hacía
    * `fetchSellable`): curva, política, spreads, referencias (con la retención del candado, v1.114) y overrides de variante.
    */
-  async loadBatch(items: readonly SaleItem[]): Promise<SaleDecisionBatch> {
+  async loadBatch(
+    items: readonly SaleItem[],
+    // ⭐ §PISO-COSTO F0: un llamador que ya izó la curva y la política (la cola de publicación, `publishAll` por trozos) las pasa para no
+    // leerlas dos veces (BE-25: «la curva, UNA vez por petición/corrida»).
+    hoisted?: { curve?: PricingCurve | null; premiumFloorPolicy?: PremiumFloorPolicy | null },
+  ): Promise<SaleDecisionBatch> {
     // Solo se lee lo que el lote necesita: curva y política si hay raw/graded que derivan; spreads si hay sellado.
     const derives = items.some((i) => i.productType !== 'sealed' && manualSaleOf(i) == null);
-    const curve = derives ? await this.pricing.loadPricingCurve() : null;
+    const curve = derives ? (hoisted?.curve ?? (await this.pricing.loadPricingCurve())) : null;
     // v1.80.8.5 (`M2-PF`): la política de VENTA, izada UNA vez por lote (como la curva).
-    const premiumFloorPolicy = derives ? await this.pricing.loadSalePremiumFloorPolicy() : null;
+    const premiumFloorPolicy = derives ? (hoisted?.premiumFloorPolicy ?? (await this.pricing.loadSalePremiumFloorPolicy())) : null;
     // v1.23-sealed-sales (§4.23d): spreads del sellado izados UNA vez.
     const sealedSpreads = items.some((i) => i.productType === 'sealed') ? await this.pricing.loadSealedSpreads() : null;
     // Para el SELLADO la clave es la de MERCADO (`sealed:tcg:<productId>`, acabado normal); un sellado no mapeado no
@@ -555,12 +561,14 @@ export class SaleDecisionService {
           premiumFloorPolicy: batch.premiumFloorPolicy ?? (await this.pricing.loadSalePremiumFloorPolicy()),
         })
       : await this.pricing.computeSalePriceForItem(decision);
+    // ⭐ §PISO-COSTO F0: el motivo viaja en `details.reason` (aditivo) para que la cola de publicación (admin) use ESTE veredicto en vez de
+    // recalcular el suyo: `premium_at_floor` (guardarraíl) o `no_market`.
     if (sale.pendingReason != null) {
-      throw BusinessException.validation('PRICE_PENDING', `Item ${item.folio} has no publishable price`);
+      throw BusinessException.validation('PRICE_PENDING', `Item ${item.folio} has no publishable price`, { reason: sale.pendingReason });
     }
     // BE-26 (money-safety): un precio de venta <= 0 (p. ej. un override degenerado) NO es vendible.
     if (sale.priceCents == null || sale.priceCents <= 0) {
-      throw BusinessException.validation('PRICE_PENDING', `Item ${item.folio} has no price`);
+      throw BusinessException.validation('PRICE_PENDING', `Item ${item.folio} has no price`, { reason: 'no_market' });
     }
     return instrument(sale.priceCents, sale.basis, sale.marketMxnCents);
   }

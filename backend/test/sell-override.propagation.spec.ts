@@ -1,3 +1,4 @@
+import { NO_LISTING_PRICES, NO_SETTINGS, stubSales } from './helpers/master-set-sales';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
 import { SaleDecisionService } from '../src/modules/pricing/sale-decision.service';
 import { OrdersService } from '../src/modules/orders/orders.service';
@@ -240,7 +241,7 @@ describe('publicación — inventory.bulkPublish (precio server-side SEC-A1)', (
 });
 
 describe('binder M1 — pricing? por variante SOLO scope platform (§4.26b)', () => {
-  function buildMasterSet(opts: { override?: unknown } = {}) {
+  function buildMasterSet(opts: { override?: unknown; sales?: Record<string, number | null> } = {}) {
     const prisma = {
       cardSet: {
         findUnique: jest.fn(async () => ({ id: 's1', name: 'Set X', series: null, releaseDate: null, printedTotal: 100 })),
@@ -254,7 +255,7 @@ describe('binder M1 — pricing? por variante SOLO scope platform (§4.26b)', ()
       user: { findUnique: jest.fn(async () => ({ id: 'u1', name: 'Cliente', email: 'c@x.mx' })) },
     } as unknown as PrismaService;
     const pricing = buildPricing({ referenceMxnCents: 10000, override: opts.override });
-    return { svc: new MasterSetService(prisma, pricing), pricing };
+    return { svc: new MasterSetService(prisma, pricing, opts.sales ? stubSales(opts.sales) : NO_LISTING_PRICES, NO_SETTINGS), pricing };
   }
 
   it('scope platform: cada variante lleva su consola (sugerido por regla + override efectivo)', async () => {
@@ -296,8 +297,8 @@ describe('binder M1 — pricing? por variante SOLO scope platform (§4.26b)', ()
     expect(pricing.loadPricingCurve).not.toHaveBeenCalled();
   });
 
-  it('buyable del binder (vista cliente) usa el MISMO precio que el storefront (override)', async () => {
-    const { svc } = buildMasterSet({ override: overrideRow(9900) });
+  it('buyable del binder (vista cliente) ofrece el `P` que le da la puerta única `salesFor` (F0: mismo que el storefront)', async () => {
+    const { svc } = buildMasterSet({ override: overrideRow(9900), sales: { 'it-1': 9900 } });
     const prisma = (svc as never as { prisma: Record<string, never> }).prisma as never as {
       inventoryItem: { findMany: jest.Mock };
     };

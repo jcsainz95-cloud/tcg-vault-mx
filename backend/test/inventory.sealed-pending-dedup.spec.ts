@@ -194,6 +194,7 @@ function buildHarness() {
   } as any);
   jest.spyOn(pricing, 'getVariantOverridesBatch').mockResolvedValue(new Map());
   const refsBatch = jest.spyOn(pricing, 'getReferencesBatch').mockResolvedValue(new Map());
+  jest.spyOn(pricing, 'saleRetentionFor').mockResolvedValue(new Map()); // §PISO-COSTO F0: el cuerpo único lee la retención del candado
 
   const svc = new InventoryService(prisma as PrismaService, pricing, settings);
   return { svc, pricing, prisma, items, pendingStore, priceRefs, refsBatch };
@@ -206,6 +207,7 @@ const altaLine = (over: any = {}) => ({
   productType: 'sealed' as const,
   sealedProductId: 'sp-etb',
   acquisitionType: 'compra' as const,
+  acquisitionCostCents: 10000,
   ...over,
 });
 
@@ -295,6 +297,7 @@ describe('sellado legacy SIN sealedProductId (no curado): comportamiento seguro,
     productType: 'sealed' as const,
     sealedSubtype: 'etb',
     acquisitionType: 'compra' as const,
+    acquisitionCostCents: 10000,
     tcgplayerProductId: 777,
     tcgplayerGroupId: 900,
     ...over,

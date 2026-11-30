@@ -9,6 +9,9 @@ import { SealedProductService } from './sealed-product.service';
 // 💰 v1.83 (§M11-SP): hoja de precios del sellado + precio del dueño por producto.
 import { SealedPriceService } from './sealed-price.service';
 import { InventoryController } from './inventory.controller';
+// §PISO-COSTO F0b: captura de costo («Piezas sin costo») — super_admin.
+import { InventoryCostController } from './inventory-cost.controller';
+import { InventoryCostService } from './inventory-cost.service';
 import { InventoryVersionsService } from './inventory-versions.service';
 import { PricingModule } from '../pricing/pricing.module';
 // v1.51.18 (BL-25, §4.39m.5) / v1.51.20 (R1): el puerto de DISPARO de publicación
@@ -29,8 +32,9 @@ import { PricingModule } from '../pricing/pricing.module';
     SealedPriceService,
     // v1.116⟨ids⟩ (§IDS.4): captura por versión.
     InventoryVersionsService,
+    InventoryCostService,
   ],
-  controllers: [InventoryController],
+  controllers: [InventoryController, InventoryCostController],
   exports: [
     InventoryService,
     MasterSetService,

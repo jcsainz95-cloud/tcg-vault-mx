@@ -1,3 +1,4 @@
+import { NO_LISTING_PRICES, NO_SETTINGS } from './helpers/master-set-sales';
 import { DEFAULT_PRICING_CURVE, DEFAULT_SALE_PREMIUM_FLOOR_POLICY } from '../src/common/pricing-curve';
 import { MasterSetService } from '../src/modules/inventory/master-set.service';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -103,7 +104,7 @@ describe('MasterSetService.binder — master set combinado (fan-in)', () => {
       ...genCards('cel25c-local', 25, 'B'),
     ]);
 
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('cel25-local');
 
     // 50 cartas en un solo binder; nombre del master = principal; printedTotal = Σ (25 + 25).
@@ -138,7 +139,7 @@ describe('MasterSetService.binder — master set combinado (fan-in)', () => {
       { id: 'main2', setId: 'cel25-local', number: '2', numberSort: 2, numberPrefix: '', name: 'Main2', rarity: 'Common', imageSmallUrl: null, availableFinishes: ['normal'] },
     ]);
 
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('cel25-local');
 
     // Bloque del principal primero (order 0), luego el subset (order 1) — orden estable intra-bloque.
@@ -161,7 +162,7 @@ describe('MasterSetService.binder — master set combinado (fan-in)', () => {
       ...genCards('cel25c-local', 25, 'B'),
     ]);
 
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('cel25c-local');
 
     // Se normaliza: set = principal, canonicalSetId = id del principal (el front actualiza la URL).
@@ -184,7 +185,7 @@ describe('MasterSetService.binder — master set combinado (fan-in)', () => {
       { cardId: 'subX', finish: 'normal', _count: { _all: 3 } },
     ]);
 
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('cel25-local');
 
     const subX = res.cells.find((c) => c.cardId === 'subX')!;
@@ -228,7 +229,7 @@ describe('MasterSetService.binder — casos borde (CA-70 / CA-71) con grupos-fix
       ...genCards('C', 3, 'c'),
     ]);
 
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('A');
 
     expect(res.catalogCardCount).toBe(18); // 10 + 5 + 3
@@ -251,7 +252,7 @@ describe('MasterSetService.binder — casos borde (CA-70 / CA-71) con grupos-fix
     (prisma.cardSet.findMany as jest.Mock).mockResolvedValue([ORPHAN]);
     (prisma.card.findMany as jest.Mock).mockResolvedValue(genCards('orphan-local', 4, 'o'));
 
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('orphan-local');
 
     // Sin combinación: comportamiento normal (su propio set), sin parts/canonicalSetId, sin romper.
@@ -273,7 +274,7 @@ describe('MasterSetService.binder — casos borde (CA-70 / CA-71) con grupos-fix
     (prisma.cardSet.findMany as jest.Mock).mockResolvedValue([SOLO]); // subset no importado
     (prisma.card.findMany as jest.Mock).mockResolvedValue(genCards('solo-local', 6, 's'));
 
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('solo-local');
 
     expect(res.catalogCardCount).toBe(6);
@@ -320,7 +321,7 @@ describe('MasterSetService.index — plegado del master set combinado', () => {
       ],
     });
 
-    const svc = new MasterSetService(prisma, buildPricing());
+    const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.index({ page: 1, pageSize: 20, sort: 'release_desc' });
 
     // El subset NO aparece como fila propia.

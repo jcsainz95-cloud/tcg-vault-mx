@@ -353,6 +353,7 @@ describe('H-2 — manualMarketMxnCents exige sealedProductId validado', () => {
     productType: 'sealed' as const,
     cardId: 'card-tropius',
     acquisitionType: 'compra' as const,
+    acquisitionCostCents: 10000,
     ...over,
   });
 

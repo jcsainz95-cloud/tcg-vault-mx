@@ -1,3 +1,4 @@
+import { NO_LISTING_PRICES, NO_SETTINGS } from './helpers/master-set-sales';
 import { Logger } from '@nestjs/common';
 import { CatalogSyncService, SET_IMAGE_HOSTS } from '../src/modules/catalog/catalog-sync.service';
 import { CatalogService, toCardDTO } from '../src/modules/catalog/catalog.service';
@@ -468,7 +469,7 @@ describe('M-47 (B) — MasterSetSummaryDTO expone logoUrl (§4.39.5, los CUATRO 
   it('scope platform: emite el logo del set que lo tiene y `null` (clave presente) del que no', async () => {
     const prisma = masterSetPrisma();
     (prisma.cardSet.findMany as unknown as jest.Mock).mockResolvedValue(setRows);
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.index({ page: 1, pageSize: 20, sort: 'release_desc' });
 
     const s1 = res.data.find((r) => r.setId === 's1')!;
@@ -483,7 +484,7 @@ describe('M-47 (B) — MasterSetSummaryDTO expone logoUrl (§4.39.5, los CUATRO 
   it('la query del índice SELECCIONA logoUrl de la MISMA fila (cero queries nuevas, cero N+1)', async () => {
     const prisma = masterSetPrisma();
     (prisma.cardSet.findMany as unknown as jest.Mock).mockResolvedValue(setRows);
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     await svc.index({ page: 1, pageSize: 20, sort: 'release_desc' });
     const calls = (prisma.cardSet.findMany as unknown as jest.Mock).mock.calls;
     expect(calls).toHaveLength(1); // sigue siendo UNA sola query de sets
@@ -502,7 +503,7 @@ describe('M-47 (B) — MasterSetSummaryDTO expone logoUrl (§4.39.5, los CUATRO 
       }
       return Promise.resolve([]);
     });
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.index(
       { page: 1, pageSize: 20, sort: 'release_desc' },
       { kind: 'user_vault', userId: 'u1' },
@@ -527,7 +528,7 @@ describe('M-47 (B) — MasterSetSummaryDTO expone logoUrl (§4.39.5, los CUATRO 
         logoUrl: `${HOST}/cel25c/logo.png`, symbolUrl: null,
       },
     ]);
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.index({ page: 1, pageSize: 20, sort: 'release_desc' });
     expect(res.data.map((r) => r.setId)).toEqual(['p']); // el subset desaparece como fila propia
     expect(res.data[0].logoUrl).toBe(`${HOST}/cel25/logo.png`);
@@ -570,7 +571,7 @@ describe('M-47 (C) — symbolUrl SE PERSISTE Y NO SE EXPONE en ningún DTO (§4.
   it('MasterSetSummaryDTO no lo lleva (aunque la fila de Prisma lo traiga)', async () => {
     const prisma = masterSetPrisma();
     (prisma.cardSet.findMany as unknown as jest.Mock).mockResolvedValue(setRows);
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.index({ page: 1, pageSize: 20, sort: 'release_desc' });
     for (const row of res.data) expect(Object.keys(row)).not.toContain('symbolUrl');
   });
@@ -738,7 +739,7 @@ describe('M-47 (C) — logoUrl NO entra en las superficies que §4.39.5 PROHÍBE
       { id: 'c1', setId: 's1', number: '1', numberSort: 1, numberPrefix: '', name: 'Pikachu',
         rarity: 'Common', rarityCanonical: 'common', imageSmallUrl: null, availableFinishes: ['normal'] },
     ]);
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('s1');
     expect(res.set.name).toBe('Surging Sparks');
     expect(Object.keys(res.set)).not.toContain('logoUrl');

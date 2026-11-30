@@ -7,12 +7,15 @@ import { IS_REAL, loginAs } from './utils/auth';
  * y la paridad que el contrato promete (Σ de las cinco columnas = Total en lo que se VE); contra el backend real lo mide QA con el stack.
  */
 const LINES = ['sealed', 'raw', 'graded', 'accessory', 'unassigned'] as const;
+/** Día fijo a mitad de mes (no último de mes/trimestre): «a la fecha» depende del día de hoy (m-7: el último día ya es periodo cerrado). */
+const MID_MONTH = '2026-11-15T18:00:00Z';
 const cents = (s: string) => Number(s.replace(/[^\d−-]/g, '').replace('−', '-'));
 
 test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)', () => {
   test.skip(IS_REAL, 'las cifras dependen del seed: en real lo mide QA con el stack');
 
   test('escritorio: 6 columnas, Σ líneas = Total en pantalla, memo aparte, Marketplace reservado y Consolidados mes → año', async ({ page }) => {
+    await page.clock.setFixedTime(MID_MONTH);
     await loginAs(page, 'admin');
     await page.goto('/es/admin/m7');
     const table = page.getByTestId('pnl-lines-table');
@@ -67,6 +70,7 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
   });
 
   test('Junta: franja «A la fecha» con mes, trimestre, semestre y año en curso; el operador no la ve', async ({ page }) => {
+    await page.clock.setFixedTime(MID_MONTH);
     await loginAs(page, 'admin');
     await page.goto('/es/admin/reportes');
     const strip = page.getByTestId('franja-to-date');
@@ -77,6 +81,15 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
       await expect(col.getByTestId('to-date-value')).toHaveCount(3);
     }
     await expect(strip).toContainText(t('es', 'admin.reports.board.areas.toDate.result'));
+  });
+
+  test('último día del mes (30 nov): el mes ya es periodo cerrado (sin «a la fecha») y trimestre, semestre y año siguen en curso', async ({ page }) => {
+    await page.clock.setFixedTime('2026-11-30T18:00:00Z');
+    await loginAs(page, 'admin');
+    await page.goto('/es/admin/reportes');
+    await expect(page.getByTestId('franja-to-date')).toBeVisible();
+    await expect(page.getByTestId('to-date-month')).toHaveAttribute('data-todate', 'false');
+    for (const u of ['quarter', 'semester', 'year']) await expect(page.getByTestId(`to-date-${u}`)).toHaveAttribute('data-todate', 'true');
   });
 
   test('operador: Finanzas le sale restringida, sin secciones ni importes', async ({ page }) => {
