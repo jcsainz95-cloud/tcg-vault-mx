@@ -26,7 +26,7 @@ import { variantKey } from '../../common/variant-key';
 import { DEFAULT_VERSION, isDefaultVersion, PieceVersion, versionDtoOf, versionKeyOf } from '../../common/card-version';
 import { isSchedulerDisabled } from '../../config/test-env';
 import { SettingsService } from '../settings/settings.service';
-import { PRICE_AFFECTING_SETTING_KEYS, SettingKey, SettingKeyType } from '../settings/settings.constants';
+import { CostFloorMode, PRICE_AFFECTING_SETTING_KEYS, SettingKey, SettingKeyType } from '../settings/settings.constants';
 // TL-DYN-3: el «día de portada» vive UNA vez, compartido con Destacadas (`FeaturedService`).
 import { portadaEffectiveFrom, portadaServedDay } from '../../common/portada-day';
 import { PricingService } from './pricing.service';
@@ -220,6 +220,11 @@ async function costFloorCtxOf(decider: SaleDecisionService | undefined, items: r
   return decider?.costFloorContextFor ? decider.costFloorContextFor(items) : COST_FLOOR_OFF;
 }
 
+/** SC-2: cada cuánto el worker revisa la tabla de avisos durables (`ListingPriceRun.status = queued`). */
+const DRAIN_QUEUED_EVERY_MS = 60_000;
+/** SC-2: tope de avisos reclamados por pasada. */
+const DRAIN_QUEUED_BATCH = 200;
+
 /** D9-7: a cuántos `partial` consecutivos de `formulaTick` se alerta. */
 const FORMULA_PARTIAL_ALERT_AT = 3;
 
@@ -232,6 +237,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   private readonly queued = new Map<ListingPriceRunTrigger, Set<string> | null>();
   private flushScheduled = false;
   private destroyed = false;
+  private drainTimer: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -247,8 +253,12 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   async onApplicationBootstrap(): Promise<void> {
     // Toda escritura de una clave que mueve el precio dispara `dial_change` (§DYN.5.3/.4), venga por la puerta que venga.
     this.settings.onKeysWritten((keys) => this.onSettingsWritten(keys));
-    registerStockChangeSink((ids) => this.enqueueSkuOfItems(ids));
+    registerStockChangeSink((ids, durable) => (durable ? this.drainQueued() : this.enqueueSkuOfItems(ids)));
     if (isSchedulerDisabled()) return;
+    // SC-2: avisos durables que quedaron en la tabla (reinicio con el aviso en memoria perdido) y tic periódico (red del aviso perdido).
+    void this.drainQueued();
+    this.drainTimer = setInterval(() => void this.drainQueued(), DRAIN_QUEUED_EVERY_MS);
+    this.drainTimer.unref?.();
     try {
       const done = await this.prisma.listingPriceRun.findFirst({ where: { trigger: 'bootstrap', status: 'ok' }, select: { id: true } });
       if (!done) this.enqueue('bootstrap');
@@ -262,6 +272,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   /** Al cerrar: deja terminar lo que corre (una corrida a medias no deja filas incoherentes, pero sí ruido) y no lanza más. */
   async onModuleDestroy(): Promise<void> {
     registerStockChangeSink(null);
+    if (this.drainTimer) clearInterval(this.drainTimer);
     this.queued.clear();
     this.destroyed = true;
     let timer: NodeJS.Timeout | undefined;
@@ -309,12 +320,17 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   /**
    * ⭐ §PISO-COSTO F1 (A1) — evalúa el SKU de estas piezas AHORA, en línea y sin pasar por la cola de corridas (no espera a una `daily` en curso):
    * `Pm` por el cuerpo único SIN freno y la transición de `CostFloorService`. `publish` lo llama ANTES de dejar la pieza `listed`, así nunca hay
-   * una ventana a mercado. `off` o sin servicio ⇒ nada. Un fallo no impide publicar (la decisión en vivo y la corrida siguen siendo la red).
+   * una ventana a mercado. `off` o sin servicio ⇒ nada.
+   *
+   * ⭐ PC-36: FALLA CERRADA en `on` — si la evaluación lanza error, esta llamada lanza `503 BUSY_TRY_AGAIN` (reintentable) y quien publica NO deja la pieza
+   * `listed` (la evaluación va ANTES de la escritura condicionada: 0 filas a mercado). En `off`/`shadow` el error solo se loguea y se publica (= hoy).
    */
   async evaluateCostFloorFor(items: readonly SaleItem[]): Promise<void> {
     if (!this.costFloor) return;
+    let mode: CostFloorMode | null = null;
     try {
       const cfg = await this.costFloor.config();
+      mode = cfg.mode;
       if (cfg.mode === 'off') return;
       const dials = await this.settings.getIvaDials();
       const raw = await liveSalesFor(this.decider, items, dials, { ...(await this.decider.loadBatch([...items])), costFloor: COST_FLOOR_OFF });
@@ -330,7 +346,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       await this.costFloor.evaluateSkus(markets, cfg);
       await this.costFloor.evaluatePieces(ownerEntriesOf(items, raw), items.filter((c) => c.status !== 'reserved').map((c) => c.id), cfg);
     } catch (e) {
-      this.logger.error(`cost-floor: evaluación en línea falló: ${(e as Error).message}`);
+      this.logger.error(`cost-floor: evaluación en línea falló (modo ${mode ?? 'desconocido'}): ${(e as Error).message}`);
+      if (mode === 'on') throw BusinessException.retriable('BUSY_TRY_AGAIN', 'The cost floor could not be evaluated; try again');
     }
   }
 
@@ -372,36 +389,83 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   }
 
   /**
+   * ⭐ SC-2 (PC-35) — el WORKER del aviso durable: reclama las filas `queued` de `ListingPriceRun` (`FOR UPDATE SKIP LOCKED` ⇒ dos instancias no toman la
+   * misma), las pasa a `running` y reevalúa los SKU de sus piezas (`enqueueSkuOfItems`: solo las existencias restantes de CADA SKU afectado). Cada fila
+   * queda `ok` al terminar o `failed` con su error (`daily` es la red). Nunca lanza. Devuelve cuántos avisos atendió.
+   */
+  async drainQueued(): Promise<number> {
+    let total = 0;
+    try {
+      for (;;) {
+        const claimed = await this.prisma.$transaction(async (tx) => {
+          const rows = await tx.$queryRaw<{ id: string }[]>`
+            SELECT id FROM "ListingPriceRun" WHERE status = 'queued' ORDER BY "startedAt", id LIMIT ${DRAIN_QUEUED_BATCH}::int FOR UPDATE SKIP LOCKED`;
+          if (rows.length === 0) return [] as { id: string; scopeItemIds: string[] }[];
+          await tx.listingPriceRun.updateMany({ where: { id: { in: rows.map((r) => r.id) }, status: 'queued' }, data: { status: 'running' } });
+          return tx.listingPriceRun.findMany({ where: { id: { in: rows.map((r) => r.id) } }, select: { id: true, scopeItemIds: true } });
+        });
+        if (claimed.length === 0) break;
+        const ids = [...new Set(claimed.flatMap((c) => c.scopeItemIds))];
+        let error: string | null = null;
+        try {
+          const pieces = await this.skuPieceIds(ids);
+          if (pieces.length > 0) {
+            const r = await this.run('cost_change', pieces);
+            if (r.status === 'failed') error = 'cost_change run failed';
+          }
+        } catch (e) {
+          error = (e as Error).message.slice(0, 500);
+        }
+        await this.prisma.listingPriceRun.updateMany({
+          where: { id: { in: claimed.map((c) => c.id) } },
+          data: error ? { status: 'failed', error, finishedAt: new Date() } : { status: 'ok', finishedAt: new Date() },
+        });
+        total += claimed.length;
+        if (claimed.length < DRAIN_QUEUED_BATCH) break;
+      }
+    } catch (e) {
+      this.logger.error(`listing-price cost_change: no se pudo drenar los avisos durables: ${(e as Error).message}`);
+    }
+    return total;
+  }
+
+  /**
    * §PISO-COSTO F1 (§3, PC-12) — `cost_change` de los SKU de estas piezas (entraron o salieron de las existencias): se reevalúan las piezas
    * restantes de CADA SKU afectado y SOLO esos. Nunca lanza.
    */
   enqueueSkuOfItems(itemIds: readonly string[]): Promise<unknown> {
     this.chain = this.chain
       .then(async () => {
-        if (itemIds.length === 0) return;
-        const rows = await this.prisma.inventoryItem.findMany({
-          where: { id: { in: [...itemIds] }, productType: 'raw' },
-          select: { cardId: true, finish: true, language: true, cardProductId: true },
-        });
-        const seen = new Set<string>();
-        const sku = rows.filter((r) => {
-          const k = `${r.cardId}|${r.finish}|${r.language}|${r.cardProductId ?? ''}`;
-          return seen.has(k) ? false : (seen.add(k), true);
-        });
-        if (sku.length === 0) return;
-        const pieces = await this.prisma.inventoryItem.findMany({
-          where: {
-            ownerType: 'platform',
-            productType: 'raw',
-            status: { in: [...SCOPE_STATUSES] },
-            OR: sku.map((r) => ({ cardId: r.cardId, finish: r.finish, language: r.language, cardProductId: r.cardProductId })),
-          },
-          select: { id: true },
-        });
-        void this.enqueue('cost_change', pieces.map((p) => p.id));
+        const pieces = await this.skuPieceIds(itemIds);
+        if (pieces.length > 0) void this.enqueue('cost_change', pieces);
       })
       .catch((e: Error) => this.logger.error(`listing-price cost_change: no se pudo leer el alcance: ${e.message}`));
     return this.chain;
+  }
+
+  /** Las piezas en alcance (existencias de plataforma) de CADA SKU al que pertenecen estas piezas. */
+  private async skuPieceIds(itemIds: readonly string[]): Promise<string[]> {
+    if (itemIds.length === 0) return [];
+    const rows = await this.prisma.inventoryItem.findMany({
+      where: { id: { in: [...itemIds] }, productType: 'raw' },
+      select: { cardId: true, finish: true, language: true, cardProductId: true },
+    });
+    const seen = new Set<string>();
+    const sku = rows.filter((r) => {
+      const k = `${r.cardId}|${r.finish}|${r.language}|${r.cardProductId ?? ''}`;
+      return seen.has(k) ? false : (seen.add(k), true);
+    });
+    if (sku.length === 0) return [];
+    const pieces = await this.prisma.inventoryItem.findMany({
+      where: {
+        ownerType: 'platform',
+        productType: 'raw',
+        status: { in: [...SCOPE_STATUSES] },
+        OR: sku.map((r) => ({ cardId: r.cardId, finish: r.finish, language: r.language, cardProductId: r.cardProductId })),
+      },
+      select: { id: true },
+    });
+    return pieces.map((p) => p.id);
   }
 
   /**
@@ -883,6 +947,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
    * ok de `D`, calcula TODO (awaited). Un fallo deja la corrida `failed` y el siguiente tic reintenta.
    */
   async dailyTick(now: Date = new Date()): Promise<{ status: 'ran' | 'exists' | 'waiting' | 'failed'; businessDate: string }> {
+    // SC-2: la red del aviso durable: cada tic de 15 min también drena lo que haya quedado `queued`.
+    void this.drainQueued();
     const hour = await this.settings.getNumber(SettingKey.FEATURED_ROTATION_HOUR);
     const day = ListingPriceService.dailyDayAt(now, hour);
     if (now.getTime() < portadaEffectiveFrom(day, hour).getTime() - DAILY_RUN_LEAD_MS) return { status: 'waiting', businessDate: day };

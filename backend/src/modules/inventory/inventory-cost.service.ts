@@ -8,6 +8,7 @@
  *
  * Dinero: enteros en centavos, el neto se calcula en el servidor. Ninguna escritura de precio: solo el costo y su marca.
  */
+import { notifyStockChange } from '../pricing/stock-change';
 import { Injectable, Optional } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -159,6 +160,8 @@ export class InventoryCostService {
         },
         tx,
       );
+      // ⭐ SC-2 (PC-35): aviso DURABLE de `cost_change` en ESTA transacción (fila `queued`): si la transacción confirma, el aviso ya está aunque se pierda el de memoria.
+      await notifyStockChange([itemId], tx);
       return { replay: false as const, body, sku: skuWhereOf(item) };
     });
     // `cost_change` del SKU (PISO_COSTO §3): DESPUÉS del commit, solo en el primer efecto. Nunca hace fallar ni esperar la petición.

@@ -40,7 +40,7 @@ import {
 } from '../pricing/sale-queue-key';
 import * as ExcelJS from 'exceljs';
 import { SettingsService } from '../settings/settings.service';
-import { SettingKey } from '../settings/settings.constants';
+import { SETTING_DEFAULTS, SettingKey } from '../settings/settings.constants';
 // H-1 (§4.36.6): «presente ⇔ > 0» en UN solo predicado compartido — prohibido repetirlo a mano.
 import {
   computeAportacionCostCents,
@@ -1566,7 +1566,7 @@ export class InventoryService {
   private async createItemRow(tx: Prisma.TransactionClient, data: Prisma.InventoryItemUncheckedCreateInput) {
     try {
       const created = await tx.inventoryItem.create({ data });
-      notifyStockChange([created.id]); // §PISO-COSTO F1 (§3): una pieza nueva entra a las existencias de su SKU
+      await notifyStockChange([created.id], tx); // §PISO-COSTO F1 (§3, SC-2): una pieza nueva entra a las existencias de su SKU
       return created;
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003' && data.cardProductId != null && String(e.meta?.field_name ?? e.meta?.constraint ?? '').includes('cardProductId')) {
@@ -3103,27 +3103,43 @@ export class InventoryService {
     return { data, page: q.page, pageSize: q.pageSize, total };
   }
 
-  /** §PISO-COSTO: `costFloor: {kind, status}` por pieza del listado admin (solo `super_admin`): su fila de pieza con precio del dueño, o el estado de su SKU. */
+  /**
+   * §PISO-COSTO (PC-36): `costFloor: {kind, status}` por pieza del listado admin (solo `super_admin`) y SOLO con `mode = on` (`off`/`shadow` ⇒ ningún chip: 0 filas
+   * ocultas, nada que explicar). Su fila de pieza con precio del dueño, o el estado de su SKU; una pieza con precio del dueño que GANA (`N(Po) ≥ C`, sin fila de
+   * pieza) NO lleva chip aunque su SKU esté frenado: se vende a su precio.
+   */
   private async costFloorChipsOf(
-    rows: readonly { id: string; ownerType: string; productType: string; cardId: string; finish: string; language: string; cardProductId: number | null }[],
+    rows: readonly { id: string; ownerType: string; productType: string; cardId: string; finish: string; language: string; cardProductId: number | null; listPriceCents?: number | null }[],
   ): Promise<Map<string, { kind: 'sku' | 'piece'; status: 'blocked' | 'released' }>> {
     const out = new Map<string, { kind: 'sku' | 'piece'; status: 'blocked' | 'released' }>();
+    const modeRaw = await this.settings.getRawMany([SettingKey.COST_FLOOR_MODE]);
+    if ((modeRaw.has(SettingKey.COST_FLOOR_MODE) ? modeRaw.get(SettingKey.COST_FLOOR_MODE) : SETTING_DEFAULTS[SettingKey.COST_FLOOR_MODE]) !== 'on') return out;
     const keyOf = new Map<string, string>();
     for (const r of rows) {
       const k = skuKeyOfItem(r);
       if (k != null) keyOf.set(r.id, k);
     }
     if (keyOf.size === 0) return out;
-    const [pieces, skus] = await Promise.all([
+    const [pieces, skus, prices] = await Promise.all([
       this.prisma.costFloorPiece.findMany({ where: { pieceId: { in: [...keyOf.keys()] } }, select: { pieceId: true, status: true } }),
       this.prisma.costFloorSku.findMany({ where: { skuKey: { in: [...new Set(keyOf.values())] } }, select: { skuKey: true, status: true } }),
+      this.prisma.listingPrice.findMany({ where: { inventoryItemId: { in: [...keyOf.keys()] } }, select: { inventoryItemId: true, priceBasis: true, fixedDisplayCents: true } }),
     ]);
+    const basisOf = new Map(prices.map((x) => [x.inventoryItemId, x]));
+    const ownerPriced = new Set(
+      rows
+        .filter((r) => {
+          const b = basisOf.get(r.id);
+          return (r.listPriceCents != null && r.listPriceCents > 0) || (b != null && (b.priceBasis === 'bounty' || (b.priceBasis === 'override' && b.fixedDisplayCents == null)));
+        })
+        .map((r) => r.id),
+    );
     const skuStatus = new Map(skus.map((x) => [x.skuKey, x.status]));
     const pieceStatus = new Map(pieces.map((x) => [x.pieceId, x.status]));
     for (const [id, k] of keyOf) {
       const ps = pieceStatus.get(id);
       if (ps) out.set(id, { kind: 'piece', status: ps === 'held' ? 'blocked' : 'released' });
-      else if (skuStatus.has(k)) out.set(id, { kind: 'sku', status: skuStatus.get(k)! });
+      else if (skuStatus.has(k) && !ownerPriced.has(id)) out.set(id, { kind: 'sku', status: skuStatus.get(k)! });
     }
     return out;
   }

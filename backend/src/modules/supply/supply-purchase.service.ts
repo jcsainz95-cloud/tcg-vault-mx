@@ -183,7 +183,7 @@ export class SupplyPurchaseService {
               acquisitionCostCents: x.unitPayable, acquisitionCostIvaCents: 0, costExplicit: true, supplyPurchaseId: id,
             },
           });
-          notifyStockChange([inv.id]); // §PISO-COSTO F1 (§3)
+          await notifyStockChange([inv.id], tx); // §PISO-COSTO F1 (§3, SC-2)
           await tx.inventoryMovement.create({
             data: { itemId: inv.id, toStatus: 'in_stock', reason: MovementReason.alta, actorUserId: actorId, note: `supply purchase ${id}` },
           });

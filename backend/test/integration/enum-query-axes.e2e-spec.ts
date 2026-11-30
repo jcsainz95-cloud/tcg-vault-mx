@@ -156,6 +156,7 @@ import { WISHLIST_DEMAND_DIRS, WISHLIST_DEMAND_SORTS } from '../../src/modules/w
 import { CARD_SHOW_LEAD_STATUS_FILTER_VALUES, CARD_SHOW_PLAYER_STATUS_FILTER_VALUES } from '../../src/modules/card-show/card-show.service';
 import { FORM_PURPOSES } from '../../src/modules/card-show/card-show.constants';
 // ⭐ C-EQ-1 v1.104⟨ceq1-mkt⟩ (§0-Q punto 6-bis, nota `CEQ-MKT-1`) — los dos SELECTOR del Panel de Marketing.
+import { COST_FLOOR_KIND_FILTERS, COST_FLOOR_STATUS_FILTERS } from '../../src/modules/pricing/cost-floor.controller';
 import { MARKETING_EXPORT_FORMATS, MARKETING_SCREENS, marketingPeriodOptions } from '../../src/modules/marketing/marketing-period';
 
 type ErrorBody = { error: { code: string; message: string; details: Record<string, unknown> } };
@@ -232,6 +233,14 @@ interface AxisRow {
    * v1.73 retiró del contrato y lo que este fichero existe para no repetir.
    */
   readonly filaEn0Q?: 'transcrita' | 'PENDIENTE-ARQUITECTO';
+  /**
+   * ⚠️ EXCEPCIÓN MEDIDA Y ABIERTA (no es estilo de módulo): el código de rechazo del valor fuera de dominio. Por defecto `400` (§0-Q punto 1-3, ratificado:
+   * «un `422` en un eje de query es incumplimiento»). `422` SOLO en los dos ejes de `GET /admin/cost-floor/skus`, porque su contrato
+   * (`API_CONTRACT_PISO_COSTO.md` §4 y PC-28: «`status`/`kind` inválido ⇒ 422 `VALIDATION_ERROR` con `details.field/allowed`; es el código de toda la familia»)
+   * lo manda así y choca con §0-Q. Pendiente del ARQUITECTO: reconciliar (una de las dos líneas cede); al ceder la del anexo, se quita esta propiedad y el
+   * controlador pasa a `400` (un cambio de una línea).
+   */
+  readonly rechazoStatus?: 422;
   /**
    * §0-Q punto 2: `details.value` es **CONDICIONAL**. ✅ obligatorio en los seis ejes de dominio
    * cerrado de los DOS catálogos públicos (ya estaba publicado antes de que §0-Q existiera);
@@ -379,6 +388,14 @@ const OBS_PNL: Obs = {
   hayDatos: (res) => ((res.body as unknown as { previous?: unknown })?.previous ?? null) !== null,
 };
 /** 💰 §REPORTES-CEO F2b — `GET /admin/reports/finance/pnl` y `/pnl/series`: el cuerpo entero (`kind`, `groupBy` y `line` lo cambian). */
+/** ⭐ §PISO-COSTO F3 — `GET /admin/cost-floor/skus`: la lista mezclada `{items, total}`; se observa QUIÉN sale (kind:id) y el total del filtro, no los campos vivos. */
+const OBS_COST_FLOOR: Obs = {
+  huella: (res) => {
+    const b = res.body as unknown as { items?: { kind: string; id: string }[]; total?: number };
+    return `total=${b?.total ?? 'x'}|${(b?.items ?? []).map((i) => `${i.kind}:${i.id}`).join(',')}`;
+  },
+  hayDatos: (res) => (((res.body as unknown as { items?: unknown[] })?.items?.length) ?? 0) > 0,
+};
 const OBS_FIN_PNL: Obs = {
   huella: (res) => JSON.stringify(res.body),
   hayDatos: (res) => ((res.body as unknown as { previous?: unknown })?.previous ?? null) !== null,
@@ -983,6 +1000,11 @@ const REGISTRO: readonly AxisRow[] = [
   // dueño. `status` E (`DiscountCodeStatus`, `enum-values.ts`); `state` L (partición computada, ⛔ sin columna). Fixture (r).
   { route: 'GET /admin/discount-codes', param: 'status', clazz: 'E', allowed: Object.values(DiscountCodeStatus), valid: 'paused', alterno: 'active', auth: 'admin', echoValue: false },
   { route: 'GET /admin/discount-codes', param: 'state', clazz: 'L', allowed: DISCOUNT_CODE_STATE_FILTER_VALUES, valid: 'expired', alterno: 'scheduled', auth: 'admin', echoValue: false },
+  // ⭐ §PISO-COSTO F3 (API_CONTRACT_PISO_COSTO §4 «Clase de @Query»; fila `transcrita`): `status` y `kind` del listado único del freno por costo. Clase L (unión
+  // de literales `blocked|released|all` y `sku|piece|all`, no enum Prisma); vacío ≡ ausente ⇒ `all`; otro ⇒ 422 `VALIDATION_ERROR` con `field`/`allowed`.
+  // Fixture (s): dos filas `CostFloorSku` (una `blocked`, una `released`) y NINGUNA pieza con precio del dueño ⇒ `kind=piece` da lista vacía y `kind=sku` las dos.
+  { route: 'GET /admin/cost-floor/skus', param: 'status', clazz: 'L', allowed: COST_FLOOR_STATUS_FILTERS, valid: 'blocked', alterno: 'released', obs: OBS_COST_FLOOR, auth: 'admin', echoValue: false, rechazoStatus: 422 },
+  { route: 'GET /admin/cost-floor/skus', param: 'kind', clazz: 'L', allowed: COST_FLOOR_KIND_FILTERS, valid: 'piece', alterno: 'sku', obs: OBS_COST_FLOOR, auth: 'admin', echoValue: false, rechazoStatus: 422 },
 ];
 
 /**
@@ -1082,6 +1104,8 @@ async function limpiarFixture(h: E2EHarness): Promise<void> {
   await h.prisma.auditLog.deleteMany({ where: { action: { startsWith: 'CEQ1-' } } });
   // ⭐ `C-EQ-1` v1.91⟨precios⟩ — los casos de revisión del candado, por `proposedMxnCents` sentinela.
   await h.prisma.priceReviewCase.deleteMany({ where: { proposedMxnCents: { in: CEQ1_REVIEW_PROPOSED } } });
+  // ⭐ §PISO-COSTO F3 — los dos SKU del fixture (s), por prefijo de `skuKey`.
+  await h.prisma.costFloorSku.deleteMany({ where: { skuKey: { startsWith: 'CEQ1-CF-' } } });
   await h.prisma.inventoryItem.deleteMany({ where: { folio: { startsWith: 'CEQ1-' } } });
   // ⭐ `EQ-D1` LOTE 2 — cartas del índice master set: DESPUÉS de sus piezas (FK `cardId`), ANTES de sus
   //    sets (FK `setId`). Barrido por `externalId` prefijo `CEQ1-`.
@@ -1498,6 +1522,17 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
     ],
   });
 
+  // (s) ⭐ §PISO-COSTO F3 — `GET /admin/cost-floor/skus?status=`/`?kind=`: un SKU `blocked` y uno `released` (sin pieza con precio del dueño). El `skuKey`
+  //     lleva la forma `cardId|raw|finish|language|cardProductId` con `cardId` sentinela `CEQ1-CF-*` ⇒ `limpiarFixture` los barre por prefijo.
+  const cfNow = new Date();
+  const cfBase = { avgCostNetCents: 9000, minCostCents: 9000, maxCostCents: 9000, zeroCostPieces: 0, marketPriceCents: 8000, marketNetCents: 6500, estLossPerPieceCents: 2500, piecesCount: 1, blockedSince: cfNow, evaluatedAt: cfNow, lastStockAt: cfNow };
+  await h.prisma.costFloorSku.createMany({
+    data: [
+      { skuKey: 'CEQ1-CF-B|raw|normal|en|', status: 'blocked', ...cfBase },
+      { skuKey: 'CEQ1-CF-R|raw|normal|en|', status: 'released', minPriceCents: 9500, belowCost: false, releasedBy: 'ceq1', releasedAt: cfNow, ...cfBase },
+    ],
+  });
+
   // (q) ⭐ C-EQ-1 v1.93⟨cardshow⟩ (§CARDSHOW.15) — el PANEL de leads/preinscripciones. Los filtros del
   //     panel (`?status=`/`?type=`/`?day=`) IGNORABAN en silencio el valor fuera de dominio; ahora ⇒ 400
   //     (§0-Q punto 1). Para que `filtra` sea observable hacen falta filas CONFIRMADAS (⛔ PENDING no
@@ -1674,8 +1709,8 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
       }
     },
     error: (row, res) => {
-      // `400` y no `422`: es query, no cuerpo. Un `422` aquí es incumplimiento, no estilo de módulo.
-      expect(res.status).toBe(400);
+      // `400` y no `422`: es query, no cuerpo. Un `422` aquí es incumplimiento, no estilo de módulo (única excepción abierta: `rechazoStatus`).
+      expect(res.status).toBe(row.rechazoStatus ?? 400);
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
       // `details.field` OBLIGATORIO SIEMPRE — el nombre del param tal como lo mandó el cliente.
       expect(res.body.error.details.field).toBe(row.field ?? row.param);
@@ -1693,10 +1728,10 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
     },
     // `' pending'` es entrada mal formada ⇒ `400`; no es un `pending` con adornos. En un eje CSV la
     // regla única «se recorta la SINTAXIS, nunca el TOKEN» hace que `%20tok` sí filtre.
-    sinNormalizar: (row, res) => expect(res.status).toBe(row.csv ? 200 : 400),
+    sinNormalizar: (row, res) => expect(res.status).toBe(row.csv ? 200 : (row.rechazoStatus ?? 400)),
     cota: (_row, res) => {
       expect(_row).toBeDefined();
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(_row.rechazoStatus ?? 400);
       // Ni en `message` ni en `details`: las DOS puntas del eco, no una.
       expect(res.text.includes(LARGO)).toBe(false);
       expect(res.text.length).toBeLessThan(2000);
@@ -2108,7 +2143,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // ⭐ §REPORTES-CEO F2b — 103 → **106** y 19 fijo: `kind` de `GET /admin/reports/finance/pnl`, y `groupBy`/`line` de `GET /admin/reports/finance/pnl/series` (clase L; dominios en
     // `reports-finance.service.ts`/`sales-period.ts`; API_CONTRACT_REPORTES §3). Sin fila propia en la tabla de §0-Q aún (como las de F2a): se anota para el arquitecto en STATUS.
     // §BOVEDA-COBRADA-SIN-PIEZAS — 106 → **108** (las dos `transcrita`: el arquitecto fijó E y L en §0-Q) y pendientes 19 fijo: `fulfillmentMode` (E) y `mismatch` (L) de `GET /admin/orders`.
-    expect(REGISTRO.length).toBe(108);
+    // ⭐ §PISO-COSTO F3 — 108 → **110** y 19 fijo: `status` y `kind` de `GET /admin/cost-floor/skus` (clase L; `transcrita`: API_CONTRACT_PISO_COSTO §4 «Clase de @Query»).
+    expect(REGISTRO.length).toBe(110);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(19);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
@@ -2196,7 +2232,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // `GET /admin/reports/finance/pnl` y `/pnl/series`, y `count` (entero 1..12) y `asOf` (día ≤ hoy MX) de `/pnl/series`. No son conjuntos de tokens. ⛔ `QUERY_SIN_NOMBRE` NO sube.
     // 💰 **128 → 131 (§AUTO-ENLACE §10; clasificación pedida por el orquestador, ⚠️ PENDIENTE de ratificar por el arquitecto):** `days` (entero 1..60, 422 fuera) de `GET /admin/catalog/auto-link-runs`,
     // `cursor` (opaco, lo emite el servidor) y `limit` (entero ≤ 50) de `GET /admin/catalog/finish-review`. Paginación/ventana numérica, no conjuntos de tokens. ⛔ `QUERY_SIN_NOMBRE` NO sube.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(131);
+    // ⭐ §PISO-COSTO F3 — 131 → **133**: `priceCents` (entero `^\\d{1,9}$`) y `pieceId` (uuid) de `GET /admin/cost-floor/skus/:skuKey/simulate`; ni uno ni otro es un conjunto de tokens.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(133);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

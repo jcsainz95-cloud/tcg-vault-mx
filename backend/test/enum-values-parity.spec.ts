@@ -426,7 +426,8 @@ describe('BANDA 3 UNIVERSAL — todo enum de `schema.prisma` ⇄ su línea canó
     // `cost_change` (§PISO-COSTO F0b/F1 §3): aditivo de `ListingPriceRunTrigger`, pendiente de la línea viva de §0 del contrato (arquitecto).
     // `held` (§PISO-COSTO F1 §2): aditivo de `ListingPriceStatus` (oculta por el freno), igual: pendiente de la línea viva de §0 (arquitecto).
     // `in_person` (§PERSONA, 2026-11-18) igual: aditivo de `ShipmentLabelSource`, pendiente de la línea viva del contrato (arquitecto).
-    const additive = name === 'Finish' ? ['first_edition'] : name === 'Role' ? ['supplier'] : name === 'ShipmentLabelSource' ? ['in_person'] : name === 'ListingPriceRunTrigger' ? ['cost_change'] : name === 'ListingPriceStatus' ? ['held'] : name === 'SpendAlertKind' ? ['in_person_with_fee', 'label_over_customer_quote', 'manual_label_unshipped', 'retiro_parcel_returned'] : [];
+    // `queued` (§PISO-COSTO SC-2, PC-35): aditivo de `ListingPriceRunStatus` (aviso durable de `cost_change`), pendiente de la línea viva de §0 del contrato (arquitecto).
+    const additive = name === 'Finish' ? ['first_edition'] : name === 'Role' ? ['supplier'] : name === 'ShipmentLabelSource' ? ['in_person'] : name === 'ListingPriceRunTrigger' ? ['cost_change'] : name === 'ListingPriceStatus' ? ['held'] : name === 'ListingPriceRunStatus' ? ['queued'] : name === 'SpendAlertKind' ? ['in_person_with_fee', 'label_over_customer_quote', 'manual_label_unshipped', 'retiro_parcel_returned'] : [];
     expect([...fromContract, ...additive].sort()).toEqual([...ENUMS[name]].sort());
   });
 

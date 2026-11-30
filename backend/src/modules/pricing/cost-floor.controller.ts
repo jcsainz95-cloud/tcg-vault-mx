@@ -21,6 +21,23 @@ export class CostFloorPieceReleaseDto {
 }
 
 const MAX_PAGE = 100_000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const COST_FLOOR_STATUS_FILTERS = ['blocked', 'released', 'all'] as const;
+export const COST_FLOOR_KIND_FILTERS = ['sku', 'piece', 'all'] as const;
+
+/**
+ * Eje de clase L del listado (dominio literal, no enum Prisma): vacío o solo espacios ≡ ausente ⇒ `all`; fuera del dominio ⇒ `422 VALIDATION_ERROR` con
+ * `details.field` y `details.allowed` (sin `value`), como manda `API_CONTRACT_PISO_COSTO.md` §4/PC-28.
+ * ⚠️ §0-Q (ratificado) manda `400` en ejes de query: el choque lo reconcilia el arquitecto; `enum-query-axes` lo registra como excepción (`rechazoStatus`).
+ * Reconciliar a `400` = cambiar `unprocessable` por `badRequest` aquí y quitar `rechazoStatus` de las dos filas.
+ */
+function literalAxis<T extends string>(field: string, raw: string | undefined, allowed: readonly T[]): T {
+  if (raw === undefined || raw.trim() === '') return 'all' as T;
+  if (!(allowed as readonly string[]).includes(raw)) {
+    throw BusinessException.validation('VALIDATION_ERROR', `${field} must be ${allowed.join('|')}`, { field, allowed: [...allowed] });
+  }
+  return raw as T;
+}
 
 /**
  * §PISO-COSTO F3 — el freno por costo. SOLO `super_admin` (el dueño). El `@Roles` de clase gana a cualquier otro: un admin de tienda, 403.
@@ -32,20 +49,20 @@ export class CostFloorController {
 
   @Get('skus')
   list(@Query('status') status?: string, @Query('page') page?: string, @Query('kind') kind?: string) {
-    const st = status === undefined || status === '' ? 'all' : status;
-    if (st !== 'blocked' && st !== 'released' && st !== 'all') {
-      throw BusinessException.validation('VALIDATION_ERROR', 'status must be blocked|released|all', { field: 'status' });
-    }
-    const kd = kind === undefined || kind === '' ? 'all' : kind;
-    if (kd !== 'sku' && kd !== 'piece' && kd !== 'all') {
-      throw BusinessException.validation('VALIDATION_ERROR', 'kind must be sku|piece|all', { field: 'kind' });
-    }
+    // Clase L (§0-Q, `enum-query-axes`): unión de literales, no enum Prisma. Vacío ≡ ausente ⇒ `all`; otro valor ⇒ 400 con `field` y `allowed` (contrato PISO_COSTO §4: 422; §0-Q diría 400: ver `literalAxis`).
+    const st = literalAxis('status', status, COST_FLOOR_STATUS_FILTERS);
+    const kd = literalAxis('kind', kind, COST_FLOOR_KIND_FILTERS);
     return this.admin.list(st, parsePage(page), kd);
   }
 
   @Get('skus/:skuKey/simulate')
   simulate(@Param('skuKey') skuKey: string, @Query('priceCents') priceCents?: string, @Query('pieceId') pieceId?: string) {
-    return this.admin.simulate(skuKey, priceCents === undefined || priceCents === '' ? NaN : Number(priceCents), pieceId || undefined);
+    // `priceCents`: entero `^\d{1,9}$` (centavos tecleados; `1e3`, `0x10`, `12.5` no son enteros de la API). Ausente/ilegible ⇒ NaN ⇒ 422 `COST_FLOOR_PRICE_INVALID`.
+    const price = priceCents !== undefined && /^\d{1,9}$/.test(priceCents) ? Number(priceCents) : NaN;
+    if (pieceId !== undefined && pieceId !== '' && !UUID_RE.test(pieceId)) {
+      throw BusinessException.validation('VALIDATION_ERROR', 'pieceId must be a uuid', { field: 'pieceId' });
+    }
+    return this.admin.simulate(skuKey, price, pieceId || undefined);
   }
 
   @Post('skus/:skuKey/release')

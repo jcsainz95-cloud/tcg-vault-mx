@@ -257,7 +257,8 @@ describe('PC-5 / PC-6d — reservadas intactas; la reserva no gana la carrera co
     };
     const batch = async (blockFirst: boolean, n: number) => {
       const out: Awaited<ReturnType<typeof one>>[] = [];
-      for (let i = 0; i < n; i += 5) out.push(...(await Promise.all(Array.from({ length: Math.min(5, n - i) }, () => one(blockFirst)))));
+      // B3 (qa): concurrencia ≤ 4 con el pool de CI 5 (cada `one` abre 2 transacciones ⇒ 2 casos a la vez = 4 conexiones); se baja la prueba, no se sube el pool.
+      for (let i = 0; i < n; i += 2) out.push(...(await Promise.all(Array.from({ length: Math.min(2, n - i) }, () => one(blockFirst)))));
       return out;
     };
     const A = await batch(true, 25); // la transición ya tiene el candado ⇒ la reserva llega con el SKU blocked
@@ -397,8 +398,8 @@ describe('PC-10d — purga a los 90 días sin existencias', () => {
     await w.h.prisma.costFloorSku.update({ where: { skuKey: skuKey(s.card.id) }, data: { lastStockAt: new Date(Date.now() - 89 * 86_400_000) } });
     await floor.purgeExpired();
     expect(await floorRow(s.card.id)).not.toBeNull(); // 89 días: aún vive
-    const list = await admin('GET', '/admin/cost-floor/skus?status=released');
-    expect(list.body.items.find((i: any) => i.card.id === s.card.id)).toMatchObject({ piecesCount: 0, expiresInDays: 1 });
+    // (la lista es paginada de 50 y otras suites dejan filas: se busca por páginas)
+    expect((await inList(skuKey(s.card.id), 'status=released&kind=sku')).hit).toMatchObject({ piecesCount: 0, expiresInDays: 1 });
     await w.h.prisma.costFloorSku.update({ where: { skuKey: skuKey(s.card.id) }, data: { lastStockAt: new Date(Date.now() - 91 * 86_400_000) } });
     await floor.purgeExpired();
     expect(await floorRow(s.card.id)).toBeNull();
@@ -470,7 +471,7 @@ describe('PC-14 / PC-3 / PC-20 / PC-21 — permisos, neto por IVA y simulate', (
 
   it('PC-20/PC-21: simulate devuelve exactamente netOfSaleCents/equilibrio/sugerido (costo $100 ⇒ sugerido 13900); `positive` coincide con el neto (N=5 precios)', async () => {
     const s = await mkSku({ n: 1, cost: 10000, market: 3000 });
-    await mode('shadow');
+    await mode('on'); // PC-33: en `shadow` simulate ⇒ 409 (solo informativo)
     await run(s.ids);
     expect(await floorRow(s.card.id)).toMatchObject({ status: 'blocked', avgCostNetCents: 10000 });
     const cfg = await floor.config();
@@ -740,6 +741,7 @@ describe('PC-26 / PC-27 / PC-28 / PC-29 / PC-30 / PC-31 — cierre de dudas del 
       const [, r] = editFirst ? await Promise.all([edit(), (async () => (await sleep(25), reserve()))()]) : await Promise.all([(async () => (await sleep(25), edit()))(), reserve()]);
       return { r, st: (await prisma.inventoryItem.findUnique({ where: { id: c.id } }))!.status };
     };
+    // B3 (qa): un caso a la vez (cada uno abre 2 transacciones ⇒ ≤ 2 conexiones de las 5 del pool de CI).
     const A: Awaited<ReturnType<typeof one>>[] = [];
     for (let i = 0; i < 25; i++) A.push(await one(true, i % 2 === 0 ? 'po' : 'cost'));
     const B: Awaited<ReturnType<typeof one>>[] = [];
@@ -876,7 +878,7 @@ describe('PC-26 / PC-27 / PC-28 / PC-29 / PC-30 / PC-31 — cierre de dudas del 
     const r = await admin('GET', '/admin/cost-floor/skus?status=all&page=1');
     const own = (r.body.items as any[]).filter((x) => x.kind === 'piece');
     expect(r.body.items.length).toBeLessThanOrEqual(50);
-    expect(Object.keys(own[0]).sort()).toEqual(['avgCostNetCents', 'belowCost', 'card', 'estLossPerPieceCents', 'estLossTotalCents', 'finish', 'id', 'kind', 'language', 'marketNetCents', 'marketPriceCents', 'minPriceCents', 'netCents', 'ownPriceCents', 'skuKey', 'source', 'status'].filter((k) => k in own[0]));
+    expect(Object.keys(own[0]).sort()).toEqual(['avgCostNetCents', 'belowCost', 'card', 'estLossPerPieceCents', 'estLossTotalCents', 'finish', 'id', 'kind', 'language', 'marketNetCents', 'marketPriceCents', 'minPriceCents', 'minSource', 'netCents', 'ownPriceCents', 'skuKey', 'skuStatus', 'source', 'status'].filter((k) => k in own[0]));
     for (const k of ['kind', 'id', 'skuKey', 'card', 'source', 'ownPriceCents', 'netCents', 'status', 'avgCostNetCents', 'estLossTotalCents']) expect(own[0]).toHaveProperty(k);
     const losses = (r.body.items as any[]).map((x) => x.estLossTotalCents);
     expect([...losses].sort((x, y) => y - x)).toEqual(losses);

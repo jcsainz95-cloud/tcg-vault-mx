@@ -12,7 +12,7 @@ import { BusinessException } from '../../common/business.exception';
 import { breakevenPriceCents, marginOfCents, netOfSaleCents, SEALED_SALE_PRICE_INCLUDE, suggestedPriceCents } from '../../common/money';
 import type { SaleItem } from './sale-decision.service';
 import { MAX_LIST_PRICE_CENTS } from '../inventory/dto/inventory.dto';
-import { CostFloorConfig, ownerPieceVerdict, parseSkuKey, pieceMinOf, skuKeyOfItem } from './cost-floor';
+import { CostFloorConfig, ownerPieceVerdict, parseSkuKey, skuKeyOfItem } from './cost-floor';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { costSkuKeyOf, skuCostStats } from '../inventory/cost-capture';
 import { CostFloorService, lockCostFloorExclusive } from './cost-floor.service';
@@ -38,14 +38,15 @@ interface CostFloorItemBase {
   language: string;
   ligaLabel?: string;
   avgCostNetCents: number;
-  marketPriceCents: number;
-  marketNetCents: number;
+  /** `null` (nunca 0) cuando no hay mercado exhibible: el front pinta «—» y la fila va al final. */
+  marketPriceCents: number | null;
+  marketNetCents: number | null;
   estLossPerPieceCents: number;
   estLossTotalCents: number;
   /** En pieza, `blocked` = `held`. */
   status: 'blocked' | 'released';
-  /** Mínimo VIGENTE (SKU released: el suyo en vivo; pieza liberada: el del SKU o su respaldo). */
-  minPriceCents?: number;
+  /** Mínimo VIGENTE (SKU released: el suyo en vivo; pieza: ver `CostFloorPieceDTO`). */
+  minPriceCents?: number | null;
   belowCost?: boolean;
 }
 
@@ -67,7 +68,11 @@ export interface CostFloorPieceDTO extends CostFloorItemBase {
   source: 'piece' | 'override' | 'bounty';
   ownPriceCents: number;
   netCents: number;
-  minSource?: 'sku' | 'own';
+  /** Estado del SKU de la pieza (PC-32): con `released` el modal solo muestra el mínimo y NO pide precio. */
+  skuStatus: 'normal' | 'blocked' | 'released';
+  /** Mínimo VIGENTE (el del SKU si está `released`; si no el de respaldo de la pieza liberada; si no `null`) y de dónde sale (PC-32). */
+  minPriceCents: number | null;
+  minSource: 'sku' | 'own' | null;
 }
 
 export interface CostFloorListDTO {
@@ -79,6 +84,13 @@ export interface CostFloorListDTO {
   total: number;
   /** Solo en `page=1` (informativo, sin acciones). */
   discountBelowCost?: DiscountBelowCostDTO[];
+}
+
+interface PieceContext {
+  itemOf: Map<string, SaleItem>;
+  skuRows: Map<string, { skuKey: string; status: 'blocked' | 'released'; minPriceCents: number | null; marketPriceCents: number }>;
+  /** `Pm` por pieza; `null` = sin mercado exhibible. */
+  pm: Map<string, number | null>;
 }
 
 interface OwnerPieceEntry {
@@ -117,7 +129,7 @@ export interface CostFloorReleaseResultDTO {
 export interface CostFloorSimulateDTO {
   avgCostNetCents: number;
   piecesCount: number;
-  marketPriceCents: number;
+  marketPriceCents: number | null;
   breakevenCents: number;
   suggestedPriceCents: number;
   suggestMarginBps: number;
@@ -162,13 +174,15 @@ export class CostFloorAdminService {
     const piecesBlocked = pieceAll.filter((x) => x.status === 'held');
     const piecesReleased = pieceAll.filter((x) => x.status === 'released');
     const pieceSort = wantPiece ? pieceAll.filter((x) => status === 'all' || (status === 'blocked' ? x.status === 'held' : x.status === 'released')) : [];
-    const sorted: { kind: 'sku' | 'piece'; id: string; loss: number }[] = [
-      ...skuSort.map((r) => ({ kind: 'sku' as const, id: r.skuKey, loss: lossOf(r) })),
-      ...pieceSort.map((r) => ({ kind: 'piece' as const, id: r.pieceId, loss: Math.max(0, r.lossCents) })),
-    ].sort((x, y) => y.loss - x.loss || (x.kind === y.kind ? 0 : x.kind === 'sku' ? -1 : 1) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+    // `Pm` de cada pieza con precio del dueño ANTES de ordenar: sin mercado exhibible la fila va AL FINAL (y sus campos de mercado salen `null`, nunca 0).
+    const pre = await this.pieceContext(pieceSort);
+    const sorted: { kind: 'sku' | 'piece'; id: string; loss: number; noMarket: number }[] = [
+      ...skuSort.map((r) => ({ kind: 'sku' as const, id: r.skuKey, loss: lossOf(r), noMarket: 0 })),
+      ...pieceSort.map((r) => ({ kind: 'piece' as const, id: r.pieceId, loss: Math.max(0, r.lossCents), noMarket: pre.pm.get(r.pieceId) == null ? 1 : 0 })),
+    ].sort((x, y) => x.noMarket - y.noMarket || y.loss - x.loss || (x.kind === y.kind ? 0 : x.kind === 'sku' ? -1 : 1) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
     const slice = sorted.slice((page - 1) * COST_FLOOR_PAGE_SIZE, page * COST_FLOOR_PAGE_SIZE);
     const skuItems = await this.skuItems(slice.filter((x) => x.kind === 'sku').map((x) => x.id), cfg);
-    const pieceItems = await this.pieceItems(pieceSort.filter((x) => slice.some((y) => y.kind === 'piece' && y.id === x.pieceId)), cfg);
+    const pieceItems = await this.pieceItems(pieceSort.filter((x) => slice.some((y) => y.kind === 'piece' && y.id === x.pieceId)), cfg, pre);
     const byId = new Map<string, CostFloorSkuDTO | CostFloorPieceDTO>([...skuItems.map((x): [string, CostFloorSkuDTO | CostFloorPieceDTO] => [`sku:${x.id}`, x]), ...pieceItems.map((x): [string, CostFloorSkuDTO | CostFloorPieceDTO] => [`piece:${x.id}`, x])]);
     const items = slice.flatMap((x) => {
       const it = byId.get(`${x.kind}:${x.id}`);
@@ -246,29 +260,44 @@ export class CostFloorAdminService {
     return items;
   }
 
-  /** Las tarjetas de pieza (con precio del dueño) de la página. `Pm` del SKU: su fila, o medido sin el precio del dueño. */
-  private async pieceItems(entries: OwnerPieceEntry[], cfg: CostFloorConfig): Promise<CostFloorPieceDTO[]> {
-    if (entries.length === 0) return [];
+  /**
+   * Lo que las piezas con precio del dueño necesitan para ordenarse y pintarse: la pieza, la fila de su SKU y su `Pm` (el de la fila del SKU, o medido
+   * sin el precio del dueño; `null` = sin mercado exhibible). Son pocas (solo las frenadas/liberadas): una consulta por lote, `Pm` en vivo solo si el
+   * SKU no tiene fila.
+   */
+  private async pieceContext(entries: OwnerPieceEntry[]): Promise<PieceContext> {
+    const out: PieceContext = { itemOf: new Map(), skuRows: new Map(), pm: new Map() };
+    if (entries.length === 0) return out;
     const dials = await this.settings.getIvaDials();
     const items = (await this.prisma.inventoryItem.findMany({
       where: { id: { in: entries.map((e) => e.pieceId) } },
       include: { card: { include: { set: true } }, ...SEALED_SALE_PRICE_INCLUDE },
     })) as SaleItem[];
-    const itemOf = new Map(items.map((i) => [i.id, i]));
-    const skuRows = new Map((await this.prisma.costFloorSku.findMany({ where: { skuKey: { in: [...new Set(entries.map((e) => e.skuKey))] } } })).map((r) => [r.skuKey, r]));
-    const stamps = await this.pricing.findStampedProducts(items.map((i) => i.cardProductId));
+    out.itemOf = new Map(items.map((i) => [i.id, i]));
+    out.skuRows = new Map((await this.prisma.costFloorSku.findMany({ where: { skuKey: { in: [...new Set(entries.map((e) => e.skuKey))] } } })).map((r) => [r.skuKey, r]));
+    for (const e of entries) {
+      const it = out.itemOf.get(e.pieceId);
+      const sku = out.skuRows.get(e.skuKey);
+      out.pm.set(e.pieceId, sku?.marketPriceCents ?? (it && this.listingPrices ? await this.listingPrices.marketPriceOf(it, dials).catch(() => null) : null));
+    }
+    return out;
+  }
+
+  /** Las tarjetas de pieza (con precio del dueño) de la página. */
+  private async pieceItems(entries: OwnerPieceEntry[], cfg: CostFloorConfig, pre: PieceContext): Promise<CostFloorPieceDTO[]> {
+    if (entries.length === 0) return [];
+    const itemOf = pre.itemOf;
+    const stamps = await this.pricing.findStampedProducts([...itemOf.values()].map((i) => i.cardProductId));
     const out: CostFloorPieceDTO[] = [];
     for (const e of entries) {
       const it = itemOf.get(e.pieceId);
       if (!it) continue;
-      const sku = skuRows.get(e.skuKey);
-      const pm = sku?.marketPriceCents ?? (this.listingPrices ? await this.listingPrices.marketPriceOf(it, dials).catch(() => null) : null);
-      let min: number | null = null;
-      let minSource: 'sku' | 'own' | undefined;
-      if (e.status === 'released') {
-        min = pieceMinOf(sku ? { status: sku.status, minPriceCents: sku.minPriceCents } : undefined, e.releasedPriceCents);
-        minSource = sku?.status === 'released' && sku.minPriceCents != null ? 'sku' : 'own';
-      }
+      const sku = pre.skuRows.get(e.skuKey);
+      const pm = pre.pm.get(e.pieceId) ?? null;
+      // Mínimo VIGENTE (PC-32): el del SKU si está `released` (también para una pieza aún `held`: el modal solo lo muestra); si no, el respaldo de la pieza liberada.
+      const skuMin = sku?.status === 'released' && sku.minPriceCents != null ? sku.minPriceCents : null;
+      const min = skuMin ?? (e.status === 'released' ? e.releasedPriceCents : null);
+      const minSource: 'sku' | 'own' | null = skuMin != null ? 'sku' : min != null ? 'own' : null;
       const label = it.cardProductId != null ? stamps.get(it.cardProductId)?.label : null;
       const ident = pieceDisplayIdentityOf({ productType: it.productType, card: it.card, sealedProductId: it.sealedProductId, sealedProductName: it.sealedProductName, sealedImageUrl: it.sealedImageUrl });
       out.push({
@@ -280,16 +309,18 @@ export class CostFloorAdminService {
         language: it.language,
         ...(label ? { ligaLabel: label } : {}),
         avgCostNetCents: e.avgCostNetCents,
-        marketPriceCents: pm ?? 0,
-        marketNetCents: pm != null ? netOfSaleCents(pm, cfg) : 0,
+        marketPriceCents: pm,
+        marketNetCents: pm != null ? netOfSaleCents(pm, cfg) : null,
         estLossPerPieceCents: e.lossCents,
         estLossTotalCents: e.lossCents,
         status: e.status === 'held' ? 'blocked' : 'released',
-        ...(min != null ? { minPriceCents: min, belowCost: marginOfCents(min, e.avgCostNetCents, cfg).marginCents < 0 } : {}),
+        skuStatus: sku ? sku.status : 'normal',
+        minPriceCents: min,
+        minSource,
+        ...(min != null ? { belowCost: marginOfCents(min, e.avgCostNetCents, cfg).marginCents < 0 } : {}),
         source: e.source,
         ownPriceCents: e.ownPriceCents,
         netCents: e.netCents,
-        ...(minSource ? { minSource } : {}),
       });
     }
     return out;
@@ -374,6 +405,7 @@ export class CostFloorAdminService {
   }
 
   async simulate(skuKey: string, priceCents: number, pieceId?: string): Promise<CostFloorSimulateDTO> {
+    await this.assertNotShadow();
     this.assertSkuKey(skuKey);
     if (!Number.isInteger(priceCents) || priceCents < 1 || priceCents > MAX_LIST_PRICE_CENTS) {
       throw BusinessException.validation('COST_FLOOR_PRICE_INVALID', 'priceCents out of range', { min: COST_FLOOR_MIN_RELEASE_CENTS, max: MAX_LIST_PRICE_CENTS });
@@ -391,14 +423,13 @@ export class CostFloorAdminService {
       const it = (await this.prisma.inventoryItem.findUnique({ where: { id: pieceId! }, include: { card: { include: { set: true } }, ...SEALED_SALE_PRICE_INCLUDE } })) as SaleItem | null;
       pm = it ? await this.listingPrices.marketPriceOf(it, await this.settings.getIvaDials()).catch(() => null) : null;
     }
-    const pmc = pm ?? 0;
     const m = marginOfCents(priceCents, c, cfg);
     return {
       avgCostNetCents: c,
       piecesCount: st?.piecesCount ?? 0,
-      marketPriceCents: pmc,
+      marketPriceCents: pm,
       breakevenCents: breakevenPriceCents(c, cfg),
-      suggestedPriceCents: suggestedFor(c, pmc, cfg),
+      suggestedPriceCents: pm != null ? suggestedFor(c, pm, cfg) : suggestedPriceCents(c, cfg.suggestMarginBps, cfg),
       suggestMarginBps: cfg.suggestMarginBps,
       at: { priceCents, netCents: m.netCents, marginCents: m.marginCents, marginBps: m.marginBps, positive: m.marginCents >= 0 },
     };
@@ -413,6 +444,7 @@ export class CostFloorAdminService {
     dto: { priceCents?: number; confirmLoss?: boolean; idempotencyKey: string },
     actor: { id: string; role: Role },
   ): Promise<CostFloorReleaseResultDTO> {
+    await this.assertNotShadow();
     const head = await this.prisma.costFloorPiece.findUnique({ where: { pieceId }, select: { skuKey: true } });
     if (!head) {
       // La repetición de una llave ya usada se contesta aunque la fila ya no sea `held` (ahora `released`).
@@ -487,6 +519,7 @@ export class CostFloorAdminService {
 
   /** Idempotente: quita la liberación de la pieza y la reevalúa en el acto (`held` si sigue bajo costo, `normal` si no). */
   async revokePiece(pieceId: string, actor: { id: string; role: Role }): Promise<{ status: 'held' | 'normal' }> {
+    await this.assertNotShadow();
     const head = await this.prisma.costFloorPiece.findUnique({ where: { pieceId }, select: { skuKey: true } });
     if (!head) return { status: 'normal' };
     const done = await this.prisma.$transaction(async (tx) => {
@@ -510,6 +543,7 @@ export class CostFloorAdminService {
     dto: { priceCents: number; confirmLoss?: boolean; idempotencyKey: string },
     actor: { id: string; role: Role },
   ): Promise<CostFloorReleaseResultDTO> {
+    await this.assertNotShadow();
     this.assertSkuKey(skuKey);
     // PC-28: pesos enteros (múltiplo de 100), como el sugerido y todo precio de lista.
     if (!Number.isInteger(dto.priceCents) || dto.priceCents % 100 !== 0 || dto.priceCents < COST_FLOOR_MIN_RELEASE_CENTS || dto.priceCents > MAX_LIST_PRICE_CENTS) {
@@ -576,6 +610,7 @@ export class CostFloorAdminService {
 
   /** Idempotente (PC-28): sobre un SKU no `released` es 200 con su estado actual y sin cambio. */
   async revoke(skuKey: string, actor: { id: string; role: Role }): Promise<{ status: 'blocked' | 'normal' }> {
+    await this.assertNotShadow();
     this.assertSkuKey(skuKey);
     const done = await this.prisma.$transaction(async (tx) => {
       await lockCostFloorExclusive(tx, skuKey);
@@ -616,6 +651,14 @@ export class CostFloorAdminService {
       select: { id: true },
     });
     if (pieces.length > 0) await this.listingPrices.run('cost_change', pieces.map((x) => x.id)).catch(() => undefined);
+  }
+
+  /**
+   * `shadow` es SOLO INFORMATIVO (§4, PC-33): liberar por adelantado exigiría escribir filas en `shadow` (contra PC-13). `release`/`revoke` (SKU y pieza) y
+   * `simulate` ⇒ 409 `COST_FLOOR_NOT_BLOCKED` con `details.reason='shadow'`, sin escribir nada. Se lee ANTES de cualquier otra validación de negocio.
+   */
+  private async assertNotShadow(): Promise<void> {
+    if ((await this.floor.mode()) === 'shadow') throw BusinessException.conflict('COST_FLOOR_NOT_BLOCKED', 'The cost floor is in shadow mode', { reason: 'shadow' });
   }
 
   private assertSkuKey(skuKey: string): void {

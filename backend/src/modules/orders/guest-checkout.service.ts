@@ -706,7 +706,7 @@ export class GuestCheckoutService {
         // orden) y el vencimiento. La diferencia de esta ruta es el `null`: NO se escribe titularidad,
         // la pieza sigue siendo de la plataforma durante todo el ciclo — invariante §4-G.0-1.
         if (applied) await applied.reserve({ orderId: order.id });
-        await this.orders.reserveItems(tx, items, null, { orderId: order.id, reservedUntil });
+        await this.orders.reserveItems(tx, items, null, { orderId: order.id, reservedUntil }, new Map(lines.map((l) => [l.inventoryItemId, l.unitPriceCents])));
         if (part) {
           // 💰 §AC.19.4 pasos 4–5: renglones congelados y el apartado ÚNICO por accesorio (Σ sueltos + Σ componentes),
           // `accessoryId` ascendente, condición en el `UPDATE`. 0 filas ⇒ 409 y se deshace TODO, piezas incluidas.

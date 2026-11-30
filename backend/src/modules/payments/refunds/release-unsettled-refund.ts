@@ -57,7 +57,7 @@ export async function releaseReservedOfUnsettledRefund(
       data: releaseReservationData,
     });
     if (r.count !== 1) continue;
-    notifyStockChange([id]); // §PISO-COSTO F1 (§3): reembolso sin liquidar devuelve la pieza
+    await notifyStockChange([id], tx); // §PISO-COSTO F1 (§3, SC-2): reembolso sin liquidar devuelve la pieza
     const before = await tx.inventoryItem.findUniqueOrThrow({ where: { id }, select: { locationId: true } });
     await tx.inventoryMovement.create({
       data: {

@@ -9495,7 +9495,7 @@ export class BuylistService implements OnModuleInit {
           });
           throw new ConvertCasMiss(fresh);
         }
-        notifyStockChange([inv.id]); // §PISO-COSTO F1 (§3): la pieza convertida entra a las existencias de su SKU
+        await notifyStockChange([inv.id], tx); // §PISO-COSTO F1 (§3, SC-2): la pieza convertida entra a las existencias de su SKU
         return inv;
       });
       // ⚠️ **POST-COMMIT.** La conversión ya está escrita: el disparo no puede deshacerla ni

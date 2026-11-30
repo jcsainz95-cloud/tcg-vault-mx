@@ -58,6 +58,7 @@ import {
   revertM110,
   revertM112,
   revertM114,
+  revertCostFloor,
   revertM118,
   revertPromoLink,
   cloneSchema,
@@ -486,6 +487,29 @@ async function seedDyn(e: Env): Promise<void> {
   });
   await e.db.gradedEstimateCardScan.create({ data: { cardId: card.id, lastScannedAt: new Date('2026-10-30T11:00:00Z'), lastOutcome: 'written', lastSetScanId: scan.id } });
 }
+
+describe('💰 §PISO-COSTO · Limpieza PDB de CostFloorSku y CostFloorPiece (G-8: clasificadas como borrar)', () => {
+  it('ambas con n > 0 antes del commit ⇒ 0 filas después (CostFloorPiece no tiene FK a la pieza: borrado explícito)', async () => {
+    const e = await fresh();
+    const item = await e.db.inventoryItem.findFirstOrThrow({ select: { id: true } });
+    const now = new Date();
+    await e.db.costFloorSku.create({
+      data: {
+        skuKey: 'lz-cf|raw|normal|en|', status: 'blocked', avgCostNetCents: 9000, minCostCents: 9000, maxCostCents: 9000, marketPriceCents: 8000, marketNetCents: 6500,
+        estLossPerPieceCents: 2500, piecesCount: 1, blockedSince: now, evaluatedAt: now, lastStockAt: now,
+      },
+    });
+    await e.db.costFloorPiece.create({
+      data: { pieceId: item.id, skuKey: 'lz-cf|raw|normal|en|', source: 'piece', ownPriceCents: 3000, avgCostNetCents: 9000, netCents: 2000, lossCents: 7000, status: 'held', evaluatedAt: now },
+    });
+    const before = await snapshot(admin, e.schema);
+    for (const t of ['CostFloorSku', 'CostFloorPiece']) expect({ t, n: before.tables[t].n > 0 }).toEqual({ t, n: true });
+    const r = commit(e);
+    const after = await snapshot(admin, e.schema);
+    for (const t of ['CostFloorSku', 'CostFloorPiece']) expect({ t, n: after.tables[t].n }).toEqual({ t, n: 0 });
+    expect(r.stdout).toMatch(/13 CostFloorPiece/);
+  });
+});
 
 describe('💰 §DYN.1 v1.114.5 · Limpieza PDB de M-93/M-94 (G-8, G-7, G-11)', () => {
   it('DYN_EMPTIED ⇒ 0 filas; DYN_KEPT ⇒ contenido IDÉNTICO (las seis sembradas con n > 0 antes del commit)', async () => {
@@ -1237,6 +1261,7 @@ describe('💰 §14.13 v2.2 · accesorios (M-73) y lista de deseos (M-74)', () =
     // en su G-8. Ambos gemelos se revierten a esa era (M-75/M-76 fuera) para comparar como iguales.
     const a = await fresh({ m73: false, m74: false, m75: false });
     // v1.114.5⟨portada⟩: M-94 y luego M-93 (orden inverso de despliegue) — el B congelado no conoce sus seis tablas.
+    revertCostFloor(a.schema); // §PISO-COSTO: el B congelado no conoce `CostFloorSku` ni `CostFloorPiece` (G-8 abortaría).
     revertBuylistEsF1(a.schema); // §BUYLIST-ES F1: antes que M-95 (sus columnas dependen de `CardLanguage`) y que todo lo demás (orden inverso de despliegue).
     revertM118(a.schema); // §FICHA-CLIENTE: el B congelado no conoce `CustomerNote` (G-8 abortaría).
     revertM114(a.schema); // §PROV-F4: el B congelado no conoce `SupplySuggestion` (G-8 abortaría).
@@ -1263,6 +1288,7 @@ describe('💰 §14.13 v2.2 · accesorios (M-73) y lista de deseos (M-74)', () =
     n += 1;
     const twin = `${RUN}_${n}`;
     migrateSchema(twin);
+    revertCostFloor(twin); // §PISO-COSTO (ídem).
     revertBuylistEsF1(twin); // §BUYLIST-ES F1 (ídem).
     revertM118(twin); // §FICHA-CLIENTE (ídem).
     revertM114(twin); // §PROV-F4 (ídem).

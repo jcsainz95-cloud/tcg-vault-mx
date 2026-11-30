@@ -954,9 +954,11 @@ export class OrdersService {
     items: PricedAs[],
     ownership: ReservationOwnership,
     reservation: { orderId: string; reservedUntil: Date },
+    /** §PISO-COSTO SC-1: el precio COTIZADO de cada línea (`pieceId → unitPriceCents`) que se va a congelar; la reserva lo compara con el mínimo vigente. */
+    quotedCents?: ReadonlyMap<string, number>,
   ): Promise<void> {
-    // ⭐ §PISO-COSTO F1 (§5 «Reserva (carrera)», PC-6d): candado COMPARTIDO del SKU + estado releído DENTRO de esta transacción.
-    await this.costFloor?.assertReservable(tx, items);
+    // ⭐ §PISO-COSTO F1 (§5 «Reserva (carrera)», PC-6d, SC-1, SC-2): candado COMPARTIDO del SKU + `decide` recalculado DENTRO de esta transacción.
+    await this.costFloor?.assertReservable(tx, items, quotedCents);
     for (const item of items) {
       const reserved = await tx.inventoryItem.updateMany({
         where: {
@@ -980,7 +982,7 @@ export class OrdersService {
         // Otro checkout ya reservó/vendió esta pieza (o cambió de estado/titularidad, o de lo preciado: PT-IDS-1).
         throw BusinessException.conflict('ITEM_UNAVAILABLE', `Item ${item.folio} unavailable`);
       }
-      notifyStockChange([item.id]); // §PISO-COSTO F1 (§3): la pieza reservada sale de las existencias de su SKU
+      await notifyStockChange([item.id], tx); // §PISO-COSTO F1 (§3, SC-2): la pieza reservada sale de las existencias de su SKU (aviso durable en esta tx)
     }
   }
 
@@ -1006,7 +1008,7 @@ export class OrdersService {
           where: { id: { in: itemIds }, ...reservationGuard(orderId) },
           data: releaseReservationData,
         });
-        notifyStockChange(itemIds); // §PISO-COSTO F1 (§3): la compensación devuelve las piezas a las existencias
+        await notifyStockChange(itemIds, tx); // §PISO-COSTO F1 (§3, SC-2): la compensación devuelve las piezas a las existencias
         // 💰 v1.86⟨accesorios⟩ (§AC.6 (2)): los apartados de accesorio de la orden, en la MISMA tx (candado AC-B37).
         await releaseAccessoryReservations(tx, orderId);
       })
@@ -1194,7 +1196,7 @@ export class OrdersService {
       },
       data: releaseReservationData,
     });
-    notifyStockChange(order.items.map((i) => i.inventoryItemId)); // §PISO-COSTO F1 (§3)
+    await notifyStockChange(order.items.map((i) => i.inventoryItemId), tx); // §PISO-COSTO F1 (§3, SC-2)
     // 💰 v1.86⟨accesorios⟩ (§AC.4 reuso, §AC.6 (2)): la sustitución suelta también los apartados de accesorio.
     await releaseAccessoryReservations(tx, order.id);
   }
@@ -1348,7 +1350,7 @@ export class OrdersService {
           where: { id: { in: itemIds }, ...reservationGuard(orderId) },
           data: releaseReservationData,
         });
-        if (count > 0) notifyStockChange(itemIds); // §PISO-COSTO F1 (§3): la reserva vencida vuelve a las existencias
+        if (count > 0) await notifyStockChange(itemIds, tx); // §PISO-COSTO F1 (§3, SC-2): la reserva vencida vuelve a las existencias
         // 💰 v1.86⟨accesorios⟩ (§AC.6 (2)/(3)): mismo cuerpo de soltar, misma tx. Cuenta como liberado.
         const acc = order.status === 'pending' ? await releaseAccessoryReservations(tx, orderId) : { lines: 0 };
         return count + acc.lines;
@@ -1739,6 +1741,7 @@ export class OrdersService {
         items,
         { ownerType: 'customer', ownerUserId: userId, ownershipStatus: 'pending' },
         { orderId: created.id, reservedUntil },
+        new Map(orderItemsData.map((l) => [l.inventoryItemId, l.unitPriceCents])),
       );
       return {
         kind: 'created',

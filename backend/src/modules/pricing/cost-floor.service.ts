@@ -26,6 +26,7 @@ import {
   skuKeyOfItem,
   CostFloorHeldException,
   ownerPieceVerdict,
+  pieceMinOf,
 } from './cost-floor';
 import { SaleDecisionService } from './sale-decision.service';
 import { ownPieceDisplayCents } from '../../common/money';
@@ -89,8 +90,8 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
   }
 
   /** Los diales del freno + los de `N(P)`, UNA lectura. Un valor inválido cae al default (falla cerrado a `shadow`). */
-  async config(): Promise<CostFloorConfig> {
-    const raw = await this.settings.getRawMany(CONFIG_KEYS);
+  async config(db: Pick<Prisma.TransactionClient, 'configSetting'> = this.prisma): Promise<CostFloorConfig> {
+    const raw = await this.settings.getRawMany(CONFIG_KEYS, db);
     const num = (k: SettingKeyType): number => {
       const v = Number(raw.has(k) ? raw.get(k) : SETTING_DEFAULTS[k]);
       return Number.isFinite(v) ? v : Number(SETTING_DEFAULTS[k]);
@@ -142,12 +143,17 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
   }
 
   /**
-   * ⭐ §PISO-COSTO F1 (§5 «Reserva (carrera)», PC-6d) — con el freno en `on`, la reserva toma el candado COMPARTIDO del SKU y relee su estado
-   * DENTRO de la transacción: si una transición a `blocked` ganó la carrera, la pieza (preciada antes, fuera de la tx) NO se reserva
-   * (`409 ITEM_UNAVAILABLE`). Las piezas de precio del dueño (`listPriceCents`) están exentas, como en `applyCostFloor`. Con `off`/`shadow`
-   * no toma ningún candado. El modo se lee por `tx` (no abre una 2.ª conexión: v1.68.1).
+   * ⭐ §PISO-COSTO F1 (§5 «Reserva (carrera)», PC-6d, PC-34 SC-1, PC-35 SC-2) — con el freno en `on`, la reserva toma el candado COMPARTIDO del SKU y
+   * RECALCULA `decide` DENTRO de la transacción (estado releído bajo el candado):
+   *  - SKU `blocked` / pieza con precio del dueño bajo costo ⇒ no se reserva (`409 ITEM_UNAVAILABLE`).
+   *  - SC-1: el precio COTIZADO (`quoted`, el de la línea que se va a congelar) `<` el mínimo vigente (SKU `released` o pieza liberada; p. ej. el dueño lo
+   *    subió entre cotizar y reservar) ⇒ 0 filas: el cliente recotiza (la línea sale en `unavailableItems`). Cotizado ≥ mínimo ⇒ se congela el cotizado
+   *    (si el mercado bajó, no se re-precia: lo cotizado ya cumple el mínimo).
+   *  - SC-2: un SKU SIN fila con `C ≥ umbral` se evalúa EN LÍNEA con `evaluateCostFloor` (la misma transición) sobre el precio cotizado como `Pm`: si la
+   *    transición lo bloquearía (el costo subió y el worker aún no corre), no se reserva. La fila la escribe el worker (aviso durable, `drainQueued`).
+   * Con `off`/`shadow` no toma ningún candado. Todo se lee por `tx` (no abre una 2.ª conexión: v1.68.1, B3).
    */
-  async assertReservable(tx: Prisma.TransactionClient, items: readonly { id: string }[]): Promise<void> {
+  async assertReservable(tx: Prisma.TransactionClient, items: readonly { id: string }[], quoted?: ReadonlyMap<string, number>): Promise<void> {
     const raw = await this.settings.getRawMany([SettingKey.COST_FLOOR_MODE], tx);
     const m = raw.has(SettingKey.COST_FLOOR_MODE) ? raw.get(SettingKey.COST_FLOOR_MODE) : SETTING_DEFAULTS[SettingKey.COST_FLOOR_MODE];
     if (m !== 'on' || items.length === 0) return;
@@ -165,25 +171,34 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     if (keys.length === 0) return;
     const ids = [...keyOfItem.keys()];
     const [skuRows, pieceRows, priceRows, cfg, dials] = await Promise.all([
-      tx.costFloorSku.findMany({ where: { skuKey: { in: keys }, status: 'blocked' }, select: { skuKey: true } }),
-      tx.costFloorPiece.findMany({ where: { pieceId: { in: ids } }, select: { pieceId: true, status: true, ownPriceCents: true } }),
+      tx.costFloorSku.findMany({ where: { skuKey: { in: keys } }, select: { skuKey: true, status: true, minPriceCents: true } }),
+      tx.costFloorPiece.findMany({ where: { pieceId: { in: ids } }, select: { pieceId: true, status: true, ownPriceCents: true, releasedPriceCents: true } }),
       tx.listingPrice.findMany({ where: { inventoryItemId: { in: ids } }, select: { inventoryItemId: true, priceBasis: true, fixedDisplayCents: true } }),
-      this.config(),
+      this.config(tx),
       this.settings.getIvaDials(tx),
     ]);
-    const blocked = new Set(skuRows.map((r) => r.skuKey));
+    const skuOf = new Map(skuRows.map((r) => [r.skuKey, r]));
     const pieceRow = new Map(pieceRows.map((r) => [r.pieceId, r]));
     const basisOf = new Map(priceRows.map((r) => [r.inventoryItemId, r]));
-    const costs = new Map<string, number | null>();
-    const costOf = async (k: string): Promise<number | null> => {
-      if (!costs.has(k)) costs.set(k, (await this.statsFor([k], tx)).get(k)?.avgCostNetCents ?? null);
-      return costs.get(k)!;
+    const stats = new Map<string, SkuCostStats>();
+    const statsOf = async (k: string): Promise<SkuCostStats | null> => {
+      if (!stats.has(k)) {
+        const st = (await this.statsFor([k], tx)).get(k);
+        if (st) stats.set(k, st);
+      }
+      return stats.get(k) ?? null;
+    };
+    const held = (k: string, folio: string, why: string, id: string): never => {
+      this.logger.warn(`reserva rechazada: pieza ${id} ${why} (cost_floor_held, ${k})`);
+      throw new CostFloorHeldException(k, folio);
     };
     for (const p of pieces) {
       const k = keyOfItem.get(p.id);
       if (k == null) continue;
       const cache = pieceRow.get(p.id);
       const rowBasis = basisOf.get(p.id);
+      const sku = skuOf.get(k);
+      const q = quoted?.get(p.id);
       // Precio del dueño (2026-11-30): `piece` ⇒ se recalcula AQUÍ bajo el candado con su `Po` vigente (PC-26c); override/bounty ⇒ el caché que escribe
       // la evaluación en línea bajo el mismo candado; con su `Po` por la fila de precio de la pieza (la reserva congela ese precio).
       let owner = false;
@@ -194,22 +209,33 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
       } else if (rowBasis != null && (rowBasis.priceBasis === 'bounty' || (rowBasis.priceBasis === 'override' && rowBasis.fixedDisplayCents == null))) {
         owner = true;
       }
-      if (cache?.status === 'released' && (po == null || po === cache.ownPriceCents)) continue; // liberada vigente
+      if (cache?.status === 'released' && (po == null || po === cache.ownPriceCents)) {
+        // Liberada vigente: vende a `max(Pm, mínimo vigente)`; un cotizado por debajo del mínimo (lo subieron entre cotizar y reservar) no se congela.
+        const min = pieceMinOf(sku ? { status: sku.status as CostFloorStatusT, minPriceCents: sku.minPriceCents } : undefined, cache.releasedPriceCents);
+        if (q != null && min != null && q < min) held(k, p.folio, `cotizada a ${q} bajo el mínimo vigente ${min}`, p.id);
+        continue;
+      }
       if (owner) {
         let loss = cache?.status === 'held' && (po == null || po === cache.ownPriceCents);
         if (po != null) {
-          const v = ownerPieceVerdict(po, await costOf(k), cfg);
+          const v = ownerPieceVerdict(po, (await statsOf(k))?.avgCostNetCents ?? null, cfg);
           loss = v != null && v.held;
         }
-        if (loss) {
-          this.logger.warn(`reserva rechazada: pieza ${p.id} con precio del dueño bajo costo (cost_floor_held, ${k})`);
-          throw new CostFloorHeldException(k, p.folio);
-        }
+        if (loss) held(k, p.folio, 'con precio del dueño bajo costo', p.id);
         continue;
       }
-      if (blocked.has(k)) {
-        this.logger.warn(`reserva rechazada: pieza ${p.id} en SKU frenado (cost_floor_held, ${k})`);
-        throw new CostFloorHeldException(k, p.folio);
+      if (sku?.status === 'blocked') held(k, p.folio, 'en SKU frenado', p.id);
+      if (sku?.status === 'released') {
+        if (q != null && sku.minPriceCents != null && q < sku.minPriceCents) held(k, p.folio, `cotizada a ${q} bajo el mínimo vigente ${sku.minPriceCents}`, p.id);
+        continue;
+      }
+      // SC-2: SKU sin fila. El costo pudo subir y el worker aún no escribe la fila: se evalúa EN LÍNEA con la misma transición, usando lo cotizado como `Pm`.
+      if (!sku && q != null) {
+        const st = await statsOf(k);
+        if (st && st.avgCostNetCents != null) {
+          const r = evaluateCostFloor({ stats: st, marketPriceCents: q, cfg, existing: null, now: new Date() });
+          if (r.action === 'upsert') held(k, p.folio, `sin fila pero la transición la frenaría (cotizada a ${q}, C ${st.avgCostNetCents})`, p.id);
+        }
       }
     }
   }

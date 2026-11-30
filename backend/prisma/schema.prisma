@@ -4115,6 +4115,8 @@ enum ListingPriceRunStatus {
   running
   ok
   failed
+  // §PISO-COSTO SC-2 (PC-35): aviso DURABLE de `cost_change`, escrito en la MISMA transacción que el cambio de existencias o de costo. Lo reclama el worker.
+  queued
 }
 
 // UNA fila por pieza de plataforma vendible (`status ∈ {listed, in_stock}`). La escribe SOLO `ListingPriceService` (el
@@ -4155,6 +4157,8 @@ model ListingPriceRun {
   finishedAt     DateTime?
   error          String?
   prices         ListingPrice[]
+  // §PISO-COSTO SC-2: las piezas cuyo cambio de existencias/costo motivó este aviso (`status = queued`); el worker expande a los SKU afectados.
+  scopeItemIds   String[]               @default([])
 
   @@index([trigger, businessDate, status])
 }

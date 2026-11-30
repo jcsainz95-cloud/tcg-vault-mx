@@ -381,6 +381,23 @@ COMMIT;
     'revertPromoLink',
   );
 }
+/**
+ * T-AC3 — quita §PISO-COSTO (`CostFloorSku`, `CostFloorPiece` y sus dos enums) para el B congelado, que no clasifica esas tablas (G-8 abortaría).
+ * Va ANTES que todo lo demás (orden inverso de despliegue). `ListingPriceStatus.held` y el CHECK ampliado quedan (Postgres no quita valores de
+ * un enum; el B congelado no mira ni el enum ni el CHECK).
+ */
+export function revertCostFloor(schema: string): void {
+  psqlOk(
+    schema,
+    `BEGIN;
+DROP TABLE IF EXISTS "CostFloorPiece", "CostFloorSku";
+DROP TYPE IF EXISTS "CostFloorPieceStatus", "CostFloorPieceSource", "CostFloorStatus";
+DELETE FROM "_prisma_migrations" WHERE migration_name IN ('20261217100000_cost_floor_piece', '20261216100100_cost_floor_sku');
+COMMIT;
+`,
+    'revertCostFloor',
+  );
+}
 /** T-AC3 — quita §BUYLIST-ES F1 (columnas de idioma de `SellRequestItem` + 3 diales). Va ANTES que M-95b: esas columnas dependen del tipo `CardLanguage` que la reversa de M-95b borra. */
 export function revertBuylistEsF1(schema: string): void {
   // M7: la migración se restauró a su contenido ENTREGADO (checksum intacto), así que su cabecera ya no trae «-- Reversa (…)»:
