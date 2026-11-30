@@ -76,6 +76,19 @@ describe('marca y confirmación', () => {
   });
 });
 
+describe('pending_authorization', () => {
+  it('cotizada con oferta pending_authorization admite marcar y quitar; cotizada sin ella no', () => {
+    const { unmount } = renderWithProviders(<InPersonControl req={req({ status: 'cotizada', offerState: 'pending_authorization' })} />, 'es');
+    expect(screen.getByTestId('in-person-toggle-sr-9')).toBeInTheDocument();
+    unmount();
+    const u2 = renderWithProviders(<InPersonControl req={req({ status: 'cotizada', offerState: 'pending_authorization', deliveryMode: 'in_person' })} />, 'es');
+    expect(screen.getByTestId('in-person-toggle-sr-9')).toBeInTheDocument();
+    u2.unmount();
+    renderWithProviders(<InPersonControl req={req({ status: 'cotizada', offerState: null })} />, 'es');
+    expect(screen.queryByTestId('in-person-toggle-sr-9')).toBeNull();
+  });
+});
+
 describe('marca visible, barra y recepción', () => {
   it('«En persona» se pinta solo con deliveryMode in_person (es y en)', () => {
     const { unmount } = renderWithProviders(<InPersonTag deliveryMode="in_person" />, 'en');

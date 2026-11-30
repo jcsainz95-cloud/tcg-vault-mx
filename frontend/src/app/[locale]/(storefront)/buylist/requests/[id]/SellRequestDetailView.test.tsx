@@ -125,6 +125,22 @@ describe('Portal del vendedor — LA OFERTA (§23.5)', () => {
     expect(screen.getByText(/La cifra que se te deposita es MX\$840\.00/)).toBeInTheDocument();
   });
 
+  it('entrega en persona: sin línea de envío ni texto de guía; el neto del servidor tal cual', async () => {
+    asSeller();
+    const d = detail();
+    vi.spyOn(api, 'getSellRequest').mockResolvedValue({
+      ...d,
+      deliveryMode: 'in_person',
+      offer: d.offer ? { ...d.offer, shippingFeeCents: 0, netCents: d.offer.grossCents } : d.offer,
+    } as SellRequestDetailDTO);
+    renderWithProviders(<SellRequestDetailView sellRequestId="sr-1" />);
+
+    const amounts = await screen.findByTestId('offer-amounts');
+    expect(within(amounts).queryByText(/Envío que ponemos/)).toBeNull();
+    expect(screen.queryByText(/tarifa fija/)).toBeNull();
+    expect(screen.getByTestId('offer-net')).toHaveTextContent('MX$1,020.00');
+  });
+
   it('la condición NM va pegada al monto de CADA línea comprada, verbatim del servidor', async () => {
     asSeller();
     vi.spyOn(api, 'getSellRequest').mockResolvedValue(detail());

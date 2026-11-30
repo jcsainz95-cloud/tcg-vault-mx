@@ -374,7 +374,7 @@ function Detail({
           </div>
 
           <div className="mt-8 max-w-[420px]">
-            <OfferAmounts offer={offer} boughtCount={buyCount} />
+            <OfferAmounts offer={offer} boughtCount={buyCount} deliveryMode={data.deliveryMode} />
           </div>
 
           {/* Plazo con fecha y hora explícitas, YA RESUELTO por el servidor (criterio 154). Sin

@@ -17,6 +17,11 @@ import { useErrorMessage } from '@/components/ui/QueryState';
 /** Estados en los que el dueño puede marcar o quitar la marca (contrato PERSONA §1.2); el servidor manda con su 409. */
 const MARKABLE = new Set(['ofertada', 'aceptada']);
 
+/** `cotizada` con oferta `pending_authorization` también admite marcar y quitar (contrato PERSONA §1.2 / criterio 10). */
+function canMark(r: AdminBuylistDTO): boolean {
+  return MARKABLE.has(r.status) || (r.status === 'cotizada' && r.offerState === 'pending_authorization');
+}
+
 /** §BUYLIST-PERSONA — «En persona» en versalita mono; ⇔ `deliveryMode === 'in_person'` (lo dice el servidor). */
 export function InPersonTag({ deliveryMode, className }: { deliveryMode?: string | null; className?: string }) {
   const t = useTranslations('admin.m5.persona');
@@ -64,7 +69,7 @@ export function InPersonControl({ req, onDone }: { req: AdminBuylistDTO; onDone?
     },
   });
 
-  if (!MARKABLE.has(req.status) || (!inPerson && !!req.sellerShippedDeclaredAt)) return null;
+  if (!canMark(req) || (!inPerson && !!req.sellerShippedDeclaredAt)) return null;
   const gross = req.offerNet?.grossCents ?? req.payout?.grossCents;
 
   function close() {

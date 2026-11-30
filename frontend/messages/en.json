@@ -6843,7 +6843,7 @@
           "buylistVariantPositionCap": "At this quantity, the desk suggests “don't buy” for cards without a bounty. It never blocks.",
           "buylistGuideCloseCalendarDays": "Calendar days since the seller accepted (or since their label was cancelled to replace it). If it still has no label by then, it closes on its own and they get the “not continuing” email. It doesn't count against them.",
           "buylistGuideWarnDaysBeforeClose": "How many calendar days before closing the request is flagged and you get an email. 0 = no alert. If you set as many days as the closing or more, the alert goes out the day after accepting.",
-          "buylistPersonaDeadlineDays": "Calendar days the seller has, from accepting, to bring the cards to the store. Only the owner can change it."
+          "buylistPersonaDeadlineDays": "Calendar days the seller has to bring the cards to the store, counted from the later of their acceptance and you marking in-person delivery. Changing the deadline also applies to in-person requests that are still open. Only the owner can change it."
         },
         "rule": {
           "buylistOfferIssueDeadlineBusinessDays": "Whole number, 1 or more.",

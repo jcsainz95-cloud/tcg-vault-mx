@@ -6843,7 +6843,7 @@
           "buylistVariantPositionCap": "Con esta cantidad, la mesa sugiere «no comprar» en cartas sin bounty. Nunca bloquea.",
           "buylistGuideCloseCalendarDays": "Días naturales desde que el vendedor aceptó (o desde que se canceló su guía para cambiarla). Si para entonces no tiene guía, se cierra sola y le llega el correo de «no continuamos». No cuenta en su contra.",
           "buylistGuideWarnDaysBeforeClose": "Cuántos días naturales antes del cierre se marca la solicitud y te llega un correo. 0 = sin aviso. Si pones tantos días como el cierre o más, el aviso sale al día siguiente de aceptar.",
-          "buylistPersonaDeadlineDays": "Días naturales que tiene el vendedor, desde que acepta, para llegar con sus cartas a la tienda. Solo lo cambia el dueño."
+          "buylistPersonaDeadlineDays": "Días naturales que tiene el vendedor para llegar con sus cartas a la tienda, contados desde lo último entre que acepta y que marcas la entrega en persona. Cambiar el plazo aplica también a las solicitudes en persona aún abiertas. Solo lo cambia el dueño."
         },
         "rule": {
           "buylistOfferIssueDeadlineBusinessDays": "Número entero, 1 o más.",
