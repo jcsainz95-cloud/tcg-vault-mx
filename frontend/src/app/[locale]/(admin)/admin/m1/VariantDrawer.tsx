@@ -1,5 +1,6 @@
 'use client';
 
+import { CostFloorChip } from '@/components/inventory-cost-floor-chip';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
@@ -714,6 +715,7 @@ function PiecesSection({
                       </button>
                     )}
                     <StatusBadge domain="inventory" value={piece.status} />
+                    <CostFloorChip costFloor={piece.costFloor} />
                     {/* §IDS-UX.3: Idioma (EN gris / «Español») y Liga (insignia + tipo exacto, o —); solo raw. */}
                     {piece.productType === 'raw' && <PieceVersion version={piece.version} finishLabel={piece.version?.stamp && piece.finish && piece.finish !== slotFinish ? PIECE_FINISH_LABEL[piece.finish] : null} />}
                     {sealedPieceLinkOf(piece) === 'linked' ? (

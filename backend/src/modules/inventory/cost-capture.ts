@@ -4,6 +4,8 @@
  * leen ESTE predicado; dos definiciones de «sin costo» es como una pieza sale de la lista pero sigue contando como hueco.
  */
 import { Prisma } from '@prisma/client';
+import { BusinessException } from '../../common/business.exception';
+import { taxBaseCentsOf } from '../../common/money';
 
 /**
  * Pieza de PLATAFORMA en existencia (`in_stock | listed`), raw (v1: graded y sellado fuera), con costo DESCONOCIDO:
@@ -90,4 +92,28 @@ export function skuCostStats(pieces: readonly CostPiece[]): SkuCostStats {
     max = max == null ? net : Math.max(max, net);
   }
   return { avgCostNetCents: n === 0 ? null : Math.round(sum / n), minCostCents: min, maxCostCents: max, piecesCount: n, zeroCostPieces: zero };
+}
+
+/**
+ * ⭐ §PISO-COSTO F0b (CB-1b) — el IVA acreditable de un costo capturado: el MISMO cálculo en el alta y en `PATCH …/cost` (una función, una
+ * prueba). Aportación ⇒ 0 (el costo ya es neto). Si no, el crédito que tecleó el operador o `bruto − taxBase(bruto)` con el `iva_pct` vigente.
+ *  - `ivaCents < 0` o `ivaCents > costCents` ⇒ 422 `VALIDATION_ERROR` SIEMPRE (un crédito mayor que lo pagado no existe).
+ *  - `costCents > 0` con `ivaCents == costCents` (neto 0) y sin `explicitZero` ⇒ 422 `COST_NET_ZERO`: la pieza saldría de «Piezas sin costo» sin
+ *    entrar al promedio por accidente. Con `explicitZero:true` se acepta como regalo.
+ */
+export function costIvaCentsOf(a: {
+  costCents: number;
+  ivaCents?: number | null;
+  acquisitionType: string;
+  ivaRatePct: number;
+  explicitZero?: boolean;
+}): number {
+  const iva = a.acquisitionType === 'aportacion_en_especie' ? 0 : (a.ivaCents ?? a.costCents - taxBaseCentsOf(a.costCents, a.ivaRatePct));
+  if (iva < 0 || iva > a.costCents) {
+    throw BusinessException.validation('VALIDATION_ERROR', 'ivaCents must be between 0 and costCents', { field: 'ivaCents' });
+  }
+  if (a.costCents > 0 && iva === a.costCents && a.explicitZero !== true) {
+    throw BusinessException.validation('COST_NET_ZERO', 'The IVA credit equals the cost (net cost 0); confirm it as a gift with explicitZero:true', { field: 'ivaCents' });
+  }
+  return iva;
 }

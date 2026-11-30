@@ -1,11 +1,13 @@
 import { PromoCollectionLinkService } from '../catalog/promo-collection-link.service';
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { customerEmailOrBlank } from '../../common/customer-email';
 import { CardProductKind, Finish, InventoryStatus, Prisma, ProductType, StampType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
 import { PricingService } from '../pricing/pricing.service';
 import { ListingPriceService } from '../pricing/listing-price.service';
+import { CostFloorService } from '../pricing/cost-floor.service';
+import { buildCostViews, VariantCostViewDTO } from './master-set-cost-view';
 import { SettingsService } from '../settings/settings.service';
 import { parseEnumFilter } from '../../common/enum-filter';
 // H-1 (§4.36.6): «presente ⇔ > 0» en UN solo predicado compartido — prohibido repetirlo a mano.
@@ -93,6 +95,8 @@ export type MasterSetQueryScope = { kind: 'platform' } | { kind: 'user_vault'; u
 export interface MasterSetViewOptions {
   includeOwnerEmail?: boolean;
   includeBuyable?: boolean;
+  /** §COSTO-EN-MASTERSET: el solicitante es `super_admin` (el scope `platform` lo comprueba el servicio). */
+  includeCostView?: boolean;
 }
 
 export interface VaultOwnerRefDTO {
@@ -131,6 +135,11 @@ export interface MasterSetVariantDTO {
   // getVariantOverridesBatch; sin N+1). `null` = no resoluble (money-safe, nunca 0 inventado).
   pricing?: VariantPricingDTO;
   buyable?: { inventoryItemId: string; salePriceCents: number } | null;
+  /**
+   * §COSTO-EN-MASTERSET (API_CONTRACT_MOTOR_PRECIO §MS): costo, precio de venta y margen por SKU de la variante. SOLO scope `platform` Y rol
+   * `super_admin`; en cualquier otro caso la CLAVE NO EXISTE.
+   */
+  costView?: VariantCostViewDTO;
 }
 
 export interface MasterSetSummaryDTO {
@@ -372,6 +381,8 @@ export class MasterSetService implements OnModuleInit {
     // ⭐ §PISO-COSTO F0: la puerta única de precio de venta (`salesFor`) y los diales de IVA/comisión.
     private readonly listingPrices: ListingPriceService,
     private readonly settings: SettingsService,
+    // §COSTO-EN-MASTERSET: diales y costos del freno (`costView`, solo super_admin + platform).
+    @Optional() private readonly costFloor?: CostFloorService,
   ) {}
 
   /**
@@ -971,6 +982,17 @@ export class MasterSetService implements OnModuleInit {
         cell.variants = cell.variants.map((v) =>
           v.covered ? v : { ...v, buyable: buyables.get(`${cell.cardId}|${v.finish}`) ?? null },
         );
+      }
+    }
+
+    // §COSTO-EN-MASTERSET: costo/precio/margen por variante — solo scope `platform` Y `super_admin`; solo lectura, en lote (sin N+1).
+    if (opts.includeCostView === true && scope.kind === 'platform' && this.costFloor) {
+      const views = await buildCostViews(
+        { prisma: this.prisma, pricing: this.pricing, listingPrices: this.listingPrices, settings: this.settings, costFloor: this.costFloor },
+        cells.flatMap((cell) => cell.variants.map((v) => ({ cardId: cell.cardId, finish: v.finish }))),
+      );
+      for (const cell of cells) {
+        cell.variants = cell.variants.map((v) => ({ ...v, costView: views.get(`${cell.cardId}|${v.finish}`) ?? { skus: [], worstMarginBps: null } }));
       }
     }
 

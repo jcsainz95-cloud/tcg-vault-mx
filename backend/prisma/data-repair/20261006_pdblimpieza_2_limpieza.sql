@@ -127,7 +127,9 @@ SELECT to_regclass(format('%I', 'Accessory')) IS NOT NULL AS lz_m73,
        -- §DEMANDA (m112, G-8): ¿tiene tu base la demanda sin stock (`SearchDemandSeen`, `DemandTermMatch`, `SearchDemandDaily`)? Mismo patrón condicional.
        to_regclass(format('%I', 'SearchDemandSeen')) IS NOT NULL AS lz_m112,
        -- §PROV-F4 (m114, G-8): ¿tiene tu base las solicitudes sugeridas (`SupplySuggestion`)? Mismo patrón condicional.
-       to_regclass(format('%I', 'SupplySuggestion')) IS NOT NULL AS lz_m114 \gset
+       to_regclass(format('%I', 'SupplySuggestion')) IS NOT NULL AS lz_m114,
+       -- §PISO-COSTO (m-cost-floor, G-8): ¿tiene tu base el freno por costo (`CostFloorSku`, `CostFloorPiece`)? Mismo patrón condicional.
+       to_regclass(format('%I', 'CostFloorSku')) IS NOT NULL AS lz_cf \gset
 
 -- C-4: REPEATABLE READ = una sola FOTO de la base para toda la transacción. Un alta de usuario o de precio que entre
 -- MIENTRAS esto corre no cambia los conteos «antes/después» (sin G-5 falso). La foto se toma en la primera consulta,
@@ -171,6 +173,11 @@ LOCK TABLE "SearchDemandSeen", "DemandTermMatch" IN SHARE ROW EXCLUSIVE MODE;
 -- §PROV-F4 (m114): el job `supply-suggest` (diario) escribe `SupplySuggestion` en vivo ⇒ mismo candado.
 \if :lz_m114
 LOCK TABLE "SupplySuggestion" IN SHARE ROW EXCLUSIVE MODE;
+\endif
+
+-- §PISO-COSTO: el job de precios y el checkout escriben `CostFloorSku`/`CostFloorPiece` en vivo (modo `on`) ⇒ mismo candado.
+\if :lz_cf
+LOCK TABLE "CostFloorSku", "CostFloorPiece" IN SHARE ROW EXCLUSIVE MODE;
 \endif
 -- v1.102⟨mkt-fase2⟩ (M-86): la cola de medición y su contexto los escriben el webhook de pago y el drenador en vivo.
 \if :lz_m86
@@ -276,6 +283,11 @@ SELECT t, 'borrar' FROM unnest(ARRAY[
   -- §PROV-F4 (m114, G-8): `SupplySuggestion` = sugeridas DERIVADAS de los decks y la rotación (el job `supply-suggest` las regenera solo cada
   -- día; sus `requestId` apuntan a solicitudes que esta limpieza borra) ⇒ TRANSACCIONAL/derivado ⇒ borrar. (`SupplySettings` se conserva.)
   'SupplySuggestion',
+  -- §PISO-COSTO (G-8; clasificación de backend a ratificar por el arquitecto): `CostFloorSku` (SKU frenado/liberado por costo) y
+  -- `CostFloorPiece` (pieza con precio del dueño frenada/liberada) = DERIVADO de las piezas y sus costos, que esta limpieza borra
+  -- (la liberación y su mínimo se decidieron sobre piezas de prueba). `CostFloorPiece` NO tiene FK a `InventoryItem` (sin cascada
+  -- ⇒ borrado explícito, paso 13). Los rehace la app sola en el siguiente cálculo ⇒ borrar.
+  'CostFloorSku','CostFloorPiece',
   -- §ENV3 (m110, G-8): `ShippingQuoteLog` = cotizaciones vivas y guías compradas (prefijo de CP, perfil, servicio, costo; ⛔ sin PII) que
   -- alimentan la recalibración; mezcla prueba con real y se reconstruye sola ⇒ TRANSACCIONAL ⇒ borrar. (`ShippingZoneRate` es
   -- configuración de respaldo: se CONSERVA, abajo.)
@@ -629,6 +641,11 @@ WITH x AS (DELETE FROM "DemandTermMatch" RETURNING 1) INSERT INTO lz_cambio SELE
 -- §PROV-F4 (m114): las sugeridas (FK a Card, que se conserva; `requestId` lógico) se regeneran solas con el job diario (G-5 las cuenta en `borrar`, 0 tras borrar).
 \if :lz_m114
 WITH x AS (DELETE FROM "SupplySuggestion" RETURNING 1) INSERT INTO lz_cambio SELECT '13 SupplySuggestion', count(*) FROM x;
+\endif
+-- 13 · §PISO-COSTO: el freno por costo de las piezas que se fueron. `CostFloorPiece` no tiene FK a la pieza ⇒ explícito.
+\if :lz_cf
+WITH x AS (DELETE FROM "CostFloorPiece" RETURNING 1) INSERT INTO lz_cambio SELECT '13 CostFloorPiece', count(*) FROM x;
+WITH x AS (DELETE FROM "CostFloorSku" RETURNING 1) INSERT INTO lz_cambio SELECT '13 CostFloorSku', count(*) FROM x;
 \endif
 -- §ENV3 (m110): el log de cotizaciones de envío (sin FK; sin PII; G-5 lo cuenta en `borrar`, 0 tras borrar).
 \if :lz_m110

@@ -987,6 +987,16 @@ export const ErrorCode = {
   // §PISO-COSTO F0b: 422. Convertir a inventario una línea de buylist SIN precio pactado/aprobado/cotizado: antes el costo caía a 0
   // en silencio. La línea no se convierte y conserva su estado. Emisor: `buylist` (convert-to-inventory). details { itemId }.
   BUYLIST_COST_MISSING: 'BUYLIST_COST_MISSING',
+  // §PISO-COSTO F0b CB-1b: 422. Costo > 0 cuyo neto queda en 0 (`ivaCents ≥ costCents`) sin `explicitZero:true`; con `ivaCents > costCents` siempre.
+  // Emisores: `inventory` (alta única/lote por línea, PATCH de costo). details { field: 'ivaCents' }.
+  COST_NET_ZERO: 'COST_NET_ZERO',
+  // §PISO-COSTO F1-F3 (freno por costo, API_CONTRACT_PISO_COSTO §4). Emisor: `pricing` (cost-floor admin).
+  // 409: `release` sobre un SKU en estado normal (sin fila). details { skuKey }.
+  COST_FLOOR_NOT_BLOCKED: 'COST_FLOOR_NOT_BLOCKED',
+  // 422: `priceCents` fuera de [2500, cota del validador de precio manual]. details { min, max }.
+  COST_FLOOR_PRICE_INVALID: 'COST_FLOOR_PRICE_INVALID',
+  // 422: el precio liberado deja el neto por debajo del costo y no llegó `confirmLoss:true`. details { estLossPerPieceCents, netCents, avgCostNetCents }.
+  COST_FLOOR_LOSS_UNCONFIRMED: 'COST_FLOOR_LOSS_UNCONFIRMED',
 } as const;
 
 export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];

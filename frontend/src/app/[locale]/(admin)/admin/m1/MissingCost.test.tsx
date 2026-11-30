@@ -34,6 +34,8 @@ const ITEM: costApi.MissingCostItemDTO = {
   currentCostCents: null,
 };
 
+const PREV = { costCents: null, ivaCents: 0, costExplicit: false };
+
 beforeEach(() => {
   vi.restoreAllMocks();
   roleState.role = 'super_admin';
@@ -45,7 +47,7 @@ describe('CB-3/CB-4 · pestaña «Piezas sin costo»', () => {
     const patch = vi
       .spyOn(costApi, 'setItemCost')
       .mockRejectedValueOnce(new ApiClientError(503, { code: 'INTERNAL', message: 'x' }))
-      .mockResolvedValue({ itemId: 'it-1', costCents: 8_750, netCostCents: 7_543, previous: null });
+      .mockResolvedValue({ itemId: 'it-1', costCents: 8_750, netCostCents: 7_543, previous: PREV });
     renderWithProviders(<MissingCostTab />, 'es');
 
     const row = await screen.findByTestId('missing-cost-row-it-1');
@@ -69,13 +71,47 @@ describe('CB-3/CB-4 · pestaña «Piezas sin costo»', () => {
 
   it('«regalo» manda costCents 0 con explicitZero', async () => {
     vi.spyOn(costApi, 'getMissingCost').mockResolvedValue({ items: [ITEM], total: 1 });
-    const patch = vi.spyOn(costApi, 'setItemCost').mockResolvedValue({ itemId: 'it-1', costCents: 0, netCostCents: 0, previous: null });
+    const patch = vi.spyOn(costApi, 'setItemCost').mockResolvedValue({ itemId: 'it-1', costCents: 0, netCostCents: 0, previous: PREV });
     renderWithProviders(<MissingCostTab />, 'es');
     const row = await screen.findByTestId('missing-cost-row-it-1');
     fireEvent.click(within(row).getByRole('checkbox', { name: /regalo o promo/ }));
     fireEvent.click(within(row).getByRole('button', { name: 'Guardar costo' }));
     await waitFor(() => expect(patch).toHaveBeenCalled());
     expect(patch.mock.calls[0][1]).toMatchObject({ costCents: 0, explicitZero: true });
+  });
+
+  it('PISO-F0-MENORES: la llave se renueva al cambiar el importe (otro cuerpo ⇒ otra llave)', async () => {
+    vi.spyOn(costApi, 'getMissingCost').mockResolvedValue({ items: [ITEM], total: 1 });
+    const patch = vi
+      .spyOn(costApi, 'setItemCost')
+      .mockRejectedValueOnce(new ApiClientError(503, { code: 'INTERNAL', message: 'x' }))
+      .mockRejectedValueOnce(new ApiClientError(503, { code: 'INTERNAL', message: 'x' }))
+      .mockResolvedValue({ itemId: 'it-1', costCents: 9_000, netCostCents: 7_759, previous: PREV });
+    renderWithProviders(<MissingCostTab />, 'es');
+    const row = await screen.findByTestId('missing-cost-row-it-1');
+    const input = within(row).getByLabelText('Costo por pieza (MXN, con IVA)');
+    fireEvent.change(input, { target: { value: '87.50' } });
+    fireEvent.click(within(row).getByRole('button', { name: 'Guardar costo' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(within(row).getByRole('button', { name: 'Guardar costo' })).toBeEnabled());
+    fireEvent.change(input, { target: { value: '90' } });
+    fireEvent.click(within(row).getByRole('button', { name: 'Guardar costo' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledTimes(2));
+    expect(patch.mock.calls[1][1].costCents).toBe(9_000);
+    expect(patch.mock.calls[1][1].idempotencyKey).not.toBe(patch.mock.calls[0][1].idempotencyKey);
+  });
+
+  it('PISO-F0-MENORES: el origen sale traducido (es y en), sin el código crudo; setName nulo no rompe', async () => {
+    const aport = { ...ITEM, itemId: 'it-2', source: 'aportacion_en_especie', card: { ...ITEM.card, setName: null } };
+    vi.spyOn(costApi, 'getMissingCost').mockResolvedValue({ items: [ITEM, aport], total: 2 });
+    const { unmount } = renderWithProviders(<MissingCostTab />, 'es');
+    const r1 = await screen.findByTestId('missing-cost-row-it-1');
+    expect(within(r1).getByText(/Compra$/)).toBeInTheDocument();
+    expect(within(screen.getByTestId('missing-cost-row-it-2')).getByText(/Aportación en especie/)).toBeInTheDocument();
+    expect(screen.queryByText(/aportacion_en_especie/)).toBeNull();
+    unmount();
+    renderWithProviders(<MissingCostTab />, 'en');
+    expect(await screen.findByText(/In-kind contribution/)).toBeInTheDocument();
   });
 
   it('vacío: «No hay piezas sin costo»', async () => {
@@ -164,6 +200,21 @@ describe('CB-1 · alta rápida: «regalo» y 422', () => {
   });
 });
 
+describe('CB-1b (front) · COST_NET_ZERO por línea en el alta', () => {
+  const target = { cardId: 'c1', productType: 'raw' as const, finish: 'reverse_holo' as const };
+  it('el error por línea del lote usa el mismo copy claro', async () => {
+    vi.spyOn(api, 'batchCreateItems').mockResolvedValue({
+      batchKey: 'k', idempotentReplay: false, summary: { requested: 1, createdItems: 0, failedLines: 1 },
+      results: [{ index: 0, ok: false, error: { code: 'COST_NET_ZERO', message: 'net zero' } }],
+    });
+    renderWithProviders(<QuickAddSection target={target} buyEffectiveCents={5000} buySource="market" marketRefCents={5000} />, 'es');
+    const cta = screen.getByRole('button', { name: 'Dar de alta al inventario' });
+    await waitFor(() => expect(cta).toBeEnabled());
+    fireEvent.click(cta);
+    expect(await screen.findByText(/IVA no puede ser igual o mayor que el costo/)).toBeInTheDocument();
+  });
+});
+
 describe('CB-2 (front) · 422 BUYLIST_COST_MISSING al convertir una línea de compra sin precio', () => {
   function Probe({ code }: { code: string }) {
     const msg = useErrorMessage('operator');
@@ -175,6 +226,14 @@ describe('CB-2 (front) · 422 BUYLIST_COST_MISSING al convertir una línea de co
   ] as const)('%s: texto claro, no el inglés del servidor', (locale, re) => {
     renderWithProviders(<Probe code="BUYLIST_COST_MISSING" />, locale);
     expect(screen.getByText(re)).toBeInTheDocument();
+  });
+  it.each([
+    ['es', /IVA no puede ser igual o mayor que el costo/],
+    ['en', /VAT cannot be equal to or greater than the cost/],
+  ] as const)('CB-1b %s: 422 COST_NET_ZERO se explica y no sale el inglés del servidor', (locale, re) => {
+    renderWithProviders(<Probe code="COST_NET_ZERO" />, locale);
+    expect(screen.getByText(re)).toBeInTheDocument();
+    expect(screen.queryByText('raw english')).toBeNull();
   });
   it('ACQUISITION_COST_REQUIRED también', () => {
     renderWithProviders(<Probe code="ACQUISITION_COST_REQUIRED" />, 'es');

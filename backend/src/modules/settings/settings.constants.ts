@@ -393,6 +393,12 @@ export const SettingKey = {
   SPEND_ALERT_EXTRA_CHARGE_IMMEDIATE_CENTS: 'spend_alert_extra_charge_immediate_cents', // AG-6
   SPEND_ALERT_CANCEL_REFUND_DAYS: 'spend_alert_cancel_refund_days', // AG-8 (b)
   SPEND_ALERT_LABEL_NOT_SHIPPED_DAYS: 'spend_alert_label_not_shipped_days', // AG-10
+  // §PISO-COSTO F1 (API_CONTRACT_PISO_COSTO §4): el freno de venta bajo costo. Nace en `shadow` (mide y llena la lista, no oculta).
+  COST_FLOOR_MODE: 'cost_floor_mode',
+  COST_FLOOR_MIN_COST_CENTS: 'cost_floor_min_cost_cents',
+  COST_FLOOR_MARGIN_BPS: 'cost_floor_margin_bps',
+  COST_FLOOR_SUGGEST_MARGIN_BPS: 'cost_floor_suggest_margin_bps',
+  COST_FLOOR_INCLUDE_FIXED: 'cost_floor_include_fixed',
 
   // ===== 💰 v1.86⟨accesorios⟩ (§AC.2 (2), §AC.3, §AC.11) — sin semilla en BD: el default de código manda hasta el primer PUT =====
   // Precio del paquete de energías del deck, IVA dentro (F1/F2: MX$20). Lo LEE la sesión (stream B) y lo congela.
@@ -692,6 +698,11 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.SPEND_ALERT_EXTRA_CHARGE_IMMEDIATE_CENTS]: 15000,
   [SettingKey.SPEND_ALERT_CANCEL_REFUND_DAYS]: 3,
   [SettingKey.SPEND_ALERT_LABEL_NOT_SHIPPED_DAYS]: 3,
+  [SettingKey.COST_FLOOR_MODE]: 'shadow',
+  [SettingKey.COST_FLOOR_MIN_COST_CENTS]: 5000,
+  [SettingKey.COST_FLOOR_MARGIN_BPS]: 200,
+  [SettingKey.COST_FLOOR_SUGGEST_MARGIN_BPS]: 1000,
+  [SettingKey.COST_FLOOR_INCLUDE_FIXED]: true,
   [SettingKey.ENERGY_BUNDLE_PRICE_CENTS]: 2000, // MX$20 (F1/F2)
   [SettingKey.ACCESSORY_SUGGESTION_COUNT]: 3,
   // 💰 v1.109.1 (§4-G.12, P-ENV-1 cerrada): EXHIBIDOS, IVA dentro — lo que paga el cliente. ⚠️ Idénticos al INSERT de M-91.
@@ -783,6 +794,13 @@ export const PRICE_AFFECTING_SETTING_KEYS: readonly SettingKeyType[] = [
   SettingKey.IVA_TRANSFER_PCT,
   // §D9: la comisión de plataforma (3.6 % de Stripe) va DENTRO de `P`. ⛔ `stripe_fee_fixed_cents` NO: el fijo lo absorbe la tienda y no entra al precio.
   SettingKey.STRIPE_FEE_PCT,
+  // §PISO-COSTO F1: entran al neto `N(P)` del freno (el fijo y los 4 diales del freno; el IVA de la comisión sale de `iva_pct`, ya arriba).
+  SettingKey.STRIPE_FEE_FIXED_CENTS,
+  SettingKey.COST_FLOOR_MODE,
+  SettingKey.COST_FLOOR_MIN_COST_CENTS,
+  SettingKey.COST_FLOOR_MARGIN_BPS,
+  SettingKey.COST_FLOOR_SUGGEST_MARGIN_BPS,
+  SettingKey.COST_FLOOR_INCLUDE_FIXED,
   // La curva y el guardarraíl de venta (§4.36).
   SettingKey.PRICING_CURVE,
   SettingKey.PREMIUM_FLOOR_SALE_PUBLISH,
@@ -828,6 +846,9 @@ export const PRICE_PROVIDER_VALUES = ['pokemontcg_io', 'pokemonpricetracker', 't
  * contrato `SealedPriceSource`; NO es enum de BD). `off` = fail-closed (no se ingiere nada).
  */
 export const SEALED_PRICE_SOURCE_VALUES = ['tcgcsv', 'off'];
+/** §PISO-COSTO F1: modos del freno. `off` = nada; `shadow` = mide y llena la lista sin ocultar; `on` = oculta/aplica mínimo. */
+export const COST_FLOOR_MODE_VALUES = ['off', 'shadow', 'on'] as const;
+export type CostFloorMode = (typeof COST_FLOOR_MODE_VALUES)[number];
 
 function isInt(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && Number.isFinite(v);
@@ -1417,6 +1438,11 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   [SettingKey.SPEND_ALERT_EXTRA_CHARGE_IMMEDIATE_CENTS]: validateNonNegIntCents,
   [SettingKey.SPEND_ALERT_CANCEL_REFUND_DAYS]: validateIntRange(1, 30),
   [SettingKey.SPEND_ALERT_LABEL_NOT_SHIPPED_DAYS]: validateIntRange(1, 30),
+  [SettingKey.COST_FLOOR_MODE]: (v) => (typeof v === 'string' && (COST_FLOOR_MODE_VALUES as readonly string[]).includes(v) ? null : `must be one of ${COST_FLOOR_MODE_VALUES.join('|')}`),
+  [SettingKey.COST_FLOOR_MIN_COST_CENTS]: validateIntRange(0, 100_000_000),
+  [SettingKey.COST_FLOOR_MARGIN_BPS]: validateIntRange(0, 2000),
+  [SettingKey.COST_FLOOR_SUGGEST_MARGIN_BPS]: validateIntRange(0, 10_000),
+  [SettingKey.COST_FLOOR_INCLUDE_FIXED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   // 💰 v1.86⟨accesorios⟩ (§AC.11): rangos del contrato.
   [SettingKey.ENERGY_BUNDLE_PRICE_CENTS]: validateIntRange(1, 100_000),
   [SettingKey.ACCESSORY_SUGGESTION_COUNT]: validateIntRange(0, 6),
@@ -1574,6 +1600,11 @@ export const SETTING_DTO_MAP: Record<string, SettingKeyType> = {
   spendAlertExtraChargeImmediateCents: SettingKey.SPEND_ALERT_EXTRA_CHARGE_IMMEDIATE_CENTS,
   spendAlertCancelRefundDays: SettingKey.SPEND_ALERT_CANCEL_REFUND_DAYS,
   spendAlertLabelNotShippedDays: SettingKey.SPEND_ALERT_LABEL_NOT_SHIPPED_DAYS,
+  costFloorMode: SettingKey.COST_FLOOR_MODE,
+  costFloorMinCostCents: SettingKey.COST_FLOOR_MIN_COST_CENTS,
+  costFloorMarginBps: SettingKey.COST_FLOOR_MARGIN_BPS,
+  costFloorSuggestMarginBps: SettingKey.COST_FLOOR_SUGGEST_MARGIN_BPS,
+  costFloorIncludeFixed: SettingKey.COST_FLOOR_INCLUDE_FIXED,
   // 💰 v1.86⟨accesorios⟩ (§AC.11): los edita el súper-admin; ⛔ NO son diales del dueño (no van a OWNER_ONLY_SETTING_KEYS).
   energyBundlePriceCents: SettingKey.ENERGY_BUNDLE_PRICE_CENTS,
   accessorySuggestionCount: SettingKey.ACCESSORY_SUGGESTION_COUNT,
@@ -1708,6 +1739,11 @@ export const OWNER_ONLY_SETTING_KEYS: readonly SettingKeyType[] = [
   SettingKey.SPEND_ALERT_EXTRA_CHARGE_IMMEDIATE_CENTS,
   SettingKey.SPEND_ALERT_CANCEL_REFUND_DAYS,
   SettingKey.SPEND_ALERT_LABEL_NOT_SHIPPED_DAYS,
+  SettingKey.COST_FLOOR_MODE,
+  SettingKey.COST_FLOOR_MIN_COST_CENTS,
+  SettingKey.COST_FLOOR_MARGIN_BPS,
+  SettingKey.COST_FLOOR_SUGGEST_MARGIN_BPS,
+  SettingKey.COST_FLOOR_INCLUDE_FIXED,
 ];
 
 /** Los nombres del DTO (camelCase) de `OWNER_ONLY_SETTING_KEYS`, ordenados: la MISMA lista de `403 {keys}` y de AG-22 `facts.keys` (S-GAS-9). */

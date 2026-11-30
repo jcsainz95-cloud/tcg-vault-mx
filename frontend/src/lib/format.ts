@@ -56,6 +56,12 @@ export function formatSignedMoneyCents(cents: number, locale: AppLocale = 'es'):
   return cents < 0 ? `−${abs}` : abs;
 }
 
+/** bps → «10.5 %» / «−10.5 %» (un solo signo menos U+2212, igual que `formatSignedMoneyCents`). Solo presentación. */
+export function formatBpsPct(bps: number, locale: AppLocale = 'es'): string {
+  const abs = new Intl.NumberFormat(locale === 'es' ? 'es-MX' : 'en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Math.abs(bps) / 100);
+  return `${bps < 0 ? '−' : ''}${abs} %`;
+}
+
 /**
  * Conteo/entero localizado con separador de miles (es-MX / en-US, igual que `formatMoneyCents`).
  * Admite hasta un decimal para «piezas por pedido» (§M10-IVA.8-bis D). ⛔ es-MX usa punto decimal, no coma.

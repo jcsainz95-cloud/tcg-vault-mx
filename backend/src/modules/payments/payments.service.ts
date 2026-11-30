@@ -1,3 +1,4 @@
+import { notifyStockChange } from '../pricing/stock-change';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { MovementReason, Order, OrderItem, Prisma } from '@prisma/client';
 import Stripe from 'stripe';
@@ -845,6 +846,7 @@ export class PaymentsService {
             where: { id: oi.inventoryItemId, ...reservationGuard(order.id) },
             data: releaseReservationData,
           });
+          await notifyStockChange([oi.inventoryItemId], tx); // §PISO-COSTO F1 (§3, SC-2)
         }
         // 💰 v1.86⟨accesorios⟩ (§AC.6 (2), criterio 711): pago fallido/cancelado ⇒ vuelven los apartados de accesorio.
         if ((order.accessoryLines?.length ?? 0) > 0) await releaseAccessoryReservations(tx, order.id);
@@ -1146,6 +1148,7 @@ export class PaymentsService {
             where: { id: oi.inventoryItemId, ...reservationGuard(order.id) },
             data: releaseReservationData,
           });
+          if (reverted.count === 1) await notifyStockChange([oi.inventoryItemId], tx); // §PISO-COSTO F1 (§3, SC-2): contracargo sin liquidar
           if (reverted.count !== 1) {
             // Pieza fuera de `reserved` (típicamente `picking` congelada por una disputa previa):
             // no se toca y el caso sigue necesitando confirmación humana.
@@ -1260,6 +1263,7 @@ export class PaymentsService {
           needsManual = true;
           continue;
         }
+        await notifyStockChange([item.id], tx); // §PISO-COSTO F1 (§3, SC-2): reembolso/contracargo que devuelve la pieza
         await tx.inventoryMovement.create({
           data: {
             itemId: item.id,

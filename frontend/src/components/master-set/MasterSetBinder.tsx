@@ -29,6 +29,7 @@ import type {
 } from '@/types/contract';
 import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents } from '@/lib/format';
+import { CostCellBadge } from './CostView';
 import { visibleMarketCents } from '@/lib/sell-market';
 import { compareCardNumber, deriveNumberParts } from '@/lib/cardOrder';
 import { Select } from '@/components/ui/Select';
@@ -690,6 +691,7 @@ export function MasterSetBinder({ mode, userId, set, onBack, onOpenCell, onAddVa
                             cell={tile.cell}
                             variant={tile.variant}
                             setCode={codeOfCell(tile.cell)}
+                            showCost={mode === 'platform'}
                             onOpen={() =>
                               onOpenVariant
                                 ? onOpenVariant(tile.cell, tile.variant)
@@ -904,12 +906,15 @@ function BinderTile({
   onOpen,
   setCode,
   readOnly = false,
+  showCost = false,
 }: {
   cell: MasterSetCardCellDTO;
   variant: MasterSetVariantDTO;
   onOpen: () => void;
   setCode: string | null;
   readOnly?: boolean;
+  /** §MS: solo `platform` (M1); aun así, la clave `costView` solo existe para `super_admin`. */
+  showCost?: boolean;
 }) {
   const t = useTranslations('masterSet');
   const tStamp = useTranslations('version.chip');
@@ -979,6 +984,7 @@ function BinderTile({
           )}
         </span>
       )}
+      {showCost && <CostCellBadge costView={variant.costView} />}
       <span className="mt-auto flex items-center gap-2 pt-2">
         {isGap ? (
           <span className="font-mono text-[10px] uppercase tracking-wide text-accent">{t('gap')}</span>

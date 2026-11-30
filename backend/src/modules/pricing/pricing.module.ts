@@ -9,6 +9,9 @@ import { AdminBountiesService } from './admin-bounties.service';
 import { AdminBountiesController } from './admin-bounties.controller';
 import { FxService } from './fx.service';
 import { PricingController, FxController } from './pricing.controller';
+import { CostFloorService } from './cost-floor.service';
+import { CostFloorAdminService } from './cost-floor-admin.service';
+import { CostFloorController } from './cost-floor.controller';
 import { PokemonTcgIoProvider } from './providers/pokemontcg-io.provider';
 import {
   PokeTraceProvider,
@@ -96,6 +99,9 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
     SaleDecisionService,
     PatrimonyValuationService,
     ListingPriceService,
+    // §PISO-COSTO F1-F3: el freno por costo (contexto/evaluación, y las operaciones del dueño).
+    CostFloorService,
+    CostFloorAdminService,
     // v1.116⟨ids⟩ (§IDS.3): paso de productos de liga del barrido diario.
     StampedIngestService,
     // §14.2: candado de precios (price_jump + freno de cordura) compartido por catálogo y por el refresco de liga en sets B3.
@@ -118,6 +124,8 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
     // §M2-B.1/§M2-B.2: READ-ONLY — este controller expone SOLO `@Get` (candado en
     // `test/admin-bounties.routes.spec.ts`).
     AdminBountiesController,
+    // §PISO-COSTO F3: `super_admin`.
+    CostFloorController,
   ],
   exports: [
     PricingService,
@@ -131,6 +139,7 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
     SaleDecisionService,
     PatrimonyValuationService,
     ListingPriceService,
+    CostFloorService,
     StampedIngestService,
     AutoLinkPriceGate,
     ManualVersionMergeService,

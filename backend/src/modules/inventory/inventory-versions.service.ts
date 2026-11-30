@@ -1,3 +1,4 @@
+import { COST_FLOOR_OFF } from '../pricing/cost-floor';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { CardLanguage, Finish, Prisma, Role, StampType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -152,7 +153,7 @@ export class InventoryVersionsService {
       let previewPriceCents: number | null = null;
       let unavailableReason: Reason | null = null;
       try {
-        previewPriceCents = (await this.decider.decide(h.item, dials, batch!)).unitPriceCents;
+        previewPriceCents = (await this.decider.decide(h.item, dials, { ...batch!, costFloor: COST_FLOOR_OFF })).unitPriceCents;
       } catch (e) {
         if (!isPricePending(e)) throw e;
         const r = (e.details as { reason?: string } | undefined)?.reason;

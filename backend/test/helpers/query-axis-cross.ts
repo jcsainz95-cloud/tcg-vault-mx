@@ -137,6 +137,10 @@ export const NO_ENUM_POR_RUTA: readonly string[] = [
   // última nota (otro formato ⇒ 400) y `limit` = entero 1..50 (otro ⇒ 400). Ni uno ni otro es un conjunto de tokens.
   // §AUTO-ENLACE §10 (orquestador, encargo 2026-11-27; backend mide): paginación/ventana numérica, no tokens de un enum. `days` entero 1..60 (422 fuera de rango,
   // `AutoLinkAdminService.runs`), `cursor` opaco que emite el servidor (id de pieza) y `limit` entero acotado (`FinishReviewService.list`, tope 50).
+  // §PISO-COSTO F3 (API_CONTRACT_PISO_COSTO §4 «Clase de @Query»; `transcrita`): `priceCents` = entero `^\\d{1,9}$` (centavos tecleados; otro ⇒ 422 `COST_FLOOR_PRICE_INVALID`) y
+  // `pieceId` = uuid (otro ⇒ 422 `VALIDATION_ERROR`). Igualdad con un valor, no un conjunto de tokens.
+  'GET /admin/cost-floor/skus/:skuKey/simulate::priceCents',
+  'GET /admin/cost-floor/skus/:skuKey/simulate::pieceId',
   'GET /admin/catalog/auto-link-runs::days',
   'GET /admin/catalog/finish-review::cursor',
   'GET /admin/catalog/finish-review::limit',

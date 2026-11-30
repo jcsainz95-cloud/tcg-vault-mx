@@ -29,6 +29,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
 import { PerLineErrors } from './PerLineErrors';
 import { FINISH_ORDER, displayedVariants } from '@/lib/finish';
+import { CostByVariant } from './CostView';
 import { localUid, type CaptureBatchState, type CaptureLine } from './capture';
 import type { MasterSetViewMode } from './mode';
 
@@ -93,6 +94,7 @@ export function CellDrawer({
     >
       <div className="flex flex-col gap-6">
         <VariantSlots cell={cell} mode={mode} onBuyMissing={onBuyMissing} />
+        {mode === 'platform' && <CostByVariant variants={displayedVariants(cell)} />}
         {mode === 'platform' && (
           <>
             <QuickAddSection cell={cell} locations={locations} batch={batch} />

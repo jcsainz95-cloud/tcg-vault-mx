@@ -184,9 +184,10 @@ describe('D9 — el dial que mete la comisión en `P` llega a TODA derivación d
     rows.length = 0;
     expect((await svc.getIvaDials()).stripeFeePct).toBe(0.036);
   });
-  it('`stripe_fee_pct` mueve P ⇒ está en PRICE_AFFECTING (re-precia al instante); `stripe_fee_fixed_cents` NO entra a P ⇒ no está', () => {
+  it('`stripe_fee_pct` mueve P ⇒ está en PRICE_AFFECTING (re-precia al instante); `stripe_fee_fixed_cents` entra al neto del freno (§PISO-COSTO) ⇒ SÍ está', () => {
     expect(PRICE_AFFECTING_SETTING_KEYS).toContain(SettingKey.STRIPE_FEE_PCT);
-    expect(PRICE_AFFECTING_SETTING_KEYS).not.toContain(SettingKey.STRIPE_FEE_FIXED_CENTS);
+    // §PISO-COSTO F1 (§3c): el fijo entra al neto `N(P)` del freno ⇒ mueve el precio del día (con el freno en `on`) y SÍ está en PRICE_AFFECTING.
+    expect(PRICE_AFFECTING_SETTING_KEYS).toContain(SettingKey.STRIPE_FEE_FIXED_CENTS);
   });
   it('cambiar el dial cambia P: 3.6 % ⇒ 10500; 5 % ⇒ 10700 (M=10000, ceilPeso(10000/0.942))', () => {
     expect(feeIncludedPriceCentsOf(10000, 0.036, 16)).toBe(10500);

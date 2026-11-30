@@ -69,7 +69,7 @@ describe('M1View · Layout P-17 (pestañas + buscador por folio + tarjetas de va
 
     const tabs = screen.getAllByRole('tab');
     // §PISO-COSTO F0b: la pestaña «Piezas sin costo» es solo de super_admin (el conteo, si hay, es la insignia).
-    expect(tabs.map((t) => t.textContent)).toEqual(['Master Set', 'Sellado', 'Gradeadas', 'Piezas sin costo']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Master Set', 'Sellado', 'Gradeadas', 'Piezas sin costo', 'Frenadas por costo']);
     expect(screen.getByRole('tab', { name: 'Master Set' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('tab', { name: 'Piezas' })).not.toBeInTheDocument();
     // El binder Master Set (índice de sets) es el contenido default.

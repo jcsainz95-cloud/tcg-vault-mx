@@ -671,6 +671,11 @@ export function saleDisplayCentsOf(
   return feeIncludedPriceCentsOf(withIva, d.stripeFeePct, d.ivaRatePct);
 }
 
+/** `Po` (P final con IVA y comisión) de una pieza con precio del dueño `listPriceCents` (el `P` que `decide` da al precio de la pieza); lo usa la reserva del freno. */
+export function ownPieceDisplayCents(listPriceCents: number, dials: IvaDials): number {
+  return saleDisplayCentsOf({ listPriceCents, fixedDisplayCents: null }, dials);
+}
+
 /** Divisor mínimo de la fórmula de `P` (1 − pct×(1+IVA)): por debajo, el precio se dispararía ⇒ no se calcula. */
 export const FEE_FORMULA_MIN_DIVISOR = 0.75;
 
@@ -1516,4 +1521,61 @@ export function allocateDiscount(
   }
   for (const r of rows) out.set(r.l.id, Number(r.u));
   return { discountCents: Number(D0 - R), unitDiscountCents: out };
+}
+
+// ═════════════════════════════ §PISO-COSTO F1 (API_CONTRACT_PISO_COSTO §1) ═════════════════════════════
+
+/** Lo que `netOfSaleCents` lee de los diales: `iva_pct` (entero), comisión (fracción), fijo (¢) y si el fijo entra (P1 = sí). */
+export interface NetOfSaleConfig {
+  ivaRatePct: number;
+  stripePct: number;
+  stripeFixedCents: number;
+  includeFixed: boolean;
+}
+
+/**
+ * ⭐ Neto de venta de UNA pieza vendida a `P` (IVA dentro), UNA función para el freno, el panel y el reporte:
+ * `N(P) = taxBase(P) − round(round(P·pct)·(1+fr)) − fijoParte`, con `fr = iva_pct/100` (el IVA de la comisión sale de `iva_pct`, v1.40)
+ * y `fijoParte = round(fijo·(1+fr))` (0 si `includeFixed=false`). Enteros; mismo redondeo (`Math.round`) que `estimateStripeFeeCents`.
+ */
+export function netOfSaleCents(priceCents: number, cfg: NetOfSaleConfig): number {
+  const feeIva = 1 + cfg.ivaRatePct / 100;
+  const fee = Math.round(Math.round(priceCents * cfg.stripePct) * feeIva);
+  const fixed = cfg.includeFixed ? Math.round(cfg.stripeFixedCents * feeIva) : 0;
+  return taxBaseCentsOf(priceCents, cfg.ivaRatePct) - fee - fixed;
+}
+
+/** Margen de vender a `P` con costo neto `C`: `marginCents = N(P) − C`, `marginBps = round(marginCents·10000 / C)`. */
+export function marginOfCents(priceCents: number, costCents: number, cfg: NetOfSaleConfig): { netCents: number; marginCents: number; marginBps: number } {
+  const netCents = netOfSaleCents(priceCents, cfg);
+  const marginCents = netCents - costCents;
+  return { netCents, marginCents, marginBps: costCents > 0 ? Math.round((marginCents * 10_000) / costCents) : 0 };
+}
+
+const PRICE_SEARCH_MAX_STEPS = 20_000;
+
+/**
+ * El MENOR `P` en pesos enteros (múltiplo de 100, ≥ 100) que cumple `ok(P)`: arranque cerrado desde `targetNetCents` y ajuste de pesos
+ * en ambos sentidos hasta `ok(P) ∧ ¬ok(P−100)` (el redondeo puede romper la monotonía por 1 ¢; aquí se corrige, PC-16).
+ */
+function smallestPesoPrice(targetNetCents: number, cfg: NetOfSaleConfig, ok: (p: number) => boolean): number {
+  const feeIva = 1 + cfg.ivaRatePct / 100;
+  const perCent = 100 / (100 + cfg.ivaRatePct) - cfg.stripePct * feeIva;
+  const fixed = cfg.includeFixed ? Math.round(cfg.stripeFixedCents * feeIva) : 0;
+  let p = perCent > 0 ? Math.ceil((targetNetCents + fixed) / perCent / 100) * 100 : 100;
+  p = Math.max(100, p);
+  for (let i = 0; i < PRICE_SEARCH_MAX_STEPS && !ok(p); i++) p += 100;
+  for (let i = 0; i < PRICE_SEARCH_MAX_STEPS && p - 100 >= 100 && ok(p - 100); i++) p -= 100;
+  return p;
+}
+
+/** Equilibrio `Be`: menor `P` en pesos con `N(P) ≥ C`. */
+export function breakevenPriceCents(costCents: number, cfg: NetOfSaleConfig): number {
+  return smallestPesoPrice(costCents, cfg, (p) => netOfSaleCents(p, cfg) >= costCents);
+}
+
+/** Sugerido `Ps`: menor `P` en pesos con `marginBps ≥ suggestBps` (PC-17/PC-21). */
+export function suggestedPriceCents(costCents: number, suggestBps: number, cfg: NetOfSaleConfig): number {
+  const target = Math.ceil((costCents * (10_000 + suggestBps)) / 10_000);
+  return smallestPesoPrice(target, cfg, (p) => marginOfCents(p, costCents, cfg).marginBps >= suggestBps);
 }

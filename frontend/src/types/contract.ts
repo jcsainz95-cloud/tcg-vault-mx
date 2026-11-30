@@ -3816,6 +3816,8 @@ export interface InventoryItemDTO {
   sealedProductDisplayPriceCents?: number | null;
   /** §M11-SP.12.4 — solo filas S-2: el `P` de ESTA pieza (con IVA). ⛔ `resolvedSalePriceCents` es `L`. */
   resolvedDisplayPriceCents?: number | null;
+  /** §PISO-COSTO §5 — solo `super_admin`: la pieza (o su SKU) frenada/liberada por costo; `null`/ausente = normal. */
+  costFloor?: { kind: 'sku' | 'piece'; status: 'blocked' | 'released' } | null;
 }
 
 // ⭐ §M2 (v1.23-sealed) · `PUT /admin/pricing/sealed/items/:itemId/mapping` (`super_admin`, auditado):
@@ -3987,10 +3989,45 @@ export interface VaultOwnerRefDTO {
 // `covered` = ≥1 pieza en el scope para ese (cardId, finish). `buyable` SOLO scope cliente (iii)
 // y SOLO cuando covered=false: la pieza `listed` de plataforma MÁS BARATA de ese (cardId, finish),
 // o null si no hay inventario publicado. En scopes admin el campo se OMITE.
+/**
+ * §MS (`API_CONTRACT_MOTOR_PRECIO.md`): costo y margen de UN SKU (idioma/liga) de una variante del master set. Solo
+ * `platform` + `super_admin`; en cualquier otro caso la clave `costView` NO existe. Dinero en centavos tal cual del
+ * servidor (⛔ el front no calcula margen ni neto); `null` ⇒ «—», nunca 0.
+ */
+export interface SkuCostDTO {
+  skuKey: string;
+  language?: CardLanguage | null;
+  ligaLabel?: string | null;
+  piecesCount: number;
+  zeroCostPieces: number;
+  avgCostNetCents: number | null;
+  minCostCents: number | null;
+  maxCostCents: number | null;
+  /** Precio final de tienda (`salesFor`, IVA incluido); `null` si todas las piezas están frenadas/pendientes. */
+  displayPriceCents: number | null;
+  saleBasis?: PriceBasis;
+  /** Precio con que se calcula el margen: el de venta o, si el SKU está `blocked`, el de mercado. */
+  refPriceCents: number | null;
+  netSaleCents: number | null;
+  marginCents: number | null;
+  marginBps: number | null;
+  ownPricedPieces: number;
+  costFloor: { status: 'blocked' | 'released'; minPriceCents?: number | null; heldPieces: number; mode: 'shadow' | 'on' } | null;
+  suspect: boolean;
+}
+
+export interface VariantCostViewDTO {
+  skus: SkuCostDTO[];
+  /** Mínimo de `skus[].marginBps` no nulos; es lo que pinta la celda. */
+  worstMarginBps: number | null;
+}
+
 export interface MasterSetVariantDTO {
   finish: Finish;
   count: number;
   covered: boolean;
+  /** §MS: solo `platform` + `super_admin`. Ausente en cualquier otro scope/rol. */
+  costView?: VariantCostViewDTO;
   /**
    * §PISO-COSTO F0 (`API_CONTRACT_MOTOR_PRECIO.md`): `salePriceCents` es el **precio final de tienda** (IVA y comisión
    * incluidos), el mismo de catálogo y carrito (puerta `salesFor`). Sin campo nuevo. `null` (pending / sin mercado) ⇒

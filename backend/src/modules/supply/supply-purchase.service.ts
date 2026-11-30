@@ -1,3 +1,4 @@
+import { notifyStockChange } from '../pricing/stock-change';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { MovementReason, Prisma, Role } from '@prisma/client';
 import { parseEnumFilter } from '../../common/enum-filter';
@@ -178,9 +179,11 @@ export class SupplyPurchaseService {
               folio: folios[fi++], cardId: p.cardId, productType: 'raw', rawCondition: 'NM', finish: p.finish,
               ownerType: 'platform', status: 'in_stock', acquisitionType: 'compra',
               // El costo es lo que se PAGA por la pieza (bruto = neto: sin factura, sin crédito de IVA que constar).
-              acquisitionCostCents: x.unitPayable, acquisitionCostIvaCents: 0, supplyPurchaseId: id,
+              // §PISO-COSTO F0b (PC-1): el costo viene de una compra verificada ⇒ explícito (aunque un ajuste lo deje en 0: no es «desconocido»).
+              acquisitionCostCents: x.unitPayable, acquisitionCostIvaCents: 0, costExplicit: true, supplyPurchaseId: id,
             },
           });
+          await notifyStockChange([inv.id], tx); // §PISO-COSTO F1 (§3, SC-2)
           await tx.inventoryMovement.create({
             data: { itemId: inv.id, toStatus: 'in_stock', reason: MovementReason.alta, actorUserId: actorId, note: `supply purchase ${id}` },
           });

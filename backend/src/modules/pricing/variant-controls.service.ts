@@ -200,6 +200,14 @@ export class VariantControlsService {
     if ((existing?.sellOverrideCents ?? null) !== (row?.sellOverrideCents ?? null)) {
       void this.listingPrices?.enqueueVariant('manual_price', { cardId: card.id, productType, gradeKey, finish });
     }
+    // ⭐ Precio del dueño (§PISO-COSTO): override de venta O bounty creado/editado/quitado ⇒ reevaluación EN LÍNEA de las piezas de la variante.
+    if (
+      (existing?.sellOverrideCents ?? null) !== (row?.sellOverrideCents ?? null) ||
+      (existing?.bountyPriceCents ?? null) !== (row?.bountyPriceCents ?? null) ||
+      (existing?.bountyEnabled ?? false) !== (row?.bountyEnabled ?? false)
+    ) {
+      await this.listingPrices?.costChangeNowForVariant({ cardId: card.id, productType, gradeKey, finish });
+    }
 
     // ---- Estado RESUELTO tras el write (mismo DTO que lee el binder, §DTOs) ----
     const pricing = await this.resolvePricing(card, productType, gradeKey, finish, row);

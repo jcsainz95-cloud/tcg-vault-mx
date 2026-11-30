@@ -4031,6 +4031,8 @@ model GradedEstimateSetScan {
 enum ListingPriceStatus {
   priced
   pending
+  // §PISO-COSTO F1: oculta por el freno de costo (`CostFloorSku.status = blocked`, modo `on`). Sin P ni L; NO es `pending`.
+  held
 }
 
 // Clase E. Por qué corrió un cálculo del precio del día (§DYN.5.3). `review_open` v1.114 (§DYN.5.9).
@@ -4044,8 +4046,68 @@ enum ListingPriceRunTrigger {
   bootstrap
   missing_row
   review_open
-  // §PISO-COSTO F0b: cambió el costo de las piezas de un SKU (captura `PATCH /admin/inventory/:itemId/cost`). Sin efecto de precio hasta F1.
+  // §PISO-COSTO F0b: cambió el costo de las piezas de un SKU (captura `PATCH /admin/inventory/:itemId/cost`). Desde F1 reevalúa el freno del SKU.
   cost_change
+}
+
+// §PISO-COSTO F1 (API_CONTRACT_PISO_COSTO §2). Sin fila = normal.
+enum CostFloorStatus {
+  blocked
+  released
+}
+
+// Un SKU frenado/liberado por costo. `skuKey` = `cardId|raw|finish|language|cardProductId` (`costSkuKeyOf`). Las cifras son
+// una foto de la última evaluación (`evaluatedAt`); el estado y `minPriceCents` son los que gobiernan. Dinero: centavos enteros.
+model CostFloorSku {
+  skuKey               String          @id
+  status               CostFloorStatus
+  avgCostNetCents      Int
+  minCostCents         Int
+  maxCostCents         Int
+  zeroCostPieces       Int             @default(0)
+  marketPriceCents     Int
+  marketNetCents       Int
+  estLossPerPieceCents Int
+  piecesCount          Int
+  minPriceCents        Int? // solo `released`: P final con IVA
+  belowCost            Boolean         @default(false)
+  blockedSince         DateTime
+  releasedBy           String?
+  releasedAt           DateTime?
+  evaluatedAt          DateTime
+  lastStockAt          DateTime
+
+  @@index([status])
+}
+
+// §PISO-COSTO (2026-11-30, precio del dueño). Una pieza con precio del dueño (pieza, override, bounty) frenada o liberada por costo.
+// Es CACHÉ del panel y del candado de la reserva; la verdad es `SaleDecisionService.decide` en vivo. Sin fila = normal.
+enum CostFloorPieceStatus {
+  held
+  released
+}
+
+enum CostFloorPieceSource {
+  piece
+  override
+  bounty
+}
+
+model CostFloorPiece {
+  pieceId            String               @id
+  skuKey             String
+  source             CostFloorPieceSource
+  ownPriceCents      Int // `Po`: P final con IVA del dueño
+  avgCostNetCents    Int // `C` del SKU al evaluar
+  netCents           Int // `N(Po)`
+  lossCents          Int // `C − N(Po)`
+  status             CostFloorPieceStatus
+  releasedPriceCents Int? // solo `released`: el `Po` liberado (cambia `Po` ⇒ caduca)
+  releasedAt         DateTime?
+  evaluatedAt        DateTime
+
+  @@index([skuKey])
+  @@index([status])
 }
 
 // Clase E.
@@ -4053,6 +4115,8 @@ enum ListingPriceRunStatus {
   running
   ok
   failed
+  // §PISO-COSTO SC-2 (PC-35): aviso DURABLE de `cost_change`, escrito en la MISMA transacción que el cambio de existencias o de costo. Lo reclama el worker.
+  queued
 }
 
 // UNA fila por pieza de plataforma vendible (`status ∈ {listed, in_stock}`). La escribe SOLO `ListingPriceService` (el
@@ -4093,6 +4157,8 @@ model ListingPriceRun {
   finishedAt     DateTime?
   error          String?
   prices         ListingPrice[]
+  // §PISO-COSTO SC-2: las piezas cuyo cambio de existencias/costo motivó este aviso (`status = queued`); el worker expande a los SKU afectados.
+  scopeItemIds   String[]               @default([])
 
   @@index([trigger, businessDate, status])
 }
