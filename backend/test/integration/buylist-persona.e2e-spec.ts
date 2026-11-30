@@ -567,3 +567,29 @@ describe('criterio 9 — regresión `ship`', () => {
     expect(code(rec)).toBe('409:INVALID_TRANSITION');
   });
 });
+
+// ======================================================================================= 10
+describe('colas del panel — `deliveryMode` por fila (contrato §3)', () => {
+  const markedAt = new Date(PAST_NOW.getTime() - DAY);
+  const rowOf = (body: { data: Array<{ sellRequestId: string; deliveryMode?: string }> }, id: string) => body.data.find((x) => x.sellRequestId === id);
+
+  it('«autorizar oferta»: la marcada en persona dice `in_person` y la normal `ship`', async () => {
+    const pending = { status: 'cotizada' as const, offerState: 'pending_authorization' as const, offerPreparedAt: new Date(PAST_NOW.getTime() - 20 * DAY), offerPreparedBy: operator.id };
+    const a = await accepted({ ...pending, deliveryMode: 'in_person', personaMarkedAt: markedAt });
+    const b = await accepted({ ...pending });
+    const res = await h.api('GET', '/admin/buylist/offers/pending-authorization?page=1&pageSize=100', { token: admin.token });
+    expect(res.status).toBe(200);
+    expect(rowOf(res.body, a.sr.id)?.deliveryMode).toBe('in_person');
+    expect(rowOf(res.body, b.sr.id)?.deliveryMode).toBe('ship');
+  });
+
+  it('«guías por cancelar»: la marcada en persona dice `in_person` y la normal `ship`', async () => {
+    const task = { guideCancellationPendingAt: new Date(PAST_NOW.getTime() - 20 * DAY), shipmentCarrier: 'DHL' };
+    const a = await accepted({ ...task, shipmentTrackingNumber: `PA${RUN}`, deliveryMode: 'in_person', personaMarkedAt: markedAt });
+    const b = await accepted({ ...task, shipmentTrackingNumber: `PB${RUN}` });
+    const res = await h.api('GET', '/admin/buylist/guides/pending-cancellation?page=1&pageSize=100', { token: operator.token });
+    expect(res.status).toBe(200);
+    expect(rowOf(res.body, a.sr.id)?.deliveryMode).toBe('in_person');
+    expect(rowOf(res.body, b.sr.id)?.deliveryMode).toBe('ship');
+  });
+});

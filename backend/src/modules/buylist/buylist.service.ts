@@ -6902,6 +6902,7 @@ export class BuylistService implements OnModuleInit {
           excessCents: Math.max(0, (r.offerGrossCents ?? 0) - operatorCapCents),
           lineCount: r.items.length,
           buyLineCount: r.items.filter((i) => i.offerDecision === 'buy').length,
+          deliveryMode: (r as { deliveryMode?: 'ship' | 'in_person' }).deliveryMode ?? 'ship', // §BUYLIST-PERSONA
           caducityAt: caducity.value,
           ...(caducity.failed ? { caducityUnavailable: true as const } : {}),
         };
@@ -7032,6 +7033,7 @@ export class BuylistService implements OnModuleInit {
         // dirección sobre una solicitud VIVA es el tercer productor de esta cola.
         closedStatus: r.status,
         expiredReason: r.expiredReason,
+        deliveryMode: (r as { deliveryMode?: 'ship' | 'in_person' }).deliveryMode ?? 'ship', // §BUYLIST-PERSONA
       })),
       page,
       pageSize,
