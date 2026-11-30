@@ -26,6 +26,8 @@ export interface CaptureLine {
   locationId?: string;
   acquisitionType: AcquisitionType;
   acquisitionPct?: number;
+  /** §PISO-COSTO F0b: costo POR PIEZA en centavos; obligatorio cuando `acquisitionType==='compra'` (0 = regalo explícito). */
+  acquisitionCostCents?: number;
   qty: number;
 }
 

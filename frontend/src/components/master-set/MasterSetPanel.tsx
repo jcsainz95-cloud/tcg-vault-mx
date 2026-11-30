@@ -137,6 +137,7 @@ export function MasterSetPanel({
         locationId: l.locationId,
         acquisitionType: l.acquisitionType,
         acquisitionPct: l.acquisitionPct,
+        acquisitionCostCents: l.acquisitionType === 'compra' ? l.acquisitionCostCents : undefined,
         qty: l.qty,
       }));
       // Reusa la key de la sesión (un reenvío por timeout NO cambia la key → replay idempotente).

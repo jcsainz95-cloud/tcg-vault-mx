@@ -1833,6 +1833,7 @@
       "vaults": "Customer vaults",
       "m2Bounties": "Bounties",
       "m4Badge": "{count, plural, one {# order to prepare} other {# orders to prepare}}",
+      "m1Badge": "{count, plural, one {# piece without cost} other {# pieces without cost}}",
       "m4BadgeOverdue": "with overdue cases",
       "manualRefundsBadge": "{count, plural, one {# pending transfer} other {# pending transfers}}",
       "refunds": "Refunds",
@@ -3879,6 +3880,7 @@
             "retry": "You can retry: the ones already added are skipped.",
             "locationGone": "That location is no longer available; pick another.",
             "failCodes": {
+              "BUYLIST_COST_MISSING": "the agreed price is missing; check it on the request",
               "LOCATION_NOT_AVAILABLE": "the location is not available; pick another",
               "NOT_APPROVED": "the card is not approved",
               "CONVERT_FAILED": "it could not be added; try again",
@@ -7573,10 +7575,24 @@
       }
     },
     "inventory": {
+      "missingCost": {
+        "title": "Pieces without cost",
+        "intro": "These pieces are in stock, but we do not know what they cost, so they are left out of the average cost. Enter the cost when you have it. It is optional and does not hold back any sale.",
+        "total": "{count, plural, one {# piece without cost} other {# pieces without cost}}",
+        "empty": "No pieces without cost. All good.",
+        "superOnly": "Only the owner can enter costs.",
+        "costLabel": "Cost per piece (MXN, VAT included)",
+        "save": "Save cost",
+        "saved": "Cost saved: {name}.",
+        "acquiredAt": "Added: {date}",
+        "loadMore": "Show more",
+        "badge": "{count, plural, one {# piece without cost} other {# pieces without cost}}"
+      },
       "tabs": {
         "masterSet": "Master Set",
         "sealed": "Sealed",
-        "graded": "Graded"
+        "graded": "Graded",
+        "missingCost": "Pieces without cost"
       },
       "pieceDetail": {
         "title": "Piece detail",
@@ -7710,6 +7726,17 @@
         "seeInPendingQueue": "See in the pending queue",
         "heldByGuardrailSell": "Not listed: premium rarity that landed on the floor. It is in the pending-price queue for its market to be reviewed.",
         "heldByGuardrailBuy": "Not quoted: premium rarity that landed on the buy minimum."
+      }
+    },
+    "costCapture": {
+      "priceLabel": "What we paid per piece (MXN, VAT included)",
+      "giftLabel": "It was a gift or promo (cost $0)",
+      "giftHint": "Saved with a cost of $0 on purpose: it does not appear in “Pieces without cost”.",
+      "required": "Enter what you paid per piece or tick “gift”.",
+      "zeroNeedsGift": "Enter an amount above zero, or tick “gift” if it cost $0.",
+      "errors": {
+        "ACQUISITION_COST_REQUIRED": "The piece cost is missing. Enter what you paid or tick “gift” (cost $0).",
+        "BUYLIST_COST_MISSING": "This card has no agreed price, so it cannot be added with a cost. Check the price on the request and try again."
       }
     },
     "quickAdd": {

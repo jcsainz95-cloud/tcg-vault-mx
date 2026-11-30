@@ -15,6 +15,8 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { useErrorMessage } from '@/components/ui/QueryState';
+import { CostCaptureField } from '@/components/admin/CostCaptureField';
+import { acquisitionCostFor } from '@/lib/api/inventory-cost';
 
 const GRADING_COMPANIES: GradingCompany[] = ['PSA', 'CGC'];
 
@@ -51,6 +53,9 @@ export function AddGradedModal({ open, onClose, card, onCreated, onToast }: AddG
   const [grade, setGrade] = useState('10');
   const [cert, setCert] = useState('');
   const [price, setPrice] = useState('');
+  // §PISO-COSTO F0b: costo obligatorio; «regalo» = 0 explícito.
+  const [gift, setGift] = useState(false);
+  const cost = acquisitionCostFor(price, gift);
 
   const target = card ?? picked;
 
@@ -69,7 +74,7 @@ export function AddGradedModal({ open, onClose, card, onCreated, onToast }: AddG
         gradeValue: grade,
         certNumber: cert.trim(),
         acquisitionType: 'compra',
-        acquisitionCostCents: price.trim() !== '' ? Math.round(Number(price) * 100) : undefined,
+        acquisitionCostCents: cost?.cents,
       }),
     onSuccess: (data) => {
       onCreated?.();
@@ -104,7 +109,7 @@ export function AddGradedModal({ open, onClose, card, onCreated, onToast }: AddG
           </Button>
           <Button
             onClick={() => create.mutate()}
-            disabled={!target || certMissing || create.isPending}
+            disabled={!target || certMissing || cost == null || create.isPending}
             loading={create.isPending}
           >
             {t('cta')}
@@ -196,12 +201,13 @@ export function AddGradedModal({ open, onClose, card, onCreated, onToast }: AddG
           error={certMissing && (create.isError || create.isPending) ? t('certRequired') : undefined}
           hint={t('certHint')}
         />
-        <Input
+        <CostCaptureField
           label={t('price')}
-          prefix="MX$"
-          inputMode="decimal"
           value={price}
-          onChange={(e) => setPrice(e.target.value)}
+          onChange={setPrice}
+          gift={gift}
+          onGiftChange={setGift}
+          showError={price.trim() !== '' || create.isError}
         />
       </div>
     </Modal>

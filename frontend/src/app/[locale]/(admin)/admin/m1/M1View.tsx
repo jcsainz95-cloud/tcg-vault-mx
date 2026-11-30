@@ -37,6 +37,8 @@ import { PublishAllDialog } from './PublishAllDialog';
 import { VariantDrawer } from './VariantDrawer';
 import { SealedTab } from './SealedTab';
 import { GradedTab } from './GradedTab';
+import { MissingCostTab } from './MissingCostTab';
+import { useMissingCostCount } from '@/hooks/useMissingCostCount';
 import { AddGradedModal } from './AddGradedModal';
 
 /**
@@ -47,13 +49,15 @@ import { AddGradedModal } from './AddGradedModal';
  * Tarjetas de valor P-24 solo super_admin (omitidas por completo para vault_operator).
  */
 
-type M1Tab = 'masterSet' | 'sealed' | 'graded';
+type M1Tab = 'masterSet' | 'sealed' | 'graded' | 'missingCost';
 const TABS: M1Tab[] = ['masterSet', 'sealed', 'graded'];
+/** §PISO-COSTO F0b: «Piezas sin costo» solo la ve `super_admin` (se suma a TABS en el render). */
+const COST_TAB: M1Tab = 'missingCost';
 
 function initialTab(): M1Tab {
   if (typeof window === 'undefined') return 'masterSet';
   const q = new URLSearchParams(window.location.search).get('tab');
-  return q === 'sealed' || q === 'graded' ? q : 'masterSet';
+  return q === 'sealed' || q === 'graded' || q === 'missingCost' ? q : 'masterSet';
 }
 
 /** Nombre de archivo de la exportación (P-31): `inventario-tcghunt-YYYYMMDD.xlsx`. */
@@ -101,6 +105,7 @@ export function M1View() {
   const tInv = useTranslations('admin.inventory');
   const queryClient = useQueryClient();
   const { isSuperAdmin } = useRole();
+  const missingCost = useMissingCostCount();
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
 
   const [tab, setTabState] = useState<M1Tab>(initialTab);
@@ -356,7 +361,7 @@ export function M1View() {
       {/* Toolbar: pestañas a la izquierda; acciones a la derecha. */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border">
         <div className="flex gap-4" role="tablist" aria-label={t('title')}>
-          {TABS.map((key) => (
+          {(isSuperAdmin ? [...TABS, COST_TAB] : TABS).map((key) => (
             <button
               key={key}
               type="button"
@@ -368,6 +373,11 @@ export function M1View() {
               }`}
             >
               {tInv(`tabs.${key}`)}
+              {key === COST_TAB && missingCost ? (
+                <span className="tabular ml-2 font-mono text-[11px] text-accent" data-testid="tab-badge-missingCost" aria-label={tInv('missingCost.badge', { count: missingCost })}>
+                  {missingCost}
+                </span>
+              ) : null}
             </button>
           ))}
         </div>
@@ -403,6 +413,7 @@ export function M1View() {
           onToast={(msg) => pushToast({ variant: 'success', title: tInv('tabs.sealed'), message: msg })}
         />
       )}
+      {tab === 'missingCost' && <MissingCostTab />}
       {tab === 'graded' && (
         <GradedTab
           onOpenGroup={openGradedGroup}

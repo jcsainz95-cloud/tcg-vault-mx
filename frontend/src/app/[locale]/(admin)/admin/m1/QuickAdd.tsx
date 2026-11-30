@@ -19,7 +19,8 @@ import { formatMoneyCents } from '@/lib/format';
 import { useRole } from '@/lib/role';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { CostCaptureField } from '@/components/admin/CostCaptureField';
+import { acquisitionCostFor } from '@/lib/api/inventory-cost';
 import { localUid } from '@/components/master-set/capture';
 import { IdsCaptureFields, stampWithFinishLabel } from './IdsCaptureFields';
 import { STALE_PRODUCT_CODES, versionContributionReferenceCents } from './ids-capture';
@@ -90,14 +91,6 @@ export interface QuickAddProps {
 }
 
 type AcqPath = 'compra' | 'aportacion';
-
-function parsePesos(v: string): number | null {
-  const s = v.trim();
-  if (s === '') return null;
-  const n = Number(s);
-  if (!Number.isFinite(n)) return null;
-  return Math.round(n * 100);
-}
 
 export function QuickAddSection({
   target,
@@ -186,8 +179,10 @@ export function QuickAddSection({
   }, [versionKey, finishKey, prefill]);
 
   const qtyNum = Math.max(1, Math.floor(Number(qty) || 1));
-  const priceCents = parsePesos(price);
-  const priceInvalid = path === 'compra' && (priceCents == null || priceCents <= 0);
+  // §PISO-COSTO F0b: costo obligatorio al comprar; «regalo» = 0 explícito (único camino a 0).
+  const [gift, setGift] = useState(false);
+  const cost = acquisitionCostFor(price, gift);
+  const priceInvalid = path === 'compra' && cost == null;
 
   // batchKey idempotente POR INTENTO: estable durante reintentos, rota tras un éxito.
   const batchKeyRef = useRef<string | null>(null);
@@ -237,7 +232,7 @@ export function QuickAddSection({
             }),
         qty: qtyNum,
         ...(path === 'compra'
-          ? { acquisitionType: 'compra' as const, acquisitionCostCents: priceCents ?? 0 }
+          ? { acquisitionType: 'compra' as const, acquisitionCostCents: cost?.cents ?? 0 }
           : // Aportación P-19: pct 100 EXPLÍCITO (el server valúa costo = referencia × 100%).
             { acquisitionType: 'aportacion_en_especie' as const, acquisitionPct: 100 }),
       };
@@ -248,6 +243,7 @@ export function QuickAddSection({
         // Éxito → la siguiente alta usa una batchKey nueva (un reintento del MISMO intento
         // fallido reusa la key = replay idempotente).
         batchKeyRef.current = null;
+        setGift(false);
         const folios = data.results.flatMap((r) => (r.ok ? r.folios : []));
         onCreated?.(folios);
         // IDS-UX.2: idioma y versión no se guardan entre piezas; cada alta vuelve a «Inglés / Sin liga».
@@ -296,6 +292,7 @@ export function QuickAddSection({
   function lineErrorMessage(code: string, message: string): string {
     if (code === 'PRICE_PENDING') return t('pricePendingError');
     if (STALE_PRODUCT_CODES.includes(code)) return t('versionRefreshed');
+    if (tRoot.has(`admin.costCapture.errors.${code}`)) return tRoot(`admin.costCapture.errors.${code}`);
     if (tRoot.has(`error.${code}`)) return tRoot(`error.${code}`);
     return message;
   }
@@ -395,14 +392,14 @@ export function QuickAddSection({
         className="grid gap-3 sm:grid-cols-2"
       >
         {/* Comprar */}
-        <label
-          className={`flex cursor-pointer flex-col gap-2 border p-3 ${
+        <div
+          className={`flex flex-col gap-2 border p-3 ${
             path === 'compra'
               ? 'border-border-strong bg-surface-2'
               : 'border-border hover:bg-surface-2/50'
           }`}
         >
-          <span className="flex items-center gap-2">
+          <label className="flex cursor-pointer items-center gap-2">
             <input
               type="radio"
               name="quickadd-acq"
@@ -411,26 +408,25 @@ export function QuickAddSection({
               className="h-5 w-5 accent-[color:var(--color-accent)]"
             />
             <span className="text-sm font-medium text-text">{t('buy.label')}</span>
-          </span>
-          <Input
+          </label>
+          {/* Importe POR PIEZA: cada pieza del lote nace con este mismo costo (inventory.service.ts:1659 createItemRow por folio). */}
+          <CostCaptureField
             label={t('buy.priceLabel')}
-            prefix="MX$"
-            inputMode="decimal"
             value={price}
-            onChange={(e) => {
+            onChange={(v) => {
               touchedRef.current = true;
-              setPrice(e.target.value);
+              setPrice(v);
+            }}
+            gift={gift}
+            onGiftChange={(g) => {
+              setGift(g);
+              setPath('compra');
             }}
             onFocus={() => setPath('compra')}
-            error={
-              path === 'compra' && price.trim() !== '' && (priceCents == null || priceCents <= 0)
-                ? t('buy.priceRequired')
-                : undefined
-            }
-            /* Importe POR PIEZA: cada pieza del lote nace con este mismo costo (inventory.service.ts:1659 createItemRow por folio). */
+            showError={path === 'compra' && price.trim() !== ''}
             hint={buyHelper}
           />
-        </label>
+        </div>
 
         {/* Aportación — deshabilitada con pill PRECIO PENDIENTE si no hay referencia. */}
         <label

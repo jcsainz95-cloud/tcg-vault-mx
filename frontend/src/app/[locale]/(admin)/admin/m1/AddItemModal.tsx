@@ -29,6 +29,8 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Banner } from '@/components/ui/Banner';
 import { ApiClientError } from '@/lib/api-client';
+import { CostCaptureField } from '@/components/admin/CostCaptureField';
+import { acquisitionCostFor } from '@/lib/api/inventory-cost';
 import { IdsCaptureFields } from './IdsCaptureFields';
 import { useIdsCapture } from './useIdsCapture';
 import { STALE_PRODUCT_CODES } from './ids-capture';
@@ -61,6 +63,7 @@ export function AddItemModal({ onClose, onToast, initialQuery }: AddItemModalPro
   const t = useTranslations('admin.m1');
   const tFinish = useTranslations('finish');
   const tc = useTranslations('common');
+  const tCost = useTranslations('admin.costCapture');
   const tcs = useTranslations('common.cardSearch');
   const tRoot = useTranslations();
   const queryClient = useQueryClient();
@@ -77,6 +80,11 @@ export function AddItemModal({ onClose, onToast, initialQuery }: AddItemModalPro
   const [certNumber, setCertNumber] = useState('');
   const [acq, setAcq] = useState<AcquisitionType>('aportacion_en_especie');
   const [pct, setPct] = useState('70');
+  // §PISO-COSTO F0b: en «compra» el costo por pieza es obligatorio; «regalo» = 0 explícito.
+  const [costInput, setCostInput] = useState('');
+  const [gift, setGift] = useState(false);
+  const cost = acq === 'compra' ? acquisitionCostFor(costInput, gift) : null;
+  const costMissing = acq === 'compra' && cost == null;
   const [locationId, setLocationId] = useState<string>('');
   // P-5 · Alta MASIVA: modo de selección múltiple + "carrito" de cartas del lote.
   const [multiSelect, setMultiSelect] = useState(false);
@@ -144,6 +152,7 @@ export function AddItemModal({ onClose, onToast, initialQuery }: AddItemModalPro
   // Mensaje de error en el CONTEXTO DEL ALTA ADMIN (P-4.2).
   function messageForCode(code: string | undefined, message?: string): string {
     if (code && t.has(`errorByCode.${code}`)) return t(`errorByCode.${code}`);
+    if (code && tRoot.has(`admin.costCapture.errors.${code}`)) return tRoot(`admin.costCapture.errors.${code}`);
     if (code && tRoot.has(`error.${code}`)) return tRoot(`error.${code}`);
     return message ?? tc('errorGeneric');
   }
@@ -192,6 +201,7 @@ export function AddItemModal({ onClose, onToast, initialQuery }: AddItemModalPro
         locationId: locationId || undefined,
         acquisitionType: acq,
         acquisitionPct: acq === 'aportacion_en_especie' ? Number(pct) : undefined,
+        acquisitionCostCents: acq === 'compra' ? cost?.cents : undefined,
         // §IDS.4: el idioma solo viaja si no es el de fábrica (cuerpo de hoy en inglés); la liga, en `cardProductId`
         // (`useIdsCapture.payload`, vacío si el hook no está activo). ⛔ Sin `listPriceCents`: una versión no default no
         // admite precio tecleado (I-4).
@@ -240,6 +250,7 @@ export function AddItemModal({ onClose, onToast, initialQuery }: AddItemModalPro
         locationId: locationId || undefined,
         acquisitionType: acq,
         acquisitionPct: acq === 'aportacion_en_especie' ? Number(pct) : undefined,
+        acquisitionCostCents: acq === 'compra' ? cost?.cents : undefined,
         qty: 1,
       }));
       return batchCreateItems({ batchKey: ensureBatchKey(), items });
@@ -293,7 +304,7 @@ export function AddItemModal({ onClose, onToast, initialQuery }: AddItemModalPro
           {multiSelect ? (
             <Button
               onClick={() => batch.mutate(batchCards)}
-              disabled={batchCards.length === 0 || gradedCertMissing || batch.isPending}
+              disabled={batchCards.length === 0 || gradedCertMissing || costMissing || batch.isPending}
               loading={batch.isPending}
             >
               {t('batchSubmit', { count: batchCards.length })}
@@ -301,7 +312,7 @@ export function AddItemModal({ onClose, onToast, initialQuery }: AddItemModalPro
           ) : (
             <Button
               onClick={() => create.mutate()}
-              disabled={!selectedCard || gradedCertMissing || create.isPending || (idsEnabled && !ids.model.canCreate)}
+              disabled={!selectedCard || gradedCertMissing || costMissing || create.isPending || (idsEnabled && !ids.model.canCreate)}
               loading={create.isPending}
             >
               {t('createItem')}
@@ -671,6 +682,16 @@ export function AddItemModal({ onClose, onToast, initialQuery }: AddItemModalPro
           value={acq}
           onChange={(e) => setAcq(e.target.value as AcquisitionType)}
         />
+        {acq === 'compra' && (
+          <CostCaptureField
+            label={tCost('priceLabel')}
+            value={costInput}
+            onChange={setCostInput}
+            gift={gift}
+            onGiftChange={setGift}
+            showError={costInput.trim() !== '' || create.isError || batch.isError}
+          />
+        )}
         {acq === 'aportacion_en_especie' && (
           <>
             <Input

@@ -20,6 +20,7 @@ export function PerLineErrors({ lines }: { lines: PerLine[] }) {
   if (lines.length === 0) return null;
 
   function codeMessage(code?: string, message?: string): string {
+    if (code && tRoot.has(`admin.costCapture.errors.${code}`)) return tRoot(`admin.costCapture.errors.${code}`);
     if (code && tRoot.has(`error.${code}`)) return tRoot(`error.${code}`);
     return message ?? '';
   }
