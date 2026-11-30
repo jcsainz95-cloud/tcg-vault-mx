@@ -110,6 +110,8 @@ export class CreateItemDto {
   // MX$1,000,000/pieza). Sin ella un `vault_operator` podía inyectar un costo cercano a Int32 y
   // desbordar los agregados de P&L (costo × qty). `@Min(0)` se mantiene: un costo 0 es legítimo
   // (promo/regalo), a diferencia de un precio de venta.
+  // ⭐ §PISO-COSTO F0b: con `acquisitionType='compra'` el costo es OBLIGATORIO (entero ≥ 0; `0` explícito = regalo/promo). La regla
+  // vive en el servicio (`resolveCreation`) para responder `422 ACQUISITION_COST_REQUIRED` y no un 400 genérico del pipe.
   @IsOptional() @IsInt() @Min(0) @Max(MAX_LIST_PRICE_CENTS) acquisitionCostCents?: number;
   // v1.1: precio manual MXN. Obligatorio para PUBLICAR el sellado (sin él no aparece en Compra).
   @IsOptional() @IsInt() @Min(1) @Max(MAX_LIST_PRICE_CENTS) listPriceCents?: number;
@@ -218,6 +220,8 @@ export class BatchInventoryItemInput {
   // acquisitionCostCents del cliente se borraba en silencio y toda pieza de lote nacía con costo NULL.
   // SEC N-2 (money-safe): `@Max` = MAX_LIST_PRICE_CENTS (paridad con CreateItemDto) — evita el overflow
   // de P&L (costo × qty) por un costo cercano a Int32 inyectado desde el DTO. `@Min(0)` intacto.
+  // ⭐ §PISO-COSTO F0b: con `acquisitionType='compra'` el costo es OBLIGATORIO (entero ≥ 0; `0` explícito = regalo/promo). La regla
+  // vive en el servicio (`resolveCreation`) para responder `422 ACQUISITION_COST_REQUIRED` y no un 400 genérico del pipe.
   @IsOptional() @IsInt() @Min(0) @Max(MAX_LIST_PRICE_CENTS) acquisitionCostCents?: number;
   @IsOptional() @IsInt() @Min(1) @Max(MAX_LIST_PRICE_CENTS) listPriceCents?: number;
   @IsOptional() @IsInt() @Min(1) @Max(MAX_BATCH_QTY) qty?: number;

@@ -1,3 +1,4 @@
+import { NO_LISTING_PRICES, NO_SETTINGS } from './helpers/master-set-sales';
 import { CatalogService, publicPtcgoCode, toCardDTO } from '../src/modules/catalog/catalog.service';
 import { MasterSetService } from '../src/modules/inventory/master-set.service';
 import { BuylistService } from '../src/modules/buylist/buylist.service';
@@ -157,7 +158,7 @@ describe('P71-B2 — índice de master sets: MasterSetSummaryDTO.ptcgoCode', () 
       { ...baseSetRow, id: 's3', externalId: 'x1', name: 'Vacío', ptcgoCode: '' },
       { ...baseSetRow, id: 's4', externalId: 'x2', name: 'Minúsculas', ptcgoCode: 'twm' },
     ]);
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.index({ page: 1, pageSize: 20, sort: 'release_desc' });
     const by = new Map(res.data.map((r) => [r.setId, r]));
     for (const r of res.data) expect(hasKey(r, 'ptcgoCode')).toBe(true);
@@ -169,7 +170,7 @@ describe('P71-B2 — índice de master sets: MasterSetSummaryDTO.ptcgoCode', () 
 
   it('la query del índice SELECCIONA ptcgoCode de la MISMA fila (una sola query de sets)', async () => {
     const prisma = masterSetPrisma([{ ...baseSetRow, id: 's1', externalId: 'sv6', name: 'T', ptcgoCode: 'TWM' }]);
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     await svc.index({ page: 1, pageSize: 20, sort: 'release_desc' });
     const calls = (prisma.cardSet.findMany as unknown as jest.Mock).mock.calls;
     expect(calls).toHaveLength(1);
@@ -181,7 +182,7 @@ describe('P71-B2 — índice de master sets: MasterSetSummaryDTO.ptcgoCode', () 
       { ...baseSetRow, id: 'p', externalId: 'cel25', name: 'Celebrations', ptcgoCode: 'CEL' },
       { ...baseSetRow, id: 'sub', externalId: 'cel25c', name: 'Celebrations: Classic Collection', ptcgoCode: 'CLC' },
     ]);
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.index({ page: 1, pageSize: 20, sort: 'release_desc' });
     expect(res.data.map((r) => r.setId)).toEqual(['p']);
     expect(res.data[0].ptcgoCode).toBe('CEL');
@@ -192,7 +193,7 @@ describe('P71-B2 — índice de master sets: MasterSetSummaryDTO.ptcgoCode', () 
       { ...baseSetRow, id: 'p', externalId: 'cel25', name: 'Celebrations', ptcgoCode: null },
       { ...baseSetRow, id: 'sub', externalId: 'cel25c', name: 'Celebrations: Classic Collection', ptcgoCode: 'CLC' },
     ]);
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.index({ page: 1, pageSize: 20, sort: 'release_desc' });
     expect(res.data).toHaveLength(1);
     expect(hasKey(res.data[0], 'ptcgoCode')).toBe(true);
@@ -201,7 +202,7 @@ describe('P71-B2 — índice de master sets: MasterSetSummaryDTO.ptcgoCode', () 
 
   it('`?q=` casa por nombre O por ptcgoCode (contains, insensitive) en la query de BD', async () => {
     const prisma = masterSetPrisma([]);
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     await svc.index({ q: 'twm', page: 1, pageSize: 20, sort: 'release_desc' });
     const where = (prisma.cardSet.findMany as unknown as jest.Mock).mock.calls[0][0].where;
     expect(where).toEqual({
@@ -214,7 +215,7 @@ describe('P71-B2 — índice de master sets: MasterSetSummaryDTO.ptcgoCode', () 
 
   it('`?q=` con espacios alrededor se RECORTA en el servidor (llamada directa " twm ")', async () => {
     const prisma = masterSetPrisma([]);
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     await svc.index({ q: '  twm\t', page: 1, pageSize: 20, sort: 'release_desc' });
     const where = (prisma.cardSet.findMany as unknown as jest.Mock).mock.calls[0][0].where;
     expect(where).toEqual({
@@ -227,14 +228,14 @@ describe('P71-B2 — índice de master sets: MasterSetSummaryDTO.ptcgoCode', () 
 
   it('`?q=` solo whitespace = ausente (sin filtro)', async () => {
     const prisma = masterSetPrisma([]);
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     await svc.index({ q: '   ', page: 1, pageSize: 20, sort: 'release_desc' });
     expect((prisma.cardSet.findMany as unknown as jest.Mock).mock.calls[0][0].where).toEqual({});
   });
 
   it('sin `?q=` no hay filtro', async () => {
     const prisma = masterSetPrisma([]);
-    const svc = new MasterSetService(prisma, masterSetPricing());
+    const svc = new MasterSetService(prisma, masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     await svc.index({ page: 1, pageSize: 20, sort: 'release_desc' });
     expect((prisma.cardSet.findMany as unknown as jest.Mock).mock.calls[0][0].where).toEqual({});
   });
@@ -243,13 +244,13 @@ describe('P71-B2 — índice de master sets: MasterSetSummaryDTO.ptcgoCode', () 
 describe('P71-B3 — binder: MasterSetRefDTO.ptcgoCode y SetPartDTO.ptcgoCode por parte', () => {
   it('set normal: `set.ptcgoCode` = el del set (normalizado); clave presente con null', async () => {
     const row = { ...baseSetRow, id: 'p', externalId: 'sv6', name: 'Twilight Masquerade', ptcgoCode: ' TWM ' };
-    const svc = new MasterSetService(masterSetPrisma([row], row), masterSetPricing());
+    const svc = new MasterSetService(masterSetPrisma([row], row), masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('p');
     expect(res.set.ptcgoCode).toBe('TWM');
     expect(res.parts).toBeUndefined();
 
     const rowNull = { ...row, ptcgoCode: '' };
-    const res2 = await new MasterSetService(masterSetPrisma([rowNull], rowNull), masterSetPricing()).binder('p');
+    const res2 = await new MasterSetService(masterSetPrisma([rowNull], rowNull), masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS).binder('p');
     expect(hasKey(res2.set, 'ptcgoCode')).toBe(true);
     expect(res2.set.ptcgoCode).toBeNull();
   });
@@ -259,7 +260,7 @@ describe('P71-B3 — binder: MasterSetRefDTO.ptcgoCode y SetPartDTO.ptcgoCode po
     const subset = { ...baseSetRow, id: 'sub', externalId: 'cel25c', name: 'Celebrations: Classic Collection', ptcgoCode: 'CLC' };
     // Pedido por el SUBSET: se normaliza al principal, y aun así cada parte conserva SU código.
     for (const requested of [primary, subset]) {
-      const svc = new MasterSetService(masterSetPrisma([primary, subset], requested), masterSetPricing());
+      const svc = new MasterSetService(masterSetPrisma([primary, subset], requested), masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
       const res = await svc.binder(requested.id);
       expect(res.set.id).toBe('p');
       expect(res.set.ptcgoCode).toBe('CEL');
@@ -273,7 +274,7 @@ describe('P71-B3 — binder: MasterSetRefDTO.ptcgoCode y SetPartDTO.ptcgoCode po
   it('combinado con una parte sin código: esa parte es `null` (clave presente), la otra conserva el suyo', async () => {
     const primary = { ...baseSetRow, id: 'p', externalId: 'cel25', name: 'Celebrations', ptcgoCode: 'CEL' };
     const subset = { ...baseSetRow, id: 'sub', externalId: 'cel25c', name: 'Classic', ptcgoCode: '  ' };
-    const svc = new MasterSetService(masterSetPrisma([primary, subset], primary), masterSetPricing());
+    const svc = new MasterSetService(masterSetPrisma([primary, subset], primary), masterSetPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('p');
     const sub = res.parts!.find((p) => p.setId === 'sub')!;
     expect(hasKey(sub, 'ptcgoCode')).toBe(true);

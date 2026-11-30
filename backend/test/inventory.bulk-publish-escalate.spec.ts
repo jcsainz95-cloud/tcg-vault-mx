@@ -133,6 +133,7 @@ function buildHarness() {
     sourceOn: false,
   } as any);
   const refsBatch = jest.spyOn(pricing, 'getReferencesBatch').mockResolvedValue(new Map());
+  jest.spyOn(pricing, 'saleRetentionFor').mockResolvedValue(new Map()); // §PISO-COSTO F0: el cuerpo único lee la retención del candado
 
   const svc = new InventoryService(prisma as PrismaService, pricing, settings);
   return { svc, pricing, prisma, pendingStore, items, refsBatch };

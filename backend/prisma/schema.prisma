@@ -1250,6 +1250,12 @@ model InventoryItem {
   // «no consta crédito» ⇒ `net = bruto`, que es la dirección CONSERVADORA (subestima la ganancia).
   // ⛔ Sin backfill (doctrina `IVA-11(d)`): `costo × 16/116` inventaría un crédito fiscal que nadie verificó.
   acquisitionCostIvaCents Int              @default(0)
+  // §PISO-COSTO F0b (API_CONTRACT_MOTOR_PRECIO «Costo desconocido»): ¿el costo (incluido un 0) lo TECLEÓ alguien a propósito?
+  // Distingue REGALO/promo (`acquisitionCostCents = 0` con `costExplicit = true`) del HUECO (costo `NULL`, o 0 de las filas
+  // históricas, donde el DEFAULT `false` dice «nadie lo confirmó»). Pieza de plataforma en existencia con costo `NULL`/0 y
+  // `costExplicit = false` = «costo desconocido»: fuera del promedio de costo y contada en `zeroCostPieces`.
+  // ⛔ Sin backfill de costos (decisión del dueño): el default deja lo histórico en 0 como «desconocido».
+  costExplicit            Boolean          @default(false)
   acquisitionPct          Int?
   // SEC-A3: unicidad para cerrar la doble conversión (convert-to-inventory) por carrera.
   // Dos conversiones concurrentes del mismo SellRequestItem colisionan aquí (P2002) y
@@ -4038,6 +4044,8 @@ enum ListingPriceRunTrigger {
   bootstrap
   missing_row
   review_open
+  // §PISO-COSTO F0b: cambió el costo de las piezas de un SKU (captura `PATCH /admin/inventory/:itemId/cost`). Sin efecto de precio hasta F1.
+  cost_change
 }
 
 // Clase E.

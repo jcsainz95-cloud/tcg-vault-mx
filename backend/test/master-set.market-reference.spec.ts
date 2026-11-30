@@ -1,3 +1,4 @@
+import { NO_LISTING_PRICES, NO_SETTINGS } from './helpers/master-set-sales';
 import { MasterSetService } from '../src/modules/inventory/master-set.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { PricingService, PriceInfo } from '../src/modules/pricing/pricing.service';
@@ -67,7 +68,7 @@ describe('MasterSetService.binder — mercado por VARIANTE (P-15) + espejo de ce
     ]);
     (prisma.inventoryItem.groupBy as jest.Mock).mockResolvedValue([]);
     const { pricing, getReferencesBatch } = buildPricing(refs);
-    return { svc: new MasterSetService(prisma, pricing), prisma, getReferencesBatch };
+    return { svc: new MasterSetService(prisma, pricing, NO_LISTING_PRICES, NO_SETTINGS), prisma, getReferencesBatch };
   };
 
   it('P-15: cada variante lleva SU precio de mercado (Normal ≠ Reverse) + capturedDate solo con precio', async () => {

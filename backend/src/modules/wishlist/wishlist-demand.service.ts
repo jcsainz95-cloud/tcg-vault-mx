@@ -104,9 +104,9 @@ export class WishlistDemandService {
     const cardById = new Map(cards.map((c) => [c.id, c]));
     const market = await this.market.marketOf(entries);
     const normal = await this.market.normalPriceOf(
-      entries.map((e) => {
+      entries.flatMap((e) => {
         const c = cardById.get(e.cardId);
-        return { cardId: e.cardId, finish: e.finish, rarity: c?.rarityCanonical ?? c?.rarity ?? null };
+        return c ? [{ cardId: e.cardId, finish: e.finish, card: c }] : [];
       }),
       market,
       iva,

@@ -94,6 +94,7 @@ function buildHarness() {
   // Referencia observada por getReferencesBatch — mutable para simular el efecto del reprecio fresco.
   const refState: { current: Map<string, PriceInfo> } = { current: new Map() };
   const getRefs = jest.spyOn(pricing, 'getReferencesBatch').mockImplementation(async () => refState.current);
+  jest.spyOn(pricing, 'saleRetentionFor').mockResolvedValue(new Map()); // §PISO-COSTO F0
   const refresh = jest.spyOn(pricing, 'refreshCardPrices');
 
   const svc = new InventoryService(prisma as PrismaService, pricing, settings);

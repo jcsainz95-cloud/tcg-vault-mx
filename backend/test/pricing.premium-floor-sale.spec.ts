@@ -522,7 +522,7 @@ describe('PF-11 — candado de fuente: quién pasa QUÉ política', () => {
     expect(identCensus(SRC, /\bloadSalePremiumFloorPolicy\b/g)).toEqual({
       'jobs/price-sync.service.ts': 1,
       'modules/inventory/inventory.service.ts': 4,
-      'modules/inventory/master-set.service.ts': 2,
+      'modules/inventory/master-set.service.ts': 1,
       'modules/pricing/admin-bounties.service.ts': 1,
       'modules/pricing/price-ingest.service.ts': 1,
       'modules/pricing/pricing.service.ts': 2,
@@ -530,9 +530,7 @@ describe('PF-11 — candado de fuente: quién pasa QUÉ política', () => {
       // v1.116⟨ids⟩ (§IDS.2): + `resolveVersion` (lote de una versión sin política izada) — mismo lector de VENTA.
       'modules/pricing/sale-decision.service.ts': 3,
       'modules/pricing/variant-controls.service.ts': 1,
-      // rev v1.87⟨wishlist⟩ (§WSH.3 `normalDisplay`): el precio NORMAL de la lista de compra sale de `decideSalePrice` —
-      // un lector de VENTA (mismo veredicto que publicaría la pieza), no de compra.
-      'modules/wishlist/wishlist-market.service.ts': 1,
+      // §PISO-COSTO F0: wishlist y binder ya no leen la política: el veredicto sale del cuerpo único (`previewLive` / `salesFor`).
     });
   });
 

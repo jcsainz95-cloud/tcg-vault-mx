@@ -20,6 +20,7 @@ function buildPricing() {
     // v2.1.1 (§4.36.5b): el seam de VENTA devuelve una DECISIÓN (monto + veredicto). El mock usa
     // el CUERPO REAL (`PricingService.prototype`): es puro y no toca `this`, así que el test no
     // puede divergir de producción ni reimplementar la matemática.
+    saleRetentionFor: jest.fn(async () => new Map()), // §PISO-COSTO F0: la entrada del cuerpo único lee la retención del candado
     decideSalePrice: jest.fn(PricingService.prototype.decideSalePrice),
     gradeKeyFor: jest.fn().mockReturnValue('graded:PSA:10'),
     tryGradeKeyFor: jest.fn().mockReturnValue('graded:PSA:10'),
@@ -73,6 +74,7 @@ const base: CreateItemDto = {
   gradingCompany: 'PSA' as any,
   gradeValue: '10',
   acquisitionType: 'compra',
+  acquisitionCostCents: 10000,
 } as CreateItemDto;
 
 describe('InventoryService.createItem — gradeada (certNumber)', () => {

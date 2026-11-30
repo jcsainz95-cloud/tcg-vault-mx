@@ -397,6 +397,13 @@ interface PublishPricingCtx {
    * sola cuando el mercado llega. Una pieza de versión ausente del mapa no se publica (falla cerrado).
    */
   versions?: Map<string, { ok: true; listCents: number; basis: PriceBasis } | { ok: false; reason: string }>;
+  /**
+   * ⭐ §PISO-COSTO F0 (MP-2/MP-3) — la decisión del CUERPO ÚNICO (`SaleDecisionService.decide`) para las piezas raw/graded de
+   * versión (en, sin liga) SIN precio a mano, por id: la MISMA decisión que catálogo y carrito (misma referencia con la retención del
+   * candado, misma curva y mismo guardarraíl). Antes la cola calculaba con `decideSalePrice` + `getReferencesBatch` por su cuenta.
+   * `reason` = `premium_at_floor` | `no_market`. Ausente del mapa ⇒ no se publica (falla cerrado).
+   */
+  live?: Map<string, { ok: true; listCents: number; basis: PriceBasis } | { ok: false; reason: string }>;
 }
 
 /**
@@ -917,6 +924,9 @@ export class InventoryService {
   private async resolveCreation(
     dtoIn: CreateItemDto | BatchInventoryItemInput,
     _actorUserId?: string,
+    // §PISO-COSTO F0b: `false` SOLO para el ajuste «encontrada» (`AdjustmentFoundItemInput` no declara `acquisitionCostCents`: una pieza
+    // hallada no tiene factura de compra). Esa pieza nace «costo desconocido» y aparece en «Piezas sin costo» (atajo opcional).
+    opts: { requireCostOnPurchase?: boolean } = {},
   ): Promise<{
     card: Card;
     finish: Finish;
@@ -978,6 +988,16 @@ export class InventoryService {
     const gradeKey = this.pricing.gradeKeyFor(this.gradeKeyInputOfDto(dto));
     let acquisitionCostCents =
       ('acquisitionCostCents' in dto ? dto.acquisitionCostCents : undefined) ?? null;
+    // ⭐ §PISO-COSTO F0b (CB-1): una COMPRA nace con su costo. Sin él la pieza quedaría «costo desconocido» (fuera del promedio del piso
+    // de costo) desde el primer día. `0` explícito SÍ vale (regalo/promo, queda marcado `costExplicit`). Aportación y buylist calculan su
+    // costo por su camino; este candado es solo de `compra`. Se rechaza ANTES de cualquier escritura o escalada de la cola de precios.
+    if (opts.requireCostOnPurchase !== false && dto.acquisitionType === 'compra' && acquisitionCostCents == null) {
+      throw BusinessException.validation(
+        'ACQUISITION_COST_REQUIRED',
+        'acquisitionCostCents is required for a purchase (use 0 explicitly for a gift/promo)',
+        { field: 'acquisitionCostCents' },
+      );
+    }
     let acquisitionPct = dto.acquisitionPct ?? null;
 
     // v1.39 (§4.34d): mercado del SELLADO al alta (money-safe) — resuelto SIEMPRE para sellado (no solo
@@ -1506,6 +1526,9 @@ export class InventoryService {
       // v1.95⟨pnl-finanzas⟩ (§4.44.f-quater, IVA-15): el crédito de IVA congelado al capturar (COMPRA
       // FIRME = `bruto − bruto/(1+r)`; APORTACIÓN/sin costo = 0). El P&L lo RESTA al leer (`pnl-core.ts:244`).
       acquisitionCostIvaCents: r.acquisitionCostIvaCents,
+      // §PISO-COSTO F0b: el alta con costo (tecleado, o calculado de la aportación) lo deja CONFIRMADO; un `0` aquí es regalo/promo.
+      // Sin costo (`null`: buylist/legado sin precio) queda `false` ⇒ «costo desconocido».
+      costExplicit: r.acquisitionCostCents != null,
       sourceSellRequestItemId:
         'sourceSellRequestItemId' in dto ? dto.sourceSellRequestItemId : undefined,
       // v1.36-sealed-alta (M-37, P-35): la pieza NACE MAPEADA (columnas M-23 ya existentes) + imagen/
@@ -1921,26 +1944,49 @@ export class InventoryService {
     const sealed = base?.sealed ?? (await this.pricing.loadSealedSpreads());
     // 💰 v1.83.1: los diales, una lectura por contexto (o los del llamador).
     const ivaDials = base?.ivaDials ?? (await this.settings.getIvaDials());
-    const derivable = items
-      // H-1 (E5-bis): `<= 0` es AUSENTE ⇒ la pieza deriva precio y necesita su referencia en el lote.
-      // v1.83 (§M11-SP.1): «tiene precio a mano» ⇔ `manualSaleOf(i) != null` (sellado: producto o pieza).
-      .filter((i) => manualSaleOf(i) == null)
-      .flatMap((i): { cardId: string; productType: ProductType; gradeKey: string; finish: Finish }[] => {
-        if (i.productType === 'sealed') {
-          const gk = this.pricing.sealedMarketGradeKeyForItem(i);
-          return gk ? [{ cardId: i.cardId, productType: 'sealed', gradeKey: gk, finish: 'normal' }] : [];
-        }
-        // v1.53 (§4.40.4b, MONEY): sin identidad de slab no hay clave que precargar. Abajo, esa pieza
-        // cae a `PRICE_PENDING` y ESCALA a la cola en vez de publicarse al precio de un PSA 10.
-        const gk = this.pricing.tryGradeKeyFor(i);
-        return gk ? [{ cardId: i.cardId, productType: i.productType, gradeKey: gk, finish: i.finish }] : [];
-      });
-    const refs = await this.pricing.getReferencesBatch(derivable);
-    const variantOverrides = await this.pricing.getVariantOverridesBatch(
-      derivable.filter((d) => d.productType !== 'sealed'),
-    );
+    // ⭐ §PISO-COSTO F0: las referencias del SELLADO derivable (sin retención: «el sellado no tiene candado») salen de la entrada
+    // del cuerpo único; raw/graded ya NO se leen aquí — las decide `SaleDecisionService` (abajo, `live`).
+    const decider = this.decider ?? new SaleDecisionService(this.pricing);
+    const sealedDerivable = items.filter((i) => i.productType === 'sealed' && manualSaleOf(i) == null);
+    const refs = sealedDerivable.length > 0 ? await decider.loadReferences(sealedDerivable) : new Map<string, PriceInfo>();
+    const variantOverrides = new Map<string, VariantPriceOverride>();
     const versions = await this.versionSalesOf(items, ivaDials);
-    return { curve, premiumFloorPolicy, sealed, ivaDials, refs, variantOverrides, versions };
+    const live = await this.liveSalesOf(items, versions, ivaDials, decider, { curve, premiumFloorPolicy });
+    return { curve, premiumFloorPolicy, sealed, ivaDials, refs, variantOverrides, versions, live };
+  }
+
+  /**
+   * ⭐ §PISO-COSTO F0 (MP-2/MP-3) — raw/graded de versión (en, sin liga) sin precio a mano: las decide el CUERPO ÚNICO
+   * (`SaleDecisionService.decide`), el mismo que catálogo y carrito, en vez de la derivación propia de la cola. Un lote por contexto.
+   */
+  private async liveSalesOf(
+    items: PublishableItem[],
+    versions: NonNullable<PublishPricingCtx['versions']>,
+    ivaDials: IvaDials,
+    decider: SaleDecisionService,
+    hoisted: { curve: PricingCurve; premiumFloorPolicy: PremiumFloorPolicy },
+  ): Promise<NonNullable<PublishPricingCtx['live']>> {
+    const out: NonNullable<PublishPricingCtx['live']> = new Map();
+    const candidates: SaleItem[] = items.filter(
+      (i) =>
+        i.productType !== 'sealed' &&
+        i.language !== 'es' &&
+        !versions.has(i.id) &&
+        manualSaleOf(i) == null &&
+        this.pricing.tryGradeKeyFor(i) != null,
+    );
+    if (candidates.length === 0) return out;
+    const batch = await decider.loadBatch(candidates, hoisted);
+    for (const i of candidates) {
+      try {
+        const d = await decider.decide(i, ivaDials, batch);
+        out.set(i.id, { ok: true, listCents: d.listPriceCents, basis: d.priceBasis });
+      } catch (e) {
+        if (!isPricePending(e)) throw e;
+        out.set(i.id, { ok: false, reason: String((e.details as { reason?: string } | undefined)?.reason ?? 'no_market') });
+      }
+    }
+    return out;
   }
 
   /**
@@ -2235,24 +2281,13 @@ export class InventoryService {
         pendingReason: null,
       };
     }
-    const gradeKey = queueKey.gradeKey;
-    const key = `${item.cardId}|${item.productType}|${gradeKey}|${item.finish}`;
-    const ref = ctx.refs.get(key);
-    const refCents = ref && ref.status === 'priced' ? (ref.referenceMxnCents ?? null) : null;
-    // v2.0 (P-48, §4.36.5b) — SEAM ÚNICO del eje de venta (versión síncrona: la curva ya viene izada
-    // por el lote, BE-25). Monto + veredicto en UNA llamada: `no_market` (sin dato ⇒ el piso NO gana) o
-    // `premium_at_floor` (guardarraíl: una chase en el piso solo puede significar dato de mercado malo).
-    // NO dispara con override ni bounty.
-    const sale = this.pricing.decideSalePrice({
-      referenceMxnCents: refCents,
-      // SOLO para el veredicto (criterio 84): no entra al monto.
-      rarityCanonical: item.card.rarityCanonical ?? item.card.rarity,
-      controls: ctx.variantOverrides.get(key) ?? null,
-      curve: ctx.curve,
-      premiumFloorPolicy: ctx.premiumFloorPolicy,
-    });
-    const pendingReason = sale.pendingReason;
-    if (pendingReason != null || sale.priceCents == null) {
+    // ⭐ §PISO-COSTO F0 (MP-2/MP-3): el monto y el veredicto salen del CUERPO ÚNICO (`ctx.live`, `SaleDecisionService.decide`): la
+    // misma decisión que catálogo y carrito — `no_market` (sin dato ⇒ el piso NO gana) o `premium_at_floor` (guardarraíl). Ya no
+    // hay aquí `decideSalePrice`/`getReferencesBatch` propios. Ausente del mapa ⇒ no se publica (falla cerrado), sin escalar a ciegas.
+    const live = ctx.live?.get(item.id);
+    if (live == null || !live.ok) {
+      const pendingReason: PendingReason | null =
+        live != null && !live.ok && live.reason === 'premium_at_floor' ? 'premium_at_floor' : 'no_market';
       return {
         ok: false,
         message:
@@ -2266,9 +2301,9 @@ export class InventoryService {
     }
     return {
       ok: true,
-      salePriceCents: sale.priceCents,
+      salePriceCents: live.listCents,
       priceSource: 'derived',
-      priceBasis: sale.basis,
+      priceBasis: live.basis,
       fixedDisplayCents: null,
       // R3: el CIERRE simétrico usa la MISMA llave que la escalada — con los seis componentes, o
       // resolver una variante apagaría el aviso de otra.
@@ -3878,7 +3913,7 @@ export class InventoryService {
     // Misma validación del alta (NOT_FOUND / VALIDATION_ERROR / FINISH_NOT_AVAILABLE /
     // PRICE_PENDING con escalado del pendiente — paridad con el alta normal). Si falla, NO se
     // claimea el batchKey → un reintento con la misma key vuelve a intentar limpio.
-    const r = await this.resolveCreation(line);
+    const r = await this.resolveCreation(line, undefined, { requireCostOnPurchase: false });
     if (r.sealedNeedsEscalate) {
       // v1.42 (BLOQ-2b): `sealedProductId` a la clave de la cola (ETB y blíster no colapsan).
       // ⚠️ P-79(d) · MONEY: misma corrección que el alta por lote — la clave es la de MERCADO, no el

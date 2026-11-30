@@ -150,6 +150,12 @@ type Allow = { file: string; snippet: string; lines: number[]; reason: string };
 
 const ALLOWLIST: Allow[] = [
   {
+    file: 'src/modules/inventory/inventory-cost.service.ts',
+    snippet: 'card: { id: r.card.id, name: r.card.name, setName: r.card.set?.name ?? null, imageUrl: r.card.imageSmallUrl },',
+    lines: [70],
+    reason: '§PISO-COSTO F0b «Piezas sin costo»: `UNKNOWN_COST_WHERE` exige `productType=raw`; nunca un sellado.',
+  },
+  {
     file: 'src/modules/catalog/finish-review.service.ts',
     snippet: 'cardName: r.card.name,',
     lines: [112],

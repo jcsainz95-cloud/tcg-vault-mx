@@ -185,6 +185,7 @@ function build(seed: AnyRow[], opts: { openPending?: AnyRow[] } = {}) {
       queries.push('pricing.loadSealedSpreads');
       return { spreadPctBySubtype: {}, fallbackPct: 10, sourceOn: true };
     }),
+    saleRetentionFor: jest.fn(async () => new Map()), // §PISO-COSTO F0: la entrada del cuerpo único lee la retención del candado
     decideSalePrice: jest.fn(PricingService.prototype.decideSalePrice),
     gradeKeyFor: jest.fn(() => 'raw:NM'),
     tryGradeKeyFor: jest.fn((i: AnyRow) =>

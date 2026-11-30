@@ -193,6 +193,7 @@ function buildHarness(opts: { sourceOn?: boolean } = {}) {
   // justo después de que el servicio lo escribió. Medido con Postgres real: `su8-alta-publica.e2e-spec.ts`
   // «SU-B7 (extra)» (`listed`, 0 entradas). Sin overrides escritos ⇒ `Map` vacío, como antes.
   const refsBatch = jest.spyOn(pricing, 'getReferencesBatch').mockImplementation(async (wanted) => {
+  jest.spyOn(pricing, 'saleRetentionFor').mockResolvedValue(new Map()); // §PISO-COSTO F0: el cuerpo único lee la retención del candado
     const m = new Map<string, any>();
     for (const w of wanted) {
       const ref = [...priceRefs]
@@ -226,6 +227,7 @@ const sealedLine = (over: any = {}) => ({
   productType: 'sealed' as const,
   sealedProductId: 'sp-etb',
   acquisitionType: 'compra' as const,
+  acquisitionCostCents: 10000,
   ...over,
 });
 const withMarket = (h: ReturnType<typeof buildHarness>) =>
@@ -274,6 +276,7 @@ describe('alta de SELLADO sin listPriceCents — los TRES caminos escalan con mo
         productType: 'sealed',
         sealedSubtype: 'etb',
         acquisitionType: 'compra',
+        acquisitionCostCents: 10000,
       } as any,
       'op',
     );

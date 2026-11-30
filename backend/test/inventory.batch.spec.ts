@@ -53,6 +53,7 @@ function buildPricing(over: any = {}): PricingService {
     // v2.1.1 (§4.36.5b): el seam de VENTA devuelve una DECISIÓN (monto + veredicto). El mock usa
     // el CUERPO REAL (`PricingService.prototype`): es puro y no toca `this`, así que el test no
     // puede divergir de producción ni reimplementar la matemática.
+    saleRetentionFor: jest.fn(async () => new Map()), // §PISO-COSTO F0: la entrada del cuerpo único lee la retención del candado
     decideSalePrice: jest.fn(PricingService.prototype.decideSalePrice),
     // v1.23-sealed-sales: contexto/ helpers del sellado (default: dial off → sellado solo por override).
     loadSealedSpreads: jest.fn(async () => ({
@@ -148,9 +149,9 @@ describe('InventoryService.batchCreate — alta por lote', () => {
     const req: BatchCreateInventoryRequest = {
       batchKey: 'k1',
       items: [
-        { cardId: 'c1', productType: 'raw', acquisitionType: 'compra' },
-        { cardId: 'missing', productType: 'raw', acquisitionType: 'compra' }, // NOT_FOUND
-        { cardId: 'c2', productType: 'raw', acquisitionType: 'compra' },
+        { cardId: 'c1', productType: 'raw', acquisitionType: 'compra', acquisitionCostCents: 10000 },
+        { cardId: 'missing', productType: 'raw', acquisitionType: 'compra', acquisitionCostCents: 10000 }, // NOT_FOUND
+        { cardId: 'c2', productType: 'raw', acquisitionType: 'compra', acquisitionCostCents: 10000 },
       ],
     };
     const res = await svc.batchCreate(req, 'admin');
@@ -199,7 +200,7 @@ describe('InventoryService.batchCreate — alta por lote', () => {
     const svc = new InventoryService(prisma as PrismaService, buildPricing(), settings);
     const req: BatchCreateInventoryRequest = {
       batchKey: 'k2',
-      items: [{ cardId: 'c1', productType: 'raw', acquisitionType: 'compra', qty: 3 }],
+      items: [{ cardId: 'c1', productType: 'raw', acquisitionType: 'compra', acquisitionCostCents: 10000, qty: 3 }],
     };
     const res = await svc.batchCreate(req, 'admin');
     expect(res.results[0]).toMatchObject({ ok: true });
@@ -224,6 +225,7 @@ describe('InventoryService.batchCreate — alta por lote', () => {
           gradeValue: '10',
           certNumber: 'X1',
           acquisitionType: 'compra',
+          acquisitionCostCents: 10000,
           qty: 2,
         },
       ],
@@ -238,7 +240,7 @@ describe('InventoryService.batchCreate — alta por lote', () => {
     const svc = new InventoryService(prisma as PrismaService, buildPricing(), settings);
     const req: BatchCreateInventoryRequest = {
       batchKey: 'dup',
-      items: [{ cardId: 'c1', productType: 'raw', acquisitionType: 'compra', qty: 2 }],
+      items: [{ cardId: 'c1', productType: 'raw', acquisitionType: 'compra', acquisitionCostCents: 10000, qty: 2 }],
     };
     const first = await svc.batchCreate(req, 'admin');
     expect(first.idempotentReplay).toBe(false);
@@ -257,7 +259,7 @@ describe('InventoryService.batchCreate — alta por lote', () => {
     const prisma = buildPrisma();
     const svc = new InventoryService(prisma as PrismaService, buildPricing(), settings);
     await svc.batchCreate(
-      { batchKey: 'tx1', items: [{ cardId: 'c1', productType: 'raw', acquisitionType: 'compra' }] },
+      { batchKey: 'tx1', items: [{ cardId: 'c1', productType: 'raw', acquisitionType: 'compra', acquisitionCostCents: 10000 }] },
       'admin',
     );
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
@@ -286,7 +288,7 @@ describe('InventoryService.batchCreate — alta por lote', () => {
     });
     const svc = new InventoryService(prisma as PrismaService, buildPricing(), settings);
     const res = await svc.batchCreate(
-      { batchKey: 'race', items: [{ cardId: 'c1', productType: 'raw', acquisitionType: 'compra' }] },
+      { batchKey: 'race', items: [{ cardId: 'c1', productType: 'raw', acquisitionType: 'compra', acquisitionCostCents: 10000 }] },
       'admin',
     );
     expect(res.idempotentReplay).toBe(true);
@@ -324,15 +326,15 @@ describe('InventoryService.batchCreate — IVA-15: acquisitionCostIvaCents se de
     expect(prisma.__createdItems[0].acquisitionCostIvaCents).toBe(0);
   });
 
-  it('COMPRA FIRME SIN costo (acquisitionCostCents ausente/null) ⇒ acquisitionCostIvaCents = 0', async () => {
+  it('⭐ §PISO-COSTO F0b (CB-1): COMPRA FIRME SIN costo ⇒ 422 ACQUISITION_COST_REQUIRED en esa línea; 0 piezas creadas', async () => {
     const prisma = buildPrisma();
     const svc = new InventoryService(prisma as PrismaService, buildPricing(), settings);
-    await svc.batchCreate(
+    const res = await svc.batchCreate(
       { batchKey: 'ivaNull', items: [{ cardId: 'c1', productType: 'raw', acquisitionType: 'compra' }] },
       'admin',
     );
-    expect(prisma.__createdItems[0].acquisitionCostCents ?? null).toBeNull();
-    expect(prisma.__createdItems[0].acquisitionCostIvaCents).toBe(0);
+    expect(res.results[0]).toMatchObject({ ok: false, error: { code: 'ACQUISITION_COST_REQUIRED' } });
+    expect(prisma.__createdItems).toHaveLength(0);
   });
 
   it('⭐ APORTACIÓN: el costo ya es NETO ⇒ acquisitionCostIvaCents = 0 (no se le resta IVA), aunque el costo > 0', async () => {
@@ -407,6 +409,7 @@ describe('InventoryService.bulkPublish — publicar por lote', () => {
       // v2.1.1 (§4.36.5b): el seam de VENTA devuelve una DECISIÓN (monto + veredicto). El mock usa
       // el CUERPO REAL (`PricingService.prototype`): es puro y no toca `this`, así que el test no
       // puede divergir de producción ni reimplementar la matemática.
+      saleRetentionFor: jest.fn(async () => new Map()), // §PISO-COSTO F0: la entrada del cuerpo único lee la retención del candado
       decideSalePrice: jest.fn(PricingService.prototype.decideSalePrice),
       getReferencesBatch: jest.fn(async () => new Map()), // sin referencia
     });
@@ -507,7 +510,7 @@ describe('InventoryService.bulkPublish — publicar por lote', () => {
 // ===== DTOs: topes de qty y listPriceCents (SEC-N1 / SEC-N3) =====
 
 describe('BatchInventoryItemInput — validación de qty y listPriceCents', () => {
-  const base = { cardId: 'c1', productType: 'raw', acquisitionType: 'compra' };
+  const base = { cardId: 'c1', productType: 'raw', acquisitionType: 'compra', acquisitionCostCents: 10000 };
 
   async function validateLine(over: any) {
     return validate(plainToInstance(BatchInventoryItemInput, { ...base, ...over }));
@@ -580,7 +583,7 @@ describe('BatchInventoryItemInput — validación de qty y listPriceCents', () =
 
 // SEC N-2 (money-safe) — misma cota @Max en CreateItemDto.acquisitionCostCents (alta por-pieza).
 describe('CreateItemDto — @Max de acquisitionCostCents (SEC N-2)', () => {
-  const base = { cardId: 'c1', productType: 'raw', acquisitionType: 'compra' };
+  const base = { cardId: 'c1', productType: 'raw', acquisitionType: 'compra', acquisitionCostCents: 10000 };
   const validateItem = (over: any) => validate(plainToInstance(CreateItemDto, { ...base, ...over }));
 
   it('acepta acquisitionCostCents en el límite y 0 (promo/regalo)', async () => {

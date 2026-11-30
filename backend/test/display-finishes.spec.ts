@@ -1,3 +1,4 @@
+import { NO_LISTING_PRICES, NO_SETTINGS } from './helpers/master-set-sales';
 import { Finish } from '@prisma/client';
 import { computeDisplayFinishes } from '../src/common/card-order';
 import { MasterSetService } from '../src/modules/inventory/master-set.service';
@@ -83,7 +84,7 @@ describe('MasterSetService.binder — displayFinishes := availableFinishes, todo
     ]);
     const priced = new Map<string, Set<Finish>>([['cx', new Set<Finish>(['holofoil'])]]);
 
-    const svc = new MasterSetService(prisma, buildPricing(priced));
+    const svc = new MasterSetService(prisma, buildPricing(priced), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('s1');
     const cell = res.cells.find((c) => c.cardId === 'cx')!;
 
@@ -103,7 +104,7 @@ describe('MasterSetService.binder — displayFinishes := availableFinishes, todo
     ]);
     const priced = new Map<string, Set<Finish>>([['cc', new Set<Finish>(['normal'])]]);
 
-    const svc = new MasterSetService(prisma, buildPricing(priced));
+    const svc = new MasterSetService(prisma, buildPricing(priced), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('s1');
     const cell = res.cells.find((c) => c.cardId === 'cc')!;
 

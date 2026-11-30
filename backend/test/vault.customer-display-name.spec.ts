@@ -1,3 +1,4 @@
+import { NO_LISTING_PRICES, NO_SETTINGS } from './helpers/master-set-sales';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AdminVaultsService } from '../src/modules/vault/admin-vaults.service';
@@ -196,7 +197,7 @@ function buildMasterSet(user: any) {
     // D-4 (v1.80.2.2): el helper REAL del dial del sellado (delega en `loadSealedSpreads` si el lote trae sellado).
     sealedSourceOnFor: PricingService.prototype.sealedSourceOnFor,
   } as unknown as PricingService;
-  return { prisma, svc: new MasterSetService(prisma, pricing) };
+  return { prisma, svc: new MasterSetService(prisma, pricing, NO_LISTING_PRICES, NO_SETTINGS) };
 }
 
 describe('master-sets — owner.name (prueba 27): admin (ii) con la regla, cliente (iii) intacta', () => {
