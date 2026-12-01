@@ -144,6 +144,30 @@ describe('«Qué debe haber» (§36.11 · §M4-VAULT.11)', () => {
     expect(screen.getByRole('region', { name: 'Faltantes (1)' })).toBeInTheDocument();
   });
 
+  it('§ORDEN-SET · dentro del grupo, por set (más nuevo primero, con título) y número; sin set al final', async () => {
+    const inDrawer = { state: 'in_drawer', drawer: { id: 'loc-3', label: 'C10-F01-S01', zone: 'customer_custody' } } as const;
+    const withSet = (key: string | null, date: string | null, number: string | null) => ({
+      card: { name: 'C', setName: key ? `Set ${key}` : null, finish: 'normal', conditionLabel: 'NM', imageSmallUrl: null, setKey: key, setReleaseDate: date, number } as PhysicalInventoryItemDTO['card'],
+    });
+    vi.spyOn(api, 'getAdminVaultPhysicalInventory').mockResolvedValue(
+      inventory({
+        counts: { total: 4, inDrawer: 4, pendingPlacement: 0, missing: 0, inWithdrawal: 0, unlocated: 0 },
+        items: [
+          row('s0', inDrawer, withSet(null, null, null)),
+          row('v10', inDrawer, withSet('A', '2020/01/01', '10')),
+          row('v2', inDrawer, withSet('A', '2020/01/01', '2')),
+          row('n1', inDrawer, withSet('B', '2025/01/01', '1')),
+        ],
+      }),
+    );
+    renderWithProviders(<VaultDetailView userId="u-1" initialTab="physical" />, 'es');
+    await screen.findByTestId('physical-inventory');
+    const titles = screen.getAllByRole('heading', { level: 4 }).map((h) => h.textContent);
+    expect(titles).toEqual(['Set B', 'Set A', 'Sin set']);
+    const order = screen.getAllByTestId(/^physical-item-/).map((e) => e.getAttribute('data-testid'));
+    expect(order).toEqual(['physical-item-n1', 'physical-item-v2', 'physical-item-v10', 'physical-item-s0']);
+  });
+
   it('PV-11 · un grupo con 0 NO se pinta, pero su conteo SÍ aparece en el resumen', async () => {
     const data = full();
     data.items = data.items.filter((i) => i.physical.state !== 'missing');

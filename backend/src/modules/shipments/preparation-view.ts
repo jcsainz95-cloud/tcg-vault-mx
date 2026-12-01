@@ -8,7 +8,7 @@ import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
  * para que la cubeta `vault` (cola, verbos de palomeo y vista física de `modules/vault/`) proyecte la
  * carta, la ubicación y la ausencia con **el mismo cuerpo** que la cubeta `ship` — ⛔ no una copia.
  * Sin estado, sin Prisma, sin Nest: cualquiera los importa sin crear un ciclo entre módulos.
- * (`byLocation`, el comparador de §M4P-ORDER, se queda en el servicio: su guarda de residuo lo lee ahí.)
+ * (§ORDEN-SET: el orden de las cartas ya no es por cajón; lo da `compareBySetThenNumber` en `common/set-order.ts`.)
  */
 
 /**
@@ -166,7 +166,15 @@ export type PreparationCardSource = {
   sealedProductName?: string | null;
   sealedImageUrl?: string | null;
   sealedProduct?: { name: string; imageUrl: string | null } | null;
-  card: { name: string; imageSmallUrl: string | null; set: { name: string } | null };
+  language?: string | null;
+  card: {
+    name: string;
+    imageSmallUrl: string | null;
+    number?: string | null;
+    numberSort?: number | null;
+    numberPrefix?: string | null;
+    set: { name: string; externalId?: string | null; releaseDate?: string | null } | null;
+  };
 };
 
 /** El objeto de §M4-PREP: la carta de una línea de preparación. `PreparationCardDTO` para las dos cubetas y la vista física. */
@@ -177,6 +185,16 @@ export interface PreparationCardDTO {
   /** Compuesta EN EL BACK por precedencia (ver `conditionLabelOf`). */
   conditionLabel: string;
   imageSmallUrl: string | null;
+  /** §ORDEN-SET (aditivo, nullable): `CardSet.externalId`. */
+  setKey: string | null;
+  /** §ORDEN-SET: `CardSet.releaseDate` (`YYYY/MM/DD`; null si vacío). */
+  setReleaseDate: string | null;
+  /** §ORDEN-SET: `Card.number` tal como se imprime; null en sellado. */
+  number: string | null;
+  numberSort: number | null;
+  numberPrefix: string | null;
+  /** §ORDEN-SET: `InventoryItem.language`. */
+  language: string | null;
 }
 
 /**
@@ -188,6 +206,8 @@ export function preparationCardOf(item: PreparationCardSource): PreparationCardD
   // el ancla; sin nombre, «Sellado sin identificar») y su imagen de sellado→ancla→null. Para
   // no-sellado es `card.name`/`card.imageSmallUrl`, exactamente como antes.
   const identity = pieceDisplayIdentityOf(item);
+  const sealed = item.productType === 'sealed';
+  const { number, numberSort, numberPrefix, set } = item.card; // (desestructurado: el número del ancla solo vale si NO es sellado)
   return {
     name: identity.name,
     // El SET, prominente para ENVÍO: mapea a la carpeta por set del archivero.
@@ -201,5 +221,12 @@ export function preparationCardOf(item: PreparationCardSource): PreparationCardD
     // Una URL en blanco es una imagen que no existe, y se dice con la misma grafía que las
     // demás ausencias. (Antes pasaba directa: `null` desde el catálogo sí, `''` también.)
     imageSmallUrl: nullIfBlank(identity.imageSmallUrl),
+    // §ORDEN-SET — el ancla de un sellado no es la carta: sin número.
+    setKey: nullIfBlank(set?.externalId),
+    setReleaseDate: nullIfBlank(set?.releaseDate),
+    number: sealed ? null : nullIfBlank(number),
+    numberSort: sealed ? null : (numberSort ?? null),
+    numberPrefix: sealed ? null : (numberPrefix ?? null),
+    language: nullIfBlank(item.language),
   };
 }

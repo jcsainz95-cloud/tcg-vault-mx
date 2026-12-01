@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { CardImage } from '@/components/ui/CardImage';
 import { Modal } from '@/components/ui/Modal';
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { FinishMark } from '@/components/domain/FinishMark';
 import { VersionChips } from '@/components/domain/VersionChip';
 import { formatAge, formatDate } from '@/lib/format';
+import { groupBySet, type SetOrderable } from '@/lib/preparation-order';
 import type { AppLocale } from '@/i18n/routing';
 import type { LocationView, PreparationItemDTO, VaultZone } from '@/types/contract';
 
@@ -195,6 +196,38 @@ export function ZonedLocationColumn({
           <span className="text-sm text-accent">{tp('unassigned')}</span>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * §ORDEN-SET: cartas ya ordenadas (`sortPreparationItems`) agrupadas por set, con título por grupo
+ * («Sin set» al final). Cada grupo es una lista; el cajón sigue en cada fila.
+ */
+export function SetGroupedList<T extends SetOrderable>({
+  items,
+  keyOf,
+  render,
+  testId,
+}: {
+  items: T[];
+  keyOf: (item: T) => string;
+  render: (item: T) => React.ReactNode;
+  testId: string;
+}) {
+  const t = useTranslations('admin.m4.prep');
+  return (
+    <div className="flex flex-col gap-4" data-testid={testId}>
+      {groupBySet(items).map((g, i) => (
+        <div key={`${g.key}-${i}`} data-testid={`${testId}-set`} className="flex flex-col gap-3">
+          <h4 className={`${TAG} text-text`}>{g.title ?? t('noSet')}</h4>
+          <ul className="flex flex-col gap-3">
+            {g.items.map((it) => (
+              <Fragment key={keyOf(it)}>{render(it)}</Fragment>
+            ))}
+          </ul>
+        </div>
+      ))}
     </div>
   );
 }

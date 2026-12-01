@@ -169,7 +169,7 @@ describe('qa: celular, nombre y folio', () => {
 });
 
 describe('«Qué debe haber»: pagadas sin asignar', () => {
-  const raw = { orderItemId: 'oi1', orderId: 'ord-9', orderNumber: 'TCG-9', folio: 'INV-9', state: 'needs_attention' as const, fulfillmentFailedReason: 'no_equivalent_copy', card: { name: 'Charizard', setName: 'Base Set', setKey: 'BS', number: '4', rawCondition: 'NM' }, finish: null, imageUrl: null };
+  const raw = { orderItemId: 'oi1', orderId: 'ord-9', orderNumber: 'TCG-9', folio: 'INV-9', state: 'needs_attention' as const, fulfillmentFailedReason: 'no_equivalent_copy', card: { name: 'Charizard', setName: 'Base Set', setKey: 'base1', setCode: 'BS', number: '4', rawCondition: 'NM' }, finish: null, imageUrl: null };
   const line = paidUnassignedLines({ unassignedLines: [raw] })[0]!;
   it('cada línea: nombre, set y clave, número, condición, folio, pedido enlazado y motivo llano', () => {
     renderWithProviders(<PaidUnassignedBlock lines={[line]} />, 'es');
@@ -179,6 +179,16 @@ describe('«Qué debe haber»: pagadas sin asignar', () => {
     expect(row).toHaveTextContent('Base Set (BS) · #4 · NM · INV-9');
     expect(row).toHaveTextContent('Requiere atención: no hay otra copia igual disponible');
     expect(within(row).getByRole('link', { name: 'Ver pedido TCG-9' })).toHaveAttribute('href', '/admin/m3/ord-9');
+  });
+  it.each([['null', null], ['en blanco', '   '], ['ausente', undefined]])('card.setCode %s ⇒ sin código ni setKey en la fila', (_n, setCode) => {
+    const card: Record<string, unknown> = { name: 'Charizard', setName: 'Base Set', setKey: 'base1', number: '4', rawCondition: 'NM' };
+    if (setCode !== undefined) card.setCode = setCode;
+    const l = paidUnassignedLines({ unassignedLines: [{ ...raw, card }] })[0]!;
+    renderWithProviders(<PaidUnassignedBlock lines={[l]} />, 'es');
+    const row = screen.getByTestId('paid-unassigned-oi1');
+    expect(row).toHaveTextContent('Base Set · #4 · NM · INV-9');
+    expect(row).not.toHaveTextContent('base1');
+    expect(row).not.toHaveTextContent('(');
   });
   it('vacío o ausente ⇒ nada', () => {
     const { container } = renderWithProviders(<PaidUnassignedBlock lines={[]} />, 'es');

@@ -102,6 +102,7 @@ import {
   toShipmentLabelDTO,
 } from './label-view';
 import { labelSourceOf } from './label-source';
+import { compareBySetThenNumber } from '../../common/set-order';
 import { LABEL_SUBJECT_SELECT, OUTBOUND_ONLY, OutboundAdminShipmentKind, adminKindOf, isBuylistInbound, labelSubjectOf } from './label-subject';
 import { OriginSnapshotDial, inboundChargedOf } from './label-inbound';
 
@@ -1442,7 +1443,7 @@ export class ShipmentsService {
       this.logger.error(`«Pedidos a preparar»: ${vault.corruption}. Es corrupción de datos.`);
       throw BusinessException.conflict('CONFLICT', `Corrupt vault placement row: ${vault.corruption}`);
     }
-    for (const r of vault.rows) r.items.sort(ShipmentsService.byLocation);
+    for (const r of vault.rows) r.items.sort(compareBySetThenNumber);
     // Orden de la cola MEZCLADA (§M4-VAULT.3): `requestedAt` asc; empate exacto ⇒ `ship` antes que
     // `vault`, y dentro de la cubeta por `shipmentId`/`placementId` en unidades de código (§M4P-ORDER).
     // ⛔ No se deja el empate al orden del motor.
@@ -1583,7 +1584,7 @@ export class ShipmentsService {
     const view = await prep.buildView(this.prisma, s as unknown as Parameters<ShipmentPrepService['buildView']>[1]);
     const customer = prep.customerOf(s as unknown as Parameters<ShipmentPrepService['customerOf']>[0]);
     const items = [...view.items];
-    items.sort(ShipmentsService.byLocation);
+    items.sort(compareBySetThenNumber);
     return {
       shipmentId: s.id,
       kind: view.kind,
@@ -1674,54 +1675,8 @@ export class ShipmentsService {
     };
   }
 
-  /**
-   * §M4-PREP — orden de las cartas DENTRO del pedido: por etiqueta de ubicación, **asignadas primero
-   * y ordenadas**, las `unassigned` al final. El operador camina el archivero en orden y las que no
-   * tienen sitio quedan juntas al cierre, que es donde hay que decidir algo sobre ellas.
-   *
-   * ⭐ **v1.78.2 — el criterio es `kind`, ⛔ ya no «¿tiene `label`?».** Con `LocationView` como unión
-   * discriminada, `a.currentLocation.label` **deja de compilar**: el compilador obliga a preguntar
-   * por el estado en vez de inferirlo de la presencia de un campo. Es el mismo cambio dos veces —
-   * *un estado ilegal que el tipo ya no puede representar es un `if` que nadie tiene que acordarse de
-   * escribir*— y aquí se nota: antes había que saber que `label === undefined` significaba «no
-   * caminable»; ahora lo dice la palabra.
-   *
-   * ### ⭐⭐ v1.78.3 (§M4P-ORDER) — la comparación es por UNIDADES DE CÓDIGO UTF-16
-   * ⛔ **`localeCompare`** y ⛔ **`Intl.Collator`** quedan PROHIBIDOS aquí. No es estilo: la forma sin
-   * argumentos está definida por ECMA-402 como *«la locale por defecto del host»*, y este orden lo
-   * sirven **dos** implementaciones —este método y `sortPreparationItems` del cliente— que corren en
-   * **hosts distintos** (Node del servidor · navegador del operador). Las dos habían elegido
-   * `localeCompare` sin locale: **coincidían por coincidencia de elección, no por norma**.
-   *
-   * **Y fijar la locale no arregla el problema, solo lo mueve:** `localeCompare(x, 'es-MX')` quita la
-   * variable *locale* pero ⛔ **no** la versión de **ICU/CLDR** que cada runtime empaqueta, y ese dato
-   * no se puede fijar desde el contrato. `CLAUDE.md`: *«toda dependencia externa va fijada»* — una que
-   * **no podemos** fijar no se mete en el camino de una regla que exige que dos runtimes coincidan.
-   * La comparación por unidades de código es **la única que fija ECMA-262 en el lenguaje mismo**:
-   * idéntica en Node y en todo navegador, sin ICU de por medio, y **aseverable literalmente**.
-   *
-   * **Consecuencias declaradas, ⛔ ninguna es un defecto que «arreglar»:** una `Ñ` ordena **tras** la
-   * `Z`; una minúscula, **tras** todas las mayúsculas; `…S10` va **antes** que `…S9` (⛔ sin orden
-   * numérico natural, ⛔ sin `{numeric:true}`); el `label` se compara **tal como viaja por el cable**
-   * (⛔ sin `trim()`, ⛔ sin `toUpperCase()`, ⛔ sin `normalize()`); y el empate devuelve `0` para que
-   * mande la **estabilidad** de `Array.prototype.sort` (ES2019) — ⛔ jamás se desempata por `folio`
-   * ni por `id`. Los 7 casos de §M4P-ORDER los asevera `shipments.picking-list.spec.ts` **leyendo el
-   * contrato**, ⛔ no transcribiéndolo.
-   *
-   * *Coste medido (2026-09-22): sobre las etiquetas que el sistema produce hoy —`CAJA-FILA-SLOT` en
-   * mayúsculas con ceros a la izquierda— los dos comparadores dan el MISMO recorrido.*
-   */
-  private static byLocation(
-    a: { currentLocation: LocationView },
-    b: { currentLocation: LocationView },
-  ): number {
-    const A = a.currentLocation;
-    const B = b.currentLocation;
-    if (A.kind === 'unassigned') return B.kind === 'unassigned' ? 0 : 1;
-    if (B.kind === 'unassigned') return -1;
-    // §M4P-ORDER regla 2: unidades de código UTF-16. ⛔ NO `localeCompare`, ⛔ NO `Intl.Collator`.
-    return A.label < B.label ? -1 : A.label > B.label ? 1 : 0;
-  }
+  // §ORDEN-SET — el orden de las cartas dentro del pedido es `compareBySetThenNumber` (common/set-order.ts):
+  // set por fecha desc, número natural, desempates totales. El cajón ya no ordena (se sigue pintando).
 
   /**
    * ⭐ v1.80 (§M4-SHIP.9) — se QUITA «cancelar» a mano un envío PAGADO: `picking` y `guia` ya no admiten

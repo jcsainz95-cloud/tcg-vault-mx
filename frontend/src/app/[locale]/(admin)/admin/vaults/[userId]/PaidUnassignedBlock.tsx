@@ -6,6 +6,39 @@ import { CardImage } from '@/components/ui/CardImage';
 import { cn } from '@/lib/cn';
 import { useFinishLabel } from '@/lib/finish-label';
 import { lineCardFacts, reasonKey, type PaidUnassignedLine } from '@/lib/api/vault-unassigned';
+import { sortPreparationItems } from '@/lib/preparation-order';
+import type { Finish } from '@/types/contract';
+import { SetGroupedList } from '../../m4/prep-shared';
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
+
+const raw = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+/** §ORDEN-SET: mismo comparador que el servidor; clave de set, fecha, número y prefijo vienen del servidor dentro de `card` (no se derivan aquí). */
+export function orderedBySet(lines: PaidUnassignedLine[]) {
+  return sortPreparationItems(
+    lines.map((line) => {
+      const c = (line.card ?? {}) as Record<string, unknown>;
+      return {
+        line,
+        inventoryItemId: line.orderItemId,
+        folio: line.folio ?? '',
+        card: {
+          // Comparador: valores TAL CUAL del servidor (sin recortar); el único trim es la regla «tiene número» del comparador.
+          name: raw(c.name) ?? '',
+          finish: raw(line.finish) as Finish | null,
+          setKey: raw(c.setKey),
+          setName: raw(c.setName),
+          number: raw(c.number),
+          setReleaseDate: str(c.setReleaseDate),
+          numberSort: typeof c.numberSort === 'number' ? c.numberSort : null,
+          numberPrefix: typeof c.numberPrefix === 'string' ? c.numberPrefix : null,
+          language: line.language,
+        },
+      };
+    }),
+  );
+}
 
 const TAG = 'font-mono text-[11px] uppercase tracking-[0.06em]';
 
@@ -26,16 +59,21 @@ export function PaidUnassignedBlock({ lines }: { lines: PaidUnassignedLine[] }) 
         {t('title', { count: lines.length })}
       </h3>
       <p className="text-sm text-muted">{t('help')}</p>
-      <ul className="flex flex-col gap-3">
-        {lines.map((l) => {
-          const f = lineCardFacts({ card: l.card, folio: l.folio, imageUrl: l.imageUrl, finish: l.finish, setKey: (l.card as { setKey?: string } | null)?.setKey });
+      <SetGroupedList
+        testId="paid-unassigned-items"
+        items={orderedBySet(lines)}
+        keyOf={(r) => r.inventoryItemId}
+        render={({ line: l }) => {
+          const f = lineCardFacts({ card: l.card, folio: l.folio, imageUrl: l.imageUrl, finish: l.finish });
+          // Código legible (ptcgoCode) = `card.setCode` del servidor; null ⇒ sin código (⛔ no usar `setKey`).
+          const code = str((l.card as Record<string, unknown> | null)?.setCode);
           return (
             <li key={l.orderItemId} className="flex items-start gap-3 border-l-2 border-l-accent pl-3 text-sm text-text" data-testid={`paid-unassigned-${l.orderItemId}`}>
               <CardImage src={f.imageUrl} alt="" className="w-12 shrink-0" />
               <span className="flex min-w-0 flex-col gap-1">
                 <span lang="en" className="font-medium">{f.name ?? '—'}</span>
                 <span className="font-mono text-xs text-muted">
-                  {[f.setName ? (f.setCode ? `${f.setName} (${f.setCode})` : f.setName) : null, f.number ? `#${f.number}` : null, f.condition, finishLabel(f.finish), f.folio]
+                  {[f.setName ? (code ? `${f.setName} (${code})` : f.setName) : null, f.number ? `#${f.number}` : null, f.condition, finishLabel(f.finish), f.folio]
                     .filter(Boolean)
                     .join(' · ')}
                 </span>
@@ -49,8 +87,8 @@ export function PaidUnassignedBlock({ lines }: { lines: PaidUnassignedLine[] }) 
               </span>
             </li>
           );
-        })}
-      </ul>
+        }}
+      />
     </section>
   );
 }

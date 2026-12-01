@@ -1,0 +1,695 @@
+{
+ "version": 1,
+ "note": "Vectores §ORDEN-SET (CA 8). Cada item trae las columnas tal como las emite el servidor. `expected` = ids en orden. Los items se barajan (se prueba también al revés).",
+ "cases": [
+  {
+   "name": "CA2-numeros",
+   "description": "numéricos antes que con prefijo; 2 antes que 10",
+   "items": [
+    {
+     "id": "SV-P 003",
+     "folio": "F-SV-P 003",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "SV-P 003",
+     "numberSort": 1000003,
+     "numberPrefix": "SV-P "
+    },
+    {
+     "id": "TG12",
+     "folio": "F-TG12",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "TG12",
+     "numberSort": 1000012,
+     "numberPrefix": "TG"
+    },
+    {
+     "id": "100",
+     "folio": "F-100",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "100",
+     "numberSort": 100,
+     "numberPrefix": ""
+    },
+    {
+     "id": "10",
+     "folio": "F-10",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "10",
+     "numberSort": 10,
+     "numberPrefix": ""
+    },
+    {
+     "id": "TG05",
+     "folio": "F-TG05",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "TG05",
+     "numberSort": 1000005,
+     "numberPrefix": "TG"
+    },
+    {
+     "id": "2",
+     "folio": "F-2",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "2",
+     "numberSort": 2,
+     "numberPrefix": ""
+    }
+   ],
+   "expected": [
+    "2",
+    "10",
+    "100",
+    "SV-P 003",
+    "TG05",
+    "TG12"
+   ]
+  },
+  {
+   "name": "CA1-sets",
+   "description": "fecha desc; empate setKey asc; con set sin fecha; sin set al final",
+   "items": [
+    {
+     "id": "sinset",
+     "folio": "F-sinset",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": null,
+     "setReleaseDate": null,
+     "number": null,
+     "numberSort": null,
+     "numberPrefix": null
+    },
+    {
+     "id": "viejo",
+     "folio": "F-viejo",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "v",
+     "setReleaseDate": "1999/01/09",
+     "number": "1",
+     "numberSort": 1,
+     "numberPrefix": ""
+    },
+    {
+     "id": "sinfecha-b",
+     "folio": "F-sinfecha-b",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "b",
+     "setReleaseDate": null,
+     "number": "1",
+     "numberSort": 1,
+     "numberPrefix": ""
+    },
+    {
+     "id": "nuevo-b",
+     "folio": "F-nuevo-b",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "b",
+     "setReleaseDate": "2026/05/01",
+     "number": "1",
+     "numberSort": 1,
+     "numberPrefix": ""
+    },
+    {
+     "id": "nuevo-a",
+     "folio": "F-nuevo-a",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2026/05/01",
+     "number": "1",
+     "numberSort": 1,
+     "numberPrefix": ""
+    },
+    {
+     "id": "sinfecha-a",
+     "folio": "F-sinfecha-a",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": null,
+     "number": "1",
+     "numberSort": 1,
+     "numberPrefix": ""
+    }
+   ],
+   "expected": [
+    "nuevo-a",
+    "nuevo-b",
+    "viejo",
+    "sinfecha-a",
+    "sinfecha-b",
+    "sinset"
+   ]
+  },
+  {
+   "name": "CA3-desempates",
+   "description": "nombre, idioma, acabado, folio, id; sin número al final",
+   "items": [
+    {
+     "id": "i2",
+     "folio": "F",
+     "name": "A",
+     "finish": "normal",
+     "language": "en",
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "i1",
+     "folio": "F",
+     "name": "A",
+     "finish": "normal",
+     "language": "en",
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "fo",
+     "folio": "B",
+     "name": "A",
+     "finish": "normal",
+     "language": "en",
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "rev",
+     "folio": "F-rev",
+     "name": "A",
+     "finish": "reverse_holo",
+     "language": "en",
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "es",
+     "folio": "F-es",
+     "name": "A",
+     "finish": "normal",
+     "language": "es",
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "nom",
+     "folio": "F-nom",
+     "name": "B",
+     "finish": "normal",
+     "language": "en",
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "sinnum",
+     "folio": "F-sinnum",
+     "name": "A",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": null,
+     "numberSort": null,
+     "numberPrefix": null
+    }
+   ],
+   "expected": [
+    "fo",
+    "i1",
+    "i2",
+    "rev",
+    "es",
+    "nom",
+    "sinnum"
+   ]
+  },
+  {
+   "name": "B1-007-vs-7",
+   "description": "misma clave numérica: desempata la cadena number (007 < 7), no el nombre",
+   "items": [
+    {
+     "id": "n7",
+     "folio": "F-n7",
+     "name": "Abra",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "7",
+     "numberSort": 7,
+     "numberPrefix": ""
+    },
+    {
+     "id": "n007",
+     "folio": "F-n007",
+     "name": "Zubat",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "007",
+     "numberSort": 7,
+     "numberPrefix": ""
+    }
+   ],
+   "expected": [
+    "n007",
+    "n7"
+   ]
+  },
+  {
+   "name": "B2-prefijo-mayuscula-minuscula",
+   "description": "unidades de código: B < a",
+   "items": [
+    {
+     "id": "a1",
+     "folio": "F-a1",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "a1",
+     "numberSort": 1000001,
+     "numberPrefix": "a"
+    },
+    {
+     "id": "B1",
+     "folio": "F-B1",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "B1",
+     "numberSort": 1000001,
+     "numberPrefix": "B"
+    }
+   ],
+   "expected": [
+    "B1",
+    "a1"
+   ]
+  },
+  {
+   "name": "B3-number-vacio",
+   "description": "number \"\" = sin número, aunque traiga columnas derivadas",
+   "items": [
+    {
+     "id": "blank",
+     "folio": "F-blank",
+     "name": "A",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "",
+     "numberSort": 1000000,
+     "numberPrefix": ""
+    },
+    {
+     "id": "n5",
+     "folio": "F-n5",
+     "name": "B",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "tg",
+     "folio": "F-tg",
+     "name": "C",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "TG1",
+     "numberSort": 1000001,
+     "numberPrefix": "TG"
+    }
+   ],
+   "expected": [
+    "n5",
+    "tg",
+    "blank"
+   ]
+  },
+  {
+   "name": "B4-sellado",
+   "description": "sellado (number null) tras las cartas",
+   "items": [
+    {
+     "id": "sealed",
+     "folio": "F-sealed",
+     "name": "Booster",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": null,
+     "numberSort": null,
+     "numberPrefix": null
+    },
+    {
+     "id": "n5",
+     "folio": "F-n5",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    }
+   ],
+   "expected": [
+    "n5",
+    "sealed"
+   ]
+  },
+  {
+   "name": "B5-sin-set-sin-fecha",
+   "description": "fechado, con set sin fecha, sin set",
+   "items": [
+    {
+     "id": "ss",
+     "folio": "F-ss",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": null,
+     "setReleaseDate": null,
+     "number": "1",
+     "numberSort": 1,
+     "numberPrefix": ""
+    },
+    {
+     "id": "sf",
+     "folio": "F-sf",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "q",
+     "setReleaseDate": null,
+     "number": "1",
+     "numberSort": 1,
+     "numberPrefix": ""
+    },
+    {
+     "id": "f",
+     "folio": "F-f",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "sv1",
+     "setReleaseDate": "2024/01/01",
+     "number": "1",
+     "numberSort": 1,
+     "numberPrefix": ""
+    }
+   ],
+   "expected": [
+    "f",
+    "sf",
+    "ss"
+   ]
+  },
+  {
+   "name": "B6-finish-null",
+   "description": "finish null se compara como \"\" (antes que \"normal\")",
+   "items": [
+    {
+     "id": "normal",
+     "folio": "F",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "nulo",
+     "folio": "F",
+     "name": "X",
+     "finish": null,
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    }
+   ],
+   "expected": [
+    "nulo",
+    "normal"
+   ]
+  },
+  {
+   "name": "B7-idioma-antes-que-acabado",
+   "description": "language asc antes que finish",
+   "items": [
+    {
+     "id": "ja-normal",
+     "folio": "F-ja-normal",
+     "name": "X",
+     "finish": "normal",
+     "language": "ja",
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "en-rev",
+     "folio": "F-en-rev",
+     "name": "X",
+     "finish": "reverse_holo",
+     "language": "en",
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    }
+   ],
+   "expected": [
+    "en-rev",
+    "ja-normal"
+   ]
+  },
+  {
+   "name": "B8-clamp",
+   "description": "número enorme se recorta a 999999 y sigue siendo numérico puro",
+   "items": [
+    {
+     "id": "tg",
+     "folio": "F-tg",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "TG1",
+     "numberSort": 1000001,
+     "numberPrefix": "TG"
+    },
+    {
+     "id": "big",
+     "folio": "F-big",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "1000001",
+     "numberSort": 999999,
+     "numberPrefix": ""
+    }
+   ],
+   "expected": [
+    "big",
+    "tg"
+   ]
+  },
+  {
+   "name": "B9-numero-solo-espacios",
+   "description": "number solo con espacios = sin número",
+   "items": [
+    {
+     "id": "blank",
+     "folio": "F-blank",
+     "name": "A",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "   ",
+     "numberSort": 1000000,
+     "numberPrefix": "   "
+    },
+    {
+     "id": "n5",
+     "folio": "F-n5",
+     "name": "B",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    }
+   ],
+   "expected": [
+    "n5",
+    "blank"
+   ]
+  },
+  {
+   "name": "acabado-por-cadena",
+   "description": "misma carta y set: acabado por cadena en unidades de código, null = '' (contrato §3.3)",
+   "items": [
+    {
+     "id": "fin-normal",
+     "folio": "F-fin-normal",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "fin-holo",
+     "folio": "F-fin-holo",
+     "name": "X",
+     "finish": "holofoil",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "fin-rev",
+     "folio": "F-fin-rev",
+     "name": "X",
+     "finish": "reverse_holo",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "fin-fe",
+     "folio": "F-fin-fe",
+     "name": "X",
+     "finish": "first_edition",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "fin-feh",
+     "folio": "F-fin-feh",
+     "name": "X",
+     "finish": "first_edition_holofoil",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "fin-nul",
+     "folio": "F-fin-nul",
+     "name": "X",
+     "finish": null,
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    }
+   ],
+   "expected": [
+    "fin-nul",
+    "fin-fe",
+    "fin-feh",
+    "fin-holo",
+    "fin-normal",
+    "fin-rev"
+   ]
+  }
+ ]
+}

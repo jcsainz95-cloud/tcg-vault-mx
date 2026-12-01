@@ -118,7 +118,7 @@ describe('§BOVEDA-COBRADA-SIN-PIEZAS — visibilidad (panel, Pedidos, bóvedas,
         state: 'needs_attention',
         fulfillmentFailedReason: 'no_equivalent_copy',
         fulfillmentFailedAt: expect.any(String),
-        card: { name: expect.any(String), number: expect.any(String), productType: expect.anything(), setKey: 'EEB' },
+        card: { name: expect.any(String), number: expect.any(String), productType: expect.anything(), setKey: 'e2e-base', setCode: 'EEB' },
         language: expect.any(String),
       });
       expect(phys.body.unassignedLines[0]).toHaveProperty('finish');

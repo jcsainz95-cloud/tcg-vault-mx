@@ -9,10 +9,10 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Button } from '@/components/ui/Button';
 import { FinishMark } from '@/components/domain/FinishMark';
 import { formatDate } from '@/lib/format';
-import { sortPreparationItems, sortPreparationOrders } from '@/lib/preparation-order';
+import { groupBySet, sortPreparationItems, sortPreparationOrders } from '@/lib/preparation-order';
 import { Link } from '@/i18n/navigation';
 import type { AppLocale } from '@/i18n/routing';
-import type { PreparationDestination, PreparationOrderDTO } from '@/types/contract';
+import type { PreparationDestination, PreparationOrderDTO, ShipPreparationItemDTO, VaultPreparationItemDTO } from '@/types/contract';
 import { useZonedLabel } from '../prep-shared';
 import { ShipBoxBlock } from '../ShipAccessoryLines';
 import { sortByEnergyType } from '@/lib/accessories';
@@ -119,7 +119,13 @@ export function PrintSheetView({ destination, shipmentId, placementId }: { desti
                       </tr>
                     </thead>
                     <tbody>
-                      {(o.destination === 'ship' ? sortPreparationItems(o.items) : sortPreparationItems(o.items)).map((it) => {
+                      {groupBySet(sortPreparationItems<ShipPreparationItemDTO | VaultPreparationItemDTO>(o.items as (ShipPreparationItemDTO | VaultPreparationItemDTO)[])).flatMap((g, gi) => [
+                        <tr key={`set-${gi}-${g.key}`} className="border-b border-border" data-testid="print-set-title">
+                          <th colSpan={5} scope="colgroup" className="py-2 pr-3 text-left font-mono text-[11px] uppercase tracking-[0.06em] text-text" lang={g.title ? 'en' : undefined}>
+                            {g.title ?? t('noSet')}
+                          </th>
+                        </tr>,
+                        ...g.items.map((it) => {
                         const itemKey = 'shipmentItemId' in it ? it.shipmentItemId : it.placementItemId;
                         const zone = 'currentZone' in it ? it.currentZone : null;
                         const located = it.currentLocation.kind === 'assigned';
@@ -143,7 +149,8 @@ export function PrintSheetView({ destination, shipmentId, placementId }: { desti
                             </td>
                           </tr>
                         );
-                      })}
+                      }),
+                      ])}
                       {/* §AC-UX.12: accesorios con la misma casilla de papel, la cantidad grande y, en el paquete, los
                           tipos uno por línea. ⛔ Sin importes ni marcas ya hechas. */}
                       {o.destination === 'ship' &&

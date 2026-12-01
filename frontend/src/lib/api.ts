@@ -2248,7 +2248,7 @@ export async function getAdminVaultPhysicalInventory(userId: string): Promise<Cu
                 folio: 'INV-009053',
                 state: 'needs_attention' as const,
                 fulfillmentFailedReason: 'no_equivalent_copy',
-                card: { ...(first.card as unknown as Record<string, unknown>), setKey: 'BS' },
+                card: { ...(first.card as unknown as Record<string, unknown>), setKey: 'base1', setCode: 'BS', setReleaseDate: '1999/01/09', numberSort: 4, numberPrefix: '', number: '4' },
                 finish: 'holofoil',
                 imageUrl: null,
               },
