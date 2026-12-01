@@ -641,6 +641,13 @@ export class CardLinkRepairService implements OnApplicationBootstrap, OnModuleDe
         bump('first_edition_review');
         continue;
       }
+      // §ACABADO-CORRIGE (enmienda 2026-12-01, I-1): el BARRIDO solo SUBE piezas `normal` al único acabado distinto de `normal`;
+      // nunca hacia abajo (holo/reverse ⇒ normal) ni entre holo y reverse ⇒ `not_upgrade` (se reporta, no se escribe).
+      // Los demás disparadores (enlace/confirmación de carta, «Opción A» del dueño) conservan su regla.
+      if (trigger === 'finish_sweep' && (i.finish !== 'normal' || i.card.availableFinishes[0] === 'normal')) {
+        bump('not_upgrade');
+        continue;
+      }
       const blocked =
         (!CORRECTABLE_STATUS.includes(i.status) && 'status') ||
         (i.reservedByOrderId != null && 'reserved') ||

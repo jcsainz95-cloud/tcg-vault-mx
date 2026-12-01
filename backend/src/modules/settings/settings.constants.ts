@@ -479,6 +479,9 @@ export const SettingKey = {
   BUYLIST_SPANISH_PENALTY_PCT: 'buylist_spanish_penalty_pct',
   BUYLIST_SPANISH_ENABLED: 'buylist_spanish_enabled',
   BUYLIST_LEAGUE_ENABLED: 'buylist_league_enabled',
+  // §DECKS-NOMBRE / §ACABADO-CORRIGE: diales booleanos (fail-open a `true`); los lee su servicio, aquí solo se hacen editables.
+  DECKS_NAME_EQUIV_ENABLED: 'decks_name_equiv_enabled',
+  FINISH_SWEEP_ENABLED: 'finish_sweep_enabled',
 } as const;
 
 export type SettingKeyType = (typeof SettingKey)[keyof typeof SettingKey];
@@ -752,6 +755,8 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.BUYLIST_SPANISH_PENALTY_PCT]: 15,
   [SettingKey.BUYLIST_SPANISH_ENABLED]: false,
   [SettingKey.BUYLIST_LEAGUE_ENABLED]: false,
+  [SettingKey.DECKS_NAME_EQUIV_ENABLED]: true,
+  [SettingKey.FINISH_SWEEP_ENABLED]: true,
 };
 
 /**
@@ -1510,6 +1515,8 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
     typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 90 ? null : 'must be an integer in [0, 90] (percent)',
   [SettingKey.BUYLIST_SPANISH_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.BUYLIST_LEAGUE_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
+  [SettingKey.DECKS_NAME_EQUIV_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
+  [SettingKey.FINISH_SWEEP_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
 };
 
 /** Mapea las keys de DB a los nombres camelCase del DTO de M10 (API_CONTRACT §M10). */
@@ -1660,6 +1667,8 @@ export const SETTING_DTO_MAP: Record<string, SettingKeyType> = {
   buylistSpanishPenaltyPct: SettingKey.BUYLIST_SPANISH_PENALTY_PCT,
   buylistSpanishEnabled: SettingKey.BUYLIST_SPANISH_ENABLED,
   buylistLeagueEnabled: SettingKey.BUYLIST_LEAGUE_ENABLED,
+  decksNameEquivEnabled: SettingKey.DECKS_NAME_EQUIV_ENABLED,
+  finishSweepEnabled: SettingKey.FINISH_SWEEP_ENABLED,
 };
 
 /**

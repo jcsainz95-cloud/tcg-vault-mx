@@ -8,9 +8,13 @@ import { randomUUID } from 'crypto';
 import { E2EHarness } from './helpers/e2e-app';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
+import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
+import { CardLinkRepairService } from '../../src/modules/catalog/card-link-repair.service';
 import { FinishSweepService, DIAL_FINISH_SWEEP, FINISH_SWEEP_CURSOR_KEY } from '../../src/modules/catalog/finish-sweep.service';
 
 jest.setTimeout(120_000);
+// Precio de lista que el motor deriva del fixture holofoil de MX$162,00 (medido en esta BD: 23.100 centavos).
+const EXPECTED_HOLO_CENTS = 23_100;
 
 describe('E2E — §ACABADO-CORRIGE barrido diario de acabados', () => {
   let h: E2EHarness;
@@ -64,6 +68,7 @@ describe('E2E — §ACABADO-CORRIGE barrido diario de acabados', () => {
       await h.prisma.inventoryMovement.deleteMany({ where: { itemId: { in: itemIds } } });
       await h.prisma.orderItem.deleteMany({ where: { inventoryItemId: { in: itemIds } } });
       await h.prisma.inventoryItem.deleteMany({ where: { id: { in: itemIds } } });
+      await h.prisma.priceReference.deleteMany({ where: { cardId: { in: cardIds } } });
       await h.prisma.cardProduct.deleteMany({ where: { cardId: { in: cardIds } } });
       await h.prisma.card.deleteMany({ where: { id: { in: cardIds } } });
       await h.prisma.cardSet.deleteMany({ where: { id: { in: setIds } } });
@@ -78,19 +83,31 @@ describe('E2E — §ACABADO-CORRIGE barrido diario de acabados', () => {
     const genesect = await mkCard(11, ['holofoil']);
     const rev = await mkCard(12, ['reverse_holo']);
     const normalOnly = await mkCard(13, ['normal']);
+    const mixed = await mkCard(14, ['holofoil']); // candidata (pieza normal) con una pieza reverse: nunca entre holo y reverse
     const a = await mkItem(genesect); // normal en carta solo holofoil
     const b = await mkItem(rev);
     const c = await mkItem(normalOnly, { finish: 'holofoil' });
     const ok = await mkItem(genesect, { finish: 'holofoil' }); // ya correcta: no es candidata
+    const mixedUp = await mkItem(mixed);
+    const mixedRev = await mkItem(mixed, { finish: 'reverse_holo' });
     const tablesBefore = await priceTables();
-    const r1 = (await sweep.run('manual', null)) as any;
+    const superAdmin = await h.prisma.user.findFirstOrThrow({ where: { email: E2E_USERS.admin.email } });
+    const r1 = (await sweep.run('manual', superAdmin.id)) as any;
     expect(r1.skipped).toBeUndefined();
+    // M-4: la corrida manual audita al super_admin que la lanzó.
+    expect(await h.prisma.auditLog.findFirstOrThrow({ where: { action: 'catalog.finish_sweep' } })).toMatchObject({ actorUserId: superAdmin.id });
     expect(await finishOf(a)).toBe('holofoil');
     expect(await finishOf(b)).toBe('reverse_holo');
-    expect(await finishOf(c)).toBe('normal');
+    // I-1: NUNCA hacia abajo (holofoil ⇒ normal en carta de único acabado normal), y la carta ni siquiera es candidata.
+    expect(await finishOf(c)).toBe('holofoil');
     expect(await finishOf(ok)).toBe('holofoil');
-    const rows = await h.prisma.auditLog.findMany({ where: { action: 'inventory.finish_corrected', entityId: { in: [a, b, c, ok] } } });
-    expect(rows).toHaveLength(3);
+    // I-1: holo/reverse ⇒ no se escribe y sale `not_upgrade` (la pieza `normal` de la misma carta sí sube).
+    expect(await finishOf(mixedUp)).toBe('holofoil');
+    expect(await finishOf(mixedRev)).toBe('reverse_holo');
+    expect(reasons(r1).not_upgrade).toBe(1);
+    expect(r1.examples.find((e: any) => e.itemId === mixedRev)).toMatchObject({ from: 'reverse_holo', to: 'reverse_holo', outcome: 'not_upgrade' });
+    const rows = await h.prisma.auditLog.findMany({ where: { action: 'inventory.finish_corrected', entityId: { in: [a, b, c, ok, mixedUp, mixedRev] } } });
+    expect(rows).toHaveLength(3); // a, b, mixedUp
     expect(rows.find((x) => x.entityId === a)).toMatchObject({ before: { finish: 'normal' }, after: { finish: 'holofoil', cardId: genesect, trigger: 'finish_sweep' } });
     expect(await h.prisma.auditLog.count({ where: { action: 'catalog.finish_sweep' } })).toBe(1);
     // CA-5: ninguna tabla de precio cambia de tamaño.
@@ -112,7 +129,34 @@ describe('E2E — §ACABADO-CORRIGE barrido diario de acabados', () => {
     const r2 = (await sweep.run('manual', null)) as any;
     expect(r2.corrected).toBe(0);
     expect(await h.prisma.auditLog.count({ where: { action: 'inventory.finish_corrected' } })).toBe(auditsBefore);
-    expect(await pieceAudits([a, b, c])).toBe(3);
+    expect(await pieceAudits([a, b, c, mixedUp, mixedRev])).toBe(3);
+  });
+
+  it('CA-1 precio: la pieza corregida sale de «Sin mercado» y su precio de lista = el de la pieza holofoil de la misma carta (cifra en centavos, sin escritura manual)', async () => {
+    await reset();
+    const card = await mkCard(51, ['holofoil'], 'Genesect-EX 51');
+    const today = new Date(new Date().toISOString().slice(0, 10));
+    await h.prisma.priceReference.create({
+      data: { cardId: card, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', source: 'tcgdex', priceUsdCents: null, priceMxnCents: 16_200, capturedDate: today, refKind: 'market' } as never,
+    });
+    const holo = await mkItem(card, { finish: 'holofoil' });
+    const wrong = await mkItem(card); // `normal` en carta solo holofoil: sin referencia `normal` ⇒ «Sin mercado»
+    const rowOf = (id: string) => h.prisma.listingPrice.findUnique({ where: { inventoryItemId: id }, select: { status: true, unitPriceCents: true, listPriceCents: true } });
+    const priceOf = async (id: string) => (await rowOf(id))?.unitPriceCents ?? null;
+    const listing = h.app.get(ListingPriceService);
+    await listing.run('manual_price', [holo, wrong]);
+    const wrongBefore = await priceOf(wrong);
+    const holoPrice = await priceOf(holo);
+    expect(holoPrice).toBe(EXPECTED_HOLO_CENTS);
+    expect(wrongBefore).toBeNull(); // antes del barrido: «Sin mercado» (sin precio; no hereda el de la holo)
+    expect((await rowOf(wrong))?.status).not.toBe('priced');
+    const r = (await sweep.run('manual', null)) as any;
+    expect(r.corrected).toBeGreaterThanOrEqual(1);
+    expect(await finishOf(wrong)).toBe('holofoil');
+    expect((await rowOf(wrong))?.status).toBe('priced');
+    expect(await priceOf(wrong)).toBe(holoPrice);
+    expect((await rowOf(wrong))?.listPriceCents).toBe((await rowOf(holo))?.listPriceCents);
+    expect(await priceOf(wrong)).toBe(EXPECTED_HOLO_CENTS);
   });
 
   it('CA-3: bóveda de cliente, movimiento de dinero, pedido, estado, primera edición, enlace de liga y carta de 2 acabados NO se tocan y cuentan con su motivo', async () => {
@@ -142,10 +186,38 @@ describe('E2E — §ACABADO-CORRIGE barrido diario de acabados', () => {
     expect(got.customer_vault).toBeGreaterThanOrEqual(1);
     expect(got['movement:sale']).toBeGreaterThanOrEqual(1);
     expect(got.status).toBeGreaterThanOrEqual(1);
-    expect(got.first_edition_review).toBeGreaterThanOrEqual(1);
+    // M-4: las cartas de 1.ª edición (único acabado `first_edition*`) ni siquiera son candidatas: no se repiten cada día.
+    expect(got.first_edition_review).toBeUndefined();
     expect(got.order).toBeGreaterThanOrEqual(1);
     expect(got.ambiguous_finishes).toBeUndefined(); // 2 acabados: ni siquiera es candidata
     expect(r.corrected + r.excluded.reduce((n: number, e: { count: number }) => n + e.count, 0)).toBe(r.evaluated);
+  });
+
+  it('M-4: candidatas SIN las cartas cuyas únicas piezas discrepantes son de cliente, vendidas o de 1.ª edición (no se repiten cada día)', async () => {
+    await reset();
+    const buyer = await h.prisma.user.findFirstOrThrow({ where: { email: E2E_USERS.customer.email } });
+    const onlyVault = await mkCard(61, ['holofoil']);
+    await mkItem(onlyVault, { ownerType: 'customer', ownerUserId: buyer.id, ownershipStatus: 'pending', status: 'in_stock' });
+    const onlySold = await mkCard(62, ['holofoil']);
+    await mkItem(onlySold, { status: 'withdrawn' });
+    const firstEd = await mkCard(63, ['first_edition_holofoil']);
+    await mkItem(firstEd);
+    const control = await mkCard(64, ['holofoil']);
+    await mkItem(control);
+    const repair = h.app.get(CardLinkRepairService);
+    const orig = repair.correctInventoryFinish.bind(repair);
+    const seen: string[] = [];
+    const spy = jest.spyOn(repair, 'correctInventoryFinish').mockImplementation(((ids: string[], t: string) => {
+      seen.push(...ids);
+      return orig(ids, t);
+    }) as never);
+    try {
+      await sweep.run('manual', null);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(seen).toContain(control);
+    for (const c of [onlyVault, onlySold, firstEd]) expect(seen).not.toContain(c);
   });
 
   it('CA-6: una pieza que sale de «corregible» entre la lectura y la escritura no se corrige (`changed_concurrently`)', async () => {
@@ -182,5 +254,19 @@ describe('E2E — §ACABADO-CORRIGE barrido diario de acabados', () => {
     expect(await finishOf(item)).toBe('holofoil');
     const again = await h.api<any>('POST', '/admin/catalog/finish-sweep', { token: admin });
     expect(again.status).toBe(429);
+  });
+
+  it('M-3: PUT /admin/settings acepta finishSweepEnabled y decksNameEquivEnabled (booleanos) y rechaza lo que no lo es; el dial apaga el barrido', async () => {
+    await reset();
+    const put = (json: Record<string, unknown>) => h.api<any>('PUT', '/admin/settings', { token: admin, json });
+    const ok = await put({ finishSweepEnabled: false, decksNameEquivEnabled: false });
+    expect(ok.status).toBe(200);
+    expect(await sweep.run('daily')).toEqual({ skipped: 'disabled' });
+    const get = await h.api<any>('GET', '/admin/settings', { token: admin });
+    expect(get.body).toMatchObject({ finishSweepEnabled: false, decksNameEquivEnabled: false });
+    expect((await put({ finishSweepEnabled: 'no' })).status).toBe(422);
+    expect((await put({ decksNameEquivEnabled: 1 })).status).toBe(422);
+    expect((await put({ finishSweepEnabled: true, decksNameEquivEnabled: true })).status).toBe(200);
+    await h.prisma.configSetting.deleteMany({ where: { key: { in: [DIAL_FINISH_SWEEP, 'decks_name_equiv_enabled'] } } });
   });
 });

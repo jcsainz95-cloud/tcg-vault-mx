@@ -5,7 +5,7 @@ import { BusinessException } from '../../common/business.exception';
 import { CardLinkRepairService, FinishOutcome } from './card-link-repair.service';
 
 /** Dial en `ConfigSetting` (default `true`; `false` ⇒ el job no corre). */
-export const DIAL_FINISH_SWEEP = 'finish_sweep_enabled';
+export const DIAL_FINISH_SWEEP = 'finish_sweep_enabled'; // = SettingKey.FINISH_SWEEP_ENABLED
 /** Marcador del recorrido (último `Card.id` evaluado) en `ConfigSetting`: sin columna nueva. */
 export const FINISH_SWEEP_CURSOR_KEY = 'finish_sweep_cursor';
 /** Resumen por corrida en la bitácora. */
@@ -90,15 +90,19 @@ export class FinishSweepService {
   private async runBatch(trigger: FinishSweepTrigger, actorUserId: string | null): Promise<FinishSweepReport> {
     const cur = await this.prisma.configSetting.findUnique({ where: { key: FINISH_SWEEP_CURSOR_KEY } });
     const cursor = typeof cur?.valueJson === 'string' ? cur.valueJson : '';
-    // Candidatas derivadas de la BD (sin lista a mano): carta con UN acabado y ≥ 1 pieza raw sin enlace de liga con otro acabado.
+    // Candidatas derivadas de la BD (sin lista a mano): carta con UN acabado que NO es `normal` ni `first_edition*`, y ≥ 1 pieza
+    // `normal` raw sin enlace de liga, de plataforma y en estado corregible. Las cartas cuyas únicas piezas discrepantes son de
+    // cliente, vendidas o de 1.ª edición NO entran (no se repiten cada día). Mismos estados que `correctInventoryFinish`.
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT c."id" FROM "Card" c
       WHERE c."id" > ${cursor}
         AND array_length(c."availableFinishes", 1) = 1
+        AND c."availableFinishes"[1]::text <> 'normal'
+        AND c."availableFinishes"[1]::text NOT LIKE 'first_edition%'
         AND EXISTS (
           SELECT 1 FROM "InventoryItem" i
           WHERE i."cardId" = c."id" AND i."productType" = 'raw' AND i."cardProductId" IS NULL
-            AND NOT (i."finish" = ANY (c."availableFinishes")))
+            AND i."ownerType" = 'platform' AND i."status" IN ('in_stock', 'listed') AND i."finish" = 'normal')
       ORDER BY c."id" ASC
       LIMIT ${FINISH_SWEEP_BATCH}`;
     const ids = rows.map((r) => r.id);

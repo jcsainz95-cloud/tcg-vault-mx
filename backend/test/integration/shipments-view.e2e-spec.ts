@@ -17,6 +17,7 @@ describe('E2E — §ENVIOS-ARCHIVO cola de envíos por vista', () => {
   const run = randomUUID().slice(0, 8);
   const tag = `Vista${run}`; // nombre de destinatario único: aísla estas filas del resto de la BD
   const byStatus = new Map<string, string>();
+  const extra: string[] = []; // filas de CA-8 (no entran en `byStatus` para no alterar las demás pruebas)
   const ARCHIVED = ['entregado', 'cancelado'];
   const ACTIVE = ['solicitado', 'picking', 'guia', 'enviado'];
 
@@ -42,7 +43,7 @@ describe('E2E — §ENVIOS-ARCHIVO cola de envíos por vista', () => {
   });
   afterAll(async () => {
     if (h) {
-      await h.prisma.shipmentRequest.deleteMany({ where: { id: { in: [...byStatus.values()] } } });
+      await h.prisma.shipmentRequest.deleteMany({ where: { id: { in: [...byStatus.values(), ...extra] } } });
       await h.close();
     }
   });
@@ -107,5 +108,27 @@ describe('E2E — §ENVIOS-ARCHIVO cola de envíos por vista', () => {
     const after = await h.api<any>('GET', '/admin/shipments/picking-list/summary', { token: admin });
     expect(before.status).toBe(200);
     expect(after.body).toEqual(before.body);
+  });
+
+  it('CA-8) ?alert=true y ?labelSource=in_person SIN view buscan en all (cancelado/entregado); con view=active explícito solo las vivas', async () => {
+    const buyer = await h.prisma.user.findFirstOrThrow({ where: { email: E2E_USERS.customer.email } });
+    const base = { userId: buyer.id, addressSnapshot: { recipientName: `${tag} Alerta`, line1: 'Calle 1', city: 'CDMX', state: 'CDMX', postalCode: '01000', country: 'MX', phone: '5500000000' }, shippingFeeCents: 0, priceConvention: 'IVA_INCLUSIVE', feeConvention: 'FEE_ON_TOP' };
+    // `label_live_on_cancelled`: cancelado con guía de Skydropx sin cancelar en el proveedor (vive en el archivo).
+    const live = await h.prisma.shipmentRequest.create({ data: { ...base, status: 'cancelado', labelSource: 'skydropx', providerShipmentId: `ps-${run}`, providerCanceledAt: null, providerRateId: `r-${run}`, chosenRateJson: {}, rateChosenByUserId: buyer.id, rateChosenAt: new Date(), labelPurchasedAt: new Date(), packageCode: 'BOX', declaredValueCents: 1000, insuredValueCents: 1000 } as never });
+    // entrega en persona: entregado con `labelSource=in_person`.
+    const inPerson = await h.prisma.shipmentRequest.create({ data: { ...base, status: 'entregado', labelSource: 'in_person' } as never });
+    extra.push(live.id, inPerson.id);
+    const ids = (r: any) => (r.body.data as any[]).map((x) => x.id);
+    const alert = await list('&alert=true');
+    expect(alert.status).toBe(200);
+    expect(ids(alert)).toContain(live.id);
+    const src = await list('&labelSource=in_person');
+    expect(src.status).toBe(200);
+    expect(ids(src)).toContain(inPerson.id);
+    // `view=active` explícito ⇒ solo las vivas: ninguna de las dos filas de archivo.
+    expect(ids(await list('&alert=true&view=active'))).not.toContain(live.id);
+    expect(ids(await list('&labelSource=in_person&view=active'))).not.toContain(inPerson.id);
+    // `view=` vacío cuenta como ausente ⇒ también `all`.
+    expect(ids(await list('&alert=true&view='))).toContain(live.id);
   });
 });

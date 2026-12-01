@@ -967,7 +967,11 @@ export class ShipmentsService {
     // `q`/`folio`/`userId` buscan en `all`; sin nada ⇒ `active` (único cambio de conducta). Aditivo: no toca contadores del tablero.
     const viewFilter = parseEnumFilter('view', filters.view, SHIPMENT_VIEW_FILTER_VALUES);
     const folioGiven = parseFolioFilter(filters.folio) !== undefined;
-    const searching = qq.length > 0 || folioGiven || !!userId;
+    // Decisión 2026-12-01 (CA-8): `alert=true` y `labelSource=` sin `view` explícito también buscan en `all`
+    // (las alertas viven en `cancelado`, y `in_person` en `entregado`).
+    const alertGiven = parseEnumFilter('alert', filters.alert, SHIPMENT_ALERT_FILTER_VALUES) === 'true';
+    const labelSourceGiven = parseEnumFilter('labelSource', filters.labelSource, SHIPMENT_LABEL_SOURCE_FILTER_VALUES) !== undefined;
+    const searching = qq.length > 0 || folioGiven || !!userId || alertGiven || labelSourceGiven;
     const view: ShipmentView = viewFilter ?? (searching ? 'all' : 'active');
     if (statusFilter) where.status = statusFilter;
     else if (view !== 'all') where.status = { in: [...SHIPMENT_VIEW_STATUSES[view]] };
