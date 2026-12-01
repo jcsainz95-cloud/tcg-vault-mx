@@ -205,7 +205,8 @@ describe('M-46 §4.39l — exposición en el DTO de M10 (los DIEZ, y nada más)'
         !k.startsWith('buylistCap') &&
         !k.startsWith('buylistGuide') &&
         !k.startsWith('buylistSpanish') &&
-        !k.startsWith('buylistLeague'),
+        !k.startsWith('buylistLeague') &&
+        !k.startsWith('buylistPersona'), // §BUYLIST-PERSONA: el plazo de la entrega en persona (lo ancla `buylist-persona.spec.ts`)
     );
     expect(delCiclo.sort()).toEqual(
       [
@@ -404,7 +405,8 @@ describe('M-46 §4.39l — la cruzada se evalúa sobre el ESTADO RESULTANTE, no 
   it('un PUT que no toca ninguna de las tres NO paga la lectura (corto circuito)', async () => {
     boot(DEFAULTS_VIGENTES);
     await service.update({ buylistOfferReissueAlertCount: 3 });
-    expect(prisma.configSetting.findMany).not.toHaveBeenCalled();
+    // La ÚNICA lectura es la de M3 (el valor vigente de la clave escrita): la lectura de la cruzada (las tres claves) no ocurre.
+    expect(prisma.configSetting.findMany.mock.calls.map((c: any[]) => c[0].where.key.in)).toEqual([['buylist_offer_reissue_alert_count']]);
   });
 
   it('el dial 10 se puede mover a cualquier valor legal sin tocar la cruzada', async () => {
@@ -412,7 +414,7 @@ describe('M-46 §4.39l — la cruzada se evalúa sobre el ESTADO RESULTANTE, no 
     await expect(service.update({ buylistOfferReissueAlertCount: 5 })).resolves.toEqual({
       buylistOfferReissueAlertCount: 5,
     });
-    expect(prisma.configSetting.findMany).not.toHaveBeenCalled();
+    expect(prisma.configSetting.findMany.mock.calls.map((c: any[]) => c[0].where.key.in)).toEqual([['buylist_offer_reissue_alert_count']]);
   });
 
   it('la validación POR DIAL sigue corriendo ANTES que la cruzada (un 0 en el piso no llega)', async () => {
@@ -482,7 +484,8 @@ describe('B-4 — `buylist_no_offer_expiry_enabled` (gate del paso 6, NO un dial
         !k.startsWith('buylistCap') &&
         !k.startsWith('buylistGuide') &&
         !k.startsWith('buylistSpanish') &&
-        !k.startsWith('buylistLeague'),
+        !k.startsWith('buylistLeague') &&
+        !k.startsWith('buylistPersona'), // §BUYLIST-PERSONA: el plazo de la entrega en persona (lo ancla `buylist-persona.spec.ts`)
     );
     expect(delCiclo).toHaveLength(10);
   });

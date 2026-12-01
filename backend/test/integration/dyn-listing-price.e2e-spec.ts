@@ -489,10 +489,18 @@ describe('E2E — §DYN.5 precio del día (M-94): se cobra lo que se ve', () => 
       await lp.idle();
       expect(await count('dial_change')).toBe(before);
       const cur = await h.api<{ fxBufferPct: number }>('GET', '/admin/settings', { token: admin });
-      const fx = await h.api('PUT', '/admin/settings', { token: admin, json: { fxBufferPct: cur.body.fxBufferPct } });
+      // M3 (§BUYLIST-PERSONA): el MISMO valor vigente no dispara nada; uno distinto sí.
+      const same = await h.api('PUT', '/admin/settings', { token: admin, json: { fxBufferPct: cur.body.fxBufferPct } });
+      expect(same.status).toBe(200);
+      await lp.idle();
+      expect(await count('dial_change')).toBe(before);
+      const next = cur.body.fxBufferPct === 0.02 ? 0.03 : 0.02;
+      const fx = await h.api('PUT', '/admin/settings', { token: admin, json: { fxBufferPct: next } });
       expect(fx.status).toBe(200);
       await lp.idle();
       expect(await count('dial_change')).toBe(before + 1);
+      await h.api('PUT', '/admin/settings', { token: admin, json: { fxBufferPct: cur.body.fxBufferPct } });
+      await lp.idle();
     });
 
     it('`PUT /admin/settings/iva-transfer` (la puerta fuera de `PUT /admin/settings`) ⇒ `dial_change`', async () => {

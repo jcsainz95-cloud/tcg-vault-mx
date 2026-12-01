@@ -49,12 +49,12 @@ Resuelve: precios opacos, envíos repetidos, dudas de autenticidad/condición y 
 - Accesorios y energías: solo con envío a domicilio (cross-sell), precio final del dueño con IVA. Descuentos (§DSC, alcance B).
 
 **Buylist (compramos cartas)**
-- Cotizador público: carta + acabado, NM fija; muestra **valor de mercado junto a «Te pagamos»** (sin frase fija de %).
-  Curva de compra de fábrica: 30 % hasta MX$25, 40 % en MX$100, 50 % desde MX$500 (`backend/src/common/pricing-curve.ts`).
+- Cotizador público: carta + acabado, NM fija; muestra **valor de mercado junto a «Te pagamos»**.
+  Curva de fábrica: 30 % hasta MX$25, 40 % en MX$100, 50 % desde MX$500 (`backend/src/common/pricing-curve.ts`).
 - Ciclo: solicitud (celular + dirección + KYC con INE cifrada) → oferta por correo → acepta/rechaza → guía Skydropx **de entrada** pagada por nosotros y **descontada del pago** → recepción y verificación → pago **SPEI** (solo súper-admin) → publicar.
 - Sin oferta en 7 días hábiles ⇒ correo «no procederemos». Aceptada sin guía en 7 días ⇒ se cancela sola.
-  Aceptada no se cancela: se rechazan cartas en mala condición con motivo. El operador puede declinar (auditado).
-- **§BUYLIST-ES** (HECHOS 2026-11-27; `docs/API_CONTRACT_BUYLIST_ES.md`): el vendedor marca por carta Inglés/Español (y «De liga»); español = mercado −15 % y luego el % de la curva (1,000→850→425), desglosado en mesa y correos. Detalle: DECISIONES.
+  Aceptada no se cancela: se rechazan cartas malas con motivo. El operador puede declinar (auditado).
+- **§BUYLIST-ES** (HECHOS 2026-11-27; `docs/API_CONTRACT_BUYLIST_ES.md`): el vendedor marca por carta Inglés/Español (y «De liga»); español = mercado −15 % y luego el % de la curva (1,000→850→425), desglosado en mesa y correos. Detalle: DECISIONES. **§BUYLIST-PERSONA** (HECHOS 2026-11-30; `API_CONTRACT_BUYLIST_PERSONA.md`): el dueño marca «en persona»: sin guía ni descuento.
 - **Bounties**: nunca pagan arriba del mercado (`min(bounty, mercado)`); se pueden eliminar.
 - Topes AML/mensuales por vendedor según dial; KYC lo verifica **solo el dueño**.
 
@@ -66,15 +66,15 @@ Resuelve: precios opacos, envíos repetidos, dudas de autenticidad/condición y 
 - Reembolsos manuales SPEI: «pagado + quién»; topes contra errores de dedo; el dueño los ve en el panel.
 
 **Control de gasto y legal**
-- Avisos al dueño y topes sobre lo que cuesta dinero (p. ej. MX$2,500 en guías por persona en 24 h). Todo es automático (AUTO); lo manual es excepción con costo.
+- Avisos y topes sobre lo que cuesta dinero (p. ej. MX$2,500 en guías por persona en 24 h). Todo AUTO; lo manual es excepción con costo.
 - Aviso de privacidad y términos mínimos; en vivo sin datos fiscales (se regulariza). PII (INE, CLABE, RFC) cifrada y enmascarada; INE con retención acotada.
 
-**Specs en `docs/specs/` (HECHOS 2026-11-06/10):** **P-PROMOS** import TCGCSV todo-o-nada, sin precio ⇒ PRICE_PENDING. **§PSA-ACABADO** estimado «si se gradea» por acabado; sin separación ⇒ «sin estimado». **§PROMOS-MASTERSET** promos bajo cada Master Set, nunca sumadas. **§AUTO** nada depende del dueño: sync diario con reintento, duda ⇒ cuarentena; manual solo KYC, SPEI, empaque. **§MKT-V2** resumen semanal. **§GSHOP** feed XML semanal.
-**§REPORTES-CEO (HECHOS 2026-11-22/23; `docs/DECISIONES.md`; API en `docs/API_CONTRACT_REPORTES.md`; dinero ⇒ gates qa + seg.; solo `super_admin` ve dinero):** «junta de dirección» por áreas, cada cifra en UNA pantalla; R1-R4 (periodo vs anterior, P&L Propio·Marketplace·Total, ingreso marketplace = comisión, gastos fijos del súper-admin) en el contrato; R5 **pendiente del dueño:** spread de envíos (default: «Resultado del envío» fuera del ingreso).
+**Specs en `docs/specs/` (HECHOS 2026-11-06/10):** **P-PROMOS** import TCGCSV todo-o-nada, sin precio ⇒ PRICE_PENDING. **§PSA-ACABADO** estimado «si se gradea» por acabado; sin separación ⇒ «sin estimado». **§PROMOS-MASTERSET** promos bajo cada Master Set, sin sumar. **§AUTO** sync diario con reintento, duda ⇒ cuarentena; manual solo KYC, SPEI, empaque. **§MKT-V2** resumen semanal. **§GSHOP** feed XML semanal.
+**§REPORTES-CEO (HECHOS 2026-11-22/23; `docs/DECISIONES.md`; API en `docs/API_CONTRACT_REPORTES.md`; dinero ⇒ gates qa + seg.; solo `super_admin` ve dinero):** «junta de dirección» por áreas, cada cifra en UNA pantalla; R1-R4 (periodo vs anterior, P&L Propio·Marketplace·Total, ingreso marketplace = comisión, gastos fijos del súper-admin) en el contrato; R5 **pendiente:** spread de envíos (default: fuera del ingreso).
 **§D9 · comisión DENTRO del precio (HECHOS 2026-11-09; `docs/specs/D9_COMISION.md`):** el precio exhibido ya incluye la comisión (≈4.4 %), sin decir «comisión»; Stripe es solo gasto; precio final del dueño no se toca.
 **§WSH (HECHOS 2026-11-08):** lista de deseos siempre activa. **§PROV (HECHOS 2026-11-12; `docs/DECISIONES.md`; `API_CONTRACT_PROVEEDORES.md`; gates qa + seg.):** mayoreo con tiendas aliadas (mín. 1 case); rol `supplier` aislado; **tope duro 100 % del mercado**; automatismos APAGADOS al arrancar. **§MARKETPLACE-PROV (HECHOS 2026-11-22; `API_CONTRACT_MARKETPLACE.md`):** por invitación, ≥15 proveedores, margen neto ≥3 %; fiscal: validar con contador.
 
-**§PISO-COSTO (HECHOS 2026-11-28; `API_CONTRACT_PISO_COSTO.md` + anexo `_CRITERIOS`, PC-1..36; gates qa + seg.):** SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo (A); el dueño puede liberarlo con un precio MÍNIMO hasta que el mercado se recupere (B). Nace en `shadow` (solo informa); `on` tras medir.
+**§PISO-COSTO (HECHOS 2026-11-28; `API_CONTRACT_PISO_COSTO.md` + anexo `_CRITERIOS`, PC-1..38, `GET /count`, interruptor en Configuración; gates qa + seg.):** SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo (A); el dueño puede liberarlo con un precio MÍNIMO hasta que el mercado se recupere (B). Nace en `shadow` (solo informa); `on` tras medir.
 
 ## 4. Fuera de alcance hoy
 Envío internacional · japonés (después) · fotos propias de cartas · pentest externo (riesgo aceptado por el dueño) · Meta Ads / bots en redes · disputas dentro de la tienda.

@@ -133,10 +133,10 @@ describe('AV7: resumen, texto, gravedad, y «sin elementos ⇒ sin aviso»', () 
   });
 });
 
-describe('páginas clave de respaldo vs fuente (sitemap.ts del front)', () => {
+describe('páginas clave de respaldo vs fuente (sitemap-entries.ts del front)', () => {
   it('KEY_PAGE_FALLBACK = STATIC_PATHS del front (locale es) + /card-show', () => {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const src = require('fs').readFileSync(require('path').join(__dirname, '../../frontend/src/app/sitemap.ts'), 'utf8') as string;
+    const src = require('fs').readFileSync(require('path').join(__dirname, '../../frontend/src/lib/sitemap-entries.ts'), 'utf8') as string;
     const block = /const STATIC_PATHS = \[([\s\S]*?)\] as const/.exec(src)![1];
     const paths = [...block.matchAll(/'([^']*)'/g)].map((m) => `/es${m[1]}`);
     expect([...KEY_PAGE_FALLBACK].sort()).toEqual([...paths, '/card-show'].sort());

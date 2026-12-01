@@ -35,6 +35,7 @@ import { AcceptedRequestPanel } from './AcceptedRequestPanel';
 import { InboundCarrierStatus } from './InboundCarrierStatus';
 import { ShipDeadlineNotice, isShipDeadlinePassed } from './BuylistShipmentActions';
 import { GuideDueTag } from './GuideDueMark';
+import { InPersonControl, InPersonDue, InPersonReceive, InPersonTag, usePersonaError } from './BuylistInPerson';
 import { SellerContact } from './SellerContact';
 import { SellerGuideBlock, hasSellerGuide, sellerGuideOf } from './SellerGuideBlock';
 import { liveSkydropxGuide } from './DeclineAcceptedDialog';
@@ -311,7 +312,7 @@ export function M5View() {
     refresh();
   }
   function fail(requestId: string, error: unknown) {
-    setFeedback({ requestId, kind: 'error', message: getError(error) });
+    setFeedback({ requestId, kind: 'error', message: personaError(error) });
   }
 
   /**
@@ -328,9 +329,14 @@ export function M5View() {
   // verificación» de hoy como respaldo y un aviso en la fila.
   const [verifyFailedFor, setVerifyFailedFor] = useState<string | null>(null);
   const [goVerifying, setGoVerifying] = useState(false);
+  // §BUYLIST-PERSONA §1.6: «INE cotejada» por solicitud en persona; sin ella el servidor responde 422 `PERSONA_ID_CHECK_REQUIRED`.
+  const [idCheckedFor, setIdCheckedFor] = useState<Record<string, boolean>>({});
+  const personaError = usePersonaError();
   const receiveMutation = useMutation({
     mutationFn: async (id: string) => {
-      await receiveBuylistRequest(id);
+      // Solo «INE cotejada» marcada llega aquí desde una solicitud en persona (el botón está apagado sin ella).
+      if (idCheckedFor[id] === true) await receiveBuylistRequest(id, { inPerson: true, idChecked: true });
+      else await receiveBuylistRequest(id);
       try {
         await verifyBuylistRequest(id);
       } catch (e) {
@@ -1281,6 +1287,7 @@ export function M5View() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="tabular text-sm font-medium">{req.id}</span>
                   <StatusBadge domain="sellRequest" value={req.status} reason={req.expiredReason} />
+                  <InPersonTag deliveryMode={req.deliveryMode} />
                   {/* 💰 rev BSD-1 (§BSD-UX.6c): la versalita «Se cierra sola» ⇔ `guideDueSoon` del SERVIDOR (BSD-F6). */}
                   <GuideDueTag req={req} />
                   {/* Vendedor legible (v1.18: seller.name + seller.email del server); el UUID
@@ -1322,6 +1329,7 @@ export function M5View() {
 
               {/* §BUYLIST-FLUJO F1c: cinta de estado (ofertado neto · vence · rastreo · lleva N días), todo del servidor. */}
               <RequestRibbon req={req} />
+              <InPersonDue req={req} />
               {(req.status === 'aceptada' || req.status === 'en_transito') && <InboundCarrierStatus req={req} mode="notes" />}
               {/* §BUYLIST-FLUJO F1b: comprobante de envío una vez recibida; de pago, en `pagada`. */}
               {/* «Guía del vendedor»: desde que hay guía (comprada o a mano) y en todos los estados siguientes. En `aceptada`
@@ -1361,6 +1369,18 @@ export function M5View() {
                   <Button size="sm" variant="secondary" onClick={() => openCloseAction('cancelOffer', req.id)}>
                     {tDesk('cancelOffer.action')}
                   </Button>
+                )}
+                {/* §BUYLIST-PERSONA: el dueño marca/quita «Entrega en persona» (ofertada, pending_authorization o aceptada; el servidor manda con su 409/403). */}
+                <InPersonControl req={req} onDone={(text) => setPageNotice(text)} />
+                {/* En persona y aceptada: la recepción pide «INE cotejada» (no hay `en_transito`: sin guía ni «ya lo mandé»). */}
+                {req.status === 'aceptada' && req.deliveryMode === 'in_person' && (
+                  <InPersonReceive
+                    req={req}
+                    checked={idCheckedFor[req.id] === true}
+                    onChecked={(v) => setIdCheckedFor((m) => ({ ...m, [req.id]: v }))}
+                    loading={receiveMutation.isPending && receiveMutation.variables === req.id}
+                    onReceive={() => receiveMutation.mutate(req.id)}
+                  />
                 )}
                 {/* §M5-S (v1.68, cierre de P-58): «Marcar recibida» SOLO en `en_transito` — el
                     único predecesor legítimo de `recibida` (`aceptada → confirm-shipment →

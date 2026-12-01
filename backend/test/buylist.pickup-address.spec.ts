@@ -415,7 +415,7 @@ describe('D31 — `awaitingGuide`: el pendiente NUESTRO que se quedaba quieto pa
   it('`awaitingGuide=true` ⇒ `aceptada` ∧ `guideSentAt IS NULL`, orden `acceptedAt` ASC', async () => {
     const { svc, wheres, args } = buildList();
     await svc.adminList(undefined, 1, 20, undefined, { awaitingGuide: true });
-    expect(wheres[0].AND).toEqual([{ status: 'aceptada' }, { guideSentAt: null }]);
+    expect(wheres[0].AND).toEqual([{ status: 'aceptada' }, { guideSentAt: null }, { deliveryMode: 'ship' }]); // §BUYLIST-PERSONA: en persona no espera guía
     // Es una COLA DE TRABAJO: lo más viejo primero.
     expect(args[0].orderBy).toEqual({ acceptedAt: 'asc' });
   });

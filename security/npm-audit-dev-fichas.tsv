@@ -49,4 +49,9 @@
 # columna app sigue con frontend porque el audit de devDependencies del frontend LO SIGUE VIENDO (medido:
 # `audit-npm-dev.sh` lista frontend/picomatch; `npm ls picomatch` en frontend = tailwindcss, vite, vitest). Quitarlo
 # no cambiaría el veredicto (las fichas casan por ID), pero la ficha diría algo falso sobre quién lo trae.
-GHSA-fc5q-39xc-vjpf,CVE-2026-112366	backend,frontend	picomatch	frontend,backend	2026-12-15	sin versión arreglada (npm audit: picomatch *); backend solo dev (npm ls --omit=dev vacío); frontend solo dev desde 7980a686 (stub de @parcel/watcher: npm ls picomatch --omit=dev vacío, npm audit --omit=dev = 0; quedan tailwindcss, vite, vitest); medido 2026-11-18
+# PODA 2026-12-01 (devops): GHSA-fc5q-39xc-vjpf,CVE-2026-112366 (picomatch) retirada: el aviso fue RETIRADO por GitHub
+# (OSV: «Withdrawn Advisory», 2026-11-18) y los dos trinquetes lo daban por obsoleto (CI run 46578714297: npm-audit y trivy-fs).
+# ARREGLO 2026-12-01 (devops): GHSA-ghv9-86vm-4v8m / CVE-2026-137199 (cross-spawn, CRÍTICO, Windows + .bat) NO se ficha:
+# se arregla. cross-spawn 7.0.6 -> 7.1.2 en backend/ y frontend/package-lock.json (solo dev: eslint, jest/execa,
+# glob/foreground-child; rangos ^7 ya lo admitían; sin --force, sin tocar package.json). Corregido en >=7.1.0.
+# Hoy no hay ninguna ficha activa: todo alto/crítico de devDependencies debe ARREGLARSE o fichar aquí.

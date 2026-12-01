@@ -294,6 +294,12 @@ enum ShipmentKind {
 // (criterio 129), de modo que un estado nuevo entre SOLO a la cola del back-office.
 // ⚠️ RADIO DEL CAMBIO: nueve listas de literales codificaban subconjuntos de este enum y NINGUNA
 // falla en compilación (van dentro de `in`/`notIn`/`includes`). Reapuntadas en M-46 — §4.39(c).
+// §BUYLIST-PERSONA: cómo entrega el vendedor. `in_person` solo lo marca el panel (PUT /admin/buylist/:id/in-person).
+enum SellDeliveryMode {
+  ship
+  in_person
+}
+
 enum SellRequestStatus {
   cotizada
   ofertada
@@ -2667,6 +2673,14 @@ model SellRequest {
   inboundGuideClockStartedAt DateTime?
   // Back-relation de `ShipmentRequest.sellRequestId` (a lo sumo una fila `buylist_inbound`).
   inboundShipment            ShipmentRequest?
+
+  // --- §BUYLIST-PERSONA (API_CONTRACT_BUYLIST_PERSONA §2) — ADITIVAS, sin backfill (`ship` = la conducta de siempre) ---
+  deliveryMode               SellDeliveryMode @default(ship)
+  personaMarkedAt            DateTime?
+  personaMarkedBy            String?
+  receivedVia                String?
+  idCheckedBy                String?
+  idCheckedAt                DateTime?
 
   // ======================= v1.96⟨mkt-tienda⟩ (M-81, §MKT.C / ARCHITECTURE §13.1, B1 [PV-M2]) =======================
   // Primer-toque UTM de la solicitud de buylist — mismas cinco columnas NULLABLE que `Order`, misma regla y

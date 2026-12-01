@@ -30,6 +30,7 @@ import { SellerLabelBlock } from './SellerLabelBlock';
 import { SellerFlujoLines } from './SellerFlujoLines';
 import { SellerVersionOutcome } from './SellerVersionOutcome';
 import { SellerCarrierLine } from './SellerCarrierLine';
+import { SellerInPersonNote } from './SellerInPersonNote';
 
 /** Identidad de la carta bajo su nombre: set · número · acabado. Mismo renglón que el correo. */
 function LineSpec({ line }: { line: SellItemDTO }) {
@@ -283,7 +284,7 @@ function Detail({
         {/* §23.2b: en el portal el recorrido es SIEMPRE vertical, con fecha y hora — el vendedor
             no lee un pipeline, lee el historial de su venta. */}
         <PipelineStepper
-          steps={steps}
+          steps={data.deliveryMode === 'in_person' ? steps.filter((s) => s.key !== 'en_transito') : steps}
           current={data.status}
           errored={data.isTerminal && data.status !== 'pagada'}
           orientation="vertical"
@@ -373,7 +374,7 @@ function Detail({
           </div>
 
           <div className="mt-8 max-w-[420px]">
-            <OfferAmounts offer={offer} boughtCount={buyCount} />
+            <OfferAmounts offer={offer} boughtCount={buyCount} deliveryMode={data.deliveryMode} />
           </div>
 
           {/* Plazo con fecha y hora explícitas, YA RESUELTO por el servidor (criterio 154). Sin
@@ -444,7 +445,7 @@ function Detail({
                   antes de la oferta no existe tarifa congelada, así que cualquier cifra aquí
                   sería la del dial de hoy. Antes de la oferta, la frase; desde la oferta, los
                   tres montos. */}
-              <BuylistShippingNote className="mt-4 max-w-[62ch]" />
+              {data.deliveryMode !== 'in_person' && <BuylistShippingNote className="mt-4 max-w-[62ch]" />}
             </>
           )}
           <ClosedNotice data={data} />
@@ -464,6 +465,8 @@ function Detail({
       )}
 
       {!notContinued && (data.status === 'aceptada' || data.status === 'en_transito') ? <SellerCarrierLine data={data} /> : null}
+      {/* §BUYLIST-PERSONA: acordaron entrega en persona ⇒ sin guía ni dirección; lo dice el servidor (`deliveryMode`). */}
+      {!notContinued && data.deliveryMode === 'in_person' && data.status === 'aceptada' ? <SellerInPersonNote data={data} /> : null}
 
       <section className="gutter mt-10">
         <h2 className="eyebrow">{t('cardsTitle')}</h2>
@@ -517,7 +520,7 @@ function Detail({
           dirección (esa sigue oculta hasta la aceptación, criterio 114). */}
       {/* M-2 (gate QA): en un cierre SIN guía (`no_offer`, `not_continued`) nunca habrá etiqueta: ni «va impresa en la guía»
           ni el bloque, que ya no le sirve al vendedor para nada. */}
-      {data.pickupAddress && !closedWithoutGuide && (
+      {data.pickupAddress && !closedWithoutGuide && data.deliveryMode !== 'in_person' && (
         <section className="gutter mt-10" data-testid="seller-pickup-address">
           <h2 className="eyebrow">{tb('request.address.label')}</h2>
           <address className="mt-2 not-italic text-sm leading-[1.7] text-text">

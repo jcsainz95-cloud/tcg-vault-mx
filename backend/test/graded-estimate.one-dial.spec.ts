@@ -291,12 +291,12 @@ describe('M-46 — UN dial, DOS superficies: encienden y se apagan juntas (§4.3
 
 // =================================================================================================
 describe('M-46 — `PUT /admin/settings`: las retiradas dan 422 y nace `gradingHookEnabled` (§M10)', () => {
-  let prisma: { configSetting: { upsert: jest.Mock }; $transaction: jest.Mock };
+  let prisma: { configSetting: { upsert: jest.Mock; findMany: jest.Mock }; $transaction: jest.Mock };
   let service: SettingsService;
 
   beforeEach(() => {
     prisma = {
-      configSetting: { upsert: jest.fn().mockResolvedValue({}) },
+      configSetting: { upsert: jest.fn().mockResolvedValue({}), findMany: jest.fn().mockResolvedValue([]) },
       $transaction: jest.fn(async (cb: (tx: unknown) => unknown) => cb(prisma)),
     };
     service = new SettingsService(prisma as unknown as PrismaService);

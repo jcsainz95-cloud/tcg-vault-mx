@@ -5,6 +5,7 @@ import { randomUUID } from 'crypto';
  * CAS (2 recepciones simultáneas ⇒ 1 ajuste), congelado (`P` del dial AL CREAR, nunca el vivo), cola por idioma, BES-6 y DTO de cliente (BES-4).
  */
 import { E2EHarness } from './helpers/e2e-app';
+import { alignLineIds } from './helpers/align-lines';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { seedE2E } from '../../prisma/seed-e2e';
@@ -68,7 +69,7 @@ describe('E2E — §BUYLIST-ES F3 (recepción con idioma recibido)', () => {
     const res = await create(items);
     expect(res.status).toBe(201);
     const srId = res.body.sellRequestId as string;
-    const ids: string[] = (await detail(srId)).items.map((i: any) => i.id);
+    const ids: string[] = alignLineIds((await detail(srId)).items, items);
     expect((await h.api('POST', `/admin/buylist/${srId}/offer`, { token: operator, json: { lines: ids.map((itemId) => ({ itemId, decision: 'buy' })) } })).status).toBe(200);
     expect((await h.api('POST', `/buylist/requests/${srId}/offer-response`, { token: customer, json: { decision: 'accept' } })).status).toBe(200);
     expect((await h.api('POST', `/admin/buylist/${srId}/confirm-shipment`, { token: operator, json: {} })).status).toBe(200);

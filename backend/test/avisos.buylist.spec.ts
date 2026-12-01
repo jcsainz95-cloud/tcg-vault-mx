@@ -75,6 +75,7 @@ function buildHarness(opts: {
 const ACEPTADA = {
   id: 'sr-1',
   status: 'aceptada',
+  deliveryMode: 'ship', // §BUYLIST-PERSONA: la guarda del escritor de la guía exige `ship`
   closedAt: null,
   shipDeadlineAt: new Date('2026-09-18T21:00:00Z'),
   shipmentCarrier: null,

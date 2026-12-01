@@ -3605,6 +3605,9 @@ export interface SellRequestDTO {
    * (servidor anterior): ausente se lee como `false`.
    */
   labelPdfAvailable?: boolean;
+  /** §BUYLIST-PERSONA: el dueño acordó entrega en persona ⇒ sin guía que imprimir (el vendedor no lo elige). */
+  deliveryMode?: BuylistDeliveryMode;
+  personaDueAt?: string | null;
   /** §BUYLIST-RASTREO (aditivo; nombres por confirmar): misma línea de paquetería para el vendedor. */
   inboundCarrier?: InboundCarrierDTO | null;
   /** `null` EXPLÍCITO en un cierre `expirada` + `no_offer`/`not_continued` (v1.51.4 §6 + errata BSD-1.4 punto 8). */
@@ -5250,6 +5253,8 @@ export interface PendingOfferAuthorizationRowDTO {
    * de `createdAt`. *Una cola cuyas filas se mueren sin avisar es una cola que se trabaja a ciegas.*
    */
   caducityAt: string;
+  /** §BUYLIST-PERSONA (anexo §3: lo manda el servidor en las filas de las colas). */
+  deliveryMode?: BuylistDeliveryMode;
 }
 
 /** Fila de «por confirmar envío» (el vendedor ya dijo «ya lo mandé»). */
@@ -5293,6 +5298,7 @@ export interface PendingGuideCancellationRowDTO {
   /** Por qué se abrió la tarea. Puede NO ser terminal: la corrección de dirección la abre en vivo. */
   closedStatus: SellRequestStatus;
   expiredReason: SellRequestExpiryReason | null;
+  deliveryMode?: BuylistDeliveryMode;
 }
 
 /**
@@ -5383,6 +5389,8 @@ export interface RejectBuylistItemsResponse {
 }
 
 /** §BUYLIST-FLUJO F1 (anexo §1): el neto que se deposita. El front lo MUESTRA y lo reenvía como `expectedNetCents`; nunca lo calcula. */
+/** §BUYLIST-PERSONA: cómo llega la mercancía. */
+export type BuylistDeliveryMode = 'ship' | 'in_person';
 export interface BuylistPayoutDTO {
   grossCents: number;
   shippingFeeCents: number;
@@ -5618,6 +5626,12 @@ export interface AdminBuylistDTO {
   speiReference?: string | null;
   paidAt?: string | null;
   receivedAt?: string | null;
+  /** §BUYLIST-PERSONA: `in_person` ⇒ sin guía y neto = bruto (lo manda el servidor). Ausente ⇒ `ship`. */
+  deliveryMode?: BuylistDeliveryMode;
+  personaMarkedAt?: string | null;
+  /** Fecha límite para entregar en persona (el servidor cierra sola la solicitud si vence). */
+  personaDueAt?: string | null;
+  receivedVia?: string | null;
   items: AdminSellItemDTO[];
 }
 
@@ -7025,6 +7039,8 @@ export interface SettingsDTO {
   buylistGuideCloseCalendarDays?: number;
   /** 💰 rev BSD-1 (§BSD.9): días naturales antes del cierre para AG-23 y `guideDueSoon` (0..30, default 2; 0 = sin aviso). */
   buylistGuideWarnDaysBeforeClose?: number;
+  /** §BUYLIST-PERSONA criterio 12: días naturales para entregar en persona (3..30, default 7). Dial del DUEÑO (403 OWNER_ONLY_SETTING). */
+  buylistPersonaDeadlineDays?: number;
   /**
    * 💰 §AC.11 (aditivos): diales `energy_bundle_price_cents` (1..100_000, default 2000) y
    * `accessory_suggestion_count` (0..6, default 3). El nombre camelCase sigue la convención de `SETTING_DTO_MAP`
@@ -7042,6 +7058,8 @@ export interface SettingsDTO {
    * editable sin redeploy). Opcional: el backend lo puede omitir hasta el seed. Ver §M10.
    */
   priceProvider?: PriceProvider;
+  /** §PISO-COSTO PC-38: dial `cost_floor_mode` (`off|shadow|on`, def. `shadow`; solo dueño). Opcional: servidor anterior. */
+  costFloorMode?: 'off' | 'shadow' | 'on';
   catalogSyncFromDate: string;
   /**
    * v1.51-one-dial (§M10, M-48 —era `M-46`, v1.54(1)): **EL** —y único— interruptor del «gancho de grading»
@@ -7164,6 +7182,8 @@ export const OWNER_ONLY_SETTING_DTO_KEYS = [
   'spendAlertCancelRefundDays',
   'spendAlertLabelNotShippedDays',
   'shippingLabelPurchase',
+  'costFloorMode',
+  'buylistPersonaDeadlineDays',
 ] as const satisfies readonly (keyof SettingsDTO)[];
 export type OwnerOnlySettingKey = (typeof OWNER_ONLY_SETTING_DTO_KEYS)[number];
 /** `403 OWNER_ONLY_SETTING {keys}` (§19.30.2 (1)): nombres del DTO, ordenados. */

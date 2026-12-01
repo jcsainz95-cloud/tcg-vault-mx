@@ -53,6 +53,11 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/jobs/buylist-sweep.service.ts reconcileInboundCancellations#findMany#1': [I, 'regla 10 del barrido (§BSD.7.5): cancelaciones sin confirmar de guías de ENTRADA'],
   'src/modules/buylist/buylist.service.ts adminGuide#sql#1': [K, 'FOR UPDATE por sellRequestId (I-BSD-4: la captura a mano frente a la guía de entrada)'],
   'src/modules/buylist/buylist.service.ts updatePickupAddress#sql#1': [K, 'FOR UPDATE por sellRequestId (I-BSD-4: el vendedor cambia el origen)'],
+  // §BUYLIST-PERSONA: marcar/quitar la entrega en persona toma el candado de la fila de entrada de ESA solicitud (I-BSD-4) y, al quitar, la reabre.
+  'src/modules/buylist/buylist.service.ts adminMarkInPerson#sql#1': [K, 'FOR UPDATE por sellRequestId (I-BSD-4: marcar en persona cierra por D22 la fila de entrada de la solicitud)'],
+  'src/modules/buylist/buylist.service.ts adminUnmarkInPerson#sql#1': [K, 'FOR UPDATE por sellRequestId (I-BSD-4: quitar la marca reabre la fila de entrada de la solicitud)'],
+  'src/modules/buylist/buylist.service.ts reopenInboundAfterPersona#updateMany#1': [K, 'por sellRequestId: la fila cancelada al marcar vuelve a `solicitado` (sin guía de Skydropx por confirmar); la llaman quitar la marca y cancelar la oferta'],
+  'src/modules/buylist/buylist.service.ts adminOfferCancel#sql#1': [K, 'FOR UPDATE por sellRequestId (I-BSD-4: cancelar una oferta con marca en persona reabre la fila de entrada)'],
   'src/modules/buylist/buylist.service.ts adminUpdatePickupAddress#sql#1': [K, 'FOR UPDATE por sellRequestId (I-BSD-4: el admin corrige el origen)'],
   'src/modules/buylist/inbound-address-sync.ts resyncInboundAddress#updateMany#1': [K, 'CAS por id + versión (la fila de entrada de la solicitud, §BSD.4.5)'],
   'src/modules/buylist/inbound-view.ts inboundLabelAlertSellRequestIds#findMany#1': [I, 'M5 `?inboundLabelAlert=true` y `workQueue.buylistInboundLabelAlert` (BSD-1.3 punto 4)'],

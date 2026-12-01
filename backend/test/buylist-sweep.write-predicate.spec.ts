@@ -65,6 +65,7 @@ function build(rows: Row[], opts: { afterRead?: (state: Map<string, Row>) => voi
   let fired = false;
 
   const prisma: any = {
+    auditLog: { findMany: jest.fn(async () => []), create: jest.fn(async () => ({})) },
     // rev BSD-1 (B-3): `closeWithGuideTask` corre en UNA transacción con los candados de I-BSD-4 y llama a
     // `closeInboundShipment` (sin fila de entrada aquí ⇒ `$queryRaw` vacío); la regla 10 lee `shipmentRequest`.
     $transaction: jest.fn(async (fn: any) => fn(prisma)),

@@ -9,6 +9,8 @@ export interface OfferAmountsProps {
   offer: SellOfferPublicDTO;
   /** Cuántas cartas COMPRAMOS: solo rotula el bruto («Valor de tus 2 cartas»). */
   boughtCount: number;
+  /** `in_person` ⇒ sin línea de envío ni texto de guía; el neto sigue siendo el del servidor. */
+  deliveryMode?: string | null;
 }
 
 /**
@@ -34,11 +36,12 @@ export interface OfferAmountsProps {
  *   llegan congelados del servidor (R4). Si alguna vez no cuadran a la vista, el bug está en el
  *   servidor y hay que verlo, no taparlo con una resta local que siempre «cuadra».
  */
-export function OfferAmounts({ offer, boughtCount }: OfferAmountsProps) {
+export function OfferAmounts({ offer, boughtCount, deliveryMode }: OfferAmountsProps) {
   const t = useTranslations('buylist.offer');
   const locale = useLocale() as AppLocale;
   const shipping = formatMoneyCents(offer.shippingFeeCents, locale);
   const net = formatMoneyCents(offer.netCents, locale);
+  const inPerson = deliveryMode === 'in_person';
 
   return (
     <div data-testid="offer-amounts">
@@ -49,11 +52,13 @@ export function OfferAmounts({ offer, boughtCount }: OfferAmountsProps) {
             {formatMoneyCents(offer.grossCents, locale)}
           </dd>
         </div>
-        <div className="flex items-baseline justify-between gap-4 py-2">
-          <dt className="text-text">{t('shippingLabel')}</dt>
-          {/* El signo menos es TEXTO y se lee: es uno de los dos canales de la resta. */}
-          <dd className="tabular font-mono text-text">{`− ${shipping}`}</dd>
-        </div>
+        {!inPerson && (
+          <div className="flex items-baseline justify-between gap-4 py-2">
+            <dt className="text-text">{t('shippingLabel')}</dt>
+            {/* El signo menos es TEXTO y se lee: es uno de los dos canales de la resta. */}
+            <dd className="tabular font-mono text-text">{`− ${shipping}`}</dd>
+          </div>
+        )}
         <div className="mt-1 flex items-baseline justify-between gap-4 border-t border-text pt-4">
           <dt className="text-[15px] font-medium uppercase tracking-[0.06em] text-text">
             {t('netLabel')}
@@ -66,9 +71,11 @@ export function OfferAmounts({ offer, boughtCount }: OfferAmountsProps) {
           </dd>
         </div>
       </dl>
-      <p className="mt-4 text-sm leading-[1.7] text-text">
-        {t('ruleParagraph', { shippingAmount: shipping, netAmount: net })}
-      </p>
+      {!inPerson && (
+        <p className="mt-4 text-sm leading-[1.7] text-text">
+          {t('ruleParagraph', { shippingAmount: shipping, netAmount: net })}
+        </p>
+      )}
     </div>
   );
 }

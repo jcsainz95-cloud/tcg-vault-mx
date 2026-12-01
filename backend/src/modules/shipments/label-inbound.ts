@@ -34,6 +34,8 @@ export const INBOUND_SELL_REQUEST_GUARD_SELECT = {
   shipmentTrackingNumber: true,
   sellerShippedDeclaredAt: true,
   shipmentConfirmedAt: true,
+  // §BUYLIST-PERSONA: una solicitud marcada en persona no compra ni recibe guía.
+  deliveryMode: true,
 } as const;
 
 export interface InboundGuardSellRequest {
@@ -42,9 +44,10 @@ export interface InboundGuardSellRequest {
   readonly shipmentTrackingNumber: string | null;
   readonly sellerShippedDeclaredAt: Date | null;
   readonly shipmentConfirmedAt: Date | null;
+  readonly deliveryMode?: string;
 }
 
-export type InboundBlockReason = 'status' | 'closed' | 'seller_declared_shipped' | 'shipment_confirmed';
+export type InboundBlockReason = 'status' | 'closed' | 'seller_declared_shipped' | 'shipment_confirmed' | 'in_person';
 
 /**
  * §BSD.3 fila «Estado abierta sin guía» — la guarda de la SOLICITUD: `status='aceptada'` ∧ `closedAt IS NULL` ∧
@@ -54,6 +57,7 @@ export type InboundBlockReason = 'status' | 'closed' | 'seller_declared_shipped'
 export function inboundGuideBlock(sr: InboundGuardSellRequest): InboundBlockReason | null {
   if (sr.status !== 'aceptada') return 'status';
   if (sr.closedAt !== null) return 'closed';
+  if (sr.deliveryMode === 'in_person') return 'in_person';
   if (sr.sellerShippedDeclaredAt !== null) return 'seller_declared_shipped';
   if (sr.shipmentConfirmedAt !== null) return 'shipment_confirmed';
   return null;
@@ -268,8 +272,10 @@ export const INBOUND_LABEL_SELECT = {
  * número (`labelSource='skydropx'`, id, sin cancelar, con número, fila en `guia`) ∧ solicitud `aceptada`. UNA regla, la misma
  * que la guarda de `GET /buylist/requests/:id/label.pdf`.
  */
-export function labelPdfAvailableOf(sr: { readonly status: string }, row: InboundLabelRow | null | undefined): boolean {
+export function labelPdfAvailableOf(sr: { readonly status: string; readonly deliveryMode?: string }, row: InboundLabelRow | null | undefined): boolean {
   if (sr.status !== 'aceptada' || !row) return false;
+  // §BUYLIST-PERSONA: la entrega en persona no tiene guía descargable (su fila de entrada está cancelada).
+  if (sr.deliveryMode === 'in_person') return false;
   return (
     row.status === 'guia' &&
     row.labelSource === 'skydropx' &&

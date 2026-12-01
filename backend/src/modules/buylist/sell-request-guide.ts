@@ -79,6 +79,7 @@ export async function writeSellRequestGuide(
     id: sellRequestId,
     status: 'aceptada',
     closedAt: null,
+    deliveryMode: 'ship', // §BUYLIST-PERSONA: una marcada en persona no recibe guía (ni a mano ni de Skydropx)
     ...(source === 'skydropx' ? { shipmentTrackingNumber: null } : {}),
   };
   const labelWhere: Prisma.SellRequestWhereInput = {

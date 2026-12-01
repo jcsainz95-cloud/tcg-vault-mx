@@ -1020,6 +1020,13 @@
     "cancelado": "Cancelado"
   },
   "sellerFlujo": {
+    "persona": {
+      "title": "Entrega en persona",
+      "body": "Acordamos contigo entregar tus cartas en persona. No hay guía que imprimir ni dirección a la que enviar.",
+      "bring": "Lleva tu INE original y las cartas de tu solicitud. El lugar y la hora son los que acordamos por mensaje; el pago se hace por SPEI después de verificar.",
+      "due": "Si no las entregas antes del {datetime}, la solicitud se cierra sola.",
+      "listNote": "Entrega en persona, como acordamos: no necesitas imprimir guía."
+    },
     "eyebrow": "Tu cuenta · Solicitud {id}",
     "listNote": "Tienes una propuesta de nuevo precio esperando tu respuesta.",
     "revision": {
@@ -4341,6 +4348,32 @@
         "tag": "Se cierra sola",
         "note": "Al cerrarse, al vendedor le llega el correo de «no continuamos» y no cuenta en su contra. Para evitarlo, genera su guía o declínala tú.",
         "inDays": "{n, plural, =0 {en cualquier momento} one {en menos de 24 h} other {en # días}}"
+      },
+      "persona": {
+        "tag": "En persona",
+        "markAction": "Entrega en persona",
+        "unmarkAction": "Quitar entrega en persona",
+        "markTitle": "¿Marcar como entrega en persona?",
+        "markBody1": "Solo si ya lo acordaste con el vendedor por mensaje. Esta solicitud queda sin guía y sin descuento de envío.",
+        "markNet": "Se le depositará el total acordado: {gross} (sin descuento de envío).",
+        "markNetNoFigure": "Se le depositará el total acordado, sin descuento de envío.",
+        "markGuide": "Ya tiene una guía comprada: se cancelará y el vendedor ya no podrá usarla. El costo lo absorbe la tienda.",
+        "markBody2": "Al recibir las cartas tendrás que marcar «INE cotejada». Si no las entrega a tiempo, la solicitud se cierra sola.",
+        "markConfirm": "Marcar en persona",
+        "unmarkTitle": "¿Quitar la entrega en persona?",
+        "unmarkBody1": "La solicitud vuelve a envío con guía: se compra una guía al aceptar y se descuenta el envío del depósito, como siempre.",
+        "unmarkBody2": "Solo se puede quitar mientras no hayas recibido las cartas.",
+        "unmarkConfirm": "Quitar la marca",
+        "marked": "Solicitud {id} marcada como entrega en persona.",
+        "unmarked": "Solicitud {id}: se quitó la entrega en persona.",
+        "due": "Entrega en persona: se cierra sola el {datetime} si no las entrega para entonces.",
+        "idChecked": "INE cotejada",
+        "errors": {
+          "OVER_OPERATOR_CAP": "Esta solicitud pasa de tu tope como operador. Pídele al dueño que la marque.",
+          "PERSONA_ALREADY_SHIPPED": "El vendedor ya declaró que envió el paquete; ya no se puede marcar como entrega en persona.",
+          "PERSONA_LOCKED": "Las cartas ya se recibieron: la entrega en persona ya no se puede marcar ni quitar.",
+          "PERSONA_ID_CHECK_REQUIRED": "Marca «INE cotejada» antes de recibir: confirma que la INE coincide con el nombre y la foto de su verificación."
+        }
       }
     },
     "m2": {
@@ -6272,6 +6305,32 @@
         "save": "Guardar proveedor de ingesta",
         "saved": "Proveedor de ingesta guardado."
       },
+      "costFloorMode": {
+        "title": "Freno por costo",
+        "note": "Decide si la tienda oculta las piezas que se venderían con pérdida. Solo el dueño lo cambia.",
+        "current": "Hoy está en: {mode}.",
+        "legend": "Modo del freno",
+        "mode": {
+          "off": { "label": "Apagado", "help": "No mide ni oculta nada." },
+          "shadow": { "label": "Prueba: mide sin ocultar", "help": "Mide cuánto perderías, sin ocultar nada." },
+          "on": { "label": "Encendido: oculta las que pierden", "help": "Oculta las piezas que se venderían con pérdida." }
+        },
+        "save": "Guardar modo del freno",
+        "saved": "Modo del freno guardado. Los precios se recalculan solos.",
+        "enable": {
+          "title": "¿Encender el freno por costo?",
+          "counts": "Se ocultarán {products, plural, one {# producto} other {# productos}} y {pieces, plural, one {# pieza} other {# piezas}} con precio propio.",
+          "none": "Hoy no se ocultaría ningún producto ni pieza con precio propio. Puedes continuar.",
+          "review": "Revisa la lista en Piso de costo antes de seguir.",
+          "countError": "No pudimos leer cuántos productos se ocultarían, así que no se puede confirmar. Cierra y vuelve a intentarlo.",
+          "confirm": "Encender el freno"
+        },
+        "disable": {
+          "title": "¿Salir de Encendido?",
+          "body": "Las piezas frenadas vuelven a la venta cuando se recalcule el precio (hoy, en la próxima corrida).",
+          "confirm": "Guardar"
+        }
+      },
       "audit": {
         "was": {
           "in_stock": "en almacén, sin publicar",
@@ -6741,6 +6800,7 @@
           "spendAlertCancelRefundDays": "el aviso de reembolso de cancelación",
           "spendAlertLabelNotShippedDays": "el aviso de guía que no sale",
           "shippingLabelPurchase": "quién puede comprar guías",
+          "buylistPersonaDeadlineDays": "el plazo de entrega en persona",
           "other": "un ajuste del dueño"
         }
       },
@@ -6752,7 +6812,8 @@
           "amounts": "Montos (MX$)",
           "alerts": "Alertas y sugerencias",
           "buylistGuideClose": "Cierre sin guía (días naturales)",
-          "buylistGuideCloseNote": "Cuentan sábados y domingos. A diferencia del resto del grupo, aplican también a las solicitudes en curso: se leen cada día."
+          "buylistGuideCloseNote": "Cuentan sábados y domingos. A diferencia del resto del grupo, aplican también a las solicitudes en curso: se leen cada día.",
+          "inPerson": "Entrega en persona (días naturales)"
         },
         "labels": {
           "buylistOfferIssueDeadlineBusinessDays": "Plazo para mandar la oferta",
@@ -6766,7 +6827,8 @@
           "buylistOfferReissueAlertCount": "Alerta por ofertas canceladas",
           "buylistVariantPositionCap": "Tope de copias por variante (sugerencia)",
           "buylistGuideCloseCalendarDays": "Cierre de una aceptada sin guía",
-          "buylistGuideWarnDaysBeforeClose": "Aviso antes del cierre sin guía"
+          "buylistGuideWarnDaysBeforeClose": "Aviso antes del cierre sin guía",
+          "buylistPersonaDeadlineDays": "Plazo para entregar en persona"
         },
         "help": {
           "buylistOfferIssueDeadlineBusinessDays": "Días hábiles que tenemos para ofertar. Si se vencen, la solicitud se cierra y el vendedor recibe el correo de «no procederemos».",
@@ -6780,7 +6842,8 @@
           "buylistOfferReissueAlertCount": "A partir de cuántas cancelaciones de una oferta ya enviada se marca la solicitud en alerta. No bloquea ni sale en correos.",
           "buylistVariantPositionCap": "Con esta cantidad, la mesa sugiere «no comprar» en cartas sin bounty. Nunca bloquea.",
           "buylistGuideCloseCalendarDays": "Días naturales desde que el vendedor aceptó (o desde que se canceló su guía para cambiarla). Si para entonces no tiene guía, se cierra sola y le llega el correo de «no continuamos». No cuenta en su contra.",
-          "buylistGuideWarnDaysBeforeClose": "Cuántos días naturales antes del cierre se marca la solicitud y te llega un correo. 0 = sin aviso. Si pones tantos días como el cierre o más, el aviso sale al día siguiente de aceptar."
+          "buylistGuideWarnDaysBeforeClose": "Cuántos días naturales antes del cierre se marca la solicitud y te llega un correo. 0 = sin aviso. Si pones tantos días como el cierre o más, el aviso sale al día siguiente de aceptar.",
+          "buylistPersonaDeadlineDays": "Días naturales que tiene el vendedor para llegar con sus cartas a la tienda, contados desde lo último entre que acepta y que marcas la entrega en persona. Cambiar el plazo aplica también a las solicitudes en persona aún abiertas. Solo lo cambia el dueño."
         },
         "rule": {
           "buylistOfferIssueDeadlineBusinessDays": "Número entero, 1 o más.",
@@ -6794,7 +6857,8 @@
           "buylistOfferReissueAlertCount": "Número entero, 1 o más.",
           "buylistVariantPositionCap": "Número entero, 1 o más.",
           "buylistGuideCloseCalendarDays": "Número entero, de 1 a 60.",
-          "buylistGuideWarnDaysBeforeClose": "Número entero, de 0 a 30."
+          "buylistGuideWarnDaysBeforeClose": "Número entero, de 0 a 30.",
+          "buylistPersonaDeadlineDays": "Número entero, de 3 a 30."
         },
         "checkFields": "Revisa los campos marcados. No se guardó nada.",
         "cross": "La guía que se descuenta ({fee}) más el mínimo que recibe el vendedor ({net}) no puede pasar del mínimo para cotizar ({min}). No se guardó nada.",

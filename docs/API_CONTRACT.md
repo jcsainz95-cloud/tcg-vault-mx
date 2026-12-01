@@ -88,7 +88,7 @@
 - POST `/admin/buylist/:id/offer` · staff
 - PATCH `/admin/buylist/:id/pickup-address` · staff
 - POST `/admin/buylist/:id/decline-accepted` · staff
-- POST `/admin/buylist/:id/receive` · staff
+- POST `/admin/buylist/:id/receive` · staff · `receivedVia?`,`idChecked?` (PUT/DELETE `/admin/buylist/:id/in-person`: `API_CONTRACT_BUYLIST_PERSONA.md`)
 - POST `/admin/buylist/:id/verify` · staff
 - POST `/admin/buylist/:id/reject-items` · staff
 - PATCH `/admin/buylist/items/:itemId/decision` · staff
@@ -410,7 +410,7 @@
 - **TL-A2-5 (decidido):** `removableCount` cuenta SIN filtros de Idioma/Liga (`bulk-remove` opera sobre toda la casilla).
 
 ## 3. D9 — comisión de plataforma dentro del precio (HECHOS:201 y :272 «A en todo»; DECIDIDO; tras publicar §DYN)
-Sin rutas nuevas. `displayPriceCents` incluye la comisión por unidad; filas nuevas `totalCents = subtotalCents + shippingFeeCents`, `processingFeeCents = 0`, `feeConvention = FEE_INCLUDED` (`OrderDTO`; filas viejas `FEE_ON_TOP`); `freeFromCents` vs subtotal exhibido. Fórmula, esquema y pruebas: `docs/specs/D9_COMISION.md`.
+Sin rutas nuevas. `displayPriceCents` incluye la comisión por unidad; filas nuevas `totalCents = subtotalCents + shippingFeeCents`, `processingFeeCents = 0`, `feeConvention = FEE_INCLUDED` (viejas `FEE_ON_TOP`). Detalle: `docs/specs/D9_COMISION.md`.
 
 ## 4. PSA-ACABADO — estimado «si se gradea» por acabado (HECHOS 2026-11-09; dinero; `docs/specs/PSA_ACABADO.md`)
 Sin rutas nuevas; aditivo salvo lo marcado:

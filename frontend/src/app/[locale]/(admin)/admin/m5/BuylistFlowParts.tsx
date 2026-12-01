@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { CardPhotoLightbox } from './CardPhotoLightbox';
 import { InboundCarrierStatus } from './InboundCarrierStatus';
+import { InPersonTag } from './BuylistInPerson';
 
 /** Botón «Copiar» con aviso breve «Copiado». El portapapeles puede fallar (permiso): entonces no afirma nada. */
 export function CopyButton({ text, label, copiedLabel, testId }: { text: string; label: string; copiedLabel: string; testId?: string }) {
@@ -272,7 +273,11 @@ export function PayoutBar({
         <span aria-hidden="true">−</span>
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-on-ink-muted">{t('shipping')}</p>
-          <p className="tabular font-mono text-lg" data-testid="payout-shipping">{formatMoneyCents(p.shippingFeeCents, locale)}</p>
+          <p className="tabular font-mono text-lg" data-testid="payout-shipping">
+            {formatMoneyCents(p.shippingFeeCents, locale)}
+          </p>
+          {/* §BUYLIST-PERSONA: en persona no hay envío que descontar; el 0 y el neto son del servidor. */}
+          <InPersonTag deliveryMode={req.deliveryMode} className="mt-1 inline-block border-on-ink-muted text-on-ink" />
         </div>
         <span aria-hidden="true">=</span>
         <div>

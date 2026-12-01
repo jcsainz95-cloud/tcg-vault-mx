@@ -45,6 +45,7 @@ const sr = (over: Partial<GuideClockSellRequest> = {}): GuideClockSellRequest =>
   shipmentConfirmedAt: null,
   inboundGuideClockStartedAt: null,
   acceptedAt: ANCLA,
+  deliveryMode: 'ship', // §BUYLIST-PERSONA: la columna que el predicado Prisma lee
   ...over,
 });
 const fila = (over: Partial<GuideClockInbound> = {}): GuideClockInbound => ({
@@ -103,6 +104,7 @@ const CASOS: [string, GuideClockSellRequest, GuideClockInbound | null, boolean][
   ['guía de Skydropx VIVA', sr(), fila({ providerShipmentId: 'p1' }), false],
   ['reclamo vivo («en vuelo», sin id)', sr(), fila({ labelProcessingSince: ANCLA }), false],
   ['«en proceso» (id sin número)', sr(), fila({ labelProcessingSince: ANCLA, providerShipmentId: 'p1' }), false],
+  ['§BUYLIST-PERSONA: entrega en persona NO corre el reloj de guía (corre el plazo propio)', sr({ deliveryMode: 'in_person' }), null, false],
   ['«ya lo mandé» del vendedor', sr({ sellerShippedDeclaredAt: ANCLA }), null, false],
   ['confirmada por el operador', sr({ shipmentConfirmedAt: ANCLA }), null, false],
   ['cerrada (closedAt)', sr({ closedAt: ANCLA }), null, false],

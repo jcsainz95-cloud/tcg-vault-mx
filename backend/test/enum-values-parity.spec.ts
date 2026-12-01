@@ -348,6 +348,7 @@ describe('BANDA 3 UNIVERSAL — todo enum de `schema.prisma` ⇄ su línea canó
   /** Enums del schema que, por decisión del arquitecto (v1.80.7.1), NO tienen línea canónica en §0. */
   const SIN_LINEA_CANONICA: readonly string[] = [
     'NameSource',
+    'SellDeliveryMode', // §BUYLIST-PERSONA: vive en el ANEXO `API_CONTRACT_BUYLIST_PERSONA.md` §2 (ship|in_person); §0 no lo conoce
     'CostFloorStatus', // §PISO-COSTO F1: vive en el ANEXO `API_CONTRACT_PISO_COSTO.md` §2 (blocked|released); §0 no lo conoce
     'CostFloorPieceStatus', // §PISO-COSTO (2026-11-30): vive en el ANEXO `API_CONTRACT_PISO_COSTO.md` §2 (held|released); §0 no lo conoce
     'CostFloorPieceSource', // §PISO-COSTO (2026-11-30): ANEXO §2 (piece|override|bounty); §0 no lo conoce

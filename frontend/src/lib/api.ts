@@ -5866,9 +5866,12 @@ function mockAssertTransition(req: fx.MockAdminBuylistRow, verb: keyof typeof MO
 }
 
 /** Marca recepción física de la solicitud → `recibida` (contrato POST /admin/buylist/:id/receive). */
-export async function receiveBuylistRequest(id: string): Promise<AdminBuylistDTO> {
+export async function receiveBuylistRequest(id: string, opts?: { inPerson?: boolean; idChecked?: boolean }): Promise<AdminBuylistDTO> {
   if (!(MOCKS_BUILD && config.useMocks)) {
-    return apiRequest<AdminBuylistDTO>(`/admin/buylist/${id}/receive`, { method: 'POST', body: {} });
+    // §BUYLIST-PERSONA §1.6: en una solicitud marcada «en persona» el cuerpo suma `receivedVia` e `idChecked` (INE cotejada;
+    // sin ella el servidor responde 422 `PERSONA_ID_CHECK_REQUIRED`). Sin `opts`, el cuerpo de siempre.
+    const body = opts?.inPerson ? { receivedVia: 'in_person', idChecked: opts.idChecked === true } : {};
+    return apiRequest<AdminBuylistDTO>(`/admin/buylist/${id}/receive`, { method: 'POST', body });
   }
   const req = mockFindBuylistRequest(id);
   mockAssertTransition(req, 'receive');

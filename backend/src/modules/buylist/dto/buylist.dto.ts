@@ -2,6 +2,7 @@ import {
   ArrayMaxSize,
   ArrayNotEmpty,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNotEmpty,
@@ -338,6 +339,10 @@ export class ReceiveItemVersionDto {
 /** `POST /admin/buylist/:id/receive`: cuerpo OPCIONAL (sin él, la recepción de siempre). */
 export class ReceiveRequestDto {
   @IsOptional() @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => ReceiveItemVersionDto) items?: ReceiveItemVersionDto[];
+  /** §BUYLIST-PERSONA: cómo llegó. En una solicitud marcada se asume `in_person` si falta. */
+  @IsOptional() @IsIn(['ship', 'in_person']) receivedVia?: 'ship' | 'in_person';
+  /** §BUYLIST-PERSONA: INE original cotejada contra el KYC; OBLIGATORIO `true` en una solicitud marcada. */
+  @IsOptional() @IsBoolean() idChecked?: boolean;
 }
 
 /**

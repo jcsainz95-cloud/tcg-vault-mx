@@ -227,7 +227,7 @@ describe('PF-8 — el dial en las cuatro estructuras, su validador y su loader',
   });
 
   it('`PUT` por la puerta de `SettingsService.update`: 422 con `details.errors.premiumFloorSalePublish`, y no escribe', async () => {
-    const tx = { configSetting: { upsert: jest.fn() } };
+    const tx = { configSetting: { upsert: jest.fn(), findMany: jest.fn(async () => []) } };
     const prisma = { $transaction: jest.fn(async (fn: any) => fn(tx)) } as unknown as PrismaService;
     const svc = new SettingsService(prisma);
     await expect(svc.update({ premiumFloorSalePublish: { mode: 'only', rarities: ['Common'] } })).rejects.toMatchObject({
