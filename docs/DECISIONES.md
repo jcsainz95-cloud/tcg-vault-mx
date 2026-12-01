@@ -174,6 +174,17 @@ DECIDIDO: arranca en `shadow`; SKU liberado queda `released` pegajoso (nunca se 
 
 **DECIDIDO: A** (B queda como complemento automático futuro). Texto previo de recomendación, solo contexto: B como base (cumple AUTO y crece solo con cada set) + A como botón de rescate para lo que la fuente no tenga o tarde. Orden: backend mide primero si TCGCSV trae la liga de ASC; si sí, B resuelve este caso sin tocar pantallas; si no, A (M) es el único camino. Si el dueño debe elegir una sola: A, porque lo destraba hoy. Al decidir el dueño, el contrato (API_CONTRACT §2, ya sobre su tope) se registra en el anexo `docs/API_CONTRACT_PROVEEDORES.md`-estilo nuevo `docs/API_CONTRACT_ALTA_LIGA.md` solo si se elige A.
 
+## §ENVIOS-ARCHIVO · Cola «Envíos»: en curso por defecto, «Archivados» aparte (2026-12-01; HECHOS 2026-12-01 opción A; módulo `shipments` lectura, sin dinero ⇒ gate qa)
+- **Estados** (`ShipmentStatus`, schema.prisma:266-273; no hay más): en curso = `solicitado, picking, guia, enviado`; archivado = `entregado, cancelado`. El retiro de bóveda entregado en persona termina en `entregado` (§PERSONA), así que no hay otro terminal.
+- **Parámetro** `GET /admin/shipments?view=active|archived|all`. Sin `view` ⇒ `active` (único cambio de conducta). Es una partición derivada del enum (clase E): se define en UNA constante en backend, y el front no la duplica.
+- **Combinaciones**: `status` explícito gana sobre `view` (si `status` queda fuera de la vista, se respeta `status`; nunca lista vacía por conflicto). `q` (buscador), `folio` y `userId` sin `view` explícito ⇒ buscan en `all` (el dueño espera encontrarlos; recomendado). `alert=true` ⇒ solo en curso en la práctica (las alertas son de envíos vivos); no cambia su cifra del tablero.
+- **Orden** en todas las vistas: `createdAt desc, id desc` (más nuevo primero, desempate estable para paginar). Sustituye al más viejo primero. Salvedad: listas de picking/salida (`picking-list`, `departure`) no cambian.
+- **UI**: el mismo selector de estado gana opciones «En curso» (default), «Archivados» y «Todos»; luego los estados sueltos. Con texto en el buscador y sin elección manual, muestra «Todos» sin cambiar el selector del usuario.
+- **Nada se borra**; sin migración; el índice por `status` existente basta (NO MEDIDO el plan de consulta).
+- **AUTO**: (a) sin job: es un filtro de lectura; (b) n/a; (c) n/a; (d) cualquier envío nuevo cae solo en su vista por su estado.
+- **Aceptación**: 1) sin parámetros no aparece ningún `entregado`/`cancelado`; 2) `view=archived` solo esos dos; 3) `view=all` los seis; 4) `q=` de un pedido entregado de octubre lo encuentra sin tocar el selector; 5) `status=entregado&view=active` devuelve entregados; 6) orden descendente por fecha en las tres vistas; 7) `view` inválido ⇒ 400 `validation`; 8) el contador/alertas del tablero no cambian.
+- **Preguntas al dueño**: ninguna imprescindible.
+
 ## §PERSONA · «Entregado en persona» (2026-11-18; HECHOS 2026-11-18 «Dale A»; módulos `shipments`/`inventory` ⇒ gates qa + seguridad-lead)
 
 **Problema:** `TRANSITIONS` (`shipments.service.ts:1725`) obliga picking→guia→enviado→entregado; lo que el cliente recoge queda atorado tras «preparado».
