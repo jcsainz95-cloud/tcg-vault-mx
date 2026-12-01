@@ -2912,6 +2912,13 @@
       "statusFilter": "Filtrar por estado",
       "statusAll": "Todos los estados",
       "queueEmpty": "Sin envíos con ese filtro.",
+      "view": {
+        "active": "En curso",
+        "archived": "Archivados",
+        "all": "Todos",
+        "emptyActive": "Sin envíos en curso",
+        "emptyArchived": "Sin envíos archivados"
+      },
       "itemCount": "{count, plural, one {# ítem} other {# ítems}}",
       "recipient": "Para",
       "recipientMissing": "Sin destinatario registrado",
@@ -4602,6 +4609,35 @@
           "today": "hoy {time}",
           "retry": " · reintento {attempt} de {max}",
           "none": "Sin registro de una actualización del catálogo todavía."
+        },
+        "finishSweep": {
+          "title": "Acabados corregidos solos",
+          "summary": "Piezas con acabado corregido: {corrected} · No corregidas: {notFixed}",
+          "lastRun": "Última revisión: {when}",
+          "never": "Todavía no se ha hecho la primera revisión de acabados.",
+          "allGood": "Todo en orden: no hubo piezas con acabado equivocado.",
+          "lead": "Cada día la tienda revisa las piezas cuyo acabado (Normal, Holofoil…) no existe para esa carta y lo corrige sola, con su precio real. Estas son las que no se tocaron y por qué:",
+          "reasonCount": "{count} · {reason}",
+          "examplesTitle": "Últimas piezas revisadas",
+          "example": "{folio} · {card}: {from} → {to}",
+          "outcome": {
+            "corrected": "corregida",
+            "skipped": "no corregida"
+          },
+          "reason": {
+            "ambiguous_finishes": "la carta tiene varios acabados posibles",
+            "first_edition_review": "es primera edición: se revisa a mano",
+            "customer_vault": "está en la bóveda de un cliente",
+            "changed_concurrently": "cambió mientras se revisaba (se reintenta mañana)",
+            "reserved": "está reservada",
+            "has_orders": "ya tiene ventas",
+            "has_shipment": "tiene un envío",
+            "has_dispute": "tiene una disputa",
+            "money_movements": "tiene movimientos de dinero",
+            "not_platform": "no es de la tienda",
+            "has_card_product": "es de liga o sello",
+            "other": "otro motivo"
+          }
         },
         "unlinkedPrice": {
           "title": "{cards, plural, one {# carta sin precio ligado} other {# cartas sin precio ligado}} en {sets, plural, one {# set} other {# sets}}",
@@ -10234,6 +10270,13 @@
       "availableOf": "{available} de {qty}",
       "add": "Agregar",
       "inCart": "En el carrito"
+    },
+    "alternate": {
+      "single": "{name} · otra edición ({code})",
+      "mixed": "{exact} de {exactCode} + {other} de otra edición ({code})",
+      "onlyOthers": "{name} · otras ediciones ({code})",
+      "mixedOthers": "{exact} de {exactCode} + {other} de otras ediciones ({code})",
+      "ariaNote": "Se surte con otra edición de la misma carta"
     },
     "substitute": {
       "label": "Sustituto disponible",

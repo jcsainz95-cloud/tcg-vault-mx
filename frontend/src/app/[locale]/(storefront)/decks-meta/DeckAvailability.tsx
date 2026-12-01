@@ -220,6 +220,7 @@ function DeckLineRow({
         </div>
 
         {/* §IDS.6 / IDS-UX.5: versión de lo que se surte, en segunda línea bajo el nombre (nunca al final). */}
+        {state === 'available' && <DeckLineAlternates line={line} />}
         {state === 'available' && <DeckLineVersions line={line} />}
 
         {/* DISPONIBILIDAD: qué tenemos, qué está agotado y qué no se identificó. */}
@@ -303,6 +304,31 @@ function DeckLineVersions({ line }: { line: MetaDeckLineDTO }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * §DECKS-NOMBRE.7 — qué edición se lleva el cliente cuando la línea se completa con otra edición del mismo nombre.
+ * El front no calcula nada: lee `alternates[]` del servidor (cantidad exacta = availableQty − Σ alternates.qty).
+ * «Ultra Ball · otra edición (30C 128)»; mixto: «1 de MEG 131 + 3 de otra edición (30C 128)».
+ */
+function DeckLineAlternates({ line }: { line: MetaDeckLineDTO }) {
+  const t = useTranslations('decksMeta.alternate');
+  const alts = line.alternates ?? [];
+  if (alts.length === 0) return null;
+  const code = alts.map((a) => [a.setCode, a.number].filter(Boolean).join(' ') || a.setName).join(' + ');
+  const other = alts.reduce((n, a) => n + a.qty, 0);
+  const exact = Math.max(0, line.availableQty - other);
+  const many = alts.length > 1;
+  const exactCode = [line.setCode, line.number].filter(Boolean).join(' ');
+  const text =
+    exact > 0
+      ? t(many ? 'mixedOthers' : 'mixed', { exact, exactCode, other, code })
+      : t(many ? 'onlyOthers' : 'single', { name: line.card?.name ?? line.rawName, code });
+  return (
+    <p className="mt-1.5 text-[12px] leading-snug text-muted" data-testid="deck-line-alternate" title={t('ariaNote')}>
+      {text}
+    </p>
   );
 }
 
