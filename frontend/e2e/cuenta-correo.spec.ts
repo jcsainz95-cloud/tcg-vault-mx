@@ -202,7 +202,8 @@ test.describe('§CTA · cuenta con solo el correo', () => {
 
 /**
  * CTA-F9 de punta a punta (API_CONTRACT §1 «Verificación de correo» v1.117.2, D-CTA-12; DESIGN_SYSTEM §CTA-UX.3b).
- * La cuenta nace con contraseña (`POST /auth/register`, que manda «Verifica tu correo»); el enlace se lee del correo
+ * La cuenta nace con contraseña y celular (`POST /auth/register`, que manda «Verifica tu correo»; desde §CELULAR el
+ * backend exige `phone`, sin él da 422 `PHONE_INVALID`); el enlace se lee del correo
  * capturado (real) o es un token del simulador (mocks). Abrir el enlace NO llama a `POST /auth/verify-email` (se espía
  * la red); el canje sale al enviar el formulario con `{ token, password }` o `{ token, newPassword }`.
  * ⛔ En real exige el backend de v1.117.2 (el viejo canjea con `{ token }` y da 400 a estos cuerpos).
@@ -219,7 +220,7 @@ test.describe('§CTA · /verify-email sin canje al cargar (CTA-F9)', () => {
     const res = await fetch(`${api}/auth/register`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, password, name: 'Cliente E2E', locale: 'es' }),
+      body: JSON.stringify({ email, password, name: 'Cliente E2E', phone: '5512345678', locale: 'es' }),
     });
     expect(res.status, `register ${email}`).toBe(201);
     const link = await linkFromMail(email, 'verify-email');

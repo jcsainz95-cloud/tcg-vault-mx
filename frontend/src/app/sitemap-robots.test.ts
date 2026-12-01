@@ -8,7 +8,11 @@ const getSitemap = vi.fn();
 const getDecksMeta = vi.fn();
 vi.mock('@/lib/api', () => ({ getSitemap: () => getSitemap(), getDecksMeta: () => getDecksMeta() }));
 
-import sitemap from './sitemap';
+import { getSitemapEntries as sitemap } from '@/lib/sitemap-entries';
+import { serializeSitemap } from '@/lib/sitemap-xml';
+import { GET } from './sitemap.xml/route';
+// Salida de la versión vieja (`app/sitemap.ts` servido por Next 15): la misma función que Next usaba para armar el XML.
+import { resolveSitemap } from 'next/dist/build/webpack/loaders/metadata/resolve-route-data';
 import robots from './robots';
 import { resetSnapshotCache } from '@/lib/snapshot-cache';
 
@@ -145,7 +149,7 @@ describe('frescura del sitemap = la del feed de Google', () => {
   });
 
   it('es dinámico (revalidate no tiene tope de edad)', async () => {
-    const mod = await import('./sitemap');
+    const mod = await import('./sitemap.xml/route');
     expect(mod.dynamic).toBe('force-dynamic');
     expect((mod as { revalidate?: number }).revalidate).toBeUndefined();
     vi.useRealTimers();
@@ -176,6 +180,47 @@ describe('frescura del sitemap = la del feed de Google', () => {
     getSitemap.mockRejectedValue(new Error('backend caído'));
     vi.advanceTimersByTime(30_000);
     expect((await sitemap()).some((e) => e.url.endsWith('/catalog/c1'))).toBe(true);
+    vi.useRealTimers();
+  });
+});
+
+describe('/sitemap.xml route handler (DAST 90022)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-25T12:00:00Z'));
+    resetSnapshotCache();
+    getSitemap.mockReset();
+    getDecksMeta.mockReset();
+    getDecksMeta.mockResolvedValue({ data: [], updatedAt: '2026-10-05T00:00:00.000Z', source: 'x' });
+  });
+
+  it('con backend sano: 200 y el XML es idéntico al que daba la versión vieja de Next (mismo mock)', async () => {
+    getSitemap.mockResolvedValue({
+      generatedAt: 'x',
+      items: [
+        { type: 'card', id: 'c1', lastmod: '2026-10-10T08:00:00.000Z' },
+        { type: 'sealed', id: 's 1&x', lastmod: '2026-10-11T10:00:00.000Z' },
+      ],
+    });
+    const res = await GET();
+    const body = await res.text();
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('application/xml');
+    const entries = await sitemap();
+    expect(body).toBe(resolveSitemap(entries));
+    expect(serializeSitemap(entries)).toBe(resolveSitemap(entries));
+    expect(body).toContain('<loc>https://tcghunt.mx/es/sellado/s%201%26x</loc>');
+    expect(body).toContain('<loc>https://tcghunt.mx/card-show</loc>');
+    vi.useRealTimers();
+  });
+
+  it('con backend caído: 503 + Retry-After 300 + no-store, sin sitemap recortado', async () => {
+    getSitemap.mockRejectedValue(new Error('backend caído'));
+    const res = await GET();
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBe('300');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(await res.text()).not.toContain('<urlset');
     vi.useRealTimers();
   });
 });

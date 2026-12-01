@@ -7,7 +7,8 @@ import { siteAbsoluteUrl } from '@/lib/seo';
 import { contentSitemapPaths } from '@/lib/seo-content';
 
 /**
- * ⭐ v1.96⟨mkt-tienda⟩ (§E1) — `sitemap.xml` del App Router. Lista:
+ * ⭐ v1.96⟨mkt-tienda⟩ (§E1) — entradas de `/sitemap.xml` (la ruta `app/sitemap.xml/route.ts` las serializa; antes era
+ * `app/sitemap.ts`, que con el backend caído daba 500 sin cuerpo y ahora da 503 + Retry-After). Lista:
  *  - las páginas ESTÁTICAS públicas existentes (portada, catálogo, sellado, accesorios, meta decks,
  *    cotizador, términos, privacidad) — las dinámicas (fichas) las da el backend;
  *  - una entrada por ficha A LA VENTA (carta y sellado) desde `GET /catalog/sitemap` (§MKT.B).
@@ -19,9 +20,8 @@ import { contentSitemapPaths } from '@/lib/seo-content';
  *
  * (Antes: «resiliente», con solo las estáticas si el backend caía; ya NO: un sitemap recortado hace que Google des-indexe fichas.)
  * Misma frescura que el feed de Google: dinámico con memoria de servidor de 60 s y tope duro (`lib/snapshot-cache.ts`);
- * `revalidate` no tiene tope de edad. Con el backend caído FALLA (5xx): nunca publica un sitemap recortado sin fichas.
+ * `revalidate` no tiene tope de edad. Con el backend caído LANZA (la ruta responde 503): nunca publica un sitemap recortado sin fichas.
  */
-export const dynamic = 'force-dynamic';
 const TTL_MS = 60_000;
 
 const STATIC_PATHS = [
@@ -36,7 +36,7 @@ const STATIC_PATHS = [
   '/nosotros', // MKT-CONV.4 (B2, criterio 944)
 ] as const;
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+export async function getSitemapEntries(): Promise<MetadataRoute.Sitemap> {
   return fresh('sitemap', TTL_MS, buildSitemap);
 }
 
