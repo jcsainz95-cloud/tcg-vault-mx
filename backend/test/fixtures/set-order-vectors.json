@@ -604,6 +604,92 @@
     "n5",
     "blank"
    ]
+  },
+  {
+   "name": "acabado-por-cadena",
+   "description": "misma carta y set: acabado por cadena en unidades de código, null = '' (contrato §3.3)",
+   "items": [
+    {
+     "id": "fin-normal",
+     "folio": "F-fin-normal",
+     "name": "X",
+     "finish": "normal",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "fin-holo",
+     "folio": "F-fin-holo",
+     "name": "X",
+     "finish": "holofoil",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "fin-rev",
+     "folio": "F-fin-rev",
+     "name": "X",
+     "finish": "reverse_holo",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "fin-fe",
+     "folio": "F-fin-fe",
+     "name": "X",
+     "finish": "first_edition",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "fin-feh",
+     "folio": "F-fin-feh",
+     "name": "X",
+     "finish": "first_edition_holofoil",
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    },
+    {
+     "id": "fin-nul",
+     "folio": "F-fin-nul",
+     "name": "X",
+     "finish": null,
+     "language": null,
+     "setKey": "a",
+     "setReleaseDate": "2020/01/01",
+     "number": "5",
+     "numberSort": 5,
+     "numberPrefix": ""
+    }
+   ],
+   "expected": [
+    "fin-nul",
+    "fin-fe",
+    "fin-feh",
+    "fin-holo",
+    "fin-normal",
+    "fin-rev"
+   ]
   }
  ]
 }

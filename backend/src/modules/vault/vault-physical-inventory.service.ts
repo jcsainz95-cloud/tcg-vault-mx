@@ -54,6 +54,8 @@ export interface UnassignedPaidLineDTO {
     name: string | null;
     setName: string | null;
     setKey: string | null;
+    /** Código legible del set (`CardSet.ptcgoCode`; null si no hay). `setKey` solo agrupa. */
+    setCode?: string | null;
     /** §ORDEN-SET §2 bis (opcionales, calculados en el servidor; el cliente no deriva los suyos). */
     setReleaseDate?: string | null;
     number: string | null;
@@ -232,7 +234,7 @@ export class VaultPhysicalInventoryService {
       const oiById = new Map(oiRows.map((r) => [r.id, r]));
       const cards = await this.prisma.card.findMany({
         where: { id: { in: [...new Set(oiRows.map((r) => r.inventoryItem?.cardId).filter((x): x is string => !!x))] } },
-        select: { id: true, name: true, number: true, imageLargeUrl: true, imageSmallUrl: true, set: { select: { name: true, externalId: true, releaseDate: true } } },
+        select: { id: true, name: true, number: true, imageLargeUrl: true, imageSmallUrl: true, set: { select: { name: true, externalId: true, ptcgoCode: true, releaseDate: true } } },
       });
       const cardById = new Map(cards.map((c) => [c.id, c]));
       unassignedLines = unassigned.map((l) => {
@@ -251,6 +253,7 @@ export class VaultPhysicalInventoryService {
             name: f.name ?? c?.name ?? null,
             setName: f.setName ?? c?.set.name ?? null,
             setKey: c?.set.externalId ?? null,
+            setCode: c?.set.ptcgoCode?.trim() ? c.set.ptcgoCode : null,
             setReleaseDate: c?.set.releaseDate?.trim() ? c.set.releaseDate : null,
             number,
             numberSort: parts ? parts.numberSort : null,
