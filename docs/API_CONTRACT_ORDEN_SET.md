@@ -32,7 +32,7 @@ La fuente existe: `CardSet.releaseDate` es `String?` (`schema.prisma:914`, forma
 
 Frontend: espejo en `frontend/src/types/contract.ts` (`:2446` y `:2265-2304`); campos ausentes se leen como null (despliegue escalonado seguro).
 
-**§2 bis `unassignedLines`** («Qué debe haber»): cada línea suma `setReleaseDate`, `numberSort`, `numberPrefix`, `language` (todos opcionales-nullable, mismo origen y significado que arriba). Se ordenan del set más nuevo al más viejo con la regla de §3 («en ambas pantallas», dueño). El cliente usa estos campos del servidor y **no deriva los suyos**.
+**§2 bis `unassignedLines`** («Qué debe haber»): `setKey`, `setReleaseDate`, `numberSort`, `numberPrefix` y `setCode` van DENTRO de `card` (como ya emite `vault-physical-inventory.service.ts:56-60`); `language` va en el primer nivel de la línea. Todos opcionales-nullable, mismo origen y significado que arriba. `card.setKey` (= `CardSet.externalId`) solo agrupa y ordena; la fila sigue mostrando el código legible `ptcgoCode` vía `card.setCode` (opcional, lo manda el servidor; null ⇒ no se muestra código). Se ordenan del set más nuevo al más viejo con la regla de §3 («en ambas pantallas», dueño). El cliente usa estos campos del servidor y **no deriva los suyos**.
 
 ## 3. Regla de orden (única, la implementan servidor y cliente igual)
 
@@ -40,7 +40,7 @@ Clave de comparación, en este orden, todo por unidades de código UTF-16 o ente
 
 1. **Set**: con `setReleaseDate` no nulo primero; `setReleaseDate` **descendente** (más nuevo primero). Empate de fecha ⇒ `setKey` asc. Cartas sin set o sin fecha ⇒ **al final**, juntas bajo el título «Sin set» (sin fecha pero con set conocido: un grupo por set, ordenados por `setKey`, después de los fechados y antes de «Sin set»).
 2. **Número**: «tiene número» = la cadena `number` no vacía tras `trim` (idéntico en servidor y cliente; no se mira `numberSort`). Las cartas sin número van **al final del set**. Entre las que tienen: `numberPrefix` asc, `numberSort` asc entero, luego la cadena `number` (unidades de código); «2» antes que «10», «TG05» tras los numéricos, agrupadas por prefijo.
-3. Desempates deterministas, todo por unidades de código sin `localeCompare`: `card.name` asc → `language` asc → `finish` asc (null se compara como `''`) → `folio` asc → `inventoryItemId` asc. Termina siempre en un id único ⇒ el orden es total.
+3. Desempates deterministas, todo por unidades de código sin `localeCompare`: `card.name` asc → `language` asc → `finish` asc (cadena por unidades de código, null = `''`, igual en servidor y cliente; ⛔ `FINISH_ORDER` para este orden) → `folio` asc → `inventoryItemId` asc. Termina siempre en un id único ⇒ el orden es total.
 4. Piezas selladas dentro de la lista (si las hay): dentro del set del ancla, **tras** las cartas, por nombre y luego folio/id.
 
 El **cajón** deja de ordenar: se sigue pintando en cada carta (`currentLocation`). Ya no aplica «sin ubicar al final» de §M4P-ORDER para la lista de cartas (sí se conserva el aviso visual de «sin ubicar»).
@@ -71,6 +71,6 @@ El **cajón** deja de ordenar: se sigue pintando en cada carta (`currentLocation
 5. El cajón se ve en cada carta y NO altera el orden; una carta «sin ubicar» sigue marcada pero va en su set.
 6. Los pedidos siguen más viejo primero (CA #9 intacto); los accesorios siguen en su lista aparte, tras las cartas.
 7. «Qué debe haber»: los 5 grupos conservan su orden; dentro de cada grupo, por set/número; `unassignedLines` igual; el historial de movimientos sigue por fecha desc.
-8. Paridad: un único archivo de vectores `backend/test/fixtures/set-order-vectors.json` (dueño: backend) lo leen la suite jest del backend y la vitest del frontend (`sortPreparationItems`); ambas deben pasarlo igual, incluidos `unassignedLines`, número vacío/trim y `finish` null.
+8. Paridad: un único archivo de vectores `backend/test/fixtures/set-order-vectors.json` (dueño: backend) lo leen la suite jest del backend y la vitest del frontend (`sortPreparationItems`); ambas deben pasarlo igual, incluidos `unassignedLines`, número vacío/trim y `finish` null, `holofoil`, `first_edition` y `first_edition_holofoil`.
 9. Pestaña «Cartas» de la bóveda admin: sets `release_desc`, binder por número (verificación, sin cambio esperado).
 10. Respuestas antiguas sin los campos nuevos no rompen la pantalla (se tratan como «Sin set»). Sin migración y sin cambio de importes.
