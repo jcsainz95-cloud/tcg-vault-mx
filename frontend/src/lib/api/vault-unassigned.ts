@@ -287,9 +287,14 @@ export interface PaidUnassignedLine {
   card: Record<string, unknown> | null;
   finish: string | null;
   imageUrl: string | null;
+  /** §ORDEN-SET: del servidor (opcionales; el cliente no los deriva). */
+  setReleaseDate: string | null;
+  numberSort: number | null;
+  numberPrefix: string | null;
+  language: string | null;
 }
-export function paidUnassignedLines(d: { unassignedLines?: { orderItemId: string; orderId: string; orderNumber: string | null; folio: string | null; fulfillmentFailedReason: string | null; card: Record<string, unknown> | null; finish: string | null; imageUrl: string | null }[] | null } | null | undefined): PaidUnassignedLine[] {
+export function paidUnassignedLines(d: { unassignedLines?: { orderItemId: string; orderId: string; orderNumber: string | null; folio: string | null; fulfillmentFailedReason: string | null; card: Record<string, unknown> | null; finish: string | null; imageUrl: string | null; setReleaseDate?: string | null; numberSort?: number | null; numberPrefix?: string | null; language?: string | null }[] | null } | null | undefined): PaidUnassignedLine[] {
   return (d?.unassignedLines ?? [])
     .filter((l) => l && typeof l.orderId === 'string')
-    .map((l) => ({ orderItemId: l.orderItemId, orderId: l.orderId, orderNumber: l.orderNumber ?? null, folio: l.folio ?? null, reason: l.fulfillmentFailedReason ?? null, card: l.card ?? null, finish: l.finish ?? null, imageUrl: l.imageUrl ?? null }));
+    .map((l) => ({ orderItemId: l.orderItemId, orderId: l.orderId, orderNumber: l.orderNumber ?? null, folio: l.folio ?? null, reason: l.fulfillmentFailedReason ?? null, card: l.card ?? null, finish: l.finish ?? null, imageUrl: l.imageUrl ?? null, setReleaseDate: l.setReleaseDate ?? null, numberSort: l.numberSort ?? null, numberPrefix: l.numberPrefix ?? null, language: l.language ?? null }));
 }

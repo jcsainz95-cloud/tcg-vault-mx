@@ -10,7 +10,7 @@ import { sortPreparationItems } from '@/lib/preparation-order';
 import type { Finish } from '@/types/contract';
 import { SetGroupedList } from '../../m4/prep-shared';
 
-/** §ORDEN-SET: la línea sin asignar no trae fecha de set (se ordena por `setKey` y número, bajo su título). */
+/** §ORDEN-SET: mismo comparador que el servidor; fecha de set, número y prefijo vienen del servidor (no se derivan aquí). */
 function orderedBySet(lines: PaidUnassignedLine[]) {
   return sortPreparationItems(
     lines.map((line) => {
@@ -19,7 +19,7 @@ function orderedBySet(lines: PaidUnassignedLine[]) {
         line,
         inventoryItemId: line.orderItemId,
         folio: line.folio ?? '',
-        card: { name: f.name ?? '', finish: (f.finish ?? 'normal') as Finish, setKey: f.setCode, setName: f.setName, number: f.number },
+        card: { name: f.name ?? '', finish: (f.finish ?? null) as Finish | null, setKey: f.setCode, setName: f.setName, number: f.number, setReleaseDate: line.setReleaseDate, numberSort: line.numberSort, numberPrefix: line.numberPrefix, language: line.language },
       };
     }),
   );

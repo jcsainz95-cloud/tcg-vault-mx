@@ -219,14 +219,14 @@ export function SetGroupedList<T extends SetOrderable>({
   return (
     <div className="flex flex-col gap-4" data-testid={testId}>
       {groupBySet(items).map((g, i) => (
-        <section key={`${g.key}-${i}`} aria-label={g.title ?? t('noSet')} data-testid={`${testId}-set`} className="flex flex-col gap-3">
+        <div key={`${g.key}-${i}`} data-testid={`${testId}-set`} className="flex flex-col gap-3">
           <h4 className={`${TAG} text-text`}>{g.title ?? t('noSet')}</h4>
           <ul className="flex flex-col gap-3">
             {g.items.map((it) => (
               <Fragment key={keyOf(it)}>{render(it)}</Fragment>
             ))}
           </ul>
-        </section>
+        </div>
       ))}
     </div>
   );

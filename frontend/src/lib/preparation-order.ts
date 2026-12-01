@@ -72,7 +72,7 @@ export interface SetOrderable {
   folio: string;
   card: {
     name: string;
-    finish: Finish;
+    finish: Finish | null;
     setName?: string | null;
     setKey?: string | null;
     setReleaseDate?: string | null;
@@ -98,10 +98,13 @@ export function compareBySetThenNumber(a: SetOrderable, b: SetOrderable): number
   if (ra !== rb) return ra - rb;
   if (ra === 0 && ca.setReleaseDate !== cb.setReleaseDate) return cmp(cb.setReleaseDate ?? '', ca.setReleaseDate ?? '');
   if (ra !== 2 && ca.setKey !== cb.setKey) return cmp(ca.setKey ?? '', cb.setKey ?? '');
-  const na = ca.number ?? null;
-  const nb = cb.number ?? null;
-  if ((na === null) !== (nb === null)) return na === null ? 1 : -1;
-  if (na !== null && nb !== null) {
+  // «Tiene número» = cadena `number` no vacía tras trim (misma regla que el servidor); sin número, al final del set.
+  const ha = (ca.number ?? '').trim() !== '';
+  const hb = (cb.number ?? '').trim() !== '';
+  if (ha !== hb) return ha ? -1 : 1;
+  if (ha) {
+    const na = ca.number as string;
+    const nb = cb.number as string;
     const byNumber = compareCardNumber(
       { number: na, numberSort: ca.numberSort ?? undefined, numberPrefix: ca.numberPrefix ?? undefined },
       { number: nb, numberSort: cb.numberSort ?? undefined, numberPrefix: cb.numberPrefix ?? undefined },
@@ -111,7 +114,7 @@ export function compareBySetThenNumber(a: SetOrderable, b: SetOrderable): number
   return (
     cmp(ca.name, cb.name) ||
     cmp(ca.language ?? '', cb.language ?? '') ||
-    FINISH_ORDER.indexOf(ca.finish) - FINISH_ORDER.indexOf(cb.finish) ||
+    FINISH_ORDER.indexOf((ca.finish ?? '') as Finish) - FINISH_ORDER.indexOf((cb.finish ?? '') as Finish) ||
     cmp(a.folio, b.folio) ||
     cmp(a.inventoryItemId, b.inventoryItemId)
   );

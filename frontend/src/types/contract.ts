@@ -2425,7 +2425,7 @@ export interface CustomerPhysicalInventoryDTO {
   };
   items: PhysicalInventoryItemDTO[];
   /** §BOVEDA (backend 92fe0cf0): líneas PAGADAS sin asignar de este cliente (aditivo). Se leen por `paidUnassignedLines`. */
-  unassignedLines?: { orderItemId: string; orderId: string; orderNumber: string | null; folio: string | null; state: 'needs_attention' | 'unassigned'; fulfillmentFailedReason: string | null; card: Record<string, unknown> | null; finish: string | null; imageUrl: string | null }[];
+  unassignedLines?: { orderItemId: string; orderId: string; orderNumber: string | null; folio: string | null; state: 'needs_attention' | 'unassigned'; fulfillmentFailedReason: string | null; card: Record<string, unknown> | null; finish: string | null; imageUrl: string | null; setReleaseDate?: string | null; numberSort?: number | null; numberPrefix?: string | null; language?: string | null }[];
 }
 export interface PhysicalInventoryItemDTO {
   inventoryItemId: string;

@@ -97,6 +97,17 @@ describe('§ORDEN-SET · cartas por set y número', () => {
     expect(ids(out)).toEqual(['a', 'b', 'sinnum']);
   });
 
+  it('número vacío o en blanco = sin número (al final del set); «007» antes que «7» por cadena (unidades de código)', () => {
+    const base = { set: 'A', date: '2024/01/01' };
+    const mk = (id: string, number: string) => {
+      const it = item(id, { ...base, number });
+      it.card.numberSort = number.trim() === '' ? 0 : 7;
+      it.card.numberPrefix = '';
+      return it;
+    };
+    expect(ids(sortPreparationItems([mk('blank', '  '), mk('z007', '007'), mk('n7', '7')]))).toEqual(['z007', 'n7', 'blank']);
+  });
+
   it('guarda de residuo · sin `localeCompare`/`Intl.Collator` en el comparador', () => {
     const codigo = codigoDe(join(process.cwd(), 'src', 'lib', 'preparation-order.ts'));
     expect(codigo).toContain('compareBySetThenNumber');
