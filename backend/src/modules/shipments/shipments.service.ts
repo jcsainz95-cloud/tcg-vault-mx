@@ -148,6 +148,16 @@ const SHIPMENT_STATUS_FILTER_VALUES: readonly ShipmentStatus[] = Object.values(S
  */
 /** ⭐ v1.80.12.12 — `?labelSource=` de `GET /admin/shipments`: clase E, DERIVADO del enum (⛔ nunca transcrito). */
 export const SHIPMENT_LABEL_SOURCE_FILTER_VALUES = Object.values(ShipmentLabelSource) as ShipmentLabelSource[];
+/**
+ * §ENVIOS-ARCHIVO — partición de la cola `GET /admin/shipments?view=`, UNA constante derivada del enum `ShipmentStatus`
+ * (clase E: el front no la duplica). `active` = en curso; `archived` = terminales; `all` = sin filtro de estado.
+ */
+export const SHIPMENT_VIEW_STATUSES = {
+  active: [ShipmentStatus.solicitado, ShipmentStatus.picking, ShipmentStatus.guia, ShipmentStatus.enviado],
+  archived: [ShipmentStatus.entregado, ShipmentStatus.cancelado],
+} as const satisfies Record<string, readonly ShipmentStatus[]>;
+export const SHIPMENT_VIEW_FILTER_VALUES = ['active', 'archived', 'all'] as const;
+export type ShipmentView = (typeof SHIPMENT_VIEW_FILTER_VALUES)[number];
 /** ⭐ v1.80.12.12 — `?alert=` de `GET /admin/shipments`: clase L, dominio `true` (§19.3, §19.20.2). */
 export const SHIPMENT_ALERT_FILTER_VALUES = ['true'] as const;
 /** S-GAS-2: `?folio=` — formato del folio de `M-67`. */
@@ -924,7 +934,7 @@ export class ShipmentsService {
     kind?: string,
     q?: string,
     actorRole?: Role,
-    filters: { labelSource?: string; alert?: string; folio?: string } = {},
+    filters: { labelSource?: string; alert?: string; folio?: string; view?: string } = {},
   ) {
     // rev BSD-1 (censo BSD-B23): la lista admin de envíos NO incluye la guía de ENTRADA del buylist (§BSD.4.2); sin esto,
     // `?kind=vault_withdrawal` (= `orderId` nulo) la devolvería.
@@ -953,7 +963,14 @@ export class ShipmentsService {
     // global lo convierte en **`500 INTERNAL`** (medido por HTTP: `?status=banana` ⇒ `500`).
     // Clase **E**: derivado de `ShipmentStatus`.
     const statusFilter = parseEnumFilter('status', status, SHIPMENT_STATUS_FILTER_VALUES);
+    // §ENVIOS-ARCHIVO — `?view=` (clase E; fuera de dominio ⇒ 400). `status` explícito GANA sobre `view`; sin `view` explícito,
+    // `q`/`folio`/`userId` buscan en `all`; sin nada ⇒ `active` (único cambio de conducta). Aditivo: no toca contadores del tablero.
+    const viewFilter = parseEnumFilter('view', filters.view, SHIPMENT_VIEW_FILTER_VALUES);
+    const folioGiven = parseFolioFilter(filters.folio) !== undefined;
+    const searching = qq.length > 0 || folioGiven || !!userId;
+    const view: ShipmentView = viewFilter ?? (searching ? 'all' : 'active');
     if (statusFilter) where.status = statusFilter;
+    else if (view !== 'all') where.status = { in: [...SHIPMENT_VIEW_STATUSES[view]] };
     // v1.7-admin-users: filtro opcional por ShipmentRequest.userId (simetría con /admin/orders).
     // Nota v1.21: un envío directo de invitado tiene `userId=null`, así que este filtro
     // simplemente no lo devuelve (comportamiento correcto para la ficha 360° de un usuario).
@@ -980,7 +997,8 @@ export class ShipmentsService {
     const [data, total] = await Promise.all([
       this.prisma.shipmentRequest.findMany({
         where,
-        orderBy: { requestedAt: 'asc' },
+        // §ENVIOS-ARCHIVO: más nuevo primero, desempate estable para paginar (`requestedAt` es la fecha de creación del envío).
+        orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * pageSize,
         take: pageSize,
         include: {
