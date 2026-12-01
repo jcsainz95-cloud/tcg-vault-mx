@@ -280,8 +280,24 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
+    # Servidor de Next -> backend (qa, 2026-12-01). El front horneado usa
+    # NEXT_PUBLIC_API_BASE_URL (localhost:3011) también en el SERVIDOR; dentro de
+    # este contenedor eso era él mismo ⇒ ECONNREFUSED en fichas, metadata, feed y
+    # sitemap. Se precarga scripts/staging-api-loopback.js: escucha en el loopback
+    # del contenedor :${STAGING_BACKEND_PORT} y reenvía a backend:3001. El navegador
+    # sigue usando el puerto publicado en el host: nada cambia para él.
+    # Regla: puerto de STAGING_NEXT_PUBLIC_API_BASE_URL == STAGING_BACKEND_PORT
+    # (ya lo era para el navegador). Mismo proceso a propósito: un contenedor aparte
+    # con network_mode: service:frontend queda en la red vieja si el front se
+    # reinicia (medido) y vuelve el ECONNREFUSED en silencio.
+    command: ["node", "--require", "/opt/staging/api-loopback.js", "server.js"]
+    volumes:
+      - ./scripts/staging-api-loopback.js:/opt/staging/api-loopback.js:ro
     environment:
       NODE_ENV: ${STAGING_NODE_ENV:-production}
+      LOOPBACK_LISTEN_PORT: ${STAGING_BACKEND_PORT:-3011}
+      LOOPBACK_UPSTREAM_HOST: backend
+      LOOPBACK_UPSTREAM_PORT: "3001"
     ports:
       - "${STAGING_FRONTEND_PORT:-3010}:3000"
 
