@@ -11,6 +11,7 @@ import { randomUUID } from 'crypto';
  *  BES-8     `receive` con `items[]` atómico.
  */
 import { E2EHarness } from './helpers/e2e-app';
+import { alignLineIds } from './helpers/align-lines';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
@@ -69,7 +70,7 @@ describe('E2E — §BUYLIST-ES cierres del gate F3+F4 (B1, M5, I1, BES-4b, BES-7
     const res = await create(items);
     expect(res.status).toBe(201);
     const srId = res.body.sellRequestId as string;
-    const ids: string[] = (await detail(srId)).items.map((i: any) => i.id);
+    const ids: string[] = alignLineIds((await detail(srId)).items, items);
     expect((await h.api('POST', `/admin/buylist/${srId}/offer`, { token: operator, json: { lines: ids.map((itemId) => ({ itemId, decision: 'buy' })) } })).status).toBe(200);
     expect((await h.api('POST', `/buylist/requests/${srId}/offer-response`, { token: customer, json: { decision: 'accept' } })).status).toBe(200);
     expect((await h.api('POST', `/admin/buylist/${srId}/confirm-shipment`, { token: operator, json: {} })).status).toBe(200);
