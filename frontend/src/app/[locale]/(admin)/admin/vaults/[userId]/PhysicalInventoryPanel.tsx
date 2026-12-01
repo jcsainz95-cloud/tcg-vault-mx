@@ -12,7 +12,8 @@ import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import type { AppLocale } from '@/i18n/routing';
 import type { CustomerPhysicalInventoryDTO, PhysicalInventoryItemDTO, PhysicalState } from '@/types/contract';
-import { CardInfo, LABEL, TAG, ZonedLocationColumn, useZonedLabel } from '../../m4/prep-shared';
+import { CardInfo, LABEL, SetGroupedList, TAG, ZonedLocationColumn, useZonedLabel } from '../../m4/prep-shared';
+import { sortPreparationItems } from '@/lib/preparation-order';
 import { CustomerNameBlock } from '../CustomerNameBlock';
 import { PaidUnassignedBlock } from './PaidUnassignedBlock';
 import { paidUnassignedLines } from '@/lib/api/vault-unassigned';
@@ -173,7 +174,7 @@ function PhysicalInventoryBody({
 
           {/* 4 · Los grupos, anomalías primero. Un grupo vacío NO se pinta (su conteo sí, arriba). */}
           {PHYSICAL_GROUP_ORDER.map((g) => {
-            const rows = data.items.filter((i) => i.physical.state === g);
+            const rows = sortPreparationItems(data.items.filter((i) => i.physical.state === g));
             if (rows.length === 0) return null;
             const headingId = `physical-group-${g}`;
             return (
@@ -184,11 +185,12 @@ function PhysicalInventoryBody({
                 >
                   {t(`group.${g}`)} ({rows.length})
                 </h3>
-                <ul className="flex flex-col gap-3">
-                  {rows.map((item) => (
-                    <PhysicalRow key={item.inventoryItemId} item={item} t={t} />
-                  ))}
-                </ul>
+                <SetGroupedList
+                  testId={`${headingId}-items`}
+                  items={rows}
+                  keyOf={(item) => item.inventoryItemId}
+                  render={(item) => <PhysicalRow item={item} t={t} />}
+                />
               </section>
             );
           })}

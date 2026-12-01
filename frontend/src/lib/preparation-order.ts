@@ -1,4 +1,6 @@
-import type { LocationView, PreparationOrderDTO } from '@/types/contract';
+import { compareCardNumber } from '@/lib/cardOrder';
+import { FINISH_ORDER } from '@/lib/finish';
+import type { Finish, PreparationOrderDTO } from '@/types/contract';
 
 /**
  * **Orden de «Pedidos a preparar»** (contrato **§M4-PREP**, `DESIGN_SYSTEM §35.2/§35.4`).
@@ -23,20 +25,6 @@ import type { LocationView, PreparationOrderDTO } from '@/types/contract';
  * pagina `GET /admin/shipments/picking-list`, **estas funciones se retiran** — ver `M4P-SORT` en
  * `docs/TECH_DEBT.md`.
  */
-
-/**
- * Clave de orden de una ubicación. `null` = la pieza **no tiene** ubicación a la que caminar.
- *
- * ⭐ **v1.78.2 — una sola pregunta, y es TOTAL.** `LocationView` pasó a **unión discriminada**
- * (`{kind:'assigned'; label: string} | {kind:'unassigned'}`), así que `kind === 'assigned'`
- * **basta**: en ese brazo `label` es `string` obligatorio. ⛔ **Se retira el `&& location.label`**
- * que había aquí: un predicado sobre el campo vuelve a admitir el estado que el tipo acaba de
- * borrar, y era **una de las cuatro ramas defensivas** que el techlead midió como coste del tipo
- * flojo. *El invariante ya no vive en este comentario: vive en el tipo.*
- */
-function locationSortKey(location: LocationView): string | null {
-  return location.kind === 'assigned' ? location.label : null;
-}
 
 /**
  * Orden NORMATIVO de los pedidos: `requestedAt` **asc** — lo más viejo primero (CA #9).
@@ -68,40 +56,85 @@ export function sortPreparationOrders(orders: PreparationOrderDTO[]): Preparatio
 }
 
 /**
- * Cartas del pedido por ubicación (asignadas primero y ordenadas; las sin ubicar, al final).
+ * Cartas del pedido por SET (§ORDEN-SET, `docs/API_CONTRACT_ORDEN_SET.md` §3; dueño 2026-12-01):
+ * set más nuevo primero, dentro por número de carta. El cajón se sigue pintando en cada carta pero
+ * YA NO manda el orden.
  *
- * ⭐⭐ **§M4P-ORDER (contrato v1.78.3) — la comparación es por UNIDADES DE CÓDIGO UTF-16 (`a < b`),
- * ⛔ NO `localeCompare` y ⛔ NO `Intl.Collator`.**
- *
- * **El defecto que cierra:** el contrato decía «ordenadas» y **no decía con qué regla**. Este lado y
- * el backend elegimos `localeCompare()` **sin locale** por separado ⇒ coincidíamos **por coincidencia
- * de elección, no por norma** — y esa forma usa *la locale del host*: el Node del servidor por un
- * lado, **el navegador del operador** por el otro.
- *
- * **Por qué unidades de código y no una locale fijada:** fijar la locale quita la variable *locale*
- * pero **no** la **versión de ICU/CLDR** que cada runtime empaqueta, y eso ⛔ no se puede fijar desde
- * un contrato. La comparación por unidades de código es **la única que fija ECMA-262 en el lenguaje
- * mismo** ⇒ idéntica en Node y en cualquier navegador, sin ICU de por medio, y **aseverable
- * literalmente**. El coste es estético y acotado —la `Ñ` ordena tras la `Z`, la minúscula tras las
- * mayúsculas— y **solo se paga en etiquetas que hoy no existen**: sobre `CAJA-FILA-SLOT` en
- * mayúsculas con ceros a la izquierda, el recorrido que camina el operador **sale idéntico**.
- *
- * ⛔ **`sortPreparationOrders` NO cambia**: compara marcas de tiempo numéricas, no texto.
- *
- * v1.79: genérica sobre el renglón — la usan las cartas de ENVÍO y las de BÓVEDA (§M4P-ORDER
- * aplica igual a las dos, §M4-VAULT.3).
+ * Clave (todo por unidades de código UTF-16 o enteros; ⛔ `localeCompare`, ⛔ `Intl`, §M4P-ORDER):
+ * 1. set: con fecha primero, `setReleaseDate` desc, empate `setKey` asc; set sin fecha tras los
+ *    fechados; sin `setKey` («Sin set») al final.
+ * 2. número: `compareCardNumber` (prefijo asc, número entero asc); sin número, al final del set.
+ * 3. nombre → idioma → acabado (`FINISH_ORDER`) → folio → `inventoryItemId`: orden total.
+ * Campos ausentes (servidor anterior) se leen como null.
  */
-export function sortPreparationItems<T extends { currentLocation: LocationView }>(items: T[]): T[] {
-  return items.slice().sort((a, b) => {
-    const ka = locationSortKey(a.currentLocation);
-    const kb = locationSortKey(b.currentLocation);
-    if (ka === null && kb === null) return 0;
-    if (ka === null) return 1;
-    if (kb === null) return -1;
-    // ⛔ NO `ka.localeCompare(kb)`: ver §M4P-ORDER. `<`/`>` sobre strings ES la comparación por
-    // unidades de código UTF-16 que ECMA-262 define, sin ICU y sin locale de por medio.
-    if (ka < kb) return -1;
-    if (ka > kb) return 1;
-    return 0;
-  });
+export interface SetOrderable {
+  inventoryItemId: string;
+  folio: string;
+  card: {
+    name: string;
+    finish: Finish;
+    setName?: string | null;
+    setKey?: string | null;
+    setReleaseDate?: string | null;
+    number?: string | null;
+    numberSort?: number | null;
+    numberPrefix?: string | null;
+    language?: string | null;
+  };
+}
+
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+function setRank(c: SetOrderable['card']): number {
+  if (!c.setKey) return 2;
+  return c.setReleaseDate ? 0 : 1;
+}
+
+export function compareBySetThenNumber(a: SetOrderable, b: SetOrderable): number {
+  const ca = a.card;
+  const cb = b.card;
+  const ra = setRank(ca);
+  const rb = setRank(cb);
+  if (ra !== rb) return ra - rb;
+  if (ra === 0 && ca.setReleaseDate !== cb.setReleaseDate) return cmp(cb.setReleaseDate ?? '', ca.setReleaseDate ?? '');
+  if (ra !== 2 && ca.setKey !== cb.setKey) return cmp(ca.setKey ?? '', cb.setKey ?? '');
+  const na = ca.number ?? null;
+  const nb = cb.number ?? null;
+  if ((na === null) !== (nb === null)) return na === null ? 1 : -1;
+  if (na !== null && nb !== null) {
+    const byNumber = compareCardNumber(
+      { number: na, numberSort: ca.numberSort ?? undefined, numberPrefix: ca.numberPrefix ?? undefined },
+      { number: nb, numberSort: cb.numberSort ?? undefined, numberPrefix: cb.numberPrefix ?? undefined },
+    );
+    if (byNumber !== 0) return byNumber;
+  }
+  return (
+    cmp(ca.name, cb.name) ||
+    cmp(ca.language ?? '', cb.language ?? '') ||
+    FINISH_ORDER.indexOf(ca.finish) - FINISH_ORDER.indexOf(cb.finish) ||
+    cmp(a.folio, b.folio) ||
+    cmp(a.inventoryItemId, b.inventoryItemId)
+  );
+}
+
+export function sortPreparationItems<T extends SetOrderable>(items: T[]): T[] {
+  return items.slice().sort(compareBySetThenNumber);
+}
+
+/** Filas consecutivas del mismo set → un grupo con título. `title === null` ⇒ «Sin set». */
+export interface SetGroup<T> {
+  key: string;
+  title: string | null;
+  items: T[];
+}
+
+export function groupBySet<T extends SetOrderable>(sorted: T[]): SetGroup<T>[] {
+  const groups: SetGroup<T>[] = [];
+  for (const it of sorted) {
+    const key = it.card.setKey || '';
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.items.push(it);
+    else groups.push({ key, title: key ? it.card.setName?.trim() || key : null, items: [it] });
+  }
+  return groups;
 }

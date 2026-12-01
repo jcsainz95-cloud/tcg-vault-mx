@@ -2955,6 +2955,7 @@
       },
       "prep": {
         "title": "Pedidos por preparar",
+        "noSet": "Sin set",
         "hint": "Pedidos ya cobrados, listos para armar. Se atiende primero el más viejo.",
         "filterLabel": "Cubeta",
         "filterAll": "Ambas",

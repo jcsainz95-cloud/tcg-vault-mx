@@ -2454,6 +2454,13 @@ export interface PreparationItemDTO {
     finish: Finish; // InventoryItem.finish
     conditionLabel: string; // COMPUESTA EN EL BACK: graded → "PSA 9" | raw → "NM" | sealed → "Mint"
     imageSmallUrl: string | null; // Card.imageSmallUrl (nullable en catálogo)
+    // §ORDEN-SET (opcionales: servidor anterior ⇒ ausentes ⇒ «Sin set»). Solo para agrupar/ordenar.
+    setKey?: string | null; // CardSet.externalId
+    setReleaseDate?: string | null; // CardSet.releaseDate «YYYY/MM/DD»
+    number?: string | null; // Card.number impreso («TG05»)
+    numberSort?: number | null;
+    numberPrefix?: string | null;
+    language?: string | null; // InventoryItem.language
   };
   currentLocation: LocationView; // resuelve "UNASSIGNED" (§6.B) — el código deja de viajar como string
   /** §IDS.5: versión congelada del `OrderItem` (hoja «Pedidos por preparar»). Opcional en el tipo (servidor anterior). */

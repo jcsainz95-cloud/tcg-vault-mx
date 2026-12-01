@@ -6,6 +6,24 @@ import { CardImage } from '@/components/ui/CardImage';
 import { cn } from '@/lib/cn';
 import { useFinishLabel } from '@/lib/finish-label';
 import { lineCardFacts, reasonKey, type PaidUnassignedLine } from '@/lib/api/vault-unassigned';
+import { sortPreparationItems } from '@/lib/preparation-order';
+import type { Finish } from '@/types/contract';
+import { SetGroupedList } from '../../m4/prep-shared';
+
+/** §ORDEN-SET: la línea sin asignar no trae fecha de set (se ordena por `setKey` y número, bajo su título). */
+function orderedBySet(lines: PaidUnassignedLine[]) {
+  return sortPreparationItems(
+    lines.map((line) => {
+      const f = lineCardFacts({ card: line.card, folio: line.folio, imageUrl: line.imageUrl, finish: line.finish });
+      return {
+        line,
+        inventoryItemId: line.orderItemId,
+        folio: line.folio ?? '',
+        card: { name: f.name ?? '', finish: (f.finish ?? 'normal') as Finish, setKey: f.setCode, setName: f.setName, number: f.number },
+      };
+    }),
+  );
+}
 
 const TAG = 'font-mono text-[11px] uppercase tracking-[0.06em]';
 
@@ -26,8 +44,11 @@ export function PaidUnassignedBlock({ lines }: { lines: PaidUnassignedLine[] }) 
         {t('title', { count: lines.length })}
       </h3>
       <p className="text-sm text-muted">{t('help')}</p>
-      <ul className="flex flex-col gap-3">
-        {lines.map((l) => {
+      <SetGroupedList
+        testId="paid-unassigned-items"
+        items={orderedBySet(lines)}
+        keyOf={(r) => r.inventoryItemId}
+        render={({ line: l }) => {
           const f = lineCardFacts({ card: l.card, folio: l.folio, imageUrl: l.imageUrl, finish: l.finish, setKey: (l.card as { setKey?: string } | null)?.setKey });
           return (
             <li key={l.orderItemId} className="flex items-start gap-3 border-l-2 border-l-accent pl-3 text-sm text-text" data-testid={`paid-unassigned-${l.orderItemId}`}>
@@ -49,8 +70,8 @@ export function PaidUnassignedBlock({ lines }: { lines: PaidUnassignedLine[] }) 
               </span>
             </li>
           );
-        })}
-      </ul>
+        }}
+      />
     </section>
   );
 }

@@ -2955,6 +2955,7 @@
       },
       "prep": {
         "title": "Orders to prepare",
+        "noSet": "No set",
         "hint": "Paid orders, ready to pull. Oldest goes first.",
         "filterLabel": "Bucket",
         "filterAll": "Both",

@@ -33,7 +33,7 @@ import type {
   VaultPreparationOrderDTO,
 } from '@/types/contract';
 import { CustomerNameBlock } from '../vaults/CustomerNameBlock';
-import { AgeStamp, CardInfo, LABEL, TAG, ZonedLocationColumn, useZonedLabel } from './prep-shared';
+import { AgeStamp, CardInfo, LABEL, SetGroupedList, TAG, ZonedLocationColumn, useZonedLabel } from './prep-shared';
 
 /**
  * **La tarjeta «Para bóveda»** (`DESIGN_SYSTEM §36` v4.7 · contrato `§M4-VAULT` v1.79.3).
@@ -444,8 +444,11 @@ export function VaultPlacementCard({
       </div>
 
       {/* Plano 4 · Qué saco: las cartas por ubicación (§35.4). */}
-      <ul className="flex flex-col gap-3">
-        {sortPreparationItems(order.items).map((item) => (
+      <SetGroupedList
+        testId="vault-items"
+        items={sortPreparationItems(order.items)}
+        keyOf={(item) => item.placementItemId}
+        render={(item) => (
           <VaultItemRow
             key={item.placementItemId}
             item={item}
@@ -459,8 +462,8 @@ export function VaultPlacementCard({
             tv={tv}
             tc={tc}
           />
-        ))}
-      </ul>
+        )}
+      />
 
       {/* Plano 5 · Pie de acción (V5: una acción principal por paso). */}
       <div data-testid={`vault-footer-${placementId}`} className="flex flex-col gap-3 border-t border-border pt-3">

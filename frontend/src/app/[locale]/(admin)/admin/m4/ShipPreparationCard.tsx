@@ -26,7 +26,7 @@ import type {
   ShipPreparationOrderDTO,
   WithdrawalLineOriginRefundedDetails,
 } from '@/types/contract';
-import { AgeStamp, CardInfo, DASH, LABEL, TAG } from './prep-shared';
+import { AgeStamp, CardInfo, DASH, LABEL, SetGroupedList, TAG } from './prep-shared';
 import type { QueueNotice } from './VaultPlacementCard';
 import { LocateItemControl } from './LocateItemControl';
 import { LabelAlertBlock, useSince } from './LabelActions';
@@ -737,8 +737,11 @@ export function ShipPreparationCard({
       {/* Plano 4 · las cartas por ubicación (§35.4), cada una con su marca y su línea de dinero. */}
       <div className="flex flex-col gap-3 border-t border-border pt-3">
         <p className={LABEL}>{t('itemCount', { count: order.items.length })}</p>
-        <ul className="flex flex-col gap-3">
-          {sortPreparationItems(order.items).map((item) => (
+        <SetGroupedList
+          testId="ship-items"
+          items={sortPreparationItems(order.items)}
+          keyOf={(item) => item.shipmentItemId}
+          render={(item) => (
             <ShipItemRow
               key={item.shipmentItemId}
               item={item}
@@ -772,8 +775,8 @@ export function ShipPreparationCard({
               tRefund={tRefund}
               tCase={tCase}
             />
-          ))}
-        </ul>
+          )}
+        />
       </div>
 
       {accLines.length > 0 && (

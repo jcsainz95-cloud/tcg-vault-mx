@@ -668,9 +668,9 @@ describe('M4View · Pedidos a preparar (§M4-PREP)', () => {
     expect(within(screen.getByTestId('prep-item-sit-con')).getByText('C03-F02-S15')).toBeInTheDocument();
     expect(within(screen.getByTestId('prep-item-sit-sin')).getByText('Sin ubicar')).toBeInTheDocument();
     expect(card).not.toHaveTextContent('UNASSIGNED');
-    // Las asignadas van primero (se camina la bóveda en orden); las sin ubicar, al final.
-    const ids = within(card).getAllByTestId(/^prep-item-/).map((n) => n.getAttribute('data-testid'));
-    expect(ids).toEqual(['prep-item-sit-con', 'prep-item-sit-sin']);
+    // §ORDEN-SET: el cajón ya no manda el orden; sin datos de set, ambas caen bajo «Sin set».
+    expect(within(card).getAllByTestId(/^prep-item-/)).toHaveLength(2);
+    expect(within(card).getByRole('heading', { level: 4, name: 'Sin set' })).toBeInTheDocument();
   });
 
   it('CA #8 — las DOS CUBETAS: ambas / solo envío / solo bóveda re-consultan con ?destination', async () => {
