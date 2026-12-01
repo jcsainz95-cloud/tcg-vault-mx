@@ -186,7 +186,7 @@ function PhysicalInventoryBody({
                   {t(`group.${g}`)} ({rows.length})
                 </h3>
                 <SetGroupedList
-                  testId={`${headingId}-items`}
+                  testId={`physical-items-${g}`}
                   items={rows}
                   keyOf={(item) => item.inventoryItemId}
                   render={(item) => <PhysicalRow item={item} t={t} />}
