@@ -71,4 +71,25 @@ describe('§ORDEN-SET — physical-inventory', () => {
     const res = await s.forCustomer('u1');
     expect(res.unassignedLines.map((l) => l.orderItemId)).toEqual(['oi2', 'oi1', 'oi3']);
   });
+
+  it('M-1: unassignedLines ordena por fecha de set desc (no por ptcgoCode) y trae las claves calculadas en el servidor', async () => {
+    (orphans.findUnassignedLines as jest.Mock).mockResolvedValue(
+      ['oi1', 'oi2', 'oi3'].map((id) => ({ orderItemId: id, orderId: 'o', orderNumber: 'T1', folio: 'L-' + id, fulfillmentFailedAt: null, fulfillmentFailedReason: null })),
+    );
+    const s = svc([]);
+    const p: any = (s as any).prisma;
+    const snap = (n: string) => ({ name: 'X', setName: 'S', number: n, productType: 'single_card' });
+    p.orderItem.findMany = async () =>
+      ['oi1', 'oi2', 'oi3'].map((id, i) => ({ id, finish: 'normal', language: 'en', cardSnapshot: snap(['5', 'TG1', '5'][i]), inventoryItem: { cardId: 'c' + (i + 1), productType: 'single_card' } }));
+    const set = (ext: string, d: string | null) => ({ name: 'S', externalId: ext, releaseDate: d });
+    p.card.findMany = async () => [
+      { id: 'c1', name: 'X', number: '5', imageLargeUrl: null, imageSmallUrl: null, set: set('aaa', '2001/01/01') }, // alfabético primero, pero VIEJO
+      { id: 'c2', name: 'X', number: 'TG1', imageLargeUrl: null, imageSmallUrl: null, set: set('zzz', '2026/05/01') },
+      { id: 'c3', name: 'X', number: '5', imageLargeUrl: null, imageSmallUrl: null, set: set('mmm', null) },
+    ];
+    const res = await s.forCustomer('u1');
+    expect(res.unassignedLines.map((l) => l.orderItemId)).toEqual(['oi2', 'oi1', 'oi3']);
+    expect(res.unassignedLines[0].card).toMatchObject({ setKey: 'zzz', setReleaseDate: '2026/05/01', number: 'TG1', numberSort: 1000001, numberPrefix: 'TG' });
+    expect(res.unassignedLines[2].card).toMatchObject({ setReleaseDate: null, numberSort: 5, numberPrefix: '' });
+  });
 });

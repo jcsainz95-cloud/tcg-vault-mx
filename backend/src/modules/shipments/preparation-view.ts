@@ -8,7 +8,7 @@ import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
  * para que la cubeta `vault` (cola, verbos de palomeo y vista física de `modules/vault/`) proyecte la
  * carta, la ubicación y la ausencia con **el mismo cuerpo** que la cubeta `ship` — ⛔ no una copia.
  * Sin estado, sin Prisma, sin Nest: cualquiera los importa sin crear un ciclo entre módulos.
- * (`byLocation`, el comparador de §M4P-ORDER, se queda en el servicio: su guarda de residuo lo lee ahí.)
+ * (§ORDEN-SET: el orden de las cartas ya no es por cajón; lo da `compareBySetThenNumber` en `common/set-order.ts`.)
  */
 
 /**

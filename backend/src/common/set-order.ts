@@ -1,13 +1,13 @@
-import { FINISH_ORDER } from './card-order';
+import { deriveNumberParts } from './card-order';
 
 /**
  * §ORDEN-SET (docs/API_CONTRACT_ORDEN_SET.md §3) — comparador ÚNICO de cartas por set y por número.
  * Lo usan «Pedidos por preparar» (ramas `ship` y `vault`) y «Qué debe haber» de la bóveda admin.
  *
  * Clave: (1) set por `setReleaseDate` desc (fechados primero; empate ⇒ `setKey` asc; con set pero sin
- * fecha ⇒ después, por `setKey`; sin set ⇒ al final); (2) número natural con las columnas ya derivadas
- * (`numberPrefix` asc, `numberSort` asc; sin número ⇒ al final del set); (3) `name` → `language` →
- * acabado (`FINISH_ORDER`) → `folio` → `inventoryItemId`. Orden TOTAL.
+ * fecha ⇒ después, por `setKey`; sin set ⇒ al final); (2) número natural: «tiene número» = cadena `number` no vacía tras trim
+ * (`numberPrefix` asc, `numberSort` asc, cadena `number`; sin número ⇒ al final del set); (3) `name` → `language` →
+ * `finish` (cadena; null = '') → `folio` → `inventoryItemId`. Orden TOTAL.
  * ⛔ `localeCompare` / `Intl`: solo unidades de código UTF-16 y enteros (§M4P-ORDER).
  */
 export interface SetOrderable {
@@ -17,6 +17,8 @@ export interface SetOrderable {
     name: string;
     finish: string;
     setKey?: string | null;
+    /** `Card.number` tal como se imprime; «tiene número» = no vacío tras `trim` (§3.2). */
+    number?: string | null;
     setReleaseDate?: string | null;
     numberSort?: number | null;
     numberPrefix?: string | null;
@@ -34,6 +36,14 @@ function setRank(c: SetOrderable['card']): number {
   return c.setReleaseDate ? 0 : 1;
 }
 
+/** null ⇒ sin número. Usa las columnas ya derivadas del servidor; solo deriva si faltan (caso raro). */
+function numberKeys(c: SetOrderable['card']): { prefix: string; sort: number } | null {
+  if (typeof c.number !== 'string' || c.number.trim() === '') return null;
+  if (c.numberPrefix != null && c.numberSort != null) return { prefix: c.numberPrefix, sort: c.numberSort };
+  const d = deriveNumberParts(c.number);
+  return { prefix: d.prefix, sort: d.numberSort };
+}
+
 export function compareBySetThenNumber(a: SetOrderable, b: SetOrderable): number {
   const A = a.card;
   const B = b.card;
@@ -48,21 +58,17 @@ export function compareBySetThenNumber(a: SetOrderable, b: SetOrderable): number
     const k = cu(A.setKey as string, B.setKey as string);
     if (k !== 0) return k;
   }
-  const hasA = A.numberSort != null && A.numberPrefix != null;
-  const hasB = B.numberSort != null && B.numberPrefix != null;
-  if (hasA !== hasB) return hasA ? -1 : 1;
-  if (hasA && hasB) {
-    const p = cu(A.numberPrefix as string, B.numberPrefix as string);
+  const na = numberKeys(A);
+  const nb = numberKeys(B);
+  if ((na === null) !== (nb === null)) return na ? -1 : 1;
+  if (na && nb) {
+    const p = cu(na.prefix, nb.prefix) || na.sort - nb.sort || cu(A.number as string, B.number as string);
     if (p !== 0) return p;
-    const n = (A.numberSort as number) - (B.numberSort as number);
-    if (n !== 0) return n;
   }
-  const fa = FINISH_ORDER.indexOf(A.finish as never);
-  const fb = FINISH_ORDER.indexOf(B.finish as never);
   return (
     cu(A.name, B.name) ||
     cu(A.language ?? '', B.language ?? '') ||
-    fa - fb ||
+    cu(A.finish ?? '', B.finish ?? '') ||
     cu(a.folio, b.folio) ||
     cu(a.inventoryItemId, b.inventoryItemId)
   );

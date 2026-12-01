@@ -54,7 +54,11 @@ export interface UnassignedPaidLineDTO {
     name: string | null;
     setName: string | null;
     setKey: string | null;
+    /** §ORDEN-SET §2 bis (opcionales, calculados en el servidor; el cliente no deriva los suyos). */
+    setReleaseDate?: string | null;
     number: string | null;
+    numberSort?: number | null;
+    numberPrefix?: string | null;
     productType: string | null;
     rawCondition: string | null;
     gradingCompany: string | null;
@@ -228,13 +232,15 @@ export class VaultPhysicalInventoryService {
       const oiById = new Map(oiRows.map((r) => [r.id, r]));
       const cards = await this.prisma.card.findMany({
         where: { id: { in: [...new Set(oiRows.map((r) => r.inventoryItem?.cardId).filter((x): x is string => !!x))] } },
-        select: { id: true, name: true, number: true, imageLargeUrl: true, imageSmallUrl: true, set: { select: { name: true, ptcgoCode: true } } },
+        select: { id: true, name: true, number: true, imageLargeUrl: true, imageSmallUrl: true, set: { select: { name: true, externalId: true, releaseDate: true } } },
       });
       const cardById = new Map(cards.map((c) => [c.id, c]));
       unassignedLines = unassigned.map((l) => {
         const oi = oiById.get(l.orderItemId);
         const f = readFrozenCardFacts(oi?.cardSnapshot ?? null);
         const c = oi?.inventoryItem?.cardId ? cardById.get(oi.inventoryItem.cardId) : undefined;
+        const number = f.number ?? c?.number ?? null;
+        const parts = number !== null && number.trim() !== '' ? deriveNumberParts(number) : null; // UNA vez por línea (OS-3)
         return {
           orderId: l.orderId,
           orderNumber: l.orderNumber,
@@ -244,8 +250,11 @@ export class VaultPhysicalInventoryService {
           card: {
             name: f.name ?? c?.name ?? null,
             setName: f.setName ?? c?.set.name ?? null,
-            setKey: c?.set.ptcgoCode ?? null,
-            number: f.number ?? c?.number ?? null,
+            setKey: c?.set.externalId ?? null,
+            setReleaseDate: c?.set.releaseDate?.trim() ? c.set.releaseDate : null,
+            number,
+            numberSort: parts ? parts.numberSort : null,
+            numberPrefix: parts ? parts.prefix : null,
             productType: f.productType ?? oi?.inventoryItem?.productType ?? null,
             rawCondition: f.rawCondition ?? oi?.inventoryItem?.rawCondition ?? null,
             gradingCompany: f.gradingCompany ?? oi?.inventoryItem?.gradingCompany ?? null,
@@ -258,24 +267,18 @@ export class VaultPhysicalInventoryService {
           fulfillmentFailedAt: l.fulfillmentFailedAt ? l.fulfillmentFailedAt.toISOString() : null,
         };
       });
-      // §ORDEN-SET (CA 7) — misma regla; estas líneas no traen fecha de set (grupo «con set sin fecha», por setKey).
+      // §ORDEN-SET (CA 7, §2 bis) — misma regla que las demás pantallas; las claves ya vienen calculadas en cada línea.
       const key = (u: UnassignedPaidLineDTO) => {
-        const { name, number, setKey } = u.card;
-        const n = number ? deriveNumberParts(number) : null;
+        const { name, number, setKey, setReleaseDate, numberSort, numberPrefix } = u.card;
         return {
           inventoryItemId: u.orderItemId,
           folio: u.folio,
-          card: {
-            name: name ?? '',
-            finish: u.finish ?? '',
-            setKey,
-            numberSort: n ? n.numberSort : null,
-            numberPrefix: n ? n.prefix : null,
-            language: u.language,
-          },
+          card: { name: name ?? '', finish: u.finish ?? '', setKey, setReleaseDate, number, numberSort, numberPrefix, language: u.language },
         };
       };
-      unassignedLines.sort((a, b) => compareBySetThenNumber(key(a), key(b)));
+      const keyed = unassignedLines.map((u) => ({ u, k: key(u) }));
+      keyed.sort((x, y) => compareBySetThenNumber(x.k, y.k));
+      unassignedLines = keyed.map((x) => x.u);
     }
 
     counts.needsAttention = unassigned.length; // TODAS las líneas pagadas sin asignar (fallidas + `unassigned`)
