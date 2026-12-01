@@ -50,6 +50,11 @@ export interface MetaDeckLineDTO {
   /** OPCIONAL (Fase 3): otra impresión LEGAL de la misma carta en stock. Ausente en Fase 1. */
   substitute?: MetaSubstituteDTO;
   /**
+   * §DECKS-NOMBRE.7 (aditivo): ediciones ALTERNAS (mismo nombre) que completan la línea. Ausente (no `[]`) si no se usó
+   * ninguna. `Σ alternates.qty + exactas = availableQty`.
+   */
+  alternates?: MetaDeckAlternateDTO[];
+  /**
    * 💰 §AC.8 (v1.86, aditivo): la energía básica ligada a su producto «Energía <tipo>». No nulo ⇔
    * `matchStatus = unmatched_basic_energy` ∧ `energyTypeOf(rawName) ≠ null` ∧ hay producto ACTIVO de ese tipo. El
    * servidor lo manda `null` en toda otra línea. ⛔ No toca `unitInventoryItemIds`/`availableQty`/`unitPriceMxnCents`.
@@ -60,6 +65,20 @@ export interface MetaDeckLineDTO {
 /** v1.116⟨ids⟩ (§IDS.6) — un tramo de piezas de la MISMA versión dentro de una línea de deck. */
 export interface MetaDeckUnitTrancheDTO {
   version: VersionDTO;
+  qty: number;
+  unitPriceMxnCents: number | null;
+  inventoryItemIds: string[];
+  /** §DECKS-NOMBRE.7 (aditivo): presente solo en tramos de una edición ALTERNA (id de esa carta); ausente en la exacta. */
+  cardId?: string;
+}
+
+/** §DECKS-NOMBRE.7 (aditivo) — un bloque por edición alterna usada; `inventoryItemIds` ⊂ `unitInventoryItemIds`. */
+export interface MetaDeckAlternateDTO {
+  cardId: string;
+  name: string;
+  setCode: string | null;
+  number: string | null;
+  setName: string;
   qty: number;
   unitPriceMxnCents: number | null;
   inventoryItemIds: string[];

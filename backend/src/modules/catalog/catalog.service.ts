@@ -1768,6 +1768,27 @@ export class CatalogService {
   }
 
   /**
+   * §DECKS-NOMBRE.11 — LECTURA de cartas por nombre literal (`Card.name IN (...)`), UNA consulta para todos los decks.
+   * Solo catálogo: no toca inventario ni precio. La igualdad por nombre normalizado y las guardas las decide `decks-meta`
+   * (función pura) sobre estas filas.
+   */
+  async findCardsByNames(names: string[]) {
+    const uniq = [...new Set(names)].filter((n) => !!n);
+    if (uniq.length === 0) return [];
+    return this.prisma.card.findMany({
+      where: { name: { in: uniq }, supertype: { in: ['Trainer', 'Energy'] } },
+      select: {
+        id: true,
+        name: true,
+        number: true,
+        supertype: true,
+        subtypes: true,
+        set: { select: { ptcgoCode: true, name: true } },
+      },
+    });
+  }
+
+  /**
    * DECKS-META §3.4 (Fase 1) — **piezas RAW NM vendibles por carta, EN LOTE, cheapest-first.**
    *
    * REUSA `fetchSellable` (mismo `where` de publicación, mismo precio con IVA `P`, misma resolución
