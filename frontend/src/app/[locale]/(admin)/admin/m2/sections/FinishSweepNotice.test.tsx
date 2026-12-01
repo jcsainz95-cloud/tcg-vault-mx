@@ -9,10 +9,13 @@ describe('FinishSweepNotice', () => {
     expect(container).toBeEmptyDOMElement();
   });
   it('cuenta corregidas y no corregidas con su motivo', () => {
-    renderWithIntl(<FinishSweepNotice report={{ lastRunAt: '2026-12-01T10:00:00Z', evaluated: 6, corrected: 3, excluded: [{ reason: 'reserved', count: 2 }, { reason: 'first_edition_review', count: 1 }] }} />);
+    renderWithIntl(<FinishSweepNotice report={{ lastRunAt: '2026-12-01T10:00:00Z', evaluated: 6, corrected: 3, excluded: [{ reason: 'reserved', count: 2 }, { reason: 'movement:sale', count: 4 }, { reason: 'order', count: 1 }, { reason: 'status', count: 1 }, { reason: 'first_edition_review', count: 1 }] }} />);
     expect(screen.getByTestId('finish-sweep-summary').textContent).toContain('corregido: 3');
-    expect(screen.getByTestId('finish-sweep-summary').textContent).toContain('No corregidas: 3');
+    expect(screen.getByTestId('finish-sweep-summary').textContent).toContain('No corregidas: 9');
     expect(screen.getByText(/2 · está reservada/)).toBeInTheDocument();
+    expect(screen.getByText(/4 · tiene movimientos de dinero/)).toBeInTheDocument();
+    expect(screen.getByText(/1 · ya tiene ventas/)).toBeInTheDocument();
+    expect(screen.getByText(/1 · no está a la venta/)).toBeInTheDocument();
     expect(screen.getByText(/1 · es primera edición/)).toBeInTheDocument();
   });
   it('motivo desconocido cae a «otro motivo» y en inglés también', () => {

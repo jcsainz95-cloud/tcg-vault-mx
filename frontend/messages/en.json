@@ -4630,12 +4630,11 @@
             "customer_vault": "held in a customer's vault",
             "changed_concurrently": "changed during the check (retried tomorrow)",
             "reserved": "it is reserved",
-            "has_orders": "it already has sales",
-            "has_shipment": "it has a shipment",
-            "has_dispute": "it has a dispute",
-            "money_movements": "it has money movements",
-            "not_platform": "not owned by the store",
-            "has_card_product": "league or stamped item",
+            "order": "it already has sales",
+            "shipment": "it has a shipment",
+            "dispute": "it has a dispute",
+            "status": "it is not for sale",
+            "movement": "it has money movements",
             "other": "other reason"
           }
         },

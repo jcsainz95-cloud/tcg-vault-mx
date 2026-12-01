@@ -4630,12 +4630,11 @@
             "customer_vault": "está en la bóveda de un cliente",
             "changed_concurrently": "cambió mientras se revisaba (se reintenta mañana)",
             "reserved": "está reservada",
-            "has_orders": "ya tiene ventas",
-            "has_shipment": "tiene un envío",
-            "has_dispute": "tiene una disputa",
-            "money_movements": "tiene movimientos de dinero",
-            "not_platform": "no es de la tienda",
-            "has_card_product": "es de liga o sello",
+            "order": "ya tiene ventas",
+            "shipment": "tiene un envío",
+            "dispute": "tiene una disputa",
+            "status": "no está a la venta",
+            "movement": "tiene movimientos de dinero",
             "other": "otro motivo"
           }
         },

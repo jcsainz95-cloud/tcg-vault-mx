@@ -14,7 +14,11 @@ export function FinishSweepNotice({ report }: { report: FinishSweepReport | null
   if (!report) return null;
   const tf = t as unknown as ((k: string, v?: Record<string, unknown>) => string) & { has: (k: string) => boolean };
   const notFixed = report.excluded.reduce((n, e) => n + e.count, 0);
-  const reason = (r: string) => (tf.has(`reason.${r}`) ? tf(`reason.${r}`) : tf('reason.other'));
+  // `movement:<motivo>` (sale, settle, refund_return…) ⇒ un solo texto por prefijo.
+  const reason = (r: string) => {
+    const key = r.startsWith('movement:') ? 'movement' : r;
+    return tf.has(`reason.${key}`) ? tf(`reason.${key}`) : tf('reason.other');
+  };
   const outcome = (o: string) => (o === 'corrected' ? t('outcome.corrected') : t('outcome.skipped'));
   const shown = report.excluded.filter((e) => e.count > 0);
   const examples = (report.examples ?? []).slice(0, 20);
