@@ -72,7 +72,8 @@ describe('§ORDEN-SET · cartas por set y número', () => {
     const a = ids(sortPreparationItems(input));
     expect(a.slice(0, 2)).toEqual(['a', 'b']);
     expect(a.indexOf('en')).toBeLessThan(a.indexOf('es'));
-    expect(a.indexOf('rev')).toBeLessThan(a.indexOf('holo'));
+    // acabado = cadena por unidades de código (contrato §3.3): 'holofoil' < 'reverse_holo'
+    expect(a.indexOf('holo')).toBeLessThan(a.indexOf('rev'));
     expect(a.indexOf('f1')).toBeLessThan(a.indexOf('f2'));
     expect(ids(sortPreparationItems(input.slice().reverse()))).toEqual(a);
   });

@@ -169,7 +169,7 @@ describe('qa: celular, nombre y folio', () => {
 });
 
 describe('«Qué debe haber»: pagadas sin asignar', () => {
-  const raw = { orderItemId: 'oi1', orderId: 'ord-9', orderNumber: 'TCG-9', folio: 'INV-9', state: 'needs_attention' as const, fulfillmentFailedReason: 'no_equivalent_copy', card: { name: 'Charizard', setName: 'Base Set', setKey: 'BS', number: '4', rawCondition: 'NM' }, finish: null, imageUrl: null };
+  const raw = { orderItemId: 'oi1', orderId: 'ord-9', orderNumber: 'TCG-9', folio: 'INV-9', state: 'needs_attention' as const, fulfillmentFailedReason: 'no_equivalent_copy', card: { name: 'Charizard', setName: 'Base Set', setKey: 'base1', setCode: 'BS', number: '4', rawCondition: 'NM' }, finish: null, imageUrl: null };
   const line = paidUnassignedLines({ unassignedLines: [raw] })[0]!;
   it('cada línea: nombre, set y clave, número, condición, folio, pedido enlazado y motivo llano', () => {
     renderWithProviders(<PaidUnassignedBlock lines={[line]} />, 'es');

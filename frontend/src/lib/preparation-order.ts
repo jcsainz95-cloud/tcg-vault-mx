@@ -1,5 +1,4 @@
 import { compareCardNumber } from '@/lib/cardOrder';
-import { FINISH_ORDER } from '@/lib/finish';
 import type { Finish, PreparationOrderDTO } from '@/types/contract';
 
 /**
@@ -64,7 +63,7 @@ export function sortPreparationOrders(orders: PreparationOrderDTO[]): Preparatio
  * 1. set: con fecha primero, `setReleaseDate` desc, empate `setKey` asc; set sin fecha tras los
  *    fechados; sin `setKey` («Sin set») al final.
  * 2. número: `compareCardNumber` (prefijo asc, número entero asc); sin número, al final del set.
- * 3. nombre → idioma → acabado (`FINISH_ORDER`) → folio → `inventoryItemId`: orden total.
+ * 3. nombre → idioma → acabado (cadena `finish` por unidades de código, null = '', contrato §3.3) → folio → `inventoryItemId`: orden total.
  * Campos ausentes (servidor anterior) se leen como null.
  */
 export interface SetOrderable {
@@ -114,7 +113,7 @@ export function compareBySetThenNumber(a: SetOrderable, b: SetOrderable): number
   return (
     cmp(ca.name, cb.name) ||
     cmp(ca.language ?? '', cb.language ?? '') ||
-    FINISH_ORDER.indexOf((ca.finish ?? '') as Finish) - FINISH_ORDER.indexOf((cb.finish ?? '') as Finish) ||
+    cmp(ca.finish ?? '', cb.finish ?? '') ||
     cmp(a.folio, b.folio) ||
     cmp(a.inventoryItemId, b.inventoryItemId)
   );
