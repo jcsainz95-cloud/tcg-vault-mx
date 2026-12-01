@@ -65,6 +65,9 @@ type Prep = {
       finish: string;
       conditionLabel: string;
       imageSmallUrl: string | null;
+      setKey?: string | null;
+      setReleaseDate?: string | null;
+      number?: string | null;
     };
     currentLocation: { kind: 'assigned'; label: string } | { kind: 'unassigned' };
   }[];
@@ -213,7 +216,7 @@ describe('E2E — «Pedidos a preparar» (§M4-PREP) contra Postgres real', () =
         kind: 'assigned',
         label: 'M4P-C01-F01-S01',
       });
-      // Orden dentro del pedido: asignadas primero, `unassigned` al final.
+      // §ORDEN-SET: misma carta ⇒ desempata el folio (FORMA-1 < FORMA-2); el cajón ya no ordena.
       expect(p.items[1].currentLocation).toEqual({ kind: 'unassigned' });
       // ⛔ CA #11: el código `"UNASSIGNED"` no viaja.
       expect(JSON.stringify(p)).not.toContain('UNASSIGNED');

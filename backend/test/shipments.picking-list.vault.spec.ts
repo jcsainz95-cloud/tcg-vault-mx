@@ -88,7 +88,10 @@ describe('fila `vault` — la forma (§M4-VAULT.3)', () => {
       inventoryItemId: 'inv-1',
       folio: 'F-inv-1',
       quantity: 1,
-      card: { name: 'Pikachu', setName: 'Base', finish: 'normal', conditionLabel: 'NM', imageSmallUrl: null },
+      card: {
+        name: 'Pikachu', setName: 'Base', finish: 'normal', conditionLabel: 'NM', imageSmallUrl: null,
+        setKey: null, setReleaseDate: null, number: null, numberSort: null, numberPrefix: null, language: null,
+      },
       currentLocation: { kind: 'assigned', label: 'C01-F01-S01' },
       currentZone: 'platform_stock',
       prepStatus: 'pending',
@@ -334,16 +337,35 @@ describe('orden de la cola MEZCLADA (§M4-VAULT.3)', () => {
     ).toEqual(['vp-old', 'sh-y', 'sh-z', 'vp-a', 'vp-b', 'sh-new']);
   });
 
-  it('las cartas de la fila `vault` van por ubicación (§M4P-ORDER), unassigned al final', async () => {
+  it('§ORDEN-SET — el cajón YA NO ordena las cartas de la fila `vault` (empate de set/número ⇒ folio)', async () => {
     const o = await onlyVault([
       vpRow({
         items: [
-          vpItem({ id: 'sin', location: null }),
-          vpItem({ id: 'b', location: { id: 'l2', label: 'C02', zone: 'platform_stock' } }),
-          vpItem({ id: 'a', location: { id: 'l1', label: 'C01', zone: 'platform_stock' } }),
+          vpItem({ id: 'z', folio: 'F-3', location: { id: 'l1', label: 'C01', zone: 'platform_stock' } }),
+          vpItem({ id: 'b', folio: 'F-2', location: null }),
+          vpItem({ id: 'a', folio: 'F-1', location: { id: 'l2', label: 'C09', zone: 'platform_stock' } }),
         ],
       }),
     ]);
-    expect(o.items.map((i) => i.inventoryItemId)).toEqual(['a', 'b', 'sin']);
+    expect(o.items.map((i) => i.inventoryItemId)).toEqual(['a', 'b', 'z']);
+  });
+});
+
+describe('§ORDEN-SET — cartas de la cola `vault` por set (fecha desc) y número; el cajón no ordena', () => {
+  it('3 sets: nuevo → viejo, dentro por número natural; sin set al final', async () => {
+    const A = { setKey: 'new', setReleaseDate: '2026/05/01' };
+    const B = { setKey: 'old', setReleaseDate: '1999/01/09' };
+    const o = await onlyVault([
+      vpRow({
+        items: [
+          vpItem({ id: 'old10', ...B, number: '10', numberSort: 10, numberPrefix: '', location: { id: 'l1', label: 'A01', zone: 'platform_stock' } }),
+          vpItem({ id: 'new-tg', ...A, number: 'TG05', numberSort: 1000005, numberPrefix: 'TG' }),
+          vpItem({ id: 'old2', ...B, number: '2', numberSort: 2, numberPrefix: '', location: null }),
+          vpItem({ id: 'new2', ...A, number: '2', numberSort: 2, numberPrefix: '' }),
+          vpItem({ id: 'nada', setKey: null, setReleaseDate: null }),
+        ],
+      }),
+    ]);
+    expect(o.items.map((i) => i.inventoryItemId)).toEqual(['new2', 'new-tg', 'old2', 'old10', 'nada']);
   });
 });

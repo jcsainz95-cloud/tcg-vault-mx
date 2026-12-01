@@ -13,6 +13,11 @@ export type PieceOverrides = Partial<{
   status: string;
   location: { id: string; label: string; zone: string } | null;
   cardName: string;
+  setKey: string | null;
+  setReleaseDate: string | null;
+  number: string | null;
+  numberSort: number | null;
+  numberPrefix: string | null;
 }>;
 
 export function vpItem(
@@ -44,7 +49,14 @@ export function vpItem(
         o.location === undefined
           ? { id: 'loc-shop', label: 'C01-F01-S01', zone: 'platform_stock' }
           : o.location,
-      card: { name: o.cardName ?? 'Pikachu', imageSmallUrl: null, set: { name: 'Base' } },
+      card: {
+        name: o.cardName ?? 'Pikachu',
+        imageSmallUrl: null,
+        number: o.number ?? null,
+        numberSort: o.numberSort ?? null,
+        numberPrefix: o.numberPrefix ?? null,
+        set: { name: 'Base', externalId: o.setKey ?? null, releaseDate: o.setReleaseDate ?? null },
+      },
     },
   };
 }

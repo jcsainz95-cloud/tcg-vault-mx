@@ -12,6 +12,8 @@ import {
   nullIfBlank,
   preparationCardOf,
 } from '../shipments/preparation-view';
+import { compareBySetThenNumber } from '../../common/set-order';
+import { deriveNumberParts } from '../../common/card-order';
 import { customerDisplayName } from './customer-display-name';
 import {
   CustomerDrawerRef,
@@ -203,19 +205,8 @@ export class VaultPhysicalInventoryService {
     });
 
     items.push(...toReplaceItems);
-    items.sort((a, b) => {
-      const r = STATE_RANK[a.physical.state] - STATE_RANK[b.physical.state];
-      if (r !== 0) return r;
-      if (a.physical.state === 'in_drawer' && b.physical.state === 'in_drawer') {
-        const d = codeUnits(a.physical.drawer.label, b.physical.drawer.label);
-        if (d !== 0) return d;
-      }
-      if (a.physical.state === 'pending_placement' && b.physical.state === 'pending_placement') {
-        const t = (a._placementCreatedAt ?? 0) - (b._placementCreatedAt ?? 0);
-        if (t !== 0) return t;
-      }
-      return codeUnits(a.card.name, b.card.name) || codeUnits(a.folio, b.folio);
-    });
+    // §ORDEN-SET — los grupos de estado conservan su rango; dentro de cada grupo, por set y número.
+    items.sort((a, b) => STATE_RANK[a.physical.state] - STATE_RANK[b.physical.state] || compareBySetThenNumber(a, b));
 
     const counts = { total: pieces.length, needsAttention: 0, inDrawer: 0, pendingPlacement: 0, missing: 0, inWithdrawal: 0, unlocated: 0, toReplace: 0 };
     for (const it of items) {
@@ -267,6 +258,24 @@ export class VaultPhysicalInventoryService {
           fulfillmentFailedAt: l.fulfillmentFailedAt ? l.fulfillmentFailedAt.toISOString() : null,
         };
       });
+      // §ORDEN-SET (CA 7) — misma regla; estas líneas no traen fecha de set (grupo «con set sin fecha», por setKey).
+      const key = (u: UnassignedPaidLineDTO) => {
+        const { name, number, setKey } = u.card;
+        const n = number ? deriveNumberParts(number) : null;
+        return {
+          inventoryItemId: u.orderItemId,
+          folio: u.folio,
+          card: {
+            name: name ?? '',
+            finish: u.finish ?? '',
+            setKey,
+            numberSort: n ? n.numberSort : null,
+            numberPrefix: n ? n.prefix : null,
+            language: u.language,
+          },
+        };
+      };
+      unassignedLines.sort((a, b) => compareBySetThenNumber(key(a), key(b)));
     }
 
     counts.needsAttention = unassigned.length; // TODAS las líneas pagadas sin asignar (fallidas + `unassigned`)

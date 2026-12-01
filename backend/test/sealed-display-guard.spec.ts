@@ -217,13 +217,6 @@ const ALLOWLIST: Allow[] = [
     lines: [110],
     reason: 'resolveOrderItemCard: resuelve la IMAGEN (clase P) del acta; imagen del ancla es cola ACEPTADA (§5.2.6/§4.34a.2). El name ya viene resuelto en el acta.',
   },
-  // ───────────────────────── Clave de ORDEN sobre el nombre YA RESUELTO ─────────────────────────
-  {
-    file: 'src/modules/vault/vault-physical-inventory.service.ts',
-    snippet: 'return codeUnits(a.card.name, b.card.name) || codeUnits(a.folio, b.folio);',
-    lines: [189],
-    reason: 'clave de ORDEN sobre el `card.name` YA RESUELTO del DTO de preparationCardOf (§4.34a.2(E) ✅); no pinta ni filtra el ancla.',
-  },
   // ───────────────────────── toCardDTO: CardDTO de la CARTA ancla (🔵 por diseño) ─────────────────────────
   {
     file: 'src/modules/catalog/catalog.service.ts',
