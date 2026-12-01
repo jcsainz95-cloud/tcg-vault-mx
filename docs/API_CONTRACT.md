@@ -330,7 +330,7 @@
 - GET `/admin/audit-log` · staff (query opcional `action`; DECISIONES §PRICE-PATTERN 6.3/6.6). `PUT /admin/settings` con `pattern_correction_cap` ⇒ 422 (dial retirado).
 
 ### shipments
-- GET `/admin/shipments` · staff · **§ENVIOS-ARCHIVO**: `?view=active|archived|all` aditivo. `active` = `solicitado,picking,guia,enviado`; `archived` = `entregado,cancelado`; `view` ausente o vacío = `active` (cambio de default). `status` explícito manda sobre `view`; `q`/`folio`/`userId` ⇒ `all` salvo `view` explícito. Orden `requestedAt desc, id desc`. Ver DECISIONES §ENVIOS-ARCHIVO
+- GET `/admin/shipments` · staff · **§ENVIOS-ARCHIVO**: `?view=active|archived|all` aditivo. `active` = `solicitado,picking,guia,enviado`; `archived` = `entregado,cancelado`; `view` ausente o vacío = `active` (cambio de default). `status` explícito manda sobre `view`; `q`/`folio`/`userId`/`alert=true`/`labelSource` ⇒ `all` salvo `view` explícito. Orden `requestedAt desc, id desc`. Ver DECISIONES §ENVIOS-ARCHIVO
 - GET `/admin/shipments/picking-list/summary` · staff
 - GET `/admin/shipments/picking-list` · staff
 - GET `/admin/shipments/departure` · staff
