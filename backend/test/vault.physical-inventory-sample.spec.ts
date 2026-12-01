@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { VaultPhysicalInventoryService } from '../src/modules/vault/vault-physical-inventory.service';
 import * as orphans from '../src/modules/payments/vault-orphans';
@@ -58,7 +58,7 @@ async function produce() {
 describe('physical-inventory unassignedLines: fixture del front', () => {
   it('el fixture coincide con lo que produce el servicio', async () => {
     const out = await produce();
-    if (process.env.UPDATE_FIXTURES === '1' || !existsSync(FILE)) writeFileSync(FILE, JSON.stringify(out, null, 2) + '\n');
+    if (process.env.UPDATE_FIXTURES === '1') writeFileSync(FILE, JSON.stringify(out, null, 2) + '\n');
     expect(JSON.parse(readFileSync(FILE, 'utf8'))).toEqual(out);
     expect(out.unassignedLines.length).toBe(6);
     expect(out.unassignedLines[1].card.setCode).toBe('BLK');
