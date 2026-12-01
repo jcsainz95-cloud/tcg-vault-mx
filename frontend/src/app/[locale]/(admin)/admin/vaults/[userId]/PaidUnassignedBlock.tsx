@@ -12,22 +12,24 @@ import { SetGroupedList } from '../../m4/prep-shared';
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
 
+const raw = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
 /** §ORDEN-SET: mismo comparador que el servidor; clave de set, fecha, número y prefijo vienen del servidor dentro de `card` (no se derivan aquí). */
 export function orderedBySet(lines: PaidUnassignedLine[]) {
   return sortPreparationItems(
     lines.map((line) => {
-      const f = lineCardFacts({ card: line.card, folio: line.folio, imageUrl: line.imageUrl, finish: line.finish });
       const c = (line.card ?? {}) as Record<string, unknown>;
       return {
         line,
         inventoryItemId: line.orderItemId,
         folio: line.folio ?? '',
         card: {
-          name: f.name ?? '',
-          finish: (f.finish ?? null) as Finish | null,
-          setKey: str(c.setKey),
-          setName: f.setName,
-          number: f.number,
+          // Comparador: valores TAL CUAL del servidor (sin recortar); el único trim es la regla «tiene número» del comparador.
+          name: raw(c.name) ?? '',
+          finish: raw(line.finish) as Finish | null,
+          setKey: raw(c.setKey),
+          setName: raw(c.setName),
+          number: raw(c.number),
           setReleaseDate: str(c.setReleaseDate),
           numberSort: typeof c.numberSort === 'number' ? c.numberSort : null,
           numberPrefix: typeof c.numberPrefix === 'string' ? c.numberPrefix : null,

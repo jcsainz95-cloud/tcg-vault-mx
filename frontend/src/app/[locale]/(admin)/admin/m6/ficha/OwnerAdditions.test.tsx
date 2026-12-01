@@ -180,6 +180,16 @@ describe('«Qué debe haber»: pagadas sin asignar', () => {
     expect(row).toHaveTextContent('Requiere atención: no hay otra copia igual disponible');
     expect(within(row).getByRole('link', { name: 'Ver pedido TCG-9' })).toHaveAttribute('href', '/admin/m3/ord-9');
   });
+  it.each([['null', null], ['en blanco', '   '], ['ausente', undefined]])('card.setCode %s ⇒ sin código ni setKey en la fila', (_n, setCode) => {
+    const card: Record<string, unknown> = { name: 'Charizard', setName: 'Base Set', setKey: 'base1', number: '4', rawCondition: 'NM' };
+    if (setCode !== undefined) card.setCode = setCode;
+    const l = paidUnassignedLines({ unassignedLines: [{ ...raw, card }] })[0]!;
+    renderWithProviders(<PaidUnassignedBlock lines={[l]} />, 'es');
+    const row = screen.getByTestId('paid-unassigned-oi1');
+    expect(row).toHaveTextContent('Base Set · #4 · NM · INV-9');
+    expect(row).not.toHaveTextContent('base1');
+    expect(row).not.toHaveTextContent('(');
+  });
   it('vacío o ausente ⇒ nada', () => {
     const { container } = renderWithProviders(<PaidUnassignedBlock lines={[]} />, 'es');
     expect(container.firstChild).toBeNull();
