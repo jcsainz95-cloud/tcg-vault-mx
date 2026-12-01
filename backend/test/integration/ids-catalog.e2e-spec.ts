@@ -206,11 +206,11 @@ describe('E2E — §IDS.5/.6 tienda y Meta decks por versión', () => {
       data: { status: 'pending', unitPriceCents: null, listPriceCents: null, priceBasis: null, marketMxnCents: null, fixedDisplayCents: null },
     });
     const units = await h.app.get(CatalogService).getSellableRawUnitsByCardIds([c.id]);
-    const svc = h.app.get(DecksMetaService) as unknown as { buildLine: (l: unknown, u: typeof units) => { availableQty: number; unitInventoryItemIds: string[]; unitPriceMxnCents: number | null; units: { version: { key: string }; qty: number; unitPriceMxnCents: number | null; inventoryItemIds: string[] }[] } };
+    const svc = h.app.get(DecksMetaService) as unknown as { buildLine: (l: unknown, o: { offered: typeof units extends Map<string, infer U> ? U : never }) => { availableQty: number; unitInventoryItemIds: string[]; unitPriceMxnCents: number | null; units: { version: { key: string }; qty: number; unitPriceMxnCents: number | null; inventoryItemIds: string[] }[] } };
     const line = (quantity: number) =>
       svc.buildLine(
         { rawName: 'X', rawSetCode: '', rawNumber: '', quantity, group: MetaCardGroup.pokemon, matchStatus: MetaMatchStatus.matched, matchedCard: { ...c, set: { name: 'S' } } },
-        units,
+        { offered: (units.get(c.id) ?? []).slice(0, quantity) }, // §DECKS-NOMBRE: el tope por cantidad ya no vive en buildLine sino en computeLineOffers
       );
     const four = line(4);
     expect(four.availableQty).toBe(3);
