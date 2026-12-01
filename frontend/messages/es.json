@@ -2052,6 +2052,7 @@
         "title": "Detalle de pieza",
         "certNumber": "Certificado",
         "movements": "Historial de movimientos",
+        "finishCorrected": "Acabado corregido a {finish} (automático)",
         "noMovements": "Sin movimientos registrados.",
         "sealedPriceByProduct": "Lo fija el producto",
         "seeSheet": "Ver en «Precios del sellado»"
@@ -4626,6 +4627,7 @@
           },
           "reason": {
             "ambiguous_finishes": "la carta tiene varios acabados posibles",
+            "not_upgrade": "no se baja de acabado automáticamente; revísala a mano",
             "first_edition_review": "es primera edición: se revisa a mano",
             "customer_vault": "está en la bóveda de un cliente",
             "changed_concurrently": "cambió mientras se revisaba (se reintenta mañana)",

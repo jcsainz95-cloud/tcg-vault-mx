@@ -54,6 +54,7 @@ export function ItemDetailModal({ itemId, onClose, locations, locationsReady = t
   const t = useTranslations('admin.m1');
   const tsp = useTranslations('admin.sealedProductPrice');
   const tc = useTranslations('common');
+  const tFin = useTranslations('finish');
   const { role } = useRole();
   // Etiquetas de estado de inventario ya existentes (catálogo global `status.inventory`).
   const tInv = useTranslations('status.inventory');
@@ -439,6 +440,22 @@ export function ItemDetailModal({ itemId, onClose, locations, locationsReady = t
             {/* Historial de movimientos */}
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-semibold">{t('detail.movements')}</h3>
+              {(item.auditEvents ?? []).filter((e) => e.action === 'inventory.finish_corrected').length > 0 && (
+                <ul className="flex flex-col gap-2" data-testid="item-audit-events">
+                  {(item.auditEvents ?? [])
+                    .filter((e) => e.action === 'inventory.finish_corrected')
+                    .map((e) => {
+                      const code = e.after?.finish ?? '';
+                      const fin = code && (tFin as unknown as { has: (k: string) => boolean }).has(code) ? tFin(code as 'normal') : code;
+                      return (
+                        <li key={e.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm">
+                          <span className="font-medium">{t('detail.finishCorrected', { finish: fin })}</span>
+                          <span className="tabular text-xs text-muted">{formatDate(e.createdAt, locale)}</span>
+                        </li>
+                      );
+                    })}
+                </ul>
+              )}
               {item.movements.length === 0 ? (
                 <p className="text-sm text-muted">{t('detail.noMovements')}</p>
               ) : (

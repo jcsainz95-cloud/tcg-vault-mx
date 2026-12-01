@@ -3932,9 +3932,22 @@ export interface InventoryMovementDTO {
   createdAt: string;
 }
 
+export interface ItemAuditEventDTO {
+  id: string;
+  action: string;
+  createdAt: string;
+  before?: { finish?: string } | null;
+  after?: { finish?: string; trigger?: string } | null;
+}
+
 // Detalle por pieza del back-office (GET /admin/inventory/items/:id): el item + movimientos.
 export interface AdminInventoryItemDetailDTO extends InventoryItemDTO {
   movements: InventoryMovementDTO[];
+  /**
+   * §ACABADO-CORRIGE.6 — eventos de auditoría de la pieza (ADITIVO, OPCIONAL: NO está en `API_CONTRACT.md` aún;
+   * el front tolera su ausencia). Hoy solo se pinta `inventory.finish_corrected` (`after.finish`).
+   */
+  auditEvents?: ItemAuditEventDTO[];
   /**
    * §M11-SP.13.6 (A-5) — en el DETALLE viaja en toda fila (raw/graded `null`). `ItemDetailModal` decide por
    * `productType` primero: sellado + `string` ⇒ ligado («Lo fija el producto»), sellado + `null` ⇒ sin producto.

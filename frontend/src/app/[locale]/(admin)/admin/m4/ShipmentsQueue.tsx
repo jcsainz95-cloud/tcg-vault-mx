@@ -210,7 +210,7 @@ export function ShipmentsQueue({
               ...VIEWS.map((v) => ({ value: v, label: t(`view.${v}`) })),
               ...STATUS_FILTERS.map((s) => ({ value: s, label: tStatus(s) })),
             ]}
-            value={statusFilter || (q ? 'all' : 'active')}
+            value={statusFilter || (q || folioFilter || userFilter || alertFilter ? 'all' : 'active')}
             onChange={(e) => setStatusFilter(e.target.value)}
           />
         </div>

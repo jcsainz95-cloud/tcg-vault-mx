@@ -23,4 +23,14 @@ describe('FinishSweepNotice', () => {
     expect(screen.getByText(/1 · other reason/)).toBeInTheDocument();
     expect(screen.getByText(/first finish check has not run/)).toBeInTheDocument();
   });
+  it('muestra acabados traducidos (no códigos) y el motivo not_upgrade en es/en', () => {
+    const report = { lastRunAt: '2026-12-01T10:00:00Z', evaluated: 2, corrected: 1, excluded: [{ reason: 'not_upgrade', count: 2 }], examples: [{ itemId: 'i1', folio: 'F1', cardName: 'Genesect', from: 'normal', to: 'reverse_holo', outcome: 'corrected' }] };
+    const { unmount } = renderWithIntl(<FinishSweepNotice report={report} />);
+    expect(screen.getByText(/2 · no se baja de acabado automáticamente; revísala a mano/)).toBeInTheDocument();
+    expect(screen.getByText(/Normal → Reverse Holo/)).toBeInTheDocument();
+    expect(screen.queryByText(/reverse_holo/)).toBeNull();
+    unmount();
+    renderWithIntl(<FinishSweepNotice report={report} />, 'en');
+    expect(screen.getByText(/finish is never downgraded automatically; check it by hand/)).toBeInTheDocument();
+  });
 });

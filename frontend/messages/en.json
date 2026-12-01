@@ -2052,6 +2052,7 @@
         "title": "Item detail",
         "certNumber": "Certificate",
         "movements": "Movement history",
+        "finishCorrected": "Finish corrected to {finish} (automatic)",
         "noMovements": "No movements recorded.",
         "sealedPriceByProduct": "Set by the product",
         "seeSheet": "See in “Sealed prices”"
@@ -4626,6 +4627,7 @@
           },
           "reason": {
             "ambiguous_finishes": "the card has several possible finishes",
+            "not_upgrade": "finish is never downgraded automatically; check it by hand",
             "first_edition_review": "first edition: reviewed by hand",
             "customer_vault": "held in a customer's vault",
             "changed_concurrently": "changed during the check (retried tomorrow)",

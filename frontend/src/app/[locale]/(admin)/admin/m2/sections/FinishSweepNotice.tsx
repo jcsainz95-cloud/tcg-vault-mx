@@ -10,6 +10,7 @@ import type { FinishSweepReport } from '@/types/contract';
  */
 export function FinishSweepNotice({ report }: { report: FinishSweepReport | null | undefined }) {
   const t = useTranslations('admin.m2.catalog.finishSweep');
+  const tFin = useTranslations('finish');
   const format = useFormatter();
   if (!report) return null;
   const tf = t as unknown as ((k: string, v?: Record<string, unknown>) => string) & { has: (k: string) => boolean };
@@ -19,6 +20,9 @@ export function FinishSweepNotice({ report }: { report: FinishSweepReport | null
     const key = r.startsWith('movement:') ? 'movement' : r;
     return tf.has(`reason.${key}`) ? tf(`reason.${key}`) : tf('reason.other');
   };
+  // Códigos de acabado → texto traducido (`finish.*`); un código desconocido se muestra tal cual.
+  const tfin = tFin as unknown as ((k: string) => string) & { has: (k: string) => boolean };
+  const finishLabel = (code: string) => (tfin.has(code) ? tfin(code) : code);
   const outcome = (o: string) => (o === 'corrected' ? t('outcome.corrected') : t('outcome.skipped'));
   const shown = report.excluded.filter((e) => e.count > 0);
   const examples = (report.examples ?? []).slice(0, 20);
@@ -53,7 +57,7 @@ export function FinishSweepNotice({ report }: { report: FinishSweepReport | null
           <ul className="mt-1 flex flex-col gap-0.5 text-[12px] text-muted" data-testid="finish-sweep-examples">
             {examples.map((x) => (
               <li key={x.itemId}>
-                {t('example', { folio: x.folio ?? x.itemId, card: x.cardName, from: x.from, to: x.to })} <span>({outcome(x.outcome)})</span>
+                {t('example', { folio: x.folio ?? x.itemId, card: x.cardName, from: finishLabel(x.from), to: finishLabel(x.to) })} <span>({outcome(x.outcome)})</span>
               </li>
             ))}
           </ul>
