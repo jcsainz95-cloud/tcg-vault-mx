@@ -32,6 +32,8 @@ export interface DemandGapRowDTO {
   score: number;
   marketCents: number | null;
   buylistTodayCents: number | null;
+  /** §DEMANDA-UMBRAL: pocas personas y sin wishlist. El servidor ya ordena (suficientes primero). */
+  lowSignal: boolean;
 }
 
 export interface DemandGapsResponse {
@@ -55,7 +57,7 @@ function mockResponse(): DemandGapsResponse {
   return {
     generatedAt: now.toISOString(),
     windowDays: 30,
-    totalRows: 2,
+    totalRows: 3,
     sources: { wishlist: 'ok', search: 'ok', matchedAt: now.toISOString() },
     rows: [
       {
@@ -74,6 +76,7 @@ function mockResponse(): DemandGapsResponse {
         score: 19,
         marketCents: 100000,
         buylistTodayCents: 70000,
+        lowSignal: false,
       },
       {
         key: 'term:umbreon vmax alt',
@@ -88,6 +91,22 @@ function mockResponse(): DemandGapsResponse {
         score: 6,
         marketCents: null,
         buylistTodayCents: null,
+        lowSignal: false,
+      },
+      {
+        key: 'mock-card-2',
+        kind: 'card',
+        cardId: 'mock-card-2',
+        term: null,
+        cardName: 'Umbreon VMAX',
+        setName: 'Evolving Skies',
+        finish: null,
+        imageSmallUrl: null,
+        signals: [{ kind: 'search', count: 2, unit: 'personas', windowDays: 30, days: 1 }],
+        score: 2,
+        marketCents: 250000,
+        buylistTodayCents: null,
+        lowSignal: true,
       },
     ],
   };

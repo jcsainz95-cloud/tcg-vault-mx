@@ -7395,7 +7395,7 @@
       },
       "demand": {
         "title": "Demanda sin stock",
-        "subtitle": "Cartas que tus clientes guardaron o buscaron varias veces y hoy no tienes a la venta. Sin nombres de personas: solo cuántos.",
+        "subtitle": "Cartas agotadas que tus clientes guardaron o buscaron en los últimos 30 días y hoy no tienes a la venta. Aparece toda carta agotada que alguien buscó; las marcadas «Pocas señales» las buscaron pocas personas. Sin nombres de personas: solo cuántos.",
         "colCard": "Carta",
         "colSet": "Set",
         "colFinish": "Acabado",
@@ -7405,8 +7405,8 @@
         "colMarket": "Mercado",
         "colBuylist": "Compra hoy",
         "termBadge": "Término sin carta",
-        "termHint": "Alguien lo buscó varias veces y no lo reconocimos como una carta del catálogo. Solo lectura.",
-        "empty": "Aún no hay demanda sin stock: cuando clientes guarden cartas que no tienes o las busquen varias veces, aparecen aquí.",
+        "termHint": "Alguien lo buscó y no lo reconocimos como una carta del catálogo. Solo lectura.",
+        "empty": "Aún no hay demanda sin stock: cuando clientes guarden cartas que no tienes o las busquen, aparecen aquí.",
         "searchOff": "Búsquedas desactivadas: solo se muestra la lista de deseos.",
         "sourceError": "Una fuente de datos falló; se muestra solo la otra.",
         "staleData": "{days, plural, one {Dato de hace # día} other {Dato de hace # días}}",
@@ -7424,6 +7424,7 @@
         "unitPeople": "{count, plural, one {# persona} other {# personas}}",
         "daysFmt": "{days, plural, one {# día} other {# días}}",
         "truncated": "Mostrando {shown} de {total}; descarga el CSV para ver todo.",
+        "lowSignal": "Pocas señales",
         "noData": "Sin dato"
       }
     },

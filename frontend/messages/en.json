@@ -7395,7 +7395,7 @@
       },
       "demand": {
         "title": "Demand without stock",
-        "subtitle": "Cards your customers saved or searched for several times that you do not have for sale today. No people's names: only how many.",
+        "subtitle": "Out-of-stock cards your customers saved or searched for in the last 30 days that you do not have for sale today. Every sold-out card someone searched for appears; those tagged “Few signals” were searched by only a few people. No people's names: only how many.",
         "colCard": "Card",
         "colSet": "Set",
         "colFinish": "Finish",
@@ -7405,8 +7405,8 @@
         "colMarket": "Market",
         "colBuylist": "Buylist today",
         "termBadge": "Term without a card",
-        "termHint": "Someone searched for it several times and we could not match it to a catalog card. Read-only.",
-        "empty": "No demand without stock yet: when customers save cards you do not have, or search for them several times, they show up here.",
+        "termHint": "Someone searched for it and we could not match it to a catalog card. Read-only.",
+        "empty": "No demand without stock yet: when customers save cards you do not have, or search for them, they show up here.",
         "searchOff": "Search tracking is off: only the wishlist is shown.",
         "sourceError": "One data source failed; only the other is shown.",
         "staleData": "{days, plural, one {Data from # day ago} other {Data from # days ago}}",
@@ -7424,6 +7424,7 @@
         "unitPeople": "{count, plural, one {# person} other {# people}}",
         "daysFmt": "{days, plural, one {# day} other {# days}}",
         "truncated": "Showing {shown} of {total}; download the CSV to see all.",
+        "lowSignal": "Few signals",
         "noData": "No data"
       }
     },

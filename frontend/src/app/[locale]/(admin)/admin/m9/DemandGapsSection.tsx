@@ -178,6 +178,11 @@ function GapRow({ row, locale }: { row: DemandGapRowDTO; locale: AppLocale }) {
             <span className="text-xs text-muted">{t('termHint')}</span>
           </span>
         )}
+        {row.lowSignal && (
+          <span className="mt-1 block">
+            <Badge data-testid="demand-low-signal">{t('lowSignal')}</Badge>
+          </span>
+        )}
       </th>
       <td className="py-2 pr-3 text-text">{row.setName ? <span lang="en">{row.setName}</span> : none}</td>
       <td className="py-2 pr-3 text-text">{row.finish ? tFinish(row.finish) : none}</td>
