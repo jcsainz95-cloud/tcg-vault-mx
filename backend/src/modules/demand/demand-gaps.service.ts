@@ -300,18 +300,16 @@ function toRow(a: Acc, card: { id: string; name: string; imageSmallUrl: string |
   };
 }
 
-/** §DEMANDA-UMBRAL: partición estable previa al corte: `lowSignal:false` primero; en `lowSignal:true`, personas ↓ y luego `key`. Con cualquier sort/dir. */
+/**
+ * §DEMANDA-UMBRAL (criterio 3, contrato DEMANDA:22): partición ESTABLE previa al corte — `lowSignal:false` primero, `lowSignal:true` después — que
+ * CONSERVA dentro de cada grupo el orden que `sortRows` ya dejó (rige el `sort`/`dir` pedido). Con cualquier sort/dir; se llama DESPUÉS de `sortRows`.
+ */
 export function partitionLowSignal(rows: DemandRowDTO[]): void {
-  const people = (r: DemandRowDTO) => r.signals.find((s) => s.kind === 'search')?.count ?? 0;
   const order = new Map(rows.map((r, i) => [r.key, i]));
-  rows.sort((a, b) => {
-    if (a.lowSignal !== b.lowSignal) return a.lowSignal ? 1 : -1;
-    if (a.lowSignal) return people(b) - people(a) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
-    return (order.get(a.key) as number) - (order.get(b.key) as number);
-  });
+  rows.sort((a, b) => (a.lowSignal !== b.lowSignal ? (a.lowSignal ? 1 : -1) : (order.get(a.key) as number) - (order.get(b.key) as number)));
 }
 
-/** Orden: `sort` (nulos al final) y, en empate, `marketCents` ↓ (null al final) y `key`. Determinista. */
+/** Orden: `sort` (nulos al final) y, en empate, `marketCents` ↓ (null al final), personas ↓ (solo entre `lowSignal`) y `key`. Determinista. */
 export function sortRows(rows: DemandRowDTO[], sort: DemandSort, dir: 'asc' | 'desc'): void {
   const val: Record<DemandSort, (r: DemandRowDTO) => number | null> = {
     score: (r) => r.score,
@@ -325,6 +323,8 @@ export function sortRows(rows: DemandRowDTO[], sort: DemandSort, dir: 'asc' | 'd
     (a, b) =>
       nullsLast(val[sort](a), val[sort](b), sign) ||
       nullsLast(a.marketCents, b.marketCents, -1) ||
+      // Desempate final del grupo `lowSignal` (contrato): personas ↓ y luego `key` (sin `sort` explícito el score ya es `w_se × personas`).
+      (a.lowSignal && b.lowSignal ? val.search(b)! - val.search(a)! : 0) ||
       (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
   );
 }

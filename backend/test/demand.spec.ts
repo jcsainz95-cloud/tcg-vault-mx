@@ -242,14 +242,27 @@ describe('§DEMANDA-UMBRAL · demandCounts / lowSignal / partición (puros)', ()
     expect(qualifyingCounts(r('c', 1))).toEqual([]);
     expect(qualifyingCounts(r('c', 2, 2))).toEqual([]);
   });
-  it('(3) partición: lowSignal:false primero siempre; entre true, personas ↓', () => {
-    const mk = (key: string, lowSignal: boolean, n: number): DemandRowDTO => ({
+  it('(3) partición: lowSignal:false primero siempre; DENTRO de cada grupo rige sort/dir; sin sort explícito (score) entre true, personas ↓', () => {
+    const mk = (key: string, lowSignal: boolean, n: number, marketCents: number | null = null): DemandRowDTO => ({
       key, kind: 'card', cardId: key, term: null, cardName: key, setName: 's', finish: null, imageSmallUrl: null,
-      signals: [{ kind: 'search', count: n, unit: 'personas', windowDays: 30, days: 0 }], score: n, marketCents: null, buylistTodayCents: null, lowSignal,
+      signals: [{ kind: 'search', count: n, unit: 'personas', windowDays: 30, days: 0 }], score: n, marketCents, buylistTodayCents: null, lowSignal,
     });
-    const rows = [mk('a', true, 1), mk('b', true, 4), mk('c', false, 9), mk('d', false, 5)];
-    sortRows(rows, 'search', 'asc');
-    partitionLowSignal(rows);
-    expect(rows.map((x) => x.key)).toEqual(['d', 'c', 'b', 'a']);
+    const base = () => [mk('a', true, 1, 500), mk('b', true, 4, 100), mk('c', false, 9, 300), mk('d', false, 5, 900)];
+    const order = (sort: 'score' | 'search' | 'market', dir: 'asc' | 'desc') => {
+      const rows = base();
+      sortRows(rows, sort, dir);
+      partitionLowSignal(rows);
+      return rows.map((x) => x.key).join('');
+    };
+    expect(order('search', 'asc')).toBe('dcab'); // false: 5,9 ↑; true: 1,4 ↑
+    expect(order('search', 'desc')).toBe('cdba');
+    expect(order('market', 'desc')).toBe('dcab'); // false: 900,300; true: 500,100
+    expect(order('market', 'asc')).toBe('cdba');
+    expect(order('score', 'desc')).toBe('cdba'); // defecto: personas ↓ entre las bajas
+    // empate en el sort ⇒ entre bajas, personas ↓ (y luego key)
+    const tie = [mk('x', true, 1), mk('y', true, 4), mk('z', true, 4)];
+    sortRows(tie, 'market', 'desc');
+    partitionLowSignal(tie);
+    expect(tie.map((r) => r.key)).toEqual(['y', 'z', 'x']);
   });
 });

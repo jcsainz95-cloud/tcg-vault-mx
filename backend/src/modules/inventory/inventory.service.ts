@@ -5,7 +5,7 @@ import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { hypotheticalRawSaleItem, isPricePending, SaleDecisionService, SaleItem } from '../pricing/sale-decision.service';
 import { PatrimonyValuationService } from '../pricing/patrimony-valuation.service';
 import { isDefaultVersion, PieceVersion, pieceVersionOf, StampRef, versionDtoOf } from '../../common/card-version';
-import { ListingPriceService } from '../pricing/listing-price.service';
+import { CostFloorPrepared, ListingPriceService } from '../pricing/listing-price.service';
 import { COST_FLOOR_OFF, skuKeyOfItem } from '../pricing/cost-floor';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
@@ -30,6 +30,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { parseEnumFilter } from '../../common/enum-filter';
 import { BusinessException } from '../../common/business.exception';
+import { busyIfTimeout } from '../../common/pool-timeout';
 import { variantKey } from '../../common/variant-key';
 import { PriceInfo, PricingService } from '../pricing/pricing.service';
 import { tryBuildGradeKey, GradeKeyInput, sealedMarketGradeKey } from '../pricing/pricing.types';
@@ -247,6 +248,9 @@ export const PENDING_PUBLISH_CHUNK_SIZE = PUBLISH_ALL_CHUNK_SIZE;
  * rija la fila de HECHOS «La ubicación (cajón) NO es requisito para publicar, por ahora».
  */
 export type PendingPublishMissing = 'location' | 'price';
+
+/** ⭐ M-2: reintentos inmediatos del disparador automático ante `503 BUSY_TRY_AGAIN` (además de la red `pending-publish`). */
+const PUBLISH_TRIGGER_BUSY_RETRIES = 2;
 
 /** ⭐ SU-1 (SU.3): el pronóstico de `previewPublication` — lo que `reevaluateForPublication` haría, sin escribir. */
 export type PublishPreviewOutcome =
@@ -1897,7 +1901,7 @@ export class InventoryService {
           priceSource: resolved.priceSource,
         });
       } catch (e) {
-        const err = e as BusinessException;
+        const err = busyIfTimeout(e) as BusinessException;
         results.push({
           index,
           inventoryItemId: line.inventoryItemId,
@@ -2644,6 +2648,8 @@ export class InventoryService {
       /** Claves del cuerpo saneado. */
       fields: string[];
     },
+    /** ⭐ M8 (B-1): la lectura previa del freno (`prepareCostFloorEval`) que el llamador hizo ANTES de abrir la tx de `audited`. */
+    preparedCostFloor?: CostFloorPrepared | null,
   ): Promise<void> {
     // ⭐ v1.80.8.7 (`M1-SFP` punto 1) — SOLO el `PATCH` publicante pasa `audited`: el CAS va dentro de su tx y
     // condiciona ADEMÁS al `listPriceCents` leído (dos re-precios simultáneos ⇒ uno pierde con `409`, en vez
@@ -2675,15 +2681,24 @@ export class InventoryService {
         },
       });
     };
+    // ⭐ B-1 / M8-1: dentro de la tx NO se lee nada por `this.prisma` (una 2.ª conexión con la 1.ª retenida agota el pool): el mercado se lee ANTES
+    // (`prepareCostFloorEval`) y la evaluación usa solo la `tx`. Un timeout de pool/tx (`P2024`/`P2028`) no escribió nada ⇒ `503 BUSY_TRY_AGAIN`.
     const claimed = audited
       ? await (async () => {
-          await this.listingPrices?.evaluateCostFloorFor([item], audited.tx);
+          await this.listingPrices?.evaluateCostFloorFor([item], audited.tx, preparedCostFloor ?? null);
           return casUpdate(audited.tx);
         })()
-      : await this.prisma.$transaction(async (tx) => {
-          await this.listingPrices?.evaluateCostFloorFor([item], tx);
-          return casUpdate(tx);
-        }, VAULT_VERB_TX_OPTIONS);
+      : await (async () => {
+          const prepared = (await this.listingPrices?.prepareCostFloorEval([item])) ?? null;
+          try {
+            return await this.prisma.$transaction(async (tx) => {
+              await this.listingPrices?.evaluateCostFloorFor([item], tx, prepared);
+              return casUpdate(tx);
+            }, VAULT_VERB_TX_OPTIONS);
+          } catch (e) {
+            throw busyIfTimeout(e);
+          }
+        })();
     // 💰 §DYN.5.3 `publish`: tras el commit de la publicación. Sin `audited` el `UPDATE` ya se confirmó (no hay tx abierta);
     // con `audited` lo encola su llamante (`updateItem`) DESPUÉS de su transacción.
     if (claimed.count === 1 && !audited) void this.listingPrices?.enqueue('publish', [item.id]);
@@ -2877,7 +2892,7 @@ export class InventoryService {
           summary.published++;
         } catch (e) {
           // Tolerante por-ítem: NINGÚN fallo individual tumba el lote.
-          const err = e as BusinessException;
+          const err = busyIfTimeout(e) as BusinessException;
           summary.failed++;
           pushFailure({
             inventoryItemId: item.id,
@@ -3300,7 +3315,10 @@ export class InventoryService {
   }
 
   async updateItem(id: string, dto: UpdateItemDto, actor?: { id: string; role: Role }) {
-    const res = await this.updateItemInner(id, dto, actor);
+    // ⭐ B-1 (M8): publicar bajo carga con el pool agotado (`P2024`/`P2028`) ⇒ `503 BUSY_TRY_AGAIN`, nunca 500 (nada se escribió). Solo el PATCH publicante.
+    const res = await this.updateItemInner(id, dto, actor).catch((e: unknown) => {
+      throw dto.status === 'listed' ? busyIfTimeout(e) : e;
+    });
     // 💰 §DYN.5.3 — ya confirmado: precio por pieza ⇒ `manual_price`; publicar o editar los datos de una pieza (acabado,
     // grado…, que entran al precio) ⇒ `publish`. La corrida filtra el alcance (solo plataforma vendible).
     // v1.116⟨ids⟩ (§IDS.4): cambiar el idioma de la pieza ⇒ `manual_price` de esa pieza.
@@ -3472,6 +3490,8 @@ export class InventoryService {
     // ⭐ v1.80.8.7 (`M1-SFP` punto 1): el CAS y su bitácora `inventory.item_updated` van en UNA `$transaction`
     // (si la fila de bitácora falla, no se publica); el precio leído entra al CAS (cambió ⇒ `409 CONFLICT`).
     // `resolvePublishSalePrice` sigue ANTES y fuera de ella, sin cambio.
+    // ⭐ B-1 / M8-1: el mercado del freno se lee ANTES de abrir la tx (no depende del candado del SKU): dentro solo hay lecturas por `tx`.
+    const preparedCostFloor = (await this.listingPrices?.prepareCostFloorEval([resulting])) ?? null;
     await this.prisma.$transaction(
       (tx) =>
         this.claimListed(resulting, patch.listPriceCents, fields, {
@@ -3485,7 +3505,7 @@ export class InventoryService {
           writtenListPriceCents: patch.listPriceCents !== undefined ? patch.listPriceCents : raw.listPriceCents,
           writtenLanguage: patch.language ?? raw.language,
           fields: patchKeys(patch),
-        }),
+        }, preparedCostFloor),
       VAULT_VERB_TX_OPTIONS,
     );
     return toAdminInventoryItemRow({ ...resulting, status: 'listed' });
@@ -3760,15 +3780,29 @@ export class InventoryService {
           : {}),
       };
     }
-    try {
-      await this.claimListed(item);
-    } catch (e) {
-      // La guarda atómica perdió la carrera (un checkout la reservó entre medias). Es la conducta
-      // CORRECTA (anti-double-sell) y no se convierte en error del llamador.
-      this.logger.warn(
-        `publish trigger: ${item.folio} perdió la carrera al publicar (${e instanceof Error ? e.message : String(e)})`,
-      );
-      return { inventoryItemId: id, outcome: 'not_publishable', missing: state.missing };
+    // ⭐ M-2 (qa 2026-12-02): un `503 BUSY_TRY_AGAIN` (freno que no pudo evaluarse, pool/tx agotados) NO es «perdió la carrera»: la pieza sigue en
+    // `in_stock` con precio resoluble y se REINTENTA (2 reintentos con espera breve); si sigue ocupado ⇒ `busy_retry` (la cola `pending-publish` es la red).
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await this.claimListed(item);
+        break;
+      } catch (e) {
+        const err = busyIfTimeout(e);
+        if (err instanceof BusinessException && err.code === 'BUSY_TRY_AGAIN') {
+          if (attempt < PUBLISH_TRIGGER_BUSY_RETRIES) {
+            await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+            continue;
+          }
+          this.logger.warn(`publish trigger: ${item.folio} ocupada (BUSY_TRY_AGAIN) tras ${attempt + 1} intentos; queda en la cola pending-publish para reintentar`);
+          return { inventoryItemId: id, outcome: 'busy_retry', missing: state.missing };
+        }
+        // La guarda atómica perdió la carrera (un checkout la reservó entre medias). Es la conducta
+        // CORRECTA (anti-double-sell) y no se convierte en error del llamador.
+        this.logger.warn(
+          `publish trigger: ${item.folio} perdió la carrera al publicar (${e instanceof Error ? e.message : String(e)})`,
+        );
+        return { inventoryItemId: id, outcome: 'not_publishable', missing: state.missing };
+      }
     }
     this.logger.log(`publish trigger: ${item.folio} publicada`);
     return { inventoryItemId: id, outcome: 'published', missing: [] };

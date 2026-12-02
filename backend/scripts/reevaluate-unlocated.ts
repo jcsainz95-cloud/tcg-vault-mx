@@ -138,6 +138,7 @@ export async function reevaluateUnlocated(
     missing_location: 0,
     price_pending: 0,
     not_publishable: 0,
+    busy_retry: 0,
     not_found: 0,
   };
   for (const r of results) byOutcome[r.outcome] += 1;

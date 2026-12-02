@@ -176,16 +176,24 @@ describe('F1 — wishlist + búsquedas en UNA fila; carta con stock omitida; nul
     );
     expect(JSON.stringify(body)).not.toMatch(/userId|"ip"|"h"|email/i);
   });
-  it('DEMANDA-UMBRAL (3): con filas mixtas y cualquier sort/dir, las que alcanzan van antes; entre bajas, personas ↓; limit=1 devuelve la que alcanza', async () => {
-    const [hi, mid, lo] = [await w.card(), await w.card(), await w.card()];
+  it('DEMANDA-UMBRAL (3): con filas mixtas y cualquier sort/dir, las que alcanzan van antes; DENTRO de cada grupo rige sort/dir; limit=1 devuelve la que alcanza', async () => {
+    const [hi, hi2, mid, lo] = [await w.card(), await w.card(), await w.card(), await w.card()];
     await seedDemand(hi.id, [3, 3]); // 6, alcanza
+    await seedDemand(hi2.id, [5, 3]); // 8, alcanza
     await seedDemand(mid.id, [4]); // 4, baja
     await seedDemand(lo.id, [1]); // 1, baja
-    const mine = [hi.id, mid.id, lo.id];
-    for (const q of ['sort=score&dir=desc', 'sort=score&dir=asc', 'sort=search&dir=asc', 'sort=market&dir=asc', 'sort=wishlist&dir=asc']) {
-      const rows = (await gaps(`?${q}&limit=200`)).rows.filter((r: any) => mine.includes(r.cardId));
-      expect(rows.map((r: any) => r.cardId)).toEqual([hi.id, mid.id, lo.id]);
-    }
+    const mine = [hi.id, hi2.id, mid.id, lo.id];
+    const orderOf = async (q: string) => (await gaps(`?${q}&limit=200`)).rows.filter((r: any) => mine.includes(r.cardId)).map((r: any) => r.cardId);
+    // grupos: alcanzan {hi(6), hi2(8)} · bajas {mid(4), lo(1)}; el sort/dir manda DENTRO de cada grupo
+    expect(await orderOf('sort=score&dir=desc')).toEqual([hi2.id, hi.id, mid.id, lo.id]);
+    expect(await orderOf('sort=score&dir=asc')).toEqual([hi.id, hi2.id, lo.id, mid.id]);
+    expect(await orderOf('sort=search&dir=asc')).toEqual([hi.id, hi2.id, lo.id, mid.id]);
+    expect(await orderOf('sort=search&dir=desc')).toEqual([hi2.id, hi.id, mid.id, lo.id]);
+    // empate total en el sort (todas sin mercado) ⇒ entre las bajas, personas ↓ (desempate final del grupo)
+    expect((await orderOf('sort=wishlist&dir=asc')).slice(2)).toEqual([mid.id, lo.id]);
+    expect((await orderOf('sort=market&dir=asc')).slice(2)).toEqual([mid.id, lo.id]);
+    // sin sort explícito (defecto score ↓): entre las bajas, personas ↓
+    expect((await gaps('?limit=200')).rows.filter((r: any) => mine.includes(r.cardId)).map((r: any) => r.cardId)).toEqual([hi2.id, hi.id, mid.id, lo.id]);
     const one = await gaps('?sort=search&dir=asc&limit=1');
     expect(one.rows).toHaveLength(1);
     expect(one.rows[0].lowSignal).toBe(false);
