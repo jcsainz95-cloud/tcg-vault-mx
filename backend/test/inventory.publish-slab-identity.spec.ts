@@ -45,6 +45,8 @@ function buildHarness() {
   const items: any[] = [];
 
   const prisma: any = {
+    // §PISO-COSTO M8: `claimListed` publica dentro de una `$transaction` (evaluación del SKU + CAS en la misma tx).
+    $transaction: async (fn: (tx: unknown) => unknown) => fn(prisma),
     inventoryItem: {
       findMany: jest.fn(async ({ where }: any) =>
         where?.id?.in ? items.filter((i) => where.id.in.includes(i.id)) : items,

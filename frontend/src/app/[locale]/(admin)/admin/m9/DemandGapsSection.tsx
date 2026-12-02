@@ -55,7 +55,7 @@ export function DemandGapsSection() {
         <h2 id="demand-title" className="text-h2 font-semibold">
           {t('title')}
         </h2>
-        <p className="text-sm text-muted">{t('subtitle')}</p>
+        <p className="text-sm text-muted">{data ? t('subtitle', { days: data.windowDays }) : t('subtitleNoWindow')}</p>
         {staleDays != null && staleDays > STALE_DAYS && (
           <p data-testid="demand-stale" className="text-xs text-muted">
             {t('staleData', { days: staleDays })}
@@ -176,6 +176,11 @@ function GapRow({ row, locale }: { row: DemandGapRowDTO; locale: AppLocale }) {
           <span className="mt-1 flex flex-col gap-1">
             <Badge>{t('termBadge')}</Badge>
             <span className="text-xs text-muted">{t('termHint')}</span>
+          </span>
+        )}
+        {row.lowSignal && (
+          <span className="mt-1 block">
+            <Badge data-testid="demand-low-signal">{t('lowSignal')}</Badge>
           </span>
         )}
       </th>

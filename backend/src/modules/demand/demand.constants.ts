@@ -39,3 +39,39 @@ export async function readDemandDials(settings: SettingsService): Promise<Demand
     searchWindowDays: get(SettingKey.DEMAND_SEARCH_WINDOW_DAYS),
   };
 }
+
+/**
+ * §DEMANDA-UMBRAL: umbral PROPIO del panel (literales, NO importados de marketing, que conserva el suyo para sus informes).
+ * Una fila de búsqueda alcanza señal si suma >= 5 personas Y >= 2 días con >= 2 personas; si no, `lowSignal`.
+ */
+export const DEMAND_SIGNAL_MIN_PEOPLE = 5;
+export const DEMAND_SIGNAL_MIN_DAYS = 2;
+export const DEMAND_SIGNAL_MIN_PEOPLE_PER_DAY = 2;
+
+/** PURO. Agrega (clave, día, personas) y devuelve TODAS las claves con personas>=1 (sin umbral) con `{people, days}` (días con >= 2 personas). */
+export function demandCounts(rows: { key: string; day?: string; people: number }[]): { key: string; people: number; days: number }[] {
+  const perDay = new Map<string, Map<string, number>>();
+  let anon = 0;
+  for (const r of rows) {
+    const m = perDay.get(r.key) ?? new Map<string, number>();
+    const d = r.day ?? `#${anon++}`;
+    m.set(d, (m.get(d) ?? 0) + r.people);
+    perDay.set(r.key, m);
+  }
+  const out: { key: string; people: number; days: number }[] = [];
+  for (const [key, days] of perDay) {
+    let people = 0;
+    let n = 0;
+    for (const p of days.values()) {
+      people += p;
+      if (p >= DEMAND_SIGNAL_MIN_PEOPLE_PER_DAY) n += 1;
+    }
+    if (people >= 1) out.push({ key, people, days: n });
+  }
+  return out;
+}
+
+/** PURO. `true` si la búsqueda NO alcanza el umbral de señal del panel. */
+export function isLowSearchSignal(people: number, days: number): boolean {
+  return !(people >= DEMAND_SIGNAL_MIN_PEOPLE && days >= DEMAND_SIGNAL_MIN_DAYS);
+}

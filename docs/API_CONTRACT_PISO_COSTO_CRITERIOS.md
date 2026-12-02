@@ -1,4 +1,4 @@
-# API_CONTRACT_PISO_COSTO_CRITERIOS · criterios PC-26..PC-38 (anexo de `API_CONTRACT_PISO_COSTO.md`)
+# API_CONTRACT_PISO_COSTO_CRITERIOS · criterios PC-26..PC-38, incl. PC-37 `GET /count` (anexo de `API_CONTRACT_PISO_COSTO.md`)
 
 Mismas convenciones de §7 del contrato madre (f = fixture; N = n de cada prueba; fijo INCLUIDO). Concurrencia de pruebas ≤ pool−1 (CI pool 5 ⇒ ≤ 4): se baja la prueba, no se sube el pool (qa B3/M8).
 

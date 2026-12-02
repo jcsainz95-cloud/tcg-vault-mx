@@ -18,11 +18,11 @@ type Resp = demand.DemandGapsResponse;
 const card: demand.DemandGapRowDTO = {
   key: 'c1', kind: 'card', cardId: 'c1', term: null, cardName: 'Charizard ex', setName: 'Obsidian Flames', finish: 'holofoil',
   imageSmallUrl: null, signals: [{ kind: 'wishlist', count: 4, unit: 'clientes', windowDays: null }, { kind: 'search', count: 7, unit: 'personas', windowDays: 30, days: 3 }],
-  score: 19, marketCents: null, buylistTodayCents: 70000,
+  score: 19, marketCents: null, buylistTodayCents: 70000, lowSignal: false,
 };
 const term: demand.DemandGapRowDTO = {
   key: 'term:umbreon', kind: 'term', cardId: null, term: 'umbreon', cardName: 'umbreon', setName: null, finish: null, imageSmallUrl: null,
-  signals: [{ kind: 'search', count: 6, unit: 'personas', windowDays: 30, days: 2 }], score: 6, marketCents: null, buylistTodayCents: null,
+  signals: [{ kind: 'search', count: 6, unit: 'personas', windowDays: 30, days: 2 }], score: 6, marketCents: null, buylistTodayCents: null, lowSignal: false,
 };
 function resp(over: Partial<Resp> = {}): Resp {
   return { generatedAt: new Date().toISOString(), windowDays: 30, totalRows: 2, sources: { wishlist: 'ok', search: 'ok', matchedAt: new Date().toISOString() }, rows: [card, term], ...over };
@@ -40,6 +40,17 @@ describe('DemandGapsSection (§DEMANDA F1)', () => {
     expect(screen.getByTestId('demand-card-row')).not.toHaveTextContent('$0');
     expect(screen.getByTestId('demand-card-row')).toHaveTextContent('700');
     expect(screen.queryByTestId('demand-stale')).toBeNull();
+  });
+
+  it('fila lowSignal: etiqueta «Pocas señales» y número de personas visibles', async () => {
+    const low = { ...card, key: 'c2', cardName: 'Umbreon VMAX', lowSignal: true, signals: [{ kind: 'search' as const, count: 2, unit: 'personas' as const, windowDays: 30, days: 1 }] };
+    vi.spyOn(demand, 'getDemandGaps').mockResolvedValue(resp({ rows: [card, low], totalRows: 2 }));
+    renderWithProviders(<DemandGapsSection />);
+    await screen.findByText('Umbreon VMAX');
+    const tags = screen.getAllByTestId('demand-low-signal');
+    expect(tags).toHaveLength(1);
+    expect(tags[0]).toHaveTextContent(T.lowSignal);
+    expect(screen.getByText('2 personas')).toBeInTheDocument();
   });
 
   it('vacío, search apagado, fuente en error y dato viejo', async () => {

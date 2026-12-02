@@ -220,6 +220,12 @@ async function costFloorCtxOf(decider: SaleDecisionService | undefined, items: r
   return decider?.costFloorContextFor ? decider.costFloorContextFor(items) : COST_FLOOR_OFF;
 }
 
+/** ⭐ M8 (B-1): lo que `prepareCostFloorEval` lee ANTES de abrir la tx de `publish` (mercado por SKU y piezas con precio del dueño). */
+export type CostFloorPrepared =
+  | { kind: 'off' }
+  | { kind: 'ready'; markets: Map<string, number | null>; owners: ReturnType<typeof ownerEntriesOf>; ids: string[]; readAt: Date }
+  | { kind: 'failed'; error: Error };
+
 /** SC-2: cada cuánto el worker revisa la tabla de avisos durables (`ListingPriceRun.status = queued`). */
 const DRAIN_QUEUED_EVERY_MS = 60_000;
 /** SC-2: tope de avisos reclamados por pasada. */
@@ -324,22 +330,20 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   }
 
   /**
-   * ⭐ §PISO-COSTO F1 (A1) — evalúa el SKU de estas piezas AHORA, en línea y sin pasar por la cola de corridas (no espera a una `daily` en curso):
-   * `Pm` por el cuerpo único SIN freno y la transición de `CostFloorService`. `publish` lo llama ANTES de dejar la pieza `listed`, así nunca hay
-   * una ventana a mercado. `off` o sin servicio ⇒ nada.
-   *
-   * ⭐ PC-36: FALLA CERRADA en `on` — si la evaluación lanza error, esta llamada lanza `503 BUSY_TRY_AGAIN` (reintentable) y quien publica NO deja la pieza
-   * `listed` (la evaluación va ANTES de la escritura condicionada: 0 filas a mercado). En `off`/`shadow` el error solo se loguea y se publica (= hoy).
+   * ⭐ §PISO-COSTO M8 (gate qa 2026-12-02, B-1 / seguridad-lead M8-1) — LA LECTURA PREVIA de la evaluación en línea: modo, diales, lote del cuerpo único
+   * (`decider.loadBatch`, SIN `costFloorContextFor`: no hace falta y es otra lectura) y `Pm` por SKU. Es mercado, no estado del SKU: no depende del candado
+   * `xact`, así que se lee ANTES de abrir la transacción de `publish` (con `this.prisma`, una conexión que se suelta) y la tx no pide jamás una 2.ª conexión
+   * (antes: N publicaciones concurrentes con pool 5 ⇒ cada tx retenía 1 y esperaba otra ⇒ `P2024` ⇒ 500). Nunca lanza: un fallo se devuelve como `failed`
+   * y lo decide `evaluateCostFloorFor` según el modo (en `on`, cierra). `null` sin servicio del freno.
    */
-  async evaluateCostFloorFor(items: readonly SaleItem[]): Promise<void> {
-    if (!this.costFloor) return;
-    let mode: CostFloorMode | null = null;
+  async prepareCostFloorEval(items: readonly SaleItem[]): Promise<CostFloorPrepared | null> {
+    if (!this.costFloor) return null;
     try {
+      const readAt = new Date(); // M8-3: instante ANTERIOR a leer el mercado (guarda de frescura bajo el candado)
       const cfg = await this.costFloor.config();
-      mode = cfg.mode;
-      if (cfg.mode === 'off') return;
+      if (cfg.mode === 'off') return { kind: 'off' };
       const dials = await this.settings.getIvaDials();
-      const raw = await liveSalesFor(this.decider, items, dials, { ...(await this.decider.loadBatch([...items])), costFloor: COST_FLOOR_OFF });
+      const raw = await liveSalesFor(this.decider, items, dials, { ...(await this.decider.loadBatch([...items], { costFloor: COST_FLOOR_OFF })), costFloor: COST_FLOOR_OFF });
       const markets = new Map<string, number | null>();
       for (const item of items) {
         const key = skuKeyOfItem(item);
@@ -349,11 +353,47 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
         const prev = markets.get(key);
         markets.set(key, pm == null ? (prev ?? null) : prev == null ? pm : Math.min(prev, pm));
       }
-      await this.costFloor.evaluateSkus(markets, cfg);
-      await this.costFloor.evaluatePieces(ownerEntriesOf(items, raw), items.filter((c) => c.status !== 'reserved').map((c) => c.id), cfg);
+      return { kind: 'ready', markets, owners: ownerEntriesOf(items, raw), ids: items.filter((c) => c.status !== 'reserved').map((c) => c.id), readAt };
     } catch (e) {
+      return { kind: 'failed', error: e instanceof Error ? e : new Error(String(e)) };
+    }
+  }
+
+  /**
+   * ⭐ §PISO-COSTO F1 (A1) — evalúa el SKU de estas piezas AHORA, en línea y sin pasar por la cola de corridas (no espera a una `daily` en curso):
+   * `Pm` por el cuerpo único SIN freno y la transición de `CostFloorService`. `publish` lo llama ANTES de dejar la pieza `listed`, así nunca hay
+   * una ventana a mercado. `off` o sin servicio ⇒ nada.
+   *
+   * ⭐ M8 + B-1: con `tx` TODAS las lecturas de esta llamada van por esa `tx` (modo, estado y costo del SKU, filas) y lo que es mercado llega ya leído en
+   * `prepared` (`prepareCostFloorEval`, antes de abrir la tx). Sin `tx` se prepara aquí. Un SAVEPOINT (abierto ANTES de leer el modo) acota el fallo.
+   *
+   * ⭐ PC-36 + M-1: FALLA CERRADA — si la evaluación lanza error en `on`, o NO se pudo ni leer el modo (`mode` nulo), esta llamada lanza `503 BUSY_TRY_AGAIN`
+   * (reintentable) y quien publica NO deja la pieza `listed` (la evaluación va ANTES de la escritura condicionada: 0 filas a mercado). En `off`/`shadow`
+   * el error solo se loguea y se publica (= hoy).
+   */
+  async evaluateCostFloorFor(items: readonly SaleItem[], tx?: Prisma.TransactionClient, prepared?: CostFloorPrepared | null): Promise<void> {
+    if (!this.costFloor) return;
+    const prep = prepared ?? (tx ? undefined : await this.prepareCostFloorEval(items));
+    let mode: CostFloorMode | null = null;
+    // ⭐ M8: con `tx` la evaluación corre en la MISMA transacción que deja la pieza `listed` (candado `xact` del SKU hasta su commit). El SAVEPOINT acota el
+    // fallo: en `off`/`shadow` un error SQL no deja abortada la transacción de quien publica; en `on` se relanza ⇒ rollback completo.
+    let savepoint = false;
+    try {
+      if (tx) { await tx.$executeRaw`SAVEPOINT cost_floor_eval`; savepoint = true; }
+      const cfg = await this.costFloor.config(tx);
+      mode = cfg.mode;
+      if (cfg.mode !== 'off') {
+        if (!prep || prep.kind === 'off') throw new Error('sin lectura previa de mercado (el modo cambió entre la lectura y la transacción)');
+        if (prep.kind === 'failed') throw prep.error;
+        const ev = await this.costFloor.evaluateSkus(prep.markets, cfg, new Date(), tx, prep.readAt);
+        if (ev.stale.length > 0) void this.enqueueSkuOfItems(prep.ids); // M8-3: lo diferido lo re-evalúa una corrida con Pm fresco
+        await this.costFloor.evaluatePieces(prep.owners, prep.ids, cfg, new Date(), tx);
+      }
+      if (savepoint && tx) await tx.$executeRaw`RELEASE SAVEPOINT cost_floor_eval`;
+    } catch (e) {
+      if (savepoint && tx) await tx.$executeRaw`ROLLBACK TO SAVEPOINT cost_floor_eval`.catch(() => undefined);
       this.logger.error(`cost-floor: evaluación en línea falló (modo ${mode ?? 'desconocido'}): ${(e as Error).message}`);
-      if (mode === 'on') throw BusinessException.retriable('BUSY_TRY_AGAIN', 'The cost floor could not be evaluated; try again');
+      if (mode === 'on' || mode === null) throw BusinessException.retriable('BUSY_TRY_AGAIN', 'The cost floor could not be evaluated; try again');
     }
   }
 

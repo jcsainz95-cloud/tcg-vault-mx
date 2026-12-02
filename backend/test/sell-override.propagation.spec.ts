@@ -214,6 +214,8 @@ describe('publicación — inventory.bulkPublish (precio server-side SEC-A1)', (
       },
       inventoryBatch: { findUnique: jest.fn(async () => null), create: jest.fn() },
     } as unknown as PrismaService;
+    // §PISO-COSTO M8: `claimListed` publica dentro de una `$transaction`.
+    (prisma as unknown as { $transaction: unknown }).$transaction = async (fn: (tx: unknown) => unknown) => fn(prisma);
     const pricing = buildPricing(opts);
     const svc = new InventoryService(prisma, pricing, ivaDialsStub() as unknown as SettingsService);
     return { svc, pricing };

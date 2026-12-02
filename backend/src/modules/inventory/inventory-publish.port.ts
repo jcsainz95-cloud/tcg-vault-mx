@@ -91,6 +91,7 @@ export const INVENTORY_PUBLISH_PORT = 'INVENTORY_PUBLISH_PORT';
  * - `price_pending` — sin precio resoluble. **Escaló a la cola de M2** ⇒ es un *pendiente visible*.
  * - `not_publishable` — status de origen no publicable, no es de plataforma, o perdió una carrera
  *   contra un checkout. **Correcto y esperado**; nunca se fuerza.
+ * - `busy_retry` — el servidor estaba ocupado (503 `BUSY_TRY_AGAIN`) tras reintentar: la pieza NO se publicó; sigue pendiente.
  * - `not_found` — la pieza no existe (llamada tardía o id inválido).
  */
 export type PublishReevaluationOutcome =
@@ -99,6 +100,8 @@ export type PublishReevaluationOutcome =
   | 'missing_location'
   | 'price_pending'
   | 'not_publishable'
+  /** ⭐ M-2: `503 BUSY_TRY_AGAIN` persistente (freno sin evaluar, pool agotado): NO se publicó y NO es una carrera perdida; reintentar (cola `pending-publish`). */
+  | 'busy_retry'
   | 'not_found';
 
 export interface PublishReevaluationResult {

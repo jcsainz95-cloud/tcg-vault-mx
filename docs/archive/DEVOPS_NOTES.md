@@ -14603,7 +14603,10 @@ coincide, una captura de lo que sí aparece basta.
 
   | fecha | plan | incluido (transf. / reads / writes) | excedente por 1 000 | consumo diario (7 días) | alerta | quién |
   |---|---|---|---|---|---|---|
-  | — | **NO MEDIDO** | | | | | dueño |
+  | 2026-12-02 | Pro | NO MEDIDO (la captura no lo muestra) | NO MEDIDO; cargo del ciclo US$0.00 en las tres filas | 1 (techo de 9/27 = 0,33) | NO MEDIDO: Spend Management sin configurar | dueño |
+
+  LECTURA-IMG-7D 2026-12-02 1
+  Contexto: captura del dueño (vercel.com → tcg-vault-mx → Usage, plan Pro, «Current Billing Cycle» Nov 5 – Dec 5), leída 2026-12-02: Transformations 9, Cache Writes 71, Cache Reads 283, US$0.00 cada una; total del ciclo en la gráfica ≈ US$0.10. Sin gráfica diaria por fila ⇒ método: total del ciclo / ≈27 días = 0,33/día, redondeo hacia arriba ⇒ 1 (≪ disparador 1 000/día). Alerta de gasto: pendiente del dueño (paso 5).
 
 **106.5 Candados y canarios de este pase** (copia `git archive` del commit de este pase; deterministas N=1 salvo el proxy, N=10):
 - `check-home-perf.sh` (job de `ci.yml`, paso «Arnés de Lighthouse»): umbrales con trinquete, meta en el resumen, artefacto con

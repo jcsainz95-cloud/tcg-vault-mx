@@ -305,7 +305,7 @@ export class SaleDecisionService {
     items: readonly SaleItem[],
     // ⭐ §PISO-COSTO F0: un llamador que ya izó la curva y la política (la cola de publicación, `publishAll` por trozos) las pasa para no
     // leerlas dos veces (BE-25: «la curva, UNA vez por petición/corrida»).
-    hoisted?: { curve?: PricingCurve | null; premiumFloorPolicy?: PremiumFloorPolicy | null },
+    hoisted?: { curve?: PricingCurve | null; premiumFloorPolicy?: PremiumFloorPolicy | null; costFloor?: CostFloorContext },
   ): Promise<SaleDecisionBatch> {
     // Solo se lee lo que el lote necesita: curva y política si hay raw/graded que derivan; spreads si hay sellado.
     const derives = items.some((i) => i.productType !== 'sealed' && manualSaleOf(i) == null);
@@ -331,7 +331,7 @@ export class SaleDecisionService {
           return gk ? [{ cardId: i.cardId, productType: i.productType, gradeKey: gk, finish: i.finish }] : [];
         }),
     );
-    return { curve, premiumFloorPolicy, sealedSpreads, refs, variantOverrides, stamps, stampedRefs, spanishPct, separateProducts, costFloor: await this.costFloorContextFor(items) };
+    return { curve, premiumFloorPolicy, sealedSpreads, refs, variantOverrides, stamps, stampedRefs, spanishPct, separateProducts, costFloor: hoisted?.costFloor ?? (await this.costFloorContextFor(items)) };
   }
 
   /**

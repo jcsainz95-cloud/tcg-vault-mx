@@ -268,24 +268,35 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     return out;
   }
 
+  /** ⭐ M8: con `joinTx` la evaluación corre DENTRO de la transacción del llamante (los candados `xact` duran hasta su commit); sin ella abre la suya. */
+  private inTx<T>(joinTx: Prisma.TransactionClient | undefined, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    return joinTx ? fn(joinTx) : this.prisma.$transaction(fn);
+  }
+
   /**
    * Evalúa y persiste el freno de estos SKU (`Pm` por SKU, o `null` sin mercado). Con `mode = off` no hace nada. Una transición real se
    * repite bajo el candado del SKU releyendo el estado (idempotente: dos corridas a la vez dejan el mismo resultado). Devuelve cuántos
    * SKU pasaron a `blocked` y cuántos se recuperaron.
    */
-  async evaluateSkus(markets: ReadonlyMap<string, number | null>, cfg: CostFloorConfig, now: Date = new Date()): Promise<{ blocked: number; recovered: number }> {
-    const res = { blocked: 0, recovered: 0 };
+  async evaluateSkus(markets: ReadonlyMap<string, number | null>, cfg: CostFloorConfig, now: Date = new Date(), joinTx?: Prisma.TransactionClient, marketReadAt?: Date): Promise<{ blocked: number; recovered: number; stale: string[] }> {
+    const res = { blocked: 0, recovered: 0, stale: [] as string[] };
     if (cfg.mode === 'off' || markets.size === 0) return res;
     const keys = [...markets.keys()];
-    const [stats, rows] = await Promise.all([this.statsFor(keys), this.prisma.costFloorSku.findMany({ where: { skuKey: { in: keys } } })]);
+    const [stats, rows] = await Promise.all([this.statsFor(keys, joinTx ?? this.prisma), (joinTx ?? this.prisma).costFloorSku.findMany({ where: { skuKey: { in: keys } } })]);
     const existingOf = new Map(rows.map((r) => [r.skuKey, r as unknown as ExistingCostFloorRow]));
     for (const key of keys) {
       const pre = evaluateCostFloor({ stats: stats.get(key)!, marketPriceCents: markets.get(key) ?? null, cfg, existing: existingOf.get(key) ?? null, now });
       if (pre.action === 'none') continue;
-      await this.prisma.$transaction(async (tx) => {
+      await this.inTx(joinTx, async (tx) => {
         await lockCostFloorExclusive(tx, key);
         const [st, cur] = await Promise.all([this.statsFor([key], tx), tx.costFloorSku.findUnique({ where: { skuKey: key } })]);
         const r = evaluateCostFloor({ stats: st.get(key)!, marketPriceCents: markets.get(key) ?? null, cfg, existing: (cur as unknown as ExistingCostFloorRow) ?? null, now });
+        // ⭐ M8-3 (TOCTOU de mercado): `Pm` se leyó en `marketReadAt`, fuera del candado. Si otra evaluación escribió este SKU después, ese `Pm` puede estar
+        // viejo: solo se aplica lo que FRENA (más seguro); lo que libera o refresca (borrar/recuperar, upsert sin evento) se difiere y se re-encola.
+        if (marketReadAt && cur?.evaluatedAt && cur.evaluatedAt > marketReadAt && (r.action === 'delete' || (r.action === 'upsert' && r.event !== 'blocked'))) {
+          res.stale.push(key);
+          return;
+        }
         if (r.action === 'upsert') {
           await tx.costFloorSku.upsert({ where: { skuKey: key }, create: { skuKey: key, ...r.row }, update: r.row });
           if (r.event === 'blocked') {
@@ -322,6 +333,7 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     batchIds: readonly string[],
     cfg: CostFloorConfig,
     now: Date = new Date(),
+    joinTx?: Prisma.TransactionClient,
   ): Promise<Set<string>> {
     const held = new Set<string>();
     if (cfg.mode !== 'on') return held;
@@ -331,9 +343,9 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     // Piezas del lote que ya NO tienen precio del dueño ⇒ su fila (held o liberada) se borra: «se rige por el SKU».
     const gone = batchIds.filter((id) => !ownerIds.has(id));
     if (gone.length > 0) {
-      const dropped = await this.prisma.costFloorPiece.findMany({ where: { pieceId: { in: [...gone] } }, select: { pieceId: true, skuKey: true, status: true, ownPriceCents: true, avgCostNetCents: true } });
+      const dropped = await (joinTx ?? this.prisma).costFloorPiece.findMany({ where: { pieceId: { in: [...gone] } }, select: { pieceId: true, skuKey: true, status: true, ownPriceCents: true, avgCostNetCents: true } });
       for (const r of dropped) {
-        await this.prisma.$transaction(async (tx) => {
+        await this.inTx(joinTx, async (tx) => {
           await lockCostFloorExclusive(tx, r.skuKey);
           const del = await tx.costFloorPiece.deleteMany({ where: { pieceId: r.pieceId } });
           if (del.count > 0) await this.audit.log({ action: r.status === 'released' ? 'cost_floor.piece_release_revoked' : 'cost_floor.piece_recovered', entityType: 'CostFloorPiece', entityId: r.pieceId, before: { status: r.status, ownPriceCents: r.ownPriceCents, avgCostNetCents: r.avgCostNetCents }, after: { reason: 'price_removed' } }, tx);
@@ -341,7 +353,7 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
       }
     }
     for (const [skuKey, list] of bySku) {
-      await this.prisma.$transaction(async (tx) => {
+      await this.inTx(joinTx, async (tx) => {
         await lockCostFloorExclusive(tx, skuKey);
         const c = (await this.statsFor([skuKey], tx)).get(skuKey)?.avgCostNetCents ?? null;
         const rows = new Map((await tx.costFloorPiece.findMany({ where: { pieceId: { in: list.map((o) => o.pieceId) } } })).map((r) => [r.pieceId, r]));
