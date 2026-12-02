@@ -160,7 +160,7 @@ Real (stack nativo, pokemontcg.io intermitente): svp 200 cartas / 188 con precio
 | # | Qué | Dueño | Medido | Comprobación |
 |---|---|---|---|---|
 | DUENO-POST-DYN | Confirmar que puso la cuota PSA en Railway y la alerta de gasto en Vercel; recorrer los pasos «después de fusionar» de #108. | dueño | 2026-10-31 (no confirmado) | panel «Destacadas y PSA» muestra la cuota |
-| LECTURA-IMG-7D | Lectura de consumo de Image Optimization de Vercel a 7 días (≈ 2026-11-07) a DEVOPS_NOTES §106.4. | dueño → devops | 2026-10-31 | candado `image-optimizer-cost-reading-expiry` rc 0 tras 2026-12-01 |
+| ~~LECTURA-IMG-7D~~ | **HECHO 2026-12-02 (b5d24302):** captura del dueño de Vercel Usage (plan Pro, ciclo Nov 5 – Dec 5): 9 transformaciones en el ciclo ⇒ `LECTURA-IMG-7D 2026-12-02 1` en DEVOPS_NOTES §106.4; candado rc 0. Queda: alerta de gasto (Spend Management) sin configurar, dueño. | 2026-12-02 | dueño (alerta) | `scripts/check-image-optimizer-cost-reading-expiry.sh` |
 | CL-1-RESP | Preguntado en #108: CSP «solo avisar» o activar. Sin respuesta. | dueño | 2026-10-31 | fila en HECHOS |
 | TL-DYN-11..14 | Deuda del techlead (claves de reglas cruzadas a mano, plazo del proveedor sin prueba, relojes mezclados en `ListingPriceRun`, censo de llaves estrecho) + partir la fila TL-DYN-6/7/10 en una por ficha + comentario de PF-7 (causa no medida). | backend | 2026-10-31 (techlead) | filas en el índice §DYN de TECH_DEBT con comprobación |
 | TL-INV-K | Llave K de 4 partes armada a mano en `inventory.service.ts:2059` y `master-set.service.ts:1127` (clase TL-DYN-2). | backend (stream inventario) | 2026-10-31 (techlead) | grep de TL-DYN-2 sobre `modules/inventory` = 0 |
