@@ -7395,7 +7395,8 @@
       },
       "demand": {
         "title": "Demanda sin stock",
-        "subtitle": "Cartas agotadas que tus clientes guardaron o buscaron en los últimos 30 días y hoy no tienes a la venta. Aparece toda carta agotada que alguien buscó; las marcadas «Pocas señales» las buscaron pocas personas. Sin nombres de personas: solo cuántos.",
+        "subtitle": "Cartas agotadas que tus clientes guardaron o buscaron en los últimos {days} días y hoy no tienes a la venta. Aparece toda carta agotada que alguien buscó; las marcadas «Pocas señales» las buscaron pocas personas y van al final. Sin nombres de personas: solo cuántos.",
+        "subtitleNoWindow": "Cartas agotadas que tus clientes guardaron o buscaron en la ventana configurada y hoy no tienes a la venta. Aparece toda carta agotada que alguien buscó; las marcadas «Pocas señales» las buscaron pocas personas y van al final. Sin nombres de personas: solo cuántos.",
         "colCard": "Carta",
         "colSet": "Set",
         "colFinish": "Acabado",

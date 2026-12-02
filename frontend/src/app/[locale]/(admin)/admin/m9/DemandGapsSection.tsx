@@ -55,7 +55,7 @@ export function DemandGapsSection() {
         <h2 id="demand-title" className="text-h2 font-semibold">
           {t('title')}
         </h2>
-        <p className="text-sm text-muted">{t('subtitle')}</p>
+        <p className="text-sm text-muted">{data ? t('subtitle', { days: data.windowDays }) : t('subtitleNoWindow')}</p>
         {staleDays != null && staleDays > STALE_DAYS && (
           <p data-testid="demand-stale" className="text-xs text-muted">
             {t('staleData', { days: staleDays })}

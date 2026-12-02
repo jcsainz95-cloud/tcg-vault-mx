@@ -7395,7 +7395,8 @@
       },
       "demand": {
         "title": "Demand without stock",
-        "subtitle": "Out-of-stock cards your customers saved or searched for in the last 30 days that you do not have for sale today. Every sold-out card someone searched for appears; those tagged “Few signals” were searched by only a few people. No people's names: only how many.",
+        "subtitle": "Out-of-stock cards your customers saved or searched for in the last {days} days that you do not have for sale today. Every sold-out card someone searched for appears; those tagged “Few signals” were searched by only a few people and go at the end. No people's names: only how many.",
+        "subtitleNoWindow": "Out-of-stock cards your customers saved or searched for in the configured window that you do not have for sale today. Every sold-out card someone searched for appears; those tagged “Few signals” were searched by only a few people and go at the end. No people's names: only how many.",
         "colCard": "Card",
         "colSet": "Set",
         "colFinish": "Finish",
