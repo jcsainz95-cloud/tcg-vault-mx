@@ -278,8 +278,8 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
    * repite bajo el candado del SKU releyendo el estado (idempotente: dos corridas a la vez dejan el mismo resultado). Devuelve cuántos
    * SKU pasaron a `blocked` y cuántos se recuperaron.
    */
-  async evaluateSkus(markets: ReadonlyMap<string, number | null>, cfg: CostFloorConfig, now: Date = new Date(), joinTx?: Prisma.TransactionClient): Promise<{ blocked: number; recovered: number }> {
-    const res = { blocked: 0, recovered: 0 };
+  async evaluateSkus(markets: ReadonlyMap<string, number | null>, cfg: CostFloorConfig, now: Date = new Date(), joinTx?: Prisma.TransactionClient, marketReadAt?: Date): Promise<{ blocked: number; recovered: number; stale: string[] }> {
+    const res = { blocked: 0, recovered: 0, stale: [] as string[] };
     if (cfg.mode === 'off' || markets.size === 0) return res;
     const keys = [...markets.keys()];
     const [stats, rows] = await Promise.all([this.statsFor(keys, joinTx ?? this.prisma), (joinTx ?? this.prisma).costFloorSku.findMany({ where: { skuKey: { in: keys } } })]);
@@ -291,6 +291,12 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
         await lockCostFloorExclusive(tx, key);
         const [st, cur] = await Promise.all([this.statsFor([key], tx), tx.costFloorSku.findUnique({ where: { skuKey: key } })]);
         const r = evaluateCostFloor({ stats: st.get(key)!, marketPriceCents: markets.get(key) ?? null, cfg, existing: (cur as unknown as ExistingCostFloorRow) ?? null, now });
+        // ⭐ M8-3 (TOCTOU de mercado): `Pm` se leyó en `marketReadAt`, fuera del candado. Si otra evaluación escribió este SKU después, ese `Pm` puede estar
+        // viejo: solo se aplica lo que FRENA (más seguro); lo que libera o refresca (borrar/recuperar, upsert sin evento) se difiere y se re-encola.
+        if (marketReadAt && cur?.evaluatedAt && cur.evaluatedAt > marketReadAt && (r.action === 'delete' || (r.action === 'upsert' && r.event !== 'blocked'))) {
+          res.stale.push(key);
+          return;
+        }
         if (r.action === 'upsert') {
           await tx.costFloorSku.upsert({ where: { skuKey: key }, create: { skuKey: key, ...r.row }, update: r.row });
           if (r.event === 'blocked') {

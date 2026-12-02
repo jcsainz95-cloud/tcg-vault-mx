@@ -223,7 +223,7 @@ async function costFloorCtxOf(decider: SaleDecisionService | undefined, items: r
 /** ⭐ M8 (B-1): lo que `prepareCostFloorEval` lee ANTES de abrir la tx de `publish` (mercado por SKU y piezas con precio del dueño). */
 export type CostFloorPrepared =
   | { kind: 'off' }
-  | { kind: 'ready'; markets: Map<string, number | null>; owners: ReturnType<typeof ownerEntriesOf>; ids: string[] }
+  | { kind: 'ready'; markets: Map<string, number | null>; owners: ReturnType<typeof ownerEntriesOf>; ids: string[]; readAt: Date }
   | { kind: 'failed'; error: Error };
 
 /** SC-2: cada cuánto el worker revisa la tabla de avisos durables (`ListingPriceRun.status = queued`). */
@@ -339,6 +339,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   async prepareCostFloorEval(items: readonly SaleItem[]): Promise<CostFloorPrepared | null> {
     if (!this.costFloor) return null;
     try {
+      const readAt = new Date(); // M8-3: instante ANTERIOR a leer el mercado (guarda de frescura bajo el candado)
       const cfg = await this.costFloor.config();
       if (cfg.mode === 'off') return { kind: 'off' };
       const dials = await this.settings.getIvaDials();
@@ -352,7 +353,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
         const prev = markets.get(key);
         markets.set(key, pm == null ? (prev ?? null) : prev == null ? pm : Math.min(prev, pm));
       }
-      return { kind: 'ready', markets, owners: ownerEntriesOf(items, raw), ids: items.filter((c) => c.status !== 'reserved').map((c) => c.id) };
+      return { kind: 'ready', markets, owners: ownerEntriesOf(items, raw), ids: items.filter((c) => c.status !== 'reserved').map((c) => c.id), readAt };
     } catch (e) {
       return { kind: 'failed', error: e instanceof Error ? e : new Error(String(e)) };
     }
@@ -384,7 +385,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       if (cfg.mode !== 'off') {
         if (!prep || prep.kind === 'off') throw new Error('sin lectura previa de mercado (el modo cambió entre la lectura y la transacción)');
         if (prep.kind === 'failed') throw prep.error;
-        await this.costFloor.evaluateSkus(prep.markets, cfg, new Date(), tx);
+        const ev = await this.costFloor.evaluateSkus(prep.markets, cfg, new Date(), tx, prep.readAt);
+        if (ev.stale.length > 0) void this.enqueueSkuOfItems(prep.ids); // M8-3: lo diferido lo re-evalúa una corrida con Pm fresco
         await this.costFloor.evaluatePieces(prep.owners, prep.ids, cfg, new Date(), tx);
       }
       if (savepoint && tx) await tx.$executeRaw`RELEASE SAVEPOINT cost_floor_eval`;
