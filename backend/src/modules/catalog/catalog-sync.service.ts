@@ -31,6 +31,7 @@ import { allFailuresFromSource } from './catalog-source-failure';
 import { contentKeyOf } from './promo-collection-link';
 import { safeErrorTag } from '../shipments/guest-mail-link';
 import type { Role } from '@prisma/client';
+import { sanitizePtcgImage } from './catalog-image-repair.service';
 
 /**
  * AUTO (docs/specs/AUTO_CATALOGO.md §A) - QUIEN dispara el barrido. `system` solo lo construye el job (nunca un DTO/HTTP);
@@ -1899,8 +1900,12 @@ export class CatalogSyncService implements OnModuleInit {
       const legalStandardRaw = c.legalities?.standard?.trim() || null;
       // AUTO-B: clave de contenido; NO-DEGRADACION (si el payload no la permite, no viaja y no clobbea).
       const contentKey = contentKeyOf({ name: c.name, supertype: c.supertype, hp: c.hp, attacks: c.attacks, abilities: c.abilities, rules: c.rules });
-      const imgSmall = typeof c.images?.small === 'string' && c.images.small.trim() !== '' ? c.images.small.trim() : null;
-      const imgLarge = typeof c.images?.large === 'string' && c.images.large.trim() !== '' ? c.images.large.trim() : null;
+      // IR-1: misma allowlist que el job `image-repair` (https + *.pokemontcg.io, sin credenciales). Si no pasa, NO se escribe (no-degradación) y se registra.
+      const imgSmall = sanitizePtcgImage(c.images?.small);
+      const imgLarge = sanitizePtcgImage(c.images?.large);
+      if ((c.images?.small && !imgSmall) || (c.images?.large && !imgLarge)) {
+        this.logger.warn(`sync: carta ${c.id}: URL de imagen rechazada por la allowlist (host/esquema); se conserva la previa`);
+      }
       const data = {
         setId: localSetId,
         name: c.name,

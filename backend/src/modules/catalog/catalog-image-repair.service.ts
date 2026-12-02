@@ -21,6 +21,13 @@ const SET_ID_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/i;
 /** Un set sin ningún avance en esta ventana se atiende DESPUÉS de los demás (evita que lo irreparable acapare el tope). */
 const NO_PROGRESS_KEY = 'image_repair_no_progress';
 const NO_PROGRESS_WINDOW_MS = 7 * 24 * 3_600_000;
+/** M-3: cursor por set (último `Card.id` intentado) para rotar las 500 cartas del tope en vez de reintentar siempre las mismas. */
+const CURSOR_KEY = 'image_repair_cursor';
+/** I-2: marca de la última corrida manual intentada (independiente de la auditoría; cuenta también `upstream` y «sin faltantes»). */
+export const LAST_MANUAL_KEY = 'image_repair_last_manual';
+
+/** Fallo de la fuente externa (pokemontcg.io / TCGCSV) en UN set; cualquier otro error (BD, bug) no se disfraza de `upstream`. */
+class UpstreamSetError extends Error {}
 
 export type ImageRepairTrigger = 'daily' | 'manual';
 
@@ -57,7 +64,7 @@ interface MissingRow {
 }
 
 /** `https:` de pokemontcg.io (images.pokemontcg.io); cualquier otra cosa ⇒ descartada. */
-function sanitizePtcgImage(raw: unknown): string | null {
+export function sanitizePtcgImage(raw: unknown): string | null {
   if (typeof raw !== 'string' || raw.trim() === '') return null;
   try {
     const u = new URL(raw.trim());
@@ -116,17 +123,16 @@ export class CatalogImageRepairService {
             const got = await tx.$queryRaw<{ ok: boolean }[]>`SELECT pg_try_advisory_xact_lock(${IMAGE_REPAIR_LOCK_NAMESPACE}::int, 1) AS ok`;
             if (!got[0]?.ok) return { skipped: 'running' as const };
             if (trigger === 'manual') {
-              const last = await tx.auditLog.findFirst({
-                where: { action: IMAGE_REPAIR_ACTION, after: { path: ['trigger'], equals: 'manual' } },
-                orderBy: { createdAt: 'desc' },
-                select: { createdAt: true },
-              });
-              const wait = last ? IMAGE_REPAIR_MANUAL_COOLDOWN_MS - (Date.now() - last.createdAt.getTime()) : 0;
+              const lastRow = await tx.configSetting.findUnique({ where: { key: LAST_MANUAL_KEY } });
+              const lastMs = typeof lastRow?.valueJson === 'number' ? lastRow.valueJson : 0;
+              const wait = lastMs ? IMAGE_REPAIR_MANUAL_COOLDOWN_MS - (Date.now() - lastMs) : 0;
               if (wait > 0) {
                 throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'The image repair ran a moment ago', {
                   retryAfterSeconds: Math.max(1, Math.ceil(wait / 1000)),
                 });
               }
+              // Se marca ANTES de intentar y por la conexión del pool (no en `tx`): sobrevive aunque la corrida falle o no deje auditoría.
+              await this.writeJson(LAST_MANUAL_KEY, Date.now());
             }
             return this.runOnce(trigger, actorUserId);
           },
@@ -137,9 +143,9 @@ export class CatalogImageRepairService {
       }
     } catch (e) {
       if (e instanceof BusinessException) throw e;
-      // CA-7: la reparación jamás tira al job que la encadena.
-      this.logger.warn(`image-repair: falló y se omite hasta mañana: ${(e as Error).message}`);
-      return { skipped: 'upstream' };
+      // M-2: un error de BD o de código NO es «fuente caída»: se registra y falla de verdad (el job que la encadena ya lo captura).
+      this.logger.error(`image-repair: error interno: ${(e as Error).message}`, (e as Error).stack);
+      throw e;
     }
   }
 
@@ -159,9 +165,11 @@ export class CatalogImageRepairService {
     const setById = new Map(sets.map((s) => [s.id, s]));
 
     const out: ImageRepairRun = { missingBefore, repaired: 0, unresolved: 0, rejected: 0, capped: false, sets: [] };
+    const cursors = await this.readMap(CURSOR_KEY);
     let budget = IMAGE_REPAIR_MAX_CARDS;
     let attempted = 0;
-    let upstreamDown = false;
+    let failedSets = 0;
+    let okSets = 0;
     for (const [i, row] of ordered.entries()) {
       if (i >= IMAGE_REPAIR_MAX_SETS || budget <= 0) {
         out.capped = true;
@@ -169,15 +177,25 @@ export class CatalogImageRepairService {
       }
       const set = setById.get(row.setId);
       if (!set) continue;
-      const cards = await this.prisma.card.findMany({
-        where: { setId: row.setId, OR: [{ imageSmallUrl: null }, { imageSmallUrl: '' }] },
-        select: { id: true, externalId: true, tcgplayerId: true },
+      const missingWhere = { setId: row.setId, OR: [{ imageSmallUrl: null }, { imageSmallUrl: '' }] };
+      const select = { id: true, externalId: true, tcgplayerId: true } as const;
+      const want = Math.min(budget, row.n);
+      const cursor = typeof cursors[row.setId] === 'string' ? (cursors[row.setId] as unknown as string) : null;
+      let cards = await this.prisma.card.findMany({
+        where: cursor ? { ...missingWhere, id: { gt: cursor } } : missingWhere,
+        select,
         orderBy: { id: 'asc' },
-        take: budget,
+        take: want,
       });
+      if (cursor && cards.length < want) {
+        cards = cards.concat(
+          await this.prisma.card.findMany({ where: { ...missingWhere, id: { lte: cursor } }, select, orderBy: { id: 'asc' }, take: want - cards.length }),
+        );
+      }
       if (row.n > cards.length) out.capped = true;
       budget -= cards.length;
       attempted += cards.length;
+      if (cards.length > 0) (cursors[row.setId] as unknown) = cards[cards.length - 1].id;
       let repaired = 0;
       try {
         const res = await this.repairSet(set, cards);
@@ -185,23 +203,31 @@ export class CatalogImageRepairService {
         out.repaired += res.repaired;
         out.unresolved += res.unresolved;
         out.rejected += res.rejected;
+        okSets += 1;
       } catch (e) {
-        this.logger.warn(`image-repair: fuente no respondió para el set ${row.setId}: ${(e as Error).message}`);
-        upstreamDown = true;
-        break;
+        if (!(e instanceof UpstreamSetError)) throw e;
+        // B-1: un set caído NO corta la corrida: se cuenta, pasa al final de la cola y se sigue con el siguiente.
+        this.logger.warn(`image-repair: fuente no respondió para el set ${row.setId}: ${e.message}`);
+        failedSets += 1;
+        out.unresolved += cards.length;
       }
       noProgress[row.setId] = repaired > 0 ? 0 : now;
       out.sets.push({ setId: row.setId, repaired, remaining: Math.max(0, row.n - repaired) });
     }
-    if (upstreamDown && out.repaired === 0) return { skipped: 'upstream' };
-    await this.writeNoProgress(noProgress).catch(() => undefined);
+    const upstreamAll = failedSets > 0 && okSets === 0;
+    const live = new Set(rows.map((r) => r.setId));
+    for (const k of Object.keys(cursors)) if (!live.has(k)) delete cursors[k];
+    await this.writeMap(NO_PROGRESS_KEY, noProgress, (t) => t > 0).catch(() => undefined);
+    await this.writeMap(CURSOR_KEY, cursors).catch(() => undefined);
+    // Toda corrida que intentó algo deja auditoría (y por tanto `lastRunAt`), también si todas las fuentes cayeron.
     await this.audit.log({
       actorUserId,
       action: IMAGE_REPAIR_ACTION,
       entityType: 'Card',
-      after: { trigger, ...out, sets: out.sets.slice(0, 10), attempted },
+      after: { trigger, ...out, sets: out.sets.slice(0, 10), attempted, failedSets, ...(upstreamAll ? { skipped: 'upstream' } : {}) },
     });
-    this.logger.log(`image-repair(${trigger}): faltaban ${missingBefore}, reparadas ${out.repaired}, sin resolver ${out.unresolved}, rechazadas ${out.rejected}, tope ${out.capped}.`);
+    this.logger.log(`image-repair(${trigger}): faltaban ${missingBefore}, reparadas ${out.repaired}, sin resolver ${out.unresolved}, rechazadas ${out.rejected}, sets caídos ${failedSets}, tope ${out.capped}.`);
+    if (upstreamAll) return { skipped: 'upstream' };
     return out;
   }
 
@@ -213,6 +239,8 @@ export class CatalogImageRepairService {
     const isTcgcsv = (c: { externalId: string }) => c.externalId.startsWith('tcgcsv:');
     // Fuente 1 (sin prefijo): pokemontcg.io, UNA llamada paginada por set (≤ 250 cartas por página).
     const ptcg = new Map<string, { small: string; large: string | null }>();
+    let products: Map<number, string | null> | null = null;
+    try {
     const wanted = new Set(cards.filter((c) => !isTcgcsv(c)).map((c) => c.externalId));
     if (wanted.size > 0 && SET_ID_RE.test(set.externalId) && !set.externalId.startsWith('tcgcsv:')) {
       for (let page = 1; page <= MAX_PAGES_PER_SET; page++) {
@@ -225,11 +253,13 @@ export class CatalogImageRepairService {
       }
     }
     // Fuente 2 (TCGCSV): productos del grupo de cartas; solo si hace falta (carta `tcgcsv:` o sin imagen en pokemontcg.io).
-    let products: Map<number, string | null> | null = null;
     const needTcgcsv = cards.some((c) => isTcgcsv(c) || !ptcg.has(c.externalId));
     const groupId = set.cardGroupId ?? set.tcgcsvGroupId;
     if (needTcgcsv && groupId != null) {
       products = new Map((await this.tcgcsv.getCardProducts(groupId)).map((p) => [p.productId, p.imageUrl]));
+    }
+    } catch (e) {
+      throw new UpstreamSetError((e as Error).message);
     }
     for (const c of cards) {
       let small: string | null = null;
@@ -263,18 +293,22 @@ export class CatalogImageRepairService {
   }
 
   private async readNoProgress(): Promise<Record<string, number>> {
-    const row = await this.prisma.configSetting.findUnique({ where: { key: NO_PROGRESS_KEY } }).catch(() => null);
-    const v = row?.valueJson;
-    return v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Record<string, number>) } : {};
+    return this.readMap(NO_PROGRESS_KEY) as Promise<Record<string, number>>;
   }
 
-  private async writeNoProgress(map: Record<string, number>): Promise<void> {
-    const clean = Object.fromEntries(Object.entries(map).filter(([, t]) => t > 0));
-    await this.prisma.configSetting.upsert({
-      where: { key: NO_PROGRESS_KEY },
-      create: { key: NO_PROGRESS_KEY, valueJson: clean },
-      update: { valueJson: clean },
-    });
+  private async readMap(key: string): Promise<Record<string, unknown>> {
+    const row = await this.prisma.configSetting.findUnique({ where: { key } }).catch(() => null);
+    const v = row?.valueJson;
+    return v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Record<string, unknown>) } : {};
+  }
+
+  private async writeMap(key: string, map: Record<string, unknown>, keep: (v: never) => boolean = () => true): Promise<void> {
+    await this.writeJson(key, Object.fromEntries(Object.entries(map).filter(([, v]) => keep(v as never))));
+  }
+
+  /** ÚNICO método que escribe `ConfigSetting` aquí (claves de bookkeeping; ninguna mueve un precio). */
+  private async writeJson(key: string, value: unknown): Promise<void> {
+    await this.prisma.configSetting.upsert({ where: { key }, create: { key, valueJson: value as never }, update: { valueJson: value as never } });
   }
 
   /** `sync-status.imageRepair` (aditivo): `null` si nunca corrió. Solo lectura local; sin secretos ni PII. */

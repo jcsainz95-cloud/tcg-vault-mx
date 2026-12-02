@@ -1,3 +1,5 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import { CatalogSyncService } from '../src/modules/catalog/catalog-sync.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { PokemonTcgIoClient } from '../src/modules/catalog/pokemontcg-io.client';
@@ -43,6 +45,47 @@ describe('CatalogSyncService.upsertCards — no-degradación de imágenes (§IMA
     const call = await sync({ small: 'https://images.pokemontcg.io/sv8/1.png', large: 'https://images.pokemontcg.io/sv8/1_hires.png' });
     expect(call.update).toMatchObject({ imageSmallUrl: 'https://images.pokemontcg.io/sv8/1.png', imageLargeUrl: 'https://images.pokemontcg.io/sv8/1_hires.png' });
     expect(call.create).toMatchObject({ imageSmallUrl: 'https://images.pokemontcg.io/sv8/1.png' });
+  });
+
+  // IR-1: misma allowlist que el job (https + *.pokemontcg.io); si no pasa, la clave NO viaja (no-degradación) y queda registro.
+  it.each([
+    ['javascript:', 'javascript:alert(1)'],
+    ['http:', 'http://images.pokemontcg.io/sv8/1.png'],
+    ['host ajeno', 'https://evil.example.com/1.png'],
+    ['host que solo termina igual', 'https://evilpokemontcg.io/1.png'],
+    ['con credenciales', 'https://u:p@images.pokemontcg.io/1.png'],
+  ])('IR-1: imagen con %s ⇒ NO se escribe en update ni en create', async (_n, bad) => {
+    const call = await sync({ small: bad, large: bad });
+    expect(call.update).not.toHaveProperty('imageSmallUrl');
+    expect(call.update).not.toHaveProperty('imageLargeUrl');
+    expect(call.create).not.toHaveProperty('imageSmallUrl');
+    expect(call.create).not.toHaveProperty('imageLargeUrl');
+  });
+
+  it('IR-1: small válida y large ajena ⇒ solo se escribe la válida', async () => {
+    const call = await sync({ small: 'https://images.pokemontcg.io/sv8/1.png', large: 'https://evil.example.com/x.png' });
+    expect(call.update).toMatchObject({ imageSmallUrl: 'https://images.pokemontcg.io/sv8/1.png' });
+    expect(call.update).not.toHaveProperty('imageLargeUrl');
+  });
+});
+
+describe('contrato §IMAGENES-REPARA (M-1): ninguna escritura de Card pone imágenes en null', () => {
+  it('en src/ (sin specs) `imageSmallUrl|imageLargeUrl: null|\'\'` solo aparece en cláusulas where de image-repair', () => {
+    const hits: string[] = [];
+    const walk = (d: string) => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const f = path.join(d, e.name);
+        if (e.isDirectory()) walk(f);
+        else if (f.endsWith('.ts') && !f.endsWith('.spec.ts')) {
+          fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => {
+            if (/image(Small|Large)Url['"]?\s*:\s*(null|''|"")\s*[,}]/.test(l) && !/^\s*(\*|\/\/)/.test(l) || /SET\s+"image(Small|Large)Url"\s*=\s*(NULL|'')/i.test(l)) hits.push(`${path.relative(process.cwd(), f)}:${i + 1}:${l.trim()}`);
+          });
+        }
+      }
+    };
+    walk(path.join(__dirname, '..', 'src'));
+    const bad = hits.filter((h) => !(h.includes('catalog-image-repair.service.ts') && /(missingWhere|where:)/.test(h)));
+    expect(bad).toEqual([]);
   });
 });
 
