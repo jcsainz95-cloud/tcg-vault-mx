@@ -19,11 +19,17 @@ function mount(m: Partial<MeasurementContextValue> = {}) {
   );
 }
 
+// El aviso depende del reloj: se fija DENTRO de la vigencia (solo `Date`, para no tocar los temporizadores de user-event).
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-20T18:00:00-06:00'));
   pathname = '/';
   window.localStorage.clear();
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe('SiteNotice (aviso emergente 2026-11-17)', () => {
   it('texto literal aprobado y diálogo accesible (nombre, descripción, aria-modal)', async () => {
@@ -100,6 +106,13 @@ describe('SiteNotice (aviso emergente 2026-11-17)', () => {
 
   it.each(['/checkout', '/checkout/pago', '/compra'])('no sale en el pago (%s)', async (p) => {
     pathname = p;
+    mount();
+    await act(async () => {});
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('el 2026-12-02 (CDMX) el aviso NO sale', async () => {
+    vi.setSystemTime(new Date('2026-12-02T10:00:00-06:00'));
     mount();
     await act(async () => {});
     expect(screen.queryByRole('dialog')).toBeNull();
