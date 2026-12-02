@@ -42,19 +42,25 @@ export function productGroupJsonLd(args: {
     ...base,
     hasVariant: versions.map((v) => {
       const text = versionVisibleText(v, t);
+      const hasPrice = typeof v.fromPriceCents === 'number' && v.fromPriceCents > 0;
       return {
         '@type': 'Product',
         name: `${name} · ${text}`,
         sku: `${cardId}.${v.optionKey}`,
         additionalProperty: { '@type': 'PropertyValue', name: t('versionDetail.jsonLdProperty'), value: text },
-        offers: {
-          '@type': 'Offer',
-          priceCurrency: 'MXN',
-          price: jsonLdPrice(v.fromPriceCents),
-          availability: 'https://schema.org/InStock',
-          url: `${canonical}?version=${encodeURIComponent(v.optionKey)}`,
-          ...offerExtras,
-        },
+        // Sin precio vigente (nulo/0) la variante va sin `offers`: nunca un `Offer` sin `price` ni `price` 0.
+        ...(hasPrice
+          ? {
+              offers: {
+                '@type': 'Offer',
+                priceCurrency: 'MXN',
+                price: jsonLdPrice(v.fromPriceCents),
+                availability: 'https://schema.org/InStock',
+                url: `${canonical}?version=${encodeURIComponent(v.optionKey)}`,
+                ...offerExtras,
+              },
+            }
+          : {}),
       };
     }),
   };

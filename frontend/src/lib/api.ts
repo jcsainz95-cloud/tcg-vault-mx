@@ -7366,6 +7366,15 @@ export async function getSyncStatus(): Promise<CatalogSyncStatusResponse> {
     summary: null,
     // §PRECIO-SIN-ENLACE / §AUTO-ENLACE: ejemplo con groupUsed/reason (ver `lib/mock/link-repair.ts`).
     unlinkedPrice: mockUnlinkedPrice,
+    imageRepair: {
+      lastRunAt: '2026-12-02T06:00:00Z',
+      imagesMissing: 12,
+      imagesRepaired: 30,
+      unresolved: 12,
+      rejected: 0,
+      capped: false,
+      sets: [{ setId: '3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b', name: 'Temporal Forces', missing: 9 }],
+    },
   });
 }
 

@@ -86,18 +86,18 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 
 ## 6. Criterios de aceptación vigentes (resumen por área)
 Lista completa: `docs/archive/PROJECT.md`.
-1. **Tienda**: catálogo con filtros/facetas, ficha con precio con IVA dentro, sellado y accesorios; portada < 1 s.
-2. **Checkout**: invitado y con cuenta; destino bóveda/domicilio; desglose de importe; Stripe real; correo de confirmación.
-3. **Bóveda/portafolio**: cartas en custodia con acabado, pestaña Sellado, valuación a mercado y gráfica 5d…Máx.
-4. **Retiro/envío**: solicitud, cobro de envío, guía Skydropx, rastreo y correos de estado. **§ENV3**: solo con CP; Skydropx caído ⇒ tabla; cotización caducada ⇒ 409; ≥ MX$4,000 o código gratis ⇒ 0.
-5. **Buylist**: cotizador público con mercado y oferta; ciclo completo hasta SPEI y publicación; KYC con INE.
-6. **Back-office M1–M11**: inventario, precios, ventas/reembolsos, pedidos, buylist, usuarios, finanzas/P&L, analítica, configuración.
-7. **Cuentas**: verificación de correo, recuperación de contraseña, Google, cuenta con solo el correo («termina tu cuenta»).
+1. **Tienda**: catálogo con filtros, ficha con precio con IVA dentro, sellado y accesorios.
+2. **Checkout**: invitado y con cuenta; destino bóveda/domicilio; desglose; Stripe real; correo.
+3. **Bóveda/portafolio**: cartas en custodia, pestaña Sellado, valuación y gráfica.
+4. **Retiro/envío**: solicitud, cobro de envío, guía Skydropx, rastreo y correos. **§ENV3**: solo con CP; cotización caducada ⇒ 409; ≥ MX$4,000 o código gratis ⇒ 0.
+5. **Buylist**: cotizador público; ciclo completo hasta SPEI y publicación; KYC con INE.
+6. **Back-office M1–M11**: inventario, precios, ventas, pedidos, buylist, usuarios, finanzas, analítica, configuración.
+7. **Cuentas**: verificación de correo, recuperación, Google, cuenta con solo el correo.
 8. **Seguridad**: sin críticos/altos abiertos; dinero idempotente y sin carreras; authz por rol sin IDOR.
-9. **§PERSONA**: botón solo con `preparedAt` y sin guía, con confirmación; 2 pulsaciones ⇒ 1 entrega y 1 correo; fuera de sondeo, «Salida de hoy» y guías por cancelar; P&L sin «costo faltante».
-
-10. **§ORIGEN-VISITA** (HECHOS 2026-11-26; `API_CONTRACT_ORIGEN.md`): origen del pedido sin cookies; ≥ 90 % con origen (con N); nunca rompe la compra.
-11. **§AUTO-ENLACE** (HECHOS 2026-11-27; `API_CONTRACT_AUTOENLACE.md`; gates qa + seg.): cada día el sistema liga y precia solo una tanda de cartas sin precio (primero las a la venta); lo irresoluble sale en UNA lista de excepciones. B2 liga solo por nombre IGUAL. Pendiente del dueño: 1.ª edición vs Unlimited (WotC).
+9. **§PERSONA**: botón solo con `preparedAt` y sin guía; 2 pulsaciones ⇒ 1 entrega y 1 correo; P&L sin «costo faltante».
+10. **§ORIGEN-VISITA** (HECHOS 2026-11-26; `API_CONTRACT_ORIGEN.md`): origen del pedido sin cookies; ≥ 90 % con origen (con N).
+11. **§AUTO-ENLACE** (HECHOS 2026-11-27; `API_CONTRACT_AUTOENLACE.md`; gates qa + seg.): cada día el sistema liga y precia solo una tanda de cartas sin precio (primero las a la venta); lo irresoluble sale en UNA lista de excepciones; liga solo por nombre IGUAL. Pendiente: 1.ª edición vs Unlimited (WotC).
+12. **§SEO-AGOTADA** (HECHOS 2026-12-02; 951/MKT-3 (a)): agotada ⇒ indexable, «Agotado» visible, `Product` sin `offers`; ninguna `Offer` sin `price` (variante `hasVariant` sin precio ⇒ sin `offers`). Medible: agotada 0 `offers`; en stock `price`>0; N fichas, 0 `Offer` sin `price`.
 
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con los flujos críticos (compra, bóveda, retiro, buylist, reembolso) recorridos de punta a punta en producción.

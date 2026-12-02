@@ -358,6 +358,10 @@ describe('DYN.5.3/.4 — `dial_change` desde las puertas de los diales', () => {
 describe('Puertas de `ConfigSetting`: todas avisan o escriben solo claves que no mueven el precio', () => {
   /** Lista CERRADA: ficheros que escriben `ConfigSetting` sin avisar, con las claves que escriben (ninguna mueve el precio). */
   const SIN_AVISO: Record<string, { keys: string[]; why: string }> = {
+    'modules/catalog/catalog-image-repair.service.ts': {
+      keys: ['image_repair_no_progress', 'image_repair_cursor', 'image_repair_last_manual'],
+      why: '§IMAGENES-REPARA: memoria de sets sin avance, cursor por set y marca de la última corrida manual (reparación de imágenes); no mueve ningún precio.',
+    },
     'modules/catalog/finish-sweep.service.ts': {
       keys: ['finish_sweep_cursor'],
       why: '§ACABADO-CORRIGE: marcador del recorrido del barrido de acabados (último Card.id evaluado); no mueve ningún precio.',

@@ -795,6 +795,8 @@
     }
   },
   "masterSet": {
+    "noImage": "Sin imagen",
+    "noImageCell": "{name}, número {number}: la carta no tiene imagen todavía",
     "searchSet": "Buscar set",
     "searchSetPlaceholder": "Nombre del set",
     "sortLabel": "Ordenar por",
@@ -4610,6 +4612,22 @@
           "today": "hoy {time}",
           "retry": " · reintento {attempt} de {max}",
           "none": "Sin registro de una actualización del catálogo todavía."
+        },
+        "imageRepair": {
+          "title": "Imágenes de cartas",
+          "summary": "{repaired} reparadas en la última corrida; {missing} cartas siguen sin imagen.",
+          "lastRun": "Última revisión: {when}",
+          "setsLead": "Sets con más faltantes:",
+          "setRow": "{name}: {missing}",
+          "capped": "La corrida llegó a su tope; el resto se repara mañana.",
+          "run": "Reparar imágenes ahora",
+          "running": "Reparando…",
+          "done": "Reparación terminada.",
+          "skippedDisabled": "La reparación automática de imágenes está apagada.",
+          "skippedRunning": "Ya hay una reparación en curso.",
+          "skippedUpstream": "La fuente de imágenes no respondió; no se reparó nada. Intenta más tarde.",
+          "wait": "Espera {minutes} min antes de volver a reparar.",
+          "error": "No se pudo reparar las imágenes."
         },
         "finishSweep": {
           "title": "Acabados corregidos solos",

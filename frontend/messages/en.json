@@ -795,6 +795,8 @@
     }
   },
   "masterSet": {
+    "noImage": "No image",
+    "noImageCell": "{name}, number {number}: the card has no image yet",
     "searchSet": "Search set",
     "searchSetPlaceholder": "Set name",
     "sortLabel": "Sort by",
@@ -4610,6 +4612,22 @@
           "today": "today {time}",
           "retry": " · retry {attempt} of {max}",
           "none": "No catalog update on record yet."
+        },
+        "imageRepair": {
+          "title": "Card images",
+          "summary": "{repaired} repaired in the last run; {missing} cards still have no image.",
+          "lastRun": "Last check: {when}",
+          "setsLead": "Sets with the most missing:",
+          "setRow": "{name}: {missing}",
+          "capped": "The run hit its cap; the rest is repaired tomorrow.",
+          "run": "Repair images now",
+          "running": "Repairing…",
+          "done": "Repair finished.",
+          "skippedDisabled": "Automatic image repair is turned off.",
+          "skippedRunning": "A repair is already running.",
+          "skippedUpstream": "The image source did not respond; nothing was repaired. Try again later.",
+          "wait": "Wait {minutes} min before repairing again.",
+          "error": "Could not repair the images."
         },
         "finishSweep": {
           "title": "Finishes fixed automatically",

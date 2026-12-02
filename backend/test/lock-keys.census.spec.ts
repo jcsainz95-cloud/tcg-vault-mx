@@ -15,6 +15,7 @@ import { RESERVATION_GATE_NAMESPACE } from '../src/modules/orders/reservation';
 import { VAULT_GATE_NAMESPACE } from '../src/modules/vault/vault-placement.rules';
 import { LINK_REPAIR_GATE_NAMESPACE } from '../src/modules/catalog/card-link-repair.service';
 import { FINISH_SWEEP_LOCK_NAMESPACE } from '../src/modules/catalog/finish-sweep.service';
+import { IMAGE_REPAIR_LOCK_NAMESPACE } from '../src/modules/catalog/catalog-image-repair.service';
 import { CARD_LINK_LOCK_NAMESPACE } from '../src/modules/catalog/card-product-resolver.service';
 import { COST_FLOOR_NAMESPACE } from '../src/modules/pricing/cost-floor.service';
 import { ALTA_LIGA_NAMESPACE, IDS_ATTACH_NAMESPACE } from '../src/modules/inventory/inventory-versions.service';
@@ -116,6 +117,7 @@ describe('censo de namespaces de candado consultivo de dos claves', () => {
     IDS_ATTACH_NAMESPACE,
     LINK_REPAIR_GATE_NAMESPACE,
     FINISH_SWEEP_LOCK_NAMESPACE, // §ACABADO-CORRIGE: single-flight del barrido diario de acabados
+    IMAGE_REPAIR_LOCK_NAMESPACE, // §IMAGENES-REPARA: single-flight de la reparación diaria de imágenes
     CARD_LINK_LOCK_NAMESPACE, // §AUTO-ENLACE §9.4/9.8: serializa «ligar esta carta» entre el job y las confirmaciones
     COST_FLOOR_NAMESPACE, // §PISO-COSTO F1: candado por SKU (`hashtext(skuKey)`): exclusivo en la transición, compartido en la reserva del checkout
     ALTA_LIGA_NAMESPACE, // §ALTA-LIGA-2: serializa el alta manual por (carta, tipo, etiqueta)
