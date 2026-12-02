@@ -2649,31 +2649,41 @@ export class InventoryService {
     // condiciona ADEMÁS al `listPriceCents` leído (dos re-precios simultáneos ⇒ uno pierde con `409`, en vez
     // de dos filas con el mismo «antes»). Los caminos de lote (`bulk-publish`, `publish-all`, reevaluación)
     // no cambian: ni tx propia, ni precio en el CAS, ni esta bitácora (no son la captura del criterio 255).
-    const db = audited?.tx ?? this.prisma;
-    // ⭐ §PISO-COSTO F1 (A1): el SKU se evalúa ANTES de dejar la pieza `listed` (el `PATCH` publicante ya lo hizo fuera de su tx).
-    if (!audited) await this.listingPrices?.evaluateCostFloorFor([item]);
-    const claimed = await db.inventoryItem.updateMany({
-      where: {
-        id: item.id,
-        ownerType: 'platform',
-        // 💰 v1.80.8.8 (`M1-SFP` punto 1, SFP-10): el `PATCH` auditado condiciona el `status` LEÍDO exacto, no el
-        // conjunto. Con el conjunto, un lote que publica `in_stock → listed` sin tocar el precio entre la lectura y
-        // este CAS dejaba una fila `before.status:'in_stock'` falsa (lo sustituido era `listed`) ⇒ ahora `count 0` y
-        // la relectura de abajo da `409 CONFLICT`. Los lotes (sin `audited`) siguen con el conjunto.
-        ...(audited
-          ? { status: audited.read.status, listPriceCents: audited.read.listPriceCents }
-          : { status: { in: [...PUBLISHABLE_ORIGIN_STATUSES] } }),
-      },
-      data: {
-        ...fields,
-        status: 'listed',
-        ...(lineListPriceCents != null ? { listPriceCents: lineListPriceCents } : {}),
-        // v1.113⟨portada⟩ (M-93, API_CONTRACT §DYN.1, criterio 923): «publicada por primera vez». `claimListed` es su ÚNICO
-        // escritor y SOLO la fija si la pieza LEÍDA no la tenía: volver a publicar una retirada NO la mueve (no vuelve a ser
-        // «recién llegada»). Va en ESTE MISMO `UPDATE` condicionado (una sola escritura, todo o nada con el CAS).
-        ...(item.firstListedAt === null ? { firstListedAt: new Date() } : {}),
-      },
-    });
+    // ⭐ §PISO-COSTO M8 (A1, contrato §2): el SKU se evalúa EN LÍNEA dentro de la MISMA transacción que deja la pieza `listed`, bajo el candado
+    // `xact` del SKU (se suelta al commit). `on` falla cerrado (error ⇒ rollback, 503 reintentable, la pieza NO queda `listed`); `off`/`shadow` solo loguean.
+    const casUpdate = async (db: Prisma.TransactionClient | PrismaService) => {
+      return db.inventoryItem.updateMany({
+        where: {
+          id: item.id,
+          ownerType: 'platform',
+          // 💰 v1.80.8.8 (`M1-SFP` punto 1, SFP-10): el `PATCH` auditado condiciona el `status` LEÍDO exacto, no el
+          // conjunto. Con el conjunto, un lote que publica `in_stock → listed` sin tocar el precio entre la lectura y
+          // este CAS dejaba una fila `before.status:'in_stock'` falsa (lo sustituido era `listed`) ⇒ ahora `count 0` y
+          // la relectura de abajo da `409 CONFLICT`. Los lotes (sin `audited`) siguen con el conjunto.
+          ...(audited
+            ? { status: audited.read.status, listPriceCents: audited.read.listPriceCents }
+            : { status: { in: [...PUBLISHABLE_ORIGIN_STATUSES] } }),
+        },
+        data: {
+          ...fields,
+          status: 'listed',
+          ...(lineListPriceCents != null ? { listPriceCents: lineListPriceCents } : {}),
+          // v1.113⟨portada⟩ (M-93, API_CONTRACT §DYN.1, criterio 923): «publicada por primera vez». `claimListed` es su ÚNICO
+          // escritor y SOLO la fija si la pieza LEÍDA no la tenía: volver a publicar una retirada NO la mueve (no vuelve a ser
+          // «recién llegada»). Va en ESTE MISMO `UPDATE` condicionado (una sola escritura, todo o nada con el CAS).
+          ...(item.firstListedAt === null ? { firstListedAt: new Date() } : {}),
+        },
+      });
+    };
+    const claimed = audited
+      ? await (async () => {
+          await this.listingPrices?.evaluateCostFloorFor([item], audited.tx);
+          return casUpdate(audited.tx);
+        })()
+      : await this.prisma.$transaction(async (tx) => {
+          await this.listingPrices?.evaluateCostFloorFor([item], tx);
+          return casUpdate(tx);
+        }, VAULT_VERB_TX_OPTIONS);
     // 💰 §DYN.5.3 `publish`: tras el commit de la publicación. Sin `audited` el `UPDATE` ya se confirmó (no hay tx abierta);
     // con `audited` lo encola su llamante (`updateItem`) DESPUÉS de su transacción.
     if (claimed.count === 1 && !audited) void this.listingPrices?.enqueue('publish', [item.id]);
@@ -3462,7 +3472,6 @@ export class InventoryService {
     // ⭐ v1.80.8.7 (`M1-SFP` punto 1): el CAS y su bitácora `inventory.item_updated` van en UNA `$transaction`
     // (si la fila de bitácora falla, no se publica); el precio leído entra al CAS (cambió ⇒ `409 CONFLICT`).
     // `resolvePublishSalePrice` sigue ANTES y fuera de ella, sin cambio.
-    await this.listingPrices?.evaluateCostFloorFor([resulting]);
     await this.prisma.$transaction(
       (tx) =>
         this.claimListed(resulting, patch.listPriceCents, fields, {

@@ -70,6 +70,8 @@ function piece(o: P) {
 function build(rows: ReturnType<typeof piece>[]) {
   const queries: Record<string, unknown>[] = [];
   const prisma: any = {
+    // §PISO-COSTO M8: `claimListed` publica dentro de una `$transaction`.
+    $transaction: async (fn: (tx: unknown) => unknown) => fn(prisma),
     inventoryItem: {
       findMany: jest.fn(async ({ where }: any) => {
         queries.push(where);

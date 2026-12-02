@@ -331,14 +331,18 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
    * ⭐ PC-36: FALLA CERRADA en `on` — si la evaluación lanza error, esta llamada lanza `503 BUSY_TRY_AGAIN` (reintentable) y quien publica NO deja la pieza
    * `listed` (la evaluación va ANTES de la escritura condicionada: 0 filas a mercado). En `off`/`shadow` el error solo se loguea y se publica (= hoy).
    */
-  async evaluateCostFloorFor(items: readonly SaleItem[]): Promise<void> {
+  async evaluateCostFloorFor(items: readonly SaleItem[], tx?: Prisma.TransactionClient): Promise<void> {
     if (!this.costFloor) return;
     let mode: CostFloorMode | null = null;
+    // ⭐ M8: con `tx` la evaluación corre en la MISMA transacción que deja la pieza `listed` (candado `xact` del SKU hasta su commit). Un SAVEPOINT
+    // acota el fallo: en `off`/`shadow` un error SQL no deja abortada la transacción de quien publica; en `on` se relanza ⇒ rollback completo.
+    let savepoint = false;
     try {
-      const cfg = await this.costFloor.config();
+      const cfg = await this.costFloor.config(tx);
       mode = cfg.mode;
       if (cfg.mode === 'off') return;
-      const dials = await this.settings.getIvaDials();
+      if (tx) { await tx.$executeRaw`SAVEPOINT cost_floor_eval`; savepoint = true; }
+      const dials = await this.settings.getIvaDials(tx);
       const raw = await liveSalesFor(this.decider, items, dials, { ...(await this.decider.loadBatch([...items])), costFloor: COST_FLOOR_OFF });
       const markets = new Map<string, number | null>();
       for (const item of items) {
@@ -349,9 +353,11 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
         const prev = markets.get(key);
         markets.set(key, pm == null ? (prev ?? null) : prev == null ? pm : Math.min(prev, pm));
       }
-      await this.costFloor.evaluateSkus(markets, cfg);
-      await this.costFloor.evaluatePieces(ownerEntriesOf(items, raw), items.filter((c) => c.status !== 'reserved').map((c) => c.id), cfg);
+      await this.costFloor.evaluateSkus(markets, cfg, new Date(), tx);
+      await this.costFloor.evaluatePieces(ownerEntriesOf(items, raw), items.filter((c) => c.status !== 'reserved').map((c) => c.id), cfg, new Date(), tx);
+      if (savepoint && tx) await tx.$executeRaw`RELEASE SAVEPOINT cost_floor_eval`;
     } catch (e) {
+      if (savepoint && tx) await tx.$executeRaw`ROLLBACK TO SAVEPOINT cost_floor_eval`.catch(() => undefined);
       this.logger.error(`cost-floor: evaluación en línea falló (modo ${mode ?? 'desconocido'}): ${(e as Error).message}`);
       if (mode === 'on') throw BusinessException.retriable('BUSY_TRY_AGAIN', 'The cost floor could not be evaluated; try again');
     }
