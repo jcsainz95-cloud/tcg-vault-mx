@@ -34,7 +34,7 @@ bad() { FALLOS=$((FALLOS+1));  printf '\033[1;31m  ✗ %s\033[0m\n' "$*"; }
 copia() {
   local d; d="$(mktemp -d "$BASE/fe-XXXXXX")"
   ( cd "$ROOT_DIR/frontend" && tar --exclude=./node_modules --exclude='./.next*' --exclude=./playwright-report --exclude=./test-results -cf - . ) | tar -xf - -C "$d"
-  [ -d "$ROOT_DIR/frontend/node_modules" ] && ln -s "$ROOT_DIR/frontend/node_modules" "$d/node_modules"
+  [ -d "$ROOT_DIR/frontend/node_modules" ] && ln -sn "$ROOT_DIR/frontend/node_modules" "$d/node_modules"
   echo "$d"
 }
 script_set() { # <dir> <nombre> <valor|__borrar__>

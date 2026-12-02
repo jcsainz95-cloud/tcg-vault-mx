@@ -20,6 +20,11 @@
   ~30 candados en `scripts/check-*.sh`, cada uno con su canario. `doc-size` excluye `docs/archive/`.
 - **Chromium en CI** (CI-APT-LOCK, 2026-11-06): los 5 pasos que lo instalan llaman a `scripts/ci-install-chromium.sh`
   (espera el candado de apt del runner, `DPkg::Lock::Timeout` 300 s, backoff 30/60 s); candado `check-chromium-install.sh`.
+- **Worktrees de agentes** (2026-12-02): enlazar dependencias SOLO con `scripts/link-worktree-deps.sh <wt>` (relativo, `ln -sfn`,
+  idempotente; `--check` ⇒ rc 1 si hay `<app>/node_modules/node_modules`). El enlace absoluto anidado lo crea un `ln -s` a mano
+  repetido sobre un enlace a directorio (reproducido); ningún script/Dockerfile/CI/postinstall lo crea; `npm ci` limpio: 0.
+- **Dependencias** (SC-5, 2026-12-02): next/eslint-config-next 15.5.29; `qs` override `~6.16.2`. `npm audit --omit=dev`: front
+  1→0, back 4→2. Queda `@nestjs/core` ≤11.1.17 (GHSA-36xv-jgw5-4q75): solo se arregla en 11.1.18+, mayor (hoy 10.4.22) ⇒ arquitecto.
 
 ## Seguridad — hallazgos ABIERTOS (seguridad-lead) — GATE `4d0d0fb2..a567cd16` (§ACABADO-CORRIGE 16acdaf3, §DECKS-NOMBRE 51137c7d, §ENVIOS-ARCHIVO b12d6a98; contrato 1a9ec93b): APROBADO (0 crít/alt/media; 3 BAJAS)
 RE-GATE `a567cd16..6328d53f` (2026-12-01): APROBADO, 0 superficie nueva. Leído el diff: barrido solo sube normal→único acabado (`card-link-repair.service.ts:644-649`, reduce escritura; cierra I-1); candidatas más estrechas (platform/in_stock|listed); `alert`/`labelSource`→`all` solo cambia el filtro de vista, mismo guard; 2 diales en `PUT /admin/settings` bajo `@Roles(vault_operator,super_admin)`+`@MoneyOut` de clase, validador booleano estricto (`settings.constants.ts:1518-1519`), no son del vigilado (no owner-only, correcto); `auditEvents?` solo se pinta como texto React (sin HTML), backend no lo envía. FS-1..FS-3 sin cambio (BAJAS). Estático; no se re-corrieron pruebas (NO MEDIDO).
