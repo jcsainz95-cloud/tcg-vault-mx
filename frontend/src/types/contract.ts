@@ -6654,6 +6654,8 @@ export interface CatalogSyncStatusResponse {
   unlinkedPrice?: UnlinkedPriceReport;
   /** §ACABADO-CORRIGE.6 (aditivo): último barrido de acabados. Ausente = servidor anterior. */
   finishSweep?: FinishSweepReport | null;
+  /** §IMAGENES-REPARA (aditivo): última reparación de imágenes. `null`/ausente = nunca corrió. */
+  imageRepair?: ImageRepairStatus | null;
   /** §AUTO-ENLACE §8c: resumen del job diario (idéntico a `link-exceptions.summary`). `summary` es del barrido. */
   autoLink?: Record<string, unknown> | null;
 }
@@ -9721,4 +9723,15 @@ export interface FinishSweepReport {
   corrected: number;
   excluded: { reason: string; count: number }[];
   examples?: { itemId: string; folio?: string | null; cardName: string; from: string; to: string; outcome: string }[];
+}
+
+/** §IMAGENES-REPARA — `sync-status.imageRepair`. */
+export interface ImageRepairStatus {
+  lastRunAt: string;
+  imagesMissing: number;
+  imagesRepaired: number;
+  unresolved: number;
+  rejected: number;
+  capped: boolean;
+  sets: { setId: string; name: string; missing: number }[];
 }

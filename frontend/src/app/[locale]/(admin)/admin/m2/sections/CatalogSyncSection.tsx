@@ -35,6 +35,7 @@ import {
 import { SyncProgress } from './shared';
 import { UnlinkedPriceNotice } from './UnlinkedPriceNotice';
 import { FinishSweepNotice } from './FinishSweepNotice';
+import { ImageRepairNotice } from './ImageRepairNotice';
 import { AutoLinkSummary } from './AutoLinkSummary';
 import { FinishReviewSection } from './FinishReviewSection';
 import { LINK_REPAIR_KEY } from './useCatalogSync';
@@ -888,6 +889,7 @@ export function CatalogSyncSection({ catalog }: { catalog: CatalogSync }) {
       <AutoStatusLine status={syncStatus.data} />
       <UnlinkedPriceNotice report={syncStatus.data?.unlinkedPrice} />
       <FinishSweepNotice report={syncStatus.data?.finishSweep} />
+      <ImageRepairNotice report={syncStatus.data?.imageRepair} />
       <FinishReviewSection />
       <p className="text-sm text-muted">{t('section.repairLead')}</p>
       {/* pokemontcg.io caído ⇒ el servidor responde SOLO los sets locales con `degraded:true`. Una lista

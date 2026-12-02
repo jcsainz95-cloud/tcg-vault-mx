@@ -836,13 +836,25 @@ function TileHeader({
     ? (cell.countsByFinish ?? []).find((c) => c.finish === finish)?.count ?? 0
     : 0;
   const hasCount = !!showFinishCount && finishCount > 0;
-  const art = (
+  const art = cell.imageSmallUrl ? (
     <CardImage
       src={upgradeTcgplayerThumb(cell.imageSmallUrl)}
       alt={`${cell.name} · ${finishLabel}`}
       eager={eager}
       className={`${dashed ? 'border border-dashed border-border-strong' : ''} ${dimmed ? 'opacity-40' : ''}`}
     />
+  ) : (
+    // §IMAGENES-REPARA: sin imagen ⇒ recuadro con nombre y número, no una teja en blanco.
+    <span
+      role="img"
+      aria-label={t('noImageCell', { name: cell.name, number: cell.number })}
+      data-testid="card-no-image"
+      className={`flex aspect-[5/7] w-full flex-col items-center justify-center gap-1 border border-dashed border-border-strong bg-surface-2 p-1 text-center ${dimmed ? 'opacity-40' : ''}`}
+    >
+      <span className="line-clamp-3 text-[11px] font-semibold leading-tight text-text">{cell.name}</span>
+      <span className="font-mono text-[11px] text-muted">{cell.number}</span>
+      <span className="text-[10px] uppercase tracking-wide text-muted">{t('noImage')}</span>
+    </span>
   );
   return (
     <>
