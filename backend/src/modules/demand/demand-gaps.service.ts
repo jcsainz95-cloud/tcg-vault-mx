@@ -4,7 +4,7 @@
  *
  * ⛔ Sin datos personales: la respuesta se construye con una LISTA BLANCA de claves (`toRow`); jamás userId, correo, IP ni hash.
  * ⛔ Módulo no financiero: no escribe nada (solo lee wishlist, búsquedas, catálogo y precios por sus seams).
- * El umbral de búsquedas es la MISMA función pura de c6 (`qualifyingCounts`).
+ * §DEMANDA-UMBRAL: el panel lista TODO con >= 1 persona; `lowSignal` marca lo que no alcanza el umbral propio (`demandCounts`, demand.constants).
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { Finish, Prisma } from '@prisma/client';
@@ -12,7 +12,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { CatalogService } from '../catalog/catalog.service';
 import { WishlistDemandService, WishlistDemandRowDTO } from '../wishlist/wishlist-demand.service';
-import { MarketingSearchMissService, qualifyingCounts } from '../marketing/marketing-search-miss.service';
+import { MarketingSearchMissService } from '../marketing/marketing-search-miss.service';
 import { parseEnumFilter } from '../../common/enum-filter';
 import { BusinessException } from '../../common/business.exception';
 import { toMexicoCityDateKey } from '../../common/business-days';
@@ -27,6 +27,8 @@ import {
   DEMAND_SORTS,
   DemandDials,
   DemandSort,
+  demandCounts,
+  isLowSearchSignal,
   readDemandDials,
 } from './demand.constants';
 
@@ -50,6 +52,7 @@ export interface DemandRowDTO {
   score: number;
   marketCents: number | null;
   buylistTodayCents: number | null;
+  lowSignal: boolean;
 }
 export interface DemandGapsResponse {
   generatedAt: string;
@@ -117,7 +120,7 @@ export class DemandGapsService {
     const r = await this.build({ ...parsed, limit: DEMAND_CSV_MAX_ROWS }, now);
     const pesos = (c: number | null) => (c == null ? '' : (c / 100).toFixed(2));
     const lines = [
-      'tipo,card_id,termino,carta,set,acabado,clientes_wishlist,personas_busqueda,dias_busqueda,score,mercado,buylist_hoy',
+      'tipo,card_id,termino,carta,set,acabado,clientes_wishlist,personas_busqueda,dias_busqueda,score,mercado,buylist_hoy,senal_baja',
       ...r.rows.map((row) => {
         const wl = row.signals.find((s) => s.kind === 'wishlist');
         const se = row.signals.find((s) => s.kind === 'search');
@@ -134,6 +137,7 @@ export class DemandGapsService {
           String(row.score),
           pesos(row.marketCents),
           pesos(row.buylistTodayCents),
+          row.lowSignal ? '1' : '0',
         ].join(',');
       }),
     ];
@@ -172,6 +176,7 @@ export class DemandGapsService {
     sources.matchedAt = await this.matchedAt();
     const rows = await this.finish([...acc.values()], dials);
     sortRows(rows, q.sort, q.dir);
+    partitionLowSignal(rows);
     return {
       generatedAt: now.toISOString(),
       windowDays: dials.searchWindowDays,
@@ -226,17 +231,17 @@ export class DemandGapsService {
       const cardId = matchedTo.get(r.termNormalized);
       if (cardId) perCard.push({ key: cardId, day: ymd(r.day), people: r.people });
     }
-    for (const q of qualifyingCounts(perCard)) {
+    for (const q of demandCounts(perCard)) {
       const a = slot(q.key, 'card', q.key, null);
       a.searchPeople = q.people;
       a.searchDays = q.days;
     }
-    // 2) Término sin carta: el MISMO lector de c6 (PII + vocabulario al leer) y umbral; los ya asociados a una carta no repiten fila.
-    const terms = await this.searchMiss.readQualifying(ymd(from), ymd(to));
-    if (terms === null) throw new Error('demand-gaps: lectura de términos falló');
-    for (const t of terms) {
-      if (matchedTo.has(t.term)) continue;
-      const a = slot(`term:${t.term}`, 'term', null, t.term);
+    // 2) Término sin carta: lector sin umbral (PII + vocabulario al leer); los ya asociados a una carta no repiten fila.
+    const termDaily = await this.searchMiss.readAllForDemand(ymd(from), ymd(to));
+    if (termDaily === null) throw new Error('demand-gaps: lectura de términos falló');
+    const loose = termDaily.filter((t) => !matchedTo.has(t.termNormalized)).map((t) => ({ key: t.termNormalized, day: t.day, people: t.people }));
+    for (const t of demandCounts(loose)) {
+      const a = slot(`term:${t.key}`, 'term', null, t.key);
       a.searchPeople = t.people;
       a.searchDays = t.days;
     }
@@ -291,7 +296,19 @@ function toRow(a: Acc, card: { id: string; name: string; imageSmallUrl: string |
     score: Math.round((dials.wWishlist * a.wishlist + dials.wSearch * a.searchPeople) * 100) / 100,
     marketCents: isCard ? a.marketCents : null,
     buylistTodayCents: isCard ? a.buylistTodayCents : null,
+    lowSignal: a.wishlist === 0 && a.searchPeople > 0 && isLowSearchSignal(a.searchPeople, a.searchDays),
   };
+}
+
+/** §DEMANDA-UMBRAL: partición estable previa al corte: `lowSignal:false` primero; en `lowSignal:true`, personas ↓ y luego `key`. Con cualquier sort/dir. */
+export function partitionLowSignal(rows: DemandRowDTO[]): void {
+  const people = (r: DemandRowDTO) => r.signals.find((s) => s.kind === 'search')?.count ?? 0;
+  const order = new Map(rows.map((r, i) => [r.key, i]));
+  rows.sort((a, b) => {
+    if (a.lowSignal !== b.lowSignal) return a.lowSignal ? 1 : -1;
+    if (a.lowSignal) return people(b) - people(a) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+    return (order.get(a.key) as number) - (order.get(b.key) as number);
+  });
 }
 
 /** Orden: `sort` (nulos al final) y, en empate, `marketCents` ↓ (null al final) y `key`. Determinista. */

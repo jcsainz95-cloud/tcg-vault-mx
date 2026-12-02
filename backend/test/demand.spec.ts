@@ -4,6 +4,8 @@
  * regla de `demand-match` (único / exacto / varios / ninguno), y el DTO de `search-miss` con `cardId?` (campo extra ⇒ 204 sin escritura).
  * La conducta contra Postgres vive en `integration/demand-gaps.e2e-spec.ts`.
  */
+import { demandCounts, isLowSearchSignal } from '../src/modules/demand/demand.constants';
+import { partitionLowSignal } from '../src/modules/demand/demand-gaps.service';
 import { qualifyingCounts, qualifyingSearchMisses, MarketingSearchMissService } from '../src/modules/marketing/marketing-search-miss.service';
 import { MarketingSearchMissController } from '../src/modules/marketing/marketing-search-miss.controller';
 import { csvText, sortRows, DemandGapsService, DemandRowDTO } from '../src/modules/demand/demand-gaps.service';
@@ -49,7 +51,7 @@ describe('§DEMANDA · diales', () => {
 
 describe('§DEMANDA · orden', () => {
   const row = (key: string, score: number, marketCents: number | null): DemandRowDTO => ({
-    key, kind: 'card', cardId: key, term: null, cardName: key, setName: 's', finish: null, imageSmallUrl: null, signals: [], score, marketCents, buylistTodayCents: null,
+    key, kind: 'card', cardId: key, term: null, cardName: key, setName: 's', finish: null, imageSmallUrl: null, signals: [], score, marketCents, buylistTodayCents: null, lowSignal: false,
   });
   it('score ↓; empate por mercado ↓ (null al final) y luego key; estable entre corridas', () => {
     const a = [row('b', 5, null), row('c', 5, 100), row('a', 5, 100), row('d', 9, null)];
@@ -218,5 +220,36 @@ describe('§DEMANDA F2 · servicio: verificación del cardId (fakes)', () => {
     expect(t.prisma.card.findUnique.mock.calls.length).toBe(before);
     await t.demand.classify(id(0), UA, now); // el más antiguo fue evictado
     expect(t.prisma.card.findUnique.mock.calls.length).toBe(before + 1);
+  });
+});
+
+describe('§DEMANDA-UMBRAL · demandCounts / lowSignal / partición (puros)', () => {
+  const r = (key: string, ...p: number[]) => p.map((people, i) => ({ key, day: `2026-01-0${i + 1}`, people }));
+  it('(1) 1 persona sale con people=1 y lowSignal; 0 personas no sale', () => {
+    expect(demandCounts(r('c', 1))).toEqual([{ key: 'c', people: 1, days: 0 }]);
+    expect(isLowSearchSignal(1, 0)).toBe(true);
+    expect(demandCounts(r('c', 0))).toEqual([]);
+  });
+  it('(2) 5 personas en 2 días con >=2 ⇒ señal; 5 en 1 día o 4/2 días ⇒ baja', () => {
+    const a = demandCounts(r('c', 3, 2))[0];
+    expect(isLowSearchSignal(a.people, a.days)).toBe(false);
+    const b = demandCounts(r('c', 5))[0];
+    expect(isLowSearchSignal(b.people, b.days)).toBe(true);
+    const c = demandCounts(r('c', 2, 2))[0];
+    expect(isLowSearchSignal(c.people, c.days)).toBe(true);
+  });
+  it('(4) marketing sigue con su umbral: qualifyingCounts descarta 1 persona y 4/2 días', () => {
+    expect(qualifyingCounts(r('c', 1))).toEqual([]);
+    expect(qualifyingCounts(r('c', 2, 2))).toEqual([]);
+  });
+  it('(3) partición: lowSignal:false primero siempre; entre true, personas ↓', () => {
+    const mk = (key: string, lowSignal: boolean, n: number): DemandRowDTO => ({
+      key, kind: 'card', cardId: key, term: null, cardName: key, setName: 's', finish: null, imageSmallUrl: null,
+      signals: [{ kind: 'search', count: n, unit: 'personas', windowDays: 30, days: 0 }], score: n, marketCents: null, buylistTodayCents: null, lowSignal,
+    });
+    const rows = [mk('a', true, 1), mk('b', true, 4), mk('c', false, 9), mk('d', false, 5)];
+    sortRows(rows, 'search', 'asc');
+    partitionLowSignal(rows);
+    expect(rows.map((x) => x.key)).toEqual(['d', 'c', 'b', 'a']);
   });
 });

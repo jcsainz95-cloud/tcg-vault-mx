@@ -244,6 +244,35 @@ export class MarketingSearchMissService {
     }
   }
 
+  /**
+   * §DEMANDA-UMBRAL: filas DIARIAS (término × día × personas) del rango SIN umbral, con el mismo filtro AL LEER que `readQualifying`
+   * (PII, normalización idempotente y vocabulario). `null` ⇒ no se pudo leer. No toca `qualifyingCounts`.
+   */
+  async readAllForDemand(from: string, to: string): Promise<{ termNormalized: string; day: string; people: number }[] | null> {
+    try {
+      if (!(await this.enabled())) return [];
+      if (!this.vocabulary) return [];
+      const rows = await this.prisma.searchNoResultDaily.findMany({
+        where: { day: { gte: new Date(`${from}T00:00:00.000Z`), lte: new Date(`${to}T00:00:00.000Z`) } },
+        select: { termNormalized: true, day: true, people: true },
+      });
+      const allowed = new Map<string, boolean>();
+      const out: { termNormalized: string; day: string; people: number }[] = [];
+      for (const r of rows) {
+        let ok = allowed.get(r.termNormalized);
+        if (ok === undefined) {
+          const t = normalizeSearchTerm(r.termNormalized);
+          ok = t !== null && t === r.termNormalized && (await this.vocabulary.allows(t));
+          allowed.set(r.termNormalized, ok);
+        }
+        if (ok && r.people >= 1) out.push({ termNormalized: r.termNormalized, day: r.day.toISOString().slice(0, 10), people: r.people });
+      }
+      return out;
+    } catch {
+      return null;
+    }
+  }
+
   /** Job `marketing-search-miss-retention` (diario): ver cabecera. Devuelve cuántas filas borró. */
   async purgeExpired(now = new Date()): Promise<number> {
     const today = toMexicoCityDateKey(now);

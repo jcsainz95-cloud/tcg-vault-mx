@@ -121,7 +121,7 @@ describe('F1 — wishlist + búsquedas en UNA fila; carta con stock omitida; nul
     expect(r.finish).toBe('normal'); // el acabado con más clientes
     expect(r).toMatchObject({ kind: 'card', cardId: c.id, term: null, cardName: c.name, setName: w.setName, marketCents: 50000 });
     // lista blanca exacta
-    expect(Object.keys(r).sort()).toEqual(['buylistTodayCents', 'cardId', 'cardName', 'finish', 'imageSmallUrl', 'key', 'kind', 'marketCents', 'score', 'setName', 'signals', 'term']);
+    expect(Object.keys(r).sort()).toEqual(['buylistTodayCents', 'cardId', 'cardName', 'finish', 'imageSmallUrl', 'key', 'kind', 'lowSignal', 'marketCents', 'score', 'setName', 'signals', 'term']);
     expect(JSON.stringify(body)).not.toMatch(new RegExp(`${a.email}|${a.id}|${b.id}|userId|@e2e\\.local`));
     // diales: peso de búsqueda 10 ⇒ 3×2 + 10×5 = 56
     await w.setDial('demand_w_search', 10);
@@ -143,17 +143,73 @@ describe('F1 — wishlist + búsquedas en UNA fila; carta con stock omitida; nul
     await w.piece(c.id);
     expect(rowOf(await gaps(), c.id)).toBeUndefined();
   });
-  it('umbral: 4 personas ⇒ no sale; 5 en un solo día ⇒ no; 5/2 ⇒ sale (solo búsqueda)', async () => {
-    await seedDemand(cardUni.id, [2, 2]);
-    expect(rowOf(await gaps(), cardUni.id)).toBeUndefined();
-    await w.h.prisma.searchDemandDaily.deleteMany({});
-    await seedDemand(cardUni.id, [5]);
-    expect(rowOf(await gaps(), cardUni.id)).toBeUndefined();
-    await w.h.prisma.searchDemandDaily.deleteMany({});
-    await seedDemand(cardUni.id, [3, 2]);
-    const r = rowOf(await gaps(), cardUni.id);
+  it('DEMANDA-UMBRAL (1,2): 1 persona sale lowSignal; 4 y 5-en-1-día lowSignal; 5/2 días ⇒ lowSignal:false; 0 no sale', async () => {
+    const chk = async (perDay: number[], low: boolean | undefined, count?: number) => {
+      await w.h.prisma.searchDemandDaily.deleteMany({});
+      if (perDay.length) await seedDemand(cardUni.id, perDay);
+      const r = rowOf(await gaps(), cardUni.id);
+      if (low === undefined) return expect(r).toBeUndefined();
+      expect(r.lowSignal).toBe(low);
+      expect(r.signals.find((x: any) => x.kind === 'search').count).toBe(count);
+    };
+    await chk([1], true, 1);
+    await chk([2, 2], true, 4);
+    await chk([5], true, 5);
+    await chk([3, 2], false, 5);
+    await chk([], undefined);
+    const r = rowOf(await (async () => { await seedDemand(cardUni.id, [3, 2]); return gaps(); })(), cardUni.id);
     expect(r).toMatchObject({ finish: null, marketCents: null, buylistTodayCents: null, score: 5 });
     expect(r.signals).toHaveLength(1);
+  });
+  it('DEMANDA-UMBRAL (6,8): wishlist sin búsqueda ⇒ lowSignal:false sin señal search; wishlist + 1 búsqueda ⇒ false; llaves exactas, sin IP/hash/user', async () => {
+    const a = await w.card();
+    const b = await w.card();
+    await want(await w.customer(), a.id);
+    await want(await w.customer(), b.id);
+    await seedDemand(b.id, [1]);
+    const body = await gaps();
+    expect(rowOf(body, a.id).lowSignal).toBe(false);
+    expect(rowOf(body, a.id).signals.map((x: any) => x.kind)).toEqual(['wishlist']);
+    expect(rowOf(body, b.id).lowSignal).toBe(false);
+    expect(Object.keys(rowOf(body, a.id)).sort()).toEqual(
+      ['key', 'kind', 'cardId', 'term', 'cardName', 'setName', 'finish', 'imageSmallUrl', 'signals', 'score', 'marketCents', 'buylistTodayCents', 'lowSignal'].sort(),
+    );
+    expect(JSON.stringify(body)).not.toMatch(/userId|"ip"|"h"|email/i);
+  });
+  it('DEMANDA-UMBRAL (3): con filas mixtas y cualquier sort/dir, las que alcanzan van antes; entre bajas, personas ↓; limit=1 devuelve la que alcanza', async () => {
+    const [hi, mid, lo] = [await w.card(), await w.card(), await w.card()];
+    await seedDemand(hi.id, [3, 3]); // 6, alcanza
+    await seedDemand(mid.id, [4]); // 4, baja
+    await seedDemand(lo.id, [1]); // 1, baja
+    const mine = [hi.id, mid.id, lo.id];
+    for (const q of ['sort=score&dir=desc', 'sort=score&dir=asc', 'sort=search&dir=asc', 'sort=market&dir=asc', 'sort=wishlist&dir=asc']) {
+      const rows = (await gaps(`?${q}&limit=200`)).rows.filter((r: any) => mine.includes(r.cardId));
+      expect(rows.map((r: any) => r.cardId)).toEqual([hi.id, mid.id, lo.id]);
+    }
+    const one = await gaps('?sort=search&dir=asc&limit=1');
+    expect(one.rows).toHaveLength(1);
+    expect(one.rows[0].lowSignal).toBe(false);
+    expect(one.totalRows).toBeGreaterThanOrEqual(3);
+  });
+  it('DEMANDA-UMBRAL (7): término del vocabulario con 1 persona sale lowSignal; fuera de vocabulario o con PII no sale aunque sea 1', async () => {
+    await seedTerm(WORD_UNI, [1]);
+    await seedTerm('zzfueravocab', [1]);
+    await seedTerm('correo juan@example.com', [1]);
+    const terms = (await gaps()).rows.filter((r: any) => r.kind === 'term');
+    expect(terms.map((r: any) => r.term)).toEqual([WORD_UNI]);
+    expect(terms[0].lowSignal).toBe(true);
+  });
+  it('DEMANDA-UMBRAL (4): marketing conserva su umbral — readQualifying con 1 y 4 personas devuelve vacío; con 5/2 devuelve la fila', async () => {
+    await seedTerm(WORD_UNI, [1]);
+    const f = dayAgo(10).toISOString().slice(0, 10);
+    const t = today();
+    expect(await svc.readQualifying(f, t)).toEqual([]);
+    await w.h.prisma.searchNoResultDaily.deleteMany({});
+    await seedTerm(WORD_UNI, [2, 2]);
+    expect(await svc.readQualifying(f, t)).toEqual([]);
+    await w.h.prisma.searchNoResultDaily.deleteMany({});
+    await seedTerm(WORD_UNI, [3, 2]);
+    expect(await svc.readQualifying(f, t)).toEqual([{ term: WORD_UNI, people: 5, days: 2 }]);
   });
   it('término sin carta ⇒ fila kind:term (cuarentena); asociado por demand-match ⇒ suma en la carta y desaparece la fila término', async () => {
     const term = `${WORD_UNI}`;
@@ -162,6 +218,7 @@ describe('F1 — wishlist + búsquedas en UNA fila; carta con stock omitida; nul
     const t = rowOf(body, `term:${term}`);
     expect(t).toMatchObject({ kind: 'term', cardId: null, term, cardName: term, setName: null, finish: null, imageSmallUrl: null, marketCents: null, buylistTodayCents: null });
     expect(t.signals).toEqual([{ kind: 'search', count: 5, unit: 'personas', windowDays: 30, days: 2 }]);
+    expect(t.lowSignal).toBe(false);
     await w.h.app.get(DemandMatchService).run();
     body = await gaps();
     expect(rowOf(body, `term:${term}`)).toBeUndefined();
@@ -210,12 +267,18 @@ describe('CSV', () => {
     expect(r.status).toBe(200);
     const text = typeof r.body === 'string' ? r.body : (r as any).text ?? String(r.body);
     const lines = text.trimEnd().split('\n');
-    expect(lines[0]).toBe('tipo,card_id,termino,carta,set,acabado,clientes_wishlist,personas_busqueda,dias_busqueda,score,mercado,buylist_hoy');
+    expect(lines[0]).toBe('tipo,card_id,termino,carta,set,acabado,clientes_wishlist,personas_busqueda,dias_busqueda,score,mercado,buylist_hoy,senal_baja');
     const line = lines.find((l: string) => l.includes(evil.id));
     expect(line).toBeDefined();
     expect(line).toContain(`"'=HYPERLINK(""http://x"")"`);
     expect(line!.startsWith('carta,')).toBe(true);
     expect(line).toContain(',1234.56,');
+    expect(line!.endsWith(',0')).toBe(true); // wishlist ⇒ senal_baja 0
+    const low = await w.card();
+    await seedDemand(low.id, [1]);
+    const csv2 = String(((await api('/admin/reports/demand-gaps/export.csv')) as any).text ?? '').trimEnd().split('\n');
+    expect(csv2.find((l: string) => l.includes(low.id))!.endsWith(',1')).toBe(true); // 1 persona ⇒ senal_baja 1
+    expect(csv2.findIndex((l: string) => l.includes(low.id))).toBeGreaterThan(csv2.findIndex((l: string) => l.includes(evil.id)));
     expect(r.headers['content-disposition']).toMatch(/^attachment; filename="demanda-sin-stock-\d{4}-\d{2}-\d{2}\.csv"$/);
     await w.h.prisma.wishlistItem.deleteMany({});
     await w.h.prisma.card.delete({ where: { id: evil.id } }).catch(() => undefined);
