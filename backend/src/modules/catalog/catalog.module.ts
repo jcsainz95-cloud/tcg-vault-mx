@@ -24,6 +24,7 @@ import { FinishReconcilerModule } from './finish-reconciler.module';
 // provider sellado). Vive en el módulo catalog porque el paso corre dentro de `importSet`.
 import { CardProductResolverService } from './card-product-resolver.service';
 import { CardLinkRepairService } from './card-link-repair.service';
+import { FinishSweepService } from './finish-sweep.service';
 import { TcgcsvSetImportService } from './tcgcsv-set-import.service';
 import { TcgcsvGroupDiscoveryService } from './tcgcsv-group-discovery.service';
 import { SetSearchKeyService } from './set-search-key.service';
@@ -60,6 +61,7 @@ import { CatalogPriceSyncJobService } from '../../jobs/catalog-price-sync.servic
     // v1.29 (§4.27d): TCGCSV card-product resolver + su cliente HTTP (stateless).
     CardProductResolverService,
     CardLinkRepairService,
+    FinishSweepService,
     TcgcsvCatalogClient,
     // §AUTO-ENLACE fase 2: tanda diaria que liga y precia sola + caché de 24 h de `listGroups`.
     TcgcsvGroupsCache,
@@ -105,6 +107,7 @@ import { CatalogPriceSyncJobService } from '../../jobs/catalog-price-sync.servic
     CatalogPriceSyncJobService,
     CatalogAutoWatchService,
     CatalogAutoLinkService,
+    FinishSweepService,
   ],
 })
 export class CatalogModule {}

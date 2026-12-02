@@ -2014,6 +2014,10 @@ export interface AdminShipmentsFilters {
   alert?: boolean;
   /** §FICHA-CLIENTE: `?userId=<uuid>` (el servidor ya lo filtra; enlace de la ficha de M6). */
   userId?: string;
+  /** §ENVIOS-ARCHIVO: `skydropx` | `manual` | `in_person`; sin `view` busca en `all`. */
+  labelSource?: string;
+  /** §ENVIOS-ARCHIVO: `active` (defecto del servidor) | `archived` | `all`; `status` explícito manda sobre `view`. */
+  view?: 'active' | 'archived' | 'all';
   page?: number;
   pageSize?: number;
 }
@@ -2046,6 +2050,8 @@ export async function getAdminShipments(
         // ⛔ solo `'true'`: `false` es `400` en el servidor (dominio `true`, como `refundReview`).
         alert: filters.alert ? 'true' : undefined,
         userId: filters.userId,
+        labelSource: filters.labelSource,
+        view: filters.view,
         page: filters.page,
         pageSize: filters.pageSize,
       },
@@ -2053,6 +2059,13 @@ export async function getAdminShipments(
   }
   let data = mockLiveAdminShipments();
   if (filters.status) data = data.filter((s) => s.status === filters.status);
+  else if (!(!filters.view && (filters.folio || filters.userId || filters.alert || filters.labelSource || filters.q?.trim()))) {
+    // MOCK §ENVIOS-ARCHIVO: sin `view` ⇒ en curso; con q/folio/userId/alert/labelSource y sin `view` ⇒ todos.
+    const archived = (s: { status: string }) => s.status === 'entregado' || s.status === 'cancelado';
+    if (filters.view === 'archived') data = data.filter(archived);
+    else if (filters.view !== 'all') data = data.filter((s) => !archived(s));
+  }
+  if (filters.labelSource) data = data.filter((s) => s.labelSource === filters.labelSource);
   if (filters.folio) data = data.filter((s) => s.folio === filters.folio);
   if (filters.userId) data = data.filter((s) => (s as { userId?: string }).userId === filters.userId);
   // MOCK §19.20.2: `?alert=true` = la UNIÓN de las dos alertas, sobre las MISMAS filas decoradas que ve la lista.
@@ -2067,6 +2080,8 @@ export async function getAdminShipments(
         .some((v) => typeof v === 'string' && v.toLowerCase().includes(q)),
     );
   }
+  // §ENVIOS-ARCHIVO: orden `requestedAt desc, id desc` (más nuevo primero).
+  data = [...data].sort((a, b) => (b.requestedAt ?? '').localeCompare(a.requestedAt ?? '') || b.id.localeCompare(a.id));
   return delay(paginate(data, filters));
 }
 

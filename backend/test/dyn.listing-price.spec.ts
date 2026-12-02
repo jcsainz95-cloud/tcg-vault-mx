@@ -358,6 +358,10 @@ describe('DYN.5.3/.4 — `dial_change` desde las puertas de los diales', () => {
 describe('Puertas de `ConfigSetting`: todas avisan o escriben solo claves que no mueven el precio', () => {
   /** Lista CERRADA: ficheros que escriben `ConfigSetting` sin avisar, con las claves que escriben (ninguna mueve el precio). */
   const SIN_AVISO: Record<string, { keys: string[]; why: string }> = {
+    'modules/catalog/finish-sweep.service.ts': {
+      keys: ['finish_sweep_cursor'],
+      why: '§ACABADO-CORRIGE: marcador del recorrido del barrido de acabados (último Card.id evaluado); no mueve ningún precio.',
+    },
     'modules/catalog/graded-estimates.controller.ts': {
       keys: [
         SettingKey.GRADED_ESTIMATE_GRADES,

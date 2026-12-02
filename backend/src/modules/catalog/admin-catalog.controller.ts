@@ -6,6 +6,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CatalogSyncService } from './catalog-sync.service';
 import { AuditService } from '../audit/audit.service';
+import { FinishSweepService } from './finish-sweep.service';
 import { CardLinkRepairService } from './card-link-repair.service';
 import { FinishReviewService } from './finish-review.service';
 import { LinkExceptionsService } from './link-exceptions.service';
@@ -108,6 +109,7 @@ export class AdminCatalogController {
     private readonly finishReview: FinishReviewService,
     private readonly cardConfirm: CardLinkConfirmService,
     private readonly autoAdmin: AutoLinkAdminService,
+    private readonly finishSweep: FinishSweepService,
   ) {}
 
   @Get('remote-sets')
@@ -138,7 +140,19 @@ export class AdminCatalogController {
       autoLink: await this.linkExceptions.summary(),
       // §BUSCADOR-CARTAS §3: cobertura de claves impresas de set («k de N sets sin clave»), aditivo.
       searchKeys: await this.searchKeys.coverage(),
+      // §ACABADO-CORRIGE.6: resumen de la última corrida del barrido de acabados (aditivo; `null` si nunca corrió).
+      finishSweep: await this.finishSweep.lastReport(),
     };
+  }
+
+  /**
+   * POST /admin/catalog/finish-sweep — §ACABADO-CORRIGE.6: atajo «Revisar acabados ahora». Misma lógica y mismo single-flight que
+   * el cron diario; 1 corrida manual cada 10 min (429). super_admin (hereda el @Roles del controller). Responde el resumen de la corrida.
+   */
+  @Post('finish-sweep')
+  @HttpCode(200)
+  async runFinishSweep(@CurrentUser() user: { id: string; role: Role }) {
+    return this.finishSweep.run('manual', user.id);
   }
 
   /**

@@ -61,6 +61,8 @@ export class AdminShipmentsController {
     @Query('labelSource') labelSource?: string,
     @Query('alert') alert?: string,
     @Query('folio') folio?: string,
+    // §ENVIOS-ARCHIVO: `active` (default) | `archived` | `all`.
+    @Query('view') view?: string,
     @CurrentUser() user?: { id: string; role: Role },
   ) {
     return this.shipments.adminList(
@@ -71,7 +73,7 @@ export class AdminShipmentsController {
       kind,
       q,
       user?.role,
-      { labelSource, alert, folio },
+      { labelSource, alert, folio, view },
     );
   }
 

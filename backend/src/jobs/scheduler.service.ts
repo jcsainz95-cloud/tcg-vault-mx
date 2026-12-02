@@ -12,6 +12,7 @@ import { DisputeDeadlineJobService } from './dispute-deadline.service';
 import { AuthTokenSweepJobService } from './auth-token-sweep.service';
 import { OrderReservationSweepJobService } from './order-reservation-sweep.service';
 import { VaultOrphanRepairService } from './vault-orphan-repair.service';
+import { FinishSweepService } from '../modules/catalog/finish-sweep.service';
 import { UsersPhoneBackfillService } from './users-phone-backfill.service';
 import { SetPriceSyncJobService } from './set-price-sync.service';
 import { SetValueSnapshotJobService } from './set-value-snapshot.service';
@@ -190,6 +191,7 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly manualVersionMerge?: ManualVersionMergeService,
     // §PRICE-PATTERN: reclasificación idempotente de versiones «Pattern/Ball» (al desplegar y diaria).
     @Optional() private readonly patternReclassify?: PatternReclassifyService,
+    @Optional() private readonly finishSweep?: FinishSweepService,
     // §DEMANDA: texto de búsqueda → carta (diario 04:30 UTC).
     @Optional() private readonly demandMatch?: DemandMatchService,
     // §PROV-F4: solicitudes sugeridas diarias (11:00 UTC = 05:00 CDMX) y tras cada refresco de meta decks.
@@ -479,6 +481,14 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       this.logger.error('Scheduler: VaultOrphanRepairService NO está inyectado; vault-orphan-repair no queda programado.');
     }
 
+    // §ACABADO-CORRIGE: `finish-sweep` diario 09:40 UTC, después de los barridos de precios (00/06/12 ya corridos o en curso) y de
+    // `card-link-repair`/auto-enlace (05:00 y 09:30). Idempotente; single-flight por candado de BD. 3 intentos con espera exponencial.
+    if (this.finishSweep) {
+      await this.queue.add('finish-sweep', {}, { ...this.repeat('finish-sweep', '40 9 * * *'), attempts: 3, backoff: { type: 'exponential', delay: 60_000 } });
+    } else {
+      this.logger.error('Scheduler: FinishSweepService NO está inyectado; finish-sweep no queda programado.');
+    }
+
     // §PROV-F4: `supply-suggest` diario 11:00 UTC = 05:00 CDMX (idempotente y sin estado: recalcula todo). 3 intentos con espera exponencial.
     if (this.supplySuggest) {
       await this.queue.add('supply-suggest', {}, { ...this.repeat('supply-suggest', '0 11 * * *'), attempts: 3, backoff: { type: 'exponential', delay: 60_000 } });
@@ -617,6 +627,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.usersPhoneBackfill?.run() ?? null;
       case 'vault-orphan-repair':
         return this.vaultOrphanRepair?.run('daily') ?? null;
+      case 'finish-sweep':
+        return this.finishSweep?.run('daily') ?? null;
       // ⭐💰 D2d (§M4-SHIP.19.10): rastreo (lote), guía en proceso + verificación + huérfanas, cargos extra.
       case 'shipment-tracking-poll':
         return this.shipmentTrackingPoll?.run() ?? null;

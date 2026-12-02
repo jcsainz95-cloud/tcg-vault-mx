@@ -209,7 +209,9 @@ describe('💰🔒 D2c-cierre — label.pdf, filtros, cancelación sin respuesta
       // el detalle dice lo mismo (una definición)
       expect((await h.api('GET', `/admin/shipments/${live.id}`, { token: db.opToken })).body.labelAlert?.kind).toBe('label_live_on_cancelled');
       expect((await h.api('GET', `/admin/shipments/${ok.id}`, { token: db.opToken })).body.labelAlert).toBeNull();
-      expect(pick(await list(''))).toEqual([...mine].sort());
+      // §ENVIOS-ARCHIVO: sin `view` ni búsqueda la lista es `active` (el `cancelado` queda en el archivo); `view=all` los trae todos.
+      expect(pick(await list(''))).toEqual([ok.id, carrier.id, moving.id].sort());
+      expect(pick(await list('view=all'))).toEqual([...mine].sort());
     });
 
     it('fuera de dominio ⇒ 400 (§0-Q / S-GAS-2), ⛔ nunca 500', async () => {

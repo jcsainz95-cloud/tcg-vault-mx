@@ -281,3 +281,15 @@ describe('ItemDetailModal · §70.3 (c) sellado ligado / sin producto', () => {
     expect(patch.mock.calls[0]![1]).toEqual({ status: 'listed', listPriceCents: 100000 });
   });
 });
+
+describe('ItemDetailModal · historial: acabado corregido', () => {
+  it('pinta inventory.finish_corrected como «Acabado corregido a {acabado} (automático)»', async () => {
+    vi.spyOn(api, 'getAdminInventoryItem').mockResolvedValue({
+      ...detail('in_stock'),
+      auditEvents: [{ id: 'a1', action: 'inventory.finish_corrected', createdAt: '2026-12-01T09:40:00Z', before: { finish: 'normal' }, after: { finish: 'holofoil', trigger: 'finish_sweep' } }],
+    });
+    renderWithProviders(<ItemDetailModal itemId="inv-1001" onClose={() => {}} locations={mockLocations} />, 'es');
+    const dialog = await screen.findByRole('dialog', { name: 'Detalle de pieza' });
+    expect(await within(dialog).findByText('Acabado corregido a Holofoil (automático)')).toBeInTheDocument();
+  });
+});

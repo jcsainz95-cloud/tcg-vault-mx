@@ -10,7 +10,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { CatalogService, DeckMetaUnitDTO } from '../catalog/catalog.service';
+import { CatalogService } from '../catalog/catalog.service';
 import { BusinessException } from '../../common/business.exception';
 import { PiiCryptoService } from '../../common/crypto/pii-crypto.service';
 import { SETTING_DEFAULTS, SettingKey } from '../settings/settings.constants';
@@ -28,7 +28,20 @@ import {
 import { energyTypeOf } from './energy-type';
 import { parseDeckList } from './deck-list.parser';
 import { imageOf, pickDeckImage } from './deck-image';
+import { VersionDTO } from '../../common/card-version';
 import { DeckMatcherService, MatchedLine } from './deck-matcher.service';
+import {
+  DIAL_NAME_EQUIV,
+  EquivCard,
+  EquivalentOffer,
+  OfferContext,
+  OfferUnit,
+  computeLineOffers,
+  isNameEquivEligible,
+  isNameEquivalent,
+  nameLookupVariants,
+  normalizeCardName,
+} from './card-name-equiv';
 import {
   AUTOFETCH_DIAL_VALUES,
   AutofetchDial,
@@ -111,26 +124,65 @@ export class DecksMetaService {
     lines: StoredLine[],
     energyProducts: ReadonlyMap<EnergyType, EnergyProduct> = new Map(),
   ): Promise<MetaDeckGroupsDTO> {
-    // Piezas RAW NM vendibles de todas las cartas casadas, EN LOTE (una lectura, sin N+1).
-    const cardIds = lines
-      .filter((l) => l.matchStatus === MetaMatchStatus.matched && l.matchedCard)
-      .map((l) => l.matchedCard!.id);
-    const unitsByCard = await this.catalog.getSellableRawUnitsByCardIds(cardIds);
+    // Piezas RAW NM vendibles de todas las cartas casadas (y de sus equivalentes por nombre), EN LOTE.
+    const ctx = await this.loadOfferContext(lines);
+    const offers = computeLineOffers(lines, ctx);
 
     const groups: MetaDeckGroupsDTO = { pokemon: [], trainer: [], energy: [] };
-    for (const line of lines) {
-      const dto = this.buildLine(line, unitsByCard);
+    lines.forEach((line, i) => {
+      const dto = this.buildLine(line, offers[i]);
       // §AC.8: ADITIVO. No toca `unitInventoryItemIds`/`availableQty`/`unitPriceMxnCents` (criterio 747).
       dto.basicEnergy = basicEnergyOf(line, energyProducts);
       groups[groupKey(line.group)].push(dto);
-    }
+    });
     return groups;
   }
 
-  private buildLine(
-    line: StoredLine,
-    unitsByCard: Map<string, DeckMetaUnitDTO[]>,
-  ): MetaDeckLineDTO {
+  /**
+   * §DECKS-NOMBRE — contexto de oferta para un conjunto de líneas (detalle, paste Y listado: una sola fuente). Una lectura
+   * de cartas por nombre y UNA de piezas para exactas ∪ equivalentes (sin N+1). Dial apagado/ausente de elegibles ⇒ solo exactas.
+   */
+  async loadOfferContext(
+    lines: readonly { matchStatus: MetaMatchStatus; matchedCard: (Card & { set: CardSet }) | null }[],
+  ): Promise<OfferContext> {
+    const exactCards = new Map<string, Card & { set: CardSet }>();
+    for (const l of lines) {
+      if (l.matchStatus === MetaMatchStatus.matched && l.matchedCard) exactCards.set(l.matchedCard.id, l.matchedCard);
+    }
+    const equivByCard = new Map<string, EquivCard[]>();
+    const eligible = [...exactCards.values()].filter((c) => isNameEquivEligible(c));
+    if (eligible.length > 0 && (await this.nameEquivEnabled())) {
+      const candidates = await this.catalog.findCardsByNames(eligible.flatMap((c) => nameLookupVariants(c.name)));
+      const byName = new Map<string, EquivCard[]>();
+      for (const c of candidates) {
+        const k = normalizeCardName(c.name);
+        const arr = byName.get(k) ?? [];
+        arr.push(c);
+        byName.set(k, arr);
+      }
+      for (const ex of eligible) {
+        const eq = (byName.get(normalizeCardName(ex.name)) ?? []).filter((c) => isNameEquivalent(ex, c));
+        if (eq.length > 0) equivByCard.set(ex.id, eq);
+      }
+    }
+    const ids = new Set(exactCards.keys());
+    for (const eq of equivByCard.values()) for (const c of eq) ids.add(c.id);
+    const unitsByCard = await this.catalog.getSellableRawUnitsByCardIds([...ids]);
+    return { unitsByCard, equivByCard };
+  }
+
+  /** Dial `decks_name_equiv_enabled`: fail-open a `true` (ausente, corrupto o error de lectura); solo `false` lo apaga. */
+  private async nameEquivEnabled(): Promise<boolean> {
+    try {
+      const row = await this.prisma.configSetting.findUnique({ where: { key: DIAL_NAME_EQUIV } });
+      const v = row?.valueJson;
+      return !(v === false || v === 'false');
+    } catch {
+      return true;
+    }
+  }
+
+  private buildLine(line: StoredLine, offer: EquivalentOffer): MetaDeckLineDTO {
     const base = {
       rawName: line.rawName,
       setCode: line.rawSetCode || null,
@@ -159,19 +211,19 @@ export class DecksMetaService {
       imageUrl: imageOf(card),
     };
 
-    // FUENTE-CONFIABLE (SUP-LEG): sin compuerta de legalidad. Una carta casada ofrece su stock.
-    const units = unitsByCard.get(card.id) ?? [];
-    const availableQty = Math.min(line.quantity, units.length);
-    const offered = units.slice(0, availableQty);
+    // FUENTE-CONFIABLE (SUP-LEG): sin compuerta de legalidad. Una carta casada ofrece su stock; §DECKS-NOMBRE: si la
+    // edición exacta no alcanza, completan las equivalentes por nombre (`offer.alternates`, ausente si no hubo).
+    const offered = offer.offered;
     return {
       ...base,
       card: cardDto,
-      availableQty,
-      // «desde» = la pieza más barata ofrecida; null si no hay stock (faltante).
+      availableQty: offered.length,
+      // «desde» = la primera pieza ofrecida; null si no hay stock (faltante).
       unitPriceMxnCents: offered.length > 0 ? offered[0].priceMxnCents : null,
       unitInventoryItemIds: offered.map((u) => u.inventoryItemId),
-      // 💰 v1.116⟨ids⟩ (§IDS.6): las mismas piezas, en su orden de surtido, partidas por versión.
+      // 💰 v1.116⟨ids⟩ (§IDS.6): las mismas piezas, en su orden de surtido, partidas por versión (y por edición alterna).
       units: unitTranchesOf(offered),
+      ...(offer.alternates ? { alternates: offer.alternates } : {}),
     };
   }
 
@@ -195,13 +247,8 @@ export class DecksMetaService {
       },
     });
 
-    // Piezas de TODAS las cartas casadas de TODOS los decks, en UN lote (sin N+1 por deck).
-    const allCardIds = decks.flatMap((d) =>
-      (d.currentList?.cards ?? [])
-        .filter((c) => c.matchStatus === MetaMatchStatus.matched && c.matchedCard)
-        .map((c) => c.matchedCard!.id),
-    );
-    const unitsByCard = await this.catalog.getSellableRawUnitsByCardIds(allCardIds);
+    // Piezas de TODAS las cartas casadas (y equivalentes por nombre) de TODOS los decks, en UN lote (sin N+1 por deck).
+    const ctx = await this.loadOfferContext(decks.flatMap((d) => d.currentList?.cards ?? []));
 
     let latestFetchedAt: Date | null = null;
     const data: MetaDeckCardTileDTO[] = decks.map((deck) => {
@@ -212,14 +259,13 @@ export class DecksMetaService {
       let availableCount = 0;
       let totalCount = 0;
       let fromPriceMxnCents = 0;
-      for (const c of cards) {
+      // MISMA función que el detalle (`computeLineOffers`): el listado nunca difiere de la suma de `/:slug`.
+      const offers = computeLineOffers(cards, ctx);
+      cards.forEach((c, i) => {
         totalCount += c.quantity;
-        if (c.matchStatus !== MetaMatchStatus.matched || !c.matchedCard) continue;
-        const units = unitsByCard.get(c.matchedCard.id) ?? [];
-        const availableQty = Math.min(c.quantity, units.length);
-        availableCount += availableQty;
-        for (const u of units.slice(0, availableQty)) fromPriceMxnCents += u.priceMxnCents ?? 0;
-      }
+        availableCount += offers[i].offered.length;
+        for (const u of offers[i].offered) fromPriceMxnCents += u.priceMxnCents ?? 0;
+      });
       return {
         slug: deck.slug,
         name: deck.name,
@@ -706,16 +752,23 @@ function fromMatchedLine(m: MatchedLine): StoredLine {
  * primero) en tramos consecutivos de la MISMA versión. ⛔ No reordena: la partición respeta el orden de
  * `unitInventoryItemIds`.
  */
-export function unitTranchesOf(offered: readonly DeckMetaUnitDTO[]): MetaDeckUnitTrancheDTO[] {
+export function unitTranchesOf(offered: readonly OfferUnit[]): MetaDeckUnitTrancheDTO[] {
   const out: MetaDeckUnitTrancheDTO[] = [];
   for (const u of offered) {
-    const version = u.version ?? { key: 'en', language: 'en' as const, stamp: null };
+    const version = (u.version ?? { key: 'en', language: 'en', stamp: null }) as VersionDTO;
     const last = out[out.length - 1];
-    if (last && last.version.key === version.key) {
+    if (last && last.version.key === version.key && last.cardId === u.cardId) {
       last.qty += 1;
       last.inventoryItemIds.push(u.inventoryItemId);
     } else {
-      out.push({ version, qty: 1, unitPriceMxnCents: u.priceMxnCents, inventoryItemIds: [u.inventoryItemId] });
+      // `cardId` solo en tramos de una edición ALTERNA (aditivo; ausente en la edición exacta).
+      out.push({
+        version,
+        qty: 1,
+        unitPriceMxnCents: u.priceMxnCents,
+        inventoryItemIds: [u.inventoryItemId],
+        ...(u.cardId ? { cardId: u.cardId } : {}),
+      });
     }
   }
   return out;

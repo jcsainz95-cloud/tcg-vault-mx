@@ -50,6 +50,11 @@ function streetOf(row: AdminShipmentDTO): string | undefined {
 /** §32.4: lo desconocido es «—», nunca omitido en silencio. */
 const DASH = '—';
 
+/** §ENVIOS-ARCHIVO: vistas de la cola. Sin elegir (`''`) el servidor manda: «en curso», o todos si hay búsqueda. */
+const VIEWS = ['active', 'archived', 'all'] as const;
+type ShipmentView = (typeof VIEWS)[number];
+const isView = (v: string): v is ShipmentView => (VIEWS as readonly string[]).includes(v);
+
 const STATUS_FILTERS: ShipmentStatus[] = ['solicitado', 'picking', 'guia', 'enviado', 'entregado', 'cancelado'];
 
 /**
@@ -109,7 +114,8 @@ export function ShipmentsQueue({
     queryKey: ['admin-shipments', statusFilter, q, folioFilter ?? '', alertFilter, userFilter ?? ''],
     queryFn: () =>
       getAdminShipments({
-        status: statusFilter || undefined,
+        status: statusFilter && !isView(statusFilter) ? statusFilter : undefined,
+        view: isView(statusFilter) ? statusFilter : undefined,
         q: q || undefined,
         folio: folioFilter ?? undefined,
         userId: userFilter ?? undefined,
@@ -200,9 +206,11 @@ export function ShipmentsQueue({
           <Select
             label={t('statusFilter')}
             className="w-48"
-            placeholder={t('statusAll')}
-            options={STATUS_FILTERS.map((s) => ({ value: s, label: tStatus(s) }))}
-            value={statusFilter}
+            options={[
+              ...VIEWS.map((v) => ({ value: v, label: t(`view.${v}`) })),
+              ...STATUS_FILTERS.map((s) => ({ value: s, label: tStatus(s) })),
+            ]}
+            value={statusFilter || (q || folioFilter || userFilter || alertFilter ? 'all' : 'active')}
             onChange={(e) => setStatusFilter(e.target.value)}
           />
         </div>
@@ -238,7 +246,7 @@ export function ShipmentsQueue({
       )}
       <QueryState isLoading={shipments.isLoading} isError={shipments.isError} error={shipments.error} onRetry={() => shipments.refetch()}>
         {shipments.data && shipments.data.data.length === 0 ? (
-          <EmptyState title={q ? t('search.empty', { q }) : t('queueEmpty')} />
+          <EmptyState title={q ? t('search.empty', { q }) : folioFilter || userFilter || alertFilter ? t('queueEmpty') : !statusFilter || statusFilter === 'active' ? t('view.emptyActive') : statusFilter === 'archived' ? t('view.emptyArchived') : t('queueEmpty')} />
         ) : (
           (shipments.data?.data ?? []).map((s: AdminShipmentDTO) => {
             const rowError = rowErrors[s.id];

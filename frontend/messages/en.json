@@ -2052,6 +2052,7 @@
         "title": "Item detail",
         "certNumber": "Certificate",
         "movements": "Movement history",
+        "finishCorrected": "Finish corrected to {finish} (automatic)",
         "noMovements": "No movements recorded.",
         "sealedPriceByProduct": "Set by the product",
         "seeSheet": "See in “Sealed prices”"
@@ -2912,6 +2913,13 @@
       "statusFilter": "Filter by status",
       "statusAll": "All statuses",
       "queueEmpty": "No shipments match that filter.",
+      "view": {
+        "active": "In progress",
+        "archived": "Archived",
+        "all": "All",
+        "emptyActive": "No shipments in progress",
+        "emptyArchived": "No archived shipments"
+      },
       "itemCount": "{count, plural, one {# item} other {# items}}",
       "recipient": "To",
       "recipientMissing": "No recipient on file",
@@ -4602,6 +4610,35 @@
           "today": "today {time}",
           "retry": " · retry {attempt} of {max}",
           "none": "No catalog update on record yet."
+        },
+        "finishSweep": {
+          "title": "Finishes fixed automatically",
+          "summary": "Items with corrected finish: {corrected} · Not corrected: {notFixed}",
+          "lastRun": "Last check: {when}",
+          "never": "The first finish check has not run yet.",
+          "allGood": "All good: no items had a wrong finish.",
+          "lead": "Every day the store checks items whose finish (Normal, Holofoil…) does not exist for that card and fixes it automatically, with its real price. These were left untouched, and why:",
+          "reasonCount": "{count} · {reason}",
+          "examplesTitle": "Latest items checked",
+          "example": "{folio} · {card}: {from} → {to}",
+          "outcome": {
+            "corrected": "corrected",
+            "skipped": "not corrected"
+          },
+          "reason": {
+            "ambiguous_finishes": "the card has several possible finishes",
+            "not_upgrade": "finish is never downgraded automatically; check it by hand",
+            "first_edition_review": "first edition: reviewed by hand",
+            "customer_vault": "held in a customer's vault",
+            "changed_concurrently": "changed during the check (retried tomorrow)",
+            "reserved": "it is reserved",
+            "order": "it already has sales",
+            "shipment": "it has a shipment",
+            "dispute": "it has a dispute",
+            "status": "it is not for sale",
+            "movement": "it has money movements",
+            "other": "other reason"
+          }
         },
         "unlinkedPrice": {
           "title": "{cards, plural, one {# card without a linked price} other {# cards without a linked price}} in {sets, plural, one {# set} other {# sets}}",
@@ -10234,6 +10271,13 @@
       "availableOf": "{available} of {qty}",
       "add": "Add",
       "inCart": "In cart"
+    },
+    "alternate": {
+      "single": "{name} · other edition ({code})",
+      "mixed": "{exact} of {exactCode} + {other} of another edition ({code})",
+      "onlyOthers": "{name} · other editions ({code})",
+      "mixedOthers": "{exact} of {exactCode} + {other} of other editions ({code})",
+      "ariaNote": "Filled with another edition of the same card"
     },
     "substitute": {
       "label": "Substitute available",

@@ -89,6 +89,16 @@ export interface UnlinkedPrice {
   notLinkable: { totalCards: number; sets: UnlinkedPriceNotLinkableSet[] };
 }
 
+/** §ACABADO-CORRIGE.6 — resultado de una pieza evaluada por `correctInventoryFinish` (sin PII: folio y nombre de carta). */
+export interface FinishOutcome {
+  itemId: string;
+  folio: string;
+  cardName: string;
+  from: Finish;
+  to: Finish;
+  outcome: string;
+}
+
 /** Espacio del candado consultivo del reclamo de `link-repair` por set (`pg_advisory_xact_lock(NS, hashtext(setId))`). */
 export const LINK_REPAIR_GATE_NAMESPACE = 118_125_011;
 export const LINK_REPAIR_MAX_SETS = 20;
@@ -575,26 +585,43 @@ export class CardLinkRepairService implements OnApplicationBootstrap, OnModuleDe
    * consecuencia, el precio automático, que se recalcula). Sin pedido/envío/disputa/reserva/venta ni movimiento de dinero.
    * Escritura condicionada + auditoría por pieza; idempotente.
    */
-  async correctInventoryFinish(cardIds: string[], trigger: string): Promise<{ corrected: number; excluded: { reason: string; count: number }[] }> {
+  async correctInventoryFinish(cardIds: string[], trigger: string): Promise<{ corrected: number; excluded: { reason: string; count: number }[]; outcomes: FinishOutcome[] }> {
     const counts = new Map<string, number>();
-    const bump = (r: string): void => void counts.set(r, (counts.get(r) ?? 0) + 1);
+    // §ACABADO-CORRIGE.6: resultado por pieza (aditivo; los demás llamadores lo ignoran). Se llena abajo con `note`.
+    const outcomes: FinishOutcome[] = [];
+    const meta = new Map<string, { folio: string; cardName: string; from: Finish }>();
+    const note = (id: string, to: Finish | null, outcome: string): void => {
+      const m = meta.get(id);
+      if (m) outcomes.push({ itemId: id, folio: m.folio, cardName: m.cardName, from: m.from, to: to ?? m.from, outcome });
+    };
+    let current = '';
+    const bump = (r: string): void => {
+      counts.set(r, (counts.get(r) ?? 0) + 1);
+      if (current) note(current, null, r);
+    };
     let corrected = 0;
     const items = await this.prisma.inventoryItem.findMany({
       where: { cardId: { in: cardIds }, productType: 'raw', cardProductId: null },
       select: {
         id: true,
+        folio: true,
         cardId: true,
         finish: true,
         status: true,
         ownerType: true,
         reservedByOrderId: true,
-        card: { select: { availableFinishes: true } },
+        card: { select: { availableFinishes: true, name: true } },
         _count: { select: { orderItems: true, shipmentItems: true, disputes: true } },
       },
     });
     const mismatched = items.filter((i) => !i.card.availableFinishes.includes(i.finish));
+    for (const i of mismatched) meta.set(i.id, { folio: i.folio, cardName: i.card.name, from: i.finish });
     const platform = mismatched.filter((i) => i.ownerType === 'platform');
-    for (const i of mismatched) if (i.ownerType !== 'platform') bump('customer_vault');
+    for (const i of mismatched) {
+      if (i.ownerType === 'platform') continue;
+      current = i.id;
+      bump('customer_vault');
+    }
     const movements = platform.length
       ? await this.prisma.inventoryMovement.findMany({
           where: { itemId: { in: platform.map((i) => i.id) }, reason: { in: MONEY_MOVEMENTS } },
@@ -604,6 +631,7 @@ export class CardLinkRepairService implements OnApplicationBootstrap, OnModuleDe
     const moneyReason = new Map(movements.map((m) => [m.itemId, m.reason]));
     const fixed: string[] = [];
     for (const i of platform) {
+      current = i.id;
       if (i.card.availableFinishes.length !== 1) {
         bump('ambiguous_finishes');
         continue;
@@ -611,6 +639,13 @@ export class CardLinkRepairService implements OnApplicationBootstrap, OnModuleDe
       // §AUTO-ENLACE fase 4 (Q1 = A): pasar una pieza a «1.ª edición» NUNCA es automático (cambia el precio); se decide por pieza en `finish-review`.
       if (i.card.availableFinishes[0].startsWith('first_edition')) {  // first_edition | first_edition_holofoil
         bump('first_edition_review');
+        continue;
+      }
+      // §ACABADO-CORRIGE (enmienda 2026-12-01, I-1): el BARRIDO solo SUBE piezas `normal` al único acabado distinto de `normal`;
+      // nunca hacia abajo (holo/reverse ⇒ normal) ni entre holo y reverse ⇒ `not_upgrade` (se reporta, no se escribe).
+      // Los demás disparadores (enlace/confirmación de carta, «Opción A» del dueño) conservan su regla.
+      if (trigger === 'finish_sweep' && (i.finish !== 'normal' || i.card.availableFinishes[0] === 'normal')) {
+        bump('not_upgrade');
         continue;
       }
       const blocked =
@@ -648,8 +683,10 @@ export class CardLinkRepairService implements OnApplicationBootstrap, OnModuleDe
       if (done) {
         corrected += 1;
         fixed.push(i.id);
+        note(i.id, to, 'corrected');
       } else bump('changed_concurrently');
     }
+    current = '';
     if (fixed.length > 0 && this.listingPrice) {
       try {
         await this.listingPrice.run('manual_price', fixed);
@@ -657,6 +694,6 @@ export class CardLinkRepairService implements OnApplicationBootstrap, OnModuleDe
         this.logger.warn(`card-link-repair: no se pudo recalcular el precio de ${fixed.length} pieza(s) corregida(s) (${(e as Error).message}); lo hará el recálculo diario.`);
       }
     }
-    return { corrected, excluded: [...counts.entries()].map(([reason, count]) => ({ reason, count })) };
+    return { corrected, excluded: [...counts.entries()].map(([reason, count]) => ({ reason, count })), outcomes };
   }
 }

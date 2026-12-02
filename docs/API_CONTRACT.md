@@ -132,11 +132,10 @@
 - POST `/admin/catalog/sync` · admin — `shadowed: string[]`
 - POST `/admin/catalog/refresh-variants` · admin
 - GET `/admin/catalog/refresh-variants-status` · admin
-- POST `/admin/catalog/refresh-variants-all` · admin
-- POST `/admin/catalog/sync-all` · admin
-- POST `/admin/catalog/backfill` · admin
+- POST `/admin/catalog/{refresh-variants-all,sync-all,backfill}` · admin
+- POST `/admin/catalog/finish-sweep` · super_admin — 200 resumen `finishSweep`; 429 `RATE_LIMITED` (otra manual <10 min); `{skipped:'disabled'|'running'}`
 - GET `/admin/catalog/tcgcsv-groups` · admin — solo grupos de `TCGCSV_IMPORTABLE_GROUPS`: `[{groupId,name,publishedOn,imported,productCount,cardCount}]`, orden `publishedOn` desc; solo `super_admin`
-- POST `/admin/catalog/import-tcgcsv-set` · solo `super_admin` — `{groupId:int}` ⇒ `{setId,created,updated,stamped,noPrice,skipped:[{productId,name,reason}]}`; errores 400, 404 `TCGCSV_GROUP_UNKNOWN`, 409 `TCGCSV_GROUP_COVERED`/`TCGCSV_IMPORT_IN_PROGRESS`, 502 `UPSTREAM_ERROR`, 503 `POKEMONTCG_UNAVAILABLE`/`TCGCSV_IMPORT_FAILED` (rollback total); todo-o-nada e idempotente; auditoría `catalog.tcgcsv_import`. Enum de `reason` de `skipped`: DECISIONES §AUTO-ENLACE, apéndice
+- POST `/admin/catalog/import-tcgcsv-set` · solo `super_admin` — `{groupId:int}` ⇒ `{setId,created,updated,stamped,noPrice,skipped:[{productId,name,reason}]}`; errores 400, 404 `TCGCSV_GROUP_UNKNOWN`, 409 `TCGCSV_GROUP_COVERED`/`TCGCSV_IMPORT_IN_PROGRESS`, 502 `UPSTREAM_ERROR`, 503 `POKEMONTCG_UNAVAILABLE`/`TCGCSV_IMPORT_FAILED` (rollback total); idempotente; auditoría `catalog.tcgcsv_import`. Enum de `reason` de `skipped`: DECISIONES §AUTO-ENLACE, apéndice
 - GET `/catalog/featured` · público
 - GET `/catalog/cards` · cuenta
 - GET `/catalog/facets` · cuenta
@@ -331,7 +330,7 @@
 - GET `/admin/audit-log` · staff (query opcional `action`; DECISIONES §PRICE-PATTERN 6.3/6.6). `PUT /admin/settings` con `pattern_correction_cap` ⇒ 422 (dial retirado).
 
 ### shipments
-- GET `/admin/shipments` · staff
+- GET `/admin/shipments` · staff · **§ENVIOS-ARCHIVO**: `?view=active|archived|all` aditivo. `active` = `solicitado,picking,guia,enviado`; `archived` = `entregado,cancelado`; `view` ausente o vacío = `active` (cambio de default). `status` explícito manda sobre `view`; `q`/`folio`/`userId`/`alert=true`/`labelSource` ⇒ `all` salvo `view` explícito. Orden `requestedAt desc, id desc`. Ver DECISIONES §ENVIOS-ARCHIVO
 - GET `/admin/shipments/picking-list/summary` · staff
 - GET `/admin/shipments/picking-list` · staff
 - GET `/admin/shipments/departure` · staff
@@ -419,8 +418,8 @@ Sin rutas nuevas; aditivo salvo lo marcado:
 - **Cambio rompiente:** `POST /admin/pricing/override` con `intent:'graded_estimate'` exige `finish` (sin él ⇒ 400 `VALIDATION_ERROR`, `details.field='finish'`); `DELETE …/graded-estimates/:cardId/:gradeValue` exige query `finish` (igual 400; C-EQ-1: clase SELECTOR, dominio `Finish`) y borra solo ese acabado.
 - Barrido graded: resultado de carta nuevo `no_finish_split` (proveedor sin separación y carta de 2+ acabados ⇒ sin estimado). Esquema: `PriceReference.estimateFinishScoped` (ARCH §5.15).
 ## 5. PROMOS-MASTERSET — descarga automática (HECHOS 2026-11-09; `docs/specs/PROMOS_MASTERSET.md`)
-Sin rutas nuevas. `POST /admin/catalog/sync-all` incluye las 6 promos de `PTCG_PROMO_GROUPS` y los grupos TCGCSV (§6; HTTP solo `super_admin`, si no `skipped_needs_super_admin`). `202` y `sync-status.summary` suman `promos:{sets:[{setId,status}],tcgcsv:[{groupId,status,created,updated,errorCode?}]}`; pokemontcg.io sin respuesta ⇒ ni promos ni TCGCSV (fail-closed). Las respuestas de Master Set suman `collectionPromos?:{items,owned,total}` aditivo (sin sesión solo `total`); `completedCount/totalCount/valor` no cambian. Detalle y pruebas PMS-B1…B17: spec §4–5.
+Sin rutas nuevas. `POST /admin/catalog/sync-all` incluye las 6 promos de `PTCG_PROMO_GROUPS` y los grupos TCGCSV (§6; HTTP solo `super_admin`, si no `skipped_needs_super_admin`). `202` y `sync-status.summary` suman `promos:{sets:[{setId,status}],tcgcsv:[{groupId,status,created,updated,errorCode?}]}`; pokemontcg.io sin respuesta ⇒ ni promos ni TCGCSV (fail-closed). Las respuestas de Master Set suman `collectionPromos?:{items,owned,total}` aditivo (sin sesión solo `total`). Spec §4–5.
 
 ## 6. AUTO — catálogo, promos, PSA y cuarentena sin dueño (HECHOS 2026-11-09; `docs/specs/AUTO_CATALOGO.md`)
-Sin rutas nuevas. **ADITIVO:** `sync-status` suma `lastSuccessAt`, `lastTrigger`, `attempt`; `sync-all`/`summary.promos` suma `links` y `promos.discovery`; `promos.tcgcsv[]` suma `source` y `status:'quarantined'`; `graded-estimates/review` suma `quarantined`/`quarantinedCount`; `PromoCollectionLink` (ARCHITECTURE §5.17). **CAMBIO:** job con backoff; `syncAll` actor `user|system`; PSA fuera de cota ⇒ cuarentena; grupo TCGCSV desconocido ⇒ 404 `TCGCSV_GROUP_UNKNOWN`. Mesa: `API_CONTRACT_BUYLIST_MESA.md`.
-Celular obligatorio (formato único, `phoneRequired`, 422 `PHONE_REQUIRED`/`PHONE_INVALID`, `PATCH /admin/users/:id/phone`): `API_CONTRACT_CELULAR.md`. Ficha completa del cliente en M6 (`GET /admin/users/:id/overview`): `API_CONTRACT_FICHA_CLIENTE.md`. Flujo del dueño en buylist (neto SPEI, revisión, bajar precio/no aceptar, «No llegó», reloj, alta, comprobante): `API_CONTRACT_BUYLIST_FLUJO.md`. Marketplace de proveedores: `API_CONTRACT_MARKETPLACE.md`. Reportes por áreas, P&L por línea y gastos fijos (`/admin/reports/finance/*`, `/admin/fixed-costs`): `API_CONTRACT_REPORTES.md`. Origen de la visita (`visitOrigin` en checkout/invitado/bóveda/buylist, columnas `visit*`, f3 en 3 cubetas, CV-1..CV-9): `API_CONTRACT_ORIGEN.md`.
+Sin rutas nuevas. **ADITIVO:** `sync-status` suma `lastSuccessAt`, `lastTrigger`, `attempt`; `sync-all`/`summary.promos` suma `links` y `promos.discovery`; `promos.tcgcsv[]` suma `source` y `status:'quarantined'`; `graded-estimates/review` suma `quarantined`/`quarantinedCount`; `PromoCollectionLink` (ARCHITECTURE §5.17). **CAMBIO:** grupo TCGCSV desconocido ⇒ 404 `TCGCSV_GROUP_UNKNOWN`. Mesa: `API_CONTRACT_BUYLIST_MESA.md`.
+Celular obligatorio (formato único, `phoneRequired`, 422 `PHONE_REQUIRED`/`PHONE_INVALID`, `PATCH /admin/users/:id/phone`): `API_CONTRACT_CELULAR.md`. Ficha completa del cliente en M6 (`GET /admin/users/:id/overview`): `API_CONTRACT_FICHA_CLIENTE.md`. Flujo del dueño en buylist: `API_CONTRACT_BUYLIST_FLUJO.md`. Marketplace de proveedores: `API_CONTRACT_MARKETPLACE.md`. Reportes y gastos fijos: `API_CONTRACT_REPORTES.md`. Origen de la visita (`visitOrigin`): `API_CONTRACT_ORIGEN.md`.

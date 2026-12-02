@@ -150,6 +150,12 @@ type Allow = { file: string; snippet: string; lines: number[]; reason: string };
 
 const ALLOWLIST: Allow[] = [
   {
+    file: 'src/modules/catalog/card-link-repair.service.ts',
+    snippet: 'for (const i of mismatched) meta.set(i.id, { folio: i.folio, cardName: i.card.name, from: i.finish });',
+    lines: [618],
+    reason: '§ACABADO-CORRIGE: `correctInventoryFinish` solo mira piezas `productType=raw` sin `cardProductId`; nunca un sellado (el nombre es para el ejemplo del resumen).',
+  },
+  {
     file: 'src/modules/inventory/inventory-cost.service.ts',
     snippet: 'card: { id: r.card.id, name: r.card.name, setName: r.card.set?.name ?? null, imageUrl: r.card.imageSmallUrl },',
     lines: [74],

@@ -130,7 +130,7 @@ import { SEALED_PRICE_SHEET_SCOPE_VALUES } from '../../src/modules/inventory/sea
 import { PRICING_BRACKETS_AXIS_VALUES } from '../../src/modules/admin/admin.controller';
 import { VAULT_SEALED_SORT_VALUES } from '../../src/modules/vault/vault.service';
 // ⭐ `EQ-D1` — dominios de los ejes migrados en este pase (kind/scope/sort de catálogo).
-import { SHIPMENT_ALERT_FILTER_VALUES, SHIPMENT_KIND_VALUES } from '../../src/modules/shipments/shipments.service';
+import { SHIPMENT_ALERT_FILTER_VALUES, SHIPMENT_KIND_VALUES, SHIPMENT_VIEW_FILTER_VALUES } from '../../src/modules/shipments/shipments.service';
 // ⭐ §M4-PREP (v1.78) — dominio de `?destination=` de «Pedidos a preparar».
 import { PREPARATION_DESTINATION_VALUES } from '../../src/modules/shipments/shipments.service';
 import { USER_AUDIT_SCOPE_VALUES } from '../../src/modules/audit/audit.service';
@@ -561,6 +561,8 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /admin/orders', param: 'status', clazz: 'E', allowed: Object.values(OrderStatus), valid: 'pending', alterno: 'settled', auth: 'admin', echoValue: false },
   { route: 'GET /admin/disputes', param: 'status', clazz: 'E', allowed: Object.values(DisputeStatus), valid: 'abierta', alterno: 'resuelta_recompra', auth: 'admin', echoValue: false },
   { route: 'GET /admin/shipments', param: 'status', clazz: 'E', allowed: Object.values(ShipmentStatus), valid: 'solicitado', alterno: 'entregado', auth: 'admin', echoValue: false },
+  // §ENVIOS-ARCHIVO — partición del enum `ShipmentStatus` (DECISIONES.md:180): `active` (vivos) vs `archived` (entregado/cancelado).
+  { route: 'GET /admin/shipments', param: 'view', clazz: 'E', allowed: SHIPMENT_VIEW_FILTER_VALUES, valid: 'archived', alterno: 'active', auth: 'admin', echoValue: false },
   { route: 'GET /admin/inventory/items', param: 'status', clazz: 'E', allowed: Object.values(InventoryStatus), valid: 'in_stock', alterno: 'listed', auth: 'admin', echoValue: false },
   { route: 'GET /admin/inventory/items', param: 'ownerType', clazz: 'E', allowed: Object.values(OwnerType), valid: 'customer', alterno: 'platform', auth: 'admin', echoValue: false },
   // ⚠️ `details.field` = `"zone"` (el query param), NO `"location.zone"` (la ruta de Prisma).
@@ -2136,7 +2138,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // `reports-finance.service.ts`/`sales-period.ts`; API_CONTRACT_REPORTES §3). Sin fila propia en la tabla de §0-Q aún (como las de F2a): se anota para el arquitecto en STATUS.
     // §BOVEDA-COBRADA-SIN-PIEZAS — 106 → **108** (las dos `transcrita`: el arquitecto fijó E y L en §0-Q) y pendientes 19 fijo: `fulfillmentMode` (E) y `mismatch` (L) de `GET /admin/orders`.
     // ⭐ §PISO-COSTO F3 — 108 → **110** y 19 fijo: `status` y `kind` de `GET /admin/cost-floor/skus` (clase L; `transcrita`: API_CONTRACT_PISO_COSTO §4 «Clase de @Query»).
-    expect(REGISTRO.length).toBe(110);
+    // §ENVIOS-ARCHIVO — 110 → **111** (`GET /admin/shipments::view`, clase E; DECISIONES.md:180) y pendientes 19 fijo.
+    expect(REGISTRO.length).toBe(111);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(19);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con

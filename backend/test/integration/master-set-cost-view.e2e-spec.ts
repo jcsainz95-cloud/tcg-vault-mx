@@ -186,6 +186,9 @@ describe('MS-5 / MS-7 / MS-6 — fuga cero, solo lectura, sin N+1', () => {
 
   it('MS-7: el binder con costView no escribe (ListingPrice, CostFloor*, runs) — conteo antes/después = 0', async () => {
     const before = async () => [await w.h.prisma.listingPrice.count(), await w.h.prisma.costFloorSku.count(), await w.h.prisma.costFloorPiece.count(), await w.h.prisma.listingPriceRun.count()];
+    // Línea base DESPUÉS de drenar la cola de precios: los `setDial`/`mk` de las pruebas previas encolan corridas (`dial_change`, alcance
+    // completo sobre la BD compartida) que, con la BD grande del final de la suite, siguen escribiendo cuando arranca esta prueba.
+    await lp.idle();
     const b0 = await before();
     expect((await binder()).status).toBe(200);
     await lp.idle();

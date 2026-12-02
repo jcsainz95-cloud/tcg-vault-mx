@@ -102,6 +102,19 @@ export interface MetaDeckUnitDTO {
   qty: number;
   unitPriceMxnCents: number;
   inventoryItemIds: string[];
+  /** §DECKS-NOMBRE.7 (aditivo): carta de la pieza cuando es de otra edición. */
+  cardId?: string;
+}
+/** §DECKS-NOMBRE.7 — un bloque por edición alterna (mismo nombre) usada para completar la línea. */
+export interface MetaDeckAlternateDTO {
+  cardId: string;
+  name: string;
+  setCode: string | null;
+  number: string | null;
+  setName: string;
+  qty: number;
+  unitPriceMxnCents: number | null;
+  inventoryItemIds: string[];
 }
 // v1.1: subtipo opcional del sellado.
 // v1.39 (P-38): +`upc` (Ultra Premium Collection) y +`collection` (colecciones/cajas especiales).
@@ -3919,9 +3932,22 @@ export interface InventoryMovementDTO {
   createdAt: string;
 }
 
+export interface ItemAuditEventDTO {
+  id: string;
+  action: string;
+  createdAt: string;
+  before?: { finish?: string } | null;
+  after?: { finish?: string; trigger?: string } | null;
+}
+
 // Detalle por pieza del back-office (GET /admin/inventory/items/:id): el item + movimientos.
 export interface AdminInventoryItemDetailDTO extends InventoryItemDTO {
   movements: InventoryMovementDTO[];
+  /**
+   * §ACABADO-CORRIGE.6 — eventos de auditoría de la pieza (ADITIVO, OPCIONAL: NO está en `API_CONTRACT.md` aún;
+   * el front tolera su ausencia). Hoy solo se pinta `inventory.finish_corrected` (`after.finish`).
+   */
+  auditEvents?: ItemAuditEventDTO[];
   /**
    * §M11-SP.13.6 (A-5) — en el DETALLE viaja en toda fila (raw/graded `null`). `ItemDetailModal` decide por
    * `productType` primero: sellado + `string` ⇒ ligado («Lo fija el producto»), sellado + `null` ⇒ sin producto.
@@ -6626,6 +6652,8 @@ export interface CatalogSyncStatusResponse {
   attempt?: number | null;
   /** §PRECIO-SIN-ENLACE (aditivo): cartas sin enlace a su producto de precio. Ausente = 0 cartas. */
   unlinkedPrice?: UnlinkedPriceReport;
+  /** §ACABADO-CORRIGE.6 (aditivo): último barrido de acabados. Ausente = servidor anterior. */
+  finishSweep?: FinishSweepReport | null;
   /** §AUTO-ENLACE §8c: resumen del job diario (idéntico a `link-exceptions.summary`). `summary` es del barrido. */
   autoLink?: Record<string, unknown> | null;
 }
@@ -8590,6 +8618,8 @@ export interface MetaDeckLineDTO {
    * Opcional en el TIPO (servidor anterior ⇒ un solo tramo inglés implícito).
    */
   units?: MetaDeckUnitDTO[];
+  /** §DECKS-NOMBRE.7: ediciones alternas usadas (orden de oferta). Ausente si no se usó ninguna. */
+  alternates?: MetaDeckAlternateDTO[];
   substitute?: MetaDeckLineSubstituteDTO;
   /**
    * 💰 §AC.8 (aditivo): presente y no nulo ⇔ energía básica reconocida con producto ACTIVO de su tipo.
@@ -9682,4 +9712,13 @@ export interface DiscountReportDTO {
   }>;
   /** Solo en el reporte de un lote. */
   usedCodes?: Array<{ code: string; at: string }>;
+}
+
+/** §ACABADO-CORRIGE.6 — resumen del barrido diario de acabados (`sync-status.finishSweep`). */
+export interface FinishSweepReport {
+  lastRunAt: string | null;
+  evaluated: number;
+  corrected: number;
+  excluded: { reason: string; count: number }[];
+  examples?: { itemId: string; folio?: string | null; cardName: string; from: string; to: string; outcome: string }[];
 }
