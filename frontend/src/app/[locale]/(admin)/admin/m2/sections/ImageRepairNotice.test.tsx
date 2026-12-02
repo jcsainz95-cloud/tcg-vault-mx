@@ -26,6 +26,16 @@ describe('ImageRepairNotice', () => {
     expect(screen.getByTestId('image-repair-sets').textContent).toContain('Temporal Forces: 9');
   });
 
+  it('skipped upstream ⇒ error claro, no «terminada»', async () => {
+    vi.mocked(runImageRepair).mockResolvedValueOnce({ skipped: 'upstream' });
+    renderWithProviders(<ImageRepairNotice report={report} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reparar imágenes ahora' }));
+    await waitFor(() => expect(screen.getByTestId('image-repair-feedback').textContent).toContain('no respondió'));
+    const fb = screen.getByTestId('image-repair-feedback');
+    expect(fb.textContent).not.toMatch(/terminada|apagada|en curso/);
+    expect(fb.getAttribute('role')).toBe('alert');
+  });
+
   it('429 ⇒ espera N min', async () => {
     const err = new ApiClientError(429, { code: 'RATE_LIMITED', message: 'x', details: { retryAfterSeconds: 420 } });
     vi.mocked(runImageRepair).mockRejectedValueOnce(err);

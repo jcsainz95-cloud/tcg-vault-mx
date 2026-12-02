@@ -4625,6 +4625,7 @@
           "done": "Reparación terminada.",
           "skippedDisabled": "La reparación automática de imágenes está apagada.",
           "skippedRunning": "Ya hay una reparación en curso.",
+          "skippedUpstream": "La fuente de imágenes no respondió; no se reparó nada. Intenta más tarde.",
           "wait": "Espera {minutes} min antes de volver a reparar.",
           "error": "No se pudo reparar las imágenes."
         },

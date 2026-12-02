@@ -4625,6 +4625,7 @@
           "done": "Repair finished.",
           "skippedDisabled": "Automatic image repair is turned off.",
           "skippedRunning": "A repair is already running.",
+          "skippedUpstream": "The image source did not respond; nothing was repaired. Try again later.",
           "wait": "Wait {minutes} min before repairing again.",
           "error": "Could not repair the images."
         },

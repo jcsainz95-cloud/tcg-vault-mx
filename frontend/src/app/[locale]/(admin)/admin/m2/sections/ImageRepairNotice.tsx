@@ -27,10 +27,9 @@ export function ImageRepairNotice({ report }: { report: ImageRepairStatus | null
       feedback = { text: t('wait', { minutes }), alert: false };
     } else feedback = { text: t('error'), alert: true };
   } else if (run.data) {
-    feedback = {
-      text: run.data.skipped === 'disabled' ? t('skippedDisabled') : run.data.skipped === 'running' ? t('skippedRunning') : t('done'),
-      alert: false,
-    };
+    const s = run.data.skipped;
+    if (s === 'upstream') feedback = { text: t('skippedUpstream'), alert: true };
+    else feedback = { text: s === 'disabled' ? t('skippedDisabled') : s === 'running' ? t('skippedRunning') : t('done'), alert: false };
   }
 
   return (
