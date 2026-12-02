@@ -25,6 +25,7 @@ import { FinishReconcilerModule } from './finish-reconciler.module';
 import { CardProductResolverService } from './card-product-resolver.service';
 import { CardLinkRepairService } from './card-link-repair.service';
 import { FinishSweepService } from './finish-sweep.service';
+import { CatalogImageRepairService } from './catalog-image-repair.service';
 import { TcgcsvSetImportService } from './tcgcsv-set-import.service';
 import { TcgcsvGroupDiscoveryService } from './tcgcsv-group-discovery.service';
 import { SetSearchKeyService } from './set-search-key.service';
@@ -62,6 +63,7 @@ import { CatalogPriceSyncJobService } from '../../jobs/catalog-price-sync.servic
     CardProductResolverService,
     CardLinkRepairService,
     FinishSweepService,
+    CatalogImageRepairService,
     TcgcsvCatalogClient,
     // §AUTO-ENLACE fase 2: tanda diaria que liga y precia sola + caché de 24 h de `listGroups`.
     TcgcsvGroupsCache,
@@ -108,6 +110,7 @@ import { CatalogPriceSyncJobService } from '../../jobs/catalog-price-sync.servic
     CatalogAutoWatchService,
     CatalogAutoLinkService,
     FinishSweepService,
+    CatalogImageRepairService,
   ],
 })
 export class CatalogModule {}

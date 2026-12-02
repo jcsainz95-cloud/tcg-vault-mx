@@ -3,6 +3,7 @@ import { Optional } from '@nestjs/common';
 import { CatalogSyncService } from '../modules/catalog/catalog-sync.service';
 import { AuditService } from '../modules/audit/audit.service';
 import { SetSearchKeyService } from '../modules/catalog/set-search-key.service';
+import { CatalogImageRepairService } from '../modules/catalog/catalog-image-repair.service';
 
 /** AUTO-A: intentos del job diario y backoff exponencial base (10, 20, 40, 80, 160 min = ventana ~5 h). */
 export const CATALOG_METADATA_ATTEMPTS = 6;
@@ -33,6 +34,8 @@ export class CatalogPriceSyncJobService {
     private readonly catalogSync: CatalogSyncService,
     @Optional() private readonly audit?: AuditService,
     @Optional() private readonly searchKeys?: SetSearchKeyService,
+    // §IMAGENES-REPARA: se encadena al final de `catalog-metadata-sync` (misma cola, concurrency 1).
+    @Optional() private readonly imageRepair?: CatalogImageRepairService,
   ) {}
 
   /**
@@ -69,6 +72,8 @@ export class CatalogPriceSyncJobService {
       );
       // AUTO-A (b): AGUARDA el fin real del barrido y lanza si termino mal -> BullMQ reintenta con backoff (idempotente).
       await this.catalogSync.awaitSyncAll(ctx.timeoutMs ?? CATALOG_METADATA_ATTEMPT_TIMEOUT_MS);
+      // §IMAGENES-REPARA 2: tras el import, rellena imágenes vacías (tope 500 cartas / 10 sets). Nunca lanza (CA-7).
+      await this.imageRepair?.run('daily').catch((e: Error) => this.logger.warn(`image-repair: ${e.message}`));
       return res;
     } catch (e) {
       this.logger.warn(`catalog-metadata-sync: intento ${attempt}/${CATALOG_METADATA_ATTEMPTS} fallo: ${(e as Error).message}`);

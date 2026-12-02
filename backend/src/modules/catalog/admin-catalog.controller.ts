@@ -7,6 +7,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { CatalogSyncService } from './catalog-sync.service';
 import { AuditService } from '../audit/audit.service';
 import { FinishSweepService } from './finish-sweep.service';
+import { CatalogImageRepairService } from './catalog-image-repair.service';
 import { CardLinkRepairService } from './card-link-repair.service';
 import { FinishReviewService } from './finish-review.service';
 import { LinkExceptionsService } from './link-exceptions.service';
@@ -110,6 +111,7 @@ export class AdminCatalogController {
     private readonly cardConfirm: CardLinkConfirmService,
     private readonly autoAdmin: AutoLinkAdminService,
     private readonly finishSweep: FinishSweepService,
+    private readonly imageRepair: CatalogImageRepairService,
   ) {}
 
   @Get('remote-sets')
@@ -142,6 +144,8 @@ export class AdminCatalogController {
       searchKeys: await this.searchKeys.coverage(),
       // §ACABADO-CORRIGE.6: resumen de la última corrida del barrido de acabados (aditivo; `null` si nunca corrió).
       finishSweep: await this.finishSweep.lastReport(),
+      // §IMAGENES-REPARA 2e: imágenes faltantes / reparadas en la última corrida (aditivo; `null` si nunca corrió).
+      imageRepair: await this.imageRepair.lastReport(),
     };
   }
 
@@ -153,6 +157,16 @@ export class AdminCatalogController {
   @HttpCode(200)
   async runFinishSweep(@CurrentUser() user: { id: string; role: Role }) {
     return this.finishSweep.run('manual', user.id);
+  }
+
+  /**
+   * POST /admin/catalog/image-repair — §IMAGENES-REPARA 2e: atajo «Reparar imágenes ahora». Mismo servicio, single-flight y tope que el
+   * cron diario; 1 corrida manual cada 10 min (429). super_admin (hereda el @Roles del controller).
+   */
+  @Post('image-repair')
+  @HttpCode(200)
+  async runImageRepair(@CurrentUser() user: { id: string; role: Role }) {
+    return this.imageRepair.run('manual', user.id);
   }
 
   /**

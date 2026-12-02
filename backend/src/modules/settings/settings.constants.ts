@@ -482,6 +482,8 @@ export const SettingKey = {
   // §DECKS-NOMBRE / §ACABADO-CORRIGE: diales booleanos (fail-open a `true`); los lee su servicio, aquí solo se hacen editables.
   DECKS_NAME_EQUIV_ENABLED: 'decks_name_equiv_enabled',
   FINISH_SWEEP_ENABLED: 'finish_sweep_enabled',
+  // §IMAGENES-REPARA: `true|false` (default `true`, fail-open); `false` ⇒ el job `image-repair` no corre (reversa).
+  IMAGE_REPAIR_ENABLED: 'image_repair_enabled',
 } as const;
 
 export type SettingKeyType = (typeof SettingKey)[keyof typeof SettingKey];
@@ -757,6 +759,7 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.BUYLIST_LEAGUE_ENABLED]: false,
   [SettingKey.DECKS_NAME_EQUIV_ENABLED]: true,
   [SettingKey.FINISH_SWEEP_ENABLED]: true,
+  [SettingKey.IMAGE_REPAIR_ENABLED]: true,
 };
 
 /**
@@ -1517,6 +1520,7 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   [SettingKey.BUYLIST_LEAGUE_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.DECKS_NAME_EQUIV_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.FINISH_SWEEP_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
+  [SettingKey.IMAGE_REPAIR_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
 };
 
 /** Mapea las keys de DB a los nombres camelCase del DTO de M10 (API_CONTRACT §M10). */
@@ -1669,6 +1673,7 @@ export const SETTING_DTO_MAP: Record<string, SettingKeyType> = {
   buylistLeagueEnabled: SettingKey.BUYLIST_LEAGUE_ENABLED,
   decksNameEquivEnabled: SettingKey.DECKS_NAME_EQUIV_ENABLED,
   finishSweepEnabled: SettingKey.FINISH_SWEEP_ENABLED,
+  imageRepairEnabled: SettingKey.IMAGE_REPAIR_ENABLED,
 };
 
 /**

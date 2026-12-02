@@ -1899,6 +1899,8 @@ export class CatalogSyncService implements OnModuleInit {
       const legalStandardRaw = c.legalities?.standard?.trim() || null;
       // AUTO-B: clave de contenido; NO-DEGRADACION (si el payload no la permite, no viaja y no clobbea).
       const contentKey = contentKeyOf({ name: c.name, supertype: c.supertype, hp: c.hp, attacks: c.attacks, abilities: c.abilities, rules: c.rules });
+      const imgSmall = typeof c.images?.small === 'string' && c.images.small.trim() !== '' ? c.images.small.trim() : null;
+      const imgLarge = typeof c.images?.large === 'string' && c.images.large.trim() !== '' ? c.images.large.trim() : null;
       const data = {
         setId: localSetId,
         name: c.name,
@@ -1912,8 +1914,10 @@ export class CatalogSyncService implements OnModuleInit {
         rarityCanonical: normalizeRarity(c.rarity),
         supertype: c.supertype ?? null,
         subtypes: c.subtypes ?? undefined,
-        imageSmallUrl: c.images?.small ?? null,
-        imageLargeUrl: c.images?.large ?? null,
+        // §IMAGENES-REPARA 1: NO-DEGRADACIÓN — la clave de imagen NI SIQUIERA VIAJA si el valor viene vacío (update no pisa con null;
+        // create sin imagen nace null y la reparación diaria `image-repair` la rellena). Una URL nueva válida SÍ reemplaza.
+        ...(imgSmall ? { imageSmallUrl: imgSmall } : {}),
+        ...(imgLarge ? { imageLargeUrl: imgLarge } : {}),
         ...(tcgplayerId !== null ? { tcgplayerId } : {}),
         ...(contentKey !== null ? { contentKey } : {}),
         // DECKS-META §2.2: NO-DEGRADACIÓN — la clave NI SIQUIERA VIAJA cuando no hay valor bueno.
