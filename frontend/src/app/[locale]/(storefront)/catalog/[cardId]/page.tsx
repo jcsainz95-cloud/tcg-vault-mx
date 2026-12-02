@@ -23,7 +23,6 @@ import {
   organizationJsonLd,
   priceValidUntil,
   siteAbsoluteUrl,
-  soldOutOfferJsonLd,
 } from '@/lib/seo';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { CardDetailView } from './CardDetailView';
@@ -169,8 +168,8 @@ export default async function CardDetailPage({
                       hasMerchantReturnPolicy: merchantReturnPolicyJsonLd(),
                     },
                   }
-                : // C3: agotada ⇒ sigue indexable con `OutOfStock` y sin precio inventado.
-                  { offers: soldOutOfferJsonLd('card', canonical) }),
+                : // Agotada ⇒ sigue indexable, `Product` sin `offers` (un `Offer` exige `price`; HECHOS 2026-12-02).
+                  {}),
             },
         organizationJsonLd(),
         breadcrumbJsonLd([

@@ -10,7 +10,6 @@ import {
   jsonLdAvailability,
   jsonLdPrice,
   organizationJsonLd,
-  soldOutOfferJsonLd,
   priceValidUntil,
   sealedCanonicalUrl,
   sealedConditionLabel,
@@ -91,13 +90,6 @@ describe('seo helpers (§A4/§E3/§E1)', () => {
     // WhatsApp público del dueño (HECHOS 2026-11-01), en formato schema.org con guiones.
     expect((org.contactPoint as Record<string, unknown>).telephone).toBe('+52-55-6489-3921');
     expect(org.address).toMatchObject({ addressLocality: 'Ciudad de México', addressCountry: 'MX' });
-  });
-
-  it('C3 · Offer de ficha agotada: OutOfStock, sin precio inventado', () => {
-    const o = soldOutOfferJsonLd('card', `${SITE_URL}/es/catalog/x`);
-    expect(o.availability).toBe('https://schema.org/OutOfStock');
-    expect(o).not.toHaveProperty('price');
-    expect(o.itemCondition).toBe('https://schema.org/UsedCondition');
   });
 
   it('BreadcrumbList numera las posiciones en orden', () => {

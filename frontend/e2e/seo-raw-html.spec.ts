@@ -175,10 +175,10 @@ test.describe('@real SEO · HTML crudo del servidor (sin JavaScript)', () => {
 
   /**
    * C3 (criterio 951; MKT-3 (a), HECHOS 2026-10-31). Mutaciones medidas (FRONTEND_NOTES §MKT-CONV2): quitar el
-   * `notFound()` de la ficha ⇒ la inexistente vuelve a 200 con el título de la portada; quitar `soldOutOfferJsonLd` ⇒
-   * la agotada pierde `offers`.
+   * `notFound()` de la ficha ⇒ la inexistente vuelve a 200 con el título de la portada; la agotada NO lleva `offers`
+   * (HECHOS 2026-12-02: un `Offer` exige `price`).
    */
-  test('@real C3 · ficha inexistente ⇒ 404 con su propio título; agotada ⇒ 200, «Agotada», OutOfStock sin precio, indexable', async ({
+  test('@real C3 · ficha inexistente ⇒ 404 con su propio título; agotada ⇒ 200, «Agotada», Product sin offers, indexable', async ({
     request,
   }) => {
     const home = await raw(request, '/es');
@@ -209,9 +209,7 @@ test.describe('@real SEO · HTML crudo del servidor (sin JavaScript)', () => {
     expect(visibleText(o.html)).toContain(t('es', 'catalog.soldOutCard'));
     expect(o.html).not.toMatch(/<meta name="robots" content="[^"]*noindex/);
     const [product] = ldNodes(o.html, 'Product');
-    const offer = product.offers as Record<string, unknown>;
-    expect(offer.availability).toBe('https://schema.org/OutOfStock');
-    expect(offer).not.toHaveProperty('price');
+    expect(product).not.toHaveProperty('offers');
   });
 
   /**
@@ -223,7 +221,7 @@ test.describe('@real SEO · HTML crudo del servidor (sin JavaScript)', () => {
    *  - B: mapeada al producto de la siembra, misma condición ⇒ su grupo es el publicado ⇒ canonical al representante.
    * Canarios (FRONTEND_NOTES §MKT-CONV2): `fromPriceCents ?? 0` ⇒ aparece `"price"`; canonical a la URL pedida ⇒ rojo.
    */
-  test('@real CNV-F1/F2 · sellado agotado: 200, «Agotado», OutOfStock sin precio, og sin MX$; pieza fuera de venta ⇒ canonical al representante', async ({
+  test('@real CNV-F1/F2 · sellado agotado: 200, «Agotado», Product sin offers, og sin MX$; pieza fuera de venta ⇒ canonical al representante', async ({
     request,
   }) => {
     const listed = (await api<{
@@ -286,10 +284,7 @@ test.describe('@real SEO · HTML crudo del servidor (sin JavaScript)', () => {
           expect(text).not.toContain(t(locale, 'sealed.restock.title'));
         }
         const [product] = ldNodes(r.html, 'Product');
-        const offer = product.offers as Record<string, unknown>;
-        expect(offer.availability).toBe('https://schema.org/OutOfStock');
-        expect(offer).not.toHaveProperty('price');
-        expect(offer).not.toHaveProperty('priceValidUntil');
+        expect(product).not.toHaveProperty('offers');
         for (const re of [/<meta name="description" content="([^"]*)"/, /<meta property="og:description" content="([^"]*)"/]) {
           const d = headTag(r.html, re);
           expect(d, `${locale} ${re}`).toBeTruthy();

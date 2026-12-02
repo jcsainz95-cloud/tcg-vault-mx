@@ -129,6 +129,26 @@ describe('IDS-F3 · JSON-LD ProductGroup', () => {
   });
 });
 
+describe('Agotada/sin precio · ningún `Offer` sin `price`', () => {
+  const t = (k: string) => k;
+  it('variante con `fromPriceCents` nulo o 0 va sin `offers`; las demás conservan `price`', () => {
+    const [a, b, c] = PIKA.versions!;
+    const ld = productGroupJsonLd({
+      cardId: 'c1',
+      name: 'X',
+      canonical: 'https://tcghunt.mx/es/catalog/c1',
+      versions: [a, { ...b, fromPriceCents: null as unknown as number }, { ...c, fromPriceCents: 0 }],
+      t,
+      offerExtras: {},
+      base: {},
+    }) as { hasVariant: Record<string, unknown>[] };
+    expect(ld.hasVariant[0].offers).toHaveProperty('price');
+    expect(ld.hasVariant[1]).not.toHaveProperty('offers');
+    expect(ld.hasVariant[2]).not.toHaveProperty('offers');
+    expect(JSON.stringify(ld)).not.toMatch(/"price":"0\.00"|"price":null/);
+  });
+});
+
 describe('IDS-F3 · ningún optionKey compuesto en el navegador (grep)', () => {
   const SRC = join(__dirname, '..', '..', '..', '..', '..');
   function walk(dir: string): string[] {

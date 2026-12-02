@@ -22,7 +22,6 @@ import {
   sealedCanonicalUrl,
   sealedConditionLabel,
   siteAbsoluteUrl,
-  soldOutOfferJsonLd,
   isSealedSoldOut,
 } from '@/lib/seo';
 import { JsonLd } from '@/components/seo/JsonLd';
@@ -120,9 +119,10 @@ export default async function SealedDetailPage({
           ...(g.ogImageUrl ? { image: [g.ogImageUrl] } : {}),
           // C5: marca, condición, envío y devoluciones (con datos que ya existen en el sitio; ver `lib/seo.ts`).
           brand: brandJsonLd(),
-          offers:
-            priceCents != null
-              ? {
+          // Agotado ⇒ `Product` sin `offers` (un `Offer` exige `price`; HECHOS 2026-12-02).
+          ...(priceCents != null
+            ? {
+                offers: {
                   '@type': 'Offer',
                   priceCurrency: 'MXN',
                   price: jsonLdPrice(priceCents),
@@ -132,9 +132,9 @@ export default async function SealedDetailPage({
                   ...(until ? { priceValidUntil: until } : {}),
                   ...(shippingDetails ? { shippingDetails } : {}),
                   hasMerchantReturnPolicy: merchantReturnPolicyJsonLd(),
-                }
-              : // §MKT.A.1 / §13.8 (b): agotado ⇒ `OutOfStock`, sin `price` ni `priceValidUntil` (mismo `Offer` que la carta).
-                soldOutOfferJsonLd('sealed', canonical),
+                },
+              }
+            : {}),
         },
         organizationJsonLd(),
         breadcrumbJsonLd([

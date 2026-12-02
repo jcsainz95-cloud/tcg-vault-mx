@@ -128,20 +128,10 @@ export function jsonLdAvailability(availableCount: number): string {
 }
 
 /**
- * C3 (criterio 951, MKT-3 (a), HECHOS 2026-10-31) — `Offer` de una ficha AGOTADA: sigue indexable, con
- * `availability = OutOfStock` y SIN `price` (⛔ no hay precio vigente y no se inventa uno: ni MX$0 ni el de mercado).
- * Google pide `price` en el `Offer` para el resultado enriquecido; sin él, la ficha agotada no lo obtiene, pero
- * tampoco publica una cifra falsa. Lo pedimos al arquitecto (último precio publicado) en FRONTEND_NOTES §MKT-CONV2.
+ * Ficha AGOTADA (HECHOS 2026-12-02, opción A; Search Console exige `price` en todo `Offer`): el `Product` va SIN
+ * `offers` (ni un `Offer` sin `price`; ⛔ ni MX$0 ni precio inventado). La página sigue indexable y el «Agotado»
+ * visible del cuerpo se mantiene. Un `Offer` solo se emite cuando hay precio vigente.
  */
-export function soldOutOfferJsonLd(kind: 'card' | 'sealed', url: string): Record<string, unknown> {
-  return {
-    '@type': 'Offer',
-    priceCurrency: 'MXN',
-    availability: jsonLdAvailability(0),
-    itemCondition: jsonLdItemCondition(kind),
-    url,
-  };
-}
 
 /**
  * §MKT.A.1 (v1.115): ¿la ficha de sellado está AGOTADA? El backend responde `200` con `listings: []`, `availableCount 0`

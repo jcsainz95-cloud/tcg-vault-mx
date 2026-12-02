@@ -97,15 +97,13 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('CNV-F1 · sellado agotado: OutOfStock sin precio, og sin MX$', () => {
-  it.each(['es', 'en'] as const)('JSON-LD `Offer` OutOfStock sin `price` ni `priceValidUntil` (%s)', async (locale) => {
+  it.each(['es', 'en'] as const)('JSON-LD `Product` sin `offers` (ni `Offer` sin `price`) (%s)', async (locale) => {
     const { container } = render(await SealedDetailPage({ params: params(locale) }));
-    const offer = product(container).offers as Record<string, unknown>;
-    expect(offer.availability).toBe('https://schema.org/OutOfStock');
-    expect(offer).not.toHaveProperty('price');
-    expect(offer).not.toHaveProperty('priceValidUntil');
-    expect(offer).not.toHaveProperty('shippingDetails');
-    expect(offer.priceCurrency).toBe('MXN');
+    const p = product(container);
+    expect(p).not.toHaveProperty('offers');
+    expect(p.name).toBeTruthy();
     const raw = container.querySelector('script[type="application/ld+json"]')!.innerHTML;
+    expect(raw).not.toMatch(/"@type"\s*:\s*"Offer"/);
     expect(raw).not.toMatch(/"price"\s*:/);
   });
 
