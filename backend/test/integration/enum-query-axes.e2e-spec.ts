@@ -1629,7 +1629,7 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
     await h?.close();
   });
 
-  const tokenDe = (row: AxisRow): Record<string, string> =>
+  const tokenDe = (row: AxisRow): { token?: string; headers?: Record<string, string> } =>
     row.auth === 'admin'
       ? { token: adminToken }
       : row.auth === 'customer'
