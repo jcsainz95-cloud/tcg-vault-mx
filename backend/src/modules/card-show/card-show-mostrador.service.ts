@@ -170,7 +170,7 @@ export class CardShowMostradorService {
     let where: Prisma.CardShowPlayerSignupWhereInput;
     if (/^\d+$/.test(q)) where = { ...base, game: CardShowGame.pokemon, playerId: q }; // Player ID exacto
     else if (q.includes('@')) where = { ...base, email: normalizeEmail(q) }; // correo: igualdad exacta
-    else where = { ...base, playerName: { contains: q, mode: 'insensitive' } };
+    else where = { ...base, playerName: { contains: q.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } }; // M-1: escapa % _ \\ (búsqueda literal)
     const rows = await this.prisma.cardShowPlayerSignup.findMany({
       where,
       orderBy: [{ playerName: 'asc' }, { createdAt: 'asc' }],

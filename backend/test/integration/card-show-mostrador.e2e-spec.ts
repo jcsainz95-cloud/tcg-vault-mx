@@ -386,6 +386,8 @@ describe('E2E — CARDSHOW-MOSTRADOR (CM-1…CM-11)', () => {
     await bad({ consent: false }, 'consent');
     await bad({ isMinor: true }, 'guardianConsent');
     await bad({ playerName: '<b>x</b>' }, 'playerName');
+    await bad({ playerName: '   ' }, 'playerName'); // M-2: solo espacios
+    await bad({ playerName: ' . - ' }, 'playerName'); // M-2: sin ninguna letra
     await bad({ formToken: 'x' }, 'formToken');
     await bad({ website: '' }, 'website');
     await bad({ guardianName: 'Tutor' }, 'guardianName');
@@ -484,19 +486,33 @@ describe('E2E — CARDSHOW-MOSTRADOR (CM-1…CM-11)', () => {
     expect(await occupied(day)).toBe(base + 1);
   });
 
-  // ───────────────────────────────────────── CM-9 ─────────────────────────────────────────
-  it('CM-9 60/min por token (61.ª ⇒ 429 con Retry-After); 0 por IP desde 1 o varias IP; el throttler global no aplica', async () => {
-    expect(THROTTLE.MOSTRADOR_PER_MIN).toBe(60);
+  it('M-1 q=%%% / _ no son comodines: no lista a todos; el literal sí casa', async () => {
     const t = await newToken();
-    for (let i = 0; i < 30; i++) expect((await h.api('GET', '/card-show/mostrador/search?day=sat&q=', { headers: { [H]: t } })).status).toBe(200); // 1 sola IP
-    for (let i = 0; i < 30; i++) {
-      const r = await h.api('GET', '/card-show/mostrador/search?day=sat&q=', { headers: { [H]: t, 'x-forwarded-for': `198.19.7.${i + 1}` } }); // IP distintas
+    const tag = `Pc${RUN.slice(-5)}`;
+    const lit = await seed(`${tag} 100%Fan`);
+    await seed(`${tag} Otro`);
+    for (const q of ['%%%', '___', '%', '_%_']) {
+      const r = await search(t, q);
+      expect(r.status).toBe(200);
+      expect(r.body.items).toEqual([]);
+    }
+    const r = await search(t, `${tag} 100%`);
+    expect(r.body.items.map((i: any) => i.id)).toEqual([lit.id]);
+  });
+
+  // ───────────────────────────────────────── CM-9 ─────────────────────────────────────────
+  it('CM-9 240/min por token (241.ª ⇒ 429 con Retry-After); 0 por IP desde 1 o varias IP; el throttler global no aplica', async () => {
+    expect(THROTTLE.MOSTRADOR_PER_MIN).toBe(240);
+    const t = await newToken();
+    for (let i = 0; i < 120; i++) expect((await h.api('GET', '/card-show/mostrador/search?day=sat&q=', { headers: { [H]: t } })).status).toBe(200); // 1 sola IP
+    for (let i = 0; i < 120; i++) {
+      const r = await h.api('GET', '/card-show/mostrador/search?day=sat&q=', { headers: { [H]: t, 'x-forwarded-for': `198.19.7.${(i % 250) + 1}` } }); // IP distintas
       expect(r.status).toBe(200);
     }
-    const r61 = await h.api('GET', '/card-show/mostrador/search?day=sat&q=', { headers: { [H]: t } });
-    expect(r61.status).toBe(429);
-    expect(r61.body.error.code).toBe('RATE_LIMITED');
-    expect(Number(r61.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+    const r241 = await h.api('GET', '/card-show/mostrador/search?day=sat&q=', { headers: { [H]: t } });
+    expect(r241.status).toBe(429);
+    expect(r241.body.error.code).toBe('RATE_LIMITED');
+    expect(Number(r241.headers['retry-after'])).toBeGreaterThanOrEqual(1);
     // otro token tiene su propio cubo
     const t2 = await newToken();
     expect((await search(t2)).status).toBe(200);

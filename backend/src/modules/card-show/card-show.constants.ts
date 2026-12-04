@@ -67,7 +67,7 @@ export const THROTTLE = {
   FORM_TOKEN_PER_HOUR: 120, // ⭐v1.98 M-87 (IMP-6): 120/h por IP en GET /form-token (⇒ 429 en la 121.ª; antes 30/h). Holgura para IP compartida por NAT en Wi-Fi de evento; riesgo bajo (no crea filas ni correo). §CARDSHOW.5.
   CONFIRM_PER_MIN: 30, // 30/min por IP en /confirm,/unsubscribe,/cancel (⇒ 429 en la 31.ª)
   TOURNAMENT_COUNT_PER_MIN: 60, // ⭐M-90 60/min por IP en GET /tournament/count (⇒ 429 en la 61.ª). §CARDSHOW.12-bis
-  MOSTRADOR_PER_MIN: 60, // §CARDSHOW-MOSTRADOR: 60/min por sha256(token) (⇒ 429 en la 61.ª); ⛔ NO por IP (Wi-Fi compartido del evento)
+  MOSTRADOR_PER_MIN: 240, // §CARDSHOW-MOSTRADOR: 240/min por sha256(token) (⇒ 429 en la 241.ª; varios dispositivos comparten el enlace); ⛔ NO por IP (Wi-Fi compartido del evento)
 } as const;
 export const MIN_MS = 60_000;
 export const HOUR_MS = 60 * 60 * 1000;
