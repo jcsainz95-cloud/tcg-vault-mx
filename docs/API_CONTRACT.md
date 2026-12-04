@@ -107,20 +107,15 @@
 - POST `/buylist/requests/:id/declare-shipped` · cuenta
 
 ### card-show
-- GET `/admin/card-show/leads` · admin
-- GET `/admin/card-show/players` · admin
+- GET `/admin/card-show/{leads,players}` · admin
 - POST `/admin/card-show/leads/:id/release` · admin
 - POST `/admin/card-show/reopen-sending` · admin
-- GET `/admin/card-show/leads/export.csv` · admin
-- GET `/admin/card-show/players/export.csv` · admin
-- GET `/card-show/form-token` · público
-- GET `/card-show/tournament/count` · público
-- POST `/card-show/leads` · público
-- POST `/card-show/players` · público
-- POST `/card-show/confirm` · público
-- POST `/card-show/cancel` · público
-- POST `/card-show/unsubscribe` · público
-- POST `/card-show/unsubscribe-oneclick` · público
+- GET `/admin/card-show/{leads,players}/export.csv` · admin
+- POST|DELETE `/admin/card-show/mostrador/link` · super_admin (§CARDSHOW-MOSTRADOR)
+- GET `/card-show/mostrador/search` · POST `/card-show/mostrador/arrive/:id` · POST `/card-show/mostrador/signups` · token `X-Mostrador-Token` (DECISIONES §CARDSHOW-MOSTRADOR)
+- GET `/card-show/{form-token,tournament/count}` · público
+- POST `/card-show/{leads,players,confirm}` · público
+- POST `/card-show/{cancel,unsubscribe,unsubscribe-oneclick}` · público
 - POST `/card-show/webhooks/resend` · público
 - GET `/card-show/ir/:destino` · público
 - POST `/card-show/click` · público
