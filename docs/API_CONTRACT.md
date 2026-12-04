@@ -111,8 +111,8 @@
 - POST `/admin/card-show/leads/:id/release` · admin
 - POST `/admin/card-show/reopen-sending` · admin
 - GET `/admin/card-show/{leads,players}/export.csv` · admin
-- POST|DELETE `/admin/card-show/mostrador/link` · super_admin (§CARDSHOW-MOSTRADOR)
-- GET `/card-show/mostrador/search` · POST `/card-show/mostrador/arrive/:id` · POST `/card-show/mostrador/signups` · token `X-Mostrador-Token` (DECISIONES §CARDSHOW-MOSTRADOR)
+- GET|POST|DELETE `/admin/card-show/mostrador/link` · super_admin · GET → `{active, expiresAt|null, createdAt|null}` (nunca token)
+- GET `/card-show/mostrador/search` · POST `…/arrive/:id` · POST `…/signups` · token `X-Mostrador-Token` (§CARDSHOW-MOSTRADOR)
 - GET `/card-show/{form-token,tournament/count}` · público
 - POST `/card-show/{leads,players,confirm}` · público
 - POST `/card-show/{cancel,unsubscribe,unsubscribe-oneclick}` · público
