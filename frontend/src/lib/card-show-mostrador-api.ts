@@ -77,6 +77,6 @@ export function arriveMostrador(token: string, id: string): Promise<{ id: string
   return call(token, `/arrive/${encodeURIComponent(id)}`, { method: 'POST', body: {} });
 }
 
-export function createMostradorSignup(token: string, body: MostradorSignupBody): Promise<MostradorItem> {
+export function createMostradorSignup(token: string, body: MostradorSignupBody): Promise<{ id: string; status: MostradorItem['status'] }> {
   return call(token, '/signups', { method: 'POST', body });
 }

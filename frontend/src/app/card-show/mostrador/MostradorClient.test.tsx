@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MostradorClient } from './MostradorClient';
 import { MOSTRADOR_STRINGS } from '@/lib/card-show-mostrador-i18n';
@@ -29,29 +29,42 @@ describe('MostradorClient', () => {
       String(url).includes('/search') ? json(200, { items: [item] }) : json(200, { id: 's1', status: 'checked_in' }),
     );
     render(<MostradorClient token="SECRETO" />);
-    await userEvent.type(screen.getByLabelText(/Buscar por nombre/), 'Ana');
+    await userEvent.type(await screen.findByLabelText(/Buscar por nombre/), 'Ana');
     const btn = await screen.findByRole('button', { name: 'Llegó' }, { timeout: 2000 });
-    const [searchUrl, searchInit] = fetchMock.mock.calls[0]!;
+    const [searchUrl, searchInit] = fetchMock.mock.calls[fetchMock.mock.calls.length - 1]!;
     expect(String(searchUrl)).not.toContain('SECRETO');
     expect(searchInit.headers['X-Mostrador-Token']).toBe('SECRETO');
     await userEvent.click(btn);
     expect(await screen.findByRole('button', { name: 'Llegó ✓' })).toBeDisabled();
   });
 
-  it('401 ⇒ pantalla «Enlace vencido» sin datos', async () => {
+  it('401 al cargar ⇒ «Enlace vencido» de inmediato, sin formulario', async () => {
     fetchMock.mockImplementation(() => json(401, { error: { code: 'MOSTRADOR_LINK_INVALID' } }));
     render(<MostradorClient token="X" />);
-    await userEvent.type(screen.getByLabelText(/Buscar por nombre/), 'Ana');
-    expect(await screen.findByText('Enlace vencido', {}, { timeout: 2000 })).toBeInTheDocument();
-    expect(screen.queryByText('Ana Ruiz')).toBeNull();
+    expect(await screen.findByText('Enlace vencido')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Buscar por nombre/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Nuevo' })).toBeNull();
+  });
+
+  it('409 CUPO_LLENO en «Llegó» ⇒ la fila NO marca ✓ y el mensaje sale junto a la fila', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      String(url).includes('/search') ? json(200, { items: [item] }) : json(409, { error: { code: 'CUPO_LLENO' } }),
+    );
+    render(<MostradorClient token="X" />);
+    await userEvent.type(await screen.findByLabelText(/Buscar por nombre/), 'Ana');
+    await userEvent.click(await screen.findByRole('button', { name: 'Llegó' }, { timeout: 2000 }));
+    const row = screen.getByTestId('mostrador-row');
+    expect(await within(row).findByText(MOSTRADOR_STRINGS.es.full)).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Llegó' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Llegó ✓' })).toBeNull();
   });
 
   it('alta duplicada ⇒ muestra la fila existente con «Llegó»', async () => {
     fetchMock.mockImplementation((url: string) =>
-      String(url).endsWith('/signups') ? json(409, { error: { code: 'DUPLICATE' }, existing: item }) : json(200, { items: [] }),
+      String(url).endsWith('/signups') ? json(409, { error: { code: 'DUPLICATE', details: { existing: item } } }) : json(200, { items: [] }),
     );
     render(<MostradorClient token="X" />);
-    await userEvent.click(screen.getByRole('button', { name: 'Nuevo' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Nuevo' }));
     await userEvent.selectOptions(screen.getByLabelText('Juego'), 'pokemon');
     await userEvent.type(screen.getByLabelText('Nombre del jugador'), 'Ana Ruiz');
     await userEvent.type(screen.getByLabelText('Player ID'), '1234567');
@@ -65,7 +78,7 @@ describe('MostradorClient', () => {
   it('cupo lleno ⇒ mensaje claro', async () => {
     fetchMock.mockImplementation(() => json(409, { error: { code: 'CUPO_LLENO' } }));
     render(<MostradorClient token="X" />);
-    await userEvent.click(screen.getByRole('button', { name: 'Nuevo' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Nuevo' }));
     await userEvent.selectOptions(screen.getByLabelText('Juego'), 'pokemon');
     await userEvent.type(screen.getByLabelText('Nombre del jugador'), 'Ana');
     await userEvent.type(screen.getByLabelText('Player ID'), '1');

@@ -41,6 +41,8 @@ export function MostradorClient({ token }: { token: string }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [showNew, setShowNew] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<{ id: string; msg: string } | null>(null);
+  const [validated, setValidated] = useState(false);
   const seq = useRef(0);
 
   useEffect(() => {
@@ -64,9 +66,26 @@ export function MostradorClient({ token }: { token: string }) {
     return errText(e);
   }
 
+  // Valida el enlace al cargar (q vacío ⇒ 200 {items:[]} o 401 si el token no sirve).
+  useEffect(() => {
+    let alive = true;
+    searchMostrador(token, 'sat', '')
+      .catch((e) => {
+        if (alive && e instanceof MostradorApiError && e.status === 401) setExpired(true);
+      })
+      .finally(() => {
+        if (alive) setValidated(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [token]);
+
   // Búsqueda con retardo; descarta respuestas viejas.
   useEffect(() => {
     const term = q.trim();
+    setNotice(null);
+    setRowError(null);
     if (term.length < 3 || expired) {
       setItems(null);
       return;
@@ -87,17 +106,35 @@ export function MostradorClient({ token }: { token: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, day, token, expired]);
 
-  async function arrive(id: string) {
+  /** Devuelve null si llegó (200); si no, el texto del error (también se muestra junto a la fila). */
+  async function arrive(id: string): Promise<string | null> {
     setPendingId(id);
     setNotice(null);
+    setRowError(null);
     try {
       await arriveMostrador(token, id);
       setItems((cur) => cur?.map((i) => (i.id === id ? { ...i, status: 'checked_in' } : i)) ?? cur);
+      return null;
     } catch (e) {
-      setNotice(handleError(e));
+      if (e instanceof MostradorApiError && e.status === 409 && e.code === 'DUPLICATE' && e.existing) {
+        const ex = e.existing;
+        setItems((cur) => cur?.map((i) => (i.id === id ? ex : i)) ?? cur);
+        return s.duplicate;
+      }
+      const msg = handleError(e);
+      setRowError({ id, msg });
+      return msg;
     } finally {
       setPendingId(null);
     }
+  }
+
+  if (!validated && !expired) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center p-6" aria-busy="true">
+        <p className="text-sm text-muted">{s.searching}</p>
+      </main>
+    );
   }
 
   if (expired) {
@@ -152,12 +189,16 @@ export function MostradorClient({ token }: { token: string }) {
         {loading && <p className="text-sm text-muted">{s.searching}</p>}
         {items && items.length === 0 && !loading && <p className="text-sm text-muted">{s.noResults}</p>}
         {items?.map((it) => (
-          <ResultRow key={it.id} s={s} item={it} busy={pendingId === it.id} onArrive={() => arrive(it.id)} />
+          <ResultRow key={it.id} s={s} item={it} busy={pendingId === it.id} error={rowError?.id === it.id ? rowError.msg : null} onArrive={() => arrive(it.id)} />
         ))}
       </div>
 
       {!showNew ? (
-        <button type="button" className={OUT_BTN} onClick={() => setShowNew(true)}>
+        <button type="button" className={OUT_BTN} onClick={() => {
+            setNotice(null);
+            setRowError(null);
+            setShowNew(true);
+          }}>
           {s.newPlayer}
         </button>
       ) : (
@@ -181,7 +222,19 @@ export function MostradorClient({ token }: { token: string }) {
   );
 }
 
-function ResultRow({ s, item, busy, onArrive }: { s: MostradorStrings; item: MostradorItem; busy: boolean; onArrive: () => void }) {
+function ResultRow({
+  s,
+  item,
+  busy,
+  error,
+  onArrive,
+}: {
+  s: MostradorStrings;
+  item: MostradorItem;
+  busy: boolean;
+  error?: string | null;
+  onArrive: () => void;
+}) {
   const done = item.status === 'checked_in';
   return (
     <div className="flex flex-col gap-3 border border-border-strong p-4" data-testid="mostrador-row">
@@ -198,6 +251,11 @@ function ResultRow({ s, item, busy, onArrive }: { s: MostradorStrings; item: Mos
       <button type="button" className={BIG_BTN} disabled={done || busy} onClick={onArrive}>
         {done ? s.arrivedDone : s.arrived}
       </button>
+      {error && (
+        <p role="alert" className="text-sm text-accent">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -217,7 +275,7 @@ function NewPlayerForm({
   onCancel: () => void;
   onError: (e: unknown) => string;
   onDone: () => void;
-  onArrive: (id: string) => Promise<void>;
+  onArrive: (id: string) => Promise<string | null>;
 }) {
   const [game, setGame] = useState<CardShowGame | ''>('');
   const [playerName, setPlayerName] = useState('');
@@ -230,6 +288,7 @@ function NewPlayerForm({
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [dup, setDup] = useState<MostradorItem | null>(null);
+  const [dupError, setDupError] = useState<string | null>(null);
   const isPokemon = game === 'pokemon';
   const gameAllowsDay = game === '' || cardShowGameDays(game).includes(day);
 
@@ -249,6 +308,7 @@ function NewPlayerForm({
     ev.preventDefault();
     setMsg(null);
     setDup(null);
+    setDupError(null);
     if (!validate()) return;
     setBusy(true);
     try {
@@ -326,11 +386,14 @@ function NewPlayerForm({
             s={s}
             item={dup}
             busy={busy}
+            error={dupError}
             onArrive={async () => {
               setBusy(true);
-              await onArrive(dup.id);
+              setDupError(null);
+              const err = await onArrive(dup.id);
               setBusy(false);
-              setDup({ ...dup, status: 'checked_in' });
+              if (err === null) setDup({ ...dup, status: 'checked_in' });
+              else setDupError(err);
             }}
           />
         </div>
