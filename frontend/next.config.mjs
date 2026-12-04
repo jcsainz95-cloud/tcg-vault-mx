@@ -266,6 +266,15 @@ const nextConfig = {
       // D-CTA-10 (API_CONTRACT §CTA.6 (2), v1.117.1): las tres páginas con token en la URL se sirven SIN `Referer`.
       // Va DESPUÉS de la regla global: con dos reglas que ponen la misma cabecera, Next se queda con la última. Con y
       // sin prefijo de idioma (la segunda es la que redirige el middleware). Candado: `security-headers.test.ts` CTA-F8.
+      // §CARDSHOW-MOSTRADOR: el enlace secreto del mostrador va en el path ⇒ sin `Referer` y sin indexar.
+      {
+        source: '/card-show/mostrador/:token',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
       ...TOKEN_PAGE_SOURCES.map((source) => ({
         source,
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],

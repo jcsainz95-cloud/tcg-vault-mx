@@ -26,6 +26,7 @@ import {
   type PlayerListFilters,
 } from '@/lib/card-show-admin-api';
 import { mailtoHref } from '@/lib/safe-href';
+import { MostradorModeCard } from './MostradorModeCard';
 
 /**
  * Panel «Card Show» (super_admin) — API_CONTRACT §CARDSHOW.15, v1.96 M-84. Dos listados:
@@ -79,6 +80,8 @@ export function CardShowAdminView({ initialSection = 'leads' }: { initialSection
         <h1 className="font-serif text-3xl text-text">{t('cardShow')}</h1>
         <p className="text-sm text-muted">Captura pública del evento: leads y preinscritos al torneo. Solo confirmados (sin pendientes).</p>
       </header>
+
+      <MostradorModeCard />
 
       <div role="tablist" aria-label="Listados del Card Show" className="flex flex-wrap gap-2">
         {([

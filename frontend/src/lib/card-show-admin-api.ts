@@ -130,3 +130,35 @@ export async function exportCardShowPlayersCsv(filters: PlayerListFilters = {}):
   if (config.useMocks) return { blob: new Blob([''], { type: 'text/csv;charset=utf-8' }), filename: 'card-show-players.csv' };
   return requestBlob('/admin/card-show/players/export.csv', { query: playerQuery({ ...filters, page: undefined, pageSize: undefined }) });
 }
+
+/** §CARDSHOW-MOSTRADOR: estado del enlace de mostrador (nunca incluye el token). */
+export interface MostradorLinkState {
+  active: boolean;
+  expiresAt: string | null;
+  createdAt: string | null;
+}
+
+/** `POST …/mostrador/link` responde el token UNA sola vez. */
+export interface MostradorLinkCreated {
+  token: string;
+  expiresAt: string;
+}
+
+/** `GET /admin/card-show/mostrador/link` (super_admin). */
+export async function getMostradorLink(): Promise<MostradorLinkState> {
+  if (config.useMocks) return { active: false, expiresAt: null, createdAt: null };
+  const raw = await apiRequest<Partial<MostradorLinkState> | null>('/admin/card-show/mostrador/link');
+  return { active: raw?.active === true, expiresAt: raw?.expiresAt ?? null, createdAt: raw?.createdAt ?? null };
+}
+
+/** `POST /admin/card-show/mostrador/link` (super_admin): genera un enlace nuevo e invalida el anterior. */
+export async function createMostradorLink(): Promise<MostradorLinkCreated> {
+  if (config.useMocks) return { token: 'mock-token', expiresAt: '2026-12-07T05:59:59.000Z' };
+  return apiRequest<MostradorLinkCreated>('/admin/card-show/mostrador/link', { method: 'POST', body: {} });
+}
+
+/** `DELETE /admin/card-show/mostrador/link` (super_admin): 204 idempotente. */
+export async function revokeMostradorLink(): Promise<void> {
+  if (config.useMocks) return;
+  await apiRequest<void>('/admin/card-show/mostrador/link', { method: 'DELETE' });
+}

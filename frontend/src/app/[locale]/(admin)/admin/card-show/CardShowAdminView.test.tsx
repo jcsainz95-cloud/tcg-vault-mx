@@ -17,6 +17,9 @@ const { listCardShowLeads, listCardShowPlayers, exportCardShowLeadsCsv, exportCa
   exportCardShowPlayersCsv: vi.fn(),
 }));
 
+// La tarjeta «Modo Card Show» tiene su propia prueba (MostradorModeCard.test.tsx).
+vi.mock('./MostradorModeCard', () => ({ MostradorModeCard: () => null }));
+
 vi.mock('@/lib/card-show-admin-api', () => ({
   listCardShowLeads,
   listCardShowPlayers,
