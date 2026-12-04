@@ -99,9 +99,9 @@ describe('ficha 360: nombre editable y pedidos enlazados', () => {
 describe('detalle de pedido: datos de la carta y «Buscar en inventario»', () => {
   it('mapeo: set + clave, número, condición, folio ORIGINAL; sin datos ⇒ nada inventado', () => {
     expect(lineCardFacts({ card: { name: 'Pikachu', setName: 'Base Set', setPtcgoCode: 'BS', number: '58', rawCondition: 'NM', imageSmallUrl: 'u' }, folio: 'INV-2', replacedFolio: 'INV-1' })).toEqual({
-      name: 'Pikachu', setName: 'Base Set', setCode: 'BS', number: '58', condition: 'NM', finish: null, folio: 'INV-1', imageUrl: 'u',
+      name: 'Pikachu', setName: 'Base Set', setCode: 'BS', number: '58', condition: 'NM', finish: null, folio: 'INV-1', imageUrl: 'u', isSealed: false, sealedSubtype: null,
     });
-    expect(lineCardFacts({})).toEqual({ name: null, setName: null, setCode: null, number: null, condition: null, finish: null, folio: null, imageUrl: null });
+    expect(lineCardFacts({})).toEqual({ name: null, setName: null, setCode: null, number: null, condition: null, finish: null, folio: null, imageUrl: null, isSealed: false, sealedSubtype: null });
     // Forma del backend: `setKey`/`imageUrl`/`finish` al nivel del ítem.
     expect(lineCardFacts({ card: { name: 'X' }, setKey: 'PRE', imageUrl: 'big', finish: 'holofoil' })).toMatchObject({ setCode: 'PRE', imageUrl: 'big', finish: 'holofoil' });
     expect(inventorySearchHref({ name: 'Mr. Mime' })).toBe('/admin/m1?addQ=Mr.%20Mime');
