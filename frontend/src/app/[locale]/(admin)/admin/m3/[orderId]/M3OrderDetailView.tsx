@@ -26,6 +26,7 @@ import { ShippedReasonFieldset } from '../ShippedReasonFieldset';
 import { VaultPiecesList } from '../VaultPiecesList';
 import { inventorySearchHref, lineCardFacts, lineFulfillment, piecesExceptUnassigned } from '@/lib/api/vault-unassigned';
 import { CardImage } from '@/components/ui/CardImage';
+import { SealedPhoto } from '@/components/domain/SealedPhoto';
 import { useFinishLabel } from '@/lib/finish-label';
 import { RefundDeliveredItemDialog, type DeliveredRefundTarget } from '../RefundDeliveredItemDialog';
 import { RefundAccessoryLineDialog, type AccessoryRefundTarget } from '../RefundAccessoryLineDialog';
@@ -41,9 +42,12 @@ const LABEL = `${TAG} text-muted`;
  * «Pasar a transferencia» sobre una fila `failed`; en una compra a bóveda, `vaultPieces` con «Reclamar»
  * (`reclaim-vault`, v1.80.6 con selección por carta) y la confirmación física (`chargeback-inventory`).
  */
+const SEALED_SUBTYPES = new Set(['box', 'etb', 'bundle', 'tin', 'blister', 'upc', 'collection']);
+
 export function M3OrderDetailView({ orderId }: { orderId: string }) {
   const t = useTranslations('admin.m3');
   const td = useTranslations('admin.m3.detail');
+  const tSealedSub = useTranslations('status.sealedSubtype');
   const tv = useTranslations('admin.m3.vaultRefund');
   const tr = useTranslations('admin.m3.refunds');
   const tsh = useTranslations('admin.m3.shipments');
@@ -324,7 +328,13 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                 )}
 
                 <section className="flex flex-col gap-2">
-                  <h2 className="text-h2 font-semibold">{td('items')}</h2>
+                  <h2 className="text-h2 font-semibold">{td(
+                      (() => {
+                        const lines = (o.items ?? []).map((it) => lineCardFacts(it as unknown as Parameters<typeof lineCardFacts>[0]).isSealed);
+                        const n = lines.filter(Boolean).length;
+                        return n === 0 ? 'items' : n === lines.length ? 'itemsSealed' : 'itemsMixed';
+                      })(),
+                    )}</h2>
                   <ul className="flex flex-col divide-y divide-border border-y border-border">
                     {(o.items ?? []).map((it) => {
                       const { text: name } = historicalCardName(it.card, tOrders('item.unknownCard'));
@@ -347,17 +357,27 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                         >
                           <span className="flex min-w-0 items-start gap-3">
                             {/* Dueño 2026-11-26: miniatura, set (nombre y clave), número, condición y folio para saber QUÉ reponer. */}
-                            <CardImage src={facts.imageUrl} alt="" className="w-12 shrink-0" />
+                            {facts.isSealed ? (
+                              <SealedPhoto src={facts.imageUrl} alt="" compact />
+                            ) : (
+                              <CardImage src={facts.imageUrl} alt="" className="w-12 shrink-0" />
+                            )}
                             <span className="flex min-w-0 flex-col gap-1">
                             <span lang="en" className="font-medium">{name}</span>
                             <span className="font-mono text-xs text-muted" data-testid={`m3-item-facts-${it.inventoryItemId}`}>
-                              {[
-                                facts.setName ? (facts.setCode ? `${facts.setName} (${facts.setCode})` : facts.setName) : null,
-                                facts.number ? `#${facts.number}` : null,
-                                facts.condition,
-                                finishLabel(facts.finish),
-                                facts.folio,
-                              ]
+                              {(facts.isSealed
+                                ? [
+                                    facts.sealedSubtype && SEALED_SUBTYPES.has(facts.sealedSubtype) ? tSealedSub(facts.sealedSubtype) : null,
+                                    facts.folio,
+                                  ]
+                                : [
+                                    facts.setName ? (facts.setCode ? `${facts.setName} (${facts.setCode})` : facts.setName) : null,
+                                    facts.number ? `#${facts.number}` : null,
+                                    facts.condition,
+                                    finishLabel(facts.finish),
+                                    facts.folio,
+                                  ]
+                              )
                                 .filter(Boolean)
                                 .join(' · ')}
                             </span>

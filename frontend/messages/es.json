@@ -2328,6 +2328,8 @@
           "direct_ship": "Envío directo"
         },
         "items": "Cartas",
+        "itemsSealed": "Productos",
+        "itemsMixed": "Cartas y productos",
         "discountCode": "Código",
         "chargedWithDiscount": "Cobrado {amount} con el código",
         "itemRefunded": "Reembolsada · {amount} · {status}",

@@ -240,6 +240,9 @@ export interface LineCardFacts {
   finish: string | null;
   folio: string | null;
   imageUrl: string | null;
+  /** Sellado (`isSealed` aditivo o `productType === 'sealed'`): no se pinta set · # · acabado. */
+  isSealed: boolean;
+  sealedSubtype: string | null;
 }
 const s = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v.trim() : null);
 
@@ -254,6 +257,9 @@ export function lineCardFacts(it: {
   setKey?: string | null;
   imageUrl?: string | null;
   finish?: string | null;
+  productType?: string | null;
+  isSealed?: boolean | null;
+  sealedSubtype?: string | null;
 }): LineCardFacts {
   const c = (it.card ?? {}) as Record<string, unknown>;
   const cond = s(c.rawCondition) ?? ([s(c.gradingCompany), s(c.gradeValue)].filter(Boolean).join(' ') || null) ?? s(c.conditionLabel);
@@ -267,6 +273,8 @@ export function lineCardFacts(it: {
     // Folio ORIGINAL pagado: el de la pieza que se repuso, si la hubo.
     folio: s(it.replacedFolio) ?? s(it.folio),
     imageUrl: s(it.imageUrl) ?? s(c.imageSmallUrl),
+    isSealed: it.isSealed === true || it.productType === 'sealed' || c.productType === 'sealed',
+    sealedSubtype: s(it.sealedSubtype) ?? s(c.sealedSubtype),
   };
 }
 
