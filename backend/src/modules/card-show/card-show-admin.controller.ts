@@ -1,10 +1,11 @@
-import { Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { Role } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuditService } from '../audit/audit.service';
 import { CardShowService } from './card-show.service';
+import { CardShowMostradorService } from './card-show-mostrador.service';
 import { withBom } from './csv.util';
 
 /**
@@ -18,6 +19,7 @@ export class CardShowAdminController {
   constructor(
     private readonly service: CardShowService,
     private readonly audit: AuditService,
+    private readonly mostrador: CardShowMostradorService,
   ) {}
 
   @Get('leads')
@@ -57,6 +59,29 @@ export class CardShowAdminController {
   async reopen(@CurrentUser('id') userId: string) {
     await this.service.reopenSending(userId);
     return { ok: true };
+  }
+
+  // ── §CARDSHOW-MOSTRADOR: interruptor «Modo Card Show» (ENCENDIDO = POST, APAGADO = DELETE, estado = GET) ──
+  @Post('mostrador/link')
+  async createMostradorLink(
+    @CurrentUser('id') userId: string,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.setHeader('Cache-Control', 'no-store'); // el token sale UNA vez
+    return this.mostrador.createLink(userId, body);
+  }
+
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @Delete('mostrador/link')
+  async revokeMostradorLink(@CurrentUser('id') userId: string): Promise<void> {
+    await this.mostrador.revokeLink(userId);
+  }
+
+  @Get('mostrador/link')
+  async mostradorLinkStatus(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'no-store');
+    return this.mostrador.linkStatus(); // ⛔ nunca el token ni el hash
   }
 
   @Get('leads/export.csv')

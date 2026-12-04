@@ -64,6 +64,11 @@ export class CardShowThrottleService {
     return this.single(`t:tournament-count:m:${ipKey}`, MIN_MS, THROTTLE.TOURNAMENT_COUNT_PER_MIN);
   }
 
+  /** §CARDSHOW-MOSTRADOR: 60/min por `sha256(token)` (⇒ 429 en la 61.ª). ⛔ Sin IP: el Wi-Fi del evento es compartido. */
+  async hitMostrador(tokenHash: string): Promise<ThrottleDecision> {
+    return this.single(`t:mostrador:m:${tokenHash}`, MIN_MS, THROTTLE.MOSTRADOR_PER_MIN);
+  }
+
   private async single(key: string, ttlMs: number, limit: number): Promise<ThrottleDecision> {
     try {
       const n = await this.store.hit(key, ttlMs);

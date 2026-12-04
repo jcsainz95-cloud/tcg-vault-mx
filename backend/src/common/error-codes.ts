@@ -951,6 +951,15 @@ export const ErrorCode = {
   LINK_ALREADY_USED: 'LINK_ALREADY_USED',
   // 400 — token de enlace inválido / alterado / de otro propósito / id de otra fila (§CARDSHOW.6). Sin `details`.
   LINK_INVALID: 'LINK_INVALID',
+  // ── §CARDSHOW-MOSTRADOR (DECISIONES.md) — mostrador de check-in ──
+  // 401 — enlace del mostrador ausente / incorrecto / vencido / revocado (MISMO cuerpo para todos). Sin `details`.
+  MOSTRADOR_LINK_INVALID: 'MOSTRADOR_LINK_INVALID',
+  // 409 — la preinscripción está `cancelled` y no se puede marcar «Llegó».
+  SIGNUP_CANCELLED: 'SIGNUP_CANCELLED',
+  // 409 — cupo del torneo Pokémon del día lleno (alta o «Llegó» de pending/waitlist). Sin waitlist en el mostrador.
+  CUPO_LLENO: 'CUPO_LLENO',
+  // 409 — ya existe una inscripción viva igual; `details.existing` = misma forma que un item de search.
+  DUPLICATE: 'DUPLICATE',
 
   // ── v1.112⟨meta-prueba⟩ (API_CONTRACT §0, §MKT.H.12) ─────────────────────────────────────────────────────────────────
   // 409 — `POST /admin/measurement/meta-test-event`: `META_PIXEL_ID` o `META_CAPI_TOKEN` falta o no tiene forma (§MKT.H.1).
