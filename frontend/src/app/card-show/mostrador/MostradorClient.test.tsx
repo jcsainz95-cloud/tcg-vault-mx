@@ -75,6 +75,40 @@ describe('MostradorClient', () => {
     expect(screen.getByRole('button', { name: 'Llegó' })).toBeEnabled();
   });
 
+  it('alta con búsqueda escrita ⇒ el aviso de éxito sobrevive al reseteo y se borra al teclear', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      const u = String(url);
+      if (u.endsWith('/signups')) return json(201, { id: 'n1', status: 'confirmed' });
+      if (u.includes('/arrive')) return json(200, { id: 'n1', status: 'checked_in' });
+      return json(200, { items: [] });
+    });
+    render(<MostradorClient token="X" />);
+    await userEvent.type(await screen.findByLabelText(/Buscar por nombre/), 'Ana');
+    await userEvent.click(await screen.findByRole('button', { name: 'Nuevo' }));
+    await userEvent.selectOptions(screen.getByLabelText('Juego'), 'pokemon');
+    await userEvent.type(screen.getByLabelText('Nombre del jugador'), 'Ana Ruiz');
+    await userEvent.type(screen.getByLabelText('Player ID'), '1234567');
+    await userEvent.type(screen.getByLabelText('Correo'), 'ana@correo.com');
+    await userEvent.click(screen.getByRole('checkbox', { name: /aceptó el aviso/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Inscribir/ }));
+    expect(await screen.findByText(MOSTRADOR_STRINGS.es.saved)).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 500));
+    expect(screen.getByText(MOSTRADOR_STRINGS.es.saved)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/Buscar por nombre/), 'B');
+    expect(screen.queryByText(MOSTRADOR_STRINGS.es.saved)).toBeNull();
+  });
+
+  it('409 DUPLICATE en «Llegó» desde la lista ⇒ mensaje junto a la fila', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      String(url).includes('/search') ? json(200, { items: [item] }) : json(409, { error: { code: 'DUPLICATE', details: { existing: { ...item, id: 's2' } } } }),
+    );
+    render(<MostradorClient token="X" />);
+    await userEvent.type(await screen.findByLabelText(/Buscar por nombre/), 'Ana');
+    await userEvent.click(await screen.findByRole('button', { name: 'Llegó' }, { timeout: 2000 }));
+    const row = screen.getByTestId('mostrador-row');
+    expect(await within(row).findByText(MOSTRADOR_STRINGS.es.duplicateArrive)).toBeInTheDocument();
+  });
+
   it('cupo lleno ⇒ mensaje claro', async () => {
     fetchMock.mockImplementation(() => json(409, { error: { code: 'CUPO_LLENO' } }));
     render(<MostradorClient token="X" />);

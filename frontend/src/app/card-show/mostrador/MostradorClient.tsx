@@ -39,6 +39,7 @@ export function MostradorClient({ token }: { token: string }) {
   const [loading, setLoading] = useState(false);
   const [expired, setExpired] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [rowError, setRowError] = useState<{ id: string; msg: string } | null>(null);
@@ -117,9 +118,8 @@ export function MostradorClient({ token }: { token: string }) {
       return null;
     } catch (e) {
       if (e instanceof MostradorApiError && e.status === 409 && e.code === 'DUPLICATE' && e.existing) {
-        const ex = e.existing;
-        setItems((cur) => cur?.map((i) => (i.id === id ? ex : i)) ?? cur);
-        return s.duplicate;
+        setRowError({ id, msg: s.duplicateArrive });
+        return s.duplicateArrive;
       }
       const msg = handleError(e);
       setRowError({ id, msg });
@@ -177,10 +177,18 @@ export function MostradorClient({ token }: { token: string }) {
         value={q}
         autoComplete="off"
         autoCapitalize="none"
-        onChange={(e) => setQ(e.target.value)}
+        onChange={(e) => {
+          setSavedNotice(false);
+          setQ(e.target.value);
+        }}
       />
 
       <div aria-live="polite" className="flex flex-col gap-3">
+        {savedNotice && (
+          <p role="status" className="text-sm text-text">
+            {s.saved}
+          </p>
+        )}
         {notice && (
           <p role="alert" className="text-sm text-accent">
             {notice}
@@ -196,6 +204,7 @@ export function MostradorClient({ token }: { token: string }) {
       {!showNew ? (
         <button type="button" className={OUT_BTN} onClick={() => {
             setNotice(null);
+            setSavedNotice(false);
             setRowError(null);
             setShowNew(true);
           }}>
@@ -214,7 +223,7 @@ export function MostradorClient({ token }: { token: string }) {
             setNotice(null);
             setItems(null);
             setQ('');
-            setNotice(s.saved);
+            setSavedNotice(true);
           }}
         />
       )}
