@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { adminLineImageUrl } from '../../common/admin-line-image';
 import { customerEmailOrBlank } from '../../common/customer-email';
 import { MissingReason, PreparationItemStatus, ReplacementCaseSource, VaultZone } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -229,7 +230,7 @@ export class VaultPhysicalInventoryService {
     if (unassigned.length > 0) {
       const oiRows = await this.prisma.orderItem.findMany({
         where: { id: { in: unassigned.map((l) => l.orderItemId) } },
-        select: { id: true, finish: true, language: true, cardSnapshot: true, inventoryItem: { select: { cardId: true, productType: true, rawCondition: true, gradingCompany: true, gradeValue: true } } },
+        select: { id: true, finish: true, language: true, cardSnapshot: true, inventoryItem: { select: { cardId: true, productType: true, rawCondition: true, gradingCompany: true, gradeValue: true, sealedImageUrl: true, sealedProductName: true, sealedProduct: { select: { name: true, imageUrl: true } } } } },
       });
       const oiById = new Map(oiRows.map((r) => [r.id, r]));
       const cards = await this.prisma.card.findMany({
@@ -265,7 +266,7 @@ export class VaultPhysicalInventoryService {
           },
           finish: oi?.finish ?? null,
           language: oi?.language ?? null,
-          imageUrl: c?.imageLargeUrl ?? c?.imageSmallUrl ?? null,
+          imageUrl: oi?.inventoryItem ? adminLineImageUrl(oi.inventoryItem, c) : (c?.imageLargeUrl ?? c?.imageSmallUrl ?? null),
           fulfillmentFailedReason: l.fulfillmentFailedReason,
           fulfillmentFailedAt: l.fulfillmentFailedAt ? l.fulfillmentFailedAt.toISOString() : null,
         };
