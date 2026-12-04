@@ -324,6 +324,8 @@ export function sortRows(rows: DemandRowDTO[], sort: DemandSort, dir: 'asc' | 'd
       nullsLast(val[sort](a), val[sort](b), sign) ||
       nullsLast(a.marketCents, b.marketCents, -1) ||
       // Desempate final del grupo `lowSignal` (contrato): personas ↓ y luego `key` (sin `sort` explícito el score ya es `w_se × personas`).
+      // Orden TOTAL (tupla): primero el grupo (false antes que true) y SOLO dentro de `lowSignal` personas ↓; si no, mezclar grupos hacía el comparador intransitivo y el orden dependía de la `key` (uuid).
+      (a.lowSignal !== b.lowSignal ? (a.lowSignal ? 1 : -1) : 0) ||
       (a.lowSignal && b.lowSignal ? val.search(b)! - val.search(a)! : 0) ||
       (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
   );

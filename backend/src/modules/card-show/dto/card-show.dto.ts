@@ -6,6 +6,7 @@
  * El honeypot (`website`) es un campo OCULTO: con valor ⇒ respuesta neutra 0/0 (⛔ no 400) — por eso
  * es un string OPCIONAL permitido aquí y el servicio decide el descarte silencioso.
  */
+import { Transform } from 'class-transformer';
 import { Equals, IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, Matches, MaxLength, Min, MinLength } from 'class-validator';
 import {
   CARD_SHOW_GAME_VALUES,
@@ -87,6 +88,23 @@ export class CreatePlayerDto {
   @IsOptional() @IsString() @MaxLength(256) @Matches(NO_ANGLE) utmMedium?: string;
   @IsOptional() @IsString() @MaxLength(256) @Matches(NO_ANGLE) utmCampaign?: string;
   @IsOptional() @IsString() @MaxLength(256) @Matches(NO_ANGLE) utmContent?: string;
+}
+
+/**
+ * §CARDSHOW-MOSTRADOR — alta en el mostrador: `CreatePlayerDto` SIN `formToken`/`website`/`guardianName`/utm (el StrictBodyPipe
+ * los rechaza con 400), `day` solo `sat|sun` (⛔ `both`), `email` OBLIGATORIO. Las reglas condicionales (playerId por juego,
+ * tutor del menor) las aplica `CardShowMostradorService` con las mismas funciones que la preinscripción pública.
+ */
+export class MostradorPlayerDto {
+  @IsIn(GAMES) game!: string;
+  @IsIn(['sat', 'sun']) day!: 'sat' | 'sun';
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value)) // M-2: recorta; solo espacios ⇒ '' ⇒ 400
+  @IsString() @MaxLength(MAX_PLAYER_NAME_LEN) @Matches(PLAYER_NAME_WHITELIST) @Matches(/[\p{L}\p{M}]/u) playerName!: string;
+  @IsOptional() @IsString() @Matches(PLAYER_ID) playerId?: string;
+  @IsString() @IsEmail() @MaxLength(MAX_EMAIL_LEN) email!: string;
+  @IsBoolean() isMinor!: boolean;
+  @IsOptional() @IsBoolean() guardianConsent?: boolean;
+  @Equals(true) consent!: boolean;
 }
 
 /** Cuerpo del cambio de estado (confirmar/cancelar/baja): SOLO el token de un solo uso (§CARDSHOW.6). */

@@ -3,6 +3,9 @@ import { PrismaModule } from '../../prisma/prisma.module';
 import { CryptoModule } from '../../common/crypto/crypto.module';
 import { AuditModule } from '../audit/audit.module';
 import { CardShowController } from './card-show.controller';
+import { CardShowMostradorController } from './card-show-mostrador.controller';
+import { CardShowMostradorService } from './card-show-mostrador.service';
+import { CardShowMostradorGuard } from './card-show-mostrador.guard';
 import { CardShowAdminController } from './card-show-admin.controller';
 import { CardShowService } from './card-show.service';
 import { CardShowTokensService } from './card-show-tokens.service';
@@ -21,9 +24,11 @@ import { CardShowTournamentCountService } from './card-show-tournament-count.ser
  */
 @Module({
   imports: [PrismaModule, CryptoModule, AuditModule],
-  controllers: [CardShowController, CardShowAdminController],
+  controllers: [CardShowController, CardShowAdminController, CardShowMostradorController],
   providers: [
     CardShowService,
+    CardShowMostradorService,
+    CardShowMostradorGuard,
     CardShowTokensService,
     CardShowThrottleService,
     CardShowBudgetService,

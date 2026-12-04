@@ -67,7 +67,7 @@ export class CardShowService {
     return this.pii.blindIndex(`card-show-mbox:v1:${canonicalizeMailbox(email)}`);
   }
 
-  private privacyVersion(): string {
+  privacyVersion(): string {
     return (this.config.get<string>('PRIVACY_POLICY_VERSION') ?? 'provisional').trim() || 'provisional';
   }
 
@@ -279,7 +279,7 @@ export class CardShowService {
    * `playerId` PROHIBIDO (si viene ⇒ `400 {field:'playerId'}`, ⛔ no silencioso). El formato del playerId ya
    * lo validó el DTO (`PLAYER_ID`); aquí solo la regla condicional por juego.
    */
-  private validatePlayerFields(dto: CreatePlayerDto): void {
+  validatePlayerFields(dto: Pick<CreatePlayerDto, 'game' | 'playerId'>): void {
     const isPokemon = dto.game === 'pokemon';
     const hasPlayerId = dto.playerId !== undefined && dto.playerId !== null && dto.playerId !== '';
     if (isPokemon && !hasPlayerId) {

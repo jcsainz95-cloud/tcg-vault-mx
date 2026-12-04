@@ -265,4 +265,21 @@ describe('§DEMANDA-UMBRAL · demandCounts / lowSignal / partición (puros)', ()
     partitionLowSignal(tie);
     expect(tie.map((r) => r.key)).toEqual(['y', 'z', 'x']);
   });
+  it('(3) comparador TRANSITIVO: con empate total en el sort y claves en ciclo (lo<hi<mid), el orden NO depende del orden de entrada (regresión CI #175)', () => {
+    const mk = (key: string, lowSignal: boolean, n: number): DemandRowDTO => ({
+      key, kind: 'card', cardId: key, term: null, cardName: key, setName: 's', finish: null, imageSmallUrl: null,
+      signals: [{ kind: 'search', count: n, unit: 'personas', windowDays: 30, days: 0 }], score: n, marketCents: null, buylistTodayCents: null, lowSignal,
+    });
+    // hi/hi2 alcanzan; mid(4) y lo(1) bajas; key: lo 'a' < hi 'b' < mid 'c' ⇒ el viejo comparador formaba el ciclo mid<lo<hi<mid
+    const all = [mk('b', false, 6), mk('b2', false, 8), mk('c', true, 4), mk('a', true, 1)];
+    const perms = (xs: DemandRowDTO[]): DemandRowDTO[][] => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p])));
+    for (const p of perms(all)) {
+      for (const sort of ['wishlist', 'market'] as const) {
+        const rows = [...p];
+        sortRows(rows, sort, 'asc');
+        partitionLowSignal(rows);
+        expect(rows.map((r) => r.key)).toEqual(['b', 'b2', 'c', 'a']);
+      }
+    }
+  });
 });

@@ -154,7 +154,7 @@ import { DEMAND_DIRS, DEMAND_LIMIT_VALUES, DEMAND_SORTS } from '../../src/module
 import { WISHLIST_DEMAND_DIRS, WISHLIST_DEMAND_SORTS } from '../../src/modules/wishlist/wishlist-demand.service';
 // ⭐ C-EQ-1 v1.93⟨cardshow⟩ (§CARDSHOW.15) — dominios R de los estados del panel (enum MENOS `pending`).
 import { CARD_SHOW_LEAD_STATUS_FILTER_VALUES, CARD_SHOW_PLAYER_STATUS_FILTER_VALUES } from '../../src/modules/card-show/card-show.service';
-import { FORM_PURPOSES } from '../../src/modules/card-show/card-show.constants';
+import { FORM_PURPOSES, MOSTRADOR_CONFIG_KEY } from '../../src/modules/card-show/card-show.constants';
 // ⭐ C-EQ-1 v1.104⟨ceq1-mkt⟩ (§0-Q punto 6-bis, nota `CEQ-MKT-1`) — los dos SELECTOR del Panel de Marketing.
 import { COST_FLOOR_KIND_FILTERS, COST_FLOOR_STATUS_FILTERS } from '../../src/modules/pricing/cost-floor.controller';
 import { MARKETING_EXPORT_FORMATS, MARKETING_SCREENS, marketingPeriodOptions } from '../../src/modules/marketing/marketing-period';
@@ -219,7 +219,7 @@ interface AxisRow {
    */
   readonly path?: (ctx: Ctx) => string;
   /** `marketing` = token opaco `marketing-reader` (Bearer), el ÚNICO que abre `GET /admin/marketing/aggregates` (D-MKT-AUTZ). */
-  readonly auth: 'admin' | 'public' | 'customer' | 'marketing';
+  readonly auth: 'admin' | 'public' | 'customer' | 'marketing' | 'mostrador';
   /**
    * ⭐ **¿Esta fila TRANSCRIBE §0-Q punto 4, o solo mide una conducta que ya conforma?**
    *
@@ -462,6 +462,12 @@ const OBS_CARDSHOW_CSV: Obs = {
  * no determinista (rompería la estabilidad de la huella). Se observa SOLO el propósito `p` del payload —
  * que es lo que `?purpose=` decide— decodificando el primer segmento. ⛔ `t` se ignora a propósito.
  */
+/** §CARDSHOW-MOSTRADOR — `{ items }` de la búsqueda del mostrador (q fijo `CEQ1` = los tres jugadores del fixture (q)). */
+const OBS_MOSTRADOR: Obs = {
+  huella: (res) => JSON.stringify((res.body as unknown as { items?: unknown[] })?.items ?? null),
+  hayDatos: (res) => ((res.body as unknown as { items?: unknown[] })?.items?.length ?? 0) > 0,
+};
+
 const OBS_FORM_TOKEN: Obs = {
   huella: (res) => {
     const tok = (res.body as unknown as { formToken?: string })?.formToken ?? '';
@@ -970,6 +976,8 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /admin/card-show/leads/export.csv', param: 'type', clazz: 'E', allowed: Object.values(CardShowLeadType), valid: 'merchant', alterno: 'sponsor', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   { route: 'GET /admin/card-show/players/export.csv', param: 'status', clazz: 'R', allowed: CARD_SHOW_PLAYER_STATUS_FILTER_VALUES, valid: 'confirmed', alterno: 'waitlist', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   { route: 'GET /admin/card-show/players/export.csv', param: 'day', clazz: 'E', allowed: Object.values(CardShowDay), valid: 'sat', alterno: 'sun', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
+  // §CARDSHOW-MOSTRADOR, clase E por precedente de admin/card-show/players::day (se mide como SELECTOR: `day` es obligatorio, vacío ⇒ 400 sin «todos»). Auth = cabecera `X-Mostrador-Token` (enlace del mostrador).
+  { route: 'GET /card-show/mostrador/search', param: 'day', clazz: 'SELECTOR', allowed: ['sat', 'sun'], valid: 'sat', alterno: 'sun', obs: OBS_MOSTRADOR, extra: () => 'q=CEQ1', auth: 'mostrador', echoValue: false },
   { route: 'GET /card-show/form-token', param: 'purpose', clazz: 'L', allowed: FORM_PURPOSES, valid: 'players', alterno: 'leads', obs: OBS_FORM_TOKEN, auth: 'public', echoValue: false },
 
   // ==========================================================================================
@@ -1586,6 +1594,8 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
   /** Token opaco `marketing-reader` de `GET /admin/marketing/aggregates` (v1.104); se borra en `afterAll`. */
   let marketingToken: string;
   let marketingTokenId: string | undefined;
+  /** Token del enlace del mostrador (`X-Mostrador-Token`); se borra en `afterAll` (§CARDSHOW-MOSTRADOR). */
+  let mostradorToken: string;
   let ctx: Ctx;
 
   beforeAll(async () => {
@@ -1603,6 +1613,9 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
     expect(mk.status).toBe(201);
     marketingToken = mk.body.token;
     marketingTokenId = mk.body.id;
+    const ml = await h.api<{ token: string }>('POST', '/admin/card-show/mostrador/link', { token: adminToken, json: {} });
+    expect(ml.status).toBe(201);
+    mostradorToken = ml.body.token;
   }, 180000);
 
   afterAll(async () => {
@@ -1611,18 +1624,21 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
       await h.prisma.auditLog.deleteMany({ where: { entityType: 'MarketingApiToken', entityId: marketingTokenId } });
       await h.prisma.marketingApiToken.deleteMany({ where: { id: marketingTokenId } });
     }
+    if (h) await h.prisma.configSetting.deleteMany({ where: { key: MOSTRADOR_CONFIG_KEY } });
     if (h) await limpiarFixture(h);
     await h?.close();
   });
 
-  const tokenDe = (row: AxisRow): Record<string, string> =>
+  const tokenDe = (row: AxisRow): { token?: string; headers?: Record<string, string> } =>
     row.auth === 'admin'
       ? { token: adminToken }
       : row.auth === 'customer'
         ? { token: clienteToken }
         : row.auth === 'marketing'
           ? { token: marketingToken }
-          : {};
+          : row.auth === 'mostrador'
+            ? { headers: { 'x-mostrador-token': mostradorToken } }
+            : {};
 
   const get = async (row: AxisRow, value: string): Promise<ApiRes> => {
     if (row.prepare) await row.prepare(h, ctx);
@@ -1904,7 +1920,7 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
       'GET /admin/marketing/export?format=',
       'GET /admin/marketing/export?pantalla=',
       'GET /admin/marketing/panel?pantalla=',
-    ].concat(['DELETE /admin/pricing/graded-estimates/:cardId/:gradeValue?finish=']).sort());
+    ].concat(['DELETE /admin/pricing/graded-estimates/:cardId/:gradeValue?finish=', 'GET /card-show/mostrador/search?day=']).sort());
   });
   it.each(selectores.map((r) => [idOf(r), r] as const))('%s AUSENTE ⇒ 400 {field, allowed} (SELECTOR sin default)', async (_id, row) => {
     const extra = row.extra ? row.extra(ctx) : '';
@@ -2139,7 +2155,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // §BOVEDA-COBRADA-SIN-PIEZAS — 106 → **108** (las dos `transcrita`: el arquitecto fijó E y L en §0-Q) y pendientes 19 fijo: `fulfillmentMode` (E) y `mismatch` (L) de `GET /admin/orders`.
     // ⭐ §PISO-COSTO F3 — 108 → **110** y 19 fijo: `status` y `kind` de `GET /admin/cost-floor/skus` (clase L; `transcrita`: API_CONTRACT_PISO_COSTO §4 «Clase de @Query»).
     // §ENVIOS-ARCHIVO — 110 → **111** (`GET /admin/shipments::view`, clase E; DECISIONES.md:180) y pendientes 19 fijo.
-    expect(REGISTRO.length).toBe(111);
+    // §CARDSHOW-MOSTRADOR — 111 → **112** y 19 fijo: `GET /card-show/mostrador/search::day`, clase E por precedente de admin/card-show/players::day.
+    expect(REGISTRO.length).toBe(112);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(19);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
