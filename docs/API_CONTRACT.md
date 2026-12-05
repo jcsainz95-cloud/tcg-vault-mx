@@ -1,5 +1,5 @@
 # API_CONTRACT.md — TCG HUNT · API v1
-> **Estado vigente.** Índice del código (352 endpoints). Anterior en `docs/archive/API_CONTRACT.md` (`grep -n` antes de cambiar un endpoint; los candados de paridad la leen). `PROJECT.md` > contrato > código.
+> **Estado vigente.** Índice del código (352 endpoints). Anterior: `docs/archive/API_CONTRACT.md` (`grep -n` antes de cambiar un endpoint; los candados de paridad la leen). `PROJECT.md` > contrato > código.
 ## 0. Convenciones
 - **Base**: `/api/v1`, REST/JSON. Fechas ISO-8601 UTC.
 - **Auth**: `Authorization: Bearer <access>`. `JwtAuthGuard` es global: todo endpoint exige sesión salvo `@Public()`.
@@ -111,11 +111,11 @@
 - POST `/admin/card-show/reopen-sending` · admin
 - GET `/admin/card-show/{leads,players}/export.csv` · admin
 - GET|POST|DELETE `/admin/card-show/mostrador/link` · super_admin · GET → `{active, expiresAt|null, createdAt|null}` (nunca token)
-- GET `/card-show/mostrador/search` · POST `…/arrive/:id` · POST `…/signups` · token `X-Mostrador-Token` (§CARDSHOW-MOSTRADOR). El «Nuevo» del mostrador ya NO usa `…/signups` (día/Player ID); sigue solo por compatibilidad.
-- POST `/card-show/mostrador/visitors` · token `X-Mostrador-Token` · body estricto `{name,email,gameInterest?:pokemon|riftbound|lorcana|shardbugs|magic,isMinor,guardianConsent?(obligatorio si isMinor),consent:true}`; sin día/Player ID/cupo ni correo enviado → `201 {status:'registered',lead}`; email+visitor repetido → `200 {status:'already_registered'}` sin sobrescribir; `401 MOSTRADOR_LINK_INVALID`
-- POST `/card-show/registro` · público · mismo body + `website?` (honeypot); abierto solo con «Modo Card Show» activo y enlace vigente, si no `403 REGISTRO_CERRADO`; límite 30/min y 300/h por IP + 600/min global ⇒ `429` con `Retry-After`
+- GET `/card-show/mostrador/search` · POST `…/arrive/:id` · POST `…/signups` · token `X-Mostrador-Token` (§CARDSHOW-MOSTRADOR). El «Nuevo» del mostrador ya NO usa `…/signups` (día/Player ID); queda por compatibilidad.
+- POST `/card-show/mostrador/visitors` · token `X-Mostrador-Token` · body estricto `{name,email,gameInterest?:pokemon|riftbound|lorcana|shardbugs|magic,isMinor,guardianConsent?(obligatorio si isMinor),consent:true}`; sin día/Player ID/cupo ni correo → `201 {status:'registered',lead}`; repetido (email+visitor) → `200 {status:'already_registered',lead}` sin sobrescribir; `lead` = valores ENVIADOS, nunca los guardados; `401 MOSTRADOR_LINK_INVALID`
+- POST `/card-show/registro` · público · mismo body + `website?` (honeypot); solo con «Modo Card Show» y enlace vigentes, si no `403 REGISTRO_CERRADO`; SIEMPRE `201 {status:'registered',lead:<enviado, con isMinor>}` aun repetido (no escribe); 30/min y 300/h por IP + 600/min global ⇒ `429` `Retry-After`
 - GET `/card-show/registro/estado` · público → `{open}`
-- Guardado (sin migración): `CardShowLead` tipo visitor, `utmSource='mostrador'`, `utmMedium='checkin'` (mostrador) | `'autoregistro'` (QR); menor ⇒ `utmContent='menor_con_tutor'`; auditoría `card_show.mostrador_visitor` sin PII.
+- Guardado: `CardShowLead` visitor, `utmSource='mostrador'`, `utmMedium='checkin'`|`'autoregistro'` (QR); menor ⇒ `utmContent='menor_con_tutor'`; auditoría `card_show.mostrador_visitor` sin PII.
 - GET `/card-show/{form-token,tournament/count}` · público
 - POST `/card-show/{leads,players,confirm}` · público
 - POST `/card-show/{cancel,unsubscribe,unsubscribe-oneclick}` · público
@@ -401,18 +401,18 @@
 - **Siempre activa (ARCH §5.14).** Sin `wishlistEnabled` (PUT con ella ⇒ 422) ni `404 FEATURE_DISABLED`.
 
 ## 2. Reglas vigentes: alta rápida y cajón del binder (UX-ALTA-LIGA, opción A + A2; HECHOS 2026-11-05)
-- **Alta y cajón:** `items/batch` suma `language?`, `cardProductId?` y el `finish` de la liga; el cajón lee `GET /admin/inventory/items` (tope 100). `GET /admin/inventory/cards/:cardId/versions` suma por combo `buySuggestedCents: number | null`. Spec: `docs/specs/IDS_COMPRA_SUGERIDA.md`.
+- **Alta y cajón:** `items/batch` suma `language?`, `cardProductId?` y el `finish` de la liga; el cajón lee `GET /admin/inventory/items` (tope 100). `…/cards/:cardId/versions` suma por combo `buySuggestedCents: number | null`. Spec: `docs/specs/IDS_COMPRA_SUGERIDA.md`.
 - **P-PROMOS (ARCH §5.12/§5.13):** `StampType` suma `event_promo`; `GroupedListingDetailResponse.pricePending`; `sync`/`refresh-variants` suman `promoSkipped?`, `pendingCards?` (`docs/specs/P_PROMOS.md`).
 - **TL-A2-5 (decidido):** `removableCount` cuenta SIN filtros de Idioma/Liga (`bulk-remove` opera sobre toda la casilla).
 
 ## 3. D9 — comisión dentro del precio (HECHOS:201, :272; `docs/specs/D9_COMISION.md`)
-Sin rutas nuevas. `displayPriceCents` incluye la comisión; filas nuevas `totalCents = subtotalCents + shippingFeeCents`, `processingFeeCents = 0`, `feeConvention = FEE_INCLUDED` (viejas `FEE_ON_TOP`).
+`displayPriceCents` incluye la comisión; filas nuevas `totalCents = subtotalCents + shippingFeeCents`, `processingFeeCents = 0`, `feeConvention = FEE_INCLUDED` (viejas `FEE_ON_TOP`).
 
 ## 4. PSA-ACABADO (`docs/specs/PSA_ACABADO.md`; detalle en `docs/archive/API_CONTRACT_PSA_PROMOS.md`)
 Sin rutas nuevas. **Rompiente:** `POST /admin/pricing/override` (`intent:'graded_estimate'`) y `DELETE …/graded-estimates/:cardId/:gradeValue` exigen `finish` (si falta ⇒ 400 `VALIDATION_ERROR`).
 ## 5. PROMOS-MASTERSET (`docs/specs/PROMOS_MASTERSET.md`)
-Sin rutas nuevas. `sync-all` incluye las 6 promos de `PTCG_PROMO_GROUPS` y grupos TCGCSV (HTTP solo `super_admin`, si no `skipped_needs_super_admin`); `202` y `sync-status.summary` suman `promos:{sets,tcgcsv:[{groupId,status,created,updated,errorCode?}]}`; pokemontcg.io caído ⇒ ni promos ni TCGCSV. Master Set suma `collectionPromos?:{items,owned,total}`.
+`sync-all` incluye las 6 promos de `PTCG_PROMO_GROUPS` y grupos TCGCSV (HTTP solo `super_admin`, si no `skipped_needs_super_admin`); `202` y `sync-status.summary` suman `promos:{sets,tcgcsv:[{groupId,status,created,updated,errorCode?}]}`; pokemontcg.io caído ⇒ ni promos ni TCGCSV. Master Set suma `collectionPromos?:{items,owned,total}`.
 
 ## 6. AUTO (`docs/specs/AUTO_CATALOGO.md`)
-Sin rutas nuevas. **Aditivo:** `sync-status` suma `lastSuccessAt`, `lastTrigger`, `attempt`; `summary.promos` suma `links`, `discovery`; `promos.tcgcsv[]` suma `source` y `status:'quarantined'`; `graded-estimates/review` suma `quarantined`/`quarantinedCount` (ARCH §5.17). **Cambio:** grupo TCGCSV desconocido ⇒ 404 `TCGCSV_GROUP_UNKNOWN`.
+**Aditivo:** `sync-status` suma `lastSuccessAt`, `lastTrigger`, `attempt`; `summary.promos` suma `links`, `discovery`; `promos.tcgcsv[]` suma `source` y `status:'quarantined'`; `graded-estimates/review` suma `quarantined`/`quarantinedCount` (ARCH §5.17). **Cambio:** grupo TCGCSV desconocido ⇒ 404 `TCGCSV_GROUP_UNKNOWN`.
 Contratos aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular (`PHONE_REQUIRED`/`PHONE_INVALID`, `PATCH /admin/users/:id/phone`) `_CELULAR`; ficha cliente (`GET /admin/users/:id/overview`) `_FICHA_CLIENTE`; flujo buylist `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `visitOrigin` `_ORIGEN` (prefijo `API_CONTRACT`).
