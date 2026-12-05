@@ -70,7 +70,7 @@ export const PUBLIC_FAQS: readonly PublicFaq[] = [
     question: "¿Cómo funciona la bóveda? ¿No me mandan las cartas?",
     answer:
       "Cuando compras en tcghunt.mx, tus cartas no se envían una por una: se quedan verificadas y resguardadas a tu nombre en tu bóveda, dentro de tu cuenta. Puedes seguir comprando y, cuando tú quieras, pedir el envío de todo junto en un solo paquete. Mientras están en la bóveda ves el valor de tu colección actualizado al precio de mercado del día.",
-    validThrough: '2026-12-11',
+    validThrough: '2027-01-22',
   },
   {
     id: 'P2',
@@ -79,7 +79,7 @@ export const PUBLIC_FAQS: readonly PublicFaq[] = [
     question: "¿Cuándo me envían mis cartas? ¿Hay un mínimo?",
     answer:
       "Cuando tú decidas y sin mínimo de cartas. Desde «Mi bóveda» eliges las cartas que quieres recibir y pides el envío a una dirección en México. Pagas una sola tarifa de envío por paquete, que ves en el checkout antes de confirmar, y le das seguimiento desde tu cuenta.",
-    validThrough: '2026-12-11',
+    validThrough: '2027-01-22',
   },
   {
     id: 'P3',
@@ -106,7 +106,7 @@ export const PUBLIC_FAQS: readonly PublicFaq[] = [
     question: "¿Qué me cobran al final?",
     answer:
       "El precio que ves en cada carta es el que pagas por ella. En el checkout ves el total con el envío, si aplica, antes de pagar. Nada se suma después.",
-    validThrough: '2026-12-11',
+    validThrough: '2027-01-22',
   },
   {
     id: 'P6',
@@ -115,7 +115,7 @@ export const PUBLIC_FAQS: readonly PublicFaq[] = [
     question: "¿Por qué cambian los precios de un día a otro?",
     answer:
       "El precio de venta de cada carta se deriva del valor de mercado de ese día para esa carta y ese acabado, y se actualiza a diario. Por eso una carta puede costar distinto hoy que la semana pasada.",
-    validThrough: '2026-12-11',
+    validThrough: '2027-01-22',
   },
   {
     id: 'P11',
@@ -133,7 +133,7 @@ export const PUBLIC_FAQS: readonly PublicFaq[] = [
     question: "¿Puedo ver cuánto vale mi colección?",
     answer:
       "Sí. En «Mi bóveda» ves el valor de tu colección carta por carta, a precio de mercado del día, y una gráfica de cómo ha cambiado en el tiempo.",
-    validThrough: '2026-12-11',
+    validThrough: '2027-01-22',
   },
   {
     id: 'P24',
