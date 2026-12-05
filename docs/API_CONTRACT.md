@@ -1,6 +1,5 @@
 # API_CONTRACT.md — TCG HUNT · API v1
-> **Estado vigente.** Índice del código (349 endpoints). Versión normativa anterior en `docs/archive/API_CONTRACT.md`:
-> `grep -n` ahí antes de cambiar un endpoint (los candados de paridad la leen). `PROJECT.md` > contrato > código.
+> **Estado vigente.** Índice del código (352 endpoints). Anterior: `docs/archive/API_CONTRACT.md` (`grep -n` antes de cambiar un endpoint; los candados de paridad la leen). `PROJECT.md` > contrato > código.
 ## 0. Convenciones
 - **Base**: `/api/v1`, REST/JSON. Fechas ISO-8601 UTC.
 - **Auth**: `Authorization: Bearer <access>`. `JwtAuthGuard` es global: todo endpoint exige sesión salvo `@Public()`.
@@ -11,9 +10,9 @@
   Permisos finos (`@RequirePermission`) o correo verificado (`@RequireEmailVerified`): ver el controlador.
 - **Dinero**: enteros en **centavos MXN** (`*Cents`), `currency: "MXN"`. El cliente nunca calcula precios.
 - **Paginación**: `?page=1&pageSize=20` ⇒ `{ data: [...], page, pageSize, total }`. Filtros de lista admin: `q`, `from`, `to`, `minCents`, `maxCents`.
-- **Filtros de enum en query**: vacío ⇒ no filtra; token válido ⇒ filtra; otro valor ⇒ `400 VALIDATION_ERROR` con `details.field` y `details.allowed`. Nunca llega crudo a Prisma.
+- **Enum en query**: vacío ⇒ no filtra; válido ⇒ filtra; otro ⇒ `400 VALIDATION_ERROR` (`details.field`, `details.allowed`).
 - **Errores**: `{ "error": { "code": "…", "message": "…", "details": {} } }`. Códigos en `backend/src/common/error-codes.ts`.
-  Fallo transitorio de BD ⇒ `503 BUSY_TRY_AGAIN` (reintentable). Throttle ⇒ `429`.
+  Fallo transitorio de BD ⇒ `503 BUSY_TRY_AGAIN` (reintentable). Throttle ⇒ `429`. Card Show: `403 REGISTRO_CERRADO`, `401 MOSTRADOR_LINK_INVALID`.
 - **Webhooks Stripe**: `POST /webhooks/stripe` (público, firma obligatoria, idempotente por id de evento; eventos suscritos en `security/stripe-webhook-events.txt`).
 - **Enums/DTOs**: `backend/prisma/schema.prisma`, `backend/src/common/enum-values.ts` y `backend/src/modules/<módulo>/dto/`.
 ## 1. Endpoints por módulo
@@ -112,7 +111,11 @@
 - POST `/admin/card-show/reopen-sending` · admin
 - GET `/admin/card-show/{leads,players}/export.csv` · admin
 - GET|POST|DELETE `/admin/card-show/mostrador/link` · super_admin · GET → `{active, expiresAt|null, createdAt|null}` (nunca token)
-- GET `/card-show/mostrador/search` · POST `…/arrive/:id` · POST `…/signups` · token `X-Mostrador-Token` (§CARDSHOW-MOSTRADOR)
+- GET `/card-show/mostrador/search` · POST `…/arrive/:id` · POST `…/signups` · token `X-Mostrador-Token` (§CARDSHOW-MOSTRADOR). El «Nuevo» del mostrador ya NO usa `…/signups` (día/Player ID); queda por compatibilidad.
+- POST `/card-show/mostrador/visitors` · token `X-Mostrador-Token` · body estricto `{name,email,gameInterest?:pokemon|riftbound|lorcana|shardbugs|magic,isMinor,guardianConsent?(obligatorio si isMinor),consent:true}`; sin día/Player ID/cupo ni correo → `201 {status:'registered',lead}`; repetido (email+visitor) → `200 {status:'already_registered',lead}` sin sobrescribir; `lead` = valores ENVIADOS, nunca los guardados; `401 MOSTRADOR_LINK_INVALID`
+- POST `/card-show/registro` · público · mismo body + `website?` (honeypot); solo con «Modo Card Show» y enlace vigentes, si no `403 REGISTRO_CERRADO`; SIEMPRE `201 {status:'registered',lead:<enviado, con isMinor>}` aun repetido (no escribe); 30/min y 300/h por IP + 600/min global ⇒ `429` `Retry-After`
+- GET `/card-show/registro/estado` · público → `{open}`
+- Guardado: `CardShowLead` visitor, `utmSource='mostrador'`, `utmMedium='checkin'`|`'autoregistro'` (QR); menor ⇒ `utmContent='menor_con_tutor'`; auditoría `card_show.mostrador_visitor` sin PII.
 - GET `/card-show/{form-token,tournament/count}` · público
 - POST `/card-show/{leads,players,confirm}` · público
 - POST `/card-show/{cancel,unsubscribe,unsubscribe-oneclick}` · público
@@ -128,9 +131,9 @@
 - POST `/admin/catalog/refresh-variants` · admin
 - GET `/admin/catalog/refresh-variants-status` · admin
 - POST `/admin/catalog/{refresh-variants-all,sync-all,backfill}` · admin
-- POST `/admin/catalog/{finish-sweep,image-repair}` · super_admin — 200 resumen de la corrida o `{skipped:'disabled'|'running'}` (image-repair suma `'upstream'`); 429 `RATE_LIMITED` + `retryAfterSeconds` si hubo otra corrida manual <10 min (cuente o no auditoría). `sync-status.imageRepair` aditivo (DECISIONES §IMAGENES-REPARA)
-- GET `/admin/catalog/tcgcsv-groups` · admin — solo grupos de `TCGCSV_IMPORTABLE_GROUPS`: `[{groupId,name,publishedOn,imported,productCount,cardCount}]`, orden `publishedOn` desc; solo `super_admin`
-- POST `/admin/catalog/import-tcgcsv-set` · solo `super_admin` — `{groupId:int}` ⇒ `{setId,created,updated,stamped,noPrice,skipped:[{productId,name,reason}]}`; errores 400, 404 `TCGCSV_GROUP_UNKNOWN`, 409 `TCGCSV_GROUP_COVERED`/`TCGCSV_IMPORT_IN_PROGRESS`, 502 `UPSTREAM_ERROR`, 503 `POKEMONTCG_UNAVAILABLE`/`TCGCSV_IMPORT_FAILED` (rollback total); idempotente; auditoría `catalog.tcgcsv_import`; enum `reason`: DECISIONES §AUTO-ENLACE
+- POST `/admin/catalog/{finish-sweep,image-repair}` · super_admin — 200 resumen o `{skipped:'disabled'|'running'}` (image-repair suma `'upstream'`); 429 `RATE_LIMITED` + `retryAfterSeconds` si otra corrida manual <10 min. `sync-status.imageRepair` aditivo (DECISIONES §IMAGENES-REPARA)
+- GET `/admin/catalog/tcgcsv-groups` · super_admin — grupos de `TCGCSV_IMPORTABLE_GROUPS`: `[{groupId,name,publishedOn,imported,productCount,cardCount}]`, `publishedOn` desc
+- POST `/admin/catalog/import-tcgcsv-set` · solo `super_admin` — `{groupId:int}` ⇒ `{setId,created,updated,stamped,noPrice,skipped:[{productId,name,reason}]}`; 400, 404 `TCGCSV_GROUP_UNKNOWN`, 409 `TCGCSV_GROUP_COVERED`/`TCGCSV_IMPORT_IN_PROGRESS`, 502 `UPSTREAM_ERROR`, 503 `POKEMONTCG_UNAVAILABLE`/`TCGCSV_IMPORT_FAILED` (rollback total); idempotente; auditoría `catalog.tcgcsv_import`; `reason`: DECISIONES §AUTO-ENLACE
 - GET `/catalog/featured` · público
 - GET `/catalog/cards` · cuenta
 - GET `/catalog/facets` · cuenta
@@ -245,7 +248,7 @@
 - GET `/admin/marketing/export` · cuenta
 - GET `/admin/marketing/export/todo` · cuenta
 - GET `/admin/marketing/weekly-excel` · cuenta
-- **§MKT-V2** (`docs/specs/MKT_PANEL_V2.md`): `pantalla` pasa a `r|a|b|c|d|e|f|g|h` (`r` = Resumen: `r1` cifras, `r2` avisos, `r3` diario solo exact/sesión; `c9`, `e2`; detalle spec §1). `r2` suma AV7 (§GSHOP).
+- **§MKT-V2** (`docs/specs/MKT_PANEL_V2.md`): `pantalla` pasa a `r|a|b|c|d|e|f|g|h` (`r` = Resumen; detalle spec §1). `r2` suma AV7 (§GSHOP).
 - POST `/marketing/search-miss` · público · `{term≤80, kind:'card'|'sealed'}` ⇒ `204`; `413` si cuerpo >1 KB; `429` por throttle; sin eco, sin identificador (c6).
 - Sin endpoint para el correo del lunes (job interno `marketing-weekly-digest`, idempotente por semana).
 
@@ -264,7 +267,7 @@
 - POST `/admin/orders/:id/shipped-refund-reason` · staff 💰
 - POST `/admin/orders/:id/reclaim-vault` · admin
 - POST `/checkout/guest/quote` · público
-- GET `/checkout/shipping-rule` · público (umbral + `v3Enabled`) · POST `/checkout/shipping-quote` · público · `{cp, items[]}` ⇒ `{quoteId, shippingFeeCents, service, etaDays, expiresAt}`; `guest/quote`/`session` reciben `shippingQuoteId` (vencido ⇒ 409 `SHIPPING_QUOTE_STALE`); 404 dial apagado; 503 `SHIPPING_QUOTE_UNAVAILABLE` (§ENV3.15)
+- GET `/checkout/shipping-rule` · público (umbral + `v3Enabled`) · POST `/checkout/shipping-quote` · público · `{cp, items[]}` ⇒ `{quoteId, shippingFeeCents, service, etaDays, expiresAt}`; `guest/quote`/`session` reciben `shippingQuoteId` (vencido ⇒ 409 `SHIPPING_QUOTE_STALE`); 404 apagado; 503 `SHIPPING_QUOTE_UNAVAILABLE`
 - POST `/checkout/guest/session` · público
 - POST `/orders/guest/track` · público
 - POST `/orders/guest/resend-link` · público
@@ -318,14 +321,14 @@
 
 ### settings
 - GET `/admin/settings` · staff
-- PUT `/admin/settings` · staff (`skydropx_origin_snapshot` = dirección de la tienda, remitente de salidas y destino de entradas; `reference` ≤ 70 ⇒ 422 si excede, `postalCode` 5 dígitos; DECISIONES §DIR-TIENDA)
+- PUT `/admin/settings` · staff (`skydropx_origin_snapshot` = dirección de la tienda; `reference` ≤ 70 ⇒ 422, `postalCode` 5 dígitos; DECISIONES §DIR-TIENDA)
 - GET `/admin/settings/iva-transfer` · staff
 - GET `/admin/settings/iva-transfer/preview` · staff
 - PUT `/admin/settings/iva-transfer` · staff
 - GET `/admin/audit-log` · staff (query opcional `action`; DECISIONES §PRICE-PATTERN 6.3/6.6). `PUT /admin/settings` con `pattern_correction_cap` ⇒ 422 (dial retirado).
 
 ### shipments
-- GET `/admin/shipments` · staff · **§ENVIOS-ARCHIVO**: `?view=active|archived|all` aditivo. `active` = `solicitado,picking,guia,enviado`; `archived` = `entregado,cancelado`; `view` ausente o vacío = `active` (cambio de default). `status` explícito manda sobre `view`; `q`/`folio`/`userId`/`alert=true`/`labelSource` ⇒ `all` salvo `view` explícito. Orden `requestedAt desc, id desc`
+- GET `/admin/shipments` · staff · **§ENVIOS-ARCHIVO**: `?view=active|archived|all` (`active` = `solicitado,picking,guia,enviado`; `archived` = `entregado,cancelado`; ausente = `active`). `status` explícito manda; `q`/`folio`/`userId`/`alert=true`/`labelSource` ⇒ `all` salvo `view` explícito. Orden `requestedAt desc, id desc`
 - GET `/admin/shipments/picking-list/summary` · staff
 - GET `/admin/shipments/picking-list` · staff
 - GET `/admin/shipments/departure` · staff
@@ -395,26 +398,21 @@
 - GET `/wishlist` · GET `/wishlist/preview` · POST `/wishlist` · PATCH `/wishlist/:id` · DELETE `/wishlist/:id` · PUT `/wishlist/alerts` — todos cuenta
 - POST `/wishlist/mail-actions` · público
 - GET `/admin/reports/wishlist-demand` · GET `/admin/reports/wishlist-demand/export.csv` — admin · demand-gaps, search-miss.cardId? ⇒ API_CONTRACT_DEMANDA.md
-- **Siempre activa (HECHOS 2026-11-08; ARCHITECTURE §5.14).** Desaparecen `wishlistEnabled` (de `GET/PUT /admin/settings`, PUT con ella ⇒ 422, y de `GET /catalog/cards/:cardId`) y el `404 FEATURE_DISABLED` de las seis rutas de cuenta. Quedan `401`, `403`, `404` por `:id` ajeno y `400`.
+- **Siempre activa (ARCH §5.14).** Sin `wishlistEnabled` (PUT con ella ⇒ 422) ni `404 FEATURE_DISABLED`.
 
 ## 2. Reglas vigentes: alta rápida y cajón del binder (UX-ALTA-LIGA, opción A + A2; HECHOS 2026-11-05)
-- **Acabado del alta y cajón:** `items/batch` suma `language?`, `cardProductId?` y lleva el `finish` de la liga elegida; el cajón lee `GET /admin/inventory/items` (tope 100). Spec: `docs/specs/IDS_COMPRA_SUGERIDA.md`.
-- **Compra sugerida:** `GET /admin/inventory/cards/:cardId/versions` suma por combo `buySuggestedCents: number | null`. Regla: mismo spec.
-- **P-PROMOS (ARCH §5.12/§5.13):** `StampType` suma `event_promo`; `GroupedListingDetailResponse.pricePending`; `sync`/`refresh-variants` suman `promoSkipped?`, `pendingCards?`. Detalle: `docs/specs/P_PROMOS.md`.
+- **Alta y cajón:** `items/batch` suma `language?`, `cardProductId?` y el `finish` de la liga; el cajón lee `GET /admin/inventory/items` (tope 100). `…/cards/:cardId/versions` suma por combo `buySuggestedCents: number | null`. Spec: `docs/specs/IDS_COMPRA_SUGERIDA.md`.
+- **P-PROMOS (ARCH §5.12/§5.13):** `StampType` suma `event_promo`; `GroupedListingDetailResponse.pricePending`; `sync`/`refresh-variants` suman `promoSkipped?`, `pendingCards?` (`docs/specs/P_PROMOS.md`).
 - **TL-A2-5 (decidido):** `removableCount` cuenta SIN filtros de Idioma/Liga (`bulk-remove` opera sobre toda la casilla).
 
-## 3. D9 — comisión de plataforma dentro del precio (HECHOS:201 y :272 «A en todo»; DECIDIDO; tras publicar §DYN)
-Sin rutas nuevas. `displayPriceCents` incluye la comisión por unidad; filas nuevas `totalCents = subtotalCents + shippingFeeCents`, `processingFeeCents = 0`, `feeConvention = FEE_INCLUDED` (viejas `FEE_ON_TOP`). Detalle: `docs/specs/D9_COMISION.md`.
+## 3. D9 — comisión dentro del precio (HECHOS:201, :272; `docs/specs/D9_COMISION.md`)
+`displayPriceCents` incluye la comisión; filas nuevas `totalCents = subtotalCents + shippingFeeCents`, `processingFeeCents = 0`, `feeConvention = FEE_INCLUDED` (viejas `FEE_ON_TOP`).
 
-## 4. PSA-ACABADO — estimado «si se gradea» por acabado (HECHOS 2026-11-09; dinero; `docs/specs/PSA_ACABADO.md`)
-Sin rutas nuevas; aditivo salvo lo marcado:
-- `GradedEstimateDTO` suma `finish: Finish`; acabado sin estimado ⇒ sin entrada (nunca la de otro).
-- `GET /admin/pricing/graded-estimates/review`: cifras y tope ×raw del `finish` de la fila; `reason` suma `NO_RAW`, `LEGACY_MANUAL`; resumen suma `noFinishSplit:int`.
-- **Cambio rompiente:** `POST /admin/pricing/override` con `intent:'graded_estimate'` exige `finish` (sin él ⇒ 400 `VALIDATION_ERROR`, `details.field='finish'`); `DELETE …/graded-estimates/:cardId/:gradeValue` exige query `finish` (igual 400; C-EQ-1: clase SELECTOR, dominio `Finish`) y borra solo ese acabado.
-- Barrido graded: resultado de carta nuevo `no_finish_split` (proveedor sin separación y carta de 2+ acabados ⇒ sin estimado). Esquema: `PriceReference.estimateFinishScoped` (ARCH §5.15).
-## 5. PROMOS-MASTERSET — descarga automática (HECHOS 2026-11-09; `docs/specs/PROMOS_MASTERSET.md`)
-Sin rutas nuevas. `sync-all` incluye las 6 promos de `PTCG_PROMO_GROUPS` y los grupos TCGCSV (§6; HTTP solo `super_admin`, si no `skipped_needs_super_admin`). `202` y `sync-status.summary` suman `promos:{sets:[{setId,status}],tcgcsv:[{groupId,status,created,updated,errorCode?}]}`; pokemontcg.io caído ⇒ ni promos ni TCGCSV. Master Set suma `collectionPromos?:{items,owned,total}` aditivo (sin sesión solo `total`).
+## 4. PSA-ACABADO (`docs/specs/PSA_ACABADO.md`; detalle en `docs/archive/API_CONTRACT_PSA_PROMOS.md`)
+Sin rutas nuevas. **Rompiente:** `POST /admin/pricing/override` (`intent:'graded_estimate'`) y `DELETE …/graded-estimates/:cardId/:gradeValue` exigen `finish` (si falta ⇒ 400 `VALIDATION_ERROR`).
+## 5. PROMOS-MASTERSET (`docs/specs/PROMOS_MASTERSET.md`)
+`sync-all` incluye las 6 promos de `PTCG_PROMO_GROUPS` y grupos TCGCSV (HTTP solo `super_admin`, si no `skipped_needs_super_admin`); `202` y `sync-status.summary` suman `promos:{sets,tcgcsv:[{groupId,status,created,updated,errorCode?}]}`; pokemontcg.io caído ⇒ ni promos ni TCGCSV. Master Set suma `collectionPromos?:{items,owned,total}`.
 
-## 6. AUTO — catálogo, promos, PSA y cuarentena sin dueño (HECHOS 2026-11-09; `docs/specs/AUTO_CATALOGO.md`)
-Sin rutas nuevas. **ADITIVO:** `sync-status` suma `lastSuccessAt`, `lastTrigger`, `attempt`; `summary.promos` suma `links` y `discovery`; `promos.tcgcsv[]` suma `source` y `status:'quarantined'`; `graded-estimates/review` suma `quarantined`/`quarantinedCount` (`PromoCollectionLink`: ARCHITECTURE §5.17). **CAMBIO:** grupo TCGCSV desconocido ⇒ 404 `TCGCSV_GROUP_UNKNOWN`. Mesa: `API_CONTRACT_BUYLIST_MESA.md`.
-Celular obligatorio (formato único, `phoneRequired`, 422 `PHONE_REQUIRED`/`PHONE_INVALID`, `PATCH /admin/users/:id/phone`): `API_CONTRACT_CELULAR.md`. Ficha completa del cliente en M6 (`GET /admin/users/:id/overview`): `API_CONTRACT_FICHA_CLIENTE.md`. Flujo del dueño en buylist: `API_CONTRACT_BUYLIST_FLUJO.md`. Marketplace de proveedores: `API_CONTRACT_MARKETPLACE.md`. Reportes y gastos fijos: `API_CONTRACT_REPORTES.md`. Origen de la visita (`visitOrigin`): `API_CONTRACT_ORIGEN.md`.
+## 6. AUTO (`docs/specs/AUTO_CATALOGO.md`)
+**Aditivo:** `sync-status` suma `lastSuccessAt`, `lastTrigger`, `attempt`; `summary.promos` suma `links`, `discovery`; `promos.tcgcsv[]` suma `source` y `status:'quarantined'`; `graded-estimates/review` suma `quarantined`/`quarantinedCount` (ARCH §5.17). **Cambio:** grupo TCGCSV desconocido ⇒ 404 `TCGCSV_GROUP_UNKNOWN`.
+Contratos aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular (`PHONE_REQUIRED`/`PHONE_INVALID`, `PATCH /admin/users/:id/phone`) `_CELULAR`; ficha cliente (`GET /admin/users/:id/overview`) `_FICHA_CLIENTE`; flujo buylist `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `visitOrigin` `_ORIGEN` (prefijo `API_CONTRACT`).

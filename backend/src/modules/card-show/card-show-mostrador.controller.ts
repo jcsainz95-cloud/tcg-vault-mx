@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { SkipThrottle } from '@nestjs/throttler';
 import { CardShowDay } from '@prisma/client';
 import { Public } from '../../common/decorators/public.decorator';
@@ -8,7 +9,7 @@ import { StrictBodyPipe } from '../wishlist/dto/wishlist.dto';
 import { CardShowBodySizeGuard } from './body-size.guard';
 import { CardShowMostradorGuard } from './card-show-mostrador.guard';
 import { CardShowMostradorService } from './card-show-mostrador.service';
-import { MostradorPlayerDto } from './dto/card-show.dto';
+import { MostradorPlayerDto, MostradorVisitorDto } from './dto/card-show.dto';
 
 const MOSTRADOR_DAYS = ['sat', 'sun'] as const;
 const MAX_Q_LEN = 100;
@@ -49,5 +50,13 @@ export class CardShowMostradorController {
   @Post('signups')
   signups(@Body(new StrictBodyPipe(MostradorPlayerDto)) dto: Record<string, unknown>) {
     return this.service.createSignup(dto as unknown as MostradorPlayerDto);
+  }
+
+  /** Alta de visitante (lead `visitor`) sin correo. 201 `registered` / 200 `already_registered`. */
+  @Post('visitors')
+  async visitors(@Body(new StrictBodyPipe(MostradorVisitorDto)) dto: Record<string, unknown>, @Res({ passthrough: true }) res: Response) {
+    const r = await this.service.registerVisitor(dto as unknown as MostradorVisitorDto, 'checkin');
+    if (r.status === 'already_registered') res.status(HttpStatus.OK);
+    return r;
   }
 }

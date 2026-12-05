@@ -69,6 +69,22 @@ export class CardShowThrottleService {
     return this.single(`t:mostrador:m:${tokenHash}`, MIN_MS, THROTTLE.MOSTRADOR_PER_MIN);
   }
 
+  /** Autorregistro por QR: 30/min + 300/h por IP y 600/min global (cubos propios; ⛔ no tocan los del público). */
+  async hitRegistro(ipKey: string): Promise<ThrottleDecision> {
+    try {
+      const minKey = `t:registro:m:${ipKey}`;
+      if ((await this.store.hit(minKey, MIN_MS)) > THROTTLE.REGISTRO_PER_MIN) return await this.deny(minKey);
+      const hourKey = `t:registro:h:${ipKey}`;
+      if ((await this.store.hit(hourKey, HOUR_MS)) > THROTTLE.REGISTRO_PER_HOUR) return await this.deny(hourKey);
+      const globalKey = 't:registro:global:m';
+      if ((await this.store.hit(globalKey, MIN_MS)) > THROTTLE.REGISTRO_GLOBAL_PER_MIN) return await this.deny(globalKey);
+      return ALLOW;
+    } catch (e) {
+      this.failOpen('hitRegistro', e);
+      return ALLOW;
+    }
+  }
+
   private async single(key: string, ttlMs: number, limit: number): Promise<ThrottleDecision> {
     try {
       const n = await this.store.hit(key, ttlMs);

@@ -68,6 +68,9 @@ export const THROTTLE = {
   CONFIRM_PER_MIN: 30, // 30/min por IP en /confirm,/unsubscribe,/cancel (⇒ 429 en la 31.ª)
   TOURNAMENT_COUNT_PER_MIN: 60, // ⭐M-90 60/min por IP en GET /tournament/count (⇒ 429 en la 61.ª). §CARDSHOW.12-bis
   MOSTRADOR_PER_MIN: 240, // §CARDSHOW-MOSTRADOR: 240/min por sha256(token) (⇒ 429 en la 241.ª; varios dispositivos comparten el enlace); ⛔ NO por IP (Wi-Fi compartido del evento)
+  REGISTRO_PER_MIN: 30, // autorregistro por QR: 30/min por IP (Wi-Fi compartido del evento)
+  REGISTRO_PER_HOUR: 300, // 300/h por IP
+  REGISTRO_GLOBAL_PER_MIN: 600, // 600/min global
 } as const;
 export const MIN_MS = 60_000;
 export const HOUR_MS = 60 * 60 * 1000;
@@ -170,6 +173,7 @@ export const MOSTRADOR_CONFIG_KEY = 'card_show.mostrador'; // ConfigSetting.key;
 export const MOSTRADOR_HEADER = 'x-mostrador-token'; // ⛔ el token SOLO viaja en esta cabecera (nunca query/body/log)
 export const MOSTRADOR_DEFAULT_EXPIRES_AT = '2026-12-07T05:59:59.000Z'; // fin del 2026-12-06 CDMX (UTC-6)
 export const MOSTRADOR_MAX_TTL_MS = 7 * DAY_MS; // expiresAt ≤ 7 d
+export const MOSTRADOR_VISITOR_UTM = { source: 'mostrador', mediumCheckin: 'checkin', mediumSelf: 'autoregistro', contentMinor: 'menor_con_tutor' } as const;
 export const MOSTRADOR_SEARCH_MAX = 20;
 export const MOSTRADOR_SEARCH_MIN_Q = 3;
 export const MOSTRADOR_UTM = { source: 'mostrador', medium: 'checkin' } as const;

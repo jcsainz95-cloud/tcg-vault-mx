@@ -3,22 +3,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
-import { CARD_SHOW, CARD_SHOW_GAMES, cardShowGameDays, cardShowGameLabel, type CardShowGame } from '@/content/card-show';
+import { cardShowGameLabel } from '@/content/card-show';
 import {
   MostradorApiError,
   arriveMostrador,
-  createMostradorSignup,
+  createMostradorVisitor,
   searchMostrador,
   type MostradorDay,
   type MostradorItem,
+  type MostradorVisitorResult,
 } from '@/lib/card-show-mostrador-api';
 import { MOSTRADOR_STRINGS, type MostradorLang, type MostradorStrings } from '@/lib/card-show-mostrador-i18n';
-import { PrivacyCheckbox, isEmail, isPlayerId } from '../_components/form-shared';
+import { NewPlayerForm, VisitorSummary, BIG_BTN, OUT_BTN } from './VisitorForm';
 
-const BIG_BTN =
-  'min-h-[56px] border border-text bg-text px-6 font-mono text-sm uppercase tracking-[0.06em] text-primary-fg disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';
-const OUT_BTN =
-  'min-h-[56px] border border-border-strong px-6 font-mono text-sm uppercase tracking-[0.06em] text-text hover:border-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';
 
 /** Día CDMX actual ⇒ sábado/domingo (por defecto sábado). */
 function defaultDay(now = new Date()): MostradorDay {
@@ -39,7 +36,7 @@ export function MostradorClient({ token }: { token: string }) {
   const [loading, setLoading] = useState(false);
   const [expired, setExpired] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [savedNotice, setSavedNotice] = useState(false);
+  const [summary, setSummary] = useState<MostradorVisitorResult | null>(null);
   const [showNew, setShowNew] = useState(false);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [rowError, setRowError] = useState<{ id: string; msg: string } | null>(null);
@@ -148,6 +145,10 @@ export function MostradorClient({ token }: { token: string }) {
     );
   }
 
+  if (summary) {
+    return <VisitorSummary s={s} result={summary} onNew={() => { setSummary(null); setShowNew(true); }} />;
+  }
+
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-5 p-4 pb-16">
       <header className="flex items-center justify-between gap-3">
@@ -178,17 +179,11 @@ export function MostradorClient({ token }: { token: string }) {
         autoComplete="off"
         autoCapitalize="none"
         onChange={(e) => {
-          setSavedNotice(false);
           setQ(e.target.value);
         }}
       />
 
       <div aria-live="polite" className="flex flex-col gap-3">
-        {savedNotice && (
-          <p role="status" className="text-sm text-text">
-            {s.saved}
-          </p>
-        )}
         {notice && (
           <p role="alert" className="text-sm text-accent">
             {notice}
@@ -204,7 +199,6 @@ export function MostradorClient({ token }: { token: string }) {
       {!showNew ? (
         <button type="button" className={OUT_BTN} onClick={() => {
             setNotice(null);
-            setSavedNotice(false);
             setRowError(null);
             setShowNew(true);
           }}>
@@ -213,17 +207,15 @@ export function MostradorClient({ token }: { token: string }) {
       ) : (
         <NewPlayerForm
           s={s}
-          token={token}
-          day={day}
+          submit={(b) => createMostradorVisitor(token, b)}
           onCancel={() => setShowNew(false)}
           onError={handleError}
-          onArrive={arrive}
-          onDone={() => {
+          onDone={(r) => {
             setShowNew(false);
             setNotice(null);
             setItems(null);
             setQ('');
-            setSavedNotice(true);
+            setSummary(r);
           }}
         />
       )}
@@ -266,156 +258,5 @@ function ResultRow({
         </p>
       )}
     </div>
-  );
-}
-
-function NewPlayerForm({
-  s,
-  token,
-  day,
-  onCancel,
-  onError,
-  onDone,
-  onArrive,
-}: {
-  s: MostradorStrings;
-  token: string;
-  day: MostradorDay;
-  onCancel: () => void;
-  onError: (e: unknown) => string;
-  onDone: () => void;
-  onArrive: (id: string) => Promise<string | null>;
-}) {
-  const [game, setGame] = useState<CardShowGame | ''>('');
-  const [playerName, setPlayerName] = useState('');
-  const [playerId, setPlayerId] = useState('');
-  const [email, setEmail] = useState('');
-  const [isMinor, setIsMinor] = useState(false);
-  const [guardian, setGuardian] = useState(false);
-  const [consent, setConsent] = useState(false);
-  const [errs, setErrs] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const [dup, setDup] = useState<MostradorItem | null>(null);
-  const [dupError, setDupError] = useState<string | null>(null);
-  const isPokemon = game === 'pokemon';
-  const gameAllowsDay = game === '' || cardShowGameDays(game).includes(day);
-
-  function validate(): boolean {
-    const e: Record<string, string> = {};
-    if (game === '') e.game = s.needGame;
-    if (playerName.trim() === '') e.playerName = s.needPlayerName;
-    if (isPokemon && !isPlayerId(playerId)) e.playerId = s.needPlayerId;
-    if (!isEmail(email)) e.email = s.needEmail;
-    if (isMinor && !guardian) e.guardian = s.needGuardian;
-    if (!consent) e.consent = s.needConsent;
-    setErrs(e);
-    return Object.keys(e).length === 0;
-  }
-
-  async function submit(ev: React.FormEvent) {
-    ev.preventDefault();
-    setMsg(null);
-    setDup(null);
-    setDupError(null);
-    if (!validate()) return;
-    setBusy(true);
-    try {
-      await createMostradorSignup(token, {
-        game: game as CardShowGame,
-        day,
-        playerName: playerName.trim(),
-        playerId: isPokemon ? playerId.trim() : undefined,
-        email: email.trim(),
-        isMinor,
-        guardianConsent: isMinor ? guardian : undefined,
-        consent: true,
-      });
-      onDone();
-    } catch (e) {
-      if (e instanceof MostradorApiError && e.status === 409 && e.code === 'DUPLICATE' && e.existing) setDup(e.existing);
-      else setMsg(onError(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-5 border border-text p-4">
-      <h2 className="font-serif text-xl text-text">
-        {s.newPlayer} · {day === 'sat' ? s.sat : s.sun}
-      </h2>
-      <Select
-        label={s.game}
-        placeholder={s.pickGame}
-        value={game}
-        onChange={(e) => setGame(e.target.value as CardShowGame | '')}
-        options={CARD_SHOW_GAMES.map((g) => ({ value: g.id, label: g.label }))}
-        error={errs.game}
-      />
-      {!gameAllowsDay && <p className="text-sm text-accent">{s.wrongDay}</p>}
-      <Input label={s.playerName} autoComplete="off" value={playerName} onChange={(e) => setPlayerName(e.target.value)} error={errs.playerName} />
-      {isPokemon && (
-        <Input
-          label={s.playerId}
-          inputMode="numeric"
-          autoComplete="off"
-          hint={s.playerIdHint}
-          value={playerId}
-          onChange={(e) => setPlayerId(e.target.value.replace(/\D/g, ''))}
-          error={errs.playerId}
-        />
-      )}
-      <Input label={s.email} type="email" inputMode="email" autoComplete="off" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} error={errs.email} />
-      <label className="flex items-center gap-3 text-sm text-text">
-        <input type="checkbox" checked={isMinor} onChange={(e) => setIsMinor(e.target.checked)} className="h-6 w-6 accent-[color:var(--color-accent)]" />
-        {s.minor}
-      </label>
-      {isMinor && (
-        <PrivacyCheckbox checked={guardian} onChange={setGuardian} error={errs.guardian}>
-          {s.guardian}
-        </PrivacyCheckbox>
-      )}
-      <PrivacyCheckbox checked={consent} onChange={setConsent} error={errs.consent}>
-        {s.consent}{' '}
-        <a href={CARD_SHOW.footer.privacidadUrl} target="_blank" rel="noopener noreferrer" className="text-accent underline underline-offset-2">
-          {s.privacyLink}
-        </a>
-      </PrivacyCheckbox>
-
-      {msg && (
-        <p role="alert" className="text-sm text-accent">
-          {msg}
-        </p>
-      )}
-      {dup && (
-        <div role="alert" className="flex flex-col gap-3 border border-accent p-3">
-          <p className="text-sm text-text">{s.duplicate}</p>
-          <ResultRow
-            s={s}
-            item={dup}
-            busy={busy}
-            error={dupError}
-            onArrive={async () => {
-              setBusy(true);
-              setDupError(null);
-              const err = await onArrive(dup.id);
-              setBusy(false);
-              if (err === null) setDup({ ...dup, status: 'checked_in' });
-              else setDupError(err);
-            }}
-          />
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-2">
-        <button type="submit" className={BIG_BTN} disabled={busy || !gameAllowsDay}>
-          {s.save}
-        </button>
-        <button type="button" className={OUT_BTN} onClick={onCancel}>
-          {s.cancel}
-        </button>
-      </div>
-    </form>
   );
 }

@@ -66,6 +66,7 @@ async function call<T>(token: string, path: string, init: { method?: string; bod
 
 function mock<T>(path: string): T {
   if (path.startsWith('/search')) return { items: [] } as T;
+  if (path.startsWith('/visitors')) return { status: 'registered', lead: { name: 'Mock', email: 'mock@example.com', gameInterest: 'pokemon', isMinor: false } } as T;
   return { id: 'mock', status: 'checked_in' } as T;
 }
 
@@ -79,4 +80,24 @@ export function arriveMostrador(token: string, id: string): Promise<{ id: string
 
 export function createMostradorSignup(token: string, body: MostradorSignupBody): Promise<{ id: string; status: MostradorItem['status'] }> {
   return call(token, '/signups', { method: 'POST', body });
+}
+
+export interface MostradorVisitorBody {
+  name: string;
+  email: string;
+  gameInterest: CardShowGame;
+  isMinor: boolean;
+  guardianConsent?: boolean;
+  consent: true;
+  /** Honeypot del autorregistro público: '' para personas. */
+  website?: string;
+}
+
+export interface MostradorVisitorResult {
+  status: 'registered' | 'already_registered';
+  lead: { name: string; email: string; gameInterest: CardShowGame | null; isMinor?: boolean };
+}
+
+export function createMostradorVisitor(token: string, body: MostradorVisitorBody): Promise<MostradorVisitorResult> {
+  return call(token, '/visitors', { method: 'POST', body });
 }

@@ -107,6 +107,25 @@ export class MostradorPlayerDto {
   @Equals(true) consent!: boolean;
 }
 
+/**
+ * §CARDSHOW-MOSTRADOR — alta de VISITANTE (lead `visitor`) en el mostrador o por autorregistro QR. Sin día, sin Player ID, sin
+ * formToken/utm/teléfono. `gameInterest` opcional. Menor ⇒ `guardianConsent` (lo exige el servicio).
+ */
+export class MostradorVisitorDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString() @MinLength(1) @MaxLength(MAX_NAME_LEN) @Matches(NAME_WHITELIST) @Matches(NO_HTTP) @Matches(/[\p{L}\p{M}]/u) name!: string;
+  @IsString() @IsEmail() @MaxLength(MAX_EMAIL_LEN) email!: string;
+  @IsOptional() @IsIn(GAMES) gameInterest?: string;
+  @IsBoolean() isMinor!: boolean;
+  @IsOptional() @IsBoolean() guardianConsent?: boolean;
+  @Equals(true) consent!: boolean;
+}
+
+/** Autorregistro público: igual + honeypot `website` (con valor ⇒ respuesta fingida, 0 filas). */
+export class PublicVisitorDto extends MostradorVisitorDto {
+  @IsOptional() @IsString() @MaxLength(512) website?: string;
+}
+
 /** Cuerpo del cambio de estado (confirmar/cancelar/baja): SOLO el token de un solo uso (§CARDSHOW.6). */
 export class LinkActionDto {
   @IsString() @MaxLength(2048) token!: string;

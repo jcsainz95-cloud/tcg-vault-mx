@@ -2328,6 +2328,8 @@
           "direct_ship": "Direct shipping"
         },
         "items": "Cards",
+        "itemsSealed": "Products",
+        "itemsMixed": "Cards and products",
         "discountCode": "Code",
         "chargedWithDiscount": "Charged {amount} with the code",
         "itemRefunded": "Refunded · {amount} · {status}",

@@ -10,6 +10,7 @@ import { OrdersService } from './orders.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { BusinessException } from '../../common/business.exception';
+import { adminLineImageUrl } from '../../common/admin-line-image';
 import { ChargebackInventoryDto, ReclaimVaultDto, RefundDto } from './dto/orders.dto';
 import { OrderRefundService } from './order-refund.service';
 import { GuestOrderMailService } from './guest-order-mail.service';
@@ -209,7 +210,7 @@ export class AdminOrdersController {
     // §BOVEDA-COBRADA-SIN-PIEZAS: estado de cumplimiento POR LÍNEA (asignada / repuesta X→Y / requiere atención / sin asignar).
     const lineRows = await this.prisma.orderItem.findMany({
       where: { orderId: id },
-      select: { inventoryItemId: true, replacedInventoryItemId: true, fulfillmentFailedAt: true, fulfillmentFailedReason: true, finish: true, language: true, inventoryItem: { select: { folio: true, cardId: true } } },
+      select: { inventoryItemId: true, replacedInventoryItemId: true, fulfillmentFailedAt: true, fulfillmentFailedReason: true, finish: true, language: true, inventoryItem: { select: { folio: true, cardId: true, productType: true, sealedImageUrl: true, sealedProductName: true, sealedProduct: { select: { name: true, imageUrl: true } } } } },
     });
     // §BOVEDA-COBRADA-SIN-PIEZAS (aditivo): clave impresa del set e imagen grande de catálogo, para identificar la carta a reponer.
     const cardRows = await this.prisma.card.findMany({
@@ -280,7 +281,11 @@ export class AdminOrdersController {
           // Aditivo (identificación de la carta a reponer): `finish` crudo, `setKey` (ptcgoCode), `imageUrl` (grande, si no la chica).
           finish: ln?.finish ?? null,
           setKey: (ln?.inventoryItem.cardId ? cardById.get(ln.inventoryItem.cardId)?.set.ptcgoCode : null) ?? null,
-          imageUrl: (ln?.inventoryItem.cardId ? (cardById.get(ln.inventoryItem.cardId)?.imageLargeUrl ?? cardById.get(ln.inventoryItem.cardId)?.imageSmallUrl) : null) ?? null,
+          // Sellado: foto de la CAJA (`sealedImageUrl` → producto vivo → ancla), misma regla de host/tamaño que el catálogo; carta: grande → chica.
+          imageUrl: ln ? adminLineImageUrl(ln.inventoryItem, ln.inventoryItem.cardId ? cardById.get(ln.inventoryItem.cardId) : undefined) : null,
+          // Aditivo: el front NO pinta «#número · acabado» cuando `isSealed`.
+          isSealed: ln?.inventoryItem.productType === 'sealed',
+          productType: ln?.inventoryItem.productType ?? null,
           replacedFolio: ln?.replacedInventoryItemId ? (replacedFolios.get(ln.replacedInventoryItemId) ?? null) : null,
         };
       }),
