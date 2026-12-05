@@ -70,7 +70,7 @@ describe('E2E — CARDSHOW visitantes (mostrador + autorregistro)', () => {
     expect((await visitor(t, b)).status).toBe(201);
     const r = await visitor(t, { ...b, name: 'Otra Persona', gameInterest: 'magic' });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ status: 'already_registered', lead: { name: b.name, email: b.email, gameInterest: 'lorcana' } });
+    expect(r.body).toEqual({ status: 'already_registered', lead: { name: 'Otra Persona', email: b.email, gameInterest: 'magic', isMinor: false } }); // eco de lo ENVIADO, no de lo guardado
     expect((await row(b.email as string))!.gameInterest).toBe('lorcana');
     expect(await h.prisma.cardShowLead.count({ where: { email: b.email as string } })).toBe(1);
   });
@@ -93,7 +93,7 @@ describe('E2E — CARDSHOW visitantes (mostrador + autorregistro)', () => {
     expect((await visitor(t, ok('x4', { gameInterest: 'POKEMON' }))).status).toBe(400);
   });
 
-  it('CV-4 autorregistro: abierto 201/200; apagado 403; vencido 403; estado; honeypot', async () => {
+  it('CV-4 autorregistro: abierto 201 (duplicado también 201); apagado 403; vencido 403; estado; honeypot', async () => {
     await h.prisma.configSetting.deleteMany({ where: { key: MOSTRADOR_CONFIG_KEY } });
     expect((await h.api('GET', '/card-show/registro/estado')).body).toEqual({ open: false });
     const closed = await registro(ok('cerr'), '198.19.40.1');
@@ -109,8 +109,8 @@ describe('E2E — CARDSHOW visitantes (mostrador + autorregistro)', () => {
     expect(r.body).toEqual({ status: 'registered', lead: { name: b.name, email: b.email, gameInterest: null, isMinor: false } });
     expect(await row(b.email as string)).toMatchObject({ utmSource: 'mostrador', utmMedium: 'autoregistro' });
     const again = await registro(b, '198.19.40.2');
-    expect(again.status).toBe(200);
-    expect(again.body.status).toBe('already_registered');
+    expect(again.status).toBe(201); // anti-enumeración: igual que un alta
+    expect(again.body.status).toBe('registered');
 
     const hp = await registro(ok('hp', { website: 'http://spam' }), '198.19.40.3');
     expect(hp.status).toBe(201);
@@ -124,6 +124,20 @@ describe('E2E — CARDSHOW visitantes (mostrador + autorregistro)', () => {
     });
     expect((await h.api('GET', '/card-show/registro/estado')).body).toEqual({ open: false });
     expect((await registro(ok('venc'), '198.19.40.4')).status).toBe(403);
+  });
+
+  it('CV-6 /registro duplicado: 201 y misma forma que un alta, con lo ENVIADO (no el nombre guardado); 1 fila; nada pisado', async () => {
+    await h.prisma.configSetting.deleteMany({ where: { key: MOSTRADOR_CONFIG_KEY } });
+    await newToken();
+    const first = ok('enum', { isMinor: true, guardianConsent: true });
+    expect((await registro(first, '198.19.60.1')).status).toBe(201);
+    const second = ok('enum', { name: 'Intruso Curioso', gameInterest: 'magic', isMinor: false });
+    const r = await registro(second, '198.19.60.2');
+    expect(r.status).toBe(201);
+    expect(r.body).toEqual({ status: 'registered', lead: { name: 'Intruso Curioso', email: second.email, gameInterest: 'magic', isMinor: false } });
+    expect(JSON.stringify(r.body)).not.toContain('Ana');
+    expect(await h.prisma.cardShowLead.count({ where: { email: second.email as string } })).toBe(1);
+    expect(await row(second.email as string)).toMatchObject({ name: first.name, gameInterest: 'lorcana', utmContent: 'menor_con_tutor' });
   });
 
   it('CV-5 límite por IP: la 31.ª en 1 minuto ⇒ 429; otra IP no', async () => {

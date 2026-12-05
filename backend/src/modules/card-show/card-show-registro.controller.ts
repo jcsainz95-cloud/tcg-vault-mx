@@ -47,8 +47,8 @@ export class CardShowRegistroController {
     }
     const { website: _w, ...clean } = body;
     const r = await this.service.registerVisitor(clean as MostradorVisitorDto, 'autoregistro');
-    if (r.status === 'already_registered') res.status(HttpStatus.OK);
-    return r;
+    // Anti-enumeración: nuevo o duplicado, MISMA respuesta 201 armada solo con lo enviado.
+    return { status: 'registered' as const, lead: r.lead };
   }
 
   private async gate(req: Request, res: Response, mustBeOpen: boolean): Promise<void> {

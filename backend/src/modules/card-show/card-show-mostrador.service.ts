@@ -338,9 +338,10 @@ export class CardShowMostradorService {
     const email = normalizeEmail(dto.email);
     const gameInterest = (dto.gameInterest as CardShowGame | undefined) ?? null;
     const existing = await this.prisma.cardShowLead.findUnique({ where: { email_type: { email, type: CardShowLeadType.visitor } } });
-    if (existing) return this.already(existing);
+    const echo = { name: dto.name, email: dto.email, gameInterest, isMinor: dto.isMinor };
+    if (existing) return { status: 'already_registered' as const, lead: echo };
     try {
-      const created = await this.prisma.$transaction(async (tx) => {
+      await this.prisma.$transaction(async (tx) => {
         const row = await tx.cardShowLead.create({
           data: {
             type: CardShowLeadType.visitor,
@@ -372,18 +373,14 @@ export class CardShowMostradorService {
         );
         return row;
       });
-      return { status: 'registered' as const, lead: { name: created.name, email: created.email, gameInterest: created.gameInterest, isMinor: dto.isMinor } };
+      return { status: 'registered' as const, lead: echo };
     } catch (e) {
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
         const again = await this.prisma.cardShowLead.findUnique({ where: { email_type: { email, type: CardShowLeadType.visitor } } });
-        if (again) return this.already(again);
+        if (again) return { status: 'already_registered' as const, lead: echo };
       }
       throw e;
     }
-  }
-
-  private already(l: { name: string; email: string; gameInterest: CardShowGame | null }) {
-    return { status: 'already_registered' as const, lead: { name: l.name, email: l.email, gameInterest: l.gameInterest } };
   }
 
   // ───────────────────────────── helpers ─────────────────────────────
