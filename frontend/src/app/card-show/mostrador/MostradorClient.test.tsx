@@ -59,45 +59,6 @@ describe('MostradorClient', () => {
     expect(screen.queryByRole('button', { name: 'Llegó ✓' })).toBeNull();
   });
 
-  it('alta duplicada ⇒ muestra la fila existente con «Llegó»', async () => {
-    fetchMock.mockImplementation((url: string) =>
-      String(url).endsWith('/signups') ? json(409, { error: { code: 'DUPLICATE', details: { existing: item } } }) : json(200, { items: [] }),
-    );
-    render(<MostradorClient token="X" />);
-    await userEvent.click(await screen.findByRole('button', { name: 'Nuevo' }));
-    await userEvent.selectOptions(screen.getByLabelText('Juego'), 'pokemon');
-    await userEvent.type(screen.getByLabelText('Nombre del jugador'), 'Ana Ruiz');
-    await userEvent.type(screen.getByLabelText('Player ID'), '1234567');
-    await userEvent.type(screen.getByLabelText('Correo'), 'ana@correo.com');
-    await userEvent.click(screen.getByRole('checkbox', { name: /aceptó el aviso/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Inscribir/ }));
-    expect(await screen.findByText(/Ya estaba inscrito/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Llegó' })).toBeEnabled();
-  });
-
-  it('alta con búsqueda escrita ⇒ el aviso de éxito sobrevive al reseteo y se borra al teclear', async () => {
-    fetchMock.mockImplementation((url: string) => {
-      const u = String(url);
-      if (u.endsWith('/signups')) return json(201, { id: 'n1', status: 'confirmed' });
-      if (u.includes('/arrive')) return json(200, { id: 'n1', status: 'checked_in' });
-      return json(200, { items: [] });
-    });
-    render(<MostradorClient token="X" />);
-    await userEvent.type(await screen.findByLabelText(/Buscar por nombre/), 'Ana');
-    await userEvent.click(await screen.findByRole('button', { name: 'Nuevo' }));
-    await userEvent.selectOptions(screen.getByLabelText('Juego'), 'pokemon');
-    await userEvent.type(screen.getByLabelText('Nombre del jugador'), 'Ana Ruiz');
-    await userEvent.type(screen.getByLabelText('Player ID'), '1234567');
-    await userEvent.type(screen.getByLabelText('Correo'), 'ana@correo.com');
-    await userEvent.click(screen.getByRole('checkbox', { name: /aceptó el aviso/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Inscribir/ }));
-    expect(await screen.findByText(MOSTRADOR_STRINGS.es.saved)).toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 500));
-    expect(screen.getByText(MOSTRADOR_STRINGS.es.saved)).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText(/Buscar por nombre/), 'B');
-    expect(screen.queryByText(MOSTRADOR_STRINGS.es.saved)).toBeNull();
-  });
-
   it('409 DUPLICATE en «Llegó» desde la lista ⇒ mensaje junto a la fila', async () => {
     fetchMock.mockImplementation((url: string) =>
       String(url).includes('/search') ? json(200, { items: [item] }) : json(409, { error: { code: 'DUPLICATE', details: { existing: { ...item, id: 's2' } } } }),
@@ -109,17 +70,59 @@ describe('MostradorClient', () => {
     expect(await within(row).findByText(MOSTRADOR_STRINGS.es.duplicateArrive)).toBeInTheDocument();
   });
 
-  it('cupo lleno ⇒ mensaje claro', async () => {
-    fetchMock.mockImplementation(() => json(409, { error: { code: 'CUPO_LLENO' } }));
+  async function fill(game = 'pokemon') {
+    await userEvent.click(await screen.findByRole('button', { name: 'Nuevo' }));
+    await userEvent.type(screen.getByLabelText('Nombre'), 'Ana Ruiz');
+    await userEvent.type(screen.getByLabelText('Correo'), 'ana@correo.com');
+    await userEvent.selectOptions(screen.getByLabelText('Juego de interés'), game);
+    await userEvent.click(screen.getByRole('checkbox', { name: /aceptó el aviso/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar registro' }));
+  }
+  const lead = { name: 'Ana Ruiz', email: 'ana@correo.com', gameInterest: 'pokemon', isMinor: false };
+
+  it('«Nuevo» no pide día ni Player ID (tampoco Pokémon)', async () => {
+    fetchMock.mockImplementation(() => json(200, { items: [] }));
     render(<MostradorClient token="X" />);
     await userEvent.click(await screen.findByRole('button', { name: 'Nuevo' }));
-    await userEvent.selectOptions(screen.getByLabelText('Juego'), 'pokemon');
-    await userEvent.type(screen.getByLabelText('Nombre del jugador'), 'Ana');
-    await userEvent.type(screen.getByLabelText('Player ID'), '1');
-    await userEvent.type(screen.getByLabelText('Correo'), 'a@b.co');
-    await userEvent.click(screen.getByRole('checkbox', { name: /aceptó el aviso/ }));
-    await userEvent.click(screen.getByRole('button', { name: /Inscribir/ }));
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(MOSTRADOR_STRINGS.es.full));
+    await userEvent.selectOptions(screen.getByLabelText('Juego de interés'), 'pokemon');
+    expect(screen.queryByLabelText('Player ID')).toBeNull();
+    const form = screen.getByRole('button', { name: 'Guardar registro' }).closest('form')!;
+    expect(within(form).queryByText(/Sábado|Domingo/)).toBeNull();
+  });
+
+  it('alta OK ⇒ pantalla de resumen y «Nuevo registro» vuelve al formulario vacío', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      String(url).endsWith('/visitors') ? json(201, { status: 'registered', lead }) : json(200, { items: [] }),
+    );
+    render(<MostradorClient token="X" />);
+    await fill();
+    expect(await screen.findByText('Registro capturado')).toBeInTheDocument();
+    expect(screen.getByText('Ana Ruiz')).toBeInTheDocument();
+    expect(screen.getByText('ana@correo.com')).toBeInTheDocument();
+    expect(screen.getByText('No')).toBeInTheDocument();
+    const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/visitors'))!;
+    expect(JSON.parse(call[1].body)).toEqual({ name: 'Ana Ruiz', email: 'ana@correo.com', gameInterest: 'pokemon', isMinor: false, consent: true });
+    await userEvent.click(screen.getByRole('button', { name: 'Nuevo registro' }));
+    expect(screen.getByLabelText('Nombre')).toHaveValue('');
+  });
+
+  it('already_registered ⇒ resumen «Ya estaba registrado»', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      String(url).endsWith('/visitors') ? json(200, { status: 'already_registered', lead: { ...lead, isMinor: true } }) : json(200, { items: [] }),
+    );
+    render(<MostradorClient token="X" />);
+    await fill();
+    expect(await screen.findByText('Ya estaba registrado')).toBeInTheDocument();
+    expect(screen.getByText('Sí')).toBeInTheDocument();
+  });
+
+  it('error genérico ⇒ mensaje y se queda en el formulario', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      String(url).endsWith('/visitors') ? json(400, { error: { code: 'VALIDATION' } }) : json(200, { items: [] }),
+    );
+    render(<MostradorClient token="X" />);
+    await fill('magic');
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(MOSTRADOR_STRINGS.es.generic));
   });
 
   it('paridad es/en de claves y sin textos vacíos', () => {
