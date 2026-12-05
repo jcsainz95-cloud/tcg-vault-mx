@@ -1,12 +1,12 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { CardShowDay, CardShowGame, CardShowSignupStatus, Prisma } from '@prisma/client';
+import { CardShowDay, CardShowGame, CardShowLeadSource, CardShowLeadStatus, CardShowLeadType, CardShowSignupStatus, Prisma } from '@prisma/client';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
 import { runSerializable } from '../../common/serializable-retry';
 import { AuditService } from '../audit/audit.service';
 import { CardShowService } from './card-show.service';
-import { MostradorPlayerDto } from './dto/card-show.dto';
+import { MostradorPlayerDto, MostradorVisitorDto } from './dto/card-show.dto';
 import { normalizeEmail } from './mailbox.util';
 import { playerIdLast4, TOURNAMENT_OCCUPIED_STATUSES } from './tournament.util';
 import {
@@ -16,6 +16,7 @@ import {
   MOSTRADOR_SEARCH_MAX,
   MOSTRADOR_SEARCH_MIN_Q,
   MOSTRADOR_UTM,
+  MOSTRADOR_VISITOR_UTM,
   DAY_MS,
 } from './card-show.constants';
 
@@ -316,6 +317,73 @@ export class CardShowMostradorService {
       }
       throw e;
     }
+  }
+
+  // ───────────────────────────── alta de VISITANTE (mostrador y autorregistro QR) ─────────────────────────────
+
+  /** «Modo Card Show» encendido y no vencido (mismo ConfigSetting del enlace del mostrador). */
+  async isOpen(now: number = Date.now()): Promise<boolean> {
+    return (await this.linkStatus(now)).active;
+  }
+
+  /**
+   * Alta de un lead `visitor` sin correo ni doble opt-in (`confirmedAt=now`, `raffleOptIn=false`). Sin migración: el modelo no
+   * tiene campos de menor/tutor, así que la marca va en `utmContent='menor_con_tutor'` y en la auditoría (sin PII).
+   * Duplicado `(email,visitor)` ⇒ `already_registered` SIN pisar nada (ni `gameInterest`).
+   */
+  async registerVisitor(dto: MostradorVisitorDto, origin: 'checkin' | 'autoregistro', now: number = Date.now()) {
+    if (dto.isMinor && dto.guardianConsent !== true) {
+      throw BusinessException.badRequest('VALIDATION_ERROR', 'guardian consent required for a minor', { field: 'guardianConsent' });
+    }
+    const email = normalizeEmail(dto.email);
+    const gameInterest = (dto.gameInterest as CardShowGame | undefined) ?? null;
+    const existing = await this.prisma.cardShowLead.findUnique({ where: { email_type: { email, type: CardShowLeadType.visitor } } });
+    if (existing) return this.already(existing);
+    try {
+      const created = await this.prisma.$transaction(async (tx) => {
+        const row = await tx.cardShowLead.create({
+          data: {
+            type: CardShowLeadType.visitor,
+            name: dto.name,
+            email,
+            mailboxHmac: this.cardShow.mailboxHmac(email),
+            gameInterest,
+            raffleOptIn: false,
+            consentAt: new Date(now),
+            privacyVersion: this.cardShow.privacyVersion(),
+            confirmedAt: new Date(now),
+            source: CardShowLeadSource.header,
+            status: CardShowLeadStatus.new,
+            utmSource: MOSTRADOR_VISITOR_UTM.source,
+            utmMedium: origin === 'checkin' ? MOSTRADOR_VISITOR_UTM.mediumCheckin : MOSTRADOR_VISITOR_UTM.mediumSelf,
+            utmContent: dto.isMinor ? MOSTRADOR_VISITOR_UTM.contentMinor : null,
+          },
+        });
+        // ⛔ sin nombre ni correo en la auditoría.
+        await this.audit.log(
+          {
+            actorUserId: null,
+            action: 'card_show.mostrador_visitor',
+            entityType: 'CardShowLead',
+            entityId: row.id,
+            after: { leadId: row.id, gameInterest, isMinor: dto.isMinor, guardianConsent: dto.isMinor ? true : null, origin },
+          },
+          tx,
+        );
+        return row;
+      });
+      return { status: 'registered' as const, lead: { name: created.name, email: created.email, gameInterest: created.gameInterest, isMinor: dto.isMinor } };
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        const again = await this.prisma.cardShowLead.findUnique({ where: { email_type: { email, type: CardShowLeadType.visitor } } });
+        if (again) return this.already(again);
+      }
+      throw e;
+    }
+  }
+
+  private already(l: { name: string; email: string; gameInterest: CardShowGame | null }) {
+    return { status: 'already_registered' as const, lead: { name: l.name, email: l.email, gameInterest: l.gameInterest } };
   }
 
   // ───────────────────────────── helpers ─────────────────────────────

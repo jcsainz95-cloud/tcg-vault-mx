@@ -954,6 +954,8 @@ export const ErrorCode = {
   // ── §CARDSHOW-MOSTRADOR (DECISIONES.md) — mostrador de check-in ──
   // 401 — enlace del mostrador ausente / incorrecto / vencido / revocado (MISMO cuerpo para todos). Sin `details`.
   MOSTRADOR_LINK_INVALID: 'MOSTRADOR_LINK_INVALID',
+  // 403 — autorregistro por QR con el «Modo Card Show» apagado o vencido. Sin `details`.
+  REGISTRO_CERRADO: 'REGISTRO_CERRADO',
   // 409 — la preinscripción está `cancelled` y no se puede marcar «Llegó».
   SIGNUP_CANCELLED: 'SIGNUP_CANCELLED',
   // 409 — cupo del torneo Pokémon del día lleno (alta o «Llegó» de pending/waitlist). Sin waitlist en el mostrador.
