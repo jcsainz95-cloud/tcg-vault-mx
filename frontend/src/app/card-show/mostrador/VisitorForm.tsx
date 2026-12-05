@@ -17,12 +17,14 @@ export function NewPlayerForm({
   s,
   submit: send,
   onCancel,
+  honeypot,
   onError,
   onDone,
 }: {
   s: MostradorStrings;
   submit: (body: MostradorVisitorBody) => Promise<MostradorVisitorResult>;
   onCancel?: () => void;
+  honeypot?: boolean;
   onError: (e: unknown) => string;
   onDone: (r: MostradorVisitorResult) => void;
 }) {
@@ -35,6 +37,7 @@ export function NewPlayerForm({
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [website, setWebsite] = useState('');
 
   function validate(): boolean {
     const e: Record<string, string> = {};
@@ -54,6 +57,7 @@ export function NewPlayerForm({
     setBusy(true);
     try {
       const r = await send({
+        ...(honeypot ? { website } : {}),
         name: name.trim(),
         email: email.trim(),
         gameInterest: game as CardShowGame,
@@ -61,7 +65,8 @@ export function NewPlayerForm({
         guardianConsent: isMinor ? guardian : undefined,
         consent: true,
       });
-      onDone(r);
+      // Resumen con lo TECLEADO (no con el eco del servidor): «tal cual lo que capturaron».
+      onDone({ status: r.status, lead: { name: name.trim(), email: email.trim(), gameInterest: game as CardShowGame, isMinor } });
     } catch (e) {
       setMsg(onError(e));
     } finally {
@@ -97,6 +102,12 @@ export function NewPlayerForm({
           {s.privacyLink}
         </a>
       </PrivacyCheckbox>
+
+      {honeypot && (
+        <div aria-hidden="true" style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
+          <input type="text" name="website" tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} />
+        </div>
+      )}
 
       {msg && (
         <p role="alert" className="text-sm text-accent">

@@ -5,11 +5,13 @@ import type { MostradorVisitorBody, MostradorVisitorResult } from './card-show-m
 export class RegistroApiError extends Error {
   status: number;
   code: string;
-  constructor(status: number, code: string) {
+  field?: string;
+  constructor(status: number, code: string, field?: string) {
     super(code);
     this.name = 'RegistroApiError';
     this.status = status;
     this.code = code;
+    this.field = field;
   }
 }
 
@@ -26,8 +28,9 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   if (res.ok) return (await res.json().catch(() => ({}))) as T;
-  const payload = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
-  throw new RegistroApiError(res.status, payload?.error?.code ?? 'ERROR');
+  const payload = (await res.json().catch(() => null)) as { error?: { code?: string; field?: string; details?: { field?: string; fields?: string[] } } } | null;
+  const d = payload?.error?.details;
+  throw new RegistroApiError(res.status, payload?.error?.code ?? 'ERROR', payload?.error?.field ?? d?.field ?? d?.fields?.[0]);
 }
 
 export function getRegistroEstado(): Promise<{ open: boolean }> {
@@ -35,5 +38,5 @@ export function getRegistroEstado(): Promise<{ open: boolean }> {
 }
 
 export function createRegistroVisitor(body: MostradorVisitorBody): Promise<MostradorVisitorResult> {
-  return call('', body);
+  return call('', { website: '', ...body });
 }

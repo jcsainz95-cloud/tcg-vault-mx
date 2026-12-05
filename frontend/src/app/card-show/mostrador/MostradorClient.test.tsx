@@ -113,7 +113,9 @@ describe('MostradorClient', () => {
     render(<MostradorClient token="X" />);
     await fill();
     expect(await screen.findByText('Ya estaba registrado')).toBeInTheDocument();
-    expect(screen.getByText('Sí')).toBeInTheDocument();
+    // El resumen muestra lo tecleado (menor = No), no el eco del servidor.
+    expect(screen.getByText('No')).toBeInTheDocument();
+    expect(screen.queryByText('Sí')).toBeNull();
   });
 
   it('error genérico ⇒ mensaje y se queda en el formulario', async () => {

@@ -89,6 +89,8 @@ export interface MostradorVisitorBody {
   isMinor: boolean;
   guardianConsent?: boolean;
   consent: true;
+  /** Honeypot del autorregistro público: '' para personas. */
+  website?: string;
 }
 
 export interface MostradorVisitorResult {

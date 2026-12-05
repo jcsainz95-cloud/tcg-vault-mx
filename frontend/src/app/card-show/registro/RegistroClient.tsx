@@ -37,6 +37,13 @@ export function RegistroClient() {
 
   function errText(e: unknown): string {
     if (e instanceof RegistroApiError && e.status === 429) return s.regWait;
+    if (e instanceof RegistroApiError && e.status === 400) {
+      if (e.field === 'name') return s.needName;
+      if (e.field === 'email') return s.needEmail;
+      if (e.field === 'gameInterest') return s.needGame;
+      if (e.field === 'guardianConsent') return s.needGuardian;
+      if (e.field === 'consent') return s.needConsent;
+    }
     return s.generic;
   }
 
@@ -65,7 +72,7 @@ export function RegistroClient() {
           {lang === 'es' ? 'EN' : 'ES'}
         </button>
       </header>
-      <NewPlayerForm s={s} submit={send} onError={errText} onDone={setSummary} />
+      <NewPlayerForm s={s} honeypot submit={send} onError={errText} onDone={setSummary} />
     </main>
   );
 }

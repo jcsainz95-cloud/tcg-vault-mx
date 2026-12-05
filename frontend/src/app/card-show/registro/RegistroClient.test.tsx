@@ -46,6 +46,7 @@ describe('RegistroClient (público)', () => {
     expect(screen.getByText('Ana Ruiz')).toBeInTheDocument();
     const post = fetchMock.mock.calls.find((c) => c[1]?.method === 'POST')!;
     expect(post[1].headers['X-Mostrador-Token']).toBeUndefined();
+    expect(JSON.parse(post[1].body).website).toBe('');
     await userEvent.click(screen.getByRole('button', { name: 'Registrar a otra persona' }));
     expect(screen.getByLabelText('Nombre')).toHaveValue('');
   });
@@ -66,6 +67,15 @@ describe('RegistroClient (público)', () => {
     render(<RegistroClient />);
     await fill();
     expect(await screen.findByText('El registro en sitio está cerrado')).toBeInTheDocument();
+  });
+
+  it('400 con field=email ⇒ mensaje específico', async () => {
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === 'POST' ? json(400, { error: { code: 'VALIDATION_ERROR', details: { field: 'email' } } }) : json(200, { open: true }),
+    );
+    render(<RegistroClient />);
+    await fill();
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Escribe un correo válido.'));
   });
 
   it('429 ⇒ «Espera un momento»', async () => {
