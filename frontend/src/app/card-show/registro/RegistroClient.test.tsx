@@ -22,6 +22,8 @@ describe('RegistroClient (público)', () => {
   });
 
   async function fill() {
+    await screen.findByLabelText('Nombre');
+    expect(document.querySelector('input[name="cs_hp_extra"]')).not.toBeNull();
     await userEvent.type(await screen.findByLabelText('Nombre'), 'Ana Ruiz');
     await userEvent.type(screen.getByLabelText('Correo'), 'ana@correo.com');
     await userEvent.selectOptions(screen.getByLabelText('Juego de interés'), 'pokemon');
@@ -47,6 +49,7 @@ describe('RegistroClient (público)', () => {
     const post = fetchMock.mock.calls.find((c) => c[1]?.method === 'POST')!;
     expect(post[1].headers['X-Mostrador-Token']).toBeUndefined();
     expect(JSON.parse(post[1].body).website).toBe('');
+    expect(document.querySelector('input[name="website"], #website')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Registrar a otra persona' }));
     expect(screen.getByLabelText('Nombre')).toHaveValue('');
   });
