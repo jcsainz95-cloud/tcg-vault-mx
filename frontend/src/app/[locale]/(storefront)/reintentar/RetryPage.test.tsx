@@ -18,7 +18,7 @@ vi.mock('@/i18n/navigation', () => ({
   ),
 }));
 
-const item = (o: Partial<RetryResolveItemDTO> = {}) => ({ productRef: 'p1', name: 'Charizard ex', qty: 1, available: true, availableQty: 1, ...o });
+const item = (o: Partial<RetryResolveItemDTO> = {}) => ({ productRef: 'p1', kind: 'piece' as const, name: 'Charizard ex', qty: 1, available: true, availableQty: 1, ...o });
 const at = (s: string) => window.history.replaceState(null, '', `/es/reintentar${s}`);
 
 beforeEach(() => {
@@ -51,6 +51,16 @@ describe('§PEDIDOS-FALLIDOS PF-13 · /reintentar', () => {
     expect(JSON.parse(localStorage.getItem('tcg.cart')!).ids).toEqual(['p1']);
     screen.getByTestId('retry-continue').click();
     expect(push).toHaveBeenCalledWith('/checkout');
+  });
+
+  it('accesorio: usa kind y availableQty (no qty>1)', async () => {
+    at('?t=tok-a');
+    vi.spyOn(rec, 'resolveRetryToken').mockResolvedValue({ items: [item({ productRef: 'acc-1', kind: 'accessory', name: 'Fundas', qty: 5, availableQty: 3 })] });
+    renderWithProviders(<RetryPage />, 'es');
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/checkout'));
+    const c = JSON.parse(localStorage.getItem('tcg.cart')!);
+    expect(c.ids).toEqual([]);
+    expect(c.accessories).toEqual([{ id: 'acc-1', qty: 3 }]);
   });
 
   it('nada disponible: mensaje y enlace al catálogo; sin botón de pago', async () => {

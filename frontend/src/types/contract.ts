@@ -182,7 +182,9 @@ export type OrderFailureReason = (typeof ORDER_FAILURE_REASONS)[number];
 
 /** §PEDIDOS-FALLIDOS (PF-10): `POST /orders/retry/resolve` ⇒ `{ items }`. Sin precios, correo ni `orderId`. */
 export interface RetryResolveItemDTO {
+  /** `inventoryItemId` si `kind='piece'`; `accessoryId` si `kind='accessory'`. */
   productRef: string;
+  kind: 'piece' | 'accessory';
   name: string;
   qty: number;
   available: boolean;
@@ -7057,8 +7059,8 @@ export interface SettingsDTO {
    * 60..86400 (vigencia de la caché de cotizaciones). Opcionales por tolerancia a un servidor anterior.
    */
   shipV3Enabled?: 'on' | 'off';
-  /** §PEDIDOS-FALLIDOS §6 (PF-14): `order_recovery_email_enabled`; default ON si no hay fila. Tolera `on|off` o booleano. */
-  orderRecoveryEmailEnabled?: 'on' | 'off' | boolean;
+  /** §PEDIDOS-FALLIDOS §6 (PF-14): `order_recovery_email_enabled`; default ON si no hay fila. */
+  orderRecoveryEmailEnabled?: boolean;
   shipSkydropxMaxPerMin?: number;
   shipCacheTtlS?: number;
   aportacionPct: number;

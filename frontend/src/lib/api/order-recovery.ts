@@ -52,7 +52,7 @@ export async function resolveRetryToken(token: string): Promise<RetryResolveResp
 
 async function mockResolve(token: string): Promise<RetryResolveResponse> {
   if (token === 'mock-ok') {
-    return { items: [{ productRef: 'mock-card-1', name: 'Charizard ex', qty: 1, available: true, availableQty: 1 }] };
+    return { items: [{ productRef: 'mock-card-1', kind: 'piece', name: 'Charizard ex', qty: 1, available: true, availableQty: 1 }] };
   }
   throw new ApiClientError(404, { code: 'NOT_FOUND', message: 'Not found' });
 }

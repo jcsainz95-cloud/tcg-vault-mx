@@ -18,9 +18,9 @@ export function OrderRecoverySection() {
   const getError = useErrorMessage('operator');
   const settings = useQuery({ queryKey: ['admin-settings'], queryFn: getSettings });
   const raw = settings.data?.orderRecoveryEmailEnabled;
-  const on = raw === undefined || raw === true || raw === 'on';
+  const on = raw === undefined || raw === true;
   const save = useMutation({
-    mutationFn: (next: boolean) => updateSettings({ orderRecoveryEmailEnabled: next ? 'on' : 'off' }),
+    mutationFn: (next: boolean) => updateSettings({ orderRecoveryEmailEnabled: next }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['admin-settings'] }),
   });
   return (

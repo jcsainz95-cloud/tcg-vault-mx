@@ -82,9 +82,9 @@ Vigentes previos (sin cambio): OS-5, FS-1, PB-2, PB-3, PB-4, SC-4 (`buylist.serv
 
 ## Frontend (frontend) — 2026-12-06 · §PEDIDOS-FALLIDOS (PF-12, PF-13, PF-14) construido contra contrato, con mocks
 - Ventas (`admin/m3`): motivo en la fila (status=failed) y en el detalle (motivo + código técnico + «Correo de recuperación enviado el …/no enviado»); filtro «Motivo» (`failureReason`). Frases: `components/domain/OrderFailureReason.tsx` + `lib/api/order-recovery.ts` (mapa Stripe del contrato; fraude/robo enmascarado, sin código técnico).
-- Configuración (`m10`): `OrderRecoverySection` (interruptor, default ON si falta la clave). Clave del DTO supuesta: `orderRecoveryEmailEnabled` ('on'|'off'; tolera booleano) — CONFIRMAR con backend.
+- Configuración (`m10`): `OrderRecoverySection` (interruptor, default ON si falta la clave). Clave del DTO supuesta: `orderRecoveryEmailEnabled` (booleano true|false, confirmado por backend 9352b5d2).
 - Pública `/reintentar?t=` (`(storefront)/reintentar`): noindex, no-referrer, token fuera de la URL, `POST /orders/retry/resolve`, carrito nuevo con lo disponible, «Agotado» para el resto, todo disponible ⇒ directo a `/checkout`.
-- ABIERTO (arquitecto): `productRef` no distingue pieza única de accesorio; el front usa `qty>1` ⇒ accesorio, si no pieza (`ids`). Pedir un campo `kind` o definirlo en el contrato. Contrato dice «Ya no disponible»; por encargo del orquestador se usa «Agotado».
+- Reintento: `kind` ('piece'|'accessory') decide `ids` vs accesorios (sin heurística). Contrato dice «Ya no disponible»; por encargo se usa «Agotado».
 - NO MEDIDO: e2e real contra backend; `/*/reintentar` no está en `robots.ts` (solo noindex por página).
 
 ## Cierre de stream / release (devops)

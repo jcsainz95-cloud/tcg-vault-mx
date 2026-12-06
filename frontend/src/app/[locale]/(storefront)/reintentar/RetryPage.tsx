@@ -58,7 +58,7 @@ export function RetryPage() {
           c.clear(); // carrito NUEVO: no se reanuda el pedido viejo
           for (const i of usable) {
             const qty = Math.min(i.qty, i.availableQty);
-            if (qty > 1) c.addAccessory(i.productRef, qty);
+            if (i.kind === 'accessory') c.addAccessory(i.productRef, qty);
             else c.add(i.productRef);
           }
           if (usable.length === items.length) {
