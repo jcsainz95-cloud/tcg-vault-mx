@@ -170,7 +170,7 @@ describe('GuestCheckoutService.sweepStaleGuestOrders', () => {
         reservedUntil: null,
       },
     });
-    expect(released).toContainEqual({ order: { status: 'failed' } });
+    expect(released).toContainEqual({ order: expect.objectContaining({ status: 'failed', failureReason: 'expired' }) });
     expect(stripe.cancelPaymentIntent).toHaveBeenCalledWith('pi_viejo');
   });
 

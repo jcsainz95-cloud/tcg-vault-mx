@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { customerEmailOrBlank } from '../../common/customer-email';
-import { FulfillmentMode, OrderStatus, Prisma, Role } from '@prisma/client';
+import { FulfillmentMode, OrderFailureReason, OrderStatus, Prisma, Role } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { MoneyOut } from '../../common/decorators/money-out.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -35,6 +35,8 @@ const ORDER_STATUS_FILTER_VALUES: readonly OrderStatus[] = Object.values(OrderSt
  * 💰 v1.80.8.6 (§M4-SHIP.18.12 (7)) — `?refundReview=` · clase **L** (un solo valor: modo de consulta, ⛔ no existe en
  * el schema). `pending` ⇔ `REFUND_REVIEW_PENDING_WHERE` (el mismo predicado de `isRefundReviewPending`).
  */
+/** §PEDIDOS-FALLIDOS (PF-5) · clase **E** (C-EQ-1): `?failureReason=` DERIVADO del schema, combinable con `status`. */
+const FAILURE_REASON_FILTER_VALUES: readonly OrderFailureReason[] = Object.values(OrderFailureReason);
 const FULFILLMENT_MODE_FILTER_VALUES: readonly FulfillmentMode[] = Object.values(FulfillmentMode);
 export const REFUND_REVIEW_FILTER_VALUES = ['pending'] as const;
 
@@ -76,6 +78,7 @@ export class AdminOrdersController {
     // piezas sin asignar; false ⇒ solo los que no).
     @Query('fulfillmentMode') fulfillmentMode?: string,
     @Query('mismatch') mismatch?: string,
+    @Query('failureReason') failureReason?: string,
   ) {
     // Validación TRANSVERSAL (paginación/fecha/monto/`q`) → 400 VALIDATION_ERROR (§Convenciones),
     // mismos nombres/semántica que `GET /admin/buylist`.
@@ -105,6 +108,8 @@ export class AdminOrdersController {
     }
     const modeFilter = parseEnumFilter('fulfillmentMode', fulfillmentMode, FULFILLMENT_MODE_FILTER_VALUES);
     if (modeFilter) where.fulfillmentMode = modeFilter;
+    const failureFilter = parseEnumFilter('failureReason', failureReason, FAILURE_REASON_FILTER_VALUES);
+    if (failureFilter) where.failureReason = failureFilter;
     const mismatchFilter = parseEnumFilter('mismatch', mismatch, ['true', 'false'] as const);
     if (mismatchFilter) {
       const ids = distinctOrders(await findUnassignedLines(this.prisma));
@@ -184,6 +189,11 @@ export class AdminOrdersController {
         guestEmail: true,
         orderNumber: true,
         fulfillmentMode: true,
+        // §PEDIDOS-FALLIDOS (PF-5): motivo del fallo y correo de recuperación (null si no aplica; el panel los muestra con `failed`).
+        failureReason: true,
+        failureDetail: true,
+        failedAt: true,
+        recoveryEmailSentAt: true,
         shippingFeeCents: true,
         claimedAt: true,
         shippingAddressSnapshot: true,

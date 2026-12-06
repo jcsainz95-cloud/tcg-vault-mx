@@ -1058,6 +1058,8 @@ export class GuestCheckoutService {
       await this.orders.releaseReservation(
         order.id,
         order.items.map((i) => i.inventoryItemId),
+        // §PEDIDOS-FALLIDOS: el barrido de la rama legada ES un vencimiento (no una compensación interna) ⇒ `expired`.
+        'expired',
       );
       swept += 1;
     }

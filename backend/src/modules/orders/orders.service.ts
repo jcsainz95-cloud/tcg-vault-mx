@@ -1003,12 +1003,12 @@ export class OrdersService {
    * Escribe la titularidad de plataforma SIEMPRE, también en el envío directo: ahí es un no-op
    * (la pieza nunca dejó de ser de la plataforma) y evita tener dos cuerpos que puedan divergir.
    */
-  async releaseReservation(orderId: string, itemIds: string[]): Promise<void> {
+  async releaseReservation(orderId: string, itemIds: string[], reason: 'internal_error' | 'expired' = 'internal_error'): Promise<void> {
     await this.prisma
       .$transaction(async (tx) => {
         // 💰 v1.84 LIVE-4 (TD-4, §14.4): CAS `pending → failed` PRIMERO; si no casa, la orden ya la movió otro
         // escritor (liquidada/reembolsada/contracargo) ⇒ ⛔ no se suelta nada.
-        if (!(await failPendingOrder(tx, orderId))) return;
+        if (!(await failPendingOrder(tx, orderId, { reason }))) return;
         await tx.inventoryItem.updateMany({
           where: { id: { in: itemIds }, ...reservationGuard(orderId) },
           data: releaseReservationData,
@@ -1193,7 +1193,7 @@ export class OrdersService {
     // 💰 v1.84 LIVE-4 (TD-4, §14.4): CAS `pending → failed` PRIMERO. La lectura de la vieja fue SIN candado de fila y
     // B3 (arriba) habla con Stripe entre medias: si otro escritor la movió, ⛔ no se suelta nada y no se lanza (la
     // reserva nueva choca después con `ITEM_UNAVAILABLE` si las piezas ya no están libres).
-    if (!(await failPendingOrder(tx, order.id))) return;
+    if (!(await failPendingOrder(tx, order.id, { reason: 'superseded' }))) return;
     await tx.inventoryItem.updateMany({
       where: {
         id: { in: order.items.map((i) => i.inventoryItemId) },
@@ -1350,7 +1350,7 @@ export class OrdersService {
         // Leída `pending` ⇒ CAS `pending → failed` PRIMERO; si no casa (liquidada/reembolsada/contracargo entre la
         // lectura y aquí) ⇒ ⛔ nada se suelta. Leída en otro estado (p. ej. ya `failed` con piezas aún suyas) ⇒ no se
         // escribe la orden y se suelta lo que siga reservado por ella, como antes.
-        if (order.status === 'pending' && !(await failPendingOrder(tx, orderId))) return 0;
+        if (order.status === 'pending' && !(await failPendingOrder(tx, orderId, { reason: 'expired' }))) return 0;
         const { count } = await tx.inventoryItem.updateMany({
           where: { id: { in: itemIds }, ...reservationGuard(orderId) },
           data: releaseReservationData,

@@ -377,6 +377,8 @@ describe('BANDA 3 UNIVERSAL — todo enum de `schema.prisma` ⇄ su línea canó
     // §BUYLIST-FLUJO F2c: estado de la baja de precio y metodo de recoger; mismo anexo (§3 y §5).
     'SellItemRevisionState',
     'SellItemPickupMethod',
+    // §PEDIDOS-FALLIDOS: vive en el ANEXO `API_CONTRACT_PEDIDOS_FALLIDOS.md` §1 (6 valores); §0 no lo conoce. Clase E derivada (`Object.values`) en `GET /admin/orders?failureReason=`.
+    'OrderFailureReason',
   ];
   const SCHEMA = readFileSync(join(__dirname, '..', 'prisma', 'schema.prisma'), 'utf8');
   const CONTRACT = readFileSync(join(__dirname, '..', '..', 'docs', 'archive', 'API_CONTRACT.md'), 'utf8');

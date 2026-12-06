@@ -152,3 +152,64 @@ describe('RS5-TD-4 · candado — `status: failed` sobre `order` solo en `failPe
     expect(found).toEqual(['failPendingOrder']);
   });
 });
+
+/**
+ * §PEDIDOS-FALLIDOS (PF-2) — mismo candado para las columnas del motivo: ningún archivo salvo `failPendingOrder` escribe
+ * `failureReason|failureDetail|failedAt` sobre `order`, y `recoveryEmailSentAt` solo lo escribe el job de recuperación.
+ * (Un `where: { failedAt: … }` o un `select` no es una escritura: se miran solo los `data`.)
+ */
+const REASON_COLS = /\b(failureReason|failureDetail|failedAt)\s*:/;
+const RECOVERY_COL = /\brecoveryEmailSentAt\s*:/;
+const RAW_SET = /UPDATE\s+"?Order"?\s+SET\b[^`]*/gi;
+const RECOVERY_WRITER = 'modules/orders/order-recovery-mail.job.ts';
+
+export function columnWrites(text: string, col: RegExp, rawCol: RegExp): FailedWrite[] {
+  const t = blankComments(text);
+  const lineOf = (off: number) => t.slice(0, off).split('\n').length;
+  const hits: FailedWrite[] = [];
+  for (const m of t.matchAll(ORDER_WRITE)) {
+    const open = m.index! + m[0].length - 1;
+    const args = withoutWhere(balancedArgs(t, open)).replace(/\bselect\s*:\s*\{[^}]*\}/g, '');
+    if (col.test(args)) hits.push({ offset: m.index!, line: lineOf(m.index!), kind: `order.${m[1]}` });
+  }
+  for (const m of t.matchAll(RAW_SET)) {
+    if (rawCol.test(m[0].split(/\bWHERE\b/i)[0])) hits.push({ offset: m.index!, line: lineOf(m.index!), kind: 'raw UPDATE "Order"' });
+  }
+  return hits;
+}
+
+describe('§PEDIDOS-FALLIDOS · candado de escritores de las columnas del motivo y del correo', () => {
+  it('canario: ve un `update` con el motivo, un `updateMany` con `failedAt` y SQL crudo; ignora `where`/comentarios', () => {
+    const raw = /\b(failureReason|failureDetail|failedAt)"?\s*=/i;
+    expect(columnWrites(`tx.order.update({ where: { id }, data: { failureReason: 'other' } })`, REASON_COLS, raw)).toHaveLength(1);
+    expect(columnWrites(`tx.order.updateMany({ where: { id }, data: { failedAt: new Date() } })`, REASON_COLS, raw)).toHaveLength(1);
+    expect(columnWrites('tx.$executeRaw`UPDATE "Order" SET "failureDetail" = \'x\' WHERE id = ${id}`', REASON_COLS, raw)).toHaveLength(1);
+    expect(columnWrites(`tx.order.findMany({ where: { failedAt: { gte: d }, failureReason: 'expired' } })`, REASON_COLS, raw)).toEqual([]);
+    expect(columnWrites(`// tx.order.update({ data: { failedAt: d } })`, REASON_COLS, raw)).toEqual([]);
+    expect(columnWrites(`tx.order.updateMany({ where: { id }, data: { recoveryEmailSentAt: now } })`, RECOVERY_COL, /\brecoveryEmailSentAt"?\s*=/i)).toHaveLength(1);
+  });
+
+  it('en `backend/src` solo `failPendingOrder` escribe failureReason|failureDetail|failedAt', () => {
+    const found: string[] = [];
+    const raw = /\b(failureReason|failureDetail|failedAt)"?\s*=/i;
+    for (const f of walk(SRC)) {
+      const rel = path.relative(SRC, f).split(path.sep).join('/');
+      const text = fs.readFileSync(f, 'utf8');
+      const span = rel === DEFINER ? failPendingOrderSpan(text) : null;
+      for (const h of columnWrites(text, REASON_COLS, raw)) {
+        found.push(span !== null && h.offset >= span[0] && h.offset < span[1] ? 'failPendingOrder' : `${rel}:${h.line} (${h.kind})`);
+      }
+    }
+    expect(found).toEqual(['failPendingOrder']);
+  });
+
+  it('en `backend/src` solo el job de recuperación escribe recoveryEmailSentAt (reserva y liberación)', () => {
+    const found: string[] = [];
+    const raw = /\brecoveryEmailSentAt"?\s*=/i;
+    for (const f of walk(SRC)) {
+      const rel = path.relative(SRC, f).split(path.sep).join('/');
+      for (const h of columnWrites(fs.readFileSync(f, 'utf8'), RECOVERY_COL, raw)) found.push(rel === RECOVERY_WRITER ? 'job' : `${rel}:${h.line}`);
+    }
+    expect(found).toEqual(['job', 'job']);
+  });
+});

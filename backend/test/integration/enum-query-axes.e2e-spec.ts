@@ -81,6 +81,7 @@ import {
   InventoryStatus,
   KycStatus,
   ManualRefundStatus,
+  OrderFailureReason,
   OrderStatus,
   FulfillmentMode,
   PaymentRefundKind,
@@ -837,6 +838,8 @@ const REGISTRO: readonly AxisRow[] = [
   // clase **L** (`true|false`, predicado derivado de la invariante, ⛔ no es enum). Filas escritas por backend; la clase la confirma el
   // arquitecto al anotarlas en §0-Q punto 4 (`PENDIENTE-ARQUITECTO`).
   { route: 'GET /admin/orders', param: 'fulfillmentMode', clazz: 'E', allowed: Object.values(FulfillmentMode), valid: 'vault', alterno: 'direct_ship', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  // §PEDIDOS-FALLIDOS (API_CONTRACT_PEDIDOS_FALLIDOS §3, PF-5): clase E derivada de `enum OrderFailureReason`; la decidió el arquitecto en el anexo ⇒ `transcrita`.
+  { route: 'GET /admin/orders', param: 'failureReason', clazz: 'E', allowed: Object.values(OrderFailureReason), valid: 'canceled', alterno: 'expired', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
   { route: 'GET /admin/orders', param: 'mismatch', clazz: 'L', allowed: ['true', 'false'], valid: 'true', alterno: 'false', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
   { route: 'GET /admin/users/:id/audit', path: (c) => `/admin/users/${c.userId}/audit`, param: 'scope', clazz: 'R', allowed: USER_AUDIT_SCOPE_VALUES, valid: 'actor', alterno: 'both', auth: 'admin', echoValue: false },
   // ⚠️ `valid: 'price_desc'` y no `'price_asc'`: los dos sellados del fixture comparten `createdAt`
@@ -1269,6 +1272,17 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
       carrier: 'CEQ1-fixture-c',
     },
   });
+  // §PEDIDOS-FALLIDOS (PF-5) · `GET /admin/orders?failureReason=`: dos pedidos `failed` con motivos DISTINTOS (`canceled`, `expired`),
+  // para que el filtro CAMBIE el resultado y discrimine (con cero fallidos, valid y alterno daban lo mismo: `[]`).
+  for (const [n, reason] of [[1, 'canceled'], [2, 'expired']] as const) {
+    await h.prisma.order.create({
+      data: {
+        guestEmail: `ceq1-fail-${n}@example.com`, orderNumber: `CEQ1-ORD-FAIL-${n}`, fulfillmentMode: 'direct_ship', shippingAddressSnapshot: direccion,
+        status: 'failed', failureReason: reason, failedAt: new Date(), subtotalCents: 100_000, processingFeeCents: 0, ivaCents: 16_000, totalCents: 116_000,
+        priceConvention: 'IVA_EXCLUSIVE', feeConvention: 'FEE_ON_TOP',
+      },
+    });
+  }
 
   // (g-bis) ⭐ §M4-PREP — `GET /admin/shipments/picking-list?destination=`. La cola proyecta SOLO
   //     `status='picking'` (fix QA #3) y los envíos de (e)/(g) están en `solicitado`/`entregado` ⇒
@@ -2156,7 +2170,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // ⭐ §PISO-COSTO F3 — 108 → **110** y 19 fijo: `status` y `kind` de `GET /admin/cost-floor/skus` (clase L; `transcrita`: API_CONTRACT_PISO_COSTO §4 «Clase de @Query»).
     // §ENVIOS-ARCHIVO — 110 → **111** (`GET /admin/shipments::view`, clase E; DECISIONES.md:180) y pendientes 19 fijo.
     // §CARDSHOW-MOSTRADOR — 111 → **112** y 19 fijo: `GET /card-show/mostrador/search::day`, clase E por precedente de admin/card-show/players::day.
-    expect(REGISTRO.length).toBe(112);
+    // §PEDIDOS-FALLIDOS — 112 → **113** y 19 fijo: `GET /admin/orders::failureReason`, clase E (API_CONTRACT_PEDIDOS_FALLIDOS §3; `transcrita`: la decidió el arquitecto).
+    expect(REGISTRO.length).toBe(113);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(19);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con

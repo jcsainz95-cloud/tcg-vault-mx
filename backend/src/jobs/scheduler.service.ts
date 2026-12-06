@@ -36,6 +36,7 @@ import { SpendWatchService } from '../modules/spend-alerts/spend-watch.service';
 import { MarketingSearchMissService } from '../modules/marketing/marketing-search-miss.service';
 import { DemandMatchService } from '../modules/demand/demand-match.service';
 import { MarketingWeeklyDigestService } from '../modules/marketing/marketing-weekly-digest.service';
+import { OrderRecoveryMailJob } from '../modules/orders/order-recovery-mail.job';
 import { IndexInspectionService } from '../modules/marketing/index-inspection.service';
 import { SpendDigestService } from '../modules/spend-alerts/spend-digest.service';
 import { ManualVersionMergeService } from '../modules/pricing/manual-version-merge.service';
@@ -183,6 +184,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly listingPrices?: ListingPriceService,
     // §GSHOP.A: revisión de indexación (6 ticks diarios 03:00-08:00 CDMX). Al final y `@Optional()` por la misma razón.
     @Optional() private readonly indexInspection?: IndexInspectionService,
+    // §PEDIDOS-FALLIDOS §4: correo de recuperación cada 10 min. Al final y `@Optional()` (listas posicionales de los specs).
+    @Optional() private readonly orderRecoveryMail?: OrderRecoveryMailJob,
     // §PROV F1: caducidad horaria de solicitudes, ofertas y acuerdos sin recoger.
     @Optional() private readonly supplyExpiry?: SupplyExpiryService,
     // §ENV3: recalibración y sondeo diarios de la tabla de respaldo de envío (03:30 UTC).
@@ -441,6 +444,13 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       this.logger.error('Scheduler: ListingPriceService NO está inyectado; listing-price-formula no queda programado.');
     }
 
+    // §PEDIDOS-FALLIDOS §4: `order-recovery-mail` cada 10 min (idempotente: reserva con CAS por pedido).
+    if (this.orderRecoveryMail) {
+      await this.queue.add('order-recovery-mail', {}, this.repeatEvery('order-recovery-mail', '*/10 * * * *'));
+    } else {
+      this.logger.error('Scheduler: OrderRecoveryMailJob NO está inyectado; order-recovery-mail no queda programado.');
+    }
+
     // §ENV3 (DECISIONES punto 6): `ship-quote-calibrate` 03:30 UTC (idempotente; solo cotiza, 0 guías).
     if (this.shipQuoteCalibration) {
       await this.queue.add('ship-quote-calibrate', {}, this.repeat('ship-quote-calibrate', '30 3 * * *'));
@@ -679,6 +689,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.shipQuoteCalibration?.run() ?? null;
       case 'supply-expiry':
         return this.supplyExpiry?.run() ?? null;
+      case 'order-recovery-mail':
+        return this.orderRecoveryMail?.run() ?? null;
       case 'listing-price-formula':
         return this.listingPrices?.formulaTick() ?? null;
       default:

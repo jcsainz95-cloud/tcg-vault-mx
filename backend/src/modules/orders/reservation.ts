@@ -1,5 +1,6 @@
 import { releaseOrderRedemption } from '../discounts/redemption';
 import { Prisma } from '@prisma/client';
+import { FailureInfo, sanitizeFailureDetail } from './order-failure';
 
 /**
  * reservation.ts — LA RESERVA TIENE DUEÑO (v1.68, API_CONTRACT §4-R, ARCHITECTURE §4.48.2, M-53).
@@ -75,10 +76,18 @@ export const releaseReservationData = {
 export async function failPendingOrder(
   tx: Pick<Prisma.TransactionClient, 'order'> & Partial<Pick<Prisma.TransactionClient, 'discountRedemption'>>,
   orderId: string,
+  failure: FailureInfo,
 ): Promise<boolean> {
+  // 💰 §PEDIDOS-FALLIDOS (PF-2): el motivo viaja en la MISMA sentencia del CAS. El primero gana: quien pierde el CAS no
+  // cambia nada (⛔ no se pisa el motivo de un pedido que ya no está `pending`). `detail` se sanea aquí también (PF-4).
   const { count } = await tx.order.updateMany({
     where: { id: orderId, status: 'pending' },
-    data: { status: 'failed' },
+    data: {
+      status: 'failed',
+      failureReason: failure.reason,
+      failureDetail: sanitizeFailureDetail(failure.detail),
+      failedAt: new Date(),
+    },
   });
   // 💰 v1.110⟨descuentos⟩ (§DSC.5 «Liberar»): el uso apartado del código vuelve en la MISMA tx que pone la orden en
   // `failed`. Aquí y no en cada llamador: este es el ÚNICO escritor de `pending → failed` (barrido, webhook

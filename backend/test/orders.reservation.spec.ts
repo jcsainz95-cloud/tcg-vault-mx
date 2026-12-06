@@ -166,7 +166,7 @@ describe('OrdersService.createSession — rollback del PaymentIntent (A2 / BE-7)
     // Reserva liberada (item → listed) y orden marcada `failed`.
     expect(released.length).toBe(1);
     expect(released[0]).toMatchObject({ status: 'reserved' });
-    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'order-1', status: 'pending' }, data: { status: 'failed' } });
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'order-1', status: 'pending' }, data: expect.objectContaining({ status: 'failed', failureReason: expect.any(String), failedAt: expect.any(Date) }) });
   });
 
   it('propagates a business error (CARD_DECLINED) as-is after releasing the reservation', async () => {
@@ -176,7 +176,7 @@ describe('OrdersService.createSession — rollback del PaymentIntent (A2 / BE-7)
       code: 'CARD_DECLINED',
     });
     expect(released.length).toBe(1); // igual se compensa la reserva
-    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'order-1', status: 'pending' }, data: { status: 'failed' } });
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'order-1', status: 'pending' }, data: expect.objectContaining({ status: 'failed', failureReason: expect.any(String), failedAt: expect.any(Date) }) });
   });
 });
 

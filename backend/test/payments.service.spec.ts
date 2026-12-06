@@ -341,7 +341,7 @@ describe('PaymentsService — titularidad pending→settled y contracargo', () =
     const tx = prisma._tx;
     // 🔒💰 v1.80.8.3: CAS con el estado en el `WHERE` (⛔ nunca `update` por `id`: pisaría un `refunded` confirmado).
     expect(tx.order.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'o1', status: 'pending' }, data: { status: 'failed' } }),
+      expect.objectContaining({ where: { id: 'o1', status: 'pending' }, data: expect.objectContaining({ status: 'failed', failureReason: expect.any(String), failedAt: expect.any(Date) }) }),
     );
     expect(tx.order.update).not.toHaveBeenCalled();
     expect(tx.inventoryItem.updateMany).toHaveBeenCalledWith(
@@ -368,7 +368,7 @@ describe('PaymentsService — titularidad pending→settled y contracargo', () =
     tx.order.updateMany.mockResolvedValueOnce({ count: 0 });
     await payments.onPaymentCanceled('pi_1');
     expect(tx.order.updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { id: 'o1', status: 'pending' }, data: { status: 'failed' } }),
+      expect.objectContaining({ where: { id: 'o1', status: 'pending' }, data: expect.objectContaining({ status: 'failed', failureReason: expect.any(String), failedAt: expect.any(Date) }) }),
     );
     expect(tx.inventoryItem.updateMany).toHaveBeenCalledTimes(0);
     expect(tx.order.update).not.toHaveBeenCalled();
