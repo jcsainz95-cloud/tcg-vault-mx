@@ -14,7 +14,7 @@ describe('§PEDIDOS-FALLIDOS · OrderFailureReason', () => {
     ['bank_declined', 'stolen_card', 'El banco rechazó el pago'],
   ] as const)('%s/%s ⇒ %s', (r, d, text) => {
     renderWithProviders(<OrderFailureReason reason={r} detail={d} testId="x" />, 'es');
-    expect(screen.getByTestId('x')).toHaveTextContent(new RegExp(`^${text}$`));
+    expect(screen.getByTestId('x').textContent?.trim()).toBe(text);
     expect(screen.queryByText(/stolen|robad/i)).toBeNull();
   });
   it('en inglés y con código técnico secundario en el detalle', () => {
