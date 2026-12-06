@@ -10,6 +10,7 @@ import { asApiError } from '@/lib/api-client';
 import { useRole } from '@/lib/role';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
 import { Banner } from '@/components/ui/Banner';
+import { OrderFailureReason } from '@/components/domain/OrderFailureReason';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -61,6 +62,7 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
   const tOrders = useTranslations('orders');
   const tc = useTranslations('common');
   const tfu = useTranslations('admin.m3.fulfillment');
+  const tfail = useTranslations('admin.m3.failure');
   const finishLabel = useFinishLabel();
   const tm = useTranslations('admin');
   const locale = useLocale() as AppLocale;
@@ -288,6 +290,19 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
               <Banner variant="info" role="status" title={t('unsettledRefund.title')}>
                 <span data-testid="m3-unsettled-refund">{t('unsettledRefund.body')}</span>
               </Banner>
+            )}
+
+            {/* §PEDIDOS-FALLIDOS (PF-12): motivo + código técnico secundario + estado del correo de recuperación. */}
+            {o.status === 'failed' && (
+              <section className="flex flex-col gap-1 border border-border bg-surface p-4 text-sm" data-testid="m3-failure-panel">
+                <h2 className="text-h2 font-semibold">{tfail('label')}</h2>
+                <OrderFailureReason reason={o.failureReason} detail={o.failureDetail} withHint showTechnical testId="m3-failure-reason" />
+                <p className="text-muted" data-testid="m3-recovery-email">
+                  {o.recoveryEmailSentAt
+                    ? tfail('recoverySent', { date: formatDateTimeMx(o.recoveryEmailSentAt, locale) })
+                    : tfail('recoveryNotSent')}
+                </p>
+              </section>
             )}
 
             <div className="grid gap-8 lg:grid-cols-[1fr_360px]">

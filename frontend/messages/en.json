@@ -2279,6 +2279,37 @@
       "searchLabel": "Search order",
       "searchPlaceholder": "Order # or buyer…",
       "empty": "No orders match these filters.",
+      "failure": {
+        "label": "Reason",
+        "reason": {
+          "expired": "Didn't finish paying",
+          "bank_declined": "The bank declined the payment",
+          "canceled": "Payment canceled",
+          "superseded": "Started the payment over",
+          "internal_error": "Internal error",
+          "other": "Other reason",
+          "none": "No reason recorded"
+        },
+        "hint": {
+          "expired": "the 60-minute hold expired",
+          "superseded": "another order replaced it",
+          "internal_error": "the hold was released"
+        },
+        "bankWith": "The bank declined the payment: {detail}",
+        "detail": {
+          "insufficient_funds": "insufficient funds",
+          "card_declined": "card declined by the bank",
+          "expired_card": "expired card",
+          "bad_card_data": "incorrect card details",
+          "three_ds": "3D Secure verification failed",
+          "processing_error": "bank processing error"
+        },
+        "technical": "Technical code: {code}",
+        "recoverySent": "Recovery email sent on {date}",
+        "recoveryNotSent": "Recovery email: not sent",
+        "filterLabel": "Reason",
+        "filterAll": "All"
+      },
       "modeFilter": {
         "label": "Order type",
         "all": "All",
@@ -6331,6 +6362,15 @@
         "checkFields": "Check the marked fields. Nothing was saved.",
         "invalid": "That value isn't valid for this setting."
       },
+        "orderRecovery": {
+          "title": "Orders",
+          "switchLabel": "Send a recovery email to buyers who didn't finish paying",
+          "switchHelp": "One notice per order, 30 minutes later, only if they didn't buy again.",
+          "stateOn": "Now: on",
+          "stateOff": "Now: off",
+          "turnOn": "Turn on",
+          "turnOff": "Turn off"
+        },
       "shipV3": {
         "title": "Shipping by postal code",
         "switchLabel": "Shipping calculated by postal code (FedEx Overnight + MX$20)",
@@ -10428,6 +10468,25 @@
       "darkness": "Darkness",
       "metal": "Metal"
     }
+  },
+  "orderRetry": {
+    "loading": "Getting your cart ready…",
+    "restoredTitle": "Your cart is ready",
+    "restoredBody": "We put what is still available back in your cart. Prices are the current ones at checkout.",
+    "partialTitle": "Some cards are no longer available",
+    "partialBody": "We kept the ones that are still in stock. The rest sold out in the meantime.",
+    "soldOut": "Sold out",
+    "available": "Available",
+    "qtyLine": "{name} × {qty}",
+    "continue": "Continue to payment",
+    "noneTitle": "Those cards are no longer available",
+    "noneBody": "They sold out in the meantime. You can see what we have now in the catalog.",
+    "invalidTitle": "This link no longer works",
+    "invalidBody": "It may have expired. Head to the store and build your cart again.",
+    "error": "We couldn't get your cart ready. Please try again in a moment.",
+    "retry": "Try again",
+    "storeLink": "Go to the store",
+    "catalogLink": "Browse the catalog"
   },
   "wishlist": {
     "eyebrow": "WISHLIST",

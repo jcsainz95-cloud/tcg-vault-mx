@@ -176,6 +176,22 @@ export type InventoryStatus =
   | 'damaged'
   | 'withdrawn';
 export type VaultZone = 'platform_stock' | 'customer_custody';
+/** §PEDIDOS-FALLIDOS (PF-1): `enum OrderFailureReason`. La frase la pone el front (`admin.orderFailure`). */
+export const ORDER_FAILURE_REASONS = ['expired', 'bank_declined', 'canceled', 'superseded', 'internal_error', 'other'] as const;
+export type OrderFailureReason = (typeof ORDER_FAILURE_REASONS)[number];
+
+/** §PEDIDOS-FALLIDOS (PF-10): `POST /orders/retry/resolve` ⇒ `{ items }`. Sin precios, correo ni `orderId`. */
+export interface RetryResolveItemDTO {
+  productRef: string;
+  name: string;
+  qty: number;
+  available: boolean;
+  availableQty: number;
+}
+export interface RetryResolveResponse {
+  items: RetryResolveItemDTO[];
+}
+
 export type OrderStatus = 'pending' | 'settled' | 'failed' | 'refunded' | 'chargeback';
 export type ShipmentStatus =
   | 'solicitado'
@@ -3155,6 +3171,11 @@ export interface AdminOrderDetailDTO {
   id: string;
   userId: string | null;
   status: OrderStatus;
+  /** §PEDIDOS-FALLIDOS (PF-5): ver `AdminOrderDTO`. */
+  failureReason?: OrderFailureReason | null;
+  failureDetail?: string | null;
+  failedAt?: string | null;
+  recoveryEmailSentAt?: string | null;
   /** El total, el subtotal y el IVA de la orden. ⛔ No hay `totalCents` en la raíz del detalle. */
   breakdown: BreakdownDTO;
   cfdiStatus?: CfdiStatus;
@@ -5730,6 +5751,11 @@ export interface AdminOrderDTO extends OrderSummaryDTO {
   /** §BOVEDA-COBRADA-SIN-PIEZAS (por confirmar): cartas pagadas sin asignar al cliente. Se lee por `orderUnassignedCount`. */
   unassignedItemCount?: number;
   mismatch?: boolean;
+  /** §PEDIDOS-FALLIDOS (PF-5): motivo del fallo; presentes en todos los estados (null si no aplica). Opcionales por servidor anterior. */
+  failureReason?: OrderFailureReason | null;
+  failureDetail?: string | null;
+  failedAt?: string | null;
+  recoveryEmailSentAt?: string | null;
 }
 
 // POST /admin/orders/:id/refund (contrato §M3, super_admin, money-out).
@@ -7031,6 +7057,8 @@ export interface SettingsDTO {
    * 60..86400 (vigencia de la caché de cotizaciones). Opcionales por tolerancia a un servidor anterior.
    */
   shipV3Enabled?: 'on' | 'off';
+  /** §PEDIDOS-FALLIDOS §6 (PF-14): `order_recovery_email_enabled`; default ON si no hay fila. Tolera `on|off` o booleano. */
+  orderRecoveryEmailEnabled?: 'on' | 'off' | boolean;
   shipSkydropxMaxPerMin?: number;
   shipCacheTtlS?: number;
   aportacionPct: number;

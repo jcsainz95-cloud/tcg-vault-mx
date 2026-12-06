@@ -76,12 +76,12 @@ Vigentes previos (sin cambio): OS-5, FS-1, PB-2, PB-3, PB-4, SC-4 (`buylist.serv
 - Medido (Postgres 16 + Redis desechables, borrados): integración `card-show-mostrador` 12/12 (CM-1…CM-9); carrera N-1 + 2 altas 6/6 corridas; `card-show` existentes (contract) 21/21; mutaciones en rojo: sin cupo ⇒ CM-5/CM-8 caen, sin comparar hash ⇒ CM-1/CM-3, token en claro ⇒ 10 rojos, sin `@SkipThrottle` ⇒ CM-9b. jest completo 653 suites tras ajustar 2 censos (`dyn.listing-price`: clave `card_show.mostrador` sin precio; `serializable-retry.guard`: 14→16 sitios). tsc y lint limpios.
 - NO MEDIDO: CM-10 (pantalla, es del frontend); límites reales del throttler global en producción; el contador público `/tournament/count` conserva su caché de 30 s (no se invalida al dar de alta: el cupo sí es exacto, el número visible puede ir 30 s atrasado); intentos con token inválido no tienen límite por IP (256 bits; una lectura barata a `ConfigSetting`).
 
-## Frontend (frontend) — 2026-12-04 · §CARDSHOW-MOSTRADOR (parte visible; uso el sábado 2026-12-05)
-- Construido: tarjeta «Modo Card Show» en `admin/card-show` (`MostradorModeCard.tsx`: interruptor, enlace completo una vez, Copiar, caducidad, apagar con confirmación) y página `/card-show/mostrador/[token]` (`MostradorClient.tsx`: día sáb/dom, buscador, «Llegó» idempotente, «Nuevo» con validaciones de la preinscripción, duplicado ⇒ fila existente, cupo lleno, 401 ⇒ «Enlace vencido»). Cliente `lib/card-show-mostrador-api.ts` (token SOLO en `X-Mostrador-Token`); textos es/en en `lib/card-show-mostrador-i18n.ts` (test de paridad).
-- Cabeceras `/card-show/mostrador/:token` en `next.config.mjs`: `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex`, `no-store`; metadata noindex; fuera del sitemap; fuera de la medición (`/card-show` coincide exacto).
-- Sin QR: no hay librería en `package.json` (no se añadió dependencia); se muestra el enlace grande + Copiar.
-- NO MEDIDO: CORS del backend para la cabecera `X-Mostrador-Token` (si la API es otro origen debe estar en `allowedHeaders`); forma exacta del 409 `DUPLICATE` (el cliente acepta `existing` en la raíz, en `error` o en `error.details`); `GET …/link` real; e2e (no hay spec de mostrador; `e2e/card-show.spec.ts` no se tocó ni se ejecutó); prueba en navegador/tablet real.
-
+## Frontend (frontend) — 2026-12-06 · §PEDIDOS-FALLIDOS (PF-12, PF-13, PF-14) construido contra contrato, con mocks
+- Ventas (`admin/m3`): motivo en la fila (status=failed) y en el detalle (motivo + código técnico + «Correo de recuperación enviado el …/no enviado»); filtro «Motivo» (`failureReason`). Frases: `components/domain/OrderFailureReason.tsx` + `lib/api/order-recovery.ts` (mapa Stripe del contrato; fraude/robo enmascarado, sin código técnico).
+- Configuración (`m10`): `OrderRecoverySection` (interruptor, default ON si falta la clave). Clave del DTO supuesta: `orderRecoveryEmailEnabled` ('on'|'off'; tolera booleano) — CONFIRMAR con backend.
+- Pública `/reintentar?t=` (`(storefront)/reintentar`): noindex, no-referrer, token fuera de la URL, `POST /orders/retry/resolve`, carrito nuevo con lo disponible, «Agotado» para el resto, todo disponible ⇒ directo a `/checkout`.
+- ABIERTO (arquitecto): `productRef` no distingue pieza única de accesorio; el front usa `qty>1` ⇒ accesorio, si no pieza (`ids`). Pedir un campo `kind` o definirlo en el contrato. Contrato dice «Ya no disponible»; por encargo del orquestador se usa «Agotado».
+- NO MEDIDO: e2e real contra backend; `/*/reintentar` no está en `robots.ts` (solo noindex por página).
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
