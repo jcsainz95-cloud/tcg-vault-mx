@@ -279,6 +279,16 @@ const nextConfig = {
         source: '/card-show/registro',
         headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }],
       },
+      // §PEDIDOS-FALLIDOS (PF-13): `/reintentar?t=` lleva el token en la query ⇒ sin `Referer`, sin indexar, sin caché.
+      // Regla propia (no entra en TOKEN_PAGE_SOURCES: esa lista está atada a `lib/token-url`).
+      ...['/:locale(es|en)/reintentar', '/reintentar'].map((source) => ({
+        source,
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      })),
       ...TOKEN_PAGE_SOURCES.map((source) => ({
         source,
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],

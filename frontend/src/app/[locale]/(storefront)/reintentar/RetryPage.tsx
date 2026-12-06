@@ -54,14 +54,20 @@ export function RetryPage() {
         const items = Array.isArray(res?.items) ? res.items : [];
         const usable = items.filter((i) => i.available && Math.min(i.qty, i.availableQty) > 0);
         if (usable.length > 0) {
+          // Se SUMA al carrito existente (no se vacía): piezas ya presentes se saltan; accesorios topados a availableQty
+          // contando lo que ya hay.
           const c = cartRef.current;
-          c.clear(); // carrito NUEVO: no se reanuda el pedido viejo
           for (const i of usable) {
-            const qty = Math.min(i.qty, i.availableQty);
-            if (i.kind === 'accessory') c.addAccessory(i.productRef, qty);
-            else c.add(i.productRef);
+            if (i.kind === 'accessory') {
+              const inCart = c.accessories.find((a) => a.id === i.productRef)?.qty ?? 0;
+              const room = i.availableQty - inCart;
+              const add = Math.min(i.qty, room);
+              if (add > 0) c.addAccessory(i.productRef, add);
+            } else if (!c.ids.includes(i.productRef)) {
+              c.add(i.productRef);
+            }
           }
-          if (usable.length === items.length) {
+          if (usable.length === items.length && usable.every((i) => i.availableQty >= i.qty)) {
             routerRef.current.replace('/checkout');
             return;
           }

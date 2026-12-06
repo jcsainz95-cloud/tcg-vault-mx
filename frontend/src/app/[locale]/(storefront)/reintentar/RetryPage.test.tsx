@@ -57,10 +57,33 @@ describe('§PEDIDOS-FALLIDOS PF-13 · /reintentar', () => {
     at('?t=tok-a');
     vi.spyOn(rec, 'resolveRetryToken').mockResolvedValue({ items: [item({ productRef: 'acc-1', kind: 'accessory', name: 'Fundas', qty: 5, availableQty: 3 })] });
     renderWithProviders(<RetryPage />, 'es');
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/checkout'));
+    await screen.findByTestId('retry-continue');
     const c = JSON.parse(localStorage.getItem('tcg.cart')!);
     expect(c.ids).toEqual([]);
     expect(c.accessories).toEqual([{ id: 'acc-1', qty: 3 }]);
+  });
+
+  it('NO vacía el carrito existente: suma, salta piezas ya presentes y topa accesorios a availableQty contando lo que hay', async () => {
+    at('?t=tok-m');
+    localStorage.setItem('tcg.cart', JSON.stringify({ ids: ['other', 'p1'], accessories: [{ id: 'acc-1', qty: 2 }], deckPulls: [], updatedAt: Date.now() }));
+    vi.spyOn(rec, 'resolveRetryToken').mockResolvedValue({
+      items: [item(), item({ productRef: 'acc-1', kind: 'accessory', name: 'Fundas', qty: 4, availableQty: 3 })],
+    });
+    renderWithProviders(<RetryPage />, 'es');
+    await screen.findByTestId('retry-continue');
+    const c = JSON.parse(localStorage.getItem('tcg.cart')!);
+    expect(c.ids).toEqual(['other', 'p1']);
+    expect(c.accessories).toEqual([{ id: 'acc-1', qty: 3 }]);
+  });
+
+  it('todo disponible pero con menos unidades: NO redirige en silencio, muestra la lista con «Continuar al pago»', async () => {
+    at('?t=tok-f');
+    vi.spyOn(rec, 'resolveRetryToken').mockResolvedValue({
+      items: [item({ productRef: 'acc-2', kind: 'accessory', name: 'Fundas', qty: 5, availableQty: 2 })],
+    });
+    renderWithProviders(<RetryPage />, 'es');
+    expect(await screen.findByTestId('retry-continue')).toBeInTheDocument();
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it('nada disponible: mensaje y enlace al catálogo; sin botón de pago', async () => {

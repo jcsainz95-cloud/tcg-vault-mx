@@ -64,6 +64,14 @@ describe('CTA-F8 · páginas con token: sin Referer y sin medición', () => {
     expect(h['x-content-type-options']).toBe('nosniff');
   });
 
+  it.each(['/es/reintentar', '/en/reintentar', '/reintentar'])('%s (PF-13) ⇒ no-referrer + noindex + no-store', async (p) => {
+    const h = await headersFor(p);
+    expect(h['referrer-policy']).toBe('no-referrer');
+    expect(h['x-robots-tag']).toContain('noindex');
+    expect(h['cache-control']).toBe('no-store');
+    expect(h['x-frame-options']).toBe('DENY');
+  });
+
   it.each([
     '/es',
     '/es/catalog',
