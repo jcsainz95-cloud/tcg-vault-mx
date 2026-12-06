@@ -69,10 +69,10 @@ Resuelve: precios opacos, envíos repetidos, dudas de autenticidad/condición y 
 - Avisos y topes sobre lo que cuesta dinero (p. ej. MX$2,500 en guías por persona en 24 h). Todo AUTO; lo manual es excepción con costo.
 - Aviso de privacidad y términos mínimos; en vivo sin datos fiscales (se regulariza). PII (INE, CLABE, RFC) cifrada y enmascarada; INE con retención acotada.
 
-**Specs en `docs/specs/` (HECHOS 2026-11-06/10):** **P-PROMOS** import TCGCSV todo-o-nada, sin precio ⇒ PRICE_PENDING. **§PSA-ACABADO** estimado «si se gradea» por acabado; sin separación ⇒ «sin estimado». **§PROMOS-MASTERSET** promos bajo cada Master Set, sin sumar. **§AUTO** sync diario con reintento, duda ⇒ cuarentena; manual solo KYC, SPEI, empaque. **§MKT-V2** resumen semanal. **§GSHOP** feed XML semanal.
-**§REPORTES-CEO (HECHOS 2026-11-22/23; `API_CONTRACT_REPORTES.md`; gates qa + seg.; solo `super_admin` ve dinero):** «junta de dirección» por áreas, cada cifra en UNA pantalla; R1-R4 en el contrato; R5 **pendiente:** spread de envíos (default: fuera del ingreso).
+**Specs en `docs/specs/` (HECHOS 2026-11-06/10):** **P-PROMOS** import TCGCSV todo-o-nada, sin precio ⇒ PRICE_PENDING. **§PSA-ACABADO** estimado «si se gradea» por acabado; sin separación ⇒ «sin estimado». **§PROMOS-MASTERSET** promos bajo cada Master Set, sin sumar. **§AUTO** sync diario con reintento, duda ⇒ cuarentena; manual solo KYC, SPEI, empaque.
+**§REPORTES-CEO (HECHOS 2026-11-22/23; `API_CONTRACT_REPORTES.md`; gates qa + seg.; solo `super_admin` ve dinero):** «junta de dirección» por áreas, cada cifra en UNA pantalla; R5 **pendiente:** spread de envíos (default: fuera del ingreso).
 **§D9 · comisión DENTRO del precio (HECHOS 2026-11-09; `docs/specs/D9_COMISION.md`):** el precio exhibido ya incluye la comisión (≈4.4 %), sin decir «comisión»; Stripe es solo gasto; precio final del dueño no se toca.
-**§WSH (HECHOS 2026-11-08):** lista de deseos siempre activa. **§PROV (HECHOS 2026-11-12; `docs/DECISIONES.md`; `API_CONTRACT_PROVEEDORES.md`; gates qa + seg.):** mayoreo con tiendas aliadas (mín. 1 case); rol `supplier` aislado; **tope duro 100 % del mercado**; automatismos APAGADOS al arrancar. **§MARKETPLACE-PROV (HECHOS 2026-11-22; `API_CONTRACT_MARKETPLACE.md`):** por invitación, ≥15 proveedores, margen neto ≥3 %; fiscal: validar con contador.
+**§WSH (HECHOS 2026-11-08):** lista de deseos siempre activa. **§PROV (HECHOS 2026-11-12; `docs/DECISIONES.md`; `API_CONTRACT_PROVEEDORES.md`; gates qa + seg.):** mayoreo con tiendas aliadas (mín. 1 case); rol `supplier` aislado; **tope duro 100 % del mercado**; automatismos APAGADOS al arrancar. **§MARKETPLACE-PROV (HECHOS 2026-11-22; `API_CONTRACT_MARKETPLACE.md`):** por invitación, ≥15 proveedores, margen neto ≥3 %.
 
 **§PISO-COSTO (HECHOS 2026-11-28; `API_CONTRACT_PISO_COSTO.md` + anexo `_CRITERIOS`, PC-1..38, `GET /count`, interruptor en Configuración; gates qa + seg.):** SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo (A); el dueño puede liberarlo con un precio MÍNIMO hasta que el mercado se recupere (B). Nace en `shadow`; `on` tras medir. **Card Show (2026-12-05):** el mostrador registra sin día, cupo ni Player ID (solo interés de juego) y cierra con resumen; el QR público solo abre con «Modo Card Show».
 ## 4. Fuera de alcance hoy
@@ -95,8 +95,9 @@ Lista completa: `docs/archive/PROJECT.md`.
 8. **Seguridad**: sin críticos/altos abiertos; dinero idempotente y sin carreras; authz por rol sin IDOR.
 9. **§PERSONA**: botón solo con `preparedAt` y sin guía; 2 pulsaciones ⇒ 1 entrega y 1 correo; P&L sin «costo faltante».
 10. **§ORIGEN-VISITA** (HECHOS 2026-11-26; `API_CONTRACT_ORIGEN.md`): origen del pedido sin cookies; ≥ 90 % con origen (con N).
-11. **§AUTO-ENLACE** (HECHOS 2026-11-27; `API_CONTRACT_AUTOENLACE.md`; gates qa + seg.): cada día el sistema liga y precia solo una tanda de cartas sin precio (primero las a la venta); lo irresoluble sale en UNA lista de excepciones; liga solo por nombre IGUAL. Pendiente: 1.ª edición vs Unlimited (WotC).
-12. **§SEO-AGOTADA** (HECHOS 2026-12-02; 951/MKT-3 (a)): agotada ⇒ indexable, «Agotado» visible, `Product` sin `offers`; ninguna `Offer` sin `price` (variante `hasVariant` sin precio ⇒ sin `offers`). Medible: agotada 0 `offers`; en stock `price`>0; N fichas, 0 `Offer` sin `price`.
+11. **§AUTO-ENLACE** (HECHOS 2026-11-27; `API_CONTRACT_AUTOENLACE.md`; gates qa + seg.): cada día el sistema liga y precia solo una tanda de cartas sin precio (primero las a la venta); lo irresoluble sale en UNA lista de excepciones; liga solo por nombre IGUAL.
+12. **§SEO-AGOTADA** (HECHOS 2026-12-02; 951/MKT-3 (a)): agotada ⇒ indexable, «Agotado» visible, `Product` sin `offers`; sin `price` ⇒ sin `Offer`.
+13. **§PEDIDOS-FALLIDOS** (HECHOS 2026-12-06 B; `API_CONTRACT_PEDIDOS_FALLIDOS.md`, PF-1..14; gates qa + seg.): el pedido fallido guarda y muestra su motivo; vencido o rechazado ⇒ UN correo automático «reintenta» (sin precios; interruptor, default ON).
 
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con los flujos críticos (compra, bóveda, retiro, buylist, reembolso) recorridos de punta a punta en producción.

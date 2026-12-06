@@ -93,7 +93,7 @@
 - PATCH `/admin/buylist/items/:itemId/decision` · staff
 - GET `/buylist/cards` · público
 - GET `/buylist/sets` · público
-- POST `/buylist/quote` · público · idioma/liga: `API_CONTRACT_BUYLIST_ES.md` · `/admin/cost-floor/*` (`super_admin`): `API_CONTRACT_PISO_COSTO.md`
+- POST `/buylist/quote` · público · `API_CONTRACT_BUYLIST_ES.md` · `/admin/cost-floor/*` (`super_admin`): `API_CONTRACT_PISO_COSTO.md`
 - POST `/buylist/quote/batch` · público · máx. 50 · 30/min por IP (§BUYLIST-429); 429 con `Retry-After`
 - GET `/buylist/bounties` · público
 - GET `/buylist/quote-policy` · público
@@ -125,7 +125,7 @@
 
 ### catalog
 - GET `/admin/catalog/remote-sets` · admin
-- GET `/admin/catalog/sync-status` · admin — autoenlace/precio, `link-repair`, `sync`, `link-exceptions`, `confirm` ⇒ `API_CONTRACT_AUTOENLACE.md`
+- GET `/admin/catalog/sync-status` · admin — autoenlace ⇒ `API_CONTRACT_AUTOENLACE.md`
 - POST `/admin/catalog/unify-rarities` · admin
 - POST `/admin/catalog/sync` · admin — `shadowed: string[]`
 - POST `/admin/catalog/refresh-variants` · admin
@@ -258,7 +258,7 @@
 
 ### orders
 - GET `/admin/orders` · staff
-- GET `/admin/orders/:id` · staff
+- GET `/admin/orders/:id` · staff · `failureReason` ⇒ API_CONTRACT_PEDIDOS_FALLIDOS.md
 - POST `/admin/orders/:id/tracking-link` · staff
 - POST `/admin/orders/:id/chargeback-inventory` · staff
 - POST `/admin/orders/:id/refund` · staff 💰
@@ -366,7 +366,7 @@
 - POST `/admin/spend-alerts/seen` · staff
 
 ### uploads
-- POST `/uploads/kyc-ine` · cuenta · multipart `file` ⇒ `API_CONTRACT_SUBIDA_INE.md` (vigente ahí; sustituye `/uploads/presign`, que se retira en su §6)
+- POST `/uploads/kyc-ine` · cuenta · multipart `file` ⇒ `API_CONTRACT_SUBIDA_INE.md` (sustituye `/uploads/presign`)
 
 ### users
 - PATCH `/users/me/email` · customer
@@ -397,7 +397,7 @@
 ### wishlist
 - GET `/wishlist` · GET `/wishlist/preview` · POST `/wishlist` · PATCH `/wishlist/:id` · DELETE `/wishlist/:id` · PUT `/wishlist/alerts` — todos cuenta
 - POST `/wishlist/mail-actions` · público
-- GET `/admin/reports/wishlist-demand` · GET `/admin/reports/wishlist-demand/export.csv` — admin · demand-gaps, search-miss.cardId? ⇒ API_CONTRACT_DEMANDA.md
+- GET `/admin/reports/wishlist-demand` · GET `/admin/reports/wishlist-demand/export.csv` — admin ⇒ API_CONTRACT_DEMANDA.md
 - **Siempre activa (ARCH §5.14).** Sin `wishlistEnabled` (PUT con ella ⇒ 422) ni `404 FEATURE_DISABLED`.
 
 ## 2. Reglas vigentes: alta rápida y cajón del binder (UX-ALTA-LIGA, opción A + A2; HECHOS 2026-11-05)
