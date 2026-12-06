@@ -63,9 +63,16 @@ describe('PF-10 · token HMAC de reintento', () => {
     ]) expect(bad).toBeNull();
   });
   it('sin secreto ⇒ verify null e issue lanza (nunca firma con clave vacía)', () => {
-    const s = new OrderRetryTokenService(new ConfigService({}));
-    expect(s.verify('v1.a.b.c')).toBeNull();
-    expect(() => s.issue(ID)).toThrow();
+    // `new ConfigService({})` cae a `process.env` (CI define JWT_ACCESS_SECRET): se retira de verdad y se restaura.
+    const prev = process.env.JWT_ACCESS_SECRET;
+    delete process.env.JWT_ACCESS_SECRET;
+    try {
+      const s = new OrderRetryTokenService(new ConfigService({}));
+      expect(s.verify('v1.a.b.c')).toBeNull();
+      expect(() => s.issue(ID)).toThrow();
+    } finally {
+      if (prev !== undefined) process.env.JWT_ACCESS_SECRET = prev;
+    }
   });
   it('propósito único: la clave derivada NO es el secreto crudo (un HMAC con el secreto crudo no valida)', () => {
     const secret = 'a'.repeat(40);
