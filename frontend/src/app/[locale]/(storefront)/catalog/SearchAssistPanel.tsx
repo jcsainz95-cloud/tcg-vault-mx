@@ -102,13 +102,30 @@ export function SearchAssistPanel({
   }
 
   if (assist?.state === 'out_of_stock' && assist.notForSale.length > 0) {
-    const name = assist.suggestion?.name ?? typed;
+    const inStock = assist.suggestion && assist.suggestion.inStockCount > 0 ? assist.suggestion : null;
+    // Con stock de la especie, el título nombra lo que se escribió (el nombre exacto de las cartas sin stock).
+    const name = inStock ? assist.notForSale[0].name : (assist.suggestion?.name ?? typed);
     return (
       <section data-testid="assist-out-of-stock" aria-labelledby="assist-oos-title" className="gutter pb-14 pt-6">
         <h2 id="assist-oos-title" className="font-serif text-[22px] leading-tight text-text">
           {t.rich('outTitle', { name, b: (chunks) => <span lang="en">{chunks}</span> })}
         </h2>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">{t('outBody')}</p>
+        {inStock && (
+          <div data-testid="assist-species-in-stock" className="mt-4 border-l-2 border-accent pl-4">
+            <p className="text-[15px] leading-relaxed text-text">
+              {t.rich('speciesInStock', {
+                name,
+                species: inStock.name,
+                count: inStock.inStockCount,
+                b: (chunks) => <span lang="en">{chunks}</span>,
+              })}
+            </p>
+            <Button variant="secondary" size="sm" className="mt-2 min-h-[44px]" onClick={() => onPick(inStock.name)}>
+              {t('seeSpecies', { species: inStock.name })}
+            </Button>
+          </div>
+        )}
         <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:gap-x-7 xl:grid-cols-4">
           {assist.notForSale.map((c) => (
             <NotForSaleTile key={c.cardId} card={c} typed={typed} />

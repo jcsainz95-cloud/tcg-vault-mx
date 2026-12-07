@@ -505,7 +505,7 @@
     "pay": "Pagar {amount}",
     "paying": "Pagando…",
     "empty": "Tu carrito está vacío.",
-    "unavailable": {
+        "unavailable": {
       "one": "{cardName} ya no está disponible y se quitó de tu carrito.",
       "oneGeneric": "Una pieza de tu carrito ya no está disponible y se quitó.",
       "many": "{count} piezas de tu carrito ya no están disponibles y se quitaron.",
@@ -10817,6 +10817,8 @@
     "noneBody": "Revisa que el nombre esté completo y bien escrito (por ejemplo «Charizard ex»), o explora el catálogo por set. Anotamos tu búsqueda para saber qué cartas buscar.",
     "outTitle": "Por ahora no tenemos <b>{name}</b> a la venta",
     "outBody": "Estas cartas existen, pero hoy no hay piezas disponibles. Si quieres, te avisamos por correo cuando llegue una.",
+    "speciesInStock": "No tenemos <b>{name}</b>, pero sí tenemos {count} de <b>{species}</b>.",
+    "seeSpecies": "Ver las de {species}",
     "unavailable": "No disponible por ahora",
     "notify": "Avísame cuando llegue",
     "notifyAria": "Avísame cuando llegue: {label}",

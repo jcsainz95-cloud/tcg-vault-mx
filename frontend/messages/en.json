@@ -505,7 +505,7 @@
     "pay": "Pay {amount}",
     "paying": "Paying…",
     "empty": "Your cart is empty.",
-    "unavailable": {
+        "unavailable": {
       "one": "{cardName} is no longer available and was removed from your cart.",
       "oneGeneric": "An item in your cart is no longer available and was removed.",
       "many": "{count} items in your cart are no longer available and were removed.",
@@ -10817,6 +10817,8 @@
     "noneBody": "Check that the name is complete and spelled correctly (for example “Charizard ex”), or browse the catalog by set. We note your search to know which cards to look for.",
     "outTitle": "We don't have <b>{name}</b> for sale right now",
     "outBody": "These cards exist, but no pieces are available today. If you like, we'll email you when one arrives.",
+    "speciesInStock": "We don't have <b>{name}</b>, but we do have {count} of <b>{species}</b>.",
+    "seeSpecies": "See the {species} ones",
     "unavailable": "Not available right now",
     "notify": "Notify me when it arrives",
     "notifyAria": "Notify me when it arrives: {label}",
