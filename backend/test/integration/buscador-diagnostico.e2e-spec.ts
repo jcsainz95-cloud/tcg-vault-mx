@@ -30,6 +30,7 @@ beforeAll(async () => {
   await miss('wooplat', [3]);
   await miss('vantrim', [4]);
   await miss('quillor', [6]); // ni existe en el catálogo ⇒ C1
+  await miss('zorbaxx', [20]); // errata de «Zorbax»: el matcher (dentro de la tx READ ONLY) la resuelve
 });
 afterAll(async () => {
   await w?.h.prisma.searchNoResultDaily.deleteMany({});
@@ -53,6 +54,10 @@ describe('classifyTerm (pura)', () => {
 });
 
 describe('diagnose sobre BD sembrada (solo lectura)', () => {
+  it('BUS-S1: la errata «zorbaxx» queda resuelta a «Zorbax» (matchedName no nulo, sin error del matcher) y se clasifica con las piezas de Zorbax', async () => {
+    const r = await diagnose(w.h.prisma, { terms: ['zorbaxx'] });
+    expect(r.terms[0]).toMatchObject({ term: 'zorbaxx', matchedName: 'Zorbax', matcherError: false, pieces: 1, klass: 'C1', c3: true });
+  });
   it('clasifica los cinco términos y reporta k/N', async () => {
     const before = await w.h.prisma.searchNoResultDaily.count();
     const r = await diagnose(w.h.prisma, { terms: ['zorbax', 'yumeel', 'wooplat', 'vantrim', 'quillor'] });
@@ -68,7 +73,7 @@ describe('diagnose sobre BD sembrada (solo lectura)', () => {
   });
   it('sin --terms toma los términos con ceros de la ventana', async () => {
     const r = await diagnose(w.h.prisma, { days: 30 });
-    expect(r.N).toBe(5);
+    expect(r.N).toBe(6);
   });
   it('la transacción es de SOLO LECTURA: una escritura dentro de ella la rechaza Postgres', async () => {
     await expect(

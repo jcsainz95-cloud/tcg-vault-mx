@@ -43,6 +43,8 @@ export interface TermVerdict {
   sellableNow: number;
   klass: MissClass;
   c3: boolean;
+  /** El matcher falló (p. ej. sin pg_trgm): `matchedName` no es de fiar y el patrón cayó al texto crudo. */
+  matcherError: boolean;
   /** Días con 0 posteriores al alta con pieza viva (solo C2). */
   defectDays: string[];
 }
@@ -104,10 +106,12 @@ export async function diagnose(
       for (const term of termList) {
         const miss = byTerm.get(term) ?? { days: [], people: 0 };
         let matchedName: string | null = null;
+        let matcherError = false;
         try {
           matchedName = (await matcher.resolve(term)).name;
-        } catch {
-          matchedName = null; // sin pg_trgm: se cae al texto tal cual
+        } catch (e) {
+          matcherError = true; // sin pg_trgm/tcg_fold: se cae al texto tal cual, pero SE REPORTA (no se traga en silencio)
+          process.stderr.write(`aviso: el matcher falló para un término (${e instanceof Error ? e.constructor.name : 'error'}); se usa el texto tal cual\n`);
         }
         const pattern = `%${escapeLike(tcgFold(matchedName ?? term))}%`;
         const rows = await tx.$queryRaw<{ first_listed: Date; status: string; owner: string; updated: Date }[]>(Prisma.sql`
@@ -132,6 +136,7 @@ export async function diagnose(
           sellableNow,
           klass: c.klass,
           c3: sellableNow > 0 && missDays.length > 0,
+          matcherError,
           defectDays: c.defectDays,
         });
       }

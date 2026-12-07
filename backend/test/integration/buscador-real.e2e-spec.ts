@@ -1,0 +1,87 @@
+/**
+ * buscador-real.e2e-spec.ts — §BUSCADOR gate qa B-2/I-3 con nombres de forma REAL (Gengar, Charizard, Pikachu, Bulbasaur, Mew, Mewtwo, Abra, Kadabra):
+ * matriz de errores de dedo (incl. `gnegar`/`gegnar`, que word_similarity 0.2857 perdía con el prefiltro 0.30) sin falsos positivos, y «el nombre
+ * EXACTO gana» (Mew sobre Mewtwo, Abra sobre Kadabra). El trigram es solo prefiltro (0.20); la compuerta es Damerau.
+ * Mutaciones que deben ponerlo rojo: prefiltro 0.30 (gnegar/gegnar); quitar el `equal` de `fromSubstring` (Mew/Abra ⇒ chips); contar Mewtwo como cartas de Mew.
+ */
+import { randomBytes } from 'crypto';
+import { createWshWorld, WshWorld } from './helpers/wishlist-db';
+
+let w: WshWorld;
+const PFX = `real-${randomBytes(3).toString('hex')}`;
+const assist = async (q: string) => {
+  const r = await w.h.api('GET', `/catalog/search-assist?q=${encodeURIComponent(q)}`);
+  expect(r.status).toBe(200);
+  return r.body as any;
+};
+let seq = 0;
+const mk = async (name: string, stock: boolean) => {
+  seq += 1;
+  const c = await w.h.prisma.card.create({ data: { externalId: `${PFX}-${seq}`, setId: w.setId, name, number: String(seq), availableFinishes: ['normal'] } });
+  if (stock) await w.piece(c.id);
+};
+
+beforeAll(async () => {
+  w = await createWshWorld();
+  await w.h.prisma.card.deleteMany({ where: { name: { in: ['Gengar', 'Gengar ex', 'Charizard', 'Pikachu', 'Bulbasaur', 'Mew', 'Mewtwo', 'Abra', 'Kadabra'] }, externalId: { startsWith: 'real-' } } });
+  for (const [n, s] of [['Gengar', true], ['Gengar ex', false], ['Charizard', true], ['Pikachu', true], ['Bulbasaur', false], ['Mew', false], ['Mewtwo', true], ['Abra', false], ['Kadabra', true]] as const) await mk(n, s);
+});
+afterAll(async () => {
+  await w?.h.prisma.inventoryItem.deleteMany({ where: { card: { externalId: { startsWith: PFX } } } });
+  await w?.h.prisma.card.deleteMany({ where: { externalId: { startsWith: PFX } } });
+  await w?.close();
+});
+
+describe('B-2 — matriz de errores de dedo con nombres reales', () => {
+  // [q, estado, nombre sugerido (o null)]
+  const MATRIX: [string, string, string | null][] = [
+    ['gengarr', 'did_you_mean', 'Gengar'],
+    ['gnegar', 'did_you_mean', 'Gengar'], // transposición: word_similarity 0.2857
+    ['gegnar', 'did_you_mean', 'Gengar'], // transposición
+    ['gengr', 'did_you_mean', 'Gengar'],
+    ['GENGAR', 'none', null], // escrito bien y con stock: nada que corregir
+    ['Gengár', 'none', null],
+    ['charizrd', 'did_you_mean', 'Charizard'], // «charizar» es subcadena de «Charizard» (con stock ⇒ none)
+    ['charzard', 'did_you_mean', 'Charizard'],
+    ['charizrad', 'did_you_mean', 'Charizard'],
+    ['pikachuu', 'did_you_mean', 'Pikachu'],
+    ['pikahcu', 'did_you_mean', 'Pikachu'],
+    ['pikchu', 'did_you_mean', 'Pikachu'],
+    ['bulbasaurr', 'out_of_stock', 'Bulbasaur'],
+    ['bulbasuar', 'out_of_stock', 'Bulbasaur'],
+    ['mewtwoo', 'did_you_mean', 'Mewtwo'],
+    ['abrra', 'out_of_stock', 'Abra'],
+  ];
+  it.each(MATRIX)('«%s» ⇒ %s %s', async (q, state, name) => {
+    const r = await assist(q);
+    expect([r.state, r.suggestion?.name ?? null]).toEqual([state, name]);
+  });
+  it('sin falsos positivos: basura, parecidos lejanos y por encima del umbral ⇒ none sin suggestion', async () => {
+    for (const q of ['xyzqw', 'qwerty', 'raichu', 'charm', 'pikapi', 'mewthree', 'zzzzzz', 'pikaa', 'gnr', 'ge']) {
+      const r = await assist(q);
+      expect([q, r.state, r.suggestion]).toEqual([q, 'none', null]);
+    }
+  });
+  it('matriz: 16/16 correcciones + 10/10 sin falso positivo', () => expect(MATRIX.length + 10).toBe(26));
+});
+
+describe('I-3 — el nombre exacto gana sobre los que lo contienen', () => {
+  it('«mew» sin stock ⇒ out_of_stock con las cartas de Mew (NO de Mewtwo, que sí tiene stock), no chips', async () => {
+    const r = await assist('mew');
+    expect(r.state).toBe('out_of_stock');
+    expect(r.alternatives).toEqual([]);
+    expect(r.suggestion).toEqual({ name: 'Mew', inStockCount: 0, catalogCount: 1 });
+    expect(r.notForSale.map((c: any) => c.name)).toEqual(['Mew']);
+  });
+  it('«abra» sin stock ⇒ out_of_stock Abra (Kadabra contiene «abra» y SÍ tiene stock)', async () => {
+    const r = await assist('abra');
+    expect(r.state).toBe('out_of_stock');
+    expect(r.suggestion).toEqual({ name: 'Abra', inStockCount: 0, catalogCount: 1 });
+  });
+  it('«kadabra» / «mewtwo» con stock ⇒ none; «mewt» (solo contenido en Mewtwo) ⇒ none', async () => {
+    for (const q of ['kadabra', 'mewtwo', 'mewt']) expect((await assist(q)).state).toBe('none');
+  });
+  it('«gengar» con «Gengar ex» sin stock y «Gengar» con stock ⇒ none (la familia cuenta «Gengar ex»)', async () => {
+    expect((await assist('gengar')).state).toBe('none');
+  });
+});

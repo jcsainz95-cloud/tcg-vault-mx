@@ -63,16 +63,21 @@ export class DemandMatchService {
         // §BUSCADOR: «gengar» da 3 cartas (antes `ambiguous` para siempre), «bulbasaur» tiene una carta de nombre idéntico y otras «ex»
         // (antes `matched` a UNA sola, ignorando el stock de las demás) y «gengarr» ninguna: si el texto resuelve a un NOMBRE del catálogo
         // con más de una carta ⇒ `pokemon`. Con UNA sola carta se conserva `matched` (conducta de hoy).
-        const r = await this.matcher.resolve(term);
-        if (r.name && (r.kind === 'exact' || r.kind === 'fuzzy')) {
-          const n = (await this.matcher.cardsByNames([r.name])).get(r.name)?.length ?? 0;
-          if (status !== 'matched' || n > 1) {
-            status = 'pokemon';
-            cardId = null;
-            matchedName = r.name;
+        // I-2: si falta `tcg_fold`/pg_trgm (o el matcher falla) el término conserva la conducta de antes (matched/ambiguous/none): jamás cae el lote.
+        try {
+          const r = await this.matcher.resolve(term);
+          if (r.name && (r.kind === 'exact' || r.kind === 'fuzzy')) {
+            const n = (await this.matcher.cardsByNames([r.name])).get(r.name)?.length ?? 0;
+            if (status !== 'matched' || n > 1) {
+              status = 'pokemon';
+              cardId = null;
+              matchedName = r.name;
+            }
+          } else if (r.kind === 'ambiguous' && status !== 'matched') {
+            status = 'ambiguous';
           }
-        } else if (r.kind === 'ambiguous' && status !== 'matched') {
-          status = 'ambiguous';
+        } catch (e) {
+          this.logger.warn(`demand-match: matcher no disponible (${e instanceof Error ? e.constructor.name : 'error'}); se conserva matched/none por búsqueda de subcadena`);
         }
         await this.prisma.demandTermMatch.upsert({
           where: { termNormalized: term },

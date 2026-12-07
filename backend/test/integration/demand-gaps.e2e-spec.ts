@@ -46,7 +46,7 @@ beforeAll(async () => {
   };
   cardUni = await mk(`${WORD_UNI} Unica`);
   cardAmb1 = await mk(`${WORD_AMB} V`);
-  await mk(`${WORD_AMB} VMAX`);
+  await mk(`${WORD_AMB} V VMAX`); // «V» es palabra completa de ambos nombres ⇒ catalogCount 2 por límite de palabra
   await w.h.prisma.configSetting.deleteMany({ where: { key: { in: ['marketing_search_log', 'demand_match_last_ok', 'search_closed_through'] } } });
 });
 afterAll(async () => {

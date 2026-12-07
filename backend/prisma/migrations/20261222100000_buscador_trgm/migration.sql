@@ -11,12 +11,12 @@ DO $$
 BEGIN
   BEGIN
     CREATE EXTENSION IF NOT EXISTS pg_trgm;
-  EXCEPTION WHEN insufficient_privilege OR undefined_file THEN
+  EXCEPTION WHEN insufficient_privilege OR undefined_file OR feature_not_supported THEN
     RAISE NOTICE 'buscador: no se pudo crear pg_trgm (%)', SQLERRM;
   END;
   BEGIN
     CREATE EXTENSION IF NOT EXISTS unaccent;
-  EXCEPTION WHEN insufficient_privilege OR undefined_file THEN
+  EXCEPTION WHEN insufficient_privilege OR undefined_file OR feature_not_supported THEN
     RAISE NOTICE 'buscador: no se pudo crear unaccent (%)', SQLERRM;
   END;
 END
@@ -43,5 +43,7 @@ BEGIN
   EXECUTE format(
     'CREATE INDEX IF NOT EXISTS "Card_name_fold_trgm_idx" ON "Card" USING gin (tcg_fold("name") %I.gin_trgm_ops)',
     ns_trgm);
+EXCEPTION WHEN insufficient_privilege OR feature_not_supported OR undefined_function OR undefined_object OR undefined_file THEN
+  RAISE NOTICE 'buscador: no se pudo crear tcg_fold()/índice trigram (%); el difuso responde none', SQLERRM;
 END
 $do$;

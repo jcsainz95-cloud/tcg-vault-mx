@@ -11,6 +11,7 @@ let w: WshWorld;
 const PFX = `perf-${randomBytes(3).toString('hex')}`;
 const CONS = 'bcdfghjklmnprstvz'.split('');
 const VOW = 'aeiou'.split('');
+const ADV = ['ga', 'ren', 'cha', 'riz', 'ard', 'pi', 'ka', 'chu', 'bul', 'ba', 'saur', 'eve', 'lin', 'mew', 'two', 'gen', 'mor', 'sly', 'cu', 'bo', 'ne', 'psy', 'duck', 'jol', 'teon', 'dit', 'to', 'ra', 'ti', 'lu', 'xo', 'vi', 'qua', 'zel', 'han', 'dro', 'mi', 'kyu', 'sor', 'fen'];
 const SUFFIX = ['', '', '', ' ex', ' V', ' VMAX', ' GX'];
 // PRNG con semilla (la medición es repetible): nombres de 2–4 sílabas consonante+vocal, con sufijos de carta.
 let seed = 20261207;
@@ -29,7 +30,8 @@ beforeAll(async () => {
   const seen = new Set<string>();
   while (names.length < N_NAMES) {
     const n = 2 + Math.floor(rnd() * 3);
-    const base = Array.from({ length: n }, syl).join('');
+    // BUS_PERF_ADVERSARIAL=1: 40 sílabas fijas ⇒ casi todos los nombres comparten trigramas (peor caso, muchas coincidencias).
+    const base = process.env.BUS_PERF_ADVERSARIAL ? Array.from({ length: 3 }, () => ADV[Math.floor(rnd() * ADV.length)]).join('') : Array.from({ length: n }, syl).join('');
     const name = `${base[0].toUpperCase()}${base.slice(1)}${SUFFIX[Math.floor(rnd() * SUFFIX.length)]}`;
     if (!seen.has(name)) {
       seen.add(name);
@@ -80,7 +82,7 @@ describe('BUS-12 — rendimiento con un catálogo de tamaño de producción', ()
     times.sort((a, b) => a - b);
     const p = (x: number) => times[Math.min(times.length - 1, Math.ceil(x * times.length) - 1)];
     const plan = await w.h.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT set_config('pg_trgm.word_similarity_threshold', '0.3', true)`;
+      await tx.$executeRaw`SELECT set_config('pg_trgm.word_similarity_threshold', '0.2', true)`;
       const rows = await tx.$queryRaw<Record<string, string>[]>`EXPLAIN SELECT "name" FROM "Card" WHERE tcg_fold("name") %> tcg_fold('gengarr'::text) GROUP BY "name" ORDER BY max(word_similarity(tcg_fold('gengarr'::text), tcg_fold("name"))) DESC, "name" LIMIT 50`;
       return rows.map((r) => Object.values(r)[0]).join('\n');
     });

@@ -257,3 +257,26 @@ describe('BUS-15/16/17 — Demanda sin stock: covered y término→Pokémon', ()
     expect(b.rows.filter((r: any) => r.kind === 'term' && /bulbazaur/.test(r.term))).toEqual([]);
   });
 });
+
+describe('I-2 — sin tcg_fold/pg_trgm el job demand-match NO cae: cada término conserva la conducta de antes', () => {
+  it('con la función ausente el lote evalúa todos los términos (matched/ambiguous por subcadena) y marca «última corrida buena»', async () => {
+    await w.h.prisma.demandTermMatch.deleteMany({});
+    await w.h.prisma.searchNoResultDaily.deleteMany({});
+    await w.h.prisma.configSetting.deleteMany({ where: { key: { in: ['marketing_search_log', 'demand_match_last_ok', 'search_closed_through'] } } });
+    await w.h.prisma.searchNoResultDaily.createMany({ data: ['bulbazaurus', 'vorgenar'].flatMap((t) => [1, 2].map((n) => ({ termNormalized: t, day: dayAgo(n), people: 3 }))) });
+    await w.h.prisma.$executeRawUnsafe('ALTER FUNCTION tcg_fold(text) RENAME TO tcg_fold_off');
+    let evaluated = -1;
+    try {
+      evaluated = await w.h.app.get(DemandMatchService).run();
+    } finally {
+      await w.h.prisma.$executeRawUnsafe('ALTER FUNCTION tcg_fold_off(text) RENAME TO tcg_fold');
+    }
+    expect(evaluated).toBe(2);
+    const rows = await w.h.prisma.demandTermMatch.findMany({ orderBy: { termNormalized: 'asc' } });
+    expect(rows.map((m) => [m.termNormalized, m.status, m.matchedName])).toEqual([
+      ['bulbazaurus', 'matched', null], // una carta de nombre idéntico (comportamiento previo)
+      ['vorgenar', 'ambiguous', null], // dos cartas idénticas
+    ]);
+    expect(await w.h.prisma.configSetting.findUnique({ where: { key: 'demand_match_last_ok' } })).not.toBeNull();
+  });
+});

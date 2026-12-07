@@ -7,7 +7,7 @@
  * las palabras salen de `parseCardQuery` (solo [a-z0-9]) y los patrones de `cardsByNames` escapan `\`, `%` y `_`.
  * `statement_timeout` 500 ms y `LIMIT` en cada consulta. Si pg_trgm/unaccent no existen la consulta lanza y quien llama degrada.
  */
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { parseCardQuery } from '../../common/card-search';
@@ -17,7 +17,9 @@ export const MATCHER_STATEMENT_TIMEOUT_MS = 500;
 export const MATCHER_CANDIDATES = 50;
 export const MATCHER_NAMES_CAP = 300;
 export const MATCHER_CARDS_PER_NAME = 500;
-const WORD_SIMILARITY_THRESHOLD = '0.3';
+// El trigram es SOLO un prefiltro de candidatos (contrato §1): umbral bajo para no perder transposiciones («gnegar» da 0.2857);
+// la compuerta de aceptación es Damerau-Levenshtein con sus umbrales por longitud (`common/card-fuzzy.ts`).
+const WORD_SIMILARITY_THRESHOLD = '0.2';
 
 export interface NameResolution {
   /** `exact`: el texto es subcadena de nombres de UN solo Pokémon; `fuzzy`: ganó un nombre por distancia; `ambiguous`: varios o empate. */
@@ -45,8 +47,21 @@ function familyOf(name: string, firstWord: string): string {
 }
 
 @Injectable()
-export class CardNameMatcherService {
+export class CardNameMatcherService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(CardNameMatcherService.name);
+
   constructor(private readonly prisma: PrismaService) {}
+
+  /** BUS-S4: humo al arrancar — avisa (nunca lanza) si faltan `tcg_fold` o `pg_trgm`: el difuso quedaría muerto sin alarma. */
+  async onApplicationBootstrap(): Promise<void> {
+    try {
+      const [r] = await this.prisma.$queryRaw<{ fn: boolean; trgm: boolean }[]>`
+        SELECT to_regprocedure('tcg_fold(text)') IS NOT NULL AS fn, EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') AS trgm`;
+      if (!r?.fn || !r?.trgm) this.logger.warn(`buscador: falta ${!r?.fn ? 'tcg_fold()' : ''}${!r?.fn && !r?.trgm ? ' y ' : ''}${!r?.trgm ? 'pg_trgm' : ''}; search-assist responderá none (revisar la migración 20261222100000)`);
+    } catch {
+      this.logger.warn('buscador: no se pudo comprobar tcg_fold/pg_trgm al arrancar');
+    }
+  }
 
   /** Resuelve el texto a un nombre del catálogo. Lanza si la BD/extensión falla (quien llama degrada o reintenta). */
   async resolve(raw: string | undefined | null): Promise<NameResolution> {
@@ -67,6 +82,9 @@ export class CardNameMatcherService {
 
   private fromSubstring(words: string[], rows: { name: string; n: number }[]): NameResolution {
     const q = words.join(' ');
+    // I-3: un nombre cuyo plegado IGUALA lo escrito gana sobre los que lo contienen («Mew» sobre «Mewtwo», «Abra» sobre «Kadabra»).
+    const equal = rows.find((r) => tcgFold(r.name).replace(/[^a-z0-9]+/g, ' ').trim() === q);
+    if (equal) return { kind: 'exact', name: equal.name, alternatives: [] };
     const families = new Map<string, { name: string; n: number }[]>();
     for (const r of rows) {
       const f = familyOf(r.name, words[0]);
@@ -115,6 +133,8 @@ export class CardNameMatcherService {
           CROSS JOIN LATERAL (
             SELECT "id" FROM "Card"
              WHERE tcg_fold("name") LIKE '%' || replace(replace(replace(tcg_fold(n.name), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || '%'
+               AND (' ' || btrim(regexp_replace(tcg_fold("name"), '[^a-z0-9]+', ' ', 'g')) || ' ')
+                   LIKE '% ' || replace(replace(replace(btrim(regexp_replace(tcg_fold(n.name), '[^a-z0-9]+', ' ', 'g')), '\\', '\\\\'), '%', '\\%'), '_', '\\_') || ' %'
              LIMIT ${MATCHER_CARDS_PER_NAME}) c`),
     );
     for (const r of rows) out.set(r.name, [...(out.get(r.name) ?? []), r.id]);
@@ -123,6 +143,15 @@ export class CardNameMatcherService {
 
   /** Consulta de solo lectura con `statement_timeout` y umbral de similitud locales a la transacción. */
   private run<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    // BUS-S1: si ya recibimos un cliente de TRANSACCIÓN (sin `$transaction`, p. ej. el script de diagnóstico en READ ONLY), se usa tal cual:
+    // `set_config(..., true)` vale dentro de la transacción de quien llama.
+    const db = this.prisma as unknown as Prisma.TransactionClient & { $transaction?: unknown };
+    if (typeof db.$transaction !== 'function') {
+      return (async () => {
+        await db.$executeRaw`SELECT set_config('statement_timeout', ${String(MATCHER_STATEMENT_TIMEOUT_MS)}, true), set_config('pg_trgm.word_similarity_threshold', ${WORD_SIMILARITY_THRESHOLD}, true)`;
+        return fn(db);
+      })();
+    }
     return this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`SELECT set_config('statement_timeout', ${String(MATCHER_STATEMENT_TIMEOUT_MS)}, true), set_config('pg_trgm.word_similarity_threshold', ${WORD_SIMILARITY_THRESHOLD}, true)`;
