@@ -24,6 +24,8 @@ const mk = async (name: string, stock: boolean) => {
 beforeAll(async () => {
   w = await createWshWorld();
   await w.h.prisma.card.deleteMany({ where: { name: { in: ['Gengar', 'Gengar ex', 'Charizard', 'Pikachu', 'Bulbasaur', 'Mew', 'Mewtwo', 'Abra', 'Kadabra'] }, externalId: { startsWith: 'real-' } } });
+  for (let i = 0; i < 14; i++) await mk('Wooper', false);
+  await mk('Wooper', true);
   for (const [n, s] of [['Gengar', true], ['Gengar ex', false], ['Charizard', true], ['Pikachu', true], ['Bulbasaur', false], ['Mew', false], ['Mewtwo', true], ['Abra', false], ['Kadabra', true],
     ['Zeraora V', false], ['Zeraora VMAX', true], ['Zeraora GX', false], // B-3: solo la VMAX está a la venta
     ['Snorlax V', true], ['Snorlax VMAX', false], // sin carta de nombre desnudo
@@ -117,13 +119,13 @@ describe('B-4 — lo ESCRITO manda para el «none»; la familia solo para la sug
   ])('«%s» (nombre de carta bien escrito, sin stock; la base de la especie sí) ⇒ out_of_stock con SUS cartas y suggestion = especie', async (q, cards, suggestion) => {
     const r = await assist(q);
     expect(r.state).toBe('out_of_stock');
-    expect(r.notForSale.map((c: any) => c.name)).toEqual(cards);
+    expect(r.notForSale.map((c: any) => c.name).slice(0, cards.length)).toEqual(cards); // lo escrito PRIMERO (luego, las demás de la especie sin stock)
     expect(r.suggestion).toEqual(suggestion);
   });
   it('especie sin NADA de stock («spewpa vmax») ⇒ out_of_stock con inStockCount 0', async () => {
     const r = await assist('spewpa vmax');
     expect(r.state).toBe('out_of_stock');
-    expect(r.notForSale.map((c: any) => c.name)).toEqual(['Spewpa VMAX']);
+    expect(r.notForSale.map((c: any) => c.name)).toEqual(['Spewpa VMAX', 'Spewpa V']);
     expect(r.suggestion).toEqual({ name: 'Spewpa', inStockCount: 0, catalogCount: 2 });
   });
   it('lo escrito CON stock sigue siendo none («rayquaza v», «gengar»); la errata se corrige («rayquazaa vmax» ⇒ did_you_mean)', async () => {
@@ -132,5 +134,34 @@ describe('B-4 — lo ESCRITO manda para el «none»; la familia solo para la sug
     const r = await assist('rayquaza vmx');
     expect(r.state).toBe('did_you_mean');
     expect(r.suggestion.name).toBe('Rayquaza');
+  });
+});
+
+describe('Diseño unificado — notForSale también en did_you_mean; lo escrito primero; jamás una carta con stock; máx. 12', () => {
+  it('gnegar ⇒ did_you_mean con notForSale = cartas de Gengar SIN stock (la «Gengar» a la venta no entra)', async () => {
+    const r = await assist('gnegar');
+    expect(r.state).toBe('did_you_mean');
+    expect(r.suggestion).toMatchObject({ name: 'Gengar', inStockCount: 1 });
+    expect(r.notForSale.map((c: any) => c.name).sort()).toEqual(['Dark Gengar', 'Gengar ex', 'Mega Gengar ex']);
+    const stockedIds = new Set((await w.h.prisma.inventoryItem.findMany({ where: { status: 'listed' }, select: { cardId: true } })).map((i) => i.cardId));
+    expect(r.notForSale.filter((c: any) => stockedIds.has(c.cardId))).toEqual([]);
+    expect(Object.keys(r.notForSale[0]).sort()).toEqual(['cardId', 'finishes', 'imageSmallUrl', 'name', 'number', 'setName']);
+  });
+  it('dark gengar ⇒ notForSale empieza por «Dark Gengar» y sigue con las demás de Gengar sin stock', async () => {
+    const r = await assist('dark gengar');
+    expect(r.state).toBe('out_of_stock');
+    expect(r.notForSale[0].name).toBe('Dark Gengar');
+    expect(r.notForSale.map((c: any) => c.name).sort()).toEqual(['Dark Gengar', 'Gengar ex', 'Mega Gengar ex']);
+  });
+  it('bulbasaur sin stock ⇒ todas sus cartas', async () => {
+    const r = await assist('bulbasaur');
+    expect(r.state).toBe('out_of_stock');
+    expect(r.notForSale.map((c: any) => c.name)).toEqual(['Bulbasaur']);
+  });
+  it('tope de 12 también en did_you_mean (14 sin stock + 1 a la venta ⇒ 12 y ninguna con stock)', async () => {
+    const r = await assist('wooperr');
+    expect(r.state).toBe('did_you_mean');
+    expect(r.suggestion).toMatchObject({ name: 'Wooper', inStockCount: 1, catalogCount: 15 });
+    expect(r.notForSale).toHaveLength(12);
   });
 });

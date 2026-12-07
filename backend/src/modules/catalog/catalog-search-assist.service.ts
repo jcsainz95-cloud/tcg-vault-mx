@@ -123,19 +123,26 @@ export class CatalogSearchAssistService {
     }
     const stocked = await this.stockedIds(ids);
     const suggestion = { name, inStockCount: stocked.size, catalogCount: ids.length };
-    if (res.kind === 'fuzzy' && stocked.size > 0) return { state: 'did_you_mean', suggestion, alternatives: [], notForSale: [] };
-    return { state: 'out_of_stock', suggestion, alternatives: [], notForSale: await this.notForSale(typedIds) };
+    // Diseño unificado: `notForSale` (②) también en did_you_mean; lo escrito/corregido primero, luego el resto de la especie SIN stock.
+    const notForSale = await this.notForSale(typedIds, ids, stocked);
+    if (res.kind === 'fuzzy' && stocked.size > 0) return { state: 'did_you_mean', suggestion, alternatives: [], notForSale };
+    return { state: 'out_of_stock', suggestion, alternatives: [], notForSale };
   }
 
-  /** Hasta 12 cartas (sets más nuevos primero). LISTA BLANCA: ni precio, ni disponibilidad, ni `inventoryItemId`. */
-  private async notForSale(ids: string[]): Promise<NotForSaleCard[]> {
+  /**
+   * Hasta 12 cartas SIN stock (sets más nuevos primero): primero las del nombre escrito/corregido (`typedIds`), luego las demás de la especie.
+   * Jamás una carta con stock. LISTA BLANCA: ni precio, ni disponibilidad, ni `inventoryItemId`.
+   */
+  private async notForSale(typedIds: string[], speciesIds: string[], stocked: Set<string>): Promise<NotForSaleCard[]> {
+    const typed = new Set(typedIds);
     const cards = await this.prisma.card.findMany({
-      where: { id: { in: ids } },
+      where: { id: { in: [...new Set([...typedIds, ...speciesIds])].filter((id) => !stocked.has(id)) } },
       select: { id: true, name: true, number: true, imageSmallUrl: true, availableFinishes: true, set: { select: { name: true } } },
       orderBy: [{ set: { releaseDate: { sort: 'desc', nulls: 'last' } } }, { number: 'asc' }, { id: 'asc' }],
-      take: SEARCH_ASSIST_NOT_FOR_SALE_MAX,
+      take: 500,
     });
-    return cards.map((c) => ({
+    const ordered = [...cards.filter((c) => typed.has(c.id)), ...cards.filter((c) => !typed.has(c.id))].slice(0, SEARCH_ASSIST_NOT_FOR_SALE_MAX);
+    return ordered.map((c) => ({
       cardId: c.id,
       name: c.name,
       setName: c.set.name,

@@ -60,7 +60,9 @@ describe('BUS-2/3 — el difuso solo corrige; el plegado es el mismo en TS y en 
   it('«vorgenarr» ⇒ did_you_mean «Vorgenar» con conteos de cartas (1 con stock de 3)', async () => {
     const r = await assist('vorgenarr');
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ state: 'did_you_mean', suggestion: { name: 'Vorgenar', inStockCount: 1, catalogCount: 3 }, alternatives: [], notForSale: [] });
+    const b = r.body as any;
+    expect({ ...b, notForSale: undefined }).toEqual({ state: 'did_you_mean', suggestion: { name: 'Vorgenar', inStockCount: 1, catalogCount: 3 }, alternatives: [], notForSale: undefined });
+    expect(b.notForSale.map((c: any) => c.name).sort()).toEqual(['Vorgenar', 'Vorgenar ex']); // las dos SIN stock (la a la venta no entra)
   });
   it('transposición «vorgenra» ⇒ la misma corrección (Damerau: transposición = 1)', async () => {
     expect(((await assist('vorgenra')).body as any).suggestion?.name).toBe('Vorgenar');
