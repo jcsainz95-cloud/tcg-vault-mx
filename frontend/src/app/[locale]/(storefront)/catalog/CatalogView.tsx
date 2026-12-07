@@ -30,7 +30,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { cn } from '@/lib/cn';
 import { track } from '@/lib/measurement/track';
 import { sendSearchMiss } from '@/lib/search-miss';
-import { getSearchAssist, type SearchAssistResponse } from '@/lib/api/search-assist';
+import { getSearchAssist } from '@/lib/api/search-assist';
 import { SearchAssistPanel } from './SearchAssistPanel';
 import { CartAddedToast } from './CartAddedToast';
 import { CatalogTile } from './CatalogTile';
@@ -39,7 +39,6 @@ import { Paginator } from '../_shared/Paginator';
 import { GradingFootnoteBoundary } from '../_shared/grading/GradingFootnote';
 import { pageHasGradingFigures } from '../_shared/grading/estimates';
 
-const NONE_ASSIST: SearchAssistResponse = { state: 'none', suggestion: null, alternatives: [], notForSale: [] };
 const SORTS: CatalogSort[] = ['newest', 'price_asc', 'price_desc'];
 /** pageSize del contrato (§2, default del backend); solo para el fallback del total de páginas. */
 const DEFAULT_PAGE_SIZE = 20;
@@ -303,7 +302,7 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
   // «Sin botón» (dueño): con stock de la especie, sus resultados salen en la misma página, tanto en `did_you_mean` como en
   // `out_of_stock` (nombre exacto sin stock + especie con stock).
   const speciesInStock =
-    assist?.state === 'out_of_stock' && !!assist.suggestion && assist.suggestion.inStockCount > 0 && assist.notForSale.length > 0;
+    assist?.state === 'out_of_stock' && !!assist.suggestion && assist.suggestion.inStockCount > 0;
   const correctedName = showCorrected || speciesInStock ? assist!.suggestion!.name : null;
   const correctedQuery = useQuery({
     queryKey: ['catalog', 'assist-corrected', correctedName],
@@ -552,8 +551,7 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
               ) : (
                 <SearchAssistPanel
                   typed={typedQ}
-                  // Lista corregida vacía o con error ⇒ el estado `none` (nunca «Mostramos sus resultados» sin nada).
-                  assist={showCorrected && !correctedQuery.isLoading && !(correctedQuery.data?.data.length ?? 0) ? NONE_ASSIST : assist}
+                                    assist={assist}
                   onPick={(name) => setSearchTerm(name)}
                   onExact={() => setExactFor(assistKey)}
                 >

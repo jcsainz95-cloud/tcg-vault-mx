@@ -10810,14 +10810,10 @@
   },
   "catalogAssist": {
     "checking": "Buscando algo parecido…",
-    "didYouMean": "No encontramos «{typed}». ¿Quisiste decir <b>{name}</b>? Mostramos sus resultados.",
     "exact": "Buscar justo lo que escribí",
     "altLead": "No encontramos esa carta. ¿Quisiste decir…?",
     "noneTitle": "Todavía no encontramos esa carta",
     "noneBody": "Revisa que el nombre esté completo y bien escrito (por ejemplo «Charizard ex»), o explora el catálogo por set. Anotamos tu búsqueda para saber qué cartas buscar.",
-    "outTitle": "Por ahora no tenemos <b>{name}</b> a la venta",
-    "outBody": "Estas cartas existen, pero hoy no hay piezas disponibles. Si quieres, te avisamos por correo cuando llegue una.",
-    "speciesHeading": "No tenemos <b>{name}</b>. Estas sí las tenemos:",
     "unavailable": "No disponible por ahora",
     "notify": "Avísame cuando llegue",
     "notifyAria": "Avísame cuando llegue: {label}",
@@ -10825,6 +10821,13 @@
     "duplicate": "Ya te avisaremos",
     "limit": "Tu lista de deseos está llena.",
     "seeList": "Ver mi lista",
-    "error": "No pudimos guardar el aviso. Intenta de nuevo."
+    "error": "No pudimos guardar el aviso. Intenta de nuevo.",
+    "didYouMean": "¿Quisiste decir <b>{name}</b>?",
+    "bannerSpecies": "No tenemos <b>{name}</b>. Mira lo que sí tenemos de <b>{species}</b>:",
+    "bannerNone": "Por ahora no tenemos <b>{name}</b>.",
+    "sectionHave": "Lo que tenemos",
+    "noneHave": "Por ahora no tenemos ninguna a la venta.",
+    "sectionNotify": "Avísame cuando llegue",
+    "notifyShort": "Avísame"
   }
 }

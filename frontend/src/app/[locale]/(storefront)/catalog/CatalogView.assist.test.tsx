@@ -70,8 +70,10 @@ describe('CatalogView · search-assist', () => {
     assistSpy.mockResolvedValue({ state: 'did_you_mean', suggestion: { name: 'Gengar', inStockCount: 3, catalogCount: 3 }, alternatives: [], notForSale: [] });
     go('gengarr');
     const box = await screen.findByTestId('assist-did-you-mean');
-    expect(box).toHaveTextContent('No encontramos «gengarr». ¿Quisiste decir Gengar?');
+    expect(screen.getByTestId('assist-banner')).toHaveTextContent('¿Quisiste decir Gengar?');
     expect(box.querySelector('strong')).toHaveTextContent('Gengar');
+    expect(screen.getByTestId('assist-have')).toHaveTextContent(A.sectionHave);
+    expect(screen.queryByTestId('assist-notify')).toBeNull(); // ② oculta con notForSale vacío
     expect((await screen.findAllByRole('button', { name: 'Añadir al carrito' })).length).toBeGreaterThan(0);
     expect(assistSpy).toHaveBeenCalledTimes(1);
     expect(assistSpy).toHaveBeenCalledWith('gengarr');
@@ -82,6 +84,23 @@ describe('CatalogView · search-assist', () => {
     expect(screen.queryByTestId('assist-did-you-mean')).toBeNull();
     expect(screen.getByText(es.common.cardSearch.lead)).toBeInTheDocument();
     expect(assistSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('did_you_mean con notForSale: ① tejas con carrito y ② «Avísame» (sin precio) separadas', async () => {
+    assistSpy.mockResolvedValue({
+      state: 'did_you_mean',
+      suggestion: { name: 'Gengar', inStockCount: 3, catalogCount: 5 },
+      alternatives: [],
+      notForSale: [{ cardId: 'card-gf', name: 'Gengar', setName: 'Fossil', number: '005', imageSmallUrl: null, finishes: ['holofoil'] }],
+    });
+    go('gnegar');
+    await screen.findByTestId('assist-have');
+    expect((await screen.findAllByRole('button', { name: 'Añadir al carrito' })).length).toBeGreaterThan(0);
+    const notify = screen.getByTestId('assist-notify');
+    expect(notify).toHaveTextContent(A.sectionNotify);
+    expect(notify.textContent).not.toMatch(/\bDisponible\b|\$|MX/);
+    expect(notify.querySelector('button')).toHaveTextContent(A.notifyShort);
+    expect(missSpy).not.toHaveBeenCalled();
   });
 
   it('did_you_mean con lista corregida vacía ⇒ estado none (sin «Mostramos sus resultados»)', async () => {
@@ -128,7 +147,9 @@ describe('CatalogView · search-assist', () => {
       expect(c.querySelector('a[href*="checkout"]')).toBeNull();
     }
     expect(screen.queryByRole('button', { name: /carrito/i })).toBeNull();
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Por ahora no tenemos Bulbasaur a la venta');
+    expect(screen.getByTestId('assist-banner')).toHaveTextContent('Por ahora no tenemos Bulbasaur.');
+    expect(screen.getByTestId('assist-have-empty')).toHaveTextContent(A.noneHave);
+    expect(screen.getByTestId('assist-notify')).toHaveTextContent(A.sectionNotify);
     await waitFor(() => expect(missSpy).toHaveBeenCalledWith('Bulbasaur', 'card'));
   });
 
@@ -140,20 +161,20 @@ describe('CatalogView · search-assist', () => {
       notForSale: [{ cardId: 'card-dg', name: 'Dark Gengar', setName: 'Team Rocket', number: '010', imageSmallUrl: null, finishes: ['holofoil'] }],
     });
     go('dark%20gengar');
-    const wrap = await screen.findByTestId('assist-species-in-stock');
-    expect(wrap).toHaveTextContent('No tenemos Dark Gengar. Estas sí las tenemos:');
+    await screen.findByTestId('assist-have');
+    expect(screen.getByTestId('assist-banner')).toHaveTextContent('No tenemos Dark Gengar. Mira lo que sí tenemos de Gengar:');
+    expect(screen.queryByTestId('assist-have-empty')).toBeNull();
     expect((await screen.findAllByRole('button', { name: 'Añadir al carrito' })).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: /Ver las de/ })).toBeNull();
     const card = screen.getByTestId('not-for-sale-card');
     expect(card).toHaveTextContent(A.unavailable);
     expect(card.textContent).not.toMatch(/\bDisponible\b|\$|MX/);
-    expect(card.querySelector('button')).toHaveTextContent(A.notify);
-    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Dark Gengar');
+    expect(card.querySelector('button')).toHaveTextContent(A.notifyShort);
     await waitFor(() => expect(missSpy).toHaveBeenCalledWith('dark gengar', 'card'));
     expect(missSpy).not.toHaveBeenCalledWith('Gengar', 'card');
   });
 
-  it('out_of_stock con especie cuya lista llega vacía: solo la parte sin stock', async () => {
+  it('out_of_stock con especie cuya lista llega vacía: ① dice que no hay y ② sigue', async () => {
     assistSpy.mockResolvedValue({
       state: 'out_of_stock',
       suggestion: { name: 'Nada', inStockCount: 2, catalogCount: 5 },
@@ -162,14 +183,15 @@ describe('CatalogView · search-assist', () => {
     });
     go('dark%20nada');
     await screen.findByTestId('not-for-sale-card');
-    expect(screen.queryByTestId('assist-species-in-stock')).toBeNull();
+    expect(screen.getByTestId('assist-have-empty')).toHaveTextContent(A.noneHave);
   });
 
-  it('out_of_stock con inStockCount 0: sin línea de especie (comportamiento de siempre)', async () => {
+  it('out_of_stock con inStockCount 0: banner «Por ahora no tenemos» y ① vacío', async () => {
     assistSpy.mockResolvedValue(bulba);
     go('bulbasaurr');
     await screen.findAllByTestId('not-for-sale-card');
-    expect(screen.queryByTestId('assist-species-in-stock')).toBeNull();
+    expect(screen.getByTestId('assist-banner')).toHaveTextContent('Por ahora no tenemos Bulbasaur.');
+    expect(screen.getByTestId('assist-have-empty')).toBeInTheDocument();
   });
 
   it('Avísame con sesión: 1 POST con el primer acabado canónico y maxPct 10; 2.º clic no duplica; 409 ⇒ «Ya te avisaremos»', async () => {
@@ -224,13 +246,11 @@ describe('CatalogView · search-assist', () => {
     expect(missSpy).not.toHaveBeenCalled();
   });
 
-  it('el texto buscado se pinta escapado (sin HTML)', async () => {
-    assistSpy.mockResolvedValue({ state: 'did_you_mean', suggestion: { name: 'Gengar', inStockCount: 1, catalogCount: 1 }, alternatives: [], notForSale: [] });
-    go('%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E');
-    const box = await screen.findByTestId('assist-did-you-mean');
-    const notice = box.querySelector('[role="status"]')!;
-    expect(notice.querySelector('img')).toBeNull();
-    expect(notice).toHaveTextContent('<img src=x onerror=alert(1)>');
+  it('el texto buscado jamás se pinta como HTML (ni se repite en la pantalla)', async () => {
+    assistSpy.mockResolvedValue({ state: 'none', suggestion: null, alternatives: [], notForSale: [] });
+    const { container } = go('%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E');
+    await screen.findByTestId('assist-none');
+    expect(container.querySelector('img[src="x"]')).toBeNull();
   });
 
   it('ES/EN con las mismas claves de assist', () => {

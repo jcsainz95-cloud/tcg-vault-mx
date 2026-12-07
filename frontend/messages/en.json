@@ -10810,14 +10810,10 @@
   },
   "catalogAssist": {
     "checking": "Looking for something similar…",
-    "didYouMean": "We couldn't find “{typed}”. Did you mean <b>{name}</b>? Showing its results.",
     "exact": "Search exactly what I typed",
     "altLead": "We couldn't find that card. Did you mean…?",
     "noneTitle": "We can't find that card yet",
     "noneBody": "Check that the name is complete and spelled correctly (for example “Charizard ex”), or browse the catalog by set. We note your search to know which cards to look for.",
-    "outTitle": "We don't have <b>{name}</b> for sale right now",
-    "outBody": "These cards exist, but no pieces are available today. If you like, we'll email you when one arrives.",
-    "speciesHeading": "We don't have <b>{name}</b>. These we do have:",
     "unavailable": "Not available right now",
     "notify": "Notify me when it arrives",
     "notifyAria": "Notify me when it arrives: {label}",
@@ -10825,6 +10821,13 @@
     "duplicate": "We'll already let you know",
     "limit": "Your wishlist is full.",
     "seeList": "See my list",
-    "error": "We couldn't save the alert. Try again."
+    "error": "We couldn't save the alert. Try again.",
+    "didYouMean": "Did you mean <b>{name}</b>?",
+    "bannerSpecies": "We don't have <b>{name}</b>. See what we do have of <b>{species}</b>:",
+    "bannerNone": "We don't have <b>{name}</b> right now.",
+    "sectionHave": "What we have",
+    "noneHave": "We don't have any on sale right now.",
+    "sectionNotify": "Notify me when it arrives",
+    "notifyShort": "Notify me"
   }
 }

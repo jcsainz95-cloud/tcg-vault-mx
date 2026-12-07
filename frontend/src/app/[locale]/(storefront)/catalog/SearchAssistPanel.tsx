@@ -55,10 +55,10 @@ function clearIntent() {
 }
 
 /**
- * §BUSCADOR (API_CONTRACT_BUSCADOR §3) — lo que se pinta cuando `/catalog/cards?q=` dio 0 y `search-assist` respondió.
- * - `did_you_mean`: aviso + enlace para volver a lo escrito; los resultados del nombre exacto entran como `children`.
- * - `out_of_stock`: cartas del catálogo SIN precio, SIN «Disponible», SIN carrito; solo «Avísame cuando llegue».
- * - `none` (con o sin `alternatives`): vacío amable; las alternativas son chips que el usuario elige.
+ * §BUSCADOR — UN solo molde para `did_you_mean` y `out_of_stock` (dueño 2026-12-07, maqueta unificada):
+ * (a) banner con regla roja a la izquierda; (b) «① Lo que tenemos» = `children` (tejas normales con precio y carrito del
+ * nombre `suggestion.name`) o la línea «Por ahora no tenemos ninguna a la venta»; (c) separador y «② Avísame cuando
+ * llegue» = `notForSale` (sin precio, sin «Disponible», sin carrito), oculto si viene vacío. `none` conserva su estado.
  * El texto escrito va como nodo de texto de React (escapado); jamás `dangerouslySetInnerHTML` (BUS-24).
  */
 export function SearchAssistPanel({
@@ -72,87 +72,80 @@ export function SearchAssistPanel({
   assist: SearchAssistResponse | null;
   onPick: (name: string) => void;
   onExact: () => void;
+  /** Tejas de «Lo que tenemos»; ausente/`null` ⇒ no hay resultados con stock. */
   children?: React.ReactNode;
 }) {
   const t = useTranslations("catalogAssist");
+  const b = (chunks: React.ReactNode) => (
+    <strong lang="en" className="font-semibold text-accent">
+      {chunks}
+    </strong>
+  );
 
-  if (assist?.state === "did_you_mean" && assist.suggestion) {
-    return (
-      <div data-testid="assist-did-you-mean">
-        <div role="status" className="gutter border-b border-border py-4">
-          <p className="text-[15px] leading-relaxed text-text">
-            {t.rich("didYouMean", {
-              typed,
-              name: assist.suggestion.name,
-              b: (chunks) => (
-                <strong lang="en" className="font-semibold">
-                  {chunks}
-                </strong>
-              ),
-            })}
-          </p>
-          <button
-            type="button"
-            onClick={onExact}
-            className="mt-1 inline-flex min-h-[44px] items-center text-sm text-text underline underline-offset-4 hover:text-accent focus-visible:shadow-focus"
-          >
-            {t("exact")}
-          </button>
-        </div>
-        {children}
-      </div>
-    );
-  }
+  const sg = assist?.suggestion ?? null;
+  const notForSale = assist?.notForSale ?? [];
+  const isDym = assist?.state === "did_you_mean" && !!sg;
+  const isOos = assist?.state === "out_of_stock" && (notForSale.length > 0 || !!children);
+  // Sin nada que mostrar (corregida sin tejas y sin cartas por avisar) ⇒ estado `none`.
+  const unified = (isDym || isOos) && (!!children || notForSale.length > 0);
 
-  if (assist?.state === "out_of_stock" && assist.notForSale.length > 0) {
-    const inStock =
-      assist.suggestion && assist.suggestion.inStockCount > 0
-        ? assist.suggestion
-        : null;
-    // Con stock de la especie, el título nombra lo que se escribió (el nombre exacto de las cartas sin stock).
-    const name = inStock
-      ? assist.notForSale[0].name
-      : (assist.suggestion?.name ?? typed);
-    // Resultados de la especie ya cargados (`children`); vacíos ⇒ solo la parte sin stock.
-    const species = inStock && children ? inStock : null;
+  if (unified && assist) {
+    const speciesInStock = assist.state === "out_of_stock" && !!sg && sg.inStockCount > 0;
+    const exactName = notForSale[0]?.name ?? sg?.name ?? typed;
     return (
-      <div data-testid="assist-out-of-stock-wrap">
-        {species && (
-          <div data-testid="assist-species-in-stock">
-            <p
-              role="status"
-              className="gutter pt-6 font-serif text-[20px] leading-tight text-text"
-            >
-              {t.rich("speciesHeading", {
-                name,
-                b: (chunks) => <span lang="en">{chunks}</span>,
-              })}
+      <div data-testid={isDym ? "assist-did-you-mean" : "assist-out-of-stock-wrap"}>
+        <div role="status" className="gutter pt-4">
+          <div className="border-l-[3px] border-accent bg-surface-2 px-4 py-3" data-testid="assist-banner">
+            <p className="text-[15px] leading-relaxed text-text">
+              {isDym
+                ? t.rich("didYouMean", { name: sg!.name, b })
+                : speciesInStock
+                  ? t.rich("bannerSpecies", { name: exactName, species: sg!.name, b })
+                  : t.rich("bannerNone", { name: exactName, b })}
             </p>
-            {children}
+            {isDym && (
+              <button
+                type="button"
+                onClick={onExact}
+                className="mt-1 inline-flex min-h-[44px] items-center text-sm text-text underline underline-offset-4 hover:text-accent focus-visible:shadow-focus"
+              >
+                {t("exact")}
+              </button>
+            )}
           </div>
-        )}
-        <section
-          aria-labelledby="assist-oos-title"
-          className="gutter pb-14 pt-6"
-        >
-          <h2
-            id="assist-oos-title"
-            className="font-serif text-[22px] leading-tight text-text"
-          >
-            {t.rich("outTitle", {
-              name,
-              b: (chunks) => <span lang="en">{chunks}</span>,
-            })}
+        </div>
+
+        <section data-testid="assist-have" aria-labelledby="assist-have-title" className="pt-5">
+          <h2 id="assist-have-title" className="gutter font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
+            <span aria-hidden>① </span>
+            {t("sectionHave")}
           </h2>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-            {t("outBody")}
-          </p>
-          <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:gap-x-7 xl:grid-cols-4">
-            {assist.notForSale.map((c) => (
-              <NotForSaleTile key={c.cardId} card={c} typed={typed} />
-            ))}
-          </ul>
+          {children ? (
+            children
+          ) : (
+            <p className="gutter pb-6 pt-3 text-[15px] text-muted" data-testid="assist-have-empty">
+              {t("noneHave")}
+            </p>
+          )}
         </section>
+
+        {notForSale.length > 0 && (
+          <section
+            data-testid="assist-notify"
+            aria-labelledby="assist-notify-title"
+            className="gutter mt-2 border-t border-border pb-14 pt-5"
+          >
+            <h2 id="assist-notify-title" className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
+              <span aria-hidden>② </span>
+              {t("sectionNotify")}
+            </h2>
+            <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:gap-x-7 xl:grid-cols-4">
+              {notForSale.map((c) => (
+                <NotForSaleTile key={c.cardId} card={c} typed={typed} />
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
     );
   }
@@ -165,10 +158,7 @@ export function SearchAssistPanel({
         body={alts.length ? undefined : t("noneBody")}
         action={
           alts.length ? (
-            <ul
-              className="flex flex-wrap justify-center gap-2"
-              aria-label={t("altLead")}
-            >
+            <ul className="flex flex-wrap justify-center gap-2" aria-label={t("altLead")}>
               {alts.slice(0, 3).map((a) => (
                 <li key={a}>
                   <button
@@ -301,7 +291,7 @@ function NotForSaleTile({
                 aria-label={t("notifyAria", { label })}
                 onClick={() => (user ? add.mutate() : goLogin())}
               >
-                {t("notify")}
+                {t("notifyShort")}
               </Button>
               {done === "error" && (
                 <p role="alert" className="mt-2 text-sm text-accent">
