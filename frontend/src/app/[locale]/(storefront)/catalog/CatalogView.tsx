@@ -30,6 +30,8 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { cn } from '@/lib/cn';
 import { track } from '@/lib/measurement/track';
 import { sendSearchMiss } from '@/lib/search-miss';
+import { getSearchAssist } from '@/lib/api/search-assist';
+import { SearchAssistPanel } from './SearchAssistPanel';
 import { CartAddedToast } from './CartAddedToast';
 import { CatalogTile } from './CatalogTile';
 import { CATALOG_EAGER_TILES } from '@/components/ui/CardImage';
@@ -275,12 +277,38 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
     if (searchedRef.current === key) return;
     searchedRef.current = key;
     track('search', { results_count: settledTotal });
-    // Solo es «falta en el catálogo» si la búsqueda iba sola: con otros filtros, 0 puede ser por el filtro.
-    const onlyTerm = !Object.entries(filters).some(
-      ([k, v]) => !['q', 'sort', 'page', 'pageSize'].includes(k) && v != null && v !== '' && !(Array.isArray(v) && v.length === 0),
-    );
-    if (settledTotal === 0 && onlyTerm) sendSearchMiss(q, 'card');
+    // §BUSCADOR BUS-18: el `search-miss` ya no sale aquí; lo manda el efecto de `search-assist` (solo `none`/`out_of_stock`).
   }, [filters, settledTotal, sealedIntent]);
+  // §BUSCADOR (BUS-20): con 0 resultados Y la búsqueda sola (con otros filtros, 0 puede ser por el filtro) se llama UNA vez a
+  // `search-assist` (sin bucles; caché 60 s por término). Si falla, la pantalla degrada a «none» sin registrar nada.
+  const typedQ = filters.q?.trim() ?? '';
+  const onlyTerm = !Object.entries(filters).some(
+    ([k, v]) => !['q', 'sort', 'page', 'pageSize'].includes(k) && v != null && v !== '' && !(Array.isArray(v) && v.length === 0),
+  );
+  const assistKey = typedQ.toLowerCase().replace(/\s+/g, ' ');
+  const zeroForAssist = !!typedQ && onlyTerm && settledTotal === 0 && !sealedIntent;
+  const [exactFor, setExactFor] = useState<string | null>(null);
+  const assistQuery = useQuery({
+    queryKey: ['search-assist', assistKey],
+    queryFn: () => getSearchAssist(typedQ.slice(0, 200)),
+    enabled: zeroForAssist,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const assist = zeroForAssist ? (assistQuery.data ?? null) : null;
+  const assistSettled = zeroForAssist && !assistQuery.isLoading && !assistQuery.isFetching;
+  const showCorrected = assist?.state === 'did_you_mean' && !!assist.suggestion && exactFor !== assistKey;
+  const correctedName = showCorrected ? assist!.suggestion!.name : null;
+  const correctedQuery = useQuery({
+    queryKey: ['catalog', 'assist-corrected', correctedName],
+    queryFn: () => getCatalog({ q: correctedName!, sort: filters.sort ?? DEFAULT_CATALOG_SORT }),
+    enabled: !!correctedName,
+  });
+  // BUS-18 / §3: `search-miss` solo con `none`/`out_of_stock`, ya con la respuesta; `term` = nombre exacto si resolvió.
+  useEffect(() => {
+    if (!assistSettled || !assistQuery.data || assistQuery.data.state === 'did_you_mean') return;
+    sendSearchMiss(assistQuery.data.suggestion?.name ?? typedQ, 'card');
+  }, [assistSettled, assistQuery.data, typedQ]);
   const page = filters.page ?? 1;
   const totalPages = Math.max(
     1,
@@ -506,6 +534,35 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
                   </Link>
                 }
               />
+            ) : (catalogQuery.data?.data.length ?? 0) === 0 && zeroForAssist && exactFor !== assistKey ? (
+              assistQuery.isLoading || assistQuery.isFetching ? (
+                <div className="gutter py-10" aria-busy="true">
+                  <p role="status" className="text-sm text-muted" data-testid="assist-loading">
+                    {t('assist.checking')}
+                  </p>
+                </div>
+              ) : (
+                <SearchAssistPanel
+                  typed={typedQ}
+                  assist={assist}
+                  onPick={(name) => setSearchTerm(name)}
+                  onExact={() => setExactFor(assistKey)}
+                >
+                  {showCorrected && (
+                    <div className="gutter grid grid-cols-2 gap-x-4 gap-y-8 pb-10 pt-3 sm:grid-cols-3 lg:gap-x-7 lg:pt-8 xl:grid-cols-4">
+                      {correctedQuery.data?.data.map((listing, idx) => (
+                        <CatalogTile
+                          key={listing.representativeInventoryItemId}
+                          listing={listing}
+                          eagerImage={idx < CATALOG_EAGER_TILES}
+                          onAdd={onAdd}
+                          inCart={cart.ids.includes(listing.representativeInventoryItemId)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </SearchAssistPanel>
+              )
             ) : (catalogQuery.data?.data.length ?? 0) === 0 ? (
               <EmptyState
                 title={searchTerm.trim() ? tcs('lead') : t('emptyTitle')}
