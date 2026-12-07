@@ -24,7 +24,10 @@ const mk = async (name: string, stock: boolean) => {
 beforeAll(async () => {
   w = await createWshWorld();
   await w.h.prisma.card.deleteMany({ where: { name: { in: ['Gengar', 'Gengar ex', 'Charizard', 'Pikachu', 'Bulbasaur', 'Mew', 'Mewtwo', 'Abra', 'Kadabra'] }, externalId: { startsWith: 'real-' } } });
-  for (const [n, s] of [['Gengar', true], ['Gengar ex', false], ['Charizard', true], ['Pikachu', true], ['Bulbasaur', false], ['Mew', false], ['Mewtwo', true], ['Abra', false], ['Kadabra', true]] as const) await mk(n, s);
+  for (const [n, s] of [['Gengar', true], ['Gengar ex', false], ['Charizard', true], ['Pikachu', true], ['Bulbasaur', false], ['Mew', false], ['Mewtwo', true], ['Abra', false], ['Kadabra', true],
+    ['Zeraora V', false], ['Zeraora VMAX', true], ['Zeraora GX', false], // B-3: solo la VMAX está a la venta
+    ['Snorlax V', true], ['Snorlax VMAX', false], // sin carta de nombre desnudo
+    ['Ponyta', false], ["Blaine's Ponyta", true], ['Radiant Greninja', true], ['Greninja ex', false]] as const) await mk(n, s);
 });
 afterAll(async () => {
   await w?.h.prisma.inventoryItem.deleteMany({ where: { card: { externalId: { startsWith: PFX } } } });
@@ -83,5 +86,23 @@ describe('I-3 — el nombre exacto gana sobre los que lo contienen', () => {
   });
   it('«gengar» con «Gengar ex» sin stock y «Gengar» con stock ⇒ none (la familia cuenta «Gengar ex»)', async () => {
     expect((await assist('gengar')).state).toBe('none');
+  });
+});
+
+describe('B-3 — se sugiere y se cuenta por FAMILIA (especie), no por el nombre completo más corto', () => {
+  it.each(['zeraroa', 'zeraoar', 'zeroara'])('«%s» con solo «Zeraora VMAX» a la venta ⇒ did_you_mean «Zeraora» con stock (3 cartas, 1 con stock)', async (q) => {
+    const r = await assist(q);
+    expect(r.state).toBe('did_you_mean');
+    expect(r.suggestion).toEqual({ name: 'Zeraora', inStockCount: 1, catalogCount: 3 });
+  });
+  it('sin carta de nombre desnudo («Snorlax V» + «Snorlax VMAX») la familia «Snorlax» cuenta las dos', async () => {
+    expect((await assist('snorlaxx')).suggestion).toEqual({ name: 'Snorlax', inStockCount: 1, catalogCount: 2 });
+  });
+  it('prefijos de forma (Blaine\'s, Radiant) se pliegan a la especie', async () => {
+    expect((await assist('ponytaa')).suggestion).toEqual({ name: 'Ponyta', inStockCount: 1, catalogCount: 2 });
+    expect((await assist('greninjaa')).suggestion).toEqual({ name: 'Greninja', inStockCount: 1, catalogCount: 2 });
+  });
+  it('Mew sigue separado de Mewtwo (límite de palabra en la familia)', async () => {
+    expect((await assist('mew')).suggestion).toEqual({ name: 'Mew', inStockCount: 0, catalogCount: 1 });
   });
 });

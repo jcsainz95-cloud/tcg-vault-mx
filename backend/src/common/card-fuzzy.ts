@@ -118,3 +118,37 @@ export function chooseFuzzy(qFolded: string, groups: FuzzyGroup[]): FuzzyChoice 
 export function representativeName(names: string[]): string {
   return [...names].sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0))[0];
 }
+
+// ── Familia (especie) ── §BUSCADOR B-3: se sugiere y se cuenta por Pokémon, no por el nombre completo de la carta más corto.
+const TRAILING_MECHANIC = /[\s\-‑–]+(?:v[\s-]?union|vmax|vstar|v|ex|gx|break|prime|legend|star|lv\.?\s?x|☆|δ)\s*$/iu;
+const LEADING_FORM = /^(?:radiant|galarian|alolan|hisuian|paldean|dark|light|shining|mega|primal|m)\s+(?=\S)/iu;
+const POSSESSIVE = /^[\p{L}0-9.]+(?:\s+[\p{L}0-9.]+)?['’]s\s+(?=\S)/u;
+
+/**
+ * Nombre de la ESPECIE de una carta: quita mecánicas finales como palabras completas (V, VMAX, VSTAR, V-UNION, ex, GX, BREAK, LV.X, Prime, ☆, δ…) y
+ * prefijos de forma (Radiant/Galarian/Alolan/Hisuian/Paldean/Dark/Light/Shining/Mega/Primal/M, «Team Rocket's X», «Blaine's X»).
+ * «Zeraora VMAX» ⇒ «Zeraora»; «Mewtwo» ⇒ «Mewtwo» (≠ «Mew»). Sin nada que quitar ⇒ el nombre tal cual. Límite: las cartas de equipo
+ * («Gengar & Mimikyu-GX» ⇒ «Gengar & Mimikyu») son otra familia.
+ */
+export function speciesName(name: string): string {
+  let out = name.trim();
+  for (let i = 0; i < 3; i++) {
+    const next = out.replace(POSSESSIVE, '').replace(LEADING_FORM, '');
+    if (next === out || next.trim() === '') break;
+    out = next;
+  }
+  for (let i = 0; i < 4; i++) {
+    const next = out.replace(TRAILING_MECHANIC, '');
+    if (next === out || next.trim() === '') break;
+    out = next;
+  }
+  return out.trim() || name.trim();
+}
+
+/** Llave de familia: plegado y sin separadores («Mr. Mime» ⇒ `mrmime`). */
+export const speciesKey = (name: string): string => squash(tcgFold(speciesName(name)));
+
+/** Nombre de especie representativo de un conjunto de nombres de carta: el más corto, luego alfabético («Zeraora» y no «Zeraora V»). */
+export function representativeSpecies(names: string[]): string {
+  return [...new Set(names.map(speciesName))].sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0))[0];
+}

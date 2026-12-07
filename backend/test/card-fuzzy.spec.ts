@@ -1,7 +1,7 @@
 /**
  * card-fuzzy.spec.ts — §BUSCADOR (API_CONTRACT_BUSCADOR §1, BUS-3/4/5): parte pura del difuso (sin BD).
  */
-import { chooseFuzzy, damerauLevenshtein, fuzzyThreshold, rankFuzzy, representativeName, squash, tcgFold } from '../src/common/card-fuzzy';
+import { chooseFuzzy, damerauLevenshtein, fuzzyThreshold, rankFuzzy, representativeName, representativeSpecies, speciesKey, speciesName, squash, tcgFold } from '../src/common/card-fuzzy';
 import { parseSearchAssistQ, SEARCH_ASSIST_Q_MAX } from '../src/modules/catalog/catalog-search-assist.service';
 import { nameWordsOf } from '../src/modules/catalog/card-name-matcher.service';
 
@@ -83,5 +83,35 @@ describe('entrada del endpoint', () => {
     expect(nameWordsOf('pikachu 025')).toBeNull();
     expect(nameWordsOf('78/131')).toBeNull();
     expect(nameWordsOf(`'; DROP TABLE "Card";--`)).toEqual(['drop', 'table', 'card']);
+  });
+});
+
+describe('familia / especie (B-3)', () => {
+  it.each([
+    ['Zeraora VMAX', 'Zeraora'],
+    ['Zeraora V', 'Zeraora'],
+    ['Charizard-GX', 'Charizard'],
+    ['Charizard ex', 'Charizard'],
+    ['Charizard LV.X', 'Charizard'],
+    ['Charizard ☆', 'Charizard'],
+    ['Charizard ex δ', 'Charizard'],
+    ['Kyurem V-UNION', 'Kyurem'],
+    ['Arceus VSTAR', 'Arceus'],
+    ['Pikachu BREAK', 'Pikachu'],
+    ['Radiant Greninja', 'Greninja'],
+    ['Galarian Zigzagoon', 'Zigzagoon'],
+    ["Team Rocket's Mewtwo", 'Mewtwo'],
+    ["Blaine's Ponyta", 'Ponyta'],
+    ['M Charizard-EX', 'Charizard'],
+    ['Mewtwo', 'Mewtwo'],
+    ['Mew', 'Mew'],
+    ['Mr. Mime', 'Mr. Mime'],
+    ['Ho-Oh ex', 'Ho-Oh'],
+    ['Gengar & Mimikyu-GX', 'Gengar & Mimikyu'],
+    ['V', 'V'],
+  ])('%s ⇒ %s', (name, sp) => expect(speciesName(name)).toBe(sp));
+  it('Mew y Mewtwo son familias distintas; el representante es la especie, no la carta más corta', () => {
+    expect(speciesKey('Mew ex')).not.toBe(speciesKey('Mewtwo'));
+    expect(representativeSpecies(['Zeraora V', 'Zeraora VMAX'])).toBe('Zeraora');
   });
 });

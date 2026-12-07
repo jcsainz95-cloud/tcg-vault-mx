@@ -11,7 +11,7 @@ import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { parseCardQuery } from '../../common/card-search';
-import { chooseFuzzy, rankFuzzy, representativeName, squash, tcgFold } from '../../common/card-fuzzy';
+import { chooseFuzzy, rankFuzzy, representativeSpecies, speciesKey, squash, tcgFold } from '../../common/card-fuzzy';
 
 export const MATCHER_STATEMENT_TIMEOUT_MS = 500;
 export const MATCHER_CANDIDATES = 50;
@@ -82,20 +82,19 @@ export class CardNameMatcherService implements OnApplicationBootstrap {
 
   private fromSubstring(words: string[], rows: { name: string; n: number }[]): NameResolution {
     const q = words.join(' ');
-    // I-3: un nombre cuyo plegado IGUALA lo escrito gana sobre los que lo contienen («Mew» sobre «Mewtwo», «Abra» sobre «Kadabra»).
-    const equal = rows.find((r) => tcgFold(r.name).replace(/[^a-z0-9]+/g, ' ').trim() === q);
-    if (equal) return { kind: 'exact', name: equal.name, alternatives: [] };
+    // I-3 / B-3: la ESPECIE cuyo plegado IGUALA lo escrito gana sobre las que lo contienen («Mew» sobre «Mewtwo», «Abra» sobre «Kadabra»);
+    // el nombre que se muestra es la especie («Zeraora»), no la carta completa más corta («Zeraora V»).
+    const qKey = squash(q);
+    const equal = rows.filter((r) => speciesKey(r.name) === qKey).map((r) => r.name);
+    if (equal.length > 0) return { kind: 'exact', name: representativeSpecies(equal), alternatives: [] };
     const families = new Map<string, { name: string; n: number }[]>();
     for (const r of rows) {
       const f = familyOf(r.name, words[0]);
       families.set(f, [...(families.get(f) ?? []), r]);
     }
-    const pick = (list: { name: string; n: number }[]): string => {
-      const eq = list.find((r) => tcgFold(r.name) === q);
-      return eq ? eq.name : representativeName(list.map((r) => r.name));
-    };
+    const pick = (list: { name: string; n: number }[]): string => representativeSpecies(list.map((r) => r.name));
     if (families.size === 1) return { kind: 'exact', name: pick(rows), alternatives: [] };
-    const alternatives = [...families.values()].map(pick).sort().slice(0, 6);
+    const alternatives = [...new Set([...families.values()].map(pick))].sort().slice(0, 6);
     return { kind: 'ambiguous', name: null, alternatives };
   }
 
@@ -111,9 +110,9 @@ export class CardNameMatcherService implements OnApplicationBootstrap {
     );
     const groups = rankFuzzy(q, rows.map((r) => r.name));
     const choice = chooseFuzzy(q, groups);
-    if (choice.kind === 'winner') return { kind: 'fuzzy', name: representativeName(choice.group.names), alternatives: [] };
+    if (choice.kind === 'winner') return { kind: 'fuzzy', name: representativeSpecies(choice.group.names), alternatives: [] };
     if (choice.kind === 'tie') {
-      return { kind: 'ambiguous', name: null, alternatives: choice.groups.map((g) => representativeName(g.names)).slice(0, 6) };
+      return { kind: 'ambiguous', name: null, alternatives: [...new Set(choice.groups.map((g) => representativeSpecies(g.names)))].slice(0, 6) };
     }
     return NONE;
   }

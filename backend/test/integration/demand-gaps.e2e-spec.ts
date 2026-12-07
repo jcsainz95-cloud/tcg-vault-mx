@@ -46,7 +46,7 @@ beforeAll(async () => {
   };
   cardUni = await mk(`${WORD_UNI} Unica`);
   cardAmb1 = await mk(`${WORD_AMB} V`);
-  await mk(`${WORD_AMB} V VMAX`); // «V» es palabra completa de ambos nombres ⇒ catalogCount 2 por límite de palabra
+  await mk(`${WORD_AMB} VMAX`);
   await w.h.prisma.configSetting.deleteMany({ where: { key: { in: ['marketing_search_log', 'demand_match_last_ok', 'search_closed_through'] } } });
 });
 afterAll(async () => {
@@ -423,7 +423,7 @@ describe('demand-match', () => {
     expect(await snap()).toEqual(first);
     // pokemon sin stock ⇒ fila `pokemon` (no «término sin carta»); matched ⇒ no
     const body = await gaps();
-    expect(rowOf(body, `pokemon:${WORD_AMB} V`)).toMatchObject({ kind: 'pokemon', matchedName: `${WORD_AMB} V`, catalogCount: 2, inStockCount: 0 });
+    expect(rowOf(body, `pokemon:${WORD_AMB}`)).toMatchObject({ kind: 'pokemon', matchedName: WORD_AMB, catalogCount: 2, inStockCount: 0 });
     expect(rowOf(body, `term:${WORD_UNI}`)).toBeUndefined();
   });
   it('ninguna coincidencia ⇒ none (fila término visible)', async () => {
