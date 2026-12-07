@@ -14,9 +14,10 @@ Por qué: escala con el catálogo sin RAM por instancia, un solo origen de verda
 1. **Subcadena (hoy, intacto):** `GET /catalog/cards?q=` con `buildCardSearchWhere`. Si `total ≥ 1` NO hay difuso.
 2. **Difuso solo con `total === 0`** (el front llama a `search-assist`): 
    - Plegado `fold(x)` = minúsculas + sin acentos + espacios colapsados (misma función en TS `foldCardText` y en SQL `tcg_fold()`, ver §6).
-   - Candidatos: `tcg_fold(:q) <% tcg_fold(name)` (word_similarity ≥ 0.30, `SET LOCAL pg_trgm.word_similarity_threshold`), `LIMIT 50`, índice GIN.
+   - Candidatos: `tcg_fold(:q) <% tcg_fold(name)` (`SET LOCAL pg_trgm.word_similarity_threshold`; el trigram es SOLO prefiltro de candidatos, con umbral bajo ≥ 0.20 que backend fija midiendo, p. ej. `gnegar` da 0.2857), `LIMIT 50`, índice GIN.
    - Re-rank en la app con distancia **Damerau-Levenshtein** (una transposición = 1) entre `fold(q)` y cada prefijo del nombre con las mismas palabras que `q` (así «gengarr» ↔ «Gengar» aunque la carta sea «Gengar ex»).
-   - **Umbral de aceptación** (sobre `fold(q)` sin espacios): longitud 4–5 ⇒ distancia ≤ 1; 6–9 ⇒ ≤ 2; ≥ 10 ⇒ ≤ 3. `q` < 4 caracteres ⇒ sin difuso (solo subcadena).
+   - **Coincidencia exacta (plegada) gana** a cualquier nombre más largo que la contenga: «Mew» sin stock ⇒ `out_of_stock` con las cartas de Mew, nunca chips que regresan a los mismos chips.
+   - **Umbral de aceptación (compuerta final, Damerau-Levenshtein)** (sobre `fold(q)` sin espacios): longitud 4–5 ⇒ distancia ≤ 1; 6–9 ⇒ ≤ 2; ≥ 10 ⇒ ≤ 3. `q` < 4 caracteres ⇒ sin difuso (solo subcadena).
    - Empate: el mejor gana si su distancia es **estrictamente menor** que la del segundo nombre distinto; si no ⇒ `alternatives` (≤ 3, ordenadas con stock primero, luego distancia, luego nombre) y sin `suggestion`.
 3. **Idioma:** el catálogo guarda nombres como los entrega la fuente (inglés, pokemontcg.io/TCGCSV; no hay columna de nombre en español). v1 NO usa tabla de alias a mano. Un nombre en español distinto al inglés da `none` y queda en Demanda; si más adelante la fuente trae nombres en español, se derivan solos (nueva decisión, no hoy). Evolución/línea evolutiva queda fuera.
 4. «Misma familia» = cartas cuyo nombre contiene el nombre del Pokémon (ya lo cubre la subcadena).
@@ -46,10 +47,10 @@ Un único `@Query('q')` de texto libre (no es eje enum; **C-EQ-1:** se agrega co
 - Las erratas («gengarr») se suman bajo el nombre corregido. `demand-match` usa el mismo módulo de matching que `search-assist` (una sola implementación) y se reevalúa en su corrida diaria existente.
 
 ## 5. Diagnóstico: ¿por qué dieron 0 gengar/eevee/sylveon/charmander/psyduck/cubone? (criterio, no suposición)
-Script de solo lectura de backend contra producción (sin escribir), por cada término: (1) días con búsqueda sin resultado (`SearchNoResultDaily`: primer/último día, personas); (2) fecha de alta de la primera pieza vendible hoy (campo de alta de `InventoryItem`; backend indica cuál usa) y si hubo una ventana sin stock; (3) resultado actual del matcher; (4) clasificación: **C1** los días con 0 son anteriores al alta ⇒ la búsqueda estuvo bien (no había stock); **C2** hay días con 0 posteriores al alta ⇒ defecto de búsqueda (reproducir: mayúsculas, acentos, espacios, filtros combinados) ; **C3** el reporte no cruzaba stock (§4); **I** indeterminado (mismo día; el dato es diario). Se reporta `k/N` por clase en `docs/STATUS.md`; si hay C2 ≥ 1, backend lo corrige antes de publicar.
+Script de solo lectura de backend contra producción (sin escribir), por cada término: (1) días con búsqueda sin resultado (`SearchNoResultDaily`: primer/último día, personas); (2) fecha de alta de la primera pieza vendible hoy (campo de alta de `InventoryItem`; backend indica cuál usa) y si hubo una ventana sin stock; (3) resultado actual del matcher; (4) clasificación: **C1** los días con 0 son anteriores al alta ⇒ la búsqueda estuvo bien (no había stock); **C2** hay días con 0 posteriores al alta ⇒ defecto de búsqueda (reproducir: mayúsculas, acentos, espacios, filtros combinados) ; **C3** el reporte no cruzaba stock (§4); **I** indeterminado (mismo día; el dato es diario). Se reporta `k/N` por clase en `docs/STATUS.md`; si hay C2 ≥ 1, backend lo corrige en una entrega posterior.
 
 ## 6. Esquema y migración (aditiva; revierte con `DROP INDEX`/`DROP FUNCTION`/`DROP COLUMN`)
-- `CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;` dentro de `DO … EXCEPTION WHEN insufficient_privilege` (si no se pueden crear, la app arranca y el difuso responde `none`).
+- `CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;` dentro de `DO … EXCEPTION WHEN insufficient_privilege OR SQLSTATE '0A000'` (si faltan extensiones o `tcg_fold`, la migración termina en NOTICE, la app arranca, el difuso responde `none` y `demand-match` vuelve al comportamiento previo matched/none sin fallar el job).
 - `CREATE FUNCTION tcg_fold(text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL SAFE` (envoltorio inmutable de `lower(unaccent(…))` + colapso de espacios; `unaccent` solo no es inmutable).
 - `CREATE INDEX "Card_name_fold_trgm_idx" ON "Card" USING gin (tcg_fold(name) gin_trgm_ops)` (sin `CONCURRENTLY`: Prisma migra en transacción; tabla de decenas de miles de filas, bloqueo de segundos).
 - `DemandTermMatch.matchedName TEXT NULL`. Sin otras tablas. `schema.prisma` lo toca solo backend tras este contrato.
@@ -62,7 +63,7 @@ Script de solo lectura de backend contra producción (sin escribir), por cada t�
 **Backend**
 - **BUS-1** `/catalog/cards` sin parámetros nuevos ni cambio de respuesta; `geng`, `Gengar`, `gengar ex`, `charizar`, `pikach` devuelven lo mismo que hoy (3/3/1/2/41 sobre el fixture equivalente).
 - **BUS-2** `search-assist` solo difuso si la subcadena dio 0; mismo `fold` en TS y SQL (prueba de paridad con ≥ 20 cadenas: acentos, mayúsculas, espacios).
-- **BUS-3** `gengarr` ⇒ `did_you_mean` «Gengar» con `inStockCount` correcto; `gnegar` (transposición) igual.
+- **BUS-3** `gengarr`, `gnegar` y `gegnar` ⇒ `did_you_mean` «Gengar» con `inStockCount` correcto; matriz real de 19 nombres sin falsos positivos nuevos; p95 ≤ 150 ms intacto; `Mew` sin stock ⇒ `out_of_stock`.
 - **BUS-4** `q` < 4 caracteres ⇒ sin difuso; umbrales por longitud de §1 con casos límite (4, 5, 6, 9, 10).
 - **BUS-5** Empate ⇒ `alternatives` ≤ 3 y `suggestion:null`; nunca se corrige con duda.
 - **BUS-6** `bulbasaur` ⇒ `out_of_stock` con `notForSale` ≤ 12; el DTO NO contiene precio, disponibilidad ni `inventoryItemId` (prueba de lista blanca).
@@ -79,7 +80,7 @@ Script de solo lectura de backend contra producción (sin escribir), por cada t�
 - **BUS-16** `gengar`, `eevee`, `sylveon`, `charmander`, `psyduck`, `cubone` van a `covered` (3/3/2/2/1/1 hoy); `bulbasaur`, `ditto`, `jolteon` quedan como hueco `kind:'pokemon'` con `catalogCount` y no como «término sin carta».
 - **BUS-17** `gengarr` se suma bajo «Gengar»; `demand-match` y `search-assist` comparten el módulo de matching (una implementación).
 - **BUS-18** `search-miss` solo para `none` y `out_of_stock`; `did_you_mean` con resultados no registra; `term` = nombre exacto si resolvió.
-- **BUS-19** Diagnóstico de §5 ejecutado y reportado `k/N` por clase C1/C2/C3/I en `docs/STATUS.md`, antes de publicar.
+- **BUS-19** Diagnóstico de §5 ejecutado y reportado `k/N` por clase C1/C2/C3/I en `docs/STATUS.md` **después** de publicar (devops/dueño con acceso a la BD); no bloquea la publicación (solo explica búsquedas pasadas).
 **Frontend**
 - **BUS-20** 0 resultados ⇒ UNA llamada a `search-assist` (sin bucle), estado de carga; ES/EN completos.
 - **BUS-21** `did_you_mean`: aviso, resultados del nombre exacto y enlace para volver a lo escrito; sin reemplazo silencioso.
