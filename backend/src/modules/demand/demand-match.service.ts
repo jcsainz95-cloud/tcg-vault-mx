@@ -9,13 +9,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { CatalogService } from '../catalog/catalog.service';
+import { CardNameMatcherService } from '../catalog/card-name-matcher.service';
 import { MarketingSearchMissService } from '../marketing/marketing-search-miss.service';
 import { foldSearchText } from '../marketing/marketing-search-vocabulary';
 import { toMexicoCityDateKey } from '../../common/business-days';
 import { addDays } from '../sales-analytics/sales-period';
 import { DEMAND_MATCH_LAST_OK_KEY, DEMAND_MATCH_MAX_RESULTS, DEMAND_MATCH_REEVAL_DAYS, readDemandDials } from './demand.constants';
 
-export type DemandMatchStatus = 'matched' | 'ambiguous' | 'none';
+export type DemandMatchStatus = 'matched' | 'ambiguous' | 'none' | 'pokemon';
 
 /** PURO: decide el estado y la carta a partir de los resultados de `searchAllCards`. */
 export function decideMatch(term: string, results: { id: string; name: string }[]): { status: DemandMatchStatus; cardId: string | null } {
@@ -35,6 +36,8 @@ export class DemandMatchService {
     private readonly settings: SettingsService,
     private readonly catalog: CatalogService,
     private readonly searchMiss: MarketingSearchMissService,
+    // §BUSCADOR (BUS-17): el MISMO matcher que `search-assist` (exacto por nombre o difuso) ⇒ estado `pokemon` + `matchedName`.
+    private readonly matcher: CardNameMatcherService,
   ) {}
 
   /** Devuelve cuántos términos evaluó. Lanza si la lectura o una búsqueda falla (la cola reintenta). */
@@ -50,15 +53,31 @@ export class DemandMatchService {
     let firstError: unknown;
     for (const { term } of terms) {
       const prev = existing.get(term);
-      if (prev && prev.status === 'matched' && prev.matchedAt.getTime() > reevalBefore) continue;
+      if (prev && (prev.status === 'matched' || prev.status === 'pokemon') && prev.matchedAt.getTime() > reevalBefore) continue;
       // DM-5: un término que haga lanzar a `searchAllCards` (o a su upsert) NO aborta el lote: se omite, queda sin match y se reintenta mañana.
       try {
         const res = await this.catalog.searchAllCards({ q: term, page: 1, pageSize: DEMAND_MATCH_MAX_RESULTS });
-        const { status, cardId } = decideMatch(term, res.data.map((c) => ({ id: c.id, name: c.name })));
+        const decided = decideMatch(term, res.data.map((c) => ({ id: c.id, name: c.name })));
+        let { status, cardId } = decided as { status: DemandMatchStatus; cardId: string | null };
+        let matchedName: string | null = null;
+        // §BUSCADOR: «gengar» da 3 cartas (antes `ambiguous` para siempre), «bulbasaur» tiene una carta de nombre idéntico y otras «ex»
+        // (antes `matched` a UNA sola, ignorando el stock de las demás) y «gengarr» ninguna: si el texto resuelve a un NOMBRE del catálogo
+        // con más de una carta ⇒ `pokemon`. Con UNA sola carta se conserva `matched` (conducta de hoy).
+        const r = await this.matcher.resolve(term);
+        if (r.name && (r.kind === 'exact' || r.kind === 'fuzzy')) {
+          const n = (await this.matcher.cardsByNames([r.name])).get(r.name)?.length ?? 0;
+          if (status !== 'matched' || n > 1) {
+            status = 'pokemon';
+            cardId = null;
+            matchedName = r.name;
+          }
+        } else if (r.kind === 'ambiguous' && status !== 'matched') {
+          status = 'ambiguous';
+        }
         await this.prisma.demandTermMatch.upsert({
           where: { termNormalized: term },
-          create: { termNormalized: term, status, cardId, matchedAt: now },
-          update: { status, cardId, matchedAt: now },
+          create: { termNormalized: term, status, cardId, matchedName, matchedAt: now },
+          update: { status, cardId, matchedName, matchedAt: now },
         });
         evaluated += 1;
       } catch (e) {

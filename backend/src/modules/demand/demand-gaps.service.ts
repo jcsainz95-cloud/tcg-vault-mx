@@ -11,6 +11,7 @@ import { Finish, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { CatalogService } from '../catalog/catalog.service';
+import { CardNameMatcherService } from '../catalog/card-name-matcher.service';
 import { WishlistDemandService, WishlistDemandRowDTO } from '../wishlist/wishlist-demand.service';
 import { MarketingSearchMissService } from '../marketing/marketing-search-miss.service';
 import { parseEnumFilter } from '../../common/enum-filter';
@@ -41,7 +42,7 @@ export interface DemandSignalDTO {
 }
 export interface DemandRowDTO {
   key: string;
-  kind: 'card' | 'term';
+  kind: 'card' | 'term' | 'pokemon';
   cardId: string | null;
   term: string | null;
   cardName: string;
@@ -53,6 +54,18 @@ export interface DemandRowDTO {
   marketCents: number | null;
   buylistTodayCents: number | null;
   lowSignal: boolean;
+  /** Solo `kind:'pokemon'` (§BUSCADOR §4, lista blanca): el término resolvió a un nombre del catálogo. */
+  matchedName?: string;
+  catalogCount?: number;
+  inStockCount?: number;
+  searchPeople?: number;
+  searchDays?: number;
+}
+/** §BUSCADOR §4 (A): término que ya tiene piezas a la venta hoy; sale de huecos y CSV. Lista blanca. */
+export interface DemandCoveredDTO {
+  term: string;
+  matchedName: string;
+  inStockCount: number;
 }
 export interface DemandGapsResponse {
   generatedAt: string;
@@ -60,6 +73,7 @@ export interface DemandGapsResponse {
   totalRows: number;
   sources: { wishlist: 'ok' | 'error'; search: 'ok' | 'off' | 'error'; matchedAt: string | null };
   rows: DemandRowDTO[];
+  covered: DemandCoveredDTO[];
 }
 export interface DemandQuery {
   sort: DemandSort;
@@ -69,9 +83,12 @@ export interface DemandQuery {
 
 interface Acc {
   key: string;
-  kind: 'card' | 'term';
+  kind: 'card' | 'term' | 'pokemon';
   cardId: string | null;
   term: string | null;
+  matchedName: string | null;
+  /** Términos de búsqueda ligados a esta carta/Pokémon (para `covered`). */
+  terms: Set<string>;
   wishlist: number;
   finish: Finish | null;
   marketCents: number | null;
@@ -92,6 +109,7 @@ export class DemandGapsService {
     private readonly catalog: CatalogService,
     private readonly wishlist: WishlistDemandService,
     private readonly searchMiss: MarketingSearchMissService,
+    private readonly matcher: CardNameMatcherService,
   ) {}
 
   /** `sort`/`dir` por la puerta de enums (400) y `limit` entero 1..200 en forma canónica (sin ceros a la izquierda: `005`/`0200` ⇒ 400); cualquier otro valor ⇒ 400. */
@@ -125,9 +143,9 @@ export class DemandGapsService {
         const wl = row.signals.find((s) => s.kind === 'wishlist');
         const se = row.signals.find((s) => s.kind === 'search');
         return [
-          row.kind === 'card' ? 'carta' : 'termino',
+          row.kind === 'card' ? 'carta' : row.kind === 'pokemon' ? 'pokemon' : 'termino',
           csvText(row.cardId ?? ''),
-          csvText(row.term ?? ''),
+          csvText(row.term ?? row.matchedName ?? ''),
           csvText(row.cardName),
           csvText(row.setName ?? ''),
           csvText(row.finish ?? ''),
@@ -148,10 +166,10 @@ export class DemandGapsService {
     const dials = await readDemandDials(this.settings);
     const sources: DemandGapsResponse['sources'] = { wishlist: 'ok', search: 'ok', matchedAt: null };
     const acc = new Map<string, Acc>();
-    const slot = (key: string, kind: 'card' | 'term', cardId: string | null, term: string | null): Acc => {
+    const slot = (key: string, kind: 'card' | 'term' | 'pokemon', cardId: string | null, term: string | null): Acc => {
       let a = acc.get(key);
       if (!a) {
-        a = { key, kind, cardId, term, wishlist: 0, finish: null, marketCents: null, buylistTodayCents: null, searchPeople: 0, searchDays: 0 };
+        a = { key, kind, cardId, term, matchedName: null, terms: new Set(), wishlist: 0, finish: null, marketCents: null, buylistTodayCents: null, searchPeople: 0, searchDays: 0 };
         acc.set(key, a);
       }
       return a;
@@ -174,7 +192,7 @@ export class DemandGapsService {
     if (sources.wishlist === 'error' && sources.search === 'error') throw new Error('demand-gaps: ambas fuentes fallaron');
 
     sources.matchedAt = await this.matchedAt();
-    const rows = await this.finish([...acc.values()], dials);
+    const { rows, covered } = await this.finish([...acc.values()], dials);
     sortRows(rows, q.sort, q.dir);
     partitionLowSignal(rows);
     return {
@@ -183,11 +201,12 @@ export class DemandGapsService {
       totalRows: rows.length,
       sources,
       rows: rows.slice(0, q.limit),
+      covered,
     };
   }
 
   /** Wishlist: filas (carta, acabado) SIN pieza vendible del reporte existente; clientes = cuentas DISTINTAS por carta (sin doble conteo entre acabados). */
-  private async readWishlist(slot: (k: string, kind: 'card' | 'term', c: string | null, t: string | null) => Acc): Promise<void> {
+  private async readWishlist(slot: (k: string, kind: 'card' | 'term' | 'pokemon', c: string | null, t: string | null) => Acc): Promise<void> {
     const report = await this.wishlist.report({}, new Date());
     if (report.rows.length === 0) return;
     const byCard = new Map<string, WishlistDemandRowDTO[]>();
@@ -213,7 +232,7 @@ export class DemandGapsService {
   }
 
   /** Búsquedas: `SearchDemandDaily` por carta + `SearchNoResultDaily` de términos ya asociados; el resto de términos que pasan umbral = filas «término». */
-  private async readSearch(slot: (k: string, kind: 'card' | 'term', c: string | null, t: string | null) => Acc, dials: DemandDials, now: Date): Promise<void> {
+  private async readSearch(slot: (k: string, kind: 'card' | 'term' | 'pokemon', c: string | null, t: string | null) => Acc, dials: DemandDials, now: Date): Promise<void> {
     const today = toMexicoCityDateKey(now);
     const from = dayDate(addDays(today, -(dials.searchWindowDays - 1)));
     const to = dayDate(today);
@@ -222,24 +241,44 @@ export class DemandGapsService {
 
     const cardRows = await this.prisma.searchDemandDaily.findMany({ where: inWindow, select: { cardId: true, day: true, people: true } });
     const termRows = await this.prisma.searchNoResultDaily.findMany({ where: inWindow, select: { termNormalized: true, day: true, people: true } });
-    const matches = await this.prisma.demandTermMatch.findMany({ select: { termNormalized: true, cardId: true, status: true } });
+    const matches = await this.prisma.demandTermMatch.findMany({ select: { termNormalized: true, cardId: true, status: true, matchedName: true } });
     const matchedTo = new Map(matches.filter((m) => m.status === 'matched' && m.cardId).map((m) => [m.termNormalized, m.cardId as string]));
+    // §BUSCADOR: términos que resuelven a un NOMBRE del catálogo (varias cartas): sus personas se suman bajo el nombre corregido.
+    const pokemonOf = new Map(matches.filter((m) => m.status === 'pokemon' && m.matchedName).map((m) => [m.termNormalized, m.matchedName as string]));
 
     // 1) Carta: personas por (carta, día) = su registro directo + las de términos asociados a ella.
     const perCard: { key: string; day: string; people: number }[] = cardRows.map((r) => ({ key: r.cardId, day: ymd(r.day), people: r.people }));
+    const perPokemon: { key: string; day: string; people: number }[] = [];
+    const termsOf = new Map<string, Set<string>>();
     for (const r of termRows) {
       const cardId = matchedTo.get(r.termNormalized);
-      if (cardId) perCard.push({ key: cardId, day: ymd(r.day), people: r.people });
+      if (cardId) {
+        perCard.push({ key: cardId, day: ymd(r.day), people: r.people });
+        termsOf.set(cardId, (termsOf.get(cardId) ?? new Set()).add(r.termNormalized));
+      }
+      const name = pokemonOf.get(r.termNormalized);
+      if (name) {
+        perPokemon.push({ key: name, day: ymd(r.day), people: r.people });
+        termsOf.set(`pokemon:${name}`, (termsOf.get(`pokemon:${name}`) ?? new Set()).add(r.termNormalized));
+      }
     }
     for (const q of demandCounts(perCard)) {
       const a = slot(q.key, 'card', q.key, null);
       a.searchPeople = q.people;
       a.searchDays = q.days;
+      a.terms = termsOf.get(q.key) ?? a.terms;
+    }
+    for (const q of demandCounts(perPokemon)) {
+      const a = slot(`pokemon:${q.key}`, 'pokemon', null, null);
+      a.matchedName = q.key;
+      a.searchPeople = q.people;
+      a.searchDays = q.days;
+      a.terms = termsOf.get(`pokemon:${q.key}`) ?? a.terms;
     }
     // 2) Término sin carta: lector sin umbral (PII + vocabulario al leer); los ya asociados a una carta no repiten fila.
     const termDaily = await this.searchMiss.readAllForDemand(ymd(from), ymd(to));
     if (termDaily === null) throw new Error('demand-gaps: lectura de términos falló');
-    const loose = termDaily.filter((t) => !matchedTo.has(t.termNormalized)).map((t) => ({ key: t.termNormalized, day: t.day, people: t.people }));
+    const loose = termDaily.filter((t) => !matchedTo.has(t.termNormalized) && !pokemonOf.has(t.termNormalized)).map((t) => ({ key: t.termNormalized, day: t.day, people: t.people }));
     for (const t of demandCounts(loose)) {
       const a = slot(`term:${t.key}`, 'term', null, t.key);
       a.searchPeople = t.people;
@@ -257,38 +296,77 @@ export class DemandGapsService {
     }
   }
 
-  /** Quita las cartas con ≥ 1 pieza vendible hoy, completa nombre/set/imagen y arma la fila (LISTA BLANCA). */
-  private async finish(list: Acc[], dials: DemandDials): Promise<DemandRowDTO[]> {
+  /**
+   * Quita lo que ya tiene ≥ 1 pieza vendible hoy (cartas y Pokémon), completa nombre/set/imagen y arma la fila (LISTA BLANCA).
+   * §BUSCADOR §4 (A): los TÉRMINOS de búsqueda ligados a lo ya a la venta salen de huecos y CSV y van a `covered` (diagnóstico).
+   */
+  private async finish(list: Acc[], dials: DemandDials): Promise<{ rows: DemandRowDTO[]; covered: DemandCoveredDTO[] }> {
     const cardIds = list.filter((a) => a.kind === 'card' && a.cardId).map((a) => a.cardId as string);
     const stocked = await this.catalog.cardIdsWithSellable(cardIds);
-    const kept = list.filter((a) => a.kind === 'term' || !stocked.has(a.cardId as string));
+    const covered: DemandCoveredDTO[] = [];
+    const keptCards = list.filter((a) => a.kind === 'card' && !stocked.has(a.cardId as string));
+    const coveredCardAccs = list.filter((a) => a.kind === 'card' && stocked.has(a.cardId as string) && a.terms.size > 0);
     const cards = await this.prisma.card.findMany({
-      where: { id: { in: kept.filter((a) => a.kind === 'card').map((a) => a.cardId as string) } },
+      where: { id: { in: [...keptCards, ...coveredCardAccs].map((a) => a.cardId as string) } },
       select: { id: true, name: true, imageSmallUrl: true, set: { select: { name: true } } },
     });
     const cardById = new Map(cards.map((c) => [c.id, c]));
+    for (const a of coveredCardAccs) {
+      const card = cardById.get(a.cardId as string);
+      if (card) for (const term of a.terms) covered.push({ term, matchedName: card.name, inStockCount: 1 });
+    }
     const rows: DemandRowDTO[] = [];
-    for (const a of kept) {
-      const card = a.kind === 'card' ? cardById.get(a.cardId as string) : undefined;
-      if (a.kind === 'card' && !card) continue; // carta borrada del catálogo: no hay qué mostrar
+    for (const a of list) {
+      if (a.kind === 'term') rows.push(toRow(a, undefined, dials));
+    }
+    for (const a of keptCards) {
+      const card = cardById.get(a.cardId as string);
+      if (!card) continue; // carta borrada del catálogo: no hay qué mostrar
       rows.push(toRow(a, card, dials));
     }
-    return rows;
+    // Pokémon (término → nombre del catálogo): conteos en vivo; con stock ⇒ `covered`, sin stock ⇒ hueco real de ese Pokémon.
+    const pokemon = list.filter((a) => a.kind === 'pokemon' && a.matchedName);
+    if (pokemon.length > 0) {
+      const byName = await this.matcher.cardsByNames(pokemon.map((a) => a.matchedName as string));
+      const allIds = [...new Set([...byName.values()].flat())];
+      const stockedP = new Set<string>();
+      for (let i = 0; i < allIds.length; i += 1000) for (const id of await this.catalog.cardIdsWithSellable(allIds.slice(i, i + 1000))) stockedP.add(id);
+      for (const a of pokemon) {
+        const ids = byName.get(a.matchedName as string) ?? [];
+        if (ids.length === 0) continue; // el nombre ya no existe en el catálogo
+        const inStockCount = ids.filter((id) => stockedP.has(id)).length;
+        if (inStockCount > 0) {
+          for (const term of a.terms) covered.push({ term, matchedName: a.matchedName as string, inStockCount });
+        } else {
+          rows.push(toRow(a, undefined, dials, { catalogCount: ids.length, inStockCount: 0 }));
+        }
+      }
+    }
+    covered.sort((x, y) => y.inStockCount - x.inStockCount || (x.term < y.term ? -1 : x.term > y.term ? 1 : 0));
+    return { rows, covered: covered.slice(0, DEMAND_COVERED_MAX) };
   }
 }
 
+const DEMAND_COVERED_MAX = 200;
+
 /** ⛔ Lista blanca: exactamente estas claves. */
-function toRow(a: Acc, card: { id: string; name: string; imageSmallUrl: string | null; set: { name: string } } | undefined, dials: DemandDials): DemandRowDTO {
+function toRow(
+  a: Acc,
+  card: { id: string; name: string; imageSmallUrl: string | null; set: { name: string } } | undefined,
+  dials: DemandDials,
+  pokemon?: { catalogCount: number; inStockCount: number },
+): DemandRowDTO {
   const signals: DemandSignalDTO[] = [];
   if (a.wishlist > 0) signals.push({ kind: 'wishlist', count: a.wishlist, unit: 'clientes', windowDays: null });
   if (a.searchPeople > 0) signals.push({ kind: 'search', count: a.searchPeople, unit: 'personas', windowDays: dials.searchWindowDays, days: a.searchDays });
   const isCard = a.kind === 'card';
+  const isPokemon = a.kind === 'pokemon' && pokemon !== undefined;
   return {
     key: a.key,
     kind: a.kind,
     cardId: isCard ? a.cardId : null,
     term: isCard ? null : a.term,
-    cardName: isCard ? (card as { name: string }).name : (a.term as string),
+    cardName: isCard ? (card as { name: string }).name : isPokemon ? (a.matchedName as string) : (a.term as string),
     setName: isCard ? (card as { set: { name: string } }).set.name : null,
     finish: isCard ? a.finish : null,
     imageSmallUrl: isCard ? ((card as { imageSmallUrl: string | null }).imageSmallUrl ?? null) : null,
@@ -297,6 +375,7 @@ function toRow(a: Acc, card: { id: string; name: string; imageSmallUrl: string |
     marketCents: isCard ? a.marketCents : null,
     buylistTodayCents: isCard ? a.buylistTodayCents : null,
     lowSignal: a.wishlist === 0 && a.searchPeople > 0 && isLowSearchSignal(a.searchPeople, a.searchDays),
+    ...(isPokemon ? { matchedName: a.matchedName as string, catalogCount: pokemon.catalogCount, inStockCount: pokemon.inStockCount, searchPeople: a.searchPeople, searchDays: a.searchDays } : {}),
   };
 }
 

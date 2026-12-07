@@ -13,6 +13,7 @@ import { MarketingSearchMissService } from '../../src/modules/marketing/marketin
 import { DemandGapsService } from '../../src/modules/demand/demand-gaps.service';
 import { DemandMatchService } from '../../src/modules/demand/demand-match.service';
 import { CatalogService } from '../../src/modules/catalog/catalog.service';
+import { CardNameMatcherService } from '../../src/modules/catalog/card-name-matcher.service';
 import { toMexicoCityDateKey } from '../../src/common/business-days';
 
 let w: WshWorld;
@@ -406,7 +407,7 @@ describe('demand-match', () => {
     await seedTerm(WORD_UNI, [3, 2]);
     await seedTerm(WORD_AMB, [3, 2]);
   };
-  it('único ⇒ matched; varios ⇒ ambiguous; 2 corridas ⇒ mismas filas', async () => {
+  it('único ⇒ matched; varios con UN nombre ⇒ pokemon (§BUSCADOR, antes ambiguous); 2 corridas ⇒ mismas filas', async () => {
     await seedAll();
     const job = w.h.app.get(DemandMatchService);
     await job.run();
@@ -415,21 +416,23 @@ describe('demand-match', () => {
     expect(first).toEqual(
       expect.arrayContaining([
         [WORD_UNI, 'matched', cardUni.id],
-        [WORD_AMB, 'ambiguous', null],
+        [WORD_AMB, 'pokemon', null],
       ]),
     );
     await job.run();
     expect(await snap()).toEqual(first);
-    // ambiguous ⇒ fila término visible; matched ⇒ no
+    // pokemon sin stock ⇒ fila `pokemon` (no «término sin carta»); matched ⇒ no
     const body = await gaps();
-    expect(rowOf(body, `term:${WORD_AMB}`)).toMatchObject({ kind: 'term' });
+    expect(rowOf(body, `pokemon:${WORD_AMB} V`)).toMatchObject({ kind: 'pokemon', matchedName: `${WORD_AMB} V`, catalogCount: 2, inStockCount: 0 });
     expect(rowOf(body, `term:${WORD_UNI}`)).toBeUndefined();
   });
   it('ninguna coincidencia ⇒ none (fila término visible)', async () => {
     await seedTerm(WORD_UNI, [3, 2]);
     const spy = jest.spyOn(w.h.app.get(CatalogService), 'searchAllCards').mockResolvedValue({ data: [], page: 1, pageSize: 5, total: 0 } as never);
+    const spy2 = jest.spyOn(w.h.app.get(CardNameMatcherService), 'resolve').mockResolvedValue({ kind: 'none', name: null, alternatives: [] });
     await w.h.app.get(DemandMatchService).run();
     spy.mockRestore();
+    spy2.mockRestore();
     expect((await w.h.prisma.demandTermMatch.findUniqueOrThrow({ where: { termNormalized: WORD_UNI } })).status).toBe('none');
     expect(rowOf(await gaps(), `term:${WORD_UNI}`)).toMatchObject({ kind: 'term' });
   });

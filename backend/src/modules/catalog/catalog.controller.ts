@@ -12,6 +12,7 @@ import { StrictBodyPipe } from '../wishlist/dto/wishlist.dto';
 import { FeaturedService } from './featured.service';
 import { MerchantFeedService } from './merchant-feed.service';
 import { PublicSnapshotService } from './public-snapshot.service';
+import { CatalogSearchAssistService } from './catalog-search-assist.service';
 import { MERCHANT_FEED_CACHE_CONTROL, PUBLIC_SNAPSHOT_THROTTLE_PER_MIN } from './merchant-feed';
 
 /**
@@ -41,6 +42,8 @@ export class CatalogController {
     @Optional() private readonly merchantFeed?: MerchantFeedService,
     // Paridad feed = sitemap: la foto compartida (`@Optional` solo por los dobles posicionales).
     @Optional() private readonly snapshot?: PublicSnapshotService,
+    // §BUSCADOR: `search-assist` (`@Optional` solo por los dobles posicionales).
+    @Optional() private readonly searchAssist?: CatalogSearchAssistService,
   ) {}
 
   /**
@@ -221,6 +224,17 @@ export class CatalogController {
   @Get('listings/:inventoryItemId')
   getListing(@Param('inventoryItemId') id: string) {
     return this.catalog.getListing(id);
+  }
+
+  /**
+   * §BUSCADOR (API_CONTRACT_BUSCADOR §2) — «¿Quisiste decir?» / cartas del Pokémon sin stock. Público, 30/min/IP. `q` texto libre (≤ 200;
+   * `400 VALIDATION_ERROR` si falta/vacía/larga). Sin eco de `q`. Cualquier fallo interno ⇒ `200 {state:'none'}`.
+   */
+  @Public()
+  @Throttle({ default: { ttl: 60_000, limit: 30 } })
+  @Get('search-assist')
+  searchAssistGet(@Query('q') q?: string) {
+    return this.searchAssist!.assist(q);
   }
 
   @Public()

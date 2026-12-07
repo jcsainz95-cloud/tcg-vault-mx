@@ -4,6 +4,8 @@ import { JwtModule } from '@nestjs/jwt';
 import { OptionalSessionGuard } from './optional-session.guard';
 import { systemWishlistClock, WISHLIST_CLOCK } from '../wishlist/wishlist.constants';
 import { CatalogService } from './catalog.service';
+import { CardNameMatcherService } from './card-name-matcher.service';
+import { CatalogSearchAssistService } from './catalog-search-assist.service';
 import { FeaturedService } from './featured.service';
 import { SetValueService } from './set-value.service';
 import { SealedCatalogService } from './sealed-catalog.service';
@@ -55,6 +57,9 @@ import { CatalogPriceSyncJobService } from '../../jobs/catalog-price-sync.servic
   imports: [PricingModule, FinishReconcilerModule, JwtModule.register({})], // SettingsModule/AuditModule/PrismaModule/ConfigModule son @Global
   providers: [
     CatalogService,
+    // §BUSCADOR: matcher de nombres (una sola implementación para search-assist y demand-match) y el endpoint.
+    CardNameMatcherService,
+    CatalogSearchAssistService,
     // v1.113⟨portada⟩ (§DYN.2): Destacadas del día (lectura, tic, disparo manual y salud).
     FeaturedService,
     CatalogSyncService,
@@ -100,6 +105,7 @@ import { CatalogPriceSyncJobService } from '../../jobs/catalog-price-sync.servic
   controllers: [CatalogController, AdminCatalogController, GradedEstimatesController],
   exports: [
     CatalogService,
+    CardNameMatcherService,
     FeaturedService,
     SetValueService,
     SealedCatalogService,
