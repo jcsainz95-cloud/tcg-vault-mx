@@ -132,7 +132,7 @@ describe('CatalogView · search-assist', () => {
     await waitFor(() => expect(missSpy).toHaveBeenCalledWith('Bulbasaur', 'card'));
   });
 
-  it('out_of_stock con stock de la especie: línea + botón «Ver las de Gengar» (busca Gengar); tarjetas sin precio', async () => {
+  it('out_of_stock con stock de la especie: encabezado, resultados normales con carrito debajo, luego las no disponibles; SIN botón', async () => {
     assistSpy.mockResolvedValue({
       state: 'out_of_stock',
       suggestion: { name: 'Gengar', inStockCount: 3, catalogCount: 5 },
@@ -140,14 +140,29 @@ describe('CatalogView · search-assist', () => {
       notForSale: [{ cardId: 'card-dg', name: 'Dark Gengar', setName: 'Team Rocket', number: '010', imageSmallUrl: null, finishes: ['holofoil'] }],
     });
     go('dark%20gengar');
-    const line = await screen.findByTestId('assist-species-in-stock');
-    expect(line).toHaveTextContent('No tenemos Dark Gengar, pero sí tenemos 3 de Gengar');
+    const wrap = await screen.findByTestId('assist-species-in-stock');
+    expect(wrap).toHaveTextContent('No tenemos Dark Gengar. Estas sí las tenemos:');
+    expect((await screen.findAllByRole('button', { name: 'Añadir al carrito' })).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /Ver las de/ })).toBeNull();
     const card = screen.getByTestId('not-for-sale-card');
     expect(card).toHaveTextContent(A.unavailable);
     expect(card.textContent).not.toMatch(/\bDisponible\b|\$|MX/);
+    expect(card.querySelector('button')).toHaveTextContent(A.notify);
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Dark Gengar');
-    fireEvent.click(screen.getByRole('button', { name: 'Ver las de Gengar' }));
-    await waitFor(() => expect(screen.getByRole('searchbox', { name: es.common.cardSearch.placeholder })).toHaveValue('Gengar'));
+    await waitFor(() => expect(missSpy).toHaveBeenCalledWith('dark gengar', 'card'));
+    expect(missSpy).not.toHaveBeenCalledWith('Gengar', 'card');
+  });
+
+  it('out_of_stock con especie cuya lista llega vacía: solo la parte sin stock', async () => {
+    assistSpy.mockResolvedValue({
+      state: 'out_of_stock',
+      suggestion: { name: 'Nada', inStockCount: 2, catalogCount: 5 },
+      alternatives: [],
+      notForSale: [{ cardId: 'card-dg', name: 'Dark Nada', setName: 'Team Rocket', number: '010', imageSmallUrl: null, finishes: ['holofoil'] }],
+    });
+    go('dark%20nada');
+    await screen.findByTestId('not-for-sale-card');
+    expect(screen.queryByTestId('assist-species-in-stock')).toBeNull();
   });
 
   it('out_of_stock con inStockCount 0: sin línea de especie (comportamiento de siempre)', async () => {

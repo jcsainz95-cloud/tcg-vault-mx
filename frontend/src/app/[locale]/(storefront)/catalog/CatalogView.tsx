@@ -300,7 +300,11 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
   const assist = zeroForAssist ? (assistQuery.data ?? null) : null;
   const assistSettled = zeroForAssist && !assistQuery.isLoading && !assistQuery.isFetching;
   const showCorrected = assist?.state === 'did_you_mean' && !!assist.suggestion && exactFor !== assistKey;
-  const correctedName = showCorrected ? assist!.suggestion!.name : null;
+  // «Sin botón» (dueño): con stock de la especie, sus resultados salen en la misma página, tanto en `did_you_mean` como en
+  // `out_of_stock` (nombre exacto sin stock + especie con stock).
+  const speciesInStock =
+    assist?.state === 'out_of_stock' && !!assist.suggestion && assist.suggestion.inStockCount > 0 && assist.notForSale.length > 0;
+  const correctedName = showCorrected || speciesInStock ? assist!.suggestion!.name : null;
   const correctedQuery = useQuery({
     queryKey: ['catalog', 'assist-corrected', correctedName],
     queryFn: () => getCatalog({ q: correctedName!, sort: filters.sort ?? DEFAULT_CATALOG_SORT }),
@@ -309,7 +313,9 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
   // BUS-18 / §3: `search-miss` solo con `none`/`out_of_stock`, ya con la respuesta; `term` = nombre exacto si resolvió.
   useEffect(() => {
     if (!assistSettled || !assistQuery.data || assistQuery.data.state === 'did_you_mean') return;
-    sendSearchMiss(assistQuery.data.suggestion?.name ?? typedQ, 'card');
+    const sg = assistQuery.data.suggestion;
+    // Con stock de la ESPECIE (`out_of_stock` + inStockCount > 0) el término es lo escrito: «dark gengar» no se pierde bajo «Gengar».
+    sendSearchMiss(sg && !(assistQuery.data.state === 'out_of_stock' && sg.inStockCount > 0) ? sg.name : typedQ, 'card');
   }, [assistSettled, assistQuery.data, typedQ]);
   const page = filters.page ?? 1;
   const totalPages = Math.max(
@@ -537,7 +543,7 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
                 }
               />
             ) : (catalogQuery.data?.data.length ?? 0) === 0 && zeroForAssist && exactFor !== assistKey ? (
-              assistQuery.isLoading || assistQuery.isFetching || (showCorrected && correctedQuery.isLoading) ? (
+              assistQuery.isLoading || assistQuery.isFetching || (!!correctedName && correctedQuery.isLoading) ? (
                 <div className="gutter py-10" aria-busy="true">
                   <p role="status" className="text-sm text-muted" data-testid="assist-loading">
                     {tAssist('checking')}
@@ -551,7 +557,7 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
                   onPick={(name) => setSearchTerm(name)}
                   onExact={() => setExactFor(assistKey)}
                 >
-                  {showCorrected && (
+                  {!!correctedName && (correctedQuery.data?.data.length ?? 0) > 0 && (
                     <div className="gutter grid grid-cols-2 gap-x-4 gap-y-8 pb-10 pt-3 sm:grid-cols-3 lg:gap-x-7 lg:pt-8 xl:grid-cols-4">
                       {correctedQuery.data?.data.map((listing, idx) => (
                         <CatalogTile
