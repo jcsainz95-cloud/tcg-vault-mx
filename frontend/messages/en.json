@@ -505,7 +505,7 @@
     "pay": "Pay {amount}",
     "paying": "Paying…",
     "empty": "Your cart is empty.",
-        "unavailable": {
+    "unavailable": {
       "one": "{cardName} is no longer available and was removed from your cart.",
       "oneGeneric": "An item in your cart is no longer available and was removed.",
       "many": "{count} items in your cart are no longer available and were removed.",

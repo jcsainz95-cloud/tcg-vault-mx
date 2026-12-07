@@ -505,7 +505,7 @@
     "pay": "Pagar {amount}",
     "paying": "Pagando…",
     "empty": "Tu carrito está vacío.",
-        "unavailable": {
+    "unavailable": {
       "one": "{cardName} ya no está disponible y se quitó de tu carrito.",
       "oneGeneric": "Una pieza de tu carrito ya no está disponible y se quitó.",
       "many": "{count} piezas de tu carrito ya no están disponibles y se quitaron.",
