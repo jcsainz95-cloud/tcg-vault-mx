@@ -1,6 +1,10 @@
 # Card Show por eventos, con cobro de entrada y torneos — PROPUESTA
 
-Estado: **propuesta para el dueño** (2026-12-07). No es contrato: nada se construye hasta que responda §9.
+Estado: **SUSTITUIDA** (2026-12-07) por `docs/API_CONTRACT_CARDSHOW_EVENTOS.md`, que manda. El dueño respondió
+(HECHOS 2026-12-07): todo se paga, sin registro gratis ni doble opt-in; sin devoluciones salvo cancelación; puerta
+con tarjeta y efectivo (F2); celular solo del comprador y correo de cada asistente; «Estado» fuera de todas las
+listas; pestaña automática por fecha; apartado de 15 min solo con cupo. Lo de abajo queda como razonamiento de
+origen; donde contradiga al contrato (lo gratis, P1-P5, `paymentMode`), no vale.
 Origen: `HECHOS.md` fila 2026-12-07 «Card Show (próximo evento)…». Dinero ⇒ gates `qa` + `seguridad-lead`.
 
 ## 1. Qué hay hoy (medido)

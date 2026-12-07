@@ -105,13 +105,13 @@
 - POST `/buylist/requests/:id/offer-response` · cuenta
 - POST `/buylist/requests/:id/declare-shipped` · cuenta
 
-### card-show
+### card-show (eventos con cobro ⇒ `API_CONTRACT_CARDSHOW_EVENTOS.md`)
 - GET `/admin/card-show/{leads,players}` · admin
 - POST `/admin/card-show/leads/:id/release` · admin
 - POST `/admin/card-show/reopen-sending` · admin
 - GET `/admin/card-show/{leads,players}/export.csv` · admin
 - GET|POST|DELETE `/admin/card-show/mostrador/link` · super_admin · GET → `{active, expiresAt|null, createdAt|null}` (nunca token)
-- GET `/card-show/mostrador/search` · POST `…/arrive/:id` · POST `…/signups` · token `X-Mostrador-Token` (§CARDSHOW-MOSTRADOR). El «Nuevo» del mostrador ya NO usa `…/signups` (día/Player ID); queda por compatibilidad.
+- GET `/card-show/mostrador/search` · POST `…/arrive/:id` · POST `…/signups` · token `X-Mostrador-Token` (§CARDSHOW-MOSTRADOR). «Nuevo» ya NO usa `…/signups`; queda por compatibilidad.
 - POST `/card-show/mostrador/visitors` · token `X-Mostrador-Token` · body estricto `{name,email,gameInterest?:pokemon|riftbound|lorcana|shardbugs|magic,isMinor,guardianConsent?(obligatorio si isMinor),consent:true}`; sin día/Player ID/cupo ni correo → `201 {status:'registered',lead}`; repetido (email+visitor) → `200 {status:'already_registered',lead}` sin sobrescribir; `lead` = valores ENVIADOS, nunca los guardados; `401 MOSTRADOR_LINK_INVALID`
 - POST `/card-show/registro` · público · mismo body + `website?` (honeypot); solo con «Modo Card Show» y enlace vigentes, si no `403 REGISTRO_CERRADO`; SIEMPRE `201 {status:'registered',lead:<enviado, con isMinor>}` aun repetido (no escribe); 30/min y 300/h por IP + 600/min global ⇒ `429` `Retry-After`
 - GET `/card-show/registro/estado` · público → `{open}`
@@ -120,8 +120,7 @@
 - POST `/card-show/{leads,players,confirm}` · público
 - POST `/card-show/{cancel,unsubscribe,unsubscribe-oneclick}` · público
 - POST `/card-show/webhooks/resend` · público
-- GET `/card-show/ir/:destino` · público
-- POST `/card-show/click` · público
+- GET `/card-show/ir/:destino` · POST `/card-show/click` · público
 
 ### catalog
 - GET `/admin/catalog/remote-sets` · admin
