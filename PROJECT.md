@@ -95,7 +95,7 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 12. **§SEO-AGOTADA** (HECHOS 2026-12-02; 951/MKT-3 (a)): agotada ⇒ indexable, «Agotado» visible, `Product` sin `offers`; sin `price` ⇒ sin `Offer`.
 13. **§PEDIDOS-FALLIDOS** (HECHOS 2026-12-06 B; `API_CONTRACT_PEDIDOS_FALLIDOS.md`, PF-1..14; gates qa + seg.): el pedido fallido guarda y muestra su motivo; vencido o rechazado ⇒ UN correo automático «reintenta» (sin precios; interruptor, default ON).
 14. **§BUSCADOR** (HECHOS 2026-12-07; `API_CONTRACT_BUSCADOR.md`, BUS-1..31; gates qa + seg.): error de dedo ⇒ «¿Quisiste decir [nombre exacto]?» con sus resultados; sin stock ⇒ sus cartas sin precio ni «disponible» + «Avísame»; Demanda sin stock no lista lo ya a la venta.
-15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07; `API_CONTRACT_CARDSHOW_EVENTOS.md`, CSE-1..45; gates qa + seg.): evento, entradas y torneos con precio se definen en el panel; todo se paga, sin registro gratis ni «Estado»; devolución solo si se cancela (total, automática); cada asistente recibe su boleto.
+15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07; `API_CONTRACT_CARDSHOW_EVENTOS.md`, CSE-1..72; gates qa + seg.): evento, entradas y torneos con precio se definen en el panel; todo se paga, sin registro gratis ni «Estado»; devolución solo si se cancela (total, automática); cada asistente recibe su boleto.
 
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con los flujos críticos (compra, bóveda, retiro, buylist, reembolso) recorridos de punta a punta en producción.
