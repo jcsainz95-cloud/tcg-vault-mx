@@ -112,13 +112,19 @@ export class CatalogSearchAssistService {
     const name = res.name as string;
     const ids = (await this.matcher.cardsByNames([name])).get(name) ?? [];
     if (ids.length === 0) return none();
+    // B-4: lo ESCRITO manda para el «none» y para las cartas sin stock; la familia (especie) solo da la sugerencia y sus conteos.
+    // «dark gengar» / «zeraora vmax» bien escritos: cartas de ESE nombre; con stock en ellas el listado vacío vino de otros filtros.
+    let typedIds = ids;
+    if (res.kind === 'exact') {
+      const typed = (nameWordsOf(q) ?? []).join(' ');
+      typedIds = typed ? ((await this.matcher.cardsByNames([typed])).get(typed) ?? ids) : ids;
+      if (typedIds.length === 0) typedIds = ids;
+      if ((await this.stockedIds(typedIds)).size > 0) return none();
+    }
     const stocked = await this.stockedIds(ids);
     const suggestion = { name, inStockCount: stocked.size, catalogCount: ids.length };
-    if (stocked.size > 0) {
-      // Escrito exacto con stock: el listado vacío vino de otros filtros, no del texto ⇒ nada que corregir.
-      return res.kind === 'fuzzy' ? { state: 'did_you_mean', suggestion, alternatives: [], notForSale: [] } : none();
-    }
-    return { state: 'out_of_stock', suggestion, alternatives: [], notForSale: await this.notForSale(ids) };
+    if (res.kind === 'fuzzy' && stocked.size > 0) return { state: 'did_you_mean', suggestion, alternatives: [], notForSale: [] };
+    return { state: 'out_of_stock', suggestion, alternatives: [], notForSale: await this.notForSale(typedIds) };
   }
 
   /** Hasta 12 cartas (sets más nuevos primero). LISTA BLANCA: ni precio, ni disponibilidad, ni `inventoryItemId`. */

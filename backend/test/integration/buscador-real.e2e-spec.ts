@@ -27,6 +27,8 @@ beforeAll(async () => {
   for (const [n, s] of [['Gengar', true], ['Gengar ex', false], ['Charizard', true], ['Pikachu', true], ['Bulbasaur', false], ['Mew', false], ['Mewtwo', true], ['Abra', false], ['Kadabra', true],
     ['Zeraora V', false], ['Zeraora VMAX', true], ['Zeraora GX', false], // B-3: solo la VMAX está a la venta
     ['Snorlax V', true], ['Snorlax VMAX', false], // sin carta de nombre desnudo
+    ['Dark Gengar', false], ['Mega Gengar ex', false], // B-4: formas con nombre propio sin stock; «Gengar» (base) sí
+    ['Rayquaza V', true], ['Rayquaza VMAX', false], ['Spewpa V', false], ['Spewpa VMAX', false],
     ['Ponyta', false], ["Blaine's Ponyta", true], ['Radiant Greninja', true], ['Greninja ex', false]] as const) await mk(n, s);
 });
 afterAll(async () => {
@@ -104,5 +106,31 @@ describe('B-3 — se sugiere y se cuenta por FAMILIA (especie), no por el nombre
   });
   it('Mew sigue separado de Mewtwo (límite de palabra en la familia)', async () => {
     expect((await assist('mew')).suggestion).toEqual({ name: 'Mew', inStockCount: 0, catalogCount: 1 });
+  });
+});
+
+describe('B-4 — lo ESCRITO manda para el «none»; la familia solo para la sugerencia', () => {
+  it.each([
+    ['rayquaza vmax', ['Rayquaza VMAX'], { name: 'Rayquaza', inStockCount: 1, catalogCount: 2 }],
+    ['dark gengar', ['Dark Gengar'], { name: 'Gengar', inStockCount: 1, catalogCount: 4 }],
+    ['mega gengar', ['Mega Gengar ex'], { name: 'Gengar', inStockCount: 1, catalogCount: 4 }],
+  ])('«%s» (nombre de carta bien escrito, sin stock; la base de la especie sí) ⇒ out_of_stock con SUS cartas y suggestion = especie', async (q, cards, suggestion) => {
+    const r = await assist(q);
+    expect(r.state).toBe('out_of_stock');
+    expect(r.notForSale.map((c: any) => c.name)).toEqual(cards);
+    expect(r.suggestion).toEqual(suggestion);
+  });
+  it('especie sin NADA de stock («spewpa vmax») ⇒ out_of_stock con inStockCount 0', async () => {
+    const r = await assist('spewpa vmax');
+    expect(r.state).toBe('out_of_stock');
+    expect(r.notForSale.map((c: any) => c.name)).toEqual(['Spewpa VMAX']);
+    expect(r.suggestion).toEqual({ name: 'Spewpa', inStockCount: 0, catalogCount: 2 });
+  });
+  it('lo escrito CON stock sigue siendo none («rayquaza v», «gengar»); la errata se corrige («rayquazaa vmax» ⇒ did_you_mean)', async () => {
+    expect((await assist('rayquaza v')).state).toBe('none');
+    expect((await assist('gengar')).state).toBe('none');
+    const r = await assist('rayquaza vmx');
+    expect(r.state).toBe('did_you_mean');
+    expect(r.suggestion.name).toBe('Rayquaza');
   });
 });
