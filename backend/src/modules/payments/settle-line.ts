@@ -264,7 +264,7 @@ export async function settleLineOrReplace(ctx: SettleLineContext, oi: SettleLine
         return markAttention(ctx, oi, cur, 'double_charge', other.id);
       }
       if (other.status === 'pending' || other.status === 'failed') {
-        const ok = ctx.failedHere.has(other.id) || other.status === 'failed' || (await failPendingOrder(tx, other.id));
+        const ok = ctx.failedHere.has(other.id) || other.status === 'failed' || (await failPendingOrder(tx, other.id, { reason: 'superseded' }));
         if (ok) {
           if (other.status === 'pending') ctx.failedHere.add(other.id);
           const data = deliveredData(mode, order.userId);

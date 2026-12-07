@@ -3,6 +3,7 @@ import { join, relative } from 'path';
 import { MailMessage } from '../src/modules/mail/mail.port';
 import * as accountTpl from '../src/modules/mail/mail.templates';
 import * as guestTpl from '../src/modules/orders/mail/guest-order.templates';
+import * as recoveryTpl from '../src/modules/orders/mail/order-recovery.templates';
 import * as orderTpl from '../src/modules/orders/mail/order-notice.templates';
 import * as buylistTpl from '../src/modules/buylist/buylist-mail.templates';
 import * as personaTpl from '../src/modules/buylist/buylist-persona-mail.templates';
@@ -71,6 +72,9 @@ const RENDERS: Record<string, Render> = {
     ),
   guestTrackingLinkTemplate: (l) =>
     guestTpl.guestTrackingLinkTemplate({ orderNumber: 'TH-1', trackingUrl: 'https://x.test/t' }, l),
+  // §PEDIDOS-FALLIDOS: correo de recuperación.
+  orderRecoveryTemplate: (l) =>
+    recoveryTpl.orderRecoveryTemplate({ orderNumber: 'TH-1', names: ['Charizard'], retryUrl: 'https://x.test/r' }, l),
   // Buylist.
   sellOfferTemplate: (l) =>
     buylistTpl.sellOfferTemplate(

@@ -30,6 +30,7 @@ import { Badge } from '@/components/ui/Badge';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { QueryState } from '@/components/ui/QueryState';
 import { IvaTransferSection } from './sections/IvaTransferSection';
+import { OrderRecoverySection } from './sections/OrderRecoverySection';
 import { SpanishMarketSection } from './sections/SpanishMarketSection';
 import { ShippingSection } from './sections/ShippingSection';
 import { SpendControlSection } from './sections/SpendControlSection';
@@ -493,6 +494,9 @@ export function M10View() {
 
       {/* §ENV3: interruptor del envío por código postal + dos diales de Skydropx (mismos permisos que el grupo de arriba). */}
       <ShipV3Section />
+
+      {/* §PEDIDOS-FALLIDOS (PF-14): interruptor del correo de recuperación. */}
+      <OrderRecoverySection />
 
       {/* ⭐ §WSH-UX.9 (a) — «Lista de deseos»: sección propia debajo de «Diales de configuración», con su guardado
           parcial y la confirmación de encendido (criterio 824). `id="wishlist"` = destino del enlace de la lista de compra. */}

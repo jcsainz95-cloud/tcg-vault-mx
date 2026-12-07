@@ -17,6 +17,8 @@ import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { orderUnassignedCount, type OrderModeFilter } from '@/lib/api/vault-unassigned';
 import { Banner } from '@/components/ui/Banner';
+import { OrderFailureReason } from '@/components/domain/OrderFailureReason';
+import { ORDER_FAILURE_REASONS, type OrderFailureReason as FailureReasonT } from '@/types/contract';
 import { QueryState } from '@/components/ui/QueryState';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { RefundOrderDialog, shippedRefundKey } from './RefundOrderDialog';
@@ -56,6 +58,9 @@ export function M3View({
   // §BOVEDA-COBRADA-SIN-PIEZAS: «Con cartas sin asignar» (`?mismatch=true`) y «Compra a bóveda / Envío a domicilio».
   const [mismatch, setMismatch] = useState(initialMismatch);
   const [mode, setMode] = useState<OrderModeFilter>(initialMode);
+  // §PEDIDOS-FALLIDOS (PF-12): filtro «Motivo» (clase E; vacío ⇒ sin filtro).
+  const tf = useTranslations('admin.m3.failure');
+  const [failureReason, setFailureReason] = useState<FailureReasonT | ''>('');
   // Debounce (P-5): el estado del input es inmediato (UX), pero sólo el VALOR DEBOUNCED alimenta el
   // `queryKey`/params server-side — así no se dispara un fetch por pulsación. Las fechas (`type=date`)
   // cambian de golpe y no necesitan debounce.
@@ -101,6 +106,7 @@ export function M3View({
       refundReview ? 'review' : '',
       mismatch ? 'mismatch' : '',
       mode,
+      failureReason,
     ],
     queryFn: () =>
       getAdminOrders({
@@ -114,6 +120,7 @@ export function M3View({
         ...(refundReview ? { refundReview: 'pending' as const } : {}),
         ...(mismatch ? { mismatch: true } : {}),
         ...(mode ? { fulfillmentMode: mode } : {}),
+        ...(failureReason ? { failureReason } : {}),
       }),
   });
   const totalPages =
@@ -161,6 +168,11 @@ export function M3View({
       render: (o) => (
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <StatusBadge domain="order" value={o.status} />
+          {o.status === 'failed' && (
+            <span className="text-xs text-muted" data-testid={`m3-failure-${o.id}`}>
+              <OrderFailureReason reason={o.failureReason} detail={o.failureDetail} />
+            </span>
+          )}
           {orderUnassignedCount(o) > 0 && (
             <span className={`${TAG} text-accent`} data-testid={`m3-unassigned-chip-${o.id}`}>
               {t('unassigned.chip', { n: orderUnassignedCount(o) })}
@@ -305,6 +317,21 @@ export function M3View({
               syncUrl('fulfillmentMode', v || null);
             }}
             data-testid="m3-mode-filter"
+          />
+        </div>
+        <div className="w-60">
+          <Select
+            label={tf('filterLabel')}
+            options={[
+              { value: '', label: tf('filterAll') },
+              ...ORDER_FAILURE_REASONS.map((r) => ({ value: r, label: tf(`reason.${r}`) })),
+            ]}
+            value={failureReason}
+            onChange={(e) => {
+              setFailureReason(e.target.value as FailureReasonT | '');
+              resetPage();
+            }}
+            data-testid="m3-failure-filter"
           />
         </div>
         <label className="flex min-h-[44px] items-center gap-2 text-sm text-text">

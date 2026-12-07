@@ -138,7 +138,7 @@ describe('OrdersService.supersedeOwnOrder — cancelar ANTES de liberar; sin `ca
       where: { id: { in: ['x', 'y'] }, ...reservationGuard('o1') },
       data: releaseReservationData,
     });
-    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', status: 'pending' }, data: { status: 'failed' } });
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', status: 'pending' }, data: expect.objectContaining({ status: 'failed', failureReason: expect.any(String), failedAt: expect.any(Date) }) });
   });
 
   it.each(['processing', 'succeeded', 'requires_capture'])(
@@ -200,7 +200,7 @@ describe('OrdersService.releaseReservation — la compensación solo libera lo P
       where: { id: { in: ['a', 'b'] }, ...reservationGuard('o9') },
       data: releaseReservationData,
     });
-    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o9', status: 'pending' }, data: { status: 'failed' } });
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o9', status: 'pending' }, data: expect.objectContaining({ status: 'failed', failureReason: expect.any(String), failedAt: expect.any(Date) }) });
   });
 });
 
@@ -240,8 +240,8 @@ describe('OrdersService.sweepExpiredReservations — barrido ÚNICO por reserved
       where: { id: { in: ['a', 'b'] }, ...reservationGuard('o1') },
       data: releaseReservationData,
     });
-    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', status: 'pending' }, data: { status: 'failed' } });
-    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o2', status: 'pending' }, data: { status: 'failed' } });
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', status: 'pending' }, data: expect.objectContaining({ status: 'failed', failureReason: expect.any(String), failedAt: expect.any(Date) }) });
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o2', status: 'pending' }, data: expect.objectContaining({ status: 'failed', failureReason: expect.any(String), failedAt: expect.any(Date) }) });
   });
 
   it('B3: si el PI no queda canceled, esa orden NO se libera (skipped) y las demás sí', async () => {
@@ -316,7 +316,7 @@ describe('SB-D7 · sweepExpiredReservations: `swept` solo cuenta lo REALMENTE li
     await svc.sweepExpiredReservations();
     expect(prisma.order.updateMany).toHaveBeenCalledWith({
       where: { id: 'o1', status: 'pending' },
-      data: { status: 'failed' },
+      data: expect.objectContaining({ status: 'failed', failureReason: expect.any(String), failedAt: expect.any(Date) }),
     });
   });
 });

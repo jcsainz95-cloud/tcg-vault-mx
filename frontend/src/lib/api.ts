@@ -88,6 +88,7 @@ import type {
   AdminSellerRef,
   RejectedSellItemDTO,
   AdminOrderDTO,
+  OrderFailureReason,
   FulfillmentMode,
   AdminShipmentDTO,
   PreparationOrderDTO,
@@ -6484,6 +6485,8 @@ export interface AdminOrdersFilters {
   fulfillmentMode?: FulfillmentMode;
   /** §BOVEDA-COBRADA-SIN-PIEZAS: «Con cartas sin asignar». Solo se manda `true`. */
   mismatch?: boolean;
+  /** §PEDIDOS-FALLIDOS (PF-5): clase E de C-EQ-1; vacío ⇒ sin filtro. Combinable con `status`. */
+  failureReason?: OrderFailureReason;
   page?: number;
   pageSize?: number;
 }
@@ -6511,6 +6514,7 @@ export async function getAdminOrders(
         refundReview: filters.refundReview,
         fulfillmentMode: filters.fulfillmentMode,
         mismatch: filters.mismatch ? 'true' : undefined,
+        failureReason: filters.failureReason,
         page: filters.page,
         pageSize: filters.pageSize,
       },
@@ -6559,6 +6563,7 @@ export async function getAdminOrders(
   // MOCK §BOVEDA-COBRADA-SIN-PIEZAS: filtros de lectura `fulfillmentMode` y `mismatch`.
   if (filters.fulfillmentMode) rows = rows.filter((o) => o.fulfillmentMode === filters.fulfillmentMode);
   if (filters.mismatch) rows = rows.filter((o) => orderUnassignedCount(o) > 0);
+  if (filters.failureReason) rows = rows.filter((o) => o.failureReason === filters.failureReason);
   return delay(paginate(rows, filters));
 }
 

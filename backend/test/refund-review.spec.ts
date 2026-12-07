@@ -95,6 +95,8 @@ describe('SRF-13 — por ausencia (criterio 253)', () => {
       'kycRejectedTemplate',
       'manualRefundAnnouncedTemplate',
       'manualRefundPaidTemplate',
+      // §PEDIDOS-FALLIDOS: correo de recuperación (transaccional, aviso único); ningún reembolso.
+      'orderRecoveryTemplate',
       'orderRefundedTemplate',
       'orderSettledTemplate',
       'passwordLockAlertTemplate',

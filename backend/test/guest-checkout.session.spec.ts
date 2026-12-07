@@ -305,7 +305,7 @@ describe('GuestCheckoutService.createSession', () => {
     const release = itemUpdates.find((u) => u.data.status === 'listed');
     expect(release).toBeDefined();
     expect(release.where).toMatchObject({ status: 'reserved' });
-    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'order-guest-1', status: 'pending' }, data: { status: 'failed' } });
+    expect(prisma.order.updateMany).toHaveBeenCalledWith({ where: { id: 'order-guest-1', status: 'pending' }, data: expect.objectContaining({ status: 'failed', failureReason: expect.any(String), failedAt: expect.any(Date) }) });
   });
 
   it('un error de negocio de Stripe (CARD_DECLINED) se propaga tal cual tras compensar', async () => {

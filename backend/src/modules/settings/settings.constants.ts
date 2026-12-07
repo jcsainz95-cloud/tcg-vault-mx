@@ -484,6 +484,8 @@ export const SettingKey = {
   FINISH_SWEEP_ENABLED: 'finish_sweep_enabled',
   // §IMAGENES-REPARA: `true|false` (default `true`, fail-open); `false` ⇒ el job `image-repair` no corre (reversa).
   IMAGE_REPAIR_ENABLED: 'image_repair_enabled',
+  // §PEDIDOS-FALLIDOS (§6): `true|false`, default `true` (ON si no hay fila); `false` ⇒ el job `order-recovery-mail` no envía. Atajo de apagado.
+  ORDER_RECOVERY_EMAIL_ENABLED: 'order_recovery_email_enabled',
 } as const;
 
 export type SettingKeyType = (typeof SettingKey)[keyof typeof SettingKey];
@@ -760,6 +762,7 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.DECKS_NAME_EQUIV_ENABLED]: true,
   [SettingKey.FINISH_SWEEP_ENABLED]: true,
   [SettingKey.IMAGE_REPAIR_ENABLED]: true,
+  [SettingKey.ORDER_RECOVERY_EMAIL_ENABLED]: true,
 };
 
 /**
@@ -1521,6 +1524,7 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   [SettingKey.DECKS_NAME_EQUIV_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.FINISH_SWEEP_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.IMAGE_REPAIR_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
+  [SettingKey.ORDER_RECOVERY_EMAIL_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
 };
 
 /** Mapea las keys de DB a los nombres camelCase del DTO de M10 (API_CONTRACT §M10). */
@@ -1674,6 +1678,7 @@ export const SETTING_DTO_MAP: Record<string, SettingKeyType> = {
   decksNameEquivEnabled: SettingKey.DECKS_NAME_EQUIV_ENABLED,
   finishSweepEnabled: SettingKey.FINISH_SWEEP_ENABLED,
   imageRepairEnabled: SettingKey.IMAGE_REPAIR_ENABLED,
+  orderRecoveryEmailEnabled: SettingKey.ORDER_RECOVERY_EMAIL_ENABLED,
 };
 
 /**

@@ -17,6 +17,10 @@ import { GeoModule } from '../shipping-provider/geo/geo.module';
 import { DecksMetaModule } from '../decks-meta/decks-meta.module';
 import { DiscountsModule } from '../discounts/discounts.module';
 import { UsersModule } from '../users/users.module';
+import { OrderRetryTokenService } from './order-retry-token.service';
+import { OrderRetryService } from './order-retry.service';
+import { OrderRetryController } from './order-retry.controller';
+import { OrderRecoveryMailJob } from './order-recovery-mail.job';
 
 @Module({
   // JwtModule.register({}) (sin secreto por defecto): lo usa RejectAuthenticatedGuard para
@@ -27,9 +31,9 @@ import { UsersModule } from '../users/users.module';
   // 💰 v1.110⟨descuentos⟩ (§DSC): `DiscountsModule` — validez, límite de intentos y uso del código en quote y sesión.
   // ⭐ v1.116 (§4-G.9c): `UsersModule` — el reclamo pasa la dirección a la libreta por `UsersService.createAddressFromClaim`.
   imports: [PricingModule, CatalogModule, GuestOrderTokensModule, JwtModule.register({}), GeoModule, DecksMetaModule, DiscountsModule, UsersModule, ShippingQuoteModule],
-  providers: [OrdersService, GuestCheckoutService, OrderClaimService, OrderRefundService, RejectAuthenticatedGuard],
+  providers: [OrdersService, GuestCheckoutService, OrderClaimService, OrderRefundService, RejectAuthenticatedGuard, OrderRetryTokenService, OrderRetryService, OrderRecoveryMailJob],
   // v1.82 PNL-1: `GET /support/contact` (público, un resolutor del buzón — `mail/support-contact.ts`).
-  controllers: [OrdersController, AdminOrdersController, GuestOrdersController, SupportContactController],
-  exports: [OrdersService, GuestCheckoutService],
+  controllers: [OrdersController, AdminOrdersController, GuestOrdersController, SupportContactController, OrderRetryController],
+  exports: [OrdersService, GuestCheckoutService, OrderRecoveryMailJob],
 })
 export class OrdersModule {}

@@ -187,6 +187,15 @@ DECIDIDO: arranca en `shadow`; SKU liberado queda `released` pegajoso (nunca se 
 - **Aceptación**: 1) sin parámetros no aparece ningún `entregado`/`cancelado`; 2) `view=archived` solo esos dos; 3) `view=all` los seis; 4) `q=` de un pedido entregado de octubre lo encuentra sin tocar el selector; 5) `status=entregado&view=active` devuelve entregados; 6) orden descendente por `requestedAt` en las tres vistas; 7) `view` inválido ⇒ 400 `validation`; 8) `?alert=true` (y `labelSource=in_person`) sin `view` devuelve filas de `cancelado`/`entregado` cuando las hay, y su total = `withLabelAlert` del tablero (que no cambia); con `view=active` explícito solo las vivas.
 - **Preguntas al dueño**: ninguna imprescindible.
 
+## §PEDIDOS-FALLIDOS · Motivo del fallo + correo «reintenta» (2026-12-06; HECHOS 2026-12-06 opción B; contrato `API_CONTRACT_PEDIDOS_FALLIDOS.md`; gates qa + seguridad-lead)
+- **Motivo en el escritor único:** `failPendingOrder` recibe `reason` obligatorio y lo escribe en el mismo CAS (el primero gana). Sin backfill: lo viejo dice «Sin motivo registrado» (no se inventa el pasado).
+- **Solo `expired` y `bank_declined` reciben correo.** `internal_error` no: el comprador no vio nada y el inventario puede estar inconsistente. El correo no revela el motivo del banco (evita pistas a quien prueba tarjetas).
+- **7 días entre correos al mismo buzón** (no 24 h): varios intentos fallidos seguidos no deben convertirse en spam. Retraso 30 min, ventana 24 h, tope 30/día.
+- **No existe lista global de bajas** (solo `CardShowLead.unsubscribedAt/suppressedUntil`, CM-S2): se respeta esa y el correo es único por pedido; crear una lista global queda fuera de esta entrega.
+- **Enlace de reintento:** token HMAC sin estado, 72 h, propósito único (no el de seguimiento, que expone el pedido); reconstruye un carrito nuevo, nunca reanuda el pago viejo.
+- **Confirmado por el orquestador (2026-12-06):** interruptor default ON y 7 días entre correos al mismo buzón.
+- **Interruptor default ON:** correo transaccional, 1 por pedido, tope diario y apagable; un default OFF exigiría que el dueño lo encienda (regla AUTO).
+
 ## §PERSONA · «Entregado en persona» (2026-11-18; HECHOS 2026-11-18 «Dale A»; módulos `shipments`/`inventory` ⇒ gates qa + seguridad-lead)
 
 **Problema:** `TRANSITIONS` (`shipments.service.ts:1725`) obliga picking→guia→enviado→entregado; lo que el cliente recoge queda atorado tras «preparado».

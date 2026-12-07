@@ -232,6 +232,17 @@ enum OrderStatus {
   chargeback
 }
 
+// §PEDIDOS-FALLIDOS (docs/API_CONTRACT_PEDIDOS_FALLIDOS.md §1): por qué un pedido terminó en `failed`. Solo lo escribe
+// `failPendingOrder` (reservation.ts). Pedidos fallidos anteriores quedan con `failureReason = null` (sin backfill).
+enum OrderFailureReason {
+  expired
+  bank_declined
+  canceled
+  superseded
+  internal_error
+  other
+}
+
 // v1.21-guest-checkout (M-25): destino del pedido. `vault` = comportamiento actual (la carta
 // entra a la bóveda del comprador con cuenta); `direct_ship` = envío directo a domicilio, única
 // ruta disponible para un pedido de INVITADO (la bóveda exige cuenta, PROJECT §J).
@@ -1704,6 +1715,13 @@ model Order {
   stripeFeeCents              Int?
   stripePaymentIntentId       String?              @unique
   stripeChargeId              String?
+  // §PEDIDOS-FALLIDOS (PF-1): motivo del fallo, escrito SOLO por `failPendingOrder` en el mismo CAS que `status='failed'`.
+  // `failureDetail` = SOLO el código de Stripe en minúsculas (`^[a-z0-9_]{1,40}$`); ⛔ nunca message/PAN/correo/IP.
+  // `recoveryEmailSentAt` = reserva (CAS) del correo de recuperación; solo lo escribe `OrderRecoveryMailService`.
+  failureReason               OrderFailureReason?
+  failureDetail               String?              @db.VarChar(40)
+  failedAt                    DateTime?
+  recoveryEmailSentAt         DateTime?
   billingSnapshot             Json?
   cfdiStatus                  CfdiStatus           @default(no_aplica)
   invoiceRequested            Boolean              @default(false)

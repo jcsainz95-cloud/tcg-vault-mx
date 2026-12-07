@@ -19,7 +19,7 @@ import { releaseReservationData, reservationGuard } from '../src/modules/orders/
  * `where`) en cualquiera de los tres sitios.
  */
 
-const CAS = (id: string) => ({ where: { id, status: 'pending' }, data: { status: 'failed' } });
+const CAS = (id: string) => ({ where: { id, status: 'pending' }, data: expect.objectContaining({ status: 'failed', failureReason: expect.any(String), failedAt: expect.any(Date) }) });
 
 function build(orderCasCount: number, stripe: Partial<Record<keyof StripeService, jest.Mock>> = {}) {
   const calls: string[] = [];

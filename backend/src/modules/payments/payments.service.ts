@@ -7,6 +7,7 @@ import { StripeService } from './stripe.service';
 import { GuestOrderMailService } from '../orders/guest-order-mail.service';
 import { AuditService } from '../audit/audit.service';
 import { readFrozenCardFacts } from '../orders/order-item-card';
+import { FailureInfo, failureFromPaymentError } from '../orders/order-failure';
 import { clearReservation, failPendingOrder, releaseReservationData, reservationGuard } from '../orders/reservation';
 import { SettleLineContext, SettleRecord, anomaliesOf, releaseSupersededLeftovers, settleLineOrReplace } from './settle-line';
 import { SettleReconciliationService } from './settle-reconciliation.service';
@@ -222,7 +223,10 @@ export class PaymentsService {
           await this.onPaymentSucceeded(event.data.object as Stripe.PaymentIntent);
           break;
         case 'payment_intent.payment_failed':
-          await this.onPaymentFailed((event.data.object as Stripe.PaymentIntent).id);
+          {
+            const pi = event.data.object as Stripe.PaymentIntent;
+            await this.onPaymentFailed(pi.id, pi.last_payment_error);
+          }
           break;
         // B5: PaymentIntent cancelado → libera la reserva (igual que un fallo de pago).
         case 'payment_intent.canceled':
@@ -809,13 +813,14 @@ export class PaymentsService {
   }
 
   /** payment_intent.payment_failed → Order failed + libera reserva (reserved→listed). */
-  async onPaymentFailed(paymentIntentId: string): Promise<void> {
-    await this.failAndRelease(paymentIntentId, 'payment_failed');
+  async onPaymentFailed(paymentIntentId: string, lastPaymentError?: unknown): Promise<void> {
+    // §PEDIDOS-FALLIDOS (PF-4): de `last_payment_error` solo viajan `type`/`code`/`decline_code` (saneados); el resto se descarta.
+    await this.failAndRelease(paymentIntentId, failureFromPaymentError(lastPaymentError));
   }
 
   /** B5: payment_intent.canceled → misma compensación que un fallo (libera la reserva). */
   async onPaymentCanceled(paymentIntentId: string): Promise<void> {
-    await this.failAndRelease(paymentIntentId, 'canceled');
+    await this.failAndRelease(paymentIntentId, { reason: 'canceled' });
   }
 
   /**
@@ -823,7 +828,7 @@ export class PaymentsService {
    * (reserved→listed, item vuelve a plataforma) o cancela un envío `solicitado` (para
    * que sus items dejen de estar bloqueados por ITEM_IN_ANOTHER_SHIPMENT).
    */
-  private async failAndRelease(paymentIntentId: string, cause: string): Promise<void> {
+  private async failAndRelease(paymentIntentId: string, failure: FailureInfo): Promise<void> {
     const order = await this.prisma.order.findUnique({
       where: { stripePaymentIntentId: paymentIntentId },
       include: { items: true, accessoryLines: { select: { id: true } } },
@@ -837,7 +842,7 @@ export class PaymentsService {
         // el dinero devuelto. `false` ⇒ otro escritor ganó: ⛔ no se libera nada.
         // v1.84 LIVE-4 (C-2 (a) del techlead): el CAS es el helper único `failPendingOrder` — ⛔ no un `updateMany`
         // copiado aquí (candado `test/orders.failed-writer-lock.spec.ts`: lista de permitidos de un elemento).
-        if (!(await failPendingOrder(tx, order.id))) return;
+        if (!(await failPendingOrder(tx, order.id, failure))) return;
         for (const oi of order.items) {
           // v1.68 (§4-R.2 regla 2, candado R-2): SOLO libera lo PROPIO. Tras una sustitución O1→O2, el
           // `payment_intent.canceled` del PI de O1 llega después y NO debe soltar la pieza que O2
@@ -865,7 +870,7 @@ export class PaymentsService {
         where: { id: shipment.id, status: 'solicitado' },
         data: { status: 'cancelado' },
       });
-      this.logger.debug(`Shipment ${shipment.id} cancelado por ${cause}.`);
+      this.logger.debug(`Shipment ${shipment.id} cancelado por ${failure.reason}.`);
     }
   }
 

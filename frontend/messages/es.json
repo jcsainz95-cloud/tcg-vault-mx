@@ -2279,6 +2279,37 @@
       "searchLabel": "Buscar orden",
       "searchPlaceholder": "Folio o comprador…",
       "empty": "No hay órdenes con estos filtros.",
+      "failure": {
+        "label": "Motivo",
+        "reason": {
+          "expired": "No terminó de pagar",
+          "bank_declined": "El banco rechazó el pago",
+          "canceled": "Pago cancelado",
+          "superseded": "Volvió a empezar el pago",
+          "internal_error": "Error interno",
+          "other": "Otro motivo",
+          "none": "Sin motivo registrado"
+        },
+        "hint": {
+          "expired": "venció la reserva de 60 min",
+          "superseded": "otro pedido lo reemplazó",
+          "internal_error": "se liberó la reserva"
+        },
+        "bankWith": "El banco rechazó el pago: {detail}",
+        "detail": {
+          "insufficient_funds": "fondos insuficientes",
+          "card_declined": "tarjeta rechazada por el banco",
+          "expired_card": "tarjeta vencida",
+          "bad_card_data": "datos de tarjeta incorrectos",
+          "three_ds": "falló la verificación 3D Secure",
+          "processing_error": "error de procesamiento del banco"
+        },
+        "technical": "Código técnico: {code}",
+        "recoverySent": "Correo de recuperación enviado el {date}",
+        "recoveryNotSent": "Correo de recuperación: no enviado",
+        "filterLabel": "Motivo",
+        "filterAll": "Todos"
+      },
       "modeFilter": {
         "label": "Tipo de pedido",
         "all": "Todos",
@@ -6331,6 +6362,15 @@
         "checkFields": "Revisa los campos marcados. No se guardó nada.",
         "invalid": "Ese valor no es válido para este dial."
       },
+        "orderRecovery": {
+          "title": "Pedidos",
+          "switchLabel": "Enviar correo de recuperación a quien no terminó de pagar",
+          "switchHelp": "Un solo aviso por pedido, 30 minutos después, solo si no volvió a comprar.",
+          "stateOn": "Ahora: encendido",
+          "stateOff": "Ahora: apagado",
+          "turnOn": "Encender",
+          "turnOff": "Apagar"
+        },
       "shipV3": {
         "title": "Envío por código postal",
         "switchLabel": "Envío calculado por código postal (FedEx Overnight + MX$20)",
@@ -10428,6 +10468,25 @@
       "darkness": "Oscura",
       "metal": "Metálica"
     }
+  },
+  "orderRetry": {
+    "loading": "Preparando tu carrito…",
+    "restoredTitle": "Tu carrito está listo",
+    "restoredBody": "Dejamos en tu carrito lo que sigue disponible. Los precios son los vigentes al pagar.",
+    "partialTitle": "Algunas cartas ya no están disponibles",
+    "partialBody": "Dejamos en tu carrito las que sí quedan. Las demás se agotaron mientras tanto.",
+    "soldOut": "Agotado",
+    "available": "Disponible",
+    "qtyLine": "{name} × {qty}",
+    "continue": "Continuar al pago",
+    "noneTitle": "Esas cartas ya no están disponibles",
+    "noneBody": "Se agotaron mientras tanto. Puedes ver lo que tenemos ahora en el catálogo.",
+    "invalidTitle": "Este enlace ya no funciona",
+    "invalidBody": "Puede que haya vencido. Entra a la tienda y arma tu carrito de nuevo.",
+    "error": "No pudimos preparar tu carrito. Intenta de nuevo en un momento.",
+    "retry": "Reintentar",
+    "storeLink": "Ir a la tienda",
+    "catalogLink": "Ver el catálogo"
   },
   "wishlist": {
     "eyebrow": "LISTA DE DESEOS",
