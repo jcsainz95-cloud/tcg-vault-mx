@@ -355,24 +355,6 @@
     "filterType": "Tipo",
     "emptyTitle": "Ninguna carta coincide",
     "emptyBody": "Prueba con otros filtros o limpia la búsqueda.",
-    "assist": {
-      "checking": "Buscando algo parecido…",
-      "didYouMean": "No encontramos «{typed}». ¿Quisiste decir <b>{name}</b>? Mostramos sus resultados.",
-      "exact": "Buscar justo lo que escribí",
-      "altLead": "No encontramos esa carta. ¿Quisiste decir…?",
-      "noneTitle": "Todavía no encontramos esa carta",
-      "noneBody": "Revisa que el nombre esté completo y bien escrito (por ejemplo «Charizard ex»), o explora el catálogo por set. Anotamos tu búsqueda para saber qué cartas buscar.",
-      "outTitle": "Por ahora no tenemos <b>{name}</b> a la venta",
-      "outBody": "Estas cartas existen, pero hoy no hay piezas disponibles. Si quieres, te avisamos por correo cuando llegue una.",
-      "unavailable": "No disponible por ahora",
-      "notify": "Avísame cuando llegue",
-      "notifyAria": "Avísame cuando llegue: {label}",
-      "saved": "Listo, te avisaremos",
-      "duplicate": "Ya te avisaremos",
-      "limit": "Tu lista de deseos está llena.",
-      "seeList": "Ver mi lista",
-      "error": "No pudimos guardar el aviso. Intenta de nuevo."
-    },
     "pageOutOfRange": {
       "title": "Esta página ya no tiene cartas",
       "body": "El catálogo tiene menos páginas de las que pide este enlace.",
@@ -10825,5 +10807,23 @@
     "rateLimited": "Ya pediste varios enlaces. Espera un rato y vuelve a intentarlo.",
     "blocked": "Esta cuenta está bloqueada. Escríbenos y te ayudamos.",
     "genericError": "No se pudo completar. Inténtalo de nuevo."
+  },
+  "catalogAssist": {
+    "checking": "Buscando algo parecido…",
+    "didYouMean": "No encontramos «{typed}». ¿Quisiste decir <b>{name}</b>? Mostramos sus resultados.",
+    "exact": "Buscar justo lo que escribí",
+    "altLead": "No encontramos esa carta. ¿Quisiste decir…?",
+    "noneTitle": "Todavía no encontramos esa carta",
+    "noneBody": "Revisa que el nombre esté completo y bien escrito (por ejemplo «Charizard ex»), o explora el catálogo por set. Anotamos tu búsqueda para saber qué cartas buscar.",
+    "outTitle": "Por ahora no tenemos <b>{name}</b> a la venta",
+    "outBody": "Estas cartas existen, pero hoy no hay piezas disponibles. Si quieres, te avisamos por correo cuando llegue una.",
+    "unavailable": "No disponible por ahora",
+    "notify": "Avísame cuando llegue",
+    "notifyAria": "Avísame cuando llegue: {label}",
+    "saved": "Listo, te avisaremos",
+    "duplicate": "Ya te avisaremos",
+    "limit": "Tu lista de deseos está llena.",
+    "seeList": "Ver mi lista",
+    "error": "No pudimos guardar el aviso. Intenta de nuevo."
   }
 }

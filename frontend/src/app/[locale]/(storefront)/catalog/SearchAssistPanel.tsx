@@ -71,7 +71,7 @@ export function SearchAssistPanel({
   onExact: () => void;
   children?: React.ReactNode;
 }) {
-  const t = useTranslations('catalog.assist');
+  const t = useTranslations('catalogAssist');
 
   if (assist?.state === 'did_you_mean' && assist.suggestion) {
     return (
@@ -149,7 +149,7 @@ export function SearchAssistPanel({
 
 /** Una carta que existe en el catálogo pero no vendemos hoy. ⛔ Sin precio, sin disponibilidad, sin carrito. */
 function NotForSaleTile({ card, typed }: { card: NotForSaleCardDTO; typed: string }) {
-  const t = useTranslations('catalog.assist');
+  const t = useTranslations('catalogAssist');
   const router = useRouter();
   const { user, ready } = useSession();
   const finish = firstCanonicalFinish(card.finishes);

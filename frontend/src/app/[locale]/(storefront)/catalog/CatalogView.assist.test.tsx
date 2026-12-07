@@ -30,7 +30,7 @@ vi.mock('@/i18n/navigation', () => ({
 vi.mock('next/navigation', () => ({ useSearchParams: () => urlParams.current }));
 
 const customer: UserDTO = { id: 'u-1', email: 'a@b.mx', name: 'Ana', role: 'customer', locale: 'es', authProvider: 'local', emailVerified: true };
-const A = es.catalog.assist;
+const A = es.catalogAssist;
 const empty = { data: [], total: 0, page: 1, pageSize: 20 } as unknown as Awaited<ReturnType<typeof api.getCatalog>>;
 
 const bulba: assistApi.SearchAssistResponse = {
@@ -82,6 +82,13 @@ describe('CatalogView · search-assist', () => {
     expect(screen.queryByTestId('assist-did-you-mean')).toBeNull();
     expect(screen.getByText(es.common.cardSearch.lead)).toBeInTheDocument();
     expect(assistSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('did_you_mean con lista corregida vacía ⇒ estado none (sin «Mostramos sus resultados»)', async () => {
+    assistSpy.mockResolvedValue({ state: 'did_you_mean', suggestion: { name: 'Nada', inStockCount: 1, catalogCount: 1 }, alternatives: [], notForSale: [] });
+    go('nadax');
+    expect(await screen.findByText(A.noneTitle)).toBeInTheDocument();
+    expect(screen.queryByTestId('assist-did-you-mean')).toBeNull();
   });
 
   it('empate: chips (≤ 3) para elegir, sin resultados, search-miss con lo escrito', async () => {
@@ -181,11 +188,12 @@ describe('CatalogView · search-assist', () => {
     assistSpy.mockResolvedValue({ state: 'did_you_mean', suggestion: { name: 'Gengar', inStockCount: 1, catalogCount: 1 }, alternatives: [], notForSale: [] });
     go('%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E');
     const box = await screen.findByTestId('assist-did-you-mean');
-    expect(box.querySelector('img')).toBeNull();
-    expect(box).toHaveTextContent('<img src=x onerror=alert(1)>');
+    const notice = box.querySelector('[role="status"]')!;
+    expect(notice.querySelector('img')).toBeNull();
+    expect(notice).toHaveTextContent('<img src=x onerror=alert(1)>');
   });
 
   it('ES/EN con las mismas claves de assist', () => {
-    expect(Object.keys(en.catalog.assist).sort()).toEqual(Object.keys(es.catalog.assist).sort());
+    expect(Object.keys(en.catalogAssist).sort()).toEqual(Object.keys(es.catalogAssist).sort());
   });
 });

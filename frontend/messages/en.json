@@ -355,24 +355,6 @@
     "filterType": "Type",
     "emptyTitle": "No card matches",
     "emptyBody": "Try other filters or clear the search.",
-    "assist": {
-      "checking": "Looking for something similar…",
-      "didYouMean": "We couldn't find “{typed}”. Did you mean <b>{name}</b>? Showing its results.",
-      "exact": "Search exactly what I typed",
-      "altLead": "We couldn't find that card. Did you mean…?",
-      "noneTitle": "We can't find that card yet",
-      "noneBody": "Check that the name is complete and spelled correctly (for example “Charizard ex”), or browse the catalog by set. We note your search to know which cards to look for.",
-      "outTitle": "We don't have <b>{name}</b> for sale right now",
-      "outBody": "These cards exist, but no pieces are available today. If you like, we'll email you when one arrives.",
-      "unavailable": "Not available right now",
-      "notify": "Notify me when it arrives",
-      "notifyAria": "Notify me when it arrives: {label}",
-      "saved": "Done, we'll let you know",
-      "duplicate": "We'll already let you know",
-      "limit": "Your wishlist is full.",
-      "seeList": "See my list",
-      "error": "We couldn't save the alert. Try again."
-    },
     "pageOutOfRange": {
       "title": "This page has no cards",
       "body": "The catalog has fewer pages than this link asks for.",
@@ -10825,5 +10807,23 @@
     "rateLimited": "You've requested several links. Wait a while and try again.",
     "blocked": "This account is blocked. Contact us and we'll help.",
     "genericError": "Couldn't save. Try again."
+  },
+  "catalogAssist": {
+    "checking": "Looking for something similar…",
+    "didYouMean": "We couldn't find “{typed}”. Did you mean <b>{name}</b>? Showing its results.",
+    "exact": "Search exactly what I typed",
+    "altLead": "We couldn't find that card. Did you mean…?",
+    "noneTitle": "We can't find that card yet",
+    "noneBody": "Check that the name is complete and spelled correctly (for example “Charizard ex”), or browse the catalog by set. We note your search to know which cards to look for.",
+    "outTitle": "We don't have <b>{name}</b> for sale right now",
+    "outBody": "These cards exist, but no pieces are available today. If you like, we'll email you when one arrives.",
+    "unavailable": "Not available right now",
+    "notify": "Notify me when it arrives",
+    "notifyAria": "Notify me when it arrives: {label}",
+    "saved": "Done, we'll let you know",
+    "duplicate": "We'll already let you know",
+    "limit": "Your wishlist is full.",
+    "seeList": "See my list",
+    "error": "We couldn't save the alert. Try again."
   }
 }
