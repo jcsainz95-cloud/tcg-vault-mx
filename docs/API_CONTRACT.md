@@ -135,7 +135,7 @@
 - GET `/admin/catalog/tcgcsv-groups` · super_admin — grupos de `TCGCSV_IMPORTABLE_GROUPS`: `[{groupId,name,publishedOn,imported,productCount,cardCount}]`, `publishedOn` desc
 - POST `/admin/catalog/import-tcgcsv-set` · solo `super_admin` — `{groupId:int}` ⇒ `{setId,created,updated,stamped,noPrice,skipped:[{productId,name,reason}]}`; 400, 404 `TCGCSV_GROUP_UNKNOWN`, 409 `TCGCSV_GROUP_COVERED`/`TCGCSV_IMPORT_IN_PROGRESS`, 502 `UPSTREAM_ERROR`, 503 `POKEMONTCG_UNAVAILABLE`/`TCGCSV_IMPORT_FAILED` (rollback total); idempotente; auditoría `catalog.tcgcsv_import`; `reason`: DECISIONES §AUTO-ENLACE
 - GET `/catalog/featured` · público
-- GET `/catalog/cards` · cuenta
+- GET `/catalog/cards` · cuenta · `/catalog/search-assist` ⇒ `API_CONTRACT_BUSCADOR.md`
 - GET `/catalog/facets` · cuenta
 - GET `/catalog/sitemap` · `/catalog/merchant-feed` (DTO: spec `GOOGLE_SHOPPING_E_INDEXACION` §B) · público
 - GET `/catalog/sealed` · cuenta
