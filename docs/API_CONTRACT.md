@@ -105,7 +105,7 @@
 - POST `/buylist/requests/:id/offer-response` · cuenta
 - POST `/buylist/requests/:id/declare-shipped` · cuenta
 
-### card-show (eventos con cobro ⇒ `API_CONTRACT_CARDSHOW_EVENTOS.md`)
+### card-show (módulo completo ⇒ `API_CONTRACT_CARDSHOW_EVENTOS.md` §3 + `…_CRITERIOS.md`)
 - GET `/admin/card-show/{leads,players}` · admin
 - POST `/admin/card-show/leads/:id/release` · admin
 - POST `/admin/card-show/reopen-sending` · admin
