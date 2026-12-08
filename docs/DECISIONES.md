@@ -196,6 +196,12 @@ DECIDIDO: arranca en `shadow`; SKU liberado queda `released` pegajoso (nunca se 
 - **Confirmado por el orquestador (2026-12-06):** interruptor default ON y 7 días entre correos al mismo buzón.
 - **Interruptor default ON:** correo transaccional, 1 por pedido, tope diario y apagable; un default OFF exigiría que el dueño lo encienda (regla AUTO).
 
+## §BUSCADOR · Búsqueda que corrige y sugiere (2026-12-07; HECHOS 2026-12-07 opción B; contrato `API_CONTRACT_BUSCADOR.md`; módulos `catalog`/`demand` ⇒ gates qa + seguridad-lead)
+- **`pg_trgm` + `unaccent` en Postgres, no índice en memoria:** escala con el catálogo, una sola fuente (`Card.name`) y sin RAM por instancia; costo: migración con extensiones (degrada a «sin sugerencia» si no hay permiso).
+- **Subcadena primero; difuso solo con 0 resultados** y por un endpoint aparte (`search-assist`), para no tocar `/catalog/cards` ni el censo C-EQ-1. Nunca se corrige en silencio ni con duda.
+- **Invitado ⇒ login para «Avísame»** (la lista de deseos es de cuenta; no se guardan correos sueltos). Sin tabla de alias ES/EN a mano (regla AUTO).
+- **Demanda:** lo ya a la venta sale de los huecos y va a `covered` («Ya tienes N a la venta»); un término que resuelve a un Pokémon deja de ser «término sin carta».
+
 ## §PERSONA · «Entregado en persona» (2026-11-18; HECHOS 2026-11-18 «Dale A»; módulos `shipments`/`inventory` ⇒ gates qa + seguridad-lead)
 
 **Problema:** `TRANSITIONS` (`shipments.service.ts:1725`) obliga picking→guia→enviado→entregado; lo que el cliente recoge queda atorado tras «preparado».

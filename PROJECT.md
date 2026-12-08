@@ -1,14 +1,11 @@
 # PROJECT.md — TCG HUNT (marketplace Pokémon TCG con bóveda, México)
 
-> **Estado vigente, no bitácora.** Versión anterior congelada en `docs/archive/PROJECT.md`. Las **decisiones literales
-> del dueño** viven en `HECHOS.md` (no se re-preguntan; si discrepan, **manda HECHOS**); historia en `docs/DECISIONES.md`.
-> Marca: **TCG HUNT** (`common.brand.name`; `tcghunt.mx`). Razón social (`common.footer.legalEntity`) pendiente.
+> **Estado vigente, no bitácora** (anterior: `docs/archive/PROJECT.md`). **Decisiones literales del dueño:** `HECHOS.md`
+> (no se re-preguntan; **manda HECHOS**); historia: `docs/DECISIONES.md`. Marca **TCG HUNT** (`tcghunt.mx`); razón social pendiente.
 
 ## 1. Idea y problema
-TCG HUNT vende **cartas individuales y producto sellado de Pokémon** en México con **precio derivado del mercado** y
-una **bóveda de custodia**: guardamos físicamente lo comprado (autenticado, condición garantizada) y lo enviamos solo
-cuando el cliente lo pide, en un solo paquete. También **compramos cartas** a usuarios (buylist).
-Resuelve: precios opacos, envíos repetidos, dudas de autenticidad/condición y no poder ver el valor de la colección.
+Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **bóveda de custodia** (se envía solo
+cuando el cliente lo pide); también **compramos cartas** (buylist). Texto largo: `docs/archive/PROJECT_HISTORICO.md`.
 
 ## 2. Roles
 | Rol | Puede | No puede |
@@ -74,7 +71,7 @@ Resuelve: precios opacos, envíos repetidos, dudas de autenticidad/condición y 
 **§D9 · comisión DENTRO del precio (HECHOS 2026-11-09; `docs/specs/D9_COMISION.md`):** el precio exhibido ya incluye la comisión (≈4.4 %), sin decir «comisión»; Stripe es solo gasto; precio final del dueño no se toca.
 **§WSH (HECHOS 2026-11-08):** lista de deseos siempre activa. **§PROV (HECHOS 2026-11-12; `docs/DECISIONES.md`; `API_CONTRACT_PROVEEDORES.md`; gates qa + seg.):** mayoreo con tiendas aliadas (mín. 1 case); rol `supplier` aislado; **tope duro 100 % del mercado**; automatismos APAGADOS al arrancar. **§MARKETPLACE-PROV (HECHOS 2026-11-22; `API_CONTRACT_MARKETPLACE.md`):** por invitación, ≥15 proveedores, margen neto ≥3 %.
 
-**§PISO-COSTO (HECHOS 2026-11-28; `API_CONTRACT_PISO_COSTO.md` + anexo `_CRITERIOS`, PC-1..38, `GET /count`, interruptor en Configuración; gates qa + seg.):** SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo (A); el dueño puede liberarlo con un precio MÍNIMO hasta que el mercado se recupere (B). Nace en `shadow`; `on` tras medir. **Card Show (2026-12-05):** el mostrador registra sin día, cupo ni Player ID (solo interés de juego) y cierra con resumen; el QR público solo abre con «Modo Card Show».
+**§PISO-COSTO (HECHOS 2026-11-28; `API_CONTRACT_PISO_COSTO.md` + anexo `_CRITERIOS`, PC-1..38, `GET /count`, interruptor en Configuración; gates qa + seg.):** SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo (A); el dueño puede liberarlo con un precio MÍNIMO hasta que el mercado se recupere (B). Nace en `shadow`; `on` tras medir.
 ## 4. Fuera de alcance hoy
 Envío internacional · japonés (después) · fotos propias de cartas · pentest externo (riesgo aceptado por el dueño) · Meta Ads / bots en redes · disputas dentro de la tienda.
 
@@ -84,7 +81,6 @@ Publica **solo la rama `production`** (Vercel + Railway despliegan al recibir pu
 Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md`.
 
 ## 6. Criterios de aceptación vigentes (resumen por área)
-Lista completa: `docs/archive/PROJECT.md`.
 1. **Tienda**: catálogo con filtros, ficha con precio con IVA dentro, sellado y accesorios.
 2. **Checkout**: invitado y con cuenta; destino bóveda/domicilio; desglose; Stripe real; correo.
 3. **Bóveda/portafolio**: cartas en custodia, pestaña Sellado, valuación y gráfica.
@@ -98,6 +94,8 @@ Lista completa: `docs/archive/PROJECT.md`.
 11. **§AUTO-ENLACE** (HECHOS 2026-11-27; `API_CONTRACT_AUTOENLACE.md`; gates qa + seg.): cada día el sistema liga y precia solo una tanda de cartas sin precio (primero las a la venta); lo irresoluble sale en UNA lista de excepciones; liga solo por nombre IGUAL.
 12. **§SEO-AGOTADA** (HECHOS 2026-12-02; 951/MKT-3 (a)): agotada ⇒ indexable, «Agotado» visible, `Product` sin `offers`; sin `price` ⇒ sin `Offer`.
 13. **§PEDIDOS-FALLIDOS** (HECHOS 2026-12-06 B; `API_CONTRACT_PEDIDOS_FALLIDOS.md`, PF-1..14; gates qa + seg.): el pedido fallido guarda y muestra su motivo; vencido o rechazado ⇒ UN correo automático «reintenta» (sin precios; interruptor, default ON).
+14. **§BUSCADOR** (HECHOS 2026-12-07; `API_CONTRACT_BUSCADOR.md`, BUS-1..31; gates qa + seg.): error de dedo ⇒ «¿Quisiste decir [nombre exacto]?» con sus resultados; sin stock ⇒ sus cartas sin precio ni «disponible» + «Avísame»; Demanda sin stock no lista lo ya a la venta.
+15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07; `API_CONTRACT_CARDSHOW_EVENTOS.md`, CSE-1..45; gates qa + seg.): evento, entradas y torneos con precio se definen en el panel; todo se paga, sin registro gratis ni «Estado»; devolución solo si se cancela (total, automática); cada asistente recibe su boleto.
 
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con los flujos críticos (compra, bóveda, retiro, buylist, reembolso) recorridos de punta a punta en producción.

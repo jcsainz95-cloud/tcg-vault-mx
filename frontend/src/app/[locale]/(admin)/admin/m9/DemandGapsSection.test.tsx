@@ -92,4 +92,39 @@ describe('DemandGapsSection (§DEMANDA F1)', () => {
       Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' ? flat(v as object, `${p}${k}.`) : [`${p}${k}`]));
     expect(flat(en.admin.m9.demand).sort()).toEqual(flat(es.admin.m9.demand).sort());
   });
+
+  it('§BUSCADOR: «covered» va aparte (no es fila ni hueco) y la fila pokemon no dice «término sin carta»', async () => {
+    const pokemon: demand.DemandGapRowDTO = {
+      key: 'pokemon:bulbasaur', kind: 'pokemon', cardId: null, term: null, cardName: 'Bulbasaur', setName: null, finish: null,
+      imageSmallUrl: null, signals: [], score: 3, marketCents: null, buylistTodayCents: null, lowSignal: false,
+      matchedName: 'Bulbasaur', catalogCount: 4, inStockCount: 0, searchPeople: 3, searchDays: 2,
+    };
+    vi.spyOn(demand, 'getDemandGaps').mockResolvedValue(
+      resp({ rows: [pokemon], totalRows: 1, covered: [{ term: 'gengarr', matchedName: 'Gengar', inStockCount: 3 }] }),
+    );
+    renderWithProviders(<DemandGapsSection />);
+    const covered = await screen.findByTestId('demand-covered');
+    expect(covered).toHaveTextContent('Gengar');
+    expect(covered).toHaveTextContent('ya tienes 3 a la venta');
+    expect(covered).toHaveTextContent('gengarr');
+    // Fuera de la tabla de huecos.
+    expect(screen.getByRole('table')).not.toHaveTextContent('Gengar');
+    const row = screen.getByTestId('demand-pokemon-row');
+    expect(row).toHaveTextContent('Bulbasaur');
+    expect(row).toHaveTextContent(T.pokemonBadge);
+    expect(row).not.toHaveTextContent(T.termBadge);
+    expect(row).toHaveTextContent('3 personas');
+    expect(row.querySelectorAll('button,a')).toHaveLength(0);
+  });
+
+  it('§BUSCADOR: sin `covered` no hay sección; ES/EN con las mismas claves nuevas', async () => {
+    vi.spyOn(demand, 'getDemandGaps').mockResolvedValue(resp());
+    renderWithProviders(<DemandGapsSection />);
+    await screen.findByText('Charizard ex');
+    expect(screen.queryByTestId('demand-covered')).toBeNull();
+    for (const k of ['pokemonBadge', 'pokemonHint', 'coveredTitle', 'coveredHint', 'coveredItem', 'coveredFrom'] as const) {
+      expect(en.admin.m9.demand[k]).toBeTruthy();
+      expect(es.admin.m9.demand[k]).toBeTruthy();
+    }
+  });
 });

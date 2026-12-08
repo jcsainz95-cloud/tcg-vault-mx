@@ -3646,12 +3646,14 @@ model SearchDemandSeen {
 }
 
 // §DEMANDA (m112) — texto → carta persistido por el job `demand-match` (solo términos que ya pasaron el filtro PII y el umbral).
-// `status`: 'matched' | 'ambiguous' | 'none'. Sin FK (un `cardId` borrado del catálogo solo deja una fila huérfana que se ignora).
+// `status`: 'matched' | 'ambiguous' | 'none' | 'pokemon' (§BUSCADOR). Sin FK (un `cardId` borrado del catálogo solo deja una fila huérfana que se ignora).
 model DemandTermMatch {
   termNormalized String   @id
   cardId         String?
   status         String
   matchedAt      DateTime
+  // §BUSCADOR (BUS-17): nombre EXACTO del catálogo al que resuelve el término (status 'pokemon'); NULL en los demás. Sin backfill.
+  matchedName    String?
 }
 
 // MKT-V2 (m99, §3) — idempotencia del correo semanal del lunes POR DESTINATARIO: `recipientKey` = 16 hex de SHA-256(correo en

@@ -21,7 +21,8 @@ export interface DemandSignalDTO {
 /** Lista blanca (contrato §1): ningún otro campo, sin datos personales. */
 export interface DemandGapRowDTO {
   key: string;
-  kind: 'card' | 'term';
+  /** §BUSCADOR §4: `pokemon` = el término resolvió a un nombre del catálogo (sin una carta única). */
+  kind: 'card' | 'term' | 'pokemon';
   cardId: string | null;
   term: string | null;
   cardName: string;
@@ -34,6 +35,19 @@ export interface DemandGapRowDTO {
   buylistTodayCents: number | null;
   /** §DEMANDA-UMBRAL: pocas personas y sin wishlist. El servidor ya ordena (suficientes primero). */
   lowSignal: boolean;
+  /** Solo `kind:'pokemon'` (§BUSCADOR §4, lista blanca). */
+  matchedName?: string;
+  catalogCount?: number;
+  inStockCount?: number;
+  searchPeople?: number;
+  searchDays?: number;
+}
+
+/** §BUSCADOR §4: término con ≥ 1 pieza a la venta hoy. Fuera de huecos, de ranking y del CSV. */
+export interface DemandCoveredDTO {
+  term: string;
+  matchedName: string;
+  inStockCount: number;
 }
 
 export interface DemandGapsResponse {
@@ -42,6 +56,8 @@ export interface DemandGapsResponse {
   totalRows: number;
   sources: { wishlist: 'ok' | 'error'; search: 'ok' | 'off' | 'error'; matchedAt: string | null };
   rows: DemandGapRowDTO[];
+  /** Aditivo (§BUSCADOR §4); ausente ⇒ vacío. */
+  covered?: DemandCoveredDTO[];
 }
 
 export interface DemandGapsParams {
@@ -58,6 +74,7 @@ function mockResponse(): DemandGapsResponse {
     generatedAt: now.toISOString(),
     windowDays: 30,
     totalRows: 3,
+    covered: [{ term: 'gengarr', matchedName: 'Gengar', inStockCount: 3 }],
     sources: { wishlist: 'ok', search: 'ok', matchedAt: now.toISOString() },
     rows: [
       {

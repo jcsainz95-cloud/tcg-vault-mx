@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { DownloadCloud } from 'lucide-react';
-import { DEMAND_SORTS, exportDemandGapsCsv, getDemandGaps, type DemandGapRowDTO, type DemandSort } from '@/lib/api/demand';
+import { DEMAND_SORTS, exportDemandGapsCsv, getDemandGaps, type DemandGapRowDTO, type DemandGapsResponse, type DemandSort } from '@/lib/api/demand';
 import { ApiClientError } from '@/lib/api-client';
 import { formatMoneyCents } from '@/lib/format';
 import type { AppLocale } from '@/i18n/routing';
@@ -123,6 +123,7 @@ export function DemandGapsSection() {
               {t('truncated', { shown: data.rows.length, total: data.totalRows })}
             </Banner>
           )}
+          {(data.covered?.length ?? 0) > 0 && <CoveredList covered={data.covered!} />}
           {data.rows.length === 0 ? (
             <EmptyState title={t('title')} body={t('empty')} />
           ) : (
@@ -168,10 +169,20 @@ function GapRow({ row, locale }: { row: DemandGapRowDTO; locale: AppLocale }) {
   );
   const money = (c: number | null) => (c == null ? none : formatMoneyCents(c, locale));
   const isTerm = row.kind === 'term';
+  const isPokemon = row.kind === 'pokemon';
+  const name = isPokemon ? (row.matchedName ?? row.cardName) : row.cardName;
+  // Fila Pokémon: la búsqueda puede venir en `signals` o en los campos planos de la lista blanca.
+  const se2 = se ?? (isPokemon && row.searchPeople != null ? { count: row.searchPeople, days: row.searchDays } : undefined);
   return (
-    <tr data-testid={isTerm ? 'demand-term-row' : 'demand-card-row'} className="border-b border-border align-top">
+    <tr data-testid={isTerm ? 'demand-term-row' : isPokemon ? 'demand-pokemon-row' : 'demand-card-row'} className="border-b border-border align-top">
       <th scope="row" className="py-2 pr-3 text-left font-normal text-text">
-        <span lang={isTerm ? undefined : 'en'}>{row.cardName}</span>
+        <span lang={isTerm ? undefined : 'en'}>{name}</span>
+        {isPokemon && (
+          <span className="mt-1 flex flex-col gap-1">
+            <Badge>{t('pokemonBadge')}</Badge>
+            <span className="text-xs text-muted">{t('pokemonHint', { catalog: row.catalogCount ?? 0 })}</span>
+          </span>
+        )}
         {isTerm && (
           <span className="mt-1 flex flex-col gap-1">
             <Badge>{t('termBadge')}</Badge>
@@ -188,10 +199,10 @@ function GapRow({ row, locale }: { row: DemandGapRowDTO; locale: AppLocale }) {
       <td className="py-2 pr-3 text-text">{row.finish ? tFinish(row.finish) : none}</td>
       <td className="tabular py-2 pr-3 text-text">{wl ? t('unitClients', { count: wl.count }) : none}</td>
       <td className="tabular py-2 pr-3 text-text">
-        {se ? (
+        {se2 ? (
           <>
-            {t('unitPeople', { count: se.count })}
-            {se.days != null && <span className="block text-xs text-muted">{t('daysFmt', { days: se.days })}</span>}
+            {t('unitPeople', { count: se2.count })}
+            {se2.days != null && <span className="block text-xs text-muted">{t('daysFmt', { days: se2.days })}</span>}
           </>
         ) : (
           none
@@ -201,5 +212,28 @@ function GapRow({ row, locale }: { row: DemandGapRowDTO; locale: AppLocale }) {
       <td className="tabular py-2 pr-3 text-right text-text">{money(row.marketCents)}</td>
       <td className="tabular py-2 text-right text-text">{money(row.buylistTodayCents)}</td>
     </tr>
+  );
+}
+
+/** §BUSCADOR §4 (A): «Ya tienes N a la venta». Fuera de la tabla de huecos, del ranking y del CSV; solo lectura. */
+function CoveredList({ covered }: { covered: NonNullable<DemandGapsResponse['covered']> }) {
+  const t = useTranslations('admin.m9.demand');
+  return (
+    <section data-testid="demand-covered" aria-labelledby="demand-covered-title" className="border border-border p-4">
+      <h3 id="demand-covered-title" className="text-sm font-semibold text-text">
+        {t('coveredTitle')} ({covered.length})
+      </h3>
+      <p className="mt-1 text-xs text-muted">{t('coveredHint')}</p>
+      <ul className="mt-3 flex flex-col gap-1 text-sm text-text">
+        {covered.map((c) => (
+          <li key={`${c.term}|${c.matchedName}`}>
+            <span lang="en">{c.matchedName}</span>: {t('coveredItem', { count: c.inStockCount })}
+            {c.term.toLowerCase() !== c.matchedName.toLowerCase() && (
+              <span className="text-xs text-muted"> · {t('coveredFrom', { term: c.term })}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
