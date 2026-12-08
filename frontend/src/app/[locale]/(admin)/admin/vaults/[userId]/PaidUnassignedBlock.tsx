@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
-import { CardImage } from '@/components/ui/CardImage';
+import { CardNumberCollection, CardPhotoViewer, type CardIdentity } from '@/components/domain/CardInfoDetail';
 import { cn } from '@/lib/cn';
 import { useFinishLabel } from '@/lib/finish-label';
 import { lineCardFacts, reasonKey, type PaidUnassignedLine } from '@/lib/api/vault-unassigned';
@@ -66,16 +66,28 @@ export function PaidUnassignedBlock({ lines }: { lines: PaidUnassignedLine[] }) 
         render={({ line: l }) => {
           const f = lineCardFacts({ card: l.card, folio: l.folio, imageUrl: l.imageUrl, finish: l.finish });
           // Código legible (ptcgoCode) = `card.setCode` del servidor; null ⇒ sin código (⛔ no usar `setKey`).
-          const code = str((l.card as Record<string, unknown> | null)?.setCode);
+          const c = (l.card ?? {}) as Record<string, unknown>;
+          const identity: CardIdentity = {
+            name: f.name ?? '—',
+            number: f.number,
+            setName: f.setName,
+            setCode: str(c.setCode),
+            setPrintedTotal: typeof c.setPrintedTotal === 'number' ? c.setPrintedTotal : null,
+            imageSmallUrl: f.imageUrl,
+            imageLargeUrl: str(c.imageLargeUrl),
+          };
           return (
             <li key={l.orderItemId} className="flex items-start gap-3 border-l-2 border-l-accent pl-3 text-sm text-text" data-testid={`paid-unassigned-${l.orderItemId}`}>
-              <CardImage src={f.imageUrl} alt="" className="w-12 shrink-0" />
-              <span className="flex min-w-0 flex-col gap-1">
+              <CardPhotoViewer
+                card={identity}
+                thumbClassName="w-[72px] shrink-0 self-start sm:w-16"
+                testId={`paid-unassigned-photo-${l.orderItemId}`}
+              />
+              <div className="flex min-w-0 flex-col gap-1">
                 <span lang="en" className="font-medium">{f.name ?? '—'}</span>
+                <CardNumberCollection card={identity} testIdPrefix={`paid-unassigned-${l.orderItemId}`} />
                 <span className="font-mono text-xs text-muted">
-                  {[f.setName ? (code ? `${f.setName} (${code})` : f.setName) : null, f.number ? `#${f.number}` : null, f.condition, finishLabel(f.finish), f.folio]
-                    .filter(Boolean)
-                    .join(' · ')}
+                  {[f.condition, finishLabel(f.finish), f.folio].filter(Boolean).join(' · ')}
                 </span>
                 <span className="text-xs text-accent">{tr('attention', { reason: tr(`reason.${reasonKey(l.reason)}`) })}</span>
                 <Link
@@ -84,7 +96,7 @@ export function PaidUnassignedBlock({ lines }: { lines: PaidUnassignedLine[] }) 
                 >
                   {t('order', { n: l.orderNumber ?? l.orderId })}
                 </Link>
-              </span>
+              </div>
             </li>
           );
         }}

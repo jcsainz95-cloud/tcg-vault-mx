@@ -148,6 +148,28 @@ describe('MOB-4 · la foto se amplía con un toque', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Charizard' })).not.toBeInTheDocument());
   });
 
+  it('BD-1/2/3/4: la fila muestra número con total y colección con código SIN abrir; el visor usa la foto grande', async () => {
+    serve(shipOrder([item('a', { card: { name: 'Pikachu', setName: '30th Celebration', setCode: 'CEL', setPrintedTotal: 198, number: '25', finish: 'holofoil', conditionLabel: 'NM', imageSmallUrl: 'https://images.pokemontcg.io/cel/25.png', imageLargeUrl: 'https://images.pokemontcg.io/cel/25_hires.png' } })]));
+    renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
+    const c = await card();
+    expect(within(c).getByTestId('prep-number')).toHaveTextContent('25/198');
+    expect(within(c).getByTestId('prep-collection')).toHaveTextContent('30th Celebration (CEL)');
+    expect(within(c).getByTestId('prep-number')).toHaveAttribute('lang', 'en');
+    fireEvent.click(within(c).getByRole('button', { name: 'Ver foto de Pikachu' }));
+    const viewer = await screen.findByRole('dialog', { name: 'Pikachu' });
+    expect(viewer.querySelector('img')?.getAttribute('src')).toMatch(/25_hires/);
+    expect(within(viewer).getByTestId('prep-photo-viewer-number')).toHaveTextContent('25/198');
+  });
+
+  it('BD-2/5: sin los campos nuevos (servidor anterior) no pinta null, undefined ni «/» suelto', async () => {
+    serve(shipOrder([item('a', { card: { name: 'Pikachu', setName: 'Base Set', number: '58', finish: 'holofoil', conditionLabel: 'NM', imageSmallUrl: 'https://images.pokemontcg.io/base1/58.png' } })]));
+    renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
+    const c = await card();
+    expect(within(c).getByTestId('prep-number').textContent).toBe('58');
+    expect(within(c).getByTestId('prep-collection').textContent).toBe('Base Set');
+    expect(c.textContent).not.toMatch(/null|undefined/);
+  });
+
   it('sin `imageSmallUrl`: pozo de papel y SIN disparador', async () => {
     serve(shipOrder([item('a')]));
     renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');

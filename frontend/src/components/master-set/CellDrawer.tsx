@@ -21,6 +21,8 @@ import { formatMoneyCents } from '@/lib/format';
 import { CostCaptureField } from '@/components/admin/CostCaptureField';
 import { acquisitionCostFor } from '@/lib/api/inventory-cost';
 import { Modal } from '@/components/ui/Modal';
+import { CardImage } from '@/components/ui/CardImage';
+import { CardNumberCollection, cardPhotoSrc } from '@/components/domain/CardInfoDetail';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
@@ -65,6 +67,10 @@ interface Props {
    * COMPRA del storefront. El binder NO crea órdenes: el checkout es el flujo normal (§4).
    */
   onBuyMissing?: (inventoryItemId: string) => void;
+  /** §BOVEDA-DETALLE: colección del binder abierto (la celda no la trae). Opcionales: sin ellos solo se muestra el número. */
+  setName?: string | null;
+  setCode?: string | null;
+  setPrintedTotal?: number | null;
 }
 
 /**
@@ -82,6 +88,9 @@ export function CellDrawer({
   onPublished,
   onAdjusted,
   onBuyMissing,
+  setName,
+  setCode,
+  setPrintedTotal,
 }: Props) {
   return (
     <Modal
@@ -93,6 +102,18 @@ export function CellDrawer({
       footer={mode === 'platform' && batch ? <BatchFooter batch={batch} /> : undefined}
     >
       <div className="flex flex-col gap-6">
+        {/* §BOVEDA-DETALLE: qué carta es (número con total + colección con código) y su foto grande, en las tres vistas del binder. */}
+        <section className="flex flex-col items-start gap-3 sm:flex-row" data-testid="cell-detail">
+          <CardImage
+            src={cardPhotoSrc(cell.imageLargeUrl, cell.imageSmallUrl)}
+            alt={cell.name}
+            className="w-full max-w-[220px] shrink-0"
+          />
+          <CardNumberCollection
+            card={{ name: cell.name, number: cell.number, setName, setCode, setPrintedTotal }}
+            testIdPrefix="cell"
+          />
+        </section>
         <VariantSlots cell={cell} mode={mode} onBuyMissing={onBuyMissing} />
         {mode === 'platform' && <CostByVariant variants={displayedVariants(cell)} />}
         {mode === 'platform' && (

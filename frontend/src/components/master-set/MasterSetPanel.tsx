@@ -343,6 +343,9 @@ export function MasterSetPanel({
           onPublished={invalidateAggregates}
           onAdjusted={invalidateAggregates}
           onBuyMissing={onBuyMissing}
+          setName={selectedSet?.name ?? null}
+          setCode={selectedSet?.ptcgoCode ?? null}
+          setPrintedTotal={selectedSet?.printedTotal ?? null}
         />
       )}
     </div>
