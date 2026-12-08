@@ -45,6 +45,15 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 Vigentes (resumen): CS-R2 MEDIA aceptada (backend, caduca 2026-12-31, cierre: contador en memoria o fail-closed en POST); CS-R1t, CS-R3, CS-R4, CM-S5 (2026-12-31); CM-S1, CM-S2 (no enviar correo a `utmSource=mostrador` sin supresión/doble opt-in), CM-S3, CM-S4 (revocar el enlace al terminar el evento), M8-3r, SC-5b (2027-03-01) (2027-01-31); R-1 (2027-01-15), IR-2; SC-3, OS-5, FS-1, PB-2/3/4, SC-4 (`buylist.service.ts` 11 515 líneas), SC-5, PC-1, PC-2, AE-14, AE-15, AE-8b, `MasterSetBinder.tsx` 1 438 líneas.
 NO MEDIDO: Railway (versión, rol, tamaño de tablas, borde/IP), 503 real con Redis caído, `PRIVACY_POLICY_VERSION` de producción y texto del aviso de privacidad vigente en dic-2026, carga con decenas de miles de contactos, navegador (XSS en UI solo por lectura de código).
 
+## Seguridad — GATE §BOVEDA-DETALLE `4987b934..35b7a212` (seguridad-lead, 2026-12-08): APROBADO (0 crít/alt/media; 2 BAJAS)
+- Medido: jest `boveda-detalle` + `catalog.group-dto-shape` 24/24. Diff leído completo (backend 5 ficheros, CardInfoDetail, CellDrawer, VaultView, prep-shared). Los `where`/auth de holdings, inventario físico, master set y preparación NO cambian: solo se añadieron claves a `select`/DTO (sin IDOR nuevo; mismo alcance por usuario).
+- Fuga: solo `imageLargeUrl` (URL pública del CDN), `setCode` (ptcgoCode público), `setPrintedTotal`. Cero precios, costos, ubicaciones ni datos de otros clientes/staff. `CardDTO` público gana solo `setPrintedTotal` (dato público de set). Sellados: null (`vault.service.ts:167`, `preparation-view.ts:238`).
+- URL inyectable: `imageLargeUrl` solo entra por `sanitizePtcgImage` con allowlist de hosts (`catalog-sync.service.ts:1905`); el front la pinta únicamente con `CardImage` (`CardInfoDetail.tsx:129,142`, sin href/dangerouslySetInnerHTML); `images.remotePatterns` cerrado a 2 CDN. Fuera de allowlist cae a `<img>` cruda, pero el dato ya viene saneado. CSP de imagen: NO hay `img-src` (solo `frame-ancestors`), igual que antes.
+- N+1: sin consultas nuevas; `printedTotal`/`imageLargeUrl` van en selects existentes.
+- BD-S1 BAJA (backend; caduca 2027-01-31): `printedTotal` se valida distinto en `catalog.service.ts:300` (sin `isInteger`) y `preparation-view.ts printedTotalOf`; unificar en un helper. Cierre: un solo helper + prueba.
+- BD-S2 BAJA (backend; caduca 2027-01-31): sangría rota en `master-set.service.ts:1175` (lint/format). Cierre: `prettier --check`.
+- NO MEDIDO: navegador (visor/foco), `npm audit` (sin dependencias nuevas en el diff), e2e con BD (no corrí `boveda-detalle.e2e-spec`).
+
 ## QA (qa) — 2026-12-08 · RE-GATE Card Show E1 (front 259a657d, devops 9aeeed83, back 16b78aa1) · APROBADO (texto de qa, transcrito por el orquestador)
 - Frontend es/en a 1280 y 400 px: sin «MX$NaN»; «Pendientes» en texto; `?eventId=…&followUp=due` sin errores; fichas de dic-2026 legibles sin filtrar nombre de menor; patrocinios sin recorte; sin scroll horizontal.
 - `.env.example` censo rc=0; doc-size y format-mix verdes.
