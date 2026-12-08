@@ -17,6 +17,10 @@ import { CardShowMailService, DnsMxResolver, MX_RESOLVER } from './card-show-mai
 import { CardShowWebhookService } from './card-show-webhook.service';
 import { cardShowCounterStoreProvider } from './card-show-counter.store';
 import { CardShowTournamentCountService } from './card-show-tournament-count.service';
+import { CardShowEventosController } from './eventos/card-show-eventos.controller';
+import { CardShowEventsService } from './eventos/card-show-events.service';
+import { CardShowContactsService } from './eventos/card-show-contacts.service';
+import { CardShowContactsSyncService } from './eventos/card-show-contacts-sync.service';
 
 /**
  * card-show.module.ts — v1.93⟨cardshow⟩ (API_CONTRACT §CARDSHOW). Landing del Card Show: captura
@@ -25,7 +29,7 @@ import { CardShowTournamentCountService } from './card-show-tournament-count.ser
  */
 @Module({
   imports: [PrismaModule, CryptoModule, AuditModule],
-  controllers: [CardShowController, CardShowAdminController, CardShowMostradorController, CardShowRegistroController],
+  controllers: [CardShowController, CardShowAdminController, CardShowMostradorController, CardShowRegistroController, CardShowEventosController],
   providers: [
     CardShowService,
     CardShowMostradorService,
@@ -37,8 +41,12 @@ import { CardShowTournamentCountService } from './card-show-tournament-count.ser
     CardShowMailService,
     CardShowWebhookService,
     CardShowTournamentCountService,
+    CardShowEventsService,
+    CardShowContactsService,
+    CardShowContactsSyncService,
     cardShowCounterStoreProvider,
     { provide: MX_RESOLVER, useClass: DnsMxResolver },
   ],
+  exports: [CardShowContactsSyncService], // §CARDSHOW-EVENTOS: el scheduler programa `card-show-contacts-sync`
 })
 export class CardShowModule {}

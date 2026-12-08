@@ -154,7 +154,7 @@ import { ACCESSORY_BOOLEAN_FILTER_VALUES } from '../../src/modules/accessories/a
 import { DEMAND_DIRS, DEMAND_LIMIT_VALUES, DEMAND_SORTS } from '../../src/modules/demand/demand.constants';
 import { WISHLIST_DEMAND_DIRS, WISHLIST_DEMAND_SORTS } from '../../src/modules/wishlist/wishlist-demand.service';
 // ⭐ C-EQ-1 v1.93⟨cardshow⟩ (§CARDSHOW.15) — dominios R de los estados del panel (enum MENOS `pending`).
-import { CARD_SHOW_LEAD_STATUS_FILTER_VALUES, CARD_SHOW_PLAYER_STATUS_FILTER_VALUES } from '../../src/modules/card-show/card-show.service';
+import { CONTACT_TYPES, EXPORT_PURPOSES, FOLLOW_UP_FILTER_VALUES, NOTICES_FILTER_VALUES } from '../../src/modules/card-show/eventos/card-show-events.constants';
 import { FORM_PURPOSES, MOSTRADOR_CONFIG_KEY } from '../../src/modules/card-show/card-show.constants';
 // ⭐ C-EQ-1 v1.104⟨ceq1-mkt⟩ (§0-Q punto 6-bis, nota `CEQ-MKT-1`) — los dos SELECTOR del Panel de Marketing.
 import { COST_FLOOR_KIND_FILTERS, COST_FLOOR_STATUS_FILTERS } from '../../src/modules/pricing/cost-floor.controller';
@@ -333,6 +333,11 @@ const filas = (res: ApiRes): number => {
 const OBS_LISTA: Obs = {
   huella: (res) => `n=${filas(res)}|${JSON.stringify((res.body as unknown as Lista)?.data ?? null)}`,
   hayDatos: (res) => filas(res) > 0,
+};
+/** §CARDSHOW-EVENTOS — `GET /admin/card-show/contacts`: `{ total, items }` (ordenado por nombre ⇒ huella estable). */
+const OBS_CONTACTS: Obs = {
+  huella: (res) => JSON.stringify(((res.body as unknown as { items?: { id: string }[] })?.items ?? []).filter((i) => (i as { name?: string }).name?.startsWith('CEQ1')).map((i) => i.id)),
+  hayDatos: (res) => ((res.body as unknown as { items?: unknown[] })?.items?.length ?? 0) > 0,
 };
 /**
  * `GET /admin/inventory/export.xlsx` — el cuerpo es un XLSX binario: se observa su TAMAÑO, **con
@@ -971,14 +976,20 @@ const REGISTRO: readonly AxisRow[] = [
   //    (sat·confirmed / sun·waitlist). ⛔ sin `echoValue` (ejes nuevos, el público incluido).
   //  - Los CSV se observan como TEXTO (`OBS_CARDSHOW_CSV`); el form-token por su propósito (`OBS_FORM_TOKEN`).
   // ==========================================================================================
-  { route: 'GET /admin/card-show/leads', param: 'status', clazz: 'R', allowed: CARD_SHOW_LEAD_STATUS_FILTER_VALUES, valid: 'new', alterno: 'contacted', auth: 'admin', echoValue: false },
   { route: 'GET /admin/card-show/leads', param: 'type', clazz: 'E', allowed: Object.values(CardShowLeadType), valid: 'merchant', alterno: 'sponsor', auth: 'admin', echoValue: false },
-  { route: 'GET /admin/card-show/players', param: 'status', clazz: 'R', allowed: CARD_SHOW_PLAYER_STATUS_FILTER_VALUES, valid: 'confirmed', alterno: 'waitlist', auth: 'admin', echoValue: false },
   { route: 'GET /admin/card-show/players', param: 'day', clazz: 'E', allowed: Object.values(CardShowDay), valid: 'sat', alterno: 'sun', auth: 'admin', echoValue: false },
-  { route: 'GET /admin/card-show/leads/export.csv', param: 'status', clazz: 'R', allowed: CARD_SHOW_LEAD_STATUS_FILTER_VALUES, valid: 'new', alterno: 'contacted', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   { route: 'GET /admin/card-show/leads/export.csv', param: 'type', clazz: 'E', allowed: Object.values(CardShowLeadType), valid: 'merchant', alterno: 'sponsor', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
-  { route: 'GET /admin/card-show/players/export.csv', param: 'status', clazz: 'R', allowed: CARD_SHOW_PLAYER_STATUS_FILTER_VALUES, valid: 'confirmed', alterno: 'waitlist', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   { route: 'GET /admin/card-show/players/export.csv', param: 'day', clazz: 'E', allowed: Object.values(CardShowDay), valid: 'sat', alterno: 'sun', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
+  // §CARDSHOW-EVENTOS entrega 1 — directorio de contactos (`GET /admin/card-show/contacts[/export.csv]`). `?status=` de leads/players YA NO
+  // EXISTE (se ignora sin declararse: «Estado» fuera de todo). Fixture (q2): tres contactos `CEQ1 …` sobre el evento legado.
+  { route: 'GET /admin/card-show/contacts', param: 'type', clazz: 'R', allowed: CONTACT_TYPES, valid: 'merchant', alterno: 'sponsor', obs: OBS_CONTACTS, auth: 'admin', echoValue: false },
+  { route: 'GET /admin/card-show/contacts', param: 'notices', clazz: 'R', allowed: NOTICES_FILTER_VALUES, valid: 'yes', alterno: 'no', obs: OBS_CONTACTS, auth: 'admin', echoValue: false },
+  { route: 'GET /admin/card-show/contacts', param: 'followUp', clazz: 'R', allowed: FOLLOW_UP_FILTER_VALUES, valid: 'none', alterno: 'contacted', extra: () => 'eventId=cs-event-2026-12', obs: OBS_CONTACTS, auth: 'admin', echoValue: false },
+  { route: 'GET /admin/card-show/contacts/export.csv', param: 'type', clazz: 'R', allowed: CONTACT_TYPES, valid: 'merchant', alterno: 'sponsor', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
+  { route: 'GET /admin/card-show/contacts/export.csv', param: 'notices', clazz: 'R', allowed: NOTICES_FILTER_VALUES, valid: 'yes', alterno: 'no', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
+  { route: 'GET /admin/card-show/contacts/export.csv', param: 'followUp', clazz: 'R', allowed: FOLLOW_UP_FILTER_VALUES, valid: 'none', alterno: 'contacted', extra: () => 'eventId=cs-event-2026-12&purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
+  // `purpose` es SELECTOR (§0-Q punto 6-bis): obligatorio, sin «todos». Dos finalidades dan CSV con columnas distintas.
+  { route: 'GET /admin/card-show/contacts/export.csv', param: 'purpose', clazz: 'SELECTOR', allowed: EXPORT_PURPOSES, valid: 'notices', alterno: 'event_logistics', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   // §CARDSHOW-MOSTRADOR, clase E por precedente de admin/card-show/players::day (se mide como SELECTOR: `day` es obligatorio, vacío ⇒ 400 sin «todos»). Auth = cabecera `X-Mostrador-Token` (enlace del mostrador).
   { route: 'GET /card-show/mostrador/search', param: 'day', clazz: 'SELECTOR', allowed: ['sat', 'sun'], valid: 'sat', alterno: 'sun', obs: OBS_MOSTRADOR, extra: () => 'q=CEQ1', auth: 'mostrador', echoValue: false },
   { route: 'GET /card-show/form-token', param: 'purpose', clazz: 'L', allowed: FORM_PURPOSES, valid: 'players', alterno: 'leads', obs: OBS_FORM_TOKEN, auth: 'public', echoValue: false },
@@ -1138,6 +1149,11 @@ async function limpiarFixture(h: E2EHarness): Promise<void> {
   //     filas de OTRAS suites de card-show). ⛔ Sin FK: borrado directo.
   await h.prisma.cardShowLead.deleteMany({ where: { email: { startsWith: 'ceq1-cs-' } } });
   await h.prisma.cardShowPlayerSignup.deleteMany({ where: { email: { startsWith: 'ceq1-csp-' } } });
+  // (q2) contactos del fixture (hijos primero).
+  await h.prisma.cardShowContactNote.deleteMany({ where: { authorUserId: 'ceq1-author' } });
+  await h.prisma.cardShowSponsorship.deleteMany({ where: { contact: { email: { startsWith: 'ceq1-cc-' } } } });
+  await h.prisma.cardShowTable.deleteMany({ where: { number: 9001 } });
+  await h.prisma.cardShowContact.deleteMany({ where: { email: { startsWith: 'ceq1-cc-' } } });
   // (r) 💰 v1.110⟨descuentos⟩ — los códigos del fixture (sin usos: nada los referencia).
   await h.prisma.discountCode.deleteMany({ where: { code: { startsWith: 'CEQ1-' } } });
 }
@@ -1576,6 +1592,15 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
     ],
   });
 
+  // (q2) §CARDSHOW-EVENTOS — tres contactos sobre el evento LEGADO (existe por migración): A vendedor con nota ⇒ contacted; B patrocinador
+  //      con patrocinio pagado y baja de avisos ⇒ closed; C asistente con mesa apartada sin pagar ⇒ none. Prefijo `CEQ1` en el nombre.
+  const ceqA = await h.prisma.cardShowContact.create({ data: { firstName: 'CEQ1 Alfa', nameNorm: 'ceq1 alfa', email: 'ceq1-cc-a@ceq1.local', isMerchant: true } });
+  const ceqB = await h.prisma.cardShowContact.create({ data: { firstName: 'CEQ1 Beta', nameNorm: 'ceq1 beta', email: 'ceq1-cc-b@ceq1.local', isSponsor: true, noticesUnsubscribedAt: new Date('2026-11-01T00:00:00Z'), noticesUnsubscribedBy: 'self' } });
+  const ceqC = await h.prisma.cardShowContact.create({ data: { firstName: 'CEQ1 Gama', nameNorm: 'ceq1 gama', email: 'ceq1-cc-c@ceq1.local' } });
+  await h.prisma.cardShowContactNote.create({ data: { contactId: ceqA.id, eventId: 'cs-event-2026-12', text: 'CEQ1 nota', authorUserId: 'ceq1-author' } });
+  await h.prisma.cardShowSponsorship.create({ data: { eventId: 'cs-event-2026-12', contactId: ceqB.id, amountCents: 100000, paidAt: new Date('2026-11-02T00:00:00Z') } });
+  await h.prisma.cardShowTable.create({ data: { eventId: 'cs-event-2026-12', number: 9001, priceCents: 0, contactId: ceqC.id } });
+
   // (r) 💰 v1.110⟨descuentos⟩ (§DSC.7) · `GET /admin/discount-codes?status=|state=` — cuatro códigos sueltos (⛔ sin lote: la
   //     lista sin `?batchId=` los excluye) con fechas fijas lejos de hoy (el `state` se deriva del reloj; así es estable):
   //     A vivo·active · B vencido·active · C programado·active · D vivo·PAUSADO. `?status=paused` = {D} ≠ base ≠ `active`
@@ -1599,6 +1624,9 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
 
   return { setId: set.id, userId: cliente.id, geCardId: geCard.id };
 }
+
+// §CARDSHOW-EVENTOS: la tabla descarga el CSV de contactos decenas de veces; el tope de 10/h (medido en su propio spec) se sube aquí.
+process.env.CS_CONTACTS_EXPORT_PER_HOUR = '100000';
 
 describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
   let h: E2EHarness;
@@ -1930,6 +1958,7 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
   const selectores = REGISTRO.filter((r) => r.clazz === 'SELECTOR');
   it('⭐ hay filas SELECTOR (si no, el bloque de abajo no mide nada)', () => {
     expect(selectores.map(idOf).sort()).toEqual([
+      'GET /admin/card-show/contacts/export.csv?purpose=',
       'GET /admin/marketing/aggregates?pantalla=',
       'GET /admin/marketing/export?format=',
       'GET /admin/marketing/export?pantalla=',
@@ -2171,7 +2200,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // §ENVIOS-ARCHIVO — 110 → **111** (`GET /admin/shipments::view`, clase E; DECISIONES.md:180) y pendientes 19 fijo.
     // §CARDSHOW-MOSTRADOR — 111 → **112** y 19 fijo: `GET /card-show/mostrador/search::day`, clase E por precedente de admin/card-show/players::day.
     // §PEDIDOS-FALLIDOS — 112 → **113** y 19 fijo: `GET /admin/orders::failureReason`, clase E (API_CONTRACT_PEDIDOS_FALLIDOS §3; `transcrita`: la decidió el arquitecto).
-    expect(REGISTRO.length).toBe(113);
+    // §CARDSHOW-EVENTOS entrega 1 — 113 → **116** y 19 fijo: −4 filas de `?status=` de leads/players (ya no existe) y +7 del directorio de contactos, `transcrita` (filas escritas por el arquitecto en API_CONTRACT_CARDSHOW_EVENTOS(_CRITERIOS).md §1.1).
+    expect(REGISTRO.length).toBe(116);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(19);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
@@ -2260,7 +2290,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // 💰 **128 → 131 (§AUTO-ENLACE §10; clasificación pedida por el orquestador, ⚠️ PENDIENTE de ratificar por el arquitecto):** `days` (entero 1..60, 422 fuera) de `GET /admin/catalog/auto-link-runs`,
     // `cursor` (opaco, lo emite el servidor) y `limit` (entero ≤ 50) de `GET /admin/catalog/finish-review`. Paginación/ventana numérica, no conjuntos de tokens. ⛔ `QUERY_SIN_NOMBRE` NO sube.
     // ⭐ §PISO-COSTO F3 — 131 → **133**: `priceCents` (entero `^\\d{1,9}$`) y `pieceId` (uuid) de `GET /admin/cost-floor/skus/:skuKey/simulate`; ni uno ni otro es un conjunto de tokens.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(133);
+    // ⭐ §CARDSHOW-EVENTOS entrega 1 — 133 → **138**: `eventId`/`inAll` de `GET /admin/card-show/contacts` y del `export.csv`, y `purposeNote` del `export.csv`.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(138);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

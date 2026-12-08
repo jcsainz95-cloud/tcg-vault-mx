@@ -1,0 +1,301 @@
+/**
+ * Cliente del módulo Card Show del panel (super_admin) — API_CONTRACT_CARDSHOW_EVENTOS.md §3.1 y §3.2
+ * (entrega 1: eventos, contactos, ajuste de WhatsApp). Dinero SIEMPRE en centavos enteros; la pantalla
+ * muestra pesos y convierte al escribir (`pesosToCents`). El frontend nunca calcula resultados: pinta
+ * `summary.result` tal cual lo manda el servidor.
+ *
+ * ⚠️ FORMAS ASUMIDAS: el contrato fija rutas y campos del modelo (§1) pero no cada envoltorio; los tipos de
+ * aquí son la lectura del frontend y se reconcilian con el backend en una sola archivo.
+ */
+import { apiRequest, requestBlob, type BlobResponse } from '../api-client';
+import { config } from '../config';
+
+export type CsStage = 'cancelled' | 'draft' | 'scheduled' | 'announced' | 'on_sale' | 'live' | 'ended';
+export type CsPaymentMethod = 'transfer' | 'cash' | 'card' | 'other';
+export type CsExpenseCategory = 'venue' | 'prizes' | 'staff' | 'advertising' | 'other';
+export type CsContactType = 'attendee' | 'merchant' | 'sponsor';
+export type CsFollowUpStatus = 'none' | 'contacted' | 'closed';
+export type CsNotices = 'yes' | 'unsubscribed' | 'no_email';
+export type CsCsvPurpose = 'notices' | 'vendor_followup' | 'event_logistics' | 'other';
+
+export interface CsEventListItem {
+  id: string;
+  slug: string;
+  name: string;
+  shortName: string;
+  venueName: string | null;
+  stage: CsStage;
+  isLegacy: boolean;
+  firstDate: string | null;
+  lastDate: string | null;
+  /** Nombres reales del backend (`CardShowEventsService.list`). */
+  kpis?: { tables: number; sponsorships: number; tournaments: number; ticketsSold: number };
+}
+
+export interface CsDay { id?: string; date: string; opensAt: string; closesAt: string }
+
+export interface CsTournament {
+  id: string;
+  /** `null` tras duplicar un evento (los días no se copian): hay que elegirlo antes de anunciar. */
+  dayId: string | null;
+  game: string;
+  name: string;
+  format: string | null;
+  startsAt: string;
+  priceCents: number;
+  capacity: number | null;
+  requiresPlayerId: boolean;
+  minorsPolicy: 'with_guardian' | 'adults_only';
+  prizesText: string | null;
+  prizePlannedCostCents: number | null;
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface CsTable {
+  number: number;
+  priceCents: number;
+  contactId: string | null;
+  contactName?: string | null;
+  state?: 'free' | 'reserved' | 'paid';
+  paidAt: string | null;
+  paymentMethod: CsPaymentMethod | null;
+}
+
+export interface CsSponsorship {
+  id: string;
+  contactId: string;
+  contactName?: string | null;
+  label: string | null;
+  amountCents: number;
+  paidAt: string | null;
+  paymentMethod: CsPaymentMethod | null;
+  showOnPage: boolean;
+}
+
+export interface CsExpense {
+  id: string;
+  category: CsExpenseCategory;
+  detail: string;
+  plannedCents: number;
+  paidCents: number | null;
+  paidAt: string | null;
+}
+
+export interface CsRule { q: string; a: string; visible: boolean }
+
+export interface CsEvent {
+  id: string;
+  slug: string;
+  name: string;
+  shortName: string;
+  venueName: string | null;
+  venueArea: string | null;
+  venueAddress: string | null;
+  stage: CsStage;
+  isLegacy: boolean;
+  announceAt: string | null;
+  salesOpenAt: string | null;
+  salesCloseAt: string | null;
+  entryName: string;
+  entryNote: string | null;
+  entryPriceCents: number | null;
+  entryCapacity: number | null;
+  maxPerOrder: number;
+  doorCardEnabled: boolean;
+  cashEnabled: boolean;
+  tablePriceCents: number | null;
+  rulesJson: CsRule[];
+  version: number;
+  days: CsDay[];
+  tournaments: CsTournament[];
+  tables: CsTable[];
+  sponsorships: CsSponsorship[];
+  expenses: CsExpense[];
+}
+
+export type CsEventPatch = Partial<
+  Pick<CsEvent, 'name' | 'shortName' | 'venueName' | 'venueArea' | 'venueAddress' | 'announceAt' | 'salesOpenAt' | 'salesCloseAt' | 'entryName' | 'entryNote' | 'entryPriceCents' | 'entryCapacity' | 'maxPerOrder' | 'doorCardEnabled' | 'cashEnabled' | 'rulesJson'>
+>;
+
+export interface CsResult {
+  ticketsCardCents: number;
+  ticketsCashCents: number;
+  tablesCents: number;
+  sponsorshipsCents: number;
+  shortfallCents: number;
+  incomeCents: number;
+  expensesCents: number;
+  cardFeeCents: number;
+  cardFeeEstimated: boolean;
+  resultCents: number;
+  keepPer100: number | null;
+  plannedUnpaidCents: number;
+}
+
+export interface CsSummary {
+  stage: CsStage;
+  kpis: { entriesSold?: number; tournamentEntries?: number; tablesPaid?: number; tablesTotal?: number; tablesFree?: number; tablesReserved?: number; sponsorships?: number };
+  result: CsResult;
+  checklist: { key: string; done: boolean; blocking: boolean }[];
+  followUpsDue: number;
+}
+
+export interface CsFollowUp {
+  status: CsFollowUpStatus;
+  /** Alias de `status` (el servidor manda los dos). */
+  state?: CsFollowUpStatus;
+  /** Fecha (ISO) de la última nota, si hay. */
+  lastNoteAt?: string | null;
+  followUpOn?: string | null;
+  due?: boolean;
+  closedBy?: 'table' | 'sponsorship' | null;
+}
+
+export interface CsContactListItem {
+  id: string;
+  name: string;
+  brand: string | null;
+  types: CsContactType[];
+  email: string | null;
+  phone: string | null;
+  notAsked: string[];
+  events: { id: string; shortName: string }[];
+  notices: CsNotices;
+  followUp?: CsFollowUp;
+}
+
+export interface CsContactFilters {
+  type?: CsContactType;
+  eventId?: string;
+  inAll?: boolean;
+  notices?: 'yes' | 'no';
+  followUp?: 'due';
+  q?: string;
+  page?: number;
+}
+
+/** Registros del Card Show de dic-2026 (`card-show-contacts.service.ts`): `lead` (visitante/vendedor/patrocinador) o `signup` (preinscripción). */
+export interface CsLegacyEntry {
+  kind: 'lead' | 'signup' | string;
+  type?: 'visitor' | 'merchant' | 'sponsor' | string;
+  interest?: string | null;
+  raffle?: boolean;
+  isMinor?: boolean;
+  name?: string;
+  preRegistration?: { game: string; day: string };
+  createdAt?: string;
+  arrival?: string;
+}
+
+export interface CsContactEventHistory {
+  event: { id: string; shortName: string };
+  purchases: {
+    number: string;
+    date: string;
+    channel: 'online' | 'door';
+    paymentMethod: 'card' | 'cash' | null;
+    totalCents: number;
+    attendees: { name: string; isMinor: boolean; entry: boolean; tournaments: string[]; arrived: boolean | null }[];
+  }[];
+  legacy: CsLegacyEntry[];
+  tables: { number: number; paid: boolean }[];
+  sponsorships: { label: string | null; amountCents: number; paid: boolean }[];
+  followUp: CsFollowUp;
+  notes: CsNote[];
+}
+
+export interface CsNote { text: string; followUpOn: string | null; author: string; createdAt: string }
+
+export interface CsContactDetail {
+  id: string;
+  firstName: string;
+  lastName: string | null;
+  brand: string | null;
+  email: string | null;
+  phone: string | null;
+  types: CsContactType[];
+  notAsked: string[];
+  notices: CsNotices;
+  noticesUnsubscribedAt?: string | null;
+  events: CsContactEventHistory[];
+  /** Interesado en el próximo evento (registro fuera de toda ventana). */
+  interestedInNext?: boolean;
+}
+
+export interface CsNewContact { firstName: string; lastName?: string; brand?: string; email?: string; phone?: string; isMerchant?: boolean; isSponsor?: boolean }
+
+const BASE = '/admin/card-show';
+
+/** `"1250.50"` → `125050`; vacío o inválido → `null`. Solo para lo que teclea el dueño, nunca para precios del servidor. */
+export function pesosToCents(v: string): number | null {
+  const s = v.trim().replace(/,/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+  const [i, d = ''] = s.split('.');
+  return Number(i) * 100 + Number((d + '00').slice(0, 2));
+}
+export function centsToPesos(c: number | null | undefined): string {
+  if (c == null) return '';
+  const w = Math.floor(c / 100);
+  const r = c % 100;
+  return r === 0 ? String(w) : `${w}.${String(r).padStart(2, '0')}`;
+}
+
+export async function listCsEvents(): Promise<CsEventListItem[]> {
+  if (config.useMocks) return [];
+  const raw = await apiRequest<CsEventListItem[] | { items?: CsEventListItem[]; data?: CsEventListItem[] }>(`${BASE}/events`);
+  return Array.isArray(raw) ? raw : (raw.items ?? raw.data ?? []);
+}
+export const getCsEvent = (id: string) => apiRequest<CsEvent>(`${BASE}/events/${id}`);
+export const createCsEvent = (body: { name: string; shortName: string }) => apiRequest<CsEvent>(`${BASE}/events`, { method: 'POST', body });
+export const patchCsEvent = (id: string, body: CsEventPatch & { version: number }) => apiRequest<CsEvent>(`${BASE}/events/${id}`, { method: 'PATCH', body });
+export const duplicateCsEvent = (id: string) => apiRequest<CsEvent>(`${BASE}/events/${id}/duplicate`, { method: 'POST', body: {} });
+export const putCsDays = (id: string, days: CsDay[]) => apiRequest<CsDay[]>(`${BASE}/events/${id}/days`, { method: 'PUT', body: { days } });
+export const getCsSummary = (id: string) => apiRequest<CsSummary>(`${BASE}/events/${id}/summary`);
+
+export type CsTournamentInput = Partial<Omit<CsTournament, 'id' | 'sortOrder'>>;
+export const createCsTournament = (id: string, body: CsTournamentInput) => apiRequest<CsTournament>(`${BASE}/events/${id}/tournaments`, { method: 'POST', body });
+export const patchCsTournament = (id: string, tid: string, body: CsTournamentInput) => apiRequest<CsTournament>(`${BASE}/events/${id}/tournaments/${tid}`, { method: 'PATCH', body });
+export const deleteCsTournament = (id: string, tid: string) => apiRequest<void>(`${BASE}/events/${id}/tournaments/${tid}`, { method: 'DELETE' });
+
+export const putCsTables = (id: string, body: { count: number; priceCents: number }) => apiRequest<CsTable[]>(`${BASE}/events/${id}/tables`, { method: 'PUT', body });
+export interface CsTablePatch { contactId?: string | null; priceCents?: number; paid?: boolean; paidOn?: string; paymentMethod?: CsPaymentMethod }
+export const patchCsTable = (id: string, n: number, body: CsTablePatch) => apiRequest<CsTable>(`${BASE}/events/${id}/tables/${n}`, { method: 'PATCH', body });
+
+export interface CsSponsorshipInput { contactId?: string; label?: string; amountCents?: number; paid?: boolean; paidOn?: string; paymentMethod?: CsPaymentMethod; showOnPage?: boolean }
+export const createCsSponsorship = (id: string, body: CsSponsorshipInput) => apiRequest<CsSponsorship>(`${BASE}/events/${id}/sponsorships`, { method: 'POST', body });
+export const patchCsSponsorship = (id: string, sid: string, body: CsSponsorshipInput) => apiRequest<CsSponsorship>(`${BASE}/events/${id}/sponsorships/${sid}`, { method: 'PATCH', body });
+export const deleteCsSponsorship = (id: string, sid: string) => apiRequest<void>(`${BASE}/events/${id}/sponsorships/${sid}`, { method: 'DELETE' });
+
+export interface CsExpenseInput { category?: CsExpenseCategory; detail?: string; plannedCents?: number; paidCents?: number; paidOn?: string }
+export const createCsExpense = (id: string, body: CsExpenseInput) => apiRequest<CsExpense>(`${BASE}/events/${id}/expenses`, { method: 'POST', body });
+export const patchCsExpense = (id: string, xid: string, body: CsExpenseInput) => apiRequest<CsExpense>(`${BASE}/events/${id}/expenses/${xid}`, { method: 'PATCH', body });
+export const deleteCsExpense = (id: string, xid: string) => apiRequest<void>(`${BASE}/events/${id}/expenses/${xid}`, { method: 'DELETE' });
+
+export const getCsSettings = () => apiRequest<{ whatsapp: string | null }>(`${BASE}/settings`);
+export const putCsSettings = (body: { whatsapp: string | null }) => apiRequest<{ whatsapp: string | null }>(`${BASE}/settings`, { method: 'PUT', body });
+
+function contactQuery(f: CsContactFilters) {
+  return {
+    type: f.type,
+    eventId: f.eventId,
+    inAll: f.inAll ? 'true' : undefined,
+    notices: f.notices,
+    followUp: f.followUp,
+    q: f.q,
+    page: f.page,
+  };
+}
+export async function listCsContacts(f: CsContactFilters = {}): Promise<{ total: number; items: CsContactListItem[] }> {
+  if (config.useMocks) return { total: 0, items: [] };
+  const raw = await apiRequest<{ total?: number; items?: CsContactListItem[] }>(`${BASE}/contacts`, { query: contactQuery(f) });
+  const items = raw?.items ?? [];
+  return { total: raw?.total ?? items.length, items };
+}
+export const getCsContact = (id: string) => apiRequest<CsContactDetail>(`${BASE}/contacts/${id}`);
+export const createCsContact = (body: CsNewContact) => apiRequest<CsContactDetail>(`${BASE}/contacts`, { method: 'POST', body });
+export const addCsNote = (id: string, body: { eventId: string; text: string; followUpOn?: string }) => apiRequest<CsNote>(`${BASE}/contacts/${id}/notes`, { method: 'POST', body });
+export const unsubscribeCsContact = (id: string) => apiRequest<void>(`${BASE}/contacts/${id}/unsubscribe`, { method: 'POST', body: {} });
+export function exportCsContactsCsv(f: CsContactFilters, purpose: CsCsvPurpose, purposeNote?: string): Promise<BlobResponse> {
+  return requestBlob(`${BASE}/contacts/export.csv`, { query: { ...contactQuery({ ...f, page: undefined }), purpose, purposeNote } });
+}

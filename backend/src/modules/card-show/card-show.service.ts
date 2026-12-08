@@ -1,6 +1,6 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CardShowDay, CardShowGame, CardShowLeadStatus, CardShowLeadType, CardShowSignupStatus, Prisma } from '@prisma/client';
+import { CardShowDay, CardShowGame, CardShowLeadType, CardShowSignupStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PiiCryptoService } from '../../common/crypto/pii-crypto.service';
 import { BusinessException } from '../../common/business.exception';
@@ -37,14 +37,8 @@ import {
  * de FORMA del cliente lanzan `BusinessException` (400/410/413).
  */
 
-/**
- * ⭐ §0-Q punto 4 (C-EQ-1) — dominios de los filtros del panel. `status` es clase **R**: el panel
- * NUNCA muestra `pending` (⛔ no confirmado), así que su dominio aceptado es el enum MENOS `pending`.
- * `?status=pending` y cualquier otro valor fuera del subconjunto ⇒ `400 {field, allowed}` (ya NO se
- * ignora en silencio). `type`/`day` son clase **E** (el enum entero, derivado de Prisma).
- */
-export const CARD_SHOW_LEAD_STATUS_FILTER_VALUES = ['new', 'contacted', 'closed', 'discarded'] as const satisfies readonly CardShowLeadStatus[];
-export const CARD_SHOW_PLAYER_STATUS_FILTER_VALUES = ['confirmed', 'waitlist', 'cancelled', 'checked_in'] as const satisfies readonly CardShowSignupStatus[];
+// §CARDSHOW-EVENTOS: «Estado» fuera de todo. Las listas y CSV del panel ya no devuelven `status` y `?status=` se acepta y se IGNORA
+// (el controlador ya no lo declara). Los CardShowLead/CardShowPlayerSignup conservan su `status` en la base.
 
 @Injectable()
 export class CardShowService {
@@ -880,7 +874,7 @@ export class CardShowService {
    * excluye `confirmedAt IS NULL` salvo que `?status=` lo pida EXPLÍCITAMENTE (y aun así `pending` no
    * es un estado por defecto). `q` busca por correo; `from`/`to` por `createdAt`.
    */
-  async listLeads(params: { status?: string; type?: string; q?: string; from?: string; to?: string; page: number; pageSize: number }) {
+  async listLeads(params: { type?: string; q?: string; from?: string; to?: string; page: number; pageSize: number }) {
     const where = this.leadWhere(params);
     const [data, total] = await Promise.all([
       this.prisma.cardShowLead.findMany({
@@ -900,7 +894,6 @@ export class CardShowService {
           raffleOptIn: true,
           raffleTermsVersion: true,
           sellsWhat: true,
-          status: true,
           source: true,
           confirmedAt: true,
           unsubscribedAt: true,
@@ -913,7 +906,7 @@ export class CardShowService {
     return { data, total, page: params.page, pageSize: params.pageSize };
   }
 
-  async listPlayers(params: { status?: string; day?: string; game?: string; q?: string; from?: string; to?: string; page: number; pageSize: number }) {
+  async listPlayers(params: { day?: string; game?: string; q?: string; from?: string; to?: string; page: number; pageSize: number }) {
     const where = this.playerWhere(params);
     const [data, total] = await Promise.all([
       this.prisma.cardShowPlayerSignup.findMany({
@@ -922,7 +915,7 @@ export class CardShowService {
         skip: (params.page - 1) * params.pageSize,
         take: params.pageSize,
         // ⭐M-84 + `game`; `playerId` viene NULL en las filas LIGERA.
-        select: { id: true, game: true, day: true, playerName: true, playerId: true, email: true, isMinor: true, status: true, confirmedAt: true, createdAt: true },
+        select: { id: true, game: true, day: true, playerName: true, playerId: true, email: true, isMinor: true, confirmedAt: true, createdAt: true },
       }),
       this.prisma.cardShowPlayerSignup.count({ where }),
     ]);
@@ -930,7 +923,7 @@ export class CardShowService {
   }
 
   /** CSV de leads (panel). ⛔ PENDING fuera, ⛔ sin IP, anti-inyección de fórmulas. */
-  async exportLeadsCsv(params: { status?: string; type?: string; q?: string; from?: string; to?: string }): Promise<string> {
+  async exportLeadsCsv(params: { type?: string; q?: string; from?: string; to?: string }): Promise<string> {
     const rows = await this.prisma.cardShowLead.findMany({
       where: this.leadWhere(params),
       orderBy: { createdAt: 'desc' },
@@ -944,7 +937,6 @@ export class CardShowService {
         raffleOptIn: true,
         raffleTermsVersion: true,
         sellsWhat: true,
-        status: true,
         source: true,
         confirmedAt: true,
         createdAt: true,
@@ -952,7 +944,7 @@ export class CardShowService {
     });
     const { csvDocument } = await import('./csv.util');
     return csvDocument(
-      ['type', 'name', 'phone', 'email', 'gameInterest', 'raffleOptIn', 'raffleTermsVersion', 'sellsWhat', 'status', 'source', 'confirmedAt', 'createdAt'],
+      ['type', 'name', 'phone', 'email', 'gameInterest', 'raffleOptIn', 'raffleTermsVersion', 'sellsWhat', 'source', 'confirmedAt', 'createdAt'],
       rows.map((r) => [
         r.type,
         r.name,
@@ -962,7 +954,6 @@ export class CardShowService {
         String(r.raffleOptIn),
         r.raffleTermsVersion ?? '',
         r.sellsWhat ?? '',
-        r.status,
         r.source,
         r.confirmedAt?.toISOString() ?? '',
         r.createdAt.toISOString(),
@@ -974,17 +965,17 @@ export class CardShowService {
    * CSV para el ORGANIZADOR del torneo (Jakomi): ÚNICO destino autorizado de `playerName`/`playerId`.
    * ⛔ PENDING fuera, ⛔ sin IP, anti-inyección de fórmulas.
    */
-  async exportPlayersCsv(params: { status?: string; day?: string; game?: string; q?: string; from?: string; to?: string }): Promise<string> {
+  async exportPlayersCsv(params: { day?: string; game?: string; q?: string; from?: string; to?: string }): Promise<string> {
     const rows = await this.prisma.cardShowPlayerSignup.findMany({
       where: this.playerWhere(params),
       orderBy: [{ day: 'asc' }, { createdAt: 'asc' }],
       // ⭐M-84 + `game`; `playerId` viene VACÍO en las filas LIGERA (no lo tienen).
-      select: { game: true, day: true, playerName: true, playerId: true, email: true, isMinor: true, status: true, confirmedAt: true },
+      select: { game: true, day: true, playerName: true, playerId: true, email: true, isMinor: true, confirmedAt: true },
     });
     const { csvDocument } = await import('./csv.util');
     return csvDocument(
-      ['game', 'day', 'playerName', 'playerId', 'email', 'isMinor', 'status', 'confirmedAt'],
-      rows.map((r) => [r.game, r.day, r.playerName, r.playerId ?? '', r.email, String(r.isMinor), r.status, r.confirmedAt?.toISOString() ?? '']),
+      ['game', 'day', 'playerName', 'playerId', 'email', 'isMinor', 'confirmedAt'],
+      rows.map((r) => [r.game, r.day, r.playerName, r.playerId ?? '', r.email, String(r.isMinor), r.confirmedAt?.toISOString() ?? '']),
     );
   }
 
@@ -1003,14 +994,12 @@ export class CardShowService {
     await this.audit.log({ actorUserId, action: 'card_show.reopen_sending', entityType: 'CardShow' });
   }
 
-  private leadWhere(p: { status?: string; type?: string; q?: string; from?: string; to?: string }): Prisma.CardShowLeadWhereInput {
+  private leadWhere(p: { type?: string; q?: string; from?: string; to?: string }): Prisma.CardShowLeadWhereInput {
     const where: Prisma.CardShowLeadWhereInput = {};
     // ⛔ PENDING nunca aparece por defecto NI por petición: `?status=pending` (y cualquier valor fuera
     // del subconjunto) ⇒ `400` (§0-Q punto 1: prohibido ignorar el filtro). Ausente/vacío ⇒ el default
     // «solo confirmados». Clase R: el panel acepta a propósito el enum MENOS `pending`.
-    const status = parseEnumFilter('status', p.status, CARD_SHOW_LEAD_STATUS_FILTER_VALUES);
-    if (status) where.status = status;
-    else where.confirmedAt = { not: null };
+    where.confirmedAt = { not: null }; // ⛔ PENDING nunca aparece; `?status=` ya no existe (se ignora)
     const type = parseEnumFilter('type', p.type, Object.values(CardShowLeadType));
     if (type) where.type = type;
     // ⭐v1.98 — M-86 (IMP-3, §CARDSHOW.15): `q` casa `name` OR `email` (`contains`, insensible a
@@ -1029,11 +1018,9 @@ export class CardShowService {
     return where;
   }
 
-  private playerWhere(p: { status?: string; day?: string; game?: string; q?: string; from?: string; to?: string }): Prisma.CardShowPlayerSignupWhereInput {
+  private playerWhere(p: { day?: string; game?: string; q?: string; from?: string; to?: string }): Prisma.CardShowPlayerSignupWhereInput {
     const where: Prisma.CardShowPlayerSignupWhereInput = {};
-    const status = parseEnumFilter('status', p.status, CARD_SHOW_PLAYER_STATUS_FILTER_VALUES);
-    if (status) where.status = status;
-    else where.confirmedAt = { not: null };
+    where.confirmedAt = { not: null };
     const day = parseEnumFilter('day', p.day, Object.values(CardShowDay));
     if (day) where.day = day;
     // ⭐M-84 filtro `?game=` (clase E, dominio entero; fuera de dominio ⇒ 400 {field, allowed}).

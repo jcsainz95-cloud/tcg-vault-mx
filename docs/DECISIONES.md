@@ -919,6 +919,27 @@ Origen: pedido urgente del dueño 2026-12-04 (`HECHOS.md`, última fila). **Sin 
 - **Backend:** `card-link-plan.ts`, `card-product-resolver.service.ts`, `card-link-repair.service.ts`, `tcgcsv-group-match.ts`, `promo-set-groups.ts`, `catalog-auto-link` (job nuevo + `scheduler.service.ts`), `admin-catalog.controller.ts`, `pricing.types.ts` (B1), `schema.prisma` (fase 3 y B1-A) y `test/`. **Frontend:** M2 Catálogo/Sets (`UnlinkedPriceNotice.tsx` y vecinos), `lib/api.ts` (aditivo), `messages/es.json`/`en.json`. **Contrato:** `API_CONTRACT_AUTOENLACE.md`; `API_CONTRACT.md` solo un puntero.
 - **Preguntas abiertas para el DUEÑO:** solo Q1 (arriba). Default recomendado: **A**. La pregunta pendiente de §PRECIO-SIN-ENLACE sobre piezas ya dadas de alta como Normal sobre cartas que resultan Holofoil sigue vigente tal cual.
 
+## §CARDSHOW-EVENTOS · Decisiones técnicas del módulo (2026-12-08; HECHOS 2026-12-07/08 líneas 448-460; contrato `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`; dinero y datos personales ⇒ gates qa + seguridad-lead en las 6 entregas)
+- Una sola entrada ⇒ va como columnas del evento (`entry*`), sin tabla de tipos; si un día hay más tipos, tabla aditiva.
+- Boleto = uno por asistente; cada torneo es una `CardShowTournamentEntry` colgada del boleto (un mismo QR sirve para entrada y torneos).
+- Sin columna de estado ni botón «publicar evento»: la etapa se calcula por fechas y fijar `announceAt` exige evento completo; un solo evento vigente a la vez (`CS_EVENT_OVERLAP`).
+- Persona = `mailboxHmac`; `CardShowContact` lo crea un trabajo repetible (despliegue + cada hora), no la migración; los registros viejos se asignan a evento por ventana de fechas, sin tocar sus filas.
+- dic-2026 es un `CardShowEvent` `isLegacy` insertado por la migración: de solo lectura y fuera de Finanzas.
+- Seguimiento de vendedores calculado al leer (nota ⇒ contactado; pago ⇒ cerrado); las notas solo se agregan.
+- Búsqueda sin acentos con columna `nameNorm` calculada en servidor (sin depender de la extensión `unaccent`).
+- Llegada por día (`CardShowArrival`), porque la entrada vale los dos días.
+- El mostrador ya no busca por correo ni celular (solo nombre, número de compra, código y Player ID).
+- «Avísame del próximo» no manda correo al capturar; el único aviso sale al cruzar `announceAt`, una vez por contacto y evento.
+- Avisos: quedan fuera solos los buzones cuya versión de aviso de privacidad no declare la finalidad (`CS_NOTICE_PRIVACY_VERSIONS`; lo mide seguridad-lead en la entrega 2).
+- Menores de dic-2026: por defecto no crean contacto ni reciben avisos (pregunta 2 al dueño).
+- Mesas, patrocinios y gastos: monto capturado tal cual se cobró o pagó; la forma de pago es informativa y no genera comisión; el P&L solo cuenta lo que tiene fecha de pago; lo planeado es informativo.
+- Costo planeado de premios por torneo es presupuesto; el gasto real entra como gasto «Premios» al pagarse (sin doble conteo).
+- Corte de caja: el faltante resta del ingreso; el sobrante se registra y no suma; un cobro posterior al corte abre otro corte del mismo día.
+- Al cancelar, mesas y patrocinios cobrados no se devuelven solos (no pasaron por la tienda): se listan para el dueño (excepción AUTO declarada).
+- P&L: por evento (total de vida) y por mes (fecha de pago), ambos; en el P&L general el Card Show viaja en un bloque propio y `own`/`total` no cambian.
+- WhatsApp en `ConfigSetting` `card_show.contact`; mientras sea nulo no se pinta ningún número.
+- Plan: 6 entregas (módulo y contactos · página y avisos · compra · mostrador · efectivo y corte · finanzas); `CS_SALES_ENABLED` impide abrir venta antes de la entrega 3.
+
 ## §BUYLIST-ES · Solicitud de venta con cartas en español y de liga (2026-11-27; HECHOS 2026-11-27 filas «§AUTO-ENLACE: fases 2, 3 y 4 juntas…», «§BUYLIST-ES: oferta… 70 % más castigo de 15 %» y «§BUYLIST-ES: orden del cálculo…»; módulos `buylist`/`inventory`/`pricing` = dinero ⇒ gates qa + seguridad-lead; contrato `docs/API_CONTRACT_BUYLIST_ES.md`)
 1. **UX:** segmento «Inglés | Español» por carta (inglés por defecto) en el cotizador, mostrando el monto de cada idioma (el cambio no hace otra llamada) y en el carrito de venta; «Todas en español» como atajo de lote (omite no elegibles y dice cuántas). Si la carta tiene versión de liga, segundo segmento «Normal | De liga» (fichas si hay varias). Chips «Español»/«De liga» solo cuando aplican, en cotizador, carrito, solicitud, mesa M5, recepción, correos y ficha del cliente.
 2. **Esquema:** `SellRequestItem.language`, `versionOffers` (ofertas congeladas de todas las versiones), `receivedLanguage`/`receivedCardProductId` (aditivo); `version_mismatch` en `SellItemRejectionCode`; la pieza de inventario hereda lo recibido en `convertToInventory`. La liga viaja en el `cardProductId` que la línea ya tiene.

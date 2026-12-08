@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
-import { useLocale, useTranslations } from 'next-intl';
+import { useLocale } from 'next-intl';
 import { DownloadCloud } from 'lucide-react';
 import { asApiError } from '@/lib/api-client';
 import { Banner } from '@/components/ui/Banner';
@@ -26,10 +26,11 @@ import {
   type PlayerListFilters,
 } from '@/lib/card-show-admin-api';
 import { mailtoHref } from '@/lib/safe-href';
-import { MostradorModeCard } from './MostradorModeCard';
 
 /**
- * Panel «Card Show» (super_admin) — API_CONTRACT §CARDSHOW.15, v1.96 M-84. Dos listados:
+ * Registros de diciembre 2026 (super_admin) — API_CONTRACT §CARDSHOW.15, v1.96 M-84. El módulo (título, pestañas
+ * Eventos · Contactos · Finanzas) vive en `CardShowModule`; esto son los listados originales, ya SIN «Estado»
+ * (§CARDSHOW-EVENTOS CSE-1.18): quedan dentro de Contactos. Dos listados:
  *  - **Leads** (captura «Avísame»): filtros tipo/estado + búsqueda; columnas M-84 (nombre, teléfono,
  *    juego de interés, rifa, ¿qué vende?). PII ⇒ sólo super_admin.
  *  - **Preinscritos** (torneo): filtros juego/día/estado + búsqueda; Player ID vacío en los juegos
@@ -37,24 +38,11 @@ import { MostradorModeCard } from './MostradorModeCard';
  * Cada listado trae **«Descargar CSV»** (`export.csv`, mismos filtros). ⛔ PENDING no aparece: lo
  * excluye el backend (§CARDSHOW.15) y aquí ⛔ no se pide ni se reintroduce.
  *
- * El `h1` sale de `admin.modules.cardShow` (candado `AdminPageTitles` §37.2). El resto del copy es
- * es-MX literal: el Card Show es un microsite de un solo idioma.
+ * Copy es-MX literal (heredado): listados de la captura pública, de un solo idioma.
  */
 
 const GAME_LABEL: Record<string, string> = { pokemon: 'Pokémon', riftbound: 'Riftbound', lorcana: 'Lorcana', shardbugs: 'Shard Bugs', magic: 'Magic: The Gathering' };
 const LEAD_TYPE_LABEL: Record<string, string> = { visitor: 'Asistente', merchant: 'Vendedor', sponsor: 'Patrocinador' };
-const LEAD_STATUS_LABEL: Record<string, string> = {
-  new: 'Nuevo',
-  contacted: 'Contactado',
-  closed: 'Cerrado',
-  discarded: 'Descartado',
-};
-const SIGNUP_STATUS_LABEL: Record<string, string> = {
-  confirmed: 'Confirmado',
-  waitlist: 'Lista de espera',
-  cancelled: 'Cancelado',
-  checked_in: 'Registrado en sitio',
-};
 const DAY_LABEL: Record<string, string> = { sat: 'Sábado', sun: 'Domingo' };
 
 function triggerBlobDownload(blob: Blob, filename: string) {
@@ -71,18 +59,10 @@ function triggerBlobDownload(blob: Blob, filename: string) {
 type Section = 'leads' | 'players';
 
 export function CardShowAdminView({ initialSection = 'leads' }: { initialSection?: Section }) {
-  const t = useTranslations('admin.modules');
   const [section, setSection] = useState<Section>(initialSection);
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-col gap-1">
-        <h1 className="font-serif text-3xl text-text">{t('cardShow')}</h1>
-        <p className="text-sm text-muted">Captura pública del evento: leads y preinscritos al torneo. Solo confirmados (sin pendientes).</p>
-      </header>
-
-      <MostradorModeCard />
-
       <div role="tablist" aria-label="Listados del Card Show" className="flex flex-wrap gap-2">
         {([
           ['leads', 'Leads'],
@@ -104,7 +84,6 @@ export function CardShowAdminView({ initialSection = 'leads' }: { initialSection
           </button>
         ))}
       </div>
-
       {section === 'leads' ? <LeadsPanel /> : <PlayersPanel />}
     </div>
   );
@@ -117,10 +96,6 @@ function CsvButton({ onClick, pending }: { onClick: () => void; pending: boolean
       Descargar CSV
     </Button>
   );
-}
-
-function StatusTag({ label }: { label: string }) {
-  return <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{label}</span>;
 }
 
 /** Tamaño de página por defecto del panel (§CARDSHOW.15: la envoltura trae `total` para paginar). */
@@ -207,14 +182,13 @@ function PhoneLinks({ phone }: { phone: string | null }) {
 function LeadsPanel() {
   const locale = useLocale() as AppLocale;
   const [type, setType] = useState<LeadListFilters['type']>(undefined);
-  const [status, setStatus] = useState<LeadListFilters['status']>(undefined);
   const [qInput, setQInput] = useState('');
   const q = useDebouncedValue(qInput.trim(), 300); // BLOQ-11: no una consulta por pulsación
   const [page, setPage] = useState(1);
   // Cualquier cambio de filtro o de búsqueda vuelve a la página 1.
-  useEffect(() => setPage(1), [type, status, q]);
+  useEffect(() => setPage(1), [type, q]);
 
-  const baseFilters: LeadListFilters = { type, status, q: q || undefined };
+  const baseFilters: LeadListFilters = { type, q: q || undefined };
   const filters: LeadListFilters = { ...baseFilters, page, pageSize: PAGE_SIZE };
   const query = useQuery({
     queryKey: ['cs-admin-leads', filters],
@@ -252,20 +226,6 @@ function LeadsPanel() {
             ]}
             value={type ?? ''}
             onChange={(e) => setType((e.target.value || undefined) as LeadListFilters['type'])}
-          />
-        </div>
-        <div className="min-w-[11rem]">
-          <Select
-            label="Estado"
-            options={[
-              { value: '', label: 'Todos' },
-              { value: 'new', label: 'Nuevo' },
-              { value: 'contacted', label: 'Contactado' },
-              { value: 'closed', label: 'Cerrado' },
-              { value: 'discarded', label: 'Descartado' },
-            ]}
-            value={status ?? ''}
-            onChange={(e) => setStatus((e.target.value || undefined) as LeadListFilters['status'])}
           />
         </div>
         <div className="min-w-[14rem] flex-1">
@@ -307,7 +267,6 @@ function LeadsPanel() {
                     <th className="py-2 pr-3">Juego</th>
                     <th className="py-2 pr-3">Rifa</th>
                     <th className="py-2 pr-3">¿Qué vende?</th>
-                    <th className="py-2 pr-3">Estado</th>
                     <th className="py-2">Fecha</th>
                   </tr>
                 </thead>
@@ -321,9 +280,6 @@ function LeadsPanel() {
                       <td className="py-3 pr-3">{r.gameInterest ? GAME_LABEL[r.gameInterest] : '—'}</td>
                       <td className="py-3 pr-3">{r.raffleOptIn ? 'Sí' : 'No'}</td>
                       <td className="py-3 pr-3 text-muted">{r.sellsWhat ?? '—'}</td>
-                      <td className="py-3 pr-3">
-                        <StatusTag label={LEAD_STATUS_LABEL[r.status] ?? r.status} />
-                      </td>
                       <td className="py-3 tabular text-muted">{formatDateTimeMx(r.createdAt, locale)}</td>
                     </tr>
                   ))}
@@ -342,13 +298,12 @@ function PlayersPanel() {
   const locale = useLocale() as AppLocale;
   const [game, setGame] = useState<PlayerListFilters['game']>(undefined);
   const [day, setDay] = useState<PlayerListFilters['day']>(undefined);
-  const [status, setStatus] = useState<PlayerListFilters['status']>(undefined);
   const [qInput, setQInput] = useState('');
   const q = useDebouncedValue(qInput.trim(), 300); // BLOQ-11
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [game, day, status, q]);
+  useEffect(() => setPage(1), [game, day, q]);
 
-  const baseFilters: PlayerListFilters = { game, day, status, q: q || undefined };
+  const baseFilters: PlayerListFilters = { game, day, q: q || undefined };
   const filters: PlayerListFilters = { ...baseFilters, page, pageSize: PAGE_SIZE };
   const query = useQuery({
     queryKey: ['cs-admin-players', filters],
@@ -402,20 +357,6 @@ function PlayersPanel() {
             onChange={(e) => setDay((e.target.value || undefined) as PlayerListFilters['day'])}
           />
         </div>
-        <div className="min-w-[11rem]">
-          <Select
-            label="Estado"
-            options={[
-              { value: '', label: 'Todos' },
-              { value: 'confirmed', label: 'Confirmado' },
-              { value: 'waitlist', label: 'Lista de espera' },
-              { value: 'cancelled', label: 'Cancelado' },
-              { value: 'checked_in', label: 'Registrado en sitio' },
-            ]}
-            value={status ?? ''}
-            onChange={(e) => setStatus((e.target.value || undefined) as PlayerListFilters['status'])}
-          />
-        </div>
         <div className="min-w-[14rem] flex-1">
           <Input
             label="Buscar (nombre, correo o Player ID)"
@@ -452,7 +393,6 @@ function PlayersPanel() {
                     <th className="py-2 pr-3">Juego</th>
                     <th className="py-2 pr-3">Día</th>
                     <th className="py-2 pr-3">Player ID</th>
-                    <th className="py-2 pr-3">Estado</th>
                     <th className="py-2">Fecha</th>
                   </tr>
                 </thead>
@@ -464,9 +404,6 @@ function PlayersPanel() {
                       <td className="py-3 pr-3">{DAY_LABEL[r.day] ?? r.day}</td>
                       {/* LIGERA (no-Pokémon) ⇒ sin Player ID (§CARDSHOW.15). */}
                       <td className="py-3 pr-3 tabular">{r.playerId || '—'}</td>
-                      <td className="py-3 pr-3">
-                        <StatusTag label={SIGNUP_STATUS_LABEL[r.status] ?? r.status} />
-                      </td>
                       <td className="py-3 tabular text-muted">{formatDateTimeMx(r.createdAt, locale)}</td>
                     </tr>
                   ))}

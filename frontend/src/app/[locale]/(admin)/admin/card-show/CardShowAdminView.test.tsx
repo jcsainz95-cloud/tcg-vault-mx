@@ -17,9 +17,6 @@ const { listCardShowLeads, listCardShowPlayers, exportCardShowLeadsCsv, exportCa
   exportCardShowPlayersCsv: vi.fn(),
 }));
 
-// La tarjeta «Modo Card Show» tiene su propia prueba (MostradorModeCard.test.tsx).
-vi.mock('./MostradorModeCard', () => ({ MostradorModeCard: () => null }));
-
 vi.mock('@/lib/card-show-admin-api', () => ({
   listCardShowLeads,
   listCardShowPlayers,
@@ -37,7 +34,6 @@ const LEAD = {
   raffleOptIn: false,
   raffleTermsVersion: null,
   sellsWhat: 'Singles y sellado',
-  status: 'new' as const,
   createdAt: '2026-11-01T18:00:00Z',
 };
 
@@ -47,7 +43,6 @@ const PLAYER_LIGERA = {
   day: 'sat' as const,
   playerName: 'Ana',
   playerId: null,
-  status: 'confirmed' as const,
   createdAt: '2026-11-02T18:00:00Z',
 };
 
@@ -64,15 +59,27 @@ beforeEach(() => {
 afterEach(() => vi.clearAllMocks());
 
 describe('CardShowAdminView', () => {
-  it('el h1 es «Card Show» y por defecto muestra el listado de leads con columnas M-84', async () => {
+  it('por defecto muestra el listado de leads con columnas M-84 y SIN «Estado» (CSE-1.18)', async () => {
     renderWithProviders(<CardShowAdminView />, 'es');
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Card Show');
     await screen.findByText('Mi Tienda');
     const table = within(screen.getByTestId('cs-leads-table'));
     expect(table.getByText('Mi Tienda')).toBeInTheDocument();
     expect(table.getByText('5512345678')).toBeInTheDocument(); // teléfono (PII, súper-admin)
     expect(table.getByText('Singles y sellado')).toBeInTheDocument(); // ¿qué vende?
     expect(table.getByText('Vendedor')).toBeInTheDocument(); // tipo traducido
+    expect(screen.queryByRole('columnheader', { name: 'Estado' })).toBeNull();
+    expect(screen.queryByLabelText('Estado')).toBeNull();
+    expect(screen.queryByText('Nuevo')).toBeNull();
+  });
+
+  it('«Preinscritos» tampoco trae columna ni filtro «Estado»', async () => {
+    const u = userEvent.setup();
+    renderWithProviders(<CardShowAdminView />, 'es');
+    await u.click(screen.getByRole('tab', { name: 'Preinscritos' }));
+    await screen.findByText('Ana');
+    expect(screen.queryByRole('columnheader', { name: 'Estado' })).toBeNull();
+    expect(screen.queryByLabelText('Estado')).toBeNull();
+    expect(listCardShowPlayers).toHaveBeenLastCalledWith(expect.not.objectContaining({ status: expect.anything() }));
   });
 
   it('filtrar por tipo re-consulta con ?type=', async () => {

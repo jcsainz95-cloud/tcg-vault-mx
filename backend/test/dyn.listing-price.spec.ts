@@ -362,6 +362,10 @@ describe('Puertas de `ConfigSetting`: todas avisan o escriben solo claves que no
       keys: ['card_show.mostrador'],
       why: '§CARDSHOW-MOSTRADOR: hash+caducidad del enlace secreto del mostrador de check-in del Card Show; no mueve ningún precio.',
     },
+    'modules/card-show/eventos/card-show-events.service.ts': {
+      keys: ['card_show.contact'],
+      why: '§CARDSHOW-EVENTOS: número de WhatsApp de contacto del Card Show (ajuste del panel); no mueve ningún precio.',
+    },
     'modules/catalog/catalog-image-repair.service.ts': {
       keys: ['image_repair_no_progress', 'image_repair_cursor', 'image_repair_last_manual'],
       why: '§IMAGENES-REPARA: memoria de sets sin avance, cursor por set y marca de la última corrida manual (reparación de imágenes); no mueve ningún precio.',

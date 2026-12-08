@@ -382,6 +382,24 @@ COMMIT;
   );
 }
 /**
+ * T-AC3 — quita Card Show E1 (14 tablas `CardShow*` de eventos y los 10 enums; la 2.ª migración solo añade columnas a `CardShowContact`) para el B
+ * congelado, que no clasifica esas tablas (G-8 abortaría). Las FK son solo entre ellas ⇒ un solo DROP.
+ */
+export function revertCardShowEventos(schema: string): void {
+  psqlOk(
+    schema,
+    `BEGIN;
+DROP TABLE IF EXISTS "CardShowArrival", "CardShowTournamentEntry", "CardShowTicket", "CardShowTicketOrder", "CardShowCashCut", "CardShowNoticeSend",
+  "CardShowContactNote", "CardShowTable", "CardShowSponsorship", "CardShowExpense", "CardShowTournament", "CardShowContact", "CardShowEventDay", "CardShowEvent";
+DROP TYPE IF EXISTS "CardShowMinorsPolicy", "CardShowPaymentMethod", "CardShowExpenseCategory", "CardShowUnsubBy", "CardShowOrderStatus",
+  "CardShowOrderChannel", "CardShowOrderPayMethod", "CardShowTicketStatus", "CardShowNoticeKind", "CardShowNoticeStatus";
+DELETE FROM "_prisma_migrations" WHERE migration_name IN ('20261223100000_card_show_eventos', '20261224100000_card_show_contact_identity');
+COMMIT;
+`,
+    'revertCardShowEventos',
+  );
+}
+/**
  * T-AC3 — quita §PISO-COSTO (`CostFloorSku`, `CostFloorPiece` y sus dos enums) para el B congelado, que no clasifica esas tablas (G-8 abortaría).
  * Va ANTES que todo lo demás (orden inverso de despliegue). `ListingPriceStatus.held` y el CHECK ampliado quedan (Postgres no quita valores de
  * un enum; el B congelado no mira ni el enum ni el CHECK).

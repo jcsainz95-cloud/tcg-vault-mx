@@ -141,6 +141,13 @@ export const NO_ENUM_POR_RUTA: readonly string[] = [
   // `pieceId` = uuid (otro ⇒ 422 `VALIDATION_ERROR`). Igualdad con un valor, no un conjunto de tokens.
   'GET /admin/cost-floor/skus/:skuKey/simulate::priceCents',
   'GET /admin/cost-floor/skus/:skuKey/simulate::pieceId',
+  // §CARDSHOW-EVENTOS entrega 1 (⚠️ PENDIENTE de ratificar por el arquitecto): `eventId` = id de evento (igualdad exacta; desconocido ⇒ 400 {field}),
+  // `inAll` = bandera `true|false` (otro ⇒ 400) y `purposeNote` = texto libre de la finalidad `other` (≤ 300). Ninguno es un conjunto de tokens.
+  'GET /admin/card-show/contacts::eventId',
+  'GET /admin/card-show/contacts::inAll',
+  'GET /admin/card-show/contacts/export.csv::eventId',
+  'GET /admin/card-show/contacts/export.csv::inAll',
+  'GET /admin/card-show/contacts/export.csv::purposeNote',
   'GET /admin/catalog/auto-link-runs::days',
   'GET /admin/catalog/finish-review::cursor',
   'GET /admin/catalog/finish-review::limit',

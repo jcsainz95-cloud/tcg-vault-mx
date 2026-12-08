@@ -1023,6 +1023,17 @@ export const ErrorCode = {
   COST_FLOOR_PRICE_INVALID: 'COST_FLOOR_PRICE_INVALID',
   // 422: el precio liberado deja el neto por debajo del costo y no llegó `confirmLoss:true`. details { estLossPerPieceCents, netCents, avgCostNetCents }.
   COST_FLOOR_LOSS_UNCONFIRMED: 'COST_FLOOR_LOSS_UNCONFIRMED',
+  // §CARDSHOW-EVENTOS entrega 1 (API_CONTRACT_CARDSHOW_EVENTOS §3.1; todos 409, panel `super_admin`).
+  // CS_EVENT_LEGACY: el evento dic-2026 es de solo lectura. CS_EVENT_INCOMPLETE {missing[]}: fijar `announceAt` exige evento completo.
+  // CS_EVENT_OVERLAP {eventId}: solo un evento vigente. CS_DAY_IN_USE {dates[]}: se quita un día con torneos o llegadas.
+  // CS_ITEM_HAS_TICKETS: DELETE de un torneo con inscripciones (desactívalo). CS_CAPACITY_BELOW_SOLD {sold}. CS_TABLE_IN_USE {numbers[]}.
+  CS_EVENT_LEGACY: 'CS_EVENT_LEGACY',
+  CS_EVENT_INCOMPLETE: 'CS_EVENT_INCOMPLETE',
+  CS_EVENT_OVERLAP: 'CS_EVENT_OVERLAP',
+  CS_DAY_IN_USE: 'CS_DAY_IN_USE',
+  CS_ITEM_HAS_TICKETS: 'CS_ITEM_HAS_TICKETS',
+  CS_CAPACITY_BELOW_SOLD: 'CS_CAPACITY_BELOW_SOLD',
+  CS_TABLE_IN_USE: 'CS_TABLE_IN_USE',
 } as const;
 
 export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];

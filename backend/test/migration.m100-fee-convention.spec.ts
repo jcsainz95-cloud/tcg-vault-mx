@@ -39,6 +39,6 @@ describe('M-100 — `feeConvention`: NOT NULL sin default, backfill explícito, 
     const lines = schema.split('\n').filter((l) => /^\s*feeConvention\s/.test(l));
     expect(lines).toHaveLength(2);
     for (const l of lines) expect(l).not.toMatch(/@default/);
-    expect(schema.split('\n').filter((l) => /^\s*stripeFeeCents\s+Int\?/.test(l))).toHaveLength(2);
+    expect(schema.split('\n').filter((l) => /^\s*stripeFeeCents\s+Int\?/.test(l))).toHaveLength(3); // + `CardShowTicketOrder.stripeFeeCents` (§CARDSHOW-EVENTOS, comisión de las compras de boletos)
   });
 });

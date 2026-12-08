@@ -6,7 +6,7 @@
  * refresh). Rutas bajo `/admin/card-show/*`.
  *
  * ⛔ PENDING no aparece (§CARDSHOW.15): el backend excluye por defecto las filas no confirmadas; el
- * frontend ⛔ no las pide ni las reintroduce. Los filtros de `?status=` NUNCA incluyen `pending`.
+ * frontend ⛔ no las pide ni las reintroduce. 
  *
  * ⚠️ FORMA DE RESPUESTA: §CARDSHOW.15 no fija el envoltorio JSON del listado por escrito; se asume la
  * convención de paginación de §0 (`{ data, total, page, pageSize }`). El parser es DEFENSIVO: acepta
@@ -17,9 +17,10 @@ import { config } from './config';
 import type { CardShowGame } from './card-show-api';
 
 export type CardShowLeadType = 'merchant' | 'sponsor' | 'visitor';
-/** ⛔ Sin `pending` (§CARDSHOW.15): el panel sólo muestra filas confirmadas. */
-export type CardShowLeadStatus = 'new' | 'contacted' | 'closed' | 'discarded';
-export type CardShowSignupStatus = 'confirmed' | 'waitlist' | 'cancelled' | 'checked_in';
+/*
+ * §CARDSHOW-EVENTOS (CSE-1.15/1.18): «Estado» fuera. El `status` de leads y preinscritos sigue en la base pero ya no
+ * se muestra, ni se filtra, ni viaja en el CSV; el seguimiento se calcula (Contactos).
+ */
 export type CardShowDay = 'sat' | 'sun';
 
 export interface CardShowLeadRow {
@@ -32,7 +33,6 @@ export interface CardShowLeadRow {
   raffleOptIn: boolean;
   raffleTermsVersion: string | null;
   sellsWhat: string | null;
-  status: CardShowLeadStatus;
   createdAt: string;
 }
 
@@ -43,7 +43,6 @@ export interface CardShowPlayerRow {
   playerName: string;
   /** Vacío/null en las filas LIGERA (no-Pokémon): no tienen Player ID (§CARDSHOW.15). */
   playerId: string | null;
-  status: CardShowSignupStatus;
   createdAt: string;
 }
 
@@ -55,7 +54,6 @@ export interface Page<T> {
 }
 
 export interface LeadListFilters {
-  status?: CardShowLeadStatus;
   type?: CardShowLeadType;
   q?: string;
   from?: string;
@@ -65,7 +63,6 @@ export interface LeadListFilters {
 }
 
 export interface PlayerListFilters {
-  status?: CardShowSignupStatus;
   day?: CardShowDay;
   game?: CardShowGame;
   q?: string;
@@ -91,11 +88,11 @@ function toPage<T>(raw: unknown, pageHint = 1, pageSizeHint = 20): Page<T> {
 }
 
 function leadQuery(f: LeadListFilters): Record<string, string | number | undefined> {
-  return { status: f.status, type: f.type, q: f.q, from: f.from, to: f.to, page: f.page, pageSize: f.pageSize };
+  return { type: f.type, q: f.q, from: f.from, to: f.to, page: f.page, pageSize: f.pageSize };
 }
 
 function playerQuery(f: PlayerListFilters): Record<string, string | number | undefined> {
-  return { status: f.status, day: f.day, game: f.game, q: f.q, from: f.from, to: f.to, page: f.page, pageSize: f.pageSize };
+  return { day: f.day, game: f.game, q: f.q, from: f.from, to: f.to, page: f.page, pageSize: f.pageSize };
 }
 
 const EMPTY = <T>(f: { page?: number; pageSize?: number }): Page<T> => ({

@@ -3875,6 +3875,386 @@ model CardShowClick {
   @@index([destino])
 }
 
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+// §CARDSHOW-EVENTOS (docs/API_CONTRACT_CARDSHOW_EVENTOS.md §1, entrega 1) — eventos, contactos, compras y boletos.
+// Migración SOLO aditiva (20261223100000_card_show_eventos). Dinero `Int` en centavos MXN. Sin columna de estado del
+// evento: la etapa se calcula al leer. Los CHECK y el índice único parcial de inscripciones viven en el SQL.
+// ⛔ `CardShowTicket` no guarda correo ni celular. `mailboxHmac` nunca sale en una respuesta.
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+
+enum CardShowMinorsPolicy {
+  with_guardian
+  adults_only
+}
+
+enum CardShowPaymentMethod {
+  transfer
+  cash
+  card
+  other
+}
+
+enum CardShowExpenseCategory {
+  venue
+  prizes
+  staff
+  advertising
+  other
+}
+
+enum CardShowUnsubBy {
+  self
+  panel
+}
+
+enum CardShowOrderStatus {
+  pending
+  paid
+  expired
+  cancelled
+  refunded
+  disputed
+}
+
+enum CardShowOrderChannel {
+  online
+  door
+}
+
+enum CardShowOrderPayMethod {
+  card
+  cash
+}
+
+enum CardShowTicketStatus {
+  reserved
+  valid
+  expired
+  cancelled
+  refunded
+}
+
+enum CardShowNoticeKind {
+  announce
+}
+
+enum CardShowNoticeStatus {
+  queued
+  sent
+  skipped
+}
+
+model CardShowEvent {
+  id               String    @id @default(uuid())
+  slug             String    @unique
+  name             String
+  shortName        String
+  venueName        String
+  venueArea        String?
+  venueAddress     String?
+  timezone         String    @default("America/Mexico_City")
+  announceAt       DateTime?
+  salesOpenAt      DateTime?
+  salesCloseAt     DateTime?
+  cancelledAt      DateTime?
+  entryName        String    @default("Entrada general")
+  entryNote        String?
+  entryPriceCents  Int?
+  entryCapacity    Int?
+  maxPerOrder      Int       @default(10)
+  doorCardEnabled  Boolean   @default(false)
+  cashEnabled      Boolean   @default(true)
+  tablePriceCents  Int?
+  rulesJson        Json      @default("[]")
+  pageDraftJson    Json      @default("{}")
+  pageJson         Json      @default("{}")
+  pagePublishedAt  DateTime?
+  recapJson        Json?
+  heroImageKey     String?
+  isLegacy         Boolean   @default(false)
+  privacyVersion   String    @default("provisional")
+  version          Int       @default(1)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  days             CardShowEventDay[]
+  tournaments      CardShowTournament[]
+  tables           CardShowTable[]
+  sponsorships     CardShowSponsorship[]
+  expenses         CardShowExpense[]
+  notes            CardShowContactNote[]
+  orders           CardShowTicketOrder[]
+  tickets          CardShowTicket[]
+  cashCuts         CardShowCashCut[]
+  noticeSends      CardShowNoticeSend[]
+
+  @@index([announceAt])
+}
+
+model CardShowEventDay {
+  id       String   @id @default(uuid())
+  eventId  String
+  date     DateTime @db.Date
+  opensAt  String // HH:mm locales
+  closesAt String // HH:mm locales
+
+  event       CardShowEvent        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  tournaments CardShowTournament[]
+  arrivals    CardShowArrival[]
+  cashCuts    CardShowCashCut[]
+
+  @@unique([eventId, date])
+}
+
+model CardShowTournament {
+  id                     String               @id @default(uuid())
+  eventId                String
+  dayId                  String? // nulo en un evento DUPLICADO (la copia no trae fechas); el anuncio exige que no quede ninguno activo sin día
+  game                   String
+  name                   String
+  format                 String?
+  startsAt               String // HH:mm
+  priceCents             Int
+  capacity               Int?
+  requiresPlayerId       Boolean              @default(false)
+  minorsPolicy           CardShowMinorsPolicy @default(with_guardian)
+  prizesText             String?
+  prizePlannedCostCents  Int?
+  active                 Boolean              @default(true)
+  sortOrder              Int                  @default(0)
+
+  event   CardShowEvent             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  day     CardShowEventDay?         @relation(fields: [dayId], references: [id])
+  entries CardShowTournamentEntry[]
+
+  @@index([eventId, sortOrder])
+}
+
+model CardShowTable {
+  id            String                 @id @default(uuid())
+  eventId       String
+  number        Int
+  priceCents    Int
+  contactId     String?
+  paidAt        DateTime?
+  paymentMethod CardShowPaymentMethod?
+
+  event   CardShowEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  contact CardShowContact? @relation(fields: [contactId], references: [id])
+
+  @@unique([eventId, number])
+  @@index([contactId])
+}
+
+model CardShowSponsorship {
+  id            String                 @id @default(uuid())
+  eventId       String
+  contactId     String
+  label         String?
+  amountCents   Int
+  paidAt        DateTime?
+  paymentMethod CardShowPaymentMethod?
+  logoKey       String?
+  showOnPage    Boolean                @default(true)
+
+  event   CardShowEvent   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  contact CardShowContact @relation(fields: [contactId], references: [id])
+
+  @@index([eventId])
+  @@index([contactId])
+}
+
+model CardShowExpense {
+  id           String                  @id @default(uuid())
+  eventId      String
+  category     CardShowExpenseCategory
+  detail       String
+  plannedCents Int
+  paidCents    Int?
+  paidAt       DateTime?
+
+  event CardShowEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([eventId])
+}
+
+model CardShowContact {
+  id                   String           @id @default(uuid())
+  mailboxHmac          String?          @unique
+  email                String?
+  firstName            String
+  lastName             String?
+  nameNorm             String
+  phone                String?
+  brand                String?
+  isMerchant           Boolean          @default(false)
+  isSponsor            Boolean          @default(false)
+  noticesUnsubscribedAt DateTime?
+  noticesUnsubscribedBy CardShowUnsubBy?
+  // Identidad estable ante cambios de correo: los `mailboxHmac` anteriores de este contacto. La sincronía los reconoce como suyos
+  // (si no, recrearía un duplicado con avisos «sí» y desharía una baja hecha en el panel).
+  mailboxAliases       String[]         @default([])
+  // Campos que el panel borró a propósito (`phone`, `brand`, `lastName`, `isMerchant`, `isSponsor`): la sincronía no los repone.
+  panelClearedFields   String[]         @default([])
+  // Origen del consentimiento por fila fuente: [{source:'lead'|'signup'|'order', type?, consentAt, privacyVersion}]. Vacío en altas
+  // manuales (sin consentimiento de avisos conocido). Base del filtro de «avisos» de la entrega 2 (CSE-S1).
+  consentOrigins       Json             @default("[]")
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  notes        CardShowContactNote[]
+  tables       CardShowTable[]
+  sponsorships CardShowSponsorship[]
+  orders       CardShowTicketOrder[]
+  noticeSends  CardShowNoticeSend[]
+
+  @@index([nameNorm])
+  @@index([mailboxAliases], type: Gin)
+}
+
+model CardShowContactNote {
+  id           String   @id @default(uuid())
+  contactId    String
+  eventId      String
+  text         String
+  followUpOn   DateTime? @db.Date
+  authorUserId String
+  createdAt    DateTime @default(now())
+
+  contact CardShowContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  event   CardShowEvent   @relation(fields: [eventId], references: [id])
+
+  @@index([contactId, eventId, createdAt])
+}
+
+model CardShowTicketOrder {
+  id                    String                  @id @default(uuid())
+  number                String                  @unique
+  eventId               String
+  contactId             String?
+  userId                String?
+  buyerFirstName        String
+  buyerLastName         String
+  buyerPhone            String
+  buyerEmail            String
+  mailboxHmac           String
+  totalCents            Int
+  status                CardShowOrderStatus     @default(pending)
+  reservedUntil         DateTime?
+  channel               CardShowOrderChannel    @default(online)
+  paymentMethod         CardShowOrderPayMethod?
+  stripePaymentIntentId String?                 @unique
+  paidAt                DateTime?
+  failureReason         String?
+  refundId              String?
+  refundedAt            DateTime?
+  ivaCents              Int?
+  stripeFeeCents        Int?
+  cashCutId             String?
+  deviceLabel           String?
+  consentAt             DateTime
+  privacyVersion        String
+  clientKey             String                  @unique
+  accessTokenHash       String
+  createdAt             DateTime                @default(now())
+  updatedAt             DateTime                @updatedAt
+
+  event   CardShowEvent    @relation(fields: [eventId], references: [id])
+  contact CardShowContact? @relation(fields: [contactId], references: [id])
+  cashCut CardShowCashCut? @relation(fields: [cashCutId], references: [id])
+  tickets CardShowTicket[]
+  entries CardShowTournamentEntry[]
+
+  @@index([eventId, status])
+  @@index([contactId])
+  @@index([mailboxHmac])
+}
+
+model CardShowTicket {
+  id               String               @id @default(uuid())
+  orderId          String
+  eventId          String
+  firstName        String
+  lastName         String
+  nameNorm         String
+  isMinor          Boolean              @default(false)
+  guardianConsentAt DateTime?
+  entryPriceCents  Int
+  status           CardShowTicketStatus @default(reserved)
+  codeHash         String               @unique
+  emailSentAt      DateTime?
+
+  order    CardShowTicketOrder       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  event    CardShowEvent             @relation(fields: [eventId], references: [id])
+  entries  CardShowTournamentEntry[]
+  arrivals CardShowArrival[]
+
+  @@index([orderId])
+  @@index([eventId, status])
+}
+
+model CardShowTournamentEntry {
+  id             String               @id @default(uuid())
+  ticketId       String
+  tournamentId   String
+  orderId        String
+  playerId       String?
+  unitPriceCents Int
+  status         CardShowTicketStatus @default(reserved)
+
+  ticket     CardShowTicket      @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  tournament CardShowTournament  @relation(fields: [tournamentId], references: [id])
+  order      CardShowTicketOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([ticketId, tournamentId])
+  @@index([tournamentId, status])
+}
+
+model CardShowArrival {
+  id        String   @id @default(uuid())
+  ticketId  String
+  dayId     String
+  arrivedAt DateTime @default(now())
+
+  ticket CardShowTicket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  day    CardShowEventDay @relation(fields: [dayId], references: [id])
+
+  @@unique([ticketId, dayId])
+}
+
+model CardShowCashCut {
+  id            String    @id @default(uuid())
+  eventId       String
+  dayId         String
+  seq           Int
+  expectedCents Int
+  countedCents  Int
+  note          String?
+  closedByName  String
+  closedAt      DateTime  @default(now())
+  emailSentAt   DateTime?
+
+  event  CardShowEvent        @relation(fields: [eventId], references: [id])
+  day    CardShowEventDay     @relation(fields: [dayId], references: [id])
+  orders CardShowTicketOrder[]
+
+  @@unique([eventId, dayId, seq])
+}
+
+model CardShowNoticeSend {
+  id        String               @id @default(uuid())
+  eventId   String
+  contactId String
+  kind      CardShowNoticeKind   @default(announce)
+  status    CardShowNoticeStatus @default(queued)
+  sentAt    DateTime?
+
+  event   CardShowEvent   @relation(fields: [eventId], references: [id])
+  contact CardShowContact @relation(fields: [contactId], references: [id])
+
+  @@unique([eventId, contactId, kind])
+}
+
 // ===================================================================================================================
 // 💰 v1.110⟨descuentos⟩ (M-92, API_CONTRACT §DSC.1) — CÓDIGOS DE DESCUENTO. Norma completa en el contrato; aquí solo
 // la forma. Los CHECK de forma viven en el SQL de M-92 (`20261109120000_m92_discount_codes`).
