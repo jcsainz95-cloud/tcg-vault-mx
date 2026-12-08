@@ -52,6 +52,7 @@ beforeAll(async () => {
   await mk('Dark Gengar');
   for (let i = 0; i < 14; i++) await mk('Eveelin'); // > 12 cartas sin stock ⇒ notForSale recortado
 });
+beforeEach(() => w.h.app.get(CatalogSearchAssistService).resetGlobalBucket()); // el cubo global de BUS-S2 (600/min) no debe contaminar las pruebas de 700 claves
 afterAll(async () => {
   await w?.h.prisma.demandTermMatch.deleteMany({});
   await w?.h.prisma.searchNoResultDaily.deleteMany({});
@@ -187,7 +188,10 @@ describe('BUS-8/9/10/11 — degradación, límites, inyección, abuso', () => {
   });
   it('la caché no crece más de 500 llaves con 700 q distintas', async () => {
     const svc = w.h.app.get(CatalogSearchAssistService);
-    for (let i = 0; i < 700; i++) await svc.assist(`zzq${i.toString(36).padStart(4, 'a')}w`);
+    for (let i = 0; i < 700; i++) {
+      if (i % 100 === 0) svc.resetGlobalBucket(); // 700 cálculos en frío > cubo global de 600/min (BUS-S2)
+      await svc.assist(`zzq${i.toString(36).padStart(4, 'a')}w`);
+    }
     expect(svc.cacheSize()).toBeLessThanOrEqual(500);
   });
   it('fallo del matcher ⇒ 200 none (no 5xx) y NO se cachea', async () => {
@@ -216,18 +220,18 @@ describe('BUS-8/9/10/11 — degradación, límites, inyección, abuso', () => {
     });
     expect(t).toBe('500ms');
   });
-  it('throttle 30/min/IP ⇒ 429 (la petición 31)', async () => {
+  it('throttle 60/min/IP ⇒ 429 (la petición 61)', async () => {
     const codes: number[] = [];
     const prev = process.env.E2E_ENABLE_THROTTLER;
     process.env.E2E_ENABLE_THROTTLER = 'true'; // el guard se omite bajo NODE_ENV=test; aquí se re-activa a propósito (como auth-throttle)
     try {
-      for (let i = 0; i < 40; i++) codes.push((await assist(`vorgenarr${i % 3}`)).status);
+      for (let i = 0; i < 70; i++) codes.push((await assist(`vorgenarr${i % 3}`)).status);
     } finally {
       if (prev === undefined) delete process.env.E2E_ENABLE_THROTTLER;
       else process.env.E2E_ENABLE_THROTTLER = prev;
     }
     expect(codes.includes(429)).toBe(true);
-    expect(codes.filter((c) => c === 200).length).toBeLessThanOrEqual(30);
+    expect(codes.filter((c) => c === 200).length).toBeLessThanOrEqual(60);
   });
 });
 
