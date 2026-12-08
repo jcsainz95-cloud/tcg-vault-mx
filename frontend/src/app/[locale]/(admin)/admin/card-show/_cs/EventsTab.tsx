@@ -74,7 +74,7 @@ export function EventsTab({ onOpen }: { onOpen: (id: string) => void }) {
                       <b className="font-medium">{e.name}</b>
                       {e.kpis && (
                         <span className="mt-1 block text-xs text-muted tabular">
-                          {t('kpiEntries')}: {e.kpis.entriesSold} · {t('kpiTables')}: {e.kpis.tablesPaid}/{e.kpis.tablesTotal} · {t('kpiResult')}: {formatMoneyCents(e.kpis.resultCents, locale)}
+                          {t('kpiEntries')}: {e.kpis.ticketsSold} · {t('kpiTables')}: {e.kpis.tables} · {t('kpiTournaments')}: {e.kpis.tournaments}
                         </span>
                       )}
                     </Td>

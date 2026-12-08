@@ -42,7 +42,11 @@ const EVENT: CsEvent = {
 const SUMMARY = {
   stage: 'on_sale' as const, kpis: { entriesSold: 412, tournamentEntries: 88, tablesPaid: 18, tablesTotal: 24 },
   result: { ticketsCardCents: 5824000, ticketsCashCents: 0, tablesCents: 2700000, sponsorshipsCents: 1000000, shortfallCents: 0, incomeCents: 9524000, expensesCents: 4500000, cardFeeCents: 256300, cardFeeEstimated: true, resultCents: 4767700, keepPer100: 50, plannedUnpaidCents: 300000 },
-  checklist: [{ key: 'logos', done: false, blocking: false }, { key: 'entry', done: true, blocking: true }], followUpsDue: 2,
+  checklist: [ // claves REALES del backend (card-show-events.service.ts, summary)
+    { key: 'venue_days', done: true, blocking: true }, { key: 'announce_sales', done: false, blocking: true }, { key: 'entry', done: true, blocking: true },
+    { key: 'tournaments_prizes', done: false, blocking: false }, { key: 'cover', done: false, blocking: false }, { key: 'sponsor_logos', done: false, blocking: false },
+    { key: 'mostrador_link', done: false, blocking: false }, { key: 'cuts_unclosed', done: true, blocking: false },
+  ], followUpsDue: 2,
 };
 const C_ANA: CsContactListItem = { id: 'c-ana', name: 'Ana López Ruiz', brand: null, types: ['attendee'], email: 'ana@correo.mx', phone: '5512345678', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }, { id: 'e1', shortName: 'Dic 26' }], notices: 'yes' };
 const C_ROD: CsContactListItem = { id: 'c-rod', name: 'Rodrigo', brand: null, types: ['attendee'], email: 'rodrigo@correo.mx', phone: null, notAsked: ['lastName', 'phone'], events: [{ id: 'e1', shortName: 'Dic 26' }], notices: 'yes' };
@@ -55,13 +59,13 @@ const ANA_DETAIL: CsContactDetail = {
   id: 'c-ana', firstName: 'Ana', lastName: 'López Ruiz', brand: null, email: 'ana@correo.mx', phone: '5512345678', types: ['attendee'], notAsked: [], notices: 'yes',
   events: [
     { event: { id: 'e2', shortName: 'Vol. 2' }, purchases: [{ number: 'CS-000118', date: '2027-01-11', channel: 'online', paymentMethod: 'card', totalCents: 75000, attendees: [{ name: 'Ana López Ruiz', isMinor: false, entry: true, tournaments: ['Pokémon'], arrived: true }, { name: 'Diego López Ruiz', isMinor: true, entry: true, tournaments: [], arrived: false }] }], legacy: [], tables: [], sponsorships: [], followUp: { status: 'none' }, notes: [] },
-    { event: { id: 'e1', shortName: 'Dic 26' }, purchases: [], legacy: [{ kind: 'visitor', detail: 'interés Pokémon' }], tables: [], sponsorships: [], followUp: { status: 'none' }, notes: [] },
+    { event: { id: 'e1', shortName: 'Dic 26' }, purchases: [], legacy: [{ kind: 'lead', type: 'visitor', interest: 'pokemon', raffle: false, isMinor: false, createdAt: '2026-12-01T10:00:00Z', arrival: 'sin dato' }, { kind: 'signup', isMinor: false, preRegistration: { game: 'pokemon', day: 'sat' }, createdAt: '2026-12-02T10:00:00Z', arrival: 'sin dato' }], tables: [], sponsorships: [], followUp: { status: 'none' }, notes: [] },
   ],
 };
 
 beforeEach(() => {
   m.listCsEvents.mockResolvedValue([
-    { id: 'e2', slug: '2027-02', name: 'Card Show Vol. 2', shortName: 'Vol. 2', venueName: 'Expo Reforma', stage: 'on_sale', isLegacy: false, firstDate: '2027-02-13', lastDate: '2027-02-14' },
+    { id: 'e2', slug: '2027-02', name: 'Card Show Vol. 2', shortName: 'Vol. 2', venueName: 'Expo Reforma', stage: 'on_sale', isLegacy: false, firstDate: '2027-02-13', lastDate: '2027-02-14', kpis: { tables: 24, sponsorships: 1, tournaments: 3, ticketsSold: 412 } },
     { id: 'e1', slug: '2026-12', name: 'Card Show diciembre 2026', shortName: 'Dic 26', venueName: null, stage: 'ended', isLegacy: true, firstDate: '2026-12-05', lastDate: '2026-12-06' },
   ]);
   m.getCsEvent.mockResolvedValue(EVENT);
@@ -151,8 +155,9 @@ describe('evento: Resumen · Editar', () => {
     expect(screen.getAllByText('MX$47,677.00').length).toBeGreaterThan(0); // resultCents tal cual
     expect(screen.getByText('MX$95,240.00')).toBeInTheDocument(); // incomeCents
     expect(screen.getByText('te quedan 50 de cada 100 pesos')).toBeInTheDocument();
-    expect(screen.getByText('Logos de patrocinadores')).toBeInTheDocument();
-    expect(screen.getByText('Falta · no bloquea')).toBeInTheDocument();
+    for (const label of ['Sede y días', 'Fecha de anuncio y ventana de venta', 'Entrada a la venta', 'Torneos con precio y premios', 'Portada de la página con imagen', 'Logos de patrocinadores', 'Enlace del mostrador', 'Cortes de caja sin cerrar']) expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByText(/venue_days|announce_sales|sponsor_logos|cuts_unclosed|mostrador_link|tournaments_prizes/)).toBeNull(); // CSE-1.21: ninguna clave cruda
+    expect(screen.getAllByText('Falta · no bloquea')).toHaveLength(4);
     expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Eventos', 'Contactos', 'Finanzas', 'Resumen', 'Editar']); // sin pestañas de entregas futuras
     expect(screen.queryByRole('tab', { name: /Página pública|Ventas y asistentes/ })).toBeNull();
   });
@@ -299,7 +304,35 @@ describe('evento: Resumen · Editar', () => {
   });
 });
 
+describe('lista de eventos con KPIs del backend', () => {
+  it('pinta ticketsSold/tables/tournaments y nunca NaN', async () => {
+    renderWithProviders(<CardShowModule />, 'es');
+    const table = await screen.findByTestId('cs-events-table');
+    expect(table).toHaveTextContent('Entradas vendidas: 412');
+    expect(table).toHaveTextContent('Mesas: 24');
+    expect(table).not.toHaveTextContent(/NaN|undefined/);
+  });
+});
+
 describe('contactos (CSE-1.19)', () => {
+  it('«Con seguimiento para hoy» siempre manda eventId (el contrato lo exige)', async () => {
+    const u = userEvent.setup();
+    renderWithProviders(<CardShowModule />, 'es');
+    await u.click(screen.getByRole('tab', { name: 'Contactos' }));
+    await screen.findByTestId('cs-contacts-table');
+    await u.click(screen.getByLabelText('Con seguimiento para hoy'));
+    await waitFor(() => expect(m.listCsContacts).toHaveBeenLastCalledWith(expect.objectContaining({ followUp: 'due', eventId: 'e2' })));
+    for (const [args] of m.listCsContacts.mock.calls) if (args.followUp) expect(args.eventId).toBeTruthy();
+  });
+
+  it('«Ver contactos» del resumen filtra por el evento abierto', async () => {
+    const u = userEvent.setup();
+    renderWithProviders(<CardShowModule />, 'es');
+    await u.click(await screen.findByRole('button', { name: /Abrir Card Show Vol\. 2/ }));
+    await u.click(await screen.findByRole('button', { name: 'Ver contactos' }));
+    await waitFor(() => expect(m.listCsContacts).toHaveBeenLastCalledWith(expect.objectContaining({ followUp: 'due', eventId: 'e2' })));
+  });
+
   const openContacts = async (u: ReturnType<typeof userEvent.setup>) => {
     renderWithProviders(<CardShowModule />, 'es');
     await u.click(screen.getByRole('tab', { name: 'Contactos' }));
@@ -341,6 +374,8 @@ describe('contactos (CSE-1.19)', () => {
     expect(v2).toHaveTextContent('Diego López Ruiz (menor)');
     expect(v2).toHaveTextContent('no ha llegado');
     expect(screen.getByTestId('cs-hist-e1')).toHaveTextContent('Registro de visitante · interés Pokémon · llegada: sin dato');
+    expect(screen.getByTestId('cs-hist-e1')).toHaveTextContent('Preinscrito torneo Pokémon · sábado · llegada: sin dato');
+    expect(screen.getByTestId('cs-hist-e1')).not.toHaveTextContent(/undefined|lead|signup/);
   });
 
   it('vendedor: nota con fecha de seguimiento; el texto de la nota nunca se pinta como HTML', async () => {

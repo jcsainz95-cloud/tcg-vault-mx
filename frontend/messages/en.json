@@ -1648,6 +1648,7 @@
         "note": "The stage is computed from the dates (draft, scheduled, announced, on sale, live, ended). The December 2026 Card Show stays as past: its records live in Contacts and it does not enter Finance.",
         "kpiEntries": "Entries sold",
         "kpiTables": "Tables",
+        "kpiTournaments": "Tournaments",
         "kpiResult": "Result to date"
       },
       "wa": {
@@ -1923,6 +1924,10 @@
           "sponsor": "Sponsor sign-up",
           "player": "Tournament pre-registration"
         },
+        "legacySignup": "Pre-registered for {game} tournament",
+        "legacyInterest": "interest {game}",
+        "game": {"pokemon": "Pokémon", "riftbound": "Riftbound", "lorcana": "Lorcana", "shardbugs": "Shardbugs", "magic": "Magic"},
+        "day": {"sat": "Saturday", "sun": "Sunday"},
         "tableLine": "Table {n} · {state}",
         "tablePaid": "paid",
         "tableReserved": "reserved",

@@ -24,6 +24,7 @@ export function CardShowModule({ initialTab = 'events', initialLegacy = 'leads' 
   const [tab, setTab] = useState<CsTopTab>(initialTab);
   const [eventId, setEventId] = useState<string | null>(null);
   const [dueOnly, setDueOnly] = useState(false);
+  const [dueEventId, setDueEventId] = useState('');
 
   return (
     <div className="flex flex-col gap-6">
@@ -36,16 +37,16 @@ export function CardShowModule({ initialTab = 'events', initialLegacy = 'leads' 
         label={t('tabsLabel')}
         items={[['events', t('tab.events')], ['contacts', t('tab.contacts')], ['finance', t('tab.finance')]] as const}
         active={tab}
-        onSelect={(k) => { setTab(k); setEventId(null); setDueOnly(false); }}
+        onSelect={(k) => { setTab(k); setEventId(null); setDueOnly(false); setDueEventId(''); }}
       />
 
       {tab === 'events' && (eventId
-        ? <EventDetail eventId={eventId} onBack={() => setEventId(null)} onSeeContacts={() => { setDueOnly(true); setEventId(null); setTab('contacts'); }} />
+        ? <EventDetail eventId={eventId} onBack={() => setEventId(null)} onSeeContacts={() => { setDueOnly(true); setDueEventId(eventId); setEventId(null); setTab('contacts'); }} />
         : <EventsTab onOpen={setEventId} />)}
 
       {tab === 'contacts' && (
         <div className="flex flex-col gap-10">
-          <ContactsTab key={dueOnly ? 'due' : 'all'} presetFollowUp={dueOnly} />
+          <ContactsTab key={dueOnly ? 'due' : 'all'} presetFollowUp={dueOnly} presetEventId={dueEventId} />
           <details className="border-t border-border pt-4">
             <summary className="min-h-[44px] cursor-pointer font-serif text-xl text-text">{t('ct.legacyTitle')}</summary>
             <p className="mb-4 mt-2 text-sm text-muted">{t('ct.legacyLede')}</p>

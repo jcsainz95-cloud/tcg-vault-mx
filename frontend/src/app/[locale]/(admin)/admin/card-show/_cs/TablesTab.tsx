@@ -164,14 +164,13 @@ function Sponsorships({ api, sponsors }: { api: EditorApi; sponsors: { id: strin
       {e.sponsorships.length === 0 ? <p className="text-sm text-muted">{t('spEmpty')}</p> : (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
-            <thead><tr className="border-b border-border"><Th>{t('spSponsor')}</Th><Th>{t('spLabel')}</Th><Th right>{t('spAmount')}</Th><Th>{t('spPaid')}</Th><Th /></tr></thead>
+            <thead><tr className="border-b border-border"><Th>{t('spSponsor')} · {t('spLabel')}</Th><Th right>{t('spAmount')}</Th><Th>{t('spPaid')}</Th><Th /></tr></thead>
             <tbody>
               {e.sponsorships.map((s) => (
                 <tr key={s.id} className="border-b border-border">
-                  <Td><b className="font-medium">{nameOf(s)}</b></Td>
-                  <Td className="text-muted">{s.label ?? '—'}</Td>
+                  <Td><b className="font-medium">{nameOf(s)}</b><span className="block text-muted">{s.label ?? '—'}</span></Td>
                   <Td right>{formatMoneyCents(s.amountCents, locale)}</Td>
-                  <Td><CheckField label={s.paidAt ? t('spPaid') : t('spPending')} checked={!!s.paidAt} onChange={(v) => toggle(s, v)} /></Td>
+                  <Td className="pr-1"><CheckField label={s.paidAt ? t('spPaid') : t('spPending')} checked={!!s.paidAt} onChange={(v) => toggle(s, v)} /></Td>
                   <Td><Button variant="secondary" size="sm" aria-label={t('spRemove', { name: nameOf(s) })} onClick={() => remove(s)}>×</Button></Td>
                 </tr>
               ))}

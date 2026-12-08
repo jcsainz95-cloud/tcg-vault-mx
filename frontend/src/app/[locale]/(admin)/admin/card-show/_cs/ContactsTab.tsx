@@ -17,6 +17,7 @@ import {
   addCsNote, createCsContact, exportCsContactsCsv, getCsContact, listCsContacts, listCsEvents, unsubscribeCsContact,
   type CsContactDetail, type CsContactEventHistory, type CsContactFilters, type CsContactListItem, type CsContactType, type CsCsvPurpose, type CsFollowUp,
 } from '@/lib/api/card-show-events';
+import type { CsLegacyEntry } from '@/lib/api/card-show-events';
 import { formatMoneyCents } from '@/lib/format';
 import { mailtoHref } from '@/lib/safe-href';
 import type { AppLocale } from '@/i18n/routing';
@@ -41,10 +42,10 @@ function useFollowUpText() {
   };
 }
 
-export function ContactsTab({ presetFollowUp = false }: { presetFollowUp?: boolean }) {
+export function ContactsTab({ presetFollowUp = false, presetEventId = '' }: { presetFollowUp?: boolean; presetEventId?: string }) {
   const t = useTranslations('admin.csx.ct');
   const [type, setType] = useState<CsContactType | ''>('');
-  const [eventId, setEventId] = useState('');
+  const [eventId, setEventId] = useState(presetEventId);
   const [inAll, setInAll] = useState(false);
   const [notices, setNotices] = useState<'' | 'yes' | 'no'>('');
   const [followUp, setFollowUp] = useState(presetFollowUp);
@@ -56,10 +57,13 @@ export function ContactsTab({ presetFollowUp = false }: { presetFollowUp?: boole
   const [addOpen, setAddOpen] = useState(false);
   useEffect(() => setPage(1), [type, eventId, inAll, notices, followUp, q]);
 
-  const filters: CsContactFilters = {
-    type: type || undefined, eventId: eventId || undefined, inAll: inAll || undefined, notices: notices || undefined, followUp: followUp ? 'due' : undefined, q: q || undefined,
-  };
   const events = useQuery({ queryKey: ['cs-events'], queryFn: listCsEvents, retry: false });
+  // El contrato exige `eventId` con `followUp`: sin evento elegido se usa el más reciente que no sea el legado.
+  const fallbackEventId = (events.data ?? []).find((ev) => !ev.isLegacy)?.id ?? '';
+  const effEventId = eventId || (followUp ? fallbackEventId : '');
+  const filters: CsContactFilters = {
+    type: type || undefined, eventId: effEventId || undefined, inAll: inAll || undefined, notices: notices || undefined, followUp: followUp && effEventId ? 'due' : undefined, q: q || undefined,
+  };
   const list = useQuery({ queryKey: ['cs-contacts', filters, page], queryFn: () => listCsContacts({ ...filters, page }), placeholderData: keepPreviousData, retry: false });
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
@@ -89,7 +93,7 @@ export function ContactsTab({ presetFollowUp = false }: { presetFollowUp?: boole
                 options={[{ value: '', label: t('fAll') }, ...(['attendee', 'merchant', 'sponsor'] as const).map((k) => ({ value: k, label: t(`typePlural.${k}`) }))]} />
             </div>
             <div className="min-w-[11rem]">
-              <Select label={t('fEvent')} value={eventId} onChange={(e) => setEventId(e.target.value)}
+              <Select label={t('fEvent')} value={effEventId} onChange={(e) => setEventId(e.target.value)}
                 options={[{ value: '', label: t('fAllEvents') }, ...(events.data ?? []).map((ev) => ({ value: ev.id, label: ev.shortName || ev.name }))]} />
             </div>
             <div className="min-w-[10rem]">
@@ -233,6 +237,19 @@ function EventHistory({ e, contact }: { e: CsContactEventHistory; contact: CsCon
   const locale = useLocale() as AppLocale;
   const fuText = useFollowUpText();
   const money = (c: number) => formatMoneyCents(c, locale);
+  const known = (ns: string, v: string | null | undefined) => (v && t.has(`${ns}.${v}`) ? t(`${ns}.${v}`) : v ?? '');
+  /** Registros legados del servidor: `lead` (type/interest) o `signup` (preRegistration). */
+  const legacyText = (l: CsLegacyEntry): string => {
+    const minor = l.isMinor ? ` ${t('minor')}` : '';
+    if (l.kind === 'signup') {
+      const pr = l.preRegistration;
+      const parts = [t('legacySignup', { game: known('game', pr?.game) || '—' }) + minor];
+      if (pr?.day) parts.push(known('day', pr.day));
+      return parts.join(' · ');
+    }
+    const head = known('legacyKind', l.type) || l.type || l.kind;
+    return `${head}${minor}${l.interest ? ` · ${t('legacyInterest', { game: known('game', l.interest) })}` : ''}`;
+  };
   const biz = isBiz(contact.types);
   return (
     <div className="flex flex-col gap-2 border-t border-border pt-3" data-testid={`cs-hist-${e.event.id}`}>
@@ -250,9 +267,7 @@ function EventHistory({ e, contact }: { e: CsContactEventHistory; contact: CsCon
           </ul>
         </div>
       ))}
-      {e.legacy.map((l, i) => (
-        <p key={i} className="text-sm">{t.has(`legacyKind.${l.kind}`) ? t(`legacyKind.${l.kind}`) : l.kind}{l.isMinor ? ` ${t('minor')}` : ''} · {l.detail} · {t('noArrival')}</p>
-      ))}
+      {e.legacy.map((l, i) => <p key={i} className="text-sm">{legacyText(l)} · {t('noArrival')}</p>)}
       {e.tables.map((x) => <p key={x.number} className="text-sm">{t('tableLine', { n: x.number, state: x.paid ? t('tablePaid') : t('tableReserved') })}</p>)}
       {e.sponsorships.map((s, i) => <p key={i} className="text-sm">{t('sponsorLine', { label: s.label ?? '—', amount: money(s.amountCents), state: s.paid ? t('spPaid') : t('spPending') })}</p>)}
       {biz && <Notes e={e} contactId={contact.id} />}

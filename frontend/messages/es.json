@@ -1648,6 +1648,7 @@
         "note": "La etapa se calcula sola con las fechas (borrador, programado, anunciado, venta abierta, en curso, terminado). El Card Show de diciembre 2026 queda como pasado: sus registros viven en Contactos y no entra en Finanzas.",
         "kpiEntries": "Entradas vendidas",
         "kpiTables": "Mesas",
+        "kpiTournaments": "Torneos",
         "kpiResult": "Resultado a la fecha"
       },
       "wa": {
@@ -1923,6 +1924,10 @@
           "sponsor": "Registro de patrocinador",
           "player": "Preinscripción a torneo"
         },
+        "legacySignup": "Preinscrito torneo {game}",
+        "legacyInterest": "interés {game}",
+        "game": {"pokemon": "Pokémon", "riftbound": "Riftbound", "lorcana": "Lorcana", "shardbugs": "Shardbugs", "magic": "Magic"},
+        "day": {"sat": "sábado", "sun": "domingo"},
         "tableLine": "Mesa {n} · {state}",
         "tablePaid": "pagada",
         "tableReserved": "apartada",

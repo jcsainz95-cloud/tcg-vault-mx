@@ -28,7 +28,8 @@ export interface CsEventListItem {
   isLegacy: boolean;
   firstDate: string | null;
   lastDate: string | null;
-  kpis?: { entriesSold: number; tablesPaid: number; tablesTotal: number; resultCents: number };
+  /** Nombres reales del backend (`CardShowEventsService.list`). */
+  kpis?: { tables: number; sponsorships: number; tournaments: number; ticketsSold: number };
 }
 
 export interface CsDay { id?: string; date: string; opensAt: string; closesAt: string }
@@ -174,6 +175,19 @@ export interface CsContactFilters {
   page?: number;
 }
 
+/** Registros del Card Show de dic-2026 (`card-show-contacts.service.ts`): `lead` (visitante/vendedor/patrocinador) o `signup` (preinscripción). */
+export interface CsLegacyEntry {
+  kind: 'lead' | 'signup' | string;
+  type?: 'visitor' | 'merchant' | 'sponsor' | string;
+  interest?: string | null;
+  raffle?: boolean;
+  isMinor?: boolean;
+  name?: string;
+  preRegistration?: { game: string; day: string };
+  createdAt?: string;
+  arrival?: string;
+}
+
 export interface CsContactEventHistory {
   event: { id: string; shortName: string };
   purchases: {
@@ -184,7 +198,7 @@ export interface CsContactEventHistory {
     totalCents: number;
     attendees: { name: string; isMinor: boolean; entry: boolean; tournaments: string[]; arrived: boolean | null }[];
   }[];
-  legacy: { kind: string; detail: string; isMinor?: boolean }[];
+  legacy: CsLegacyEntry[];
   tables: { number: number; paid: boolean }[];
   sponsorships: { label: string | null; amountCents: number; paid: boolean }[];
   followUp: CsFollowUp;
