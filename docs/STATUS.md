@@ -45,12 +45,13 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 Vigentes (resumen): CS-R2 MEDIA aceptada (backend, caduca 2026-12-31, cierre: contador en memoria o fail-closed en POST); CS-R1t, CS-R3, CS-R4, CM-S5 (2026-12-31); CM-S1, CM-S2 (no enviar correo a `utmSource=mostrador` sin supresión/doble opt-in), CM-S3, CM-S4 (revocar el enlace al terminar el evento), M8-3r, SC-5b (2027-03-01) (2027-01-31); R-1 (2027-01-15), IR-2; SC-3, OS-5, FS-1, PB-2/3/4, SC-4 (`buylist.service.ts` 11 515 líneas), SC-5, PC-1, PC-2, AE-14, AE-15, AE-8b, `MasterSetBinder.tsx` 1 438 líneas.
 NO MEDIDO: Railway (versión, rol, tamaño de tablas, borde/IP), 503 real con Redis caído, `PRIVACY_POLICY_VERSION` de producción y texto del aviso de privacidad vigente en dic-2026, carga con decenas de miles de contactos, navegador (XSS en UI solo por lectura de código).
 
-## QA (qa) — 2026-12-08 · GATE Card Show E1 (e47ff1eb..0d36c3f2) · RECHAZADO (22/24 CSE-1.x; CI rojo) (texto de qa, transcrito por el orquestador)
-- Medido: e1+migración 34/34; 6 suites card-show + enum-query-axes 1064/1064; units+enum-values-parity 201/201; jest backend 11380/11380; vitest frontend 7041 ✓ (13 skip); tsc 0; eslint 0. Migración sobre copia (169 leads, 48 preinscripciones): filas idénticas tras migrar/sincronizar/revertir; revert deja esquema idéntico; sincronía 130→0→0; 0 contactos de menores; 27/27 rutas 401/403; resumen exacto al centavo; CSV finalidad/429/auditoría OK; «Estado» fuera; legado 409.
-- BLOQUEANTE (frontend): `ContactsTab.tsx:60`/`CardShowModule.tsx:41` `followUp=due` sin `eventId` ⇒ 400; `Checklist.tsx:16` claves `venue_days` vs `venueDays` (6 claves crudas, CSE-1.21); `EventsTab.tsx:77`/`card-show-events.ts:31` nombres de KPI ⇒ «MX$NaN»; `ContactsTab.tsx:253-254` lee `{kind,detail}` vs `kind:lead|signup` + type/interest/preRegistration (CSE-1.19).
-- BLOQUEANTE (devops): `check-env-example-census.sh` rc=1, faltan `CS_SALES_ENABLED` y `CS_CONTACTS_EXPORT_PER_HOUR` en `.env.example` (`ci.yml:481`).
-- IMPORTANTE (backend): editar el correo de un contacto sincronizado cambia su buzón y la siguiente sincronía crea duplicado con avisos activos tras una baja (`card-show-contacts.service.ts:458,494-498`).
-- MENOR: CSV ≠ notices exporta correo completo de bajas (:566); nota libre de `other` en auditoría (:583); vista vieja dentro de Contactos; «Cobrado/Pendiente» cortado a 400 px.
+## QA (qa) — 2026-12-08 · RE-GATE Card Show E1 (front 259a657d, devops 9aeeed83, back 16b78aa1) · APROBADO (texto de qa, transcrito por el orquestador)
+- Frontend es/en a 1280 y 400 px: sin «MX$NaN»; «Pendientes» en texto; `?eventId=…&followUp=due` sin errores; fichas de dic-2026 legibles sin filtrar nombre de menor; patrocinios sin recorte; sin scroll horizontal.
+- `.env.example` censo rc=0; doc-size y format-mix verdes.
+- Cambio de correo sobre copia con dic-2026: tras dos sincronías 130 contactos, 1 fila por identidad, baja conservada, celular borrado no se repone; tomar correo viejo de otro ⇒ 409.
+- Migraciones 20261223100000 + 20261224100000: leads/preinscripciones idénticos (169/48, misma suma); trigger bloquea anuncio del legado; revert deja esquema idéntico.
+- Medido: 7 suites card-show + enum-query-axes 1070/1070; parity+units 201/201; jest backend 11380/11380; vitest frontend 7044 ✓; tsc 0; eslint 0. Roles en sus rutas.
+- MENOR: relleno de `consentOrigins` busca solo por buzón actual, no por alias (`migration.sql:10-18`); sin efecto hoy (tabla vacía al migrar).
 
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
