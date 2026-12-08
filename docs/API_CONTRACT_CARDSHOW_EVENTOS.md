@@ -72,6 +72,20 @@ capturados (mesas, patrocinios, gastos, corte): entero `0..100_000_000`.
 - **Datos que inserta la migración de la entrega 1** (solo `INSERT` en tablas nuevas): un `CardShowEvent`
   `slug='2026-12'`, `isLegacy=true`, con sus dos días (2026-12-05 y 06) y `announceAt` anterior al primer registro.
   Los contactos **no** los crea la migración: los crea el trabajo de sincronía (§2.3), que es repetible.
+- **Enums nuevos (líneas canónicas; migración `20261223100000_card_show_eventos`; el guard `enum-values-parity` los
+  tiene en `SIN_LINEA_CANONICA` apuntando aquí, §0 no los conoce):**
+  `CardShowMinorsPolicy = with_guardian | adults_only` ·
+  `CardShowPaymentMethod = transfer | cash | card | other` ·
+  `CardShowExpenseCategory = venue | prizes | staff | advertising | other` ·
+  `CardShowUnsubBy = self | panel` ·
+  `CardShowOrderStatus = pending | paid | expired | cancelled | refunded | disputed` ·
+  `CardShowOrderChannel = online | door` ·
+  `CardShowOrderPayMethod = card | cash` ·
+  `CardShowTicketStatus = reserved | valid | expired | cancelled | refunded` ·
+  `CardShowNoticeKind = announce` ·
+  `CardShowNoticeStatus = queued | sent | skipped`.
+
+Clasificación §0-Q punto 4 (C-EQ-1) de contactos: ver `API_CONTRACT_CARDSHOW_EVENTOS_CRITERIOS.md` §«Clasificación §0-Q».
 
 ## 2. Reglas derivadas (se calculan al leer; nada se captura a mano)
 ### 2.1 Etapas (zona del evento; `inicio` = apertura del primer día, `fin` = cierre del último)

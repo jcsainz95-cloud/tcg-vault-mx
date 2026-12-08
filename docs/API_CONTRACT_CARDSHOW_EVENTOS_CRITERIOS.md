@@ -251,3 +251,14 @@ Pendiente ya conocido: el número real de WhatsApp (se captura en el panel; mien
   gastos) cuadra al centavo entre resumen, Finanzas, Ventas, IVA y P&L.
 - CSE-6.7 [SEG] `/me/card-show/tickets` solo devuelve boletos de la propia cuenta; los reportes no exponen datos
   personales de asistentes.
+
+## Clasificación §0-Q punto 4 (C-EQ-1) — directorio de contactos
+| Ruta | Param | Clase | Dominio / notas |
+|---|---|---|---|
+| `GET /admin/card-show/contacts` y `…/export.csv` | `type` | **R** | Literal `attendee\|merchant\|sponsor` (`CONTACT_TYPES`); NO enum Prisma (precedente DECISIÓN B `kind`/`scope`). Vacío ⇒ sin filtro; otro ⇒ `400`. |
+| ídem | `notices` | **R** | Literal `yes\|no` (`NOTICES_FILTER_VALUES`); derivado de bajas/correo. Vacío ⇒ sin filtro. |
+| ídem | `followUp` | **R** | Literal `none\|contacted\|closed\|due` (`FOLLOW_UP_FILTER_VALUES`, §2.2); requiere `eventId`. Vacío ⇒ sin filtro. |
+| `…/contacts/export.csv` | `purpose` | **SELECTOR** | `notices\|vendor_followup\|event_logistics\|other` (`EXPORT_PURPOSES`); obligatorio, sin «todos» (§0-Q 6-bis). |
+
+Sin eco del valor. `eventId`, `inAll`, `q`, `page`, `purposeNote` ⇒ no-enum. `inAll` = contacto en todos los eventos
+anunciados y no cancelados. Con estas 7 filas backend pasa sus 7 ejes de `PENDIENTE-ARQUITECTO` a `transcrita` (26 ⇒ 19).
