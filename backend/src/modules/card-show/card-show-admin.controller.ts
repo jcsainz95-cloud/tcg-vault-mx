@@ -24,7 +24,6 @@ export class CardShowAdminController {
 
   @Get('leads')
   listLeads(
-    @Query('status') status?: string,
     @Query('type') type?: string,
     @Query('q') q?: string,
     @Query('from') from?: string,
@@ -32,12 +31,11 @@ export class CardShowAdminController {
     @Query('page') page = '1',
     @Query('pageSize') pageSize = '20',
   ) {
-    return this.service.listLeads({ status, type, q, from, to, ...this.paging(page, pageSize) });
+    return this.service.listLeads({ type, q, from, to, ...this.paging(page, pageSize) });
   }
 
   @Get('players')
   listPlayers(
-    @Query('status') status?: string,
     @Query('day') day?: string,
     @Query('game') game?: string, // ⭐M-84 filtro por juego (CardShowGame; fuera de dominio ⇒ 400)
     @Query('q') q?: string,
@@ -46,7 +44,7 @@ export class CardShowAdminController {
     @Query('page') page = '1',
     @Query('pageSize') pageSize = '20',
   ) {
-    return this.service.listPlayers({ status, day, game, q, from, to, ...this.paging(page, pageSize) });
+    return this.service.listPlayers({ day, game, q, from, to, ...this.paging(page, pageSize) });
   }
 
   @Post('leads/:id/release')
@@ -88,13 +86,12 @@ export class CardShowAdminController {
   async exportLeads(
     @CurrentUser('id') userId: string,
     @Res() res: Response,
-    @Query('status') status?: string,
     @Query('type') type?: string,
     @Query('q') q?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
   ): Promise<void> {
-    const csv = await this.service.exportLeadsCsv({ status, type, q, from, to });
+    const csv = await this.service.exportLeadsCsv({ type, q, from, to });
     await this.audit.log({ actorUserId: userId, action: 'card_show.export_leads_csv', entityType: 'CardShow' });
     this.sendCsv(res, 'card-show-leads.csv', csv);
   }
@@ -103,14 +100,13 @@ export class CardShowAdminController {
   async exportPlayers(
     @CurrentUser('id') userId: string,
     @Res() res: Response,
-    @Query('status') status?: string,
     @Query('day') day?: string,
     @Query('game') game?: string, // ⭐M-84 mismo dominio/conducta que la ruta JSON de /players
     @Query('q') q?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
   ): Promise<void> {
-    const csv = await this.service.exportPlayersCsv({ status, day, game, q, from, to });
+    const csv = await this.service.exportPlayersCsv({ day, game, q, from, to });
     await this.audit.log({ actorUserId: userId, action: 'card_show.export_players_csv', entityType: 'CardShow' });
     this.sendCsv(res, 'card-show-players.csv', csv);
   }

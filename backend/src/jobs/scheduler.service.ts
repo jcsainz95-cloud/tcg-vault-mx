@@ -37,6 +37,7 @@ import { MarketingSearchMissService } from '../modules/marketing/marketing-searc
 import { DemandMatchService } from '../modules/demand/demand-match.service';
 import { MarketingWeeklyDigestService } from '../modules/marketing/marketing-weekly-digest.service';
 import { OrderRecoveryMailJob } from '../modules/orders/order-recovery-mail.job';
+import { CardShowContactsSyncService } from '../modules/card-show/eventos/card-show-contacts-sync.service';
 import { IndexInspectionService } from '../modules/marketing/index-inspection.service';
 import { SpendDigestService } from '../modules/spend-alerts/spend-digest.service';
 import { ManualVersionMergeService } from '../modules/pricing/manual-version-merge.service';
@@ -186,6 +187,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly indexInspection?: IndexInspectionService,
     // §PEDIDOS-FALLIDOS §4: correo de recuperación cada 10 min. Al final y `@Optional()` (listas posicionales de los specs).
     @Optional() private readonly orderRecoveryMail?: OrderRecoveryMailJob,
+    // §CARDSHOW-EVENTOS §2.3: sincronía de contactos (al desplegar y cada hora). Al final y `@Optional()` (listas posicionales de los specs).
+    @Optional() private readonly cardShowContactsSync?: CardShowContactsSyncService,
     // §PROV F1: caducidad horaria de solicitudes, ofertas y acuerdos sin recoger.
     @Optional() private readonly supplyExpiry?: SupplyExpiryService,
     // §ENV3: recalibración y sondeo diarios de la tabla de respaldo de envío (03:30 UTC).
@@ -451,6 +454,14 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       this.logger.error('Scheduler: OrderRecoveryMailJob NO está inyectado; order-recovery-mail no queda programado.');
     }
 
+    // §CARDSHOW-EVENTOS: `card-show-contacts-sync` cada hora (minuto 5) y UNA vez al desplegar (idempotente por buzón).
+    if (this.cardShowContactsSync) {
+      await this.queue.add('card-show-contacts-sync', {}, this.repeat('card-show-contacts-sync', '5 * * * *'));
+      await this.queue.add('card-show-contacts-sync', {}, { jobId: 'card-show-contacts-sync-boot', removeOnComplete: true, removeOnFail: 20 });
+    } else {
+      this.logger.error('Scheduler: CardShowContactsSyncService NO está inyectado; card-show-contacts-sync no queda programado.');
+    }
+
     // §ENV3 (DECISIONES punto 6): `ship-quote-calibrate` 03:30 UTC (idempotente; solo cotiza, 0 guías).
     if (this.shipQuoteCalibration) {
       await this.queue.add('ship-quote-calibrate', {}, this.repeat('ship-quote-calibrate', '30 3 * * *'));
@@ -691,6 +702,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.supplyExpiry?.run() ?? null;
       case 'order-recovery-mail':
         return this.orderRecoveryMail?.run() ?? null;
+      case 'card-show-contacts-sync':
+        return this.cardShowContactsSync?.run() ?? null;
       case 'listing-price-formula':
         return this.listingPrices?.formulaTick() ?? null;
       default:

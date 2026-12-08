@@ -347,6 +347,16 @@ describe('CLASE E — paridad a TRES BANDAS: schema.prisma ⇄ enum-values.ts �
 describe('BANDA 3 UNIVERSAL — todo enum de `schema.prisma` ⇄ su línea canónica de §0 (v1.80.7.1)', () => {
   /** Enums del schema que, por decisión del arquitecto (v1.80.7.1), NO tienen línea canónica en §0. */
   const SIN_LINEA_CANONICA: readonly string[] = [
+    'CardShowMinorsPolicy', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
+    'CardShowPaymentMethod', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
+    'CardShowExpenseCategory', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
+    'CardShowUnsubBy', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
+    'CardShowOrderStatus', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
+    'CardShowOrderChannel', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
+    'CardShowOrderPayMethod', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
+    'CardShowTicketStatus', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
+    'CardShowNoticeKind', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
+    'CardShowNoticeStatus', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
     'NameSource',
     'SellDeliveryMode', // §BUYLIST-PERSONA: vive en el ANEXO `API_CONTRACT_BUYLIST_PERSONA.md` §2 (ship|in_person); §0 no lo conoce
     'CostFloorStatus', // §PISO-COSTO F1: vive en el ANEXO `API_CONTRACT_PISO_COSTO.md` §2 (blocked|released); §0 no lo conoce

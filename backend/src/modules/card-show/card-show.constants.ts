@@ -71,6 +71,7 @@ export const THROTTLE = {
   REGISTRO_PER_MIN: 30, // autorregistro por QR: 30/min por IP (Wi-Fi compartido del evento)
   REGISTRO_PER_HOUR: 300, // 300/h por IP
   REGISTRO_GLOBAL_PER_MIN: 600, // 600/min global
+  CONTACTS_EXPORT_PER_HOUR: 10, // §CARDSHOW-EVENTOS: 10 descargas de contactos/h por usuario del panel (⇒ 429 en la 11.ª)
 } as const;
 export const MIN_MS = 60_000;
 export const HOUR_MS = 60 * 60 * 1000;

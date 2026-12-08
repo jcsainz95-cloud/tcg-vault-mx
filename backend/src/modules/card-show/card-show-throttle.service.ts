@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { BusinessException } from '../../common/business.exception';
 import { CARD_SHOW_COUNTER_STORE, CardShowCounterStore } from './card-show-counter.store';
 import { HOUR_MS, MIN_MS, THROTTLE } from './card-show.constants';
 
@@ -67,6 +68,29 @@ export class CardShowThrottleService {
   /** §CARDSHOW-MOSTRADOR: 240/min por `sha256(token)` (⇒ 429 en la 241.ª). ⛔ Sin IP: el Wi-Fi del evento es compartido. */
   async hitMostrador(tokenHash: string): Promise<ThrottleDecision> {
     return this.single(`t:mostrador:m:${tokenHash}`, MIN_MS, THROTTLE.MOSTRADOR_PER_MIN);
+  }
+
+  /**
+   * §CARDSHOW-EVENTOS: exportación de contactos (PII), 10/h por usuario del panel (⇒ 429 en la 11.ª). A diferencia de los topes de
+   * la landing, FALLA CERRADO: si Redis no responde NO se exporta (503 transitorio), porque el tope es un control de fuga de datos.
+   */
+  /** Tope por hora; `CS_CONTACTS_EXPORT_PER_HOUR` solo lo SUBE devops/pruebas (entero > 0); inválido ⇒ 10. */
+  static contactsExportLimit(): number {
+    const n = Number(process.env.CS_CONTACTS_EXPORT_PER_HOUR);
+    return Number.isInteger(n) && n > 0 ? n : THROTTLE.CONTACTS_EXPORT_PER_HOUR;
+  }
+
+  async hitContactsExport(userId: string): Promise<ThrottleDecision> {
+    const key = `t:contacts-export:h:${userId}`;
+    let n: number;
+    try {
+      n = await this.store.hit(key, HOUR_MS);
+    } catch (e) {
+      this.logger.warn(`Redis no respondió en hitContactsExport (${e instanceof Error ? e.message : String(e)}): exportación denegada (falla cerrado).`);
+      throw BusinessException.retriable('BUSY_TRY_AGAIN', 'try again');
+    }
+    if (n > CardShowThrottleService.contactsExportLimit()) return this.deny(key);
+    return ALLOW;
   }
 
   /** Autorregistro por QR: 30/min + 300/h por IP y 600/min global (cubos propios; ⛔ no tocan los del público). */

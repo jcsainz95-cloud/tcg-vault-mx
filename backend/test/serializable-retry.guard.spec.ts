@@ -131,6 +131,8 @@ describe('⭐⭐ Candado — ninguna transacción `SERIALIZABLE` fuera del helpe
     // /`$executeRaw` y lecturas de precio sin efectos; el log y el correo (ninguno) quedan FUERA de la tx, así que un reintento no duplica nada.
     // §CARDSHOW-MOSTRADOR · DOS más — `CardShowMostradorService.arrive` (cupo + «Llegó») y `.createSignup` (cupo + alta sin correo). Cuerpos solo `tx.*`
     // y el audit con `tx`; ningún efecto externo (ni correo ni Redis) dentro de la tx, así que un reintento no duplica nada.
-    expect(sitios).toHaveLength(16);
+    // §CARDSHOW-EVENTOS entrega 1 · CATORCE más — `CardShowEventsService` (patch, duplicate, putDays, create/patch/delete de torneos, putTables, patchTable, create/patch/delete de
+    // patrocinios y create/patch/delete de gastos). Cuerpos solo `tx.*` + `audit(…, tx)`; ningún efecto externo dentro de la tx, así que un reintento no duplica nada.
+    expect(sitios).toHaveLength(30);
   });
 });
