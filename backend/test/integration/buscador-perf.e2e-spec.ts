@@ -73,7 +73,8 @@ describe('BUS-12 — rendimiento con un catálogo de tamaño de producción', ()
     for (let i = 0; i < N; i++) {
       const base = names[((i % 100) * 240) % names.length]; // 1/3 sobre cartas con stock (did_you_mean), el resto sin stock (out_of_stock)
       const useBase = i % 3 === 0 ? base : names[(i * 79) % names.length];
-      const q = i % 10 === 9 ? `qzx${i}wvk` : typo(useBase, i);
+      // §BUSCADOR in_stock: ~25 % de las búsquedas son el nombre exacto de una carta CON stock (el front llama en toda búsqueda ≥ 3 letras).
+      const q = i % 10 === 9 ? `qzx${i}wvk` : i % 4 === 1 ? names[(Math.floor(i / 4) % 100) * 240] : typo(useBase, i);
       const t0 = process.hrtime.bigint();
       const r = await svc.assist(q);
       times.push(Number(process.hrtime.bigint() - t0) / 1e6);
@@ -91,5 +92,6 @@ describe('BUS-12 — rendimiento con un catálogo de tamaño de producción', ()
     expect(plan).toMatch(/Bitmap Index Scan on "Card_name_fold_trgm_idx"/);
     expect(p(0.95)).toBeLessThanOrEqual(150);
     expect(states.did_you_mean ?? 0).toBeGreaterThan(0);
+    expect(states.in_stock ?? 0).toBeGreaterThan(0);
   }, 120_000);
 });

@@ -8,7 +8,9 @@ import { classifyTerm, diagnose } from '../../scripts/buscador-diagnostico-misse
 let w: WshWorld;
 const PFX = `dx-${randomBytes(3).toString('hex')}`;
 const d = (n: number) => new Date(Date.now() - n * 86_400_000);
-const day = (n: number) => new Date(`${d(n).toISOString().slice(0, 10)}T00:00:00.000Z`);
+// El día de un cero y el día de alta se miden en CDMX (como el script); con UTC el spec fallaba entre las 00:00 y las 06:00 UTC.
+const mxDay = (x: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(x);
+const day = (n: number) => new Date(`${mxDay(d(n))}T00:00:00.000Z`);
 
 beforeAll(async () => {
   w = await createWshWorld();

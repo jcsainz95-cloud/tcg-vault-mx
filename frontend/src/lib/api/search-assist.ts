@@ -1,6 +1,6 @@
 /**
  * §BUSCADOR (docs/API_CONTRACT_BUSCADOR.md §2) — `GET /catalog/search-assist?q=` (público, throttle 30/min/IP).
- * Se llama UNA vez cuando `/catalog/cards?q=` dio 0. ⛔ Lista blanca: `notForSale` no trae precio, disponibilidad ni
+ * Se llama UNA vez por término (≥3 letras, solo `q`); `in_stock` = hay resultados y `notForSale` trae las que no. ⛔ Lista blanca: `notForSale` no trae precio, disponibilidad ni
  * `inventoryItemId`; el front no los inventa. Sin eco de `q` en la respuesta.
  * Mocks (`config.useMocks`): `none`, salvo los términos de demostración `gengarr` / `bulbasaur`.
  */
@@ -8,7 +8,7 @@ import { apiRequest } from '../api-client';
 import { config } from '../config';
 import type { Finish } from '@/types/contract';
 
-export type SearchAssistState = 'none' | 'did_you_mean' | 'out_of_stock';
+export type SearchAssistState = 'none' | 'did_you_mean' | 'out_of_stock' | 'in_stock';
 
 export interface NotForSaleCardDTO {
   cardId: string;

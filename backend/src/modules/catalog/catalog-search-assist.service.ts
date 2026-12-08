@@ -19,6 +19,12 @@ export const SEARCH_ASSIST_CACHE_MAX = 500;
 export const SEARCH_ASSIST_NOT_FOR_SALE_MAX = 12;
 export const SEARCH_ASSIST_ALTERNATIVES_MAX = 3;
 const STOCK_CHUNK = 1000;
+// BUS-S2: cada cálculo en frío de una especie popular cuesta ~25-30 ms de proceso (precios en JS). Tope de cálculos simultáneos, cola acotada
+// con espera corta y cubo GLOBAL por minuto; al pasarse ⇒ 503 BUSY_TRY_AGAIN + Retry-After (el front lo trata como 429).
+export const SEARCH_ASSIST_MAX_CONCURRENT = 4;
+export const SEARCH_ASSIST_MAX_QUEUE = 16;
+export const SEARCH_ASSIST_QUEUE_WAIT_MS = 1000;
+export const SEARCH_ASSIST_GLOBAL_PER_MIN = 600;
 
 export interface NotForSaleCard {
   cardId: string;
@@ -29,7 +35,7 @@ export interface NotForSaleCard {
   finishes: Finish[];
 }
 export interface SearchAssistResponse {
-  state: 'none' | 'did_you_mean' | 'out_of_stock';
+  state: 'none' | 'did_you_mean' | 'out_of_stock' | 'in_stock';
   suggestion: { name: string; inStockCount: number; catalogCount: number } | null;
   alternatives: string[];
   notForSale: NotForSaleCard[];
@@ -49,6 +55,10 @@ export function parseSearchAssistQ(q: unknown): string {
 export class CatalogSearchAssistService {
   private readonly logger = new Logger(CatalogSearchAssistService.name);
   private readonly cache = new Map<string, { at: number; value: SearchAssistResponse }>();
+  private readonly inflight = new Map<string, Promise<SearchAssistResponse>>();
+  private active = 0;
+  private readonly waiters: Array<{ go: () => void; timer: NodeJS.Timeout }> = [];
+  private bucket: { start: number; n: number } = { start: 0, n: 0 };
 
   constructor(
     private readonly prisma: PrismaService,
@@ -63,13 +73,67 @@ export class CatalogSearchAssistService {
     const key = words.join(' ');
     const hit = this.cache.get(key);
     if (hit && now - hit.at < SEARCH_ASSIST_CACHE_TTL_MS) return hit.value;
+    // Single-flight: las peticiones simultáneas de la misma clave comparten UN cálculo (y un solo cupo).
+    const pending = this.inflight.get(key);
+    if (pending) return pending;
+    const p = this.computeGuarded(q, key, now);
+    this.inflight.set(key, p);
+    try {
+      return await p;
+    } finally {
+      this.inflight.delete(key);
+    }
+  }
+
+  private busy(): BusinessException {
+    return BusinessException.retriable('BUSY_TRY_AGAIN', 'search-assist busy; try again', { retryAfterSeconds: 1 });
+  }
+
+  /** Cubo global (por minuto) + tope de simultáneos + cola acotada con espera corta. */
+  private async acquire(): Promise<void> {
+    const t = Date.now();
+    if (t - this.bucket.start >= 60_000) this.bucket = { start: t, n: 0 };
+    if (this.bucket.n >= SEARCH_ASSIST_GLOBAL_PER_MIN) throw this.busy();
+    this.bucket.n += 1;
+    if (this.active < SEARCH_ASSIST_MAX_CONCURRENT) {
+      this.active += 1;
+      return;
+    }
+    if (this.waiters.length >= SEARCH_ASSIST_MAX_QUEUE) throw this.busy();
+    await new Promise<void>((resolve, reject) => {
+      const w = {
+        go: () => {
+          clearTimeout(w.timer);
+          resolve();
+        },
+        timer: setTimeout(() => {
+          this.waiters.splice(this.waiters.indexOf(w), 1);
+          reject(this.busy());
+        }, SEARCH_ASSIST_QUEUE_WAIT_MS),
+      };
+      this.waiters.push(w);
+    });
+  }
+
+  private release(): void {
+    const next = this.waiters.shift();
+    if (next) next.go(); // el cupo pasa directo al siguiente (active no cambia)
+    else this.active -= 1;
+  }
+
+  private async computeGuarded(q: string, key: string, now: number): Promise<SearchAssistResponse> {
+    await this.acquire();
     let value: SearchAssistResponse;
     try {
-      value = await this.compute(q);
-    } catch (e) {
-      // BUS-8: sin pg_trgm/unaccent, timeout o BD caída ⇒ none (no se cachea: la siguiente petición reintenta). El texto buscado NO se loguea.
-      this.logger.warn(`search-assist degradado a none (${e instanceof Error ? e.constructor.name : 'error'})`);
-      return none();
+      try {
+        value = await this.compute(q);
+      } catch (e) {
+        // BUS-8: sin pg_trgm/unaccent, timeout o BD caída ⇒ none (no se cachea: la siguiente petición reintenta). El texto buscado NO se loguea.
+        this.logger.warn(`search-assist degradado a none (${e instanceof Error ? e.constructor.name : 'error'})`);
+        return none();
+      }
+    } finally {
+      this.release();
     }
     this.remember(key, value, now);
     return value;
@@ -81,6 +145,11 @@ export class CatalogSearchAssistService {
       while (this.cache.size >= SEARCH_ASSIST_CACHE_MAX) this.cache.delete(this.cache.keys().next().value as string);
     }
     this.cache.set(key, { at: now, value });
+  }
+
+  /** Solo pruebas: reinicia el cubo global por minuto. */
+  resetGlobalBucket(): void {
+    this.bucket = { start: 0, n: 0 };
   }
 
   /** Solo pruebas. */
@@ -115,16 +184,19 @@ export class CatalogSearchAssistService {
     // B-4: lo ESCRITO manda para el «none» y para las cartas sin stock; la familia (especie) solo da la sugerencia y sus conteos.
     // «dark gengar» / «zeraora vmax» bien escritos: cartas de ESE nombre; con stock en ellas el listado vacío vino de otros filtros.
     let typedIds = ids;
+    let typedHasStock = false;
     if (res.kind === 'exact') {
       const typed = (nameWordsOf(q) ?? []).join(' ');
       typedIds = typed ? ((await this.matcher.cardsByNames([typed])).get(typed) ?? ids) : ids;
       if (typedIds.length === 0) typedIds = ids;
-      if ((await this.stockedIds(typedIds)).size > 0) return none();
+      typedHasStock = (await this.stockedIds(typedIds)).size > 0;
     }
     const stocked = await this.stockedIds(ids);
     const suggestion = { name, inStockCount: stocked.size, catalogCount: ids.length };
     // Diseño unificado: `notForSale` (②) también en did_you_mean; lo escrito/corregido primero, luego el resto de la especie SIN stock.
     const notForSale = await this.notForSale(typedIds, ids, stocked);
+    // §BUSCADOR in_stock: lo escrito bien y con stock ⇒ sugerencia con conteos + lo que NO vendemos (mismo `stocked` que did_you_mean).
+    if (typedHasStock) return { state: 'in_stock', suggestion, alternatives: [], notForSale };
     if (res.kind === 'fuzzy' && stocked.size > 0) return { state: 'did_you_mean', suggestion, alternatives: [], notForSale };
     return { state: 'out_of_stock', suggestion, alternatives: [], notForSale };
   }

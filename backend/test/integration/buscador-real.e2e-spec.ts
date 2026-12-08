@@ -46,9 +46,9 @@ describe('B-2 — matriz de errores de dedo con nombres reales', () => {
     ['gnegar', 'did_you_mean', 'Gengar'], // transposición: word_similarity 0.2857
     ['gegnar', 'did_you_mean', 'Gengar'], // transposición
     ['gengr', 'did_you_mean', 'Gengar'],
-    ['GENGAR', 'none', null], // escrito bien y con stock: nada que corregir
-    ['Gengár', 'none', null],
-    ['charizrd', 'did_you_mean', 'Charizard'], // «charizar» es subcadena de «Charizard» (con stock ⇒ none)
+    ['GENGAR', 'in_stock', 'Gengar'], // escrito bien y con stock: nada que corregir (§BUSCADOR in_stock: solo muestra lo que no vendemos)
+    ['Gengár', 'in_stock', 'Gengar'],
+    ['charizrd', 'did_you_mean', 'Charizard'], // «charizar» es subcadena de «Charizard» (con stock ⇒ in_stock)
     ['charzard', 'did_you_mean', 'Charizard'],
     ['charizrad', 'did_you_mean', 'Charizard'],
     ['pikachuu', 'did_you_mean', 'Pikachu'],
@@ -85,11 +85,11 @@ describe('I-3 — el nombre exacto gana sobre los que lo contienen', () => {
     expect(r.state).toBe('out_of_stock');
     expect(r.suggestion).toEqual({ name: 'Abra', inStockCount: 0, catalogCount: 1 });
   });
-  it('«kadabra» / «mewtwo» con stock ⇒ none; «mewt» (solo contenido en Mewtwo) ⇒ none', async () => {
-    for (const q of ['kadabra', 'mewtwo', 'mewt']) expect((await assist(q)).state).toBe('none');
+  it('«kadabra» / «mewtwo» con stock ⇒ in_stock; «mewt» (solo contenido en Mewtwo) ⇒ in_stock', async () => {
+    for (const q of ['kadabra', 'mewtwo', 'mewt']) expect((await assist(q)).state).toBe('in_stock');
   });
-  it('«gengar» con «Gengar ex» sin stock y «Gengar» con stock ⇒ none (la familia cuenta «Gengar ex»)', async () => {
-    expect((await assist('gengar')).state).toBe('none');
+  it('«gengar» con «Gengar ex» sin stock y «Gengar» con stock ⇒ in_stock (la familia cuenta «Gengar ex»)', async () => {
+    expect((await assist('gengar')).state).toBe('in_stock');
   });
 });
 
@@ -128,9 +128,9 @@ describe('B-4 — lo ESCRITO manda para el «none»; la familia solo para la sug
     expect(r.notForSale.map((c: any) => c.name)).toEqual(['Spewpa VMAX', 'Spewpa V']);
     expect(r.suggestion).toEqual({ name: 'Spewpa', inStockCount: 0, catalogCount: 2 });
   });
-  it('lo escrito CON stock sigue siendo none («rayquaza v», «gengar»); la errata se corrige («rayquazaa vmax» ⇒ did_you_mean)', async () => {
-    expect((await assist('rayquaza v')).state).toBe('none');
-    expect((await assist('gengar')).state).toBe('none');
+  it('lo escrito CON stock ⇒ in_stock («rayquaza v», «gengar»); la errata se corrige («rayquazaa vmax» ⇒ did_you_mean)', async () => {
+    expect((await assist('rayquaza v')).state).toBe('in_stock');
+    expect((await assist('gengar')).state).toBe('in_stock');
     const r = await assist('rayquaza vmx');
     expect(r.state).toBe('did_you_mean');
     expect(r.suggestion.name).toBe('Rayquaza');

@@ -30,8 +30,9 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { cn } from '@/lib/cn';
 import { track } from '@/lib/measurement/track';
 import { sendSearchMiss } from '@/lib/search-miss';
+import { asApiError } from '@/lib/api-client';
 import { getSearchAssist } from '@/lib/api/search-assist';
-import { SearchAssistPanel } from './SearchAssistPanel';
+import { NotifySection, SearchAssistPanel } from './SearchAssistPanel';
 import { CartAddedToast } from './CartAddedToast';
 import { CatalogTile } from './CatalogTile';
 import { CATALOG_EAGER_TILES } from '@/components/ui/CardImage';
@@ -125,6 +126,9 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
   // (mismo patrón P-5 de useDebouncedValue que HomeQuoter/M3).
   const [searchTerm, setSearchTerm] = useState<string>(() => parseUrlFilters(searchParams).q ?? '');
   const debouncedTerm = useDebouncedValue(searchTerm, 300);
+  // search-assist solo con la búsqueda ASENTADA: 800 ms sin cambiar, o Enter/blur. Nunca por prefijos intermedios.
+  const assistTerm = useDebouncedValue(searchTerm, 800);
+  const [forcedTerm, setForcedTerm] = useState<string>('');
   // C2: la última query que escribió ESTA vista. Su eco en `useSearchParams` no es una navegación del usuario: no se
   // re-aplica sobre el estado (pisaría, p. ej., un término de búsqueda tecleado).
   const ownUrlWrite = useRef<string | null>(null);
@@ -287,16 +291,34 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
     ([k, v]) => !['q', 'sort', 'page', 'pageSize'].includes(k) && v != null && v !== '' && !(Array.isArray(v) && v.length === 0),
   );
   const assistKey = typedQ.toLowerCase().replace(/\s+/g, ' ');
-  const zeroForAssist = !!typedQ && onlyTerm && settledTotal === 0 && !sealedIntent;
+  // Búsqueda con ≥3 letras y sin otros filtros: se consulta UNA vez por término (clave normalizada, caché 60 s) cuando la
+  // lista ya se asentó (así no hay llamada por tecla). Con resultados el estado es `in_stock` (solo añade «② Avísame»).
+  const normTerm = (x: string) => x.trim().toLowerCase().replace(/\s+/g, ' ');
+  const termSettled = normTerm(assistTerm) === assistKey || normTerm(forcedTerm) === assistKey;
+  const assistEligible = termSettled && (typedQ.match(/\p{L}/gu)?.length ?? 0) >= 3 && onlyTerm && settledTotal !== null && !sealedIntent;
+  const zeroForAssist = assistEligible && settledTotal === 0;
   const [exactFor, setExactFor] = useState<string | null>(null);
   const assistQuery = useQuery({
     queryKey: ['search-assist', assistKey],
-    queryFn: () => getSearchAssist(typedQ.slice(0, 200)),
-    enabled: zeroForAssist,
+    queryFn: async () => {
+      try {
+        return await getSearchAssist(typedQ.slice(0, 200));
+      } catch (e) {
+        // 429 con Retry-After (≤ 5 s): UN reintento silencioso.
+        const err = asApiError(e);
+        const secs = (err?.status === 429 || err?.status === 503) && err.retryAfter ? Number(err.retryAfter) : NaN;
+        if (!Number.isFinite(secs) || secs < 0 || secs > 5) throw e;
+        await new Promise((r) => setTimeout(r, secs * 1000));
+        return getSearchAssist(typedQ.slice(0, 200));
+      }
+    },
+    enabled: assistEligible,
     staleTime: 60_000,
     retry: false,
   });
   const assist = zeroForAssist ? (assistQuery.data ?? null) : null;
+  const inStockNotify =
+    assistEligible && settledTotal! > 0 && assistQuery.data?.state === 'in_stock' ? assistQuery.data.notForSale : [];
   const assistSettled = zeroForAssist && !assistQuery.isLoading && !assistQuery.isFetching;
   const showCorrected = assist?.state === 'did_you_mean' && !!assist.suggestion && exactFor !== assistKey;
   // «Sin botón» (dueño): con stock de la especie, sus resultados salen en la misma página, tanto en `did_you_mean` como en
@@ -311,7 +333,7 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
   });
   // BUS-18 / §3: `search-miss` solo con `none`/`out_of_stock`, ya con la respuesta; `term` = nombre exacto si resolvió.
   useEffect(() => {
-    if (!assistSettled || !assistQuery.data || assistQuery.data.state === 'did_you_mean') return;
+    if (!assistSettled || !assistQuery.data || assistQuery.data.state === 'did_you_mean' || assistQuery.data.state === 'in_stock') return;
     const sg = assistQuery.data.suggestion;
     // Con stock de la ESPECIE (`out_of_stock` + inStockCount > 0) el término es lo escrito: «dark gengar» no se pierde bajo «Gengar».
     sendSearchMiss(sg && !(assistQuery.data.state === 'out_of_stock' && sg.inStockCount > 0) ? sg.name : typedQ, 'card');
@@ -367,6 +389,11 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
       value={searchTerm}
       // R5: solo actualiza el estado inmediato; el fetch lo dispara el valor debounced.
       onChange={(e) => setSearchTerm(e.target.value)}
+      // Búsqueda asentada de inmediato (Enter / salir del campo): permite llamar a search-assist sin esperar 800 ms.
+      onBlur={() => setForcedTerm(searchTerm)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') setForcedTerm(searchTerm);
+      }}
       className="w-full border-b border-border-strong bg-transparent pb-2.5 text-[13px] text-text outline-none placeholder:text-muted focus:border-text focus-visible:shadow-focus"
     />
   );
@@ -542,7 +569,11 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
                 }
               />
             ) : (catalogQuery.data?.data.length ?? 0) === 0 && zeroForAssist && exactFor !== assistKey ? (
-              assistQuery.isLoading || assistQuery.isFetching || (!!correctedName && correctedQuery.isLoading) ? (
+              assistQuery.isError ? (
+                <div data-testid="assist-failed">
+                  <EmptyState title={tAssist('failTitle', { q: typedQ })} body={tAssist('failBody')} />
+                </div>
+              ) : assistQuery.isLoading || assistQuery.isFetching || (!!correctedName && correctedQuery.isLoading) ? (
                 <div className="gutter py-10" aria-busy="true">
                   <p role="status" className="text-sm text-muted" data-testid="assist-loading">
                     {tAssist('checking')}
@@ -599,6 +630,7 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
                     />
                   ))}
                 </div>
+                {page === 1 && <NotifySection cards={inStockNotify} typed={typedQ} />}
                 <div className="pb-14">
                   <Paginator
                     page={page}

@@ -5,6 +5,7 @@ import { Throttle } from '@nestjs/throttler';
 import { IsString, IsUUID } from 'class-validator';
 import { Public } from '../../common/decorators/public.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { BusinessException } from '../../common/business.exception';
 import { CatalogService } from './catalog.service';
 import { SetValueService } from './set-value.service';
 import { SealedCatalogService } from './sealed-catalog.service';
@@ -227,14 +228,20 @@ export class CatalogController {
   }
 
   /**
-   * §BUSCADOR (API_CONTRACT_BUSCADOR §2) — «¿Quisiste decir?» / cartas del Pokémon sin stock. Público, 30/min/IP. `q` texto libre (≤ 200;
+   * §BUSCADOR (API_CONTRACT_BUSCADOR §2) — «¿Quisiste decir?» / cartas del Pokémon sin stock. Público, 60/min/IP. `q` texto libre (≤ 200;
    * `400 VALIDATION_ERROR` si falta/vacía/larga). Sin eco de `q`. Cualquier fallo interno ⇒ `200 {state:'none'}`.
    */
   @Public()
-  @Throttle({ default: { ttl: 60_000, limit: 30 } })
+  @Throttle({ default: { ttl: 60_000, limit: 60 } })
   @Get('search-assist')
-  searchAssistGet(@Query('q') q?: string) {
-    return this.searchAssist!.assist(q);
+  async searchAssistGet(@Query('q') q?: string, @Res({ passthrough: true }) res?: { setHeader(k: string, v: string): unknown }) {
+    try {
+      return await this.searchAssist!.assist(q);
+    } catch (e) {
+      // BUS-S2: 503 BUSY_TRY_AGAIN ⇒ `Retry-After` normativo en segundos.
+      if (e instanceof BusinessException && e.getStatus() === 503) res?.setHeader('Retry-After', '1');
+      throw e;
+    }
   }
 
   @Public()
