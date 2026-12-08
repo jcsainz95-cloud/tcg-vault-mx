@@ -147,7 +147,10 @@ describe('§PEDIDOS-FALLIDOS — motivo del fallo, correo de recuperación y rei
       spies.forEach((s) => s.mockRestore());
       const o = await order(p.orderId);
       expect([o.failureReason, o.failureDetail]).toEqual(['bank_declined', null]);
-      expect(JSON.stringify(o)).not.toMatch(/4242|juan@x|declined for/);
+      // Determinista: «4242» suelto puede salir por azar en un UUID o una marca de tiempo (falló 1 corrida de CI). Fila entera: PAN completo
+      // (junto o con espacios) y los textos hostiles; columnas de motivo: ni siquiera los 4 dígitos.
+      expect(JSON.stringify(o)).not.toMatch(/4242424242424242|4242 4242 4242 4242|juan@x|declined for|DROP/);
+      expect(`${o.failureReason ?? ''}|${o.failureDetail ?? ''}`).not.toMatch(/4242|juan@x|declined for|DROP/);
       expect(logs.join('\n')).not.toMatch(/4242424242424242|juan@x/);
       // Código de más de 40 caracteres ⇒ null (no se trunca).
       const q = await pending();

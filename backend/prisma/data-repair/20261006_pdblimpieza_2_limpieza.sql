@@ -333,6 +333,11 @@ SELECT t, 'conservar' FROM unnest(ARRAY[
   -- de «datos de prueba» tiraría registros legítimos de clientes. Si el dueño pide vaciarlos (P-CS), el mecanismo es
   -- una guarda por LISTA/COHORTE (tipo G-9), nunca borrado a ciegas.
   'CardShowLead','CardShowPlayerSignup',
+  -- Card Show E1 (20261223100000 / 20261224100000, G-8): evento, días, torneos, mesas, patrocinios, gastos, contactos y sus notas,
+  -- boletos y órdenes de boleto, inscripciones, llegadas, cortes de caja y avisos enviados = CONFIGURACIÓN del evento y registros de
+  -- personas/dinero REALES del Card Show (el evento no es la tienda: ninguna fila se creó con pedidos de prueba). Todas las FK son entre
+  -- ellas (ninguna a `Order`, `User` ni a tablas que esta limpieza borra) ⇒ nada que ajustar. Como `CardShowLead`: CONSERVAR, nunca borrar a ciegas.
+  'CardShowEvent', 'CardShowEventDay', 'CardShowTournament', 'CardShowTable', 'CardShowSponsorship', 'CardShowExpense', 'CardShowContact', 'CardShowContactNote', 'CardShowTicketOrder', 'CardShowTicket', 'CardShowTournamentEntry', 'CardShowArrival', 'CardShowCashCut', 'CardShowNoticeSend',
   -- v2.3 (M-82/M-83, G-8; clasificación de LIMPIEZA_DB §14.2.1): permisos delegados y token del analista
   -- (decisiones/credenciales del dueño: borrarlos revocaría accesos en silencio, sin el rastro de su propia ruta), registro
   -- de accesos al panel (rastro de seguridad PM-M3, retención 12 meses; P-MKT por defecto (a)) y las anotaciones de fecha
