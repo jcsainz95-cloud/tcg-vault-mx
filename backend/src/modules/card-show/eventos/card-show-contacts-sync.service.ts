@@ -24,6 +24,23 @@ interface Agg {
   isMerchant: boolean;
   isSponsor: boolean;
   unsubAt: Date | null;
+  consent: ConsentOrigin[];
+}
+
+/** Origen del consentimiento de una fila fuente (CSE-S1): lo que esa persona aceptó y cuándo. */
+export interface ConsentOrigin {
+  source: 'lead' | 'signup' | 'order';
+  type?: string;
+  consentAt: string;
+  privacyVersion: string;
+}
+
+const originKey = (o: ConsentOrigin): string => `${o.consentAt}|${o.source}|${o.privacyVersion}|${o.type ?? ''}`;
+/** Une conservando lo ya guardado; orden determinista (así la 2.ª corrida no escribe nada). */
+export function mergeOrigins(cur: unknown, add: ConsentOrigin[]): ConsentOrigin[] {
+  const m = new Map<string, ConsentOrigin>();
+  for (const o of [...(Array.isArray(cur) ? (cur as ConsentOrigin[]) : []), ...add]) m.set(originKey(o), { source: o.source, ...(o.type ? { type: o.type } : {}), consentAt: o.consentAt, privacyVersion: o.privacyVersion });
+  return [...m.values()].sort((x, y) => (originKey(x) < originKey(y) ? -1 : originKey(x) > originKey(y) ? 1 : 0));
 }
 
 /**
@@ -62,17 +79,17 @@ export class CardShowContactsSyncService {
       tx.cardShowTicketOrder.findMany({
         where: { status: 'paid', contactId: null },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { mailboxHmac: true, buyerEmail: true, buyerFirstName: true, buyerLastName: true, buyerPhone: true },
+        select: { mailboxHmac: true, buyerEmail: true, buyerFirstName: true, buyerLastName: true, buyerPhone: true, consentAt: true, privacyVersion: true },
       }),
       tx.cardShowLead.findMany({
         where: { confirmedAt: { not: null } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { mailboxHmac: true, email: true, type: true, name: true, phone: true, unsubscribedAt: true, suppressedUntil: true, updatedAt: true, utmContent: true },
+        select: { mailboxHmac: true, email: true, type: true, name: true, phone: true, unsubscribedAt: true, suppressedUntil: true, updatedAt: true, utmContent: true, consentAt: true, privacyVersion: true },
       }),
       tx.cardShowPlayerSignup.findMany({
         where: { confirmedAt: { not: null }, isMinor: false },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { mailboxHmac: true, email: true, playerName: true },
+        select: { mailboxHmac: true, email: true, playerName: true, consentAt: true, privacyVersion: true },
       }),
     ]);
 
@@ -80,7 +97,7 @@ export class CardShowContactsSyncService {
     const get = (mailboxHmac: string, email: string | null): Agg => {
       let a = agg.get(mailboxHmac);
       if (!a) {
-        a = { mailboxHmac, email, firstName: null, lastName: null, phone: null, brand: null, isMerchant: false, isSponsor: false, unsubAt: null };
+        a = { mailboxHmac, email, firstName: null, lastName: null, phone: null, brand: null, isMerchant: false, isSponsor: false, unsubAt: null, consent: [] };
         agg.set(mailboxHmac, a);
       }
       if (!a.email && email) a.email = email;
@@ -92,11 +109,13 @@ export class CardShowContactsSyncService {
       a.firstName ??= o.buyerFirstName;
       a.lastName ??= o.buyerLastName;
       a.phone ??= o.buyerPhone;
+      a.consent.push({ source: 'order', consentAt: o.consentAt.toISOString(), privacyVersion: o.privacyVersion });
     }
     const adultLeads = leads.filter((l) => l.utmContent !== 'menor_con_tutor');
     for (const l of [...adultLeads.filter((x) => x.type !== 'visitor'), ...adultLeads.filter((x) => x.type === 'visitor')]) {
       const a = get(l.mailboxHmac, l.email);
       a.firstName ??= l.name;
+      a.consent.push({ source: 'lead', type: l.type, consentAt: l.consentAt.toISOString(), privacyVersion: l.privacyVersion });
       if (l.type !== 'visitor') {
         a.brand ??= l.name; // para vendedor/patrocinador `name` es «nombre o MARCA»
         a.phone ??= l.phone;
@@ -109,13 +128,20 @@ export class CardShowContactsSyncService {
     for (const s of signups) {
       const a = get(s.mailboxHmac, s.email);
       a.firstName ??= s.playerName;
+      a.consent.push({ source: 'signup', consentAt: s.consentAt.toISOString(), privacyVersion: s.privacyVersion });
     }
 
     const rows = [...agg.values()].filter((a) => a.firstName); // todo origen trae nombre; el filtro es un cinturón
+    // Identidad estable: un contacto se reconoce por su buzón ACTUAL o por cualquiera de sus buzones anteriores (alias, tras editar el
+    // correo en el panel). Sin esto, la sincronía recrearía un duplicado con avisos «sí» y desharía una baja.
     const existing = new Map<string, Prisma.CardShowContactGetPayload<object>>();
     for (let i = 0; i < rows.length; i += 2000) {
-      const found = await tx.cardShowContact.findMany({ where: { mailboxHmac: { in: rows.slice(i, i + 2000).map((r) => r.mailboxHmac) } } });
-      for (const c of found) existing.set(c.mailboxHmac as string, c);
+      const keys = rows.slice(i, i + 2000).map((r) => r.mailboxHmac);
+      const found = await tx.cardShowContact.findMany({ where: { OR: [{ mailboxHmac: { in: keys } }, { mailboxAliases: { hasSome: keys } }] } });
+      for (const c of found) {
+        for (const k of c.mailboxAliases) if (!existing.has(k)) existing.set(k, c);
+        if (c.mailboxHmac) existing.set(c.mailboxHmac, c); // el buzón actual manda sobre un alias homónimo
+      }
     }
 
     const stats: ContactsSyncStats = { created: 0, updated: 0, unchanged: 0, sources: { leads: leads.length, signups: signups.length, orders: orders.length } };
@@ -135,6 +161,7 @@ export class CardShowContactsSyncService {
           isSponsor: a.isSponsor,
           noticesUnsubscribedAt: a.unsubAt,
           noticesUnsubscribedBy: a.unsubAt ? 'self' : null,
+          consentOrigins: mergeOrigins([], a.consent) as unknown as Prisma.InputJsonValue,
         });
         continue;
       }
@@ -148,6 +175,11 @@ export class CardShowContactsSyncService {
       if (!cur.brand && a.brand) diff.brand = a.brand;
       if (!cur.isMerchant && a.isMerchant) diff.isMerchant = true;
       if (!cur.isSponsor && a.isSponsor) diff.isSponsor = true;
+      // El panel gana: lo que el panel borró a propósito no se repone desde la fuente (CSE-S3).
+      for (const k of cur.panelClearedFields) delete (diff as Record<string, unknown>)[k];
+      if (!diff.lastName) delete diff.nameNorm;
+      const origins = mergeOrigins(cur.consentOrigins, a.consent);
+      if (JSON.stringify(origins) !== JSON.stringify(mergeOrigins(cur.consentOrigins, []))) diff.consentOrigins = origins as unknown as Prisma.InputJsonValue;
       if (!cur.noticesUnsubscribedAt && a.unsubAt) {
         diff.noticesUnsubscribedAt = a.unsubAt;
         diff.noticesUnsubscribedBy = 'self';
@@ -165,8 +197,12 @@ export class CardShowContactsSyncService {
     }
     // Las compras pagadas quedan enlazadas a su contacto (tabla nueva; las filas viejas no se tocan).
     if (orders.length) {
-      const contacts = await tx.cardShowContact.findMany({ where: { mailboxHmac: { in: [...new Set(orders.map((o) => o.mailboxHmac))] } }, select: { id: true, mailboxHmac: true } });
-      for (const c of contacts) await tx.cardShowTicketOrder.updateMany({ where: { mailboxHmac: c.mailboxHmac as string, status: 'paid', contactId: null }, data: { contactId: c.id } });
+      const keys = [...new Set(orders.map((o) => o.mailboxHmac))];
+      const contacts = await tx.cardShowContact.findMany({ where: { OR: [{ mailboxHmac: { in: keys } }, { mailboxAliases: { hasSome: keys } }] }, select: { id: true, mailboxHmac: true, mailboxAliases: true } });
+      for (const c of contacts) {
+        const own = [c.mailboxHmac, ...c.mailboxAliases].filter((k): k is string => !!k && keys.includes(k));
+        if (own.length) await tx.cardShowTicketOrder.updateMany({ where: { mailboxHmac: { in: own }, status: 'paid', contactId: null }, data: { contactId: c.id } });
+      }
     }
     return stats;
   }

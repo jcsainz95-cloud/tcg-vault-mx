@@ -245,6 +245,7 @@ export class CardShowContactsService {
     for (const c of contacts) {
       const idx: Idx = { c, sources: new Set(), attendee: false, eventIds: new Set(), notes: new Map(), closed: new Set() };
       byId.set(c.id, idx);
+      for (const k of c.mailboxAliases) if (!byMbox.has(k)) byMbox.set(k, idx);
       if (c.mailboxHmac) byMbox.set(c.mailboxHmac, idx);
     }
     for (const l of leads) {
@@ -297,10 +298,11 @@ export class CardShowContactsService {
   async detail(id: string, now: number = Date.now()) {
     const c = await this.prisma.cardShowContact.findUnique({ where: { id } });
     if (!c) throw BusinessException.notFound();
+    const mboxes = [c.mailboxHmac, ...c.mailboxAliases].filter((k): k is string => !!k);
     const [events, leads, signups, orders, tables, sponsorships, notes] = await Promise.all([
       this.loadEvents(),
-      c.mailboxHmac ? this.prisma.cardShowLead.findMany({ where: { mailboxHmac: c.mailboxHmac, confirmedAt: { not: null } }, orderBy: { createdAt: 'asc' } }) : Promise.resolve([] as Prisma.CardShowLeadGetPayload<object>[]),
-      c.mailboxHmac ? this.prisma.cardShowPlayerSignup.findMany({ where: { mailboxHmac: c.mailboxHmac, confirmedAt: { not: null } }, orderBy: { createdAt: 'asc' } }) : Promise.resolve([] as Prisma.CardShowPlayerSignupGetPayload<object>[]),
+      mboxes.length ? this.prisma.cardShowLead.findMany({ where: { mailboxHmac: { in: mboxes }, confirmedAt: { not: null } }, orderBy: { createdAt: 'asc' } }) : Promise.resolve([] as Prisma.CardShowLeadGetPayload<object>[]),
+      mboxes.length ? this.prisma.cardShowPlayerSignup.findMany({ where: { mailboxHmac: { in: mboxes }, confirmedAt: { not: null } }, orderBy: { createdAt: 'asc' } }) : Promise.resolve([] as Prisma.CardShowPlayerSignupGetPayload<object>[]),
       this.prisma.cardShowTicketOrder.findMany({
         where: { contactId: id },
         orderBy: { createdAt: 'asc' },
@@ -362,7 +364,7 @@ export class CardShowContactsService {
         status: o.status,
         totalCents: o.totalCents,
         attendees: o.tickets.map((t) => ({
-          name: t.isMinor ? `${t.firstName} ${t.lastName}` : `${t.firstName} ${t.lastName}`,
+          name: t.isMinor ? '(menor)' : `${t.firstName} ${t.lastName}`,
           isMinor: t.isMinor,
           tournaments: t.entries.map((e) => e.tournament.name),
           arrivals: t.arrivals.map((a) => ({ date: dayToIso(a.day.date), arrivedAt: a.arrivedAt.toISOString() })),
@@ -413,7 +415,7 @@ export class CardShowContactsService {
 
   async create(dto: CreateContactDto, actorUserId: string, now: number = Date.now()): Promise<{ created: boolean; contact: Awaited<ReturnType<CardShowContactsService['detail']>> }> {
     const data = this.cleanFields(dto, true);
-    const existing = data.mailboxHmac ? await this.prisma.cardShowContact.findUnique({ where: { mailboxHmac: data.mailboxHmac as string } }) : null;
+    const existing = data.mailboxHmac ? await this.prisma.cardShowContact.findFirst({ where: { OR: [{ mailboxHmac: data.mailboxHmac as string }, { mailboxAliases: { has: data.mailboxHmac as string } }] } }) : null;
     if (existing) {
       const upd: Prisma.CardShowContactUpdateInput = {};
       for (const k of ['firstName', 'lastName', 'brand', 'phone'] as const) if (data[k] !== undefined && data[k] !== null) upd[k] = data[k] as string;
@@ -456,6 +458,21 @@ export class CardShowContactsService {
     const data = this.cleanFields(dto, false);
     const upd: Prisma.CardShowContactUpdateInput = {};
     for (const k of ['firstName', 'lastName', 'brand', 'phone', 'email', 'mailboxHmac', 'isMerchant', 'isSponsor'] as const) if (data[k] !== undefined) (upd as Record<string, unknown>)[k] = data[k];
+    // El panel gana sobre la sincronía (CSE-S3): lo que se borra aquí queda marcado y la fuente no lo repone; si se vuelve a llenar, se desmarca.
+    const cleared = new Set(cur.panelClearedFields);
+    for (const k of ['lastName', 'brand', 'phone'] as const) if (data[k] !== undefined) (data[k] === null ? cleared.add(k) : cleared.delete(k));
+    for (const k of ['isMerchant', 'isSponsor'] as const) if (data[k] !== undefined) (data[k] === false ? cleared.add(k) : cleared.delete(k));
+    if ([...cleared].sort().join() !== [...cur.panelClearedFields].sort().join()) upd.panelClearedFields = [...cleared].sort();
+    // Identidad estable (QA gate E1): al cambiar el correo, el buzón anterior queda como alias del contacto; la sincronía lo sigue
+    // reconociendo y no recrea un duplicado (ni deshace una baja).
+    if (data.mailboxHmac && cur.mailboxHmac && data.mailboxHmac !== cur.mailboxHmac) {
+      const taken = await this.prisma.cardShowContact.findFirst({ where: { id: { not: id }, mailboxAliases: { has: data.mailboxHmac as string } }, select: { id: true } });
+      if (taken) throw BusinessException.conflict('CONFLICT', 'email already belongs to another contact');
+      upd.mailboxAliases = [...new Set([...cur.mailboxAliases.filter((k) => k !== data.mailboxHmac), cur.mailboxHmac])];
+    } else if (data.mailboxHmac && cur.mailboxHmac === null) {
+      const taken = await this.prisma.cardShowContact.findFirst({ where: { id: { not: id }, mailboxAliases: { has: data.mailboxHmac as string } }, select: { id: true } });
+      if (taken) throw BusinessException.conflict('CONFLICT', 'email already belongs to another contact');
+    }
     if (data.firstName !== undefined || data.lastName !== undefined) {
       upd.nameNorm = nameNormOf((data.firstName as string | undefined) ?? cur.firstName, data.lastName !== undefined ? (data.lastName as string | null) : cur.lastName);
     }
@@ -543,7 +560,7 @@ export class CardShowContactsService {
     const purpose = assertEnumFilter('purpose', raw.purpose === undefined || raw.purpose.trim() === '' ? '' : raw.purpose, EXPORT_PURPOSES as readonly ExportPurpose[]);
     const note = raw.purposeNote?.trim() ?? '';
     if (purpose === 'other' && note === '') throw bad('purposeNote', 'purposeNote is required when purpose=other');
-    if (note.length > 300) throw bad('purposeNote');
+    if (note.length > 300 || note.includes('\u0000')) throw bad('purposeNote');
     const f = this.parseFilters(raw);
     const d = await this.throttle.hitContactsExport(actorUserId);
     if (!d.allowed) throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'rate limited', { retryAfterSeconds: d.retryAfterSeconds });
@@ -563,7 +580,7 @@ export class CardShowContactsService {
         case 'firstName': return c.firstName;
         case 'lastName': return c.lastName ?? '';
         case 'brand': return c.brand ?? '';
-        case 'email': return c.email ?? '';
+        case 'email': return c.email && r.item.notices === 'unsubscribed' ? maskEmail(c.email) : (c.email ?? '');
         case 'phone': return c.phone ?? '';
         case 'types': return r.item.types.join(' | ');
         case 'events': return r.item.events.map((e) => e.shortName).join(' | ');
@@ -580,7 +597,8 @@ export class CardShowContactsService {
       // Sin datos personales: solo la finalidad, los filtros (dominios cerrados e ids; ⛔ ni `q` ni nombres) y el número de filas.
       after: {
         purpose,
-        ...(purpose === 'other' ? { purposeNote: note } : {}),
+        // Texto libre ⛔ al audit: solo su longitud (la nota puede traer datos personales).
+        ...(purpose === 'other' ? { purposeNoteLength: note.length } : {}),
         filters: { type: f.type ?? null, eventId: f.eventId ?? null, inAll: f.inAll, notices: f.notices ?? null, followUp: f.followUp ?? null, hasQuery: !!f.q },
         rows: rows.length,
       },

@@ -4091,6 +4091,14 @@ model CardShowContact {
   isSponsor            Boolean          @default(false)
   noticesUnsubscribedAt DateTime?
   noticesUnsubscribedBy CardShowUnsubBy?
+  // Identidad estable ante cambios de correo: los `mailboxHmac` anteriores de este contacto. La sincronía los reconoce como suyos
+  // (si no, recrearía un duplicado con avisos «sí» y desharía una baja hecha en el panel).
+  mailboxAliases       String[]         @default([])
+  // Campos que el panel borró a propósito (`phone`, `brand`, `lastName`, `isMerchant`, `isSponsor`): la sincronía no los repone.
+  panelClearedFields   String[]         @default([])
+  // Origen del consentimiento por fila fuente: [{source:'lead'|'signup'|'order', type?, consentAt, privacyVersion}]. Vacío en altas
+  // manuales (sin consentimiento de avisos conocido). Base del filtro de «avisos» de la entrega 2 (CSE-S1).
+  consentOrigins       Json             @default("[]")
   createdAt            DateTime         @default(now())
   updatedAt            DateTime         @updatedAt
 
@@ -4101,6 +4109,7 @@ model CardShowContact {
   noticeSends  CardShowNoticeSend[]
 
   @@index([nameNorm])
+  @@index([mailboxAliases], type: Gin)
 }
 
 model CardShowContactNote {

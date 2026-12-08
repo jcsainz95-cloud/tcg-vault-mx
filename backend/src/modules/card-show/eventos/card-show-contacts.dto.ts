@@ -3,7 +3,8 @@
  */
 import { IsBoolean, IsEmail, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 
-const NO_ANGLE = /^[^<>]*$/;
+const NO_ANGLE = /^[^<>\u0000]*$/; // sin `<`/`>` ni NUL (Postgres rechaza NUL ⇒ 500)
+const NO_NUL = /^[^\u0000]*$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export class CreateContactDto {
@@ -18,7 +19,7 @@ export class CreateContactDto {
 export class PatchContactDto extends CreateContactDto {}
 
 export class CreateNoteDto {
-  @IsString() @MaxLength(5000) text!: string; // el servicio recorta y exige 1..1000
+  @IsString() @MaxLength(5000) @Matches(NO_NUL) text!: string; // el servicio recorta y exige 1..1000
   @IsString() @MaxLength(64) eventId!: string;
   @IsOptional() @IsString() @Matches(DAY_RE) followUpOn?: string | null;
 }

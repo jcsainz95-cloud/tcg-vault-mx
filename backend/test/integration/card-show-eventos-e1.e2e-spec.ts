@@ -550,7 +550,8 @@ describe('§CARDSHOW-EVENTOS entrega 1 — backend (CSE-1.x [B])', () => {
 
       const other = await get(`q=${tag}&purpose=other&purposeNote=revision%20interna`);
       expect(other.status).toBe(200);
-      expect(other.text).toContain(`${RUN}-csv-baja@cse1.local`); // con otra finalidad, la baja SÍ aparece
+      expect(other.text).not.toContain(`${RUN}-csv-baja@cse1.local`); // la baja sale enmascarada como en la lista (gate E1, qa)
+      expect(other.text).toContain('***');
       expect(other.text).toContain('Sinmail');
       void ok;
       void sinCorreo;

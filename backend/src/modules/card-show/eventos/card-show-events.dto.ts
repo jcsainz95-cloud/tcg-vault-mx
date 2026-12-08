@@ -22,7 +22,7 @@ import {
 } from 'class-validator';
 import { MAX_AMOUNT_CENTS, MAX_DAYS, MAX_RULES, MAX_TABLES, MIN_PRICE_CENTS } from './card-show-events.constants';
 
-const NO_ANGLE = /^[^<>]*$/; // texto plano: sin `<`/`>` (nada se pinta como HTML)
+const NO_ANGLE = /^[^<>\u0000]*$/; // texto plano: sin `<`/`>` (nada se pinta como HTML)
 const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PAY_METHODS = ['transfer', 'cash', 'card', 'other'];
