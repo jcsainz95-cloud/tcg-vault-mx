@@ -231,6 +231,8 @@ export interface MasterSetCardCellDTO {
   name: string;
   rarity?: string;
   imageSmallUrl?: string;
+  /** §BOVEDA-DETALLE (aditivo): `Card.imageLargeUrl`; ausente ⇒ la clave no viaja. */
+  imageLargeUrl?: string;
   availableFinishes: Finish[];
   // v1.22-2 / N-15 (§4.22a-6): subconjunto DISPLAY-only de availableFinishes que el front PINTA
   // (oculta el acabado espurio de una premium de 1 impresión). ⊆ availableFinishes, orden
@@ -293,6 +295,7 @@ const BINDER_CARD_SELECT = {
     // del binder). No entra al monto — solo decide publicar/no publicar (criterio 84).
     rarityCanonical: true,
     imageSmallUrl: true,
+    imageLargeUrl: true,
     availableFinishes: true,
     // v1.22 (M-26): se LEEN de la columna; ya no se derivan en memoria (ARCHITECTURE 4.22b).
     numberSort: true,
@@ -814,6 +817,7 @@ export class MasterSetService implements OnModuleInit {
         name: c.name,
         rarity: c.rarity ?? undefined,
         imageSmallUrl: c.imageSmallUrl ?? undefined,
+        ...(c.imageLargeUrl?.trim() ? { imageLargeUrl: c.imageLargeUrl } : {}),
         availableFinishes: universe,
         displayFinishes: universe,
         countsByFinish: byFinish,
@@ -1168,6 +1172,7 @@ export class MasterSetService implements OnModuleInit {
           name: c.name,
           rarity: c.rarity ?? undefined,
           imageSmallUrl: c.imageSmallUrl ?? undefined,
+        ...(c.imageLargeUrl?.trim() ? { imageLargeUrl: c.imageLargeUrl } : {}),
           availableFinishes: (c.availableFinishes ?? ['normal']) as Finish[],
           displayFinishes,
           countsByFinish: byFinish,

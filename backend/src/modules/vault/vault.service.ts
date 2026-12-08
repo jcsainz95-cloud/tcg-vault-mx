@@ -164,6 +164,12 @@ function resolveSealedDisplay(item: PieceDisplayIdentitySource): { name: string;
   return { name: identity.name, imageUrl: identity.imageSmallUrl };
 }
 
+/** §BOVEDA-DETALLE (BD-8): el ancla de un sellado no es una carta del set ⇒ `setPrintedTotal` null. */
+function holdingCardOf(card: Parameters<typeof toCardDTO>[0], productType: string, priced?: Parameters<typeof toCardDTO>[1]): CardDTO {
+  const dto = toCardDTO(card, priced);
+  return productType === 'sealed' ? { ...dto, setPrintedTotal: null } : dto;
+}
+
 @Injectable()
 export class VaultService {
   constructor(
@@ -284,7 +290,7 @@ export class VaultService {
       data.push({
         inventoryItemId: item.id,
         folio: item.folio,
-        card: toCardDTO(item.card, pricedByCard.get(item.cardId)),
+        card: holdingCardOf(item.card, item.productType, pricedByCard.get(item.cardId)),
         productType: item.productType,
         rawCondition: item.rawCondition ?? undefined,
         // v1.6-finish: acabado del holding (HoldingDTO.finish).
@@ -516,7 +522,7 @@ export class VaultService {
       // de arriba no cambia. Resolver ÚNICO compartido con `holdings` (BLOQ-2a): el ETB real, no «Tropius».
       const disp = resolveSealedDisplay(rep);
       return {
-        card: toCardDTO(rep.card, pricedByCard.get(rep.cardId)),
+        card: holdingCardOf(rep.card, 'sealed', pricedByCard.get(rep.cardId)),
         productName: disp.name,
         imageUrl: disp.imageUrl,
         sealedSubtype: (rep.sealedSubtype ?? null) as SealedSubtype | null,
@@ -570,7 +576,7 @@ export class VaultService {
     return {
       inventoryItemId: item.id,
       folio: item.folio,
-      card: toCardDTO(item.card, pricedByCard.get(item.cardId)),
+      card: holdingCardOf(item.card, item.productType, pricedByCard.get(item.cardId)),
       productType: item.productType,
       rawCondition: item.rawCondition ?? undefined,
       finish: item.finish,

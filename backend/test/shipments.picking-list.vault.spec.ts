@@ -91,6 +91,7 @@ describe('fila `vault` — la forma (§M4-VAULT.3)', () => {
       card: {
         name: 'Pikachu', setName: 'Base', finish: 'normal', conditionLabel: 'NM', imageSmallUrl: null,
         setKey: null, setReleaseDate: null, number: null, numberSort: null, numberPrefix: null, language: null,
+        imageLargeUrl: null, setCode: null, setPrintedTotal: null,
       },
       currentLocation: { kind: 'assigned', label: 'C01-F01-S01' },
       currentZone: 'platform_stock',

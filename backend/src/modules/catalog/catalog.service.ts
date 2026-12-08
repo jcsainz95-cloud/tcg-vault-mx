@@ -146,6 +146,8 @@ export interface CardDTO {
    * (normal y permanente) o set no cargado por el emisor (misma relación que `setName`).
    */
   setPtcgoCode: string | null;
+  /** §BOVEDA-DETALLE (aditivo): `CardSet.printedTotal` (total impreso del set; null si vacío o set no cargado). */
+  setPrintedTotal?: number | null;
   imageSmallUrl: string | null;
   imageLargeUrl: string | null;
   availableFinishes: Finish[];
@@ -295,6 +297,7 @@ export function toCardDTO(
     setName: card.set?.name ?? null,
     // v1.80 (P-71): misma relación que `setName` ⇒ si el emisor no cargó el set, ambos `null`.
     setPtcgoCode: publicPtcgoCode(card.set?.ptcgoCode),
+    setPrintedTotal: typeof card.set?.printedTotal === 'number' && card.set.printedTotal > 0 ? card.set.printedTotal : null,
     imageSmallUrl: card.imageSmallUrl,
     imageLargeUrl: card.imageLargeUrl,
     availableFinishes,

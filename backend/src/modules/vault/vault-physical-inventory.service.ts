@@ -12,6 +12,7 @@ import {
   locationViewOf,
   nullIfBlank,
   preparationCardOf,
+  printedTotalOf,
 } from '../shipments/preparation-view';
 import { compareBySetThenNumber } from '../../common/set-order';
 import { deriveNumberParts } from '../../common/card-order';
@@ -57,6 +58,9 @@ export interface UnassignedPaidLineDTO {
     setKey: string | null;
     /** Código legible del set (`CardSet.ptcgoCode`; null si no hay). `setKey` solo agrupa. */
     setCode?: string | null;
+    /** §BOVEDA-DETALLE (aditivos): foto grande y total impreso del set; null si no hay y en sellado. */
+    imageLargeUrl?: string | null;
+    setPrintedTotal?: number | null;
     /** §ORDEN-SET §2 bis (opcionales, calculados en el servidor; el cliente no deriva los suyos). */
     setReleaseDate?: string | null;
     number: string | null;
@@ -235,7 +239,7 @@ export class VaultPhysicalInventoryService {
       const oiById = new Map(oiRows.map((r) => [r.id, r]));
       const cards = await this.prisma.card.findMany({
         where: { id: { in: [...new Set(oiRows.map((r) => r.inventoryItem?.cardId).filter((x): x is string => !!x))] } },
-        select: { id: true, name: true, number: true, imageLargeUrl: true, imageSmallUrl: true, set: { select: { name: true, externalId: true, ptcgoCode: true, releaseDate: true } } },
+        select: { id: true, name: true, number: true, imageLargeUrl: true, imageSmallUrl: true, set: { select: { name: true, externalId: true, ptcgoCode: true, releaseDate: true, printedTotal: true } } },
       });
       const cardById = new Map(cards.map((c) => [c.id, c]));
       unassignedLines = unassigned.map((l) => {
@@ -243,6 +247,7 @@ export class VaultPhysicalInventoryService {
         const f = readFrozenCardFacts(oi?.cardSnapshot ?? null);
         const c = oi?.inventoryItem?.cardId ? cardById.get(oi.inventoryItem.cardId) : undefined;
         const number = f.number ?? c?.number ?? null;
+        const isSealedLine = (f.productType ?? oi?.inventoryItem?.productType ?? null) === 'sealed';
         const parts = number !== null && number.trim() !== '' ? deriveNumberParts(number) : null; // UNA vez por línea (OS-3)
         return {
           orderId: l.orderId,
@@ -255,6 +260,8 @@ export class VaultPhysicalInventoryService {
             setName: f.setName ?? c?.set.name ?? null,
             setKey: c?.set.externalId ?? null,
             setCode: c?.set.ptcgoCode?.trim() ? c.set.ptcgoCode : null,
+            imageLargeUrl: isSealedLine ? null : nullIfBlank(c?.imageLargeUrl),
+            setPrintedTotal: isSealedLine ? null : printedTotalOf(c?.set.printedTotal),
             setReleaseDate: c?.set.releaseDate?.trim() ? c.set.releaseDate : null,
             number,
             numberSort: parts ? parts.numberSort : null,

@@ -170,10 +170,11 @@ export type PreparationCardSource = {
   card: {
     name: string;
     imageSmallUrl: string | null;
+    imageLargeUrl?: string | null;
     number?: string | null;
     numberSort?: number | null;
     numberPrefix?: string | null;
-    set: { name: string; externalId?: string | null; releaseDate?: string | null } | null;
+    set: { name: string; externalId?: string | null; releaseDate?: string | null; ptcgoCode?: string | null; printedTotal?: number | null } | null;
   };
 };
 
@@ -195,6 +196,12 @@ export interface PreparationCardDTO {
   numberPrefix: string | null;
   /** §ORDEN-SET: `InventoryItem.language`. */
   language: string | null;
+  /** §BOVEDA-DETALLE (aditivo): `Card.imageLargeUrl`; null si no hay y en sellado (no existe grande). */
+  imageLargeUrl: string | null;
+  /** §BOVEDA-DETALLE: `CardSet.ptcgoCode` por `publicPtcgoCode`; null sin código y en sellado. */
+  setCode: string | null;
+  /** §BOVEDA-DETALLE: `CardSet.printedTotal`; null si vacío y en sellado. */
+  setPrintedTotal: number | null;
 }
 
 /**
@@ -228,5 +235,13 @@ export function preparationCardOf(item: PreparationCardSource): PreparationCardD
     numberSort: sealed ? null : (numberSort ?? null),
     numberPrefix: sealed ? null : (numberPrefix ?? null),
     language: nullIfBlank(item.language),
+    imageLargeUrl: sealed ? null : nullIfBlank(item.card.imageLargeUrl),
+    setCode: sealed ? null : nullIfBlank(set?.ptcgoCode?.trim()),
+    setPrintedTotal: sealed ? null : printedTotalOf(set?.printedTotal),
   };
+}
+
+/** §BOVEDA-DETALLE — total impreso del set: entero positivo o null (dato vacío/0/basura ⇒ null). */
+export function printedTotalOf(v: number | null | undefined): number | null {
+  return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null;
 }
