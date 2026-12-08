@@ -129,23 +129,7 @@ export function SearchAssistPanel({
           )}
         </section>
 
-        {notForSale.length > 0 && (
-          <section
-            data-testid="assist-notify"
-            aria-labelledby="assist-notify-title"
-            className="gutter mt-2 border-t border-border pb-14 pt-5"
-          >
-            <h2 id="assist-notify-title" className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
-              <span aria-hidden>② </span>
-              {t("sectionNotify")}
-            </h2>
-            <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:gap-x-7 xl:grid-cols-4">
-              {notForSale.map((c) => (
-                <NotForSaleTile key={c.cardId} card={c} typed={typed} />
-              ))}
-            </ul>
-          </section>
-        )}
+        <NotifySection cards={notForSale} typed={typed} />
       </div>
     );
   }
@@ -176,6 +160,29 @@ export function SearchAssistPanel({
         }
       />
     </div>
+  );
+}
+
+/** «② Avísame cuando llegue»: cartas del catálogo sin stock. Oculto si no hay ninguna. Compartido con el estado `in_stock`. */
+export function NotifySection({ cards, typed }: { cards: NotForSaleCardDTO[]; typed: string }) {
+  const t = useTranslations("catalogAssist");
+  if (cards.length === 0) return null;
+  return (
+    <section
+      data-testid="assist-notify"
+      aria-labelledby="assist-notify-title"
+      className="gutter mt-2 border-t border-border pb-14 pt-5"
+    >
+      <h2 id="assist-notify-title" className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
+        <span aria-hidden>② </span>
+        {t("sectionNotify")}
+      </h2>
+      <ul className="mt-4 grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 lg:gap-x-7 xl:grid-cols-4">
+        {cards.map((c) => (
+          <NotForSaleTile key={c.cardId} card={c} typed={typed} />
+        ))}
+      </ul>
+    </section>
   );
 }
 

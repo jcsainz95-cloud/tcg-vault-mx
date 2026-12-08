@@ -256,4 +256,38 @@ describe('CatalogView · search-assist', () => {
   it('ES/EN con las mismas claves de assist', () => {
     expect(Object.keys(en.catalogAssist).sort()).toEqual(Object.keys(es.catalogAssist).sort());
   });
+
+  it('in_stock: grilla normal + ② «Avísame» sin banner, sin search-miss y UNA sola llamada', async () => {
+    vi.mocked(api.getCatalog).mockImplementation(async () => listing);
+    assistSpy.mockResolvedValue({
+      state: 'in_stock',
+      suggestion: { name: 'Gengar', inStockCount: 3, catalogCount: 5 },
+      alternatives: [],
+      notForSale: [{ cardId: 'card-gf', name: 'Gengar', setName: 'Fossil', number: '005', imageSmallUrl: null, finishes: ['holofoil'] }],
+    });
+    go('gengar');
+    const notify = await screen.findByTestId('assist-notify');
+    expect((await screen.findAllByRole('button', { name: 'Añadir al carrito' })).length).toBeGreaterThan(0);
+    expect(notify).toHaveTextContent(A.sectionNotify);
+    expect(notify.textContent).not.toMatch(/\$|MX/);
+    expect(notify.querySelector('button')).toHaveTextContent(A.notifyShort);
+    expect(screen.queryByTestId('assist-banner')).toBeNull();
+    expect(screen.queryByTestId('assist-have')).toBeNull();
+    expect(assistSpy).toHaveBeenCalledTimes(1);
+    expect(missSpy).not.toHaveBeenCalled();
+  });
+
+  it('in_stock con notForSale vacío ⇒ sin ②; con <3 letras ⇒ no se llama', async () => {
+    vi.mocked(api.getCatalog).mockImplementation(async () => listing);
+    assistSpy.mockResolvedValue({ state: 'in_stock', suggestion: { name: 'Gengar', inStockCount: 3, catalogCount: 3 }, alternatives: [], notForSale: [] });
+    const { unmount } = go('gengar');
+    expect((await screen.findAllByRole('button', { name: 'Añadir al carrito' })).length).toBeGreaterThan(0);
+    await waitFor(() => expect(assistSpy).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('assist-notify')).toBeNull();
+    unmount();
+    assistSpy.mockClear();
+    go('ge');
+    expect((await screen.findAllByRole('button', { name: 'Añadir al carrito' })).length).toBeGreaterThan(0);
+    expect(assistSpy).not.toHaveBeenCalled();
+  });
 });

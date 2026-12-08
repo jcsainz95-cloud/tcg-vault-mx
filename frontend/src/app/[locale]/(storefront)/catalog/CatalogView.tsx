@@ -31,7 +31,7 @@ import { cn } from '@/lib/cn';
 import { track } from '@/lib/measurement/track';
 import { sendSearchMiss } from '@/lib/search-miss';
 import { getSearchAssist } from '@/lib/api/search-assist';
-import { SearchAssistPanel } from './SearchAssistPanel';
+import { NotifySection, SearchAssistPanel } from './SearchAssistPanel';
 import { CartAddedToast } from './CartAddedToast';
 import { CatalogTile } from './CatalogTile';
 import { CATALOG_EAGER_TILES } from '@/components/ui/CardImage';
@@ -287,16 +287,21 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
     ([k, v]) => !['q', 'sort', 'page', 'pageSize'].includes(k) && v != null && v !== '' && !(Array.isArray(v) && v.length === 0),
   );
   const assistKey = typedQ.toLowerCase().replace(/\s+/g, ' ');
-  const zeroForAssist = !!typedQ && onlyTerm && settledTotal === 0 && !sealedIntent;
+  // Búsqueda con ≥3 letras y sin otros filtros: se consulta UNA vez por término (clave normalizada, caché 60 s) cuando la
+  // lista ya se asentó (así no hay llamada por tecla). Con resultados el estado es `in_stock` (solo añade «② Avísame»).
+  const assistEligible = (typedQ.match(/\p{L}/gu)?.length ?? 0) >= 3 && onlyTerm && settledTotal !== null && !sealedIntent;
+  const zeroForAssist = assistEligible && settledTotal === 0;
   const [exactFor, setExactFor] = useState<string | null>(null);
   const assistQuery = useQuery({
     queryKey: ['search-assist', assistKey],
     queryFn: () => getSearchAssist(typedQ.slice(0, 200)),
-    enabled: zeroForAssist,
+    enabled: assistEligible,
     staleTime: 60_000,
     retry: false,
   });
   const assist = zeroForAssist ? (assistQuery.data ?? null) : null;
+  const inStockNotify =
+    assistEligible && settledTotal! > 0 && assistQuery.data?.state === 'in_stock' ? assistQuery.data.notForSale : [];
   const assistSettled = zeroForAssist && !assistQuery.isLoading && !assistQuery.isFetching;
   const showCorrected = assist?.state === 'did_you_mean' && !!assist.suggestion && exactFor !== assistKey;
   // «Sin botón» (dueño): con stock de la especie, sus resultados salen en la misma página, tanto en `did_you_mean` como en
@@ -311,7 +316,7 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
   });
   // BUS-18 / §3: `search-miss` solo con `none`/`out_of_stock`, ya con la respuesta; `term` = nombre exacto si resolvió.
   useEffect(() => {
-    if (!assistSettled || !assistQuery.data || assistQuery.data.state === 'did_you_mean') return;
+    if (!assistSettled || !assistQuery.data || assistQuery.data.state === 'did_you_mean' || assistQuery.data.state === 'in_stock') return;
     const sg = assistQuery.data.suggestion;
     // Con stock de la ESPECIE (`out_of_stock` + inStockCount > 0) el término es lo escrito: «dark gengar» no se pierde bajo «Gengar».
     sendSearchMiss(sg && !(assistQuery.data.state === 'out_of_stock' && sg.inStockCount > 0) ? sg.name : typedQ, 'card');
@@ -599,6 +604,7 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
                     />
                   ))}
                 </div>
+                {page === 1 && <NotifySection cards={inStockNotify} typed={typedQ} />}
                 <div className="pb-14">
                   <Paginator
                     page={page}
