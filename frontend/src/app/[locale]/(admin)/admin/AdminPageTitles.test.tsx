@@ -82,7 +82,7 @@ import { parseRefundsTab } from './refunds/tabs';
 // eslint-disable-next-line import/first
 import { SpendAlertsView } from './spend-alerts/SpendAlertsView';
 // eslint-disable-next-line import/first
-import { CardShowAdminView } from './card-show/CardShowAdminView';
+import { CardShowModule } from './card-show/CardShowModule';
 import { SuppliersAdminView } from './proveedores/SuppliersAdminView';
 // eslint-disable-next-line import/first
 import { MarketingView } from './marketing/MarketingView';
@@ -114,7 +114,7 @@ function SpendAlertsPage() {
 function CardShowPage() {
   return (
     <SuperAdminOnly>
-      <CardShowAdminView />
+      <CardShowModule />
     </SuperAdminOnly>
   );
 }

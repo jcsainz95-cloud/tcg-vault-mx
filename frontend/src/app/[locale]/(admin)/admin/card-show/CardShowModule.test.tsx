@@ -1,0 +1,398 @@
+/**
+ * Módulo Card Show (entrega 1, §CARDSHOW-EVENTOS): criterios CSE-1.17 a CSE-1.20 [F]. Se mockea el cliente de la API
+ * (formas asumidas del contrato) y se prueba la CONDUCTA: pestañas, «Estado» fuera, editor con guardado automático,
+ * pesos en pantalla y centavos en la petición, mapa de mesas accesible, contactos, ficha, notas, baja y CSV con finalidad.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { renderWithProviders } from '@/test/render';
+import { ApiClientError } from '@/lib/api-client';
+import type { CsContactDetail, CsContactListItem, CsEvent } from '@/lib/api/card-show-events';
+import { CardShowModule } from './CardShowModule';
+
+const m = vi.hoisted(() => ({
+  listCsEvents: vi.fn(), getCsEvent: vi.fn(), createCsEvent: vi.fn(), patchCsEvent: vi.fn(), duplicateCsEvent: vi.fn(), putCsDays: vi.fn(),
+  getCsSummary: vi.fn(), createCsTournament: vi.fn(), patchCsTournament: vi.fn(), deleteCsTournament: vi.fn(), putCsTables: vi.fn(), patchCsTable: vi.fn(),
+  createCsSponsorship: vi.fn(), patchCsSponsorship: vi.fn(), deleteCsSponsorship: vi.fn(), createCsExpense: vi.fn(), patchCsExpense: vi.fn(), deleteCsExpense: vi.fn(),
+  getCsSettings: vi.fn(), putCsSettings: vi.fn(), listCsContacts: vi.fn(), getCsContact: vi.fn(), createCsContact: vi.fn(), addCsNote: vi.fn(),
+  unsubscribeCsContact: vi.fn(), exportCsContactsCsv: vi.fn(),
+}));
+vi.mock('@/lib/api/card-show-events', async (orig) => ({ ...(await orig<typeof import('@/lib/api/card-show-events')>()), ...m }));
+vi.mock('@/lib/card-show-admin-api', () => ({
+  listCardShowLeads: vi.fn().mockResolvedValue({ data: [], total: 0, page: 1, pageSize: 50 }),
+  listCardShowPlayers: vi.fn().mockResolvedValue({ data: [], total: 0, page: 1, pageSize: 50 }),
+  exportCardShowLeadsCsv: vi.fn(), exportCardShowPlayersCsv: vi.fn(),
+}));
+vi.mock('./MostradorModeCard', () => ({ MostradorModeCard: () => null }));
+
+const tables = Array.from({ length: 24 }, (_, i) => ({
+  number: i + 1, priceCents: 150000, contactId: i === 18 ? 'c-slabs' : i === 0 ? 'c-sur' : null, contactName: i === 18 ? 'Slabs MX' : i === 0 ? 'Cartas del Sur' : null,
+  paidAt: i === 0 ? '2027-01-12T10:00:00Z' : null, paymentMethod: i === 0 ? ('transfer' as const) : null,
+}));
+const EVENT: CsEvent = {
+  id: 'e2', slug: '2027-02', name: 'Card Show Vol. 2', shortName: 'Vol. 2', venueName: 'Expo Reforma', venueArea: null, venueAddress: null, stage: 'on_sale', isLegacy: false,
+  announceAt: '2027-01-09T18:00:00Z', salesOpenAt: null, salesCloseAt: null, entryName: 'Entrada general', entryNote: null, entryPriceCents: 25000, entryCapacity: null, maxPerOrder: 10,
+  doorCardEnabled: true, cashEnabled: true, tablePriceCents: 150000, rulesJson: [{ q: '¿Hay devoluciones?', a: 'No.', visible: true }], version: 3,
+  days: [{ id: 'd1', date: '2027-02-13', opensAt: '10:00', closesAt: '19:00' }, { id: 'd2', date: '2027-02-14', opensAt: '10:00', closesAt: '19:00' }],
+  tournaments: [{ id: 't1', dayId: 'd1', game: 'Pokémon TCG', name: 'Pokémon', format: 'Standard', startsAt: '11:00', priceCents: 20000, capacity: 32, requiresPlayerId: true, minorsPolicy: 'with_guardian', prizesText: 'Sobres', prizePlannedCostCents: null, active: true, sortOrder: 0 }],
+  tables, sponsorships: [{ id: 's1', contactId: 'c-jak', contactName: 'Jakomi', label: 'Principal', amountCents: 1000000, paidAt: '2027-01-08T00:00:00Z', paymentMethod: null, showOnPage: true }],
+  expenses: [{ id: 'x1', category: 'venue', detail: 'Renta 2 días', plannedCents: 1800000, paidCents: 1800000, paidAt: '2027-01-10T00:00:00Z' }],
+};
+const SUMMARY = {
+  stage: 'on_sale' as const, kpis: { entriesSold: 412, tournamentEntries: 88, tablesPaid: 18, tablesTotal: 24 },
+  result: { ticketsCardCents: 5824000, ticketsCashCents: 0, tablesCents: 2700000, sponsorshipsCents: 1000000, shortfallCents: 0, incomeCents: 9524000, expensesCents: 4500000, cardFeeCents: 256300, cardFeeEstimated: true, resultCents: 4767700, keepPer100: 50, plannedUnpaidCents: 300000 },
+  checklist: [{ key: 'logos', done: false, blocking: false }, { key: 'entry', done: true, blocking: true }], followUpsDue: 2,
+};
+const C_ANA: CsContactListItem = { id: 'c-ana', name: 'Ana López Ruiz', brand: null, types: ['attendee'], email: 'ana@correo.mx', phone: '5512345678', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }, { id: 'e1', shortName: 'Dic 26' }], notices: 'yes' };
+const C_ROD: CsContactListItem = { id: 'c-rod', name: 'Rodrigo', brand: null, types: ['attendee'], email: 'rodrigo@correo.mx', phone: null, notAsked: ['lastName', 'phone'], events: [{ id: 'e1', shortName: 'Dic 26' }], notices: 'yes' };
+const C_SLABS: CsContactListItem = { id: 'c-slabs', name: 'Slabs MX', brand: 'Slabs MX', types: ['merchant'], email: 'contacto@slabs.mx', phone: '8155667788', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }], notices: 'yes', followUp: { status: 'contacted', lastNoteAt: '2027-01-26', followUpOn: '2027-02-02', due: false } };
+const SLABS_DETAIL: CsContactDetail = {
+  id: 'c-slabs', firstName: 'Slabs', lastName: 'MX', brand: 'Slabs MX', email: 'contacto@slabs.mx', phone: '8155667788', types: ['merchant'], notAsked: [], notices: 'yes',
+  events: [{ id: 'e2', shortName: 'Vol. 2', purchases: [], legacy: [], tables: [{ number: 19, paid: false }], sponsorships: [], followUp: { status: 'contacted', lastNoteAt: '2027-01-26' }, notes: [{ text: 'Aparta mesa 19 <b>hoy</b>', followUpOn: '2027-02-02', author: 'JC', createdAt: '2027-01-26T12:00:00Z' }] }],
+};
+const ANA_DETAIL: CsContactDetail = {
+  id: 'c-ana', firstName: 'Ana', lastName: 'López Ruiz', brand: null, email: 'ana@correo.mx', phone: '5512345678', types: ['attendee'], notAsked: [], notices: 'yes',
+  events: [
+    { id: 'e2', shortName: 'Vol. 2', purchases: [{ number: 'CS-000118', date: '2027-01-11', channel: 'online', paymentMethod: 'card', totalCents: 75000, attendees: [{ name: 'Ana López Ruiz', isMinor: false, entry: true, tournaments: ['Pokémon'], arrived: true }, { name: 'Diego López Ruiz', isMinor: true, entry: true, tournaments: [], arrived: false }] }], legacy: [], tables: [], sponsorships: [], followUp: { status: 'none' }, notes: [] },
+    { id: 'e1', shortName: 'Dic 26', purchases: [], legacy: [{ kind: 'visitor', detail: 'interés Pokémon' }], tables: [], sponsorships: [], followUp: { status: 'none' }, notes: [] },
+  ],
+};
+
+beforeEach(() => {
+  m.listCsEvents.mockResolvedValue([
+    { id: 'e2', slug: '2027-02', name: 'Card Show Vol. 2', shortName: 'Vol. 2', venueName: 'Expo Reforma', stage: 'on_sale', isLegacy: false, firstDate: '2027-02-13', lastDate: '2027-02-14' },
+    { id: 'e1', slug: '2026-12', name: 'Card Show diciembre 2026', shortName: 'Dic 26', venueName: null, stage: 'ended', isLegacy: true, firstDate: '2026-12-05', lastDate: '2026-12-06' },
+  ]);
+  m.getCsEvent.mockResolvedValue(EVENT);
+  m.getCsSummary.mockResolvedValue(SUMMARY);
+  m.patchCsEvent.mockImplementation(async (_id: string, b: { version: number }) => ({ ...EVENT, ...b, version: b.version + 1 }));
+  m.duplicateCsEvent.mockResolvedValue({ ...EVENT, id: 'e3', name: 'Copia de Vol. 2' });
+  m.createCsTournament.mockResolvedValue({});
+  m.patchCsTournament.mockResolvedValue({});
+  m.putCsTables.mockResolvedValue([]);
+  m.patchCsTable.mockResolvedValue({});
+  m.createCsExpense.mockResolvedValue({});
+  m.getCsSettings.mockResolvedValue({ whatsapp: null });
+  m.putCsSettings.mockImplementation(async (b: { whatsapp: string | null }) => b);
+  m.listCsContacts.mockImplementation(async (f: { type?: string; q?: string }) => {
+    const all = [C_ANA, C_ROD, C_SLABS];
+    const items = all.filter((c) => (!f.type || c.types.includes(f.type as 'merchant')) && (!f.q || c.name.toLowerCase().includes(f.q.toLowerCase())));
+    return { total: items.length, items };
+  });
+  m.getCsContact.mockImplementation(async (id: string) => (id === 'c-slabs' ? SLABS_DETAIL : ANA_DETAIL));
+  m.addCsNote.mockResolvedValue({});
+  m.unsubscribeCsContact.mockResolvedValue(undefined);
+  m.exportCsContactsCsv.mockResolvedValue({ blob: new Blob(['x'], { type: 'text/csv' }), filename: 'contactos.csv' });
+  globalThis.URL.createObjectURL = vi.fn(() => 'blob:x');
+  globalThis.URL.revokeObjectURL = vi.fn();
+});
+afterEach(() => vi.clearAllMocks());
+
+const openEvent = async (u: ReturnType<typeof userEvent.setup>) => {
+  renderWithProviders(<CardShowModule />, 'es');
+  await u.click(await screen.findByRole('button', { name: /Abrir Card Show Vol\. 2/ }));
+};
+const openEditor = async (u: ReturnType<typeof userEvent.setup>, tab: string) => {
+  await openEvent(u);
+  await u.click(await screen.findByRole('tab', { name: 'Editar' }));
+  await u.click(await screen.findByRole('tab', { name: tab }));
+};
+
+describe('módulo: pestañas y «Estado» fuera (CSE-1.18)', () => {
+  it('muestra Eventos · Contactos · Finanzas; Finanzas es un marcador de posición', async () => {
+    const u = userEvent.setup();
+    renderWithProviders(<CardShowModule />, 'es');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Card Show');
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Eventos', 'Contactos', 'Finanzas']);
+    await u.click(screen.getByRole('tab', { name: 'Finanzas' }));
+    expect(screen.getByTestId('cs-finance-placeholder')).toHaveTextContent('Llega en una entrega posterior.');
+  });
+
+  it('la lista de eventos tiene «Etapa» (texto) y ninguna columna ni filtro «Estado»', async () => {
+    renderWithProviders(<CardShowModule />, 'es');
+    const table = await screen.findByTestId('cs-events-table');
+    expect(within(table).getByRole('columnheader', { name: 'Etapa' })).toBeInTheDocument();
+    expect(within(table).getByText('Venta abierta')).toBeInTheDocument();
+    expect(within(table).getByText('Terminado')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Estado' })).toBeNull();
+    expect(screen.queryByLabelText('Estado')).toBeNull();
+  });
+
+  it('Duplicar crea un borrador y avisa que no trae fechas ni ventas', async () => {
+    const u = userEvent.setup();
+    renderWithProviders(<CardShowModule />, 'es');
+    await u.click(await screen.findByRole('button', { name: 'Duplicar Vol. 2' }));
+    await waitFor(() => expect(m.duplicateCsEvent).toHaveBeenCalledWith('e2'));
+    expect(await screen.findByText(/como borrador: copia entradas, torneos, mesas y reglas, sin fechas ni ventas/)).toBeInTheDocument();
+  });
+
+  it('el ajuste de WhatsApp valida 52 + 10 dígitos y guarda null al quitarlo', async () => {
+    const u = userEvent.setup();
+    renderWithProviders(<CardShowModule />, 'es');
+    const input = await screen.findByLabelText(/Número \(52 y 10 dígitos\)/);
+    await u.type(input, '5512');
+    expect(screen.getByText(/Usa el formato 52 y 10 dígitos/)).toBeInTheDocument();
+    await u.clear(input);
+    await u.type(input, '525512345678');
+    await u.click(screen.getByRole('button', { name: 'Guardar' }));
+    await waitFor(() => expect(m.putCsSettings).toHaveBeenCalledWith({ whatsapp: '525512345678' }));
+    expect(await screen.findByText('✓ Guardado')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Quitar número' }));
+    await waitFor(() => expect(m.putCsSettings).toHaveBeenLastCalledWith({ whatsapp: null }));
+  });
+});
+
+describe('evento: Resumen · Editar', () => {
+  it('Resumen pinta lo que manda el servidor (sin cuentas propias) y Pendientes en texto', async () => {
+    const u = userEvent.setup();
+    await openEvent(u);
+    expect(await screen.findByText('Resultado a la fecha', { selector: 'h3' })).toBeInTheDocument();
+    expect(screen.getAllByText('MX$47,677.00').length).toBeGreaterThan(0); // resultCents tal cual
+    expect(screen.getByText('MX$95,240.00')).toBeInTheDocument(); // incomeCents
+    expect(screen.getByText('te quedan 50 de cada 100 pesos')).toBeInTheDocument();
+    expect(screen.getByText('Logos de patrocinadores')).toBeInTheDocument();
+    expect(screen.getByText('Falta · no bloquea')).toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Eventos', 'Contactos', 'Finanzas', 'Resumen', 'Editar']); // sin pestañas de entregas futuras
+    expect(screen.queryByRole('tab', { name: /Página pública|Ventas y asistentes/ })).toBeNull();
+  });
+
+  it('el editor tiene sus cinco pestañas', async () => {
+    const u = userEvent.setup();
+    await openEvent(u);
+    await u.click(await screen.findByRole('tab', { name: 'Editar' }));
+    const names = screen.getAllByRole('tab').slice(5).map((x) => x.textContent);
+    expect(names).toEqual(['Datos y fechas', 'Entradas y torneos', 'Mesas y patrocinios', 'Gastos', 'Reglas y pendientes']);
+  });
+
+  it('Datos y fechas: al salir del campo guarda con la versión y muestra «✓ Guardado»', async () => {
+    const u = userEvent.setup();
+    await openEditor(u, 'Datos y fechas');
+    const name = await screen.findByLabelText('Nombre del evento');
+    await u.clear(name);
+    await u.type(name, 'Card Show Vol. 2 Reforma');
+    await u.tab();
+    await waitFor(() => expect(m.patchCsEvent).toHaveBeenCalledWith('e2', { name: 'Card Show Vol. 2 Reforma', version: 3 }));
+    expect(await screen.findByText('✓ Guardado')).toBeInTheDocument();
+  });
+
+  it('una versión vieja (409 CONFLICT) avisa y ofrece recargar', async () => {
+    m.patchCsEvent.mockRejectedValueOnce(new ApiClientError(409, { code: 'CONFLICT', message: 'x' }));
+    const u = userEvent.setup();
+    await openEditor(u, 'Datos y fechas');
+    const venue = await screen.findByLabelText('Sede');
+    await u.clear(venue);
+    await u.type(venue, 'Otra');
+    await u.tab();
+    expect(await screen.findByText(/Otra persona cambió este evento/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Recargar' })).toBeInTheDocument();
+  });
+
+  it('fijar el anuncio con el evento incompleto muestra qué falta (409 CS_EVENT_INCOMPLETE)', async () => {
+    m.patchCsEvent.mockRejectedValueOnce(new ApiClientError(409, { code: 'CS_EVENT_INCOMPLETE', message: 'x', details: { missing: ['venue', 'entryPrice'] } }));
+    const u = userEvent.setup();
+    await openEditor(u, 'Datos y fechas');
+    const ann = await screen.findByLabelText(/Fecha de anuncio/);
+    fireEvent.change(ann, { target: { value: '2027-01-09T13:00' } });
+    await u.click(ann);
+    await u.tab();
+    expect(await screen.findByText(/falta: la sede, el precio de la entrada/)).toBeInTheDocument();
+  });
+
+  it('Entradas: el precio se teclea en pesos y viaja en centavos; menos de MX$10 se rechaza', async () => {
+    const u = userEvent.setup();
+    await openEditor(u, 'Entradas y torneos');
+    const price = await screen.findByLabelText('Precio MX$', { selector: 'input' }).catch(() => null);
+    const entry = price ?? screen.getAllByLabelText('Precio MX$')[0];
+    await u.clear(entry);
+    await u.type(entry, '300.50');
+    await u.tab();
+    await waitFor(() => expect(m.patchCsEvent).toHaveBeenCalledWith('e2', { entryPriceCents: 30050, version: 3 }));
+    await u.clear(entry);
+    await u.type(entry, '5');
+    await u.tab();
+    expect(await screen.findAllByText('El precio mínimo es MX$10.')).not.toHaveLength(0);
+    expect(m.patchCsEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('Torneos: edita premios y agrega un torneo con precio en centavos', async () => {
+    const u = userEvent.setup();
+    await openEditor(u, 'Entradas y torneos');
+    const prizes = await screen.findByLabelText('Premios');
+    await u.clear(prizes);
+    await u.type(prizes, 'Playmat');
+    await u.tab();
+    await waitFor(() => expect(m.patchCsTournament).toHaveBeenCalledWith('e2', 't1', { prizesText: 'Playmat' }));
+    const form = screen.getByRole('form', { name: '+ Agregar torneo' });
+    await u.type(within(form).getByLabelText('Nombre'), 'One Piece');
+    await u.type(within(form).getByLabelText('Precio MX$'), '200');
+    await u.type(within(form).getByLabelText('Lugares'), '32');
+    await u.click(within(form).getByRole('button', { name: '+ Agregar torneo' }));
+    await waitFor(() => expect(m.createCsTournament).toHaveBeenCalledWith('e2', expect.objectContaining({ name: 'One Piece', priceCents: 20000, capacity: 32, dayId: 'd1' })));
+  });
+
+  it('Mesas: 24 botones con nombre («Mesa 19 apartada»), mapa sin ancho fijo y alta de mesas', async () => {
+    const u = userEvent.setup();
+    await openEditor(u, 'Mesas y patrocinios');
+    const map = await screen.findByTestId('cs-table-map');
+    expect(within(map).getAllByRole('button')).toHaveLength(24);
+    expect(within(map).getByRole('button', { name: 'Mesa 19 apartada' })).toBeInTheDocument();
+    expect(within(map).getByRole('button', { name: 'Mesa 1 pagada' })).toBeInTheDocument();
+    expect(within(map).getByRole('button', { name: 'Mesa 2 libre' })).toBeInTheDocument();
+    expect(map.className).toContain('auto-fill'); // se acomoda a 400 px, sin desplazamiento horizontal
+    await u.click(within(map).getByRole('button', { name: 'Mesa 19 apartada' }));
+    await u.click(screen.getByLabelText('Cobrada'));
+    await u.click(screen.getByRole('button', { name: 'Guardar mesa' }));
+    await waitFor(() => expect(m.patchCsTable).toHaveBeenCalledWith('e2', 19, expect.objectContaining({ contactId: 'c-slabs', paid: true })));
+    await u.click(screen.getByRole('button', { name: 'Aplicar' }));
+    await waitFor(() => expect(m.putCsTables).toHaveBeenCalledWith('e2', { count: 24, priceCents: 150000 }));
+  });
+
+  it('Gastos: planeado y pagado en centavos, con totales', async () => {
+    const u = userEvent.setup();
+    await openEditor(u, 'Gastos');
+    expect((await screen.findAllByText('MX$18,000.00')).length).toBeGreaterThan(0);
+    const form = screen.getByRole('form', { name: '+ Agregar gasto' });
+    await u.type(within(form).getByLabelText('Detalle'), 'Lonas');
+    await u.type(within(form).getByLabelText('Planeado MX$'), '3000');
+    await u.click(within(form).getByRole('button', { name: '+ Agregar gasto' }));
+    await waitFor(() => expect(m.createCsExpense).toHaveBeenCalledWith('e2', { category: 'venue', detail: 'Lonas', plannedCents: 300000 }));
+  });
+
+  it('Reglas y pendientes: edita una regla y muestra los pendientes', async () => {
+    const u = userEvent.setup();
+    await openEditor(u, 'Reglas y pendientes');
+    const a = await screen.findByLabelText('Respuesta');
+    await u.clear(a);
+    await u.type(a, 'No, salvo cancelación.');
+    await u.tab();
+    await waitFor(() => expect(m.patchCsEvent).toHaveBeenCalledWith('e2', { rulesJson: [{ q: '¿Hay devoluciones?', a: 'No, salvo cancelación.', visible: true }], version: 3 }));
+    expect(await screen.findByText('Pendientes')).toBeInTheDocument();
+  });
+
+  it('un evento legado no se edita (todo deshabilitado) y lo dice', async () => {
+    m.getCsEvent.mockResolvedValue({ ...EVENT, isLegacy: true, stage: 'ended' });
+    const u = userEvent.setup();
+    await openEditor(u, 'Datos y fechas');
+    expect(await screen.findByText('Evento de diciembre 2026: no se edita.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Nombre del evento')).toBeDisabled();
+  });
+});
+
+describe('contactos (CSE-1.19)', () => {
+  const openContacts = async (u: ReturnType<typeof userEvent.setup>) => {
+    renderWithProviders(<CardShowModule />, 'es');
+    await u.click(screen.getByRole('tab', { name: 'Contactos' }));
+  };
+
+  it('lista con «no se pidió» donde aplica; sin columna «Estado»; seguimiento como texto', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    const table = await screen.findByTestId('cs-contacts-table');
+    expect(within(table).getByTestId('cs-contact-c-rod')).toHaveTextContent('no se pidió');
+    expect(within(table).getByTestId('cs-contact-c-rod')).toHaveTextContent('apellido: no se pidió');
+    expect(within(table).getByTestId('cs-contact-c-slabs')).toHaveTextContent(/Contactado · última nota/);
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Contacto', 'Tipo', 'Correo', 'Celular', 'Eventos', 'Avisos']);
+    expect(screen.queryByLabelText('Estado')).toBeNull();
+  });
+
+  it('los filtros se combinan en la petición y «Quitar filtros» limpia', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    await screen.findByTestId('cs-contacts-table');
+    await u.selectOptions(screen.getAllByLabelText('Tipo')[0], 'merchant');
+    await u.selectOptions(screen.getByLabelText('Evento'), 'e2');
+    await u.selectOptions(screen.getByLabelText('Avisos'), 'no');
+    await u.click(screen.getByLabelText('En todos los eventos'));
+    await u.type(screen.getByLabelText('Buscar'), 'zzz');
+    await waitFor(() => expect(m.listCsContacts).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'merchant', eventId: 'e2', notices: 'no', inAll: true, q: 'zzz' })));
+    expect(await screen.findByText('Nadie coincide con «zzz».')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Quitar filtros' }));
+    await waitFor(() => expect(m.listCsContacts).toHaveBeenLastCalledWith(expect.not.objectContaining({ type: expect.anything() })));
+    expect(await screen.findByTestId('cs-contacts-table')).toBeInTheDocument();
+  });
+
+  it('ficha: historial por evento, menor, llegada «sin dato» y seguimiento', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    await u.click(await screen.findByRole('button', { name: 'Ana López Ruiz' }));
+    const v2 = await screen.findByTestId('cs-hist-e2');
+    expect(v2).toHaveTextContent('Compra CS-000118');
+    expect(v2).toHaveTextContent('Diego López Ruiz (menor)');
+    expect(v2).toHaveTextContent('no ha llegado');
+    expect(screen.getByTestId('cs-hist-e1')).toHaveTextContent('Registro de visitante · interés Pokémon · llegada: sin dato');
+  });
+
+  it('vendedor: nota con fecha de seguimiento; el texto de la nota nunca se pinta como HTML', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    await u.click(await screen.findByRole('button', { name: 'Slabs MX' }));
+    const hist = await screen.findByTestId('cs-hist-e2');
+    expect(hist).toHaveTextContent('Seguimiento: Contactado · última nota');
+    expect(hist).toHaveTextContent('Aparta mesa 19 <b>hoy</b>'); // literal, escapado
+    expect(hist.querySelector('b b, li b')).toBeNull();
+    await u.type(within(hist).getByLabelText('Nota nueva'), 'Pagó por transferencia');
+    await u.type(within(hist).getByLabelText('Fecha de seguimiento (opcional)'), '2027-02-02');
+    await u.click(within(hist).getByRole('button', { name: 'Guardar nota' }));
+    await waitFor(() => expect(m.addCsNote).toHaveBeenCalledWith('c-slabs', { eventId: 'e2', text: 'Pagó por transferencia', followUpOn: '2027-02-02' }));
+  });
+
+  it('una nota de más de 1000 caracteres no se envía', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    await u.click(await screen.findByRole('button', { name: 'Slabs MX' }));
+    const hist = await screen.findByTestId('cs-hist-e2');
+    const box = within(hist).getByLabelText('Nota nueva');
+    await u.click(box);
+    await u.paste('x'.repeat(1001));
+    await u.click(within(hist).getByRole('button', { name: 'Guardar nota' }));
+    expect(await screen.findByText('La nota admite hasta 1000 caracteres.')).toBeInTheDocument();
+    expect(m.addCsNote).not.toHaveBeenCalled();
+  });
+
+  it('dar de baja pide confirmación y no se puede deshacer desde el panel', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    await u.click(await screen.findByRole('button', { name: 'Ana López Ruiz' }));
+    await u.click(await screen.findByRole('button', { name: 'Dar de baja de avisos' }));
+    expect(screen.getByText(/Desde el panel no se puede deshacer/)).toBeInTheDocument();
+    expect(m.unsubscribeCsContact).not.toHaveBeenCalled();
+    await u.click(screen.getByRole('button', { name: 'Sí, dar de baja' }));
+    await waitFor(() => expect(m.unsubscribeCsContact).toHaveBeenCalledWith('c-ana'));
+  });
+
+  it('el CSV pide finalidad; «Otra» exige nota; manda los filtros vigentes', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    await screen.findByTestId('cs-contacts-table');
+    await u.selectOptions(screen.getAllByLabelText('Tipo')[0], 'merchant');
+    await u.click(screen.getAllByRole('button', { name: /Descargar CSV/ })[0]);
+    const dlg = await screen.findByRole('dialog');
+    await u.selectOptions(within(dlg).getByLabelText('Finalidad'), 'other');
+    expect(within(dlg).getByRole('button', { name: 'Descargar' })).toBeDisabled();
+    await u.type(within(dlg).getByLabelText('Cuál (obligatorio)'), 'Mapa de mesas');
+    await u.click(within(dlg).getByRole('button', { name: 'Descargar' }));
+    await waitFor(() => expect(m.exportCsContactsCsv).toHaveBeenCalledWith(expect.objectContaining({ type: 'merchant' }), 'other', 'Mapa de mesas'));
+  });
+
+  it('CSV: la finalidad «avisos» lo dice y 429 avisa del límite por hora', async () => {
+    m.exportCsContactsCsv.mockRejectedValueOnce(new ApiClientError(429, { code: 'RATE_LIMITED', message: 'x' }));
+    const u = userEvent.setup();
+    await openContacts(u);
+    await screen.findByTestId('cs-contacts-table');
+    await u.click(screen.getAllByRole('button', { name: /Descargar CSV/ })[0]);
+    const dlg = await screen.findByRole('dialog');
+    expect(within(dlg).getByText(/deja fuera a quien se dio de baja/)).toBeInTheDocument();
+    await u.click(within(dlg).getByRole('button', { name: 'Descargar' }));
+    expect(await within(dlg).findByText(/límite de 10 descargas por hora/)).toBeInTheDocument();
+    expect(m.exportCsContactsCsv).toHaveBeenCalledWith({ type: undefined, eventId: undefined, inAll: undefined, notices: undefined, followUp: undefined, q: undefined }, 'notices', undefined);
+  });
+});
+
+describe('inglés', () => {
+  it('las pestañas salen en inglés sin claves crudas', async () => {
+    renderWithProviders(<CardShowModule />, 'en');
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Events', 'Contacts', 'Finance']);
+    expect(document.body.textContent).not.toMatch(/admin\.csx/);
+  });
+});
