@@ -982,14 +982,14 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /admin/card-show/players/export.csv', param: 'day', clazz: 'E', allowed: Object.values(CardShowDay), valid: 'sat', alterno: 'sun', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   // §CARDSHOW-EVENTOS entrega 1 — directorio de contactos (`GET /admin/card-show/contacts[/export.csv]`). `?status=` de leads/players YA NO
   // EXISTE (se ignora sin declararse: «Estado» fuera de todo). Fixture (q2): tres contactos `CEQ1 …` sobre el evento legado.
-  { route: 'GET /admin/card-show/contacts', param: 'type', clazz: 'R', allowed: CONTACT_TYPES, valid: 'merchant', alterno: 'sponsor', obs: OBS_CONTACTS, auth: 'admin', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
-  { route: 'GET /admin/card-show/contacts', param: 'notices', clazz: 'R', allowed: NOTICES_FILTER_VALUES, valid: 'yes', alterno: 'no', obs: OBS_CONTACTS, auth: 'admin', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
-  { route: 'GET /admin/card-show/contacts', param: 'followUp', clazz: 'R', allowed: FOLLOW_UP_FILTER_VALUES, valid: 'none', alterno: 'contacted', extra: () => 'eventId=cs-event-2026-12', obs: OBS_CONTACTS, auth: 'admin', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
-  { route: 'GET /admin/card-show/contacts/export.csv', param: 'type', clazz: 'R', allowed: CONTACT_TYPES, valid: 'merchant', alterno: 'sponsor', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
-  { route: 'GET /admin/card-show/contacts/export.csv', param: 'notices', clazz: 'R', allowed: NOTICES_FILTER_VALUES, valid: 'yes', alterno: 'no', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
-  { route: 'GET /admin/card-show/contacts/export.csv', param: 'followUp', clazz: 'R', allowed: FOLLOW_UP_FILTER_VALUES, valid: 'none', alterno: 'contacted', extra: () => 'eventId=cs-event-2026-12&purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
+  { route: 'GET /admin/card-show/contacts', param: 'type', clazz: 'R', allowed: CONTACT_TYPES, valid: 'merchant', alterno: 'sponsor', obs: OBS_CONTACTS, auth: 'admin', echoValue: false },
+  { route: 'GET /admin/card-show/contacts', param: 'notices', clazz: 'R', allowed: NOTICES_FILTER_VALUES, valid: 'yes', alterno: 'no', obs: OBS_CONTACTS, auth: 'admin', echoValue: false },
+  { route: 'GET /admin/card-show/contacts', param: 'followUp', clazz: 'R', allowed: FOLLOW_UP_FILTER_VALUES, valid: 'none', alterno: 'contacted', extra: () => 'eventId=cs-event-2026-12', obs: OBS_CONTACTS, auth: 'admin', echoValue: false },
+  { route: 'GET /admin/card-show/contacts/export.csv', param: 'type', clazz: 'R', allowed: CONTACT_TYPES, valid: 'merchant', alterno: 'sponsor', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
+  { route: 'GET /admin/card-show/contacts/export.csv', param: 'notices', clazz: 'R', allowed: NOTICES_FILTER_VALUES, valid: 'yes', alterno: 'no', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
+  { route: 'GET /admin/card-show/contacts/export.csv', param: 'followUp', clazz: 'R', allowed: FOLLOW_UP_FILTER_VALUES, valid: 'none', alterno: 'contacted', extra: () => 'eventId=cs-event-2026-12&purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   // `purpose` es SELECTOR (§0-Q punto 6-bis): obligatorio, sin «todos». Dos finalidades dan CSV con columnas distintas.
-  { route: 'GET /admin/card-show/contacts/export.csv', param: 'purpose', clazz: 'SELECTOR', allowed: EXPORT_PURPOSES, valid: 'notices', alterno: 'event_logistics', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
+  { route: 'GET /admin/card-show/contacts/export.csv', param: 'purpose', clazz: 'SELECTOR', allowed: EXPORT_PURPOSES, valid: 'notices', alterno: 'event_logistics', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   // §CARDSHOW-MOSTRADOR, clase E por precedente de admin/card-show/players::day (se mide como SELECTOR: `day` es obligatorio, vacío ⇒ 400 sin «todos»). Auth = cabecera `X-Mostrador-Token` (enlace del mostrador).
   { route: 'GET /card-show/mostrador/search', param: 'day', clazz: 'SELECTOR', allowed: ['sat', 'sun'], valid: 'sat', alterno: 'sun', obs: OBS_MOSTRADOR, extra: () => 'q=CEQ1', auth: 'mostrador', echoValue: false },
   { route: 'GET /card-show/form-token', param: 'purpose', clazz: 'L', allowed: FORM_PURPOSES, valid: 'players', alterno: 'leads', obs: OBS_FORM_TOKEN, auth: 'public', echoValue: false },
@@ -1879,14 +1879,6 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
     expect(pendientes).toEqual([
       // PSA-ACABADO (C-EQ-1, contrato §4): `finish` del DELETE de estimados PSA = SELECTOR; fila de §0-Q aún no escrita.
       'DELETE /admin/pricing/graded-estimates/:cardId/:gradeValue?finish=',
-      // §CARDSHOW-EVENTOS entrega 1: filtros del directorio de contactos (la fila de §0-Q aún no está escrita; la ratifica el arquitecto).
-      'GET /admin/card-show/contacts/export.csv?followUp=',
-      'GET /admin/card-show/contacts/export.csv?notices=',
-      'GET /admin/card-show/contacts/export.csv?purpose=',
-      'GET /admin/card-show/contacts/export.csv?type=',
-      'GET /admin/card-show/contacts?followUp=',
-      'GET /admin/card-show/contacts?notices=',
-      'GET /admin/card-show/contacts?type=',
       // ⛔ `GET /accessories?category=` y `GET /admin/accessories?category=` estuvieron aquí en §83.ceq1 y **SALIERON en
       // v1.86.5** (`179d8163`): el arquitecto escribió sus filas en §0-Q punto 4.
       // ⭐ `EQ-D1` lote 2 (este pase): 5 ejes de ORDEN/RANGO cuya CONDUCTA ya conforma pero cuya fila
@@ -2208,9 +2200,9 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // §ENVIOS-ARCHIVO — 110 → **111** (`GET /admin/shipments::view`, clase E; DECISIONES.md:180) y pendientes 19 fijo.
     // §CARDSHOW-MOSTRADOR — 111 → **112** y 19 fijo: `GET /card-show/mostrador/search::day`, clase E por precedente de admin/card-show/players::day.
     // §PEDIDOS-FALLIDOS — 112 → **113** y 19 fijo: `GET /admin/orders::failureReason`, clase E (API_CONTRACT_PEDIDOS_FALLIDOS §3; `transcrita`: la decidió el arquitecto).
-    // §CARDSHOW-EVENTOS entrega 1 — 113 → **116** y 19 → **26**: −4 filas de `?status=` de leads/players (ya no existe) y +7 del directorio de contactos (PENDIENTE-ARQUITECTO).
+    // §CARDSHOW-EVENTOS entrega 1 — 113 → **116** y 19 fijo: −4 filas de `?status=` de leads/players (ya no existe) y +7 del directorio de contactos, `transcrita` (filas escritas por el arquitecto en API_CONTRACT_CARDSHOW_EVENTOS(_CRITERIOS).md §1.1).
     expect(REGISTRO.length).toBe(116);
-    expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(26);
+    expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(19);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
     // `@Query()` sin nombre. Estos números son el techo, y el techo solo baja.
