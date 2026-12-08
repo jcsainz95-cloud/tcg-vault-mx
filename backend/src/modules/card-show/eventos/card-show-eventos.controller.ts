@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, PipeTransform, Post, Put, Query, Res, ArgumentMetadata } from '@nestjs/common';
-import type { Response } from 'express';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, PipeTransform, Post, Put, Query, Req, Res, ArgumentMetadata } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { Role } from '@prisma/client';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
@@ -8,6 +8,8 @@ import { StrictBodyPipe } from '../../wishlist/dto/wishlist.dto';
 import { withBom } from '../csv.util';
 import { CardShowEventsService } from './card-show-events.service';
 import { CardShowContactsService } from './card-show-contacts.service';
+import { CardShowPageService } from './card-show-page.service';
+import { CS_IMAGE_MAX_BYTES } from './card-show-image.util';
 import {
   CreateEventDto,
   CreateExpenseDto,
@@ -24,6 +26,29 @@ import {
   SettingsDto,
 } from './card-show-events.dto';
 import { CreateContactDto, CreateNoteDto, PatchContactDto } from './card-show-contacts.dto';
+
+// multer 2 no trae tipos y `@types/multer` no está instalado: se usa por `require` con la forma mínima que se toca (igual que accesorios).
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const multer = require('multer') as {
+  (opts: unknown): { single(field: string): (req: Request, res: Response, cb: (err?: unknown) => void) => void };
+  memoryStorage(): unknown;
+};
+const imageUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: CS_IMAGE_MAX_BYTES, files: 1, fields: 3, parts: 4 } }).single('file');
+
+/** Lee el campo `file` (multipart, en memoria, ≤ 2 MB). Pasarse, sin archivo o multipart roto ⇒ `400 VALIDATION_ERROR {field:'file'}`. */
+function readImage(req: Request, res: Response): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    imageUpload(req, res, (err?: unknown) => {
+      if (err) {
+        const tooLarge = (err as { code?: string }).code === 'LIMIT_FILE_SIZE';
+        return reject(BusinessException.badRequest('VALIDATION_ERROR', tooLarge ? 'invalid image: too_large' : 'invalid multipart body', { field: 'file', ...(tooLarge ? { reason: 'too_large' } : {}) }));
+      }
+      const file = (req as Request & { file?: { buffer?: Buffer } }).file;
+      if (!file?.buffer) return reject(BusinessException.badRequest('VALIDATION_ERROR', 'file is required', { field: 'file' }));
+      resolve(file.buffer);
+    });
+  });
+}
 
 /** Cuerpo opcional (POST sin cuerpo ⇒ `{}`) con la misma validación estricta cuando sí viene. */
 class OptionalStrictBodyPipe<T extends object> implements PipeTransform {
@@ -48,6 +73,7 @@ export class CardShowEventosController {
   constructor(
     private readonly events: CardShowEventsService,
     private readonly contacts: CardShowContactsService,
+    private readonly page: CardShowPageService,
   ) {}
 
   // ── ajuste de WhatsApp ──
@@ -95,6 +121,49 @@ export class CardShowEventosController {
   @Put('events/:id/days')
   putDays(@Param('id') id: string, @Body(new StrictBodyPipe(PutDaysDto)) raw: Record<string, unknown>, @CurrentUser('id') userId: string) {
     return this.events.putDays(id, raw as unknown as PutDaysDto, userId);
+  }
+
+  // ── página pública (entrega 2) ──
+  @Get('events/:id/page')
+  getPage(@Param('id') id: string) {
+    return this.page.getDraft(id);
+  }
+
+  /** Guardado automático del borrador. Cuerpo `{sections:[{id, visible, texts}], recap?}`; se valida a mano (400 con `field`). */
+  @Put('events/:id/page')
+  putPage(@Param('id') id: string, @Body() raw: unknown) {
+    return this.page.putDraft(id, raw);
+  }
+
+  @Post('events/:id/page/publish')
+  @HttpCode(HttpStatus.OK)
+  publishPage(@Param('id') id: string, @CurrentUser('id') userId: string) {
+    return this.page.publish(id, userId);
+  }
+
+  @Get('events/:id/page/preview')
+  previewPage(@Param('id') id: string, @Query('as') as?: string) {
+    return this.page.preview(id, as);
+  }
+
+  @Post('events/:id/hero-image')
+  @HttpCode(HttpStatus.OK)
+  async heroImage(@Param('id') id: string, @Req() req: Request, @Res({ passthrough: true }) res: Response, @CurrentUser('id') userId: string) {
+    return this.page.uploadHero(id, await readImage(req, res), userId);
+  }
+
+  @Post('events/:id/sponsorships/:sid/logo')
+  @HttpCode(HttpStatus.OK)
+  async sponsorLogo(@Param('id') id: string, @Param('sid') sid: string, @Req() req: Request, @Res({ passthrough: true }) res: Response, @CurrentUser('id') userId: string) {
+    return this.page.uploadLogo(id, sid, await readImage(req, res), userId);
+  }
+
+  /** Bytes de una portada o logo aunque su evento aún no esté anunciado (la vista previa del panel). */
+  @Get('images/:key')
+  async adminImage(@Param('key') key: string, @Res() res: Response): Promise<void> {
+    const bytes = await this.page.image(key, Date.now(), true);
+    res.set({ 'Content-Type': 'image/webp', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.end(bytes);
   }
 
   // ── torneos ──

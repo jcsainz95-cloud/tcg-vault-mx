@@ -32,7 +32,8 @@ const NO_HTTP = /^(?!.*http).*$/i;
 const PLAYER_ID = /^\d{1,12}$/;
 
 const LEAD_TYPES = CARD_SHOW_LEAD_TYPE_VALUES as unknown as string[];
-const LEAD_SOURCES = CARD_SHOW_LEAD_SOURCE_VALUES as unknown as string[];
+// `notify_next` es el origen de POST /card-show/notify (§CARDSHOW-EVENTOS E2): ⛔ no es aceptable en POST /card-show/leads.
+const LEAD_SOURCES = (CARD_SHOW_LEAD_SOURCE_VALUES as unknown as string[]).filter((v) => v !== 'notify_next');
 const GAMES = CARD_SHOW_GAME_VALUES as unknown as string[];
 
 /**
@@ -137,4 +138,12 @@ export class ClickDto {
   @IsOptional() @IsInt() @Min(1) mesa?: number;
   @IsOptional() @IsString() @MaxLength(256) @Matches(NO_ANGLE) utmSource?: string;
   @IsOptional() @IsString() @MaxLength(256) @Matches(NO_ANGLE) utmContent?: string;
+}
+
+/** §CARDSHOW-EVENTOS E2 — `POST /card-show/notify`. `consent` debe ser `true`; `website` es el honeypot. El `formToken` es el de `purpose=leads`. */
+export class NotifyDto {
+  @IsString() @IsEmail() @MaxLength(MAX_EMAIL_LEN) email!: string;
+  @Equals(true) consent!: boolean;
+  @IsString() @MaxLength(1024) formToken!: string;
+  @IsOptional() @IsString() @MaxLength(512) website?: string;
 }

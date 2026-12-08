@@ -25,6 +25,8 @@ import { CardShowTournamentCountService, TournamentCount } from './card-show-tou
 import { CardShowBodySizeGuard } from './body-size.guard';
 import { ClickDto, CreateLeadDto, CreatePlayerDto, LinkActionDto } from './dto/card-show.dto';
 import { ipThrottleKey } from './card-show-ip.util';
+import { CardShowPageService } from './eventos/card-show-page.service';
+import { CardShowNoticesService } from './eventos/card-show-notices.service';
 import { FORM_PURPOSES, FormPurpose, NEUTRAL_BODY, NEUTRAL_STATUS } from './card-show.constants';
 
 /**
@@ -44,6 +46,8 @@ export class CardShowController {
     private readonly webhook: CardShowWebhookService,
     private readonly tokens: CardShowTokensService,
     private readonly tournamentCount: CardShowTournamentCountService,
+    private readonly page: CardShowPageService,
+    private readonly notices: CardShowNoticesService,
   ) {}
 
   // ── GET /form-token ─────────────────────────────────────────────────────────────────────────
@@ -99,6 +103,9 @@ export class CardShowController {
     const ipKey = ipThrottleKey(req.ip);
     const d = await this.throttle.hitPost('leads', ipKey);
     if (!d.allowed) return this.deny(res, d.retryAfterSeconds);
+    // §CARDSHOW-EVENTOS E2 (CSE-2.7): con evento vigente no legado, el formulario viejo de VISITANTE se cierra (se compra boleto);
+    // `merchant|sponsor` siguen igual y alimentan Contactos.
+    if (dto.type === 'visitor' && (await this.page.hasCurrentEvent())) throw BusinessException.forbidden('REGISTRO_CERRADO', 'registro cerrado');
     await this.service.createLead(dto as unknown as CreateLeadDto);
     return NEUTRAL_BODY;
   }
@@ -116,6 +123,8 @@ export class CardShowController {
     const ipKey = ipThrottleKey(req.ip);
     const d = await this.throttle.hitPost('players', ipKey);
     if (!d.allowed) return this.deny(res, d.retryAfterSeconds);
+    // §CARDSHOW-EVENTOS E2 (CSE-2.7): con evento vigente no legado, la preinscripción vieja se cierra (los torneos se compran).
+    if (await this.page.hasCurrentEvent()) throw BusinessException.forbidden('REGISTRO_CERRADO', 'registro cerrado');
     await this.service.createPlayer(dto as unknown as CreatePlayerDto);
     return NEUTRAL_BODY;
   }
@@ -199,6 +208,14 @@ export class CardShowController {
     const type = typeof (req.body as { type?: unknown })?.type === 'string' ? (req.body as { type: string }).type : '';
     // CS-RT-1: el mismo `svix-id` ya verificado se usa para deduplicar el conteo (idempotencia).
     await this.service.handleWebhook(type, svixId);
+    // §CARDSHOW-EVENTOS E2: rebote DURO ⇒ el buzón queda fuera de los avisos (supresión). Blando/transitorio ⇒ nada.
+    if (type === 'email.bounced') {
+      const data = (req.body as { data?: { to?: unknown; bounce?: { type?: unknown } } })?.data;
+      const permanent = typeof data?.bounce?.type === 'string' && data.bounce.type.toLowerCase() === 'permanent';
+      if (permanent && Array.isArray(data?.to)) {
+        for (const to of data.to.slice(0, 20)) if (typeof to === 'string') await this.notices.suppressBouncedMailbox(to).catch(() => undefined);
+      }
+    }
     return { ok: true };
   }
 

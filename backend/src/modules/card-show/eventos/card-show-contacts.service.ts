@@ -10,6 +10,7 @@ import { normalizeMxPhone } from '../phone.util';
 import { csvDocument } from '../csv.util';
 import { CONTACTS_PAGE_SIZE_DEFAULT, CONTACTS_PAGE_SIZE_MAX, CONTACT_TYPES, ContactType, EXPORT_PURPOSES, ExportPurpose, FOLLOW_UP_FILTER_VALUES, NOTE_MAX, NOTICES_FILTER_VALUES } from './card-show-events.constants';
 import { CreateContactDto, CreateNoteDto, PatchContactDto } from './card-show-contacts.dto';
+import { hasNoticeConsent, noticePrivacyVersions } from './notice-consent.util';
 import { computeFollowUp, FollowUp, maskEmail, nameNormOf, normText } from './contact.util';
 import { dayToIso, isRealIsoDay, todayInTz } from './event-time.util';
 import { eventWindow } from './event-stage.util';
@@ -566,7 +567,11 @@ export class CardShowContactsService {
     if (!d.allowed) throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'rate limited', { retryAfterSeconds: d.retryAfterSeconds });
     let rows = await this.filtered(f, now);
     // `notices` excluye SOLO bajas, supresiones y sin correo (los menores no son contactos).
-    if (purpose === 'notices') rows = rows.filter((r) => r.item.notices === 'yes');
+    // CSE-S1: además, solo quien tiene un origen de consentimiento con `privacyVersion` ∈ `CS_NOTICE_PRIVACY_VERSIONS` (vacía ⇒ 0 filas).
+    if (purpose === 'notices') {
+      const versions = noticePrivacyVersions({ get: (k) => process.env[k] });
+      rows = rows.filter((r) => r.item.notices === 'yes' && hasNoticeConsent(r.idx.c.consentOrigins, versions));
+    }
     const columns: Record<ExportPurpose, string[]> = {
       notices: ['firstName', 'email'],
       vendor_followup: ['firstName', 'lastName', 'brand', 'email', 'phone', 'types', 'followUp'],

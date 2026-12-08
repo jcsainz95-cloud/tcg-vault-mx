@@ -38,6 +38,7 @@ import { DemandMatchService } from '../modules/demand/demand-match.service';
 import { MarketingWeeklyDigestService } from '../modules/marketing/marketing-weekly-digest.service';
 import { OrderRecoveryMailJob } from '../modules/orders/order-recovery-mail.job';
 import { CardShowContactsSyncService } from '../modules/card-show/eventos/card-show-contacts-sync.service';
+import { CardShowNoticesService } from '../modules/card-show/eventos/card-show-notices.service';
 import { IndexInspectionService } from '../modules/marketing/index-inspection.service';
 import { SpendDigestService } from '../modules/spend-alerts/spend-digest.service';
 import { ManualVersionMergeService } from '../modules/pricing/manual-version-merge.service';
@@ -189,6 +190,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly orderRecoveryMail?: OrderRecoveryMailJob,
     // §CARDSHOW-EVENTOS §2.3: sincronía de contactos (al desplegar y cada hora). Al final y `@Optional()` (listas posicionales de los specs).
     @Optional() private readonly cardShowContactsSync?: CardShowContactsSyncService,
+    // §CARDSHOW-EVENTOS E2: correo de anuncio (cada 5 min). Al final y `@Optional()` por la misma razón.
+    @Optional() private readonly cardShowNotices?: CardShowNoticesService,
     // §PROV F1: caducidad horaria de solicitudes, ofertas y acuerdos sin recoger.
     @Optional() private readonly supplyExpiry?: SupplyExpiryService,
     // §ENV3: recalibración y sondeo diarios de la tabla de respaldo de envío (03:30 UTC).
@@ -461,6 +464,12 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     } else {
       this.logger.error('Scheduler: CardShowContactsSyncService NO está inyectado; card-show-contacts-sync no queda programado.');
     }
+    // §CARDSHOW-EVENTOS E2: `card-show-announce-notice` cada 5 min (un correo por contacto y evento; `CardShowNoticeSend` único ⇒ nunca dos).
+    if (this.cardShowNotices) {
+      await this.queue.add('card-show-announce-notice', {}, this.repeatEvery('card-show-announce-notice', '*/5 * * * *'));
+    } else {
+      this.logger.error('Scheduler: CardShowNoticesService NO está inyectado; card-show-announce-notice no queda programado.');
+    }
 
     // §ENV3 (DECISIONES punto 6): `ship-quote-calibrate` 03:30 UTC (idempotente; solo cotiza, 0 guías).
     if (this.shipQuoteCalibration) {
@@ -704,6 +713,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.orderRecoveryMail?.run() ?? null;
       case 'card-show-contacts-sync':
         return this.cardShowContactsSync?.run() ?? null;
+      case 'card-show-announce-notice':
+        return this.cardShowNotices?.run() ?? null;
       case 'listing-price-formula':
         return this.listingPrices?.formulaTick() ?? null;
       default:

@@ -8,6 +8,7 @@ import { CardShowBodySizeGuard } from './body-size.guard';
 import { CardShowMostradorService } from './card-show-mostrador.service';
 import { CardShowThrottleService } from './card-show-throttle.service';
 import { ipThrottleKey } from './card-show-ip.util';
+import { CardShowPageService } from './eventos/card-show-page.service';
 import { MostradorVisitorDto, PublicVisitorDto } from './dto/card-show.dto';
 
 /**
@@ -22,13 +23,15 @@ export class CardShowRegistroController {
   constructor(
     private readonly service: CardShowMostradorService,
     private readonly throttle: CardShowThrottleService,
+    private readonly page: CardShowPageService,
   ) {}
 
   @Get('estado')
   async estado(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<{ open: boolean }> {
     res.setHeader('Cache-Control', 'no-store');
     await this.gate(req, res, false);
-    return { open: await this.service.isOpen() };
+    // §CARDSHOW-EVENTOS E2: con evento vigente no legado el autorregistro viejo queda cerrado.
+    return { open: (await this.service.isOpen()) && !(await this.page.hasCurrentEvent()) };
   }
 
   @UseGuards(CardShowBodySizeGuard)
@@ -57,7 +60,7 @@ export class CardShowRegistroController {
       res.setHeader('Retry-After', String(d.retryAfterSeconds));
       throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'rate limited', { retryAfterSeconds: d.retryAfterSeconds });
     }
-    if (mustBeOpen && !(await this.service.isOpen())) {
+    if (mustBeOpen && (!(await this.service.isOpen()) || (await this.page.hasCurrentEvent()))) {
       throw BusinessException.forbidden('REGISTRO_CERRADO', 'registro cerrado');
     }
   }

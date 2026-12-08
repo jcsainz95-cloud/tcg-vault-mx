@@ -147,7 +147,7 @@ describe('CARDSHOW · M-90 controlador GET /tournament/count', () => {
     const throttle = { hitTournamentCount: jest.fn(async () => ({ allowed, retryAfterSeconds: 17 })) };
     const count = { get: jest.fn(async () => value) };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return new CardShowController({} as any, throttle as any, {} as any, {} as any, count as any);
+    return new CardShowController({} as any, throttle as any, {} as any, {} as any, count as any, {} as any, {} as any);
   };
   const req = { ip: '203.0.113.9' };
 

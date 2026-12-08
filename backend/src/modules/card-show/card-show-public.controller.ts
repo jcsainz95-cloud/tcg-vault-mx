@@ -1,0 +1,71 @@
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { Public } from '../../common/decorators/public.decorator';
+import { BusinessException } from '../../common/business.exception';
+import { StrictBodyPipe } from '../wishlist/dto/wishlist.dto';
+import { CardShowBodySizeGuard } from './body-size.guard';
+import { CardShowThrottleService } from './card-show-throttle.service';
+import { ipThrottleKey } from './card-show-ip.util';
+import { NEUTRAL_BODY, NEUTRAL_STATUS } from './card-show.constants';
+import { NotifyDto } from './dto/card-show.dto';
+import { CardShowPageService } from './eventos/card-show-page.service';
+import { CardShowNoticesService } from './eventos/card-show-notices.service';
+
+/**
+ * card-show-public.controller.ts — §CARDSHOW-EVENTOS entrega 2 (docs/API_CONTRACT_CARDSHOW_EVENTOS.md §3.4). Rutas PÚBLICAS nuevas:
+ * la página (caché 60 s), «Avísame del próximo», la baja de un clic y las imágenes del evento. Nada entrega un evento sin anunciar.
+ */
+@Public()
+@Controller('card-show')
+export class CardShowPublicController {
+  constructor(
+    private readonly page: CardShowPageService,
+    private readonly notices: CardShowNoticesService,
+    private readonly throttle: CardShowThrottleService,
+  ) {}
+
+  @Get('page')
+  async getPage(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60');
+    return this.page.publicPage();
+  }
+
+  /** Siempre `202` `{ok:true}`: no revela si el correo ya existía y no manda ningún correo. 6.ª en 1 h por IP ⇒ `429`. */
+  @UseGuards(CardShowBodySizeGuard)
+  @HttpCode(NEUTRAL_STATUS)
+  @Post('notify')
+  async notify(@Body(new StrictBodyPipe(NotifyDto)) dto: Record<string, unknown>, @Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<typeof NEUTRAL_BODY> {
+    const d = await this.throttle.hitNotify(ipThrottleKey(req.ip));
+    if (!d.allowed) {
+      res.setHeader('Retry-After', String(Math.max(1, d.retryAfterSeconds)));
+      throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'rate limited', { retryAfterSeconds: d.retryAfterSeconds });
+    }
+    await this.notices.notify(dto as unknown as NotifyDto);
+    return NEUTRAL_BODY;
+  }
+
+  /** Baja de un clic (enlace del correo): `200 {ok:true}` SIEMPRE; token alterado ⇒ sin efecto. */
+  @Get('notices/unsubscribe')
+  @HttpCode(HttpStatus.OK)
+  async unsubscribeGet(@Query('t') t: unknown, @Res({ passthrough: true }) res: Response): Promise<{ ok: true }> {
+    res.setHeader('Cache-Control', 'no-store');
+    await this.notices.unsubscribe(t);
+    return { ok: true };
+  }
+
+  /** RFC 8058 (`List-Unsubscribe-Post`): el cuerpo fijo se ignora; el token viaja en el query. */
+  @Post('notices/unsubscribe')
+  @HttpCode(HttpStatus.OK)
+  async unsubscribePost(@Query('t') t: unknown, @Res({ passthrough: true }) res: Response): Promise<{ ok: true }> {
+    res.setHeader('Cache-Control', 'no-store');
+    await this.notices.unsubscribe(t);
+    return { ok: true };
+  }
+
+  @Get('images/:key')
+  async image(@Param('key') key: string, @Res() res: Response): Promise<void> {
+    const bytes = await this.page.image(key);
+    res.set({ 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' });
+    res.end(bytes);
+  }
+}

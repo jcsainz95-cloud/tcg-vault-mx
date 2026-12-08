@@ -536,7 +536,16 @@ describe('§CARDSHOW-EVENTOS entrega 1 — backend (CSE-1.x [B])', () => {
       expect((await get(`q=${tag}&purpose=marketing`)).status).toBe(400);
 
       const before = await h.prisma.auditLog.count({ where: { action: 'card_show.contacts_export' } });
-      const notices = await get(`q=${tag}&purpose=notices`);
+      // CSE-S1 (entrega 2): `purpose=notices` exige un origen de consentimiento con `privacyVersion` ∈ CS_NOTICE_PRIVACY_VERSIONS. Un alta manual no
+      // trae origen ⇒ fuera; `ok` recibe uno (como si viniera de un lead) y la lista de versiones se fija para esta llamada.
+      await h.prisma.cardShowContact.update({ where: { id: ok }, data: { consentOrigins: [{ source: 'lead', type: 'merchant', consentAt: '2026-11-01T00:00:00.000Z', privacyVersion: 'cse1' }] } });
+      process.env.CS_NOTICE_PRIVACY_VERSIONS = 'cse1';
+      let notices: Awaited<ReturnType<typeof get>>;
+      try {
+        notices = await get(`q=${tag}&purpose=notices`);
+      } finally {
+        delete process.env.CS_NOTICE_PRIVACY_VERSIONS;
+      }
       expect(notices.status).toBe(200);
       expect(notices.text).toContain(`${RUN}-csv-ok@cse1.local`);
       expect(notices.text).not.toContain(`${RUN}-csv-baja@cse1.local`);
