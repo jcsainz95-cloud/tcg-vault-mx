@@ -14,7 +14,7 @@
 - **Errores**: `{ "error": { "code": "…", "message": "…", "details": {} } }`. Códigos en `backend/src/common/error-codes.ts`.
   Fallo transitorio de BD ⇒ `503 BUSY_TRY_AGAIN` (reintentable). Throttle ⇒ `429`. Card Show: `403 REGISTRO_CERRADO`, `401 MOSTRADOR_LINK_INVALID`.
 - **Webhooks Stripe**: `POST /webhooks/stripe` (público, firma obligatoria, idempotente por id de evento; eventos suscritos en `security/stripe-webhook-events.txt`).
-- **Enums/DTOs**: `backend/prisma/schema.prisma`, `backend/src/common/enum-values.ts` y `backend/src/modules/<módulo>/dto/`.
+- **Enums/DTOs**: `backend/prisma/schema.prisma`, `backend/src/common/enum-values.ts` y `backend/src/modules/<módulo>/dto/`. `CardShowLeadSource` = `cta_hero|cta_mesas|cta_patrocinio|header|notify_next`.
 ## 1. Endpoints por módulo
 ### accessories
 - GET `/accessories` · público
@@ -119,6 +119,7 @@
 - GET `/card-show/{form-token,tournament/count}` · público
 - POST `/card-show/{leads,players,confirm}` · público
 - POST `/card-show/{cancel,unsubscribe,unsubscribe-oneclick}` · público
+- Entrega 2 (formas en `API_CONTRACT_CARDSHOW_E2_FORMAS.md`): GET `/card-show/{page,header}` · POST `/card-show/notify` · POST `/card-show/notices/unsubscribe?t=` · GET `/card-show/images/:key` · público
 - POST `/card-show/webhooks/resend` · público
 - GET `/card-show/ir/:destino` · POST `/card-show/click` · público
 

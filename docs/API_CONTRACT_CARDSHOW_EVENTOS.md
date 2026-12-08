@@ -179,15 +179,10 @@ Un correo por contacto y evento al cruzar `announceAt`, con baja de un clic; bas
   CS_EVENT_STARTED`). Efectos en §5.
 - **Entrega 5:** GET `…/events/:id/cuts` → cortes cerrados y efectivo esperado sin cortar por día.
 ### 3.4 Público
-- **Entrega 2:** GET `/card-show/page` · caché 60 s → `{stage, headerTab, contact:{whatsapp|null, email}, event|null,
-  sections[], notifyOpen, recap|null}`. `event` = `{slug, name, venue, days[], entry:{name, note, priceCents, left},
-  tournaments[{…, priceCents, left, minorsPolicy, prizesText}], onSale, salesOpenAt, tablesPaid, tablesLeft,
-  partners[{name, logoUrl}], vendors[name], faq[]}`. `left`: `null` sin cupo; número exacto solo si ≤ 10; si no
-  `"available"`. **Nunca** entrega nada de un evento sin anunciar, ni montos de mesas, patrocinios o gastos.
-  `recap` (etapa `after`) = `{name, dates, attendees, tournaments, tables, winners[]}`.
-- **Entrega 2:** POST `/card-show/notify` `{email, consent:true, formToken, website?}` → siempre `202` (no revela si
-  ya existía). Crea `CardShowLead` `visitor` con `source=notify_next`. 5/h por IP + tope global.
-- **Entrega 2:** GET|POST `/card-show/notices/unsubscribe?t=` (token firmado, sin caducidad) → `200` siempre.
+- **Entrega 2 — formas exactas en `API_CONTRACT_CARDSHOW_E2_FORMAS.md` (manda):** GET `/card-show/page` (caché 60 s) ·
+  GET `/card-show/header` `{headerTab}` · POST `/card-show/notify` (`202`; 6.ª/h ⇒ `429`) · POST
+  `/card-show/notices/unsubscribe?t=` (el GET ya no da de baja) · GET `/card-show/images/:key`. **Nunca** entrega nada
+  de un evento sin anunciar, ni montos de mesas, patrocinios o gastos.
 - **Entrega 3:** POST `/card-show/orders` · invitado o cuenta · cuerpo estricto `{eventId, clientKey(uuid),
   attendees:[{firstName, lastName, isMinor, guardianConsent?, tournaments:[{tournamentId, playerId?}]}],
   payer:{attendeeIndex}|{firstName, lastName}, phone, email, expectedTotalCents, consent:true, formToken,
