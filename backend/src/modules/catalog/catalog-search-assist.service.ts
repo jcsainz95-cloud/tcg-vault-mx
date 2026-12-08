@@ -29,7 +29,7 @@ export interface NotForSaleCard {
   finishes: Finish[];
 }
 export interface SearchAssistResponse {
-  state: 'none' | 'did_you_mean' | 'out_of_stock';
+  state: 'none' | 'did_you_mean' | 'out_of_stock' | 'in_stock';
   suggestion: { name: string; inStockCount: number; catalogCount: number } | null;
   alternatives: string[];
   notForSale: NotForSaleCard[];
@@ -115,16 +115,19 @@ export class CatalogSearchAssistService {
     // B-4: lo ESCRITO manda para el «none» y para las cartas sin stock; la familia (especie) solo da la sugerencia y sus conteos.
     // «dark gengar» / «zeraora vmax» bien escritos: cartas de ESE nombre; con stock en ellas el listado vacío vino de otros filtros.
     let typedIds = ids;
+    let typedHasStock = false;
     if (res.kind === 'exact') {
       const typed = (nameWordsOf(q) ?? []).join(' ');
       typedIds = typed ? ((await this.matcher.cardsByNames([typed])).get(typed) ?? ids) : ids;
       if (typedIds.length === 0) typedIds = ids;
-      if ((await this.stockedIds(typedIds)).size > 0) return none();
+      typedHasStock = (await this.stockedIds(typedIds)).size > 0;
     }
     const stocked = await this.stockedIds(ids);
     const suggestion = { name, inStockCount: stocked.size, catalogCount: ids.length };
     // Diseño unificado: `notForSale` (②) también en did_you_mean; lo escrito/corregido primero, luego el resto de la especie SIN stock.
     const notForSale = await this.notForSale(typedIds, ids, stocked);
+    // §BUSCADOR in_stock: lo escrito bien y con stock ⇒ sugerencia con conteos + lo que NO vendemos (mismo `stocked` que did_you_mean).
+    if (typedHasStock) return { state: 'in_stock', suggestion, alternatives: [], notForSale };
     if (res.kind === 'fuzzy' && stocked.size > 0) return { state: 'did_you_mean', suggestion, alternatives: [], notForSale };
     return { state: 'out_of_stock', suggestion, alternatives: [], notForSale };
   }

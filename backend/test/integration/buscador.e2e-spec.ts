@@ -46,6 +46,10 @@ beforeAll(async () => {
   await mk('Mirkat');
   await mk('Mirket');
   await mk('Mr. Pantomimo', { stock: true });
+  for (let i = 0; i < 3; i++) await mk('Gengar', { stock: true }); // §BUSCADOR in_stock
+  for (let i = 0; i < 2; i++) await mk('Gengar');
+  for (let i = 0; i < 12; i++) await mk('Gengar ex');
+  await mk('Dark Gengar');
   for (let i = 0; i < 14; i++) await mk('Eveelin'); // > 12 cartas sin stock ⇒ notForSale recortado
 });
 afterAll(async () => {
@@ -71,8 +75,28 @@ describe('BUS-2/3 — el difuso solo corrige; el plegado es el mismo en TS y en 
     expect(((await assist('kharzord')).body as any).state).toBe('did_you_mean');
     expect(((await assist('KHARZÓRD')).body as any).suggestion?.name).toBe('Kharizord');
   });
-  it('lo escrito bien y con stock ⇒ none (el listado vacío vino de otros filtros; no se corrige nada)', async () => {
-    expect((await assist('vorgenar')).body).toEqual({ state: 'none', suggestion: null, alternatives: [], notForSale: [] });
+  it('lo escrito bien y con stock ⇒ in_stock (suggestion con conteos; notForSale = las cartas sin stock; nunca una con stock)', async () => {
+    const r = (await assist('vorgenar')).body as any;
+    expect({ ...r, notForSale: undefined }).toEqual({ state: 'in_stock', suggestion: { name: 'Vorgenar', inStockCount: 1, catalogCount: 3 }, alternatives: [], notForSale: undefined });
+    expect(r.notForSale.map((c: any) => c.name).sort()).toEqual(['Vorgenar', 'Vorgenar ex']);
+  });
+  it('«gengar» con 3 piezas a la venta ⇒ in_stock; notForSale excluye las 3 y pone primero las del nombre escrito; tope 12', async () => {
+    const r = (await assist('gengar')).body as any;
+    expect(r.state).toBe('in_stock');
+    expect(r.suggestion.inStockCount).toBe(3);
+    expect(r.alternatives).toEqual([]);
+    const sold = await w.h.prisma.card.findMany({ where: { externalId: { startsWith: PFX }, name: 'Gengar', inventoryItems: { some: {} } }, select: { id: true } });
+    expect(sold).toHaveLength(3);
+    const ids = r.notForSale.map((c: any) => c.cardId);
+    for (const c of sold) expect(ids).not.toContain(c.id);
+    expect(r.notForSale).toHaveLength(12);
+    expect(r.notForSale.slice(0, 2).map((c: any) => c.name)).toEqual(['Gengar', 'Gengar']); // lo escrito primero
+    expect(Object.keys(r.notForSale[0]).sort()).toEqual(['cardId', 'finishes', 'imageSmallUrl', 'name', 'number', 'setName']);
+  });
+  it('«dark gengar» (ese nombre sin stock) sigue out_of_stock; «gnegar» sigue did_you_mean; «xyzqw» none; in_stock no registra miss', async () => {
+    expect(((await assist('dark gengar')).body as any).state).toBe('out_of_stock');
+    expect(((await assist('gnegar')).body as any).state).toBe('did_you_mean');
+    expect(((await assist('xyzqw')).body as any).state).toBe('none');
   });
   it('paridad tcgFold (TS) = tcg_fold (SQL) en ≥ 20 cadenas', async () => {
     const cases = ['Pokémon', 'POKÉMON  Ex', '  Flabébé ', 'Mr. Mime', 'Nidoran♀', 'Farfetch’d', 'Zubat', 'ÁÉÍÓÚ ÑÜ', 'ñandú', 'Crème brûlée', 'ĀāĒēĪīŌōŪū', 'Ångström', 'çÇ', 'a   b\tc', 'ÀÈÌÒÙ àèìòù', 'Gengar-GX', 'Eevee &  Snorlax', 'δ Species', '', 'ÿŸ', 'œuf', 'Łódź', 'Ørsted'];
