@@ -18,7 +18,7 @@ import { cn } from '@/lib/cn';
 
 const METHODS: CsPaymentMethod[] = ['transfer', 'cash', 'card', 'other'];
 const todayIso = () => new Date().toISOString().slice(0, 10);
-const tableState = (x: CsTable): 'free' | 'reserved' | 'paid' => (x.paidAt ? 'paid' : x.contactId ? 'reserved' : 'free');
+const tableState = (x: CsTable): 'free' | 'reserved' | 'paid' => x.state ?? (x.paidAt ? 'paid' : x.contactId ? 'reserved' : 'free');
 
 export function TablesTab({ api }: { api: EditorApi }) {
   const t = useTranslations('admin.csx.ed');

@@ -46,7 +46,7 @@ export function TournamentsTab({ api }: { api: EditorApi }) {
               <TextField label={t('tGame')} value={tt.game} onCommit={(v) => upd(tt.id, { game: v })} />
               <TextField label={t('tName')} value={tt.name} onCommit={(v) => upd(tt.id, { name: v })} />
               <TextField label={t('tFormat')} value={tt.format ?? ''} onCommit={(v) => upd(tt.id, { format: v })} />
-              <Select label={t('tDay')} options={dayOpts} value={tt.dayId} onChange={(ev) => upd(tt.id, { dayId: ev.target.value })} />
+              <Select label={t('tDay')} placeholder={t('tPickDay')} options={dayOpts} value={tt.dayId ?? ''} onChange={(ev) => upd(tt.id, { dayId: ev.target.value })} />
               <TextField label={t('tTime')} type="time" value={tt.startsAt.slice(0, 5)} onCommit={(v) => upd(tt.id, { startsAt: v })} />
               <MoneyField label={t('tPrice')} cents={tt.priceCents} min={1000} errorText={t('priceMin')} onCommit={(c) => c != null && upd(tt.id, { priceCents: c })} />
               <IntField label={t('tCap')} value={tt.capacity} nullable onCommit={(n) => upd(tt.id, { capacity: n })} />

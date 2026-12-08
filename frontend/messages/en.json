@@ -1746,6 +1746,7 @@
         "missingKey": {
           "days": "at least one day",
           "venue": "the venue",
+          "tournamentDay": "the day of each tournament (pick it in «Entry and tournaments»)",
           "entryPrice": "the entry price",
           "salesWindow": "a consistent sales window"
         },
@@ -1759,6 +1760,7 @@
         "noTournaments": "No tournaments yet.",
         "tGame": "Game",
         "tName": "Name",
+        "tPickDay": "Pick the day",
         "tFormat": "Format",
         "tDay": "Day",
         "tTime": "Time",

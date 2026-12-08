@@ -49,13 +49,13 @@ const C_ROD: CsContactListItem = { id: 'c-rod', name: 'Rodrigo', brand: null, ty
 const C_SLABS: CsContactListItem = { id: 'c-slabs', name: 'Slabs MX', brand: 'Slabs MX', types: ['merchant'], email: 'contacto@slabs.mx', phone: '8155667788', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }], notices: 'yes', followUp: { status: 'contacted', lastNoteAt: '2027-01-26', followUpOn: '2027-02-02', due: false } };
 const SLABS_DETAIL: CsContactDetail = {
   id: 'c-slabs', firstName: 'Slabs', lastName: 'MX', brand: 'Slabs MX', email: 'contacto@slabs.mx', phone: '8155667788', types: ['merchant'], notAsked: [], notices: 'yes',
-  events: [{ id: 'e2', shortName: 'Vol. 2', purchases: [], legacy: [], tables: [{ number: 19, paid: false }], sponsorships: [], followUp: { status: 'contacted', lastNoteAt: '2027-01-26' }, notes: [{ text: 'Aparta mesa 19 <b>hoy</b>', followUpOn: '2027-02-02', author: 'JC', createdAt: '2027-01-26T12:00:00Z' }] }],
+  events: [{ event: { id: 'e2', shortName: 'Vol. 2' }, purchases: [], legacy: [], tables: [{ number: 19, paid: false }], sponsorships: [], followUp: { status: 'contacted', lastNoteAt: '2027-01-26' }, notes: [{ text: 'Aparta mesa 19 <b>hoy</b>', followUpOn: '2027-02-02', author: 'JC', createdAt: '2027-01-26T12:00:00Z' }] }],
 };
 const ANA_DETAIL: CsContactDetail = {
   id: 'c-ana', firstName: 'Ana', lastName: 'López Ruiz', brand: null, email: 'ana@correo.mx', phone: '5512345678', types: ['attendee'], notAsked: [], notices: 'yes',
   events: [
-    { id: 'e2', shortName: 'Vol. 2', purchases: [{ number: 'CS-000118', date: '2027-01-11', channel: 'online', paymentMethod: 'card', totalCents: 75000, attendees: [{ name: 'Ana López Ruiz', isMinor: false, entry: true, tournaments: ['Pokémon'], arrived: true }, { name: 'Diego López Ruiz', isMinor: true, entry: true, tournaments: [], arrived: false }] }], legacy: [], tables: [], sponsorships: [], followUp: { status: 'none' }, notes: [] },
-    { id: 'e1', shortName: 'Dic 26', purchases: [], legacy: [{ kind: 'visitor', detail: 'interés Pokémon' }], tables: [], sponsorships: [], followUp: { status: 'none' }, notes: [] },
+    { event: { id: 'e2', shortName: 'Vol. 2' }, purchases: [{ number: 'CS-000118', date: '2027-01-11', channel: 'online', paymentMethod: 'card', totalCents: 75000, attendees: [{ name: 'Ana López Ruiz', isMinor: false, entry: true, tournaments: ['Pokémon'], arrived: true }, { name: 'Diego López Ruiz', isMinor: true, entry: true, tournaments: [], arrived: false }] }], legacy: [], tables: [], sponsorships: [], followUp: { status: 'none' }, notes: [] },
+    { event: { id: 'e1', shortName: 'Dic 26' }, purchases: [], legacy: [{ kind: 'visitor', detail: 'interés Pokémon' }], tables: [], sponsorships: [], followUp: { status: 'none' }, notes: [] },
   ],
 };
 
@@ -197,6 +197,26 @@ describe('evento: Resumen · Editar', () => {
     await u.click(ann);
     await u.tab();
     expect(await screen.findByText(/falta: la sede, el precio de la entrada/)).toBeInTheDocument();
+  });
+
+  it('anunciar sin día en un torneo (duplicado) dice qué falta: «tournamentDay»', async () => {
+    m.patchCsEvent.mockRejectedValueOnce(new ApiClientError(409, { code: 'CS_EVENT_INCOMPLETE', message: 'x', details: { missing: ['tournamentDay'] } }));
+    const u = userEvent.setup();
+    await openEditor(u, 'Datos y fechas');
+    const ann = await screen.findByLabelText(/Fecha de anuncio/);
+    fireEvent.change(ann, { target: { value: '2027-01-09T13:00' } });
+    await u.click(ann);
+    await u.tab();
+    expect(await screen.findByText(/el día de cada torneo/)).toBeInTheDocument();
+  });
+
+  it('un torneo sin día (dayId null) pide elegirlo', async () => {
+    m.getCsEvent.mockResolvedValue({ ...EVENT, tournaments: [{ ...EVENT.tournaments[0], dayId: null }] });
+    const u = userEvent.setup();
+    await openEditor(u, 'Entradas y torneos');
+    const day = within(await screen.findByTestId('cs-tour-t1')).getByLabelText('Día') as HTMLSelectElement;
+    expect(day.value).toBe('');
+    expect(within(day).getByText('Elige el día')).toBeInTheDocument();
   });
 
   it('Entradas: el precio se teclea en pesos y viaja en centavos; menos de MX$10 se rechaza', async () => {

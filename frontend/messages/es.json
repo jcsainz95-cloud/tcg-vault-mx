@@ -1746,6 +1746,7 @@
         "missingKey": {
           "days": "al menos un día",
           "venue": "la sede",
+          "tournamentDay": "el día de cada torneo (elígelo en «Entradas y torneos»)",
           "entryPrice": "el precio de la entrada",
           "salesWindow": "una ventana de venta coherente"
         },
@@ -1759,6 +1760,7 @@
         "noTournaments": "Aún no hay torneos.",
         "tGame": "Juego",
         "tName": "Nombre",
+        "tPickDay": "Elige el día",
         "tFormat": "Formato",
         "tDay": "Día",
         "tTime": "Hora",

@@ -204,7 +204,7 @@ function FichaBody({ d, onClose, closeLabel, t }: { d: CsContactDetail; onClose:
       </div>
 
       <Eyebrow>{t('history')}</Eyebrow>
-      {d.events.length === 0 ? <p className="text-sm text-muted">{t('noEvents')}</p> : d.events.map((e) => <EventHistory key={e.id} e={e} contact={d} />)}
+      {d.events.length === 0 ? <p className="text-sm text-muted">{t('noEvents')}</p> : d.events.map((e) => <EventHistory key={e.event.id} e={e} contact={d} />)}
 
       <section className="flex flex-col gap-2 border-t border-border pt-4">
         <Eyebrow>{t('unsubTitle')}</Eyebrow>
@@ -235,8 +235,8 @@ function EventHistory({ e, contact }: { e: CsContactEventHistory; contact: CsCon
   const money = (c: number) => formatMoneyCents(c, locale);
   const biz = isBiz(contact.types);
   return (
-    <div className="flex flex-col gap-2 border-t border-border pt-3" data-testid={`cs-hist-${e.id}`}>
-      <b className="font-medium">{e.shortName}</b>
+    <div className="flex flex-col gap-2 border-t border-border pt-3" data-testid={`cs-hist-${e.event.id}`}>
+      <b className="font-medium">{e.event.shortName}</b>
       {biz && <p className="text-sm"><b className="font-medium">{t('followUp')}: </b>{fuText(e.followUp)}</p>}
       {e.purchases.map((p) => (
         <div key={p.number} className="text-sm">
@@ -269,7 +269,7 @@ function Notes({ e, contactId }: { e: CsContactEventHistory; contactId: string }
   const [err, setErr] = useState<string | undefined>();
   const [ok, setOk] = useState(false);
   const add = useMutation({
-    mutationFn: () => addCsNote(contactId, { eventId: e.id, text: text.trim(), ...(on ? { followUpOn: on } : {}) }),
+    mutationFn: () => addCsNote(contactId, { eventId: e.event.id, text: text.trim(), ...(on ? { followUpOn: on } : {}) }),
     onSuccess: () => { setText(''); setOn(''); setOk(true); void qc.invalidateQueries({ queryKey: ['cs-contact', contactId] }); void qc.invalidateQueries({ queryKey: ['cs-contacts'] }); },
   });
   const submit = (ev: React.FormEvent) => {
@@ -294,7 +294,7 @@ function Notes({ e, contactId }: { e: CsContactEventHistory; contactId: string }
           ))}
         </ul>
       )}
-      <form onSubmit={submit} className="flex flex-col gap-2" aria-label={`${t('newNote')} · ${e.shortName}`}>
+      <form onSubmit={submit} className="flex flex-col gap-2" aria-label={`${t('newNote')} · ${e.event.shortName}`}>
         <Textarea label={t('newNote')} rows={2} value={text} error={err} counter={{ max: 1000 }} onChange={(ev) => setText(ev.target.value)} />
         <Input label={t('noteFollowOn')} type="date" value={on} onChange={(ev) => setOn(ev.target.value)} />
         <div className="flex items-center gap-3">

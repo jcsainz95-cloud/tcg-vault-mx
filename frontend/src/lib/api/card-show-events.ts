@@ -35,7 +35,8 @@ export interface CsDay { id?: string; date: string; opensAt: string; closesAt: s
 
 export interface CsTournament {
   id: string;
-  dayId: string;
+  /** `null` tras duplicar un evento (los días no se copian): hay que elegirlo antes de anunciar. */
+  dayId: string | null;
   game: string;
   name: string;
   format: string | null;
@@ -55,6 +56,7 @@ export interface CsTable {
   priceCents: number;
   contactId: string | null;
   contactName?: string | null;
+  state?: 'free' | 'reserved' | 'paid';
   paidAt: string | null;
   paymentMethod: CsPaymentMethod | null;
 }
@@ -132,7 +134,7 @@ export interface CsResult {
 
 export interface CsSummary {
   stage: CsStage;
-  kpis: { entriesSold?: number; tournamentEntries?: number; tablesPaid?: number; tablesTotal?: number };
+  kpis: { entriesSold?: number; tournamentEntries?: number; tablesPaid?: number; tablesTotal?: number; tablesFree?: number; tablesReserved?: number; sponsorships?: number };
   result: CsResult;
   checklist: { key: string; done: boolean; blocking: boolean }[];
   followUpsDue: number;
@@ -140,6 +142,8 @@ export interface CsSummary {
 
 export interface CsFollowUp {
   status: CsFollowUpStatus;
+  /** Alias de `status` (el servidor manda los dos). */
+  state?: CsFollowUpStatus;
   /** Fecha (ISO) de la última nota, si hay. */
   lastNoteAt?: string | null;
   followUpOn?: string | null;
@@ -171,8 +175,7 @@ export interface CsContactFilters {
 }
 
 export interface CsContactEventHistory {
-  id: string;
-  shortName: string;
+  event: { id: string; shortName: string };
   purchases: {
     number: string;
     date: string;
@@ -202,6 +205,8 @@ export interface CsContactDetail {
   notices: CsNotices;
   noticesUnsubscribedAt?: string | null;
   events: CsContactEventHistory[];
+  /** Interesado en el próximo evento (registro fuera de toda ventana). */
+  interestedInNext?: boolean;
 }
 
 export interface CsNewContact { firstName: string; lastName?: string; brand?: string; email?: string; phone?: string; isMerchant?: boolean; isSponsor?: boolean }
