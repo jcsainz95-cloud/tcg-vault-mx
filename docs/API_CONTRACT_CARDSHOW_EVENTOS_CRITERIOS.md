@@ -99,6 +99,17 @@ Pendiente ya conocido: el número real de WhatsApp (se captura en el panel; mien
   por contacto de la base (`CardShowNoticeSend` único ⇒ nunca dos); lotes con reintento exponencial; rebote duro ⇒
   supresión. Cada correo: baja de un clic (`List-Unsubscribe` + enlace firmado), sin precios de terceros.
 - «Avísame del próximo» no envía ningún correo al capturar (no sirve para bombardear buzones ajenos).
+- **Evento legado**: el trabajo excluye `isLegacy=true`; lo impone además un trigger de BD en los envíos de anuncio
+  (`CS_EVENT_LEGACY`), no solo el código.
+- **Consentimiento por contacto**: `consentOrigins` (JSON) = lista de `{source, type?, consentAt, privacyVersion}`.
+  `purpose=notices` y todo envío de aviso filtran por él contra la lista `CS_NOTICE_PRIVACY_VERSIONS` (config, sin
+  desplegar código); sin origen en la lista ⇒ fuera.
+- **Identidad del contacto** estable ante cambios de correo: `mailboxAliases` guarda los buzones previos. La baja
+  nunca la deshace la sincronización. `panelClearedFields`: lo que el panel vació/editó gana a la sincronización.
+- **Entradas**: cualquier cadena con bytes NUL ⇒ `400`. Migración `20261224100000_card_show_contact_identity`:
+  solo aditiva.
+- **CSV (§3.2)**: enmascara los correos con baja en TODA finalidad; la auditoría de `other` guarda solo
+  `purposeNoteLength`, nunca la nota.
 
 ## E. Criterios de aceptación
 **Entrega 1 — módulo y contactos, sin cobro**
@@ -128,6 +139,8 @@ Pendiente ya conocido: el número real de WhatsApp (se captura en el panel; mien
   no.
 - CSE-1.14 [B] CSV: sin `purpose` ⇒ `400`; `other` sin nota ⇒ `400`; `notices` excluye bajas y sin correo; 1
   auditoría sin datos personales; celdas que empiezan con `= + - @` neutralizadas; 11.ª descarga en 1 h ⇒ `429`.
+- CSE-1.14b [B] CSV: baja enmascarada con cualquier `purpose`; auditoría de `other` solo con `purposeNoteLength`.
+  Cambiar el correo conserva la identidad; la sincronización no revierte baja ni campo vaciado; NUL ⇒ `400`.
 - CSE-1.15 [B] Listas y CSV viejos de leads y jugadores ya no traen `status`; `?status=` no falla.
 - CSE-1.16 [B] Notas: vacía o > 1000 ⇒ `400`; `author` sale de la sesión; no hay edición ni borrado. WhatsApp con
   formato inválido ⇒ `400`; `null` se acepta.
@@ -155,6 +168,9 @@ Pendiente ya conocido: el número real de WhatsApp (se captura en el panel; mien
 - CSE-2.4 [B] `notify`: siempre `202`; repetido no duplica; 0 correos al capturar; 6.ª en 1 h por IP ⇒ `429`.
 - CSE-2.5 [B] Al cruzar `announceAt` sale 1 correo por contacto elegible; reiniciar el trabajo a media cola ⇒ 0
   duplicados; bajas, supresiones, menores, sin correo y versiones de privacidad fuera de la lista ⇒ 0 correos.
+- CSE-2.5b [B] Sin ningún `privacyVersion` de `consentOrigins` en `CS_NOTICE_PRIVACY_VERSIONS` ⇒ 0 correos y fuera
+  de `purpose=notices`; añadir la versión a la config lo incluye sin desplegar; un origen válido basta.
+- CSE-2.5c [B] Evento `isLegacy=true`: 0 encolados; un `INSERT` directo de envío lo rechaza el trigger (`CS_EVENT_LEGACY`).
 - CSE-2.6 [B] Baja de un clic desde el correo; token alterado ⇒ `200` sin efecto; después 0 avisos y el contacto
   sale con baja en el panel.
 - CSE-2.7 [B] La respuesta pública no trae montos de mesas, patrocinios ni gastos, ni datos de contactos; solo
