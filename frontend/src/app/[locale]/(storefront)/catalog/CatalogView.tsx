@@ -30,6 +30,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { cn } from '@/lib/cn';
 import { track } from '@/lib/measurement/track';
 import { sendSearchMiss } from '@/lib/search-miss';
+import { asApiError } from '@/lib/api-client';
 import { getSearchAssist } from '@/lib/api/search-assist';
 import { NotifySection, SearchAssistPanel } from './SearchAssistPanel';
 import { CartAddedToast } from './CartAddedToast';
@@ -125,6 +126,9 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
   // (mismo patrón P-5 de useDebouncedValue que HomeQuoter/M3).
   const [searchTerm, setSearchTerm] = useState<string>(() => parseUrlFilters(searchParams).q ?? '');
   const debouncedTerm = useDebouncedValue(searchTerm, 300);
+  // search-assist solo con la búsqueda ASENTADA: 800 ms sin cambiar, o Enter/blur. Nunca por prefijos intermedios.
+  const assistTerm = useDebouncedValue(searchTerm, 800);
+  const [forcedTerm, setForcedTerm] = useState<string>('');
   // C2: la última query que escribió ESTA vista. Su eco en `useSearchParams` no es una navegación del usuario: no se
   // re-aplica sobre el estado (pisaría, p. ej., un término de búsqueda tecleado).
   const ownUrlWrite = useRef<string | null>(null);
@@ -289,12 +293,25 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
   const assistKey = typedQ.toLowerCase().replace(/\s+/g, ' ');
   // Búsqueda con ≥3 letras y sin otros filtros: se consulta UNA vez por término (clave normalizada, caché 60 s) cuando la
   // lista ya se asentó (así no hay llamada por tecla). Con resultados el estado es `in_stock` (solo añade «② Avísame»).
-  const assistEligible = (typedQ.match(/\p{L}/gu)?.length ?? 0) >= 3 && onlyTerm && settledTotal !== null && !sealedIntent;
+  const normTerm = (x: string) => x.trim().toLowerCase().replace(/\s+/g, ' ');
+  const termSettled = normTerm(assistTerm) === assistKey || normTerm(forcedTerm) === assistKey;
+  const assistEligible = termSettled && (typedQ.match(/\p{L}/gu)?.length ?? 0) >= 3 && onlyTerm && settledTotal !== null && !sealedIntent;
   const zeroForAssist = assistEligible && settledTotal === 0;
   const [exactFor, setExactFor] = useState<string | null>(null);
   const assistQuery = useQuery({
     queryKey: ['search-assist', assistKey],
-    queryFn: () => getSearchAssist(typedQ.slice(0, 200)),
+    queryFn: async () => {
+      try {
+        return await getSearchAssist(typedQ.slice(0, 200));
+      } catch (e) {
+        // 429 con Retry-After (≤ 5 s): UN reintento silencioso.
+        const err = asApiError(e);
+        const secs = err?.status === 429 && err.retryAfter ? Number(err.retryAfter) : NaN;
+        if (!Number.isFinite(secs) || secs < 0 || secs > 5) throw e;
+        await new Promise((r) => setTimeout(r, secs * 1000));
+        return getSearchAssist(typedQ.slice(0, 200));
+      }
+    },
     enabled: assistEligible,
     staleTime: 60_000,
     retry: false,
@@ -372,6 +389,11 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
       value={searchTerm}
       // R5: solo actualiza el estado inmediato; el fetch lo dispara el valor debounced.
       onChange={(e) => setSearchTerm(e.target.value)}
+      // Búsqueda asentada de inmediato (Enter / salir del campo): permite llamar a search-assist sin esperar 800 ms.
+      onBlur={() => setForcedTerm(searchTerm)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') setForcedTerm(searchTerm);
+      }}
       className="w-full border-b border-border-strong bg-transparent pb-2.5 text-[13px] text-text outline-none placeholder:text-muted focus:border-text focus-visible:shadow-focus"
     />
   );
@@ -547,7 +569,11 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
                 }
               />
             ) : (catalogQuery.data?.data.length ?? 0) === 0 && zeroForAssist && exactFor !== assistKey ? (
-              assistQuery.isLoading || assistQuery.isFetching || (!!correctedName && correctedQuery.isLoading) ? (
+              assistQuery.isError ? (
+                <div data-testid="assist-failed">
+                  <EmptyState title={tAssist('failTitle', { q: typedQ })} body={tAssist('failBody')} />
+                </div>
+              ) : assistQuery.isLoading || assistQuery.isFetching || (!!correctedName && correctedQuery.isLoading) ? (
                 <div className="gutter py-10" aria-busy="true">
                   <p role="status" className="text-sm text-muted" data-testid="assist-loading">
                     {tAssist('checking')}

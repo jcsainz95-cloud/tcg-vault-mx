@@ -10809,6 +10809,8 @@
     "genericError": "No se pudo completar. Inténtalo de nuevo."
   },
   "catalogAssist": {
+    "failTitle": "No encontramos resultados para «{q}»",
+    "failBody": "Inténtalo de nuevo en un momento.",
     "checking": "Buscando algo parecido…",
     "exact": "Buscar justo lo que escribí",
     "altLead": "No encontramos esa carta. ¿Quisiste decir…?",

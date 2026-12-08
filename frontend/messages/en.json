@@ -10809,6 +10809,8 @@
     "genericError": "Couldn't save. Try again."
   },
   "catalogAssist": {
+    "failTitle": "We found no results for “{q}”",
+    "failBody": "Please try again in a moment.",
     "checking": "Looking for something similar…",
     "exact": "Search exactly what I typed",
     "altLead": "We couldn't find that card. Did you mean…?",

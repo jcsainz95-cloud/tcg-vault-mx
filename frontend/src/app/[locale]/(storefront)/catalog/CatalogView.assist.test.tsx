@@ -121,7 +121,7 @@ describe('CatalogView · search-assist', () => {
     await waitFor(() => expect(screen.getByRole('searchbox', { name: es.common.cardSearch.placeholder })).toHaveValue('Gengar'));
   });
 
-  it('none: vacío amable y search-miss con lo escrito; fallo de red ⇒ mismo vacío SIN search-miss', async () => {
+  it('none: vacío amable y search-miss con lo escrito; fallo ⇒ estado neutro SIN search-miss', async () => {
     assistSpy.mockResolvedValue({ state: 'none', suggestion: null, alternatives: [], notForSale: [] });
     const first = go('xyzqw');
     expect(await screen.findByText(A.noneTitle)).toBeInTheDocument();
@@ -131,7 +131,8 @@ describe('CatalogView · search-assist', () => {
     missSpy.mockClear();
     assistSpy.mockRejectedValue(new ApiClientError(429, { code: 'RATE_LIMITED', message: 'x' }));
     go('xyzqq');
-    expect(await screen.findByText(A.noneTitle)).toBeInTheDocument();
+    expect(await screen.findByTestId('assist-failed', undefined, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByText(A.noneTitle)).toBeNull();
     expect(missSpy).not.toHaveBeenCalled();
   });
 
@@ -289,5 +290,36 @@ describe('CatalogView · search-assist', () => {
     go('ge');
     expect((await screen.findAllByRole('button', { name: 'Añadir al carrito' })).length).toBeGreaterThan(0);
     expect(assistSpy).not.toHaveBeenCalled();
+  });
+
+  it('tecleo lento (450 ms/letra) ⇒ exactamente 1 llamada a search-assist, solo con el término asentado', async () => {
+    assistSpy.mockResolvedValue({ state: 'none', suggestion: null, alternatives: [], notForSale: [] });
+    urlParams.current = new URLSearchParams('');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderWithProviders(<CatalogView />, 'es');
+      const input = screen.getAllByRole('searchbox')[0];
+      const word = 'bulbasaur';
+      for (let n = 1; n <= word.length; n++) {
+        fireEvent.change(input, { target: { value: word.slice(0, n) } });
+        await vi.advanceTimersByTimeAsync(450);
+      }
+      expect(assistSpy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      await waitFor(() => expect(assistSpy).toHaveBeenCalledTimes(1));
+      expect(assistSpy).toHaveBeenCalledWith('bulbasaur');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('429 con 0 resultados ⇒ estado neutro (no «anotamos»), sin search-miss', async () => {
+    assistSpy.mockRejectedValue(new ApiClientError(429, { code: 'RATE_LIMITED', message: 'x' } as never));
+    go('bulbasaur');
+    const box = await screen.findByTestId('assist-failed', undefined, { timeout: 3000 });
+    expect(box).toHaveTextContent('No encontramos resultados para «bulbasaur»');
+    expect(box).toHaveTextContent(A.failBody);
+    expect(box.textContent).not.toMatch(/Anotamos/);
+    expect(missSpy).not.toHaveBeenCalled();
   });
 });
