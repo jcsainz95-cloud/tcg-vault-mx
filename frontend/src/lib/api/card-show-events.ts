@@ -71,6 +71,8 @@ export interface CsSponsorship {
   paidAt: string | null;
   paymentMethod: CsPaymentMethod | null;
   showOnPage: boolean;
+  /** Logo ya subido (entrega 2; el contrato guarda `logoKey` y el servidor lo expone como URL). */
+  logoUrl?: string | null;
 }
 
 export interface CsExpense {

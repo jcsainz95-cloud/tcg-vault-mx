@@ -106,9 +106,10 @@ describe('LEG-P1 · el aviso real (provisional y coherente) se publica en produc
   //    evento + baja/«No fui yo» (§4), captura del registro/preinscripción (§2), transferencia a
   //    Jakomi (§5) y conservación (§6). Sigue fijando versión y fecha EXACTAS.
   // ✏ 2026-10-26: sube con la medición (docs/specs/AVISO_MEDICION_APROBADO.md, §2/§4/§5/§6/§7/§8).
+  // ✏ 2026-12-08: sube con la finalidad «Avisos de próximos Card Show» y su baja (§4, Card Show E2).
   it('versión y fecha vigentes (E4-2 :42-43; §LEG.2 p. 5; §WSH.5; §CARDSHOW; medición)', () => {
-    expect(privacyNoticeEs.version).toBe('0.6-provisional-2026-10-26');
-    expect(privacyNoticeEs.updatedAt).toBe('26 de octubre de 2026');
+    expect(privacyNoticeEs.version).toBe('0.7-provisional-2026-12-08');
+    expect(privacyNoticeEs.updatedAt).toBe('8 de diciembre de 2026');
   });
 });
 

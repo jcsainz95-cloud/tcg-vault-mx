@@ -197,7 +197,8 @@ describe('§M10-IVA.3 · ⛔ el frontend nunca multiplica', () => {
  * le mete dentro **el defecto que esta regla prohíbe** —multiplicar por 1.16— y se exige que el
  * candado lo vea.
  *
- * ⚠️ Re-apuntada a `96-111` (2026-11-02): el `import { ShoppingBag }` del carrito móvil empuja +1 línea todo.
+ * ⚠️ Re-apuntada a `109-124` (2026-12-08): la pestaña «Card Show» (§CARDSHOW-EVENTOS E2) añadió imports y el gancho de la pestaña (+13 líneas antes de `links`; la entrada nueva va en la misma línea de «decks-meta», sin sumar código a la ventana).
+ * ⚠️ Antes `96-111` (2026-11-02): el `import { ShoppingBag }` del carrito móvil empuja +1 línea todo.
  * ⚠️ La ventana se re-apuntó de `95-109` a `95-110` (2026-09-19) al entrar la 6ª entrada de nav
  * («Meta Battle Decks», decisión del dueño), que desplazó la tabla +2 líneas. Sigue arrancando en el
  * `/*` de `:95` y cubre la misma región —entradas del arreglo `links` hasta el `<header>`/`<div>`
@@ -233,10 +234,10 @@ describe('§M10-IVA.3 · canario: el candado VE el código que el limpiador v1 b
     return l.join('\n');
   }
 
-  it('⭐ el v1 NO veía la ventana 96-111: 12 líneas de código real fuera del alcance', () => {
+  it('⭐ el v1 NO veía la ventana 109-124: 12 líneas de código real fuera del alcance', () => {
     const limpio = v1(fuente);
     const { lineasConCodigo } = analizarFuente(fuente, CABECERA);
-    const enLaVentana = lineasConCodigo.filter((n) => n >= 96 && n <= 111);
+    const enLaVentana = lineasConCodigo.filter((n) => n >= 109 && n <= 124);
     /*
      * ⚠️ El v1 **no conserva la numeración** (222 líneas → 184), así que la pérdida no se puede
      * medir por índice: se mide por CONTENIDO, comprobando que la línea ya no existe como línea
@@ -259,7 +260,7 @@ describe('§M10-IVA.3 · canario: el candado VE el código que el limpiador v1 b
 
   it('⭐⭐ el limpiador nuevo SÍ ve esa ventana entera — la demostración del arreglo', () => {
     const { limpio, lineasConCodigo } = analizarFuente(fuente, CABECERA);
-    const enLaVentana = lineasConCodigo.filter((n) => n >= 96 && n <= 111);
+    const enLaVentana = lineasConCodigo.filter((n) => n >= 109 && n <= 124);
     expect(enLaVentana.length).toBe(13);
     for (const n of enLaVentana) {
       expect(limpio.split('\n')[n - 1].trim(), `${CABECERA}:${n}`).not.toBe('');
@@ -275,7 +276,7 @@ describe('§M10-IVA.3 · canario: el candado VE el código que el limpiador v1 b
     ({ defecto, patron }) => {
       // ⚠️ Se inyecta como ELEMENTO del array donde cae, no como sentencia suelta: un fichero que
       //    no parsea mediría el error de sintaxis, no el candado.
-      const mutado = inyectarEnLa(100, `          { href: '/x', label: String(base ${defecto}) },`);
+      const mutado = inyectarEnLa(113, `          { href: '/x', label: String(base ${defecto}) },`);
       // ROJO exigido: el candado de hoy lo caza.
       expect(patron.test(analizarFuente(mutado, CABECERA).limpio)).toBe(true);
       // Y la mitad que duele: el candado de ayer, NO.
@@ -284,7 +285,7 @@ describe('§M10-IVA.3 · canario: el candado VE el código que el limpiador v1 b
   );
 
   it('⛔ y el candado sigue sin castigar la PROSA: el mismo defecto en un comentario no cuenta', () => {
-    const mutado = inyectarEnLa(100, '          // ejemplo para quien lea: base * 1.16 sería el defecto');
+    const mutado = inyectarEnLa(113, '          // ejemplo para quien lea: base * 1.16 sería el defecto');
     expect(/[*/]\s*1\.16\b/.test(analizarFuente(mutado, CABECERA).limpio)).toBe(false);
   });
 

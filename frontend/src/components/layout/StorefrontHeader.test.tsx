@@ -27,6 +27,10 @@ vi.mock('@/i18n/navigation', () => ({
   ),
 }));
 
+// §CARDSHOW-EVENTOS E2: la pestaña «Card Show» sale de `GET /card-show/page` (`headerTab`). Por defecto, apagada.
+const { fetchCardShowPage } = vi.hoisted(() => ({ fetchCardShowPage: vi.fn() }));
+vi.mock('@/lib/api/card-show-page', async (orig) => ({ ...(await orig<typeof import('@/lib/api/card-show-page')>()), fetchCardShowPage }));
+
 const user: UserDTO = {
   id: 'u-1',
   email: 'ash@example.com',
@@ -201,5 +205,36 @@ describe('StorefrontHeader — sesión', () => {
     expect(container.style.getPropertyValue('--app-header-h')).toMatch(/^\d+px$/);
     unmount();
     expect(container.style.getPropertyValue('--app-header-h')).toBe('');
+  });
+});
+
+describe('StorefrontHeader — pestaña «Card Show» (CSE-2.9)', () => {
+  beforeEach(() => {
+    setToken(null);
+    setStoredUser(null);
+    mockPathname = '/';
+    fetchCardShowPage.mockReset();
+  });
+
+  it('con `headerTab` verdadero aparece y apunta a /card-show (sin prefijo de idioma)', async () => {
+    fetchCardShowPage.mockResolvedValue({ headerTab: true });
+    renderWithProviders(<StorefrontHeader />, 'es');
+    const links = await screen.findAllByRole('link', { name: 'Card Show' });
+    expect(links[0]).toHaveAttribute('href', '/card-show');
+  });
+
+  it('con `headerTab` falso, sin respuesta o con error de red NO aparece', async () => {
+    for (const v of [{ headerTab: false }, null]) {
+      fetchCardShowPage.mockResolvedValueOnce(v);
+      const { unmount } = renderWithProviders(<StorefrontHeader />, 'es');
+      await waitFor(() => expect(fetchCardShowPage).toHaveBeenCalled());
+      expect(screen.queryByRole('link', { name: 'Card Show' })).toBeNull();
+      unmount();
+      fetchCardShowPage.mockClear();
+    }
+    fetchCardShowPage.mockRejectedValueOnce(new Error('net'));
+    renderWithProviders(<StorefrontHeader />, 'es');
+    await waitFor(() => expect(fetchCardShowPage).toHaveBeenCalled());
+    expect(screen.queryByRole('link', { name: 'Card Show' })).toBeNull();
   });
 });

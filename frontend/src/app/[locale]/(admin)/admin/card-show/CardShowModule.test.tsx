@@ -158,15 +158,15 @@ describe('evento: Resumen · Editar', () => {
     for (const label of ['Sede y días', 'Fecha de anuncio y ventana de venta', 'Entrada a la venta', 'Torneos con precio y premios', 'Portada de la página con imagen', 'Logos de patrocinadores', 'Enlace del mostrador', 'Cortes de caja sin cerrar']) expect(screen.getByText(label)).toBeInTheDocument();
     expect(screen.queryByText(/venue_days|announce_sales|sponsor_logos|cuts_unclosed|mostrador_link|tournaments_prizes/)).toBeNull(); // CSE-1.21: ninguna clave cruda
     expect(screen.getAllByText('Falta · no bloquea')).toHaveLength(4);
-    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Eventos', 'Contactos', 'Finanzas', 'Resumen', 'Editar']); // sin pestañas de entregas futuras
-    expect(screen.queryByRole('tab', { name: /Página pública|Ventas y asistentes/ })).toBeNull();
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Eventos', 'Contactos', 'Finanzas', 'Resumen', 'Editar', 'Página pública']); // E2: «Página pública»; sin «Ventas y asistentes» (E3)
+    expect(screen.queryByRole('tab', { name: /Ventas y asistentes/ })).toBeNull();
   });
 
   it('el editor tiene sus cinco pestañas', async () => {
     const u = userEvent.setup();
     await openEvent(u);
     await u.click(await screen.findByRole('tab', { name: 'Editar' }));
-    const names = screen.getAllByRole('tab').slice(5).map((x) => x.textContent);
+    const names = screen.getAllByRole('tab').slice(6).map((x) => x.textContent);
     expect(names).toEqual(['Datos y fechas', 'Entradas y torneos', 'Mesas y patrocinios', 'Gastos', 'Reglas y pendientes']);
   });
 
