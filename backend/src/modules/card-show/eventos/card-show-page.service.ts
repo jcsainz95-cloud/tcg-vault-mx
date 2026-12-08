@@ -198,6 +198,11 @@ export class CardShowPageService {
     return value;
   }
 
+  /** `GET /card-show/header`: la misma etapa (y la misma caché de 60 s) que `page`; nada más. */
+  async headerTab(): Promise<boolean> {
+    return (await this.publicPage()).headerTab;
+  }
+
   // ───────────────────────────── armado ─────────────────────────────
 
   private async assemble(stage: PageStage, cur: EventWithDays | null, last: EventWithDays | null, doc: PageDoc, recapDoc: RecapDoc | null, now: number): Promise<PublicPage> {
@@ -297,7 +302,7 @@ export class CardShowPageService {
       attendees,
       tournaments: tournaments.length,
       tables,
-      winners: recap.winners.filter((w) => names.has(w.tournamentId)).map((w) => ({ tournamentId: w.tournamentId, tournament: names.get(w.tournamentId) as string, place: w.place, name: w.name })),
+      winners: recap.winners.filter((w) => names.has(w.tournamentId)).map((w) => ({ tournamentId: w.tournamentId, tournamentName: names.get(w.tournamentId) as string, place: w.place, name: w.name })),
     };
   }
 

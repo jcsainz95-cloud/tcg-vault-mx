@@ -14,7 +14,10 @@ export interface AnnounceNoticeParams {
   /** ¿La venta ya está abierta? Si no: «La venta abre pronto». */
   salesOpen: boolean;
   eventUrl: string;
+  /** Enlace visible del cuerpo: página del front `{FRONT}/card-show/avisos/baja?t=` (botón; un escáner de enlaces nunca da de baja). */
   unsubscribeUrl: string;
+  /** Cabeceras RFC 8058: POST de la API `{API}/card-show/notices/unsubscribe?t=` (el GET no tiene efecto). */
+  listUnsubscribeUrl: string;
 }
 
 const FOOTER_WHY = 'Recibes este correo porque pediste que te avisáramos de los próximos Card Show de TCG HUNT (o porque participaste en uno).';
@@ -35,6 +38,6 @@ export function renderAnnounceNotice(p: AnnounceNoticeParams): { to: string; sub
       footerWhy: FOOTER_WHY,
     }),
     text: `${lines.join('\n\n')}\n\nVer el evento: ${p.eventUrl}\n\n${unsubLabel}: ${p.unsubscribeUrl}\n`,
-    headers: { 'List-Unsubscribe': `<${p.unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+    headers: { 'List-Unsubscribe': `<${p.listUnsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
   };
 }

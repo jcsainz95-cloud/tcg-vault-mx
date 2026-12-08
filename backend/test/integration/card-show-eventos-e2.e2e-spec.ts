@@ -16,6 +16,7 @@ import { CardShowPageService } from '../../src/modules/card-show/eventos/card-sh
 import { CardShowNoticesService, NOTICE_BACKOFF_BASE_MS } from '../../src/modules/card-show/eventos/card-show-notices.service';
 import { CardShowNoticeTokenService } from '../../src/modules/card-show/eventos/card-show-notice-token.service';
 import { CardShowContactsSyncService } from '../../src/modules/card-show/eventos/card-show-contacts-sync.service';
+import { DEFAULT_PRIVACY_VERSION } from '../../src/modules/card-show/privacy-version';
 import { CardShowTokensService } from '../../src/modules/card-show/card-show-tokens.service';
 
 jest.setTimeout(60_000);
@@ -251,6 +252,10 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
       const r = await h.api('GET', '/card-show/page');
       expect(r.status).toBe(200);
       expect(r.headers['cache-control']).toBe('public, max-age=60, s-maxage=60');
+      const hd = await h.api('GET', '/card-show/header');
+      expect(hd.status).toBe(200);
+      expect(hd.headers['cache-control']).toBe('public, max-age=60, s-maxage=60');
+      expect(hd.body).toEqual({ headerTab: r.body.headerTab });
       expect(r.body).toEqual(expect.objectContaining({ stage: expect.any(String), headerTab: expect.any(Boolean), contact: { whatsapp: null, email: 'contacto@tcghunt.mx' }, notifyOpen: expect.any(Boolean) }));
       page.clearCache();
       const a = await page.publicPage();
@@ -338,7 +343,7 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
       expect(JSON.stringify((await page.publicPage(END + 1)).recap)).not.toContain('Ana Ganadora'); // sin publicar
       await api('POST', `/events/${ev.id}/page/publish`, {});
       const r = (await page.publicPage(END + 1)).recap as { winners: unknown[] };
-      expect(r.winners).toEqual([{ tournamentId: t.id, tournament: 'Main', place: 1, name: 'Ana Ganadora' }]);
+      expect(r.winners).toEqual([{ tournamentId: t.id, tournamentName: 'Main', place: 1, name: 'Ana Ganadora' }]);
     });
   });
 
@@ -420,6 +425,8 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
       expect(r.status).toBe(200);
       const key = r.body.logoKey as string;
       expect(r.body.url).toBe(`/api/v1/card-show/images/${key}`);
+      const listed = (await h.api('GET', `${BASE}/events/${ev.id}`, { token: admin })).body.sponsorships.find((x: { id: string }) => x.id === sp.id);
+      expect(listed.logoUrl).toBe(`/api/v1/card-show/images/${key}`);
       // Sin sesión y sin anunciar ⇒ 404 (igual que una clave inexistente).
       expect((await h.api('GET', `/card-show/images/${key}`)).status).toBe(404);
       expect((await h.api('GET', `/card-show/images/${'0'.repeat(32)}`)).status).toBe(404);
@@ -454,7 +461,7 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
       expect((await notify(mail('A'.toLowerCase()), {}, from)).status).toBe(202);
       expect(await h.prisma.cardShowLead.count({ where: { email: mail('a') } })).toBe(1);
       const lead = await h.prisma.cardShowLead.findFirstOrThrow({ where: { email: mail('a') } });
-      expect(lead).toMatchObject({ type: 'visitor', source: 'notify_next', raffleOptIn: false, phone: null });
+      expect(lead).toMatchObject({ type: 'visitor', source: 'notify_next', raffleOptIn: false, phone: null, privacyVersion: DEFAULT_PRIVACY_VERSION });
       expect(lead.confirmedAt).not.toBeNull();
       expect(sent).toHaveLength(0); // 0 correos al capturar
       // honeypot: 202 sin fila.
@@ -500,14 +507,16 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
   describe('CSE-2.5 — correo de anuncio', () => {
     const origin = (privacyVersion: string) => ({ source: 'lead', type: 'visitor', consentAt: '2026-11-01T00:00:00.000Z', privacyVersion });
 
-    it('CSE-S1: sin versiones en CS_NOTICE_PRIVACY_VERSIONS ⇒ 0 correos y 0 filas (default vacío)', async () => {
-      await mkEvent();
-      const c = await mkContact();
+    it('CSE-S1: sin lista en CS_NOTICE_PRIVACY_VERSIONS, un contacto con versión ajena ⇒ 0 correos y 0 filas; uno grabado con la versión vigente ⇒ 1', async () => {
+      const ev = await mkEvent();
+      const c = await mkContact(); // privacyVersion = VER (ajena a la vigente)
+      const fresh = await mkContact({ consentOrigins: [origin(DEFAULT_PRIVACY_VERSION)] });
       delete process.env.CS_NOTICE_PRIVACY_VERSIONS;
-      const r = await notices.run(START - DAYMS);
-      expect(r).toMatchObject({ skipped: 'no_versions', sent: 0, enqueued: 0 });
+      const r = await notices.run(ANNOUNCE);
+      expect(r).toMatchObject({ events: 1, sent: 1 });
       expect(await h.prisma.cardShowNoticeSend.count({ where: { contactId: c.id } })).toBe(0);
-      expect(sent).toHaveLength(0);
+      expect(await h.prisma.cardShowNoticeSend.count({ where: { contactId: fresh.id, eventId: ev.id } })).toBe(1);
+      expect(sent.map((m) => m.to)).toEqual([fresh.email]);
     });
 
     it('al cruzar announceAt sale 1 correo por contacto elegible; bajas, sin correo y versiones ajenas ⇒ 0; 2.ª corrida y reinicio a media cola ⇒ 0 duplicados', async () => {
@@ -533,8 +542,9 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
         for (const m of sent) {
           expect(m.headers?.['List-Unsubscribe']).toMatch(/\/api\/v1\/card-show\/notices\/unsubscribe\?t=v1\./);
           expect(m.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
-          expect(m.text).toContain('notices/unsubscribe?t=');
-          expect(m.html).toContain('notices/unsubscribe?t=');
+          expect(m.text).toMatch(/\/card-show\/avisos\/baja\?t=v1\./);
+          expect(m.html).toMatch(/\/card-show\/avisos\/baja\?t=v1\./);
+          expect(m.html + m.text).not.toContain('notices/unsubscribe');
           expect(`${m.html}${m.text}${m.subject}`).not.toMatch(/gratis|\bIVA\b|confirma tu correo/i);
         }
         // 2.ª corrida (y «reinicio»): 0 duplicados.
@@ -681,6 +691,8 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
       // Un envío ya hecho antes de la baja; después: 0.
       process.env.CS_NOTICE_PRIVACY_VERSIONS = VER;
       try {
+        expect((await unsub(good, 'GET')).body).toEqual({ ok: true }); // E2 §4: el GET con token VÁLIDO no escribe (un escáner no da de baja)
+        expect((await row()).noticesUnsubscribedAt).toBeNull();
         const r = await unsub(good, 'POST'); // RFC 8058: POST con el token en el query
         expect(r.status).toBe(200);
         expect(r.body).toEqual({ ok: true });

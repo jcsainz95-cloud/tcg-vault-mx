@@ -7,6 +7,7 @@ import { AuditService } from '../../audit/audit.service';
 import { CardShowTokensService } from '../card-show-tokens.service';
 import { CardShowMailService } from '../card-show-mail.service';
 import { ENV } from '../card-show.constants';
+import { currentPrivacyVersion } from '../privacy-version';
 import { canonicalizeMailbox, normalizeEmail } from '../mailbox.util';
 import { isCurrentEvent } from './event-stage.util';
 import { dayToIso } from './event-time.util';
@@ -98,7 +99,7 @@ export class CardShowNoticesService {
           mailboxHmac,
           raffleOptIn: false,
           consentAt: new Date(now),
-          privacyVersion: (this.config.get<string>('PRIVACY_POLICY_VERSION') ?? 'provisional').trim() || 'provisional',
+          privacyVersion: currentPrivacyVersion(this.config as { get(key: string): string | undefined }),
           confirmedAt: new Date(now),
           source: 'notify_next',
           status: 'new',
@@ -112,6 +113,11 @@ export class CardShowNoticesService {
   // ───────────────────────────── 2. baja de un clic ─────────────────────────────
 
   /** Siempre resuelve (el controlador responde `200`): token alterado o desconocido ⇒ sin efecto. Idempotente; nunca se revierte. */
+  /** `GET` de baja: valida el token y NO escribe (un escáner de enlaces nunca da de baja). */
+  validateUnsubscribeToken(token: unknown): boolean {
+    return !!this.noticeTokens.verify(token);
+  }
+
   async unsubscribe(token: unknown, now: number = Date.now()): Promise<void> {
     const contactId = this.noticeTokens.verify(token);
     if (!contactId) return;
@@ -132,8 +138,13 @@ export class CardShowNoticesService {
     return r.count;
   }
 
-  /** URL de baja (API, `GET|POST`) para un contacto: la de `List-Unsubscribe` y la del enlace del cuerpo. */
+  /** Enlace visible del cuerpo del correo: página del front con botón «Darme de baja» (que hace el POST). */
   unsubscribeUrl(contactId: string): string {
+    return `${this.publicBase()}/card-show/avisos/baja?t=${encodeURIComponent(this.noticeTokens.issue(contactId))}`;
+  }
+
+  /** URL de `List-Unsubscribe` (RFC 8058): el POST de la API da la baja; el GET no escribe. */
+  listUnsubscribeUrl(contactId: string): string {
     return `${this.publicBase()}/api/v1/card-show/notices/unsubscribe?t=${encodeURIComponent(this.noticeTokens.issue(contactId))}`;
   }
 
@@ -187,6 +198,7 @@ export class CardShowNoticesService {
         salesOpen,
         eventUrl: `${this.publicBase()}/card-show`,
         unsubscribeUrl: this.unsubscribeUrl(c.id),
+        listUnsubscribeUrl: this.listUnsubscribeUrl(c.id),
       });
       if (ok) {
         await this.prisma.cardShowNoticeSend.updateMany({ where: { id: row.id, status: 'queued' }, data: { status: 'sent', sentAt: new Date(now), nextAttemptAt: null } });

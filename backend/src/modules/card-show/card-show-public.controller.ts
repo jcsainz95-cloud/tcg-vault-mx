@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
 import { BusinessException } from '../../common/business.exception';
@@ -44,12 +45,20 @@ export class CardShowPublicController {
     return NEUTRAL_BODY;
   }
 
-  /** Baja de un clic (enlace del correo): `200 {ok:true}` SIEMPRE; token alterado ⇒ sin efecto. */
+  /** Solo la pestaña de la cabecera (E2 §2): misma etapa que `page`, 120/min/IP. */
+  @Throttle({ default: { ttl: 60_000, limit: 120 } })
+  @Get('header')
+  async getHeader(@Res({ passthrough: true }) res: Response): Promise<{ headerTab: boolean }> {
+    res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60');
+    return { headerTab: await this.page.headerTab() };
+  }
+
+  /** `GET` sin efecto (E2 §4): valida el token y responde `200 {ok:true}`; solo el POST da de baja. */
   @Get('notices/unsubscribe')
   @HttpCode(HttpStatus.OK)
-  async unsubscribeGet(@Query('t') t: unknown, @Res({ passthrough: true }) res: Response): Promise<{ ok: true }> {
+  unsubscribeGet(@Query('t') t: unknown, @Res({ passthrough: true }) res: Response): { ok: true } {
     res.setHeader('Cache-Control', 'no-store');
-    await this.notices.unsubscribe(t);
+    this.notices.validateUnsubscribeToken(t);
     return { ok: true };
   }
 

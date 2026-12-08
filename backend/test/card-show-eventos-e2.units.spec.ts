@@ -4,6 +4,7 @@ import { computePageStage, formatLeft, validatePage, validateRecap, defaultSecti
 import { hasNoticeConsent, noticeBaseWhere, noticePrivacyVersions } from '../src/modules/card-show/eventos/notice-consent.util';
 import { CardShowNoticeTokenService } from '../src/modules/card-show/eventos/card-show-notice-token.service';
 import { processCardShowImage, CS_IMAGE_MAX_BYTES } from '../src/modules/card-show/eventos/card-show-image.util';
+import { DEFAULT_PRIVACY_VERSION } from '../src/modules/card-show/privacy-version';
 import { renderAnnounceNotice } from '../src/modules/card-show/eventos/card-show-notice.templates';
 
 const TZ = 'America/Mexico_City';
@@ -97,9 +98,11 @@ describe('consentimiento de avisos (CSE-S1 / CSE-2.5b)', () => {
   it('la variable se lee EN CADA llamada, sin espacios ni vacíos', () => {
     const env: Record<string, string> = {};
     const cfg = { get: (k: string) => env[k] };
-    expect(noticePrivacyVersions(cfg)).toEqual([]);
+    expect(noticePrivacyVersions(cfg)).toEqual([DEFAULT_PRIVACY_VERSION]); // lista vacía ⇒ solo la vigente
     env.CS_NOTICE_PRIVACY_VERSIONS = ' a, b ,,a';
-    expect(noticePrivacyVersions(cfg)).toEqual(['a', 'b']);
+    expect(noticePrivacyVersions(cfg)).toEqual(['a', 'b', DEFAULT_PRIVACY_VERSION]);
+    env.PRIVACY_POLICY_VERSION = ' v-env ';
+    expect(noticePrivacyVersions(cfg)).toEqual(['a', 'b', 'v-env']);
   });
 });
 
@@ -122,10 +125,11 @@ describe('token de baja (CSE-2.6)', () => {
 
 describe('correo de anuncio', () => {
   it('lleva List-Unsubscribe + enlace de baja, y ni precios ni «gratis»/«IVA»', () => {
-    const r = renderAnnounceNotice({ to: 'a@b.mx', eventName: 'Card Show X', dates: ['sábado 1 de enero de 2033'], venue: 'Sede', salesOpen: false, eventUrl: 'https://tcghunt.mx/card-show', unsubscribeUrl: 'https://tcghunt.mx/api/v1/card-show/notices/unsubscribe?t=abc' });
+    const r = renderAnnounceNotice({ to: 'a@b.mx', eventName: 'Card Show X', dates: ['sábado 1 de enero de 2033'], venue: 'Sede', salesOpen: false, eventUrl: 'https://tcghunt.mx/card-show', unsubscribeUrl: 'https://tcghunt.mx/card-show/avisos/baja?t=abc', listUnsubscribeUrl: 'https://tcghunt.mx/api/v1/card-show/notices/unsubscribe?t=abc' });
     expect(r.headers['List-Unsubscribe']).toBe('<https://tcghunt.mx/api/v1/card-show/notices/unsubscribe?t=abc>');
     expect(r.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
-    expect(r.html).toContain('notices/unsubscribe?t=abc');
+    expect(r.html).toContain('/card-show/avisos/baja?t=abc'); // el cuerpo apunta a la página del front, nunca a la API
+    expect(r.html + r.text).not.toContain('notices/unsubscribe');
     expect(r.text).toContain('La venta abre pronto');
     expect(`${r.html}${r.text}${r.subject}`).not.toMatch(/gratis|iva\b|\$\s?\d|MX\$/i);
   });
@@ -151,5 +155,21 @@ describe('imágenes (CSE-2.3)', () => {
     for (const b of [svg, big, Buffer.from('hola'), Buffer.from('GIF89a......'), fakePng, Buffer.alloc(0)]) {
       await expect(processCardShowImage(b, 'hero')).rejects.toMatchObject({ status: 400 });
     }
+  });
+});
+
+describe('CSE-S1 — la versión vigente solo cuenta para consentimientos grabados con ella', () => {
+  const cfg = { get: (k: string) => ({ CS_NOTICE_PRIVACY_VERSIONS: 'v-lista' } as Record<string, string>)[k] };
+  const origin = (privacyVersion: string) => ({ source: 'lead', consentAt: '2026-12-01T00:00:00.000Z', privacyVersion });
+  it('un origen con la vigente es elegible aunque la lista no la nombre', () => {
+    expect(hasNoticeConsent([origin(DEFAULT_PRIVACY_VERSION)], noticePrivacyVersions({ get: () => undefined }))).toBe(true);
+    expect(hasNoticeConsent([origin(DEFAULT_PRIVACY_VERSION)], noticePrivacyVersions(cfg))).toBe(true);
+  });
+  it('contactos de dic-2026 con otra versión (p. ej. «provisional») siguen dependiendo de la lista', () => {
+    expect(hasNoticeConsent([origin('provisional')], noticePrivacyVersions({ get: () => undefined }))).toBe(false); // lista vacía ⇒ fuera
+    expect(hasNoticeConsent([origin('provisional')], noticePrivacyVersions(cfg))).toBe(false);
+    expect(hasNoticeConsent([origin('v-lista')], noticePrivacyVersions(cfg))).toBe(true); // la lista sí los admite
+    const cfg2 = { get: (k: string) => (k === 'CS_NOTICE_PRIVACY_VERSIONS' ? 'provisional' : undefined) };
+    expect(hasNoticeConsent([origin('provisional')], noticePrivacyVersions(cfg2))).toBe(true);
   });
 });

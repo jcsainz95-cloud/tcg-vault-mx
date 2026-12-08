@@ -1,14 +1,20 @@
 import { Prisma } from '@prisma/client';
+import { currentPrivacyVersion } from '../privacy-version';
 
 /**
  * notice-consent.util.ts — §CARDSHOW-EVENTOS entrega 2, CSE-S1 (CRITERIOS §H «Consentimiento por contacto»). Funciones PURAS: qué contactos
  * pueden recibir avisos según la `privacyVersion` de sus orígenes de consentimiento. Las usan el trabajo de anuncio Y el CSV `purpose=notices`.
  */
 
-/** `CS_NOTICE_PRIVACY_VERSIONS` (coma-separado) leída EN CADA LLAMADA: cambiarla no requiere desplegar código. Vacía ⇒ ningún contacto es elegible. */
+/**
+ * Versiones elegibles = `CS_NOTICE_PRIVACY_VERSIONS` (coma-separado, leída EN CADA LLAMADA) ∪ {versión vigente}. CSE-S1: la vigente solo cuenta
+ * para consentimientos GRABADOS con ella (leads `notify_next`, compras futuras); los contactos anteriores (otra `privacyVersion`) siguen
+ * dependiendo de la lista, que la fija seguridad-lead. Nunca queda vacía: la vigente siempre está.
+ */
 export function noticePrivacyVersions(config: { get(key: string): string | undefined }): string[] {
   const raw = config.get('CS_NOTICE_PRIVACY_VERSIONS') ?? process.env.CS_NOTICE_PRIVACY_VERSIONS ?? '';
-  return [...new Set(String(raw).split(',').map((v) => v.trim()).filter((v) => v !== ''))];
+  const listed = String(raw).split(',').map((v) => v.trim()).filter((v) => v !== '');
+  return [...new Set([...listed, currentPrivacyVersion(config)])];
 }
 
 /** CSE-S1: ¿algún origen de consentimiento del contacto tiene una `privacyVersion` de la lista? Sin lista ⇒ `false`. */
