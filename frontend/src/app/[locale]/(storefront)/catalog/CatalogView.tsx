@@ -306,7 +306,7 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
       } catch (e) {
         // 429 con Retry-After (≤ 5 s): UN reintento silencioso.
         const err = asApiError(e);
-        const secs = err?.status === 429 && err.retryAfter ? Number(err.retryAfter) : NaN;
+        const secs = (err?.status === 429 || err?.status === 503) && err.retryAfter ? Number(err.retryAfter) : NaN;
         if (!Number.isFinite(secs) || secs < 0 || secs > 5) throw e;
         await new Promise((r) => setTimeout(r, secs * 1000));
         return getSearchAssist(typedQ.slice(0, 200));

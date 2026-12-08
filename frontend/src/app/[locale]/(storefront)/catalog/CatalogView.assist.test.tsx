@@ -322,4 +322,14 @@ describe('CatalogView · search-assist', () => {
     expect(box.textContent).not.toMatch(/Anotamos/);
     expect(missSpy).not.toHaveBeenCalled();
   });
+
+  it('503 BUSY_TRY_AGAIN con Retry-After: 1 ⇒ un reintento silencioso y se muestra el resultado', async () => {
+    const busy = new ApiClientError(503, { code: 'BUSY_TRY_AGAIN', message: 'x' } as never);
+    busy.retryAfter = '0';
+    assistSpy.mockRejectedValueOnce(busy).mockResolvedValueOnce({ state: 'none', suggestion: null, alternatives: [], notForSale: [] });
+    go('xyzqv');
+    expect(await screen.findByText(A.noneTitle, undefined, { timeout: 3000 })).toBeInTheDocument();
+    expect(assistSpy).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId('assist-failed')).toBeNull();
+  });
 });
