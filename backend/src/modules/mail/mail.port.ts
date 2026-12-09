@@ -39,6 +39,11 @@ export interface MailMessage {
    * queda byte a byte igual, como `from?`/`headers?`). Infra backend aditiva (⛔ no toca el contrato).
    */
   cc?: string | string[];
+  /**
+   * Clave de idempotencia del proveedor (Resend `Idempotency-Key`, ≤ 256 caracteres): un reintento con la misma clave no duplica el correo.
+   * Ausente ⇒ la opción no viaja (el cuerpo de los demás correos queda igual).
+   */
+  idempotencyKey?: string;
 }
 
 export interface MailPort {

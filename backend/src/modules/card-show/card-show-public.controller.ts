@@ -74,7 +74,8 @@ export class CardShowPublicController {
   @Get('images/:key')
   async image(@Param('key') key: string, @Res() res: Response): Promise<void> {
     const bytes = await this.page.image(key);
-    res.set({ 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' });
+    // B-4: `helmet()` pone `same-origin`; el front (otro origen) incrusta estas imágenes ⇒ solo esta ruta pública lo relaja.
+    res.set({ 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'cross-origin' });
     res.end(bytes);
   }
 }

@@ -6,12 +6,14 @@ import { BusinessException } from '../../../common/business.exception';
 import { AuditService } from '../../audit/audit.service';
 import { CardShowTokensService } from '../card-show-tokens.service';
 import { CardShowMailService } from '../card-show-mail.service';
-import { ENV } from '../card-show.constants';
+import { ENV, MOSTRADOR_VISITOR_UTM } from '../card-show.constants';
 import { currentPrivacyVersion } from '../privacy-version';
 import { canonicalizeMailbox, normalizeEmail } from '../mailbox.util';
 import { isCurrentEvent } from './event-stage.util';
 import { dayToIso } from './event-time.util';
 import { CardShowNoticeTokenService } from './card-show-notice-token.service';
+import { Prisma } from '@prisma/client';
+import { mergeOrigins } from './card-show-contacts-sync.service';
 import { hasNoticeConsent, noticeBaseWhere, noticePrivacyVersions } from './notice-consent.util';
 
 /** Candado de aviso (advisory) para reservar un lote: dos instancias no toman las mismas filas. */
@@ -22,6 +24,7 @@ export const NOTICE_MAX_ATTEMPTS = 8; // tras 8 fallos del transporte ⇒ `skipp
 export const NOTICE_BACKOFF_BASE_MS = 5 * 60_000; // 5 min, 10, 20… tope 6 h
 export const NOTICE_BACKOFF_MAX_MS = 6 * 3_600_000;
 const CHUNK = 1000;
+const DEFAULT_API_PUBLIC_URL = 'https://tcg-vault-mx-production.up.railway.app';
 
 export interface NoticeRunStats {
   skipped?: 'no_versions' | 'no_events';
@@ -64,6 +67,15 @@ export class CardShowNoticesService {
     return raw.split(',')[0].replace(/\/+$/, '');
   }
 
+  /**
+   * B-5: origen PÚBLICO de la API (el del enlace `List-Unsubscribe` de los correos), sin `/api/v1`. Variable `API_PUBLIC_URL`
+   * (p. ej. `https://tcg-vault-mx-production.up.railway.app`); si trae `/api/v1` al final se recorta. ⛔ No es el origen del front.
+   */
+  private apiBase(): string {
+    const raw = (this.config.get<string>('API_PUBLIC_URL') ?? DEFAULT_API_PUBLIC_URL).trim() || DEFAULT_API_PUBLIC_URL;
+    return raw.split(',')[0].trim().replace(/\/+$/, '').replace(/\/api\/v1$/, '');
+  }
+
   private mailboxHmac(email: string): string {
     return this.pii.blindIndex(`card-show-mbox:v1:${canonicalizeMailbox(email)}`);
   }
@@ -83,13 +95,33 @@ export class CardShowNoticesService {
     const email = normalizeEmail(dto.email);
     if (email.includes('\u0000')) throw BusinessException.badRequest('VALIDATION_ERROR', 'invalid email', { field: 'email' });
     const mailboxHmac = this.mailboxHmac(email);
-    // Quien ya se dio de baja (contacto o lead del mismo buzón) o fue suprimido: 0 filas nuevas, respuesta idéntica.
-    const [unsubContact, blockedLead, existing] = await Promise.all([
+    // Quien ya se dio de baja (contacto o lead del mismo buzón) o fue suprimido: 0 filas nuevas, respuesta idéntica; la baja NUNCA se reactiva.
+    const [unsubContact, blockedLead, existing, contact] = await Promise.all([
       this.prisma.cardShowContact.findFirst({ where: { noticesUnsubscribedAt: { not: null }, OR: [{ mailboxHmac }, { mailboxAliases: { has: mailboxHmac } }] }, select: { id: true } }),
       this.prisma.cardShowLead.findFirst({ where: { mailboxHmac, OR: [{ unsubscribedAt: { not: null } }, { suppressedUntil: { gt: new Date(now) } }] }, select: { id: true } }),
-      this.prisma.cardShowLead.findUnique({ where: { email_type: { email, type: 'visitor' } }, select: { id: true } }),
+      this.prisma.cardShowLead.findUnique({ where: { email_type: { email, type: 'visitor' } }, select: { id: true, privacyVersion: true, source: true, utmSource: true, unsubscribedAt: true } }),
+      this.prisma.cardShowContact.findFirst({ where: { OR: [{ mailboxHmac }, { mailboxAliases: { has: mailboxHmac } }] }, select: { id: true, consentOrigins: true } }),
     ]);
-    if (unsubContact || blockedLead || existing) return; // repetido no duplica
+    if (unsubContact || blockedLead || existing?.unsubscribedAt) return;
+    const version = currentPrivacyVersion(this.config as { get(key: string): string | undefined });
+    const consentAt = new Date(now);
+    // B-6: quien ya existe (lead o contacto) y vuelve a pedir el aviso SÍ da su consentimiento con la versión vigente: se graba el origen
+    // `notify_next` sin duplicar fila ni origen (misma versión ⇒ no se regraba).
+    if (contact) {
+      const cur = Array.isArray(contact.consentOrigins) ? (contact.consentOrigins as { source?: string; privacyVersion?: string }[]) : [];
+      if (!cur.some((o) => o && o.source === 'notify_next' && o.privacyVersion === version)) {
+        const next = mergeOrigins(cur, [{ source: 'notify_next', consentAt: consentAt.toISOString(), privacyVersion: version }]);
+        await this.prisma.cardShowContact.update({ where: { id: contact.id }, data: { consentOrigins: next as unknown as Prisma.InputJsonValue } });
+      }
+    }
+    if (existing) {
+      // Un lead de otra versión (o capturado por el personal) pasa a ser consentimiento propio con el aviso vigente; la sincronía lo respeta.
+      const staff = existing.utmSource === MOSTRADOR_VISITOR_UTM.source && existing.source !== 'notify_next';
+      if (existing.privacyVersion !== version || staff) {
+        await this.prisma.cardShowLead.update({ where: { id: existing.id }, data: { consentAt, privacyVersion: version, ...(staff ? { source: 'notify_next' as const } : {}) } });
+      }
+      return;
+    }
     try {
       await this.prisma.cardShowLead.create({
         data: {
@@ -98,8 +130,8 @@ export class CardShowNoticesService {
           email,
           mailboxHmac,
           raffleOptIn: false,
-          consentAt: new Date(now),
-          privacyVersion: currentPrivacyVersion(this.config as { get(key: string): string | undefined }),
+          consentAt,
+          privacyVersion: version,
           confirmedAt: new Date(now),
           source: 'notify_next',
           status: 'new',
@@ -145,7 +177,7 @@ export class CardShowNoticesService {
 
   /** URL de `List-Unsubscribe` (RFC 8058): el POST de la API da la baja; el GET no escribe. */
   listUnsubscribeUrl(contactId: string): string {
-    return `${this.publicBase()}/api/v1/card-show/notices/unsubscribe?t=${encodeURIComponent(this.noticeTokens.issue(contactId))}`;
+    return `${this.apiBase()}/api/v1/card-show/notices/unsubscribe?t=${encodeURIComponent(this.noticeTokens.issue(contactId))}`;
   }
 
   // ───────────────────────────── 3. trabajo `card-show-announce-notice` ─────────────────────────────
@@ -177,10 +209,22 @@ export class CardShowNoticesService {
       { timeout: 30_000, maxWait: 10_000 },
     );
 
+    // CSE2-S2: una baja o supresión del LEAD del mismo buzón (contacto o alias) llega al contacto solo con la sincronía horaria: se revisa aquí.
+    const boxes = [...new Set(due.flatMap((r) => [r.contact.mailboxHmac, ...r.contact.mailboxAliases]).filter((k): k is string => !!k))];
+    const blockedBoxes = new Set<string>();
+    for (let i = 0; i < boxes.length; i += CHUNK) {
+      const blocked = await this.prisma.cardShowLead.findMany({
+        where: { mailboxHmac: { in: boxes.slice(i, i + CHUNK) }, OR: [{ unsubscribedAt: { not: null } }, { suppressedUntil: { gt: new Date(now) } }] },
+        select: { mailboxHmac: true },
+      });
+      for (const l of blocked) blockedBoxes.add(l.mailboxHmac);
+    }
+
     for (const row of due) {
       const ev = byId.get(row.eventId);
       const c = row.contact;
-      const eligible = !!ev && !!c.email && !c.noticesUnsubscribedAt && hasNoticeConsent(c.consentOrigins, versions);
+      const leadBlocked = [c.mailboxHmac, ...c.mailboxAliases].some((k) => !!k && blockedBoxes.has(k));
+      const eligible = !!ev && !!c.email && !c.noticesUnsubscribedAt && !leadBlocked && hasNoticeConsent(c.consentOrigins, versions);
       if (!eligible || !ev || !c.email) {
         // Baja, supresión, sin correo o versión de privacidad fuera de la lista ⇒ fuera solos (sin lista de pendientes).
         await this.prisma.cardShowNoticeSend.updateMany({ where: { id: row.id, status: 'queued' }, data: { status: 'skipped' } });
@@ -199,6 +243,7 @@ export class CardShowNoticesService {
         eventUrl: `${this.publicBase()}/card-show`,
         unsubscribeUrl: this.unsubscribeUrl(c.id),
         listUnsubscribeUrl: this.listUnsubscribeUrl(c.id),
+        idempotencyKey: `card-show-announce:${ev.id}:${c.id}`,
       });
       if (ok) {
         await this.prisma.cardShowNoticeSend.updateMany({ where: { id: row.id, status: 'queued' }, data: { status: 'sent', sentAt: new Date(now), nextAttemptAt: null } });

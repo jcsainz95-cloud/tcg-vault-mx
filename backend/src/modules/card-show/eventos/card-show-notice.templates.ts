@@ -18,6 +18,8 @@ export interface AnnounceNoticeParams {
   unsubscribeUrl: string;
   /** Cabeceras RFC 8058: POST de la API `{API}/card-show/notices/unsubscribe?t=` (el GET no tiene efecto). */
   listUnsubscribeUrl: string;
+  /** Clave de idempotencia del envío (evento, contacto): un reintento tras timeout del proveedor no duplica el correo. */
+  idempotencyKey?: string;
 }
 
 const FOOTER_WHY = 'Recibes este correo porque pediste que te avisáramos de los próximos Card Show de TCG HUNT (o porque participaste en uno).';

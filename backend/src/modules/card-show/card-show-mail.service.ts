@@ -228,7 +228,7 @@ export class CardShowMailService {
   async sendAnnounceNotice(params: AnnounceNoticeParams): Promise<boolean> {
     const r = renderAnnounceNotice(params);
     try {
-      await this.mail.send({ to: r.to, subject: r.subject, html: r.html, text: r.text, from: this.from(), headers: { ...r.headers, 'Reply-To': this.replyTo() } });
+      await this.mail.send({ to: r.to, subject: r.subject, html: r.html, text: r.text, from: this.from(), headers: { ...r.headers, 'Reply-To': this.replyTo() }, ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}) });
       return true;
     } catch (e) {
       this.logger.error(`Card Show: envío del aviso de anuncio falló (${e instanceof Error ? e.message : String(e)}).`);

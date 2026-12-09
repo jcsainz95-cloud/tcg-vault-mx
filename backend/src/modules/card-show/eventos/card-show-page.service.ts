@@ -235,7 +235,7 @@ export class CardShowPageService {
     const live = { OR: [{ status: 'valid' as const }, { status: 'reserved' as const, order: { reservedUntil: { gt: nowDate } } }] };
     const [tournaments, tables, sponsorships, entryTaken, entriesByTournament] = await Promise.all([
       this.prisma.cardShowTournament.findMany({ where: { eventId: ev.id, active: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }], include: { day: true } }),
-      this.prisma.cardShowTable.findMany({ where: { eventId: ev.id }, select: { contactId: true, paidAt: true, contact: { select: { firstName: true, lastName: true, brand: true } } } }),
+      this.prisma.cardShowTable.findMany({ where: { eventId: ev.id }, select: { contactId: true, paidAt: true, contact: { select: { brand: true } } } }),
       this.prisma.cardShowSponsorship.findMany({ where: { eventId: ev.id, showOnPage: true }, orderBy: { id: 'asc' }, select: { label: true, logoKey: true, contact: { select: { brand: true } } } }),
       ev.entryCapacity === null ? Promise.resolve(0) : this.prisma.cardShowTicket.count({ where: { eventId: ev.id, ...live } }),
       this.prisma.cardShowTournamentEntry.groupBy({ by: ['tournamentId'], where: { tournament: { eventId: ev.id }, ...live }, _count: { _all: true } }),
@@ -248,7 +248,8 @@ export class CardShowPageService {
       ...new Set(
         tables
           .filter((t) => t.paidAt && t.contact)
-          .map((t) => (t.contact?.brand?.trim() || [t.contact?.firstName, t.contact?.lastName].filter(Boolean).join(' ')).trim())
+          // CSE2-S4: solo el NOMBRE COMERCIAL (marca). Sin marca no se lista: nombre y apellido son dato personal sin consentimiento de publicación.
+          .map((t) => (t.contact?.brand ?? '').trim())
           .filter((n) => n !== ''),
       ),
     ].sort((a, b) => a.localeCompare(b, 'es'));

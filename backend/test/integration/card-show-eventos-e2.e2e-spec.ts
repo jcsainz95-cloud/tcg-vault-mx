@@ -11,6 +11,7 @@ import IORedis from 'ioredis';
 import sharp from 'sharp';
 import { E2EHarness } from './helpers/e2e-app';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
+import { hasNoticeConsent, noticePrivacyVersions } from '../../src/modules/card-show/eventos/notice-consent.util';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { CardShowPageService } from '../../src/modules/card-show/eventos/card-show-page.service';
 import { CardShowNoticesService, NOTICE_BACKOFF_BASE_MS } from '../../src/modules/card-show/eventos/card-show-notices.service';
@@ -441,6 +442,8 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
       expect(pub.status).toBe(200);
       expect(pub.headers['content-type']).toContain('image/webp');
       expect(pub.headers['x-content-type-options']).toBe('nosniff');
+      // B-4: el front (otro origen) incrusta estas imágenes ⇒ CORP cross-origin (helmet pone same-origin al resto).
+      expect(pub.headers['cross-origin-resource-policy']).toBe('cross-origin');
       await h.prisma.cardShowEvent.update({ where: { id: ev.id }, data: { announceAt: new Date(Date.now() + 400 * DAYMS) } });
     });
   });
@@ -501,6 +504,49 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
       expect(r.status).toBe(202);
       expect(await h.prisma.cardShowLead.count({ where: { email: c.email as string } })).toBe(0);
     });
+
+    it('B-6: lead o contacto existente que pide el aviso queda con el origen notify_next de la versión vigente, sin duplicar fila; la misma respuesta 202', async () => {
+      process.env.CS_NOTICE_PRIVACY_VERSIONS = '';
+      const from = ip();
+      // (a) lead `visitor` previo con una versión vieja.
+      const eLead = `${RUN}-b6lead@cse2.local`;
+      await h.prisma.cardShowLead.create({ data: { type: 'visitor', name: 'Previo', email: eLead, mailboxHmac: realHmac(eLead), consentAt: new Date('2026-10-01T00:00:00Z'), privacyVersion: '0.6-vieja', confirmedAt: new Date(), source: 'header', status: 'new' } });
+      const r1 = await notify(eLead, {}, from);
+      expect(r1.status).toBe(202);
+      expect(r1.body).toEqual({ ok: true });
+      const leads = await h.prisma.cardShowLead.findMany({ where: { email: eLead } });
+      expect(leads).toHaveLength(1);
+      expect(leads[0].privacyVersion).toBe(DEFAULT_PRIVACY_VERSION);
+      expect(leads[0].consentAt.getTime()).toBeGreaterThan(Date.now() - 60_000);
+      // (b) contacto previo (sin lead): recibe el origen notify_next una sola vez aunque lo pida dos veces; no se crean contactos nuevos.
+      const eCon = `${RUN}-b6con@cse2.local`;
+      const c = await mkContact({ email: eCon, mailboxHmac: realHmac(eCon) });
+      const n0 = await h.prisma.cardShowContact.count({ where: { email: eCon } });
+      expect((await notify(eCon, {}, from)).status).toBe(202);
+      expect((await notify(eCon, {}, from)).status).toBe(202);
+      const after = await h.prisma.cardShowContact.findUniqueOrThrow({ where: { id: c.id } });
+      const origins = after.consentOrigins as { source: string; privacyVersion: string; consentAt: string }[];
+      expect(origins.filter((o) => o.source === 'notify_next' && o.privacyVersion === DEFAULT_PRIVACY_VERSION)).toHaveLength(1);
+      expect(await h.prisma.cardShowContact.count({ where: { email: eCon } })).toBe(n0);
+      // …y con eso ya cuenta como consentimiento de avisos.
+      expect(hasNoticeConsent(after.consentOrigins, noticePrivacyVersions({ get: (k: string) => process.env[k] }))).toBe(true);
+      // (c) una baja previa NO se reactiva: ni contacto ni lead, y la respuesta es la misma.
+      const eBaja = `${RUN}-b6baja@cse2.local`;
+      const cb = await mkContact({ email: eBaja, mailboxHmac: realHmac(eBaja), noticesUnsubscribedAt: new Date('2026-11-01T00:00:00Z'), noticesUnsubscribedBy: 'self' });
+      const before = JSON.stringify(cb.consentOrigins);
+      const rb = await notify(eBaja, {}, from);
+      expect(rb.status).toBe(202);
+      expect(rb.body).toEqual({ ok: true });
+      const cbAfter = await h.prisma.cardShowContact.findUniqueOrThrow({ where: { id: cb.id } });
+      expect(cbAfter.noticesUnsubscribedAt).not.toBeNull();
+      expect(JSON.stringify(cbAfter.consentOrigins)).toBe(before);
+      const eLeadBaja = `${RUN}-b6lb@cse2.local`;
+      await h.prisma.cardShowLead.create({ data: { type: 'visitor', name: 'Baja', email: eLeadBaja, mailboxHmac: realHmac(eLeadBaja), consentAt: new Date('2026-10-01T00:00:00Z'), privacyVersion: '0.6-vieja', confirmedAt: new Date(), unsubscribedAt: new Date(), source: 'header', status: 'new' } });
+      expect((await notify(eLeadBaja, {}, from)).status).toBe(202);
+      const lb = await h.prisma.cardShowLead.findFirstOrThrow({ where: { email: eLeadBaja } });
+      expect(lb.unsubscribedAt).not.toBeNull();
+      expect(lb.privacyVersion).toBe('0.6-vieja');
+    });
   });
 
   // ─────────────────────────── CSE-2.5 / 2.5b / 2.5c avisos ───────────────────────────
@@ -530,17 +576,23 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
       const half = await mkContact(); // «ya enviado» por una corrida anterior que murió a media cola
       await h.prisma.cardShowNoticeSend.create({ data: { eventId: ev.id, contactId: half.id, kind: 'announce', status: 'sent', sentAt: new Date() } });
       process.env.CS_NOTICE_PRIVACY_VERSIONS = ` ${VER} `;
+      process.env.API_PUBLIC_URL = 'https://api.cse2.test/';
       try {
         // Antes de cruzar announceAt: nada.
         expect(await notices.run(ANNOUNCE - 1)).toMatchObject({ skipped: 'no_events', sent: 0 });
         expect(sent).toHaveLength(0);
         const r = await notices.run(ANNOUNCE);
         expect(r).toMatchObject({ events: 1, sent: 2, dropped: 0 });
+        const sentAll = [...sent];
         const recipients = sent.map((m) => m.to).sort();
         expect(recipients).toEqual([good1.email, good2.email].sort());
         for (const c of [unsub, noMail, wrongVer, noOrigin, half]) expect(mailTo(c.email ?? '__none__')).toHaveLength(0);
         for (const m of sent) {
-          expect(m.headers?.['List-Unsubscribe']).toMatch(/\/api\/v1\/card-show\/notices\/unsubscribe\?t=v1\./);
+          // B-5: la URL EXACTA es la de la API pública (no la del front) y ese POST da de baja; clave de idempotencia por (evento, contacto).
+          const who = m.to === good1.email ? good1 : good2;
+          const exact = `https://api.cse2.test/api/v1/card-show/notices/unsubscribe?t=${encodeURIComponent(h.app.get(CardShowNoticeTokenService).issue(who.id))}`;
+          expect(m.headers?.['List-Unsubscribe']).toBe(`<${exact}>`);
+          expect(m.idempotencyKey).toBe(`card-show-announce:${ev.id}:${who.id}`);
           expect(m.headers?.['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
           expect(m.text).toMatch(/\/card-show\/avisos\/baja\?t=v1\./);
           expect(m.html).toMatch(/\/card-show\/avisos\/baja\?t=v1\./);
@@ -555,6 +607,88 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
         const rows = await h.prisma.cardShowNoticeSend.findMany({ where: { eventId: ev.id }, select: { contactId: true, status: true } });
         expect(rows.filter((x) => x.status === 'sent').map((x) => x.contactId).sort()).toEqual([good1.id, good2.id, half.id].sort());
         expect(rows).toHaveLength(3);
+        // B-5: el POST a la URL exacta del correo (ruta de la API) da de baja al contacto.
+        const mail1 = sentAll.find((m) => m.to === good1.email) as MailMessage;
+        const url = new URL((mail1.headers?.['List-Unsubscribe'] as string).replace(/^<|>$/g, ''));
+        expect(url.origin).toBe('https://api.cse2.test');
+        expect((await h.api('POST', `${url.pathname.replace(/^\/api\/v1/, '')}${url.search}`)).status).toBe(200);
+        expect((await h.prisma.cardShowContact.findUniqueOrThrow({ where: { id: good1.id } })).noticesUnsubscribedAt).not.toBeNull();
+        expect((await h.prisma.cardShowContact.findUniqueOrThrow({ where: { id: good2.id } })).noticesUnsubscribedAt).toBeNull();
+      } finally {
+        delete process.env.API_PUBLIC_URL;
+        delete process.env.CS_NOTICE_PRIVACY_VERSIONS;
+      }
+    });
+
+    it('CSE2-S1: lo capturado por el personal (mostrador, puerta) NO es consentimiento de avisos aunque lleve la versión vigente; notify del propio interesado sí', async () => {
+      const ev = await mkEvent();
+      const eStaff = `${RUN}-staff@cse2.local`;
+      const eNotify = `${RUN}-nfy@cse2.local`;
+      const eStaffSignup = `${RUN}-staffsu@cse2.local`;
+      const now = new Date('2026-12-01T00:00:00Z');
+      await h.prisma.cardShowLead.createMany({
+        data: [
+          { type: 'visitor', name: `Mostr ${RUN}`, email: eStaff, mailboxHmac: realHmac(eStaff), consentAt: now, privacyVersion: DEFAULT_PRIVACY_VERSION, confirmedAt: now, source: 'header', status: 'new', utmSource: 'mostrador', utmMedium: 'checkin' },
+          { type: 'visitor', name: `Mostr2 ${RUN}`, email: eNotify, mailboxHmac: realHmac(eNotify), consentAt: now, privacyVersion: DEFAULT_PRIVACY_VERSION, confirmedAt: now, source: 'header', status: 'new', utmSource: 'mostrador', utmMedium: 'checkin' },
+        ],
+      });
+      await h.prisma.cardShowPlayerSignup.create({ data: { game: 'pokemon', day: 'sat', playerName: `Pl ${RUN}`, playerId: `${RUN}`.slice(0, 10), isMinor: false, email: eStaffSignup, mailboxHmac: realHmac(eStaffSignup), consentAt: now, confirmedAt: now, privacyVersion: DEFAULT_PRIVACY_VERSION, status: 'checked_in', utmSource: 'mostrador', utmMedium: 'checkin' } });
+      // El propio interesado de `eNotify` pide el aviso en la web ⇒ ese sí cuenta.
+      expect((await h.api('POST', '/card-show/notify', { json: { email: eNotify, consent: true, formToken: h.app.get(CardShowTokensService).issueFormToken('leads', Date.now() - 10_000) }, headers: { 'x-forwarded-for': ip() } })).status).toBe(202);
+      try {
+        await h.app.get(CardShowContactsSyncService).run();
+        const get = (e: string) => h.prisma.cardShowContact.findFirstOrThrow({ where: { mailboxHmac: realHmac(e) } });
+        const staff = await get(eStaff);
+        const staffSu = await get(eStaffSignup);
+        const own = await get(eNotify);
+        contactIds.push(staff.id, staffSu.id, own.id);
+        const versions = noticePrivacyVersions({ get: (k: string) => process.env[k] });
+        expect(hasNoticeConsent(staff.consentOrigins, versions)).toBe(false);
+        expect(hasNoticeConsent(staffSu.consentOrigins, versions)).toBe(false);
+        expect(hasNoticeConsent(own.consentOrigins, versions)).toBe(true);
+        // La 2.ª sincronía no reescribe nada (idempotente) y no revive el consentimiento.
+        await h.app.get(CardShowContactsSyncService).run();
+        expect(hasNoticeConsent((await get(eStaff)).consentOrigins, versions)).toBe(false);
+        // El trabajo de anuncio: solo el propio interesado recibe el correo.
+        const r = await notices.run(ANNOUNCE);
+        expect(r.events).toBeGreaterThanOrEqual(1);
+        expect(mailTo(eStaff)).toHaveLength(0);
+        expect(mailTo(eStaffSignup)).toHaveLength(0);
+        expect(mailTo(eNotify)).toHaveLength(1);
+        expect(await h.prisma.cardShowNoticeSend.count({ where: { eventId: ev.id, contactId: { in: [staff.id, staffSu.id] } } })).toBe(0);
+      } finally {
+        await h.prisma.cardShowPlayerSignup.deleteMany({ where: { email: eStaffSignup } });
+      }
+    });
+
+    it('CSE2-S1: una captura del personal ya sellada con la versión limpia se cura en la sincronía', async () => {
+      const e = `${RUN}-heal@cse2.local`;
+      const at = new Date('2026-12-01T00:00:00Z');
+      await h.prisma.cardShowLead.create({ data: { type: 'visitor', name: `Heal ${RUN}`, email: e, mailboxHmac: realHmac(e), consentAt: at, privacyVersion: DEFAULT_PRIVACY_VERSION, confirmedAt: at, source: 'header', status: 'new', utmSource: 'mostrador', utmMedium: 'checkin' } });
+      const c = await h.prisma.cardShowContact.create({ data: { firstName: `Heal ${RUN}`, nameNorm: `heal ${RUN}`.toLowerCase(), email: e, mailboxHmac: realHmac(e), consentOrigins: [{ source: 'lead', type: 'visitor', consentAt: at.toISOString(), privacyVersion: DEFAULT_PRIVACY_VERSION }] } });
+      contactIds.push(c.id);
+      const versions = noticePrivacyVersions({ get: (k: string) => process.env[k] });
+      expect(hasNoticeConsent(c.consentOrigins, versions)).toBe(true);
+      await h.app.get(CardShowContactsSyncService).run();
+      expect(hasNoticeConsent((await h.prisma.cardShowContact.findUniqueOrThrow({ where: { id: c.id } })).consentOrigins, versions)).toBe(false);
+    });
+
+    it('CSE2-S2: una baja del LEAD del mismo buzón entre sincronías ⇒ 0 correos', async () => {
+      const ev = await mkEvent();
+      const e1 = `${RUN}-s2a@cse2.local`;
+      const e2 = `${RUN}-s2b@cse2.local`;
+      const blocked = await mkContact({ email: e1, mailboxHmac: realHmac(e1) });
+      const ok = await mkContact({ email: e2, mailboxHmac: realHmac(e2) });
+      const at = new Date('2026-12-01T00:00:00Z');
+      await h.prisma.cardShowLead.create({ data: { type: 'visitor', name: 'Bloq', email: e1, mailboxHmac: realHmac(e1), consentAt: at, privacyVersion: VER, confirmedAt: at, unsubscribedAt: new Date(), source: 'header', status: 'new' } });
+      process.env.CS_NOTICE_PRIVACY_VERSIONS = VER;
+      try {
+        const r = await notices.run(ANNOUNCE);
+        expect(r.sent).toBe(1);
+        expect(mailTo(e1)).toHaveLength(0);
+        expect(mailTo(e2)).toHaveLength(1);
+        expect(await h.prisma.cardShowNoticeSend.count({ where: { eventId: ev.id, contactId: blocked.id, status: 'skipped' } })).toBe(1);
+        expect(await h.prisma.cardShowNoticeSend.count({ where: { eventId: ev.id, contactId: ok.id, status: 'sent' } })).toBe(1);
       } finally {
         delete process.env.CS_NOTICE_PRIVACY_VERSIONS;
       }
@@ -742,11 +876,13 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
       const sponsorC = await mkContact({ firstName: `Persona ${RUN}`, lastName: 'ApellidoSecreto', phone: '5598765432', brand: 'MarcaPatro' });
       const vendorPaid = await mkContact({ firstName: `Vend ${RUN}`, lastName: 'ApVend', phone: '5511112222', brand: `Tienda Pagada ${RUN}` });
       const vendorHold = await mkContact({ firstName: `Apart ${RUN}`, brand: `Tienda Apartada ${RUN}` });
+      const vendorNoBrand = await mkContact({ firstName: `SinMarca ${RUN}`, lastName: 'ApSinMarca', brand: null }); // CSE2-S4: persona física sin marca
       await h.prisma.cardShowTable.createMany({
         data: [
           { eventId: ev.id, number: 1, priceCents: 77777, contactId: vendorPaid.id, paidAt: new Date() },
           { eventId: ev.id, number: 2, priceCents: 77777, contactId: vendorHold.id }, // apartada, sin pagar
           { eventId: ev.id, number: 3, priceCents: 77777 },
+          { eventId: ev.id, number: 4, priceCents: 77777, contactId: vendorNoBrand.id, paidAt: new Date() }, // pagada, SIN marca ⇒ no se lista
         ],
       });
       await h.prisma.cardShowSponsorship.createMany({
@@ -764,7 +900,9 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
       const e = r.event as { vendors: string[]; partners: { name: string }[]; tablesPaid: number; tablesLeft: number };
       expect(e.vendors).toEqual([`Tienda Pagada ${RUN}`]);
       expect(e.partners.map((p) => p.name)).toEqual([`Patro Visible ${RUN}`]);
-      expect(e.tablesPaid).toBe(1);
+      expect(text).not.toContain(`SinMarca ${RUN}`);
+      expect(text).not.toContain('ApSinMarca');
+      expect(e.tablesPaid).toBe(2);
       expect(e.tablesLeft).toBe(1); // solo la 3 sin contacto
       // Ninguna clave de la respuesta es de dinero de mesas/patrocinio/gasto.
       expect(text).not.toMatch(/amountCents|plannedCents|paidCents|tablePriceCents|mailbox|prizePlannedCostCents/);
