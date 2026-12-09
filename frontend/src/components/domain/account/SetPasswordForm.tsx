@@ -8,9 +8,11 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { Banner } from '@/components/ui/Banner';
 import { useErrorMessage } from '@/components/ui/QueryState';
-import { MAX_NAME, MIN_PASSWORD } from './account-limits';
+import { PersonNameFields, usePersonNameForm } from '@/components/domain/PersonNameFields';
+import { useSession } from '@/lib/session';
+import { MIN_PASSWORD } from './account-limits';
 
-type Field = 'name' | 'new' | 'confirm';
+type Field = 'new' | 'confirm';
 
 export interface SetPasswordFormProps {
   /** `200`: `setPassword()` ya reemplazó los dos tokens y parcheó la sesión local. */
@@ -29,7 +31,10 @@ export interface SetPasswordFormProps {
 export function SetPasswordForm({ onSuccess, onNotPending }: SetPasswordFormProps) {
   const t = useTranslations('account.password');
   const getMessage = useErrorMessage();
-  const [name, setName] = useState('');
+  const { user } = useSession();
+  // Cuenta con nombre y apellidos completos y reales (no fabricados del correo): no se vuelven a pedir.
+  const hasFullName = !!user?.firstName?.trim() && !!user?.lastName?.trim() && user?.nameRequired !== true && user?.nameSource !== 'derived';
+  const nameForm = usePersonNameForm(undefined, { email: user?.email });
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -37,7 +42,6 @@ export function SetPasswordForm({ onSuccess, onNotPending }: SetPasswordFormProp
   const [submitting, setSubmitting] = useState(false);
   const [focusField, setFocusField] = useState<{ field: Field; n: number } | null>(null);
   const refs: Record<Field, React.RefObject<HTMLInputElement>> = {
-    name: useRef<HTMLInputElement>(null),
     new: useRef<HTMLInputElement>(null),
     confirm: useRef<HTMLInputElement>(null),
   };
@@ -57,13 +61,15 @@ export function SetPasswordForm({ onSuccess, onNotPending }: SetPasswordFormProp
     e.preventDefault();
     setErrors({});
     setFormError(null);
-    if (name.trim().length > MAX_NAME) return fail('name', t('setupNameTooLong'));
+    // Nombre opcional; si se teclea algo, el par se valida igual que en el alta (§NOMBRE-APELLIDO §2).
+    const wantsName = !hasFullName && (nameForm.firstName.trim() !== '' || nameForm.lastName.trim() !== '');
+    if (wantsName && !nameForm.touchAll()) return;
     if (next.length < MIN_PASSWORD) return fail('new', t('weak'));
     if (next !== confirm) return fail('confirm', t('mismatch'));
 
     setSubmitting(true);
     try {
-      await setPassword({ newPassword: next, ...(name.trim() ? { name: name.trim() } : {}) });
+      await setPassword({ newPassword: next, ...(wantsName && nameForm.value ? nameForm.value : {}) });
       setNext('');
       setConfirm('');
       onSuccess();
@@ -71,9 +77,7 @@ export function SetPasswordForm({ onSuccess, onNotPending }: SetPasswordFormProp
       const code = err instanceof ApiClientError ? err.code : 'INTERNAL';
       if (code === 'ACCOUNT_SETUP_NOT_PENDING') onNotPending();
       else if (code === 'VALIDATION_ERROR') {
-        const field = err instanceof ApiClientError ? err.details?.field : undefined;
-        if (field === 'name') fail('name', t('setupNameTooLong'));
-        else fail('new', t('weak'));
+        if (!nameForm.applyServerError(err)) fail('new', t('weak'));
       } else if (code === 'RATE_LIMITED') setFormError({ kind: 'rate', message: t('rateLimited') });
       else setFormError({ kind: 'other', message: getMessage(err) });
     } finally {
@@ -88,17 +92,7 @@ export function SetPasswordForm({ onSuccess, onNotPending }: SetPasswordFormProp
           {formError.message}
         </Banner>
       )}
-      <Input
-        ref={refs.name}
-        label={t('setupName')}
-        name="name"
-        autoComplete="name"
-        maxLength={MAX_NAME}
-        hint={t('setupNameHint')}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        error={errors.name}
-      />
+      {!hasFullName && <PersonNameFields form={nameForm} idPrefix="setpw-name" />}
       <Input
         ref={refs.new}
         label={t('new')}

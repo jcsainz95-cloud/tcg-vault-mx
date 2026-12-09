@@ -9,7 +9,7 @@
  * publicado con precio: los ítems "precio pendiente" no viven aquí.
  */
 import { mockUserPhones } from '../mock-user-phones';
-import { mockUserNames } from '../mock-user-names';
+import { mockUserNames, mockUserNameParts } from '../mock-user-names';
 import { brandEmail } from '../brand';
 import { EN_DEFAULT_VERSION, mockCardVersions, mockFinishLabelOf, mockOptionKeyOf, mockVersionOptions } from './versions';
 import { setMatchesQuery } from '../setCode';
@@ -5018,11 +5018,26 @@ export function mockIneLinks(userId: string): AdminIneLinksDTO {
 
 /** §CELULAR (M6): celulares del servidor falso por usuario (10 dígitos); `PATCH /admin/users/:id/phone` los edita. */
 
+function mockNameParts(
+  id: string,
+  name: string,
+  role: string,
+): { firstName: string | null; lastName: string | null; nameRequired: boolean } {
+  const edited = mockUserNameParts[id];
+  if (edited) return { ...edited, nameRequired: false };
+  if (role !== 'customer' || id === 'u-780') return { firstName: null, lastName: null, nameRequired: role === 'customer' };
+  const i = name.indexOf(' ');
+  return { firstName: name.slice(0, i), lastName: name.slice(i + 1), nameRequired: false };
+}
+
 export function mockAdminUserDetail(id: string): AdminUserDetailDTO {
   const base = mockAdminUsers.find((u) => u.id === id) ?? mockAdminUsers[0];
   return {
     ...base,
     ...(mockUserNames[id] ? { name: mockUserNames[id], nameSource: 'user' as const } : {}),
+    // §NOMBRE-APELLIDO (NA-10): la ficha trae `firstName`/`lastName`/`nameRequired`; u-780 (usuario fabricado del correo) y el
+    // equipo sin apellidos quedan «pendientes». Lo editado por el super_admin gana.
+    ...mockNameParts(id, base.name, base.role),
     // ⭐ v1.80.9.1 A-1: la ficha trae su `lockState` (el servidor falso siempre contesta).
     lockState: 'ok',
     locale: 'es',

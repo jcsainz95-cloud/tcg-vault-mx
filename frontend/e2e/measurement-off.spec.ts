@@ -63,7 +63,8 @@ test.describe('@real C-F2 · medición apagada: nada sale a Google/Meta', () => 
     // CHK-MOVIL.2.1: sin pantalla de tres vías; el formulario de invitado está desde el primer pintado.
     await expect(page.getByLabel(t('es', 'checkout.guest.email.label'), { exact: true })).toBeVisible();
     await page.getByLabel(t('es', 'checkout.guest.email.label'), { exact: true }).fill('invitado-cf2@dominio.com');
-    await page.getByLabel(t('es', 'checkout.guest.recipientName')).fill('Prueba Medición');
+    await page.locator('#guest-recipientFirstName').fill('Marcos');
+    await page.locator('#guest-recipientLastName').fill('Medición');
     await page.getByLabel(t('es', 'addresses.line1')).fill('Av. Vallarta 1234');
     await page.getByLabel(t('es', 'addresses.postalCode')).fill('44100');
     await chooseNeighborhood(page, 'Guadalajara Centro');

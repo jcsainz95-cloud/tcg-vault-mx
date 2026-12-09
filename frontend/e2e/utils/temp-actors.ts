@@ -131,7 +131,7 @@ function disposableCreateBody(
 ): { identifier: string; body: Record<string, unknown> } {
   if (kind === 'customer') {
     const email = disposableEmail();
-    return { identifier: email, body: { email, name: 'E2E desechable cliente', role: kind, locale: 'es' } };
+    return { identifier: email, body: { email, firstName: 'Elena', lastName: 'Desechable Prieto', phone: '5512345678', role: kind, locale: 'es' } };
   }
   const username = disposableUsername(kind);
   return {
@@ -139,6 +139,7 @@ function disposableCreateBody(
     body: {
       username,
       name: kind === 'super_admin' ? 'E2E desechable súper' : 'E2E desechable operador',
+      phone: '5512345678',
       role: kind,
       locale: 'es',
     },

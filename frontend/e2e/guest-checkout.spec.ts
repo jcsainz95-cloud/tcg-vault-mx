@@ -150,7 +150,8 @@ test.describe('guest checkout · identidad y desglose', () => {
     await expect(page.getByLabel(t('es', 'checkout.guest.email.label'), { exact: true })).toBeVisible();
 
     await page.getByLabel(t('es', 'checkout.guest.email.label'), { exact: true }).fill('invitado@dominio.com');
-    await page.getByLabel(t('es', 'checkout.guest.recipientName')).fill('Juan Pérez');
+    await page.locator('#guest-recipientFirstName').fill('Juan');
+    await page.locator('#guest-recipientLastName').fill('Pérez');
     await page.getByLabel(t('es', 'addresses.line1')).fill('Av. Vallarta 1234');
     // v1.81 (API_CONTRACT §M4-SHIP.19.5): CP → colonia DE LA LISTA del CP; municipio y estado salen
     // del CP (ya no son campos). '44100' está en el catálogo del arnés (`E2E_POSTAL_CODES`) y en el mock.

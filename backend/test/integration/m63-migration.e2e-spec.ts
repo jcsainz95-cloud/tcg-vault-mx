@@ -31,7 +31,7 @@ describe('E2E — STF-25: M-63 no toca al staff que ya existe con correo', () =>
   it('(b) staff con correo: entra con su correo; forgot ⇒ 1 correo; candado ⇒ 1 correo', async () => {
     const pw = 'Op-STF25-12345';
     const op = await h.prisma.user.create({
-      data: { email: `stf25_${randomBytes(4).toString('hex')}@e2e.local`, name: 'Op', role: Role.vault_operator, passwordHash: await argon2.hash(pw), emailVerified: true },
+      data: { email: `stf25_${randomBytes(4).toString('hex')}@e2e.local`, name: 'Op', firstName: 'Carla', lastName: 'Fuentes', role: Role.vault_operator, passwordHash: await argon2.hash(pw), emailVerified: true },
     });
     expect(op.username).toBeNull();
     const ok = await h.api('POST', '/auth/login', { json: { email: op.email, password: pw } });

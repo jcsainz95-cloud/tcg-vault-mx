@@ -56,7 +56,7 @@ describe('`A5` · §M6-L — el estado de identidad en el listado y su filtro', 
     const user = await h.prisma.user.create({
       data: {
         email: `${TAG}.${slug}@e2e.local`,
-        name: `${TAG} ${slug}`,
+        name: `${TAG} ${slug}`, firstName: 'Carla', lastName: 'Fuentes',
         role: 'customer',
         status: UserStatus.active,
         ...(kyc === undefined ? {} : { kycProfile: { create: { kycStatus: kyc } } }),

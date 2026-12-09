@@ -153,7 +153,7 @@ describe('§DSC.6 — la sesión re-valida: `422`/`429` sin crear nada', () => {
       createGuestCheckoutSession({
         inventoryItemIds: ['inv-1001'],
         email: 'ana@correo.mx',
-        shippingAddress: { recipientName: 'Ana', line1: 'Calle 1', neighborhood: 'Centro', city: 'CDMX', state: 'CDMX', postalCode: '06000', country: 'MX', phone: '5512345678' },
+        shippingAddress: { recipientFirstName: 'Ana', recipientLastName: 'Pérez', line1: 'Calle 1', neighborhood: 'Centro', city: 'CDMX', state: 'CDMX', postalCode: '06000', country: 'MX', phone: '5512345678' },
         acceptedTerms: true,
         fulfillmentMode: 'direct_ship',
         discountCode: 'BOVEDA10',

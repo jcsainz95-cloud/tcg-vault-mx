@@ -1,5 +1,5 @@
 import { PatrimonyPiece, PatrimonyValuationService } from '../pricing/patrimony-valuation.service';
-import { assertPersonName } from '../users/person-name';
+import { assertFirstLastName, isNameRequired, assertPairTogether, rejectLooseName } from '../users/person-name';
 import { isOwnerAccount } from '../spend-alerts/owner';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { REFUND_REVIEW_PENDING_WHERE } from '../payments/refunds/refund-review';
@@ -185,6 +185,8 @@ interface AdminUserRow {
   // v1.80.9 (§M6-U.7): staff sin correo ⇒ `username`; los dos DTOs de la ficha lo llevan.
   username: string | null;
   name: string;
+  firstName: string | null;
+  lastName: string | null;
   nameSource: NameSource;
   role: Role;
   status: UserStatus;
@@ -209,6 +211,10 @@ function toAdminUserHeader(u: AdminUserRow) {
     email: u.email,
     username: u.username,
     name: u.name,
+    // §NOMBRE-APELLIDO (NA-10): la ficha muestra «Nombre» y «Apellidos»; si faltan, `nameRequired` ⇒ «Pendiente».
+    firstName: u.firstName,
+    lastName: u.lastName,
+    nameRequired: isNameRequired(u),
     // ⭐ v1.69 (P-78, §M6-K.3, BK-5) — **el campo que hace LEGIBLE el cotejo contra la INE**, y va a
     // los DOS DTOs (super_admin y vault_operator). Sin él, un nombre FABRICADO del correo (P-73,
     // `nameSource='derived'`) parece un nombre: el revisor compara «Jcsainz95» contra un INE que
@@ -540,6 +546,8 @@ const ADMIN_USER_DETAIL_SELECT = {
   email: true,
   username: true,
   name: true,
+  firstName: true,
+  lastName: true,
   nameSource: true,
   role: true,
   status: true,
@@ -743,6 +751,8 @@ export class AdminService {
     email?: unknown;
     username?: unknown;
     name?: unknown;
+    firstName?: unknown;
+    lastName?: unknown;
     role?: unknown;
     password?: unknown;
     phone?: unknown;
@@ -766,10 +776,20 @@ export class AdminService {
     // --- Validación semántica → 422 VALIDATION_ERROR con `details.field` (contrato §M6 / §M6-U.6) ---
     // ⭐ v1.80.9 (§M6-U.6) — ORDEN NORMATIVO: 1) nombre y rol; 2) cliente ⇒ sin usuario, con correo válido;
     // 3) equipo ⇒ SIN correo, con usuario canónico; 4) contraseña; 5) escritura; 6) unicidad por el índice.
-    if (typeof dto.name !== 'string' || dto.name.trim().length === 0) {
-      throw BusinessException.validation('VALIDATION_ERROR', 'Name is required', { field: 'name' });
+    // §NOMBRE-APELLIDO (M6): el cliente se da de alta con el par `{firstName,lastName}`; un `name` suelto ⇒ 400 `use_first_last`.
+    // El equipo (sin correo; no pasa por la compuerta de nombre) conserva `name` y también acepta el par.
+    const hasPair = dto.firstName !== undefined || dto.lastName !== undefined;
+    if (hasPair && dto.name !== undefined) rejectLooseName();
+    let name = '';
+    if (!hasPair) {
+      if (dto.name === undefined && dto.role === Role.customer) {
+        throw BusinessException.badRequest('VALIDATION_ERROR', 'firstName and lastName are required', { field: 'firstName', reason: 'pair_required' });
+      }
+      if (typeof dto.name !== 'string' || dto.name.trim().length === 0) {
+        throw BusinessException.validation('VALIDATION_ERROR', 'Name is required', { field: 'name' });
+      }
+      name = dto.name.trim();
     }
-    const name = dto.name.trim();
 
     const roles: Role[] = [Role.customer, Role.vault_operator, Role.super_admin];
     if (typeof dto.role !== 'string' || !roles.includes(dto.role as Role)) {
@@ -777,6 +797,7 @@ export class AdminService {
     }
     const role = dto.role as Role;
     const isStaff = role !== Role.customer;
+    assertPairTogether(dto.firstName, dto.lastName);
 
     let email: string | null;
     let username: string | null;
@@ -825,6 +846,9 @@ export class AdminService {
     // §CELULAR (dueño: «obligatorio para TODOS»): cliente Y equipo exigen celular MX válido en el alta M6 (`422 PHONE_INVALID` si
     // falta o no es válido). Antes el staff podía omitirlo; se cierra aquí. Se guarda normalizado.
     const phone = assertValidPhone(dto.phone);
+    if (!isStaff && !hasPair) rejectLooseName();
+    const nm = hasPair ? assertFirstLastName(dto.firstName, dto.lastName, { account: { email, username } }) : null;
+    if (nm) name = nm.name;
 
     // 4. password: si se provee, política de /auth/register (MinLength 8). Si se omite, se autogenera una temporal
     // de ALTA ENTROPÍA (randomBytes(18).base64url) y se devuelve UNA sola vez en `tempPassword`.
@@ -858,6 +882,7 @@ export class AdminService {
           username,
           passwordHash,
           name,
+          ...(nm ? { firstName: nm.firstName, lastName: nm.lastName, nameSource: NameSource.user } : {}),
           role,
           phone,
           locale: locale as never,
@@ -1486,26 +1511,36 @@ export class AdminService {
     return res;
   }
 
-  /** §FICHA-CLIENTE: corrige el NOMBRE de un cliente (1..PERSON_NAME_MAX, sin HTML/control). Nombre y auditoría antes/después en UNA tx. */
+  /** §NOMBRE-APELLIDO (NA-10): corrige nombre y apellidos de un cliente (§2). Nombre derivado y auditoría antes/después en UNA tx. */
   async updateUserName(
     id: string,
-    raw: unknown,
-    auditInTx?: (tx: Prisma.TransactionClient, r: { name: string; previous: string | null }) => Promise<void>,
+    body: { firstName?: unknown; lastName?: unknown; name?: unknown },
+    auditInTx?: (
+      tx: Prisma.TransactionClient,
+      r: { name: string; firstName: string; lastName: string; previous: string | null; previousFirstName: string | null; previousLastName: string | null },
+    ) => Promise<void>,
   ) {
-    const name = assertPersonName(raw, 'name');
-    if (name.length < 2) throw BusinessException.badRequest('VALIDATION_ERROR', 'name must have at least 2 characters', { field: 'name' });
-    // eslint-disable-next-line no-control-regex
-    if (/[<>\u0000-\u001f\u007f]/.test(name)) {
-      throw BusinessException.badRequest('VALIDATION_ERROR', 'name must be plain text', { field: 'name' });
+    if (body.name !== undefined) {
+      throw BusinessException.badRequest('VALIDATION_ERROR', 'Use firstName and lastName', { field: 'name', reason: 'use_first_last' });
     }
-    const prev = await this.prisma.user.findUnique({ where: { id }, select: { name: true, anonymizedAt: true } });
+    const prev = await this.prisma.user.findUnique({
+      where: { id },
+      select: { name: true, firstName: true, lastName: true, email: true, username: true, anonymizedAt: true },
+    });
     if (!prev) throw BusinessException.notFound();
+    const nm = assertFirstLastName(body.firstName, body.lastName, { account: prev });
     if (prev.anonymizedAt) throw BusinessException.validation('USER_DELETED', 'Cannot edit an anonymized account');
-    const res = { name, previous: prev.name ?? null };
+    const res = {
+      name: nm.name,
+      firstName: nm.firstName,
+      lastName: nm.lastName,
+      previous: prev.name ?? null,
+      previousFirstName: prev.firstName,
+      previousLastName: prev.lastName,
+    };
     await this.prisma.$transaction(async (tx) => {
-      // Un nombre tecleado por el dueño es un nombre dicho, no fabricado: `nameSource='user'` (si no, un cliente `derived`
-      // seguiría saliendo «sin nombre» en `customerDisplayName`). Mismo precedente que `UsersService` (P-73-A).
-      await tx.user.update({ where: { id }, data: { name, nameSource: NameSource.user } });
+      // Un nombre tecleado por el dueño es un nombre dicho, no fabricado: `nameSource='user'`.
+      await tx.user.update({ where: { id }, data: { name: nm.name, firstName: nm.firstName, lastName: nm.lastName, nameSource: NameSource.user } });
       if (auditInTx) await auditInTx(tx, res);
     });
     return res;
@@ -1749,6 +1784,9 @@ export class AdminService {
           username: null,
           lockNoticeAt: null,
           name: 'Usuario eliminado',
+          // §NOMBRE-APELLIDO: nombre y apellidos reales son PII ⇒ se anulan con la anonimización.
+          firstName: null,
+          lastName: null,
           phone: null,
           avatarUrl: null,
           googleId: null,

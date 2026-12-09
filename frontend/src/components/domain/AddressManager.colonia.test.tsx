@@ -96,7 +96,8 @@ describe('AddressManager · colonia de lista por CP (fase C)', () => {
   it('con 5 dígitos consulta el CP, lista sus colonias y manda la elegida con municipio y estado DEL CP', async () => {
     createAddress.mockResolvedValue({ ...saved, id: 'a-new' });
     const dialog = await openCreate();
-    type('Nombre de quien recibe', 'Ana López');
+    type('Nombre', 'Ana');
+    type('Apellidos', 'López');
     type('Calle y número', 'Av. Reforma 222');
     type('Código postal', '06600');
     await chooseColonia('Roma Norte');
@@ -123,7 +124,8 @@ describe('AddressManager · colonia de lista por CP (fase C)', () => {
 
   it('sin colonia elegida no se manda nada: «Elige la colonia de la lista del CP.»', async () => {
     const dialog = await openCreate();
-    type('Nombre de quien recibe', 'Ana');
+    type('Nombre', 'Ana');
+    type('Apellidos', 'López');
     type('Calle y número', 'Calle 1');
     type('Código postal', '06600');
     await screen.findByRole('option', { name: 'Juárez' });
@@ -138,7 +140,8 @@ describe('AddressManager · colonia de lista por CP (fase C)', () => {
   it('UX-ADR-1 · CP 404 ⇒ colonia, municipio y estado se escriben; el aviso no es error ni remite a soporte; el POST lleva lo tecleado', async () => {
     createAddress.mockResolvedValue({ ...saved, id: 'a-new' });
     const dialog = await openCreate();
-    type('Nombre de quien recibe', 'Ana');
+    type('Nombre', 'Ana');
+    type('Apellidos', 'López');
     type('Calle y número', 'Calle 1');
     const cpInput = within(dialog).getByLabelText('Código postal');
     cpInput.focus();
@@ -185,7 +188,8 @@ describe('AddressManager · colonia de lista por CP (fase C)', () => {
 
   it('§43.18m.7 · «todo a mano» vacío ⇒ los tres textos de su modo y ningún POST', async () => {
     const dialog = await openCreate();
-    type('Nombre de quien recibe', 'Ana');
+    type('Nombre', 'Ana');
+    type('Apellidos', 'López');
     type('Calle y número', 'Calle 1');
     type('Código postal', '20000');
     await within(dialog).findByRole('textbox', { name: 'Colonia' });
@@ -200,7 +204,8 @@ describe('AddressManager · colonia de lista por CP (fase C)', () => {
   it('UX-ADR-8 · «Mi colonia no está» ⇒ input enfocado; el POST lleva la escrita con municipio/estado DEL CP; ir y volver conserva lo tecleado', async () => {
     createAddress.mockResolvedValue({ ...saved, id: 'a-new' });
     const dialog = await openCreate();
-    type('Nombre de quien recibe', 'Ana');
+    type('Nombre', 'Ana');
+    type('Apellidos', 'López');
     type('Calle y número', 'Calle 1');
     type('Código postal', '06600');
     await screen.findByRole('option', { name: 'Roma Norte' });
@@ -340,7 +345,8 @@ describe('AddressManager · colonia de lista por CP (fase C)', () => {
   it('UX-ADR-2 · una sola colonia ⇒ elegida sin interacción y el POST la lleva', async () => {
     createAddress.mockResolvedValue({ ...saved, id: 'a-new' });
     const dialog = await openCreate();
-    type('Nombre de quien recibe', 'Ana');
+    type('Nombre', 'Ana');
+    type('Apellidos', 'López');
     type('Calle y número', 'Calle 1');
     type('Código postal', '44100');
     await waitFor(() => expect(within(dialog).getByRole('combobox', { name: 'Colonia' })).toHaveValue('Guadalajara Centro'));
@@ -384,7 +390,8 @@ describe('AddressManager · colonia de lista por CP (fase C)', () => {
   it('referencias de 71 y número interior de 201 no se mandan; 70 y 200 sí (§19.5, §19.23.4)', async () => {
     createAddress.mockResolvedValue({ ...saved, id: 'a-new' });
     const dialog = await openCreate();
-    type('Nombre de quien recibe', 'Ana');
+    type('Nombre', 'Ana');
+    type('Apellidos', 'López');
     type('Calle y número', 'Calle 1');
     type('Número interior o depto. (opcional)', 'x'.repeat(201));
     type('Código postal', '06600');
@@ -405,7 +412,8 @@ describe('AddressManager · colonia de lista por CP (fase C)', () => {
 
   it('teléfono de 9 dígitos no se manda (la libreta queda al nivel del invitado)', async () => {
     const dialog = await openCreate();
-    type('Nombre de quien recibe', 'Ana');
+    type('Nombre', 'Ana');
+    type('Apellidos', 'López');
     type('Calle y número', 'Calle 1');
     type('Código postal', '06600');
     await chooseColonia('Juárez');

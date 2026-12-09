@@ -63,6 +63,10 @@ async function linkFromMail(email: string, pagePath: 'account-setup' | 'verify-e
   );
 }
 
+/** Etiquetas de las dos casillas de nombre (`lib/person-name/messages.es.json`). */
+const NAME_FIRST = 'Nombre';
+const NAME_LAST = 'Apellidos';
+
 /** Abre el alta con solo el correo desde la línea T4 del carrito (criterio 46) y la envía. */
 /** §CELULAR-ALTA §6.3: el alta solo-correo usa el celular del comprador, así que el domicilio del checkout lo trae ya escrito. */
 async function fillBuyerPhone(page: Page) {
@@ -74,8 +78,10 @@ async function signUpEmailOnlyFromT4(page: Page, email: string) {
   await page.getByRole('button', { name: 'crea una cuenta', exact: true }).click();
   const panel = page.locator('#identity-panel');
   await expect(panel.locator('input[type="password"]')).toHaveCount(0);
-  // Con el celular del comprador ya capturado, el panel sigue siendo de UN solo campo (el correo).
-  await expect(panel.locator('form input:not([type="hidden"])')).toHaveCount(1);
+  // §NOMBRE-APELLIDO NA-3: con el celular ya capturado, el panel pide el correo + las dos casillas (Nombre / Apellidos).
+  await expect(panel.locator('form input:not([type="hidden"])')).toHaveCount(3);
+  await panel.getByLabel(NAME_FIRST, { exact: true }).fill('Ana');
+  await panel.getByLabel(NAME_LAST, { exact: true }).fill('López Ruiz');
   await panel.getByLabel(t('es', 'auth.email'), { exact: true }).fill(email);
   await panel.getByRole('button', { name: t('es', 'auth.registerCta') }).click();
 }
@@ -95,8 +101,10 @@ test.describe('§CTA · cuenta con solo el correo', () => {
       .click();
     const upsell = page.getByTestId('vault-upsell');
     await expect(upsell).toBeVisible();
-    // 969: UN campo (el correo, ya escrito) + la leyenda del 504; nada de contraseña, nombre ni celular.
-    await expect(upsell.locator('form input:not([type="hidden"])')).toHaveCount(1);
+    // 969 + NA-3: el correo (ya escrito) y las dos casillas de nombre + la leyenda del 504; nada de contraseña ni celular.
+    await expect(upsell.locator('form input:not([type="hidden"])')).toHaveCount(3);
+    await upsell.getByLabel(NAME_FIRST, { exact: true }).fill('Ana');
+    await upsell.getByLabel(NAME_LAST, { exact: true }).fill('López Ruiz');
     await expect(upsell.getByLabel(t('es', 'auth.email'), { exact: true })).toHaveValue(email);
     await expect(upsell.getByTestId('privacy-site-register')).toBeVisible();
     await upsell.getByRole('button', { name: t('es', 'checkout.vaultUpsell.cta') }).click();
@@ -174,7 +182,8 @@ test.describe('§CTA · cuenta con solo el correo', () => {
     expect(new URL(page.url()).pathname).toBe('/es/account-setup');
 
     const password = `Cta-${Date.now()}`;
-    await page.getByLabel(t('es', 'accountSetup.name'), { exact: true }).fill('Cliente E2E');
+    await page.getByLabel(NAME_FIRST, { exact: true }).fill('Ana');
+    await page.getByLabel(NAME_LAST, { exact: true }).fill('López Ruiz');
     await page.getByLabel(t('es', 'accountSetup.password'), { exact: true }).fill(password);
     await page.getByLabel(t('es', 'accountSetup.confirm'), { exact: true }).fill(password);
     await page.getByRole('button', { name: t('es', 'accountSetup.submit') }).click();
@@ -182,7 +191,8 @@ test.describe('§CTA · cuenta con solo el correo', () => {
 
     // El enlace sirve UNA vez (971). En mocks el simulador no recuerda tokens: se usa uno marcado como usado.
     await page.goto(IS_REAL ? path : '/es/account-setup?token=used-mock');
-    await page.getByLabel(t('es', 'accountSetup.name'), { exact: true }).fill('Otra vez');
+    await page.getByLabel(NAME_FIRST, { exact: true }).fill('Luis');
+    await page.getByLabel(NAME_LAST, { exact: true }).fill('Pérez Gil');
     await page.getByLabel(t('es', 'accountSetup.password'), { exact: true }).fill(password);
     await page.getByLabel(t('es', 'accountSetup.confirm'), { exact: true }).fill(password);
     await page.getByRole('button', { name: t('es', 'accountSetup.submit') }).click();
@@ -220,7 +230,7 @@ test.describe('§CTA · /verify-email sin canje al cargar (CTA-F9)', () => {
     const res = await fetch(`${api}/auth/register`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, password, name: 'Cliente E2E', phone: '5512345678', locale: 'es' }),
+      body: JSON.stringify({ email, password, firstName: 'Lucía', lastName: 'Hernández Prieto', phone: '5512345678', locale: 'es' }),
     });
     expect(res.status, `register ${email}`).toBe(201);
     const link = await linkFromMail(email, 'verify-email');

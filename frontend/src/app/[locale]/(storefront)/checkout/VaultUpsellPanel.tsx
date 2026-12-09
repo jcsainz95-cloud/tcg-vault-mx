@@ -11,6 +11,8 @@ export interface VaultUpsellPanelProps {
   defaultEmail?: string;
   /** §CELULAR-ALTA §6.3: celular del comprador ya capturado (el alta lo usa sin pedirlo). */
   phone?: string;
+  /** §NOMBRE-APELLIDO NA-3: nombre y apellidos del comprador ya capturados (el alta los usa si pasan la validación). */
+  buyerName?: { firstName: string; lastName: string };
   /** "Seguir con envío a domicilio": colapsa el panel y re-selecciona envío. */
   onDismiss: () => void;
   /** Cuenta creada / sesión iniciada: el checkout continúa donde estaba, con bóveda. */
@@ -38,6 +40,7 @@ export function VaultUpsellPanel({
   shippingFeeLabel,
   defaultEmail,
   phone,
+  buyerName,
   onDismiss,
   onAccountReady,
   onEscape,
@@ -96,6 +99,7 @@ export function VaultUpsellPanel({
           variant={variant}
           defaultEmail={defaultEmail}
           phone={phone}
+          buyerName={buyerName}
           submitLabel={variant === 'register' ? t('cta') : undefined}
           onSuccess={onAccountReady}
           onSwitchVariant={() => setVariant(variant === 'register' ? 'login' : 'register')}

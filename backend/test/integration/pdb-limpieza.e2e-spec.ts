@@ -1069,7 +1069,7 @@ describe('🔒 C-4 / QA-6 · escrituras ajenas concurrentes no dan aborto ni FAL
     const e = await fresh();
     commit(e);
     ok(psql(e.schema, readRepair('folio')));
-    await e.db.user.create({ data: { email: `nuevo.${e.schema}@lz.local`, name: 'Cliente real', role: 'customer', emailVerified: true } });
+    await e.db.user.create({ data: { email: `nuevo.${e.schema}@lz.local`, name: 'Cliente real', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', emailVerified: true } });
     const someCard = await e.db.card.findFirstOrThrow();
     await e.db.priceReference.create({ data: { cardId: someCard.id, productType: 'raw', gradeKey: 'raw:LP', source: 'manual', priceMxnCents: 999, capturedDate: d(20) } as any });
     const r = ok(psql(e.schema, readRepair('verificacion')));
@@ -1109,7 +1109,7 @@ describe('🔒 C-4 / QA-6 · escrituras ajenas concurrentes no dan aborto ni FAL
         return r?.pid;
       });
       expect(bPid).toBeGreaterThan(0); // B está a mitad de camino (ya contó «antes») y esperando el candado
-      await e.db.user.create({ data: { email: `concurrente.${e.schema}@lz.local`, name: 'Alta durante B', role: 'customer', emailVerified: true } });
+      await e.db.user.create({ data: { email: `concurrente.${e.schema}@lz.local`, name: 'Alta durante B', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', emailVerified: true } });
       await admin.$queryRawUnsafe(`SELECT pg_cancel_backend($1::int)`, holderPid);
     } finally {
       // Si algo falló antes de soltarlo, el tercero no se queda colgado: se cancela por su application_name (solo el nuestro).

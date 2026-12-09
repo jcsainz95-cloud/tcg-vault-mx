@@ -325,7 +325,8 @@ describe('AC-F9 · F-SP-5: el importe del botón y del modal sale de la SESIÓN'
     await screen.findByLabelText('Correo electrónico'); // CHK-MOVIL.2.1: el formulario está desde el primer pintado
     await usr.type(screen.getByLabelText('Correo electrónico'), 'juan@dominio.com');
     await usr.click(screen.getByRole('checkbox', { name: /Confirmo que/ }));
-    await usr.type(screen.getByLabelText('Nombre de quien recibe'), 'Juan Pérez');
+    await usr.type(screen.getByLabelText('Nombre'), 'Juan');
+    await usr.type(screen.getByLabelText('Apellidos'), 'Pérez');
     await usr.type(screen.getByLabelText('Calle y número'), 'Av. Reforma 123');
     await usr.type(screen.getByLabelText('Código postal'), '06600');
     await screen.findByRole('option', { name: 'Juárez' });
@@ -564,7 +565,8 @@ describe('AC-F21 (v1.86.3, §AC.19.4) · el carrito se corrige por `index` de un
     await screen.findByLabelText('Correo electrónico'); // CHK-MOVIL.2.1: el formulario está desde el primer pintado
     await usr.type(screen.getByLabelText('Correo electrónico'), 'juan@dominio.com');
     await usr.click(screen.getByRole('checkbox', { name: /Confirmo que/ }));
-    await usr.type(screen.getByLabelText('Nombre de quien recibe'), 'Juan Pérez');
+    await usr.type(screen.getByLabelText('Nombre'), 'Juan');
+    await usr.type(screen.getByLabelText('Apellidos'), 'Pérez');
     await usr.type(screen.getByLabelText('Calle y número'), 'Av. Reforma 123');
     await usr.type(screen.getByLabelText('Código postal'), '06600');
     await screen.findByRole('option', { name: 'Juárez' });

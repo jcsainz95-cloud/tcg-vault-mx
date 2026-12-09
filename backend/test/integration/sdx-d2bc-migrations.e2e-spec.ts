@@ -136,7 +136,7 @@ describe('💰🔒 M-67 / M-68 contra Postgres real', () => {
       await tx.$executeRawUnsafe(`UPDATE "User" SET status = 'blocked' WHERE role = 'super_admin' AND email IS NOT NULL AND status = 'active'`);
       const ids: string[] = [];
       for (let i = 0; i < n; i++) {
-        const u = await tx.user.create({ data: { email: `own.${RUN}.${i}@e2e.local`, name: `Dueño ${i}`, role: 'super_admin', emailVerified: true } });
+        const u = await tx.user.create({ data: { email: `own.${RUN}.${i}@e2e.local`, name: `Dueño ${i}`, firstName: 'Carla', lastName: 'Fuentes', role: 'super_admin', emailVerified: true } });
         ids.push(u.id);
       }
       return ids;
@@ -164,7 +164,7 @@ describe('💰🔒 M-67 / M-68 contra Postgres real', () => {
     it('re-aplicada con un dueño ya marcado (p. ej. por `set-owner.ts`) ⇒ no toca nada', async () => {
       await inRolledBackTx(async (tx) => {
         const [a] = await candidates(tx, 1);
-        const op = await tx.user.create({ data: { email: `own.${RUN}.x@e2e.local`, name: 'Otro', role: 'super_admin', emailVerified: true, status: 'blocked' } });
+        const op = await tx.user.create({ data: { email: `own.${RUN}.x@e2e.local`, name: 'Otro', firstName: 'Carla', lastName: 'Fuentes', role: 'super_admin', emailVerified: true, status: 'blocked' } });
         await tx.$executeRawUnsafe(`UPDATE "User" SET "isOwner" = true WHERE id = $1`, op.id);
         await tx.$executeRawUnsafe(MARK);
         expect(await marked(tx)).toEqual([op.id]);
@@ -183,7 +183,7 @@ describe('💰🔒 M-67 / M-68 contra Postgres real', () => {
       ).rejects.toThrow(/23505.*isOwner/);
       await expect(
         h.prisma.$transaction(async (tx) => {
-          const op = await tx.user.create({ data: { email: `own.${RUN}.op@e2e.local`, name: 'Op', role: 'vault_operator', emailVerified: true } });
+          const op = await tx.user.create({ data: { email: `own.${RUN}.op@e2e.local`, name: 'Op', firstName: 'Carla', lastName: 'Fuentes', role: 'vault_operator', emailVerified: true } });
           await tx.$executeRawUnsafe(`UPDATE "User" SET "isOwner" = true WHERE id = $1`, op.id);
         }),
       ).rejects.toThrow(/user_owner_shape/);
@@ -200,11 +200,11 @@ describe('💰🔒 M-67 / M-68 contra Postgres real', () => {
     it('quita la marca anterior y pone la nueva en UNA tx, con bitácora; cuenta bloqueada / sin correo / inexistente ⇒ se niega sin cambios', async () => {
       const prev = (await h.prisma.user.findFirst({ where: { isOwner: true }, select: { id: true } }))?.id ?? null;
       const mk = (k: string, status: 'active' | 'blocked' = 'active') =>
-        h.prisma.user.create({ data: { email: `so.${RUN}.${k}@e2e.local`, name: `SO ${k}`, role: 'super_admin', emailVerified: true, status } });
+        h.prisma.user.create({ data: { email: `so.${RUN}.${k}@e2e.local`, name: `SO ${k}`, firstName: 'Carla', lastName: 'Fuentes', role: 'super_admin', emailVerified: true, status } });
       const a = await mk('a');
       const b = await mk('b');
       const blocked = await mk('c', 'blocked');
-      const op = await h.prisma.user.create({ data: { email: `so.${RUN}.op@e2e.local`, name: 'SO op', role: 'vault_operator', emailVerified: true } });
+      const op = await h.prisma.user.create({ data: { email: `so.${RUN}.op@e2e.local`, name: 'SO op', firstName: 'Carla', lastName: 'Fuentes', role: 'vault_operator', emailVerified: true } });
       try {
         const r1 = await setOwner(h.prisma, { OWNER_EMAIL: ` SO.${RUN}.A@e2e.local ` });
         expect(r1).toEqual({ ownerUserId: a.id, previousOwnerUserId: prev, changed: true });

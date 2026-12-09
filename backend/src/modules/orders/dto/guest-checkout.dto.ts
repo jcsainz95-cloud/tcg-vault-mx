@@ -69,8 +69,12 @@ export class GuestAddressInput {
   @IsString() @MaxLength(2) country!: string;
   /** §CELULAR-ALTA (v2 §6.6): lo valida el servicio con `normalizeMxPhone` ⇒ 422 PHONE_INVALID (no 400). Se guarda normalizado. */
   @IsOptional() phone!: unknown;
-  /** Quien recibe (el invitado no tiene `User.name`). */
-  @IsString() @MaxLength(ADDRESS_LIMITS.recipientName) recipientName!: string;
+  /**
+   * §NOMBRE-APELLIDO §6: quien recibe, en casillas separadas (el invitado no tiene `User.name`). Las valida `createSession`
+   * (`assertRecipientFirstLast`, reglas 1–4; 400 `details.{field,reason}`); el snapshot guarda `recipientName` unido.
+   */
+  @IsOptional() recipientFirstName?: unknown;
+  @IsOptional() recipientLastName?: unknown;
   /** ⭐ v1.81 (§M4-SHIP.19.5): referencias para el repartidor, opcional, ≤ 70 (va a la guía). */
   @IsOptional() @IsString() @MaxLength(ADDRESS_LIMITS.references) references?: string;
 }

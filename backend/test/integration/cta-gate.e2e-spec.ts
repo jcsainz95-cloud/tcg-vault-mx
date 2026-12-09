@@ -97,9 +97,9 @@ describe('CTA §13 — candado de la cuenta, token atado al correo, verify-email
   };
 
   const emailOnly = (email: string, ip?: string) =>
-    h.api('POST', '/auth/register/email-only', { json: { phone: '5512345678', email }, headers: withIp(ip) });
+    h.api('POST', '/auth/register/email-only', { json: { firstName: 'Ana', lastName: 'Pérez', phone: '5512345678', email }, headers: withIp(ip) });
   const register = (email: string, password = PASSWORD) =>
-    h.api('POST', '/auth/register', { json: { email, password, name: 'Ana Pérez', phone: '5512345678' }, headers: withIp() });
+    h.api('POST', '/auth/register', { json: { email, password, firstName: 'Ana', lastName: 'Pérez', phone: '5512345678' }, headers: withIp() });
   const patchEmail = (token: string, email: string, ip?: string) =>
     h.api('PATCH', '/users/me/email', { token, json: { email }, headers: withIp(ip) });
   const accountSetup = (json: Record<string, unknown>) => h.api('POST', '/auth/account-setup', { json, headers: withIp() });
@@ -165,7 +165,7 @@ describe('CTA §13 — candado de la cuenta, token atado al correo, verify-email
       // (a) todo enlace mandado a un correo ≠ final ⇒ 422 y la cuenta sin cambios.
       let a = false;
       for (const l of linksSince(from).filter((x) => x.path === 'account-setup' && x.to !== final)) {
-        const r = await accountSetup({ token: l.clear, name: 'Atacante', password: PASSWORD });
+        const r = await accountSetup({ token: l.clear, firstName: 'Ana', lastName: 'Pérez', password: PASSWORD });
         const u = await userById(a0.id);
         if (r.status !== 422 || u.passwordHash !== null || u.emailVerified) a = true;
       }
@@ -201,7 +201,7 @@ describe('CTA §13 — candado de la cuenta, token atado al correo, verify-email
         const p = await pending('b14d1');
         const clear = lastLink(p.email, 'account-setup');
         await h.prisma.user.update({ where: { id: p.id }, data: { email: nextEmail('b14dv') } });
-        const r = await accountSetup({ token: clear, name: 'Atacante', password: PASSWORD });
+        const r = await accountSetup({ token: clear, firstName: 'Ana', lastName: 'Pérez', password: PASSWORD });
         expect([r.status, r.body?.error?.code]).toEqual([422, 'ACCOUNT_SETUP_TOKEN_INVALID']);
         expect(await userById(p.id)).toMatchObject({ passwordHash: null, emailVerified: false });
         expect(await live(p.id, AuthTokenType.account_setup)).toBe(1);

@@ -531,7 +531,7 @@ test.describe('§WSH · lista de deseos', () => {
     const reg = await fetch(`${apiBase}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...account, name: 'E2E Restock Account', phone: '5512345678', locale: 'es' }),
+      body: JSON.stringify({ ...account, firstName: 'Marina', lastName: 'Ortega Salgado', phone: '5512345678', locale: 'es' }),
     });
     expect(reg.status).toBe(201);
     const userId = ((await reg.json()) as { user: { id: string } }).user.id;

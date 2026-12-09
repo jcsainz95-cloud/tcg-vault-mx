@@ -1,0 +1,71 @@
+{
+  "firstName": "First name",
+  "lastName": "Last name",
+  "firstNameHint": "As on your ID",
+  "lastNameHint": "Both surnames if you have them",
+  "errors": {
+    "firstName": {
+      "empty": "Enter your first name",
+      "too_short": "Enter your full first name, not a single letter",
+      "too_long": "Your first name is too long (60 letters max)",
+      "too_long_total": "First and last name together can be 120 characters at most; shorten one",
+      "bad_chars": "Letters only, no numbers, @ or _",
+      "not_a_name": "Enter your real first name",
+      "looks_like_username": "That looks like your username or email; enter your real first name",
+      "repeated": "Check your first name: it repeats the same letter"
+    },
+    "lastName": {
+      "empty": "Enter your last name",
+      "too_short": "Enter your full last name, not a single letter",
+      "too_long": "Your last name is too long (60 letters max)",
+      "too_long_total": "First and last name together can be 120 characters at most; shorten one",
+      "bad_chars": "Letters only, no numbers, @ or _",
+      "not_a_name": "Enter your real last name",
+      "looks_like_username": "That looks like your username or email; enter your real last name",
+      "repeated": "Check your last name: it repeats the same letter"
+    },
+    "generic": "Enter your real first and last name, letters only"
+  },
+  "errorsAdmin": {
+    "firstName": {
+      "empty": "Enter the customer's first name",
+      "too_short": "Enter their full first name, not a single letter",
+      "too_long": "Their first name is too long (60 letters max)",
+      "too_long_total": "First and last name together can be 120 characters at most; shorten one",
+      "bad_chars": "Letters only, no numbers, @ or _",
+      "not_a_name": "Enter their real first name",
+      "looks_like_username": "That looks like their username or email; enter their real first name",
+      "repeated": "Check their first name: it repeats the same letter"
+    },
+    "lastName": {
+      "empty": "Enter the customer's last name",
+      "too_short": "Enter their full last name, not a single letter",
+      "too_long": "Their last name is too long (60 letters max)",
+      "too_long_total": "First and last name together can be 120 characters at most; shorten one",
+      "bad_chars": "Letters only, no numbers, @ or _",
+      "not_a_name": "Enter their real last name",
+      "looks_like_username": "That looks like their username or email; enter their real last name",
+      "repeated": "Check their last name: it repeats the same letter"
+    },
+    "generic": "Enter their real first and last name, letters only"
+  },
+  "gate": {
+    "title": "Complete your details",
+    "titleName": "Complete your name",
+    "bodyName": "We need your real first and last name for your orders, shipments and sales.",
+    "bodyBoth": "We need your first name, last name and mobile for your orders, shipments and sales.",
+    "suggestion": "Taken from your account. Confirm or correct it.",
+    "failed": "Could not save. Check your connection and try again"
+  },
+  "m6": {
+    "firstName": "First name",
+    "lastName": "Last name",
+    "pending": "Pending: the customer will complete it on next sign-in",
+    "edit": "Edit first and last name",
+    "save": "Save",
+    "saveError": "Could not save. Check the fields and try again.",
+    "cancel": "Cancel",
+    "editShort": "Edit",
+    "pendingShort": "No name on file"
+  }
+}

@@ -229,13 +229,16 @@ test.describe('cuenta · perfil y contraseña (§33.6, §33.7)', () => {
     await expect(page.getByRole('heading', { level: 1, name: t('es', 'account.title') })).toBeVisible();
     const note = page.getByTestId('name-derived-note');
     await expect(note).toHaveText(t('es', 'account.profile.name.derivedFromEmail'));
-    const name = page.getByLabel(t('es', 'account.profile.name.label'));
-    await expect(name).toHaveValue('jcsainz95');
-    await name.fill('Juan Carlos Sainz');
+    // §NOMBRE-APELLIDO: Nombre y Apellidos separados; el nombre derivado del correo NUNCA se propone (casillas vacías).
+    const first = page.getByLabel('Nombre', { exact: true });
+    const last = page.getByLabel('Apellidos', { exact: true });
+    await expect(first).toHaveValue('');
+    await first.fill('Juan Carlos');
+    await last.fill('Sainz');
     await page.getByRole('button', { name: t('es', 'account.save') }).first().click();
     await expect(page.getByRole('status').filter({ hasText: t('es', 'account.saved') })).toBeVisible();
     await expect(note).toHaveCount(0);
-    // Persistió en la sesión local (espejo del 200 del contrato).
+    // Persistió en la sesión local (espejo del 200 del contrato): `name` derivado, nunca escrito suelto.
     const stored = await page.evaluate(() => JSON.parse(window.localStorage.getItem('tcg.user') ?? '{}'));
     expect(stored.name).toBe('Juan Carlos Sainz');
     expect(stored.nameSource).toBe('user');

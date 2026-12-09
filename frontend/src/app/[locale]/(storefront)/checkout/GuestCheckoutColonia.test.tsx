@@ -52,7 +52,8 @@ async function fillGuestForm(usr: ReturnType<typeof userEvent.setup>, cp = '4410
   await screen.findByLabelText('Correo electrónico'); // CHK-MOVIL.2.1: el formulario está desde el primer pintado
   await usr.type(screen.getByLabelText('Correo electrónico'), 'juan@dominio.com');
   await usr.click(screen.getByRole('checkbox', { name: /Confirmo que/ }));
-  await usr.type(screen.getByLabelText('Nombre de quien recibe'), 'Juan Pérez');
+  await usr.type(screen.getByLabelText('Nombre'), 'Juan');
+  await usr.type(screen.getByLabelText('Apellidos'), 'Pérez');
   await usr.type(screen.getByLabelText('Calle y número'), 'Av. Vallarta 1234');
   await usr.type(screen.getByLabelText('Código postal'), cp);
   await usr.type(screen.getByLabelText('Teléfono'), '3312345678');
@@ -173,6 +174,22 @@ describe('checkout de invitado · colonia de lista por CP (v1.81)', () => {
     expect(screen.getByRole('textbox', { name: 'Colonia' })).toHaveAttribute('aria-invalid', 'true');
   });
 
+  it('M-3 · `400 {field:recipientLastName, reason:bad_chars}` de la session ⇒ el motivo bajo la casilla de Apellidos, no el mensaje genérico', async () => {
+    const usr = userEvent.setup();
+    vi.mocked(createGuestCheckoutSession).mockRejectedValue(
+      new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'x', details: { field: 'recipientLastName', reason: 'bad_chars' } }),
+    );
+    renderWithProviders(<GuestCheckoutView onPaid={vi.fn()} onAccountReady={vi.fn()} />, 'es');
+    await fillGuestForm(usr, '44100');
+    await screen.findByRole('option', { name: 'Americana' });
+    await usr.click(screen.getByRole('button', { name: 'Mi colonia no está' }));
+    await usr.type(screen.getByRole('textbox', { name: 'Colonia' }), 'Fracc. Los Pinos');
+    await usr.click(screen.getByRole('button', { name: /Pagar/ }));
+    const last = await screen.findByLabelText('Apellidos');
+    await waitFor(() => expect(last).toHaveAttribute('aria-invalid', 'true'));
+    expect(screen.getAllByText('Solo letras, sin números, @ ni _').length).toBeGreaterThan(0);
+  });
+
   it('UX-ADR-2 · CP con una sola colonia ⇒ ya elegida, y la session la lleva sin tocar el select', async () => {
     const usr = userEvent.setup();
     vi.mocked(createGuestCheckoutSession).mockResolvedValue(guestSession());
@@ -219,7 +236,7 @@ describe('checkout de invitado · colonia de lista por CP (v1.81)', () => {
     expect(tel.compareDocumentPosition(refs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // El teléfono del invitado lleva la MISMA ayuda que la libreta (§43.18i).
     expect(tel).toHaveAccessibleDescription('10 dígitos. Solo lo usa la paquetería, si necesita llamar para entregar.');
-    const shippingIds = FIELD_ORDER.slice(FIELD_ORDER.indexOf('recipientName'), FIELD_ORDER.indexOf('terms')).map(
+    const shippingIds = FIELD_ORDER.slice(FIELD_ORDER.indexOf('recipientFirstName'), FIELD_ORDER.indexOf('terms')).map(
       (f) => FIELD_ID[f],
     );
     expect(shippingIds).toContain('guest-references');

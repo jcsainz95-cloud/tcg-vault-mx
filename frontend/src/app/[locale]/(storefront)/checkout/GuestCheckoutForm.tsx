@@ -9,6 +9,7 @@ import { PostalCodeNeighborhoodFields, type NeighborhoodMode } from '@/component
 import { LINE2_MAX, REFERENCES_MAX } from '@/lib/address-rules';
 import { PrivacySiteNote, privacyPlainTags } from '@/components/legal/PrivacyNoticeLink';
 import { RefundPromiseLine } from '../_shared/ShippingFeeHint';
+import { nameErrorText, useNameCopy } from '@/lib/person-name/copy';
 import { suggestEmailTypo, type GuestErrors, type GuestField, type GuestFormState } from './guest-validation';
 
 /** Destino de la compra; la fila de estado vive en `GuestCheckoutView` (CHK-MOVIL.2.3). */
@@ -34,7 +35,7 @@ export interface GuestCheckoutFormProps {
    * BAJO su campo (§43.18m.7, `geo.tooLong`). Lo retira quien monta al tocar ese campo. v1.80.12.5
    * (§M4-SHIP.19.25): ⛔ ya no hay `422` geográficos que pintar.
    */
-  serverAddressError?: { field: 'neighborhood' | 'city' | 'state' | 'phone'; message: string } | null;
+  serverAddressError?: { field: 'neighborhood' | 'city' | 'state' | 'phone' | 'recipientFirstName' | 'recipientLastName'; message: string } | null;
   /** El modo de la colonia (§43.18m.1): la validación de quien monta depende de él. */
   onGeoModeChange?: (mode: NeighborhoodMode) => void;
   /**
@@ -49,7 +50,8 @@ export const FIELD_ORDER: GuestField[] = [
   // municipio y estado), colonia, calle y número, teléfono; al final lo opcional plegado. Mismo orden que el DOM.
   'email',
   'emailConfirmed',
-  'recipientName',
+  'recipientFirstName',
+  'recipientLastName',
   'postalCode',
   'neighborhood',
   // §43.18m.7 / FC-23: municipio y estado (solo existen en «todo a mano») van tras la colonia, como en el DOM.
@@ -65,7 +67,8 @@ export const FIELD_ORDER: GuestField[] = [
 
 /** Los campos del grupo «ENVÍO A MÉXICO» (N1: fuera del resumen cuando el destino es bóveda). */
 const SHIPPING_FIELDS: ReadonlySet<GuestField> = new Set<GuestField>([
-  'recipientName',
+  'recipientFirstName',
+  'recipientLastName',
   'postalCode',
   'neighborhood',
   'city',
@@ -80,7 +83,8 @@ const SHIPPING_FIELDS: ReadonlySet<GuestField> = new Set<GuestField>([
 export const FIELD_ID: Record<GuestField, string> = {
   email: 'guest-email',
   emailConfirmed: 'guest-email-confirm',
-  recipientName: 'guest-recipientName',
+  recipientFirstName: 'guest-recipientFirstName',
+  recipientLastName: 'guest-recipientLastName',
   line1: 'guest-line1',
   line2: 'guest-line2',
   postalCode: 'guest-postalCode',
@@ -142,12 +146,16 @@ export function GuestCheckoutForm({
     if (submitAttemptId > 0) summaryRef.current?.focus();
   }, [submitAttemptId]);
 
+  const nameCopy = useNameCopy();
   function messageFor(field: GuestField): string {
     const code = errors[field];
     if (!code) return '';
     if (field === 'email') return code === 'required' ? t('guest.email.required') : t('guest.email.invalid');
     if (field === 'emailConfirmed') return t('guest.payBlocked.email');
     if (field === 'terms') return t('guest.acceptTermsRequired');
+    if (field === 'recipientFirstName' || field === 'recipientLastName') {
+      return nameErrorText(nameCopy, field === 'recipientFirstName' ? 'firstName' : 'lastName', code);
+    }
     if (field === 'postalCode') return ta('postalCodeInvalid');
     if (field === 'phone') return ta('guestPhoneInvalid');
     if (field === 'neighborhood') return ta(code === 'typeRequired' ? 'geo.neighborhoodTypeRequired' : 'geo.neighborhoodRequired');
@@ -164,8 +172,10 @@ export function GuestCheckoutForm({
         return t('guest.email.label');
       case 'emailConfirmed':
         return t('guest.email.label');
-      case 'recipientName':
-        return t('guest.recipientName');
+      case 'recipientFirstName':
+        return nameCopy.firstName;
+      case 'recipientLastName':
+        return nameCopy.lastName;
       case 'terms':
         // §80.1 / F-5: el resumen necesita texto plano; se deriva de LA MISMA clave que la casilla
         // (⛔ nunca una segunda copia de una frase legal).
@@ -287,15 +297,27 @@ export function GuestCheckoutForm({
           {t('guest.shippingGroupMx')}
         </h2>
         <div className="mt-5 flex max-w-[620px] flex-col gap-6">
-          <Input
-            id={FIELD_ID.recipientName}
-            label={t('guest.recipientName')}
-            autoComplete="shipping name"
-            value={state.address.recipientName}
-            onChange={(e) => onAddressChange({ recipientName: e.target.value })}
-            onBlur={() => onBlurField('recipientName')}
-            error={visible('recipientName') ? messageFor('recipientName') : undefined}
-          />
+          {/* §NOMBRE-APELLIDO NA-9: quien recibe, Nombre y Apellidos en casillas separadas (la guía y el paquete llevan el nombre completo). */}
+          <div className="grid gap-6 sm:grid-cols-2 sm:gap-5">
+            <Input
+              id={FIELD_ID.recipientFirstName}
+              label={nameCopy.firstName}
+              autoComplete="shipping given-name"
+              value={state.address.recipientFirstName}
+              onChange={(e) => onAddressChange({ recipientFirstName: e.target.value })}
+              onBlur={() => onBlurField('recipientFirstName')}
+              error={serverAddressError?.field === 'recipientFirstName' ? serverAddressError.message : visible('recipientFirstName') ? messageFor('recipientFirstName') : undefined}
+            />
+            <Input
+              id={FIELD_ID.recipientLastName}
+              label={nameCopy.lastName}
+              autoComplete="shipping family-name"
+              value={state.address.recipientLastName}
+              onChange={(e) => onAddressChange({ recipientLastName: e.target.value })}
+              onBlur={() => onBlurField('recipientLastName')}
+              error={serverAddressError?.field === 'recipientLastName' ? serverAddressError.message : visible('recipientLastName') ? messageFor('recipientLastName') : undefined}
+            />
+          </div>
           {/* v1.80.12.5 (§M4-SHIP.19.25, §43.18m): CP → colonia de la lista o escrita → municipio y estado
               del CP (una línea de texto; campos solo en «todo a mano»). El CP va ANTES de la calle porque rellena. */}
           <PostalCodeNeighborhoodFields

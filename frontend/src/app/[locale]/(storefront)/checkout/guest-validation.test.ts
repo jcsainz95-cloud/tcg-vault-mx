@@ -9,7 +9,8 @@ import {
 
 const VALID_ADDRESS = {
   ...EMPTY_GUEST_ADDRESS,
-  recipientName: 'Juan Pérez',
+  recipientFirstName: 'Juan',
+  recipientLastName: 'Pérez',
   line1: 'Av. Vallarta 1234',
   neighborhood: 'Guadalajara Centro',
   city: 'Guadalajara',
@@ -61,7 +62,8 @@ describe('guest-validation · formulario completo', () => {
       acceptedTerms: true,
       address: EMPTY_GUEST_ADDRESS,
     });
-    expect(errors.recipientName).toBe('required');
+    expect(errors.recipientFirstName).toBe('empty');
+    expect(errors.recipientLastName).toBe('empty');
     expect(errors.line1).toBe('required');
     expect(errors.postalCode).toBe('invalid'); // ^\d{5}$
     expect(errors.phone).toBe('invalid'); // 10 dígitos MX
@@ -150,5 +152,41 @@ describe('guest-validation · colonia, referencias y número interior (v1.81)', 
     expect(p.neighborhood).toBe('Guadalajara Centro');
     expect(p.references).toBe('portón negro');
     expect(toAddressPayload({ ...VALID_ADDRESS, references: '  ' }).references).toBeUndefined();
+  });
+});
+
+/** §NOMBRE-APELLIDO NA-9 · invitado: Nombre y Apellidos con §2 reglas 1–4 (sin regla 5: no hay cuenta). */
+describe('validateGuestForm · nombre y apellidos del destinatario (NA-9)', () => {
+  const run = (first: string, last: string) =>
+    validateGuestForm({
+      email: 'juan@dominio.com',
+      emailConfirmed: true,
+      acceptedTerms: true,
+      address: { ...VALID_ADDRESS, recipientFirstName: first, recipientLastName: last },
+    });
+
+  it('«María José» + «de la Garza Pérez» pasan; el payload viaja normalizado (espacios colapsados)', () => {
+    const errors = run('María José', 'de la Garza Pérez');
+    expect(errors.recipientFirstName).toBeUndefined();
+    expect(errors.recipientLastName).toBeUndefined();
+    expect(toAddressPayload({ ...VALID_ADDRESS, recipientFirstName: '  María   José ', recipientLastName: ' Núñez-Ruiz ' })).toMatchObject({
+      recipientFirstName: 'María José',
+      recipientLastName: 'Núñez-Ruiz',
+    });
+  });
+
+  it.each([
+    ['Juan2', 'Pérez', 'recipientFirstName', 'bad_chars'],
+    ['Juan', 'a', 'recipientLastName', 'too_short'],
+    ['Juan', 'aaaa', 'recipientLastName', 'repeated'],
+    ['test', 'Pérez', 'recipientFirstName', 'not_a_name'],
+    ['Juan', 'user@x', 'recipientLastName', 'bad_chars'],
+    ['', '', 'recipientFirstName', 'empty'],
+  ] as const)('«%s» + «%s» ⇒ %s: %s', (first, last, field, reason) => {
+    expect(run(first, last)[field]).toBe(reason);
+  });
+
+  it('sin regla 5: «jc» + «sainz» sí pasa como destinatario (puede ser otra persona)', () => {
+    expect(run('jc', 'sainz').recipientLastName).toBeUndefined();
   });
 });

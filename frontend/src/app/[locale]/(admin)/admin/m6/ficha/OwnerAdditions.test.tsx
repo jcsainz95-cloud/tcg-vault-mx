@@ -8,7 +8,8 @@ import es from '../../../../../../../messages/es.json';
 import en from '../../../../../../../messages/en.json';
 import { looksLikeFolio, folioInventoryHref, folioOf } from '@/lib/folio-hint';
 import { normalizeMxPhone, normalizePhoneInput, shouldShowPhoneError } from '@/lib/phone';
-import { validNameInput } from '@/lib/api/customer-file';
+import { validateFirstLast } from '@/lib/person-name/validate';
+import { ApiClientError } from '@/lib/api-client';
 import { lineCardFacts, inventorySearchHref, paidUnassignedLines } from '@/lib/api/vault-unassigned';
 import { M6View } from '../M6View';
 import { FolioHint } from '@/components/domain/FolioHint';
@@ -57,32 +58,55 @@ describe('folio en un buscador de carta', () => {
 });
 
 describe('ficha 360: nombre editable y pedidos enlazados', () => {
-  it('NameField: «Sin nombre — agregar» ⇒ valida 2–80 con letra, guarda y avisa; el operador no edita', async () => {
-    const save = vi.spyOn(cf, 'updateAdminUserName').mockResolvedValue({ id: 'u1', name: 'Ana Ruiz' });
+  it('NA-10 · NameField: pendiente ⇒ «Pendiente: el cliente lo completará al entrar»; super_admin edita Nombre y Apellidos y guarda la pareja', async () => {
+    const save = vi
+      .spyOn(cf, 'updateAdminUserName')
+      .mockResolvedValue({ id: 'u1', name: 'Ana Ruiz', firstName: 'Ana', lastName: 'Ruiz' });
     const onSaved = vi.fn();
-    renderWithProviders(<NameField userId="u1" name="" missing canEdit onSaved={onSaved} />, 'es');
-    fireEvent.click(screen.getByRole('button', { name: 'Sin nombre — agregar' }));
-    const field = screen.getByLabelText('Nombre del cliente');
-    fireEvent.change(field, { target: { value: 'A' } });
-    expect(screen.getByText(/Escribe un nombre de 2 a 80 caracteres/)).toBeInTheDocument();
+    renderWithProviders(<NameField userId="u1" name="jcsainz95" firstName={null} lastName={null} canEdit onSaved={onSaved} />, 'es');
+    expect(screen.getByTestId('name-pending')).toHaveTextContent('Pendiente: el cliente lo completará al entrar');
+    fireEvent.click(screen.getByRole('button', { name: 'Editar nombre y apellidos' }));
+    const first = screen.getByLabelText('Nombre');
+    const last = screen.getByLabelText('Apellidos');
+    fireEvent.change(first, { target: { value: 'A' } });
+    fireEvent.blur(first);
+    expect(screen.getByText('Escribe tu nombre completo, no solo una letra')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
-    fireEvent.change(field, { target: { value: '12345' } });
-    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
-    fireEvent.change(field, { target: { value: '  Ana   Ruiz ' } });
+    fireEvent.change(last, { target: { value: 'Ruiz2' } });
+    fireEvent.blur(last);
+    expect(screen.getByText('Solo letras, sin números, @ ni _')).toBeInTheDocument();
+    fireEvent.change(first, { target: { value: '  Ana ' } });
+    fireEvent.change(last, { target: { value: 'Ruiz' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    await waitFor(() => expect(save).toHaveBeenCalledWith('u1', 'Ana Ruiz'));
+    await waitFor(() => expect(save).toHaveBeenCalledWith('u1', { firstName: 'Ana', lastName: 'Ruiz' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
   });
-  it('NameField: con nombre hay «Editar»; error del servidor ⇒ mensaje claro; sin permiso, solo texto', async () => {
-    vi.spyOn(cf, 'updateAdminUserName').mockRejectedValue(new Error('x'));
-    const { unmount } = renderWithProviders(<NameField userId="u1" name="Ana" missing={false} canEdit onSaved={() => {}} />, 'es');
-    fireEvent.click(screen.getByRole('button', { name: 'Editar el nombre de Ana' }));
-    fireEvent.change(screen.getByLabelText('Nombre del cliente'), { target: { value: 'Ana B' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    expect(await screen.findByText('No se pudo guardar el nombre. Inténtalo de nuevo.')).toBeInTheDocument();
+  it('M-2 · NameField: `nameRequired` del servidor manda sobre las casillas (true ⇒ Pendiente aunque haya texto; false ⇒ no)', () => {
+    const { unmount } = renderWithProviders(
+      <NameField userId="u1" name="Ana" firstName="Ana" lastName="Ruiz" nameRequired canEdit onSaved={() => {}} />,
+      'es',
+    );
+    expect(screen.getByTestId('name-pending')).toBeInTheDocument();
     unmount();
-    renderWithProviders(<NameField userId="u1" name="" missing canEdit={false} onSaved={() => {}} />, 'es');
-    expect(screen.getByText('Sin nombre')).toBeInTheDocument();
+    renderWithProviders(
+      <NameField userId="u1" name="Ana" firstName={null} lastName={null} nameRequired={false} canEdit onSaved={() => {}} />,
+      'es',
+    );
+    expect(screen.queryByTestId('name-pending')).toBeNull();
+  });
+
+  it('NA-10 · NameField: el motivo del servidor se pinta bajo su casilla; operador (canEdit=false) solo ve, sin botones', async () => {
+    vi.spyOn(cf, 'updateAdminUserName').mockRejectedValue(
+      new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'x', details: { field: 'lastName', reason: 'not_a_name' } }),
+    );
+    const { unmount } = renderWithProviders(<NameField userId="u1" name="Ana Ruiz" firstName="Ana" lastName="Ruiz" canEdit onSaved={() => {}} />, 'es');
+    expect(screen.getByText('Ruiz')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Editar nombre y apellidos' }));
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'Fernández' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByText('Escribe tu apellido real')).toBeInTheDocument();
+    unmount();
+    renderWithProviders(<NameField userId="u1" name="Ana Ruiz" firstName="Ana" lastName="Ruiz" canEdit={false} onSaved={() => {}} />, 'es');
     expect(screen.queryByRole('button')).toBeNull();
   });
   it('la ficha: cada pedido enlaza a /admin/m3/<id> y «1 pedido pagado» va en singular', async () => {
@@ -139,10 +163,10 @@ describe('qa: celular, nombre y folio', () => {
     expect(shouldShowPhoneError('5512345678', true)).toBe(false);
     expect(shouldShowPhoneError('', true)).toBe(false);
   });
-  it('el nombre: mínimo 2, rechaza < y >', () => {
-    expect(validNameInput('A')).toBeNull();
-    expect(validNameInput('Ana <b>')).toBeNull();
-    expect(validNameInput('  Ana   Ruiz ')).toBe('Ana Ruiz');
+  it('el nombre: la validación de la ficha es la de §2 (rechaza < y >, mínimo 2)', () => {
+    expect(validateFirstLast({ firstName: 'A', lastName: 'Ruiz' }).ok).toBe(false);
+    expect(validateFirstLast({ firstName: 'Ana <b>', lastName: 'Ruiz' }).errors.firstName).toBe('bad_chars');
+    expect(validateFirstLast({ firstName: '  Ana ', lastName: ' Ruiz  ' }).value).toEqual({ firstName: 'Ana', lastName: 'Ruiz' });
   });
   it('folio: 404 ⇒ «No existe ese folio.», 400 ⇒ «Escribe un folio como INV-000123»; pieza de cliente ⇒ detalle de solo lectura', async () => {
     const { M1View } = await import('../../m1/M1View');

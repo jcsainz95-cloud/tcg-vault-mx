@@ -9,6 +9,9 @@ export interface GoogleIdentity {
   email: string;
   emailVerified: boolean;
   name?: string;
+  /** §NOMBRE-APELLIDO: `given_name`/`family_name` del token (opcionales; se validan con §2 antes de usarse). */
+  givenName?: string;
+  familyName?: string;
   picture?: string;
 }
 
@@ -53,6 +56,8 @@ export class GoogleTokenVerifier {
         email: payload.email,
         emailVerified: payload.email_verified === true,
         name: payload.name,
+        givenName: payload.given_name,
+        familyName: payload.family_name,
         picture: payload.picture,
       };
     } catch (e) {

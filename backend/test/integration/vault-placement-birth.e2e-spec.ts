@@ -51,7 +51,7 @@ describe('M-59 · nacimiento de la colocación en bóveda (Postgres real)', () =
       await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email } })
     ).passwordHash;
     const u = await h.prisma.user.create({
-      data: { email: `vp59.${RUN}@e2e.local`, passwordHash, name: 'VP59 Cliente', role: 'customer', emailVerified: true },
+      data: { email: `vp59.${RUN}@e2e.local`, passwordHash, name: 'VP59 Cliente', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', emailVerified: true },
     });
     userId = u.id;
   });

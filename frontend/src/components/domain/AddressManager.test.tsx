@@ -90,39 +90,44 @@ describe('AddressManager · recipientName, editar y filas sin destinatario', () 
     expect(within(dialog).getByRole('heading', { name: 'Nueva dirección' })).toBeInTheDocument();
     // Orden: el destinatario va antes que «Calle y número» (§33.10a).
     const labels = Array.from(dialog.querySelectorAll('label')).map((l) => l.textContent);
-    expect(labels.indexOf('Nombre de quien recibe')).toBeLessThan(labels.indexOf('Calle y número'));
+    expect(labels.indexOf('Nombre')).toBeLessThan(labels.indexOf('Calle y número'));
     await fillRequired();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
-    expect(await within(dialog).findAllByText('Campo requerido')).not.toHaveLength(0);
+    // §NOMBRE-APELLIDO: mensajes que dicen qué falta, nunca «inválido» a secas.
+    expect(await within(dialog).findByText('Escribe tu nombre')).toBeInTheDocument();
+    expect(within(dialog).getByText('Escribe tu apellido')).toBeInTheDocument();
     expect(createAddress).not.toHaveBeenCalled();
 
-    fireEvent.change(screen.getByLabelText('Nombre de quien recibe'), { target: { value: '  Ana López ' } });
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: '  Ana ' } });
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: ' López  Ruiz ' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(createAddress).toHaveBeenCalledTimes(1));
-    expect(createAddress.mock.calls[0][0]).toMatchObject({ recipientName: 'Ana López', line1: 'Calle 5 de Mayo 10', country: 'MX' });
+    expect(createAddress.mock.calls[0][0]).toMatchObject({ recipientFirstName: 'Ana', recipientLastName: 'López Ruiz', line1: 'Calle 5 de Mayo 10', country: 'MX' });
   });
 
-  it('defaultRecipientName prellena el alta (solo si quien monta lo decide: nameSource !== derived)', async () => {
+  it('defaultRecipientFirstName/LastName prellenan el alta (solo si quien monta lo decide: nombre confirmado)', async () => {
     listAddresses.mockResolvedValue([]);
-    renderWithProviders(<AddressManager defaultRecipientName="Juan Pérez" />, 'es');
+    renderWithProviders(<AddressManager defaultRecipientFirstName="Juan" defaultRecipientLastName="Pérez" />, 'es');
     fireEvent.click(await screen.findByRole('button', { name: 'Agregar' }));
-    expect(await screen.findByLabelText('Nombre de quien recibe')).toHaveValue('Juan Pérez');
+    expect(await screen.findByLabelText('Nombre')).toHaveValue('Juan');
+    expect(screen.getByLabelText('Apellidos')).toHaveValue('Pérez');
   });
 
   it('«Completar» abre «Editar dirección» con el foco en el destinatario y guarda con PATCH', async () => {
     listAddresses.mockResolvedValue([legacy]);
-    updateAddress.mockResolvedValue({ ...legacy, recipientName: 'Tía Rosa' });
+    updateAddress.mockResolvedValue({ ...legacy, recipientName: 'Rosa Martínez' });
     renderWithProviders(<AddressManager />, 'es');
     fireEvent.click(await screen.findByRole('button', { name: 'Completar' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('heading', { name: 'Editar dirección' })).toBeInTheDocument();
-    const recipient = within(dialog).getByLabelText('Nombre de quien recibe');
+    const recipient = within(dialog).getByLabelText('Nombre');
     await waitFor(() => expect(recipient).toHaveFocus());
     // El resto viene prellenado de la fila.
     expect(within(dialog).getByLabelText('Calle y número')).toHaveValue('Calle Vieja 1');
-    fireEvent.change(recipient, { target: { value: 'Tía Rosa' } });
+    fireEvent.change(recipient, { target: { value: 'Rosa' } });
+    fireEvent.change(within(dialog).getByLabelText('Apellidos'), { target: { value: 'Martínez' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
-    await waitFor(() => expect(updateAddress).toHaveBeenCalledWith('a-old', expect.objectContaining({ recipientName: 'Tía Rosa' })));
+    await waitFor(() => expect(updateAddress).toHaveBeenCalledWith('a-old', expect.objectContaining({ recipientFirstName: 'Rosa', recipientLastName: 'Martínez' })));
     expect(createAddress).not.toHaveBeenCalled();
   });
 

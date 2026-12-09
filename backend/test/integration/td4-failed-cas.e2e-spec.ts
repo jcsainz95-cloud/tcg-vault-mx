@@ -50,7 +50,7 @@ describe('💰 LIVE-4 · TD-4 — CAS en los tres escritores de `failed` (Postgr
     template = { cardId: base.cardId, locationId: base.locationId! };
     const passwordHash = (await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email } })).passwordHash;
     const u = await h.prisma.user.create({
-      data: { email: `td4.${RUN}@e2e.local`, passwordHash, name: 'TD4 Cliente', role: 'customer', emailVerified: true },
+      data: { email: `td4.${RUN}@e2e.local`, passwordHash, name: 'TD4 Cliente', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', emailVerified: true },
     });
     userId = u.id;
     // Los avisos del settle no son lo que se mide aquí: se silencian en la instancia VIVA.

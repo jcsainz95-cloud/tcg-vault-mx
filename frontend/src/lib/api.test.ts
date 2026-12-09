@@ -258,9 +258,9 @@ describe('api (rama mock, v1.1)', () => {
   });
 
   it('§CELULAR-ALTA completeGoogleSignup (mock): celular válido ⇒ sesión con phoneRequired:false; token malo ⇒ SIGNUP_EXPIRED; celular falso ⇒ PHONE_INVALID', async () => {
-    await expect(completeGoogleSignup({ signupToken: 'viejo', phone: '5512345678' })).rejects.toMatchObject({ code: 'SIGNUP_EXPIRED', status: 401 });
-    await expect(completeGoogleSignup({ signupToken: 'mock-signup-token', phone: '0000000000' })).rejects.toMatchObject({ code: 'PHONE_INVALID', status: 422 });
-    const res = await completeGoogleSignup({ signupToken: 'mock-signup-token', phone: '+52 55 8821 4739' });
+    await expect(completeGoogleSignup({ signupToken: 'viejo', phone: '5512345678', firstName: 'Ana', lastName: 'López' })).rejects.toMatchObject({ code: 'SIGNUP_EXPIRED', status: 401 });
+    await expect(completeGoogleSignup({ signupToken: 'mock-signup-token', phone: '0000000000', firstName: 'Ana', lastName: 'López' })).rejects.toMatchObject({ code: 'PHONE_INVALID', status: 422 });
+    const res = await completeGoogleSignup({ signupToken: 'mock-signup-token', phone: '+52 55 8821 4739', firstName: 'Ana', lastName: 'López' });
     expect(res.user.phoneRequired).toBe(false);
     expect(res.user.phone).toBe('5588214739');
     window.localStorage.removeItem('tcg.user');
@@ -281,6 +281,93 @@ describe('api (rama mock, v1.1)', () => {
     } finally {
       window.localStorage.removeItem('tcg.user');
     }
+  });
+});
+
+describe('api (rama mock) · §NOMBRE-APELLIDO (NA-3/NA-4/NA-6/NA-7)', () => {
+  const stored = (extra: Record<string, unknown>) =>
+    window.localStorage.setItem(
+      'tcg.user',
+      JSON.stringify({ id: 'u', email: 'jcsainz95@gmail.com', name: 'jcsainz', role: 'customer', locale: 'es', ...extra }),
+    );
+  afterEach(() => window.localStorage.removeItem('tcg.user'));
+
+  it('NA-4: con nameRequired las rutas de dinero responden 422 NAME_REQUIRED (details.field=firstName) antes de cualquier efecto', async () => {
+    stored({ nameRequired: true, phoneRequired: false });
+    await expect(createCheckoutSession(['x'])).rejects.toMatchObject({ status: 422, code: 'NAME_REQUIRED', details: { field: 'firstName' } });
+    await expect(createSellRequest({ items: [], addressId: 'addr-1' } as never)).rejects.toMatchObject({ code: 'NAME_REQUIRED' });
+  });
+
+  it('NA-7: updateMe con un solo campo ⇒ 400 pair_required; con la pareja inválida ⇒ 400 con field y reason', async () => {
+    stored({ nameRequired: true });
+    const { updateMe } = await import('./api');
+    await expect(updateMe({ firstName: 'Ana' })).rejects.toMatchObject({ status: 400, details: { field: 'lastName', reason: 'pair_required' } });
+    await expect(updateMe({ firstName: 'Juan2', lastName: 'Pérez' })).rejects.toMatchObject({ status: 400, details: { field: 'firstName', reason: 'bad_chars' } });
+    await expect(updateMe({ firstName: 'Ana', lastName: 'jcsainz' })).rejects.toMatchObject({ details: { field: 'lastName', reason: 'looks_like_username' } });
+  });
+
+  it('NA-6: la pareja válida deriva `name`, marca nameSource=user y apaga nameRequired; luego las rutas de dinero ya no piden nombre', async () => {
+    stored({ nameRequired: true, nameSuggestion: null, phoneRequired: false });
+    const { updateMe } = await import('./api');
+    const me = await updateMe({ firstName: ' María  José ', lastName: 'de la Garza Pérez' });
+    expect(me).toMatchObject({
+      name: 'María José de la Garza Pérez',
+      firstName: 'María José',
+      lastName: 'de la Garza Pérez',
+      nameSource: 'user',
+      nameRequired: false,
+      nameSuggestion: null,
+    });
+    await expect(createCheckoutSession(['x'])).resolves.toBeDefined();
+  });
+
+  it('NA-3: register y el alta solo-correo guardan `name` derivado de las dos casillas', async () => {
+    const { register, registerEmailOnly } = await import('./api');
+    const a = await register({ email: 'ana@x.mx', password: 'Abcdef123!', firstName: 'Ana', lastName: 'López', phone: '5512345678' });
+    expect(a.user).toMatchObject({ name: 'Ana López', firstName: 'Ana', lastName: 'López', nameRequired: false });
+    const b = await registerEmailOnly({ email: 'bea@x.mx', firstName: 'Bea', lastName: 'Ruiz' });
+    expect(b.user).toMatchObject({ name: 'Bea Ruiz', firstName: 'Bea', lastName: 'Ruiz' });
+    window.localStorage.removeItem('tcg.user');
+  });
+
+  it('NA-8: el alta Google valida la pareja y nunca fabrica el nombre del correo', async () => {
+    await expect(
+      completeGoogleSignup({ signupToken: 'mock-signup-token', phone: '5588214739', firstName: 'google', lastName: 'user2' }),
+    ).rejects.toMatchObject({ status: 400, details: { field: 'lastName' } });
+    const ok = await completeGoogleSignup({ signupToken: 'mock-signup-token', phone: '5588214739', firstName: 'Nora', lastName: 'Ruiz' });
+    expect(ok.user).toMatchObject({ name: 'Nora Ruiz', firstName: 'Nora', lastName: 'Ruiz' });
+  });
+
+  it('§6: la dirección de cuenta valida cada parte (reglas 1–4) y guarda recipientName unido; PATCH con la pareja re-une', async () => {
+    const { createAddress, updateAddress } = await import('./api');
+    const base = { line1: 'Calle 1', neighborhood: 'Centro', city: 'CDMX', state: 'CDMX', postalCode: '06000', country: 'MX', phone: '5512345678' };
+    await expect(createAddress({ ...base, recipientFirstName: 'Ana', recipientLastName: 'x' })).rejects.toMatchObject({
+      status: 400,
+      details: { field: 'recipientLastName', reason: 'too_short' },
+    });
+    const made = await createAddress({ ...base, recipientFirstName: ' Tía ', recipientLastName: 'Rosa  Núñez' });
+    expect(made.recipientName).toBe('Tía Rosa Núñez');
+    const patched = await updateAddress(made.id, { recipientFirstName: 'Rosa', recipientLastName: 'Núñez' });
+    expect(patched.recipientName).toBe('Rosa Núñez');
+  });
+
+  it('B-1: el mock de PATCH dirección rechaza `recipientName` suelto (400 use_first_last) y la pareja a medias (pair_required), como el servidor', async () => {
+    const { createAddress, updateAddress } = await import('./api');
+    const base = { line1: 'Calle 1', neighborhood: 'Centro', city: 'CDMX', state: 'CDMX', postalCode: '06000', country: 'MX', phone: '5512345678' };
+    const made = await createAddress({ ...base, recipientFirstName: 'Ana', recipientLastName: 'López' });
+    await expect(updateAddress(made.id, { recipientName: 'Ana López' })).rejects.toMatchObject({
+      status: 400,
+      details: { field: 'recipientName', reason: 'use_first_last' },
+    });
+    await expect(updateAddress(made.id, { recipientFirstName: 'Ana' })).rejects.toMatchObject({ status: 400, details: { reason: 'pair_required' } });
+  });
+
+  it('I-2: el mock de account-setup y set-password rechaza `name` suelto (use_first_last)', async () => {
+    const { accountSetup } = await import('./api');
+    await expect(accountSetup({ token: 'ok', name: 'Ana López', password: 'longenough1' } as never)).rejects.toMatchObject({
+      status: 400,
+      details: { reason: 'use_first_last' },
+    });
   });
 });
 
@@ -376,7 +463,7 @@ describe('api (rama mock) · WS-F checkout + shipments + direcciones', () => {
   it('CRUD de direcciones: list → create (MX) → set default → delete (contrato §1)', async () => {
     const before = await listAddresses();
     const created = await createAddress({
-      recipientName: 'Ana López',
+      recipientFirstName: 'Ana', recipientLastName: 'López',
       line1: 'Calle 5 de Mayo 10',
       neighborhood: 'americana', // v1.81: de la lista del CP; se guarda la grafía canónica
       city: 'tecleada',
@@ -406,7 +493,7 @@ describe('api (rama mock) · WS-F checkout + shipments + direcciones', () => {
   it('createAddress rechaza país != MX (422 ADDRESS_NOT_MX)', async () => {
     await expect(
       createAddress({
-        recipientName: 'Ana López',
+        recipientFirstName: 'Ana', recipientLastName: 'López',
         line1: '5th Ave 1',
         neighborhood: 'Midtown',
         city: 'NYC',
@@ -589,7 +676,7 @@ describe('api (rama REAL) · WS-F endpoints, headers y errores', () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain('/users/me/addresses');
 
     fetchMock.mockResolvedValueOnce(makeRes(201, { id: 'a2', line1: 'y', city: 'c', state: 's', postalCode: '11111', country: 'MX', phone: '5551111111' }));
-    await createAddress({ recipientName: 'Ana', line1: 'y', neighborhood: 'n', city: 'c', state: 's', postalCode: '11111', country: 'MX', phone: '5551111111' });
+    await createAddress({ recipientFirstName: 'Ana', recipientLastName: 'Pérez', line1: 'y', neighborhood: 'n', city: 'c', state: 's', postalCode: '11111', country: 'MX', phone: '5551111111' });
     expect(fetchMock.mock.calls[1][1].method).toBe('POST');
 
     fetchMock.mockResolvedValueOnce(makeRes(200, { id: 'a2', line1: 'y', city: 'c', state: 's', postalCode: '11111', country: 'MX', phone: '5551111111', isDefault: true }));

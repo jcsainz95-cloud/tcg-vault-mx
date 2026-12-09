@@ -110,7 +110,8 @@ test.describe('DSC · cliente con código (invitado, envío a domicilio)', () =>
     // El formulario completo y PAGAR: el mock de la sesión recibe el código (I-1: sin código no viajaría).
     await page.getByLabel(t('es', 'checkout.guest.email.label'), { exact: true }).fill('invitado@dominio.com');
     await page.getByRole('checkbox', { name: /Confirmo que/ }).check();
-    await page.getByLabel(t('es', 'checkout.guest.recipientName')).fill('Juan Pérez');
+    await page.locator('#guest-recipientFirstName').fill('Juan');
+    await page.locator('#guest-recipientLastName').fill('Pérez');
     await page.getByLabel(t('es', 'addresses.postalCode')).fill('44100');
     await chooseNeighborhood(page, 'Guadalajara Centro');
     await page.getByLabel(t('es', 'addresses.line1')).fill('Av. Vallarta 1234');
@@ -306,7 +307,8 @@ interface AppliedDiscount {
 async function fillGuestForm(page: Page) {
   await page.getByLabel(t('es', 'checkout.guest.email.label'), { exact: true }).fill('invitado.dsc@dominio.com');
   await page.getByRole('checkbox', { name: /Confirmo que/ }).check();
-  await page.getByLabel(t('es', 'checkout.guest.recipientName')).fill('Juan Pérez');
+  await page.locator('#guest-recipientFirstName').fill('Juan');
+  await page.locator('#guest-recipientLastName').fill('Pérez');
   await page.getByLabel(t('es', 'addresses.postalCode')).fill('44100');
   await chooseNeighborhood(page, 'Guadalajara Centro');
   await page.getByLabel(t('es', 'addresses.line1')).fill('Av. Vallarta 1234');

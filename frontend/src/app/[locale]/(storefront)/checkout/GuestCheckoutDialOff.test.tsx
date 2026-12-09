@@ -64,7 +64,8 @@ async function fillForm(usr: ReturnType<typeof userEvent.setup>, cp = '44100') {
   await screen.findByLabelText('Correo electrónico');
   await usr.type(screen.getByLabelText('Correo electrónico'), 'juan@dominio.com');
   await usr.click(screen.getByRole('checkbox', { name: /Confirmo que/ }));
-  await usr.type(screen.getByLabelText('Nombre de quien recibe'), 'Juan Pérez');
+  await usr.type(screen.getByLabelText('Nombre'), 'Juan');
+  await usr.type(screen.getByLabelText('Apellidos'), 'Pérez');
   await usr.type(screen.getByLabelText('Calle y número'), 'Av. Vallarta 1234');
   await usr.type(screen.getByLabelText('Código postal'), cp);
   await usr.type(screen.getByLabelText('Teléfono'), '3312345678');

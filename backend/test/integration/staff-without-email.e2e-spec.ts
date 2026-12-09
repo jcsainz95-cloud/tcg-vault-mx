@@ -153,9 +153,9 @@ describe('E2E — v1.80.9: usuarios de back-office sin correo (STF)', () => {
     expect(custNoEmail.status).toBe(422);
     expect(custNoEmail.body.error.details.field).toBe('email');
     // ⭐ v1.80.9.1 (D-5): TODO `422` del alta lleva `details.field` (aditivo), también los que antes no lo llevaban.
-    const okCust = { name: 'X', role: 'customer', phone: '5512345678', email: `stf2_${randomUUID().slice(0, 8)}@e2e.local` };
+    const okCust = { firstName: 'Carla', lastName: 'Fuentes', role: 'customer', phone: '5512345678', email: `stf2_${randomUUID().slice(0, 8)}@e2e.local` };
     const cases: [Record<string, unknown>, string][] = [
-      [{ ...okCust, name: '   ' }, 'name'],
+      [{ ...okCust, firstName: undefined, lastName: undefined, name: '   ' }, 'name'],
       [{ ...okCust, role: 'jefe' }, 'role'],
       [{ ...okCust, email: 'no-es-correo' }, 'email'],
       [{ ...okCust, password: 'abc' }, 'password'],
@@ -296,7 +296,7 @@ describe('E2E — v1.80.9: usuarios de back-office sin correo (STF)', () => {
 
   it('STF-8 — register con "ana" ⇒ 400 y cero filas; un cliente entra por correo igual que hoy', async () => {
     const name = uname('ana');
-    const r = await h.api('POST', '/auth/register', { json: { email: name, password: 'Password123!', name: 'Ana', phone: '5512345678' } });
+    const r = await h.api('POST', '/auth/register', { json: { email: name, password: 'Password123!', firstName: 'Ana', lastName: 'Pérez', phone: '5512345678' } });
     expect(r.status).toBe(400);
     expect(await h.prisma.user.count({ where: { OR: [{ email: name }, { username: name }] } })).toBe(0);
     const c = await login(E2E_USERS.customer.email, E2E_USERS.customer.password);
@@ -312,7 +312,7 @@ describe('E2E — v1.80.9: usuarios de back-office sin correo (STF)', () => {
     const disabled = await staff('dis');
     await h.prisma.user.update({ where: { id: disabled.id }, data: { status: UserStatus.blocked } });
     const emailUser = await h.prisma.user.create({
-      data: { email: `stf10_${randomUUID().slice(0, 8)}@e2e.local`, name: 'C', role: Role.customer, passwordHash: await argon2.hash('Algo-123456'), emailVerified: true },
+      data: { email: `stf10_${randomUUID().slice(0, 8)}@e2e.local`, name: 'C', firstName: 'Carla', lastName: 'Fuentes', role: Role.customer, passwordHash: await argon2.hash('Algo-123456'), emailVerified: true },
     });
     const kinds: Record<string, string> = {
       usernameExisting: existing.username,
@@ -511,7 +511,7 @@ describe('E2E — v1.80.9: usuarios de back-office sin correo (STF)', () => {
 
     // Staff CON correo ⇒ 1 correo, sin aviso de panel (P-STF-5).
     const withEmail = await h.prisma.user.create({
-      data: { email: `stf23_${randomUUID().slice(0, 8)}@e2e.local`, name: 'Op', role: Role.vault_operator, passwordHash: await argon2.hash('Algo-123456'), emailVerified: true },
+      data: { email: `stf23_${randomUUID().slice(0, 8)}@e2e.local`, name: 'Op', firstName: 'Carla', lastName: 'Fuentes', role: Role.vault_operator, passwordHash: await argon2.hash('Algo-123456'), emailVerified: true },
     });
     mailSpy.mockClear();
     await lock(withEmail.email!);
@@ -554,7 +554,7 @@ describe('E2E — v1.80.9: usuarios de back-office sin correo (STF)', () => {
     const opDetail = await h.api('GET', `/admin/users/${s.id}`, { token: opTok });
     expect(opDetail.status).toBe(404);
     const cust = await h.prisma.user.create({
-      data: { email: `stf24c_${randomUUID().slice(0, 8)}@e2e.local`, name: 'C', role: Role.customer, passwordHash: await argon2.hash('Algo-123456'), emailVerified: true },
+      data: { email: `stf24c_${randomUUID().slice(0, 8)}@e2e.local`, name: 'C', firstName: 'Carla', lastName: 'Fuentes', role: Role.customer, passwordHash: await argon2.hash('Algo-123456'), emailVerified: true },
     });
     for (let i = 0; i < 5; i++) expect((await login(cust.email!, BAD)).status).toBe(401);
     const tc = Date.now();

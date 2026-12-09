@@ -37,7 +37,7 @@ describe('Google alta con celular (§CELULAR-ALTA)', () => {
     const res: any = await svc.google('id');
     expect(create).not.toHaveBeenCalled();
     expect(res.accessToken).toBeUndefined();
-    expect(res.pendingSignup).toMatchObject({ email: 'ana@x.com', name: 'Ana' });
+    expect(res.pendingSignup).toMatchObject({ email: 'ana@x.com', name: 'Ana', firstName: null, lastName: null });
     const p: any = jwt.decode(res.pendingSignup.signupToken);
     expect(p.purpose).toBe('google_signup');
     expect(p.exp - p.iat).toBe(15 * 60);
@@ -49,10 +49,22 @@ describe('Google alta con celular (§CELULAR-ALTA)', () => {
   it('complete: crea cuenta con celular normalizado y da sesión', async () => {
     const { svc, create } = build();
     const { pendingSignup } = (await svc.google('id')) as any;
-    const res: any = await svc.googleComplete(pendingSignup.signupToken, '+52 55 1234 5678');
+    const res: any = await svc.googleComplete(pendingSignup.signupToken, '+52 55 1234 5678', 'Ana', 'López');
     expect(create).toHaveBeenCalledTimes(1);
-    expect(create.mock.calls[0][0].data).toMatchObject({ email: 'ana@x.com', phone: '5512345678', role: 'customer', googleId: 'g1' });
+    expect(create.mock.calls[0][0].data).toMatchObject({ email: 'ana@x.com', phone: '5512345678', role: 'customer', googleId: 'g1', name: 'Ana López', firstName: 'Ana', lastName: 'López' });
     expect(res.accessToken).toBe('a');
+  });
+
+  it('M-13: un solo campo ⇒ pair_required; `name` suelto ⇒ use_first_last; sin par y token sin nombres válidos ⇒ 400 §2; 0 filas', async () => {
+    const { svc, create } = build();
+    const { pendingSignup } = (await svc.google('id')) as any;
+    const t = pendingSignup.signupToken;
+    const det = async (...a: any[]) => ((await (svc.googleComplete as any)(t, '5512345678', ...a).catch((e: any) => e)).details);
+    expect(await det('Ana', undefined)).toMatchObject({ field: 'lastName', reason: 'pair_required' });
+    expect(await det(undefined, 'López')).toMatchObject({ field: 'firstName', reason: 'pair_required' });
+    expect(await det(undefined, undefined, 'Ana López')).toMatchObject({ field: 'name', reason: 'use_first_last' });
+    expect(await det()).toMatchObject({ field: 'firstName' });
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('complete con celular inválido ⇒ 422 PHONE_INVALID y 0 filas', async () => {
@@ -90,6 +102,6 @@ describe('Google alta con celular (§CELULAR-ALTA)', () => {
     prisma.user.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('dup', { code: 'P2002', clientVersion: 'x' }));
     prisma.user.findUnique.mockImplementation(async ({ where }: any) => (where.googleId && prisma.user.create.mock.calls.length ? winner : null));
     const { pendingSignup } = (await svc.google('id')) as any;
-    await expect(svc.googleComplete(pendingSignup.signupToken, '5512345678')).rejects.toMatchObject({ code: 'SIGNUP_EXPIRED', status: 401 });
+    await expect(svc.googleComplete(pendingSignup.signupToken, '5512345678', 'Ana', 'López')).rejects.toMatchObject({ code: 'SIGNUP_EXPIRED', status: 401 });
   });
 });

@@ -55,7 +55,7 @@ const ADDRESS = {
   postalCode: '06600',
   country: 'MX',
   phone: '5512345678',
-  recipientName: 'Juan Pérez López',
+  recipientFirstName: 'Juan', recipientLastName: 'Pérez López',
 };
 
 /** Pieza vendible propia de la corrida (folio único: la BD de integración se comparte). */

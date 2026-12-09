@@ -10,11 +10,12 @@ import { Input } from '@/components/ui/Input';
 import { Button } from '@/components/ui/Button';
 import { buttonClassName } from '@/components/ui/button-classes';
 import { Banner } from '@/components/ui/Banner';
-import { MAX_NAME, MIN_PASSWORD } from '@/components/domain/account/account-limits';
+import { PersonNameFields, usePersonNameForm } from '@/components/domain/PersonNameFields';
+import { MIN_PASSWORD } from '@/components/domain/account/account-limits';
 import { TokenLinkInvalid } from '../TokenLinkInvalid';
 
 type State = 'form' | 'success' | 'invalidToken';
-type Field = 'name' | 'password' | 'confirm';
+type Field = 'password' | 'confirm';
 
 /**
  * «Termina tu cuenta» (API_CONTRACT §CTA.4 `POST /auth/account-setup` y §CTA.6; criterios 971 y 974).
@@ -32,7 +33,7 @@ export function AccountSetupView({ token }: { token?: string }) {
   useStripTokenFromUrl();
   const t = useTranslations('accountSetup');
   const [state, setState] = useState<State>(token ? 'form' : 'invalidToken');
-  const [name, setName] = useState('');
+  const nameForm = usePersonNameForm();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
@@ -43,22 +44,21 @@ export function AccountSetupView({ token }: { token?: string }) {
     e.preventDefault();
     setErrors({});
     setFormError(null);
-    const trimmed = name.trim();
     // El servidor valida el cuerpo ANTES de tocar el token (§CTA.4 paso 1); aquí se ahorra el viaje.
-    if (trimmed.length < 1 || trimmed.length > MAX_NAME) return setErrors({ name: t('nameRequired') });
+    const nameOk = nameForm.touchAll();
+    if (!nameOk || !nameForm.value) return;
     if (password.length < MIN_PASSWORD) return setErrors({ password: t('weak') });
     if (password !== confirm) return setErrors({ confirm: t('mismatch') });
 
     setSubmitting(true);
     try {
-      await accountSetup({ token: token!, name: trimmed, password });
+      await accountSetup({ token: token!, firstName: nameForm.value.firstName, lastName: nameForm.value.lastName, password });
       setState('success');
     } catch (err) {
       const code = err instanceof ApiClientError ? err.code : undefined;
       if (code === 'ACCOUNT_SETUP_TOKEN_INVALID') setState('invalidToken');
       else if (code === 'VALIDATION_ERROR') {
-        const field = err instanceof ApiClientError ? err.details?.field : undefined;
-        setErrors(field === 'name' ? { name: t('nameRequired') } : { password: t('weak') });
+        if (!nameForm.applyServerError(err)) setErrors({ password: t('weak') });
       } else if (code === 'USER_BLOCKED') setFormError(t('blocked'));
       else if (code === 'RATE_LIMITED') setFormError(t('rateLimited'));
       else setFormError(t('genericError'));
@@ -97,16 +97,7 @@ export function AccountSetupView({ token }: { token?: string }) {
         </Banner>
       )}
 
-      <Input
-        label={t('name')}
-        name="name"
-        autoComplete="name"
-        maxLength={MAX_NAME}
-        error={errors.name}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        required
-      />
+      <PersonNameFields form={nameForm} idPrefix="setup-name" />
       <Input
         label={t('password')}
         name="password"

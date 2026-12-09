@@ -140,7 +140,7 @@ describe('AuthService.google — verificación del ID token', () => {
     );
     const res: any = await svc.google('t');
     expect(prisma.user.create).not.toHaveBeenCalled();
-    expect(res).toEqual({ pendingSignup: { signupToken: 'token', email: 'new@x.com', name: 'New' } });
+    expect(res).toEqual({ pendingSignup: { signupToken: 'token', email: 'new@x.com', name: 'New', firstName: null, lastName: null } });
     expect(res.accessToken).toBeUndefined();
   });
 

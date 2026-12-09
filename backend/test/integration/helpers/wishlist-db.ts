@@ -117,7 +117,7 @@ export async function createWshWorld(): Promise<WshWorld> {
       const u = await h.prisma.user.create({
         data: {
           role: opts.role ?? Role.customer,
-          name: `Cliente Deseos ${run} ${personSeq}`,
+          name: `Cliente Deseos ${run} ${personSeq}`, firstName: 'Carla', lastName: 'Fuentes',
           email,
           emailVerified: opts.verified ?? true,
           phone: '5512340000',

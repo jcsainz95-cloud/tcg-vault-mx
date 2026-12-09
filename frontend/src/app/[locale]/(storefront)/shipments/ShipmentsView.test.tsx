@@ -164,25 +164,35 @@ describe('ShipmentsView · destinatario del envío (F10)', () => {
     renderWithProviders(<ShipmentsView />, 'es');
     await screen.findByText(/Calle Falsa 123/);
 
-    const input = (await screen.findByLabelText('Nombre de quien recibe')) as HTMLInputElement;
+    const input = (await screen.findByLabelText('Nombre')) as HTMLInputElement;
     expect(input.value).toBe('');
+    expect((screen.getByLabelText('Apellidos') as HTMLInputElement).value).toBe('');
   });
 
-  it('con `nameSource=user` se propone `user.name` (editable)', async () => {
-    asCustomer({ name: 'Ash Ketchum', nameSource: 'user' });
+  it('con `nameSource=user` se proponen nombre y apellidos de la cuenta (editables)', async () => {
+    asCustomer({ name: 'Ash Ketchum', firstName: 'Ash', lastName: 'Ketchum', nameSource: 'user' });
     vi.spyOn(api, 'listAddresses').mockResolvedValue([address(null)]);
     renderWithProviders(<ShipmentsView />, 'es');
     await screen.findByText(/Calle Falsa 123/);
 
-    const input = (await screen.findByLabelText('Nombre de quien recibe')) as HTMLInputElement;
-    expect(input.value).toBe('Ash Ketchum');
+    expect(((await screen.findByLabelText('Nombre')) as HTMLInputElement).value).toBe('Ash');
+    expect((screen.getByLabelText('Apellidos') as HTMLInputElement).value).toBe('Ketchum');
+  });
+
+  it('M-6 · sin `nameSource` (login antiguo) pero con firstName/lastName: se prellena', async () => {
+    asCustomer({ name: 'Ash Ketchum', firstName: 'Ash', lastName: 'Ketchum' });
+    vi.spyOn(api, 'listAddresses').mockResolvedValue([address(null)]);
+    renderWithProviders(<ShipmentsView />, 'es');
+    await screen.findByText(/Calle Falsa 123/);
+    expect(((await screen.findByLabelText('Nombre')) as HTMLInputElement).value).toBe('Ash');
+    expect((screen.getByLabelText('Apellidos') as HTMLInputElement).value).toBe('Ketchum');
   });
 
   it('guardar el nombre → PATCH de la dirección, la cotización se pide sola, «Envío a:» y CTA habilitado', async () => {
     asCustomer({ nameSource: 'derived' });
     const list = vi.spyOn(api, 'listAddresses').mockResolvedValue([address(null)]);
     const patch = vi.spyOn(api, 'updateAddress').mockImplementation(async (_id, input) => {
-      const saved = address(input.recipientName ?? null);
+      const saved = address(`${input.recipientFirstName} ${input.recipientLastName}`);
       list.mockResolvedValue([saved]);
       return saved;
     });
@@ -193,16 +203,35 @@ describe('ShipmentsView · destinatario del envío (F10)', () => {
     await screen.findByText(/Calle Falsa 123/);
     fireEvent.click(blastoise.closest('label')!.querySelector('input[type="checkbox"]')!);
 
-    const input = await screen.findByLabelText('Nombre de quien recibe');
-    fireEvent.change(input, { target: { value: '  Misty Waterflower ' } });
+    fireEvent.change(await screen.findByLabelText('Nombre'), { target: { value: '  Misty ' } });
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'Waterflower' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
 
-    await waitFor(() => expect(patch).toHaveBeenCalledWith('addr-old', { recipientName: 'Misty Waterflower' }));
+    await waitFor(() => expect(patch).toHaveBeenCalledWith('addr-old', { recipientFirstName: 'Misty', recipientLastName: 'Waterflower' }));
+    // B-1: jamás `recipientName` suelto (el servidor lo rechaza con 400 use_first_last).
+    expect(patch.mock.calls[0]![1]).not.toHaveProperty('recipientName');
     // Con el nombre guardado: la captura desaparece, la cotización se pide y el CTA se habilita.
     await waitFor(() => expect(screen.queryByTestId('recipient-capture')).not.toBeInTheDocument());
     await waitFor(() => expect(quote).toHaveBeenCalledWith(['inv-1002'], 'addr-old'));
     expect(await screen.findByTestId('ship-to')).toHaveTextContent('Envío a: Misty Waterflower · Guadalajara, JAL');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Pagar envío y solicitar' })).not.toBeDisabled());
+  });
+
+  it('B-1 · un 400 de nombre del servidor se pinta en su casilla y no se cierra la captura', async () => {
+    asCustomer({ nameSource: 'derived' });
+    vi.spyOn(api, 'listAddresses').mockResolvedValue([address(null)]);
+    vi.spyOn(api, 'updateAddress').mockRejectedValue(
+      new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'x', details: { field: 'recipientLastName', reason: 'bad_chars' } }),
+    );
+    renderWithProviders(<ShipmentsView />, 'es');
+    const blastoise = await screen.findByText('Blastoise');
+    await screen.findByText(/Calle Falsa 123/);
+    fireEvent.click(blastoise.closest('label')!.querySelector('input[type="checkbox"]')!);
+    fireEvent.change(await screen.findByLabelText('Nombre'), { target: { value: 'Misty' } });
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'Waterflower' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar nombre' }));
+    expect(await screen.findByText('Solo letras, sin números, @ ni _')).toBeInTheDocument();
+    expect(screen.getByTestId('recipient-capture')).toBeInTheDocument();
   });
 
   it('422 RECIPIENT_NAME_REQUIRED al crear (DTO con nombre pero el servidor dice que falta) abre la captura', async () => {
@@ -316,6 +345,8 @@ describe('ShipmentsView · dirección incompleta (v1.81)', () => {
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByRole('option', { name: 'Americana' });
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Colonia' }), { target: { value: 'Americana' } });
+    // §NOMBRE-APELLIDO §6: al editar, el destinatario de una fila vieja («Ana») pide su apellido.
+    fireEvent.change(within(dialog).getByLabelText('Apellidos'), { target: { value: 'Torres' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByTestId('address-incomplete-block')).toBeNull());
@@ -373,12 +404,13 @@ describe('ShipmentsView · dirección incompleta (v1.81)', () => {
  */
 describe('ShipmentsView · alta de dirección prellenada desde la cuenta', () => {
   it('nombre y teléfono de la cuenta en «Nueva dirección»', async () => {
-    asCustomer({ name: 'Ash Ketchum', nameSource: 'user', phone: '5512345678' });
+    asCustomer({ name: 'Ash Ketchum', firstName: 'Ash', lastName: 'Ketchum', nameRequired: false, nameSource: 'user', phone: '5512345678' });
     renderWithProviders(<ShipmentsView />, 'es');
     await screen.findByText(/Av\. Reforma 222/);
     fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
     const dialog = await screen.findByRole('dialog');
-    await waitFor(() => expect(within(dialog).getByLabelText('Nombre de quien recibe')).toHaveValue('Ash Ketchum'));
+    await waitFor(() => expect(within(dialog).getByLabelText('Nombre')).toHaveValue('Ash'));
+    expect(within(dialog).getByLabelText('Apellidos')).toHaveValue('Ketchum');
     expect(within(dialog).getByLabelText('Teléfono')).toHaveValue('5512345678');
   });
 
@@ -389,6 +421,7 @@ describe('ShipmentsView · alta de dirección prellenada desde la cuenta', () =>
     fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(within(dialog).getByLabelText('Teléfono')).toHaveValue('5512345678'));
-    expect(within(dialog).getByLabelText('Nombre de quien recibe')).toHaveValue('');
+    expect(within(dialog).getByLabelText('Nombre')).toHaveValue('');
+    expect(within(dialog).getByLabelText('Apellidos')).toHaveValue('');
   });
 });

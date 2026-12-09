@@ -35,6 +35,7 @@ import { useSession } from '@/lib/session';
 import { useRole } from '@/lib/role';
 import { formatMoneyCents, formatDate, formatTimeMx } from '@/lib/format';
 import { Input } from '@/components/ui/Input';
+import { PersonNameFields, usePersonNameForm } from '@/components/domain/PersonNameFields';
 import { Select } from '@/components/ui/Select';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -212,6 +213,9 @@ export function M6View() {
   const [createForm, setCreateForm] = useState<CreateFormState>(EMPTY_CREATE_FORM);
   const [createResult, setCreateResult] = useState<AdminCreatedUserDTO | null>(null);
   const usernameRef = useRef<HTMLInputElement>(null);
+  // §NOMBRE-APELLIDO: el alta de CLIENTE pide Nombre y Apellidos por separado; el de equipo conserva `name`.
+  const createNames = usePersonNameForm();
+  const { reset: resetCreateNames } = createNames;
   const createMutation = useMutation({
     mutationFn: () => {
       // Vacío ⇒ el backend autogenera la temporal y la devuelve una vez.
@@ -221,7 +225,17 @@ export function M6View() {
       // `422 staff_without_email`); Cliente nunca lleva `username`.
       return createForm.kind === 'staff'
         ? createAdminUser({ username: createForm.username.trim(), name, role: createForm.staffRole, password, phone: normalizeMxPhone(createForm.phone) ?? createForm.phone.trim() })
-        : createAdminUser({ email: createForm.email.trim(), name, role: 'customer', password, phone: normalizeMxPhone(createForm.phone) ?? createForm.phone.trim() });
+        : createAdminUser({
+            email: createForm.email.trim(),
+            firstName: createNames.value?.firstName ?? createNames.firstName.trim(),
+            lastName: createNames.value?.lastName ?? createNames.lastName.trim(),
+            role: 'customer',
+            password,
+            phone: normalizeMxPhone(createForm.phone) ?? createForm.phone.trim(),
+          });
+    },
+    onError: (err) => {
+      createNames.applyServerError(err);
     },
     onSuccess: (res) => {
       setCreateOpen(false);
@@ -232,6 +246,7 @@ export function M6View() {
 
   function openCreate() {
     setCreateForm(EMPTY_CREATE_FORM);
+    resetCreateNames();
     createMutation.reset();
     setCreateOpen(true);
   }
@@ -268,6 +283,12 @@ export function M6View() {
 
   // §CELULAR: obligatorio para todos los roles; el servidor es el juez (`422 PHONE_INVALID`), el front solo evita ir y volver.
   const phoneServerRejected = createMutation.error instanceof ApiClientError && createMutation.error.code === 'PHONE_INVALID';
+  // Un error de nombre del servidor ya queda pintado bajo su casilla: no se repite en el banner genérico.
+  const nameServerRejected =
+    createForm.kind === 'customer' &&
+    createMutation.error instanceof ApiClientError &&
+    (createMutation.error.code === 'VALIDATION_ERROR' || createMutation.error.code === 'NAME_REQUIRED') &&
+    ['firstName', 'lastName'].includes(String(createMutation.error.details?.field));
   const phoneLocalError = createForm.phone.trim() !== '' && normalizeMxPhone(createForm.phone) === null;
 
   // Traduce el errorCode del contrato a copy claro (409 EMAIL_TAKEN / 422 VALIDATION_ERROR / 403).
@@ -682,7 +703,7 @@ export function M6View() {
             </Button>
             <Button
               loading={createMutation.isPending}
-              disabled={!createIdentifier.trim() || !createForm.name.trim()}
+              disabled={!createIdentifier.trim() || (createForm.kind === 'customer' ? !createNames.ok : !createForm.name.trim())}
               onClick={() => createMutation.mutate()}
             >
               {t('create.submit')}
@@ -742,11 +763,15 @@ export function M6View() {
               onChange={(e) => setCreateForm((f) => ({ ...f, username: e.target.value }))}
             />
           )}
-          <Input
-            label={t('create.name')}
-            value={createForm.name}
-            onChange={(e) => setCreateForm((f) => ({ ...f, name: e.target.value }))}
-          />
+          {createForm.kind === 'customer' ? (
+            <PersonNameFields form={createNames} idPrefix="m6-create" audience="admin" className="grid gap-4 sm:grid-cols-2" />
+          ) : (
+            <Input
+              label={t('create.name')}
+              value={createForm.name}
+              onChange={(e) => setCreateForm((f) => ({ ...f, name: e.target.value }))}
+            />
+          )}
           {createForm.kind === 'staff' && (
             <Select
               label={t('create.role')}
@@ -777,7 +802,7 @@ export function M6View() {
           {createForm.kind === 'staff' && createForm.staffRole === 'super_admin' && (
             <Banner variant="warning" role="status">{t('create.superAdminWarning')}</Banner>
           )}
-          {createMutation.isError && !usernameError && !phoneServerRejected && (
+          {createMutation.isError && !usernameError && !phoneServerRejected && !nameServerRejected && (
             <Banner variant="danger" role="alert">{createErrorMessage(createMutation.error)}</Banner>
           )}
         </div>

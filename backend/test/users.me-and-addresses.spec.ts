@@ -25,13 +25,17 @@ const ME_KEYS = [
   'isOwner',
   // v1.117 (§CTA.2): + `accountSetupPending`.
   'accountSetupPending',
+  // §NOMBRE-APELLIDO
+  'firstName', 'lastName', 'nameRequired', 'nameSuggestion',
 ].sort();
 
 function baseUser(over: Record<string, unknown> = {}) {
   return {
     id: 'u1',
     email: 'ana@example.com',
-    name: 'Ana',
+    name: 'Ana López',
+    firstName: 'Ana',
+    lastName: 'López',
     nameSource: 'user',
     phone: '5511112222',
     role: 'customer',
@@ -113,17 +117,18 @@ describe('UsersService.me — +hasPassword, +nameSource, +mustChangePassword (v1
 });
 
 describe('UsersService.updateMe — trim, 1..120, nameSource=user, misma forma que el GET (v1.67)', () => {
-  it('escribe el nombre RECORTADO y nameSource=user, y responde la forma del GET', async () => {
-    const { svc, prisma } = build(baseUser({ nameSource: 'derived', name: 'jcsainz95' }));
-    const res = await svc.updateMe('u1', { name: '  Juan Carlos  ' });
+  it('escribe nombre y apellidos RECORTADOS, name derivado y nameSource=user, y responde la forma del GET', async () => {
+    const { svc, prisma } = build(baseUser({ nameSource: 'derived', name: 'jcsainz95', firstName: null, lastName: null }));
+    const res = await svc.updateMe('u1', { firstName: '  Juan  Carlos  ', lastName: ' Sainz ' });
     expect(prisma.user.update).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'u1' },
-        data: { name: 'Juan Carlos', nameSource: 'user' },
+        data: { name: 'Juan Carlos Sainz', firstName: 'Juan Carlos', lastName: 'Sainz', nameSource: 'user' },
         include: { kycProfile: true },
       }),
     );
-    expect(res.name).toBe('Juan Carlos');
+    expect(res.name).toBe('Juan Carlos Sainz');
+    expect(res.nameRequired).toBe(false);
     expect(res.nameSource).toBe('user');
     expect(Object.keys(res).sort()).toEqual(ME_KEYS);
   });
@@ -178,19 +183,19 @@ describe('UsersService direcciones — recipientName obligatorio al crear, no va
 
   it('crea con recipientName recortado y lo devuelve en el AddressDTO', async () => {
     const { svc, prisma } = build(baseUser());
-    const res = await svc.createAddress('u1', { ...body, recipientName: '  Mamá de Ana  ' } as AddressDto);
+    const res = await svc.createAddress('u1', { ...body, recipientFirstName: '  Mamá ', recipientLastName: ' de Ana  ' } as unknown as AddressDto);
     expect(prisma.address.create.mock.calls[0][0].data.recipientName).toBe('Mamá de Ana');
     expect(res.recipientName).toBe('Mamá de Ana');
     expect(res).not.toHaveProperty('userId'); // S49-R4 se conserva
   });
 
   it.each([['ausente', undefined], ['vacío', ''], ['solo espacios', '  '], ['null', null]])(
-    'crear sin destinatario (%s) ⇒ 400 VALIDATION_ERROR details.field=recipientName, sin escribir y SIN fallback a User.name',
-    async (_l, recipientName) => {
+    'crear sin destinatario (%s) ⇒ 400 VALIDATION_ERROR details.field=recipientFirstName, sin escribir y SIN fallback a User.name',
+    async (_l, recipientFirstName) => {
       const { svc, prisma } = build(baseUser({ name: 'Ana' }));
       await expect(
-        svc.createAddress('u1', { ...body, recipientName } as unknown as AddressDto),
-      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', details: { field: 'recipientName' } });
+        svc.createAddress('u1', { ...body, recipientFirstName, recipientLastName: 'Pérez' } as unknown as AddressDto),
+      ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', details: { field: 'recipientFirstName', reason: 'too_short' } });
       expect(prisma.address.create).not.toHaveBeenCalled();
       // El servidor ni siquiera consulta al usuario para "rellenar" el nombre.
       expect(prisma.user.findUnique).not.toHaveBeenCalled();
@@ -200,17 +205,18 @@ describe('UsersService direcciones — recipientName obligatorio al crear, no va
   it('recipientName se valida ANTES que el país (una dirección US sin nombre falla por el nombre)', async () => {
     const { svc } = build(baseUser());
     await expect(
-      svc.createAddress('u1', { ...body, country: 'US', recipientName: '' } as AddressDto),
+      svc.createAddress('u1', { ...body, country: 'US', recipientFirstName: '', recipientLastName: '' } as unknown as AddressDto),
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     await expect(
-      svc.createAddress('u1', { ...body, country: 'US', recipientName: 'X' } as AddressDto),
+      svc.createAddress('u1', { ...body, country: 'US', recipientFirstName: 'Ana', recipientLastName: 'Pérez' } as unknown as AddressDto),
     ).rejects.toMatchObject({ code: 'ADDRESS_NOT_MX' });
   });
 
-  it('AddressDto: recipientName ausente ⇒ error del pipe (IsString) — no llega al servicio', async () => {
+  it('AddressDto: nombre ausente ⇒ llega al servicio, que responde 400 con details.field (el pipe no da `details`)', async () => {
     const dto = plainToInstance(AddressDto, { ...body });
-    const errors = await validate(dto, { whitelist: true });
-    expect(errors.map((e) => e.property)).toContain('recipientName');
+    expect(await validate(dto, { whitelist: true })).toHaveLength(0);
+    const { svc } = build(baseUser());
+    await expect(svc.createAddress('u1', dto)).rejects.toMatchObject({ details: { field: 'recipientFirstName' } });
   });
 
   const old = { id: 'a-old', userId: 'u1', recipientName: null, ...body, line2: null, neighborhood: null, references: null, isDefault: true };
@@ -228,7 +234,7 @@ describe('UsersService direcciones — recipientName obligatorio al crear, no va
 
   it('PATCH con recipientName válido lo escribe recortado (remedio de RECIPIENT_NAME_REQUIRED)', async () => {
     const { svc, prisma } = build(baseUser(), [old]);
-    const res = await svc.updateAddress('u1', 'a-old', { recipientName: ' Ana Pérez ' });
+    const res = await svc.updateAddress('u1', 'a-old', { recipientFirstName: ' Ana ', recipientLastName: ' Pérez ' } as unknown as UpdateAddressDto);
     expect(prisma.address.update.mock.calls[0][0].data).toEqual({ recipientName: 'Ana Pérez' });
     expect(res.recipientName).toBe('Ana Pérez');
   });
@@ -262,7 +268,8 @@ describe('UsersService direcciones — recipientName obligatorio al crear, no va
 
 describe('UsersService direcciones — norma «nunca `data: dto`»: lista blanca campo a campo (v1.67.1, F2-7)', () => {
   const body = {
-    recipientName: 'Ana Pérez',
+    recipientFirstName: 'Ana',
+    recipientLastName: 'Pérez',
     line1: 'Av. Siempre Viva 742',
     neighborhood: 'San Ángel',
     city: 'CDMX',

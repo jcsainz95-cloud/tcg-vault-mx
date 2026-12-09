@@ -45,7 +45,7 @@ beforeAll(async () => {
   sweep = h.app.get(BuylistSweepJobService);
   const auth = h.app.get(AuthService);
   const staff = async (role: Role, tag: string) => {
-    const u = await h.prisma.user.create({ data: { role, name: `${tag} ${RUN}`, email: `pb1-${tag}-${RUN}@e2e.local`, emailVerified: true, phone: '5512340000', locale: 'es' } });
+    const u = await h.prisma.user.create({ data: { role, name: `${tag} ${RUN}`, firstName: 'Carla', lastName: 'Fuentes', email: `pb1-${tag}-${RUN}@e2e.local`, emailVerified: true, phone: '5512340000', locale: 'es' } });
     return { id: u.id, token: (await auth.issueTokens(u)).accessToken };
   };
   operator = await staff(Role.vault_operator, 'op');
@@ -77,7 +77,7 @@ beforeEach(() => {
 async function seller() {
   seq += 1;
   const u = await h.prisma.user.create({
-    data: { role: 'customer', name: `Vendedora PB1 ${RUN} ${seq}`, email: `pb1-seller-${RUN}-${seq}@e2e.local`, emailVerified: true, phone: '5511112222', locale: 'es' },
+    data: { role: 'customer', name: `Vendedora PB1 ${RUN} ${seq}`, firstName: 'Carla', lastName: 'Fuentes', email: `pb1-seller-${RUN}-${seq}@e2e.local`, emailVerified: true, phone: '5511112222', locale: 'es' },
   });
   return { id: u.id, email: u.email!, token: (await h.app.get(AuthService).issueTokens(u)).accessToken };
 }
@@ -370,7 +370,7 @@ describe('criterio 12 (M5) y M3 — el plazo solo lo cambia el dueño; el mismo 
   });
   beforeAll(async () => {
     prevOwnerId = (await h.prisma.user.findFirst({ where: { isOwner: true }, select: { id: true } }))?.id ?? null;
-    const u = await h.prisma.user.create({ data: { role: 'super_admin', name: `Dueña PB1 ${RUN}`, email: `pb1-owner-${RUN}@e2e.local`, emailVerified: true, phone: '5512340001', locale: 'es' } });
+    const u = await h.prisma.user.create({ data: { role: 'super_admin', name: `Dueña PB1 ${RUN}`, firstName: 'Carla', lastName: 'Fuentes', email: `pb1-owner-${RUN}@e2e.local`, emailVerified: true, phone: '5512340001', locale: 'es' } });
     const { markOwner } = await import('./helpers/spend-db');
     await markOwner(h, u.id);
     owner = { id: u.id, token: (await h.app.get(AuthService).issueTokens(u)).accessToken };

@@ -138,7 +138,7 @@ describe('SEC-SETTLE-LATE · el settle solo liquida desde pending/failed (Postgr
     });
     const passwordHash = (await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email } })).passwordHash;
     const u = await h.prisma.user.create({
-      data: { email: `sl80.${RUN}@e2e.local`, passwordHash, name: 'SL80 Cliente', role: 'customer', emailVerified: true },
+      data: { email: `sl80.${RUN}@e2e.local`, passwordHash, name: 'SL80 Cliente', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', emailVerified: true },
     });
     userId = u.id;
     fx = mkOrderFactory(h, { userId, template: { cardId: base.cardId, locationId: base.locationId! } });

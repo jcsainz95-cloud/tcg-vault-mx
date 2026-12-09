@@ -75,7 +75,8 @@ async function expectNoHorizontalOverflow(page: Page, state: string) {
 async function fillGuestForm(page: Page) {
   await page.getByLabel(t('es', 'checkout.guest.email.label'), { exact: true }).fill('invitado@dominio.com');
   await page.getByRole('checkbox', { name: /Confirmo que/ }).check();
-  await page.getByLabel(t('es', 'checkout.guest.recipientName')).fill('Juan Pérez');
+  await page.locator('#guest-recipientFirstName').fill('Juan');
+  await page.locator('#guest-recipientLastName').fill('Pérez');
   await page.getByLabel(t('es', 'addresses.postalCode')).fill('44100');
   await chooseNeighborhood(page, 'Guadalajara Centro');
   await page.getByLabel(t('es', 'addresses.line1')).fill('Av. Vallarta 1234');
@@ -199,16 +200,16 @@ for (const vp of VIEWPORTS) {
       }
     });
 
-    test(`@real L4 · formulario vacío: 6 obligatorios visibles, 2 plegados, ≤ 2 casillas (${vp.width})`, async ({ page }) => {
+    test(`@real L4 · formulario vacío: 7 obligatorios visibles (Nombre y Apellidos separados, §NOMBRE-APELLIDO), 2 plegados, ≤ 2 casillas (${vp.width})`, async ({ page }) => {
       await addCardAndOpenCheckout(page);
       const form = page.getByTestId('guest-form');
       const fields = form.locator('input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea');
-      await expect(fields.filter({ visible: true })).toHaveCount(6);
+      await expect(fields.filter({ visible: true })).toHaveCount(7);
       expect(await form.locator('input[type="checkbox"]').count()).toBeLessThanOrEqual(2);
       const fold = form.getByRole('button', { name: new RegExp(t('es', 'checkout.guest.optionalFold').replace(/[()]/g, '\\$&')) });
       await expect(fold).toHaveAttribute('aria-expanded', 'false');
       await fold.click();
-      await expect(fields.filter({ visible: true })).toHaveCount(8);
+      await expect(fields.filter({ visible: true })).toHaveCount(9);
     });
 
     test(`@real L6 · doble toque en PAGAR crea UNA sesión (${vp.width})`, async ({ page }) => {

@@ -26,7 +26,7 @@ const ADDRESS = {
   postalCode: '06600',
   country: 'MX',
   phone: '5512345678',
-  recipientName: 'Juan Pérez López',
+  recipientFirstName: 'Juan', recipientLastName: 'Pérez López',
 };
 
 describe('E2E — v1.68 §4-R: la reserva tiene DUEÑO (reintento del mismo cliente, un cobro por pieza)', () => {
@@ -136,7 +136,7 @@ describe('E2E — v1.68 §4-R: la reserva tiene DUEÑO (reintento del mismo clie
         email: ownerEmail,
         // Mismo hash que el fixture ⇒ misma contraseña, sin volver a derivar argon2 en el test.
         passwordHash: seedCustomer.passwordHash,
-        name: 'E2E Reservation Owner',
+        name: 'E2E Reservation Owner', firstName: 'Carla', lastName: 'Fuentes',
         role: 'customer',
         locale: 'es',
         phone: seedCustomer.phone,

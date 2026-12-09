@@ -57,7 +57,7 @@ beforeAll(async () => {
   sweep = h.app.get(BuylistSweepJobService);
   const auth = h.app.get(AuthService);
   const staff = async (role: Role, tag: string) => {
-    const u = await h.prisma.user.create({ data: { role, name: `${tag} ${RUN}`, email: `pers-${tag}-${RUN}@e2e.local`, emailVerified: true, phone: '5512340000', locale: 'es' } });
+    const u = await h.prisma.user.create({ data: { role, name: `${tag} ${RUN}`, firstName: 'Carla', lastName: 'Fuentes', email: `pers-${tag}-${RUN}@e2e.local`, emailVerified: true, phone: '5512340000', locale: 'es' } });
     return { id: u.id, token: (await auth.issueTokens(u)).accessToken };
   };
   operator = await staff(Role.vault_operator, 'op');
@@ -102,7 +102,7 @@ beforeEach(() => {
 async function seller(locale: 'es' | 'en' = 'es') {
   seq += 1;
   const u = await h.prisma.user.create({
-    data: { role: 'customer', name: `Vendedora ${RUN} ${seq}`, email: `pers-seller-${RUN}-${seq}@e2e.local`, emailVerified: true, phone: '5511112222', locale },
+    data: { role: 'customer', name: `Vendedora ${RUN} ${seq}`, firstName: 'Carla', lastName: 'Fuentes', email: `pers-seller-${RUN}-${seq}@e2e.local`, emailVerified: true, phone: '5511112222', locale },
   });
   const token = (await h.app.get(AuthService).issueTokens(u)).accessToken;
   return { id: u.id, email: u.email!, token };

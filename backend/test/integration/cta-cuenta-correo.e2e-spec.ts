@@ -111,7 +111,7 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
 
   const nextEmail = (tag = 'u') => `cta.${RUN}.${tag}${(seq += 1)}@example.com`;
   const emailOnly = (email: string, extra: Record<string, unknown> = {}) =>
-    h.api('POST', '/auth/register/email-only', { json: { phone: '5512345678', email, ...extra } });
+    h.api('POST', '/auth/register/email-only', { json: { firstName: 'Ana', lastName: 'Pérez', phone: '5512345678', email, ...extra } });
   const accountSetup = (json: Record<string, unknown>) => h.api('POST', '/auth/account-setup', { json });
   const me = (token: string) => h.api('GET', '/users/me', { token });
   const userBy = (email: string) => h.prisma.user.findUniqueOrThrow({ where: { email } });
@@ -141,7 +141,7 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
   /** Cuenta con contraseña (`register`) ⇒ `{ id, email, access }`. */
   async function withPassword(tag = 'w', verified = false) {
     const email = nextEmail(tag);
-    const r = await h.api('POST', '/auth/register', { json: { email, password: PASSWORD, name: 'Ana Pérez', phone: '5512345678' } });
+    const r = await h.api('POST', '/auth/register', { json: { email, password: PASSWORD, firstName: 'Ana', lastName: 'Pérez', phone: '5512345678' } });
     expect(r.status).toBe(201);
     const u = await h.prisma.user.update({ where: { email }, data: { emailVerified: verified } });
     return { id: u.id, email, access: r.body.accessToken as string, refresh: r.body.refreshToken as string };
@@ -151,7 +151,7 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
   async function googleOnly(tag = 'g') {
     const email = nextEmail(tag);
     const u = await h.prisma.user.create({
-      data: { email, passwordHash: null, name: 'G', nameSource: 'google', role: 'customer', authProvider: 'google', googleId: `g-${randomUUID()}`, emailVerified: true },
+      data: { email, passwordHash: null, name: 'G', firstName: 'Carla', lastName: 'Fuentes', nameSource: 'google', role: 'customer', authProvider: 'google', googleId: `g-${randomUUID()}`, emailVerified: true },
     });
     const pair = await h.app.get(AuthService).issueTokens(u);
     return { id: u.id, email, access: pair.accessToken };
@@ -200,8 +200,11 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
       passwordHash: null,
       phone: '5511111111',
       googleId: null,
-      name: email.split('@')[0],
-      nameSource: 'derived',
+      // §NOMBRE-APELLIDO: ya no se fabrica del correo; sale de las casillas del comprador (el `name` de más se descarta).
+      name: 'Ana Pérez',
+      firstName: 'Ana',
+      lastName: 'Pérez',
+      nameSource: 'user',
       authProvider: 'local',
       role: 'customer',
       status: 'active',
@@ -222,7 +225,7 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
 
     const m = await me(r.body.accessToken);
     expect(m.status).toBe(200);
-    expect(m.body).toMatchObject({ hasPassword: false, accountSetupPending: true, nameSource: 'derived', phone: '5511111111', emailVerified: false });
+    expect(m.body).toMatchObject({ hasPassword: false, accountSetupPending: true, nameSource: 'user', phone: '5511111111', emailVerified: false });
     const audit = await h.prisma.auditLog.findMany({ where: { action: 'auth.register_email_only', entityId: u.id } });
     expect(audit).toHaveLength(1);
     expect(audit[0].entityType).toBe('User');
@@ -330,7 +333,7 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
     expect(await h.prisma.address.count({ where: { userId } })).toBe(0);
     expect((await h.prisma.order.findUniqueOrThrow({ where: { id: orderId } })).userId).toBeNull();
 
-    const s = await accountSetup({ token: lastSetupClear(email), name: 'Ana López', password: PASSWORD });
+    const s = await accountSetup({ token: lastSetupClear(email), firstName: 'Ana', lastName: 'López', password: PASSWORD });
     expect([s.status, s.text]).toEqual([200, s.text]);
     const tok = await h.login(email, PASSWORD);
     const c2 = await h.api('GET', '/orders/claimable', { token: tok });
@@ -364,20 +367,20 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
       const p = await pending('b8');
       const before = await userBy(p.email);
       const planted = await defaultAddress(p.id);
-      const r = await accountSetup({ token: p.clear, name: '  Ana López  ', password: PASSWORD });
+      const r = await accountSetup({ token: p.clear, firstName: '  Ana ', lastName: ' López  ', password: PASSWORD });
       expect([r.status, r.text]).toEqual([200, r.text]);
       expect(Object.keys(r.body).sort()).toEqual(['deviceToken', 'ok']);
       expect(r.body.ok).toBe(true);
       const after = await userBy(p.email);
       expect(after.passwordHash).not.toBeNull();
       expect(await argon2.verify(after.passwordHash!, PASSWORD)).toBe(true);
-      expect(after).toMatchObject({ name: 'Ana López', nameSource: 'user', emailVerified: true, mustChangePassword: false });
+      expect(after).toMatchObject({ name: 'Ana López', firstName: 'Ana', lastName: 'López', nameSource: 'user', emailVerified: true, mustChangePassword: false });
       expect(after.tokenVersion).toBe(before.tokenVersion + 1);
       expect((await me(p.access)).status).toBe(401);
       expect((await h.api('POST', '/auth/refresh', { json: { refreshToken: p.refresh } })).status).toBe(401);
       // 5-bis: lo cargado antes de probar el buzón no queda como destino por defecto.
       expect((await h.prisma.address.findUniqueOrThrow({ where: { id: planted.id } })).isDefault).toBe(false);
-      const again = await accountSetup({ token: p.clear, name: 'Otro', password: 'OtraClave123' });
+      const again = await accountSetup({ token: p.clear, firstName: 'Otro', lastName: 'Persona', password: 'OtraClave123' });
       expect([again.status, again.body?.error?.code]).toEqual([422, 'ACCOUNT_SETUP_TOKEN_INVALID']);
       expect(await h.login(p.email, PASSWORD)).toEqual(expect.any(String));
       const audit = await h.prisma.auditLog.findMany({ where: { action: 'auth.account_setup_completed', entityId: p.id } });
@@ -391,7 +394,7 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
         doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'queueMicrotask', 'hrtime', 'performance'],
       });
       try {
-        const r = await accountSetup({ token: p.clear, name: 'Ana', password: PASSWORD });
+        const r = await accountSetup({ token: p.clear, firstName: 'Ana', lastName: 'Pérez', password: PASSWORD });
         expect([r.status, r.body?.error?.code]).toEqual([422, 'ACCOUNT_SETUP_TOKEN_INVALID']);
       } finally {
         jest.useRealTimers();
@@ -402,7 +405,7 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
     it('tipos cruzados: password_reset en account-setup ⇒ 422; account_setup en reset-password ⇒ 422 RESET_TOKEN_INVALID', async () => {
       const p = await pending('b8x');
       const reset = await issueAuthToken(h, p.id, AuthTokenType.password_reset);
-      const a = await accountSetup({ token: reset, name: 'Ana', password: PASSWORD });
+      const a = await accountSetup({ token: reset, firstName: 'Ana', lastName: 'Pérez', password: PASSWORD });
       expect([a.status, a.body?.error?.code]).toEqual([422, 'ACCOUNT_SETUP_TOKEN_INVALID']);
       const b = await h.api('POST', '/auth/reset-password', { json: { token: p.clear, password: PASSWORD } });
       expect([b.status, b.body?.error?.code]).toEqual([422, 'RESET_TOKEN_INVALID']);
@@ -415,7 +418,7 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
     it('anula los otros account_setup y password_reset pendientes de la cuenta', async () => {
       const p = await pending('b8a');
       const reset = await issueAuthToken(h, p.id, AuthTokenType.password_reset);
-      const r = await accountSetup({ token: p.clear, name: 'Ana', password: PASSWORD });
+      const r = await accountSetup({ token: p.clear, firstName: 'Ana', lastName: 'Pérez', password: PASSWORD });
       expect(r.status).toBe(200);
       const pend = await h.prisma.authToken.count({ where: { userId: p.id, usedAt: null, type: { in: ['account_setup', 'password_reset'] as AuthTokenType[] } } });
       expect(pend).toBe(0);
@@ -427,21 +430,36 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
       const p = await pending('b8v');
       for (const body of [
         { token: p.clear, name: '   ', password: PASSWORD },
-        { token: p.clear, name: 'Ana', password: 'corta' },
+        { token: p.clear, firstName: 'Ana', lastName: 'Pérez', password: 'corta' },
         { token: p.clear, name: 'x'.repeat(121), password: PASSWORD },
-        { token: p.clear, password: PASSWORD },
+        // §NOMBRE-APELLIDO: el par llega incompleto o inválido ⇒ 400 antes de tocar el token.
+        { token: p.clear, firstName: 'Ana', password: PASSWORD },
+        { token: p.clear, firstName: 'Juan2', lastName: 'Pérez', password: PASSWORD },
       ]) {
         const r = await accountSetup(body);
         expect([JSON.stringify(body).slice(0, 40), r.status]).toEqual([JSON.stringify(body).slice(0, 40), 400]);
         expect((await h.prisma.authToken.findUniqueOrThrow({ where: { tokenHash: sha256(p.clear) } })).usedAt).toBeNull();
       }
-      expect((await accountSetup({ token: p.clear, name: 'Ana', password: PASSWORD })).status).toBe(200);
+      expect((await accountSetup({ token: p.clear, firstName: 'Ana', lastName: 'Pérez', password: PASSWORD })).status).toBe(200);
+    });
+
+    it('M-7/M-8: un solo campo del par ⇒ pair_required; `name` suelto ⇒ use_first_last (sin quemar el token)', async () => {
+      const p = await pending('b8m');
+      const one = await accountSetup({ token: p.clear, lastName: 'Pérez', password: PASSWORD });
+      expect([one.status, one.body.error.details]).toEqual([400, { field: 'firstName', reason: 'pair_required' }]);
+      const loose = await accountSetup({ token: p.clear, name: 'Ana Pérez', password: PASSWORD });
+      expect([loose.status, loose.body.error.details]).toEqual([400, { field: 'name', reason: 'use_first_last' }]);
+      const sp = await h.api('POST', '/auth/set-password', { token: p.access, json: { newPassword: PASSWORD, firstName: 'Ana' } });
+      expect([sp.status, sp.body.error.details]).toEqual([400, { field: 'lastName', reason: 'pair_required' }]);
+      const sp2 = await h.api('POST', '/auth/set-password', { token: p.access, json: { newPassword: PASSWORD, name: 'Ana Pérez' } });
+      expect([sp2.status, sp2.body.error.details]).toEqual([400, { field: 'name', reason: 'use_first_last' }]);
+      expect((await h.prisma.authToken.findUniqueOrThrow({ where: { tokenHash: sha256(p.clear) } })).usedAt).toBeNull();
     });
 
     it('cuenta bloqueada ⇒ 403 USER_BLOCKED', async () => {
       const p = await pending('b8b');
       await h.prisma.user.update({ where: { id: p.id }, data: { status: 'blocked' } });
-      const r = await accountSetup({ token: p.clear, name: 'Ana', password: PASSWORD });
+      const r = await accountSetup({ token: p.clear, firstName: 'Ana', lastName: 'Pérez', password: PASSWORD });
       expect([r.status, r.body?.error?.code]).toEqual([403, 'USER_BLOCKED']);
       expect((await userBy(p.email)).passwordHash).toBeNull();
     });
@@ -455,12 +473,12 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
     it('setupPending ⇒ 200 con par nuevo; refresh viejo 401; emailVerified sigue false y claimable 403', async () => {
       const p = await pending('b10');
       const before = await userBy(p.email);
-      const r = await setPassword(p.access, { newPassword: PASSWORD, name: '  Ana Set ' });
+      const r = await setPassword(p.access, { newPassword: PASSWORD, firstName: ' Ana ', lastName: ' Setup ' });
       expect([r.status, r.text]).toEqual([200, r.text]);
       expect(Object.keys(r.body).sort()).toEqual(['accessToken', 'ok', 'refreshToken']);
       const after = await userBy(p.email);
       expect(await argon2.verify(after.passwordHash!, PASSWORD)).toBe(true);
-      expect(after).toMatchObject({ emailVerified: false, name: 'Ana Set', nameSource: 'user' });
+      expect(after).toMatchObject({ emailVerified: false, name: 'Ana Setup', firstName: 'Ana', lastName: 'Setup', nameSource: 'user' });
       expect(after.tokenVersion).toBe(before.tokenVersion + 1);
       expect((await h.api('POST', '/auth/refresh', { json: { refreshToken: p.refresh } })).status).toBe(401);
       expect((await me(p.access)).status).toBe(401);
@@ -539,7 +557,7 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
     expect([r1.status, r1.text]).toEqual([200, r1.text]);
     expect(r1.body).toMatchObject({ email: e1, accountSetupPending: true, emailVerified: false });
     expect((await h.prisma.user.findUniqueOrThrow({ where: { id: p.id } })).email).toBe(e1);
-    const old = await accountSetup({ token: p.clear, name: 'Ana', password: PASSWORD });
+    const old = await accountSetup({ token: p.clear, firstName: 'Ana', lastName: 'Pérez', password: PASSWORD });
     expect([old.status, old.body?.error?.code]).toEqual([422, 'ACCOUNT_SETUP_TOKEN_INVALID']);
     const stray = await h.api('POST', '/auth/reset-password', { json: { token: strayReset, password: 'OtraClave123' } });
     expect([stray.status, stray.body?.error?.code]).toEqual([422, 'RESET_TOKEN_INVALID']);
@@ -571,7 +589,7 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
     expect((await h.prisma.user.findUniqueOrThrow({ where: { id: p.id } })).email).toBe(e3);
     expect(bandeja.length).toBe(mails4);
     // El enlace vigente (del correo e3) termina la cuenta.
-    expect((await accountSetup({ token: lastSetupClear(e3), name: 'Ana', password: PASSWORD })).status).toBe(200);
+    expect((await accountSetup({ token: lastSetupClear(e3), firstName: 'Ana', lastName: 'Pérez', password: PASSWORD })).status).toBe(200);
   });
 
   /**
@@ -606,7 +624,7 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
     expect(await setupTokens()).toBe(3);
     expect(mailsTo(e3)).toHaveLength(0);
     // El enlace vigente (del correo e2) sigue terminando la cuenta: el 429 no anuló nada.
-    expect((await accountSetup({ token: lastSetupClear(e2), name: 'Ana', password: PASSWORD })).status).toBe(200);
+    expect((await accountSetup({ token: lastSetupClear(e2), firstName: 'Ana', lastName: 'Pérez', password: PASSWORD })).status).toBe(200);
   });
 
   // ───────────────────────────────────────────── CTA-B12 ─────────────────────────────────────────────

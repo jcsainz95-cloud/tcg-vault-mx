@@ -39,7 +39,7 @@ const ADDRESS = {
   postalCode: '06600',
   country: 'MX',
   phone: '5512345678',
-  recipientName: 'Juan Pérez López',
+  recipientFirstName: 'Juan', recipientLastName: 'Pérez López',
 };
 
 /** Crea una pieza vendible propia de la corrida, clonando los datos de una del seed. */
@@ -229,6 +229,29 @@ describe('E2E — Guest checkout (comprar sin cuenta)', () => {
       expect(res.status).toBe(422);
       expect(res.body.error.code).toBe('PHONE_INVALID');
       expect(res.body.error.details).toMatchObject({ field: 'phone' });
+    });
+
+    it.each([
+      ['Juan2', 'Pérez', 'recipientFirstName', 'bad_chars'],
+      ['Juan', 'a@b', 'recipientLastName', 'bad_chars'],
+      ['', 'Pérez', 'recipientFirstName', 'too_short'],
+      ['test', 'Pérez', 'recipientFirstName', 'not_a_name'],
+    ])('NA-9: destinatario del invitado «%s» «%s» ⇒ 400 {field:%s, reason:%s}, sin crear pedido', async (first, last, field, reason) => {
+      const res = await h.api('POST', '/checkout/guest/session', {
+        json: { inventoryItemIds: [itemId], email: GUEST_EMAIL, shippingAddress: { ...ADDRESS, recipientFirstName: first, recipientLastName: last }, acceptedTerms: true },
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(res.body.error.details).toEqual({ field, reason });
+    });
+
+    it('NA-9: el `recipientName` suelto del contrato viejo ya no basta (falta recipientFirstName ⇒ 400)', async () => {
+      const { recipientFirstName: _a, recipientLastName: _b, ...rest } = ADDRESS;
+      const res = await h.api('POST', '/checkout/guest/session', {
+        json: { inventoryItemIds: [itemId], email: GUEST_EMAIL, shippingAddress: { ...rest, recipientName: 'Juan Pérez López' }, acceptedTerms: true },
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error.details.field).toBe('recipientFirstName');
     });
 
     it('correo con formato inválido bloquea el pago (criterio 47)', async () => {
@@ -569,7 +592,7 @@ describe('E2E — Guest checkout (comprar sin cuenta)', () => {
         kind: 'guest_direct_ship',
         orderNumber,
         guestEmail: GUEST_EMAIL,
-        recipientName: ADDRESS.recipientName,
+        recipientName: `${ADDRESS.recipientFirstName} ${ADDRESS.recipientLastName}`,
         userId: null,
       });
     });
@@ -652,7 +675,7 @@ describe('E2E — Guest checkout (comprar sin cuenta)', () => {
 
     beforeAll(async () => {
       const reg = await h.api('POST', '/auth/register', {
-        json: { email: GUEST_EMAIL, password: 'Invitado123!', name: 'Juan Pérez', phone: '5512345678' },
+        json: { email: GUEST_EMAIL, password: 'Invitado123!', firstName: 'Juan', lastName: 'Pérez', phone: '5512345678' },
       });
       expect(reg.status).toBe(201);
       // El reclamo EXIGE correo verificado: se simula el clic del correo de verificación.

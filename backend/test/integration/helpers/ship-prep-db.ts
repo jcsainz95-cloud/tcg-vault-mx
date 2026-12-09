@@ -102,6 +102,7 @@ export class ShipPrepDb {
         email: opts.email ?? `sp.${this.run}.${k}@e2e.local`,
         passwordHash: this.passwordHash,
         name,
+        firstName: 'Carla', lastName: 'Fuentes',
         nameSource: opts.nameSource ?? 'user',
         role: 'customer',
         phone: '5512345678', // §CELULAR

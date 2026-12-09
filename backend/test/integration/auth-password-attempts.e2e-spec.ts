@@ -48,7 +48,7 @@ describe('E2E — C7: límite de intentos de contraseña por cuenta (v1.80)', ()
     const u = await h.prisma.user.create({
       data: {
         email,
-        name: 'C7',
+        name: 'C7', firstName: 'Carla', lastName: 'Fuentes',
         role: p.role ?? Role.customer,
         status: p.status ?? UserStatus.active,
         passwordHash: p.passwordHash === undefined ? goodHash : p.passwordHash,

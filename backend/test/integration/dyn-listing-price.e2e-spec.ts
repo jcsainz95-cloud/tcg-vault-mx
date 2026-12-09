@@ -37,7 +37,7 @@ const ADDRESS = {
   postalCode: '06600',
   country: 'MX',
   phone: '5512345678',
-  recipientName: 'Juan Pérez López',
+  recipientFirstName: 'Juan', recipientLastName: 'Pérez López',
 };
 
 describe('E2E — §DYN.5 precio del día (M-94): se cobra lo que se ve', () => {

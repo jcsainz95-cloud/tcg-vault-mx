@@ -117,7 +117,7 @@ describe('AccountView · un componente, dos puertas (DESIGN_SYSTEM §33.5/§33.6
     getMe.mockResolvedValue(customer);
     updateMe.mockImplementation(async () => {
       // Como el servidor: tras el PATCH, el siguiente GET /users/me ya trae `nameSource='user'`.
-      const patched = { ...customer, name: 'Juan Carlos Sainz', nameSource: 'user' as const };
+      const patched = { ...customer, name: 'Juan Carlos Sainz', firstName: 'Juan Carlos', lastName: 'Sainz', nameRequired: false, nameSource: 'user' as const };
       getMe.mockResolvedValue(patched);
       return patched;
     });
@@ -130,9 +130,10 @@ describe('AccountView · un componente, dos puertas (DESIGN_SYSTEM §33.5/§33.6
     const save = screen.getAllByRole('button', { name: 'Guardar' })[0];
     expect(save).toBeEnabled();
 
-    fireEvent.change(name, { target: { value: 'Juan Carlos Sainz' } });
+    fireEvent.change(name, { target: { value: 'Juan Carlos' } });
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'Sainz' } });
     fireEvent.click(save);
-    await waitFor(() => expect(updateMe).toHaveBeenCalledWith({ name: 'Juan Carlos Sainz' }));
+    await waitFor(() => expect(updateMe).toHaveBeenCalledWith({ firstName: 'Juan Carlos', lastName: 'Sainz' }));
     await waitFor(() => expect(screen.queryByTestId('name-derived-note')).not.toBeInTheDocument());
     expect(screen.getByRole('status')).toHaveTextContent('GUARDADO');
   });
@@ -190,14 +191,15 @@ describe('AccountView · un componente, dos puertas (DESIGN_SYSTEM §33.5/§33.6
     expect(save).toBeEnabled();
   });
 
-  it('nombre vacío ⇒ «Escribe tu nombre.» sin llamar a la API', async () => {
+  it('NA-1 · nombre y apellidos vacíos ⇒ dicen qué falta, sin llamar a la API', async () => {
     setStoredUser(customer);
     getMe.mockResolvedValue(customer);
     renderWithProviders(<AccountView surface="storefront" />, 'es');
     const name = await screen.findByLabelText('Nombre');
     fireEvent.change(name, { target: { value: '   ' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Guardar' })[0]);
-    expect(await screen.findByText('Escribe tu nombre.')).toBeInTheDocument();
+    expect(await screen.findByText('Escribe tu nombre')).toBeInTheDocument();
+    expect(screen.getByText('Escribe tu apellido')).toBeInTheDocument();
     expect(updateMe).not.toHaveBeenCalled();
   });
 
@@ -308,7 +310,8 @@ describe('UX-12 · «Mi cuenta» sin correo', () => {
       if (!el) throw new Error('sin sección de perfil');
       return el;
     });
-    expect(within(profile).getByLabelText('Nombre')).toHaveValue('Ana Operadora');
+    expect(within(profile).getByLabelText('Nombre')).toHaveValue('Ana');
+    expect(within(profile).getByLabelText('Apellidos')).toHaveValue('Operadora');
     expect(within(profile).getByLabelText('Celular')).toHaveValue('');
     expect(profile.textContent).not.toMatch(/Así te llamamos en los correos/);
     expect(profile.textContent).not.toMatch(/Sin celular\. Lo necesitas para vender\./i);
