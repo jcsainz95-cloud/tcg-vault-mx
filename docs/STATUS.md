@@ -83,12 +83,14 @@ NO MEDIDO: Railway (versión, rol, borde/IP real para `X-Forwarded-For`), `PRIVA
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-09 · QA M-13 (errores de nombre coherentes) · pendiente re-gate qa + seguridad-lead
-- `/auth/register` y `register/email-only`: `name` suelto (sin el par) ⇒ 400 `use_first_last` (`field:name`); un solo campo ⇒ 400 `pair_required` (`field` = el que falta). Par completo + `name` ⇒ el `name` se descarta (lo exige cta-cuenta-correo CTA-B1).
-- `google/complete`: un solo campo ⇒ `pair_required`; `name` suelto ⇒ `use_first_last`; sin par y `given_name/family_name` del token que no pasan §2 ⇒ 400 §2 (ya era así; ahora con prueba).
-- Alta M6 de cliente sin ningún nombre ⇒ 400 `pair_required` (`field:firstName`); equipo sigue con 422 `field:name`; orden de las demás validaciones intacto. DTOs ganan `name?: unknown` (antes el whitelist lo descartaba).
-- Pruebas: unit 660 suites / 11462 tests verdes; e2e nombre-apellido, auth*, cta*, admin* verdes (14 suites; cta-cuenta-correo corregida a regla «solo suelto»). Rojo medido: unit google-signup 1/7, e2e nombre-apellido 2/31 al revertir src.
-- NO MEDIDO: producción, e2e completa de una corrida.
+## Backend (backend) — 2026-12-09 · §CS-RECUPERA servidor (CSR-3..9, 15, 19, 21) · pendiente gate qa + seguridad-lead
+- `POST /card-show/notify` con `kind` (default attendee; vendor/sponsor exigen nombre, apellidos, celular MX, negocio; `vendorGame?` solo vendor; 400 `{field}` por tipo). Siempre 202. Sin `adult` (no está en CSR-3: el front no debe enviarlo).
+- Migración aditiva `20261227100000_card_show_recupera`: enum `CardShowContactKind`, `kind?`/`vendorGame?` en CardShowContact y UNA tabla extra `CardShowSignupMail` (cola con reintento, única por contacto+tipo+correo; no está en el anexo: pedir al arquitecto que la documente).
+- El tipo solo sube (UPDATE condicional); completa vacíos sin pisar lo lleno ni `panelClearedFields`; viejos quedan `kind=NULL` («Sin tipo»); baja previa respetada. Attendee nuevo ya crea su contacto al instante (kind attendee).
+- Correos: interno al dueño (asunto con el tipo; filtro que descarta cualquier `@jakomi.mx` en To/CC) y confirmación genérica a vendor/sponsor con baja de un clic, una vez por (contacto, tipo), no a quien tiene baja; cola drenada por `card-show-announce-notice` (5 min) con espera exponencial y por un disparo en segundo plano.
+- Contactos: filtro `kind=attendee|vendor|sponsor|none` (combinable), campo `kind` en lista/detalle y columna `kind` («Sin tipo») en el CSV. Dial `cardShowJakomiCollab` (default ON, PUT /admin/settings, super_admin) ⇒ `brand:{jakomi}` en `/page` y `/header`. Versión 0.8 por defecto; 0.7 siempre elegible.
+- Pruebas: unit completa 661 suites/11470 tests (2 guardas ajustadas: enum sin línea §0 y `audience:'staff'`); integración card-show 8 suites/120 verdes; nueva `card-show-recupera` 9/9 (rojo medido 2/9 al quitar «tipo solo sube» y filtro Jakomi). tsc y lint limpios.
+- NO MEDIDO: envío real por Resend, producción, aplicar la migración sobre datos reales.
 
 ## Frontend (frontend) — 2026-12-09 · §CS-RECUPERA (CSR-1..22) cliente · pendiente gate qa + seguridad-lead
 - Pública `/card-show`: «Avísame» en las 4 etapas (ignora `notifyOpen`), selector «Soy» sin valor por defecto (asistente solo correo; vendedor/patrocinador nombre, apellidos, celular, negocio, «Tengo 18 años o más»; vendedor juego opcional; sin Estado) → `NotifyForm.tsx`, `postNotify` con `kind` y campos.

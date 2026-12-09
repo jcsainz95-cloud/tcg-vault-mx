@@ -12,8 +12,7 @@ import { canonicalizeMailbox, normalizeEmail } from '../mailbox.util';
 import { isCurrentEvent } from './event-stage.util';
 import { dayToIso } from './event-time.util';
 import { CardShowNoticeTokenService } from './card-show-notice-token.service';
-import { Prisma } from '@prisma/client';
-import { mergeOrigins } from './card-show-contacts-sync.service';
+import { CardShowSignupService, parseTypedNotify } from './card-show-signup.service';
 import { hasNoticeConsent, noticeBaseWhere, noticePrivacyVersions } from './notice-consent.util';
 
 /** Candado de aviso (advisory) para reservar un lote: dos instancias no toman las mismas filas. */
@@ -56,6 +55,7 @@ export class CardShowNoticesService {
     private readonly noticeTokens: CardShowNoticeTokenService,
     private readonly mail: CardShowMailService,
     private readonly audit: AuditService,
+    private readonly signup: CardShowSignupService,
   ) {}
 
   versions(): string[] {
@@ -86,8 +86,9 @@ export class CardShowNoticesService {
    * Siempre resuelve (el controlador responde `202`): no revela si el correo ya existía. NO envía correo. Crea un `CardShowLead`
    * `visitor` con `source=notify_next`, ya `confirmedAt` (no hay doble opt-in, §0; la baja va en cada correo).
    */
-  async notify(dto: { email: string; formToken: string; website?: string }, now: number = Date.now()): Promise<void> {
+  async notify(dto: { email: string; formToken: string; website?: string; kind?: string; firstName?: string; lastName?: string; phone?: string; brand?: string; vendorGame?: string }, now: number = Date.now()): Promise<void> {
     if (dto.website && dto.website.trim() !== '') return; // honeypot ⇒ silencioso
+    const typed = parseTypedNotify(dto as Record<string, unknown>); // CSR-4: 400 {field} si falta/sobra un campo de su tipo
     const ft = this.tokens.verifyFormToken(dto.formToken, 'leads', now);
     if (ft.status === 'invalid') throw BusinessException.badRequest('VALIDATION_ERROR', 'invalid form token', { field: 'formToken' });
     if (ft.status === 'expired') throw BusinessException.badRequest('FORM_EXPIRED', 'form token expired');
@@ -105,15 +106,12 @@ export class CardShowNoticesService {
     if (unsubContact || blockedLead || existing?.unsubscribedAt) return;
     const version = currentPrivacyVersion(this.config as { get(key: string): string | undefined });
     const consentAt = new Date(now);
-    // B-6: quien ya existe (lead o contacto) y vuelve a pedir el aviso SÍ da su consentimiento con la versión vigente: se graba el origen
-    // `notify_next` sin duplicar fila ni origen (misma versión ⇒ no se regraba).
-    if (contact) {
-      const cur = Array.isArray(contact.consentOrigins) ? (contact.consentOrigins as { source?: string; privacyVersion?: string }[]) : [];
-      if (!cur.some((o) => o && o.source === 'notify_next' && o.privacyVersion === version)) {
-        const next = mergeOrigins(cur, [{ source: 'notify_next', consentAt: consentAt.toISOString(), privacyVersion: version }]);
-        await this.prisma.cardShowContact.update({ where: { id: contact.id }, data: { consentOrigins: next as unknown as Prisma.InputJsonValue } });
-      }
-    }
+    // CSR-5/6: contacto con tipo (alta o ascenso; el tipo solo sube). Graba el origen `notify_next` con su `kind` (B-6: sin duplicar
+    // fila ni origen si ya existe con la misma versión y tipo). Un attendee conserva además el lead `visitor` de siempre.
+    const origin = { source: 'notify_next' as const, kind: typed.kind, consentAt: consentAt.toISOString(), privacyVersion: version };
+    const up = await this.signup.upsertContact({ email, mailboxHmac, typed, origin, existing: contact ? { id: contact.id } : null });
+    if (typed.kind !== 'attendee' && up.raised && up.contactId) await this.signup.enqueueMails(up.contactId, typed.kind, now);
+    if (typed.kind !== 'attendee') return; // vendor/sponsor no generan lead visitante
     if (existing) {
       // Un lead de otra versión (o capturado por el personal) pasa a ser consentimiento propio con el aviso vigente; la sincronía lo respeta.
       const staff = existing.utmSource === MOSTRADOR_VISITOR_UTM.source && existing.source !== 'notify_next';
@@ -184,6 +182,8 @@ export class CardShowNoticesService {
 
   async run(now: number = Date.now()): Promise<NoticeRunStats> {
     const stats: NoticeRunStats = { events: 0, enqueued: 0, sent: 0, dropped: 0, retried: 0 };
+    // CSR-9: los correos de vendedor/patrocinador (aviso interno + confirmación) se reintentan aquí, aunque no haya evento vigente.
+    await this.signup.processQueue(now).catch((e) => this.logger.error(`card-show-signup-mail: ${e instanceof Error ? e.message : String(e)}`));
     const versions = this.versions();
     if (versions.length === 0) return { ...stats, skipped: 'no_versions' }; // default vacío ⇒ 0 correos (CSE-S1)
     const candidates = await this.prisma.cardShowEvent.findMany({ where: { isLegacy: false, cancelledAt: null, announceAt: { not: null, lte: new Date(now) } }, include: { days: { orderBy: { date: 'asc' } } } });

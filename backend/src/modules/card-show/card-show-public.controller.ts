@@ -48,9 +48,9 @@ export class CardShowPublicController {
   /** Solo la pestaña de la cabecera (E2 §2): misma etapa que `page`, 120/min/IP. */
   @Throttle({ default: { ttl: 60_000, limit: 120 } })
   @Get('header')
-  async getHeader(@Res({ passthrough: true }) res: Response): Promise<{ headerTab: boolean }> {
+  async getHeader(@Res({ passthrough: true }) res: Response): Promise<{ headerTab: boolean; brand: { jakomi: boolean } }> {
     res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60');
-    return { headerTab: await this.page.headerTab() };
+    return this.page.header();
   }
 
   /** `GET` sin efecto (E2 §4): valida el token y responde `200 {ok:true}`; solo el POST da de baja. */

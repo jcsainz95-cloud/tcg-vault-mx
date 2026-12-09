@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { currentPrivacyVersion } from '../privacy-version';
+import { currentPrivacyVersion, LEGACY_NOTICE_PRIVACY_VERSIONS } from '../privacy-version';
 
 /**
  * notice-consent.util.ts — §CARDSHOW-EVENTOS entrega 2, CSE-S1 (CRITERIOS §H «Consentimiento por contacto»). Funciones PURAS: qué contactos
@@ -14,7 +14,7 @@ import { currentPrivacyVersion } from '../privacy-version';
 export function noticePrivacyVersions(config: { get(key: string): string | undefined }): string[] {
   const raw = config.get('CS_NOTICE_PRIVACY_VERSIONS') ?? process.env.CS_NOTICE_PRIVACY_VERSIONS ?? '';
   const listed = String(raw).split(',').map((v) => v.trim()).filter((v) => v !== '');
-  return [...new Set([...listed, currentPrivacyVersion(config)])];
+  return [...new Set([...listed, ...LEGACY_NOTICE_PRIVACY_VERSIONS, currentPrivacyVersion(config)])]; // CSR-21: 0.7 y la vigente (0.8)
 }
 
 /** CSE-S1: ¿algún origen de consentimiento del contacto tiene una `privacyVersion` de la lista? Sin lista ⇒ `false`. */

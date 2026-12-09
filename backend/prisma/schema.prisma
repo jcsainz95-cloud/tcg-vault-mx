@@ -4082,6 +4082,13 @@ model CardShowExpense {
   @@index([eventId])
 }
 
+// §CS-RECUPERA CSR-5: tipo con el que la persona pidió el aviso. Solo sube (attendee < vendor < sponsor); NULL = sin tipo (contactos anteriores).
+enum CardShowContactKind {
+  attendee
+  vendor
+  sponsor
+}
+
 model CardShowContact {
   id                   String           @id @default(uuid())
   mailboxHmac          String?          @unique
@@ -4093,6 +4100,8 @@ model CardShowContact {
   brand                String?
   isMerchant           Boolean          @default(false)
   isSponsor            Boolean          @default(false)
+  kind                 CardShowContactKind?
+  vendorGame           String?
   noticesUnsubscribedAt DateTime?
   noticesUnsubscribedBy CardShowUnsubBy?
   // Identidad estable ante cambios de correo: los `mailboxHmac` anteriores de este contacto. La sincronía los reconoce como suyos
@@ -4111,6 +4120,7 @@ model CardShowContact {
   sponsorships CardShowSponsorship[]
   orders       CardShowTicketOrder[]
   noticeSends  CardShowNoticeSend[]
+  signupMails  CardShowSignupMail[]
 
   @@index([nameNorm])
   @@index([mailboxAliases], type: Gin)
@@ -4243,6 +4253,25 @@ model CardShowCashCut {
   orders CardShowTicketOrder[]
 
   @@unique([eventId, dayId, seq])
+}
+
+// §CS-RECUPERA CSR-9: cola con reintento de los correos de «Avísame» de vendedor/patrocinador (interno al dueño + confirmación al solicitante).
+// Único por (contacto, tipo, correo) ⇒ idempotente: un reenvío del formulario nunca duplica el correo. `mailType` ∈ internal|confirm.
+model CardShowSignupMail {
+  id            String               @id @default(uuid())
+  contactId     String
+  kind          CardShowContactKind
+  mailType      String
+  status        CardShowNoticeStatus @default(queued)
+  attempts      Int                  @default(0)
+  nextAttemptAt DateTime?
+  sentAt        DateTime?
+  createdAt     DateTime             @default(now())
+
+  contact CardShowContact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+
+  @@unique([contactId, kind, mailType])
+  @@index([status, nextAttemptAt])
 }
 
 model CardShowNoticeSend {

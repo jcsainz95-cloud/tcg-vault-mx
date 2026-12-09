@@ -24,6 +24,7 @@ import { CardShowContactsSyncService } from './eventos/card-show-contacts-sync.s
 import { CardShowPublicController } from './card-show-public.controller';
 import { CardShowPageService } from './eventos/card-show-page.service';
 import { CardShowNoticesService } from './eventos/card-show-notices.service';
+import { CardShowSignupService } from './eventos/card-show-signup.service';
 import { CardShowNoticeTokenService } from './eventos/card-show-notice-token.service';
 
 /**
@@ -50,6 +51,7 @@ import { CardShowNoticeTokenService } from './eventos/card-show-notice-token.ser
     CardShowContactsSyncService,
     CardShowPageService,
     CardShowNoticesService,
+    CardShowSignupService,
     CardShowNoticeTokenService,
     cardShowCounterStoreProvider,
     { provide: MX_RESOLVER, useClass: DnsMxResolver },

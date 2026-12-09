@@ -17,6 +17,9 @@ export const LEGACY_EVENT_SLUG = '2026-12';
 
 export const CONTACT_TYPES = ['attendee', 'merchant', 'sponsor'] as const;
 export type ContactType = (typeof CONTACT_TYPES)[number];
+/** CSR-8: filtro por tipo de «Avísame»; `none` = «Sin tipo» (contactos anteriores, `kind` NULL). */
+export const KIND_FILTER_VALUES = ['attendee', 'vendor', 'sponsor', 'none'] as const;
+export const KIND_LABEL_ES: Record<string, string> = { attendee: 'Asistente', vendor: 'Vendedor', sponsor: 'Patrocinador', none: 'Sin tipo' };
 export const NOTICES_FILTER_VALUES = ['yes', 'no'] as const;
 export const FOLLOW_UP_FILTER_VALUES = ['none', 'contacted', 'closed', 'due'] as const;
 export const EXPORT_PURPOSES = ['notices', 'vendor_followup', 'event_logistics', 'other'] as const;

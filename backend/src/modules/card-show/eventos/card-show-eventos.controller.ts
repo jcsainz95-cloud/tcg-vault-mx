@@ -236,12 +236,13 @@ export class CardShowEventosController {
     @Query('eventId') eventId?: string,
     @Query('inAll') inAll?: string,
     @Query('notices') notices?: string,
+    @Query('kind') kind?: string,
     @Query('followUp') followUp?: string,
     @Query('q') q?: string,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
   ) {
-    return this.contacts.list({ type, eventId, inAll, notices, followUp, q, page, pageSize });
+    return this.contacts.list({ type, eventId, inAll, notices, kind, followUp, q, page, pageSize });
   }
 
   @Get('contacts/export.csv')
@@ -252,12 +253,13 @@ export class CardShowEventosController {
     @Query('eventId') eventId?: string,
     @Query('inAll') inAll?: string,
     @Query('notices') notices?: string,
+    @Query('kind') kind?: string,
     @Query('followUp') followUp?: string,
     @Query('q') q?: string,
     @Query('purpose') purpose?: string,
     @Query('purposeNote') purposeNote?: string,
   ): Promise<void> {
-    const csv = await this.contacts.exportCsv({ type, eventId, inAll, notices, followUp, q, purpose, purposeNote }, userId);
+    const csv = await this.contacts.exportCsv({ type, eventId, inAll, notices, kind, followUp, q, purpose, purposeNote }, userId);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="card-show-contactos.csv"');
     res.setHeader('Cache-Control', 'no-store');

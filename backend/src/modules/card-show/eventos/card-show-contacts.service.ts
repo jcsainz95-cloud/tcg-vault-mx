@@ -8,7 +8,7 @@ import { CardShowThrottleService } from '../card-show-throttle.service';
 import { normalizeEmail } from '../mailbox.util';
 import { normalizeMxPhone } from '../phone.util';
 import { csvDocument } from '../csv.util';
-import { CONTACTS_PAGE_SIZE_DEFAULT, CONTACTS_PAGE_SIZE_MAX, CONTACT_TYPES, ContactType, EXPORT_PURPOSES, ExportPurpose, FOLLOW_UP_FILTER_VALUES, NOTE_MAX, NOTICES_FILTER_VALUES } from './card-show-events.constants';
+import { CONTACTS_PAGE_SIZE_DEFAULT, CONTACTS_PAGE_SIZE_MAX, CONTACT_TYPES, ContactType, EXPORT_PURPOSES, ExportPurpose, FOLLOW_UP_FILTER_VALUES, KIND_FILTER_VALUES, KIND_LABEL_ES, NOTE_MAX, NOTICES_FILTER_VALUES } from './card-show-events.constants';
 import { CreateContactDto, CreateNoteDto, PatchContactDto } from './card-show-contacts.dto';
 import { hasNoticeConsent, noticePrivacyVersions } from './notice-consent.util';
 import { computeFollowUp, FollowUp, maskEmail, nameNormOf, normText } from './contact.util';
@@ -34,6 +34,7 @@ export interface ContactFilters {
   eventId?: string;
   inAll?: string;
   notices?: string;
+  kind?: string;
   followUp?: string;
   q?: string;
   page?: string;
@@ -44,6 +45,7 @@ interface ParsedFilters {
   eventId?: string;
   inAll: boolean;
   notices?: 'yes' | 'no';
+  kind?: (typeof KIND_FILTER_VALUES)[number];
   followUp?: (typeof FOLLOW_UP_FILTER_VALUES)[number];
   q?: string;
   page: number;
@@ -94,6 +96,7 @@ export class CardShowContactsService {
   parseFilters(raw: ContactFilters): ParsedFilters {
     const type = parseEnumFilter('type', raw.type, CONTACT_TYPES as readonly ContactType[]);
     const notices = parseEnumFilter('notices', raw.notices, NOTICES_FILTER_VALUES);
+    const kind = parseEnumFilter('kind', raw.kind, KIND_FILTER_VALUES);
     const followUp = parseEnumFilter('followUp', raw.followUp, FOLLOW_UP_FILTER_VALUES);
     let eventId: string | undefined;
     if (raw.eventId !== undefined && raw.eventId !== '') {
@@ -109,7 +112,7 @@ export class CardShowContactsService {
     const page = this.intParam('page', raw.page, 1, 1, 1_000_000);
     const pageSize = this.intParam('pageSize', raw.pageSize, CONTACTS_PAGE_SIZE_DEFAULT, 1, CONTACTS_PAGE_SIZE_MAX);
     const q = raw.q !== undefined && raw.q.trim() !== '' ? raw.q.trim().slice(0, 120) : undefined;
-    return { type, eventId, inAll, notices, followUp, q, page, pageSize };
+    return { type, eventId, inAll, notices, kind, followUp, q, page, pageSize };
   }
 
   private intParam(field: string, v: string | undefined, dflt: number, min: number, max: number): number {
@@ -145,6 +148,7 @@ export class CardShowContactsService {
       const notices = this.noticesOf(idx.c);
       if (f.notices === 'yes' && notices !== 'yes') continue;
       if (f.notices === 'no' && notices === 'yes') continue;
+      if (f.kind && (idx.c.kind ?? 'none') !== f.kind) continue; // CSR-8: se combina con «Interesado en el próximo» y el resto
       let fu: (FollowUp & { eventId: string }) | undefined;
       const fuEvent = f.eventId ?? this.latestVendorEvent(idx, events);
       if (fuEvent && (idx.c.isMerchant || idx.c.isSponsor)) {
@@ -208,6 +212,7 @@ export class CardShowContactsService {
       notAsked: this.notAskedOf(idx),
       events: events.filter((e) => idx.eventIds.has(e.id)).map((e) => ({ id: e.id, shortName: e.shortName })),
       notices,
+      kind: c.kind ?? null, // CSR-8: `null` ⇒ «Sin tipo»
       firstRegisteredAt: (idx.firstAt ?? c.createdAt).toISOString(),
       ...(followUp ? { followUp } : {}),
     };
@@ -412,6 +417,8 @@ export class CardShowContactsService {
       phone: c.phone,
       isMerchant: c.isMerchant,
       isSponsor: c.isSponsor,
+      kind: c.kind ?? null,
+      vendorGame: c.vendorGame ?? null,
       types: this.typesOf(idx),
       notices,
       noticesUnsubscribedAt: c.noticesUnsubscribedAt?.toISOString() ?? null,
@@ -585,9 +592,9 @@ export class CardShowContactsService {
     }
     const columns: Record<ExportPurpose, string[]> = {
       notices: ['firstName', 'email'],
-      vendor_followup: ['firstName', 'lastName', 'brand', 'email', 'phone', 'types', 'followUp', 'fecha_registro'],
-      event_logistics: ['firstName', 'lastName', 'brand', 'phone', 'email', 'types', 'events', 'fecha_registro'],
-      other: ['firstName', 'lastName', 'brand', 'email', 'phone', 'types', 'events', 'notices', 'followUp', 'fecha_registro'],
+      vendor_followup: ['firstName', 'lastName', 'brand', 'email', 'phone', 'types', 'kind', 'followUp', 'fecha_registro'],
+      event_logistics: ['firstName', 'lastName', 'brand', 'phone', 'email', 'types', 'kind', 'events', 'fecha_registro'],
+      other: ['firstName', 'lastName', 'brand', 'email', 'phone', 'types', 'kind', 'events', 'notices', 'followUp', 'fecha_registro'],
     };
     const cols = columns[purpose];
     const cell = (r: (typeof rows)[number], k: string): unknown => {
@@ -601,6 +608,7 @@ export class CardShowContactsService {
         case 'types': return r.item.types.join(' | ');
         case 'events': return r.item.events.map((e) => e.shortName).join(' | ');
         case 'notices': return r.item.notices;
+        case 'kind': return KIND_LABEL_ES[c.kind ?? 'none'];
         case 'followUp': return (r.item as { followUp?: FollowUp }).followUp?.state ?? '';
         case 'fecha_registro': return CSV_DAY.format(new Date(r.item.firstRegisteredAt));
         default: return '';
@@ -616,7 +624,7 @@ export class CardShowContactsService {
         purpose,
         // Texto libre ⛔ al audit: solo su longitud (la nota puede traer datos personales).
         ...(purpose === 'other' ? { purposeNoteLength: note.length } : {}),
-        filters: { type: f.type ?? null, eventId: f.eventId ?? null, inAll: f.inAll, notices: f.notices ?? null, followUp: f.followUp ?? null, hasQuery: !!f.q },
+        filters: { type: f.type ?? null, eventId: f.eventId ?? null, inAll: f.inAll, notices: f.notices ?? null, kind: f.kind ?? null, followUp: f.followUp ?? null, hasQuery: !!f.q },
         rows: rows.length,
       },
     });

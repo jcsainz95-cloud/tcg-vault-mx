@@ -9,7 +9,7 @@ describe('PRIVACY_POLICY_VERSION', () => {
     const m = /^\s*version:\s*'([^']+)'\s*,/m.exec(src);
     expect(m).not.toBeNull();
     expect(DEFAULT_PRIVACY_VERSION).toBe((m as RegExpExecArray)[1]);
-    expect(DEFAULT_PRIVACY_VERSION).toBe('0.7-provisional-2026-12-08');
+    expect(DEFAULT_PRIVACY_VERSION).toBe('0.8-provisional-2026-12-09');
   });
   it('el env la sobrescribe; vacío o ausente ⇒ el default (nunca «provisional»)', () => {
     expect(currentPrivacyVersion({ get: () => undefined })).toBe(DEFAULT_PRIVACY_VERSION);
