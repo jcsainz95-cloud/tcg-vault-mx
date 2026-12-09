@@ -59,6 +59,12 @@ NO MEDIDO: Railway (versión, rol, borde/IP real para `X-Forwarded-For`), `PRIVA
 - I-1 (frontend; arquitecto forma): registros fuera de toda ventana van a `interestedInNext[]` (backend `card-show-contacts.service.ts:356-367,422`) pero el front lo tipa boolean (`card-show-events.ts:227`) y no lo pinta ⇒ la lista muestra una fecha que la ficha no enseña. Anterior al delta.
 - MENOR: M-1 contrato §3.2 sin la exclusión de `fecha_registro` en notices (arquitecto); M-2 tipo opcional vs contrato (frontend); M-3 «Registro» tras scroll a 400 px; M-4 alta manual previa a un lead toma la fecha del lead (confirmar); M-5 `.next-e2e-measurement-{on,off}` sin `.gitignore` (frontend).
 
+## QA (qa) — 2026-12-09 · Card Show delta 729a00ff..c9b0af1c (I-1, M-1/M-4 contrato, M-2, M-5): APROBADO (texto de qa, transcrito por el orquestador)
+- I-1 cerrado: la ficha pinta `interestedInNext: CsLegacyEntry[]` en «Interesado en el próximo Card Show» con «Registrado el {fecha}».
+- Backend real (BD tcg_e2_cardshow_test, Redis db10, puerto 3103): lead único 2026-09-01T18:00Z fuera de toda ventana + alta manual anterior ⇒ lista `firstRegisteredAt` = ficha `interestedInNext[0].createdAt`; «1 sep 2026» en ambas; CSV vendor_followup con `fecha_registro=2026-09-01`; notices = `firstName,email`.
+- vitest card-show 18 archivos/162 ✓; tsc 0 (front y back); eslint 0; check-doc-size VERDE.
+- Menores: key={i} en InterestedNext; test sin caso `signup` fuera de ventana; API_CONTRACT_CARDSHOW_EVENTOS.md 25 005 B (en el tope).
+
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
 |---|---|---|---|---|
