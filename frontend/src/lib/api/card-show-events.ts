@@ -71,6 +71,8 @@ export interface CsSponsorship {
   paidAt: string | null;
   paymentMethod: CsPaymentMethod | null;
   showOnPage: boolean;
+  /** Logo ya subido (entrega 2; el contrato guarda `logoKey` y el servidor lo expone como URL). */
+  logoUrl?: string | null;
 }
 
 export interface CsExpense {
@@ -163,6 +165,8 @@ export interface CsContactListItem {
   events: { id: string; shortName: string }[];
   notices: CsNotices;
   followUp?: CsFollowUp;
+  /** ISO del primer registro (null si no hay). */
+  firstRegisteredAt: string | null;
 }
 
 export interface CsContactFilters {
@@ -219,8 +223,8 @@ export interface CsContactDetail {
   notices: CsNotices;
   noticesUnsubscribedAt?: string | null;
   events: CsContactEventHistory[];
-  /** Interesado en el próximo evento (registro fuera de toda ventana). */
-  interestedInNext?: boolean;
+  /** Registros fuera de toda ventana de evento (interesado en el próximo); vacío si no hay. */
+  interestedInNext: CsLegacyEntry[];
 }
 
 export interface CsNewContact { firstName: string; lastName?: string; brand?: string; email?: string; phone?: string; isMerchant?: boolean; isSponsor?: boolean }

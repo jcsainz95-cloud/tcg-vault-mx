@@ -98,9 +98,9 @@ export const PROVISIONAL_FISCAL_TEXT =
   'cualquier solicitud sobre tus datos personales al correo de abajo.';
 
 export const privacyNoticeEs: LegalDocument = {
-  version: '0.6-provisional-2026-10-26',
+  version: '0.7-provisional-2026-12-08',
   pendingOwnerData: ['razonSocial', 'rfc', 'domicilio'],
-  updatedAt: '26 de octubre de 2026',
+  updatedAt: '8 de diciembre de 2026',
   measurementDisclosure: MEASUREMENT_DISCLOSURE,
   title: 'Aviso de privacidad integral — TCG HUNT',
   sections: [
@@ -178,6 +178,16 @@ export const privacyNoticeEs: LegalDocument = {
             'puedes negarte sin que afecte tu registro ni tu preinscripción. Cada correo lleva un enlace para **darte de ' +
             'baja** y, si no reconoces el registro, un enlace de **«No fui yo»** que suprime tu correo de estos envíos hasta ' +
             'el fin de la campaña.',
+        },
+        // §CARDSHOW-EVENTOS E2 (CRITERIOS §H, CSE-2.12): finalidad de avisos de próximos Card Show y cómo darse de baja.
+        {
+          type: 'p',
+          text:
+            '**Avisos de próximos Card Show.** Si dejas tu correo en «Avísame del próximo», si te registraste antes en el Card Show o ' +
+            'si compras entradas, usamos tu correo para avisarte cuando se anuncie un próximo Card Show y abra su venta: ' +
+            '**un correo por evento**. Es una finalidad **secundaria**: puedes negarte sin que afecte tu registro, tu preinscripción ni ' +
+            'tus compras. Cada correo lleva un enlace para **darte de baja con un solo clic**, y también puedes pedirlo escribiendo a ' +
+            `**${OWNER_EMAIL}**. Los registros de menores de edad no reciben estos avisos.`,
         },
         {
           type: 'p',

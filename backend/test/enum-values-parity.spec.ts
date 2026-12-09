@@ -192,7 +192,7 @@ const EXPECTED_ENUM_VALUES: Record<string, readonly string[]> = {
   // (3) sin calibración de precio por valor (no toca dinero).
   CardShowLeadType: ['merchant', 'sponsor', 'visitor'],
   CardShowLeadStatus: ['closed', 'contacted', 'discarded', 'new', 'pending'],
-  CardShowLeadSource: ['cta_hero', 'cta_mesas', 'cta_patrocinio', 'header'],
+  CardShowLeadSource: ['cta_hero', 'cta_mesas', 'cta_patrocinio', 'header', 'notify_next'], // `notify_next`: §CARDSHOW-EVENTOS E2 (contrato `API_CONTRACT_CARDSHOW_EVENTOS.md` §1, decisión del arquitecto)
   CardShowDay: ['sat', 'sun'],
   CardShowSignupStatus: ['cancelled', 'checked_in', 'confirmed', 'pending', 'waitlist'],
   // v1.96⟨cardshow-leads⟩ (M-84, §CARDSHOW.1/.12): juego de la preinscripción / interés del visitante. Decidido al
@@ -307,7 +307,7 @@ describe('CLASE E — paridad a TRES BANDAS: schema.prisma ⇄ enum-values.ts �
 
   it.each(NAMES)('%s · banda 3 — la línea CANÓNICA del contrato == el enum', (name) => {
     // `in_person_with_fee` (AG-25, §PERSONA) aditivo hasta que la línea viva del contrato lo declare (arquitecto).
-    const additive = name === 'ListingPriceRunTrigger' ? ['cost_change'] : name === 'ListingPriceStatus' ? ['held'] : name === 'SpendAlertKind' ? ['in_person_with_fee', 'label_over_customer_quote', 'manual_label_unshipped', 'retiro_parcel_returned'] : [];
+    const additive = name === 'ListingPriceRunTrigger' ? ['cost_change'] : name === 'ListingPriceStatus' ? ['held'] : name === 'CardShowLeadSource' ? ['notify_next'] : name === 'SpendAlertKind' ? ['in_person_with_fee', 'label_over_customer_quote', 'manual_label_unshipped', 'retiro_parcel_returned'] : [];
     // `first_edition` (§AUTO-ENLACE fase 4, Q1 = A, dueño 2026-11-27): aditivo hasta que la línea canónica lo declare; esta banda lee `docs/archive/API_CONTRACT.md` (congelado) ⇒ pendiente del arquitecto.
     if (name === 'Finish') additive.push('first_edition');
     expect([...contractValues(name), ...additive].sort()).toEqual(Object.values(PRISMA_ENUMS[name]).sort());
@@ -439,8 +439,9 @@ describe('BANDA 3 UNIVERSAL — todo enum de `schema.prisma` ⇄ su línea canó
     // `cost_change` (§PISO-COSTO F0b/F1 §3): aditivo de `ListingPriceRunTrigger`, pendiente de la línea viva de §0 del contrato (arquitecto).
     // `held` (§PISO-COSTO F1 §2): aditivo de `ListingPriceStatus` (oculta por el freno), igual: pendiente de la línea viva de §0 (arquitecto).
     // `in_person` (§PERSONA, 2026-11-18) igual: aditivo de `ShipmentLabelSource`, pendiente de la línea viva del contrato (arquitecto).
+    // `notify_next` (§CARDSHOW-EVENTOS E2, 20261225100000): aditivo de `CardShowLeadSource` (origen de «Avísame del próximo»), pendiente de la línea viva de §0 (arquitecto).
     // `queued` (§PISO-COSTO SC-2, PC-35): aditivo de `ListingPriceRunStatus` (aviso durable de `cost_change`), pendiente de la línea viva de §0 del contrato (arquitecto).
-    const additive = name === 'Finish' ? ['first_edition'] : name === 'Role' ? ['supplier'] : name === 'ShipmentLabelSource' ? ['in_person'] : name === 'ListingPriceRunTrigger' ? ['cost_change'] : name === 'ListingPriceStatus' ? ['held'] : name === 'ListingPriceRunStatus' ? ['queued'] : name === 'SpendAlertKind' ? ['in_person_with_fee', 'label_over_customer_quote', 'manual_label_unshipped', 'retiro_parcel_returned'] : [];
+    const additive = name === 'Finish' ? ['first_edition'] : name === 'Role' ? ['supplier'] : name === 'ShipmentLabelSource' ? ['in_person'] : name === 'ListingPriceRunTrigger' ? ['cost_change'] : name === 'ListingPriceStatus' ? ['held'] : name === 'ListingPriceRunStatus' ? ['queued'] : name === 'CardShowLeadSource' ? ['notify_next'] : name === 'SpendAlertKind' ? ['in_person_with_fee', 'label_over_customer_quote', 'manual_label_unshipped', 'retiro_parcel_returned'] : [];
     expect([...fromContract, ...additive].sort()).toEqual([...ENUMS[name]].sort());
   });
 

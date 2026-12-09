@@ -3770,6 +3770,7 @@ enum CardShowLeadSource {
   cta_mesas
   cta_patrocinio
   header
+  notify_next // §CARDSHOW-EVENTOS E2: «Avísame del próximo» (POST /card-show/notify). ⛔ No es una fuente aceptable en POST /card-show/leads.
 }
 
 // §CARDSHOW.1/.12 — día del torneo de una preinscripción. Clase E.
@@ -4251,11 +4252,31 @@ model CardShowNoticeSend {
   kind      CardShowNoticeKind   @default(announce)
   status    CardShowNoticeStatus @default(queued)
   sentAt    DateTime?
+  // E2: reintento con espera exponencial del trabajo `card-show-announce-notice` (también es el arrendamiento del lote en vuelo).
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime?
 
   event   CardShowEvent   @relation(fields: [eventId], references: [id])
   contact CardShowContact @relation(fields: [contactId], references: [id])
 
   @@unique([eventId, contactId, kind])
+}
+
+// §CARDSHOW-EVENTOS E2 (§3.3): portada y logos de patrocinador. Imagen YA recodificada (WebP, sin metadatos) con nombre generado
+// (`key` aleatorio); `CardShowEvent.heroImageKey` / `CardShowSponsorship.logoKey` apuntan aquí por `key`. Se sirve por
+// `GET /card-show/images/:key` solo si el evento está anunciado y no cancelado.
+model CardShowImage {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  kind      String // 'hero' | 'logo' (validado en el servicio)
+  eventId   String
+  webp      Bytes
+  bytes     Int
+  width     Int
+  height    Int
+  createdAt DateTime @default(now())
+
+  @@index([eventId])
 }
 
 // ===================================================================================================================

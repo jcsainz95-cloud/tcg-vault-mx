@@ -389,11 +389,11 @@ export function revertCardShowEventos(schema: string): void {
   psqlOk(
     schema,
     `BEGIN;
-DROP TABLE IF EXISTS "CardShowArrival", "CardShowTournamentEntry", "CardShowTicket", "CardShowTicketOrder", "CardShowCashCut", "CardShowNoticeSend",
+DROP TABLE IF EXISTS "CardShowImage", "CardShowArrival", "CardShowTournamentEntry", "CardShowTicket", "CardShowTicketOrder", "CardShowCashCut", "CardShowNoticeSend",
   "CardShowContactNote", "CardShowTable", "CardShowSponsorship", "CardShowExpense", "CardShowTournament", "CardShowContact", "CardShowEventDay", "CardShowEvent";
 DROP TYPE IF EXISTS "CardShowMinorsPolicy", "CardShowPaymentMethod", "CardShowExpenseCategory", "CardShowUnsubBy", "CardShowOrderStatus",
   "CardShowOrderChannel", "CardShowOrderPayMethod", "CardShowTicketStatus", "CardShowNoticeKind", "CardShowNoticeStatus";
-DELETE FROM "_prisma_migrations" WHERE migration_name IN ('20261223100000_card_show_eventos', '20261224100000_card_show_contact_identity');
+DELETE FROM "_prisma_migrations" WHERE migration_name IN ('20261223100000_card_show_eventos', '20261224100000_card_show_contact_identity', '20261225100000_card_show_lead_source_notify_next', '20261225100100_card_show_page_notices');
 COMMIT;
 `,
     'revertCardShowEventos',

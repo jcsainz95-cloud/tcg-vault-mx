@@ -5,8 +5,8 @@ import { expect, test } from '@playwright/test';
  * §CARDSHOW.2/.14, ARCHITECTURE §4.CARDSHOW.a). Complementa a los unitarios de componente
  * (`src/app/card-show/**`).
  *
- * Se corre en modo mocks (sin backend): la landing no depende del backend para pintarse; los POST
- * de formulario sí lo necesitan y se prueban en los unitarios con la API mockeada.
+ * Se corre en modo mocks (sin backend): la página pinta su estado neutro sin `GET /card-show/page`; el formulario
+ * «Avísame del próximo» y las 4 etapas se prueban en los unitarios con la API mockeada.
  */
 
 const UTM = 'utm_source=instagram&utm_medium=bio&utm_campaign=cardshow-dic26';
@@ -38,34 +38,17 @@ test.describe('Card Show · CSP sin Turnstile (§CARDSHOW.14)', () => {
   });
 });
 
-test.describe('Card Show · hero y formulario sin JS', () => {
+test.describe('Card Show · página sin JS y sin evento (§CARDSHOW-EVENTOS E2)', () => {
   test.use({ javaScriptEnabled: false });
 
-  test('con JS deshabilitado el hero y el formulario se pintan (nada de opacity:0 hasta hidratar)', async ({ page }) => {
+  test('con JS deshabilitado el hero se pinta; sin evento sigue indexable, sin JSON-LD de evento ni enlace wa.me', async ({ page }) => {
+    // Modo mocks = sin backend ⇒ `GET /card-show/page` no responde ⇒ página neutra «Muy pronto» (nunca un error).
     await page.goto('/card-show');
     await expect(page.getByRole('heading', { level: 1, name: 'Card Show' })).toBeVisible();
-    // Pivote JC 2026-10-17: el CTA del formulario de asistente es «Registrarme gratis»
-    // (antes «Avísame»). Existe y se ve en el HTML inicial.
-    await expect(page.getByRole('button', { name: 'Registrarme gratis' }).first()).toBeVisible();
-    await expect(page.getByLabel('Correo').first()).toBeVisible();
-  });
-});
-
-test.describe('Card Show · honeypot oculto', () => {
-  test('el señuelo no se ve, no está en el orden de foco y no lo autollena el navegador', async ({ page }) => {
-    await page.goto('/card-show');
-    const hp = page.locator('input[name="website"]').first();
-    await expect(hp).toHaveCount(1);
-    // El señuelo NO está en display:none (debe enviarse en el POST para que el bot lo llene),
-    // sino FUERA de la pantalla (form-shared.tsx: `left:-9999px`, 1×1). Playwright lo considera
-    // «visible» ⇒ `toBeHidden()` no aplica; medimos que su caja quede fuera del viewport.
-    const box = await hp.boundingBox();
-    expect(box).not.toBeNull();
-    expect((box!.x + box!.width)).toBeLessThanOrEqual(0); // completamente a la izquierda del viewport
-    await expect(hp).toHaveAttribute('tabindex', '-1');
-    await expect(hp).toHaveAttribute('autocomplete', 'off');
-    // Envuelto por un contenedor aria-hidden ⇒ el lector no lo anuncia.
-    await expect(page.locator('[aria-hidden="true"] input[name="website"]').first()).toHaveCount(1);
+    const html = await page.content();
+    expect(html).not.toMatch(/"@type":"Event"/);
+    expect(html).not.toContain('wa.me');
+    expect(html).not.toMatch(/<meta name="robots" content="[^"]*noindex/);
   });
 });
 
@@ -87,52 +70,5 @@ test.describe('Card Show · prefers-reduced-motion', () => {
       return d;
     });
     expect(['0s', '0.001ms', '1e-06s']).toContain(duration);
-  });
-});
-
-// Pivote JC 2026-10-17: la landing ya NO expone el modelo de negocio (plano de mesas, enlaces
-// «Mesa N» a WhatsApp). El describe «plano de mesas» se retira con el pivote; la captura de
-// vendedores vive ahora en el formulario «Vendedor / Patrocinador» (sin precios ni mesas).
-
-test.describe('Card Show · foco del mapa EN PANTALLA (WCAG 2.4.7, RONDA 5)', () => {
-  // RONDA 5: al tabular hasta el `<iframe>` del mapa, `MapFocusRing` ponía el anillo pero NO
-  // desplazaba la página ⇒ el mapa quedaba ~1.7 pantallas abajo, fuera del viewport (foco por
-  // teclado invisible). El arreglo hace `scrollIntoView` sobre el `<figure>`. Aquí tabulamos hasta
-  // que el iframe sea `activeElement` y afirmamos que su caja entra al viewport y el figure trae
-  // `cs-map-focus`.
-  // Enfocamos el iframe con `.focus()` en vez de tabular: en headless sin red el contenido
-  // cross-origin del mapa no carga y Chromium NO incluye el iframe en el anillo de Tab (medido:
-  // el foco cicla por los enlaces/botones y nunca cae en el IFRAME). `.focus()` ejerce EXACTAMENTE
-  // el mismo handler de `MapFocusRing` (la ventana hace `blur` y `document.activeElement` pasa a ser
-  // el iframe), que es lo que el visitante con teclado dispara en un navegador real.
-  test('al enfocar el iframe por teclado la página se desplaza y el mapa entra al viewport', async ({ page }) => {
-    await page.goto('/card-show');
-    const iframe = page.locator('.cs-map-frame');
-    await expect(iframe).toHaveCount(1);
-
-    // El mapa arranca fuera del viewport (~1.7 pantallas abajo): nadie ha hecho scroll.
-    const scrollBefore = await page.evaluate(() => window.scrollY);
-    expect(scrollBefore).toBe(0);
-
-    await iframe.focus();
-
-    // El figure recibe la clase del anillo…
-    const figure = page.locator('figure', { has: iframe });
-    await expect(figure).toHaveClass(/cs-map-focus/);
-
-    // …y, sobre todo, el elemento queda DENTRO del viewport tras el scrollIntoView (WCAG 2.4.7).
-    await expect
-      .poll(async () =>
-        iframe.evaluate((el) => {
-          const r = el.getBoundingClientRect();
-          const vh = window.innerHeight;
-          const vw = window.innerWidth;
-          return r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
-        }),
-      )
-      .toBe(true);
-
-    const scrollAfter = await page.evaluate(() => window.scrollY);
-    expect(scrollAfter, 'la página debe haberse desplazado al enfocar el mapa').toBeGreaterThan(0);
   });
 });

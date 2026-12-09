@@ -10,11 +10,12 @@ import { formatMoneyCents } from '@/lib/format';
 import type { AppLocale } from '@/i18n/routing';
 import { Checklist } from './Checklist';
 import { EventEditor } from './EventEditor';
+import { PageBuilder } from './PageBuilder';
 import { Eyebrow, H3, StageTag, TabBar, Td, Th } from './shared';
 
-type Sub = 'summary' | 'edit';
+type Sub = 'summary' | 'edit' | 'page';
 
-/** Dentro de un evento: «Resumen · Editar». «Página pública» y «Ventas y asistentes» llegan en entregas 2 y 3. */
+/** Dentro de un evento: «Resumen · Editar · Página pública». «Ventas y asistentes» llega en la entrega 3 y NO se pinta vacía. */
 export function EventDetail({ eventId, onBack, onSeeContacts }: { eventId: string; onBack: () => void; onSeeContacts: () => void }) {
   const t = useTranslations('admin.csx.ev');
   const [sub, setSub] = useState<Sub>('summary');
@@ -28,8 +29,15 @@ export function EventDetail({ eventId, onBack, onSeeContacts }: { eventId: strin
         {ev.data && <StageTag stage={ev.data.stage} />}
       </div>
       {ev.data && <h2 className="font-serif text-2xl text-text">{ev.data.name}</h2>}
-      <TabBar label={t('tabsLabel')} items={[['summary', t('summary')], ['edit', t('edit')]] as const} active={sub} onSelect={setSub} />
-      {sub === 'summary' ? <Summary eventId={eventId} legacy={ev.data?.isLegacy ?? false} onEdit={() => setSub('edit')} onSeeContacts={onSeeContacts} /> : <EventEditor eventId={eventId} />}
+      <TabBar
+        label={t('tabsLabel')}
+        items={(ev.data?.isLegacy ? [['summary', t('summary')], ['edit', t('edit')]] : [['summary', t('summary')], ['edit', t('edit')], ['page', t('page')]]) as readonly (readonly [Sub, string])[]}
+        active={sub}
+        onSelect={setSub}
+      />
+      {sub === 'summary' && <Summary eventId={eventId} legacy={ev.data?.isLegacy ?? false} onEdit={() => setSub('edit')} onSeeContacts={onSeeContacts} />}
+      {sub === 'edit' && <EventEditor eventId={eventId} />}
+      {sub === 'page' && !ev.data?.isLegacy && <PageBuilder eventId={eventId} />}
     </div>
   );
 }

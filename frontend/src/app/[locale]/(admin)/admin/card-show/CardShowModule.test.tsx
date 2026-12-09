@@ -48,15 +48,16 @@ const SUMMARY = {
     { key: 'mostrador_link', done: false, blocking: false }, { key: 'cuts_unclosed', done: true, blocking: false },
   ], followUpsDue: 2,
 };
-const C_ANA: CsContactListItem = { id: 'c-ana', name: 'Ana López Ruiz', brand: null, types: ['attendee'], email: 'ana@correo.mx', phone: '5512345678', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }, { id: 'e1', shortName: 'Dic 26' }], notices: 'yes' };
-const C_ROD: CsContactListItem = { id: 'c-rod', name: 'Rodrigo', brand: null, types: ['attendee'], email: 'rodrigo@correo.mx', phone: null, notAsked: ['lastName', 'phone'], events: [{ id: 'e1', shortName: 'Dic 26' }], notices: 'yes' };
-const C_SLABS: CsContactListItem = { id: 'c-slabs', name: 'Slabs MX', brand: 'Slabs MX', types: ['merchant'], email: 'contacto@slabs.mx', phone: '8155667788', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }], notices: 'yes', followUp: { status: 'contacted', lastNoteAt: '2027-01-26', followUpOn: '2027-02-02', due: false } };
+const C_ANA: CsContactListItem = { id: 'c-ana', name: 'Ana López Ruiz', brand: null, types: ['attendee'], email: 'ana@correo.mx', phone: '5512345678', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }, { id: 'e1', shortName: 'Dic 26' }], notices: 'yes', firstRegisteredAt: '2026-12-06T18:00:00Z' };
+const C_ROD: CsContactListItem = { id: 'c-rod', name: 'Rodrigo', brand: null, types: ['attendee'], email: 'rodrigo@correo.mx', phone: null, notAsked: ['lastName', 'phone'], events: [{ id: 'e1', shortName: 'Dic 26' }], notices: 'yes', firstRegisteredAt: null };
+const C_SLABS: CsContactListItem = { id: 'c-slabs', name: 'Slabs MX', brand: 'Slabs MX', types: ['merchant'], email: 'contacto@slabs.mx', phone: '8155667788', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }], notices: 'yes', followUp: { status: 'contacted', lastNoteAt: '2027-01-26', followUpOn: '2027-02-02', due: false }, firstRegisteredAt: '2026-10-03T12:00:00Z' };
 const SLABS_DETAIL: CsContactDetail = {
   id: 'c-slabs', firstName: 'Slabs', lastName: 'MX', brand: 'Slabs MX', email: 'contacto@slabs.mx', phone: '8155667788', types: ['merchant'], notAsked: [], notices: 'yes',
+  interestedInNext: [{ kind: 'lead', type: 'merchant', interest: null, raffle: false, isMinor: false, createdAt: '2026-10-03T12:00:00Z' }],
   events: [{ event: { id: 'e2', shortName: 'Vol. 2' }, purchases: [], legacy: [], tables: [{ number: 19, paid: false }], sponsorships: [], followUp: { status: 'contacted', lastNoteAt: '2027-01-26' }, notes: [{ text: 'Aparta mesa 19 <b>hoy</b>', followUpOn: '2027-02-02', author: 'JC', createdAt: '2027-01-26T12:00:00Z' }] }],
 };
 const ANA_DETAIL: CsContactDetail = {
-  id: 'c-ana', firstName: 'Ana', lastName: 'López Ruiz', brand: null, email: 'ana@correo.mx', phone: '5512345678', types: ['attendee'], notAsked: [], notices: 'yes',
+  id: 'c-ana', firstName: 'Ana', lastName: 'López Ruiz', brand: null, email: 'ana@correo.mx', phone: '5512345678', types: ['attendee'], notAsked: [], notices: 'yes', interestedInNext: [],
   events: [
     { event: { id: 'e2', shortName: 'Vol. 2' }, purchases: [{ number: 'CS-000118', date: '2027-01-11', channel: 'online', paymentMethod: 'card', totalCents: 75000, attendees: [{ name: 'Ana López Ruiz', isMinor: false, entry: true, tournaments: ['Pokémon'], arrived: true }, { name: 'Diego López Ruiz', isMinor: true, entry: true, tournaments: [], arrived: false }] }], legacy: [], tables: [], sponsorships: [], followUp: { status: 'none' }, notes: [] },
     { event: { id: 'e1', shortName: 'Dic 26' }, purchases: [], legacy: [{ kind: 'lead', type: 'visitor', interest: 'pokemon', raffle: false, isMinor: false, createdAt: '2026-12-01T10:00:00Z', arrival: 'sin dato' }, { kind: 'signup', isMinor: false, preRegistration: { game: 'pokemon', day: 'sat' }, createdAt: '2026-12-02T10:00:00Z', arrival: 'sin dato' }], tables: [], sponsorships: [], followUp: { status: 'none' }, notes: [] },
@@ -158,15 +159,15 @@ describe('evento: Resumen · Editar', () => {
     for (const label of ['Sede y días', 'Fecha de anuncio y ventana de venta', 'Entrada a la venta', 'Torneos con precio y premios', 'Portada de la página con imagen', 'Logos de patrocinadores', 'Enlace del mostrador', 'Cortes de caja sin cerrar']) expect(screen.getByText(label)).toBeInTheDocument();
     expect(screen.queryByText(/venue_days|announce_sales|sponsor_logos|cuts_unclosed|mostrador_link|tournaments_prizes/)).toBeNull(); // CSE-1.21: ninguna clave cruda
     expect(screen.getAllByText('Falta · no bloquea')).toHaveLength(4);
-    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Eventos', 'Contactos', 'Finanzas', 'Resumen', 'Editar']); // sin pestañas de entregas futuras
-    expect(screen.queryByRole('tab', { name: /Página pública|Ventas y asistentes/ })).toBeNull();
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Eventos', 'Contactos', 'Finanzas', 'Resumen', 'Editar', 'Página pública']); // E2: «Página pública»; sin «Ventas y asistentes» (E3)
+    expect(screen.queryByRole('tab', { name: /Ventas y asistentes/ })).toBeNull();
   });
 
   it('el editor tiene sus cinco pestañas', async () => {
     const u = userEvent.setup();
     await openEvent(u);
     await u.click(await screen.findByRole('tab', { name: 'Editar' }));
-    const names = screen.getAllByRole('tab').slice(5).map((x) => x.textContent);
+    const names = screen.getAllByRole('tab').slice(6).map((x) => x.textContent);
     expect(names).toEqual(['Datos y fechas', 'Entradas y torneos', 'Mesas y patrocinios', 'Gastos', 'Reglas y pendientes']);
   });
 
@@ -345,7 +346,9 @@ describe('contactos (CSE-1.19)', () => {
     expect(within(table).getByTestId('cs-contact-c-rod')).toHaveTextContent('no se pidió');
     expect(within(table).getByTestId('cs-contact-c-rod')).toHaveTextContent('apellido: no se pidió');
     expect(within(table).getByTestId('cs-contact-c-slabs')).toHaveTextContent(/Contactado · última nota/);
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Contacto', 'Tipo', 'Correo', 'Celular', 'Eventos', 'Avisos']);
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Contacto', 'Tipo', 'Correo', 'Celular', 'Eventos', 'Avisos', 'Registro']);
+    expect(within(table).getByTestId('cs-registered-c-ana')).toHaveTextContent('6 dic 2026');
+    expect(within(table).getByTestId('cs-registered-c-rod')).toHaveTextContent('—');
     expect(screen.queryByLabelText('Estado')).toBeNull();
   });
 
@@ -373,9 +376,19 @@ describe('contactos (CSE-1.19)', () => {
     expect(v2).toHaveTextContent('Compra CS-000118');
     expect(v2).toHaveTextContent('Diego López Ruiz (menor)');
     expect(v2).toHaveTextContent('no ha llegado');
-    expect(screen.getByTestId('cs-hist-e1')).toHaveTextContent('Registro de visitante · interés Pokémon · llegada: sin dato');
-    expect(screen.getByTestId('cs-hist-e1')).toHaveTextContent('Preinscrito torneo Pokémon · sábado · llegada: sin dato');
+    expect(screen.getByTestId('cs-hist-e1')).toHaveTextContent('Registro de visitante · interés Pokémon · Registrado el 1 dic 2026 · llegada: sin dato');
+    expect(screen.getByTestId('cs-hist-e1')).toHaveTextContent('Preinscrito torneo Pokémon · sábado · Registrado el 2 dic 2026 · llegada: sin dato');
     expect(screen.getByTestId('cs-hist-e1')).not.toHaveTextContent(/undefined|lead|signup/);
+  });
+
+  it('ficha: registro fuera de ventana se muestra en «Interesado en el próximo Card Show»', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    await u.click(await screen.findByRole('button', { name: 'Slabs MX' }));
+    const blk = await screen.findByTestId('cs-interested-next');
+    expect(blk).toHaveTextContent('Interesado en el próximo Card Show');
+    expect(blk).toHaveTextContent('Registro de vendedor · Registrado el 3 oct 2026');
+    expect(blk).not.toHaveTextContent(/undefined|lead/);
   });
 
   it('vendedor: nota con fecha de seguimiento; el texto de la nota nunca se pinta como HTML', async () => {

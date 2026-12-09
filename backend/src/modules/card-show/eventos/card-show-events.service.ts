@@ -962,6 +962,7 @@ export class CardShowEventsService {
       paymentMethod: s.paymentMethod,
       showOnPage: s.showOnPage,
       hasLogo: !!s.logoKey,
+      logoUrl: s.logoKey ? `/api/v1/card-show/images/${s.logoKey}` : null,
     };
   }
 

@@ -105,6 +105,7 @@ import {
   UserStatus,
   VaultZone,
 } from '@prisma/client';
+import { currentPrivacyVersion } from '../../src/modules/card-show/privacy-version';
 import { E2EHarness } from './helpers/e2e-app';
 import { ShipPrepDb } from './helpers/ship-prep-db';
 import { REPLACEMENT_CASE_STATE_VALUES } from '../../src/modules/vault/replacement-case.service';
@@ -468,6 +469,11 @@ const OBS_CARDSHOW_CSV: Obs = {
  * no determinista (rompería la estabilidad de la huella). Se observa SOLO el propósito `p` del payload —
  * que es lo que `?purpose=` decide— decodificando el primer segmento. ⛔ `t` se ignora a propósito.
  */
+/** §CARDSHOW-EVENTOS E2 — la vista previa devuelve la página pública: lo que `as` decide es `stage`. */
+const OBS_PAGE_STAGE: Obs = {
+  huella: (res) => JSON.stringify((res.body as unknown as { stage?: unknown })?.stage ?? null),
+  hayDatos: (res) => typeof (res.body as unknown as { stage?: unknown })?.stage === 'string',
+};
 /** §CARDSHOW-MOSTRADOR — `{ items }` de la búsqueda del mostrador (q fijo `CEQ1` = los tres jugadores del fixture (q)). */
 const OBS_MOSTRADOR: Obs = {
   huella: (res) => JSON.stringify((res.body as unknown as { items?: unknown[] })?.items ?? null),
@@ -990,6 +996,8 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /admin/card-show/contacts/export.csv', param: 'followUp', clazz: 'R', allowed: FOLLOW_UP_FILTER_VALUES, valid: 'none', alterno: 'contacted', extra: () => 'eventId=cs-event-2026-12&purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   // `purpose` es SELECTOR (§0-Q punto 6-bis): obligatorio, sin «todos». Dos finalidades dan CSV con columnas distintas.
   { route: 'GET /admin/card-show/contacts/export.csv', param: 'purpose', clazz: 'SELECTOR', allowed: EXPORT_PURPOSES, valid: 'notices', alterno: 'event_logistics', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
+  // §CARDSHOW-EVENTOS E2 (FORMAS §6-bis): `as` de la vista previa de la página pública = SELECTOR cerrado `before|on_sale|live|after`; ausente/vacío/fuera ⇒ 400 {field, allowed}.
+  { route: 'GET /admin/card-show/events/:id/page/preview', path: () => '/admin/card-show/events/cs-event-2026-12/page/preview', param: 'as', clazz: 'SELECTOR', allowed: ['before', 'on_sale', 'live', 'after'], valid: 'before', alterno: 'after', obs: OBS_PAGE_STAGE, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
   // §CARDSHOW-MOSTRADOR, clase E por precedente de admin/card-show/players::day (se mide como SELECTOR: `day` es obligatorio, vacío ⇒ 400 sin «todos»). Auth = cabecera `X-Mostrador-Token` (enlace del mostrador).
   { route: 'GET /card-show/mostrador/search', param: 'day', clazz: 'SELECTOR', allowed: ['sat', 'sun'], valid: 'sat', alterno: 'sun', obs: OBS_MOSTRADOR, extra: () => 'q=CEQ1', auth: 'mostrador', echoValue: false },
   { route: 'GET /card-show/form-token', param: 'purpose', clazz: 'L', allowed: FORM_PURPOSES, valid: 'players', alterno: 'leads', obs: OBS_FORM_TOKEN, auth: 'public', echoValue: false },
@@ -1594,7 +1602,7 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
 
   // (q2) §CARDSHOW-EVENTOS — tres contactos sobre el evento LEGADO (existe por migración): A vendedor con nota ⇒ contacted; B patrocinador
   //      con patrocinio pagado y baja de avisos ⇒ closed; C asistente con mesa apartada sin pagar ⇒ none. Prefijo `CEQ1` en el nombre.
-  const ceqA = await h.prisma.cardShowContact.create({ data: { firstName: 'CEQ1 Alfa', nameNorm: 'ceq1 alfa', email: 'ceq1-cc-a@ceq1.local', isMerchant: true } });
+  const ceqA = await h.prisma.cardShowContact.create({ data: { firstName: 'CEQ1 Alfa', nameNorm: 'ceq1 alfa', email: 'ceq1-cc-a@ceq1.local', isMerchant: true, consentOrigins: [{ source: 'notify_next', consentAt: '2026-12-01T00:00:00.000Z', privacyVersion: currentPrivacyVersion({ get: (k: string) => process.env[k] }) }] } });
   const ceqB = await h.prisma.cardShowContact.create({ data: { firstName: 'CEQ1 Beta', nameNorm: 'ceq1 beta', email: 'ceq1-cc-b@ceq1.local', isSponsor: true, noticesUnsubscribedAt: new Date('2026-11-01T00:00:00Z'), noticesUnsubscribedBy: 'self' } });
   const ceqC = await h.prisma.cardShowContact.create({ data: { firstName: 'CEQ1 Gama', nameNorm: 'ceq1 gama', email: 'ceq1-cc-c@ceq1.local' } });
   await h.prisma.cardShowContactNote.create({ data: { contactId: ceqA.id, eventId: 'cs-event-2026-12', text: 'CEQ1 nota', authorUserId: 'ceq1-author' } });
@@ -1959,6 +1967,7 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
   it('⭐ hay filas SELECTOR (si no, el bloque de abajo no mide nada)', () => {
     expect(selectores.map(idOf).sort()).toEqual([
       'GET /admin/card-show/contacts/export.csv?purpose=',
+      'GET /admin/card-show/events/:id/page/preview?as=',
       'GET /admin/marketing/aggregates?pantalla=',
       'GET /admin/marketing/export?format=',
       'GET /admin/marketing/export?pantalla=',
@@ -2201,7 +2210,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // §CARDSHOW-MOSTRADOR — 111 → **112** y 19 fijo: `GET /card-show/mostrador/search::day`, clase E por precedente de admin/card-show/players::day.
     // §PEDIDOS-FALLIDOS — 112 → **113** y 19 fijo: `GET /admin/orders::failureReason`, clase E (API_CONTRACT_PEDIDOS_FALLIDOS §3; `transcrita`: la decidió el arquitecto).
     // §CARDSHOW-EVENTOS entrega 1 — 113 → **116** y 19 fijo: −4 filas de `?status=` de leads/players (ya no existe) y +7 del directorio de contactos, `transcrita` (filas escritas por el arquitecto en API_CONTRACT_CARDSHOW_EVENTOS(_CRITERIOS).md §1.1).
-    expect(REGISTRO.length).toBe(116);
+    // §CARDSHOW-EVENTOS E2 — 116 → **117** y 19 fijo: `GET /admin/card-show/events/:id/page/preview?as=` (SELECTOR cerrado; `transcrita`: FORMAS §6-bis del arquitecto).
+    expect(REGISTRO.length).toBe(117);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(19);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
@@ -2290,8 +2300,9 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // 💰 **128 → 131 (§AUTO-ENLACE §10; clasificación pedida por el orquestador, ⚠️ PENDIENTE de ratificar por el arquitecto):** `days` (entero 1..60, 422 fuera) de `GET /admin/catalog/auto-link-runs`,
     // `cursor` (opaco, lo emite el servidor) y `limit` (entero ≤ 50) de `GET /admin/catalog/finish-review`. Paginación/ventana numérica, no conjuntos de tokens. ⛔ `QUERY_SIN_NOMBRE` NO sube.
     // ⭐ §PISO-COSTO F3 — 131 → **133**: `priceCents` (entero `^\\d{1,9}$`) y `pieceId` (uuid) de `GET /admin/cost-floor/skus/:skuKey/simulate`; ni uno ni otro es un conjunto de tokens.
+    // ⭐ §CARDSHOW-EVENTOS E2 — 138 → **140**: `t` (token opaco de baja) de `GET` y `POST /card-show/notices/unsubscribe` (FORMAS §6-bis).
     // ⭐ §CARDSHOW-EVENTOS entrega 1 — 133 → **138**: `eventId`/`inAll` de `GET /admin/card-show/contacts` y del `export.csv`, y `purposeNote` del `export.csv`.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(138);
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(140);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

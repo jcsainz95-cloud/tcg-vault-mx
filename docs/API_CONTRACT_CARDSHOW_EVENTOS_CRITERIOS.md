@@ -159,6 +159,10 @@ Pendiente ya conocido: el número real de WhatsApp (se captura en el panel; mien
 - CSE-1.23 [SEG] Nada del módulo responde sin `super_admin`; la entrega no añade ninguna ruta pública.
 - CSE-1.24 [SEG] Validación estricta (propiedad extra ⇒ `400`); notas, nombres y detalles nunca se pintan como
   HTML; `mailboxHmac` no sale en ninguna respuesta; logs y auditoría sin correo, celular ni nombre.
+- CSE-1.25 [B+F] Fecha de registro (dueño 2026-12-09): contacto con 2 registros (2026-10-03 y 2026-11-20) ⇒
+  `firstRegisteredAt` = 2026-10-03; alta manual sin otros registros ⇒ su `createdAt`; la lista muestra «Registro»;
+  cada registro legado en la ficha muestra su fecha; el CSV trae `fecha_registro` `YYYY-MM-DD` en hora CDMX (un
+  registro a las 23:30 CDMX no cambia de día por UTC); campo aditivo, sin migración ni cambio en filas existentes.
 
 **Entrega 2 — página pública y avisos**
 - CSE-2.1 [B] `GET /card-show/page` en cada borde con reloj inyectado: `before`, `on_sale`, `live`, `after` y
@@ -275,6 +279,8 @@ Pendiente ya conocido: el número real de WhatsApp (se captura en el panel; mien
 | ídem | `notices` | **R** | Literal `yes\|no` (`NOTICES_FILTER_VALUES`); derivado de bajas/correo. Vacío ⇒ sin filtro. |
 | ídem | `followUp` | **R** | Literal `none\|contacted\|closed\|due` (`FOLLOW_UP_FILTER_VALUES`, §2.2); requiere `eventId`. Vacío ⇒ sin filtro. |
 | `…/contacts/export.csv` | `purpose` | **SELECTOR** | `notices\|vendor_followup\|event_logistics\|other` (`EXPORT_PURPOSES`); obligatorio, sin «todos» (§0-Q 6-bis). |
+
+Entrega 2: `t` (unsubscribe, token opaco, no-enum) y `as` (preview, selector `before|on_sale|live|after`, fuera ⇒ 400): ver `API_CONTRACT_CARDSHOW_E2_FORMAS.md` §6-bis.
 
 Sin eco del valor. `eventId`, `inAll`, `q`, `page`, `purposeNote` ⇒ no-enum. `inAll` = contacto en todos los eventos
 anunciados y no cancelados. Con estas 7 filas backend pasa sus 7 ejes de `PENDIENTE-ARQUITECTO` a `transcrita` (26 ⇒ 19).

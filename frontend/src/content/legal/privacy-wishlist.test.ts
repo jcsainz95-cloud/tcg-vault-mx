@@ -41,7 +41,8 @@ describe('824 · párrafo «Lista de deseos» literal de PROJECT §WSH.5', () =>
   it('cambio de fondo ⇒ versión y fecha suben (no se publica texto nuevo con versión vieja)', () => {
     // ✏ 2026-10-13: sube con el bloque Card Show (§CARDSHOW) añadido a §2/§4/§5/§6.
     // ✏ 2026-10-26: sube con la medición (§2/§4/§5/§6/§7/§8).
-    expect(privacyNoticeEs.version).toBe('0.6-provisional-2026-10-26');
-    expect(privacyNoticeEs.updatedAt).toBe('26 de octubre de 2026');
+    // ✏ 2026-12-08: sube con la finalidad «Avisos de próximos Card Show» y su baja (§4, Card Show E2).
+    expect(privacyNoticeEs.version).toBe('0.7-provisional-2026-12-08');
+    expect(privacyNoticeEs.updatedAt).toBe('8 de diciembre de 2026');
   });
 });

@@ -10,6 +10,7 @@ import { normalizeMxPhone } from '../phone.util';
 import { csvDocument } from '../csv.util';
 import { CONTACTS_PAGE_SIZE_DEFAULT, CONTACTS_PAGE_SIZE_MAX, CONTACT_TYPES, ContactType, EXPORT_PURPOSES, ExportPurpose, FOLLOW_UP_FILTER_VALUES, NOTE_MAX, NOTICES_FILTER_VALUES } from './card-show-events.constants';
 import { CreateContactDto, CreateNoteDto, PatchContactDto } from './card-show-contacts.dto';
+import { hasNoticeConsent, noticePrivacyVersions } from './notice-consent.util';
 import { computeFollowUp, FollowUp, maskEmail, nameNormOf, normText } from './contact.util';
 import { dayToIso, isRealIsoDay, todayInTz } from './event-time.util';
 import { eventWindow } from './event-stage.util';
@@ -58,6 +59,7 @@ interface EventLite {
   start: number | null;
   end: number | null;
 }
+const CSV_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' });
 type ContactRow = Prisma.CardShowContactGetPayload<object>;
 interface Idx {
   c: ContactRow;
@@ -66,6 +68,8 @@ interface Idx {
   eventIds: Set<string>;
   notes: Map<string, { followUpOn: Date | null; createdAt: Date }[]>;
   closed: Set<string>;
+  /** La fecha más antigua entre sus registros confirmados (leads, preinscripciones) y compras; `null` ⇒ alta manual (cae a `c.createdAt`). */
+  firstAt: Date | null;
 }
 
 /**
@@ -204,6 +208,7 @@ export class CardShowContactsService {
       notAsked: this.notAskedOf(idx),
       events: events.filter((e) => idx.eventIds.has(e.id)).map((e) => ({ id: e.id, shortName: e.shortName })),
       notices,
+      firstRegisteredAt: (idx.firstAt ?? c.createdAt).toISOString(),
       ...(followUp ? { followUp } : {}),
     };
   }
@@ -229,13 +234,17 @@ export class CardShowContactsService {
     return hits[0].id;
   }
 
+  private static earliest(idx: Idx, d: Date): void {
+    if (!idx.firstAt || d.getTime() < idx.firstAt.getTime()) idx.firstAt = d;
+  }
+
   private async loadIndex(): Promise<{ index: Idx[]; events: EventLite[] }> {
     const [events, contacts, leads, signups, orders, tables, sponsorships, notes] = await Promise.all([
       this.loadEvents(),
       this.prisma.cardShowContact.findMany(),
       this.prisma.cardShowLead.findMany({ where: { confirmedAt: { not: null } }, select: { mailboxHmac: true, type: true, createdAt: true, utmContent: true } }),
       this.prisma.cardShowPlayerSignup.findMany({ where: { confirmedAt: { not: null } }, select: { mailboxHmac: true, createdAt: true, isMinor: true } }),
-      this.prisma.cardShowTicketOrder.findMany({ where: { status: 'paid', contactId: { not: null } }, select: { contactId: true, eventId: true } }),
+      this.prisma.cardShowTicketOrder.findMany({ where: { status: 'paid', contactId: { not: null } }, select: { contactId: true, eventId: true, createdAt: true } }),
       this.prisma.cardShowTable.findMany({ where: { contactId: { not: null } }, select: { contactId: true, eventId: true, paidAt: true } }),
       this.prisma.cardShowSponsorship.findMany({ select: { contactId: true, eventId: true, paidAt: true } }),
       this.prisma.cardShowContactNote.findMany({ orderBy: { createdAt: 'asc' }, select: { contactId: true, eventId: true, followUpOn: true, createdAt: true } }),
@@ -243,7 +252,7 @@ export class CardShowContactsService {
     const byId = new Map<string, Idx>();
     const byMbox = new Map<string, Idx>();
     for (const c of contacts) {
-      const idx: Idx = { c, sources: new Set(), attendee: false, eventIds: new Set(), notes: new Map(), closed: new Set() };
+      const idx: Idx = { c, sources: new Set(), attendee: false, eventIds: new Set(), notes: new Map(), closed: new Set(), firstAt: null };
       byId.set(c.id, idx);
       for (const k of c.mailboxAliases) if (!byMbox.has(k)) byMbox.set(k, idx);
       if (c.mailboxHmac) byMbox.set(c.mailboxHmac, idx);
@@ -253,6 +262,7 @@ export class CardShowContactsService {
       if (!idx) continue;
       const kind: SourceKind = l.type;
       idx.sources.add(kind);
+      CardShowContactsService.earliest(idx, l.createdAt);
       if (l.type === 'visitor' && l.utmContent !== 'menor_con_tutor') idx.attendee = true;
       const ev = CardShowContactsService.eventFor(l.createdAt, events);
       if (ev) idx.eventIds.add(ev);
@@ -261,6 +271,7 @@ export class CardShowContactsService {
       const idx = byMbox.get(s.mailboxHmac);
       if (!idx) continue;
       idx.sources.add('signup');
+      CardShowContactsService.earliest(idx, s.createdAt);
       if (!s.isMinor) idx.attendee = true;
       const ev = CardShowContactsService.eventFor(s.createdAt, events);
       if (ev) idx.eventIds.add(ev);
@@ -269,6 +280,7 @@ export class CardShowContactsService {
       const idx = byId.get(o.contactId as string);
       if (!idx) continue;
       idx.sources.add('order');
+      CardShowContactsService.earliest(idx, o.createdAt);
       idx.attendee = true;
       idx.eventIds.add(o.eventId);
     }
@@ -320,7 +332,7 @@ export class CardShowContactsService {
     if (signups.length) sources.add('signup');
     if (orders.length) sources.add('order');
     const attendee = leads.some((l) => l.type === 'visitor' && l.utmContent !== 'menor_con_tutor') || signups.some((s) => !s.isMinor) || orders.length > 0;
-    const idx: Idx = { c, sources, attendee, eventIds: new Set(), notes: new Map(), closed: new Set() };
+    const idx: Idx = { c, sources, attendee, eventIds: new Set(), notes: new Map(), closed: new Set(), firstAt: null };
 
     type Block = {
       event: { id: string; shortName: string; name: string };
@@ -566,12 +578,16 @@ export class CardShowContactsService {
     if (!d.allowed) throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'rate limited', { retryAfterSeconds: d.retryAfterSeconds });
     let rows = await this.filtered(f, now);
     // `notices` excluye SOLO bajas, supresiones y sin correo (los menores no son contactos).
-    if (purpose === 'notices') rows = rows.filter((r) => r.item.notices === 'yes');
+    // CSE-S1: además, solo quien tiene un origen de consentimiento con `privacyVersion` ∈ `CS_NOTICE_PRIVACY_VERSIONS` (vacía ⇒ 0 filas).
+    if (purpose === 'notices') {
+      const versions = noticePrivacyVersions({ get: (k) => process.env[k] });
+      rows = rows.filter((r) => r.item.notices === 'yes' && hasNoticeConsent(r.idx.c.consentOrigins, versions));
+    }
     const columns: Record<ExportPurpose, string[]> = {
       notices: ['firstName', 'email'],
-      vendor_followup: ['firstName', 'lastName', 'brand', 'email', 'phone', 'types', 'followUp'],
-      event_logistics: ['firstName', 'lastName', 'brand', 'phone', 'email', 'types', 'events'],
-      other: ['firstName', 'lastName', 'brand', 'email', 'phone', 'types', 'events', 'notices', 'followUp'],
+      vendor_followup: ['firstName', 'lastName', 'brand', 'email', 'phone', 'types', 'followUp', 'fecha_registro'],
+      event_logistics: ['firstName', 'lastName', 'brand', 'phone', 'email', 'types', 'events', 'fecha_registro'],
+      other: ['firstName', 'lastName', 'brand', 'email', 'phone', 'types', 'events', 'notices', 'followUp', 'fecha_registro'],
     };
     const cols = columns[purpose];
     const cell = (r: (typeof rows)[number], k: string): unknown => {
@@ -586,6 +602,7 @@ export class CardShowContactsService {
         case 'events': return r.item.events.map((e) => e.shortName).join(' | ');
         case 'notices': return r.item.notices;
         case 'followUp': return (r.item as { followUp?: FollowUp }).followUp?.state ?? '';
+        case 'fecha_registro': return CSV_DAY.format(new Date(r.item.firstRegisteredAt));
         default: return '';
       }
     };

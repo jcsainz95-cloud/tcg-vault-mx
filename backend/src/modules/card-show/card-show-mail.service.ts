@@ -14,6 +14,7 @@ import {
 } from './card-show.constants';
 import { emailDomain } from './mailbox.util';
 import { renderWelcome, WelcomeParams } from './card-show-welcome.templates';
+import { AnnounceNoticeParams, renderAnnounceNotice } from './eventos/card-show-notice.templates';
 import {
   DailySummaryParams,
   InternalNoticeParams,
@@ -216,6 +217,21 @@ export class CardShowMailService {
       return true;
     } catch (e) {
       this.logger.error(`Card Show: envío de bienvenida (C3-W) falló (${e instanceof Error ? e.message : String(e)}).`);
+      return false;
+    }
+  }
+
+  /**
+   * §CARDSHOW-EVENTOS E2: correo de ANUNCIO del próximo evento (con baja de un clic). El llamador (trabajo `card-show-announce-notice`)
+   * ya decidió que toca enviar a este contacto. `true` si el transporte lo aceptó; `false` ⇒ el trabajo reintenta con espera exponencial.
+   */
+  async sendAnnounceNotice(params: AnnounceNoticeParams): Promise<boolean> {
+    const r = renderAnnounceNotice(params);
+    try {
+      await this.mail.send({ to: r.to, subject: r.subject, html: r.html, text: r.text, from: this.from(), headers: { ...r.headers, 'Reply-To': this.replyTo() }, ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}) });
+      return true;
+    } catch (e) {
+      this.logger.error(`Card Show: envío del aviso de anuncio falló (${e instanceof Error ? e.message : String(e)}).`);
       return false;
     }
   }
