@@ -343,7 +343,7 @@ describe('google() alta nueva (D-CTA-4) — escribe nameSource', () => {
   });
 
   it('NA-8: given/family que parecen el correo no se aceptan; lo que el cliente escribe manda y queda nameSource=user', async () => {
-    const { svc, create } = makeGoogle({ sub: 'g1', email: 'jcsainz95@x.com', emailVerified: true, name: 'jcsainz95' }, { gn: 'jc', fn: 'sainz' });
+    const { svc, create } = makeGoogle({ sub: 'g1', email: 'jcsainz95@x.com', emailVerified: true, name: 'jcsainz95' }, { gn: 'jcsainz', fn: 'Rivas' });
     await expect(svc.googleComplete('tok', '5512345678')).rejects.toMatchObject({
       response: { details: { reason: 'looks_like_username' } },
     });

@@ -79,13 +79,20 @@ export function nameLettersOnly(s: string): string {
   return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z]/g, '');
 }
 
-/** Partes locales de la cuenta contra las que se compara (regla 5): correo y username, normalizadas. */
+/**
+ * Partes locales de la cuenta contra las que se compara (regla 5): correo / username / correo de Google, normalizadas.
+ * Solo cuenta la que, en el original, NO tiene separadores (`.`, `_`, `-`, `+`) y tiene >= 7 letras tras normalizar
+ * («ana.lopez@» y «analopez@» no se comparan: son un nombre plausible).
+ */
 export function accountLocalParts(account?: { email?: string | null; username?: string | null }): string[] {
-  const out: string[] = [];
+  const raw: string[] = [];
   const email = account?.email;
-  if (typeof email === 'string' && email.includes('@')) out.push(nameLettersOnly(email.split('@')[0]));
-  if (typeof account?.username === 'string') out.push(nameLettersOnly(account.username));
-  return out.filter((s) => s.length > 0);
+  if (typeof email === 'string' && email.includes('@')) raw.push(email.split('@')[0]);
+  if (typeof account?.username === 'string') raw.push(account.username);
+  return raw
+    .filter((r) => !/[._+-]/.test(r))
+    .map(nameLettersOnly)
+    .filter((l) => l.length >= 7);
 }
 
 export interface NameCheckFail { field: FirstLastField; reason: NameReason }
@@ -125,9 +132,8 @@ export function checkFirstLastName(
     const fl = nameLettersOnly(firstName);
     const ll = nameLettersOnly(lastName);
     for (const local of locals) {
-      if (fl + ll === local) return { ok: false, field: 'lastName', reason: 'looks_like_username' };
-      if (local.length >= 7 && fl === local) return { ok: false, field: 'firstName', reason: 'looks_like_username' };
-      if (local.length >= 7 && ll === local) return { ok: false, field: 'lastName', reason: 'looks_like_username' };
+      if (fl === local) return { ok: false, field: 'firstName', reason: 'looks_like_username' };
+      if (ll === local) return { ok: false, field: 'lastName', reason: 'looks_like_username' };
     }
   }
   return { ok: true, firstName, lastName, name };

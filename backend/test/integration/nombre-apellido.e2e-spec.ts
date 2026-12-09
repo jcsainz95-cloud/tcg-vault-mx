@@ -129,9 +129,9 @@ describe('E2E — §NOMBRE-APELLIDO', () => {
       expect(res.body.error.details).toEqual({ field: 'firstName' });
     });
 
-    it('lecturas libres; PATCH con «jc»+«sainz» (= su correo) ⇒ 400 looks_like_username; con nombre real ⇒ 200 y se abre la compuerta (NA-6)', async () => {
+    it('lecturas libres; PATCH con «jcsainz» (= su correo) como nombre ⇒ 400 looks_like_username; con nombre real ⇒ 200 y se abre la compuerta (NA-6)', async () => {
       expect((await h.api('GET', '/users/me/addresses', { token: u.token })).status).toBe(200);
-      const bad = await h.api('PATCH', '/users/me', { token: u.token, json: { firstName: 'jc', lastName: 'sainz' } });
+      const bad = await h.api('PATCH', '/users/me', { token: u.token, json: { firstName: 'jcsainz', lastName: 'Rivas' } });
       expect(bad.status).toBe(400);
       expect(bad.body.error.details.reason).toBe('looks_like_username');
       expect((await h.prisma.user.findUnique({ where: { id: u.id } }))!.firstName).toBeNull();

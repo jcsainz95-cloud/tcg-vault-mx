@@ -59,21 +59,34 @@ describe('assertFirstLastName (§NOMBRE-APELLIDO §2, NA-1/NA-2)', () => {
     expect(reasonOf(() => assertFirstLastName(f, l))).toEqual({ code: 'VALIDATION_ERROR', field, reason });
   });
 
-  it('regla 5: nombre+apellido que igualan la parte local del correo ⇒ looks_like_username (jcsainz = jc+sainz)', () => {
-    expect(reasonOf(() => assertFirstLastName('jc', 'sainz', { account: { email: 'jcsainz95@x.mx' } }))).toEqual({
+  it('regla 5: un campo individual igual a la parte local (>= 7 letras, sin separadores) ⇒ looks_like_username', () => {
+    expect(reasonOf(() => assertFirstLastName('jcsainz', 'Rivas', { account: { email: 'jcsainz95@x.mx' } }))).toEqual({
       code: 'VALIDATION_ERROR',
-      field: 'lastName',
+      field: 'firstName',
       reason: 'looks_like_username',
     });
-    expect(reasonOf(() => assertFirstLastName('Juan', 'jcsainzxx', { account: { email: 'jcsainzxx@x.mx' } }))).toMatchObject({ reason: 'looks_like_username' });
+    expect(reasonOf(() => assertFirstLastName('Juan', 'jcsainzxx', { account: { email: 'jcsainzxx@x.mx' } }))).toMatchObject({ field: 'lastName', reason: 'looks_like_username' });
+  });
+
+  it('regla 5: ya NO se compara firstName+lastName concatenados (jc + sainz con jcsainz95@ ⇒ aceptado)', () => {
+    expect(assertFirstLastName('jc', 'sainz', { account: { email: 'jcsainz95@x.mx' } }).name).toBe('jc sainz');
+  });
+
+  it.each(['ana.lopez@x.mx', 'analopez@x.mx'])('regla 5: «Ana»/«López» con %s ⇒ aceptados', (email) => {
+    expect(assertFirstLastName('Ana', 'López', { account: { email } }).name).toBe('Ana López');
   });
 
   it('regla 5: «Garcia» con garcia@ NO se rechaza (parte local < 7 letras)', () => {
     expect(assertFirstLastName('Ana', 'Garcia', { account: { email: 'garcia@x.mx' } }).name).toBe('Ana Garcia');
   });
 
-  it('regla 5 también contra el username del staff', () => {
-    expect(reasonOf(() => assertFirstLastName('Carlos', 'Mendez', { account: { username: 'carlos.mendez' } }))).toMatchObject({ reason: 'looks_like_username' });
+  it('regla 5: parte local con separador no se compara (carlos.mendez ⇒ «carlosmendez» como campo se acepta)', () => {
+    expect(assertFirstLastName('Carlos', 'Mendez', { account: { username: 'carlos.mendez' } }).name).toBe('Carlos Mendez');
+    expect(assertFirstLastName('Carlosmendez', 'Ruiz', { account: { username: 'carlos.mendez' } }).firstName).toBe('Carlosmendez');
+  });
+
+  it('regla 5 también contra el username del staff (sin separadores)', () => {
+    expect(reasonOf(() => assertFirstLastName('Carlosmendez', 'Ruiz', { account: { username: 'carlosmendez' } }))).toMatchObject({ field: 'firstName', reason: 'looks_like_username' });
   });
 
   it('§6 dirección/invitado: solo reglas 1–4, details.field recipient*; une recipientName', () => {
@@ -104,7 +117,7 @@ describe('nameRequired / nameSuggestion (NA-4, NA-5)', () => {
     expect(isNameRequired({ name: 'x', role: 'super_admin', username: 'admin' })).toBe(false);
   });
   it('firstName/lastName guardados pero que fallan la política contra el correo ⇒ se reevalúa sola', () => {
-    expect(isNameRequired({ firstName: 'jc', lastName: 'sainz', email: 'jcsainz95@x.mx', role: 'customer' })).toBe(true);
+    expect(isNameRequired({ firstName: 'jcsainz', lastName: 'Rivas', email: 'jcsainz95@x.mx', role: 'customer' })).toBe(true);
   });
 });
 
