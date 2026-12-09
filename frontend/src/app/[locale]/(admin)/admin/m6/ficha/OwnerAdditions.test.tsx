@@ -74,13 +74,27 @@ describe('ficha 360: nombre editable y pedidos enlazados', () => {
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
     fireEvent.change(last, { target: { value: 'Ruiz2' } });
     fireEvent.blur(last);
-    expect(screen.getByText('Solo letras, sin números ni @')).toBeInTheDocument();
+    expect(screen.getByText('Solo letras, sin números, @ ni _')).toBeInTheDocument();
     fireEvent.change(first, { target: { value: '  Ana ' } });
     fireEvent.change(last, { target: { value: 'Ruiz' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(save).toHaveBeenCalledWith('u1', { firstName: 'Ana', lastName: 'Ruiz' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
   });
+  it('M-2 · NameField: `nameRequired` del servidor manda sobre las casillas (true ⇒ Pendiente aunque haya texto; false ⇒ no)', () => {
+    const { unmount } = renderWithProviders(
+      <NameField userId="u1" name="Ana" firstName="Ana" lastName="Ruiz" nameRequired canEdit onSaved={() => {}} />,
+      'es',
+    );
+    expect(screen.getByTestId('name-pending')).toBeInTheDocument();
+    unmount();
+    renderWithProviders(
+      <NameField userId="u1" name="Ana" firstName={null} lastName={null} nameRequired={false} canEdit onSaved={() => {}} />,
+      'es',
+    );
+    expect(screen.queryByTestId('name-pending')).toBeNull();
+  });
+
   it('NA-10 · NameField: el motivo del servidor se pinta bajo su casilla; operador (canEdit=false) solo ve, sin botones', async () => {
     vi.spyOn(cf, 'updateAdminUserName').mockRejectedValue(
       new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'x', details: { field: 'lastName', reason: 'not_a_name' } }),

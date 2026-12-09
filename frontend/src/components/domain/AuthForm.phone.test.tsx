@@ -73,9 +73,9 @@ describe('AuthForm — registro con nombre y apellidos', () => {
   });
 
   it.each([
-    ['jc_sainz95', 'Solo letras, sin números ni @'],
-    ['Juan2', 'Solo letras, sin números ni @'],
-    ['user@x', 'Solo letras, sin números ni @'],
+    ['jc_sainz95', 'Solo letras, sin números, @ ni _'],
+    ['Juan2', 'Solo letras, sin números, @ ni _'],
+    ['user@x', 'Solo letras, sin números, @ ni _'],
     ['a', 'Escribe tu nombre completo, no solo una letra'],
     ['aaaa', 'Revisa tu nombre: tiene la misma letra repetida'],
     ['test', 'Escribe tu nombre real'],

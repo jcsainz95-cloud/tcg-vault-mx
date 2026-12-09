@@ -35,7 +35,7 @@ export interface GuestCheckoutFormProps {
    * BAJO su campo (§43.18m.7, `geo.tooLong`). Lo retira quien monta al tocar ese campo. v1.80.12.5
    * (§M4-SHIP.19.25): ⛔ ya no hay `422` geográficos que pintar.
    */
-  serverAddressError?: { field: 'neighborhood' | 'city' | 'state' | 'phone'; message: string } | null;
+  serverAddressError?: { field: 'neighborhood' | 'city' | 'state' | 'phone' | 'recipientFirstName' | 'recipientLastName'; message: string } | null;
   /** El modo de la colonia (§43.18m.1): la validación de quien monta depende de él. */
   onGeoModeChange?: (mode: NeighborhoodMode) => void;
   /**
@@ -306,7 +306,7 @@ export function GuestCheckoutForm({
               value={state.address.recipientFirstName}
               onChange={(e) => onAddressChange({ recipientFirstName: e.target.value })}
               onBlur={() => onBlurField('recipientFirstName')}
-              error={visible('recipientFirstName') ? messageFor('recipientFirstName') : undefined}
+              error={serverAddressError?.field === 'recipientFirstName' ? serverAddressError.message : visible('recipientFirstName') ? messageFor('recipientFirstName') : undefined}
             />
             <Input
               id={FIELD_ID.recipientLastName}
@@ -315,7 +315,7 @@ export function GuestCheckoutForm({
               value={state.address.recipientLastName}
               onChange={(e) => onAddressChange({ recipientLastName: e.target.value })}
               onBlur={() => onBlurField('recipientLastName')}
-              error={visible('recipientLastName') ? messageFor('recipientLastName') : undefined}
+              error={serverAddressError?.field === 'recipientLastName' ? serverAddressError.message : visible('recipientLastName') ? messageFor('recipientLastName') : undefined}
             />
           </div>
           {/* v1.80.12.5 (§M4-SHIP.19.25, §43.18m): CP → colonia de la lista o escrita → municipio y estado

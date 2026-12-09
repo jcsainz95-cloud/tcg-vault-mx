@@ -271,7 +271,7 @@ describe('NA-3 · alta solo-correo del checkout pide nombre y apellidos', () => 
     await user.type(screen.getByLabelText('Nombre'), 'Ana');
     await user.type(screen.getByLabelText('Apellidos'), 'ana95');
     await user.click(screen.getByRole('button', { name: 'Crear cuenta' }));
-    expect(await screen.findByText('Solo letras, sin números ni @')).toBeInTheDocument();
+    expect(await screen.findByText('Solo letras, sin números, @ ni _')).toBeInTheDocument();
     expect(registerEmailOnly).not.toHaveBeenCalled();
   });
 

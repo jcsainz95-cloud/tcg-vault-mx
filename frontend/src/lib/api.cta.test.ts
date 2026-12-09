@@ -58,12 +58,12 @@ describe('api (rama REAL) · §CTA', () => {
     expect(getStoredUser()).toBeNull();
   });
 
-  it('accountSetup: POST /auth/account-setup { token, name, password }, sin sesión', async () => {
+  it('accountSetup: POST /auth/account-setup { token, firstName, lastName, password }, sin sesión', async () => {
     fetchMock.mockResolvedValueOnce(res(200, { ok: true, deviceToken: 'dev' }));
-    await accountSetup({ token: 't0k', name: 'Ana', password: 'longenough1' });
+    await accountSetup({ token: 't0k', firstName: 'Ana', lastName: 'López', password: 'longenough1' });
     const c = call();
     expect(c.url).toMatch(/\/auth\/account-setup$/);
-    expect(c.body).toEqual({ token: 't0k', name: 'Ana', password: 'longenough1' });
+    expect(c.body).toEqual({ token: 't0k', firstName: 'Ana', lastName: 'López', password: 'longenough1' });
     expect(getToken()).toBeNull();
     expect(getStoredUser()).toBeNull();
   });
@@ -73,14 +73,14 @@ describe('api (rama REAL) · §CTA', () => {
     setRefreshToken('old-ref');
     setStoredUser({ id: 'u1', email: 'a@x.mx', name: 'a', role: 'customer', locale: 'es', accountSetupPending: true, hasPassword: false });
     fetchMock.mockResolvedValueOnce(res(200, { ok: true, accessToken: 'new-acc', refreshToken: 'new-ref' }));
-    await setPassword({ newPassword: 'longenough1', name: ' Ana ' });
+    await setPassword({ newPassword: 'longenough1', firstName: ' Ana ', lastName: ' López ' });
     const c = call();
     expect(c.url).toMatch(/\/auth\/set-password$/);
-    expect(c.body).toEqual({ newPassword: 'longenough1', name: 'Ana' });
+    expect(c.body).toEqual({ newPassword: 'longenough1', firstName: 'Ana', lastName: 'López' });
     expect(c.body).not.toHaveProperty('currentPassword');
     expect(getToken()).toBe('new-acc');
     expect(getRefreshToken()).toBe('new-ref');
-    expect(getStoredUser()).toMatchObject({ hasPassword: true, accountSetupPending: false, name: 'Ana' });
+    expect(getStoredUser()).toMatchObject({ hasPassword: true, accountSetupPending: false, name: 'Ana López' });
   });
 
   it('updateMyEmail: PATCH /users/me/email { email } y sincroniza la sesión con la respuesta', async () => {

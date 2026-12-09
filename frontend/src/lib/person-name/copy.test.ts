@@ -27,8 +27,8 @@ describe('textos del nombre y apellidos (es/en)', () => {
     expect(nameErrorText(nameCopyFor('es'), 'firstName', 'algo_nuevo')).toBe(es.errors.generic);
     expect(nameErrorText(nameCopyFor('en'), 'lastName', undefined)).toBe(en.errors.generic);
   });
-  it('los mensajes de la historia: «Escribe tu apellido» y «Solo letras, sin números ni @»', () => {
+  it('los mensajes de la historia: «Escribe tu apellido» y «Solo letras, sin números, @ ni _»', () => {
     expect(es.errors.lastName.empty).toBe('Escribe tu apellido');
-    expect(es.errors.firstName.bad_chars).toBe('Solo letras, sin números ni @');
+    expect(es.errors.firstName.bad_chars).toBe('Solo letras, sin números, @ ni _');
   });
 });

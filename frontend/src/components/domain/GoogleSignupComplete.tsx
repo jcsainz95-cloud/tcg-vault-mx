@@ -55,14 +55,17 @@ export function GoogleSignupComplete({ next }: { next?: string }) {
     const nameOk = nameForm.touchAll();
     if (!normalized) setError(t('error'));
     if (!nameOk || !normalized) return;
+    const nameEdited = !(
+      stash.firstName && stash.lastName && nameForm.value!.firstName === stash.firstName.trim() && nameForm.value!.lastName === stash.lastName.trim()
+    );
     setBusy(true);
     setError(null);
     try {
       const res = await completeGoogleSignup({
         signupToken: stash.signupToken,
         phone: normalized,
-        firstName: nameForm.value!.firstName,
-        lastName: nameForm.value!.lastName,
+        // Solo si el cliente cambió lo que dio Google: así el servidor conserva `nameSource=google`.
+        ...(nameEdited ? { firstName: nameForm.value!.firstName, lastName: nameForm.value!.lastName } : {}),
       });
       clearGoogleSignup();
       trackSignupPhone('done', 'google');

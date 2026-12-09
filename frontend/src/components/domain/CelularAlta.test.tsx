@@ -77,9 +77,21 @@ describe('1 · Google nuevo: «Completa tu cuenta»', () => {
     fireEvent.change(field, { target: { value: '+52 55 1234 5678' } });
     expect(btn).toBeEnabled();
     fireEvent.click(btn);
-    await waitFor(() => expect(spy).toHaveBeenCalledWith({ signupToken: 'tok-1', phone: '5512345678', firstName: 'Nueva', lastName: 'Usuaria' }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ signupToken: 'tok-1', phone: '5512345678' }));
+    // M-3: sin tocar las casillas NO viaja el nombre (el servidor conserva nameSource=google).
+    expect(spy.mock.calls[0]![0]).not.toHaveProperty('firstName');
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/checkout'));
     expect(readGoogleSignup()).toBeNull();
+  });
+
+  it('M-3 · Google con el nombre corregido por el cliente ⇒ sí viaja la pareja', async () => {
+    stash();
+    const spy = vi.spyOn(api, 'completeGoogleSignup').mockResolvedValue({ user: { role: 'customer' } } as never);
+    renderWithProviders(<GoogleSignupComplete />, 'es');
+    fireEvent.change(await screen.findByLabelText('Apellidos'), { target: { value: 'Usuaria Pérez' } });
+    fireEvent.change(screen.getByLabelText('Celular (10 dígitos)'), { target: { value: '5512345678' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear mi cuenta' }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ signupToken: 'tok-1', phone: '5512345678', firstName: 'Nueva', lastName: 'Usuaria Pérez' }));
   });
 
   it('NA-8 · Google SIN given_name/family_name ⇒ casillas vacías (nunca se fabrica del correo) y no se envía hasta tenerlas', async () => {

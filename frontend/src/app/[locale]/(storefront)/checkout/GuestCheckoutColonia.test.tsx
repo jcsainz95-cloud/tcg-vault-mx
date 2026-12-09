@@ -174,6 +174,22 @@ describe('checkout de invitado · colonia de lista por CP (v1.81)', () => {
     expect(screen.getByRole('textbox', { name: 'Colonia' })).toHaveAttribute('aria-invalid', 'true');
   });
 
+  it('M-3 · `400 {field:recipientLastName, reason:bad_chars}` de la session ⇒ el motivo bajo la casilla de Apellidos, no el mensaje genérico', async () => {
+    const usr = userEvent.setup();
+    vi.mocked(createGuestCheckoutSession).mockRejectedValue(
+      new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'x', details: { field: 'recipientLastName', reason: 'bad_chars' } }),
+    );
+    renderWithProviders(<GuestCheckoutView onPaid={vi.fn()} onAccountReady={vi.fn()} />, 'es');
+    await fillGuestForm(usr, '44100');
+    await screen.findByRole('option', { name: 'Americana' });
+    await usr.click(screen.getByRole('button', { name: 'Mi colonia no está' }));
+    await usr.type(screen.getByRole('textbox', { name: 'Colonia' }), 'Fracc. Los Pinos');
+    await usr.click(screen.getByRole('button', { name: /Pagar/ }));
+    const last = await screen.findByLabelText('Apellidos');
+    await waitFor(() => expect(last).toHaveAttribute('aria-invalid', 'true'));
+    expect(screen.getAllByText('Solo letras, sin números, @ ni _').length).toBeGreaterThan(0);
+  });
+
   it('UX-ADR-2 · CP con una sola colonia ⇒ ya elegida, y la session la lleva sin tocar el select', async () => {
     const usr = userEvent.setup();
     vi.mocked(createGuestCheckoutSession).mockResolvedValue(guestSession());

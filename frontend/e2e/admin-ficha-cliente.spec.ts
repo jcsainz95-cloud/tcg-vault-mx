@@ -64,7 +64,7 @@ test.describe('admin · ficha del cliente (M6)', () => {
     await edit.getByLabel('Nombre', { exact: true }).fill('Ana2');
     await edit.getByLabel('Apellidos', { exact: true }).fill('López');
     await edit.getByLabel('Apellidos', { exact: true }).blur();
-    await expect(edit.getByText('Solo letras, sin números ni @')).toBeVisible();
+    await expect(edit.getByText('Solo letras, sin números, @ ni _')).toBeVisible();
     await expect(edit.getByRole('button', { name: 'Guardar' })).toBeDisabled();
     await edit.getByLabel('Nombre', { exact: true }).fill('Ana María');
     await edit.getByRole('button', { name: 'Guardar' }).click();

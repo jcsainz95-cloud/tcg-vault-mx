@@ -7,13 +7,13 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { Link, useRouter } from '@/i18n/navigation';
 import { formatMoneyCents } from '@/lib/format';
+import { PersonNameFields, usePersonNameForm } from '@/components/domain/PersonNameFields';
 import { createShipment, getHoldings, getMe, getShipmentQuote, listAddresses, updateAddress } from '@/lib/api';
 import { ApiClientError } from '@/lib/api-client';
 import { useSession } from '@/lib/session';
 import type { AddressIncompleteField, ShipmentCreateResponse } from '@/types/contract';
 import { AmountBreakdown } from '@/components/ui/AmountBreakdown';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
 import {
@@ -30,9 +30,6 @@ import { WithdrawalBadge } from '@/components/domain/WithdrawalBadge';
 import { CodeRow } from '@/components/domain/CodeRow';
 import { DISCOUNT_QUOTE_GC_MS, useDiscountCode } from '@/components/domain/useDiscountCode';
 import { VAULT_WITHDRAWALS_HREF, WITHDRAWAL_REQUESTED_KEY } from '../vault/vaultTabs';
-
-/** Contrato §1 (v1.67): `recipientName` trim 1..120. */
-const RECIPIENT_MAX = 120;
 
 /**
  * 6h — Selección de cartas liquidadas con casilla y folio; las no elegibles se
@@ -112,7 +109,8 @@ export function ShipmentsView() {
   const recipientOnFile = (selectedAddress?.recipientName ?? '').trim();
   const recipientMissing =
     !!selectedAddress && (recipientOnFile === '' || serverSaysMissing === selectedAddress.id);
-  const [recipientDraft, setRecipientDraft] = useState('');
+  const nameForm = usePersonNameForm();
+  const { set: setNamePart } = nameForm;
   // Prellenado permitido SOLO en el front y SOLO si el nombre no es el fabricado por el sistema
   // (contrato §1 «Pre-relleno permitido»: `nameSource !== 'derived'`). Una sesión guardada sin
   // `nameSource` (anterior a v1.67) no puede saberlo ⇒ no se prellena: el usuario lo teclea.
@@ -120,7 +118,8 @@ export function ShipmentsView() {
     if (!recipientMissing) return;
     const source = user?.nameSource;
     const proposable = source === 'user' || source === 'google';
-    setRecipientDraft(proposable && user?.name ? user.name : '');
+    setNamePart('firstName', proposable ? (user?.firstName ?? '') : '');
+    setNamePart('lastName', proposable ? (user?.lastName ?? '') : '');
     // Solo al cambiar de dirección (o al descubrir que falta): no pisa lo que el usuario teclea.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedAddress?.id, recipientMissing]);
@@ -140,12 +139,13 @@ export function ShipmentsView() {
   const [focusRadioFor, setFocusRadioFor] = useState<string | null>(null);
   const asideRef = useRef<HTMLElement>(null);
   const missingWords = useMissingText();
-  const recipientClean = recipientDraft.trim();
-  const recipientValid = recipientClean.length >= 1 && recipientClean.length <= RECIPIENT_MAX;
 
   const saveRecipient = useMutation({
-    mutationFn: ({ id, recipientName }: { id: string; recipientName: string }) =>
-      updateAddress(id, { recipientName }),
+    mutationFn: ({ id, recipientFirstName, recipientLastName }: { id: string; recipientFirstName: string; recipientLastName: string }) =>
+      updateAddress(id, { recipientFirstName, recipientLastName }),
+    onError: (err) => {
+      nameForm.applyServerError(err);
+    },
     onSuccess: (_saved, vars) => {
       setServerSaysMissing((cur) => (cur === vars.id ? null : cur));
       // El picker y `selectedAddress` se refrescan; la cotización se pide sola al habilitarse.
@@ -373,26 +373,25 @@ export function ShipmentsView() {
                 {t('recipient.required')}
               </p>
               <div className="mt-4">
-                <Input
-                  label={t('recipient.label')}
-                  hint={t('recipient.hint')}
-                  autoComplete="name"
-                  maxLength={RECIPIENT_MAX}
-                  required
-                  value={recipientDraft}
-                  onChange={(e) => setRecipientDraft(e.target.value)}
-                  error={saveRecipient.isError ? getMessage(saveRecipient.error) : undefined}
-                />
+                <PersonNameFields form={nameForm} idPrefix="recipient" />
+                <p className="mt-2 text-xs leading-[1.65] text-muted">{t('recipient.hint')}</p>
+                {saveRecipient.isError && !nameForm.shown.firstName && !nameForm.shown.lastName && (
+                  <p className="mt-2 font-mono text-[11px] text-accent" role="alert">{getMessage(saveRecipient.error)}</p>
+                )}
               </div>
               <Button
                 variant="secondary"
                 size="sm"
                 className="mt-3"
-                disabled={!recipientValid}
                 loading={saveRecipient.isPending}
-                onClick={() =>
-                  saveRecipient.mutate({ id: selectedAddress.id, recipientName: recipientClean })
-                }
+                onClick={() => {
+                  if (!nameForm.touchAll() || !nameForm.value) return;
+                  saveRecipient.mutate({
+                    id: selectedAddress.id,
+                    recipientFirstName: nameForm.value.firstName,
+                    recipientLastName: nameForm.value.lastName,
+                  });
+                }}
               >
                 {t('recipient.save')}
               </Button>

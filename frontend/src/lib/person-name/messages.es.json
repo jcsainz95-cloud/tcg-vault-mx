@@ -8,7 +8,7 @@
       "empty": "Escribe tu nombre",
       "too_short": "Escribe tu nombre completo, no solo una letra",
       "too_long": "Tu nombre es muy largo (máximo 60 letras)",
-      "bad_chars": "Solo letras, sin números ni @",
+      "bad_chars": "Solo letras, sin números, @ ni _",
       "not_a_name": "Escribe tu nombre real",
       "looks_like_username": "Eso parece tu usuario o correo; escribe tu nombre real",
       "repeated": "Revisa tu nombre: tiene la misma letra repetida"
@@ -17,7 +17,7 @@
       "empty": "Escribe tu apellido",
       "too_short": "Escribe tu apellido completo, no solo una letra",
       "too_long": "Tu apellido es muy largo (máximo 60 letras)",
-      "bad_chars": "Solo letras, sin números ni @",
+      "bad_chars": "Solo letras, sin números, @ ni _",
       "not_a_name": "Escribe tu apellido real",
       "looks_like_username": "Eso parece tu usuario o correo; escribe tu apellido real",
       "repeated": "Revisa tu apellido: tiene la misma letra repetida"

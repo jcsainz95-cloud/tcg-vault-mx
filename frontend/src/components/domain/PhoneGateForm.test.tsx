@@ -222,10 +222,10 @@ describe('PhoneGate — «Completa tus datos» con nombre y apellidos', () => {
     nameSuggestion: { firstName: 'Ana', lastName: 'López Ruiz' },
   };
 
-  it('NA-5 · solo falta el nombre: título «Completa tu nombre», sin casilla de celular, casillas prellenadas con la sugerencia y foco en Nombre', async () => {
+  it('NA-5 · solo falta el nombre: título «Completa tus datos», sin casilla de celular, casillas prellenadas con la sugerencia y foco en Nombre', async () => {
     setStoredUser(NAMED);
     renderWithProviders(<PhoneGate />);
-    const dialog = await screen.findByRole('dialog', { name: 'Completa tu nombre' });
+    const dialog = await screen.findByRole('dialog', { name: 'Completa tus datos' });
     expect(within(dialog).queryByLabelText('Celular (10 dígitos)')).toBeNull();
     expect(within(dialog).getByLabelText('Nombre')).toHaveValue('Ana');
     expect(within(dialog).getByLabelText('Apellidos')).toHaveValue('López Ruiz');
@@ -257,7 +257,7 @@ describe('PhoneGate — «Completa tus datos» con nombre y apellidos', () => {
     expect(save).toBeDisabled();
     fireEvent.change(within(dialog).getByLabelText('Nombre'), { target: { value: 'Juan2' } });
     fireEvent.blur(within(dialog).getByLabelText('Nombre'));
-    expect(within(dialog).getByText('Solo letras, sin números ni @')).toBeInTheDocument();
+    expect(within(dialog).getByText('Solo letras, sin números, @ ni _')).toBeInTheDocument();
     fireEvent.blur(within(dialog).getByLabelText('Apellidos'));
     expect(within(dialog).getByText('Escribe tu apellido')).toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText('Nombre'), { target: { value: 'Juan Carlos' } });
@@ -300,10 +300,10 @@ describe('PhoneGate — «Completa tus datos» con nombre y apellidos', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('No se pudo guardar');
   });
 
-  it('en inglés: «Complete your name» y «Last name»', async () => {
+  it('en inglés: «Complete your details» y «Last name»', async () => {
     setStoredUser({ ...NAMED, locale: 'en' });
     renderWithProviders(<PhoneGate />, 'en');
-    const dialog = await screen.findByRole('dialog', { name: 'Complete your name' });
+    const dialog = await screen.findByRole('dialog', { name: 'Complete your details' });
     expect(within(dialog).getByLabelText('Last name')).toHaveValue('López Ruiz');
   });
 

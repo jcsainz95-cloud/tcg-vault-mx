@@ -24,7 +24,7 @@ import { setCheckoutViewport } from './test-viewport';
 
 /**
  * §NOMBRE-APELLIDO NA-9 · checkout de invitado: quien recibe lleva DOS casillas (Nombre / Apellidos) y los errores dicen
- * qué falta («Escribe tu apellido», «Solo letras, sin números ni @»), nunca «inválido» a secas. No se paga con nombre malo.
+ * qué falta («Escribe tu apellido», «Solo letras, sin números, @ ni _»), nunca «inválido» a secas. No se paga con nombre malo.
  */
 describe.each(['desktop', 'mobile'] as const)('GuestCheckoutView · nombre y apellidos del destinatario (%s)', (viewport) => {
   setCheckoutViewport(viewport);
@@ -50,11 +50,11 @@ describe.each(['desktop', 'mobile'] as const)('GuestCheckoutView · nombre y ape
     await usr.type(await screen.findByLabelText('Nombre'), 'Juan2');
     await usr.click(screen.getByLabelText('Apellidos'));
     await usr.tab();
-    expect(await screen.findAllByText('Solo letras, sin números ni @')).not.toHaveLength(0);
+    expect(await screen.findAllByText('Solo letras, sin números, @ ni _')).not.toHaveLength(0);
     expect(await screen.findAllByText('Escribe tu apellido')).not.toHaveLength(0);
     (document.activeElement as HTMLElement | null)?.blur();
     await usr.click(await screen.findByRole('button', { name: /^Pagar/ }));
-    expect(screen.getAllByText('Solo letras, sin números ni @').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Solo letras, sin números, @ ni _').length).toBeGreaterThan(0);
     expect(createGuestCheckoutSession).not.toHaveBeenCalled();
   });
 

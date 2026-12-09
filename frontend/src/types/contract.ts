@@ -783,14 +783,16 @@ export type GoogleAuthResult = AuthResponse | GooglePendingSignup;
 export interface GoogleCompleteRequest {
   signupToken: string;
   phone: string;
-  /** §NOMBRE-APELLIDO NA-8: obligatorios en el alta (precargados del token o escritos). */
-  firstName: string;
-  lastName: string;
+  /** §NOMBRE-APELLIDO NA-8: se mandan SOLO si el cliente cambió lo que dio Google (así se conserva `nameSource=google`); sin ellas el servidor usa el nombre del token. */
+  firstName?: string;
+  lastName?: string;
 }
 /** POST /auth/account-setup — `public`. `200` sin sesión; `422 ACCOUNT_SETUP_TOKEN_INVALID` (no distingue el motivo). */
 export interface AccountSetupRequest {
   token: string;
-  name: string;
+  /** §NOMBRE-APELLIDO: el par va junto; `name` suelto ya no existe (`use_first_last`). */
+  firstName: string;
+  lastName: string;
   password: string;
 }
 export interface AccountSetupResponse {
@@ -800,7 +802,9 @@ export interface AccountSetupResponse {
 /** POST /auth/set-password — `customer`, solo con `accountSetupPending` (si no, `422 ACCOUNT_SETUP_NOT_PENDING`). */
 export interface SetPasswordRequest {
   newPassword: string;
-  name?: string;
+  /** §NOMBRE-APELLIDO: ambos o ninguno (uno solo ⇒ `400 pair_required`). */
+  firstName?: string;
+  lastName?: string;
 }
 export interface SetPasswordResponse {
   ok: true;

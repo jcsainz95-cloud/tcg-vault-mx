@@ -8,7 +8,7 @@
       "empty": "Enter your first name",
       "too_short": "Enter your full first name, not a single letter",
       "too_long": "Your first name is too long (60 letters max)",
-      "bad_chars": "Letters only, no numbers or @",
+      "bad_chars": "Letters only, no numbers, @ or _",
       "not_a_name": "Enter your real first name",
       "looks_like_username": "That looks like your username or email; enter your real first name",
       "repeated": "Check your first name: it repeats the same letter"
@@ -17,7 +17,7 @@
       "empty": "Enter your last name",
       "too_short": "Enter your full last name, not a single letter",
       "too_long": "Your last name is too long (60 letters max)",
-      "bad_chars": "Letters only, no numbers or @",
+      "bad_chars": "Letters only, no numbers, @ or _",
       "not_a_name": "Enter your real last name",
       "looks_like_username": "That looks like your username or email; enter your real last name",
       "repeated": "Check your last name: it repeats the same letter"

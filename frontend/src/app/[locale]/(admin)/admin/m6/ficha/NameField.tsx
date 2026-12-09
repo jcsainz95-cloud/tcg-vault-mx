@@ -18,6 +18,7 @@ export function NameField({
   name,
   firstName,
   lastName,
+  nameRequired,
   canEdit,
   onSaved,
 }: {
@@ -26,13 +27,15 @@ export function NameField({
   name: string;
   firstName?: string | null;
   lastName?: string | null;
+  /** `nameRequired` del servidor (manda sobre la deducción local de casillas vacías). */
+  nameRequired?: boolean;
   canEdit: boolean;
   onSaved: () => void;
 }) {
   const copy = useNameCopy();
   const [editing, setEditing] = useState(false);
   const form = usePersonNameForm({ firstName: firstName ?? '', lastName: lastName ?? '' });
-  const pending = !firstName?.trim() || !lastName?.trim();
+  const pending = nameRequired ?? (!firstName?.trim() || !lastName?.trim());
   const save = useMutation({
     mutationFn: () => updateAdminUserName(userId, form.value!),
     onSuccess: () => {

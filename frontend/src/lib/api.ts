@@ -1841,6 +1841,13 @@ export async function updateAddress(id: string, input: Partial<AddressInput>): P
   }
   if (input.isDefault) fx.mockAddresses.forEach((a) => (a.isDefault = false));
   const prev = fx.mockAddresses[idx];
+  // §NOMBRE-APELLIDO: como el servidor, `recipientName` suelto ya no existe; el par va junto.
+  if (input.recipientName !== undefined) {
+    throw new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'use recipientFirstName/recipientLastName', details: { field: 'recipientName', reason: 'use_first_last' } });
+  }
+  if ((input.recipientFirstName === undefined) !== (input.recipientLastName === undefined)) {
+    throw new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'pair required', details: { field: input.recipientFirstName === undefined ? 'recipientFirstName' : 'recipientLastName', reason: 'pair_required' } });
+  }
   const { recipientFirstName: pFirst, recipientLastName: pLast, ...patch } = input;
   const next: AddressDTO = {
     ...prev,
@@ -4063,7 +4070,7 @@ export async function completeGoogleSignup(input: GoogleCompleteRequest): Promis
   if (!isValidMxPhone(input.phone)) {
     throw new ApiClientError(422, { code: 'PHONE_INVALID', message: 'Invalid phone', details: { field: 'phone' } });
   }
-  const gname = validateFirstLast({ firstName: input.firstName, lastName: input.lastName }, { email: 'google.user@gmail.com' });
+  const gname = validateFirstLast({ firstName: input.firstName ?? 'Gloria', lastName: input.lastName ?? 'Méndez' }, { email: 'google.user@gmail.com' });
   if (!gname.value) {
     const field = gname.errors.firstName ? 'firstName' : 'lastName';
     throw new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'Invalid name', details: { field, reason: gname.errors[field] } });
@@ -4315,6 +4322,10 @@ export async function accountSetup(input: AccountSetupRequest): Promise<AccountS
     return res;
   }
   await delay(undefined, 300);
+  // §NOMBRE-APELLIDO: como el servidor, `name` suelto ya no existe.
+  if ((input as { name?: string }).name !== undefined) {
+    throw new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'use firstName/lastName', details: { field: 'name', reason: 'use_first_last' } });
+  }
   if (!input.token || /invalid|expired|bad|used/i.test(input.token)) {
     throw new ApiClientError(422, { code: 'ACCOUNT_SETUP_TOKEN_INVALID', message: 'Account setup token invalid' });
   }
@@ -4327,8 +4338,10 @@ export async function accountSetup(input: AccountSetupRequest): Promise<AccountS
  * sesión local pasa a `hasPassword: true, accountSetupPending: false` (y el nombre, si se mandó).
  */
 export async function setPassword(input: SetPasswordRequest): Promise<SetPasswordResponse> {
-  const name = input.name?.trim() ? input.name.trim() : undefined;
-  const body: SetPasswordRequest = name ? { newPassword: input.newPassword, name } : { newPassword: input.newPassword };
+  const first = input.firstName?.trim();
+  const last = input.lastName?.trim();
+  const named = first && last ? { firstName: first, lastName: last } : undefined;
+  const body: SetPasswordRequest = named ? { newPassword: input.newPassword, ...named } : { newPassword: input.newPassword };
   let res: SetPasswordResponse;
   if (!(MOCKS_BUILD && config.useMocks)) {
     res = await apiRequest<SetPasswordResponse>('/auth/set-password', { method: 'POST', body });
@@ -4338,6 +4351,9 @@ export async function setPassword(input: SetPasswordRequest): Promise<SetPasswor
     if (!current) throw new ApiClientError(401, { code: 'UNAUTHENTICATED', message: 'No session' });
     if (current.accountSetupPending !== true) {
       throw new ApiClientError(422, { code: 'ACCOUNT_SETUP_NOT_PENDING', message: 'Account setup not pending' });
+    }
+    if ((input as { name?: string }).name !== undefined) {
+      throw new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'use firstName/lastName', details: { field: 'name', reason: 'use_first_last' } });
     }
     if (input.newPassword.length < 8) {
       throw new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'newPassword too short', details: { field: 'newPassword' } });
@@ -4349,7 +4365,9 @@ export async function setPassword(input: SetPasswordRequest): Promise<SetPasswor
   patchStoredUser({
     hasPassword: true,
     accountSetupPending: false,
-    ...(name ? { name, nameSource: 'user' as const } : {}),
+    ...(named
+      ? { name: `${named.firstName} ${named.lastName}`, firstName: named.firstName, lastName: named.lastName, nameSource: 'user' as const }
+      : {}),
   });
   return res;
 }

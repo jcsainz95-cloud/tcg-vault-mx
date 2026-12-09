@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { createGuestCheckoutSession, getGuestCheckoutQuote, getPublicShippingRule } from '@/lib/api';
 import { PUBLIC_SHIPPING_RULE_KEY } from '../_shared/ShippingFeeHint';
 import { ApiClientError } from '@/lib/api-client';
+import { nameErrorText, useNameCopy } from '@/lib/person-name/copy';
 import { newQuoteFromStale, SHIPPING_QUOTE_STALE, type ShippingQuoteItemInput } from '@/lib/api/shipping-quote';
 import { ShippingQuoteLine } from './ShippingQuoteLine';
 import { useShippingQuote } from './use-shipping-quote';
@@ -126,10 +127,11 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
    * v1.80.12.5 (§M4-SHIP.19.25): ⛔ sin `422` geográficos. Lo único que la sesión puede devolver sobre la
    * colonia, el municipio o el estado es un `400 {field, max}` de longitud: va bajo su campo (§43.18m.7).
    */
-  const [serverAddressError, setServerAddressError] = useState<{ field: 'neighborhood' | 'city' | 'state' | 'phone'; message: string } | null>(null);
+  const [serverAddressError, setServerAddressError] = useState<{ field: 'neighborhood' | 'city' | 'state' | 'phone' | 'recipientFirstName' | 'recipientLastName'; message: string } | null>(null);
   /** El modo de la colonia (§43.18m.1): decide el texto del error y si municipio y estado se exigen. */
   const [geoMode, setGeoMode] = useState<NeighborhoodMode>('pending');
   const ta = useTranslations('addresses');
+  const nameCopy = useNameCopy();
 
   /**
    * v1.68.1 (§4-R.5): el quote reconoce la reserva PROPIA solo con `retryOfCheckoutToken` + `email`.
@@ -372,7 +374,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
     if (patch.postalCode !== undefined && patch.postalCode !== form.address.postalCode) {
       setServerAddressError(null);
     } else {
-      for (const f of ['neighborhood', 'city', 'state', 'phone'] as const) {
+      for (const f of ['neighborhood', 'city', 'state', 'phone', 'recipientFirstName', 'recipientLastName'] as const) {
         if (patch[f] !== undefined && patch[f] !== form.address[f]) {
           setServerAddressError((cur) => (cur?.field === f ? null : cur));
         }
@@ -500,6 +502,19 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         // §43.18m.7: la cota la da el servidor (⛔ la pantalla no la replica). Cero órdenes creadas.
         setServerAddressError({ field: e.details.field, message: ta('geo.tooLong', { max: String(e.details.max) }) });
         setPayError(getMessage(e));
+      } else if (
+        e instanceof ApiClientError &&
+        e.code === 'VALIDATION_ERROR' &&
+        (e.details?.field === 'recipientFirstName' || e.details?.field === 'recipientLastName' || e.details?.field === 'firstName' || e.details?.field === 'lastName')
+      ) {
+        // §NOMBRE-APELLIDO: el servidor manda; su motivo se pinta en la casilla del nombre, no en el mensaje genérico.
+        const first = e.details.field === 'recipientFirstName' || e.details.field === 'firstName';
+        const reason = typeof e.details.reason === 'string' ? e.details.reason : 'bad_chars';
+        setServerAddressError({
+          field: first ? 'recipientFirstName' : 'recipientLastName',
+          message: nameErrorText(nameCopy, first ? 'firstName' : 'lastName', reason),
+        });
+        setPayError(null);
       } else if (e instanceof ApiClientError && e.code === 'ORDER_SUPERSEDED') {
         // §BOVEDA-COBRADA R1: el intento ya no es el vigente; sin `clientSecret`. Se re-cotiza y el carrito no se toca.
         setPayError(getMessage(e));

@@ -350,6 +350,25 @@ describe('api (rama mock) · §NOMBRE-APELLIDO (NA-3/NA-4/NA-6/NA-7)', () => {
     const patched = await updateAddress(made.id, { recipientFirstName: 'Rosa', recipientLastName: 'Núñez' });
     expect(patched.recipientName).toBe('Rosa Núñez');
   });
+
+  it('B-1: el mock de PATCH dirección rechaza `recipientName` suelto (400 use_first_last) y la pareja a medias (pair_required), como el servidor', async () => {
+    const { createAddress, updateAddress } = await import('./api');
+    const base = { line1: 'Calle 1', neighborhood: 'Centro', city: 'CDMX', state: 'CDMX', postalCode: '06000', country: 'MX', phone: '5512345678' };
+    const made = await createAddress({ ...base, recipientFirstName: 'Ana', recipientLastName: 'López' });
+    await expect(updateAddress(made.id, { recipientName: 'Ana López' })).rejects.toMatchObject({
+      status: 400,
+      details: { field: 'recipientName', reason: 'use_first_last' },
+    });
+    await expect(updateAddress(made.id, { recipientFirstName: 'Ana' })).rejects.toMatchObject({ status: 400, details: { reason: 'pair_required' } });
+  });
+
+  it('I-2: el mock de account-setup y set-password rechaza `name` suelto (use_first_last)', async () => {
+    const { accountSetup } = await import('./api');
+    await expect(accountSetup({ token: 'ok', name: 'Ana López', password: 'longenough1' } as never)).rejects.toMatchObject({
+      status: 400,
+      details: { reason: 'use_first_last' },
+    });
+  });
 });
 
 describe('api (rama mock) · M1 gestión de inventario (Ola 2)', () => {

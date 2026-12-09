@@ -186,7 +186,7 @@ export function PhoneGateForm({ user: userProp }: { user?: UserDTO | null } = {}
         <form onSubmit={submit} noValidate className="flex flex-col gap-5">
           <div>
             <h2 id="phone-gate-title" className="font-serif text-3xl leading-tight text-text">
-              {needName ? (needPhone ? copy.gate.title : copy.gate.titleName) : t('title')}
+              {needName ? copy.gate.title : t('title')}
             </h2>
             <p id="phone-gate-body" className="mt-3 text-base leading-relaxed text-muted">
               {needName ? (needPhone ? copy.gate.bodyBoth : copy.gate.bodyName) : t('body')}
