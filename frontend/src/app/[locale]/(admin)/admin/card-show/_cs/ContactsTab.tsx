@@ -211,6 +211,7 @@ function FichaBody({ d, onClose, closeLabel, t }: { d: CsContactDetail; onClose:
 
       <Eyebrow>{t('history')}</Eyebrow>
       {d.events.length === 0 ? <p className="text-sm text-muted">{t('noEvents')}</p> : d.events.map((e) => <EventHistory key={e.event.id} e={e} contact={d} />)}
+      <InterestedNext entries={d.interestedInNext ?? []} />
 
       <section className="flex flex-col gap-2 border-t border-border pt-4">
         <Eyebrow>{t('unsubTitle')}</Eyebrow>
@@ -234,13 +235,11 @@ function FichaBody({ d, onClose, closeLabel, t }: { d: CsContactDetail; onClose:
   );
 }
 
-function EventHistory({ e, contact }: { e: CsContactEventHistory; contact: CsContactDetail }) {
+/** Texto de un registro legado (`lead`/`signup`); lo comparten el historial por evento y «Interesado en el próximo». */
+function useLegacyText() {
   const t = useTranslations('admin.csx.ct');
   const locale = useLocale() as AppLocale;
-  const fuText = useFollowUpText();
-  const money = (c: number) => formatMoneyCents(c, locale);
   const known = (ns: string, v: string | null | undefined) => (v && t.has(`${ns}.${v}`) ? t(`${ns}.${v}`) : v ?? '');
-  /** Registros legados del servidor: `lead` (type/interest) o `signup` (preRegistration). */
   const legacyText = (l: CsLegacyEntry): string => {
     const minor = l.isMinor ? ` ${t('minor')}` : '';
     const when = shortDate(l.createdAt, locale);
@@ -254,6 +253,15 @@ function EventHistory({ e, contact }: { e: CsContactEventHistory; contact: CsCon
     const head = known('legacyKind', l.type) || l.type || l.kind;
     return `${head}${minor}${l.interest ? ` · ${t('legacyInterest', { game: known('game', l.interest) })}` : ''}${reg}`;
   };
+  return legacyText;
+}
+
+function EventHistory({ e, contact }: { e: CsContactEventHistory; contact: CsContactDetail }) {
+  const t = useTranslations('admin.csx.ct');
+  const locale = useLocale() as AppLocale;
+  const fuText = useFollowUpText();
+  const money = (c: number) => formatMoneyCents(c, locale);
+  const legacyText = useLegacyText();
   const biz = isBiz(contact.types);
   return (
     <div className="flex flex-col gap-2 border-t border-border pt-3" data-testid={`cs-hist-${e.event.id}`}>
@@ -275,6 +283,18 @@ function EventHistory({ e, contact }: { e: CsContactEventHistory; contact: CsCon
       {e.tables.map((x) => <p key={x.number} className="text-sm">{t('tableLine', { n: x.number, state: x.paid ? t('tablePaid') : t('tableReserved') })}</p>)}
       {e.sponsorships.map((s, i) => <p key={i} className="text-sm">{t('sponsorLine', { label: s.label ?? '—', amount: money(s.amountCents), state: s.paid ? t('spPaid') : t('spPending') })}</p>)}
       {biz && <Notes e={e} contactId={contact.id} />}
+    </div>
+  );
+}
+
+function InterestedNext({ entries }: { entries: CsLegacyEntry[] }) {
+  const t = useTranslations('admin.csx.ct');
+  const legacyText = useLegacyText();
+  if (entries.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-2 border-t border-border pt-3" data-testid="cs-interested-next">
+      <b className="font-medium">{t('interestedNext')}</b>
+      {entries.map((l, i) => <p key={i} className="text-sm">{legacyText(l)}</p>)}
     </div>
   );
 }

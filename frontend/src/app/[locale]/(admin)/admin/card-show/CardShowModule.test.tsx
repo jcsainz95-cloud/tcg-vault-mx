@@ -49,14 +49,15 @@ const SUMMARY = {
   ], followUpsDue: 2,
 };
 const C_ANA: CsContactListItem = { id: 'c-ana', name: 'Ana López Ruiz', brand: null, types: ['attendee'], email: 'ana@correo.mx', phone: '5512345678', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }, { id: 'e1', shortName: 'Dic 26' }], notices: 'yes', firstRegisteredAt: '2026-12-06T18:00:00Z' };
-const C_ROD: CsContactListItem = { id: 'c-rod', name: 'Rodrigo', brand: null, types: ['attendee'], email: 'rodrigo@correo.mx', phone: null, notAsked: ['lastName', 'phone'], events: [{ id: 'e1', shortName: 'Dic 26' }], notices: 'yes' };
-const C_SLABS: CsContactListItem = { id: 'c-slabs', name: 'Slabs MX', brand: 'Slabs MX', types: ['merchant'], email: 'contacto@slabs.mx', phone: '8155667788', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }], notices: 'yes', followUp: { status: 'contacted', lastNoteAt: '2027-01-26', followUpOn: '2027-02-02', due: false } };
+const C_ROD: CsContactListItem = { id: 'c-rod', name: 'Rodrigo', brand: null, types: ['attendee'], email: 'rodrigo@correo.mx', phone: null, notAsked: ['lastName', 'phone'], events: [{ id: 'e1', shortName: 'Dic 26' }], notices: 'yes', firstRegisteredAt: null };
+const C_SLABS: CsContactListItem = { id: 'c-slabs', name: 'Slabs MX', brand: 'Slabs MX', types: ['merchant'], email: 'contacto@slabs.mx', phone: '8155667788', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }], notices: 'yes', followUp: { status: 'contacted', lastNoteAt: '2027-01-26', followUpOn: '2027-02-02', due: false }, firstRegisteredAt: '2026-10-03T12:00:00Z' };
 const SLABS_DETAIL: CsContactDetail = {
   id: 'c-slabs', firstName: 'Slabs', lastName: 'MX', brand: 'Slabs MX', email: 'contacto@slabs.mx', phone: '8155667788', types: ['merchant'], notAsked: [], notices: 'yes',
+  interestedInNext: [{ kind: 'lead', type: 'merchant', interest: null, raffle: false, isMinor: false, createdAt: '2026-10-03T12:00:00Z' }],
   events: [{ event: { id: 'e2', shortName: 'Vol. 2' }, purchases: [], legacy: [], tables: [{ number: 19, paid: false }], sponsorships: [], followUp: { status: 'contacted', lastNoteAt: '2027-01-26' }, notes: [{ text: 'Aparta mesa 19 <b>hoy</b>', followUpOn: '2027-02-02', author: 'JC', createdAt: '2027-01-26T12:00:00Z' }] }],
 };
 const ANA_DETAIL: CsContactDetail = {
-  id: 'c-ana', firstName: 'Ana', lastName: 'López Ruiz', brand: null, email: 'ana@correo.mx', phone: '5512345678', types: ['attendee'], notAsked: [], notices: 'yes',
+  id: 'c-ana', firstName: 'Ana', lastName: 'López Ruiz', brand: null, email: 'ana@correo.mx', phone: '5512345678', types: ['attendee'], notAsked: [], notices: 'yes', interestedInNext: [],
   events: [
     { event: { id: 'e2', shortName: 'Vol. 2' }, purchases: [{ number: 'CS-000118', date: '2027-01-11', channel: 'online', paymentMethod: 'card', totalCents: 75000, attendees: [{ name: 'Ana López Ruiz', isMinor: false, entry: true, tournaments: ['Pokémon'], arrived: true }, { name: 'Diego López Ruiz', isMinor: true, entry: true, tournaments: [], arrived: false }] }], legacy: [], tables: [], sponsorships: [], followUp: { status: 'none' }, notes: [] },
     { event: { id: 'e1', shortName: 'Dic 26' }, purchases: [], legacy: [{ kind: 'lead', type: 'visitor', interest: 'pokemon', raffle: false, isMinor: false, createdAt: '2026-12-01T10:00:00Z', arrival: 'sin dato' }, { kind: 'signup', isMinor: false, preRegistration: { game: 'pokemon', day: 'sat' }, createdAt: '2026-12-02T10:00:00Z', arrival: 'sin dato' }], tables: [], sponsorships: [], followUp: { status: 'none' }, notes: [] },
@@ -378,6 +379,16 @@ describe('contactos (CSE-1.19)', () => {
     expect(screen.getByTestId('cs-hist-e1')).toHaveTextContent('Registro de visitante · interés Pokémon · Registrado el 1 dic 2026 · llegada: sin dato');
     expect(screen.getByTestId('cs-hist-e1')).toHaveTextContent('Preinscrito torneo Pokémon · sábado · Registrado el 2 dic 2026 · llegada: sin dato');
     expect(screen.getByTestId('cs-hist-e1')).not.toHaveTextContent(/undefined|lead|signup/);
+  });
+
+  it('ficha: registro fuera de ventana se muestra en «Interesado en el próximo Card Show»', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    await u.click(await screen.findByRole('button', { name: 'Slabs MX' }));
+    const blk = await screen.findByTestId('cs-interested-next');
+    expect(blk).toHaveTextContent('Interesado en el próximo Card Show');
+    expect(blk).toHaveTextContent('Registro de vendedor · Registrado el 3 oct 2026');
+    expect(blk).not.toHaveTextContent(/undefined|lead/);
   });
 
   it('vendedor: nota con fecha de seguimiento; el texto de la nota nunca se pinta como HTML', async () => {

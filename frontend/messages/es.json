@@ -1953,6 +1953,7 @@
         "colNotices": "Avisos",
         "colRegistered": "Registro",
         "registeredOn": "Registrado el {date}",
+        "interestedNext": "Interesado en el próximo Card Show",
         "notices": {
           "yes": "Sí",
           "unsubscribed": "Baja",

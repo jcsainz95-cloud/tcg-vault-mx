@@ -80,9 +80,10 @@ NO MEDIDO: Railway (versión, rol, borde/IP real para `X-Forwarded-For`), `PRIVA
 - Pendientes de backend aceptados (sin cambio): CSE2-S3, CSE2-S5, CSE2-S6; `notify` concurrente del mismo buzón puede duplicar origen.
 
 
-## Frontend (frontend) — 2026-12-09 · Contactos del Card Show: fecha de registro
-- `ContactsTab.tsx`: columna «Registro» (`firstRegisteredAt`, `shortDate` en CDMX, `—` si falta/null; tabla única con scroll horizontal, no hay vista de tarjetas) y, en cada registro legado de la ficha, «Registrado el {fecha}» desde `l.createdAt`. Tipo `CsContactListItem.firstRegisteredAt?: string|null`; mensajes `admin.csx.ct.colRegistered/registeredOn` (es/en). Tests en `CardShowModule.test.tsx` (lista y ficha).
-- Medido 2026-12-09: vitest de `card-show` 4 archivos/47 ✓; tsc 0; eslint 0 errores. Build y capturas: ver informe del commit.
+## Frontend (frontend) — 2026-12-09 · Contactos del Card Show: ficha con «Interesado en el próximo»
+- `ContactsTab.tsx`: columna «Registro» (`firstRegisteredAt`) y registros legados con «Registrado el {fecha}». Nuevo bloque `InterestedNext` (`data-testid=cs-interested-next`) en la ficha con cada entrada de `interestedInNext`, usando el hook compartido `useLegacyText` (extraído de `EventHistory`, sin duplicar). Mensaje `admin.csx.ct.interestedNext` (es/en).
+- Tipos (`card-show-events.ts`): `interestedInNext: CsLegacyEntry[]` (antes `boolean`), `firstRegisteredAt: string|null` obligatorio. `frontend/.gitignore` ignora `.next-e2e-measurement-on/` y `-off/`.
+- Medido 2026-12-09: vitest `card-show` 18 archivos/162 ✓ (1 skip previo); tsc 0; eslint 0 errores; `npm run build` ok (HOME_BUNDLE_OK).
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
