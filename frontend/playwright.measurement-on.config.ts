@@ -16,6 +16,7 @@ import { defineConfig } from '@playwright/test';
 
 const CHROMIUM = process.env.PLAYWRIGHT_CHROMIUM_PATH ?? '/opt/pw-browsers/chromium';
 const PORT = process.env.E2E_MKT_ON_PORT ?? '3007';
+const API_PORT = process.env.E2E_MKT_ON_API_PORT ?? '3017';
 const DIST = process.env.E2E_MKT_ON_DIST_DIR ?? '.next-e2e-mkt-on';
 const isCI = !!process.env.CI;
 
@@ -49,13 +50,17 @@ export default defineConfig({
       use: { browserName: 'chromium', viewport: { width: 1280, height: 800 }, launchOptions: { executablePath: CHROMIUM } },
     },
   ],
-  webServer: {
+  webServer: [
+    // API mínima de `/card-show` (etapa `before` con formulario): ver e2e/stubs/card-show-api.mjs.
+    { command: `node e2e/stubs/card-show-api.mjs ${API_PORT}`, url: `http://127.0.0.1:${API_PORT}/api/v1/card-show/page`, reuseExistingServer: process.env.E2E_REUSE_SERVER === '1' },
+    {
     command: `npx next build && npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}/es`,
     timeout: 600_000,
     reuseExistingServer: process.env.E2E_REUSE_SERVER === '1',
     env: {
       NEXT_PUBLIC_USE_MOCKS: 'true',
+      NEXT_PUBLIC_API_BASE_URL: `http://127.0.0.1:${API_PORT}/api/v1`,
       NEXT_DIST_DIR: DIST,
       NEXT_PUBLIC_MEASUREMENT_MODE: 'on',
       NEXT_PUBLIC_GA4_MEASUREMENT_ID: 'G-E2ETEST1',
@@ -63,4 +68,5 @@ export default defineConfig({
       NEXT_PUBLIC_MEASUREMENT_E2E_NOTICE_VERSION: 'e2e-mkt2-1',
     },
   },
+  ],
 });
