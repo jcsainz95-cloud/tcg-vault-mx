@@ -291,6 +291,10 @@ export const NO_ENUM_POR_RUTA: readonly string[] = [
   'GET /admin/card-show/players/export.csv::to',
   'GET /card-show/ir/:destino::mesa',
   'POST /card-show/unsubscribe-oneclick::token',
+  // ⭐ §CARDSHOW-EVENTOS E2 (API_CONTRACT_CARDSHOW_E2_FORMAS §6-bis; clasificado por el arquitecto): `t` de la baja de un clic (GET sin efecto y POST) =
+  // token opaco firmado, no un conjunto de tokens; inválido ⇒ `200 {ok:true}` (no revela). `as` de la vista previa NO está aquí: es un SELECTOR cerrado (REGISTRO).
+  'GET /card-show/notices/unsubscribe::t',
+  'POST /card-show/notices/unsubscribe::t',
 
   // ⭐ C-EQ-1 v1.104⟨ceq1-mkt⟩ (API_CONTRACT §0-Q nota `CEQ-MKT-1`, §MKT.E; ARCHITECTURE §4.37.1-b) — 37 llaves del Panel de
   // Marketing que salieron del `@Query()` entero, ninguna un conjunto de tokens. `week` (`YYYY-Www`), `weekStart`

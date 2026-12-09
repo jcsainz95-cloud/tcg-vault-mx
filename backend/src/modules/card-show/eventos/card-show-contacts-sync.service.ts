@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { nameNormOf } from './contact.util';
+import { MOSTRADOR_VISITOR_UTM } from '../card-show.constants';
 
 /** Candado de aviso (advisory) del trabajo: una sola corrida a la vez aunque haya dos instancias. */
 const SYNC_LOCK_KEY = 748_201_337;
@@ -29,11 +30,20 @@ interface Agg {
 
 /** Origen del consentimiento de una fila fuente (CSE-S1): lo que esa persona aceptó y cuándo. */
 export interface ConsentOrigin {
-  source: 'lead' | 'signup' | 'order';
+  source: 'lead' | 'signup' | 'order' | 'notify_next';
   type?: string;
   consentAt: string;
   privacyVersion: string;
 }
+
+/**
+ * CSE2-S1: un registro capturado por el personal (mostrador/puerta: el correo lo teclea otra persona, sin doble opt-in) NO es consentimiento
+ * de avisos aunque lleve la versión vigente. Se conserva como evidencia con la versión prefijada (`staff-capture:<v>`), que nunca coincide
+ * con una versión elegible. Solo `notify` (y la compra en línea, E3) graban la versión limpia.
+ */
+export const STAFF_CAPTURE_PREFIX = 'staff-capture:';
+const isStaffCapture = (utmSource: string | null | undefined, source?: string): boolean => utmSource === MOSTRADOR_VISITOR_UTM.source && source !== 'notify_next';
+const staffVersion = (v: string): string => (v.startsWith(STAFF_CAPTURE_PREFIX) ? v : `${STAFF_CAPTURE_PREFIX}${v}`);
 
 const originKey = (o: ConsentOrigin): string => `${o.consentAt}|${o.source}|${o.privacyVersion}|${o.type ?? ''}`;
 /** Une conservando lo ya guardado; orden determinista (así la 2.ª corrida no escribe nada). */
@@ -41,6 +51,11 @@ export function mergeOrigins(cur: unknown, add: ConsentOrigin[]): ConsentOrigin[
   const m = new Map<string, ConsentOrigin>();
   for (const o of [...(Array.isArray(cur) ? (cur as ConsentOrigin[]) : []), ...add]) m.set(originKey(o), { source: o.source, ...(o.type ? { type: o.type } : {}), consentAt: o.consentAt, privacyVersion: o.privacyVersion });
   return [...m.values()].sort((x, y) => (originKey(x) < originKey(y) ? -1 : originKey(x) > originKey(y) ? 1 : 0));
+}
+
+function healStaffOrigins(cur: unknown, staffKeys: ReadonlySet<string>): unknown {
+  if (!Array.isArray(cur)) return cur;
+  return (cur as ConsentOrigin[]).map((o) => (staffKeys.has(`${o.source}|${o.consentAt}`) ? { ...o, privacyVersion: staffVersion(o.privacyVersion) } : o));
 }
 
 /**
@@ -84,15 +99,16 @@ export class CardShowContactsSyncService {
       tx.cardShowLead.findMany({
         where: { confirmedAt: { not: null } },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { mailboxHmac: true, email: true, type: true, name: true, phone: true, unsubscribedAt: true, suppressedUntil: true, updatedAt: true, utmContent: true, consentAt: true, privacyVersion: true },
+        select: { mailboxHmac: true, email: true, type: true, name: true, phone: true, unsubscribedAt: true, suppressedUntil: true, updatedAt: true, utmContent: true, utmSource: true, source: true, consentAt: true, privacyVersion: true },
       }),
       tx.cardShowPlayerSignup.findMany({
         where: { confirmedAt: { not: null }, isMinor: false },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { mailboxHmac: true, email: true, playerName: true, consentAt: true, privacyVersion: true },
+        select: { mailboxHmac: true, email: true, playerName: true, utmSource: true, consentAt: true, privacyVersion: true },
       }),
     ]);
 
+    const staffKeys = new Set<string>();
     const agg = new Map<string, Agg>();
     const get = (mailboxHmac: string, email: string | null): Agg => {
       let a = agg.get(mailboxHmac);
@@ -115,7 +131,9 @@ export class CardShowContactsSyncService {
     for (const l of [...adultLeads.filter((x) => x.type !== 'visitor'), ...adultLeads.filter((x) => x.type === 'visitor')]) {
       const a = get(l.mailboxHmac, l.email);
       a.firstName ??= l.name;
-      a.consent.push({ source: 'lead', type: l.type, consentAt: l.consentAt.toISOString(), privacyVersion: l.privacyVersion });
+      const leadStaff = isStaffCapture(l.utmSource, l.source);
+      if (leadStaff) staffKeys.add(`lead|${l.consentAt.toISOString()}`);
+      a.consent.push({ source: 'lead', type: l.type, consentAt: l.consentAt.toISOString(), privacyVersion: leadStaff ? staffVersion(l.privacyVersion) : l.privacyVersion });
       if (l.type !== 'visitor') {
         a.brand ??= l.name; // para vendedor/patrocinador `name` es «nombre o MARCA»
         a.phone ??= l.phone;
@@ -128,7 +146,9 @@ export class CardShowContactsSyncService {
     for (const s of signups) {
       const a = get(s.mailboxHmac, s.email);
       a.firstName ??= s.playerName;
-      a.consent.push({ source: 'signup', consentAt: s.consentAt.toISOString(), privacyVersion: s.privacyVersion });
+      const signupStaff = isStaffCapture(s.utmSource);
+      if (signupStaff) staffKeys.add(`signup|${s.consentAt.toISOString()}`);
+      a.consent.push({ source: 'signup', consentAt: s.consentAt.toISOString(), privacyVersion: signupStaff ? staffVersion(s.privacyVersion) : s.privacyVersion });
     }
 
     const rows = [...agg.values()].filter((a) => a.firstName); // todo origen trae nombre; el filtro es un cinturón
@@ -178,7 +198,9 @@ export class CardShowContactsSyncService {
       // El panel gana: lo que el panel borró a propósito no se repone desde la fuente (CSE-S3).
       for (const k of cur.panelClearedFields) delete (diff as Record<string, unknown>)[k];
       if (!diff.lastName) delete diff.nameNorm;
-      const origins = mergeOrigins(cur.consentOrigins, a.consent);
+      // Cura: un origen ya guardado con la versión limpia pero que proviene de una captura del personal se re-sella (CSE2-S1).
+      const stored = healStaffOrigins(cur.consentOrigins, staffKeys);
+      const origins = mergeOrigins(stored, a.consent);
       if (JSON.stringify(origins) !== JSON.stringify(mergeOrigins(cur.consentOrigins, []))) diff.consentOrigins = origins as unknown as Prisma.InputJsonValue;
       if (!cur.noticesUnsubscribedAt && a.unsubAt) {
         diff.noticesUnsubscribedAt = a.unsubAt;

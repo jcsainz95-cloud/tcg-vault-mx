@@ -338,6 +338,8 @@ SELECT t, 'conservar' FROM unnest(ARRAY[
   -- personas/dinero REALES del Card Show (el evento no es la tienda: ninguna fila se creó con pedidos de prueba). Todas las FK son entre
   -- ellas (ninguna a `Order`, `User` ni a tablas que esta limpieza borra) ⇒ nada que ajustar. Como `CardShowLead`: CONSERVAR, nunca borrar a ciegas.
   'CardShowEvent', 'CardShowEventDay', 'CardShowTournament', 'CardShowTable', 'CardShowSponsorship', 'CardShowExpense', 'CardShowContact', 'CardShowContactNote', 'CardShowTicketOrder', 'CardShowTicket', 'CardShowTournamentEntry', 'CardShowArrival', 'CardShowCashCut', 'CardShowNoticeSend',
+  -- Card Show E2 (20261225100100, G-8): portada y logos ya recodificados de eventos del Card Show = contenido del evento (sin FK a tablas de la limpieza).
+  'CardShowImage',
   -- v2.3 (M-82/M-83, G-8; clasificación de LIMPIEZA_DB §14.2.1): permisos delegados y token del analista
   -- (decisiones/credenciales del dueño: borrarlos revocaría accesos en silencio, sin el rastro de su propia ruta), registro
   -- de accesos al panel (rastro de seguridad PM-M3, retención 12 meses; P-MKT por defecto (a)) y las anotaciones de fecha

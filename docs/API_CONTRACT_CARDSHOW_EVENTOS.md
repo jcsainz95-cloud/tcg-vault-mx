@@ -149,11 +149,16 @@ Un correo por contacto y evento al cruzar `announceAt`, con baja de un clic; bas
 ### 3.2 Panel — contactos (`super_admin`) — entrega 1
 - GET `/admin/card-show/contacts?type=attendee|merchant|sponsor&eventId&inAll&notices=yes|no&followUp&q&page` →
   `{total, items:[{id, name, brand, types[], email, phone, notAsked[], events[{id, shortName}], notices:
-  'yes'|'unsubscribed'|'no_email', followUp?}]}`. `q` busca en `nameNorm`, marca y correo, sin acentos ni
+  'yes'|'unsubscribed'|'no_email', followUp?, firstRegisteredAt: string|null}]}`. `firstRegisteredAt` (ISO UTC,
+  aditivo, derivado al leer) = la fecha más antigua entre los registros del contacto (`createdAt` de leads y
+  preinscripciones, compras cuando existan) y, si no hay otro, el `createdAt` de su alta manual; `null` solo si
+  nada la tiene (si la alta manual es anterior a su primer registro, gana el registro: «si no hay otro»). La lista muestra la columna «Registro» (fecha CDMX). `q` busca en `nameNorm`, marca y correo, sin acentos ni
   mayúsculas. Contacto con baja ⇒ correo enmascarado en la lista.
 - GET `…/contacts/:id` → ficha: datos, `notAsked[]`, y por evento: compras (número, fecha, canal, forma de pago,
   total, asistentes con entrada, torneos y llegada), registros viejos (tipo, interés, rifa, preinscripción;
-  llegada «sin dato»), mesas, patrocinios, `followUp`, notas `[{text, followUpOn, author, createdAt}]`.
+  llegada «sin dato»; cada uno con su fecha `createdAt`, visible en la ficha), mesas, patrocinios, `followUp`, notas `[{text, followUpOn, author, createdAt}]`, e `interestedInNext: LegacyEntry[]` (mismas formas
+  `{kind, type, createdAt, …}` que los registros viejos por evento; los de §2.3 fuera de toda ventana; `[]` si no hay,
+  nunca boolean). La ficha los pinta en un bloque «Interesado en el próximo Card Show» con la fecha de cada registro.
 - POST `/admin/card-show/contacts` `{firstName, lastName?, brand?, email?, phone?, isMerchant?, isSponsor?}` (alta
   manual de vendedor o patrocinador; correo ya existente ⇒ `200` con el contacto existente actualizado) · PATCH
   `…/contacts/:id` (mismos campos).
@@ -162,7 +167,8 @@ Un correo por contacto y evento al cruzar `announceAt`, con baja de un clic; bas
 - GET `…/contacts/export.csv?<mismos filtros>&purpose=notices|vendor_followup|event_logistics|other&purposeNote` ·
   `purpose` obligatorio (`other` exige nota) · auditoría `card_show.contacts_export {purpose, filtros, filas}` sin
   datos personales · `purpose=notices` excluye solo bajas, supresiones y sin correo · neutraliza fórmulas
-  (`csv.util.ts`) · 10 descargas/h.
+  (`csv.util.ts`) · 10 descargas/h · columna `fecha_registro` = `firstRegisteredAt` en fecha CDMX `YYYY-MM-DD`
+  (vacía si `null`); con `purpose=notices` se **omite** la columna `fecha_registro` (minimización).
 ### 3.3 Panel — página, ventas y cancelación
 - **Entrega 2:** GET|PUT `…/events/:id/page` (borrador, guardado automático) · POST `…/page/publish` · GET
   `…/page/preview?as=before|on_sale|live|after` (misma forma que la pública, desde el borrador) · POST
@@ -179,15 +185,10 @@ Un correo por contacto y evento al cruzar `announceAt`, con baja de un clic; bas
   CS_EVENT_STARTED`). Efectos en §5.
 - **Entrega 5:** GET `…/events/:id/cuts` → cortes cerrados y efectivo esperado sin cortar por día.
 ### 3.4 Público
-- **Entrega 2:** GET `/card-show/page` · caché 60 s → `{stage, headerTab, contact:{whatsapp|null, email}, event|null,
-  sections[], notifyOpen, recap|null}`. `event` = `{slug, name, venue, days[], entry:{name, note, priceCents, left},
-  tournaments[{…, priceCents, left, minorsPolicy, prizesText}], onSale, salesOpenAt, tablesPaid, tablesLeft,
-  partners[{name, logoUrl}], vendors[name], faq[]}`. `left`: `null` sin cupo; número exacto solo si ≤ 10; si no
-  `"available"`. **Nunca** entrega nada de un evento sin anunciar, ni montos de mesas, patrocinios o gastos.
-  `recap` (etapa `after`) = `{name, dates, attendees, tournaments, tables, winners[]}`.
-- **Entrega 2:** POST `/card-show/notify` `{email, consent:true, formToken, website?}` → siempre `202` (no revela si
-  ya existía). Crea `CardShowLead` `visitor` con `source=notify_next`. 5/h por IP + tope global.
-- **Entrega 2:** GET|POST `/card-show/notices/unsubscribe?t=` (token firmado, sin caducidad) → `200` siempre.
+- **Entrega 2 — formas exactas en `API_CONTRACT_CARDSHOW_E2_FORMAS.md` (manda):** GET `/card-show/page` (caché 60 s) ·
+  GET `/card-show/header` `{headerTab}` · POST `/card-show/notify` (`202`; 6.ª/h ⇒ `429`) · POST
+  `/card-show/notices/unsubscribe?t=` (el GET ya no da de baja) · GET `/card-show/images/:key`. **Nunca** entrega nada
+  de un evento sin anunciar, ni montos de mesas, patrocinios o gastos.
 - **Entrega 3:** POST `/card-show/orders` · invitado o cuenta · cuerpo estricto `{eventId, clientKey(uuid),
   attendees:[{firstName, lastName, isMinor, guardianConsent?, tournaments:[{tournamentId, playerId?}]}],
   payer:{attendeeIndex}|{firstName, lastName}, phone, email, expectedTotalCents, consent:true, formToken,

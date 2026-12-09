@@ -4,6 +4,7 @@
  *
  * Datos propios con el prefijo `RUN`; se barren al final. El evento LEGADO (`cs-event-2026-12`) lo crea la migración y es de solo lectura.
  */
+import { nameNormOf } from '../../src/modules/card-show/eventos/contact.util';
 import { randomBytes } from 'crypto';
 import IORedis from 'ioredis';
 import { E2EHarness } from './helpers/e2e-app';
@@ -536,7 +537,16 @@ describe('§CARDSHOW-EVENTOS entrega 1 — backend (CSE-1.x [B])', () => {
       expect((await get(`q=${tag}&purpose=marketing`)).status).toBe(400);
 
       const before = await h.prisma.auditLog.count({ where: { action: 'card_show.contacts_export' } });
-      const notices = await get(`q=${tag}&purpose=notices`);
+      // CSE-S1 (entrega 2): `purpose=notices` exige un origen de consentimiento con `privacyVersion` ∈ CS_NOTICE_PRIVACY_VERSIONS. Un alta manual no
+      // trae origen ⇒ fuera; `ok` recibe uno (como si viniera de un lead) y la lista de versiones se fija para esta llamada.
+      await h.prisma.cardShowContact.update({ where: { id: ok }, data: { consentOrigins: [{ source: 'lead', type: 'merchant', consentAt: '2026-11-01T00:00:00.000Z', privacyVersion: 'cse1' }] } });
+      process.env.CS_NOTICE_PRIVACY_VERSIONS = 'cse1';
+      let notices: Awaited<ReturnType<typeof get>>;
+      try {
+        notices = await get(`q=${tag}&purpose=notices`);
+      } finally {
+        delete process.env.CS_NOTICE_PRIVACY_VERSIONS;
+      }
       expect(notices.status).toBe(200);
       expect(notices.text).toContain(`${RUN}-csv-ok@cse1.local`);
       expect(notices.text).not.toContain(`${RUN}-csv-baja@cse1.local`);
@@ -566,6 +576,43 @@ describe('§CARDSHOW-EVENTOS entrega 1 — backend (CSE-1.x [B])', () => {
       }
       expect(last).toBe(429);
       await redis.del(`cardshow:t:contacts-export:h:${adminId}`);
+    });
+
+    it('firstRegisteredAt: lead confirmado más antiguo (también por alias), alta manual ⇒ su createdAt; CSV fecha_registro en America/Mexico_City', async () => {
+      await redis.del(`cardshow:t:contacts-export:h:${adminId}`);
+      const tag = `Fre${RUN}`;
+      const mA = mbox();
+      const mOld = mbox();
+      const mNew = mbox();
+      // 2026-11-03T03:00Z = 2026-11-02 21:00 en CDMX (UTC-6): la fecha del CSV NO es la de UTC.
+      const old = new Date('2026-11-03T03:00:00Z');
+      const contact = await h.prisma.cardShowContact.create({
+        data: { firstName: `Alias ${tag}`, nameNorm: nameNormOf(`Alias ${tag}`, null), isMerchant: false, mailboxHmac: mA, mailboxAliases: [mOld], email: `${RUN}-fre@cse1.local` } as never,
+      });
+      await h.prisma.cardShowLead.createMany({
+        data: [
+          leadRow({ mailboxHmac: mNew, createdAt: new Date('2026-12-01T12:00:00Z') }),
+          leadRow({ mailboxHmac: mOld, createdAt: old }),
+          leadRow({ mailboxHmac: mOld, createdAt: new Date('2026-11-20T12:00:00Z'), confirmedAt: null }), // sin confirmar: no cuenta
+          leadRow({ mailboxHmac: mA, createdAt: new Date('2026-11-25T12:00:00Z') }),
+        ],
+      });
+      await h.prisma.cardShowContact.update({ where: { id: contact.id }, data: { mailboxAliases: [mOld] } });
+      const manual = await mkContact({ firstName: `Manual ${tag}` });
+      const manualRow = await h.prisma.cardShowContact.findUniqueOrThrow({ where: { id: manual } });
+      const list = (await api('GET', `/contacts?q=${tag.toLowerCase()}&pageSize=50`)).body as { items: { id: string; firstRegisteredAt: string | null }[] };
+      const by = new Map(list.items.map((i) => [i.id, i.firstRegisteredAt]));
+      expect(by.get(contact.id)).toBe(old.toISOString());
+      expect(by.get(manual)).toBe(manualRow.createdAt.toISOString());
+      const csv = await h.api('GET', `${BASE}/contacts/export.csv?purpose=other&purposeNote=x&q=${tag.toLowerCase()}`, { token: admin });
+      expect(csv.status).toBe(200);
+      const lines = csv.text.split(/\r?\n/).filter(Boolean);
+      expect(lines[0].split(',')).toContain('fecha_registro');
+      const aliasLine = lines.find((l) => l.includes(`Alias ${tag}`)) as string;
+      expect(aliasLine.endsWith('2026-11-02')).toBe(true);
+      const manualLine = lines.find((l) => l.includes(`Manual ${tag}`)) as string;
+      expect(manualLine).toMatch(/\d{4}-\d{2}-\d{2}$/);
+      expect((await api('GET', `/contacts/${contact.id}`)).text).toMatch(/"createdAt":"2026-11-03T03:00:00.000Z"/);
     });
 
     it('«mailboxHmac» no sale en ninguna respuesta (CSE-1.24)', async () => {

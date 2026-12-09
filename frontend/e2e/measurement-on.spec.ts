@@ -417,9 +417,12 @@ test.describe('C-F9 · /card-show: solo page_view a GA4, sin Meta', () => {
     await page.goto('/card-show');
     await expect.poll(() => page.evaluate(() => typeof (window as unknown as { gtag?: unknown }).gtag)).toBe('function');
     await expect.poll(() => vendorCalls(page)).toEqual(['page_view']);
-    // Interacción con un formulario de la landing: ningún evento nuevo.
-    await page.locator('#registro').scrollIntoViewIfNeeded();
-    await page.locator('#registro input').first().fill('Ash').catch(() => undefined);
+    // Interacción con el formulario real de la página («Avísame del próximo»; en mocks no hay backend ⇒ etapa
+    // `before`, que lo pinta): foco, correo y consentimiento. Sin `.catch`: si el formulario no está, es ROJO.
+    const form = page.locator('main form').filter({ has: page.getByLabel(/Correo/) });
+    await form.scrollIntoViewIfNeeded();
+    await form.getByLabel(/Correo/).fill('ash@example.com');
+    await form.getByRole('checkbox').check();
     await settle(page);
     expect(await vendorCalls(page)).toEqual(['page_view']);
     const after = log.measurement.slice(before);

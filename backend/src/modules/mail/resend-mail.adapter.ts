@@ -40,7 +40,7 @@ export class ResendMailAdapter implements MailPort {
       ...(msg.attachments && msg.attachments.length > 0
         ? { attachments: msg.attachments.map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })) }
         : {}),
-    });
+    }, msg.idempotencyKey ? { idempotencyKey: msg.idempotencyKey } : undefined);
     if (error) {
       // El caller (AuthService) decide si el fallo aborta o es best-effort (registro/reenvío/olvido).
       this.logger.error(`Resend send failed: ${error.name}: ${error.message}`);

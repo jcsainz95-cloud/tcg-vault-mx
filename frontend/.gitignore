@@ -28,3 +28,5 @@ coverage
 /test-results
 /blob-report
 /e2e/.auth
+.next-e2e-measurement-on/
+.next-e2e-measurement-off/

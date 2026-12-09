@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import NextLink from 'next/link';
+import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { Link, usePathname } from '@/i18n/navigation';
 import { LocaleToggle } from '@/components/ui/LocaleToggle';
@@ -10,6 +12,7 @@ import { cn } from '@/lib/cn';
 import { LogoTcgHunt } from '@/components/domain/LogoTcgHunt';
 import { PendingsBell } from '@/components/layout/PendingsBell';
 import { ShoppingBag } from 'lucide-react';
+import { fetchCardShowHeaderTab } from '@/lib/api/card-show-page';
 
 /**
  * Marca TCG HUNT en topbar (§17.3): solo-mira 28px + wordmark en `--font-brand` 700,
@@ -90,13 +93,22 @@ export function StorefrontHeader() {
    * Como `authed` depende de `ready`, en SSR/hidratación se pinta el nav público —idéntico al render
    * de servidor— y las entradas privadas aparecen al montar.
    */
-  const links: { href: string; label: string; match?: string[]; exclude?: string[] }[] = [
+  // §CARDSHOW-EVENTOS E2: «Card Show» aparece y desaparece sola (`headerTab` = hay evento vigente); sin interruptor en el panel.
+  // La ruta vive FUERA del i18n (`/card-show`, un solo idioma) ⇒ enlace de Next sin prefijo de idioma. Un fallo de red = sin pestaña.
+  const cardShowTab = useQuery({
+    queryKey: ['card-show-header-tab'],
+    queryFn: fetchCardShowHeaderTab,
+    staleTime: 5 * 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  }).data === true;
+  const links: { href: string; label: string; match?: string[]; exclude?: string[]; raw?: boolean }[] = [
     // "Comprar" agrupa Cartas sueltas (/catalog) y Producto sellado (/sellado): activa en ambas.
     { href: '/catalog', label: t('buy'), match: ['/catalog', '/sellado', '/compra'] },
     // Vender: activa en /buylist EXCEPTO el portal de una solicitud (/buylist/requests/*), que es «ventas».
     { href: '/buylist', label: t('buylist'), exclude: ['/buylist/requests'] },
     // Meta Battle Decks (público): entrada pública, visible con y sin sesión (6ª entrada, decisión del dueño).
-    { href: '/decks-meta', label: t('decksMeta'), match: ['/decks-meta'] },
+    { href: '/decks-meta', label: t('decksMeta'), match: ['/decks-meta'] }, ...(cardShowTab ? [{ href: '/card-show', label: 'Card Show', raw: true }] : []),
     ...(authed
       ? [
           { href: '/vault', label: t('vault'), match: ['/vault', '/shipments'] },
@@ -126,8 +138,9 @@ export function StorefrontHeader() {
             const active =
               (l.match ?? [l.href]).some((p) => pathname.startsWith(p)) &&
               !(l.exclude ?? []).some((p) => pathname.startsWith(p));
+            const NavLink = l.raw ? NextLink : Link;
             return (
-              <Link
+              <NavLink
                 key={l.href}
                 href={l.href}
                 aria-current={active ? 'page' : undefined}
@@ -140,7 +153,7 @@ export function StorefrontHeader() {
                 )}
               >
                 {l.label}
-              </Link>
+              </NavLink>
             );
           })}
         </nav>
@@ -207,16 +220,19 @@ export function StorefrontHeader() {
       {open && (
         <nav className="border-t border-border px-5 py-2 lg:hidden">
           <div className="flex flex-col">
-            {links.map((l) => (
-              <Link
-                key={l.href}
-                href={l.href}
-                onClick={() => setOpen(false)}
-                className="border-b border-border py-4 text-sm font-medium uppercase tracking-label text-text"
-              >
-                {l.label}
-              </Link>
-            ))}
+            {links.map((l) => {
+              const NavLink = l.raw ? NextLink : Link;
+              return (
+                <NavLink
+                  key={l.href}
+                  href={l.href}
+                  onClick={() => setOpen(false)}
+                  className="border-b border-border py-4 text-sm font-medium uppercase tracking-label text-text"
+                >
+                  {l.label}
+                </NavLink>
+              );
+            })}
             {/* P-28: oculto en el flujo de venta (ver `onSellFlow`). */}
             {!onSellFlow && (
               <Link

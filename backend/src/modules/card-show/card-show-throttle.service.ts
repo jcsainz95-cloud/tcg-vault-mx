@@ -93,6 +93,20 @@ export class CardShowThrottleService {
     return ALLOW;
   }
 
+  /** §CARDSHOW-EVENTOS E2 `POST /card-show/notify`: 5/h por IP (⇒ 429 en la 6.ª) y tope global por hora. Cubos propios. */
+  async hitNotify(ipKey: string): Promise<ThrottleDecision> {
+    try {
+      const ipHour = `t:notify:h:${ipKey}`;
+      if ((await this.store.hit(ipHour, HOUR_MS)) > THROTTLE.NOTIFY_PER_HOUR) return await this.deny(ipHour);
+      const globalKey = 't:notify:global:h';
+      if ((await this.store.hit(globalKey, HOUR_MS)) > THROTTLE.NOTIFY_GLOBAL_PER_HOUR) return await this.deny(globalKey);
+      return ALLOW;
+    } catch (e) {
+      this.failOpen('hitNotify', e);
+      return ALLOW;
+    }
+  }
+
   /** Autorregistro por QR: 30/min + 300/h por IP y 600/min global (cubos propios; ⛔ no tocan los del público). */
   async hitRegistro(ipKey: string): Promise<ThrottleDecision> {
     try {

@@ -1,0 +1,10 @@
+/**
+ * privacy-version.ts — ÚNICO lugar del backend con la versión vigente del aviso de privacidad (API_CONTRACT_CARDSHOW_E2_FORMAS §5).
+ * Debe ser igual a `version` de `frontend/src/content/legal/privacidad.es.ts` (lo comprueba `card-show-privacy-version.units.spec.ts`);
+ * cada cambio del aviso sube ambos en el mismo commit. `PRIVACY_POLICY_VERSION` (env) puede sobrescribirla; producción no la fija.
+ */
+export const DEFAULT_PRIVACY_VERSION = '0.7-provisional-2026-12-08';
+
+export function currentPrivacyVersion(config: { get(key: string): string | undefined }): string {
+  return (config.get('PRIVACY_POLICY_VERSION') ?? '').trim() || DEFAULT_PRIVACY_VERSION;
+}

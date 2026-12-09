@@ -1,0 +1,613 @@
+import type { ReactNode } from 'react';
+import Link from 'next/link';
+import { LogoTcgHunt } from '@/components/domain/LogoTcgHunt';
+import { cn } from '@/lib/cn';
+import { CARD_SHOW } from '@/content/card-show';
+import { PAGE_COPY as C } from '@/content/card-show-page';
+import {
+  whatsappLabel,
+  whatsappUrl,
+  type CsLeft,
+  type CsPubEvent,
+  type CsPubSection,
+  type CsPubTournament,
+  type CsPublicPage,
+} from '@/lib/api/card-show-page';
+import { formatMoneyCents } from '@/lib/format';
+import { Countdown } from '../_components/Countdown';
+import { NotifyForm } from './NotifyForm';
+import { dayLong, dayShort, rangeLabel, rangeShort, startIso, todayMx } from './format';
+
+/**
+ * Página pública del Card Show (CRITERIOS §B, prototipo aprobado): cuatro etapas — `before`, `on_sale`, `live`, `after` —
+ * a partir de `GET /card-show/page`. Componente PURO (sin hooks): lo pinta `app/card-show/page.tsx` y también la vista
+ * previa «ver como» del panel (`embedded`: sin barra fija ni CTA fija, el formulario no envía).
+ *
+ * Reglas: precios con el formateador de la tienda, tal cual los manda el servidor (nunca se multiplican). Sin
+ * `CS_SALES_ENABLED` (`event.onSale=false`) se anuncia «La venta abre pronto» y NO hay botón de compra. Sin WhatsApp
+ * configurado no hay ningún `wa.me` ni número de ejemplo. Los textos del dueño (portada, preguntas, nombres) se pintan
+ * SIEMPRE como texto de React, nunca como HTML.
+ */
+
+const btn =
+  'inline-flex min-h-[48px] items-center justify-center border-2 border-on-ink bg-accent px-7 font-mono text-xs uppercase leading-none tracking-label text-accent-fg hover:bg-[color:var(--hunt-red-hover)]';
+const btnOut =
+  'inline-flex min-h-[48px] items-center justify-center border border-on-ink-rule px-7 font-mono text-xs uppercase leading-none tracking-label text-on-ink hover:border-on-ink';
+const btnLight =
+  'inline-flex min-h-[48px] items-center justify-center bg-accent px-7 font-mono text-xs uppercase leading-none tracking-label text-accent-fg hover:bg-[color:var(--hunt-red-hover)]';
+
+const money = (c: number | null): string | null => (c === null ? null : formatMoneyCents(c, 'es'));
+
+/** Texto de lugares: nunca inventa un número (`"available"` no trae cifra). */
+export function leftLabel(left: CsLeft): string | null {
+  if (left === null) return null;
+  if (left === 'available') return C.tournaments.available;
+  if (left === 0) return C.tournaments.soldOut;
+  return left === 1 ? C.left.one : C.left.few(left);
+}
+
+function Eyebrow({ children }: { children: ReactNode }) {
+  return <p className="eyebrow mb-3">{children}</p>;
+}
+
+function Ticket({ facts, access }: { facts: readonly (readonly [string, string])[]; access: string }) {
+  return (
+    <dl className="border border-on-ink-rule">
+      {facts.map(([k, v]) => (
+        <div key={k} className="flex items-baseline justify-between gap-4 border-b border-on-ink-rule px-5 py-4">
+          <dt className="eyebrow">{k}</dt>
+          <dd className="text-right font-mono text-sm text-on-ink">{v}</dd>
+        </div>
+      ))}
+      <div className="flex items-baseline justify-between gap-4 px-5 py-4">
+        <dt className="eyebrow">{C.facts.access}</dt>
+        <dd className="text-right font-mono text-sm text-[color:var(--hunt-red-on-ink)]">{access}</dd>
+      </div>
+    </dl>
+  );
+}
+
+/** Cómo se pinta una imagen del evento. El panel inyecta la suya (ruta con sesión → blob); la página pública usa `<img>`. */
+export type RenderImage = (a: { src: string; alt: string; className: string; decorative?: boolean }) => ReactNode;
+const plainImage: RenderImage = ({ src, alt, className, decorative }) => (
+  // eslint-disable-next-line @next/next/no-img-element
+  <img src={src} alt={alt} className={className} {...(decorative ? { 'aria-hidden': true } : {})} />
+);
+
+function Hero({
+  eyebrow,
+  title,
+  accent,
+  lede,
+  facts,
+  access,
+  actions,
+  extra,
+  image,
+  embedded = false,
+  renderImage = plainImage,
+}: {
+  eyebrow: string;
+  title: string;
+  accent?: string | null;
+  lede: string;
+  facts: readonly (readonly [string, string])[];
+  access: string;
+  actions?: ReactNode;
+  extra?: ReactNode;
+  image?: string | null;
+  embedded?: boolean;
+  renderImage?: RenderImage;
+}) {
+  return (
+    <section id="hero" className="relative overflow-hidden bg-ink text-on-ink">
+      {image && renderImage({ src: image, alt: '', className: 'absolute inset-0 h-full w-full object-cover opacity-25', decorative: true })}
+      <div className="gutter relative grid gap-10 py-14 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] md:items-center md:py-20">
+        <div className="min-w-0">
+          <p className="eyebrow mb-4">{eyebrow}</p>
+          <h1 className={cn(
+              'font-brand text-on-ink font-bold uppercase leading-[0.95] tracking-[0.02em] [overflow-wrap:break-word]',
+              // En la vista previa del panel la columna es angosta: un tamaño por ancho de pantalla partía «CARD SHOW» a media palabra.
+              embedded ? 'text-[clamp(1.375rem,2.4vw,1.875rem)]' : 'text-[clamp(2.4rem,9vw,4.5rem)]',
+            )}>
+            {title}
+            {accent ? <span className="block text-[color:var(--hunt-red-on-ink)]">{accent}</span> : null}
+          </h1>
+          <p className="mt-6 max-w-[52ch] text-base leading-relaxed text-on-ink-nav">{lede}</p>
+          {actions ? <div className="mt-8 flex flex-wrap gap-3">{actions}</div> : null}
+          {extra ? <div className="mt-8 flex flex-col gap-5">{extra}</div> : null}
+        </div>
+        <div className="min-w-0">
+          <Ticket facts={facts} access={access} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function WhatsappLink({ whatsapp, className }: { whatsapp: string | null; className?: string }) {
+  const href = whatsappUrl(whatsapp);
+  if (!href) return null;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
+      {C.vendors.whatsappCta}
+    </a>
+  );
+}
+
+function Partners({ event, renderImage }: { event: CsPubEvent; renderImage: RenderImage }) {
+  if (event.partners.length === 0) return null;
+  return (
+    <section className="gutter border-b border-border py-10" aria-label={C.partners.label}>
+      <p className="eyebrow">{C.partners.label}</p>
+      <ul className="mt-5 flex flex-wrap items-center gap-x-10 gap-y-6">
+        {event.partners.map((p) => (
+          <li key={p.name} className="flex items-center gap-3">
+            {p.logoUrl ? (
+              renderImage({ src: p.logoUrl, alt: p.name, className: 'h-12 w-auto max-w-[180px] object-contain' })
+            ) : (
+              <span className="font-brand text-xl font-bold">{p.name}</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function When({ event, how }: { event: CsPubEvent; how: readonly string[] }) {
+  const v = event.venue;
+  return (
+    <section id="cuando" className="gutter py-16">
+      <Eyebrow>{C.when.eyebrow}</Eyebrow>
+      <h2 className="font-serif text-3xl text-text">{C.when.title}</h2>
+      <div className="mt-8 grid gap-6 sm:grid-cols-2">
+        {event.days.map((d, i) => (
+          <div key={d.date} className="border border-border p-5">
+            <p className="eyebrow text-accent">
+              {C.when.day} 0{i + 1}
+            </p>
+            <h3 className="mt-2 font-brand text-xl font-bold">{dayLong(d.date)}</h3>
+            {d.opensAt && d.closesAt ? (
+              <p className="mt-3 flex justify-between border-t border-border pt-3 font-mono text-sm">
+                <span>{C.when.doors}</span>
+                <span>
+                  {d.opensAt} – {d.closesAt}
+                </span>
+              </p>
+            ) : null}
+          </div>
+        ))}
+      </div>
+      <div className="mt-8 grid gap-8 sm:grid-cols-2">
+        <div>
+          <p className="eyebrow text-accent">{C.when.address}</p>
+          <p className="mt-3 text-sm leading-relaxed">
+            {v.name}
+            {v.area ? <><br />{v.area}</> : null}
+            {v.address ? <><br />{v.address}</> : null}
+          </p>
+        </div>
+        {how.length > 0 && (
+          <div>
+            <p className="eyebrow text-accent">{C.when.howTo}</p>
+            <ol className="mt-3 border-t border-border">
+              {how.map((h, i) => (
+                <li key={`${i}-${h}`} className="flex gap-4 border-b border-border py-3 text-sm">
+                  <span className="eyebrow text-accent">0{i + 1}</span>
+                  <span>{h}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Entry({ event, live, embedded }: { event: CsPubEvent; live: boolean; embedded: boolean }) {
+  const e = event.entry;
+  const price = money(e.priceCents);
+  const left = leftLabel(e.left);
+  return (
+    <section id="entradas" className="gutter py-16">
+      <Eyebrow>{C.entry.eyebrow}</Eyebrow>
+      <h2 className="font-serif text-3xl text-text">{C.entry.title}</h2>
+      <div className="mt-8 max-w-xl border border-border p-5">
+        <p className="eyebrow text-accent">{event.days.length > 1 ? `Vale ${event.days.length} días` : 'Un día'}</p>
+        <h3 className="mt-2 font-brand text-xl font-bold [overflow-wrap:anywhere]">{e.name}</h3>
+        {e.note ? <p className="mt-2 text-sm text-muted">{e.note}</p> : null}
+        {price !== null && (
+          <p className="mt-4 flex items-baseline justify-between border-t border-border pt-3">
+            <span className="font-mono text-sm">{C.entry.price}</span>
+            <span className="font-brand text-xl font-bold text-accent tabular">{e.left === 0 ? C.entry.soldOut : price}</span>
+          </p>
+        )}
+        {left && e.left !== 0 && <p className="mt-2 font-mono text-xs text-muted">{left}</p>}
+      </div>
+      <div className="mt-6 flex flex-wrap items-center gap-4">
+        {!live && event.onSale && !embedded ? (
+          <Link href="/card-show/comprar" className={btnLight}>
+            {C.onSale.buy}
+          </Link>
+        ) : null}
+        {!live && !event.onSale ? <p className="font-mono text-sm uppercase tracking-label text-text">{C.soon}</p> : null}
+        {event.days.length > 0 && !embedded ? (
+          <a href="/card-show/evento.ics" className="font-mono text-xs uppercase tracking-label text-text underline underline-offset-4 hover:text-accent">
+            {C.entry.calendar}
+          </a>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function TournamentCard({ t, first }: { t: CsPubTournament; first: boolean }) {
+  const price = money(t.priceCents);
+  const left = leftLabel(t.left);
+  const out = t.left === 0;
+  const when = [t.date ? dayShort(t.date) : null, t.startsAt].filter(Boolean).join(' ');
+  return (
+    <li className={`relative flex w-[78vw] max-w-[320px] shrink-0 snap-start flex-col gap-3 border border-on-ink-rule p-5 ${out ? 'opacity-70' : ''}`}>
+      {first ? <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-accent" /> : null}
+      <p className="eyebrow">
+        {when}
+        {t.minorsPolicy === 'adults_only' ? `${when ? ' · ' : ''}${C.tournaments.adultsOnly}` : ''}
+      </p>
+      <h3 className="font-brand text-xl font-bold text-on-ink [overflow-wrap:anywhere]">{t.name}</h3>
+      {t.format ? <p className="font-mono text-xs text-on-ink-nav">{t.format}</p> : null}
+      {t.prizesText ? (
+        <p className="text-sm text-on-ink-nav">
+          <b className="text-[color:var(--hunt-red-on-ink)]">{C.tournaments.prizes}</b>
+          {t.prizesText}
+        </p>
+      ) : null}
+      {left ? <p className="font-mono text-xs">{left}</p> : null}
+      {price !== null && (
+        <p className="mt-auto flex items-baseline justify-between border-t border-on-ink-rule pt-3">
+          <span className="eyebrow">{C.tournaments.registration}</span>
+          <b className="font-brand text-lg tabular">{out ? C.tournaments.soldOut : price}</b>
+        </p>
+      )}
+    </li>
+  );
+}
+
+function Tournaments({ event, live, embedded }: { event: CsPubEvent; live: boolean; embedded: boolean }) {
+  if (event.tournaments.length === 0) return null;
+  return (
+    <section id="torneos" className="bg-ink text-on-ink">
+      <div className="gutter pb-8 pt-16">
+        <p className="eyebrow mb-3">{C.tournaments.eyebrow}</p>
+        <h2 className="font-serif text-3xl text-on-ink">{C.tournaments.title}</h2>
+        <p className="mt-5 max-w-[56ch] text-sm text-on-ink-nav">
+          {C.tournaments.note} {event.onSale ? C.tournaments.limitedPlaces : live ? '' : C.soon + '.'}
+        </p>
+      </div>
+      <ul
+        tabIndex={0}
+        aria-label={C.tournaments.railLabel}
+        className="gutter flex snap-x gap-4 overflow-x-auto pb-6 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+      >
+        {event.tournaments.map((t, i) => (
+          <TournamentCard key={t.id} t={t} first={i === 0} />
+        ))}
+      </ul>
+      <div className="gutter pb-16 pt-4">
+        {!live && event.onSale && !embedded ? (
+          <Link href="/card-show/comprar" className={btn}>
+            {C.onSale.buy}
+          </Link>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function Vendors({ event, whatsapp, email }: { event: CsPubEvent; whatsapp: string | null; email: string }) {
+  const hasChips = event.vendors.length > 0;
+  return (
+    <section id="vendedores" className="gutter bg-surface-2 py-16">
+      <Eyebrow>{C.vendors.eyebrow}</Eyebrow>
+      {event.tablesPaid > 0 && <h2 className="font-serif text-3xl text-text">{C.vendors.tablesPaid(event.tablesPaid)}</h2>}
+      {hasChips && (
+        <ul className="mt-6 flex flex-wrap gap-2">
+          {event.vendors.map((v) => (
+            <li key={v} className="border border-border-strong px-3 py-2 font-mono text-xs [overflow-wrap:anywhere]">
+              {v}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-6 text-sm">
+        {event.tablesLeft > 0 ? C.vendors.sell(event.tablesLeft) : C.vendors.sellNoCount}{' '}
+        {whatsappUrl(whatsapp) ? (
+          <>
+            <WhatsappLink whatsapp={whatsapp} className="text-accent underline underline-offset-4" /> · {whatsappLabel(whatsapp as string)}
+          </>
+        ) : (
+          <a href={`mailto:${email}`} className="text-accent underline underline-offset-4">
+            {C.vendors.emailCta}
+          </a>
+        )}
+      </p>
+    </section>
+  );
+}
+
+function Faq({ event }: { event: CsPubEvent }) {
+  if (event.faq.length === 0) return null;
+  return (
+    <section id="preguntas" className="gutter py-16">
+      <Eyebrow>{C.faq.eyebrow}</Eyebrow>
+      <h2 className="font-serif text-3xl text-text">{C.faq.title}</h2>
+      <div className="mt-8 max-w-3xl border-t border-border">
+        {event.faq.map((f) => (
+          <details key={f.q} className="group border-b border-border">
+            <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-4 py-3 font-medium">
+              {f.q}
+              <span aria-hidden className="font-mono text-lg group-open:rotate-45">+</span>
+            </summary>
+            <p className="pb-4 text-sm leading-relaxed text-muted">{f.a}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function NotifyBlock({ preview, eyebrow, title, lede }: { preview: boolean; eyebrow: string; title: string; lede: string }) {
+  return (
+    <section id="avisame" className="gutter bg-surface-2 py-16">
+      <Eyebrow>{eyebrow}</Eyebrow>
+      <h2 className="font-serif text-3xl text-text">{title}</h2>
+      <p className="mt-3 max-w-[52ch] text-sm text-muted">{lede}</p>
+      <div className="mt-8 max-w-md">
+        <NotifyForm preview={preview} />
+      </div>
+    </section>
+  );
+}
+
+function Topbar({ cta }: { cta: { label: string; href: string } | null }) {
+  return (
+    <header className="sticky top-0 z-30 border-b border-on-ink-rule bg-ink text-on-ink">
+      <div className="gutter flex items-center justify-between gap-3 py-3">
+        <Link href="/" aria-label={C.homeAria} className="flex items-center gap-2 whitespace-nowrap sm:gap-2.5">
+          <LogoTcgHunt variant="mark-dark" size={30} decorative className="shrink-0" />
+          <span className="font-brand text-[14px] font-bold uppercase leading-none tracking-[0.02em] text-on-ink min-[390px]:text-base min-[390px]:tracking-wordmark">
+            TCG&nbsp;HUNT
+          </span>
+          <span aria-hidden className="mx-1.5 font-mono text-sm text-[color:var(--hunt-red-up)]">×</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={CARD_SHOW.colaborador.mascota} alt="" aria-hidden className="h-7 w-auto shrink-0 border border-on-ink-rule bg-white p-0.5 sm:h-9" />
+          <span className="font-brand text-[13px] font-bold leading-none text-on-ink min-[390px]:text-base">Jakomi</span>
+        </Link>
+        {cta ? (
+          <a href={cta.href} className="hidden min-h-[44px] items-center justify-center border-2 border-on-ink bg-accent px-4 font-mono text-[11px] uppercase leading-none tracking-label text-accent-fg hover:bg-[color:var(--hunt-red-hover)] sm:inline-flex">
+            {cta.label}
+          </a>
+        ) : null}
+      </div>
+    </header>
+  );
+}
+
+function Footer({ page }: { page: CsPublicPage }) {
+  const wa = whatsappUrl(page.contact.whatsapp);
+  return (
+    <footer className="bg-ink text-on-ink">
+      <div className="gutter grid gap-8 py-12 sm:grid-cols-2">
+        <div>
+          <p className="font-brand text-lg font-bold uppercase tracking-wordmark">{C.brand}</p>
+          <p className="eyebrow mt-2">tcghunt.mx/card-show</p>
+        </div>
+        <div className="flex flex-col gap-2 text-sm">
+          <p className="eyebrow">{C.footer.contact}</p>
+          {wa && page.contact.whatsapp ? (
+            <a href={wa} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+              WhatsApp {whatsappLabel(page.contact.whatsapp)}
+            </a>
+          ) : null}
+          <a href={`mailto:${page.contact.email}`} className="underline underline-offset-4">
+            {page.contact.email}
+          </a>
+          <a href={CARD_SHOW.footer.privacidadUrl} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+            {C.footer.privacy}
+          </a>
+        </div>
+      </div>
+      <p className="gutter border-t border-on-ink-rule py-6 text-xs leading-relaxed text-on-ink-nav">{C.footer.legal}</p>
+    </footer>
+  );
+}
+
+/** `<main>` en la página; en la vista previa del panel un `<div>` (no se anidan landmarks `main`). */
+function Main({ embedded, children }: { embedded: boolean; children: ReactNode }) {
+  return embedded ? <div>{children}</div> : <main>{children}</main>;
+}
+
+function sectionOf(sections: readonly CsPubSection[], id: CsPubSection['id']): CsPubSection | undefined {
+  return sections.find((s) => s.id === id);
+}
+
+function Stats({ items }: { items: readonly (readonly [string, number | null])[] }) {
+  // Cero o sin dato no es una cifra que presumir («0 ASISTENTES»): solo se pintan los números reales > 0.
+  const shown = items.filter(([, n]) => n !== null && n > 0);
+  if (shown.length === 0) return null;
+  return (
+    <dl className="flex flex-wrap gap-8">
+      {shown.map(([k, n]) => (
+        <div key={k}>
+          <dd className="font-brand text-3xl font-bold tabular">{n}</dd>
+          <dt className="eyebrow mt-1">{k}</dt>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function PublicPage({ page, embedded = false, now, renderImage = plainImage }: { page: CsPublicPage; embedded?: boolean; now?: Date; renderImage?: RenderImage }) {
+  const { stage, event, recap, contact } = page;
+  const wa = contact.whatsapp;
+  const top = (cta: { label: string; href: string } | null) =>
+    embedded ? <div className="border-b border-on-ink-rule bg-ink px-4 py-3 font-brand text-sm font-bold uppercase text-on-ink">TCG HUNT</div> : <Topbar cta={cta} />;
+  const root = (children: ReactNode) => (
+    <div data-cs-root data-stage={stage} className="bg-bg text-text">
+      {children}
+      <Footer page={page} />
+    </div>
+  );
+
+  /* ───── antes del anuncio (sin evento vigente) ───── */
+  if (stage === 'before' || (!event && stage !== 'after')) {
+    const c = C.before;
+    return root(
+      <>
+        {top(page.notifyOpen ? { label: C.notify.cta, href: '#avisame' } : null)}
+        <Main embedded={embedded}>
+          <Hero
+            embedded={embedded}
+            renderImage={renderImage}
+            eyebrow={c.eyebrow}
+            title={c.title}
+            accent={c.accent}
+            lede={c.lede}
+            facts={c.facts}
+            access={c.access}
+            actions={page.notifyOpen ? <a href="#avisame" className={btn}>{C.notify.cta}</a> : null}
+          />
+          {page.notifyOpen && <NotifyBlock preview={embedded} eyebrow={C.notify.eyebrow} title={C.notify.title} lede={C.notify.lede} />}
+        </Main>
+      </>,
+    );
+  }
+
+  /* ───── después del evento ───── */
+  if (stage === 'after') {
+    const c = C.after;
+    const recapDates = recap ? rangeLabel(recap.dates.map((date) => ({ date, opensAt: '', closesAt: '' }))) : null;
+    return root(
+      <>
+        {top(page.notifyOpen ? { label: C.notify.cta, href: '#avisame' } : null)}
+        <Main embedded={embedded}>
+          <Hero
+            embedded={embedded}
+            renderImage={renderImage}
+            eyebrow={recap ? `${c.eyebrow} · ${recap.name}${recapDates ? ` · ${recapDates}` : ''}` : c.eyebrow}
+            title={c.title}
+            accent={c.accent}
+            lede={c.lede}
+            facts={recap ? [[C.facts.event, recap.name], ...(recapDates ? ([[C.facts.dates, recapDates]] as const) : [])] : []}
+            access={c.access}
+            actions={page.notifyOpen ? <a href="#avisame" className={btn}>{C.notify.cta}</a> : null}
+            extra={recap ? <Stats items={[[c.stats.attendees, recap.attendees], [c.stats.tournaments, recap.tournaments], [c.stats.tables, recap.tables]]} /> : null}
+          />
+          {recap && recap.winners.length > 0 && (
+            <section className="gutter py-16">
+              <Eyebrow>{c.results}</Eyebrow>
+              <h2 className="font-serif text-3xl text-text">{c.winners}</h2>
+              <ul className="mt-6 max-w-2xl border-t border-border">
+                {recap.winners.map((w, i) => (
+                  <li key={`${i}-${w.name}`} className="flex flex-wrap justify-between gap-2 border-b border-border py-3 text-sm">
+                    <span className="font-mono text-xs uppercase tracking-label text-muted">{[w.tournament, w.place ? `${w.place}.º` : null].filter(Boolean).join(' · ')}</span>
+                    <span className="font-medium [overflow-wrap:anywhere]">{w.name}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {page.notifyOpen && <NotifyBlock preview={embedded} eyebrow={c.next} title={c.nextTitle} lede={c.nextLede} />}
+        </Main>
+      </>,
+    );
+  }
+
+  /* ───── en venta / en vivo (hay evento vigente) ───── */
+  const ev = event as CsPubEvent;
+  const live = stage === 'live';
+  const range = rangeLabel(ev.days);
+  const venueLine = [ev.venue.name, ev.venue.area].filter(Boolean).join(' · ');
+  const today = todayMx(now);
+  const todayDay = ev.days.find((d) => d.date === today) ?? ev.days[0];
+  const heroSec = sectionOf(page.sections, 'hero');
+  const tx = heroSec?.texts ?? {};
+  const price = money(ev.entry.priceCents);
+  const startAt = startIso(ev);
+  const facts: [string, string][] = [
+    [C.facts.dates, rangeShort(ev.days) ?? '—'],
+    [C.facts.venue, venueLine || '—'],
+    ...(live && todayDay?.opensAt && todayDay.closesAt ? ([[C.facts.schedule, `${todayDay.opensAt} – ${todayDay.closesAt}`]] as [string, string][]) : []),
+    ...(!live && price ? ([[C.facts.entry, `Desde ${price}`]] as [string, string][]) : []),
+  ];
+  const heroNode = (
+    <Hero
+      embedded={embedded}
+      renderImage={renderImage}
+      eyebrow={tx.eyebrow ?? (live ? `${C.live.eyebrow} · ${todayDay ? dayLong(todayDay.date).toLowerCase() : ''}` : [ev.name, range].filter(Boolean).join(' · '))}
+      title={tx.title ?? (live ? C.live.title : ev.name)}
+      accent={tx.titleAccent ?? (live ? C.live.accent : null)}
+      lede={
+        tx.lede ??
+        (live
+          ? `Puertas abiertas${todayDay?.closesAt ? ` hasta las ${todayDay.closesAt}` : ''}. Te esperamos en ${ev.venue.name || 'la sede'}.`
+          : [range, venueLine].filter(Boolean).join(' · '))
+      }
+      facts={facts}
+      access={live ? C.live.access : ev.onSale ? C.onSale.access : C.soon}
+      image={ev.heroImageUrl}
+      actions={
+        <>
+          {!live && ev.onSale && !embedded ? (
+            <Link href="/card-show/comprar" className={btn}>
+              {C.onSale.buy}
+            </Link>
+          ) : null}
+          {!live && !ev.onSale ? <p className="inline-flex min-h-[48px] items-center border border-on-ink-rule px-5 font-mono text-xs uppercase tracking-label">{C.soon}</p> : null}
+          <WhatsappLink whatsapp={wa} className={btnOut} />
+        </>
+      }
+      extra={!live && startAt ? <Countdown targetIso={startAt} /> : null}
+    />
+  );
+
+  const order = page.sections.length > 0 ? page.sections : ([] as CsPubSection[]);
+  // Sin `sections` en la respuesta se pintan todas en el orden del contrato; con la lista, solo las visibles y en su orden.
+  const ids = order.length > 0 ? order.filter((s) => s.visible).map((s) => s.id) : (['hero', 'partners', 'when', 'entry', 'tournaments', 'vendors', 'faq'] as const);
+
+  const nodes: ReactNode[] = [];
+  if (live && !ids.includes('hero')) nodes.push(<div key="hero">{heroNode}</div>); // el hero del día del evento no se oculta
+  for (const id of ids) {
+    switch (id) {
+      case 'hero':
+        nodes.push(<div key={id}>{heroNode}</div>);
+        break;
+      case 'partners':
+        nodes.push(<Partners key={id} event={ev} renderImage={renderImage} />);
+        break;
+      case 'when':
+        nodes.push(<When key={id} event={ev} how={sectionOf(page.sections, 'when')?.texts.howToArrive ?? []} />);
+        break;
+      case 'entry':
+        nodes.push(<Entry key={id} event={ev} live={live} embedded={embedded} />);
+        break;
+      case 'tournaments':
+        nodes.push(<Tournaments key={id} event={ev} live={live} embedded={embedded} />);
+        break;
+      case 'vendors':
+        nodes.push(<Vendors key={id} event={ev} whatsapp={wa} email={contact.email} />);
+        break;
+      case 'faq':
+        nodes.push(<Faq key={id} event={ev} />);
+        break;
+    }
+  }
+
+  return root(
+    <>
+      {top(!live && ev.onSale ? { label: C.onSale.buy, href: '/card-show/comprar' } : null)}
+      <Main embedded={embedded}>{nodes}</Main>
+    </>,
+  );
+}

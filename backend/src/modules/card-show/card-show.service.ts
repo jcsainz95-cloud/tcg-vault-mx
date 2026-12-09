@@ -18,6 +18,7 @@ import { canonicalizeMailbox, emailDomain, normalizeEmail } from './mailbox.util
 import { CARD_SHOW_GAME_VALUES } from '../../common/enum-values';
 import type { LeadsSummaryParams, SummaryWindowCounts } from './card-show-internal.templates';
 import { runSerializable } from '../../common/serializable-retry';
+import { currentPrivacyVersion } from './privacy-version';
 import {
   DAY_MS,
   ENV,
@@ -62,7 +63,7 @@ export class CardShowService {
   }
 
   privacyVersion(): string {
-    return (this.config.get<string>('PRIVACY_POLICY_VERSION') ?? 'provisional').trim() || 'provisional';
+    return currentPrivacyVersion(this.config as { get(key: string): string | undefined });
   }
 
   /** Cupo por día del torneo (null ⇒ desconocido). ⭐M-90: público porque el contador lo lee con la MISMA función. */
