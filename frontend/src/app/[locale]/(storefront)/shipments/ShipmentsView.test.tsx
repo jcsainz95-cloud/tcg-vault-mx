@@ -179,6 +179,15 @@ describe('ShipmentsView · destinatario del envío (F10)', () => {
     expect((screen.getByLabelText('Apellidos') as HTMLInputElement).value).toBe('Ketchum');
   });
 
+  it('M-6 · sin `nameSource` (login antiguo) pero con firstName/lastName: se prellena', async () => {
+    asCustomer({ name: 'Ash Ketchum', firstName: 'Ash', lastName: 'Ketchum' });
+    vi.spyOn(api, 'listAddresses').mockResolvedValue([address(null)]);
+    renderWithProviders(<ShipmentsView />, 'es');
+    await screen.findByText(/Calle Falsa 123/);
+    expect(((await screen.findByLabelText('Nombre')) as HTMLInputElement).value).toBe('Ash');
+    expect((screen.getByLabelText('Apellidos') as HTMLInputElement).value).toBe('Ketchum');
+  });
+
   it('guardar el nombre → PATCH de la dirección, la cotización se pide sola, «Envío a:» y CTA habilitado', async () => {
     asCustomer({ nameSource: 'derived' });
     const list = vi.spyOn(api, 'listAddresses').mockResolvedValue([address(null)]);
@@ -212,7 +221,7 @@ describe('ShipmentsView · destinatario del envío (F10)', () => {
     asCustomer({ nameSource: 'derived' });
     vi.spyOn(api, 'listAddresses').mockResolvedValue([address(null)]);
     vi.spyOn(api, 'updateAddress').mockRejectedValue(
-      new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'x', details: { field: 'lastName', reason: 'bad_chars' } }),
+      new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'x', details: { field: 'recipientLastName', reason: 'bad_chars' } }),
     );
     renderWithProviders(<ShipmentsView />, 'es');
     const blastoise = await screen.findByText('Blastoise');

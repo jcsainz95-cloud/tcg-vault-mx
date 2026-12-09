@@ -38,8 +38,11 @@ export function usePersonNameForm(initial?: { firstName?: string; lastName?: str
   /** `true` si el error era de nombre y ya quedó pintado en su casilla. */
   const applyServerError = useCallback((err: unknown): boolean => {
     if (!(err instanceof ApiClientError)) return false;
-    const field = err.details?.field;
-    if ((err.code === 'VALIDATION_ERROR' || err.code === 'NAME_REQUIRED') && (field === 'firstName' || field === 'lastName')) {
+    const raw = err.details?.field;
+    // Retiros: el servidor etiqueta `recipientFirstName` / `recipientLastName`.
+    const field: NameField | undefined =
+      raw === 'firstName' || raw === 'recipientFirstName' ? 'firstName' : raw === 'lastName' || raw === 'recipientLastName' ? 'lastName' : undefined;
+    if ((err.code === 'VALIDATION_ERROR' || err.code === 'NAME_REQUIRED') && field) {
       setTouched({ firstName: true, lastName: true });
       setServer({ [field]: (err.details?.reason as NameReason | undefined) ?? 'bad_chars' });
       return true;

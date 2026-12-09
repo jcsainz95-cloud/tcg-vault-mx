@@ -71,7 +71,7 @@ describe('api (rama REAL) · §CTA', () => {
   it('setPassword: POST /auth/set-password sin la actual, reemplaza los dos tokens y parchea la sesión', async () => {
     setToken('old-acc');
     setRefreshToken('old-ref');
-    setStoredUser({ id: 'u1', email: 'a@x.mx', name: 'a', role: 'customer', locale: 'es', accountSetupPending: true, hasPassword: false });
+    setStoredUser({ id: 'u1', email: 'a@x.mx', name: 'a', role: 'customer', locale: 'es', accountSetupPending: true, hasPassword: false, nameRequired: true });
     fetchMock.mockResolvedValueOnce(res(200, { ok: true, accessToken: 'new-acc', refreshToken: 'new-ref' }));
     await setPassword({ newPassword: 'longenough1', firstName: ' Ana ', lastName: ' López ' });
     const c = call();
@@ -80,7 +80,7 @@ describe('api (rama REAL) · §CTA', () => {
     expect(c.body).not.toHaveProperty('currentPassword');
     expect(getToken()).toBe('new-acc');
     expect(getRefreshToken()).toBe('new-ref');
-    expect(getStoredUser()).toMatchObject({ hasPassword: true, accountSetupPending: false, name: 'Ana López' });
+    expect(getStoredUser()).toMatchObject({ hasPassword: true, accountSetupPending: false, name: 'Ana López', nameRequired: false });
   });
 
   it('updateMyEmail: PATCH /users/me/email { email } y sincroniza la sesión con la respuesta', async () => {

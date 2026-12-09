@@ -159,6 +159,7 @@ describe('UX-6 · alta Cliente/Equipo: el cuerpo se arma por tipo', () => {
     const dialog = await openCreate();
     fireEvent.change(within(dialog).getByLabelText('Correo'), { target: { value: 'nuevo@example.com' } });
     fireEvent.change(within(dialog).getByLabelText('Nombre'), { target: { value: 'Nuevo' } });
+    fireEvent.change(within(dialog).getByLabelText('Apellidos'), { target: { value: 'Usuario Prado' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Crear' }));
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
     const body = spy.mock.calls[0][0] as unknown as Record<string, unknown>;

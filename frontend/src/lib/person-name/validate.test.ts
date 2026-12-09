@@ -23,6 +23,8 @@ describe('validateNamePart · rechazos de §2 (NA-1)', () => {
     ['aaaa', 'repeated'],
     ['xx', 'repeated'],
     ['Ñññ', 'repeated'],
+    ['李李', 'repeated'],
+    ['n\u0303n\u0303', 'repeated'],
     ['test', 'not_a_name'],
     ['Prueba', 'not_a_name'],
     ['ADMIN', 'not_a_name'],

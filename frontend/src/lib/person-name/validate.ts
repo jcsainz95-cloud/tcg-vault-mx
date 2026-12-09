@@ -29,7 +29,7 @@ const PATTERN = /^[\p{L}\p{M}]+(?:[ '-][\p{L}\p{M}]+)*$/u;
 
 /** trim + espacios colapsados + `’`→`'`. Es lo que se guarda y lo que se envía. */
 export function normalizeNamePart(raw: string): string {
-  return raw.replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim();
+  return raw.normalize('NFC').replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 /** minúsculas, sin acentos, solo letras a–z (para comparar). */
@@ -44,10 +44,10 @@ export function validateNamePart(raw: string): NameReason | null {
   if (v.length > NAME_PART_MAX) return 'too_long';
   if (v.length < NAME_PART_MIN) return 'too_short';
   if (!PATTERN.test(v)) return 'bad_chars';
-  const letters = v.replace(/[^\p{L}]/gu, '');
-  if ([...letters].length < 2) return 'too_short';
+  const letters = Array.from(v.replace(/[^\p{L}]/gu, '').toLowerCase());
+  if (letters.length < 2) return 'too_short';
+  if (new Set(letters).size === 1) return 'repeated';
   const folded = fold(v);
-  if (folded.length >= 2 && new Set(folded).size === 1) return 'repeated';
   if (NAME_REJECT_LIST.includes(folded)) return 'not_a_name';
   return null;
 }

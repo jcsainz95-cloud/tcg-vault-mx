@@ -116,8 +116,8 @@ export function ShipmentsView() {
   // `nameSource` (anterior a v1.67) no puede saberlo ⇒ no se prellena: el usuario lo teclea.
   useEffect(() => {
     if (!recipientMissing) return;
-    const source = user?.nameSource;
-    const proposable = source === 'user' || source === 'google';
+    // M-6: prellena con firstName/lastName cuando existen, salvo que se sepa que son derivados.
+    const proposable = user?.nameSource !== 'derived';
     setNamePart('firstName', proposable ? (user?.firstName ?? '') : '');
     setNamePart('lastName', proposable ? (user?.lastName ?? '') : '');
     // Solo al cambiar de dirección (o al descubrir que falta): no pisa lo que el usuario teclea.
