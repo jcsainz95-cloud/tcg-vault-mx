@@ -49,13 +49,17 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 Vigentes (resumen): CS-R2 MEDIA aceptada (backend, caduca 2026-12-31, cierre: contador en memoria o fail-closed en POST); CS-R1t, CS-R3, CS-R4, CM-S5 (2026-12-31); CM-S1, CM-S2 (no enviar correo a `utmSource=mostrador` sin supresión/doble opt-in), CM-S3, CM-S4 (revocar el enlace al terminar el evento), M8-3r, SC-5b (2027-03-01) (2027-01-31); R-1 (2027-01-15), IR-2; SC-3, OS-5, FS-1, PB-2/3/4, SC-4 (`buylist.service.ts` 11 515 líneas), SC-5, PC-1, PC-2, AE-14, AE-15, AE-8b, `MasterSetBinder.tsx` 1 438 líneas.
 NO MEDIDO: Railway (versión, rol, borde/IP real para `X-Forwarded-For`), `PRIVACY_POLICY_VERSION` de producción y filas reales de `consentOrigins`, 503 real con Redis caído, carga con decenas de miles de contactos, navegador (XSS por lectura de código), `npm audit`, `vendors` con nombre personal en ejecución.
 
-## QA (qa) — 2026-12-08 · RE-GATE Card Show E1 (front 259a657d, devops 9aeeed83, back 16b78aa1) · APROBADO (texto de qa, transcrito por el orquestador)
-- Frontend es/en a 1280 y 400 px: sin «MX$NaN»; «Pendientes» en texto; `?eventId=…&followUp=due` sin errores; fichas de dic-2026 legibles sin filtrar nombre de menor; patrocinios sin recorte; sin scroll horizontal.
-- `.env.example` censo rc=0; doc-size y format-mix verdes.
-- Cambio de correo sobre copia con dic-2026: tras dos sincronías 130 contactos, 1 fila por identidad, baja conservada, celular borrado no se repone; tomar correo viejo de otro ⇒ 409.
-- Migraciones 20261223100000 + 20261224100000: leads/preinscripciones idénticos (169/48, misma suma); trigger bloquea anuncio del legado; revert deja esquema idéntico.
-- Medido: 7 suites card-show + enum-query-axes 1070/1070; parity+units 201/201; jest backend 11380/11380; vitest frontend 7044 ✓; tsc 0; eslint 0. Roles en sus rutas.
-- MENOR: relleno de `consentOrigins` busca solo por buzón actual, no por alias (`migration.sql:10-18`); sin efecto hoy (tabla vacía al migrar).
+## QA (qa) — 2026-12-09 · GATE Card Show E2 `81888706..9e3b220c` · RECHAZADO (texto de qa, transcrito por el orquestador)
+- B-1 BLOQUEANTE (backend+arquitecto): C-EQ-1 rojo (`enum-query-axes.e2e-spec.ts:2103`): 3 @Query sin clase: `t` en GET y POST `/card-show/notices/unsubscribe`, `as` (selector) en `/admin/card-show/events/:id/page/preview`; no están en la tabla §0-Q.
+- B-2 BLOQUEANTE (backend): C-EQ-1 `:1738` `export.csv?purpose=notices` sale vacío por el filtro CSE-S1 (`card-show-contacts.service.ts:~570`); el dato de prueba no tiene versión elegible.
+- B-3 BLOQUEANTE (frontend): vitest `src/test/frontend-never-multiplies.test.ts` 2 rojos (ventana 109-124 espera 13 líneas, hay 14) por el cambio de `StorefrontHeader.tsx`.
+- B-4 BLOQUEANTE (backend): `helmet()` (`main.ts:28`) pone `Cross-Origin-Resource-Policy: same-origin` en `GET /card-show/images/:key` ⇒ Chrome `ERR_BLOCKED_BY_RESPONSE.NotSameOrigin` en portada, logos y miniaturas (tcghunt.mx ≠ railway.app).
+- B-5 BLOQUEANTE (backend): `listUnsubscribeUrl` usa `publicBase()` (front) + `/api/v1/…` (`card-show-notices.service.ts:148`) ⇒ 404; la baja de un clic no funciona. Las pruebas solo validan la ruta por regex.
+- B-6 BLOQUEANTE (backend): `notify` con lead `visitor` previo responde 202 y no regraba el consentimiento con la versión vigente (`card-show-notices.service.ts:90-92`): el público de dic-2026 nunca recibe aviso.
+- I-1 (arquitecto+frontend): miniaturas del panel usan la URL pública ⇒ 404 con evento sin anunciar; `/admin/card-show/images/:key` pide Bearer y un `<img>` no lo manda.
+- I-2 (frontend): «Así fue» muestra «0 ASISTENTES» (en E2 siempre 0): ocultar si 0/null. I-3 (devops, BUS-S3): límite de notify se salta rotando `X-Forwarded-For` en local.
+- Menores: «La venta abre pronto» en torneos durante `live` y escrito en código (`PublicPage.tsx:274`); título de portada partido a media palabra en la vista previa; «Sede: Ciudad de México» fijo en `content/card-show-page.ts`; `.ics` con TZID sin VTIMEZONE (frontend); correo de anuncio sin clave de idempotencia (backend); import a media fichero `lib/api/card-show-page.ts:24` (frontend).
+- Medido: e2e E2 26/26; card-show* + pdb + C-EQ-1 1170/1172; jest 11408/11408; vitest 7075 ✓/2 ✗; build 0 + HOME_BUNDLE_OK; censos env/doc-size verdes; recorrido real 4 etapas, pestaña, notify 202/429, baja por página, constructor, subidas, trabajo de anuncio 6/6 elegibles, 0 duplicados, formularios viejos 403. NO MEDIDO: correo real por Resend, Playwright `card-show.spec.ts`, cambio de precio ≤2 min, variables de Railway.
 
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
