@@ -40,7 +40,7 @@ cuando el cliente lo pide); también **compramos cartas** (buylist). Texto largo
 - Checkout con **Stripe** (modo real desde 2026-10-16, según el dueño). Webhook firmado e idempotente.
 - Destino **bóveda** (requiere cuenta) o **domicilio**. Titularidad `pending` → `settled` al liquidar; solo se retira lo `settled`.
 - Retiro sin mínimo de cartas; envío nacional; retiro con tarifa fija configurable (M10) hasta ENV3-b; **todo paquete va asegurado** (costo nuestro). **§RETIRO-SALIDA:** cartas fuera de bóveda al `enviado` (DECISIONES).
-- **§ENV3 (HECHOS 2026-11-19; `docs/DECISIONES.md`; gates qa + seg.):** domicilio cobra **costo real de la guía FedEx con seguro y zona extendida + MX$20**, según CP y contenido; **gratis desde MX$4,000** (tras descuento). Mostrado = cobrado, congelado en el pedido; respaldo en tabla por CP; guía más cara ⇒ AG-26. Retiro: ENV3-b.
+- **§ENV3 (HECHOS 2026-11-19; `docs/DECISIONES.md`; gates qa + seg.):** domicilio cobra **costo real de la guía FedEx con seguro y zona extendida + MX$20**, según CP y contenido; **gratis desde MX$4,000** (tras descuento). Mostrado = cobrado, congelado en el pedido; guía más cara ⇒ AG-26.
 - Guías con **Skydropx** desde «Capturar guía»: el operador elige paquetería (preferida preseleccionada) y puede corregir toda la dirección (queda auditado). Correo «Entregado» y «en sucursal» automáticos.
 - **§PERSONA (HECHOS 2026-11-18; `docs/DECISIONES.md`; gates qa + seg.):** «Entregado en persona» solo con envío preparado y sin guía: `entregado` con los mismos efectos de inventario, paquetería 0 y un correo. **No reembolsa envío** (AG-25). Sin «deshacer».
 - Accesorios y energías: solo con envío a domicilio (cross-sell), precio final del dueño con IVA. Descuentos (§DSC, alcance B).
@@ -51,7 +51,7 @@ cuando el cliente lo pide); también **compramos cartas** (buylist). Texto largo
 - Ciclo: solicitud (celular + dirección + KYC con INE cifrada) → oferta por correo → acepta/rechaza → guía Skydropx **de entrada** pagada por nosotros y **descontada del pago** → recepción y verificación → pago **SPEI** (solo súper-admin) → publicar.
 - Sin oferta en 7 días hábiles ⇒ correo «no procederemos». Aceptada sin guía en 7 días ⇒ se cancela sola.
   Aceptada no se cancela: se rechazan cartas malas con motivo. El operador puede declinar (auditado).
-- **§BUYLIST-ES** (HECHOS 2026-11-27; `docs/API_CONTRACT_BUYLIST_ES.md`): el vendedor marca por carta Inglés/Español (y «De liga»); español = mercado −15 % y luego el % de la curva (1,000→850→425), desglosado en mesa y correos. Detalle: DECISIONES. **§BUYLIST-PERSONA** (HECHOS 2026-11-30; `API_CONTRACT_BUYLIST_PERSONA.md`): el dueño marca «en persona»: sin guía ni descuento.
+- **§BUYLIST-ES** (HECHOS 2026-11-27; `docs/API_CONTRACT_BUYLIST_ES.md`): el vendedor marca por carta Inglés/Español (y «De liga»); español = mercado −15 % y luego el % de la curva (1,000→850→425). Detalle: DECISIONES. **§BUYLIST-PERSONA** (HECHOS 2026-11-30; `API_CONTRACT_BUYLIST_PERSONA.md`): el dueño marca «en persona»: sin guía ni descuento.
 - **Bounties**: nunca pagan arriba del mercado (`min(bounty, mercado)`); se pueden eliminar.
 - Topes AML/mensuales por vendedor según dial; KYC lo verifica **solo el dueño**.
 
@@ -66,12 +66,12 @@ cuando el cliente lo pide); también **compramos cartas** (buylist). Texto largo
 - Avisos y topes sobre lo que cuesta dinero (p. ej. MX$2,500 en guías por persona en 24 h). Todo AUTO; lo manual es excepción con costo.
 - Aviso de privacidad y términos mínimos; en vivo sin datos fiscales (se regulariza). PII (INE, CLABE, RFC) cifrada y enmascarada; INE con retención acotada.
 
-**Specs en `docs/specs/` (HECHOS 2026-11-06/10):** **P-PROMOS** import TCGCSV todo-o-nada, sin precio ⇒ PRICE_PENDING. **§PSA-ACABADO** estimado «si se gradea» por acabado; sin separación ⇒ «sin estimado». **§PROMOS-MASTERSET** promos bajo cada Master Set, sin sumar. **§AUTO** sync diario con reintento, duda ⇒ cuarentena; manual solo KYC, SPEI, empaque.
-**§REPORTES-CEO (HECHOS 2026-11-22/23; `API_CONTRACT_REPORTES.md`; gates qa + seg.; solo `super_admin` ve dinero):** «junta de dirección» por áreas, cada cifra en UNA pantalla; R5 **pendiente:** spread de envíos (default: fuera del ingreso).
+**Specs en `docs/specs/` (HECHOS 2026-11-06/10):** P-PROMOS, §PSA-ACABADO, §PROMOS-MASTERSET y §AUTO (sync diario con reintento, duda ⇒ cuarentena; manual solo KYC, SPEI, empaque).
+**§REPORTES-CEO (HECHOS 2026-11-22/23; `API_CONTRACT_REPORTES.md`; gates qa + seg.; solo `super_admin` ve dinero):** «junta de dirección» por áreas, cada cifra en UNA pantalla; R5 **pendiente:** spread de envíos.
 **§D9 · comisión DENTRO del precio (HECHOS 2026-11-09; `docs/specs/D9_COMISION.md`):** el precio exhibido ya incluye la comisión (≈4.4 %), sin decir «comisión»; Stripe es solo gasto; precio final del dueño no se toca.
-**§WSH (HECHOS 2026-11-08):** lista de deseos siempre activa. **§PROV (HECHOS 2026-11-12; `docs/DECISIONES.md`; `API_CONTRACT_PROVEEDORES.md`; gates qa + seg.):** mayoreo con tiendas aliadas (mín. 1 case); rol `supplier` aislado; **tope duro 100 % del mercado**; automatismos APAGADOS al arrancar. **§MARKETPLACE-PROV (HECHOS 2026-11-22; `API_CONTRACT_MARKETPLACE.md`):** por invitación, ≥15 proveedores, margen neto ≥3 %.
+**§WSH (HECHOS 2026-11-08):** lista de deseos siempre activa. **§PROV (HECHOS 2026-11-12; `API_CONTRACT_PROVEEDORES.md`; gates qa + seg.):** mayoreo con tiendas aliadas (mín. 1 case); rol `supplier` aislado; **tope duro 100 % del mercado**; automatismos APAGADOS al arrancar. **§MARKETPLACE-PROV (HECHOS 2026-11-22; `API_CONTRACT_MARKETPLACE.md`):** por invitación, ≥15 proveedores, margen neto ≥3 %.
 
-**§PISO-COSTO (HECHOS 2026-11-28; `API_CONTRACT_PISO_COSTO.md` + anexo `_CRITERIOS`, PC-1..38, `GET /count`, interruptor en Configuración; gates qa + seg.):** SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo (A); el dueño puede liberarlo con un precio MÍNIMO hasta que el mercado se recupere (B). Nace en `shadow`; `on` tras medir.
+**§PISO-COSTO (HECHOS 2026-11-28; `API_CONTRACT_PISO_COSTO.md` + `_CRITERIOS`, PC-1..38; gates qa + seg.):** SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo (A); el dueño puede liberarlo con un precio MÍNIMO (B). Nace en `shadow`; `on` tras medir.
 ## 4. Fuera de alcance hoy
 Envío internacional · japonés (después) · fotos propias de cartas · pentest externo (riesgo aceptado por el dueño) · Meta Ads / bots en redes · disputas dentro de la tienda.
 
@@ -97,7 +97,7 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 14. **§BUSCADOR** (HECHOS 2026-12-07; `API_CONTRACT_BUSCADOR.md`, BUS-1..31; gates qa + seg.): error de dedo ⇒ «¿Quisiste decir [nombre]?» con resultados; sin stock ⇒ sin precio ni «disponible» + «Avísame»; Demanda no lista lo ya a la venta.
 15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`, 6 entregas; gates qa + seg.): todo se paga con precios del panel: Entrada general + torneos opcionales; QR al correo de quien paga; sin «Estado»; cancelar solo antes de empezar (reembolso total automático).
 16. **§NOMBRE-APELLIDO** (HECHOS 2026-12-09; `API_CONTRACT_NOMBRE_APELLIDO.md`, NA-1..12; gates qa + seg.): nombre y apellidos reales en casillas separadas; incompleto o username ⇒ se pide al entrar.
-17. **§CS-RECUPERA** (HECHOS 2026-12-09; `API_CONTRACT_CARDSHOW_RECUPERA.md`, CSR-1..22; gates qa + seg.): «Avísame del próximo» pide tipo (Asistente / Vendedor / Patrocinador) en todas las etapas y se guarda en Contactos con su tipo; mapa embebido desde la dirección del lugar; lockup «TCG HUNT × Jakomi» y hero oscuro, con interruptor de Jakomi (default ON); privacidad 0.8 por el celular y negocio.
+17. **§CS-RECUPERA** (HECHOS 2026-12-09; `API_CONTRACT_CARDSHOW_RECUPERA.md`, CSR-1..22; gates qa + seg.): opción A: un formulario «Soy: Asistente · Vendedor · Patrocinador» en todas las etapas, guardado en Contactos con su tipo y confirmación genérica; mapa del lugar; «TCG HUNT × Jakomi» con interruptor (ON); privacidad 0.8.
 
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.

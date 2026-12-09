@@ -4,10 +4,11 @@ asistentes a eventos con cobro; avisos a todos con baja de un clic; privacidad. 
 
 ## 1. «Avísame del próximo» con tipo (CSR-1..9)
 - **CSR-1** El bloque se pinta en TODAS las etapas (`before`, `on_sale`, `live`, `after`), incluido `before` sin evento.
-- **CSR-2** Primero se elige el tipo (radio, sin valor por defecto): `attendee` Asistente · `vendor` Vendedor (quiero mesa) ·
-  `sponsor` Patrocinador.
+- **CSR-2** (opción A del dueño, HECHOS 2026-12-09; maqueta `docs/mockups/cs-recupera-a-390.png`) UN solo formulario con
+  selector «Soy:» (sin valor por defecto): `attendee` Asistente · `vendor` Vendedor (quiero mesa) · `sponsor` Patrocinador;
+  los campos cambian según el selector.
 - **CSR-3** Campos por tipo (todos obligatorios salvo marcados):
-  - `attendee`: `email`. (Nombre NO se pide: mínima fricción; decisión del arquitecto, reversible.)
+  - `attendee`: solo `email` (sin nombre; decidido por el dueño).
   - `vendor`: `firstName`, `lastName`, `phone` (celular MX 10 dígitos), `email`, `brand` (nombre del negocio),
     `vendorGame?` (`pokemon|riftbound|lorcana|shardbugs|magic|other`, opcional).
   - `sponsor`: `firstName`, `lastName`, `phone`, `email`, `brand`.
@@ -30,6 +31,9 @@ asistentes a eventos con cobro; avisos a todos con baja de un clic; privacidad. 
   («Nuevo VENDEDOR en Avísame…»), cuerpo con nombre, celular, correo, negocio, juego. Solo buzones de TCG HUNT (nunca Jakomi
   en To/CC/BCC; ver `card-show.constants.ts`). Asistente: sin correo individual (entra al resumen existente). Reintento: el
   envío usa la cola de correo con reintento automático existente; idempotente por (contacto, tipo).
+  **Confirmación al solicitante** (vendor/sponsor): correo genérico «Recibimos tus datos, te contactamos», sin precios, sin
+  prometer mesa, sin datos ni mención de Jakomi; una vez por (contacto, tipo); **no se envía si el contacto tiene baja**
+  (`noticesUnsubscribedAt`) y lleva enlace de baja de un clic. Mismo reintento automático. Asistente: sin confirmación.
 - **AUTO:** (a) dispara el envío de formulario (evento); los avisos de evento siguen en su job actual; (b) reintento de
   correo por la cola existente; (c) datos dudosos (celular inválido, correo con rebote) ⇒ se guarda sin marcar y el rebote
   duro da baja automática; (d) tipos y juegos salen de enums, un set nuevo no exige trabajo manual (`other` cubre el resto).
@@ -72,6 +76,4 @@ asistentes a eventos con cobro; avisos a todos con baja de un clic; privacidad. 
   para `vendor`/`sponsor` (casilla; no se guarda edad).
 
 ## Preguntas abiertas
-Ninguna bloquea. Para el dueño (opcional): ¿pedir nombre al Asistente? (recomendado: no, por fricción). ¿Quiere que un
-vendedor reciba además un correo de confirmación? (recomendado: sí, genérico «recibimos tu solicitud», sin prometer mesa; no
-incluido salvo que diga que sí).
+Ninguna.
