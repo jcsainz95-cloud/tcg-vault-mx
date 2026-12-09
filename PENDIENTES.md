@@ -8,6 +8,13 @@
 > sus cuerpos **verbatim**; la de abajo manda sobre ellas.
 
 
+## 2026-12-09 — Google Merchant suspendido por «Información engañosa»
+
+| ID | Qué | Medido | Dueño | Comprobación |
+|---|---|---|---|---|
+| GMC-IDENTIDAD | Publicar quién vende (decisión A, HECHOS 2026-12-09): nombre/razón social, RFC y domicilio en aviso de privacidad (`frontend/src/content/legal/privacidad.es.ts` `pendingOwnerData`), «Quiénes somos» y Términos. Luego el dueño pide UNA revisión en Merchant. Bloqueado: esperando los datos del dueño. | 2026-12-09 | dueño (datos) → arquitecto → frontend | `curl -s https://tcghunt.mx/es/nosotros` sin domicilio; Merchant «Requiere atención» 100 % |
+| GMC-ENVIO | Merchant Center dice envío MX$100; sitio y lista MX$180 gratis desde MX$4,000. Lo corrige el dueño en Merchant. | 2026-12-09 | dueño | `grep -c "<g:price>180.00" feed` = 1309 |
+
 ## 2026-11-29 — Abiertos tras publicar §BUYLIST-ES F1-F4 (#166) y §BUYLIST-ES-VISIBLE (#167)
 
 | ID | Qué | Medido | Dueño | Comprobación |
