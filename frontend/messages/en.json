@@ -1663,6 +1663,14 @@
         "clear": "Remove number",
         "invalid": "Use 52 followed by 10 digits, for example 525512345678."
       },
+      "jk": {
+        "title": "TCG HUNT × Jakomi brand",
+        "lede": "When on, the public Card Show page shows Jakomi’s logo and name. When off: only “TCG HUNT”, with no mention of Jakomi. The change is immediate, no deploy needed.",
+        "label": "Show “× Jakomi” on the public page",
+        "on": "On",
+        "off": "Off",
+        "saved": "✓ Saved"
+      },
       "ev": {
         "back": "← All events",
         "summary": "Summary",
@@ -1944,6 +1952,9 @@
         "fSearchPh": "Name, brand or email",
         "colContact": "Contact",
         "colType": "Type",
+        "colKind": "Signed up as",
+        "fKind": "Sign-up type",
+        "kind": { "attendee": "Attendee", "vendor": "Vendor", "sponsor": "Sponsor", "none": "No type" },
         "colEmail": "Email",
         "colPhone": "Mobile",
         "colEvents": "Events",

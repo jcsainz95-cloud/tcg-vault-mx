@@ -98,9 +98,9 @@ export const PROVISIONAL_FISCAL_TEXT =
   'cualquier solicitud sobre tus datos personales al correo de abajo.';
 
 export const privacyNoticeEs: LegalDocument = {
-  version: '0.7-provisional-2026-12-08',
+  version: '0.8-provisional-2026-12-09',
   pendingOwnerData: ['razonSocial', 'rfc', 'domicilio'],
-  updatedAt: '8 de diciembre de 2026',
+  updatedAt: '9 de diciembre de 2026',
   measurementDisclosure: MEASUREMENT_DISCLOSURE,
   title: 'Aviso de privacidad integral — TCG HUNT',
   sections: [
@@ -133,6 +133,7 @@ export const privacyNoticeEs: LegalDocument = {
             '**Si nos vendes cartas:** tu **CLABE** interbancaria y tu **nombre legal** (para pagarte a tu nombre) y, cuando el monto lo requiere, **imagen de tu INE por ambos lados**.',
             '**Si pides que te avisemos cuando un producto vuelva:** tu correo.',
             '**Si te registras para el Card Show o te preinscribes a un torneo:** tu correo y tu tipo de interés (asistir, vender o patrocinar); y, para la preinscripción al torneo, el nombre del jugador, el Player ID y, si el jugador es menor de edad, el consentimiento de su padre, madre o tutor.',
+            '**Si te registras como vendedor o patrocinador del Card Show:** nombre, apellidos, celular, correo y nombre de tu negocio (y, si lo eliges, el juego que vendes), para contactarte sobre mesas o patrocinio del Card Show.',
             '**De forma automática:** dirección IP en algunas acciones registradas por seguridad; información que tu navegador guarda para mantener tu sesión y tu carrito; y, **solo si lo aceptas**, datos de cómo usas la tienda para medir visitas y publicidad (ver punto 8).',
           ],
         },
@@ -160,6 +161,7 @@ export const privacyNoticeEs: LegalDocument = {
             'g) Emitir tus facturas (CFDI) cuando las pidas, y cumplir obligaciones fiscales y legales.',
             'h) Avisarte por correo y en tu cuenta de cambios en tus pedidos, solicitudes y tu verificación de identidad.',
             'i) Mantener la seguridad de la tienda (registro de acciones, límite de intentos de acceso).',
+            'j) Si te registras como vendedor o patrocinador del Card Show: contactarte sobre mesas o patrocinio del Card Show con el nombre, celular, correo y negocio que nos diste. Es la finalidad **primaria** de esa solicitud; los avisos de próximos eventos siguen siendo una finalidad secundaria, con baja de un clic.',
           ],
         },
         // §WSH.5 · criterio 824: párrafo propio, literal de PROJECT.md (`privacy-wishlist.ts`).

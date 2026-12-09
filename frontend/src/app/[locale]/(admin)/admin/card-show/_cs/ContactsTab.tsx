@@ -15,7 +15,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { asApiError } from '@/lib/api-client';
 import {
   addCsNote, createCsContact, exportCsContactsCsv, getCsContact, listCsContacts, listCsEvents, unsubscribeCsContact,
-  type CsContactDetail, type CsContactEventHistory, type CsContactFilters, type CsContactListItem, type CsContactType, type CsCsvPurpose, type CsFollowUp,
+  type CsContactDetail, type CsContactEventHistory, type CsContactFilters, type CsContactListItem, type CsContactType, type CsNotifyKindFilter, type CsCsvPurpose, type CsFollowUp,
 } from '@/lib/api/card-show-events';
 import type { CsLegacyEntry } from '@/lib/api/card-show-events';
 import { formatMoneyCents } from '@/lib/format';
@@ -45,6 +45,7 @@ function useFollowUpText() {
 export function ContactsTab({ presetFollowUp = false, presetEventId = '' }: { presetFollowUp?: boolean; presetEventId?: string }) {
   const t = useTranslations('admin.csx.ct');
   const [type, setType] = useState<CsContactType | ''>('');
+  const [kind, setKind] = useState<CsNotifyKindFilter | ''>('');
   const [eventId, setEventId] = useState(presetEventId);
   const [inAll, setInAll] = useState(false);
   const [notices, setNotices] = useState<'' | 'yes' | 'no'>('');
@@ -55,21 +56,21 @@ export function ContactsTab({ presetFollowUp = false, presetEventId = '' }: { pr
   const [sel, setSel] = useState<string | null>(null);
   const [csvOpen, setCsvOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  useEffect(() => setPage(1), [type, eventId, inAll, notices, followUp, q]);
+  useEffect(() => setPage(1), [type, kind, eventId, inAll, notices, followUp, q]);
 
   const events = useQuery({ queryKey: ['cs-events'], queryFn: listCsEvents, retry: false });
   // El contrato exige `eventId` con `followUp`: sin evento elegido se usa el más reciente que no sea el legado.
   const fallbackEventId = (events.data ?? []).find((ev) => !ev.isLegacy)?.id ?? '';
   const effEventId = eventId || (followUp ? fallbackEventId : '');
   const filters: CsContactFilters = {
-    type: type || undefined, eventId: effEventId || undefined, inAll: inAll || undefined, notices: notices || undefined, followUp: followUp && effEventId ? 'due' : undefined, q: q || undefined,
+    type: type || undefined, kind: kind || undefined, eventId: effEventId || undefined, inAll: inAll || undefined, notices: notices || undefined, followUp: followUp && effEventId ? 'due' : undefined, q: q || undefined,
   };
   const list = useQuery({ queryKey: ['cs-contacts', filters, page], queryFn: () => listCsContacts({ ...filters, page }), placeholderData: keepPreviousData, retry: false });
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const filtered = !!(type || eventId || inAll || notices || followUp || q);
-  const clear = () => { setType(''); setEventId(''); setInAll(false); setNotices(''); setFollowUp(false); setQInput(''); };
+  const filtered = !!(type || kind || eventId || inAll || notices || followUp || q);
+  const clear = () => { setType(''); setKind(''); setEventId(''); setInAll(false); setNotices(''); setFollowUp(false); setQInput(''); };
   const fuText = useFollowUpText();
 
   return (
@@ -91,6 +92,10 @@ export function ContactsTab({ presetFollowUp = false, presetEventId = '' }: { pr
             <div className="min-w-[10rem]">
               <Select label={t('fType')} value={type} onChange={(e) => setType(e.target.value as CsContactType | '')}
                 options={[{ value: '', label: t('fAll') }, ...(['attendee', 'merchant', 'sponsor'] as const).map((k) => ({ value: k, label: t(`typePlural.${k}`) }))]} />
+            </div>
+            <div className="min-w-[10rem]">
+              <Select label={t('fKind')} value={kind} onChange={(e) => setKind(e.target.value as CsNotifyKindFilter | '')}
+                options={[{ value: '', label: t('fAll') }, ...(['attendee', 'vendor', 'sponsor', 'none'] as const).map((k) => ({ value: k, label: t(`kind.${k}`) }))]} />
             </div>
             <div className="min-w-[11rem]">
               <Select label={t('fEvent')} value={effEventId} onChange={(e) => setEventId(e.target.value)}
@@ -118,7 +123,7 @@ export function ContactsTab({ presetFollowUp = false, presetEventId = '' }: { pr
                 <p className="font-mono text-xs text-muted" data-testid="cs-contacts-count">{t('count', { n: total })}</p>
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-sm" data-testid="cs-contacts-table">
-                    <thead><tr className="border-b border-border"><Th>{t('colContact')}</Th><Th>{t('colType')}</Th><Th>{t('colEmail')}</Th><Th>{t('colPhone')}</Th><Th>{t('colEvents')}</Th><Th>{t('colNotices')}</Th><Th>{t('colRegistered')}</Th></tr></thead>
+                    <thead><tr className="border-b border-border"><Th>{t('colContact')}</Th><Th>{t('colType')}</Th><Th>{t('colKind')}</Th><Th>{t('colEmail')}</Th><Th>{t('colPhone')}</Th><Th>{t('colEvents')}</Th><Th>{t('colNotices')}</Th><Th>{t('colRegistered')}</Th></tr></thead>
                     <tbody>
                       {items.map((c) => <Row key={c.id} c={c} active={sel === c.id} onSelect={() => setSel(c.id)} fu={isBiz(c.types) ? fuText(c.followUp) : null} />)}
                     </tbody>
@@ -162,6 +167,7 @@ function Row({ c, active, onSelect, fu }: { c: CsContactListItem; active: boolea
         {fu && <span className="block text-xs text-muted">{fu}</span>}
       </Td>
       <Td><span className="font-mono text-[11px] uppercase tracking-[0.06em]">{c.types.map((k) => t(`type.${k}`)).join(' · ')}</span></Td>
+      <Td><span className="font-mono text-[11px] uppercase tracking-[0.06em]" data-testid={`cs-kind-${c.id}`}>{t(`kind.${c.kind ?? 'none'}`)}</span></Td>
       <Td className="tabular">{c.email ?? na('email')}</Td>
       <Td className="tabular">{c.phone ?? na('phone')}</Td>
       <Td>{c.events.map((e) => e.shortName).join(' · ') || '—'}</Td>

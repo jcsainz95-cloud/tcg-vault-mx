@@ -90,12 +90,16 @@ NO MEDIDO: Railway (versión, rol, borde/IP real para `X-Forwarded-For`), `PRIVA
 - Pruebas: unit 660 suites / 11462 tests verdes; e2e nombre-apellido, auth*, cta*, admin* verdes (14 suites; cta-cuenta-correo corregida a regla «solo suelto»). Rojo medido: unit google-signup 1/7, e2e nombre-apellido 2/31 al revertir src.
 - NO MEDIDO: producción, e2e completa de una corrida.
 
-## Frontend (frontend) — 2026-12-09 · §NOMBRE-APELLIDO tras RE-GATE 2 (B-2r, I-4, M-11, M-12) · pendiente re-gate qa + seguridad-lead
-- B-2r: `cuenta-correo.spec.ts` registra con `firstName/lastName` válidos. I-4: mismo par en `wishlist.spec.ts` (register) y `utils/temp-actors.ts` (alta M6 de cliente, con `phone`; el alta de equipo conserva `name` y suma `phone`, que el servidor exige a todos).
-- M-11 (`M6View.tsx`): un error de nombre del servidor (VALIDATION_ERROR/NAME_REQUIRED con field firstName|lastName) ya no dispara el banner genérico; casillas en tercera persona (`audience="admin"`, tabla `errorsAdmin` es/en en `lib/person-name/messages.*.json`); `reset()` del hook limpia valores, `touched` y error de servidor al reabrir.
-- M-12 (`validate.ts`): `NAME_TOTAL_MAX=120`; «nombre apellidos» > 120 ⇒ `too_long_total` en Apellidos (mensaje es/en); 2 tests nuevos.
-- Real (backend 3121 de este worktree compilado a `backend/.fe-dist` (borrado), front 3122 build real, BD `tcg_nombres_test`, Redis db 13, buzón = log del backend): `cuenta-correo.spec.ts` 7/7; `wishlist.spec.ts`+`account.spec.ts` 22/22. Backend con sus cambios sin commitear de ese momento; si cambia `use_first_last`/`pair_required`, re-medir.
-- Mock: Playwright completo 468 pasan/44 omitidas/0 fallos; vitest 7193 pasan/13 omitidas (antes de añadir los 2 tests M-12); tsc 0; lint 0 errores; build OK. NO MEDIDO: vitest completo tras los 2 tests M-12 (solo el archivo validate).
+## Frontend (frontend) — 2026-12-09 · §CS-RECUPERA (CSR-1..22) cliente · pendiente gate qa + seguridad-lead
+- Pública `/card-show`: «Avísame» en las 4 etapas (ignora `notifyOpen`), selector «Soy» sin valor por defecto (asistente solo correo; vendedor/patrocinador nombre, apellidos, celular, negocio, «Tengo 18 años o más»; vendedor juego opcional; sin Estado) → `NotifyForm.tsx`, `postNotify` con `kind` y campos.
+- Marca: `brand.jakomi` (default true si falta) gobierna topbar (lockup una sola vez), logo `jakomi-logo.webp` en «En colaboración con» (solo on_sale/live), footer y metadatos OG (`generateMetadata` en `card-show/layout.tsx`). Logos de patrocinio solo con `logoUrl`.
+- Mapa: iframe `google.com/maps?q=<dirección, lugar>&output=embed` + «Abrir en Google Maps» antes del iframe + `MapFocusRing`; sin dirección no se pinta; en la vista previa del panel solo el enlace.
+- CSP: `frame-src https://www.google.com` YA existe en `frontend/src/security/csp.ts:132`, pero es global (no por ruta). Acotarlo a `/card-show` exigiría pasar la ruta a `buildCsp` (no hecho; decide arquitecto/seguridad).
+- Panel: Contactos con filtro `kind=attendee|vendor|sponsor|none` y columna «Se registró como» (Sin tipo); Eventos→ajustes: interruptor `cardShowJakomiCollab` vía `PUT /admin/card-show/settings`.
+- Privacidad `0.8-provisional-2026-12-09` (`privacidad.es.ts`: §2 y §3 j)); tests legales actualizados. Los componentes viejos no se borraron (el anexo no lo pide).
+- Medido: tsc 0 errores; vitest card-show+admin card-show+api+legal 256+ pasan (ver commit); lint 0 errores (1 aviso jsx-a11y igual al de TorneoForm). Capturas: `docs/mockups/cs-recupera-real-{before,on_sale}-{390,1280}.png` (mapa en blanco: sin red en el sandbox).
+- NO MEDIDO: censo e2e (no hay spec de «Avísame»), vitest completo, build, contraste de los nuevos controles con herramienta.
+
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

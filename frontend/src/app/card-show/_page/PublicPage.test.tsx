@@ -140,3 +140,43 @@ describe('Card Show · JSON-LD de evento (CSE-2.12)', () => {
     expect(ld.offers).toMatchObject({ price: '150.00', priceCurrency: 'MXN' });
   });
 });
+
+describe('§CS-RECUPERA · marca, mapa y «Avísame» en todas las etapas', () => {
+  const stages = [['before', RAW_BEFORE], ['on_sale', RAW_ON_SALE_OPEN], ['live', RAW_LIVE], ['after', RAW_AFTER]] as const;
+  it.each(stages)('CSR-1: «Avísame» con selector «Soy» en %s', (_n, raw) => {
+    render(<PublicPage page={page(raw)} now={NOW} />);
+    expect(screen.getByRole('radio', { name: 'Vendedor' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Patrocinador' })).toBeInTheDocument();
+  });
+  it.each(stages)('CSR-14: lockup «× Jakomi» una sola vez (topbar) en %s con brand.jakomi', (_n, raw) => {
+    const { container } = render(<PublicPage page={page(raw)} now={NOW} />);
+    expect(container.querySelectorAll('header img[src$="jakomi-mascota.webp"]')).toHaveLength(1);
+    expect(container.querySelectorAll('header span')).not.toHaveLength(0);
+  });
+  it.each(stages)('CSR-15: brand.jakomi=false ⇒ ninguna mención ni logo de Jakomi en %s', (_n, raw) => {
+    const { container } = render(<PublicPage page={page({ ...raw, brand: { jakomi: false }, event: raw.event && { ...raw.event, partners: [{ name: 'Otra Marca', logoUrl: '/api/v1/card-show/images/logo-otra' }] } })} now={NOW} />);
+    expect(html(container)).not.toMatch(/jakomi/i);
+    expect(screen.getAllByText(/TCG\s?HUNT/).length).toBeGreaterThan(0);
+  });
+  it('CSR-10/11/12: mapa embebido sin key, enlace «Abrir en Google Maps» y salida antes del iframe', () => {
+    const { container } = render(<PublicPage page={page(RAW_ON_SALE_OPEN)} now={NOW} />);
+    const f = container.querySelector('iframe.cs-map-frame') as HTMLIFrameElement;
+    expect(f.getAttribute('src')).toBe('https://www.google.com/maps?q=' + encodeURIComponent('Av. Morelos 67, Juárez, CDMX, Expo Reforma') + '&output=embed');
+    expect(f).toHaveAttribute('loading', 'lazy');
+    expect(f).toHaveAttribute('referrerpolicy', 'no-referrer');
+    expect(f.title).toMatch(/Mapa de Google/);
+    const a = screen.getByRole('link', { name: /Abrir en Google Maps/ });
+    expect(a.getAttribute('href')).toMatch(/^https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=/);
+    expect(a.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('CSR-10: sin dirección no se pinta mapa ni enlace', () => {
+    const raw = { ...RAW_ON_SALE_OPEN, event: { ...RAW_EVENT, venue: { name: 'Expo Reforma', area: null, address: null } } };
+    const { container } = render(<PublicPage page={page(raw)} now={NOW} />);
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Google Maps/ })).toBeNull();
+  });
+  it('CSR-16: en before/after no hay sección de patrocinadores', () => {
+    render(<PublicPage page={page(RAW_BEFORE)} now={NOW} />);
+    expect(screen.queryByLabelText('En colaboración con')).toBeNull();
+  });
+});

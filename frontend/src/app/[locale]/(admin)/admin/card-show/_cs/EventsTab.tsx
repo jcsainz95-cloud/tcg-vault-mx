@@ -90,6 +90,7 @@ export function EventsTab({ onOpen }: { onOpen: (id: string) => void }) {
       </QueryState>
       <p className="text-sm text-muted">{t('note')}</p>
       <WhatsAppSetting />
+      <JakomiSetting />
     </div>
   );
 }
@@ -120,6 +121,40 @@ export function WhatsAppSetting() {
         {value !== '' && <Button type="button" variant="secondary" size="sm" onClick={() => { setSaved(false); save.mutate(null); }}>{t('clear')}</Button>}
         <span role="status" className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{saved ? t('saved') : ''}</span>
       </form>
+    </section>
+  );
+}
+
+/** CSR-15: interruptor `cardShowJakomiCollab` (default encendido). Apagado ⇒ la página pública solo dice «TCG HUNT». */
+export function JakomiSetting() {
+  const t = useTranslations('admin.csx.jk');
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['cs-settings'], queryFn: getCsSettings, retry: false });
+  const [saved, setSaved] = useState(false);
+  const on = q.data?.cardShowJakomiCollab !== false;
+  const save = useMutation({
+    mutationFn: (v: boolean) => putCsSettings({ cardShowJakomiCollab: v }),
+    onSuccess: (r, v) => { setSaved(true); qc.setQueryData(['cs-settings'], { ...(q.data ?? { whatsapp: null }), ...r, cardShowJakomiCollab: r.cardShowJakomiCollab ?? v }); },
+  });
+  return (
+    <section className="flex flex-col gap-2 border-t border-border pt-6" aria-labelledby="cs-jk">
+      <Eyebrow><span id="cs-jk">{t('title')}</span></Eyebrow>
+      <p className="max-w-[60ch] text-sm text-muted">{t('lede')}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={t('label')}
+          disabled={q.isLoading || save.isPending}
+          onClick={() => { setSaved(false); save.mutate(!on); }}
+          className={`min-h-[44px] min-w-[120px] border px-4 font-mono text-[11px] uppercase tracking-[0.06em] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${on ? 'border-text bg-text text-primary-fg' : 'border-border-strong text-text'}`}
+        >
+          {on ? t('on') : t('off')}
+        </button>
+        <span className="text-sm">{t('label')}</span>
+        <span role="status" className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{saved ? t('saved') : ''}</span>
+      </div>
     </section>
   );
 }

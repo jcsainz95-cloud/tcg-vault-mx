@@ -1663,6 +1663,14 @@
         "clear": "Quitar número",
         "invalid": "Usa el formato 52 y 10 dígitos, por ejemplo 525512345678."
       },
+      "jk": {
+        "title": "Marca TCG HUNT × Jakomi",
+        "lede": "Con el interruptor encendido, la página pública del Card Show muestra el logo y el nombre de Jakomi. Apagado: solo «TCG HUNT», sin ninguna mención de Jakomi. El cambio es inmediato, sin despliegue.",
+        "label": "Mostrar «× Jakomi» en la página pública",
+        "on": "Encendido",
+        "off": "Apagado",
+        "saved": "✓ Guardado"
+      },
       "ev": {
         "back": "← Todos los eventos",
         "summary": "Resumen",
@@ -1944,6 +1952,9 @@
         "fSearchPh": "Nombre, marca o correo",
         "colContact": "Contacto",
         "colType": "Tipo",
+        "colKind": "Se registró como",
+        "fKind": "Tipo de registro",
+        "kind": { "attendee": "Asistente", "vendor": "Vendedor", "sponsor": "Patrocinador", "none": "Sin tipo" },
         "colEmail": "Correo",
         "colPhone": "Celular",
         "colEvents": "Eventos",

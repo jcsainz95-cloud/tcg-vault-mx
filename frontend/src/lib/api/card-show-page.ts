@@ -82,6 +82,8 @@ export interface CsPublicPage {
   sections: CsPubSection[];
   notifyOpen: boolean;
   recap: CsPubRecap | null;
+  /** CSR-15: `jakomi=false` ⇒ el lockup se reduce a «TCG HUNT» y no hay mención ni logo de Jakomi. Ausente ⇒ `true` (default del contrato). */
+  brand: { jakomi: boolean };
 }
 
 export const CS_DEFAULT_EMAIL = 'contacto@tcghunt.mx';
@@ -95,6 +97,7 @@ export const CS_EMPTY_PAGE: CsPublicPage = {
   sections: [],
   notifyOpen: false,
   recap: null,
+  brand: { jakomi: true },
 };
 
 /* ───────── lectura defensiva ───────── */
@@ -222,6 +225,7 @@ export function parseCardShowPage(raw: unknown): CsPublicPage {
     sections: parseSections(raw.sections),
     notifyOpen: raw.notifyOpen === true,
     recap: parseRecap(raw.recap),
+    brand: { jakomi: !(isRec(raw.brand) && raw.brand.jakomi === false) },
   };
 }
 
@@ -275,7 +279,24 @@ async function postJson(path: string, body: unknown): Promise<Response> {
   });
 }
 
-export interface NotifyBody { email: string; consent: true; formToken: string; website?: string }
+export type NotifyKind = 'attendee' | 'vendor' | 'sponsor';
+export const VENDOR_GAMES = ['pokemon', 'riftbound', 'lorcana', 'shardbugs', 'magic', 'other'] as const;
+export type VendorGame = (typeof VENDOR_GAMES)[number];
+/** CSR-3/4: `attendee` solo correo; `vendor`/`sponsor` añaden nombre, apellidos, celular y negocio (`vendorGame` opcional, solo vendor). Sin «Estado». */
+export interface NotifyBody {
+  email: string;
+  consent: true;
+  formToken: string;
+  website?: string;
+  kind?: NotifyKind;
+  firstName?: string;
+  lastName?: string;
+  phone?: string;
+  brand?: string;
+  vendorGame?: VendorGame;
+  /** CSR-22: casilla «Tengo 18 años o más» (solo vendor/sponsor; no se guarda la edad). */
+  adult?: true;
+}
 
 /** `POST /card-show/notify` ⇒ siempre `202` (no revela si el correo ya existía). Cualquier 2xx es éxito neutro. */
 export async function postNotify(body: NotifyBody): Promise<void> {

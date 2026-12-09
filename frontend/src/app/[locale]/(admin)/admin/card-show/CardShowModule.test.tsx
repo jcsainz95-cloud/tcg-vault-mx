@@ -346,10 +346,33 @@ describe('contactos (CSE-1.19)', () => {
     expect(within(table).getByTestId('cs-contact-c-rod')).toHaveTextContent('no se pidió');
     expect(within(table).getByTestId('cs-contact-c-rod')).toHaveTextContent('apellido: no se pidió');
     expect(within(table).getByTestId('cs-contact-c-slabs')).toHaveTextContent(/Contactado · última nota/);
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Contacto', 'Tipo', 'Correo', 'Celular', 'Eventos', 'Avisos', 'Registro']);
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Contacto', 'Tipo', 'Se registró como', 'Correo', 'Celular', 'Eventos', 'Avisos', 'Registro']);
+    expect(within(table).getByTestId('cs-kind-c-ana')).toHaveTextContent('Sin tipo');
     expect(within(table).getByTestId('cs-registered-c-ana')).toHaveTextContent('6 dic 2026');
     expect(within(table).getByTestId('cs-registered-c-rod')).toHaveTextContent('—');
     expect(screen.queryByLabelText('Estado')).toBeNull();
+  });
+
+  it('filtra por tipo de registro en «Avísame» (CSR-8), incluida la opción «Sin tipo»', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    await screen.findByTestId('cs-contacts-table');
+    const sel = screen.getByLabelText('Tipo de registro');
+    expect(within(sel).getAllByRole('option').map((o) => o.textContent)).toEqual(['Todos', 'Asistente', 'Vendedor', 'Patrocinador', 'Sin tipo']);
+    await u.selectOptions(sel, 'none');
+    await waitFor(() => expect(m.listCsContacts).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'none' })));
+    await u.selectOptions(sel, 'vendor');
+    await waitFor(() => expect(m.listCsContacts).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'vendor' })));
+  });
+
+  it('el interruptor de Jakomi guarda cardShowJakomiCollab (CSR-15)', async () => {
+    const u = userEvent.setup();
+    renderWithProviders(<CardShowModule />, 'es');
+    const sw = await screen.findByRole('switch', { name: 'Mostrar «× Jakomi» en la página pública' });
+    await waitFor(() => expect(sw).toBeEnabled());
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    await u.click(sw);
+    await waitFor(() => expect(m.putCsSettings).toHaveBeenCalledWith({ cardShowJakomiCollab: false }));
   });
 
   it('los filtros se combinan en la petición y «Quitar filtros» limpia', async () => {
