@@ -284,7 +284,7 @@ describe('CTA v1.117.3 — B19 (cobertura del candado) y B20 (verify-email, cuen
           const token = lastLink(p.email, 'account-setup');
           return {
             userId: p.id,
-            act: async () => expect((await post('/auth/account-setup', { token, name: 'Ana Pérez', password: PASSWORD })).status).toBe(200),
+            act: async () => expect((await post('/auth/account-setup', { token, firstName: 'Ana', lastName: 'Pérez', password: PASSWORD })).status).toBe(200),
           };
         },
       ],
@@ -467,7 +467,7 @@ describe('CTA v1.117.3 — B19 (cobertura del candado) y B20 (verify-email, cuen
           async () => {
             const p = await emailOnly('b20das');
             const token = lastLink(p.email, 'account-setup');
-            return { id: p.id, token, call: () => post('/auth/account-setup', { token, name: 'Ana Pérez', password: PASSWORD }) };
+            return { id: p.id, token, call: () => post('/auth/account-setup', { token, firstName: 'Ana', lastName: 'Pérez', password: PASSWORD }) };
           },
         ],
       ];
@@ -568,7 +568,7 @@ describe('CTA v1.117.3 — B19 (cobertura del candado) y B20 (verify-email, cuen
             id: p.id,
             access: sp.body.accessToken as string,
             interleave: async () =>
-              expect((await post('/auth/account-setup', { token, name: 'Duena Real', password: RESET_PW })).status).toBe(200),
+              expect((await post('/auth/account-setup', { token, firstName: 'Duena', lastName: 'Real', password: RESET_PW })).status).toBe(200),
           };
         },
         true,

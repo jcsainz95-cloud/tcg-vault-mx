@@ -71,7 +71,7 @@ const REASON_MESSAGE: Record<NameReason, string> = {
 /** Colapsa espacios, recorta y normaliza `’`→`'`. No-string ⇒ `''`. */
 export function normalizeNamePart(raw: unknown): string {
   if (typeof raw !== 'string') return '';
-  return raw.replace(/[‘’ʼ]/g, "'").replace(/\s+/g, ' ').trim();
+  return raw.normalize('NFC').replace(/[‘’ʼ]/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 /** minúsculas, sin acentos, solo letras a-z (quita dígitos y no-letras). */
@@ -101,9 +101,11 @@ function checkPart(value: string): NameReason | null {
   if (value.length < FIRST_LAST_MIN) return 'too_short';
   if (value.length > FIRST_LAST_MAX) return 'too_long';
   if (!NAME_PATTERN.test(value)) return 'bad_chars';
+  // Regla 3: cuenta letras Unicode (`\p{L}`), no solo a-z («李明» es válido). La lista y la regla 5 usan a-z.
+  const unicodeLetters = Array.from(value.replace(/[^\p{L}]/gu, '').toLowerCase());
+  if (unicodeLetters.length < 2) return 'too_short';
+  if (new Set(unicodeLetters).size === 1) return 'repeated';
   const letters = nameLettersOnly(value);
-  if (letters.length < 2) return 'too_short';
-  if (/^(.)\1*$/.test(letters)) return 'repeated';
   if (NAME_REJECT_LIST.has(letters)) return 'not_a_name';
   return null;
 }
@@ -204,4 +206,23 @@ export function assertRecipientFirstLast(firstRaw: unknown, lastRaw: unknown): {
     });
   }
   return { recipientName: r.name };
+}
+
+/**
+ * NA-S3: un `name` suelto (LEGADO) en account-setup/set-password no puede dejar un nombre sin §2. Si la cuenta ya tiene el par
+ * ⇒ 400 `use_first_last`; si no, se exige que 1.ª palabra + resto pasen §2 (una sola palabra ⇒ `use_first_last`).
+ */
+export function assertLegacyNameUsable(
+  name: string,
+  acct: { firstName?: string | null; lastName?: string | null; email?: string | null; username?: string | null },
+): void {
+  const fail = () =>
+    BusinessException.badRequest('VALIDATION_ERROR', 'Use firstName and lastName', { field: 'name', reason: 'use_first_last' });
+  if (acct.firstName || acct.lastName) throw fail();
+  const words = normalizeNamePart(name).split(' ').filter(Boolean);
+  if (words.length < 2) throw fail();
+  const r = checkFirstLastName(words[0], words.slice(1).join(' '), { account: acct });
+  if (!r.ok) {
+    throw BusinessException.badRequest('VALIDATION_ERROR', REASON_MESSAGE[r.reason], { field: 'name', reason: r.reason });
+  }
 }

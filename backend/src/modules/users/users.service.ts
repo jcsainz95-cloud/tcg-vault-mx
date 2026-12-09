@@ -492,6 +492,12 @@ export class UsersService {
       });
     }
     if (dto.recipientFirstName !== undefined || dto.recipientLastName !== undefined) {
+      if (dto.recipientFirstName === undefined || dto.recipientLastName === undefined) {
+        throw BusinessException.badRequest('VALIDATION_ERROR', 'recipientFirstName and recipientLastName must be sent together', {
+          field: dto.recipientFirstName === undefined ? 'recipientFirstName' : 'recipientLastName',
+          reason: 'pair_required',
+        });
+      }
       data.recipientName = assertRecipientFirstLast(dto.recipientFirstName, dto.recipientLastName).recipientName;
     }
     if (dto.line1 !== undefined) data.line1 = dto.line1;

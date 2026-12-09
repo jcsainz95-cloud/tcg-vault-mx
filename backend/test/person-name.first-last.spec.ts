@@ -3,6 +3,7 @@ import {
   assertRecipientFirstLast,
   isNameRequired,
   nameSuggestionFor,
+  assertLegacyNameUsable,
 } from '../src/modules/users/person-name';
 import { NameRequiredGuard } from '../src/common/guards/name-required.guard';
 import { RequireName } from '../src/common/decorators/require-name.decorator';
@@ -137,5 +138,25 @@ describe('NameRequiredGuard (NA-4)', () => {
     expect(guard.canActivate(ctx(Gated, { ...customer, firstName: 'Juan', lastName: 'Sainz' }))).toBe(true);
     expect(guard.canActivate(ctx(Gated, { role: 'super_admin' }))).toBe(true);
     expect(() => guard.canActivate(ctx(Gated, undefined))).toThrow();
+  });
+});
+
+describe('I-1 / NA-S1 / NA-S3', () => {
+  it('I-1: letras Unicode cuentan (\\p{L}): «李明» válido, longitud mínima 2 caracteres y 2 letras, «李李» ⇒ repeated', () => {
+    expect(assertFirstLastName('李明', '王芳').firstName).toBe('李明');
+    expect(reasonOf(() => assertFirstLastName('李', '王芳'))).toMatchObject({ field: 'firstName', reason: 'too_short' });
+    expect(reasonOf(() => assertFirstLastName('李李', '王芳'))).toMatchObject({ reason: 'repeated' });
+  });
+  it('NA-S1: «José» en NFD se guarda en NFC', () => {
+    const r = assertFirstLastName('Jose\u0301', 'Pe\u0301rez');
+    expect(r.firstName).toBe('José'.normalize('NFC'));
+    expect(r.firstName.length).toBe(4);
+    expect(r.lastName).toBe('Pérez'.normalize('NFC'));
+  });
+  it('NA-S3: name suelto con cuenta que ya tiene el par ⇒ use_first_last; sin par ⇒ aplica §2', () => {
+    expect(reasonOf(() => assertLegacyNameUsable('Ana López', { firstName: 'Ana', lastName: 'López' }))).toMatchObject({ reason: 'use_first_last' });
+    expect(reasonOf(() => assertLegacyNameUsable('Ana', {}))).toMatchObject({ reason: 'use_first_last' });
+    expect(reasonOf(() => assertLegacyNameUsable('Ana x1', {}))).toMatchObject({ reason: 'bad_chars' });
+    expect(() => assertLegacyNameUsable('Ana López', {})).not.toThrow();
   });
 });

@@ -20,7 +20,7 @@ import {
 } from './dto/auth.dto';
 import { isAccountSetupPending, setupPendingWhere } from './account-setup';
 import { SignupConflictTelemetry } from './signup-telemetry';
-import { assertPersonName, assertFirstLastName, checkFirstLastName, nameFields } from '../users/person-name';
+import { assertPersonName, assertFirstLastName, checkFirstLastName, nameFields, assertLegacyNameUsable } from '../users/person-name';
 import { clearDefaultAddressAfterInboxProof } from '../users/users.service';
 import { withAccountGate } from './account-gate';
 import { GoogleTokenVerifier } from './google-token-verifier';
@@ -372,6 +372,7 @@ export class AuthService {
       if (userId !== u.id) throw invalid();
       if (u.status !== UserStatus.active) throw BusinessException.forbidden('USER_BLOCKED', 'User is blocked');
       const nm = pair ? assertFirstLastName(pair.firstName, pair.lastName, { account: u }) : null;
+      if (legacyName !== null) assertLegacyNameUsable(legacyName, u);
       await tx.user.update({
         where: { id: u.id },
         data: {
@@ -415,6 +416,7 @@ export class AuthService {
     const updated = await withAccountGate(this.prisma, userId, async (tx) => {
       const cur = await tx.user.findUnique({ where: { id: userId }, select: { email: true, username: true, firstName: true, lastName: true } });
       const nm = pair ? assertFirstLastName(pair.firstName, pair.lastName, { account: cur ?? undefined }) : null;
+      if (legacyName !== undefined) assertLegacyNameUsable(legacyName, cur ?? {});
       const res = await tx.user.updateMany({
         where: setupPendingWhere(userId),
         data: {

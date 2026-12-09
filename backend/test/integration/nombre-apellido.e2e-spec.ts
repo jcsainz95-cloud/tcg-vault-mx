@@ -240,6 +240,34 @@ describe('E2E — §NOMBRE-APELLIDO', () => {
       expect(ok.body.recipientName).toBe('Mamá de Ana');
       await h.prisma.address.deleteMany({ where: { userId: u.id } });
     });
+
+    it('M-4: editar con solo recipientFirstName (o solo el apellido) ⇒ 400 pair_required y nada cambia', async () => {
+      const u = await legacyUser('addr2', { name: 'Ana López', firstName: 'Ana', lastName: 'López' });
+      const body = { line1: 'Calle 1', neighborhood: 'Roma Norte', city: 'CDMX', state: 'CDMX', postalCode: '06600', country: 'MX', phone: '5512345678', recipientFirstName: 'Mamá', recipientLastName: 'de Ana' };
+      const ok = await h.api('POST', '/users/me/addresses', { token: u.token, json: body });
+      expect(ok.status).toBe(201);
+      const a = await h.api('PATCH', `/users/me/addresses/${ok.body.id}`, { token: u.token, json: { recipientFirstName: 'Luis' } });
+      expect(a.status).toBe(400);
+      expect(a.body.error.details).toMatchObject({ field: 'recipientLastName', reason: 'pair_required' });
+      const b = await h.api('PATCH', `/users/me/addresses/${ok.body.id}`, { token: u.token, json: { recipientLastName: 'Pérez' } });
+      expect(b.status).toBe(400);
+      expect(b.body.error.details).toMatchObject({ field: 'recipientFirstName', reason: 'pair_required' });
+      expect((await h.prisma.address.findUniqueOrThrow({ where: { id: ok.body.id } })).recipientName).toBe('Mamá de Ana');
+      await h.prisma.address.deleteMany({ where: { userId: u.id } });
+    });
+  });
+
+  describe('I-1 / NA-S1 · PATCH /users/me', () => {
+    it('«李明 王芳» ⇒ 200 y «José» en NFD se guarda en NFC', async () => {
+      const u = await legacyUser('uni', { name: 'Ana López' });
+      const cjk = await h.api('PATCH', '/users/me', { token: u.token, json: { firstName: '李明', lastName: '王芳' } });
+      expect(cjk.status).toBe(200);
+      const nfd = await h.api('PATCH', '/users/me', { token: u.token, json: { firstName: 'Jose\u0301', lastName: 'Pe\u0301rez' } });
+      expect(nfd.status).toBe(200);
+      const row = await h.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
+      expect(row.firstName).toBe('José'.normalize('NFC'));
+      expect(row.name).toBe('José Pérez'.normalize('NFC'));
+    });
   });
 
   describe('NA-12 · migración aditiva', () => {
