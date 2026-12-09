@@ -54,14 +54,10 @@ NO MEDIDO: Railway (versión, rol, tamaño de tablas, borde/IP), 503 real con Re
 - BD-S3 BAJA (frontend; caduca 2027-01-31): `MasterSetBinder.tsx` creció a 1 488 líneas (+22 en este delta); dividir (deuda SC ya listada). Cierre: `wc -l` < 800.
 - Reglas de presentación del front (sellado ⇒ sin Número/Colección; total solo si número solo-dígitos) son defensa en profundidad, no frontera de seguridad.
 
-## QA (qa) — 2026-12-09 · GATE §BOVEDA-DETALLE `4987b934..35b7a212` · RECHAZADO (2 bloqueantes) (texto de qa, transcrito por el orquestador)
-- Medido: unit back 657/657 suites (11388 tests); e2e back 30/30 suites (1424 tests: holdings/vault/m4/master-set/physical/boveda-detalle); vitest front 7044 ok, 5 fallos por tiempo en M10View (no tocado; aislado 19/19); Playwright con mocks m4-mobile/m4-preparation/master-set 20 ok, 2 saltados; next build y nest build exit 0; tsc y eslint limpios.
-- B-1 BLOQUEANTE (frontend): master set combinado (Celebrations) pinta «25/50»: MasterSetPanel.tsx:348 usa printedTotal sumado (master-set.service.ts:687-697). Viola BD-2. Mínimo: sin total si hay partSetIds.
-- B-2 BLOQUEANTE (frontend y backend): «Pagadas sin asignar» de sellado muestra número y colección de la carta ancla: PaidUnassignedBlock.tsx:70-74 ignora f.isSealed; vault-physical-inventory.service.ts:249,262 no anulan number/setCode en sellado. Viola BD-8.
-- I-1 (arquitecto): «número/total» con prefijo (TG05/30, promos) no es lo impreso; NO MEDIDO con catálogo real.
-- I-2 (arquitecto/frontend): fila M4 de sellado muestra «Colección <set del ancla>» (setName no se anula).
-- Menores: m-1 STATUS del front dentro del commit del back ae93c13d; m-2 API_CONTRACT.md 25050 B; m-3 setPrintedTotal también en catálogo público (no está en el §1); m-4 foto de CellDrawer empuja controles en celular; m-5 título del visor sin lang="en"; m-6 visor en línea en Cartas.
-- OK: BD-1/3/4/5/6/7/9; solo aditivo; rutas respetadas; «HOLO HOLO NM» viene del fixture (la fila real dice «HOLO NM»); móvil usable para palomear (MOB-1..5 a 360 y 390 px).
+## QA (qa) — 2026-12-09 · RE-GATE §BOVEDA-DETALLE `71c756ce..aa0c77d0` (contrato e5f12287+bee37570, back 5ebc7c8f+7fd97e15, front 39f56625) · APROBADO (texto de qa, transcrito por el orquestador)
+- Medido: unit back 657/657 suites (11390 tests); e2e back 24/25 suites (1308/1311: vault*, boveda-*, *prep*, preparation-queue, master-set-cost-view, set-ptcgo, sealed-display, ids-*, replacement-cases, enum-query-axes); único rojo shipments-view (3) ajeno al diff (BD de prueba con 197 envíos activos > página de 100); vitest front 7054 ok, 0 fallos; Playwright mocks 20 ok, 2 saltados; next/nest build 0; tsc 0; eslint limpio.
+- CERRADOS: B-1 (`SetPartDTO.printedTotal` por parte, master-set.service.ts:1019; front «15/25», nunca «15/50»), B-2 (sellado en null, vault-physical-inventory.service.ts:251,263,265; PaidUnassignedBlock.tsx:72), I-1 (total solo con número de dígitos, CardInfoDetail.tsx:29), I-2 (`isSealed`, preparation-view.ts:243; prep-shared.tsx:99,127), m-4 (foto 96 px en fila en celular), m-5 (`titleLang="en"`).
+- Menores abiertos: m-7 (arquitecto) contrato §2 vs implementación por `SetPartDTO.printedTotal`+`partSetId` (falta en tabla §1); m-8 (arquitecto/backend) holdings no anula número/código del sellado (`vault.service.ts:170`), no visible en el front (VaultView.tsx:409); m-9 (frontend) capturas sin sellado ni combinado y «1 Issue» de modo desarrollo NO MEDIDO; siguen m-1, m-2 (API_CONTRACT.md 25050 B), m-6.
 
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
