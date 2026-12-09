@@ -10,8 +10,8 @@ import type { AppLocale } from '@/i18n/routing';
 import type { HoldingDTO } from '@/types/contract';
 import { formatMoneyCents } from '@/lib/format';
 import { Link } from '@/i18n/navigation';
+import { CardNumberCollection, CardPhotoViewer, type CardIdentity } from '@/components/domain/CardInfoDetail';
 import { MasterSetPanel } from '@/components/master-set/MasterSetPanel';
-import { CardImage } from '@/components/ui/CardImage';
 import { ListingSpec } from '@/components/domain/ListingSpec';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { OrderItemStatusLine } from '@/components/domain/OrderItemStatusLine';
@@ -405,14 +405,33 @@ export function VaultView() {
                     const displayName = (isSealed ? h.sealedProductName : undefined) ?? h.card.name;
                     const displayImage =
                       (isSealed ? h.sealedImageUrl : undefined) ?? h.card.imageSmallUrl;
+                    const identity: CardIdentity = isSealed
+                      ? { name: displayName, imageSmallUrl: displayImage ?? null, imageLargeUrl: null, sealed: true }
+                      : {
+                          name: displayName,
+                          number: h.card.number,
+                          setName: h.card.setName,
+                          setCode: h.card.setPtcgoCode,
+                          setPrintedTotal: h.card.setPrintedTotal,
+                          imageSmallUrl: h.card.imageSmallUrl,
+                          imageLargeUrl: h.card.imageLargeUrl,
+                        };
                     return (
                       <li key={h.inventoryItemId} className="flex min-w-0 flex-col">
                         {/* imagen de catálogo remota (v1.2, sin fotos propias) */}
-                        <CardImage src={displayImage} alt={displayName} className="p-1.5" />
+                        {/* §BOVEDA-DETALLE: un toque abre la foto grande; sellado no inventa número ni colección (BD-8). */}
+                        <CardPhotoViewer
+                          card={identity}
+                          thumbClassName="block w-full p-1.5"
+                          testId={`holding-photo-${h.inventoryItemId}`}
+                        />
 
                         <p className="mt-2.5 truncate font-serif text-[15px] leading-[1.3] text-text" lang="en">
                           {displayName}
                         </p>
+                        {!isSealed && (
+                          <CardNumberCollection card={identity} className="mt-1.5" testIdPrefix={`holding-${h.inventoryItemId}`} />
+                        )}
                         {/* v1.6-finish: acabado del holding; el portafolio valúa contra ese acabado. */}
                         <ListingSpec
                           productType={h.productType}

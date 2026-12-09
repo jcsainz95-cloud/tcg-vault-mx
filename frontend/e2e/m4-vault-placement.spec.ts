@@ -214,8 +214,19 @@ for (const vp of VIEWPORTS) {
 
       // V3: toda ubicación va con su zona.
       await expect(page.getByTestId('physical-location-inv-pi-3')).toContainText(t('es', 'admin.m1.zone.customer_custody'));
-      // Lectura pura: ni un botón dentro del panel.
-      await expect(page.getByTestId('physical-inventory').getByRole('button')).toHaveCount(0);
+      // Lectura pura: ninguna ACCIÓN dentro del panel. Única excepción: los disparadores del visor de
+      // foto (`CardPhotoViewer`, §BOVEDA-DETALLE BD-4: `prep-photo-trigger` y
+      // `paid-unassigned-photo-<id>-trigger`), que no cambian nada. Cualquier otro botón falla.
+      const panel = page.getByTestId('physical-inventory');
+      const notPhoto = ':not([data-testid="prep-photo-trigger"]):not([data-testid^="paid-unassigned-photo-"])';
+      await expect(panel.locator(`button${notPhoto}, [role="button"]${notPhoto}`)).toHaveCount(0);
+      // Y el visor sí abre y cierra (Esc), sin salir de la vista.
+      const trigger = panel.locator('[data-testid="prep-photo-trigger"], [data-testid^="paid-unassigned-photo-"][data-testid$="-trigger"]').first();
+      await trigger.click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toBeHidden();
+      await expect(panel).toBeVisible();
 
       await expectNoHorizontalOverflow(page);
       await expectNoAppError(page, errors);

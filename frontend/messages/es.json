@@ -1,4 +1,10 @@
 {
+  "cardInfo": {
+    "number": "Número",
+    "collection": "Colección",
+    "view": "Ver foto de {card}",
+    "close": "Cerrar"
+  },
   "common": {
     "appName": "TCG HUNT",
     "tagline": "Compra y vende cartas Pokémon en México, con bóveda",

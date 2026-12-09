@@ -127,6 +127,23 @@ describe('MasterSetService.binder — master set combinado (fan-in)', () => {
     });
   });
 
+  it('§BOVEDA-DETALLE B-1: cada parte trae SU printedTotal (no la suma) y su ptcgoCode; la celda indica su parte', async () => {
+    const prisma = buildPrisma();
+    const P = { ...CEL25, printedTotal: 25, ptcgoCode: 'CEL' };
+    const S = { ...CEL25C, printedTotal: 7, ptcgoCode: 'CLC' };
+    (prisma.cardSet.findUnique as jest.Mock).mockResolvedValue(P);
+    (prisma.cardSet.findMany as jest.Mock).mockResolvedValue([P, S]);
+    (prisma.card.findMany as jest.Mock).mockResolvedValue([...genCards('cel25-local', 25, 'A'), ...genCards('cel25c-local', 7, 'B')]);
+    const res = await new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS).binder('cel25-local');
+    expect(res.printedTotal).toBe(32);
+    expect(res.parts!.map((p) => ({ setId: p.setId, printedTotal: p.printedTotal, ptcgoCode: p.ptcgoCode }))).toEqual([
+      { setId: 'cel25-local', printedTotal: 25, ptcgoCode: 'CEL' },
+      { setId: 'cel25c-local', printedTotal: 7, ptcgoCode: 'CLC' },
+    ]);
+    expect(new Set(res.cells.filter((c) => c.partSetId === 'cel25c-local').map((c) => c.cardId)).size).toBe(7);
+    expect(res.cells.every((c) => c.partSetId)).toBe(true);
+  });
+
   it('cada celda trae partSetId/partLabel y el bloque del principal va PRIMERO', async () => {
     const prisma = buildPrisma();
     (prisma.cardSet.findUnique as jest.Mock).mockResolvedValue(CEL25);
