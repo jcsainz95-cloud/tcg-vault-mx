@@ -215,7 +215,7 @@ export function M6View() {
   const usernameRef = useRef<HTMLInputElement>(null);
   // §NOMBRE-APELLIDO: el alta de CLIENTE pide Nombre y Apellidos por separado; el de equipo conserva `name`.
   const createNames = usePersonNameForm();
-  const { set: setCreateNamePart } = createNames;
+  const { reset: resetCreateNames } = createNames;
   const createMutation = useMutation({
     mutationFn: () => {
       // Vacío ⇒ el backend autogenera la temporal y la devuelve una vez.
@@ -246,8 +246,7 @@ export function M6View() {
 
   function openCreate() {
     setCreateForm(EMPTY_CREATE_FORM);
-    setCreateNamePart('firstName', '');
-    setCreateNamePart('lastName', '');
+    resetCreateNames();
     createMutation.reset();
     setCreateOpen(true);
   }
@@ -284,6 +283,12 @@ export function M6View() {
 
   // §CELULAR: obligatorio para todos los roles; el servidor es el juez (`422 PHONE_INVALID`), el front solo evita ir y volver.
   const phoneServerRejected = createMutation.error instanceof ApiClientError && createMutation.error.code === 'PHONE_INVALID';
+  // Un error de nombre del servidor ya queda pintado bajo su casilla: no se repite en el banner genérico.
+  const nameServerRejected =
+    createForm.kind === 'customer' &&
+    createMutation.error instanceof ApiClientError &&
+    (createMutation.error.code === 'VALIDATION_ERROR' || createMutation.error.code === 'NAME_REQUIRED') &&
+    ['firstName', 'lastName'].includes(String(createMutation.error.details?.field));
   const phoneLocalError = createForm.phone.trim() !== '' && normalizeMxPhone(createForm.phone) === null;
 
   // Traduce el errorCode del contrato a copy claro (409 EMAIL_TAKEN / 422 VALIDATION_ERROR / 403).
@@ -759,7 +764,7 @@ export function M6View() {
             />
           )}
           {createForm.kind === 'customer' ? (
-            <PersonNameFields form={createNames} idPrefix="m6-create" className="grid gap-4 sm:grid-cols-2" />
+            <PersonNameFields form={createNames} idPrefix="m6-create" audience="admin" className="grid gap-4 sm:grid-cols-2" />
           ) : (
             <Input
               label={t('create.name')}
@@ -797,7 +802,7 @@ export function M6View() {
           {createForm.kind === 'staff' && createForm.staffRole === 'super_admin' && (
             <Banner variant="warning" role="status">{t('create.superAdminWarning')}</Banner>
           )}
-          {createMutation.isError && !usernameError && !phoneServerRejected && (
+          {createMutation.isError && !usernameError && !phoneServerRejected && !nameServerRejected && (
             <Banner variant="danger" role="alert">{createErrorMessage(createMutation.error)}</Banner>
           )}
         </div>

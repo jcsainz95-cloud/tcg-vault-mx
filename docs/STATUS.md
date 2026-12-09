@@ -85,12 +85,12 @@ NO MEDIDO: Railway (versión, rol, borde/IP real para `X-Forwarded-For`), `PRIVA
 - Pruebas: unit 660 suites / 11462 tests verdes; e2e nombre-apellido, auth*, cta*, admin* verdes (14 suites; cta-cuenta-correo corregida a regla «solo suelto»). Rojo medido: unit google-signup 1/7, e2e nombre-apellido 2/31 al revertir src.
 - NO MEDIDO: producción, e2e completa de una corrida.
 
-## Frontend (frontend) — 2026-12-09 · §NOMBRE-APELLIDO 2.º rechazo de QA (B-2, I-3, M-5, M-6 front, M-9, alta M6) · pendiente re-gate qa + seguridad-lead
-- B-2: `e2e/cuenta-correo.spec.ts` espera 3 inputs (correo+Nombre+Apellidos) en T4 y upsell, y llena las dos casillas en account-setup (nombres válidos). Mock 7/7; modo real NO MEDIDO.
-- I-3: `applyServerError` mapea `recipientFirstName|recipientLastName`; `ShipmentsView.test` usa el campo real.
-- M-5: `validate.ts` normaliza NFC y compara letras Unicode (`李李` ⇒ repeated). M-6 front: retiros prellena si hay firstName/lastName salvo `nameSource==='derived'`. M-9: `setPassword` con nombre fija `nameRequired:false`.
-- Alta de cliente M6 (`M6View.tsx`): `PersonNameFields`, envía `{firstName,lastName}` (nunca `name`); equipo conserva `name`.
-- Cifras: vitest 7190 pasan/13 omitidas (antes del cambio M6; M6+lib 2070/2070 después); tsc 0; lint 0 errores; build OK; Playwright mock completo 468/468 (antes de M6) + 20/20 de los specs afectados después.
+## Frontend (frontend) — 2026-12-09 · §NOMBRE-APELLIDO tras RE-GATE 2 (B-2r, I-4, M-11, M-12) · pendiente re-gate qa + seguridad-lead
+- B-2r: `cuenta-correo.spec.ts` registra con `firstName/lastName` válidos. I-4: mismo par en `wishlist.spec.ts` (register) y `utils/temp-actors.ts` (alta M6 de cliente, con `phone`; el alta de equipo conserva `name` y suma `phone`, que el servidor exige a todos).
+- M-11 (`M6View.tsx`): un error de nombre del servidor (VALIDATION_ERROR/NAME_REQUIRED con field firstName|lastName) ya no dispara el banner genérico; casillas en tercera persona (`audience="admin"`, tabla `errorsAdmin` es/en en `lib/person-name/messages.*.json`); `reset()` del hook limpia valores, `touched` y error de servidor al reabrir.
+- M-12 (`validate.ts`): `NAME_TOTAL_MAX=120`; «nombre apellidos» > 120 ⇒ `too_long_total` en Apellidos (mensaje es/en); 2 tests nuevos.
+- Real (backend 3121 de este worktree compilado a `backend/.fe-dist` (borrado), front 3122 build real, BD `tcg_nombres_test`, Redis db 13, buzón = log del backend): `cuenta-correo.spec.ts` 7/7; `wishlist.spec.ts`+`account.spec.ts` 22/22. Backend con sus cambios sin commitear de ese momento; si cambia `use_first_last`/`pair_required`, re-medir.
+- Mock: Playwright completo 468 pasan/44 omitidas/0 fallos; vitest 7193 pasan/13 omitidas (antes de añadir los 2 tests M-12); tsc 0; lint 0 errores; build OK. NO MEDIDO: vitest completo tras los 2 tests M-12 (solo el archivo validate).
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

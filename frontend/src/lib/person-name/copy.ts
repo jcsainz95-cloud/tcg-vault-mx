@@ -19,7 +19,13 @@ export function useNameCopy(): NameCopy {
 }
 
 /** Mensaje para un campo y un motivo (local o del servidor). Motivo desconocido ⇒ el genérico amable, nunca «inválido». */
-export function nameErrorText(copy: NameCopy, field: NameField, reason: NameReason | string | undefined): string {
-  const table = copy.errors[field] as Record<string, string>;
-  return (reason && table[reason]) || copy.errors.generic;
+export function nameErrorText(
+  copy: NameCopy,
+  field: NameField,
+  reason: NameReason | string | undefined,
+  audience: 'self' | 'admin' = 'self',
+): string {
+  const src = audience === 'admin' ? copy.errorsAdmin : copy.errors;
+  const table = src[field] as Record<string, string>;
+  return (reason && table[reason]) || src.generic;
 }

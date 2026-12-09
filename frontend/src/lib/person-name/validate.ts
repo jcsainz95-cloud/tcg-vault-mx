@@ -7,6 +7,7 @@ export type NameReason =
   | 'empty'
   | 'too_short'
   | 'too_long'
+  | 'too_long_total'
   | 'bad_chars'
   | 'not_a_name'
   | 'looks_like_username'
@@ -18,6 +19,8 @@ export type NameField = 'firstName' | 'lastName';
 
 export const NAME_PART_MIN = 2;
 export const NAME_PART_MAX = 60;
+/** Tope del nombre completo («nombre apellidos», con el espacio): igual que `PERSON_NAME_MAX` del servidor. */
+export const NAME_TOTAL_MAX = 120;
 
 /** Lista de rechazo (campo completo, sin acentos ni mayúsculas) — misma del servidor, versionada allí. */
 export const NAME_REJECT_LIST: readonly string[] = [
@@ -93,7 +96,8 @@ export function validateFirstLast(
   const e2 = validateNamePart(lastName);
   if (e1) errors.firstName = e1;
   if (e2) errors.lastName = e2;
-  if (!e1 && !e2) {
+  if (!e1 && !e2 && `${firstName} ${lastName}`.length > NAME_TOTAL_MAX) errors.lastName = 'too_long_total';
+  if (!e1 && !e2 && !errors.lastName) {
     const f = fold(firstName);
     const l = fold(lastName);
     for (const local of localParts(ctx)) {

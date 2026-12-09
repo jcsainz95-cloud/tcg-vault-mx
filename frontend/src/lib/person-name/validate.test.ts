@@ -87,6 +87,18 @@ describe('validateFirstLast · regla 5 contra la cuenta', () => {
   });
 });
 
+describe('total de 120 caracteres (M-12)', () => {
+  const sixty = 'a'.repeat(30) + 'b'.repeat(30);
+  it('cada parte en 60 pero juntas > 120 ⇒ error en Apellidos', () => {
+    const r = validateFirstLast({ firstName: sixty, lastName: sixty });
+    expect(r.ok).toBe(false);
+    expect(r.errors).toEqual({ lastName: 'too_long_total' });
+  });
+  it('justo 120 (con el espacio) pasa', () => {
+    expect(validateFirstLast({ firstName: sixty, lastName: sixty.slice(1) }).ok).toBe(true);
+  });
+});
+
 describe('presentación', () => {
   it('displayNamePart pone inicial mayúscula sin cambiar lo guardado', () => {
     expect(displayNamePart('maría josé')).toBe('María José');

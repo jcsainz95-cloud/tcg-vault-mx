@@ -29,6 +29,13 @@ export function usePersonNameForm(initial?: { firstName?: string; lastName?: str
     (field === 'firstName' ? setFirst : setLast)(v);
     setServer((s) => (s[field] ? { ...s, [field]: undefined } : s));
   }, []);
+  /** Vuelve al estado inicial vacío (reabrir un diálogo): valores, `touched` y errores del servidor. */
+  const reset = useCallback(() => {
+    setFirst('');
+    setLast('');
+    setTouched({ firstName: false, lastName: false });
+    setServer({});
+  }, []);
   const blur = useCallback((field: NameField) => setTouched((t) => ({ ...t, [field]: true })), []);
   /** Llamar al enviar: marca ambas casillas y dice si se puede enviar. */
   const touchAll = useCallback(() => {
@@ -58,6 +65,7 @@ export function usePersonNameForm(initial?: { firstName?: string; lastName?: str
     firstName,
     lastName,
     set,
+    reset,
     blur,
     touchAll,
     applyServerError,
@@ -72,8 +80,8 @@ export type PersonNameForm = ReturnType<typeof usePersonNameForm>;
 /** Las dos casillas separadas. `ref` recibe el foco inicial cuando se quiere (puerta). */
 export const PersonNameFields = forwardRef<
   HTMLInputElement,
-  { form: PersonNameForm; idPrefix?: string; hints?: boolean; className?: string; firstDescribedBy?: string }
->(function PersonNameFields({ form, idPrefix = 'person', hints = false, className, firstDescribedBy }, firstRef) {
+  { form: PersonNameForm; idPrefix?: string; hints?: boolean; className?: string; firstDescribedBy?: string; audience?: 'self' | 'admin' }
+>(function PersonNameFields({ form, idPrefix = 'person', hints = false, className, firstDescribedBy, audience = 'self' }, firstRef) {
   const copy = useNameCopy();
   return (
     <div className={className ?? 'grid gap-8 sm:grid-cols-2 sm:gap-5'} data-testid="person-name-fields">
@@ -90,7 +98,7 @@ export const PersonNameFields = forwardRef<
         value={form.firstName}
         onChange={(e) => form.set('firstName', e.target.value)}
         onBlur={() => form.blur('firstName')}
-        error={form.shown.firstName ? nameErrorText(copy, 'firstName', form.shown.firstName) : undefined}
+        error={form.shown.firstName ? nameErrorText(copy, 'firstName', form.shown.firstName, audience) : undefined}
       />
       <Input
         id={`${idPrefix}-last`}
@@ -103,7 +111,7 @@ export const PersonNameFields = forwardRef<
         value={form.lastName}
         onChange={(e) => form.set('lastName', e.target.value)}
         onBlur={() => form.blur('lastName')}
-        error={form.shown.lastName ? nameErrorText(copy, 'lastName', form.shown.lastName) : undefined}
+        error={form.shown.lastName ? nameErrorText(copy, 'lastName', form.shown.lastName, audience) : undefined}
       />
     </div>
   );

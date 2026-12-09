@@ -230,7 +230,7 @@ test.describe('§CTA · /verify-email sin canje al cargar (CTA-F9)', () => {
     const res = await fetch(`${api}/auth/register`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ email, password, name: 'Cliente E2E', phone: '5512345678', locale: 'es' }),
+      body: JSON.stringify({ email, password, firstName: 'Lucía', lastName: 'Hernández Prieto', phone: '5512345678', locale: 'es' }),
     });
     expect(res.status, `register ${email}`).toBe(201);
     const link = await linkFromMail(email, 'verify-email');
