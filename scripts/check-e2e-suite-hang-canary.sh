@@ -21,6 +21,11 @@
 #   suite-roja): A · jest recibe NODE_OPTIONS de scripts/integration-heap.sh y --logHeapUsage (informe de
 #   pico; aviso al 80 %) · firma de V8, rc 134 sin firma y rc 137 antes del presupuesto ⇒ «SIN MEMORIA», no
 #   «SE COLGÓ» · B · sin_memoria=1 ⇒ suite-sin-memoria · C · e2e-ok lo nombra, no «CORRIÓ y falló».
+#   PARTES (2026-12-09, DEVOPS_NOTES §102.3: la suite corre en N partes con `jest --shard`): A · la parte
+#   de la matriz llega a jest como --shard=i/N; sin matriz, la suite entera; una parte inválida (3/2) es rojo
+#   de devops sin correr nada · B · parte inválida ⇒ infra-muerta y el fichero de fase dice «parte i/N» ·
+#   D · `e2e-ok` junta las partes: la fase más grave gana, cada parte se lista y si FALTA una (o ninguna
+#   llegó) BE_PARTES_OK=0 · C · success sin todas las partes ⇒ rojo («NO llegaron»).
 # Uso: ./scripts/check-e2e-suite-hang-canary.sh [N]      (sin red, sin Docker, ~30 s por ronda)
 # =============================================================================
 set -uo pipefail
@@ -39,6 +44,7 @@ cat > "$BASE/bin/npm" <<'NPM'
 # Lo que el paso le entrega a jest: el heap (NODE_OPTIONS) y si pidió --logHeapUsage. Sin ese flag, jest
 # no imprime «MB heap size» y el informe de heap queda vacío (lo que comprueba el caso «verde»).
 echo "npm-ve heap=$(grep -oE -- "--max-old-space-size=[0-9]+" <<<"${NODE_OPTIONS:-}" | tail -1)"
+echo "npm-ve shard=$(grep -oE -- "--shard=[0-9]+/[0-9]+" <<<" $* " || echo ninguno)"
 H=""; case " $* " in *" --logHeapUsage "*) H=", ${FAKE_HEAP_MB:-1700} MB heap size" ;; esac
 case "${FAKE_NPM:-}" in
   cuelga)         echo "RUNS test/integration/a.e2e-spec.ts"; exec sleep 300 ;;
@@ -46,7 +52,7 @@ case "${FAKE_NPM:-}" in
                   echo "Jest did not exit one second after the test run has completed."; exec sleep 300 ;;
   rojo)           echo "FAIL test/integration/a.e2e-spec.ts (1.0 s$H)"; echo "Tests:       1 failed, 2 passed, 3 total"; exit 1 ;;
   verde)          echo "PASS test/integration/a.e2e-spec.ts (1.0 s$H)"; echo "PASS test/integration/b.e2e-spec.ts (1.0 s$H)"
-                  echo "Tests:       3 passed, 3 total"; exit 0 ;;
+                  echo "Test Suites: 2 passed, 2 total"; echo "Tests:       3 passed, 3 total"; exit 0 ;;
   # Lo medido en run 40283150245: PASS sin FAIL, la firma de V8 por stderr y muerte por SIGABRT (rc 134).
   oom)            echo "PASS test/integration/a.e2e-spec.ts (1.0 s$H)"
                   echo "FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory" >&2
@@ -70,7 +76,19 @@ caso() {
   ok "$nombre — rc=$rc («$debe»)"
 }
 fase() { printf '{"steps.secrets.outcome":"success","steps.provider_guard.outcome":"success","steps.script_guard.outcome":"success","steps.setup_node.outcome":"success","steps.install.outcome":"%s","steps.s3.outcome":"success","steps.prisma.outcome":"success","steps.seed.outcome":"success","steps.tests.outcome":"%s","steps.tests.outputs.colgada":"%s","steps.tests.outputs.colgada_motivo":"motivo-canario","steps.tests.outputs.sin_memoria":"%s","steps.tests.outputs.sin_memoria_motivo":"motivo-oom-canario"}' "$1" "$2" "$3" "${4:-}"; }
-ok_job() { printf '{"needs.backend-e2e.result":"%s","needs.backend-e2e.outputs.fase":"%s","needs.backend-e2e.outputs.paso":"Test de integración (E2E backend)","needs.frontend-e2e.result":"success","needs.measurement-e2e.result":"success"}' "$1" "$2"; }
+# §102.3: la fase llega a «Resumen» por GITHUB_ENV (FASE/PASO/BE_PARTES_OK, los escribe el paso que junta las
+# partes), no por `needs.backend-e2e.outputs`. ok_job solo simula los `needs.*.result`.
+ok_job() { printf '{"needs.backend-e2e.result":"%s","needs.frontend-e2e.result":"success","needs.measurement-e2e.result":"success"}' "$1"; }
+mx() { printf '{"matrix.shard":"%s","matrix.of":"%s"}' "$1" "$2"; }
+fase_mx() { fase "$@" | sed 's/}$/,"matrix.shard":"1","matrix.of":"2"}/'; }
+fase_inv() { fase success failure '' | sed 's/}$/,"steps.tests.outputs.parte_invalida":"1","matrix.shard":"3","matrix.of":"2"}/'; }
+# partes <dir> <parte:de:fase:specs>…  — deja los ficheros como los deja download-artifact (uno por carpeta).
+partes() {
+  local dir="$1"; shift; rm -rf "$dir"; mkdir -p "$dir/be-fase"
+  for e in "$@"; do IFS=: read -r p d f n <<<"$e"; mkdir -p "$dir/be-fase/backend-e2e-fase-$p"
+    printf 'parte=%s\nde=%s\nfase=%s\npaso=Test de integración (E2E backend)\nspecs=%s\n' "$p" "$d" "$f" "$n" > "$dir/be-fase/backend-e2e-fase-$p/fase.env"; done
+  printf '{"runner.temp":"%s"}' "$dir"
+}
 
 for ((r=1;r<=N;r++)); do
   printf '\n\033[1m== backend-e2e: cuelgue ≠ rojo — ronda %s/%s ==\033[0m\n' "$r" "$N"
@@ -94,11 +112,32 @@ for ((r=1;r<=N;r++)); do
   caso 0 "B · failure sin colgada ⇒ suite-roja" "fase=suite-roja" "COLGÓ" backend-e2e fase RUN_STEP_EXPRS="$(fase success failure '')"
   caso 0 "B · failure + sin_memoria ⇒ suite-sin-memoria" "fase=suite-sin-memoria" "suite-roja" backend-e2e fase RUN_STEP_EXPRS="$(fase success failure '' 1)"
   caso 0 "B · Install failure ⇒ infra-muerta" "fase=infra-muerta · paso=Install" - backend-e2e fase RUN_STEP_EXPRS="$(fase failure skipped '')"
-  caso 1 "C · e2e-ok: failure + suite-colgada" "SE COLGÓ" "CORRIÓ y falló" e2e-ok Resumen RUN_STEP_EXPRS="$(ok_job failure suite-colgada)"
-  caso 1 "C · e2e-ok: cancelled + suite-colgada" "SE COLGÓ" - e2e-ok Resumen RUN_STEP_EXPRS="$(ok_job cancelled suite-colgada)"
-  caso 1 "C · e2e-ok: failure + suite-roja" "CORRIÓ y falló" "COLGÓ" e2e-ok Resumen RUN_STEP_EXPRS="$(ok_job failure suite-roja)"
-  caso 1 "C · e2e-ok: failure + suite-sin-memoria" "SE QUEDÓ SIN MEMORIA" "CORRIÓ y falló" e2e-ok Resumen RUN_STEP_EXPRS="$(ok_job failure suite-sin-memoria)"
-  caso 0 "C · e2e-ok: success" "E2E gate OK" - e2e-ok Resumen RUN_STEP_EXPRS="$(ok_job success suite-verde)"
+  caso 1 "C · e2e-ok: failure + suite-colgada" "SE COLGÓ" "CORRIÓ y falló" e2e-ok Resumen RUN_STEP_EXPRS="$(ok_job failure)" FASE=suite-colgada BE_PARTES_OK=1
+  caso 1 "C · e2e-ok: cancelled + suite-colgada" "SE COLGÓ" - e2e-ok Resumen RUN_STEP_EXPRS="$(ok_job cancelled)" FASE=suite-colgada BE_PARTES_OK=1
+  caso 1 "C · e2e-ok: failure + suite-roja" "CORRIÓ y falló" "COLGÓ" e2e-ok Resumen RUN_STEP_EXPRS="$(ok_job failure)" FASE=suite-roja BE_PARTES_OK=1
+  caso 1 "C · e2e-ok: failure + suite-sin-memoria" "SE QUEDÓ SIN MEMORIA" "CORRIÓ y falló" e2e-ok Resumen RUN_STEP_EXPRS="$(ok_job failure)" FASE=suite-sin-memoria BE_PARTES_OK=1
+  caso 0 "C · e2e-ok: success" "E2E gate OK" - e2e-ok Resumen RUN_STEP_EXPRS="$(ok_job success)" FASE=suite-verde BE_PARTES_OK=1
+  # §102.3 · PARTES
+  caso 0 "A · parte 2/2 de la matriz ⇒ jest recibe --shard=2/2" "npm-ve shard=--shard=2/2" "SE COLGÓ" backend-e2e tests RUN_STEP_EXPRS="$(mx 2 2)" FAKE_NPM=verde E2E_SUITE_TIMEOUT=2s
+  caso 0 "A · sin matriz ⇒ la suite entera (sin --shard)" "npm-ve shard=ninguno" "SE COLGÓ" backend-e2e tests FAKE_NPM=verde E2E_SUITE_TIMEOUT=2s
+  caso 0 "A · parte 1/2 de la matriz ⇒ jest recibe --shard=1/2" "npm-ve shard=--shard=1/2" - backend-e2e tests RUN_STEP_EXPRS="$(mx 1 2)" FAKE_NPM=verde E2E_SUITE_TIMEOUT=2s
+  caso 1 "A · cuelgue en una parte ⇒ SE COLGÓ (el presupuesto es por parte)" "no llegó a imprimir su resumen" - backend-e2e tests RUN_STEP_EXPRS="$(mx 1 2)" FAKE_NPM=cuelga E2E_SUITE_TIMEOUT=2s
+  caso 2 "A · parte inválida 3/2 ⇒ rojo de devops, no corre nada" "parte inválida" "npm-ve" backend-e2e tests RUN_STEP_EXPRS="$(mx 3 2)" FAKE_NPM=verde E2E_SUITE_TIMEOUT=2s
+  caso 0 "B · parte inválida ⇒ infra-muerta" "fase=infra-muerta · paso=Parte de la suite" "suite-roja" backend-e2e fase RUN_STEP_EXPRS="$(fase_inv)"
+  caso 0 "B · el fichero de fase dice su parte" "parte 1/2 · fase=suite-verde" - backend-e2e fase RUN_STEP_EXPRS="$(fase_mx success success '')"
+  caso 0 "D · 2/2 partes verdes ⇒ verde completo" "fase agregada=suite-verde · partes completas=1" "FALTAN" e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d1" 1:2:suite-verde:131 2:2:suite-verde:130)"
+  caso 0 "D · suma de specs de las partes" "specs ejecutados (suma de partes): 261" - e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d1" 1:2:suite-verde:131 2:2:suite-verde:130)"
+  caso 0 "D · verde + roja ⇒ suite-roja" "fase agregada=suite-roja · partes completas=1" - e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d2" 1:2:suite-verde:131 2:2:suite-roja:130)"
+  caso 0 "D · colgada + sin memoria ⇒ suite-colgada" "fase agregada=suite-colgada" - e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d3" 1:2:suite-colgada: 2:2:suite-sin-memoria:)"
+  caso 0 "D · falta la parte 2 ⇒ incompleto" "FALTAN: 2/2" "partes completas=1" e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d4" 1:2:suite-verde:131)"
+  caso 0 "D · ninguna parte llegó ⇒ incompleto" "partes completas=0" "partes completas=1" e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d5")"
+  caso 0 "D · partes que no coinciden en N ⇒ incompleto" "partes completas=0" "partes completas=1" e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d6" 1:2:suite-verde:131 2:3:suite-verde:90)"
+  # Los valores del fichero de fase van a `seq` y a aritmética de bash: `a[$(cmd)]` se EJECUTARÍA en `$((…))`.
+  caso 0 "D · parte no entera ⇒ incompleto" "partes completas=0" "partes completas=1" e2e-ok "Veredicto de backend-e2e por partes" RUN_STEP_EXPRS="$(partes "$BASE/d7" 1:2:suite-verde:131 x:2:suite-verde:130)"
+  rm -f "$BASE/pwn"
+  caso 0 "D · specs no entero no entra en la aritmética" "partes completas=1" - e2e-ok "Veredicto de backend-e2e por partes" CANARY_PWN="$BASE/pwn" RUN_STEP_EXPRS="$(partes "$BASE/d8" 1:2:suite-verde:131 '2:2:suite-verde:a[$(touch $CANARY_PWN)]')"
+  if [ -e "$BASE/pwn" ]; then bad "D · un valor del fichero de fase se EJECUTÓ"; else ok "D · los valores del fichero no se ejecutan"; fi
+  caso 1 "C · success sin todas las partes ⇒ rojo" "NO llegaron los veredictos" "E2E gate OK" e2e-ok Resumen RUN_STEP_EXPRS="$(ok_job success)" FASE=suite-verde BE_PARTES_OK=0
 done
 printf '\n'
 if [ "$FALLOS" -gt 0 ]; then printf '\033[1;31mROJO: %s/%s casos fallaron.\033[0m\n' "$FALLOS" "$((FALLOS+PASADAS))"; exit 1; fi

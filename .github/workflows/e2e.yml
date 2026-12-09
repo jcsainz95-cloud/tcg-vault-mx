@@ -93,16 +93,34 @@ jobs:
     needs: detect
     if: needs.detect.outputs.backend_e2e != 'false'
     runs-on: ubuntu-24.04
-    # Respaldo del presupuesto del paso de tests (35 min propios + 40 del paso):
-    # el job medido dura 13,2-17,6 min en 10 runs verdes. DEVOPS_NOTES §102.
+    # ⚖️ PARTES EN PARALELO (2026-12-09, DEVOPS_NOTES §102.3, pendiente E2E-PRESUPUESTO). La suite
+    # corre `--runInBand` en UN proceso: su tiempo y su heap crecen lineales con cada spec (261 hoy).
+    # MEDIDO en el paso de tests: verdes de `production` 19-27 min (23-30 nov) → 24-33 min (1-8 dic); en la
+    # rama de la PR #182, 2 de 5 intentos cortados por el presupuesto de 35 min (48203366920 intento 1 y
+    # 48215236863: 248 y 253 specs PASS, 0 FAIL, specs terminando hasta el último segundo): lento, no
+    # colgado. El runner lento hace CADA spec ~1,4× más lento (no es GC: pasa igual con 400 MB de heap
+    # en los primeros 25 specs) y el heap acaba en 5,8 GB de los 6,3 que aplica V8 (~25 specs del OOM).
+    # Repartir en N partes con `jest --shard=i/N`: cada parte es su PROPIO proceso en banda, en su
+    # PROPIO runner con su Postgres/Redis/s3-local, migración y seed; `open-handles.teardown.ts` sigue
+    # contando los handles del proceso principal de cada parte, así que el candado de cuelgue y el
+    # presupuesto de 35 min NO cambian, por parte. Ningún spec se salta: jest reparte el conjunto
+    # entero y `e2e-ok` exige el veredicto de las N partes (falta una ⇒ rojo). Con N=2, sobre los
+    # tiempos por spec medidos en 5 runs: 12,4/13,2 min (runner rápido) y 16-19 min (lento).
+    # Subir N = añadir una entrada al `include` y cambiar `of` en todas (nada más lo lee).
+    name: backend-e2e (${{ matrix.shard }}/${{ matrix.of }})
+    strategy:
+      # Un rojo en una parte NO cancela la otra: se quiere el veredicto de TODOS los specs.
+      fail-fast: false
+      matrix:
+        include:
+          - { shard: 1, of: 2 }
+          - { shard: 2, of: 2 }
+    # Respaldo del presupuesto del paso de tests (35 min propios + 40 del paso). DEVOPS_NOTES §102.
     timeout-minutes: 55
-    # `fase` la fija el último paso (always) y la lee `e2e-ok`: distingue «la
-    # suite corrió y falló» de «el job murió antes y no midió nada» (S-CI-1),
-    # y desde §102 también «la suite se colgó» (`suite-colgada`) y «se quedó sin
-    # memoria» (`suite-sin-memoria`, dueño devops).
-    outputs:
-      fase: ${{ steps.fase.outputs.fase }}
-      paso: ${{ steps.fase.outputs.paso }}
+    # `fase` la fija el paso «Veredicto de fase» (always) de CADA parte y viaja a `e2e-ok` en el
+    # artifact `backend-e2e-fase-<parte>` (con matriz, `outputs:` de job lo pisa la última parte en
+    # terminar: no sirve). Distingue «la suite corrió y falló» de «el job murió antes y no midió
+    # nada» (S-CI-1), «se colgó» (`suite-colgada`) y «sin memoria» (`suite-sin-memoria`, devops).
     defaults:
       run:
         working-directory: backend
@@ -203,6 +221,9 @@ jobs:
       # de paga se declara VACÍA aquí igual que en e2e-real.yml: sin llave, el
       # proveedor sale con `warn` antes de la primera petición.
       POKEMONPRICETRACKER_API_KEY: ''
+      # Parte de la suite que corre ESTE runner (`jest --shard`), y la usa el veredicto de fase.
+      # Vacía (arnés local, canario) ⇒ la suite entera, como antes.
+      E2E_SHARD: ${{ matrix.shard }}/${{ matrix.of }}
     steps:
       - uses: actions/checkout@v5
       # -----------------------------------------------------------------------
@@ -361,6 +382,9 @@ jobs:
       # 35 min (`timeout` de coreutils, ~2,2× el máximo medido) para que el cuelgue
       # se detecte AQUÍ y se nombre (`colgada=1`); `timeout-minutes: 40` del paso y
       # 55 del job son solo respaldo para que el veredicto de fase llegue a correr.
+      # Desde 2026-12-09 (§102.3) el presupuesto es POR PARTE: con 2 partes, 13-19 min
+      # estimados sobre tiempos por spec medidos ⇒ 35 min vuelve a ser ~1,8-2,8× y un
+      # cuelgue real se sigue cortando y nombrando a los 35 min, en la parte donde ocurra.
       # 🧠 SIN MEMORIA ≠ ROJO (2026-10-26, DEVOPS_NOTES §102). Run 40283150245 (sha 9f1a2124): exit 134 a los
       # ~17 min, «JavaScript heap out of memory» con el heap por defecto (4095 MB), 236 PASS y 0 FAIL, y el
       # job lo llamó «LA SUITE CORRIÓ y falló · dueño backend». Ahora: (1) el heap lo fija
@@ -377,6 +401,17 @@ jobs:
           NODE_OPTIONS="$(../scripts/integration-heap.sh node-options)"; export NODE_OPTIONS
           HEAP_MB="$(../scripts/integration-heap.sh limit-mb)"
           echo "heap de la suite: NODE_OPTIONS=$NODE_OPTIONS · V8 aplica $(node -e 'console.log(Math.round(require("v8").getHeapStatistics().heap_size_limit/1048576))') MB · RAM del runner $(awk '/MemTotal/{printf "%d", $2/1024}' /proc/meminfo) MB"
+          # Parte de la suite (§102.3). `E2E_SHARD` viene de la matriz («1/2»); sin matriz llega vacía
+          # o como «/» y corre la suite entera. Un valor malformado es ROJO: correr «todo» en silencio
+          # en cada parte duplicaría el tiempo, y correr «nada» sería un verde falso.
+          SHARD_ARGS=()
+          case "${E2E_SHARD:-}" in
+            ''|/) echo "parte: suite entera (sin E2E_SHARD)" ;;
+            [1-9]/[1-9]|[1-9]/[1-9][0-9]|[1-9][0-9]/[1-9][0-9])
+              [ "${E2E_SHARD%/*}" -le "${E2E_SHARD#*/}" ] || { echo "parte_invalida=1" >> "$GITHUB_OUTPUT"; echo "::error title=backend-e2e · parte inválida::E2E_SHARD=$E2E_SHARD (la parte supera el total). No corrió ningún spec. Dueño: devops."; exit 2; }
+              SHARD_ARGS=(--shard="$E2E_SHARD"); echo "parte: $E2E_SHARD de la suite (jest --shard)" ;;
+            *) echo "parte_invalida=1" >> "$GITHUB_OUTPUT"; echo "::error title=backend-e2e · parte inválida::E2E_SHARD='$E2E_SHARD' no es «i/N». No corrió ningún spec. Dueño: devops (matriz de e2e.yml)."; exit 2 ;;
+          esac
           case "$LIMITE" in
             *h) limite_s=$(( ${LIMITE%h} * 3600 )) ;; *m) limite_s=$(( ${LIMITE%m} * 60 )) ;;
             *s) limite_s=${LIMITE%s} ;; *) limite_s=$LIMITE ;;
@@ -384,7 +419,7 @@ jobs:
           inicio=$(date +%s)
           set +e
           set -o pipefail
-          timeout --signal=TERM --kill-after=60s "$LIMITE" npm run test:integration -- --logHeapUsage 2>&1 | tee "$LOG"
+          timeout --signal=TERM --kill-after=60s "$LIMITE" npm run test:integration -- --logHeapUsage "${SHARD_ARGS[@]}" 2>&1 | tee "$LOG"
           rc=${PIPESTATUS[0]}
           set -e
           dur=$(( $(date +%s) - inicio ))
@@ -412,7 +447,7 @@ jobs:
               motivo="la suite no llegó a imprimir su resumen: un test o un hook se quedó esperando"
             fi
             echo "colgada_motivo=$motivo" >> "$GITHUB_OUTPUT"
-            echo "::error title=backend-e2e · LA SUITE SE COLGÓ (timeout ${LIMITE})::${motivo}. Dueño: backend. No es un rojo de aserción: el veredicto de los tests que sí corrieron está en el log (artifact backend-e2e-log)."
+            echo "::error title=backend-e2e · LA SUITE SE COLGÓ (timeout ${LIMITE})::${motivo}. Dueño: backend. No es un rojo de aserción: el veredicto de los tests que sí corrieron está en el log (artifact backend-e2e-log-<parte>)."
             exit 1
           fi
           exit "$rc"
@@ -437,7 +472,8 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v6
         with:
-          name: backend-e2e-log
+          # Un nombre por parte: dos subidas con el mismo nombre en un run chocan (artifacts v4+).
+          name: backend-e2e-log-${{ matrix.shard }}
           path: ${{ runner.temp }}/backend-e2e.log
           if-no-files-found: ignore
           retention-days: 7
@@ -466,10 +502,14 @@ jobs:
           O_COLGADA_MOTIVO: ${{ steps.tests.outputs.colgada_motivo }}
           O_SIN_MEMORIA: ${{ steps.tests.outputs.sin_memoria }}
           O_SIN_MEMORIA_MOTIVO: ${{ steps.tests.outputs.sin_memoria_motivo }}
+          O_PARTE_INVALIDA: ${{ steps.tests.outputs.parte_invalida }}
         run: |
           fase=""; paso=""
           if [ "$O_TESTS" = "success" ]; then
             fase="suite-verde"; paso="Test de integración (E2E backend)"
+          elif [ "$O_PARTE_INVALIDA" = "1" ]; then
+            fase="infra-muerta"; paso="Parte de la suite (E2E_SHARD=${E2E_SHARD:-})"
+            echo "::error title=backend-e2e NO MIDIÓ NADA::La parte de la suite (E2E_SHARD=${E2E_SHARD:-}) es inválida y no corrió ningún spec. Dueño: devops (matriz de e2e.yml), NO backend. DEVOPS_NOTES §102.3."
           elif [ "$O_SIN_MEMORIA" = "1" ]; then
             fase="suite-sin-memoria"; paso="Test de integración (E2E backend)"
             echo "::error title=backend-e2e · LA SUITE SE QUEDÓ SIN MEMORIA::${O_SIN_MEMORIA_MOTIVO:-sin motivo}. Dueño: devops (presupuesto de heap, scripts/integration-heap.sh); backend solo si el crecimiento de heap por spec del log se dispara. No es un rojo de aserción. DEVOPS_NOTES §102."
@@ -483,7 +523,7 @@ jobs:
             echo "::error title=backend-e2e · LA SUITE NO TERMINÓ::El paso de tests quedó cancelled (lo cortó el timeout-minutes de respaldo o una cancelación manual) sin que el presupuesto propio de 35 min la nombrara. Dueño: backend si fue cuelgue; revisa el log. DEVOPS_NOTES §102."
           elif [ "$O_TESTS" = "failure" ]; then
             fase="suite-roja"; paso="Test de integración (E2E backend)"
-            echo "::error title=backend-e2e · LA SUITE CORRIÓ y falló::Dueño: backend. Los specs en rojo están anotados con fichero y línea en el paso anterior; el log completo en el artifact backend-e2e-log."
+            echo "::error title=backend-e2e · LA SUITE CORRIÓ y falló::Dueño: backend. Los specs en rojo están anotados con fichero y línea en el paso anterior; el log completo en el artifact backend-e2e-log-<parte>."
           else
             for par in "Resolver secretos:$O_SECRETS" "Guarda proveedor de paga:$O_PROVIDER" "Guard test:integration:$O_SCRIPT" \
                        "setup-node:$O_NODE" "Install:$O_INSTALL" "Almacenamiento s3-local:$O_S3" "Prisma generate + migrate:$O_PRISMA" "Seed sintético:$O_SEED"; do
@@ -503,6 +543,27 @@ jobs:
             echo "- **paso decisivo:** $paso"
             echo "- resultados: secrets=$O_SECRETS provider=$O_PROVIDER guard=$O_SCRIPT node=$O_NODE install=$O_INSTALL s3=$O_S3 prisma=$O_PRISMA seed=$O_SEED tests=$O_TESTS"
           } >> "$GITHUB_STEP_SUMMARY"
+          # §102.3 — el veredicto de ESTA parte viaja a `e2e-ok` como fichero (artifact
+          # `backend-e2e-fase-<parte>`): con matriz, los `outputs:` del job los pisa la última
+          # parte en terminar. `specs` = «Test Suites: … N total» de jest (vacío si no llegó).
+          case "${E2E_SHARD:-}" in */*[0-9]) parte="${E2E_SHARD%/*}"; de="${E2E_SHARD#*/}" ;; *) parte=1; de=1 ;; esac
+          [ -n "$parte" ] || { parte=1; de=1; }
+          specs=""
+          LOG="$RUNNER_TEMP/backend-e2e.log"
+          if [ -s "$LOG" ]; then
+            specs="$(sed 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -E '^Test Suites:' | tail -1 | grep -oE '[0-9]+ total' | grep -oE '[0-9]+' || true)"
+          fi
+          mkdir -p "$RUNNER_TEMP/backend-e2e-fase"
+          printf 'parte=%s\nde=%s\nfase=%s\npaso=%s\nspecs=%s\n' "$parte" "$de" "$fase" "$paso" "$specs" > "$RUNNER_TEMP/backend-e2e-fase/fase.env"
+          echo "parte $parte/$de · fase=$fase · specs=${specs:-?}"
+      - name: Subir veredicto de fase de esta parte (lo lee e2e-ok)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: backend-e2e-fase-${{ matrix.shard }}
+          path: ${{ runner.temp }}/backend-e2e-fase/fase.env
+          if-no-files-found: error
+          retention-days: 7
 
   # ---------------------------------------------------------------------------
   # Frontend E2E — MODO MOCK (rápido, feedback de PR).
@@ -713,18 +774,78 @@ jobs:
     if: always()
     runs-on: ubuntu-24.04
     steps:
-      - name: Resumen
+      # §102.3 — `backend-e2e` corre en N partes (matriz). Cada parte deja su veredicto de fase en
+      # el artifact `backend-e2e-fase-<parte>`; aquí se juntan. `continue-on-error`: si no hay
+      # ninguno (el job ni arrancó), lo dice el paso siguiente como «falta la parte», no este.
+      - name: Traer el veredicto de fase de cada parte de backend-e2e
+        if: ${{ needs.backend-e2e.result != 'skipped' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          pattern: backend-e2e-fase-*
+          path: ${{ runner.temp }}/be-fase
+      # Junta las N partes en UN veredicto (FASE/PASO para «Resumen») sin esconder ninguna:
+      #   · la fase que se informa es la más grave presente (roja > colgada > sin memoria > infra);
+      #   · cada parte sale en una línea con su fase y sus specs;
+      #   · TODAS las partes 1..N tienen que haber dejado veredicto y coincidir en N; si falta una
+      #     o no cuadran, BE_PARTES_OK=0 y el gate NO puede ser verde (una parte que no midió no
+      #     gatea: sus specs no corrieron).
+      # INLINE a propósito (como el veredicto de fase): este job no hace checkout.
+      - name: Veredicto de backend-e2e por partes
         env:
-          FASE: ${{ needs.backend-e2e.outputs.fase }}
-          PASO: ${{ needs.backend-e2e.outputs.paso }}
+          BE_FASE_DIR: ${{ runner.temp }}/be-fase
+        run: |
+          rango() { case "$1" in suite-roja) echo 4 ;; suite-colgada) echo 3 ;; suite-sin-memoria) echo 2 ;; infra-muerta) echo 1 ;; suite-verde) echo 0 ;; *) echo 5 ;; esac; }
+          peor=""; peor_r=-1; peor_paso=""; de=""; vistas=""; detalle=""; ok=1; specs_tot=0
+          for f in "$BE_FASE_DIR"/*/fase.env; do
+            [ -f "$f" ] || continue
+            v() { sed -n "s/^$1=//p" "$f" | head -1; }
+            p="$(v parte)"; d="$(v de)"; fa="$(v fase)"; pa="$(v paso)"; sp="$(v specs)"
+            # Solo enteros: estos valores van a `seq` y a aritmética de bash.
+            case "$p" in ''|*[!0-9]*) ok=0; detalle="${detalle}[fichero ilegible: $f] "; continue ;; esac
+            case "$d" in ''|*[!0-9]*) ok=0; detalle="${detalle}[fichero ilegible: $f] "; continue ;; esac
+            [ -z "$de" ] && de="$d"
+            [ "$d" = "$de" ] || { ok=0; detalle="${detalle}[parte $p dice de=$d y otra de=$de] "; }
+            case " $vistas " in *" $p "*) ok=0; detalle="${detalle}[parte $p repetida] " ;; esac
+            vistas="$vistas $p"
+            detalle="${detalle}parte $p/$d: ${fa:-SIN FASE} (${sp:-?} specs) · "
+            case "$sp" in ''|*[!0-9]*) ;; *) specs_tot=$((specs_tot + sp)) ;; esac
+            [ -n "$fa" ] || ok=0
+            r="$(rango "$fa")"; [ "$r" = 5 ] && r=-1
+            if [ "$r" -gt "$peor_r" ]; then peor_r="$r"; peor="$fa"; peor_paso="$pa (parte $p/$d)"; fi
+          done
+          faltan=""
+          if [ -z "$de" ]; then
+            ok=0; faltan="todas (ningún veredicto de parte llegó)"
+          else
+            for i in $(seq 1 "$de"); do case " $vistas " in *" $i "*) ;; *) faltan="$faltan $i/$de" ;; esac; done
+            [ -z "$faltan" ] || ok=0
+          fi
+          [ -n "$faltan" ] && detalle="${detalle}FALTAN:${faltan}"
+          echo "backend-e2e por partes: ${detalle:-sin datos} · specs ejecutados (suma de partes): $specs_tot"
+          echo "fase agregada=${peor:-ninguna} · partes completas=$ok"
+          {
+            echo "FASE=$peor"
+            echo "PASO=$peor_paso"
+            echo "BE_PARTES_OK=$ok"
+            echo "BE_PARTES_DETALLE=${detalle:-sin datos} · specs: $specs_tot"
+          } >> "$GITHUB_ENV"
+      - name: Resumen
         run: |
           echo "backend-e2e  (deploy-blocking): ${{ needs.backend-e2e.result }} · fase=${FASE:-?} · paso=${PASO:-?}"
+          echo "backend-e2e  partes: ${BE_PARTES_DETALLE:-sin datos}"
           echo "frontend-e2e (bloqueante):      ${{ needs.frontend-e2e.result }}"
           # S-CI-1: un rojo sin fase se leyó seis commits como «la suite falla». Aquí el
           # rojo NOMBRA lo que se midió y a quién le toca — y `skipped`/`cancelled`
           # tampoco son verde: un gate deploy-blocking que no corre no gatea.
           case "${{ needs.backend-e2e.result }}" in
-            success) ;;
+            success)
+              # §102.3: verde solo si TODAS las partes dejaron veredicto. Si falta una, sus specs no
+              # gatearon (matriz mal editada o artifact perdido): no es verde.
+              if [ "${BE_PARTES_OK:-0}" != "1" ]; then
+                echo "::error::backend-e2e salió success pero NO llegaron los veredictos de todas sus partes (${BE_PARTES_DETALLE:-sin datos}). Specs sin gatear. Dueño: devops (matriz de e2e.yml / artifacts backend-e2e-fase-*). Bloquea el deploy (DEVOPS_NOTES §102.3)."
+                exit 1
+              fi ;;
             failure)
               case "$FASE" in
                 suite-roja)   echo "::error::backend-e2e: LA SUITE CORRIÓ y falló (integración real DB/Redis/s3-local). Dueño: backend. Specs anotados en el job. Bloquea el deploy." ;;
