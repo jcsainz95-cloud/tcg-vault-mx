@@ -37,6 +37,10 @@ export class RegisterDto {
   @MinLength(MIN_PASSWORD_LENGTH)
   password!: string;
 
+  /** LEGADO: `name` suelto ⇒ 400 `use_first_last` (lo rechaza el servicio). */
+  @IsOptional()
+  name?: unknown;
+
   // §NOMBRE-APELLIDO: obligatorios; los valida `assertFirstLastName` en el servicio (400 con `details.{field,reason}`).
   // `unknown` + `@IsOptional` para que un ausente llegue al servicio y diga QUÉ casilla falta (el pipe no da `details`).
   @IsOptional()
@@ -67,6 +71,10 @@ export class RegisterEmailOnlyDto {
   @NormalizedEmail()
   @IsEmail()
   email!: string;
+
+  /** LEGADO: `name` suelto ⇒ 400 `use_first_last` (lo rechaza el servicio). */
+  @IsOptional()
+  name?: unknown;
 
   /** §NOMBRE-APELLIDO: del comprador del checkout; obligatorios (`assertFirstLastName`; inválido ⇒ 400 y no se crea cuenta). */
   @IsOptional()
@@ -173,6 +181,10 @@ export class GoogleCompleteDto {
 
   @IsOptional()
   phone?: unknown;
+
+  /** LEGADO: `name` suelto ⇒ 400 `use_first_last` (lo rechaza el servicio). */
+  @IsOptional()
+  name?: unknown;
 
   /** §NOMBRE-APELLIDO: obligatorios salvo que el token de Google traiga `given_name`/`family_name` válidos. */
   @IsOptional()

@@ -204,6 +204,9 @@ export class AuthService {
 
   async register(dto: RegisterDto) {
     // §NOMBRE-APELLIDO: 400 con `details.{field,reason}` ANTES del celular y de hashear. Regla 5 contra el correo de la cuenta.
+    // `name` SUELTO (sin el par) ⇒ use_first_last; con el par completo se descarta (el par manda).
+    if (dto.name !== undefined && dto.firstName === undefined && dto.lastName === undefined) rejectLooseName();
+    assertPairTogether(dto.firstName, dto.lastName);
     const nm = assertFirstLastName(dto.firstName, dto.lastName, { account: { email: dto.email } });
     const phone = assertValidPhone(dto.phone); // §CELULAR: antes de hashear/crear; 422 PHONE_INVALID
     const passwordHash = await argon2.hash(dto.password);
@@ -248,6 +251,9 @@ export class AuthService {
   async registerEmailOnly(dto: RegisterEmailOnlyDto, requestIp?: string | null) {
     const email = dto.email;
     // §NOMBRE-APELLIDO: nunca se fabrica el nombre desde el correo; inválido ⇒ 400 y no se crea cuenta.
+    // `name` SUELTO (sin el par) ⇒ use_first_last; con el par completo se descarta (el par manda).
+    if (dto.name !== undefined && dto.firstName === undefined && dto.lastName === undefined) rejectLooseName();
+    assertPairTogether(dto.firstName, dto.lastName);
     const nm = assertFirstLastName(dto.firstName, dto.lastName, { account: { email } });
     // §CELULAR-ALTA (v2 §6.3): ninguna cuenta nueva sin celular válido. Inválido/ausente ⇒ 422 PHONE_INVALID y no se crea cuenta
     // (la compra como invitado sigue en el front).
@@ -930,7 +936,7 @@ export class AuthService {
    * Token vencido/inválido/de otro propósito ⇒ 401 `SIGNUP_EXPIRED`; celular inválido ⇒ 422 `PHONE_INVALID`. Idempotente: si la
    * cuenta ya existe por ese googleId (doble envío) responde como login; un correo ya registrado sigue el ligado de siempre.
    */
-  async googleComplete(signupToken: string, phoneRaw: unknown, firstNameRaw?: unknown, lastNameRaw?: unknown) {
+  async googleComplete(signupToken: string, phoneRaw: unknown, firstNameRaw?: unknown, lastNameRaw?: unknown, nameRaw?: unknown) {
     let payload: { purpose?: unknown; sub?: unknown; email?: unknown; name?: unknown; gn?: unknown; fn?: unknown; picture?: unknown };
     try {
       payload = await this.jwt.verifyAsync(signupToken, { secret: this.signupSecret(), algorithms: ['HS256'] });
@@ -948,6 +954,8 @@ export class AuthService {
     }
     // §NOMBRE-APELLIDO (NA-8): lo que escribe el cliente; si no escribió nada, `given_name`/`family_name` del token (solo si pasan §2).
     // Nunca se fabrica del correo. Regla 5 contra el correo de Google.
+    if (nameRaw !== undefined && firstNameRaw === undefined && lastNameRaw === undefined) rejectLooseName();
+    assertPairTogether(firstNameRaw, lastNameRaw);
     const typed = firstNameRaw !== undefined || lastNameRaw !== undefined;
     const nm = assertFirstLastName(
       typed ? firstNameRaw : payload.gn,

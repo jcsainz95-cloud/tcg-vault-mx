@@ -55,6 +55,18 @@ describe('Google alta con celular (§CELULAR-ALTA)', () => {
     expect(res.accessToken).toBe('a');
   });
 
+  it('M-13: un solo campo ⇒ pair_required; `name` suelto ⇒ use_first_last; sin par y token sin nombres válidos ⇒ 400 §2; 0 filas', async () => {
+    const { svc, create } = build();
+    const { pendingSignup } = (await svc.google('id')) as any;
+    const t = pendingSignup.signupToken;
+    const det = async (...a: any[]) => ((await (svc.googleComplete as any)(t, '5512345678', ...a).catch((e: any) => e)).details);
+    expect(await det('Ana', undefined)).toMatchObject({ field: 'lastName', reason: 'pair_required' });
+    expect(await det(undefined, 'López')).toMatchObject({ field: 'firstName', reason: 'pair_required' });
+    expect(await det(undefined, undefined, 'Ana López')).toMatchObject({ field: 'name', reason: 'use_first_last' });
+    expect(await det()).toMatchObject({ field: 'firstName' });
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('complete con celular inválido ⇒ 422 PHONE_INVALID y 0 filas', async () => {
     const { svc, create } = build();
     const { pendingSignup } = (await svc.google('id')) as any;

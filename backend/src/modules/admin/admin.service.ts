@@ -782,6 +782,9 @@ export class AdminService {
     if (hasPair && dto.name !== undefined) rejectLooseName();
     let name = '';
     if (!hasPair) {
+      if (dto.name === undefined && dto.role === Role.customer) {
+        throw BusinessException.badRequest('VALIDATION_ERROR', 'firstName and lastName are required', { field: 'firstName', reason: 'pair_required' });
+      }
       if (typeof dto.name !== 'string' || dto.name.trim().length === 0) {
         throw BusinessException.validation('VALIDATION_ERROR', 'Name is required', { field: 'name' });
       }

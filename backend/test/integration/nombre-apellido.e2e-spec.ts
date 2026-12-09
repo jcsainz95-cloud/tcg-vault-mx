@@ -67,10 +67,16 @@ describe('E2E — §NOMBRE-APELLIDO', () => {
       expect(await h.prisma.user.count({ where: { email: mail('reg') } })).toBe(0);
     });
 
-    it('un `name` suelto del contrato viejo no sirve: falta firstName ⇒ 400', async () => {
-      const res = await reg({ name: 'Juan Sainz' });
-      expect(res.status).toBe(400);
-      expect(res.body.error.details.field).toBe('firstName');
+    it('M-13: `name` suelto ⇒ 400 use_first_last; un solo campo ⇒ 400 pair_required; no se crea cuenta', async () => {
+      const loose = await reg({ name: 'Juan Sainz' });
+      expect([loose.status, loose.body.error.details]).toEqual([400, { field: 'name', reason: 'use_first_last' }]);
+      const one = await reg({ firstName: 'Juan' });
+      expect([one.status, one.body.error.details]).toEqual([400, { field: 'lastName', reason: 'pair_required' }]);
+      const eo = await h.api('POST', '/auth/register/email-only', { json: { email: mail('reg'), phone: '5512345678', name: 'Juan Sainz' } });
+      expect([eo.status, eo.body.error.details]).toEqual([400, { field: 'name', reason: 'use_first_last' }]);
+      const eo1 = await h.api('POST', '/auth/register/email-only', { json: { email: mail('reg'), phone: '5512345678', lastName: 'Sainz' } });
+      expect([eo1.status, eo1.body.error.details]).toEqual([400, { field: 'firstName', reason: 'pair_required' }]);
+      expect(await h.prisma.user.count({ where: { email: mail('reg') } })).toBe(0);
     });
 
     it.each([
@@ -278,6 +284,8 @@ describe('E2E — §NOMBRE-APELLIDO', () => {
       expect([loose.status, loose.body.error.details]).toEqual([400, { field: 'name', reason: 'use_first_last' }]);
       const one = await h.api('POST', '/admin/users', { token: admin, json: { ...base, firstName: 'Ana' } });
       expect([one.status, one.body.error.details]).toEqual([400, { field: 'lastName', reason: 'pair_required' }]);
+      const none = await h.api('POST', '/admin/users', { token: admin, json: base });
+      expect([none.status, none.body.error.details.reason]).toEqual([400, 'pair_required']);
       const ok = await h.api('POST', '/admin/users', { token: admin, json: { ...base, firstName: 'Ana', lastName: 'López' } });
       expect([ok.status, ok.text]).toEqual([201, ok.text]);
       const row = await h.prisma.user.findUniqueOrThrow({ where: { email } });

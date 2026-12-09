@@ -78,13 +78,12 @@ NO MEDIDO: Railway (versión, rol, borde/IP real para `X-Forwarded-For`), `PRIVA
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-09 · §NOMBRE-APELLIDO 2.º rechazo de QA (M-6, M-7, M-8, alta M6) · pendiente re-gate qa + seguridad-lead
-- M-6: el `user` de login/register/google (`auth.service.ts publicUser`) gana `nameSource` (como `/users/me`); `firstName/lastName` ya iban vía `nameFields`.
-- M-7: `account-setup`/`set-password` con un solo campo del par ⇒ 400 `pair_required` (`details.field` = el que falta), antes de tocar el token.
-- M-8: `name` suelto en esas dos rutas ⇒ 400 `use_first_last` siempre (se retira la rama legado; `assertLegacyNameUsable` queda exportada solo por su spec).
-- Alta M6 (`POST /admin/users`): CLIENTE exige `{firstName,lastName}` (§2 contra su correo; guarda name derivado, firstName, lastName, `nameSource='user'`); `name` suelto ⇒ 400 `use_first_last` (se evalúa tras las validaciones 422 de rol/correo/usuario/celular); un campo ⇒ `pair_required`; par + `name` ⇒ `use_first_last`. EQUIPO (sin correo): sigue con `name` (y acepta el par). FRONT: el formulario de alta de cliente debe mandar el par, no `name`; el alta de equipo puede seguir con `name`.
-- Pruebas: unit 660 suites / 11461 tests verdes; lint y tsc limpios; e2e nombre-apellido, auth*, cta*, admin*, account-profile, ficha*, staff*, stf*, phone*, users*, reset* = 20 suites / 347 tests verdes. Rojo medido 3/3 al revertir (login nameSource, M-7/M-8, alta M6). Specs que mandaban `name` de cliente migrados (admin.user-create, cta-gate, staff-without-email, phone-required).
-- NO MEDIDO: producción, `prettier --check`, e2e completa de una corrida.
+## Backend (backend) — 2026-12-09 · QA M-13 (errores de nombre coherentes) · pendiente re-gate qa + seguridad-lead
+- `/auth/register` y `register/email-only`: `name` suelto (sin el par) ⇒ 400 `use_first_last` (`field:name`); un solo campo ⇒ 400 `pair_required` (`field` = el que falta). Par completo + `name` ⇒ el `name` se descarta (lo exige cta-cuenta-correo CTA-B1).
+- `google/complete`: un solo campo ⇒ `pair_required`; `name` suelto ⇒ `use_first_last`; sin par y `given_name/family_name` del token que no pasan §2 ⇒ 400 §2 (ya era así; ahora con prueba).
+- Alta M6 de cliente sin ningún nombre ⇒ 400 `pair_required` (`field:firstName`); equipo sigue con 422 `field:name`; orden de las demás validaciones intacto. DTOs ganan `name?: unknown` (antes el whitelist lo descartaba).
+- Pruebas: unit 660 suites / 11462 tests verdes; e2e nombre-apellido, auth*, cta*, admin* verdes (14 suites; cta-cuenta-correo corregida a regla «solo suelto»). Rojo medido: unit google-signup 1/7, e2e nombre-apellido 2/31 al revertir src.
+- NO MEDIDO: producción, e2e completa de una corrida.
 
 ## Frontend (frontend) — 2026-12-09 · §NOMBRE-APELLIDO 2.º rechazo de QA (B-2, I-3, M-5, M-6 front, M-9, alta M6) · pendiente re-gate qa + seguridad-lead
 - B-2: `e2e/cuenta-correo.spec.ts` espera 3 inputs (correo+Nombre+Apellidos) en T4 y upsell, y llena las dos casillas en account-setup (nombres válidos). Mock 7/7; modo real NO MEDIDO.
