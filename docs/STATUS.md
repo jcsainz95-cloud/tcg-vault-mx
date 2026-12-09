@@ -54,13 +54,14 @@ NO MEDIDO: Railway (versión, rol, tamaño de tablas, borde/IP), 503 real con Re
 - BD-S2 BAJA (backend; caduca 2027-01-31): sangría rota en `master-set.service.ts:1175` (lint/format). Cierre: `prettier --check`.
 - NO MEDIDO: navegador (visor/foco), `npm audit` (sin dependencias nuevas en el diff), e2e con BD (no corrí `boveda-detalle.e2e-spec`).
 
-## QA (qa) — 2026-12-08 · RE-GATE Card Show E1 (front 259a657d, devops 9aeeed83, back 16b78aa1) · APROBADO (texto de qa, transcrito por el orquestador)
-- Frontend es/en a 1280 y 400 px: sin «MX$NaN»; «Pendientes» en texto; `?eventId=…&followUp=due` sin errores; fichas de dic-2026 legibles sin filtrar nombre de menor; patrocinios sin recorte; sin scroll horizontal.
-- `.env.example` censo rc=0; doc-size y format-mix verdes.
-- Cambio de correo sobre copia con dic-2026: tras dos sincronías 130 contactos, 1 fila por identidad, baja conservada, celular borrado no se repone; tomar correo viejo de otro ⇒ 409.
-- Migraciones 20261223100000 + 20261224100000: leads/preinscripciones idénticos (169/48, misma suma); trigger bloquea anuncio del legado; revert deja esquema idéntico.
-- Medido: 7 suites card-show + enum-query-axes 1070/1070; parity+units 201/201; jest backend 11380/11380; vitest frontend 7044 ✓; tsc 0; eslint 0. Roles en sus rutas.
-- MENOR: relleno de `consentOrigins` busca solo por buzón actual, no por alias (`migration.sql:10-18`); sin efecto hoy (tabla vacía al migrar).
+## QA (qa) — 2026-12-09 · GATE §BOVEDA-DETALLE `4987b934..35b7a212` · RECHAZADO (2 bloqueantes) (texto de qa, transcrito por el orquestador)
+- Medido: unit back 657/657 suites (11388 tests); e2e back 30/30 suites (1424 tests: holdings/vault/m4/master-set/physical/boveda-detalle); vitest front 7044 ok, 5 fallos por tiempo en M10View (no tocado; aislado 19/19); Playwright con mocks m4-mobile/m4-preparation/master-set 20 ok, 2 saltados; next build y nest build exit 0; tsc y eslint limpios.
+- B-1 BLOQUEANTE (frontend): master set combinado (Celebrations) pinta «25/50»: MasterSetPanel.tsx:348 usa printedTotal sumado (master-set.service.ts:687-697). Viola BD-2. Mínimo: sin total si hay partSetIds.
+- B-2 BLOQUEANTE (frontend y backend): «Pagadas sin asignar» de sellado muestra número y colección de la carta ancla: PaidUnassignedBlock.tsx:70-74 ignora f.isSealed; vault-physical-inventory.service.ts:249,262 no anulan number/setCode en sellado. Viola BD-8.
+- I-1 (arquitecto): «número/total» con prefijo (TG05/30, promos) no es lo impreso; NO MEDIDO con catálogo real.
+- I-2 (arquitecto/frontend): fila M4 de sellado muestra «Colección <set del ancla>» (setName no se anula).
+- Menores: m-1 STATUS del front dentro del commit del back ae93c13d; m-2 API_CONTRACT.md 25050 B; m-3 setPrintedTotal también en catálogo público (no está en el §1); m-4 foto de CellDrawer empuja controles en celular; m-5 título del visor sin lang="en"; m-6 visor en línea en Cartas.
+- OK: BD-1/3/4/5/6/7/9; solo aditivo; rutas respetadas; «HOLO HOLO NM» viene del fixture (la fila real dice «HOLO NM»); móvil usable para palomear (MOB-1..5 a 360 y 390 px).
 
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
