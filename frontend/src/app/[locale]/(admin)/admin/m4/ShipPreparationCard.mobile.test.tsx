@@ -170,6 +170,22 @@ describe('MOB-4 · la foto se amplía con un toque', () => {
     expect(c.textContent).not.toMatch(/null|undefined/);
   });
 
+  it('BD-8 (I-2): sellado (`card.isSealed`) no pinta «Número» ni «Colección» aunque el set del ancla viaje', async () => {
+    serve(shipOrder([item('a', { card: { name: 'Booster Box', setName: 'Ancla Set', number: null, setCode: null, finish: 'normal', conditionLabel: 'Mint', isSealed: true, imageSmallUrl: 'https://images.pokemontcg.io/x/1.png' } })]));
+    renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
+    const c = await card();
+    expect(within(c).queryByTestId('prep-number')).toBeNull();
+    expect(within(c).queryByTestId('prep-collection')).toBeNull();
+    expect(c.textContent).not.toMatch(/Ancla Set/);
+  });
+
+  it('I-1: número con prefijo (TG05) va tal cual, sin total', async () => {
+    serve(shipOrder([item('a', { card: { name: 'Pikachu', setName: 'Lost Origin', setCode: 'LOR', setPrintedTotal: 196, number: 'TG05', finish: 'holofoil', conditionLabel: 'NM', imageSmallUrl: 'https://images.pokemontcg.io/x/1.png' } })]));
+    renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
+    const c = await card();
+    expect(within(c).getByTestId('prep-number').textContent).toBe('TG05');
+  });
+
   it('sin `imageSmallUrl`: pozo de papel y SIN disparador', async () => {
     serve(shipOrder([item('a')]));
     renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');

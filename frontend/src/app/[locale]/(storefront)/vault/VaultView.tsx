@@ -406,7 +406,7 @@ export function VaultView() {
                     const displayImage =
                       (isSealed ? h.sealedImageUrl : undefined) ?? h.card.imageSmallUrl;
                     const identity: CardIdentity = isSealed
-                      ? { name: displayName, imageSmallUrl: displayImage ?? null, imageLargeUrl: null }
+                      ? { name: displayName, imageSmallUrl: displayImage ?? null, imageLargeUrl: null, sealed: true }
                       : {
                           name: displayName,
                           number: h.card.number,

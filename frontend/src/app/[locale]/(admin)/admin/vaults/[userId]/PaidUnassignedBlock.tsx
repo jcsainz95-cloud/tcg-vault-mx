@@ -69,6 +69,7 @@ export function PaidUnassignedBlock({ lines }: { lines: PaidUnassignedLine[] }) 
           const c = (l.card ?? {}) as Record<string, unknown>;
           const identity: CardIdentity = {
             name: f.name ?? '—',
+            sealed: f.isSealed,
             number: f.number,
             setName: f.setName,
             setCode: str(c.setCode),

@@ -73,6 +73,13 @@ interface Props {
   setPrintedTotal?: number | null;
 }
 
+/** §BOVEDA-DETALLE (B-1): colección de la carta abierta cuando difiere de la del set principal (master combinado: la PARTE). */
+export interface CellSetDetail {
+  setName: string | null;
+  setCode: string | null;
+  setPrintedTotal: number | null;
+}
+
 /**
  * Drawer COMPARTIDO de celda (§4.20f). Todas las vistas muestran las CASILLAS POR ACABADO
  * (variants[] v1.20). Las acciones dependen del modo: captura/publicación/ajuste SOLO en
@@ -103,11 +110,11 @@ export function CellDrawer({
     >
       <div className="flex flex-col gap-6">
         {/* §BOVEDA-DETALLE: qué carta es (número con total + colección con código) y su foto grande, en las tres vistas del binder. */}
-        <section className="flex flex-col items-start gap-3 sm:flex-row" data-testid="cell-detail">
+        <section className="flex flex-row items-start gap-3" data-testid="cell-detail">
           <CardImage
             src={cardPhotoSrc(cell.imageLargeUrl, cell.imageSmallUrl)}
             alt={cell.name}
-            className="w-full max-w-[220px] shrink-0"
+            className="w-24 shrink-0 sm:w-[220px]"
           />
           <CardNumberCollection
             card={{ name: cell.name, number: cell.number, setName, setCode, setPrintedTotal }}

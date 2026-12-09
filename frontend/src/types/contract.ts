@@ -2491,6 +2491,8 @@ export interface PreparationItemDTO {
     imageLargeUrl?: string | null; // Card.imageLargeUrl
     setCode?: string | null; // CardSet.ptcgoCode (publicPtcgoCode)
     setPrintedTotal?: number | null; // CardSet.printedTotal
+    /** §BOVEDA-DETALLE (opcional): marca de sellado; si falta se lee `false`. Sellado ⇒ sin Número/Colección. */
+    isSealed?: boolean;
     // §ORDEN-SET (opcionales: servidor anterior ⇒ ausentes ⇒ «Sin set»). Solo para agrupar/ordenar.
     setKey?: string | null; // CardSet.externalId
     setReleaseDate?: string | null; // CardSet.releaseDate «YYYY/MM/DD»
@@ -4334,6 +4336,8 @@ export interface SetPartDTO {
   catalogCardCount: number;
   /** v1.80 (P-71): el código de ESTA parte, no el del principal. */
   ptcgoCode: string | null;
+  /** §BOVEDA-DETALLE (opcional; servidor anterior ⇒ ausente): total impreso de ESTA parte, nunca el sumado del master. */
+  printedTotal?: number | null;
 }
 
 /**

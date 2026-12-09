@@ -73,6 +73,7 @@ export function CardInfo({
   t,
   version,
   versionInternalLine,
+  isSealed,
 }: {
   card: PreparationItemDTO['card'];
   folio: string;
@@ -83,6 +84,8 @@ export function CardInfo({
   versionInternalLine?: string | null;
   /** Id del nombre de la carta: lo usa el `role="group"` de los controles de palomeo (§36.5). */
   nameId?: string;
+  /** BD-8: pieza sellada ⇒ sin «Número» ni «Colección». Si falta, se lee `card.isSealed`. */
+  isSealed?: boolean;
   t: Translator;
 }) {
   const identity: CardIdentity = {
@@ -93,6 +96,7 @@ export function CardInfo({
     setPrintedTotal: card.setPrintedTotal,
     imageSmallUrl: card.imageSmallUrl,
     imageLargeUrl: card.imageLargeUrl,
+    sealed: isSealed ?? card.isSealed === true,
   };
   return (
     <>
@@ -120,7 +124,7 @@ export function CardInfo({
         </p>
         {/* BD-1/2/3: número (con total) y colección (con código) SIN abrir nada; catálogo ⇒ lang="en" (BD-9). */}
         <CardNumberCollection card={identity} testIdPrefix="prep" />
-        {!card.setName && !card.number && (
+        {!identity.sealed && !card.setName && !card.number && (
           <p className="text-sm font-semibold text-text">{DASH}</p>
         )}
         <p className="flex flex-wrap items-center gap-2 text-sm">

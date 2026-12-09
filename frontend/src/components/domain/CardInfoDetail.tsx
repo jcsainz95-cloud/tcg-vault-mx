@@ -19,11 +19,14 @@ const clean = (v: string | null | undefined): string | null => {
   return s === '' ? null : s;
 };
 
-/** BD-2: «025/198»; sin total o con «/» ya dentro del número ⇒ el número tal cual; sin número ⇒ null. */
+/**
+ * BD-2 (regla I-1): «025/198» SOLO si el número es puramente dígitos y hay total. Con prefijo o letras (TG05, GG12,
+ * SWSH001…) o con «/» ya dentro ⇒ el número tal cual; sin número ⇒ null.
+ */
 export function formatCardNumber(number: string | null | undefined, printedTotal?: number | null): string | null {
   const n = clean(number);
   if (!n) return null;
-  if (n.includes('/')) return n;
+  if (!/^\d+$/.test(n)) return n;
   if (typeof printedTotal === 'number' && Number.isFinite(printedTotal) && printedTotal > 0) return `${n}/${printedTotal}`;
   return n;
 }
@@ -49,6 +52,8 @@ export interface CardIdentity {
   setPrintedTotal?: number | null;
   imageSmallUrl?: string | null;
   imageLargeUrl?: string | null;
+  /** BD-8 (B-2/I-2): sellado ⇒ sin «Número» ni «Colección» en ninguna vista, diga lo que diga el dato. */
+  sealed?: boolean;
 }
 
 /** Rótulo + valor de catálogo (`lang="en"`, BD-9). Devuelve null si no hay nada que mostrar. */
@@ -62,8 +67,8 @@ export function CardNumberCollection({
   testIdPrefix?: string;
 }) {
   const t = useTranslations('cardInfo');
-  const num = formatCardNumber(card.number, card.setPrintedTotal);
-  const col = formatCollection(card.setName, card.setCode);
+  const num = card.sealed ? null : formatCardNumber(card.number, card.setPrintedTotal);
+  const col = card.sealed ? null : formatCollection(card.setName, card.setCode);
   if (!num && !col) return null;
   return (
     <dl className={`flex flex-col gap-0.5 text-sm ${className}`}>
@@ -132,6 +137,7 @@ export function CardPhotoViewer({
         open={open}
         onClose={close}
         title={card.name}
+        titleLang="en"
         footer={
           <Button variant="secondary" className="min-h-[44px] w-full sm:w-auto" onClick={close}>
             {t('close')}

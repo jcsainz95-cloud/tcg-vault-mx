@@ -7,6 +7,8 @@ export interface ModalProps {
   open: boolean;
   onClose: () => void;
   title: string;
+  /** Idioma del título cuando es dato de catálogo (p. ej. nombre de carta en inglés). */
+  titleLang?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
   /** `xl` = ficha a página casi completa (M6 §FICHA-CLIENTE). Por defecto `md`. */
@@ -14,7 +16,7 @@ export interface ModalProps {
 }
 
 /** Modal / bottom-sheet (DESIGN_SYSTEM §7.6) con foco y Esc. */
-export function Modal({ open, onClose, title, children, footer, size = 'md' }: ModalProps) {
+export function Modal({ open, onClose, title, titleLang, children, footer, size = 'md' }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   // Foco inicial: SOLO cuando el modal pasa a abierto (dep únicamente `open`). `onClose` es una
@@ -56,7 +58,7 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }: M
         className={`flex max-h-[100dvh] w-full ${size === 'xl' ? 'max-w-6xl' : 'max-w-md'} flex-col border-t border-border bg-bg p-5 outline-none sm:max-h-[90vh] sm:border`}
       >
         <div className="mb-4 flex shrink-0 items-center justify-between">
-          <h2 className="font-serif text-xl text-text">{title}</h2>
+          <h2 lang={titleLang} className="font-serif text-xl text-text">{title}</h2>
           <button
             type="button"
             onClick={onClose}
