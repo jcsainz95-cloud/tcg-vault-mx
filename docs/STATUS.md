@@ -57,14 +57,12 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 Vigentes (resumen): CS-R2 MEDIA aceptada (backend, caduca 2026-12-31, cierre: contador en memoria o fail-closed en POST); CS-R1t, CS-R3, CS-R4, CM-S5 (2026-12-31); CM-S1, CM-S2 (no enviar correo a `utmSource=mostrador` sin supresión/doble opt-in), CM-S3, CM-S4 (revocar el enlace al terminar el evento), M8-3r, SC-5b (2027-03-01) (2027-01-31); R-1 (2027-01-15), IR-2; SC-3, OS-5, FS-1, PB-2/3/4, SC-4 (`buylist.service.ts` 11 515 líneas), SC-5, PC-1, PC-2, AE-14, AE-15, AE-8b, `MasterSetBinder.tsx` 1 438 líneas.
 NO MEDIDO: Railway (versión, rol, borde/IP real para `X-Forwarded-For`), `PRIVACY_POLICY_VERSION` de producción y filas reales de `consentOrigins`, 503 real con Redis caído, carga con decenas de miles de contactos, navegador (XSS por lectura de código), `npm audit`, `vendors` con nombre personal en ejecución.
 
-## QA (qa) — 2026-12-09 · RE-GATE 2 §NOMBRE-APELLIDO `86c78a58..53181c1f` · RECHAZADO (B-2r, B-4) (texto de qa, transcrito por el orquestador)
-- Medido (HEAD 57690d2d): unit back 660/660 (11461); integración COMPLETA 263/263 suites, 4623 tests (2 shards); vitest 7191 ✓ 0 ✗; Playwright mock COMPLETO 468 ✓ 0 ✗; tsc/lint 0; builds OK. `cuenta-correo.spec.ts` en modo REAL: 5/7 (CTA-E4, E5 rojos).
-- Cerrados con front+back reales: I-3, M-5, M-6, M-7, M-8, M-9, M-10 (texto), alta M6 (cliente con par 201; operador 403; equipo con `name` 201).
-- B-2r BLOQUEANTE (frontend): `e2e/cuenta-correo.spec.ts:233` registra con `name:'Cliente E2E'` ⇒ 400; CTA-E4 (:251) y CTA-E5 (:283) rojos en real ⇒ `e2e-real.yml:638-644` (`--min 7`) en rojo.
-- B-4 BLOQUEANTE (contrato): `API_CONTRACT_NOMBRE_APELLIDO.md:29` dice que con nombres de Google que no pasan §2 la cuenta se crea con `nameRequired=true`; el código (`auth.service.ts:951-956`) responde 400 y no la crea.
-- I-4 (frontend): ayudantes @real con `name` de cliente: `e2e/wishlist.spec.ts:534`, `e2e/utils/temp-actors.ts:134` (además sin `phone`).
-- Menores: M-11 alta M6: error de nombre también dispara el banner genérico; copia «tu usuario»; casillas en rojo al reabrir (`M6View.tsx:247-251,294-301,800`); M-12 el front no comprueba el total de 120 (`validate.ts:85-106` vs `person-name.ts:131`); M-13 (backend) 400 incoherentes: cliente M6 sin nombre ⇒ 422 `field:name`; `/auth/register` con `name` suelto ⇒ `too_short` y no `use_first_last`; `google/complete` con un campo ⇒ `too_short`, con `name` suelto lo ignora y da 200.
-- NO MEDIDO: Google real, Stripe, correos reales, Skydropx, WebKit/Firefox, inglés, otros specs @real, `npm audit`.
+## QA (qa) — 2026-12-09 · RE-GATE 3 §NOMBRE-APELLIDO `57690d2d..7fdccfba` · APROBADO (0 bloqueantes/importantes) (texto de qa, transcrito por el orquestador)
+- Medido (HEAD 7fdccfba): unit back 660/660 (11462); integración COMPLETA 262/263 suites, 4622/4623 (2 shards; rojo D9-6 `d9-formula-version:88`, ajeno al delta, ver M-17); vitest 7193 ✓ 0 ✗; Playwright mock COMPLETO 468 ✓ 0 ✗; tsc/lint 0; builds OK. REAL: `cuenta-correo.spec.ts` 7/7 (cumple `--min 7`); `wishlist`+`account` 20/22 (2 rojos por paginación de la BD de QA, M-18).
+- Cerrados con front+back reales: B-2r, B-4 (contrato :29 = `auth.service.ts:957-964`), I-4, M-11, M-12, M-13.
+- Par completo + `name` ⇒ se descarta: obligatorio en email-only (CTA-B1); en register/google aceptable, el contrato debe decirlo (M-14).
+- Menores: M-14 (arquitecto) «suelto» ambiguo; M-15 (backend) M6 cliente `name:""|null` ⇒ 422 `field:name` (`admin.service.ts:785`); M-16 (frontend) 400 del total >120 se mostraría como «máximo 60»; M-17 (backend/devops) D9-6 rojo en BD sucia (tic ~7 s > 5 s de la tx); M-18 (frontend) `wishlist.spec.ts:479,504` dependen de la página 1 de /sellado.
+- NO MEDIDO: Google real, Stripe, correos reales, Skydropx, WebKit/Firefox, inglés, otros @real, `npm audit`, BD limpia para D9-6.
 
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
