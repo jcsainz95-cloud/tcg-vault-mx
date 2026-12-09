@@ -48,7 +48,7 @@ const SUMMARY = {
     { key: 'mostrador_link', done: false, blocking: false }, { key: 'cuts_unclosed', done: true, blocking: false },
   ], followUpsDue: 2,
 };
-const C_ANA: CsContactListItem = { id: 'c-ana', name: 'Ana López Ruiz', brand: null, types: ['attendee'], email: 'ana@correo.mx', phone: '5512345678', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }, { id: 'e1', shortName: 'Dic 26' }], notices: 'yes' };
+const C_ANA: CsContactListItem = { id: 'c-ana', name: 'Ana López Ruiz', brand: null, types: ['attendee'], email: 'ana@correo.mx', phone: '5512345678', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }, { id: 'e1', shortName: 'Dic 26' }], notices: 'yes', firstRegisteredAt: '2026-12-06T18:00:00Z' };
 const C_ROD: CsContactListItem = { id: 'c-rod', name: 'Rodrigo', brand: null, types: ['attendee'], email: 'rodrigo@correo.mx', phone: null, notAsked: ['lastName', 'phone'], events: [{ id: 'e1', shortName: 'Dic 26' }], notices: 'yes' };
 const C_SLABS: CsContactListItem = { id: 'c-slabs', name: 'Slabs MX', brand: 'Slabs MX', types: ['merchant'], email: 'contacto@slabs.mx', phone: '8155667788', notAsked: [], events: [{ id: 'e2', shortName: 'Vol. 2' }], notices: 'yes', followUp: { status: 'contacted', lastNoteAt: '2027-01-26', followUpOn: '2027-02-02', due: false } };
 const SLABS_DETAIL: CsContactDetail = {
@@ -345,7 +345,9 @@ describe('contactos (CSE-1.19)', () => {
     expect(within(table).getByTestId('cs-contact-c-rod')).toHaveTextContent('no se pidió');
     expect(within(table).getByTestId('cs-contact-c-rod')).toHaveTextContent('apellido: no se pidió');
     expect(within(table).getByTestId('cs-contact-c-slabs')).toHaveTextContent(/Contactado · última nota/);
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Contacto', 'Tipo', 'Correo', 'Celular', 'Eventos', 'Avisos']);
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Contacto', 'Tipo', 'Correo', 'Celular', 'Eventos', 'Avisos', 'Registro']);
+    expect(within(table).getByTestId('cs-registered-c-ana')).toHaveTextContent('6 dic 2026');
+    expect(within(table).getByTestId('cs-registered-c-rod')).toHaveTextContent('—');
     expect(screen.queryByLabelText('Estado')).toBeNull();
   });
 
@@ -373,8 +375,8 @@ describe('contactos (CSE-1.19)', () => {
     expect(v2).toHaveTextContent('Compra CS-000118');
     expect(v2).toHaveTextContent('Diego López Ruiz (menor)');
     expect(v2).toHaveTextContent('no ha llegado');
-    expect(screen.getByTestId('cs-hist-e1')).toHaveTextContent('Registro de visitante · interés Pokémon · llegada: sin dato');
-    expect(screen.getByTestId('cs-hist-e1')).toHaveTextContent('Preinscrito torneo Pokémon · sábado · llegada: sin dato');
+    expect(screen.getByTestId('cs-hist-e1')).toHaveTextContent('Registro de visitante · interés Pokémon · Registrado el 1 dic 2026 · llegada: sin dato');
+    expect(screen.getByTestId('cs-hist-e1')).toHaveTextContent('Preinscrito torneo Pokémon · sábado · Registrado el 2 dic 2026 · llegada: sin dato');
     expect(screen.getByTestId('cs-hist-e1')).not.toHaveTextContent(/undefined|lead|signup/);
   });
 

@@ -1951,6 +1951,8 @@
         "colPhone": "Mobile",
         "colEvents": "Events",
         "colNotices": "Notices",
+        "colRegistered": "Registered",
+        "registeredOn": "Registered on {date}",
         "notices": {
           "yes": "Yes",
           "unsubscribed": "Unsubscribed",

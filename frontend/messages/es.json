@@ -1951,6 +1951,8 @@
         "colPhone": "Celular",
         "colEvents": "Eventos",
         "colNotices": "Avisos",
+        "colRegistered": "Registro",
+        "registeredOn": "Registrado el {date}",
         "notices": {
           "yes": "Sí",
           "unsubscribed": "Baja",

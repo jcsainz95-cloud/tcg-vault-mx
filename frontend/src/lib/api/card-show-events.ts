@@ -165,6 +165,8 @@ export interface CsContactListItem {
   events: { id: string; shortName: string }[];
   notices: CsNotices;
   followUp?: CsFollowUp;
+  /** ISO del primer registro (null si no hay); opcional por compatibilidad. */
+  firstRegisteredAt?: string | null;
 }
 
 export interface CsContactFilters {

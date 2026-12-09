@@ -118,7 +118,7 @@ export function ContactsTab({ presetFollowUp = false, presetEventId = '' }: { pr
                 <p className="font-mono text-xs text-muted" data-testid="cs-contacts-count">{t('count', { n: total })}</p>
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-sm" data-testid="cs-contacts-table">
-                    <thead><tr className="border-b border-border"><Th>{t('colContact')}</Th><Th>{t('colType')}</Th><Th>{t('colEmail')}</Th><Th>{t('colPhone')}</Th><Th>{t('colEvents')}</Th><Th>{t('colNotices')}</Th></tr></thead>
+                    <thead><tr className="border-b border-border"><Th>{t('colContact')}</Th><Th>{t('colType')}</Th><Th>{t('colEmail')}</Th><Th>{t('colPhone')}</Th><Th>{t('colEvents')}</Th><Th>{t('colNotices')}</Th><Th>{t('colRegistered')}</Th></tr></thead>
                     <tbody>
                       {items.map((c) => <Row key={c.id} c={c} active={sel === c.id} onSelect={() => setSel(c.id)} fu={isBiz(c.types) ? fuText(c.followUp) : null} />)}
                     </tbody>
@@ -149,6 +149,7 @@ export function ContactsTab({ presetFollowUp = false, presetEventId = '' }: { pr
 
 function Row({ c, active, onSelect, fu }: { c: CsContactListItem; active: boolean; onSelect: () => void; fu: string | null }) {
   const t = useTranslations('admin.csx.ct');
+  const locale = useLocale() as AppLocale;
   const na = (f: string) => (c.notAsked.includes(f) ? <span className="text-muted">{t('notAsked')}</span> : '—');
   return (
     <tr className={cn('border-b border-border', active && 'bg-surface-2')} data-testid={`cs-contact-${c.id}`}>
@@ -165,6 +166,7 @@ function Row({ c, active, onSelect, fu }: { c: CsContactListItem; active: boolea
       <Td className="tabular">{c.phone ?? na('phone')}</Td>
       <Td>{c.events.map((e) => e.shortName).join(' · ') || '—'}</Td>
       <Td><span className={cn('font-mono text-[11px] uppercase tracking-[0.06em]', c.notices === 'yes' ? 'text-text' : 'text-accent')}>{t(`notices.${c.notices}`)}</span></Td>
+      <Td className="tabular" ><span data-testid={`cs-registered-${c.id}`}>{shortDate(c.firstRegisteredAt, locale) || '—'}</span></Td>
     </tr>
   );
 }
@@ -241,14 +243,16 @@ function EventHistory({ e, contact }: { e: CsContactEventHistory; contact: CsCon
   /** Registros legados del servidor: `lead` (type/interest) o `signup` (preRegistration). */
   const legacyText = (l: CsLegacyEntry): string => {
     const minor = l.isMinor ? ` ${t('minor')}` : '';
+    const when = shortDate(l.createdAt, locale);
+    const reg = when ? ` · ${t('registeredOn', { date: when })}` : '';
     if (l.kind === 'signup') {
       const pr = l.preRegistration;
       const parts = [t('legacySignup', { game: known('game', pr?.game) || '—' }) + minor];
       if (pr?.day) parts.push(known('day', pr.day));
-      return parts.join(' · ');
+      return parts.join(' · ') + reg;
     }
     const head = known('legacyKind', l.type) || l.type || l.kind;
-    return `${head}${minor}${l.interest ? ` · ${t('legacyInterest', { game: known('game', l.interest) })}` : ''}`;
+    return `${head}${minor}${l.interest ? ` · ${t('legacyInterest', { game: known('game', l.interest) })}` : ''}${reg}`;
   };
   const biz = isBiz(contact.types);
   return (
