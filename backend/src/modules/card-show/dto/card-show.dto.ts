@@ -155,4 +155,6 @@ export class NotifyDto {
   @IsOptional() @IsString() @MaxLength(MAX_PHONE_INPUT_LEN) phone?: string;
   @IsOptional() @IsString() @MinLength(1) @MaxLength(MAX_NAME_LEN) @Matches(NAME_WHITELIST) @Matches(NO_HTTP) brand?: string;
   @IsOptional() @IsIn(['pokemon', 'riftbound', 'lorcana', 'shardbugs', 'magic', 'other']) vendorGame?: string;
+  // CSR-22: «Tengo 18 años o más». Obligatorio `true` para vendor/sponsor (lo aplica `parseTypedNotify`); en attendee se ignora. Nunca se guarda.
+  @IsOptional() @IsBoolean() adult?: boolean;
 }

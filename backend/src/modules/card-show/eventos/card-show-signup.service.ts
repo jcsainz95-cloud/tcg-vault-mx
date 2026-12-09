@@ -49,7 +49,8 @@ export function parseTypedNotify(dto: Record<string, unknown>): TypedNotify {
   if (!(kind in KIND_RANK)) throw bad('kind');
   const allowed = FIELDS_BY_KIND[kind];
   for (const f of ALL_TYPED) if (dto[f] !== undefined && !allowed.includes(f)) throw bad(f);
-  if (kind === 'attendee') return { kind };
+  if (kind === 'attendee') return { kind }; // `adult` se acepta y se ignora (CSR-22)
+  if (dto.adult !== true) throw bad('adult'); // CSR-22: falta o false ⇒ 400; el valor nunca se guarda
   const str = (f: string): string => {
     const v = dto[f];
     if (typeof v !== 'string' || v.trim() === '') throw bad(f);

@@ -17,8 +17,8 @@ import { DEFAULT_PRIVACY_VERSION } from '../../src/modules/card-show/privacy-ver
 jest.setTimeout(60_000);
 
 const RUN = `csr${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
-const VALID_VENDOR = { kind: 'vendor', firstName: 'Ana', lastName: 'Lopez', phone: '55 1234 5678', brand: 'Cartas Ana', vendorGame: 'pokemon' };
-const VALID_SPONSOR = { kind: 'sponsor', firstName: 'Beto', lastName: 'Ruiz', phone: '+52 1 55 8765 4321', brand: 'Marca Beto' };
+const VALID_VENDOR = { kind: 'vendor', firstName: 'Ana', lastName: 'Lopez', phone: '55 1234 5678', brand: 'Cartas Ana', vendorGame: 'pokemon', adult: true };
+const VALID_SPONSOR = { kind: 'sponsor', firstName: 'Beto', lastName: 'Ruiz', phone: '+52 1 55 8765 4321', brand: 'Marca Beto', adult: true };
 
 describe('§CS-RECUPERA — backend (CSR-x)', () => {
   let h: E2EHarness;
@@ -87,6 +87,17 @@ describe('§CS-RECUPERA — backend (CSR-x)', () => {
     expect(await mails(em('a1'))).toHaveLength(0);
   });
 
+  it('CSR-22: attendee acepta `adult` (con o sin él) y lo ignora; `adult` nunca llega a la BD', async () => {
+    expect((await notify(em('ad1'), { adult: true })).status).toBe(202);
+    expect((await notify(em('ad2'))).status).toBe(202);
+    expect((await notify(em('ad3'), { adult: false })).status).toBe(202);
+    await notify(em('ad4'), VALID_VENDOR);
+    const rows = await h.prisma.cardShowContact.findMany({ where: { email: { in: [em('ad1'), em('ad2'), em('ad3'), em('ad4')] } } });
+    expect(rows).toHaveLength(4);
+    expect(JSON.stringify(rows)).not.toMatch(/adult/i);
+    expect(JSON.stringify(await h.prisma.cardShowLead.findMany({ where: { email: { contains: RUN } } }))).not.toMatch(/adult/i);
+  });
+
   it('vendor válido: contacto con sus campos, flag, origen con kind y versión 0.8, sin lead; encola 2 correos y se envían', async () => {
     const r = await notify(em('v1'), VALID_VENDOR);
     expect(r.status).toBe(202);
@@ -136,6 +147,9 @@ describe('§CS-RECUPERA — backend (CSR-x)', () => {
       [{ kind: 'attendee', brand: 'x' }, 'brand'],
       [{ brand: 'x' }, 'brand'], // sin kind ⇒ attendee: el campo de otro tipo se rechaza
       [{ kind: 'admin' }, 'kind'],
+      [{ ...VALID_VENDOR, adult: undefined }, 'adult'],
+      [{ ...VALID_VENDOR, adult: false }, 'adult'],
+      [{ ...VALID_SPONSOR, adult: undefined }, 'adult'],
     ];
     for (const [body, field] of cases) {
       const r = await notify(em('bad'), body);

@@ -15,7 +15,7 @@ const field = (fn: () => unknown): string | undefined => {
 };
 
 describe('parseTypedNotify (CSR-3/4)', () => {
-  const vendor = { kind: 'vendor', firstName: ' Ana ', lastName: 'Lopez', phone: '+52 1 55 1234 5678', brand: 'Cartas  Ana', vendorGame: 'magic' };
+  const vendor = { kind: 'vendor', firstName: ' Ana ', lastName: 'Lopez', phone: '+52 1 55 1234 5678', brand: 'Cartas  Ana', vendorGame: 'magic', adult: true };
   it('sin kind ⇒ attendee; vendor/sponsor normalizan celular y espacios', () => {
     expect(parseTypedNotify({})).toEqual({ kind: 'attendee' });
     expect(parseTypedNotify(vendor)).toEqual({ kind: 'vendor', firstName: 'Ana', lastName: 'Lopez', phone: '5512345678', brand: 'Cartas Ana', vendorGame: 'magic' });
@@ -28,6 +28,9 @@ describe('parseTypedNotify (CSR-3/4)', () => {
     expect(field(() => parseTypedNotify({ ...vendor, kind: 'sponsor' }))).toBeDefined(); // vendorGame sobra en sponsor
     expect(field(() => parseTypedNotify({ kind: 'attendee', phone: '5512345678' }))).toBeDefined();
     expect(field(() => parseTypedNotify({ kind: 'x' }))).toBeDefined();
+    expect(field(() => parseTypedNotify({ ...vendor, adult: undefined }))).toBe('adult');
+    expect(field(() => parseTypedNotify({ ...vendor, adult: false }))).toBe('adult');
+    expect(parseTypedNotify({ adult: false })).toEqual({ kind: 'attendee' });
     expect(field(() => parseTypedNotify({ ...vendor, vendorGame: 'yugioh' }))).toBeDefined();
   });
 });
