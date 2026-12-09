@@ -473,16 +473,17 @@ export function PublicPage({ page, embedded = false, now }: { page: CsPublicPage
   /* ───── después del evento ───── */
   if (stage === 'after') {
     const c = C.after;
+    const recapDates = recap ? rangeLabel(recap.dates.map((date) => ({ date, opensAt: '', closesAt: '' }))) : null;
     return root(
       <>
         {top(page.notifyOpen ? { label: C.notify.cta, href: '#avisame' } : null)}
         <Main embedded={embedded}>
           <Hero
-            eyebrow={recap ? `${c.eyebrow} · ${recap.name}${recap.dates ? ` · ${recap.dates}` : ''}` : c.eyebrow}
+            eyebrow={recap ? `${c.eyebrow} · ${recap.name}${recapDates ? ` · ${recapDates}` : ''}` : c.eyebrow}
             title={c.title}
             accent={c.accent}
             lede={c.lede}
-            facts={recap ? [[C.facts.event, recap.name], ...(recap.dates ? ([[C.facts.dates, recap.dates]] as const) : [])] : []}
+            facts={recap ? [[C.facts.event, recap.name], ...(recapDates ? ([[C.facts.dates, recapDates]] as const) : [])] : []}
             access={c.access}
             actions={page.notifyOpen ? <a href="#avisame" className={btn}>{C.notify.cta}</a> : null}
             extra={recap ? <Stats items={[[c.stats.attendees, recap.attendees], [c.stats.tournaments, recap.tournaments], [c.stats.tables, recap.tables]]} /> : null}

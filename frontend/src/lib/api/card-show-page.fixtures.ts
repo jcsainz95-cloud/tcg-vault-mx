@@ -13,16 +13,21 @@ export const RAW_EVENT = {
   ],
   entry: { name: 'Entrada general', note: 'Vale sábado y domingo · menores entran con su tutor', priceCents: 15000, left: null },
   tournaments: [
-    { id: 't1', name: 'Pokémon TCG', game: 'Pokémon TCG', format: 'Estándar', date: '2027-02-13', startsAt: '11:00', priceCents: 30000, left: 6, minorsPolicy: 'with_guardian', prizesText: '1.º caja de sobres' },
-    { id: 't2', name: 'Lorcana', game: 'Lorcana', format: 'Core', date: '2027-02-14', startsAt: '11:00', priceCents: 20000, left: 0, minorsPolicy: 'with_guardian', prizesText: null },
-    { id: 't3', name: 'Magic', game: 'Magic', format: 'Commander', date: '2027-02-14', startsAt: '14:00', priceCents: 25000, left: 'available', minorsPolicy: 'adults_only', prizesText: 'Sobres por mesa ganada' },
+    { id: 't1', name: 'Pokémon TCG', game: 'Pokémon TCG', format: 'Estándar', date: '2027-02-13', startsAt: '11:00', priceCents: 30000, left: 6, minorsPolicy: 'with_guardian', requiresPlayerId: false, prizesText: '1.º caja de sobres' },
+    { id: 't2', name: 'Lorcana', game: 'Lorcana', format: 'Core', date: '2027-02-14', startsAt: '11:00', priceCents: 20000, left: 0, minorsPolicy: 'with_guardian', requiresPlayerId: false, prizesText: null },
+    { id: 't3', name: 'Magic', game: 'Magic', format: 'Commander', date: '2027-02-14', startsAt: '14:00', priceCents: 25000, left: 'available', minorsPolicy: 'adults_only', requiresPlayerId: false, prizesText: 'Sobres por mesa ganada' },
   ],
   onSale: false,
   salesOpenAt: '2027-01-10T18:00:00Z',
   tablesPaid: 18,
   tablesLeft: 6,
-  partners: [{ name: 'Jakomi', logoUrl: 'https://cdn.tcghunt.mx/card-show/logo-jakomi.webp' }],
+  partners: [{ name: 'Jakomi', logoUrl: '/api/v1/card-show/images/logo-jakomi' }],
   vendors: ['Cartas del Sur', 'Slabs MX'],
+  heroImageUrl: '/api/v1/card-show/images/hero-2027-02',
+  startsAt: '2027-02-13T16:00:00Z',
+  endsAt: '2027-02-15T01:00:00Z',
+  timezone: 'America/Mexico_City',
+  shortName: 'Card Show Vol. 2',
   faq: [{ q: '¿Hay devoluciones?', a: 'No. Solo se devuelve el total si el evento se cancela.' }],
 };
 
@@ -49,5 +54,5 @@ export const RAW_AFTER = {
   event: null,
   sections: [],
   notifyOpen: true,
-  recap: { name: 'Card Show Vol. 2', dates: '13 y 14 de febrero de 2027', attendees: 470, tournaments: 4, tables: 18, winners: [{ tournamentName: 'Pokémon TCG', place: 1, name: 'Ana <b>López</b>' }] },
+  recap: { name: 'Card Show Vol. 2', dates: ['2027-02-13', '2027-02-14'], attendees: 470, tournaments: 4, tables: 18, winners: [{ tournamentName: 'Pokémon TCG', place: 1, name: 'Ana <b>López</b>' }] },
 };

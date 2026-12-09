@@ -3,11 +3,10 @@
  * GET|PUT `…/events/:id/page` (borrador, guardado automático) · POST `…/page/publish` · GET `…/page/preview?as=` (misma forma
  * que la pública, desde el borrador) · POST `…/events/:id/hero-image` y `…/sponsorships/:sid/logo` (PNG/JPG/WebP ≤ 2 MB).
  *
- * ⚠️ El contrato fija la forma del borrador (`{sections:[{id, visible, texts}]}`) pero no el envoltorio de las respuestas de
- * publicar y de las imágenes: aquí se leen con tolerancia (ver «PARA EL ARQUITECTO» en docs/STATUS.md).
+ * Formas: `docs/API_CONTRACT_CARDSHOW_E2_FORMAS.md` §6 (`{sections, recap, publishedAt, hasUnpublishedChanges, heroImageUrl}`).
  */
 import { apiRequest, apiRequestMultipart } from '../api-client';
-import { CS_PAGE_SECTION_IDS, parseCardShowPage, parseSections, type CsPageSectionId, type CsPubSection, type CsPublicPage, type CsPageStage } from './card-show-page';
+import { assetUrl, CS_PAGE_SECTION_IDS, parseCardShowPage, parseSections, type CsPageSectionId, type CsPubSection, type CsPublicPage, type CsPageStage } from './card-show-page';
 
 const BASE = '/admin/card-show/events';
 
@@ -38,9 +37,9 @@ function parseDraft(raw: unknown): CsPageDraft {
   const s = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
   return {
     sections: withAllSections(parseSections(r.sections)),
-    heroImageUrl: s(r.heroImageUrl),
-    publishedAt: s(r.publishedAt ?? r.pagePublishedAt),
-    unpublished: typeof r.unpublished === 'boolean' ? r.unpublished : typeof r.dirty === 'boolean' ? r.dirty : null,
+    heroImageUrl: assetUrl(s(r.heroImageUrl)),
+    publishedAt: s(r.publishedAt),
+    unpublished: typeof r.hasUnpublishedChanges === 'boolean' ? r.hasUnpublishedChanges : null,
   };
 }
 

@@ -7,7 +7,7 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { QueryState } from '@/components/ui/QueryState';
 import { PublicPage } from '@/app/card-show/_page/PublicPage';
-import type { CsPageStage, CsPubSection, CsPubSectionTexts } from '@/lib/api/card-show-page';
+import { assetUrl, type CsPageStage, CsPubSection, CsPubSectionTexts } from '@/lib/api/card-show-page';
 import {
   IMAGE_TYPES,
   MAX_HOW_TO_ARRIVE,
@@ -264,7 +264,7 @@ function useImageUpload(eventId: string, send: (f: File) => Promise<unknown>) {
 function Thumb({ url, alt, empty }: { url: string | null | undefined; alt: string; empty: string }) {
   return url ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={url} alt={alt} className="h-16 w-24 border border-border object-contain" />
+    <img src={assetUrl(url) ?? url} alt={alt} className="h-16 w-24 border border-border object-contain" />
   ) : (
     <span className="flex h-16 w-24 items-center justify-center border border-dashed border-border-strong px-1 text-center text-[11px] text-muted">{empty}</span>
   );

@@ -12,7 +12,7 @@ import { cn } from '@/lib/cn';
 import { LogoTcgHunt } from '@/components/domain/LogoTcgHunt';
 import { PendingsBell } from '@/components/layout/PendingsBell';
 import { ShoppingBag } from 'lucide-react';
-import { fetchCardShowPage } from '@/lib/api/card-show-page';
+import { fetchCardShowHeaderTab } from '@/lib/api/card-show-page';
 
 /**
  * Marca TCG HUNT en topbar (§17.3): solo-mira 28px + wordmark en `--font-brand` 700,
@@ -97,9 +97,8 @@ export function StorefrontHeader() {
   // La ruta vive FUERA del i18n (`/card-show`, un solo idioma) ⇒ enlace de Next sin prefijo de idioma. Un fallo de red = sin pestaña.
   const cardShowTab = useQuery({
     queryKey: ['card-show-header-tab'],
-    queryFn: () => fetchCardShowPage(),
-    select: (p) => p?.headerTab === true,
-    staleTime: 60_000,
+    queryFn: fetchCardShowHeaderTab,
+    staleTime: 5 * 60_000,
     retry: false,
     refetchOnWindowFocus: false,
   }).data === true;

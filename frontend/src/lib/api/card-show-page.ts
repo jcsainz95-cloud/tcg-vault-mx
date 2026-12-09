@@ -5,12 +5,22 @@
  * ⛔ No usa `api-client.ts` (añade `Authorization` y refresh de sesión): son endpoints `@Public`.
  * El frontend NO calcula nada de dinero ni de cupo: pinta `priceCents`/`left` tal cual los manda el servidor.
  *
- * ⚠️ FORMAS: el contrato fija los campos de primer nivel pero no cada elemento de `days[]`, `sections[]`,
- * `faq[]`, `partners[]`, `recap.winners[]` ni la forma de `venue`. `parseCardShowPage` lee lo que el contrato
- * nombra y ADMITE las variantes razonables (ver «PARA EL ARQUITECTO» en docs/STATUS.md); lo que no entiende lo
- * descarta, nunca lo inventa (en E1 un precio inventado dio «MX$NaN»).
+ * FORMAS: exactas de `docs/API_CONTRACT_CARDSHOW_E2_FORMAS.md` §1 (`venue` objeto, `days`, torneos con `date`, `faq`,
+ * `recap.winners[].tournamentName`, `recap.dates[]`). Sin variantes: lo que no encaja se descarta, nunca se inventa
+ * (en E1 un precio inventado dio «MX$NaN»).
  */
 import { config } from '../config';
+
+/** Las imágenes llegan como ruta relativa al origen (`/api/v1/card-show/images/<key>`): se antepone el origen de la API. */
+export function assetUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  if (/^https?:\/\//.test(path)) return path;
+  try {
+    return new URL(config.apiBaseUrl).origin + (path.startsWith('/') ? path : `/${path}`);
+  } catch {
+    return path;
+  }
+}
 import { CardShowApiError } from '../card-show-api';
 
 export type CsPageStage = 'before' | 'on_sale' | 'live' | 'after';
@@ -51,7 +61,7 @@ export interface CsPubEvent {
   partners: CsPubPartner[];
   vendors: string[];
   faq: CsPubFaq[];
-  /** Portada subida por el dueño (no está nombrada en el contrato: se admite en `event` o en la sección `hero`). */
+  /** Portada ya con el origen de la API antepuesto; `null` ⇒ fallback del front. */
   heroImageUrl: string | null;
 }
 export interface CsPubSectionTexts {
@@ -63,7 +73,7 @@ export interface CsPubSectionTexts {
 }
 export interface CsPubSection { id: CsPageSectionId; visible: boolean; texts: CsPubSectionTexts }
 export interface CsPubWinner { tournament: string | null; place: number | null; name: string }
-export interface CsPubRecap { name: string; dates: string | null; attendees: number | null; tournaments: number | null; tables: number | null; winners: CsPubWinner[] }
+export interface CsPubRecap { name: string; dates: string[]; attendees: number | null; tournaments: number | null; tables: number | null; winners: CsPubWinner[] }
 export interface CsPublicPage {
   stage: CsPageStage;
   headerTab: boolean;
@@ -134,10 +144,8 @@ function parseEvent(raw: unknown): CsPubEvent | null {
   if (!isRec(raw)) return null;
   const name = str(raw.name);
   if (!name) return null;
-  const v = raw.venue;
-  const venue: CsPubVenue = isRec(v)
-    ? { name: str(v.name) ?? '', area: str(v.area), address: str(v.address) }
-    : { name: str(v) ?? '', area: str(raw.venueArea), address: str(raw.venueAddress) };
+  const v = isRec(raw.venue) ? raw.venue : {};
+  const venue: CsPubVenue = { name: str(v.name) ?? '', area: str(v.area), address: str(v.address) };
   const entry = isRec(raw.entry) ? raw.entry : {};
   return {
     slug: str(raw.slug) ?? '',
@@ -155,7 +163,7 @@ function parseEvent(raw: unknown): CsPubEvent | null {
         name: str(t.name) ?? '',
         game: str(t.game),
         format: str(t.format),
-        date: str(t.date ?? t.dayDate)?.slice(0, 10) ?? null,
+        date: str(t.date),
         startsAt: str(t.startsAt) ? hhmm(t.startsAt) : null,
         priceCents: int(t.priceCents),
         left: parseLeft(t.left),
@@ -169,16 +177,16 @@ function parseEvent(raw: unknown): CsPubEvent | null {
     tablesLeft: int(raw.tablesLeft) ?? 0,
     partners: list(raw.partners)
       .filter(isRec)
-      .map((p) => ({ name: str(p.name) ?? '', logoUrl: str(p.logoUrl) }))
+      .map((p) => ({ name: str(p.name) ?? '', logoUrl: assetUrl(str(p.logoUrl)) }))
       .filter((p) => p.name !== ''),
     vendors: list(raw.vendors)
-      .map((x) => (isRec(x) ? str(x.name) : str(x)))
+      .map(str)
       .filter((s): s is string => s !== null),
     faq: list(raw.faq)
       .filter(isRec)
       .map((f) => ({ q: str(f.q) ?? '', a: str(f.a) ?? '' }))
       .filter((f) => f.q !== '' && f.a !== ''),
-    heroImageUrl: str(raw.heroImageUrl),
+    heroImageUrl: assetUrl(str(raw.heroImageUrl)),
   };
 }
 
@@ -188,13 +196,13 @@ function parseRecap(raw: unknown): CsPubRecap | null {
   if (!name) return null;
   return {
     name,
-    dates: str(raw.dates),
+    dates: list(raw.dates).map(str).filter((d): d is string => d !== null),
     attendees: int(raw.attendees),
     tournaments: int(raw.tournaments),
     tables: int(raw.tables),
     winners: list(raw.winners)
       .filter(isRec)
-      .map((w) => ({ tournament: str(w.tournamentName ?? w.tournament), place: int(w.place), name: str(w.name) ?? '' }))
+      .map((w) => ({ tournament: str(w.tournamentName), place: int(w.place), name: str(w.name) ?? '' }))
       .filter((w) => w.name !== ''),
   };
 }
@@ -243,6 +251,18 @@ export async function fetchCardShowPage(init?: { revalidate?: number }): Promise
     return parseCardShowPage(await res.json());
   } catch {
     return null;
+  }
+}
+
+/** `GET /card-show/header` ⇒ `{headerTab}`. Error o respuesta rara ⇒ `false` (sin pestaña); nunca lanza. */
+export async function fetchCardShowHeaderTab(): Promise<boolean> {
+  try {
+    const res = await fetch(url('/header'), { headers: { Accept: 'application/json' } });
+    if (!res.ok) return false;
+    const j = (await res.json()) as unknown;
+    return isRec(j) && j.headerTab === true;
+  } catch {
+    return false;
   }
 }
 

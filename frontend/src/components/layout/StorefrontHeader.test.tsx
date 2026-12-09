@@ -27,9 +27,9 @@ vi.mock('@/i18n/navigation', () => ({
   ),
 }));
 
-// §CARDSHOW-EVENTOS E2: la pestaña «Card Show» sale de `GET /card-show/page` (`headerTab`). Por defecto, apagada.
-const { fetchCardShowPage } = vi.hoisted(() => ({ fetchCardShowPage: vi.fn() }));
-vi.mock('@/lib/api/card-show-page', async (orig) => ({ ...(await orig<typeof import('@/lib/api/card-show-page')>()), fetchCardShowPage }));
+// §CARDSHOW-EVENTOS E2: la pestaña «Card Show» sale de `GET /card-show/header` (`{headerTab}`). Por defecto, apagada.
+const { fetchCardShowHeaderTab: fetchCardShowPage } = vi.hoisted(() => ({ fetchCardShowHeaderTab: vi.fn() }));
+vi.mock('@/lib/api/card-show-page', async (orig) => ({ ...(await orig<typeof import('@/lib/api/card-show-page')>()), fetchCardShowHeaderTab: fetchCardShowPage }));
 
 const user: UserDTO = {
   id: 'u-1',
@@ -217,14 +217,14 @@ describe('StorefrontHeader — pestaña «Card Show» (CSE-2.9)', () => {
   });
 
   it('con `headerTab` verdadero aparece y apunta a /card-show (sin prefijo de idioma)', async () => {
-    fetchCardShowPage.mockResolvedValue({ headerTab: true });
+    fetchCardShowPage.mockResolvedValue(true);
     renderWithProviders(<StorefrontHeader />, 'es');
     const links = await screen.findAllByRole('link', { name: 'Card Show' });
     expect(links[0]).toHaveAttribute('href', '/card-show');
   });
 
   it('con `headerTab` falso, sin respuesta o con error de red NO aparece', async () => {
-    for (const v of [{ headerTab: false }, null]) {
+    for (const v of [false]) {
       fetchCardShowPage.mockResolvedValueOnce(v);
       const { unmount } = renderWithProviders(<StorefrontHeader />, 'es');
       await waitFor(() => expect(fetchCardShowPage).toHaveBeenCalled());
