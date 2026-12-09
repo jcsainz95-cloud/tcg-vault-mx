@@ -142,4 +142,24 @@ describe('§BOVEDA-DETALLE — número, colección y foto grande en las tres vis
     for (const k of ['name', 'setName', 'number', 'productType', 'rawCondition']) expect(line.card).toHaveProperty(k);
     expect(JSON.stringify(line)).not.toMatch(/cents|amount/i);
   });
+
+  it('«Pagadas sin asignar» de sellado: number, setCode y setPrintedTotal en null (BD-8, B-2)', async () => {
+    const ghost = await fx.user('ghostsealed');
+    ghostIds.push(ghost.id);
+    const other = await fx.user('othersealed');
+    const card = await fx.card('bds');
+    await h.prisma.card.update({ where: { id: card.id }, data: { imageLargeUrl: LARGE } });
+    const lost = await fx.piece(card.id, { status: 'in_custody', ownerType: 'customer', ownerUserId: other.id, ownershipStatus: 'settled' });
+    const { order } = await fx.settledVaultOrder(ghost.id, [lost]);
+    await h.app.get(VaultOrphanRepairService).run('deploy', new Date(), { onlyOrderIds: [order.id] });
+    const ois = await h.prisma.orderItem.findMany({ where: { orderId: order.id }, select: { inventoryItemId: true } });
+    await h.prisma.inventoryItem.updateMany({
+      where: { id: { in: ois.map((o) => o.inventoryItemId).filter((x): x is string => !!x) } },
+      data: { productType: 'sealed', rawCondition: null, sealedSubtype: 'box', sealedCondition: 'mint', sealedProductName: `Caja ${RUN}` },
+    });
+    await h.prisma.orderItem.updateMany({ where: { orderId: order.id }, data: { cardSnapshot: { productType: 'sealed', name: 'Caja', number: '25', setName: 'X' } } });
+    const phys = await h.api('GET', `/admin/vaults/${ghost.id}/physical-inventory`, { token: admin });
+    const line = phys.body.unassignedLines[0];
+    expect(line.card).toMatchObject({ productType: 'sealed', number: null, setCode: null, setPrintedTotal: null, imageLargeUrl: null });
+  });
 });

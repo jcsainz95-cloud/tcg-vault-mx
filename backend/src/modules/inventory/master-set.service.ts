@@ -219,6 +219,8 @@ export interface SetPartDTO {
   catalogCardCount: number;
   /** v1.80 (P-71): código corto de ESTA parte (⛔ no el del principal). Clave siempre presente; `null` = sin código. */
   ptcgoCode: string | null;
+  /** §BOVEDA-DETALLE (aditivo): total IMPRESO de ESTA parte (⛔ no la suma del combinado); `null` = desconocido. */
+  printedTotal: number | null;
 }
 
 export interface MasterSetCardCellDTO {
@@ -1014,6 +1016,7 @@ export class MasterSetService implements OnModuleInit {
           catalogCardCount: cards.filter((c) => c.setId === p.setId).length,
           // v1.80 (P-71): el código DE ESTA PARTE (⛔ no el del principal).
           ptcgoCode: publicPtcgoCode(p.ptcgoCode),
+          printedTotal: p.printedTotal != null && Number.isInteger(p.printedTotal) && p.printedTotal > 0 ? p.printedTotal : null,
         }))
       : undefined;
 

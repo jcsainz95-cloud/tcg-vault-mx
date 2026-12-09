@@ -246,8 +246,9 @@ export class VaultPhysicalInventoryService {
         const oi = oiById.get(l.orderItemId);
         const f = readFrozenCardFacts(oi?.cardSnapshot ?? null);
         const c = oi?.inventoryItem?.cardId ? cardById.get(oi.inventoryItem.cardId) : undefined;
-        const number = f.number ?? c?.number ?? null;
         const isSealedLine = (f.productType ?? oi?.inventoryItem?.productType ?? null) === 'sealed';
+        // §BOVEDA-DETALLE BD-8: el sellado no tiene número ni código de colección (la carta ancla no es su número).
+        const number = isSealedLine ? null : (f.number ?? c?.number ?? null);
         const parts = number !== null && number.trim() !== '' ? deriveNumberParts(number) : null; // UNA vez por línea (OS-3)
         return {
           orderId: l.orderId,
@@ -259,7 +260,7 @@ export class VaultPhysicalInventoryService {
             name: f.name ?? c?.name ?? null,
             setName: f.setName ?? c?.set.name ?? null,
             setKey: c?.set.externalId ?? null,
-            setCode: c?.set.ptcgoCode?.trim() ? c.set.ptcgoCode : null,
+            setCode: !isSealedLine && c?.set.ptcgoCode?.trim() ? c.set.ptcgoCode : null,
             imageLargeUrl: isSealedLine ? null : nullIfBlank(c?.imageLargeUrl),
             setPrintedTotal: isSealedLine ? null : printedTotalOf(c?.set.printedTotal),
             setReleaseDate: c?.set.releaseDate?.trim() ? c.set.releaseDate : null,
