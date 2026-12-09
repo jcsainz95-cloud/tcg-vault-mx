@@ -3,6 +3,7 @@
 Dueño (HECHOS 2026-12-09): el cliente tiene **nombre y apellido reales**; a los ya registrados con nombre incompleto o username **se les pide al entrar** (como el celular, `API_CONTRACT_CELULAR.md`); **Nombre y Apellidos en casillas separadas**. Módulos tocados: `auth`, `users`, `orders` (checkout) ⇒ gates `qa` + `seguridad-lead`.
 
 ## 1. Modelo (aditivo; una sola migración sin reescribir datos)
+- Migración con timestamp **posterior a las de production** (p. ej. `20261226100000_user_first_last_name`); backend verifica con `ls backend/prisma/migrations` en `production` antes de fijarlo.
 - `User.firstName String?`, `User.lastName String?` (nullable; existentes quedan NULL). **Sin backfill**: nada se sobrescribe sin que el cliente confirme.
 - `User.name` (obligatorio, ya existe) **se conserva y se deriva SIEMPRE** en servidor: `name = firstName + ' ' + lastName` cada vez que se escriben ambos. Ningún cliente escribe `name` directo. Mientras un usuario esté incompleto, `name` queda como está (los consumidores no se rompen).
 - `nameSource` (existe, `user|google|derived`): al confirmar el cliente ⇒ `user`; alta Google con `given_name`+`family_name` que pasan §2 ⇒ `google`.
@@ -15,7 +16,7 @@ Por campo, tras `trim`, colapsar espacios internos y normalizar `’`→`'`:
 2. Solo letras Unicode (`\p{L}` con marcas `\p{M}`: acentos, ñ, ü), espacio, guion `-`, apóstrofo `'`. Patrón: `^[\p{L}\p{M}]+([ '\-][\p{L}\p{M}]+)*$`. Rechaza dígitos, `@`, `_`, `.`, emojis, símbolos.
 3. Al menos 2 letras; no todas la misma letra (comparado sin acentos/mayúsculas: «aaaa», «xx»).
 4. Lista de rechazo (campo completo, sin acentos/mayúsculas): `test, prueba, asdf, qwerty, usuario, user, cliente, admin, nombre, apellido, na, xx, xxx, ninguno, nada, sinapellido`. Lista versionada en el mismo archivo.
-5. Contra la cuenta: normalizar (minúsculas, sin acentos, quitar dígitos y no-letras) la parte local del correo, el `username` de staff y, en Google, la parte local del correo de Google. Se rechaza si `firstName+lastName` (sin espacios) **iguala** esa parte local («jcsainz» = «jc»+«sainz»), o si un campo solo iguala una parte local de ≥ 7 letras. (Un «Garcia» con `garcia@…` no se rechaza.)
+5. Contra la cuenta: normalizar (minúsculas, sin acentos, quitar dígitos y no-letras) la parte local del correo, el `username` de staff y, en Google, la parte local del correo de Google. Se rechaza un **campo individual** (nombre o apellidos) que, normalizado igual, **iguale** esa parte local **solo cuando la parte local tiene ≥ 7 letras y NO tiene separadores** (`.`, `_`, `-`, `+`) en el original. **No** se compara la concatenación `firstName+lastName`. Ejemplos: «jcsainz» como nombre con `jcsainz95@` ⇒ rechazado; «Ana»/«López» con `ana.lopez@` ⇒ aceptado; «Ana»/«López» con `analopez@` ⇒ aceptado; «Garcia» con `garcia@` ⇒ aceptado (< 7 letras).
 6. Capitalización: se guarda como se escribe; la UI puede mostrar con inicial mayúscula (solo presentación; correos no cambian el valor).
 Aceptados (pruebas): «María José», «de la Garza Pérez», «O'Neil», «Núñez-Ruiz», «Li». Rechazados: «jc_sainz95», «jcsainz95», «aaaa», «Juan2», «a», «test», «😀», «user@x».
 Errores: `400 VALIDATION_ERROR` con `details:{field:"firstName"|"lastName", reason}`; `reason` ∈ `too_short | too_long | bad_chars | not_a_name | looks_like_username | repeated`. Mensaje en español que dice qué falta («Escribe tu nombre completo; no uses números, guiones bajos ni arrobas»), nunca «inválido» a secas (copys en `messages/`).
@@ -53,6 +54,7 @@ super_admin corrige nombre y apellidos desde la ficha (auditado); operador y dem
 
 ## 8. Criterios de aceptación
 - **NA-1** «jc_sainz95», «jcsainz95», «Juan2», «a», «aaaa», «test», emoji o «a@b» en nombre/apellidos ⇒ 400 con `details.field` y `reason`; mensaje en español que dice qué falta.
+- **NA-1b** Contra el correo: «jcsainz» como nombre con `jcsainz95@` ⇒ 400; «Ana»/«López» con `ana.lopez@` o `analopez@` ⇒ aceptados; «Garcia» con `garcia@` ⇒ aceptado (< 7 letras); no se compara la concatenación.
 - **NA-2** «María José», «de la Garza Pérez», «O'Neil», «Núñez-Ruiz» ⇒ aceptados; se guardan tal cual, con espacios colapsados.
 - **NA-3** Registro y alta solo-correo exigen ambas casillas; `name` guardado = «nombre apellidos».
 - **NA-4** Usuario existente con `name="jcsainz"` (y correo `jcsainz95@…`): al entrar `nameRequired=true`, sin sugerencia (parece username); la pantalla pide ambas casillas; hasta completar, `POST /checkout/quote|session`, retiro y buylist ⇒ 422 `NAME_REQUIRED`.
