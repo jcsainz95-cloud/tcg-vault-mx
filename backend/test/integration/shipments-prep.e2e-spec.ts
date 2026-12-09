@@ -311,7 +311,7 @@ describe('§M4-SHIP — cubeta ENVÍO: palomear, preparar, reembolsar la carta q
     // ⇒ 110000; `>` por `≥` ⇒ el «con el centavo ⇒ 200» rojo. Cada una roja por igualdad exacta, sin carrera.
     const seedOp = await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.operator.email } });
     const op = await h.prisma.user.create({
-      data: { email: `sp.op4b.${Date.now().toString(36)}@e2e.local`, passwordHash: seedOp.passwordHash, name: 'Operador PS-4b', nameSource: 'user', role: 'vault_operator', emailVerified: true },
+      data: { email: `sp.op4b.${Date.now().toString(36)}@e2e.local`, passwordHash: seedOp.passwordHash, name: 'Operador PS-4b', firstName: 'Carla', lastName: 'Fuentes', nameSource: 'user', role: 'vault_operator', emailVerified: true },
     });
     db.users.push(op.id);
     const opToken = await h.login(op.email!, E2E_USERS.operator.password);

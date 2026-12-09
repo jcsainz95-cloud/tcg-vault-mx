@@ -97,7 +97,7 @@ describe('💰 AC-B1 — M-73 (accesorios) contra Postgres real', () => {
       });
       return o.id;
     }
-    const u = await tx.user.create({ data: { email: `m73.${RUN}.${seq}@e2e.local`, name: 'Cliente M73', role: 'customer', emailVerified: true } });
+    const u = await tx.user.create({ data: { email: `m73.${RUN}.${seq}@e2e.local`, name: 'Cliente M73', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', emailVerified: true } });
     const o = await tx.order.create({ data: { ...base, userId: u.id, fulfillmentMode: 'vault' } });
     return o.id;
   }

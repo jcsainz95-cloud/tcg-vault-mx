@@ -121,7 +121,7 @@ describe('E2E — §MKT.A.1: la ficha de sellado resuelve el GRUPO, no el estado
     shelf = (await h.prisma.vaultLocation.findFirstOrThrow({ where: { zone: 'platform_stock', isActive: true } })).id;
     ownerId = (
       await h.prisma.user.create({
-        data: { email: `cnv.owner.${RUN}@e2e.local`, name: 'CNV Owner', role: 'customer', locale: 'es', emailVerified: true },
+        data: { email: `cnv.owner.${RUN}@e2e.local`, name: 'CNV Owner', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', locale: 'es', emailVerified: true },
       })
     ).id;
     await h.prisma.cardSet.create({ data: { id: SET_ID, externalId: SET_ID, name: `CNV Set ${RUN}` } });

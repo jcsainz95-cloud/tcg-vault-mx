@@ -452,6 +452,8 @@ export const ErrorCode = {
   // las **viejas** lo tienen vacío. Sin celular, no hay solicitud: el remedio es `PATCH /users/me` y
   // reintentar. `details: { field: "phone" }`. 422.
   PHONE_REQUIRED: 'PHONE_REQUIRED',
+  // §NOMBRE-APELLIDO — la cuenta no tiene nombre y apellidos válidos (se completan con `PATCH /users/me`). `details: { field: "firstName" }`. 422.
+  NAME_REQUIRED: 'NAME_REQUIRED',
   // §CELULAR — celular vacío/inválido al escribirlo (registro, PATCH /users/me, M6). `details: { field: "phone" }`. 422.
   PHONE_INVALID: 'PHONE_INVALID',
   // §CELULAR-ALTA (v2 §6.2) — `POST /auth/google/complete` con `signupToken` vencido/inválido. 401; el front reinicia Google.

@@ -18,7 +18,7 @@ import {
   UpdateKycDto,
   UpdateMeDto,
 } from './dto/users.dto';
-import { assertPersonName } from './person-name';
+import { assertPersonName, assertFirstLastName, assertRecipientFirstLast, nameFields } from './person-name';
 import { AddressDTO, toAddressDTO } from './address-dto';
 import { blankToNull } from './address-rules';
 import { assertValidPhone, isValidMxPhone } from './phone-mx';
@@ -226,6 +226,8 @@ export class UsersService {
     username: string | null;
     lockNoticeAt: Date | null;
     name: string;
+    firstName: string | null;
+    lastName: string | null;
     nameSource: NameSource;
     phone: string | null;
     role: Role;
@@ -248,6 +250,9 @@ export class UsersService {
       email: user.email,
       username: user.username,
       name: user.name,
+      // §NOMBRE-APELLIDO: `firstName`, `lastName`, `nameRequired`, `nameSuggestion` (calculados al leer; solo `customer` los necesita,
+      // pero el staff recibe `nameRequired` calculado igual: la compuerta del servidor solo aplica a `customer`).
+      ...nameFields(user),
       nameSource: user.nameSource,
       phone: user.phone,
       // §CELULAR: derivado (no es columna). El front abre «Completa tu celular» si es true.
@@ -297,8 +302,22 @@ export class UsersService {
    */
   async updateMe(userId: string, dto: UpdateMeDto) {
     const data: Prisma.UserUpdateInput = {};
+    // §NOMBRE-APELLIDO §3: `name` suelto ya no se escribe; ambos `firstName`+`lastName` juntos, nunca vaciables.
     if (dto.name !== undefined) {
-      data.name = assertPersonName(dto.name, 'name');
+      throw BusinessException.badRequest('VALIDATION_ERROR', 'Use firstName and lastName', { field: 'name', reason: 'use_first_last' });
+    }
+    if (dto.firstName !== undefined || dto.lastName !== undefined) {
+      if (dto.firstName === undefined || dto.lastName === undefined) {
+        throw BusinessException.badRequest('VALIDATION_ERROR', 'firstName and lastName must be sent together', {
+          field: dto.firstName === undefined ? 'firstName' : 'lastName',
+          reason: 'pair_required',
+        });
+      }
+      const acct = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, username: true } });
+      const nm = assertFirstLastName(dto.firstName, dto.lastName, { account: acct ?? undefined });
+      data.name = nm.name;
+      data.firstName = nm.firstName;
+      data.lastName = nm.lastName;
       data.nameSource = NameSource.user;
     }
     if (dto.phone !== undefined) data.phone = assertValidPhone(dto.phone);
@@ -338,7 +357,8 @@ export class UsersService {
    * resolución (sin error). ⛔ Nada se escribe antes de validar.
    */
   async createAddress(userId: string, dto: AddressDto) {
-    const recipientName = assertPersonName(dto.recipientName, 'recipientName');
+    // §NOMBRE-APELLIDO §6: casillas separadas, reglas 1–4 por parte; se guarda `recipientName` unido.
+    const { recipientName } = assertRecipientFirstLast(dto.recipientFirstName, dto.recipientLastName);
     this.assertMx(dto.country);
     const geo = await this.requirePostalCodes().resolveAddressGeo(dto.postalCode, dto.neighborhood, dto.city, dto.state);
     // Lista blanca explícita (misma norma que `updateMe`): un campo nuevo del DTO no se escribe solo.
@@ -466,7 +486,13 @@ export class UsersService {
     // sobre lo que no vino; y un campo nuevo del DTO no se escribe solo — misma norma que `updateMe`).
     const data: Prisma.AddressUpdateInput = {};
     if (dto.recipientName !== undefined) {
-      data.recipientName = assertPersonName(dto.recipientName, 'recipientName');
+      throw BusinessException.badRequest('VALIDATION_ERROR', 'Use recipientFirstName and recipientLastName', {
+        field: 'recipientName',
+        reason: 'use_first_last',
+      });
+    }
+    if (dto.recipientFirstName !== undefined || dto.recipientLastName !== undefined) {
+      data.recipientName = assertRecipientFirstLast(dto.recipientFirstName, dto.recipientLastName).recipientName;
     }
     if (dto.line1 !== undefined) data.line1 = dto.line1;
     if (dto.line2 !== undefined) data.line2 = blankToNull(dto.line2);

@@ -1,0 +1,128 @@
+import {
+  assertFirstLastName,
+  assertRecipientFirstLast,
+  isNameRequired,
+  nameSuggestionFor,
+} from '../src/modules/users/person-name';
+import { NameRequiredGuard } from '../src/common/guards/name-required.guard';
+import { RequireName } from '../src/common/decorators/require-name.decorator';
+import { Reflector } from '@nestjs/core';
+import { ExecutionContext } from '@nestjs/common';
+
+const reasonOf = (f: () => unknown) => {
+  try {
+    f();
+  } catch (e: any) {
+    return { code: e.response?.code, ...e.response?.details };
+  }
+  return null;
+};
+
+describe('assertFirstLastName (§NOMBRE-APELLIDO §2, NA-1/NA-2)', () => {
+  it.each([
+    ['María José', 'Pérez'],
+    ['Ana', 'de la Garza Pérez'],
+    ['Sean', "O'Neil"],
+    ['Luis', 'Núñez-Ruiz'],
+    ['Li', 'Wu'],
+    ['Ana', "D’Angelo"],
+  ])('acepta «%s» «%s»', (f, l) => {
+    const r = assertFirstLastName(f, l, { account: { email: 'x1y2@correo.mx' } });
+    expect(r.name).toBe(`${f} ${l}`.replace('’', "'"));
+  });
+
+  it('guarda tal cual con espacios colapsados', () => {
+    expect(assertFirstLastName('  María   José ', ' de la  Garza  Pérez ')).toEqual({
+      firstName: 'María José',
+      lastName: 'de la Garza Pérez',
+      name: 'María José de la Garza Pérez',
+    });
+  });
+
+  it.each([
+    ['jc_sainz95', 'Sainz', 'firstName', 'bad_chars'],
+    ['jcsainz95', 'Sainz', 'firstName', 'bad_chars'],
+    ['Juan2', 'Sainz', 'firstName', 'bad_chars'],
+    ['a', 'Sainz', 'firstName', 'too_short'],
+    ['aaaa', 'Sainz', 'firstName', 'repeated'],
+    ['xx', 'Sainz', 'firstName', 'repeated'],
+    ['test', 'Sainz', 'firstName', 'not_a_name'],
+    ['Juan', 'Prueba', 'lastName', 'not_a_name'],
+    ['😀', 'Sainz', 'firstName', 'bad_chars'],
+    ['user@x', 'Sainz', 'firstName', 'bad_chars'],
+    ['Juan', 'a@b', 'lastName', 'bad_chars'],
+    ['Juan', 'x'.repeat(61), 'lastName', 'too_long'],
+    ['', 'Sainz', 'firstName', 'too_short'],
+    [undefined, 'Sainz', 'firstName', 'too_short'],
+    [42, 'Sainz', 'firstName', 'too_short'],
+  ])('rechaza «%s» «%s» ⇒ 400 {field:%s, reason:%s}', (f, l, field, reason) => {
+    expect(reasonOf(() => assertFirstLastName(f, l))).toEqual({ code: 'VALIDATION_ERROR', field, reason });
+  });
+
+  it('regla 5: nombre+apellido que igualan la parte local del correo ⇒ looks_like_username (jcsainz = jc+sainz)', () => {
+    expect(reasonOf(() => assertFirstLastName('jc', 'sainz', { account: { email: 'jcsainz95@x.mx' } }))).toEqual({
+      code: 'VALIDATION_ERROR',
+      field: 'lastName',
+      reason: 'looks_like_username',
+    });
+    expect(reasonOf(() => assertFirstLastName('Juan', 'jcsainzxx', { account: { email: 'jcsainzxx@x.mx' } }))).toMatchObject({ reason: 'looks_like_username' });
+  });
+
+  it('regla 5: «Garcia» con garcia@ NO se rechaza (parte local < 7 letras)', () => {
+    expect(assertFirstLastName('Ana', 'Garcia', { account: { email: 'garcia@x.mx' } }).name).toBe('Ana Garcia');
+  });
+
+  it('regla 5 también contra el username del staff', () => {
+    expect(reasonOf(() => assertFirstLastName('Carlos', 'Mendez', { account: { username: 'carlos.mendez' } }))).toMatchObject({ reason: 'looks_like_username' });
+  });
+
+  it('§6 dirección/invitado: solo reglas 1–4, details.field recipient*; une recipientName', () => {
+    expect(assertRecipientFirstLast('Ana', 'Pérez')).toEqual({ recipientName: 'Ana Pérez' });
+    expect(reasonOf(() => assertRecipientFirstLast('Ana', 'x1'))).toEqual({ code: 'VALIDATION_ERROR', field: 'recipientLastName', reason: 'bad_chars' });
+    expect(reasonOf(() => assertRecipientFirstLast('', 'Pérez'))).toMatchObject({ field: 'recipientFirstName' });
+  });
+});
+
+describe('nameRequired / nameSuggestion (NA-4, NA-5)', () => {
+  it('NA-4: name «jcsainz» sin firstName ⇒ requerido y SIN sugerencia (parece username)', () => {
+    const u = { name: 'jcsainz', nameSource: 'user', email: 'jcsainz95@x.mx', role: 'customer' };
+    expect(isNameRequired(u)).toBe(true);
+    expect(nameSuggestionFor(u)).toBeNull();
+  });
+  it('NA-5: «Ana López Ruiz» sin firstName ⇒ sugerencia {Ana, López Ruiz}', () => {
+    const u = { name: 'Ana López Ruiz', nameSource: 'user', email: 'ana@x.mx', role: 'customer' };
+    expect(isNameRequired(u)).toBe(true);
+    expect(nameSuggestionFor(u)).toEqual({ firstName: 'Ana', lastName: 'López Ruiz' });
+  });
+  it('nameSource derived ⇒ sin sugerencia', () => {
+    expect(nameSuggestionFor({ name: 'Ana López', nameSource: 'derived', email: 'q@x.mx', role: 'customer' })).toBeNull();
+  });
+  it('completo y válido ⇒ no requerido, sin sugerencia; staff nunca requerido', () => {
+    const ok = { firstName: 'Ana', lastName: 'López', name: 'Ana López', email: 'zz@x.mx', role: 'customer' };
+    expect(isNameRequired(ok)).toBe(false);
+    expect(nameSuggestionFor(ok)).toBeNull();
+    expect(isNameRequired({ name: 'x', role: 'super_admin', username: 'admin' })).toBe(false);
+  });
+  it('firstName/lastName guardados pero que fallan la política contra el correo ⇒ se reevalúa sola', () => {
+    expect(isNameRequired({ firstName: 'jc', lastName: 'sainz', email: 'jcsainz95@x.mx', role: 'customer' })).toBe(true);
+  });
+});
+
+describe('NameRequiredGuard (NA-4)', () => {
+  class Plain { handler() {} }
+  class Gated { @RequireName() handler() {} }
+  const ctx = (cls: new () => { handler(): void }, user: unknown) =>
+    ({ getHandler: () => cls.prototype.handler, getClass: () => cls, switchToHttp: () => ({ getRequest: () => ({ user }) }) }) as unknown as ExecutionContext;
+  const guard = new NameRequiredGuard(new Reflector());
+  const customer = { role: 'customer', dbEmail: 'jcsainz95@x.mx', email: 'jcsainz95@x.mx' };
+
+  it('sin @RequireName ⇒ pasa', () => expect(guard.canActivate(ctx(Plain, { ...customer }))).toBe(true));
+  it('cliente sin nombre/apellidos ⇒ 422 NAME_REQUIRED details.field=firstName', () => {
+    expect(reasonOf(() => guard.canActivate(ctx(Gated, { ...customer })))).toEqual({ code: 'NAME_REQUIRED', field: 'firstName' });
+  });
+  it('cliente completo ⇒ pasa; staff ⇒ pasa; sin usuario ⇒ 401', () => {
+    expect(guard.canActivate(ctx(Gated, { ...customer, firstName: 'Juan', lastName: 'Sainz' }))).toBe(true);
+    expect(guard.canActivate(ctx(Gated, { role: 'super_admin' }))).toBe(true);
+    expect(() => guard.canActivate(ctx(Gated, undefined))).toThrow();
+  });
+});

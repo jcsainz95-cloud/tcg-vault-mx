@@ -344,7 +344,7 @@ function buildBook(book: AddrRow[] = []) {
 }
 
 const LOCK = `lock:SELECT pg_advisory_xact_lock(?::int, hashtext(?))|${JSON.stringify([ADDRESS_BOOK_GATE_NAMESPACE, ME.id])}`;
-const BODY = { recipientName: 'Ana Pérez', line1: 'Av. Siempre Viva 742', neighborhood: 'San Ángel', city: 'CDMX', state: 'CDMX', postalCode: '01000', country: 'MX', phone: '5555555555' };
+const BODY = { recipientFirstName: 'Ana', recipientLastName: 'Pérez', line1: 'Av. Siempre Viva 742', neighborhood: 'San Ángel', city: 'CDMX', state: 'CDMX', postalCode: '01000', country: 'MX', phone: '5555555555' };
 const MINE: AddrRow = { id: 'a1', userId: ME.id, postalCode: '01000', line1: 'Calle 1', line2: null, neighborhood: 'Centro', isDefault: false };
 
 describe('L · candado de la libreta en POST/PATCH /users/me/addresses (v1.116.1)', () => {
@@ -368,7 +368,7 @@ describe('L · candado de la libreta en POST/PATCH /users/me/addresses (v1.116.1
 
   it('L4: ⛔ nada se escribe ni se abre tx antes de validar: POST inválido, PATCH de dirección ajena', async () => {
     const a = buildBook();
-    await expect(a.svc.createAddress(ME.id, { ...BODY, recipientName: ' ', isDefault: true } as never)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    await expect(a.svc.createAddress(ME.id, { ...BODY, recipientFirstName: ' ', isDefault: true } as never)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     await expect(a.svc.createAddress(ME.id, { ...BODY, country: 'US', isDefault: true } as never)).rejects.toMatchObject({ code: 'ADDRESS_NOT_MX' });
     expect(a.prisma.$transaction).not.toHaveBeenCalled();
     const b = buildBook([{ ...MINE, userId: 'otro' }]);

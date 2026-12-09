@@ -77,8 +77,11 @@ export class UpdatePhoneDto {
   @IsOptional() phone?: unknown;
 }
 
-/** §FICHA-CLIENTE: `PATCH /admin/users/:id/name`. Lo valida `assertPersonName` (400 VALIDATION_ERROR `details.field='name'`). */
+/** §NOMBRE-APELLIDO: `PATCH /admin/users/:id/name` `{firstName,lastName}`. Lo valida `assertFirstLastName` (400 `details.{field,reason}`). */
 export class UpdateNameDto {
+  @IsOptional() firstName?: unknown;
+  @IsOptional() lastName?: unknown;
+  /** LEGADO: un `name` suelto ⇒ 400 `use_first_last`. */
   @IsOptional() name?: unknown;
 }
 
@@ -468,13 +471,13 @@ export class AdminUsersController {
     @Body() dto: UpdateNameDto,
     @CurrentUser() user: { id: string; role: Role },
   ) {
-    const res = await this.admin.updateUserName(id, dto.name, (tx, r) =>
+    const res = await this.admin.updateUserName(id, dto, (tx, r) =>
       this.audit.log(
-        { actorUserId: user.id, actorRole: user.role, action: 'user.name.update', entityType: 'User', entityId: id, before: { name: r.previous }, after: { name: r.name } },
+        { actorUserId: user.id, actorRole: user.role, action: 'user.name.update', entityType: 'User', entityId: id, before: { name: r.previous, firstName: r.previousFirstName, lastName: r.previousLastName }, after: { name: r.name, firstName: r.firstName, lastName: r.lastName } },
         tx,
       ),
     );
-    return { id, name: res.name };
+    return { id, name: res.name, firstName: res.firstName, lastName: res.lastName };
   }
 
   @Patch(':id/status')

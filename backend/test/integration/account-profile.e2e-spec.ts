@@ -18,6 +18,8 @@ const ME_KEYS = [
   'isOwner',
   // v1.117 (API_CONTRACT §CTA.2, §1 `GET /users/me`): + `accountSetupPending` (= 18).
   'accountSetupPending',
+  // §NOMBRE-APELLIDO
+  'firstName', 'lastName', 'nameRequired', 'nameSuggestion',
 ].sort();
 
 const ADDRESS_KEYS = [
@@ -39,7 +41,7 @@ describe('E2E — Cuenta del cliente: /users/me y libreta (v1.67)', () => {
   let h: E2EHarness;
   let token: string;
   let userId: string;
-  let original: { name: string; nameSource: string; passwordHash: string | null; mustChangePassword: boolean };
+  let original: { name: string; firstName: string | null; lastName: string | null; nameSource: string; passwordHash: string | null; mustChangePassword: boolean };
 
   beforeAll(async () => {
     h = await E2EHarness.create();
@@ -50,6 +52,8 @@ describe('E2E — Cuenta del cliente: /users/me y libreta (v1.67)', () => {
     userId = u!.id;
     original = {
       name: u!.name,
+      firstName: u!.firstName,
+      lastName: u!.lastName,
       nameSource: u!.nameSource,
       passwordHash: u!.passwordHash,
       mustChangePassword: u!.mustChangePassword,
@@ -94,7 +98,7 @@ describe('E2E — Cuenta del cliente: /users/me y libreta (v1.67)', () => {
         const get = await h.api('GET', '/users/me', { token });
         expect(get.status).toBe(200);
         expect(get.body.mustChangePassword).toBe(true);
-        const patch = await h.api('PATCH', '/users/me', { token, json: { name: 'No Debe Pasar' } });
+        const patch = await h.api('PATCH', '/users/me', { token, json: { firstName: 'No', lastName: 'Pasara' } });
         expect(patch.status).toBe(403);
         expect(patch.body.error.code).toBe('PASSWORD_CHANGE_REQUIRED');
         const addresses = await h.api('GET', '/users/me/addresses', { token });
@@ -106,16 +110,15 @@ describe('E2E — Cuenta del cliente: /users/me y libreta (v1.67)', () => {
   });
 
   describe('PATCH /users/me', () => {
-    it('name con espacios ⇒ se recorta, nameSource pasa de derived a user, y la respuesta tiene la forma del GET', async () => {
+    it('firstName+lastName con espacios ⇒ se colapsan, name se deriva, nameSource pasa de derived a user, y la respuesta tiene la forma del GET', async () => {
       await h.prisma.user.update({ where: { id: userId }, data: { nameSource: 'derived' } });
-      const res = await h.api('PATCH', '/users/me', { token, json: { name: '  Juan Carlos Sainz  ', nameSource: 'google' } });
+      const res = await h.api('PATCH', '/users/me', { token, json: { firstName: '  Juan  Carlos ', lastName: ' Sainz  ', nameSource: 'google' } });
       expect(res.status).toBe(200);
-      expect(res.body.name).toBe('Juan Carlos Sainz');
+      expect(res.body).toMatchObject({ name: 'Juan Carlos Sainz', firstName: 'Juan Carlos', lastName: 'Sainz', nameRequired: false, nameSuggestion: null });
       expect(res.body.nameSource).toBe('user'); // el `nameSource` del body se descarta (whitelist)
       expect(Object.keys({ avatarUrl: undefined, ...res.body }).sort()).toEqual(ME_KEYS);
       const row = await h.prisma.user.findUnique({ where: { id: userId } });
-      expect(row!.name).toBe('Juan Carlos Sainz');
-      expect(row!.nameSource).toBe('user');
+      expect(row).toMatchObject({ name: 'Juan Carlos Sainz', firstName: 'Juan Carlos', lastName: 'Sainz', nameSource: 'user' });
     });
 
     it('phone solo ⇒ no toca nameSource', async () => {
@@ -126,14 +129,15 @@ describe('E2E — Cuenta del cliente: /users/me y libreta (v1.67)', () => {
       await h.prisma.user.update({ where: { id: userId }, data: { phone: E2E_USERS.customer2.phone } });
     });
 
-    it.each([['vacío', ''], ['solo espacios', '   '], ['121 chars', 'x'.repeat(121)]])(
-      'name %s ⇒ 400 VALIDATION_ERROR details.field=name y el nombre no cambia',
-      async (_l, name) => {
+    it.each([['vacío', ''], ['solo espacios', '   '], ['61 chars', 'x'.repeat(61)], ['con dígitos', 'Juan2']])(
+      'firstName %s ⇒ 400 VALIDATION_ERROR details.field=firstName y el nombre no cambia',
+      async (_l, firstName) => {
         const before = (await h.prisma.user.findUnique({ where: { id: userId } }))!.name;
-        const res = await h.api('PATCH', '/users/me', { token, json: { name } });
+        const res = await h.api('PATCH', '/users/me', { token, json: { firstName, lastName: 'Sainz' } });
         expect(res.status).toBe(400);
         expect(res.body.error.code).toBe('VALIDATION_ERROR');
-        expect(res.body.error.details.field).toBe('name');
+        expect(res.body.error.details.field).toBe('firstName');
+        expect(typeof res.body.error.details.reason).toBe('string');
         expect((await h.prisma.user.findUnique({ where: { id: userId } }))!.name).toBe(before);
       },
     );
@@ -151,16 +155,16 @@ describe('E2E — Cuenta del cliente: /users/me y libreta (v1.67)', () => {
     });
 
     it('POST con recipientName vacío ⇒ 400 VALIDATION_ERROR details.field=recipientName', async () => {
-      const res = await h.api('POST', '/users/me/addresses', { token, json: { ...MX_ADDRESS, recipientName: '   ' } });
+      const res = await h.api('POST', '/users/me/addresses', { token, json: { ...MX_ADDRESS, recipientFirstName: '   ', recipientLastName: 'Roma' } });
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
-      expect(res.body.error.details.field).toBe('recipientName');
+      expect(res.body.error.details.field).toBe('recipientFirstName');
     });
 
     it('POST con recipientName ⇒ 201 con AddressDTO completo y el nombre recortado', async () => {
       const res = await h.api('POST', '/users/me/addresses', {
         token,
-        json: { ...MX_ADDRESS, recipientName: '  Oficina Roma  ' },
+        json: { ...MX_ADDRESS, recipientFirstName: '  Oficina ', recipientLastName: ' Roma  ' },
       });
       expect(res.status).toBe(201);
       expect(res.body.recipientName).toBe('Oficina Roma');
@@ -180,7 +184,7 @@ describe('E2E — Cuenta del cliente: /users/me y libreta (v1.67)', () => {
     });
 
     it.each([['""', ''], ['null', null], ['121 chars', 'x'.repeat(121)]])(
-      'PATCH recipientName %s ⇒ 400 y la dirección conserva su destinatario (no vaciable)',
+      'PATCH recipientName suelto %s ⇒ 400 use_first_last y la dirección conserva su destinatario (no vaciable)',
       async (_l, recipientName) => {
         const res = await h.api('PATCH', `/users/me/addresses/${createdId}`, { token, json: { recipientName } });
         expect(res.status).toBe(400);
@@ -192,9 +196,9 @@ describe('E2E — Cuenta del cliente: /users/me y libreta (v1.67)', () => {
     );
 
     it('PATCH recipientName válido ⇒ 200 y se persiste recortado', async () => {
-      const res = await h.api('PATCH', `/users/me/addresses/${createdId}`, { token, json: { recipientName: ' Recepción ' } });
+      const res = await h.api('PATCH', `/users/me/addresses/${createdId}`, { token, json: { recipientFirstName: ' Recepción ', recipientLastName: 'Principal' } });
       expect(res.status).toBe(200);
-      expect(res.body.recipientName).toBe('Recepción');
+      expect(res.body.recipientName).toBe('Recepción Principal');
     });
   });
 });

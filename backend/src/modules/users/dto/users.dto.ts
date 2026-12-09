@@ -27,6 +27,9 @@ export class UpdateMeDto {
    * `nameSource='user'` SIEMPRE (una key `nameSource` en el body la descarta el `whitelist`).
    */
   @IsOptional() @trim() @IsString() name?: string;
+  /** §NOMBRE-APELLIDO: par obligatorio junto (si viene uno solo ⇒ 400 `pair_required`); validación en el servicio (§2). */
+  @IsOptional() firstName?: unknown;
+  @IsOptional() lastName?: unknown;
   // §CELULAR: sin @IsString: vacío/null/no-string/inválido ⇒ 422 PHONE_INVALID desde el servicio (`assertValidPhone`).
   @IsOptional() phone?: unknown;
   @IsOptional() @IsIn(['es', 'en']) locale?: 'es' | 'en';
@@ -38,7 +41,9 @@ export class AddressDto {
    * crear; trim + 1..120 (`assertPersonName`). Misma forma que `GuestAddressInput.recipientName`.
    * El servidor NUNCA lo deriva de `User.name` (ARCHITECTURE §4.47.4).
    */
-  @trim() @IsString() recipientName!: string;
+  // §NOMBRE-APELLIDO §6: casillas separadas; las valida el servicio (reglas 1–4) y guarda `recipientName` unido.
+  @IsOptional() recipientFirstName?: unknown;
+  @IsOptional() recipientLastName?: unknown;
   // ⭐ v1.81 (M-64, §M4-SHIP.19.5, criterio 235): la libreta al nivel del invitado — MISMAS cotas que
   // `GuestAddressInput` (`address-rules.ts`, un juego). ⭐ v1.80.12.5 (§M4-SHIP.19.25.1): colonia, `city` y `state`
   // OBLIGATORIOS como texto (1..120); la colonia puede ser de la lista o escrita a mano. El servicio
@@ -64,6 +69,8 @@ export class UpdateAddressDto {
    * `422 RECIPIENT_NAME_REQUIRED`.
    */
   @IsOptional() @trim() @IsString() recipientName?: string;
+  @IsOptional() recipientFirstName?: unknown;
+  @IsOptional() recipientLastName?: unknown;
   // ⭐ v1.81: mismas cotas que `AddressDto` cuando el campo viene. ⭐ v1.80.12.5: `postalCode` exige `neighborhood`,
   // `city` y `state` ⇒ si falta alguno, `400 {field:<el primero>, reason:'required_with_postal_code'}` (servicio).
   @IsOptional() @trim() @IsString() @MinLength(1) @MaxLength(ADDRESS_LIMITS.line1) line1?: string;

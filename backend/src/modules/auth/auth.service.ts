@@ -20,7 +20,7 @@ import {
 } from './dto/auth.dto';
 import { isAccountSetupPending, setupPendingWhere } from './account-setup';
 import { SignupConflictTelemetry } from './signup-telemetry';
-import { assertPersonName } from '../users/person-name';
+import { assertPersonName, assertFirstLastName, checkFirstLastName, nameFields } from '../users/person-name';
 import { clearDefaultAddressAfterInboxProof } from '../users/users.service';
 import { withAccountGate } from './account-gate';
 import { GoogleTokenVerifier } from './google-token-verifier';
@@ -115,6 +115,8 @@ export class AuthService {
       mustChangePassword: u.mustChangePassword,
       // §CELULAR: derivado; el front abre «Completa tu celular» si es true.
       phoneRequired: !isValidMxPhone(u.phone),
+      // §NOMBRE-APELLIDO: `firstName`, `lastName`, `nameRequired`, `nameSuggestion` (se calculan al leer).
+      ...nameFields(u),
     };
   }
 
@@ -200,6 +202,8 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto) {
+    // §NOMBRE-APELLIDO: 400 con `details.{field,reason}` ANTES del celular y de hashear. Regla 5 contra el correo de la cuenta.
+    const nm = assertFirstLastName(dto.firstName, dto.lastName, { account: { email: dto.email } });
     const phone = assertValidPhone(dto.phone); // §CELULAR: antes de hashear/crear; 422 PHONE_INVALID
     const passwordHash = await argon2.hash(dto.password);
     let user: User;
@@ -208,7 +212,9 @@ export class AuthService {
         data: {
           email: dto.email.toLowerCase(),
           passwordHash,
-          name: dto.name,
+          name: nm.name,
+          firstName: nm.firstName,
+          lastName: nm.lastName,
           phone,
           locale: dto.locale ?? 'es',
           role: Role.customer,
@@ -240,6 +246,8 @@ export class AuthService {
    */
   async registerEmailOnly(dto: RegisterEmailOnlyDto, requestIp?: string | null) {
     const email = dto.email;
+    // §NOMBRE-APELLIDO: nunca se fabrica el nombre desde el correo; inválido ⇒ 400 y no se crea cuenta.
+    const nm = assertFirstLastName(dto.firstName, dto.lastName, { account: { email } });
     // §CELULAR-ALTA (v2 §6.3): ninguna cuenta nueva sin celular válido. Inválido/ausente ⇒ 422 PHONE_INVALID y no se crea cuenta
     // (la compra como invitado sigue en el front).
     const phone = assertValidPhone(dto.phone);
@@ -249,8 +257,10 @@ export class AuthService {
         data: {
           email,
           passwordHash: null,
-          name: email.split('@')[0],
-          nameSource: NameSource.derived,
+          name: nm.name,
+          firstName: nm.firstName,
+          lastName: nm.lastName,
+          nameSource: NameSource.user,
           phone,
           authProvider: AuthProvider.local,
           role: Role.customer,
@@ -346,7 +356,10 @@ export class AuthService {
    *  6. limpia el candado C7; 7. bitácora. Respuesta como `reset-password`: SIN sesión.
    */
   async accountSetup(dto: AccountSetupDto): Promise<{ ok: true; deviceToken: string }> {
-    const name = assertPersonName(dto.name, 'name');
+    // §NOMBRE-APELLIDO: si llega el par nuevo se valida con §2 (400 ANTES de tocar el token; `account` se conoce solo dentro, ahí
+    // se vuelve a validar contra el correo). `name` suelto es LEGADO y solo vale para cuentas sin nombre/apellidos.
+    const pair = dto.firstName !== undefined || dto.lastName !== undefined ? assertFirstLastName(dto.firstName, dto.lastName) : null;
+    const legacyName = pair || dto.name === undefined ? null : assertPersonName(dto.name, 'name');
     const invalid = () =>
       BusinessException.validation('ACCOUNT_SETUP_TOKEN_INVALID', 'Account setup token is invalid, expired or already used', {});
     const ownerId = await this.tokens.ownerOf(dto.token);
@@ -358,12 +371,16 @@ export class AuthService {
       const userId = await this.tokens.consume(tx, dto.token, AuthTokenType.account_setup, u.email);
       if (userId !== u.id) throw invalid();
       if (u.status !== UserStatus.active) throw BusinessException.forbidden('USER_BLOCKED', 'User is blocked');
+      const nm = pair ? assertFirstLastName(pair.firstName, pair.lastName, { account: u }) : null;
       await tx.user.update({
         where: { id: u.id },
         data: {
           passwordHash,
-          name,
-          nameSource: NameSource.user,
+          ...(nm
+            ? { name: nm.name, firstName: nm.firstName, lastName: nm.lastName, nameSource: NameSource.user }
+            : legacyName !== null && !u.firstName && !u.lastName
+              ? { name: legacyName, nameSource: NameSource.user }
+              : {}),
           emailVerified: true,
           tokenVersion: { increment: 1 },
           mustChangePassword: false,
@@ -392,15 +409,22 @@ export class AuthService {
    * `change-password`. Fuera del contador C7.
    */
   async setPassword(userId: string, dto: SetPasswordDto, requestIp?: string | null): Promise<{ ok: true } & TokenPair> {
-    const name = dto.name !== undefined ? assertPersonName(dto.name, 'name') : undefined;
+    const pair = dto.firstName !== undefined || dto.lastName !== undefined ? assertFirstLastName(dto.firstName, dto.lastName) : null;
+    const legacyName = pair || dto.name === undefined ? undefined : assertPersonName(dto.name, 'name');
     const passwordHash = await argon2.hash(dto.newPassword);
     const updated = await withAccountGate(this.prisma, userId, async (tx) => {
+      const cur = await tx.user.findUnique({ where: { id: userId }, select: { email: true, username: true, firstName: true, lastName: true } });
+      const nm = pair ? assertFirstLastName(pair.firstName, pair.lastName, { account: cur ?? undefined }) : null;
       const res = await tx.user.updateMany({
         where: setupPendingWhere(userId),
         data: {
           passwordHash,
           tokenVersion: { increment: 1 },
-          ...(name !== undefined ? { name, nameSource: NameSource.user } : {}),
+          ...(nm
+            ? { name: nm.name, firstName: nm.firstName, lastName: nm.lastName, nameSource: NameSource.user }
+            : legacyName !== undefined && !cur?.firstName && !cur?.lastName
+              ? { name: legacyName, nameSource: NameSource.user }
+              : {}),
         },
       });
       if (res.count === 0) {
@@ -895,9 +919,9 @@ export class AuthService {
     return createHmac('sha256', this.config.get<string>('JWT_ACCESS_SECRET') ?? '').update('google_signup').digest('hex');
   }
 
-  private async signSignup(identity: { sub: string; email: string; name?: string | null; picture?: string | null }): Promise<string> {
+  private async signSignup(identity: { sub: string; email: string; name?: string | null; givenName?: string | null; familyName?: string | null; picture?: string | null }): Promise<string> {
     return this.jwt.signAsync(
-      { purpose: 'google_signup', sub: identity.sub, email: identity.email.toLowerCase(), name: identity.name?.trim() || null, picture: identity.picture ?? null },
+      { purpose: 'google_signup', sub: identity.sub, email: identity.email.toLowerCase(), name: identity.name?.trim() || null, gn: identity.givenName?.trim() || null, fn: identity.familyName?.trim() || null, picture: identity.picture ?? null },
       { secret: this.signupSecret(), algorithm: 'HS256', expiresIn: 15 * 60, jwtid: randomUUID() },
     );
   }
@@ -907,8 +931,8 @@ export class AuthService {
    * Token vencido/inválido/de otro propósito ⇒ 401 `SIGNUP_EXPIRED`; celular inválido ⇒ 422 `PHONE_INVALID`. Idempotente: si la
    * cuenta ya existe por ese googleId (doble envío) responde como login; un correo ya registrado sigue el ligado de siempre.
    */
-  async googleComplete(signupToken: string, phoneRaw: unknown) {
-    let payload: { purpose?: unknown; sub?: unknown; email?: unknown; name?: unknown; picture?: unknown };
+  async googleComplete(signupToken: string, phoneRaw: unknown, firstNameRaw?: unknown, lastNameRaw?: unknown) {
+    let payload: { purpose?: unknown; sub?: unknown; email?: unknown; name?: unknown; gn?: unknown; fn?: unknown; picture?: unknown };
     try {
       payload = await this.jwt.verifyAsync(signupToken, { secret: this.signupSecret(), algorithms: ['HS256'] });
     } catch {
@@ -923,6 +947,14 @@ export class AuthService {
     if (await this.prisma.user.findUnique({ where: { googleId: payload.sub }, select: { id: true } })) {
       throw new BusinessException('SIGNUP_EXPIRED', 401, 'Signup token expired or invalid');
     }
+    // §NOMBRE-APELLIDO (NA-8): lo que escribe el cliente; si no escribió nada, `given_name`/`family_name` del token (solo si pasan §2).
+    // Nunca se fabrica del correo. Regla 5 contra el correo de Google.
+    const typed = firstNameRaw !== undefined || lastNameRaw !== undefined;
+    const nm = assertFirstLastName(
+      typed ? firstNameRaw : payload.gn,
+      typed ? lastNameRaw : payload.fn,
+      { account: { email: payload.email } },
+    );
     const res = await this.googleCore(
       {
         sub: payload.sub,
@@ -932,14 +964,16 @@ export class AuthService {
         picture: typeof payload.picture === 'string' ? payload.picture : null,
       },
       phone,
+      { ...nm, fromGoogle: !typed },
     );
     if ('pendingSignup' in res) throw new BusinessException('SIGNUP_EXPIRED', 401, 'Signup token expired or invalid');
     return res;
   }
 
   private async googleCore(
-    identity: { sub: string; email: string; emailVerified: boolean; name?: string | null; picture?: string | null },
+    identity: { sub: string; email: string; emailVerified: boolean; name?: string | null; givenName?: string | null; familyName?: string | null; picture?: string | null },
     newAccountPhone: string | null,
+    newAccountName?: { firstName: string; lastName: string; name: string; fromGoogle: boolean },
   ) {
     const email = identity.email.toLowerCase();
 
@@ -1003,21 +1037,30 @@ export class AuthService {
     // 3) Alta nueva (solo-Google): passwordHash null, emailVerified true, role SIEMPRE customer.
     if (!user && newAccountPhone === null) {
       // §CELULAR-ALTA (v2 §6.2): Google nuevo NO crea cuenta: devuelve un token firmado (15 min) y la cuenta nace en `complete`.
-      const gName = identity.name?.trim() || email.split('@')[0];
-      return { pendingSignup: { signupToken: await this.signSignup(identity), email, name: gName } };
+      // §NOMBRE-APELLIDO: ya no se fabrica el nombre desde el correo; se precarga `given_name`/`family_name` solo si pasan §2.
+      const pre = checkFirstLastName(identity.givenName, identity.familyName, { account: { email } });
+      return {
+        pendingSignup: {
+          signupToken: await this.signSignup(identity),
+          email,
+          name: identity.name?.trim() || null,
+          firstName: pre.ok ? pre.firstName : null,
+          lastName: pre.ok ? pre.lastName : null,
+        },
+      };
     }
     if (!user) {
-      // v1.67 (D-CTA-4, §4.47.5): si Google no mandó nombre, se sigue derivando del correo (un `name`
-      // vacío rompe copys) pero se MARCA `nameSource='derived'` para que no parezca tecleado. Un `name`
-      // en blanco del token cuenta como ausente (no se guarda "" ni se marca `google`).
-      const googleName = identity.name?.trim() || null;
+      // §NOMBRE-APELLIDO: el nombre llega validado desde `googleComplete` (⛔ nunca se deriva del correo).
+      if (!newAccountName) throw new BusinessException('SIGNUP_EXPIRED', 401, 'Signup token expired or invalid');
       try {
         user = await this.prisma.user.create({
           data: {
             email,
             passwordHash: null,
-            name: googleName ?? email.split('@')[0],
-            nameSource: googleName ? NameSource.google : NameSource.derived,
+            name: newAccountName.name,
+            firstName: newAccountName.firstName,
+            lastName: newAccountName.lastName,
+            nameSource: newAccountName.fromGoogle ? NameSource.google : NameSource.user,
             role: Role.customer,
             authProvider: AuthProvider.google,
             googleId: identity.sub,

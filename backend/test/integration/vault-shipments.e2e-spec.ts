@@ -109,7 +109,7 @@ describe('E2E — Bóveda/portafolio y retiros', () => {
     it('el remedio: PATCH /users/me/addresses/:id { recipientName } ⇒ 200 con el nombre recortado', async () => {
       const res = await h.api('PATCH', `/users/me/addresses/${addressId}`, {
         token,
-        json: { recipientName: '  Ana Destinataria  ' },
+        json: { recipientFirstName: '  Ana ', recipientLastName: ' Destinataria  ' },
       });
       expect(res.status).toBe(200);
       expect(res.body.recipientName).toBe('Ana Destinataria');
@@ -166,7 +166,7 @@ describe('E2E — Bóveda/portafolio y retiros', () => {
       const res = await h.api('POST', '/users/me/addresses', {
         token,
         json: {
-          recipientName: 'Foreign Recipient',
+          recipientFirstName: 'Foreign', recipientLastName: 'Recipient',
           line1: '1 Foreign St',
           neighborhood: 'Downtown', // ⭐ v1.81: la forma pide colonia; el país se decide después (422)
           city: 'Austin',

@@ -28,7 +28,7 @@ const ADDRESS = {
   postalCode: '06600',
   country: 'MX',
   phone: '5512345678',
-  recipientName: 'Juan Pérez López',
+  recipientFirstName: 'Juan', recipientLastName: 'Pérez López',
 };
 
 describe('E2E — Contracargo de un pedido con envío directo (T1/T1-b)', () => {

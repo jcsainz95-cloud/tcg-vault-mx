@@ -37,9 +37,13 @@ export class RegisterDto {
   @MinLength(MIN_PASSWORD_LENGTH)
   password!: string;
 
-  @IsString()
-  @MinLength(1)
-  name!: string;
+  // §NOMBRE-APELLIDO: obligatorios; los valida `assertFirstLastName` en el servicio (400 con `details.{field,reason}`).
+  // `unknown` + `@IsOptional` para que un ausente llegue al servicio y diga QUÉ casilla falta (el pipe no da `details`).
+  @IsOptional()
+  firstName?: unknown;
+
+  @IsOptional()
+  lastName?: unknown;
 
   // §CELULAR: obligatorio, pero lo valida el servicio (422 PHONE_INVALID, no 400): `@IsOptional` solo deja pasar al servicio.
   @IsOptional()
@@ -64,6 +68,13 @@ export class RegisterEmailOnlyDto {
   @IsEmail()
   email!: string;
 
+  /** §NOMBRE-APELLIDO: del comprador del checkout; obligatorios (`assertFirstLastName`; inválido ⇒ 400 y no se crea cuenta). */
+  @IsOptional()
+  firstName?: unknown;
+
+  @IsOptional()
+  lastName?: unknown;
+
   /** §CELULAR: el del domicilio del checkout; opcional, el servicio lo guarda solo si es válido (nunca 422). */
   @IsOptional()
   phone?: unknown;
@@ -83,9 +94,18 @@ export class AccountSetupDto {
   @MaxLength(512)
   token!: string;
 
+  /** LEGADO: solo se usa si la cuenta aún no tiene `firstName`/`lastName` y no llegan los dos nuevos. */
+  @IsOptional()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
-  name!: string;
+  name?: string;
+
+  /** §NOMBRE-APELLIDO: par opcional; si llega se valida con §2 y escribe `name` derivado. */
+  @IsOptional()
+  firstName?: unknown;
+
+  @IsOptional()
+  lastName?: unknown;
 
   @IsString()
   @MinLength(MIN_PASSWORD_LENGTH)
@@ -102,6 +122,13 @@ export class SetPasswordDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   name?: string;
+
+  /** §NOMBRE-APELLIDO: par opcional (ver `AccountSetupDto`). */
+  @IsOptional()
+  firstName?: unknown;
+
+  @IsOptional()
+  lastName?: unknown;
 }
 
 /** `PATCH /users/me/email` (§CTA.4): `{ email }`, misma validación y normalización que el alta. */
@@ -146,6 +173,13 @@ export class GoogleCompleteDto {
 
   @IsOptional()
   phone?: unknown;
+
+  /** §NOMBRE-APELLIDO: obligatorios salvo que el token de Google traiga `given_name`/`family_name` válidos. */
+  @IsOptional()
+  firstName?: unknown;
+
+  @IsOptional()
+  lastName?: unknown;
 }
 
 // v1.5 — Verificación de correo + recuperación self-service.

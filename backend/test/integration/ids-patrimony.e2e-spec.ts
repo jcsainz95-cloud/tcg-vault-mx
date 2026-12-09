@@ -103,7 +103,7 @@ describe('IDS-B25 — 💰 una puerta de patrimonio: mismo valor por pieza en to
     setId = (await h.prisma.cardSet.create({ data: { externalId: `idp-${run}`, name: `Set Patrimonio ${run}` } })).id;
     cardId = (await h.prisma.card.create({ data: { externalId: `idp-${run}-1`, setId, name: `Carta Patrimonio ${run}`, number: '1', rarity: 'Common', availableFinishes: ['normal'] } })).id;
     lockedCardId = (await h.prisma.card.create({ data: { externalId: `idp-${run}-2`, setId, name: `Carta Candado ${run}`, number: '2', rarity: 'Common', availableFinishes: ['normal'] } })).id;
-    userId = (await h.prisma.user.create({ data: { email: `idp.${run}@e2e.local`, name: 'Cliente Patrimonio', role: 'customer' } })).id;
+    userId = (await h.prisma.user.create({ data: { email: `idp.${run}@e2e.local`, name: 'Cliente Patrimonio', firstName: 'Carla', lastName: 'Fuentes', role: 'customer' } })).id;
     await h.prisma.priceReference.create({
       data: { cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', source: 'manual', priceMxnCents: R, capturedDate: enDate, isManualOverride: true, refKind: 'market' },
     });

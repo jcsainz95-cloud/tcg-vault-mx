@@ -128,7 +128,7 @@ describe('⭐ fase C (M-64): catálogo de CP, dirección de lista y corrección 
   describe('libreta al nivel del invitado (§1 Direcciones, criterio 235)', () => {
     let token: string;
     let userId: string;
-    const base = { recipientName: 'Ana', line1: 'Calle 1', neighborhood: 'Juárez', city: 'CDMX', state: 'CDMX', postalCode: '06600', country: 'MX', phone: '5512345678' };
+    const base = { recipientFirstName: 'Ana', recipientLastName: 'Gómez', line1: 'Calle 1', neighborhood: 'Juárez', city: 'CDMX', state: 'CDMX', postalCode: '06600', country: 'MX', phone: '5512345678' };
 
     beforeAll(async () => {
       const u = await db.mkUser('Cliente Libreta');
@@ -219,7 +219,7 @@ describe('⭐ fase C (M-64): catálogo de CP, dirección de lista y corrección 
   // ================================================================ PS-114 — checkout de invitado
 
   describe('PS-114 💰 — checkout de invitado: la colonia es texto; el catálogo ayuda y NO bloquea (§19.25.1)', () => {
-    const address = { line1: 'Av. Juárez 10', neighborhood: 'Guadalajara Centro', city: 'GDL', state: 'JAL', postalCode: '44100', country: 'MX', phone: '3312345678', recipientName: 'Luis' };
+    const address = { line1: 'Av. Juárez 10', neighborhood: 'Guadalajara Centro', city: 'GDL', state: 'JAL', postalCode: '44100', country: 'MX', phone: '3312345678', recipientFirstName: 'Luis', recipientLastName: 'Pérez' };
     let seq = 0;
     /** Pieza vendible propia de esta corrida (plantilla del arnés: la de `listedCharizard`, con precio). */
     const newItem = async () => {

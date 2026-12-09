@@ -75,6 +75,7 @@ export class VaultPlacementDb {
         email: `${emailLocal ?? 'vpv'}.${this.run}.${k}@e2e.local`,
         passwordHash: this.passwordHash,
         name,
+        firstName: 'Carla', lastName: 'Fuentes',
         nameSource,
         role: 'customer',
         phone: '5512345678', // §CELULAR

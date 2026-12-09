@@ -59,7 +59,7 @@ const ADDRESS = {
   postalCode: '06600',
   country: 'MX',
   phone: '5512345678',
-  recipientName: 'Juan Pérez López',
+  recipientFirstName: 'Juan', recipientLastName: 'Pérez López',
 };
 
 describe('E2E — §M11-SP: el precio del sellado es del producto, lo pone el dueño con IVA (v1.83 / v1.83.1)', () => {
@@ -222,7 +222,7 @@ describe('E2E — §M11-SP: el precio del sellado es del producto, lo pone el du
         data: {
           email: buyerEmail,
           passwordHash: await argon2.hash(E2E_USERS.customer.password),
-          name: 'SP Buyer',
+          name: 'SP Buyer', firstName: 'Carla', lastName: 'Fuentes',
           role: 'customer',
           locale: 'es',
           emailVerified: true,

@@ -146,19 +146,21 @@ describe('§BOVEDA-COBRADA-SIN-PIEZAS — visibilidad (panel, Pedidos, bóvedas,
 
     // --- D: editar el NOMBRE (solo súper-admin, auditado antes/después, sin HTML)
     const patch = (tok: string, body: unknown) => h.api('PATCH', `/admin/users/${ghost.id}/name`, { token: tok, json: body });
-    expect((await patch(operator, { name: 'Nuevo Nombre' })).status).toBe(403);
-    expect((await patch(admin, { name: '<b>x</b>' })).status).toBe(400);
-    expect((await patch(admin, { name: '   ' })).status).toBe(400);
-    expect((await patch(admin, { name: 'x'.repeat(121) })).status).toBe(400);
-    expect((await patch(admin, { name: 123 })).status).toBe(400);
-    expect((await patch(admin, { name: 'A' })).status).toBe(400); // mínimo 2 caracteres (igual que el front)
-    const okName = await patch(admin, { name: '  Nuevo Nombre  ' });
+    expect((await patch(operator, { firstName: 'Nuevo', lastName: 'Rivera' })).status).toBe(403);
+    // §NOMBRE-APELLIDO: forma nueva `{firstName,lastName}` con §2 (HTML, vacío, largo, tipo y mínimo 2 letras ⇒ 400).
+    expect((await patch(admin, { firstName: '<b>x</b>', lastName: 'Pérez' })).status).toBe(400);
+    expect((await patch(admin, { firstName: '   ', lastName: 'Pérez' })).status).toBe(400);
+    expect((await patch(admin, { firstName: 'x'.repeat(61), lastName: 'Pérez' })).status).toBe(400);
+    expect((await patch(admin, { firstName: 123, lastName: 'Pérez' })).status).toBe(400);
+    expect((await patch(admin, { firstName: 'A', lastName: 'Pérez' })).status).toBe(400);
+    expect((await patch(admin, { name: 'Nuevo Nombre' })).status).toBe(400); // `name` suelto ⇒ use_first_last
+    const okName = await patch(admin, { firstName: '  Nuevo ', lastName: ' Rivera  ' });
     expect(okName.status).toBe(200);
-    expect(okName.body).toEqual({ id: ghost.id, name: 'Nuevo Nombre' });
+    expect(okName.body).toEqual({ id: ghost.id, name: 'Nuevo Rivera', firstName: 'Nuevo', lastName: 'Rivera' });
     const nl = await h.prisma.auditLog.findFirst({ where: { action: 'user.name.update', entityId: ghost.id }, orderBy: { createdAt: 'desc' } });
-    expect(nl?.after).toEqual({ name: 'Nuevo Nombre' });
-    expect(nl?.before).toEqual({ name: (ghost.email as string).split('@')[0] });
-    expect((await h.api('PATCH', `/admin/users/00000000-0000-0000-0000-000000000000/name`, { token: admin, json: { name: 'Zed' } })).status).toBe(404);
+    expect(nl?.after).toEqual({ name: 'Nuevo Rivera', firstName: 'Nuevo', lastName: 'Rivera' });
+    expect(nl?.before).toEqual({ name: (ghost.email as string).split('@')[0], firstName: 'Carla', lastName: 'Fuentes' });
+    expect((await h.api('PATCH', `/admin/users/00000000-0000-0000-0000-000000000000/name`, { token: admin, json: { firstName: 'Zed', lastName: 'Pérez' } })).status).toBe(404);
     // GET /admin/users/:id: cada pedido trae `id` (orderId) para enlazar
     const u = await h.api('GET', `/admin/users/${ghost.id}`, { token: admin });
     expect(u.body.orders[0]).toMatchObject({ id: order.id, orderNumber: expect.anything() });

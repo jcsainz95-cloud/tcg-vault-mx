@@ -7,6 +7,8 @@
  */
 
 /**
+ * §NOMBRE-APELLIDO: los fixtures de cliente llevan `firstName`/`lastName` válidos (sin ellos `@RequireName()` ⇒ 422 NAME_REQUIRED).
+ *
  * ⚠️ v1.51.20 (D11, criterio 128(c)) — **`phone` es obligatorio en TODOS los fixtures de usuario.**
  * `POST /buylist/requests` responde `422 PHONE_REQUIRED` sin celular en la cuenta, así que un
  * fixture sin él haría que **ningún** flujo de venta arrancara. Es `User.phone` —NUESTRO dato para
@@ -15,10 +17,10 @@
  * falle en vez de pasar por casualidad.
  */
 export const E2E_USERS = {
-  customer: { email: 'customer@e2e.local', password: 'Customer123!', name: 'E2E Customer', role: 'customer' as const, phone: '5511110001' },
-  customer2: { email: 'customer2@e2e.local', password: 'Customer123!', name: 'E2E Customer Two', role: 'customer' as const, phone: '5511110002' },
-  operator: { email: 'operator@e2e.local', password: 'Operator123!', name: 'E2E Operator', role: 'vault_operator' as const, phone: '5511110003' },
-  admin: { email: 'admin@e2e.local', password: 'Admin123!', name: 'E2E Admin', role: 'super_admin' as const, phone: '5511110004' },
+  customer: { email: 'customer@e2e.local', password: 'Customer123!', name: 'E2E Customer', firstName: 'Carlos', lastName: 'Mendoza', role: 'customer' as const, phone: '5511110001' },
+  customer2: { email: 'customer2@e2e.local', password: 'Customer123!', name: 'E2E Customer Two', firstName: 'Diana', lastName: 'Ramírez', role: 'customer' as const, phone: '5511110002' },
+  operator: { email: 'operator@e2e.local', password: 'Operator123!', name: 'E2E Operator', firstName: 'Omar', lastName: 'Salgado', role: 'vault_operator' as const, phone: '5511110003' },
+  admin: { email: 'admin@e2e.local', password: 'Admin123!', name: 'E2E Admin', firstName: 'Alma', lastName: 'Beltrán', role: 'super_admin' as const, phone: '5511110004' },
 } as const;
 
 /**
@@ -44,6 +46,8 @@ export const E2E_ACCOUNT_FIXTURES = {
     email: 'temporal.customer@e2e.local',
     password: 'Temporal123!',
     name: 'E2E Temporal Customer',
+    firstName: 'Tomás',
+    lastName: 'Temporal',
     role: 'customer' as const,
     phone: '5511110005',
   },
@@ -51,6 +55,8 @@ export const E2E_ACCOUNT_FIXTURES = {
     email: 'temporal.operator@e2e.local',
     password: 'Temporal123!',
     name: 'E2E Temporal Operator',
+    firstName: 'Tobías',
+    lastName: 'Temporal',
     role: 'vault_operator' as const,
     phone: '5511110006',
   },

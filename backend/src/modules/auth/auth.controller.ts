@@ -99,7 +99,7 @@ export class AuthController {
   @Post('google/complete')
   @HttpCode(200)
   googleComplete(@Body() dto: GoogleCompleteDto) {
-    return this.auth.googleComplete(dto.signupToken, dto.phone);
+    return this.auth.googleComplete(dto.signupToken, dto.phone, dto.firstName, dto.lastName);
   }
 
   // SEC-C1: refresh también público; límite algo más holgado para clientes legítimos.

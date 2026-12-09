@@ -16,7 +16,7 @@ function setup(prev: { name: string | null; nameSource: NameSource }) {
     },
   };
   const prisma: any = {
-    user: { findUnique: jest.fn(async () => ({ name: row.name, anonymizedAt: null })) },
+    user: { findUnique: jest.fn(async () => ({ name: row.name, firstName: null, lastName: null, email: 'cliente@x.mx', username: null, anonymizedAt: null })) },
     $transaction: jest.fn(async (cb: any) => cb(tx)),
   };
   const svc = new AdminService(prisma as PrismaService, {} as PricingService, {} as any, {} as any);
@@ -28,11 +28,11 @@ describe('AdminService.updateUserName (nameSource)', () => {
     const { svc, tx, row } = setup({ name: 'jc.sainz', nameSource: NameSource.derived });
     expect(customerDisplayName(row as any)).toBeNull();
     const audit = jest.fn(async () => undefined);
-    const res = await svc.updateUserName('u1', 'Juan Sainz', audit);
-    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { name: 'Juan Sainz', nameSource: NameSource.user } });
+    const res = await svc.updateUserName('u1', { firstName: 'Juan', lastName: 'Sainz' }, audit);
+    expect(tx.user.update).toHaveBeenCalledWith({ where: { id: 'u1' }, data: { name: 'Juan Sainz', firstName: 'Juan', lastName: 'Sainz', nameSource: NameSource.user } });
     expect(row.nameSource).toBe('user');
     expect(customerDisplayName(row as any)).toBe('Juan Sainz');
-    expect(res).toEqual({ name: 'Juan Sainz', previous: 'jc.sainz' });
+    expect(res).toEqual({ name: 'Juan Sainz', firstName: 'Juan', lastName: 'Sainz', previous: 'jc.sainz', previousFirstName: null, previousLastName: null });
     expect(audit).toHaveBeenCalledWith(tx, res);
   });
 });

@@ -188,6 +188,7 @@ describe('AdminService.deleteUser — híbrido hard/soft', () => {
     expect(userData.status).toBe('deleted');
     expect(userData.email).toMatch(/^deleted\+.*@anon\.invalid$/);
     expect(userData.name).toBe('Usuario eliminado');
+    expect(userData).toMatchObject({ firstName: null, lastName: null }); // §NOMBRE-APELLIDO: PII anulada
     expect(userData.passwordHash).toBeNull();
     expect(userData.googleId).toBeNull();
     expect(userData.tokenVersion).toEqual({ increment: 1 });

@@ -115,6 +115,8 @@ export async function seedE2E(prisma: PrismaClient): Promise<void> {
         email: u.email,
         passwordHash: await argon2.hash(u.password),
         name: u.name,
+        firstName: u.firstName,
+        lastName: u.lastName,
         role: u.role,
         locale: 'es',
         // ⚠️ v1.51.20 (D11, criterio 128(c)): SIN celular, `POST /buylist/requests` responde
@@ -125,7 +127,7 @@ export async function seedE2E(prisma: PrismaClient): Promise<void> {
         // EmailVerifiedGuard no bloquee los flujos de comprar/retirar/vender de la suite).
         emailVerified: true,
       },
-      update: { status: 'active', role: u.role, emailVerified: true, phone: u.phone },
+      update: { status: 'active', role: u.role, emailVerified: true, phone: u.phone, firstName: u.firstName, lastName: u.lastName },
     });
     userIds[u.email] = created.id;
   }
@@ -1116,6 +1118,8 @@ export async function seedE2E(prisma: PrismaClient): Promise<void> {
         email: u.email,
         passwordHash,
         name: u.name,
+        firstName: u.firstName,
+        lastName: u.lastName,
         nameSource: 'user',
         role: u.role,
         locale: 'es',
@@ -1127,6 +1131,8 @@ export async function seedE2E(prisma: PrismaClient): Promise<void> {
       update: {
         passwordHash,
         name: u.name,
+        firstName: u.firstName,
+        lastName: u.lastName,
         nameSource: 'user',
         role: u.role,
         phone: u.phone,

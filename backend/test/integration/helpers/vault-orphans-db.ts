@@ -61,7 +61,7 @@ export class VaultOrphansDb {
   async user(tag = 'u') {
     const k = this.next();
     const u = await this.h.prisma.user.create({
-      data: { email: `vo.${tag}.${this.run}.${k}@e2e.local`, passwordHash: this.passwordHash, name: `VO ${tag} ${k}`, role: 'customer', phone: '5512345678', emailVerified: true },
+      data: { email: `vo.${tag}.${this.run}.${k}@e2e.local`, passwordHash: this.passwordHash, name: `VO ${tag} ${k}`, firstName: 'Carla', lastName: 'Fuentes', role: 'customer', phone: '5512345678', emailVerified: true },
     });
     this.users.push(u.id);
     return u;

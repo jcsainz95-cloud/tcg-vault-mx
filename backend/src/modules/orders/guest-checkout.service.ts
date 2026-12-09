@@ -1,3 +1,4 @@
+import { assertRecipientFirstLast } from '../users/person-name';
 import { CardLanguage, Finish, StampType } from '@prisma/client';
 import { assertValidPhone } from '../users/phone-mx';
 import { orderLineVersionOf } from '../../common/card-version';
@@ -490,6 +491,8 @@ export class GuestCheckoutService {
       );
     }
     this.assertMxAddress(dto.shippingAddress.country);
+    // §NOMBRE-APELLIDO §6: dos casillas con §2 (1–4; sin regla 5, no hay cuenta); `recipientName` unido en el snapshot.
+    const { recipientName } = assertRecipientFirstLast(dto.shippingAddress.recipientFirstName, dto.shippingAddress.recipientLastName);
     // §CELULAR-ALTA (v2 §6.6): celular del invitado con el helper estricto; se guarda el normalizado.
     const guestPhone = assertValidPhone(dto.shippingAddress.phone);
 
@@ -505,7 +508,7 @@ export class GuestCheckoutService {
       dto.shippingAddress.city,
       dto.shippingAddress.state,
     );
-    const addressSnapshot = this.toAddressSnapshot({ ...dto.shippingAddress, ...geo, phone: guestPhone });
+    const addressSnapshot = this.toAddressSnapshot({ ...dto.shippingAddress, ...geo, phone: guestPhone, recipientName });
 
     // v1.68 (§4-R.3): la reserva PROPIA existe SOLO si el body trae `retryOfCheckoutToken` válido
     // que resuelve a una orden `pending` de ESTE correo. Sin reclamo ⇒ conducta de hoy, literal.

@@ -170,14 +170,14 @@ describe('CTA v1.117.3 — B19 (cobertura del candado) y B20 (verify-email, cuen
 
   async function register(tag: string, password = PASSWORD) {
     const email = nextEmail(tag);
-    const r = await post('/auth/register', { email, password, name: 'Ana Pérez', phone: '5512345678' });
+    const r = await post('/auth/register', { email, password, firstName: 'Ana', lastName: 'Pérez', phone: '5512345678' });
     expect([r.status, r.text]).toEqual([201, r.text]);
     const u = await prisma.user.findUniqueOrThrow({ where: { email } });
     return { id: u.id, email, access: r.body.accessToken as string };
   }
   async function emailOnly(tag: string) {
     const email = nextEmail(tag);
-    const r = await post('/auth/register/email-only', { email, phone: '5512345678' });
+    const r = await post('/auth/register/email-only', { firstName: 'Ana', lastName: 'Pérez', email, phone: '5512345678' });
     expect([r.status, r.text]).toEqual([201, r.text]);
     const u = await prisma.user.findUniqueOrThrow({ where: { email } });
     return { id: u.id, email, access: r.body.accessToken as string };
@@ -207,7 +207,7 @@ describe('CTA v1.117.3 — B19 (cobertura del candado) y B20 (verify-email, cuen
           return {
             email,
             act: async () => {
-              const r = await post('/auth/register', { email, password: PASSWORD, name: 'Ana Pérez', phone: '5512345678' });
+              const r = await post('/auth/register', { email, password: PASSWORD, firstName: 'Ana', lastName: 'Pérez', phone: '5512345678' });
               expect(r.status).toBe(201);
             },
           };
@@ -217,7 +217,7 @@ describe('CTA v1.117.3 — B19 (cobertura del candado) y B20 (verify-email, cuen
         'emisión tras email-only',
         async () => {
           const email = nextEmail('b19eo');
-          return { email, act: async () => expect((await post('/auth/register/email-only', { email, phone: '5512345678' })).status).toBe(201) };
+          return { email, act: async () => expect((await post('/auth/register/email-only', { firstName: 'Ana', lastName: 'Pérez', email, phone: '5512345678' })).status).toBe(201) };
         },
       ],
       [
@@ -668,7 +668,7 @@ describe('CTA v1.117.3 — B19 (cobertura del candado) y B20 (verify-email, cuen
         expect(r.status).toBe(200);
         // §CELULAR-ALTA: «alta aparte» ya no crea la cuenta: devuelve `pendingSignup`, y `google/complete` (con celular) la crea.
         expect(r.body.pendingSignup).toBeDefined();
-        const done = await post('/auth/google/complete', { signupToken: r.body.pendingSignup.signupToken, phone: '5512345678' });
+        const done = await post('/auth/google/complete', { signupToken: r.body.pendingSignup.signupToken, phone: '5512345678', firstName: 'Ana', lastName: 'Pérez' });
         expect(done.status).toBe(200);
       } finally {
         google.identity = null;

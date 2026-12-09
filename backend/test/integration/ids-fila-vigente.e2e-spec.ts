@@ -129,7 +129,7 @@ describe('E2E — IDS-B28 💰 fila vigente: una fila de otra versión no se cob
     const ownEmail = `ifv.owner.${run}@e2e.local`;
     await h.prisma.user.upsert({
       where: { email: ownEmail },
-      create: { email: ownEmail, passwordHash: seed.passwordHash, name: 'E2E Fila Vigente', role: 'customer', locale: 'es', phone: seed.phone, emailVerified: true },
+      create: { email: ownEmail, passwordHash: seed.passwordHash, name: 'E2E Fila Vigente', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', locale: 'es', phone: seed.phone, emailVerified: true },
       update: { emailVerified: true, status: 'active' },
     });
     customer = await h.login(ownEmail, E2E_USERS.customer.password);
