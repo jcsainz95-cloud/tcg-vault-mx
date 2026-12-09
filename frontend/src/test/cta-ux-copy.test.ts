@@ -44,7 +44,6 @@ const EXPECTED: Record<string, { es: string; en: string }> = {
     es: 'Tu cuenta nació solo con tu correo, así que no te pedimos una contraseña actual. Elige tu contraseña; el nombre es opcional.',
     en: "Your account was created with just your email, so we don't ask for a current password. Choose a password; the name is optional.",
   },
-  'account.password.setupNameHint': { es: 'Cómo quieres que te llamemos.', en: "What you'd like us to call you." },
   'account.email.correctOpen': { es: 'Corregir mi correo', en: 'Correct my email' },
   // §CTA-UX.3b (enlace inválido con cuenta ya verificada: h1 neutro; TL-CTA-9: 5xx o red de «¿Olvidaste…?»)
   'accountSetup.titleVerified': { es: 'Tu cuenta', en: 'Your account' },

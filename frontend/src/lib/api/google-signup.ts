@@ -14,11 +14,28 @@ export interface GoogleSignupStash {
   signupToken: string;
   email: string;
   name: string;
+  /** §NOMBRE-APELLIDO NA-8: `given_name`/`family_name` de Google si pasan §2 (si no, vacío ⇒ la pantalla los pide). */
+  firstName?: string;
+  lastName?: string;
 }
 
-export function stashGoogleSignup(p: { signupToken: string; email: string; name: string }): void {
+export function stashGoogleSignup(p: {
+  signupToken: string;
+  email: string;
+  name: string;
+  firstName?: string | null;
+  lastName?: string | null;
+}): void {
   try {
-    window.sessionStorage.setItem(KEY, JSON.stringify({ signupToken: p.signupToken, email: p.email, name: p.name }));
+    window.sessionStorage.setItem(
+      KEY,
+      JSON.stringify({
+        signupToken: p.signupToken,
+        email: p.email,
+        name: p.name,
+        ...(p.firstName && p.lastName ? { firstName: p.firstName, lastName: p.lastName } : {}),
+      }),
+    );
   } catch {
     /* sin almacenamiento ⇒ la pantalla dirá «vuelve a empezar» */
   }
@@ -29,7 +46,13 @@ export function readGoogleSignup(): GoogleSignupStash | null {
     const raw = window.sessionStorage.getItem(KEY);
     if (!raw) return null;
     const v = JSON.parse(raw) as Partial<GoogleSignupStash>;
-    return typeof v.signupToken === 'string' && v.signupToken ? { signupToken: v.signupToken, email: v.email ?? '', name: v.name ?? '' } : null;
+    return typeof v.signupToken === 'string' && v.signupToken ? {
+          signupToken: v.signupToken,
+          email: v.email ?? '',
+          name: v.name ?? '',
+          ...(v.firstName && v.lastName ? { firstName: v.firstName, lastName: v.lastName } : {}),
+        }
+      : null;
   } catch {
     return null;
   }

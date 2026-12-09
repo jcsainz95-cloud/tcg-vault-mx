@@ -35,7 +35,8 @@ test.describe('colonia como Mercado Libre · §M4-SHIP.19.25', () => {
     await expect(page.getByLabel(t('es', 'checkout.guest.email.label'), { exact: true })).toBeVisible();
 
     await page.getByLabel(t('es', 'checkout.guest.email.label'), { exact: true }).fill('invitado@dominio.com');
-    await page.getByLabel(t('es', 'checkout.guest.recipientName')).fill('Juan Pérez');
+    await page.locator('#guest-recipientFirstName').fill('Juan');
+    await page.locator('#guest-recipientLastName').fill('Pérez');
     await page.getByLabel(t('es', 'addresses.line1')).fill('Av. Madero 100');
     await page.getByLabel(t('es', 'addresses.postalCode')).fill(UNKNOWN_CP);
 
@@ -80,7 +81,8 @@ test.describe('colonia como Mercado Libre · §M4-SHIP.19.25', () => {
     const book = page.locator('#addresses');
     await book.getByRole('button', { name: t('es', 'addresses.add'), exact: true }).click();
     const dialog = page.getByRole('dialog');
-    await dialog.getByLabel(t('es', 'addresses.recipientName')).fill('E2E Colonia Escrita');
+    await dialog.getByLabel('Nombre', { exact: true }).fill('Elena');
+    await dialog.getByLabel('Apellidos', { exact: true }).fill('Colonia Escrita');
     await dialog.getByLabel(t('es', 'addresses.line1')).fill('Calle Colonia E2E 7');
     // '06600' está en el catálogo del arnés y en el doble del modo mock (Juárez / Roma Norte).
     await dialog.getByLabel(t('es', 'addresses.postalCode')).fill('06600');

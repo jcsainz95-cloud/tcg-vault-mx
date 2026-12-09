@@ -39,7 +39,7 @@ const ADDRESS = {
   postalCode: '06600',
   country: 'MX',
   phone: '5512345678',
-  recipientName: 'Juan Pérez López',
+  recipientFirstName: 'Juan', recipientLastName: 'Pérez López',
 };
 
 const SANO = 184;

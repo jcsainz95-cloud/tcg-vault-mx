@@ -63,7 +63,7 @@ async function boot(env: Record<string, string | undefined>): Promise<World> {
   const email = `mkt2.${env.MEASUREMENT_MODE ?? 'off'}.${RUN}@e2e.local`;
   const u = await h.prisma.user.upsert({
     where: { email },
-    create: { email, passwordHash: seed.passwordHash, name: 'E2E MKT2', role: 'customer', locale: 'es', phone: seed.phone, emailVerified: true },
+    create: { email, passwordHash: seed.passwordHash, name: 'E2E MKT2', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', locale: 'es', phone: seed.phone, emailVerified: true },
     update: { emailVerified: true, status: 'active' },
   });
   const token = await h.login(email, E2E_USERS.customer.password);

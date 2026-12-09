@@ -18,7 +18,7 @@ import { Logger } from '@nestjs/common';
 const RUN = Date.now().toString(36);
 const ADDRESS = {
   line1: 'Av. Reforma 100', line2: 'Depto 3', neighborhood: 'Juárez', city: 'Ciudad de México', state: 'CDMX',
-  postalCode: '06600', country: 'MX', phone: '5512345678', recipientName: 'Juan Pérez López',
+  postalCode: '06600', country: 'MX', phone: '5512345678', recipientFirstName: 'Juan', recipientLastName: 'Pérez López',
 };
 const MIN = 60_000;
 

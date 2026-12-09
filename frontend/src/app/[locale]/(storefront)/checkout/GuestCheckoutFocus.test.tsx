@@ -54,7 +54,7 @@ describe('checkout de invitado · foco del resumen de errores (§91)', () => {
     renderWithProviders(<GuestCheckoutView onPaid={vi.fn()} onAccountReady={vi.fn()} />, 'es');
     await failedPayAttempt(usr);
 
-    const name = screen.getByLabelText('Nombre de quien recibe') as HTMLInputElement;
+    const name = screen.getByLabelText('Nombre') as HTMLInputElement;
     await usr.type(name, 'Juan Pérez');
     expect(name.value).toBe('Juan Pérez');
     expect(document.activeElement).toBe(name);
@@ -70,7 +70,7 @@ describe('checkout de invitado · foco del resumen de errores (§91)', () => {
     const usr = userEvent.setup();
     renderWithProviders(<GuestCheckoutView onPaid={vi.fn()} onAccountReady={vi.fn()} />, 'es');
     await failedPayAttempt(usr);
-    const name = screen.getByLabelText('Nombre de quien recibe');
+    const name = screen.getByLabelText('Nombre');
     await usr.type(name, 'Juan');
     expect(document.activeElement).toBe(name);
 

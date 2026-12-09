@@ -1,6 +1,7 @@
 import type { GuestAddressInput } from '@/types/contract';
 import type { NeighborhoodMode } from '@/hooks/useNeighborhoodMode';
 import { isPostalCode, LINE2_MAX, normalizeMxPhone, REFERENCES_MAX } from '@/lib/address-rules';
+import { validateNamePart, normalizeNamePart, type NameReason } from '@/lib/person-name/validate';
 import { isValidMxPhone, normalizeMxPhone as normalizeStrictPhone } from '@/lib/phone';
 
 // N-3: `normalizeMxPhone` vive desde v1.81 en `lib/address-rules` (la libreta la usa también); se
@@ -53,7 +54,8 @@ export function suggestEmailTypo(value: string): string | null {
 /** Campos del formulario de invitado que pueden fallar (ids del DOM = `guest-<field>`). */
 export type GuestField =
   | 'email'
-  | 'recipientName'
+  | 'recipientFirstName'
+  | 'recipientLastName'
   | 'line1'
   | 'line2'
   | 'postalCode'
@@ -66,7 +68,7 @@ export type GuestField =
   | 'emailConfirmed';
 
 /** `typeRequired`: la colonia vacía en modo a mano (§43.18m.7: «Escribe el nombre de tu colonia.»). */
-export type GuestErrorCode = 'required' | 'typeRequired' | 'invalid' | 'unconfirmed' | 'tooLong';
+export type GuestErrorCode = 'required' | 'typeRequired' | 'invalid' | 'unconfirmed' | 'tooLong' | NameReason;
 
 export type GuestErrors = Partial<Record<GuestField, GuestErrorCode>>;
 
@@ -78,7 +80,8 @@ export interface GuestFormState {
 }
 
 export const EMPTY_GUEST_ADDRESS: GuestAddressInput = {
-  recipientName: '',
+  recipientFirstName: '',
+  recipientLastName: '',
   line1: '',
   line2: '',
   neighborhood: '',
@@ -109,7 +112,11 @@ export function validateGuestForm(state: GuestFormState, geoMode: NeighborhoodMo
   else if (!state.emailConfirmed) errors.emailConfirmed = 'unconfirmed';
 
   const a = state.address;
-  if (!a.recipientName.trim()) errors.recipientName = 'required';
+  // §NOMBRE-APELLIDO NA-9: casillas separadas con las reglas 1–4 del servidor (sin regla 5: no hay cuenta).
+  const firstErr = validateNamePart(a.recipientFirstName);
+  if (firstErr) errors.recipientFirstName = firstErr;
+  const lastErr = validateNamePart(a.recipientLastName);
+  if (lastErr) errors.recipientLastName = lastErr;
   if (!a.line1.trim()) errors.line1 = 'required';
   if ((a.line2 ?? '').trim().length > LINE2_MAX) errors.line2 = 'tooLong';
   if (!isPostalCode(a.postalCode)) errors.postalCode = 'invalid';
@@ -133,7 +140,8 @@ export function validateGuestForm(state: GuestFormState, geoMode: NeighborhoodMo
 export function toAddressPayload(address: GuestAddressInput): GuestAddressInput {
   return {
     ...address,
-    recipientName: address.recipientName.trim(),
+    recipientFirstName: normalizeNamePart(address.recipientFirstName),
+    recipientLastName: normalizeNamePart(address.recipientLastName),
     line1: address.line1.trim(),
     line2: address.line2?.trim() || undefined,
     neighborhood: address.neighborhood.trim(),

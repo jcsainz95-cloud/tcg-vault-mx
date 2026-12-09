@@ -89,6 +89,7 @@ describe('PS-UI-13 · login 429', () => {
     vi.spyOn(api, 'register').mockRejectedValue(new ApiClientError(429, { code: 'RATE_LIMITED', message: 'too many' }));
     renderWithIntl(<AuthForm mode="register" />, 'es');
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ash' } });
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'Ketchum' } });
     fireEvent.change(screen.getByLabelText('Correo'), { target: { value: 'ash@example.com' } });
     fireEvent.change(screen.getByLabelText('Celular (10 dígitos)'), { target: { value: '5512345678' } });
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'pikachu-123' } });

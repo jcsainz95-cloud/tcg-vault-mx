@@ -55,7 +55,7 @@ describe('AdminService.createUser', () => {
       const prisma = prismaCreate();
       const res = await svc(prisma).createUser({ phone: '5512345678',
         email: 'NewUser@Example.com',
-        name: 'New User',
+        firstName: 'Mario', lastName: 'Gómez',
         role,
         password: 'password123',
       });
@@ -105,7 +105,7 @@ describe('AdminService.createUser', () => {
   it.each(['vault_operator', 'super_admin'])('v1.80.9: %s CON correo ⇒ 422 field email (rompe a propósito: antes 201)', async (role) => {
     const prisma = prismaCreate();
     await expect(
-      svc(prisma).createUser({ phone: '5512345678', email: 'NewUser@Example.com', name: 'N', role, password: 'password123' }),
+      svc(prisma).createUser({ phone: '5512345678', email: 'NewUser@Example.com', firstName: 'Ana', lastName: 'López', role, password: 'password123' }),
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', details: { field: 'email', rule: 'staff_without_email' } });
     expect(prisma.user.create).not.toHaveBeenCalled();
   });
@@ -133,7 +133,7 @@ describe('AdminService.createUser', () => {
     const prisma = prismaCreate();
     const res = await svc(prisma).createUser({ phone: '5512345678',
       email: 'l@example.com',
-      name: 'L',
+      firstName: 'Luis', lastName: 'Pérez',
       role: 'customer',
       password: 'password123',
       locale: 'en',
@@ -146,7 +146,7 @@ describe('AdminService.createUser', () => {
     async (phone) => {
       const prisma = prismaCreate();
       await expect(
-        svc(prisma).createUser({ email: 'a@x.com', name: 'N', role: 'customer', password: 'password123', phone } as any),
+        svc(prisma).createUser({ email: 'a@x.com', firstName: 'Ana', lastName: 'López', role: 'customer', password: 'password123', phone } as any),
       ).rejects.toMatchObject({ code: 'PHONE_INVALID', details: { field: 'phone' } });
       expect(prisma.user.create).not.toHaveBeenCalled();
     },
@@ -172,7 +172,7 @@ describe('AdminService.createUser', () => {
   it('§CELULAR: phone con +52/guiones se guarda normalizado', async () => {
     const prisma = prismaCreate();
     await svc(prisma).createUser({
-      email: 'a@x.com', name: 'N', role: 'customer', password: 'password123', phone: '+52 55-1234-5678',
+      email: 'a@x.com', firstName: 'Ana', lastName: 'López', role: 'customer', password: 'password123', phone: '+52 55-1234-5678',
     } as any);
     expect(prisma.user.create.mock.calls[0][0].data.phone).toBe('5512345678');
   });
@@ -192,7 +192,7 @@ describe('AdminService.createUser', () => {
   it('email inválido → 422', async () => {
     const prisma = prismaCreate();
     await expect(
-      svc(prisma).createUser({ phone: '5512345678', email: 'not-an-email', name: 'N', role: 'customer', password: 'password123' }),
+      svc(prisma).createUser({ phone: '5512345678', email: 'not-an-email', firstName: 'Ana', lastName: 'López', role: 'customer', password: 'password123' }),
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
     expect(prisma.user.create).not.toHaveBeenCalled();
   });
@@ -200,8 +200,25 @@ describe('AdminService.createUser', () => {
   it('password provista débil (<8) → 422', async () => {
     const prisma = prismaCreate();
     await expect(
-      svc(prisma).createUser({ phone: '5512345678', email: 'a@x.com', name: 'N', role: 'customer', password: 'short' }),
+      svc(prisma).createUser({ phone: '5512345678', email: 'a@x.com', firstName: 'Ana', lastName: 'López', role: 'customer', password: 'short' }),
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+    expect(prisma.user.create).not.toHaveBeenCalled();
+  });
+
+  it('M6 cliente: par válido deriva name y guarda firstName/lastName/nameSource=user', async () => {
+    const prisma = prismaCreate();
+    await svc(prisma).createUser({ phone: '5512345678', email: 'a@x.com', firstName: 'Ana', lastName: 'López', role: 'customer', password: 'password123' });
+    expect(prisma.user.create.mock.calls[0][0].data).toMatchObject({ name: 'Ana López', firstName: 'Ana', lastName: 'López', nameSource: 'user' });
+  });
+
+  it('M6 cliente: `name` suelto ⇒ 400 use_first_last; un solo campo del par ⇒ pair_required', async () => {
+    const prisma = prismaCreate();
+    await expect(
+      svc(prisma).createUser({ phone: '5512345678', email: 'a@x.com', name: 'Ana López', role: 'customer', password: 'password123' }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR', details: { reason: 'use_first_last' } });
+    await expect(
+      svc(prisma).createUser({ phone: '5512345678', email: 'a@x.com', firstName: 'Ana', role: 'customer', password: 'password123' }),
+    ).rejects.toMatchObject({ details: { field: 'lastName', reason: 'pair_required' } });
     expect(prisma.user.create).not.toHaveBeenCalled();
   });
 
@@ -215,7 +232,7 @@ describe('AdminService.createUser', () => {
   it('locale inválido → 422', async () => {
     const prisma = prismaCreate();
     await expect(
-      svc(prisma).createUser({ phone: '5512345678', email: 'a@x.com', name: 'N', role: 'customer', password: 'password123', locale: 'fr' }),
+      svc(prisma).createUser({ phone: '5512345678', email: 'a@x.com', firstName: 'Ana', lastName: 'López', role: 'customer', password: 'password123', locale: 'fr' }),
     ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
   });
 
@@ -231,7 +248,7 @@ describe('AdminService.createUser', () => {
       },
     };
     await expect(
-      svc(prisma).createUser({ phone: '5512345678', email: 'a@x.com', name: 'N', role: 'customer', password: 'password123' }),
+      svc(prisma).createUser({ phone: '5512345678', email: 'a@x.com', firstName: 'Ana', lastName: 'López', role: 'customer', password: 'password123' }),
     ).rejects.toMatchObject({ code: 'EMAIL_TAKEN' });
   });
 });

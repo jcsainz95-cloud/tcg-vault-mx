@@ -89,7 +89,7 @@ describe('H-3 / I3 — Stripe DENTRO de la transacción: presión sobre el pool 
         data: {
           email,
           passwordHash,
-          name: `I3 ${i}`,
+          name: `I3 ${i}`, firstName: 'Carla', lastName: 'Fuentes',
           role: 'customer',
           locale: 'es',
           emailVerified: true,

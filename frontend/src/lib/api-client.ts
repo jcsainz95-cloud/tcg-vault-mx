@@ -417,6 +417,8 @@ function toApiError(status: number, payload: unknown): ApiClientError {
   if (status === 403 && err.code === 'PASSWORD_CHANGE_REQUIRED') handlePasswordChangeRequired();
   // §CELULAR (red de seguridad): una sesión vieja sin la bandera que choca con `422 PHONE_REQUIRED` activa la puerta.
   if (status === 422 && err.code === 'PHONE_REQUIRED') patchStoredUser({ phoneRequired: true });
+  // §NOMBRE-APELLIDO: misma red de seguridad para `422 NAME_REQUIRED` (activa la puerta «Completa tus datos»).
+  if (status === 422 && err.code === 'NAME_REQUIRED') patchStoredUser({ nameRequired: true });
   return new ApiClientError(status, err);
 }
 

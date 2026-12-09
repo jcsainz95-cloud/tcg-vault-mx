@@ -67,7 +67,7 @@ describe('§FICHA-CLIENTE — overview, ?userId= y notas internas', () => {
     // Un segundo operador (para «editar nota de OTRO autor ⇒ 403»).
     const pw = 'Operador2-Ficha-123!';
     const op2 = await h.prisma.user.create({
-      data: { email: `ficha-op2-${RUN}@e2e.local`, name: 'Ficha Op2', role: 'vault_operator', emailVerified: true, authProvider: 'local', passwordHash: await argon2.hash(pw), phone: '5511110099' },
+      data: { email: `ficha-op2-${RUN}@e2e.local`, name: 'Ficha Op2', firstName: 'Carla', lastName: 'Fuentes', role: 'vault_operator', emailVerified: true, authProvider: 'local', passwordHash: await argon2.hash(pw), phone: '5511110099' },
       select: { id: true },
     });
     operator2Id = op2.id;

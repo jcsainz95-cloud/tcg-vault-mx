@@ -14,6 +14,8 @@ import type { AddressDTO, AddressIncompleteField, UserDTO } from '@/types/contra
 import { ApiClientError } from '@/lib/api-client';
 import { isMxPhone, isPostalCode, LINE2_MAX, normalizeMxPhone, REFERENCES_MAX } from '@/lib/address-rules';
 import { Input } from '@/components/ui/Input';
+import { nameCopyFor, nameErrorText, useNameCopy, type NameCopy } from '@/lib/person-name/copy';
+import { normalizeNamePart, validateNamePart } from '@/lib/person-name/validate';
 import { Textarea } from '@/components/ui/Textarea';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -43,8 +45,9 @@ export interface AddressManagerProps {
   onSelect?: (id: string) => void;
   /** «Mi cuenta» ya pinta el `h2` de la sección: no se repite el eyebrow interno. */
   hideTitle?: boolean;
-  /** Prellenado del destinatario al CREAR (solo si el nombre de cuenta no es derivado). */
-  defaultRecipientName?: string;
+  /** Prellenado del destinatario al CREAR: nombre y apellidos de la cuenta (§NOMBRE-APELLIDO; solo si ya están confirmados). */
+  defaultRecipientFirstName?: string;
+  defaultRecipientLastName?: string;
   /** Prellenado del teléfono al CREAR: el de la cuenta, si existe (paquete A, 2026-11-02). Editable. */
   defaultPhone?: string;
 }
@@ -55,11 +58,20 @@ export interface AddressManagerProps {
  * v1.67) y no está en blanco; teléfono, el de la cuenta si existe. Una sola regla para «Mi cuenta» y el retiro.
  */
 export function accountAddressDefaults(
-  user: Pick<UserDTO, 'name' | 'nameSource' | 'phone'> | null | undefined,
-): { defaultRecipientName: string | undefined; defaultPhone: string | undefined } {
-  const name = user && user.nameSource !== 'derived' && user.name?.trim() ? user.name : undefined;
+  user: Pick<UserDTO, 'nameSource' | 'phone' | 'firstName' | 'lastName' | 'nameRequired'> | null | undefined,
+): {
+  defaultRecipientFirstName: string | undefined;
+  defaultRecipientLastName: string | undefined;
+  defaultPhone: string | undefined;
+} {
+  // §NOMBRE-APELLIDO §6: «Precarga de la dirección nueva con `firstName`/`lastName`» — solo la pareja confirmada.
+  const named = !!user && user.nameRequired !== true && user.nameSource !== 'derived' && !!user.firstName?.trim() && !!user.lastName?.trim();
   const phone = user?.phone?.trim() ? user.phone : undefined;
-  return { defaultRecipientName: name, defaultPhone: phone };
+  return {
+    defaultRecipientFirstName: named ? user.firstName!.trim() : undefined,
+    defaultRecipientLastName: named ? user.lastName!.trim() : undefined,
+    defaultPhone: phone,
+  };
 }
 
 /** `true` si la fila es anterior a M-52 (sin destinatario). Lo usa también el retiro (§33.10b). */
@@ -111,7 +123,8 @@ export function useMissingText(): (missing: readonly AddressIncompleteField[]) =
 export type AddressFocusField = 'recipientName' | AddressIncompleteField;
 
 const EMPTY_FORM: AddressInput = {
-  recipientName: '',
+  recipientFirstName: '',
+  recipientLastName: '',
   line1: '',
   line2: '',
   neighborhood: '',
@@ -124,9 +137,21 @@ const EMPTY_FORM: AddressInput = {
   isDefault: false,
 };
 
+/**
+ * Direcciones guardadas antes de §NOMBRE-APELLIDO traen `recipientName` suelto: al EDITARLAS se propone 1.ª palabra ⇒
+ * nombre y el resto ⇒ apellidos para confirmar o corregir (las que no se editan no se tocan; contrato §6).
+ */
+export function splitRecipientName(full: string | null | undefined): { first: string; last: string } {
+  const v = (full ?? '').replace(/\s+/g, ' ').trim();
+  const i = v.indexOf(' ');
+  return i < 0 ? { first: v, last: '' } : { first: v.slice(0, i), last: v.slice(i + 1) };
+}
+
 function formFromAddress(a: AddressDTO): AddressInput {
+  const { first, last } = splitRecipientName(a.recipientName);
   return {
-    recipientName: a.recipientName ?? '',
+    recipientFirstName: first,
+    recipientLastName: last,
     line1: a.line1,
     line2: a.line2 ?? '',
     neighborhood: a.neighborhood ?? '',
@@ -149,7 +174,8 @@ export function AddressManager({
   selectedId,
   onSelect,
   hideTitle,
-  defaultRecipientName,
+  defaultRecipientFirstName,
+  defaultRecipientLastName,
   defaultPhone,
 }: AddressManagerProps) {
   const t = useTranslations('addresses');
@@ -229,7 +255,8 @@ export function AddressManager({
         address={editor?.mode === 'edit' ? editor.address : undefined}
         focusField={editor?.mode === 'edit' ? editor.focusField : undefined}
         completeMissing={editor?.mode === 'edit' ? editor.completeMissing : undefined}
-        defaultRecipientName={defaultRecipientName}
+        defaultRecipientFirstName={defaultRecipientFirstName}
+        defaultRecipientLastName={defaultRecipientLastName}
         defaultPhone={defaultPhone}
         onClose={() => setEditor(null)}
         onSaved={(saved) => {
@@ -406,13 +433,14 @@ export interface AddressFormOptions {
   /** Dirección a EDITAR (modo `PATCH`). Sin ella, alta (`POST`). */
   address?: AddressDTO;
   /** Prellenado del destinatario en alta (nunca en edición). */
-  defaultRecipientName?: string;
+  defaultRecipientFirstName?: string;
+  defaultRecipientLastName?: string;
   /** Prellenado del teléfono en alta (nunca en edición). */
   defaultPhone?: string;
 }
 
 /** Campos que un `400 VALIDATION_ERROR {field}` puede señalar y que tienen control en el formulario. */
-const FIELD_KEYS = new Set(['recipientName', 'line1', 'line2', 'postalCode', 'neighborhood', 'city', 'state', 'phone', 'references']);
+const FIELD_KEYS = new Set(['recipientName', 'recipientFirstName', 'recipientLastName', 'line1', 'line2', 'postalCode', 'neighborhood', 'city', 'state', 'phone', 'references']);
 
 /**
  * El error del servidor que se pinta BAJO un campo. `null` ⇒ va abajo, genérico.
@@ -426,6 +454,7 @@ export function addressServerFieldError(
   error: unknown,
   t: (key: string, values?: Record<string, string>) => string,
   geoMode: NeighborhoodMode = 'list',
+  nameCopy: NameCopy = nameCopyFor('es'),
 ): { field: string; message: string } | null {
   if (!(error instanceof ApiClientError)) return null;
   const d = error.details ?? {};
@@ -442,6 +471,10 @@ export function addressServerFieldError(
     if (d.field === 'state') return { field: 'state', message: t('geo.stateRequired') };
     if (d.field === 'postalCode') return { field: 'postalCode', message: t('postalCodeInvalid') };
     if (d.field === 'phone') return { field: 'phone', message: t('phoneInvalid') };
+    if (d.field === 'recipientFirstName' || d.field === 'recipientLastName') {
+      const nameField = d.field === 'recipientFirstName' ? 'firstName' : 'lastName';
+      return { field: d.field, message: nameErrorText(nameCopy, nameField, typeof d.reason === 'string' ? d.reason : undefined) };
+    }
     if (d.field === 'line2') return { field: 'line2', message: t('line2TooLong', { max: String(LINE2_MAX) }) };
     if (d.field === 'references') return { field: 'references', message: t('referencesTooLong', { max: String(REFERENCES_MAX) }) };
     return { field: d.field, message: t('required') };
@@ -454,8 +487,14 @@ export function useAddressForm(
   options: AddressFormOptions = {},
 ): AddressFormState {
   const t = useTranslations('addresses');
-  const { address, defaultRecipientName, defaultPhone } = options;
-  const blank = (): AddressInput => ({ ...EMPTY_FORM, recipientName: defaultRecipientName ?? '', phone: defaultPhone ?? '' });
+  const nameCopy = useNameCopy();
+  const { address, defaultRecipientFirstName, defaultRecipientLastName, defaultPhone } = options;
+  const blank = (): AddressInput => ({
+    ...EMPTY_FORM,
+    recipientFirstName: defaultRecipientFirstName ?? '',
+    recipientLastName: defaultRecipientLastName ?? '',
+    phone: defaultPhone ?? '',
+  });
   const initial = (): AddressInput => (address ? formFromAddress(address) : blank());
   const [form, setForm] = useState<AddressInput>(initial);
   /** El cliente ya tocó el alta: lo escrito manda sobre lo que la cuenta traiga después. */
@@ -479,7 +518,7 @@ export function useAddressForm(
   }
   // Paquete A: los datos de la cuenta (`GET /users/me`) pueden llegar DESPUÉS de montar (el retiro monta el modal
   // cerrado al cargar). Mismo patrón de render: si cambian y el alta sigue sin tocar, se rehidrata con ellos.
-  const defaultsKey = `${defaultRecipientName ?? ''}\u0000${defaultPhone ?? ''}`;
+  const defaultsKey = `${defaultRecipientFirstName ?? ''}\u0000${defaultRecipientLastName ?? ''}\u0000${defaultPhone ?? ''}`;
   const [defaultsFor, setDefaultsFor] = useState(defaultsKey);
   if (defaultsFor !== defaultsKey) {
     setDefaultsFor(defaultsKey);
@@ -497,7 +536,7 @@ export function useAddressForm(
       onSaved(saved);
     },
     onError: (e) => {
-      const onField = addressServerFieldError(e, t, geoMode);
+      const onField = addressServerFieldError(e, t, geoMode, nameCopy);
       setErrorOnField(!!onField);
       if (!onField) return;
       setErrors((prev) => ({ ...prev, [onField.field]: onField.message }));
@@ -517,7 +556,11 @@ export function useAddressForm(
 
   function validate(): boolean {
     const e: Record<string, string> = {};
-    if (!form.recipientName.trim()) e.recipientName = t('required');
+    // §NOMBRE-APELLIDO §6: reglas 1–4 sobre cada parte (sin regla 5: la dirección puede ser a nombre de otra persona).
+    const firstErr = validateNamePart(form.recipientFirstName);
+    if (firstErr) e.recipientFirstName = nameErrorText(nameCopy, 'firstName', firstErr);
+    const lastErr = validateNamePart(form.recipientLastName);
+    if (lastErr) e.recipientLastName = nameErrorText(nameCopy, 'lastName', lastErr);
     if (!form.line1.trim()) e.line1 = t('required');
     if ((form.line2 ?? '').trim().length > LINE2_MAX) e.line2 = t('line2TooLong', { max: String(LINE2_MAX) });
     if (!isPostalCode(form.postalCode)) e.postalCode = t('postalCodeInvalid');
@@ -544,7 +587,8 @@ export function useAddressForm(
     // País fijo MX (envío solo nacional): el backend sigue siendo la puerta (422 ADDRESS_NOT_MX).
     mut.mutate({
       ...form,
-      recipientName: form.recipientName.trim(),
+      recipientFirstName: normalizeNamePart(form.recipientFirstName),
+      recipientLastName: normalizeNamePart(form.recipientLastName),
       // §M4-SHIP.19.25.1: colonia de la lista o escrita, siempre texto con trim; municipio y estado SIEMPRE
       // viajan (del CP o escritos): con el CP en el catálogo el servidor los sobrescribe.
       neighborhood: form.neighborhood.trim(),
@@ -589,6 +633,7 @@ export function AddressFormFields({
 }) {
   const t = useTranslations('addresses');
   const getMessage = useErrorMessage();
+  const nameCopy = useNameCopy();
   const { form, errors, set } = state;
   const recipientRef = useRef<HTMLInputElement>(null);
   const neighborhoodRef = useRef<HTMLInputElement | HTMLSelectElement>(null);
@@ -612,17 +657,29 @@ export function AddressFormFields({
     // monta: el pie del modal o el del alta inline, ambos FUERA del formulario).
     <form ref={formRef} noValidate onSubmit={(e) => e.preventDefault()} className="flex flex-col gap-4">
       {/* v1.67: el destinatario va PRIMERO, encima de «Calle y número» (§33.10a). */}
-      <Input
-        ref={recipientRef}
-        label={t('recipientName')}
-        name="recipientName"
-        autoComplete="shipping name"
-        value={form.recipientName}
-        onChange={(e) => set('recipientName', e.target.value)}
-        hint={errors.recipientName ? undefined : t('recipientNameHint')}
-        error={errors.recipientName}
-        required
-      />
+      {/* §NOMBRE-APELLIDO §6: Nombre y Apellidos separados (la guía y el paquete llevan el nombre completo). */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input
+          ref={recipientRef}
+          label={nameCopy.firstName}
+          name="recipientFirstName"
+          autoComplete="shipping given-name"
+          value={form.recipientFirstName}
+          onChange={(e) => set('recipientFirstName', e.target.value)}
+          error={errors.recipientFirstName}
+          required
+        />
+        <Input
+          label={nameCopy.lastName}
+          name="recipientLastName"
+          autoComplete="shipping family-name"
+          value={form.recipientLastName}
+          onChange={(e) => set('recipientLastName', e.target.value)}
+          error={errors.recipientLastName}
+          hint={errors.recipientLastName ? undefined : t('recipientNameHint')}
+          required
+        />
+      </div>
       <Input
         label={t('line1')}
         autoComplete="shipping address-line1"
@@ -710,7 +767,8 @@ export function AddressFormModal({
   address,
   focusField,
   completeMissing,
-  defaultRecipientName,
+  defaultRecipientFirstName,
+  defaultRecipientLastName,
   defaultPhone,
   onClose,
   onSaved,
@@ -723,14 +781,15 @@ export function AddressFormModal({
    * dirección» y, encima de los campos, qué falta y que lo guardado queda en la libreta. `[]` ⇒ genérico.
    */
   completeMissing?: AddressIncompleteField[];
-  defaultRecipientName?: string;
+  defaultRecipientFirstName?: string;
+  defaultRecipientLastName?: string;
   defaultPhone?: string;
   onClose: () => void;
   onSaved: (saved: AddressDTO) => void;
 }) {
   const t = useTranslations('addresses');
   const missingText = useMissingText();
-  const state = useAddressForm(onSaved, { address, defaultRecipientName, defaultPhone });
+  const state = useAddressForm(onSaved, { address, defaultRecipientFirstName, defaultRecipientLastName, defaultPhone });
   const completing = !!address && completeMissing !== undefined;
   const introMissing = completing ? missingText(completeMissing) : '';
 

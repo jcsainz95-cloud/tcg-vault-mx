@@ -53,7 +53,7 @@ describe('E2E — §IDS.2 valor por versión en bóveda, reposición y admin (53
     await h.prisma.configSetting.upsert({ where: { key: 'spanish_market_pct' }, create: { key: 'spanish_market_pct', valueJson: 75 }, update: { valueJson: 75 } });
     setId = (await h.prisma.cardSet.create({ data: { externalId: `idq-${run}`, name: `Set Val ${run}` } })).id;
     cardId = (await h.prisma.card.create({ data: { externalId: `idq-${run}-1`, setId, name: `Carta Val ${run}`, number: '1', rarity: 'Common', availableFinishes: ['normal'] } })).id;
-    userId = (await h.prisma.user.create({ data: { email: `idq.${run}@e2e.local`, name: 'Cliente Val', role: 'customer' } })).id;
+    userId = (await h.prisma.user.create({ data: { email: `idq.${run}@e2e.local`, name: 'Cliente Val', firstName: 'Carla', lastName: 'Fuentes', role: 'customer' } })).id;
     await h.prisma.priceReference.create({
       data: { cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', source: 'manual', priceMxnCents: 40_000, capturedDate: today(), isManualOverride: true, refKind: 'market' },
     });

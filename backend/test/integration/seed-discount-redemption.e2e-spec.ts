@@ -50,7 +50,7 @@ describe('E2E — el SEED resiembra tras usos de códigos de descuento (FK Restr
     });
     codeId = code.id;
     const outsider = await prisma.user.create({
-      data: { email: `${RUN}-ajeno@seed-dsc.test`, passwordHash: 'x', name: 'Ajeno DSC', role: 'customer', locale: 'es', emailVerified: true },
+      data: { email: `${RUN}-ajeno@seed-dsc.test`, passwordHash: 'x', name: 'Ajeno DSC', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', locale: 'es', emailVerified: true },
     });
     outsiderId = outsider.id;
   });

@@ -76,13 +76,42 @@ describe('CTA-F5 · «Mi cuenta» de la cuenta con solo el correo', () => {
     renderWithProviders(<PasswordPage surface="storefront" />, 'es');
     expect(await screen.findByRole('heading', { level: 1, name: 'Ponle contraseña a tu cuenta' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Contraseña actual')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Nombre (opcional)'), { target: { value: 'Ana López' } });
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana' } });
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'López' } });
     fireEvent.change(screen.getByLabelText('Contraseña nueva'), { target: { value: 'longenough1' } });
     fireEvent.change(screen.getByLabelText('Confirmar contraseña nueva'), { target: { value: 'longenough1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
-    await waitFor(() => expect(setPassword).toHaveBeenCalledWith({ newPassword: 'longenough1', name: 'Ana López' }));
+    await waitFor(() => expect(setPassword).toHaveBeenCalledWith({ newPassword: 'longenough1', firstName: 'Ana', lastName: 'López' }));
     expect(changePassword).not.toHaveBeenCalled();
     expect(forgotPassword).not.toHaveBeenCalled();
+  });
+
+  it('I-2 · cuenta con nombre y apellidos completos: no se piden de nuevo y no viajan', async () => {
+    const full = { ...pending, name: 'Ana López', firstName: 'Ana', lastName: 'López', nameSource: 'user' as const };
+    setStoredUser(full);
+    getMe.mockResolvedValue(full);
+    setPassword.mockResolvedValue({ ok: true, accessToken: 'a2', refreshToken: 'r2' });
+    renderWithProviders(<PasswordPage surface="storefront" />, 'es');
+    await screen.findByRole('heading', { level: 1, name: 'Ponle contraseña a tu cuenta' });
+    expect(screen.queryByLabelText('Nombre')).toBeNull();
+    expect(screen.queryByLabelText('Apellidos')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Contraseña nueva'), { target: { value: 'longenough1' } });
+    fireEvent.change(screen.getByLabelText('Confirmar contraseña nueva'), { target: { value: 'longenough1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
+    await waitFor(() => expect(setPassword).toHaveBeenCalledWith({ newPassword: 'longenough1' }));
+  });
+
+  it('I-2 · nombre a medias: no se manda y se pinta el motivo bajo Apellidos', async () => {
+    setStoredUser(pending);
+    getMe.mockResolvedValue(pending);
+    renderWithProviders(<PasswordPage surface="storefront" />, 'es');
+    await screen.findByRole('heading', { level: 1, name: 'Ponle contraseña a tu cuenta' });
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana' } });
+    fireEvent.change(screen.getByLabelText('Contraseña nueva'), { target: { value: 'longenough1' } });
+    fireEvent.change(screen.getByLabelText('Confirmar contraseña nueva'), { target: { value: 'longenough1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
+    expect(await screen.findByText('Escribe tu apellido')).toBeInTheDocument();
+    expect(setPassword).not.toHaveBeenCalled();
   });
 
   it('con contraseña (hasPassword=true): cambiar pide la actual, nunca el modo sin ella', async () => {

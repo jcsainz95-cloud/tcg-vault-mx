@@ -43,7 +43,7 @@ describe('Autocompletado · checkout de invitado', () => {
     expectNoNavigation(form as HTMLFormElement);
 
     expect(screen.getByLabelText('Correo electrónico')).toHaveAttribute('autocomplete', 'email');
-    expect(screen.getByLabelText('Nombre de quien recibe')).toHaveAttribute('autocomplete', 'shipping name');
+    expect(screen.getByLabelText('Nombre')).toHaveAttribute('autocomplete', 'shipping given-name');
     expect(screen.getByLabelText('Código postal')).toHaveAttribute('autocomplete', 'shipping postal-code');
     expect(screen.getByLabelText('Calle y número')).toHaveAttribute('autocomplete', 'shipping address-line1');
     expect(screen.getByLabelText('Teléfono')).toHaveAttribute('autocomplete', 'shipping tel');
@@ -68,7 +68,7 @@ describe('Autocompletado · alta de dirección (AddressManager)', () => {
     expectNoNavigation(form!);
     const field = (label: string | RegExp) => within(dialog).getByLabelText(label);
     expect(form!.contains(field('Calle y número'))).toBe(true);
-    expect(field('Nombre de quien recibe')).toHaveAttribute('autocomplete', 'shipping name');
+    expect(field('Nombre')).toHaveAttribute('autocomplete', 'shipping given-name');
     expect(field('Calle y número')).toHaveAttribute('autocomplete', 'shipping address-line1');
     expect(field(/interior o depto/i)).toHaveAttribute('autocomplete', 'shipping address-line2');
     expect(field('Código postal')).toHaveAttribute('autocomplete', 'shipping postal-code');

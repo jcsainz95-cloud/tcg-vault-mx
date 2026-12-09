@@ -4,6 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Role } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RequirePhone } from '../../common/decorators/require-phone.decorator';
+import { RequireName } from '../../common/decorators/require-name.decorator';
 import { RequireEmailVerified } from '../../common/decorators/require-email-verified.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { OrdersService } from './orders.service';
@@ -40,6 +41,7 @@ export class OrdersController {
   ) {}
 
   @RequirePhone()
+  @RequireName()
   @Post('checkout/quote')
   @HttpCode(200)
   quote(@CurrentUser('id') userId: string, @Body() dto: QuoteDto, @Ip() ip?: string) {
@@ -56,6 +58,7 @@ export class OrdersController {
   // `200` (REUSO de la orden y el PaymentIntent propios). Se fija con `@Res({ passthrough: true })`.
   @RequireEmailVerified('present')
   @RequirePhone()
+  @RequireName()
   @Post('checkout/session')
   async session(
     @CurrentUser('id') userId: string,

@@ -13,7 +13,7 @@ import { E2E_USERS, E2E_FOLIOS } from '../../prisma/e2e-fixtures';
 import { SHIP_QUOTE_CACHE, MemoryShipQuoteCache } from '../../src/modules/shipping-quote/ship-quote-cache';
 
 const RUN = Date.now().toString(36);
-const ADDRESS = (cp: string) => ({ line1: 'Av. Reforma 100', neighborhood: 'Centro', city: 'Monterrey', state: 'Nuevo León', postalCode: cp, country: 'MX', phone: '5512345678', recipientName: 'Juan Pérez' });
+const ADDRESS = (cp: string) => ({ line1: 'Av. Reforma 100', neighborhood: 'Centro', city: 'Monterrey', state: 'Nuevo León', postalCode: cp, country: 'MX', phone: '5512345678', recipientFirstName: 'Juan', recipientLastName: 'Pérez' });
 
 describe('E2E §ENV3 — envío por CP y carrito', () => {
   let h: E2EHarness;

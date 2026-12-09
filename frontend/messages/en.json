@@ -240,9 +240,6 @@
       "setupTitle": "Set a password for your account",
       "setupSummary": "Your account doesn't have a password yet. Set one to sign in with your email from anywhere.",
       "setupBody": "Your account was created with just your email, so we don't ask for a current password. Choose a password; the name is optional.",
-      "setupName": "Name (optional)",
-      "setupNameHint": "What you'd like us to call you.",
-      "setupNameTooLong": "The name can be up to 120 characters.",
       "setupSubmit": "Save password"
     },
     "session": {

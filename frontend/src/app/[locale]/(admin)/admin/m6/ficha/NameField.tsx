@@ -2,68 +2,73 @@
 
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
-import { NAME_MAX, updateAdminUserName, validNameInput } from '@/lib/api/customer-file';
+import { updateAdminUserName } from '@/lib/api/customer-file';
 import { Button } from '@/components/ui/Button';
-import { Input } from '@/components/ui/Input';
+import { PersonNameFields, usePersonNameForm } from '@/components/domain/PersonNameFields';
+import { useNameCopy } from '@/lib/person-name/copy';
 
 /**
- * Nombre del cliente en la cabecera de la ficha: ver y (solo `super_admin`) editar. Mismo patrón que `PhoneField`.
- * Sin nombre (en blanco o fabricado del correo) ⇒ «Sin nombre — agregar». Validación 2–80 caracteres con al menos una letra;
- * el servidor es el juez (cualquier rechazo ⇒ mensaje claro, el valor no se pierde).
+ * §NOMBRE-APELLIDO NA-10 · nombre del cliente en la cabecera de la ficha: «Nombre» y «Apellidos» (casillas separadas).
+ * `super_admin` edita (auditado en el servidor, `PATCH /admin/users/:id/name { firstName, lastName }`); operador y demás staff
+ * solo ven. Si faltan, la ficha dice «Pendiente: el cliente lo completará al entrar» (la compuerta es del cliente, no del staff).
+ * La validación local es solo de forma (§2 reglas 1–4); el servidor manda y su motivo se pinta bajo la casilla.
  */
 export function NameField({
   userId,
   name,
-  missing,
+  firstName,
+  lastName,
+  nameRequired,
   canEdit,
   onSaved,
 }: {
   userId: string;
+  /** `name` derivado (o heredado) — la línea grande de la cabecera. */
   name: string;
-  /** `true` ⇔ en blanco o `nameSource: 'derived'`. */
-  missing: boolean;
+  firstName?: string | null;
+  lastName?: string | null;
+  /** `nameRequired` del servidor (manda sobre la deducción local de casillas vacías). */
+  nameRequired?: boolean;
   canEdit: boolean;
   onSaved: () => void;
 }) {
-  const t = useTranslations('admin.m6.ficha');
+  const copy = useNameCopy();
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState('');
-  const valid = validNameInput(value);
+  const form = usePersonNameForm({ firstName: firstName ?? '', lastName: lastName ?? '' });
+  const pending = nameRequired ?? (!firstName?.trim() || !lastName?.trim());
   const save = useMutation({
-    mutationFn: () => updateAdminUserName(userId, valid!),
+    mutationFn: () => updateAdminUserName(userId, form.value!),
     onSuccess: () => {
       setEditing(false);
       onSaved();
+    },
+    onError: (err) => {
+      form.applyServerError(err);
     },
   });
 
   if (editing) {
     return (
       <form
-        className="flex flex-wrap items-end gap-2"
+        className="flex w-full max-w-[520px] flex-col gap-3"
+        data-testid="name-field-edit"
         onSubmit={(e) => {
           e.preventDefault();
-          if (valid && !save.isPending) save.mutate();
+          if (form.touchAll() && !save.isPending) save.mutate();
         }}
       >
-        <Input
-          label={t('nameEditLabel')}
-          autoComplete="off"
-          maxLength={NAME_MAX + 20}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          error={value.trim() && !valid ? t('nameError', { min: 2, max: NAME_MAX }) : undefined}
-        />
-        <Button type="submit" size="sm" loading={save.isPending} disabled={!valid}>
-          {t('nameSave')}
-        </Button>
-        <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(false)}>
-          {t('phoneCancel')}
-        </Button>
-        {save.isError && (
-          <span role="alert" className="w-full text-xs text-accent">
-            {t('nameSaveError')}
+        <PersonNameFields form={form} idPrefix="m6-name" className="grid gap-4 sm:grid-cols-2" />
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" size="sm" loading={save.isPending} disabled={!form.ok}>
+            {copy.m6.save}
+          </Button>
+          <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(false)}>
+            {copy.m6.cancel}
+          </Button>
+        </div>
+        {save.isError && !form.shown.firstName && !form.shown.lastName && (
+          <span role="alert" className="text-xs text-accent">
+            {copy.m6.saveError}
           </span>
         )}
       </form>
@@ -71,27 +76,36 @@ export function NameField({
   }
 
   const start = () => {
-    setValue(missing ? '' : name);
+    form.set('firstName', firstName ?? '');
+    form.set('lastName', lastName ?? '');
     save.reset();
     setEditing(true);
   };
   return (
-    <span className="flex flex-wrap items-center gap-2" data-testid="name-field">
-      {missing ? (
-        canEdit ? (
-          <button type="button" onClick={start} className="font-serif text-2xl text-accent underline underline-offset-4 focus-visible:shadow-focus focus-visible:outline-none">
-            {t('nameMissingAdd')}
-          </button>
-        ) : (
-          <span className="font-serif text-2xl text-accent">{t('nameMissing')}</span>
-        )
+    <span className="flex min-w-0 flex-col gap-1" data-testid="name-field">
+      <span className="flex flex-wrap items-center gap-2">
+        <span className="font-serif text-2xl text-text">{name || copy.m6.pendingShort}</span>
+        {canEdit && (
+          <Button type="button" size="sm" variant="secondary" onClick={start} aria-label={copy.m6.edit}>
+            {copy.m6.editShort}
+          </Button>
+        )}
+      </span>
+      {pending ? (
+        <span className="text-sm text-accent" data-testid="name-pending">
+          {copy.m6.pending}
+        </span>
       ) : (
-        <span className="font-serif text-2xl text-text">{name}</span>
-      )}
-      {canEdit && !missing && (
-        <Button type="button" size="sm" variant="secondary" onClick={start} aria-label={t('nameEditAria', { name })}>
-          {t('nameEdit')}
-        </Button>
+        <dl className="flex flex-wrap gap-x-4 text-sm text-muted">
+          <div className="flex gap-1">
+            <dt>{copy.m6.firstName}:</dt>
+            <dd className="text-text">{firstName}</dd>
+          </div>
+          <div className="flex gap-1">
+            <dt>{copy.m6.lastName}:</dt>
+            <dd className="text-text">{lastName}</dd>
+          </div>
+        </dl>
       )}
     </span>
   );

@@ -12,6 +12,8 @@ import { Banner } from '@/components/ui/Banner';
 import { useErrorMessage } from '@/components/ui/QueryState';
 import { useForgotPassword } from '@/hooks/useForgotPassword';
 import { GoogleSignInButton } from '@/components/domain/GoogleSignInButton';
+import { PersonNameFields, usePersonNameForm } from '@/components/domain/PersonNameFields';
+import { validateFirstLast } from '@/lib/person-name/validate';
 import { PrivacySiteNote } from '@/components/legal/PrivacyNoticeLink';
 import type { Locale } from '@/types/contract';
 
@@ -31,6 +33,11 @@ export interface InlineAuthPanelProps {
    * sin pedir nada; ausente o inválido ⇒ el panel de ALTA pide el celular (ninguna cuenta nace sin él).
    */
   phone?: string;
+  /**
+   * §NOMBRE-APELLIDO NA-3: nombre y apellidos del comprador ya capturados en el checkout. Si pasan la validación el alta
+   * solo-correo los usa sin pedir nada; ausentes o inválidos ⇒ el panel de ALTA pide las dos casillas.
+   */
+  buyerName?: { firstName: string; lastName: string };
 }
 
 /**
@@ -58,6 +65,7 @@ export function InlineAuthPanel({
   switchLabel,
   onSuccess,
   phone,
+  buyerName,
 }: InlineAuthPanelProps) {
   const t = useTranslations('auth');
   const te = useTranslations('auth.emailOnly');
@@ -71,6 +79,8 @@ export function InlineAuthPanel({
   const [phoneBlurred, setPhoneBlurred] = useState(false);
   const tp = useTranslations('auth.phoneSignup');
   const knownPhone = normalizeMxPhone(phone ?? '');
+  const nameForm = usePersonNameForm(buyerName, { email });
+  const knownName = buyerName ? validateFirstLast(buyerName, { email }).value : null;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { status: resetState, send: sendResetTo, reset: clearReset } = useForgotPassword();
@@ -140,7 +150,12 @@ export function InlineAuthPanel({
           setLoading(false);
           return;
         }
-        await registerEmailOnly({ email: email.trim(), locale, phone: phoneToSend });
+        if (!knownName && !nameForm.touchAll()) {
+          setLoading(false);
+          return;
+        }
+        const nameToSend = knownName ?? nameForm.value!;
+        await registerEmailOnly({ email: email.trim(), locale, phone: phoneToSend, ...nameToSend });
         trackSignupPhone('done', 'checkout');
       }
       onSuccess();
@@ -149,6 +164,8 @@ export function InlineAuthPanel({
       if (err instanceof ApiClientError && err.code === 'EMAIL_TAKEN' && activeVariant === 'register') {
         setError(te('taken'));
         setEmailTaken(true);
+      } else if (activeVariant === 'register' && nameForm.applyServerError(err)) {
+        // motivo del servidor bajo su casilla
       } else {
         setError(getMessage(err));
       }
@@ -218,6 +235,10 @@ export function InlineAuthPanel({
           hint={activeVariant === 'register' ? te('hint') : undefined}
           required
         />
+        {/* §NOMBRE-APELLIDO NA-3: solo si el checkout no trae un nombre y apellidos válidos. */}
+        {activeVariant === 'register' && !knownName && (
+          <PersonNameFields form={nameForm} idPrefix="inline-name" className="grid gap-6" />
+        )}
         {/* §CELULAR-ALTA §6.3: solo si el checkout no trae un celular válido. */}
         {activeVariant === 'register' && !knownPhone && (
           <Input

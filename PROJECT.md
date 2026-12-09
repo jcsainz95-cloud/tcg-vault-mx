@@ -11,7 +11,7 @@ cuando el cliente lo pide); también **compramos cartas** (buylist). Texto largo
 | Rol | Puede | No puede |
 |---|---|---|
 | **Invitado** | Comprar con correo + dirección, **solo envío a domicilio**; seguir su pedido por enlace tokenizado; luego crear cuenta y reclamar el pedido | Bóveda, buylist, portafolio |
-| **Cliente** (`customer`) | Registro con correo/contraseña o Google; celular obligatorio para todos al entrar (10 dígitos MX, no se borra; §CELULAR); comprar a bóveda o domicilio; ver bóveda y portafolio con gráfica; pedir retiros; vender (buylist); lista de deseos | Back-office, dinero de la plataforma |
+| **Cliente** (`customer`) | Registro con correo/contraseña o Google; celular obligatorio para todos al entrar (10 dígitos MX, no se borra; §CELULAR); comprar a bóveda o domicilio; bóveda y portafolio con gráfica; retiros; vender (buylist); lista de deseos | Back-office, dinero de la plataforma |
 | **Operador de bóveda** (`vault_operator`) | M1 inventario, M4 «Pedidos por preparar» (envíos, colocaciones, «Por reponer»), M5 buylist hasta verificación; ofertas de buylist **hasta su tope** (dial M10); comprar/cancelar guías Skydropx; reembolsar **solo** la carta faltante/dañada de un ENVÍO en preparación, **tope MX$5,000 por 24 h**; M6: lista y ficha de clientes con totales y notas | Diales, finanzas, SPEI, reembolso total, KYC, altas, staff, bloquear, editar celular |
 | **Súper-admin** (`super_admin`, el dueño; **una sola cuenta**, sin 2FA por ahora) | Todo M1–M11; único que saca dinero (SPEI buylist, reembolsos), edita diales, ve finanzas, verifica KYC, autoriza ofertas sobre tope | — |
 | **Staff sin correo** | Operadores/admins entran con **usuario + contraseña**; el dueño restablece su contraseña; contraseña temporal **obliga** a cambiarla | KYC (no aplica) |
@@ -81,24 +81,25 @@ Publica **solo la rama `production`** (Vercel + Railway despliegan al recibir pu
 Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md`.
 
 ## 6. Criterios de aceptación vigentes (resumen por área)
-1. **Tienda**: catálogo con filtros, ficha con precio con IVA dentro, sellado y accesorios.
-2. **Checkout**: invitado y con cuenta; destino bóveda/domicilio; desglose; Stripe real; correo.
+1. **Tienda**: catálogo con filtros, ficha con IVA incluido, sellado y accesorios.
+2. **Checkout**: invitado o cuenta; bóveda/domicilio; desglose; Stripe real; correo.
 3. **Bóveda/portafolio**: cartas en custodia, pestaña Sellado, valuación y gráfica.
-4. **Retiro/envío**: solicitud, cobro de envío, guía Skydropx, rastreo y correos. **§ENV3**: solo con CP; cotización caducada ⇒ 409; ≥ MX$4,000 o código gratis ⇒ 0.
+4. **Retiro/envío**: solicitud, cobro, guía Skydropx, rastreo y correos. **§ENV3**: solo con CP; cotización caducada ⇒ 409; ≥ MX$4,000 o código gratis ⇒ 0.
 5. **Buylist**: cotizador público; ciclo completo hasta SPEI y publicación; KYC con INE.
 6. **Back-office M1–M11**: inventario, precios, ventas, pedidos, buylist, usuarios, finanzas, analítica, configuración.
-7. **Cuentas**: verificación de correo, recuperación, Google, cuenta con solo el correo.
-8. **Seguridad**: sin críticos/altos abiertos; dinero idempotente y sin carreras; authz por rol sin IDOR.
+7. **Cuentas**: verificación de correo, recuperación, Google, cuenta solo con correo.
+8. **Seguridad**: sin críticos/altos abiertos; dinero idempotente sin carreras; authz por rol sin IDOR.
 9. **§PERSONA**: botón solo con `preparedAt` y sin guía; 2 pulsaciones ⇒ 1 entrega y 1 correo; P&L sin «costo faltante».
 10. **§ORIGEN-VISITA** (HECHOS 2026-11-26; `API_CONTRACT_ORIGEN.md`): origen del pedido sin cookies; ≥ 90 % con origen (con N).
-11. **§AUTO-ENLACE** (HECHOS 2026-11-27; `API_CONTRACT_AUTOENLACE.md`; gates qa + seg.): cada día el sistema liga y precia solo una tanda de cartas sin precio (primero las a la venta); lo irresoluble sale en UNA lista de excepciones; liga solo por nombre IGUAL.
-12. **§SEO-AGOTADA** (HECHOS 2026-12-02; 951/MKT-3 (a)): agotada ⇒ indexable, «Agotado» visible, `Product` sin `offers`; sin `price` ⇒ sin `Offer`.
-13. **§PEDIDOS-FALLIDOS** (HECHOS 2026-12-06 B; `API_CONTRACT_PEDIDOS_FALLIDOS.md`, PF-1..14; gates qa + seg.): el pedido fallido guarda y muestra su motivo; vencido o rechazado ⇒ UN correo automático «reintenta» (sin precios; interruptor, default ON).
-14. **§BUSCADOR** (HECHOS 2026-12-07; `API_CONTRACT_BUSCADOR.md`, BUS-1..31; gates qa + seg.): error de dedo ⇒ «¿Quisiste decir [nombre exacto]?» con sus resultados; sin stock ⇒ sus cartas sin precio ni «disponible» + «Avísame»; Demanda sin stock no lista lo ya a la venta.
-15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`, 6 entregas; gates qa + seg.): todo se paga, con precios del panel: una Entrada general + torneos opcionales; los QR van al correo de quien paga; sin «Estado»; solo se cancela antes de empezar (reembolso total automático).
+11. **§AUTO-ENLACE** (HECHOS 2026-11-27; `API_CONTRACT_AUTOENLACE.md`; gates qa + seg.): cada día se ligan y precian solas cartas sin precio (primero las a la venta); lo irresoluble sale en UNA lista; solo por nombre IGUAL.
+12. **§SEO-AGOTADA** (HECHOS 2026-12-02): agotada ⇒ indexable, «Agotado» visible, `Product` sin `offers`; sin `price` ⇒ sin `Offer`.
+13. **§PEDIDOS-FALLIDOS** (HECHOS 2026-12-06 B; `API_CONTRACT_PEDIDOS_FALLIDOS.md`, PF-1..14; gates qa + seg.): el pedido fallido guarda su motivo; vencido o rechazado ⇒ UN correo automático «reintenta» (sin precios; default ON).
+14. **§BUSCADOR** (HECHOS 2026-12-07; `API_CONTRACT_BUSCADOR.md`, BUS-1..31; gates qa + seg.): error de dedo ⇒ «¿Quisiste decir [nombre]?» con resultados; sin stock ⇒ sin precio ni «disponible» + «Avísame»; Demanda no lista lo ya a la venta.
+15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`, 6 entregas; gates qa + seg.): todo se paga con precios del panel: Entrada general + torneos opcionales; QR al correo de quien paga; sin «Estado»; cancelar solo antes de empezar (reembolso total automático).
+16. **§NOMBRE-APELLIDO** (HECHOS 2026-12-09; `API_CONTRACT_NOMBRE_APELLIDO.md`, NA-1..12; gates qa + seg.): nombre y apellidos reales en casillas separadas; incompleto o username ⇒ se pide al entrar.
 
 ## 7. Métrica de «lanzado»
-Tienda en vivo cobrando en real, con los flujos críticos (compra, bóveda, retiro, buylist, reembolso) recorridos de punta a punta en producción.
+Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
 
 ## 8. Preguntas abiertas
-Viven en `PENDIENTES.md` (índice con dueño y fecha). Las respondidas pasan a `HECHOS.md`.
+En `PENDIENTES.md`; las respondidas pasan a `HECHOS.md`.

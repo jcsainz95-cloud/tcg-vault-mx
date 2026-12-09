@@ -31,7 +31,7 @@ describe('E2E — §CELULAR obligatorio', () => {
     it.each([undefined, null, '', 'abc', '0000000000', '1234567890', 5512345678])(
       'phone %j ⇒ 422 PHONE_INVALID y NO crea la cuenta',
       async (phone) => {
-        const res = await h.api('POST', '/auth/register', { json: { email: `bad-${run}@e2e.local`, password, name: 'Bad', phone } });
+        const res = await h.api('POST', '/auth/register', { json: { email: `bad-${run}@e2e.local`, password, firstName: 'Beatriz', lastName: 'Torres', phone } });
         expect(res.status).toBe(422);
         expect(res.body.error.code).toBe('PHONE_INVALID');
         expect(res.body.error.details).toEqual({ field: 'phone' });
@@ -41,7 +41,7 @@ describe('E2E — §CELULAR obligatorio', () => {
 
     it('phone con +52 y guiones ⇒ 201, se guarda normalizado y phoneRequired=false', async () => {
       const res = await h.api('POST', '/auth/register', {
-        json: { email, password, name: 'Cel', phone: '+52 55-1234-5678' },
+        json: { email, password, firstName: 'Cel', lastName: 'Pérez', phone: '+52 55-1234-5678' },
       });
       expect(res.status).toBe(201);
       expect(res.body.user.phoneRequired).toBe(false);
@@ -56,14 +56,14 @@ describe('E2E — §CELULAR obligatorio', () => {
   describe('POST /auth/register/email-only', () => {
     it('con celular válido del domicilio ⇒ se guarda normalizado; phoneRequired=false', async () => {
       const e = `eo1-${run}@e2e.local`;
-      const res = await h.api('POST', '/auth/register/email-only', { json: { email: e, phone: '525512345678' } });
+      const res = await h.api('POST', '/auth/register/email-only', { json: { firstName: 'Ana', lastName: 'Pérez', email: e, phone: '525512345678' } });
       expect(res.status).toBe(201);
       expect(res.body.user.phoneRequired).toBe(false);
       expect(await phoneOf(res.body.user.id)).toBe('5512345678');
     });
     it.each([undefined, '', '0000000000', 'abc'])('phone %j ⇒ 422 PHONE_INVALID y NO se crea la cuenta (§CELULAR-ALTA v2 §6.3)', async (phone) => {
       const e = `eo2-${String(phone).length}-${run}@e2e.local`;
-      const res = await h.api('POST', '/auth/register/email-only', { json: { email: e, phone } });
+      const res = await h.api('POST', '/auth/register/email-only', { json: { firstName: 'Ana', lastName: 'Pérez', email: e, phone } });
       expect(res.status).toBe(422);
       expect(res.body.error.code).toBe('PHONE_INVALID');
       expect(await h.prisma.user.findUnique({ where: { email: e } })).toBeNull();
@@ -182,7 +182,7 @@ describe('E2E — §CELULAR obligatorio', () => {
       expect(await h.prisma.auditLog.count({ where: { action: 'user.phone.update', entityId: userId, after: { equals: { phone: '******7766' } } } })).toBe(0);
     });
     it('SC-3: una cuenta anonimizada ⇒ 422 USER_DELETED y no se le escribe celular', async () => {
-      const anon = await h.prisma.user.create({ data: { email: `anon-${run}@e2e.local`, name: 'Anon', role: 'customer', anonymizedAt: new Date() }, select: { id: true } });
+      const anon = await h.prisma.user.create({ data: { email: `anon-${run}@e2e.local`, name: 'Anon', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', anonymizedAt: new Date() }, select: { id: true } });
       const res = await h.api('PATCH', `/admin/users/${anon.id}/phone`, { token: admin, json: { phone: '5599887766' } });
       expect(res.status).toBe(422);
       expect(res.body.error.code).toBe('USER_DELETED');
@@ -210,7 +210,7 @@ describe('E2E — §CELULAR obligatorio', () => {
     });
     it('cliente con celular válido ⇒ 201 y se guarda normalizado', async () => {
       const e = `m6ok-${run}@e2e.local`;
-      const res = await h.api('POST', '/admin/users', { token: admin, json: { email: e, name: 'M6', role: 'customer', password: 'Celular123!', phone: '+52 55 2222 3333' } });
+      const res = await h.api('POST', '/admin/users', { token: admin, json: { email: e, firstName: 'Mario', lastName: 'Gómez', role: 'customer', password: 'Celular123!', phone: '+52 55 2222 3333' } });
       expect(res.status).toBe(201);
       expect((await h.prisma.user.findFirst({ where: { email: e } }))!.phone).toBe('5522223333');
     });

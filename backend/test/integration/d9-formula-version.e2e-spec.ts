@@ -16,7 +16,7 @@ jest.setTimeout(120_000);
 const RUN = Date.now().toString(36);
 const ADDRESS = {
   line1: 'Av. Reforma 100', line2: 'Depto 3', neighborhood: 'Juárez', city: 'Ciudad de México', state: 'CDMX',
-  postalCode: '06600', country: 'MX', recipientName: 'Invitado D9', phone: '5512345678',
+  postalCode: '06600', country: 'MX', recipientFirstName: 'Invitado', recipientLastName: 'Nueve', phone: '5512345678',
 };
 
 describe('D9 §8.2 · recálculo de ListingPrice por versión de fórmula (Postgres real)', () => {

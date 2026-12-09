@@ -23,7 +23,7 @@ const SET_ID = `e2e-ov-set-${RUN}`;
 const CARD_ID = `e2e-ov-card-${RUN}`;
 const ADDRESS = {
   line1: 'Av. Reforma 100', neighborhood: 'Juárez', city: 'Ciudad de México', state: 'CDMX', postalCode: '06600', country: 'MX',
-  phone: '5512345678', recipientName: 'Juan Pérez López',
+  phone: '5512345678', recipientFirstName: 'Juan', recipientLastName: 'Pérez López',
 };
 const NULL_VISIT = { visitUtmSource: null, visitUtmMedium: null, visitUtmCampaign: null, visitUtmContent: null, visitReferrer: null };
 const VISIT_SELECT = { visitUtmSource: true, visitUtmMedium: true, visitUtmCampaign: true, visitUtmContent: true, visitReferrer: true } as const;
@@ -46,7 +46,7 @@ async function boot(env: Env) {
   const seed = await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email } });
   const email = `ov.${RUN}.${Math.random().toString(36).slice(2, 7)}@e2e.local`;
   const u = await h.prisma.user.create({
-    data: { email, passwordHash: seed.passwordHash, name: 'E2E OV', role: 'customer', locale: 'es', phone: seed.phone, emailVerified: true },
+    data: { email, passwordHash: seed.passwordHash, name: 'E2E OV', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', locale: 'es', phone: seed.phone, emailVerified: true },
   });
   const token = await h.login(email, E2E_USERS.customer.password);
   const template = await h.prisma.inventoryItem.findUniqueOrThrow({ where: { folio: E2E_FOLIOS.listedCharizard } });

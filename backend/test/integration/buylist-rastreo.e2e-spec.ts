@@ -55,7 +55,7 @@ beforeAll(async () => {
   h = await E2EHarness.create((b) => b.overrideProvider(MAIL_PORT).useValue(mail).overrideProvider(SHIPPING_PROVIDER_SELECTION).useValue(sel));
   sweep = h.app.get(BuylistSweepJobService);
   poll = h.app.get(ShipmentTrackingPollJob);
-  const u = await h.prisma.user.create({ data: { role: Role.vault_operator, name: `op ${RUN}`, email: `rt-op-${RUN}@e2e.local`, emailVerified: true, phone: '5512340000', locale: 'es' } });
+  const u = await h.prisma.user.create({ data: { role: Role.vault_operator, name: `op ${RUN}`, firstName: 'Carla', lastName: 'Fuentes', email: `rt-op-${RUN}@e2e.local`, emailVerified: true, phone: '5512340000', locale: 'es' } });
   operator = { id: u.id, token: (await h.app.get(AuthService).issueTokens(u)).accessToken };
   cardId = (await h.prisma.card.findFirstOrThrow({ select: { id: true } })).id;
   await dial(h, 'shipping_provider', 'skydropx');
@@ -93,7 +93,7 @@ type Over = Record<string, unknown>;
 async function fixture(opts: { sr?: Over; row?: Over; carrier?: { status: string; at?: string } | null; kind?: 'live' | 'manual' } = {}) {
   seq += 1;
   const u = await h.prisma.user.create({
-    data: { role: 'customer', name: `Vendedora ${RUN} ${seq}`, email: `rt-seller-${RUN}-${seq}@e2e.local`, emailVerified: true, phone: '5511112222', locale: 'es' },
+    data: { role: 'customer', name: `Vendedora ${RUN} ${seq}`, firstName: 'Carla', lastName: 'Fuentes', email: `rt-seller-${RUN}-${seq}@e2e.local`, emailVerified: true, phone: '5511112222', locale: 'es' },
   });
   const token = (await h.app.get(AuthService).issueTokens(u)).accessToken;
   const sr = await h.prisma.sellRequest.create({

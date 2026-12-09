@@ -71,7 +71,7 @@ export class JwtAuthGuard implements CanActivate {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       // v1.80.9 (§M6-U.2): + `email` ⇒ `req.user.hasEmail` DESDE LA BD (no desde el token), para EmailVerifiedGuard.
-      select: { status: true, tokenVersion: true, emailVerified: true, mustChangePassword: true, email: true, phone: true },
+      select: { status: true, tokenVersion: true, emailVerified: true, mustChangePassword: true, email: true, phone: true, firstName: true, lastName: true, username: true },
     });
     if (
       !user ||
@@ -90,6 +90,11 @@ export class JwtAuthGuard implements CanActivate {
       emailVerified: user.emailVerified,
       mustChangePassword: user.mustChangePassword,
       phone: user.phone,
+      // §NOMBRE-APELLIDO: para `NameRequiredGuard` (cero consultas extra). `email` ya viaja arriba (del token).
+      firstName: user.firstName,
+      lastName: user.lastName,
+      username: user.username,
+      dbEmail: user.email,
     };
     return true;
   }

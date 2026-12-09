@@ -4,6 +4,7 @@ import { Role } from '@prisma/client';
 import { Public } from '../../common/decorators/public.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { RequirePhone } from '../../common/decorators/require-phone.decorator';
+import { RequireName } from '../../common/decorators/require-name.decorator';
 import { RequireEmailVerified } from '../../common/decorators/require-email-verified.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { BuylistService } from './buylist.service';
@@ -130,6 +131,7 @@ export class BuylistController {
   @Roles(Role.customer, Role.vault_operator, Role.super_admin)
   @RequireEmailVerified()
   @RequirePhone()
+  @RequireName()
   @Post('requests')
   @HttpCode(201)
   async create(@CurrentUser('id') userId: string, @Body() dto: CreateRequestDto) {

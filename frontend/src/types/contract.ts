@@ -642,6 +642,20 @@ export interface UserDTO {
    * Ausente en sesiones guardadas antes de §CELULAR ⇒ se relee `GET /users/me` una vez.
    */
   phoneRequired?: boolean;
+  /**
+   * §NOMBRE-APELLIDO (`docs/API_CONTRACT_NOMBRE_APELLIDO.md` §1/§3): nombre y apellidos por separado (NULL en cuentas
+   * viejas). `name` sigue y es SIEMPRE el derivado «nombre apellidos»; el front nunca lo escribe.
+   */
+  firstName?: string | null;
+  lastName?: string | null;
+  /**
+   * `true` si faltan nombre/apellidos o no pasan la validación (calculado al leer). Lo traen `/auth/login|google|register*`,
+   * `GET` y `PATCH /users/me` (este con `false`). Con `true` el layout pinta la puerta «Completa tus datos» y las rutas de
+   * dinero responden `422 NAME_REQUIRED`. Ausente en sesiones guardadas antes ⇒ se relee `GET /users/me` una vez.
+   */
+  nameRequired?: boolean;
+  /** Solo si `nameRequired`: propuesta del `name` actual (1.ª palabra ⇒ nombre, resto ⇒ apellidos); `null` ⇒ casillas vacías. */
+  nameSuggestion?: { firstName: string; lastName: string } | null;
 }
 
 export interface AuthResponse {
@@ -745,6 +759,9 @@ export interface RegisterEmailOnlyRequest {
   locale?: Locale;
   /** §CELULAR: opcional (el del domicilio del checkout); ausente/inválido ⇒ cuenta con `phoneRequired:true`. */
   phone?: string;
+  /** §NOMBRE-APELLIDO (NA-3): obligatorios (el comprador del checkout); inválidos ⇒ no se crea la cuenta, la compra sigue. */
+  firstName: string;
+  lastName: string;
 }
 /**
  * §CELULAR-ALTA (`API_CONTRACT_CELULAR.md` §6.2): `POST /auth/google` con correo SIN cuenta ⇒ 200 con esto, sin sesión ni
@@ -752,18 +769,30 @@ export interface RegisterEmailOnlyRequest {
  * ⛔ El token no va a la URL, a medición ni a logs.
  */
 export interface GooglePendingSignup {
-  pendingSignup: { signupToken: string; email: string; name: string };
+  pendingSignup: {
+    signupToken: string;
+    email: string;
+    name: string;
+    /** §NOMBRE-APELLIDO NA-8 (ASSUMED, por confirmar con backend): `given_name`/`family_name` de Google si pasan §2. */
+    firstName?: string | null;
+    lastName?: string | null;
+  };
 }
 export type GoogleAuthResult = AuthResponse | GooglePendingSignup;
 /** POST /auth/google/complete — `public`. `401 SIGNUP_EXPIRED` (vencido/inválido), `422 PHONE_INVALID`. */
 export interface GoogleCompleteRequest {
   signupToken: string;
   phone: string;
+  /** §NOMBRE-APELLIDO NA-8: se mandan SOLO si el cliente cambió lo que dio Google (así se conserva `nameSource=google`); sin ellas el servidor usa el nombre del token. */
+  firstName?: string;
+  lastName?: string;
 }
 /** POST /auth/account-setup — `public`. `200` sin sesión; `422 ACCOUNT_SETUP_TOKEN_INVALID` (no distingue el motivo). */
 export interface AccountSetupRequest {
   token: string;
-  name: string;
+  /** §NOMBRE-APELLIDO: el par va junto; `name` suelto ya no existe (`use_first_last`). */
+  firstName: string;
+  lastName: string;
   password: string;
 }
 export interface AccountSetupResponse {
@@ -773,7 +802,9 @@ export interface AccountSetupResponse {
 /** POST /auth/set-password — `customer`, solo con `accountSetupPending` (si no, `422 ACCOUNT_SETUP_NOT_PENDING`). */
 export interface SetPasswordRequest {
   newPassword: string;
-  name?: string;
+  /** §NOMBRE-APELLIDO: ambos o ninguno (uno solo ⇒ `400 pair_required`). */
+  firstName?: string;
+  lastName?: string;
 }
 export interface SetPasswordResponse {
   ok: true;
@@ -6993,6 +7024,10 @@ export interface AdminUserDetailDTO extends AdminUserSummaryDTO {
   phone?: string;
   /** §CELULAR: `true` si el celular falta o no es válido (derivado en el servidor). */
   phoneRequired?: boolean;
+  /** §NOMBRE-APELLIDO (NA-10): en los DOS DTOs; `null` ⇒ la ficha dice «Pendiente: el cliente lo completará al entrar». */
+  firstName?: string | null;
+  lastName?: string | null;
+  nameRequired?: boolean;
   /**
    * ⭐ v1.69 (§M6-K.3): de dónde salió `name`. Va en los DOS DTOs (también el de operador).
    * Con `'derived'` el nombre lo FABRICÓ el sistema con el correo (P-73) y **no sirve para
@@ -8177,8 +8212,12 @@ export interface GuestAddressInput {
   country: 'MX';
   /** 10 dígitos MX (contacto de paquetería) */
   phone: string;
-  /** nombre de quien recibe (el invitado no tiene User.name) */
-  recipientName: string;
+  /**
+   * §NOMBRE-APELLIDO §6 (NA-9): quien recibe, en casillas separadas (el invitado no tiene User.name); validan §2 reglas 1–4.
+   * El servidor guarda `recipientName = first + ' ' + last` en el snapshot. (Reemplaza al `recipientName` suelto.)
+   */
+  recipientFirstName: string;
+  recipientLastName: string;
   /** ⭐ v1.81 — opcional, ≤ 70, para el repartidor; se imprime en la guía. */
   references?: string;
 }

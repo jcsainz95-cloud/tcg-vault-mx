@@ -99,7 +99,7 @@ export async function createSpendWorld(): Promise<SpendWorld> {
   const auth = h.app.get(AuthService);
   const mk = async (role: Role, name: string, email: string | null, username: string | null): Promise<Person> => {
     const u = await h.prisma.user.create({
-      data: { role, name, email, username, emailVerified: email !== null, phone: '5512340000', locale: 'es' },
+      data: { role, name, firstName: 'Carla', lastName: 'Fuentes', email, username, emailVerified: email !== null, phone: '5512340000', locale: 'es' },
     });
     const { accessToken } = await auth.issueTokens(u);
     return { id: u.id, name: u.name, email: u.email, token: accessToken };

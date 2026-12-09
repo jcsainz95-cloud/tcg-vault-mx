@@ -56,7 +56,7 @@ describe('💰 M-72 (rev BSD-1) contra Postgres real', () => {
   let seq = 0;
   async function seller(tx: any) {
     seq += 1;
-    return tx.user.create({ data: { email: `m72.${RUN}.${seq}@e2e.local`, name: 'Vendedor M72', role: 'customer', emailVerified: true } });
+    return tx.user.create({ data: { email: `m72.${RUN}.${seq}@e2e.local`, name: 'Vendedor M72', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', emailVerified: true } });
   }
   async function acceptedRequest(tx: any, userId: string, over: Record<string, unknown> = {}) {
     return tx.sellRequest.create({ data: { userId, status: 'aceptada', acceptedAt: new Date(), ...over } });

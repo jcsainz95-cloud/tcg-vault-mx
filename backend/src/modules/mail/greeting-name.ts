@@ -15,11 +15,15 @@ export type NameSourceLike = 'user' | 'google' | 'derived';
 
 export interface GreetingUser {
   name: string;
+  /** §NOMBRE-APELLIDO: si existe, el saludo usa el nombre de pila («Hola María José:»). */
+  firstName?: string | null;
   nameSource?: NameSourceLike | null;
 }
 
 /** Nombre para el saludo, o `null` si no debe saludarse con nombre (derivado o vacío). */
 export function greetingName(user: GreetingUser): string | null {
+  const first = (user.firstName ?? '').trim();
+  if (first.length > 0) return first;
   if (user.nameSource === 'derived') return null;
   const trimmed = (user.name ?? '').trim();
   return trimmed.length > 0 ? trimmed : null;

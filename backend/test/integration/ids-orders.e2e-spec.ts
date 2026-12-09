@@ -25,7 +25,7 @@ const ADDRESS = {
   postalCode: '06600',
   country: 'MX',
   phone: '5512345678',
-  recipientName: 'Juan Pérez López',
+  recipientFirstName: 'Juan', recipientLastName: 'Pérez López',
 };
 
 type Line = { inventoryItemId: string; unitPriceCents: number; version: { key: string; language: string; stamp: { productId: number } | null }; finishLabel: string };

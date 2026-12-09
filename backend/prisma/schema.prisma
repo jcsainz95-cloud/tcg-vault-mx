@@ -681,6 +681,9 @@ model User {
   passwordHash       String?
   role               Role         @default(customer)
   name               String
+  // §NOMBRE-APELLIDO (2026-12-09): nombre y apellidos reales, NULL en las cuentas previas (sin backfill). `name` se deriva de ambos.
+  firstName          String?
+  lastName           String?
   phone              String?
   locale             Locale       @default(es)
   status             UserStatus   @default(active)

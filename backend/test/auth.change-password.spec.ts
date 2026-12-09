@@ -289,13 +289,18 @@ describe('publicUser (D-CTA-1) — login emite mustChangePassword', () => {
       emailVerified: false,
       mustChangePassword: flag,
       phoneRequired: true,
+      // §NOMBRE-APELLIDO: sin firstName/lastName ⇒ se pide al entrar; sugerencia null ("U" no es nombre+apellido).
+      firstName: null,
+      lastName: null,
+      nameRequired: true,
+      nameSuggestion: null,
     });
     expect(typeof res.accessToken).toBe('string');
   });
 });
 
 describe('google() alta nueva (D-CTA-4) — escribe nameSource', () => {
-  function makeGoogle(identity: { sub: string; email: string; emailVerified: boolean; name?: string }) {
+  function makeGoogle(identity: { sub: string; email: string; emailVerified: boolean; name?: string }, extra: { gn?: string; fn?: string } = {}) {
     const create = jest.fn(async ({ data }: { data: Record<string, unknown> }) => ({
       id: 'new',
       status: 'active',
@@ -308,7 +313,7 @@ describe('google() alta nueva (D-CTA-4) — escribe nameSource', () => {
       prisma as unknown as PrismaService,
       {
         signAsync: jest.fn(async () => 'tok'),
-        verifyAsync: jest.fn(async () => ({ purpose: 'google_signup', sub: identity.sub, email: identity.email, name: identity.name?.trim() || null })),
+        verifyAsync: jest.fn(async () => ({ purpose: 'google_signup', sub: identity.sub, email: identity.email, name: identity.name?.trim() || null, gn: extra.gn ?? null, fn: extra.fn ?? null })),
       } as unknown as JwtService,
       config,
       verifier,
@@ -320,28 +325,30 @@ describe('google() alta nueva (D-CTA-4) — escribe nameSource', () => {
     return { svc, create };
   }
 
-  it('el ID token trae name ⇒ name=<name>, nameSource=google', async () => {
-    const { svc, create } = makeGoogle({ sub: 'g1', email: 'ana@x.com', emailVerified: true, name: 'Ana Pérez' });
-    expect(await svc.google('t')).toHaveProperty('pendingSignup'); // §CELULAR-ALTA: Google nuevo NO crea cuenta
+  it('NA-8: el token trae given_name+family_name válidos ⇒ alta sin pedirlos, name=<nombre apellido>, nameSource=google', async () => {
+    const { svc, create } = makeGoogle({ sub: 'g1', email: 'ana@x.com', emailVerified: true, name: 'Ana Pérez' }, { gn: 'Ana', fn: 'Pérez' });
+    const pre = (await svc.google('t')) as { pendingSignup: { firstName: string | null; lastName: string | null } };
+    expect(pre.pendingSignup).toMatchObject({ firstName: null, lastName: null }); // el mock de verify no trae given/family
     expect(create).not.toHaveBeenCalled();
     await svc.googleComplete('tok', '5512345678');
-    expect(create.mock.calls[0][0].data).toMatchObject({ name: 'Ana Pérez', nameSource: 'google' });
+    expect(create.mock.calls[0][0].data).toMatchObject({ name: 'Ana Pérez', firstName: 'Ana', lastName: 'Pérez', nameSource: 'google' });
   });
 
-  it('sin name ⇒ name=<trozo del correo>, nameSource=derived (la regla del backfill M-52b, hacia delante)', async () => {
+  it('NA-8: sin given/family ni casillas ⇒ 400 VALIDATION_ERROR y NO se crea cuenta; nunca se fabrica el nombre del correo', async () => {
     const { svc, create } = makeGoogle({ sub: 'g1', email: 'jcsainz95@x.com', emailVerified: true });
-    expect(await svc.google('t')).toHaveProperty('pendingSignup'); // §CELULAR-ALTA: Google nuevo NO crea cuenta
+    await expect(svc.googleComplete('tok', '5512345678')).rejects.toMatchObject({
+      response: { code: 'VALIDATION_ERROR', details: { field: 'firstName', reason: 'too_short' } },
+    });
     expect(create).not.toHaveBeenCalled();
-    await svc.googleComplete('tok', '5512345678');
-    expect(create.mock.calls[0][0].data).toMatchObject({ name: 'jcsainz95', nameSource: 'derived' });
   });
 
-  it('name en blanco ⇒ cuenta como ausente: derived (no se guarda "" ni se marca google)', async () => {
-    const { svc, create } = makeGoogle({ sub: 'g1', email: 'jcsainz95@x.com', emailVerified: true, name: '   ' });
-    expect(await svc.google('t')).toHaveProperty('pendingSignup'); // §CELULAR-ALTA: Google nuevo NO crea cuenta
-    expect(create).not.toHaveBeenCalled();
-    await svc.googleComplete('tok', '5512345678');
-    expect(create.mock.calls[0][0].data).toMatchObject({ name: 'jcsainz95', nameSource: 'derived' });
+  it('NA-8: given/family que parecen el correo no se aceptan; lo que el cliente escribe manda y queda nameSource=user', async () => {
+    const { svc, create } = makeGoogle({ sub: 'g1', email: 'jcsainz95@x.com', emailVerified: true, name: 'jcsainz95' }, { gn: 'jcsainz', fn: 'Rivas' });
+    await expect(svc.googleComplete('tok', '5512345678')).rejects.toMatchObject({
+      response: { details: { reason: 'looks_like_username' } },
+    });
+    await svc.googleComplete('tok', '5512345678', 'Juan Carlos', 'Sainz');
+    expect(create.mock.calls[0][0].data).toMatchObject({ name: 'Juan Carlos Sainz', firstName: 'Juan Carlos', lastName: 'Sainz', nameSource: 'user' });
   });
 });
 

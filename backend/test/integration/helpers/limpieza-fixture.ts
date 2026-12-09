@@ -53,9 +53,9 @@ export interface Fixture {
 
 export async function seedFixture(db: PrismaClient, opts: { m72: boolean }): Promise<Fixture> {
   const run = Math.random().toString(36).slice(2, 8);
-  const staff = await db.user.create({ data: { email: `staff.${run}@lz.local`, name: 'Staff', role: 'super_admin', emailVerified: true } });
-  const buyer = await db.user.create({ data: { email: `buyer.${run}@lz.local`, name: 'Comprador', role: 'customer', emailVerified: true } });
-  const seller = await db.user.create({ data: { email: `seller.${run}@lz.local`, name: 'Vendedor', role: 'customer', emailVerified: true } });
+  const staff = await db.user.create({ data: { email: `staff.${run}@lz.local`, name: 'Staff', firstName: 'Carla', lastName: 'Fuentes', role: 'super_admin', emailVerified: true } });
+  const buyer = await db.user.create({ data: { email: `buyer.${run}@lz.local`, name: 'Comprador', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', emailVerified: true } });
+  const seller = await db.user.create({ data: { email: `seller.${run}@lz.local`, name: 'Vendedor', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', emailVerified: true } });
   await db.kycProfile.create({ data: { userId: seller.id, ineFrontKey: `kyc/${seller.id}/front.jpg`, ineBackKey: `kyc/${seller.id}/back.jpg` } });
   await db.address.create({ data: { userId: buyer.id, recipientName: 'Comprador', line1: 'Calle 1', city: 'CDMX', state: 'CDMX', postalCode: '01000', phone: '5500000000' } as any });
 
@@ -287,7 +287,7 @@ export async function seedFixture(db: PrismaClient, opts: { m72: boolean }): Pro
   await db.inventoryAdjustment.create({ data: { inventoryItemId: P10.id, reason: 'encontrada', fromStatus: 'damaged', toStatus: 'in_stock', note: 'levantamiento' } as any });
 
   // ---- v2 (§14.9): custodia de un 2.º cliente (pedido de bóveda O5 → P13 en C2)
-  const client2 = await db.user.create({ data: { email: `cliente2.${run}@lz.local`, name: 'Cliente Dos', role: 'customer', emailVerified: true } });
+  const client2 = await db.user.create({ data: { email: `cliente2.${run}@lz.local`, name: 'Cliente Dos', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', emailVerified: true } });
   const P13 = await piece('E', { ownerType: 'customer', ownerUserId: client2.id, ownershipStatus: 'settled', status: 'in_custody', locationId: C2 });
   const O5 = await db.order.create({
     data: { userId: client2.id, orderNumber: await nextOrder(), fulfillmentMode: 'vault', status: 'settled', createdAt: d(7), settledAt: d(7), paymentMethodLast4: '4242', ...money },

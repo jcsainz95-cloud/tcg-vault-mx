@@ -211,7 +211,8 @@ describe('M6View · Usuarios / KYC', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Crear usuario' });
     fireEvent.change(within(dialog).getByLabelText('Correo'), { target: { value: 'nuevo@example.com' } });
-    fireEvent.change(within(dialog).getByLabelText('Nombre'), { target: { value: 'Nuevo Usuario' } });
+    fireEvent.change(within(dialog).getByLabelText('Nombre'), { target: { value: 'Nuevo' } });
+    fireEvent.change(within(dialog).getByLabelText('Apellidos'), { target: { value: 'Usuario Prado' } });
     fireEvent.change(within(dialog).getByLabelText('Celular'), { target: { value: '5548214739' } });
     // Contraseña vacía → el backend la autogenera y la devuelve una vez.
     fireEvent.click(within(dialog).getByRole('button', { name: 'Crear' }));
@@ -219,6 +220,22 @@ describe('M6View · Usuarios / KYC', () => {
     expect(await screen.findByText(/Cuenta creada para nuevo@example.com/)).toBeInTheDocument();
     // Reusa el panel de temp-password de M-15 (aviso "UNA sola vez").
     expect(screen.getByText(/UNA sola vez/)).toBeInTheDocument();
+  });
+
+  it('el alta de cliente manda {firstName,lastName} y jamás `name`', async () => {
+    const spy = vi.spyOn(api, 'createAdminUser');
+    renderWithProviders(<M6View />, 'es');
+    fireEvent.click(await screen.findByRole('button', { name: 'Crear usuario' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Crear usuario' });
+    fireEvent.change(within(dialog).getByLabelText('Correo'), { target: { value: 'par@example.com' } });
+    fireEvent.change(within(dialog).getByLabelText('Nombre'), { target: { value: ' Ana ' } });
+    fireEvent.change(within(dialog).getByLabelText('Apellidos'), { target: { value: 'López Ruiz' } });
+    fireEvent.change(within(dialog).getByLabelText('Celular'), { target: { value: '5548214739' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Crear' }));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    const body = spy.mock.calls[0]![0] as unknown as Record<string, unknown>;
+    expect(body).toMatchObject({ role: 'customer', firstName: 'Ana', lastName: 'López Ruiz' });
+    expect(body).not.toHaveProperty('name');
   });
 
   it('maneja 409 EMAIL_TAKEN con un mensaje claro', async () => {
@@ -230,6 +247,7 @@ describe('M6View · Usuarios / KYC', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Crear usuario' });
     fireEvent.change(within(dialog).getByLabelText('Correo'), { target: { value: 'ana@example.com' } });
     fireEvent.change(within(dialog).getByLabelText('Nombre'), { target: { value: 'Ana' } });
+    fireEvent.change(within(dialog).getByLabelText('Apellidos'), { target: { value: 'López' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Crear' }));
 
     expect(await screen.findByText('Ya existe una cuenta con ese correo.')).toBeInTheDocument();

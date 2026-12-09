@@ -123,11 +123,11 @@ describe('§CELULAR-ALTA v2 — backfill, reclamo, alta solo-correo, google/comp
 
   it('register/email-only exige celular válido; google/complete con token basura ⇒ 401 SIGNUP_EXPIRED', async () => {
     const email = `ph.eo.${RUN}@example.com`;
-    const bad = await h.api('POST', '/auth/register/email-only', { json: { email } });
+    const bad = await h.api('POST', '/auth/register/email-only', { json: { firstName: 'Ana', lastName: 'Pérez', email } });
     expect(bad.status).toBe(422);
     expect(bad.body.error.code).toBe('PHONE_INVALID');
     expect(await h.prisma.user.findUnique({ where: { email } })).toBeNull();
-    const ok = await h.api('POST', '/auth/register/email-only', { json: { email, phone: '+52 55 1234 5679' } });
+    const ok = await h.api('POST', '/auth/register/email-only', { json: { firstName: 'Ana', lastName: 'Pérez', email, phone: '+52 55 1234 5679' } });
     expect(ok.status).toBe(201);
     extraUsers.push(ok.body.user.id);
     expect(await phoneOf(ok.body.user.id)).toBe('5512345679');

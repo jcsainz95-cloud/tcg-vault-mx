@@ -60,7 +60,7 @@ describe('IDS-B26 — `holdings` sin N+1: 2 y 20 piezas `es`/liga/promo ⇒ mism
 
   /** Un cliente con `n` piezas que rotan entre (es, null), (en, liga), (es, liga) y promo. */
   async function customerWith(n: number): Promise<string> {
-    const u = await h.prisma.user.create({ data: { email: `idn.${run}.${users.length}@e2e.local`, name: 'Cliente N1', role: 'customer' } });
+    const u = await h.prisma.user.create({ data: { email: `idn.${run}.${users.length}@e2e.local`, name: 'Cliente N1', firstName: 'Carla', lastName: 'Fuentes', role: 'customer' } });
     users.push(u.id);
     const kinds: Partial<Prisma.InventoryItemUncheckedCreateInput>[] = [
       { language: 'es' },

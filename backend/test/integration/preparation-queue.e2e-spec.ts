@@ -247,7 +247,7 @@ describe('E2E — «Pedidos a preparar» (§M4-PREP) contra Postgres real', () =
           email: `m4p-blanco-${Date.now().toString(36)}@e2e.local`,
           // ⚠️ `"   "` pasa `@IsString() @MinLength(1)` de `auth.dto.ts` (sin `trim`): esta fila NO
           // es sintética, es la que el registro de hoy sabe aceptar.
-          name: '   ',
+          name: '   ', firstName: 'Carla', lastName: 'Fuentes',
           passwordHash: 'x',
           role: 'customer',
         },

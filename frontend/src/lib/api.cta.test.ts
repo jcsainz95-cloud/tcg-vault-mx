@@ -40,11 +40,11 @@ describe('api (rama REAL) · §CTA', () => {
         refreshToken: 'ref',
       }),
     );
-    await registerEmailOnly({ email: 'ana@x.mx', locale: 'es' });
+    await registerEmailOnly({ email: 'ana@x.mx', locale: 'es', firstName: 'Ana', lastName: 'López' });
     const c = call();
     expect(c.url).toMatch(/\/auth\/register\/email-only$/);
     expect(c.method).toBe('POST');
-    expect(c.body).toEqual({ email: 'ana@x.mx', locale: 'es' });
+    expect(c.body).toEqual({ email: 'ana@x.mx', locale: 'es', firstName: 'Ana', lastName: 'López' });
     expect(getToken()).toBe('acc');
     expect(getRefreshToken()).toBe('ref');
     expect(getStoredUser()?.email).toBe('ana@x.mx');
@@ -52,18 +52,18 @@ describe('api (rama REAL) · §CTA', () => {
 
   it('registerEmailOnly: 409 EMAIL_TAKEN ⇒ lanza y NO guarda token ni usuario', async () => {
     fetchMock.mockResolvedValueOnce(res(409, { error: { code: 'EMAIL_TAKEN', message: 'taken', details: {} } }));
-    await expect(registerEmailOnly({ email: 'juan@x.mx' })).rejects.toMatchObject({ code: 'EMAIL_TAKEN' });
+    await expect(registerEmailOnly({ email: 'juan@x.mx', firstName: 'Juan', lastName: 'Pérez' })).rejects.toMatchObject({ code: 'EMAIL_TAKEN' });
     expect(getToken()).toBeNull();
     expect(getRefreshToken()).toBeNull();
     expect(getStoredUser()).toBeNull();
   });
 
-  it('accountSetup: POST /auth/account-setup { token, name, password }, sin sesión', async () => {
+  it('accountSetup: POST /auth/account-setup { token, firstName, lastName, password }, sin sesión', async () => {
     fetchMock.mockResolvedValueOnce(res(200, { ok: true, deviceToken: 'dev' }));
-    await accountSetup({ token: 't0k', name: 'Ana', password: 'longenough1' });
+    await accountSetup({ token: 't0k', firstName: 'Ana', lastName: 'López', password: 'longenough1' });
     const c = call();
     expect(c.url).toMatch(/\/auth\/account-setup$/);
-    expect(c.body).toEqual({ token: 't0k', name: 'Ana', password: 'longenough1' });
+    expect(c.body).toEqual({ token: 't0k', firstName: 'Ana', lastName: 'López', password: 'longenough1' });
     expect(getToken()).toBeNull();
     expect(getStoredUser()).toBeNull();
   });
@@ -71,16 +71,16 @@ describe('api (rama REAL) · §CTA', () => {
   it('setPassword: POST /auth/set-password sin la actual, reemplaza los dos tokens y parchea la sesión', async () => {
     setToken('old-acc');
     setRefreshToken('old-ref');
-    setStoredUser({ id: 'u1', email: 'a@x.mx', name: 'a', role: 'customer', locale: 'es', accountSetupPending: true, hasPassword: false });
+    setStoredUser({ id: 'u1', email: 'a@x.mx', name: 'a', role: 'customer', locale: 'es', accountSetupPending: true, hasPassword: false, nameRequired: true });
     fetchMock.mockResolvedValueOnce(res(200, { ok: true, accessToken: 'new-acc', refreshToken: 'new-ref' }));
-    await setPassword({ newPassword: 'longenough1', name: ' Ana ' });
+    await setPassword({ newPassword: 'longenough1', firstName: ' Ana ', lastName: ' López ' });
     const c = call();
     expect(c.url).toMatch(/\/auth\/set-password$/);
-    expect(c.body).toEqual({ newPassword: 'longenough1', name: 'Ana' });
+    expect(c.body).toEqual({ newPassword: 'longenough1', firstName: 'Ana', lastName: 'López' });
     expect(c.body).not.toHaveProperty('currentPassword');
     expect(getToken()).toBe('new-acc');
     expect(getRefreshToken()).toBe('new-ref');
-    expect(getStoredUser()).toMatchObject({ hasPassword: true, accountSetupPending: false, name: 'Ana' });
+    expect(getStoredUser()).toMatchObject({ hasPassword: true, accountSetupPending: false, name: 'Ana López', nameRequired: false });
   });
 
   it('updateMyEmail: PATCH /users/me/email { email } y sincroniza la sesión con la respuesta', async () => {

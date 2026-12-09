@@ -102,7 +102,7 @@ describe('💰 BSD-B32…B36 — guía y tarifa del buylist en el P&L (Postgres 
   beforeAll(async () => {
     h = await E2EHarness.create();
     token = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
-    const u = await h.prisma.user.create({ data: { email: `b4.${RUN}@e2e.local`, name: 'Vendedor B4', role: 'customer', emailVerified: true } });
+    const u = await h.prisma.user.create({ data: { email: `b4.${RUN}@e2e.local`, name: 'Vendedor B4', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', emailVerified: true } });
     sellerId = u.id;
 
     before = await pnl();

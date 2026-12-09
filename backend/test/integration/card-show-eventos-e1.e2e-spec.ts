@@ -78,7 +78,7 @@ describe('§CARDSHOW-EVENTOS entrega 1 — backend (CSE-1.x [B])', () => {
     operator = await h.login(E2E_USERS.operator.email, E2E_USERS.operator.password);
     customer = await h.login(E2E_USERS.customer.email, E2E_USERS.customer.password);
     adminId = (await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email } })).id;
-    const sup = await h.prisma.user.create({ data: { email: `${RUN}-sup@e2e.local`, name: 'Prov CSE1', role: 'supplier', emailVerified: true } });
+    const sup = await h.prisma.user.create({ data: { email: `${RUN}-sup@e2e.local`, name: 'Prov CSE1', firstName: 'Carla', lastName: 'Fuentes', role: 'supplier', emailVerified: true } });
     supplier = (await h.app.get(AuthService).issueTokens(sup)).accessToken;
     redis = new IORedis(process.env.REDIS_URL as string);
     await redis.del(`cardshow:t:contacts-export:h:${adminId}`);

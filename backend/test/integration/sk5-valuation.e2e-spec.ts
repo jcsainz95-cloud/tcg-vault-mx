@@ -68,7 +68,7 @@ describe('E2E — SK-5: una sola llave de valuación para el sellado en los seis
     seq += 1;
     const u = await h.prisma.user.create({
       data: {
-        email: `sk5.${tag}.${RUN}.${seq}@e2e.local`, passwordHash, name: `SK5 ${tag}`, role: 'customer',
+        email: `sk5.${tag}.${RUN}.${seq}@e2e.local`, passwordHash, name: `SK5 ${tag}`, firstName: 'Carla', lastName: 'Fuentes', role: 'customer',
         emailVerified: true,
       },
     });

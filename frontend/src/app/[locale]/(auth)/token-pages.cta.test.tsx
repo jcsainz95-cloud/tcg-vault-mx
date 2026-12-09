@@ -109,10 +109,11 @@ describe('CTA-F4 · las tres páginas con token lo quitan de la URL antes de cua
     expect(window.location.href).not.toContain(TOKEN);
     expect(window.location.pathname).toBe('/es/account-setup');
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: ' Ana ' } });
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'López' } });
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'longenough1' } });
     fireEvent.change(screen.getByLabelText('Confirmar contraseña'), { target: { value: 'longenough1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
-    await waitFor(() => expect(accountSetup).toHaveBeenCalledWith({ token: TOKEN, name: 'Ana', password: 'longenough1' }));
+    await waitFor(() => expect(accountSetup).toHaveBeenCalledWith({ token: TOKEN, firstName: 'Ana', lastName: 'López', password: 'longenough1' }));
     expect(replaceIndex()).toBeLessThan(firstApiIndex());
   });
 });
@@ -121,6 +122,7 @@ describe('CTA-F4 · las tres páginas con token lo quitan de la URL antes de cua
 describe('CTA-F4 · «Termina tu cuenta»', () => {
   function submit() {
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana' } });
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'López' } });
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'longenough1' } });
     fireEvent.change(screen.getByLabelText('Confirmar contraseña'), { target: { value: 'longenough1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
@@ -138,6 +140,7 @@ describe('CTA-F4 · «Termina tu cuenta»', () => {
   it('valida antes de pedir: contraseña corta no llama al servidor (no quema el enlace)', async () => {
     renderWithIntl(<AccountSetupView token={TOKEN} />);
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana' } });
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'López' } });
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'corta' } });
     fireEvent.change(screen.getByLabelText('Confirmar contraseña'), { target: { value: 'corta' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
@@ -191,6 +194,7 @@ describe('CTA-UX.3 · botones-enlace como Button primary y avisos como Banner', 
   }
   function submitSetup() {
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana' } });
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'López' } });
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'longenough1' } });
     fireEvent.change(screen.getByLabelText('Confirmar contraseña'), { target: { value: 'longenough1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
@@ -206,7 +210,8 @@ describe('CTA-UX.3 · botones-enlace como Button primary y avisos como Banner', 
   it('/account-setup EN: «Sign in»', async () => {
     accountSetup.mockResolvedValue({ ok: true, deviceToken: 'd' });
     renderWithIntl(<AccountSetupView token={TOKEN} />, 'en');
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Ana' } });
+    fireEvent.change(screen.getByLabelText('First name'), { target: { value: 'Ana' } });
+    fireEvent.change(screen.getByLabelText('Last name'), { target: { value: 'López' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'longenough1' } });
     fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'longenough1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

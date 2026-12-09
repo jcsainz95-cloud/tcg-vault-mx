@@ -108,7 +108,7 @@ describe('E2E — errata v1.80.9.1: el almacén degradado no se pinta como «sin
     // §FICHA-CLIENTE.13: el operador no ve staff (404); su cobertura de candado va sobre un cliente.
     expect((await h.api('GET', `/admin/users/${ana.id}`, { token: opTok })).status).toBe(404);
     const cust = await h.prisma.user.create({
-      data: { email: `stf32c_${randomUUID().slice(0, 8)}@e2e.local`, name: 'C', role: Role.customer, passwordHash: await argon2.hash('Algo-123456'), emailVerified: true },
+      data: { email: `stf32c_${randomUUID().slice(0, 8)}@e2e.local`, name: 'C', firstName: 'Carla', lastName: 'Fuentes', role: Role.customer, passwordHash: await argon2.hash('Algo-123456'), emailVerified: true },
     });
     for (let i = 0; i < 6; i++) await login(cust.email!, BAD);
     const dc = await h.api('GET', `/admin/users/${cust.id}`, { token: opTok });
@@ -214,7 +214,7 @@ describe('E2E — errata v1.80.9.1: el almacén degradado no se pinta como «sin
     const jefa = await activeStaff('jefb', Role.super_admin);
     // Un correo de staff desechable (sembrado por SQL: por API el staff no tiene correo) para el caso «las dos».
     const other = await h.prisma.user.create({
-      data: { email: `stf34_${randomUUID().slice(0, 8)}@e2e.local`, name: 'STF34', role: Role.vault_operator, passwordHash: 'x', emailVerified: true },
+      data: { email: `stf34_${randomUUID().slice(0, 8)}@e2e.local`, name: 'STF34', firstName: 'Carla', lastName: 'Fuentes', role: Role.vault_operator, passwordHash: 'x', emailVerified: true },
     });
     const before = await h.prisma.user.findUniqueOrThrow({ where: { id: jefa.id } });
     await expect(

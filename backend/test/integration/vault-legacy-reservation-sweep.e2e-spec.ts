@@ -40,7 +40,7 @@ const ADDRESS = {
   postalCode: '06600',
   country: 'MX',
   phone: '5512345678',
-  recipientName: 'Juan Pérez López',
+  recipientFirstName: 'Juan', recipientLastName: 'Pérez López',
 };
 const HORA = 60 * 60 * 1000;
 
@@ -151,7 +151,7 @@ describe('E2E — SEC-SB-1/C9: la reserva LEGADA que nadie puede reclamar vuelve
       create: {
         email,
         passwordHash: seedCustomer.passwordHash,
-        name: 'E2E Legacy Reservation Owner',
+        name: 'E2E Legacy Reservation Owner', firstName: 'Carla', lastName: 'Fuentes',
         role: 'customer',
         locale: 'es',
         phone: seedCustomer.phone,

@@ -1401,10 +1401,10 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
   //     `valid=pieces_desc` cambia respecto de `value_desc` y discrimina de `alterno=name_asc`. Propios
   //     y de valor 0 ⇒ su reordenamiento es observable con independencia de qué clientes traiga el seed.
   const custAaa = await h.prisma.user.create({
-    data: { email: CEQ1_VAULT_CUSTOMER_EMAILS[0], name: 'AAA CEQ1 Vault', role: 'customer', locale: 'es' },
+    data: { email: CEQ1_VAULT_CUSTOMER_EMAILS[0], name: 'AAA CEQ1 Vault', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', locale: 'es' },
   });
   const custZzz = await h.prisma.user.create({
-    data: { email: CEQ1_VAULT_CUSTOMER_EMAILS[1], name: 'ZZZ CEQ1 Vault', role: 'customer', locale: 'es' },
+    data: { email: CEQ1_VAULT_CUSTOMER_EMAILS[1], name: 'ZZZ CEQ1 Vault', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', locale: 'es' },
   });
   // C-EQ-1-VAULTS (2026-11-03, backend): la carta de estas piezas era `card` = `card.findFirstOrThrow()` SIN orden — la primera
   // carta física de la BD, con o sin precio según la BD. Con precio, AAA (1 pieza) vale menos que ZZZ (5) ⇒ `value_desc` =
@@ -1517,7 +1517,7 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
   // (m) 💰 rev v1.87⟨wishlist⟩ · `GET /admin/reports/wishlist-demand?sort=|dir=` — tres cartas sin piezas, deseadas por 3/2/1
   //     cuentas, mercado 100 / 3,000 / 1,000 pesos. Ningún otro eje lee estas tablas.
   const wshUsers = await Promise.all(
-    [1, 2, 3].map((n) => h.prisma.user.create({ data: { role: 'customer', name: `CEQ1 deseos ${n}`, email: `ceq1-wsh-${n}@e2e.local`, emailVerified: true } })),
+    [1, 2, 3].map((n) => h.prisma.user.create({ data: { role: 'customer', name: `CEQ1 deseos ${n}`, firstName: 'Carla', lastName: 'Fuentes', email: `ceq1-wsh-${n}@e2e.local`, emailVerified: true } })),
   );
   const wshCards = await Promise.all(
     [

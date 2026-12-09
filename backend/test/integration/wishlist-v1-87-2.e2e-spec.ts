@@ -213,7 +213,7 @@ describe('WSH-T39 — `OptionalSessionGuard` en el «avísame» de sellados (WSH
   it('(d) staff sin correo ⇒ invitado (dto.email, userId nulo)', async () => {
     const auth = w.h.app.get(AuthService);
     const staff = await w.h.prisma.user.create({
-      data: { role: Role.vault_operator, name: `Staff T39 ${w.run}`, email: null, username: `staff-t39-${w.run}`, phone: '5512340000', locale: 'es' },
+      data: { role: Role.vault_operator, name: `Staff T39 ${w.run}`, firstName: 'Carla', lastName: 'Fuentes', email: null, username: `staff-t39-${w.run}`, phone: '5512340000', locale: 'es' },
     });
     const { accessToken } = await auth.issueTokens(staff);
     const p = await product();

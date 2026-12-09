@@ -233,7 +233,8 @@ describe('CHK-MOVIL.2.4 · barra fija (invitado)', () => {
     await screen.findByTestId('checkout-pay-bar');
     await usr.type(screen.getByLabelText('Correo electrónico'), 'juan@dominio.com');
     await usr.click(screen.getByRole('checkbox', { name: /Confirmo que/ }));
-    await usr.type(screen.getByLabelText('Nombre de quien recibe'), 'Juan Pérez');
+    await usr.type(screen.getByLabelText('Nombre'), 'Juan');
+    await usr.type(screen.getByLabelText('Apellidos'), 'Pérez');
     await usr.type(screen.getByLabelText('Código postal'), '06600');
     await screen.findByRole('option', { name: 'Juárez' });
     await usr.selectOptions(screen.getByRole('combobox', { name: 'Colonia' }), 'Juárez');
