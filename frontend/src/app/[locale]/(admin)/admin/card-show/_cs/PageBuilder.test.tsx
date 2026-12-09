@@ -12,7 +12,7 @@ import type { CsEvent } from '@/lib/api/card-show-events';
 import { EventDetail } from './EventDetail';
 
 const m = vi.hoisted(() => ({
-  getCsPageDraft: vi.fn(), putCsPageDraft: vi.fn(), publishCsPage: vi.fn(), previewCsPage: vi.fn(), uploadCsHeroImage: vi.fn(), uploadCsSponsorLogo: vi.fn(),
+  getCsPageDraft: vi.fn(), putCsPageDraft: vi.fn(), publishCsPage: vi.fn(), previewCsPage: vi.fn(), uploadCsHeroImage: vi.fn(), uploadCsSponsorLogo: vi.fn(), fetchCsAdminImage: vi.fn(),
   getCsEvent: vi.fn(), getCsSummary: vi.fn(),
 }));
 vi.mock('@/lib/api/card-show-page-admin', async (orig) => ({ ...(await orig<typeof import('@/lib/api/card-show-page-admin')>()), ...m }));
@@ -39,6 +39,7 @@ beforeEach(() => {
   m.previewCsPage.mockImplementation(async (_id: string, as: keyof typeof PREVIEWS) => parseCardShowPage(PREVIEWS[as]));
   m.uploadCsHeroImage.mockResolvedValue({});
   m.uploadCsSponsorLogo.mockResolvedValue({});
+  m.fetchCsAdminImage.mockResolvedValue(new Blob(['x'], { type: 'image/webp' }));
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -50,6 +51,20 @@ async function openTab() {
 }
 
 describe('Pestaña «Página pública»', () => {
+  it('la portada se pide con la sesión del panel (`fetchCsAdminImage`) y se pinta como blob; se revoca al desmontar', async () => {
+    const create = vi.fn(() => 'blob:cover');
+    const revoke = vi.fn();
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: revoke });
+    m.getCsPageDraft.mockResolvedValue({ ...draft(), heroImageUrl: 'https://api.test/api/v1/card-show/images/abc.webp' });
+    const view = renderWithProviders(<EventDetail eventId="e2" onBack={() => undefined} onSeeContacts={() => undefined} />);
+    fireEvent.click(await screen.findByRole('tab', { name: 'Página pública' }));
+    const img = await screen.findByAltText('Portada actual');
+    expect(img).toHaveAttribute('src', 'blob:cover');
+    expect(m.fetchCsAdminImage).toHaveBeenCalledWith('https://api.test/api/v1/card-show/images/abc.webp');
+    view.unmount();
+    expect(revoke).toHaveBeenCalledWith('blob:cover');
+  });
+
   it('muestra Resumen · Editar · Página pública y NO pinta «Ventas y asistentes» (entrega 3)', async () => {
     renderWithProviders(<EventDetail eventId="e2" onBack={() => undefined} onSeeContacts={() => undefined} />);
     const tabs = await screen.findAllByRole('tab');

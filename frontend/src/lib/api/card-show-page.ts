@@ -10,6 +10,7 @@
  * (en E1 un precio inventado dio «MX$NaN»).
  */
 import { config } from '../config';
+import { CardShowApiError } from '../card-show-api';
 
 /** Las imágenes llegan como ruta relativa al origen (`/api/v1/card-show/images/<key>`): se antepone el origen de la API. */
 export function assetUrl(path: string | null | undefined): string | null {
@@ -21,7 +22,6 @@ export function assetUrl(path: string | null | undefined): string | null {
     return path;
   }
 }
-import { CardShowApiError } from '../card-show-api';
 
 export type CsPageStage = 'before' | 'on_sale' | 'live' | 'after';
 export type CsPageSectionId = 'hero' | 'partners' | 'when' | 'entry' | 'tournaments' | 'vendors' | 'faq';

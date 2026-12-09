@@ -30,6 +30,16 @@ export function buildEventIcs(e: Pick<CsPubEvent, 'slug' | 'name' | 'days' | 've
     'PRODID:-//TCG HUNT//Card Show//ES',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
+    // Sin VTIMEZONE, Outlook/Apple ignoran el TZID: se declara la zona (CST -06:00 fijo desde 2022-10-30, sin horario de verano).
+    'BEGIN:VTIMEZONE',
+    'TZID:America/Mexico_City',
+    'BEGIN:STANDARD',
+    'DTSTART:20221030T020000',
+    'TZOFFSETFROM:-0500',
+    'TZOFFSETTO:-0600',
+    'TZNAME:CST',
+    'END:STANDARD',
+    'END:VTIMEZONE',
     ...e.days.flatMap((d, i) => [
       'BEGIN:VEVENT',
       `UID:${(e.slug || 'card-show').replace(/[^a-z0-9-]/gi, '')}-${d.date}-${i}@tcghunt.mx`,

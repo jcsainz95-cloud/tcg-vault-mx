@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { LogoTcgHunt } from '@/components/domain/LogoTcgHunt';
+import { cn } from '@/lib/cn';
 import { CARD_SHOW } from '@/content/card-show';
 import { PAGE_COPY as C } from '@/content/card-show-page';
 import {
@@ -76,6 +77,7 @@ function Hero({
   actions,
   extra,
   image,
+  embedded = false,
 }: {
   eyebrow: string;
   title: string;
@@ -86,6 +88,7 @@ function Hero({
   actions?: ReactNode;
   extra?: ReactNode;
   image?: string | null;
+  embedded?: boolean;
 }) {
   return (
     <section id="hero" className="relative overflow-hidden bg-ink text-on-ink">
@@ -97,7 +100,11 @@ function Hero({
       <div className="gutter relative grid gap-10 py-14 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] md:items-center md:py-20">
         <div className="min-w-0">
           <p className="eyebrow mb-4">{eyebrow}</p>
-          <h1 className="font-brand text-on-ink text-[clamp(2.4rem,9vw,4.5rem)] font-bold uppercase leading-[0.95] tracking-[0.02em] [overflow-wrap:anywhere]">
+          <h1 className={cn(
+              'font-brand text-on-ink font-bold uppercase leading-[0.95] tracking-[0.02em] [overflow-wrap:break-word]',
+              // En la vista previa del panel la columna es angosta: un tamaño por ancho de pantalla partía «CARD SHOW» a media palabra.
+              embedded ? 'text-[clamp(1.375rem,2.4vw,1.875rem)]' : 'text-[clamp(2.4rem,9vw,4.5rem)]',
+            )}>
             {title}
             {accent ? <span className="block text-[color:var(--hunt-red-on-ink)]">{accent}</span> : null}
           </h1>
@@ -271,7 +278,7 @@ function Tournaments({ event, live, embedded }: { event: CsPubEvent; live: boole
         <p className="eyebrow mb-3">{C.tournaments.eyebrow}</p>
         <h2 className="font-serif text-3xl text-on-ink">{C.tournaments.title}</h2>
         <p className="mt-5 max-w-[56ch] text-sm text-on-ink-nav">
-          {C.tournaments.note} {event.onSale ? 'Los lugares son limitados y se apartan al pagar.' : C.soon + '.'}
+          {C.tournaments.note} {event.onSale ? C.tournaments.limitedPlaces : live ? '' : C.soon + '.'}
         </p>
       </div>
       <ul
@@ -422,7 +429,8 @@ function sectionOf(sections: readonly CsPubSection[], id: CsPubSection['id']): C
 }
 
 function Stats({ items }: { items: readonly (readonly [string, number | null])[] }) {
-  const shown = items.filter(([, n]) => n !== null);
+  // Cero o sin dato no es una cifra que presumir («0 ASISTENTES»): solo se pintan los números reales > 0.
+  const shown = items.filter(([, n]) => n !== null && n > 0);
   if (shown.length === 0) return null;
   return (
     <dl className="flex flex-wrap gap-8">
@@ -456,6 +464,7 @@ export function PublicPage({ page, embedded = false, now }: { page: CsPublicPage
         {top(page.notifyOpen ? { label: C.notify.cta, href: '#avisame' } : null)}
         <Main embedded={embedded}>
           <Hero
+            embedded={embedded}
             eyebrow={c.eyebrow}
             title={c.title}
             accent={c.accent}
@@ -479,6 +488,7 @@ export function PublicPage({ page, embedded = false, now }: { page: CsPublicPage
         {top(page.notifyOpen ? { label: C.notify.cta, href: '#avisame' } : null)}
         <Main embedded={embedded}>
           <Hero
+            embedded={embedded}
             eyebrow={recap ? `${c.eyebrow} · ${recap.name}${recapDates ? ` · ${recapDates}` : ''}` : c.eyebrow}
             title={c.title}
             accent={c.accent}
@@ -527,6 +537,7 @@ export function PublicPage({ page, embedded = false, now }: { page: CsPublicPage
   ];
   const heroNode = (
     <Hero
+      embedded={embedded}
       eyebrow={tx.eyebrow ?? (live ? `${C.live.eyebrow} · ${todayDay ? dayLong(todayDay.date).toLowerCase() : ''}` : [ev.name, range].filter(Boolean).join(' · '))}
       title={tx.title ?? (live ? C.live.title : ev.name)}
       accent={tx.titleAccent ?? (live ? C.live.accent : null)}

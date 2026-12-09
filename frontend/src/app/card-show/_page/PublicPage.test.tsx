@@ -50,6 +50,21 @@ describe('Card Show · página pública (CSE-2.8 a CSE-2.12)', () => {
     expect(screen.queryByText('La venta abre pronto')).toBeNull();
   });
 
+  it('en vivo: la sección de torneos no dice «La venta abre pronto»', () => {
+    const { container } = render(<PublicPage page={page(RAW_LIVE)} now={new Date('2027-02-13T18:00:00Z')} />);
+    expect(container.querySelector('#torneos')).not.toBeNull();
+    expect(container.querySelector('#torneos')?.textContent).not.toContain('abre pronto');
+  });
+
+  it('después: cifras en 0 o sin dato no se pintan («0 Asistentes»)', () => {
+    const raw = { ...RAW_AFTER, recap: { ...(RAW_AFTER.recap as object), attendees: 0, tournaments: null, tables: 12 } };
+    const { container } = render(<PublicPage page={page(raw)} now={NOW} />);
+    expect(screen.queryByText('Asistentes')).toBeNull();
+    expect(screen.queryByText('Torneos', { selector: 'dt' })).toBeNull();
+    expect(container.querySelector('dt.eyebrow')).not.toBeNull();
+    expect(screen.getByText('12')).toBeInTheDocument();
+  });
+
   it('después: resumen del evento, ganadores como TEXTO (nunca HTML) y aviso del próximo', () => {
     const { container } = render(<PublicPage page={page(RAW_AFTER)} now={NOW} />);
     expect(screen.getByText('470')).toBeInTheDocument();

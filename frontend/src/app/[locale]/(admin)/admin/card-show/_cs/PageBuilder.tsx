@@ -7,11 +7,12 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { QueryState } from '@/components/ui/QueryState';
 import { PublicPage } from '@/app/card-show/_page/PublicPage';
-import { assetUrl, type CsPageStage, CsPubSection, CsPubSectionTexts } from '@/lib/api/card-show-page';
+import { type CsPageStage, CsPubSection, CsPubSectionTexts } from '@/lib/api/card-show-page';
 import {
   IMAGE_TYPES,
   MAX_HOW_TO_ARRIVE,
   PAGE_TEXT_LIMITS,
+  fetchCsAdminImage,
   getCsPageDraft,
   imageProblem,
   previewCsPage,
@@ -262,11 +263,32 @@ function useImageUpload(eventId: string, send: (f: File) => Promise<unknown>) {
 }
 
 function Thumb({ url, alt, empty }: { url: string | null | undefined; alt: string; empty: string }) {
-  return url ? (
+  // Con sesión del panel (`/admin/card-show/images/:key`) y como blob: un `<img src>` no manda el Bearer.
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!url) return;
+    let alive = true;
+    let objectUrl: string | null = null;
+    setFailed(false);
+    fetchCsAdminImage(url)
+      .then((blob) => {
+        if (!alive) return;
+        objectUrl = URL.createObjectURL(blob);
+        setSrc(objectUrl);
+      })
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      setSrc(null);
+    };
+  }, [url]);
+  return url && src && !failed ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={assetUrl(url) ?? url} alt={alt} className="h-16 w-24 border border-border object-contain" />
+    <img src={src} alt={alt} className="h-16 w-24 border border-border object-contain" />
   ) : (
-    <span className="flex h-16 w-24 items-center justify-center border border-dashed border-border-strong px-1 text-center text-[11px] text-muted">{empty}</span>
+    <span className="flex h-16 w-24 items-center justify-center border border-dashed border-border-strong px-1 text-center text-[11px] text-muted">{url && !failed ? '…' : empty}</span>
   );
 }
 

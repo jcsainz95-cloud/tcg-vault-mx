@@ -5,7 +5,7 @@
  *
  * Formas: `docs/API_CONTRACT_CARDSHOW_E2_FORMAS.md` §6 (`{sections, recap, publishedAt, hasUnpublishedChanges, heroImageUrl}`).
  */
-import { apiRequest, apiRequestMultipart } from '../api-client';
+import { apiRequest, apiRequestMultipart, requestBlob } from '../api-client';
 import { assetUrl, CS_PAGE_SECTION_IDS, parseCardShowPage, parseSections, type CsPageSectionId, type CsPubSection, type CsPublicPage, type CsPageStage } from './card-show-page';
 
 const BASE = '/admin/card-show/events';
@@ -74,4 +74,18 @@ export function imageProblem(file: Pick<File, 'type' | 'size'>): 'type' | 'size'
   if (!(IMAGE_TYPES as readonly string[]).includes(file.type)) return 'type';
   if (file.size > MAX_IMAGE_BYTES) return 'size';
   return null;
+}
+
+/**
+ * Miniaturas del panel (I-1): la ruta pública `/card-show/images/:key` da 404 con el evento sin anunciar; el panel pide
+ * `GET /admin/card-show/images/:key` con su token y pinta el resultado como blob. La clave sale del último tramo de la URL.
+ */
+export function csAdminImagePath(url: string): string | null {
+  const key = url.split(/[?#]/)[0].split('/').filter(Boolean).pop();
+  return key ? `/admin/card-show/images/${encodeURIComponent(key)}` : null;
+}
+export async function fetchCsAdminImage(url: string): Promise<Blob> {
+  const path = csAdminImagePath(url);
+  if (!path) throw new Error('bad image url');
+  return (await requestBlob(path)).blob;
 }
