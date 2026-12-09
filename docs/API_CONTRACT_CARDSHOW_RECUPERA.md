@@ -46,7 +46,7 @@ asistentes a eventos con cobro; avisos a todos con baja de un clic; privacidad. 
 - **CSR-11** Junto al mapa, enlace «Abrir en Google Maps» (`https://www.google.com/maps/search/?api=1&query=…`).
 - **CSR-12** Accesibilidad como la vieja (`MapFocusRing`): anillo de foco visible al tabular, el iframe es alcanzable por
   teclado y hay una salida («Abrir en Google Maps») antes/después para no atrapar el foco; `prefers-reduced-motion` respetado.
-- **CSR-13** CSP: añadir `frame-src https://www.google.com` solo a `/card-show` (devops/front); si el iframe falla o la CSP lo
+- **CSR-13** CSP: añadir `frame-src https://www.google.com` (global, ver CSR-27); si el iframe falla o la CSP lo
   bloquea queda el enlace CSR-11. Crece solo: la dirección sale del evento; cada evento nuevo trae su mapa.
 
 ## 3. Marca (CSR-14..19)
@@ -73,7 +73,19 @@ asistentes a eventos con cobro; avisos a todos con baja de un clic; privacidad. 
 - **CSR-21** `noticePrivacyVersions` incluye 0.7 y 0.8 (consentimientos 0.7 siguen valiendo para avisos de correo); el
   casillero del formulario enlaza el aviso vigente; vendor/sponsor graban `privacyVersion=0.8…`.
 - **CSR-22** Provisional hasta revisión legal del dueño (como 0.7). Menores: el formulario pide «Tengo 18 años o más» solo
-  para `vendor`/`sponsor` (casilla; no se guarda edad).
+  para `vendor`/`sponsor` (casilla; no se guarda edad). **Campo `adult`** (boolean) en `POST /card-show/notify`: obligatorio
+  `true` para `vendor`/`sponsor` (falta o `false` ⇒ `400`); para `attendee` se acepta y se ignora (no `400`); nunca se persiste.
+
+## 5. Decisiones de implementación (backend, ratificadas)
+- **CSR-23** Tabla `CardShowSignupMail`: cola de confirmaciones con reintento, única por (contacto, tipo, correo). Es el
+  mecanismo de CSR-9 (confirmación) y sustituye «cola existente» en ese punto.
+- **CSR-24** El contacto `attendee` se crea al instante con `kind=attendee` (además del lead `notify_next`).
+- **CSR-25** `GET /admin/card-show/contacts?kind=attendee|vendor|sponsor|none` (`none` = «Sin tipo»); `kind` (nullable) en
+  lista y detalle; el CSV lleva columna `kind` con «Sin tipo» si es NULL.
+- **CSR-26** El interruptor es el dial `cardShowJakomiCollab` del registro de diales de `/admin/settings`; la ruta buena es
+  `PUT /admin/settings` (no existe `PUT /admin/card-show/settings`). Front: usar esa y quitar la otra. Default `true`.
+- **CSR-27** CSP: `frame-src https://www.google.com` se queda **global** (`frontend/src/security/csp.ts:132`); queda
+  sin efecto lo de «solo /card-show» de CSR-13. Riesgo aceptado: solo habilita incrustar Google, sin scripts nuevos.
 
 ## Preguntas abiertas
 Ninguna.
