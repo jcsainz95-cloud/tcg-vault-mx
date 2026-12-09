@@ -12,7 +12,7 @@
 
 | ID | Qué | Medido | Dueño | Comprobación |
 |---|---|---|---|---|
-| GMC-IDENTIDAD | Publicar quién vende (decisión A, HECHOS 2026-12-09): nombre/razón social, RFC y domicilio en aviso de privacidad (`frontend/src/content/legal/privacidad.es.ts` `pendingOwnerData`), «Quiénes somos» y Términos. Luego el dueño pide UNA revisión en Merchant. Bloqueado: esperando los datos del dueño. | 2026-12-09 | dueño (datos) → arquitecto → frontend | `curl -s https://tcghunt.mx/es/nosotros` sin domicilio; Merchant «Requiere atención» 100 % |
+| GMC-IDENTIDAD | **EN ESPERA (2026-12-09): el dueño pide la revisión de Google sin publicar datos (opción A); si la rechazan → oficina virtual (B) o razón social (C).** Antes: publicar quién vende nombre/razón social, RFC y domicilio en aviso de privacidad (`frontend/src/content/legal/privacidad.es.ts` `pendingOwnerData`), «Quiénes somos» y Términos. Luego el dueño pide UNA revisión en Merchant. Bloqueado: esperando los datos del dueño. | 2026-12-09 | dueño (datos) → arquitecto → frontend | `curl -s https://tcghunt.mx/es/nosotros` sin domicilio; Merchant «Requiere atención» 100 % |
 | ~~GMC-ENVIO~~ | CERRADO 2026-12-09: Merchant MX$180, gratis desde MX$4,000 (captura); tiempo a 4-10 días hábiles dicho por el dueño («ya movi lo de envios»), NO MEDIDO por el orquestador. | 2026-12-09 | dueño | `grep -c "<g:price>180.00" feed` = 1309 |
 
 ## 2026-11-29 — Abiertos tras publicar §BUYLIST-ES F1-F4 (#166) y §BUYLIST-ES-VISIBLE (#167)
