@@ -398,6 +398,7 @@ import { OWNER_ONLY_SETTING_DTO_KEYS } from '@/types/contract';
 import type { PublicShippingRuleDTO } from '@/types/contract';
 import { matchNeighborhood } from './address-rules';
 import { isValidMxPhone, normalizeMxPhone } from './phone';
+import { normalizeNamePart, validateFirstLast, validateNamePart } from './person-name/validate';
 import * as wishlistMock from './mock/wishlist';
 import type {
   WishlistCreateRequest,
@@ -1317,6 +1318,14 @@ export const MOCK_QUOTE_CARD_KEYS = [
  * `422 PHONE_REQUIRED` ANTES de cualquier efecto. Sin sesión (invitado) no aplica.
  */
 function mockRequirePhone(): void {
+  // §NOMBRE-APELLIDO (`@RequireName()`, mismo sitio): `422 NAME_REQUIRED` antes de cualquier efecto.
+  if (getStoredUser()?.nameRequired === true) {
+    throw new ApiClientError(422, {
+      code: 'NAME_REQUIRED',
+      message: 'First and last name are required on the account',
+      details: { field: 'firstName' },
+    });
+  }
   if (getStoredUser()?.phoneRequired === true) {
     throw new ApiClientError(422, {
       code: 'PHONE_REQUIRED',
@@ -1708,10 +1717,14 @@ export async function getOrder(orderId: string): Promise<OrderDetailDTO> {
 // ---------- Direcciones (contrato §1 — envío, solo MX) ----------
 export interface AddressInput {
   /**
-   * v1.67 (M-52): OBLIGATORIO al crear (trim, 1..120; `400 VALIDATION_ERROR` con
-   * `details.field='recipientName'`). En `PATCH` es opcional pero ⛔ no se puede vaciar.
+   * v1.67 (M-52) + §NOMBRE-APELLIDO §6 (ASSUMED, por confirmar con backend): el destinatario viaja en dos casillas
+   * (`recipientFirstName`/`recipientLastName`, §2 reglas 1–4; `400 VALIDATION_ERROR` con `details.field` y `reason`) y el
+   * servidor guarda `recipientName` unido. En `PATCH` es opcional pero ⛔ no se puede vaciar.
    */
-  recipientName: string;
+  recipientFirstName: string;
+  recipientLastName: string;
+  /** Solo `PATCH` inline de «Completar destinatario» en envíos (fila anterior a M-52); el alta usa las dos casillas. */
+  recipientName?: string;
   line1: string;
   line2?: string;
   /**
@@ -1786,18 +1799,26 @@ export async function createAddress(input: AddressInput): Promise<AddressDTO> {
   if (input.country !== 'MX') {
     throw new ApiClientError(422, { code: 'ADDRESS_NOT_MX', message: 'Only MX addresses are allowed' });
   }
-  // MOCK v1.67: `recipientName` obligatorio (contrato POST /users/me/addresses).
-  if (!input.recipientName || !input.recipientName.trim()) {
-    throw new ApiClientError(400, {
-      code: 'VALIDATION_ERROR',
-      message: 'recipientName is required',
-      details: { field: 'recipientName' },
-    });
+  // MOCK §NOMBRE-APELLIDO §6: reglas 1–4 de §2 sobre cada parte; el DTO guarda `recipientName` unido.
+  for (const [field, value] of [
+    ['recipientFirstName', input.recipientFirstName],
+    ['recipientLastName', input.recipientLastName],
+  ] as const) {
+    const reason = validateNamePart(value ?? '');
+    if (reason) {
+      throw new ApiClientError(400, {
+        code: 'VALIDATION_ERROR',
+        message: `${field} is not a valid name`,
+        details: { field, reason },
+      });
+    }
   }
+  const { recipientFirstName, recipientLastName, ...rest } = input;
   const canonical = mockCanonicalAddress(input);
   const created: AddressDTO = {
     id: `addr-new-${fx.mockAddresses.length + 1}`,
-    ...input,
+    ...rest,
+    recipientName: `${normalizeNamePart(recipientFirstName)} ${normalizeNamePart(recipientLastName)}`,
     ...canonical,
     references: input.references?.trim() || null,
     complete: false,
@@ -1820,7 +1841,14 @@ export async function updateAddress(id: string, input: Partial<AddressInput>): P
   }
   if (input.isDefault) fx.mockAddresses.forEach((a) => (a.isDefault = false));
   const prev = fx.mockAddresses[idx];
-  const next: AddressDTO = { ...prev, ...input, references: input.references === undefined ? prev.references : input.references?.trim() || null };
+  const { recipientFirstName: pFirst, recipientLastName: pLast, ...patch } = input;
+  const next: AddressDTO = {
+    ...prev,
+    ...patch,
+    ...(pFirst !== undefined && pLast !== undefined
+      ? { recipientName: `${normalizeNamePart(pFirst)} ${normalizeNamePart(pLast)}` }
+      : {}),
+    references: input.references === undefined ? prev.references : input.references?.trim() || null };
   // MOCK v1.80.12.5 (§M4-SHIP.19.25.1): `PATCH` con `postalCode` exige `neighborhood`, `city` y `state` (el primero
   // que falte, en ese orden); tocar CP, colonia, ciudad o estado con colonia resuelve con `resolveAddressGeo`;
   // una fila vieja SIN colonia a la que solo se cambia ciudad/estado se escribe tal cual (BACKEND_NOTES §58.2 p. 5).
@@ -3511,7 +3539,9 @@ export async function getDispute(id: string): Promise<ClientDisputeDTO> {
 
 // ---------- Perfil de la cuenta (contrato §1) ----------
 export interface UpdateMeInput {
-  name?: string;
+  /** §NOMBRE-APELLIDO: SIEMPRE juntos (uno solo ⇒ `400 pair_required`); `name` suelto ya no existe (`use_first_last`). */
+  firstName?: string;
+  lastName?: string;
   /** 10 dígitos MX (contrato §1 · `PATCH /users/me`). */
   phone?: string;
   locale?: Locale;
@@ -3540,19 +3570,40 @@ export async function updateMe(input: UpdateMeInput): Promise<UserDTO> {
   // MOCK: espeja el 200 del contrato sobre la sesión local (no hay backend que consultar).
   const current = getStoredUser();
   if (!current) throw new ApiClientError(401, { code: 'UNAUTHENTICATED', message: 'No session' });
-  if (input.name != null) {
-    const trimmed = input.name.trim();
-    if (trimmed.length < 1 || trimmed.length > 120) {
+  // MOCK §NOMBRE-APELLIDO (NA-7): la pareja viaja junta y pasa §2 (con la regla 5 contra el correo de la cuenta).
+  let named: Pick<UserDTO, 'name' | 'firstName' | 'lastName' | 'nameSource' | 'nameRequired' | 'nameSuggestion'> | null = null;
+  if (input.firstName !== undefined || input.lastName !== undefined) {
+    if (input.firstName === undefined || input.lastName === undefined) {
       throw new ApiClientError(400, {
         code: 'VALIDATION_ERROR',
-        message: 'name must be 1..120 chars',
-        details: { field: 'name' },
+        message: 'firstName and lastName go together',
+        details: { field: input.firstName === undefined ? 'firstName' : 'lastName', reason: 'pair_required' },
       });
     }
+    const res = validateFirstLast(
+      { firstName: input.firstName, lastName: input.lastName },
+      { email: current.email, username: current.username },
+    );
+    if (!res.value) {
+      const field = res.errors.firstName ? 'firstName' : 'lastName';
+      throw new ApiClientError(400, {
+        code: 'VALIDATION_ERROR',
+        message: `${field} is not a valid name`,
+        details: { field, reason: res.errors[field] },
+      });
+    }
+    named = {
+      name: `${res.value.firstName} ${res.value.lastName}`,
+      firstName: res.value.firstName,
+      lastName: res.value.lastName,
+      nameSource: 'user',
+      nameRequired: false,
+      nameSuggestion: null,
+    };
   }
   const user: UserDTO = {
     ...withMeDefaults(current),
-    ...(input.name != null ? { name: input.name.trim(), nameSource: 'user' as const } : {}),
+    ...(named ?? {}),
     ...(input.phone != null ? { phone: input.phone } : {}),
     ...(input.locale != null ? { locale: input.locale } : {}),
   };
@@ -3583,6 +3634,7 @@ function withMeDefaults(u: UserDTO): UserDTO {
     nameSource: u.nameSource ?? (u.authProvider === 'google' ? 'google' : 'user'),
     // Una sesión inyectada (E2E `loginAs`) se asume completa; Google/mocks de prueba traen la bandera explícita.
     phoneRequired: u.phoneRequired ?? false,
+    nameRequired: u.nameRequired ?? false,
   };
 }
 
@@ -3834,6 +3886,10 @@ function mockAuthResponse(over: Partial<AuthResponse['user']> = {}): AuthRespons
       // MOCK §CELULAR: por defecto con celular válido; Google nace sin él (`phone:null` ⇒ `phoneRequired:true`).
       phone: '5512345678',
       phoneRequired: false,
+      firstName: 'Cliente',
+      lastName: 'Demo',
+      nameRequired: false,
+      nameSuggestion: null,
       ...over,
     },
     accessToken: 'mock.session.token',
@@ -3916,14 +3972,26 @@ export async function login(input: { email: string; password: string }): Promise
 export async function register(input: {
   email: string;
   password: string;
-  name: string;
+  /** §NOMBRE-APELLIDO NA-3: casillas separadas; el servidor deriva `name`. */
+  firstName: string;
+  lastName: string;
   phone?: string;
   locale?: Locale;
 }): Promise<AuthResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return persistSession(await apiRequest<AuthResponse>('/auth/register', { method: 'POST', body: input }));
   }
-  return delay(persistSession(mockAuthResponse({ email: input.email, name: input.name })), 400);
+  return delay(
+    persistSession(
+      mockAuthResponse({
+        email: input.email,
+        name: `${input.firstName.trim()} ${input.lastName.trim()}`,
+        firstName: input.firstName.trim(),
+        lastName: input.lastName.trim(),
+      }),
+    ),
+    400,
+  );
 }
 
 /**
@@ -3941,7 +4009,17 @@ export async function loginWithGoogle(idToken: string): Promise<GoogleAuthResult
   // ⇒ paso «Completa tu cuenta». El doble no verifica firma; sólo demo.
   if (!(typeof window !== 'undefined' && window.localStorage.getItem('tcg.mock.googleExisting') === '1')) {
     return delay<GoogleAuthResult>(
-      { pendingSignup: { signupToken: 'mock-signup-token', email: 'google.user@gmail.com', name: 'Google User' } },
+      {
+        pendingSignup: {
+          signupToken: 'mock-signup-token',
+          email: 'google.user@gmail.com',
+          name: 'Google User',
+          // NA-8: Google trae `given_name`/`family_name` solo si pasan §2; la bandera de mock `tcg.mock.googleNoNames=1` los quita.
+          ...(typeof window !== 'undefined' && window.localStorage.getItem('tcg.mock.googleNoNames') === '1'
+            ? {}
+            : { firstName: 'Gloria', lastName: 'Méndez' }),
+        },
+      },
       500,
     );
   }
@@ -3955,6 +4033,11 @@ export async function loginWithGoogle(idToken: string): Promise<GoogleAuthResult
         avatarUrl: undefined,
         phone: undefined,
         phoneRequired: true,
+        // NA-4/5: cuenta existente con nombre incompleto ⇒ la puerta pide ambas casillas con la sugerencia del `name`.
+        firstName: null,
+        lastName: null,
+        nameRequired: true,
+        nameSuggestion: { firstName: 'Gloria', lastName: 'Méndez' },
       }),
     ),
     500,
@@ -3980,11 +4063,18 @@ export async function completeGoogleSignup(input: GoogleCompleteRequest): Promis
   if (!isValidMxPhone(input.phone)) {
     throw new ApiClientError(422, { code: 'PHONE_INVALID', message: 'Invalid phone', details: { field: 'phone' } });
   }
+  const gname = validateFirstLast({ firstName: input.firstName, lastName: input.lastName }, { email: 'google.user@gmail.com' });
+  if (!gname.value) {
+    const field = gname.errors.firstName ? 'firstName' : 'lastName';
+    throw new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'Invalid name', details: { field, reason: gname.errors[field] } });
+  }
   return delay(
     persistSession(
       mockAuthResponse({
         email: 'google.user@gmail.com',
-        name: 'Google User',
+        name: `${gname.value.firstName} ${gname.value.lastName}`,
+        firstName: gname.value.firstName,
+        lastName: gname.value.lastName,
         authProvider: 'google',
         emailVerified: true,
         phone: normalizeMxPhone(input.phone) ?? input.phone,
@@ -4202,11 +4292,13 @@ export async function registerEmailOnly(input: RegisterEmailOnlyRequest): Promis
   return persistSession(
     mockAuthResponse({
       email,
-      name: email.split('@')[0] ?? email,
+      name: `${input.firstName.trim()} ${input.lastName.trim()}`,
+      firstName: input.firstName.trim(),
+      lastName: input.lastName.trim(),
       emailVerified: false,
       hasPassword: false,
       accountSetupPending: true,
-      nameSource: 'derived',
+      nameSource: 'user',
     }),
   );
 }

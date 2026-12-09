@@ -15,7 +15,10 @@ vi.mock('@/i18n/navigation', () => ({
 const USER: UserDTO = {
   id: 'u1',
   email: 'a@b.mx',
-  name: 'Ash',
+  name: 'Ash Ketchum',
+  firstName: 'Ash',
+  lastName: 'Ketchum',
+  nameRequired: false,
   phone: '5512345678',
   role: 'customer',
   locale: 'es',
@@ -59,5 +62,56 @@ describe('ProfileSection — celular de Mi cuenta (§CELULAR)', () => {
     fireEvent.change(screen.getByLabelText('Celular'), { target: { value: '5587654321' } });
     fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
     expect(await screen.findByText('Escribe un celular de 10 dígitos.')).toBeInTheDocument();
+  });
+});
+
+/** §NOMBRE-APELLIDO NA-5/NA-6/NA-7 · Mi cuenta: casillas separadas, sugerencia del servidor y pareja siempre junta. */
+describe('ProfileSection — nombre y apellidos', () => {
+  it('NA-5 · cuenta con nameRequired y sugerencia ⇒ casillas prellenadas; confirmar manda la pareja (nunca `name` suelto)', async () => {
+    const spy = vi.spyOn(api, 'updateMe').mockResolvedValue({ ...USER } as never);
+    const user: UserDTO = {
+      ...USER,
+      name: 'Ana López Ruiz',
+      firstName: null,
+      lastName: null,
+      nameRequired: true,
+      nameSuggestion: { firstName: 'Ana', lastName: 'López Ruiz' },
+    };
+    renderWithProviders(<ProfileSection user={user} />, 'es');
+    expect(screen.getByLabelText('Nombre')).toHaveValue('Ana');
+    expect(screen.getByLabelText('Apellidos')).toHaveValue('López Ruiz');
+    fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ firstName: 'Ana', lastName: 'López Ruiz' }));
+    expect(Object.keys(spy.mock.calls[0]![0]!)).not.toContain('name');
+  });
+
+  it('NA-4 · «jcsainz» sin sugerencia ⇒ casillas vacías y no se guarda sin ambas', async () => {
+    const spy = vi.spyOn(api, 'updateMe');
+    const user: UserDTO = { ...USER, name: 'jcsainz', firstName: null, lastName: null, nameRequired: true, nameSuggestion: null };
+    renderWithProviders(<ProfileSection user={user} />, 'es');
+    expect(screen.getByLabelText('Nombre')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
+    expect(await screen.findByText('Escribe tu nombre')).toBeInTheDocument();
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it('NA-1 · el motivo del servidor (400 reason) se pinta bajo la casilla', async () => {
+    const { ApiClientError } = await import('@/lib/api-client');
+    vi.spyOn(api, 'updateMe').mockRejectedValueOnce(
+      new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'x', details: { field: 'firstName', reason: 'looks_like_username' } }),
+    );
+    renderWithProviders(<ProfileSection user={USER} />, 'es');
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ashley' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
+    expect(await screen.findByText('Eso parece tu usuario o correo; escribe tu nombre real')).toBeInTheDocument();
+  });
+
+  it('NA-2 · «Núñez-Ruiz» y «O\'Neil» se aceptan y viajan tal cual', async () => {
+    const spy = vi.spyOn(api, 'updateMe').mockResolvedValue({ ...USER } as never);
+    renderWithProviders(<ProfileSection user={USER} />, 'es');
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: "O'Neil" } });
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'Núñez-Ruiz' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar/ }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ firstName: "O'Neil", lastName: 'Núñez-Ruiz' }));
   });
 });

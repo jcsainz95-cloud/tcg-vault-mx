@@ -40,7 +40,7 @@ beforeEach(() => {
 });
 
 describe('1 · Google nuevo: «Completa tu cuenta»', () => {
-  const stash = () => stashGoogleSignup({ signupToken: 'tok-1', email: 'nueva@gmail.com', name: 'Nueva' });
+  const stash = () => stashGoogleSignup({ signupToken: 'tok-1', email: 'nueva@gmail.com', name: 'Nueva Usuaria', firstName: 'Nueva', lastName: 'Usuaria' });
 
   it('pendingSignup ⇒ el botón guarda el token en sessionStorage (no en la URL) y manda a /completa-cuenta; sin sesión', async () => {
     vi.spyOn(api, 'loginWithGoogle').mockResolvedValue({ pendingSignup: { signupToken: 'tok-1', email: 'nueva@gmail.com', name: 'Nueva' } });
@@ -77,9 +77,32 @@ describe('1 · Google nuevo: «Completa tu cuenta»', () => {
     fireEvent.change(field, { target: { value: '+52 55 1234 5678' } });
     expect(btn).toBeEnabled();
     fireEvent.click(btn);
-    await waitFor(() => expect(spy).toHaveBeenCalledWith({ signupToken: 'tok-1', phone: '5512345678' }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ signupToken: 'tok-1', phone: '5512345678', firstName: 'Nueva', lastName: 'Usuaria' }));
     await waitFor(() => expect(nav.replace).toHaveBeenCalledWith('/checkout'));
     expect(readGoogleSignup()).toBeNull();
+  });
+
+  it('NA-8 · Google SIN given_name/family_name ⇒ casillas vacías (nunca se fabrica del correo) y no se envía hasta tenerlas', async () => {
+    stashGoogleSignup({ signupToken: 'tok-1', email: 'nueva@gmail.com', name: 'nueva' });
+    const spy = vi.spyOn(api, 'completeGoogleSignup').mockResolvedValue({ user: { role: 'customer' } } as never);
+    renderWithProviders(<GoogleSignupComplete />, 'es');
+    expect(await screen.findByLabelText('Nombre')).toHaveValue('');
+    expect(screen.getByLabelText('Apellidos')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Celular (10 dígitos)'), { target: { value: '5512345678' } });
+    const btn = screen.getByRole('button', { name: 'Crear mi cuenta' });
+    expect(btn).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Nora' } });
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'Ruiz' } });
+    expect(btn).toBeEnabled();
+    fireEvent.click(btn);
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ signupToken: 'tok-1', phone: '5512345678', firstName: 'Nora', lastName: 'Ruiz' }));
+  });
+
+  it('NA-8 · Google CON nombres válidos ⇒ casillas precargadas para confirmar o corregir', async () => {
+    stash();
+    renderWithProviders(<GoogleSignupComplete />, 'es');
+    expect(await screen.findByLabelText('Nombre')).toHaveValue('Nueva');
+    expect(screen.getByLabelText('Apellidos')).toHaveValue('Usuaria');
   });
 
   it('token caducado (401 SIGNUP_EXPIRED) ⇒ mensaje claro y volver a empezar', async () => {
@@ -119,7 +142,7 @@ describe('3 · Invitado: validación estricta del celular', () => {
       email: 'a@b.mx',
       emailConfirmed: true,
       acceptedTerms: true,
-      address: { recipientName: 'Ash', line1: 'Calle 1', neighborhood: 'Centro', city: 'CDMX', state: 'CDMX', postalCode: '06000', country: 'MX', phone },
+      address: { recipientFirstName: 'Ash', recipientLastName: 'Pérez', line1: 'Calle 1', neighborhood: 'Centro', city: 'CDMX', state: 'CDMX', postalCode: '06000', country: 'MX', phone },
     }) as GuestFormState;
 
   for (const bad of ['0000000000', '5555555555', '1234567890', '0123456789', '1555555555', 'abc', '', '123']) {
@@ -169,7 +192,7 @@ describe('4 · Reclamo: 422 PHONE_REQUIRED ⇒ pedir el celular y reintentar', (
 describe('solo-correo del checkout (§6.3)', () => {
   it('con el celular del comprador válido lo manda sin pedir otro campo', async () => {
     const reg = vi.spyOn(api, 'registerEmailOnly').mockResolvedValue({ user: {} } as never);
-    renderWithProviders(<InlineAuthPanel variant="register" defaultEmail="a@b.mx" phone="55 1234 5678" onSuccess={() => {}} />, 'es');
+    renderWithProviders(<InlineAuthPanel variant="register" defaultEmail="a@b.mx" phone="55 1234 5678" buyerName={{ firstName: 'Ash', lastName: 'Ketchum' }} onSuccess={() => {}} />, 'es');
     expect(screen.queryByLabelText('Celular (10 dígitos)')).toBeNull();
     fireEvent.submit(screen.getByRole('button', { name: /crear cuenta/i }).closest('form')!);
     await waitFor(() => expect(reg).toHaveBeenCalledWith(expect.objectContaining({ email: 'a@b.mx', phone: '5512345678' })));

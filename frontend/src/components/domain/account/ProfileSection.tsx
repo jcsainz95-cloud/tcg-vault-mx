@@ -10,10 +10,24 @@ import { Button } from '@/components/ui/Button';
 import { LocaleToggle } from '@/components/ui/LocaleToggle';
 import { normalizeMxPhone } from '@/lib/phone';
 import type { UserDTO } from '@/types/contract';
+import { PersonNameFields, usePersonNameForm } from '@/components/domain/PersonNameFields';
+import { splitRecipientName } from '@/components/domain/AddressManager';
 import { SaveStatus, SectionShell } from './SectionShell';
 
-/** Misma regla que `BuylistKycForm` (10 dígitos MX). */
-const NAME_MAX = 120;
+/**
+ * Lo que arranca en las casillas: lo guardado, si no la sugerencia del servidor (`nameSuggestion`, solo con `nameRequired`) y,
+ * para quien aún no tiene la pareja pero sí un `name` escrito por él, ese nombre partido (1.ª palabra ⇒ nombre) para confirmar.
+ * Un nombre fabricado del correo (`derived`) NUNCA se propone.
+ */
+function initialNameOf(user: UserDTO): { firstName: string; lastName: string } {
+  if (user.firstName && user.lastName) return { firstName: user.firstName, lastName: user.lastName };
+  if (user.nameSuggestion) return user.nameSuggestion;
+  // `nameRequired` sin sugerencia (parece usuario o correo): casillas vacías, nunca se adivina.
+  if (user.nameRequired) return { firstName: '', lastName: '' };
+  if (user.nameSource === 'derived' || !user.name) return { firstName: '', lastName: '' };
+  const { first, last } = splitRecipientName(user.name);
+  return { firstName: first, lastName: last };
+}
 
 /**
  * a · Datos personales (`#profile`, DESIGN_SYSTEM §33.6a). Su propio formulario, «Guardar» solo
@@ -31,19 +45,24 @@ export function ProfileSection({
   const t = useTranslations('account.profile');
   const tAcc = useTranslations('account');
   const qc = useQueryClient();
-  const [name, setName] = useState(user.name);
+  // §NOMBRE-APELLIDO: casillas separadas; el servidor deriva `name` (NA-6) y nunca se escribe `name` suelto.
+  const initialName = initialNameOf(user);
+  const nameForm = usePersonNameForm(initialName, { email: user.email, username: user.username });
+  const { set: setNamePart } = nameForm;
   const [phone, setPhone] = useState(user.phone ?? '');
-  const [errors, setErrors] = useState<{ name?: string; phone?: string }>({});
+  const [errors, setErrors] = useState<{ phone?: string }>({});
   const [saved, setSaved] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const derivedNoteId = useId();
+  const hintId = useId();
 
   // Si el servidor devuelve otro valor (p. ej. tras un refetch de `me`), resincroniza los campos
   // que el usuario no está editando.
   useEffect(() => {
-    setName(user.name);
+    setNamePart('firstName', initialName.firstName);
+    setNamePart('lastName', initialName.lastName);
     setPhone(user.phone ?? '');
-  }, [user.name, user.phone]);
+  }, [initialName.firstName, initialName.lastName, user.phone, setNamePart]);
 
   const derived = user.nameSource === 'derived';
   /**
@@ -65,12 +84,13 @@ export function ProfileSection({
     if (focusNameOnMount && derived) nameRef.current?.focus();
   }, [focusNameOnMount, derived]);
 
-  const dirty = name !== user.name || phone !== (user.phone ?? '');
-  // Con nombre derivado el botón se habilita aunque no haya cambios: el usuario viene a escribirlo.
-  const canSave = dirty || derived;
+  const nameDirty = nameForm.firstName !== initialName.firstName || nameForm.lastName !== initialName.lastName;
+  const dirty = nameDirty || phone !== (user.phone ?? '');
+  // Con nombre derivado o incompleto el botón se habilita aunque no haya cambios: el usuario viene a confirmarlo.
+  const canSave = dirty || derived || user.nameRequired === true;
 
   const mut = useMutation({
-    mutationFn: (input: { name?: string; phone?: string }) => updateMe(input),
+    mutationFn: (input: { firstName?: string; lastName?: string; phone?: string }) => updateMe(input),
     onSuccess: (me) => {
       setSaved(true);
       setErrors({});
@@ -80,7 +100,8 @@ export function ProfileSection({
     onError: (err) => {
       if (err instanceof ApiClientError && err.code === 'VALIDATION_ERROR') {
         const field = err.details?.field;
-        if (field === 'name') setErrors({ name: name.trim() ? t('name.tooLong') : t('name.required') });
+        // Nombre y apellidos: el motivo exacto del servidor bajo su casilla.
+        if (nameForm.applyServerError(err)) return;
         if (field === 'phone') setErrors({ phone: t('phone.invalid') });
       }
       // §CELULAR: el servidor nunca deja vaciar ni guardar un celular inválido.
@@ -91,18 +112,18 @@ export function ProfileSection({
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSaved(false);
-    const trimmed = name.trim();
-    const next: { name?: string; phone?: string } = {};
-    if (!trimmed) return setErrors({ name: t('name.required') });
-    if (trimmed.length > NAME_MAX) return setErrors({ name: t('name.tooLong') });
+    const next: { firstName?: string; lastName?: string; phone?: string } = {};
+    // Solo se valida lo que cambió o hay que confirmar (una cuenta anterior sin nombre puede guardar su celular: la puerta lo pide).
+    const nameNeeded = nameDirty || derived || user.nameRequired === true;
+    if (nameNeeded && !nameForm.touchAll()) return;
     // §CELULAR: ya no se puede vaciar; se valida con el mismo helper que el servidor y se manda normalizado.
     const phoneNorm = normalizeMxPhone(phone);
     const phoneChanged = phone !== (user.phone ?? '');
     // Solo se valida lo que cambió: una cuenta anterior sin celular puede guardar su nombre (la puerta del layout lo pide).
     if (phoneChanged && !phoneNorm) return setErrors({ phone: t('phone.invalid') });
     setErrors({});
-    // Solo se manda lo que cambió (o el nombre, si es derivado: guardarlo tal cual lo marca `user`).
-    if (trimmed !== user.name || derived) next.name = trimmed;
+    // El nombre viaja siempre en pareja (uno solo ⇒ 400 `pair_required`), solo si cambió o si hay que confirmarlo.
+    if (nameNeeded) Object.assign(next, nameForm.value);
     if (phoneChanged && phoneNorm) next.phone = phoneNorm;
     mut.mutate(next);
   }
@@ -120,27 +141,18 @@ export function ProfileSection({
     <SectionShell id="profile" title={t('title')}>
       <form onSubmit={onSubmit} noValidate className="flex flex-col gap-6">
         <div>
-          <Input
+          <PersonNameFields
             ref={nameRef}
-            id="profile-name"
-            label={t('name.label')}
-            name="name"
-            autoComplete="name"
-            value={name}
-            onChange={(e) => {
-              setName(e.target.value);
-              setSaved(false);
-            }}
-            hint={withoutEmail ? undefined : t('name.hint')}
-            error={errors.name}
-            // `Input` deriva `<id>-err` / `<id>-hint`; con nombre derivado se AÑADE la nota
-            // (§33.6a: «enlazada por aria-describedby»), sin perder el hint o el error.
-            aria-describedby={
-              derived
-                ? `${errors.name ? 'profile-name-err' : 'profile-name-hint'} ${derivedNoteId}`
-                : undefined
-            }
+            form={nameForm}
+            idPrefix="profile-name"
+            className="grid gap-6 sm:grid-cols-2 sm:gap-5"
+            firstDescribedBy={[withoutEmail ? '' : hintId, derived ? derivedNoteId : ''].filter(Boolean).join(' ') || undefined}
           />
+          {!withoutEmail && (
+            <p id={hintId} className="mt-2 font-mono text-xs text-muted">
+              {t('name.hint')}
+            </p>
+          )}
           {derived && (
             <p
               id={derivedNoteId}
@@ -194,7 +206,7 @@ export function ProfileSection({
           >
             {mut.isPending ? tAcc('saving') : tAcc('save')}
           </Button>
-          <SaveStatus saved={saved && !mut.isPending} error={mut.isError && !errors.name && !errors.phone ? mut.error : null} />
+          <SaveStatus saved={saved && !mut.isPending} error={mut.isError && !errors.phone && !nameForm.shown.firstName && !nameForm.shown.lastName ? mut.error : null} />
         </div>
       </form>
     </SectionShell>

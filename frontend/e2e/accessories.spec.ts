@@ -66,7 +66,8 @@ const isGuestSession = (r: Response) => r.request().method() === 'POST' && r.url
 /** Llena el formulario del invitado con un CP del catálogo del arnés (`E2E_POSTAL_CODES`). */
 async function fillGuestForm(page: Page, locale: Locale): Promise<void> {
   await page.locator('#guest-email').fill(`invitado.ac.${locale}@dominio.com`);
-  await page.locator('#guest-recipientName').fill('Juan Pérez');
+  await page.locator('#guest-recipientFirstName').fill('Juan');
+  await page.locator('#guest-recipientLastName').fill('Pérez');
   await page.locator('#guest-line1').fill('Av. Vallarta 1234');
   await page.locator('#guest-postalCode').fill('44100');
   const colonia = page.locator('#guest-neighborhood');

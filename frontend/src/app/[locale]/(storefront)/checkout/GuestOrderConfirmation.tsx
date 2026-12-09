@@ -19,6 +19,8 @@ export interface GuestOrderConfirmationProps {
   email: string;
   /** §CELULAR-ALTA §6.3: celular del comprador (el del domicilio capturado): el alta solo-correo lo usa sin pedirlo. */
   phone?: string;
+  /** §NOMBRE-APELLIDO NA-3: nombre y apellidos del comprador (los del domicilio capturado): el alta solo-correo los usa si pasan §2. */
+  buyerName?: { firstName: string; lastName: string };
 }
 
 type ClaimState =
@@ -44,7 +46,7 @@ type ClaimState =
  * —la ve solo quien acaba de pagar, en su propio dispositivo, y es la última oportunidad de
  * detectar una errata—; en la página de seguimiento no se muestra en absoluto.
  */
-export function GuestOrderConfirmation({ orderNumber, orderId, email, phone }: GuestOrderConfirmationProps) {
+export function GuestOrderConfirmation({ orderNumber, orderId, email, phone, buyerName }: GuestOrderConfirmationProps) {
   const t = useTranslations('checkout.confirmation');
   const tn = useTranslations('nav');
   const tErr = useTranslations('error');
@@ -158,6 +160,7 @@ export function GuestOrderConfirmation({ orderNumber, orderId, email, phone }: G
                 variant="register"
                 defaultEmail={email}
                 phone={phone}
+                buyerName={buyerName}
                 submitLabel={t('claim.cta')}
                 onSuccess={() => void claimOrder()}
               />

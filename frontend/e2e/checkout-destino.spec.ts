@@ -51,8 +51,9 @@ for (const vp of [
       }
       await expect(ship).toHaveAttribute('aria-pressed', 'true');
       await expect(pay).toBeEnabled();
-      const recipient = page.getByLabel(t('es', 'checkout.guest.recipientName'));
-      await recipient.fill('Ana Pérez');
+      const recipient = page.locator('#guest-recipientFirstName');
+      await recipient.fill('Ana');
+      await page.locator('#guest-recipientLastName').fill('Pérez');
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
       await vault.click();
@@ -69,7 +70,8 @@ for (const vp of [
       await expect(pay).toBeEnabled();
       // Al volver, lo capturado sigue ahí (el grupo va `hidden`, no se desmonta).
       await expect(recipient).toBeVisible();
-      await expect(recipient).toHaveValue('Ana Pérez');
+      await expect(recipient).toHaveValue('Ana');
+      await expect(page.locator('#guest-recipientLastName')).toHaveValue('Pérez');
     });
 
     test(`el aviso de bloqueo lleva a envío a domicilio (${vp.width})`, async ({ page }) => {

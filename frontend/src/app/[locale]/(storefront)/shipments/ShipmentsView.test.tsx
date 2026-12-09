@@ -316,6 +316,8 @@ describe('ShipmentsView · dirección incompleta (v1.81)', () => {
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByRole('option', { name: 'Americana' });
     fireEvent.change(within(dialog).getByRole('combobox', { name: 'Colonia' }), { target: { value: 'Americana' } });
+    // §NOMBRE-APELLIDO §6: al editar, el destinatario de una fila vieja («Ana») pide su apellido.
+    fireEvent.change(within(dialog).getByLabelText('Apellidos'), { target: { value: 'Torres' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByTestId('address-incomplete-block')).toBeNull());
@@ -373,12 +375,13 @@ describe('ShipmentsView · dirección incompleta (v1.81)', () => {
  */
 describe('ShipmentsView · alta de dirección prellenada desde la cuenta', () => {
   it('nombre y teléfono de la cuenta en «Nueva dirección»', async () => {
-    asCustomer({ name: 'Ash Ketchum', nameSource: 'user', phone: '5512345678' });
+    asCustomer({ name: 'Ash Ketchum', firstName: 'Ash', lastName: 'Ketchum', nameRequired: false, nameSource: 'user', phone: '5512345678' });
     renderWithProviders(<ShipmentsView />, 'es');
     await screen.findByText(/Av\. Reforma 222/);
     fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
     const dialog = await screen.findByRole('dialog');
-    await waitFor(() => expect(within(dialog).getByLabelText('Nombre de quien recibe')).toHaveValue('Ash Ketchum'));
+    await waitFor(() => expect(within(dialog).getByLabelText('Nombre')).toHaveValue('Ash'));
+    expect(within(dialog).getByLabelText('Apellidos')).toHaveValue('Ketchum');
     expect(within(dialog).getByLabelText('Teléfono')).toHaveValue('5512345678');
   });
 
@@ -389,6 +392,7 @@ describe('ShipmentsView · alta de dirección prellenada desde la cuenta', () =>
     fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
     const dialog = await screen.findByRole('dialog');
     await waitFor(() => expect(within(dialog).getByLabelText('Teléfono')).toHaveValue('5512345678'));
-    expect(within(dialog).getByLabelText('Nombre de quien recibe')).toHaveValue('');
+    expect(within(dialog).getByLabelText('Nombre')).toHaveValue('');
+    expect(within(dialog).getByLabelText('Apellidos')).toHaveValue('');
   });
 });

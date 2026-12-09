@@ -36,7 +36,9 @@ test.describe('auth · login y registro (ES/EN)', () => {
   test('registro muestra campos nombre/teléfono y navega desde login', async ({ page }) => {
     await page.goto('/es/register');
     await expect(page.getByRole('heading', { name: t('es', 'auth.registerTitle') })).toBeVisible();
-    await expect(page.getByLabel(t('es', 'auth.name'))).toBeVisible();
+    // §NOMBRE-APELLIDO: Nombre y Apellidos en casillas separadas.
+    await expect(page.getByLabel('Nombre', { exact: true })).toBeVisible();
+    await expect(page.getByLabel('Apellidos', { exact: true })).toBeVisible();
     await expect(page.getByLabel(t('es', 'auth.phone'))).toBeVisible();
   });
 
@@ -47,6 +49,9 @@ test.describe('auth · login y registro (ES/EN)', () => {
     await page.goto('/es/login');
     await page.getByRole('button', { name: t('es', 'auth.google.cta') }).click();
     await expect(page).toHaveURL(/\/es\/completa-cuenta/);
+    // NA-8: Google trae given_name/family_name válidos ⇒ llegan precargados para confirmar.
+    await expect(page.getByLabel('Nombre', { exact: true })).toHaveValue('Gloria');
+    await expect(page.getByLabel('Apellidos', { exact: true })).toHaveValue('Méndez');
     // Sin sesión todavía y el token NO va en la URL.
     expect(await page.evaluate(() => window.localStorage.getItem('tcg.user'))).toBeNull();
     expect(page.url()).not.toContain('mock-signup-token');
@@ -79,8 +84,12 @@ test.describe('auth · login y registro (ES/EN)', () => {
     await expect(page).toHaveURL(/\/es(\/|$)/);
 
     // Google nace sin celular (`phoneRequired:true`): la puerta B aparece SOBRE la página, sin cambiar la URL.
-    const dialog = page.getByRole('dialog', { name: t('es', 'common.phoneGate.title') });
+    // §NOMBRE-APELLIDO: la cuenta Google existente también trae `nameRequired:true` ⇒ «Completa tus datos» (nombre + celular),
+    // con la sugerencia del servidor prellenada para confirmar.
+    const dialog = page.getByRole('dialog', { name: 'Completa tus datos' });
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel('Nombre', { exact: true })).toHaveValue('Gloria');
+    await expect(dialog.getByLabel('Apellidos', { exact: true })).toHaveValue('Méndez');
     const url = page.url();
     await page.screenshot({ path: process.env.PHONE_GATE_SHOT_DIR ? `${process.env.PHONE_GATE_SHOT_DIR}/e2e-google-modal.png` : undefined });
 

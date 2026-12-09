@@ -126,7 +126,8 @@ export function CustomerFicha({ d, isSuperAdmin, badges, identity, vault, activi
           <NameField
             userId={d.id}
             name={d.name}
-            missing={!d.name?.trim() || d.nameSource === 'derived'}
+            firstName={d.firstName}
+            lastName={d.lastName}
             canEdit={isSuperAdmin}
             onSaved={() => {
               void qc.invalidateQueries({ queryKey: ['admin-user', d.id] });

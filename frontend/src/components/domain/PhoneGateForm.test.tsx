@@ -202,3 +202,124 @@ describe('PhoneGate — puerta del celular (modal B)', () => {
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
   });
 });
+
+/**
+ * §NOMBRE-APELLIDO NA-4/NA-5/NA-6 · la MISMA puerta pide nombre y apellidos (casillas separadas) a los ya registrados con
+ * nombre incompleto: sugerencia del servidor para confirmar o corregir, solo las casillas que faltan, un solo PATCH.
+ */
+describe('PhoneGate — «Completa tus datos» con nombre y apellidos', () => {
+  const NAMED: UserDTO = {
+    ...USER,
+    id: 'u2',
+    email: 'ana@example.com',
+    name: 'Ana López Ruiz',
+    authProvider: 'local',
+    phone: '5512345678',
+    phoneRequired: false,
+    nameRequired: true,
+    firstName: null,
+    lastName: null,
+    nameSuggestion: { firstName: 'Ana', lastName: 'López Ruiz' },
+  };
+
+  it('NA-5 · solo falta el nombre: título «Completa tu nombre», sin casilla de celular, casillas prellenadas con la sugerencia y foco en Nombre', async () => {
+    setStoredUser(NAMED);
+    renderWithProviders(<PhoneGate />);
+    const dialog = await screen.findByRole('dialog', { name: 'Completa tu nombre' });
+    expect(within(dialog).queryByLabelText('Celular (10 dígitos)')).toBeNull();
+    expect(within(dialog).getByLabelText('Nombre')).toHaveValue('Ana');
+    expect(within(dialog).getByLabelText('Apellidos')).toHaveValue('López Ruiz');
+    expect(within(dialog).getByLabelText('Nombre')).toHaveFocus();
+    expect(within(dialog).getByTestId('phone-gate-suggestion')).toHaveTextContent('Confírmalo o corrígelo');
+    expect(within(dialog).getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
+  });
+
+  it('NA-5/NA-6 · confirmar manda SOLO la pareja (sin `name`), cierra la puerta y NO navega', async () => {
+    setStoredUser(NAMED);
+    const spy = vi.spyOn(api, 'updateMe');
+    renderWithProviders(<PhoneGate />);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar y continuar' }));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ firstName: 'Ana', lastName: 'López Ruiz' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(replace).not.toHaveBeenCalled();
+    // La sesión queda con la pareja y sin la bandera: no se vuelve a pedir.
+    expect(window.localStorage.getItem('tcg.user')).toContain('"nameRequired":false');
+  });
+
+  it('NA-4 · «jcsainz» (parece usuario): sin sugerencia ⇒ casillas vacías; el botón espera ambas; «Juan2» dice qué falta', async () => {
+    setStoredUser({ ...NAMED, email: 'jcsainz95@gmail.com', name: 'jcsainz', nameSuggestion: null });
+    renderWithProviders(<PhoneGate />);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText('Nombre')).toHaveValue('');
+    expect(within(dialog).queryByTestId('phone-gate-suggestion')).toBeNull();
+    const save = within(dialog).getByRole('button', { name: 'Guardar y continuar' });
+    expect(save).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText('Nombre'), { target: { value: 'Juan2' } });
+    fireEvent.blur(within(dialog).getByLabelText('Nombre'));
+    expect(within(dialog).getByText('Solo letras, sin números ni @')).toBeInTheDocument();
+    fireEvent.blur(within(dialog).getByLabelText('Apellidos'));
+    expect(within(dialog).getByText('Escribe tu apellido')).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('Nombre'), { target: { value: 'Juan Carlos' } });
+    fireEvent.change(within(dialog).getByLabelText('Apellidos'), { target: { value: 'Sainz' } });
+    expect(save).toBeEnabled();
+  });
+
+  it('faltan nombre Y celular: «Completa tus datos», las dos secciones y un único PATCH con todo', async () => {
+    setStoredUser({ ...NAMED, phone: undefined, phoneRequired: true });
+    const spy = vi.spyOn(api, 'updateMe');
+    renderWithProviders(<PhoneGate />);
+    const dialog = await screen.findByRole('dialog', { name: 'Completa tus datos' });
+    const save = within(dialog).getByRole('button', { name: 'Guardar y continuar' });
+    expect(save).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText('Celular (10 dígitos)'), { target: { value: '5512345678' } });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(spy).toHaveBeenCalledWith({ firstName: 'Ana', lastName: 'López Ruiz', phone: '5512345678' }));
+  });
+
+  it('el servidor manda: 400 con reason ⇒ el motivo bajo su casilla y la puerta sigue', async () => {
+    const { ApiClientError } = await import('@/lib/api-client');
+    setStoredUser(NAMED);
+    vi.spyOn(api, 'updateMe').mockRejectedValueOnce(
+      new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'x', details: { field: 'lastName', reason: 'not_a_name' } }),
+    );
+    renderWithProviders(<PhoneGate />);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar y continuar' }));
+    expect(await within(dialog).findByText('Escribe tu apellido real')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('red caída ⇒ «No se pudo guardar», no «nombre inválido»', async () => {
+    setStoredUser(NAMED);
+    vi.spyOn(api, 'updateMe').mockRejectedValueOnce(new Error('network'));
+    renderWithProviders(<PhoneGate />);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar y continuar' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('No se pudo guardar');
+  });
+
+  it('en inglés: «Complete your name» y «Last name»', async () => {
+    setStoredUser({ ...NAMED, locale: 'en' });
+    renderWithProviders(<PhoneGate />, 'en');
+    const dialog = await screen.findByRole('dialog', { name: 'Complete your name' });
+    expect(within(dialog).getByLabelText('Last name')).toHaveValue('López Ruiz');
+  });
+
+  it('nameRequired:false y phoneRequired:false ⇒ sin puerta', () => {
+    setStoredUser({ ...NAMED, nameRequired: false, firstName: 'Ana', lastName: 'López Ruiz' });
+    renderWithProviders(<PhoneGate />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('sesión vieja sin `nameRequired`: relee GET /users/me una vez', async () => {
+    const { nameRequired: _n, ...old } = NAMED;
+    void _n;
+    setStoredUser({ ...old, nameSuggestion: undefined });
+    const spy = vi.spyOn(api, 'getMe');
+    renderWithProviders(<PhoneGate />);
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+  });
+});
+

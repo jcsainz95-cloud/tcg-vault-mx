@@ -358,6 +358,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         orderId={paid.orderId}
         email={form.email.trim()}
         phone={form.address.phone}
+        buyerName={{ firstName: form.address.recipientFirstName, lastName: form.address.recipientLastName }}
       />
     );
   }
@@ -765,6 +766,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
                         variant={authPanel}
                         defaultEmail={form.email}
                         phone={form.address.phone}
+                        buyerName={{ firstName: form.address.recipientFirstName, lastName: form.address.recipientLastName }}
                         onSuccess={() => onAccountReady({ fromVaultUpsell: false })}
                       />
                     </div>
@@ -824,6 +826,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
                       shippingFeeLabel={shippingFeeLabel}
                       defaultEmail={form.email}
                       phone={form.address.phone}
+                      buyerName={{ firstName: form.address.recipientFirstName, lastName: form.address.recipientLastName }}
                       onDismiss={() => {
                         setUpsellOpen(false);
                         setDestination('ship');
@@ -975,7 +978,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         // 💰 F-SP-5: el modal enseña el total de la SESIÓN (lo que Stripe cobra), ⛔ nunca el de la cotización.
         amountLabel={session ? formatMoneyCents(session.breakdown.totalCents, locale) : undefined}
         // Paquete A (5): lo que el invitado ya capturó (correo y nombre de quien recibe); recortados; vacíos no viajan.
-        billingDetails={{ email: form.email.trim(), name: form.address.recipientName.trim() }}
+        billingDetails={{ email: form.email.trim(), name: `${form.address.recipientFirstName.trim()} ${form.address.recipientLastName.trim()}`.trim() }}
         onConfirmed={onConfirmed}
       />
     </div>

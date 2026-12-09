@@ -52,7 +52,8 @@ async function fillGuestForm(usr: ReturnType<typeof userEvent.setup>, cp = '4410
   await screen.findByLabelText('Correo electrónico'); // CHK-MOVIL.2.1: el formulario está desde el primer pintado
   await usr.type(screen.getByLabelText('Correo electrónico'), 'juan@dominio.com');
   await usr.click(screen.getByRole('checkbox', { name: /Confirmo que/ }));
-  await usr.type(screen.getByLabelText('Nombre de quien recibe'), 'Juan Pérez');
+  await usr.type(screen.getByLabelText('Nombre'), 'Juan');
+  await usr.type(screen.getByLabelText('Apellidos'), 'Pérez');
   await usr.type(screen.getByLabelText('Calle y número'), 'Av. Vallarta 1234');
   await usr.type(screen.getByLabelText('Código postal'), cp);
   await usr.type(screen.getByLabelText('Teléfono'), '3312345678');
@@ -219,7 +220,7 @@ describe('checkout de invitado · colonia de lista por CP (v1.81)', () => {
     expect(tel.compareDocumentPosition(refs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // El teléfono del invitado lleva la MISMA ayuda que la libreta (§43.18i).
     expect(tel).toHaveAccessibleDescription('10 dígitos. Solo lo usa la paquetería, si necesita llamar para entregar.');
-    const shippingIds = FIELD_ORDER.slice(FIELD_ORDER.indexOf('recipientName'), FIELD_ORDER.indexOf('terms')).map(
+    const shippingIds = FIELD_ORDER.slice(FIELD_ORDER.indexOf('recipientFirstName'), FIELD_ORDER.indexOf('terms')).map(
       (f) => FIELD_ID[f],
     );
     expect(shippingIds).toContain('guest-references');

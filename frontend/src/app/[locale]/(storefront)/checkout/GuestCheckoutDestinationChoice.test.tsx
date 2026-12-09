@@ -99,12 +99,13 @@ describe.each(['desktop', 'mobile'] as const)('N1 · selector de destino (%s)', 
 
   it('en modo bóveda la dirección de envío no se pinta; al volver, lo capturado sigue ahí', async () => {
     const { user, ship, vault } = await renderReadyToPay();
-    await user.type(screen.getByLabelText('Nombre de quien recibe'), 'Juan Pérez');
+    await user.type(screen.getByLabelText('Nombre'), 'Juan');
+    await user.type(screen.getByLabelText('Apellidos'), 'Pérez');
     await user.click(vault);
     expect(screen.queryByRole('region', { name: 'ENVÍO A MÉXICO' })).toBeNull();
-    expect(screen.getByLabelText('Nombre de quien recibe')).not.toBeVisible();
+    expect(screen.getByLabelText('Nombre')).not.toBeVisible();
     await user.click(ship);
     expect(screen.getByRole('region', { name: 'ENVÍO A MÉXICO' })).toBeVisible();
-    expect(screen.getByLabelText('Nombre de quien recibe')).toHaveValue('Juan Pérez');
+    expect(screen.getByLabelText('Nombre')).toHaveValue('Juan');
   });
 });

@@ -17,6 +17,7 @@ import { PrivacySiteNote } from '@/components/legal/PrivacyNoticeLink';
 import { buildPasswordChangeRedirect, homeForRole, passwordRouteForRole, safeNext as safeNextOf } from '@/lib/account-routes';
 import { TOO_MANY_PASSWORD_ATTEMPTS, retryAfterMinutes } from '@/lib/password-attempts';
 import { consumeSessionMaxAgeLogout } from '@/lib/session';
+import { PersonNameFields, usePersonNameForm } from '@/components/domain/PersonNameFields';
 import type { UserDTO } from '@/types/contract';
 
 export function AuthForm({
@@ -38,6 +39,9 @@ export function AuthForm({
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [phoneError, setPhoneError] = useState(false);
+  // §NOMBRE-APELLIDO: el correo tecleado alimenta la regla «el nombre no es tu usuario/correo».
+  const [typedEmail, setTypedEmail] = useState('');
+  const nameForm = usePersonNameForm(undefined, { email: typedEmail });
   // §CELULAR-ALTA §6.9: el formulario de alta con su campo de celular se mostró (sin valor del celular).
   useEffect(() => {
     if (mode === 'register') trackSignupPhone('shown', 'password');
@@ -123,6 +127,11 @@ export function AuthForm({
     setLoading(true);
     const form = new FormData(e.currentTarget);
     // §CELULAR: el registro exige el celular (10 dígitos MX, mismo helper que el servidor). No viaja si es inválido.
+    // §NOMBRE-APELLIDO NA-3: Nombre y Apellidos separados, con la misma validación del servidor.
+    if (mode === 'register' && !nameForm.touchAll()) {
+      setLoading(false);
+      return;
+    }
     const phoneNorm = mode === 'register' ? normalizeMxPhone(String(form.get('phone') ?? '')) : null;
     if (mode === 'register' && !phoneNorm) {
       setPhoneError(true);
@@ -144,7 +153,8 @@ export function AuthForm({
         const res = await register({
           email,
           password,
-          name: String(form.get('name') ?? ''),
+          firstName: nameForm.value!.firstName,
+          lastName: nameForm.value!.lastName,
           phone: phoneNorm ?? '',
         });
         trackSignupPhone('done', 'password');
@@ -156,6 +166,8 @@ export function AuthForm({
       // restablecer (contrato v1.80.8.1); el status 429 solo decide QUE hay aviso, no CUÁL.
       if (err instanceof ApiClientError && err.status === 429) {
         setRateLimited({ minutes: retryAfterMinutes(err.details), code: err.code, typedUsername });
+      } else if (mode === 'register' && nameForm.applyServerError(err)) {
+        // El motivo del servidor ya quedó bajo su casilla.
       } else {
         setErrorTypedUsername(typedUsername);
         setErrorCode(err instanceof ApiClientError ? err.code : 'INTERNAL');
@@ -239,7 +251,7 @@ export function AuthForm({
       <div className="[&>*]:mt-8">
         {mode === 'register' && (
           <>
-            <Input label={t('name')} name="name" autoComplete="name" required />
+            <PersonNameFields form={nameForm} idPrefix="register-name" />
             <Input
               label={t('phone')}
               name="phone"
@@ -272,7 +284,14 @@ export function AuthForm({
             required
           />
         ) : (
-          <Input label={t('email')} name="email" type="email" autoComplete="email" required />
+          <Input
+            label={t('email')}
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+            onChange={(e) => setTypedEmail(e.target.value)}
+          />
         )}
         <Input
           label={t('password')}

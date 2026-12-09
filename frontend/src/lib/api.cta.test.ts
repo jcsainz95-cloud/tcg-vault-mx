@@ -40,11 +40,11 @@ describe('api (rama REAL) · §CTA', () => {
         refreshToken: 'ref',
       }),
     );
-    await registerEmailOnly({ email: 'ana@x.mx', locale: 'es' });
+    await registerEmailOnly({ email: 'ana@x.mx', locale: 'es', firstName: 'Ana', lastName: 'López' });
     const c = call();
     expect(c.url).toMatch(/\/auth\/register\/email-only$/);
     expect(c.method).toBe('POST');
-    expect(c.body).toEqual({ email: 'ana@x.mx', locale: 'es' });
+    expect(c.body).toEqual({ email: 'ana@x.mx', locale: 'es', firstName: 'Ana', lastName: 'López' });
     expect(getToken()).toBe('acc');
     expect(getRefreshToken()).toBe('ref');
     expect(getStoredUser()?.email).toBe('ana@x.mx');
@@ -52,7 +52,7 @@ describe('api (rama REAL) · §CTA', () => {
 
   it('registerEmailOnly: 409 EMAIL_TAKEN ⇒ lanza y NO guarda token ni usuario', async () => {
     fetchMock.mockResolvedValueOnce(res(409, { error: { code: 'EMAIL_TAKEN', message: 'taken', details: {} } }));
-    await expect(registerEmailOnly({ email: 'juan@x.mx' })).rejects.toMatchObject({ code: 'EMAIL_TAKEN' });
+    await expect(registerEmailOnly({ email: 'juan@x.mx', firstName: 'Juan', lastName: 'Pérez' })).rejects.toMatchObject({ code: 'EMAIL_TAKEN' });
     expect(getToken()).toBeNull();
     expect(getRefreshToken()).toBeNull();
     expect(getStoredUser()).toBeNull();

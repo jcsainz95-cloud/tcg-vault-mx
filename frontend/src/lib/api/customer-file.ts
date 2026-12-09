@@ -3,10 +3,11 @@
  * Un archivo por dominio (deuda DT-API). ⛔ El front nunca multiplica ni suma dinero: pinta los `*Cents` del servidor.
  * ⛔ Las notas internas solo viajan por estos endpoints; jamás a `dataLayer`, URL, `localStorage` ni logs.
  */
-import { apiRequest } from '../api-client';
+import { apiRequest, ApiClientError } from '../api-client';
 import { config } from '../config';
 import { mockUserPhones } from '../mock-user-phones';
-import { mockUserNames } from '../mock-user-names';
+import { mockUserNames, mockUserNameParts } from '../mock-user-names';
+import { validateFirstLast } from '../person-name/validate';
 
 const MOCKS_BUILD = process.env.NEXT_PUBLIC_USE_MOCKS === 'true';
 const isMock = () => MOCKS_BUILD && config.useMocks;
@@ -167,19 +168,27 @@ export async function updateAdminUserPhone(id: string, phone: string): Promise<{
 }
 
 /**
- * Dueño 2026-11-26 · `PATCH /admin/users/:id/name` (super_admin) — ASSUMED (por confirmar con backend): cuerpo `{ name }`,
- * `422 VALIDATION_ERROR` si el nombre es inválido. Un solo punto de mapeo; `NAME_MIN/NAME_MAX` espejan la regla de la ficha.
+ * §NOMBRE-APELLIDO NA-10 · `PATCH /admin/users/:id/name` (super_admin; operador y demás staff ⇒ 403): cuerpo
+ * `{ firstName, lastName }` (reemplaza a `{ name }`), misma validación de forma §2 que el servidor (`400 VALIDATION_ERROR`
+ * con `details.field/reason`). Respuesta `{ id, name, firstName, lastName }`; auditoría `user.name.update` en el servidor.
  */
-export const NAME_MIN = 2;
-export const NAME_MAX = 80;
-export function validNameInput(raw: string): string | null {
-  const n = raw.replace(/\s+/g, ' ').trim();
-  return n.length >= NAME_MIN && n.length <= NAME_MAX && /\p{L}/u.test(n) && !/[<>]/.test(n) ? n : null;
+export interface AdminUserNameResult {
+  id: string;
+  name: string;
+  firstName: string;
+  lastName: string;
 }
-export async function updateAdminUserName(id: string, name: string): Promise<{ id: string; name: string }> {
-  if (!isMock()) return apiRequest<{ id: string; name: string }>(`/admin/users/${enc(id)}/name`, { method: 'PATCH', body: { name } });
+export async function updateAdminUserName(id: string, input: { firstName: string; lastName: string }): Promise<AdminUserNameResult> {
+  if (!isMock()) return apiRequest<AdminUserNameResult>(`/admin/users/${enc(id)}/name`, { method: 'PATCH', body: input });
+  const res = validateFirstLast(input);
+  if (!res.value) {
+    const field = res.errors.firstName ? 'firstName' : 'lastName';
+    throw new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'Invalid name', details: { field, reason: res.errors[field] } });
+  }
+  const name = `${res.value.firstName} ${res.value.lastName}`;
   mockUserNames[id] = name;
-  return wait({ id, name });
+  mockUserNameParts[id] = res.value;
+  return wait({ id, name, ...res.value });
 }
 
 // ---------------- Mocks (siguen el contrato al pie de la letra) ----------------

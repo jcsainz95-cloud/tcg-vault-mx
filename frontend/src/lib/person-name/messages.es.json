@@ -1,0 +1,46 @@
+{
+  "firstName": "Nombre",
+  "lastName": "Apellidos",
+  "firstNameHint": "Como en tu identificación",
+  "lastNameHint": "Los dos apellidos si los tienes",
+  "errors": {
+    "firstName": {
+      "empty": "Escribe tu nombre",
+      "too_short": "Escribe tu nombre completo, no solo una letra",
+      "too_long": "Tu nombre es muy largo (máximo 60 letras)",
+      "bad_chars": "Solo letras, sin números ni @",
+      "not_a_name": "Escribe tu nombre real",
+      "looks_like_username": "Eso parece tu usuario o correo; escribe tu nombre real",
+      "repeated": "Revisa tu nombre: tiene la misma letra repetida"
+    },
+    "lastName": {
+      "empty": "Escribe tu apellido",
+      "too_short": "Escribe tu apellido completo, no solo una letra",
+      "too_long": "Tu apellido es muy largo (máximo 60 letras)",
+      "bad_chars": "Solo letras, sin números ni @",
+      "not_a_name": "Escribe tu apellido real",
+      "looks_like_username": "Eso parece tu usuario o correo; escribe tu apellido real",
+      "repeated": "Revisa tu apellido: tiene la misma letra repetida"
+    },
+    "generic": "Escribe tu nombre y apellidos reales, solo letras"
+  },
+  "gate": {
+    "title": "Completa tus datos",
+    "titleName": "Completa tu nombre",
+    "bodyName": "Necesitamos tu nombre y apellidos reales para tus pedidos, envíos y ventas.",
+    "bodyBoth": "Necesitamos tu nombre, apellidos y celular para tus pedidos, envíos y ventas.",
+    "suggestion": "Lo tomamos de tu cuenta. Confírmalo o corrígelo.",
+    "failed": "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo"
+  },
+  "m6": {
+    "firstName": "Nombre",
+    "lastName": "Apellidos",
+    "pending": "Pendiente: el cliente lo completará al entrar",
+    "edit": "Editar nombre y apellidos",
+    "save": "Guardar",
+    "saveError": "No se pudo guardar. Revisa los campos e inténtalo de nuevo.",
+    "cancel": "Cancelar",
+    "editShort": "Editar",
+    "pendingShort": "Sin nombre registrado"
+  }
+}

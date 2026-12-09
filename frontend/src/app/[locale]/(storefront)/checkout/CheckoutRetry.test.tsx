@@ -325,7 +325,8 @@ describe('checkout de invitado · el token es la llave del reintento (§4-R.3)',
     await screen.findByLabelText('Correo electrónico'); // CHK-MOVIL.2.1: el formulario está desde el primer pintado
     await usr.type(screen.getByLabelText('Correo electrónico'), 'juan@dominio.com');
     await usr.click(screen.getByRole('checkbox', { name: /Confirmo que/ }));
-    await usr.type(screen.getByLabelText('Nombre de quien recibe'), 'Juan Pérez');
+    await usr.type(screen.getByLabelText('Nombre'), 'Juan');
+    await usr.type(screen.getByLabelText('Apellidos'), 'Pérez');
     await usr.type(screen.getByLabelText('Calle y número'), 'Av. Reforma 123');
     // v1.81 (§M4-SHIP.19.5): CP → colonia de la lista; municipio y estado salen del CP.
     await usr.type(screen.getByLabelText('Código postal'), '06600');

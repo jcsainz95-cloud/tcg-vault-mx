@@ -11,6 +11,7 @@ import { Link, useRouter } from '@/i18n/navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Banner } from '@/components/ui/Banner';
+import { PersonNameFields, usePersonNameForm } from '@/components/domain/PersonNameFields';
 
 /**
  * §CELULAR-ALTA §6.2 · paso «Completa tu cuenta» tras volver de Google con un correo SIN cuenta. Pide el celular y llama
@@ -27,10 +28,18 @@ export function GoogleSignupComplete({ next }: { next?: string }) {
   const [busy, setBusy] = useState(false);
   const [blurred, setBlurred] = useState(false);
   const shown = useRef(false);
+  // §NOMBRE-APELLIDO NA-8: casillas precargadas con lo que dio Google (si pasó §2) para confirmar o corregir; nunca del correo.
+  const nameForm = usePersonNameForm(undefined, { email: stash?.email });
+  const { set: setNamePart } = nameForm;
 
   useEffect(() => {
-    setStash(readGoogleSignup());
-  }, []);
+    const s = readGoogleSignup();
+    setStash(s);
+    if (s?.firstName && s.lastName) {
+      setNamePart('firstName', s.firstName);
+      setNamePart('lastName', s.lastName);
+    }
+  }, [setNamePart]);
   useEffect(() => {
     if (stash && !shown.current) {
       shown.current = true;
@@ -43,14 +52,18 @@ export function GoogleSignupComplete({ next }: { next?: string }) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!stash) return;
-    if (!normalized) {
-      setError(t('error'));
-      return;
-    }
+    const nameOk = nameForm.touchAll();
+    if (!normalized) setError(t('error'));
+    if (!nameOk || !normalized) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await completeGoogleSignup({ signupToken: stash.signupToken, phone: normalized });
+      const res = await completeGoogleSignup({
+        signupToken: stash.signupToken,
+        phone: normalized,
+        firstName: nameForm.value!.firstName,
+        lastName: nameForm.value!.lastName,
+      });
       clearGoogleSignup();
       trackSignupPhone('done', 'google');
       router.replace(safeNextOf(next) ?? homeForRole(res.user.role));
@@ -58,6 +71,8 @@ export function GoogleSignupComplete({ next }: { next?: string }) {
       if (err instanceof ApiClientError && err.code === 'SIGNUP_EXPIRED') {
         clearGoogleSignup();
         setExpired(true);
+      } else if (nameForm.applyServerError(err)) {
+        // motivo del servidor bajo su casilla
       } else if (err instanceof ApiClientError && err.status === 422) {
         setError(t('error'));
       } else {
@@ -95,6 +110,7 @@ export function GoogleSignupComplete({ next }: { next?: string }) {
           </p>
         )}
       </div>
+      <PersonNameFields form={nameForm} idPrefix="google-name" className="grid gap-6 sm:grid-cols-2 sm:gap-5" />
       <div aria-live="polite">
         <Input
           label={t('label')}
@@ -103,7 +119,6 @@ export function GoogleSignupComplete({ next }: { next?: string }) {
           inputMode="tel"
           autoComplete="tel-national"
           prefix="+52"
-          autoFocus
           aria-describedby="google-signup-help"
           value={phone}
           onChange={(e) => {
@@ -114,7 +129,7 @@ export function GoogleSignupComplete({ next }: { next?: string }) {
           error={error ?? (shouldShowPhoneError(phone, blurred) ? t('error') : undefined)}
         />
       </div>
-      <Button type="submit" size="lg" disabled={!normalized} loading={busy}>
+      <Button type="submit" size="lg" disabled={!normalized || !nameForm.ok} loading={busy}>
         {t('button')}
       </Button>
       <Link
