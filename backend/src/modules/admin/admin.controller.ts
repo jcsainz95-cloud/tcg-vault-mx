@@ -100,7 +100,9 @@ class CreateAdminUserDto {
   // aquí; la regla (con `details.field`/`details.rule`) vive en `AdminService.createUser`.
   @IsOptional() @IsString() email?: string;
   @IsOptional() @IsString() username?: string;
-  @IsString() name!: string;
+  @IsOptional() @IsString() name?: string;
+  @IsOptional() firstName?: unknown;
+  @IsOptional() lastName?: unknown;
   @IsString() role!: string;
   @IsOptional() @IsString() password?: string;
   @IsOptional() phone?: unknown;

@@ -443,6 +443,19 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
       expect((await accountSetup({ token: p.clear, firstName: 'Ana', lastName: 'Pérez', password: PASSWORD })).status).toBe(200);
     });
 
+    it('M-7/M-8: un solo campo del par ⇒ pair_required; `name` suelto ⇒ use_first_last (sin quemar el token)', async () => {
+      const p = await pending('b8m');
+      const one = await accountSetup({ token: p.clear, lastName: 'Pérez', password: PASSWORD });
+      expect([one.status, one.body.error.details]).toEqual([400, { field: 'firstName', reason: 'pair_required' }]);
+      const loose = await accountSetup({ token: p.clear, name: 'Ana Pérez', password: PASSWORD });
+      expect([loose.status, loose.body.error.details]).toEqual([400, { field: 'name', reason: 'use_first_last' }]);
+      const sp = await h.api('POST', '/auth/set-password', { token: p.access, json: { newPassword: PASSWORD, firstName: 'Ana' } });
+      expect([sp.status, sp.body.error.details]).toEqual([400, { field: 'lastName', reason: 'pair_required' }]);
+      const sp2 = await h.api('POST', '/auth/set-password', { token: p.access, json: { newPassword: PASSWORD, name: 'Ana Pérez' } });
+      expect([sp2.status, sp2.body.error.details]).toEqual([400, { field: 'name', reason: 'use_first_last' }]);
+      expect((await h.prisma.authToken.findUniqueOrThrow({ where: { tokenHash: sha256(p.clear) } })).usedAt).toBeNull();
+    });
+
     it('cuenta bloqueada ⇒ 403 USER_BLOCKED', async () => {
       const p = await pending('b8b');
       await h.prisma.user.update({ where: { id: p.id }, data: { status: 'blocked' } });

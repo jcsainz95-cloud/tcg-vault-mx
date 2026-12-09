@@ -20,7 +20,7 @@ import {
 } from './dto/auth.dto';
 import { isAccountSetupPending, setupPendingWhere } from './account-setup';
 import { SignupConflictTelemetry } from './signup-telemetry';
-import { assertPersonName, assertFirstLastName, checkFirstLastName, nameFields, assertLegacyNameUsable } from '../users/person-name';
+import { assertFirstLastName, checkFirstLastName, nameFields, assertPairTogether, rejectLooseName } from '../users/person-name';
 import { clearDefaultAddressAfterInboxProof } from '../users/users.service';
 import { withAccountGate } from './account-gate';
 import { GoogleTokenVerifier } from './google-token-verifier';
@@ -109,6 +109,7 @@ export class AuthService {
       email: u.email,
       username: u.username,
       name: u.name,
+      nameSource: u.nameSource,
       role: u.role,
       locale: u.locale,
       emailVerified: u.emailVerified,
@@ -358,8 +359,9 @@ export class AuthService {
   async accountSetup(dto: AccountSetupDto): Promise<{ ok: true; deviceToken: string }> {
     // §NOMBRE-APELLIDO: si llega el par nuevo se valida con §2 (400 ANTES de tocar el token; `account` se conoce solo dentro, ahí
     // se vuelve a validar contra el correo). `name` suelto es LEGADO y solo vale para cuentas sin nombre/apellidos.
-    const pair = dto.firstName !== undefined || dto.lastName !== undefined ? assertFirstLastName(dto.firstName, dto.lastName) : null;
-    const legacyName = pair || dto.name === undefined ? null : assertPersonName(dto.name, 'name');
+    if (dto.name !== undefined) rejectLooseName();
+    assertPairTogether(dto.firstName, dto.lastName);
+    const pair = dto.firstName !== undefined ? assertFirstLastName(dto.firstName, dto.lastName) : null;
     const invalid = () =>
       BusinessException.validation('ACCOUNT_SETUP_TOKEN_INVALID', 'Account setup token is invalid, expired or already used', {});
     const ownerId = await this.tokens.ownerOf(dto.token);
@@ -372,16 +374,13 @@ export class AuthService {
       if (userId !== u.id) throw invalid();
       if (u.status !== UserStatus.active) throw BusinessException.forbidden('USER_BLOCKED', 'User is blocked');
       const nm = pair ? assertFirstLastName(pair.firstName, pair.lastName, { account: u }) : null;
-      if (legacyName !== null) assertLegacyNameUsable(legacyName, u);
       await tx.user.update({
         where: { id: u.id },
         data: {
           passwordHash,
           ...(nm
             ? { name: nm.name, firstName: nm.firstName, lastName: nm.lastName, nameSource: NameSource.user }
-            : legacyName !== null && !u.firstName && !u.lastName
-              ? { name: legacyName, nameSource: NameSource.user }
-              : {}),
+            : {}),
           emailVerified: true,
           tokenVersion: { increment: 1 },
           mustChangePassword: false,
@@ -410,13 +409,13 @@ export class AuthService {
    * `change-password`. Fuera del contador C7.
    */
   async setPassword(userId: string, dto: SetPasswordDto, requestIp?: string | null): Promise<{ ok: true } & TokenPair> {
-    const pair = dto.firstName !== undefined || dto.lastName !== undefined ? assertFirstLastName(dto.firstName, dto.lastName) : null;
-    const legacyName = pair || dto.name === undefined ? undefined : assertPersonName(dto.name, 'name');
+    if (dto.name !== undefined) rejectLooseName();
+    assertPairTogether(dto.firstName, dto.lastName);
+    const pair = dto.firstName !== undefined ? assertFirstLastName(dto.firstName, dto.lastName) : null;
     const passwordHash = await argon2.hash(dto.newPassword);
     const updated = await withAccountGate(this.prisma, userId, async (tx) => {
       const cur = await tx.user.findUnique({ where: { id: userId }, select: { email: true, username: true, firstName: true, lastName: true } });
       const nm = pair ? assertFirstLastName(pair.firstName, pair.lastName, { account: cur ?? undefined }) : null;
-      if (legacyName !== undefined) assertLegacyNameUsable(legacyName, cur ?? {});
       const res = await tx.user.updateMany({
         where: setupPendingWhere(userId),
         data: {
@@ -424,9 +423,7 @@ export class AuthService {
           tokenVersion: { increment: 1 },
           ...(nm
             ? { name: nm.name, firstName: nm.firstName, lastName: nm.lastName, nameSource: NameSource.user }
-            : legacyName !== undefined && !cur?.firstName && !cur?.lastName
-              ? { name: legacyName, nameSource: NameSource.user }
-              : {}),
+            : {}),
         },
       });
       if (res.count === 0) {

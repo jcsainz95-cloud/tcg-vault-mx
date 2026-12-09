@@ -76,12 +76,12 @@ NO MEDIDO: Railway (versión, rol, borde/IP real para `X-Forwarded-For`), `PRIVA
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-09 · §NOMBRE-APELLIDO tras rechazo de QA (I-1, M-4, NA-S1..S3) · pendiente re-gate qa + seguridad-lead
-- I-1/NA-S2: regla 3 cuenta letras `\p{L}` (`users/person-name.ts` checkPart): «李明»/«王芳» válidos, «李李» ⇒ repeated; la reducción a a–z queda solo para la lista de rechazos y la regla 5. Mínimo 2 caracteres sigue vigente (contrato).
-- NA-S1: `normalizeNamePart` aplica NFC (NFD «José» ⇒ se guarda NFC).
-- M-4: PATCH de dirección con solo `recipientFirstName` o solo `recipientLastName` ⇒ 400 `pair_required` con `details.field` = el campo que falta (igual que `PATCH /users/me`).
-- NA-S3: `name` suelto en `account-setup`/`set-password` pasa por `assertLegacyNameUsable`: cuenta con par ⇒ 400 `use_first_last`; sin par ⇒ 1.ª palabra + resto deben pasar §2 (una palabra ⇒ `use_first_last`). Dentro de la transacción (no quema el enlace). Specs CTA que mandaban `name` migrados al par.
-- Pruebas: unit 660 suites / 11459 tests verdes (rojo de I-1 y NA-S1 medido 2/2 al revertir el código); lint limpio; e2e (nombre-apellido, cta-*, auth*, users*, checkout*, guest*, shipments*, account*, sdx*, staff*, supply*) 44 suites / 788 tests verdes. M-4 e2e: rojo no medido por reversión (la ruta vieja daba `too_short` por lectura de código).
+## Backend (backend) — 2026-12-09 · §NOMBRE-APELLIDO 2.º rechazo de QA (M-6, M-7, M-8, alta M6) · pendiente re-gate qa + seguridad-lead
+- M-6: el `user` de login/register/google (`auth.service.ts publicUser`) gana `nameSource` (como `/users/me`); `firstName/lastName` ya iban vía `nameFields`.
+- M-7: `account-setup`/`set-password` con un solo campo del par ⇒ 400 `pair_required` (`details.field` = el que falta), antes de tocar el token.
+- M-8: `name` suelto en esas dos rutas ⇒ 400 `use_first_last` siempre (se retira la rama legado; `assertLegacyNameUsable` queda exportada solo por su spec).
+- Alta M6 (`POST /admin/users`): CLIENTE exige `{firstName,lastName}` (§2 contra su correo; guarda name derivado, firstName, lastName, `nameSource='user'`); `name` suelto ⇒ 400 `use_first_last` (se evalúa tras las validaciones 422 de rol/correo/usuario/celular); un campo ⇒ `pair_required`; par + `name` ⇒ `use_first_last`. EQUIPO (sin correo): sigue con `name` (y acepta el par). FRONT: el formulario de alta de cliente debe mandar el par, no `name`; el alta de equipo puede seguir con `name`.
+- Pruebas: unit 660 suites / 11461 tests verdes; lint y tsc limpios; e2e nombre-apellido, auth*, cta*, admin*, account-profile, ficha*, staff*, stf*, phone*, users*, reset* = 20 suites / 347 tests verdes. Rojo medido 3/3 al revertir (login nameSource, M-7/M-8, alta M6). Specs que mandaban `name` de cliente migrados (admin.user-create, cta-gate, staff-without-email, phone-required).
 - NO MEDIDO: producción, `prettier --check`, e2e completa de una corrida.
 
 ## Frontend (frontend) — 2026-12-09 · §NOMBRE-APELLIDO tras rechazo de QA (B-1, I-2, M-1..M-3) · pendiente re-gate qa + seguridad-lead

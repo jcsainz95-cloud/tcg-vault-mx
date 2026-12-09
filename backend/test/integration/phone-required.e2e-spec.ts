@@ -210,7 +210,7 @@ describe('E2E — §CELULAR obligatorio', () => {
     });
     it('cliente con celular válido ⇒ 201 y se guarda normalizado', async () => {
       const e = `m6ok-${run}@e2e.local`;
-      const res = await h.api('POST', '/admin/users', { token: admin, json: { email: e, name: 'M6', role: 'customer', password: 'Celular123!', phone: '+52 55 2222 3333' } });
+      const res = await h.api('POST', '/admin/users', { token: admin, json: { email: e, firstName: 'Mario', lastName: 'Gómez', role: 'customer', password: 'Celular123!', phone: '+52 55 2222 3333' } });
       expect(res.status).toBe(201);
       expect((await h.prisma.user.findFirst({ where: { email: e } }))!.phone).toBe('5522223333');
     });

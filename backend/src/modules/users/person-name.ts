@@ -226,3 +226,18 @@ export function assertLegacyNameUsable(
     throw BusinessException.badRequest('VALIDATION_ERROR', REASON_MESSAGE[r.reason], { field: 'name', reason: r.reason });
   }
 }
+
+/** M-7: un solo campo del par ⇒ 400 `pair_required` (details.field = el que falta). */
+export function assertPairTogether(firstRaw: unknown, lastRaw: unknown): void {
+  if ((firstRaw === undefined) !== (lastRaw === undefined)) {
+    throw BusinessException.badRequest('VALIDATION_ERROR', 'firstName and lastName must be sent together', {
+      field: firstRaw === undefined ? 'firstName' : 'lastName',
+      reason: 'pair_required',
+    });
+  }
+}
+
+/** M-8: `name` suelto ⇒ 400 `use_first_last`. */
+export function rejectLooseName(): never {
+  throw BusinessException.badRequest('VALIDATION_ERROR', 'Use firstName and lastName', { field: 'name', reason: 'use_first_last' });
+}

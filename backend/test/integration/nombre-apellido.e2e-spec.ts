@@ -112,7 +112,7 @@ describe('E2E — §NOMBRE-APELLIDO', () => {
 
     it('login y /users/me ⇒ nameRequired=true, nameSuggestion=null (parece username), name intacto', async () => {
       const login = await h.api('POST', '/auth/login', { json: { email: u.email, password: PASSWORD } });
-      expect(login.body.user).toMatchObject({ name: 'jcsainz', firstName: null, lastName: null, nameRequired: true, nameSuggestion: null });
+      expect(login.body.user).toMatchObject({ name: 'jcsainz', nameSource: 'user', firstName: null, lastName: null, nameRequired: true, nameSuggestion: null });
       const me = await h.api('GET', '/users/me', { token: u.token });
       expect(me.body).toMatchObject({ name: 'jcsainz', nameRequired: true, nameSuggestion: null });
     });
@@ -267,6 +267,22 @@ describe('E2E — §NOMBRE-APELLIDO', () => {
       const row = await h.prisma.user.findUniqueOrThrow({ where: { id: u.id } });
       expect(row.firstName).toBe('José'.normalize('NFC'));
       expect(row.name).toBe('José Pérez'.normalize('NFC'));
+    });
+  });
+
+  describe('M6 alta de cliente por admin', () => {
+    it('par ⇒ 201 con firstName/lastName/nameSource=user; name suelto ⇒ use_first_last; un campo ⇒ pair_required', async () => {
+      const email = mail('m6');
+      const base = { email, role: 'customer', phone: '5512345678', password: PASSWORD };
+      const loose = await h.api('POST', '/admin/users', { token: admin, json: { ...base, name: 'Ana López' } });
+      expect([loose.status, loose.body.error.details]).toEqual([400, { field: 'name', reason: 'use_first_last' }]);
+      const one = await h.api('POST', '/admin/users', { token: admin, json: { ...base, firstName: 'Ana' } });
+      expect([one.status, one.body.error.details]).toEqual([400, { field: 'lastName', reason: 'pair_required' }]);
+      const ok = await h.api('POST', '/admin/users', { token: admin, json: { ...base, firstName: 'Ana', lastName: 'López' } });
+      expect([ok.status, ok.text]).toEqual([201, ok.text]);
+      const row = await h.prisma.user.findUniqueOrThrow({ where: { email } });
+      created.push(row.id);
+      expect(row).toMatchObject({ name: 'Ana López', firstName: 'Ana', lastName: 'López', nameSource: 'user' });
     });
   });
 

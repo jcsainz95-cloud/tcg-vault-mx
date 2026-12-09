@@ -1,5 +1,5 @@
 import { PatrimonyPiece, PatrimonyValuationService } from '../pricing/patrimony-valuation.service';
-import { assertFirstLastName, isNameRequired } from '../users/person-name';
+import { assertFirstLastName, isNameRequired, assertPairTogether, rejectLooseName } from '../users/person-name';
 import { isOwnerAccount } from '../spend-alerts/owner';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { REFUND_REVIEW_PENDING_WHERE } from '../payments/refunds/refund-review';
@@ -751,6 +751,8 @@ export class AdminService {
     email?: unknown;
     username?: unknown;
     name?: unknown;
+    firstName?: unknown;
+    lastName?: unknown;
     role?: unknown;
     password?: unknown;
     phone?: unknown;
@@ -774,10 +776,17 @@ export class AdminService {
     // --- Validación semántica → 422 VALIDATION_ERROR con `details.field` (contrato §M6 / §M6-U.6) ---
     // ⭐ v1.80.9 (§M6-U.6) — ORDEN NORMATIVO: 1) nombre y rol; 2) cliente ⇒ sin usuario, con correo válido;
     // 3) equipo ⇒ SIN correo, con usuario canónico; 4) contraseña; 5) escritura; 6) unicidad por el índice.
-    if (typeof dto.name !== 'string' || dto.name.trim().length === 0) {
-      throw BusinessException.validation('VALIDATION_ERROR', 'Name is required', { field: 'name' });
+    // §NOMBRE-APELLIDO (M6): el cliente se da de alta con el par `{firstName,lastName}`; un `name` suelto ⇒ 400 `use_first_last`.
+    // El equipo (sin correo; no pasa por la compuerta de nombre) conserva `name` y también acepta el par.
+    const hasPair = dto.firstName !== undefined || dto.lastName !== undefined;
+    if (hasPair && dto.name !== undefined) rejectLooseName();
+    let name = '';
+    if (!hasPair) {
+      if (typeof dto.name !== 'string' || dto.name.trim().length === 0) {
+        throw BusinessException.validation('VALIDATION_ERROR', 'Name is required', { field: 'name' });
+      }
+      name = dto.name.trim();
     }
-    const name = dto.name.trim();
 
     const roles: Role[] = [Role.customer, Role.vault_operator, Role.super_admin];
     if (typeof dto.role !== 'string' || !roles.includes(dto.role as Role)) {
@@ -785,6 +794,7 @@ export class AdminService {
     }
     const role = dto.role as Role;
     const isStaff = role !== Role.customer;
+    assertPairTogether(dto.firstName, dto.lastName);
 
     let email: string | null;
     let username: string | null;
@@ -833,6 +843,9 @@ export class AdminService {
     // §CELULAR (dueño: «obligatorio para TODOS»): cliente Y equipo exigen celular MX válido en el alta M6 (`422 PHONE_INVALID` si
     // falta o no es válido). Antes el staff podía omitirlo; se cierra aquí. Se guarda normalizado.
     const phone = assertValidPhone(dto.phone);
+    if (!isStaff && !hasPair) rejectLooseName();
+    const nm = hasPair ? assertFirstLastName(dto.firstName, dto.lastName, { account: { email, username } }) : null;
+    if (nm) name = nm.name;
 
     // 4. password: si se provee, política de /auth/register (MinLength 8). Si se omite, se autogenera una temporal
     // de ALTA ENTROPÍA (randomBytes(18).base64url) y se devuelve UNA sola vez en `tempPassword`.
@@ -866,6 +879,7 @@ export class AdminService {
           username,
           passwordHash,
           name,
+          ...(nm ? { firstName: nm.firstName, lastName: nm.lastName, nameSource: NameSource.user } : {}),
           role,
           phone,
           locale: locale as never,
