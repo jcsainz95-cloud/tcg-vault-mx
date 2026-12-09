@@ -149,11 +149,14 @@ Un correo por contacto y evento al cruzar `announceAt`, con baja de un clic; bas
 ### 3.2 Panel — contactos (`super_admin`) — entrega 1
 - GET `/admin/card-show/contacts?type=attendee|merchant|sponsor&eventId&inAll&notices=yes|no&followUp&q&page` →
   `{total, items:[{id, name, brand, types[], email, phone, notAsked[], events[{id, shortName}], notices:
-  'yes'|'unsubscribed'|'no_email', followUp?}]}`. `q` busca en `nameNorm`, marca y correo, sin acentos ni
+  'yes'|'unsubscribed'|'no_email', followUp?, firstRegisteredAt: string|null}]}`. `firstRegisteredAt` (ISO UTC,
+  aditivo, derivado al leer) = la fecha más antigua entre los registros del contacto (`createdAt` de leads y
+  preinscripciones, compras cuando existan) y, si no hay otro, el `createdAt` de su alta manual; `null` solo si
+  nada la tiene. La lista muestra la columna «Registro» (fecha CDMX). `q` busca en `nameNorm`, marca y correo, sin acentos ni
   mayúsculas. Contacto con baja ⇒ correo enmascarado en la lista.
 - GET `…/contacts/:id` → ficha: datos, `notAsked[]`, y por evento: compras (número, fecha, canal, forma de pago,
   total, asistentes con entrada, torneos y llegada), registros viejos (tipo, interés, rifa, preinscripción;
-  llegada «sin dato»), mesas, patrocinios, `followUp`, notas `[{text, followUpOn, author, createdAt}]`.
+  llegada «sin dato»; cada uno con su fecha `createdAt`, visible en la ficha), mesas, patrocinios, `followUp`, notas `[{text, followUpOn, author, createdAt}]`.
 - POST `/admin/card-show/contacts` `{firstName, lastName?, brand?, email?, phone?, isMerchant?, isSponsor?}` (alta
   manual de vendedor o patrocinador; correo ya existente ⇒ `200` con el contacto existente actualizado) · PATCH
   `…/contacts/:id` (mismos campos).
@@ -162,7 +165,8 @@ Un correo por contacto y evento al cruzar `announceAt`, con baja de un clic; bas
 - GET `…/contacts/export.csv?<mismos filtros>&purpose=notices|vendor_followup|event_logistics|other&purposeNote` ·
   `purpose` obligatorio (`other` exige nota) · auditoría `card_show.contacts_export {purpose, filtros, filas}` sin
   datos personales · `purpose=notices` excluye solo bajas, supresiones y sin correo · neutraliza fórmulas
-  (`csv.util.ts`) · 10 descargas/h.
+  (`csv.util.ts`) · 10 descargas/h · columna `fecha_registro` = `firstRegisteredAt` en fecha CDMX `YYYY-MM-DD`
+  (vacía si `null`).
 ### 3.3 Panel — página, ventas y cancelación
 - **Entrega 2:** GET|PUT `…/events/:id/page` (borrador, guardado automático) · POST `…/page/publish` · GET
   `…/page/preview?as=before|on_sale|live|after` (misma forma que la pública, desde el borrador) · POST
