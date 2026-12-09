@@ -276,5 +276,7 @@ Pendiente ya conocido: el número real de WhatsApp (se captura en el panel; mien
 | ídem | `followUp` | **R** | Literal `none\|contacted\|closed\|due` (`FOLLOW_UP_FILTER_VALUES`, §2.2); requiere `eventId`. Vacío ⇒ sin filtro. |
 | `…/contacts/export.csv` | `purpose` | **SELECTOR** | `notices\|vendor_followup\|event_logistics\|other` (`EXPORT_PURPOSES`); obligatorio, sin «todos» (§0-Q 6-bis). |
 
+Entrega 2: `t` (unsubscribe, token opaco, no-enum) y `as` (preview, selector `before|on_sale|live|after`, fuera ⇒ 400): ver `API_CONTRACT_CARDSHOW_E2_FORMAS.md` §6-bis.
+
 Sin eco del valor. `eventId`, `inAll`, `q`, `page`, `purposeNote` ⇒ no-enum. `inAll` = contacto en todos los eventos
 anunciados y no cancelados. Con estas 7 filas backend pasa sus 7 ejes de `PENDIENTE-ARQUITECTO` a `transcrita` (26 ⇒ 19).
