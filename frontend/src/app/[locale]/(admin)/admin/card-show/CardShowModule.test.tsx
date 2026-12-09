@@ -15,7 +15,7 @@ const m = vi.hoisted(() => ({
   listCsEvents: vi.fn(), getCsEvent: vi.fn(), createCsEvent: vi.fn(), patchCsEvent: vi.fn(), duplicateCsEvent: vi.fn(), putCsDays: vi.fn(),
   getCsSummary: vi.fn(), createCsTournament: vi.fn(), patchCsTournament: vi.fn(), deleteCsTournament: vi.fn(), putCsTables: vi.fn(), patchCsTable: vi.fn(),
   createCsSponsorship: vi.fn(), patchCsSponsorship: vi.fn(), deleteCsSponsorship: vi.fn(), createCsExpense: vi.fn(), patchCsExpense: vi.fn(), deleteCsExpense: vi.fn(),
-  getCsSettings: vi.fn(), putCsSettings: vi.fn(), listCsContacts: vi.fn(), getCsContact: vi.fn(), createCsContact: vi.fn(), addCsNote: vi.fn(),
+  getCsSettings: vi.fn(), putCsSettings: vi.fn(), getCsJakomiCollab: vi.fn(), putCsJakomiCollab: vi.fn(), listCsContacts: vi.fn(), getCsContact: vi.fn(), createCsContact: vi.fn(), addCsNote: vi.fn(),
   unsubscribeCsContact: vi.fn(), exportCsContactsCsv: vi.fn(),
 }));
 vi.mock('@/lib/api/card-show-events', async (orig) => ({ ...(await orig<typeof import('@/lib/api/card-show-events')>()), ...m }));
@@ -79,6 +79,8 @@ beforeEach(() => {
   m.patchCsTable.mockResolvedValue({});
   m.createCsExpense.mockResolvedValue({});
   m.getCsSettings.mockResolvedValue({ whatsapp: null });
+  m.getCsJakomiCollab.mockResolvedValue(true);
+  m.putCsJakomiCollab.mockImplementation(async (v: boolean) => v);
   m.putCsSettings.mockImplementation(async (b: { whatsapp: string | null }) => b);
   m.listCsContacts.mockImplementation(async (f: { type?: string; q?: string }) => {
     const all = [C_ANA, C_ROD, C_SLABS];
@@ -372,7 +374,7 @@ describe('contactos (CSE-1.19)', () => {
     await waitFor(() => expect(sw).toBeEnabled());
     expect(sw).toHaveAttribute('aria-checked', 'true');
     await u.click(sw);
-    await waitFor(() => expect(m.putCsSettings).toHaveBeenCalledWith({ cardShowJakomiCollab: false }));
+    await waitFor(() => expect(m.putCsJakomiCollab).toHaveBeenCalledWith(false));
   });
 
   it('los filtros se combinan en la petición y «Quitar filtros» limpia', async () => {

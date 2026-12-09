@@ -97,7 +97,7 @@ NO MEDIDO: Railway (versión, rol, borde/IP real para `X-Forwarded-For`), `PRIVA
 - Marca: `brand.jakomi` (default true si falta) gobierna topbar (lockup una sola vez), logo `jakomi-logo.webp` en «En colaboración con» (solo on_sale/live), footer y metadatos OG (`generateMetadata` en `card-show/layout.tsx`). Logos de patrocinio solo con `logoUrl`.
 - Mapa: iframe `google.com/maps?q=<dirección, lugar>&output=embed` + «Abrir en Google Maps» antes del iframe + `MapFocusRing`; sin dirección no se pinta; en la vista previa del panel solo el enlace.
 - CSP: `frame-src https://www.google.com` YA existe en `frontend/src/security/csp.ts:132`, pero es global (no por ruta). Acotarlo a `/card-show` exigiría pasar la ruta a `buildCsp` (no hecho; decide arquitecto/seguridad).
-- Panel: Contactos con filtro `kind=attendee|vendor|sponsor|none` y columna «Se registró como» (Sin tipo); Eventos→ajustes: interruptor `cardShowJakomiCollab` vía `PUT /admin/card-show/settings`.
+- Panel: Contactos con filtro `kind=attendee|vendor|sponsor|none` y columna «Se registró como» (Sin tipo); Eventos→ajustes: interruptor `cardShowJakomiCollab` vía `PUT /admin/settings` (CSR-26).
 - Privacidad `0.8-provisional-2026-12-09` (`privacidad.es.ts`: §2 y §3 j)); tests legales actualizados. Los componentes viejos no se borraron (el anexo no lo pide).
 - Medido: tsc 0 errores; vitest card-show+admin card-show+api+legal 256+ pasan (ver commit); lint 0 errores (1 aviso jsx-a11y igual al de TorneoForm). Capturas: `docs/mockups/cs-recupera-real-{before,on_sale}-{390,1280}.png` (mapa en blanco: sin red en el sandbox).
 - NO MEDIDO: censo e2e (no hay spec de «Avísame»), vitest completo, build, contraste de los nuevos controles con herramienta.

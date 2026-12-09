@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
 import { QueryState } from '@/components/ui/QueryState';
-import { createCsEvent, duplicateCsEvent, getCsSettings, listCsEvents, putCsSettings, type CsEventListItem } from '@/lib/api/card-show-events';
+import { createCsEvent, duplicateCsEvent, getCsJakomiCollab, getCsSettings, listCsEvents, putCsJakomiCollab, putCsSettings, type CsEventListItem } from '@/lib/api/card-show-events';
 import { asApiError } from '@/lib/api-client';
 import { formatMoneyCents } from '@/lib/format';
 import type { AppLocale } from '@/i18n/routing';
@@ -129,12 +129,12 @@ export function WhatsAppSetting() {
 export function JakomiSetting() {
   const t = useTranslations('admin.csx.jk');
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['cs-settings'], queryFn: getCsSettings, retry: false });
+  const q = useQuery({ queryKey: ['cs-jakomi'], queryFn: getCsJakomiCollab, retry: false });
   const [saved, setSaved] = useState(false);
-  const on = q.data?.cardShowJakomiCollab !== false;
+  const on = q.data !== false;
   const save = useMutation({
-    mutationFn: (v: boolean) => putCsSettings({ cardShowJakomiCollab: v }),
-    onSuccess: (r, v) => { setSaved(true); qc.setQueryData(['cs-settings'], { ...(q.data ?? { whatsapp: null }), ...r, cardShowJakomiCollab: r.cardShowJakomiCollab ?? v }); },
+    mutationFn: (v: boolean) => putCsJakomiCollab(v),
+    onSuccess: (r) => { setSaved(true); qc.setQueryData(['cs-jakomi'], r); },
   });
   return (
     <section className="flex flex-col gap-2 border-t border-border pt-6" aria-labelledby="cs-jk">

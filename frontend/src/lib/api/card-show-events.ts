@@ -282,10 +282,14 @@ export const createCsExpense = (id: string, body: CsExpenseInput) => apiRequest<
 export const patchCsExpense = (id: string, xid: string, body: CsExpenseInput) => apiRequest<CsExpense>(`${BASE}/events/${id}/expenses/${xid}`, { method: 'PATCH', body });
 export const deleteCsExpense = (id: string, xid: string) => apiRequest<void>(`${BASE}/events/${id}/expenses/${xid}`, { method: 'DELETE' });
 
-/** `cardShowJakomiCollab` (CSR-15, default `true`): interruptor de la marca «TCG HUNT × Jakomi» en la página pública. Ausente ⇒ `true`. */
-export interface CsSettings { whatsapp: string | null; cardShowJakomiCollab?: boolean }
+export interface CsSettings { whatsapp: string | null }
 export const getCsSettings = () => apiRequest<CsSettings>(`${BASE}/settings`);
 export const putCsSettings = (body: Partial<CsSettings>) => apiRequest<CsSettings>(`${BASE}/settings`, { method: 'PUT', body });
+/** CSR-26: el interruptor de Jakomi es el dial `cardShowJakomiCollab` de `/admin/settings` (default `true`; ausente ⇒ `true`). */
+export const getCsJakomiCollab = async (): Promise<boolean> =>
+  (await apiRequest<{ cardShowJakomiCollab?: boolean }>('/admin/settings')).cardShowJakomiCollab !== false;
+export const putCsJakomiCollab = async (v: boolean): Promise<boolean> =>
+  (await apiRequest<{ cardShowJakomiCollab?: boolean }>('/admin/settings', { method: 'PUT', body: { cardShowJakomiCollab: v } })).cardShowJakomiCollab ?? v;
 
 function contactQuery(f: CsContactFilters) {
   return {
