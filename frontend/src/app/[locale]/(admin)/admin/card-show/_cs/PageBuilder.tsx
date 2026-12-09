@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { QueryState } from '@/components/ui/QueryState';
-import { PublicPage } from '@/app/card-show/_page/PublicPage';
+import { PublicPage, type RenderImage } from '@/app/card-show/_page/PublicPage';
 import { type CsPageStage, CsPubSection, CsPubSectionTexts } from '@/lib/api/card-show-page';
 import {
   IMAGE_TYPES,
@@ -188,7 +188,7 @@ function Preview({ eventId, as }: { eventId: string; as: CsPageStage }) {
   return (
     <div role="region" aria-label={t('previewRegion', { stage: t(`as.${as}`) })} className="mt-3 max-h-[720px] overflow-auto border border-border-strong">
       <QueryState isLoading={q.isLoading} isError={q.isError} error={q.error} onRetry={() => q.refetch()} loading={<p className="p-4 text-sm text-muted" aria-busy="true">{t('previewLoading')}</p>}>
-        {q.data && <PublicPage page={q.data} embedded />}
+        {q.data && <PublicPage page={q.data} embedded renderImage={renderAdminImage} />}
       </QueryState>
     </div>
   );
@@ -262,8 +262,8 @@ function useImageUpload(eventId: string, send: (f: File) => Promise<unknown>) {
   return { msg, busy, upload };
 }
 
-function Thumb({ url, alt, empty }: { url: string | null | undefined; alt: string; empty: string }) {
-  // Con sesión del panel (`/admin/card-show/images/:key`) y como blob: un `<img src>` no manda el Bearer.
+/** Imagen del evento con la sesión del panel (`/admin/card-show/images/:key`) como blob; revoca el objectURL al desmontar. */
+function useAdminBlob(url: string | null | undefined): { src: string | null; failed: boolean } {
   const [src, setSrc] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -284,6 +284,20 @@ function Thumb({ url, alt, empty }: { url: string | null | undefined; alt: strin
       setSrc(null);
     };
   }, [url]);
+  return { src, failed };
+}
+
+function AdminImg({ url, alt, className, decorative }: { url: string; alt: string; className: string; decorative?: boolean }) {
+  const { src } = useAdminBlob(url);
+  // eslint-disable-next-line @next/next/no-img-element
+  return src ? <img src={src} alt={alt} className={className} {...(decorative ? { 'aria-hidden': true } : {})} /> : null;
+}
+
+/** La vista previa «ver como» pinta portada y logos por la ruta del panel (anexo FORMAS, regla 6), no por la pública. */
+const renderAdminImage: RenderImage = ({ src, ...p }) => <AdminImg url={src} {...p} />;
+
+function Thumb({ url, alt, empty }: { url: string | null | undefined; alt: string; empty: string }) {
+  const { src, failed } = useAdminBlob(url);
   return url && src && !failed ? (
     // eslint-disable-next-line @next/next/no-img-element
     <img src={src} alt={alt} className="h-16 w-24 border border-border object-contain" />

@@ -67,6 +67,13 @@ function Ticket({ facts, access }: { facts: readonly (readonly [string, string])
   );
 }
 
+/** Cómo se pinta una imagen del evento. El panel inyecta la suya (ruta con sesión → blob); la página pública usa `<img>`. */
+export type RenderImage = (a: { src: string; alt: string; className: string; decorative?: boolean }) => ReactNode;
+const plainImage: RenderImage = ({ src, alt, className, decorative }) => (
+  // eslint-disable-next-line @next/next/no-img-element
+  <img src={src} alt={alt} className={className} {...(decorative ? { 'aria-hidden': true } : {})} />
+);
+
 function Hero({
   eyebrow,
   title,
@@ -78,6 +85,7 @@ function Hero({
   extra,
   image,
   embedded = false,
+  renderImage = plainImage,
 }: {
   eyebrow: string;
   title: string;
@@ -89,14 +97,11 @@ function Hero({
   extra?: ReactNode;
   image?: string | null;
   embedded?: boolean;
+  renderImage?: RenderImage;
 }) {
   return (
     <section id="hero" className="relative overflow-hidden bg-ink text-on-ink">
-      {image && (
-        // Portada subida por el dueño (recodificada en el servidor). Decorativa: el título lleva el sentido.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={image} alt="" aria-hidden className="absolute inset-0 h-full w-full object-cover opacity-25" />
-      )}
+      {image && renderImage({ src: image, alt: '', className: 'absolute inset-0 h-full w-full object-cover opacity-25', decorative: true })}
       <div className="gutter relative grid gap-10 py-14 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] md:items-center md:py-20">
         <div className="min-w-0">
           <p className="eyebrow mb-4">{eyebrow}</p>
@@ -130,7 +135,7 @@ function WhatsappLink({ whatsapp, className }: { whatsapp: string | null; classN
   );
 }
 
-function Partners({ event }: { event: CsPubEvent }) {
+function Partners({ event, renderImage }: { event: CsPubEvent; renderImage: RenderImage }) {
   if (event.partners.length === 0) return null;
   return (
     <section className="gutter border-b border-border py-10" aria-label={C.partners.label}>
@@ -139,8 +144,7 @@ function Partners({ event }: { event: CsPubEvent }) {
         {event.partners.map((p) => (
           <li key={p.name} className="flex items-center gap-3">
             {p.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={p.logoUrl} alt={p.name} className="h-12 w-auto max-w-[180px] object-contain" />
+              renderImage({ src: p.logoUrl, alt: p.name, className: 'h-12 w-auto max-w-[180px] object-contain' })
             ) : (
               <span className="font-brand text-xl font-bold">{p.name}</span>
             )}
@@ -444,7 +448,7 @@ function Stats({ items }: { items: readonly (readonly [string, number | null])[]
   );
 }
 
-export function PublicPage({ page, embedded = false, now }: { page: CsPublicPage; embedded?: boolean; now?: Date }) {
+export function PublicPage({ page, embedded = false, now, renderImage = plainImage }: { page: CsPublicPage; embedded?: boolean; now?: Date; renderImage?: RenderImage }) {
   const { stage, event, recap, contact } = page;
   const wa = contact.whatsapp;
   const top = (cta: { label: string; href: string } | null) =>
@@ -465,6 +469,7 @@ export function PublicPage({ page, embedded = false, now }: { page: CsPublicPage
         <Main embedded={embedded}>
           <Hero
             embedded={embedded}
+            renderImage={renderImage}
             eyebrow={c.eyebrow}
             title={c.title}
             accent={c.accent}
@@ -489,6 +494,7 @@ export function PublicPage({ page, embedded = false, now }: { page: CsPublicPage
         <Main embedded={embedded}>
           <Hero
             embedded={embedded}
+            renderImage={renderImage}
             eyebrow={recap ? `${c.eyebrow} · ${recap.name}${recapDates ? ` · ${recapDates}` : ''}` : c.eyebrow}
             title={c.title}
             accent={c.accent}
@@ -538,6 +544,7 @@ export function PublicPage({ page, embedded = false, now }: { page: CsPublicPage
   const heroNode = (
     <Hero
       embedded={embedded}
+      renderImage={renderImage}
       eyebrow={tx.eyebrow ?? (live ? `${C.live.eyebrow} · ${todayDay ? dayLong(todayDay.date).toLowerCase() : ''}` : [ev.name, range].filter(Boolean).join(' · '))}
       title={tx.title ?? (live ? C.live.title : ev.name)}
       accent={tx.titleAccent ?? (live ? C.live.accent : null)}
@@ -577,7 +584,7 @@ export function PublicPage({ page, embedded = false, now }: { page: CsPublicPage
         nodes.push(<div key={id}>{heroNode}</div>);
         break;
       case 'partners':
-        nodes.push(<Partners key={id} event={ev} />);
+        nodes.push(<Partners key={id} event={ev} renderImage={renderImage} />);
         break;
       case 'when':
         nodes.push(<When key={id} event={ev} how={sectionOf(page.sections, 'when')?.texts.howToArrive ?? []} />);

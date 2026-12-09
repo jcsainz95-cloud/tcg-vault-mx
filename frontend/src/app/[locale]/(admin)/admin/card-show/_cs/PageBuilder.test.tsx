@@ -51,6 +51,18 @@ async function openTab() {
 }
 
 describe('Pestaña «Página pública»', () => {
+  it('la vista previa «ver como» pinta portada y logos por la ruta del panel (blob), nunca por la URL pública', async () => {
+    let n = 0;
+    Object.assign(URL, { createObjectURL: vi.fn(() => `blob:p${++n}`), revokeObjectURL: vi.fn() });
+    await openTab();
+    await screen.findByRole('region', { name: /Vista previa/ });
+    await waitFor(() => expect(m.fetchCsAdminImage).toHaveBeenCalledWith(expect.stringContaining('/card-show/images/logo-jakomi')));
+    expect(m.fetchCsAdminImage).toHaveBeenCalledWith(expect.stringContaining('/card-show/images/hero-2027-02'));
+    const region = screen.getByRole('region', { name: /Vista previa/ });
+    await waitFor(() => expect(within(region).getByAltText('Jakomi')).toHaveAttribute('src', expect.stringMatching(/^blob:p/)));
+    for (const img of Array.from(region.querySelectorAll('img'))) expect(img.getAttribute('src')).toMatch(/^blob:/);
+  });
+
   it('la portada se pide con la sesión del panel (`fetchCsAdminImage`) y se pinta como blob; se revoca al desmontar', async () => {
     const create = vi.fn(() => 'blob:cover');
     const revoke = vi.fn();
