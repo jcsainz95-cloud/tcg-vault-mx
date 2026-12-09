@@ -120,6 +120,7 @@
 - POST `/card-show/{leads,players,confirm}` · público
 - POST `/card-show/{cancel,unsubscribe,unsubscribe-oneclick}` · público
 - Entrega 2 (formas en `API_CONTRACT_CARDSHOW_E2_FORMAS.md`): GET `/card-show/{page,header}` · POST `/card-show/notify` · POST `/card-show/notices/unsubscribe?t=` · GET `/card-show/images/:key` · público
+- §CS-RECUPERA (`API_CONTRACT_CARDSHOW_RECUPERA.md`): `POST /card-show/notify` gana `kind` (`attendee` default|`vendor`|`sponsor`) + `firstName,lastName,phone,brand,vendorGame?` según tipo; `GET /card-show/{page,header}` gana `brand:{jakomi}`; Contactos filtra/exporta por tipo
 - POST `/card-show/webhooks/resend` · público
 - GET `/card-show/ir/:destino` · POST `/card-show/click` · público
 

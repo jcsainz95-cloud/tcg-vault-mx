@@ -1,0 +1,77 @@
+# §CS-RECUPERA — recuperar en `/card-show` lo que se perdió con #183 (3728efe9)
+Fuente: HECHOS 2026-12-09 (última fila). Reglas vigentes que NO cambian: sin «Estado» en formularios; sin registro gratis de
+asistentes a eventos con cobro; avisos a todos con baja de un clic; privacidad. Gates: qa + seguridad-lead (PII nueva).
+
+## 1. «Avísame del próximo» con tipo (CSR-1..9)
+- **CSR-1** El bloque se pinta en TODAS las etapas (`before`, `on_sale`, `live`, `after`), incluido `before` sin evento.
+- **CSR-2** Primero se elige el tipo (radio, sin valor por defecto): `attendee` Asistente · `vendor` Vendedor (quiero mesa) ·
+  `sponsor` Patrocinador.
+- **CSR-3** Campos por tipo (todos obligatorios salvo marcados):
+  - `attendee`: `email`. (Nombre NO se pide: mínima fricción; decisión del arquitecto, reversible.)
+  - `vendor`: `firstName`, `lastName`, `phone` (celular MX 10 dígitos), `email`, `brand` (nombre del negocio),
+    `vendorGame?` (`pokemon|riftbound|lorcana|shardbugs|magic|other`, opcional).
+  - `sponsor`: `firstName`, `lastName`, `phone`, `email`, `brand`.
+  Sin campo «Estado». Un solo casillero de consentimiento (versión vigente §4) + honeypot `website?` + `formToken purpose=leads`.
+- **CSR-4** `POST /card-show/notify` gana `kind` (`attendee|vendor|sponsor`, **default `attendee`** ⇒ el front viejo/caché
+  sigue valiendo) y los campos de CSR-3; validación estricta por tipo (`400` si falta uno de su tipo; campos de otro tipo
+  se rechazan). Respuesta idéntica `202 {ok:true}` siempre (no revela existencia). Mismos topes 429 (6.ª/h por IP + global).
+- **CSR-5** Persistencia sobre `CardShowContact` (aditivo): enum nuevo `CardShowContactKind {attendee vendor sponsor}`; columnas
+  `kind CardShowContactKind?` y `vendorGame String?`. `vendor` ⇒ `isMerchant=true`; `sponsor` ⇒ `isSponsor=true`; `phone`, `brand`,
+  `firstName`, `lastName` ya existen. Lead `visitor source=notify_next` se conserva para `attendee` y el origen de
+  consentimiento `{source:'notify_next', kind, privacyVersion, consentAt}` se añade en todos los tipos.
+- **CSR-6** Contacto existente (mismo `mailboxHmac`): no duplica; **sube de tipo, nunca baja** (attendee→vendor→sponsor; si
+  ya era vendor y llega sponsor, `isSponsor=true` además y `kind=sponsor`); completa campos vacíos, **no sobrescribe** los
+  llenos ni los de `panelClearedFields`. Una baja previa se respeta (como hoy).
+- **CSR-7** Los ya suscritos **sin tipo** quedan con `kind=NULL` (sin backfill) y se muestran «Sin tipo». Los contactos con
+  `isMerchant`/`isSponsor` previos NO se reetiquetan solos (dato dudoso ⇒ se deja «Sin tipo», sin lista de pendientes).
+- **CSR-8** Panel Contactos: columna y filtro por tipo (`Asistente|Vendedor|Patrocinador|Sin tipo`), también en el CSV. El
+  filtro «Interesado en el próximo» se mantiene y se combina con el de tipo.
+- **CSR-9** Correo interno al dueño por cada alta `vendor`/`sponsor` nueva o con subida de tipo: asunto con el tipo
+  («Nuevo VENDEDOR en Avísame…»), cuerpo con nombre, celular, correo, negocio, juego. Solo buzones de TCG HUNT (nunca Jakomi
+  en To/CC/BCC; ver `card-show.constants.ts`). Asistente: sin correo individual (entra al resumen existente). Reintento: el
+  envío usa la cola de correo con reintento automático existente; idempotente por (contacto, tipo).
+- **AUTO:** (a) dispara el envío de formulario (evento); los avisos de evento siguen en su job actual; (b) reintento de
+  correo por la cola existente; (c) datos dudosos (celular inválido, correo con rebote) ⇒ se guarda sin marcar y el rebote
+  duro da baja automática; (d) tipos y juegos salen de enums, un set nuevo no exige trabajo manual (`other` cubre el resto).
+  Los avisos de «próximo evento» llegan a los 3 tipos igual (misma elegibilidad CSE2-S1).
+
+## 2. Mapa del lugar (CSR-10..13)
+- **CSR-10** En «Cuándo y dónde» de `on_sale`/`live`, si `event.venue.address` no está vacía se pinta un iframe
+  `https://www.google.com/maps?q=<dirección + nombre del lugar, URL-encoded>&output=embed` (sin API key), `loading="lazy"`,
+  `referrerpolicy="no-referrer"`, `title` descriptivo. Sin dirección ⇒ no se pinta nada (ni marco vacío).
+- **CSR-11** Junto al mapa, enlace «Abrir en Google Maps» (`https://www.google.com/maps/search/?api=1&query=…`).
+- **CSR-12** Accesibilidad como la vieja (`MapFocusRing`): anillo de foco visible al tabular, el iframe es alcanzable por
+  teclado y hay una salida («Abrir en Google Maps») antes/después para no atrapar el foco; `prefers-reduced-motion` respetado.
+- **CSR-13** CSP: añadir `frame-src https://www.google.com` solo a `/card-show` (devops/front); si el iframe falla o la CSP lo
+  bloquea queda el enlace CSR-11. Crece solo: la dirección sale del evento; cada evento nuevo trae su mapa.
+
+## 3. Marca (CSR-14..19)
+- **CSR-14** Topbar de `/card-show` en todas las etapas: lockup «TCG HUNT × Jakomi» (el de `3728efe9^`), y hero oscuro de la
+  landing vieja (`card-show.css`) en todas las etapas; el contenido por etapa no cambia.
+- **CSR-15** Interruptor `cardShowJakomiCollab` (boolean, **default `true`**) en Configuración del panel (sección Card Show,
+  `super_admin`). Expuesto en `GET /card-show/page` y `/header` como `brand:{jakomi:boolean}`; con `false` el lockup se
+  reduce a «TCG HUNT» y desaparece toda mención/logo de Jakomi en la página pública (no en correos ya enviados). Cambio sin despliegue.
+- **CSR-16** Logos de patrocinadores: se ven solo cuando existe evento `on_sale`/`live` Y el patrocinio tiene `logoKey`
+  subido (hoy). En `before`/`after` no hay evento ⇒ no hay logos (sin inventar). Sin logos ⇒ la sección «Partners» no se pinta.
+- **CSR-17** Componentes viejos reutilizables (`MapFocusRing`, `HeroExplosion`) se reusan, no se reescriben; los formularios
+  viejos `RegistrationForms/MerchantSponsorForm/LeadVisitorForm` NO se reactivan (los reemplaza CSR-2..9).
+  `POST /card-show/leads|players` legados siguen sin cambio.
+- **CSR-18** El texto de «vendors» (WhatsApp/correo) se mantiene como alternativa; el formulario CSR-3 `vendor` es el camino
+  principal.
+- **CSR-19** Contrato: `Header` gana `brand:{jakomi}`; `GET /page` idem. Campos desconocidos se ignoran en el front.
+
+## 4. Privacidad (CSR-20..22)
+- **CSR-20** El aviso 0.7 declara solo CORREO para avisos de próximos Card Show; NO cubre celular ni nombre del negocio ni
+  contacto comercial por mesa/patrocinio. Se necesita **versión nueva**: `0.8-provisional-2026-12-09` (cambio en
+  `frontend/src/content/legal/privacidad.es.ts`, `version`; default en código del backend igual). Nuevo párrafo: «Si te
+  registras como vendedor o patrocinador: nombre, celular, correo y negocio, para contactarte sobre mesas/patrocinio del Card
+  Show; finalidad primaria de esa solicitud; los avisos de eventos siguen siendo secundaria con baja de un clic».
+- **CSR-21** `noticePrivacyVersions` incluye 0.7 y 0.8 (consentimientos 0.7 siguen valiendo para avisos de correo); el
+  casillero del formulario enlaza el aviso vigente; vendor/sponsor graban `privacyVersion=0.8…`.
+- **CSR-22** Provisional hasta revisión legal del dueño (como 0.7). Menores: el formulario pide «Tengo 18 años o más» solo
+  para `vendor`/`sponsor` (casilla; no se guarda edad).
+
+## Preguntas abiertas
+Ninguna bloquea. Para el dueño (opcional): ¿pedir nombre al Asistente? (recomendado: no, por fricción). ¿Quiere que un
+vendedor reciba además un correo de confirmación? (recomendado: sí, genérico «recibimos tu solicitud», sin prometer mesa; no
+incluido salvo que diga que sí).

@@ -97,6 +97,7 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 14. **§BUSCADOR** (HECHOS 2026-12-07; `API_CONTRACT_BUSCADOR.md`, BUS-1..31; gates qa + seg.): error de dedo ⇒ «¿Quisiste decir [nombre]?» con resultados; sin stock ⇒ sin precio ni «disponible» + «Avísame»; Demanda no lista lo ya a la venta.
 15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`, 6 entregas; gates qa + seg.): todo se paga con precios del panel: Entrada general + torneos opcionales; QR al correo de quien paga; sin «Estado»; cancelar solo antes de empezar (reembolso total automático).
 16. **§NOMBRE-APELLIDO** (HECHOS 2026-12-09; `API_CONTRACT_NOMBRE_APELLIDO.md`, NA-1..12; gates qa + seg.): nombre y apellidos reales en casillas separadas; incompleto o username ⇒ se pide al entrar.
+17. **§CS-RECUPERA** (HECHOS 2026-12-09; `API_CONTRACT_CARDSHOW_RECUPERA.md`, CSR-1..22; gates qa + seg.): «Avísame del próximo» pide tipo (Asistente / Vendedor / Patrocinador) en todas las etapas y se guarda en Contactos con su tipo; mapa embebido desde la dirección del lugar; lockup «TCG HUNT × Jakomi» y hero oscuro, con interruptor de Jakomi (default ON); privacidad 0.8 por el celular y negocio.
 
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
