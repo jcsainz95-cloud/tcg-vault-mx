@@ -176,7 +176,10 @@ describe('«Qué debe haber»: pagadas sin asignar', () => {
     const row = screen.getByTestId('paid-unassigned-oi1');
     expect(screen.getByText('Pagadas sin asignar (1)')).toBeInTheDocument();
     expect(row).toHaveTextContent('Charizard');
-    expect(row).toHaveTextContent('Base Set (BS) · #4 · NM · INV-9');
+    // §BOVEDA-DETALLE: número y colección con código en su propio bloque; condición y folio debajo.
+    expect(within(row).getByTestId('paid-unassigned-oi1-number')).toHaveTextContent('4');
+    expect(within(row).getByTestId('paid-unassigned-oi1-collection')).toHaveTextContent('Base Set (BS)');
+    expect(row).toHaveTextContent('NM · INV-9');
     expect(row).toHaveTextContent('Requiere atención: no hay otra copia igual disponible');
     expect(within(row).getByRole('link', { name: 'Ver pedido TCG-9' })).toHaveAttribute('href', '/admin/m3/ord-9');
   });
@@ -186,7 +189,9 @@ describe('«Qué debe haber»: pagadas sin asignar', () => {
     const l = paidUnassignedLines({ unassignedLines: [{ ...raw, card }] })[0]!;
     renderWithProviders(<PaidUnassignedBlock lines={[l]} />, 'es');
     const row = screen.getByTestId('paid-unassigned-oi1');
-    expect(row).toHaveTextContent('Base Set · #4 · NM · INV-9');
+    expect(within(row).getByTestId('paid-unassigned-oi1-collection').textContent).toBe('Base Set');
+    expect(within(row).getByTestId('paid-unassigned-oi1-number').textContent).toBe('4');
+    expect(row).toHaveTextContent('NM · INV-9');
     expect(row).not.toHaveTextContent('base1');
     expect(row).not.toHaveTextContent('(');
   });

@@ -18,6 +18,9 @@
   `cd frontend && npm test` (vitest) · `npm run test:e2e` (Playwright).
 - **CI** (`.github/workflows/ci.yml`): backend, frontend, E2E, SAST (semgrep, gitleaks, trivy, npm audit), DAST (ZAP) y
   ~30 candados en `scripts/check-*.sh`, cada uno con su canario. `doc-size` excluye `docs/archive/`.
+- **`backend-e2e` en 2 partes** (E2E-PRESUPUESTO, 2026-12-09, DEVOPS_NOTES §102.3): los cortes a 35 min eran runner lento
+  (×1,4 uniforme, 0 FAIL, specs saliendo hasta el final), no cuelgues; suite en un proceso al ≤5 % de sus techos de tiempo
+  y heap. Matriz `jest --shard=i/2`, 35 min por parte, `e2e-ok` exige las 2 partes. Estimado 12-19 min/parte; NO MEDIDO en Actions.
 - **Chromium en CI** (CI-APT-LOCK, 2026-11-06): los 5 pasos que lo instalan llaman a `scripts/ci-install-chromium.sh`
   (espera el candado de apt del runner, `DPkg::Lock::Timeout` 300 s, backoff 30/60 s); candado `check-chromium-install.sh`.
 - **Worktrees de agentes** (2026-12-02): enlazar dependencias SOLO con `scripts/link-worktree-deps.sh <wt>` (relativo, `ln -sfn`,
@@ -45,13 +48,19 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 Vigentes (resumen): CS-R2 MEDIA aceptada (backend, caduca 2026-12-31, cierre: contador en memoria o fail-closed en POST); CS-R1t, CS-R3, CS-R4, CM-S5 (2026-12-31); CM-S1, CM-S2 (no enviar correo a `utmSource=mostrador` sin supresión/doble opt-in), CM-S3, CM-S4 (revocar el enlace al terminar el evento), M8-3r, SC-5b (2027-03-01) (2027-01-31); R-1 (2027-01-15), IR-2; SC-3, OS-5, FS-1, PB-2/3/4, SC-4 (`buylist.service.ts` 11 515 líneas), SC-5, PC-1, PC-2, AE-14, AE-15, AE-8b, `MasterSetBinder.tsx` 1 438 líneas.
 NO MEDIDO: Railway (versión, rol, tamaño de tablas, borde/IP), 503 real con Redis caído, `PRIVACY_POLICY_VERSION` de producción y texto del aviso de privacidad vigente en dic-2026, carga con decenas de miles de contactos, navegador (XSS en UI solo por lectura de código).
 
-## QA (qa) — 2026-12-08 · RE-GATE Card Show E1 (front 259a657d, devops 9aeeed83, back 16b78aa1) · APROBADO (texto de qa, transcrito por el orquestador)
-- Frontend es/en a 1280 y 400 px: sin «MX$NaN»; «Pendientes» en texto; `?eventId=…&followUp=due` sin errores; fichas de dic-2026 legibles sin filtrar nombre de menor; patrocinios sin recorte; sin scroll horizontal.
-- `.env.example` censo rc=0; doc-size y format-mix verdes.
-- Cambio de correo sobre copia con dic-2026: tras dos sincronías 130 contactos, 1 fila por identidad, baja conservada, celular borrado no se repone; tomar correo viejo de otro ⇒ 409.
-- Migraciones 20261223100000 + 20261224100000: leads/preinscripciones idénticos (169/48, misma suma); trigger bloquea anuncio del legado; revert deja esquema idéntico.
-- Medido: 7 suites card-show + enum-query-axes 1070/1070; parity+units 201/201; jest backend 11380/11380; vitest frontend 7044 ✓; tsc 0; eslint 0. Roles en sus rutas.
-- MENOR: relleno de `consentOrigins` busca solo por buzón actual, no por alias (`migration.sql:10-18`); sin efecto hoy (tabla vacía al migrar).
+## Seguridad — RE-GATE §BOVEDA-DETALLE `35b7a212..7fd97e15` (seguridad-lead, 2026-12-09): APROBADO (0 crít/alt/media; 3 BAJAS abiertas)
+- Medido: jest `boveda-detalle` + `master-set.multipart` + `shipments.picking-list.vault` 49/49. Delta leído completo (backend 3 ficheros de src, front CardInfoDetail/Modal/MasterSetPanel/contract). e2e con BD y navegador NO MEDIDO.
+- Fuga/IDOR: `SetPartDTO.printedTotal` (dato público del set, de ESTA parte; `master-set.service.ts:1019`), `PreparationCardDTO.isSealed` (booleano). Sin cambios en `where`/auth. En sellado ahora `number`/`setCode` salen null (`vault-physical-inventory.service.ts:249,263`): reduce fuga de la carta ancla. Cero precios nuevos.
+- Consultas: sin consultas nuevas ni N+1; `printedTotal` ya estaba en el select de partes (`master-set.service.ts:548`).
+- BD-S1 BAJA (backend; caduca 2027-01-31): `printedTotal` validado en 3 sitios distintos (`catalog.service.ts:300`, `preparation-view.ts printedTotalOf`, `master-set.service.ts:1019`). Cierre: un helper + prueba.
+- BD-S2 BAJA (backend; caduca 2027-01-31): sangría rota en `master-set.service.ts:~1175` y línea 1019 >140 cols; cierre `prettier --check`.
+- BD-S3 BAJA (frontend; caduca 2027-01-31): `MasterSetBinder.tsx` creció a 1 488 líneas (+22 en este delta); dividir (deuda SC ya listada). Cierre: `wc -l` < 800.
+- Reglas de presentación del front (sellado ⇒ sin Número/Colección; total solo si número solo-dígitos) son defensa en profundidad, no frontera de seguridad.
+
+## QA (qa) — 2026-12-09 · RE-GATE §BOVEDA-DETALLE `71c756ce..aa0c77d0` (contrato e5f12287+bee37570, back 5ebc7c8f+7fd97e15, front 39f56625) · APROBADO (texto de qa, transcrito por el orquestador)
+- Medido: unit back 657/657 suites (11390 tests); e2e back 24/25 suites (1308/1311: vault*, boveda-*, *prep*, preparation-queue, master-set-cost-view, set-ptcgo, sealed-display, ids-*, replacement-cases, enum-query-axes); único rojo shipments-view (3) ajeno al diff (BD de prueba con 197 envíos activos > página de 100); vitest front 7054 ok, 0 fallos; Playwright mocks 20 ok, 2 saltados; next/nest build 0; tsc 0; eslint limpio.
+- CERRADOS: B-1 (`SetPartDTO.printedTotal` por parte, master-set.service.ts:1019; front «15/25», nunca «15/50»), B-2 (sellado en null, vault-physical-inventory.service.ts:251,263,265; PaidUnassignedBlock.tsx:72), I-1 (total solo con número de dígitos, CardInfoDetail.tsx:29), I-2 (`isSealed`, preparation-view.ts:243; prep-shared.tsx:99,127), m-4 (foto 96 px en fila en celular), m-5 (`titleLang="en"`).
+- Menores abiertos: m-7 (arquitecto) contrato §2 vs implementación por `SetPartDTO.printedTotal`+`partSetId` (falta en tabla §1); m-8 (arquitecto/backend) holdings no anula número/código del sellado (`vault.service.ts:170`), no visible en el front (VaultView.tsx:409); m-9 (frontend) capturas sin sellado ni combinado y «1 Issue» de modo desarrollo NO MEDIDO; siguen m-1, m-2 (API_CONTRACT.md 25050 B), m-6.
 
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
@@ -66,20 +75,18 @@ NO MEDIDO: Railway (versión, rol, tamaño de tablas, borde/IP), 503 real con Re
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-08 · §CARDSHOW-EVENTOS entrega 1 + cierre de seguimientos del gate (qa/seguridad) · pendiente re-gate
-- Migración aditiva `20261224100000_card_show_contact_identity`: `mailboxAliases` (identidad estable: al editar el correo el buzón viejo queda como alias; la sincronía y el historial lo reconocen; baja no se deshace), `panelClearedFields` (CSE-S3: teléfono/marca/apellido/banderas que el panel borró no se reponen), `consentOrigins` JSON por fila fuente `{source,type?,consentAt,privacyVersion}` (CSE-S1, relleno SQL + sincronía), y TRIGGER que impide `NoticeSend` de anuncio al evento `isLegacy` (CSE-S2, error `CS_EVENT_LEGACY`).
-- CSV: correo de bajas enmascarado con cualquier finalidad; auditoría de `other` guarda `purposeNoteLength` (sin texto libre). NUL ⇒ 400 en contactos, notas, eventos y `purposeNote` (CSE-S4). Rama muerta de la ficha (CSE-S8a): el nombre de un menor en compras sale «(menor)».
-- Pruebas: `card-show-eventos-e1-gate` 6/6 (rojo medido 4/4 de las de defecto; S1/S2 son columnas/trigger nuevos), `card-show-eventos-e1` y `-migration` verdes, integración `card-show*` y `enum-query-axes` verdes, typecheck y lint limpios.
-- PARA EL ARQUITECTO (CSE-S1/S2, no construido): (a) CRITERIOS §H: el trabajo de avisos excluye `isLegacy=true` (el candado de BD ya lo impone); (b) definir `CS_NOTICE_PRIVACY_VERSIONS` y que `purpose=notices` filtre por `consentOrigins` (hoy solo se guarda); (c) contrato §3.2: CSV enmascara bajas con toda finalidad y el audit de `other` lleva `purposeNoteLength`. Sin cambio de rutas.
-- Abierto (BAJA): CSE-S5/S6/S7, S8b/c (constante duplicada, división de ficheros) siguen; los contactos ya existentes se rellenan por SQL en la migración y por la sincronía en la 1.ª corrida de la sincronía.
+## Backend (backend) — 2026-12-09 · §BOVEDA-DETALLE: `PreparationCardDTO.isSealed` (BD-8) · pendiente re-gate qa
+- Aditivo, sin migración, sin dinero. `PreparationCardDTO` +`isSealed: boolean` (= `productType === 'sealed'`, `preparation-view.ts` `preparationCardOf`); viaja en M4 (ship), vault y Física (misma función). Las «Pagadas sin asignar» ya traían `productType` propio (no cambian).
+- Pruebas: unit `boveda-detalle.spec` +caso sellado/no sellado (rojo medido 2/9 al fijar `isSealed:false`), exactas de `shipments.picking-list.vault.spec` ajustadas; e2e `boveda-detalle` y `preparation-queue` 23/23 (isSealed true/false en M4 y Física). Unit shipments/vault/preparation 22 suites 301/301; tsc y eslint limpios.
+- Abierto: BD-S1/BD-S2 BAJAS sin cambio. NO MEDIDO: producción, `prettier --check`.
 
-## Frontend (frontend) — 2026-12-08 · §CARDSHOW-EVENTOS entrega 1 (módulo + contactos, sin cobro) construida contra contrato, con mocks
-- Ruta única `/admin/card-show` (`card-show/page.tsx` → `CardShowModule.tsx`): pestañas Eventos · Contactos · Finanzas (Finanzas = «Llega en una entrega posterior.»); `?tab=contactos|finanzas|players`. Dentro del evento: Resumen · Editar (sin «Página pública» ni «Ventas y asistentes»: entregas 2-3). Sidebar sin cambio (ya estaba bajo ADMINISTRACIÓN).
-- Código en `card-show/_cs/` (EventsTab, EventDetail, EventEditor + Tournaments/Tables/Expenses/Rules, ContactsTab, Checklist, shared con guardado automático en serie por `version`) y cliente `lib/api/card-show-events.ts`. Pesos en pantalla, centavos en la petición (`pesosToCents`); el resultado se pinta tal cual `summary.result` (el front no suma ni multiplica).
-- «Estado» fuera: `CardShowAdminView` (leads/preinscritos, ahora dentro de Contactos como «Registros de diciembre 2026») sin columna ni filtro; `card-show-admin-api.ts` ya no tipa ni envía `status`.
-- i18n: namespace `admin.csx` en es/en (solo ámbito `admin`; presupuesto de portada intacto, `layout.messages.test` verde). Listas heredadas conservan su copy es-MX literal.
-- Tests: `CardShowModule.test.tsx` (24) + `CardShowAdminView.test.tsx` (6) cubren CSE-1.17..1.20 [F]; carpeta card-show + AdminPageTitles + layout.messages + src/test + layout 128/128 y 310/310; tsc y eslint limpios. NO MEDIDO: recorrido real a 400 px / escritorio (CSE-1.21, qa).
-- Formas asumidas (reconciliar con backend): lista de eventos = array o `{items|data}` de `{id,slug,name,shortName,venueName,stage,isLegacy,firstDate,lastDate,kpis?}`; `GET events/:id` trae `days/tournaments/tables/sponsorships/expenses` anidados (con `id` en días y torneos) y `version`; `summary.kpis={entriesSold,tournamentEntries,tablesPaid,tablesTotal}`; contactos `{total,items}` con página de 50; ficha por evento `{id,shortName,purchases[],legacy[{kind,detail,isMinor}],tables[],sponsorships[],followUp{status,lastNoteAt,followUpOn,due,closedBy},notes[]}`; errores 409 con `code` `CONFLICT|CS_EVENT_INCOMPLETE{missing}|CS_EVENT_OVERLAP|CS_EVENT_LEGACY|CS_DAY_IN_USE|CS_TABLE_IN_USE{numbers}|CS_CAPACITY_BELOW_SOLD{sold}|CS_ITEM_HAS_TICKETS`; POST events `{name,shortName}`; PUT days `{days:[…]}`.
+## Frontend (frontend) — 2026-12-09 · §BOVEDA-DETALLE: correcciones de QA (B-1, B-2, I-1, I-2, m-4, m-5) · pendiente re-gate qa
+- Número (I-1): «n/total» solo si `number` es solo dígitos y hay total; TG05/GG12/SWSH001 salen tal cual (`CardInfoDetail.tsx formatCardNumber`).
+- B-1 master combinado: el binder resuelve la PARTE de la celda (`detailOfCell`, `MasterSetBinder.tsx`) y `MasterSetPanel` pinta nombre/código/total de la parte; sin `printedTotal` de la parte ⇒ número sin total; nunca el sumado ni el nombre del principal. `SetPartDTO.printedTotal?` añadido en `contract.ts`.
+- B-2/I-2 sellado: `CardIdentity.sealed` ⇒ sin «Número» ni «Colección» (Pagadas sin asignar por `f.isSealed`, Mi bóveda, M4/Física por `card.isSealed`). OJO backend: `PreparationCardDTO` no trae marca de sellado; hoy M4/Física solo la respetan si el servidor manda `card.isSealed` (opcional en `contract.ts`). Sin marca, el front no puede distinguir un sellado de una carta sin número.
+- m-4: en `CellDrawer` la foto va al lado (96 px en celular, 220 px desde `sm`); m-5: título del visor `lang="en"` (`Modal titleLang`).
+- Pruebas nuevas: `MasterSetCombined.detail.test.tsx` (falla sin el arreglo: «15/50»), `PaidUnassignedBlock.sealed.test.tsx`, casos sellado/TG05 en `ShipPreparationCard.mobile.test.tsx` y `CardInfoDetail.test.tsx`. Capturas 400/1280 en `/tmp/claude-0/s/995112542583/scratchpad/boveda/` (fixture `NM`).
+- NO MEDIDO: Playwright e2e, catálogo real.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

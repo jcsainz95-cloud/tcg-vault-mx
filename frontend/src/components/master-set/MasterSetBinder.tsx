@@ -1,5 +1,6 @@
 'use client';
 
+import type { CellSetDetail } from './CellDrawer';
 import { upgradeTcgplayerThumb } from '@/lib/tcgplayerImage';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -97,7 +98,11 @@ interface Props {
   userId?: string;
   set: MasterSetSummaryDTO;
   onBack: () => void;
-  onOpenCell: (cell: MasterSetCardCellDTO) => void;
+  /**
+   * §BOVEDA-DETALLE (B-1): en un master COMBINADO el 2º argumento trae la colección de la PARTE de la celda
+   * (nombre/código/total de la parte; nunca el total sumado). En un set normal es `undefined`.
+   */
+  onOpenCell: (cell: MasterSetCardCellDTO, detail?: CellSetDetail) => void;
   /** Solo modo `quoter`: clic en una casilla de acabado agrega esa combinación al carrito de venta. */
   /** v1.80 (P-71): `setPtcgoCode` = el código del set (o de la parte) de esa celda, para la línea del carrito. */
   onAddVariant?: (
@@ -420,6 +425,20 @@ export function MasterSetBinder({ mode, userId, set, onBack, onOpenCell, onAddVa
    * v1.80 (P-71, §37.3c): las celdas NO traen código propio — lo heredan del `set` o, en un master
    * combinado, de SU parte (`partSetId` → `parts[].ptcgoCode`: Classic Collection es `CLC`, no `CEL`).
    */
+  const detailOfCell = useCallback(
+    (cell: MasterSetCardCellDTO): CellSetDetail | undefined => {
+      const parts = binder.data?.parts;
+      if (!parts || parts.length < 2) return undefined;
+      const part = cell.partSetId ? parts.find((p) => p.setId === cell.partSetId) : undefined;
+      return {
+        setName: part?.name ?? null,
+        setCode: part?.ptcgoCode ?? null,
+        setPrintedTotal: typeof part?.printedTotal === 'number' ? part.printedTotal : null,
+      };
+    },
+    [binder.data?.parts],
+  );
+
   const codeOfCell = useCallback(
     (cell: MasterSetCardCellDTO): string | null => {
       const data = binder.data;
@@ -695,7 +714,7 @@ export function MasterSetBinder({ mode, userId, set, onBack, onOpenCell, onAddVa
                             onOpen={() =>
                               onOpenVariant
                                 ? onOpenVariant(tile.cell, tile.variant)
-                                : onOpenCell(tile.cell)
+                                : onOpenCell(tile.cell, detailOfCell(tile.cell))
                             }
                           />
                         )}
@@ -740,7 +759,7 @@ export function MasterSetBinder({ mode, userId, set, onBack, onOpenCell, onAddVa
                   // Celda de SELLO (§4 ID): ni el drawer de M1 ni la bóveda reciben `cardProductId`, así que es
                   // SOLO LECTURA (precio del sello) y jamás cae a la ficha/alta de la carta lisa.
                   readOnly={cell.cardProductId != null}
-                  onOpen={() => (onOpenVariant ? onOpenVariant(cell, variant) : onOpenCell(cell))}
+                  onOpen={() => (onOpenVariant ? onOpenVariant(cell, variant) : onOpenCell(cell, detailOfCell(cell)))}
                 />
               </li>
             ))}

@@ -212,6 +212,8 @@ describe('B-1 — `GroupedListingDTO` trae `priceBasis` (el campo que rompía la
         'setName',
         // v1.80 (P-71): código corto del set de la carta — clave SIEMPRE presente (`null` si no hay).
         'setPtcgoCode',
+        // §BOVEDA-DETALLE (aditivo): total impreso del set; null si vacío.
+        'setPrintedTotal',
         'subtypes',
         'supertype',
       ].sort(),

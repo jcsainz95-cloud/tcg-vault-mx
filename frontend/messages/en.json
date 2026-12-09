@@ -1,4 +1,10 @@
 {
+  "cardInfo": {
+    "number": "Number",
+    "collection": "Collection",
+    "view": "View photo of {card}",
+    "close": "Close"
+  },
   "common": {
     "appName": "TCG HUNT",
     "tagline": "Buy and sell Pokémon cards in Mexico, with a vault",

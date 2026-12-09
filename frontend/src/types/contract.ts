@@ -320,6 +320,8 @@ export interface CardDTO {
   // presente; `null` = sin código (normal y permanente) o set no cargado. Tal como lo guardó el sync
   // (sin mayúsculas forzadas). ⛔ Nunca deducido del nombre ni del externalId. Se pinta «TWM 130».
   setPtcgoCode: string | null;
+  /** §BOVEDA-DETALLE (aditivo): total impreso del set («025/198»); ausente/null ⇒ solo el número. */
+  setPrintedTotal?: number | null;
   imageSmallUrl: string;
   imageLargeUrl: string;
   // v1.6-finish: acabados en que existe la carta (derivados de tcgplayer.prices al importar).
@@ -2485,6 +2487,12 @@ export interface PreparationItemDTO {
     finish: Finish; // InventoryItem.finish
     conditionLabel: string; // COMPUESTA EN EL BACK: graded → "PSA 9" | raw → "NM" | sealed → "Mint"
     imageSmallUrl: string | null; // Card.imageSmallUrl (nullable en catálogo)
+    // §BOVEDA-DETALLE (aditivos; servidor anterior ⇒ ausentes ⇒ se leen como null): foto grande, código y total impreso del set.
+    imageLargeUrl?: string | null; // Card.imageLargeUrl
+    setCode?: string | null; // CardSet.ptcgoCode (publicPtcgoCode)
+    setPrintedTotal?: number | null; // CardSet.printedTotal
+    /** §BOVEDA-DETALLE (opcional): marca de sellado; si falta se lee `false`. Sellado ⇒ sin Número/Colección. */
+    isSealed?: boolean;
     // §ORDEN-SET (opcionales: servidor anterior ⇒ ausentes ⇒ «Sin set»). Solo para agrupar/ordenar.
     setKey?: string | null; // CardSet.externalId
     setReleaseDate?: string | null; // CardSet.releaseDate «YYYY/MM/DD»
@@ -4264,6 +4272,8 @@ export interface MasterSetCardCellDTO {
   name: string;
   rarity?: string;
   imageSmallUrl?: string;
+  /** §BOVEDA-DETALLE (aditivo): foto grande de la celda; ausente ⇒ la chica. */
+  imageLargeUrl?: string;
   availableFinishes: Finish[];
   // v1.22-2-finish-display (N-15/N-16): acabados a PINTAR de esta celda (⊆ availableFinishes, orden
   // FINISH_ORDER, nunca vacío). El render PLANO expande la celda en UNA tarjeta por cada displayFinish
@@ -4326,6 +4336,8 @@ export interface SetPartDTO {
   catalogCardCount: number;
   /** v1.80 (P-71): el código de ESTA parte, no el del principal. */
   ptcgoCode: string | null;
+  /** §BOVEDA-DETALLE (opcional; servidor anterior ⇒ ausente): total impreso de ESTA parte, nunca el sumado del master. */
+  printedTotal?: number | null;
 }
 
 /**

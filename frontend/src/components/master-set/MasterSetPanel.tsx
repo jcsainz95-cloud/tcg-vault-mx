@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/Button';
 import { Banner } from '@/components/ui/Banner';
 import { MasterSetIndex } from './MasterSetIndex';
 import { MasterSetBinder } from './MasterSetBinder';
-import { CellDrawer } from './CellDrawer';
+import { CellDrawer, type CellSetDetail } from './CellDrawer';
 import { PerLineErrors } from './PerLineErrors';
 import { localUid, type CaptureBatchState, type CaptureLine } from './capture';
 import type { MasterSetViewMode } from './mode';
@@ -105,6 +105,8 @@ export function MasterSetPanel({
 
   const [selectedSet, setSelectedSet] = useState<MasterSetSummaryDTO | null>(null);
   const [openCell, setOpenCell] = useState<MasterSetCardCellDTO | null>(null);
+  // §BOVEDA-DETALLE (B-1): colección de la PARTE de la celda en un master combinado (nunca el total sumado).
+  const [openDetail, setOpenDetail] = useState<CellSetDetail | undefined>(undefined);
   const [cart, setCart] = useState<CaptureLine[]>([]);
 
   // batchKey ESTABLE por SESIÓN DE CARRITO (techlead #1): se fija UNA vez al empezar a llenar el
@@ -226,7 +228,10 @@ export function MasterSetPanel({
             setSelectedSet(null);
             onSetOpened?.(null);
           }}
-          onOpenCell={(cell) => setOpenCell(cell)}
+          onOpenCell={(cell, detail) => {
+            setOpenCell(cell);
+            setOpenDetail(detail);
+          }}
           onAddVariant={onAddToSellCart}
           spanishEnabled={spanishEnabled}
           leagueEnabled={leagueEnabled}
@@ -343,6 +348,9 @@ export function MasterSetPanel({
           onPublished={invalidateAggregates}
           onAdjusted={invalidateAggregates}
           onBuyMissing={onBuyMissing}
+          setName={openDetail ? openDetail.setName : (selectedSet?.name ?? null)}
+          setCode={openDetail ? openDetail.setCode : (selectedSet?.ptcgoCode ?? null)}
+          setPrintedTotal={openDetail ? openDetail.setPrintedTotal : ((selectedSet?.partSetIds?.length ?? 0) > 1 ? null : (selectedSet?.printedTotal ?? null))}
         />
       )}
     </div>

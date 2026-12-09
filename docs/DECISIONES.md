@@ -176,6 +176,9 @@ DECIDIDO: arranca en `shadow`; SKU liberado queda `released` pegajoso (nunca se 
 
 **DECIDIDO: A** (B queda como complemento automático futuro). Texto previo de recomendación, solo contexto: B como base (cumple AUTO y crece solo con cada set) + A como botón de rescate para lo que la fuente no tenga o tarde. Orden: backend mide primero si TCGCSV trae la liga de ASC; si sí, B resuelve este caso sin tocar pantallas; si no, A (M) es el único camino. Si el dueño debe elegir una sola: A, porque lo destraba hoy. Al decidir el dueño, el contrato (API_CONTRACT §2, ya sobre su tope) se registra en el anexo `docs/API_CONTRACT_PROVEEDORES.md`-estilo nuevo `docs/API_CONTRACT_ALTA_LIGA.md` solo si se elige A.
 
+## §BOVEDA-DETALLE · Detalle de cada carta en la bóveda: número, colección con código y foto grande (2026-12-08; HECHOS 2026-12-08 «las tres» pantallas; contrato `API_CONTRACT_BOVEDA_DETALLE.md`; módulos `vault`/`inventory` lectura, sin dinero ⇒ gates qa + seguridad-lead)
+- Solo aditivo, sin migración: `imageLargeUrl`, `setCode`, `setPrintedTotal` (datos de `Card`/`CardSet` ya existentes). Levanta §60.12 A-3 (visor = foto chica) para M4, ficha admin y «Mi bóveda». Criterios BD-1…BD-9 en el anexo. AUTO: sin jobs; datos del catálogo sincronizado, nulos se degradan solos.
+
 ## §ENVIOS-ARCHIVO · Cola «Envíos»: en curso por defecto, «Archivados» aparte (2026-12-01; HECHOS 2026-12-01 opción A; módulo `shipments` lectura, sin dinero ⇒ gate qa)
 - **Estados** (`ShipmentStatus`, schema.prisma:266-273; no hay más): en curso = `solicitado, picking, guia, enviado`; archivado = `entregado, cancelado`. El retiro de bóveda entregado en persona termina en `entregado` (§PERSONA), así que no hay otro terminal.
 - **Parámetro** `GET /admin/shipments?view=active|archived|all`. `view` ausente o vacío (`?view=`) ⇒ `active` (único cambio de conducta). Es una partición derivada del enum (clase E): se define en UNA constante en backend, y el front no la duplica.

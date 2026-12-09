@@ -14380,6 +14380,31 @@ fuga). El paso imprime pico y MB/spec y avisa al **80 %** del límite. Un OOM �
 presupuesto (OOM killer)— escribe `sin_memoria=1` ⇒ fase `suite-sin-memoria`, dueño **devops**; la retención de
 ~16 MB/spec es de **backend**. Canario: 23 casos, N=3 ⇒ 69/69; 6 ablaciones ⇒ 6/6 muerden (1-4 rojos cada una).
 
+**§102.3 · Lento ≠ colgado: la suite en 2 partes (2026-12-09, pendiente E2E-PRESUPUESTO, PR #182).** *Medido* (API de
+jobs, paso «Test de integración»): verdes de `production` 19,0-27,0 min (23-30 nov) → 23,7-33,4 (1-8 dic); en ramas
+25,0-34,7 min. Cortados por los 35 min: runs 48203366920 intento 1 (248 PASS, 0 FAIL), 48215236863 (253 PASS, 0 FAIL)
+y 48014154293 (231 PASS, 2 FAIL ajenos), con un spec terminando hasta el último segundo ⇒ no colgados. Por spec (5 logs, sumas de 25 specs): el runner lento
+hace *todo* ~1,4× más lento (los 25 primeros, con 400-960 MB de heap: 495 s vs 709-795 s), luego no es GC; la mayor
+varianza es `pdb-limpieza` (181-406 s, el silencio más largo del log). Mismo sha `fa13762a`: 25,6 min vs >35. Heap
+final 5,7-5,8 GB de los 6336 MB que aplica V8 (~21 MB/spec ⇒ ~25 specs del OOM). Causa: un solo proceso `--runInBand`
+cuyo tiempo y heap crecen lineales con los specs (149 → 261 desde el 26-oct) y que ya estaba a ≤5 % de sus dos techos.
+**Cambio:** `backend-e2e` es una matriz `include: {shard: i, of: 2}` (`fail-fast: false`, nombre
+`backend-e2e (i/2)`); cada parte, en su runner con sus servicios, migración y seed, corre
+`jest --shard=i/2 --runInBand` (env `E2E_SHARD`; vacía ⇒ suite entera; malformada ⇒ `infra-muerta`, dueño devops).
+Presupuesto **35 min por parte**, `timeout-minutes` 40/55 y heap 6144 sin cambios: el candado `open-handles.teardown.ts`
+sigue en el proceso principal de cada parte, así que un cuelgue real se corta y se nombra igual. Simulado con los
+tiempos por spec medidos y el reparto real de `jest --listTests --shard` (131/130 specs): 12,4/13,2 min (runner
+rápido) y 15,7-19,2 min (lento, solo specs medidos) ⇒ ~1,8-2,8× de margen; heap por parte ~la mitad. El veredicto de
+fase viaja en el artifact `backend-e2e-fase-<i>` (con matriz los `outputs:` del job los pisa la última parte) y
+`e2e-ok` los junta: fase más grave (roja > colgada > sin memoria > infra), una línea por parte con sus specs, y
+**si falta una parte o no coinciden en N ⇒ no es verde** (`BE_PARTES_OK=0`). Log: `backend-e2e-log-<i>`. Esto
+resuelve las dos objeciones del 26-oct a partir en dos (fusión de `fase`: sí; «solo retrasa la fuga»: la retención
+~21 MB/spec sigue siendo de backend). Canario `check-e2e-suite-hang-canary.sh`: 41 casos/ronda (18 nuevos: --shard
+llega a jest, parte inválida, agregación D, valores no enteros del fichero) ⇒ N=2 82/82; ablaciones: quitar
+`--shard` ⇒ 2 rojos, ignorar `BE_PARTES_OK` ⇒ 1, aritmética sin validar `specs` ⇒ 1 (se ejecutaba `a[$(cmd)]`). Coste: 2 runners por corrida (repo público, minutos gratis). **NO MEDIDO:** la corrida real
+en Actions (sin push en esta tarea); orden distinto por parte (jest ordena por tamaño dentro de cada parte) puede
+destapar dependencia entre specs ⇒ sería rojo de **backend**. Rollback: `git revert` del commit (vuelve a 1 job).
+
 ## §103 · Cierre QA-REL-2, MKT-E2 y la parte de arnés de QA-REL-3 (2026-10-23, rama `devops-rel`, base `01440e56`)
 
 **103.1 QA-REL-2 — `ci-ok` ya no da verde a un opcional `cancelled`.** `check-ci-ok.sh`: un opcional solo puede estar
