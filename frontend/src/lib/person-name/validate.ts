@@ -62,10 +62,11 @@ export interface NameAccountContext {
 function localParts(ctx: NameAccountContext | undefined): string[] {
   const out: string[] = [];
   const email = ctx?.email?.trim();
-  if (email) out.push(fold(email.split('@')[0] ?? ''));
+  if (email) out.push(email.split('@')[0] ?? '');
   const username = ctx?.username?.trim();
-  if (username) out.push(fold(username));
-  return out.filter((p) => p.length > 0);
+  if (username) out.push(username);
+  // Regla 5: solo partes locales sin separadores (. _ - +) y con ≥ 7 letras.
+  return out.filter((p) => !/[._+-]/.test(p)).map(fold).filter((p) => p.length >= 7);
 }
 
 export interface NamePairErrors {
@@ -80,7 +81,7 @@ export interface NamePairResult {
   value: { firstName: string; lastName: string } | null;
 }
 
-/** Regla 5 incluida cuando hay `ctx`. El error de «nombre+apellido iguala la cuenta» cuelga de `lastName`. */
+/** Regla 5 incluida cuando hay `ctx`. Un campo individual que iguala la parte local (≥ 7 letras, sin separadores) falla; nunca la suma nombre+apellido. */
 export function validateFirstLast(
   input: { firstName: string; lastName: string },
   ctx?: NameAccountContext,
@@ -96,9 +97,8 @@ export function validateFirstLast(
     const f = fold(firstName);
     const l = fold(lastName);
     for (const local of localParts(ctx)) {
-      if (f + l === local) errors.lastName = 'looks_like_username';
-      else if (local.length >= 7 && f === local) errors.firstName = 'looks_like_username';
-      else if (local.length >= 7 && l === local) errors.lastName = 'looks_like_username';
+      if (f === local) errors.firstName = 'looks_like_username';
+      if (l === local) errors.lastName = 'looks_like_username';
     }
   }
   const ok = !errors.firstName && !errors.lastName;

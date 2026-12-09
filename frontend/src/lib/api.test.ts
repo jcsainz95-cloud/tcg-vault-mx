@@ -303,7 +303,7 @@ describe('api (rama mock) · §NOMBRE-APELLIDO (NA-3/NA-4/NA-6/NA-7)', () => {
     const { updateMe } = await import('./api');
     await expect(updateMe({ firstName: 'Ana' })).rejects.toMatchObject({ status: 400, details: { field: 'lastName', reason: 'pair_required' } });
     await expect(updateMe({ firstName: 'Juan2', lastName: 'Pérez' })).rejects.toMatchObject({ status: 400, details: { field: 'firstName', reason: 'bad_chars' } });
-    await expect(updateMe({ firstName: 'jc', lastName: 'sainz' })).rejects.toMatchObject({ details: { field: 'lastName', reason: 'looks_like_username' } });
+    await expect(updateMe({ firstName: 'Ana', lastName: 'jcsainz' })).rejects.toMatchObject({ details: { field: 'lastName', reason: 'looks_like_username' } });
   });
 
   it('NA-6: la pareja válida deriva `name`, marca nameSource=user y apaga nameRequired; luego las rutas de dinero ya no piden nombre', async () => {

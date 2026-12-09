@@ -91,12 +91,12 @@ describe('AuthForm — registro con nombre y apellidos', () => {
     expect(register).not.toHaveBeenCalled();
   });
 
-  it('«jc» + «sainz» con el correo jcsainz95@… ⇒ parece tu usuario o correo (regla 5)', async () => {
+  it('«jcsainz» con el correo jcsainz95@… ⇒ parece tu usuario o correo (regla 5)', async () => {
     renderWithIntl(<AuthForm mode="register" />, 'es');
     fireEvent.change(screen.getByLabelText(/Correo/), { target: { value: 'jcsainz95@gmail.com' } });
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'Abcdef123!' } });
-    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'jc' } });
-    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'sainz' } });
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Ana' } });
+    fireEvent.change(screen.getByLabelText('Apellidos'), { target: { value: 'jcsainz' } });
     fireEvent.change(screen.getByLabelText('Celular (10 dígitos)'), { target: { value: '5512345678' } });
     fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
     expect(await screen.findByText('Eso parece tu usuario o correo; escribe tu apellido real')).toBeInTheDocument();

@@ -280,10 +280,10 @@ describe('NA-3 · alta solo-correo del checkout pide nombre y apellidos', () => 
     registerEmailOnly.mockResolvedValue({ user: { role: 'customer' }, accessToken: 'a', refreshToken: 'r' });
     const onSuccess = vi.fn();
     renderWithProviders(
-      <InlineAuthPanel variant="register" phone="5512345678" defaultEmail="jcsainz95@x.mx" buyerName={{ firstName: 'jc', lastName: 'sainz' }} onSuccess={onSuccess} />,
+      <InlineAuthPanel variant="register" phone="5512345678" defaultEmail="jcsainz95@x.mx" buyerName={{ firstName: 'jcsainz', lastName: 'Pérez' }} onSuccess={onSuccess} />,
       'es',
     );
-    // «jc» + «sainz» = la parte local del correo ⇒ no se acepta del checkout: se piden las casillas.
+    // «jcsainz» = la parte local del correo ⇒ no se acepta del checkout: se piden las casillas.
     expect(screen.getByLabelText('Nombre')).toBeInTheDocument();
     await user.clear(screen.getByLabelText('Nombre'));
     await user.type(screen.getByLabelText('Nombre'), 'Juan Carlos');

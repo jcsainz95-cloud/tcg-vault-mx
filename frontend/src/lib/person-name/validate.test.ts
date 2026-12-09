@@ -58,10 +58,14 @@ describe('validateNamePart · aceptados de §2 (NA-2)', () => {
 });
 
 describe('validateFirstLast · regla 5 contra la cuenta', () => {
-  it('«jc» + «sainz» = parte local de jcsainz95@… ⇒ looks_like_username en Apellidos', () => {
-    const r = validateFirstLast({ firstName: 'jc', lastName: 'sainz' }, { email: 'jcsainz95@gmail.com' });
-    expect(r.ok).toBe(false);
-    expect(r.errors.lastName).toBe('looks_like_username');
+  it('«jcsainz» con jcsainz95@… ⇒ looks_like_username; «jc»+«sainz» ya no', () => {
+    const e = { email: 'jcsainz95@gmail.com' };
+    expect(validateFirstLast({ firstName: 'jcsainz', lastName: 'Pérez' }, e).errors.firstName).toBe('looks_like_username');
+    expect(validateFirstLast({ firstName: 'jc', lastName: 'sainz' }, e).ok).toBe(true);
+  });
+  it('«Ana»/«López» con ana.lopez@ y analopez@ ⇒ aceptados', () => {
+    for (const email of ['ana.lopez@x.mx', 'analopez@x.mx'])
+      expect(validateFirstLast({ firstName: 'Ana', lastName: 'López' }, { email }).ok).toBe(true);
   });
   it('un campo igual a una parte local de ≥ 7 letras ⇒ looks_like_username', () => {
     const r = validateFirstLast({ firstName: 'Cardenas', lastName: 'Lopez' }, { email: 'cardenas@x.mx' });
@@ -72,7 +76,7 @@ describe('validateFirstLast · regla 5 contra la cuenta', () => {
   });
   it('contra el usuario del equipo', () => {
     expect(validateFirstLast({ firstName: 'Luis', lastName: 'Pérez' }, { username: 'luis.p' }).ok).toBe(true);
-    expect(validateFirstLast({ firstName: 'luis', lastName: 'pérez' }, { username: 'luispérez' }).errors.lastName).toBe(
+    expect(validateFirstLast({ firstName: 'Luis', lastName: 'Pérezgil' }, { username: 'pérezgil' }).errors.lastName).toBe(
       'looks_like_username',
     );
   });
