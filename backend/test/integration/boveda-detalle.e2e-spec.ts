@@ -75,11 +75,11 @@ describe('§BOVEDA-DETALLE — número, colección y foto grande en las tres vis
     expect(q.status).toBe(200);
     const items = (q.body.data as any[]).flatMap((r) => r.items as any[]);
     const raw = items.find((i) => i.inventoryItemId === rawId).card;
-    expect(raw).toMatchObject({ imageLargeUrl: LARGE, setCode: 'CEL', setPrintedTotal: 198 });
+    expect(raw).toMatchObject({ imageLargeUrl: LARGE, setCode: 'CEL', setPrintedTotal: 198, isSealed: false });
     // existentes intactos
     for (const k of ['name', 'setName', 'finish', 'conditionLabel', 'imageSmallUrl', 'setKey', 'setReleaseDate', 'number', 'numberSort', 'numberPrefix', 'language']) expect(raw).toHaveProperty(k);
     const sealed = items.find((i) => i.inventoryItemId === sealedId).card;
-    expect(sealed).toMatchObject({ imageLargeUrl: null, setCode: null, setPrintedTotal: null, number: null });
+    expect(sealed).toMatchObject({ imageLargeUrl: null, setCode: null, setPrintedTotal: null, number: null, isSealed: true });
     expect(JSON.stringify(raw)).not.toMatch(/cents|price/i); // BD-7
   });
 
@@ -103,9 +103,9 @@ describe('§BOVEDA-DETALLE — número, colección y foto grande en las tres vis
     const phys = await h.api('GET', `/admin/vaults/${userId}/physical-inventory`, { token: admin });
     expect(phys.status).toBe(200);
     const raw = (phys.body.items as any[]).find((i) => i.inventoryItemId === rawId);
-    expect(raw.card).toMatchObject({ imageLargeUrl: LARGE, setCode: 'CEL', setPrintedTotal: 198, number: expect.any(String) });
+    expect(raw.card).toMatchObject({ imageLargeUrl: LARGE, setCode: 'CEL', setPrintedTotal: 198, number: expect.any(String), isSealed: false });
     const sealed = (phys.body.items as any[]).find((i) => i.inventoryItemId === sealedId);
-    expect(sealed.card).toMatchObject({ imageLargeUrl: null, setCode: null, setPrintedTotal: null });
+    expect(sealed.card).toMatchObject({ imageLargeUrl: null, setCode: null, setPrintedTotal: null, isSealed: true });
   });
 
   it('master set: la celda trae imageLargeUrl (admin y cliente); sin grande, la clave no viaja', async () => {

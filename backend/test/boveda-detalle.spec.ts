@@ -32,8 +32,8 @@ describe('BD-5 — PreparationCardDTO: campos nuevos aditivos, los existentes no
 
   it('los campos existentes conservan forma y valor (el conjunto previo, intacto)', () => {
     const dto = preparationCardOf(rawPiece(FULL_SET));
-    const { imageLargeUrl, setCode, setPrintedTotal, ...legacy } = dto;
-    void imageLargeUrl; void setCode; void setPrintedTotal;
+    const { imageLargeUrl, setCode, setPrintedTotal, isSealed, ...legacy } = dto;
+    void imageLargeUrl; void setCode; void setPrintedTotal; void isSealed;
     expect(legacy).toEqual({
       name: 'Pikachu',
       setName: '30th Celebration',
@@ -76,6 +76,13 @@ describe('BD-8 — sellado: sin grande, sin código, sin total, sin número', ()
     });
     expect(dto).toMatchObject({ imageLargeUrl: null, setCode: null, setPrintedTotal: null, number: null });
     expect(dto.imageSmallUrl).toBe('http://i/box.png');
+    expect(dto.isSealed).toBe(true);
+  });
+
+  it('isSealed: false en carta suelta, true en sellado (BD-8)', () => {
+    expect(preparationCardOf(rawPiece(FULL_SET)).isSealed).toBe(false);
+    const sealed = preparationCardOf({ ...rawPiece(FULL_SET), productType: 'sealed', rawCondition: null, sealedCondition: 'mint' });
+    expect(sealed.isSealed).toBe(true);
   });
 });
 

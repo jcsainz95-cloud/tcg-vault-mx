@@ -76,12 +76,10 @@ NO MEDIDO: Railway (versión, rol, tamaño de tablas, borde/IP), 503 real con Re
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-09 · §BOVEDA-DETALLE: cierre de B-2 y B-1 (parte backend) · pendiente re-gate qa
-- Aditivo, sin migración, sin dinero. Base: `PreparationCardDTO` +`imageLargeUrl`/`setCode`/`setPrintedTotal` (null en sellado); `UnassignedPaidLineDTO.card` +`imageLargeUrl?`/`setPrintedTotal?`; `CardDTO` +`setPrintedTotal?`; `MasterSetCardCellDTO` +`imageLargeUrl?`.
-- B-2: en «Pagadas sin asignar» el sellado ahora trae `number`, `numberSort`, `numberPrefix`, `setCode` y `setPrintedTotal` en null (`vault-physical-inventory.service.ts`, ya no cae a la carta ancla). Preparación (`preparation-view.ts:239`), física y holdings ya anulaban (medido por e2e). `setName`/`setKey` de sellado NO se anularon (I-2, decisión de arquitecto/frontend).
-- B-1: `SetPartDTO` +`printedTotal: number|null` (el impreso de ESA parte, entero >0; la suma sigue en `printedTotal` del binder). `ptcgoCode` público por parte ya existía (v1.80). Cada celda ya indica su parte con `partSetId` (+`partLabel`) en combinados.
-- Pruebas: unit `master-set.multipart` 12/12 (rojo medido 1/12 al quitar `printedTotal` de la parte); e2e `boveda-detalle` 6/6 (rojo medido: 1 fallo, number "25"/setCode "CEL" sin el arreglo). Unit master-set/vault/preparation 17 suites 177/177; e2e boveda-detalle+master-set+vault-physical+preparation 3 suites 31/31; tsc limpio, eslint sin salida.
-- Abierto: BD-S1 (helper único de `printedTotal`) y BD-S2 (sangría) BAJAS siguen abiertas (`prettier --check` ya falla en estos archivos antes de este cambio: NO MEDIDO si es deriva previa). NO MEDIDO: producción, visor del front, `npm run lint` completo.
+## Backend (backend) — 2026-12-09 · §BOVEDA-DETALLE: `PreparationCardDTO.isSealed` (BD-8) · pendiente re-gate qa
+- Aditivo, sin migración, sin dinero. `PreparationCardDTO` +`isSealed: boolean` (= `productType === 'sealed'`, `preparation-view.ts` `preparationCardOf`); viaja en M4 (ship), vault y Física (misma función). Las «Pagadas sin asignar» ya traían `productType` propio (no cambian).
+- Pruebas: unit `boveda-detalle.spec` +caso sellado/no sellado (rojo medido 2/9 al fijar `isSealed:false`), exactas de `shipments.picking-list.vault.spec` ajustadas; e2e `boveda-detalle` y `preparation-queue` 23/23 (isSealed true/false en M4 y Física). Unit shipments/vault/preparation 22 suites 301/301; tsc y eslint limpios.
+- Abierto: BD-S1/BD-S2 BAJAS sin cambio. NO MEDIDO: producción, `prettier --check`.
 
 ## Frontend (frontend) — 2026-12-09 · §BOVEDA-DETALLE: correcciones de QA (B-1, B-2, I-1, I-2, m-4, m-5) · pendiente re-gate qa
 - Número (I-1): «n/total» solo si `number` es solo dígitos y hay total; TG05/GG12/SWSH001 salen tal cual (`CardInfoDetail.tsx formatCardNumber`).

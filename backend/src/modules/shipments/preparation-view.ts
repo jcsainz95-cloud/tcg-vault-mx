@@ -202,6 +202,8 @@ export interface PreparationCardDTO {
   setCode: string | null;
   /** §BOVEDA-DETALLE: `CardSet.printedTotal`; null si vacío y en sellado. */
   setPrintedTotal: number | null;
+  /** BD-8 (aditivo): la pieza es un sellado (`productType === 'sealed'`); el front no pinta «Número»/«Colección». */
+  isSealed: boolean;
 }
 
 /**
@@ -238,6 +240,7 @@ export function preparationCardOf(item: PreparationCardSource): PreparationCardD
     imageLargeUrl: sealed ? null : nullIfBlank(item.card.imageLargeUrl),
     setCode: sealed ? null : nullIfBlank(set?.ptcgoCode?.trim()),
     setPrintedTotal: sealed ? null : printedTotalOf(set?.printedTotal),
+    isSealed: sealed,
   };
 }
 
