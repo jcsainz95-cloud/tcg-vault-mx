@@ -22,12 +22,18 @@ asistentes a eventos con cobro; avisos a todos con baja de un clic; privacidad. 
   consentimiento `{source:'notify_next', kind, privacyVersion, consentAt}` se añade en todos los tipos.
 - **CSR-6** Contacto existente (mismo `mailboxHmac`): no duplica; **sube de tipo, nunca baja** (attendee→vendor→sponsor; si
   ya era vendor y llega sponsor, `isSponsor=true` además y `kind=sponsor`); completa campos vacíos, **no sobrescribe** los
-  llenos ni los de `panelClearedFields`. Una baja previa se respeta (como hoy).
+  llenos ni los de `panelClearedFields`. **Baja previa (I-2):** `noticesUnsubscribedAt` se conserva siempre y gobierna solo los
+  avisos de eventos y la confirmación. Una petición `vendor`/`sponsor` de un contacto dado de baja SÍ se guarda (tipo, flags,
+  campos vacíos) y dispara CSR-9 al dueño; `POST /card-show/notify` responde 202 igual. Una petición `attendee` de un contacto
+  dado de baja no cambia nada (no re-suscribe; se respeta la baja). Si el solicitante ya tiene interés de mesa registrado
+  (`isMerchant`) y pide `vendor` otra vez, sin cambio ⇒ no guarda de nuevo ni avisa.
+  **Interés nuevo (M-6):** un `sponsor` que pide `vendor` conserva `kind=sponsor` pero marca `isMerchant=true`; ese flag nuevo
+  cuenta como cambio y avisa al dueño (asunto «VENDEDOR (ya patrocinador)»).
 - **CSR-7** Los ya suscritos **sin tipo** quedan con `kind=NULL` (sin backfill) y se muestran «Sin tipo». Los contactos con
   `isMerchant`/`isSponsor` previos NO se reetiquetan solos (dato dudoso ⇒ se deja «Sin tipo», sin lista de pendientes).
 - **CSR-8** Panel Contactos: columna y filtro por tipo (`Asistente|Vendedor|Patrocinador|Sin tipo`), también en el CSV. El
   filtro «Interesado en el próximo» se mantiene y se combina con el de tipo.
-- **CSR-9** Correo interno al dueño por cada alta `vendor`/`sponsor` nueva o con subida de tipo: asunto con el tipo
+- **CSR-9** Correo interno al dueño por cada alta `vendor`/`sponsor` nueva, con subida de tipo o con flag de interés nuevo (CSR-6/M-6), también si el contacto tiene baja (no recibe nada más; el correo interno no depende de la baja): asunto con el tipo
   («Nuevo VENDEDOR en Avísame…»), cuerpo con nombre, celular, correo, negocio, juego. Solo buzones de TCG HUNT (nunca Jakomi
   en To/CC/BCC; ver `card-show.constants.ts`). Asistente: sin correo individual (entra al resumen existente). Reintento: el
   envío usa la cola de correo con reintento automático existente; idempotente por (contacto, tipo).
