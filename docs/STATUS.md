@@ -68,11 +68,13 @@ NO MEDIDO: Railway (versión, rol, borde/IP real para `X-Forwarded-For`), `PRIVA
 - Menores: M-14 (arquitecto) «suelto» ambiguo; M-15 (backend) M6 cliente `name:""|null` ⇒ 422 `field:name` (`admin.service.ts:785`); M-16 (frontend) 400 del total >120 se mostraría como «máximo 60»; M-17 (backend/devops) D9-6 rojo en BD sucia (tic ~7 s > 5 s de la tx); M-18 (frontend) `wishlist.spec.ts:479,504` dependen de la página 1 de /sellado.
 - NO MEDIDO: Google real, Stripe, correos reales, Skydropx, WebKit/Firefox, inglés, otros @real, `npm audit`, BD limpia para D9-6.
 
-## QA (qa) — 2026-12-09 · Card Show delta 729a00ff..c9b0af1c (I-1, M-1/M-4 contrato, M-2, M-5): APROBADO (texto de qa, transcrito por el orquestador)
-- I-1 cerrado: la ficha pinta `interestedInNext: CsLegacyEntry[]` en «Interesado en el próximo Card Show» con «Registrado el {fecha}».
-- Backend real (BD tcg_e2_cardshow_test, Redis db10, puerto 3103): lead único 2026-09-01T18:00Z fuera de toda ventana + alta manual anterior ⇒ lista `firstRegisteredAt` = ficha `interestedInNext[0].createdAt`; «1 sep 2026» en ambas; CSV vendor_followup con `fecha_registro=2026-09-01`; notices = `firstName,email`.
-- vitest card-show 18 archivos/162 ✓; tsc 0 (front y back); eslint 0; check-doc-size VERDE.
-- Menores: key={i} en InterestedNext; test sin caso `signup` fuera de ventana; API_CONTRACT_CARDSHOW_EVENTOS.md 25 005 B (en el tope).
+## QA (qa) — 2026-12-10 · GATE §CS-RECUPERA `456da3d3..d3879024` · RECHAZADO (1 bloqueante de CI) (texto de qa, transcrito por el orquestador)
+- Medido (HEAD d3879024, Postgres/Redis propios): tsc 0 back/front; lint 0 errores (1 aviso jsx-a11y `NotifyForm.tsx:108`); jest unit 661 suites/11 469; vitest 605 archivos/7 213, 0 ✗; integración card-show 8/121; e2e mock `card-show.spec.ts` 5/5; censo = base; i18n 9 150 = 9 150; migración aditiva sobre 3 contactos previos intactos. Navegador+API reales: Soy en 4 etapas, campos por tipo, `adult` 400, tipo solo sube, correo interno solo a TCG HUNT, confirmación 1 vez con baja, `?kind=…|none`, CSV «Sin tipo», `/admin/settings` ida y vuelta, marca sin Jakomi apagada, mapa solo con dirección en on_sale/live. Mutaciones back 11/13, front 5/6.
+- **BLOQUEANTE (devops):** `scripts/check-doc-size.sh --against-ref 456da3d3` rc=1: cuenta como líneas los PNG de `docs/mockups/` (de4bc7df; también 0745b6dc) ⇒ job `doc-size` rojo.
+- **I-1 (frontend):** negocio >80, «#»/«!», o apellido con dígito ⇒ 400 con `field` pero la pantalla solo dice «No pudimos procesar tu registro»; front permite 120 en negocio (`NotifyForm.tsx:148`) y back 80; `errorMessage` (`form-shared.tsx:218`) ignora `field`.
+- **I-2 (arquitecto):** dado de baja de avisos que pide mesa como vendedor ⇒ 202, no se guarda ni avisa al dueño (`card-show-notices.service.ts:106`); choca con CSR-9.
+- Menores: M-1 (frontend) `HeroExplosion` sin uso (CSR-17); M-2 (frontend) interruptor sin manejo de error, pinta «Encendido» (`EventsTab.tsx:132-134`); M-3 (frontend) sin prueba de la ruta `PUT /admin/settings`; M-4 (backend) `STATUS.md:87` dice «Sin adult»; M-5 (backend) anti-Jakomi no cubre «Nombre <x@jakomi.mx>»; M-6 patrocinador que además pide mesa no avisa (cumple CSR-9); M-7 aviso de hidratación en `/card-show` (no medido si es previo).
+- NO MEDIDO: build de producción, integración completa, Resend real, inglés, contraste, WebKit.
 
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
