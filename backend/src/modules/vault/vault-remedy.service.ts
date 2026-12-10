@@ -7,7 +7,7 @@ import { costIvaCentsOf } from '../inventory/cost-capture';
 import { SettingsService } from '../settings/settings.service';
 import { readFrozenCardFacts } from '../orders/order-item-card';
 import { syncFulfillmentRows } from '../payments/fulfillment-rows';
-import { SettleLineContext, findEquivalentCopyCandidate, releaseSupersededLeftovers, settleLineOrReplace } from '../payments/settle-line';
+import { SettleLineContext, findEquivalentCopyCandidate, releaseSupersededLeftovers, replaceLineWithCopy, settleLineOrReplace } from '../payments/settle-line';
 import { findUnassignedLines } from '../payments/vault-orphans';
 
 /**
@@ -107,12 +107,12 @@ async function identityOf(db: Db, line: LineRow): Promise<LineIdentity | null> {
     id.gradeValue = String(f.gradeValue);
   } else {
     const sealedProductId = (f as { sealedProductId?: string | null }).sealedProductId ?? null;
-    if (!sealedProductId || !orig.sealedCondition) return null;
+    if (!sealedProductId) return null;
     const sp = await db.sealedProduct.findUnique({ where: { id: sealedProductId } });
     if (!sp) return null;
     id.sealedProductId = sp.id;
     id.sealedSubtype = sp.subtype;
-    id.sealedCondition = orig.sealedCondition;
+    id.sealedCondition = orig.sealedCondition ?? null; // BR-3: de la pieza original si existe; si no, null
     id.sealedTcgplayerProductId = sp.tcgplayerProductId;
     id.sealedTcgplayerGroupId = sp.tcgplayerGroupId;
     id.sealedProductName = sp.name;
@@ -134,6 +134,24 @@ function matchesPiece(id: LineIdentity, p: InventoryItem): boolean {
   if (id.productType === 'raw') return p.rawCondition === id.rawCondition;
   if (id.productType === 'graded') return p.gradingCompany === id.gradingCompany && p.gradeValue === id.gradeValue;
   return p.sealedSubtype === id.sealedSubtype && p.sealedCondition === id.sealedCondition && p.sealedProductId === id.sealedProductId;
+}
+
+/** La identidad de la LÍNEA vestida de pieza (para buscar copias cuando la pieza original ya cambió). */
+function identityAsItem(id: LineIdentity, orig: InventoryItem): InventoryItem {
+  return {
+    ...orig,
+    cardId: id.cardId,
+    productType: id.productType,
+    finish: id.finish,
+    language: id.language,
+    cardProductId: id.cardProductId,
+    rawCondition: id.rawCondition,
+    gradingCompany: id.gradingCompany,
+    gradeValue: id.gradeValue,
+    sealedProductId: id.sealedProductId,
+    sealedSubtype: id.sealedSubtype,
+    sealedCondition: id.sealedCondition,
+  };
 }
 
 export const costFromMarket = (marketCents: number) => Math.round((marketCents * REMEDY_COST_PCT) / 100);
@@ -160,6 +178,11 @@ export class VaultRemedyService {
         return { outcome: 'assigned', folio: orig.folio };
       }
       const copy = await findEquivalentCopyCandidate(db, orig, [orig.id]);
+      if (copy) return { outcome: 'replaced', folio: copy.folio };
+    }
+    if (id && !matchesPiece(id, orig)) {
+      // La pieza original cambió de identidad: se busca copia por lo que la LÍNEA compró antes de crear una nueva.
+      const copy = await findEquivalentCopyCandidate(db, identityAsItem(id, orig), [orig.id]);
       if (copy) return { outcome: 'replaced', folio: copy.folio };
     }
     return { outcome: 'created', folio: null };
@@ -279,10 +302,16 @@ export class VaultRemedyService {
 
     const stillUnassigned = (await findUnassignedLines(tx, { orderIds: [order.id] })).some((l) => l.orderItemId === line.id);
     if (!stillUnassigned) {
-      // Otro (el cron, otro operador, una liquidación tardía) ya la resolvió: la UI refresca sin error (BR-11).
+      // Otro (el cron, otro operador, una liquidación tardía) ya la resolvió: la UI refresca sin error (BR-11). Se devuelve el resultado REAL.
       const cur = line.inventoryItem;
       const replaced = line.replacedInventoryItemId ? await tx.inventoryItem.findUnique({ where: { id: line.replacedInventoryItemId }, select: { folio: true } }) : null;
-      return { outcome: line.replacedInventoryItemId ? 'replaced' : 'assigned', folio: cur.folio, replacedFolio: replaced?.folio ?? null, costCents: null, alreadyApplied: true };
+      const real = await tx.auditLog.findFirst({
+        where: { action: 'order.remedy_item', entityId: order.id, after: { path: ['orderItemId'], equals: orderItemId } },
+        orderBy: { createdAt: 'desc' },
+      });
+      const ra = real?.after as { outcome?: RemedyOutcome; costCents?: number | null } | null;
+      const outcome: RemedyOutcome = ra?.outcome ?? (line.replacedInventoryItemId ? 'replaced' : 'assigned');
+      return { outcome, folio: cur.folio, replacedFolio: replaced?.folio ?? null, costCents: outcome === 'created' ? mask(ra?.costCents ?? null) : null, alreadyApplied: true };
     }
 
     const id = await identityOf(tx, line);
@@ -301,6 +330,7 @@ export class VaultRemedyService {
       now,
       allowReplace: true,
       source: 'remedy',
+      actorUserId: actor.id,
       failedHere: new Set<string>(),
     };
     let outcome: RemedyOutcome | null = null;
@@ -325,13 +355,21 @@ export class VaultRemedyService {
         finalItemId = res.inventoryItemId;
       }
       await releaseSupersededLeftovers(tx, ctx.failedHere);
+    } else {
+      const rep = await replaceLineWithCopy(ctx, { id: line.id, inventoryItemId: line.inventoryItemId }, orig, identityAsItem(id, orig));
+      if (rep && rep.outcome.kind === 'replaced') {
+        outcome = 'replaced';
+        finalItemId = rep.inventoryItemId;
+        folio = rep.outcome.copyFolio;
+        replacedFolio = orig.folio;
+      }
     }
 
     if (outcome === null) {
       // (3) CREAR la pieza física con la identidad de la línea.
       let cost: number;
       if (body.costCents !== undefined) {
-        if (market != null && body.costCents > market) throw BusinessException.validation('COST_OUT_OF_RANGE', 'costCents must be between 0 and the market price');
+        if (body.costCents < 0 || (market != null && body.costCents > market)) throw BusinessException.validation('COST_OUT_OF_RANGE', 'costCents must be between 0 and the market price');
         cost = body.costCents;
       } else if (market != null) {
         cost = costFromMarket(market);
@@ -375,7 +413,7 @@ export class VaultRemedyService {
           toStatus: 'in_custody',
           reason: MovementReason.settle,
           actorUserId: actor.id,
-          note: `pieza creada para el pedido ${order.orderNumber ?? order.id} (sin copia) — remediada por operador`,
+          note: `pieza ${newFolio} creada para el pedido ${order.orderNumber ?? order.id} (no había copia) — remediada por operador`,
         },
       });
       await tx.orderItem.update({

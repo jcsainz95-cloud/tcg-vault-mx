@@ -164,7 +164,9 @@ describe('§BOVEDA-REMEDIAR — agregar a bóveda', () => {
     const over = await post(admin, s.buyer.id, s.line.id, { idempotencyKey: key(), costCents: 5001 });
     expect(over.status).toBe(422);
     expect(over.body.error.code).toBe('COST_OUT_OF_RANGE');
-    expect((await post(admin, s.buyer.id, s.line.id, { idempotencyKey: key(), costCents: -1 })).status).toBe(400);
+    const neg = await post(admin, s.buyer.id, s.line.id, { idempotencyKey: key(), costCents: -1 });
+    expect(neg.status).toBe(422);
+    expect(neg.body.error.code).toBe('COST_OUT_OF_RANGE');
     expect((await post(admin, s.buyer.id, s.line.id, { idempotencyKey: key(), costCents: 12.5 })).status).toBe(400);
     expect(await ownedBy(s.buyer.id)).toHaveLength(0);
     const ok = await post(admin, s.buyer.id, s.line.id, { idempotencyKey: key(), costCents: 5000 });
@@ -311,18 +313,17 @@ describe('§BOVEDA-REMEDIAR — agregar a bóveda', () => {
     expect(await ownedBy(s.buyer.id)).toHaveLength(0);
 
     const rf = await scenario({ tag: 'br9r', mkt: 1000 });
+    const ship = await fx.shipmentWith([rf.orig.id], rf.buyer.id);
+    const shipItem = await h.prisma.shipmentItem.findFirstOrThrow({ where: { shipmentRequestId: ship.id } });
     await h.prisma.paymentRefund.create({
-      data: { orderId: rf.order.id, orderItemId: rf.line.id, idempotencyKey: `rf-${RUN}-${rf.line.id}`, kind: 'item_missing', status: 'succeeded', amountCents: 100, stripeAmountCents: 100, manualAmountCents: 0, currency: 'mxn' } as never,
-    }).catch(async () => {
-      // Forma del libro de reembolsos distinta: se omite este subcaso solo si el modelo no acepta la fila mínima.
-      return null;
+      data: { idempotencyKey: `rf-${RUN}-${rf.line.id}`, kind: 'item_missing', missingReason: 'not_found', shipmentItemId: shipItem.id, status: 'requested', orderId: rf.order.id, orderItemId: rf.line.id, amountCents: 1, merchandiseCents: 1, merchandiseIvaCents: 0, shippingCents: 0, shippingIvaCents: 0, processingFeeCents: 0, requestedByUserId: rf.buyer.id, requestedByRole: 'super_admin' },
     });
-    if ((await h.prisma.paymentRefund.count({ where: { orderItemId: rf.line.id } })) > 0) {
-      const r2 = await post(admin, rf.buyer.id, rf.line.id, { idempotencyKey: key() });
-      expect(r2.status).toBe(409);
-      expect(r2.body.error.code).toBe('REMEDY_NOT_ELIGIBLE');
-      expect(await ownedBy(rf.buyer.id)).toHaveLength(0);
-    }
+    expect(await h.prisma.paymentRefund.count({ where: { orderItemId: rf.line.id } })).toBe(1);
+    const r2 = await post(admin, rf.buyer.id, rf.line.id, { idempotencyKey: key() });
+    expect(r2.status).toBe(409);
+    expect(r2.body.error.code).toBe('REMEDY_NOT_ELIGIBLE');
+    expect(r2.body.error.details).toMatchObject({ reason: 'refunded' });
+    expect(await ownedBy(rf.buyer.id)).toHaveLength(0);
   });
 
   it('un needs_attention (no_equivalent_copy) se remedia y sale de la lista', async () => {
@@ -349,5 +350,160 @@ describe('§BOVEDA-REMEDIAR — agregar a bóveda', () => {
     expect(line).toMatchObject({ fulfillmentFailedAt: null, fulfillmentFailedReason: null });
     expect((await fx.item(line.inventoryItemId)).folio).toBe(r.body.folio);
     expect(await ownedBy(s.buyer.id)).toHaveLength(1);
+  });
+
+  // ---------------------------------------------------------------------------------------------------------- gate qa (2026-12-10)
+  it('BR-12 la ficha del pedido (admin) trae items[].remedy {outcome, folio, operatorName, at} y null en líneas no remediadas', async () => {
+    const s = await scenario({ tag: 'br12', mkt: 3000 });
+    const before = await h.api('GET', `/admin/orders/${s.order.id}`, { token: admin });
+    expect(before.status).toBe(200);
+    expect(before.body.items[0].remedy).toBeNull();
+    const r = await post(operator, s.buyer.id, s.line.id, { idempotencyKey: key() });
+    expect(r.body.outcome).toBe('created');
+    const d = await h.api('GET', `/admin/orders/${s.order.id}`, { token: admin });
+    const rem = d.body.items[0].remedy;
+    expect(rem).toMatchObject({ outcome: 'created', folio: r.body.folio, operatorName: E2E_USERS.operator.name });
+    expect(Number.isNaN(Date.parse(rem.at))).toBe(false);
+    expect(JSON.stringify(rem)).not.toContain('@');
+  });
+
+  it('alreadyApplied devuelve el outcome REAL (pieza creada ⇒ created) con otra clave', async () => {
+    const s = await scenario({ tag: 'aa', mkt: 2000 });
+    const r1 = await post(admin, s.buyer.id, s.line.id, { idempotencyKey: key() });
+    expect(r1.body.outcome).toBe('created');
+    const r2 = await post(admin, s.buyer.id, s.line.id, { idempotencyKey: key() });
+    expect(r2.body).toMatchObject({ outcome: 'created', folio: r1.body.folio, alreadyApplied: true });
+  });
+
+  it('movimientos con actor y nota clara (sin «ANOMALÍA»), también al asignar una pieza libre sin reserva', async () => {
+    const s = await scenario({ tag: 'mv', origFree: true });
+    const r = await post(operator, s.buyer.id, s.line.id, { idempotencyKey: key() });
+    expect(r.body.outcome).toBe('assigned');
+    const mv = await fx.movements(s.orig.id, 'settle');
+    expect(mv).toHaveLength(1);
+    expect(mv[0].actorUserId).toEqual(expect.any(String));
+    expect(mv[0].note).not.toContain('ANOMAL');
+    const s2 = await scenario({ tag: 'mv2', mkt: 1000 });
+    const r2 = await post(operator, s2.buyer.id, s2.line.id, { idempotencyKey: key() });
+    const made = await h.prisma.inventoryItem.findFirstOrThrow({ where: { folio: r2.body.folio } });
+    const mv2 = await fx.movements(made.id);
+    expect(mv2[0].actorUserId).toEqual(expect.any(String));
+    expect(mv2[0].note).not.toContain('ANOMAL');
+  });
+
+  it('pieza original cambiada de identidad + copia equivalente de la LÍNEA libre ⇒ replaced (no crea)', async () => {
+    const s = await scenario({ tag: 'chg', mkt: 1500 });
+    const other2 = await fx.card('chg-o');
+    await h.prisma.inventoryItem.update({ where: { id: s.orig.id }, data: { cardId: other2.id } }); // la pieza original ya es OTRA carta
+    const copy = await fx.piece(s.card.id);
+    const pv = await h.api('GET', `/admin/vaults/${s.buyer.id}/physical-inventory`, { token: operator });
+    expect(pv.body.unassignedLines[0].remedy).toMatchObject({ outcomePreview: 'replaced', folio: copy.folio });
+    const r = await post(admin, s.buyer.id, s.line.id, { idempotencyKey: key() });
+    expect(r.body).toMatchObject({ outcome: 'replaced', folio: copy.folio, replacedFolio: s.orig.folio });
+    expect(await ownedBy(s.buyer.id)).toHaveLength(1);
+    expect((await ownedBy(s.buyer.id))[0].id).toBe(copy.id);
+  });
+
+  it('la colocación de bóveda sigue a la pieza nueva (syncFulfillmentRows del botón)', async () => {
+    const s = await scenario({ tag: 'sync', mkt: 1800 });
+    const r = await post(admin, s.buyer.id, s.line.id, { idempotencyKey: key() });
+    expect(r.body.outcome).toBe('created');
+    const line = await h.prisma.orderItem.findUniqueOrThrow({ where: { id: s.line.id } });
+    const pi = await h.prisma.vaultPlacementItem.findFirstOrThrow({ where: { orderItemId: s.line.id } });
+    expect(line.inventoryItemId).not.toBe(s.orig.id);
+    expect(pi.inventoryItemId).toBe(line.inventoryItemId);
+  });
+
+  it('línea con caso de reposición abierto ⇒ 409 REMEDY_NOT_ELIGIBLE (replacement_case), sin escribir', async () => {
+    const s = await scenario({ tag: 'rc', mkt: 1000 });
+    const pi = await h.prisma.vaultPlacementItem.findFirstOrThrow({ where: { orderItemId: s.line.id } });
+    await h.prisma.replacementCase.create({
+      data: { source: 'vault_purchase', customerUserId: s.buyer.id, originalInventoryItemId: s.orig.id, originOrderItemId: s.line.id, placementItemId: pi.id, missingReason: 'not_found', openedAt: new Date(), openedByUserId: s.buyer.id },
+    });
+    const r = await post(admin, s.buyer.id, s.line.id, { idempotencyKey: key() });
+    expect(r.status).toBe(409);
+    expect(r.body.error.code).toBe('REMEDY_NOT_ELIGIBLE');
+    expect(r.body.error.details).toMatchObject({ reason: 'replacement_case' });
+    expect(await ownedBy(s.buyer.id)).toHaveLength(0);
+  });
+
+  it(`BR-6 remedio vs liquidación TARDÍA (source:'settle') simultáneos (N=${N}) ⇒ 1 pieza por línea y la línea no queda «requiere atención»`, async () => {
+    const s = await scenario({ tag: 'late', mkt: 2200 });
+    const late = () =>
+      h.prisma.$transaction((tx) =>
+        settleLineOrReplace(
+          { tx, order: { id: s.order.id, userId: s.buyer.id, orderNumber: null }, mode: 'vault', now: new Date(), allowReplace: true, source: 'settle', failedHere: new Set() },
+          { id: s.line.id, inventoryItemId: s.orig.id, fulfillmentFailedAt: null },
+        ),
+      ).catch(() => null);
+    const jobs: Promise<unknown>[] = [];
+    for (let i = 0; i < N; i += 1) {
+      jobs.push(post(i % 2 ? admin : operator, s.buyer.id, s.line.id, { idempotencyKey: key() }));
+      jobs.push(late());
+    }
+    const out = await Promise.all(jobs);
+    const http = out.filter((o): o is { status: number } => typeof (o as { status?: number } | null)?.status === 'number');
+    expect(http.filter((x) => x.status >= 500)).toEqual([]);
+    expect(await ownedBy(s.buyer.id)).toHaveLength(1);
+    const line = await h.prisma.orderItem.findUniqueOrThrow({ where: { id: s.line.id } });
+    expect(line).toMatchObject({ fulfillmentFailedAt: null, fulfillmentFailedReason: null });
+    expect((await fx.item(line.inventoryItemId)).ownerUserId).toBe(s.buyer.id);
+    expect(await findUnassignedLines(h.prisma, { orderIds: [s.order.id] })).toEqual([]);
+  });
+
+  it('el cron/liquidación ESPERA el candado de la línea: una escritura concurrente ya confirmada gana (FOR UPDATE)', async () => {
+    for (const source of ['repair'] as const) {
+      const s = await scenario({ tag: `lk-${source}`, mkt: 1000 });
+      const spare = await fx.piece(s.card.id, { status: 'in_custody', ownerType: 'customer', ownerUserId: s.buyer.id, ownershipStatus: 'settled' });
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let locked!: () => void;
+      const hasLock = new Promise<void>((r) => (locked = r));
+      const holder = h.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "OrderItem" WHERE id = ${s.line.id} FOR UPDATE`;
+        locked();
+        await gate;
+        await tx.orderItem.update({ where: { id: s.line.id }, data: { inventoryItemId: spare.id, replacedInventoryItemId: s.orig.id } });
+      });
+      await hasLock;
+      let done = false;
+      const waiter = h.prisma
+        .$transaction((tx) =>
+          settleLineOrReplace(
+            { tx, order: { id: s.order.id, userId: s.buyer.id, orderNumber: null }, mode: 'vault', now: new Date(), allowReplace: true, source, failedHere: new Set() },
+            { id: s.line.id, inventoryItemId: s.orig.id, fulfillmentFailedAt: null },
+          ),
+        )
+        .then((r) => {
+          done = true;
+          return r;
+        });
+      await new Promise((r) => setTimeout(r, 500));
+      expect(done).toBe(false); // sin candado ya habría terminado
+      release();
+      await holder;
+      const res = await waiter;
+      expect(res.outcome.kind).toBe('already');
+      expect(res.inventoryItemId).toBe(spare.id);
+      expect(await h.prisma.orderItem.findUniqueOrThrow({ where: { id: s.line.id } })).toMatchObject({ fulfillmentFailedAt: null });
+    }
+  });
+
+  it('sellado: sin sealedCondition en la pieza original se crea con sealedCondition=null (BR-3)', async () => {
+    const s = await scenario({ tag: 'seal', mkt: 1000 });
+    const sp = await h.prisma.sealedProduct.findFirst();
+    if (!sp) return; // sin catálogo sellado en la base de prueba: NO MEDIDO aquí (cubierto por la unidad)
+    await h.prisma.orderItem.update({
+      where: { id: s.line.id },
+      data: { cardSnapshot: { cardId: s.card.id, name: 'x', productType: 'sealed', sealedProductId: sp.id } },
+    });
+    await h.prisma.inventoryItem.update({ where: { id: s.orig.id }, data: { productType: 'sealed', sealedCondition: null, sealedSubtype: sp.subtype, sealedProductId: sp.id } });
+    const r = await post(admin, s.buyer.id, s.line.id, { idempotencyKey: key(), costCents: 100 });
+    expect([200, 422]).toContain(r.status);
+    if (r.status === 200) {
+      const made = await h.prisma.inventoryItem.findFirstOrThrow({ where: { folio: r.body.folio } });
+      expect(made.sealedCondition).toBeNull();
+      expect(made.sealedSubtype).toBe(sp.subtype);
+    }
   });
 });

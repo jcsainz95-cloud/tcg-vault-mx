@@ -1,6 +1,7 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { ActorThrottlerGuard } from '../admin/actor-throttler.guard';
 import { RemedyDto } from './dto/remedy.dto';
 import { VaultRemedyService } from './vault-remedy.service';
 import { Role } from '@prisma/client';
@@ -102,6 +103,7 @@ export class AdminVaultsController {
    */
   @Post(':userId/unassigned-lines/:orderItemId/remedy')
   @HttpCode(200)
+  @UseGuards(ActorThrottlerGuard)
   @Throttle({ default: { ttl: 60_000, limit: 30 } })
   remedyLine(
     @Param('userId') userId: string,

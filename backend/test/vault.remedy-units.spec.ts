@@ -19,11 +19,11 @@ describe('§BOVEDA-REMEDIAR — costo y contrato', () => {
     const roles = Reflect.getMetadata('roles', AdminVaultsController) as Role[] | undefined;
     expect(roles).toEqual([Role.vault_operator, Role.super_admin]);
   });
-  it('DTO: clave 8-64, costo entero ≥ 0, confirmOutcome acotado', () => {
+  it('DTO: clave 8-64, costo entero (el rango 0…mercado lo da el servicio: 422), confirmOutcome acotado', () => {
     const bad = (o: object) => validateSync(plainToInstance(RemedyDto, o)).length > 0;
     expect(bad({ idempotencyKey: 'corta' })).toBe(true);
     expect(bad({ idempotencyKey: 'x'.repeat(65) })).toBe(true);
-    expect(bad({ idempotencyKey: 'clave-valida', costCents: -1 })).toBe(true);
+    expect(bad({ idempotencyKey: 'clave-valida', costCents: -1 })).toBe(false); // negativo ⇒ 422 COST_OUT_OF_RANGE en el servicio, no 400
     expect(bad({ idempotencyKey: 'clave-valida', costCents: 1.5 })).toBe(true);
     expect(bad({ idempotencyKey: 'clave-valida', confirmOutcome: 'otra' })).toBe(true);
     expect(bad({ idempotencyKey: 'clave-valida', costCents: 0, confirmOutcome: 'created' })).toBe(false);

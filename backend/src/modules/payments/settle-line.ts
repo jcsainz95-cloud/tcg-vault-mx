@@ -48,6 +48,8 @@ export interface SettleLineContext {
   allowReplace: boolean;
   /** `remedy` = el botón «agregar a bóveda» (§BOVEDA-REMEDIAR): misma función, un humano de testigo. */
   source: 'settle' | 'repair' | 'remedy';
+  /** Quien pulsó el botón (solo `remedy`): queda en `InventoryMovement.actorUserId`. */
+  actorUserId?: string | null;
   /** Órdenes `pending` que ESTA tx puso en `failed` por R2 (para soltar lo que sobre y cancelar su PI post-commit). */
   failedHere: Set<string>;
 }
@@ -168,6 +170,7 @@ async function movement(
       fromStatus,
       toStatus: (data.status as InventoryItem['status']) ?? fromStatus,
       reason,
+      actorUserId: ctx.actorUserId ?? null,
       note: ctx.source === 'remedy' ? `${note} — remediada por operador` : note,
     },
   });
@@ -223,8 +226,9 @@ export async function findEquivalentCopyCandidate(
 async function takeEquivalentCopy(
   ctx: SettleLineContext,
   orig: InventoryItem,
+  excludeId: string = orig.id,
 ): Promise<Pick<InventoryItem, 'id' | 'folio' | 'status'> | null> {
-  const tried: string[] = [orig.id];
+  const tried: string[] = [orig.id, excludeId];
   for (let i = 0; i < MAX_COPY_ATTEMPTS; i += 1) {
     const cand = await findEquivalentCopyCandidate(ctx.tx, orig, tried);
     if (!cand) return null;
@@ -239,6 +243,47 @@ async function takeEquivalentCopy(
 }
 
 /**
+ * (d) — toma la copia equivalente de `identity` y reapunta la línea (`original` queda como `replacedInventoryItemId`). `identity` ≠ `original`
+ * solo en el botón cuando la pieza original ya cambió de identidad (se busca por lo que la LÍNEA compró). `null` ⇒ no hay copia.
+ */
+export async function replaceLineWithCopy(
+  ctx: SettleLineContext,
+  oi: SettleLineLike,
+  item: InventoryItem,
+  identity: InventoryItem,
+): Promise<SettleLineResult | null> {
+  const { tx, order, mode } = ctx;
+  const copy = await takeEquivalentCopy(ctx, identity, item.id);
+  if (!copy) return null;
+  const data = deliveredData(mode, order.userId);
+  await movement(ctx, copy.id, copy.status, data, `repuesta en lugar de ${item.folio} en el pedido ${order.orderNumber ?? order.id}`);
+  await movement(ctx, item.id, item.status, { status: item.status }, `reemplazada por ${copy.folio} en el pedido ${order.orderNumber ?? order.id}`, MovementReason.replacement);
+  await tx.orderItem.update({
+    where: { id: oi.id },
+    data: { inventoryItemId: copy.id, replacedInventoryItemId: item.id, fulfillmentFailedAt: null, fulfillmentFailedReason: null },
+  });
+  // Las filas que COPIAN el id de la pieza se reapuntan (la colocación de bóveda y el envío directo ya creados, si los hay).
+  await tx.vaultPlacementItem.updateMany({ where: { orderItemId: oi.id }, data: { inventoryItemId: copy.id } });
+  await tx.shipmentItem.updateMany({
+    where: { inventoryItemId: item.id, shipmentRequest: { orderId: order.id } },
+    data: { inventoryItemId: copy.id },
+  });
+  await audit(ctx, 'order.settle_item_replaced', {
+    orderItemId: oi.id,
+    originalInventoryItemId: item.id,
+    originalFolio: item.folio,
+    copyInventoryItemId: copy.id,
+    copyFolio: copy.folio,
+    was: item.status,
+    source: ctx.source,
+  });
+  return {
+    outcome: { kind: 'replaced', was: item.status, copyId: copy.id, copyFolio: copy.folio, originalFolio: item.folio },
+    inventoryItemId: copy.id,
+  };
+}
+
+/**
  * La función compartida. Escribe SOLO dentro de `ctx.tx`; devuelve qué pasó y qué pieza respalda la línea. No lanza por «no hay
  * pieza»: ese caso es «requiere atención» (la orden ya cobró).
  */
@@ -247,6 +292,10 @@ export async function settleLineOrReplace(ctx: SettleLineContext, oiIn: SettleLi
   let oi = oiIn;
   // §BOVEDA-REMEDIAR BR-6 — la reparación diaria y el botón se serializan POR LÍNEA: candado de fila + relectura (CAS). Si otro ya
   // reapuntó la línea (copia o pieza creada) entre el escaneo y aquí, este cuerpo NO la pisa: devuelve lo que ya respalda la línea.
+  // `source:'settle'` NO toma este candado y no deja hueco: ambos llamadores (`onPaymentSucceeded`, rama directo) la ejecutan DENTRO de
+  // la misma tx que gana el CAS del Order `pending|failed → settled`; el botón exige `order.status='settled'` ya confirmado, así que solo
+  // ve la línea después del commit de la liquidación (la exclusión la da el CAS del Order; una repetición de la liquidación pierde ese
+  // CAS y no escribe). La prueba `remedio vs liquidación tardía` (boveda-remediar.e2e-spec) lo mide N=20.
   if (ctx.source !== 'settle') {
     await tx.$queryRaw`SELECT id FROM "OrderItem" WHERE id = ${oi.id} FOR UPDATE`;
     const fresh = await tx.orderItem.findUnique({ where: { id: oi.id }, select: { inventoryItemId: true, fulfillmentFailedAt: true } });
@@ -336,7 +385,15 @@ export async function settleLineOrReplace(ctx: SettleLineContext, oiIn: SettleLi
     data: freeData,
   });
   if (free.count === 1) {
-    await movement(ctx, cur.id, cur.status, freeData, `ANOMALÍA: pieza no reservada al liquidar el pedido ${order.orderNumber ?? order.id} (estaba ${cur.status}); recuperada por pago confirmado`);
+    await movement(
+      ctx,
+      cur.id,
+      cur.status,
+      freeData,
+      ctx.source === 'remedy'
+        ? `pieza ${cur.folio} asignada al pedido ${order.orderNumber ?? order.id} (estaba ${cur.status})`
+        : `ANOMALÍA: pieza no reservada al liquidar el pedido ${order.orderNumber ?? order.id} (estaba ${cur.status}); recuperada por pago confirmado`,
+    );
     await audit(ctx, 'order.settle_item_recovered', { orderItemId: oi.id, inventoryItemId: cur.id, was: cur.status, source: ctx.source });
     await clearAttention(ctx, oi);
     return { outcome: { kind: 'recovered', was: cur.status }, inventoryItemId: cur.id };
@@ -344,35 +401,8 @@ export async function settleLineOrReplace(ctx: SettleLineContext, oiIn: SettleLi
 
   // (d) copia equivalente.
   if (ctx.allowReplace) {
-    const copy = await takeEquivalentCopy(ctx, item);
-    if (copy) {
-      const data = deliveredData(mode, order.userId);
-      await movement(ctx, copy.id, copy.status, data, `repuesta en lugar de ${item.folio} en el pedido ${order.orderNumber ?? order.id}`);
-      await movement(ctx, item.id, item.status, { status: item.status }, `reemplazada por ${copy.folio} en el pedido ${order.orderNumber ?? order.id}`, MovementReason.replacement);
-      await tx.orderItem.update({
-        where: { id: oi.id },
-        data: { inventoryItemId: copy.id, replacedInventoryItemId: item.id, fulfillmentFailedAt: null, fulfillmentFailedReason: null },
-      });
-      // Las filas que COPIAN el id de la pieza se reapuntan (la colocación de bóveda y el envío directo ya creados, si los hay).
-      await tx.vaultPlacementItem.updateMany({ where: { orderItemId: oi.id }, data: { inventoryItemId: copy.id } });
-      await tx.shipmentItem.updateMany({
-        where: { inventoryItemId: item.id, shipmentRequest: { orderId: order.id } },
-        data: { inventoryItemId: copy.id },
-      });
-      await audit(ctx, 'order.settle_item_replaced', {
-        orderItemId: oi.id,
-        originalInventoryItemId: item.id,
-        originalFolio: item.folio,
-        copyInventoryItemId: copy.id,
-        copyFolio: copy.folio,
-        was: item.status,
-        source: ctx.source,
-      });
-      return {
-        outcome: { kind: 'replaced', was: item.status, copyId: copy.id, copyFolio: copy.folio, originalFolio: item.folio },
-        inventoryItemId: copy.id,
-      };
-    }
+    const rep = await replaceLineWithCopy(ctx, oi, item, item);
+    if (rep) return rep;
   }
 
   // La reparación diaria no repone pedidos anteriores al despliegue (siguen en la lista del dueño): ni se marca ni se escribe.

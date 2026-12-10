@@ -220,7 +220,7 @@ export class AdminOrdersController {
     // §BOVEDA-COBRADA-SIN-PIEZAS: estado de cumplimiento POR LÍNEA (asignada / repuesta X→Y / requiere atención / sin asignar).
     const lineRows = await this.prisma.orderItem.findMany({
       where: { orderId: id },
-      select: { inventoryItemId: true, replacedInventoryItemId: true, fulfillmentFailedAt: true, fulfillmentFailedReason: true, finish: true, language: true, inventoryItem: { select: { folio: true, cardId: true, productType: true, sealedImageUrl: true, sealedProductName: true, sealedProduct: { select: { name: true, imageUrl: true } } } } },
+      select: { id: true, inventoryItemId: true, replacedInventoryItemId: true, fulfillmentFailedAt: true, fulfillmentFailedReason: true, finish: true, language: true, inventoryItem: { select: { folio: true, cardId: true, productType: true, sealedImageUrl: true, sealedProductName: true, sealedProduct: { select: { name: true, imageUrl: true } } } } },
     });
     // §BOVEDA-COBRADA-SIN-PIEZAS (aditivo): clave impresa del set e imagen grande de catálogo, para identificar la carta a reponer.
     const cardRows = await this.prisma.card.findMany({
@@ -231,6 +231,21 @@ export class AdminOrdersController {
     const replacedFolios = new Map(
       (await this.prisma.inventoryItem.findMany({ where: { id: { in: lineRows.map((l) => l.replacedInventoryItemId).filter((x): x is string => !!x) } }, select: { id: true, folio: true } })).map((r) => [r.id, r.folio]),
     );
+    // §BOVEDA-REMEDIAR BR-12: quién y cuándo remedió cada línea (último `order.remedy_item` de la línea; solo nombre visible, sin email).
+    const remedyLogs = await this.prisma.auditLog.findMany({
+      where: { action: 'order.remedy_item', entityId: id },
+      orderBy: { createdAt: 'asc' },
+      select: { actorUserId: true, createdAt: true, after: true },
+    });
+    const remedyActors = new Map(
+      (await this.prisma.user.findMany({ where: { id: { in: [...new Set(remedyLogs.map((r) => r.actorUserId).filter((x): x is string => !!x))] } }, select: { id: true, name: true } })).map((u) => [u.id, u.name]),
+    );
+    const remedyByLine = new Map<string, { outcome: string; folio: string; operatorName: string; at: string }>();
+    for (const r of remedyLogs) {
+      const a = r.after as { orderItemId?: string; outcome?: string; folio?: string } | null;
+      if (!a?.orderItemId || !a.outcome || !a.folio) continue;
+      remedyByLine.set(a.orderItemId, { outcome: a.outcome, folio: a.folio, operatorName: (r.actorUserId && remedyActors.get(r.actorUserId)?.trim()) || 'Operador', at: r.createdAt.toISOString() });
+    }
     const unassignedItemIds = new Set((await findUnassignedLines(this.prisma, { orderIds: [id] })).map((l) => l.inventoryItemId));
     const lineByItem = new Map(lineRows.map((l) => [l.inventoryItemId, l]));
     if (!extra) throw BusinessException.notFound();
@@ -280,6 +295,8 @@ export class AdminOrdersController {
         return {
           ...it,
           orderItemId: dv?.orderItemId ?? null,
+          // BR-12 (aditivo): `remedy: null | { outcome, folio, operatorName, at }`.
+          remedy: ln ? (remedyByLine.get(ln.id) ?? null) : null,
           refund,
           deliveredRefund: refund ? null : (dv?.view ?? null),
           // §BOVEDA-COBRADA-SIN-PIEZAS (aditivo): `fulfillmentState` ∈ assigned|replaced|needs_attention|unassigned.
