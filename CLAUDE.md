@@ -9,7 +9,7 @@ a los 6 agentes de `.claude/agents/`; tú decides, coordinas, verificas y commit
 |---|---|
 | `arquitecto` (PO + arquitecto, sin Bash) | `PROJECT.md`, `docs/ARCHITECTURE.md`, `docs/API_CONTRACT.md`, `docs/DECISIONES.md` |
 | `backend` | `backend/` + su sección de `docs/STATUS.md` |
-| `frontend` (UX/UI + front) | `frontend/`, `docs/DESIGN_SYSTEM.md` + su sección de `docs/STATUS.md` |
+| `frontend` (UX/UI + front) | `frontend/`, `docs/DESIGN_SYSTEM.md`, `docs/mockups/` + su sección de `docs/STATUS.md` |
 | `devops` | Docker, `.github/workflows/`, `scripts/`, `security/`, `.env.example`, Vercel/Railway + infra en `docs/STATUS.md` |
 | `qa` (QA + E2E + UX) | solo su sección de `docs/STATUS.md` |
 | `seguridad-lead` (techlead + red + blue) | solo su sección de `docs/STATUS.md` |
