@@ -322,11 +322,11 @@
 
 ### settings
 - GET `/admin/settings` · staff
-- PUT `/admin/settings` · staff (`skydropx_origin_snapshot` = dirección de la tienda; `reference` ≤ 70 ⇒ 422, `postalCode` 5 dígitos; DECISIONES §DIR-TIENDA)
+- PUT `/admin/settings` · staff (`skydropx_origin_snapshot` = dirección de la tienda; `reference` ≤ 70 ⇒ 422; `postalCode` 5 dígitos)
 - GET `/admin/settings/iva-transfer` · staff
 - GET `/admin/settings/iva-transfer/preview` · staff
 - PUT `/admin/settings/iva-transfer` · staff
-- GET `/admin/audit-log` · staff (query opcional `action`; DECISIONES §PRICE-PATTERN 6.3/6.6). `PUT /admin/settings` con `pattern_correction_cap` ⇒ 422 (dial retirado).
+- GET `/admin/audit-log` · staff (query `action`). `PUT /admin/settings` con `pattern_correction_cap` ⇒ 422 (dial retirado).
 
 ### shipments
 - GET `/admin/shipments` · staff · **§ENVIOS-ARCHIVO**: `?view=active|archived|all` (`active` = `solicitado,picking,guia,enviado`; `archived` = `entregado,cancelado`; ausente = `active`). `status` explícito manda; `q`/`folio`/`userId`/`alert=true`/`labelSource` ⇒ `all` salvo `view` explícito. Orden `requestedAt desc, id desc`
@@ -417,4 +417,4 @@ Sin rutas nuevas. **Rompiente:** `POST /admin/pricing/override` (`intent:'graded
 
 ## 6. AUTO (`docs/specs/AUTO_CATALOGO.md`)
 **Aditivo:** `sync-status` suma `lastSuccessAt`, `lastTrigger`, `attempt`; `summary.promos` suma `links`, `discovery`; `promos.tcgcsv[]` suma `source` y `status:'quarantined'`; `graded-estimates/review` suma `quarantined`/`quarantinedCount` (ARCH §5.17). **Cambio:** grupo TCGCSV desconocido ⇒ 404 `TCGCSV_GROUP_UNKNOWN`.
-Contratos aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular (`PHONE_REQUIRED`/`PHONE_INVALID`, `PATCH /admin/users/:id/phone`) `_CELULAR`; ficha cliente (`GET /admin/users/:id/overview`) `_FICHA_CLIENTE`; flujo buylist `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `visitOrigin` `_ORIGEN` (prefijo `API_CONTRACT`).
+Contratos aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular `_CELULAR`; ficha cliente `_FICHA_CLIENTE`; flujo buylist `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `_REPORTES_A` (`/admin/reports/settings|headline|buylist/profit|buylist/series|inventory/aging|operations/flow`); `visitOrigin` `_ORIGEN` (prefijo `API_CONTRACT`).
