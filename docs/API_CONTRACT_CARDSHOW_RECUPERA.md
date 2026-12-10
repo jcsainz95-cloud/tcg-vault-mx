@@ -88,6 +88,8 @@ asistentes a eventos con cobro; avisos a todos con baja de un clic; privacidad. 
 - **CSR-24** El contacto `attendee` se crea al instante con `kind=attendee` (además del lead `notify_next`).
 - **CSR-25** `GET /admin/card-show/contacts?kind=attendee|vendor|sponsor|none` (`none` = «Sin tipo»); `kind` (nullable) en
   lista y detalle; el CSV lleva columna `kind` con «Sin tipo» si es NULL.
+  **Clase C-EQ-1 (§0-Q punto 4):** `kind` en `GET /admin/card-show/contacts` y `…/export.csv` = clase **L** (unión de literales
+  `attendee|vendor|sponsor|none`; ⛔ no **E**: `none` no existe en `enum CardShowContactKind` y el dominio no se deriva de él; ⛔ no **R**: no es subconjunto del enum). Vacío ⇒ sin filtro; otro ⇒ `400 VALIDATION_ERROR` sin eco. Backend declara las 2 filas (`transcrita`, `valid:'vendor'`, `alterno:'none'`); el dominio vive junto al call-site.
 - **CSR-26** El interruptor es el dial `cardShowJakomiCollab` del registro de diales de `/admin/settings`; la ruta buena es
   `PUT /admin/settings` (no existe `PUT /admin/card-show/settings`). Front: usar esa y quitar la otra. Default `true`.
 - **CSR-27** CSP: `frame-src https://www.google.com` se queda **global** (`frontend/src/security/csp.ts:132`); queda
