@@ -8170,7 +8170,31 @@
           "count": "{count, plural, one {# paid, unassigned} other {# paid, unassigned}}",
           "title": "Paid but unassigned ({count})",
           "help": "The customer already paid for these cards and no identical copy could be assigned. Get the card and add it: it is assigned automatically.",
-          "order": "View order {n}"
+          "order": "View order {n}",
+          "remedy": {
+            "doubleCharge": "Not fixed here: the customer paid twice. Decide which order to refund.",
+            "button": "I have it · add to vault",
+            "title": "Add to vault",
+            "cancel": "Cancel",
+            "confirm": "Confirm",
+            "intro": "This will be added to {owner}'s vault:",
+            "ownerFallback": "this customer",
+            "what": {
+              "assigned": "Assign the original piece, folio {folio}.",
+              "replaced": "Replace with the equivalent copy, folio {folio}.",
+              "created": "Create a new piece in their name.",
+              "unknown": "The piece will be assigned, replaced or created depending on stock."
+            },
+            "cost": "Piece cost",
+            "costHint": "Prefilled at 70% of the market price. You can edit it.",
+            "error": {
+              "costRequired": "Cost is missing: enter it to create the piece.",
+              "costRequiredOperator": "No market price: a super-admin must enter the cost.",
+              "changed": "What will happen to this piece changed. Review the summary and confirm again.",
+              "ineligible": "This line can no longer be fixed (someone else or the daily job may have resolved it). The list was refreshed.",
+              "generic": "Could not add it. Try again."
+            }
+          }
         },
         "tab": "What should be there",
         "drawer": {

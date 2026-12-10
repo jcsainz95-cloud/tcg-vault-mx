@@ -98,16 +98,10 @@ NO MEDIDO: Railway (versión, rol, borde/IP real para `X-Forwarded-For`), `PRIVA
 - Pruebas: unit completa 661 suites/11470 tests (2 guardas ajustadas: enum sin línea §0 y `audience:'staff'`); integración card-show 8 suites/120 verdes; nueva `card-show-recupera` 9/9 (rojo medido 2/9 al quitar «tipo solo sube» y filtro Jakomi). tsc y lint limpios.
 - NO MEDIDO: envío real por Resend, producción, aplicar la migración sobre datos reales.
 
-## Frontend (frontend) — 2026-12-09 · §CS-RECUPERA (CSR-1..22) cliente · pendiente gate qa + seguridad-lead
-- Pública `/card-show`: «Avísame» en las 4 etapas (ignora `notifyOpen`), selector «Soy» sin valor por defecto (asistente solo correo; vendedor/patrocinador nombre, apellidos, celular, negocio, «Tengo 18 años o más»; vendedor juego opcional; sin Estado) → `NotifyForm.tsx`, `postNotify` con `kind` y campos.
-- Marca: `brand.jakomi` (default true si falta) gobierna topbar (lockup una sola vez), logo `jakomi-logo.webp` en «En colaboración con» (solo on_sale/live), footer y metadatos OG (`generateMetadata` en `card-show/layout.tsx`). Logos de patrocinio solo con `logoUrl`.
-- Mapa: iframe `google.com/maps?q=<dirección, lugar>&output=embed` + «Abrir en Google Maps» antes del iframe + `MapFocusRing`; sin dirección no se pinta; en la vista previa del panel solo el enlace.
-- CSP: `frame-src https://www.google.com` YA existe en `frontend/src/security/csp.ts:132`, pero es global (no por ruta). Acotarlo a `/card-show` exigiría pasar la ruta a `buildCsp` (no hecho; decide arquitecto/seguridad).
-- Panel: Contactos con filtro `kind=attendee|vendor|sponsor|none` y columna «Se registró como» (Sin tipo); Eventos→ajustes: interruptor `cardShowJakomiCollab` vía `PUT /admin/settings` (CSR-26).
-- Privacidad `0.8-provisional-2026-12-09` (`privacidad.es.ts`: §2 y §3 j)); tests legales actualizados. Los componentes viejos no se borraron (el anexo no lo pide).
-- Medido: tsc 0 errores; vitest card-show+admin card-show+api+legal 256+ pasan (ver commit); lint 0 errores (1 aviso jsx-a11y igual al de TorneoForm). Capturas: `docs/mockups/cs-recupera-real-{before,on_sale}-{390,1280}.png` (mapa en blanco: sin red en el sandbox).
-- NO MEDIDO: censo e2e (no hay spec de «Avísame»), vitest completo, build, contraste de los nuevos controles con herramienta.
-
+## Frontend (frontend) — 2026-12-10 · §BOVEDA-REMEDIAR cliente (BR-7, 9, 10, 11) · pendiente gate qa + seguridad-lead
+- `PaidUnassignedBlock.tsx`: un botón «Ya la tengo · agregar a bóveda» por línea; modal de un paso con vista previa `remedy` (asignar folio X / reponer folio Y / crear pieza nueva). Costo 70 % prellenado y editable solo `super_admin`; el operador no ve dinero. 422 COST_REQUIRED pide el costo; 409 OUTCOME_CHANGED reabre con el dato nuevo; 409/404 refresca; `double_charge` sin botón y con texto. `idempotencyKey` por intento (`useIdemKey`), doble clic = 1 envío. Tras éxito invalida `admin-vault-physical` y `admin-vaults`.
+- Cliente: `lib/api/vault-unassigned.ts` (`remedyUnassignedLine`, `canRemedy`, `remedy` en `PaidUnassignedLine`); i18n es/en `admin.vaults.physical.paidUnassigned.remedy`. Test: `PaidUnassignedBlock.remedy.test.tsx` (4). Capturas: `docs/mockups/boveda-remediar-{390,1280}.png` (maqueta HTML, no la app viva).
+- NO MEDIDO: contra backend real (POST no integrado), e2e (no hay spec mock del panel de bóvedas), `alreadyApplied` BR-11 solo vía invalidación.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

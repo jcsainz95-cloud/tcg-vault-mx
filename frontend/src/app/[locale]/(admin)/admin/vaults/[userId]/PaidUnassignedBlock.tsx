@@ -1,11 +1,20 @@
 'use client';
 
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
+import { ApiClientError } from '@/lib/api-client';
+import { useIdemKey } from '@/lib/api/use-idem-key';
+import { parseCostPesos } from '@/lib/api/inventory-cost';
+import { useRole } from '@/lib/role';
 import { Link } from '@/i18n/navigation';
 import { CardNumberCollection, CardPhotoViewer, type CardIdentity } from '@/components/domain/CardInfoDetail';
 import { cn } from '@/lib/cn';
 import { useFinishLabel } from '@/lib/finish-label';
-import { lineCardFacts, reasonKey, type PaidUnassignedLine } from '@/lib/api/vault-unassigned';
+import { canRemedy, lineCardFacts, reasonKey, remedyUnassignedLine, type PaidUnassignedLine, type RemedyOutcome } from '@/lib/api/vault-unassigned';
 import { sortPreparationItems } from '@/lib/preparation-order';
 import type { Finish } from '@/types/contract';
 import { SetGroupedList } from '../../m4/prep-shared';
@@ -48,7 +57,7 @@ const TAG = 'font-mono text-[11px] uppercase tracking-[0.06em]';
  * nombre, set (nombre y clave), número, condición, folio original, pedido (enlace a su detalle) y motivo en frase llana.
  * Datos: `paidUnassigned` de la lectura física del cliente (ASSUMED; ver `PaidUnassignedLine`).
  */
-export function PaidUnassignedBlock({ lines }: { lines: PaidUnassignedLine[] }) {
+export function PaidUnassignedBlock({ lines, userId, ownerName }: { lines: PaidUnassignedLine[]; userId?: string; ownerName?: string | null }) {
   const t = useTranslations('admin.vaults.physical.paidUnassigned');
   const tr = useTranslations('admin.m3.fulfillment');
   const finishLabel = useFinishLabel();
@@ -97,11 +106,152 @@ export function PaidUnassignedBlock({ lines }: { lines: PaidUnassignedLine[] }) 
                 >
                   {t('order', { n: l.orderNumber ?? l.orderId })}
                 </Link>
+                {userId &&
+                  (canRemedy(l) ? (
+                    <RemedyAction userId={userId} line={l} cardLabel={[f.name ?? '—', finishLabel(f.finish), l.language, f.condition].filter(Boolean).join(' · ')} ownerName={ownerName ?? null} />
+                  ) : (
+                    <p className="text-xs text-muted" data-testid={`remedy-blocked-${l.orderItemId}`}>{t('remedy.doubleCharge')}</p>
+                  ))}
               </div>
             </li>
           );
         }}
       />
     </section>
+  );
+}
+
+type Err = { kind: 'costRequired' } | { kind: 'generic' } | { kind: 'ineligible' } | { kind: 'changed'; outcome: RemedyOutcome | null };
+
+/** §BOVEDA-REMEDIAR BR-10: UN botón por línea + confirmación de un paso. Dinero (costo) solo para súper-admin (BR-7). */
+function RemedyAction({ userId, line, cardLabel, ownerName }: { userId: string; line: PaidUnassignedLine; cardLabel: string; ownerName: string | null }) {
+  const t = useTranslations('admin.vaults.physical.paidUnassigned.remedy');
+  const { isSuperAdmin } = useRole();
+  const qc = useQueryClient();
+  const idem = useIdemKey();
+  const [open, setOpen] = useState(false);
+  const [err, setErr] = useState<Err | null>(null);
+  const [outcome, setOutcome] = useState<RemedyOutcome | null>(line.remedy?.outcomePreview ?? null);
+  const [folio, setFolio] = useState<string | null>(line.remedy?.folio ?? null);
+  const [cost, setCost] = useState('');
+  const [costTouched, setCostTouched] = useState(false);
+  const suggested = line.remedy?.suggestedCostCents ?? null;
+  const costValue = costTouched ? cost : suggested != null ? (suggested / 100).toFixed(2) : cost;
+  const costCents = parseCostPesos(costValue);
+  const showCost = isSuperAdmin && (outcome === 'created' || err?.kind === 'costRequired');
+
+  const m = useMutation({
+    mutationFn: () =>
+      remedyUnassignedLine(userId, line.orderItemId, {
+        idempotencyKey: idem.get(),
+        ...(outcome ? { confirmOutcome: outcome } : {}),
+        ...(isSuperAdmin && showCost && costCents != null ? { costCents } : {}),
+      }),
+    onSuccess: async () => {
+      idem.renew();
+      setOpen(false);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['admin-vault-physical', userId] }),
+        qc.invalidateQueries({ queryKey: ['admin-vaults'] }),
+      ]);
+    },
+    onError: (e) => {
+      if (e instanceof ApiClientError) {
+        if (e.status === 422 && e.code === 'COST_REQUIRED') return setErr({ kind: 'costRequired' });
+        if (e.status === 409 && e.code === 'REMEDY_OUTCOME_CHANGED') {
+          const d = (e.details ?? {}) as Record<string, unknown>;
+          const next = d.outcome === 'assigned' || d.outcome === 'replaced' || d.outcome === 'created' ? d.outcome : null;
+          idem.renew();
+          setOutcome(next);
+          if (typeof d.folio === 'string') setFolio(d.folio);
+          return setErr({ kind: 'changed', outcome: next });
+        }
+        if (e.status === 409 || e.status === 404) {
+          idem.renew();
+          void qc.invalidateQueries({ queryKey: ['admin-vault-physical', userId] });
+          return setErr({ kind: 'ineligible' });
+        }
+      }
+      setErr({ kind: 'generic' });
+    },
+  });
+
+  const close = () => {
+    if (m.isPending) return;
+    setOpen(false);
+    setErr(null);
+  };
+  const confirm = () => {
+    if (m.isPending) return; // doble clic: la misma clave, un solo envío en vuelo
+    if (showCost && costCents == null) return setErr({ kind: 'costRequired' });
+    setErr(null);
+    m.mutate();
+  };
+  const what = outcome
+    ? t(`what.${outcome}`, { folio: folio ?? '—' })
+    : t('what.unknown');
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className="min-h-[44px] self-start"
+        data-testid={`remedy-btn-${line.orderItemId}`}
+        onClick={() => {
+          setErr(null);
+          setOpen(true);
+        }}
+      >
+        {t('button')}
+      </Button>
+      <Modal
+        open={open}
+        onClose={close}
+        title={t('title')}
+        footer={
+          <>
+            <Button type="button" variant="ghost" onClick={close} disabled={m.isPending} data-testid={`remedy-cancel-${line.orderItemId}`}>
+              {t('cancel')}
+            </Button>
+            {err?.kind !== 'ineligible' && (
+              <Button type="button" loading={m.isPending} onClick={confirm} data-testid={`remedy-confirm-${line.orderItemId}`}>
+                {t('confirm')}
+              </Button>
+            )}
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3" data-testid={`remedy-modal-${line.orderItemId}`}>
+          <p>{t('intro', { owner: ownerName ?? t('ownerFallback') })}</p>
+          <p className="font-medium" lang="en">{cardLabel}</p>
+          <p data-testid={`remedy-what-${line.orderItemId}`}>{what}</p>
+          {showCost && (
+            <Input
+              label={t('cost')}
+              hint={t('costHint')}
+              inputMode="decimal"
+              prefix="MX$"
+              value={costValue}
+              onChange={(e) => {
+                setCost(e.target.value);
+                setCostTouched(true);
+              }}
+              error={err?.kind === 'costRequired' ? t('error.costRequired') : undefined}
+              data-testid={`remedy-cost-${line.orderItemId}`}
+            />
+          )}
+          {err && err.kind !== 'costRequired' && (
+            <p role="alert" className="text-accent" data-testid={`remedy-error-${line.orderItemId}`}>
+              {err.kind === 'changed' ? t('error.changed') : t(`error.${err.kind}`)}
+            </p>
+          )}
+          {err?.kind === 'costRequired' && !isSuperAdmin && (
+            <p role="alert" className="text-accent">{t('error.costRequiredOperator')}</p>
+          )}
+        </div>
+      </Modal>
+    </>
   );
 }

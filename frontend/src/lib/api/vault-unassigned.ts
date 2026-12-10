@@ -6,6 +6,8 @@
  */
 import { formatDateTimeShortMx } from '@/lib/format';
 import type { AppLocale } from '@/i18n/routing';
+import { apiRequest } from '../api-client';
+import { config } from '../config';
 
 // ---------- Tablero ----------
 
@@ -297,9 +299,59 @@ export interface PaidUnassignedLine {
   imageUrl: string | null;
   /** §ORDEN-SET: `language` va en el primer nivel; fecha de set, `numberSort`, `numberPrefix` y `setCode` van dentro de `card`. */
   language: string | null;
+  /** §BOVEDA-REMEDIAR BR-10: vista previa informativa; el POST recalcula. Ausente ⇒ `null`. */
+  remedy: RemedyPreview | null;
 }
-export function paidUnassignedLines(d: { unassignedLines?: { orderItemId: string; orderId: string; orderNumber: string | null; folio: string | null; fulfillmentFailedReason: string | null; card: Record<string, unknown> | null; finish: string | null; imageUrl: string | null; language?: string | null }[] | null } | null | undefined): PaidUnassignedLine[] {
+
+export type RemedyOutcome = 'assigned' | 'replaced' | 'created';
+
+/** §BOVEDA-REMEDIAR: `remedy` de cada `unassignedLines[]`. Dinero solo viene para súper-admin y solo si `created`. */
+export interface RemedyPreview {
+  outcomePreview: RemedyOutcome;
+  folio: string | null;
+  suggestedCostCents: number | null;
+  marketCents: number | null;
+}
+
+export interface RemedyBody {
+  idempotencyKey: string;
+  costCents?: number;
+  confirmOutcome?: RemedyOutcome;
+}
+
+export interface RemedyResult {
+  outcome: RemedyOutcome;
+  folio: string;
+  replacedFolio: string | null;
+  costCents: number | null;
+  alreadyApplied: boolean;
+}
+
+/** BR-9: `double_charge` no se remedia con el botón. */
+export function canRemedy(line: { reason: string | null }): boolean {
+  return line.reason !== 'double_charge';
+}
+
+/** `POST /admin/vaults/:userId/unassigned-lines/:orderItemId/remedy` (§BOVEDA-REMEDIAR). */
+export function remedyUnassignedLine(userId: string, orderItemId: string, body: RemedyBody): Promise<RemedyResult> {
+  if (config.useMocks) {
+    return Promise.resolve({ outcome: body.confirmOutcome ?? 'created', folio: 'MOCK-0001', replacedFolio: null, costCents: body.costCents ?? null, alreadyApplied: false });
+  }
+  return apiRequest<RemedyResult>(
+    `/admin/vaults/${encodeURIComponent(userId)}/unassigned-lines/${encodeURIComponent(orderItemId)}/remedy`,
+    { method: 'POST', body },
+  );
+}
+
+function readRemedy(r: unknown): RemedyPreview | null {
+  if (!r || typeof r !== 'object') return null;
+  const o = r as Record<string, unknown>;
+  if (o.outcomePreview !== 'assigned' && o.outcomePreview !== 'replaced' && o.outcomePreview !== 'created') return null;
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  return { outcomePreview: o.outcomePreview, folio: typeof o.folio === 'string' ? o.folio : null, suggestedCostCents: n(o.suggestedCostCents), marketCents: n(o.marketCents) };
+}
+export function paidUnassignedLines(d: { unassignedLines?: { orderItemId: string; orderId: string; orderNumber: string | null; folio: string | null; fulfillmentFailedReason: string | null; card: Record<string, unknown> | null; finish: string | null; imageUrl: string | null; language?: string | null; remedy?: unknown }[] | null } | null | undefined): PaidUnassignedLine[] {
   return (d?.unassignedLines ?? [])
     .filter((l) => l && typeof l.orderId === 'string')
-    .map((l) => ({ orderItemId: l.orderItemId, orderId: l.orderId, orderNumber: l.orderNumber ?? null, folio: l.folio ?? null, reason: l.fulfillmentFailedReason ?? null, card: l.card ?? null, finish: l.finish ?? null, imageUrl: l.imageUrl ?? null, language: l.language ?? null }));
+    .map((l) => ({ orderItemId: l.orderItemId, orderId: l.orderId, orderNumber: l.orderNumber ?? null, folio: l.folio ?? null, reason: l.fulfillmentFailedReason ?? null, card: l.card ?? null, finish: l.finish ?? null, imageUrl: l.imageUrl ?? null, language: l.language ?? null, remedy: readRemedy(l.remedy) }));
 }

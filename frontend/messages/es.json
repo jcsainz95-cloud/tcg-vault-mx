@@ -8170,7 +8170,31 @@
           "count": "{count, plural, one {# pagada sin asignar} other {# pagadas sin asignar}}",
           "title": "Pagadas sin asignar ({count})",
           "help": "El cliente ya pagó estas cartas y no se le pudo asignar una copia igual. Consigue la carta y dala de alta: se asigna sola.",
-          "order": "Ver pedido {n}"
+          "order": "Ver pedido {n}",
+          "remedy": {
+            "doubleCharge": "No se remedia aquí: el cliente pagó dos veces. Decide cuál pedido reembolsar.",
+            "button": "Ya la tengo · agregar a bóveda",
+            "title": "Agregar a la bóveda",
+            "cancel": "Cancelar",
+            "confirm": "Confirmar",
+            "intro": "Se agregará a la bóveda de {owner}:",
+            "ownerFallback": "este cliente",
+            "what": {
+              "assigned": "Asignar la pieza original, folio {folio}.",
+              "replaced": "Reponer con la copia equivalente, folio {folio}.",
+              "created": "Crear una pieza nueva a su nombre.",
+              "unknown": "Se asignará, repondrá o creará la pieza según lo que haya en inventario."
+            },
+            "cost": "Costo de la pieza",
+            "costHint": "Prellenado al 70 % del precio de mercado. Puedes editarlo.",
+            "error": {
+              "costRequired": "Falta el costo: captúralo para crear la pieza.",
+              "costRequiredOperator": "No hay precio de mercado: un súper-admin debe capturar el costo.",
+              "changed": "Cambió lo que se hará con esta pieza. Revisa el resumen y confirma de nuevo.",
+              "ineligible": "Esta línea ya no se puede remediar (quizá otra persona o el proceso diario ya la resolvió). Se actualizó la lista.",
+              "generic": "No se pudo agregar. Intenta de nuevo."
+            }
+          }
         },
         "tab": "Qué debe haber",
         "drawer": {
