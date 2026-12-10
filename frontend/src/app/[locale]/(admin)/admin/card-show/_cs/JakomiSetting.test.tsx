@@ -41,4 +41,18 @@ describe('cardShowJakomiCollab', () => {
     expect(screen.queryByText(/Guardado/)).toBeNull();
     expect(api.apiRequest).toHaveBeenLastCalledWith('/admin/settings', { method: 'PUT', body: { cardShowJakomiCollab: false } });
   });
+
+  it('«Reintentar» tras un PUT fallido reenvía el PUT y no usa aria-checked=mixed', async () => {
+    api.apiRequest.mockResolvedValueOnce({ cardShowJakomiCollab: true }).mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce({ cardShowJakomiCollab: false });
+    const u = userEvent.setup();
+    renderWithProviders(<JakomiSetting />);
+    await waitFor(() => expect(screen.getByRole('switch')).toBeEnabled());
+    await u.click(screen.getByRole('switch'));
+    await screen.findByRole('alert');
+    expect(screen.getByRole('switch')).not.toHaveAttribute('aria-checked', 'mixed');
+    await u.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(api.apiRequest).toHaveBeenCalledTimes(3));
+    expect(api.apiRequest).toHaveBeenLastCalledWith('/admin/settings', { method: 'PUT', body: { cardShowJakomiCollab: false } });
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
 });

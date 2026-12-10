@@ -145,7 +145,8 @@ export function JakomiSetting() {
         <button
           type="button"
           role="switch"
-          aria-checked={failed ? 'mixed' : on}
+          aria-checked={on}
+          aria-busy={q.isLoading || save.isPending}
           aria-label={t('label')}
           disabled={q.isLoading || save.isPending || q.isError}
           onClick={() => { setSaved(false); save.mutate(!on); }}
@@ -159,7 +160,7 @@ export function JakomiSetting() {
       {failed && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-danger">
           <span>{t('error')}</span>
-          <button type="button" onClick={() => { if (q.isError) void q.refetch(); else save.reset(); }} className="min-h-[44px] border border-border-strong px-3 font-mono text-[11px] uppercase tracking-[0.06em] text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{t('retry')}</button>
+          <button type="button" onClick={() => { if (q.isError) void q.refetch(); else if (save.variables !== undefined) save.mutate(save.variables); else save.reset(); }} className="min-h-[44px] border border-border-strong px-3 font-mono text-[11px] uppercase tracking-[0.06em] text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{t('retry')}</button>
         </div>
       )}
     </section>

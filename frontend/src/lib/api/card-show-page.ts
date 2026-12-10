@@ -302,9 +302,9 @@ export interface NotifyBody {
 export async function postNotify(body: NotifyBody): Promise<void> {
   const res = await postJson('/notify', body);
   if (res.ok) return;
-  const j = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null;
+  const j = (await res.json().catch(() => null)) as { error?: { code?: string; message?: string; details?: Record<string, unknown> } } | null;
   const retry = Number.parseInt(res.headers.get('Retry-After') ?? '', 10);
-  throw new CardShowApiError(res.status, j?.error?.code ?? 'ERROR', j?.error?.message ?? 'error', undefined, Number.isFinite(retry) && retry >= 1 ? retry : undefined);
+  throw new CardShowApiError(res.status, j?.error?.code ?? 'ERROR', j?.error?.message ?? 'error', j?.error?.details,Number.isFinite(retry) && retry >= 1 ? retry : undefined);
 }
 
 /**
