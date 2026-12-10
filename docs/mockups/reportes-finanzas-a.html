@@ -1,0 +1,44 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Finanzas — opción A</title><link rel="stylesheet" href="reportes-base.css"></head><body>
+<div class="demo">Maqueta · Opción A «Informe de una página» · cifras de EJEMPLO (no son datos de la tienda) · MXN sin IVA</div>
+<div class="top"><b>TCG HUNT</b><span>Junta</span><span class="on">Finanzas</span><span>Ventas</span><span>Compras</span><span>Inventario</span><span>Operación</span><span>Marketing</span></div>
+<main class="wrap">
+<div class="crumb">Panel › Reportes › Finanzas</div>
+<div class="head"><h1>Finanzas</h1>
+<div class="chips d-only"><span class="chip">Hoy</span><span class="chip">7 días</span><span class="chip">30 días</span><span class="chip on">Este mes</span><span class="chip">Mes pasado</span><span class="chip">Trimestre</span><span class="chip">Año</span><span class="chip">Fechas…</span></div>
+<div class="chips m-only"><span class="chip on">Este mes ▾</span></div></div>
+<p class="period">Diciembre a la fecha · 1–10 dic 2026 (10 días) · se compara con 1–10 nov 2026 · hora de México</p>
+
+<section class="lead"><span class="lbl">Lo importante de este periodo</span>
+<h2>De cada $100 que vendes te quedan $22 antes de gastos fijos; hace un mes eran $24.</h2>
+<p>El costo de lo vendido creció más rápido que la venta (<b>+15.4 %</b> contra <b>+12.5 %</b>) y los envíos costaron $2,920 más de lo que se cobró por ellos.</p>
+<p class="why">Frase armada con reglas fijas a partir del estado de resultados de abajo (sin inteligencia artificial).</p></section>
+<div class="kpis"><div class="kpi"><div class="row"><span class="lbl">Ventas netas</span><span class="tag ok">Va bien</span></div><div class="val">$204,000</div><div><span class="up">▲ +12.5 %</span> <span class="cmp">antes $181,300</span></div><div id="s1"></div></div><div class="kpi"><div class="row"><span class="lbl">Ganancia bruta</span><span class="tag ok">Va bien</span></div><div class="val">$55,620</div><div><span class="up">▲ +5.4 %</span> <span class="cmp">antes $52,760</span></div><div id="s2"></div></div><div class="kpi"><div class="row"><span class="lbl">Margen bruto</span><span class="tag bad">Atención</span></div><div class="val">27.3 %</div><div><span class="down">▼ −1.8 pts</span> <span class="cmp">antes 29.1 %</span></div><div id="s3"></div></div><div class="kpi"><div class="row"><span class="lbl">Resultado antes de gastos fijos</span><span class="tag ok">Va bien</span></div><div class="val">$45,200</div><div><span class="up">▲ +3.0 %</span> <span class="cmp">antes $43,900</span></div><div id="s4"></div></div></div>
+<div class="grid3">
+<section class="q"><div class="lbl"><span>Del ingreso al resultado</span><span>1–10 dic</span></div><h2>¿A dónde se va cada peso que entra?</h2>
+<p class="so">El costo de la mercancía se lleva 73 % de la venta neta; comisión y envíos, otro 5 %.</p>
+<div class="bars" id="bridge" style="--lw:var(--blw);--vw:var(--bvw)"></div>
+<p class="note">Barras negras: totales. Rayadas: lo que se resta en cada paso. Gastos fijos aún sin capturar: el resultado es antes de gastos fijos.</p></section>
+<section class="q"><div class="lbl"><span>Ranking · líneas</span><span>resultado y cambio</span></div><h2>¿Qué línea aporta más?</h2>
+<p class="so bad">El sellado es la única línea que aporta menos que hace un mes.</p>
+<div class="bars" id="lines" style="--lw:var(--llw);--vw:var(--lvw)"></div>
+<p class="note">«Sin línea»: envíos de bóveda y compras a vendedores, que no nacen de un pedido.</p></section>
+</div>
+<section class="q" style="margin-top:34px"><div class="lbl"><span>Tendencia · consolidados</span><span class="seg"><span class="on">Mes</span><span>Trimestre</span><span>Semestre</span><span>Año</span></span></div><h2>¿Crece el negocio mes a mes?</h2>
+<p class="so">Noviembre fue el mejor mes: $468 mil de venta y $104 mil de resultado. El margen se mueve entre 27 % y 30 %.</p>
+<div class="legend"><span><i style="background:#d8d2c2"></i>Ventas netas (miles)</span><span><i style="background:#1a1a18"></i>Resultado antes de gastos fijos (miles)</span><span>% = margen bruto</span><span>dic* rayado = a la fecha, 10 días</span></div>
+<div class="chart" id="months"></div></section>
+<section class="q" style="margin-top:30px"><div class="lbl"><span>Informativo · no suma al resultado</span></div>
+<div class="figs"><div class="fig"><span class="lbl">IVA por pagar</span><div class="val">$31,936</div></div><div class="fig"><span class="lbl">Compras de inventario</span><div class="val">$86,500</div></div><div class="fig"><span class="lbl">Merma</span><div class="val">$1,240</div></div><div class="fig"><span class="lbl">Contracargos</span><div class="val">0</div></div></div></section>
+<details class="tbl" open><summary>Estado de resultados completo por línea (tabla de detalle) · Exportar CSV</summary><div class="scroll"><table><thead><tr><th>Renglón</th><th>Total</th><th>Sueltas</th><th>Sellado</th><th>Graduadas</th><th>Accesorios</th><th>Sin línea</th><th>Antes</th><th>Cambio</th></tr></thead><tbody>
+<tr><td>Ventas brutas</td><td class="n">$216,400</td><td class="n">$71,250</td><td class="n">$96,400</td><td class="n">$38,900</td><td class="n">$9,850</td><td class="n">—</td><td class="n">$191,900</td><td class="n up">▲ +12.8 %</td></tr>
+<tr class="sub"><td>− Descuentos</td><td class="n">$8,000</td><td class="n">$2,950</td><td class="n">$4,100</td><td class="n">$600</td><td class="n">$350</td><td class="n">—</td><td class="n">$6,900</td><td class="n down">▲ +15.9 %</td></tr>
+<tr class="sub"><td>− Reembolsos</td><td class="n">$4,400</td><td class="n">$1,900</td><td class="n">$2,300</td><td class="n">$0</td><td class="n">$200</td><td class="n">—</td><td class="n">$3,700</td><td class="n down">▲ +18.9 %</td></tr>
+<tr class="tot"><td>Ventas netas</td><td class="n">$204,000</td><td class="n">$66,400</td><td class="n">$90,000</td><td class="n">$38,300</td><td class="n">$9,300</td><td class="n">—</td><td class="n">$181,300</td><td class="n up">▲ +12.5 %</td></tr>
+<tr class="sub"><td>− Costo de lo vendido</td><td class="n">$148,380</td><td class="n">$39,840</td><td class="n">$74,700</td><td class="n">$28,725</td><td class="n">$5,115</td><td class="n">—</td><td class="n">$128,540</td><td class="n down">▲ +15.4 %</td></tr>
+<tr class="tot"><td>Ganancia bruta</td><td class="n">$55,620</td><td class="n">$26,560</td><td class="n">$15,300</td><td class="n">$9,575</td><td class="n">$4,185</td><td class="n">—</td><td class="n">$52,760</td><td class="n up">▲ +5.4 %</td></tr>
+<tr class="sub"><td>Margen</td><td class="n">27.3 %</td><td class="n">40.0 %</td><td class="n">17.0 %</td><td class="n">25.0 %</td><td class="n">45.0 %</td><td class="n">—</td><td class="n">29.1 %</td><td class="n down">▼ −1.8 pts</td></tr>
+<tr class="sub"><td>− Comisión de pago</td><td class="n">$7,500</td><td class="n">$2,390</td><td class="n">$3,240</td><td class="n">$1,380</td><td class="n">$335</td><td class="n">$155</td><td class="n">$6,640</td><td class="n down">▲ +13.0 %</td></tr>
+<tr class="sub"><td>± Envíos (resultado)</td><td class="n">−$2,920</td><td class="n">−$650</td><td class="n">−$1,900</td><td class="n">$420</td><td class="n">−$210</td><td class="n">−$580</td><td class="n">−$2,220</td><td class="n down">▼ −31.5 %</td></tr>
+<tr class="tot"><td>Resultado antes de gastos fijos</td><td class="n">$45,200</td><td class="n">$23,520</td><td class="n">$10,160</td><td class="n">$8,615</td><td class="n">$3,640</td><td class="n">−$735</td><td class="n">$43,900</td><td class="n up">▲ +3.0 %</td></tr>
+</tbody></table></div></details>
+</main><script src="reportes-charts.js"></script><script>run({s1:e=>spark(e,D.cur),s2:e=>spark(e,[4.1,3.6,4.7,5.9,8.4,9.0,4.3,4.8,5.1,5.7]),s3:e=>spark(e,[29.0,28.4,27.9,27.6,26.8,26.6,27.7,27.8,27.2,26.4],RED),s4:e=>spark(e,[3.3,2.9,3.8,4.8,6.8,7.3,3.5,3.9,4.2,4.7]),bridge:bridge,months:monthCols,lines:e=>hbars(e,D.lines.map(l=>{const d=(l.contrib-l.prevContrib)/Math.abs(l.prevContrib)*100;return [l.k,l.contrib,l.margin?('margen '+pct(l.margin)):'',money(l.contrib)+'<small class="'+(d<0?'down':'up')+'">'+(d<0?'▼ ':'▲ +')+pct(d)+'</small>']}))});</script></body></html>
