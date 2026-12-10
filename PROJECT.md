@@ -67,8 +67,8 @@ cuando el cliente lo pide); también **compramos cartas** (buylist). Texto largo
 - Aviso de privacidad y términos mínimos; en vivo sin datos fiscales (se regulariza). PII (INE, CLABE, RFC) cifrada y enmascarada; INE con retención acotada.
 
 **Specs en `docs/specs/` (HECHOS 2026-11-06/10):** P-PROMOS, §PSA-ACABADO, §PROMOS-MASTERSET y §AUTO (sync diario con reintento, duda ⇒ cuarentena; manual solo KYC, SPEI, empaque).
-**§REPORTES-CEO (HECHOS 2026-11-22/23; `API_CONTRACT_REPORTES.md`; gates qa + seg.; solo `super_admin` ve dinero):** «junta de dirección» por áreas, cada cifra en UNA pantalla; R5 **pendiente:** spread de envíos.
-**§D9 · comisión DENTRO del precio (HECHOS 2026-11-09; `docs/specs/D9_COMISION.md`):** el precio exhibido ya incluye la comisión (≈4.4 %), sin decir «comisión»; Stripe es solo gasto; precio final del dueño no se toca.
+**§REPORTES-CEO (HECHOS 2026-11-22/23; `API_CONTRACT_REPORTES.md`; gates qa + seg.; solo `super_admin` ve dinero):** «junta de dirección» por áreas; R5 **pendiente:** spread de envíos.
+**§D9 · comisión DENTRO del precio (HECHOS 2026-11-09; `docs/specs/D9_COMISION.md`):** el precio exhibido ya incluye la comisión (≈4.4 %), sin decir «comisión»; precio final del dueño no se toca.
 **§WSH (HECHOS 2026-11-08):** lista de deseos siempre activa. **§PROV (HECHOS 2026-11-12; `API_CONTRACT_PROVEEDORES.md`; gates qa + seg.):** mayoreo con tiendas aliadas (mín. 1 case); rol `supplier` aislado; **tope duro 100 % del mercado**; automatismos APAGADOS al arrancar. **§MARKETPLACE-PROV (HECHOS 2026-11-22; `API_CONTRACT_MARKETPLACE.md`):** por invitación, ≥15 proveedores, margen neto ≥3 %.
 
 **§PISO-COSTO (HECHOS 2026-11-28; `API_CONTRACT_PISO_COSTO.md` + `_CRITERIOS`, PC-1..38; gates qa + seg.):** SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo (A); el dueño puede liberarlo con un precio MÍNIMO (B). Nace en `shadow`; `on` tras medir.
@@ -91,14 +91,14 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 8. **Seguridad**: sin críticos/altos abiertos; dinero idempotente sin carreras; authz por rol sin IDOR.
 9. **§PERSONA**: botón solo con `preparedAt` y sin guía; 2 pulsaciones ⇒ 1 entrega y 1 correo; P&L sin «costo faltante».
 10. **§ORIGEN-VISITA** (HECHOS 2026-11-26; `API_CONTRACT_ORIGEN.md`): origen del pedido sin cookies; ≥ 90 % con origen (con N).
-11. **§AUTO-ENLACE** (HECHOS 2026-11-27; `API_CONTRACT_AUTOENLACE.md`; gates qa + seg.): cada día se ligan y precian solas cartas sin precio (primero las a la venta); lo irresoluble sale en UNA lista; solo por nombre IGUAL.
+11. **§AUTO-ENLACE** (HECHOS 2026-11-27; `API_CONTRACT_AUTOENLACE.md`; gates qa + seg.): cada día se ligan y precian solas las cartas sin precio; lo irresoluble sale en UNA lista.
 12. **§SEO-AGOTADA** (HECHOS 2026-12-02): agotada ⇒ indexable, «Agotado» visible, `Product` sin `offers`; sin `price` ⇒ sin `Offer`.
 13. **§PEDIDOS-FALLIDOS** (HECHOS 2026-12-06 B; `API_CONTRACT_PEDIDOS_FALLIDOS.md`, PF-1..14; gates qa + seg.): pedido fallido guarda su motivo; vencido/rechazado ⇒ UN correo «reintenta».
 14. **§BUSCADOR** (HECHOS 2026-12-07; `API_CONTRACT_BUSCADOR.md`, BUS-1..31; gates qa + seg.): error de dedo ⇒ «¿Quisiste decir…?»; sin stock ⇒ sin precio + «Avísame».
 15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`, 6 entregas; gates qa + seg.): todo se paga con precios del panel (entrada + torneos); QR al correo; cancelar solo antes de empezar (reembolso total automático).
-16. **§NOMBRE-APELLIDO** (HECHOS 2026-12-09; `API_CONTRACT_NOMBRE_APELLIDO.md`, NA-1..12; gates qa + seg.): nombre y apellidos reales en casillas separadas; incompleto o username ⇒ se pide al entrar.
+16. **§NOMBRE-APELLIDO** (HECHOS 2026-12-09; `API_CONTRACT_NOMBRE_APELLIDO.md`, NA-1..12; gates qa + seg.): nombre y apellidos reales en casillas separadas; incompleto ⇒ se pide al entrar.
 17. **§CS-RECUPERA** (HECHOS 2026-12-09; `API_CONTRACT_CARDSHOW_RECUPERA.md`, CSR-1..22; gates qa + seg.): opción A: un formulario «Soy: Asistente · Vendedor · Patrocinador» guardado en Contactos; mapa; «TCG HUNT × Jakomi» con interruptor (ON); privacidad 0.8.
-18. **§BOVEDA-REMEDIAR** (HECHOS 2026-12-10; `docs/API_CONTRACT_BOVEDA_REMEDIAR.md`, BR-1..12; gates qa + seg.): en «Pagadas sin asignar» UN botón por línea «Ya la tengo · agregar a bóveda». Libre ⇒ la asigna; otra copia igual libre ⇒ la repone; ninguna ⇒ crea la pieza con la identidad exacta de la línea (costo = 70 % del mercado de esa versión, editable en la confirmación) y la asigna. Un paso de confirmación con folio; idempotente (2 clics/2 operadores ⇒ 1 pieza); bitácora; no mueve dinero del cliente.
+18. **§BOVEDA-REMEDIAR** (HECHOS 2026-12-10; `docs/API_CONTRACT_BOVEDA_REMEDIAR.md`, BR-1..12; gates qa + seg.): en «Pagadas sin asignar» UN botón por línea «Ya la tengo · agregar a bóveda»: asigna la pieza libre, o repone con copia igual, o crea la pieza con la identidad exacta de la línea (costo 70 % del mercado, editable). Confirmación de un paso con folio; idempotente; bitácora; sin mover dinero del cliente.
 
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
