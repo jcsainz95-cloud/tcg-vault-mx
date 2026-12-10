@@ -46,7 +46,10 @@ export interface SettleLineContext {
   now: Date;
   /** `false` ⇒ solo (a)/(b)/R2/(c): la reposición por copia queda para quien decida (reparación de pedidos anteriores). */
   allowReplace: boolean;
-  source: 'settle' | 'repair';
+  /** `remedy` = el botón «agregar a bóveda» (§BOVEDA-REMEDIAR): misma función, un humano de testigo. */
+  source: 'settle' | 'repair' | 'remedy';
+  /** Quien pulsó el botón (solo `remedy`): queda en `InventoryMovement.actorUserId`. */
+  actorUserId?: string | null;
   /** Órdenes `pending` que ESTA tx puso en `failed` por R2 (para soltar lo que sobre y cancelar su PI post-commit). */
   failedHere: Set<string>;
 }
@@ -115,6 +118,14 @@ async function markAttention(
   otherOrderId?: string,
 ): Promise<SettleLineResult> {
   const was = item?.status ?? 'missing';
+  // §BOVEDA-REMEDIAR: el botón no marca «requiere atención» (si no hay copia, CREA la pieza); solo informa el resultado.
+  if (ctx.source === 'remedy') {
+    return {
+      outcome: { kind: 'attention', was, reason, ...(otherOrderId ? { otherOrderId } : {}) },
+      inventoryItemId: oi.inventoryItemId,
+      changed: false,
+    };
+  }
   // Idempotente: la PRIMERA marca manda (un reintento que sigue sin copia no reescribe la fecha ni vuelve a auditar).
   const marked = await ctx.tx.orderItem.updateMany({
     where: { id: oi.id, fulfillmentFailedAt: null },
@@ -154,7 +165,14 @@ async function movement(
   reason: MovementReason = MovementReason.settle,
 ): Promise<void> {
   await ctx.tx.inventoryMovement.create({
-    data: { itemId, fromStatus, toStatus: (data.status as InventoryItem['status']) ?? fromStatus, reason, note },
+    data: {
+      itemId,
+      fromStatus,
+      toStatus: (data.status as InventoryItem['status']) ?? fromStatus,
+      reason,
+      actorUserId: ctx.actorUserId ?? null,
+      note: ctx.source === 'remedy' ? `${note} — remediada por operador` : note,
+    },
   });
 }
 
@@ -184,25 +202,35 @@ async function flagOther(ctx: SettleLineContext, line: { id: string; orderId: st
   });
 }
 
+/** La copia equivalente libre más antigua (misma consulta para tomarla y para la vista previa del botón «agregar a bóveda»). */
+export async function findEquivalentCopyCandidate(
+  db: Pick<Prisma.TransactionClient, 'inventoryItem'>,
+  orig: InventoryItem,
+  tried: string[],
+): Promise<Pick<InventoryItem, 'id' | 'folio' | 'status'> | null> {
+  return db.inventoryItem.findFirst({
+    where: {
+      ...FREE_PLATFORM_WHERE,
+      ...equivalentCopyWhere(orig),
+      id: { notIn: tried },
+      // Ni en un envío vivo ni reclamada por una línea de un pedido liquidado que aún no se reparó.
+      shipmentItems: { none: { shipmentRequest: { status: { not: 'cancelado' } } } },
+      orderItems: { none: { refund: null, order: { status: 'settled' } } },
+    },
+    orderBy: [{ createdAt: 'asc' }, { folio: 'asc' }],
+    select: { id: true, folio: true, status: true },
+  });
+}
+
 /** (d) — busca y toma (CAS) la copia equivalente más antigua; si pierde la carrera, pasa a la siguiente candidata. */
 async function takeEquivalentCopy(
   ctx: SettleLineContext,
   orig: InventoryItem,
+  excludeId: string = orig.id,
 ): Promise<Pick<InventoryItem, 'id' | 'folio' | 'status'> | null> {
-  const tried: string[] = [orig.id];
+  const tried: string[] = [orig.id, excludeId];
   for (let i = 0; i < MAX_COPY_ATTEMPTS; i += 1) {
-    const cand = await ctx.tx.inventoryItem.findFirst({
-      where: {
-        ...FREE_PLATFORM_WHERE,
-        ...equivalentCopyWhere(orig),
-        id: { notIn: tried },
-        // Ni en un envío vivo ni reclamada por una línea de un pedido liquidado que aún no se reparó.
-        shipmentItems: { none: { shipmentRequest: { status: { not: 'cancelado' } } } },
-        orderItems: { none: { refund: null, order: { status: 'settled' } } },
-      },
-      orderBy: [{ createdAt: 'asc' }, { folio: 'asc' }],
-      select: { id: true, folio: true, status: true },
-    });
+    const cand = await findEquivalentCopyCandidate(ctx.tx, orig, tried);
     if (!cand) return null;
     const won = await ctx.tx.inventoryItem.updateMany({
       where: { id: cand.id, ...FREE_PLATFORM_WHERE },
@@ -215,11 +243,67 @@ async function takeEquivalentCopy(
 }
 
 /**
+ * (d) — toma la copia equivalente de `identity` y reapunta la línea (`original` queda como `replacedInventoryItemId`). `identity` ≠ `original`
+ * solo en el botón cuando la pieza original ya cambió de identidad (se busca por lo que la LÍNEA compró). `null` ⇒ no hay copia.
+ */
+export async function replaceLineWithCopy(
+  ctx: SettleLineContext,
+  oi: SettleLineLike,
+  item: InventoryItem,
+  identity: InventoryItem,
+): Promise<SettleLineResult | null> {
+  const { tx, order, mode } = ctx;
+  const copy = await takeEquivalentCopy(ctx, identity, item.id);
+  if (!copy) return null;
+  const data = deliveredData(mode, order.userId);
+  await movement(ctx, copy.id, copy.status, data, `repuesta en lugar de ${item.folio} en el pedido ${order.orderNumber ?? order.id}`);
+  await movement(ctx, item.id, item.status, { status: item.status }, `reemplazada por ${copy.folio} en el pedido ${order.orderNumber ?? order.id}`, MovementReason.replacement);
+  await tx.orderItem.update({
+    where: { id: oi.id },
+    data: { inventoryItemId: copy.id, replacedInventoryItemId: item.id, fulfillmentFailedAt: null, fulfillmentFailedReason: null },
+  });
+  // Las filas que COPIAN el id de la pieza se reapuntan (la colocación de bóveda y el envío directo ya creados, si los hay).
+  await tx.vaultPlacementItem.updateMany({ where: { orderItemId: oi.id }, data: { inventoryItemId: copy.id } });
+  await tx.shipmentItem.updateMany({
+    where: { inventoryItemId: item.id, shipmentRequest: { orderId: order.id } },
+    data: { inventoryItemId: copy.id },
+  });
+  await audit(ctx, 'order.settle_item_replaced', {
+    orderItemId: oi.id,
+    originalInventoryItemId: item.id,
+    originalFolio: item.folio,
+    copyInventoryItemId: copy.id,
+    copyFolio: copy.folio,
+    was: item.status,
+    source: ctx.source,
+  });
+  return {
+    outcome: { kind: 'replaced', was: item.status, copyId: copy.id, copyFolio: copy.folio, originalFolio: item.folio },
+    inventoryItemId: copy.id,
+  };
+}
+
+/**
  * La función compartida. Escribe SOLO dentro de `ctx.tx`; devuelve qué pasó y qué pieza respalda la línea. No lanza por «no hay
  * pieza»: ese caso es «requiere atención» (la orden ya cobró).
  */
-export async function settleLineOrReplace(ctx: SettleLineContext, oi: SettleLineLike): Promise<SettleLineResult> {
+export async function settleLineOrReplace(ctx: SettleLineContext, oiIn: SettleLineLike): Promise<SettleLineResult> {
   const { tx, order, mode } = ctx;
+  let oi = oiIn;
+  // §BOVEDA-REMEDIAR BR-6 — la reparación diaria y el botón se serializan POR LÍNEA: candado de fila + relectura (CAS). Si otro ya
+  // reapuntó la línea (copia o pieza creada) entre el escaneo y aquí, este cuerpo NO la pisa: devuelve lo que ya respalda la línea.
+  // `source:'settle'` NO toma este candado y no deja hueco: ambos llamadores (`onPaymentSucceeded`, rama directo) la ejecutan DENTRO de
+  // la misma tx que gana el CAS del Order `pending|failed → settled`; el botón exige `order.status='settled'` ya confirmado, así que solo
+  // ve la línea después del commit de la liquidación (la exclusión la da el CAS del Order; una repetición de la liquidación pierde ese
+  // CAS y no escribe). La prueba `remedio vs liquidación tardía` (boveda-remediar.e2e-spec) lo mide N=20.
+  if (ctx.source !== 'settle') {
+    await tx.$queryRaw`SELECT id FROM "OrderItem" WHERE id = ${oi.id} FOR UPDATE`;
+    const fresh = await tx.orderItem.findUnique({ where: { id: oi.id }, select: { inventoryItemId: true, fulfillmentFailedAt: true } });
+    if (fresh && fresh.inventoryItemId !== oi.inventoryItemId) {
+      return { outcome: { kind: 'already' }, inventoryItemId: fresh.inventoryItemId, changed: false };
+    }
+    if (fresh) oi = { ...oi, fulfillmentFailedAt: fresh.fulfillmentFailedAt };
+  }
   const item = await tx.inventoryItem.findUnique({ where: { id: oi.inventoryItemId } });
   if (!item) return markAttention(ctx, oi, null, 'item_missing');
 
@@ -301,7 +385,15 @@ export async function settleLineOrReplace(ctx: SettleLineContext, oi: SettleLine
     data: freeData,
   });
   if (free.count === 1) {
-    await movement(ctx, cur.id, cur.status, freeData, `ANOMALÍA: pieza no reservada al liquidar el pedido ${order.orderNumber ?? order.id} (estaba ${cur.status}); recuperada por pago confirmado`);
+    await movement(
+      ctx,
+      cur.id,
+      cur.status,
+      freeData,
+      ctx.source === 'remedy'
+        ? `pieza ${cur.folio} asignada al pedido ${order.orderNumber ?? order.id} (estaba ${cur.status})`
+        : `ANOMALÍA: pieza no reservada al liquidar el pedido ${order.orderNumber ?? order.id} (estaba ${cur.status}); recuperada por pago confirmado`,
+    );
     await audit(ctx, 'order.settle_item_recovered', { orderItemId: oi.id, inventoryItemId: cur.id, was: cur.status, source: ctx.source });
     await clearAttention(ctx, oi);
     return { outcome: { kind: 'recovered', was: cur.status }, inventoryItemId: cur.id };
@@ -309,35 +401,8 @@ export async function settleLineOrReplace(ctx: SettleLineContext, oi: SettleLine
 
   // (d) copia equivalente.
   if (ctx.allowReplace) {
-    const copy = await takeEquivalentCopy(ctx, item);
-    if (copy) {
-      const data = deliveredData(mode, order.userId);
-      await movement(ctx, copy.id, copy.status, data, `repuesta en lugar de ${item.folio} en el pedido ${order.orderNumber ?? order.id}`);
-      await movement(ctx, item.id, item.status, { status: item.status }, `reemplazada por ${copy.folio} en el pedido ${order.orderNumber ?? order.id}`, MovementReason.replacement);
-      await tx.orderItem.update({
-        where: { id: oi.id },
-        data: { inventoryItemId: copy.id, replacedInventoryItemId: item.id, fulfillmentFailedAt: null, fulfillmentFailedReason: null },
-      });
-      // Las filas que COPIAN el id de la pieza se reapuntan (la colocación de bóveda y el envío directo ya creados, si los hay).
-      await tx.vaultPlacementItem.updateMany({ where: { orderItemId: oi.id }, data: { inventoryItemId: copy.id } });
-      await tx.shipmentItem.updateMany({
-        where: { inventoryItemId: item.id, shipmentRequest: { orderId: order.id } },
-        data: { inventoryItemId: copy.id },
-      });
-      await audit(ctx, 'order.settle_item_replaced', {
-        orderItemId: oi.id,
-        originalInventoryItemId: item.id,
-        originalFolio: item.folio,
-        copyInventoryItemId: copy.id,
-        copyFolio: copy.folio,
-        was: item.status,
-        source: ctx.source,
-      });
-      return {
-        outcome: { kind: 'replaced', was: item.status, copyId: copy.id, copyFolio: copy.folio, originalFolio: item.folio },
-        inventoryItemId: copy.id,
-      };
-    }
+    const rep = await replaceLineWithCopy(ctx, oi, item, item);
+    if (rep) return rep;
   }
 
   // La reparación diaria no repone pedidos anteriores al despliegue (siguen en la lista del dueño): ni se marca ni se escribe.

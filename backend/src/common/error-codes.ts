@@ -1009,6 +1009,14 @@ export const ErrorCode = {
   // §FICHA-CLIENTE (contrato §1b): el cliente ya tiene 200 notas internas vivas (409).
   NOTE_LIMIT: 'NOTE_LIMIT',
 
+  // §BOVEDA-REMEDIAR (anexo BR): 409 el resultado real difiere de `confirmOutcome` (details { outcome, folio }); 409 línea no remediable
+  // con el botón (pedido no liquidado/de bóveda, reembolsada, `double_charge`, identidad incompleta); 422 sin mercado y sin `costCents`;
+  // 422 `costCents` fuera de 0…mercado. Emisor: `vault` (POST /admin/vaults/:userId/unassigned-lines/:orderItemId/remedy).
+  REMEDY_OUTCOME_CHANGED: 'REMEDY_OUTCOME_CHANGED',
+  REMEDY_NOT_ELIGIBLE: 'REMEDY_NOT_ELIGIBLE',
+  COST_REQUIRED: 'COST_REQUIRED',
+  COST_OUT_OF_RANGE: 'COST_OUT_OF_RANGE',
+
   // §PISO-COSTO F0b (API_CONTRACT_MOTOR_PRECIO): 422. Un alta de tipo `compra` sin `acquisitionCostCents` (0 explícito SÍ vale:
   // regalo/promo). Emisor: `inventory` (alta única, por lote y graduadas). details { field: 'acquisitionCostCents' }.
   ACQUISITION_COST_REQUIRED: 'ACQUISITION_COST_REQUIRED',

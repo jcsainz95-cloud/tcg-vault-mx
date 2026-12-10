@@ -126,7 +126,7 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
     await p.cardShowEvent.deleteMany({ where: { id: { in: eventIds } } });
     await p.cardShowTable.deleteMany({ where: { contactId: { in: contactIds } } });
     await p.cardShowSponsorship.deleteMany({ where: { contactId: { in: contactIds } } });
-    await p.cardShowContact.deleteMany({ where: { OR: [{ id: { in: contactIds } }, { firstName: { contains: RUN } }] } });
+    await p.cardShowContact.deleteMany({ where: { OR: [{ id: { in: contactIds } }, { firstName: { contains: RUN } }, { email: { contains: RUN } }] } });
     await p.cardShowLead.deleteMany({ where: { email: { contains: RUN } } });
     await p.auditLog.deleteMany({ where: { action: { in: ['card_show.page_published', 'card_show.hero_image_set', 'card_show.sponsorship_logo_set'] }, entityId: { in: eventIds } } });
     for (const v of ips) await redis.del(`cardshow:t:notify:h:${v}`);
@@ -150,7 +150,7 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
     await p.cardShowSponsorship.deleteMany({ where: { eventId: { in: eventIds } } });
     await p.cardShowExpense.deleteMany({ where: { eventId: { in: eventIds } } });
     await p.cardShowEvent.deleteMany({ where: { id: { in: eventIds } } });
-    await p.cardShowContact.deleteMany({ where: { id: { in: contactIds } } });
+    await p.cardShowContact.deleteMany({ where: { OR: [{ id: { in: contactIds } }, { email: { contains: RUN } }] } }); // CSR-5: «Avísame» ya crea el contacto al instante
     await p.cardShowLead.deleteMany({ where: { email: { contains: RUN } } });
     eventIds.length = 0;
     contactIds.length = 0;
@@ -256,7 +256,7 @@ describe('§CARDSHOW-EVENTOS entrega 2 — backend (CSE-2.x [B])', () => {
       const hd = await h.api('GET', '/card-show/header');
       expect(hd.status).toBe(200);
       expect(hd.headers['cache-control']).toBe('public, max-age=60, s-maxage=60');
-      expect(hd.body).toEqual({ headerTab: r.body.headerTab });
+      expect(hd.body).toEqual({ headerTab: r.body.headerTab, brand: { jakomi: true } }); // CSR-15/19: la marca viaja en /header y /page (default ON)
       expect(r.body).toEqual(expect.objectContaining({ stage: expect.any(String), headerTab: expect.any(Boolean), contact: { whatsapp: null, email: 'contacto@tcghunt.mx' }, notifyOpen: expect.any(Boolean) }));
       page.clearCache();
       const a = await page.publicPage();

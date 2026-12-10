@@ -15,6 +15,7 @@ import {
 } from '@/lib/api/card-show-page';
 import { formatMoneyCents } from '@/lib/format';
 import { Countdown } from '../_components/Countdown';
+import { MapFocusRing } from '../_components/MapFocusRing';
 import { NotifyForm } from './NotifyForm';
 import { dayLong, dayShort, rangeLabel, rangeShort, startIso, todayMx } from './format';
 
@@ -135,19 +136,22 @@ function WhatsappLink({ whatsapp, className }: { whatsapp: string | null; classN
   );
 }
 
-function Partners({ event, renderImage }: { event: CsPubEvent; renderImage: RenderImage }) {
-  if (event.partners.length === 0) return null;
+function Partners({ event, renderImage, jakomi }: { event: CsPubEvent; renderImage: RenderImage; jakomi: boolean }) {
+  // CSR-16: logos de patrocinio solo con evento vigente (esta sección solo existe en on_sale/live) y `logoKey` subido; sin nada que mostrar no hay sección.
+  const logos = event.partners.filter((p) => p.logoUrl);
+  if (logos.length === 0 && !jakomi) return null;
   return (
     <section className="gutter border-b border-border py-10" aria-label={C.partners.label}>
-      <p className="eyebrow">{C.partners.label}</p>
+      <p className="eyebrow">{logos.length > 0 ? C.partners.sponsors : C.partners.label}</p>
       <ul className="mt-5 flex flex-wrap items-center gap-x-10 gap-y-6">
-        {event.partners.map((p) => (
+        {jakomi && (
+          <li className="flex items-center gap-3">
+            {renderImage({ src: CARD_SHOW.colaborador.logo, alt: CARD_SHOW.colaborador.nombre, className: 'h-16 w-auto max-w-[180px] object-contain' })}
+          </li>
+        )}
+        {logos.map((p) => (
           <li key={p.name} className="flex items-center gap-3">
-            {p.logoUrl ? (
-              renderImage({ src: p.logoUrl, alt: p.name, className: 'h-12 w-auto max-w-[180px] object-contain' })
-            ) : (
-              <span className="font-brand text-xl font-bold">{p.name}</span>
-            )}
+            {renderImage({ src: p.logoUrl as string, alt: p.name, className: 'h-12 w-auto max-w-[180px] object-contain' })}
           </li>
         ))}
       </ul>
@@ -155,8 +159,16 @@ function Partners({ event, renderImage }: { event: CsPubEvent; renderImage: Rend
   );
 }
 
-function When({ event, how }: { event: CsPubEvent; how: readonly string[] }) {
+/** CSR-10..13: dirección + nombre del lugar, sin API key. */
+export function mapQuery(v: { name: string; address: string | null }): string {
+  return [v.address, v.name].filter(Boolean).join(', ');
+}
+
+function When({ event, how, embedded }: { event: CsPubEvent; how: readonly string[]; embedded: boolean }) {
   const v = event.venue;
+  const q = v.address ? encodeURIComponent(mapQuery(v)) : null;
+  const openUrl = q ? `https://www.google.com/maps/search/?api=1&query=${q}` : null;
+  const embedUrl = q ? `https://www.google.com/maps?q=${q}&output=embed` : null;
   return (
     <section id="cuando" className="gutter py-16">
       <Eyebrow>{C.when.eyebrow}</Eyebrow>
@@ -187,7 +199,25 @@ function When({ event, how }: { event: CsPubEvent; how: readonly string[] }) {
             {v.area ? <><br />{v.area}</> : null}
             {v.address ? <><br />{v.address}</> : null}
           </p>
+          {openUrl && (
+            <a href={openUrl} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-[44px] items-center font-medium text-accent underline underline-offset-4">
+              {C.map.open} <span aria-hidden>&nbsp;→</span>
+            </a>
+          )}
         </div>
+        {embedUrl && !embedded && (
+          <figure className="cs-map m-0 sm:col-span-2" data-testid="cs-map">
+            <iframe
+              className="cs-map-frame h-[320px] w-full border border-border-strong sm:h-[400px]"
+              src={embedUrl}
+              title={C.map.title([v.name, v.address].filter(Boolean).join(', '))}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              allowFullScreen
+            />
+            <MapFocusRing />
+          </figure>
+        )}
         {how.length > 0 && (
           <div>
             <p className="eyebrow text-accent">{C.when.howTo}</p>
@@ -370,19 +400,23 @@ function NotifyBlock({ preview, eyebrow, title, lede }: { preview: boolean; eyeb
   );
 }
 
-function Topbar({ cta }: { cta: { label: string; href: string } | null }) {
+function Topbar({ cta, jakomi }: { cta: { label: string; href: string } | null; jakomi: boolean }) {
   return (
     <header className="sticky top-0 z-30 border-b border-on-ink-rule bg-ink text-on-ink">
       <div className="gutter flex items-center justify-between gap-3 py-3">
-        <Link href="/" aria-label={C.homeAria} className="flex items-center gap-2 whitespace-nowrap sm:gap-2.5">
+        <Link href="/" aria-label={jakomi ? C.homeAria : C.homeAriaSolo} className="flex items-center gap-2 whitespace-nowrap sm:gap-2.5">
           <LogoTcgHunt variant="mark-dark" size={30} decorative className="shrink-0" />
           <span className="font-brand text-[14px] font-bold uppercase leading-none tracking-[0.02em] text-on-ink min-[390px]:text-base min-[390px]:tracking-wordmark">
             TCG&nbsp;HUNT
           </span>
-          <span aria-hidden className="mx-1.5 font-mono text-sm text-[color:var(--hunt-red-up)]">×</span>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={CARD_SHOW.colaborador.mascota} alt="" aria-hidden className="h-7 w-auto shrink-0 border border-on-ink-rule bg-white p-0.5 sm:h-9" />
-          <span className="font-brand text-[13px] font-bold leading-none text-on-ink min-[390px]:text-base">Jakomi</span>
+          {jakomi && (
+            <>
+              <span aria-hidden className="mx-1.5 font-mono text-sm text-[color:var(--hunt-red-up)]">×</span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={CARD_SHOW.colaborador.mascota} alt="" aria-hidden className="h-7 w-auto shrink-0 border border-on-ink-rule bg-white p-0.5 sm:h-9" />
+              <span className="font-brand text-[13px] font-bold leading-none text-on-ink min-[390px]:text-base">Jakomi</span>
+            </>
+          )}
         </Link>
         {cta ? (
           <a href={cta.href} className="hidden min-h-[44px] items-center justify-center border-2 border-on-ink bg-accent px-4 font-mono text-[11px] uppercase leading-none tracking-label text-accent-fg hover:bg-[color:var(--hunt-red-hover)] sm:inline-flex">
@@ -400,7 +434,7 @@ function Footer({ page }: { page: CsPublicPage }) {
     <footer className="bg-ink text-on-ink">
       <div className="gutter grid gap-8 py-12 sm:grid-cols-2">
         <div>
-          <p className="font-brand text-lg font-bold uppercase tracking-wordmark">{C.brand}</p>
+          <p className="font-brand text-lg font-bold uppercase tracking-wordmark">{page.brand.jakomi ? C.brandCollab : C.brand}</p>
           <p className="eyebrow mt-2">tcghunt.mx/card-show</p>
         </div>
         <div className="flex flex-col gap-2 text-sm">
@@ -452,7 +486,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
   const { stage, event, recap, contact } = page;
   const wa = contact.whatsapp;
   const top = (cta: { label: string; href: string } | null) =>
-    embedded ? <div className="border-b border-on-ink-rule bg-ink px-4 py-3 font-brand text-sm font-bold uppercase text-on-ink">TCG HUNT</div> : <Topbar cta={cta} />;
+    embedded ? <div className="border-b border-on-ink-rule bg-ink px-4 py-3 font-brand text-sm font-bold uppercase text-on-ink">{page.brand.jakomi ? C.brandCollab : C.brand}</div> : <Topbar cta={cta} jakomi={page.brand.jakomi} />;
   const root = (children: ReactNode) => (
     <div data-cs-root data-stage={stage} className="bg-bg text-text">
       {children}
@@ -465,7 +499,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
     const c = C.before;
     return root(
       <>
-        {top(page.notifyOpen ? { label: C.notify.cta, href: '#avisame' } : null)}
+        {top({ label: C.notify.cta, href: '#avisame' })}
         <Main embedded={embedded}>
           <Hero
             embedded={embedded}
@@ -476,9 +510,9 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
             lede={c.lede}
             facts={c.facts}
             access={c.access}
-            actions={page.notifyOpen ? <a href="#avisame" className={btn}>{C.notify.cta}</a> : null}
+            actions={<a href="#avisame" className={btn}>{C.notify.cta}</a>}
           />
-          {page.notifyOpen && <NotifyBlock preview={embedded} eyebrow={C.notify.eyebrow} title={C.notify.title} lede={C.notify.lede} />}
+          <NotifyBlock preview={embedded} eyebrow={C.notify.eyebrow} title={C.notify.title} lede={C.notify.lede} />
         </Main>
       </>,
     );
@@ -490,7 +524,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
     const recapDates = recap ? rangeLabel(recap.dates.map((date) => ({ date, opensAt: '', closesAt: '' }))) : null;
     return root(
       <>
-        {top(page.notifyOpen ? { label: C.notify.cta, href: '#avisame' } : null)}
+        {top({ label: C.notify.cta, href: '#avisame' })}
         <Main embedded={embedded}>
           <Hero
             embedded={embedded}
@@ -501,7 +535,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
             lede={c.lede}
             facts={recap ? [[C.facts.event, recap.name], ...(recapDates ? ([[C.facts.dates, recapDates]] as const) : [])] : []}
             access={c.access}
-            actions={page.notifyOpen ? <a href="#avisame" className={btn}>{C.notify.cta}</a> : null}
+            actions={<a href="#avisame" className={btn}>{C.notify.cta}</a>}
             extra={recap ? <Stats items={[[c.stats.attendees, recap.attendees], [c.stats.tournaments, recap.tournaments], [c.stats.tables, recap.tables]]} /> : null}
           />
           {recap && recap.winners.length > 0 && (
@@ -518,7 +552,7 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
               </ul>
             </section>
           )}
-          {page.notifyOpen && <NotifyBlock preview={embedded} eyebrow={c.next} title={c.nextTitle} lede={c.nextLede} />}
+          <NotifyBlock preview={embedded} eyebrow={c.next} title={c.nextTitle} lede={c.nextLede} />
         </Main>
       </>,
     );
@@ -584,10 +618,10 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
         nodes.push(<div key={id}>{heroNode}</div>);
         break;
       case 'partners':
-        nodes.push(<Partners key={id} event={ev} renderImage={renderImage} />);
+        nodes.push(<Partners key={id} event={ev} renderImage={renderImage} jakomi={page.brand.jakomi} />);
         break;
       case 'when':
-        nodes.push(<When key={id} event={ev} how={sectionOf(page.sections, 'when')?.texts.howToArrive ?? []} />);
+        nodes.push(<When key={id} event={ev} embedded={embedded} how={sectionOf(page.sections, 'when')?.texts.howToArrive ?? []} />);
         break;
       case 'entry':
         nodes.push(<Entry key={id} event={ev} live={live} embedded={embedded} />);
@@ -607,7 +641,10 @@ export function PublicPage({ page, embedded = false, now, renderImage = plainIma
   return root(
     <>
       {top(!live && ev.onSale ? { label: C.onSale.buy, href: '/card-show/comprar' } : null)}
-      <Main embedded={embedded}>{nodes}</Main>
+      <Main embedded={embedded}>
+        {nodes}
+        <NotifyBlock preview={embedded} eyebrow={C.notify.eyebrow} title={C.notify.title} lede={C.notify.lede} />
+      </Main>
     </>,
   );
 }

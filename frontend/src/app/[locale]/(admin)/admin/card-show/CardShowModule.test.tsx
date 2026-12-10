@@ -15,7 +15,7 @@ const m = vi.hoisted(() => ({
   listCsEvents: vi.fn(), getCsEvent: vi.fn(), createCsEvent: vi.fn(), patchCsEvent: vi.fn(), duplicateCsEvent: vi.fn(), putCsDays: vi.fn(),
   getCsSummary: vi.fn(), createCsTournament: vi.fn(), patchCsTournament: vi.fn(), deleteCsTournament: vi.fn(), putCsTables: vi.fn(), patchCsTable: vi.fn(),
   createCsSponsorship: vi.fn(), patchCsSponsorship: vi.fn(), deleteCsSponsorship: vi.fn(), createCsExpense: vi.fn(), patchCsExpense: vi.fn(), deleteCsExpense: vi.fn(),
-  getCsSettings: vi.fn(), putCsSettings: vi.fn(), listCsContacts: vi.fn(), getCsContact: vi.fn(), createCsContact: vi.fn(), addCsNote: vi.fn(),
+  getCsSettings: vi.fn(), putCsSettings: vi.fn(), getCsJakomiCollab: vi.fn(), putCsJakomiCollab: vi.fn(), listCsContacts: vi.fn(), getCsContact: vi.fn(), createCsContact: vi.fn(), addCsNote: vi.fn(),
   unsubscribeCsContact: vi.fn(), exportCsContactsCsv: vi.fn(),
 }));
 vi.mock('@/lib/api/card-show-events', async (orig) => ({ ...(await orig<typeof import('@/lib/api/card-show-events')>()), ...m }));
@@ -79,6 +79,8 @@ beforeEach(() => {
   m.patchCsTable.mockResolvedValue({});
   m.createCsExpense.mockResolvedValue({});
   m.getCsSettings.mockResolvedValue({ whatsapp: null });
+  m.getCsJakomiCollab.mockResolvedValue(true);
+  m.putCsJakomiCollab.mockImplementation(async (v: boolean) => v);
   m.putCsSettings.mockImplementation(async (b: { whatsapp: string | null }) => b);
   m.listCsContacts.mockImplementation(async (f: { type?: string; q?: string }) => {
     const all = [C_ANA, C_ROD, C_SLABS];
@@ -346,10 +348,33 @@ describe('contactos (CSE-1.19)', () => {
     expect(within(table).getByTestId('cs-contact-c-rod')).toHaveTextContent('no se pidió');
     expect(within(table).getByTestId('cs-contact-c-rod')).toHaveTextContent('apellido: no se pidió');
     expect(within(table).getByTestId('cs-contact-c-slabs')).toHaveTextContent(/Contactado · última nota/);
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Contacto', 'Tipo', 'Correo', 'Celular', 'Eventos', 'Avisos', 'Registro']);
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Contacto', 'Tipo', 'Se registró como', 'Correo', 'Celular', 'Eventos', 'Avisos', 'Registro']);
+    expect(within(table).getByTestId('cs-kind-c-ana')).toHaveTextContent('Sin tipo');
     expect(within(table).getByTestId('cs-registered-c-ana')).toHaveTextContent('6 dic 2026');
     expect(within(table).getByTestId('cs-registered-c-rod')).toHaveTextContent('—');
     expect(screen.queryByLabelText('Estado')).toBeNull();
+  });
+
+  it('filtra por tipo de registro en «Avísame» (CSR-8), incluida la opción «Sin tipo»', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    await screen.findByTestId('cs-contacts-table');
+    const sel = screen.getByLabelText('Tipo de registro');
+    expect(within(sel).getAllByRole('option').map((o) => o.textContent)).toEqual(['Todos', 'Asistente', 'Vendedor', 'Patrocinador', 'Sin tipo']);
+    await u.selectOptions(sel, 'none');
+    await waitFor(() => expect(m.listCsContacts).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'none' })));
+    await u.selectOptions(sel, 'vendor');
+    await waitFor(() => expect(m.listCsContacts).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'vendor' })));
+  });
+
+  it('el interruptor de Jakomi guarda cardShowJakomiCollab (CSR-15)', async () => {
+    const u = userEvent.setup();
+    renderWithProviders(<CardShowModule />, 'es');
+    const sw = await screen.findByRole('switch', { name: 'Mostrar «× Jakomi» en la página pública' });
+    await waitFor(() => expect(sw).toBeEnabled());
+    expect(sw).toHaveAttribute('aria-checked', 'true');
+    await u.click(sw);
+    await waitFor(() => expect(m.putCsJakomiCollab).toHaveBeenCalledWith(false));
   });
 
   it('los filtros se combinan en la petición y «Quitar filtros» limpia', async () => {

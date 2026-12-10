@@ -1663,6 +1663,16 @@
         "clear": "Quitar número",
         "invalid": "Usa el formato 52 y 10 dígitos, por ejemplo 525512345678."
       },
+      "jk": {
+        "title": "Marca TCG HUNT × Jakomi",
+        "lede": "Con el interruptor encendido, la página pública del Card Show muestra el logo y el nombre de Jakomi. Apagado: solo «TCG HUNT», sin ninguna mención de Jakomi. El cambio es inmediato, sin despliegue.",
+        "label": "Mostrar «× Jakomi» en la página pública",
+        "on": "Encendido",
+        "off": "Apagado",
+        "saved": "✓ Guardado",
+        "error": "No pudimos cargar ni guardar el interruptor. Revisa tu conexión e inténtalo otra vez.",
+        "retry": "Reintentar"
+      },
       "ev": {
         "back": "← Todos los eventos",
         "summary": "Resumen",
@@ -1944,6 +1954,9 @@
         "fSearchPh": "Nombre, marca o correo",
         "colContact": "Contacto",
         "colType": "Tipo",
+        "colKind": "Se registró como",
+        "fKind": "Tipo de registro",
+        "kind": { "attendee": "Asistente", "vendor": "Vendedor", "sponsor": "Patrocinador", "none": "Sin tipo" },
         "colEmail": "Correo",
         "colPhone": "Celular",
         "colEvents": "Eventos",
@@ -2781,6 +2794,8 @@
         "emptyBody": "Todos los pedidos pagados tienen sus cartas en la bóveda de quien compró."
       },
       "fulfillment": {
+        "remedied": "Remediada por {name} el {date}: {outcome}, folio {folio}",
+        "remedyOutcome": { "assigned": "asignada", "replaced": "repuesta", "created": "creada" },
         "searchInventory": "Buscar en inventario",
         "inVault": "En su bóveda",
         "replaced": "Se repuso por otra copia igual ({from} → {to})",
@@ -8159,7 +8174,32 @@
           "count": "{count, plural, one {# pagada sin asignar} other {# pagadas sin asignar}}",
           "title": "Pagadas sin asignar ({count})",
           "help": "El cliente ya pagó estas cartas y no se le pudo asignar una copia igual. Consigue la carta y dala de alta: se asigna sola.",
-          "order": "Ver pedido {n}"
+          "order": "Ver pedido {n}",
+          "remedy": {
+            "doubleCharge": "No se remedia aquí: el cliente pagó dos veces. Decide cuál pedido reembolsar.",
+            "button": "Ya la tengo · agregar a bóveda",
+            "title": "Agregar a la bóveda",
+            "cancel": "Cancelar",
+            "confirm": "Confirmar",
+            "intro": "Se agregará a la bóveda de {owner}:",
+            "ownerFallback": "este cliente",
+            "what": {
+              "assigned": "Asignar la pieza original, folio {folio}.",
+              "replaced": "Reponer con la copia equivalente, folio {folio}.",
+              "created": "Crear una pieza nueva a su nombre.",
+              "unknown": "Se asignará, repondrá o creará la pieza según lo que haya en inventario."
+            },
+            "cost": "Costo de la pieza",
+            "costHint": "Prellenado al 70 % del precio de mercado. Puedes editarlo.",
+            "error": {
+              "costRequired": "Falta el costo: captúralo para crear la pieza.",
+              "costOutOfRange": "El costo no es válido: debe estar entre MX$ 0 y el precio de mercado de la carta (tope 100 %). Corrígelo y confirma de nuevo.",
+              "costRequiredOperator": "No hay precio de mercado: un súper-admin debe capturar el costo.",
+              "changed": "Cambió lo que se hará con esta pieza. Revisa el resumen y confirma de nuevo.",
+              "ineligible": "Esta línea ya no se puede remediar (quizá otra persona o el proceso diario ya la resolvió). Se actualizó la lista.",
+              "generic": "No se pudo agregar. Intenta de nuevo."
+            }
+          }
         },
         "tab": "Qué debe haber",
         "drawer": {

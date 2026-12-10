@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Input } from '@/components/ui/Input';
 import { QueryState } from '@/components/ui/QueryState';
-import { createCsEvent, duplicateCsEvent, getCsSettings, listCsEvents, putCsSettings, type CsEventListItem } from '@/lib/api/card-show-events';
+import { createCsEvent, duplicateCsEvent, getCsJakomiCollab, getCsSettings, listCsEvents, putCsJakomiCollab, putCsSettings, type CsEventListItem } from '@/lib/api/card-show-events';
 import { asApiError } from '@/lib/api-client';
 import { formatMoneyCents } from '@/lib/format';
 import type { AppLocale } from '@/i18n/routing';
@@ -90,6 +90,7 @@ export function EventsTab({ onOpen }: { onOpen: (id: string) => void }) {
       </QueryState>
       <p className="text-sm text-muted">{t('note')}</p>
       <WhatsAppSetting />
+      <JakomiSetting />
     </div>
   );
 }
@@ -120,6 +121,48 @@ export function WhatsAppSetting() {
         {value !== '' && <Button type="button" variant="secondary" size="sm" onClick={() => { setSaved(false); save.mutate(null); }}>{t('clear')}</Button>}
         <span role="status" className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{saved ? t('saved') : ''}</span>
       </form>
+    </section>
+  );
+}
+
+/** CSR-15: interruptor `cardShowJakomiCollab` (default encendido). Apagado ⇒ la página pública solo dice «TCG HUNT». */
+export function JakomiSetting() {
+  const t = useTranslations('admin.csx.jk');
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['cs-jakomi'], queryFn: getCsJakomiCollab, retry: false });
+  const [saved, setSaved] = useState(false);
+  const on = q.data !== false;
+  const save = useMutation({
+    mutationFn: (v: boolean) => putCsJakomiCollab(v),
+    onSuccess: (r) => { setSaved(true); qc.setQueryData(['cs-jakomi'], r); },
+  });
+  const failed = q.isError || save.isError;
+  return (
+    <section className="flex flex-col gap-2 border-t border-border pt-6" aria-labelledby="cs-jk">
+      <Eyebrow><span id="cs-jk">{t('title')}</span></Eyebrow>
+      <p className="max-w-[60ch] text-sm text-muted">{t('lede')}</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-busy={q.isLoading || save.isPending}
+          aria-label={t('label')}
+          disabled={q.isLoading || save.isPending || q.isError}
+          onClick={() => { setSaved(false); save.mutate(!on); }}
+          className={`min-h-[44px] min-w-[120px] border px-4 font-mono text-[11px] uppercase tracking-[0.06em] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${on ? 'border-text bg-text text-primary-fg' : 'border-border-strong text-text'}`}
+        >
+          {q.isError ? '—' : on ? t('on') : t('off')}
+        </button>
+        <span className="text-sm">{t('label')}</span>
+        <span role="status" className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{saved ? t('saved') : ''}</span>
+      </div>
+      {failed && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-danger">
+          <span>{t('error')}</span>
+          <button type="button" onClick={() => { if (q.isError) void q.refetch(); else if (save.variables !== undefined) save.mutate(save.variables); else save.reset(); }} className="min-h-[44px] border border-border-strong px-3 font-mono text-[11px] uppercase tracking-[0.06em] text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{t('retry')}</button>
+        </div>
+      )}
     </section>
   );
 }

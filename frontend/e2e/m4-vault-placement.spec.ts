@@ -214,12 +214,16 @@ for (const vp of VIEWPORTS) {
 
       // V3: toda ubicación va con su zona.
       await expect(page.getByTestId('physical-location-inv-pi-3')).toContainText(t('es', 'admin.m1.zone.customer_custody'));
-      // Lectura pura: ninguna ACCIÓN dentro del panel. Única excepción: los disparadores del visor de
-      // foto (`CardPhotoViewer`, §BOVEDA-DETALLE BD-4: `prep-photo-trigger` y
-      // `paid-unassigned-photo-<id>-trigger`), que no cambian nada. Cualquier otro botón falla.
+      // Lectura pura salvo UNA acción: ninguna ACCIÓN dentro del panel excepto (a) los disparadores del
+      // visor de foto (`CardPhotoViewer`, §BOVEDA-DETALLE BD-4: `prep-photo-trigger` y
+      // `paid-unassigned-photo-<id>-trigger`), que no cambian nada, y (b) §BOVEDA-REMEDIAR: un solo botón
+      // «Ya la tengo · agregar a bóveda» por línea pagada sin asignar (`remedy-btn-<id>`). Cualquier otro falla.
       const panel = page.getByTestId('physical-inventory');
-      const notPhoto = ':not([data-testid="prep-photo-trigger"]):not([data-testid^="paid-unassigned-photo-"])';
+      const notPhoto = ':not([data-testid="prep-photo-trigger"]):not([data-testid^="paid-unassigned-photo-"]):not([data-testid^="remedy-btn-"])';
       await expect(panel.locator(`button${notPhoto}, [role="button"]${notPhoto}`)).toHaveCount(0);
+      // La fixture trae exactamente 1 línea pagada sin asignar ⇒ exactamente 1 botón de remedio, con su texto.
+      await expect(panel.locator('[data-testid^="remedy-btn-"]')).toHaveCount(1);
+      await expect(panel.locator('[data-testid^="remedy-btn-"]')).toHaveText(t('es', 'admin.vaults.physical.paidUnassigned.remedy.button'));
       // Y el visor sí abre y cierra (Esc), sin salir de la vista.
       const trigger = panel.locator('[data-testid="prep-photo-trigger"], [data-testid^="paid-unassigned-photo-"][data-testid$="-trigger"]').first();
       await trigger.click();
@@ -229,6 +233,33 @@ for (const vp of VIEWPORTS) {
       await expect(panel).toBeVisible();
 
       await expectNoHorizontalOverflow(page);
+
+      // §BOVEDA-REMEDIAR BR-10: súper-admin abre el modal (costo 70 % prellenado), confirma y la línea sale.
+      const R = (k: string) => t('es', `admin.vaults.physical.paidUnassigned.remedy.${k}`);
+      const line = page.locator('[data-testid^="paid-unassigned-oi-"]').first();
+      await expect(line).toBeVisible();
+      await line.locator('[data-testid^="remedy-btn-"]').click();
+      const modal = page.locator('[data-testid^="remedy-modal-"]');
+      await expect(modal).toBeVisible();
+      // Idioma legible, no «en» crudo.
+      await expect(modal).toContainText(/inglés/i);
+      await expect(modal.locator('input')).toHaveValue('86.42');
+      await expect(modal).toContainText(R('what.created'));
+      await expectNoHorizontalOverflow(page);
+      await page.getByRole('button', { name: R('confirm') }).click();
+      await expect(page.locator('[data-testid^="remedy-modal-"]')).toHaveCount(0);
+      await expect(page.getByTestId('paid-unassigned-block')).toHaveCount(0);
+
+      // BR-7: tras recargar (el mock vuelve a su estado) el operador ve la confirmación SIN dinero ni campo de costo.
+      await loginAs(page, 'operator');
+      await page.goto('/es/admin/vaults/u-777?tab=physical');
+      await page.locator('[data-testid^="remedy-btn-"]').first().click();
+      const opModal = page.locator('[data-testid^="remedy-modal-"]');
+      await expect(opModal).toBeVisible();
+      await expect(opModal.locator('input')).toHaveCount(0);
+      await expect(opModal).not.toContainText('MX$');
+      await page.getByRole('button', { name: R('confirm') }).click();
+      await expect(page.getByTestId('paid-unassigned-block')).toHaveCount(0);
       await expectNoAppError(page, errors);
     });
 

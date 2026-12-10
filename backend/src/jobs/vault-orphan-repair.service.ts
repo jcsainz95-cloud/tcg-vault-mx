@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { isSchedulerDisabled } from '../config/test-env';
 import { SettleReconciliationService } from '../modules/payments/settle-reconciliation.service';
 import { SettleLineContext, SettleRecord, anomaliesOf, releaseSupersededLeftovers, settleLineOrReplace } from '../modules/payments/settle-line';
+import { syncFulfillmentRows } from '../modules/payments/fulfillment-rows';
 import { UnassignedLine, findUnassignedLines } from '../modules/payments/vault-orphans';
 
 /**
@@ -208,48 +209,12 @@ export class VaultOrphanRepairService implements OnApplicationBootstrap {
       if (anomalies.length > 0) {
         await tx.auditLog.create({ data: { actorUserId: null, actorRole: null, action: 'order.settle_item_not_reserved', entityType: 'Order', entityId: orderId, after: { anomalies, source: 'repair' } } });
       }
-      await this.syncFulfillmentRows(tx, order, assigned, records.filter((r) => r.outcome.kind === 'attention').map((r) => r.orderItemId));
+      await syncFulfillmentRows(tx, order, assigned, records.filter((r) => r.outcome.kind === 'attention').map((r) => r.orderItemId));
     });
     if (this.reconcile && (supersededOrderIds.length > 0 || records.some((r) => r.outcome.kind === 'attention' && r.changed !== false))) {
       await this.reconcile.afterSettle({ orderId, orderNumber: first.orderNumber, records, supersededOrderIds });
     }
     return { repaired, replaced };
-  }
-
-  /** La colocación de bóveda / el envío de ESTE pedido reflejan las piezas que ahora respaldan cada línea asignada. */
-  private async syncFulfillmentRows(
-    tx: Prisma.TransactionClient,
-    order: { id: string; fulfillmentMode: 'vault' | 'direct_ship'; settledAt: Date | null },
-    assigned: { orderItemId: string; inventoryItemId: string }[],
-    attention: string[] = [],
-  ): Promise<void> {
-    if (order.fulfillmentMode === 'vault' && attention.length > 0) {
-      // Una línea «requiere atención» ⇒ no hay pieza que colocar: sale de «Para bóveda» (solo si nadie la ha marcado ni tiene caso).
-      await tx.vaultPlacementItem.deleteMany({ where: { orderItemId: { in: attention }, prepStatus: 'pending', replacementCase: null } });
-      const placement = await tx.vaultPlacement.findUnique({ where: { orderId: order.id }, select: { id: true, status: true, preparedAt: true, _count: { select: { items: true } } } });
-      if (placement && placement._count.items === 0 && placement.status === 'pending' && placement.preparedAt === null) {
-        await tx.vaultPlacement.delete({ where: { id: placement.id } });
-      }
-    }
-    if (assigned.length === 0) return;
-    if (order.fulfillmentMode === 'vault') {
-      await tx.vaultPlacement.createMany({ data: [{ orderId: order.id, createdAt: order.settledAt ?? new Date() }], skipDuplicates: true });
-      const { id: placementId } = await tx.vaultPlacement.findUniqueOrThrow({ where: { orderId: order.id }, select: { id: true } });
-      await tx.vaultPlacementItem.createMany({
-        data: assigned.map((a) => ({ placementId, orderItemId: a.orderItemId, inventoryItemId: a.inventoryItemId })),
-        skipDuplicates: true,
-      });
-      for (const a of assigned) {
-        await tx.vaultPlacementItem.updateMany({ where: { orderItemId: a.orderItemId }, data: { inventoryItemId: a.inventoryItemId } });
-      }
-      return;
-    }
-    const shipment = await tx.shipmentRequest.findFirst({ where: { orderId: order.id, status: { not: 'cancelado' } }, select: { id: true } });
-    if (!shipment) return;
-    for (const a of assigned) {
-      const has = await tx.shipmentItem.count({ where: { shipmentRequestId: shipment.id, inventoryItemId: a.inventoryItemId } });
-      if (has === 0) await tx.shipmentItem.create({ data: { shipmentRequestId: shipment.id, inventoryItemId: a.inventoryItemId } });
-    }
   }
 
   private async txRetry<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {

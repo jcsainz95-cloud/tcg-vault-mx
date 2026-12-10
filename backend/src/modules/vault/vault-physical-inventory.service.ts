@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { VaultRemedyService, RemedyPreview } from './vault-remedy.service';
 import { adminLineImageUrl } from '../../common/admin-line-image';
 import { customerEmailOrBlank } from '../../common/customer-email';
 import { MissingReason, PreparationItemStatus, ReplacementCaseSource, VaultZone } from '@prisma/client';
@@ -76,6 +78,8 @@ export interface UnassignedPaidLineDTO {
   imageUrl: string | null;
   fulfillmentFailedReason: string | null;
   fulfillmentFailedAt: string | null;
+  /** §BOVEDA-REMEDIAR: vista previa del botón; `null` ⇒ sin botón (`double_charge`, identidad incompleta). Dinero solo súper-admin. */
+  remedy?: RemedyPreview | null;
 }
 
 export interface CustomerPhysicalInventoryDTO {
@@ -121,9 +125,12 @@ const STATE_RANK: Record<PhysicalState['state'], number> = {
  */
 @Injectable()
 export class VaultPhysicalInventoryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly remedy?: VaultRemedyService,
+  ) {}
 
-  async forCustomer(userId: string): Promise<CustomerPhysicalInventoryDTO> {
+  async forCustomer(userId: string, role?: Role): Promise<CustomerPhysicalInventoryDTO> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, name: true, nameSource: true, email: true },
@@ -242,6 +249,7 @@ export class VaultPhysicalInventoryService {
         select: { id: true, name: true, number: true, imageLargeUrl: true, imageSmallUrl: true, set: { select: { name: true, externalId: true, ptcgoCode: true, releaseDate: true, printedTotal: true } } },
       });
       const cardById = new Map(cards.map((c) => [c.id, c]));
+      const remedies = this.remedy ? await this.remedy.previews(unassigned.map((l) => l.orderItemId), role) : new Map<string, RemedyPreview | null>();
       unassignedLines = unassigned.map((l) => {
         const oi = oiById.get(l.orderItemId);
         const f = readFrozenCardFacts(oi?.cardSnapshot ?? null);
@@ -277,6 +285,7 @@ export class VaultPhysicalInventoryService {
           imageUrl: oi?.inventoryItem ? adminLineImageUrl(oi.inventoryItem, c) : (c?.imageLargeUrl ?? c?.imageSmallUrl ?? null),
           fulfillmentFailedReason: l.fulfillmentFailedReason,
           fulfillmentFailedAt: l.fulfillmentFailedAt ? l.fulfillmentFailedAt.toISOString() : null,
+          ...(this.remedy ? { remedy: remedies.get(l.orderItemId) ?? null } : {}),
         };
       });
       // §ORDEN-SET (CA 7, §2 bis) — misma regla que las demás pantallas; las claves ya vienen calculadas en cada línea.

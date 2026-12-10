@@ -2489,7 +2489,7 @@ export interface CustomerPhysicalInventoryDTO {
   };
   items: PhysicalInventoryItemDTO[];
   /** §BOVEDA (backend 92fe0cf0): líneas PAGADAS sin asignar de este cliente (aditivo). Se leen por `paidUnassignedLines`. */
-  unassignedLines?: { orderItemId: string; orderId: string; orderNumber: string | null; folio: string | null; state: 'needs_attention' | 'unassigned'; fulfillmentFailedReason: string | null; card: Record<string, unknown> | null; finish: string | null; imageUrl: string | null; language?: string | null }[];
+  unassignedLines?: { orderItemId: string; orderId: string; orderNumber: string | null; folio: string | null; state: 'needs_attention' | 'unassigned'; fulfillmentFailedReason: string | null; card: Record<string, unknown> | null; finish: string | null; imageUrl: string | null; language?: string | null; remedy?: { outcomePreview: 'assigned' | 'replaced' | 'created'; folio: string | null; suggestedCostCents: number | null; marketCents: number | null } | null }[];
 }
 export interface PhysicalInventoryItemDTO {
   inventoryItemId: string;
@@ -3265,6 +3265,8 @@ export interface AdminOrderDetailDTO {
     replacedInventoryItemId?: string | null;
     folio?: string | null;
     replacedFolio?: string | null;
+    /** §BOVEDA-REMEDIAR BR-12 (contrato f01175cd): quién remedió la línea. `operatorName` = nombre visible, sin email. */
+    remedy?: { outcome: 'assigned' | 'replaced' | 'created'; folio: string; operatorName: string; at: string } | null;
     /** Aditivos de identificación (backend 92fe0cf0). */
     setKey?: string | null;
     imageUrl?: string | null;

@@ -14,6 +14,9 @@ export type CsStage = 'cancelled' | 'draft' | 'scheduled' | 'announced' | 'on_sa
 export type CsPaymentMethod = 'transfer' | 'cash' | 'card' | 'other';
 export type CsExpenseCategory = 'venue' | 'prizes' | 'staff' | 'advertising' | 'other';
 export type CsContactType = 'attendee' | 'merchant' | 'sponsor';
+/** CSR-5/8: tipo con el que se registró en «Avísame» (`null` ⇒ «Sin tipo»). En el filtro, `none` = sin tipo. */
+export type CsNotifyKind = 'attendee' | 'vendor' | 'sponsor';
+export type CsNotifyKindFilter = CsNotifyKind | 'none';
 export type CsFollowUpStatus = 'none' | 'contacted' | 'closed';
 export type CsNotices = 'yes' | 'unsubscribed' | 'no_email';
 export type CsCsvPurpose = 'notices' | 'vendor_followup' | 'event_logistics' | 'other';
@@ -159,6 +162,8 @@ export interface CsContactListItem {
   name: string;
   brand: string | null;
   types: CsContactType[];
+  /** CSR-8: tipo de registro en «Avísame»; ausente o `null` ⇒ «Sin tipo». */
+  kind?: CsNotifyKind | null;
   email: string | null;
   phone: string | null;
   notAsked: string[];
@@ -171,6 +176,7 @@ export interface CsContactListItem {
 
 export interface CsContactFilters {
   type?: CsContactType;
+  kind?: CsNotifyKindFilter;
   eventId?: string;
   inAll?: boolean;
   notices?: 'yes' | 'no';
@@ -276,12 +282,19 @@ export const createCsExpense = (id: string, body: CsExpenseInput) => apiRequest<
 export const patchCsExpense = (id: string, xid: string, body: CsExpenseInput) => apiRequest<CsExpense>(`${BASE}/events/${id}/expenses/${xid}`, { method: 'PATCH', body });
 export const deleteCsExpense = (id: string, xid: string) => apiRequest<void>(`${BASE}/events/${id}/expenses/${xid}`, { method: 'DELETE' });
 
-export const getCsSettings = () => apiRequest<{ whatsapp: string | null }>(`${BASE}/settings`);
-export const putCsSettings = (body: { whatsapp: string | null }) => apiRequest<{ whatsapp: string | null }>(`${BASE}/settings`, { method: 'PUT', body });
+export interface CsSettings { whatsapp: string | null }
+export const getCsSettings = () => apiRequest<CsSettings>(`${BASE}/settings`);
+export const putCsSettings = (body: Partial<CsSettings>) => apiRequest<CsSettings>(`${BASE}/settings`, { method: 'PUT', body });
+/** CSR-26: el interruptor de Jakomi es el dial `cardShowJakomiCollab` de `/admin/settings` (default `true`; ausente ⇒ `true`). */
+export const getCsJakomiCollab = async (): Promise<boolean> =>
+  (await apiRequest<{ cardShowJakomiCollab?: boolean }>('/admin/settings')).cardShowJakomiCollab !== false;
+export const putCsJakomiCollab = async (v: boolean): Promise<boolean> =>
+  (await apiRequest<{ cardShowJakomiCollab?: boolean }>('/admin/settings', { method: 'PUT', body: { cardShowJakomiCollab: v } })).cardShowJakomiCollab ?? v;
 
 function contactQuery(f: CsContactFilters) {
   return {
     type: f.type,
+    kind: f.kind,
     eventId: f.eventId,
     inAll: f.inAll ? 'true' : undefined,
     notices: f.notices,

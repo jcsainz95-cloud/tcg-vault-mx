@@ -268,6 +268,13 @@ describe('3 · Detalle del pedido', () => {
     expect(att.textContent).not.toMatch(/no_equivalent_copy/);
     expect(screen.getByTestId('m3-attention-help')).toHaveTextContent(/consigue la carta.*al día siguiente.*reembolsa el pedido desde el botón Reembolsar/);
   });
+  it('BR-12: «Remediada por X el …» con resultado y folio; sin `remedy` no se pinta (es/en)', async () => {
+    const remedy = { outcome: 'created', folio: 'INV-000099', operatorName: 'Laura Pérez', at: '2026-12-10T16:30:00Z' };
+    await detail([line('i1', { remedy }), line('i2')]);
+    const r = await screen.findByTestId('m3-item-remedy-i1');
+    expect(r).toHaveTextContent(/Remediada por Laura Pérez el .*: creada, folio INV-000099/);
+    expect(screen.queryByTestId('m3-item-remedy-i2')).toBeNull();
+  });
   it('motivo desconocido ⇒ frase genérica, nunca el código', async () => {
     await detail([line('i3', { fulfillmentFailedAt: '2026-11-25T05:54:00Z', fulfillmentFailedReason: 'ZZ_TOP_9' })]);
     const att = await screen.findByTestId('m3-item-fulfillment-i3');

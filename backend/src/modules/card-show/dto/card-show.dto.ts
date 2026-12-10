@@ -146,4 +146,15 @@ export class NotifyDto {
   @Equals(true) consent!: boolean;
   @IsString() @MaxLength(1024) formToken!: string;
   @IsOptional() @IsString() @MaxLength(512) website?: string;
+
+  // §CS-RECUPERA CSR-3/4: tipo (default `attendee`) y campos de vendedor/patrocinador. La obligatoriedad por tipo la aplica
+  // `parseTypedNotify` (400 {field} si falta uno de su tipo o llega uno de otro tipo).
+  @IsOptional() @IsIn(['attendee', 'vendor', 'sponsor']) kind?: string;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(MAX_NAME_LEN) @Matches(PLAYER_NAME_WHITELIST) firstName?: string;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(MAX_NAME_LEN) @Matches(PLAYER_NAME_WHITELIST) lastName?: string;
+  @IsOptional() @IsString() @MaxLength(MAX_PHONE_INPUT_LEN) phone?: string;
+  @IsOptional() @IsString() @MinLength(1) @MaxLength(MAX_NAME_LEN) @Matches(NAME_WHITELIST) @Matches(NO_HTTP) brand?: string;
+  @IsOptional() @IsIn(['pokemon', 'riftbound', 'lorcana', 'shardbugs', 'magic', 'other']) vendorGame?: string;
+  // CSR-22: «Tengo 18 años o más». Obligatorio `true` para vendor/sponsor (lo aplica `parseTypedNotify`); en attendee se ignora. Nunca se guarda.
+  @IsOptional() @IsBoolean() adult?: boolean;
 }

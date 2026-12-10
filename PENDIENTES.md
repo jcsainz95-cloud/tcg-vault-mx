@@ -8,6 +8,21 @@
 > sus cuerpos **verbatim**; la de abajo manda sobre ellas.
 
 
+## 2026-12-10 — Abiertos de §BOVEDA-REMEDIAR (qa y seguridad-lead APROBADO, 8edadce5) y §CS-RECUPERA (qa RECHAZADO)
+
+| ID | Qué | Medido | Dueño | Comprobación |
+|---|---|---|---|---|
+| DOC-SIZE-PNG | **Bloquea publicar.** `scripts/check-doc-size.sh` cuenta como líneas los PNG de `docs/mockups/` (rc=1). El arreglo de devops se detuvo cuando el dueño interrumpió; no se relanza sin su sí. | 2026-12-10 | devops | `scripts/check-doc-size.sh --against-ref 456da3d3` |
+| CSR-QA-ABIERTOS | §CS-RECUPERA: I-1 (frontend, errores por campo y negocio 80), I-2/M-6 (backend, contrato 46e6a909), M-1..M-5, M-7. En pausa por el dueño. | 2026-12-10 | frontend / backend | STATUS, QA §CS-RECUPERA |
+| BR-MENORES | §BOVEDA-REMEDIAR: prueba de liquidación tardía sin CAS real; throttle también por IP; «-1» dice «Falta el costo»; BR-S1..S4 (seguridad). | 2026-12-10 | backend / frontend | STATUS, QA y Seguridad §BOVEDA-REMEDIAR |
+
+## 2026-12-09 — Google Merchant suspendido por «Información engañosa»
+
+| ID | Qué | Medido | Dueño | Comprobación |
+|---|---|---|---|---|
+| GMC-IDENTIDAD | **EN ESPERA (2026-12-09): el dueño pide la revisión de Google sin publicar datos (opción A); si la rechazan → oficina virtual (B) o razón social (C).** Antes: publicar quién vende nombre/razón social, RFC y domicilio en aviso de privacidad (`frontend/src/content/legal/privacidad.es.ts` `pendingOwnerData`), «Quiénes somos» y Términos. Luego el dueño pide UNA revisión en Merchant. Bloqueado: esperando los datos del dueño. | 2026-12-09 | dueño (datos) → arquitecto → frontend | `curl -s https://tcghunt.mx/es/nosotros` sin domicilio; Merchant «Requiere atención» 100 % |
+| ~~GMC-ENVIO~~ | CERRADO 2026-12-09: Merchant MX$180, gratis desde MX$4,000 (captura); tiempo a 4-10 días hábiles dicho por el dueño («ya movi lo de envios»), NO MEDIDO por el orquestador. | 2026-12-09 | dueño | `grep -c "<g:price>180.00" feed` = 1309 |
+
 ## 2026-11-29 — Abiertos tras publicar §BUYLIST-ES F1-F4 (#166) y §BUYLIST-ES-VISIBLE (#167)
 
 | ID | Qué | Medido | Dueño | Comprobación |

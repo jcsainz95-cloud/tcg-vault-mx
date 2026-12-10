@@ -355,6 +355,7 @@ describe('BANDA 3 UNIVERSAL — todo enum de `schema.prisma` ⇄ su línea canó
     'CardShowOrderChannel', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
     'CardShowOrderPayMethod', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
     'CardShowTicketStatus', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
+    'CardShowContactKind', // §CS-RECUPERA CSR-5: vive en `API_CONTRACT_CARDSHOW_RECUPERA.md` (anexo); §0 no lo conoce
     'CardShowNoticeKind', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
     'CardShowNoticeStatus', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
     'NameSource',

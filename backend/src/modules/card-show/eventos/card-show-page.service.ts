@@ -25,6 +25,8 @@ import { processCardShowImage } from './card-show-image.util';
 const IMAGE_PATH = '/api/v1/card-show/images';
 const CACHE_MS = 60_000;
 export const PUBLIC_CONTACT_EMAIL = 'contacto@tcghunt.mx';
+/** CSR-15: dial `card_show_jakomi_collab` (= `SettingKey.CARD_SHOW_JAKOMI_COLLAB`); sin fila o valor no booleano ⇒ `true` (fail-open). */
+const JAKOMI_COLLAB_KEY = 'card_show_jakomi_collab';
 
 const bad = (field: string, message = 'invalid value'): BusinessException => BusinessException.badRequest('VALIDATION_ERROR', message, { field });
 const iso = (d: Date | null): string | null => (d ? d.toISOString() : null);
@@ -34,6 +36,7 @@ type EventWithDays = Prisma.CardShowEventGetPayload<{ include: typeof pageEventI
 export type PublicPage = {
   stage: PageStage;
   headerTab: boolean;
+  brand: { jakomi: boolean };
   contact: { whatsapp: string | null; email: string };
   event: Record<string, unknown> | null;
   sections: { id: string; visible: true; texts: Record<string, unknown> }[];
@@ -203,6 +206,12 @@ export class CardShowPageService {
     return (await this.publicPage()).headerTab;
   }
 
+  /** `GET /card-show/header` (CSR-15/19): la pestaña y la marca, de la misma caché. */
+  async header(): Promise<{ headerTab: boolean; brand: { jakomi: boolean } }> {
+    const p = await this.publicPage();
+    return { headerTab: p.headerTab, brand: p.brand };
+  }
+
   // ───────────────────────────── armado ─────────────────────────────
 
   private async assemble(stage: PageStage, cur: EventWithDays | null, last: EventWithDays | null, doc: PageDoc, recapDoc: RecapDoc | null, now: number): Promise<PublicPage> {
@@ -210,6 +219,7 @@ export class CardShowPageService {
     const base: PublicPage = {
       stage,
       headerTab: stage === 'on_sale' || stage === 'live',
+      brand: { jakomi: await this.jakomiCollab() },
       contact: { whatsapp: settings.whatsapp, email: PUBLIC_CONTACT_EMAIL },
       event: null,
       sections: [],
@@ -222,6 +232,12 @@ export class CardShowPageService {
     }
     if (stage === 'after' && last) base.recap = await this.recapView(last, recapDoc ?? { winners: [] });
     return base;
+  }
+
+  /** CSR-15: ¿se muestra «TCG HUNT × Jakomi»? Cambia desde el panel sin despliegue (la caché pública de 60 s lo recoge). */
+  private async jakomiCollab(): Promise<boolean> {
+    const row = await this.prisma.configSetting.findUnique({ where: { key: JAKOMI_COLLAB_KEY } });
+    return row?.valueJson !== false;
   }
 
   private async contactSettings(): Promise<{ whatsapp: string | null }> {

@@ -32,6 +32,8 @@ interface Agg {
 export interface ConsentOrigin {
   source: 'lead' | 'signup' | 'order' | 'notify_next';
   type?: string;
+  /** CSR-5: tipo con el que se pidió «Avísame» (solo en `notify_next`). */
+  kind?: 'attendee' | 'vendor' | 'sponsor';
   consentAt: string;
   privacyVersion: string;
 }
@@ -45,11 +47,11 @@ export const STAFF_CAPTURE_PREFIX = 'staff-capture:';
 const isStaffCapture = (utmSource: string | null | undefined, source?: string): boolean => utmSource === MOSTRADOR_VISITOR_UTM.source && source !== 'notify_next';
 const staffVersion = (v: string): string => (v.startsWith(STAFF_CAPTURE_PREFIX) ? v : `${STAFF_CAPTURE_PREFIX}${v}`);
 
-const originKey = (o: ConsentOrigin): string => `${o.consentAt}|${o.source}|${o.privacyVersion}|${o.type ?? ''}`;
+const originKey = (o: ConsentOrigin): string => `${o.consentAt}|${o.source}|${o.privacyVersion}|${o.type ?? ''}|${o.kind ?? ''}`;
 /** Une conservando lo ya guardado; orden determinista (así la 2.ª corrida no escribe nada). */
 export function mergeOrigins(cur: unknown, add: ConsentOrigin[]): ConsentOrigin[] {
   const m = new Map<string, ConsentOrigin>();
-  for (const o of [...(Array.isArray(cur) ? (cur as ConsentOrigin[]) : []), ...add]) m.set(originKey(o), { source: o.source, ...(o.type ? { type: o.type } : {}), consentAt: o.consentAt, privacyVersion: o.privacyVersion });
+  for (const o of [...(Array.isArray(cur) ? (cur as ConsentOrigin[]) : []), ...add]) m.set(originKey(o), { source: o.source, ...(o.type ? { type: o.type } : {}), ...(o.kind ? { kind: o.kind } : {}), consentAt: o.consentAt, privacyVersion: o.privacyVersion });
   return [...m.values()].sort((x, y) => (originKey(x) < originKey(y) ? -1 : originKey(x) > originKey(y) ? 1 : 0));
 }
 

@@ -214,6 +214,15 @@ function scrollCenter(el: HTMLElement): void {
   el.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
 }
 
+/** Campo que el backend señala en un 400 (`details.field`), o null. */
+export function errorField(e: unknown): string | null {
+  if (e instanceof CardShowApiError && e.status === 400) {
+    const f = e.details?.field;
+    return typeof f === 'string' ? f : null;
+  }
+  return null;
+}
+
 /** Traduce un error del alta al texto de pantalla (§CARDSHOW.5). */
 export function errorMessage(e: unknown): string {
   if (e instanceof CardShowApiError) {

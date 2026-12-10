@@ -1663,6 +1663,16 @@
         "clear": "Remove number",
         "invalid": "Use 52 followed by 10 digits, for example 525512345678."
       },
+      "jk": {
+        "title": "TCG HUNT × Jakomi brand",
+        "lede": "When on, the public Card Show page shows Jakomi’s logo and name. When off: only “TCG HUNT”, with no mention of Jakomi. The change is immediate, no deploy needed.",
+        "label": "Show “× Jakomi” on the public page",
+        "on": "On",
+        "off": "Off",
+        "saved": "✓ Saved",
+        "error": "Could not load or save the switch. Check your connection and try again.",
+        "retry": "Retry"
+      },
       "ev": {
         "back": "← All events",
         "summary": "Summary",
@@ -1944,6 +1954,9 @@
         "fSearchPh": "Name, brand or email",
         "colContact": "Contact",
         "colType": "Type",
+        "colKind": "Signed up as",
+        "fKind": "Sign-up type",
+        "kind": { "attendee": "Attendee", "vendor": "Vendor", "sponsor": "Sponsor", "none": "No type" },
         "colEmail": "Email",
         "colPhone": "Mobile",
         "colEvents": "Events",
@@ -2781,6 +2794,8 @@
         "emptyBody": "Every paid order has its cards in the buyer's vault."
       },
       "fulfillment": {
+        "remedied": "Remedied by {name} on {date}: {outcome}, folio {folio}",
+        "remedyOutcome": { "assigned": "assigned", "replaced": "replaced", "created": "created" },
         "searchInventory": "Search inventory",
         "inVault": "In their vault",
         "replaced": "Replaced with an identical copy ({from} → {to})",
@@ -8159,7 +8174,32 @@
           "count": "{count, plural, one {# paid, unassigned} other {# paid, unassigned}}",
           "title": "Paid but unassigned ({count})",
           "help": "The customer already paid for these cards and no identical copy could be assigned. Get the card and add it: it is assigned automatically.",
-          "order": "View order {n}"
+          "order": "View order {n}",
+          "remedy": {
+            "doubleCharge": "Not fixed here: the customer paid twice. Decide which order to refund.",
+            "button": "I have it · add to vault",
+            "title": "Add to vault",
+            "cancel": "Cancel",
+            "confirm": "Confirm",
+            "intro": "This will be added to {owner}'s vault:",
+            "ownerFallback": "this customer",
+            "what": {
+              "assigned": "Assign the original piece, folio {folio}.",
+              "replaced": "Replace with the equivalent copy, folio {folio}.",
+              "created": "Create a new piece in their name.",
+              "unknown": "The piece will be assigned, replaced or created depending on stock."
+            },
+            "cost": "Piece cost",
+            "costHint": "Prefilled at 70% of the market price. You can edit it.",
+            "error": {
+              "costRequired": "Cost is missing: enter it to create the piece.",
+              "costOutOfRange": "The cost is not valid: it must be between MX$ 0 and the card's market price (100 % cap). Fix it and confirm again.",
+              "costRequiredOperator": "No market price: a super-admin must enter the cost.",
+              "changed": "What will happen to this piece changed. Review the summary and confirm again.",
+              "ineligible": "This line can no longer be fixed (someone else or the daily job may have resolved it). The list was refreshed.",
+              "generic": "Could not add it. Try again."
+            }
+          }
         },
         "tab": "What should be there",
         "drawer": {

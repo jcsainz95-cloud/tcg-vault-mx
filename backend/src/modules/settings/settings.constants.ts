@@ -486,6 +486,8 @@ export const SettingKey = {
   IMAGE_REPAIR_ENABLED: 'image_repair_enabled',
   // §PEDIDOS-FALLIDOS (§6): `true|false`, default `true` (ON si no hay fila); `false` ⇒ el job `order-recovery-mail` no envía. Atajo de apagado.
   ORDER_RECOVERY_EMAIL_ENABLED: 'order_recovery_email_enabled',
+  // §CS-RECUPERA CSR-15: `true|false`, default `true`; `false` ⇒ la página pública de /card-show no muestra a Jakomi (`brand.jakomi=false`).
+  CARD_SHOW_JAKOMI_COLLAB: 'card_show_jakomi_collab',
 } as const;
 
 export type SettingKeyType = (typeof SettingKey)[keyof typeof SettingKey];
@@ -763,6 +765,7 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.FINISH_SWEEP_ENABLED]: true,
   [SettingKey.IMAGE_REPAIR_ENABLED]: true,
   [SettingKey.ORDER_RECOVERY_EMAIL_ENABLED]: true,
+  [SettingKey.CARD_SHOW_JAKOMI_COLLAB]: true,
 };
 
 /**
@@ -1525,6 +1528,7 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   [SettingKey.FINISH_SWEEP_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.IMAGE_REPAIR_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.ORDER_RECOVERY_EMAIL_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
+  [SettingKey.CARD_SHOW_JAKOMI_COLLAB]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
 };
 
 /** Mapea las keys de DB a los nombres camelCase del DTO de M10 (API_CONTRACT §M10). */
@@ -1679,6 +1683,7 @@ export const SETTING_DTO_MAP: Record<string, SettingKeyType> = {
   finishSweepEnabled: SettingKey.FINISH_SWEEP_ENABLED,
   imageRepairEnabled: SettingKey.IMAGE_REPAIR_ENABLED,
   orderRecoveryEmailEnabled: SettingKey.ORDER_RECOVERY_EMAIL_ENABLED,
+  cardShowJakomiCollab: SettingKey.CARD_SHOW_JAKOMI_COLLAB,
 };
 
 /**

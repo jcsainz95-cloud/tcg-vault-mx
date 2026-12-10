@@ -15,6 +15,7 @@ import {
 import { emailDomain } from './mailbox.util';
 import { renderWelcome, WelcomeParams } from './card-show-welcome.templates';
 import { AnnounceNoticeParams, renderAnnounceNotice } from './eventos/card-show-notice.templates';
+import { renderSignupConfirm, renderSignupInternal, SignupConfirmParams, SignupInternalParams } from './eventos/card-show-signup.templates';
 import {
   DailySummaryParams,
   InternalNoticeParams,
@@ -265,6 +266,36 @@ export class CardShowMailService {
       return true;
     } catch (e) {
       this.logger.error(`Card Show: aviso interno falló (${e instanceof Error ? e.message : String(e)}).`);
+      return false;
+    }
+  }
+
+  /**
+   * §CS-RECUPERA CSR-9: aviso INTERNO por cada alta/subida de tipo vendedor/patrocinador en «Avísame» (con PII). Mismos destinatarios que
+   * `sendInternalNotice` y, además, cualquier buzón `@jakomi.mx` se descarta SIEMPRE (To y CC), aunque una variable de entorno lo pusiera.
+   */
+  async sendSignupInternal(params: SignupInternalParams): Promise<boolean> {
+    const r = renderSignupInternal(params);
+    const notJakomi = (a: string): boolean => !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*>?\s*$/i.test(a);
+    const toList = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && notJakomi(a));
+    const to = toList.length ? toList.join(', ') : DEFAULT_INTERNAL_TO;
+    try {
+      await this.mail.send({ to, subject: r.subject, html: r.html, text: r.text, from: this.from(), headers: { 'Reply-To': this.replyTo() }, cc: INTERNAL_NOTICE_CC.filter(notJakomi) });
+      return true;
+    } catch (e) {
+      this.logger.error(`Card Show: aviso interno de «Avísame» falló (${e instanceof Error ? e.message : String(e)}).`);
+      return false;
+    }
+  }
+
+  /** §CS-RECUPERA CSR-9: confirmación genérica al solicitante (sin precios, sin promesas, sin Jakomi), con baja de un clic. */
+  async sendSignupConfirm(params: SignupConfirmParams): Promise<boolean> {
+    const r = renderSignupConfirm(params);
+    try {
+      await this.mail.send({ to: r.to, subject: r.subject, html: r.html, text: r.text, from: this.from(), headers: { ...r.headers, 'Reply-To': this.replyTo() }, ...(params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : {}) });
+      return true;
+    } catch (e) {
+      this.logger.error(`Card Show: confirmación de «Avísame» falló (${e instanceof Error ? e.message : String(e)}).`);
       return false;
     }
   }

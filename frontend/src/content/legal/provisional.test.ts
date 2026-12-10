@@ -108,8 +108,9 @@ describe('LEG-P1 · el aviso real (provisional y coherente) se publica en produc
   // ✏ 2026-10-26: sube con la medición (docs/specs/AVISO_MEDICION_APROBADO.md, §2/§4/§5/§6/§7/§8).
   // ✏ 2026-12-08: sube con la finalidad «Avisos de próximos Card Show» y su baja (§4, Card Show E2).
   it('versión y fecha vigentes (E4-2 :42-43; §LEG.2 p. 5; §WSH.5; §CARDSHOW; medición)', () => {
-    expect(privacyNoticeEs.version).toBe('0.7-provisional-2026-12-08');
-    expect(privacyNoticeEs.updatedAt).toBe('8 de diciembre de 2026');
+    // ✏ 2026-12-09: sube con vendedor/patrocinador en «Avísame» (§CS-RECUPERA CSR-20): celular, nombre y negocio.
+    expect(privacyNoticeEs.version).toBe('0.8-provisional-2026-12-09');
+    expect(privacyNoticeEs.updatedAt).toBe('9 de diciembre de 2026');
   });
 });
 

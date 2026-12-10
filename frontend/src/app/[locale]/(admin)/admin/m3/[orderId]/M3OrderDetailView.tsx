@@ -422,6 +422,16 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                                   tfu('attention', { reason: tfu(`reason.${fulfillment.reasonKey}`) })}
                               </span>
                             )}
+                            {it.remedy && (
+                              <span className="text-xs text-muted" data-testid={`m3-item-remedy-${it.inventoryItemId}`}>
+                                {tfu('remedied', {
+                                  name: it.remedy.operatorName,
+                                  date: formatDateTimeMx(it.remedy.at, locale),
+                                  outcome: tfu(`remedyOutcome.${it.remedy.outcome}`),
+                                  folio: it.remedy.folio,
+                                })}
+                              </span>
+                            )}
                             </span>
                           </span>
                           <span className="flex flex-wrap items-baseline gap-3">

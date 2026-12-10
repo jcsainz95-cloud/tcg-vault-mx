@@ -4,7 +4,7 @@ import { computePageStage, formatLeft, validatePage, validateRecap, defaultSecti
 import { hasNoticeConsent, noticeBaseWhere, noticePrivacyVersions } from '../src/modules/card-show/eventos/notice-consent.util';
 import { CardShowNoticeTokenService } from '../src/modules/card-show/eventos/card-show-notice-token.service';
 import { processCardShowImage, CS_IMAGE_MAX_BYTES } from '../src/modules/card-show/eventos/card-show-image.util';
-import { DEFAULT_PRIVACY_VERSION } from '../src/modules/card-show/privacy-version';
+import { DEFAULT_PRIVACY_VERSION, LEGACY_NOTICE_PRIVACY_VERSIONS } from '../src/modules/card-show/privacy-version';
 import { renderAnnounceNotice } from '../src/modules/card-show/eventos/card-show-notice.templates';
 
 const TZ = 'America/Mexico_City';
@@ -98,11 +98,11 @@ describe('consentimiento de avisos (CSE-S1 / CSE-2.5b)', () => {
   it('la variable se lee EN CADA llamada, sin espacios ni vacíos', () => {
     const env: Record<string, string> = {};
     const cfg = { get: (k: string) => env[k] };
-    expect(noticePrivacyVersions(cfg)).toEqual([DEFAULT_PRIVACY_VERSION]); // lista vacía ⇒ solo la vigente
+    expect(noticePrivacyVersions(cfg)).toEqual([...LEGACY_NOTICE_PRIVACY_VERSIONS, DEFAULT_PRIVACY_VERSION]); // lista vacía ⇒ 0.7 (CSR-21) + la vigente
     env.CS_NOTICE_PRIVACY_VERSIONS = ' a, b ,,a';
-    expect(noticePrivacyVersions(cfg)).toEqual(['a', 'b', DEFAULT_PRIVACY_VERSION]);
+    expect(noticePrivacyVersions(cfg)).toEqual(['a', 'b', ...LEGACY_NOTICE_PRIVACY_VERSIONS, DEFAULT_PRIVACY_VERSION]);
     env.PRIVACY_POLICY_VERSION = ' v-env ';
-    expect(noticePrivacyVersions(cfg)).toEqual(['a', 'b', 'v-env']);
+    expect(noticePrivacyVersions(cfg)).toEqual(['a', 'b', ...LEGACY_NOTICE_PRIVACY_VERSIONS, 'v-env']);
   });
 });
 

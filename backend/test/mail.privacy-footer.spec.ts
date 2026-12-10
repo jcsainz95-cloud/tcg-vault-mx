@@ -497,6 +497,8 @@ describe('PRIV-6 — (v1.84.5 §14.18 E5-2.3) `audience: \'staff\'` solo donde e
       // ⭐M-84 `renderLeadsSummary` (resumen periódico interno 0-PII, §CARDSHOW.15) es la 3.ª plantilla
       // solo-staff del Card Show, junto a `renderInternalNotice` y `renderVisitorDailySummary`.
       [join('modules', 'card-show', 'card-show-internal.templates.ts')]: 3,
+      // §CS-RECUPERA CSR-9: aviso interno al dueño por cada alta vendedor/patrocinador de «Avísame» (va a buzones de TCG HUNT).
+      [join('modules', 'card-show', 'eventos', 'card-show-signup.templates.ts')]: 1,
       // MKT-V2 §3: el correo semanal del lunes al DUEÑO (solo agregados, 0 PII; sin aviso de privacidad de cliente).
       [join('modules', 'marketing', 'marketing-weekly-digest.mail.ts')]: 1,
     });

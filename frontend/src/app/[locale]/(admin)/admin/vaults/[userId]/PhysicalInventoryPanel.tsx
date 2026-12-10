@@ -142,7 +142,7 @@ function PhysicalInventoryBody({
           {t('paidUnassigned.count', { count: paid.length })}
         </p>
       )}
-      <PaidUnassignedBlock lines={paid} />
+      <PaidUnassignedBlock lines={paid} userId={data.owner.userId} ownerName={data.owner.name} />
 
       {data.items.length === 0 ? (
         <EmptyState title={t('empty.title')} body={t('empty.body')} />

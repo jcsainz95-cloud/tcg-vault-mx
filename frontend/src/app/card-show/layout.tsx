@@ -4,6 +4,7 @@ import localFont from 'next/font/local';
 import { headers } from 'next/headers';
 import { NONCE_HEADER } from '@/security/csp';
 import { CARD_SHOW } from '@/content/card-show';
+import { fetchCardShowPage } from '@/lib/api/card-show-page';
 import { CardShowMeasurement } from '@/components/consent/CardShowMeasurement';
 import { VisitOriginCapture } from '@/components/consent/VisitOriginCapture';
 import '../globals.css';
@@ -67,34 +68,36 @@ const brand = localFont({
 });
 
 const OG_DESCRIPTION =
-  'Card Show CDMX · 5 y 6 de diciembre de 2026 · San José Insurgentes. Entrada libre, torneos y la mejor compra-venta de cartas. TCG HUNT × Jakomi.';
+  'Card Show CDMX · 5 y 6 de diciembre de 2026 · San José Insurgentes. Entrada libre, torneos y la mejor compra-venta de cartas.';
 // Imagen de compartir (BLOQ-10): placeholder de marca; marketing la reemplaza (ver FRONTEND_NOTES).
-const OG_IMAGE = { url: '/card-show/og.png', width: 1200, height: 630, alt: 'Card Show CDMX · TCG HUNT × Jakomi' };
+const OG_IMAGE_URL = '/card-show/og.png';
 
-export const metadata: Metadata = {
-  // Resuelve URLs relativas de OG/twitter a absolutas (lo exige Next para `openGraph.images`).
-  metadataBase: new URL(CARD_SHOW.homeUrl),
-  title: 'Card Show — TCG HUNT',
-  description: 'El punto de encuentro del Pokémon TCG en México. Regístrate y preinscríbete al torneo.',
-  // `<link rel="canonical" href="https://tcghunt.mx/card-show">` (§CARDSHOW.2).
-  alternates: { canonical: CARD_SHOW.canonicalUrl },
-  robots: { index: true, follow: true },
-  openGraph: {
-    siteName: 'TCG HUNT',
-    title: 'Card Show CDMX — TCG HUNT × Jakomi',
-    description: OG_DESCRIPTION,
-    type: 'website',
-    locale: 'es_MX',
-    url: CARD_SHOW.canonicalUrl,
-    images: [OG_IMAGE],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Card Show CDMX — TCG HUNT × Jakomi',
-    description: OG_DESCRIPTION,
-    images: [OG_IMAGE.url],
-  },
-};
+/** CSR-15: con `brand.jakomi=false` no queda mención de Jakomi ni en las etiquetas de compartir (caché de 30 s de la página). */
+export async function generateMetadata(): Promise<Metadata> {
+  const jakomi = (await fetchCardShowPage())?.brand.jakomi !== false;
+  const who = jakomi ? 'TCG HUNT × Jakomi' : 'TCG HUNT';
+  const description = `${OG_DESCRIPTION} ${who}.`;
+  const title = `Card Show CDMX — ${who}`;
+  return {
+    // Resuelve URLs relativas de OG/twitter a absolutas (lo exige Next para `openGraph.images`).
+    metadataBase: new URL(CARD_SHOW.homeUrl),
+    title: 'Card Show — TCG HUNT',
+    description: 'El punto de encuentro del Pokémon TCG en México. Regístrate y preinscríbete al torneo.',
+    // `<link rel="canonical" href="https://tcghunt.mx/card-show">` (§CARDSHOW.2).
+    alternates: { canonical: CARD_SHOW.canonicalUrl },
+    robots: { index: true, follow: true },
+    openGraph: {
+      siteName: 'TCG HUNT',
+      title,
+      description,
+      type: 'website',
+      locale: 'es_MX',
+      url: CARD_SHOW.canonicalUrl,
+      images: [{ url: OG_IMAGE_URL, width: 1200, height: 630, alt: `Card Show CDMX · ${who}` }],
+    },
+    twitter: { card: 'summary_large_image', title, description, images: [OG_IMAGE_URL] },
+  };
+}
 
 export default async function CardShowLayout({ children }: { children: React.ReactNode }) {
   // Leer la petición fuerza render POR PETICIÓN: así Next pone el nonce de la CSP de la petición en
