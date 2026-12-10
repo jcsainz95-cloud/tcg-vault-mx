@@ -161,3 +161,28 @@ function goals(el) {
 }
 
 function run(map) { const go = () => Object.entries(map).forEach(([id, fn]) => { const el = document.getElementById(id); if (el) fn(el); }); (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(go); }
+
+/* ---- Formato A en todas las áreas (2026-12-10) ---- */
+/** Columnas simples (p. ej. promedio por día de la semana). hi = índices resaltados en tinta. */
+function cols(el, labels, vals, hi = []) {
+  const W = el.clientWidth, H = mobile() ? 180 : 210, m = { t: 20, b: 22 }, max = Math.max(...vals) * 1.05, gw = W / vals.length, y = (v) => m.t + (1 - v / max) * (H - m.t - m.b);
+  let s = `<svg width="${W}" height="${H}" role="img" aria-label="${labels.map((l, i) => l + ' ' + money(vals[i])).join(', ')}">`;
+  vals.forEach((v, i) => { const x0 = i * gw + gw * 0.18, w = gw * 0.64; s += `<rect x="${x0}" y="${y(v)}" width="${w}" height="${y(0) - y(v)}" fill="${hi.includes(i) ? INK : G2}"/><text x="${x0 + w / 2}" y="${y(v) - 5}" text-anchor="middle" font-size="11" fill="${INK}" font-family="${MONO}" ${hi.includes(i) ? 'font-weight="700"' : ''}>${kmoney(v)}</text><text x="${x0 + w / 2}" y="${H - 6}" text-anchor="middle" font-size="12" fill="${INK}">${labels[i]}</text>`; });
+  el.innerHTML = s + `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="${INK}"/></svg>`;
+}
+/** Una barra partida en dos (100 %): [[nombre, n], [nombre, n]] por fila, con título. */
+function splits(el, rows) {
+  el.innerHTML = rows.map(([title, a, b]) => { const t = a[1] + b[1], pa = (a[1] / t) * 100; return `<div style="margin-bottom:14px"><div class="lbl" style="margin-bottom:4px">${title}</div><div style="display:flex;height:18px"><i style="width:${pa}%;background:${INK}"></i><i style="flex:1;background:${G3}"></i></div><div style="display:flex;justify-content:space-between;font-size:12.5px;margin-top:3px"><span><b>${a[0]}</b> ${a[1].toLocaleString('en-US')} · ${pa.toFixed(0)} %</span><span style="color:${MUTED}">${b[0]} ${b[1].toLocaleString('en-US')} · ${(100 - pa).toFixed(0)} %</span></div></div>`; }).join('');
+}
+/** Barras horizontales de conteos o importes con formato propio. rows: [nombre, valor, sub, textoDerecha, clase] */
+function nbars(el, rows) {
+  const max = Math.max(...rows.map((r) => r[1]));
+  el.innerHTML = rows.map(([name, v, sub, right, cls]) => `<div class="bar"><div class="name">${name}${sub ? `<small>${sub}</small>` : ''}</div><div class="track"><i class="${cls || ''}" style="left:0;width:${Math.max((v / max) * 100, 0.6)}%"></i></div><div class="v">${right}</div></div>`).join('');
+}
+/** Dos series apiladas por día (nuevos / recurrentes). */
+function stack2(el, labels, a, b) {
+  const W = el.clientWidth, H = mobile() ? 180 : 210, m = { t: 18, b: 22 }, max = Math.max(...a.map((v, i) => v + b[i])) * 1.05, gw = W / a.length, y = (v) => m.t + (1 - v / max) * (H - m.t - m.b);
+  let s = `<svg width="${W}" height="${H}" role="img" aria-label="Visitantes por día: recurrentes y nuevos">`;
+  a.forEach((v, i) => { const x0 = i * gw + gw * 0.18, w = gw * 0.64; s += `<rect x="${x0}" y="${y(v)}" width="${w}" height="${y(0) - y(v)}" fill="${INK}"/><rect x="${x0}" y="${y(v + b[i])}" width="${w}" height="${y(v) - y(v + b[i]) - 1}" fill="${G2}"/><text x="${x0 + w / 2}" y="${y(v + b[i]) - 5}" text-anchor="middle" font-size="11" fill="${INK}" font-family="${MONO}">${v + b[i]}</text><text x="${x0 + w / 2}" y="${H - 6}" text-anchor="middle" font-size="12" fill="${INK}">${labels[i]}</text>`; });
+  el.innerHTML = s + `<line x1="0" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="${INK}"/></svg>`;
+}
