@@ -12,8 +12,8 @@
 
 | ID | Qué | Medido | Dueño | Comprobación |
 |---|---|---|---|---|
-| DOC-SIZE-PNG | **Bloquea publicar.** `scripts/check-doc-size.sh` cuenta como líneas los PNG de `docs/mockups/` (rc=1). El arreglo de devops se detuvo cuando el dueño interrumpió; no se relanza sin su sí. | 2026-12-10 | devops | `scripts/check-doc-size.sh --against-ref 456da3d3` |
-| CSR-QA-ABIERTOS | §CS-RECUPERA: I-1 (frontend, errores por campo y negocio 80), I-2/M-6 (backend, contrato 46e6a909), M-1..M-5, M-7. En pausa por el dueño. | 2026-12-10 | frontend / backend | STATUS, QA §CS-RECUPERA |
+| ~~DOC-SIZE-PNG~~ | **CERRADO 2026-12-10 (ace4943e, publicado en #185).** Antes: **Bloquea publicar.** `scripts/check-doc-size.sh` cuenta como líneas los PNG de `docs/mockups/` (rc=1). El arreglo de devops se detuvo cuando el dueño interrumpió; no se relanza sin su sí. | 2026-12-10 | devops | `scripts/check-doc-size.sh --against-ref 456da3d3` |
+| ~~CSR-QA-ABIERTOS~~ | **CERRADO 2026-12-10 (publicado en #185; quedan menores en STATUS).** Antes: §CS-RECUPERA: I-1 (frontend, errores por campo y negocio 80), I-2/M-6 (backend, contrato 46e6a909), M-1..M-5, M-7. En pausa por el dueño. | 2026-12-10 | frontend / backend | STATUS, QA §CS-RECUPERA |
 | BR-MENORES | §BOVEDA-REMEDIAR: prueba de liquidación tardía sin CAS real; throttle también por IP; «-1» dice «Falta el costo»; BR-S1..S4 (seguridad). | 2026-12-10 | backend / frontend | STATUS, QA y Seguridad §BOVEDA-REMEDIAR |
 
 ## 2026-12-09 — Google Merchant suspendido por «Información engañosa»
