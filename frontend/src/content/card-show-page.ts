@@ -31,6 +31,8 @@ export const PAGE_COPY = {
     games: { pokemon: 'Pokémon', riftbound: 'Riftbound', lorcana: 'Lorcana', shardbugs: 'Shard Bugs', magic: 'Magic', other: 'Otro' },
     needFirstName: 'Escribe tu nombre.',
     needLastName: 'Escribe tus apellidos.',
+    badName: 'Usa solo letras, espacios, punto, apóstrofo o guion (sin números).',
+    badBrand: 'Máximo 80 caracteres: letras, números, espacio y . , \' & / - (sin # ni enlaces).',
     needBrand: 'Escribe el nombre de tu negocio.',
     adult: 'Tengo 18 años o más.',
     needAdult: 'Confirma que tienes 18 años o más.',

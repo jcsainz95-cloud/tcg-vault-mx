@@ -1669,7 +1669,9 @@
         "label": "Show “× Jakomi” on the public page",
         "on": "On",
         "off": "Off",
-        "saved": "✓ Saved"
+        "saved": "✓ Saved",
+        "error": "Could not load or save the switch. Check your connection and try again.",
+        "retry": "Retry"
       },
       "ev": {
         "back": "← All events",

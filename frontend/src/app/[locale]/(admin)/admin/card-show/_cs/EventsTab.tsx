@@ -136,6 +136,7 @@ export function JakomiSetting() {
     mutationFn: (v: boolean) => putCsJakomiCollab(v),
     onSuccess: (r) => { setSaved(true); qc.setQueryData(['cs-jakomi'], r); },
   });
+  const failed = q.isError || save.isError;
   return (
     <section className="flex flex-col gap-2 border-t border-border pt-6" aria-labelledby="cs-jk">
       <Eyebrow><span id="cs-jk">{t('title')}</span></Eyebrow>
@@ -144,17 +145,23 @@ export function JakomiSetting() {
         <button
           type="button"
           role="switch"
-          aria-checked={on}
+          aria-checked={failed ? 'mixed' : on}
           aria-label={t('label')}
-          disabled={q.isLoading || save.isPending}
+          disabled={q.isLoading || save.isPending || q.isError}
           onClick={() => { setSaved(false); save.mutate(!on); }}
           className={`min-h-[44px] min-w-[120px] border px-4 font-mono text-[11px] uppercase tracking-[0.06em] disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${on ? 'border-text bg-text text-primary-fg' : 'border-border-strong text-text'}`}
         >
-          {on ? t('on') : t('off')}
+          {q.isError ? '—' : on ? t('on') : t('off')}
         </button>
         <span className="text-sm">{t('label')}</span>
         <span role="status" className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{saved ? t('saved') : ''}</span>
       </div>
+      {failed && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-danger">
+          <span>{t('error')}</span>
+          <button type="button" onClick={() => { if (q.isError) void q.refetch(); else save.reset(); }} className="min-h-[44px] border border-border-strong px-3 font-mono text-[11px] uppercase tracking-[0.06em] text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">{t('retry')}</button>
+        </div>
+      )}
     </section>
   );
 }

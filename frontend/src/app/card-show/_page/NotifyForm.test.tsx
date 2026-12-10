@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CardShowApiError } from '@/lib/card-show-api';
 import { formTokenTiming } from '../_components/form-shared';
@@ -99,6 +99,45 @@ describe('«Avísame del próximo»', () => {
     await u.click(screen.getByRole('button', { name: 'Avísame' }));
     await waitFor(() => expect(postNotify).toHaveBeenCalledWith({ email: 'ana@correo.mx', consent: true, formToken: 'tok', website: '', kind: 'vendor', firstName: 'Ana', lastName: 'Pérez López', phone: '55 1234 5678', brand: 'Tienda Ejemplo', adult: true, vendorGame: 'lorcana' }));
     expect(await screen.findByRole('status')).toHaveTextContent('Recibimos tus datos');
+  });
+
+  it('vendedor: negocio de 81, con «#» o apellido con dígito ⇒ mensaje en el campo, sin enviar', async () => {
+    const u = userEvent.setup();
+    render(<NotifyForm />);
+    await u.click(screen.getByLabelText('Vendedor'));
+    await u.type(screen.getByLabelText(/Correo/), 'ana@correo.mx');
+    await u.type(screen.getByLabelText('Nombre'), 'Ana');
+    await u.type(screen.getByLabelText('Apellidos'), 'Pérez2');
+    await u.type(screen.getByLabelText(/Celular/), '55 1234 5678');
+    fireEvent.change(screen.getByLabelText('Nombre del negocio'), { target: { value: 'x'.repeat(81) } });
+    await u.click(screen.getByLabelText('Tengo 18 años o más.'));
+    await u.click(screen.getByLabelText(/Acepto el/));
+    await u.click(screen.getByRole('button', { name: 'Avísame' }));
+    expect(postNotify).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Apellidos')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Nombre del negocio')).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(screen.getByLabelText('Nombre del negocio'), { target: { value: 'Tienda #1' } });
+    await u.click(screen.getByRole('button', { name: 'Avísame' }));
+    expect(screen.getAllByText(/sin # ni enlaces/)).toHaveLength(1);
+    expect(postNotify).not.toHaveBeenCalled();
+  });
+
+  it('400 con `field` del servidor ⇒ mensaje junto a ese campo, no el genérico', async () => {
+    postNotify.mockRejectedValueOnce(new CardShowApiError(400, 'VALIDATION_ERROR', 'x', { field: 'brand' }));
+    const u = userEvent.setup();
+    render(<NotifyForm />);
+    await u.click(screen.getByLabelText('Vendedor'));
+    await u.type(screen.getByLabelText(/Correo/), 'ana@correo.mx');
+    await u.type(screen.getByLabelText('Nombre'), 'Ana');
+    await u.type(screen.getByLabelText('Apellidos'), 'Pérez');
+    await u.type(screen.getByLabelText(/Celular/), '55 1234 5678');
+    await u.type(screen.getByLabelText('Nombre del negocio'), 'Tienda');
+    await u.click(screen.getByLabelText('Tengo 18 años o más.'));
+    await u.click(screen.getByLabelText(/Acepto el/));
+    await u.click(screen.getByRole('button', { name: 'Avísame' }));
+    await waitFor(() => expect(screen.getByLabelText('Nombre del negocio')).toHaveAttribute('aria-invalid', 'true'));
+    expect(screen.getByText(/sin # ni enlaces/)).toBeInTheDocument();
+    expect(screen.queryByText(/No pudimos procesar/)).toBeNull();
   });
 
   it('patrocinador no ofrece «juego»', async () => {

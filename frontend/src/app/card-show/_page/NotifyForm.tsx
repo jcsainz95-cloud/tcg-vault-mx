@@ -7,10 +7,14 @@ import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { CARD_SHOW } from '@/content/card-show';
 import { postNotify, VENDOR_GAMES, type NotifyBody, type NotifyKind, type VendorGame } from '@/lib/api/card-show-page';
-import { FORM_MESSAGES, Honeypot, PrivacyCheckbox, errorMessage, focusFirstInvalid, isEmail, isPhone, useFormTokens } from '../_components/form-shared';
+import { FORM_MESSAGES, Honeypot, PrivacyCheckbox, errorField, errorMessage, focusFirstInvalid, isEmail, isPhone, useFormTokens } from '../_components/form-shared';
 import { PAGE_COPY } from '@/content/card-show-page';
 
-type Errs = Partial<Record<'kind' | 'email' | 'firstName' | 'lastName' | 'phone' | 'brand' | 'adult' | 'consent', string>>;
+type Errs = Partial<Record<'kind' | 'email' | 'firstName' | 'lastName' | 'phone' | 'brand' | 'vendorGame' | 'adult' | 'consent', string>>;
+/** Mismas listas blancas y topes que `card-show.dto.ts` (nombre 80; negocio 80, sin «http»). */
+const PERSON_NAME_RE = /^[\p{L}\p{M} .'-]+$/u;
+const BRAND_RE = /^[\p{L}\p{M}\d .,'&/-]+$/u;
+const NAME_MAX = 80;
 const KINDS: readonly NotifyKind[] = ['attendee', 'vendor', 'sponsor'];
 
 /**
@@ -50,9 +54,12 @@ export function NotifyForm({ preview = false }: { preview?: boolean }) {
     if (!isEmail(email)) next.email = FORM_MESSAGES.needEmail;
     if (biz) {
       if (!firstName.trim()) next.firstName = c.needFirstName;
+      else if (!PERSON_NAME_RE.test(firstName.trim())) next.firstName = c.badName;
       if (!lastName.trim()) next.lastName = c.needLastName;
+      else if (!PERSON_NAME_RE.test(lastName.trim())) next.lastName = c.badName;
       if (!isPhone(phone)) next.phone = FORM_MESSAGES.needPhone;
       if (!brand.trim()) next.brand = c.needBrand;
+      else if (brand.trim().length > NAME_MAX || !BRAND_RE.test(brand.trim()) || /http/i.test(brand)) next.brand = c.badBrand;
       if (!adult) next.adult = c.needAdult;
     }
     if (!consent) next.consent = FORM_MESSAGES.needConsent;
@@ -78,7 +85,13 @@ export function NotifyForm({ preview = false }: { preview?: boolean }) {
       setStatus('done');
       requestAnimationFrame(() => doneRef.current?.focus());
     } catch (err) {
-      setErrorText(errorMessage(err));
+      const f = errorField(err);
+      const fieldMsg: Errs = { firstName: c.badName, lastName: c.badName, brand: c.badBrand, phone: FORM_MESSAGES.needPhone, email: FORM_MESSAGES.needEmail };
+      if (f && f in fieldMsg) {
+        setErrs({ [f]: fieldMsg[f as keyof Errs] });
+        requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+        setErrorText(null);
+      } else setErrorText(errorMessage(err));
       setStatus('error');
     }
   }
@@ -145,7 +158,7 @@ export function NotifyForm({ preview = false }: { preview?: boolean }) {
           <Input label={c.firstName} autoComplete="given-name" value={firstName} maxLength={80} onChange={(e) => { setFirstName(e.target.value); clear('firstName'); }} error={errs.firstName} />
           <Input label={c.lastName} autoComplete="family-name" value={lastName} maxLength={80} onChange={(e) => { setLastName(e.target.value); clear('lastName'); }} error={errs.lastName} />
           <Input label={c.phone} type="tel" inputMode="tel" autoComplete="tel" placeholder={c.phonePlaceholder} value={phone} maxLength={20} onChange={(e) => { setPhone(e.target.value); clear('phone'); }} error={errs.phone} />
-          <Input label={c.brand} autoComplete="organization" value={brand} maxLength={120} onChange={(e) => { setBrand(e.target.value); clear('brand'); }} error={errs.brand} />
+          <Input label={c.brand} autoComplete="organization" value={brand} maxLength={NAME_MAX} onChange={(e) => { setBrand(e.target.value); clear('brand'); }} error={errs.brand} />
           {kind === 'vendor' && (
             <Select
               label={c.vendorGame}

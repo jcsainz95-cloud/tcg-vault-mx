@@ -1669,7 +1669,9 @@
         "label": "Mostrar «× Jakomi» en la página pública",
         "on": "Encendido",
         "off": "Apagado",
-        "saved": "✓ Guardado"
+        "saved": "✓ Guardado",
+        "error": "No pudimos cargar ni guardar el interruptor. Revisa tu conexión e inténtalo otra vez.",
+        "retry": "Reintentar"
       },
       "ev": {
         "back": "← Todos los eventos",
