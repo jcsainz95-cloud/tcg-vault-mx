@@ -95,9 +95,9 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 12. **§SEO-AGOTADA** (HECHOS 2026-12-02): agotada ⇒ indexable, «Agotado» visible, `Product` sin `offers`; sin `price` ⇒ sin `Offer`.
 13. **§PEDIDOS-FALLIDOS** (HECHOS 2026-12-06 B; `API_CONTRACT_PEDIDOS_FALLIDOS.md`, PF-1..14; gates qa + seg.): pedido fallido guarda su motivo; vencido/rechazado ⇒ UN correo «reintenta».
 14. **§BUSCADOR** (HECHOS 2026-12-07; `API_CONTRACT_BUSCADOR.md`, BUS-1..31; gates qa + seg.): error de dedo ⇒ «¿Quisiste decir…?»; sin stock ⇒ sin precio + «Avísame».
-15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`, 6 entregas; gates qa + seg.): todo se paga con precios del panel (entrada + torneos); QR al correo; cancelar solo antes de empezar (reembolso total automático).
+15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`, 6 entregas; gates qa + seg.): todo se paga con precios del panel (entrada + torneos); QR al correo; cancelar solo antes de empezar (reembolso total).
 16. **§NOMBRE-APELLIDO** (HECHOS 2026-12-09; `API_CONTRACT_NOMBRE_APELLIDO.md`, NA-1..12; gates qa + seg.): nombre y apellidos reales en casillas separadas; incompleto ⇒ se pide al entrar.
-17. **§CS-RECUPERA** (HECHOS 2026-12-09; `API_CONTRACT_CARDSHOW_RECUPERA.md`, CSR-1..22; gates qa + seg.): opción A: un formulario «Soy: Asistente · Vendedor · Patrocinador» guardado en Contactos; mapa; «TCG HUNT × Jakomi» con interruptor (ON); privacidad 0.8.
+17. **§CS-RECUPERA** (HECHOS 2026-12-09; `API_CONTRACT_CARDSHOW_RECUPERA.md`, CSR-1..22; gates qa + seg.): opción A: un formulario «Soy: Asistente · Vendedor · Patrocinador» guardado en Contactos; mapa; «TCG HUNT × Jakomi» (interruptor ON); privacidad 0.8.
 18. **§BOVEDA-REMEDIAR** (HECHOS 2026-12-10; `docs/API_CONTRACT_BOVEDA_REMEDIAR.md`, BR-1..12; gates qa + seg.): en «Pagadas sin asignar» UN botón por línea «Ya la tengo · agregar a bóveda»: asigna la pieza libre, o repone con copia igual, o crea la pieza con la identidad exacta de la línea (costo 70 % del mercado, editable). Confirmación de un paso con folio; idempotente; bitácora; sin mover dinero del cliente.
 
 ## 7. Métrica de «lanzado»
