@@ -10,6 +10,7 @@ import { PricingModule } from '../pricing/pricing.module';
 import { InventoryModule } from '../inventory/inventory.module';
 import { PortfolioSnapshotJobService } from '../../jobs/portfolio-snapshot.service';
 import { ShipmentsModule } from '../shipments/shipments.module';
+import { VaultRemedyService } from './vault-remedy.service';
 import { ReplacementCaseService } from './replacement-case.service';
 import { AdminReplacementCasesController } from './admin-replacement-cases.controller';
 
@@ -33,6 +34,7 @@ import { AdminReplacementCasesController } from './admin-replacement-cases.contr
     PortfolioSnapshotJobService,
     VaultPlacementService,
     VaultPhysicalInventoryService,
+    VaultRemedyService,
     ReplacementCaseService,
   ],
   controllers: [VaultController, AdminVaultsController, VaultPlacementsController, AdminReplacementCasesController],

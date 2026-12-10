@@ -46,7 +46,8 @@ export interface SettleLineContext {
   now: Date;
   /** `false` ⇒ solo (a)/(b)/R2/(c): la reposición por copia queda para quien decida (reparación de pedidos anteriores). */
   allowReplace: boolean;
-  source: 'settle' | 'repair';
+  /** `remedy` = el botón «agregar a bóveda» (§BOVEDA-REMEDIAR): misma función, un humano de testigo. */
+  source: 'settle' | 'repair' | 'remedy';
   /** Órdenes `pending` que ESTA tx puso en `failed` por R2 (para soltar lo que sobre y cancelar su PI post-commit). */
   failedHere: Set<string>;
 }
@@ -115,6 +116,14 @@ async function markAttention(
   otherOrderId?: string,
 ): Promise<SettleLineResult> {
   const was = item?.status ?? 'missing';
+  // §BOVEDA-REMEDIAR: el botón no marca «requiere atención» (si no hay copia, CREA la pieza); solo informa el resultado.
+  if (ctx.source === 'remedy') {
+    return {
+      outcome: { kind: 'attention', was, reason, ...(otherOrderId ? { otherOrderId } : {}) },
+      inventoryItemId: oi.inventoryItemId,
+      changed: false,
+    };
+  }
   // Idempotente: la PRIMERA marca manda (un reintento que sigue sin copia no reescribe la fecha ni vuelve a auditar).
   const marked = await ctx.tx.orderItem.updateMany({
     where: { id: oi.id, fulfillmentFailedAt: null },
@@ -154,7 +163,13 @@ async function movement(
   reason: MovementReason = MovementReason.settle,
 ): Promise<void> {
   await ctx.tx.inventoryMovement.create({
-    data: { itemId, fromStatus, toStatus: (data.status as InventoryItem['status']) ?? fromStatus, reason, note },
+    data: {
+      itemId,
+      fromStatus,
+      toStatus: (data.status as InventoryItem['status']) ?? fromStatus,
+      reason,
+      note: ctx.source === 'remedy' ? `${note} — remediada por operador` : note,
+    },
   });
 }
 
@@ -184,6 +199,26 @@ async function flagOther(ctx: SettleLineContext, line: { id: string; orderId: st
   });
 }
 
+/** La copia equivalente libre más antigua (misma consulta para tomarla y para la vista previa del botón «agregar a bóveda»). */
+export async function findEquivalentCopyCandidate(
+  db: Pick<Prisma.TransactionClient, 'inventoryItem'>,
+  orig: InventoryItem,
+  tried: string[],
+): Promise<Pick<InventoryItem, 'id' | 'folio' | 'status'> | null> {
+  return db.inventoryItem.findFirst({
+    where: {
+      ...FREE_PLATFORM_WHERE,
+      ...equivalentCopyWhere(orig),
+      id: { notIn: tried },
+      // Ni en un envío vivo ni reclamada por una línea de un pedido liquidado que aún no se reparó.
+      shipmentItems: { none: { shipmentRequest: { status: { not: 'cancelado' } } } },
+      orderItems: { none: { refund: null, order: { status: 'settled' } } },
+    },
+    orderBy: [{ createdAt: 'asc' }, { folio: 'asc' }],
+    select: { id: true, folio: true, status: true },
+  });
+}
+
 /** (d) — busca y toma (CAS) la copia equivalente más antigua; si pierde la carrera, pasa a la siguiente candidata. */
 async function takeEquivalentCopy(
   ctx: SettleLineContext,
@@ -191,18 +226,7 @@ async function takeEquivalentCopy(
 ): Promise<Pick<InventoryItem, 'id' | 'folio' | 'status'> | null> {
   const tried: string[] = [orig.id];
   for (let i = 0; i < MAX_COPY_ATTEMPTS; i += 1) {
-    const cand = await ctx.tx.inventoryItem.findFirst({
-      where: {
-        ...FREE_PLATFORM_WHERE,
-        ...equivalentCopyWhere(orig),
-        id: { notIn: tried },
-        // Ni en un envío vivo ni reclamada por una línea de un pedido liquidado que aún no se reparó.
-        shipmentItems: { none: { shipmentRequest: { status: { not: 'cancelado' } } } },
-        orderItems: { none: { refund: null, order: { status: 'settled' } } },
-      },
-      orderBy: [{ createdAt: 'asc' }, { folio: 'asc' }],
-      select: { id: true, folio: true, status: true },
-    });
+    const cand = await findEquivalentCopyCandidate(ctx.tx, orig, tried);
     if (!cand) return null;
     const won = await ctx.tx.inventoryItem.updateMany({
       where: { id: cand.id, ...FREE_PLATFORM_WHERE },
@@ -218,8 +242,19 @@ async function takeEquivalentCopy(
  * La función compartida. Escribe SOLO dentro de `ctx.tx`; devuelve qué pasó y qué pieza respalda la línea. No lanza por «no hay
  * pieza»: ese caso es «requiere atención» (la orden ya cobró).
  */
-export async function settleLineOrReplace(ctx: SettleLineContext, oi: SettleLineLike): Promise<SettleLineResult> {
+export async function settleLineOrReplace(ctx: SettleLineContext, oiIn: SettleLineLike): Promise<SettleLineResult> {
   const { tx, order, mode } = ctx;
+  let oi = oiIn;
+  // §BOVEDA-REMEDIAR BR-6 — la reparación diaria y el botón se serializan POR LÍNEA: candado de fila + relectura (CAS). Si otro ya
+  // reapuntó la línea (copia o pieza creada) entre el escaneo y aquí, este cuerpo NO la pisa: devuelve lo que ya respalda la línea.
+  if (ctx.source !== 'settle') {
+    await tx.$queryRaw`SELECT id FROM "OrderItem" WHERE id = ${oi.id} FOR UPDATE`;
+    const fresh = await tx.orderItem.findUnique({ where: { id: oi.id }, select: { inventoryItemId: true, fulfillmentFailedAt: true } });
+    if (fresh && fresh.inventoryItemId !== oi.inventoryItemId) {
+      return { outcome: { kind: 'already' }, inventoryItemId: fresh.inventoryItemId, changed: false };
+    }
+    if (fresh) oi = { ...oi, fulfillmentFailedAt: fresh.fulfillmentFailedAt };
+  }
   const item = await tx.inventoryItem.findUnique({ where: { id: oi.inventoryItemId } });
   if (!item) return markAttention(ctx, oi, null, 'item_missing');
 

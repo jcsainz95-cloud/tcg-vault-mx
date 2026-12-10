@@ -1610,6 +1610,49 @@ export class InventoryService {
     return version;
   }
 
+  /**
+   * §BOVEDA-REMEDIAR BR-5 — precio de MERCADO vigente (MXN centavos enteros) de una identidad concreta de pieza, con la MISMA
+   * fuente que el alta (`getReference` por acabado; versión español/liga por `versionReferenceForAlta`; sellado por el mercado
+   * de su producto con el dial `sealedPriceSource`). `null` ⇒ sin mercado (jamás 0 ni inventado). Solo lectura.
+   */
+  async marketCentsOfIdentity(p: {
+    cardId: string;
+    productType: ProductType;
+    finish: Finish;
+    language: CardLanguage;
+    cardProductId: number | null;
+    rawCondition: RawCondition | null;
+    gradingCompany: GradingCompany | null;
+    gradeValue: string | null;
+    sealedTcgplayerProductId: number | null;
+  }): Promise<number | null> {
+    const positive = (n: number | null | undefined) => (n != null && n > 0 ? n : null);
+    if (p.productType === 'sealed') {
+      if (p.sealedTcgplayerProductId == null) return null;
+      const { sourceOn } = await this.pricing.loadSealedSpreads();
+      const ref = await this.pricing.getReference(p.cardId, 'sealed', sealedMarketGradeKey(p.sealedTcgplayerProductId), 'normal');
+      return this.pricing.gateSealedMarketCents(ref, sourceOn);
+    }
+    const card = await this.prisma.card.findUnique({ where: { id: p.cardId } });
+    if (!card) return null;
+    let stamp: StampRef | null = null;
+    if (p.cardProductId != null) {
+      const cp = await this.pricing.findCardProductByTcgId(p.cardProductId);
+      if (!cp || cp.cardId !== p.cardId || cp.kind !== 'stamped' || cp.stampType == null) return null;
+      stamp = { productId: cp.tcgplayerProductId, internalId: cp.id, type: cp.stampType, label: cp.stampLabel, finishes: cp.finishes, inheritsBase: cp.inheritsBase };
+    }
+    const version: PieceVersion = { language: p.language, stamp };
+    if (!isDefaultVersion(version)) return positive(await this.versionReferenceForAlta(card, p.productType, p.finish, version));
+    if (p.productType === 'graded' && (!p.gradingCompany || !p.gradeValue)) return null;
+    const gradeKey = this.pricing.gradeKeyFor(
+      p.productType === 'graded'
+        ? { productType: 'graded', gradingCompany: p.gradingCompany as GradingCompany, gradeValue: p.gradeValue as string }
+        : { productType: 'raw', rawCondition: p.rawCondition },
+    );
+    const ref = await this.pricing.getReference(p.cardId, p.productType, gradeKey, p.productType === 'graded' ? 'normal' : p.finish);
+    return ref.status === 'priced' ? positive(ref.referenceMxnCents) : null;
+  }
+
   /** v1.116⟨ids⟩ — la referencia de entrada de una versión para el costo de aportación (`null` ⇒ sin referencia). */
   private async versionReferenceForAlta(card: Card, productType: ProductType, finish: Finish, version: PieceVersion): Promise<number | null> {
     if (!this.decider) return null;

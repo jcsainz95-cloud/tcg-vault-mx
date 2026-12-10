@@ -41,6 +41,7 @@ export const AUDIT_DETAIL_ACTIONS: ReadonlySet<string> = new Set([
   'order.orphan_pi',
   'order.sweep_no_pi',
   'order.sweep_blocked',
+  'order.remedy_item',
   'vault.orphan_scan',
   'vault.orphan_repaired',
   'vault.orphan_replaced',

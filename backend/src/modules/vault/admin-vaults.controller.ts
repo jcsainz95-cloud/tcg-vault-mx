@@ -1,4 +1,8 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { RemedyDto } from './dto/remedy.dto';
+import { VaultRemedyService } from './vault-remedy.service';
 import { Role } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AdminVaultsService } from './admin-vaults.service';
@@ -18,6 +22,7 @@ export class AdminVaultsController {
     private readonly adminVaults: AdminVaultsService,
     private readonly masterSets: MasterSetService,
     private readonly physical: VaultPhysicalInventoryService,
+    private readonly remedy: VaultRemedyService,
   ) {}
 
   /** GET /admin/vaults — lista de clientes con bóveda (valuación = misma base del portafolio §3). */
@@ -87,7 +92,23 @@ export class AdminVaultsController {
    * mismo `404` que sus hermanas. Lectura pura.
    */
   @Get(':userId/physical-inventory')
-  physicalInventory(@Param('userId') userId: string) {
-    return this.physical.forCustomer(userId);
+  physicalInventory(@Param('userId') userId: string, @CurrentUser() user: { id: string; role: Role }) {
+    return this.physical.forCustomer(userId, user.role);
+  }
+
+  /**
+   * §BOVEDA-REMEDIAR — «Ya la tengo · agregar a bóveda». Operador y súper-admin; `costCents` y el dinero de la respuesta solo súper-admin
+   * (el servicio lo aplica). ⛔ No mueve dinero del cliente. Throttle por usuario.
+   */
+  @Post(':userId/unassigned-lines/:orderItemId/remedy')
+  @HttpCode(200)
+  @Throttle({ default: { ttl: 60_000, limit: 30 } })
+  remedyLine(
+    @Param('userId') userId: string,
+    @Param('orderItemId') orderItemId: string,
+    @Body() dto: RemedyDto,
+    @CurrentUser() user: { id: string; role: Role },
+  ) {
+    return this.remedy.remedy(userId, orderItemId, dto, user);
   }
 }
