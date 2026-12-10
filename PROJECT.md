@@ -99,7 +99,6 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 16. **§NOMBRE-APELLIDO** (HECHOS 2026-12-09; `API_CONTRACT_NOMBRE_APELLIDO.md`, NA-1..12; gates qa + seg.): nombre y apellidos reales en casillas separadas; incompleto ⇒ se pide al entrar.
 17. **§CS-RECUPERA** (HECHOS 2026-12-09; `API_CONTRACT_CARDSHOW_RECUPERA.md`, CSR-1..22; gates qa + seg.): opción A: un formulario «Soy: Asistente · Vendedor · Patrocinador» guardado en Contactos; mapa; «TCG HUNT × Jakomi» (interruptor ON); privacidad 0.8.
 18. **§BOVEDA-REMEDIAR** (HECHOS 2026-12-10; `docs/API_CONTRACT_BOVEDA_REMEDIAR.md`, BR-1..12; gates qa + seg.): en «Pagadas sin asignar» UN botón por línea «Ya la tengo · agregar a bóveda»: asigna la pieza libre, o repone con copia igual, o crea la pieza con la identidad exacta de la línea (costo 70 % del mercado, editable). Confirmación de un paso con folio; idempotente; bitácora; sin mover dinero del cliente.
-
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
 
