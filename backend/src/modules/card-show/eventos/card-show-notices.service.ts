@@ -103,14 +103,16 @@ export class CardShowNoticesService {
       this.prisma.cardShowLead.findUnique({ where: { email_type: { email, type: 'visitor' } }, select: { id: true, privacyVersion: true, source: true, utmSource: true, unsubscribedAt: true } }),
       this.prisma.cardShowContact.findFirst({ where: { OR: [{ mailboxHmac }, { mailboxAliases: { has: mailboxHmac } }] }, select: { id: true, consentOrigins: true } }),
     ]);
-    if (unsubContact || blockedLead || existing?.unsubscribedAt) return;
+    const blocked = !!(unsubContact || blockedLead || existing?.unsubscribedAt);
+    // I-2: la baja solo corta al `attendee`; vendor/sponsor se guarda y avisa al dueño (sin confirmación ni avisos; la baja se conserva).
+    if (blocked && (dto.kind === undefined || dto.kind === 'attendee')) return;
     const version = currentPrivacyVersion(this.config as { get(key: string): string | undefined });
     const consentAt = new Date(now);
     // CSR-5/6: contacto con tipo (alta o ascenso; el tipo solo sube). Graba el origen `notify_next` con su `kind` (B-6: sin duplicar
     // fila ni origen si ya existe con la misma versión y tipo). Un attendee conserva además el lead `visitor` de siempre.
     const origin = { source: 'notify_next' as const, kind: typed.kind, consentAt: consentAt.toISOString(), privacyVersion: version };
     const up = await this.signup.upsertContact({ email, mailboxHmac, typed, origin, existing: contact ? { id: contact.id } : null });
-    if (typed.kind !== 'attendee' && up.raised && up.contactId) await this.signup.enqueueMails(up.contactId, typed.kind, now);
+    if (typed.kind !== 'attendee' && up.raised && up.contactId) await this.signup.enqueueMails(up.contactId, typed.kind, now, { confirm: !blocked });
     if (typed.kind !== 'attendee') return; // vendor/sponsor no generan lead visitante
     if (existing) {
       // Un lead de otra versión (o capturado por el personal) pasa a ser consentimiento propio con el aviso vigente; la sincronía lo respeta.

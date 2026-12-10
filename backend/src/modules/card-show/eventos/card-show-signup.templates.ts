@@ -22,12 +22,14 @@ export interface SignupInternalParams {
   vendorGame: string | null;
   /** `true` cuando el contacto ya existía y SUBIÓ de tipo. */
   upgraded: boolean;
+  /** M-6: pidió mesa siendo ya patrocinador (asunto «VENDEDOR (ya patrocinador)»). */
+  alsoSponsor?: boolean;
   adminLink: string;
 }
 
 export function renderSignupInternal(p: SignupInternalParams): { subject: string; html: string; text: string } {
   const nombre = [p.firstName, p.lastName].filter(Boolean).join(' ') || '—';
-  const subject = `Nuevo ${KIND_UPPER[p.kind]} en Avísame del Card Show${p.upgraded ? ' (subió de tipo)' : ''}: ${p.brand?.trim() || nombre}`;
+  const subject = `Nuevo ${KIND_UPPER[p.kind]}${p.alsoSponsor ? ' (ya patrocinador)' : ''} en Avísame del Card Show${p.upgraded ? ' (subió de tipo)' : ''}: ${p.brand?.trim() || nombre}`;
   const lines = [
     `Tipo: ${KIND_LOWER[p.kind]}${p.upgraded ? ' (ya estaba en la lista; subió de tipo)' : ''}`,
     `Nombre: ${nombre}`,

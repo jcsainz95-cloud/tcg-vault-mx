@@ -276,7 +276,7 @@ export class CardShowMailService {
    */
   async sendSignupInternal(params: SignupInternalParams): Promise<boolean> {
     const r = renderSignupInternal(params);
-    const notJakomi = (a: string): boolean => !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*$/i.test(a);
+    const notJakomi = (a: string): boolean => !/@(?:[a-z0-9-]+\.)*jakomi\.mx\s*>?\s*$/i.test(a);
     const toList = this.internalTo().split(',').map((a) => a.trim()).filter((a) => a !== '' && notJakomi(a));
     const to = toList.length ? toList.join(', ') : DEFAULT_INTERNAL_TO;
     try {

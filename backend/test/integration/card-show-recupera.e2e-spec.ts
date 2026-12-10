@@ -4,12 +4,14 @@
  */
 import { randomBytes } from 'crypto';
 import IORedis from 'ioredis';
+import { ConfigService } from '@nestjs/config';
 import { E2EHarness } from './helpers/e2e-app';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { CardShowPageService } from '../../src/modules/card-show/eventos/card-show-page.service';
 import { CardShowNoticesService } from '../../src/modules/card-show/eventos/card-show-notices.service';
 import { CardShowSignupService, SIGNUP_BACKOFF_BASE_MS } from '../../src/modules/card-show/eventos/card-show-signup.service';
+import { ENV } from '../../src/modules/card-show/card-show.constants';
 import { CardShowTokensService } from '../../src/modules/card-show/card-show-tokens.service';
 import { noticePrivacyVersions } from '../../src/modules/card-show/eventos/notice-consent.util';
 import { DEFAULT_PRIVACY_VERSION } from '../../src/modules/card-show/privacy-version';
@@ -203,12 +205,63 @@ describe('§CS-RECUPERA — backend (CSR-x)', () => {
     expect(noticePrivacyVersions({ get: () => undefined })).toEqual(expect.arrayContaining(['0.7-provisional-2026-12-08', '0.8-provisional-2026-12-09']));
   });
 
-  it('una baja previa se respeta: 0 cambios y 0 correos; una baja antes del envío salta SOLO la confirmación', async () => {
-    const hmac = (h.app.get(CardShowNoticesService) as unknown as { mailboxHmac(e: string): string }).mailboxHmac(em('baja'));
-    await h.prisma.cardShowContact.create({ data: { firstName: 'Baja', nameNorm: 'baja', email: em('baja'), mailboxHmac: hmac, noticesUnsubscribedAt: new Date(), noticesUnsubscribedBy: 'self' } });
-    expect((await notify(em('baja'), VALID_VENDOR)).status).toBe(202);
-    expect(await contactOf(em('baja'))).toMatchObject({ kind: null, phone: null, isMerchant: false });
-    expect(await mails(em('baja'))).toHaveLength(0);
+  const withBaja = async (name: string): Promise<void> => {
+    const hmac = (h.app.get(CardShowNoticesService) as unknown as { mailboxHmac(e: string): string }).mailboxHmac(em(name));
+    await h.prisma.cardShowContact.create({ data: { firstName: 'Baja', nameNorm: 'baja', email: em(name), mailboxHmac: hmac, noticesUnsubscribedAt: new Date('2026-11-01T00:00:00Z'), noticesUnsubscribedBy: 'self' } });
+  };
+
+  it('I-2: baja+attendee ⇒ 202 sin cambios ni correos; baja+vendor y baja+sponsor SE GUARDAN, avisan al dueño UNA vez, sin confirmación y conservan la baja', async () => {
+    await withBaja('bajaA');
+    expect((await notify(em('bajaA'))).status).toBe(202);
+    expect(await contactOf(em('bajaA'))).toMatchObject({ kind: null, phone: null, isMerchant: false });
+    expect(await mails(em('bajaA'))).toHaveLength(0);
+    for (const [n, body, kind, flag] of [['bajaV', VALID_VENDOR, 'vendor', 'isMerchant'], ['bajaS', VALID_SPONSOR, 'sponsor', 'isSponsor']] as const) {
+      await withBaja(n);
+      expect((await notify(em(n), body)).status).toBe(202);
+      const c = await contactOf(em(n));
+      expect(c).toMatchObject({ kind, [flag]: true, phone: expect.any(String) });
+      expect(c?.noticesUnsubscribedAt?.toISOString()).toBe('2026-11-01T00:00:00.000Z');
+      expect((await mails(em(n))).map((m) => `${m.mailType}`)).toEqual(['internal']);
+      await notify(em(n), body); // repetición: no duplica
+      expect(await mails(em(n))).toHaveLength(1);
+    }
+    sent = [];
+    await signup.processQueue();
+    expect(sent.some((m) => m.to === em('bajaV') || m.to === em('bajaS'))).toBe(false);
+    expect(sent.filter((m) => m.subject.includes('VENDEDOR') || m.subject.includes('PATROCINADOR'))).toHaveLength(2);
+  });
+
+  it('M-6: patrocinador que pide mesa conserva kind=sponsor, marca isMerchant y avisa «VENDEDOR (ya patrocinador)»; repetición idéntica no guarda ni avisa', async () => {
+    await notify(em('sv'), VALID_SPONSOR);
+    expect((await contactOf(em('sv')))?.isMerchant).toBe(false);
+    await notify(em('sv'), VALID_VENDOR);
+    expect(await contactOf(em('sv'))).toMatchObject({ kind: 'sponsor', isSponsor: true, isMerchant: true });
+    expect((await mails(em('sv'))).map((m) => `${m.kind}:${m.mailType}`)).toEqual(['vendor:confirm', 'vendor:internal', 'sponsor:confirm', 'sponsor:internal']);
+    sent = [];
+    await signup.processQueue();
+    expect(sent.some((m) => m.subject.includes('VENDEDOR (ya patrocinador)'))).toBe(true);
+    await notify(em('sv'), VALID_VENDOR);
+    expect(await mails(em('sv'))).toHaveLength(4);
+  });
+
+  it('M-5: el aviso interno descarta «Nombre <x@jakomi.mx>» del To', async () => {
+    const cfg = h.app.get(ConfigService);
+    const real = cfg.get.bind(cfg);
+    const spy = jest.spyOn(cfg, 'get').mockImplementation(((k: string, ...r: unknown[]) => (k === ENV.INTERNAL_RECIPIENTS ? 'Dueño <dueno@tcghunt.mx>, Jakomi <cardshow@jakomi.mx>' : (real as (...a: unknown[]) => unknown)(k, ...r))) as never);
+    try {
+      await notify(em('jk'), VALID_VENDOR);
+      sent = [];
+      await signup.processQueue();
+      const m = sent.find((x) => x.subject.includes('VENDEDOR'));
+      expect(m).toBeDefined();
+      expect(JSON.stringify([m?.to, m?.cc])).not.toMatch(/jakomi/i);
+      expect(String(m?.to)).toContain('dueno@tcghunt.mx');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('una baja previa se respeta en la confirmación: una baja antes del envío salta SOLO la confirmación', async () => {
     // Alta normal y baja ANTES de que salga el correo.
     await notify(em('baja2'), VALID_SPONSOR);
     await h.prisma.cardShowContact.updateMany({ where: { email: em('baja2') }, data: { noticesUnsubscribedAt: new Date(), noticesUnsubscribedBy: 'self' } });

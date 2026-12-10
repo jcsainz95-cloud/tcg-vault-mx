@@ -140,6 +140,7 @@ export class CardShowSignupService {
     if (!cur) return (await create()) ?? { contactId: '', raised: false, kind: t.kind };
     const cleared = new Set(cur.panelClearedFields);
     const data: Prisma.CardShowContactUpdateInput = {};
+    let newFlag = false;
     if (t.kind !== 'attendee') {
       if (cur.firstName === PLACEHOLDER_FIRST_NAME && t.firstName) {
         data.firstName = t.firstName;
@@ -152,8 +153,8 @@ export class CardShowSignupService {
       if (!cur.phone && t.phone && !cleared.has('phone')) data.phone = t.phone;
       if (!cur.brand && t.brand && !cleared.has('brand')) data.brand = t.brand;
       if (!cur.vendorGame && t.vendorGame) data.vendorGame = t.vendorGame;
-      if (flags.isMerchant && !cur.isMerchant && !cleared.has('isMerchant')) data.isMerchant = true;
-      if (flags.isSponsor && !cur.isSponsor && !cleared.has('isSponsor')) data.isSponsor = true;
+      if (flags.isMerchant && !cur.isMerchant && !cleared.has('isMerchant')) { data.isMerchant = true; newFlag = true; }
+      if (flags.isSponsor && !cur.isSponsor && !cleared.has('isSponsor')) { data.isSponsor = true; newFlag = true; }
     }
     // B-6: misma versión y tipo ya grabados ⇒ no se regraba (sin duplicar origen en cada reenvío).
     const have = Array.isArray(cur.consentOrigins) ? (cur.consentOrigins as unknown as ConsentOrigin[]) : [];
@@ -165,13 +166,15 @@ export class CardShowSignupService {
     // El tipo SOLO sube: la escritura es condicional (dos envíos a la vez nunca lo bajan).
     const lower = (Object.keys(KIND_RANK) as CardShowContactKind[]).filter((k) => KIND_RANK[k] < KIND_RANK[t.kind]);
     const r = await this.prisma.cardShowContact.updateMany({ where: { id: cur.id, OR: [{ kind: null }, { kind: { in: lower } }] }, data: { kind: t.kind } });
-    return { contactId: cur.id, raised: r.count > 0, kind: t.kind };
+    // M-6: un flag de interés nuevo (p. ej. patrocinador que pide mesa) cuenta como cambio aunque el tipo no suba.
+    return { contactId: cur.id, raised: r.count > 0 || newFlag, kind: t.kind };
   }
 
   /** Encola los correos de un alta/ascenso vendor|sponsor. Idempotente por (contacto, tipo, correo). */
-  async enqueueMails(contactId: string, kind: 'vendor' | 'sponsor', now: number): Promise<number> {
+  async enqueueMails(contactId: string, kind: 'vendor' | 'sponsor', now: number, opts: { confirm?: boolean } = {}): Promise<number> {
+    const types = opts.confirm === false ? (['internal'] as const) : (['internal', 'confirm'] as const); // I-2: con baja no se encola confirmación
     const r = await this.prisma.cardShowSignupMail.createMany({
-      data: (['internal', 'confirm'] as const).map((mailType) => ({ contactId, kind, mailType, createdAt: new Date(now) })),
+      data: types.map((mailType) => ({ contactId, kind, mailType, createdAt: new Date(now) })),
       skipDuplicates: true,
     });
     if (r.count > 0 && this.kickInline) void this.processQueue(now).catch((e) => this.logger.error(`Card Show: cola de «Avísame» falló (${e instanceof Error ? e.message : String(e)}).`));
@@ -217,7 +220,8 @@ export class CardShowSignupService {
               email: c.email ?? '—',
               brand: c.brand,
               vendorGame: c.vendorGame,
-              upgraded: row.createdAt.getTime() - c.createdAt.getTime() > 1000,
+              alsoSponsor: kind === 'vendor' && c.kind === 'sponsor',
+              upgraded: !(kind === 'vendor' && c.kind === 'sponsor') && row.createdAt.getTime() - c.createdAt.getTime() > 1000,
               adminLink: `${this.publicBase()}/es/admin/card-show?tab=contacts`,
             })
           : await this.mail.sendSignupConfirm({
