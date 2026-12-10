@@ -2792,6 +2792,8 @@
         "emptyBody": "Every paid order has its cards in the buyer's vault."
       },
       "fulfillment": {
+        "remedied": "Remedied by {name} on {date}: {outcome}, folio {folio}",
+        "remedyOutcome": { "assigned": "assigned", "replaced": "replaced", "created": "created" },
         "searchInventory": "Search inventory",
         "inVault": "In their vault",
         "replaced": "Replaced with an identical copy ({from} → {to})",
@@ -8189,6 +8191,7 @@
             "costHint": "Prefilled at 70% of the market price. You can edit it.",
             "error": {
               "costRequired": "Cost is missing: enter it to create the piece.",
+              "costOutOfRange": "The cost is not valid: it must be between MX$ 0 and the card's market price (100 % cap). Fix it and confirm again.",
               "costRequiredOperator": "No market price: a super-admin must enter the cost.",
               "changed": "What will happen to this piece changed. Review the summary and confirm again.",
               "ineligible": "This line can no longer be fixed (someone else or the daily job may have resolved it). The list was refreshed.",

@@ -2792,6 +2792,8 @@
         "emptyBody": "Todos los pedidos pagados tienen sus cartas en la bóveda de quien compró."
       },
       "fulfillment": {
+        "remedied": "Remediada por {name} el {date}: {outcome}, folio {folio}",
+        "remedyOutcome": { "assigned": "asignada", "replaced": "repuesta", "created": "creada" },
         "searchInventory": "Buscar en inventario",
         "inVault": "En su bóveda",
         "replaced": "Se repuso por otra copia igual ({from} → {to})",
@@ -8189,6 +8191,7 @@
             "costHint": "Prellenado al 70 % del precio de mercado. Puedes editarlo.",
             "error": {
               "costRequired": "Falta el costo: captúralo para crear la pieza.",
+              "costOutOfRange": "El costo no es válido: debe estar entre MX$ 0 y el precio de mercado de la carta (tope 100 %). Corrígelo y confirma de nuevo.",
               "costRequiredOperator": "No hay precio de mercado: un súper-admin debe capturar el costo.",
               "changed": "Cambió lo que se hará con esta pieza. Revisa el resumen y confirma de nuevo.",
               "ineligible": "Esta línea ya no se puede remediar (quizá otra persona o el proceso diario ya la resolvió). Se actualizó la lista.",

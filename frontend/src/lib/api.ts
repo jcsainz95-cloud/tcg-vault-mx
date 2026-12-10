@@ -389,7 +389,7 @@ import * as spendMock from './mock/spend-alerts';
 import { mockPnlWithComparison } from './mock/period-compare';
 import { mockPnlCalendar, mockPnlReport } from './mock/pnl-lines';
 import { fetchPnlCalendar, fetchPnlReport, type PnlCalendarParams, type PnlReportRange } from './api/reports-pnl';
-import { orderUnassignedCount } from './api/vault-unassigned';
+import { orderUnassignedCount, mockRemediedLines } from './api/vault-unassigned';
 import { MOCK_CUSTOMER_PIECE, normalizeFolioInput, realGetInventoryByFolio, type PieceByFolioDTO } from './api/inventory-folio';
 import type { PnlCalendarDTO, PnlReportDTO } from '@/types/reports-pnl';
 import * as salesMock from './mock/sales';
@@ -2278,6 +2278,8 @@ export async function confirmVaultPlacement(
   }
 }
 
+const mockIsSuperAdmin = () => typeof window !== 'undefined' && window.localStorage.getItem('tcg.role') === 'super_admin';
+
 /** `GET /admin/vaults/:userId/physical-inventory` — «Qué debe haber» (§M4-VAULT.11, lectura pura). */
 export async function getAdminVaultPhysicalInventory(userId: string): Promise<CustomerPhysicalInventoryDTO> {
   if (!(MOCKS_BUILD && config.useMocks)) {
@@ -2302,8 +2304,16 @@ export async function getAdminVaultPhysicalInventory(userId: string): Promise<Cu
                 card: { ...(first.card as unknown as Record<string, unknown>), setKey: 'base1', setCode: 'BS', setReleaseDate: '1999/01/09', numberSort: 4, numberPrefix: '', number: '4' },
                 finish: 'holofoil',
                 imageUrl: null,
+                language: 'en',
+                // MOCK §BOVEDA-REMEDIAR: vista previa «crear»; el dinero solo para súper-admin (BR-7).
+                remedy: {
+                  outcomePreview: 'created' as const,
+                  folio: null,
+                  suggestedCostCents: mockIsSuperAdmin() ? 8642 : null,
+                  marketCents: mockIsSuperAdmin() ? 12345 : null,
+                },
               },
-            ],
+            ].filter((l) => !mockRemediedLines.has(l.orderItemId)),
           }
         : res,
     );
@@ -6753,7 +6763,7 @@ export async function getAdminOrder(orderId: string): Promise<AdminOrderDetailDT
   const unassignedItems: AdminOrderDetailDTO['items'] =
     orderId === fx.MOCK_UNASSIGNED_ORDER_ID
       ? [
-          { ...items![0]!, inventoryItemId: 'inv-9051', folio: 'INV-009051', fulfillmentState: 'assigned', deliveredRefund: null },
+          { ...items![0]!, inventoryItemId: 'inv-9051', folio: 'INV-009051', fulfillmentState: 'assigned', remedy: { outcome: 'created', folio: 'INV-009051', operatorName: 'Operador Demo', at: '2026-12-10T16:30:00Z' }, deliveredRefund: null },
           { ...items![0]!, inventoryItemId: 'inv-9052', folio: 'INV-009052', fulfillmentState: 'replaced', replacedInventoryItemId: 'inv-9042', replacedFolio: 'INV-009042', deliveredRefund: null },
           { ...items![0]!, inventoryItemId: 'inv-9053', fulfillmentState: 'needs_attention', fulfillmentFailedAt: '2026-11-24T23:54:05Z', fulfillmentFailedReason: 'no_equivalent_copy', deliveredRefund: null },
         ]

@@ -3265,6 +3265,8 @@ export interface AdminOrderDetailDTO {
     replacedInventoryItemId?: string | null;
     folio?: string | null;
     replacedFolio?: string | null;
+    /** §BOVEDA-REMEDIAR BR-12 (contrato f01175cd): quién remedió la línea. `operatorName` = nombre visible, sin email. */
+    remedy?: { outcome: 'assigned' | 'replaced' | 'created'; folio: string; operatorName: string; at: string } | null;
     /** Aditivos de identificación (backend 92fe0cf0). */
     setKey?: string | null;
     imageUrl?: string | null;

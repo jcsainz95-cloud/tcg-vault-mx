@@ -332,9 +332,13 @@ export function canRemedy(line: { reason: string | null }): boolean {
   return line.reason !== 'double_charge';
 }
 
+/** MOCK: líneas ya remediadas en esta sesión (el mock de `physical-inventory` las oculta). */
+export const mockRemediedLines = new Set<string>();
+
 /** `POST /admin/vaults/:userId/unassigned-lines/:orderItemId/remedy` (§BOVEDA-REMEDIAR). */
 export function remedyUnassignedLine(userId: string, orderItemId: string, body: RemedyBody): Promise<RemedyResult> {
   if (config.useMocks) {
+    mockRemediedLines.add(orderItemId);
     return Promise.resolve({ outcome: body.confirmOutcome ?? 'created', folio: 'MOCK-0001', replacedFolio: null, costCents: body.costCents ?? null, alreadyApplied: false });
   }
   return apiRequest<RemedyResult>(

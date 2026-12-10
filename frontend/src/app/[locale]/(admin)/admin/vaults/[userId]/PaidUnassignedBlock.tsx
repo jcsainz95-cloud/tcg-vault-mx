@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
@@ -49,6 +49,17 @@ export function orderedBySet(lines: PaidUnassignedLine[]) {
   );
 }
 
+/** Código de idioma del servidor («en», «ja») ⇒ nombre legible en el idioma de la pantalla; si no se reconoce, se omite (nunca el código crudo). */
+export function languageName(code: string | null | undefined, locale: string): string | null {
+  if (!code) return null;
+  try {
+    const n = new Intl.DisplayNames([locale], { type: 'language' }).of(code);
+    return n && n.toLowerCase() !== code.toLowerCase() ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 const TAG = 'font-mono text-[11px] uppercase tracking-[0.06em]';
 
 /**
@@ -61,6 +72,7 @@ export function PaidUnassignedBlock({ lines, userId, ownerName }: { lines: PaidU
   const t = useTranslations('admin.vaults.physical.paidUnassigned');
   const tr = useTranslations('admin.m3.fulfillment');
   const finishLabel = useFinishLabel();
+  const locale = useLocale();
   if (lines.length === 0) return null;
   return (
     <section aria-labelledby="paid-unassigned-block" data-testid="paid-unassigned-block" className="flex flex-col gap-3">
@@ -108,7 +120,7 @@ export function PaidUnassignedBlock({ lines, userId, ownerName }: { lines: PaidU
                 </Link>
                 {userId &&
                   (canRemedy(l) ? (
-                    <RemedyAction userId={userId} line={l} cardLabel={[f.name ?? '—', finishLabel(f.finish), l.language, f.condition].filter(Boolean).join(' · ')} ownerName={ownerName ?? null} />
+                    <RemedyAction userId={userId} line={l} cardLabel={[f.name ?? '—', finishLabel(f.finish), languageName(l.language, locale), f.condition].filter(Boolean).join(' · ')} ownerName={ownerName ?? null} />
                   ) : (
                     <p className="text-xs text-muted" data-testid={`remedy-blocked-${l.orderItemId}`}>{t('remedy.doubleCharge')}</p>
                   ))}
@@ -121,7 +133,7 @@ export function PaidUnassignedBlock({ lines, userId, ownerName }: { lines: PaidU
   );
 }
 
-type Err = { kind: 'costRequired' } | { kind: 'generic' } | { kind: 'ineligible' } | { kind: 'changed'; outcome: RemedyOutcome | null };
+type Err = { kind: 'costRequired' } | { kind: 'costOutOfRange' } | { kind: 'generic' } | { kind: 'ineligible' } | { kind: 'changed'; outcome: RemedyOutcome | null };
 
 /** §BOVEDA-REMEDIAR BR-10: UN botón por línea + confirmación de un paso. Dinero (costo) solo para súper-admin (BR-7). */
 function RemedyAction({ userId, line, cardLabel, ownerName }: { userId: string; line: PaidUnassignedLine; cardLabel: string; ownerName: string | null }) {
@@ -138,7 +150,7 @@ function RemedyAction({ userId, line, cardLabel, ownerName }: { userId: string; 
   const suggested = line.remedy?.suggestedCostCents ?? null;
   const costValue = costTouched ? cost : suggested != null ? (suggested / 100).toFixed(2) : cost;
   const costCents = parseCostPesos(costValue);
-  const showCost = isSuperAdmin && (outcome === 'created' || err?.kind === 'costRequired');
+  const showCost = isSuperAdmin && (outcome === 'created' || err?.kind === 'costRequired' || err?.kind === 'costOutOfRange');
 
   const m = useMutation({
     mutationFn: () =>
@@ -158,12 +170,17 @@ function RemedyAction({ userId, line, cardLabel, ownerName }: { userId: string; 
     onError: (e) => {
       if (e instanceof ApiClientError) {
         if (e.status === 422 && e.code === 'COST_REQUIRED') return setErr({ kind: 'costRequired' });
+        if (e.status === 422 && e.code === 'COST_OUT_OF_RANGE') return setErr({ kind: 'costOutOfRange' });
         if (e.status === 409 && e.code === 'REMEDY_OUTCOME_CHANGED') {
           const d = (e.details ?? {}) as Record<string, unknown>;
           const next = d.outcome === 'assigned' || d.outcome === 'replaced' || d.outcome === 'created' ? d.outcome : null;
           idem.renew();
           setOutcome(next);
           if (typeof d.folio === 'string') setFolio(d.folio);
+          // Si ahora hay que «crear»: el costo se prellena con el 70 % que manda el servidor (vista previa refrescada); nunca se calcula aquí.
+          setCostTouched(false);
+          setCost('');
+          void qc.invalidateQueries({ queryKey: ['admin-vault-physical', userId] });
           return setErr({ kind: 'changed', outcome: next });
         }
         if (e.status === 409 || e.status === 404) {
@@ -238,11 +255,11 @@ function RemedyAction({ userId, line, cardLabel, ownerName }: { userId: string; 
                 setCost(e.target.value);
                 setCostTouched(true);
               }}
-              error={err?.kind === 'costRequired' ? t('error.costRequired') : undefined}
+              error={err?.kind === 'costRequired' ? t('error.costRequired') : err?.kind === 'costOutOfRange' ? t('error.costOutOfRange') : undefined}
               data-testid={`remedy-cost-${line.orderItemId}`}
             />
           )}
-          {err && err.kind !== 'costRequired' && (
+          {err && err.kind !== 'costRequired' && !(err.kind === 'costOutOfRange' && showCost) && (
             <p role="alert" className="text-accent" data-testid={`remedy-error-${line.orderItemId}`}>
               {err.kind === 'changed' ? t('error.changed') : t(`error.${err.kind}`)}
             </p>
