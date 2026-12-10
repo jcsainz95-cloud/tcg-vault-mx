@@ -155,7 +155,7 @@ import { ACCESSORY_BOOLEAN_FILTER_VALUES } from '../../src/modules/accessories/a
 import { DEMAND_DIRS, DEMAND_LIMIT_VALUES, DEMAND_SORTS } from '../../src/modules/demand/demand.constants';
 import { WISHLIST_DEMAND_DIRS, WISHLIST_DEMAND_SORTS } from '../../src/modules/wishlist/wishlist-demand.service';
 // ⭐ C-EQ-1 v1.93⟨cardshow⟩ (§CARDSHOW.15) — dominios R de los estados del panel (enum MENOS `pending`).
-import { CONTACT_TYPES, EXPORT_PURPOSES, FOLLOW_UP_FILTER_VALUES, NOTICES_FILTER_VALUES } from '../../src/modules/card-show/eventos/card-show-events.constants';
+import { CONTACT_TYPES, EXPORT_PURPOSES, FOLLOW_UP_FILTER_VALUES, KIND_FILTER_VALUES, NOTICES_FILTER_VALUES } from '../../src/modules/card-show/eventos/card-show-events.constants';
 import { FORM_PURPOSES, MOSTRADOR_CONFIG_KEY } from '../../src/modules/card-show/card-show.constants';
 // ⭐ C-EQ-1 v1.104⟨ceq1-mkt⟩ (§0-Q punto 6-bis, nota `CEQ-MKT-1`) — los dos SELECTOR del Panel de Marketing.
 import { COST_FLOOR_KIND_FILTERS, COST_FLOOR_STATUS_FILTERS } from '../../src/modules/pricing/cost-floor.controller';
@@ -994,6 +994,9 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /admin/card-show/contacts/export.csv', param: 'type', clazz: 'R', allowed: CONTACT_TYPES, valid: 'merchant', alterno: 'sponsor', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   { route: 'GET /admin/card-show/contacts/export.csv', param: 'notices', clazz: 'R', allowed: NOTICES_FILTER_VALUES, valid: 'yes', alterno: 'no', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   { route: 'GET /admin/card-show/contacts/export.csv', param: 'followUp', clazz: 'R', allowed: FOLLOW_UP_FILTER_VALUES, valid: 'none', alterno: 'contacted', extra: () => 'eventId=cs-event-2026-12&purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
+  // §CARDSHOW-RECUPERA CSR-25 (API_CONTRACT_CARDSHOW_RECUPERA, «Clase C-EQ-1», 6327afb5; `transcrita`): `kind` clase L (`attendee|vendor|sponsor|none`; `none` no es del enum Prisma), como `kind` de PISO_COSTO.
+  { route: 'GET /admin/card-show/contacts', param: 'kind', clazz: 'L', allowed: KIND_FILTER_VALUES, valid: 'vendor', alterno: 'none', obs: OBS_CONTACTS, auth: 'admin', echoValue: false },
+  { route: 'GET /admin/card-show/contacts/export.csv', param: 'kind', clazz: 'L', allowed: KIND_FILTER_VALUES, valid: 'vendor', alterno: 'none', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   // `purpose` es SELECTOR (§0-Q punto 6-bis): obligatorio, sin «todos». Dos finalidades dan CSV con columnas distintas.
   { route: 'GET /admin/card-show/contacts/export.csv', param: 'purpose', clazz: 'SELECTOR', allowed: EXPORT_PURPOSES, valid: 'notices', alterno: 'event_logistics', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   // §CARDSHOW-EVENTOS E2 (FORMAS §6-bis): `as` de la vista previa de la página pública = SELECTOR cerrado `before|on_sale|live|after`; ausente/vacío/fuera ⇒ 400 {field, allowed}.
@@ -2211,7 +2214,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // §PEDIDOS-FALLIDOS — 112 → **113** y 19 fijo: `GET /admin/orders::failureReason`, clase E (API_CONTRACT_PEDIDOS_FALLIDOS §3; `transcrita`: la decidió el arquitecto).
     // §CARDSHOW-EVENTOS entrega 1 — 113 → **116** y 19 fijo: −4 filas de `?status=` de leads/players (ya no existe) y +7 del directorio de contactos, `transcrita` (filas escritas por el arquitecto en API_CONTRACT_CARDSHOW_EVENTOS(_CRITERIOS).md §1.1).
     // §CARDSHOW-EVENTOS E2 — 116 → **117** y 19 fijo: `GET /admin/card-show/events/:id/page/preview?as=` (SELECTOR cerrado; `transcrita`: FORMAS §6-bis del arquitecto).
-    expect(REGISTRO.length).toBe(117);
+    // §CARDSHOW-RECUPERA CSR-25 — 117 → **119** y 19 fijo: `kind` de `GET /admin/card-show/contacts` y de su `export.csv` (clase L, `transcrita`).
+    expect(REGISTRO.length).toBe(119);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(19);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con

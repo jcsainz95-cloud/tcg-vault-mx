@@ -340,6 +340,9 @@ SELECT t, 'conservar' FROM unnest(ARRAY[
   'CardShowEvent', 'CardShowEventDay', 'CardShowTournament', 'CardShowTable', 'CardShowSponsorship', 'CardShowExpense', 'CardShowContact', 'CardShowContactNote', 'CardShowTicketOrder', 'CardShowTicket', 'CardShowTournamentEntry', 'CardShowArrival', 'CardShowCashCut', 'CardShowNoticeSend',
   -- Card Show E2 (20261225100100, G-8): portada y logos ya recodificados de eventos del Card Show = contenido del evento (sin FK a tablas de la limpieza).
   'CardShowImage',
+  -- Card Show RECUPERA (20261227100000, G-8): cola de correos de la preinscripción («Avísame») = PII real (correo del contacto) con consentimiento,
+  -- 1 FK solo a `CardShowContact` (ON DELETE CASCADE) ⇒ mismo criterio que `CardShowNoticeSend` (cola de avisos por contacto): CONSERVAR, nunca borrar a ciegas.
+  'CardShowSignupMail',
   -- v2.3 (M-82/M-83, G-8; clasificación de LIMPIEZA_DB §14.2.1): permisos delegados y token del analista
   -- (decisiones/credenciales del dueño: borrarlos revocaría accesos en silencio, sin el rastro de su propia ruta), registro
   -- de accesos al panel (rastro de seguridad PM-M3, retención 12 meses; P-MKT por defecto (a)) y las anotaciones de fecha
