@@ -60,7 +60,19 @@ done < "$BASELINE"
 
 # Documentos medidos: todo fichero de texto bajo docs/ (recursivo) + PROJECT.md. Se excluye el
 # marcador vacío `.gitkeep`.
-mapfile -t DOCS < <(cd "$ROOT_DIR" && { [ -f PROJECT.md ] && echo PROJECT.md; find docs -type f ! -name '.gitkeep' ! -path 'docs/archive/*' 2>/dev/null; } | LC_ALL=C sort)
+# Imágenes binarias (PENDIENTES DOC-SIZE-PNG, medido 2026-12-10: `wc -l` de un PNG de docs/mockups/
+# daba 1661-5372 «líneas» y ponía CI en rojo). Se excluye un fichero SOLO si cumple LAS DOS: extensión
+# de imagen/binario Y contenido binario (un byte NUL en los primeros 8000 bytes, la heurística de git).
+# Así un .md, .html, .css… nunca se salta, y un texto renombrado a .png tampoco: el tope de texto no afloja.
+es_binario() {
+  case "$1" in
+    *.png|*.PNG|*.jpg|*.JPG|*.jpeg|*.JPEG|*.gif|*.GIF|*.webp|*.WEBP|*.avif|*.AVIF|*.ico|*.ICO|*.pdf|*.PDF) ;;
+    *) return 1 ;;
+  esac
+  [ "$(head -c 8000 "$ROOT_DIR/$1" | LC_ALL=C tr -dc '\000' | wc -c | tr -d ' ')" -gt 0 ]
+}
+mapfile -t DOCS < <(cd "$ROOT_DIR" && { [ -f PROJECT.md ] && echo PROJECT.md; find docs -type f ! -name '.gitkeep' ! -path 'docs/archive/*' 2>/dev/null; } | LC_ALL=C sort \
+  | while IFS= read -r f; do es_binario "$f" || printf '%s\n' "$f"; done)
 
 if [ "$MODO" = update ]; then
   TMP="$(mktemp)"

@@ -11,6 +11,8 @@
 #            documento nuevo de 1501 líneas en docs/specs/ · PROJECT.md nuevo con 401 ·
 #            --update NO sube el umbral de un documento que creció (sigue rojo) ·
 #            --against-ref con un umbral subido a mano.
+#   BINARIO· un PNG (extensión de imagen + byte NUL) no se mide (verde); un texto renombrado a .png
+#            o un .md con un NUL SÍ se mide (rojo): la exclusión no afloja el tope de texto.
 #   rc 2   · sin baseline · baseline mal formado · ref ilegible (no concluyente ≠ verde).
 # Uso: ./scripts/check-doc-size-canary.sh [N]   (N repeticiones del conjunto; por defecto 1)
 # =============================================================================
@@ -51,6 +53,13 @@ for ((r=1;r<=N;r++)); do
   d="$(arbol)"; lineas_de 1500 > "$d/docs/specs/NUEVO.md"; caso 0 "documento nuevo de 1500 (tope de su clase)" "$d" "VERDE"
   d="$(arbol)"; lineas_de 1501 > "$d/docs/specs/NUEVO.md"; caso 1 "documento nuevo de 1501 líneas" "$d" "docs/specs/NUEVO.md CRECIÓ: 1501 líneas > 1500 (documento nuevo"
   d="$(arbol)"; lineas_de 3001 > "$d/docs/ARCHITECTURE.md"; caso 1 "ARCHITECTURE nuevo de 3001 (tope 3000)" "$d" "docs/ARCHITECTURE.md CRECIÓ"
+  # Binarios (PENDIENTES DOC-SIZE-PNG): un PNG real no se mide; un texto disfrazado sí.
+  d="$(arbol)"; mkdir -p "$d/docs/mockups"; { printf '\x89PNG\r\n\x1a\n\0\0\0\rIHDR'; lineas_de 5000; } > "$d/docs/mockups/m.png"
+  caso 0 "PNG binario con 5000 saltos de línea en docs/mockups/ (no es documento)" "$d" "VERDE"
+  d="$(arbol)"; mkdir -p "$d/docs/mockups"; lineas_de 1501 > "$d/docs/mockups/texto.png"
+  caso 1 "texto de 1501 líneas renombrado a .png (sin NUL) sigue medido" "$d" "docs/mockups/texto.png CRECIÓ: 1501 líneas > 1500"
+  d="$(arbol)"; { printf 'x\0\n'; lineas_de 1501; } > "$d/docs/specs/NUL.md"
+  caso 1 ".md de 1502 líneas con un byte NUL sigue medido (la extensión no es de imagen)" "$d" "docs/specs/NUL.md CRECIÓ: 1502 líneas > 1500"
   # --update baja tras compactar…
   d="$(arbol)"; lineas_de 20 > "$d/docs/API_CONTRACT.md"
   "$CHECK" --root "$d" --update >/dev/null 2>&1
