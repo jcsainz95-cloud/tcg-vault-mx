@@ -358,6 +358,10 @@ describe('DYN.5.3/.4 — `dial_change` desde las puertas de los diales', () => {
 describe('Puertas de `ConfigSetting`: todas avisan o escriben solo claves que no mueven el precio', () => {
   /** Lista CERRADA: ficheros que escriben `ConfigSetting` sin avisar, con las claves que escriben (ninguna mueve el precio). */
   const SIN_AVISO: Record<string, { keys: string[]; why: string }> = {
+    'modules/admin/reports-a/report-settings.service.ts': {
+      keys: ['reports_attention_bps', 'reports_margin_drop_bps', 'reports_min_margin_bps', 'reports_sales_goal_month_cents', 'reports_idle_days', 'reports_junta_sections', 'reports_ranking_size'],
+      why: '§REPORTES-A: umbrales, meta, margen mínimo, días parado, secciones de la Junta y tamaño de rankings de los REPORTES (`PUT /admin/reports/settings`); solo cambian etiquetas y titulares, no mueven ningún precio.',
+    },
     'modules/card-show/card-show-mostrador.service.ts': {
       keys: ['card_show.mostrador'],
       why: '§CARDSHOW-MOSTRADOR: hash+caducidad del enlace secreto del mostrador de check-in del Card Show; no mueve ningún precio.',

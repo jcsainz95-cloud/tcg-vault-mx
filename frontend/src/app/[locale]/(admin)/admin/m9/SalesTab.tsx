@@ -20,6 +20,8 @@ import { SalesBarChart } from './SalesBarChart';
 import { SalesDailyTable } from './SalesDailyTable';
 import { SalesTopLists } from './SalesTopLists';
 import { SalesMix, SalesWhen } from './SalesP2';
+import { SalesReportHead } from './SalesReportHead';
+import { TableFold } from '@/components/reports/QuestionSection';
 import { toReportParams, todayMx, writeSalesUrl, type SalesUrlState } from './salesParams';
 
 function triggerBlobDownload(blob: Blob, filename: string) {
@@ -177,18 +179,29 @@ export function SalesTab({ initial, initialNotice = null }: { initial: SalesUrlS
               <Banner variant="info">{t('state.empty')}</Banner>
             </div>
           )}
-          <SalesSummary data={shown} />
-          <SalesBarChart
-            data={shown}
-            metric={state.chart}
-            today={today}
-            onMetric={(m) => update({ chart: m })}
-            onWeek={() => update({ groupBy: 'week' })}
-          />
-          <SalesDailyTable data={shown} cols={state.cols} today={today} onCols={(c) => update({ cols: c })} csv={csvBlock} />
-          <SalesTopLists top={shown.top} tab={state.top} onTab={(k) => update({ top: k })} onSort={(s) => update({ topSort: s })} />
-          {shown.bestDays && <SalesWhen bestDays={shown.bestDays} totalOrders={shown.totals.orders} />}
-          {shown.mix && <SalesMix mix={shown.mix} totalOrders={shown.totals.orders} totalPieces={shown.totals.pieces} />}
+          <SalesReportHead data={shown} />
+          <TableFold id="sales-daily" label={t('fold.daily')}>
+            <div className="flex flex-col gap-10">
+              <SalesSummary data={shown} />
+              <SalesBarChart
+                data={shown}
+                metric={state.chart}
+                today={today}
+                onMetric={(m) => update({ chart: m })}
+                onWeek={() => update({ groupBy: 'week' })}
+              />
+              <SalesDailyTable data={shown} cols={state.cols} today={today} onCols={(c) => update({ cols: c })} csv={csvBlock} />
+            </div>
+          </TableFold>
+          <TableFold id="sales-top" label={t('fold.top')}>
+            <SalesTopLists top={shown.top} tab={state.top} onTab={(k) => update({ top: k })} onSort={(s) => update({ topSort: s })} />
+          </TableFold>
+          <TableFold id="sales-mix" label={t('fold.mix')}>
+            <div className="flex flex-col gap-10">
+              {shown.bestDays && <SalesWhen bestDays={shown.bestDays} totalOrders={shown.totals.orders} />}
+              {shown.mix && <SalesMix mix={shown.mix} totalOrders={shown.totals.orders} totalPieces={shown.totals.pieces} />}
+            </div>
+          </TableFold>
         </div>
       )}
     </div>

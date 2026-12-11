@@ -7,6 +7,11 @@ import type { AppLocale } from '@/i18n/routing';
 import type { MarketingAggTable, MarketingCell, MarketingScreenPayload } from '@/types/contract';
 import { CellValue, MarketingTable, NotMeasuredBlock, cellMeaning } from './MarketingTable';
 import { ResumenCharts } from './ResumenCharts';
+import { QuestionSection } from '@/components/reports/QuestionSection';
+import { ReportHeadline } from '@/components/reports/ReportHeadline';
+import { useReportHeadlineRange } from '@/components/reports/hooks';
+import { HBars } from '@/components/reports/charts/Bars';
+import { formatCount } from '@/lib/format';
 
 /**
  * Pestaña «Resumen» (`§MKT-V2`, docs/specs/MKT_PANEL_V2.md §1). Pinta `r1` (cifras con flecha), `r2` (avisos) y `r3`
@@ -160,8 +165,29 @@ function Alerts({ table }: { table: MarketingAggTable }) {
   );
 }
 
+/**
+ * «¿Dónde se cae la gente?» (§REPORTES-A): las cifras `r1` de la semana en el orden del servidor, como barras. Se rotula «cifras de
+ * la semana», NO «tasa de conversión» (mezclan personas y eventos). ⛔ No se calcula ninguna proporción.
+ */
+function Funnel({ table }: { table: MarketingAggTable }) {
+  const t = useTranslations('admin.marketing.resumen');
+  const locale = useLocale() as AppLocale;
+  if (!table.measured) return null;
+  const rows = table.rows.filter((r) => !text(r.cifra).startsWith('·') && num(r.actual) !== null);
+  if (rows.length < 2) return null;
+  return (
+    <QuestionSection id="mkt-funnel" kicker={t('funnel.kicker')} question={t('funnel.q')} answer={t('funnel.answer')} caption={t('funnel.note')}>
+      <HBars
+        ariaLabel={t('funnel.aria', { list: rows.map((r) => `${text(r.cifra)}: ${formatCount(num(r.actual) as number, locale)}`).join(', ') })}
+        rows={rows.map((r, i) => ({ id: String(i), label: text(r.cifra), value: num(r.actual) as number, text: formatCount(num(r.actual) as number, locale) }))}
+      />
+    </QuestionSection>
+  );
+}
+
 export function ResumenScreen({ data }: { data: MarketingScreenPayload }) {
   const t = useTranslations('admin.marketing.resumen');
+  const headline = useReportHeadlineRange('marketing', data.period.kind === 'month' ? { month: data.period.from.slice(0, 7) } : { weekStart: data.period.from });
   const r1 = data.tables.find((x) => x.id === 'r1');
   const r2 = data.tables.find((x) => x.id === 'r2');
   // r3 solo existe con `privacy: 'exact'` (sesión del dueño). Sin ella no se pinta nada del día por día.
@@ -169,7 +195,9 @@ export function ResumenScreen({ data }: { data: MarketingScreenPayload }) {
   const rest = data.tables.filter((x) => !['r1', 'r2', 'r3'].includes(x.id));
   return (
     <div className="flex flex-col gap-8" data-testid="mkt-resumen">
+      <ReportHeadline data={headline.data} />
       {r1 && <Figures table={r1} />}
+      {r1 && headline.data?.headline?.ruleId !== 'notMeasured' && <Funnel table={r1} />}
       {r2 && <Alerts table={r2} />}
       {r3 &&
         (r3.measured && r3.rows.length > 0 ? (

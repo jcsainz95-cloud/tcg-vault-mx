@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { cn } from '@/lib/cn';
 import { fmtPct } from '@/lib/reports/comparison';
+import { resultLabelOf } from '@/lib/reports/result-label';
 import { Banner } from '@/components/ui/Banner';
 import { QueryState } from '@/components/ui/QueryState';
 import { PNL_LINES, type PnlColumnDTO, type PnlLineKey, type PnlReportDTO } from '@/types/reports-pnl';
@@ -25,9 +26,12 @@ type ColKey = PnlLineKey | 'total';
  */
 export function PnlByLine({ query }: { query: Pick<UseQueryResult<PnlReportDTO>, 'data' | 'isLoading' | 'isError' | 'error' | 'refetch'> }) {
   const t = useTranslations('admin.m7.lines');
+  const tk = useTranslations('admin.reports.kit');
   const locale = useLocale() as AppLocale;
   const [mobileLine, setMobileLine] = useState<PnlLineKey>('sealed');
   const d = query.data;
+  const rl = resultLabelOf(d?.total.resultCents != null, d?.fixedCosts);
+  const resultText = tk(rl.key, { n: rl.n });
   const cmp = d?.comparison ?? null;
   const basis = cmp?.basis;
   const fixed = d?.total.fixedCostsCents;
@@ -89,7 +93,7 @@ export function PnlByLine({ query }: { query: Pick<UseQueryResult<PnlReportDTO>,
                 note={d.total.marginBps !== null ? t('marginNote', { pct: fmtPct(d.total.marginBps, locale, false) as string }) : undefined}
               />
               <Figure
-                label={fixed == null ? t('rows.contribution') : t('rows.result')}
+                label={fixed == null ? t('rows.contribution') : resultText}
                 value={money(fixed == null ? d.total.contributionCents : (d.total.resultCents ?? 0), locale)}
                 money={cmp?.total.contributionCents}
                 basis={basis}
@@ -188,6 +192,14 @@ export function PnlByLine({ query }: { query: Pick<UseQueryResult<PnlReportDTO>,
                             </td>
                           ))}
                         </tr>
+                        {d.total.resultCents != null && (
+                          <tr data-testid="pl-row-result" className="border-t border-border-strong bg-surface-2/60 font-semibold">
+                            <th scope="row" className="sticky left-0 z-10 bg-surface-2 px-3 py-2 text-left font-semibold">{resultText}</th>
+                            {cols.map((c) => (
+                              <td key={c} className={cn('tabular px-3 py-2 text-right', hideOnPhone(c))}>{c === 'total' ? money(d.total.resultCents ?? 0, locale) : ''}</td>
+                            ))}
+                          </tr>
+                        )}
                       </>
                     )}
                   </tbody>

@@ -12,12 +12,14 @@ import { PNL_FIGURES, PNL_LINES, type PnlColumnDTO } from '@/types/reports-pnl';
  * cambia una clave, esta prueba y el mock se actualizan juntos.
  */
 const COLUMN = ['cogsCents', 'contributionCents', 'discountsCents', 'grossProfitCents', 'grossSalesCents', 'marginBps', 'netSalesCents', 'refundsCents', 'sellingCosts'];
+/** §REPORTES-A: las líneas suman sus participaciones; el total y los cubos no. */
+const LINE_COLUMN = [...COLUMN, 'contributionShareBps', 'netSalesShareBps'].sort();
 const TOTAL_COLUMN = [...COLUMN, 'fixedCostsCents', 'resultCents'].sort();
 const DELTA = ['cents', 'deltaBps', 'deltaCents', 'previousCents'];
 const keys = (o: object) => Object.keys(o).sort();
 
 function expectLine(c: PnlColumnDTO) {
-  expect(keys(c)).toEqual(COLUMN); // en líneas y cubos NO viajan fixedCostsCents/resultCents
+  expect(keys(c)).toEqual(LINE_COLUMN); // en líneas NO viajan fixedCostsCents/resultCents; sí las participaciones (§REPORTES-A)
   expect(keys(c.sellingCosts)).toEqual(['paymentFeeCents', 'shippingResultCents']);
 }
 function expectTotal(c: PnlColumnDTO) {
@@ -66,7 +68,7 @@ describe('forma real · …/pnl/series?groupBy=month|quarter|semester|year', () 
     expect(c.buckets.at(-1)!.toDate).toBe(true);
     expect(c.buckets.at(-1)!.to).toBe('2026-11-24');
     for (const b of c.buckets) {
-      expect(keys(b)).toEqual(['comparison', 'days', 'from', 'kind', 'own', 'to', 'toDate', 'total']);
+      expect(keys(b)).toEqual(['comparison', 'days', 'fixedCosts', 'from', 'kind', 'own', 'to', 'toDate', 'total']);
       expectTotal(b.total);
       expectTotal(b.own.total);
       for (const l of PNL_LINES) expectLine(b.own[l]);

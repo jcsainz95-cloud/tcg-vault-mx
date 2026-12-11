@@ -9,6 +9,7 @@
 // compartida `common/graded-estimate.ts` (pura, sin infra), igual que `pricing-curve.ts`. Aquí solo se
 // cablean como diales.
 import { SealedSubtype } from '@prisma/client';
+import { REPORT_SETTING_DEFAULTS, REPORT_SETTING_KEYS, REPORT_SETTING_VALIDATORS } from '../admin/reports-a/report-settings';
 import { validateSpanishMarketPct } from '../../common/card-version';
 import {
   DEFAULT_GRADED_ESTIMATE_FRESHNESS_DAYS,
@@ -122,6 +123,15 @@ export const SettingKey = {
   STRIPE_FEE_PCT: 'stripe_fee_pct',
   // §REPORTES-CEO F2b (§3b): mes (1..12) en que empieza el año de los consolidados. NO afecta precios. Ausente o inválido ⇒ 1.
   FISCAL_YEAR_START_MONTH: 'fiscal_year_start_month',
+  // §REPORTES-A (API_CONTRACT_REPORTES_A §3): ajustes de los reportes. ⛔ NO están en `SETTING_DTO_MAP`: su única puerta es
+  // `GET/PUT /admin/reports/settings` (`PUT /admin/settings` con estas claves ⇒ 422; `GET /admin/settings` no las lista).
+  REPORTS_ATTENTION_BPS: REPORT_SETTING_KEYS.attentionBps,
+  REPORTS_MARGIN_DROP_BPS: REPORT_SETTING_KEYS.marginDropBps,
+  REPORTS_MIN_MARGIN_BPS: REPORT_SETTING_KEYS.minMarginBps,
+  REPORTS_SALES_GOAL_MONTH_CENTS: REPORT_SETTING_KEYS.monthlyGoalCents,
+  REPORTS_IDLE_DAYS: REPORT_SETTING_KEYS.idleDays,
+  REPORTS_JUNTA_SECTIONS: REPORT_SETTING_KEYS.juntaSections,
+  REPORTS_RANKING_SIZE: REPORT_SETTING_KEYS.rankingSize,
   STRIPE_FEE_FIXED_CENTS: 'stripe_fee_fixed_cents',
   // v1.40 (Enmienda A, P-37): el dial `STRIPE_FEE_IVA_PCT` se RETIRA. El IVA que Stripe MX cobra
   // sobre su comisión se deriva ahora de `IVA_PCT` (fuente única; ver settings.service.getStripeFee).
@@ -506,6 +516,13 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.SALES_MARKUP_PCT]: 15, // markup de venta configurable
   [SettingKey.STRIPE_FEE_PCT]: 0.036, // 3.6% tarifa MX Stripe (fracción)
   [SettingKey.FISCAL_YEAR_START_MONTH]: 1, // §REPORTES-CEO F2b: año calendario
+  [SettingKey.REPORTS_ATTENTION_BPS]: REPORT_SETTING_DEFAULTS.attentionBps,
+  [SettingKey.REPORTS_MARGIN_DROP_BPS]: REPORT_SETTING_DEFAULTS.marginDropBps,
+  [SettingKey.REPORTS_MIN_MARGIN_BPS]: REPORT_SETTING_DEFAULTS.minMarginBps,
+  [SettingKey.REPORTS_SALES_GOAL_MONTH_CENTS]: REPORT_SETTING_DEFAULTS.monthlyGoalCents,
+  [SettingKey.REPORTS_IDLE_DAYS]: REPORT_SETTING_DEFAULTS.idleDays,
+  [SettingKey.REPORTS_JUNTA_SECTIONS]: REPORT_SETTING_DEFAULTS.juntaSections,
+  [SettingKey.REPORTS_RANKING_SIZE]: REPORT_SETTING_DEFAULTS.rankingSize,
   [SettingKey.STRIPE_FEE_FIXED_CENTS]: 300, // MX$3.00 fija
   // v1.40 (P-37): STRIPE_FEE_IVA_PCT retirado — el IVA de la comisión Stripe deriva de IVA_PCT (16 ⇒ 0.16).
   [SettingKey.BUYLIST_CAP_PER_REQUEST_CENTS]: 300000, // MX$3,000
@@ -1317,6 +1334,13 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   // (`pct × (1+IVA) ≤ 0.25`) se valida al guardar `stripe_fee_pct` o `iva_pct` (`validateStripeFeeCombination`).
   [SettingKey.STRIPE_FEE_PCT]: (v) => (isNum(v) && v >= 0 && v <= 0.1 ? null : 'must be a fraction in [0, 0.10]'),
   [SettingKey.FISCAL_YEAR_START_MONTH]: (v) => (isInt(v) && v >= 1 && v <= 12 ? null : 'must be an integer in [1, 12]'),
+  [SettingKey.REPORTS_ATTENTION_BPS]: REPORT_SETTING_VALIDATORS.attentionBps,
+  [SettingKey.REPORTS_MARGIN_DROP_BPS]: REPORT_SETTING_VALIDATORS.marginDropBps,
+  [SettingKey.REPORTS_MIN_MARGIN_BPS]: REPORT_SETTING_VALIDATORS.minMarginBps,
+  [SettingKey.REPORTS_SALES_GOAL_MONTH_CENTS]: REPORT_SETTING_VALIDATORS.monthlyGoalCents,
+  [SettingKey.REPORTS_IDLE_DAYS]: REPORT_SETTING_VALIDATORS.idleDays,
+  [SettingKey.REPORTS_JUNTA_SECTIONS]: REPORT_SETTING_VALIDATORS.juntaSections,
+  [SettingKey.REPORTS_RANKING_SIZE]: REPORT_SETTING_VALIDATORS.rankingSize,
   [SettingKey.STRIPE_FEE_FIXED_CENTS]: (v) => (isInt(v) && v >= 0 ? null : 'must be an integer >= 0 (cents)'),
   // v1.40 (P-37): STRIPE_FEE_IVA_PCT retirado (deriva de IVA_PCT); ya no hay validador para esa key.
   [SettingKey.BUYLIST_CAP_PER_REQUEST_CENTS]: (v) => (isInt(v) && v >= 0 ? null : 'must be an integer >= 0 (cents)'),

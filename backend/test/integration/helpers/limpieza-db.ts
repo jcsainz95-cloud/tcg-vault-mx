@@ -400,6 +400,21 @@ COMMIT;
   );
 }
 /**
+ * T-AC3 — quita §REPORTES-A (`FixedCostAmount`, `FixedCostConcept`) y sus índices para el B congelado, que no clasifica esas tablas (G-8 abortaría).
+ * La reversa documentada en la cabecera de la migración (`DROP TABLE`); los 4 índices de `reports_a_indexes` no se miran (G-8 clasifica tablas) y quedan.
+ */
+export function revertReportsAFixedCosts(schema: string): void {
+  psqlOk(
+    schema,
+    `BEGIN;
+DROP TABLE IF EXISTS "FixedCostAmount", "FixedCostConcept";
+DELETE FROM "_prisma_migrations" WHERE migration_name = '20261228100000_reports_a_fixed_costs';
+COMMIT;
+`,
+    'revertReportsAFixedCosts',
+  );
+}
+/**
  * T-AC3 — quita §PISO-COSTO (`CostFloorSku`, `CostFloorPiece` y sus dos enums) para el B congelado, que no clasifica esas tablas (G-8 abortaría).
  * Va ANTES que todo lo demás (orden inverso de despliegue). `ListingPriceStatus.held` y el CHECK ampliado quedan (Postgres no quita valores de
  * un enum; el B congelado no mira ni el enum ni el CHECK).

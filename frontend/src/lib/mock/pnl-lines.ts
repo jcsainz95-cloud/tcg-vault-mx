@@ -13,6 +13,7 @@ import type {
 import { PNL_FIGURES, PNL_LINES } from '@/types/reports-pnl';
 import { mockBasis, mockDelta, mockFirstDataDay, mockPreviousRange, mockToDate } from './period-compare';
 import { mockPnl } from './fixtures';
+import { mockFixedSummary } from './fixed-costs-store';
 
 /**
  * SERVIDOR FALSO de §REPORTES-CEO F2b (espejo de `GET /admin/reports/finance/pnl` y `…/pnl/series`, `API_CONTRACT_REPORTES.md`
@@ -75,6 +76,11 @@ type Own = PnlLinesDTO & { total: PnlColumnDTO };
 function ownOf(inputs: Record<PnlLineKey, Inputs>): { own: Own; total: PnlColumnDTO } {
   const lines = Object.fromEntries(PNL_LINES.map((l) => [l, column(inputs[l])])) as PnlLinesDTO;
   const total = column(sum(PNL_LINES.map((l) => inputs[l])), true);
+  // §REPORTES-A: participación de cada línea en la venta neta y en la contribución (`null` si el total ≤ 0; pueden ser negativas).
+  for (const l of PNL_LINES) {
+    lines[l].netSalesShareBps = total.netSalesCents > 0 ? halfAway((lines[l].netSalesCents * 10_000) / total.netSalesCents) : null;
+    lines[l].contributionShareBps = total.contributionCents > 0 ? halfAway((lines[l].contributionCents * 10_000) / total.contributionCents) : null;
+  }
   return { own: { ...lines, total: { ...total } }, total };
 }
 
@@ -135,18 +141,35 @@ export function mockPnlReport(range: { from?: string; to?: string; kind?: Period
       buylist: { retainedFeeCents: 18_000, guideCostCents: 21_552 },
     },
     costMissingCount: mockPnl.shippingCostMissingCount,
+    fixedCosts: (({ configured, missingCount, concepts }) => ({ configured, missingCount, concepts }))(mockFixedSummary()),
     stripeFeeEstimatedOrders: 1,
     allocationMismatchOrders: mismatch(),
   };
+  // §REPORTES-A: con gastos fijos capturados, `total` pasa de `null` a `fixedCostsCents` y `resultCents` (prorrateo simple del demo).
+  const fx = mockFixedSummary();
+  if (fx.configured > 0) {
+    for (const c of [base.total, base.own.total]) {
+      c.fixedCostsCents = Math.round(fx.monthCents * k);
+      c.resultCents = c.contributionCents - c.fixedCostsCents;
+    }
+  }
   if (!hasRange) return { period: null, previousPeriod: null, previous: null, comparison: null, ...base };
   const pr = mockPreviousRange(range.kind, range.from!, range.to!);
   const b = mockBasis(mockFirstDataDay(), pr);
   const prev = ownOf(lineInputs(k, PREV_F));
+  const cmpTotal = deltas(cur.total, prev.total);
+  if (fx.configured > 0) {
+    const prevFixed = Math.round(fx.monthCents * k);
+    prev.total.fixedCostsCents = prevFixed;
+    prev.total.resultCents = prev.total.contributionCents - prevFixed;
+    cmpTotal.fixedCostsCents = mockDelta(base.total.fixedCostsCents ?? 0, prevFixed);
+    cmpTotal.resultCents = mockDelta(base.total.resultCents ?? 0, prev.total.resultCents);
+  }
   return {
     period: { from: range.from!, to: range.to!, kind: pr.kind, days, timezone: 'America/Mexico_City', toDate: mockToDate(pr.kind, range.from!, range.to!) },
     previousPeriod: { from: pr.from, to: pr.to, clamped: pr.clamped },
     previous: { own: prev.own, total: prev.total },
-    comparison: { basis: b.basis, dataSince: b.dataSince, total: deltas(cur.total, prev.total), byLine: lineDeltas(cur.own, prev.own) },
+    comparison: { basis: b.basis, dataSince: b.dataSince, total: cmpTotal, byLine: lineDeltas(cur.own, prev.own) },
     ...base,
   };
 }
@@ -188,6 +211,16 @@ export function mockPnlCalendar(p: { unit: CalendarUnit; count?: number; asOf?: 
     const pr = mockPreviousRange(p.unit as PeriodKind, from, to);
     const b = mockBasis(first, pr);
     const prev = ownOf(lineInputs(empty ? 0 : (span(pr.from, pr.to) / 30) * wobble * 0.88, PREV_F));
+    const fx = mockFixedSummary();
+    const cmpTotal = deltas(cur.total, prev.total);
+    if (fx.configured > 0) {
+      // §6.4: con gastos fijos capturados el cubo trae `fixedCostsCents`/`resultCents` y el rótulo sale de `fixedCosts`.
+      const prevFixed = Math.round((fx.monthCents * span(pr.from, pr.to)) / 30);
+      cur.total.fixedCostsCents = Math.round((fx.monthCents * days) / 30);
+      cur.total.resultCents = cur.total.contributionCents - cur.total.fixedCostsCents;
+      prev.total.resultCents = prev.total.contributionCents - prevFixed;
+      cmpTotal.resultCents = mockDelta(cur.total.resultCents, prev.total.resultCents);
+    }
     buckets.push({
       from,
       to,
@@ -196,11 +229,12 @@ export function mockPnlCalendar(p: { unit: CalendarUnit; count?: number; asOf?: 
       days,
       own: cur.own,
       total: cur.total,
+      fixedCosts: { configured: fx.configured, missingCount: fx.missingCount, concepts: fx.concepts },
       comparison: {
         basis: b.basis as ComparisonBasis,
         dataSince: b.dataSince,
         previous: { from: pr.from, to: pr.to, clamped: pr.clamped },
-        total: deltas(cur.total, prev.total),
+        total: cmpTotal,
         byLine: lineDeltas(cur.own, prev.own),
       },
     });

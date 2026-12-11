@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { t } from './utils/i18n';
+import { openFolds } from './utils/folds';
 import { IS_REAL, loginAs } from './utils/auth';
 
 /**
@@ -28,6 +29,7 @@ test.describe('admin · Reportes › Ventas', () => {
     await expect(page.getByTestId('sales-period-label')).toContainText('Hoy,');
     await expect(page).toHaveURL(/preset=today/);
 
+    await openFolds(page); // §REPORTES-A: el CSV vive con la tabla por día, plegada
     const download = page.waitForEvent('download');
     await page.getByTestId('sales-csv').click();
     expect((await download).suggestedFilename()).toMatch(/^ventas_\d{4}-\d{2}-\d{2}_\d{4}-\d{2}-\d{2}_day\.csv$/);

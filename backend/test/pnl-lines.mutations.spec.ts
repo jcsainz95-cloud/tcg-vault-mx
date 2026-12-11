@@ -4,6 +4,7 @@
  * BD simulada mínima; el dinero se asierta línea por línea (no solo la suma).
  */
 import { columnOf, pnlLinesBuckets, zeroAcc, zeroLineSet, LineSet } from '../src/modules/admin/pnl-lines';
+import { FixedCostModel } from '../src/modules/admin/reports-a/fixed-costs-model';
 import { ReportsFinanceService } from '../src/modules/admin/reports-finance.service';
 
 type Row = Record<string, any>;
@@ -214,7 +215,8 @@ describe('ReportsFinanceService: mutaciones de I-1 (series y report con BD simul
   const NOW = new Date('2026-11-24T18:00:00Z');
   const svc = (w: World) => {
     const admin: any = { ivaReport: async () => ({ ivaCollectedCents: 0, ivaRefundedCents: 0, ivaNetCents: 0 }) };
-    return new ReportsFinanceService(fakeDb(w), admin);
+    const fixed: any = { loadModel: async () => new FixedCostModel([]) };
+    return new ReportsFinanceService(fakeDb(w), admin, fixed);
   };
   const settled = (id: string, at: string, items: Row[]) => order({ id, settledAt: new Date(at), items });
 

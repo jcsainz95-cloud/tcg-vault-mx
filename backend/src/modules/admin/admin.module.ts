@@ -2,6 +2,13 @@ import { Module } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import { AdminReportsFinanceController } from './reports-finance.controller';
 import { ReportsFinanceService } from './reports-finance.service';
+import { AdminReportsAController } from './reports-a/reports-a.controller';
+import { FixedCostsController } from './reports-a/fixed-costs.controller';
+import { FixedCostsService } from './reports-a/fixed-costs.service';
+import { HeadlineService } from './reports-a/headline.service';
+import { ReportSettingsService } from './reports-a/report-settings.service';
+import { ReportsAService } from './reports-a/reports-a.service';
+import { MarketingModule } from '../marketing/marketing.module';
 import {
   AdminDashboardController,
   AdminFinanceController,
@@ -34,10 +41,12 @@ import { CatalogModule } from '../catalog/catalog.module';
   // 💰 D2f (§19.13, §19.29.9): M10 «Envíos» (`AdminShippingController`: empaques, catálogos, saldo) con el puerto del
   // proveedor (`ShippingProviderModule`, solo `import`); `SpendAlertsModule` da además la lectura de saldo cacheada del tablero.
   // 💰 §AN (API_CONTRACT §15): `SalesAnalyticsModule` para las rutas `admin/reports/sales*`.
-  imports: [PricingModule, UploadsModule, AuthModule, ShipmentsModule, UsersModule, SpendAlertsModule, ShippingProviderModule, SalesAnalyticsModule, CatalogModule],
-  providers: [AdminService, ReportsFinanceService, ShippingConfigService, DashboardShippingService, CustomerNotesService, CustomerOverviewService],
+  imports: [PricingModule, UploadsModule, AuthModule, ShipmentsModule, UsersModule, SpendAlertsModule, ShippingProviderModule, SalesAnalyticsModule, CatalogModule, MarketingModule],
+  providers: [AdminService, ReportsFinanceService, FixedCostsService, ReportSettingsService, ReportsAService, HeadlineService, ShippingConfigService, DashboardShippingService, CustomerNotesService, CustomerOverviewService],
   controllers: [
     AdminReportsFinanceController,
+    AdminReportsAController,
+    FixedCostsController,
     AdminUsersController,
     AdminCustomerFileController,
     AdminFinanceController,

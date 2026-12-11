@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { t } from './utils/i18n';
 import { IS_REAL, loginAs } from './utils/auth';
+import { openFolds } from './utils/folds';
 
 /**
  * §REPORTES-CEO F2b + cierre de F2a (mocks: servidor falso `src/lib/mock/pnl-lines.ts`, forma exacta del contrato). Asierta ESTRUCTURA
@@ -18,6 +19,7 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
     await page.clock.setFixedTime(MID_MONTH);
     await loginAs(page, 'admin');
     await page.goto('/es/admin/m7');
+    await openFolds(page);
     const table = page.getByTestId('pnl-lines-table');
     await expect(table).toBeVisible();
     await expect(page.getByTestId('pnl-lines')).toContainText(t('es', 'admin.m7.lines.title'));
@@ -45,6 +47,7 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
     await page.setViewportSize({ width: 375, height: 812 });
     await loginAs(page, 'admin');
     await page.goto('/es/admin/m7');
+    await openFolds(page);
     await expect(page.getByTestId('pnl-lines-table')).toBeVisible();
     await expect(page.getByTestId('pnl-lines-picker')).toBeVisible();
     await expect(page.getByTestId('pl-head-sealed')).toBeVisible();
@@ -66,6 +69,7 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
     await page.addInitScript(() => window.sessionStorage.setItem('tcg.mock.allocationMismatch', '2'));
     await loginAs(page, 'admin');
     await page.goto('/es/admin/m7');
+    await openFolds(page);
     await expect(page.getByTestId('pnl-lines-mismatch')).toContainText('2 pedidos');
   });
 
@@ -80,7 +84,7 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
       await expect(col).toHaveAttribute('data-todate', 'true');
       await expect(col.getByTestId('to-date-value')).toHaveCount(3);
     }
-    await expect(strip).toContainText(t('es', 'admin.reports.board.areas.toDate.result'));
+    await expect(strip).toContainText(t('es', 'admin.reports.kit.result.before'));
   });
 
   test('último día del mes (30 nov): el mes ya es periodo cerrado (sin «a la fecha») y trimestre, semestre y año siguen en curso', async ({ page }) => {
@@ -96,6 +100,7 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
     await loginAs(page, 'operator');
     await page.addInitScript(() => window.localStorage.setItem('tcg.role', 'vault_operator'));
     await page.goto('/es/admin/m7');
+    await openFolds(page);
     await expect(page.getByText(t('es', 'admin.superAdminGateTitle'))).toBeVisible();
     await expect(page.getByTestId('pnl-lines')).toHaveCount(0);
     await expect(page.getByTestId('pnl-consolidated')).toHaveCount(0);

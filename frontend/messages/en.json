@@ -1956,7 +1956,12 @@
         "colType": "Type",
         "colKind": "Signed up as",
         "fKind": "Sign-up type",
-        "kind": { "attendee": "Attendee", "vendor": "Vendor", "sponsor": "Sponsor", "none": "No type" },
+        "kind": {
+          "attendee": "Attendee",
+          "vendor": "Vendor",
+          "sponsor": "Sponsor",
+          "none": "No type"
+        },
         "colEmail": "Email",
         "colPhone": "Mobile",
         "colEvents": "Events",
@@ -2012,8 +2017,17 @@
         },
         "legacySignup": "Pre-registered for {game} tournament",
         "legacyInterest": "interest {game}",
-        "game": {"pokemon": "Pokémon", "riftbound": "Riftbound", "lorcana": "Lorcana", "shardbugs": "Shardbugs", "magic": "Magic"},
-        "day": {"sat": "Saturday", "sun": "Sunday"},
+        "game": {
+          "pokemon": "Pokémon",
+          "riftbound": "Riftbound",
+          "lorcana": "Lorcana",
+          "shardbugs": "Shardbugs",
+          "magic": "Magic"
+        },
+        "day": {
+          "sat": "Saturday",
+          "sun": "Sunday"
+        },
         "tableLine": "Table {n} · {state}",
         "tablePaid": "paid",
         "tableReserved": "reserved",
@@ -2795,7 +2809,11 @@
       },
       "fulfillment": {
         "remedied": "Remedied by {name} on {date}: {outcome}, folio {folio}",
-        "remedyOutcome": { "assigned": "assigned", "replaced": "replaced", "created": "created" },
+        "remedyOutcome": {
+          "assigned": "assigned",
+          "replaced": "replaced",
+          "created": "created"
+        },
         "searchInventory": "Search inventory",
         "inVault": "In their vault",
         "replaced": "Replaced with an identical copy ({from} → {to})",
@@ -4279,7 +4297,11 @@
       "paySpeiConfirm": "Record payment",
       "flow": {
         "f2": {
-          "status": { "approvedAgreed": "Approved at agreed price", "approvedRevised": "Approved with the accepted reduction", "retired": "Reduction withdrawn" },
+          "status": {
+            "approvedAgreed": "Approved at agreed price",
+            "approvedRevised": "Approved with the accepted reduction",
+            "retired": "Reduction withdrawn"
+          },
           "actions": {
             "approve": "Approve at agreed price",
             "reduce": "Lower price",
@@ -5105,8 +5127,22 @@
         "promosTitle": "Promos included in this run",
         "promosLead": "These promos always travel with the catalog update; there is no need to import them separately.",
         "promosSets": "{created} new · {updated} updated · {unchanged} unchanged",
-        "promosSetStatus": { "created": "new", "updated": "updated", "unchanged": "unchanged", "missing_remote": "not on pokemontcg.io", "error": "failed" },
-        "promosTcgcsvStatus": { "imported": "imported", "updated": "updated", "covered": "already covered", "busy": "busy, retried automatically on the next run", "skipped_needs_super_admin": "skipped: only a super-admin imports it", "quarantined": "quarantined: not imported, re-evaluated automatically", "error": "failed" },
+        "promosSetStatus": {
+          "created": "new",
+          "updated": "updated",
+          "unchanged": "unchanged",
+          "missing_remote": "not on pokemontcg.io",
+          "error": "failed"
+        },
+        "promosTcgcsvStatus": {
+          "imported": "imported",
+          "updated": "updated",
+          "covered": "already covered",
+          "busy": "busy, retried automatically on the next run",
+          "skipped_needs_super_admin": "skipped: only a super-admin imports it",
+          "quarantined": "quarantined: not imported, re-evaluated automatically",
+          "error": "failed"
+        },
         "promosTcgcsvRow": "Group {groupId}: {status} ({created} new, {updated} updated)",
         "promosGate": "Black Star hidden: {k} of {need} required hits (evaluated {n}; false hits {f}; {expansions} expansions)",
         "promosGateOpen": "Black Star published: gate open ({k} hits, {expansions} expansions, {f} false hits)",
@@ -5197,7 +5233,14 @@
             "alreadyLinked": "the card was already linked",
             "other": "no clear match"
           },
-          "reasonCount": {"ownerConflict": "{n} with a different owner", "nameMismatch": "{n} with a different name", "alreadyLinked": "{n} already linked", "collisions": "{n} with a repeated number", "noLocalCard": "{n} with no card in your catalog", "finishNotInProduct": "{n} with a finish the product lacks (unpriced in that finish)"},
+          "reasonCount": {
+            "ownerConflict": "{n} with a different owner",
+            "nameMismatch": "{n} with a different name",
+            "alreadyLinked": "{n} already linked",
+            "collisions": "{n} with a repeated number",
+            "noLocalCard": "{n} with no card in your catalog",
+            "finishNotInProduct": "{n} with a finish the product lacks (unpriced in that finish)"
+          },
           "piecesCorrected": "{n, plural, one {The finish of # piece was corrected} other {The finishes of # pieces were corrected}}.",
           "piecesExcluded": "Not touched: {list}.",
           "excl": {
@@ -5226,7 +5269,12 @@
           "groupLine": "Price group: {name} ({via})",
           "groupNone": "Price group: none assigned",
           "nextAttempt": "Available again at {when}",
-          "via": {"b3": "by name match, please check", "auto": "automatic", "confirmed": "confirmed", "promo_table": "promo table"},
+          "via": {
+            "b3": "by name match, please check",
+            "auto": "automatic",
+            "confirmed": "confirmed",
+            "promo_table": "promo table"
+          },
           "setReason": {
             "group_ambiguous": "several price groups are possible and it is unclear which one",
             "group_none": "no price group was found for this set",
@@ -6835,15 +6883,15 @@
         "checkFields": "Check the marked fields. Nothing was saved.",
         "invalid": "That value isn't valid for this setting."
       },
-        "orderRecovery": {
-          "title": "Orders",
-          "switchLabel": "Send a recovery email to buyers who didn't finish paying",
-          "switchHelp": "One notice per order, 30 minutes later, only if they didn't buy again.",
-          "stateOn": "Now: on",
-          "stateOff": "Now: off",
-          "turnOn": "Turn on",
-          "turnOff": "Turn off"
-        },
+      "orderRecovery": {
+        "title": "Orders",
+        "switchLabel": "Send a recovery email to buyers who didn't finish paying",
+        "switchHelp": "One notice per order, 30 minutes later, only if they didn't buy again.",
+        "stateOn": "Now: on",
+        "stateOff": "Now: off",
+        "turnOn": "Turn on",
+        "turnOff": "Turn off"
+      },
       "shipV3": {
         "title": "Shipping by postal code",
         "switchLabel": "Shipping calculated by postal code (FedEx Overnight + MX$20)",
@@ -6882,9 +6930,18 @@
         "current": "Currently: {mode}.",
         "legend": "Brake mode",
         "mode": {
-          "off": { "label": "Off", "help": "Measures and hides nothing." },
-          "shadow": { "label": "Test: measure without hiding", "help": "Measures how much you would lose, without hiding anything." },
-          "on": { "label": "On: hide the ones that lose", "help": "Hides the pieces that would sell at a loss." }
+          "off": {
+            "label": "Off",
+            "help": "Measures and hides nothing."
+          },
+          "shadow": {
+            "label": "Test: measure without hiding",
+            "help": "Measures how much you would lose, without hiding anything."
+          },
+          "on": {
+            "label": "On: hide the ones that lose",
+            "help": "Hides the pieces that would sell at a loss."
+          }
         },
         "save": "Save brake mode",
         "saved": "Brake mode saved. Prices recalculate on their own.",
@@ -7608,7 +7665,18 @@
         "clampedHead": "The comparison month has no day {day}: compared through its last day ({last}).",
         "openLine": "{line}",
         "rule": "Each column is compared with the same stretch of the previous period; the one in progress, with what has elapsed of the previous one.",
-        "scrollHint": "Swipe the table to see more periods; the one in progress is last."
+        "scrollHint": "Swipe the table to see more periods; the one in progress is last.",
+        "question": "Is the business growing?",
+        "growing": "The last full {unit} sold {pct} more than the one before.",
+        "shrinking": "The last full {unit} sold {pct} less than the one before.",
+        "unitOne": {
+          "month": "month",
+          "quarter": "quarter",
+          "semester": "half-year",
+          "year": "year"
+        },
+        "chartAria": "Net sales by {unit}; the current period, hatched, stands at {last}.",
+        "seeTable": "View consolidated table"
       },
       "title": "Finance",
       "pnl": {
@@ -7854,6 +7922,11 @@
           "empty": "There were no sales in this period.",
           "error": "Sales couldn't be loaded.",
           "forbidden": "Only the super-admin can see sales."
+        },
+        "fold": {
+          "daily": "View summary, chart and table by day",
+          "top": "View top cards and sealed",
+          "mix": "View days, hours and buyer breakdown"
         }
       },
       "buyList": {
@@ -8030,7 +8103,9 @@
           "vsPrevious": "vs previous period",
           "vsPartial": "vs what we have",
           "noBase": "No sales in the previous period",
-          "noPrevious": "No sales in the previous period to compare with"
+          "noPrevious": "No sales in the previous period to compare with",
+          "pts": "pts",
+          "before": "before {value}"
         },
         "launch": {
           "title": "Launch goals",
@@ -8050,9 +8125,9 @@
             "ask": "How are the month, quarter, semester and year going?",
             "net": "Net sales",
             "gross": "Gross profit",
-            "result": "Result before fixed costs",
             "days": "{days, plural, one {# day elapsed} other {# days elapsed}}",
-            "note": "Always the period in progress (it does not depend on the period above), against the same stretch of the previous period. Fixed costs are not deducted yet."
+            "note": "Always the period in progress (it does not depend on the period above), against the same stretch of the previous period. The result is labelled according to the fixed costs entered.",
+            "kicker": "To date · Finance"
           },
           "finance": {
             "ask": "How much did I earn?",
@@ -8137,6 +8212,401 @@
         "queueLink": "To work each order, go to <link>Orders to prepare</link>.",
         "pnlDetail": "Label cost is also a line of the income statement: the full detail is in <link>Finance</link>.",
         "shipping": "Shipping and chargebacks this period"
+      },
+      "figureLabel": {
+        "good": "Going well",
+        "flat": "On par",
+        "attention": "Attention",
+        "noCompare": "No comparison",
+        "snapshot": "Today's snapshot",
+        "info": "Informative",
+        "aboveGoal": "Above goal",
+        "belowGoal": "Below goal",
+        "belowMinMargin": "Below minimum margin"
+      },
+      "headline": {
+        "eyebrow": "What matters in this period",
+        "rulesNote": "Sentence built from fixed rules using the same figures below (no artificial intelligence).",
+        "lines": {
+          "sealed": "Sealed",
+          "raw": "Single cards",
+          "graded": "Graded",
+          "accessory": "Accessories",
+          "unassigned": "Unassigned"
+        },
+        "steps": {
+          "view_item": "product views",
+          "add_to_cart": "add to cart",
+          "begin_checkout": "start checkout",
+          "orders": "order"
+        },
+        "rules": {
+          "noBase": "Nothing to compare with yet: you have {value} in {period}.",
+          "moreButLessMargin": "You sell more than {prev}, but each peso earns less.",
+          "up": "You are ahead of {prev}: sales are {delta} higher.",
+          "down": "You are behind {prev}: sales are {delta} lower.",
+          "flat": "You are on par with {prev}.",
+          "compras": {
+            "up": "You paid sellers {delta} more than {prev}.",
+            "down": "You paid sellers {delta} less than {prev}.",
+            "flat": "You paid sellers about the same as {prev}."
+          },
+          "marketing": {
+            "up": "You have {delta} more visitors than {prev}.",
+            "down": "You have {delta} fewer visitors than {prev}.",
+            "flat": "Your visitors are on par with {prev}."
+          },
+          "perHundred": "{neg, select, yes {Of every $100 you sell, you lose ${x} before fixed costs.} other {Of every $100 you sell, ${x} is left before fixed costs.}}",
+          "perHundredAfter": "{neg, select, yes {Of every $100 you sell, you lose ${x} after fixed costs.} other {Of every $100 you sell, ${x} is left after fixed costs.}}",
+          "moreOrders": "You have {delta} more orders.",
+          "higherTicket": "Each order has a {delta} higher ticket.",
+          "topLine": "{line} {lineKey, select, raw {are} accessory {are} other {is}} {share} of sales and {lineKey, select, raw {earn} accessory {earn} other {earns}} {margin} margin{hasLow, select, yes {; the lowest-margin line {lowLineKey, select, raw {is} other {is}} {lowLine} at {lowMargin}} other {}}.",
+          "lineDown": "In {lineLower}, the result is the one that drops the most ({delta}).",
+          "ops": "There {toReplaceOverdue, plural, one {is # overdue piece} other {are # overdue pieces}} to replenish and {stuckRefunds, plural, one {# stuck refund} other {# stuck refunds}}.",
+          "guidesPay": "The retained shipping fee pays for the purchase labels ({guideMargin} to spare).",
+          "guidesCost": "Purchase labels cost {guideMargin} more than the retained fee.",
+          "stock": "You have {atReference} at reference ({atCost} at cost); {pendingPrice, plural, one {# piece without a price} other {# pieces without a price}}.",
+          "idle": "{pieces, plural, one {# piece has} other {# pieces have}} been idle for more than {idleDays} days ({cost}, {share} of inventory).",
+          "restock": "{toRestockNone, select, yes {To restock: —} other {{toRestock, plural, one {To restock: # unit.} other {To restock: # units.}}}}",
+          "notMeasured": "We have not measured this week yet.",
+          "opsClear": "Nothing overdue to replenish.",
+          "opsOverdue": "{n, plural, one {# overdue piece} other {# overdue pieces}} to replenish; the oldest, {days} days.",
+          "funnelDrop": "Where the weekly funnel drops most: from {from} to {to} ({lost}).",
+          "partialNote": "Against what exists, data since {since}."
+        },
+        "prev": {
+          "month": "last month",
+          "quarter": "last quarter",
+          "semester": "last semester",
+          "year": "last year",
+          "day": "the same day last week",
+          "week": "last week",
+          "span": "the previous stretch",
+          "rolling": "the previous stretch",
+          "monthToDate": "the same stretch of last month",
+          "quarterToDate": "the same stretch of last quarter",
+          "semesterToDate": "the same stretch of last semester",
+          "yearToDate": "the same stretch of last year"
+        }
+      },
+      "kit": {
+        "seeTable": "View table",
+        "seeDayTable": "View table by day",
+        "seeLineTable": "View income statement by line",
+        "seeAllSets": "View all sets",
+        "seeSales": "View Sales",
+        "seeFinance": "View Finance",
+        "seeHome": "View Home",
+        "seeConsolidated": "View consolidated",
+        "seeOps": "View Operations",
+        "settingsLink": "Report settings",
+        "netSales": "Net sales",
+        "grossProfit": "Gross profit",
+        "margin": "Gross margin",
+        "orders": "Orders",
+        "ticket": "Average ticket",
+        "refunds": "Refunds",
+        "result": {
+          "before": "Result before fixed costs",
+          "full": "Result",
+          "partial": "Result (partial: {n} fixed costs still to enter)"
+        },
+        "day": "Day",
+        "line": "Line",
+        "set": "Set",
+        "pieces": "Pieces",
+        "amount": "Amount",
+        "concept": "Item",
+        "step": "Step",
+        "delta": "Change",
+        "tabs": "Finance views",
+        "tab": {
+          "report": "Report",
+          "fixed": "Fixed costs"
+        },
+        "foldLines": "View result by business line, memo and Marketplace",
+        "foldStatement": "View full income statement",
+        "foldBuylist": "View seller purchases (the usual table)",
+        "foldShipping": "View labels and chargebacks (the usual table)",
+        "sectionNames": {
+          "trend": "Sales trend",
+          "byLine": "Which line earns the money",
+          "topSets": "Set ranking",
+          "goals": "Goals",
+          "toDate": "To date",
+          "queues": "Today's queues"
+        },
+        "trend": {
+          "kicker": "Trend · Sales",
+          "q": "Are we ahead or behind the previous period?",
+          "ahead": "Ahead by {amount} against the same previous stretch.",
+          "behind": "Behind by {amount} against the same previous stretch.",
+          "none": "Nothing to compare with yet.",
+          "now": "This period",
+          "before": "Previous period",
+          "aria": "Cumulative net sales: this period {now}, previous period {before}.",
+          "caption": "Cumulative net sales by day. {orders} orders (before {prevOrders}) · average ticket {ticket} (before {prevTicket})."
+        },
+        "byLine": {
+          "kicker": "Mix · Finance",
+          "q": "Which line earns the money?",
+          "answer": "{line}: {sale} of sales and {result} of the result.",
+          "none": "No sales by line in this period yet.",
+          "legend": "Grey bar: share of net sales. Black bar: share of the result before fixed costs.",
+          "aria": "By business line: share of sales and share of the result.",
+          "ofSale": "{pct} of sales",
+          "ofResult": "{pct} of the result",
+          "marginOf": "margin {pct}",
+          "sale": "% of sales",
+          "result": "% of the result",
+          "contribution": "Result"
+        },
+        "topSets": {
+          "kicker": "Ranking · Sales",
+          "q": "What is selling?",
+          "answer": "{set} is the best-selling set: {amount}.",
+          "none": "No set sales in this period.",
+          "aria": "Best-selling sets by amount.",
+          "customers": "Customers: {total} · {returning} had bought before · {fresh} new."
+        },
+        "goals": {
+          "kicker": "Goals · Launch",
+          "q": "How are we doing against the goals?",
+          "monthly": "You are at {pct} of the period goal ({target}).",
+          "launch": "Progress against the launch goals.",
+          "unset": "No goals set yet.",
+          "legend": "The mark at the end of each bar is the goal.",
+          "monthlyLabel": "Net sales for the period"
+        },
+        "cascade": {
+          "kicker": "Waterfall · Finance",
+          "q": "Where does each peso go?",
+          "answer": "The biggest bite is {step}: {amount}.",
+          "aria": "From gross sales {gross} to the result {result}.",
+          "grossSales": "Gross sales",
+          "discounts": "Discounts",
+          "refunds": "Refunds",
+          "cogs": "Cost of goods sold",
+          "paymentFee": "Payment fee",
+          "shippingResult": "Shipping result",
+          "fixedCosts": "Fixed costs",
+          "result": "Result",
+          "resultBefore": "Result before fixed costs"
+        },
+        "lines": {
+          "kicker": "Lines · Finance",
+          "q": "Which line contributes most?",
+          "answer": "{line} contributes most: {amount}.",
+          "aria": "Result by business line."
+        },
+        "queues": {
+          "kicker": "Today · Operations and inventory",
+          "q": "What needs attention today?",
+          "overdueAnswer": "{count, plural, one {# piece to restock is past its deadline.} other {# pieces to restock are past their deadline.}}",
+          "clearAnswer": "Nothing overdue today.",
+          "ship": "To ship",
+          "vault": "To vault",
+          "toReplace": "To restock",
+          "stuckRefunds": "Stuck refunds",
+          "queue": "Queue",
+          "count": "Count",
+          "oldest": "Oldest",
+          "oldestAge": "oldest: {age}",
+          "overdueTag": "{count} overdue",
+          "aria": "Today's queues: to ship {ship}, to vault {vault}, to restock {toReplace} ({overdue} overdue)."
+        },
+        "sales": {
+          "weekday": {
+            "kicker": "Calendar · Sales",
+            "q": "Which days do we sell?",
+            "answer": "The strongest day is {day}, with {orders} orders.",
+            "aria": "Orders by day of the week.",
+            "day": "Day of the week"
+          },
+          "sets": {
+            "kicker": "Ranking · Sales",
+            "q": "What is selling?",
+            "answer": "{set} is the best-selling set: {amount}.",
+            "none": "No set sales in this period.",
+            "aria": "Best-selling sets by amount.",
+            "customers": "Customers: {total} · {returning} had bought before · {fresh} new.",
+            "seeAll": "View all sets"
+          },
+          "goal": {
+            "kicker": "Goal · Sales",
+            "q": "Are we reaching the goal?",
+            "answer": "You are at {pct} of the period goal ({target}).",
+            "label": "Net sales",
+            "legend": "The mark at the end of the bar is the goal, prorated by day."
+          }
+        },
+        "purchases": {
+          "paid": "Paid to sellers",
+          "requestsPaid": "Requests paid",
+          "fee": "Retained fee",
+          "guideMargin": "Label result",
+          "profit": {
+            "kicker": "Profit · Purchases",
+            "q": "How much does what we buy earn?",
+            "answer": "What has already sold of what was bought earns {profit}; {recovered} of what was paid is recovered.",
+            "scope": "Of what was bought in the period, what has sold as of today.",
+            "aria": "Paid {paid} against already sold {sold}.",
+            "paid": "Paid",
+            "soldRevenue": "Already sold",
+            "potential": "Separate, not added: {pieces} pieces still unsold, at cost {cost} and list price {list}.",
+            "costMissing": "{n} pieces without a cost: counted as zero cost.",
+            "folio": "Folio",
+            "paidCol": "Paid",
+            "sold": "Sold",
+            "profitCol": "Profit",
+            "seeRequests": "View requests"
+          },
+          "pace": {
+            "kicker": "Pace · Purchases",
+            "q": "Are you restocking as fast as you sell?",
+            "more": "You paid sellers {paid} and what you sold cost {cogs}: you restock above what you sell.",
+            "less": "You paid sellers {paid} and what you sold cost {cogs}: you restock below what you sell.",
+            "aria": "Cost of goods sold {cogs} against paid to sellers {paid}.",
+            "cogs": "Cost of goods sold",
+            "paid": "Paid to sellers"
+          },
+          "guides": {
+            "kicker": "Labels · Purchases",
+            "q": "Do the labels pay for themselves?",
+            "pay": "Yes: the retained fee covers the labels.",
+            "cost": "No: labels cost {amount} more than the retained fee.",
+            "aria": "Retained fee {fee} against label cost {guide}."
+          },
+          "when": {
+            "kicker": "Calendar · Purchases",
+            "q": "When do you buy?",
+            "answer": "{count, plural, one {# request paid} other {# requests paid}} for {amount}.",
+            "aria": "Paid to sellers by day; total {amount}.",
+            "requests": "Requests"
+          },
+          "profitFigure": "Profit on what was bought"
+        },
+        "stock": {
+          "pendingPrice": "Pieces without a price",
+          "potential": "Potential gain",
+          "value": {
+            "kicker": "Value · Inventory",
+            "q": "How much is my inventory worth?",
+            "answer": "At reference price there is {amount} more than at cost.",
+            "aria": "At reference {ref}, at cost {cost}."
+          },
+          "aging": {
+            "kicker": "Age · Inventory",
+            "q": "How much money is sitting idle?",
+            "qPieces": "How many pieces have been here a long time?",
+            "answer": "{amount} at cost has been here more than {days} days ({share} of pieces).",
+            "legend": "Vermilion bars: more than {days} days. Days of inventory: {doi}.",
+            "aria": "Inventory age: {total} pieces, {idle} older than {days} days.",
+            "bucket": "{key} d",
+            "age": "Age (days)",
+            "cost": "At cost",
+            "list": "At list"
+          },
+          "restock": {
+            "kicker": "List · Inventory",
+            "q": "What to restock?",
+            "answer": "{card} is the most requested: {count, plural, one {# person wants it} other {# people want it}}.",
+            "aria": "Cards customers want most.",
+            "wanted": "{count} want it",
+            "seeAll": "View the full list",
+            "fold": "View the full buy list"
+          },
+          "shrink": {
+            "kicker": "Shrinkage · Inventory",
+            "q": "How much is lost?",
+            "answer": "{pieces, plural, one {# piece} other {# pieces}} of shrinkage in 90 days, at cost {amount}.",
+            "missing": "No cost: {cost} pieces · no price: {price} pieces."
+          }
+        },
+        "ops": {
+          "oldest": "oldest: {age}",
+          "flow": {
+            "kicker": "Flow · Operations",
+            "q": "Is more coming in than going out?",
+            "keeping": "{inn} shipment requests came in and {out} went out: you are keeping up.",
+            "piling": "{inn} shipment requests came in and {out} went out: work is piling up.",
+            "aria": "Shipment requests by day: {inn} in, {out} out.",
+            "in": "In",
+            "out": "Out",
+            "orders": "New orders"
+          },
+          "shipping": {
+            "kicker": "Shipping · Operations",
+            "q": "Does shipping pay for itself?",
+            "pays": "Yes: what you charge covers label costs.",
+            "costs": "No: shipping costs you {amount} more than you charge.",
+            "aria": "Shipping charged {charged} against cost {cost}.",
+            "charged": "Shipping charged",
+            "cost": "Label cost"
+          }
+        }
+      },
+      "settings": {
+        "title": "Report settings",
+        "intro": "Here you decide when a number needs attention, what your goal is and what you see on the Board. It applies immediately to every period.",
+        "fields": {
+          "attentionBps": "“Attention” threshold (%)",
+          "marginDropBps": "Margin drop that warns (points)",
+          "minMarginBps": "Minimum gross margin (%)",
+          "monthlyGoalCents": "Monthly net sales goal (pesos)",
+          "idleDays": "Days for “idle money”",
+          "rankingSize": "Ranking size",
+          "juntaSections": "Board sections and their order"
+        },
+        "hints": {
+          "attentionBps": "A change this size or larger, in the bad direction, shows “Attention”. Default {def} %.",
+          "marginDropBps": "If the margin falls at least this much, the headline warns. Default {def} points.",
+          "minMarginBps": "Empty = no rule. Below it, the figure says “Below minimum margin”.",
+          "monthlyGoalCents": "Empty = no goal. Prorated by day in partial periods.",
+          "goalNow": "Current goal: {amount} per month.",
+          "idleDays": "A piece older than this counts as idle. Default {def}.",
+          "rankingSize": "How many rows show before “View table”. Default {def}.",
+          "juntaSections": "Figures and headline always come first. Reorder or hide the rest."
+        },
+        "save": "Save settings",
+        "saved": "Settings saved.",
+        "unchanged": "Nothing to save.",
+        "invalid": "Check this value.",
+        "invalidField": "Could not save: check “{field}”.",
+        "moveUp": "Move {name} up",
+        "moveDown": "Move {name} down",
+        "hide": "Hide",
+        "hidden": "Hidden:",
+        "show": "Show {name}"
+      },
+      "fixed": {
+        "title": "Fixed costs",
+        "intro": "Enter once how much you pay per month for each service; it holds until you change it. Without it, the result is labelled “before fixed costs”.",
+        "missing": "{n, plural, one {# cost still to enter} other {# costs still to enter}}",
+        "allSet": "Every cost has an amount",
+        "monthTotal": "Monthly total: {amount}",
+        "pending": "To enter",
+        "current": "Current: {amount} per month",
+        "amountLabel": "Monthly amount (pesos)",
+        "amountLabelFor": "Monthly amount for {name} (pesos)",
+        "sinceLabel": "Change from (month)",
+        "sinceLabelFor": "Change {name} from (month)",
+        "save": "Save",
+        "saveFor": "Save amount for {name}",
+        "archive": "Archive",
+        "archiveFor": "Archive {name}",
+        "archiveConfirm": "Archive “{name}”? This cannot be undone and you will not be able to create another item with the same name. Earlier months do not change.",
+        "archiveConfirmYes": "Yes, archive",
+        "archiveCancel": "Cancel",
+        "nameLabel": "New item",
+        "add": "Add",
+        "errors": {
+          "generic": "Could not save. Check the value and try again.",
+          "FIXED_COST_NAME_TAKEN": "A cost with that name already exists.",
+          "FIXED_COST_MONTH_LOCKED": "That month can no longer be changed.",
+          "FIXED_COST_MONTH_TAKEN": "That month already has another amount.",
+          "FIXED_COST_AMOUNT_INVALID": "The amount must be a number of pesos, zero or more."
+        }
       }
     },
     "vaults": {
@@ -8250,19 +8720,45 @@
         "superOnly": "Only the owner can see and release held pieces.",
         "badge": "{count, plural, one {# held for cost} other {# held for cost}}",
         "mode": {
-          "shadow": { "title": "Test mode", "body": "The list fills up so you can see what would be held, but NO piece is hidden and NO price changes in the store. It is informational only: releasing or removing a minimum is enabled once the hold is active." },
-          "on": { "title": "Hold active", "body": "Held pieces are NOT offered in the store; released ones sell at their minimum price if the market drops below it." },
-          "off": { "title": "Hold off", "body": "Nothing is evaluated or held: the store behaves as before." }
+          "shadow": {
+            "title": "Test mode",
+            "body": "The list fills up so you can see what would be held, but NO piece is hidden and NO price changes in the store. It is informational only: releasing or removing a minimum is enabled once the hold is active."
+          },
+          "on": {
+            "title": "Hold active",
+            "body": "Held pieces are NOT offered in the store; released ones sell at their minimum price if the market drops below it."
+          },
+          "off": {
+            "title": "Hold off",
+            "body": "Nothing is evaluated or held: the store behaves as before."
+          }
         },
         "totals": "{blocked, plural, one {# product held} other {# products held}} · {released, plural, one {# released} other {# released}} · {blockedPieces, plural, one {# piece with your price held} other {# pieces with your price held}} · {releasedPieces, plural, one {# released} other {# released}} · estimated loss {loss}",
         "shadowBlocked": "Test mode is informational only: releasing or removing a minimum is enabled once the hold is active. Nothing was saved.",
         "filterLabel": "Filter by status",
-        "filter": { "all": "All", "blocked": "Held", "released": "Released" },
-        "status": { "blocked": "Held", "released": "Released" },
+        "filter": {
+          "all": "All",
+          "blocked": "Held",
+          "released": "Released"
+        },
+        "status": {
+          "blocked": "Held",
+          "released": "Released"
+        },
         "suspect": "Doubtful data",
         "belowCost": "Minimum below cost",
         "empty": "There are no pieces in this list.",
-        "col": { "pieces": "Pieces", "avgCost": "Average cost", "minMax": "Cost min – max", "market": "Market price", "estLoss": "Loss per piece · total", "minPrice": "Minimum price", "zeroCost": "No cost (outside the average)", "breakeven": "Break-even price", "suggested": "Suggested price" },
+        "col": {
+          "pieces": "Pieces",
+          "avgCost": "Average cost",
+          "minMax": "Cost min – max",
+          "market": "Market price",
+          "estLoss": "Loss per piece · total",
+          "minPrice": "Minimum price",
+          "zeroCost": "No cost (outside the average)",
+          "breakeven": "Break-even price",
+          "suggested": "Suggested price"
+        },
         "expiresIn": "{days, plural, one {The minimum expires in # day} other {The minimum expires in # days}} if there is no stock.",
         "release": "Release with a price…",
         "edit": "Change minimum price…",
@@ -8270,7 +8766,12 @@
         "revokeConfirm": "It is evaluated again: if it still loses money, it is held. This also removes the release from its pieces with \"Your price\".",
         "revokeYes": "Yes, remove",
         "cancel": "Cancel",
-        "pager": { "label": "Pagination", "prev": "Previous", "next": "Next", "of": "Page {page} of {pages} · {total, plural, one {# product} other {# products}}" },
+        "pager": {
+          "label": "Pagination",
+          "prev": "Previous",
+          "next": "Next",
+          "of": "Page {page} of {pages} · {total, plural, one {# product} other {# products}}"
+        },
         "info": {
           "summary": "For information",
           "intro": "For your eyes only; there is nothing to do here. Sales info only; nothing is held.",
@@ -8280,9 +8781,19 @@
         },
         "owner": {
           "chip": "Your price",
-          "col": { "ownPrice": "Your price (source)", "net": "You keep, net" },
-          "source": { "piece": "piece price", "override": "fixed price", "bounty": "bounty" },
-          "minSource": { "sku": "Sells at its product's current minimum.", "own": "Sells at its own minimum." },
+          "col": {
+            "ownPrice": "Your price (source)",
+            "net": "You keep, net"
+          },
+          "source": {
+            "piece": "piece price",
+            "override": "fixed price",
+            "bounty": "bounty"
+          },
+          "minSource": {
+            "sku": "Sells at its product's current minimum.",
+            "own": "Sells at its own minimum."
+          },
           "revokeConfirm": "The piece is evaluated again: if it still loses money, it is held.",
           "revoke": "Remove release",
           "revoked": "Release removed: {name}.",
@@ -8293,7 +8804,12 @@
             "lossWarning": "At this minimum you sell the piece at a loss."
           }
         },
-        "chip": { "blocked": "Held by cost", "blockedTest": "Would be held (test)", "released": "Released", "testHint": "Test mode: nothing is hidden and no price changes." },
+        "chip": {
+          "blocked": "Held by cost",
+          "blockedTest": "Would be held (test)",
+          "released": "Released",
+          "testHint": "Test mode: nothing is hidden and no price changes."
+        },
         "ms": {
           "title": "Cost and margin",
           "floorLink": "See in “Held by cost”",
@@ -8309,10 +8825,18 @@
           "zeroCost": "{pieces} ({zero} without cost)",
           "suspect": "Doubtful data",
           "ownPriced": "{count, plural, one {# at your price} other {# at your price}}",
-          "floor": { "blocked": "Held by cost", "blockedTest": "Would be held (test)", "released": "Released" }
+          "floor": {
+            "blocked": "Held by cost",
+            "blockedTest": "Would be held (test)",
+            "released": "Released"
+          }
         },
         "kindLabel": "Filter by type",
-        "kind": { "all": "All", "sku": "Products", "piece": "Pieces with your price" },
+        "kind": {
+          "all": "All",
+          "sku": "Products",
+          "piece": "Pieces with your price"
+        },
         "released": "Released: {name}.",
         "revoked": "Minimum removed: {name}.",
         "modal": {
@@ -8341,7 +8865,12 @@
         "saved": "Cost saved: {name}.",
         "acquiredAt": "Added: {date}",
         "loadMore": "Show more",
-        "origin": { "compra": "Purchase", "aportacion_en_especie": "In-kind contribution", "buylist": "Buylist purchase", "unknown": "Unknown origin" },
+        "origin": {
+          "compra": "Purchase",
+          "aportacion_en_especie": "In-kind contribution",
+          "buylist": "Buylist purchase",
+          "unknown": "Unknown origin"
+        },
         "badge": "{count, plural, one {# piece without cost} other {# pieces without cost}}"
       },
       "tabs": {
@@ -9655,6 +10184,13 @@
           "ai": "AI assistants",
           "other": "Direct and other",
           "table": "See the day-by-day table"
+        },
+        "funnel": {
+          "kicker": "Funnel · Marketing",
+          "q": "Where do people drop off?",
+          "answer": "From visitor to purchase, these are the week's figures.",
+          "note": "These are the week's figures (they mix people and events): not a conversion rate.",
+          "aria": "This week's figures: {list}."
         }
       },
       "help": {

@@ -24,11 +24,11 @@ afterEach(() => window.sessionStorage.clear());
 describe('mock F2b · GET /admin/reports/finance/pnl', () => {
   const r = mockPnlReport({ from: '2026-11-01', to: '2026-11-30', kind: 'month' });
   it('forma exacta del contrato (claves y nulos)', () => {
-    expect(Object.keys(r).sort()).toEqual(['allocationMismatchOrders', 'comparison', 'costMissingCount', 'firstDataDay', 'marketplace', 'memo', 'own', 'period', 'previous', 'previousPeriod', 'stripeFeeEstimatedOrders', 'total'].sort());
+    expect(Object.keys(r).sort()).toEqual(['allocationMismatchOrders', 'comparison', 'costMissingCount', 'firstDataDay', 'fixedCosts', 'marketplace', 'memo', 'own', 'period', 'previous', 'previousPeriod', 'stripeFeeEstimatedOrders', 'total'].sort());
     expect(Object.keys(r.own).sort()).toEqual(['accessory', 'graded', 'raw', 'sealed', 'total', 'unassigned']);
     expect(r.marketplace).toEqual({ available: false, gmvCents: null, commissionCents: null });
     for (const l of PNL_LINES) {
-      expect(Object.keys(r.own[l]).sort()).toEqual([...KEYS].sort()); // en las líneas no viajan fixedCostsCents/resultCents
+      expect(Object.keys(r.own[l]).sort()).toEqual([...KEYS, 'netSalesShareBps', 'contributionShareBps'].sort()); // sin fixedCostsCents/resultCents; con participaciones (§REPORTES-A)
     }
     expect(r.total.fixedCostsCents).toBeNull();
     expect(r.total.resultCents).toBeNull();
@@ -85,7 +85,7 @@ describe('mock F2b · …/pnl/series?groupBy=month|quarter|semester|year', () =>
     expect(c.buckets.slice(0, -1).every((b) => !b.toDate)).toBe(true);
     expect(c.buckets.map((b) => b.to)).toEqual(['2026-03-31', '2026-06-30', '2026-09-30', '2026-11-23']); // fin de trimestre calendario
     for (const b of c.buckets) {
-      expect(Object.keys(b).sort()).toEqual(['comparison', 'days', 'from', 'kind', 'own', 'to', 'toDate', 'total']);
+      expect(Object.keys(b).sort()).toEqual(['comparison', 'days', 'fixedCosts', 'from', 'kind', 'own', 'to', 'toDate', 'total']);
       checkColumn(b.total);
       for (const k of MONEY) expect(PNL_LINES.reduce((s, l) => s + (b.own[l][k] as number), 0)).toBe(b.total[k]);
     }

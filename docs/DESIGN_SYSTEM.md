@@ -1,19 +1,17 @@
 # DESIGN_SYSTEM.md — TCG HUNT (dirección «5a»: papel, tinta y bermellón)
 
-> **Estado vigente.** Destilado el 2026-11-06 de los tokens reales (`frontend/tailwind.config.ts`, `frontend/src/app/globals.css`, `frontend/src/lib/breakpoints.ts`). La versión anterior (33 858 líneas, §0…§60+ con cada pantalla y su copy) está congelada en `docs/archive/DESIGN_SYSTEM.md`: buscar ahí con `grep -n "§NN"` cuando un comentario la cite. **Si este documento y `globals.css` discrepan, manda `globals.css`** y se corrige aquí. Propiedad: **frontend** (fusiona el antiguo rol ux-ui).
+> **Estado vigente** (tokens reales: `tailwind.config.ts`, `globals.css`, `lib/breakpoints.ts`). Versión anterior congelada en `docs/archive/DESIGN_SYSTEM.md` (`grep -n "§NN"` si un comentario la cita). **Si este documento y `globals.css` discrepan, manda `globals.css`.** Propiedad: **frontend**.
 
 ## 1. Principios
 1. **Confianza visible**: todo estado de propiedad o dinero lleva badge claro (titularidad `pending/settled`, condición
    NM o empresa+grado+certificado, fecha y fuente del precio). Nunca se esconde un cargo.
-2. **Claridad sobre decoración**: jerarquía tipográfica fuerte, aire, cifras siempre etiquetadas; el dinero desglosado
-   (subtotal + envío + descuento; D9: la comisión va DENTRO del precio, sin renglón ni frase; solo un pedido viejo con
-   `processingFeeCents > 0` conserva el suyo). Cada línea se nombra por lo que es para quien paga.
+2. **Claridad sobre decoración**: jerarquía tipográfica fuerte, aire, cifras siempre etiquetadas; el dinero desglosado (subtotal + envío + descuento; la comisión va DENTRO del precio, sin renglón). Cada línea se nombra por lo que es para quien paga.
 3. **Coleccionismo serio**: la **carta es el héroe** (imagen grande de catálogo) sobre base editorial de papel; un solo
    acento bermellón usado con avaricia. ⛔ Sin degradados arcoíris, tipografías de juguete ni emojis en la UI.
 4. **Operable con una mano**: «Pedidos por preparar» funciona en celular (quien prepara está en el estante); el resto
    del panel es de computadora. Objetivos táctiles grandes, acción primaria siempre visible.
 5. **Bilingüe sin costuras**: ES por defecto, EN a un clic; el layout aguanta ES ~30 % más largo.
-Tono: claro, directo, tranquilizador. Se explica el porqué de un cobro sin contar nuestra contabilidad. Precio: lleva el IVA dentro y **no se rotula** «IVA incluido» al lado (dueño, 2026-11-03).
+Tono: claro, directo, tranquilizador. Precio: lleva el IVA dentro y **no se rotula** «IVA incluido» (dueño, 2026-11-03).
 
 ## 2. Color (tokens en `:root` de `globals.css`; clases Tailwind entre paréntesis)
 | Token | Valor | Uso |
@@ -33,7 +31,7 @@ Tono: claro, directo, tranquilizador. Se explica el porqué de un cobro sin cont
 | `--color-success` (`success`) | `#4a7345` | Éxito (fondo transparente) |
 | `--color-warning`, `--color-danger` | `#b31217` | Aviso y error usan el bermellón (fondo transparente) |
 | `--color-info` | `#6e695e` | Información |
-| `--color-neutral-warm` / `--color-photo-mat` | `#9a6c57` / `#ffffff` | Neutro cálido (sellado, notas) / tarjeta de foto de sellado (`SealedPhoto`: marco fino, p-8, sin 5:7, sin agrandar) |
+| `--color-neutral-warm` / `--color-photo-mat` | `#9a6c57` / `#ffffff` | Neutro cálido / tarjeta de foto de sellado (`SealedPhoto`) |
 | `--color-finish-reverse` / `--color-finish-holo` | bermellón / `#1f5c8f` | Badges de acabado (holo pendiente de ratificar) |
 | `--color-focus-ring` | `#b31217` | Anillo de foco (`shadow-focus`: 2 px) |
 Reglas: contraste **WCAG AA** mínimo en todo texto (4.5:1; 3:1 para texto grande y bordes de control). No se
@@ -46,8 +44,8 @@ introducen colores fuera de esta tabla; un color nuevo entra primero aquí y en 
 | **Archivo** 400–700 | `--font-sans` (`font-sans`) | Texto, UI, formularios |
 | **JetBrains Mono** 400/500 | `--font-mono` (`font-mono`) | Folios `INV-000123`, certificados, claves de rastreo |
 | marca | `--font-brand` (`font-brand`) | Wordmark TCG HUNT |
-Escala: `display` 2.5rem/1.1 · `h1` 2rem/1.1 · `h2` 1.5rem/1.2 · `h3` 1.25rem/1.25 (peso 400 en títulos serif).
-Tracking: `label` 0.14em · `eyebrow` 0.18em · `wordmark` 0.2em (etiquetas en versalitas pequeñas).
+Escala: `display` 2.5rem · `h1` 2rem · `h2` 1.5rem · `h3` 1.25rem (peso 400 en serif).
+Tracking: `label` 0.14em · `eyebrow` 0.18em · `wordmark` 0.2em.
 
 ## 4. Forma, espacio y movimiento
 - **Radios 0** en todo (`rounded-*` = 0px); la única excepción es `rounded-pill` (999px) para chips/píldoras.
@@ -68,12 +66,14 @@ optimizada; hosts permitidos en `lib/image-optimizer-hosts.mjs`) · `GradedCertC
 
 ## 6. Patrones de UX
 - Toda acción que toca dinero muestra el importe final antes de confirmar y un resultado visible después (toast o banner). M5: una lista de cartas por solicitud, no compradas plegadas.
-- Errores: mensaje humano por código (`lib/error-audience.ts`), nunca el código crudo. Vacíos con siguiente paso; carga con `Skeleton`; reintentos visibles en `503 BUSY_TRY_AGAIN`.
-- Formularios: etiqueta siempre visible, error bajo el campo, teléfono MX `+52`, colonia sugerida por CP (no bloquea). Puerta del celular (§CELULAR B; `PhoneGateForm.tsx`, en el layout de `[locale]`): modal `role=dialog` `aria-modal` sobre cualquier ruta con sesión (también el panel) si `phoneRequired`; único escape «Cerrar sesión»; no en `/login` ni `/register`. Celular a 10 dígitos (`lib/phone.ts`), sin `maxLength`.
-- Panel: filtros en la URL; tablas con orden y paginación del servidor. Reportes (§REPORTES-CEO): menú Inicio · Pedidos, Día a día, Reportes (Junta, Finanzas, Ventas, Compras, Inventario, Operación, Marketing), Existencias. Junta = franjas por área: rótulo mono, cifra mincho 24 px, variación ▲▼ con texto y «—» si el anterior es 0, `PeriodSelector` único (atajos + «Fechas…», `aria-pressed`, «Hora de México», en la URL; «Todo» off con tope 366 días). F2a: «Mes a la fecha · 1–23 nov comparado con 1–23 oct»; parcial «contra lo que hay (datos desde …)»; sin base «—»; % nunca sin base. Finanzas: Este periodo/Anterior/Variación (móvil «Antes …»), sin verde/rojo. % siempre con UN decimal fijo (`fmtPct`). Caídas del selector: `Banner warning role=status` bajo el selector. F2b, solo súper-admin: «Resultado por línea de negocio» (cifras-titular → tabla Sellado·Cartas raw·Gradeadas·Accesorios·Sin línea·Total → memo punteado «no se suma» → Marketplace reservado, «—») con 1.ª columna fija; ≥ md todas las columnas, en móvil UNA línea junto al Total (selector 44 px). «Consolidados» mes→año: 1.ª columna fija, desplazamiento propio, abre en el periodo en curso («a la fecha»). Junta (súper-admin): franja «A la fecha» mes·trim.·sem.·año en curso, 3 cifras + variación, 4 col. (móvil apilada).
-- Textos: todos en `frontend/messages/{es,en}.json` (paridad vigilada); sin cadenas sueltas en componentes.
-- «Promos de la colección» (`MasterSetBinder.tsx`): sección tras el Master Set, `border-t`, `h3` + avance mono «x de y promos» + nota «no cuentan en tu Master Set». Alta rápida del cajón (§ALTA-LIGA-2): «Versión» si `canAddManual`, con «+ Versión de liga» en línea (`ManualVersionForm`, `border-l-2 border-accent`); `priceSource='inherited_base'` añade «Precio de la carta normal hasta que llegue el precio real».
-- Estado del catálogo (M2): `text-xs text-muted` «Última actualización automática: hoy 01:12 · reintento 2 de 6». Cuarentena PSA: insignia por fila, sin cifra al cliente. Alta «compra» (`CostCaptureField.tsx`): importe por pieza + casilla «regalo o promo (costo $0)», el 0 solo con ella; «Piezas sin costo» (Inventario, súper-admin): captura por fila, conteo mono en menú.
-- Marketing › «Resumen» (`ResumenScreen.tsx`, por defecto): rejilla de cifras con flecha + texto (nunca solo color), avisos con regla izquierda (bermellón = alta), gráfica diaria (`ResumenCharts.tsx`, tabla en `<details>`) SOLO con `privacy: 'exact'`, rotulada «Solo visible para ti». Abre en la última semana cerrada.
-- Portal de proveedores (§PROV F1, `/{locale}/proveedores/*`, privado: `noindex`, fuera de sitemap y `llms.txt`): móvil primero, una columna `max-w-3xl`; cabecera de tinta, pestañas de 48 px con regla bermellón en la activa; filas `divide-y`, sin tarjetas; acciones con `border-l-2 border-accent pl-4`; ⛔ solo pesos por pieza, nunca mercado, % ni margen (el panel del dueño sí).
-- Acción por set (M2): el resultado se pinta dentro de su fila, nunca al pie; motivo en llano y grupo de precios en `text-xs text-muted`.
+- Errores: mensaje humano por código (`lib/error-audience.ts`), nunca el código crudo. Vacíos con siguiente paso; carga con `Skeleton`.
+- Formularios: etiqueta siempre visible, error bajo el campo, teléfono MX `+52`, colonia sugerida por CP. Puerta del celular (§CELULAR B; `PhoneGateForm.tsx`): modal `role=dialog` `aria-modal` si `phoneRequired`; único escape «Cerrar sesión»; no en `/login` ni `/register`.
+- Panel: filtros en la URL; tablas con orden y paginación del servidor. Menú: Inicio · Pedidos, Día a día, Reportes (Junta, Finanzas, Ventas, Compras, Inventario, Operación, Marketing), Existencias.
+- **Reportes = «Informe de una página»** (§REPORTES-A; `components/reports/`; maquetas `docs/mockups/reportes-a-*`, reales `reportes-a-real-*`). Esqueleto igual en las 7 áreas: (1) **titular** serif 26/34 px que ELIGE el servidor (`GET reports/headline`: `ruleId` + variables; el front solo sustituye; sin IA); (2) **4-5 cifras** (`KeyFigure`: rótulo mono, cifra mincho 22/28 px, ▲▼ + % con UN decimal fijo (`fmtPct`) y «antes $X», «—» si no hay base, nunca 0 %; **etiqueta en texto** del servidor «Va bien · Parejo · Atención · Sobre/Bajo la meta · Bajo el margen mínimo · Foto de hoy · Informativo» y mini-línea decorativa; 2×2 en móvil); (3) **secciones-pregunta** (`QuestionSection`: regla superior 2 px de tinta, `h2` serif = pregunta, frase-respuesta con regla izquierda, UNA gráfica, tabla de siempre en `<details>` cerrado «Ver tabla» con su CSV; una lectura que falla solo marca ESA sección). Celular: una columna, sin desborde a 390 px; tablas con desplazamiento propio.
+- **Gráficas** (sin librería; `components/reports/charts`): `LineCompare` (actual sólido, anterior punteado), `HBars`, `PairedBars` (gris = % de la venta, negra = % del resultado), `GoalBar` (raya en la meta), `Columns` (periodo en curso rayado, además del rótulo «a la fecha»), `Waterfall`. Accesibles: `role=img` + `aria-label` con las cifras, el valor SIEMPRE escrito, jamás solo color (tinta, `subtle`, bermellón = atención, `success` = va bien), tabla equivalente plegada, foco visible en `<summary>`. Dinámico: umbrales, meta, líneas y tamaño del ranking salen de los datos o de `GET reports/settings` (súper-admin en `/admin/reportes/ajustes`); ⛔ ninguna constante en `reports/**`. Operador: sin dinero (el servidor manda `null`/403).
+- Periodo: `PeriodSelector` único (atajos + «Fechas…», `aria-pressed`, «Hora de México», en la URL; «Todo» off con tope 366 días; Inventario es foto de hoy y Marketing lleva su semana cerrada). «Mes a la fecha · 1–23 nov comparado con 1–23 oct»; parcial «contra lo que hay (datos desde …)». Caídas del selector: `Banner warning role=status`. Finanzas: pestañas Informe · Gastos fijos (captura del súper-admin), cascada «¿a dónde se va cada peso?», consolidados mes→año con el periodo en curso rayado; «Resultado» se rotula solo (antes de gastos fijos / parcial / completo).
+- Textos: todo en `frontend/messages/{es,en}.json` (paridad vigilada).
+- «Promos de la colección» (`MasterSetBinder.tsx`): sección tras el Master Set, `border-t`, `h3` + avance mono «x de y promos». Alta rápida (§ALTA-LIGA-2): «Versión» si `canAddManual`, con «+ Versión de liga» en línea (`border-l-2 border-accent`).
+- Estado del catálogo (M2): `text-xs text-muted` «Última actualización automática…». Alta «compra» (`CostCaptureField.tsx`): importe por pieza + casilla «regalo o promo (costo $0)»; «Piezas sin costo» (súper-admin): captura por fila.
+- Marketing › «Resumen» (`ResumenScreen.tsx`): titular, cifras con flecha + texto, embudo «cifras de la semana» (no «tasa de conversión»), avisos (bermellón = alta), gráfica diaria solo con `privacy: 'exact'`.
+- Portal de proveedores (§PROV F1, `/{locale}/proveedores/*`, privado, `noindex`): móvil primero, una columna `max-w-3xl`, cabecera de tinta, filas `divide-y`; ⛔ solo pesos por pieza, nunca mercado, % ni margen.

@@ -1962,7 +1962,11 @@ export class AdminService {
    * Rendimiento: referencias en UN lote (`getReferencesBatch`, cierra la deuda N+1 anotada en
    * ese método), no una query por pieza.
    */
-  async inventoryValue() {
+  /**
+   * §REPORTES-A (RA-7): el MISMO predicado y la MISMA valuación de `inventoryValue()`, pieza por pieza, para que `inventory/aging`
+   * sume lo que suma `inventory-value`. `referenceCents` = `null` ⇒ sin precio (cuenta a `pendingPriceCount`, jamás un 0 inventado).
+   */
+  async valuedInventoryItems() {
     const items = await this.prisma.inventoryItem.findMany({
       where: { ownerType: 'platform', status: { in: ['in_stock', 'listed', 'reserved'] } },
       select: {
@@ -1978,12 +1982,21 @@ export class AdminService {
         language: true,
         cardProductId: true,
         tcgplayerProductId: true,
+        createdAt: true,
       },
     });
     // v1.80.1 (SK-5) / 💰 v1.116.4⟨ids⟩ (`IDS-PAT`, D-IDS-R): el valor de cada pieza por la puerta única, UNA llamada. Sellado:
     // SOLO su mercado con el gate del dial (SK-2: `'sealed'` jamás se pide); graduada sin slab, promo/Deck Exclusive (D-IDS-S) y
     // versión sin mercado: `pending` ⇒ caen abajo a `pendingPriceCount`, que es la verdad.
     const values = await this.patrimonyGate().valuePieces(items);
+    return items.map((item) => {
+      const v = values.get(item.id);
+      return { ...item, referenceCents: v?.status === 'priced' ? (v.referenceMxnCents ?? null) : null };
+    });
+  }
+
+  async inventoryValue() {
+    const items = await this.valuedInventoryItems();
 
     const emptyBucket = () => ({
       atReferenceCents: 0,
@@ -1997,18 +2010,21 @@ export class AdminService {
       bucket.pieceCount += 1;
       bucket.atCostCents += item.acquisitionCostCents ?? 0;
       // `pending` ⇒ suma a `pendingPriceCount`, jamás a `atReferenceCents`. ⛔ Sin `?? 'sealed'`.
-      const v = values.get(item.id);
-      const cents = v?.status === 'priced' ? (v.referenceMxnCents ?? null) : null;
+      const cents = item.referenceCents;
       if (cents != null) bucket.atReferenceCents += cents;
       else bucket.pendingPriceCount += 1;
     });
 
     // Top-level = Σ del breakdown (shape previo intacto; el breakdown es ADITIVO).
     const buckets = [breakdown.raw, breakdown.sealed, breakdown.graded];
+    const atReferenceCents = buckets.reduce((s, b) => s + b.atReferenceCents, 0);
+    const atCostCents = buckets.reduce((s, b) => s + b.atCostCents, 0);
     return {
-      atReferenceCents: buckets.reduce((s, b) => s + b.atReferenceCents, 0),
-      atCostCents: buckets.reduce((s, b) => s + b.atCostCents, 0),
+      atReferenceCents,
+      atCostCents,
       pendingPriceCount: buckets.reduce((s, b) => s + b.pendingPriceCount, 0),
+      // §REPORTES-A §4 (aditivo, del servidor): `potentialCents = referencia − costo` (el que ve el front; no se calcula en pantalla).
+      potentialCents: atReferenceCents - atCostCents,
       breakdown,
     };
   }

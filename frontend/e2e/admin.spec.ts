@@ -27,24 +27,26 @@ test.describe('admin · dashboard', () => {
     // …sino en su casa: el súper-admin las ve en la Junta de dirección.
     await page.goto('/es/admin/reportes');
     await expect(page.getByRole('heading', { name: t('es', 'admin.modules.reportsBoard') })).toBeVisible();
-    for (const id of ['finance', 'sales', 'purchases', 'stock', 'ops', 'metas']) {
-      await expect(page.getByTestId(`franja-${id}`)).toBeVisible();
-    }
+    // §REPORTES-A: titular, cuatro cifras y las secciones-pregunta de la Junta (orden = ajustes del súper-admin).
+    await expect(page.getByTestId('report-headline')).toBeVisible();
+    for (const id of ['netSales', 'grossProfit', 'margin', 'result']) await expect(page.getByTestId(`figure-${id}`)).toBeVisible();
+    for (const id of ['trend', 'byLine', 'topSets', 'metas', 'to-date', 'queues']) await expect(page.getByTestId(`q-${id}`)).toBeVisible();
   });
 
-  test('operador: Inicio sin dinero del periodo y la Junta cerrada; el súper sí la ve (CR-4)', async ({ page }) => {
+  test('operador: Inicio sin dinero del periodo y la Junta sin dinero (colas y metas); el súper sí la ve completa (CR-4)', async ({ page }) => {
     // El switcher «Ver como» es una afordancia de DEMO: en modo real el rol lo dicta el JWT.
     mockOnly('el switcher de rol «Ver como» solo existe en modo demo');
     await loginAs(page, 'admin');
     await page.goto('/es/admin/reportes');
     // Como super_admin (default) la Junta muestra dinero y no hay candado.
-    await expect(page.getByTestId('franja-finance')).toContainText('MX$');
+    await expect(page.getByTestId('figure-netSales')).toContainText('MX$');
     await expect(page.getByText(t('es', 'admin.superAdminGateTitle'))).toHaveCount(0);
 
-    // Cambia el rol a operador de bóveda → la Junta queda cerrada y Inicio no tiene dinero del periodo.
+    // Cambia el rol a operador de bóveda → la Junta queda sin titular ni dinero (solo colas y metas en conteos) y Inicio no tiene dinero del periodo.
     await page.getByLabel(t('es', 'admin.roleLabel')).selectOption('vault_operator');
-    await expect(page.getByText(t('es', 'admin.superAdminGateTitle'))).toBeVisible();
-    await expect(page.getByTestId('franja-finance')).toHaveCount(0);
+    await expect(page.getByTestId('q-queues')).toBeVisible();
+    await expect(page.getByTestId('figure-netSales')).toHaveCount(0);
+    await expect(page.getByTestId('report-headline')).toHaveCount(0);
     // Navegación del cliente (el dial «Ver como» vive en memoria: un goto recargaría como súper-admin).
     await page.getByRole('link', { name: t('es', 'admin.modules.dashboard'), exact: true }).click();
     await expect(page.getByRole('heading', { name: t('es', 'admin.modules.dashboard') })).toBeVisible();

@@ -148,6 +148,8 @@ import { SPEND_ALERT_MUTED_FILTER_VALUES, SPEND_ALERT_UNSEEN_FILTER_VALUES } fro
 import { DISCOUNT_CODE_STATE_FILTER_VALUES } from '../../src/modules/discounts/discount-admin-view';
 // 💰 §AN (API_CONTRACT §15.2) — los ejes L de la analítica de ventas.
 import { SERIES_GROUP_BY_VALUES, SERIES_LINE_VALUES } from '../../src/modules/admin/reports-finance.service';
+import { HEADLINE_AREAS } from '../../src/modules/admin/reports-a/headline';
+import { BUYLIST_SERIES_GROUP_BY_VALUES } from '../../src/modules/admin/reports-a/reports-a.controller';
 import { PERIOD_KIND_VALUES, SALES_GROUP_BY_VALUES, SALES_PRESET_VALUES, SALES_TOP_SORT_VALUES } from '../../src/modules/sales-analytics/sales-period';
 // 💰 v1.86.5⟨accesorios⟩ (§AC.11): dominio L `true | false` de `?active=`/`?soldOut=` del panel de accesorios.
 import { ACCESSORY_BOOLEAN_FILTER_VALUES } from '../../src/modules/accessories/accessory-input';
@@ -394,6 +396,16 @@ const OBS_COST_FLOOR: Obs = {
     return `total=${b?.total ?? 'x'}|${(b?.items ?? []).map((i) => `${i.kind}:${i.id}`).join(',')}`;
   },
   hayDatos: (res) => (((res.body as unknown as { items?: unknown[] })?.items?.length) ?? 0) > 0,
+};
+/** 💰 §REPORTES-A — `GET /admin/reports/headline`: el cuerpo entero (`area` y `kind` lo cambian); hay datos si el servidor armó un titular. */
+const OBS_HEADLINE: Obs = {
+  huella: (res) => JSON.stringify(res.body),
+  hayDatos: (res) => ((res.body as unknown as { headline?: unknown })?.headline ?? null) !== null,
+};
+/** 💰 §REPORTES-A — `GET /admin/reports/buylist/profit`: el cuerpo entero (`kind` cambia `period.kind` y `previousPeriod`). */
+const OBS_BUYLIST_PROFIT: Obs = {
+  huella: (res) => JSON.stringify(res.body),
+  hayDatos: (res) => ((res.body as unknown as { previousPeriod?: unknown })?.previousPeriod ?? null) !== null,
 };
 const OBS_FIN_PNL: Obs = {
   huella: (res) => JSON.stringify(res.body),
@@ -927,6 +939,11 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /admin/reports/finance/pnl', param: 'kind', clazz: 'L', allowed: PERIOD_KIND_VALUES, valid: 'month', alterno: 'span', obs: OBS_FIN_PNL, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-07' },
   { route: 'GET /admin/reports/finance/pnl/series', param: 'groupBy', clazz: 'L', allowed: SERIES_GROUP_BY_VALUES, valid: 'week', alterno: 'day', obs: OBS_FIN_SERIES, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-14' },
   { route: 'GET /admin/reports/finance/pnl/series', param: 'line', clazz: 'L', allowed: SERIES_LINE_VALUES, valid: 'raw', alterno: 'sealed', obs: OBS_FIN_SERIES, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-07&groupBy=day' },
+  // 💰 §REPORTES-A (API_CONTRACT_REPORTES_A §2 y §6): `area` (7 áreas; ausente = `junta`) y `kind` del titular, `kind` de `buylist/profit` y `groupBy` (`day|week`) de `buylist/series`. Clase L; sin fila propia en §0-Q aún (como F2b): se anota para el arquitecto en STATUS.
+  { route: 'GET /admin/reports/headline', param: 'area', clazz: 'L', allowed: HEADLINE_AREAS, valid: 'finanzas', alterno: 'inventario', obs: OBS_HEADLINE, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-07' },
+  { route: 'GET /admin/reports/headline', param: 'kind', clazz: 'L', allowed: PERIOD_KIND_VALUES, valid: 'month', alterno: 'span', obs: OBS_HEADLINE, auth: 'admin', echoValue: false, extra: () => 'area=junta&from=2021-03-01&to=2021-03-07' },
+  { route: 'GET /admin/reports/buylist/profit', param: 'kind', clazz: 'L', allowed: PERIOD_KIND_VALUES, valid: 'month', alterno: 'span', obs: OBS_BUYLIST_PROFIT, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-07' },
+  { route: 'GET /admin/reports/buylist/series', param: 'groupBy', clazz: 'L', allowed: BUYLIST_SERIES_GROUP_BY_VALUES, valid: 'week', alterno: 'day', obs: OBS_FIN_SERIES, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-14' },
   { route: 'GET /admin/reports/sales/export.csv', param: 'preset', clazz: 'L', allowed: SALES_PRESET_VALUES, valid: 'last30', alterno: 'today', obs: OBS_SALES_CSV, auth: 'admin', echoValue: false },
   { route: 'GET /admin/reports/sales/export.csv', param: 'groupBy', clazz: 'L', allowed: SALES_GROUP_BY_VALUES, valid: 'week', alterno: 'month', obs: OBS_SALES_CSV, auth: 'admin', echoValue: false, extra: () => 'from=2021-01-20&to=2021-03-10' },
 
@@ -2215,7 +2232,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // §CARDSHOW-EVENTOS entrega 1 — 113 → **116** y 19 fijo: −4 filas de `?status=` de leads/players (ya no existe) y +7 del directorio de contactos, `transcrita` (filas escritas por el arquitecto en API_CONTRACT_CARDSHOW_EVENTOS(_CRITERIOS).md §1.1).
     // §CARDSHOW-EVENTOS E2 — 116 → **117** y 19 fijo: `GET /admin/card-show/events/:id/page/preview?as=` (SELECTOR cerrado; `transcrita`: FORMAS §6-bis del arquitecto).
     // §CARDSHOW-RECUPERA CSR-25 — 117 → **119** y 19 fijo: `kind` de `GET /admin/card-show/contacts` y de su `export.csv` (clase L, `transcrita`).
-    expect(REGISTRO.length).toBe(119);
+    // ⭐ §REPORTES-A — 119 → **123** y 19 fijo: `area`/`kind` de `GET /admin/reports/headline`, `kind` de `buylist/profit` y `groupBy` de `buylist/series` (clase L; dominios en `reports-a/`).
+    expect(REGISTRO.length).toBe(123);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(19);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
@@ -2306,7 +2324,10 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // ⭐ §PISO-COSTO F3 — 131 → **133**: `priceCents` (entero `^\\d{1,9}$`) y `pieceId` (uuid) de `GET /admin/cost-floor/skus/:skuKey/simulate`; ni uno ni otro es un conjunto de tokens.
     // ⭐ §CARDSHOW-EVENTOS E2 — 138 → **140**: `t` (token opaco de baja) de `GET` y `POST /card-show/notices/unsubscribe` (FORMAS §6-bis).
     // ⭐ §CARDSHOW-EVENTOS entrega 1 — 133 → **138**: `eventId`/`inAll` de `GET /admin/card-show/contacts` y del `export.csv`, y `purposeNote` del `export.csv`.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(140);
+    // ⭐ §REPORTES-A — 140 → **155**: `from`/`to` (días MX, 400/422 `{field}`) de `headline`, `buylist/profit`, `buylist/series`, `operations/flow` y `finance/fixed-costs`; `week`/`weekStart`/`month` de `headline`
+    // (selector de semana/mes cerrado del panel de Marketing, como `GET /admin/marketing/panel`); `includeArchived` (bandera) de `GET /admin/fixed-costs`; `cumulative` (bandera `0|1`) de `pnl/series`.
+    // No son conjuntos de tokens. ⛔ `QUERY_SIN_NOMBRE` NO sube.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(155);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

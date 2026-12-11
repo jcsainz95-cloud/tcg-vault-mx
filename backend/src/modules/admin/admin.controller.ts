@@ -667,6 +667,8 @@ export class AdminReportsController {
     return this.sales.today(new Date());
   }
 
+  /** §REPORTES-A 8-ter (2): solo conteos (`users, salesSettled, buylistPaid, withdrawalsNoDispute, goals`) ⇒ `staff`; sin ningún `*Cents`. */
+  @Roles(Role.vault_operator, Role.super_admin)
   @Get('launch-metrics')
   launchMetrics(@Query('from') from?: string, @Query('to') to?: string) {
     return this.admin.launchMetrics(from, to);

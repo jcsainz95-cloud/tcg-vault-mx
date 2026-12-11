@@ -1865,6 +1865,8 @@ model OrderItem {
   replacementCases   ReplacementCase[]
 
   @@index([orderId])
+  // §REPORTES-A (RA-6): `buylist/profit` enlaza pieza -> renglón de pedido por `inventoryItemId` (medido: sin índice).
+  @@index([inventoryItemId])
 }
 
 // ============================= VAULT PLACEMENT (M-59) =============================
@@ -2063,6 +2065,9 @@ model ShipmentRequest {
   @@index([status])
   // v1.21 (M-25): join orden->envío de la vista pública de seguimiento.
   @@index([orderId])
+  // §REPORTES-A: `operations/flow` cuenta por día MX de `requestedAt` y `shippedAt`.
+  @@index([requestedAt])
+  @@index([shippedAt])
   // v1.81 (M-66, §19.2): por id del proveedor (redundante con el `@unique`, pero es la lista del contrato); el sondeo
   // (vivos con guía Skydropx, los más viejos primero); y el de «guía en proceso».
   @@index([providerShipmentId])
@@ -2728,6 +2733,8 @@ model SellRequest {
   items SellRequestItem[]
 
   @@index([userId])
+  // §REPORTES-A: cohorte de `buylist/profit` y `buylist/series` por `paidAt`.
+  @@index([paidAt])
   @@index([status])
   // M-46 — sirven las CUATRO colas y las reglas del barrido sin barrer la tabla (§4.39j).
   @@index([offerState])
@@ -4928,4 +4935,36 @@ enum VisitReferrer {
   facebook
   otro
   directo
+}
+
+// §REPORTES-A (RA-9; API_CONTRACT_REPORTES_A §6.4 / API_CONTRACT_REPORTES §4): gastos fijos que captura el dueño. Concepto + monto mensual
+// vigente DESDE un mes (solo se insertan filas: la historia no cambia). Sin FK a `User` (`createdById` es dato de auditoría).
+model FixedCostConcept {
+  id          String    @id @default(uuid())
+  name        String
+  /// `name` en minúsculas y sin espacios dobles: único sin distinguir mayúsculas.
+  nameKey     String    @unique
+  /// Nulo si lo creó el dueño; lista precargada por la migración (sin montos).
+  presetKey   String?   @unique
+  /// Archivar = borrar (historia intacta). Deja de contar desde el mes del archivado.
+  archivedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  createdById String?
+
+  amounts FixedCostAmount[]
+}
+
+model FixedCostAmount {
+  id             String           @id @default(uuid())
+  conceptId      String
+  concept        FixedCostConcept @relation(fields: [conceptId], references: [id], onDelete: Restrict)
+  /// Primer día del mes civil MX desde el que rige (CHECK de día 1 en la migración).
+  effectiveMonth DateTime         @db.Date
+  /// Centavos enteros >= 0 (CHECK en la migración).
+  monthlyCents   Int
+  createdAt      DateTime         @default(now())
+  createdById    String?
+
+  @@unique([conceptId, effectiveMonth])
+  @@index([effectiveMonth])
 }

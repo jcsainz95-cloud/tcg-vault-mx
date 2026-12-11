@@ -48,6 +48,9 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/admin/admin.service.ts launchMetrics#count#1': [O, 'métrica de lanzamiento: envíos entregados'],
   'src/modules/admin/admin.service.ts dashboard#count#1': [O, 'tablero: envíos por atender'],
   'src/modules/admin/admin.service.ts dashboard#count#2': [O, 'tablero: envíos entregados'],
+  // §REPORTES-A: flujo diario de envíos solicitados y enviados (conteos para el operador): SOLO envíos de venta/retiro.
+  'src/modules/admin/reports-a/reports-a.service.ts operationsFlow#findMany#1': [O, '§REPORTES-A `operations/flow`: envíos solicitados por día MX; una guía de entrada del buylist NO es un envío que el equipo deba preparar'],
+  'src/modules/admin/reports-a/reports-a.service.ts operationsFlow#findMany#2': [O, '§REPORTES-A `operations/flow`: envíos enviados por día MX (`shippedAt`); mismo predicado de venta/retiro'],
   // ---------------------------------------------------------------- buylist (B-3, rev BSD-1)
   'src/jobs/buylist-sweep.service.ts closeWithGuideTask#sql#1': [K, 'FOR UPDATE por sellRequestId (I-BSD-4: la fila de entrada de la solicitud que el barrido cierra)'],
   'src/jobs/buylist-sweep.service.ts reconcileInboundCancellations#findMany#1': [I, 'regla 10 del barrido (§BSD.7.5): cancelaciones sin confirmar de guías de ENTRADA'],

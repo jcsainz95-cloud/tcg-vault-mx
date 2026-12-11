@@ -243,8 +243,9 @@ describe('§REPORTES-CEO F2b — P&L por línea con dinero real (Postgres)', () 
     expect(rep.memo.shipping).toEqual({ insuranceCents: flat.shippingInsuranceCents, adjustmentsCents: flat.shippingAdjustmentsCents });
     expect(rep.memo.buylist).toEqual({ retainedFeeCents: flat.buylistShippingFeeRetainedCents, guideCostCents: flat.buylistGuideCostCents });
     expect(rep.marketplace).toEqual({ available: false, gmvCents: null, commissionCents: null });
-    expect(rep.total.fixedCostsCents).toBeNull();
-    expect(rep.total.resultCents).toBeNull();
+    // §REPORTES-A (RA-9): antes `null`; ahora `fixedCostsCents` ≥ 0 y `resultCents = contribución − fijos` (sin captura ⇒ 0 y resultado = contribución).
+    expect(rep.total.fixedCostsCents).toBeGreaterThanOrEqual(0);
+    expect(rep.total.resultCents).toBe(rep.total.contributionCents - rep.total.fixedCostsCents);
   }, 120000);
 
   it('comparación: previous/comparison del mismo tramo y `period.toDate` (30-nov-style: último día = cerrado)', async () => {
@@ -263,7 +264,7 @@ describe('§REPORTES-CEO F2b — P&L por línea con dinero real (Postgres)', () 
       deltaBps: feb.total.contributionCents === 0 ? null : expect.any(Number),
     });
     expect(Object.keys(closed.comparison)).toEqual(['basis', 'dataSince', 'total', 'byLine']);
-    expect(Object.keys(closed.comparison.total)).toEqual(['grossSalesCents', 'discountsCents', 'refundsCents', 'netSalesCents', 'cogsCents', 'grossProfitCents', 'paymentFeeCents', 'shippingResultCents', 'contributionCents']);
+    expect(Object.keys(closed.comparison.total)).toEqual(['grossSalesCents', 'discountsCents', 'refundsCents', 'netSalesCents', 'cogsCents', 'grossProfitCents', 'paymentFeeCents', 'shippingResultCents', 'contributionCents', 'fixedCostsCents', 'resultCents']);
     // También en el P&L plano y en Ventas (aditivo, m-7)
     expect(((await admin.pnlReport('2021-03-01', '2021-03-31', 'month')) as any).period.toDate).toBe(false);
     expect(((await admin.pnlReport('2021-03-01', '2021-03-23', 'month')) as any).period.toDate).toBe(true);
@@ -390,7 +391,7 @@ describe('§REPORTES-CEO F2b — P&L por línea con dinero real (Postgres)', () 
         expect(r.headers['cache-control']).toBe('no-store');
       }
       const rep: any = (await h.api('GET', ROUTES[0], { token: adminToken })).body;
-      expect(Object.keys(rep)).toEqual(['period', 'previousPeriod', 'firstDataDay', 'own', 'marketplace', 'total', 'memo', 'previous', 'comparison', 'costMissingCount', 'stripeFeeEstimatedOrders', 'allocationMismatchOrders']);
+      expect(Object.keys(rep)).toEqual(['period', 'previousPeriod', 'firstDataDay', 'own', 'marketplace', 'total', 'memo', 'previous', 'comparison', 'fixedCosts', 'costMissingCount', 'stripeFeeEstimatedOrders', 'allocationMismatchOrders']);
       expect(Object.keys(rep.own)).toEqual(['sealed', 'raw', 'graded', 'accessory', 'unassigned', 'total']);
       const bad = async (u: string) => (await h.api('GET', u, { token: adminToken })).status;
       expect(await bad('/admin/reports/finance/pnl/series?groupBy=hour&from=2021-03-01&to=2021-03-02')).toBe(400);

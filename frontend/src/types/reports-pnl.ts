@@ -35,10 +35,14 @@ export interface PnlColumnDTO {
   /** SOLO en `total`, `own.total` y `previous.total` (no en líneas ni cubos); `null` hasta F3 («antes de gastos fijos») */
   fixedCostsCents?: number | null;
   resultCents?: number | null;
+  /** §REPORTES-A: participación en la venta neta / contribución del total (`round_half_away`, `null` si el total ≤ 0); solo en las líneas. */
+  netSalesShareBps?: number | null;
+  contributionShareBps?: number | null;
 }
 
 export type PnlLinesDTO = Record<PnlLineKey, PnlColumnDTO>;
-export type FigureDeltas = Record<PnlFigure, MoneyDeltaDTO>;
+/** §REPORTES-A (`Renglón` suma `fixedCostsCents` y `resultCents`): presentes cuando hay gastos fijos capturados. */
+export type FigureDeltas = Record<PnlFigure, MoneyDeltaDTO> & { fixedCostsCents?: MoneyDeltaDTO; resultCents?: MoneyDeltaDTO };
 export type LineDeltas = Record<PnlLineKey, FigureDeltas>;
 
 export interface PnlReportDTO {
@@ -58,6 +62,8 @@ export interface PnlReportDTO {
   };
   previous: { own: PnlLinesDTO & { total: PnlColumnDTO }; total: PnlColumnDTO } | null;
   comparison: { basis: ComparisonBasis; dataSince: string | null; total: FigureDeltas; byLine: LineDeltas } | null;
+  /** §REPORTES-A: conceptos activos con monto / sin monto / total. Ausente ⇒ servidor anterior. */
+  fixedCosts?: { configured: number; missingCount: number; concepts: number };
   costMissingCount: number;
   stripeFeeEstimatedOrders: number;
   allocationMismatchOrders: number;
@@ -74,6 +80,8 @@ export interface CalendarBucketDTO {
   days: number;
   own: PnlLinesDTO & { total: PnlColumnDTO };
   total: PnlColumnDTO;
+  /** §REPORTES-A §6.4: el cubo también lleva `fixedCosts`; de él sale el rótulo de «Resultado». Ausente ⇒ servidor anterior. */
+  fixedCosts?: { configured: number; missingCount: number; concepts: number };
   comparison: {
     basis: ComparisonBasis;
     dataSince: string | null;

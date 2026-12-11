@@ -9,7 +9,9 @@ import { cn } from '@/lib/cn';
 import { fmtCompact, fmtPct } from '@/lib/reports/comparison';
 import { QueryState } from '@/components/ui/QueryState';
 import { CALENDAR_UNITS, PNL_LINES, type CalendarBucketDTO, type CalendarUnit, type PnlCalendarDTO, type PnlColumnDTO, type PnlLineKey } from '@/types/reports-pnl';
-import { fmtDay, fmtMonth, money } from '../m9/salesFormat';
+import { Columns } from '@/components/reports/charts/Columns';
+import { TableFold } from '@/components/reports/QuestionSection';
+import { fmtDay, fmtMonth, money, shortMoney } from '../m9/salesFormat';
 import { CellDelta } from './CellDelta';
 import { ROWS, deltaOf, type RowDef } from './pnlLinesFormat';
 
@@ -45,22 +47,29 @@ export function Consolidated() {
   const q = useQuery({ queryKey: ['finance-pnl-calendar', unit], queryFn: () => getPnlCalendar({ unit, count: COUNT[unit] }) });
   const d: PnlCalendarDTO | undefined = q.data;
   const scroller = useRef<HTMLDivElement>(null);
+  const [opened, setOpened] = useState(0); // la tabla vive plegada: al abrirla se vuelve a llevar al periodo en curso
   // En pantallas angostas, ver primero lo más reciente: el periodo en curso es la última columna.
   useEffect(() => {
     const el = scroller.current;
     if (el && d) el.scrollLeft = el.scrollWidth;
-  }, [d]);
+  }, [d, opened]);
 
+  // «¿Crece el negocio?»: la frase usa la variación (del servidor) del último periodo COMPLETO contra el suyo anterior.
+  const lastFull = d?.buckets.filter((b) => !b.toDate).at(-1);
+  const growth = lastFull?.comparison.basis !== 'none' ? lastFull?.comparison.total.netSalesCents.deltaBps : null;
+  const answer = growth == null ? null : t(growth >= 0 ? 'growing' : 'shrinking', { pct: fmtPct(Math.abs(growth), locale, false) as string, unit: t(`unitOne.${d!.unit}`) });
   const rowDef = (id: string) => ROWS.find((r) => r.id === id) as RowDef;
   const val = (r: RowDef, c: PnlColumnDTO, locale2: AppLocale) =>
     r.kind === 'pct' ? (c.marginBps === null ? '—' : (fmtPct(c.marginBps, locale2, false) as string)) : money(r.get(c) ?? 0, locale2);
 
   return (
     <section aria-labelledby="pnl-cons-h" className="flex flex-col gap-4" data-testid="pnl-consolidated">
-      <div className="flex flex-col gap-1">
-        <h2 id="pnl-cons-h" className="text-h2 font-semibold">
-          {t('title')}
+      <div className="flex flex-col gap-2 border-t-2 border-text pt-3">
+        <span className="eyebrow">{t('title')}</span>
+        <h2 id="pnl-cons-h" className="font-serif text-[22px] leading-tight">
+          {t('question')}
         </h2>
+        {answer && <p className="border-l-2 border-text pl-3 text-[15px]" data-testid="answer-cons">{answer}</p>}
         <p className="max-w-2xl text-sm text-muted">{t('intro')}</p>
       </div>
       <div role="group" aria-label={t('unitLabel')} className="flex flex-wrap" data-testid="cons-units">
@@ -81,7 +90,12 @@ export function Consolidated() {
       </div>
       <QueryState isLoading={q.isLoading} isError={q.isError} error={q.error} onRetry={() => q.refetch()}>
         {d && (
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-3">
+            <Columns
+              ariaLabel={t('chartAria', { unit: t(`unit.${d.unit}`), last: d.buckets.length ? money(d.buckets[d.buckets.length - 1].total.netSalesCents, locale) : '—' })}
+              groups={d.buckets.map((b) => ({ id: b.from, label: b.toDate ? `${bucketLabel(b, d.fiscalYearStartMonth, locale, t)} · ${tc(`toDate.${b.kind}`)}` : bucketLabel(b, d.fiscalYearStartMonth, locale, t), values: [b.total.netSalesCents], texts: [shortMoney(b.total.netSalesCents, locale)], hatched: b.toDate }))}
+            />
+            <TableFold id="cons" label={t('seeTable')} onOpen={() => setOpened((n) => n + 1)}>
             <div ref={scroller} className="relative overflow-x-auto border border-border bg-surface" tabIndex={0} role="region" aria-label={t('tableLabel')} data-testid="cons-scroller">
               <table className="min-w-full border-collapse text-sm" data-testid="cons-table" data-unit={d.unit}>
                 <caption className="sr-only">{t('tableLabel')}</caption>
@@ -172,6 +186,7 @@ export function Consolidated() {
             </div>
             <p className="text-xs text-muted">{t('rule')}</p>
             <p className="text-xs text-muted md:hidden">{t('scrollHint')}</p>
+            </TableFold>
           </div>
         )}
       </QueryState>
