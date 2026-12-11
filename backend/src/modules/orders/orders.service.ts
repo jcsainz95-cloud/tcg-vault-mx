@@ -197,6 +197,9 @@ type OrderLineData = {
   language: CardLanguage;
   stampType: StampType | null;
   stampLabel: string | null;
+  // §BALL (CB-5, BALL-12): el patrón congelado en la línea (como la liga); nulos = sin patrón.
+  patternCode?: string | null;
+  patternLabel?: string | null;
 };
 
 /**
@@ -701,6 +704,8 @@ export class OrdersService {
       language?: CardLanguage;
       stampType?: StampType | null;
       stampLabel?: string | null;
+      patternCode?: string | null;
+      patternLabel?: string | null;
     },
   ): OrderLineData {
     return {
@@ -715,6 +720,8 @@ export class OrdersService {
       language: oi.language ?? 'en',
       stampType: oi.stampType ?? null,
       stampLabel: oi.stampLabel ?? null,
+      patternCode: oi.patternCode ?? null,
+      patternLabel: oi.patternLabel ?? null,
     };
   }
 

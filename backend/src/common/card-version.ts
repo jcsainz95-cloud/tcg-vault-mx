@@ -306,24 +306,34 @@ export function validateSpanishMarketPct(v: unknown): string | null {
  * (M-95 no lo pide): se toma de la identidad de la pieza (`InventoryItem.cardProductId`), que no es precio.
  */
 export function orderLineVersionOf(
-  oi: { language?: CardLanguage | null; stampType?: StampType | null; stampLabel?: string | null; finish?: Finish | null },
+  oi: { language?: CardLanguage | null; stampType?: StampType | null; stampLabel?: string | null; finish?: Finish | null; patternCode?: string | null; patternLabel?: string | null },
   stampProductId: number | null | undefined,
   fallbackFinish: Finish = 'normal',
 ): { version: VersionDTO; finishLabel: FinishLabel } {
   const language: CardLanguage = oi.language ?? 'en';
   const stamp =
     oi.stampType != null && stampProductId != null ? { type: oi.stampType, label: oi.stampLabel ?? null, productId: stampProductId } : null;
+  // §BALL (CB-5, BALL-12): el patrón sale de lo CONGELADO en la línea (`patternCode/patternLabel`), nunca de la pieza viva: reclasificarla después no cambia el pedido.
+  // Su `key` también sale SOLO de lo congelado (`en.poke_ball`): el `productId` vivo de la pieza puede cambiar al reclasificarla y el pedido no debe moverse.
+  const pattern: PatternDTO | null = oi.patternCode != null ? { code: oi.patternCode, label: oi.patternLabel ?? oi.patternCode } : null;
   return {
-    version: { key: versionKeyOf(language, stamp?.productId ?? null), language, stamp, pattern: null },
+    version: { key: pattern && !stamp ? `${language}.${pattern.code}` : versionKeyOf(language, stamp?.productId ?? null), language, stamp, pattern },
     finishLabel: finishLabelOf(oi.finish ?? fallbackFinish, oi.stampType != null ? (oi.stampLabel ?? null) : null),
   };
 }
 
-/** Lo que el checkout CONGELA de la versión en `OrderItem` (§IDS.1, D-IDS-J). */
-export function frozenVersionColumnsOf(v: PieceVersion): { language: CardLanguage; stampType: StampType | null; stampLabel: string | null } {
-  // §BALL: un patrón NO es liga: no congela `stampType` (la versión se reconstruye por el `cardProductId` de la línea).
+/** Lo que el checkout CONGELA de la versión en `OrderItem` (§IDS.1, D-IDS-J; §BALL CB-5: + el patrón). */
+export function frozenVersionColumnsOf(v: PieceVersion): {
+  language: CardLanguage;
+  stampType: StampType | null;
+  stampLabel: string | null;
+  patternCode: string | null;
+  patternLabel: string | null;
+} {
+  // §BALL: un patrón NO es liga: no congela `stampType`; congela su propio código y rótulo (BALL-12).
   const st = v.stamp && !isPatternRef(v.stamp) ? v.stamp : null;
-  return { language: v.language, stampType: st?.type ?? null, stampLabel: st?.label ?? null };
+  const pat = v.stamp?.pattern ?? null;
+  return { language: v.language, stampType: st?.type ?? null, stampLabel: st?.label ?? null, patternCode: pat?.code ?? null, patternLabel: pat?.label ?? null };
 }
 
 /**
@@ -345,9 +355,17 @@ const INTERNAL_STAMP_TEXT: Record<StampType, string> = {
  * v1.116⟨ids⟩ (API_CONTRACT §IDS.5 «Pedidos por preparar»): `versionInternalLine`, texto de backend de una sola lengua para la
  * hoja, de lo CONGELADO en `OrderItem`: «ES · LIGA · Prize Pack — sello Play! Pokémon, Cosmos Holo». `null` en inglés sin liga.
  */
-export function versionInternalLineOf(v: { language: CardLanguage; stampType: StampType | null; stampLabel: string | null }): string | null {
-  if (v.language === 'en' && v.stampType == null) return null;
+export function versionInternalLineOf(v: {
+  language: CardLanguage;
+  stampType: StampType | null;
+  stampLabel: string | null;
+  /** §BALL (CB-5): el patrón congelado (el operador surte la pieza con ese patrón en el reverso). */
+  patternCode?: string | null;
+  patternLabel?: string | null;
+}): string | null {
+  if (v.language === 'en' && v.stampType == null && v.patternCode == null) return null;
   const parts = [v.language.toUpperCase()];
   if (v.stampType) parts.push(INTERNAL_STAMP_TEXT[v.stampType] + (v.stampLabel ? `, ${v.stampLabel}` : ''));
+  if (v.patternCode != null) parts.push(`PATRÓN · ${v.patternLabel ?? v.patternCode}`);
   return parts.join(' · ');
 }

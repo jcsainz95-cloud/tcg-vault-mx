@@ -32,8 +32,16 @@ describe('E2E — §PRICE-PATTERN', () => {
   const today = () => new Date(new Date().toISOString().slice(0, 10));
   const key = (cardId: string, finish: string) => ({ cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish: finish as 'holofoil' });
 
-  /** Las cartas de los casos que miden la REGLA ORIGINAL de «el patrón único es la base del combo»: solo rige con piezas vivas sin versión (§BALL 3.3). */
-  const LIVE_CARDS = new Set(['A', 'W', 'B', 'O']);
+  /** Las cartas de los casos que miden la REGLA ORIGINAL de «el patrón único es la base del combo»: solo rige con piezas vivas sin versión (§BALL 3.3). CA-1/CA-2 (CB-7) NO van aquí: siembran su pieza viva a la vista. */
+  const LIVE_CARDS = new Set(['A', 'W']);
+  /** §BALL 3.3 / BALL-5: una pieza viva sin versión (`cardProductId NULL`) por acabado — lo que mantiene encendida la red de lectura de ESE combo. */
+  async function livePieces(cardId: string, tag: string, finishes: readonly ('normal' | 'reverse_holo' | 'holofoil')[]) {
+    for (const f of finishes) {
+      await h.prisma.inventoryItem.create({
+        data: { folio: `PPL-${run}-${tag}-${f}`, cardId, productType: 'raw', rawCondition: 'NM', acquisitionType: 'compra', acquisitionCostCents: 1, finish: f, status: 'in_stock', ownerType: 'platform' } as any,
+      });
+    }
+  }
   async function card(n: string, finishes: ('normal' | 'holofoil' | 'reverse_holo')[], name = `Noctowl ${run} ${n}`) {
     const baseId = (pid += 1_000_000);
     const c = await h.prisma.card.create({
@@ -197,8 +205,9 @@ describe('E2E — §PRICE-PATTERN', () => {
     expect((await refOf(W.id, 'holofoil'))?.referenceMxnCents).toBe(4400);
   });
 
-  it('CA-1 Klink 061: base solo Normal/Reverse y el patrón es el ÚNICO holofoil ⇒ el Holofoil CONSERVA su precio (JAMÁS PRICE_PENDING) y entra a availableFinishes; 0 expuestos', async () => {
+  it('CA-1 Klink 061 (BALL-5): base solo Normal/Reverse y el patrón es el ÚNICO holofoil ⇒ CON una pieza viva sin versión el Holofoil CONSERVA su precio (JAMÁS PRICE_PENDING) y entra a availableFinishes; 0 expuestos', async () => {
     const B = await card('B', ['normal', 'reverse_holo']);
+    await livePieces(B.id, 'B', ['normal', 'reverse_holo', 'holofoil']); // §3.3: la red de lectura solo existe con piezas vivas
     await product(B, B.baseId, B.name, { normal: 100, reverse_holo: 150 });
     const pat = await product(B, B.baseId + 1, `${B.name} (Master Ball Pattern)`, { holofoil: 7700 });
     const before = (await refOf(B.id, 'holofoil'))?.referenceMxnCents;
@@ -211,8 +220,22 @@ describe('E2E — §PRICE-PATTERN', () => {
     expect(r.trialRejected).toBe(0);
   });
 
-  it("CA-2 Erika's Oddish 001 Ascended Heroes: reversos únicos «(Poke Ball)» y «(Energy Symbol Pattern)» ⇒ el Reverse Holofoil queda con el de MENOR precio (centavos), 0 expuestos", async () => {
+  it('CA-1 gemela (BALL-4/5, CB-7): la MISMA carta con 0 piezas vivas ⇒ sin Holofoil: el patrón NO se lee como Holofoil de la base, `holofoil` no entra a availableFinishes y no hay PRICE_PENDING inventado para la base', async () => {
+    const B0 = await card('B0', ['normal', 'reverse_holo']); // 0 piezas vivas
+    await product(B0, B0.baseId, B0.name, { normal: 100, reverse_holo: 150 });
+    const pat = await product(B0, B0.baseId + 1, `${B0.name} (Master Ball Pattern)`, { holofoil: 7700 }, undefined, 'variant'); // como lo deja el import (BALL §2a)
+    expect(await h.prisma.inventoryItem.count({ where: { cardId: B0.id } })).toBe(0);
+    const r = await job.run();
+    expect((await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: pat.id } })).kind).toBe('variant');
+    expect((await refOf(B0.id, 'holofoil'))?.referenceMxnCents).toBeUndefined();
+    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: B0.id } })).availableFinishes).not.toContain('holofoil');
+    expect((await refOf(B0.id, 'reverse_holo'))?.referenceMxnCents).toBe(150); // la base no se movió
+    expect(r.trialRejected).toBe(0);
+  });
+
+  it("CA-2 Erika's Oddish 001 Ascended Heroes (BALL-5): reversos únicos «(Poke Ball)» y «(Energy Symbol Pattern)» ⇒ CON una pieza viva el Reverse Holofoil queda con el de MENOR precio (centavos), 0 expuestos", async () => {
     const O = await card('O', ['normal', 'reverse_holo'], `Erikas Oddish ${run}`);
+    await livePieces(O.id, 'O', ['normal', 'reverse_holo', 'holofoil']);
     await product(O, O.baseId, O.name, { normal: 300 });
     await product(O, O.baseId + 1, `${O.name} (Poke Ball)`, { reverse_holo: 40 }, undefined, 'set_base');
     await product(O, O.baseId + 2, `${O.name} (Energy Symbol Pattern)`, { reverse_holo: 25 }, undefined, 'set_base');
@@ -221,6 +244,20 @@ describe('E2E — §PRICE-PATTERN', () => {
     expect((await h.prisma.cardProduct.findMany({ where: { cardId: O.id, kind: 'variant' } })).length).toBe(2);
     expect((await refOf(O.id, 'reverse_holo'))?.referenceMxnCents).toBe(25);
     expect(await h.prisma.auditLog.count({ where: { action: 'pricing.pattern_correction', entityId: O.id } })).toBe(0);
+  });
+
+  it("CA-2 gemela (BALL-5/23, CB-7): la misma carta de Ascended Heroes con 0 piezas vivas ⇒ sin Reverse Holofoil inventado (el patrón ES la versión, no la base) y sin correcciones", async () => {
+    const O0 = await card('O0', ['normal', 'reverse_holo'], `Erikas Oddish ${run} cero`);
+    await product(O0, O0.baseId, O0.name, { normal: 300 });
+    await product(O0, O0.baseId + 1, `${O0.name} (Poke Ball)`, { reverse_holo: 40 }, undefined, 'variant'); // como lo deja el import (BALL §2a)
+    await product(O0, O0.baseId + 2, `${O0.name} (Energy Symbol Pattern)`, { reverse_holo: 25 }, undefined, 'variant');
+    expect(await h.prisma.inventoryItem.count({ where: { cardId: O0.id } })).toBe(0);
+    const r = await job.run();
+    expect(r.trialRejected).toBe(0);
+    expect((await h.prisma.cardProduct.findMany({ where: { cardId: O0.id, kind: 'variant' } })).length).toBe(2);
+    expect((await refOf(O0.id, 'reverse_holo'))?.referenceMxnCents).toBeUndefined();
+    expect((await refOf(O0.id, 'normal'))?.referenceMxnCents).toBe(300);
+    expect(await h.prisma.auditLog.count({ where: { action: 'pricing.pattern_correction', entityId: O0.id } })).toBe(0);
   });
 
   it('precio a mano / override manual (tier manual) NO cambia con la reclasificación', async () => {

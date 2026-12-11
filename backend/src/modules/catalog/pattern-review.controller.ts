@@ -23,12 +23,12 @@ export class PatternReviewController {
 
   @Get('pattern-review')
   @Throttle({ default: { ttl: 60_000, limit: 60 } })
-  async list(@Query('setId') setId?: string, @Query('pattern') pattern?: string, @Query('cursor') cursor?: string, @Query('limit') limit?: string) {
+  async list(@Query('setCode') setCode?: string, @Query('pattern') pattern?: string, @Query('cursor') cursor?: string, @Query('limit') limit?: string) {
     const n = limit === undefined ? undefined : /^\d{1,6}$/.test(limit) ? Number(limit) : NaN;
     if (n !== undefined && !(Number.isInteger(n) && n >= 1 && n <= PATTERN_REVIEW_MAX_LIMIT)) throw BusinessException.validation('VALIDATION_ERROR', `limit must be an integer between 1 and ${PATTERN_REVIEW_MAX_LIMIT}`);
     if (pattern !== undefined && !/^[a-z][a-z0-9_]{0,39}$/.test(pattern)) throw BusinessException.validation('VALIDATION_ERROR', 'invalid pattern');
-    if (setId !== undefined && !/^[0-9a-f-]{36}$/i.test(setId)) throw BusinessException.validation('VALIDATION_ERROR', 'invalid setId');
-    return this.review.list({ setId, pattern, cursor, limit: n });
+    if (setCode !== undefined && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(setCode)) throw BusinessException.validation('VALIDATION_ERROR', 'invalid setCode');
+    return this.review.list({ setCode, pattern, cursor, limit: n });
   }
 
   @Post('items/:id/pattern')

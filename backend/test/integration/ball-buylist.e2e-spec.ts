@@ -107,7 +107,28 @@ describe('E2E — §BALL cotizador y buylist con patrón', () => {
       // `pattern` viaja en versions[] (con `stamp:null`)
       const row = (poke.body.versions as any[]).find((v) => v.pattern?.code === 'poke_ball' && v.language === 'en');
       expect([row?.stamp, row?.offerCents]).toEqual([null, curveOf(mkt)]);
+      // CB-4: `versions[].pattern` lleva `productId`; `patternOptions[]` lista el patrón en la línea elegida y en la base
+      expect(row.pattern).toEqual({ productId: c.pokeId, code: 'poke_ball', label: 'Poke Ball Pattern' });
+      expect(Object.keys(row.pattern).sort()).toEqual(['code', 'label', 'productId']); // BALL-21: forma exacta
+      expect(poke.body.patternOptions).toEqual([{ productId: c.pokeId, code: 'poke_ball', label: 'Poke Ball Pattern' }]);
+      expect(base.body.patternOptions).toEqual([{ productId: c.pokeId, code: 'poke_ball', label: 'Poke Ball Pattern' }]);
     }
+  });
+
+  it('CB-4/BALL-21: `patternOptions` va ordenado por `code` (y `productId`), es `[]` sin patrones o con otro acabado, y cada versión de patrón trae su `productId`', async () => {
+    const c = await eevee(40, 3000);
+    const master = await h.prisma.cardProduct.create({ data: { cardId: c.cardId, tcgplayerProductId: (pid += 1), kind: 'variant', name: 'Eevee BB (Master Ball Pattern)', finishes: ['holofoil'], pattern: 'master_ball', patternLabel: 'Master Ball Pattern' } });
+    const q = await quote({ cardId: c.cardId, finish: 'reverse_holo' });
+    expect(q.body.patternOptions).toEqual([
+      { productId: master.tcgplayerProductId, code: 'master_ball', label: 'Master Ball Pattern' },
+      { productId: c.pokeId, code: 'poke_ball', label: 'Poke Ball Pattern' },
+    ]);
+    const withPid = (q.body.versions as any[]).filter((v) => v.pattern != null);
+    expect(withPid.map((v) => v.pattern.productId).sort()).toEqual([c.pokeId, c.pokeId, master.tcgplayerProductId, master.tcgplayerProductId].sort());
+    expect((q.body.versions as any[]).filter((v) => v.pattern == null).length).toBeGreaterThan(0);
+    // otro acabado ⇒ sin patrones
+    const n = await quote({ cardId: c.cardId, finish: 'normal' });
+    expect(n.body.patternOptions).toEqual([]);
   });
 
   it('BALL-10: sin mercado del patrón ⇒ sin oferta (jamás el de la reverse base); acabado ≠ reverse ⇒ PATTERN_FINISH_MISMATCH; producto de otra carta ⇒ PRODUCT_CARD_MISMATCH/NOT_FOUND', async () => {

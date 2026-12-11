@@ -21,11 +21,13 @@ describe('E2E — §BALL revisión y reclasificación de piezas', () => {
   const cardIds: string[] = [];
   let setId = '';
   let plainSetId = '';
+  let setCode = ''; // `ptcgoCode ?? externalId` (CB-2: el filtro es por código, no por uuid)
+  let plainSetCode = '';
   let seq = 0;
   let pid = 810_000_000 + Math.floor(Math.random() * 80_000_000);
   const today = () => new Date(new Date().toISOString().slice(0, 10));
   const err = (r: { body: unknown }) => (r.body as { error: { code: string; details?: Record<string, any> } }).error;
-  const list = (qs = '', token = admin) => h.api<any>('GET', `/admin/inventory/pattern-review?setId=${setId}${qs}`, { token });
+  const list = (qs = '', token = admin) => h.api<any>('GET', `/admin/inventory/pattern-review?setCode=${setCode}${qs}`, { token });
   const set = (id: string, json: Record<string, unknown>, token = admin) => h.api<any>('POST', `/admin/inventory/items/${id}/pattern`, { token, json });
 
   async function card(n: string, inSet: string, withPatterns: boolean) {
@@ -62,8 +64,10 @@ describe('E2E — §BALL revisión y reclasificación de piezas', () => {
     customer = await h.login(E2E_USERS.customer.email, E2E_USERS.customer.password);
     customerId = (await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email } })).id;
     lp = h.app.get(ListingPriceService);
-    setId = (await h.prisma.cardSet.create({ data: { externalId: `brev-${run}`, name: `Set Rev ${run}`, ptcgoCode: `R${run.slice(0, 3).toUpperCase()}` } })).id;
-    plainSetId = (await h.prisma.cardSet.create({ data: { externalId: `brevp-${run}`, name: `Set Plain ${run}` } })).id;
+    const sRev = await h.prisma.cardSet.create({ data: { externalId: `brev-${run}`, name: `Set Rev ${run}`, ptcgoCode: `R${run.slice(0, 3).toUpperCase()}` } });
+    const sPlain = await h.prisma.cardSet.create({ data: { externalId: `brevp-${run}`, name: `Set Plain ${run}` } });
+    [setId, plainSetId] = [sRev.id, sPlain.id];
+    [setCode, plainSetCode] = [sRev.ptcgoCode as string, sPlain.externalId];
   });
 
   afterAll(async () => {
@@ -105,7 +109,19 @@ describe('E2E — §BALL revisión y reclasificación de piezas', () => {
     expect([...got].sort()).toEqual([ids.rev, ids.holo, ids.listed].sort());
     expect(r.body.totals.total).toBe(3);
     expect(Object.values(r.body.totals.bySet)).toEqual([3]);
+    // CB-2: `setCode` = `ptcgoCode ?? externalId` (la misma clave de `totals.bySet`); un uuid ya no filtra y una forma inválida es 422
+    expect(Object.keys(r.body.totals.bySet)).toEqual([setCode]);
+    const byPlain = await h.api<any>('GET', `/admin/inventory/pattern-review?setCode=${plainSetCode}`, { token: admin });
+    expect([byPlain.status, byPlain.body.items.length]).toEqual([200, 0]); // set con externalId y sin patrones
+    const byUuid = await h.api<any>('GET', `/admin/inventory/pattern-review?setCode=${setId}`, { token: admin });
+    expect([byUuid.status, byUuid.body.items.length]).toEqual([200, 0]);
+    expect((await h.api('GET', '/admin/inventory/pattern-review?setCode=a%20b', { token: admin })).status).toBe(422);
     expect(r.body.customerOwnedExcluded).toBe(1);
+    // BALL-21: la forma exacta de §5 (lista, fila y opción)
+    expect(Object.keys(r.body).sort()).toEqual(['customerOwnedExcluded', 'items', 'nextCursor', 'totals']);
+    expect(Object.keys(r.body.items[0]).sort()).toEqual(['cardId', 'finish', 'folio', 'itemId', 'language', 'name', 'number', 'options', 'reason', 'setCode', 'status', 'unitPriceCents']);
+    expect(Object.keys(r.body.items[0].options[0]).sort()).toEqual(['cardProductId', 'pattern', 'priceCents']);
+    expect((r.body.items as any[]).every((i) => i.setCode === setCode)).toBe(true);
     const row = (r.body.items as any[]).find((i) => i.itemId === ids.holo);
     expect(row.reason).toBe('disguised_holofoil');
     expect((r.body.items as any[]).find((i) => i.itemId === ids.rev).reason).toBe('reverse_in_pattern_set');

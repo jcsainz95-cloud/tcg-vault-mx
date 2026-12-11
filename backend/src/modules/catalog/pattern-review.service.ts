@@ -72,8 +72,8 @@ export class PatternReviewService {
     private readonly pricing: PricingService,
   ) {}
 
-  /** `GET /admin/inventory/pattern-review?setId=&pattern=&cursor=&limit≤100`. Orden: `listed` primero, luego `folio`; cursor = `<rango>|<folio>`. */
-  async list(q: { setId?: string; pattern?: string; cursor?: string; limit?: number }): Promise<PatternReviewList> {
+  /** `GET /admin/inventory/pattern-review?setCode=&pattern=&cursor=&limit≤100`. Orden: `listed` primero, luego `folio`; cursor = `<rango>|<folio>`. */
+  async list(q: { setCode?: string; pattern?: string; cursor?: string; limit?: number }): Promise<PatternReviewList> {
     const limit = Math.min(PATTERN_REVIEW_MAX_LIMIT, Math.max(1, Math.trunc(q.limit ?? 50)));
     let after: { rank: number; folio: string } | null = null;
     if (q.cursor) {
@@ -82,7 +82,7 @@ export class PatternReviewService {
       after = { rank: Number(m[1]), folio: m[2] };
     }
     const filters = Prisma.sql`
-      ${q.setId ? Prisma.sql`AND c."setId" = ${q.setId}` : Prisma.empty}
+      ${q.setCode ? Prisma.sql`AND c."setId" IN (SELECT cs."id" FROM "CardSet" cs WHERE COALESCE(cs."ptcgoCode", cs."externalId") = ${q.setCode})` : Prisma.empty}
       ${q.pattern ? Prisma.sql`AND EXISTS (SELECT 1 FROM "CardProduct" cp2 WHERE cp2."cardId" = i."cardId" AND cp2."kind" = 'variant'::"CardProductKind" AND cp2."pattern" = ${q.pattern})` : Prisma.empty}`;
     const [totals, excluded, rows] = await Promise.all([
       this.prisma.$queryRaw<{ setCode: string; n: number }[]>(Prisma.sql`

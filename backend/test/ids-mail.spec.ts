@@ -35,4 +35,19 @@ describe('IDS-B21 — correo: la versión en el idioma del pedido', () => {
     expect(s.text).toContain('Español · De liga (Prize Pack) · Cosmos Holo');
     expect(s.html).toContain('Español · De liga (Prize Pack) · Cosmos Holo');
   });
+
+  // §BALL (CB-5, BALL-12): el patrón congelado se nombra con su rótulo es/en; sin fila ⇒ el `label` congelado; y las plantillas lo pintan.
+  it('BALL-12: línea con patrón ⇒ rótulo es/en + acabado; código desconocido ⇒ label; sin patrón y en inglés ⇒ el correo de siempre', () => {
+    const poke = { language: 'en' as const, stampType: null, stampLabel: null, finish: 'reverse_holo' as const, patternCode: 'poke_ball', patternLabel: 'Poke Ball Pattern' };
+    expect(orderMailVersionTextOf(poke, 'es')).toBe('Poké Ball · Reverse Holo');
+    expect(orderMailVersionTextOf({ ...poke, language: 'es' }, 'es')).toBe('Español · Poké Ball · Reverse Holo');
+    expect(orderMailVersionTextOf({ ...poke, patternCode: 'energy_symbol', patternLabel: 'Energy Symbol Pattern' }, 'es')).toBe('Símbolo de Energía · Reverse Holo');
+    expect(orderMailVersionTextOf({ ...poke, patternCode: 'energy_symbol', patternLabel: 'Energy Symbol Pattern' }, 'en')).toBe('Energy Symbol · Reverse Holo');
+    expect(orderMailVersionTextOf({ ...poke, patternCode: 'great_ball', patternLabel: 'Great Ball Pattern' }, 'en')).toBe('Great Ball Pattern · Reverse Holo');
+    expect(orderMailVersionTextOf({ ...poke, patternCode: null, patternLabel: null }, 'es')).toBeNull();
+    const g = guestOrderConfirmationTemplate({ orderNumber: 'TCG-3', items: [{ ...line, version: poke }], totalCents: 1000, trackingUrl: 'https://x.test/t?token=a' }, 'es');
+    expect(g.text).toContain('Poké Ball · Reverse Holo');
+    expect(g.html).toContain('Poké Ball · Reverse Holo');
+    expect(g.text).not.toContain('poke_ball');
+  });
 });

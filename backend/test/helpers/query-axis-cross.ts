@@ -129,11 +129,11 @@ export const NO_ENUM_POR_RUTA: readonly string[] = [
   'GET /admin/buylist/items/:itemId/revise-price/preview::revisedPriceCents',
   'GET /admin/buylist/pending-shipment-confirmation::onlyAlerts',
   'GET /admin/inventory/sealed-products::principalOnly',
-  // §BALL (⚠️ PENDIENTE de ratificar por el arquitecto): `pattern` es un CÓDIGO ABIERTO derivado del nombre del producto (`poke_ball`, `other`…; los nuevos entran solos),
-  // no un enum cerrado; se valida por FORMA (`^[a-z][a-z0-9_]{0,39}$|none`, 400 con `details.field`). `setId`/`cursor`/`limit`: id/paginación de la lista de revisión.
+  // §BALL (ratificado por el arquitecto, API_CONTRACT_BALL §9 / CB-1): `pattern` es un CÓDIGO ABIERTO derivado del nombre del producto (`poke_ball`, `other`…; los nuevos entran solos),
+  // no un enum cerrado; se valida por FORMA (`^[a-z][a-z0-9_]{0,39}$|none`, 400 con `details.field`). `setCode` (= `ptcgoCode ?? externalId` del set; CB-2)/`cursor`/`limit`: filtro de set y paginación de la lista de revisión.
   'GET /admin/inventory/items::pattern',
   'GET /admin/inventory/pattern-review::pattern',
-  'GET /admin/inventory/pattern-review::setId',
+  'GET /admin/inventory/pattern-review::setCode',
   'GET /admin/inventory/pattern-review::cursor',
   'GET /admin/inventory/pattern-review::limit',
   'GET /admin/orders::guest',

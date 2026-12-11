@@ -151,6 +151,9 @@ describe('§IDS.5 — versionInternalLine (hoja de preparación, texto de backen
   it('ejemplo del contrato, 1539, español sin liga e inglés sin liga', () => {
     expect(versionInternalLineOf({ language: 'es', stampType: 'prize_pack', stampLabel: 'Cosmos Holo' })).toBe('ES · LIGA · Prize Pack — sello Play! Pokémon, Cosmos Holo');
     expect(versionInternalLineOf({ language: 'es', stampType: 'league', stampLabel: null })).toBe('ES · LIGA · Promo de Liga — sello de la Liga');
+    // §BALL (CB-5): el patrón congelado es parte de la línea interna (inglés con patrón ya no es `null`).
+    expect(versionInternalLineOf({ language: 'en', stampType: null, stampLabel: null, patternCode: 'poke_ball', patternLabel: 'Poke Ball Pattern' })).toBe('EN · PATRÓN · Poke Ball Pattern');
+    expect(versionInternalLineOf({ language: 'en', stampType: null, stampLabel: null, patternCode: null, patternLabel: null })).toBeNull();
     expect(versionInternalLineOf({ language: 'es', stampType: null, stampLabel: null })).toBe('ES');
     expect(versionInternalLineOf({ language: 'en', stampType: null, stampLabel: null })).toBeNull();
   });

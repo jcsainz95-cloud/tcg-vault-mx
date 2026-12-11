@@ -65,6 +65,7 @@ const lineSelect = {
   finish: true,
   language: true,
   stampType: true,
+  patternCode: true,
   cardSnapshot: true,
   replacedInventoryItemId: true,
   fulfillmentFailedAt: true,
@@ -123,6 +124,12 @@ async function identityOf(db: Db, line: LineRow): Promise<LineIdentity | null> {
     if (orig.cardProductId == null) return null;
     const cp = await db.cardProduct.findFirst({ where: { tcgplayerProductId: orig.cardProductId }, select: { cardId: true, stampType: true } });
     if (!cp || cp.cardId !== id.cardId || cp.stampType !== line.stampType) return null;
+    id.cardProductId = orig.cardProductId;
+  } else if (line.patternCode != null) {
+    // §BALL (CB-5): una línea con patrón congelado solo se repone con una copia del MISMO patrón: se acepta si el producto de la pieza es de ESA carta y de ESE patrón.
+    if (orig.cardProductId == null) return null;
+    const cp = await db.cardProduct.findFirst({ where: { tcgplayerProductId: orig.cardProductId }, select: { cardId: true, pattern: true } });
+    if (!cp || cp.cardId !== id.cardId || cp.pattern !== line.patternCode) return null;
     id.cardProductId = orig.cardProductId;
   }
   return id;

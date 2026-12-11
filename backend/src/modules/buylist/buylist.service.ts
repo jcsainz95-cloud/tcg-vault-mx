@@ -758,6 +758,8 @@ export interface BuylistQuotePayload {
   spanishEligible: boolean;
   /** Fichas de liga de la carta+acabado (catálogo `CardProduct stamped`; vacío si no hay o el dial de liga está apagado). */
   stampOptions: { productId: number; type: string; label: string | null }[];
+  /** §BALL (CB-4): patrones de reverse de la carta, orden `code`, `productId`; `[]` sin patrones. La línea viaja por `productId`, como la liga. */
+  patternOptions: { productId: number; code: string; label: string }[];
 }
 
 /**
@@ -873,8 +875,8 @@ export interface BuyVersionOffer {
   key: string;
   language: CardLanguage;
   stamp: { type: string; label: string | null; productId: number } | null;
-  /** §BALL: patrón de reverse de la versión (`null` en toda otra); con patrón, `stamp` es `null`. */
-  pattern?: { code: string; label: string } | null;
+  /** §BALL (CB-4): patrón de reverse de la versión (`null` en toda otra); con patrón, `stamp` es `null`. `productId` = `cardProductId` de TCGplayer del patrón. */
+  pattern?: { productId: number; code: string; label: string } | null;
   offerCents: number | null;
   reason: 'no_reference' | 'precio_pendiente' | null;
   /** §BUYLIST-ES F3: mercado EN (referencia, sin castigo) de ESA versión; base del congelado `versionMarkets` y del tope «≤ referencia». `null` = sin referencia. ⛔ No viaja en el DTO público. */
@@ -892,6 +894,8 @@ interface BuyLineDecision {
   spanishEligible: boolean;
   /** §BUYLIST-ES F4: fichas de liga de la carta+acabado (catálogo); vacío si no hay, si el dial de liga está apagado o la línea no las enumera. */
   stampOptions: { productId: number; type: StampType; label: string | null }[];
+  /** §BALL (CB-4): patrones de reverse de la carta (vacío si no hay o la línea no es raw `reverse_holo`). */
+  patternOptions: { productId: number; code: string; label: string }[];
   /** Desglose de la versión decidida; `null` ⇔ sin monto. */
   breakdown: BuyBreakdown | null;
   /** §BUYLIST-ES F4: la liga de la línea (`null` = normal o producto separado no-liga). */
@@ -1615,14 +1619,14 @@ export class BuylistService implements OnModuleInit {
     };
     const structural = productType === 'raw' && (productId == null || chosenStamp != null || chosenPattern != null);
     // §BUYLIST-ES F4: las demás versiones de la carta+acabado (ligas, y la normal si esta línea es de liga) para `versions[]`/`versionOffers`/`versionMarkets`.
-    let catalog =
+    let catalog: Parameters<BuylistService['withLanguage']>[0]['catalog'] =
       structural && leagueEnabled && input.includeVersions !== false
         ? await this.collectLeagueVersions({ card, productType, gradeKey, f, curve, spanishCfg, chosenStamp, baseOverride: input.override ?? null })
         : null;
     // §BALL: los patrones de reverse de la carta (cada uno con SU mercado y el mismo cálculo) — no dependen del dial de la liga.
     if (productType === 'raw' && f === PATTERN_FINISH && input.includeVersions !== false) {
-      const rows = await this.collectPatternVersions({ card, gradeKey, curve, spanishCfg, chosenProductId: productId ?? null, baseOverride: input.override ?? null });
-      if (rows.length > 0) catalog = { options: catalog?.options ?? [], rows: [...(catalog?.rows ?? []), ...rows] };
+      const { rows, options: patternOptions } = await this.collectPatternVersions({ card, gradeKey, curve, spanishCfg, chosenProductId: productId ?? null, baseOverride: input.override ?? null });
+      if (rows.length > 0) catalog = { options: catalog?.options ?? [], rows: [...(catalog?.rows ?? []), ...rows], patternOptions };
     }
     return this.withLanguage({ card, curve, language, spanishCfg, structural, en, chosenStamp, chosenPattern, chosenProductId: productId ?? null, catalog });
   }
@@ -1685,9 +1689,11 @@ export class BuylistService implements OnModuleInit {
     spanishCfg: SpanishConfig;
     chosenProductId: number | null;
     baseOverride: VariantPriceOverride | null;
-  }): Promise<BuyVersionOffer[]> {
-    const refs = (await this.pricing.findPatternStampRefs([a.card.id])).get(a.card.id) ?? [];
-    if (refs.length === 0) return [];
+  }): Promise<{ rows: BuyVersionOffer[]; options: { productId: number; code: string; label: string }[] }> {
+    const refs = [...((await this.pricing.findPatternStampRefs([a.card.id])).get(a.card.id) ?? [])].sort(
+      (x, y) => (x.pattern!.code < y.pattern!.code ? -1 : x.pattern!.code > y.pattern!.code ? 1 : x.productId - y.productId),
+    );
+    if (refs.length === 0) return { rows: [], options: [] };
     const prices = await this.pricing.getReferencesByCardProductBatch(
       refs.map((p) => ({ cardProductId: p.internalId, productType: 'raw' as ProductType, gradeKey: a.gradeKey, finish: p.pattern!.refFinish })),
     );
@@ -1706,7 +1712,7 @@ export class BuylistService implements OnModuleInit {
       const r = prices.get(cardProductRefKey({ cardProductId: p.internalId, productType: 'raw', gradeKey: a.gradeKey, finish: p.pattern!.refFinish }));
       push({ productId: p.productId, code: p.pattern!.code, label: p.pattern!.label }, r && r.status === 'priced' && r.referenceMxnCents != null ? r.referenceMxnCents : null, null);
     }
-    return rows;
+    return { rows, options: refs.map((p) => ({ productId: p.productId, code: p.pattern!.code, label: p.pattern!.label })) };
   }
 
   private static validPenalty(p: number | null | undefined): p is number {
@@ -1721,7 +1727,7 @@ export class BuylistService implements OnModuleInit {
     pattern: { productId: number; code: string; label: string } | null = null,
   ): BuyVersionOffer[] {
     const pid = stamp?.productId ?? pattern?.productId ?? null;
-    const pat = pattern ? { code: pattern.code, label: pattern.label } : null;
+    const pat = pattern ? { productId: pattern.productId, code: pattern.code, label: pattern.label } : null;
     const reasonOf = (offer: number | null): BuyVersionOffer['reason'] => (offer != null ? null : ref == null || ref <= 0 ? 'no_reference' : 'precio_pendiente');
     const out: BuyVersionOffer[] = [
       { key: versionKeyOf('en', pid), language: 'en', stamp, pattern: pat, offerCents: pair.enOffer, reason: reasonOf(pair.enOffer), marketCents: ref != null && ref > 0 ? ref : null },
@@ -1766,14 +1772,14 @@ export class BuylistService implements OnModuleInit {
     language: CardLanguage;
     spanishCfg: SpanishConfig;
     structural: boolean;
-    en: Omit<BuyLineDecision, 'language' | 'offers' | 'versions' | 'spanishEligible' | 'breakdown' | 'stampOptions'>;
+    en: Omit<BuyLineDecision, 'language' | 'offers' | 'versions' | 'spanishEligible' | 'breakdown' | 'stampOptions' | 'patternOptions'>;
     /** §BUYLIST-ES F4: la liga de la línea elegida (`null` = normal o producto separado no-liga). */
     chosenStamp?: ResolvedBuyProduct['stamp'];
     /** §BALL: el patrón de la línea elegida (`null` = ninguno) y su `cardProductId` de TCGplayer. */
     chosenPattern?: ResolvedBuyProduct['pattern'];
     chosenProductId?: number | null;
     /** §BUYLIST-ES F4: las demás versiones y las fichas de liga (`null` = no se enumeran). */
-    catalog?: { options: { productId: number; type: StampType; label: string | null }[]; rows: BuyVersionOffer[] } | null;
+    catalog?: { options: { productId: number; type: StampType; label: string | null }[]; rows: BuyVersionOffer[]; patternOptions?: { productId: number; code: string; label: string }[] } | null;
   }): BuyLineDecision {
     const { en, language, spanishCfg, structural } = a;
     const chosenStamp = a.chosenStamp ?? null;
@@ -1809,7 +1815,7 @@ export class BuylistService implements OnModuleInit {
         (x.stamp?.productId ?? 0) - (y.stamp?.productId ?? 0) ||
         LANGUAGE_ORDER[x.language] - LANGUAGE_ORDER[y.language],
     );
-    const common = { offers, versions, spanishEligible, stampOptions: a.catalog?.options ?? [] };
+    const common = { offers, versions, spanishEligible, stampOptions: a.catalog?.options ?? [], patternOptions: a.catalog?.patternOptions ?? [] };
     if (language !== 'es' || es == null) {
       return { ...en, ...common, language: 'en', breakdown: enBreakdown };
     }
@@ -2170,6 +2176,7 @@ export class BuylistService implements OnModuleInit {
         breakdown: null,
         spanishEligible: line.spanishEligible,
         stampOptions: line.stampOptions,
+        patternOptions: line.patternOptions,
       };
     }
     return {
@@ -2203,6 +2210,7 @@ export class BuylistService implements OnModuleInit {
       breakdown: line.breakdown ? BuylistService.clientBreakdown(line.breakdown) : null,
       spanishEligible: line.spanishEligible,
       stampOptions: line.stampOptions,
+      patternOptions: line.patternOptions,
     };
   }
 

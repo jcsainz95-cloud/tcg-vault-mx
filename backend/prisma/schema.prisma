@@ -1868,6 +1868,10 @@ model OrderItem {
   language        CardLanguage   @default(en)
   stampType       StampType?
   stampLabel      String?
+  // §BALL (CB-5, BALL-12): el patrón de reverse (`poke_ball`…) congelado en el checkout, como `stampType`/`stampLabel`: reclasificar la pieza
+  // después NO cambia el pedido. Nulos = sin patrón (toda fila previa; sin backfill). Se escriben junto al precio, desde `CardProduct.pattern/patternLabel`.
+  patternCode     String?
+  patternLabel    String?
   // 💰 v1.110⟨descuentos⟩ (M-92, §DSC.0 I-3): la rebaja POR UNIDAD; `unitPriceCents` es lo COBRADO (ya descontado).
   unitDiscountCents Int          @default(0)
 
@@ -2934,6 +2938,8 @@ model AuditLog {
   @@index([action])
   @@index([entityType])
   @@index([createdAt])
+  // §BALL (CB-6, BALL-24): el `NOT EXISTS (… entityId = i.id AND action IN (…))` de la lista de revisión de patrones.
+  @@index([entityId, action])
 }
 
 // ============================= PORTFOLIO SNAPSHOTS =============================
