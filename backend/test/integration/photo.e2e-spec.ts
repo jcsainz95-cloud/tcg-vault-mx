@@ -684,7 +684,7 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
       expect(r.status).toBe(200);
       expect(r.body.summary).toMatchObject({ createdItems: 2, failedLines: 0 });
       expect(JSON.stringify(r.body)).not.toContain('acquisitionCostCents');
-      const items = await h.prisma.inventoryItem.findMany({ where: { cardId: c.id } });
+      const items = await h.prisma.inventoryItem.findMany({ where: { cardId: c.id }, orderBy: { folio: 'asc' } }); // el servicio audita folios[0] = el menor de la reserva consecutiva
       expect(items).toHaveLength(2);
       for (const it of items) {
         expect(it.acquisitionCostCents).toBe(86420); // 0.7 × 123457 = 86419.9 ⇒ half-up
