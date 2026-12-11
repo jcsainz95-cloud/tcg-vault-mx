@@ -235,7 +235,7 @@ function pnlHeadline(area: 'junta' | 'finanzas' | 'ventas', inp: PnlHeadlineIn |
   const headline = mainRule(inp.netSales, 'cents', inp.period, s, { marginBps: inp.marginBps, previousMarginBps: inp.previousMarginBps });
   const first: HeadlineItem[] = [];
   if (area === 'finanzas' && inp.netSales.value > 0) {
-    first.push({ ruleId: 'perHundred', vars: { xCents: bpsOf(inp.result.value, inp.netSales.value), afterFixed: inp.resultAfterFixed } });
+    first.push({ ruleId: 'perHundred', vars: { x: Math.round(bpsOf(inp.result.value, inp.netSales.value) / 100), afterFixed: inp.resultAfterFixed } });
   }
   if (area === 'ventas') {
     const v = inp as VentasHeadlineIn;
@@ -312,13 +312,13 @@ function marketingHeadline(inp: MarketingHeadlineIn, s: HeadlineSettings): Headl
   const basis = inp.period?.basis ?? null;
   const headline = mainRule(inp.visitors, 'count', inp.period, s, null);
   // Paso con mayor caída del embudo (pasos consecutivos medidos con anterior > 0); empate ⇒ el primero.
-  let worst: { from: string; to: string; lostBps: number } | null = null;
+  let worst: { fromStep: string; toStep: string; lostBps: number } | null = null;
   for (let i = 1; i < inp.funnel.length; i++) {
     const a = inp.funnel[i - 1];
     const b = inp.funnel[i];
     if (a.value === null || b.value === null || a.value <= 0) continue;
     const lost = bpsOf(Math.max(a.value - b.value, 0), a.value);
-    if (worst === null || lost > worst.lostBps) worst = { from: a.step, to: b.step, lostBps: lost };
+    if (worst === null || lost > worst.lostBps) worst = { fromStep: a.step, toStep: b.step, lostBps: lost };
   }
   const supporting = (worst ? [{ ruleId: 'funnelDrop', vars: { ...worst } } as HeadlineItem] : []).concat(partialNote(inp.period));
   const lab = (d: DeltaIn) => labelOf('upGood', d.deltaBps, basis, s);

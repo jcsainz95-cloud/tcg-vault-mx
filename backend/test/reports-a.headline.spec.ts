@@ -179,7 +179,7 @@ describe('apoyos (máx. 2 + partialNote) y variantes por área', () => {
   it('finanzas: perHundred primero; se omite con ventas netas ≤ 0', () => {
     expect(run('finanzas', pnl(900, { lines })).supporting.map((x) => x.ruleId)).toEqual(['perHundred', 'topLine']);
     expect(run('finanzas', pnl(900, { netSales: delta(0, 900), lines: [] })).supporting).toEqual([]);
-    expect(run('finanzas', pnl(900, { result: delta(25_000, 0), resultAfterFixed: true })).supporting[0].vars).toEqual({ xCents: 2500, afterFixed: true });
+    expect(run('finanzas', pnl(900, { result: delta(25_000, 0), resultAfterFixed: true })).supporting[0].vars).toEqual({ x: 25, afterFixed: true });
   });
   it('ventas: moreOrders / higherTicket al llegar a U', () => {
     expect(run('ventas', ventas(900, { orders: delta(10, 500), avgTicket: delta(1, 499) })).supporting.map((x) => x.ruleId)).toEqual(['moreOrders']);
@@ -190,7 +190,7 @@ describe('apoyos (máx. 2 + partialNote) y variantes por área', () => {
     expect(run('compras', { ...compras(0), guideMarginCents: -1 }).supporting[0].ruleId).toBe('guidesCost');
   });
   it('marketing: funnelDrop = paso con mayor caída', () => {
-    expect(run('marketing', marketing(0)).supporting[0]).toEqual({ ruleId: 'funnelDrop', vars: { from: 'begin_checkout', to: 'orders', lostBps: 9000 } });
+    expect(run('marketing', marketing(0)).supporting[0]).toEqual({ ruleId: 'funnelDrop', vars: { fromStep: 'begin_checkout', toStep: 'orders', lostBps: 9000 } });
   });
   it('0 apoyos posible', () => {
     expect(run('junta', pnl(900)).supporting).toEqual([]);

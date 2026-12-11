@@ -826,7 +826,7 @@ describe('§REPORTES-A — informe de una página: titular, ajustes, 4 datos nue
       const f = (await H('area=finanzas&from=2022-06-01&to=2022-06-30&kind=month')).body;
       const pnl = await fin.report({ from: '2022-06-01', to: '2022-06-30', kind: 'month' });
       expect(f.supporting[0]).toMatchObject({ ruleId: 'perHundred' });
-      expect(f.supporting[0].vars.xCents).toBe(Math.round((pnl.total.resultCents! * 10000) / pnl.total.netSalesCents));
+      expect(f.supporting[0].vars.x).toBe(Math.round(Math.round((pnl.total.resultCents! * 10000) / pnl.total.netSalesCents) / 100));
       const v = (await H('area=ventas&from=2022-06-01&to=2022-06-30&kind=month')).body;
       expect(Object.keys(v.figures)).toEqual(['netSalesCents', 'orders', 'avgTicketCents', 'refundsCents']);
       expect(v.headline.vars.value).toBeGreaterThan(0);
@@ -908,6 +908,7 @@ describe('§REPORTES-A — informe de una página: titular, ajustes, 4 datos nue
       ['GET', '/admin/reports/inventory/aging'],
       ['GET', '/admin/reports/operations/flow?from=2022-06-01&to=2022-06-30'],
       ['GET', '/admin/reports/headline?area=operacion'],
+      ['GET', '/admin/reports/launch-metrics?from=2022-06-01&to=2022-06-30'],
     ];
     it.each(MONEY)('%s %s — operador 403 con fila user.admin_action_denied, cliente 403, anónimo 401, sin *Cents en el 403', async (m, u) => {
       const n0 = await h.prisma.auditLog.count({ where: { action: 'user.admin_action_denied', actorUserId: operatorId } });
