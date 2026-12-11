@@ -871,7 +871,8 @@ describe('§REPORTES-A — informe de una página: titular, ajustes, 4 datos nue
         expect(r.text).not.toMatch(/Cents"?:\s*[1-9]/);
       }
       const inv = (await H('area=inventario', operatorToken)).body;
-      expect(inv.headline).toEqual({ ruleId: 'restock', vars: { toRestockCount: null } });
+      expect(inv.headline.ruleId).toBe('restock');
+      expect(Number.isInteger(inv.headline.vars.toRestockCount) && inv.headline.vars.toRestockCount >= 0).toBe(true);
       expect(inv.supporting).toEqual([]);
       expect(Object.keys(inv.figures)).toEqual(['toRestockCount']);
       const j = await H('area=junta&from=2022-06-01&to=2022-06-30', operatorToken);

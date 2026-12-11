@@ -104,9 +104,10 @@ export class HeadlineService {
       };
       let out = buildHeadline('inventario', inp, hs);
       if (!isOwner) {
-        // Operador: solo «Por reponer» (contrato §2.1: `restock`). La lista no se mide en servidor aún ⇒ `toRestockCount: null` («—»).
+        // Operador: solo «Por reponer» (contrato §2.1: `restock`). `toRestockCount` = casos «Por reponer» abiertos (`prep.summary().toReplace`), entero ≥ 0.
+        const toRestockCount = (await this.prep.summary(actor.role, now)).toReplace;
         out = {
-          headline: { ruleId: 'restock', vars: { toRestockCount: null } },
+          headline: { ruleId: 'restock', vars: { toRestockCount } },
           supporting: [],
           figures: { toRestockCount: { valueKind: 'count', label: 'snapshot' } },
           goal: null,

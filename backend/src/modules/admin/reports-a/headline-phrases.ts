@@ -100,7 +100,7 @@ export function renderHeadlineItem(lang: Lang, item: HeadlineItem, area?: Headli
     since: str('since'),
   };
   if (item.ruleId === 'stock') vars.n = String(num('pendingPriceCount'));
-  if (item.ruleId === 'restock') vars.n = item.vars.toRestockCount === null || item.vars.toRestockCount === undefined ? '—' : String(num('toRestockCount'));
+  if (item.ruleId === 'restock') vars.n = String(num('toRestockCount'));
   if (item.ruleId === 'moreOrders' || item.ruleId === 'higherTicket') vars.delta = fmtPct(num('deltaBps'), lang);
   return tpl[lang].replace(HOLE, (_m, k: string) => vars[k] ?? `{${k}}`);
 }

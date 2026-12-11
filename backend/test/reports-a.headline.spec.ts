@@ -215,6 +215,10 @@ describe('apoyos (máx. 2 + partialNote) y variantes por área', () => {
     expect(run('compras', none).supporting.map((x) => x.ruleId)).not.toContain('guidesPay');
     expect(run('compras', { ...none, guideMarginCents: -5 }).supporting[0].ruleId).toBe('guidesCost');
   });
+  it('restock: la frase de referencia muestra el entero (0 incluido)', () => {
+    expect(renderHeadlineItem('es', { ruleId: 'restock', vars: { toRestockCount: 0 } })).toBe('0 por reponer.');
+    expect(renderHeadlineItem('en', { ruleId: 'restock', vars: { toRestockCount: 4 } })).toBe('4 to restock.');
+  });
   it('0 apoyos posible', () => {
     expect(run('junta', pnl(900)).supporting).toEqual([]);
   });
