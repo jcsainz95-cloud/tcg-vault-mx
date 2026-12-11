@@ -25,7 +25,8 @@ function readUpload(req: Request, res: Response): Promise<void> {
     upload(req, res, (err?: unknown) => {
       if (!err) return resolve();
       const tooLarge = (err as { code?: string }).code === 'LIMIT_FILE_SIZE';
-      reject(BusinessException.badRequest('VALIDATION_ERROR', tooLarge ? 'image too large (max 1.5 MB)' : 'invalid multipart body', { fields: [{ field: 'image', message: 'image must be a JPEG' }] }));
+      const fieldMessage = tooLarge ? 'image too large (max 1.5 MB)' : 'invalid multipart body';
+      reject(BusinessException.badRequest('VALIDATION_ERROR', fieldMessage, { fields: [{ field: 'image', message: fieldMessage }] }));
     });
   });
 }

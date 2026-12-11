@@ -330,7 +330,10 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
 
     it('imagen > 1.5 MB, no JPEG o clientShotId mal ⇒ 400 VALIDATION_ERROR sin llamar a la IA', async () => {
       const huge = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(1_600_000, 1)]);
-      expect((await shot(admin, { image: huge })).status).toBe(400);
+      const big = await shot(admin, { image: huge });
+      expect(big.status).toBe(400);
+      expect(big.body.error.message).toBe('image too large (max 1.5 MB)');
+      expect(big.body.error.details.fields[0].message).toBe('image too large (max 1.5 MB)');
       expect((await shot(admin, { image: Buffer.from('GIF89a-no-es-jpeg') })).status).toBe(400);
       expect((await postPhoto(admin, { clientShotId: 'no-uuid', mode: 'alta' })).status).toBe(400);
       expect((await postPhoto(admin, { clientShotId: randomUUID(), mode: 'raro' })).status).toBe(400);
@@ -479,6 +482,29 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
       expect(r2.body.source).toBe('ai');
       expect(calls).toHaveLength(1);
       await patch({ photo_psa_daily_cap: 100 });
+    });
+
+    it('FT-22b: slab con certNumber tecleado por el operador ⇒ candidato lo usa; mal formato se ignora', async () => {
+      await mkCard('PSB', '78', { market: 80000 });
+      nextRead = read({ kind: 'slab', name: 'Foto PSB', number: '78', gradeCompany: 'PSA', grade: '10', certNumber: null });
+      const r = await shot(admin, { extra: { kindHint: 'slab', certNumber: '55512345' } });
+      expect(r.status).toBe(200);
+      expect(r.body.candidates[0]).toMatchObject({ kind: 'slab', cert: '55512345' });
+    });
+
+    it('FT-22b: slab SIN certNumber se crea y NO se publica (ok, published:false); raw/otros siguen exigiendo lo suyo', async () => {
+      const c = await mkCard('PSC', '79', { market: 80000 });
+      await h.prisma.priceReference.create({
+        data: { cardId: c.id, productType: 'graded', gradeKey: 'graded:PSA:10', finish: 'normal', source: 'tcgdex', priceUsdCents: null, priceMxnCents: 900000, capturedDate: new Date(), refKind: 'market' } as never,
+      });
+      const slab = { productType: 'graded', source: 'photo', cardId: c.id, gradingCompany: 'PSA', gradeValue: '10', finish: 'normal', qty: 1 };
+      const r = await confirm(admin, randomUUID(), [slab]);
+      expect(r.body.results[0]).toMatchObject({ ok: true, published: false });
+      const it = await h.prisma.inventoryItem.findFirst({ where: { cardId: c.id } });
+      expect(it?.status).not.toBe('listed');
+      // Sin source:'photo' el alta sigue exigiendo certNumber.
+      const plain = await confirm(admin, randomUUID(), [{ ...slab, source: undefined, acquisitionType: 'compra', acquisitionCostCents: 1 }]);
+      expect(plain.body.results[0]).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
     });
 
     it('FT-39: 20 consultas PSA en paralelo con cuota 5 ⇒ exactamente 5 llegan a PSA', async () => {

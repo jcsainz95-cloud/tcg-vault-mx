@@ -272,18 +272,21 @@ export class PhotoService {
       }
       const m = await this.match.matchCard(read, settings.photo_match_confidence, { slab: true });
       const company = read.gradeCompany === 'PSA' || read.gradeCompany === 'CGC' ? read.gradeCompany : undefined;
-      const candidates = m.candidates.map((c) => this.asSlab(c, read as AiRead, company));
+      const candidates = m.candidates.map((c) => this.asSlab(c, read as AiRead, company, input.certNumber));
       return done({ status: m.status, kind, source: 'ai', read: readView(read), candidates }, acc);
     }
     const m = await this.match.matchCard(read, settings.photo_match_confidence);
     return done({ status: m.status, kind: 'single', source: 'ai', read: readView(read), candidates: m.candidates }, acc);
   }
 
-  private asSlab(c: Candidate, read: AiRead, company: 'PSA' | 'CGC' | undefined): Candidate {
+  private asSlab(c: Candidate, read: AiRead, company: 'PSA' | 'CGC' | undefined, typedCert?: string): Candidate {
+    // El certificado tecleado por el operador manda sobre el leído por la IA; solo si cumple el formato (6-12 dígitos).
+    const typed = typedCert?.replace(/\D/g, '');
+    const cert = typed && /^\d{6,12}$/.test(typed) ? typed : read.certNumber;
     return {
       ...c,
       kind: 'slab',
-      ...(read.certNumber ? { cert: read.certNumber } : {}),
+      ...(cert ? { cert } : {}),
       ...(company ? { gradingCompany: company } : {}),
       ...(read.grade ? { gradeValue: read.grade } : {}),
     };

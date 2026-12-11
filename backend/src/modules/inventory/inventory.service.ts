@@ -3224,7 +3224,9 @@ export class InventoryService {
         );
       }
       // v1.2 (M-12): certNumber (nº de certificado PSA/CGC) requerido para publicar una gradeada.
-      if (!dto.certNumber || dto.certNumber.trim() === '') {
+      // §FOTO FT-22b: SOLO una línea `source:'photo'` puede crearse sin certificado (queda sin publicar: `published:false`).
+      const fromPhoto = 'source' in dto && dto.source === 'photo';
+      if (!fromPhoto && (!dto.certNumber || dto.certNumber.trim() === '')) {
         throw BusinessException.validation(
           'VALIDATION_ERROR',
           'graded items require certNumber to be published',
