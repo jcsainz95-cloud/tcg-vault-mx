@@ -28,13 +28,17 @@
 - **Worktrees de agentes** (2026-12-02): enlazar dependencias SOLO con `scripts/link-worktree-deps.sh <wt>` (relativo, `ln -sfn`,
   idempotente; `--check` ⇒ rc 1 si hay `<app>/node_modules/node_modules`). El enlace absoluto anidado lo crea un `ln -s` a mano
   repetido sobre un enlace a directorio (reproducido); ningún script/Dockerfile/CI/postinstall lo crea; `npm ci` limpio: 0.
-- **§FOTO infra** (2026-12-11): `.env.example` documenta `ANTHROPIC_API_KEY` (vacía; secreta, solo Railway), `ANTHROPIC_VISION_MODEL=claude-haiku-5-5`,
-  `PSA_API_TOKEN` (opc.) y `PHOTO_KEEP_ERRORS=true`; censo env VERDE (81 leídas, 24 en baseline). CI no necesita llave: el backend arranca sin
-  ella (`vision.provider.ts:86`, `enabled=false`) y las pruebas simulan el proveedor; ningún workflow la recibe. Censo E2E: mockOnly 172/38 con motivo.
-  **PASO DEL DUEÑO (no hecho; borrado a 7 días de FT-27, no se pide ninguna llave):** Cloudflare > R2 > bucket de producción (el de `S3_BUCKET` en
-  Railway) > Settings > Object lifecycle rules > Add rule: nombre `photo-errors-7d`, prefijo `photo-errors/`, «Delete uploaded objects» tras 7 días > Save.
-  Comprobar que la lista conserva las demás reglas (p. ej. `kyc_ine/` 180 días). Hasta que exista, pon `PHOTO_KEEP_ERRORS=false` en Railway o las
-  imágenes no caducan. Local (`scripts/s3-local`) no implementa lifecycle. Estado en R2: **NO MEDIDO**.
+- **§FOTO infra** (2026-12-11, contrato ababbb48 FT-27, cierra la parte devops de FO-S2): `.env.example` con `PHOTO_KEEP_ERRORS=false` por defecto y
+  `PHOTO_ERRORS_BUCKET=` (bucket R2 privado propio, sin dominio público); `ANTHROPIC_API_KEY` vacía (secreta, solo Railway). Censo env VERDE (82 leídas,
+  24 en baseline). CI no necesita llave (proveedor simulado; ningún workflow la recibe). Estado en R2 y Railway: **NO MEDIDO**.
+  **PASOS DEL DUEÑO (en orden; no se pide ninguna llave por chat):** 1) Cloudflare > R2 > Create bucket, p. ej. `tcghunt-photo-errors`; NO conectar
+  dominio ni activar «Public access» (Settings debe decir «Not allowed»). 2) Ese bucket > Settings > Object lifecycle rules > Add rule `borrar-7d`,
+  SIN prefijo (todo el bucket), «Delete uploaded objects» tras 7 días > Save. 3) Credenciales: R2 no ofrece «solo escritura»; lo mínimo es un token
+  «Object Read & Write» limitado a los buckets que usa el backend (hoy el backend reutiliza `S3_ACCESS_KEY_ID`; una llave propia de este bucket exige
+  variables nuevas en el contrato ⇒ arquitecto). 4) Probar la regla: subir un archivo de prueba y confirmar a los 8 días que desapareció (o, más
+  rápido, regla temporal de 1 día, comprobar el borrado y volver a 7). 5) Solo entonces, Railway > servicio backend > Variables: `PHOTO_ERRORS_BUCKET` =
+  nombre del bucket y `PHOTO_KEEP_ERRORS=true` > Deploy. **Llave de IA:** console.anthropic.com > API Keys > Create key (y fijar ahí un límite de gasto
+  mensual) > pegarla SOLO en Railway > servicio backend > Variables > `ANTHROPIC_API_KEY` > Deploy. Nunca en el repo (público), GitHub Secrets ni chat.
 - **Dependencias** (SC-5, 2026-12-02): next/eslint-config-next 15.5.29; `qs` override `~6.16.2`. `npm audit --omit=dev`: front
   1→0, back 4→2. Queda `@nestjs/core` ≤11.1.17 (GHSA-36xv-jgw5-4q75): solo se arregla en 11.1.18+, mayor (hoy 10.4.22) ⇒ arquitecto.
 
