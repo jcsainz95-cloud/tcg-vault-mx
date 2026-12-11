@@ -1,0 +1,116 @@
+'use client';
+
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useLocale, useTranslations } from 'next-intl';
+import { Select } from '@/components/ui/Select';
+import { formatMoneyCents } from '@/lib/format';
+import { FINISH_ORDER } from '@/lib/finish';
+import { useFinishLabel } from '@/lib/finish-label';
+import type { AppLocale } from '@/i18n/routing';
+import type { Finish } from '@/types/contract';
+import { quotePhoto, type PhotoCandidate } from '@/lib/api/photo';
+import type { Shot } from '@/lib/photo/use-photo-shots';
+import { CandidateSummary, NonReadyBody, ShotShell } from './ShotParts';
+
+interface Props {
+  shot: Shot;
+  isSuperAdmin: boolean;
+  online: boolean;
+  onRetake: () => void;
+  onChoose: (c: PhotoCandidate) => void;
+  onToggleManual: (on: boolean) => void;
+  onRemove: () => void;
+}
+
+/**
+ * Tarjeta del COTIZADOR (FT-9..FT-11): solo calculadora. Sin botón de compra, sin vendedor, sin lote, sin escrituras.
+ * La oferta es la que devuelve el servidor (el cliente no calcula); el operador ve solo la oferta final.
+ */
+export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onToggleManual, onRemove }: Props) {
+  const t = useTranslations('admin.photo.quote');
+  const tc = useTranslations('admin.photo.card');
+  const ts = useTranslations('admin.photo.status');
+  const tf = useTranslations('admin.photo.fields');
+  const locale = useLocale() as AppLocale;
+  const fl = useFinishLabel();
+  const c = shot.chosen;
+  const [language, setLanguage] = useState<string | null>(null);
+  const [finish, setFinish] = useState<Finish | null>(null);
+  const [grade, setGrade] = useState<string | null>(null);
+
+  const lang = language ?? (c?.language === 'es' ? 'es' : 'en');
+  const fin = finish ?? c?.finish ?? 'normal';
+  const gradeValue = grade ?? c?.gradeValue ?? undefined;
+
+  const quote = useQuery({
+    queryKey: ['photo-quote', shot.id, c?.cardId ?? c?.sealedProductId, lang, fin, gradeValue],
+    enabled: !!c && online && shot.status === 'ready',
+    queryFn: () =>
+      quotePhoto({
+        cardId: c!.cardId, sealedProductId: c!.sealedProductId, finish: fin, language: lang, cardProductId: c!.cardProductId, condition: 'NM',
+        kind: c!.kind, gradingCompany: c!.gradingCompany ?? undefined, gradeValue,
+      }),
+    retry: false,
+  });
+
+  if (shot.status !== 'ready' || !c) {
+    return (
+      <ShotShell shot={shot} tone="quote" statusLabel={ts(shot.status)} onRemove={onRemove}>
+        <NonReadyBody shot={shot} onRetake={onRetake} onChoose={onChoose} onManual={onChoose} onToggleManual={onToggleManual} />
+      </ShotShell>
+    );
+  }
+
+  const q = quote.data;
+  return (
+    <ShotShell shot={shot} tone="quote" statusLabel={ts('quote')} onRemove={onRemove}>
+      <CandidateSummary c={c} />
+      {c.kind === 'single' && (
+        <div className="grid grid-cols-2 gap-3">
+          <Select label={tf('language')} value={lang} onChange={(e) => setLanguage(e.target.value)} options={[{ value: 'en', label: tf('versionEn') }, { value: 'es', label: tf('versionEs') }]} />
+          <Select label={tf('finish')} value={fin} onChange={(e) => setFinish(e.target.value as Finish)} options={FINISH_ORDER.map((f) => ({ value: f, label: fl(f) ?? f }))} />
+        </div>
+      )}
+      {c.kind === 'slab' && (
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="eyebrow">{tf('grade')}</span>
+          <input value={gradeValue ?? ''} maxLength={4} onChange={(e) => setGrade(e.target.value)} className="min-h-[44px] border border-border-control bg-bg px-2" />
+        </label>
+      )}
+      {c.kind === 'single' && <p className="font-mono text-xs uppercase tracking-wide text-muted">{tf('conditionNm')}</p>}
+
+      <div aria-live="polite" data-testid="quote-result" className="border-t-2 border-quote pt-3">
+        {!online ? (
+          <p className="text-sm text-muted">{tc('noSignal')}</p>
+        ) : quote.isLoading ? (
+          <p className="text-sm text-muted">{t('calculating')}</p>
+        ) : quote.isError ? (
+          <p role="alert" className="text-sm text-accent">{t('error')}</p>
+        ) : q?.status === 'offer' && q.offerCents !== null ? (
+          <>
+            <p className="font-mono text-xs uppercase tracking-wide text-quote">{t('offerLabel')}</p>
+            <p className="font-serif text-3xl" data-testid="offer">{t('offer', { amount: formatMoneyCents(q.offerCents, locale) })}</p>
+          </>
+        ) : q?.status === 'pending_price' ? (
+          <p className="font-medium" data-testid="offer-none">{t('pending')}</p>
+        ) : q ? (
+          <p className="font-medium" data-testid="offer-none">{q.reason === 'not_bought' ? t('notBought') : t('noOffer')}</p>
+        ) : null}
+
+        {isSuperAdmin && q?.trace && (
+          <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 font-mono text-xs" data-testid="trace">
+            <dt className="text-muted">{t('traceMarket')}</dt>
+            <dd>{formatMoneyCents(q.trace.marketMxnCents, locale)}</dd>
+            <dt className="text-muted">{t('traceLanguage', { pct: q.trace.languagePenalty.pct })}</dt>
+            <dd>−{formatMoneyCents(q.trace.languagePenalty.cents, locale)}</dd>
+            <dt className="text-muted">{t('traceAdjusted')}</dt>
+            <dd>{formatMoneyCents(q.trace.adjustedMarketCents, locale)}</dd>
+            <dt className="text-muted">{t('traceCurve', { pct: q.trace.curvePct })}</dt>
+            <dd>{formatMoneyCents(q.trace.finalOfferCents, locale)}</dd>
+          </dl>
+        )}
+      </div>
+    </ShotShell>
+  );
+}

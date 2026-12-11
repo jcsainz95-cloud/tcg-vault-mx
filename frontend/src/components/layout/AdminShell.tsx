@@ -133,7 +133,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
  */
 function DesktopOnlyNotice({ pathname }: { pathname: string }) {
   const t = useTranslations('admin.mobile');
-  if (pathname === '/admin/m4') return null;
+  // §FOTO (`API_CONTRACT_FOTO.md` §1): `/admin/foto` nace «celular primero» (cámara); tampoco lleva el aviso.
+  if (pathname === '/admin/m4' || pathname === '/admin/foto') return null;
   return (
     <div className="mb-6 lg:hidden print:hidden" data-testid="admin-desktop-only">
       <Banner variant="info">

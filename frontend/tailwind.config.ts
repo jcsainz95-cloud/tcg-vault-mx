@@ -29,6 +29,7 @@ const config: Config = {
         warning: { DEFAULT: 'var(--color-warning)', bg: 'var(--color-warning-bg)' },
         danger: { DEFAULT: 'var(--color-danger)', bg: 'var(--color-danger-bg)' },
         info: { DEFAULT: 'var(--color-info)', bg: 'var(--color-info-bg)' },
+        quote: 'var(--color-quote)',
         'neutral-warm': 'var(--color-neutral-warm)',
         // Paneles de tinta (hero de auth, sidebar del back-office).
         ink: 'var(--color-ink)',

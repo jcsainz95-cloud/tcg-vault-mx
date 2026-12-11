@@ -116,6 +116,9 @@ const groups: { groupKey: string | null; items: Item[] }[] = [
       { href: '/admin/m11', key: 'm11' },
       // §AC-UX.9: «Accesorios» justo tras «Sellado», operador+ (★ se gatea DENTRO de la vista), sin marca SÚPER.
       { href: '/admin/accessories', key: 'accessories' },
+      // §FOTO (`API_CONTRACT_FOTO.md` §1): alta y cotizador con la cámara del celular; `vault_operator+` (el dinero lo
+      // enmascara el servidor por rol y el uso/costo `/admin/foto/uso` se gatea DENTRO con SuperAdminOnly).
+      { href: '/admin/foto', key: 'photo' },
       // v1.20: bóvedas de clientes (vista (ii) del master set, `vault_operator+`, lectura).
       { href: '/admin/vaults', key: 'vaults' },
     ],
