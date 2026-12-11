@@ -33,6 +33,15 @@ export async function recordSealedBarcode(
     const active = await db.sealedBarcode.findFirst({ where: { upc, quarantined: false } });
     if (active) {
       if (active.sealedProductId === p.sealedProductId) return 'exists';
+      // FO-S1: el UPC oficial de TCGCSV manda sobre uno aprendido por personal: la fila aprendida pasa a cuarentena y la oficial queda activa.
+      if (p.source === 'tcgcsv' && active.source === 'learned') {
+        await db.sealedBarcode.update({ where: { id: active.id }, data: { quarantined: true } });
+        const own = await db.sealedBarcode.findFirst({ where: { upc, sealedProductId: p.sealedProductId, quarantined: true } });
+        if (own) await db.sealedBarcode.update({ where: { id: own.id }, data: { quarantined: false, source: 'tcgcsv' } });
+        else await db.sealedBarcode.create({ data: { upc, sealedProductId: p.sealedProductId, source: 'tcgcsv' } });
+        logger.warn(`UPC ${upc}: el oficial de TCGCSV (${p.sealedProductId}) reemplaza al aprendido de ${active.sealedProductId}, que queda en cuarentena`);
+        return 'created';
+      }
       const dup = await db.sealedBarcode.findFirst({ where: { upc, sealedProductId: p.sealedProductId, quarantined: true } });
       if (!dup) await db.sealedBarcode.create({ data: { upc, sealedProductId: p.sealedProductId, source: p.source, quarantined: true } });
       logger.warn(`UPC ${upc} ya apunta a otro producto: la fila de ${p.sealedProductId} (${p.source}) queda en cuarentena`);

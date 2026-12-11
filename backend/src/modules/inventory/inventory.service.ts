@@ -1975,11 +1975,13 @@ export class InventoryService {
   private async learnBarcodes(userId: string, shotId: string, items: BatchInventoryItemInput[], results: BatchLineResult[]): Promise<void> {
     try {
       const row = await this.prisma.photoRecognition.findUnique({ where: { userId_clientShotId: { userId, clientShotId: shotId } } });
-      const stored = row?.resultJson as { barcode?: string; source?: string } | null | undefined;
+      const stored = row?.resultJson as { barcode?: string; source?: string; candidates?: Array<{ sealedProductId?: string }> } | null | undefined;
       if (!stored?.barcode || stored.source !== 'ai') return;
+      // FO-S1: solo se asocia el UPC con el producto que el SERVIDOR identificó (candidato guardado), no con lo que mande la línea.
+      const recognized = new Set((stored.candidates ?? []).map((c) => c.sealedProductId).filter((x): x is string => !!x));
       for (let i = 0; i < items.length; i++) {
         const line = items[i];
-        if (line.source === 'photo' && line.productType === 'sealed' && line.sealedProductId && results[i]?.ok) {
+        if (line.source === 'photo' && line.productType === 'sealed' && line.sealedProductId && recognized.has(line.sealedProductId) && results[i]?.ok) {
           await recordSealedBarcode(this.prisma, { upc: stored.barcode, sealedProductId: line.sealedProductId, source: 'learned' });
         }
       }

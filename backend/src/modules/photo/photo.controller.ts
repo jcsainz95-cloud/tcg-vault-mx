@@ -25,7 +25,7 @@ function readUpload(req: Request, res: Response): Promise<void> {
     upload(req, res, (err?: unknown) => {
       if (!err) return resolve();
       const tooLarge = (err as { code?: string }).code === 'LIMIT_FILE_SIZE';
-      reject(BusinessException.badRequest('VALIDATION_ERROR', tooLarge ? 'image too large (max 1.5 MB)' : 'invalid multipart body', { field: 'image' }));
+      reject(BusinessException.badRequest('VALIDATION_ERROR', tooLarge ? 'image too large (max 1.5 MB)' : 'invalid multipart body', { fields: [{ field: 'image', message: 'image must be a JPEG' }] }));
     });
   });
 }
@@ -51,11 +51,11 @@ export class PhotoController {
     await readUpload(req, res);
     const file = (req as Request & { file?: { buffer?: Buffer } }).file;
     if (!file?.buffer || !isJpeg(file.buffer)) {
-      throw BusinessException.badRequest('VALIDATION_ERROR', 'image must be a JPEG', { field: 'image' });
+      throw BusinessException.badRequest('VALIDATION_ERROR', 'image must be a JPEG', { fields: [{ field: 'image', message: 'image must be a JPEG' }] });
     }
     const dto = plainToInstance(RecognizeDto, req.body ?? {});
     const errs = validateSync(dto as object, { whitelist: true });
-    if (errs.length > 0) throw BusinessException.badRequest('VALIDATION_ERROR', 'invalid fields', { fields: errs.map((e) => e.property) });
+    if (errs.length > 0) throw BusinessException.badRequest('VALIDATION_ERROR', 'invalid fields', { fields: errs.map((e) => ({ field: e.property, message: Object.values(e.constraints ?? {})[0] ?? 'invalid' })) });
     try {
       return await this.photo.recognize(user, {
         image: file.buffer,

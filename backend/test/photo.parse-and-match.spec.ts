@@ -63,8 +63,8 @@ describe('FT-15 · emparejamiento (número + total + set; el nombre solo desempa
     expect(strongUnique).toBe(true);
     expect(picked.map((p) => p.card.id)).toEqual(['a']);
   });
-  it('el set ausente no descarta; el set que no coincide sí', () => {
-    expect(scoreCard(read({ setHint: null }), card('a', 'Pikachu', '25')).strong).toBe(true);
+  it('sin set leído el candidato NO es fuerte (aunque número y total coincidan); el set que no coincide tampoco', () => {
+    expect(scoreCard(read({ setHint: null }), card('a', 'Pikachu', '25')).strong).toBe(false);
     expect(scoreCard(read({ setHint: 'Surging Sparks' }), card('a', 'Pikachu', '25')).strong).toBe(false);
   });
   it('con 2 fuertes, el nombre desempata (sin acentos, tolerante a 1-2 caracteres)', () => {

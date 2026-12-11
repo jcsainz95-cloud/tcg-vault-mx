@@ -515,6 +515,24 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
       ingest.provider = real;
       expect((await h.prisma.sealedBarcode.findMany({ where: { upc: '820650850099' } })).map((b) => [b.source, b.quarantined])).toEqual([['tcgcsv', false]]);
       expect(await h.prisma.sealedBarcode.count({ where: { upc: '820650850011', sealedProductId: sp2.id, quarantined: true } })).toBe(1);
+      // FO-S1 (ataque): el UPC se asocia SOLO con el candidato que el servidor identificó; una línea que manda OTRO producto no envenena el mapeo.
+      nextRead = read({ kind: 'sealed', name: 'Foto Set Booster Bundle', number: null, printedTotal: null, setHint: 'Foto Set' });
+      const id2 = randomUUID();
+      const r4 = await shot(admin, { id: id2, extra: { barcode: '820650850035', kindHint: 'sealed' } });
+      expect(r4.body.candidates[0].sealedProductId).toBe(sp2.id);
+      await h.prisma.priceReference.create({
+        data: { cardId: anchor.id, productType: 'sealed', gradeKey: sealedMarketGradeKey(sp.tcgplayerProductId), finish: 'normal', source: 'tcgcsv', priceUsdCents: 5000, priceMxnCents: 100000, capturedDate: new Date(), refKind: 'market' } as never,
+      });
+      const c2 = await confirm(admin, id2, [{ productType: 'sealed', source: 'photo', sealedProductId: sp.id, qty: 1 }]);
+      expect([c2.status, c2.body.results?.[0]?.ok]).toEqual([200, true]);
+      expect(await h.prisma.sealedBarcode.count({ where: { upc: '820650850035' } })).toBe(0);
+      // FO-S1: un UPC oficial de TCGCSV gana a uno aprendido por personal (el aprendido pasa a cuarentena, nunca al revés).
+      await recordSealedBarcode(h.prisma, { upc: '820650850042', sealedProductId: sp2.id, source: 'learned' });
+      expect(await recordSealedBarcode(h.prisma, { upc: '820650850042', sealedProductId: sp.id, source: 'tcgcsv' })).toBe('created');
+      expect((await h.prisma.sealedBarcode.findMany({ where: { upc: '820650850042' }, orderBy: { source: 'asc' } })).map((b) => [b.sealedProductId, b.source, b.quarantined]))
+        .toEqual([[sp2.id, 'learned', true], [sp.id, 'tcgcsv', false]]);
+      expect(await recordSealedBarcode(h.prisma, { upc: '820650850042', sealedProductId: sp2.id, source: 'learned' })).toBe('quarantined');
+      expect((await h.prisma.sealedBarcode.findFirstOrThrow({ where: { upc: '820650850042', quarantined: false } })).sealedProductId).toBe(sp.id);
       // FT-29: las llamadas que no tocan la IA (barcode, PSA) cuestan 0 y también quedan registradas con su `source`.
       const free = await h.prisma.photoRecognition.findMany({ where: { source: { in: ['barcode', 'psa_cert'] } } });
       expect(free.length).toBeGreaterThanOrEqual(2);

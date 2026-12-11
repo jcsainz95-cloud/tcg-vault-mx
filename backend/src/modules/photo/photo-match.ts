@@ -81,7 +81,7 @@ export function scoreCard<C extends CardLike>(read: AiRead, card: C, authoritati
   const setOk = setProvided && setHintMatches(read.setHint, card.set);
   const nameOk = nameMatches(read.name, card.name);
   // `authoritative` (PSA): la fuente da carta, número y set pero no el total impreso ⇒ número + set + nombre bastan.
-  const strong = authoritative ? numOk && setOk && nameOk : numOk && totalOk && (!setProvided || setOk);
+  const strong = authoritative ? numOk && setOk && nameOk : numOk && totalOk && setProvided && setOk;
   const score = (numOk ? 40 : 0) + (totalOk ? 20 : 0) + (setOk ? 20 : 0) + (nameOk ? 20 : 0);
   return { card, score, strong, nameOk };
 }
