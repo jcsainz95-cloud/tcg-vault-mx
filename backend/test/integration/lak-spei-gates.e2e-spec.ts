@@ -1,0 +1,338 @@
+/**
+ * lak-spei-gates.e2e-spec.ts — correcciones de §SPEI tras los gates de qa y seguridad-lead (SPEI-S1..S4, QA BLOQUEANTE-1, IMPORTANTE-1/2, menores 1/2/5).
+ * Postgres REAL + app Nest REAL + Stripe SIMULADO. Cada prueba nace ROJA contra el código del commit a366f27e.
+ */
+import { E2EHarness } from './helpers/e2e-app';
+import { CaptureMail } from './helpers/spend-db';
+import { MAIL_PORT } from '../../src/modules/mail/mail.port';
+import { seedE2E } from '../../prisma/seed-e2e';
+import { E2E_FOLIOS, E2E_USERS } from '../../prisma/e2e-fixtures';
+import { OrderReservationSweepJobService } from '../../src/jobs/order-reservation-sweep.service';
+import { SpeiJobsService } from '../../src/modules/payments/spei/spei-jobs.service';
+import { SPEI_CACHE, SpeiCache } from '../../src/modules/payments/spei/spei-cache';
+import { SpeiService, SPEI_RETURN_BACKOFF_MIN } from '../../src/modules/payments/spei/spei.service';
+import { OrdersService } from '../../src/modules/orders/orders.service';
+
+const RUN = `g${Date.now().toString(36)}`;
+const ADDRESS = {
+  line1: 'Av. Reforma 100', line2: 'Depto 3', neighborhood: 'Juárez', city: 'Ciudad de México', state: 'CDMX', postalCode: '06600', country: 'MX', phone: '5512345678',
+  recipientFirstName: 'Juan', recipientLastName: 'Pérez López',
+};
+const DAY = 24 * 3_600_000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+describe('E2E — §SPEI correcciones de los gates', () => {
+  let h: E2EHarness;
+  let mail: CaptureMail;
+  let adminToken: string;
+  let operatorToken: string;
+  let template: { cardId: string; locationId: string | null };
+  let seq = 0;
+
+  const email = () => `speigate.${RUN}.${++seq}@example.com`;
+  const mkItem = async (): Promise<string> =>
+    (
+      await h.prisma.inventoryItem.create({
+        data: { folio: `E2E-SG-${RUN}-${++seq}`, cardId: template.cardId, productType: 'raw', rawCondition: 'NM', finish: 'normal', ownerType: 'platform', status: 'listed', acquisitionType: 'compra', acquisitionCostCents: 70000, locationId: template.locationId },
+      })
+    ).id;
+  const setSetting = (key: string, value: unknown) => h.prisma.configSetting.upsert({ where: { key }, create: { key, valueJson: value as never }, update: { valueJson: value as never } });
+  const clearSetting = (key: string) => h.prisma.configSetting.deleteMany({ where: { key } });
+  const spei = () => h.app.get(SpeiService);
+  const jobs = () => h.app.get(SpeiJobsService);
+  const cache = () => h.app.get<SpeiCache>(SPEI_CACHE);
+  const session = (body: Record<string, unknown>) => h.api('POST', '/checkout/guest/session', { json: { email: email(), acceptedTerms: true, locale: 'es', ...body } });
+  const speiOrder = async () => {
+    const itemId = await mkItem();
+    const em = email();
+    const res = await session({ inventoryItemIds: [itemId], email: em, shippingAddress: ADDRESS, paymentMethod: 'spei' });
+    expect(res.status).toBe(201);
+    const order = await h.prisma.order.findUniqueOrThrow({ where: { id: res.body.orderId } });
+    return { itemId, email: em, order, orderId: order.id, pi: order.stripePaymentIntentId as string, customerId: order.stripeCustomerId as string };
+  };
+  const succeededEvent = (pi: string) => h.sendStripeWebhook({ type: 'payment_intent.succeeded', data: { object: h.stripe.rawSpeiPi(pi) } });
+  const fundsAvailable = (customer: string) => h.sendStripeWebhook({ type: 'cash_balance.funds_available', data: { object: { object: 'cash_balance', customer } } });
+  const rowsOf = (customerId: string) => h.prisma.speiBalanceReturn.findMany({ where: { stripeCustomerId: customerId } });
+  const callsOf = (customerId: string) => h.stripe.balanceReturnCalls.filter((c) => c.customerId === customerId);
+  const mailsTo = (to: string) => mail.sent.filter((m) => m.to === to);
+  const ageOut = async (orderId: string) => {
+    const past = new Date(Date.now() - 5 * 60_000);
+    await h.prisma.order.update({ where: { id: orderId }, data: { paymentExpiresAt: past } });
+    await h.prisma.inventoryItem.updateMany({ where: { reservedByOrderId: orderId }, data: { reservedUntil: past } });
+  };
+  /** Excedente de 3000c + Stripe caído ⇒ 6 fallos ⇒ cuarentena `retries_exhausted`. El dinero SIGUE en el saldo del Customer. */
+  const toQuarantine = async () => {
+    h.stripe.balanceReturnOutcome = 'transient';
+    const o = await speiOrder();
+    h.stripe.fundSpei(o.customerId, o.order.totalCents + 3000);
+    await succeededEvent(o.pi);
+    await fundsAvailable(o.customerId);
+    let t = Date.now();
+    for (let k = 2; k <= 6; k++) {
+      t += SPEI_RETURN_BACKOFF_MIN[k - 2] * 60_000 + 1000;
+      await jobs().runBalanceReturns(new Date(t));
+    }
+    const rows = await rowsOf(o.customerId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: 'quarantine', reason: 'retries_exhausted', amountCents: 3000 });
+    expect(callsOf(o.customerId)).toHaveLength(6);
+    return { ...o, row: rows[0] };
+  };
+  const resolve = (id: string, json: Record<string, unknown>, token = adminToken) => h.api('POST', `/admin/spei/returns/${id}/resolve`, { token, json });
+
+  beforeAll(async () => {
+    mail = new CaptureMail();
+    h = await E2EHarness.create((b) => b.overrideProvider(MAIL_PORT).useValue(mail));
+    await seedE2E(h.prisma);
+    adminToken = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
+    operatorToken = await h.login(E2E_USERS.operator.email, E2E_USERS.operator.password);
+    template = (await h.prisma.inventoryItem.findUnique({ where: { folio: E2E_FOLIOS.listedCharizard }, select: { cardId: true, locationId: true } }))!;
+  });
+  beforeEach(async () => {
+    mail.reset();
+    await h.prisma.order.updateMany({ where: { paymentMethod: 'spei', status: 'pending' }, data: { status: 'failed', failureReason: 'canceled', failedAt: new Date() } });
+    await h.prisma.speiBalanceReturn.deleteMany({});
+    h.stripe.speiCapabilityValue = true;
+    h.stripe.speiCreateFails = false;
+    h.stripe.speiInstructionsMissing = false;
+    h.stripe.balanceReturnOutcome = 'ok';
+    for (const k of ['spei_mode', 'spei_reservation_ttl_hours', 'spei_max_pending_global']) await clearSetting(k);
+    await jobs().runProbe(new Date(Date.now() + 7 * DAY));
+    spei().resetPublicMemo();
+  });
+  afterAll(async () => {
+    if (h) {
+      const ids = (await h.prisma.order.findMany({ where: { guestEmail: { contains: `speigate.${RUN}` } }, select: { id: true } })).map((o) => o.id);
+      await h.prisma.speiBalanceReturn.deleteMany({});
+      await h.prisma.orderNotice.deleteMany({});
+      await h.prisma.auditLog.deleteMany({ where: { action: 'spei.return_resolved' } });
+      await h.prisma.order.deleteMany({ where: { id: { in: ids } } }).catch(() => undefined);
+      await h.prisma.inventoryItem.deleteMany({ where: { folio: { startsWith: `E2E-SG-${RUN}-` } } }).catch(() => undefined);
+    }
+    await h?.close();
+  });
+
+  // ============================================================================================ A. SPEI-S1 / BLOQUEANTE-1
+  describe('A. doble devolución tras cuarentena', () => {
+    it('6 fallos ⇒ cuarentena ⇒ `resolve` sin verificar ⇒ 409 SPEI_BALANCE_NOT_ZERO; con `returnedOutsideStripe` cierra ⇒ Stripe se recupera ⇒ el barrido NO devuelve otra vez (0 llamadas nuevas)', async () => {
+      const q = await toQuarantine();
+      const refuse = await resolve(q.row.id, { note: 'devuelto por banco' });
+      expect(refuse.status).toBe(409);
+      expect(refuse.body.error.code).toBe('SPEI_BALANCE_NOT_ZERO');
+      expect((await rowsOf(q.customerId))[0].status).toBe('quarantine'); // sigue congelada
+      const ok = await resolve(q.row.id, { note: 'devuelto por banco', returnedOutsideStripe: true });
+      expect(ok.status).toBe(200);
+      expect(ok.body).toMatchObject({ status: 'returned', changed: true });
+      const audit = await h.prisma.auditLog.findFirstOrThrow({ where: { action: 'spei.return_resolved', entityId: q.row.id } });
+      expect(audit.after).toMatchObject({ stripeBalanceCents: 3000, returnedOutsideStripe: true });
+      // Stripe se recupera; el saldo (3000c) sigue ahí porque se devolvió FUERA de Stripe.
+      h.stripe.balanceReturnOutcome = 'ok';
+      const scan = await jobs().runDailyBalanceScan();
+      expect(scan.returning).toBe(0);
+      await fundsAvailable(q.customerId);
+      expect(callsOf(q.customerId)).toHaveLength(6); // 0 llamadas nuevas a refunds.create
+      expect(await rowsOf(q.customerId)).toHaveLength(1);
+    });
+
+    it('cuarentena SIN resolver + 3 barridos + un evento de saldo ⇒ 0 filas nuevas y 0 llamadas nuevas', async () => {
+      const q = await toQuarantine();
+      h.stripe.balanceReturnOutcome = 'ok';
+      for (let i = 0; i < 3; i++) await jobs().runDailyBalanceScan(new Date(Date.now() + (i + 1) * DAY));
+      await fundsAvailable(q.customerId);
+      expect(await rowsOf(q.customerId)).toHaveLength(1);
+      expect(callsOf(q.customerId)).toHaveLength(6);
+    });
+
+    it('`resolve` con el saldo en 0 en Stripe cierra, guarda el saldo leído en la auditoría, y un depósito NUEVO después sí se devuelve', async () => {
+      const q = await toQuarantine();
+      h.stripe.cashBalance.set(q.customerId, 0); // el dinero salió de verdad
+      const ok = await resolve(q.row.id, { note: 'verificado en el panel de Stripe' });
+      expect(ok.status).toBe(200);
+      const audit = await h.prisma.auditLog.findFirstOrThrow({ where: { action: 'spei.return_resolved', entityId: q.row.id } });
+      expect(audit.after).toMatchObject({ stripeBalanceCents: 0, returnedOutsideStripe: false });
+      expect(await resolve(q.row.id, { note: 'otra vez' }).then((r) => r.body.changed)).toBe(false);
+      h.stripe.balanceReturnOutcome = 'ok';
+      h.stripe.cashBalance.set(q.customerId, 1200); // llegó dinero nuevo
+      await jobs().runDailyBalanceScan(new Date(Date.now() + 8 * 3_600_000 + 49 * 3_600_000));
+      const rows = await rowsOf(q.customerId);
+      expect(rows).toHaveLength(2);
+      expect(rows.find((r) => r.amountCents === 1200)).toBeTruthy();
+    });
+
+    it('el saldo se lee DENTRO del candado: dos eventos simultáneos con el saldo ya devuelto por el primero ⇒ UNA devolución', async () => {
+      h.stripe.balanceReturnOutcome = 'succeeded';
+      const o = await speiOrder();
+      h.stripe.fundSpei(o.customerId, o.order.totalCents + 2500);
+      await succeededEvent(o.pi);
+      await Promise.all([1, 2, 3, 4].map((i) => spei().maybeReturnBalance(o.customerId, `race-${i}`)));
+      expect(await rowsOf(o.customerId)).toHaveLength(1);
+      expect(callsOf(o.customerId)).toHaveLength(1);
+    });
+
+    it('QA menor 2: el correo «Te devolvemos» sale SOLO cuando Stripe confirma la devolución', async () => {
+      const o = await speiOrder();
+      await h.prisma.order.update({ where: { id: o.orderId }, data: { paymentExpiresAt: new Date(Date.now() - 60_000) } });
+      await ageOut(o.orderId);
+      await h.app.get(OrderReservationSweepJobService).run();
+      h.stripe.fundSpei(o.customerId, o.order.totalCents);
+      await h.sendStripeWebhook({ type: 'customer_cash_balance_transaction.created', data: { object: { id: `cbt_${RUN}_m2`, object: 'customer_cash_balance_transaction', type: 'funded', customer: o.customerId, net_amount: 1 } } });
+      const row = (await rowsOf(o.customerId))[0];
+      expect(row.status).toBe('pending');
+      expect(mailsTo(o.email).filter((m) => m.subject.includes('Te devolvemos'))).toHaveLength(0); // Stripe aún no confirmó
+      await h.sendStripeWebhook({ type: 'refund.updated', data: { object: { id: row.stripeRefundId, object: 'refund', status: 'succeeded', amount: row.amountCents, metadata: { speiReturnId: row.id } } } });
+      expect(mailsTo(o.email).filter((m) => m.subject.includes('Te devolvemos'))).toHaveLength(1);
+      // Y un fallo de Stripe ⇒ ningún correo de «te devolvemos».
+      const o2 = await speiOrder();
+      h.stripe.fundSpei(o2.customerId, o2.order.totalCents + 900);
+      await succeededEvent(o2.pi);
+      await fundsAvailable(o2.customerId);
+      const r2 = (await rowsOf(o2.customerId))[0];
+      await h.sendStripeWebhook({ type: 'refund.failed', data: { object: { id: r2.stripeRefundId, object: 'refund', status: 'failed', amount: 900, metadata: { speiReturnId: r2.id } } } });
+      expect(mailsTo(o2.email).filter((m) => m.subject.includes('Te devolvemos'))).toHaveLength(0);
+    });
+
+    it('QA menor 5: la cuarentena nunca guarda `stripeCustomerId: unknown`; sin Customer no se crea la fila', async () => {
+      const o = await speiOrder();
+      await h.prisma.order.update({ where: { id: o.orderId }, data: { stripeCustomerId: null } });
+      await spei().onOrderRefundFailed({ id: `re_${RUN}_unk`, amount: 4000, payment_intent: o.pi });
+      expect(await h.prisma.speiBalanceReturn.count({ where: { stripeCustomerId: 'unknown' } })).toBe(0);
+      expect(await h.prisma.speiBalanceReturn.count({ where: { stripeTxnId: `refund-failed:re_${RUN}_unk` } })).toBe(0);
+    });
+  });
+
+  // ============================================================================================ B. sondeo fuera del camino público
+  describe('B. el sondeo no corre en peticiones públicas', () => {
+    const expireCache = async () => {
+      await cache().set('spei:capability', '{}', 1); // lo que fuera que usara la caché corta: caducada
+      await sleep(1100);
+      spei().resetPublicMemo();
+    };
+
+    it('con la caché vencida, `GET /checkout/shipping-rule` hace 0 llamadas a Stripe y sigue mostrando el último resultado guardado', async () => {
+      await expireCache();
+      const before = h.stripe.speiCapabilityCalls;
+      const rule = await h.api('GET', '/checkout/shipping-rule');
+      expect(rule.status).toBe(200);
+      expect(rule.body.speiAvailable).toBe(true);
+      expect(h.stripe.speiCapabilityCalls).toBe(before);
+    });
+
+    it('sin resultado guardado ⇒ `speiAvailable=false` (y el checkout 409) con 0 llamadas; el job lo escribe y vuelve a ser true', async () => {
+      await cache().set('spei:lastProbe', '{}', 1);
+      await sleep(1100);
+      spei().resetPublicMemo();
+      const before = h.stripe.speiCapabilityCalls;
+      expect((await h.api('GET', '/checkout/shipping-rule')).body.speiAvailable).toBe(false);
+      const res = await session({ inventoryItemIds: [await mkItem()], shippingAddress: ADDRESS, paymentMethod: 'spei' });
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('SPEI_UNAVAILABLE');
+      expect(h.stripe.speiCapabilityCalls).toBe(before);
+      await jobs().runProbe(new Date(Date.now() + 7 * DAY));
+      spei().resetPublicMemo();
+      expect(h.stripe.speiCapabilityCalls).toBe(before + 1);
+      expect((await h.api('GET', '/checkout/shipping-rule')).body.speiAvailable).toBe(true);
+    });
+
+    it('el job mide cada 15 min mientras SPEI está inactivo y cada 6 h mientras está activo, y siempre escribe el resultado', async () => {
+      h.stripe.speiCapabilityValue = false;
+      await jobs().runProbe(new Date(Date.now() + 7 * DAY));
+      const base = h.stripe.speiCapabilityCalls;
+      await jobs().runProbe(new Date(Date.now() + 7 * DAY + 15 * 60_000)); // inactivo ⇒ mide siempre
+      expect(h.stripe.speiCapabilityCalls).toBe(base + 1);
+      h.stripe.speiCapabilityValue = true;
+      await jobs().runProbe(new Date(Date.now() + 7 * DAY));
+      const active = h.stripe.speiCapabilityCalls;
+      await jobs().runProbe(new Date(Date.now() + 15 * 60_000)); // activo y reciente ⇒ no mide
+      expect(h.stripe.speiCapabilityCalls).toBe(active);
+      await jobs().runProbe(new Date(Date.now() + 7 * 3_600_000)); // activo hace > 6 h ⇒ mide
+      expect(h.stripe.speiCapabilityCalls).toBe(active + 1);
+      expect(JSON.parse((await cache().get('spei:lastProbe')) as string)).toMatchObject({ available: true });
+    });
+  });
+
+  // ============================================================================================ C. SPEI sin instrucciones
+  describe('C. instrucciones no disponibles', () => {
+    it('sin instrucciones, la sesión responde 503 SPEI_INSTRUCTIONS_UNAVAILABLE (nunca parece de tarjeta) y la pieza vuelve a estar a la venta', async () => {
+      h.stripe.speiInstructionsMissing = true;
+      const itemId = await mkItem();
+      const res = await session({ inventoryItemIds: [itemId], shippingAddress: ADDRESS, paymentMethod: 'spei' });
+      expect(res.status).toBe(503);
+      expect(res.body.error.code).toBe('SPEI_INSTRUCTIONS_UNAVAILABLE');
+      expect(res.body.clientSecret).toBeUndefined();
+      expect((await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: itemId } })).status).toBe('listed');
+      h.stripe.speiInstructionsMissing = false;
+      expect((await session({ inventoryItemIds: [itemId], shippingAddress: ADDRESS, paymentMethod: 'spei' })).status).toBe(201);
+    });
+  });
+
+  // ============================================================================================ D. límite de pendientes
+  describe('D. límite de pendientes sin carrera', () => {
+    it('SPEI-S2: 12 sesiones paralelas de la MISMA IP con correos distintos ⇒ exactamente 3 pasan', async () => {
+      const items = await Promise.all(Array.from({ length: 12 }, () => mkItem()));
+      const res = await Promise.all(items.map((itemId) => session({ inventoryItemIds: [itemId], shippingAddress: ADDRESS, paymentMethod: 'spei' })));
+      const ok = res.filter((r) => r.status === 201);
+      const limited = res.filter((r) => r.status === 409 && r.body.error?.code === 'SPEI_PENDING_LIMIT');
+      expect(ok).toHaveLength(3);
+      expect(limited).toHaveLength(9);
+    });
+
+    it('`spei_max_pending_global`: al superarlo ⇒ 409 SPEI_PENDING_LIMIT aunque la IP y el correo estén libres', async () => {
+      await setSetting('spei_max_pending_global', 2);
+      await h.prisma.order.updateMany({ where: { paymentMethod: 'spei', status: 'pending' }, data: { status: 'failed', failureReason: 'canceled', failedAt: new Date() } });
+      expect((await session({ inventoryItemIds: [await mkItem()], shippingAddress: ADDRESS, paymentMethod: 'spei' })).status).toBe(201);
+      expect((await session({ inventoryItemIds: [await mkItem()], shippingAddress: ADDRESS, paymentMethod: 'spei' })).status).toBe(201);
+      const third = await session({ inventoryItemIds: [await mkItem()], shippingAddress: ADDRESS, paymentMethod: 'spei' });
+      expect(third.status).toBe(409);
+      expect(third.body.error.code).toBe('SPEI_PENDING_LIMIT');
+      // La tarjeta no cuenta.
+      expect((await session({ inventoryItemIds: [await mkItem()], shippingAddress: ADDRESS })).status).toBe(201);
+    });
+
+    it('los alias `+` NO se normalizan (decisión del arquitecto): a+1@ y a+2@ son correos distintos para el límite por correo', async () => {
+      const base = `speigate.${RUN}.alias`;
+      for (const tag of ['+1', '+2', '+3']) expect((await session({ inventoryItemIds: [await mkItem()], email: `${base}${tag}@example.com`, shippingAddress: ADDRESS, paymentMethod: 'spei' })).status).toBe(201);
+    });
+  });
+
+  // ============================================================================================ E. menores
+  describe('E. menores', () => {
+    it('SPEI-S3: el `vault_operator` NO recibe CLABE ni referencia en `GET /admin/orders/:id`; el super_admin sí', async () => {
+      const o = await speiOrder();
+      const asOperator = await h.api('GET', `/admin/orders/${o.orderId}`, { token: operatorToken });
+      expect(asOperator.status).toBe(200);
+      expect(asOperator.body.payment).toBeUndefined();
+      expect(JSON.stringify(asOperator.body)).not.toContain('646180110400000007');
+      const asAdmin = await h.api('GET', `/admin/orders/${o.orderId}`, { token: adminToken });
+      expect(asAdmin.body.payment).toMatchObject({ kind: 'spei', clabe: '646180110400000007' });
+    });
+
+    it('SPEI-S4: sin secreto el hash de IP nunca usa clave vacía: SPEI deja de ofrecerse (409) en lugar de degradar a `\'\'`', async () => {
+      const saved = { jwt: process.env.JWT_ACCESS_SECRET, own: process.env.SPEI_IP_HASH_SECRET };
+      try {
+        delete process.env.SPEI_IP_HASH_SECRET;
+        process.env.JWT_ACCESS_SECRET = '';
+        spei().resetPublicMemo();
+        await expect(h.app.get(OrdersService).prepareSpei('spei', '203.0.113.9')).rejects.toMatchObject({ response: { code: 'SPEI_UNAVAILABLE' } });
+        expect(await spei().available()).toBe(false);
+      } finally {
+        if (saved.jwt === undefined) delete process.env.JWT_ACCESS_SECRET;
+        else process.env.JWT_ACCESS_SECRET = saved.jwt;
+        if (saved.own !== undefined) process.env.SPEI_IP_HASH_SECRET = saved.own;
+        spei().resetPublicMemo();
+      }
+      const ok = await h.app.get(OrdersService).prepareSpei('spei', '203.0.113.9');
+      expect(ok?.ipHash).toMatch(/^[0-9a-f]{32}$/);
+    });
+
+    it('QA menor 1: `spei-reconcile` con el PI `canceled` y el pedido `pending` ⇒ UN correo «venció» (idempotente)', async () => {
+      const o = await speiOrder();
+      h.stripe.speiIntents.get(o.pi)!.status = 'canceled'; // Stripe lo canceló y el webhook se perdió
+      const r = await jobs().runReconcile();
+      expect(r.canceled).toBeGreaterThanOrEqual(1);
+      expect((await h.prisma.order.findUniqueOrThrow({ where: { id: o.orderId } })).status).toBe('failed');
+      expect(mailsTo(o.email).filter((m) => m.subject.includes('venció'))).toHaveLength(1);
+      await jobs().runReconcile();
+      expect(mailsTo(o.email).filter((m) => m.subject.includes('venció'))).toHaveLength(1);
+    });
+  });
+});
