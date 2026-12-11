@@ -108,6 +108,12 @@ describe('FixedCostModel (RA-9)', () => {
     expect(m.summary('2026-04-30')).toMatchObject({ configured: 1, concepts: 1 });
   });
 
+  it('mes de archivado: summary lo excluye en SU mes y lo cuenta el mes anterior', () => {
+    const m = new FixedCostModel([concept('a', [['2026-01', 1000]], '2026-06')]);
+    expect(m.summary('2026-06-30')).toMatchObject({ concepts: 0 });
+    expect(m.summary('2026-05-31')).toMatchObject({ concepts: 1 });
+  });
+
   it('los rótulos: configured=0 «antes»; missing=0 «Resultado»; missing>0 «parcial» (N ≥ 200 combinaciones)', () => {
     for (let conf = 0; conf < 15; conf++) {
       for (let miss = 0; miss < 15; miss++) {

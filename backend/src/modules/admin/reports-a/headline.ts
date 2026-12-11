@@ -97,6 +97,8 @@ export interface OperacionHeadlineIn {
 }
 export interface MarketingHeadlineIn {
   period: PeriodIn | null;
+  /** `false` ⇒ el panel no midió (GA4 sin encender): el titular no lleva cifra (`noData`). */
+  measured?: boolean;
   visitors: DeltaIn;
   igSessions: DeltaIn;
   carts: DeltaIn;
@@ -151,6 +153,9 @@ export function marginLabel(marginBps: number | null, previousMarginBps: number 
 }
 
 // ─────────────────────────────── titular ───────────────────────────────
+
+/** Redondeo «alejándose del cero» (−2.5 ⇒ −3). */
+export const roundHalfAway = (x: number): number => (x < 0 ? -Math.round(-x) : Math.round(x));
 
 const noBaseItem = (value: number, valueKind: ValueKind, period: PeriodIn | null): HeadlineItem => ({
   ruleId: 'noBase',
@@ -235,7 +240,7 @@ function pnlHeadline(area: 'junta' | 'finanzas' | 'ventas', inp: PnlHeadlineIn |
   const headline = mainRule(inp.netSales, 'cents', inp.period, s, { marginBps: inp.marginBps, previousMarginBps: inp.previousMarginBps });
   const first: HeadlineItem[] = [];
   if (area === 'finanzas' && inp.netSales.value > 0) {
-    first.push({ ruleId: 'perHundred', vars: { x: Math.round(bpsOf(inp.result.value, inp.netSales.value) / 100), afterFixed: inp.resultAfterFixed } });
+    first.push({ ruleId: 'perHundred', vars: { x: roundHalfAway(bpsOf(inp.result.value, inp.netSales.value) / 100), afterFixed: inp.resultAfterFixed } });
   }
   if (area === 'ventas') {
     const v = inp as VentasHeadlineIn;
@@ -265,7 +270,9 @@ function pnlHeadline(area: 'junta' | 'finanzas' | 'ventas', inp: PnlHeadlineIn |
 function comprasHeadline(inp: ComprasHeadlineIn, s: HeadlineSettings): HeadlineOut {
   const basis = inp.period?.basis ?? null;
   const headline = mainRule(inp.paid, 'cents', inp.period, s, null);
-  const supporting = [{ ruleId: inp.guideMarginCents >= 0 ? 'guidesPay' : 'guidesCost', vars: { guideMarginCents: inp.guideMarginCents } } as HeadlineItem].concat(partialNote(inp.period));
+  // «Las guías se pagan solas» solo con compras en el periodo (sin ellas no hay nada que pagar: no se dice «$0.00 de sobra»).
+  const guideItem: HeadlineItem[] = inp.paid.value > 0 || inp.guideMarginCents < 0 ? [{ ruleId: inp.guideMarginCents >= 0 ? 'guidesPay' : 'guidesCost', vars: { guideMarginCents: inp.guideMarginCents } }] : [];
+  const supporting = guideItem.concat(partialNote(inp.period));
   return {
     headline,
     supporting,
@@ -310,6 +317,7 @@ function operacionHeadline(inp: OperacionHeadlineIn): HeadlineOut {
 
 function marketingHeadline(inp: MarketingHeadlineIn, s: HeadlineSettings): HeadlineOut {
   const basis = inp.period?.basis ?? null;
+  if (inp.measured === false) return { headline: { ruleId: 'notMeasured', vars: {} }, supporting: [], figures: {}, goal: null };
   const headline = mainRule(inp.visitors, 'count', inp.period, s, null);
   // Paso con mayor caída del embudo (pasos consecutivos medidos con anterior > 0); empate ⇒ el primero.
   let worst: { fromStep: string; toStep: string; lostBps: number } | null = null;

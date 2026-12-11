@@ -104,11 +104,11 @@ export class HeadlineService {
       };
       let out = buildHeadline('inventario', inp, hs);
       if (!isOwner) {
-        // Operador: solo conteos. El titular `stock` lleva dinero ⇒ se sustituye por conteos y se vacían las cifras de dinero.
+        // Operador: solo «Por reponer» (contrato §2.1: `restock`). La lista no se mide en servidor aún ⇒ `toRestockCount: null` («—»).
         out = {
-          headline: { ruleId: 'stockPieces', vars: { pendingPriceCount: val.pendingPriceCount, idlePieces: aging.idle.pieces, idleDays: aging.idle.days } },
+          headline: { ruleId: 'restock', vars: { toRestockCount: null } },
           supporting: [],
-          figures: { pendingPriceCount: out.figures.pendingPriceCount, idlePieces: { valueKind: 'count', label: 'snapshot' } },
+          figures: { toRestockCount: { valueKind: 'count', label: 'snapshot' } },
           goal: null,
         };
       }
@@ -196,10 +196,12 @@ export class HeadlineService {
 
   private async marketingHeadline(
     actor: Actor,
-    q: { week?: unknown; weekStart?: unknown; month?: unknown },
+    q: { week?: unknown; weekStart?: unknown; month?: unknown; from?: unknown; to?: unknown; kind?: unknown },
     hs: { attentionBps: number; marginDropBps: number; minMarginBps: number | null; idleDays: number },
     now: Date,
   ) {
+    // §2: marketing NO acepta `from/to/kind` (usa weekStart|week|month).
+    if (q.from !== undefined || q.to !== undefined || q.kind !== undefined) throw BusinessException.badRequest('VALIDATION_ERROR', 'marketing does not accept from/to/kind');
     // Mismo permiso que `GET /admin/marketing/panel`: el dueño lo tiene implícito; el operador solo con fila `marketing_read`.
     if (actor.role !== Role.super_admin) {
       const granted = await this.prisma.userPermission.findUnique({ where: { userId_permission: { userId: actor.id, permission: 'marketing_read' } }, select: { id: true } });
@@ -218,14 +220,16 @@ export class HeadlineService {
       return ok(b) ? dl(a, b) : noDelta(a);
     };
     const visitors = cell('Visitantes reales');
+    const measured = typeof row('Visitantes reales')?.actual === 'number' && Number.isFinite(row('Visitantes reales')?.actual);
     const num = (label: string): number | null => {
       const a = row(label)?.actual;
       return typeof a === 'number' ? a : null;
     };
     const hasPrev = visitors.previous !== null;
-    const period: PeriodIn = { basis: hasPrev ? 'complete' : 'none', dataSince: null, kind: mp.kind, clamped: false, toDate: false };
+    const period: PeriodIn = { basis: hasPrev && measured ? 'complete' : 'none', dataSince: null, kind: mp.kind, clamped: false, toDate: false };
     const inp: MarketingHeadlineIn = {
       period,
+      measured,
       visitors,
       igSessions: cell('Sesiones desde Instagram'),
       carts: cell('Agregados al carrito'),
@@ -238,6 +242,7 @@ export class HeadlineService {
       ],
     };
     const out = buildHeadline('marketing', inp, hs);
+    if (!measured) return this.wrap('marketing', { from: mp.from, to: mp.to, kind: mp.kind, label: mp.label, timezone: 'America/Mexico_City' }, { from: mp.prev.from, to: mp.prev.to, clamped: false }, 'none', null, { ...out, figures: { visitors: null, igSessions: null, carts: null, orders: null } as unknown as typeof out.figures });
     return this.wrap('marketing', { from: mp.from, to: mp.to, kind: mp.kind, label: mp.label, timezone: 'America/Mexico_City' }, { from: mp.prev.from, to: mp.prev.to, clamped: false }, period.basis, null, out);
   }
 }

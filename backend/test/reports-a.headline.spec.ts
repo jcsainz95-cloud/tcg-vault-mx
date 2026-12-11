@@ -7,6 +7,7 @@ import {
   HEADLINE_AREAS,
   labelOf,
   marginLabel,
+  roundHalfAway,
   type HeadlineArea,
   type HeadlineSettings,
   type PeriodIn,
@@ -191,6 +192,28 @@ describe('apoyos (máx. 2 + partialNote) y variantes por área', () => {
   });
   it('marketing: funnelDrop = paso con mayor caída', () => {
     expect(run('marketing', marketing(0)).supporting[0]).toEqual({ ruleId: 'funnelDrop', vars: { fromStep: 'begin_checkout', toStep: 'orders', lostBps: 9000 } });
+  });
+  it('marketing: empate en el embudo ⇒ gana el primer paso', () => {
+    const m = { ...marketing(0), funnel: [{ step: 'a', value: 100 }, { step: 'b', value: 50 }, { step: 'c', value: 25 }] };
+    expect(run('marketing', m).supporting[0].vars).toMatchObject({ fromStep: 'a', toStep: 'b', lostBps: 5000 });
+  });
+  it('marketing sin medición: notMeasured, sin cifra ni funnelDrop (nunca 0)', () => {
+    const o = run('marketing', { ...marketing(0), measured: false, visitors: { value: 0, previous: null, deltaBps: null } });
+    expect(o.headline).toEqual({ ruleId: 'notMeasured', vars: {} });
+    expect(o.supporting).toEqual([]);
+    expect(o.figures).toEqual({});
+  });
+  it('roundHalfAway: -2.5 ⇒ -3, 2.5 ⇒ 3, -2.4 ⇒ -2', () => {
+    expect([roundHalfAway(-2.5), roundHalfAway(2.5), roundHalfAway(-2.4), roundHalfAway(0)]).toEqual([-3, 3, -2, 0]);
+  });
+  it('finanzas: perHundred con resultado negativo redondea alejándose del cero', () => {
+    const o = run('finanzas', pnl(0, { result: { value: -25, previous: 0, deltaBps: null }, netSales: delta(1000, 0) }));
+    expect(o.supporting[0].vars.x).toBe(-3);
+  });
+  it('compras sin compras: no dice «guías se pagan solas»; con pérdida de guías sí', () => {
+    const none = { ...compras(0), paid: delta(0, 0), guideMarginCents: 0 };
+    expect(run('compras', none).supporting.map((x) => x.ruleId)).not.toContain('guidesPay');
+    expect(run('compras', { ...none, guideMarginCents: -5 }).supporting[0].ruleId).toBe('guidesCost');
   });
   it('0 apoyos posible', () => {
     expect(run('junta', pnl(900)).supporting).toEqual([]);

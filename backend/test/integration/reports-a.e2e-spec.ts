@@ -355,6 +355,7 @@ describe('§REPORTES-A — informe de una página: titular, ajustes, 4 datos nue
       expect(r.body.monthTotalCents).toBe(0);
       expect(r.body.missingCount).toBe(13);
       expect(r.body.configured).toBe(0);
+      expect(r.body.data.map((d: { currentMonthlyCents: unknown }) => d.currentMonthlyCents)).toEqual(Array(13).fill(null));
     });
     it('POST crea concepto con su monto; mismo nombre con otras mayúsculas/espacios ⇒ 409 FIXED_COST_NAME_TAKEN; datos inválidos 422', async () => {
       const r = await api('POST', FC, adminToken, { name: '  Bodega  chica ', monthlyCents: 3100, effectiveMonth: '2022-01' });
@@ -849,7 +850,13 @@ describe('§REPORTES-A — informe de una página: titular, ajustes, 4 datos nue
       expect(m.status).toBe(200);
       expect(m.body.area).toBe('marketing');
       expect(m.body.period).toMatchObject({ kind: 'week', timezone: 'America/Mexico_City' });
-      expect(['noBase', 'up', 'down', 'flat']).toContain(m.body.headline.ruleId);
+      expect(['noBase', 'notMeasured', 'up', 'down', 'flat']).toContain(m.body.headline.ruleId);
+      if (m.body.headline.ruleId === 'notMeasured') {
+        expect(m.body.basis).toBe('none');
+        expect(m.body.supporting).toEqual([]);
+        expect(Object.values(m.body.figures)).toEqual([null, null, null, null]);
+      }
+      for (const bad of ['from=2022-06-01', 'to=2022-06-30', 'kind=month']) expect((await H(`area=marketing&${bad}`)).status).toBe(400);
       expect(Object.keys(m.body.figures)).toEqual(['visitors', 'igSessions', 'carts', 'orders']);
       const w = await H(`area=marketing&weekStart=${m.body.period.from}`);
       expect(w.body.period.from).toBe(m.body.period.from);
@@ -864,8 +871,9 @@ describe('§REPORTES-A — informe de una página: titular, ajustes, 4 datos nue
         expect(r.text).not.toMatch(/Cents"?:\s*[1-9]/);
       }
       const inv = (await H('area=inventario', operatorToken)).body;
-      expect(inv.headline.ruleId).toBe('stockPieces');
-      expect(Object.keys(inv.figures)).toEqual(['pendingPriceCount', 'idlePieces']);
+      expect(inv.headline).toEqual({ ruleId: 'restock', vars: { toRestockCount: null } });
+      expect(inv.supporting).toEqual([]);
+      expect(Object.keys(inv.figures)).toEqual(['toRestockCount']);
       const j = await H('area=junta&from=2022-06-01&to=2022-06-30', operatorToken);
       expect(j.status).toBe(200);
       expect(j.body).toMatchObject({ headline: null, supporting: [], figures: {}, goal: null });

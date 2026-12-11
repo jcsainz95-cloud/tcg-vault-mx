@@ -68,7 +68,8 @@ export class FixedCostsService {
       presetKey: c.presetKey,
       archived: c.archivedAt !== null,
       archivedAt: c.archivedAt,
-      currentMonthlyCents: FixedCostModel.monthlyOf(row, curMonth),
+      // Sin ningún monto vigente (ni anterior) = «por capturar» ⇒ null (no 0).
+      currentMonthlyCents: row.amounts.some((a) => a.month <= curMonth) ? FixedCostModel.monthlyOf(row, curMonth) : null,
       history: (c.amounts as { effectiveMonth: Date; monthlyCents: number; createdAt?: Date; createdById?: string | null }[]).map((a) => ({
         effectiveMonth: ymOfDate(a.effectiveMonth),
         monthlyCents: a.monthlyCents,
@@ -90,7 +91,7 @@ export class FixedCostsService {
     const active = data.filter((d) => !d.archived);
     return {
       data,
-      monthTotalCents: active.reduce((s, d) => s + d.currentMonthlyCents, 0),
+      monthTotalCents: active.reduce((s, d) => s + (d.currentMonthlyCents ?? 0), 0),
       missingCount: active.filter((d) => d.history.length === 0 || !d.history.some((h) => h.effectiveMonth <= cur)).length,
       configured: active.filter((d) => d.history.some((h) => h.effectiveMonth <= cur)).length,
     };

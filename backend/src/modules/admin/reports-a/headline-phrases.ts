@@ -36,6 +36,7 @@ type Template = { es: string; en: string };
 /** Plantillas por `ruleId`; `area.ruleId` tiene prioridad (variantes por área). */
 export const HEADLINE_TEMPLATES: Record<string, Template> = {
   noBase: { es: 'Aún no hay con qué comparar: llevas {value} en {period}.', en: 'Nothing to compare with yet: you have {value} in {period}.' },
+  notMeasured: { es: 'Aún no medimos esta semana.', en: 'We have not measured this week yet.' },
   moreButLessMargin: { es: 'Vendes más que {prev}, pero cada peso deja menos.', en: 'You sell more than {prev}, but each peso earns less.' },
   up: { es: 'Vas mejor que {prev}: vendes {delta} más.', en: 'You are ahead of {prev}: sales are {delta} higher.' },
   down: { es: 'Vas atrás de {prev}: vendes {delta} menos.', en: 'You are behind {prev}: sales are {delta} lower.' },
@@ -56,7 +57,7 @@ export const HEADLINE_TEMPLATES: Record<string, Template> = {
   guidesCost: { es: 'Las guías de compra cuestan más que la tarifa retenida ({g}).', en: 'Purchase labels cost more than the retained fee ({g}).' },
   stock: { es: 'Tienes {ref} a referencia ({cost} a costo); {n} piezas sin precio.', en: 'You have {ref} at reference ({cost} at cost); {n} pieces without a price.' },
   idle: { es: '{pieces} piezas llevan más de {days} días paradas ({cost}, {share} del inventario).', en: '{pieces} pieces have been idle for more than {days} days ({cost}, {share} of inventory).' },
-  stockPieces: { es: '{n} piezas sin precio; {idle} llevan más de {days} días paradas.', en: '{n} pieces without a price; {idle} have been idle for more than {days} days.' },
+  restock: { es: '{n} por reponer.', en: '{n} to restock.' },
   opsClear: { es: 'Nada vencido por reponer.', en: 'Nothing overdue to replenish.' },
   opsOverdue: { es: '{n} por reponer vencidas; la más vieja, {days} días.', en: '{n} overdue to replenish; the oldest, {days} days.' },
   funnelDrop: { es: 'Donde más se cae el embudo de la semana: de {from} a {to} ({lost}).', en: 'Where the weekly funnel drops most: from {from} to {to} ({lost}).' },
@@ -99,11 +100,7 @@ export function renderHeadlineItem(lang: Lang, item: HeadlineItem, area?: Headli
     since: str('since'),
   };
   if (item.ruleId === 'stock') vars.n = String(num('pendingPriceCount'));
-  if (item.ruleId === 'stockPieces') {
-    vars.n = String(num('pendingPriceCount'));
-    vars.idle = String(num('idlePieces'));
-    vars.days = String(num('idleDays'));
-  }
+  if (item.ruleId === 'restock') vars.n = item.vars.toRestockCount === null || item.vars.toRestockCount === undefined ? '—' : String(num('toRestockCount'));
   if (item.ruleId === 'moreOrders' || item.ruleId === 'higherTicket') vars.delta = fmtPct(num('deltaBps'), lang);
   return tpl[lang].replace(HOLE, (_m, k: string) => vars[k] ?? `{${k}}`);
 }
