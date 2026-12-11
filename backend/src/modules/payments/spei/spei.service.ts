@@ -73,6 +73,9 @@ export function speiBlockOf(order: { totalCents: number; paymentExpiresAt: Date 
   };
 }
 
+/** Movimientos del saldo del Customer que disparan la lectura (entradas y SALIDAS: I-3b, el piso baja antes de que llegue dinero nuevo). Tipos de la doc de Stripe (NO MEDIDO contra la doc en vivo). */
+const BALANCE_READ_TYPES = new Set(['funded', 'unapplied_from_payment', 'return_canceled', 'return_initiated', 'refunded_from_payment', 'applied_to_payment', 'funding_reversed', 'adjusted_for_overdraft']);
+
 @Injectable()
 export class SpeiService {
   private readonly logger = new Logger(SpeiService.name);
@@ -271,7 +274,7 @@ export class SpeiService {
       await this.quarantine({ stripeCustomerId: customerId, stripeTxnId: txn.id, amountCents: Math.abs(txn.net_amount ?? 0), reason: 'transferred_to_balance' });
       return 'quarantined';
     }
-    if (txn.type === 'funded' || txn.type === 'unapplied_from_payment' || txn.type === 'return_canceled') {
+    if (txn.type && BALANCE_READ_TYPES.has(txn.type)) {
       return this.maybeReturnBalance(customerId, txn.id);
     }
     return 'ignored';
@@ -368,7 +371,13 @@ export class SpeiService {
         // y lo que llegue después por encima de él se devuelve normal. Se deja rastro en el log.
         if (plan.floor && balance < plan.floor.cents) {
           const lowered = Math.max(0, balance);
-          await tx.speiBalanceReturn.updateMany({ where: { id: plan.floor.id, frozenCents: { gt: lowered } }, data: { frozenCents: lowered } });
+          const lowerRes = await tx.speiBalanceReturn.updateMany({ where: { id: plan.floor.id, frozenCents: { gt: lowered } }, data: { frozenCents: lowered } });
+          // B-2: la bajada se audita en la MISMA transacción (valor anterior, nuevo, Customer, fila).
+          if (lowerRes.count === 1) {
+            await tx.auditLog.create({
+              data: { action: 'spei.floor_lowered', entityType: 'SpeiBalanceReturn', entityId: plan.floor.id, before: { frozenCents: plan.floor.cents }, after: { frozenCents: lowered, stripeCustomerId: customerId, rowId: plan.floor.id, balanceReadCents: balance } },
+            });
+          }
           this.logger.warn(`spei: piso congelado de ${customerId} baja de ${plan.floor.cents}c a ${lowered}c (saldo leído ${balance}c)`);
           plan = await this.returnPlan(tx, customerId, Math.max(0, balance));
           if (plan.frozen) return { kind: 'frozen' };

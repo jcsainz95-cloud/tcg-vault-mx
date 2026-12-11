@@ -1607,7 +1607,10 @@ export class OrdersService {
           try {
             shouldRelease = (await this.stripe.cancelPaymentIntent(order.stripePaymentIntentId)).status === 'canceled';
           } catch (e) {
-            this.logger.error(`spei: no se pudo cancelar el PI ${order.stripePaymentIntentId} de ${order.id} (${e instanceof Error ? e.name : 'error'}); la reserva la libera el barrido`);
+            // M-5e: como `closePaymentIntent`, se desambigua con el estado REAL: solo `canceled` libera en el acto; si no, la reserva se queda (la retoma el barrido).
+            const real = await this.stripe.getPaymentIntentStatus(order.stripePaymentIntentId).catch(() => null);
+            shouldRelease = real === 'canceled';
+            this.logger.error(`spei: no se pudo cancelar el PI ${order.stripePaymentIntentId} de ${order.id} (${e instanceof Error ? e.name : 'error'}); estado real ${real ?? 'desconocido'}${shouldRelease ? '; se libera' : '; la reserva la libera el barrido'}`);
           }
         } else if (!shouldRelease) {
           shouldRelease = closed.status !== null && closed.status !== 'succeeded' && closed.status !== 'processing';

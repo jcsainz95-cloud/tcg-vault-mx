@@ -266,7 +266,7 @@ export class TestStripeService extends StripeService {
     const spei = this.speiIntents.get(paymentIntentId);
     if (spei) {
       // Stripe real: un PI `succeeded` no se cancela (lanza); uno abierto se cancela y lo recibido VUELVE al saldo del Customer (`unapplied_from_payment`).
-      if (spei.status === 'succeeded') throw new Error('You cannot cancel this PaymentIntent because it has a status of succeeded.');
+      if (spei.status === 'succeeded' || spei.status === 'processing') throw new Error(`You cannot cancel this PaymentIntent because it has a status of ${spei.status}.`);
       if (spei.status === 'requires_action') {
         this.cashBalance.set(spei.customerId, (this.cashBalance.get(spei.customerId) ?? 0) + spei.receivedCents);
         spei.receivedCents = 0;
@@ -306,7 +306,7 @@ export class TestStripeService extends StripeService {
 
   public readonly speiCustomers = new Map<string, { id: string; email: string; metadata: Record<string, string> }>();
   /** Estado de cada PI SPEI: lo recibido sale de aplicar el saldo del Customer (modela customer_balance de Stripe). */
-  public readonly speiIntents = new Map<string, { id: string; amountCents: number; customerId: string; status: 'requires_action' | 'succeeded' | 'canceled'; receivedCents: number; metadata: Record<string, string>; ref: string }>();
+  public readonly speiIntents = new Map<string, { id: string; amountCents: number; customerId: string; status: 'requires_action' | 'processing' | 'succeeded' | 'canceled'; receivedCents: number; metadata: Record<string, string>; ref: string }>();
   private readonly speiByKey = new Map<string, string>();
   /** Saldo (`cash_balance`) por Customer, centavos. */
   public readonly cashBalance = new Map<string, number>();

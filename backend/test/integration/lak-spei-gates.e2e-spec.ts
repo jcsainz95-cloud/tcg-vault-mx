@@ -504,6 +504,36 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       expect(callsOf(q.customerId).slice(6).map((c) => c.amountCents)).toEqual([3000]);
     });
 
+    it('B-2: la bajada del piso escribe `spei.floor_lowered` (anterior, nuevo, Customer, fila) en la misma transacción y no se repite sin nueva bajada', async () => {
+      const q = await toQuarantine();
+      h.stripe.cashBalance.set(q.customerId, 8000);
+      expect((await resolve(q.row.id, { note: 'banco', returnedOutsideStripe: true })).status).toBe(200);
+      h.stripe.cashBalance.set(q.customerId, 2500);
+      await spei().maybeReturnBalance(q.customerId, `b2a-${RUN}`);
+      const logs = await h.prisma.auditLog.findMany({ where: { action: 'spei.floor_lowered', entityId: q.row.id } });
+      expect(logs).toHaveLength(1);
+      expect(logs[0].before).toMatchObject({ frozenCents: 8000 });
+      expect(logs[0].after).toMatchObject({ frozenCents: 2500, stripeCustomerId: q.customerId, rowId: q.row.id });
+      // Sin bajada (saldo igual al piso) no hay segunda fila.
+      await spei().maybeReturnBalance(q.customerId, `b2b-${RUN}`);
+      expect(await h.prisma.auditLog.count({ where: { action: 'spei.floor_lowered', entityId: q.row.id } })).toBe(1);
+    });
+
+    for (const type of ['return_initiated', 'refunded_from_payment', 'applied_to_payment', 'funding_reversed', 'adjusted_for_overdraft']) {
+      it(`I-3b: un evento de saldo \`${type}\` dispara la lectura: piso 8000, el saldo sale a 0 y luego entran 3000 ⇒ 1 devolución de 3000`, async () => {
+        const q = await toQuarantine();
+        h.stripe.cashBalance.set(q.customerId, 8000);
+        expect((await resolve(q.row.id, { note: 'banco', returnedOutsideStripe: true })).status).toBe(200);
+        h.stripe.balanceReturnOutcome = 'succeeded';
+        h.stripe.cashBalance.set(q.customerId, 0);
+        expect(await spei().onCashBalanceTransaction({ id: `cbt_out_${type}_${RUN}`, type, customer: q.customerId, net_amount: -8000 })).toBe('none');
+        expect((await rowsOf(q.customerId))[0].frozenCents).toBe(0);
+        h.stripe.cashBalance.set(q.customerId, 3000);
+        expect(await spei().onCashBalanceTransaction({ id: `cbt_in_${type}_${RUN}`, type: 'funded', customer: q.customerId, net_amount: 3000 })).toBe('returning');
+        expect(callsOf(q.customerId).slice(6).map((c) => c.amountCents)).toEqual([3000]);
+      });
+    }
+
     it('I-3: una lectura FALLIDA no baja el piso (frozen 8000 sigue en 8000) y el exceso por encima del piso se devuelve normal', async () => {
       const q = await toQuarantine();
       h.stripe.cashBalance.set(q.customerId, 8000);
@@ -558,8 +588,21 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       }
     });
 
-    // `processing`: el doble de Stripe cancela cualquier PI SPEI que no sea `succeeded`, así que solo `succeeded` es ejercitable aquí.
-    for (const state of ['succeeded'] as const) {
+    it('M-5e: si la cancelación explícita lanza pero Stripe dice que el PI ya está `canceled`, la reserva se libera en el acto', async () => {
+      const itemId = await noInstructions();
+      try {
+        const res = await patch('cancelPaymentIntent', async () => { throw new Error('e2e: cancel down'); }, () =>
+          patch('getPaymentIntentStatus', async (id: string) => (id.startsWith('pi_') ? 'canceled' : null), () => session({ inventoryItemIds: [itemId], shippingAddress: ADDRESS, paymentMethod: 'spei' })),
+        );
+        expect(res.status).toBe(503);
+        expect(await itemStatus(itemId)).toBe('listed');
+      } finally {
+        h.stripe.voucherUntil = null;
+      }
+    });
+
+    // `processing` y `succeeded`: el doble de Stripe lanza al cancelar ambos, como Stripe real (M-5d).
+    for (const state of ['succeeded', 'processing'] as const) {
       it(`M-5b: sin instrucciones y el PI ya está \`${state}\` ⇒ NO se libera la reserva ni el pedido`, async () => {
         h.stripe.speiInstructionsMissing = true;
         const itemId = await mkItem();
