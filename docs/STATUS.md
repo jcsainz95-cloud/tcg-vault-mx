@@ -113,11 +113,10 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 - **Deuda** (SPEI-S5, no se hace ahora): mover los métodos SPEI de `orders.service.ts` a `payments/spei/` y dividir `spei.service.ts` (~500 líneas). Devops: definir `SPEI_IP_HASH_SECRET` (hoy cae a `JWT_ACCESS_SECRET`; sin ninguno SPEI no se ofrece).
 - **NO MEDIDO**: Stripe real (`customers.list` por correo, refunds `origin=customer_balance`, retraso real del saldo tras confirmar); tope global bajo concurrencia (es blando); frontend.
 
-## Frontend (frontend) — 2026-12-11 · correcciones §SPEI tras gate QA (IMPORTANTE-2, menores 7 y 8) · sin push · pendiente re-gate qa
-- SPEI sin `payment`/503 `SPEI_INSTRUCTIONS_UNAVAILABLE`: mensaje es/en + botón «Pagar con tarjeta»; `StripePaymentModal` solo abre con `clientSecret` y nunca con SPEI (`GuestCheckoutView`, `CheckoutView`).
-- `/pedido`: cancelado + SPEI + `paymentExpiresAt` vencido ⇒ «VENCIÓ» + nota de devolución, sin CLABE (`PublicOrderTracking.tsx`).
-- `TrustStrip` (cabecera del checkout) refleja método (tarjeta/SPEI) y entrega (envío/recoger).
-- Medido: vitest completo 629 archivos / 7417 pruebas verdes (2 archivos omitidos); `tsc` sin salida; lint 0 errores; build + postbuild OK; e2e `lak-spei`+`checkout` 8/8 a 390; `check-doc-size` verde. NO MEDIDO: `check-format-mix` (sin `origin/main`; con BASE_REF=HEAD no evaluó nada); ediciones JSON solo con líneas añadidas.
+## Frontend (frontend) — 2026-12-11 · re-gate §SPEI: BLOQUEANTE-F1 corregido, M-4 BLOQUEADO por contrato · sin push · pendiente re-gate qa
+- F1: si `speiAvailable` pasa a false con SPEI elegido, el método vuelve a `card` y sale el aviso `checkout.paymentMethod.speiLost` (es/en); el modal abre si hay `clientSecret` y la sesión no es SPEI (`CheckoutView`, `GuestCheckoutView`). Pruebas `CheckoutSpeiFlip` y `GuestCheckoutSpeiFlip`.
+- M-4 ABIERTO (backend/arquitecto): la lectura pública (`orders.service.ts:2451`, `guest-checkout.service.ts:1362`) no expone `failureReason` ni motivo de cancelación; sin él `PublicOrderTracking.tsx:75` no distingue vencido de sustituido/`internal_error`. No se inventó campo. Pedido: exponer p. ej. `failureReason` en la lectura pública (contrato) y el front filtra por `expired`.
+- Medido: vitest 631 archivos / 7421 pruebas verdes (2 omitidos); `tsc` 0; lint 0 errores (1 aviso previo en NotifyForm); build + postbuild OK; e2e `lak-spei`+`checkout` 8/8 chromium. `check-doc-size`: ver commit.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

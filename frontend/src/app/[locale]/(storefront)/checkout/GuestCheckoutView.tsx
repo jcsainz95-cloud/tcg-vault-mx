@@ -184,6 +184,13 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   const speiOn = ruleQuery.data?.speiAvailable === true;
   const isPickup = destination === 'pickup';
   const useSpei = speiOn && paymentMethod === 'spei';
+  // §SPEI (QA F1): si el servidor deja de ofrecer SPEI tras elegirlo, el método vuelve a tarjeta y se avisa en una línea.
+  useEffect(() => {
+    if (ruleQuery.data && ruleQuery.data.speiAvailable !== true && paymentMethod === 'spei') {
+      setPaymentMethod('card');
+      setPayError(t('paymentMethod.speiLost'));
+    }
+  }, [ruleQuery.data, paymentMethod, t]);
   const [quoteOff, setQuoteOff] = useState(false);
   const v3On = ruleQuery.data?.v3Enabled !== false && !quoteOff;
   const shipQuote = useShippingQuote({
@@ -1082,7 +1089,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       )}
 
       <StripePaymentModal
-        open={!!session?.stripe?.clientSecret && paymentMethod !== 'spei'}
+        open={!!session?.stripe?.clientSecret && session.payment?.kind !== 'spei'}
         onClose={() => setSession(null)}
         clientSecret={session?.stripe?.clientSecret ?? null}
         /*

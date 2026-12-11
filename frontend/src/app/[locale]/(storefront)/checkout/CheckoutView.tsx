@@ -112,6 +112,13 @@ export function CheckoutView() {
   const [speiFailed, setSpeiFailed] = useState(false);
   const [speiOrder, setSpeiOrder] = useState<CheckoutSessionResponse | null>(null);
   const useSpei = speiOn && paymentMethod === 'spei';
+  // §SPEI (QA F1): si el servidor deja de ofrecer SPEI tras elegirlo, el método vuelve a tarjeta y se avisa en una línea.
+  useEffect(() => {
+    if (ruleQuery.data && ruleQuery.data.speiAvailable !== true && paymentMethod === 'spei') {
+      setPaymentMethod('card');
+      setPayError(t('paymentMethod.speiLost'));
+    }
+  }, [ruleQuery.data, paymentMethod, t]);
   const isDesktop = useIsDesktop();
   /** L6: un doble toque en PAGAR crea UNA sesión (el estado `creating` llega tarde para el 2.º evento del tick). */
   const payInFlight = useRef(false);
@@ -564,7 +571,7 @@ export function CheckoutView() {
       )}
 
       <StripePaymentModal
-        open={!!session?.stripe?.clientSecret && paymentMethod !== 'spei'}
+        open={!!session?.stripe?.clientSecret && session.payment?.kind !== 'spei'}
         onClose={() => setSession(null)}
         clientSecret={session?.stripe?.clientSecret ?? null}
         returnUrl={`${typeof window !== 'undefined' ? window.location.origin : ''}/${locale}/orders`}

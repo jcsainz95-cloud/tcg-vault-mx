@@ -587,7 +587,8 @@
       "pendingLimit": "Ya tienes varios pedidos esperando transferencia. Paga uno o espera a que venza para crear otro.",
       "tooLow": "La transferencia SPEI requiere un total de al menos MX$10.00. Paga con tarjeta.",
       "instructionsUnavailable": "No pudimos generar los datos de la transferencia. No se cobró nada; intenta de nuevo o paga con tarjeta.",
-      "switchToCard": "Pagar con tarjeta"
+      "switchToCard": "Pagar con tarjeta",
+      "speiLost": "La transferencia SPEI no está disponible por ahora; puedes pagar con tarjeta."
     },
     "spei": {
       "screenEyebrow": "PEDIDO RESERVADO",
