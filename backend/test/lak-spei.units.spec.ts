@@ -258,12 +258,12 @@ describe('informe diario (LAK A.4 / SPEI regla 9): pedidos por recoger y cuarent
     const o = { toPickUp: 3, oldestPickupDays: 12, pickupOverdue: 1, quarantineCount: 2, quarantineCents: 150000 };
     const es = opsDigestLines(o, 'es');
     expect(es).toHaveLength(2);
-    expect(es[0]).toContain('Por recoger en Lak: 3');
+    expect(es[0]).toContain('Por recoger en persona: 3');
     expect(es[0]).toContain('el más antiguo 12 d');
     expect(es[0]).toContain('1 sin recoger a 30 días');
     expect(es[1]).toContain('cuarentena');
     expect(es[1]).toContain('$1,500.00');
-    expect(opsDigestLines(o, 'en')[0]).toContain('To pick up at Lak: 3');
+    expect(opsDigestLines(o, 'en')[0]).toContain('To pick up in person: 3');
     expect(opsDigestLines({ toPickUp: 0, oldestPickupDays: null, pickupOverdue: 0, quarantineCount: 0, quarantineCents: 0 }, 'es')).toEqual([]);
   });
 });

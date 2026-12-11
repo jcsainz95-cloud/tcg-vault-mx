@@ -870,11 +870,11 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /admin/orders', param: 'fulfillmentMode', clazz: 'E', allowed: Object.values(FulfillmentMode), valid: 'vault', alterno: 'direct_ship', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
   // §PEDIDOS-FALLIDOS (API_CONTRACT_PEDIDOS_FALLIDOS §3, PF-5): clase E derivada de `enum OrderFailureReason`; la decidió el arquitecto en el anexo ⇒ `transcrita`.
   { route: 'GET /admin/orders', param: 'failureReason', clazz: 'E', allowed: Object.values(OrderFailureReason), valid: 'canceled', alterno: 'expired', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
-  // §LAK A.2 / §SPEI B.3 (API_CONTRACT_LAK_SPEI): clase E derivada de `enum OrderFulfillment` / `enum PaymentMethodKind`; la fila de §0-Q aún no existe ⇒ PENDIENTE-ARQUITECTO.
-  { route: 'GET /admin/orders', param: 'fulfillment', clazz: 'E', allowed: Object.values(OrderFulfillment), valid: 'pickup_lak', alterno: 'ship', auth: 'admin', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
-  { route: 'GET /admin/orders', param: 'paymentMethod', clazz: 'E', allowed: Object.values(PaymentMethodKind), valid: 'spei', alterno: 'card', auth: 'admin', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
-  { route: 'GET /admin/shipments/picking-list', param: 'fulfillment', clazz: 'E', allowed: Object.values(OrderFulfillment), valid: 'pickup_lak', alterno: 'ship', auth: 'admin', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
-  { route: 'GET /admin/reports/operations/flow', param: 'fulfillment', clazz: 'E', allowed: Object.values(OrderFulfillment), valid: 'pickup_lak', alterno: 'ship', obs: OBS_OPS_FLOW, auth: 'admin', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO', extra: () => 'from=2021-03-01&to=2021-03-07' },
+  // §LAK A.2 / §SPEI B.3 (API_CONTRACT_LAK_SPEI): clase E derivada de `enum OrderFulfillment` / `enum PaymentMethodKind`; la conciliación del arquitecto (4714564d) las transcribió ⇒ `transcrita`.
+  { route: 'GET /admin/orders', param: 'fulfillment', clazz: 'E', allowed: Object.values(OrderFulfillment), valid: 'pickup_lak', alterno: 'ship', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: 'GET /admin/orders', param: 'paymentMethod', clazz: 'E', allowed: Object.values(PaymentMethodKind), valid: 'spei', alterno: 'card', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: 'GET /admin/shipments/picking-list', param: 'fulfillment', clazz: 'E', allowed: Object.values(OrderFulfillment), valid: 'pickup_lak', alterno: 'ship', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: 'GET /admin/reports/operations/flow', param: 'fulfillment', clazz: 'E', allowed: Object.values(OrderFulfillment), valid: 'pickup_lak', alterno: 'ship', obs: OBS_OPS_FLOW, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita', extra: () => 'from=2021-03-01&to=2021-03-07' },
   { route: 'GET /admin/orders', param: 'mismatch', clazz: 'L', allowed: ['true', 'false'], valid: 'true', alterno: 'false', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
   { route: 'GET /admin/users/:id/audit', path: (c) => `/admin/users/${c.userId}/audit`, param: 'scope', clazz: 'R', allowed: USER_AUDIT_SCOPE_VALUES, valid: 'actor', alterno: 'both', auth: 'admin', echoValue: false },
   // ⚠️ `valid: 'price_desc'` y no `'price_asc'`: los dos sellados del fixture comparten `createdAt`
@@ -1954,8 +1954,6 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
       'GET /admin/manual-refunds?status=',
       // ⛔ `GET /admin/orders?refundReview=` estuvo aquí desde v1.80.8.6 y **SALIÓ en v1.80.8.8** ((10).3): el
       // arquitecto escribió su fila en §0-Q punto 4 (clase L, dominio `pending`).
-      'GET /admin/orders?fulfillment=',
-      'GET /admin/orders?paymentMethod=',
       'GET /admin/refunds?kind=',
       'GET /admin/refunds?requestedByRole=',
       'GET /admin/refunds?status=',
@@ -1971,8 +1969,6 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
       // contrato**, no borrándola de aquí.
       // ⛔ Los cuatro ejes de `GET /admin/reports/wishlist-demand*` (§WSH.8) estuvieron aquí en v1.87 y **SALIERON en
       // v1.88⟨release-s7⟩**: el arquitecto escribió sus filas en §0-Q punto 4 (BACKEND_NOTES §85).
-      'GET /admin/reports/operations/flow?fulfillment=',
-      'GET /admin/shipments/picking-list?fulfillment=',
       'GET /admin/vaults/:userId/master-sets?sort=',
       'GET /admin/vaults/:userId/sealed?condition=',
       'GET /admin/vaults/:userId/sealed?sealedSubtype=',
@@ -2273,10 +2269,10 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // §CARDSHOW-EVENTOS E2 — 116 → **117** y 19 fijo: `GET /admin/card-show/events/:id/page/preview?as=` (SELECTOR cerrado; `transcrita`: FORMAS §6-bis del arquitecto).
     // §CARDSHOW-RECUPERA CSR-25 — 117 → **119** y 19 fijo: `kind` de `GET /admin/card-show/contacts` y de su `export.csv` (clase L, `transcrita`).
     // ⭐ §REPORTES-A — 119 → **123** y 19 fijo: `area`/`kind` de `GET /admin/reports/headline`, `kind` de `buylist/profit` y `groupBy` de `buylist/series` (clase L; dominios en `reports-a/`).
-    // ⭐ §LAK/§SPEI — 123 → **127** y pendientes 19 → **23**: `fulfillment` y `paymentMethod` de `GET /admin/orders`, `fulfillment` de `picking-list` y de `operations/flow` (clase E, derivadas de
-    // `OrderFulfillment`/`PaymentMethodKind`). Sin fila en §0-Q aún ⇒ PENDIENTE-ARQUITECTO (se anota en STATUS).
+    // ⭐ §LAK/§SPEI — 123 → **127** y pendientes 19 fijo (las 4 filas quedan `transcrita`): `fulfillment` y `paymentMethod` de `GET /admin/orders`, `fulfillment` de `picking-list` y de `operations/flow` (clase E, derivadas de
+    // `OrderFulfillment`/`PaymentMethodKind`). Filas del anexo (§A/§B) ⇒ `transcrita`.
     expect(REGISTRO.length).toBe(127);
-    expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(23);
+    expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(19);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
     // `@Query()` sin nombre. Estos números son el techo, y el techo solo baja.

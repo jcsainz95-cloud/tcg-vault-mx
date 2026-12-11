@@ -268,7 +268,7 @@ export function opsDigestLines(o: SpendDigestOpsLine, l: MailLocale): string[] {
   if (o.toPickUp > 0) {
     const oldest = o.oldestPickupDays === null ? '' : en ? ` · oldest ${o.oldestPickupDays} d` : ` · el más antiguo ${o.oldestPickupDays} d`;
     const over = o.pickupOverdue > 0 ? (en ? ` · ${o.pickupOverdue} unclaimed after 30 days` : ` · ${o.pickupOverdue} sin recoger a 30 días`) : '';
-    out.push(en ? `To pick up at Lak: ${o.toPickUp}${oldest}${over}` : `Por recoger en Lak: ${o.toPickUp}${oldest}${over}`);
+    out.push(en ? `To pick up in person: ${o.toPickUp}${oldest}${over}` : `Por recoger en persona: ${o.toPickUp}${oldest}${over}`);
   }
   if (o.quarantineCount > 0) {
     out.push(

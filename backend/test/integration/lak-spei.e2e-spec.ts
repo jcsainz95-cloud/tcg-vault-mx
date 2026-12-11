@@ -1,5 +1,5 @@
 /**
- * lak-spei.e2e-spec.ts — §LAK (Recoger en Lak con cita) + §SPEI (transferencia con customer_balance), API_CONTRACT_LAK_SPEI.
+ * lak-spei.e2e-spec.ts — §LAK (Recoger en persona con cita) + §SPEI (transferencia con customer_balance), API_CONTRACT_LAK_SPEI.
  * Postgres REAL + app Nest REAL + Stripe SIMULADO (`TestStripeService`: PaymentIntent con estado, saldo del Customer, devoluciones): ⛔ nunca llaves ni cuenta
  * reales. Cubre LAK-1..12 y SPEI-1..22 que el servidor puede medir (los de pantalla son del frontend).
  */
@@ -112,7 +112,7 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
   });
 
   // ============================================================================================ §LAK
-  describe('§LAK — Recoger en Lak (con cita)', () => {
+  describe('§LAK — Recoger en persona (con cita)', () => {
     it('LAK-1/5: la sesión pública ofrece la opción (dirección de UNA constante); con `lak_pickup_enabled=off` desaparece y la sesión da 409 PICKUP_DISABLED', async () => {
       const on = await h.api('GET', '/checkout/shipping-rule');
       expect(on.body.pickupLak).toEqual({ enabled: true, name: 'Lak Rincón Deli', address: expect.stringContaining('Pico de Verapaz 435, local 1, Jardines en la Montaña, Tlalpan, CDMX') });
@@ -231,13 +231,13 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       expect(onlyPickup.body.byFulfillment.toShip).toBe(0);
       expect(onlyPickup.body.total.ordersIn).toBeLessThan(all.body.total.ordersIn);
       expect((await h.api('GET', `/admin/reports/operations/flow?from=${day}&to=${day2}&fulfillment=banana`, { token: adminToken })).status).toBe(400);
-      // Lista de pedidos del admin: filtro `fulfillment` (clase E) y etiqueta «Recoger en Lak».
+      // Lista de pedidos del admin: filtro `fulfillment` (clase E) y etiqueta «Recoger en persona».
       const list = await h.api('GET', '/admin/orders?fulfillment=pickup_lak&pageSize=100', { token: adminToken });
       expect(list.body.data.some((o: any) => o.id === pickupId && o.pickupLak === true)).toBe(true);
       expect(list.body.data.some((o: any) => o.id === shipId)).toBe(false);
       expect(list.body.data.every((o: any) => o.speiRequestIpHash === undefined && o.stripeCustomerId === undefined)).toBe(true);
       expect((await h.api('GET', '/admin/orders?fulfillment=banana', { token: adminToken })).status).toBe(400);
-      // «Armado» (picking-list): etiqueta «Recoger en Lak» y filtro `fulfillment`; los retiros de bóveda no son de ninguno de los dos.
+      // «Armado» (picking-list): etiqueta «Recoger en persona» y filtro `fulfillment`; los retiros de bóveda no son de ninguno de los dos.
       const picking = await h.api('GET', '/admin/shipments/picking-list?fulfillment=pickup_lak', { token: adminToken });
       expect(picking.status).toBe(200);
       expect(picking.body.data.some((r: any) => r.orderId === pickupId && r.pickupLak === true && r.fulfillment === 'pickup_lak')).toBe(true);
@@ -246,6 +246,35 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       const pickingShip = await h.api('GET', '/admin/shipments/picking-list?fulfillment=ship', { token: adminToken });
       expect(pickingShip.body.data.some((r: any) => r.orderId === shipId && r.pickupLak === false)).toBe(true);
       expect((await h.api('GET', '/admin/shipments/picking-list?fulfillment=banana', { token: adminToken })).status).toBe(400);
+    });
+
+    it('LAK-6 (anexo CAMBIOS-BACKEND 1/2): `GET /admin/shipments` y picking-list llevan `fulfillment` y `pickupOverdue` (marca sí / marca no / pedido de envío / retiro de bóveda), sin N+1', async () => {
+      const mkPaid = async (extra: Record<string, unknown>) => {
+        const r = await session({ inventoryItemIds: [await mkItem()], shippingAddress: ADDRESS, ...extra });
+        await h.sendStripeWebhook({ type: 'payment_intent.succeeded', data: { object: { id: r.body.stripe.paymentIntentId, amount: r.body.breakdown.totalCents, currency: 'mxn' } } });
+        return r.body.orderId as string;
+      };
+      const marked = await mkPaid({ fulfillment: 'pickup_lak' });
+      const unmarked = await mkPaid({ fulfillment: 'pickup_lak' });
+      const shipId = await mkPaid({});
+      await h.prisma.orderNotice.create({ data: { orderId: marked, kind: 'pickup_overdue', ref: '' } });
+      const user = await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email } });
+      const vault = await h.prisma.shipmentRequest.create({ data: { userId: user.id, addressSnapshot: {}, shippingFeeCents: 0, priceConvention: 'IVA_INCLUSIVE', feeConvention: 'FEE_ON_TOP' } });
+      const spy = jest.spyOn(h.prisma.orderNotice, 'findMany');
+      const list = await h.api('GET', '/admin/shipments?pageSize=100', { token: adminToken });
+      expect(list.status).toBe(200);
+      expect(spy.mock.calls.filter(([a]: any) => a?.where?.kind === 'pickup_overdue')).toHaveLength(1);
+      spy.mockRestore();
+      const row = (orderId: string) => list.body.data.find((r: any) => r.orderId === orderId);
+      expect(row(marked)).toMatchObject({ fulfillment: 'pickup_lak', pickupOverdue: true });
+      expect(row(unmarked)).toMatchObject({ fulfillment: 'pickup_lak', pickupOverdue: false });
+      expect(row(shipId)).toMatchObject({ fulfillment: 'ship', pickupOverdue: false });
+      expect(list.body.data.find((r: any) => r.id === vault.id)).toMatchObject({ kind: 'vault_withdrawal', fulfillment: 'ship', pickupOverdue: false });
+      const picking = await h.api('GET', '/admin/shipments/picking-list', { token: adminToken });
+      const prow = (orderId: string) => picking.body.data.find((r: any) => r.orderId === orderId);
+      expect(prow(marked)).toMatchObject({ fulfillment: 'pickup_lak', pickupLak: true, pickupOverdue: true });
+      expect(prow(unmarked)).toMatchObject({ pickupLak: true, pickupOverdue: false });
+      expect(prow(shipId)).toMatchObject({ fulfillment: 'ship', pickupOverdue: false });
     });
 
     it('un fallo del correo libera la marca y el siguiente ciclo reintenta (nunca un correo perdido ni dos)', async () => {

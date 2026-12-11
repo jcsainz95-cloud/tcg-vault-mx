@@ -10,7 +10,7 @@ import { SpeiService } from './spei.service';
 export const SPEI_RECONCILE_EXPIRED_WINDOW_MS = 72 * 3_600_000;
 
 /**
- * §SPEI regla 13 + B.4 — los trabajos programados de SPEI y de «Recoger en Lak». Cada uno es una función `run*` sin estado (el planificador
+ * §SPEI regla 13 + B.4 — los trabajos programados de SPEI y de «Recoger en persona». Cada uno es una función `run*` sin estado (el planificador
  * los dispara; la prueba los llama directo). ⛔ Ninguno pide dinero al cliente ni cambia importes: solo lee Stripe y ejecuta los MISMOS
  * manejadores que los webhooks (idempotentes).
  */

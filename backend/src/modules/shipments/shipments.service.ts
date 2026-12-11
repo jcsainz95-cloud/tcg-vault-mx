@@ -226,8 +226,11 @@ export interface ShipPreparationOrderDTO {
   orderId: string | null;
   orderNumber: string | null;
   destination: 'ship';
-  /** §LAK A.1.4 (aditivo): forma de entrega del pedido (`pickup_lak` ⇒ etiqueta «Recoger en Lak»; retiro de bóveda y pedidos viejos ⇒ `ship`). */
+  /** §LAK A.1.4 (aditivo): forma de entrega del pedido (`pickup_lak` ⇒ etiqueta «Recoger en persona»; retiro de bóveda y pedidos viejos ⇒ `ship`). */
   fulfillment: 'ship' | 'pickup_lak';
+  /** §LAK (anexo, CAMBIOS-BACKEND 2): `true` ⇔ existe `OrderNotice kind='pickup_overdue'` (30 días sin recoger). */
+  pickupOverdue: boolean;
+  /** Alias de `fulfillment === 'pickup_lak'` (el cliente usa `fulfillment`). */
   pickupLak: boolean;
   requestedAt: string;
   /**
@@ -1011,13 +1014,14 @@ export class ShipmentsService {
         take: pageSize,
         include: {
           items: true,
-          order: { select: { orderNumber: true, guestEmail: true, fulfillmentMode: true, userId: true, shippingFeeCents: true } },
+          order: { select: { orderNumber: true, guestEmail: true, fulfillmentMode: true, fulfillment: true, userId: true, shippingFeeCents: true } },
         },
       }),
       this.prisma.shipmentRequest.count({ where }),
     ]);
+    const overdue = await this.pickupOverdueOrderIds(data.map((s) => s.orderId));
     const rows = [];
-    for (const s of data) rows.push({ ...this.withAdminKind(s), ...(await this.adminIdentity(s)), ...(await this.labelFieldsOf(s, actorRole ?? null)) });
+    for (const s of data) rows.push({ ...this.withAdminKind(s, s.orderId != null && overdue.has(s.orderId)), ...(await this.adminIdentity(s)), ...(await this.labelFieldsOf(s, actorRole ?? null)) });
     return { data: rows, page, pageSize, total };
   }
 
@@ -1258,7 +1262,7 @@ export class ShipmentsService {
       where: { id },
       include: {
         items: { include: { inventoryItem: { include: { card: true, location: true } } } },
-        order: { select: { orderNumber: true, guestEmail: true, fulfillmentMode: true, userId: true, shippingFeeCents: true } },
+        order: { select: { orderNumber: true, guestEmail: true, fulfillmentMode: true, fulfillment: true, userId: true, shippingFeeCents: true } },
       },
     });
     if (!shipment) throw BusinessException.notFound();
@@ -1278,8 +1282,9 @@ export class ShipmentsService {
     const requesters = requesterIds.length ? await this.prisma.user.findMany({ where: { id: { in: requesterIds } }, select: { id: true, name: true } }) : [];
     const names = new Map(requesters.map((u) => [u.id, nullIfBlank(u.name)]));
     const refunds: PaymentRefundDTO[] = refundRows.map((r) => RefundLedgerService.toDto(r, names.get(r.requestedByUserId) ?? null));
+    const overdueDetail = await this.pickupOverdueOrderIds([shipment.orderId]);
     return {
-      ...this.withAdminKind(shipment),
+      ...this.withAdminKind(shipment, shipment.orderId != null && overdueDetail.has(shipment.orderId)),
       // ⭐ rev BSD-1 (§BSD.5): `inbound` solo en la guía de ENTRADA (`null` en salida).
       inbound: await this.inboundOf(shipment),
       ...(await this.adminIdentity(shipment)),
@@ -1316,6 +1321,14 @@ export class ShipmentsService {
     };
   }
 
+  /** §LAK: ids de pedido con la marca `OrderNotice kind='pickup_overdue'` — UNA consulta por página (sin N+1). */
+  private async pickupOverdueOrderIds(orderIds: (string | null)[]): Promise<Set<string>> {
+    const ids = [...new Set(orderIds.filter((x): x is string => x != null))];
+    if (ids.length === 0) return new Set();
+    const rows = await this.prisma.orderNotice.findMany({ where: { orderId: { in: ids }, kind: 'pickup_overdue' }, select: { orderId: true } });
+    return new Set(rows.map((r) => r.orderId));
+  }
+
   /**
    * v1.21-guest-checkout (§M4, ADITIVO): la cola de M4 pasa a tener DOS tipos de envío. `kind` se
    * DERIVA de `orderId == null` (discriminador único); `orderNumber`/`guestEmail`/`recipientName`
@@ -1328,10 +1341,11 @@ export class ShipmentsService {
         orderNumber: string | null;
         guestEmail: string | null;
         fulfillmentMode: FulfillmentMode;
+        fulfillment?: OrderFulfillment;
         shippingFeeCents?: number;
       } | null;
     },
-  >(s: T) {
+  >(s: T, pickupOverdue = false) {
     const snapshot = (s.addressSnapshot ?? {}) as { recipientName?: string };
     const { order } = s;
     return {
@@ -1343,6 +1357,9 @@ export class ShipmentsService {
         s.orderId == null ? ('vault_withdrawal' as const) : this.kindForFulfillment(order?.fulfillmentMode, s.id),
       ),
       orderNumber: order?.orderNumber ?? undefined,
+      // §LAK A.1.4 (anexo, CAMBIOS-BACKEND 1): forma de entrega y marca de 30 días sin recoger (bóveda y pedidos viejos ⇒ `ship`/`false`).
+      fulfillment: (order?.fulfillment ?? 'ship') as OrderFulfillment,
+      pickupOverdue,
       // §PERSONA: lo que el cliente PAGÓ de flete (lectura; ⛔ no se reembolsa solo): el pedido directo lo cobra en su `Order`
       // (la fila del envío lleva 0 a propósito); el retiro de bóveda, en la fila del envío.
       shippingFeeChargedCents: s.orderId == null ? s.shippingFeeCents : (order?.shippingFeeCents ?? 0),
@@ -1441,7 +1458,7 @@ export class ShipmentsService {
       destination,
       PREPARATION_DESTINATION_VALUES,
     );
-    // §LAK A.2 (clase E, derivada de `OrderFulfillment`): «Recoger en Lak» vs envío. Un retiro de bóveda y una colocación no son ninguno de los dos pedidos.
+    // §LAK A.2 (clase E, derivada de `OrderFulfillment`): «Recoger en persona» vs envío. Un retiro de bóveda y una colocación no son ninguno de los dos pedidos.
     const fulfillmentFilter = parseEnumFilter('fulfillment', fulfillment, Object.values(OrderFulfillment) as readonly OrderFulfillment[]);
     const where: Prisma.ShipmentRequestWhereInput = { ...OUTBOUND_ONLY, status: 'picking', ...(fulfillmentFilter ? { order: { fulfillment: fulfillmentFilter } } : {}) }; // rev BSD-1 (censo BSD-B23)
     const dia = ShipmentsService.parseDayFilter(date);
@@ -1461,7 +1478,8 @@ export class ShipmentsService {
       },
     });
     const shipRows: ShipPreparationOrderDTO[] = [];
-    for (const sh of shipments) shipRows.push(await this.toPreparationOrder(sh));
+    const overdue = await this.pickupOverdueOrderIds(shipments.map((sh) => sh.orderId));
+    for (const sh of shipments) shipRows.push(await this.toPreparationOrder(sh, sh.orderId != null && overdue.has(sh.orderId)));
     // ⭐ v1.79 (§M4-VAULT.3) — la SEGUNDA fuente: las colocaciones pendientes (cubeta `vault`). La
     // proyección y las reglas (`P`, `customerDrawers`, preparación) viven en `modules/vault/`: esta
     // cola solo LEE. Mismo `?date=` aplicado a `VaultPlacement.createdAt`.
@@ -1603,7 +1621,7 @@ export class ShipmentsService {
   }
 
   /** §M4-PREP — proyecta UN `ShipmentRequest` en `picking` a su renglón de «Pedidos a preparar». */
-  private async toPreparationOrder(s: PreparationShipmentRow): Promise<ShipPreparationOrderDTO> {
+  private async toPreparationOrder(s: PreparationShipmentRow, pickupOverdue: boolean): Promise<ShipPreparationOrderDTO> {
     const destination = this.destinationOf(s);
     const snapshot = ShipmentsService.addressSnapshotOf(s.addressSnapshot);
     // ⭐ v1.80 (§M4-SHIP.3) — la rama `ship` es INTERACTIVA: marcas, disponibilidad, reembolso y el comprador
@@ -1620,6 +1638,7 @@ export class ShipmentsService {
       orderNumber: nullIfBlank(s.order?.orderNumber),
       destination,
       fulfillment: s.order?.fulfillment ?? 'ship',
+      pickupOverdue,
       pickupLak: s.order?.fulfillment === 'pickup_lak',
       requestedAt: s.requestedAt.toISOString(),
       customer,

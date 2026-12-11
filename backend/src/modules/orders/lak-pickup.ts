@@ -1,5 +1,5 @@
 /**
- * §LAK (API_CONTRACT_LAK_SPEI §A.1.5/§A.1.6) — «Recoger en Lak (con cita)». UNA constante: lugar y texto de la cita. Cambiar la dirección = un solo sitio
+ * §LAK (API_CONTRACT_LAK_SPEI §A.1.5/§A.1.6) — «Recoger en persona (con cita)». UNA constante: lugar y texto de la cita. Cambiar la dirección = un solo sitio
  * (la sesión de checkout, la ficha, Nosotros y los correos la leen de aquí).
  *
  * Lak Rincón Deli es un café abierto al público: NO es tienda TCG HUNT con horario; se entrega solo con cita.

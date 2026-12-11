@@ -1739,9 +1739,9 @@ export class OrdersService {
     // 💰 v1.110⟨descuentos⟩ (§DSC.6): el código (opcional) y la IP del límite de intentos. Sin código ⇒ la conducta de hoy.
     opts: { discountCode?: unknown; ip?: string | null; paymentMethod?: 'card' | 'spei'; fulfillment?: 'ship' | 'pickup_lak' } = {},
   ): Promise<CheckoutSessionResult & { discount?: DiscountQuoteDTO }> {
-    // §LAK A.2: «Recoger en Lak» solo existe para compra a domicilio; con destino bóveda ⇒ 400 (la carta no sale, no hay nada que recoger).
+    // §LAK A.2: «Recoger en persona» solo existe para compra a domicilio; con destino bóveda ⇒ 400 (la carta no sale, no hay nada que recoger).
     if (opts.fulfillment === 'pickup_lak') {
-      throw BusinessException.validation('VALIDATION_ERROR', 'Pickup at Lak is only available for home purchases, not for the vault', { field: 'fulfillment' });
+      throw BusinessException.validation('VALIDATION_ERROR', 'In-person pickup is only available for home purchases, not for the vault', { field: 'fulfillment' });
     }
     // §SPEI: `409 SPEI_UNAVAILABLE` ANTES de tocar nada; plazo e IP-hash para la reserva extendida y el límite anti-abuso.
     const speiPrep = await this.prepareSpei(opts.paymentMethod, opts.ip);

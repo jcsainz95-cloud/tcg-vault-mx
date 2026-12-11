@@ -161,6 +161,7 @@ function makeService(
     // `ship`; la fila `vault` en detalle la prueban `shipments.picking-list.vault.spec.ts` y la integración.
     ...vaultReadMocks(placements),
     shipmentRequest: { findMany: jest.fn().mockResolvedValue(rows) },
+    orderNotice: { findMany: jest.fn().mockResolvedValue([]) }, // §LAK: `pickupOverdue` (una consulta por cola)
   };
   withM61Defaults(prisma);
   // ⭐ v1.80 (§M4-SHIP.3): la rama `ship` la proyecta `ShipmentPrepService` (marcas, disponibilidad, reembolso,

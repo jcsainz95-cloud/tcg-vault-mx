@@ -441,7 +441,7 @@ export class GuestCheckoutService {
     return {
       ...publicShippingRuleOf(await this.directShipDials()),
       v3Enabled: this.shipQuotes ? await this.shipQuotes.enabled() : false,
-      // §LAK A.2: la opción «Recoger en Lak»; la dirección sale de UNA constante (`LAK_PICKUP`).
+      // §LAK A.2: la opción «Recoger en persona»; la dirección sale de UNA constante (`LAK_PICKUP`).
       pickupLak: { enabled: (await this.settings.get<boolean>(SettingKey.LAK_PICKUP_ENABLED)) !== false, name: LAK_PICKUP.name, address: LAK_PICKUP.address },
       // §SPEI B.3: `false` ⇒ el frontend NO pinta la opción (caché 60 s).
       speiAvailable: spei?.speiAvailable ?? false,
@@ -504,10 +504,10 @@ export class GuestCheckoutService {
         { upsell: true, reason: 'VAULT_REQUIRES_ACCOUNT' },
       );
     }
-    // §LAK A.2: «Recoger en Lak (con cita)». Sin dirección, CP, teléfono de envío ni cotización; con el interruptor apagado ⇒ `409 PICKUP_DISABLED`.
+    // §LAK A.2: «Recoger en persona (con cita)». Sin dirección, CP, teléfono de envío ni cotización; con el interruptor apagado ⇒ `409 PICKUP_DISABLED`.
     const pickup = dto.fulfillment === 'pickup_lak';
     if (pickup && (await this.settings.get<boolean>(SettingKey.LAK_PICKUP_ENABLED)) === false) {
-      throw BusinessException.conflict('PICKUP_DISABLED', 'Pickup at Lak is not available right now; ship it instead.');
+      throw BusinessException.conflict('PICKUP_DISABLED', 'In-person pickup is not available right now; ship it instead.');
     }
     // §SPEI: `409 SPEI_UNAVAILABLE` ANTES de reservar nada.
     const speiPrep = await this.orders.prepareSpei(dto.paymentMethod, requestIp);

@@ -448,7 +448,7 @@ export async function pnlBuckets(
       status: { in: ['picking', 'guia', 'enviado', 'entregado'] },
       ...(range ? { pickingAt: range } : {}),
     },
-    // §LAK A.4: «Recoger en Lak» no tiene paquetería (flete 0 = verdad, no un hueco).
+    // §LAK A.4: «Recoger en persona» no tiene paquetería (flete 0 = verdad, no un hueco).
     include: { order: { select: { fulfillment: true } } },
   });
   for (const s of shipments) {

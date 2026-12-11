@@ -173,7 +173,7 @@ export class AdminOrdersController {
         ...o,
         // §SPEI B.3: etiqueta derivada (sin estado nuevo): `pending` + `spei` = «Esperando transferencia».
         awaitingTransfer: o.status === 'pending' && o.paymentMethod === 'spei',
-        // §LAK A.1.4: «Recoger en Lak» (etiqueta de armado).
+        // §LAK A.1.4: «Recoger en persona» (etiqueta de armado).
         pickupLak: o.fulfillment === 'pickup_lak',
         refundReviewPending: isRefundReviewPending({ fullRefundAfterShipment, shippedRefundReason }),
         isGuestOrder: o.guestEmail != null,

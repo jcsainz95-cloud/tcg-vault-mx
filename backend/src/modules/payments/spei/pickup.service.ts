@@ -7,7 +7,7 @@ const DAY_MS = 86_400_000;
 const ORDER_SELECT = { id: true, orderNumber: true, userId: true, guestEmail: true, locale: true, settledAt: true } as const;
 
 /**
- * §LAK A.5 — correos y etiqueta de «Recoger en Lak». «Por recoger» = envío `picking` + pedido `pickup_lak` (no hay estado nuevo).
+ * §LAK A.5 — correos y etiqueta de «Recoger en persona». «Por recoger» = envío `picking` + pedido `pickup_lak` (no hay estado nuevo).
  *  - «Listo para recoger»: al «Preparado» (post-commit desde `ShipmentPrepService`) y como red de seguridad en el job; UNO por pedido.
  *  - Recordatorios a 7 y 14 días del pago (job `pickup-reminder`, cada 6 h): UNO por escalón (`OrderNotice`), sin duplicar al re-ejecutar.
  *  - A 30 días sin recoger ⇒ `pickup_overdue` (marca para armado e informe diario); ⛔ no cancela ni reembolsa solo (P-LAK-1).

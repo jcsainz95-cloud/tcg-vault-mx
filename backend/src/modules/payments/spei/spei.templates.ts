@@ -256,7 +256,7 @@ export function pickupReadyTemplate(p: PickupMailParams & { kind: 'ready' | 'rem
   const title =
     p.kind === 'ready'
       ? es ? 'Tu pedido está listo para recoger' : 'Your order is ready for pickup'
-      : es ? 'Tu pedido te espera en Lak' : 'Your order is waiting at Lak';
+      : es ? 'Tu pedido te espera para recoger en persona' : 'Your order is waiting for in-person pickup';
   const intro =
     p.kind === 'ready'
       ? es ? `Tu pedido ${p.orderNumber} ya está preparado. Agenda tu cita para recogerlo.` : `Your order ${p.orderNumber} is prepared. Schedule your pickup appointment.`
