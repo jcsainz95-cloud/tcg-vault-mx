@@ -38,6 +38,7 @@ export function FixedCosts() {
   const archive = useMutation({ mutationFn: (id: string) => archiveFixedCost(id), onSuccess: done, onError: fail });
   const add = useMutation({ mutationFn: (v: { name: string; monthlyCents: number }) => createFixedCost(v), onSuccess: done, onError: fail });
   const [draft, setDraft] = useState<Record<string, { pesos: string; month: string }>>({});
+  const [confirmId, setConfirmId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [newPesos, setNewPesos] = useState('');
   const thisMonth = todayMx().slice(0, 7);
@@ -61,19 +62,28 @@ export function FixedCosts() {
                 const v = draft[c.id] ?? { pesos: '', month: thisMonth };
                 const cents = pesosToCentsOrNull(v.pesos);
                 return (
-                  <li key={c.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:items-end sm:gap-4" data-testid={`fixed-${c.id}`}>
+                  <li key={c.id} className="flex flex-col gap-2 p-3 sm:flex-row sm:flex-wrap sm:items-end sm:gap-4" data-testid={`fixed-${c.id}`}>
                     <div className="min-w-0 sm:w-1/3">
                       <p className="font-medium">{c.name}</p>
                       <p className="text-sm text-muted">{c.currentMonthlyCents == null ? t('pending') : t('current', { amount: money(c.currentMonthlyCents, locale) })}</p>
                     </div>
                     <div className="flex flex-1 flex-wrap items-end gap-2">
-                      <Input label={t('amountLabel')} inputMode="decimal" value={v.pesos} onChange={(e) => setDraft((s) => ({ ...s, [c.id]: { ...v, pesos: e.target.value } }))} className="w-32" />
-                      <Input label={t('sinceLabel')} type="month" value={v.month} min={thisMonth} onChange={(e) => setDraft((s) => ({ ...s, [c.id]: { ...v, month: e.target.value } }))} className="w-40" />
-                      <Button size="sm" disabled={cents == null || !v.month} loading={amount.isPending && amount.variables?.id === c.id} onClick={() => cents != null && amount.mutate({ id: c.id, monthlyCents: cents, effectiveMonth: v.month })}>
+                      <Input label={t('amountLabelFor', { name: c.name })} inputMode="decimal" value={v.pesos} onChange={(e) => setDraft((s) => ({ ...s, [c.id]: { ...v, pesos: e.target.value } }))} className="w-32" />
+                      <Input label={t('sinceLabelFor', { name: c.name })} type="month" value={v.month} min={thisMonth} onChange={(e) => setDraft((s) => ({ ...s, [c.id]: { ...v, month: e.target.value } }))} className="w-40" />
+                      <Button size="sm" aria-label={t('saveFor', { name: c.name })} disabled={cents == null || !v.month} loading={amount.isPending && amount.variables?.id === c.id} onClick={() => cents != null && amount.mutate({ id: c.id, monthlyCents: cents, effectiveMonth: v.month })}>
                         {t('save')}
                       </Button>
-                      <Button size="sm" variant="secondary" loading={archive.isPending && archive.variables === c.id} onClick={() => archive.mutate(c.id)}>{t('archive')}</Button>
+                      <Button size="sm" variant="secondary" aria-label={t('archiveFor', { name: c.name })} onClick={() => setConfirmId(c.id)}>{t('archive')}</Button>
                     </div>
+                    {confirmId === c.id && (
+                      <div role="alertdialog" aria-label={t('archiveFor', { name: c.name })} className="flex w-full flex-col gap-2 border border-accent p-3" data-testid={`fixed-archive-confirm-${c.id}`}>
+                        <p className="text-sm">{t('archiveConfirm', { name: c.name })}</p>
+                        <div className="flex gap-2">
+                          <Button size="sm" loading={archive.isPending && archive.variables === c.id} onClick={() => archive.mutate(c.id, { onSettled: () => setConfirmId(null) })}>{t('archiveConfirmYes')}</Button>
+                          <Button size="sm" variant="secondary" onClick={() => setConfirmId(null)}>{t('archiveCancel')}</Button>
+                        </div>
+                      </div>
+                    )}
                   </li>
                 );
               })}

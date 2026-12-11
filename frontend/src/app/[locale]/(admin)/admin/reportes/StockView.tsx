@@ -47,9 +47,9 @@ export function StockView({ initialBuyList = { dir: 'desc' }, initialPeriod }: {
   const { isSuperAdmin } = useRole();
   const inv = useQuery({ queryKey: ['finance-inventory-value'], queryFn: getInventoryValue, enabled: isSuperAdmin });
   const custody = useQuery({ queryKey: ['finance-custody-value'], queryFn: getCustodyValue, enabled: isSuperAdmin });
-  const aging = useQuery({ queryKey: ['inventory-aging'], queryFn: getInventoryAging });
+  const aging = useQuery({ queryKey: ['inventory-aging'], queryFn: getInventoryAging, enabled: isSuperAdmin });
   const demand = useQuery({ queryKey: ['wishlist-demand', 'stock-head'], queryFn: () => getWishlistDemand({ dir: 'desc' }), enabled: isSuperAdmin });
-  const headline = useReportHeadlineRange('inventario', {}, isSuperAdmin);
+  const headline = useReportHeadlineRange('inventario', {});
   const settings = useReportSettings();
   const picking = usePickingSummary();
   // El inventario es la foto de hoy (no depende del periodo): conserva el periodo vigente del menú, nunca lo cambia ni lo pierde.
@@ -168,6 +168,7 @@ export function StockView({ initialBuyList = { dir: 'desc' }, initialPeriod }: {
       ) : (
         <section aria-labelledby="stock-units" className="flex flex-col gap-4" data-testid="stock-operator">
           <h2 id="stock-units" className="font-serif text-[22px]">{t('units')}</h2>
+          <ReportHeadline data={headline.data} />
           <QueryState isLoading={picking.isLoading} isError={picking.isError} error={picking.error} onRetry={() => picking.refetch()}>
             {picking.data && (
               <FigureGrid>
@@ -175,9 +176,6 @@ export function StockView({ initialBuyList = { dir: 'desc' }, initialPeriod }: {
               </FigureGrid>
             )}
           </QueryState>
-          <QuestionSection id="aging" kicker={ts('aging.kicker')} question={ts('aging.qPieces')} queries={[aging]} table={a && <SeriesTable caption={ts('aging.qPieces')} head={[ts('aging.age'), tk('pieces')]} rows={a.buckets.map((b) => [b.key, formatCount(b.pieces, locale)])} />}>
-            {agingChart}
-          </QuestionSection>
           <p className="text-sm text-muted">{t('operatorNote')}</p>
         </section>
       )}

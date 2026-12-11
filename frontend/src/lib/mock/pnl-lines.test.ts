@@ -85,7 +85,7 @@ describe('mock F2b · …/pnl/series?groupBy=month|quarter|semester|year', () =>
     expect(c.buckets.slice(0, -1).every((b) => !b.toDate)).toBe(true);
     expect(c.buckets.map((b) => b.to)).toEqual(['2026-03-31', '2026-06-30', '2026-09-30', '2026-11-23']); // fin de trimestre calendario
     for (const b of c.buckets) {
-      expect(Object.keys(b).sort()).toEqual(['comparison', 'days', 'from', 'kind', 'own', 'to', 'toDate', 'total']);
+      expect(Object.keys(b).sort()).toEqual(['comparison', 'days', 'fixedCosts', 'from', 'kind', 'own', 'to', 'toDate', 'total']);
       checkColumn(b.total);
       for (const k of MONEY) expect(PNL_LINES.reduce((s, l) => s + (b.own[l][k] as number), 0)).toBe(b.total[k]);
     }

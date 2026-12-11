@@ -83,7 +83,16 @@ function label(deltaBps: number | null, basis: string, goodUp: boolean, U: numbe
   return ef >= 0 ? 'good' : ef > -U ? 'flat' : 'attention';
 }
 
-export function mockHeadline(area: ReportArea, r: Range = {}): HeadlineDTO {
+/** Semana centinela del mock: marketing sin medición (GA4 apagado) ⇒ `notMeasured`, cifras `null`, sin embudo (contrato §2.1 «Rol»). */
+export const MOCK_UNMEASURED_WEEK = '2000-01-03';
+
+export function mockHeadline(area: ReportArea, r: Range = {}, operator = false): HeadlineDTO {
+  if (operator && area === 'inventario') {
+    return { period: null, previousPeriod: null, basis: 'none', dataSince: null, area, headline: { ruleId: 'restock', vars: { toRestockCount: 14 } }, supporting: [], figures: { toRestockCount: { valueKind: 'count', label: 'snapshot' } }, goal: null };
+  }
+  if (area === 'marketing' && (r as { weekStart?: string }).weekStart === MOCK_UNMEASURED_WEEK) {
+    return { period: null, previousPeriod: null, basis: 'none', dataSince: null, area, headline: { ruleId: 'notMeasured', vars: {} }, supporting: [], figures: { visitors: null, igSessions: null, carts: null, orders: null }, goal: null };
+  }
   const pnl = mockPnlReport(r);
   const U = settings.attentionBps;
   const M = settings.marginDropBps;

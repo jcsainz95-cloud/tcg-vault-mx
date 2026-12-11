@@ -84,7 +84,7 @@ test.describe('admin · Finanzas › Resultado por línea y Consolidados (F2b)',
       await expect(col).toHaveAttribute('data-todate', 'true');
       await expect(col.getByTestId('to-date-value')).toHaveCount(3);
     }
-    await expect(strip).toContainText(t('es', 'admin.reports.board.areas.toDate.result'));
+    await expect(strip).toContainText(t('es', 'admin.reports.kit.result.before'));
   });
 
   test('último día del mes (30 nov): el mes ya es periodo cerrado (sin «a la fecha») y trimestre, semestre y año siguen en curso', async ({ page }) => {

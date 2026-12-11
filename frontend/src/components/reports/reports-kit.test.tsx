@@ -35,14 +35,19 @@ const CASES: Case[] = [
   { ruleId: 'moreOrders', vars: { deltaBps: 800 }, es: 'Tienes 8.0 % más pedidos.', en: 'You have 8.0 % more orders.' },
   { ruleId: 'higherTicket', vars: { deltaBps: 450 }, es: '4.5 % más de ticket', en: '4.5 % higher ticket' },
   { ruleId: 'topLine', vars: { line: 'sealed', shareBps: 4400, marginBps: 1700, lowLine: null, lowMarginBps: null }, es: 'El sellado es 44.0 % de la venta y deja 17.0 % de margen.', en: 'Sealed is 44.0 % of sales and earns 17.0 % margin.' },
-  { ruleId: 'topLine', vars: { line: 'sealed', shareBps: 4400, marginBps: 1700, lowLine: 'raw', lowMarginBps: 600 }, es: 'la de menor margen es Las cartas sueltas con 6.0 %', en: 'the lowest-margin line is Single cards at 6.0 %' },
-  { ruleId: 'lineDown', vars: { line: 'raw', deltaCents: -250_000 }, es: 'Las cartas sueltas es la línea cuyo resultado más baja (MX$2,500.00)', en: 'Single cards is the line whose result drops the most (MX$2,500.00)' },
+  { ruleId: 'topLine', vars: { line: 'sealed', shareBps: 4400, marginBps: 1700, lowLine: 'raw', lowMarginBps: 600 }, es: 'la de menor margen son las cartas sueltas con 6.0 %', en: 'the lowest-margin line is single cards at 6.0 %' },
+  { ruleId: 'topLine', vars: { line: 'raw', shareBps: 3000, marginBps: 900, lowLine: null, lowMarginBps: null }, es: 'Las cartas sueltas son 30.0 % de la venta y dejan 9.0 % de margen.', en: 'Single cards are 30.0 % of sales and earn 9.0 % margin.' },
+  { ruleId: 'topLine', vars: { line: 'accessory', shareBps: 1000, marginBps: 900, lowLine: null, lowMarginBps: null }, es: 'Los accesorios son 10.0 % de la venta y dejan', en: 'Accessories are 10.0 % of sales and earn' },
+  { ruleId: 'lineDown', vars: { line: 'raw', deltaCents: -250_000 }, es: 'En las cartas sueltas, el resultado es el que más baja (MX$2,500.00)', en: 'In single cards, the result is the one that drops the most (MX$2,500.00)' },
+  { ruleId: 'lineDown', vars: { line: 'sealed', deltaCents: -100_000 }, es: 'En el sellado, el resultado es el que más baja (MX$1,000.00)', en: 'In sealed, the result is the one that drops the most (MX$1,000.00)' },
+  { ruleId: 'restock', vars: { toRestockCount: 14 }, es: 'Por reponer: 14 unidades.', en: 'To restock: 14 units.' },
+  { ruleId: 'restock', vars: { toRestockCount: null }, es: 'Por reponer: — unidades.', en: 'To restock: — units.' },
+  { ruleId: 'notMeasured', area: 'marketing', vars: {}, es: 'Aún no medimos esta semana.', en: 'We have not measured this week yet.' },
   { ruleId: 'ops', vars: { toReplaceOverdue: 3, stuckRefunds: 1 }, es: '3 piezas por reponer vencidas y 1 reembolso detenido', en: 'are 3 overdue pieces to replenish and 1 stuck refund' },
   { ruleId: 'guidesPay', vars: { guideMarginCents: 120_000 }, es: '(MX$1,200.00 de sobra)', en: '(MX$1,200.00 to spare)' },
   { ruleId: 'guidesCost', vars: { guideMarginCents: -120_000 }, es: 'cuestan MX$1,200.00 más que la tarifa', en: 'cost MX$1,200.00 more than the retained fee' },
   { ruleId: 'stock', vars: { atReferenceCents: 128_640_000, atCostCents: 91_230_000, pendingPriceCount: 12 }, es: 'Tienes MX$1,286,400.00 a referencia (MX$912,300.00 a costo); 12 piezas sin precio.', en: 'You have MX$1,286,400.00 at reference (MX$912,300.00 at cost); 12 pieces without a price.' },
   { ruleId: 'idle', vars: { idleDays: 90, pieces: 68, costCents: 31_000_000, shareBps: 2400 }, es: '68 piezas llevan más de 90 días paradas (MX$310,000.00, 24.0 % del inventario)', en: '68 pieces have been idle for more than 90 days (MX$310,000.00, 24.0 % of inventory)' },
-  { ruleId: 'stockPieces', vars: { pendingPriceCount: 12, idlePieces: 7, idleDays: 90 }, es: '12 piezas sin precio; 7 llevan más de 90 días paradas.', en: '12 pieces without a price; 7 have been idle for more than 90 days.' },
   { ruleId: 'opsClear', vars: {}, es: 'Nada vencido por reponer.', en: 'Nothing overdue to replenish.' },
   { ruleId: 'opsOverdue', vars: { n: 3, days: 6 }, es: '3 piezas por reponer vencidas; la más vieja, 6 días.', en: '3 overdue pieces to replenish; the oldest, 6 days.' },
   { ruleId: 'opsOverdue', vars: { n: 1, days: null }, es: '1 pieza por reponer vencida; la más vieja, — días.', en: '1 overdue piece to replenish; the oldest, — days.' },
@@ -56,14 +61,15 @@ describe('RA-2 · cada ruleId del servidor se arma en es y en con su frase, sin 
   it('los textos de es y en tienen las mismas claves y las mismas variables', () => {
     expect(ids(en.admin.reports.headline.rules).sort()).toEqual(ids(es.admin.reports.headline.rules).sort());
     expect(ids(en.admin.reports.headline.steps).sort()).toEqual(['add_to_cart', 'begin_checkout', 'orders', 'view_item']);
-    const vars = (s: string) => [...s.matchAll(/\{(\w+)[,}]/g)].map((m) => m[1]).sort().join(',');
+    const WORDS = new Set(['son', 'dejan', 'deja', 'es', 'are', 'earn', 'earns', 'is']); // opciones literales de un select (concordancia)
+    const vars = (s: string) => [...s.matchAll(/\{(\w+)[,}]/g)].map((m) => m[1]!).filter((v) => !WORDS.has(v)).sort().join(',');
     const flat = (o: Record<string, unknown>, pre = ''): Record<string, string> => Object.assign({}, ...Object.entries(o).map(([k, v]) => (typeof v === 'object' && v ? flat(v as Record<string, unknown>, `${pre}${k}.`) : { [`${pre}${k}`]: String(v) })));
     const fe = flat(es.admin.reports.headline.rules);
     const fn = flat(en.admin.reports.headline.rules);
     for (const k of Object.keys(fe)) expect(vars(fn[k]!), k).toBe(vars(fe[k]!));
   });
   it('todo ruleId de los textos tiene al menos un caso', () => {
-    const covered = new Set(CASES.map((c) => (c.area && ['compras', 'marketing'].includes(c.area) ? `${c.area}.${c.ruleId}` : c.ruleId === 'perHundred' && c.vars.afterFixed ? 'perHundredAfter' : c.ruleId)));
+    const covered = new Set(CASES.map((c) => c.ruleId === 'notMeasured' ? 'notMeasured' : (c.area && ['compras', 'marketing'].includes(c.area) ? `${c.area}.${c.ruleId}` : c.ruleId === 'perHundred' && c.vars.afterFixed ? 'perHundredAfter' : c.ruleId)));
     for (const id of ids(es.admin.reports.headline.rules)) expect(covered.has(id), id).toBe(true);
   });
   it.each(CASES.map((c, i) => [`${i} ${c.area ?? 'junta'}/${c.ruleId}`, c] as const))('%s', (_n, c) => {

@@ -211,6 +211,16 @@ export function mockPnlCalendar(p: { unit: CalendarUnit; count?: number; asOf?: 
     const pr = mockPreviousRange(p.unit as PeriodKind, from, to);
     const b = mockBasis(first, pr);
     const prev = ownOf(lineInputs(empty ? 0 : (span(pr.from, pr.to) / 30) * wobble * 0.88, PREV_F));
+    const fx = mockFixedSummary();
+    const cmpTotal = deltas(cur.total, prev.total);
+    if (fx.configured > 0) {
+      // §6.4: con gastos fijos capturados el cubo trae `fixedCostsCents`/`resultCents` y el rótulo sale de `fixedCosts`.
+      const prevFixed = Math.round((fx.monthCents * span(pr.from, pr.to)) / 30);
+      cur.total.fixedCostsCents = Math.round((fx.monthCents * days) / 30);
+      cur.total.resultCents = cur.total.contributionCents - cur.total.fixedCostsCents;
+      prev.total.resultCents = prev.total.contributionCents - prevFixed;
+      cmpTotal.resultCents = mockDelta(cur.total.resultCents, prev.total.resultCents);
+    }
     buckets.push({
       from,
       to,
@@ -219,11 +229,12 @@ export function mockPnlCalendar(p: { unit: CalendarUnit; count?: number; asOf?: 
       days,
       own: cur.own,
       total: cur.total,
+      fixedCosts: { configured: fx.configured, missingCount: fx.missingCount, concepts: fx.concepts },
       comparison: {
         basis: b.basis as ComparisonBasis,
         dataSince: b.dataSince,
         previous: { from: pr.from, to: pr.to, clamped: pr.clamped },
-        total: deltas(cur.total, prev.total),
+        total: cmpTotal,
         byLine: lineDeltas(cur.own, prev.own),
       },
     });

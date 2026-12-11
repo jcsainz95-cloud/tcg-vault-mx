@@ -26,7 +26,8 @@ export interface HeadlineDTO {
   area: ReportArea;
   headline: HeadlineRuleDTO | null;
   supporting: HeadlineRuleDTO[];
-  figures: Record<string, { valueKind: ValueKind; label: FigureLabelKey }>;
+  /** `null` (marketing sin medición, `notMeasured`) ⇒ la cifra se pinta «—», nunca 0. */
+  figures: Record<string, { valueKind: ValueKind; label: FigureLabelKey } | null>;
   goal: { monthlyCents: number; targetCents: number; progressCents: number; progressBps: number | null } | null;
 }
 

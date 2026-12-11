@@ -9148,7 +9148,7 @@ type RepRange = repA.ReportRange;
 type RepSeries = RepRange & { groupBy: 'day' | 'week' };
 export async function getReportHeadline(area: ReportArea, r: RepRange = {}): Promise<HeadlineDTO> {
   if (!(MOCKS_BUILD && config.useMocks)) return repA.fetchHeadline(area, r);
-  return delay(repAMock.mockHeadline(area, r));
+  return delay(repAMock.mockHeadline(area, r, mockRoleIsOperator()));
 }
 export async function getReportSettings(): Promise<ReportSettingsDTO> {
   if (!(MOCKS_BUILD && config.useMocks)) return repA.fetchReportSettings();

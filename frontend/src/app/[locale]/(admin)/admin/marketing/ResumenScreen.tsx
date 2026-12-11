@@ -197,7 +197,7 @@ export function ResumenScreen({ data }: { data: MarketingScreenPayload }) {
     <div className="flex flex-col gap-8" data-testid="mkt-resumen">
       <ReportHeadline data={headline.data} />
       {r1 && <Figures table={r1} />}
-      {r1 && <Funnel table={r1} />}
+      {r1 && headline.data?.headline?.ruleId !== 'notMeasured' && <Funnel table={r1} />}
       {r2 && <Alerts table={r2} />}
       {r3 &&
         (r3.measured && r3.rows.length > 0 ? (

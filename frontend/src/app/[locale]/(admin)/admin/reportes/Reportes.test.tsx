@@ -112,8 +112,11 @@ describe('§REPORTES-CEO F1 · Inventario (Qué reponer) y roles', () => {
     const api = await import('@/lib/api');
     const inv = vi.spyOn(api, 'getInventoryValue');
     const demand = vi.spyOn(api, 'getWishlistDemand');
+    window.localStorage.setItem('tcg.role', 'vault_operator');
     const { container } = renderWithProviders(<StockView />, 'es');
     expect(await screen.findByTestId('stock-operator')).toBeInTheDocument();
+    await screen.findByTestId('headline-main');
+    window.localStorage.removeItem('tcg.role');
     expect(container.textContent).not.toMatch(/MX\$/);
     expect(inv).not.toHaveBeenCalled();
     expect(demand).not.toHaveBeenCalled();

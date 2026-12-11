@@ -80,6 +80,8 @@ export interface CalendarBucketDTO {
   days: number;
   own: PnlLinesDTO & { total: PnlColumnDTO };
   total: PnlColumnDTO;
+  /** §REPORTES-A §6.4: el cubo también lleva `fixedCosts`; de él sale el rótulo de «Resultado». Ausente ⇒ servidor anterior. */
+  fixedCosts?: { configured: number; missingCount: number; concepts: number };
   comparison: {
     basis: ComparisonBasis;
     dataSince: string | null;

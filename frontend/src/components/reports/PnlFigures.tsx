@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { fmtPct } from '@/lib/reports/comparison';
+import { resultLabelOf } from '@/lib/reports/result-label';
 import { money } from '@/app/[locale]/(admin)/admin/m9/salesFormat';
 import type { HeadlineDTO, PnlCumulativeSeriesDTO } from '@/types/reports-a';
 import type { PnlReportDTO } from '@/types/reports-pnl';
@@ -20,7 +21,8 @@ export function PnlFigures({ pnl, headline, series }: { pnl: PnlReportDTO; headl
   const basis = cmp?.basis;
   const fx = pnl.fixedCosts;
   const hasResult = pnl.total.resultCents != null;
-  const resultLabel = !hasResult || !fx || fx.configured === 0 ? t('result.before') : fx.missingCount > 0 ? t('result.partial', { n: fx.missingCount }) : t('result.full');
+  const rl = resultLabelOf(hasResult, fx);
+  const resultLabel = t(rl.key, { n: rl.n });
   const resultNow = hasResult ? (pnl.total.resultCents as number) : pnl.total.contributionCents;
   const resultDelta = hasResult && cmp?.total.resultCents ? cmp.total.resultCents : cmp?.total.contributionCents;
   const per = (f: (b: PnlCumulativeSeriesDTO['buckets'][number]) => number) => series?.buckets.map(f);

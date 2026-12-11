@@ -9,6 +9,7 @@ import { CALENDAR_UNITS, type CalendarBucketDTO } from '@/types/reports-pnl';
 import { fmtDay } from '../m9/salesFormat';
 import { QuestionSection } from '@/components/reports/QuestionSection';
 import { Delta } from './Figure';
+import { resultLabelOf } from '@/lib/reports/result-label';
 
 /**
  * §REPORTES-CEO F2b (§3b) — Junta › franja «A la fecha»: mes, trimestre, semestre y año EN CURSO (ventas netas, ganancia bruta y
@@ -19,7 +20,13 @@ export function ToDateStrip({ href, seeFull }: { href: string; seeFull: string }
   const t = useTranslations('admin.reports.board.areas.toDate');
   const tc = useTranslations('admin.reports.compare');
   const tu = useTranslations('admin.m7.consolidated.unit');
+  const tk = useTranslations('admin.reports.kit');
   const locale = useLocale() as AppLocale;
+  // §6.4: el rótulo de «Resultado» lo manda el servidor (`fixedCosts` del cubo): nunca un texto fijo.
+  const rl = (b: CalendarBucketDTO) => {
+    const l = resultLabelOf(b.total.resultCents != null, b.fixedCosts);
+    return tk(l.key, { n: l.n });
+  };
   const queries = useQueries({
     queries: CALENDAR_UNITS.map((unit) => ({ queryKey: ['board-to-date', unit], queryFn: () => getPnlCalendar({ unit, count: 1 }) })),
   });
@@ -44,7 +51,7 @@ export function ToDateStrip({ href, seeFull }: { href: string; seeFull: string }
             </div>
             <Row label={t('net')} value={formatMoneyCents(b.total.netSalesCents, locale)} delta={cmp.total.netSalesCents} basis={cmp.basis} />
             <Row label={t('gross')} value={formatMoneyCents(b.total.grossProfitCents, locale)} delta={cmp.total.grossProfitCents} basis={cmp.basis} />
-            <Row label={t('result')} value={formatMoneyCents(b.total.resultCents ?? b.total.contributionCents, locale)} delta={cmp.total.resultCents ?? cmp.total.contributionCents} basis={cmp.basis} />
+            <Row label={rl(b)} value={formatMoneyCents(b.total.resultCents ?? b.total.contributionCents, locale)} delta={cmp.total.resultCents ?? cmp.total.contributionCents} basis={cmp.basis} />
           </div>
         );
       })}

@@ -108,13 +108,18 @@ describe('Inventario', () => {
     expectSections(container);
   });
 
-  it('operador: «Por reponer» y antigüedad en piezas, sin un solo importe', async () => {
+  it('operador: titular «restock» y solo «Por reponer» en unidades; sin antigüedad ni un solo importe', async () => {
     roleState.isSuperAdmin = false;
-    const { container } = renderWithProviders(<StockView />, 'es');
-    await screen.findByTestId('figure-toReplace');
-    const aging = await screen.findByTestId('q-aging');
-    await within(aging).findByTestId('chart-columns');
-    expect(container.textContent).not.toMatch(/MX\$/);
+    window.localStorage.setItem('tcg.role', 'vault_operator');
+    try {
+      const { container } = renderWithProviders(<StockView />, 'es');
+      await screen.findByTestId('figure-toReplace');
+      expect(await screen.findByTestId('headline-main')).toHaveTextContent('Por reponer: 14 unidades.');
+      expect(screen.queryByTestId('q-aging')).toBeNull();
+      expect(container.textContent).not.toMatch(/MX\$/);
+    } finally {
+      window.localStorage.removeItem('tcg.role');
+    }
   });
 });
 

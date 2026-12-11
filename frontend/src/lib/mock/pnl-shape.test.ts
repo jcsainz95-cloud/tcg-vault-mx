@@ -68,7 +68,7 @@ describe('forma real · …/pnl/series?groupBy=month|quarter|semester|year', () 
     expect(c.buckets.at(-1)!.toDate).toBe(true);
     expect(c.buckets.at(-1)!.to).toBe('2026-11-24');
     for (const b of c.buckets) {
-      expect(keys(b)).toEqual(['comparison', 'days', 'from', 'kind', 'own', 'to', 'toDate', 'total']);
+      expect(keys(b)).toEqual(['comparison', 'days', 'fixedCosts', 'from', 'kind', 'own', 'to', 'toDate', 'total']);
       expectTotal(b.total);
       expectTotal(b.own.total);
       for (const l of PNL_LINES) expectLine(b.own[l]);

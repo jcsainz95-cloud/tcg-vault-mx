@@ -21,8 +21,8 @@ describe('Finanzas › Gastos fijos (§6.4)', () => {
     const spy = vi.spyOn(api, 'setFixedCostAmount');
     renderWithProviders(<FixedCosts />, 'es');
     const first = await screen.findByTestId(`fixed-${mockFixedCosts().data[0].id}`);
-    fireEvent.change(within(first).getByLabelText('Monto mensual (pesos)'), { target: { value: '1,250.50' } });
-    fireEvent.click(within(first).getByRole('button', { name: 'Guardar' }));
+    fireEvent.change(within(first).getByLabelText(/^Monto mensual de .+ \(pesos\)$/), { target: { value: '1,250.50' } });
+    fireEvent.click(within(first).getByRole('button', { name: /^Guardar monto de / }));
     expect(await screen.findByText(/Faltan 5 gastos por capturar/)).toBeInTheDocument();
     expect(spy).toHaveBeenCalledWith(expect.any(String), { monthlyCents: 125_050, effectiveMonth: expect.stringMatching(/^\d{4}-\d{2}$/) });
   });
@@ -30,17 +30,26 @@ describe('Finanzas › Gastos fijos (§6.4)', () => {
   it('monto mal escrito: «Guardar» queda desactivado (no se envía)', async () => {
     renderWithProviders(<FixedCosts />, 'es');
     const first = await screen.findByTestId(`fixed-${mockFixedCosts().data[0].id}`);
-    fireEvent.change(within(first).getByLabelText('Monto mensual (pesos)'), { target: { value: '12.345' } });
-    expect(within(first).getByRole('button', { name: 'Guardar' })).toBeDisabled();
+    fireEvent.change(within(first).getByLabelText(/^Monto mensual de .+ \(pesos\)$/), { target: { value: '12.345' } });
+    expect(within(first).getByRole('button', { name: /^Guardar monto de / })).toBeDisabled();
   });
 
   it('archivar quita el concepto; agregar con un nombre repetido (otras mayúsculas) avisa 409', async () => {
     renderWithProviders(<FixedCosts />, 'es');
     const first = await screen.findByTestId(`fixed-${mockFixedCosts().data[0].id}`);
-    fireEvent.click(within(first).getByRole('button', { name: 'Archivar' }));
+    fireEvent.click(within(first).getByRole('button', { name: /^Archivar / }));
+    // Confirmación explícita: avisa que no se deshace ni se recrea el nombre; «Cancelar» no archiva.
+    const dlg = await within(first).findByRole('alertdialog');
+    expect(dlg).toHaveTextContent('No se puede deshacer');
+    expect(dlg).toHaveTextContent('mismo nombre');
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Cancelar' }));
+    expect(within(first).queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByTestId('fixed-summary')).toHaveTextContent('Faltan 6 gastos por capturar');
+    fireEvent.click(within(first).getByRole('button', { name: /^Archivar / }));
+    fireEvent.click(within(await within(first).findByRole('alertdialog')).getByRole('button', { name: 'Sí, archivar' }));
     expect(await screen.findByText(/Faltan 5 gastos por capturar/)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Nuevo concepto'), { target: { value: 'DOMINIO' } });
-    fireEvent.change(screen.getAllByLabelText('Monto mensual (pesos)').at(-1)!, { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('Monto mensual (pesos)'), { target: { value: '10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Agregar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Ya existe un gasto con ese nombre.');
   });

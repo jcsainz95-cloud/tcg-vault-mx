@@ -38,10 +38,30 @@ describe('Junta · franja «A la fecha»', () => {
       expect(within(col).getByText(es.admin.reports.compare.toDate[u])).toBeInTheDocument();
       const vals = within(col).getAllByTestId('to-date-value').map((e) => e.textContent);
       expect(vals).toEqual([last.total.netSalesCents, last.total.grossProfitCents, last.total.contributionCents].map((c) => formatMoneyCents(c, 'es')));
-      expect(within(col).getByText(es.admin.reports.board.areas.toDate.result)).toBeInTheDocument();
+      expect(within(col).getByText(es.admin.reports.kit.result.before)).toBeInTheDocument();
       expect(spy).toHaveBeenCalledWith({ unit: u, count: 1 });
     }
     expect(spy).toHaveBeenCalledTimes(4);
+  });
+
+  it('§6.4: el rótulo de «Resultado» lo marca `fixedCosts` del servidor (antes / parcial / completo), nunca fijo', async () => {
+    const cases = [
+      { fx: { configured: 0, missingCount: 13, concepts: 13 }, result: null, label: es.admin.reports.kit.result.before },
+      { fx: { configured: 10, missingCount: 3, concepts: 13 }, result: 700_000, label: 'Resultado (parcial: faltan 3 gastos fijos por capturar)' },
+      { fx: { configured: 13, missingCount: 0, concepts: 13 }, result: 700_000, label: es.admin.reports.kit.result.full },
+    ];
+    for (const c of cases) {
+      vi.spyOn(api, 'getPnlCalendar').mockImplementation(async (p) => {
+        const m = mockPnlCalendar({ ...p, asOf: '2026-11-24' });
+        return { ...m, buckets: m.buckets.map((b) => ({ ...b, fixedCosts: c.fx, total: { ...b.total, resultCents: c.result, fixedCostsCents: c.result == null ? null : 1 } })) };
+      });
+      const { unmount } = renderWithProviders(<ToDateStrip href="/admin/m7" seeFull="Ver" />);
+      const col = await screen.findByTestId('to-date-month');
+      expect(within(col).getByText(c.label)).toBeInTheDocument();
+      if (c.result != null) expect(within(col).queryByText(es.admin.reports.kit.result.before)).toBeNull();
+      unmount();
+      vi.restoreAllMocks();
+    }
   });
 
   it('basis none ⇒ «—» en la variación; nunca un porcentaje sin base', async () => {

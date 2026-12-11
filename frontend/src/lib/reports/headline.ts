@@ -46,7 +46,13 @@ export function headlineValues(rule: HeadlineRuleDTO, d: Pick<HeadlineDTO, 'peri
     else if (typeof v === 'number' && k.endsWith('Bps')) out[k.slice(0, -3)] = fmtPct(k === 'deltaBps' ? Math.abs(v) : v, locale, false) ?? '—';
     else if (typeof v === 'number' && k.endsWith('Count')) out[k.slice(0, -5)] = v;
     else if (typeof v === 'string' && k.endsWith('Step')) out[k.slice(0, -4)] = tStep(v);
-    else if (k === 'line' || k === 'lowLine') out[k] = tLine(String(v));
+    else if (k === 'line' || k === 'lowLine') {
+      // Concordancia (es/en): la frase elige «es/son» por la clave de línea; en medio de la frase el nombre va en minúscula.
+      const name = tLine(String(v));
+      out[`${k}Key`] = String(v);
+      out[k] = k === 'lowLine' ? name.charAt(0).toLowerCase() + name.slice(1) : name;
+      if (k === 'line') out.lineLower = name.charAt(0).toLowerCase() + name.slice(1);
+    }
     else if (k === 'since' && typeof v === 'string' && v) out.since = fmtDay(v, locale, { year: true });
     else if (typeof v === 'number') out[k] = k === 'x' ? formatCount(v, locale) : v;
     else out[k] = v;
