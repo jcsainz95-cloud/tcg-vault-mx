@@ -13,7 +13,7 @@ import type { Finish } from '@/types/contract';
 import type { PhotoCandidate } from '@/lib/api/photo';
 import { findVersion } from '@/lib/photo/versions';
 import type { Shot, ShotEdits } from '@/lib/photo/use-photo-shots';
-import { CandidateSummary, NonReadyBody, ShotShell } from './ShotParts';
+import { statusKey, CandidateSummary, NonReadyBody, ShotShell } from './ShotParts';
 
 interface Props {
   shot: Shot;
@@ -45,7 +45,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
 
   if (!ready) {
     return (
-      <ShotShell shot={shot} tone="alta" statusLabel={ts(shot.status)} onRemove={onRemove}>
+      <ShotShell shot={shot} tone="alta" statusLabel={ts(statusKey(shot))} onRemove={onRemove}>
         <NonReadyBody shot={shot} onRetake={onRetake} onChoose={onChoose} onManual={onChoose} onToggleManual={onToggleManual} />
       </ShotShell>
     );
@@ -55,7 +55,8 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
   const saving = shot.confirm.state === 'saving';
   const prefill = c.prefill;
   const changed = versionChanged(c, e);
-  const hasLeague = c.cardProductId !== undefined;
+  const leagueId = c.cardProductId ?? c.versions?.find((v) => v.cardProductId !== undefined)?.cardProductId;
+  const hasLeague = leagueId !== undefined;
   const versionValue = e.cardProductId !== undefined ? 'league' : e.language === 'es' ? 'es' : 'en';
   // FT-3/FT-22: con `versions[]` el mercado y el 70 % son los de la versión elegida (sin multiplicar aquí).
   const hasVersions = isSuperAdmin && c.kind === 'single' && c.versions !== undefined;
@@ -71,7 +72,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
   const err = shot.confirm.state === 'error' ? shot.confirm.reason : null;
 
   return (
-    <ShotShell shot={shot} tone="alta" statusLabel={ts(shot.status)} onRemove={onRemove}>
+    <ShotShell shot={shot} tone="alta" statusLabel={ts(statusKey(shot))} onRemove={onRemove}>
       <CandidateSummary c={c} />
 
       {done ? (
@@ -90,7 +91,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
                 value={versionValue}
                 onChange={(ev) => {
                   const v = ev.target.value;
-                  onEdits({ language: v === 'es' ? 'es' : 'en', cardProductId: v === 'league' ? c.cardProductId : undefined });
+                  onEdits({ language: v === 'es' ? 'es' : 'en', cardProductId: v === 'league' ? leagueId : undefined });
                 }}
                 options={[
                   { value: 'en', label: tf('versionEn') },
@@ -110,6 +111,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
 
           {c.kind === 'slab' && (
             <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2"><Input label={tf('certNumber')} value={e.certNumber ?? ''} inputMode="numeric" maxLength={20} onChange={(ev) => onEdits({ certNumber: ev.target.value })} hint={tf('certHint')} /></div>
               <Select
                 label={tf('company')}
                 value={e.gradingCompany ?? 'PSA'}
@@ -159,7 +161,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
 
           {err && (
             <p role="alert" className="text-sm text-accent" data-testid="confirm-error">
-              {err === 'offline' ? t('errOffline') : err === 'noMarket' ? (isSuperAdmin ? t('noMarketOwner') : t('noMarketOperator')) : err === 'aboveMarket' ? t('errAboveMarket') : t('errGeneric')}
+              {err === 'offline' ? t('errOffline') : err === 'noMarket' ? (isSuperAdmin ? t('noMarketOwner') : t('noMarketOperator')) : err === 'aboveMarket' ? t('errAboveMarket') : (shot.confirm.state === 'error' && shot.confirm.message ? t('errReason', { reason: shot.confirm.message }) : t('errGeneric'))}
             </p>
           )}
 

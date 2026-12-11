@@ -38,6 +38,8 @@ export interface ShotEdits {
   cardProductId?: number;
   gradeValue?: string;
   gradingCompany?: string;
+  /** slab: certificado leído o tecleado (FT-22b) */
+  certNumber?: string;
   /** texto del costo si el súper-admin lo tocó; `null` = no tocado ⇒ el servidor aplica el 70 % */
   costInput: string | null;
 }
@@ -45,7 +47,7 @@ export interface ShotEdits {
 export type ConfirmState =
   | { state: 'idle' }
   | { state: 'saving' }
-  | { state: 'error'; reason: 'offline' | 'noMarket' | 'aboveMarket' | 'generic' }
+  | { state: 'error'; reason: 'offline' | 'noMarket' | 'aboveMarket' | 'generic'; message?: string }
   | { state: 'done'; folios: string[]; published: boolean | null; alreadyApplied: boolean };
 
 export interface Shot {
@@ -63,6 +65,8 @@ export interface Shot {
   confirm: ConfirmState;
   /** FT-28/§13: tope diario alcanzado (la foto espera en cola hasta `resetAt`, no pasa a «Repetir») */
   dailyCap?: 'user' | 'global' | null;
+  /** por qué espera en cola con señal: tope/ritmo (429) o reintento corto (409); sin valor = sin señal/servidor caído */
+  queuedWhy?: 'cap' | 'rate' | 'conflict' | null;
 }
 
 const CONFLICT_RETRY_MS = 1_500;
@@ -108,6 +112,7 @@ export function editsFor(c: PhotoCandidate): ShotEdits {
     cardProductId: c.cardProductId,
     gradeValue: c.gradeValue ?? undefined,
     gradingCompany: c.gradingCompany ?? undefined,
+    certNumber: c.cert ?? undefined,
     costInput: null,
   };
 }
@@ -173,7 +178,7 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
           const next: QueuedShot = { ...q, nextAt: Date.now() + thr.waitMs };
           blobs.current.set(q.clientShotId, next);
           await getStore().put(next).catch(() => setStorageError(true));
-          patch(q.clientShotId, { status: 'queued', dailyCap: thr.dailyCap });
+          patch(q.clientShotId, { status: 'queued', dailyCap: thr.dailyCap, queuedWhy: thr.dailyCap ? 'cap' : 'rate' });
         } else if (isRetryableShotError(e) || isConflict(e)) {
           const attempts = q.attempts + 1;
           // 409 CONFLICT (misma foto aún procesándose): reintento corto, no «Repetir».
@@ -181,7 +186,7 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
           blobs.current.set(q.clientShotId, next);
           await getStore().put(next).catch(() => setStorageError(true));
           // Pasados los intentos: «Repetir» (la foto NO se descarta sin avisar).
-          patch(q.clientShotId, { status: attempts >= QUEUE_MAX_ATTEMPTS ? 'stuck' : 'queued' });
+          patch(q.clientShotId, { status: attempts >= QUEUE_MAX_ATTEMPTS ? 'stuck' : 'queued', dailyCap: null, queuedWhy: isConflict(e) ? 'conflict' : null });
         } else {
           patch(q.clientShotId, { status: 'retake', response: null });
         }
@@ -341,14 +346,14 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
       try {
         const res = await confirmPhotoItem({
           clientShotId: id, candidate: s.chosen, quantity: s.edits.quantity, language: s.edits.language, finish: s.edits.finish,
-          cardProductId: s.edits.cardProductId, gradingCompany: s.edits.gradingCompany, gradeValue: s.edits.gradeValue,
+          cardProductId: s.edits.cardProductId, gradingCompany: s.edits.gradingCompany, gradeValue: s.edits.gradeValue, certNumber: s.edits.certNumber?.trim() || undefined,
           costCents, confirmAboveMarket: opts.aboveMarketOk,
         });
         const line = res.results[0];
         if (line && !line.ok) {
           const code = line.error.code;
           const reason = code === 'COST_ABOVE_MARKET' ? 'aboveMarket' : /PRICE|MARKET/.test(code) ? 'noMarket' : 'generic';
-          patch(id, { confirm: { state: 'error', reason } });
+          patch(id, { confirm: { state: 'error', reason, message: reason === 'generic' ? line.error.message : undefined } });
           return;
         }
         // §13: «publicada» solo si la línea lo afirma; en replay (`alreadyApplied`) sin dato no se afirma nada.
@@ -361,7 +366,7 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
         const err = asApiError(e);
         const code = err?.code ?? '';
         const reason = isRetryableShotError(e) && !err ? 'offline' : code === 'COST_ABOVE_MARKET' ? 'aboveMarket' : /PRICE|MARKET/.test(code) ? 'noMarket' : 'generic';
-        patch(id, { confirm: { state: 'error', reason } });
+        patch(id, { confirm: { state: 'error', reason, message: reason === 'generic' ? err?.message : undefined } });
       } finally {
         confirming.current.delete(id);
       }

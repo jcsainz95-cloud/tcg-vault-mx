@@ -183,6 +183,6 @@ function UsageToday() {
 }
 
 /** Día calendario de hoy en México (YYYY-MM-DD), el mismo huso con que el servidor agrupa `days[].date`. */
-function mexicoDateKey(d: Date): string {
+export function mexicoDateKey(d: Date): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }

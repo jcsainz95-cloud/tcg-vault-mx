@@ -10622,6 +10622,9 @@
       "status": {
         "reading": "Leyendo…",
         "queued": "Guardada · esperando señal",
+        "queuedRate": "Guardada · reintentando en un momento",
+        "queuedCap": "Guardada · tope diario, se envía sola",
+        "queuedConflict": "Guardada · reintentando",
         "ready": "Lista",
         "choose": "Elige una",
         "retake": "Repite la foto",
@@ -10674,13 +10677,16 @@
         "costServerRecalc": "Cambiaste la versión: la tienda recalcula el costo al confirmar.",
         "errOffline": "Sin señal: no se confirmó.",
         "errAboveMarket": "El costo supera el precio de mercado.",
-        "errGeneric": "No se pudo confirmar. Intenta de nuevo."
+        "errGeneric": "No se pudo confirmar. Intenta de nuevo.",
+        "errReason": "No se pudo confirmar: {reason}"
       },
       "fields": {
         "version": "Versión",
         "versionEn": "Inglés",
         "versionEs": "Español",
         "versionLeague": "Liga",
+        "certNumber": "Número de certificado",
+        "certHint": "Sin certificado la pieza se crea sin publicar.",
         "language": "Idioma",
         "finish": "Acabado",
         "conditionNm": "Estado: NM",

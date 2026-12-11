@@ -9,6 +9,14 @@ vi.mock('@/lib/api/photo', async (orig) => {
   return { ...actual, recognizePhoto: (...a: unknown[]) => recognize(...a), confirmPhotoItem: (...a: unknown[]) => confirmItem(...a) };
 });
 
+const putFails = vi.fn(async () => {
+  throw new Error('quota');
+});
+vi.mock('./queue', async (orig) => {
+  const actual = await orig<typeof import('./queue')>();
+  return { ...actual, createIdbStore: () => ({ put: (...a: unknown[]) => (putFails as (...x: unknown[]) => Promise<void>)(...a), all: async () => [], remove: async () => undefined }) };
+});
+
 import { ApiClientError } from '@/lib/api-client';
 import { throttleInfo, usePhotoShots } from './use-photo-shots';
 
@@ -158,5 +166,82 @@ describe('§FOTO · tira de fotos', () => {
       for (let i = 0; i < 100; i += 1) result.current.addShot({ blob: blob() });
     });
     expect(result.current.queueHasRoom(10)).toBe(false);
+  });
+
+  it('429 con señal: «tope»/«ritmo»; 409: «reintentando»; nunca el texto de «sin señal»', async () => {
+    const run = async (err: Error) => {
+      recognize.mockReset();
+      recognize.mockRejectedValue(err);
+      const { result } = renderHook(() => usePhotoShots('alta', { isSuperAdmin: false }));
+      act(() => {
+        result.current.addShot({ blob: blob() });
+      });
+      await waitFor(() => expect(result.current.shots[0].status).toBe('queued'));
+      return result.current.shots[0];
+    };
+    const reset = new Date(Date.now() + 3_600_000).toISOString();
+    expect((await run(new ApiClientError(429, { code: 'PHOTO_DAILY_CAP', message: 'x', details: { scope: 'user', resetAt: reset } }))).queuedWhy).toBe('cap');
+    expect((await run(new ApiClientError(429, { code: 'PHOTO_RATE', message: 'x', details: { retryAfterSeconds: 9 } }))).queuedWhy).toBe('rate');
+    expect((await run(new ApiClientError(409, { code: 'CONFLICT', message: 'x' }))).queuedWhy).toBe('conflict');
+  });
+
+  it('sin señal real (red caída) no trae motivo: se queda «esperando señal»', async () => {
+    setOnline(false);
+    recognize.mockRejectedValue(new TypeError('Failed to fetch'));
+    const { result } = renderHook(() => usePhotoShots('alta', { isSuperAdmin: false }));
+    act(() => {
+      result.current.addShot({ blob: blob() });
+    });
+    await waitFor(() => expect(result.current.shots[0].status).toBe('queued'));
+    expect(result.current.shots[0].queuedWhy ?? null).toBeNull();
+  });
+
+  it('FT-33: si el dispositivo no guarda la foto en cola, storageError se enciende', async () => {
+    recognize.mockRejectedValue(new TypeError('Failed to fetch'));
+    const { result } = renderHook(() => usePhotoShots('alta', { isSuperAdmin: false }));
+    expect(result.current.storageError).toBe(false);
+    act(() => {
+      result.current.addShot({ blob: blob() });
+    });
+    await waitFor(() => expect(result.current.storageError).toBe(true));
+  });
+
+  it('barrido: una foto vencida se envía UNA sola vez (scheduled/inFlight), aunque lleguen varios disparos', async () => {
+    recognize.mockReset();
+    recognize.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const { result } = renderHook(() => usePhotoShots('alta', { isSuperAdmin: false }));
+    act(() => {
+      result.current.addShot({ blob: blob() });
+    });
+    await waitFor(() => expect(result.current.shots[0].status).toBe('queued'));
+    let release: (v: unknown) => void = () => undefined;
+    recognize.mockImplementation(() => new Promise((r) => (release = r)));
+    await act(async () => {
+      for (let i = 0; i < 4; i++) window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(recognize).toHaveBeenCalledTimes(2), { timeout: 6000 });
+    await act(async () => {
+      for (let i = 0; i < 4; i++) window.dispatchEvent(new Event('online'));
+    });
+    expect(recognize).toHaveBeenCalledTimes(2);
+    await act(async () => release(matched));
+  }, 12_000);
+
+  it('slab: el certificado tecleado viaja; la línea ok:false muestra su motivo del servidor', async () => {
+    recognize.mockReset();
+    recognize.mockResolvedValue({ ...matched, kind: 'slab', candidates: [{ ...cand, kind: 'slab', cardId: undefined, gradingCompany: 'PSA', gradeValue: '10' }] });
+    confirmItem.mockResolvedValue({ batchKey: 'k', summary: {}, results: [{ index: 0, ok: false, error: { code: 'VALIDATION_ERROR', message: 'Certificado ya registrado' } }] });
+    const { result } = renderHook(() => usePhotoShots('alta', { isSuperAdmin: false }));
+    let id = '';
+    act(() => {
+      id = result.current.addShot({ blob: blob() });
+    });
+    await waitFor(() => expect(result.current.shots[0].status).toBe('ready'));
+    act(() => result.current.setEdits(id, { certNumber: ' 98765432 ' }));
+    await act(async () => {
+      await result.current.confirm(id);
+    });
+    expect(confirmItem.mock.calls[0][0]).toMatchObject({ certNumber: '98765432' });
+    expect(result.current.shots[0].confirm).toMatchObject({ state: 'error', reason: 'generic', message: 'Certificado ya registrado' });
   });
 });

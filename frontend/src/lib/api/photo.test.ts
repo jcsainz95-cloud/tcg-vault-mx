@@ -19,6 +19,14 @@ describe('§FOTO FT-23 · línea de items/batch', () => {
     expect(it).toMatchObject({ language: 'es', cardProductId: 7, acquisitionCostCents: 50000, confirmAboveMarket: true });
   });
 
+  it('nunca manda acquisitionType (el servidor lo fija) y el certificado tecleado gana al leído', () => {
+    const it = buildPhotoBatchItem({ clientShotId: 'u', candidate: single, quantity: 1, language: 'en', finish: 'holofoil' });
+    expect('acquisitionType' in it).toBe(false);
+    const slab = buildPhotoBatchItem({ clientShotId: 'u', candidate: { ...single, kind: 'slab', cert: '111' }, quantity: 1, language: 'en', finish: 'holofoil', certNumber: '222' });
+    expect(slab.certNumber).toBe('222');
+    expect('certNumber' in buildPhotoBatchItem({ clientShotId: 'u', candidate: { ...single, kind: 'slab' }, quantity: 1, language: 'en', finish: 'holofoil' })).toBe(false);
+  });
+
   it('slab y sellado', () => {
     expect(buildPhotoBatchItem({ clientShotId: 'u', candidate: { ...single, kind: 'slab', cert: '123456', gradingCompany: 'PSA', gradeValue: '9' }, quantity: 1, language: 'en', finish: 'holofoil', gradingCompany: 'PSA', gradeValue: '9' }))
       .toMatchObject({ productType: 'graded', gradingCompany: 'PSA', gradeValue: '9', certNumber: '123456' });

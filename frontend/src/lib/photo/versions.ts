@@ -17,7 +17,8 @@ export function findVersion(c: PhotoCandidate, q: VersionQuery): PhotoCandidateV
   const rows = c.versions.filter((v) => v.finish === q.finish);
   const hit =
     q.cardProductId !== undefined
-      ? rows.find((v) => v.cardProductId === q.cardProductId)
+      ? (rows.find((v) => v.language === lang && v.cardProductId === q.cardProductId) ??
+        rows.find((v) => v.language === lang && v.stampType === 'league'))
       : (rows.find((v) => v.language === lang && v.cardProductId === undefined && !v.stampType) ??
         rows.find((v) => v.language === lang && (v.stampType ?? null) === (c.stampType ?? null) && v.cardProductId === undefined));
   return hit ?? null;

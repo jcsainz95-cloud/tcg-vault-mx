@@ -11,7 +11,7 @@ import type { AppLocale } from '@/i18n/routing';
 import type { Finish } from '@/types/contract';
 import { quotePhoto, type PhotoCandidate } from '@/lib/api/photo';
 import type { Shot } from '@/lib/photo/use-photo-shots';
-import { CandidateSummary, NonReadyBody, ShotShell } from './ShotParts';
+import { statusKey, CandidateSummary, NonReadyBody, ShotShell } from './ShotParts';
 
 interface Props {
   shot: Shot;
@@ -64,7 +64,7 @@ export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onTo
 
   if (shot.status !== 'ready' || !c) {
     return (
-      <ShotShell shot={shot} tone="quote" statusLabel={ts(shot.status)} onRemove={onRemove}>
+      <ShotShell shot={shot} tone="quote" statusLabel={ts(statusKey(shot))} onRemove={onRemove}>
         <NonReadyBody shot={shot} onRetake={onRetake} onChoose={onChoose} onManual={onChoose} onToggleManual={onToggleManual} />
       </ShotShell>
     );

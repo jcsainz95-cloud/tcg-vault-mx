@@ -10622,6 +10622,9 @@
       "status": {
         "reading": "Reading…",
         "queued": "Saved · waiting for signal",
+        "queuedRate": "Saved · retrying in a moment",
+        "queuedCap": "Saved · daily cap, it sends itself",
+        "queuedConflict": "Saved · retrying",
         "ready": "Ready",
         "choose": "Pick one",
         "retake": "Retake the photo",
@@ -10674,13 +10677,16 @@
         "costServerRecalc": "You changed the version: the store recalculates the cost on confirm.",
         "errOffline": "No signal: not confirmed.",
         "errAboveMarket": "The cost is above the market price.",
-        "errGeneric": "Could not confirm. Try again."
+        "errGeneric": "Could not confirm. Try again.",
+        "errReason": "Could not confirm: {reason}"
       },
       "fields": {
         "version": "Version",
         "versionEn": "English",
         "versionEs": "Spanish",
         "versionLeague": "League",
+        "certNumber": "Certificate number",
+        "certHint": "Without a certificate the piece is created unpublished.",
         "language": "Language",
         "finish": "Finish",
         "conditionNm": "Condition: NM",

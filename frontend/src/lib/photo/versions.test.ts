@@ -7,6 +7,7 @@ const base: PhotoCandidate = {
   versions: [
     { language: 'en', stampType: null, finish: 'holofoil', marketCents: 100000, buySuggestedCents: 70000 },
     { language: 'es', stampType: null, finish: 'holofoil', marketCents: null, buySuggestedCents: null },
+    { language: 'en', stampType: 'league', finish: 'holofoil', cardProductId: 9, marketCents: 100000, buySuggestedCents: 70000 },
     { language: 'es', stampType: 'league', finish: 'holofoil', cardProductId: 9, marketCents: 5000, buySuggestedCents: 3500 },
   ],
 };
@@ -20,6 +21,10 @@ describe('findVersion (FT-3)', () => {
   });
   it('liga por cardProductId', () => {
     expect(findVersion(base, { language: 'es', finish: 'holofoil', cardProductId: 9 })?.marketCents).toBe(5000);
+  });
+  it('liga ES con mismo cardProductId que EN ⇒ fila del idioma (750/525 caso)', () => {
+    expect(findVersion(base, { language: 'es', finish: 'holofoil', cardProductId: 9 })?.buySuggestedCents).toBe(3500);
+    expect(findVersion(base, { language: 'en', finish: 'holofoil', cardProductId: 9 })?.buySuggestedCents).toBe(70000);
   });
   it('versión ausente = null; sin versions = undefined', () => {
     expect(findVersion(base, { language: 'en', finish: 'normal' })).toBeNull();

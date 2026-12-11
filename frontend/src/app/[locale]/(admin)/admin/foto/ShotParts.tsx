@@ -217,6 +217,7 @@ export function NonReadyBody({ shot, onRetake, onChoose, onManual, onToggleManua
   }
 }
 
-export function statusKey(s: Shot['status']): 'reading' | 'queued' | 'ready' | 'choose' | 'retake' | 'not_found' | 'stuck' | 'confirmed' {
-  return s;
+export function statusKey(s: Pick<Shot, 'status' | 'queuedWhy'>): 'reading' | 'queued' | 'queuedCap' | 'queuedRate' | 'queuedConflict' | 'ready' | 'choose' | 'retake' | 'not_found' | 'stuck' | 'confirmed' {
+  if (s.status !== 'queued') return s.status;
+  return s.queuedWhy === 'cap' ? 'queuedCap' : s.queuedWhy === 'rate' ? 'queuedRate' : s.queuedWhy === 'conflict' ? 'queuedConflict' : 'queued';
 }

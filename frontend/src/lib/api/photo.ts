@@ -148,6 +148,7 @@ export interface ConfirmPhotoInput {
   cardProductId?: number;
   gradingCompany?: string;
   gradeValue?: string;
+  certNumber?: string;
   costCents?: number;
   confirmAboveMarket?: boolean;
 }
@@ -172,7 +173,8 @@ export function buildPhotoBatchItem(i: ConfirmPhotoInput): PhotoBatchItem {
   if (c.kind === 'slab') {
     if (i.gradingCompany) base.gradingCompany = i.gradingCompany as 'PSA';
     if (i.gradeValue) base.gradeValue = i.gradeValue;
-    if (c.cert) base.certNumber = c.cert;
+    const cert = i.certNumber ?? c.cert;
+    if (cert) base.certNumber = cert;
   }
   if (c.kind === 'sealed' && c.sealedProductId) base.sealedProductId = c.sealedProductId;
   // El operador no manda dinero (el servidor aplica el 70 %); el súper-admin solo si lo tecleó.
