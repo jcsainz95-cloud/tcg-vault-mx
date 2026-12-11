@@ -5049,6 +5049,8 @@ export type BatchInventoryLineResult =
       folios: string[];
       inventoryItemIds: string[];
       acquisitionCostCents?: number;
+      /** §FOTO: la línea quedó publicada (solo si el servidor lo informa) */
+      published?: boolean;
     }
   | { index: number; ok: false; error: { code: string; message: string } };
 

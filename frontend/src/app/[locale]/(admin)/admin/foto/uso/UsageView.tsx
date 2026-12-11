@@ -23,10 +23,18 @@ export function UsageView() {
         {d && (
           <>
             {!d.aiEnabled && <Banner variant="warning" role="status">{t('aiOff')}</Banner>}
-            <dl className="grid grid-cols-3 gap-3" data-testid="usage-total">
+            {d.costAlert?.active && (
+              <div data-testid="cost-alert">
+              <Banner variant="warning" role="alert">
+                {t('costAlert', { today: formatMoneyCents(d.costAlert.todayCostCents, locale), threshold: formatMoneyCents(d.costAlert.thresholdCents, locale) })}
+              </Banner>
+              </div>
+            )}
+            <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="usage-total">
               <div><dt className="eyebrow">{t('shots')}</dt><dd className="font-mono text-xl">{d.total.shots}</dd></div>
               <div><dt className="eyebrow">{t('aiCalls')}</dt><dd className="font-mono text-xl">{d.total.aiCalls}</dd></div>
-              <div><dt className="eyebrow">{t('cost')}</dt><dd className="font-mono text-xl">{formatMoneyCents(d.total.costCentsMxn, locale)}</dd></div>
+              <div><dt className="eyebrow">{t('tokens')}</dt><dd className="font-mono text-xl">{d.total.tokensIn} / {d.total.tokensOut}</dd></div>
+              <div><dt className="eyebrow">{t('cost')}</dt><dd className="font-mono text-xl">{d.total.costUnknown ? t('costUnknown') : formatMoneyCents(d.total.costCentsMxn, locale)}</dd></div>
             </dl>
             <p className="text-xs text-muted">{t('caps', { user: d.capUser, global: d.capGlobal })}</p>
             <div className="overflow-x-auto">
@@ -46,7 +54,7 @@ export function UsageView() {
                       <th scope="row" className="py-2 pr-2 font-mono font-normal">{r.date}</th>
                       <td className="py-2 pr-2 text-right font-mono">{r.shots}</td>
                       <td className="py-2 pr-2 text-right font-mono">{r.aiCalls}</td>
-                      <td className="py-2 text-right font-mono">{formatMoneyCents(r.costCentsMxn, locale)}</td>
+                      <td className="py-2 text-right font-mono">{r.costUnknown ? t('costUnknown') : formatMoneyCents(r.costCentsMxn, locale)}</td>
                     </tr>
                   ))}
                 </tbody>

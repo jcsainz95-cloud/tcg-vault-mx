@@ -68,7 +68,8 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
       {done ? (
         <div role="status" className="flex flex-col gap-1 border-l-2 border-success pl-3 text-sm">
           <p className="font-medium">{t('created', { folios: done.folios.join(', ') })}</p>
-          {!done.published && <p className="text-accent">{t('notPublished')}</p>}
+          {done.published === false && <p className="text-accent">{t('notPublished')}</p>}
+          {done.published === true && <p className="text-muted">{t('publishedOk')}</p>}
           {done.alreadyApplied && <p className="text-muted">{t('alreadyApplied')}</p>}
         </div>
       ) : (

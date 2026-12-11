@@ -46,7 +46,7 @@ export type ConfirmState =
   | { state: 'idle' }
   | { state: 'saving' }
   | { state: 'error'; reason: 'offline' | 'noMarket' | 'aboveMarket' | 'generic' }
-  | { state: 'done'; folios: string[]; published: boolean; alreadyApplied: boolean };
+  | { state: 'done'; folios: string[]; published: boolean | null; alreadyApplied: boolean };
 
 export interface Shot {
   id: string;
@@ -61,6 +61,27 @@ export interface Shot {
   retakeStreak: number;
   showManual: boolean;
   confirm: ConfirmState;
+  /** FT-28/§13: tope diario alcanzado (la foto espera en cola hasta `resetAt`, no pasa a «Repetir») */
+  dailyCap?: 'user' | 'global' | null;
+}
+
+/** §13: `PHOTO_RATE` / `PHOTO_DAILY_CAP` no cuentan intento; devuelve cuánto esperar (ms) o `null` si no aplica. */
+export function throttleInfo(e: unknown, now: number = Date.now()): { waitMs: number; dailyCap: 'user' | 'global' | null } | null {
+  const err = asApiError(e);
+  if (!err) return null;
+  if (err.code === 'PHOTO_RATE') {
+    const d = Number((err.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds);
+    const h = Number(err.retryAfter);
+    const secs = Number.isFinite(d) && d > 0 ? d : Number.isFinite(h) && h > 0 ? h : 5;
+    return { waitMs: Math.min(secs, 3600) * 1000, dailyCap: null };
+  }
+  if (err.code === 'PHOTO_DAILY_CAP') {
+    const det = err.details as { scope?: unknown; resetAt?: unknown } | undefined;
+    const reset = typeof det?.resetAt === 'string' ? Date.parse(det.resetAt) : NaN;
+    const waitMs = Number.isFinite(reset) ? Math.max(1000, reset - now) : 15 * 60_000;
+    return { waitMs, dailyCap: det?.scope === 'global' ? 'global' : 'user' };
+  }
+  return null;
 }
 
 export interface NewShot {
@@ -136,7 +157,14 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
         await getStore().remove(q.clientShotId).catch(() => undefined);
         applyResponse(q.clientShotId, r);
       } catch (e) {
-        if (isRetryableShotError(e)) {
+        const thr = throttleInfo(e);
+        if (thr) {
+          // No cuenta intento ni pasa a «stuck»: espera `Retry-After` / `resetAt`.
+          const next: QueuedShot = { ...q, nextAt: Date.now() + thr.waitMs };
+          blobs.current.set(q.clientShotId, next);
+          await getStore().put(next).catch(() => undefined);
+          patch(q.clientShotId, { status: 'queued', dailyCap: thr.dailyCap });
+        } else if (isRetryableShotError(e)) {
           const attempts = q.attempts + 1;
           const next: QueuedShot = { ...q, attempts, nextAt: Date.now() + retryDelayMs(attempts) };
           blobs.current.set(q.clientShotId, next);
@@ -305,7 +333,8 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
           patch(id, { confirm: { state: 'error', reason } });
           return;
         }
-        const published = (line as { published?: boolean } | undefined)?.published !== false;
+        // §13: «publicada» solo si la línea lo afirma; en replay (`alreadyApplied`) sin dato no se afirma nada.
+        const published: boolean | null = line && line.ok && typeof line.published === 'boolean' ? line.published : null;
         patch(id, {
           status: 'confirmed',
           confirm: { state: 'done', folios: line && line.ok ? line.folios : [], published, alreadyApplied: !!(res.alreadyApplied || res.idempotentReplay) },

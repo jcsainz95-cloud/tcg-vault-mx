@@ -176,7 +176,12 @@ export function NonReadyBody({ shot, onRetake, onChoose, onManual, onToggleManua
         </p>
       );
     case 'queued':
-      return <p className="text-sm text-muted">{t('queuedHint')}</p>;
+      return (
+        <div className="flex flex-col gap-1 text-sm text-muted">
+          <p>{t('queuedHint')}</p>
+          {shot.dailyCap && <p role="status" className="text-accent" data-testid="daily-cap">{t('dailyCapHint')}</p>}
+        </div>
+      );
     case 'stuck':
       return (
         <div className="flex flex-col gap-2">

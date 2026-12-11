@@ -9,7 +9,8 @@ vi.mock('@/lib/api/photo', async (orig) => {
   return { ...actual, recognizePhoto: (...a: unknown[]) => recognize(...a), confirmPhotoItem: (...a: unknown[]) => confirmItem(...a) };
 });
 
-import { usePhotoShots } from './use-photo-shots';
+import { ApiClientError } from '@/lib/api-client';
+import { throttleInfo, usePhotoShots } from './use-photo-shots';
 
 const cand = {
   rank: 1, kind: 'single', cardId: 'c1', name: 'Umbreon ex', setName: 'PRE', setCode: 'PRE', number: '161', language: 'en', finish: 'holofoil',
@@ -98,5 +99,44 @@ describe('§FOTO · tira de fotos', () => {
     expect(result.current.shots).toHaveLength(1);
     rerender({ m: 'quote' });
     await waitFor(() => expect(result.current.shots).toHaveLength(0));
+  });
+
+  it('§13 PHOTO_RATE y PHOTO_DAILY_CAP: no cuentan intento ni pasan a «stuck»; el tope diario avisa', async () => {
+    const rate = new ApiClientError(429, { code: 'PHOTO_RATE', message: 'x', details: { retryAfterSeconds: 7 } });
+    expect(throttleInfo(rate)?.waitMs).toBe(7000);
+    const reset = new Date(Date.now() + 3_600_000).toISOString();
+    const cap = new ApiClientError(429, { code: 'PHOTO_DAILY_CAP', message: 'x', details: { scope: 'global', resetAt: reset } });
+    const t = throttleInfo(cap)!;
+    expect(t.dailyCap).toBe('global');
+    expect(t.waitMs).toBeGreaterThan(3_000_000);
+    expect(throttleInfo(new ApiClientError(503, { code: 'RECOGNIZER_UNAVAILABLE', message: 'x' }))).toBeNull();
+
+    recognize.mockRejectedValue(cap);
+    const { result } = renderHook(() => usePhotoShots('alta', { isSuperAdmin: false }));
+    act(() => {
+      result.current.addShot({ blob: blob() });
+    });
+    await waitFor(() => expect(result.current.shots[0].dailyCap).toBe('global'));
+    expect(result.current.shots[0].status).toBe('queued');
+  });
+
+  it('§13 «publicada» solo si la línea trae published===true; replay sin dato no afirma nada', async () => {
+    recognize.mockResolvedValue(matched);
+    const run = async (line: Record<string, unknown>, replay: boolean) => {
+      confirmItem.mockResolvedValue({ batchKey: 'k', idempotentReplay: replay, alreadyApplied: replay, summary: {}, results: [{ index: 0, ok: true, folios: ['INV-1'], inventoryItemIds: ['a'], ...line }] });
+      const { result } = renderHook(() => usePhotoShots('alta', { isSuperAdmin: false }));
+      let id = '';
+      act(() => {
+        id = result.current.addShot({ blob: blob() });
+      });
+      await waitFor(() => expect(result.current.shots[0].status).toBe('ready'));
+      await act(async () => {
+        await result.current.confirm(id);
+      });
+      return result.current.shots[0].confirm;
+    };
+    expect(await run({ published: true }, false)).toMatchObject({ state: 'done', published: true });
+    expect(await run({ published: false }, false)).toMatchObject({ published: false });
+    expect(await run({}, true)).toMatchObject({ published: null, alreadyApplied: true });
   });
 });

@@ -46,11 +46,18 @@ export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onTo
   const quote = useQuery({
     queryKey: ['photo-quote', shot.id, c?.cardId ?? c?.sealedProductId, lang, fin, gradeValue],
     enabled: !!c && online && shot.status === 'ready',
-    queryFn: () =>
-      quotePhoto({
-        cardId: c!.cardId, sealedProductId: c!.sealedProductId, finish: fin, language: lang, cardProductId: c!.cardProductId, condition: 'NM',
-        kind: c!.kind, gradingCompany: c!.gradingCompany ?? undefined, gradeValue,
-      }),
+    queryFn: () => {
+      const base = {
+        sealedProductId: c!.sealedProductId, finish: fin, language: lang, cardProductId: c!.cardProductId, condition: 'NM' as const,
+        gradingCompany: c!.gradingCompany ?? undefined, gradeValue,
+      };
+      // §FOTO: `cardId` obligatorio solo si kind='single'.
+      if (c!.kind === 'single') {
+        if (!c!.cardId) return Promise.reject(new Error('cardId required for single'));
+        return quotePhoto({ ...base, kind: 'single', cardId: c!.cardId });
+      }
+      return quotePhoto({ ...base, kind: c!.kind, cardId: c!.cardId });
+    },
     retry: false,
   });
 

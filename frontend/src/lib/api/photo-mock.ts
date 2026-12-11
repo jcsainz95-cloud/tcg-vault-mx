@@ -106,13 +106,14 @@ export async function mockUsage(): Promise<PhotoUsageResponse> {
     const d = new Date(Date.UTC(2026, 11, 11 - i));
     return {
       date: d.toISOString().slice(0, 10), shots: 40 + i * 3, aiCalls: 30 + i, byKind: { single: 38 + i, slab: 1, sealed: 1 },
-      byStatus: { matched: 25, choose: 8, retake: 4, not_found: 3 }, tokensIn: 52000 + i * 1000, tokensOut: 6000, costCentsMxn: 180 + i * 10,
+      byStatus: { matched: 25, choose: 8, retake: 4, not_found: 3 }, tokensIn: 52000 + i * 1000, tokensOut: 6000, costCentsMxn: 180 + i * 10, costUnknown: false,
     };
   });
   return {
     aiEnabled: true, days,
-    total: { shots: days.reduce((n, d) => n + d.shots, 0), aiCalls: days.reduce((n, d) => n + d.aiCalls, 0), costCentsMxn: days.reduce((n, d) => n + d.costCentsMxn, 0) },
+    total: { shots: days.reduce((n, d) => n + d.shots, 0), aiCalls: days.reduce((n, d) => n + d.aiCalls, 0), tokensIn: days.reduce((n, d) => n + d.tokensIn, 0), tokensOut: days.reduce((n, d) => n + d.tokensOut, 0), costCentsMxn: days.reduce((n, d) => n + d.costCentsMxn, 0), costUnknown: false },
     capUser: 300, capGlobal: 1000,
+    costAlert: { thresholdCents: 10000, todayCostCents: 180, active: false },
   };
 }
 
@@ -127,6 +128,6 @@ export async function mockConfirm(i: ConfirmPhotoInput): Promise<BatchCreateInve
   return {
     batchKey: i.clientShotId, idempotentReplay: again, alreadyApplied: again,
     summary: { requested: 1, createdItems: again ? 0 : i.quantity, failedLines: 0 },
-    results: [{ index: 0, ok: true, folios, inventoryItemIds: folios.map((f) => `id-${f}`) }],
+    results: [{ index: 0, ok: true, folios, inventoryItemIds: folios.map((f) => `id-${f}`), ...(again ? {} : { published: true }) }],
   };
 }

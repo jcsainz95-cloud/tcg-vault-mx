@@ -43,7 +43,7 @@ export interface PhotoRecognizeResponse {
   status: PhotoStatus;
   kind: PhotoKind;
   source: 'printed_number' | 'barcode' | 'psa_cert' | 'ai';
-  read: { name: string; number: string; printedTotal: string | number | null; setHint: string | null; language: string; finish: string; stamp: string; confidence: number } | null;
+  read: { name: string; number: string | null; printedTotal: string | number | null; setHint: string | null; language: string | null; finish: string | null; stamp: string | null; confidence: number } | null;
   candidates: PhotoCandidate[];
   retakeReason?: RetakeReason;
 }
@@ -57,13 +57,14 @@ export interface RecognizeInput {
   certNumber?: string;
 }
 
-export interface PhotoQuoteRequest {
-  cardId?: string;
+/** `cardId` es obligatorio solo si `kind='single'` (slab/sealed no lo llevan). */
+export type PhotoQuoteRequest = PhotoQuoteBase & ({ kind: 'single'; cardId: string } | { kind: Exclude<PhotoKind, 'single'>; cardId?: string });
+
+interface PhotoQuoteBase {
   finish: Finish;
   language: string;
   cardProductId?: number;
   condition: 'NM';
-  kind: PhotoKind;
   gradingCompany?: string;
   gradeValue?: string;
   sealedProductId?: string;
@@ -92,13 +93,16 @@ export interface PhotoUsageDay {
   tokensIn: number;
   tokensOut: number;
   costCentsMxn: number;
+  /** true si nunca hubo tipo de cambio: el costo en centavos no se puede calcular */
+  costUnknown: boolean;
 }
 export interface PhotoUsageResponse {
   aiEnabled: boolean;
   days: PhotoUsageDay[];
-  total: { shots: number; aiCalls: number; costCentsMxn: number };
+  total: { shots: number; aiCalls: number; tokensIn: number; tokensOut: number; costCentsMxn: number; costUnknown: boolean };
   capUser: number;
   capGlobal: number;
+  costAlert: { thresholdCents: number; todayCostCents: number; active: boolean };
 }
 
 export function recognizePhoto(input: RecognizeInput): Promise<PhotoRecognizeResponse> {
