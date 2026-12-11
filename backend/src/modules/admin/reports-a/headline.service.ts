@@ -201,13 +201,14 @@ export class HeadlineService {
     hs: { attentionBps: number; marginDropBps: number; minMarginBps: number | null; idleDays: number },
     now: Date,
   ) {
-    // §2: marketing NO acepta `from/to/kind` (usa weekStart|week|month).
-    if (q.from !== undefined || q.to !== undefined || q.kind !== undefined) throw BusinessException.badRequest('VALIDATION_ERROR', 'marketing does not accept from/to/kind');
+    // Autoriza ANTES de validar parámetros (sin permiso ⇒ 403 aunque mande `from`).
     // Mismo permiso que `GET /admin/marketing/panel`: el dueño lo tiene implícito; el operador solo con fila `marketing_read`.
     if (actor.role !== Role.super_admin) {
       const granted = await this.prisma.userPermission.findUnique({ where: { userId_permission: { userId: actor.id, permission: 'marketing_read' } }, select: { id: true } });
       if (!granted) throw BusinessException.forbidden('FORBIDDEN', 'Missing required permission for this action');
     }
+    // §2: marketing NO acepta `from/to/kind` (usa weekStart|week|month).
+    if (q.from !== undefined || q.to !== undefined || q.kind !== undefined) throw BusinessException.badRequest('VALIDATION_ERROR', 'marketing does not accept from/to/kind');
     const mp = resolvePanelPeriod({ week: q.week, weekStart: q.weekStart, month: q.month }, now);
     const payload = await this.marketing.screen('r', mp, now, actor.role === Role.super_admin ? ('exact' as ExactPrivacy) : 'small_cells');
     const r1 = payload.tables.find((t) => t.id === 'r1');

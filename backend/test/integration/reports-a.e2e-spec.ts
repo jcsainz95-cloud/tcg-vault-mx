@@ -60,6 +60,8 @@ describe('§REPORTES-A — informe de una página: titular, ajustes, 4 datos nue
 
   async function wipeMine() {
     const db = h.prisma;
+    await db.replacementCase.deleteMany({ where: { originalInventoryItemId: { startsWith: P } } });
+    await db.shipmentItem.deleteMany({ where: { inventoryItemId: { startsWith: P } } });
     await db.orderItem.deleteMany({ where: { orderId: { startsWith: P } } });
     await db.order.deleteMany({ where: { id: { startsWith: P } } });
     await db.inventoryItem.deleteMany({ where: { id: { startsWith: P } } });
@@ -887,12 +889,36 @@ describe('§REPORTES-A — informe de una página: titular, ajustes, 4 datos nue
         expect(await n()).toBe(a + 1);
       }
       expect((await H('area=marketing', operatorToken)).status).toBe(403);
+      expect((await H('area=marketing&from=2022-06-01', operatorToken)).status).toBe(403); // autoriza antes de validar parámetros
       await h.prisma.userPermission.create({ data: { userId: operatorId, permission: 'marketing_read' } as never });
       try {
         expect((await H('area=marketing', operatorToken)).status).toBe(200);
+        expect((await H('area=marketing&from=2022-06-01', operatorToken)).status).toBe(400); // con permiso, el 400 se conserva
       } finally {
         await h.prisma.userPermission.deleteMany({ where: { userId: operatorId, permission: 'marketing_read' } });
       }
+    });
+    it('operador: el titular de inventario (toRestockCount) = casos «Por reponer» abiertos = picking-list/summary.toReplace (0, 2, y 1 tras cerrar uno)', async () => {
+      const mkCase = async (n: string) => {
+        await mkPiece(`rc${n}`, { cost: 100 });
+        const si = await h.prisma.shipmentItem.create({ data: { shipmentRequestId: `${P}s3`, inventoryItemId: `${P}rc${n}` } as never });
+        return h.prisma.replacementCase.create({
+          data: { source: 'withdrawal', shipmentItemId: si.id, shipmentRequestId: `${P}s3`, customerUserId: SID.userA, originalInventoryItemId: `${P}rc${n}`, missingReason: 'not_found', openedAt: new Date(), openedByUserId: operatorId, status: 'open' } as never,
+        });
+      };
+      const check = async () => {
+        const summary = (await H_summary()).body.toReplace as number;
+        const inv = (await get('/admin/reports/headline?area=inventario', operatorToken)).body;
+        expect(inv.headline.vars.toRestockCount).toBe(summary);
+        return summary;
+      };
+      const H_summary = () => get('/admin/shipments/picking-list/summary', operatorToken);
+      const base = await check();
+      const c1 = await mkCase('1');
+      await mkCase('2');
+      expect(await check()).toBe(base + 2);
+      await h.prisma.replacementCase.update({ where: { id: c1.id }, data: { status: 'voided', resolvedAt: new Date(), resolvedByUserId: operatorId, voidNote: 'prueba' } as never });
+      expect(await check()).toBe(base + 1);
     });
     it('area inválida ⇒ 400 con allowed; ausente ⇒ junta; periodo requerido en áreas con periodo; cliente 403; anónimo 401', async () => {
       const bad = await H('area=zzz');
