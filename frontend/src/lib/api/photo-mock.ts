@@ -5,9 +5,11 @@
  * `kindHint=slab` ⇒ slab. Sin red (`navigator.onLine=false`) falla como un `fetch` real.
  */
 import type { BatchCreateInventoryResponse } from '@/types/contract';
+import { findVersion } from '@/lib/photo/versions';
 import type {
   ConfirmPhotoInput,
   PhotoCandidate,
+  PhotoCandidateVersion,
   PhotoQuoteRequest,
   PhotoQuoteResponse,
   PhotoRecognizeResponse,
@@ -48,16 +50,20 @@ const SEALED: PhotoCandidate = {
 let counter = 0;
 
 function withPrefill(c: PhotoCandidate, mode: RecognizeInput['mode']): PhotoCandidate {
-  if (mode !== 'alta' || !isSuperAdmin()) return c;
+  if (mode !== 'alta') return c;
+  const sa = isSuperAdmin();
   const market = c.kind === 'sealed' ? 120000 : c.kind === 'slab' ? 450000 : 100000;
-  const out: PhotoCandidate = { ...c, prefill: { marketCents: market, buySuggestedCents: Math.round(market * 0.7) } };
+  const out: PhotoCandidate = sa ? { ...c, prefill: { marketCents: market, buySuggestedCents: Math.round(market * 0.7) } } : { ...c };
   if (c.kind === 'single') {
-    // Cifras fijas de fixture (el servidor real las calcula): es vale distinto; es·reverse sin mercado.
-    out.versions = [
+    // Cifras fijas de fixture (el servidor real las calcula): es vale distinto; es·liga 750/525; es·reverse sin mercado.
+    // El operador recibe las mismas filas SIN cifras (FT-3).
+    const rows: PhotoCandidateVersion[] = [
       { language: 'en', stampType: null, finish: c.finish, marketCents: market, buySuggestedCents: 70000 },
       { language: 'es', stampType: null, finish: c.finish, marketCents: 60000, buySuggestedCents: 42000 },
+      { language: 'es', stampType: 'league', finish: c.finish, cardProductId: 9, marketCents: 75000, buySuggestedCents: 52500 },
       { language: 'en', stampType: null, finish: 'reverse_holo', marketCents: null, buySuggestedCents: null },
     ];
+    out.versions = sa ? rows : rows.map(({ marketCents: _m, buySuggestedCents: _b, ...rest }) => rest);
   }
   return out;
 }
@@ -133,10 +139,13 @@ export async function mockConfirm(i: ConfirmPhotoInput): Promise<BatchCreateInve
   await wire(300);
   const again = applied.has(i.clientShotId);
   applied.add(i.clientShotId);
+  // El 70 % de la versión elegida (idioma + liga + acabado) sale de la fila del fixture; solo el súper-admin lo recibe.
+  const row = isSuperAdmin() ? findVersion(i.candidate, i) : undefined;
+  const cost = i.costCents ?? row?.buySuggestedCents ?? undefined;
   const folios = Array.from({ length: i.quantity }, () => `INV-${String((folio += 1)).padStart(6, '0')}`);
   return {
     batchKey: i.clientShotId, idempotentReplay: again, alreadyApplied: again,
     summary: { requested: 1, createdItems: again ? 0 : i.quantity, failedLines: 0 },
-    results: [{ index: 0, ok: true, folios, inventoryItemIds: folios.map((f) => `id-${f}`), ...(again ? {} : { published: true }) }],
+    results: [{ index: 0, ok: true, folios, inventoryItemIds: folios.map((f) => `id-${f}`), ...(cost !== undefined ? { acquisitionCostCents: cost } : {}), ...(again ? {} : { published: !(i.candidate.kind === 'slab' && !i.certNumber) }) }],
   };
 }

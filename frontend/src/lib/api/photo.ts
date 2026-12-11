@@ -21,8 +21,9 @@ export interface PhotoCandidateVersion {
   stampType: string | null;
   finish: Finish;
   cardProductId?: number;
-  marketCents: number | null;
-  buySuggestedCents: number | null;
+  /** ausentes para `vault_operator` (FT-3) */
+  marketCents?: number | null;
+  buySuggestedCents?: number | null;
 }
 
 export interface PhotoCandidate {
@@ -173,8 +174,8 @@ export function buildPhotoBatchItem(i: ConfirmPhotoInput): PhotoBatchItem {
   if (c.kind === 'slab') {
     if (i.gradingCompany) base.gradingCompany = i.gradingCompany as 'PSA';
     if (i.gradeValue) base.gradeValue = i.gradeValue;
-    const cert = i.certNumber ?? c.cert;
-    if (cert) base.certNumber = cert;
+    // Vaciar el campo = sin certificado: nunca se reenvía el que leyó la IA (FT-22b).
+    if (i.certNumber) base.certNumber = i.certNumber;
   }
   if (c.kind === 'sealed' && c.sealedProductId) base.sealedProductId = c.sealedProductId;
   // El operador no manda dinero (el servidor aplica el 70 %); el súper-admin solo si lo tecleó.

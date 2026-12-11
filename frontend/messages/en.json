@@ -10678,12 +10678,15 @@
         "errOffline": "No signal: not confirmed.",
         "errAboveMarket": "The cost is above the market price.",
         "errGeneric": "Could not confirm. Try again.",
-        "errReason": "Could not confirm: {reason}"
+        "errCert": "The store did not accept the certificate: check the digits or leave it empty.",
+        "certInvalid": "The certificate must be 6 to 12 digits, or leave it empty.",
+        "notPublishedNoCert": "Created unpublished: no certificate."
       },
       "fields": {
-        "version": "Version",
         "versionEn": "English",
         "versionEs": "Spanish",
+        "leagueLabel": "League",
+        "leagueNone": "No league",
         "versionLeague": "League",
         "certNumber": "Certificate number",
         "certHint": "Without a certificate the piece is created unpublished.",

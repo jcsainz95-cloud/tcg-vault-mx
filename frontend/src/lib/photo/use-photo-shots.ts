@@ -47,7 +47,7 @@ export interface ShotEdits {
 export type ConfirmState =
   | { state: 'idle' }
   | { state: 'saving' }
-  | { state: 'error'; reason: 'offline' | 'noMarket' | 'aboveMarket' | 'generic'; message?: string }
+  | { state: 'error'; reason: 'offline' | 'noMarket' | 'aboveMarket' | 'cert' | 'generic' }
   | { state: 'done'; folios: string[]; published: boolean | null; alreadyApplied: boolean };
 
 export interface Shot {
@@ -102,6 +102,21 @@ export interface NewShot {
   certNumber?: string;
   /** tarjeta a repetir (conserva la racha de «repite») */
   replaceId?: string;
+}
+
+/** Motivo del fallo al confirmar, por `code`/campo (nunca el `message` del servidor, que viene en inglés). */
+export function shotErrorReason(code: string, details?: unknown): 'aboveMarket' | 'noMarket' | 'cert' | 'generic' {
+  if (code === 'COST_ABOVE_MARKET') return 'aboveMarket';
+  if (/PRICE|MARKET/.test(code)) return 'noMarket';
+  const fields = (details as { fields?: Array<{ field?: unknown }> } | undefined)?.fields;
+  if (Array.isArray(fields) && fields.some((f) => f?.field === 'certNumber')) return 'cert';
+  return 'generic';
+}
+
+/** FT-22b: certificado de la foto = 6-12 dígitos o vacío (= sin certificado). */
+export function certInvalid(v: string | undefined): boolean {
+  const t = (v ?? '').trim();
+  return t !== '' && !/^\d{6,12}$/.test(t);
 }
 
 export function editsFor(c: PhotoCandidate): ShotEdits {
@@ -312,7 +327,7 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
     (id: string, c: PhotoCandidate) => patch(id, { status: 'ready', chosen: c, edits: editsFor(c), showManual: false }),
     [patch],
   );
-  const setEdits = useCallback((id: string, e: Partial<ShotEdits>) => patch(id, (s) => (s.edits ? { edits: { ...s.edits, ...e } } : {})), [patch]);
+  const setEdits = useCallback((id: string, e: Partial<ShotEdits>) => patch(id, (s) => (s.edits ? { edits: { ...s.edits, ...e }, ...(e.certNumber !== undefined && s.confirm.state === 'error' && s.confirm.reason === 'cert' ? { confirm: { state: 'idle' as const } } : {}) } : {})), [patch]);
   const toggleManual = useCallback((id: string, on: boolean) => patch(id, { showManual: on }), [patch]);
 
   const remove = useCallback(
@@ -352,8 +367,8 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
         const line = res.results[0];
         if (line && !line.ok) {
           const code = line.error.code;
-          const reason = code === 'COST_ABOVE_MARKET' ? 'aboveMarket' : /PRICE|MARKET/.test(code) ? 'noMarket' : 'generic';
-          patch(id, { confirm: { state: 'error', reason, message: reason === 'generic' ? line.error.message : undefined } });
+          const reason = shotErrorReason(code, (line.error as { details?: unknown }).details);
+          patch(id, { confirm: { state: 'error', reason } });
           return;
         }
         // §13: «publicada» solo si la línea lo afirma; en replay (`alreadyApplied`) sin dato no se afirma nada.
@@ -365,8 +380,8 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
       } catch (e) {
         const err = asApiError(e);
         const code = err?.code ?? '';
-        const reason = isRetryableShotError(e) && !err ? 'offline' : code === 'COST_ABOVE_MARKET' ? 'aboveMarket' : /PRICE|MARKET/.test(code) ? 'noMarket' : 'generic';
-        patch(id, { confirm: { state: 'error', reason, message: reason === 'generic' ? err?.message : undefined } });
+        const reason = isRetryableShotError(e) && !err ? 'offline' : shotErrorReason(code, err?.details);
+        patch(id, { confirm: { state: 'error', reason } });
       } finally {
         confirming.current.delete(id);
       }

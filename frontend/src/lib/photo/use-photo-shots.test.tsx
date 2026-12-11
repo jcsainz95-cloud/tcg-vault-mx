@@ -227,7 +227,7 @@ describe('§FOTO · tira de fotos', () => {
     await act(async () => release(matched));
   }, 12_000);
 
-  it('slab: el certificado tecleado viaja; la línea ok:false muestra su motivo del servidor', async () => {
+  it('slab: el certificado tecleado viaja; la línea ok:false da un motivo por código, nunca el message del servidor', async () => {
     recognize.mockReset();
     recognize.mockResolvedValue({ ...matched, kind: 'slab', candidates: [{ ...cand, kind: 'slab', cardId: undefined, gradingCompany: 'PSA', gradeValue: '10' }] });
     confirmItem.mockResolvedValue({ batchKey: 'k', summary: {}, results: [{ index: 0, ok: false, error: { code: 'VALIDATION_ERROR', message: 'Certificado ya registrado' } }] });
@@ -242,6 +242,30 @@ describe('§FOTO · tira de fotos', () => {
       await result.current.confirm(id);
     });
     expect(confirmItem.mock.calls[0][0]).toMatchObject({ certNumber: '98765432' });
-    expect(result.current.shots[0].confirm).toMatchObject({ state: 'error', reason: 'generic', message: 'Certificado ya registrado' });
+    expect(result.current.shots[0].confirm).toEqual({ state: 'error', reason: 'generic' });
+  });
+
+  it('slab: 400 por campo certNumber ⇒ motivo «cert»; vaciar el campo no reenvía el leído por la IA', async () => {
+    recognize.mockReset();
+    recognize.mockResolvedValue({ ...matched, kind: 'slab', candidates: [{ ...cand, kind: 'slab', cardId: undefined, cert: '84051234', gradingCompany: 'PSA', gradeValue: '10' }] });
+    confirmItem.mockReset();
+    confirmItem.mockRejectedValueOnce(new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'bad', details: { fields: [{ field: 'certNumber', message: 'bad' }] } }));
+    const { result } = renderHook(() => usePhotoShots('alta', { isSuperAdmin: false }));
+    let id = '';
+    act(() => {
+      id = result.current.addShot({ blob: blob() });
+    });
+    await waitFor(() => expect(result.current.shots[0].status).toBe('ready'));
+    await act(async () => {
+      await result.current.confirm(id);
+    });
+    expect(result.current.shots[0].confirm).toEqual({ state: 'error', reason: 'cert' });
+    act(() => result.current.setEdits(id, { certNumber: '' }));
+    expect(result.current.shots[0].confirm.state).toBe('idle');
+    confirmItem.mockResolvedValue({ batchKey: 'k', summary: {}, results: [{ index: 0, ok: true, folios: ['F'], inventoryItemIds: ['1'], published: false }] });
+    await act(async () => {
+      await result.current.confirm(id);
+    });
+    expect(confirmItem.mock.calls[1][0].certNumber).toBeUndefined();
   });
 });

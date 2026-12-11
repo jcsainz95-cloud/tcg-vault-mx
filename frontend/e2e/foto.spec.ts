@@ -79,9 +79,15 @@ test.describe('§FOTO · alta y cotizador (móvil 390, cámara simulada)', () =>
     await expect(first.getByTestId('market')).toBeVisible(); // súper-admin ve el mercado
     // FT-3: al cambiar la versión se lee `versions[]` (sin multiplicar en el cliente).
     await expect(first.getByTestId('market')).toContainText('1,000');
-    await first.getByLabel(P('fields.version')).selectOption('es');
+    await first.getByLabel(P('fields.language')).selectOption('es');
     await expect(first.getByTestId('market')).toContainText('600');
-    await first.getByLabel(P('fields.version')).selectOption('en');
+    // ES + Liga: idioma y liga son controles distintos (750 / 525, no 1 000 / 700 de inglés).
+    await first.getByLabel(P('fields.leagueLabel')).selectOption('league');
+    await expect(first.getByLabel(P('fields.language'))).toHaveValue('es');
+    await expect(first.getByTestId('market')).toContainText('750');
+    await expect(first.getByLabel(P('fields.cost'))).toHaveValue('525.00');
+    await first.getByLabel(P('fields.leagueLabel')).selectOption('none');
+    await first.getByLabel(P('fields.language')).selectOption('en');
     await expect(first.getByTestId('market')).toContainText('1,000');
 
     const second = page.getByTestId('shot-card').nth(1);

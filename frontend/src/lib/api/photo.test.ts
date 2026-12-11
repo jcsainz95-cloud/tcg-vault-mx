@@ -25,10 +25,14 @@ describe('§FOTO FT-23 · línea de items/batch', () => {
     const slab = buildPhotoBatchItem({ clientShotId: 'u', candidate: { ...single, kind: 'slab', cert: '111' }, quantity: 1, language: 'en', finish: 'holofoil', certNumber: '222' });
     expect(slab.certNumber).toBe('222');
     expect('certNumber' in buildPhotoBatchItem({ clientShotId: 'u', candidate: { ...single, kind: 'slab' }, quantity: 1, language: 'en', finish: 'holofoil' })).toBe(false);
+    // vaciar el campo = sin certificado: no se reenvía el que leyó la IA
+    expect('certNumber' in buildPhotoBatchItem({ clientShotId: 'u', candidate: { ...single, kind: 'slab', cert: '84051234' }, quantity: 1, language: 'en', finish: 'holofoil', certNumber: undefined })).toBe(false);
+    // ES + Liga viajan juntos
+    expect(buildPhotoBatchItem({ clientShotId: 'u', candidate: single, quantity: 1, language: 'es', finish: 'holofoil', cardProductId: 9 })).toMatchObject({ language: 'es', cardProductId: 9 });
   });
 
   it('slab y sellado', () => {
-    expect(buildPhotoBatchItem({ clientShotId: 'u', candidate: { ...single, kind: 'slab', cert: '123456', gradingCompany: 'PSA', gradeValue: '9' }, quantity: 1, language: 'en', finish: 'holofoil', gradingCompany: 'PSA', gradeValue: '9' }))
+    expect(buildPhotoBatchItem({ clientShotId: 'u', candidate: { ...single, kind: 'slab', cert: '123456', gradingCompany: 'PSA', gradeValue: '9' }, quantity: 1, language: 'en', finish: 'holofoil', gradingCompany: 'PSA', gradeValue: '9', certNumber: '123456' }))
       .toMatchObject({ productType: 'graded', gradingCompany: 'PSA', gradeValue: '9', certNumber: '123456' });
     expect(buildPhotoBatchItem({ clientShotId: 'u', candidate: { ...single, kind: 'sealed', cardId: undefined, sealedProductId: 'sp1' }, quantity: 1, language: 'en', finish: 'normal' }))
       .toMatchObject({ productType: 'sealed', sealedProductId: 'sp1' });

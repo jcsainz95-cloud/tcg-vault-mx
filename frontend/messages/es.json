@@ -10678,12 +10678,15 @@
         "errOffline": "Sin señal: no se confirmó.",
         "errAboveMarket": "El costo supera el precio de mercado.",
         "errGeneric": "No se pudo confirmar. Intenta de nuevo.",
-        "errReason": "No se pudo confirmar: {reason}"
+        "errCert": "La tienda no aceptó el certificado: revisa los dígitos o déjalo vacío.",
+        "certInvalid": "El certificado debe tener de 6 a 12 dígitos, o déjalo vacío.",
+        "notPublishedNoCert": "Creada sin publicar: sin certificado."
       },
       "fields": {
-        "version": "Versión",
         "versionEn": "Inglés",
         "versionEs": "Español",
+        "leagueLabel": "Liga",
+        "leagueNone": "Sin liga",
         "versionLeague": "Liga",
         "certNumber": "Número de certificado",
         "certHint": "Sin certificado la pieza se crea sin publicar.",

@@ -12,7 +12,7 @@ import type { AppLocale } from '@/i18n/routing';
 import type { Finish } from '@/types/contract';
 import type { PhotoCandidate } from '@/lib/api/photo';
 import { findVersion } from '@/lib/photo/versions';
-import type { Shot, ShotEdits } from '@/lib/photo/use-photo-shots';
+import { certInvalid, type Shot, type ShotEdits } from '@/lib/photo/use-photo-shots';
 import { statusKey, CandidateSummary, NonReadyBody, ShotShell } from './ShotParts';
 
 interface Props {
@@ -55,9 +55,18 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
   const saving = shot.confirm.state === 'saving';
   const prefill = c.prefill;
   const changed = versionChanged(c, e);
-  const leagueId = c.cardProductId ?? c.versions?.find((v) => v.cardProductId !== undefined)?.cardProductId;
-  const hasLeague = leagueId !== undefined;
-  const versionValue = e.cardProductId !== undefined ? 'league' : e.language === 'es' ? 'es' : 'en';
+  // Idioma y liga son controles independientes (ES + Liga es una versión válida).
+  const leagueOf = (lang: string): number | undefined =>
+    c.versions
+      ? c.versions.find((v) => v.language === lang && v.cardProductId !== undefined)?.cardProductId
+      : c.cardProductId !== undefined && (c.language === 'es' ? 'es' : 'en') === lang ? c.cardProductId : undefined;
+  const anyLeague = leagueOf('en') !== undefined || leagueOf('es') !== undefined;
+  const leagueHere = leagueOf(e.language);
+  const langs: Array<'en' | 'es'> = c.versions ? (['en', 'es'] as const).filter((l) => c.versions!.some((v) => v.language === l)) : ['en', 'es'];
+  const langLabel = e.language === 'es' ? tf('versionEs') : tf('versionEn');
+  const versionLabel = e.cardProductId !== undefined ? `${langLabel} · ${tf('versionLeague')}` : langLabel;
+  const certBad = c.kind === 'slab' && certInvalid(e.certNumber);
+  const certServerErr = shot.confirm.state === 'error' && shot.confirm.reason === 'cert';
   // FT-3/FT-22: con `versions[]` el mercado y el 70 % son los de la versión elegida (sin multiplicar aquí).
   const hasVersions = isSuperAdmin && c.kind === 'single' && c.versions !== undefined;
   const ver = hasVersions ? findVersion(c, e) : undefined;
@@ -78,7 +87,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
       {done ? (
         <div role="status" className="flex flex-col gap-1 border-l-2 border-success pl-3 text-sm">
           <p className="font-medium">{t('created', { folios: done.folios.join(', ') })}</p>
-          {done.published === false && <p className="text-accent">{t('notPublished')}</p>}
+          {done.published === false && <p className="text-accent">{c.kind === 'slab' && !e.certNumber?.trim() ? t('notPublishedNoCert') : t('notPublished')}</p>}
           {done.published === true && <p className="text-muted">{t('publishedOk')}</p>}
           {done.alreadyApplied && <p className="text-muted">{t('alreadyApplied')}</p>}
         </div>
@@ -87,18 +96,25 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
           {c.kind === 'single' && (
             <div className="grid grid-cols-2 gap-3">
               <Select
-                label={tf('version')}
-                value={versionValue}
+                label={tf('language')}
+                value={e.language}
                 onChange={(ev) => {
-                  const v = ev.target.value;
-                  onEdits({ language: v === 'es' ? 'es' : 'en', cardProductId: v === 'league' ? leagueId : undefined });
+                  const lang = ev.target.value === 'es' ? 'es' : 'en';
+                  onEdits({ language: lang, cardProductId: e.cardProductId !== undefined ? leagueOf(lang) : undefined });
                 }}
-                options={[
-                  { value: 'en', label: tf('versionEn') },
-                  { value: 'es', label: tf('versionEs') },
-                  ...(hasLeague ? [{ value: 'league', label: tf('versionLeague') }] : []),
-                ]}
+                options={langs.map((l) => ({ value: l, label: l === 'es' ? tf('versionEs') : tf('versionEn') }))}
               />
+              {anyLeague && (
+                <Select
+                  label={tf('leagueLabel')}
+                  value={e.cardProductId !== undefined ? 'league' : 'none'}
+                  onChange={(ev) => onEdits({ cardProductId: ev.target.value === 'league' ? leagueHere : undefined })}
+                  options={[
+                    { value: 'none', label: tf('leagueNone') },
+                    ...(leagueHere !== undefined ? [{ value: 'league', label: tf('versionLeague') }] : []),
+                  ]}
+                />
+              )}
               <Select
                 label={tf('finish')}
                 value={e.finish}
@@ -111,7 +127,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
 
           {c.kind === 'slab' && (
             <div className="grid grid-cols-2 gap-3">
-              <div className="col-span-2"><Input label={tf('certNumber')} value={e.certNumber ?? ''} inputMode="numeric" maxLength={20} onChange={(ev) => onEdits({ certNumber: ev.target.value })} hint={tf('certHint')} /></div>
+              <div className="col-span-2"><Input label={tf('certNumber')} value={e.certNumber ?? ''} inputMode="numeric" maxLength={20} onChange={(ev) => onEdits({ certNumber: ev.target.value })} hint={tf('certHint')} error={certBad ? t('certInvalid') : certServerErr ? t('errCert') : undefined} /></div>
               <Select
                 label={tf('company')}
                 value={e.gradingCompany ?? 'PSA'}
@@ -139,7 +155,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
             <div className="flex flex-col gap-1">
               {changed && !hasVersions && (
                 <p className="font-mono text-xs text-muted" data-testid="market-recalc">
-                  {t('marketRecalc', { version: versionValue === 'league' ? tf('versionLeague') : versionValue === 'es' ? tf('versionEs') : tf('versionEn') })}
+                  {t('marketRecalc', { version: versionLabel })}
                 </p>
               )}
               {cur?.market != null && (
@@ -159,9 +175,9 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
             <p className="text-xs text-muted">{t('costAutomatic')}</p>
           )}
 
-          {err && (
+          {err && err !== 'cert' && (
             <p role="alert" className="text-sm text-accent" data-testid="confirm-error">
-              {err === 'offline' ? t('errOffline') : err === 'noMarket' ? (isSuperAdmin ? t('noMarketOwner') : t('noMarketOperator')) : err === 'aboveMarket' ? t('errAboveMarket') : (shot.confirm.state === 'error' && shot.confirm.message ? t('errReason', { reason: shot.confirm.message }) : t('errGeneric'))}
+              {err === 'offline' ? t('errOffline') : err === 'noMarket' ? (isSuperAdmin ? t('noMarketOwner') : t('noMarketOperator')) : err === 'aboveMarket' ? t('errAboveMarket') : t('errGeneric')}
             </p>
           )}
 
@@ -169,7 +185,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
             <button
               type="button"
               data-testid="confirm"
-              disabled={!online || saving || needsCost}
+              disabled={!online || saving || needsCost || certBad}
               aria-busy={saving || undefined}
               onClick={() => onConfirm()}
               className="min-h-[48px] flex-1 bg-accent px-4 text-xs uppercase tracking-[0.16em] text-accent-fg disabled:bg-surface disabled:text-muted disabled:outline disabled:outline-1 disabled:outline-border-control"
