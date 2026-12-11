@@ -11,6 +11,7 @@ import { useFinishLabel } from '@/lib/finish-label';
 import type { AppLocale } from '@/i18n/routing';
 import type { Finish } from '@/types/contract';
 import type { PhotoCandidate } from '@/lib/api/photo';
+import { findVersion } from '@/lib/photo/versions';
 import type { Shot, ShotEdits } from '@/lib/photo/use-photo-shots';
 import { CandidateSummary, NonReadyBody, ShotShell } from './ShotParts';
 
@@ -56,9 +57,17 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
   const changed = versionChanged(c, e);
   const hasLeague = c.cardProductId !== undefined;
   const versionValue = e.cardProductId !== undefined ? 'league' : e.language === 'es' ? 'es' : 'en';
-  const marketMissing = isSuperAdmin && !!prefill && prefill.marketCents === null;
-  const costValue = e.costInput ?? (!changed && prefill?.buySuggestedCents != null ? centsToPesosInput(prefill.buySuggestedCents) : '');
-  const needsCost = isSuperAdmin && (marketMissing || (!prefill && e.costInput === null)) && e.costInput === null;
+  // FT-3/FT-22: con `versions[]` el mercado y el 70 % son los de la versión elegida (sin multiplicar aquí).
+  const hasVersions = isSuperAdmin && c.kind === 'single' && c.versions !== undefined;
+  const ver = hasVersions ? findVersion(c, e) : undefined;
+  const cur = hasVersions
+    ? { market: ver?.marketCents ?? null, buy: ver?.buySuggestedCents ?? null }
+    : prefill && !changed
+      ? { market: prefill.marketCents, buy: prefill.buySuggestedCents }
+      : null;
+  const marketMissing = isSuperAdmin && cur !== null && cur.market === null;
+  const costValue = e.costInput ?? (cur?.buy != null ? centsToPesosInput(cur.buy) : '');
+  const needsCost = isSuperAdmin && (marketMissing || (!prefill && !hasVersions && e.costInput === null)) && e.costInput === null;
   const err = shot.confirm.state === 'error' ? shot.confirm.reason : null;
 
   return (
@@ -126,22 +135,22 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
 
           {isSuperAdmin ? (
             <div className="flex flex-col gap-1">
-              {changed && (
+              {changed && !hasVersions && (
                 <p className="font-mono text-xs text-muted" data-testid="market-recalc">
                   {t('marketRecalc', { version: versionValue === 'league' ? tf('versionLeague') : versionValue === 'es' ? tf('versionEs') : tf('versionEn') })}
                 </p>
               )}
-              {!changed && prefill?.marketCents != null && (
-                <p className="font-mono text-xs text-muted" data-testid="market">{t('market', { amount: formatMoneyCents(prefill.marketCents, locale) })}</p>
+              {cur?.market != null && (
+                <p className="font-mono text-xs text-muted" data-testid="market">{t('market', { amount: formatMoneyCents(cur.market, locale) })}</p>
               )}
-              {!changed && marketMissing && <p role="alert" className="text-sm text-accent">{t('noMarketOwner')}</p>}
+              {marketMissing && <p role="alert" data-testid="no-market" className="text-sm text-accent">{hasVersions ? t('noMarketVersion') : t('noMarketOwner')}</p>}
               <Input
                 label={tf('cost')}
                 inputMode="decimal"
                 prefix="MX$"
                 value={costValue}
                 onChange={(ev) => onEdits({ costInput: ev.target.value })}
-                hint={changed && e.costInput === null ? t('costServerRecalc') : !marketMissing ? t('costHint') : undefined}
+                hint={changed && !hasVersions && e.costInput === null ? t('costServerRecalc') : !marketMissing ? t('costHint') : undefined}
               />
             </div>
           ) : (

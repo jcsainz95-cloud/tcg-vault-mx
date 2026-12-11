@@ -77,6 +77,12 @@ test.describe('§FOTO · alta y cotizador (móvil 390, cámara simulada)', () =>
     await first.getByRole('button', { name: P('fields.plusCopy') }).click();
     await expect(first.getByTestId('quantity')).toHaveText('2');
     await expect(first.getByTestId('market')).toBeVisible(); // súper-admin ve el mercado
+    // FT-3: al cambiar la versión se lee `versions[]` (sin multiplicar en el cliente).
+    await expect(first.getByTestId('market')).toContainText('1,000');
+    await first.getByLabel(P('fields.version')).selectOption('es');
+    await expect(first.getByTestId('market')).toContainText('600');
+    await first.getByLabel(P('fields.version')).selectOption('en');
+    await expect(first.getByTestId('market')).toContainText('1,000');
 
     const second = page.getByTestId('shot-card').nth(1);
     await expect(second).toHaveAttribute('data-status', 'choose', { timeout: 10_000 });

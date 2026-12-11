@@ -15,6 +15,16 @@ export type PhotoKind = 'single' | 'slab' | 'sealed';
 export type PhotoStatus = 'matched' | 'choose' | 'retake' | 'not_found';
 export type RetakeReason = 'blur' | 'glare' | 'cropped' | 'dark' | 'not_a_card';
 
+/** Una fila por versión (idioma × liga × acabado) del catálogo; solo `super_admin`, `alta`, `kind='single'` (FT-3). */
+export interface PhotoCandidateVersion {
+  language: 'en' | 'es';
+  stampType: string | null;
+  finish: Finish;
+  cardProductId?: number;
+  marketCents: number | null;
+  buySuggestedCents: number | null;
+}
+
 export interface PhotoCandidate {
   rank: number;
   kind: PhotoKind;
@@ -34,6 +44,7 @@ export interface PhotoCandidate {
   confidence: number;
   /** solo `super_admin` y `mode=alta` (FT-A1) */
   prefill?: { marketCents: number | null; buySuggestedCents: number | null };
+  versions?: PhotoCandidateVersion[];
   gradingCompany?: string | null;
   gradeValue?: string | null;
 }

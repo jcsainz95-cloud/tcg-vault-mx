@@ -10666,6 +10666,7 @@
         "publishedOk": "Publicada.",
         "market": "Mercado: {amount}",
         "marketRecalc": "Mercado de {version}: la tienda lo calcula al confirmar.",
+        "noMarketVersion": "Sin mercado para esta versión: teclea el costo.",
         "noMarketOwner": "Sin precio de mercado: teclea el costo.",
         "noMarketOperator": "Sin precio de mercado: avisa al dueño.",
         "costAutomatic": "El costo de compra lo pone la tienda automáticamente.",

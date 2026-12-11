@@ -10666,6 +10666,7 @@
         "publishedOk": "Published.",
         "market": "Market: {amount}",
         "marketRecalc": "Market for {version}: the store calculates it on confirm.",
+        "noMarketVersion": "No market for this version: type the cost.",
         "noMarketOwner": "No market price: type the cost.",
         "noMarketOperator": "No market price: tell the owner.",
         "costAutomatic": "The purchase cost is set automatically by the store.",

@@ -50,7 +50,16 @@ let counter = 0;
 function withPrefill(c: PhotoCandidate, mode: RecognizeInput['mode']): PhotoCandidate {
   if (mode !== 'alta' || !isSuperAdmin()) return c;
   const market = c.kind === 'sealed' ? 120000 : c.kind === 'slab' ? 450000 : 100000;
-  return { ...c, prefill: { marketCents: market, buySuggestedCents: Math.round(market * 0.7) } };
+  const out: PhotoCandidate = { ...c, prefill: { marketCents: market, buySuggestedCents: Math.round(market * 0.7) } };
+  if (c.kind === 'single') {
+    // Cifras fijas de fixture (el servidor real las calcula): es vale distinto; es·reverse sin mercado.
+    out.versions = [
+      { language: 'en', stampType: null, finish: c.finish, marketCents: market, buySuggestedCents: 70000 },
+      { language: 'es', stampType: null, finish: c.finish, marketCents: 60000, buySuggestedCents: 42000 },
+      { language: 'en', stampType: null, finish: 'reverse_holo', marketCents: null, buySuggestedCents: null },
+    ];
+  }
+  return out;
 }
 
 export async function mockRecognize(input: RecognizeInput): Promise<PhotoRecognizeResponse> {
