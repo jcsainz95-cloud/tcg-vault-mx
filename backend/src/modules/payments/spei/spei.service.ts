@@ -305,29 +305,34 @@ export class SpeiService {
    * ¿Cuánto se puede devolver ya de este Customer? (SPEI-S1 / QA BLOQUEANTE-1, I-1, M-1)
    *  - `quarantine`: el dinero SIGUE en el saldo de Stripe hasta que el super_admin la resuelva ⇒ Customer CONGELADO (ni barrido ni webhook).
    *  - `returned` resuelta «fuera de Stripe»: el saldo leído al resolver (`frozenCents`) ya está devuelto; solo el EXCEDENTE posterior se devuelve solo.
-   *    Sin `frozenCents` (fila antigua) ⇒ congelado.
+   *    Sin `frozenCents` (fila antigua) ⇒ congelado. Dentro del candado, si el saldo leído es MENOR que ese piso, el piso baja al saldo (I-3).
    *  - `pending`: ya pedimos esa devolución y Stripe aún no la confirma ⇒ se resta (el saldo puede no haber bajado todavía). Sin plazos por reloj.
    * `balance = null` ⇒ solo lo que congela sin leer el saldo (filtro barato previo al candado).
    */
-  private async returnPlan(tx: Pick<Prisma.TransactionClient, 'speiBalanceReturn'>, customerId: string, balance: number | null): Promise<{ frozen: true } | { frozen: false; cents: number; inFlight: boolean }> {
+  private async returnPlan(tx: Pick<Prisma.TransactionClient, 'speiBalanceReturn'>, customerId: string, balance: number | null): Promise<{ frozen: true } | { frozen: false; cents: number; inFlight: boolean; floor: { id: string; cents: number } | null }> {
     const rows = await tx.speiBalanceReturn.findMany({
       where: { stripeCustomerId: customerId, status: { in: ['pending', 'quarantine', 'returned'] } },
-      select: { status: true, reason: true, amountCents: true, frozenCents: true, updatedAt: true },
+      select: { id: true, status: true, reason: true, amountCents: true, frozenCents: true, updatedAt: true },
       orderBy: { updatedAt: 'desc' },
       take: 100,
     });
     let frozenCents: number | null = null;
+    let floorId: string | null = null;
     let pendingCents = 0;
     for (const r of rows) {
       if (r.status === 'quarantine') return { frozen: true };
       if (r.status === 'returned' && r.reason === SPEI_RESOLVED_OUTSIDE_STRIPE) {
         if (r.frozenCents === null) return { frozen: true };
-        if (frozenCents === null) frozenCents = r.frozenCents; // la más reciente
+        if (frozenCents === null) {
+          frozenCents = r.frozenCents; // la más reciente
+          floorId = r.id;
+        }
       }
       if (r.status === 'pending') pendingCents += r.amountCents;
     }
-    if (balance === null) return { frozen: false, cents: 0, inFlight: false };
-    return { frozen: false, cents: balance - (frozenCents ?? 0) - pendingCents, inFlight: pendingCents > 0 };
+    const floor = floorId !== null && frozenCents !== null ? { id: floorId, cents: frozenCents } : null;
+    if (balance === null) return { frozen: false, cents: 0, inFlight: false, floor };
+    return { frozen: false, cents: balance - (frozenCents ?? 0) - pendingCents, inFlight: pendingCents > 0, floor };
   }
 
   /**
@@ -351,14 +356,26 @@ export class SpeiService {
       }
     }
     const outcome = await this.prisma.$transaction(
-      async (tx): Promise<{ kind: 'row'; id: string } | { kind: 'none' | 'frozen' | 'in_flight_or_duplicate' }> => {
+      async (tx): Promise<{ kind: 'row'; id: string } | { kind: 'none' | 'frozen' | 'nothing_to_return' | 'in_flight_or_duplicate' }> => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SPEI_RETURN_NAMESPACE}::int, hashtext(${customerId}))`;
         // El saldo se lee DENTRO del candado: lo que otro evento ya devolvió ya no está ahí, y nadie devuelve el mismo dinero dos veces.
-        const balance = await this.stripe.getCustomerCashBalanceCents(customerId).catch(() => 0);
+        // Una lectura FALLIDA no es saldo 0: no devuelve nada y, sobre todo, no baja el piso congelado (I-3).
+        const balance = await this.stripe.getCustomerCashBalanceCents(customerId).catch(() => null);
+        if (balance === null) return { kind: 'none' };
+        let plan = await this.returnPlan(tx, customerId, Math.max(0, balance));
+        if (plan.frozen) return balance <= 0 ? { kind: 'none' } : { kind: 'frozen' };
+        // I-3: el piso `frozenCents` nunca supera el saldo REAL leído aquí: si Stripe ya tiene menos (el saldo salió o se vació), el piso baja a ese saldo
+        // y lo que llegue después por encima de él se devuelve normal. Se deja rastro en el log.
+        if (plan.floor && balance < plan.floor.cents) {
+          const lowered = Math.max(0, balance);
+          await tx.speiBalanceReturn.updateMany({ where: { id: plan.floor.id, frozenCents: { gt: lowered } }, data: { frozenCents: lowered } });
+          this.logger.warn(`spei: piso congelado de ${customerId} baja de ${plan.floor.cents}c a ${lowered}c (saldo leído ${balance}c)`);
+          plan = await this.returnPlan(tx, customerId, Math.max(0, balance));
+          if (plan.frozen) return { kind: 'frozen' };
+        }
         if (balance <= 0) return { kind: 'none' };
-        const plan = await this.returnPlan(tx, customerId, balance);
-        if (plan.frozen) return { kind: 'frozen' };
-        if (plan.cents <= 0) return { kind: plan.inFlight ? 'in_flight_or_duplicate' : 'frozen' };
+        // M-7: `frozen` solo si de verdad hay saldo congelado; sin nada que devolver, su propio nombre.
+        if (plan.cents <= 0) return { kind: plan.inFlight ? 'in_flight_or_duplicate' : 'nothing_to_return' };
         const reason: SpeiReturnReason = order.status === 'settled' ? 'excess' : order.status === 'failed' ? (order.speiReceivedCents > 0 ? 'partial_expired' : 'late') : 'orphan';
         try {
           const created = await tx.speiBalanceReturn.create({

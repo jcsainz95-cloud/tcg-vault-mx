@@ -85,7 +85,7 @@ export class AdminSpeiController {
   /**
    * Cierra una devolución en cuarentena (SPEI-S1). Antes de cerrar LEE el saldo del Customer en Stripe y lo guarda en la auditoría:
    * saldo 0 ⇒ cierra; saldo ≠ 0 ⇒ `409 SPEI_BALANCE_NOT_ZERO` (el dinero sigue en Stripe: otra devolución automática lo pagaría dos veces);
-   * excepción: `returnedOutsideStripe:true` cierra y guarda ese saldo como `frozenCents` (fila y auditoría): solo lo que lo EXCEDA después se devuelve solo. Idempotente y auditada.
+   * sin lectura del saldo (también con `returnedOutsideStripe:true`) ⇒ `503 PAYMENT_PROVIDER_UNAVAILABLE`, no cierra nada y la fila sigue congelada; excepción: `returnedOutsideStripe:true` cierra y guarda ese saldo como `frozenCents` (fila y auditoría): solo lo que lo EXCEDA después se devuelve solo. Idempotente y auditada.
    */
   @Post('returns/:id/resolve')
   @HttpCode(200)
@@ -95,16 +95,18 @@ export class AdminSpeiController {
     if (!row) throw BusinessException.notFound();
     if (row.status !== 'quarantine') return { id, status: row.status, changed: false };
     const outside = dto.returnedOutsideStripe === true;
-    let balanceCents: number | null = null;
+    // B-1: la lectura del saldo es OBLIGATORIA también con `returnedOutsideStripe`: sin lectura real no se cierra nada ni se guarda `frozenCents`
+    // (guardar 0 haría que el barrido devolviera por Stripe lo que el admin ya pagó por banco). La fila sigue en cuarentena, congelada.
+    let balanceCents: number;
     try {
       balanceCents = await this.stripe.getCustomerCashBalanceCents(row.stripeCustomerId);
     } catch {
-      if (!outside) throw BusinessException.retriable('PAYMENT_PROVIDER_UNAVAILABLE', 'The Stripe balance could not be read; try again.');
+      throw BusinessException.retriable('PAYMENT_PROVIDER_UNAVAILABLE', 'The Stripe balance could not be read; try again.');
     }
-    if (!outside && (balanceCents ?? 0) !== 0) {
+    if (!outside && balanceCents !== 0) {
       throw BusinessException.conflict('SPEI_BALANCE_NOT_ZERO', 'The customer still has a balance in Stripe: refund it from Stripe, or resolve with returnedOutsideStripe=true once it was returned elsewhere.', { balanceCents });
     }
-    const won = await this.prisma.speiBalanceReturn.updateMany({ where: { id, status: 'quarantine' }, data: { status: 'returned', reason: outside ? SPEI_RESOLVED_OUTSIDE_STRIPE : SPEI_RESOLVED_VERIFIED_ZERO, ...(outside ? { frozenCents: Math.max(0, balanceCents ?? 0) } : {}) } });
+    const won = await this.prisma.speiBalanceReturn.updateMany({ where: { id, status: 'quarantine' }, data: { status: 'returned', reason: outside ? SPEI_RESOLVED_OUTSIDE_STRIPE : SPEI_RESOLVED_VERIFIED_ZERO, ...(outside ? { frozenCents: Math.max(0, balanceCents) } : {}) } });
     if (won.count === 1) {
       await this.audit.log({
         actorUserId: user.id,
@@ -112,7 +114,7 @@ export class AdminSpeiController {
         action: 'spei.return_resolved',
         entityType: 'SpeiBalanceReturn',
         entityId: id,
-        after: { note: dto.note, reference: dto.reference ?? null, amountCents: row.amountCents, stripeBalanceCents: balanceCents, frozenCents: outside ? Math.max(0, balanceCents ?? 0) : null, returnedOutsideStripe: outside, previousReason: row.reason },
+        after: { note: dto.note, reference: dto.reference ?? null, amountCents: row.amountCents, stripeBalanceCents: balanceCents, frozenCents: outside ? Math.max(0, balanceCents) : null, returnedOutsideStripe: outside, previousReason: row.reason },
       });
     }
     return { id, status: 'returned', changed: won.count === 1 };

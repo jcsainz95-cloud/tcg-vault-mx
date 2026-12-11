@@ -465,4 +465,118 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       expect(mailsTo(o.email).filter((m) => m.subject.includes('venció'))).toHaveLength(1);
     });
   });
+
+  // ============================================================================================ G. re-gate 2 de QA (B-1, I-3, M-5b, M-5c, M-7)
+  describe('G. re-gate 2 de QA', () => {
+    const stripeAny = () => h.stripe as any;
+    const patch = <T,>(name: string, fn: (...a: any[]) => any, run: () => Promise<T>): Promise<T> => {
+      const orig = stripeAny()[name].bind(h.stripe);
+      stripeAny()[name] = fn;
+      return run().finally(() => { stripeAny()[name] = orig; });
+    };
+
+    it('B-1: `resolve` con `returnedOutsideStripe:true` y el saldo de Stripe ilegible ⇒ 503, la fila sigue en cuarentena sin `frozenCents`, y el barrido no devuelve nada', async () => {
+      const q = await toQuarantine();
+      h.stripe.cashBalance.set(q.customerId, 3000); // ya pagados por banco; siguen en Stripe
+      const res = await patch('getCustomerCashBalanceCents', async () => { throw new Error('e2e: stripe down'); }, () => resolve(q.row.id, { note: 'devuelto por banco', returnedOutsideStripe: true }));
+      expect(res.status).toBe(503);
+      expect(res.body.error.code).toBe('PAYMENT_PROVIDER_UNAVAILABLE');
+      expect((await rowsOf(q.customerId))[0]).toMatchObject({ status: 'quarantine', frozenCents: null });
+      expect(await h.prisma.auditLog.count({ where: { action: 'spei.return_resolved', entityId: q.row.id } })).toBe(0);
+      h.stripe.balanceReturnOutcome = 'succeeded';
+      await jobs().runDailyBalanceScan(new Date(Date.now() + DAY));
+      expect(callsOf(q.customerId)).toHaveLength(6); // 0 llamadas nuevas
+      // Con lectura real, el mismo `resolve` sí cierra y congela 3000.
+      expect((await resolve(q.row.id, { note: 'devuelto por banco', returnedOutsideStripe: true })).status).toBe(200);
+      expect((await rowsOf(q.customerId))[0]).toMatchObject({ status: 'returned', frozenCents: 3000 });
+    });
+
+    it('I-3: piso congelado 8000, el saldo baja a 0 (lectura) y luego llegan 3000 ⇒ 1 devolución de exactamente 3000; el piso queda en 0', async () => {
+      const q = await toQuarantine();
+      h.stripe.cashBalance.set(q.customerId, 8000);
+      expect((await resolve(q.row.id, { note: 'banco', returnedOutsideStripe: true })).status).toBe(200);
+      h.stripe.balanceReturnOutcome = 'succeeded';
+      h.stripe.cashBalance.set(q.customerId, 0);
+      expect(await spei().maybeReturnBalance(q.customerId, `i3a-${RUN}`)).toBe('none'); // lectura real en 0 ⇒ el piso baja
+      expect((await rowsOf(q.customerId))[0].frozenCents).toBe(0);
+      h.stripe.cashBalance.set(q.customerId, 3000);
+      expect(await spei().maybeReturnBalance(q.customerId, `i3b-${RUN}`)).toBe('returning');
+      expect(callsOf(q.customerId).slice(6).map((c) => c.amountCents)).toEqual([3000]);
+    });
+
+    it('I-3: una lectura FALLIDA no baja el piso (frozen 8000 sigue en 8000) y el exceso por encima del piso se devuelve normal', async () => {
+      const q = await toQuarantine();
+      h.stripe.cashBalance.set(q.customerId, 8000);
+      expect((await resolve(q.row.id, { note: 'banco', returnedOutsideStripe: true })).status).toBe(200);
+      h.stripe.balanceReturnOutcome = 'succeeded';
+      await patch('getCustomerCashBalanceCents', async () => { throw new Error('e2e: stripe down'); }, () => spei().maybeReturnBalance(q.customerId, `i3c-${RUN}`));
+      expect((await rowsOf(q.customerId))[0].frozenCents).toBe(8000);
+      h.stripe.cashBalance.set(q.customerId, 8000 + 1200);
+      expect(await spei().maybeReturnBalance(q.customerId, `i3d-${RUN}`)).toBe('returning');
+      expect(callsOf(q.customerId).slice(6).map((c) => c.amountCents)).toEqual([1200]);
+    });
+
+    it('M-7: con saldo = piso (nada que devolver) el resultado es `nothing_to_return`, no `frozen`; con la fila en cuarentena sí es `frozen`', async () => {
+      const q = await toQuarantine();
+      h.stripe.cashBalance.set(q.customerId, 5000);
+      expect(await spei().maybeReturnBalance(q.customerId, `m7a-${RUN}`)).toBe('frozen'); // cuarentena: congelado de verdad
+      expect((await resolve(q.row.id, { note: 'banco', returnedOutsideStripe: true })).status).toBe(200);
+      expect(await spei().maybeReturnBalance(q.customerId, `m7b-${RUN}`)).toBe('nothing_to_return');
+    });
+
+    const noInstructions = async () => {
+      h.stripe.speiInstructionsMissing = true;
+      h.stripe.voucherUntil = new Date(Date.now() + 72 * 3_600_000); // `closePaymentIntent` ⇒ closed=false, requires_action
+      const itemId = await mkItem();
+      return itemId;
+    };
+    const itemStatus = async (id: string) => (await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id } })).status;
+
+    it('M-5c: sin instrucciones y voucher vigente ⇒ el PI se CANCELA explícitamente y se libera la reserva', async () => {
+      const itemId = await noInstructions();
+      const canceledBefore = h.stripe.canceledIntents.length;
+      try {
+        const res = await session({ inventoryItemIds: [itemId], shippingAddress: ADDRESS, paymentMethod: 'spei' });
+        expect(res.status).toBe(503);
+        expect(h.stripe.canceledIntents.length - canceledBefore).toBe(1);
+        expect(await itemStatus(itemId)).toBe('listed');
+      } finally {
+        h.stripe.voucherUntil = null;
+      }
+    });
+
+    it('M-5c: si la cancelación del PI FALLA, la reserva NO se libera (espera el barrido normal) y sigue habiendo 503', async () => {
+      const itemId = await noInstructions();
+      try {
+        const res = await patch('cancelPaymentIntent', async () => { throw new Error('e2e: cancel down'); }, () => session({ inventoryItemIds: [itemId], shippingAddress: ADDRESS, paymentMethod: 'spei' }));
+        expect(res.status).toBe(503);
+        expect(res.body.error.code).toBe('SPEI_INSTRUCTIONS_UNAVAILABLE');
+        expect(await itemStatus(itemId)).not.toBe('listed');
+        expect(await h.prisma.order.count({ where: { paymentMethod: 'spei', status: 'pending' } })).toBe(1);
+      } finally {
+        h.stripe.voucherUntil = null;
+      }
+    });
+
+    // `processing`: el doble de Stripe cancela cualquier PI SPEI que no sea `succeeded`, así que solo `succeeded` es ejercitable aquí.
+    for (const state of ['succeeded'] as const) {
+      it(`M-5b: sin instrucciones y el PI ya está \`${state}\` ⇒ NO se libera la reserva ni el pedido`, async () => {
+        h.stripe.speiInstructionsMissing = true;
+        const itemId = await mkItem();
+        const create = stripeAny().createSpeiPaymentIntent.bind(h.stripe);
+        const res = await patch(
+          'createSpeiPaymentIntent',
+          async (...a: unknown[]) => {
+            const read = await create(...a);
+            stripeAny().speiIntents.get(read.id).status = state;
+            return read;
+          },
+          () => session({ inventoryItemIds: [itemId], shippingAddress: ADDRESS, paymentMethod: 'spei' }),
+        );
+        expect(res.status).toBe(503);
+        expect(await itemStatus(itemId)).not.toBe('listed');
+        expect(await h.prisma.order.count({ where: { paymentMethod: 'spei', status: 'pending' } })).toBe(1);
+      });
+    }
+  });
 });

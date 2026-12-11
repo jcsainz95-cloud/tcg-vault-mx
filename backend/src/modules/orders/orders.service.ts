@@ -1588,7 +1588,7 @@ export class OrdersService {
 
   /**
    * §SPEI: el bloque `payment` o NADA. Si no se pueden leer CLABE/referencia, la sesión NO puede parecer de tarjeta: `503 SPEI_INSTRUCTIONS_UNAVAILABLE`.
-   * Con `release` (pedido recién creado) se cierra el PI y se libera la reserva (si el PI no se pudo cerrar, la reserva la libera el barrido);
+   * Con `release` (pedido recién creado) se cierra el PI y se libera la reserva; un PI con voucher aún vigente (`requires_action`) se cancela explícitamente, y si el PI no se pudo cancelar la reserva NO se libera (la libera el barrido);
    * en un REUSO no se toca nada: el cliente reintenta.
    */
   async requireSpeiPayment(order: { id: string; status: string; paymentMethod: string; stripePaymentIntentId: string | null; totalCents: number; paymentExpiresAt: Date | null }, fresh?: SpeiInstructions | null, release?: { itemIds: string[] }): Promise<SpeiPaymentBlock> {
@@ -1599,7 +1599,20 @@ export class OrdersService {
         const closed = await this.closePaymentIntent(order.stripePaymentIntentId);
         // M-5: un pedido recién creado sin CLABE no se queda 72 h reservado ni ocupando un «pendiente»: se libera en el acto. Solo se respeta un PI
         // que Stripe dice que ya cobra (`succeeded`/`processing`) o que no se pudo leer; además el CAS `pending → failed` no toca un pedido ya liquidado.
-        if (closed.closed || (closed.status !== null && closed.status !== 'succeeded' && closed.status !== 'processing')) await this.releaseReservation(order.id, release.itemIds);
+        // M-5c: `closed:false` con `requires_action` es la espera de un voucher aún vigente (`closePaymentIntent` no cancela): un pedido SIN instrucciones no
+        // puede pagarse, así que el PI se cancela AQUÍ de forma explícita; solo si Stripe confirma `canceled` se libera la reserva. Si la cancelación falla, la
+        // reserva NO se libera (el PI seguiría vivo) y la retoma el barrido normal.
+        let shouldRelease = closed.closed;
+        if (!shouldRelease && closed.status === 'requires_action') {
+          try {
+            shouldRelease = (await this.stripe.cancelPaymentIntent(order.stripePaymentIntentId)).status === 'canceled';
+          } catch (e) {
+            this.logger.error(`spei: no se pudo cancelar el PI ${order.stripePaymentIntentId} de ${order.id} (${e instanceof Error ? e.name : 'error'}); la reserva la libera el barrido`);
+          }
+        } else if (!shouldRelease) {
+          shouldRelease = closed.status !== null && closed.status !== 'succeeded' && closed.status !== 'processing';
+        }
+        if (shouldRelease) await this.releaseReservation(order.id, release.itemIds);
       } else {
         await this.releaseReservation(order.id, release.itemIds);
       }
