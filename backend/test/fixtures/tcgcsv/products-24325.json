@@ -1,0 +1,196 @@
+{
+  "totalItems": 3,
+  "success": true,
+  "errors": [],
+  "results": [
+    {
+      "productId": 642180,
+      "name": "Klink",
+      "cleanName": "Klink",
+      "imageUrl": "https://tcgplayer-cdn.tcgplayer.com/product/642180_200w.jpg",
+      "categoryId": 3,
+      "groupId": 24325,
+      "url": "https://www.tcgplayer.com/product/642180/pokemon-sv-black-bolt-klink",
+      "modifiedOn": "2026-06-10T23:09:08.183",
+      "imageCount": 1,
+      "presaleInfo": {
+        "isPresale": false,
+        "releasedOn": null,
+        "note": null
+      },
+      "extendedData": [
+        {
+          "name": "Number",
+          "displayName": "Card Number",
+          "value": "061/086"
+        },
+        {
+          "name": "Rarity",
+          "displayName": "Rarity",
+          "value": "Common"
+        },
+        {
+          "name": "Card Type",
+          "displayName": "Card Type",
+          "value": "Metal"
+        },
+        {
+          "name": "HP",
+          "displayName": "HP",
+          "value": "60"
+        },
+        {
+          "name": "Stage",
+          "displayName": "Stage",
+          "value": "Basic"
+        },
+        {
+          "name": "Attack 1",
+          "displayName": "Attack 1",
+          "value": "[M] Hard Gears (10)<br> During your opponent's next turn, this Pokémon takes 10 less damage from attacks <em>(after applying Weakness and Resistance)</em>."
+        },
+        {
+          "name": "Weakness",
+          "displayName": "Weakness",
+          "value": "Rx2"
+        },
+        {
+          "name": "Resistance",
+          "displayName": "Resistance",
+          "value": "G-30"
+        },
+        {
+          "name": "RetreatCost",
+          "displayName": "Retreat Cost",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "productId": 642349,
+      "name": "Klink (Master Ball Pattern)",
+      "cleanName": "Klink Master Ball Pattern",
+      "imageUrl": "https://tcgplayer-cdn.tcgplayer.com/product/642349_200w.jpg",
+      "categoryId": 3,
+      "groupId": 24325,
+      "url": "https://www.tcgplayer.com/product/642349/pokemon-sv-black-bolt-klink-master-ball-pattern",
+      "modifiedOn": "2025-07-18T17:02:18.473",
+      "imageCount": 0,
+      "presaleInfo": {
+        "isPresale": false,
+        "releasedOn": null,
+        "note": null
+      },
+      "extendedData": [
+        {
+          "name": "Number",
+          "displayName": "Card Number",
+          "value": "061/086"
+        },
+        {
+          "name": "Rarity",
+          "displayName": "Rarity",
+          "value": "Common"
+        },
+        {
+          "name": "Card Type",
+          "displayName": "Card Type",
+          "value": "Metal"
+        },
+        {
+          "name": "HP",
+          "displayName": "HP",
+          "value": "60"
+        },
+        {
+          "name": "Stage",
+          "displayName": "Stage",
+          "value": "Basic"
+        },
+        {
+          "name": "Attack 1",
+          "displayName": "Attack 1",
+          "value": "[M] Hard Gears (10)<br> During your opponent's next turn, this Pokémon takes 10 less damage from attacks <em>(after applying Weakness and Resistance)</em>."
+        },
+        {
+          "name": "Weakness",
+          "displayName": "Weakness",
+          "value": "Rx2"
+        },
+        {
+          "name": "Resistance",
+          "displayName": "Resistance",
+          "value": "G-30"
+        },
+        {
+          "name": "RetreatCost",
+          "displayName": "Retreat Cost",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "productId": 642421,
+      "name": "Klink (Poke Ball Pattern)",
+      "cleanName": "Klink Poke Ball Pattern",
+      "imageUrl": "https://tcgplayer-cdn.tcgplayer.com/product/642421_200w.jpg",
+      "categoryId": 3,
+      "groupId": 24325,
+      "url": "https://www.tcgplayer.com/product/642421/pokemon-sv-black-bolt-klink-poke-ball-pattern",
+      "modifiedOn": "2026-01-26T16:39:29.417",
+      "imageCount": 1,
+      "presaleInfo": {
+        "isPresale": false,
+        "releasedOn": null,
+        "note": null
+      },
+      "extendedData": [
+        {
+          "name": "Number",
+          "displayName": "Card Number",
+          "value": "061/086"
+        },
+        {
+          "name": "Rarity",
+          "displayName": "Rarity",
+          "value": "Common"
+        },
+        {
+          "name": "Card Type",
+          "displayName": "Card Type",
+          "value": "Metal"
+        },
+        {
+          "name": "HP",
+          "displayName": "HP",
+          "value": "60"
+        },
+        {
+          "name": "Stage",
+          "displayName": "Stage",
+          "value": "Basic"
+        },
+        {
+          "name": "Attack 1",
+          "displayName": "Attack 1",
+          "value": "[M] Hard Gears (10)<br> During your opponent's next turn, this Pokémon takes 10 less damage from attacks <em>(after applying Weakness and Resistance)</em>."
+        },
+        {
+          "name": "Weakness",
+          "displayName": "Weakness",
+          "value": "Rx2"
+        },
+        {
+          "name": "Resistance",
+          "displayName": "Resistance",
+          "value": "G-30"
+        },
+        {
+          "name": "RetreatCost",
+          "displayName": "Retreat Cost",
+          "value": "1"
+        }
+      ]
+    }
+  ]
+}

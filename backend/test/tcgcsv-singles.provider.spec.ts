@@ -45,7 +45,7 @@ describe('TcgcsvCatalogClient — host fijo + validación de groupId (anti-SSRF,
   });
 
   it('getProducts/getPrices con groupId NO entero positivo → lanza SIN tocar la red', async () => {
-    const spy = mockFetchWith(fixture('products-23821.json'));
+    const spy = mockFetchWith(fixture('products-23651.json'));
     const client = new TcgcsvCatalogClient();
     await expect(client.getProducts(-1)).rejects.toThrow(/groupId inválido/);
     await expect(client.getPrices(1.5)).rejects.toThrow(/groupId inválido/);
@@ -54,8 +54,8 @@ describe('TcgcsvCatalogClient — host fijo + validación de groupId (anti-SSRF,
   });
 
   it('getProducts extrae extendedData.Number (o null si el producto no lo trae: sellado)', async () => {
-    mockFetchWith(fixture('products-23821.json'));
-    const products = await new TcgcsvCatalogClient().getProducts(23821);
+    mockFetchWith(fixture('products-23651.json'));
+    const products = await new TcgcsvCatalogClient().getProducts(23651);
     const byId = new Map(products.map((p) => [p.productId, p.number]));
     expect(byId.get(593245)).toBe('057/191'); // Pikachu ex single
     expect(byId.get(593301)).toBe('167/191'); // Alolan Exeggutor ex single
@@ -65,7 +65,7 @@ describe('TcgcsvCatalogClient — host fijo + validación de groupId (anti-SSRF,
 
   it('getPrices conserva subTypeName y marketPrice=null (estructura ≠ precio)', async () => {
     mockFetchWith(fixture('prices-structural-sv8.json'));
-    const prices = await new TcgcsvCatalogClient().getPrices(23821);
+    const prices = await new TcgcsvCatalogClient().getPrices(23651);
     const normalNull = prices.find((r) => r.productId === 700001);
     expect(normalNull).toEqual({ productId: 700001, subTypeName: 'Normal', marketPrice: null });
   });
@@ -115,8 +115,8 @@ describe('classifyCardProductKind (§4.27d) — heurística de STRING (no de rar
 
 describe('deriveCardProductsFromTcgcsv (§4.27d) — AGRUPA POR productId contra FIXTURES REALES (Surging Sparks sv8)', () => {
   it('un CardProduct por productId; Pikachu ex 593245 ⇒ [holofoil] SIN normal fantasma; precio por variante', () => {
-    const products = (fixture('products-23821.json') as { results: any[] }).results.map(mapProduct);
-    const prices = (fixture('prices-23821.json') as { results: any[] }).results.map(mapPrice);
+    const products = (fixture('products-23651.json') as { results: any[] }).results.map(mapProduct);
+    const prices = (fixture('prices-23651.json') as { results: any[] }).results.map(mapPrice);
     const derived = deriveCardProductsFromTcgcsv(products, prices);
     const byId = new Map(derived.map((d) => [d.productId, d]));
 

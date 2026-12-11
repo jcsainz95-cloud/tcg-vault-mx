@@ -38,7 +38,7 @@ function build(rows: unknown[], refsMap: Map<string, unknown>) {
 describe('InventoryService.listItems — sealedMarketRef por LOTE (sin N+1)', () => {
   it('sealed mapeado → PriceInfo del batch; sealed sin mapeo → null; raw → sin el campo', async () => {
     const rows = [
-      { ...BASE, id: 'i-1', cardId: 'c-1', productType: 'sealed', tcgplayerProductId: 610894, tcgplayerGroupId: 23821 },
+      { ...BASE, id: 'i-1', cardId: 'c-1', productType: 'sealed', tcgplayerProductId: 610894, tcgplayerGroupId: 23651 },
       { ...BASE, id: 'i-2', cardId: 'c-1', productType: 'sealed', tcgplayerProductId: null, tcgplayerGroupId: null },
       { ...BASE, id: 'i-3', cardId: 'c-2', productType: 'raw', tcgplayerProductId: null, tcgplayerGroupId: null },
     ];
@@ -81,7 +81,7 @@ describe('InventoryService.getItem — sealedMarketRef en el detalle', () => {
       cardId: 'c-1',
       productType: 'sealed',
       tcgplayerProductId: 610894,
-      tcgplayerGroupId: 23821,
+      tcgplayerGroupId: 23651,
       movements: [],
     };
     const { svc, pricing } = build([item], new Map());
@@ -119,7 +119,7 @@ describe('InventoryService.getItem — sealedMarketRef en el detalle', () => {
       cardId: 'c-1',
       productType: 'sealed',
       tcgplayerProductId: 610894,
-      tcgplayerGroupId: 23821,
+      tcgplayerGroupId: 23651,
       movements: [],
     };
     const { svc } = build([item], new Map()); // getReference mock default: pending

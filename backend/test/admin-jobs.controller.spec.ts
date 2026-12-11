@@ -200,15 +200,15 @@ describe('AdminJobsController — disparo manual auditado de jobs', () => {
       job: 'sealed-price-ingest',
       enqueued: true,
       scope: 'group',
-      groupId: 23821,
+      groupId: 23651,
     });
-    const res = await ctrl.runSealedPriceIngest({ groupId: 23821 }, user);
-    expect(sealedPriceIngest.run).toHaveBeenCalledWith(23821);
-    expect(res).toMatchObject({ job: 'sealed-price-ingest', scope: 'group', groupId: 23821 });
+    const res = await ctrl.runSealedPriceIngest({ groupId: 23651 }, user);
+    expect(sealedPriceIngest.run).toHaveBeenCalledWith(23651);
+    expect(res).toMatchObject({ job: 'sealed-price-ingest', scope: 'group', groupId: 23651 });
     expect(audit.log).toHaveBeenCalledWith(
       expect.objectContaining({
         action: 'jobs.sealed_price_ingest.run',
-        after: expect.objectContaining({ groupId: 23821 }),
+        after: expect.objectContaining({ groupId: 23651 }),
       }),
     );
   });

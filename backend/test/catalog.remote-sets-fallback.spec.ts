@@ -61,7 +61,7 @@ describe('CatalogSyncService.remoteSets — degradación con gracia', () => {
         ),
       },
       $queryRaw: jest.fn(async () => [
-        { entityId: 'uuid-sv8', after: { groupUsed: { groupId: 23821, name: 'SV08: Surging Sparks', via: 'auto' }, reason: 'collisions' } },
+        { entityId: 'uuid-sv8', after: { groupUsed: { groupId: 23651, name: 'SV08: Surging Sparks', via: 'auto' }, reason: 'collisions' } },
       ]),
     };
     const client = {
@@ -75,7 +75,7 @@ describe('CatalogSyncService.remoteSets — degradación con gracia', () => {
     // §AUTO-ENLACE 4b: localSetId + último groupUsed/reason de la bitácora, en UNA consulta (sin N+1).
     expect(res.data[0]).toMatchObject({
       localSetId: 'uuid-sv8',
-      groupUsed: { groupId: 23821, name: 'SV08: Surging Sparks', via: 'auto' },
+      groupUsed: { groupId: 23651, name: 'SV08: Surging Sparks', via: 'auto' },
       reason: 'collisions',
     });
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1); // AE-5: DISTINCT ON en Postgres, una sola consulta
