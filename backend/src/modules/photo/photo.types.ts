@@ -71,6 +71,17 @@ export interface Candidate {
   imageUrl: string | null;
   confidence: number;
   prefill?: { marketCents: number | null; buySuggestedCents: number | null };
+  /** FT-22: solo `super_admin` + `alta` + `kind='single'`; nunca cacheado. Una fila por versión (idioma × liga × acabado) del catálogo. */
+  versions?: CandidateVersion[];
+}
+
+export interface CandidateVersion {
+  language: 'en' | 'es';
+  stampType: string | null;
+  finish: string;
+  cardProductId?: number;
+  marketCents: number | null;
+  buySuggestedCents: number | null;
 }
 
 /** Lo que se cachea en `PhotoRecognition.resultJson`: SIN dinero y SIN imagen (el dinero se calcula al responder, según el rol). */

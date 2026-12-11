@@ -236,9 +236,35 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
       const o = await shot(operator);
       expect(o.body.status).toBe('matched');
       expect(Object.keys(o.body.candidates[0])).not.toContain('prefill');
-      expect(JSON.stringify(o.body)).not.toMatch(/marketCents|buySuggested|costCents/);
+      expect(JSON.stringify(o.body)).not.toMatch(/marketCents|buySuggested|costCents|versions/);
+      expect(Object.keys(o.body.candidates[0])).not.toContain('versions');
       const q = await shot(admin, { mode: 'quote' });
       expect(Object.keys(q.body.candidates[0])).not.toContain('prefill');
+      expect(Object.keys(q.body.candidates[0])).not.toContain('versions');
+      expect(r.body.candidates[0].versions).toBeDefined();
+    });
+
+    it('FT-22: versions[] = idioma × liga × acabado con mercado y 70 %; sin mercado ⇒ null; solo súper-admin en alta; no se cachea', async () => {
+      const c = await mkCard('V', '27', { finishes: ['normal', 'reverse_holo'], finishMarkets: { normal: 100000 } });
+      await h.prisma.cardProduct.create({
+        data: { cardId: c.id, tcgplayerProductId: -990001, kind: 'stamped', name: 'Foto V liga', finishes: ['normal'] as never, stampType: 'league' as never, stampLabel: 'Liga', inheritsBase: true },
+      });
+      nextRead = read({ name: 'Foto V', number: '27', finish: 'normal' });
+      const r = await shot(admin);
+      const v: any[] = r.body.candidates[0].versions;
+      const find = (language: string, finish: string, stamp: string | null) => v.find((x) => x.language === language && x.finish === finish && x.stampType === stamp);
+      expect(v).toHaveLength(2 * (2 + 1));
+      expect(find('en', 'normal', null)).toMatchObject({ marketCents: 100000, buySuggestedCents: 70000 });
+      expect(find('en', 'reverse_holo', null)).toMatchObject({ marketCents: null, buySuggestedCents: null });
+      const es = find('es', 'normal', null);
+      expect(es).toBeDefined();
+      expect(es.marketCents === null || Number.isInteger(es.marketCents)).toBe(true);
+      const lg = find('en', 'normal', 'league');
+      expect(lg).toMatchObject({ cardProductId: -990001 });
+      expect(find('es', 'normal', 'league')).toBeDefined();
+      // La caché no guarda dinero: el operador sobre la misma foto lógica nunca ve versions.
+      const o = await shot(operator);
+      expect(JSON.stringify(o.body)).not.toContain('versions');
     });
 
     it('FT-16: carta con varios acabados ⇒ choose entre ellos (el acabado propuesto por la IA primero), nunca matched', async () => {
