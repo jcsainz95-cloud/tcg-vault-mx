@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, Min, ValidateIf } from 'class-validator';
 import { CARD_LANGUAGE_VALUES, FINISH_VALUES, GRADING_COMPANY_VALUES } from '../../common/enum-values';
 import { PHOTO_KINDS, PHOTO_MODES } from './photo.types';
 
@@ -15,7 +15,8 @@ export class RecognizeDto {
 }
 
 export class QuoteDto {
-  @IsString() cardId!: string;
+  /** FT-24: obligatorio solo si `kind='single'`; slab/sellado no lo llevan. */
+  @ValidateIf((o: QuoteDto) => o.kind === 'single') @IsString() cardId?: string;
   @IsIn(FINISH_VALUES) finish!: 'normal' | 'reverse_holo' | 'holofoil' | 'first_edition_holofoil' | 'first_edition';
   @IsIn(CARD_LANGUAGE_VALUES as readonly string[]) language!: 'en' | 'es';
   @IsOptional() @IsInt() cardProductId?: number;

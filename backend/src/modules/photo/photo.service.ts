@@ -376,7 +376,17 @@ export class PhotoService {
       rate = 0;
     }
     if (!(rate > 0)) {
-      this.logger.warn('photo: sin tipo de cambio para costear; se registra el costo en USD y 0 centavos');
+      // FT-30: último tipo de cambio conocido (cualquier fila `FxRate`, la más reciente).
+      try {
+        const last = await this.prisma.fxRate.findFirst({ orderBy: [{ effectiveDate: 'desc' }, { createdAt: 'desc' }], select: { rate: true } });
+        rate = last ? Number(last.rate) : 0;
+      } catch {
+        rate = 0;
+      }
+    }
+    if (!(rate > 0)) {
+      // Nunca hubo tipo de cambio: queda `costMicroUsd > 0` con 0 ¢ y `usage` lo marca `costUnknown` (no se afirma que costó 0).
+      this.logger.warn('photo: sin tipo de cambio conocido para costear; se registra el costo en USD y 0 centavos (costo desconocido)');
       return { costMicroUsd, costCentsMxn: 0 };
     }
     return { costMicroUsd, costCentsMxn: Math.ceil((costMicroUsd * rate) / 10_000 - 1e-9) };
@@ -398,7 +408,7 @@ export class PhotoService {
 
   /** FT-24/FT-10/FT-11: oferta de la buylist (MISMO motor que `POST /buylist/quote`); solo lectura. `trace` solo para `super_admin`. */
   async quote(role: Role, dto: QuoteInput): Promise<QuoteResponse> {
-    if (dto.kind !== 'single') return { status: 'no_offer', offerCents: null, reason: 'not_bought' };
+    if (dto.kind !== 'single' || !dto.cardId) return { status: 'no_offer', offerCents: null, reason: 'not_bought' };
     let payload: Awaited<ReturnType<BuylistService['publicQuote']>>;
     try {
       payload = await this.buylist.publicQuote(dto.cardId, 'raw', dto.condition, dto.finish, dto.cardProductId, dto.language);
@@ -443,13 +453,13 @@ export class PhotoService {
     if (range.lt.getTime() - range.gte.getTime() > 93 * 86_400_000) throw BusinessException.badRequest('VALIDATION_ERROR', 'range too long (max 92 days)', { field: 'to' });
     const rows = await this.prisma.photoRecognition.findMany({
       where: { createdAt: { gte: range.gte, lt: range.lt }, status: { not: 'processing' } },
-      select: { createdAt: true, kind: true, source: true, status: true, inputTokens: true, outputTokens: true, costCentsMxn: true },
+      select: { createdAt: true, kind: true, source: true, status: true, inputTokens: true, outputTokens: true, costCentsMxn: true, costMicroUsd: true },
     });
     const byDay = new Map<string, UsageDay>();
     for (const r of rows) {
       const date = dayMx(r.createdAt);
       let d = byDay.get(date);
-      if (!d) byDay.set(date, (d = { date, shots: 0, aiCalls: 0, byKind: {}, byStatus: {}, tokensIn: 0, tokensOut: 0, costCentsMxn: 0 }));
+      if (!d) byDay.set(date, (d = { date, shots: 0, aiCalls: 0, byKind: {}, byStatus: {}, tokensIn: 0, tokensOut: 0, costCentsMxn: 0, costUnknown: false }));
       d.shots += 1;
       if (r.source === 'ai') d.aiCalls += 1;
       d.byKind[r.kind] = (d.byKind[r.kind] ?? 0) + 1;
@@ -457,11 +467,12 @@ export class PhotoService {
       d.tokensIn += r.inputTokens;
       d.tokensOut += r.outputTokens;
       d.costCentsMxn += r.costCentsMxn;
+      if (r.costMicroUsd > 0 && r.costCentsMxn === 0) d.costUnknown = true;
     }
     const days = [...byDay.values()].sort((a, b) => (a.date < b.date ? -1 : 1));
     const total = days.reduce(
-      (t, d) => ({ shots: t.shots + d.shots, aiCalls: t.aiCalls + d.aiCalls, tokensIn: t.tokensIn + d.tokensIn, tokensOut: t.tokensOut + d.tokensOut, costCentsMxn: t.costCentsMxn + d.costCentsMxn }),
-      { shots: 0, aiCalls: 0, tokensIn: 0, tokensOut: 0, costCentsMxn: 0 },
+      (t, d) => ({ shots: t.shots + d.shots, aiCalls: t.aiCalls + d.aiCalls, tokensIn: t.tokensIn + d.tokensIn, tokensOut: t.tokensOut + d.tokensOut, costCentsMxn: t.costCentsMxn + d.costCentsMxn, costUnknown: t.costUnknown || d.costUnknown }),
+      { shots: 0, aiCalls: 0, tokensIn: 0, tokensOut: 0, costCentsMxn: 0, costUnknown: false },
     );
     const s = await this.config.get();
     const todayCost = await this.todayCostCents();
@@ -478,7 +489,7 @@ export class PhotoService {
 }
 
 export interface QuoteInput {
-  cardId: string;
+  cardId?: string;
   finish: 'normal' | 'reverse_holo' | 'holofoil' | 'first_edition_holofoil' | 'first_edition';
   language: 'en' | 'es';
   cardProductId?: number;
@@ -507,11 +518,13 @@ export interface UsageDay {
   tokensIn: number;
   tokensOut: number;
   costCentsMxn: number;
+  /** `true` si alguna llamada del día quedó sin costo en centavos por no haber tipo de cambio (el total subestima). */
+  costUnknown: boolean;
 }
 export interface UsageResponse {
   aiEnabled: boolean;
   days: UsageDay[];
-  total: { shots: number; aiCalls: number; tokensIn: number; tokensOut: number; costCentsMxn: number };
+  total: { shots: number; aiCalls: number; tokensIn: number; tokensOut: number; costCentsMxn: number; costUnknown: boolean };
   capUser: number;
   capGlobal: number;
   costAlert: { thresholdCents: number; todayCostCents: number; active: boolean };

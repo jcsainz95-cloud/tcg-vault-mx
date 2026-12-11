@@ -160,7 +160,7 @@ interface SealedManualOverride {
 
 /** Resultado por línea del alta por lote (API_CONTRACT §DTOs — BatchInventoryLineResult). */
 type BatchLineResult =
-  | { index: number; ok: true; folios: string[]; inventoryItemIds: string[]; acquisitionCostCents?: number }
+  | { index: number; ok: true; folios: string[]; inventoryItemIds: string[]; acquisitionCostCents?: number; published?: boolean }
   | { index: number; ok: false; error: { code: string; message: string } };
 
 export interface BatchCreateInventoryResponse {
@@ -1839,9 +1839,23 @@ export class InventoryService {
           createdFolios.push(...line.folios);
         }
       }
-      await this.publishCreated(createdIds, 'alta_lote', createdFolios);
+      const pubRes = await this.publishCreated(createdIds, 'alta_lote', createdFolios);
+      // §FOTO FT-23: `published` solo en el procesamiento fresco `source:'photo'` (no se persiste en `resultJson`: el replay no lo trae).
+      // Una línea cuenta como publicada solo si TODAS sus piezas quedaron `published`.
+      const outResults: BatchLineResult[] = photoBody
+        ? results.map((line) =>
+            line.ok
+              ? {
+                  ...line,
+                  published:
+                    line.inventoryItemIds.length > 0 &&
+                    line.inventoryItemIds.every((id) => pubRes.some((p) => p.inventoryItemId === id && p.outcome === 'published')),
+                }
+              : line,
+          )
+        : results;
       if (photoBody) await this.learnBarcodes(actorUserId, req.batchKey, items, results);
-      return { batchKey: req.batchKey, idempotentReplay: false, summary, results };
+      return { batchKey: req.batchKey, idempotentReplay: false, summary, results: outResults };
     } catch (e) {
       // P2002 en el claim = otra corrida ganó la carrera por este batchKey → replay (no duplica).
       if ((e as { code?: string })?.code === 'P2002') {

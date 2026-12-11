@@ -10,6 +10,8 @@ import { E2EHarness } from './helpers/e2e-app';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { AnthropicVisionProvider, VISION_PROVIDER } from '../../src/modules/photo/vision.provider';
+import { PhotoService } from '../../src/modules/photo/photo.service';
+import { PhotoConfigService } from '../../src/modules/photo/photo-config.service';
 import { PSA_CLIENT } from '../../src/modules/photo/psa.client';
 import { PHOTO_ERROR_STORE } from '../../src/modules/photo/photo-error-store';
 import { InventoryService } from '../../src/modules/inventory/inventory.service';
@@ -525,6 +527,12 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
   describe('cotizador (FT-9/10/11/24; FT-A3, FT-A11)', () => {
     const quote = (token: string, o: Record<string, unknown>) => h.api('POST', '/admin/photo/quote', { token, json: { finish: 'normal', language: 'en', condition: 'NM', kind: 'single', ...o } });
 
+    it('FT-24: cardId obligatorio solo si kind=single; slab/sellado sin cardId no dan 400', async () => {
+      expect((await quote(admin, { kind: 'single' })).status).toBe(400);
+      expect((await quote(admin, { kind: 'slab', gradingCompany: 'PSA', gradeValue: '10' })).status).toBe(200);
+      expect((await quote(admin, { kind: 'sealed' })).status).toBe(200);
+    });
+
     it('FT-10: mercado 100 000, español −15 000, ajustado 85 000, curva 70 % ⇒ oferta 59 500; el trace es solo del súper-admin; el operador no lo recibe (ausente, no null)', async () => {
       const c = await mkCard('Q1', '31', { market: 100000 });
       const a = await quote(admin, { cardId: c.id, language: 'es' });
@@ -597,6 +605,9 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
       const rp = await confirm(operator, key, [lines({ cardId: c.id, acquisitionCostCents: 1, qty: 2 })]);
       expect(rp.body).toMatchObject({ idempotentReplay: true, alreadyApplied: true });
       expect(JSON.stringify(rp.body)).not.toContain('acquisitionCostCents');
+      // FT-23: `published` real en el procesamiento fresco; ausente en el replay (no se inventa).
+      expect(r.body.results[0].published).toBe(true);
+      expect(rp.body.results[0]).not.toHaveProperty('published');
     });
 
     it('súper-admin: su costo se respeta; > mercado ⇒ 400 COST_ABOVE_MARKET salvo confirmAboveMarket; sin costo ⇒ 70 %', async () => {
@@ -696,7 +707,7 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
       const u = await h.api('GET', '/admin/photo/usage', { token: admin });
       expect(u.status).toBe(200);
       expect(u.body.aiEnabled).toBe(true);
-      expect(u.body.total).toEqual({ shots: 6, aiCalls: 6, tokensIn: 6000, tokensOut: 600, costCentsMxn: perCall * 6 });
+      expect(u.body.total).toEqual({ shots: 6, aiCalls: 6, tokensIn: 6000, tokensOut: 600, costCentsMxn: perCall * 6, costUnknown: false });
       expect(u.body.days.reduce((s: number, d: any) => s + d.costCentsMxn, 0)).toBe(rows.reduce((s, r) => s + r.costCentsMxn, 0));
       expect(u.body.days[0].byStatus).toEqual({ matched: 6 });
       expect(u.body.capUser).toBe(300);
@@ -706,6 +717,31 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
       expect(u2.body.costAlert).toMatchObject({ thresholdCents: 1, todayCostCents: perCall * 6, active: true });
       expect((await shot(admin)).status).toBe(200); // la alarma no corta el servicio
       await patch({ photo_cost_alert_cents: 10_000 });
+    });
+
+    it('FT-30: si getCurrent no da tasa se usa la última FxRate conocida; si nunca hubo, 0 ¢ pero usage marca costUnknown', async () => {
+      await h.prisma.photoRecognition.deleteMany({});
+      await clearCounters();
+      await patch({ photo_price_in_usd_per_mtok: 0.1, photo_price_out_usd_per_mtok: 0.5, photo_cost_alert_cents: 10_000 });
+      script = () => ({ tokensIn: 1000, tokensOut: 100 });
+      const fx = h.app.get(FxService);
+      const spy = jest.spyOn(fx, 'getCurrent').mockRejectedValue(new Error('sin tasa'));
+      const svc = h.app.get(PhotoService);
+      const saved = await h.prisma.fxRate.findMany();
+      try {
+        await h.prisma.fxRate.deleteMany({});
+        await h.prisma.fxRate.create({ data: { rate: 20, bufferPct: 0, effectiveDate: new Date('2099-01-01'), source: 'banxico' } });
+        const settings = await h.app.get(PhotoConfigService).get();
+        expect((await svc.costOf(1000, 100, settings)).costCentsMxn).toBe(Math.ceil((150 * 20) / 10_000 - 1e-9));
+        await h.prisma.fxRate.deleteMany({});
+        expect((await shot(admin)).status).toBe(200);
+        const u = await h.api('GET', '/admin/photo/usage', { token: admin });
+        expect(u.body.total).toMatchObject({ costCentsMxn: 0, costUnknown: true });
+      } finally {
+        spy.mockRestore();
+        await h.prisma.fxRate.deleteMany({});
+        if (saved.length) await h.prisma.fxRate.createMany({ data: saved });
+      }
     });
 
     it('usage valida from/to; rango largo ⇒ 400', async () => {
