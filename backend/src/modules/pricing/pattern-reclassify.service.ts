@@ -4,7 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { MAIL_PORT, MailPort } from '../mail/mail.port';
 import { FinishReconciler } from '../catalog/finish-reconciler.service';
-import { isVariantProductName, parsePatternSuffix, patternOfVariantName, KNOWN_PATTERN_CODES, productPreferenceOf, VARIANT_PRODUCT_PREFILTER_LIKE } from '../../common/variant-product';
+import { isVariantProductName, patternOfVariantName, KNOWN_PATTERN_CODES, productPreferenceOf, VARIANT_PRODUCT_PREFILTER_LIKE } from '../../common/variant-product';
 import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
 import { loadEffectiveVariantRows, loadNonRawCandidateIds, loadPreVariantCombos, loadReaderBaseRows } from './effective-variant';
