@@ -48,6 +48,7 @@ const SEALED_SUBTYPES = new Set(['box', 'etb', 'bundle', 'tin', 'blister', 'upc'
 export function M3OrderDetailView({ orderId }: { orderId: string }) {
   const t = useTranslations('admin.m3');
   const td = useTranslations('admin.m3.detail');
+  const tAdm = useTranslations('admin');
   const tSealedSub = useTranslations('status.sealedSubtype');
   const tv = useTranslations('admin.m3.vaultRefund');
   const tr = useTranslations('admin.m3.refunds');
@@ -233,8 +234,23 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <StatusBadge domain="order" value={o.status} />
                   {o.fulfillmentMode && <span className={cn(TAG, 'text-muted')}>{td(`mode.${o.fulfillmentMode}`)}</span>}
+                  {o.status === 'pending' && o.paymentMethod === 'spei' && (
+                    <span className={cn(TAG, 'text-accent')} data-testid="m3-waiting-transfer">{tAdm('m4.statusActions.inPerson.waitingTransferTag')}</span>
+                  )}
+                  {o.fulfillmentMode && o.fulfillment === 'pickup_lak' && (
+                    <span className={cn(TAG, 'text-text')} data-testid="m3-pickup-lak">{tAdm('m4.statusActions.inPerson.pickupTag')}</span>
+                  )}
                   <span className="tabular text-muted">{formatDateTimeMx(o.createdAt, locale)}</span>
                 </div>
+                {o.status === 'pending' && o.paymentMethod === 'spei' && o.payment && (
+                  <p className="text-sm text-text" data-testid="m3-spei-status">
+                    {td('speiLine', {
+                      received: formatMoneyCents(o.speiReceivedCents ?? 0, locale),
+                      remaining: formatMoneyCents(o.payment.amountRemainingCents, locale),
+                      expires: formatDateTimeMx(o.paymentExpiresAt ?? o.payment.expiresAt, locale),
+                    })}
+                  </p>
+                )}
                 <p className="text-sm text-text" data-testid="m3-customer">
                   <span className={LABEL}>{td('customer')}</span> {customerName}
                   {o.customer?.email && <span className="text-muted"> · {o.customer.email}</span>}

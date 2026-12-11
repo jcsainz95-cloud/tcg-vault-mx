@@ -1721,6 +1721,18 @@ model Order {
   stripeFeeCents              Int?
   stripePaymentIntentId       String?              @unique
   stripeChargeId              String?
+  // §LAK (API_CONTRACT_LAK_SPEI §A): forma de entrega. `pickup_lak` = recoger en Lak con cita (envío 0, sin dirección ni guía).
+  fulfillment                 OrderFulfillment     @default(ship)
+  // §SPEI (§B): método de pago. `spei` = transferencia (customer_balance + mx_bank_transfer); el pedido espera `payment_intent.succeeded`.
+  paymentMethod               PaymentMethodKind    @default(card)
+  // §SPEI: vencimiento de la reserva del pedido SPEI (`createdAt + spei_reservation_ttl_hours`); NULL en tarjeta (60 min por pieza).
+  paymentExpiresAt            DateTime?
+  // §SPEI: lo recibido hasta ahora de un pago parcial (`amount - amount_remaining`), centavos MXN. 0 = nada.
+  speiReceivedCents           Int                  @default(0)
+  // §SPEI: UN Customer de Stripe por pedido SPEI (la CLABE es permanente por Customer).
+  stripeCustomerId            String?
+  // §SPEI anti-abuso: hash (sha256 truncado) de la IP que creó el pedido SPEI; solo cuenta pendientes por IP, nunca se muestra.
+  speiRequestIpHash           String?
   // §PEDIDOS-FALLIDOS (PF-1): motivo del fallo, escrito SOLO por `failPendingOrder` en el mismo CAS que `status='failed'`.
   // `failureDetail` = SOLO el código de Stripe en minúsculas (`^[a-z0-9_]{1,40}$`); ⛔ nunca message/PAN/correo/IP.
   // `recoveryEmailSentAt` = reserva (CAS) del correo de recuperación; solo lo escribe `OrderRecoveryMailService`.
@@ -5015,4 +5027,51 @@ model PhotoCounter {
   key       String   @id
   n         Int      @default(0)
   updatedAt DateTime @default(now()) @updatedAt
+}
+
+
+// ======================= §LAK / §SPEI (API_CONTRACT_LAK_SPEI) — MIGRACIÓN ADITIVA =======================
+enum OrderFulfillment {
+  ship
+  pickup_lak
+}
+
+enum PaymentMethodKind {
+  card
+  spei
+}
+
+/// §SPEI regla 9: UNA devolución de saldo (Stripe `customer_balance`) por `stripeTxnId`. `pending` = en curso o esperando `refund.updated`;
+/// `returned` = Stripe la completó; `quarantine` = 6 fallos, `refund.failed` o `transferred_to_balance` (se devuelve fuera de Stripe).
+model SpeiBalanceReturn {
+  id               String   @id @default(uuid())
+  stripeCustomerId String
+  stripeTxnId      String   @unique
+  amountCents      Int
+  status           String   @default("pending")
+  attempts         Int      @default(0)
+  nextAttemptAt    DateTime @default(now())
+  stripeRefundId   String?  @unique
+  orderId          String?
+  reason           String?
+  /// Saldo de Stripe leído al resolver «devuelto fuera de Stripe»: solo lo que EXCEDA este monto se devuelve solo.
+  frozenCents      Int?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now()) @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([stripeCustomerId])
+}
+
+/// §LAK/§SPEI: marca de «ya avisé» idempotente por pedido, tipo y escalón (`spei_remind_24h`, `spei_partial`+monto, `pickup_remind_7`…).
+/// El correo se envía SOLO si el INSERT ganó (único `(orderId, kind, ref)`).
+model OrderNotice {
+  id        String   @id @default(uuid())
+  orderId   String
+  kind      String
+  ref       String   @default("")
+  createdAt DateTime @default(now())
+
+  @@unique([orderId, kind, ref])
+  @@index([kind, createdAt])
 }

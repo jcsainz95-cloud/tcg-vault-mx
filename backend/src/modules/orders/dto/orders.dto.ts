@@ -68,6 +68,10 @@ export class QuoteDto {
 
 export class SessionDto {
   @IsArray() @ArrayNotEmpty() @IsString({ each: true }) inventoryItemIds!: string[];
+  /** §LAK A.2: con destino bóveda `pickup_lak` ⇒ `400 VALIDATION_ERROR` (lo decide el servicio). Ausente = `ship`. */
+  @IsOptional() @IsIn(['ship', 'pickup_lak']) fulfillment?: 'ship' | 'pickup_lak';
+  /** §SPEI B.3: `spei` solo si la sesión pública dijo `speiAvailable` (si no ⇒ `409 SPEI_UNAVAILABLE`). Ausente = `card`. */
+  @IsOptional() @IsIn(['card', 'spei']) paymentMethod?: 'card' | 'spei';
   @IsOptional() @IsString() billingProfileId?: string;
   /** 💰 v1.86⟨accesorios⟩ (§AC.5): ver `QuoteDto`. */
   @AccessoryLinesField() accessoryLines?: AccessoryLineInput[];

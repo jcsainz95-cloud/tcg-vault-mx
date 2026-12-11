@@ -61,6 +61,7 @@ import {
   revertCardShowEventos,
   revertReportsAFixedCosts,
   revertFoto,
+  revertLakSpei,
   revertCostFloor,
   revertM118,
   revertPromoLink,
@@ -1264,6 +1265,7 @@ describe('💰 §14.13 v2.2 · accesorios (M-73) y lista de deseos (M-74)', () =
     // en su G-8. Ambos gemelos se revierten a esa era (M-75/M-76 fuera) para comparar como iguales.
     const a = await fresh({ m73: false, m74: false, m75: false });
     // v1.114.5⟨portada⟩: M-94 y luego M-93 (orden inverso de despliegue) — el B congelado no conoce sus seis tablas.
+    revertLakSpei(a.schema); // §LAK/§SPEI: ídem (antes que §FOTO).
     revertFoto(a.schema); // §FOTO: el B congelado no clasifica `PhotoRecognition`/`PhotoCounter`/`SealedBarcode` (G-8 abortaría). Antes que §REPORTES-A.
     revertReportsAFixedCosts(a.schema); // §REPORTES-A: el B congelado no clasifica `FixedCostConcept`/`FixedCostAmount` (G-8 abortaría).
     revertCardShowEventos(a.schema); // Card Show E1: el B congelado no clasifica sus 14 tablas (G-8 abortaría). Antes que M-78.
@@ -1294,6 +1296,7 @@ describe('💰 §14.13 v2.2 · accesorios (M-73) y lista de deseos (M-74)', () =
     n += 1;
     const twin = `${RUN}_${n}`;
     migrateSchema(twin);
+    revertLakSpei(twin); // §LAK/§SPEI (ídem).
     revertFoto(twin); // §FOTO (ídem).
     revertReportsAFixedCosts(twin); // §REPORTES-A (ídem).
     revertCardShowEventos(twin); // Card Show E1 (ídem).

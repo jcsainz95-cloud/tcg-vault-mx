@@ -465,7 +465,13 @@ describe('💰 §4-G.12 — regla de envío v2 (Postgres real)', () => {
     it('sin sesión ⇒ 200 {10000, 17500, 400000, MXN, ivaIncluded} y caché pública de 60 s', async () => {
       const r = await h.api('GET', '/checkout/shipping-rule');
       expect(r.status).toBe(200);
-      expect(r.body).toEqual({ cardsOnlyFeeCents: E_CARDS, sealedFeeCents: E_SEALED, freeFromCents: T, currency: 'MXN', ivaIncluded: true, v3Enabled: false });
+      expect(r.body).toEqual({
+        cardsOnlyFeeCents: E_CARDS, sealedFeeCents: E_SEALED, freeFromCents: T, currency: 'MXN', ivaIncluded: true, v3Enabled: false,
+        // §LAK A.2 / §SPEI B.3 (aditivos del anexo `API_CONTRACT_LAK_SPEI`): la opción de recogida y la disponibilidad de la transferencia.
+        pickupLak: { enabled: true, name: 'Lak Rincón Deli', address: expect.stringContaining('Pico de Verapaz 435') },
+        speiAvailable: expect.any(Boolean),
+        speiTtlHours: 72,
+      });
       expect(r.headers['cache-control']).toBe('public, max-age=60');
     });
 

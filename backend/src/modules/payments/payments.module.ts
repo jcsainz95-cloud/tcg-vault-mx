@@ -14,6 +14,12 @@ import { WithdrawalDeliveredRefundService } from './refunds/withdrawal-delivered
 import { VaultModule } from '../vault/vault.module';
 import { SettleReconciliationService } from './settle-reconciliation.service';
 import { AdminVaultOrphansController } from './admin-vault-orphans.controller';
+import { SpeiService } from './spei/spei.service';
+import { SpeiMailService } from './spei/spei-mail.service';
+import { SpeiJobsService } from './spei/spei-jobs.service';
+import { PickupService } from './spei/pickup.service';
+import { speiCacheProvider } from './spei/spei-cache';
+import { AdminSpeiController } from './spei/admin-spei.controller';
 
 @Global()
 @Module({
@@ -25,8 +31,8 @@ import { AdminVaultOrphansController } from './admin-vault-orphans.controller';
   // `ManualRefundService`/`RefundLedgerService` y aquí solo se consume `VaultService` (que no depende de payments).
   // rev v1.87⟨wishlist⟩ (816): `WishlistService.consumeForSettledOrder` tras las dos liquidaciones (sin ciclo: Wishlist no importa Payments).
   imports: [GuestOrderTokensModule, VaultModule, WishlistModule],
-  providers: [StripeService, PaymentsService, FullRefundService, RefundLedgerService, RefundReportsService, ManualRefundService, WithdrawalDeliveredRefundService, SettleReconciliationService],
-  controllers: [WebhooksController, AdminVaultOrphansController, AdminRefundsController, AdminManualRefundsController],
-  exports: [StripeService, PaymentsService, FullRefundService, RefundLedgerService, RefundReportsService, ManualRefundService, SettleReconciliationService],
+  providers: [StripeService, PaymentsService, FullRefundService, RefundLedgerService, RefundReportsService, ManualRefundService, WithdrawalDeliveredRefundService, SettleReconciliationService, SpeiService, SpeiMailService, SpeiJobsService, PickupService, speiCacheProvider],
+  controllers: [WebhooksController, AdminVaultOrphansController, AdminRefundsController, AdminManualRefundsController, AdminSpeiController],
+  exports: [StripeService, PaymentsService, FullRefundService, RefundLedgerService, RefundReportsService, ManualRefundService, SettleReconciliationService, SpeiService, SpeiMailService, SpeiJobsService, PickupService],
 })
 export class PaymentsModule {}

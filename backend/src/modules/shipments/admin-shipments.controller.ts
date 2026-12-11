@@ -110,8 +110,8 @@ export class AdminShipmentsController {
    */
   @Header('Cache-Control', 'no-store')
   @Get('picking-list')
-  pickingList(@Query('date') date?: string, @Query('destination') destination?: string) {
-    return this.shipments.pickingList(date, destination);
+  pickingList(@Query('date') date?: string, @Query('destination') destination?: string, @Query('fulfillment') fulfillment?: string) {
+    return this.shipments.pickingList(date, destination, fulfillment);
   }
 
   /**

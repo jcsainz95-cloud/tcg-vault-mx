@@ -272,6 +272,16 @@ export function ShipmentsQueue({
                           {t('statusActions.inPerson.tag')}
                         </span>
                       )}
+                      {s.fulfillment === 'pickup_lak' && (
+                        <span className={cn(TAG, 'text-text')} data-testid={`pickup-lak-tag-${s.id}`}>
+                          {t('statusActions.inPerson.pickupTag')}
+                        </span>
+                      )}
+                      {s.fulfillment === 'pickup_lak' && s.pickupOverdue && (
+                        <span className={cn(TAG, 'text-accent')} data-testid={`pickup-overdue-tag-${s.id}`}>
+                          {t('statusActions.inPerson.pickupOverdue')}
+                        </span>
+                      )}
                       {s.items && <span className="text-xs text-muted">{t('itemCount', { count: s.items.length })}</span>}
                     </div>
                     {s.preparedAt && (
@@ -284,7 +294,7 @@ export function ShipmentsQueue({
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {/* §43.8b (FS-6): con guía Skydropx NO hay «Capturar guía» (el servidor la rechazaría, criterio 247). */}
-                    {s.status !== 'cancelado' && s.status !== 'entregado' && s.status !== 'solicitado' && s.labelSource !== 'skydropx' && (
+                    {s.status !== 'cancelado' && s.status !== 'entregado' && s.status !== 'solicitado' && s.labelSource !== 'skydropx' && s.fulfillment !== 'pickup_lak' && (
                       <Button size="sm" variant="secondary" onClick={() => onCaptureGuide(s)}>
                         {t('tracking.capture')}
                       </Button>

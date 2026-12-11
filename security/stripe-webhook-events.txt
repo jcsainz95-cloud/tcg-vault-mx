@@ -13,3 +13,11 @@ charge.dispute.funds_reinstated
 # M4-SHIP (API_CONTRACT §9, v1.80): conciliacion de la fila del libro de reembolsos.
 charge.refund.updated
 refund.updated
+# §SPEI (API_CONTRACT_LAK_SPEI §B.2, 2026-12-11): transferencia SPEI (saldo del cliente) y reembolsos/devoluciones de saldo.
+payment_intent.requires_action
+payment_intent.processing
+payment_intent.partially_funded
+customer_cash_balance_transaction.created
+cash_balance.funds_available
+refund.created
+refund.failed

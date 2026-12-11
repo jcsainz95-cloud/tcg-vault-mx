@@ -5,6 +5,7 @@ import * as accountTpl from '../src/modules/mail/mail.templates';
 import * as guestTpl from '../src/modules/orders/mail/guest-order.templates';
 import * as recoveryTpl from '../src/modules/orders/mail/order-recovery.templates';
 import * as orderTpl from '../src/modules/orders/mail/order-notice.templates';
+import * as speiTpl from '../src/modules/payments/spei/spei.templates';
 import * as buylistTpl from '../src/modules/buylist/buylist-mail.templates';
 import * as personaTpl from '../src/modules/buylist/buylist-persona-mail.templates';
 import * as flujoTpl from '../src/modules/buylist/buylist-flujo-mail.templates';
@@ -59,6 +60,13 @@ const RENDERS: Record<string, Render> = {
   // v1.117 (§CTA.6): «Termina tu cuenta», correo de cuenta con el mismo pie.
   accountSetupTemplate: (l) => accountTpl.accountSetupTemplate('https://x.test/a?token=t', 'Ana', l),
   passwordLockAlertTemplate: (l) => accountTpl.passwordLockAlertTemplate('Ana', l),
+  // §LAK/§SPEI (API_CONTRACT_LAK_SPEI): transferencia pendiente / recordatorio / parcial / vencido / devolución y «listo para recoger».
+  speiInstructionsTemplate: (l) => speiTpl.speiInstructionsTemplate({ orderNumber: 'TH-1', clabe: '646180110400000007', bankName: 'STP', reference: 'REF1', amountRemainingCents: 12300, expiresAt: AT, hostedInstructionsUrl: 'https://payments.stripe.test/i/1', orderUrl: 'https://x.test/p?token=t' }, l),
+  speiReminderTemplate: (l) => speiTpl.speiReminderTemplate({ orderNumber: 'TH-1', clabe: '646180110400000007', bankName: 'STP', reference: 'REF1', amountRemainingCents: 12300, expiresAt: AT, orderUrl: 'https://x.test/p?token=t', hoursLeft: 24 }, l),
+  speiPartialTemplate: (l) => speiTpl.speiPartialTemplate({ orderNumber: 'TH-1', clabe: '646180110400000007', bankName: 'STP', reference: 'REF1', amountRemainingCents: 5000, expiresAt: AT, orderUrl: 'https://x.test/p?token=t', receivedCents: 7300 }, l),
+  speiExpiredTemplate: (l) => speiTpl.speiExpiredTemplate({ orderNumber: 'TH-1', retryUrl: 'https://x.test/checkout', returningCents: 7300 }, l),
+  speiReturnTemplate: (l) => speiTpl.speiReturnTemplate({ orderNumber: 'TH-1', amountCents: 7300, reason: 'late' }, l),
+  pickupReadyTemplate: (l) => speiTpl.pickupReadyTemplate({ orderNumber: 'TH-1', address: 'Lak Rincón Deli', whatsappUrl: 'https://wa.me/525564893921?text=x', kind: 'ready' }, l),
   // Confirmación con cuenta (y su reembolso).
   orderSettledTemplate: (l) =>
     orderTpl.orderSettledTemplate({ orderNumber: 'TH-1', orderId: 'o1', items, totalCents: 12300 }, l),

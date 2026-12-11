@@ -82,6 +82,8 @@ import {
   KycStatus,
   ManualRefundStatus,
   OrderFailureReason,
+  OrderFulfillment,
+  PaymentMethodKind,
   OrderStatus,
   FulfillmentMode,
   PaymentRefundKind,
@@ -406,6 +408,11 @@ const OBS_HEADLINE: Obs = {
 const OBS_BUYLIST_PROFIT: Obs = {
   huella: (res) => JSON.stringify(res.body),
   hayDatos: (res) => ((res.body as unknown as { previousPeriod?: unknown })?.previousPeriod ?? null) !== null,
+};
+/** 💰 §LAK A.4 — `GET /admin/reports/operations/flow`: el cuerpo entero (`fulfillment` cambia `total.ordersIn` y `byFulfillment`); hay datos si el rango trae pedidos. */
+const OBS_OPS_FLOW: Obs = {
+  huella: (res) => JSON.stringify(res.body),
+  hayDatos: (res) => ((res.body as unknown as { total?: { ordersIn?: number } })?.total?.ordersIn ?? 0) > 0,
 };
 const OBS_FIN_PNL: Obs = {
   huella: (res) => JSON.stringify(res.body),
@@ -863,6 +870,11 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /admin/orders', param: 'fulfillmentMode', clazz: 'E', allowed: Object.values(FulfillmentMode), valid: 'vault', alterno: 'direct_ship', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
   // §PEDIDOS-FALLIDOS (API_CONTRACT_PEDIDOS_FALLIDOS §3, PF-5): clase E derivada de `enum OrderFailureReason`; la decidió el arquitecto en el anexo ⇒ `transcrita`.
   { route: 'GET /admin/orders', param: 'failureReason', clazz: 'E', allowed: Object.values(OrderFailureReason), valid: 'canceled', alterno: 'expired', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  // §LAK A.2 / §SPEI B.3 (API_CONTRACT_LAK_SPEI): clase E derivada de `enum OrderFulfillment` / `enum PaymentMethodKind`; la conciliación del arquitecto (4714564d) las transcribió ⇒ `transcrita`.
+  { route: 'GET /admin/orders', param: 'fulfillment', clazz: 'E', allowed: Object.values(OrderFulfillment), valid: 'pickup_lak', alterno: 'ship', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: 'GET /admin/orders', param: 'paymentMethod', clazz: 'E', allowed: Object.values(PaymentMethodKind), valid: 'spei', alterno: 'card', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: 'GET /admin/shipments/picking-list', param: 'fulfillment', clazz: 'E', allowed: Object.values(OrderFulfillment), valid: 'pickup_lak', alterno: 'ship', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: 'GET /admin/reports/operations/flow', param: 'fulfillment', clazz: 'E', allowed: Object.values(OrderFulfillment), valid: 'pickup_lak', alterno: 'ship', obs: OBS_OPS_FLOW, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita', extra: () => 'from=2021-03-01&to=2021-03-07' },
   { route: 'GET /admin/orders', param: 'mismatch', clazz: 'L', allowed: ['true', 'false'], valid: 'true', alterno: 'false', auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
   { route: 'GET /admin/users/:id/audit', path: (c) => `/admin/users/${c.userId}/audit`, param: 'scope', clazz: 'R', allowed: USER_AUDIT_SCOPE_VALUES, valid: 'actor', alterno: 'both', auth: 'admin', echoValue: false },
   // ⚠️ `valid: 'price_desc'` y no `'price_asc'`: los dos sellados del fixture comparten `createdAt`
@@ -1325,6 +1337,30 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
         status: 'failed', failureReason: reason, failedAt: new Date(), subtotalCents: 100_000, processingFeeCents: 0, ivaCents: 16_000, totalCents: 116_000,
         priceConvention: 'IVA_EXCLUSIVE', feeConvention: 'FEE_ON_TOP',
       },
+    });
+  }
+
+  // §LAK/§SPEI · `GET /admin/orders?fulfillment=|paymentMethod=` y `GET /admin/reports/operations/flow?fulfillment=`: DOS pedidos de recogida y UNO de envío
+  // pagados el 2021-03-03 (rango de la fila del flujo) y UNO por transferencia pendiente; sin datos de las dos clases «discrimina» no es observable.
+  const lakOrders: Record<number, string> = {};
+  for (const [n, data] of [
+    [1, { fulfillment: 'pickup_lak' as const, status: 'settled' as const, settledAt: new Date('2021-03-03T18:00:00Z') }],
+    [2, { fulfillment: 'pickup_lak' as const, status: 'settled' as const, settledAt: new Date('2021-03-03T19:00:00Z') }],
+    [3, { fulfillment: 'ship' as const, status: 'settled' as const, settledAt: new Date('2021-03-03T20:00:00Z') }],
+    [4, { fulfillment: 'ship' as const, status: 'pending' as const, paymentMethod: 'spei' as const, paymentExpiresAt: new Date(Date.now() + 72 * 3_600_000) }],
+  ] as const) {
+    const lakOrder = await h.prisma.order.create({
+      data: {
+        guestEmail: `ceq1-lak-${n}@example.com`, orderNumber: `CEQ1-ORD-LS-${n}`, fulfillmentMode: 'direct_ship', shippingAddressSnapshot: direccion,
+        subtotalCents: 100_000, processingFeeCents: 0, ivaCents: 16_000, totalCents: 116_000, priceConvention: 'IVA_EXCLUSIVE', feeConvention: 'FEE_ON_TOP', ...data,
+      },
+    });
+    lakOrders[n] = lakOrder.id;
+  }
+  // §LAK A.2 · `GET /admin/shipments/picking-list?fulfillment=` («armado»): un envío `picking` de la recogida (#1) y uno del envío (#3).
+  for (const [n, carrier] of [[1, 'CEQ1-fixture-lak'], [3, 'CEQ1-fixture-ship']] as const) {
+    await h.prisma.shipmentRequest.create({
+      data: { userId: null, orderId: lakOrders[n], addressSnapshot: direccion, status: 'picking', pickingAt: new Date(), shippingFeeCents: 0, priceConvention: 'IVA_EXCLUSIVE', feeConvention: 'FEE_ON_TOP', carrier },
     });
   }
 
@@ -2233,7 +2269,9 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // §CARDSHOW-EVENTOS E2 — 116 → **117** y 19 fijo: `GET /admin/card-show/events/:id/page/preview?as=` (SELECTOR cerrado; `transcrita`: FORMAS §6-bis del arquitecto).
     // §CARDSHOW-RECUPERA CSR-25 — 117 → **119** y 19 fijo: `kind` de `GET /admin/card-show/contacts` y de su `export.csv` (clase L, `transcrita`).
     // ⭐ §REPORTES-A — 119 → **123** y 19 fijo: `area`/`kind` de `GET /admin/reports/headline`, `kind` de `buylist/profit` y `groupBy` de `buylist/series` (clase L; dominios en `reports-a/`).
-    expect(REGISTRO.length).toBe(123);
+    // ⭐ §LAK/§SPEI — 123 → **127** y pendientes 19 fijo (las 4 filas quedan `transcrita`): `fulfillment` y `paymentMethod` de `GET /admin/orders`, `fulfillment` de `picking-list` y de `operations/flow` (clase E, derivadas de
+    // `OrderFulfillment`/`PaymentMethodKind`). Filas del anexo (§A/§B) ⇒ `transcrita`.
+    expect(REGISTRO.length).toBe(127);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(19);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
@@ -2328,7 +2366,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // (selector de semana/mes cerrado del panel de Marketing, como `GET /admin/marketing/panel`); `includeArchived` (bandera) de `GET /admin/fixed-costs`; `cumulative` (bandera `0|1`) de `pnl/series`.
     // No son conjuntos de tokens. ⛔ `QUERY_SIN_NOMBRE` NO sube.
     // ⭐ §FOTO — 155 → **157**: `from`/`to` (días MX, 400 `{field}`) de `GET /admin/photo/usage`; no son conjuntos de tokens.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(157);
+    // ⭐ §SPEI — 157 → **159**: `from`/`to` (días MX, 400 `{field}`) de `GET /admin/spei/finance`; no son conjuntos de tokens.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(159);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

@@ -59,6 +59,14 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
     'PII_HMAC_KEY',
   ];
 
+  // §SPEI (S4b): `SPEI_IP_HASH_SECRET` es OPCIONAL: clave propia del HMAC del hash de IP del límite anti-abuso. Si falta, `speiIpSecret()` usa
+  // `JWT_ACCESS_SECRET` como respaldo TRANSITORIO (rotar el JWT reiniciaría los contadores por IP); sin ninguno de los dos SPEI no se ofrece.
+  // Definida en no-local, exige la misma entropía mínima que los secretos JWT.
+  const speiIpSecret = config.SPEI_IP_HASH_SECRET;
+  if (!isLocal && typeof speiIpSecret === 'string' && speiIpSecret.trim().length > 0 && speiIpSecret.trim().length < MIN_JWT_SECRET_LENGTH) {
+    throw new Error(`Weak SPEI_IP_HASH_SECRET (min ${MIN_JWT_SECRET_LENGTH} chars)`);
+  }
+
   // v1.14-price-ingest (WS-A, §4.15h): `POKEMONPRICETRACKER_API_KEY` es requisito operativo en
   // no-local SOLO cuando el proveedor de ingest es el de PAGA. La AUTORIDAD en runtime es el dial
   // `price_provider` (BD, editable sin redeploy) — que env.validation no puede leer — por eso el

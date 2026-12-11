@@ -36,6 +36,7 @@ import {
 } from '../../common/money';
 import { MAIL_PORT, MailPort } from '../mail/mail.port';
 import { SettingsService } from '../settings/settings.service';
+import { PickupService } from '../payments/spei/pickup.service';
 import { OriginRef, resolveDirectOriginsBatch, resolveOriginsBatch } from '../payments/refunds/origin';
 import { FullRefundService } from '../payments/refunds/full-refund.service';
 import {
@@ -166,6 +167,8 @@ export class ShipmentPrepService {
     private readonly fullRefund: FullRefundService,
     private readonly settings: SettingsService,
     @Optional() @Inject(MAIL_PORT) private readonly mail?: MailPort,
+    // §LAK A.3: «listo para recoger» al «Preparado» de un pedido `pickup_lak` (UN correo por pedido; la red de seguridad es el job `pickup-reminder`).
+    @Optional() private readonly pickup?: PickupService,
   ) {}
 
   // ================================================================ lecturas comunes
@@ -883,6 +886,8 @@ export class ShipmentPrepService {
       refunds = await this.ledger.toDtos(await this.ledger.executeAndNotify(result.refundIds, actor));
     }
     if (result.caseIds.length > 0) await this.notifyReplacementPending(shipmentId, result.caseIds);
+    // §LAK A.3: pedido `pickup_lak` ⇒ «listo para recoger» (best-effort, idempotente por pedido); solo si quedó preparado y NO se cerró sin salida.
+    if (result.outcome === 'prepared') await this.pickup?.sendReadyForShipment(shipmentId);
     const after = await this.buildView(this.prisma, (await this.loadRow(this.prisma, shipmentId))!);
     const cases = await this.caseRefs(result.caseIds);
     return { outcome: result.outcome, shipment: this.shipmentSummary(after), preparation: after.preparation, refunds, cases };

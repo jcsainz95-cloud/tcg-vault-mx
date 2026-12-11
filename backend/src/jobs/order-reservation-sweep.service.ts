@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { OrdersService } from '../modules/orders/orders.service';
 import { GuestCheckoutService } from '../modules/orders/guest-checkout.service';
+import { SpeiService } from '../modules/payments/spei/spei.service';
 
 /**
  * OrderReservationSweepJobService — barrido ÚNICO de RESERVAS vencidas (v1.68, API_CONTRACT §4-R.4,
@@ -27,11 +28,15 @@ export class OrderReservationSweepJobService {
   constructor(
     private readonly orders: OrdersService,
     private readonly guestCheckout: GuestCheckoutService,
+    // §SPEI regla 7: los recordatorios de 24 h / 6 h viajan en el mismo barrido (idempotentes por pedido y escalón).
+    @Optional() private readonly spei?: SpeiService,
   ) {}
 
   async run(now = new Date()): Promise<{ swept: number; skipped: number; legacySwept: number }> {
     const { swept, skipped } = await this.orders.sweepExpiredReservations(now);
     const { swept: legacySwept } = await this.guestCheckout.sweepStaleGuestOrders(now);
+    // Recordatorios best-effort: un fallo aquí ⛔ no tumba el barrido que ya liberó lo vencido.
+    await this.spei?.sendReminders(now).catch((e: unknown) => this.logger.error(`order-reservation-sweep: recordatorios SPEI fallaron (${e instanceof Error ? e.name : 'error'})`));
     this.logger.log(
       `order-reservation-sweep: ${swept} reservas vencidas liberadas, ${skipped} pospuestas (PI vivo), ` +
         `${legacySwept} pedidos legados de invitado liberados.`,

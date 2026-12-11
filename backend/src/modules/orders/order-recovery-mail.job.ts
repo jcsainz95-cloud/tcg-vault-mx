@@ -71,6 +71,8 @@ export class OrderRecoveryMailJob {
       const candidates = await this.prisma.order.findMany({
         where: {
           status: 'failed',
+          // §SPEI: el pedido por transferencia manda SU PROPIO correo «venció» (idempotente); este genérico es de tarjeta.
+          paymentMethod: 'card',
           failureReason: { in: ['expired', 'bank_declined'] },
           recoveryEmailSentAt: null,
           failedAt: { gte: new Date(now.getTime() - RECOVERY_WINDOW_MS), lte: new Date(now.getTime() - RECOVERY_MIN_WAIT_MS) },

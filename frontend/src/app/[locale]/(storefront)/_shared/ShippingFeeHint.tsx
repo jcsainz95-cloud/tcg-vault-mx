@@ -26,6 +26,7 @@ export interface ShippingFeeHintProps {
 export function ShippingFeeHint({ kind, className }: ShippingFeeHintProps) {
   const t = useTranslations('checkout.feeHint');
   const tFixed = useTranslations('checkout.feeHintFixed');
+  const tLak = useTranslations('checkout.pickupLak');
   const locale = useLocale() as AppLocale;
   const rule = useQuery({
     queryKey: PUBLIC_SHIPPING_RULE_KEY,
@@ -45,9 +46,17 @@ export function ShippingFeeHint({ kind, className }: ShippingFeeHintProps) {
         })
       : t(kind === 'cards' ? 'cardsOnly' : 'sealed', { freeFrom });
   return (
-    <p data-testid="shipping-fee-hint" className={cn('font-mono text-[11px] leading-[1.5] text-muted', className)}>
-      {text}
-    </p>
+    <>
+      <p data-testid="shipping-fee-hint" className={cn('font-mono text-[11px] leading-[1.5] text-muted', className)}>
+        {text}
+      </p>
+      {/* §LAK A.3: bajo el texto de envío, solo con la opción encendida en la sesión pública. Sin días ni horarios. */}
+      {rule.data.pickupLak?.enabled && (
+        <p data-testid="lak-pickup-hint" className={cn('font-mono text-[11px] leading-[1.5] text-muted', className)}>
+          {tLak('ficha')}
+        </p>
+      )}
+    </>
   );
 }
 

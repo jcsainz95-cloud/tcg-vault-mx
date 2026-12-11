@@ -2,6 +2,8 @@ import { notifyStockChange } from '../pricing/stock-change';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { MovementReason, Order, OrderItem, Prisma } from '@prisma/client';
 import Stripe from 'stripe';
+import { SpeiService } from './spei/spei.service';
+import { LAK_PICKUP, pickupWhatsappUrl } from '../orders/lak-pickup';
 import { PrismaService } from '../../prisma/prisma.service';
 import { StripeService } from './stripe.service';
 import { GuestOrderMailService } from '../orders/guest-order-mail.service';
@@ -65,6 +67,8 @@ export class PaymentsService {
     // §BOVEDA-COBRADA-SIN-PIEZAS: lo que va POST-COMMIT de la liquidación con anomalías (cancelar el PI de la orden sustituida,
     // aviso al operador/dueño). `@Optional()` por los tests unitarios que construyen este servicio a mano.
     @Optional() private readonly reconcile?: SettleReconciliationService,
+    // §SPEI (API_CONTRACT_LAK_SPEI §B.2): parciales, saldo del cliente y devoluciones. Al final y `@Optional()` (listas posicionales de los specs).
+    @Optional() private readonly spei?: SpeiService,
   ) {}
 
   /**
@@ -218,7 +222,7 @@ export class PaymentsService {
     }
 
     try {
-      switch (event.type) {
+      switch (event.type as string) {
         case 'payment_intent.succeeded':
           await this.onPaymentSucceeded(event.data.object as Stripe.PaymentIntent);
           break;
@@ -232,12 +236,31 @@ export class PaymentsService {
         case 'payment_intent.canceled':
           await this.onPaymentCanceled((event.data.object as Stripe.PaymentIntent).id);
           break;
+        // §SPEI (B.2): `requires_action` solo registro; `processing` no se espera en SPEI (si llega, inocuo: ni paga ni libera).
+        case 'payment_intent.requires_action':
+        case 'payment_intent.processing':
+          this.logger.debug(`Stripe ${event.type}: solo registro (no paga ni libera).`);
+          break;
+        // §SPEI regla 8: pago parcial (guarda lo recibido, 1 correo por monto; ni libera ni extiende la reserva).
+        case 'payment_intent.partially_funded':
+          await this.spei?.onPartiallyFunded(event.data.object as Stripe.PaymentIntent);
+          break;
+        // §SPEI regla 9: saldo del Customer (excedente / dinero tardío / huérfano). ⛔ Estos eventos NUNCA pagan pedidos.
+        case 'customer_cash_balance_transaction.created':
+          await this.spei?.onCashBalanceTransaction(event.data.object as unknown as { id?: string; type?: string; customer?: string | null; net_amount?: number });
+          break;
+        case 'cash_balance.funds_available':
+          await this.spei?.onFundsAvailable(event.data.object as unknown as { customer?: string | null }, event.id);
+          break;
         case 'charge.refunded':
           await this.onChargeRefunded(event.data.object as Stripe.Charge);
           break;
         // ⭐ v1.80 (§9): concilia UNA fila del libro por `metadata.paymentRefundId` (mismo manejador).
+        // §SPEI (B.2): `refund.created|failed` también (las devoluciones de saldo no tienen cargo, así que no hay `charge.*`).
         case 'charge.refund.updated':
+        case 'refund.created':
         case 'refund.updated':
+        case 'refund.failed':
           await this.onRefundUpdated(event.data.object as Stripe.Refund);
           break;
         case 'charge.dispute.created':
@@ -613,7 +636,8 @@ export class PaymentsService {
   // llamador (aquí y en `onChargeDisputeDirectShip`). Las lecturas siguen tolerantes (`?.length ?? 0`): sin cambio de
   // conducta, también para los dobles de las suites unitarias que construyen la orden a mano (BACKEND_NOTES §83.gates.2).
   private async settleDirectShipOrder(order: Order & { items: OrderItem[]; accessoryLines: { id: string }[] }): Promise<void> {
-    const card = order.stripePaymentIntentId
+    // §SPEI: un pago por transferencia no tiene tarjeta (⛔ no se consulta ni se inventa).
+    const card = order.stripePaymentIntentId && order.paymentMethod !== 'spei'
       ? await this.stripe.getCardDetails(order.stripePaymentIntentId).catch(() => null)
       : null;
     const now = new Date();
@@ -763,6 +787,8 @@ export class PaymentsService {
         guestEmail: order.guestEmail,
         locale: order.locale,
         totalCents: order.totalCents,
+        // §LAK A.3: pedido `pickup_lak` ⇒ bloque «Cómo recoger» con el botón de cita (con SPEI, solo ahora: el pago ya está confirmado).
+        pickup: order.fulfillment === 'pickup_lak' ? { address: LAK_PICKUP.address, whatsappUrl: pickupWhatsappUrl(order.orderNumber ?? '', order.locale) } : null,
         // v1.51-b (§5.2): se lee la clase (F) por el ÚNICO lector declarado del blob
         // (`readFrozenCardFacts`) en vez de un cast ad-hoc con una forma paralela. Mismo
         // comportamiento (los `?? ''` se conservan); lo que cambia es que ya no hay una segunda
@@ -879,6 +905,10 @@ export class PaymentsService {
    * `succeeded` ⇒ la fila pasa a `succeeded`; `failed|canceled` ⇒ `failed` + bitácora. Sin metadata ⇒ solo log.
    */
   async onRefundUpdated(refund: Stripe.Refund): Promise<void> {
+    // §SPEI regla 9: una devolución de SALDO (sin cargo; `metadata.speiReturnId` o su `stripeRefundId`) la gobierna la tabla `SpeiBalanceReturn`, no el libro de pedidos.
+    if (this.spei && (await this.spei.onBalanceRefund({ id: refund.id, status: refund.status ?? null, metadata: (refund.metadata ?? {}) as Record<string, string> }))) return;
+    // §SPEI regla 12: un reembolso de PEDIDO por SPEI que falla ⇒ el dinero vuelve a nuestro saldo ⇒ cuarentena visible (el libro además marca la fila `failed`).
+    if (this.spei && (refund.status === 'failed' || refund.status === 'canceled')) await this.spei.onOrderRefundFailed(refund);
     if (!this.ledger) {
       this.logger.warn('refund.updated ignorado: RefundLedgerService no disponible');
       return;
@@ -1033,6 +1063,7 @@ export class PaymentsService {
             totalCents: order.totalCents,
             // ⭐ v1.80.4 (§M4-SHIP.18.6): variante `vault` de `AV-3`.
             vault: vaultVariant,
+            viaSpei: order.paymentMethod === 'spei',
           },
           recipient.locale,
         ),

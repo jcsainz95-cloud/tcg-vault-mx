@@ -13,7 +13,7 @@ import { nameErrorText, useNameCopy } from '@/lib/person-name/copy';
 import { suggestEmailTypo, type GuestErrors, type GuestField, type GuestFormState } from './guest-validation';
 
 /** Destino de la compra; la fila de estado vive en `GuestCheckoutView` (CHK-MOVIL.2.3). */
-export type Destination = 'ship' | 'vault';
+export type Destination = 'ship' | 'vault' | 'pickup';
 
 export interface GuestCheckoutFormProps {
   state: GuestFormState;

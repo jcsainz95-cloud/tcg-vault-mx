@@ -3,12 +3,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
-import { createCheckoutSession, getCheckoutQuote } from '@/lib/api';
+import { createCheckoutSession, getCheckoutQuote, getPublicShippingRule } from '@/lib/api';
+import { PUBLIC_SHIPPING_RULE_KEY } from '../_shared/ShippingFeeHint';
+import { PaymentMethodChoice } from './PaymentMethodChoice';
+import { GuestSpeiScreen } from './GuestSpeiScreen';
 import { ApiClientError } from '@/lib/api-client';
 import { config } from '@/lib/config';
 import { useCart } from '@/lib/cart';
 import type { AppLocale } from '@/i18n/routing';
-import type { CheckoutSessionResponse } from '@/types/contract';
+import type { CheckoutSessionResponse, PaymentMethodKind } from '@/types/contract';
 import { formatMoneyCents } from '@/lib/format';
 import { Link } from '@/i18n/navigation';
 import { AmountBreakdown } from '@/components/ui/AmountBreakdown';
@@ -102,6 +105,20 @@ export function CheckoutView() {
   const [paymentInProgress, setPaymentInProgress] = useState<{ orderId?: string; orderNumber?: string } | null>(null);
   const [emailNotVerified, setEmailNotVerified] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
+  // §LAK / §SPEI: opciones nuevas, solo con lo que diga la sesión pública (misma consulta y clave que el invitado).
+  const ruleQuery = useQuery({ queryKey: PUBLIC_SHIPPING_RULE_KEY, queryFn: getPublicShippingRule, staleTime: 60_000, retryOnMount: false });
+  const speiOn = ruleQuery.data?.speiAvailable === true;
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodKind>('card');
+  const [speiFailed, setSpeiFailed] = useState(false);
+  const [speiOrder, setSpeiOrder] = useState<CheckoutSessionResponse | null>(null);
+  const useSpei = speiOn && paymentMethod === 'spei';
+  // §SPEI (QA F1): si el servidor deja de ofrecer SPEI tras elegirlo, el método vuelve a tarjeta y se avisa en una línea.
+  useEffect(() => {
+    if (ruleQuery.data && ruleQuery.data.speiAvailable !== true && paymentMethod === 'spei') {
+      setPaymentMethod('card');
+      setPayError(t('paymentMethod.speiLost'));
+    }
+  }, [ruleQuery.data, paymentMethod, t]);
   const isDesktop = useIsDesktop();
   /** L6: un doble toque en PAGAR crea UNA sesión (el estado `creating` llega tarde para el 2.º evento del tick). */
   const payInFlight = useRef(false);
@@ -219,6 +236,17 @@ export function CheckoutView() {
     );
   }
 
+  if (speiOrder?.payment) {
+    return (
+      <GuestSpeiScreen
+        orderNumber={speiOrder.orderNumber ?? ''}
+        email={user?.email ?? undefined}
+        payment={speiOrder.payment}
+        accountOrders
+      />
+    );
+  }
+
   if (paid) {
     return (
       <div className="gutter max-w-2xl py-16">
@@ -247,6 +275,7 @@ export function CheckoutView() {
     payInFlight.current = true;
     setCreating(true);
     setPayError(null);
+    setSpeiFailed(false);
     setEmailNotVerified(false);
     setPaymentInProgress(null);
     // C-F11: pasó las guardas locales ⇒ `begin_checkout` ANTES de pedir la sesión, con la cotización en pantalla.
@@ -260,8 +289,28 @@ export function CheckoutView() {
     }
     try {
       // 💰 §DSC.6: el código confirmado (sin él, el cuerpo de hoy).
-      const res = dsc.code ? await createCheckoutSession(cart.ids, undefined, dsc.code) : await createCheckoutSession(cart.ids);
+      // §LAK/§SPEI: sin elegir nada nuevo, la MISMA llamada de hoy (ni un argumento de más).
+      // La cuenta solo compra a bóveda: nunca envía `fulfillment` (el servidor da 400).
+      const opts = useSpei ? { paymentMethod: 'spei' as const } : undefined;
+      const res = opts
+        ? await createCheckoutSession(cart.ids, undefined, dsc.code ?? undefined, opts)
+        : dsc.code
+          ? await createCheckoutSession(cart.ids, undefined, dsc.code)
+          : await createCheckoutSession(cart.ids);
       setOutcome(res);
+      if (res.payment?.kind === 'spei') {
+        // §SPEI: sin `clientSecret` ⇒ pantalla de instrucciones; el pedido queda reservado esperando la transferencia.
+        cart.clear();
+        setSpeiOrder(res);
+        return;
+      }
+      if (useSpei) {
+        // §SPEI: se pidió SPEI y no llegaron instrucciones: NUNCA el modal de tarjeta. Sin cobro; se puede reintentar.
+        setOutcome(null);
+        setSpeiFailed(true);
+        setPayError(t('paymentMethod.instructionsUnavailable'));
+        return;
+      }
       setSession(res);
       // C-F11: el modal de Stripe se abre ⇒ `add_payment_info` una vez por PI (el reuso §4-R no repite).
       if (res.stripe?.clientSecret && res.stripe.paymentIntentId !== paymentInfoPi.current) {
@@ -281,6 +330,22 @@ export function CheckoutView() {
           orderId: typeof d.orderId === 'string' ? d.orderId : undefined,
           orderNumber: typeof d.orderNumber === 'string' ? d.orderNumber : undefined,
         });
+      } else if (e instanceof ApiClientError && (e.code === 'SPEI_UNAVAILABLE' || e.code === 'SPEI_PENDING_LIMIT' || e.code === 'AMOUNT_TOO_LOW')) {
+        // §LAK/§SPEI: 409/400 sin cobro; se refresca la sesión pública y se explica.
+        void ruleQuery.refetch();
+        if (e.code === 'SPEI_UNAVAILABLE') setPaymentMethod('card');
+        setPayError(
+          e.code === 'SPEI_UNAVAILABLE'
+            ? t('paymentMethod.unavailable')
+            : e.code === 'SPEI_PENDING_LIMIT'
+              ? t('paymentMethod.pendingLimit')
+              : t('paymentMethod.tooLow'),
+        );
+      } else if (e instanceof ApiClientError && e.code === 'SPEI_INSTRUCTIONS_UNAVAILABLE') {
+        // §SPEI: 503 sin cobro; mensaje propio y salida a tarjeta.
+        setOutcome(null);
+        setSpeiFailed(true);
+        setPayError(t('paymentMethod.instructionsUnavailable'));
       } else if (e instanceof ApiClientError && e.code === 'ORDER_SUPERSEDED') {
         // §BOVEDA-COBRADA R1: este intento ya no es el vigente (otra pestaña/petición lo sustituyó) y el servidor NO
         // entregó `clientSecret`. Mensaje llano, se re-cotiza y el carrito (localStorage) NO se toca.
@@ -325,9 +390,11 @@ export function CheckoutView() {
   const data = query.data;
   const payLabel = creating
     ? t('preparing')
-    : data
-      ? t('pay', { amount: formatMoneyCents(data.breakdown.totalCents, locale) })
-      : t('payNoAmount');
+    : useSpei
+      ? t('paymentMethod.speiPay')
+      : data
+        ? t('pay', { amount: formatMoneyCents(data.breakdown.totalCents, locale) })
+        : t('payNoAmount');
 
   // Desenlaces (verificación de correo, error, reintento, pago en curso): `aside` en lg+, en flujo en <lg.
   const notices = (
@@ -348,6 +415,19 @@ export function CheckoutView() {
         <p role="alert" className="mt-6 font-mono text-xs text-accent [overflow-wrap:anywhere]">
           {payError}
         </p>
+      )}
+      {speiFailed && payError && (
+        <button
+          type="button"
+          onClick={() => {
+            setPaymentMethod('card');
+            setSpeiFailed(false);
+            setPayError(null);
+          }}
+          className="mt-3 inline-flex min-h-[44px] items-center border border-text px-4 font-mono text-xs uppercase tracking-[0.06em] text-text hover:bg-text hover:text-bg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          {t('paymentMethod.switchToCard')}
+        </button>
       )}
       {/* v1.68: reuso / sustitución / cuenta atrás de la reserva (§4-R). */}
       <CheckoutRetryNotice outcome={notice} className="mt-6" />
@@ -372,7 +452,7 @@ export function CheckoutView() {
         <h1 className="font-serif text-[30px] leading-[1.1] text-text lg:text-[40px]">{t('title')}</h1>
         <p className="mt-3.5 max-w-[560px] text-[15px] leading-[1.7] text-muted">{t('subtitle')}</p>
         {/* MKT-CONV.4 (B2, criterio 945): franja de confianza bajo el título, sin scroll; nunca en la barra de PAGAR. */}
-        <TrustStrip className="mt-1" />
+        <TrustStrip className="mt-1" payment={useSpei ? 'spei' : 'card'} />
       </div>
 
       {/* Aviso informativo de poda (v1.21.3), FUERA de QueryState: sobrevive al estado
@@ -403,6 +483,12 @@ export function CheckoutView() {
               <div className="mt-4 max-w-[620px]">
                 <CodeRow {...dsc.rowProps} />
               </div>
+
+              {speiOn && (
+                <div className="max-w-[620px]">
+                  <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} speiTtlHours={ruleQuery.data?.speiTtlHours} />
+                </div>
+              )}
 
               {/* §AC-UX.4 (AC-F7): los accesorios del carrito local van APARTE, no suman y ⛔ nunca se mandan. */}
               <SignedInAccessoriesBlock accessories={cart.accessories} onRemove={cart.removeAccessory} />
@@ -476,7 +562,7 @@ export function CheckoutView() {
               : ''
           }
           totalLabel={formatMoneyCents(data.breakdown.totalCents, locale)}
-          payLabel={creating ? t('preparing') : t('payNoAmount')}
+          payLabel={creating ? t('preparing') : useSpei ? t('paymentMethod.speiPay') : t('payNoAmount')}
           loading={creating}
           disabled={!!paymentInProgress}
           onPay={pay}
@@ -485,9 +571,9 @@ export function CheckoutView() {
       )}
 
       <StripePaymentModal
-        open={!!session}
+        open={!!session?.stripe?.clientSecret && session.payment?.kind !== 'spei'}
         onClose={() => setSession(null)}
-        clientSecret={session?.stripe.clientSecret ?? null}
+        clientSecret={session?.stripe?.clientSecret ?? null}
         returnUrl={`${typeof window !== 'undefined' ? window.location.origin : ''}/${locale}/orders`}
         title={t('payTitle')}
         amountLabel={data ? formatMoneyCents(data.breakdown.totalCents, locale) : undefined}

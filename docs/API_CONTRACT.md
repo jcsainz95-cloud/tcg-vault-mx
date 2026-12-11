@@ -12,9 +12,10 @@
 - **Paginación**: `?page=1&pageSize=20` ⇒ `{ data: [...], page, pageSize, total }`. Filtros de lista admin: `q`, `from`, `to`, `minCents`, `maxCents`.
 - **Enum en query**: vacío ⇒ no filtra; válido ⇒ filtra; otro ⇒ `400 VALIDATION_ERROR` (`details.field`, `details.allowed`).
 - **Errores**: `{ "error": { "code": "…", "message": "…", "details": {} } }`. Códigos en `backend/src/common/error-codes.ts`.
-  Fallo transitorio de BD ⇒ `503 BUSY_TRY_AGAIN` (reintentable). Throttle ⇒ `429`. Card Show: `403 REGISTRO_CERRADO`, `401 MOSTRADOR_LINK_INVALID`.
+  Fallo transitorio de BD ⇒ `503 BUSY_TRY_AGAIN`. Throttle ⇒ `429`. Card Show: `403 REGISTRO_CERRADO`, `401 MOSTRADOR_LINK_INVALID`.
 - **Webhooks Stripe**: `POST /webhooks/stripe` (público, firma obligatoria, idempotente por id de evento; eventos suscritos en `security/stripe-webhook-events.txt`).
 - **Enums/DTOs**: `backend/prisma/schema.prisma`, `backend/src/common/enum-values.ts` y `backend/src/modules/<módulo>/dto/`. `CardShowLeadSource` = `cta_hero|cta_mesas|cta_patrocinio|header|notify_next`.
+- LAK/SPEI: `docs/API_CONTRACT_LAK_SPEI.md`.
 ## 1. Endpoints por módulo
 ### accessories
 - GET `/accessories` · público

@@ -6,7 +6,8 @@
  * Dinero en centavos enteros; días y huso de México; el operador (staff) solo recibe conteos (el servidor decide, no el front).
  */
 import { Injectable } from '@nestjs/common';
-import { Role } from '@prisma/client';
+import { OrderFulfillment, Role } from '@prisma/client';
+import { parseEnumFilter } from '../../../common/enum-filter';
 import { toMexicoCityDateKey } from '../../../common/business-days';
 import { netRevenueCents } from '../../../common/money';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -354,15 +355,23 @@ export class ReportsAService {
   }
 
   /** `GET /admin/reports/operations/flow?from&to` (`staff`, conteos): entran vs salen por día MX. */
-  async operationsFlow(q: { from?: unknown; to?: unknown }) {
+  async operationsFlow(q: { from?: unknown; to?: unknown; fulfillment?: unknown }) {
     const per = readRequiredPeriod(q.from, q.to);
+    // §LAK A.4: dimensión `fulfillment` (clase E: derivada del enum de Prisma). Sin filtro ⇒ todo, como hoy.
+    const fulfillment = parseEnumFilter('fulfillment', q.fulfillment as string | undefined, Object.values(OrderFulfillment) as readonly OrderFulfillment[]);
+    const ofOrder = fulfillment ? { fulfillment } : {};
     const days = daysBetween(per.from, per.to) + 1;
     if (days > REPORT_MAX_DAYS) badRequest('to', `range over ${REPORT_MAX_DAYS} days`);
     const range = mxRange(per.from, per.to);
-    const [orders, requested, shipped] = await Promise.all([
-      this.prisma.order.findMany({ where: { settledAt: range }, select: { settledAt: true } }),
-      this.prisma.shipmentRequest.findMany({ where: { ...OUTBOUND_ONLY, requestedAt: range }, select: { requestedAt: true } }),
-      this.prisma.shipmentRequest.findMany({ where: { ...OUTBOUND_ONLY, shippedAt: range }, select: { shippedAt: true } }),
+    const ofShipment = fulfillment ? { order: { fulfillment } } : {};
+    const [orders, requested, shipped, picking, delivered] = await Promise.all([
+      this.prisma.order.findMany({ where: { settledAt: range, ...ofOrder }, select: { settledAt: true } }),
+      this.prisma.shipmentRequest.findMany({ where: { ...OUTBOUND_ONLY, requestedAt: range, ...ofShipment }, select: { requestedAt: true } }),
+      this.prisma.shipmentRequest.findMany({ where: { ...OUTBOUND_ONLY, shippedAt: range, ...ofShipment }, select: { shippedAt: true } }),
+      // «Por enviar» y «Por recoger» (`picking` + `pickup_lak`) se cuentan APARTE (no hay estado nuevo de envío).
+      this.prisma.shipmentRequest.findMany({ where: { ...OUTBOUND_ONLY, status: 'picking', orderId: { not: null }, ...ofShipment }, select: { order: { select: { fulfillment: true } } } }),
+      // Tiempo pagado → entregado, por forma de entrega (se mide igual).
+      this.prisma.shipmentRequest.findMany({ where: { ...OUTBOUND_ONLY, deliveredAt: range, orderId: { not: null }, ...ofShipment }, select: { deliveredAt: true, order: { select: { settledAt: true, fulfillment: true } } } }),
     ]);
     const list = bucketsOf(per.from, per.to, 'day').map((b) => ({ day: b.from, ordersIn: 0, shipmentsIn: 0, shipmentsOut: 0 }));
     const at = new Map(list.map((d) => [d.day, d]));
@@ -379,7 +388,19 @@ export class ReportsAService {
       if (d) d.shipmentsOut += 1;
     }
     const total = list.reduce((t, d) => ({ ordersIn: t.ordersIn + d.ordersIn, shipmentsIn: t.shipmentsIn + d.shipmentsIn, shipmentsOut: t.shipmentsOut + d.shipmentsOut }), { ordersIn: 0, shipmentsIn: 0, shipmentsOut: 0 });
-    return { period: { from: per.from, to: per.to, days, timezone: 'America/Mexico_City' as const }, days: list, total };
+    const toShip = picking.filter((p) => p.order?.fulfillment === 'ship').length;
+    const toPickUp = picking.filter((p) => p.order?.fulfillment === 'pickup_lak').length;
+    const hoursBy = (f: OrderFulfillment) => {
+      const xs = delivered.filter((d) => d.order?.fulfillment === f && d.order.settledAt && d.deliveredAt).map((d) => ((d.deliveredAt as Date).getTime() - (d.order?.settledAt as Date).getTime()) / 3_600_000);
+      return { delivered: xs.length, avgPaidToDeliveredHours: xs.length === 0 ? null : Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 };
+    };
+    return {
+      period: { from: per.from, to: per.to, days, timezone: 'America/Mexico_City' as const },
+      days: list,
+      total,
+      // §LAK A.4 (aditivo): «Por enviar» y «Por recoger» aparte, y el tiempo pagado→entregado por forma de entrega.
+      byFulfillment: { toShip, toPickUp, ship: hoursBy('ship'), pickup_lak: hoursBy('pickup_lak') },
+    };
   }
 }
 

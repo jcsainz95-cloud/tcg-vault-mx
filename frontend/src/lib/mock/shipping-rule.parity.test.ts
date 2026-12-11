@@ -197,13 +197,18 @@ describe('ENV-2/3/6 (frontend, mock) · quote, sesión y GET público', () => {
   });
 
   it('ENV-6: GET /checkout/shipping-rule ⇒ los diales tal cual (IVA incluido)', async () => {
-    expect(await getPublicShippingRule()).toEqual({
+    // §LAK/§SPEI (aditivos): `pickupLak`, `speiAvailable` y `speiTtlHours` viajan aparte; los diales son los de siempre.
+    const { pickupLak, speiAvailable, speiTtlHours, ...dials } = await getPublicShippingRule();
+    expect(dials).toEqual({
       cardsOnlyFeeCents: 10000,
       sealedFeeCents: 17500,
       freeFromCents: 400000,
       currency: 'MXN',
       ivaIncluded: true,
     });
+    expect(pickupLak?.enabled).toBe(true);
+    expect(speiAvailable).toBe(true);
+    expect(speiTtlHours).toBe(72);
   });
 
   it('IVA incluido: mover la tasa del IVA NO mueve el envío exhibido (exacto al dial)', async () => {

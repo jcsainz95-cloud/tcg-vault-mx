@@ -61,6 +61,8 @@ export class GuestOrderMailService {
     accessoryLines?: AccessoryMailLine[];
     /** 💰 v1.110.1 (§DSC.6, 914): la línea del código (solo si la orden lo lleva). */
     discount?: OrderMailDiscount | null;
+    /** §LAK A.3: bloque «Cómo recoger» (solo pedidos `pickup_lak`). */
+    pickup?: { address: string; whatsappUrl: string } | null;
   }): Promise<void> {
     await this.safeSend(order.id, async () => {
       if (!order.guestEmail) return null;
@@ -71,6 +73,7 @@ export class GuestOrderMailService {
           items: order.items,
           accessoryLines: order.accessoryLines,
           ...(order.discount ? { discount: order.discount } : {}),
+          ...(order.pickup ? { pickup: order.pickup } : {}),
           totalCents: order.totalCents,
           trackingUrl: this.buildTrackingUrl(clear, order.locale),
         },

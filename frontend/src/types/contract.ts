@@ -1538,7 +1538,10 @@ export interface CheckoutSessionResponse {
   /** v1.68 (§4-R.2): folio legible; ya viajaba en §4-G.2 y ahora también aquí. */
   orderNumber?: string;
   breakdown: BreakdownDTO;
-  stripe: { paymentIntentId: string; clientSecret: string };
+  stripe?: { paymentIntentId: string; clientSecret: string };
+  /** §SPEI B.3: con `spei`, las instrucciones de transferencia (sin `clientSecret`). */
+  payment?: SpeiPaymentDTO;
+  fulfillment?: OrderFulfillment;
   /**
    * v1.68 (§4-R.2) — **`true` SOLO en el `200` de REUSO**: la misma orden y el MISMO PaymentIntent
    * del intento anterior del mismo cliente (no se cobra dos veces; el `breakdown` es el congelado
@@ -1577,6 +1580,15 @@ export interface OrderSummaryDTO {
    * responde `200 reused` (no hay endpoint de «reanudar»: reanudar ES reintentar).
    */
   reservedUntil?: string;
+  /** §LAK A.2 / §SPEI B.3 (aditivos): ausentes = `ship` y `card`. */
+  fulfillment?: OrderFulfillment;
+  paymentMethod?: PaymentMethodKind;
+  /** §SPEI B.3: mientras `pending`, mismo bloque de instrucciones (CLABE, monto restante, vencimiento). */
+  payment?: SpeiPaymentDTO;
+  speiReceivedCents?: number;
+  paymentExpiresAt?: string;
+  /** §LAK A.2: solo en pedidos pagados y no entregados. */
+  pickup?: OrderPickupDTO;
   /**
    * v1.80.2 (§M4-SHIP.16), aditivo: el estado PÚBLICO (mismo cuerpo que el seguimiento del invitado,
    * §4-G.5) y el modo. La lista titula con `publicStatus` cuando viene; ⛔ nunca «Liquidada» al cliente.
@@ -1770,6 +1782,12 @@ export interface AdminShipmentDTO {
   shippingFeeCents?: number;
   /** §PERSONA: envío que cobró el pedido (centavos, del servidor); alimenta la confirmación de «Entregado en persona». */
   shippingFeeChargedCents?: number;
+  /** §LAK A.2: `pickup_lak` ⇒ etiqueta «Recoger en persona», sin guía; se cierra con «Entregado en persona». Ausente = `ship`. */
+  fulfillment?: OrderFulfillment;
+  /** §LAK A.5: a los 30 días sin recoger (`pickup_overdue`): etiqueta visible, no se cancela ni reembolsa solo. */
+  pickupOverdue?: boolean;
+  /** §SPEI B.3: `spei` + `pending` ⇒ «Esperando transferencia» (derivada; sin estado nuevo). */
+  paymentMethod?: PaymentMethodKind;
   totalCents?: number;
   /** Costo real pagado a la paquetería (interno, v1.4-finance). */
   shippingCostCents?: number;
@@ -2286,6 +2304,9 @@ export interface ShipPreparationOrderDTO {
   kind: AdminShipmentKind;
   orderId: string | null; // null en un RETIRO DE BÓVEDA (no tiene orden); poblado en envío directo
   orderNumber: string | null; // folio legible "TCG-000123"; null cuando orderId es null (retiro)
+  /** §LAK A.2/A.5: `pickup_lak` ⇒ etiqueta «Recoger en persona»; `pickupOverdue` ⇒ «Vencido» (30 días sin recoger). */
+  fulfillment?: OrderFulfillment;
+  pickupOverdue?: boolean;
   // --- antigüedad (CA #9: atender lo más viejo primero) ---
   requestedAt: string; // ISO; la cola ordena asc por defecto
   // --- cliente: EL COMPRADOR (v1.80, ⛔ no el destinatario, que es shipTo.recipientName) ---
@@ -3212,6 +3233,12 @@ export interface AdminOrderDetailDTO {
   id: string;
   userId: string | null;
   status: OrderStatus;
+  /** §LAK A.2 / §SPEI B.3 (aditivos): ausentes = `ship` y `card`. */
+  fulfillment?: OrderFulfillment;
+  paymentMethod?: PaymentMethodKind;
+  payment?: SpeiPaymentDTO;
+  speiReceivedCents?: number;
+  paymentExpiresAt?: string;
   /** §PEDIDOS-FALLIDOS (PF-5): ver `AdminOrderDTO`. */
   failureReason?: OrderFailureReason | null;
   failureDetail?: string | null;
@@ -8316,6 +8343,42 @@ export interface PublicShippingRuleDTO {
    * checkout; sin cotización por CP. Ausente (servidor anterior) = encendido.
    */
   v3Enabled?: boolean;
+  /** §LAK A.2: «Recoger en persona (con cita)». Ausente o `enabled=false` ⇒ la opción no se pinta. Dirección: una sola fuente (el servidor). */
+  pickupLak?: LakPickupDTO;
+  /** §SPEI B.3: `true` solo si `spei_mode=auto` y Stripe lo tiene activo. Ausente/`false` ⇒ el front NO pinta SPEI. */
+  speiAvailable?: boolean;
+  /** §SPEI B.3: horas de reserva del pedido SPEI (default 72). Solo se muestra; el plazo real es `expiresAt`. */
+  speiTtlHours?: number;
+}
+
+/** §LAK A.2 — lugar de entrega en persona (constante `LAK_PICKUP` del backend). */
+export interface LakPickupDTO {
+  enabled: boolean;
+  name: string;
+  address: string;
+}
+
+/** §LAK A.2 — forma de entrega del pedido. Default `ship`. */
+export type OrderFulfillment = 'ship' | 'pickup_lak';
+/** §SPEI B.3 — método de pago del pedido. Default `card`. */
+export type PaymentMethodKind = 'card' | 'spei';
+
+/** §SPEI B.3 — instrucciones de transferencia (bloque `payment` con `kind:'spei'`). Montos en centavos; los manda el servidor. */
+export interface SpeiPaymentDTO {
+  kind: 'spei';
+  clabe: string;
+  bankName: string;
+  reference: string;
+  amountCents: number;
+  amountRemainingCents: number;
+  expiresAt: string;
+  hostedInstructionsUrl?: string;
+}
+
+/** §LAK A.2 — bloque de recogida del pedido pagado y no entregado. */
+export interface OrderPickupDTO {
+  address: string;
+  whatsappUrl: string;
 }
 
 /** POST /checkout/guest/session. §4-G.2 */
@@ -8323,7 +8386,8 @@ export interface GuestCheckoutSessionRequest {
   inventoryItemIds: string[];
   /** OBLIGATORIO. El backend lo normaliza (trim + lowercase). */
   email: string;
-  shippingAddress: GuestAddressInput;
+  /** Obligatoria salvo con `fulfillment:'pickup_lak'` (§LAK A.1.3: sin dirección, CP ni teléfono de envío). */
+  shippingAddress?: GuestAddressInput;
   locale?: Locale;
   /** aceptación explícita de ventas finales + aviso de privacidad */
   acceptedTerms: true;
@@ -8344,6 +8408,10 @@ export interface GuestCheckoutSessionRequest {
   deckPulls?: DeckPullInput[];
   /** 💰 §DSC.6 (v1.110): opcional, ≤ 40; vacío ⇒ como ausente. */
   discountCode?: string;
+  /** §LAK A.2: `'pickup_lak'` ⇒ envío 0, sin dirección ni cotización. Ausente = `ship`. */
+  fulfillment?: OrderFulfillment;
+  /** §SPEI B.3: `'spei'` solo si la sesión pública dijo `speiAvailable`. Ausente = `card`. */
+  paymentMethod?: PaymentMethodKind;
 }
 
 export interface GuestCheckoutSessionResponse {
@@ -8361,7 +8429,12 @@ export interface GuestCheckoutSessionResponse {
   checkoutToken: string;
   /** ISO — cuándo se apaga el `checkoutToken` (≈ ahora + 120 min). */
   checkoutTokenExpiresAt: string;
-  stripe: { paymentIntentId: string; clientSecret: string };
+  /** Tarjeta: siempre; con `paymentMethod:'spei'` NO viene (§SPEI B.3: sin `clientSecret`). */
+  stripe?: { paymentIntentId: string; clientSecret: string };
+  /** §SPEI B.3: con `spei`, las instrucciones de transferencia. */
+  payment?: SpeiPaymentDTO;
+  /** §LAK A.2: eco de la forma de entrega. */
+  fulfillment?: OrderFulfillment;
   /**
    * v1.68 (§4-R.3), ADITIVOS y con el mismo significado que en `CheckoutSessionResponse`: `reused`
    * es `true` solo en el `200` de reuso (mismo pedido, mismo PI, `checkoutToken` recién emitido);
@@ -8432,6 +8505,15 @@ export interface GuestTrackingShippingDTO {
 export interface GuestTrackingPaymentDTO {
   brand?: string;
   last4?: string;
+  /** §SPEI B.3: con `kind:'spei'` y el pedido `pending`, las instrucciones (mismo bloque del checkout). */
+  kind?: 'spei';
+  clabe?: string;
+  bankName?: string;
+  reference?: string;
+  amountCents?: number;
+  amountRemainingCents?: number;
+  expiresAt?: string;
+  hostedInstructionsUrl?: string;
 }
 
 /**
@@ -8450,6 +8532,12 @@ export interface GuestOrderTrackingDTO {
   breakdown: BreakdownDTO;
   shipping: GuestTrackingShippingDTO;
   payment?: GuestTrackingPaymentDTO;
+  /** §SPEI B.3 / §LAK A.2 (aditivos): ausentes = tarjeta y envío. */
+  paymentMethod?: PaymentMethodKind;
+  speiReceivedCents?: number;
+  paymentExpiresAt?: string;
+  fulfillment?: OrderFulfillment;
+  pickup?: OrderPickupDTO;
   claim: { available: boolean };
   support: { evidenceContact: string; disputeWindowDays: number; disputeDeadlineAt?: string };
   tokenExpiresAt: string;

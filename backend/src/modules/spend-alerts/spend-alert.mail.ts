@@ -253,6 +253,33 @@ export function salesDigestLine(s: SpendDigestSalesLine, l: MailLocale): string 
     : `Ventas de ayer: ${s.orders} ${s.orders === 1 ? 'pedido' : 'pedidos'} · ${mailMoney(s.chargedCents, l)} · ticket ${ticket}`;
 }
 
+/** §LAK A.4 / §SPEI regla 9 — las líneas operativas del informe diario: pedidos por recoger (y el más antiguo) y devoluciones en cuarentena. */
+export interface SpendDigestOpsLine {
+  toPickUp: number;
+  oldestPickupDays: number | null;
+  pickupOverdue: number;
+  quarantineCount: number;
+  quarantineCents: number;
+}
+
+export function opsDigestLines(o: SpendDigestOpsLine, l: MailLocale): string[] {
+  const en = l === 'en';
+  const out: string[] = [];
+  if (o.toPickUp > 0) {
+    const oldest = o.oldestPickupDays === null ? '' : en ? ` · oldest ${o.oldestPickupDays} d` : ` · el más antiguo ${o.oldestPickupDays} d`;
+    const over = o.pickupOverdue > 0 ? (en ? ` · ${o.pickupOverdue} unclaimed after 30 days` : ` · ${o.pickupOverdue} sin recoger a 30 días`) : '';
+    out.push(en ? `To pick up in person: ${o.toPickUp}${oldest}${over}` : `Por recoger en persona: ${o.toPickUp}${oldest}${over}`);
+  }
+  if (o.quarantineCount > 0) {
+    out.push(
+      en
+        ? `Transfer returns in quarantine: ${o.quarantineCount} · ${mailMoney(o.quarantineCents, l)} (return outside Stripe)`
+        : `Devoluciones de transferencia en cuarentena: ${o.quarantineCount} · ${mailMoney(o.quarantineCents, l)} (devolver fuera de Stripe)`,
+    );
+  }
+  return out;
+}
+
 export function spendDigestMail(
   day: string,
   summary: SpendAlertSummaryDTO,
@@ -260,6 +287,7 @@ export function spendDigestMail(
   r: SpendMailRecipient,
   titleOfCode: (code: string, l: MailLocale) => string,
   sales?: SpendDigestSalesLine | null,
+  ops?: SpendDigestOpsLine | null,
 ): Omit<MailMessage, 'to'> {
   const l = normalizeMailLocale(r.locale);
   const en = l === 'en';
@@ -274,6 +302,13 @@ export function spendDigestMail(
     const t = salesDigestLine(sales, l);
     sec.push(monoRow(t), spacerRow(16));
     txt.push(t, '');
+  }
+  if (ops) {
+    const lines = opsDigestLines(ops, l);
+    if (lines.length > 0) {
+      sec.push(...lines.map((t) => monoRow(t)), spacerRow(16));
+      txt.push(...lines, '');
+    }
   }
   if (immediates.length > 0) {
     const label = en ? 'Immediate' : 'Lo inmediato';

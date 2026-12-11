@@ -31,7 +31,10 @@ import { ListingPriceService } from '../pricing/listing-price.service';
 import { isCostFloorHeld } from '../pricing/cost-floor';
 import { CostFloorService } from '../pricing/cost-floor.service';
 import { SettingsService } from '../settings/settings.service';
-import { StripeService } from '../payments/stripe.service';
+import { createHmac } from 'crypto';
+import { pickupDtoOf } from './lak-pickup';
+import { SpeiInstructions, SpeiPaymentRead, StripeService } from '../payments/stripe.service';
+import { SPEI_GLOBAL_GATE_NAMESPACE, SPEI_IP_GATE_NAMESPACE, SPEI_MAX_PENDING, SpeiPaymentBlock, SpeiService, speiBlockOf, speiIpSecret } from '../payments/spei/spei.service';
 import { CatalogService } from '../catalog/catalog.service';
 import {
   ORDER_RESERVATION_TTL_MIN,
@@ -142,7 +145,10 @@ export interface CheckoutSessionResult {
   orderId: string;
   orderNumber: string | null;
   breakdown: BreakdownDTO;
-  stripe: { paymentIntentId: string; clientSecret: string };
+  /** Tarjeta: siempre. Con `paymentMethod:'spei'` NO viene (§SPEI B.3: sin `clientSecret`; las instrucciones van en `payment`). */
+  stripe?: { paymentIntentId: string; clientSecret: string };
+  /** §SPEI B.3: con `spei`, las instrucciones de transferencia (CLABE, banco, referencia, monto exacto, plazo, enlace de Stripe). */
+  payment?: SpeiPaymentBlock | null;
   /** `true` SOLO en el `200` de reuso (misma orden, mismo PaymentIntent, TTL renovado). */
   reused: boolean;
   /** Hasta cuándo es tuya la reserva. */
@@ -261,6 +267,9 @@ export class OrdersService {
     private readonly listingPrices?: ListingPriceService,
     // §PISO-COSTO F1: el candado/estado del SKU en la reserva. Obligatorio en la app (`PricingModule` lo exporta); el `?` es de los unitarios.
     private readonly costFloor?: CostFloorService,
+    // §SPEI (API_CONTRACT_LAK_SPEI §B): capacidad, plazo y correos de la transferencia. `@Optional()`: los unitarios construyen el servicio a mano;
+    // sin él, un checkout con `paymentMethod:'spei'` responde `409 SPEI_UNAVAILABLE` (nunca cobra por un método que no se puede conciliar).
+    @Optional() private readonly spei?: SpeiService,
   ) {
     this.decider = new SaleDecisionService(this.pricing);
   }
@@ -1128,7 +1137,9 @@ export class OrdersService {
 
   /** v1.68 (§4-R.2 regla 4) — el reuso RENUEVA el TTL de las piezas de la orden. No escribe nada más. */
   async renewReservation(tx: Prisma.TransactionClient, orderId: string, now: Date): Promise<Date> {
-    const reservedUntil = reservedUntilFrom(now);
+    // §SPEI: la reserva de un pedido por transferencia vive hasta `paymentExpiresAt` (el reuso NO la acorta a 60 min ni la alarga).
+    const own = await tx.order.findUnique({ where: { id: orderId }, select: { paymentMethod: true, paymentExpiresAt: true } });
+    const reservedUntil = own?.paymentMethod === 'spei' && own.paymentExpiresAt ? own.paymentExpiresAt : reservedUntilFrom(now);
     await tx.inventoryItem.updateMany({
       where: { reservedByOrderId: orderId, status: 'reserved' },
       data: { reservedUntil },
@@ -1310,7 +1321,7 @@ export class OrdersService {
     for (const [orderId, itemIds] of byOrder) {
       const order = await this.prisma.order.findUnique({
         where: { id: orderId },
-        select: { id: true, orderNumber: true, status: true, stripePaymentIntentId: true, settledAt: true, createdAt: true },
+        select: { id: true, orderNumber: true, status: true, stripePaymentIntentId: true, settledAt: true, createdAt: true, paymentMethod: true, paymentExpiresAt: true },
       });
       if (!order) continue;
       // 💰 v1.80.8.6 (§M4-SHIP.18.12 (5)) — cierra el ruido de `SSL-R1`: orden `refunded` NUNCA liquidada. ⛔ Sin
@@ -1362,6 +1373,10 @@ export class OrdersService {
       });
       if (released > 0) swept += 1;
       else noop += 1;
+      // §SPEI regla 7: vencido ⇒ UN correo «venció» (idempotente) y, si quedó dinero en el saldo del Customer, su devolución. Best-effort: ⛔ no tumba el barrido.
+      if (order.paymentMethod === 'spei' && order.status === 'pending') {
+        await this.spei?.afterExpired(orderId).catch((e: unknown) => this.logger.error(`order-reservation-sweep: aviso SPEI de ${orderId} falló (${e instanceof Error ? e.name : 'error'})`));
+      }
       // §BOVEDA-COBRADA-SIN-PIEZAS (punto 2): una orden `pending` SIN PI vencida se liberó (no hay cobro posible) y queda anotado.
       if (released > 0 && order.status === 'pending' && !order.stripePaymentIntentId) {
         try {
@@ -1399,12 +1414,14 @@ export class OrdersService {
    * `order.sweep_blocked` (una sola vez por pedido). Nunca libera con el PI sin cerrar. Best-effort: no tumba el barrido.
    */
   private async extendBlockedReservation(
-    order: { id: string; orderNumber: string | null; createdAt: Date },
+    order: { id: string; orderNumber: string | null; createdAt: Date; paymentExpiresAt?: Date | null },
     itemIds: string[],
     now: Date,
   ): Promise<void> {
     try {
-      const cap = new Date(order.createdAt.getTime() + (ORDER_RESERVATION_TTL_MIN * 60 + 24 * 3600) * 1000);
+      // §SPEI: el tope de 24 h se cuenta desde el vencimiento propio del pedido (72 h por defecto), no desde los 60 min de tarjeta.
+      const baseMs = order.paymentExpiresAt ? order.paymentExpiresAt.getTime() : order.createdAt.getTime() + ORDER_RESERVATION_TTL_MIN * 60 * 1000;
+      const cap = new Date(baseMs + 24 * 3600 * 1000);
       const next = new Date(Math.min(now.getTime() + 10 * 60 * 1000, cap.getTime()));
       if (itemIds.length > 0 && next.getTime() > now.getTime()) {
         await this.prisma.inventoryItem.updateMany({
@@ -1531,6 +1548,138 @@ export class OrdersService {
     return out;
   }
 
+  // ===================================== §SPEI (API_CONTRACT_LAK_SPEI §B) =====================================
+
+  /**
+   * Antes de tocar nada: con `paymentMethod:'spei'`, ¿se ofrece? (`spei_mode=auto` Y la prueba de capacidad pasa). `null` ⇒ tarjeta (conducta de hoy).
+   * Devuelve el plazo (`ttl`) y el hash de la IP para el límite anti-abuso.
+   */
+  async prepareSpei(method: 'card' | 'spei' | undefined, ip?: string | null): Promise<{ ttlHours: number; ipHash: string | null; maxPendingGlobal: number } | null> {
+    if (method !== 'spei') return null;
+    // `available()` solo LEE el último sondeo guardado (nunca llama a Stripe) y exige un secreto para el hash de IP (SPEI-S4: jamás clave vacía).
+    const secret = speiIpSecret();
+    if (!this.spei || !secret || !(await this.spei.available())) {
+      throw BusinessException.conflict('SPEI_UNAVAILABLE', 'Bank transfer (SPEI) is not available right now; pay by card.');
+    }
+    const ipHash = ip ? createHmac('sha256', secret).update(`spei-ip:${ip}`).digest('hex').slice(0, 32) : null;
+    return { ttlHours: await this.spei.ttlHours(), ipHash, maxPendingGlobal: await this.spei.maxPendingGlobal() };
+  }
+
+  /**
+   * `409 SPEI_PENDING_LIMIT`: máx. 3 pedidos SPEI pendientes por correo/cuenta y por IP, y `spei_max_pending_global` en total (se llama bajo la puerta del
+   * cliente, dentro de la tx). El conteo por IP toma ANTES un candado transaccional por hash de IP (SPEI-S2): sesiones paralelas de la misma IP se
+   * serializan y cada una ve las que ya confirmaron. Los alias `+` del correo NO se normalizan (decisión del arquitecto).
+   */
+  async assertSpeiPendingLimit(tx: Prisma.TransactionClient, who: { guestEmail?: string | null; userId?: string | null; ipHash?: string | null; maxGlobal?: number }, ignoreOrderIds: string[] = []): Promise<void> {
+    if (!this.spei) return;
+    // Orden de candados fijo: puerta del cliente (ya tomada por el llamador) → IP. Nunca al revés.
+    if (who.ipHash) await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SPEI_IP_GATE_NAMESPACE}::int, hashtext(${who.ipHash}))`;
+    // I-2: el tope GLOBAL toma su propio candado (después del de IP, siempre en este orden): sin él, N sesiones de IP distintas leen el mismo conteo.
+    if (who.maxGlobal !== undefined) await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SPEI_GLOBAL_GATE_NAMESPACE}::int, 0)`;
+    const n = await this.spei.pendingCount(who, tx);
+    // Las propias que esta misma petición va a sustituir no cuentan (el reintento no se bloquea a sí mismo).
+    if (n - ignoreOrderIds.length >= SPEI_MAX_PENDING) {
+      throw BusinessException.conflict('SPEI_PENDING_LIMIT', `You already have ${SPEI_MAX_PENDING} bank-transfer orders waiting for payment; complete or let one expire first.`, { max: SPEI_MAX_PENDING });
+    }
+    if (who.maxGlobal !== undefined && (await this.spei.pendingTotal(tx)) - ignoreOrderIds.length >= who.maxGlobal) {
+      throw BusinessException.conflict('SPEI_PENDING_LIMIT', 'Bank transfers are temporarily at capacity; pay by card or try again later.', { scope: 'global' });
+    }
+  }
+
+  /**
+   * §SPEI: el bloque `payment` o NADA. Si no se pueden leer CLABE/referencia, la sesión NO puede parecer de tarjeta: `503 SPEI_INSTRUCTIONS_UNAVAILABLE`.
+   * Con `release` (pedido recién creado) se cierra el PI y se libera la reserva; un PI con voucher aún vigente (`requires_action`) se cancela explícitamente, y si el PI no se pudo cancelar la reserva NO se libera (la libera el barrido);
+   * en un REUSO no se toca nada: el cliente reintenta.
+   */
+  async requireSpeiPayment(order: { id: string; status: string; paymentMethod: string; stripePaymentIntentId: string | null; totalCents: number; paymentExpiresAt: Date | null }, fresh?: SpeiInstructions | null, release?: { itemIds: string[] }): Promise<SpeiPaymentBlock> {
+    const block = await this.speiPaymentOf(order, fresh);
+    if (block) return block;
+    if (release) {
+      if (order.stripePaymentIntentId) {
+        const closed = await this.closePaymentIntent(order.stripePaymentIntentId);
+        // M-5: un pedido recién creado sin CLABE no se queda 72 h reservado ni ocupando un «pendiente»: se libera en el acto. Solo se respeta un PI
+        // que Stripe dice que ya cobra (`succeeded`/`processing`) o que no se pudo leer; además el CAS `pending → failed` no toca un pedido ya liquidado.
+        // M-5c: `closed:false` con `requires_action` es la espera de un voucher aún vigente (`closePaymentIntent` no cancela): un pedido SIN instrucciones no
+        // puede pagarse, así que el PI se cancela AQUÍ de forma explícita; solo si Stripe confirma `canceled` se libera la reserva. Si la cancelación falla, la
+        // reserva NO se libera (el PI seguiría vivo) y la retoma el barrido normal.
+        let shouldRelease = closed.closed;
+        if (!shouldRelease && closed.status === 'requires_action') {
+          try {
+            shouldRelease = (await this.stripe.cancelPaymentIntent(order.stripePaymentIntentId)).status === 'canceled';
+          } catch (e) {
+            // M-5e: como `closePaymentIntent`, se desambigua con el estado REAL: solo `canceled` libera en el acto; si no, la reserva se queda (la retoma el barrido).
+            const real = await this.stripe.getPaymentIntentStatus(order.stripePaymentIntentId).catch(() => null);
+            shouldRelease = real === 'canceled';
+            this.logger.error(`spei: no se pudo cancelar el PI ${order.stripePaymentIntentId} de ${order.id} (${e instanceof Error ? e.name : 'error'}); estado real ${real ?? 'desconocido'}${shouldRelease ? '; se libera' : '; la reserva la libera el barrido'}`);
+          }
+        } else if (!shouldRelease) {
+          shouldRelease = closed.status !== null && closed.status !== 'succeeded' && closed.status !== 'processing';
+        }
+        if (shouldRelease) await this.releaseReservation(order.id, release.itemIds);
+      } else {
+        await this.releaseReservation(order.id, release.itemIds);
+      }
+    }
+    this.logger.error(`spei: instrucciones de ${order.id} no disponibles; 503 SPEI_INSTRUCTIONS_UNAVAILABLE`);
+    throw BusinessException.retriable('SPEI_INSTRUCTIONS_UNAVAILABLE', 'The bank-transfer instructions could not be read; nothing was charged. Try again in a moment.');
+  }
+
+  /** Mínimo de MX$10.00 y máximo práctico de MX$999,999.99 para SPEI, ANTES de reservar nada y de llamar a Stripe. */
+  assertSpeiAmount(totalCents: number): void {
+    if (totalCents < StripeService.SPEI_MIN_CENTS) {
+      throw BusinessException.validation('AMOUNT_TOO_LOW', `Amount ${totalCents}c is below the SPEI minimum (${StripeService.SPEI_MIN_CENTS}c)`, { minCents: StripeService.SPEI_MIN_CENTS });
+    }
+    if (totalCents > StripeService.SPEI_MAX_CENTS) {
+      throw BusinessException.validation('AMOUNT_TOO_LARGE', `Amount ${totalCents}c exceeds the SPEI maximum (${StripeService.SPEI_MAX_CENTS}c)`, { maxCents: StripeService.SPEI_MAX_CENTS });
+    }
+  }
+
+  /**
+   * §SPEI regla 2-4 — Customer POR PEDIDO (`cus-order-<id>`) + PaymentIntent `customer_balance` (`pi-order-<id>`), con la MISMA compensación y el MISMO
+   * CAS que `attachPaymentIntent`: si Stripe falla se libera la reserva; si otra petición sustituyó la orden mientras Stripe respondía, el PI se cancela y
+   * se responde 409. Reintentar el mismo checkout ⇒ mismas llaves ⇒ mismo Customer y mismo PI. Devuelve las instrucciones (sin `clientSecret`).
+   */
+  async attachSpeiPaymentIntent(params: {
+    orderId: string;
+    orderNumber: string | null;
+    amountCents: number;
+    email: string;
+    metadata: Record<string, string>;
+    inventoryItemIds: string[];
+  }): Promise<{ paymentIntentId: string; customerId: string; instructions: SpeiInstructions | null }> {
+    let customerId: string;
+    let read: SpeiPaymentRead;
+    try {
+      customerId = (
+        await this.stripe.createCustomer({ email: params.email, metadata: { orderId: params.orderId, orderNumber: params.orderNumber ?? '' }, idempotencyKey: `cus-order-${params.orderId}` })
+      ).id;
+      read = await this.stripe.createSpeiPaymentIntent({ amountCents: params.amountCents, customerId, metadata: params.metadata, idempotencyKey: `pi-order-${params.orderId}` });
+    } catch (e) {
+      await this.releaseReservation(params.orderId, params.inventoryItemIds);
+      throw this.toRetryError(e);
+    }
+    const claimed = await this.prisma.order.updateMany({
+      where: { id: params.orderId, status: 'pending', stripePaymentIntentId: null },
+      data: { stripePaymentIntentId: read.id, stripeCustomerId: customerId },
+    });
+    if (claimed.count === 1) return { paymentIntentId: read.id, customerId, instructions: read.instructions };
+    const current = await this.prisma.order.findUnique({ where: { id: params.orderId }, select: { status: true, stripePaymentIntentId: true } });
+    if (current?.status === 'pending' && current.stripePaymentIntentId === read.id) return { paymentIntentId: read.id, customerId, instructions: read.instructions };
+    const closed = await this.closePaymentIntent(read.id);
+    if (!closed.closed) {
+      await this.prisma.auditLog
+        .create({ data: { actorUserId: null, actorRole: null, action: 'order.orphan_pi', entityType: 'Order', entityId: params.orderId, after: { paymentIntentId: read.id, status: closed.status } } })
+        .catch((e: unknown) => this.logger.error(`order.orphan_pi no se pudo auditar: ${(e as Error).message}`));
+    }
+    throw BusinessException.conflict('ORDER_SUPERSEDED', 'This checkout attempt is no longer current (another request replaced it); its payment was cancelled. Reload your cart.', { orderId: params.orderId });
+  }
+
+  /** El bloque `payment` de un pedido SPEI recién creado o reusado (instrucciones de Stripe + el vencimiento propio). `null` si no se pudieron leer. */
+  async speiPaymentOf(order: { id: string; status: string; paymentMethod: string; stripePaymentIntentId: string | null; totalCents: number; paymentExpiresAt: Date | null }, fresh?: SpeiInstructions | null): Promise<SpeiPaymentBlock | null> {
+    if (fresh) return speiBlockOf(order, fresh);
+    return this.spei ? this.spei.paymentBlockOf(order) : null;
+  }
+
   /**
    * A2 (cierra BE-7) — crea el PaymentIntent de una orden ya reservada, COMPENSA si el proveedor
    * falla y persiste `stripePaymentIntentId`. Fuente ÚNICA para las dos rutas (T2): el bloque
@@ -1638,8 +1787,16 @@ export class OrdersService {
     // orden NUEVA (el reuso conserva lo que tenía). ⛔ No cambian ningún importe ni ninguna guarda.
     measurementColumns: Partial<MeasurementColumns & VisitColumns> = {},
     // 💰 v1.110⟨descuentos⟩ (§DSC.6): el código (opcional) y la IP del límite de intentos. Sin código ⇒ la conducta de hoy.
-    opts: { discountCode?: unknown; ip?: string | null } = {},
+    opts: { discountCode?: unknown; ip?: string | null; paymentMethod?: 'card' | 'spei'; fulfillment?: 'ship' | 'pickup_lak' } = {},
   ): Promise<CheckoutSessionResult & { discount?: DiscountQuoteDTO }> {
+    // §LAK A.2: «Recoger en persona» solo existe para compra a domicilio; con destino bóveda ⇒ 400 (la carta no sale, no hay nada que recoger).
+    if (opts.fulfillment === 'pickup_lak') {
+      throw BusinessException.validation('VALIDATION_ERROR', 'In-person pickup is only available for home purchases, not for the vault', { field: 'fulfillment' });
+    }
+    // §SPEI: `409 SPEI_UNAVAILABLE` ANTES de tocar nada; plazo e IP-hash para la reserva extendida y el límite anti-abuso.
+    const speiPrep = await this.prepareSpei(opts.paymentMethod, opts.ip);
+    const speiEmail = speiPrep ? ((await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } }))?.email ?? null) : null;
+    if (speiPrep && !speiEmail) throw BusinessException.conflict('SPEI_UNAVAILABLE', 'A bank transfer needs an email on the account.');
     const code = normalizeDiscountCode(opts.discountCode);
     // §DSC.6: durante el bloqueo TODO código —válido incluido— da `429`, antes de tocar nada.
     const throttleKeys = code !== null ? await this.requireDiscounts().openAttempt({ ip: opts.ip ?? null, userId }) : [];
@@ -1659,7 +1816,7 @@ export class OrdersService {
       await lockReservationGate(tx, { userId });
       const now = new Date();
       const own = await this.findOwnLiveReservations(tx, inventoryItemIds, { userId }, now);
-      if (own.length === 1 && this.isReusable(own[0], inventoryItemIds) && (await sameCodeAsOrder(tx, own[0].order.id, code))) {
+      if (own.length === 1 && this.isReusable(own[0], inventoryItemIds) && (await sameCodeAsOrder(tx, own[0].order.id, code)) && own[0].order.paymentMethod === (speiPrep ? 'spei' : 'card')) {
         const reservedUntil = await this.renewReservation(tx, own[0].order.id, now);
         return { kind: 'reused', order: own[0].order, reservedUntil };
       }
@@ -1668,6 +1825,8 @@ export class OrdersService {
         await this.supersedeOwnOrder(tx, o);
         supersededOrderIds.push(o.order.id);
       }
+      // §SPEI regla 6: máx. 3 pendientes por cuenta y por IP (tras sustituir las propias, que ya no cuentan).
+      if (speiPrep) await this.assertSpeiPendingLimit(tx, { userId, ipHash: speiPrep.ipHash, maxGlobal: speiPrep.maxPendingGlobal });
 
       // MS-2 (BE-27): un agregado no representable en Int32 → 422 AMOUNT_TOO_LARGE (nunca se persiste
       // un overflow ni se clampa el total). El mapeo es la fuente única `representableOrThrow`.
@@ -1697,7 +1856,9 @@ export class OrdersService {
       // en la secuencia es inocuo, un número duplicado no). Solo se consume si se crea orden, y se pide
       // POR EL `tx` (v1.68.1: no gasta una segunda conexión del pool).
       const orderNumber = await this.nextOrderNumber(tx);
-      const reservedUntil = reservedUntilFrom(now);
+      // §SPEI regla 6: la reserva de una transferencia vive `spei_reservation_ttl_hours` (72 h); la de tarjeta, 60 min.
+      if (speiPrep) this.assertSpeiAmount(breakdown.totalCents);
+      const reservedUntil = speiPrep ? new Date(now.getTime() + speiPrep.ttlHours * 3_600_000) : reservedUntilFrom(now);
 
       // Creación de la Order pending ANTES de reservar (M-53: la FK del dueño exige que exista) +
       // reserva ATÓMICA de cada pieza única con dueño y vencimiento (helper compartido, T2).
@@ -1730,6 +1891,7 @@ export class OrdersService {
           ivaTransferPct: ivaDials.ivaTransferPct,
           cfdiStatus: 'registrado',
           billingSnapshot: billingSnapshot ?? undefined,
+          ...(speiPrep ? { paymentMethod: 'spei' as const, paymentExpiresAt: reservedUntil, speiRequestIpHash: speiPrep.ipHash } : {}),
           items: { create: lines },
           // v1.102⟨mkt-fase2⟩ (§MKT.H.2): consentimiento y primer origen, misma escritura que crea la fila.
           ...measurementColumnsData(measurementColumns),
@@ -1761,6 +1923,19 @@ export class OrdersService {
     const outcome = code !== null ? await this.requireDiscounts().countingAttempts(code, throttleKeys, runTx) : await runTx();
     const discount = code !== null ? await this.requireDiscounts().appliedOfOrder(this.prisma, outcome.order) : null;
 
+    if (outcome.kind === 'reused' && outcome.order.paymentMethod === 'spei') {
+      // §SPEI: el mismo PI y el mismo Customer; las instrucciones se releen de Stripe (sin `clientSecret`).
+      return {
+        orderId: outcome.order.id,
+        orderNumber: outcome.order.orderNumber,
+        breakdown: this.breakdownOf(outcome.order),
+        payment: await this.requireSpeiPayment(outcome.order),
+        reused: true,
+        reservedUntil: outcome.reservedUntil,
+        supersededOrderIds: [],
+        ...(discount ? { discount } : {}),
+      };
+    }
     if (outcome.kind === 'reused') {
       const stripe = await this.paymentIntentForReuse(
         outcome.order,
@@ -1779,6 +1954,28 @@ export class OrdersService {
       };
     }
 
+    if (speiPrep) {
+      const attached = await this.attachSpeiPaymentIntent({
+        orderId: outcome.order.id,
+        orderNumber: outcome.order.orderNumber,
+        amountCents: outcome.breakdown.totalCents,
+        email: speiEmail as string,
+        metadata: { orderId: outcome.order.id, userId, kind: 'order', method: 'spei' },
+        inventoryItemIds: outcome.itemIds,
+      });
+      await this.spei?.notifyInstructions(outcome.order.id, attached.instructions);
+      const speiPayment = await this.requireSpeiPayment({ ...outcome.order, status: 'pending', stripePaymentIntentId: attached.paymentIntentId }, attached.instructions, { itemIds: outcome.itemIds });
+      return {
+        orderId: outcome.order.id,
+        orderNumber: outcome.order.orderNumber,
+        breakdown: outcome.breakdown,
+        payment: speiPayment,
+        reused: false,
+        reservedUntil: outcome.reservedUntil,
+        supersededOrderIds: outcome.supersededOrderIds,
+        ...(discount ? { discount } : {}),
+      };
+    }
     // A2 (cierra BE-7): crear PI + compensar si falla + persistir el id (helper compartido, T2).
     // R-4: el PI NUEVO se crea DESPUÉS de haber cancelado y confirmado el viejo (dentro del tx).
     const pi = await this.attachPaymentIntent({
@@ -2165,6 +2362,10 @@ export class OrdersService {
       // con el `status` crudo («LIQUIDADA» es un término interno de dinero).
       fulfillmentMode: o.fulfillmentMode,
       publicStatus: publicStatus(o.status, activeShipment(o.shipmentRequests ?? [])?.status, { refundedCents: refundedCentsOf(o.refunds ?? []), totalCents: o.totalCents }),
+      // §LAK/§SPEI (aditivos): ausentes = envío y tarjeta de siempre.
+      fulfillment: o.fulfillment,
+      paymentMethod: o.paymentMethod,
+      ...(o.paymentMethod === 'spei' ? { speiReceivedCents: o.speiReceivedCents, paymentExpiresAt: o.paymentExpiresAt ?? undefined } : {}),
       ...(o.status === 'pending' && reservedUntil.has(o.id)
         ? { reservedUntil: reservedUntil.get(o.id) }
         : {}),
@@ -2256,11 +2457,20 @@ export class OrdersService {
     const cardsById = await this.loadCardsForSnapshots(facts);
     // 💰 v1.110 (§DSC.6, 914): el código del pedido, solo si lo lleva (sin él, ni el campo).
     const discount = await orderDiscountOf(this.prisma, order);
+    // §SPEI B.3: instrucciones de la transferencia mientras el pedido espera (frescas de Stripe, sin `clientSecret`).
+    const speiBlock = await this.speiPaymentOf(order);
+    const pickup = pickupDtoOf(order, shipment?.status === 'entregado');
     return {
       id: order.id,
       status: order.status,
       createdAt: order.createdAt,
       settledAt: order.settledAt,
+      // §LAK/§SPEI (aditivos): ausentes = envío y tarjeta de siempre.
+      fulfillment: order.fulfillment,
+      paymentMethod: order.paymentMethod,
+      ...(order.paymentMethod === 'spei' ? { speiReceivedCents: order.speiReceivedCents, paymentExpiresAt: order.paymentExpiresAt ?? undefined } : {}),
+      ...(speiBlock ? { payment: speiBlock } : {}),
+      ...(pickup ? { pickup } : {}),
       // v1.68 (§4-R.5): número legible en el detalle del cliente (antes solo lo emitía el admin).
       orderNumber: order.orderNumber,
       ...(reservedUntil ? { reservedUntil } : {}),

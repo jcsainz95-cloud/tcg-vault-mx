@@ -496,6 +496,11 @@ export const SettingKey = {
   IMAGE_REPAIR_ENABLED: 'image_repair_enabled',
   // §PEDIDOS-FALLIDOS (§6): `true|false`, default `true` (ON si no hay fila); `false` ⇒ el job `order-recovery-mail` no envía. Atajo de apagado.
   ORDER_RECOVERY_EMAIL_ENABLED: 'order_recovery_email_enabled',
+  // §LAK / §SPEI (API_CONTRACT_LAK_SPEI): interruptores de emergencia y plazo de reserva SPEI (`super_admin`, @MoneyOut).
+  LAK_PICKUP_ENABLED: 'lak_pickup_enabled',
+  SPEI_MODE: 'spei_mode',
+  SPEI_RESERVATION_TTL_HOURS: 'spei_reservation_ttl_hours',
+  SPEI_MAX_PENDING_GLOBAL: 'spei_max_pending_global',
   // §CS-RECUPERA CSR-15: `true|false`, default `true`; `false` ⇒ la página pública de /card-show no muestra a Jakomi (`brand.jakomi=false`).
   CARD_SHOW_JAKOMI_COLLAB: 'card_show_jakomi_collab',
 } as const;
@@ -782,6 +787,10 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.FINISH_SWEEP_ENABLED]: true,
   [SettingKey.IMAGE_REPAIR_ENABLED]: true,
   [SettingKey.ORDER_RECOVERY_EMAIL_ENABLED]: true,
+  [SettingKey.LAK_PICKUP_ENABLED]: true,
+  [SettingKey.SPEI_MODE]: 'auto',
+  [SettingKey.SPEI_RESERVATION_TTL_HOURS]: 72,
+  [SettingKey.SPEI_MAX_PENDING_GLOBAL]: 30,
   [SettingKey.CARD_SHOW_JAKOMI_COLLAB]: true,
 };
 
@@ -1552,6 +1561,10 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   [SettingKey.FINISH_SWEEP_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.IMAGE_REPAIR_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.ORDER_RECOVERY_EMAIL_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
+  [SettingKey.LAK_PICKUP_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
+  [SettingKey.SPEI_MODE]: (v) => (v === 'auto' || v === 'off' ? null : "must be 'auto' or 'off'"),
+  [SettingKey.SPEI_RESERVATION_TTL_HOURS]: (v) => (typeof v === 'number' && Number.isInteger(v) && v >= 24 && v <= 168 ? null : 'must be an integer between 24 and 168'),
+  [SettingKey.SPEI_MAX_PENDING_GLOBAL]: (v) => (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 1000 ? null : 'must be an integer between 1 and 1000'),
   [SettingKey.CARD_SHOW_JAKOMI_COLLAB]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
 };
 
@@ -1707,6 +1720,10 @@ export const SETTING_DTO_MAP: Record<string, SettingKeyType> = {
   finishSweepEnabled: SettingKey.FINISH_SWEEP_ENABLED,
   imageRepairEnabled: SettingKey.IMAGE_REPAIR_ENABLED,
   orderRecoveryEmailEnabled: SettingKey.ORDER_RECOVERY_EMAIL_ENABLED,
+  lakPickupEnabled: SettingKey.LAK_PICKUP_ENABLED,
+  speiMode: SettingKey.SPEI_MODE,
+  speiReservationTtlHours: SettingKey.SPEI_RESERVATION_TTL_HOURS,
+  speiMaxPendingGlobal: SettingKey.SPEI_MAX_PENDING_GLOBAL,
   cardShowJakomiCollab: SettingKey.CARD_SHOW_JAKOMI_COLLAB,
 };
 

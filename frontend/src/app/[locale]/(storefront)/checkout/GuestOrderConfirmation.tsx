@@ -10,6 +10,8 @@ import { Button } from '@/components/ui/Button';
 import { InlineAuthPanel } from './InlineAuthPanel';
 import { ClaimPhonePrompt } from '@/components/domain/claimable/ClaimPhonePrompt';
 import { useSupportContact } from '@/hooks/useSupportContact';
+import type { LakPickupDTO } from '@/types/contract';
+import { LakAppointment } from './LakAppointment';
 
 export interface GuestOrderConfirmationProps {
   orderNumber: string;
@@ -21,6 +23,8 @@ export interface GuestOrderConfirmationProps {
   phone?: string;
   /** §NOMBRE-APELLIDO NA-3: nombre y apellidos del comprador (los del domicilio capturado): el alta solo-correo los usa si pasan §2. */
   buyerName?: { firstName: string; lastName: string };
+  /** §LAK: pedido `pickup_lak` ya pagado ⇒ lugar y botón de cita por WhatsApp (el número sale de `CONTACT_PHONE`). */
+  pickup?: LakPickupDTO | null;
 }
 
 type ClaimState =
@@ -46,7 +50,7 @@ type ClaimState =
  * —la ve solo quien acaba de pagar, en su propio dispositivo, y es la última oportunidad de
  * detectar una errata—; en la página de seguimiento no se muestra en absoluto.
  */
-export function GuestOrderConfirmation({ orderNumber, orderId, email, phone, buyerName }: GuestOrderConfirmationProps) {
+export function GuestOrderConfirmation({ orderNumber, orderId, email, phone, buyerName, pickup }: GuestOrderConfirmationProps) {
   const t = useTranslations('checkout.confirmation');
   const tn = useTranslations('nav');
   const tErr = useTranslations('error');
@@ -123,6 +127,8 @@ export function GuestOrderConfirmation({ orderNumber, orderId, email, phone, buy
       {supportContact && (
         <p className="mt-3 text-xs leading-relaxed text-muted">{t('wrongEmail', { contact: supportContact })}</p>
       )}
+
+      {pickup && <LakAppointment className="mt-10 border-t border-border pt-8" folio={orderNumber} place={pickup} />}
 
       {/* ---- Bloque 2 · reclamo post-compra (AccountClaimOffer) -------------------- */}
       <section aria-labelledby="claim-title" className="mt-12 border-t-2 border-border-strong pt-8">

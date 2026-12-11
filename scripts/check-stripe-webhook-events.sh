@@ -27,7 +27,7 @@ NOTES="$ROOT/docs/archive/DEVOPS_NOTES.md"
 [ -f "$NOTES" ] || { echo "::error::falta docs/archive/DEVOPS_NOTES.md"; exit 1; }
 [ -d "$ROOT/backend/src" ] || { echo "::error::falta backend/src"; exit 1; }
 
-PREFIJOS='(payment_intent|charge|refund|checkout|customer|invoice|payout|setup_intent|payment_method)'
+PREFIJOS='(payment_intent|charge|refund|checkout|customer|customer_cash_balance_transaction|cash_balance|invoice|payout|setup_intent|payment_method)'
 manifest="$(grep -vE '^\s*(#|$)' "$MANIFEST" | tr -d ' \r' | sort -u)"
 backend="$(grep -rhoE --include='*.ts' --exclude='*.spec.ts' --exclude='*.e2e-spec.ts' \
             "case '${PREFIJOS}\.[a-z_.]+'" "$ROOT/backend/src" | sed -E "s/case '(.*)'/\1/" | sort -u)"

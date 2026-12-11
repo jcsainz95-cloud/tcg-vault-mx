@@ -624,7 +624,7 @@ export class RefundLedgerService {
           // columnas de sellado (`productType`/`sealedProductId`/`sealedProductName`/`sealedImageUrl`) para que
           // el resolutor único resuelva el nombre de un sellado y JAMÁS caiga al `card.name` del single ancla.
           replacementCase: { select: { customerUserId: true, originalInventoryItem: { select: { productType: true, sealedProductId: true, sealedProductName: true, sealedImageUrl: true, card: { select: { name: true, imageSmallUrl: true, set: { select: { name: true } } } } } } } },
-          order: { select: { id: true, orderNumber: true, guestEmail: true, locale: true, userId: true, createdAt: true } },
+          order: { select: { id: true, orderNumber: true, guestEmail: true, locale: true, userId: true, createdAt: true, paymentMethod: true } },
           shipmentRequest: { select: { id: true, userId: true } },
         },
       });
@@ -673,6 +673,7 @@ export class RefundLedgerService {
           nothingShips,
           variant: isCase ? 'case_refund' : isDelivered ? 'item_delivered' : 'item_missing',
           totalCents: group.reduce((a, r) => a + r.amountCents, 0),
+          ...(first.order?.paymentMethod === 'spei' ? { viaSpei: true } : {}),
           // 🔒 v1.80.12.16 (§19.35.1): el CTA de un PEDIDO lo resuelve el MISMO cuerpo que los avisos de envío — sello ganado
           // (`customerNotifiedAt`) y destinatario presentes ⇒ registrado/reclamado `orders/<id>`, invitado token SIN rotar,
           // > 365 días sin CTA. Un retiro (sin pedido) conserva su enlace de siempre (N-8).
@@ -722,7 +723,7 @@ export class RefundLedgerService {
       if (!(await this.av3Allowed(orderId))) return;
       const order = await this.prisma.order.findUnique({
         where: { id: orderId },
-        select: { orderNumber: true, totalCents: true, guestEmail: true, locale: true, userId: true, fulfillmentMode: true },
+        select: { orderNumber: true, totalCents: true, guestEmail: true, locale: true, userId: true, fulfillmentMode: true, paymentMethod: true },
       });
       if (!order) return;
       const recipient = order.guestEmail
@@ -737,7 +738,7 @@ export class RefundLedgerService {
       }
       await this.mail.send({
         ...orderRefundedTemplate(
-          { orderId, orderNumber: order.orderNumber ?? '', totalCents: order.totalCents, vault: order.fulfillmentMode === 'vault' },
+          { orderId, orderNumber: order.orderNumber ?? '', totalCents: order.totalCents, vault: order.fulfillmentMode === 'vault', viaSpei: order.paymentMethod === 'spei' },
           recipient.locale,
         ),
         to: recipient.email,

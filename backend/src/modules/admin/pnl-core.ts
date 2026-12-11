@@ -448,6 +448,8 @@ export async function pnlBuckets(
       status: { in: ['picking', 'guia', 'enviado', 'entregado'] },
       ...(range ? { pickingAt: range } : {}),
     },
+    // §LAK A.4: «Recoger en persona» no tiene paquetería (flete 0 = verdad, no un hueco).
+    include: { order: { select: { fulfillment: true } } },
   });
   for (const s of shipments) {
     const b = at(s.pickingAt);
@@ -457,7 +459,7 @@ export async function pnlBuckets(
     b.shippingCostCents += netShippingCostCents(s);
     // ⭐ IVA-11(b) — que el `0` no signifique dos cosas: un costo `0` sin guía de Skydropx se SEÑALA (D2f §19.11).
     // §PERSONA: `in_person` no tiene paquetería ⇒ costo 0 es verdad, no un hueco.
-    if (s.shippingCostCents === 0 && s.labelSource !== 'skydropx' && s.labelSource !== 'in_person') b.shippingCostMissingCount += 1;
+    if (s.shippingCostCents === 0 && s.labelSource !== 'skydropx' && s.labelSource !== 'in_person' && s.order?.fulfillment !== 'pickup_lak') b.shippingCostMissingCount += 1;
     // 💰 D2f (§19.11): el seguro es INFORMATIVO (ya va DENTRO de `shippingCostCents`).
     b.shippingInsuranceCents += s.insuranceCostCents ?? 0;
     b.stripeFeesCents += await stripeCostOf(s);

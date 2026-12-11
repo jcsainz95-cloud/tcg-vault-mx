@@ -438,8 +438,8 @@ describe('api (rama mock) · WS-F checkout + shipments + direcciones', () => {
     const group = (await getCatalog({})).data[0];
     const res = await createCheckoutSession([group.representativeInventoryItemId]);
     expect(res.orderId).toMatch(/^ord-/);
-    expect(res.stripe.clientSecret).toBeTruthy();
-    expect(res.stripe.paymentIntentId).toBeTruthy();
+    expect(res.stripe?.clientSecret).toBeTruthy();
+    expect(res.stripe?.paymentIntentId).toBeTruthy();
     // D9: la comisión va dentro del precio ⇒ compra a bóveda: total = subtotal = precio exhibido, sin comisión encima.
     expect(res.breakdown.processingFeeCents).toBe(0);
     expect(res.breakdown.totalCents).toBe(group.displayPriceCents);
@@ -624,7 +624,7 @@ describe('api (rama REAL) · WS-F endpoints, headers y errores', () => {
       }),
     );
     const res = await createCheckoutSession(['inv-1'], 'bp-1');
-    expect(res.stripe.clientSecret).toBe('pi_1_secret');
+    expect(res.stripe?.clientSecret).toBe('pi_1_secret');
 
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toContain('/checkout/session');

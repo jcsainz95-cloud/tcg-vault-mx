@@ -4,6 +4,7 @@
 #   verde: copia intacta; verde: manifiesto con evento que el backend aun no maneja (solo aviso);
 #   ROJO : backend maneja un evento nuevo que el manifiesto no lista;
 #   ROJO : manifiesto con un evento que §11.G no lista;
+#   ROJO : backend maneja cash_balance.* sin suscribir (prefijos de §SPEI en el extractor);
 #   ROJO : extractor ciego (backend sin ningun case de Stripe).
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -20,5 +21,6 @@ mk;  run && ok "intacto ⇒ verde" || bad "intacto debia salir 0"
 mk; echo "case 'charge.refund.updated': break;" >> "$B/t/backend/src/modules/payments/p.service.ts"; run && ok "backend maneja evento del manifiesto ⇒ verde" || bad "verde legitimo salio rojo"
 mk; echo "case 'charge.expired': break;" >> "$B/t/backend/src/modules/payments/p.service.ts"; run && bad "evento nuevo del backend fuera del manifiesto DEBIA ser rojo" || ok "evento nuevo sin suscribir ⇒ ROJO"
 mk; echo "customer.deleted" >> "$B/t/security/stripe-webhook-events.txt"; run && bad "evento del manifiesto fuera de §11.G DEBIA ser rojo" || ok "manifiesto sin §11.G ⇒ ROJO"
+mk; sed -i '/^cash_balance\.funds_available$/d' "$B/t/security/stripe-webhook-events.txt"; run && bad "evento cash_balance.* del backend fuera del manifiesto DEBIA ser rojo (extractor sin ese prefijo)" || ok "cash_balance.* sin suscribir ⇒ ROJO"
 mk; sed -i "s/case '/cas3 '/" "$B/t/backend/src/modules/payments/p.service.ts"; run && bad "extractor ciego DEBIA ser rojo" || ok "extractor ciego ⇒ ROJO"
 [ "$F" -eq 0 ] && { echo "canario: el candado muerde donde debe"; exit 0; } || { echo "canario: $F fallo(s)"; exit 1; }

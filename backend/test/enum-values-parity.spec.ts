@@ -347,6 +347,8 @@ describe('CLASE E — paridad a TRES BANDAS: schema.prisma ⇄ enum-values.ts �
 describe('BANDA 3 UNIVERSAL — todo enum de `schema.prisma` ⇄ su línea canónica de §0 (v1.80.7.1)', () => {
   /** Enums del schema que, por decisión del arquitecto (v1.80.7.1), NO tienen línea canónica en §0. */
   const SIN_LINEA_CANONICA: readonly string[] = [
+    'OrderFulfillment', // §LAK (API_CONTRACT_LAK_SPEI §A.2): vive en el anexo `API_CONTRACT_LAK_SPEI.md`; §0 no lo conoce; el anexo §A lo declara (conciliación 4714564d)
+    'PaymentMethodKind', // §SPEI (API_CONTRACT_LAK_SPEI §B.3): ídem, anexo §B
     'CardShowMinorsPolicy', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
     'CardShowPaymentMethod', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce
     'CardShowExpenseCategory', // §CARDSHOW-EVENTOS: vive en `API_CONTRACT_CARDSHOW_EVENTOS.md` §1 (anexo); §0 no lo conoce

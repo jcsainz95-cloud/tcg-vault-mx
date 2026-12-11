@@ -23,7 +23,9 @@ import { isYmd, mxDaysRange, yesterdayMx } from './mx-day';
 import { summarizeSpendAlerts } from './spend-summary';
 import { ownerRecipients } from './spend-mail.service';
 import { ALERT_ROW_SELECT, loadAlertRefs, toMailView } from './spend-alert.view';
-import { spendDigestMail } from './spend-alert.mail';
+import { SpendDigestOpsLine, spendDigestMail } from './spend-alert.mail';
+import { PickupService } from '../payments/spei/pickup.service';
+import { SpeiService } from '../payments/spei/spei.service';
 import { spendAlertTitle } from './spend-alert-text';
 import { DIGEST_EXCLUDED_KINDS, SPEND_ALERT_CODE_OF } from './spend-alerts.service';
 import { SpendAlertKind } from '@prisma/client';
@@ -44,6 +46,9 @@ export class SpendDigestService {
     @Optional() @Inject(MAIL_PORT) private readonly mail?: MailPort,
     // 💰 §AN 624: la línea de ventas del día. `@Optional` para los dobles de las suites que construyen el servicio a mano.
     @Optional() private readonly sales?: SalesAnalyticsService,
+    // §LAK A.4 / §SPEI regla 9: por recoger (y el más antiguo) y la cuarentena de devoluciones. `@Optional()` por los dobles a mano.
+    @Optional() private readonly pickup?: PickupService,
+    @Optional() private readonly spei?: SpeiService,
   ) {}
 
   async run(opts: { day?: string; now?: Date } = {}): Promise<{ day: string; status: SpendDigestStatus; alertCount: number }> {
@@ -86,7 +91,8 @@ export class SpendDigestService {
       const sales = await this.salesLine(day);
       if (alertCount === 0 && sales === 'failed') throw new Error('sin avisos y la línea de ventas no se pudo leer');
       const line = sales === 'failed' ? null : sales;
-      if (alertCount === 0 && (line?.orders ?? 0) === 0) {
+      const ops = await this.opsLine(now);
+      if (alertCount === 0 && (line?.orders ?? 0) === 0 && !ops) {
         await this.prisma.spendDigestRun.update({ where: { day: dayDate }, data: { status: 'empty', alertCount: 0 } });
         return { day, status: 'empty', alertCount: 0 };
       }
@@ -105,13 +111,32 @@ export class SpendDigestService {
         const kind = KIND_OF_CODE.get(code);
         return kind ? spendAlertTitle({ kind, facts: {} }, l) : code;
       };
-      for (const r of recipients) await this.mail.send({ to: r.email, ...spendDigestMail(day, summary, immediates, r, titleOfCode, line) });
+      for (const r of recipients) await this.mail.send({ to: r.email, ...spendDigestMail(day, summary, immediates, r, titleOfCode, line, ops) });
       await this.prisma.spendDigestRun.update({ where: { day: dayDate }, data: { status: 'sent', alertCount, sentAt: now } });
       return { day, status: 'sent', alertCount };
     } catch (e) {
       this.logger.error(`spend-digest ${day} falló: ${e instanceof Error ? e.message : String(e)}`);
       await this.prisma.spendDigestRun.update({ where: { day: dayDate }, data: { status: 'failed', alertCount } });
       return { day, status: 'failed', alertCount };
+    }
+  }
+
+  /** §LAK/§SPEI: una línea operativa por día; `null` si no hay nada que decir o si su lectura falló (⛔ no tumba el resumen). */
+  private async opsLine(now: Date): Promise<SpendDigestOpsLine | null> {
+    try {
+      const p = this.pickup ? await this.pickup.dailySummary(now) : null;
+      const q = this.spei ? (await this.spei.returnsSummary()).quarantine : null;
+      const o: SpendDigestOpsLine = {
+        toPickUp: p?.toPickUp ?? 0,
+        oldestPickupDays: p?.oldestSettledAt ? Math.floor((now.getTime() - p.oldestSettledAt.getTime()) / 86_400_000) : null,
+        pickupOverdue: p?.overdue ?? 0,
+        quarantineCount: q?.count ?? 0,
+        quarantineCents: q?.cents ?? 0,
+      };
+      return o.toPickUp > 0 || o.quarantineCount > 0 ? o : null;
+    } catch (e) {
+      this.logger.error(`spend-digest: la línea operativa falló: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
     }
   }
 

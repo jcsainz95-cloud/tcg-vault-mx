@@ -1,0 +1,82 @@
+'use client';
+
+import { useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { Link } from '@/i18n/navigation';
+import { Button } from '@/components/ui/Button';
+import type { LakPickupDTO, SpeiPaymentDTO } from '@/types/contract';
+import { LakAppointment } from './LakAppointment';
+import { SpeiInstructions } from './SpeiInstructions';
+
+export interface GuestSpeiScreenProps {
+  orderNumber: string;
+  email?: string;
+  payment: SpeiPaymentDTO;
+  /** Con `pickup_lak`: el lugar; la cita queda bloqueada hasta que el pago esté confirmado (SPEI-21). */
+  pickup?: LakPickupDTO | null;
+  /** Token de checkout (120 min) para ir al seguimiento; ausente en cuenta (ahí se va a «Mis pedidos»). */
+  trackToken?: string;
+  /** Con cuenta no hay token: el enlace va a «Mis pedidos». */
+  accountOrders?: boolean;
+}
+
+/**
+ * §SPEI B.1.11 — pantalla de confirmación de un pedido SPEI recién creado: aún NO está pagado, así que no dice «gracias por tu
+ * compra»; muestra las instrucciones y el estado «esperando transferencia». ⛔ Sin importes propios (todo del servidor).
+ */
+export function GuestSpeiScreen({ orderNumber, email, payment, pickup, trackToken, accountOrders }: GuestSpeiScreenProps) {
+  const t = useTranslations('checkout.spei');
+  const tc = useTranslations('checkout.confirmation');
+  const [copied, setCopied] = useState(false);
+
+  async function copyOrderNumber() {
+    try {
+      await navigator.clipboard?.writeText(orderNumber);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* el número sigue visible */
+    }
+  }
+
+  return (
+    <div className="gutter max-w-2xl py-14" data-testid="spei-screen">
+      <p className="eyebrow">{t('screenEyebrow')}</p>
+      <h1 className="mt-4 font-serif text-[30px] leading-[1.1] text-text lg:text-[40px]">{t('screenTitle')}</h1>
+      <div className="mt-8 flex flex-wrap items-baseline gap-4">
+        <span className="eyebrow">{tc('orderNumber')}</span>
+        <span data-testid="guest-order-number" className="font-mono text-[26px] leading-none text-text [overflow-wrap:anywhere]">
+          {orderNumber}
+        </span>
+        <Button variant="ghost" size="sm" onClick={copyOrderNumber}>
+          {copied ? tc('copied') : tc('copyOrderNumber')}
+        </Button>
+      </div>
+
+      <SpeiInstructions
+        clabe={payment.clabe}
+        bankName={payment.bankName}
+        reference={payment.reference}
+        amountCents={payment.amountCents}
+        amountRemainingCents={payment.amountRemainingCents}
+        expiresAt={payment.expiresAt}
+        hostedInstructionsUrl={payment.hostedInstructionsUrl}
+        status="waiting"
+      />
+      {email && <p className="mt-6 max-w-[560px] text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">{t('emailNote')} {email}</p>}
+
+      {pickup && <LakAppointment className="mt-10 border-t border-border pt-8" folio={orderNumber} place={pickup} awaitingPayment />}
+
+      {(trackToken || accountOrders) && (
+        <div className="mt-10 border-t border-border pt-8">
+          <Link
+            href={trackToken ? { pathname: '/pedido', query: { token: trackToken } } : '/orders'}
+            className="inline-flex min-h-[44px] items-center border border-text px-6 text-[11px] font-medium uppercase tracking-label text-text hover:bg-text hover:text-primary-fg"
+          >
+            {t('trackCta')}
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}

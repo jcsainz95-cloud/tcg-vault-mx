@@ -83,6 +83,7 @@ describe('SRF-13 — por ausencia (criterio 253)', () => {
     const names = files
       .flatMap((f) => [...stripComments(readFileSync(f, 'utf8')).matchAll(/export (?:async )?function (\w+Template)\b/g)].map((m) => m[1]))
       .sort();
+    // §LAK/§SPEI (API_CONTRACT_LAK_SPEI): seis correos transaccionales nuevos (transferencia y recogida); ninguno es aviso de reembolso (AV-3 intacto: el texto SPEI del reembolso viaja DENTRO de `orderRefundedTemplate`/`refundNoticeTemplate`).
     expect(names).toEqual([
       // v1.117 (§CTA.6): «Termina tu cuenta» — correo de autenticación, no aviso de reembolso (AV-3 intacto).
       'accountSetupTemplate',
@@ -101,6 +102,7 @@ describe('SRF-13 — por ausencia (criterio 253)', () => {
       'orderSettledTemplate',
       'passwordLockAlertTemplate',
       'passwordResetTemplate',
+      'pickupReadyTemplate',
       'refundNoticeTemplate',
       'replacementPendingTemplate',
       'sellGuideTemplate',
@@ -138,7 +140,12 @@ describe('SRF-13 — por ausencia (criterio 253)', () => {
       'shipmentDeliveryAttemptTemplate',
       'shipmentGuideTemplate',
       'shipmentShippedTemplate',
-    ]);
+    
+      'speiExpiredTemplate',
+      'speiInstructionsTemplate',
+      'speiPartialTemplate',
+      'speiReminderTemplate',
+      'speiReturnTemplate',]);
   });
 
   it('⛔ la máquina de envíos no gana estados ni transiciones', () => {
