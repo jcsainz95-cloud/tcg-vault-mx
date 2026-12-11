@@ -19,7 +19,8 @@ import {
   BuylistPendingLinesNote,
 } from '@/components/domain/BuylistPendingLinesNote';
 import type { CartLine, SpanishBulkResult } from './useSellCart';
-import { MAX_LINE_QUANTITY, lineLanguage, lineOffersSpanish, lineOffersStamp, lineStamp } from './useSellCart';
+import { MAX_LINE_QUANTITY, lineLanguage, lineOffersSpanish, lineOffersStamp, linePattern, lineStamp } from './useSellCart';
+import { PatternBadge } from '@/components/domain/PatternField';
 import { StampSegment } from '@/components/domain/StampSegment';
 import { LanguageSegment } from '@/components/domain/LanguageSegment';
 import { LanguageChip, StampChip } from '@/components/domain/VersionChip';
@@ -302,6 +303,7 @@ export function SellCartContents({
                         <FinishMark finish={l.finish} className="translate-y-[1px]" />
                         {isSpanish && <LanguageChip language="es" size="tile" />}
                         {lineStamp(l) && <StampChip type={lineStamp(l)!.type as StampType} size="tile" neutral />}
+                        {linePattern(l) && <PatternBadge pattern={linePattern(l)!} />}
                         <span aria-hidden>·</span>
                         <span>
                           ×<span className="tabular">{l.quantity}</span>
@@ -364,9 +366,10 @@ export function SellCartContents({
                         <StampSegment
                           name={l.card.name}
                           language={lineLanguage(l)}
-                          stampOptions={l.quote.stampOptions ?? []}
+                          stampOptions={leagueEnabled ? l.quote.stampOptions ?? [] : []}
+                          patternOptions={l.quote.patternOptions ?? []}
                           versions={l.quote.versions ?? []}
-                          selectedProductId={lineStamp(l)?.productId ?? null}
+                          selectedProductId={lineStamp(l)?.productId ?? linePattern(l)?.productId ?? null}
                           disabled={noFreshPrice}
                           onChange={(productId) => onSetStamp(l.id, productId)}
                         />

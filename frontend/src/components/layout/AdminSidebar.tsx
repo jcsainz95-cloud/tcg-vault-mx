@@ -121,6 +121,8 @@ const groups: { groupKey: string | null; items: Item[] }[] = [
       { href: '/admin/foto', key: 'photo' },
       // v1.20: bóvedas de clientes (vista (ii) del master set, `vault_operator+`, lectura).
       { href: '/admin/vaults', key: 'vaults' },
+      // §BALL (`API_CONTRACT_BALL.md` §5): «Revisión de versiones» (piezas cargadas como reverse en sets con Poké Ball, Master Ball…); SÚPER, oculta al operador.
+      { href: '/admin/pattern-review', key: 'patternReview', superAdminOnly: true, hiddenUnlessSuperAdmin: true },
     ],
   },
   {

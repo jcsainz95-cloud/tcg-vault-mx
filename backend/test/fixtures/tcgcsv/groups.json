@@ -4,16 +4,16 @@
   "errors": [],
   "results": [
     {
-      "groupId": 23821,
+      "groupId": 23651,
       "name": "SV08: Surging Sparks",
-      "abbreviation": "SV08",
+      "abbreviation": "SSP",
       "isSupplemental": false,
       "publishedOn": "2024-11-08T00:00:00",
       "modifiedOn": "2026-08-16T18:41:52.397",
       "categoryId": 3
     },
     {
-      "groupId": 23651,
+      "groupId": 23537,
       "name": "SV07: Stellar Crown",
       "abbreviation": "SV07",
       "isSupplemental": false,
@@ -22,7 +22,7 @@
       "categoryId": 3
     },
     {
-      "groupId": 23874,
+      "groupId": 23821,
       "name": "SV: Prismatic Evolutions",
       "abbreviation": "PRE",
       "isSupplemental": true,

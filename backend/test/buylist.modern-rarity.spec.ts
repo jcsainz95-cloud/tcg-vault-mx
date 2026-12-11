@@ -54,6 +54,7 @@ function svcWith(
     decideSalePrice: jest.fn(PricingService.prototype.decideSalePrice),
     gradeKeyFor: jest.fn().mockReturnValue('raw:NM'),
     tryGradeKeyFor: jest.fn().mockReturnValue('raw:NM'),
+    findPatternStampRefs: jest.fn().mockResolvedValue(new Map()), // §BALL: sin patrones
     getReference: jest.fn().mockResolvedValue(
       referenceMxnCents == null ? { status: 'pending' } : { status: 'priced', referenceMxnCents },
     ),

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  BuylistPatternDTO,
   BuylistStampDTO,
   CardLanguage,
   RawCondition,
@@ -102,8 +103,17 @@ export function lineStamp(l: CartLine): BuylistStampDTO | null {
  * línea es la normal o ya es una de esas ligas. Con el dial apagado devuelve `false` ⇒ la UI no muestra nada nuevo.
  */
 export function lineOffersStamp(l: CartLine, leagueEnabled: boolean | undefined): boolean {
-  if (!leagueEnabled || !l.quote.stampOptions?.length || !l.quote.versions?.length) return false;
-  return l.productId == null || lineStamp(l) != null;
+  // §BALL: las versiones con patrón no dependen del dial de liga; el segmento aparece si hay liga (con dial) o patrón.
+  const hasStamp = !!leagueEnabled && !!l.quote.stampOptions?.length;
+  const hasPattern = !!l.quote.patternOptions?.length;
+  if ((!hasStamp && !hasPattern) || !l.quote.versions?.length) return false;
+  return l.productId == null || (hasStamp && lineStamp(l) != null) || linePattern(l) != null;
+}
+
+/** §BALL · versión con patrón elegida de una línea: la opción de `patternOptions` cuyo `productId` es el de la línea. */
+export function linePattern(l: CartLine): BuylistPatternDTO | null {
+  if (l.productId == null) return null;
+  return l.quote.patternOptions?.find((o) => o.productId === l.productId) ?? null;
 }
 
 /** Oferta (centavos, del servidor) de la versión idioma × liga; `null` = sin oferta. */
@@ -112,7 +122,7 @@ export function versionOfferCents(
   language: CardLanguage,
   stampProductId: number | null,
 ): number | null {
-  const v = quote.versions?.find((x) => x.language === language && (x.stamp?.productId ?? null) === stampProductId);
+  const v = quote.versions?.find((x) => x.language === language && (x.stamp?.productId ?? x.pattern?.productId ?? null) === stampProductId);
   return v?.offerCents ?? null;
 }
 
@@ -252,6 +262,7 @@ function payloadToQuote(p: BuylistQuotePayload, prev: BuylistQuoteResponse): Buy
     ...(p.spanishEligible != null ? { spanishEligible: p.spanishEligible } : {}),
     ...(p.breakdown ? { breakdown: p.breakdown } : {}),
     ...(p.stampOptions?.length ? { stampOptions: p.stampOptions } : {}),
+    ...(p.patternOptions?.length ? { patternOptions: p.patternOptions } : {}),
     ...(p.versions ? { versions: p.versions } : {}),
   };
 }

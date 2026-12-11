@@ -78,6 +78,8 @@ export interface Candidate {
 export interface CandidateVersion {
   language: 'en' | 'es';
   stampType: string | null;
+  /** §BALL: código del patrón de reverse (`poke_ball`…) de esta versión; ausente/`null` = sin patrón. Con patrón, `cardProductId` es el de ese producto. */
+  pattern?: string | null;
   finish: string;
   cardProductId?: number;
   marketCents?: number | null;

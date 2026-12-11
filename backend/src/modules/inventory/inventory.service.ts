@@ -4,6 +4,7 @@ import { CardLanguage, StampType } from '@prisma/client';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { hypotheticalRawSaleItem, isPricePending, SaleDecisionService, SaleItem } from '../pricing/sale-decision.service';
 import { PatrimonyValuationService } from '../pricing/patrimony-valuation.service';
+import { PATTERN_FINISH } from '../../common/variant-product';
 import { isDefaultVersion, PieceVersion, pieceVersionOf, StampRef, versionDtoOf } from '../../common/card-version';
 import { CostFloorPrepared, ListingPriceService } from '../pricing/listing-price.service';
 import { COST_FLOOR_OFF, skuKeyOfItem } from '../pricing/cost-floor';
@@ -1587,6 +1588,12 @@ export class InventoryService {
     }
   }
 
+  /** §BALL: los patrones de reverse de una carta como versiones (código, rótulo, `cardProductId` de TCGplayer y acabado), uno por código. */
+  async patternVersionsOf(cardId: string): Promise<{ code: string; label: string; productId: number; finish: Finish }[]> {
+    const refs = (await this.pricing.findPatternStampRefs([cardId])).get(cardId) ?? [];
+    return refs.map((r) => ({ code: r.pattern!.code, label: r.pattern!.label, productId: r.productId, finish: PATTERN_FINISH }));
+  }
+
   private async resolveVersionForAlta(dto: CreateItemDto | BatchInventoryItemInput, cardId: string): Promise<PieceVersion> {
     const language: CardLanguage = dto.language ?? 'en';
     let stamp: StampRef | null = null;
@@ -1596,12 +1603,35 @@ export class InventoryService {
       if (cp.cardId !== cardId) {
         throw BusinessException.validation('PRODUCT_CARD_MISMATCH', 'Product does not belong to the given card', { productId: dto.cardProductId, cardId });
       }
-      if (cp.kind !== 'stamped' || cp.stampType == null) {
-        throw BusinessException.validation('VALIDATION_ERROR', 'cardProductId must be a league (stamped) product of this card', {
+      if (cp.kind === 'variant' && cp.pattern != null) {
+        // §BALL: el producto de un patrón (por id) equivale a pedir su código.
+        if (dto.pattern != null && dto.pattern !== cp.pattern) {
+          throw BusinessException.validation('PATTERN_NOT_FOUND', 'cardProductId and pattern do not match', { pattern: dto.pattern });
+        }
+        dto = { ...dto, pattern: cp.pattern };
+      } else if (cp.kind !== 'stamped' || cp.stampType == null) {
+        throw BusinessException.validation('VALIDATION_ERROR', 'cardProductId must be a league (stamped) or pattern product of this card', {
           field: 'cardProductId',
         });
+      } else {
+        stamp = { productId: cp.tcgplayerProductId, internalId: cp.id, type: cp.stampType, label: cp.stampLabel, finishes: cp.finishes, inheritsBase: cp.inheritsBase };
       }
-      stamp = { productId: cp.tcgplayerProductId, internalId: cp.id, type: cp.stampType, label: cp.stampLabel, finishes: cp.finishes, inheritsBase: cp.inheritsBase };
+    }
+    // §BALL (API_CONTRACT_BALL §4): patrón de reverse como versión propia. Solo raw; con patrón ⇒ `reverse_holo`; sin elegir en una carta con patrones ⇒ elegir.
+    if (dto.productType === 'raw' && (dto.pattern != null || dto.finish === PATTERN_FINISH)) {
+      const cardPatterns = (await this.pricing.findPatternStampRefs([cardId])).get(cardId) ?? [];
+      if (dto.pattern != null) {
+        const ref = cardPatterns.find((p) => p.pattern!.code === dto.pattern);
+        if (!ref || stamp != null) throw BusinessException.validation('PATTERN_NOT_FOUND', 'That pattern does not exist for this card', { pattern: dto.pattern });
+        if ((dto.finish ?? 'normal') !== PATTERN_FINISH) {
+          throw BusinessException.validation('PATTERN_FINISH_MISMATCH', 'A pattern piece is always reverse_holo', { pattern: dto.pattern, finish: dto.finish ?? 'normal' });
+        }
+        stamp = ref;
+      } else if (dto.pattern === undefined && stamp == null && dto.finish === PATTERN_FINISH && cardPatterns.length > 0) {
+        throw BusinessException.validation('PATTERN_CHOICE_REQUIRED', 'Choose the reverse version: normal (pattern null) or one of the card patterns', {
+          patterns: cardPatterns.map((p) => ({ code: p.pattern!.code, label: p.pattern!.label })),
+        });
+      }
     }
     const version: PieceVersion = { language, stamp };
     if (!isDefaultVersion(version)) {
@@ -1645,8 +1675,11 @@ export class InventoryService {
     let stamp: StampRef | null = null;
     if (p.cardProductId != null) {
       const cp = await this.pricing.findCardProductByTcgId(p.cardProductId);
-      if (!cp || cp.cardId !== p.cardId || cp.kind !== 'stamped' || cp.stampType == null) return null;
-      stamp = { productId: cp.tcgplayerProductId, internalId: cp.id, type: cp.stampType, label: cp.stampLabel, finishes: cp.finishes, inheritsBase: cp.inheritsBase };
+      if (!cp || cp.cardId !== p.cardId) return null;
+      if (cp.kind === 'variant' && cp.pattern != null) stamp = (await this.pricing.findStampedProducts([cp.tcgplayerProductId])).get(cp.tcgplayerProductId) ?? null; // §BALL
+      else if (cp.kind !== 'stamped' || cp.stampType == null) return null;
+      else stamp = { productId: cp.tcgplayerProductId, internalId: cp.id, type: cp.stampType, label: cp.stampLabel, finishes: cp.finishes, inheritsBase: cp.inheritsBase };
+      if (stamp == null) return null;
     }
     const version: PieceVersion = { language: p.language, stamp };
     if (!isDefaultVersion(version)) return positive(await this.versionReferenceForAlta(card, p.productType, p.finish, version));
@@ -3266,6 +3299,8 @@ export class InventoryService {
     // v1.116⟨ids⟩ (§IDS.4): versión — idioma (clase E) y «de liga» (`true`/`false`).
     language?: CardLanguage;
     stamped?: boolean;
+    /** §BALL: `none` = sin patrón; un código = solo las piezas de ese patrón. */
+    pattern?: string;
     /** §PISO-COSTO: solo `super_admin` ve `costFloor` en la fila (nunca en lo público). */
     isOwner?: boolean;
     page: number;
@@ -3276,6 +3311,11 @@ export class InventoryService {
     if (q.stamped !== undefined) {
       const ids = await this.pricing.stampedProductIds();
       where.AND = [q.stamped ? { cardProductId: { in: ids } } : { OR: [{ cardProductId: null }, { cardProductId: { notIn: ids } }] }];
+    }
+    if (q.pattern !== undefined) {
+      const pids = (await this.prisma.cardProduct.findMany({ where: { kind: 'variant', pattern: q.pattern === 'none' ? { not: null } : q.pattern }, select: { tcgplayerProductId: true } })).map((p) => p.tcgplayerProductId);
+      const cond: Prisma.InventoryItemWhereInput = q.pattern === 'none' ? { OR: [{ cardProductId: null }, { cardProductId: { notIn: pids } }] } : { cardProductId: { in: pids } };
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []), cond];
     }
     // `P-84` — TRES ejes de enum vivían aquí como `as never`: el valor crudo entraba al `where`,
     // Prisma reventaba y el filtro global lo convertía en **`500 INTERNAL`**. Medido por HTTP antes
@@ -3320,7 +3360,8 @@ export class InventoryService {
       : new Map<number, StampRef>();
     const data = (await this.attachSealedMarketRefs(rows)).map((r0) => {
       // v1.116⟨ids⟩ (§IDS.4): `version` por pieza (idioma + liga con su `label`, admin).
-      const r = { ...r0, version: versionDtoOf(pieceVersionOf(r0, stamps)) };
+      const version = versionDtoOf(pieceVersionOf(r0, stamps));
+      const r = { ...r0, version, pattern: version.pattern }; // §BALL: `pattern` por pieza (`null` salvo patrón)
       // ⛔ La relación `sealedProduct` (el precio del dueño, para la derivación) NO viaja como objeto: se proyecta
       // en `sealedProductDisplayPriceCents` solo en las filas S-2. Y `sealedProductId` es identidad del SELLADO:
       // presente en toda fila sellada, ausente en raw/graded (§M11-SP.12.7).
@@ -4755,7 +4796,7 @@ export class InventoryService {
         sellMxn: this.centsToMxn(sellCents),
         productDisplayMxn: this.centsToMxn(productDisplayCents),
         language: EXPORT_LANGUAGE_TEXT[version.language],
-        stamp: version.stamp ? EXPORT_STAMP_TEXT[version.stamp.type] : '',
+        stamp: version.stamp ? (version.stamp.pattern ? version.stamp.pattern.label : EXPORT_STAMP_TEXT[version.stamp.type]) : '',
       });
     }
 

@@ -36,7 +36,7 @@ import { VariantPriceConsole } from '@/components/master-set/VariantPriceConsole
 import { PerLineErrors } from '@/components/master-set/PerLineErrors';
 import { localUid } from '@/components/master-set/capture';
 import { QuickAddSection, type QuickAddTarget } from './QuickAdd';
-import { PieceVersion, PieceVersionFilters, type LanguageFilter, type StampFilter } from './PieceVersion';
+import { PieceVersion, PieceVersionFilters, type LanguageFilter, type PatternFilter, type StampFilter } from './PieceVersion';
 import { QuickRemoveSection } from './QuickRemove';
 import { ItemDetailModal } from './ItemDetailModal';
 import { SealedFinalPrice } from './SealedFinalPrice';
@@ -141,6 +141,7 @@ export function VariantDrawer(props: VariantDrawerProps) {
   // §IDS-UX.3: filtros de un toque Idioma / Liga en burbujas (solo raw: la versión es solo de raw NM, D-IDS-K).
   const [langFilter, setLangFilter] = useState<LanguageFilter>('all');
   const [stampFilter, setStampFilter] = useState<StampFilter>('all');
+  const [patternFilter, setPatternFilter] = useState<PatternFilter>('all');
   // A2 (I-6 «Piezas del cajón»): la lista de la casilla raw (carta, F) = la lectura de hoy (`finish=F`) ∪ la misma con
   // `stamped=true` SIN `finish`, quedándose con las piezas de liga cuyo acabado no tiene casilla raw en el binder
   // (`cardFinishes`; `Card.availableFinishes` no recibe acabados de liga, IDS.3). Los filtros Idioma/Liga se aplican
@@ -192,11 +193,18 @@ export function VariantDrawer(props: VariantDrawerProps) {
     const seen = new Set(slotRows.map((r) => r.id));
     return [...slotRows, ...leagueRows.filter((r) => !seen.has(r.id))];
   }, [slotRows, leagueRows]);
-  const filtersActive = productType === 'raw' && (langFilter !== 'all' || stampFilter !== 'all');
+  const filtersActive = productType === 'raw' && (langFilter !== 'all' || stampFilter !== 'all' || patternFilter !== 'all');
+  // §BALL-14: versiones con patrón presentes en la lista (el filtro solo existe si la carta las tiene).
+  const patternsPresent = useMemo(() => {
+    const m = new Map<string, NonNullable<InventoryItemDTO['pattern']>>();
+    for (const r of allRows) if (r.pattern) m.set(r.pattern.code, r.pattern);
+    return [...m.values()];
+  }, [allRows]);
   const matchesFilters = (i: InventoryItemDTO) =>
     (langFilter === 'all' || (i.version?.language ?? 'en') === langFilter) &&
-    (stampFilter === 'all' || (i.version?.stamp != null) === (stampFilter === 'true'));
-  const rows = useMemo(() => (filtersActive ? allRows.filter(matchesFilters) : allRows), [allRows, filtersActive, langFilter, stampFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+    (stampFilter === 'all' || (i.version?.stamp != null) === (stampFilter === 'true')) &&
+    (patternFilter === 'all' || (patternFilter === 'none' ? !i.pattern : i.pattern?.code === patternFilter));
+  const rows = useMemo(() => (filtersActive ? allRows.filter(matchesFilters) : allRows), [allRows, filtersActive, langFilter, stampFilter, patternFilter]); // eslint-disable-line react-hooks/exhaustive-deps
   // Pista del cajón (IDS-UX.3): alguna fila con versión ≠ inglés sin liga ⇒ esas piezas no cuentan en la casilla.
   const anyNonDefault = allRows.some((i) => i.version != null && (i.version.language !== 'en' || i.version.stamp != null));
 
@@ -417,6 +425,9 @@ export function VariantDrawer(props: VariantDrawerProps) {
                     stamped={stampFilter}
                     onLanguage={setLangFilter}
                     onStamped={setStampFilter}
+                    patterns={patternsPresent}
+                    pattern={patternFilter}
+                    onPattern={setPatternFilter}
                   />
                 ) : null
               }
@@ -426,6 +437,7 @@ export function VariantDrawer(props: VariantDrawerProps) {
               onClearFilters={() => {
                 setLangFilter('all');
                 setStampFilter('all');
+                setPatternFilter('all');
               }}
               showSlotNote={productType === 'raw' && anyNonDefault}
               slotFinish={finish}
@@ -717,7 +729,7 @@ function PiecesSection({
                     <StatusBadge domain="inventory" value={piece.status} />
                     <CostFloorChip costFloor={piece.costFloor} />
                     {/* §IDS-UX.3: Idioma (EN gris / «Español») y Liga (insignia + tipo exacto, o —); solo raw. */}
-                    {piece.productType === 'raw' && <PieceVersion version={piece.version} finishLabel={piece.version?.stamp && piece.finish && piece.finish !== slotFinish ? PIECE_FINISH_LABEL[piece.finish] : null} />}
+                    {piece.productType === 'raw' && <PieceVersion version={piece.version} pattern={piece.pattern} finishLabel={piece.version?.stamp && piece.finish && piece.finish !== slotFinish ? PIECE_FINISH_LABEL[piece.finish] : null} />}
                     {sealedPieceLinkOf(piece) === 'linked' ? (
                       /* §70.3 (a): pieza LIGADA ⇒ solo lectura; el precio es del producto (bloque de arriba). */
                       <span className="ml-auto">

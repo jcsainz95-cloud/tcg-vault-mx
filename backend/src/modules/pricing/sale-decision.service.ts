@@ -19,7 +19,7 @@ import { manualSaleOf, PriceBasis, saleDisplayCentsOf, sealedPriceBasisOf } from
 import type { IvaDials, SealedProductSaleRef } from '../../common/money';
 import { marketBracketOf, PremiumFloorPolicy, PricingCurve } from '../../common/pricing-curve';
 import { variantKey } from '../../common/variant-key';
-import { isDefaultVersion, PieceVersion, pieceVersionOf, scaleByPct, StampRef, versionKeyOf } from '../../common/card-version';
+import { isDefaultVersion, PieceVersion, pieceVersionOf, refFinishOf, scaleByPct, StampRef, versionKeyOf } from '../../common/card-version';
 import { cardProductRefKey, PriceInfo, PricingService } from './pricing.service';
 import { applyCostFloor, COST_FLOOR_OFF, CostFloorContext, CostFloorSource, isMarketDecision, isOwnerPriceDecision, pieceMinOf, skuKeyOfItem } from './cost-floor';
 
@@ -347,7 +347,7 @@ export class SaleDecisionService {
     const stampedKeys = items.flatMap((i) => {
       const st = i.cardProductId != null ? stamps.get(i.cardProductId) : undefined;
       const gk = st && i.productType === 'raw' ? this.pricing.tryGradeKeyFor(i) : null;
-      return st && gk ? [{ cardProductId: st.internalId, productType: 'raw' as ProductType, gradeKey: gk, finish: i.finish }] : [];
+      return st && gk ? [{ cardProductId: st.internalId, productType: 'raw' as ProductType, gradeKey: gk, finish: refFinishOf(st, i.finish) }] : [];
     });
     const separateProducts = withProduct ? await this.pricing.findSeparateProductIds(items.map((i) => i.cardProductId)) : new Set<number>();
     const stampedRefs = stampedKeys.length > 0 ? await this.pricing.getReferencesByCardProductBatch(stampedKeys) : new Map<string, PriceInfo>();
@@ -386,7 +386,7 @@ export class SaleDecisionService {
   private stampedRefOf(item: VersionPiece, v: PieceVersion, batch: Pick<SaleDecisionBatch, 'stampedRefs'>): PriceInfo | undefined {
     const gk = this.pricing.tryGradeKeyFor(item);
     if (!v.stamp || gk == null) return undefined;
-    return batch.stampedRefs.get(cardProductRefKey({ cardProductId: v.stamp.internalId, productType: 'raw', gradeKey: gk, finish: item.finish }));
+    return batch.stampedRefs.get(cardProductRefKey({ cardProductId: v.stamp.internalId, productType: 'raw', gradeKey: gk, finish: refFinishOf(v.stamp, item.finish) }));
   }
 
   /**

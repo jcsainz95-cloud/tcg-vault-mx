@@ -5,7 +5,7 @@
  */
 import { apiRequest, apiRequestMultipart } from '../api-client';
 import { config } from '../config';
-import type { BatchInventoryItemInput, BatchCreateInventoryResponse, Finish } from '@/types/contract';
+import type { BatchInventoryItemInput, BatchCreateInventoryResponse, Finish, PatternDTO } from '@/types/contract';
 import * as mock from './photo-mock';
 
 const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCKS === 'true' && config.useMocks;
@@ -21,6 +21,8 @@ export interface PhotoCandidateVersion {
   stampType: string | null;
   finish: Finish;
   cardProductId?: number;
+  /** §BALL: versión con patrón (`finish:'reverse_holo'`); ausente/`null` = sin patrón. */
+  pattern?: PatternDTO | null;
   /** ausentes para `vault_operator` (FT-3) */
   marketCents?: number | null;
   buySuggestedCents?: number | null;
@@ -46,6 +48,8 @@ export interface PhotoCandidate {
   /** solo `super_admin` y `mode=alta` (FT-A1) */
   prefill?: { marketCents: number | null; buySuggestedCents: number | null };
   versions?: PhotoCandidateVersion[];
+  /** §BALL: versiones con patrón que tiene la carta (también para el operador, sin cifras). Con ellas + reverse la elección es obligatoria. */
+  patternOptions?: PatternDTO[];
   gradingCompany?: string | null;
   gradeValue?: string | null;
 }
@@ -76,6 +80,8 @@ interface PhotoQuoteBase {
   finish: Finish;
   language: string;
   cardProductId?: number;
+  /** §BALL: versión con patrón a cotizar (`null` = reverse normal); el servidor cotiza SU mercado. */
+  pattern?: string | null;
   condition: 'NM';
   gradingCompany?: string;
   gradeValue?: string;
@@ -147,6 +153,8 @@ export interface ConfirmPhotoInput {
   language: string;
   finish: Finish;
   cardProductId?: number;
+  /** §BALL: `undefined` = sin elegir (no viaja), `null` = «Reverse normal», código = esa versión. */
+  pattern?: string | null;
   gradingCompany?: string;
   gradeValue?: string;
   certNumber?: string;
@@ -170,6 +178,8 @@ export function buildPhotoBatchItem(i: ConfirmPhotoInput): PhotoBatchItem {
     base.rawCondition = 'NM';
     if (i.language !== 'en') base.language = i.language as 'es';
     if (i.cardProductId !== undefined) base.cardProductId = i.cardProductId;
+    // §BALL-8: el patrón solo viaja con reverse; `null` explícito = «Reverse normal».
+    if (i.pattern !== undefined && i.finish === 'reverse_holo') base.pattern = i.pattern;
   }
   if (c.kind === 'slab') {
     if (i.gradingCompany) base.gradingCompany = i.gradingCompany as 'PSA';

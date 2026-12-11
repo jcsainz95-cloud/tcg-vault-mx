@@ -6,6 +6,7 @@ import { ManualVersionMergeService } from '../pricing/manual-version-merge.servi
 import { SettingsService } from '../settings/settings.service';
 import { patternClassifyEnabled } from '../pricing/pattern-dials';
 import { classifyCardProductKind } from '../pricing/providers/tcgcsv-singles.provider';
+import { patternOfVariantName } from '../../common/variant-product';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
 import { ErrorCode } from '../../common/error-codes';
@@ -370,10 +371,11 @@ export class TcgcsvSetImportService {
       else res.created += 1;
       touched.add(card.id);
       if (promotedKey) promotedByKey.set(promotedKey, [...(promotedByKey.get(promotedKey) ?? []), card.id]);
+      const isVariantKind = classifyCardProductKind(p.name, { variantEnabled }) === 'variant';
       const cp = await tx.cardProduct.upsert({
         where: { tcgplayerProductId: p.productId },
         // Solo «variant» sale del clasificador: en este import un «(Prerelease)» sin plana ES la carta (PROMO-B8), no un producto promo aparte.
-        create: { cardId: card.id, tcgplayerProductId: p.productId, kind: classifyCardProductKind(p.name, { variantEnabled }) === 'variant' ? 'variant' : 'set_base', name: p.name, finishes, sourceGroupId: groupId },
+        create: { cardId: card.id, tcgplayerProductId: p.productId, kind: isVariantKind ? 'variant' : 'set_base', ...(isVariantKind ? { pattern: patternOfVariantName(p.name).code, patternLabel: patternOfVariantName(p.name).label } : {}), name: p.name, finishes, sourceGroupId: groupId },
         update: { name: p.name, finishes, sourceGroupId: groupId },
         select: { id: true },
       });

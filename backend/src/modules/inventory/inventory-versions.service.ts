@@ -4,10 +4,12 @@ import { CardLanguage, Finish, Prisma, Role, StampType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
 import { orderFinishes } from '../../common/card-order';
-import { FinishLabel, finishLabelOf, scaleByPct, StampDTO, stampDtoOf, StampRef } from '../../common/card-version';
+import { FinishLabel, finishLabelOf, PatternDTO, patternDtoOf, scaleByPct, StampDTO, stampDtoOf, StampRef } from '../../common/card-version';
 import { variantKey } from '../../common/variant-key';
+import { PATTERN_FINISH } from '../../common/variant-product';
 import { AuditService } from '../audit/audit.service';
 import { FxService } from '../pricing/fx.service';
+import { PricingService } from '../pricing/pricing.service';
 import { hypotheticalRawSaleItem, isPricePending, referenceInfoOf, SaleDecisionBatch, SaleDecisionService, SaleItem } from '../pricing/sale-decision.service';
 import { composeVariantPricing } from '../pricing/variant-pricing';
 import { StampedIngestService } from '../pricing/stamped-ingest.service';
@@ -22,6 +24,8 @@ export interface VersionComboDTO {
   finishLabel: FinishLabel;
   language: CardLanguage;
   stamp: StampDTO | null;
+  /** §BALL: patrón de reverse (Poké Ball, Master Ball…) de la versión; `null` en toda otra combinación. Con patrón: `finish:'reverse_holo'`, `stamp:null`. */
+  pattern: PatternDTO | null;
   previewPriceCents: number | null;
   unavailableReason: 'no_english_market' | 'no_stamped_market' | 'premium_at_floor' | 'no_market' | null;
   /**
@@ -107,6 +111,7 @@ export class InventoryVersionsService {
     private readonly fx: FxService,
     @Optional() private readonly audit?: AuditService,
     @Optional() private readonly manualMerge?: ManualVersionMergeService,
+    @Optional() private readonly pricing?: PricingService,
   ) {}
 
   async versionsFor(cardId: string): Promise<CardVersionsResponse> {
@@ -130,6 +135,8 @@ export class InventoryVersionsService {
     });
     for (const f of orderFinishes(card.availableFinishes)) for (const l of LANGUAGES) hypos.push(mk(f, l, null));
     for (const s of stamps) for (const f of orderFinishes(s.finishes)) for (const l of LANGUAGES) hypos.push(mk(f, l, s));
+    // §BALL: cada patrón de la carta es una versión propia (acabado `reverse_holo`), con SU mercado.
+    for (const s of (await this.pricing?.findPatternStampRefs([cardId]))?.get(cardId) ?? []) for (const l of LANGUAGES) hypos.push(mk(PATTERN_FINISH, l, s));
     const dials = await this.settings.getIvaDials();
     const batch = hypos.length > 0 ? await this.decider.loadBatch(hypos.map((h) => h.item)) : null;
     const combos: CardVersionsResponse['combos'] = [];
@@ -163,7 +170,8 @@ export class InventoryVersionsService {
         finish: h.finish,
         finishLabel: finishLabelOf(h.finish, h.stamp?.label ?? null),
         language: h.language,
-        stamp: h.stamp ? { ...stampDtoOf(h.stamp), manual: h.stamp.productId < 0 } : null,
+        stamp: h.stamp && !h.stamp.pattern ? { ...stampDtoOf(h.stamp), manual: h.stamp.productId < 0 } : null,
+        pattern: patternDtoOf(h.stamp),
         previewPriceCents,
         unavailableReason,
         baseReferenceMxnCents,

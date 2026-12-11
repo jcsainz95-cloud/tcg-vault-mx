@@ -5,6 +5,7 @@
  * `kindHint=slab` ⇒ slab. Sin red (`navigator.onLine=false`) falla como un `fetch` real.
  */
 import type { BatchCreateInventoryResponse } from '@/types/contract';
+import { ApiClientError } from '@/lib/api-client';
 import { findVersion } from '@/lib/photo/versions';
 import type {
   ConfirmPhotoInput,
@@ -29,6 +30,20 @@ async function wire(ms = 250): Promise<void> {
 }
 
 const IMG = '/icon.png';
+
+/** §BALL: Noctowl PRE 78 con tres versiones de patrón (e2e/capturas con `localStorage['tcg.mock.pattern']='1'`; sin eso, todo igual que antes). */
+const PATTERNS = [
+  { code: 'poke_ball', label: 'Poke Ball Pattern' },
+  { code: 'master_ball', label: 'Master Ball Pattern' },
+  { code: 'energy_symbol', label: 'Energy Symbol Pattern' },
+];
+const NOCTOWL: PhotoCandidate = {
+  rank: 1, kind: 'single', cardId: 'mock-noctowl', name: 'Noctowl', setName: 'Prismatic Evolutions', setCode: 'PRE', number: '078',
+  language: 'en', finish: 'reverse_holo', stampType: null, imageUrl: IMG, confidence: 95, patternOptions: PATTERNS,
+};
+function patternMode(): boolean {
+  return typeof window !== 'undefined' && window.localStorage.getItem('tcg.mock.pattern') === '1';
+}
 
 const UMBREON: PhotoCandidate = {
   rank: 1, kind: 'single', cardId: 'mock-umbreon', name: 'Umbreon ex', setName: 'Prismatic Evolutions', setCode: 'PRE', number: '161',
@@ -63,6 +78,10 @@ function withPrefill(c: PhotoCandidate, mode: RecognizeInput['mode']): PhotoCand
       { language: 'es', stampType: 'league', finish: c.finish, cardProductId: 9, marketCents: 75000, buySuggestedCents: 52500 },
       { language: 'en', stampType: null, finish: 'reverse_holo', marketCents: null, buySuggestedCents: null },
     ];
+    if (c.patternOptions) {
+      const cents: Record<string, number> = { poke_ball: 8220, master_ball: 31000, energy_symbol: 5400 };
+      for (const p of c.patternOptions) rows.push({ language: 'en', stampType: null, finish: 'reverse_holo', cardProductId: 100 + p.code.length, pattern: p, marketCents: cents[p.code] ?? null, buySuggestedCents: Math.round((cents[p.code] ?? 0) * 0.7) });
+    }
     out.versions = sa ? rows : rows.map(({ marketCents: _m, buySuggestedCents: _b, ...rest }) => rest);
   }
   return out;
@@ -78,6 +97,7 @@ export async function mockRecognize(input: RecognizeInput): Promise<PhotoRecogni
   if (input.kindHint === 'slab') {
     return { shotId, status: 'matched', kind: 'slab', source: 'psa_cert', read: null, candidates: [withPrefill(SLAB, input.mode)] };
   }
+  if (patternMode()) return { shotId, status: 'matched', kind: 'single', source: 'printed_number', read: { ...read, name: 'Noctowl', number: '78', finish: 'reverse' }, candidates: [withPrefill(NOCTOWL, input.mode)] };
   const n = counter % 4;
   counter += 1;
   if (n === 0) return { shotId, status: 'matched', kind: 'single', source: 'printed_number', read, candidates: [withPrefill(UMBREON, input.mode)] };
@@ -100,7 +120,11 @@ export async function mockQuote(req: PhotoQuoteRequest): Promise<PhotoQuoteRespo
   await wire(200);
   if (req.cardId === 'mock-pending') return { status: 'pending_price', offerCents: null };
   if (req.sealedProductId || req.kind === 'sealed') return { status: 'no_offer', offerCents: null, reason: 'not_bought' };
-  const market = req.kind === 'slab' ? 450000 : 100000;
+  if (req.finish === 'reverse_holo' && req.cardId === 'mock-noctowl' && req.pattern === undefined) {
+    throw new ApiClientError(422, { code: 'PATTERN_CHOICE_REQUIRED', message: 'Pattern choice required' });
+  }
+  const patternMarket: Record<string, number> = { poke_ball: 8220, master_ball: 31000, energy_symbol: 5400 };
+  const market = req.pattern ? patternMarket[req.pattern] ?? 100000 : req.kind === 'slab' ? 450000 : 100000;
   const penalty = req.language === 'es' ? Math.round(market * 0.15) : 0;
   const adjusted = market - penalty;
   const offer = Math.round(adjusted * 0.7);
@@ -137,6 +161,9 @@ let folio = 5000;
 
 export async function mockConfirm(i: ConfirmPhotoInput): Promise<BatchCreateInventoryResponse & { alreadyApplied?: boolean }> {
   await wire(300);
+  if (i.finish === 'reverse_holo' && i.candidate.patternOptions?.length && i.pattern === undefined) {
+    return { batchKey: i.clientShotId, idempotentReplay: false, alreadyApplied: false, summary: { requested: 1, createdItems: 0, failedLines: 1 }, results: [{ index: 0, ok: false, error: { code: 'PATTERN_CHOICE_REQUIRED', message: 'Pattern choice required' } }] } as BatchCreateInventoryResponse;
+  }
   const again = applied.has(i.clientShotId);
   applied.add(i.clientShotId);
   // El 70 % de la versión elegida (idioma + liga + acabado) sale de la fila del fixture; solo el súper-admin lo recibe.

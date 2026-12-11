@@ -11,7 +11,8 @@ import { useFinishLabel } from '@/lib/finish-label';
 import type { AppLocale } from '@/i18n/routing';
 import type { Finish } from '@/types/contract';
 import type { PhotoCandidate } from '@/lib/api/photo';
-import { findVersion } from '@/lib/photo/versions';
+import { findVersion, patternChoiceRequired, patternOptionsOf } from '@/lib/photo/versions';
+import { PatternField } from '@/components/domain/PatternField';
 import { certInvalid, type Shot, type ShotEdits } from '@/lib/photo/use-photo-shots';
 import { statusKey, CandidateSummary, NonReadyBody, ShotShell } from './ShotParts';
 
@@ -37,6 +38,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
   const t = useTranslations('admin.photo.card');
   const ts = useTranslations('admin.photo.status');
   const tf = useTranslations('admin.photo.fields');
+  const tp = useTranslations('pattern');
   const locale = useLocale() as AppLocale;
   const fl = useFinishLabel();
   const c = shot.chosen;
@@ -79,6 +81,10 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
   const costValue = e.costInput ?? (cur?.buy != null ? centsToPesosInput(cur.buy) : '');
   const needsCost = isSuperAdmin && (marketMissing || (!prefill && !hasVersions && e.costInput === null)) && e.costInput === null;
   const err = shot.confirm.state === 'error' ? shot.confirm.reason : null;
+  // §BALL-9: carta con versiones de patrón + reverse ⇒ la elección es obligatoria (sin predeterminado).
+  const patternOptions = patternOptionsOf(c);
+  const needsPattern = patternChoiceRequired(c, e.finish);
+  const patternPending = needsPattern && e.pattern === undefined;
 
   return (
     <ShotShell shot={shot} tone="alta" statusLabel={ts(statusKey(shot))} onRemove={onRemove}>
@@ -122,6 +128,14 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
                 options={FINISH_ORDER.map((f) => ({ value: f, label: fl(f) ?? f }))}
               />
             </div>
+          )}
+          {needsPattern && (
+            <PatternField
+              options={patternOptions}
+              value={e.pattern}
+              onChange={(v) => onEdits({ pattern: v })}
+              showRequired={patternPending}
+            />
           )}
           {c.kind === 'single' && <p className="font-mono text-xs uppercase tracking-wide text-muted">{tf('conditionNm')}</p>}
 
@@ -175,9 +189,12 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
             <p className="text-xs text-muted">{t('costAutomatic')}</p>
           )}
 
-          {err && err !== 'cert' && (
+          {err === 'patternRequired' && !needsPattern && (
+            <p role="alert" className="text-sm text-accent" data-testid="confirm-error">{tp('serverRequired')}</p>
+          )}
+          {err && err !== 'cert' && err !== 'patternRequired' && (
             <p role="alert" className="text-sm text-accent" data-testid="confirm-error">
-              {err === 'offline' ? t('errOffline') : err === 'noMarket' ? (isSuperAdmin ? t('noMarketOwner') : t('noMarketOperator')) : err === 'aboveMarket' ? t('errAboveMarket') : t('errGeneric')}
+              {err === 'offline' ? t('errOffline') : err === 'noMarket' ? (isSuperAdmin ? t('noMarketOwner') : t('noMarketOperator')) : err === 'aboveMarket' ? t('errAboveMarket') : err === 'patternNotFound' ? tp('notFound') : err === 'patternMismatch' ? tp('finishMismatch') : t('errGeneric')}
             </p>
           )}
 
@@ -185,7 +202,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
             <button
               type="button"
               data-testid="confirm"
-              disabled={!online || saving || needsCost || certBad}
+              disabled={!online || saving || needsCost || certBad || patternPending}
               aria-busy={saving || undefined}
               onClick={() => onConfirm()}
               className="min-h-[48px] flex-1 bg-accent px-4 text-xs uppercase tracking-[0.16em] text-accent-fg disabled:bg-surface disabled:text-muted disabled:outline disabled:outline-1 disabled:outline-border-control"

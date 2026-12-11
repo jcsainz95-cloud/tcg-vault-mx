@@ -178,8 +178,8 @@ describe('normalización y paridad (acentos, ReDoS)', () => {
     ['Noctowl (Poke Ball Pattern)', true],
     ['Pikachu (Pokémon Ball)', true],
     ['Pikachu (Énergie Symbol Pattern)', true],
-    ['Pikachu (Pokéball)', false], // «pokeball» pegado no tiene límite de palabra: igual con y sin acento
-    ['Pikachu (Pokeball)', false],
+    ['Pikachu (Pokéball)', true], // §BALL-1: «pokeball» pegado ES patrón (poke_ball)
+    ['Pikachu (Pokeball)', true],
     ['Poké Ball', false],
     ['Pokéball', false],
     ['Pikachu ex (Master Ball Pattern) ', true], // espacio final

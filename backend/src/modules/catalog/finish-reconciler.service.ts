@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { CardProductKind, Finish, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { deriveAvailableFinishesFromProducts, orderFinishes } from '../../common/card-order';
-import { loadEffectiveVariantRows } from '../pricing/effective-variant';
+import { loadEffectiveVariantRows, restrictEffectiveToLivePieces } from '../pricing/effective-variant';
 import { effectiveVariantKeys } from '../../common/variant-product';
 
 /**
@@ -51,7 +51,8 @@ export class FinishReconciler {
     const effByCard = new Map<string, Finish[]>();
     const cardOfProduct = new Map<string, string>(); // O(n): antes un `find` por clave (O(n²))
     for (const r of effRows) if (r.cardProductId != null) cardOfProduct.set(r.cardProductId, r.cardId);
-    for (const k of effectiveVariantKeys(effRows)) {
+    // §BALL (3.3): sin piezas vivas «disfrazadas» el patrón ya NO inventa un acabado (la versión se ofrece como versión, no como Holofoil).
+    for (const k of await restrictEffectiveToLivePieces(db, effRows, effectiveVariantKeys(effRows))) {
       const [cpId, , , finish] = k.split('|');
       const cardId = cardOfProduct.get(cpId);
       if (cardId) effByCard.set(cardId, [...(effByCard.get(cardId) ?? []), finish as Finish]);

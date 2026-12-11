@@ -10,6 +10,7 @@ import {
   IsOptional,
   IsString,
   Length,
+  Matches,
   NotEquals,
   Max,
   MaxLength,
@@ -138,6 +139,9 @@ export class CreateItemDto {
   @IsOptional() @IsIn(CARD_LANGUAGE_VALUES) language?: CardLanguage;
   // §ALTA-LIGA-2: negativo ⇒ versión de liga MANUAL (secuencia `manual_product_id_seq`); 0 nunca existe. El servicio valida que sea de ESTA carta.
   @IsOptional() @IsInt() @Min(-2_147_483_648) @Max(2_147_483_647) @NotEquals(0) cardProductId?: number;
+  // §BALL (API_CONTRACT_BALL §4): patrón de reverse (`poke_ball`…). AUSENTE ⇒ el servidor exige elegir si la carta tiene patrones y el acabado es reverse
+  // (422 PATTERN_CHOICE_REQUIRED); `null` explícito = «Reverse normal». Pieza con patrón ⇒ `finish='reverse_holo'`.
+  @IsOptional() @IsString() @Matches(/^[a-z][a-z0-9_]{0,39}$/) pattern?: string | null;
 }
 
 export class UpdateItemDto {
@@ -244,6 +248,8 @@ export class BatchInventoryItemInput {
   @IsOptional() @IsIn(CARD_LANGUAGE_VALUES) language?: CardLanguage;
   // §ALTA-LIGA-2: negativo ⇒ versión de liga MANUAL (secuencia `manual_product_id_seq`); 0 nunca existe. El servicio valida que sea de ESTA carta.
   @IsOptional() @IsInt() @Min(-2_147_483_648) @Max(2_147_483_647) @NotEquals(0) cardProductId?: number;
+  // §BALL: ver `CreateItemDto.pattern`.
+  @IsOptional() @IsString() @Matches(/^[a-z][a-z0-9_]{0,39}$/) pattern?: string | null;
 }
 
 export class BatchCreateInventoryRequest {

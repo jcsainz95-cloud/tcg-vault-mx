@@ -21,7 +21,7 @@ cuando el cliente lo pide); también **compramos cartas** (buylist). Texto largo
 - Raw solo **Near Mint (NM)**. Gradeadas (PSA/CGC): el slab es la garantía (empresa + grado + `certNumber` verificable).
   Sellado: condición propia (Mint / «Detalle menor en caja»).
 - Cartas: imagen de catálogo (pokemontcg.io), sin fotos propias. Accesorios sí llevan foto.
-- **Acabado/versión** (Normal, Reverse Holo, Holofoil, 1st Edition) se captura y se valúa por separado.
+- **Acabado/versión** (Normal, Reverse Holo, Holofoil, 1st Edition) se captura y se valúa por separado; el **patrón** (Poké Ball, Master Ball…; §BALL) es versión propia con su precio.
 - **Master Set / sets multi-parte**: subsets con set-id propio (p. ej. `cel25` + `cel25c`) se **agrupan solo en
   presentación** (tienda, M1 Master Set, bóveda); no cambian identidad ni precio de la carta.
 - Folio de inventario legible `INV-000123`; folio propio de pedido en cada guía.
@@ -66,10 +66,9 @@ cuando el cliente lo pide); también **compramos cartas** (buylist). Texto largo
 - Avisos y topes sobre lo que cuesta dinero (p. ej. MX$2,500 en guías por persona en 24 h). Todo AUTO; lo manual es excepción con costo.
 - Aviso de privacidad y términos mínimos; en vivo sin datos fiscales (se regulariza). PII (INE, CLABE, RFC) cifrada y enmascarada; INE con retención acotada.
 **Specs en `docs/specs/` (HECHOS 2026-11-06/10):** P-PROMOS, §PSA-ACABADO, §PROMOS-MASTERSET y §AUTO (sync diario con reintento, duda ⇒ cuarentena; manual solo KYC, SPEI, empaque).
-**§REPORTES-CEO (HECHOS 2026-11-22/23; `API_CONTRACT_REPORTES.md`; gates qa + seg.; solo `super_admin` ve dinero):** junta por áreas; R5 **pendiente:** spread de envíos.
+**§REPORTES-CEO (HECHOS 2026-11-22/23; `API_CONTRACT_REPORTES.md`; gates qa + seg.; solo `super_admin` ve dinero):** junta por áreas.
 **§D9 · comisión DENTRO del precio (HECHOS 2026-11-09; `docs/specs/D9_COMISION.md`):** el precio exhibido ya incluye la comisión (≈4.4 %), sin decir «comisión»; precio final del dueño no se toca.
 **§WSH (HECHOS 2026-11-08):** lista de deseos siempre activa. **§PROV (HECHOS 2026-11-12; `API_CONTRACT_PROVEEDORES.md`; gates qa + seg.):** mayoreo con tiendas aliadas (mín. 1 case); rol `supplier` aislado; **tope duro 100 % del mercado**; automatismos APAGADOS al arrancar. **§MARKETPLACE-PROV (HECHOS 2026-11-22; `API_CONTRACT_MARKETPLACE.md`):** por invitación, ≥15 proveedores, margen neto ≥3 %.
-
 **§PISO-COSTO (HECHOS 2026-11-28; `API_CONTRACT_PISO_COSTO.md` + `_CRITERIOS`, PC-1..38; gates qa + seg.):** SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo (A); el dueño puede liberarlo con un precio MÍNIMO (B). Nace en `shadow`; `on` tras medir.
 ## 4. Fuera de alcance hoy
 Envío internacional · japonés (después) · fotos propias de cartas · pentest externo (riesgo aceptado por el dueño) · Meta Ads / bots en redes · disputas dentro de la tienda.
@@ -93,12 +92,13 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 11. **§AUTO-ENLACE** (HECHOS 2026-11-27; `API_CONTRACT_AUTOENLACE.md`; gates qa + seg.): cada día se ligan y precian solas las cartas sin precio; lo irresoluble sale en UNA lista.
 12. **§SEO-AGOTADA** (HECHOS 2026-12-02): agotada ⇒ indexable, «Agotado» visible, `Product` sin `offers`; sin `price` ⇒ sin `Offer`.
 13. **§PEDIDOS-FALLIDOS** (HECHOS 2026-12-06 B; `API_CONTRACT_PEDIDOS_FALLIDOS.md`, PF-1..14; gates qa + seg.): pedido fallido guarda su motivo; vencido/rechazado ⇒ UN correo «reintenta».
-14. **§BUSCADOR** (HECHOS 2026-12-07; `API_CONTRACT_BUSCADOR.md`, BUS-1..31; gates qa + seg.): error de dedo ⇒ «¿Quisiste decir…?»; sin stock ⇒ sin precio + «Avísame».
-15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`, 6 entregas; gates qa + seg.): precios del panel (entrada + torneos); QR al correo; cancelar solo antes de empezar.
-16. **§NOMBRE-APELLIDO** (`API_CONTRACT_NOMBRE_APELLIDO.md`, NA-1..12) y **§CS-RECUPERA** (`API_CONTRACT_CARDSHOW_RECUPERA.md`, CSR-1..22) (HECHOS 2026-12-09; qa + seg.): nombre y apellidos en casillas separadas; formulario «Soy:» en Contactos.
-17. **§BOVEDA-REMEDIAR** (`API_CONTRACT_BOVEDA_REMEDIAR.md`, BR-1..12) y **§REPORTES-A** (`API_CONTRACT_REPORTES_A.md`, RA-1..13) (HECHOS 2026-12-10; qa + seg.): «Ya la tengo · agregar a bóveda»; «Informe de una página».
-18. **§FOTO** (HECHOS 2026-12-09/10; `docs/API_CONTRACT_FOTO.md`, FT-1..41, FT-A1..A11; qa + seg.): alta por foto (70 % del mercado, sin cola); cotizador = solo calculadora; Claude Haiku, sin guardar fotos.
-19. **§LAK + §SPEI** (HECHOS 2026-12-11; `API_CONTRACT_LAK_SPEI.md`, LAK-1..12, SPEI-1..22; qa + seg.): «Recoger en persona (con cita)» (invitado), envío 0, cita por WhatsApp; SPEI (sin OXXO), reserva 72 h, se activa solo.
+14. **§BUSCADOR** (HECHOS 2026-12-07; `API_CONTRACT_BUSCADOR.md`, BUS-1..31; gates qa + seg.): error de dedo ⇒ «¿Quisiste decir…?».
+15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`; gates qa + seg.).
+16. **§NOMBRE-APELLIDO** (`API_CONTRACT_NOMBRE_APELLIDO.md`, NA-1..12) y **§CS-RECUPERA** (`API_CONTRACT_CARDSHOW_RECUPERA.md`, CSR-1..22) (HECHOS 2026-12-09; qa + seg.).
+17. **§BOVEDA-REMEDIAR** (`API_CONTRACT_BOVEDA_REMEDIAR.md`, BR-1..12) y **§REPORTES-A** (`API_CONTRACT_REPORTES_A.md`, RA-1..13) (HECHOS 2026-12-10; qa + seg.).
+18. **§FOTO** (HECHOS 2026-12-09/10; `docs/API_CONTRACT_FOTO.md`, FT-1..41, FT-A1..A11; qa + seg.): alta por foto (70 % del mercado); sin guardar fotos.
+19. **§LAK + §SPEI** (HECHOS 2026-12-11; `API_CONTRACT_LAK_SPEI.md`, LAK-1..12, SPEI-1..22; qa + seg.): «Recoger en persona (con cita)», envío 0; SPEI, reserva 72 h.
+20. **§BALL** (HECHOS 2026-12-11; `API_CONTRACT_BALL.md`, BALL-1..20; gates qa + seg.): Poké/Master/Friend/Love/Quick/Dusk Ball y Símbolo de Energía = versión propia con SU precio (inventario, alta, cotizador, buylist, tienda); nunca como «Holofoil»; las piezas viejas las reclasifica el dueño en una lista.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
 

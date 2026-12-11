@@ -61,6 +61,7 @@ describe('§IDS.5 — claves de versión y de opción', () => {
       key: 'es.703819',
       language: 'es',
       stamp: { type: 'prize_pack', label: 'Cosmos Holo', productId: 703819 },
+      pattern: null,
     });
   });
 });

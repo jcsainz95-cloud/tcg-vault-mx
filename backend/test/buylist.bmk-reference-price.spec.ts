@@ -55,6 +55,7 @@ function buildSvc(opts: {
     decideSalePrice: jest.fn(PricingService.prototype.decideSalePrice),
     gradeKeyFor: jest.fn(({ rawCondition }: { rawCondition?: string }) => `raw:${rawCondition ?? 'NM'}`),
     tryGradeKeyFor: jest.fn(({ rawCondition }: { rawCondition?: string }) => `raw:${rawCondition ?? 'NM'}`),
+    findPatternStampRefs: jest.fn().mockResolvedValue(new Map()), // §BALL: sin patrones
     getReference: jest.fn(async (_c: string, _p: string, _g: string, finish: 'normal' | 'reverse_holo') => {
       const m = opts.market[finish];
       return m == null ? { status: 'pending' } : { status: 'priced', referenceMxnCents: m };

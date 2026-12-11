@@ -4490,6 +4490,8 @@ export interface AdminInventoryFilters {
   language?: CardLanguage;
   /** §IDS.4: `'true'` = con versión de liga; `'false'` = sin ella. */
   stamped?: 'true' | 'false';
+  /** §BALL-14: `<code>` de patrón o `'none'` (sin patrón). */
+  pattern?: string;
   page?: number;
   pageSize?: number;
 }
@@ -4516,6 +4518,7 @@ export async function getAdminInventory(
         productType: filters.productType,
         language: filters.language,
         stamped: filters.stamped,
+        pattern: filters.pattern,
         page: filters.page,
         pageSize: filters.pageSize,
       },
@@ -4525,6 +4528,7 @@ export async function getAdminInventory(
   // MOCK §IDS.4: sin `version` la pieza es inglés sin liga (I-1).
   if (filters.language) data = data.filter((i) => (i.version?.language ?? 'en') === filters.language);
   if (filters.stamped) data = data.filter((i) => (i.version?.stamp != null) === (filters.stamped === 'true'));
+  if (filters.pattern) data = data.filter((i) => (filters.pattern === 'none' ? !i.pattern : i.pattern?.code === filters.pattern));
   if (filters.q) {
     const q = filters.q.toLowerCase();
     data = data.filter((i) => i.folio.toLowerCase().includes(q));

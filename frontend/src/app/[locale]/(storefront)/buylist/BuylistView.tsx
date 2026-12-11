@@ -67,6 +67,7 @@ function batchResultToQuote(r: Extract<BuylistBatchQuoteResultDTO, { ok: true }>
     ...(r.language ? { language: r.language } : {}),
     // §BUYLIST-ES F4: ligas de la carta y todas sus versiones (los segmentos eligen entre estas cifras, sin red).
     ...(r.stampOptions?.length ? { stampOptions: r.stampOptions } : {}),
+    ...(r.patternOptions?.length ? { patternOptions: r.patternOptions } : {}),
     ...(r.versions ? { versions: r.versions } : {}),
     ...(r.productId != null ? { productId: r.productId } : {}),
   };
@@ -241,6 +242,7 @@ export function BuylistView() {
         ...(variant.quote.spanishEligible != null ? { spanishEligible: variant.quote.spanishEligible } : {}),
         // Hallazgo (d): sin estas dos el carrito no ofrecía «De liga» para líneas agregadas desde la rejilla.
         ...(variant.quote.stampOptions?.length ? { stampOptions: variant.quote.stampOptions } : {}),
+        ...(variant.quote.patternOptions?.length ? { patternOptions: variant.quote.patternOptions } : {}),
         ...(variant.quote.versions ? { versions: variant.quote.versions } : {}),
         ...(asSpanish ? { language: 'es' as const } : {}),
       };

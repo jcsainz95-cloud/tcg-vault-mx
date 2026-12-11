@@ -39,7 +39,7 @@ describe('TcgcsvSealedBulkProvider — host fijo + validación de groupId (anti-
   });
 
   it('groupId NO entero positivo → lanza SIN tocar la red (nunca un string del cliente al path)', async () => {
-    const fetchSpy = mockFetchWith(fixture('products-23821.json'));
+    const fetchSpy = mockFetchWith(fixture('products-23651.json'));
     const provider = new TcgcsvSealedBulkProvider();
     await expect(provider.listSealedProducts(-1)).rejects.toThrow(/groupId inválido/);
     await expect(provider.listSealedProducts(1.5)).rejects.toThrow(/groupId inválido/);
@@ -60,9 +60,9 @@ describe('TcgcsvSealedBulkProvider — listGroups (fixtures verbatim)', () => {
     const groups = await provider.listGroups();
     expect(groups).toHaveLength(5);
     expect(groups[0]).toEqual({
-      groupId: 23821,
+      groupId: 23651,
       name: 'SV08: Surging Sparks',
-      abbreviation: 'SV08',
+      abbreviation: 'SSP',
       publishedOn: '2024-11-08T00:00:00',
     });
   });
@@ -87,9 +87,9 @@ describe('TcgcsvSealedBulkProvider — listSealedProducts: heurística de sellad
   });
 
   it('filtra los SINGLES (extendedData con Number/Rarity); el sellado se queda', async () => {
-    mockFetchWith(fixture('products-23821.json'));
+    mockFetchWith(fixture('products-23651.json'));
     const provider = new TcgcsvSealedBulkProvider();
-    const products = await provider.listSealedProducts(23821);
+    const products = await provider.listSealedProducts(23651);
     const ids = products.map((p) => p.productId);
     // Sellado: booster box (con UPC), ETB, bundle (extendedData null), sleeved pack (extendedData []).
     expect(ids).toEqual([610894, 610903, 610905, 610910]);
@@ -114,9 +114,9 @@ describe('TcgcsvSealedBulkProvider — fetchSealedPricesForGroup: money-safe (§
   });
 
   it('marketPrice válido → fila en centavos USD; subTypeName≠Normal y market/mid inválidos → OMITE', async () => {
-    mockFetchWith(fixture('prices-23821.json'));
+    mockFetchWith(fixture('prices-23651.json'));
     const provider = new TcgcsvSealedBulkProvider();
-    const res = await provider.fetchSealedPricesForGroup(23821);
+    const res = await provider.fetchSealedPricesForGroup(23651);
 
     expect(res.fetchedRaw).toBe(7);
     expect(res.rows).toEqual([
@@ -138,14 +138,14 @@ describe('TcgcsvSealedBulkProvider — fetchSealedPricesForGroup: money-safe (§
       throw new Error('ECONNREFUSED');
     }) as unknown as typeof fetch;
     const provider = new TcgcsvSealedBulkProvider();
-    const res = await provider.fetchSealedPricesForGroup(23821);
+    const res = await provider.fetchSealedPricesForGroup(23651);
     expect(res).toEqual({ rows: [], fetchedRaw: 0, skipped: 0 });
   });
 
   it('HTTP no-ok / payload inválido → devuelve vacío SIN lanzar (dominio de fallo aislado)', async () => {
     mockFetchWith({}, false, 500);
     const provider = new TcgcsvSealedBulkProvider();
-    await expect(provider.fetchSealedPricesForGroup(23821)).resolves.toEqual({
+    await expect(provider.fetchSealedPricesForGroup(23651)).resolves.toEqual({
       rows: [],
       fetchedRaw: 0,
       skipped: 0,
@@ -161,7 +161,7 @@ describe('TcgcsvSealedBulkProvider — fetchSealedPricesForGroup: money-safe (§
       ],
     });
     const provider = new TcgcsvSealedBulkProvider();
-    const res = await provider.fetchSealedPricesForGroup(23821);
+    const res = await provider.fetchSealedPricesForGroup(23651);
     expect(res.rows).toEqual([
       { tcgplayerProductId: 610894, marketCents: 500, usedFallbackMid: false, currency: 'USD' },
     ]);

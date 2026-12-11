@@ -198,7 +198,7 @@ describe('P-46-bis — bases de era que HOY no cruzan (contención ambigua por s
   const svEra = [
     g(22873, 'SV01: Scarlet & Violet Base Set'),
     g(23001, 'Scarlet & Violet Black Star Promos'),
-    g(23874, 'SV: Prismatic Evolutions'),
+    g(23821, 'SV: Prismatic Evolutions'),
   ];
   const swshEra = [
     g(2991, 'SWSH01: Sword & Shield Base Set'),
@@ -247,7 +247,7 @@ describe('P-46-bis — bases de era que HOY no cruzan (contención ambigua por s
  * o por un alias explícito con desempate de año — NUNCA por contención difusa.
  */
 describe('P-46-bis — `Evolutions` DEBE seguir en null (ambigüedad real, money-safe)', () => {
-  const groups = [g(9100, 'XY - Evolutions'), g(23874, 'SV: Prismatic Evolutions')];
+  const groups = [g(9100, 'XY - Evolutions'), g(23821, 'SV: Prismatic Evolutions')];
   it('no se adivina entre XY-Evolutions y Prismatic Evolutions', () => {
     expect(matchTcgcsvGroupByName('Evolutions', groups).groupId).toBeNull();
   });
