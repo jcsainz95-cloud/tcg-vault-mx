@@ -3,6 +3,7 @@
  * dial `fiscal_year_start_month` (1, 4, 12; 0, 13, "x", 2.5 y ausente ⇒ 1), `toDate`, el tramo anterior (misma fecha de calendario,
  * `clamped`) y la validación de `count`/`asOf`. BD simulada vacía: aquí solo se mide el CALENDARIO, el dinero lo miden las demás.
  */
+import { FixedCostModel } from '../src/modules/admin/reports-a/fixed-costs-model';
 import { ReportsFinanceService } from '../src/modules/admin/reports-finance.service';
 import { isToDate, previousRange } from '../src/modules/sales-analytics/sales-period';
 
@@ -18,7 +19,7 @@ function svc(dial?: unknown, firstSettled: Date | null = new Date('2020-01-15T12
     manualRefund: { findMany: empty },
     sellRequest: { findMany: empty },
   };
-  return new ReportsFinanceService(prisma, null as never);
+  return new ReportsFinanceService(prisma, null as never, { loadModel: async () => new FixedCostModel([]) } as never);
 }
 const NOW = new Date('2026-11-24T18:00:00Z');
 const spans = async (dial: unknown, unit: any, count: number, asOf = '2026-11-24', now = NOW) => {
@@ -67,7 +68,8 @@ describe('consolidados de calendario (§3b)', () => {
     expect(r.buckets[0].total).toEqual(r.buckets[0].own.total);
     expect(Object.keys(r.buckets[0].comparison)).toEqual(['basis', 'dataSince', 'previous', 'total', 'byLine']);
     expect(Object.keys(r.buckets[0].comparison.byLine)).toEqual(['sealed', 'raw', 'graded', 'accessory', 'unassigned']);
-    expect(r.buckets[0].total.fixedCostsCents).toBeNull();
+    expect(r.buckets[0].total.fixedCostsCents).toBe(0); // §REPORTES-A: sin gastos fijos capturados ⇒ 0 (antes null)
+    expect(r.buckets[0].total.resultCents).toBe(r.buckets[0].total.contributionCents);
     expect(r.buckets[0].own.sealed).not.toHaveProperty('fixedCostsCents');
   });
 
@@ -108,7 +110,7 @@ describe('consolidados de calendario (§3b)', () => {
     await expect(run({ groupBy: 'day', from: '2026-03-01' })).rejects.toMatchObject({ status: 400 });
     const r: any = await run({ groupBy: 'day', from: '2026-03-01', to: '2026-03-03' });
     expect(r.buckets.map((b: any) => b.from)).toEqual(['2026-03-01', '2026-03-02', '2026-03-03']);
-    expect(r.total.fixedCostsCents).toBeNull();
+    expect(r.total.fixedCostsCents).toBe(0);
   });
 });
 

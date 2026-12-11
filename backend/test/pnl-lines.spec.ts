@@ -209,7 +209,7 @@ describe('pnlLinesBuckets contra pnlBuckets (BD simulada, datos aleatorios)', ()
       const flat = (await pnlBuckets(db, undefined, () => 'all')).get('all') ?? zeroPnl();
       const set = (await pnlLinesBuckets(db, undefined, () => 'all', { counters })).get('all') ?? zeroLineSet();
       const t = totalOf(set);
-      const col = columnOf(t, true);
+      const col = columnOf(t, 0);
       expect(col.contributionCents).toBe(flat.profitCents);
       expect(t.grossSalesCents - t.discountsCents).toBe(flat.incomeCents);
       expect(t.cogsCents).toBe(flat.cogsCents);

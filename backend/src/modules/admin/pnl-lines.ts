@@ -69,7 +69,11 @@ export function addLineSets(a: LineSet, b: LineSet): LineSet {
   return o;
 }
 
-/** `PnlColumn` (contrato §3): todo entero. `fixedCostsCents`/`resultCents` solo viajan en `total` (null hasta F3). */
+/**
+ * `PnlColumn` (contrato §3 + §REPORTES-A): todo entero. `fixedCostsCents`/`resultCents` solo viajan en `total`, `own.total` y
+ * `previous.total` (§REPORTES-A §6.4: antes `null`, ahora `fixedCostsCents` ≥ 0 y `resultCents = contributionCents − fixedCostsCents`).
+ * `netSalesShareBps`/`contributionShareBps` solo viajan en las 5 líneas (§4 «Aditivos en pnl»).
+ */
 export interface PnlColumn {
   grossSalesCents: number;
   discountsCents: number;
@@ -80,11 +84,14 @@ export interface PnlColumn {
   marginBps: number | null;
   sellingCosts: { paymentFeeCents: number; shippingResultCents: number };
   contributionCents: number;
-  fixedCostsCents?: null;
-  resultCents?: null;
+  fixedCostsCents?: number;
+  resultCents?: number;
+  netSalesShareBps?: number | null;
+  contributionShareBps?: number | null;
 }
 
-export function columnOf(a: LineAcc, withFixed = false): PnlColumn {
+/** `fixedCents` presente ⇒ columna de TOTAL (suma `fixedCostsCents` y `resultCents`). */
+export function columnOf(a: LineAcc, fixedCents?: number): PnlColumn {
   const netSalesCents = a.grossSalesCents - a.discountsCents - a.refundsCents;
   const grossProfitCents = netSalesCents - a.cogsCents;
   const col: PnlColumn = {
@@ -98,19 +105,29 @@ export function columnOf(a: LineAcc, withFixed = false): PnlColumn {
     sellingCosts: { paymentFeeCents: a.paymentFeeCents, shippingResultCents: a.shippingResultCents },
     contributionCents: grossProfitCents - a.paymentFeeCents + a.shippingResultCents,
   };
-  if (withFixed) {
-    col.fixedCostsCents = null;
-    col.resultCents = null;
+  if (fixedCents !== undefined) {
+    col.fixedCostsCents = fixedCents;
+    col.resultCents = col.contributionCents - fixedCents;
   }
   return col;
 }
 
-/** `Renglón` del contrato (las nueve cifras que se comparan con `Delta`). */
+/** §4: participación de la línea en las ventas netas y en la contribución del total propio; `null` si el total ≤ 0 (pueden ser negativas). */
+export function withShares(col: PnlColumn, ownTotal: PnlColumn): PnlColumn {
+  col.netSalesShareBps = ownTotal.netSalesCents > 0 ? bpsOf(col.netSalesCents, ownTotal.netSalesCents) : null;
+  col.contributionShareBps = ownTotal.contributionCents > 0 ? bpsOf(col.contributionCents, ownTotal.contributionCents) : null;
+  return col;
+}
+
+/** `Renglón` del contrato (las nueve cifras que se comparan con `Delta`; el total suma además fijos y resultado). */
 export const RENGLONES = ['grossSalesCents', 'discountsCents', 'refundsCents', 'netSalesCents', 'cogsCents', 'grossProfitCents', 'paymentFeeCents', 'shippingResultCents', 'contributionCents'] as const;
 export type Renglon = (typeof RENGLONES)[number];
-export function renglonOf(c: PnlColumn, r: Renglon): number {
+export const TOTAL_RENGLONES = [...RENGLONES, 'fixedCostsCents', 'resultCents'] as const;
+export type TotalRenglon = (typeof TOTAL_RENGLONES)[number];
+export function renglonOf(c: PnlColumn, r: TotalRenglon): number {
   if (r === 'paymentFeeCents') return c.sellingCosts.paymentFeeCents;
   if (r === 'shippingResultCents') return c.sellingCosts.shippingResultCents;
+  if (r === 'fixedCostsCents' || r === 'resultCents') return c[r] ?? 0;
   return c[r];
 }
 

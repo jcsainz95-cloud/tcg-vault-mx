@@ -1044,6 +1044,14 @@ export const ErrorCode = {
   CS_ITEM_HAS_TICKETS: 'CS_ITEM_HAS_TICKETS',
   CS_CAPACITY_BELOW_SOLD: 'CS_CAPACITY_BELOW_SOLD',
   CS_TABLE_IN_USE: 'CS_TABLE_IN_USE',
+  // §REPORTES-A / API_CONTRACT_REPORTES §4 (gastos fijos; `super_admin`). NAME_TAKEN 409 (nombre repetido sin distinguir mayúsculas);
+  // MONTH_LOCKED 422 (mes anterior a la última fila o al mes en curso); MONTH_TAKEN 409 (mismo mes, otro monto); AMOUNT_INVALID 422
+  // (no entero o < 0); ARCHIVED 409 (cambiar el monto de un concepto archivado).
+  FIXED_COST_NAME_TAKEN: 'FIXED_COST_NAME_TAKEN',
+  FIXED_COST_MONTH_LOCKED: 'FIXED_COST_MONTH_LOCKED',
+  FIXED_COST_MONTH_TAKEN: 'FIXED_COST_MONTH_TAKEN',
+  FIXED_COST_AMOUNT_INVALID: 'FIXED_COST_AMOUNT_INVALID',
+  FIXED_COST_ARCHIVED: 'FIXED_COST_ARCHIVED',
 } as const;
 
 export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];

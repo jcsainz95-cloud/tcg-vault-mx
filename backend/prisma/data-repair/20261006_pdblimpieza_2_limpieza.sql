@@ -343,6 +343,10 @@ SELECT t, 'conservar' FROM unnest(ARRAY[
   -- Card Show RECUPERA (20261227100000, G-8): cola de correos de la preinscripción («Avísame») = PII real (correo del contacto) con consentimiento,
   -- 1 FK solo a `CardShowContact` (ON DELETE CASCADE) ⇒ mismo criterio que `CardShowNoticeSend` (cola de avisos por contacto): CONSERVAR, nunca borrar a ciegas.
   'CardShowSignupMail',
+  -- §REPORTES-A (20261228100000, G-8): gastos fijos que captura el dueño (concepto + monto mensual desde un mes) = CONFIGURACIÓN del negocio, no datos de
+  -- prueba (como `ConfigSetting`): CONSERVAR. `createdById` es texto sin FK (dato de auditoría) y `FixedCostAmount.conceptId` solo apunta a su concepto
+  -- ⇒ ninguna referencia a una tabla que esta limpieza borre ⇒ nada que ajustar.
+  'FixedCostConcept','FixedCostAmount',
   -- v2.3 (M-82/M-83, G-8; clasificación de LIMPIEZA_DB §14.2.1): permisos delegados y token del analista
   -- (decisiones/credenciales del dueño: borrarlos revocaría accesos en silencio, sin el rastro de su propia ruta), registro
   -- de accesos al panel (rastro de seguridad PM-M3, retención 12 meses; P-MKT por defecto (a)) y las anotaciones de fecha

@@ -290,7 +290,7 @@ const SK5_CALLERS: Record<string, { n: number; why: string }> = {
 const IDS_PAT_READERS: Record<string, string[]> = {
   'modules/vault/vault.service.ts': ['async holdings(', 'async holdingDetail(', 'async sealedTab(', 'async marketValueOf(', 'async marketRefOf('],
   'modules/vault/admin-vaults.service.ts': ['async list('],
-  'modules/admin/admin.service.ts': ['async custodyValue(', 'private async ownedItemRefs(', 'async inventoryValue('],
+  'modules/admin/admin.service.ts': ['async custodyValue(', 'private async ownedItemRefs(', 'async valuedInventoryItems('],
   'modules/inventory/inventory.service.ts': ['async exportInventoryXlsx('],
   // El valor asegurado de un retiro (§19.19.5) es el `M` de cada pieza: por la puerta, en UN lote.
   'modules/shipments/label-quote.service.ts': ['private async insuredValueOf('],

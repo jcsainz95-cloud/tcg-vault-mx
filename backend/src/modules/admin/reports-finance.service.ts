@@ -35,10 +35,15 @@ import {
   RENGLONES,
   Renglon,
   renglonOf,
+  TOTAL_RENGLONES,
+  TotalRenglon,
   totalOf,
+  withShares,
   zeroLineSet,
   addLineSets,
 } from './pnl-lines';
+import { FixedCostsService } from './reports-a/fixed-costs.service';
+import { FIXED_COSTS_LABEL_ES, type FixedCostModel } from './reports-a/fixed-costs-model';
 import { LineKey, PNL_LINES } from './pnl-allocation';
 
 export const SERIES_LINE_VALUES: readonly (LineKey | 'all')[] = [...PNL_LINES, 'all'];
@@ -52,7 +57,7 @@ const SERIES_MAX_DAYS = 366;
 type Comparison = {
   basis: 'complete' | 'partial' | 'none';
   dataSince: Ymd | null;
-  total: Record<Renglon, CentsDelta>;
+  total: Record<TotalRenglon, CentsDelta>;
   byLine: Record<LineKey, Record<Renglon, CentsDelta>>;
 };
 
@@ -71,6 +76,13 @@ function readYmd(raw: unknown, field: string): Ymd {
   return raw;
 }
 
+/** Bandera `0|1` de query (vacío = 0); otra cosa ⇒ 400. */
+function readFlag(v: unknown, field: string): boolean {
+  if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '') || v === '0') return false;
+  if (v === '1') return true;
+  badRequest(field, `${field} must be 0 or 1`);
+}
+
 const blank = (v: unknown) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
 
 @Injectable()
@@ -78,6 +90,7 @@ export class ReportsFinanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly admin: AdminService,
+    private readonly fixedCosts: FixedCostsService,
   ) {}
 
   /** `from`/`to` ambos o ninguno. */
@@ -97,25 +110,39 @@ export class ReportsFinanceService {
     return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 12 ? v : 1;
   }
 
-  private compare(cur: LineSet, prev: LineSet, basis: { basis: 'complete' | 'partial' | 'none'; dataSince: Ymd | null }): Comparison {
-    const deltas = (a: PnlColumn, b: PnlColumn) => Object.fromEntries(RENGLONES.map((r) => [r, deltaOf(renglonOf(a, r), renglonOf(b, r))])) as Record<Renglon, CentsDelta>;
-    const byLine = Object.fromEntries(PNL_LINES.map((l) => [l, deltas(columnOf(cur[l]), columnOf(prev[l]))])) as Record<LineKey, Record<Renglon, CentsDelta>>;
+  private compare(cur: LineSet, prev: LineSet, basis: { basis: 'complete' | 'partial' | 'none'; dataSince: Ymd | null }, fixedCur: number, fixedPrev: number): Comparison {
+    const deltas = <R extends TotalRenglon>(rs: readonly R[], a: PnlColumn, b: PnlColumn) => Object.fromEntries(rs.map((r) => [r, deltaOf(renglonOf(a, r), renglonOf(b, r))])) as Record<R, CentsDelta>;
+    const byLine = Object.fromEntries(PNL_LINES.map((l) => [l, deltas(RENGLONES, columnOf(cur[l]), columnOf(prev[l]))])) as Record<LineKey, Record<Renglon, CentsDelta>>;
     return {
       basis: basis.basis,
       dataSince: basis.dataSince,
-      total: deltas(columnOf(totalOf(cur), true), columnOf(totalOf(prev), true)),
+      total: deltas(TOTAL_RENGLONES, columnOf(totalOf(cur), fixedCur), columnOf(totalOf(prev), fixedPrev)),
       byLine,
     };
   }
 
-  private ownOf(set: LineSet) {
+  /** Las 5 líneas (con sus participaciones, §REPORTES-A §4) y el total propio (con gastos fijos y resultado). */
+  private ownOf(set: LineSet, fixedCents: number) {
+    const total = columnOf(totalOf(set), fixedCents);
     return {
-      sealed: columnOf(set.sealed),
-      raw: columnOf(set.raw),
-      graded: columnOf(set.graded),
-      accessory: columnOf(set.accessory),
-      unassigned: columnOf(set.unassigned),
-      total: columnOf(totalOf(set), true),
+      sealed: withShares(columnOf(set.sealed), total),
+      raw: withShares(columnOf(set.raw), total),
+      graded: withShares(columnOf(set.graded), total),
+      accessory: withShares(columnOf(set.accessory), total),
+      unassigned: withShares(columnOf(set.unassigned), total),
+      total,
+    };
+  }
+
+  /** Bloque `fixedCosts` de `PnlReport`/`CalendarBucket` (§6.4) con el rótulo del servidor. */
+  private fixedBlock(model: FixedCostModel, to: Ymd) {
+    const s = model.summary(to);
+    return {
+      configured: s.configured,
+      missingCount: s.missingCount,
+      concepts: s.concepts,
+      labelKey: s.labelKey,
+      label: s.labelKey === 'partial' ? FIXED_COSTS_LABEL_ES.partial(s.missingCount) : FIXED_COSTS_LABEL_ES[s.labelKey],
     };
   }
 
@@ -132,7 +159,7 @@ export class ReportsFinanceService {
     const estimate = { orders: 0, cents: 0 };
     const counters: LineCounters = { costMissingCount: 0, allocationMismatchOrders: 0 };
     const memoSums: LineMemo = { insuranceCents: 0, adjustmentsCents: 0, retainedFeeCents: 0, guideCostCents: 0 };
-    const [cur, iva, firstDay, chargebacks, purchases, shrink] = await Promise.all([
+    const [cur, iva, firstDay, chargebacks, purchases, shrink, fixedModel] = await Promise.all([
       this.readOne(rng, { estimate, counters, memo: memoSums }),
       this.admin.ivaReport(per?.from, per?.to),
       firstDataDay(this.prisma),
@@ -142,8 +169,14 @@ export class ReportsFinanceService {
         where: RefundReportsService.shrinkageWhere(rng ? { createdAt: rng } : {}),
         select: { item: { select: { acquisitionCostCents: true } } },
       }),
+      this.fixedCosts.loadModel(),
     ]);
-    const own = this.ownOf(cur);
+    // Gastos fijos del periodo (§REPORTES-A §6.4). Sin periodo (histórico): del primer dato (venta o gasto capturado) a hoy MX.
+    const today = todayMx(new Date());
+    const fixedFrom = per?.from ?? (firstDay ?? today);
+    const fixedTo = per?.to ?? today;
+    const fixedCur = fixedModel.centsFor(fixedFrom <= fixedTo ? fixedFrom : fixedTo, fixedTo);
+    const own = this.ownOf(cur, fixedCur);
     const memo = {
       iva: { collectedCents: iva.ivaCollectedCents, refundedCents: iva.ivaRefundedCents, netCents: iva.ivaNetCents },
       inventoryPurchasesCents: purchases.reduce((s, r) => s + (r.payoutNetCents ?? 0), 0),
@@ -166,9 +199,11 @@ export class ReportsFinanceService {
       const prevSet = entirelyBefore ? zeroLineSet() : await this.readOne(mxRange(qFrom, pr.to));
       period = { from: per.from, to: per.to, kind: pr.kind, days: daysBetween(per.from, per.to) + 1, timezone: TZ, toDate: isToDate(pr.kind, per.from, per.to) };
       previousPeriod = { from: pr.from, to: pr.to, clamped: pr.clamped };
-      previous = { own: this.ownOf(prevSet), total: columnOf(totalOf(prevSet), true) };
+      const fixedPrev = fixedModel.centsFor(pr.from, pr.to);
+      const prevOwn = this.ownOf(prevSet, fixedPrev);
+      previous = { own: prevOwn, total: prevOwn.total };
       const basis = comparisonBasis(firstDay, pr);
-      const cmp = this.compare(cur, prevSet, basis);
+      const cmp = this.compare(cur, prevSet, basis, fixedCur, fixedPrev);
       comparison = { basis: cmp.basis, dataSince: cmp.dataSince, total: cmp.total, byLine: cmp.byLine } as Comparison;
     }
     return {
@@ -181,6 +216,7 @@ export class ReportsFinanceService {
       memo,
       previous,
       comparison,
+      fixedCosts: this.fixedBlock(fixedModel, fixedTo),
       costMissingCount: counters.costMissingCount,
       stripeFeeEstimatedOrders: estimate.orders,
       allocationMismatchOrders: counters.allocationMismatchOrders,
@@ -189,7 +225,7 @@ export class ReportsFinanceService {
 
   /** `GET /admin/reports/finance/pnl/series` (día/semana, §3) o consolidados de calendario (§3b). */
   async series(
-    q: { from?: unknown; to?: unknown; groupBy?: SeriesGroupBy; line?: LineKey | 'all'; count?: unknown; asOf?: unknown },
+    q: { from?: unknown; to?: unknown; groupBy?: SeriesGroupBy; line?: LineKey | 'all'; count?: unknown; asOf?: unknown; cumulative?: unknown },
     now: Date = new Date(),
   ) {
     const groupBy = q.groupBy ?? 'day';
@@ -197,7 +233,8 @@ export class ReportsFinanceService {
     return this.seriesCalendar(q, groupBy, now);
   }
 
-  private async seriesDays(q: { from?: unknown; to?: unknown; line?: LineKey | 'all' }, groupBy: 'day' | 'week') {
+  private async seriesDays(q: { from?: unknown; to?: unknown; line?: LineKey | 'all'; cumulative?: unknown }, groupBy: 'day' | 'week') {
+    const cumulative = readFlag(q.cumulative, 'cumulative');
     const per = this.readPeriod(q.from, q.to);
     if (!per) badRequest('from', `groupBy=${groupBy} needs from and to`);
     const days = daysBetween(per.from, per.to) + 1;
@@ -205,17 +242,25 @@ export class ReportsFinanceService {
     const line = q.line ?? 'all';
     const buckets = bucketsOf(per.from, per.to, groupBy);
     const map = await pnlLinesBuckets(this.prisma, mxRange(per.from, per.to), (d) => bucketKeyOf(d as Date, groupBy, per.from));
-    const pick = (s: LineSet, withFixed: boolean) => columnOf(line === 'all' ? totalOf(s) : s[line], withFixed && line === 'all');
+    const fixedModel = await this.fixedCosts.loadModel();
+    const fixedCents = fixedModel.centsFor(per.from, per.to);
+    const pick = (s: LineSet, fixed?: number) => columnOf(line === 'all' ? totalOf(s) : s[line], line === 'all' ? fixed : undefined);
     let total = zeroLineSet();
     const outBuckets = buckets.map((b) => {
       const s = map.get(b.from) ?? zeroLineSet();
       total = addLineSets(total, s);
-      return { from: b.from, to: b.to, column: pick(s, false) };
+      const column = pick(s);
+      // §4 «Aditivos en pnl»: `cumulative` = acumulado desde `period.from` (el último cubo = `total`).
+      const cum = pick(total);
+      return cumulative
+        ? { from: b.from, to: b.to, column, cumulative: { netSalesCents: cum.netSalesCents, grossProfitCents: cum.grossProfitCents, contributionCents: cum.contributionCents } }
+        : { from: b.from, to: b.to, column };
     });
     return {
       period: { from: per.from, to: per.to, kind: 'span' as PeriodKind, days, timezone: TZ, toDate: false, groupBy, line },
       buckets: outBuckets,
-      total: pick(total, true),
+      total: pick(total, fixedCents),
+      fixedCosts: this.fixedBlock(fixedModel, per.to),
     };
   }
 
@@ -252,11 +297,13 @@ export class ReportsFinanceService {
       return acc;
     };
     const firstDay = await firstDataDay(this.prisma);
+    const fixedModel = await this.fixedCosts.loadModel();
     const buckets = withPrev.map((b) => {
       const cur = sumRange(b.from, b.to);
       const prevSet = sumRange(b.prev.from, b.prev.to);
-      const cmp = this.compare(cur, prevSet, comparisonBasis(firstDay, b.prev));
-      const own = this.ownOf(cur);
+      const fixedCur = fixedModel.centsFor(b.from, b.to);
+      const cmp = this.compare(cur, prevSet, comparisonBasis(firstDay, b.prev), fixedCur, fixedModel.centsFor(b.prev.from, b.prev.to));
+      const own = this.ownOf(cur, fixedCur);
       return {
         from: b.from,
         to: b.to,
@@ -265,6 +312,7 @@ export class ReportsFinanceService {
         days: daysBetween(b.from, b.to) + 1,
         own,
         total: own.total,
+        fixedCosts: this.fixedBlock(fixedModel, b.to),
         comparison: {
           basis: cmp.basis,
           dataSince: cmp.dataSince,
