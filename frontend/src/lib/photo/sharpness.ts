@@ -1,11 +1,13 @@
 /**
  * §FOTO FT-17(a): nitidez medida EN EL CLIENTE antes de subir (varianza del Laplaciano sobre la imagen en gris a
  * 320 px de ancho). Función pura sobre píxeles; el dibujo en canvas vive aparte (`measureSharpness`).
- * El umbral inicial NO está calibrado con las 61 fotos del piloto (no están en el repo): es un valor de partida y
- * vive en una sola constante para recalibrarlo con datos (reportar k/N de las 12 borrosas y 25 claras).
+ * FT-17/FT-A9 (anexo ababbb48): el cliente SOLO AVISA («Parece movida, ¿repetir?»), nunca bloquea: la foto se sube
+ * igual y el bloqueo lo da el servidor con `retake`. Meta obligatoria: 0/28 buenas con aviso.
+ * Medido en Chromium real (canvas 320 px) con las 61 fotos del piloto (750×1000): buenas 824–4 854, borrosas 631–1 552.
+ * Con 1 100 ⇒ 2/28 buenas con aviso (incumple); con 800 ⇒ 0/28 buenas y 3/12 borrosas con aviso.
  */
 export const SHARPNESS_WIDTH = 320;
-export const SHARPNESS_THRESHOLD = 45;
+export const SHARPNESS_THRESHOLD = 800;
 
 /** RGBA → gris (Rec. 601) en `Float32Array`. */
 export function toGray(rgba: ArrayLike<number>, width: number, height: number): Float32Array {
@@ -39,7 +41,7 @@ export function isBlurry(variance: number, threshold: number = SHARPNESS_THRESHO
   return variance < threshold;
 }
 
-/** Dibuja la fuente a `SHARPNESS_WIDTH` de ancho y mide. Sin canvas (SSR/jsdom) ⇒ `null` (no se bloquea la foto). */
+/** Dibuja la fuente a `SHARPNESS_WIDTH` de ancho y mide. Sin canvas (SSR/jsdom) ⇒ `null` (sin aviso). */
 export function measureSharpness(source: CanvasImageSource, srcWidth: number, srcHeight: number): number | null {
   if (typeof document === 'undefined' || srcWidth <= 0 || srcHeight <= 0) return null;
   const w = Math.min(SHARPNESS_WIDTH, srcWidth);

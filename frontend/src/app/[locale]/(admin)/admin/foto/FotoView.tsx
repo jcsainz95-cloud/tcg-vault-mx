@@ -28,14 +28,22 @@ export function FotoView() {
   const { isSuperAdmin } = useRole();
   const [mode, setMode] = useState<PhotoMode>('alta');
   const [retakeId, setRetakeId] = useState<string | null>(null);
+  const [queueFull, setQueueFull] = useState(false);
   const ps = usePhotoShots(mode, { isSuperAdmin });
   const mine = ps.shots.filter((s) => s.mode === mode);
   const tone = mode;
 
   const onShot = useCallback(
     (n: NewShot) => {
-      ps.addShot({ ...n, replaceId: retakeId ?? undefined });
+      // FT-33: tope de la cola del dispositivo (100 fotos / 80 MB): se avisa, no se traga la foto en silencio.
+      if (!ps.queueHasRoom(n.blob.size)) {
+        setQueueFull(true);
+        return undefined;
+      }
+      setQueueFull(false);
+      const id = ps.addShot({ ...n, replaceId: retakeId ?? undefined });
       setRetakeId(null);
+      return id;
     },
     [ps, retakeId],
   );
@@ -87,12 +95,19 @@ export function FotoView() {
         </Banner>
       )}
 
+      {(queueFull || ps.storageError) && (
+        <Banner variant="warning" role="alert">
+          {queueFull ? t('queueFull') : t('storageError')}
+        </Banner>
+      )}
+
       <PhotoCamera
         key={mode}
         tone={tone}
         count={mine.length}
         retaking={retakeId !== null}
         onShot={onShot}
+        onDiscard={ps.remove}
         onCancelRetake={() => setRetakeId(null)}
       />
 
@@ -155,13 +170,19 @@ function UsageToday() {
   const t = useTranslations('admin.photo');
   const locale = useLocale() as AppLocale;
   const q = useQuery({ queryKey: ['photo-usage'], queryFn: () => getPhotoUsage(), retry: false });
-  const today = q.data?.days[0];
+  const todayKey = mexicoDateKey(new Date());
+  const today = q.data?.days.find((d) => d.date === todayKey);
   return (
     <p className="text-sm text-muted" data-testid="usage-today">
-      {today ? t('usageToday', { shots: today.shots, cost: formatMoneyCents(today.costCentsMxn, locale) }) : null}{' '}
+      {today ? t('usageToday', { shots: today.shots, cost: today.costUnknown ? t('usage.costUnknown') : formatMoneyCents(today.costCentsMxn, locale) }) : null}{' '}
       <Link href="/admin/foto/uso" className="underline">
         {t('usageLink')}
       </Link>
     </p>
   );
+}
+
+/** Día calendario de hoy en México (YYYY-MM-DD), el mismo huso con que el servidor agrupa `days[].date`. */
+function mexicoDateKey(d: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
 }

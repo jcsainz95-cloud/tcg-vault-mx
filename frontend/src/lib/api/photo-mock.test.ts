@@ -8,7 +8,7 @@ describe('§FOTO mocks · regla de roles del contrato (FT-A1) y ejemplo FT-10', 
   it('súper-admin: trace y prefill; ejemplo mercado 100 000, español −15 000 ⇒ oferta 59 500', async () => {
     const q = await mockQuote({ cardId: 'c', finish: 'holofoil', language: 'es', condition: 'NM', kind: 'single' });
     expect(q.offerCents).toBe(59500);
-    expect(q.trace).toMatchObject({ marketMxnCents: 100000, languagePenalty: { cents: 15000 }, adjustedMarketCents: 85000, curvePct: 70, finalOfferCents: 59500 });
+    expect(q.trace).toMatchObject({ marketMxnCents: 100000, languagePenalty: { cents: -15000 }, adjustedMarketCents: 85000, curvePct: 70, finalOfferCents: 59500 });
     const r = await mockRecognize({ image: img, clientShotId: 'abcdefgh-1', mode: 'alta' });
     expect(r.candidates[0].prefill).toEqual({ marketCents: 100000, buySuggestedCents: 70000 });
     expect((await mockUsage()).total.shots).toBeGreaterThan(0);

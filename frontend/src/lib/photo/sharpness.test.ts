@@ -80,7 +80,9 @@ describe('§FOTO FT-17(a) · nitidez en el cliente', () => {
     expect(blurOk).toBe(12);
   });
 
-  it('el umbral es una sola constante positiva', () => {
+  it('el umbral es una sola constante positiva y las buenas del piloto real (mín. 824) no avisan', () => {
     expect(SHARPNESS_THRESHOLD).toBeGreaterThan(0);
+    expect(isBlurry(824)).toBe(false);
+    expect(isBlurry(631)).toBe(true);
   });
 });

@@ -142,13 +142,12 @@ export interface ConfirmPhotoInput {
 }
 
 /** Línea de `items/batch` para la foto; añade `source:'photo'` (FT-23) sobre el tipo ya existente. */
-export type PhotoBatchItem = BatchInventoryItemInput & { source: 'photo'; confirmAboveMarket?: boolean };
+export type PhotoBatchItem = Omit<BatchInventoryItemInput, 'acquisitionType'> & { source: 'photo'; confirmAboveMarket?: boolean };
 
 export function buildPhotoBatchItem(i: ConfirmPhotoInput): PhotoBatchItem {
   const c = i.candidate;
   const base: PhotoBatchItem = {
     productType: c.kind === 'slab' ? 'graded' : c.kind === 'sealed' ? 'sealed' : 'raw',
-    acquisitionType: 'compra',
     qty: i.quantity,
     finish: i.finish,
     source: 'photo',

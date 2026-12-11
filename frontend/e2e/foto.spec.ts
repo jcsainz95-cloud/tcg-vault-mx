@@ -96,12 +96,14 @@ test.describe('§FOTO · alta y cotizador (móvil 390, cámara simulada)', () =>
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
-  test('foto movida: se pide repetir en el cliente, sin gastar una llamada ni crear tarjeta', async ({ page }) => {
+  test('foto movida: el cliente solo avisa (Repetir / Usar así) y la foto se sube igual', async ({ page }) => {
     await open(page);
     await page.evaluate(() => ((window as unknown as { __blur: boolean }).__blur = true));
     await page.waitForTimeout(400);
     await shoot(page);
     await expect(page.getByRole('alert').filter({ hasText: P('camera.blurry') })).toBeVisible();
+    await expect(page.getByTestId('shot-card')).toHaveCount(1);
+    await page.getByRole('button', { name: P('camera.blurryRetry') }).click();
     await expect(page.getByTestId('shot-card')).toHaveCount(0);
   });
 

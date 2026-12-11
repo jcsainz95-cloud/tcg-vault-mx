@@ -19,7 +19,9 @@ interface Props {
   count: number;
   /** tarjeta que se está repitiendo, si la hay */
   retaking: boolean;
-  onShot: (n: NewShot) => void;
+  /** devuelve el id de la tarjeta creada, para poder descartarla desde el aviso de foto movida */
+  onShot: (n: NewShot) => string | void;
+  onDiscard?: (id: string) => void;
   onCancelRetake: () => void;
   tone: 'alta' | 'quote';
 }
@@ -29,7 +31,7 @@ interface Props {
  * (nitidez, FT-17a), se reduce a ≤ 1280 px y se re-codifica a JPEG sin EXIF (FT-26) y se entrega a la tira; la cámara
  * queda lista para la siguiente sin esperar.
  */
-export function PhotoCamera({ count, retaking, onShot, onCancelRetake, tone }: Props) {
+export function PhotoCamera({ count, retaking, onShot, onDiscard, onCancelRetake, tone }: Props) {
   const t = useTranslations('admin.photo.camera');
   const tk = useTranslations('admin.photo.kind');
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -41,6 +43,7 @@ export function PhotoCamera({ count, retaking, onShot, onCancelRetake, tone }: P
   const [cert, setCert] = useState('');
   const [notice, setNotice] = useState<'blurry' | 'barcode' | null>(null);
   const [barcode, setBarcode] = useState<string | null>(null);
+  const [blurryId, setBlurryId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const kindId = useId();
 
@@ -82,24 +85,23 @@ export function PhotoCamera({ count, retaking, onShot, onCancelRetake, tone }: P
   const deliver = useCallback(
     async (source: CanvasImageSource, w: number, h: number) => {
       const variance = measureSharpness(source, w, h);
-      if (variance !== null && isBlurry(variance)) {
-        navigator.vibrate?.(120);
-        setNotice('blurry');
-        return; // FT-17(a): sin gastar una llamada
-      }
+      const blurry = variance !== null && isBlurry(variance);
       const { blob, canvas } = await downscaleToJpeg(source, w, h);
       let code: string | null = null;
       if (kind === 'sealed' || kind === 'auto') {
         code = await detectBarcode(canvas, { allowFallback: kind === 'sealed' }).catch(() => null);
       }
-      setNotice(code ? 'barcode' : null);
       setBarcode(code);
-      onShot({
+      const id = onShot({
         blob,
         kindHint: kind === 'auto' ? undefined : kind,
         barcode: code ?? undefined,
         certNumber: kind === 'slab' && /^\d{6,12}$/.test(cert) ? cert : undefined,
       });
+      // FT-17(a): solo avisa; la foto ya se entregó y se sube igual.
+      if (blurry) navigator.vibrate?.(120);
+      setNotice(blurry ? 'blurry' : code ? 'barcode' : null);
+      setBlurryId(blurry && typeof id === 'string' ? id : null);
       setCert('');
     },
     [kind, cert, onShot],
@@ -177,7 +179,25 @@ export function PhotoCamera({ count, retaking, onShot, onCancelRetake, tone }: P
       </div>
 
       <div aria-live="polite" className="min-h-[1.5rem] text-sm">
-        {notice === 'blurry' && <p role="alert" className="font-medium text-accent">{t('blurry')}</p>}
+        {notice === 'blurry' && (
+          <div role="alert" className="flex flex-wrap items-center gap-3 font-medium text-accent">
+            <span>{t('blurry')}</span>
+            <button
+              type="button"
+              className="min-h-[44px] border border-accent px-3 text-xs uppercase tracking-wide"
+              onClick={() => {
+                if (blurryId) onDiscard?.(blurryId);
+                setNotice(null);
+                setBlurryId(null);
+              }}
+            >
+              {t('blurryRetry')}
+            </button>
+            <button type="button" className="min-h-[44px] px-3 text-xs uppercase tracking-wide underline" onClick={() => { setNotice(null); setBlurryId(null); }}>
+              {t('blurryKeep')}
+            </button>
+          </div>
+        )}
         {notice === 'barcode' && barcode && <p className="text-muted">{t('barcodeRead', { code: barcode })}</p>}
         {retaking && (
           <p className="text-muted">

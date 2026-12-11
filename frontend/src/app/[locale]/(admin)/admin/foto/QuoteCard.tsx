@@ -56,7 +56,8 @@ export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onTo
         if (!c!.cardId) return Promise.reject(new Error('cardId required for single'));
         return quotePhoto({ ...base, kind: 'single', cardId: c!.cardId });
       }
-      return quotePhoto({ ...base, kind: c!.kind, cardId: c!.cardId });
+      // slab/sellado no llevan `cardId` (contrato): ni aunque el candidato lo traiga.
+      return quotePhoto({ ...base, kind: c!.kind });
     },
     retry: false,
   });
@@ -110,7 +111,7 @@ export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onTo
             <dt className="text-muted">{t('traceMarket')}</dt>
             <dd>{formatMoneyCents(q.trace.marketMxnCents, locale)}</dd>
             <dt className="text-muted">{t('traceLanguage', { pct: q.trace.languagePenalty.pct })}</dt>
-            <dd>−{formatMoneyCents(q.trace.languagePenalty.cents, locale)}</dd>
+            <dd>{formatMoneyCents(q.trace.languagePenalty.cents, locale)}</dd>
             <dt className="text-muted">{t('traceAdjusted')}</dt>
             <dd>{formatMoneyCents(q.trace.adjustedMarketCents, locale)}</dd>
             <dt className="text-muted">{t('traceCurve', { pct: q.trace.curvePct })}</dt>

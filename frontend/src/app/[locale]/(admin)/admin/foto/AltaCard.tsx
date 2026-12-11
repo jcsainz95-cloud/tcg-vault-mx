@@ -126,10 +126,15 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
 
           {isSuperAdmin ? (
             <div className="flex flex-col gap-1">
-              {prefill?.marketCents != null && (
+              {changed && (
+                <p className="font-mono text-xs text-muted" data-testid="market-recalc">
+                  {t('marketRecalc', { version: versionValue === 'league' ? tf('versionLeague') : versionValue === 'es' ? tf('versionEs') : tf('versionEn') })}
+                </p>
+              )}
+              {!changed && prefill?.marketCents != null && (
                 <p className="font-mono text-xs text-muted" data-testid="market">{t('market', { amount: formatMoneyCents(prefill.marketCents, locale) })}</p>
               )}
-              {marketMissing && <p role="alert" className="text-sm text-accent">{t('noMarketOwner')}</p>}
+              {!changed && marketMissing && <p role="alert" className="text-sm text-accent">{t('noMarketOwner')}</p>}
               <Input
                 label={tf('cost')}
                 inputMode="decimal"

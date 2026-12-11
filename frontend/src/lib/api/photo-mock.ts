@@ -92,7 +92,7 @@ export async function mockQuote(req: PhotoQuoteRequest): Promise<PhotoQuoteRespo
   const out: PhotoQuoteResponse = { status: 'offer', offerCents: offer };
   if (isSuperAdmin()) {
     out.trace = {
-      marketMxnCents: market, languagePenalty: { pct: req.language === 'es' ? 15 : 0, cents: penalty },
+      marketMxnCents: market, languagePenalty: { pct: req.language === 'es' ? 15 : 0, cents: -penalty || 0 },
       adjustedMarketCents: adjusted, curvePct: 70, finalOfferCents: offer,
     };
   }

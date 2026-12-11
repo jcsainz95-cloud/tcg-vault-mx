@@ -139,4 +139,24 @@ describe('§FOTO · tira de fotos', () => {
     expect(await run({ published: false }, false)).toMatchObject({ published: false });
     expect(await run({}, true)).toMatchObject({ published: null, alreadyApplied: true });
   });
+
+  it('409 CONFLICT: reintento corto en cola, no «Repetir»', async () => {
+    recognize.mockRejectedValue(new ApiClientError(409, { code: 'CONFLICT', message: 'x' }));
+    const { result } = renderHook(() => usePhotoShots('alta', { isSuperAdmin: false }));
+    act(() => {
+      result.current.addShot({ blob: blob() });
+    });
+    await waitFor(() => expect(result.current.shots[0].status).toBe('queued'));
+    expect(recognize).toHaveBeenCalledTimes(1);
+  });
+
+  it('FT-33: con 100 fotos en la cola ya no cabe otra', () => {
+    recognize.mockReturnValue(new Promise(() => undefined));
+    const { result } = renderHook(() => usePhotoShots('alta', { isSuperAdmin: false }));
+    expect(result.current.queueHasRoom(10)).toBe(true);
+    act(() => {
+      for (let i = 0; i < 100; i += 1) result.current.addShot({ blob: blob() });
+    });
+    expect(result.current.queueHasRoom(10)).toBe(false);
+  });
 });

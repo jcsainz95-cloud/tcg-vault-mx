@@ -65,6 +65,13 @@ export interface Shot {
   dailyCap?: 'user' | 'global' | null;
 }
 
+const CONFLICT_RETRY_MS = 1_500;
+
+function isConflict(e: unknown): boolean {
+  const err = asApiError(e);
+  return !!err && (err.status === 409 || err.code === 'CONFLICT');
+}
+
 /** §13: `PHOTO_RATE` / `PHOTO_DAILY_CAP` no cuentan intento; devuelve cuánto esperar (ms) o `null` si no aplica. */
 export function throttleInfo(e: unknown, now: number = Date.now()): { waitMs: number; dailyCap: 'user' | 'global' | null } | null {
   const err = asApiError(e);
@@ -114,6 +121,9 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
   const shotsRef = useRef<Shot[]>([]);
   shotsRef.current = shots;
   const [online, setOnline] = useState(true);
+  /** FT-33: el almacenamiento del dispositivo falló al guardar una foto sin señal (no se traga en silencio) */
+  const [storageError, setStorageError] = useState(false);
+  const scheduled = useRef(new Set<string>());
   const store = useRef<ShotStore | null>(null);
   const blobs = useRef(new Map<string, QueuedShot>());
   const inFlight = useRef(new Set<string>());
@@ -162,13 +172,14 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
           // No cuenta intento ni pasa a «stuck»: espera `Retry-After` / `resetAt`.
           const next: QueuedShot = { ...q, nextAt: Date.now() + thr.waitMs };
           blobs.current.set(q.clientShotId, next);
-          await getStore().put(next).catch(() => undefined);
+          await getStore().put(next).catch(() => setStorageError(true));
           patch(q.clientShotId, { status: 'queued', dailyCap: thr.dailyCap });
-        } else if (isRetryableShotError(e)) {
+        } else if (isRetryableShotError(e) || isConflict(e)) {
           const attempts = q.attempts + 1;
-          const next: QueuedShot = { ...q, attempts, nextAt: Date.now() + retryDelayMs(attempts) };
+          // 409 CONFLICT (misma foto aún procesándose): reintento corto, no «Repetir».
+          const next: QueuedShot = { ...q, attempts, nextAt: Date.now() + (isConflict(e) ? CONFLICT_RETRY_MS : retryDelayMs(attempts)) };
           blobs.current.set(q.clientShotId, next);
-          await getStore().put(next).catch(() => undefined);
+          await getStore().put(next).catch(() => setStorageError(true));
           // Pasados los intentos: «Repetir» (la foto NO se descarta sin avisar).
           patch(q.clientShotId, { status: attempts >= QUEUE_MAX_ATTEMPTS ? 'stuck' : 'queued' });
         } else {
@@ -184,7 +195,14 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
   /** Las fotos se leen una tras otra, en orden (FT-33), sin bloquear la cámara. */
   const enqueueSend = useCallback(
     (q: QueuedShot) => {
-      chain.current = chain.current.then(() => send(q));
+      // Una sola vez por foto en la cadena; al tocarle el turno se relee la versión vigente (respeta el backoff).
+      if (scheduled.current.has(q.clientShotId)) return;
+      scheduled.current.add(q.clientShotId);
+      chain.current = chain.current.then(async () => {
+        scheduled.current.delete(q.clientShotId);
+        const cur = blobs.current.get(q.clientShotId);
+        if (cur && cur.nextAt <= Date.now()) await send(cur);
+      });
     },
     [send],
   );
@@ -263,7 +281,7 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
 
   // Reintento automático: evento `online`, y un barrido corto mientras haya fotos guardadas.
   const sweep = useCallback(() => {
-    for (const q of dueShots([...blobs.current.values()].filter((b) => shotsRef.current.some((s) => s.id === b.clientShotId && s.status === 'queued')), Date.now())) {
+    for (const q of dueShots([...blobs.current.values()].filter((b) => !inFlight.current.has(b.clientShotId) && shotsRef.current.some((s) => s.id === b.clientShotId && s.status === 'queued')), Date.now())) {
       enqueueSend(q);
     }
   }, [enqueueSend]);
@@ -359,5 +377,5 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
     [],
   );
 
-  return { shots, online, addShot, choose, setEdits, toggleManual, remove, confirm, queueHasRoom };
+  return { shots, online, storageError, addShot, choose, setEdits, toggleManual, remove, confirm, queueHasRoom };
 }
