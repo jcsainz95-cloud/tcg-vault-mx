@@ -7,26 +7,44 @@
 - El servidor decide qué ve cada rol (403 o `null`); el front no filtra ni calcula umbrales; operador: jamás un `*Cents`. Ninguna tabla ni CSV desaparece: van en `<details>`.
 
 ## 2. Titular y etiquetas — `GET /admin/reports/headline` (nueva, `staff`)
-`?area=junta|finanzas|ventas|compras|inventario|operacion|marketing&from&to&kind` (`inventario` ignora periodo; `marketing` usa el selector de semana cerrada del panel, parámetro del DTO de `screen('r',…)`, **NO MEDIDO**). Los ajustes efectivos de §3 los lee el front con `GET reports/settings`.
+`?area=junta|finanzas|ventas|compras|inventario|operacion|marketing&from&to&kind` (`area` ausente ⇒ `junta`; `inventario|operacion` ignoran periodo; `marketing` NO acepta `from/to/kind` (400): usa `weekStart` (lunes `YYYY-MM-DD`) | `week` (`YYYY-Www`) | `month`, y sin ellos la última semana cerrada, igual que `GET /admin/marketing/panel`). Los ajustes efectivos de §3 los lee el front con `GET reports/settings`. El servidor NO manda texto: solo `ruleId` + `vars` (§2.1).
 ```
-{ period, previousPeriod, basis, area, headline: { ruleId, vars } | null, supporting: [{ ruleId, vars }] (0..2),
+{ period, previousPeriod, basis, dataSince, area, headline: { ruleId, vars } | null, supporting: [{ ruleId, vars }] (0..3: ≤ 2 de apoyo + `partialNote`),
   figures: { <clave>: { valueKind: cents|count|bps|days, label } },
   goal: { monthlyCents, targetCents, progressCents, progressBps|null } | null }
 ```
 `label` ∈ `good|flat|attention|noCompare|snapshot|info|aboveGoal|belowGoal|belowMinMargin`. **Función pura** `buildHeadline(area, inputs, settings)`: sin reloj, azar, red ni IA; `inputs` = las MISMAS lecturas de la pantalla (`pnl`, `reports/sales`, `picking-list/summary`, `inventory-value`, `aging`, `buylist/profit`, `r1`); mismo input ⇒ mismo texto.
 **Reglas (la primera que se cumpla; `U`=`attentionBps` 500, `M`=`marginDropBps` 100; sobre el `deltaBps` ya redondeado). Cifra principal: Junta/Finanzas/Ventas `netSalesCents`; Compras `paidCents`; Operación vencidas; Marketing visitantes.**
-| # | `ruleId` | Condición | es | en |
-|---|---|---|---|---|
-| 1 | `noBase` | `basis:'none'`, `deltaBps:null` o sin tramo anterior | Aún no hay con qué comparar: llevas {value} en {period}. | Nothing to compare with yet: you have {value} in {period}. |
-| 2 | `moreButLessMargin` | solo P&L (Junta, Finanzas, Ventas): Δ ≥ 0 y `marginBps − previous.marginBps ≤ −M` | Vendes más que {prev}, pero cada peso deja menos. | You sell more than {prev}, but each peso earns less. |
-| 3 | `up` | Δ ≥ +U | Vas mejor que {prev}: vendes {delta} más. | You are ahead of {prev}: sales are {delta} higher. |
-| 4 | `down` | Δ ≤ −U | Vas atrás de {prev}: vendes {delta} menos. | You are behind {prev}: sales are {delta} lower. |
-| 5 | `flat` | resto | Vas parejo con {prev}. | You are on par with {prev}. |
-`{prev}` = rótulo del tramo (`compare.*`, `_R` §2); `{delta}` = `fmtPct(|deltaBps|)`. Bordes: Δ=+U ⇒ 3; Δ=−U ⇒ 4; Δ=−U+1 ⇒ 5; caída de margen = M ⇒ 2. Cambiar `U`/`M` cambia la regla del mismo caso.
-**Variantes por área** (reglas 1/3/4/5; texto en `messages`): Finanzas apoya con «De cada $100 que vendes te quedan ${x} antes (o «después») de gastos fijos» (`x=contributionCents·100/netSalesCents`; se omite si `netSales ≤ 0`). Ventas: `moreOrders`/`higherTicket`. Compras: `guidesPay`/`guidesCost` por el signo de `buylistGuideMarginCents`. Inventario (foto, sin Δ ni `noBase`): `stock` «Tienes {valor} a referencia ({costo} a costo); {n} piezas sin precio» + `idle`. Operación: `opsClear`/`opsOverdue` («{n} por reponer vencidas; la más vieja, {days} días»), sin importes. Marketing: `funnelDrop` (paso con mayor caída; «cifras de la semana», no «tasa de conversión»).
-**Apoyo (máx. 2, en orden, si aplica):** 1) `topLine`: línea con mayor `contributionCents` y la de menor margen («{line} es {pct} de la venta y deja {m} de margen»; líneas con `netSales ≤ 0` no entran); 2) `lineDown`: línea cuyo resultado más baja; 3) `ops`: `toReplaceOverdue>0` o `stuckRefunds>0`. `basis:'partial'` añade `partialNote` («contra lo que hay, datos desde {since}»).
+| # | `ruleId` | Condición |
+|---|---|---|
+| 1 | `noBase` | `basis:'none'`, `deltaBps:null` o sin tramo anterior («aún no hay con qué comparar: llevas {value} en {period}») |
+| 2 | `moreButLessMargin` | solo P&L (Junta, Finanzas, Ventas): Δ ≥ 0 y `marginBps − previous.marginBps ≤ −M` |
+| 3 | `up` | Δ ≥ +U |
+| 4 | `down` | Δ ≤ −U |
+| 5 | `flat` | resto |
+Textos (es/en) = `messages/{es,en}.json` `admin.reports.headline.rules` (cliente) y `headline-phrases.ts` (referencia del servidor); la tabla no los repite. Variante por área: el cliente busca `rules.<area>.<ruleId>` y si no existe `rules.<ruleId>` (hoy `compras.*` y `marketing.*` para 3/4/5). `{prev}` = rótulo `compare.*` de `previousKind` (`_R` §2); `{delta}` = `fmtPct(|deltaBps|)`. Bordes: Δ=+U ⇒ 3; Δ=−U ⇒ 4; Δ=−U+1 ⇒ 5; caída de margen = M ⇒ 2. Cambiar `U`/`M` cambia la regla del mismo caso.
+**Apoyo (máx. 2, en orden):** Finanzas `perHundred` (se omite si `netSales ≤ 0`); Ventas `moreOrders`/`higherTicket` (Δ ≥ U); Compras `guidesPay`/`guidesCost` (signo de `guideMarginCents`); P&L `topLine`, `lineDown` (línea cuyo resultado más baja), `ops` (`toReplaceOverdue>0` o `stuckRefunds>0`); Inventario (foto, sin Δ ni `noBase`) titular `stock` + apoyo `idle`; Operación `opsClear`/`opsOverdue` + `ops`; Marketing `funnelDrop` («cifras de la semana», no «tasa de conversión»). `basis:'partial'` añade `partialNote` **después** (total ≤ 3 elementos: 2 de apoyo + la nota).
+### 2.1 Servidor ⇄ cliente (forma EXACTA; manda el servidor, `headline.ts`)
+`vars`: `Record<string, string|number|boolean|null>`; el cliente da formato por **sufijo**: `*Cents` ⇒ pesos (quita el sufijo: `costCents`→`{cost}`), `*Bps` ⇒ `fmtPct` (`shareBps`→`{share}`), `*Step` ⇒ paso del embudo, `line`/`lowLine` ⇒ clave de línea, `since` ⇒ fecha, resto tal cual; `null` ⇒ «—». Los textos usan los nombres SIN sufijo. `value` + `valueKind` (`cents|count`): el cliente formatea `{value}` según `valueKind` (nunca asume pesos). `{prev}` y `{period}` salen de `previousKind`/`period`.
+| `ruleId` | `vars` del servidor |
+|---|---|
+| `noBase` | `value, valueKind, periodKind` |
+| `up/down/flat/moreButLessMargin` | `value, valueKind, deltaBps, previousKind, clamped, toDate` |
+| `perHundred` | `x` (pesos enteros de cada $100 = `round_half_away(bps/100)`), `afterFixed` (bool ⇒ «después» si true) |
+| `moreOrders/higherTicket` | `deltaBps` |
+| `topLine` | `line, shareBps, marginBps, lowLine, lowMarginBps` (`low*` null si coincide) |
+| `lineDown` | `line, deltaCents` (negativo) |
+| `ops` | `toReplaceOverdue, stuckRefunds` |
+| `guidesPay/guidesCost` | `guideMarginCents` (con signo; el cliente muestra el valor absoluto en `guidesCost`) |
+| `stock` | `atReferenceCents, atCostCents, pendingPriceCount` |
+| `idle` | `idleDays, pieces, costCents, shareBps` |
+| `stockPieces` (operador en `inventario`, sin dinero) | `pendingPriceCount, idlePieces, idleDays` |
+| `opsClear` / `opsOverdue` | `{}` / `n, days` (`days`=antigüedad del caso abierto más viejo, `null` ⇒ «—») |
+| `funnelDrop` | `fromStep, toStep, lostBps` (claves `view_item, add_to_cart, begin_checkout, orders`) |
+| `partialNote` | `since` |
+`figures` por área (clave = campo del servidor; sin clave ⇒ la cifra no lleva etiqueta): junta/finanzas `netSalesCents, grossProfitCents, marginBps, resultCents`; ventas `netSalesCents, orders, avgTicketCents, refundsCents`; compras `paidCents, retainedFeeCents, profitCents, recoveredBps`; inventario `atReferenceCents, atCostCents, pendingPriceCount, potentialCents, custodyCents, idleCostCents`; inventario/operador `pendingPriceCount, idlePieces`; operación `toReplaceOverdue, ship, vault, stuckRefunds, oldestOverdueDays`; marketing `visitors, igSessions, carts, orders`. Respuesta: `period/previousPeriod` `null` en `inventario|operacion` (`basis:'none'`) y en `junta` del operador; `dataSince` (top-level, `string|null`) acompaña a `basis:'partial'`; en `marketing` `period` suma `label` y `timezone`. `comparison.total.netSalesCents|grossProfitCents|resultCents|fixedCostsCents` de `pnl` = `Delta` (`cents, previousCents, deltaCents, deltaBps|null`), misma forma que el resto de renglones (`reports-finance.service.ts:119`).
 **Etiquetas.** Subir es malo en reembolsos, descuentos, costo de lo vendido, costo de guías, vencidas y dinero parado (`ef=−Δ`; si no `ef=Δ`): `noCompare` si `basis:'none'`/`deltaBps:null`; `snapshot` (foto de hoy); `info` (compras pagadas); `ef ≥ 0` `good`; `−U<ef<0` `flat`; `ef ≤ −U` `attention`. Margen: caída ≥ M `attention`, menor `flat`, ≥ 0 `good`. `marginBps < minMarginBps` ⇒ `belowMinMargin` (gana); con meta, ventas netas ⇒ `aboveGoal` si `progressCents ≥ targetCents`, si no `belowGoal`.
-**Rol.** Operador: `operacion|inventario` solo conteos; `junta` ⇒ 200 con `headline:null, supporting:[], figures:{}, goal:null`; `finanzas|ventas|compras` ⇒ 403; `marketing` = rol actual del panel (**NO MEDIDO**). Sin sesión 401.
+**Rol.** Operador: `operacion|inventario` solo conteos; `junta` ⇒ 200 con `headline:null, supporting:[], figures:{}, goal:null`; `finanzas|ventas|compras` ⇒ 403; `marketing` = permiso `marketing_read` (`super_admin` implícito; operador solo con fila `UserPermission`; si no, 403). `inventario` del operador: titular `stockPieces` y solo conteos. Sin sesión 401.
 **Meta prorrateada:** `targetCents` = Σ por mes civil MX de `goal×días del periodo en el mes/días del mes` con el prorrateo exacto de `_R` §4 (día d: `floor(m·d/N)−floor(m·(d−1)/N)`); «a la fecha» = días transcurridos; `progressCents` = `netSalesCents`; `progressBps = bpsOf(progress,target)`. Frases en `messages/{es,en}.json` (`admin.reports.headline.*`); % con `fmtPct`.
 
 ## 3. Ajustes — `GET/PUT /admin/reports/settings` (nueva; fuera de `/admin/settings`, que es `staff`)
@@ -45,7 +63,7 @@ Filas de `ConfigSetting` (sin schema; patrón `SettingKey`: clave + defecto + va
 
 ## 4. Áreas: cifras, gráfica → pregunta, campo exacto, rol
 Cada cifra = valor + `Delta` + «antes $X» + `label` (de `headline.figures`). «Tabla» = la de hoy, plegada (CSV intacto).
-- **Junta.** Cifras de `GET /admin/reports/finance/pnl`: ventas netas `total.netSalesCents`, ganancia bruta `total.grossProfitCents`, margen `total.marginBps`, resultado (`total.resultCents` si `fixedCosts.configured>0`; si no `total.contributionCents` «antes de gastos fijos»). Gráficas: línea acumulada vs tramo anterior «¿vas adelante?» (2 × `pnl/series?groupBy=day&cumulative=1`: actual y `previousPeriod`); barras pareadas `netSalesShareBps` vs `contributionShareBps` por línea «¿qué línea deja el dinero?»; sets `reports/sales.top.sets`; metas (`goal`, `launch-metrics.goals`); franja «a la fecha» (4 × `pnl/series?groupBy=month|quarter|semester|year&count=1`); colas `picking-list/summary`. Secciones y orden = `juntaSections`. Operador: solo `queues` y `goals` en conteos, sin titular.
+- **Junta.** Cifras de `GET /admin/reports/finance/pnl`: ventas netas `total.netSalesCents`, ganancia bruta `total.grossProfitCents`, margen `total.marginBps`, resultado (`total.resultCents` si `fixedCosts.configured>0`; si no `total.contributionCents` «antes de gastos fijos»). Gráficas: línea acumulada vs tramo anterior «¿vas adelante?» (2 × `pnl/series?groupBy=day&cumulative=1`: actual y `previousPeriod`); barras pareadas `netSalesShareBps` vs `contributionShareBps` por línea «¿qué línea deja el dinero?»; sets `reports/sales.top.sets`; metas (`goal` solo dueño; `GET /admin/reports/launch-metrics`, que pasa a `staff` por ser solo conteos `users, salesSettled, buylistPaid, withdrawalsNoDispute, goals`); franja «a la fecha» (4 × `pnl/series?groupBy=month|quarter|semester|year&count=1`); colas `picking-list/summary`. Secciones y orden = `juntaSections`. Operador: solo `queues` y `goals` en conteos, sin titular.
 - **Finanzas** (403 al operador). Las 4 cifras. Cascada `grossSalesCents → resultCents` «¿a dónde se va cada peso?» (pasos `discounts, refunds, cogs, paymentFee, shippingResult, fixedCosts`, solo ≠ 0); barras por línea con `comparison.byLine` «¿qué línea aporta más?»; columnas mes/trimestre/semestre/año (`pnl/series` de calendario; en curso rayado por `toDate`) «¿crece el negocio?». Tablas: P&L por línea, memo, gastos fijos.
 - **Ventas** (403). `reports/sales.totals` (ventas netas, pedidos, ticket, reembolsos). Acumulado vs anterior; `bestDays.byWeekday` «¿qué días se vende?»; `top.*` a `rankingSize`; `customers`, `mix.*`; avance de `goal`.
 - **Compras** (403). `memo.inventoryPurchasesCents` (pagado), `totals.buylist`, `buylistShippingFeeRetainedCents`, `buylistGuideMarginCents`, ganancia `buylist/profit.totals.profitCents`. `total.cogsCents` vs `memo.inventoryPurchasesCents` «¿repones al ritmo que vendes?»; tarifa vs guías `memo.buylist` «¿se pagan solas?»; `buylist/series` «¿cuándo compras?»; pagado vs `recoveredBps`.
@@ -63,7 +81,7 @@ Cada cifra = valor + `Delta` + «antes $X» + `label` (de `headline.figures`). �
 
 ## 6. Los 4 datos nuevos (`GET`, `super_admin` salvo nota; centavos enteros; `period/previousPeriod/comparison` de `_R` §2)
 ### 6.1 (a) `GET /admin/reports/buylist/profit?from&to&kind`
-Cohorte = `SellRequest` pagadas con `paidAt` en el periodo; piezas = `InventoryItem.sourceSellRequestItemId`; «vendida» = en un `OrderItem` de pedido liquidado **a la fecha de consulta** (rótulo «de lo comprado en el periodo, lo ya vendido a hoy»). Ingreso por pieza = neto sin IVA y con descuento (reparto de `_R` §3); costo = `acquisitionCostCents − acquisitionCostIvaCents` (nulo ⇒ 0, suma a `costMissingCount`).
+Cohorte = `SellRequest` pagadas con `paidAt` en el periodo; piezas = `InventoryItem.sourceSellRequestItemId`; «vendida» = en un `OrderItem` de pedido `settled` (no `refunded`) **a la fecha de consulta** (rótulo «de lo comprado en el periodo, lo ya vendido a hoy»). Ingreso por pieza = neto sin IVA y con descuento (reparto de `_R` §3); costo = `acquisitionCostCents − acquisitionCostIvaCents` (nulo ⇒ 0, suma a `costMissingCount`).
 `{ period, previousPeriod, comparison, totals:{ requestsPaid, paidCents (Σ payoutNetCents), piecesBought, piecesSold, piecesUnsold, soldRevenueNetCents, soldCostCents, retainedFeeCents, guideCostCents, profitCents, marginBps|null, recoveredBps|null }, potential:{ pieces, costCents, listCents, potentialCents }, requests:[{ requestId, folio, paidAt, paidCents, piecesBought, piecesSold, profitCents }] (50 máx., `profitCents` asc), costMissingCount }`.
 `profitCents = soldRevenueNetCents − soldCostCents − guideCostCents + retainedFeeCents` (guía y tarifa de la solicitud completa; lo no vendido va APARTE en `potential`, rotulado, fuera de la suma); `recoveredBps = soldRevenueNetCents/paidCents`; `Delta` en `paidCents`, `profitCents`, `soldRevenueNetCents`. Índice `SellRequest @@index([paidAt])`; el enlace usa el `@unique` de `schema.prisma:1283`.
 ### 6.2 (b) `GET /admin/reports/inventory/aging` (`staff`)
@@ -76,6 +94,7 @@ Inventario propio en venta (mismo predicado y MISMA función que `inventory-valu
 ### 6.4 (d) Gastos fijos y resultado después de gastos fijos
 Se construye tal cual `_R` §4 (rutas `/admin/fixed-costs`, errores `FIXED_COST_*`, prorrateo exacto por día, lista precargada, pesos) con estas decisiones:
 - **Schema:** `FixedCostConcept { id uuid; name; nameKey @unique (minúsculas, sin espacios dobles); presetKey? @unique; archivedAt?; createdAt; createdById? }` y `FixedCostAmount { id uuid; conceptId → concept (onDelete Restrict); effectiveMonth @db.Date; monthlyCents Int; createdAt; createdById?; @@unique([conceptId, effectiveMonth]); @@index([effectiveMonth]) }`. Migración `<UTC>_reports_a_fixed_costs`: tablas, `CHECK ("monthlyCents" >= 0)`, `CHECK` de día 1 en `effectiveMonth`, `INSERT … ON CONFLICT ("presetKey") DO NOTHING` con la lista de `_R` §4 (sin montos). Reversa `DROP TABLE`.
+- **Archivar:** `DELETE /admin/fixed-costs/:id` cuenta desde el MES del archivado (periodos pasados no cambian); cambiar el monto de un archivado ⇒ 409 `FIXED_COST_ARCHIVED`. `GET /admin/fixed-costs` suma `missingCount` y por concepto `archived`.
 - **Captura:** Finanzas › pestaña «Gastos fijos» (concepto, monto vigente, «Cambiar desde…», «Archivar», «Agregar»); `super_admin`; auditoría `fixed_cost.*`. Única entrada manual de este anexo.
 - **Periodos:** monto del mes = última fila con `effectiveMonth ≤ mes`; fijos del periodo = Σ por mes civil MX y concepto con prorrateo por día (mes completo = monto exacto; el tramo anterior igual).
 - **Resultado:** `PnlColumn` de `total`, `own.total` y `previous.total` pasa de `null` a `fixedCostsCents` (≥ 0) y `resultCents = contributionCents − fixedCostsCents`. `PnlReport` y `CalendarBucket` suman `fixedCosts:{ configured, missingCount, concepts }` (activos con monto / sin monto / total); `Renglón` suma ambos. El invariante `total.contributionCents == profitCents` NO cambia. Rótulo (del servidor): `configured=0` «Resultado antes de gastos fijos»; `missingCount=0` «Resultado»; `missingCount>0` «Resultado (parcial: faltan {n} gastos fijos por capturar)».
@@ -98,6 +117,19 @@ Dinero (`profit`, `buylist/series`, fijos, `headline` finanzas/ventas/compras) =
 - **RA-12** 7 áreas × 1280/390 px: titular, 4-5 cifras, secciones-pregunta con UNA gráfica y tabla en `<details>`; `aria-label`; nunca solo color (E2E, N=14).
 - **RA-13** `prisma migrate diff` vacío; reversa probada; integración COMPLETA del backend en local antes de la PR.
 **Fuera de alcance:** caja disponible, dinero comprometido, recompra a 90 días, marketplace, dólares en gastos fijos.
+
+## 8-bis. Clasificación §0-Q (C-EQ-1) de este anexo
+| Ruta | Parámetro | Clase |
+|---|---|---|
+| `GET reports/headline` | `area` | **L** (`HEADLINE_AREAS`; ausente ⇒ `junta`, otro ⇒ 400) |
+| `GET reports/headline`, `buylist/profit` | `kind` | **L** (`PERIOD_KIND_VALUES`) |
+| `GET reports/buylist/series` | `groupBy` | **L** (`day|week`) |
+| `headline` (`weekStart`/`week`/`month`), `from/to`, `launch-metrics` | — | fechas, no enum |
+Backend: REGISTRO 119→123 y `NO_ENUM_POR_RUTA` +15 ya hechos (STATUS «Backend»); `enum-query-axes` debe seguir verde.
+
+## 8-ter. Cambios pendientes por rol (decididos PROJECT > contrato > código)
+**Backend:** (1) `headline.ts:238` `xCents`→`x` = `round_half_away(bpsOf(...)/100)` en pesos (hoy manda bps con nombre `Cents`) y `headline.ts:321-323` `from/to`→`fromStep/toStep`, `lostBps`; ajustar `headline-phrases.ts` y pruebas RA-1. (2) `GET /admin/reports/launch-metrics` a `staff` (`admin.controller.ts:618` clase `@Roles(super_admin)` ⇒ el operador recibe 403 hoy); solo conteos. (3) `headline.ts:vars` ya cumplen §2.1; `HeadlineItem.vars` conserva `boolean`. (4) `opsOverdue.days`: medir que `oldestOpenCaseAt` (`headline.service.ts:91`) sea del caso VENCIDO; si no, usar la antigüedad del más viejo vencido (**NO MEDIDO**).
+**Frontend:** (1) `lib/reports/headline.ts:21-30`: formatear `value` por `valueKind` (hoy `value` pasa crudo; el mock usa `valueCents`), resolver `lowLine` como línea, `afterFixed` ⇒ clave `perHundredAfter`, `{prev}` por `previousKind` (+`clamped`,`toDate`) con respaldo en fechas, `guideMarginCents` en valor absoluto para `guidesCost`. (2) `messages/{es,en}.json` `headline.rules` (`es.json:8244-8265`): renombrar `financeShare/financeShareAfter`→`perHundred`/`perHundredAfter`; añadir `stockPieces`, variantes `compras.*`/`marketing.*` de `up|down|flat`; placeholders sin sufijo del §2.1 (`share, margin, cost, atReference, atCost, pendingPrice, pieces, idleDays, toReplaceOverdue, stuckRefunds, guideMargin, fromStep, toStep, lost`); `steps` con `view_item, add_to_cart, begin_checkout, orders`. (3) Claves de `figures` = las del servidor (`netSalesCents, grossProfitCents, marginBps, resultCents, paidCents, retainedFeeCents, profitCents, atReferenceCents, pendingPriceCount, custodyCents…`; `PnlFigures.tsx:32-44`, `PurchasesView.tsx:71-75`, `StockView.tsx:103-107`, `OpsView.tsx:65-69`); `requestsPaid`, `guideMargin`, `shippingResult` sin etiqueta. (4) Marketing: `ResumenScreen.tsx:190` y `lib/api/reports-a.ts:28-29` mandan `weekStart` (no `from/to`, 400). (5) `types/reports-a.ts:17` `vars` admite `boolean`; `HeadlineDTO` suma `dataSince`; `supporting` hasta 3. (6) `BoardView.tsx:66` `launch-metrics` ya no es solo dueño (tras backend 2); el mock del operador sin `*Cents`. (7) mocks/pruebas (`reports-a.ts`, `reports-kit.test.tsx:19-24`) a la forma del §2.1.
 
 ## 9. Preguntas abiertas
 Ninguna bloquea. Defaults: meta mensual y margen mínimo vacíos (los fija el dueño); «ganancia de compras» = cohorte por fecha de pago (si prefiere «lo vendido en el periodo» cambia solo la cohorte).
