@@ -13,6 +13,7 @@ import {
 import { ProductType } from '@prisma/client';
 import { MailMessage } from '../../mail/mail.port';
 import { AccessoryMailLine, accessoryMailTextLines } from './accessory-mail-lines';
+import { pickupBlockRows } from '../../payments/spei/spei.templates';
 import { OrderMailDiscount, OrderMailVersion, discountMailRows, discountMailTextLines, orderMailLineOf } from './order-notice.templates';
 
 /**
@@ -73,6 +74,8 @@ export interface GuestOrderMailParams {
   accessoryLines?: AccessoryMailLine[];
   /** 💰 v1.110.1 (§DSC.6, 914): solo si la orden lleva código. */
   discount?: OrderMailDiscount | null;
+  /** §LAK A.3: pedido `pickup_lak` ⇒ bloque «Cómo recoger» (dirección + botón de cita con el folio); sin guía ni rastreo de paquetería. */
+  pickup?: { address: string; whatsappUrl: string } | null;
 }
 
 const COPY = {
@@ -152,6 +155,7 @@ export function guestOrderConfirmationTemplate(
     ...accessoryMailTextLines(params.accessoryLines, l, (c) => formatMxn(c, l)),
   ];
   const discountRows = discountMailRows(params.discount, l, (c) => formatMxn(c, l));
+  const pickup = params.pickup ? pickupBlockRows({ orderNumber: params.orderNumber, address: params.pickup.address, whatsappUrl: params.pickup.whatsappUrl }, l) : null;
   const html = mailShell({
     locale: l,
     title: t.confirmTitle,
@@ -162,6 +166,7 @@ export function guestOrderConfirmationTemplate(
       spacerRow(24),
       proseRow(intro),
       spacerRow(24),
+      ...(pickup ? pickup.blocks : []),
       ruleRow(),
       spacerRow(24),
       sectionLabelRow(t.itemsLabel),
@@ -185,6 +190,7 @@ export function guestOrderConfirmationTemplate(
   const text = [
     t.confirmTitle,
     '',
+    ...(pickup ? [...pickup.text, ''] : []),
     `${t.itemsTitle}:`,
     itemsText(params.items, l),
     ...accessoryMailTextLines(params.accessoryLines, l, (c) => formatMxn(c, l)).map((x) => `- ${x}`),

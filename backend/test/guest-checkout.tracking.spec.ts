@@ -219,6 +219,8 @@ describe('POST /orders/guest/track — MINIMIZACIÓN DE DATOS (§4-G.3, criterio
         'refundedCents',
         // 💰 v1.86⟨accesorios⟩ (§AC.12, §AC.19.6, aditivo): los renglones de accesorio (`OrderAccessoryLineDTO`).
         'accessoryLines',
+        // §LAK A.2 / §SPEI B.3 (aditivos): forma de entrega y método de pago (`pickup`, `speiReceivedCents` y `paymentExpiresAt` solo cuando aplican).
+        'fulfillment', 'paymentMethod',
       ].sort(),
     );
   });

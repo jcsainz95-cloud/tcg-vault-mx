@@ -400,6 +400,26 @@ COMMIT;
   );
 }
 /**
+ * T-AC3 — quita §LAK/§SPEI (`SpeiBalanceReturn`, `OrderNotice`, 6 columnas de `Order`, 2 enums) para el B congelado, que no clasifica esas tablas (G-8 abortaría).
+ * La reversa documentada en la cabecera de la migración. Va ANTES que §FOTO (orden inverso de despliegue).
+ */
+export function revertLakSpei(schema: string): void {
+  psqlOk(
+    schema,
+    `BEGIN;
+DROP TABLE IF EXISTS "OrderNotice", "SpeiBalanceReturn";
+DROP INDEX IF EXISTS "Order_spei_expiry_idx";
+DROP INDEX IF EXISTS "Order_stripeCustomerId_idx";
+ALTER TABLE "Order" DROP COLUMN IF EXISTS "fulfillment", DROP COLUMN IF EXISTS "paymentMethod", DROP COLUMN IF EXISTS "paymentExpiresAt", DROP COLUMN IF EXISTS "speiReceivedCents", DROP COLUMN IF EXISTS "stripeCustomerId", DROP COLUMN IF EXISTS "speiRequestIpHash";
+DROP TYPE IF EXISTS "OrderFulfillment";
+DROP TYPE IF EXISTS "PaymentMethodKind";
+DELETE FROM "_prisma_migrations" WHERE migration_name = '20261230000000_lak_spei';
+COMMIT;
+`,
+    'revertLakSpei',
+  );
+}
+/**
  * T-AC3 — quita §FOTO (`SealedBarcode`, `PhotoRecognition`, `PhotoCounter` y la columna `InventoryItem.source`) para el B congelado, que no clasifica esas tablas
  * (G-8 abortaría). La reversa documentada en la cabecera de la migración. Va ANTES que §REPORTES-A (orden inverso de despliegue).
  */

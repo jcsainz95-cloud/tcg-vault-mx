@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { customerEmailOrBlank } from '../../common/customer-email';
-import { FulfillmentMode, OrderFailureReason, OrderStatus, Prisma, Role } from '@prisma/client';
+import { FulfillmentMode, OrderFailureReason, OrderFulfillment, OrderStatus, PaymentMethodKind, Prisma, Role } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { MoneyOut } from '../../common/decorators/money-out.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -38,6 +38,9 @@ const ORDER_STATUS_FILTER_VALUES: readonly OrderStatus[] = Object.values(OrderSt
 /** §PEDIDOS-FALLIDOS (PF-5) · clase **E** (C-EQ-1): `?failureReason=` DERIVADO del schema, combinable con `status`. */
 const FAILURE_REASON_FILTER_VALUES: readonly OrderFailureReason[] = Object.values(OrderFailureReason);
 const FULFILLMENT_MODE_FILTER_VALUES: readonly FulfillmentMode[] = Object.values(FulfillmentMode);
+// §LAK/§SPEI (clase E, §0 del contrato): derivados del enum de Prisma, ⛔ nunca una lista a mano.
+export const ORDER_FULFILLMENT_FILTER_VALUES: readonly OrderFulfillment[] = Object.values(OrderFulfillment);
+export const PAYMENT_METHOD_FILTER_VALUES: readonly PaymentMethodKind[] = Object.values(PaymentMethodKind);
 export const REFUND_REVIEW_FILTER_VALUES = ['pending'] as const;
 
 @Controller('admin/orders')
@@ -79,6 +82,9 @@ export class AdminOrdersController {
     @Query('fulfillmentMode') fulfillmentMode?: string,
     @Query('mismatch') mismatch?: string,
     @Query('failureReason') failureReason?: string,
+    // §LAK A.2 / §SPEI B.3 (aditivos): forma de entrega (`ship|pickup_lak`) y método de pago (`card|spei`).
+    @Query('fulfillment') fulfillment?: string,
+    @Query('paymentMethod') paymentMethod?: string,
   ) {
     // Validación TRANSVERSAL (paginación/fecha/monto/`q`) → 400 VALIDATION_ERROR (§Convenciones),
     // mismos nombres/semántica que `GET /admin/buylist`.
@@ -110,6 +116,10 @@ export class AdminOrdersController {
     if (modeFilter) where.fulfillmentMode = modeFilter;
     const failureFilter = parseEnumFilter('failureReason', failureReason, FAILURE_REASON_FILTER_VALUES);
     if (failureFilter) where.failureReason = failureFilter;
+    const fulfillmentFilter = parseEnumFilter('fulfillment', fulfillment, ORDER_FULFILLMENT_FILTER_VALUES);
+    if (fulfillmentFilter) where.fulfillment = fulfillmentFilter;
+    const paymentMethodFilter = parseEnumFilter('paymentMethod', paymentMethod, PAYMENT_METHOD_FILTER_VALUES);
+    if (paymentMethodFilter) where.paymentMethod = paymentMethodFilter;
     const mismatchFilter = parseEnumFilter('mismatch', mismatch, ['true', 'false'] as const);
     if (mismatchFilter) {
       const ids = distinctOrders(await findUnassignedLines(this.prisma));
@@ -159,8 +169,12 @@ export class AdminOrdersController {
       // 💰 v1.80.8.6: las columnas del motivo «tras envío» ⛔ no viajan crudas — NINGUNA de las cinco (QA MENOR-1,
       // 2026-10-04: tampoco `fullRefundAfterShipment` ni `shippedRefundReason`). La fila lleva SOLO `refundReviewPending`
       // (§M3); el detalle trae `fullRefundReview`. Lo fija `test/admin-orders.list-review-columns.spec.ts`.
-      data: data.map(({ user, refunds, stripeFeeCents: _sf, feeConvention: _fc, fullRefundAfterShipment, shippedRefundReason, shippedRefundNote: _n, shippedRefundReasonAt: _a, shippedRefundReasonByUserId: _b, visitUtmSource: _v1, visitUtmMedium: _v2, visitUtmCampaign: _v3, visitUtmContent: _v4, visitReferrer: _v5, ...o }) => ({
+      data: data.map(({ user, refunds, stripeFeeCents: _sf, feeConvention: _fc, fullRefundAfterShipment, shippedRefundReason, shippedRefundNote: _n, shippedRefundReasonAt: _a, shippedRefundReasonByUserId: _b, visitUtmSource: _v1, visitUtmMedium: _v2, visitUtmCampaign: _v3, visitUtmContent: _v4, visitReferrer: _v5, speiRequestIpHash: _ip, stripeCustomerId: _cus, ...o }) => ({
         ...o,
+        // §SPEI B.3: etiqueta derivada (sin estado nuevo): `pending` + `spei` = «Esperando transferencia».
+        awaitingTransfer: o.status === 'pending' && o.paymentMethod === 'spei',
+        // §LAK A.1.4: «Recoger en Lak» (etiqueta de armado).
+        pickupLak: o.fulfillment === 'pickup_lak',
         refundReviewPending: isRefundReviewPending({ fullRefundAfterShipment, shippedRefundReason }),
         isGuestOrder: o.guestEmail != null,
         unassignedItemCount: unassignedByOrder.get(o.id) ?? 0,
@@ -189,6 +203,11 @@ export class AdminOrdersController {
         guestEmail: true,
         orderNumber: true,
         fulfillmentMode: true,
+        // §LAK/§SPEI: forma de entrega, método de pago, recibido/faltante y vencimiento de la transferencia.
+        fulfillment: true,
+        paymentMethod: true,
+        paymentExpiresAt: true,
+        speiReceivedCents: true,
         // §PEDIDOS-FALLIDOS (PF-5): motivo del fallo y correo de recuperación (null si no aplica; el panel los muestra con `failed`).
         failureReason: true,
         failureDetail: true,

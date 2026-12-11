@@ -297,6 +297,8 @@ export interface OrderRefundedParams {
   totalCents: number;
   /** ⭐ v1.80.4 (§M4-SHIP.18.6, §R.3) — variante `vault`: la compra se deshace y sus cartas salen de «Mi bóveda». */
   vault?: boolean;
+  /** §SPEI regla 12: pedido pagado por transferencia ⇒ texto de la cuenta de origen (hasta 5 días hábiles). */
+  viaSpei?: boolean;
 }
 
 /**
@@ -326,9 +328,13 @@ export function orderRefundedTemplate(
     : en
       ? `We refunded order ${params.orderNumber} in full.`
       : `Reembolsamos completo tu pedido ${params.orderNumber}.`;
-  const bankNote = en
-    ? 'Your bank decides when it shows up; it usually takes a few business days.'
-    : 'Tu banco decide cuándo aparece; suele tardar unos días hábiles.';
+  const bankNote = params.viaSpei
+    ? en
+      ? 'It will reach the bank account you paid from, by SPEI. It can take up to 5 business days.'
+      : 'Te llegará a la cuenta desde la que pagaste por SPEI; puede tardar hasta 5 días hábiles.'
+    : en
+      ? 'Your bank decides when it shows up; it usually takes a few business days.'
+      : 'Tu banco decide cuándo aparece; suele tardar unos días hábiles.';
   const totalLabel = en ? 'REFUNDED' : 'TE DEVOLVIMOS';
   const total = money(params.totalCents, l);
   const url = orderDetailUrl(params.orderId, l);

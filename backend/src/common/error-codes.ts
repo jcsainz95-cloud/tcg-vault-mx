@@ -278,6 +278,10 @@ export const ErrorCode = {
   // (> MAX_CENTS = 2_147_483_647). Un agregado NO se puede clampar en silencio (recortar = subcobro):
   // se RECHAZA el checkout con 422 en vez de reventar al persistir la Order (excepción Postgres = DoS).
   AMOUNT_TOO_LARGE: 'AMOUNT_TOO_LARGE',
+  // §LAK / §SPEI (API_CONTRACT_LAK_SPEI §B.3): 409 la opción no está disponible (interruptor apagado, o la cuenta de Stripe aún no tiene SPEI).
+  PICKUP_DISABLED: 'PICKUP_DISABLED', // 409 `lak_pickup_enabled=off`
+  SPEI_UNAVAILABLE: 'SPEI_UNAVAILABLE', // 409 `spei_mode=off` o sin capacidad en Stripe
+  SPEI_PENDING_LIMIT: 'SPEI_PENDING_LIMIT', // 409 más de 3 pedidos SPEI pendientes por correo/cuenta o IP
   CARD_DECLINED: 'CARD_DECLINED', // B1: StripeCardError mapeado a error de negocio legible
   PAYMENT_PROVIDER_UNAVAILABLE: 'PAYMENT_PROVIDER_UNAVAILABLE', // A2: fallo del PI → reintento
 

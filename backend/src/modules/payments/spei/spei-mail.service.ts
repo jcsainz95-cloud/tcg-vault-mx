@@ -1,0 +1,169 @@
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { MAIL_PORT, MailPort } from '../../mail/mail.port';
+import { OrderAccessTokenService } from '../../orders/order-access-token.service';
+import { SettingsService } from '../../settings/settings.service';
+import { SettingKey } from '../../settings/settings.constants';
+import { LAK_PICKUP, pickupWhatsappUrl } from '../../orders/lak-pickup';
+import {
+  SpeiInstructionsMailParams,
+  SpeiReturnReason,
+  pickupReadyTemplate,
+  speiExpiredTemplate,
+  speiInstructionsTemplate,
+  speiPartialTemplate,
+  speiReminderTemplate,
+  speiReturnTemplate,
+} from './spei.templates';
+
+export type MailBody = { to: string; subject: string; html: string; text: string };
+
+/** Lo mínimo de un pedido que necesitan los correos. */
+export interface NoticeOrder {
+  id: string;
+  orderNumber: string | null;
+  userId: string | null;
+  guestEmail: string | null;
+  locale: string | null;
+  paymentExpiresAt?: Date | null;
+}
+
+/**
+ * §SPEI/§LAK — correos IDEMPOTENTES por pedido, tipo y escalón. `OrderNotice (orderId, kind, ref)` es único: el correo se manda SOLO si el
+ * INSERT ganó (dos ejecuciones simultáneas del barrido o dos entregas de webhook ⇒ UN correo). Si el envío falla se borra la marca y el
+ * siguiente ciclo reintenta. ⛔ Un fallo de correo jamás propaga: no puede hacer que un webhook de Stripe responda != 2xx.
+ */
+@Injectable()
+export class SpeiMailService {
+  private readonly logger = new Logger(SpeiMailService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly tokens: OrderAccessTokenService,
+    private readonly settings: SettingsService,
+    @Optional() @Inject(MAIL_PORT) private readonly mail?: MailPort,
+  ) {}
+
+  async sendOnce(orderId: string, kind: string, ref: string, build: () => Promise<MailBody | null>): Promise<'sent' | 'skipped' | 'failed'> {
+    try {
+      await this.prisma.orderNotice.create({ data: { orderId, kind, ref } });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return 'skipped';
+      this.logger.error(`order notice ${kind} no se pudo reservar (${(e as Error).name})`);
+      return 'failed';
+    }
+    try {
+      if (!this.mail) throw new Error('MAIL_PORT unavailable');
+      const msg = await build();
+      if (!msg) {
+        await this.prisma.orderNotice.deleteMany({ where: { orderId, kind, ref } });
+        return 'skipped';
+      }
+      await this.mail.send(msg);
+      return 'sent';
+    } catch (e) {
+      await this.prisma.orderNotice.deleteMany({ where: { orderId, kind, ref } }).catch(() => undefined);
+      this.logger.error(`order notice ${kind} falló para ${orderId}: ${e instanceof Error ? e.name : 'error'}`);
+      return 'failed';
+    }
+  }
+
+  private origin(): string {
+    const raw = this.config.get<string>('APP_BASE_URL') ?? '';
+    return raw.split(',')[0].trim() || 'http://localhost:3000';
+  }
+
+  async recipientOf(order: NoticeOrder): Promise<{ email: string; locale: string | null } | null> {
+    if (order.guestEmail) return { email: order.guestEmail, locale: order.locale };
+    if (!order.userId) return null;
+    const u = await this.prisma.user.findUnique({ where: { id: order.userId }, select: { email: true, locale: true, anonymizedAt: true } });
+    return u && !u.anonymizedAt && u.email ? { email: u.email, locale: order.locale ?? u.locale } : null;
+  }
+
+  /** Enlace al pedido: invitado ⇒ token de pedido con vigencia `ttl SPEI + 7 días` (§B.1.11); cuenta ⇒ detalle del pedido. */
+  async orderUrlOf(order: NoticeOrder, locale: string | null): Promise<string> {
+    const l = locale === 'en' ? 'en' : 'es';
+    if (order.guestEmail) {
+      const ttlHours = await this.settings.getNumber(SettingKey.SPEI_RESERVATION_TTL_HOURS);
+      const { clear } = await this.tokens.issue(order.id, { rotate: false, ttlMs: (ttlHours + 7 * 24) * 3_600_000 });
+      return `${this.origin()}/${l}/pedido?token=${encodeURIComponent(clear)}`;
+    }
+    return `${this.origin()}/${l}/orders/${order.id}`;
+  }
+
+  private async paramsOf(
+    order: NoticeOrder,
+    locale: string | null,
+    i: { clabe: string; bankName: string; reference: string; amountRemainingCents: number; hostedInstructionsUrl: string | null },
+    pickup: boolean,
+  ): Promise<SpeiInstructionsMailParams> {
+    return {
+      orderNumber: order.orderNumber ?? '',
+      clabe: i.clabe,
+      bankName: i.bankName,
+      reference: i.reference,
+      amountRemainingCents: i.amountRemainingCents,
+      expiresAt: order.paymentExpiresAt ?? new Date(),
+      hostedInstructionsUrl: i.hostedInstructionsUrl,
+      orderUrl: await this.orderUrlOf(order, locale),
+      pickup,
+    };
+  }
+
+  async sendInstructions(order: NoticeOrder, i: Parameters<SpeiMailService['paramsOf']>[2], pickup: boolean): Promise<void> {
+    await this.sendOnce(order.id, 'spei_instructions', '', async () => {
+      const to = await this.recipientOf(order);
+      if (!to) return null;
+      return { ...speiInstructionsTemplate(await this.paramsOf(order, to.locale, i, pickup), to.locale), to: to.email };
+    });
+  }
+
+  async sendReminder(order: NoticeOrder, hoursLeft: 24 | 6, i: Parameters<SpeiMailService['paramsOf']>[2], pickup: boolean): Promise<void> {
+    await this.sendOnce(order.id, `spei_remind_${hoursLeft}h`, '', async () => {
+      const to = await this.recipientOf(order);
+      if (!to) return null;
+      return { ...speiReminderTemplate({ ...(await this.paramsOf(order, to.locale, i, pickup)), hoursLeft }, to.locale), to: to.email };
+    });
+  }
+
+  async sendPartial(order: NoticeOrder, receivedCents: number, i: Parameters<SpeiMailService['paramsOf']>[2], pickup: boolean): Promise<void> {
+    await this.sendOnce(order.id, 'spei_partial', String(receivedCents), async () => {
+      const to = await this.recipientOf(order);
+      if (!to) return null;
+      return { ...speiPartialTemplate({ ...(await this.paramsOf(order, to.locale, i, pickup)), receivedCents }, to.locale), to: to.email };
+    });
+  }
+
+  async sendExpired(order: NoticeOrder, returningCents: number): Promise<void> {
+    await this.sendOnce(order.id, 'spei_expired', '', async () => {
+      const to = await this.recipientOf(order);
+      if (!to) return null;
+      const l = to.locale === 'en' ? 'en' : 'es';
+      const retryUrl = `${this.origin()}/${l}/checkout`;
+      return { ...speiExpiredTemplate({ orderNumber: order.orderNumber ?? '', retryUrl, returningCents }, to.locale), to: to.email };
+    });
+  }
+
+  async sendReturn(order: NoticeOrder, txnKey: string, amountCents: number, reason: SpeiReturnReason): Promise<void> {
+    await this.sendOnce(order.id, 'spei_return', txnKey, async () => {
+      const to = await this.recipientOf(order);
+      if (!to) return null;
+      return { ...speiReturnTemplate({ orderNumber: order.orderNumber, amountCents, reason }, to.locale), to: to.email };
+    });
+  }
+
+  // ------------------------------------------------------------------ §LAK
+  async sendPickup(order: NoticeOrder, kind: 'ready' | 'remind', days?: number): Promise<'sent' | 'skipped' | 'failed'> {
+    return this.sendOnce(order.id, kind === 'ready' ? 'pickup_ready' : `pickup_remind_${days}`, '', async () => {
+      const to = await this.recipientOf(order);
+      if (!to) return null;
+      return {
+        ...pickupReadyTemplate({ orderNumber: order.orderNumber ?? '', address: LAK_PICKUP.address, whatsappUrl: pickupWhatsappUrl(order.orderNumber ?? '', to.locale), kind, days }, to.locale),
+        to: to.email,
+      };
+    });
+  }
+}

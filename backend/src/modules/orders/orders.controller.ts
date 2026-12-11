@@ -74,9 +74,9 @@ export class OrdersController {
     // §ORIGEN-VISITA: independiente de `measurement`; saneador puro, nunca lanza.
     const cols = mergeOriginColumns(m?.columns, dto.visitOrigin);
     // 💰 v1.110 (§DSC.6): `discountCode` opcional; sin él, la llamada de hoy (I-1). `429` ⇒ cabecera `Retry-After`.
-    const result = await (dto.discountCode === undefined
+    const result = await (dto.discountCode === undefined && dto.paymentMethod === undefined && dto.fulfillment === undefined
       ? this.orders.createSession(userId, dto.inventoryItemIds, dto.billingProfileId, cols)
-      : this.orders.createSession(userId, dto.inventoryItemIds, dto.billingProfileId, cols, { discountCode: dto.discountCode, ip })
+      : this.orders.createSession(userId, dto.inventoryItemIds, dto.billingProfileId, cols, { discountCode: dto.discountCode, ip, paymentMethod: dto.paymentMethod, fulfillment: dto.fulfillment })
     ).catch((e: unknown) => {
       const retryAfter = retryAfterOf(e);
       if (retryAfter !== null) res.setHeader('Retry-After', String(retryAfter));

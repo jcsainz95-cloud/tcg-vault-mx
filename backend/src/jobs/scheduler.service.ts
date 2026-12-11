@@ -37,6 +37,7 @@ import { MarketingSearchMissService } from '../modules/marketing/marketing-searc
 import { DemandMatchService } from '../modules/demand/demand-match.service';
 import { MarketingWeeklyDigestService } from '../modules/marketing/marketing-weekly-digest.service';
 import { OrderRecoveryMailJob } from '../modules/orders/order-recovery-mail.job';
+import { SpeiJobsService } from '../modules/payments/spei/spei-jobs.service';
 import { CardShowContactsSyncService } from '../modules/card-show/eventos/card-show-contacts-sync.service';
 import { CardShowNoticesService } from '../modules/card-show/eventos/card-show-notices.service';
 import { IndexInspectionService } from '../modules/marketing/index-inspection.service';
@@ -210,6 +211,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly usersPhoneBackfill?: UsersPhoneBackfillService,
     // §AUTO-ENLACE fase 2: tanda diaria `catalog-auto-link` (al final por la misma razón: listas posicionales de los specs).
     @Optional() private readonly catalogAutoLink?: CatalogAutoLinkService,
+    // §SPEI (API_CONTRACT_LAK_SPEI §B.4) + §LAK A.5: sondeo de capacidad, conciliación, devoluciones de saldo y recordatorios de recogida. Al final y `@Optional()`.
+    @Optional() private readonly speiJobs?: SpeiJobsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -455,6 +458,19 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       await this.queue.add('order-recovery-mail', {}, this.repeatEvery('order-recovery-mail', '*/10 * * * *'));
     } else {
       this.logger.error('Scheduler: OrderRecoveryMailJob NO está inyectado; order-recovery-mail no queda programado.');
+    }
+
+    // §SPEI B.4: `spei-capability-probe` al desplegar y cada 15 min (mide cada 6 h cuando ya está activo); `spei-reconcile` cada hora (minuto 10);
+    // `spei-balance-return` cada 10 min (reintentos con backoff) y `spei-balance-scan` a las 04:30 UTC; §LAK A.5: `pickup-reminder` cada 6 h.
+    if (this.speiJobs) {
+      await this.queue.add('spei-capability-probe', {}, this.repeatEvery('spei-capability-probe', '*/15 * * * *'));
+      await this.queue.add('spei-capability-probe', {}, { jobId: 'spei-capability-probe-boot', removeOnComplete: true, removeOnFail: 20 });
+      await this.queue.add('spei-reconcile', {}, this.repeatEvery('spei-reconcile', '10 * * * *'));
+      await this.queue.add('spei-balance-return', {}, this.repeatEvery('spei-balance-return', '*/10 * * * *'));
+      await this.queue.add('spei-balance-scan', {}, this.repeatEvery('spei-balance-scan', '30 4 * * *'));
+      await this.queue.add('pickup-reminder', {}, this.repeatEvery('pickup-reminder', '0 */6 * * *'));
+    } else {
+      this.logger.error('Scheduler: SpeiJobsService NO está inyectado; los jobs de SPEI y de recogida no quedan programados.');
     }
 
     // §CARDSHOW-EVENTOS: `card-show-contacts-sync` cada hora (minuto 5) y UNA vez al desplegar (idempotente por buzón).
@@ -711,6 +727,16 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.supplyExpiry?.run() ?? null;
       case 'order-recovery-mail':
         return this.orderRecoveryMail?.run() ?? null;
+      case 'spei-capability-probe':
+        return this.speiJobs?.runProbe() ?? null;
+      case 'spei-reconcile':
+        return this.speiJobs?.runReconcile() ?? null;
+      case 'spei-balance-return':
+        return this.speiJobs?.runBalanceReturns() ?? null;
+      case 'spei-balance-scan':
+        return this.speiJobs?.runDailyBalanceScan() ?? null;
+      case 'pickup-reminder':
+        return this.speiJobs?.runPickupReminders() ?? null;
       case 'card-show-contacts-sync':
         return this.cardShowContactsSync?.run() ?? null;
       case 'card-show-announce-notice':

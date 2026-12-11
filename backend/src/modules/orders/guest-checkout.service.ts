@@ -17,6 +17,8 @@ import { StripeService } from '../payments/stripe.service';
 import { OrdersService, OwnReservation } from './orders.service';
 import { frozenDirectShipBreakdownOf, frozenShippingRuleOf } from './frozen-breakdown';
 import { RESERVATION_TX_OPTIONS, lockReservationGate, reservedUntilFrom } from './reservation';
+import { LAK_PICKUP, pickupDtoOf } from './lak-pickup';
+import { SpeiPaymentBlock, SpeiService } from '../payments/spei/spei.service';
 import { OrderAccessTokenService } from './order-access-token.service';
 import { activeShipment, clientRefundOf, customerAddressSnapshotOf, publicStatus, refundedCentsOf } from './order-public-status';
 import { CUSTOMER_TIMELINE_EVENTS_SELECT, TimelineEventRow, providerTrackingUrlOf, toCustomerTimeline } from '../shipments/customer-timeline';
@@ -27,7 +29,7 @@ import { shipCartOf } from '../shipping-quote/ship-cart';
 import { ShipCartInput, shipProfileOf } from '../shipping-quote/ship-profile';
 import { ShippingQuoteRequestDto, shippingQuoteCartDtoOf } from './dto/shipping-quote.dto';
 import { blankToNull } from '../users/address-rules';
-import { GuestQuoteDto, GuestResendLinkDto, GuestSessionDto } from './dto/guest-checkout.dto';
+import { GuestAddressInput, GuestQuoteDto, GuestResendLinkDto, GuestSessionDto } from './dto/guest-checkout.dto';
 import { maskEmail, maskPostalCode, maskRecipientName, normalizeEmail } from './guest-privacy';
 import {
   DAY_MS,
@@ -174,6 +176,8 @@ export class GuestCheckoutService {
     private readonly discountsSvc?: DiscountsService,
     // 💰 §ENV3: el motor de envío por CP. `@Optional()` por los unitarios a mano; con `ship_v3_enabled=off` (default) ni se consulta.
     @Optional() private readonly shipQuotes?: ShippingQuoteService,
+    // §SPEI: el correo de instrucciones y la capacidad de la cuenta. `@Optional()` por los unitarios a mano.
+    @Optional() private readonly spei?: SpeiService,
   ) {}
 
   private get discounts(): DiscountsService {
@@ -252,7 +256,8 @@ export class GuestCheckoutService {
     const choice = empty ? null : await boxChoiceOf(this.prisma as unknown as Prisma.TransactionClient, acc.units);
     // 💰 §ENV3: con `ship_v3_enabled=on` y un `shippingQuoteId` VIGENTE para este CP/carrito, la tarifa es la cotizada; sin él (o inválido) el
     // quote es el de siempre (solo informa: lo cobrado lo decide `session`, que exige la cotización).
-    const quoted = empty ? null : await this.quotedShipFee(dto.shippingQuoteId, dto.shippingAddress?.postalCode ?? null, items, acc.units, subtotalCents + acc.subtotalCents, code !== null);
+    // §LAK A.1.3: `pickup_lak` ⇒ envío 0 (sin cotización, sin umbrales, sin caja): la misma cadena con `E = 0`.
+    const quoted = empty ? null : dto.fulfillment === 'pickup_lak' ? 0 : await this.quotedShipFee(dto.shippingQuoteId, dto.shippingAddress?.postalCode ?? null, items, acc.units, subtotalCents + acc.subtotalCents, code !== null);
     const computed = await this.quoteBreakdowns(subtotalCents + acc.subtotalCents, subtotalCents, empty, itemsEmpty, ivaDials, choice, empty ? null : kind, quoted);
     // Desglose CONGELADO de la orden propia cuando rige (coversCart y no vencida): lo que el PI cobra.
     const breakdownToday: DirectShipBreakdownDTO = frozenOrder
@@ -431,8 +436,17 @@ export class GuestCheckoutService {
    * 💰 v1.109 (§4-G.12 punto 5) — `GET /checkout/shipping-rule`: las `E` ya derivadas con los diales vivos. Informativo
    * (la ficha, sin cotizar): lo cobrado lo decide `session`.
    */
-  async publicShippingRule(): Promise<PublicShippingRuleDTO & { v3Enabled: boolean }> {
-    return { ...publicShippingRuleOf(await this.directShipDials()), v3Enabled: this.shipQuotes ? await this.shipQuotes.enabled() : false };
+  async publicShippingRule(): Promise<PublicShippingRuleDTO & { v3Enabled: boolean; pickupLak: { enabled: boolean; name: string; address: string }; speiAvailable: boolean; speiTtlHours: number }> {
+    const spei = this.spei ? await this.spei.publicInfo().catch(() => null) : null;
+    return {
+      ...publicShippingRuleOf(await this.directShipDials()),
+      v3Enabled: this.shipQuotes ? await this.shipQuotes.enabled() : false,
+      // §LAK A.2: la opción «Recoger en Lak»; la dirección sale de UNA constante (`LAK_PICKUP`).
+      pickupLak: { enabled: (await this.settings.get<boolean>(SettingKey.LAK_PICKUP_ENABLED)) !== false, name: LAK_PICKUP.name, address: LAK_PICKUP.address },
+      // §SPEI B.3: `false` ⇒ el frontend NO pinta la opción (caché 60 s).
+      speiAvailable: spei?.speiAvailable ?? false,
+      speiTtlHours: spei?.speiTtlHours ?? 72,
+    };
   }
 
   /**
@@ -490,25 +504,34 @@ export class GuestCheckoutService {
         { upsell: true, reason: 'VAULT_REQUIRES_ACCOUNT' },
       );
     }
-    this.assertMxAddress(dto.shippingAddress.country);
-    // §NOMBRE-APELLIDO §6: dos casillas con §2 (1–4; sin regla 5, no hay cuenta); `recipientName` unido en el snapshot.
-    const { recipientName } = assertRecipientFirstLast(dto.shippingAddress.recipientFirstName, dto.shippingAddress.recipientLastName);
-    // §CELULAR-ALTA (v2 §6.6): celular del invitado con el helper estricto; se guarda el normalizado.
-    const guestPhone = assertValidPhone(dto.shippingAddress.phone);
-
+    // §LAK A.2: «Recoger en Lak (con cita)». Sin dirección, CP, teléfono de envío ni cotización; con el interruptor apagado ⇒ `409 PICKUP_DISABLED`.
+    const pickup = dto.fulfillment === 'pickup_lak';
+    if (pickup && (await this.settings.get<boolean>(SettingKey.LAK_PICKUP_ENABLED)) === false) {
+      throw BusinessException.conflict('PICKUP_DISABLED', 'Pickup at Lak is not available right now; ship it instead.');
+    }
+    // §SPEI: `409 SPEI_UNAVAILABLE` ANTES de reservar nada.
+    const speiPrep = await this.orders.prepareSpei(dto.paymentMethod, requestIp);
+    if (!pickup && !dto.shippingAddress) {
+      throw BusinessException.validation('VALIDATION_ERROR', 'shippingAddress is required unless fulfillment is pickup_lak', { field: 'shippingAddress' });
+    }
     // Anti-enumeración (criterio 56): NO se consulta `User` por este correo. Que tenga cuenta o no
     // es indistinguible desde fuera (mismo status, mismo shape, mismos tiempos).
     const guestEmail = normalizeEmail(dto.email);
     // ⭐ v1.80.12.5 (§M4-SHIP.19.25.1, `HECHOS.md:57`): `resolveAddressGeo` decide qué se guarda y ⛔ NUNCA rechaza
     // por geografía (con el catálogo vacío la tienda vende). Corre ANTES de reservar y antes del PaymentIntent; la
     // colonia sigue obligatoria como texto (pipe). `check` no se persiste.
-    const { check: _check, ...geo } = await this.postalCodes.resolveAddressGeo(
-      dto.shippingAddress.postalCode,
-      dto.shippingAddress.neighborhood,
-      dto.shippingAddress.city,
-      dto.shippingAddress.state,
-    );
-    const addressSnapshot = this.toAddressSnapshot({ ...dto.shippingAddress, ...geo, phone: guestPhone, recipientName });
+    // §LAK: sin dirección ⇒ `addressSnapshot = null` (el pedido no la guarda).
+    let addressSnapshot: GuestAddressSnapshot | null = null;
+    if (!pickup) {
+      const addr = dto.shippingAddress as GuestAddressInput;
+      this.assertMxAddress(addr.country);
+      // §NOMBRE-APELLIDO §6: dos casillas con §2 (1–4; sin regla 5, no hay cuenta); `recipientName` unido en el snapshot.
+      const { recipientName } = assertRecipientFirstLast(addr.recipientFirstName, addr.recipientLastName);
+      // §CELULAR-ALTA (v2 §6.6): celular del invitado con el helper estricto; se guarda el normalizado.
+      const guestPhone = assertValidPhone(addr.phone);
+      const { check: _check, ...geo } = await this.postalCodes.resolveAddressGeo(addr.postalCode, addr.neighborhood, addr.city, addr.state);
+      addressSnapshot = this.toAddressSnapshot({ ...addr, ...geo, phone: guestPhone, recipientName });
+    }
 
     // v1.68 (§4-R.3): la reserva PROPIA existe SOLO si el body trae `retryOfCheckoutToken` válido
     // que resuelve a una orden `pending` de ESTE correo. Sin reclamo ⇒ conducta de hoy, literal.
@@ -534,10 +557,11 @@ export class GuestCheckoutService {
     const itemTypes = items.map((i) => i.productType);
     const kindOf = (part: SessionAccessoryPart | null) =>
       shippingRuleKindOf({ productTypes: itemTypes, accessoryLineCount: part?.loose.length ?? 0, energyBundleCount: part?.bundles.length ?? 0 });
-    const shipDials = await this.directShipDials();
+    // §LAK: `pickup_lak` ⇒ los diales de envío valen 0 (la misma cadena única de importes con `E = 0`); sin cotización, umbral ni caja.
+    const shipDials = pickup ? dialsWithQuotedFee(await this.directShipDials(), 0) : await this.directShipDials();
     const ivaRatePct = ivaDials.ivaRatePct;
     // 💰 §ENV3: con `ship_v3_enabled=on` el cobro sale de la cotización firmada (se contrasta DENTRO de la tx con el carrito ya podado/apartado).
-    const shipView = this.shipQuotes && (await this.shipQuotes.enabled()) ? await this.shipQuotes.view() : null;
+    const shipView = !pickup && this.shipQuotes && (await this.shipQuotes.enabled()) ? await this.shipQuotes.view() : null;
     // Sin accesorios, el desglose de hoy se arma FUERA de la tx (un `AMOUNT_TOO_LARGE` sale antes de tocar nada).
     const breakdownPre = withAccessories || shipView
       ? null
@@ -586,7 +610,7 @@ export class GuestCheckoutService {
           const cart = shipCartOf(items, part?.units ?? [], S);
           const g = this.shipQuotes.gate({
             token: dto.shippingQuoteId,
-            cp: dto.shippingAddress.postalCode,
+            cp: (dto.shippingAddress as GuestAddressInput).postalCode,
             profile: shipProfileOf(cart, shipView),
             subtotalCents: S,
             freeFromCents: shipView.freeFromCents,
@@ -601,7 +625,10 @@ export class GuestCheckoutService {
           this.orders.isReusable(own[0], dto.inventoryItemIds) &&
           (await this.sameAccessoryCart(tx, own[0].order.id, part)) &&
           (await sameCodeAsOrder(tx, own[0].order.id, code)) &&
-          sameShipQuote(own[0].order.shippingQuoteSnapshot, sq)
+          // §LAK/§SPEI: el reuso exige la MISMA forma de entrega y el MISMO método de pago (si no, se sustituye y se cancela su PI).
+          own[0].order.fulfillment === (pickup ? 'pickup_lak' : 'ship') &&
+          own[0].order.paymentMethod === (speiPrep ? 'spei' : 'card') &&
+          (pickup || sameShipQuote(own[0].order.shippingQuoteSnapshot, sq))
         ) {
           // `renewReservation` renueva piezas y renglones de accesorio (§AC.6 (3)).
           const reservedUntil = await this.orders.renewReservation(tx, own[0].order.id, now);
@@ -612,11 +639,13 @@ export class GuestCheckoutService {
           await this.orders.supersedeOwnOrder(tx, o);
           supersededOrderIds.push(o.order.id);
         }
+        // §SPEI regla 6: máx. 3 pendientes por correo y por IP (tras sustituir las propias, que ya no cuentan).
+        if (speiPrep) await this.orders.assertSpeiPendingLimit(tx, { guestEmail, ipHash: speiPrep.ipHash });
 
         // 💰 §AC.7 + v1.109 (§4-G.12 pasos 1–3): la clase (piezas + renglones + paquetes), el umbral sobre `S` (TODO el
         // subtotal, I-AC-1) y la caja grande. Sin accesorios ⇒ `breakdownPre` (solo piezas).
         const kind = kindOf(part);
-        const choice: BoxChoice | null = part ? await boxChoiceOf(tx, part.units) : null;
+        const choice: BoxChoice | null = part && !pickup ? await boxChoiceOf(tx, part.units) : null;
         // 💰 §ENV3: con cotización vigente la caja grande de §AC.7 no cobra (el perfil ya está en el costo): `feeChoice = null`.
         const feeChoice = sq ? null : choice;
         let breakdown: DirectShipBreakdownDTO;
@@ -653,7 +682,9 @@ export class GuestCheckoutService {
         const boxSnapshot = part ? boxSnapshotOf(choice, baseFeeCents, part.units) : null;
         // v1.68.1: por el `tx` (una sola conexión por checkout; ver `OrdersService.nextOrderNumber`).
         const orderNumber = await this.orders.nextOrderNumber(tx);
-        const reservedUntil = reservedUntilFrom(now);
+        // §SPEI regla 6: mínimo MX$10 / máximo MX$999,999.99 ANTES de reservar; la reserva de una transferencia vive `spei_reservation_ttl_hours` (72 h).
+        if (speiPrep) this.orders.assertSpeiAmount(breakdown.totalCents);
+        const reservedUntil = speiPrep ? new Date(now.getTime() + speiPrep.ttlHours * 3_600_000) : reservedUntilFrom(now);
 
         // PROJECTION-EXEMPT: return DENTRO de la `$transaction`; el caller proyecta la respuesta del
         // checkout de invitado (orderId/orderNumber/breakdown/stripe), nunca la fila `Order`.
@@ -663,7 +694,11 @@ export class GuestCheckoutService {
             guestEmail,
             orderNumber,
             fulfillmentMode: 'direct_ship',
-            shippingAddressSnapshot: addressSnapshot as unknown as Prisma.InputJsonValue,
+            // §LAK: `pickup_lak` ⇒ SIN dirección. El CHECK `Order_direct_ship_has_address_chk` (M-25) exige un snapshot NO nulo en `direct_ship`; se guarda
+            // el marcador `{ pickup: 'lak' }` (sin un solo dato personal, ⛔ ni calle ni CP ni teléfono) y los lectores ya toleran un snapshot sin campos.
+            shippingAddressSnapshot: (addressSnapshot ?? { pickup: 'lak' }) as unknown as Prisma.InputJsonValue,
+            fulfillment: pickup ? ('pickup_lak' as const) : ('ship' as const),
+            ...(speiPrep ? { paymentMethod: 'spei' as const, paymentExpiresAt: reservedUntil, speiRequestIpHash: speiPrep.ipHash } : {}),
             shippingFeeCents: breakdown.shippingFeeCents,
             locale: (dto.locale ?? 'es') as Locale,
             status: 'pending',
@@ -687,6 +722,9 @@ export class GuestCheckoutService {
             ...(applied ? { discountCents: applied.priced.discountCents, shippingWaivedCents: applied.priced.shippingWaivedCents } : {}),
             // 💰 v1.86⟨accesorios⟩ (§AC.1/§AC.7): la caja congelada (`null` ⇔ tarifa de hoy) y «revisar caja».
             // 💰 §ENV3 (DECISIONES punto 7): la cotización CONGELADA en el pedido (tras pagar nada se recalcula).
+            ...(pickup
+              ? { shippingQuoteSnapshot: { free: 'pickup' } as unknown as Prisma.InputJsonValue }
+              : {}),
             ...(sq && shipView
               ? {
                   shippingQuoteSnapshot: finalShipSnapshot(sq.snapshot, {
@@ -737,7 +775,7 @@ export class GuestCheckoutService {
     } catch (e) {
       if (e instanceof ShipQuoteStale && this.shipQuotes) {
         // La cotización nueva SALE de la tx (puede llamar a Skydropx): el cliente ve el precio nuevo y reconfirma.
-        const newQuote = await this.shipQuotes.quote({ cp: dto.shippingAddress.postalCode, cart: e.cart, subtotalCents: e.subtotalCents });
+        const newQuote = await this.shipQuotes.quote({ cp: (dto.shippingAddress as GuestAddressInput).postalCode, cart: e.cart, subtotalCents: e.subtotalCents });
         throw BusinessException.conflict('SHIPPING_QUOTE_STALE', 'The shipping quote is no longer valid; confirm the new price', { newQuote });
       }
       throw e;
@@ -749,17 +787,37 @@ export class GuestCheckoutService {
     // `guest:'true'` para distinguir el pedido en el dashboard de Stripe. En el REUSO (§4-R.3) es el
     // MISMO PaymentIntent de la orden: no se crea otro.
     const metadata = { orderId: order.id, kind: 'order', guest: 'true' };
-    const stripe =
-      outcome.kind === 'reused'
-        ? await this.orders.paymentIntentForReuse(order, metadata, dto.inventoryItemIds)
-        : await this.orders
-            .attachPaymentIntent({
-              orderId: order.id,
-              amountCents: outcome.breakdown.totalCents,
-              metadata,
-              inventoryItemIds: outcome.itemIds,
-            })
-            .then((pi) => ({ paymentIntentId: pi.id, clientSecret: pi.clientSecret }));
+    // §SPEI: la transferencia NO lleva `clientSecret`; el cliente recibe las instrucciones (`payment`) y el PI queda esperando `succeeded`.
+    let speiPayment: Awaited<ReturnType<OrdersService['speiPaymentOf']>> | undefined;
+    let stripe: { paymentIntentId: string; clientSecret: string } | undefined;
+    if (speiPrep) {
+      if (outcome.kind === 'reused') {
+        speiPayment = await this.orders.speiPaymentOf(order);
+      } else {
+        const attached = await this.orders.attachSpeiPaymentIntent({
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          amountCents: outcome.breakdown.totalCents,
+          email: guestEmail,
+          metadata: { ...metadata, method: 'spei' },
+          inventoryItemIds: outcome.itemIds,
+        });
+        await this.spei?.notifyInstructions(order.id, attached.instructions);
+        speiPayment = await this.orders.speiPaymentOf({ ...order, status: 'pending', stripePaymentIntentId: attached.paymentIntentId }, attached.instructions);
+      }
+    } else {
+      stripe =
+        outcome.kind === 'reused'
+          ? await this.orders.paymentIntentForReuse(order, metadata, dto.inventoryItemIds)
+          : await this.orders
+              .attachPaymentIntent({
+                orderId: order.id,
+                amountCents: outcome.breakdown.totalCents,
+                metadata,
+                inventoryItemIds: outcome.itemIds,
+              })
+              .then((pi) => ({ paymentIntentId: pi.id, clientSecret: pi.clientSecret }));
+    }
 
     // §4-G.0-5: ÚNICA respuesta de API con un token en claro. Quien llama ES quien creó el pedido,
     // así que no hay filtración posible; resuelve la confirmación tras el redirect 3DS (sin sesión).
@@ -767,10 +825,12 @@ export class GuestCheckoutService {
     // enlace duradero de 90 días lo emite el settle y viaja solo por correo. Así, el solapamiento
     // de dos puertas sin contraseña dura ≤2 h (T7b) en vez de 90 días. En el reuso se emite uno
     // NUEVO con `rotate:false` (§4-R.3): el presentado sigue valiendo hasta su `expiresAt`.
+    // §SPEI B.1.11: la página de la transferencia debe seguir accesible TODO el plazo; si el token de checkout (120 min) es más corto, el de un
+    // pedido `spei` vive `ttl SPEI + 7 días` (solo para `spei`; la tarjeta no cambia).
     const { clear, expiresAt } = await this.tokens.issue(order.id, {
       rotate: false,
       requestIp,
-      ttlMs: GUEST_CHECKOUT_TOKEN_TTL_MIN * 60 * 1000,
+      ttlMs: speiPrep ? Math.max(GUEST_CHECKOUT_TOKEN_TTL_MIN * 60 * 1000, (speiPrep.ttlHours + 7 * 24) * 3_600_000) : GUEST_CHECKOUT_TOKEN_TTL_MIN * 60 * 1000,
     });
 
     const breakdown: DirectShipBreakdownDTO =
@@ -785,7 +845,11 @@ export class GuestCheckoutService {
       breakdown,
       checkoutToken: clear,
       checkoutTokenExpiresAt: expiresAt,
-      stripe,
+      // Tarjeta: siempre; con `spei` NO viene (sin `clientSecret`) y las instrucciones van en `payment`.
+      ...(stripe ? { stripe } : {}),
+      ...(speiPayment !== undefined ? { payment: speiPayment } : {}),
+      // §LAK A.2: eco de la forma de entrega SOLO cuando no es la de siempre (sin él, las llaves de la respuesta son las de hoy).
+      ...(pickup ? { fulfillment: 'pickup_lak' as const } : {}),
       // v1.68 (§4-R.3, ADITIVO)
       reused: outcome.kind === 'reused',
       reservedUntil: outcome.reservedUntil,
@@ -921,7 +985,9 @@ export class GuestCheckoutService {
     await this.tokens.markUsed(token.id, now);
     // 💰 v1.110 (§DSC.6, 914): el código del pedido, solo si lo lleva (sin él, ni el campo).
     const discount = await orderDiscountOf(this.prisma, order);
-    const dto = this.toTrackingDto(order, token.expiresAt);
+    // §SPEI B.3: mientras el pedido espera la transferencia, `payment` trae las instrucciones (CLABE, banco, referencia, monto exacto, plazo).
+    const speiBlock = this.spei ? await this.spei.paymentBlockOf(order) : null;
+    const dto = this.toTrackingDto(order, token.expiresAt, speiBlock);
     // v1.110.3: las piezas con la proyección de línea (`accessoryLines` ya la traen de `toOrderAccessoryLineDTO`).
     return discount ? { ...dto, items: dto.items.map((it, i) => projectLineDiscount(it, order.items[i].unitDiscountCents)), discount } : dto;
   }
@@ -1215,6 +1281,7 @@ export class GuestCheckoutService {
       accessoryLines?: AccessoryLineReadRow[];
     },
     tokenExpiresAt: Date,
+    speiBlock: SpeiPaymentBlock | null = null,
   ) {
     const shipment = this.activeShipment(order.shipmentRequests);
     // ⭐ v1.80.12 (§M4-SHIP.19.20.1, «lo que ve el cliente»): con envío, la dirección es la DEL ENVÍO (la que el
@@ -1281,13 +1348,19 @@ export class GuestCheckoutService {
         timeline: shipment ? toCustomerTimeline(shipment.carrierEvents ?? [], shipment) : [],
       },
       // Solo tras liquidar, y SOLO marca + 4 últimos (nunca PAN/BIN/titular/clientSecret).
-      payment:
-        order.paymentMethodBrand || order.paymentMethodLast4
+      payment: speiBlock
+        ? speiBlock
+        : order.paymentMethodBrand || order.paymentMethodLast4
           ? {
               brand: order.paymentMethodBrand ?? undefined,
               last4: order.paymentMethodLast4 ?? undefined,
             }
           : undefined,
+      // §LAK A.2 / §SPEI B.3 (aditivos): ausentes = envío y tarjeta de siempre.
+      fulfillment: order.fulfillment,
+      paymentMethod: order.paymentMethod,
+      ...(order.paymentMethod === 'spei' ? { speiReceivedCents: order.speiReceivedCents, paymentExpiresAt: order.paymentExpiresAt ?? undefined } : {}),
+      ...(pickupDtoOf(order, shipment?.status === 'entregado') ? { pickup: pickupDtoOf(order, shipment?.status === 'entregado') } : {}),
       claim: { available: order.claimedAt == null },
       support: {
         // v1.82 · PNL-1: el MISMO resolutor que `GET /support/contact` (§PNL.1, `D-PNL-2`).

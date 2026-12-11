@@ -112,8 +112,11 @@ describe('C-REF-1 — quién crea filas del libro y quién habla con Stripe', ()
   });
 
   it('Stripe `refunds.create` vive SOLO en `StripeService.createRefund`, y `createRefund` tiene UN llamador: `executeRefund`', () => {
-    expect(census(/\.refunds\.create\(/g)).toEqual({ 'modules/payments/stripe.service.ts': 1 });
+    // §SPEI regla 9 (v2.x): la ÚNICA otra salida es `createBalanceReturn` (`origin=customer_balance`, devolución del SALDO del cliente SIN cargo ni
+    // fila del libro de pedidos: es dinero que nunca fue ingreso), con UN llamador (`SpeiService.processReturn`, idempotente por `spei-return-<txn>`).
+    expect(census(/\.refunds\.create\(/g)).toEqual({ 'modules/payments/stripe.service.ts': 2 });
     expect(census(/stripe\.createRefund\(/g)).toEqual({ 'modules/payments/refunds/refund-ledger.service.ts': 1 });
+    expect(census(/stripe\.createBalanceReturn\(/g)).toEqual({ 'modules/payments/spei/spei.service.ts': 1 });
   });
 });
 

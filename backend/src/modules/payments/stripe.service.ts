@@ -15,6 +15,44 @@ export type ChargeState = { mode: 'current'; disputed: boolean; amountRefundedCe
  * Error` lo controla el SDK y confundir ambos casos es justo lo que dejaría un config roto
  * escondido entre el ruido de firmas inválidas.
  */
+/** §SPEI — instrucciones de transferencia (`next_action.display_bank_transfer_instructions`, tipo `spei`). Montos en centavos MXN. */
+export interface SpeiInstructions {
+  clabe: string;
+  bankName: string;
+  reference: string;
+  amountRemainingCents: number;
+  hostedInstructionsUrl: string | null;
+}
+
+/** §SPEI — lectura de un PaymentIntent `customer_balance` (el recibido parcial = `amount − amount_remaining`). */
+export interface SpeiPaymentRead {
+  id: string;
+  status: string;
+  amountCents: number;
+  amountRemainingCents: number | null;
+  receivedCents: number;
+  customerId: string | null;
+  instructions: SpeiInstructions | null;
+}
+
+export type SpeiCapability = { available: boolean; source: 'payment_method_configurations' | 'probe' | 'error'; detail?: string };
+
+/** Lee el bloque `spei` de `next_action.display_bank_transfer_instructions` (best-effort: `null` si Stripe no lo trae). */
+export function speiInstructionsOf(pi: Pick<Stripe.PaymentIntent, 'next_action'>): SpeiInstructions | null {
+  const d = (pi.next_action as unknown as { display_bank_transfer_instructions?: Record<string, unknown> } | null)?.display_bank_transfer_instructions;
+  if (!d) return null;
+  const fa = (d.financial_addresses as { type?: string; spei?: { clabe?: string; bank_name?: string } }[] | undefined) ?? [];
+  const spei = fa.find((f) => f.type === 'spei')?.spei;
+  if (!spei?.clabe) return null;
+  return {
+    clabe: spei.clabe,
+    bankName: spei.bank_name ?? '',
+    reference: typeof d.reference === 'string' ? d.reference : '',
+    amountRemainingCents: typeof d.amount_remaining === 'number' ? d.amount_remaining : 0,
+    hostedInstructionsUrl: typeof d.hosted_instructions_url === 'string' ? d.hosted_instructions_url : null,
+  };
+}
+
 export class StripeWebhookSecretMissingError extends Error {
   constructor() {
     super(
@@ -333,6 +371,152 @@ export class StripeService implements OnModuleInit {
       { idempotencyKey: params.idempotencyKey },
     );
     return { id: refund.id, status: refund.status ?? 'pending' };
+  }
+
+
+  // ===================================== §SPEI (API_CONTRACT_LAK_SPEI §B) =====================================
+  /** Mínimo de Stripe para métodos que no son tarjeta en MXN (SPEI): MX$10.00. Se valida ANTES de llamar a Stripe. */
+  static readonly SPEI_MIN_CENTS = 1000;
+  /** Máximo práctico: 8 dígitos (MX$999,999.99), límite general de Stripe para métodos que no son tarjeta. */
+  static readonly SPEI_MAX_CENTS = 99_999_999;
+
+  /** Un Customer por pedido SPEI (la CLABE es permanente por Customer). Idempotente por `idempotencyKey` (`cus-order-<id>`). */
+  async createCustomer(params: { email: string; metadata: Record<string, string>; idempotencyKey: string }): Promise<{ id: string }> {
+    try {
+      const c = await this.stripe.customers.create({ email: params.email, metadata: params.metadata }, { idempotencyKey: params.idempotencyKey });
+      return { id: c.id };
+    } catch (e) {
+      throw this.mapStripeError(e);
+    }
+  }
+
+  /**
+   * §SPEI regla 2 — PaymentIntent `customer_balance` + `mx_bank_transfer`. API fijada 2024-06-20 ⇒ `payment_method_types` (NO
+   * `allowed_payment_method_types`). ⛔ Sin `automatic_payment_methods` ni `oxxo`. `customer` obligatorio. Queda `requires_action`
+   * con las instrucciones en `next_action`.
+   */
+  async createSpeiPaymentIntent(params: {
+    amountCents: number;
+    customerId: string;
+    metadata: Record<string, string>;
+    idempotencyKey: string;
+    confirm?: boolean;
+  }): Promise<SpeiPaymentRead> {
+    if (!Number.isInteger(params.amountCents) || params.amountCents < StripeService.SPEI_MIN_CENTS) {
+      throw BusinessException.validation('AMOUNT_TOO_LOW', `Amount ${params.amountCents}c is below the SPEI minimum (${StripeService.SPEI_MIN_CENTS}c)`, { minCents: StripeService.SPEI_MIN_CENTS });
+    }
+    if (params.amountCents > StripeService.SPEI_MAX_CENTS) {
+      throw BusinessException.validation('AMOUNT_TOO_LARGE', `Amount ${params.amountCents}c exceeds the SPEI maximum (${StripeService.SPEI_MAX_CENTS}c)`, { maxCents: StripeService.SPEI_MAX_CENTS });
+    }
+    try {
+      const pi = await this.stripe.paymentIntents.create(
+        {
+          amount: params.amountCents,
+          currency: 'mxn',
+          customer: params.customerId,
+          payment_method_types: ['customer_balance'],
+          payment_method_data: { type: 'customer_balance' },
+          payment_method_options: {
+            customer_balance: { funding_type: 'bank_transfer', bank_transfer: { type: 'mx_bank_transfer' } },
+          } as unknown as Stripe.PaymentIntentCreateParams.PaymentMethodOptions,
+          confirm: params.confirm ?? true,
+          metadata: params.metadata,
+        },
+        { idempotencyKey: params.idempotencyKey },
+      );
+      return this.speiReadOf(pi);
+    } catch (e) {
+      throw this.mapStripeError(e);
+    }
+  }
+
+  /** Relee un PI SPEI (instrucciones frescas + recibido parcial). Un fallo se propaga: el llamador decide. */
+  async retrieveSpeiPayment(paymentIntentId: string): Promise<SpeiPaymentRead> {
+    const pi = await this.stripe.paymentIntents.retrieve(paymentIntentId);
+    return this.speiReadOf(pi);
+  }
+
+  protected speiReadOf(pi: Stripe.PaymentIntent): SpeiPaymentRead {
+    const instructions = speiInstructionsOf(pi);
+    const remaining = instructions ? instructions.amountRemainingCents : null;
+    return {
+      id: pi.id,
+      status: pi.status,
+      amountCents: pi.amount,
+      amountRemainingCents: remaining,
+      // `amount_received` no refleja parciales (NO VERIFICADO): lo recibido parcial es `amount − amount_remaining`.
+      receivedCents: pi.status === 'succeeded' ? pi.amount : remaining !== null ? Math.max(0, pi.amount - remaining) : 0,
+      customerId: typeof pi.customer === 'string' ? pi.customer : (pi.customer?.id ?? null),
+      instructions,
+    };
+  }
+
+  /**
+   * §SPEI regla 5 — ¿la cuenta de Stripe tiene SPEI? Señal principal `GET /v1/payment_method_configurations` ⇒ `customer_balance.available`
+   * (`display_preference` on + capacidad `mx_bank_transfer_payments` activa). Refuerzo: un PI de MX$10 con `customer_balance` y un Customer de sondeo
+   * SIN confirmar, cancelado al instante. Cualquier error de Stripe ⇒ `available=false` (el código del error no está documentado: no se depende de él).
+   */
+  async speiCapability(): Promise<SpeiCapability> {
+    try {
+      const list = await this.stripe.paymentMethodConfigurations.list({ limit: 100 });
+      const on = list.data.some((c) => (c as unknown as { customer_balance?: { available?: boolean } }).customer_balance?.available === true);
+      if (!on) return { available: false, source: 'payment_method_configurations', detail: 'customer_balance.available=false' };
+    } catch (e) {
+      return { available: false, source: 'error', detail: this.safeDetail(e) };
+    }
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      const cus = await this.stripe.customers.create({ metadata: { purpose: 'spei_capability_probe' } }, { idempotencyKey: `cus-spei-probe-${day}` });
+      const pi = await this.stripe.paymentIntents.create(
+        {
+          amount: StripeService.SPEI_MIN_CENTS,
+          currency: 'mxn',
+          customer: cus.id,
+          payment_method_types: ['customer_balance'],
+          metadata: { purpose: 'spei_capability_probe' },
+        },
+        { idempotencyKey: `pi-spei-probe-${Date.now()}` },
+      );
+      await this.stripe.paymentIntents.cancel(pi.id).catch(() => undefined);
+      return { available: true, source: 'probe' };
+    } catch (e) {
+      return { available: false, source: 'probe', detail: this.safeDetail(e) };
+    }
+  }
+
+  private safeDetail(e: unknown): string {
+    const code = (e as { code?: unknown })?.code;
+    return typeof code === 'string' ? code.slice(0, 60) : e instanceof Error ? e.name.slice(0, 60) : 'error';
+  }
+
+  /** Saldo (`cash_balance`) del Customer en MXN, centavos. */
+  async getCustomerCashBalanceCents(customerId: string): Promise<number> {
+    const cb = await this.stripe.customers.retrieveCashBalance(customerId);
+    return (cb.available as Record<string, number> | null)?.mxn ?? 0;
+  }
+
+  /** §SPEI regla 9 — devolución del saldo (`origin=customer_balance`). Idempotente por `idempotencyKey` (`spei-return-<txn>`). */
+  async createBalanceReturn(params: { customerId: string; amountCents: number; idempotencyKey: string; metadata: Record<string, string> }): Promise<{ id: string; status: string }> {
+    if (!Number.isInteger(params.amountCents) || params.amountCents <= 0) throw new Error(`createBalanceReturn: amountCents must be a positive integer (got ${params.amountCents})`);
+    const r = await this.stripe.refunds.create(
+      { origin: 'customer_balance', customer: params.customerId, amount: params.amountCents, currency: 'mxn', metadata: params.metadata } as unknown as Stripe.RefundCreateParams,
+      { idempotencyKey: params.idempotencyKey },
+    );
+    return { id: r.id, status: r.status ?? 'pending' };
+  }
+
+  /** El PaymentIntent crudo (para que `spei-reconcile` ejecute el MISMO manejador que el webhook). Un fallo se propaga: el llamador decide. */
+  async retrievePaymentIntentRaw(paymentIntentId: string): Promise<Stripe.PaymentIntent> {
+    return this.stripe.paymentIntents.retrieve(paymentIntentId);
+  }
+
+  /** Estado actual de un reembolso (para reconciliar devoluciones de saldo cuyo evento se perdió). `null` si no se pudo leer. */
+  async getRefundStatus(refundId: string): Promise<string | null> {
+    try {
+      return (await this.stripe.refunds.retrieve(refundId)).status ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /**

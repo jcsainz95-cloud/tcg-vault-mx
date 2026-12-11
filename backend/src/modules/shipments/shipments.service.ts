@@ -23,6 +23,7 @@ import {
   ShipmentRequest,
   ShipmentStatus,
   VaultLocation,
+  OrderFulfillment,
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
@@ -225,6 +226,9 @@ export interface ShipPreparationOrderDTO {
   orderId: string | null;
   orderNumber: string | null;
   destination: 'ship';
+  /** §LAK A.1.4 (aditivo): forma de entrega del pedido (`pickup_lak` ⇒ etiqueta «Recoger en Lak»; retiro de bóveda y pedidos viejos ⇒ `ship`). */
+  fulfillment: 'ship' | 'pickup_lak';
+  pickupLak: boolean;
   requestedAt: string;
   /**
    * ⭐ **v1.78.1 — `fullName` es `string | null`, y ⛔ `''` queda PROHIBIDA como marca de ausencia.**
@@ -316,7 +320,7 @@ type NoticeSeal = {
  */
 type CustomerLinkTarget = { kind: 'shipment'; shipmentId: string } | { kind: 'order'; order: OrderMailLinkTarget };
 
-type PreparationOrderJoin = { orderNumber: string | null; fulfillmentMode: FulfillmentMode; userId?: string | null; guestEmail?: string | null; user?: { name: string; nameSource?: NameSource | null; email?: string | null } | null } | null;
+type PreparationOrderJoin = { orderNumber: string | null; fulfillmentMode: FulfillmentMode; fulfillment?: OrderFulfillment; userId?: string | null; guestEmail?: string | null; user?: { name: string; nameSource?: NameSource | null; email?: string | null } | null } | null;
 
 /** `ShipmentItem` con la pieza, su carta (+set) y su ubicación resueltas (§M4-PREP). */
 type PreparationShipmentItem = ShipmentItem & {
@@ -1430,14 +1434,16 @@ export class ShipmentsService {
    *   dominio ⇒ filtra; cualquier otra cosa ⇒ `400 VALIDATION_ERROR` con
    *   `details:{field:'destination', allowed:['vault','ship']}` **antes de tocar Prisma**.
    */
-  async pickingList(date?: string, destination?: string) {
+  async pickingList(date?: string, destination?: string, fulfillment?: string) {
     // §0-Q PRIMERO: un token fuera de dominio muere aquí, antes de cualquier consulta.
     const destinationFilter = parseEnumFilter(
       'destination',
       destination,
       PREPARATION_DESTINATION_VALUES,
     );
-    const where: Prisma.ShipmentRequestWhereInput = { ...OUTBOUND_ONLY, status: 'picking' }; // rev BSD-1 (censo BSD-B23)
+    // §LAK A.2 (clase E, derivada de `OrderFulfillment`): «Recoger en Lak» vs envío. Un retiro de bóveda y una colocación no son ninguno de los dos pedidos.
+    const fulfillmentFilter = parseEnumFilter('fulfillment', fulfillment, Object.values(OrderFulfillment) as readonly OrderFulfillment[]);
+    const where: Prisma.ShipmentRequestWhereInput = { ...OUTBOUND_ONLY, status: 'picking', ...(fulfillmentFilter ? { order: { fulfillment: fulfillmentFilter } } : {}) }; // rev BSD-1 (censo BSD-B23)
     const dia = ShipmentsService.parseDayFilter(date);
     if (dia) where.requestedAt = dia;
     const shipments = await this.prisma.shipmentRequest.findMany({
@@ -1459,7 +1465,7 @@ export class ShipmentsService {
     // ⭐ v1.79 (§M4-VAULT.3) — la SEGUNDA fuente: las colocaciones pendientes (cubeta `vault`). La
     // proyección y las reglas (`P`, `customerDrawers`, preparación) viven en `modules/vault/`: esta
     // cola solo LEE. Mismo `?date=` aplicado a `VaultPlacement.createdAt`.
-    const vault = await loadVaultQueue(this.prisma, dia);
+    const vault = fulfillmentFilter ? { rows: [] as Awaited<ReturnType<typeof loadVaultQueue>>['rows'], corruption: null } : await loadVaultQueue(this.prisma, dia);
     if (vault.corruption) {
       // Mismo trato que `vault` + `orderId` en la fuente `ship` (v1.78.2): ⛔ nunca degradar por fila.
       this.logger.error(`«Pedidos a preparar»: ${vault.corruption}. Es corrupción de datos.`);
@@ -1613,6 +1619,8 @@ export class ShipmentsService {
       orderId: s.orderId,
       orderNumber: nullIfBlank(s.order?.orderNumber),
       destination,
+      fulfillment: s.order?.fulfillment ?? 'ship',
+      pickupLak: s.order?.fulfillment === 'pickup_lak',
       requestedAt: s.requestedAt.toISOString(),
       customer,
       shipTo: { ...snapshot, addressCorrected: s.addressCorrectedAt != null },

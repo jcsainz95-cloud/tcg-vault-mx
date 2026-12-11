@@ -89,6 +89,15 @@ export interface Av12Params {
    */
   variant: 'item_missing' | 'case_refund' | 'item_delivered';
   totalCents: number;
+  /** §SPEI regla 12: el pedido se pagó por transferencia ⇒ el dinero vuelve a la CUENTA DE ORIGEN (hasta 5 días hábiles), no «a tu banco/tarjeta». */
+  viaSpei?: boolean;
+}
+
+/** §SPEI regla 12 (México): Stripe/Citi devuelve a la cuenta desde la que se pagó, sin pedir CLABE; hasta 5 días hábiles. */
+export function speiRefundNote(en: boolean): string {
+  return en
+    ? 'It will reach the bank account you paid from, by SPEI. It can take up to 5 business days.'
+    : 'Te llegará a la cuenta desde la que pagaste por SPEI; puede tardar hasta 5 días hábiles.';
 }
 
 /** «no llegó» / «llegó en mala condición» (DESIGN_SYSTEM §60.2): el motivo de un reembolso POSTERIOR a la entrega. */
@@ -108,8 +117,8 @@ function deliveredRefundNotice(params: Av12Params, l: Locale): Omit<MailMessage,
   const why = deliveredReasonText(params.cards[0]?.reason ?? null, en);
   const title = en ? 'We refunded a card' : 'Te devolvimos el dinero de una carta';
   const prose = en
-    ? `We refunded ${total} for ${many ? 'these cards' : 'this card'} from your order, which ${why}. It goes back to your original payment method; depending on your bank it can take a few days to show. You don't need to send the card back.`
-    : `Te devolvimos ${total} por ${many ? 'estas cartas' : 'esta carta'} de tu pedido, que ${why}. Va a tu forma de pago original; según tu banco tarda unos días en verse. No tienes que regresarnos la carta.`;
+    ? `We refunded ${total} for ${many ? 'these cards' : 'this card'} from your order, which ${why}. ${params.viaSpei ? speiRefundNote(true) : 'It goes back to your original payment method; depending on your bank it can take a few days to show.'} You don't need to send the card back.`
+    : `Te devolvimos ${total} por ${many ? 'estas cartas' : 'esta carta'} de tu pedido, que ${why}. ${params.viaSpei ? speiRefundNote(false) : 'Va a tu forma de pago original; según tu banco tarda unos días en verse.'} No tienes que regresarnos la carta.`;
   const lines = params.cards.map((c) => `${c.name}${c.setName ? ` · ${c.setName}` : ''}: ${money(c.amountCents, l)}`);
   const totalLabel = en ? 'REFUNDED' : 'TE DEVOLVIMOS';
   const url = appUrl(params.orderId ? `orders/${params.orderId}` : 'orders', l);
@@ -171,9 +180,11 @@ export function refundNoticeTemplate(params: Av12Params, locale?: string | null)
     : en
       ? 'The rest of your order continues on its way.'
       : 'El resto de tu pedido sigue su curso.';
-  const bankNote = en
-    ? 'Your bank decides when it shows up; it usually takes a few business days.'
-    : 'Tu banco decide cuándo aparece; suele tardar unos días hábiles.';
+  const bankNote = params.viaSpei
+    ? speiRefundNote(en)
+    : en
+      ? 'Your bank decides when it shows up; it usually takes a few business days.'
+      : 'Tu banco decide cuándo aparece; suele tardar unos días hábiles.';
   const totalLabel = en ? 'REFUNDED' : 'TE DEVOLVIMOS';
   const total = money(params.totalCents, l);
   // N-8 (DESIGN_SYSTEM §37.7): `/orders/{id}` para un pedido; `/vault?tab=withdrawals` para un retiro. ⛔ Ningún enlace a lista.

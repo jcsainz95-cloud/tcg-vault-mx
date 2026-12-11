@@ -91,7 +91,7 @@ export class AdminReportsAController {
 
   @Get('operations/flow')
   @Header('Cache-Control', 'no-store')
-  operationsFlow(@Query('from') from?: string, @Query('to') to?: string) {
-    return this.reports.operationsFlow({ from, to });
+  operationsFlow(@Query('from') from?: string, @Query('to') to?: string, @Query('fulfillment') fulfillment?: string) {
+    return this.reports.operationsFlow({ from, to, fulfillment });
   }
 }

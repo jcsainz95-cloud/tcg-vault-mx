@@ -24,7 +24,7 @@ import { AppModule } from '../../../src/app.module';
 import { seedE2E } from '../../../prisma/seed-e2e';
 import { E2E_USERS } from '../../../prisma/e2e-fixtures';
 import { AllExceptionsFilter } from '../../../src/common/filters/all-exceptions.filter';
-import { ChargeState, StripeService } from '../../../src/modules/payments/stripe.service';
+import { ChargeState, SpeiCapability, SpeiPaymentRead, StripeService } from '../../../src/modules/payments/stripe.service';
 import { BusinessException } from '../../../src/common/business.exception';
 import { ListingPriceService, LISTING_PRICE_FORMULA_VERSION_KEY, formulaVersionOf } from '../../../src/modules/pricing/listing-price.service';
 import { SettingsService } from '../../../src/modules/settings/settings.service';
@@ -263,6 +263,18 @@ export class TestStripeService extends StripeService {
       await new Promise((r) => setTimeout(r, this.cancelDelayMs));
     }
     this.callLog.push(`cancel:${paymentIntentId}`);
+    const spei = this.speiIntents.get(paymentIntentId);
+    if (spei) {
+      // Stripe real: un PI `succeeded` no se cancela (lanza); uno abierto se cancela y lo recibido VUELVE al saldo del Customer (`unapplied_from_payment`).
+      if (spei.status === 'succeeded') throw new Error('You cannot cancel this PaymentIntent because it has a status of succeeded.');
+      if (spei.status === 'requires_action') {
+        this.cashBalance.set(spei.customerId, (this.cashBalance.get(spei.customerId) ?? 0) + spei.receivedCents);
+        spei.receivedCents = 0;
+        spei.status = 'canceled';
+        this.canceledIntents.push(paymentIntentId);
+      }
+      return { status: 'canceled' };
+    }
     switch (this.cancelOutcome) {
       case 'throws-succeeded':
         throw new Error(
@@ -283,7 +295,157 @@ export class TestStripeService extends StripeService {
     }
   }
 
+  // ===================================== §SPEI (API_CONTRACT_LAK_SPEI §B) — DOBLE CON ESTADO =====================================
+  /** Capacidad de la cuenta guionizable: `speiCapabilityValue=false` modela «Stripe aún no tiene SPEI». Cuenta las lecturas. */
+  public speiCapabilityValue = true;
+  public speiCapabilityCalls = 0;
+  async speiCapability(): Promise<SpeiCapability> {
+    this.speiCapabilityCalls += 1;
+    return this.speiCapabilityValue ? { available: true, source: 'payment_method_configurations' } : { available: false, source: 'payment_method_configurations', detail: 'customer_balance.available=false' };
+  }
+
+  public readonly speiCustomers = new Map<string, { id: string; email: string; metadata: Record<string, string> }>();
+  /** Estado de cada PI SPEI: lo recibido sale de aplicar el saldo del Customer (modela customer_balance de Stripe). */
+  public readonly speiIntents = new Map<string, { id: string; amountCents: number; customerId: string; status: 'requires_action' | 'succeeded' | 'canceled'; receivedCents: number; metadata: Record<string, string>; ref: string }>();
+  private readonly speiByKey = new Map<string, string>();
+  /** Saldo (`cash_balance`) por Customer, centavos. */
+  public readonly cashBalance = new Map<string, number>();
+  public speiCreateFails = false;
+  public readonly speiCreateCalls: { amountCents: number; customerId: string; idempotencyKey: string }[] = [];
+
+  async createCustomer(params: { email: string; metadata: Record<string, string>; idempotencyKey: string }): Promise<{ id: string }> {
+    const hit = this.speiCustomers.get(params.idempotencyKey);
+    if (hit) return { id: hit.id };
+    const id = `cus_e2e_${randomUUID().replace(/-/g, '').slice(0, 16)}`;
+    this.speiCustomers.set(params.idempotencyKey, { id, email: params.email, metadata: params.metadata });
+    this.callLog.push(`customer:${id}`);
+    return { id };
+  }
+
+  private speiReadOfState(st: { id: string; amountCents: number; customerId: string; status: string; receivedCents: number; ref: string }): SpeiPaymentRead {
+    const remaining = st.status === 'succeeded' ? 0 : st.amountCents - st.receivedCents;
+    return {
+      id: st.id,
+      status: st.status,
+      amountCents: st.amountCents,
+      amountRemainingCents: st.status === 'requires_action' ? remaining : null,
+      receivedCents: st.status === 'succeeded' ? st.amountCents : st.receivedCents,
+      customerId: st.customerId,
+      instructions:
+        st.status === 'requires_action'
+          ? { clabe: '646180110400000007', bankName: 'STP', reference: st.ref, amountRemainingCents: remaining, hostedInstructionsUrl: `https://payments.stripe.test/instructions/${st.id}` }
+          : null,
+    };
+  }
+
+  async createSpeiPaymentIntent(params: { amountCents: number; customerId: string; metadata: Record<string, string>; idempotencyKey: string }): Promise<SpeiPaymentRead> {
+    if (!Number.isInteger(params.amountCents) || params.amountCents < StripeService.SPEI_MIN_CENTS) {
+      throw BusinessException.validation('AMOUNT_TOO_LOW', 'below SPEI minimum', { minCents: StripeService.SPEI_MIN_CENTS });
+    }
+    if (this.speiCreateFails) throw new Stripe.errors.StripeConnectionError({ message: 'e2e: stripe down', type: 'api_connection_error' } as any);
+    const hit = this.speiByKey.get(params.idempotencyKey);
+    if (hit) {
+      this.callLog.push(`replay:${hit}`);
+      return this.speiReadOfState(this.speiIntents.get(hit)!);
+    }
+    const id = `pi_e2e_spei_${randomUUID().replace(/-/g, '')}`;
+    this.speiCreateCalls.push({ amountCents: params.amountCents, customerId: params.customerId, idempotencyKey: params.idempotencyKey });
+    const st = { id, amountCents: params.amountCents, customerId: params.customerId, status: 'requires_action' as const, receivedCents: 0, metadata: params.metadata, ref: `REF${id.slice(-8).toUpperCase()}` };
+    this.speiIntents.set(id, st);
+    this.speiByKey.set(params.idempotencyKey, id);
+    this.createdIntents.push({ id, amountCents: params.amountCents, metadata: params.metadata });
+    this.callLog.push(`create:${id}`);
+    // Stripe aplica el saldo que el Customer YA tuviera (aquí el Customer es nuevo ⇒ 0).
+    this.applyBalance(st);
+    return this.speiReadOfState(st);
+  }
+
+  private applyBalance(st: { id: string; amountCents: number; customerId: string; status: string; receivedCents: number }): void {
+    if (st.status !== 'requires_action') return;
+    const bal = this.cashBalance.get(st.customerId) ?? 0;
+    const take = Math.min(bal, st.amountCents - st.receivedCents);
+    if (take <= 0) return;
+    this.cashBalance.set(st.customerId, bal - take);
+    st.receivedCents += take;
+    if (st.receivedCents >= st.amountCents) (st as { status: string }).status = 'succeeded';
+  }
+
+  /** Simula una transferencia entrante al Customer (`fund_cash_balance`): suma al saldo y Stripe la aplica al PI abierto (más antiguo). */
+  fundSpei(customerId: string, cents: number): { applied: number; balanceAfter: number; succeeded: string | null } {
+    this.cashBalance.set(customerId, (this.cashBalance.get(customerId) ?? 0) + cents);
+    let applied = 0;
+    let succeeded: string | null = null;
+    for (const st of this.speiIntents.values()) {
+      if (st.customerId !== customerId || st.status !== 'requires_action') continue;
+      const before = st.receivedCents;
+      this.applyBalance(st);
+      applied += st.receivedCents - before;
+      if ((st.status as string) === 'succeeded') succeeded = st.id;
+      break;
+    }
+    return { applied, balanceAfter: this.cashBalance.get(customerId) ?? 0, succeeded };
+  }
+
+  async retrieveSpeiPayment(paymentIntentId: string): Promise<SpeiPaymentRead> {
+    const st = this.speiIntents.get(paymentIntentId);
+    if (!st) throw new Error(`e2e: PI SPEI desconocido ${paymentIntentId}`);
+    return this.speiReadOfState(st);
+  }
+
+  /** El PI «crudo» (para `spei-reconcile` y los eventos): la misma forma que Stripe devuelve. */
+  rawSpeiPi(paymentIntentId: string): any {
+    const st = this.speiIntents.get(paymentIntentId)!;
+    const read = this.speiReadOfState(st);
+    return {
+      id: st.id,
+      object: 'payment_intent',
+      status: st.status,
+      amount: st.amountCents,
+      amount_received: st.status === 'succeeded' ? st.amountCents : 0,
+      currency: 'mxn',
+      customer: st.customerId,
+      metadata: st.metadata,
+      next_action: read.instructions
+        ? { type: 'display_bank_transfer_instructions', display_bank_transfer_instructions: { amount_remaining: read.instructions.amountRemainingCents, currency: 'mxn', reference: st.ref, hosted_instructions_url: read.instructions.hostedInstructionsUrl, financial_addresses: [{ type: 'spei', spei: { clabe: read.instructions.clabe, bank_name: read.instructions.bankName } }] } }
+        : null,
+    };
+  }
+
+  async retrievePaymentIntentRaw(paymentIntentId: string): Promise<any> {
+    if (this.speiIntents.has(paymentIntentId)) return this.rawSpeiPi(paymentIntentId);
+    return { id: paymentIntentId, status: this.canceledIntents.includes(paymentIntentId) ? 'canceled' : 'requires_payment_method', amount: this.chargedByIntent.get(paymentIntentId) ?? 0, currency: 'mxn', metadata: {} };
+  }
+
+  async getCustomerCashBalanceCents(customerId: string): Promise<number> {
+    return this.cashBalance.get(customerId) ?? 0;
+  }
+
+  /** Devoluciones de saldo: `'ok'` (pending) · `'succeeded'` · `'transient'` (lanza: se reintenta con backoff). */
+  public balanceReturnOutcome: 'ok' | 'succeeded' | 'transient' = 'ok';
+  public readonly balanceReturnCalls: { customerId: string; amountCents: number; idempotencyKey: string; metadata: Record<string, string> }[] = [];
+  private readonly balanceReturnByKey = new Map<string, { id: string; status: string }>();
+  public readonly balanceReturnStatus = new Map<string, string>();
+  async createBalanceReturn(params: { customerId: string; amountCents: number; idempotencyKey: string; metadata: Record<string, string> }): Promise<{ id: string; status: string }> {
+    this.balanceReturnCalls.push({ customerId: params.customerId, amountCents: params.amountCents, idempotencyKey: params.idempotencyKey, metadata: params.metadata });
+    if (this.balanceReturnOutcome === 'transient') throw new Stripe.errors.StripeConnectionError({ message: 'e2e: network down', type: 'api_connection_error' } as any);
+    const replay = this.balanceReturnByKey.get(params.idempotencyKey);
+    if (replay) return replay;
+    const bal = this.cashBalance.get(params.customerId) ?? 0;
+    if (params.amountCents > bal) throw new Stripe.errors.StripeInvalidRequestError({ message: 'e2e: insufficient customer balance', type: 'invalid_request_error', code: 'balance_insufficient' } as any);
+    this.cashBalance.set(params.customerId, bal - params.amountCents);
+    const out = { id: `re_e2e_bal_${randomUUID().replace(/-/g, '').slice(0, 16)}`, status: this.balanceReturnOutcome === 'succeeded' ? 'succeeded' : 'pending' };
+    this.balanceReturnByKey.set(params.idempotencyKey, out);
+    this.balanceReturnStatus.set(out.id, out.status);
+    return out;
+  }
+
+  async getRefundStatus(refundId: string): Promise<string | null> {
+    return this.balanceReturnStatus.get(refundId) ?? null;
+  }
+
   async getPaymentIntentStatus(paymentIntentId: string): Promise<string | null> {
+    const spei = this.speiIntents.get(paymentIntentId);
+    if (spei) return spei.status;
     switch (this.cancelOutcome) {
       case 'throws-succeeded':
         return 'succeeded';

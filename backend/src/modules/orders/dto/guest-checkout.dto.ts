@@ -122,6 +122,9 @@ export class GuestQuoteDto {
 
   /** 💰 §ENV3: el `quoteId` de `POST /checkout/shipping-quote` (token firmado; ≤ 2048). En el quote es opcional y solo informativo. */
   @IsOptional() @IsString() @MaxLength(2048) shippingQuoteId?: string;
+
+  /** §LAK A.2: `'pickup_lak'` ⇒ el desglose sale con envío 0 (sin cotización ni umbral). Ausente = `ship`. */
+  @IsOptional() @IsIn(['ship', 'pickup_lak']) fulfillment?: 'ship' | 'pickup_lak';
 }
 
 export class GuestSessionDto {
@@ -148,10 +151,18 @@ export class GuestSessionDto {
    * OBLIGATORIA. `@IsDefined()` es imprescindible: `@ValidateNested()` a solas NO falla cuando el
    * valor es `undefined` (class-validator lo omite), y el pedido llegaría al servicio sin dirección.
    */
+  // §LAK A.2: con `fulfillment:'pickup_lak'` NO se pide dirección, CP ni teléfono de envío (si viene, se ignora).
+  @ValidateIf((o: GuestSessionDto) => o.fulfillment !== 'pickup_lak')
   @IsDefined()
   @ValidateNested()
   @Type(() => GuestAddressInput)
-  shippingAddress!: GuestAddressInput;
+  shippingAddress?: GuestAddressInput;
+
+  /** §LAK A.2: `'pickup_lak'` ⇒ envío 0, sin dirección ni cotización. Ausente = `ship` (compatibilidad). */
+  @IsOptional() @IsIn(['ship', 'pickup_lak']) fulfillment?: 'ship' | 'pickup_lak';
+
+  /** §SPEI B.3: `'spei'` solo si la sesión pública dijo `speiAvailable` (si no ⇒ `409 SPEI_UNAVAILABLE`). Ausente = `card`. */
+  @IsOptional() @IsIn(['card', 'spei']) paymentMethod?: 'card' | 'spei';
 
   @IsOptional() @IsIn(['es', 'en']) locale?: 'es' | 'en';
 
