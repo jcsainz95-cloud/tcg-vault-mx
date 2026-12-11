@@ -208,7 +208,7 @@ describe('CA-9: una sola función de «variante efectiva»', () => {
         expect(read(join(__dirname, '..', 'src/modules/pricing/pattern-reclassify.service.ts'))).toMatch(/planPatternRun\(/);
   });
   it('ningún segundo regex de «Pattern/Ball» en el código', () => {
-    const rx = src.filter((f) => /\(\??:?pattern\|ball\|energy symbol\)/.test(read(f))).map((f) => f.split('/src/')[1]);
+    const rx = src.filter((f) => /\(\??:?pattern\|(?:\[a-z\]\*)?ball\|energy symbol\)/.test(read(f))).map((f) => f.split('/src/')[1]);
     expect(rx).toEqual(['common/variant-product.ts']);
   });
 });

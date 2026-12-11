@@ -1,5 +1,6 @@
 import { isRetainedRow, type RetainedPriceRow } from './providers/tcgcsv-group-match';
-import { primaryFinishOf } from '../../common/card-order';
+import { orderFinishes, primaryFinishOf } from '../../common/card-order';
+import { FINISH_VALUES } from '../../common/enum-values';
 import { runSerializable } from '../../common/serializable-retry';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Card, CardLanguage, CardProduct, CardProductKind, Finish, GradingCompany, PriceReference, PriceRefKind, PriceSource, Prisma, ProductType, VariantPriceOverride } from '@prisma/client';
@@ -94,7 +95,8 @@ import {
 // MISMA fuente que el consumidor (mismo `variantKey`), no con una interpolación hand-rolled paralela.
 import { variantKey } from '../../common/variant-key';
 import { lockPriceWriteShared, PRICE_WRITE_INGEST_TX_TIMEOUT_MS, withPriceWriteShared } from './price-write-lock';
-import { ProductPreference, productPreferenceOf, effectiveVariantKey, effectiveVariantKeys } from '../../common/variant-product';
+import { restrictEffectiveToLivePieces } from './effective-variant';
+import { PATTERN_FINISH, ProductPreference, productPreferenceOf, effectiveVariantKey, effectiveVariantKeys } from '../../common/variant-product';
 import { StampRef, validateSpanishMarketPct } from '../../common/card-version';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 // v1.91⟨precios⟩ (M-75, §PRE.B / ARCHITECTURE §4.PRE (a)(b)): árbitro de mediana que ENVUELVE la lectura.
@@ -511,6 +513,9 @@ function pendingQueueLockKey(k: { cardId: string; productType: string; gradeKey:
  * `variantKey`): productor y consumidor comparten UNA fuente, así que el `.get()` no puede fallar
  * por un cambio de orden o de separador.
  */
+/** §BALL: orden de preferencia del acabado de la fila de mercado de un producto de patrón. */
+const PATTERN_REF_FINISH_ORDER: readonly Finish[] = ['holofoil', ...orderFinishes(FINISH_VALUES).filter((f) => f !== 'holofoil')]; // el rótulo de TCGCSV de un producto de patrón primero
+
 export function cardProductRefKey(p: {
   cardProductId: string;
   productType: ProductType;
@@ -1291,11 +1296,33 @@ export class PricingService {
     if (ids.length === 0) return new Map();
     // PROJECTION-EXEMPT: lectura interna de resolución de versión; se proyecta a `StampRef`.
     const rows = await this.prisma.cardProduct.findMany({
-      where: { tcgplayerProductId: { in: ids }, kind: 'stamped' },
-      select: { id: true, tcgplayerProductId: true, stampType: true, stampLabel: true, finishes: true, inheritsBase: true },
+      where: { tcgplayerProductId: { in: ids }, OR: [{ kind: 'stamped' }, { kind: 'variant', pattern: { not: null } }] },
+      select: { id: true, tcgplayerProductId: true, kind: true, stampType: true, stampLabel: true, finishes: true, inheritsBase: true, pattern: true, patternLabel: true },
     });
+    // §BALL: el acabado de la fila de mercado de cada producto de patrón (preferencia: holofoil, el rótulo TCGCSV de un producto de un solo subtipo).
+    const patternIds = rows.filter((r) => r.kind === 'variant').map((r) => r.id);
+    const refFinish = new Map<string, Finish>();
+    if (patternIds.length > 0) {
+      const refs = await this.prisma.priceReference.findMany({
+        where: { cardProductId: { in: patternIds }, productType: 'raw', gradeKey: 'raw:NM', ...MONEY_REF_WHERE },
+        select: { cardProductId: true, finish: true },
+      });
+      for (const f of PATTERN_REF_FINISH_ORDER) for (const r of refs) if (r.finish === f && !refFinish.has(r.cardProductId!)) refFinish.set(r.cardProductId!, f);
+    }
     const out = new Map<number, StampRef>();
     for (const r of rows) {
+      if (r.kind === 'variant') {
+        out.set(r.tcgplayerProductId, {
+          productId: r.tcgplayerProductId,
+          internalId: r.id,
+          type: 'event_promo', // marcador (ver `StampRef.pattern`)
+          label: r.patternLabel,
+          finishes: [PATTERN_FINISH],
+          inheritsBase: false,
+          pattern: { code: r.pattern!, label: r.patternLabel ?? r.pattern!, refFinish: refFinish.get(r.id) ?? 'holofoil' },
+        });
+        continue;
+      }
       if (r.stampType == null) continue; // el CHECK de M-95b lo impide; defensivo
       out.set(r.tcgplayerProductId, {
         productId: r.tcgplayerProductId,
@@ -1305,6 +1332,42 @@ export class PricingService {
         finishes: r.finishes,
         inheritsBase: r.inheritsBase,
       });
+    }
+    return out;
+  }
+
+  /**
+   * §BALL (API_CONTRACT_BALL §3.1) — los productos de PATRÓN de cada carta, UNO por (carta, código): con varios, gana el de MENOR precio de mercado
+   * (raw NM, cualquier acabado; los sin precio al final) y desempata `tcgplayerProductId` asc. Misma forma que `findStampedProducts` (StampRef con `pattern`).
+   * Es la ÚNICA lista de «versiones de patrón» de una carta: alta, cotizador, buylist y catálogo la leen de aquí.
+   */
+  async findPatternStampRefs(cardIds: readonly string[]): Promise<Map<string, StampRef[]>> {
+    const out = new Map<string, StampRef[]>();
+    const ids = [...new Set(cardIds)];
+    if (ids.length === 0) return out;
+    const prods = await this.prisma.cardProduct.findMany({
+      where: { cardId: { in: ids }, kind: 'variant', pattern: { not: null } },
+      select: { tcgplayerProductId: true, id: true, cardId: true, pattern: true },
+    });
+    if (prods.length === 0) return out;
+    const prices = await this.prisma.priceReference.groupBy({
+      by: ['cardProductId'],
+      where: { cardProductId: { in: prods.map((p) => p.id) }, productType: 'raw', gradeKey: 'raw:NM', priceMxnCents: { gt: 0 }, ...MONEY_REF_WHERE },
+      _min: { priceMxnCents: true },
+    });
+    const min = new Map(prices.map((p) => [p.cardProductId, p._min.priceMxnCents]));
+    const winner = new Map<string, (typeof prods)[number]>();
+    for (const p of prods) {
+      const k = `${p.cardId}|${p.pattern}`;
+      const cur = winner.get(k);
+      const a = min.get(p.id) ?? Number.POSITIVE_INFINITY;
+      const b = cur ? (min.get(cur.id) ?? Number.POSITIVE_INFINITY) : 0;
+      if (!cur || a < b || (a === b && p.tcgplayerProductId < cur.tcgplayerProductId)) winner.set(k, p);
+    }
+    const refs = await this.findStampedProducts([...winner.values()].map((w) => w.tcgplayerProductId));
+    for (const w of [...winner.values()].sort((x, y) => x.tcgplayerProductId - y.tcgplayerProductId)) {
+      const r = refs.get(w.tcgplayerProductId);
+      if (r) out.set(w.cardId, [...(out.get(w.cardId) ?? []), r]);
     }
     return out;
   }
@@ -1465,9 +1528,11 @@ export class PricingService {
          OR (is_variant_row AND variant_rn = 1)
     `);
     // §PRICE-PATTERN v2 (6.1): ÚNICA función de «variante efectiva» (la misma del reconciliador y del job). Un `variant` no manual que no valga se descarta.
-    const effVariant = effectiveVariantKeys(
+    const effVariantAll = effectiveVariantKeys(
       rows.map((r) => ({ cardId: r.cardId, productType: r.productType, gradeKey: r.gradeKey, finish: r.finish, cardProductId: r.cardProductId, kind: r.productKind, tcgplayerProductId: r.productExtId, cents: Number(r.priceMxnCents) })),
     );
+    // §BALL (3.3): el «Holofoil disfrazado» solo vale para combos con piezas vivas sin versión (red de lectura); el resto no inventa precio.
+    const effVariant = await restrictEffectiveToLivePieces(opts.client ?? this.prisma, rows, effVariantAll);
     for (let i = rows.length - 1; i >= 0; i--) {
       const r = rows[i];
       if (r.productKind !== 'variant' || r.isManualOverride || r.source === 'manual') continue;

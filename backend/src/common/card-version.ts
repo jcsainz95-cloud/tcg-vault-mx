@@ -20,6 +20,28 @@ export interface StampRef {
   finishes: Finish[];
   /** §ALTA-LIGA-2: ¿hereda el precio de la carta normal mientras no tenga `PriceReference` propia? (`CardProduct.inheritsBase`). */
   inheritsBase?: boolean;
+  /**
+   * §BALL: `!= null` ⇒ este «producto alterno» es un PATRÓN de reverse (`CardProduct.kind='variant'` con `pattern`), no una liga. Viaja por la MISMA ruta de
+   * precio que la liga (R_P por su producto), pero NO es liga: `type` es un marcador sin significado (`event_promo`) que ninguna salida debe mostrar
+   * (`isPatternRef` primero). `refFinish` = acabado de la fila de mercado de su producto (TCGCSV lo rotula «Holofoil»; la pieza es `reverse_holo`).
+   */
+  pattern?: { code: string; label: string; refFinish: Finish } | null;
+}
+
+/** §BALL: ¿el producto alterno es un patrón (no una liga)? */
+export function isPatternRef(s: Pick<StampRef, 'pattern'> | null | undefined): boolean {
+  return s?.pattern != null;
+}
+
+/** §BALL: el acabado con que se lee la `PriceReference` de un producto alterno: el de su fila de mercado si es patrón; el de la pieza si es liga. */
+export function refFinishOf(s: Pick<StampRef, 'pattern'>, itemFinish: Finish): Finish {
+  return s.pattern?.refFinish ?? itemFinish;
+}
+
+/** `PatternDTO` del contrato (§BALL.4). */
+export interface PatternDTO {
+  code: string;
+  label: string;
 }
 
 export interface PieceVersion {
@@ -39,6 +61,8 @@ export interface VersionDTO {
   key: string;
   language: CardLanguage;
   stamp: StampDTO | null;
+  /** §BALL: patrón de reverse de la pieza (`null` salvo en piezas con patrón; entonces `stamp` es `null`). */
+  pattern: PatternDTO | null;
 }
 
 /**
@@ -64,11 +88,16 @@ export function stampDtoOf(s: Pick<StampRef, 'type' | 'label' | 'productId'>): S
   return { type: s.type, label: s.label, productId: s.productId };
 }
 
-export function versionDtoOf(v: { language: CardLanguage; stamp: Pick<StampRef, 'type' | 'label' | 'productId'> | null }): VersionDTO {
+export function patternDtoOf(s: Pick<StampRef, 'pattern'> | null | undefined): PatternDTO | null {
+  return s?.pattern ? { code: s.pattern.code, label: s.pattern.label } : null;
+}
+
+export function versionDtoOf(v: { language: CardLanguage; stamp: Pick<StampRef, 'type' | 'label' | 'productId' | 'pattern'> | null }): VersionDTO {
   return {
     key: versionKeyOf(v.language, v.stamp?.productId ?? null),
     language: v.language,
-    stamp: v.stamp ? stampDtoOf(v.stamp) : null,
+    stamp: v.stamp && !isPatternRef(v.stamp) ? stampDtoOf(v.stamp) : null,
+    pattern: patternDtoOf(v.stamp),
   };
 }
 
@@ -285,14 +314,16 @@ export function orderLineVersionOf(
   const stamp =
     oi.stampType != null && stampProductId != null ? { type: oi.stampType, label: oi.stampLabel ?? null, productId: stampProductId } : null;
   return {
-    version: { key: versionKeyOf(language, stamp?.productId ?? null), language, stamp },
+    version: { key: versionKeyOf(language, stamp?.productId ?? null), language, stamp, pattern: null },
     finishLabel: finishLabelOf(oi.finish ?? fallbackFinish, oi.stampType != null ? (oi.stampLabel ?? null) : null),
   };
 }
 
 /** Lo que el checkout CONGELA de la versión en `OrderItem` (§IDS.1, D-IDS-J). */
 export function frozenVersionColumnsOf(v: PieceVersion): { language: CardLanguage; stampType: StampType | null; stampLabel: string | null } {
-  return { language: v.language, stampType: v.stamp?.type ?? null, stampLabel: v.stamp?.label ?? null };
+  // §BALL: un patrón NO es liga: no congela `stampType` (la versión se reconstruye por el `cardProductId` de la línea).
+  const st = v.stamp && !isPatternRef(v.stamp) ? v.stamp : null;
+  return { language: v.language, stampType: st?.type ?? null, stampLabel: st?.label ?? null };
 }
 
 /**

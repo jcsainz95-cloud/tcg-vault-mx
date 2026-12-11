@@ -150,6 +150,18 @@ type Allow = { file: string; snippet: string; lines: number[]; reason: string };
 
 const ALLOWLIST: Allow[] = [
   {
+    file: 'src/modules/catalog/pattern-review.service.ts',
+    snippet: 'name: r.card.name,',
+    lines: [131],
+    reason: '§BALL: la lista de revisión solo trae piezas `productType=raw` (CANDIDATE_WHERE); nunca un sellado.',
+  },
+  {
+    file: 'src/modules/catalog/pattern-review.service.ts',
+    snippet: 'number: r.card.number,',
+    lines: [133],
+    reason: '§BALL: ídem, solo raw.',
+  },
+  {
     file: 'src/modules/catalog/card-link-repair.service.ts',
     snippet: 'for (const i of mismatched) meta.set(i.id, { folio: i.folio, cardName: i.card.name, from: i.finish });',
     lines: [618],

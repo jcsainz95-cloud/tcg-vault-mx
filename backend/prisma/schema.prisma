@@ -1166,6 +1166,10 @@ model CardProduct {
   // §ALTA-LIGA-2 (m105): ¿este producto de liga se precia como la carta NORMAL mientras no tenga `PriceReference` propia? true en las versiones
   // manuales y en el producto real que absorbió una (fusión); false en todo lo demás (ningún precio existente cambia).
   inheritsBase       Boolean         @default(false)
+  // §BALL (m-ball): código normalizado del patrón de reverse («poke_ball», «master_ball»…) y su rótulo original; solo `kind = variant` (CHECK).
+  // Los rellena `parsePatternSuffix` (import + job `pattern-reclassify`); NULL en todo lo demás. La versión de una pieza = su `cardProductId`.
+  pattern            String?
+  patternLabel       String?
   createdAt          DateTime        @default(now())
   updatedAt          DateTime        @updatedAt
 
@@ -1175,6 +1179,7 @@ model CardProduct {
 
   @@index([cardId])
   @@index([cardId, kind])
+  @@index([cardId, pattern])
 }
 
 // v1.116⟨ids⟩ (M-95, API_CONTRACT §IDS.1/.3): producto de liga (22880/1539) cuyo empate con la carta base es AMBIGUO

@@ -118,7 +118,9 @@ export function listingPriceVariantKey(
 ): string {
   const vk = variantKey({ cardId: item.cardId, productType: item.productType, gradeKey: gradeKey ?? '-', finish: item.finish });
   // 💰 v1.116⟨ids⟩ (§IDS.2): (en, sin liga) ⇒ la de hoy, sin cambio (I-1); otra versión ⇒ `<la de hoy>|v:<versionKey>`.
-  return isDefaultVersion(version) ? vk : `${vk}|v:${versionKeyOf(version.language, version.stamp?.productId ?? null)}`;
+  const base = isDefaultVersion(version) ? vk : `${vk}|v:${versionKeyOf(version.language, version.stamp?.productId ?? null)}`;
+  // §BALL: `|pattern:<code>` SOLO si hay patrón; las llaves existentes quedan idénticas byte a byte (sin backfill).
+  return version.stamp?.pattern ? `${base}|pattern:${version.stamp.pattern.code}` : base;
 }
 
 /**

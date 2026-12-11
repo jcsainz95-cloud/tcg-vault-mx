@@ -106,3 +106,45 @@ export async function loadPreVariantCombos(
     WHERE v."cardId" IN (${Prisma.join([...cardIds])}) AND v."kind" = 'variant'::"CardProductKind" AND NOT (v."id" = ANY (${[...candidateIds]}::text[]))`);
   return new Set(rows.map((r) => `${r.cardId}|${r.finish}`));
 }
+
+/** Estados NO terminales de una pieza (siguen en nuestras manos o en camino al cliente). */
+export const LIVE_ITEM_STATUSES = ['in_stock', 'listed', 'reserved', 'in_custody', 'picking'] as const;
+
+/**
+ * §BALL (API_CONTRACT_BALL §3.3) — RED DE LECTURA del «Holofoil disfrazado»: de las llaves de variante efectiva (`effectiveVariantKeys`), solo se conservan las
+ * de un combo carta×acabado que tenga ≥ 1 pieza viva (cualquier dueño, estado no terminal, `cardProductId IS NULL`, ese acabado). Esas piezas viejas siguen
+ * valuadas hasta reclasificarse; con 0 piezas vivas la red se apaga sola (derivado, sin interruptor). Alta, cotizador y catálogo NO la usan para ofrecer
+ * «Holofoil»: solo la valuación de las piezas ya existentes. UNA consulta, y solo si hay llaves.
+ * `rows` = filas con las que se calcularon las llaves (da el `cardId` de cada `cardProductId`).
+ */
+export async function restrictEffectiveToLivePieces(
+  db: Pick<PrismaService, '$queryRaw'> | Prisma.TransactionClient,
+  rows: readonly { cardId: string; cardProductId: string | null }[],
+  keys: ReadonlySet<string>,
+): Promise<Set<string>> {
+  if (keys.size === 0) return new Set();
+  const cardOf = new Map<string, string>();
+  for (const r of rows) if (r.cardProductId != null) cardOf.set(r.cardProductId, r.cardId);
+  const combos = new Map<string, { cardId: string; finish: string }>();
+  for (const k of keys) {
+    const [cpId, , , finish] = k.split('|');
+    const cardId = cardOf.get(cpId);
+    if (cardId) combos.set(`${cardId}|${finish}`, { cardId, finish });
+  }
+  if (combos.size === 0) return new Set();
+  const cardIds = [...combos.values()].map((c) => c.cardId);
+  const finishes = [...combos.values()].map((c) => c.finish);
+  const live = await (db as Pick<PrismaService, '$queryRaw'>).$queryRaw<{ cardId: string; finish: string }[]>(Prisma.sql`
+    SELECT DISTINCT i."cardId", i."finish"::text AS "finish"
+    FROM unnest(${cardIds}::text[], ${finishes}::text[]) AS w("cardId", "finish")
+    JOIN "InventoryItem" i ON i."cardId" = w."cardId" AND i."finish"::text = w."finish"
+    WHERE i."cardProductId" IS NULL AND i."status"::text = ANY (${[...LIVE_ITEM_STATUSES]}::text[])`);
+  const liveSet = new Set(live.map((l) => `${l.cardId}|${l.finish}`));
+  const out = new Set<string>();
+  for (const k of keys) {
+    const [cpId, , , finish] = k.split('|');
+    const cardId = cardOf.get(cpId);
+    if (cardId && liveSet.has(`${cardId}|${finish}`)) out.add(k);
+  }
+  return out;
+}

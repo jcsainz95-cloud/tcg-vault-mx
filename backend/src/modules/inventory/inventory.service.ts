@@ -4,6 +4,7 @@ import { CardLanguage, StampType } from '@prisma/client';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { hypotheticalRawSaleItem, isPricePending, SaleDecisionService, SaleItem } from '../pricing/sale-decision.service';
 import { PatrimonyValuationService } from '../pricing/patrimony-valuation.service';
+import { PATTERN_FINISH } from '../../common/variant-product';
 import { isDefaultVersion, PieceVersion, pieceVersionOf, StampRef, versionDtoOf } from '../../common/card-version';
 import { CostFloorPrepared, ListingPriceService } from '../pricing/listing-price.service';
 import { COST_FLOOR_OFF, skuKeyOfItem } from '../pricing/cost-floor';
@@ -1596,12 +1597,35 @@ export class InventoryService {
       if (cp.cardId !== cardId) {
         throw BusinessException.validation('PRODUCT_CARD_MISMATCH', 'Product does not belong to the given card', { productId: dto.cardProductId, cardId });
       }
-      if (cp.kind !== 'stamped' || cp.stampType == null) {
-        throw BusinessException.validation('VALIDATION_ERROR', 'cardProductId must be a league (stamped) product of this card', {
+      if (cp.kind === 'variant' && cp.pattern != null) {
+        // §BALL: el producto de un patrón (por id) equivale a pedir su código.
+        if (dto.pattern != null && dto.pattern !== cp.pattern) {
+          throw BusinessException.validation('PATTERN_NOT_FOUND', 'cardProductId and pattern do not match', { pattern: dto.pattern });
+        }
+        dto = { ...dto, pattern: cp.pattern };
+      } else if (cp.kind !== 'stamped' || cp.stampType == null) {
+        throw BusinessException.validation('VALIDATION_ERROR', 'cardProductId must be a league (stamped) or pattern product of this card', {
           field: 'cardProductId',
         });
+      } else {
+        stamp = { productId: cp.tcgplayerProductId, internalId: cp.id, type: cp.stampType, label: cp.stampLabel, finishes: cp.finishes, inheritsBase: cp.inheritsBase };
       }
-      stamp = { productId: cp.tcgplayerProductId, internalId: cp.id, type: cp.stampType, label: cp.stampLabel, finishes: cp.finishes, inheritsBase: cp.inheritsBase };
+    }
+    // §BALL (API_CONTRACT_BALL §4): patrón de reverse como versión propia. Solo raw; con patrón ⇒ `reverse_holo`; sin elegir en una carta con patrones ⇒ elegir.
+    if (dto.productType === 'raw' && (dto.pattern != null || dto.finish === PATTERN_FINISH)) {
+      const cardPatterns = (await this.pricing.findPatternStampRefs([cardId])).get(cardId) ?? [];
+      if (dto.pattern != null) {
+        const ref = cardPatterns.find((p) => p.pattern!.code === dto.pattern);
+        if (!ref || stamp != null) throw BusinessException.validation('PATTERN_NOT_FOUND', 'That pattern does not exist for this card', { pattern: dto.pattern });
+        if ((dto.finish ?? 'normal') !== PATTERN_FINISH) {
+          throw BusinessException.validation('PATTERN_FINISH_MISMATCH', 'A pattern piece is always reverse_holo', { pattern: dto.pattern, finish: dto.finish ?? 'normal' });
+        }
+        stamp = ref;
+      } else if (dto.pattern === undefined && stamp == null && dto.finish === PATTERN_FINISH && cardPatterns.length > 0) {
+        throw BusinessException.validation('PATTERN_CHOICE_REQUIRED', 'Choose the reverse version: normal (pattern null) or one of the card patterns', {
+          patterns: cardPatterns.map((p) => ({ code: p.pattern!.code, label: p.pattern!.label })),
+        });
+      }
     }
     const version: PieceVersion = { language, stamp };
     if (!isDefaultVersion(version)) {
@@ -1645,8 +1669,11 @@ export class InventoryService {
     let stamp: StampRef | null = null;
     if (p.cardProductId != null) {
       const cp = await this.pricing.findCardProductByTcgId(p.cardProductId);
-      if (!cp || cp.cardId !== p.cardId || cp.kind !== 'stamped' || cp.stampType == null) return null;
-      stamp = { productId: cp.tcgplayerProductId, internalId: cp.id, type: cp.stampType, label: cp.stampLabel, finishes: cp.finishes, inheritsBase: cp.inheritsBase };
+      if (!cp || cp.cardId !== p.cardId) return null;
+      if (cp.kind === 'variant' && cp.pattern != null) stamp = (await this.pricing.findStampedProducts([cp.tcgplayerProductId])).get(cp.tcgplayerProductId) ?? null; // §BALL
+      else if (cp.kind !== 'stamped' || cp.stampType == null) return null;
+      else stamp = { productId: cp.tcgplayerProductId, internalId: cp.id, type: cp.stampType, label: cp.stampLabel, finishes: cp.finishes, inheritsBase: cp.inheritsBase };
+      if (stamp == null) return null;
     }
     const version: PieceVersion = { language: p.language, stamp };
     if (!isDefaultVersion(version)) return positive(await this.versionReferenceForAlta(card, p.productType, p.finish, version));
@@ -4755,7 +4782,7 @@ export class InventoryService {
         sellMxn: this.centsToMxn(sellCents),
         productDisplayMxn: this.centsToMxn(productDisplayCents),
         language: EXPORT_LANGUAGE_TEXT[version.language],
-        stamp: version.stamp ? EXPORT_STAMP_TEXT[version.stamp.type] : '',
+        stamp: version.stamp ? (version.stamp.pattern ? version.stamp.pattern.label : EXPORT_STAMP_TEXT[version.stamp.type]) : '',
       });
     }
 
