@@ -3091,15 +3091,15 @@
         "goToPrepare": "Ir a «Preparar»",
         "goToReplace": "Ver en «Por reponer»",
         "sdx": {
-          "customerQuote": {
-            "eyebrow": "Cotizado al cliente",
-            "charged": "{service}: el cliente pagó {charged} de envío (costo de la guía cotizado: {quoted}).",
-            "fallback": "El servicio cotizado ya no está disponible: se marcó {service}. Puedes cambiarlo.",
-            "current": "Costo actual de la opción marcada: {amount}.",
-            "same": "Igual a lo cotizado.",
-            "over": "{diff} más que lo cotizado; si pasa del margen permitido, el sistema avisa al dueño.",
-            "under": "{diff} menos que lo cotizado."
-          },
+        "customerQuote": {
+          "eyebrow": "Cotizado al cliente",
+          "charged": "{service}: el cliente pagó {charged} de envío (costo de la guía cotizado: {quoted}).",
+          "fallback": "El servicio cotizado ya no está disponible: se marcó {service}. Puedes cambiarlo.",
+          "current": "Costo actual de la opción marcada: {amount}.",
+          "same": "Igual a lo cotizado.",
+          "over": "{diff} más que lo cotizado; si pasa del margen permitido, el sistema avisa al dueño.",
+          "under": "{diff} menos que lo cotizado."
+        },
           "step": "Paso {n} de 4 · {name}",
           "stepName": {
             "address": "Dirección",
