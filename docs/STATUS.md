@@ -84,13 +84,12 @@ BUS-S4 BAJA (backend, caduca 2027-01-31): migración `20261222100000`: `CREATE I
 BUS-S5 BAJA (backend, aceptada, caduca 2027-01-31): el diagnóstico lee `SearchNoResultDaily` sin re-filtrar PII y su guard `--remote` solo mira el host. Frontend: `safeNext` (`account-routes.ts:54`) acepta `/\host`, NO MEDIDO.
 PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 400 y no el 404 genérico a token ausente/no-string/>200. PF-S2 BAJA (backend/dueño): el enmascarado de `lost_card|stolen_card|fraudulent|pickup_card` es solo del front; la API admin da `failureDetail` crudo a `vault_operator`. PF-S3 BAJA (backend): candado del job de recuperación = bandera en proceso, tope 30/día no atómico (`order-recovery-mail.job.ts:~58`); cierre `pg_advisory_xact_lock` si hay >1 worker. PF-S4 BAJA (backend, aceptada): reenvío posible tras timeout del proveedor y 1 aviso a invitado sin verificar. PF-S5 BAJA (qa/backend): todo reporte filtra por `status`, no por `failureReason`.
 
-## QA (qa) — 2026-12-11 · RE-GATE 3 §LAK + §SPEI sobre 572bb45f · RECHAZADO por 1 incumplimiento de contrato (texto de qa, transcrito por el orquestador)
-- Medido: backend tsc/lint 0; unit 670/670 (11 716) con entorno limpio; integración 33 suites 1 692/1 692; frontend vitest 7 421 ✓, tsc 0, lint 0, build ok, e2e 8/8; webhook-events 16, canario, doc-size, format-mix, env-census y manifiesto OK. Sondas 15/15 nuevas y 10/11 anteriores. Mutantes 7/7 muertos.
-- Cerrados: B-1 (3/3: 503, 0 cerradas, 0 devoluciones), I-3 según contrato, lectura fallida ≠ 0, M-5c (3/3), M-5b (`processing` medido con cancel parcheado, 1/1), M-7.
-- **BLOQUEANTE B-2 (backend)**: la bajada de `frozenCents` no se audita (`spei.service.ts:371-372`, solo log); el contrato pide «auditado» (`API_CONTRACT_LAK_SPEI.md:66`). = S8 de seguridad.
-- **IMPORTANTE I-3b (arquitecto + backend)**: si el saldo baja y llega dinero nuevo antes de que alguien lea el saldo, el depósito queda retenido (P3 1/1); las salidas de saldo no disparan lectura (`:274`).
-- Menores: M-5d (`processing` sin prueba en la suite; el doble cancela un PI en `processing`), M-5e (cancel que lanza no consulta el estado real), M-9 (son 7 pruebas nuevas, no 8). Siguen M-2, M-6, M-4.
-- NO MEDIDO: Stripe real (S6b, 75 días, `expires_at`, `processing`), F1 en navegador, e2e en inglés y cuenta+SPEI, Railway.
+## QA (qa) — 2026-12-11 · RE-GATE 4 §LAK + §SPEI sobre 466bee89 · APROBADO (texto de qa, transcrito por el orquestador)
+- Medido: backend tsc/lint 0; unit 670/670 (11 716) con entorno limpio; integración 33 suites 1 700/1 700 (`lak-spei-gates` 38); frontend vitest 7 421 ✓, tsc 0, lint 0, build ok, e2e 8/8; webhook-events 16, canario, doc-size, format-mix, env-census y manifiesto OK. Sondas 25/26 anteriores (P3 sin evento, por diseño) y 17/21 nuevas. Mutantes: ME'' y MN mueren en la suite; MK y MM solo en las sondas de QA.
+- Cerrados: B-2 (auditoría en la misma transacción; rollback 3/3), I-3b en orden (5/5 tipos, nombres verificados en la doc de Stripe), M-5d, M-5e (4/4), M-9. PF-1 no es regresión (consulta sin `table_schema`, desde 9352b5d2).
+- IMPORTANTE I-3c (backend + arquitecto): con la salida tardía o desordenada se retiene el dinero nuevo (2/2); usar `ending_balance`. IMPORTANTE (backend): prueba de 4 eventos intermitente 1/30, causa sin medir. Ambos ⇒ antes de activar SPEI (PENDIENTES SPEI-ACTIVAR).
+- Menores: suite sin MK/MM; Prisma no avisa si falla el COMMIT; `refunded_from_payment` es entrada; reglas 3-5 pegadas; pago doble tras devolución de 75 días fallida (riesgo aceptado); limpieza de auditoría en la suite; doble cancela un PI ya cancelado. Siguen M-2, M-6, M-4.
+- NO MEDIDO: Stripe real, F1 en navegador, e2e en inglés y cuenta+SPEI, Railway.
 
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
