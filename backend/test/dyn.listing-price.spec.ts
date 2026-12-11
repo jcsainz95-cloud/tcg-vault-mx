@@ -362,6 +362,10 @@ describe('Puertas de `ConfigSetting`: todas avisan o escriben solo claves que no
       keys: ['reports_attention_bps', 'reports_margin_drop_bps', 'reports_min_margin_bps', 'reports_sales_goal_month_cents', 'reports_idle_days', 'reports_junta_sections', 'reports_ranking_size'],
       why: '§REPORTES-A: umbrales, meta, margen mínimo, días parado, secciones de la Junta y tamaño de rankings de los REPORTES (`PUT /admin/reports/settings`); solo cambian etiquetas y titulares, no mueven ningún precio.',
     },
+    'modules/photo/photo-config.service.ts': {
+      keys: ['photo_match_confidence', 'photo_retake_confidence', 'photo_daily_cap_user', 'photo_daily_cap_global', 'photo_cost_alert_cents', 'photo_price_in_usd_per_mtok', 'photo_price_out_usd_per_mtok', 'photo_psa_daily_cap'],
+      why: '§FOTO: umbral de coincidencia, topes diarios, alarma de costo y precios por millón de tokens del reconocimiento por foto (`PATCH /admin/photo/settings`); no mueven ningún precio de la tienda.',
+    },
     'modules/card-show/card-show-mostrador.service.ts': {
       keys: ['card_show.mostrador'],
       why: '§CARDSHOW-MOSTRADOR: hash+caducidad del enlace secreto del mostrador de check-in del Card Show; no mueve ningún precio.',

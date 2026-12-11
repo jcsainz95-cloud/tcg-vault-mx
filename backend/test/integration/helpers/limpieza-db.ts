@@ -400,6 +400,22 @@ COMMIT;
   );
 }
 /**
+ * T-AC3 — quita §FOTO (`SealedBarcode`, `PhotoRecognition`, `PhotoCounter` y la columna `InventoryItem.source`) para el B congelado, que no clasifica esas tablas
+ * (G-8 abortaría). La reversa documentada en la cabecera de la migración. Va ANTES que §REPORTES-A (orden inverso de despliegue).
+ */
+export function revertFoto(schema: string): void {
+  psqlOk(
+    schema,
+    `BEGIN;
+DROP TABLE IF EXISTS "SealedBarcode", "PhotoRecognition", "PhotoCounter";
+ALTER TABLE "InventoryItem" DROP COLUMN IF EXISTS "source";
+DELETE FROM "_prisma_migrations" WHERE migration_name = '20261229000000_photo_alta_cotizador';
+COMMIT;
+`,
+    'revertFoto',
+  );
+}
+/**
  * T-AC3 — quita §REPORTES-A (`FixedCostAmount`, `FixedCostConcept`) y sus índices para el B congelado, que no clasifica esas tablas (G-8 abortaría).
  * La reversa documentada en la cabecera de la migración (`DROP TABLE`); los 4 índices de `reports_a_indexes` no se miran (G-8 clasifica tablas) y quedan.
  */

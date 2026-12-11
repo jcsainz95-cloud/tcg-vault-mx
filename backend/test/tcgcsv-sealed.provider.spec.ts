@@ -101,6 +101,8 @@ describe('TcgcsvSealedBulkProvider — listSealedProducts: heurística de sellad
       name: 'Surging Sparks Booster Box',
       cleanName: 'Surging Sparks Booster Box',
       imageUrl: 'https://tcgplayer-cdn.tcgplayer.com/product/610894_200w.jpg',
+      // §FOTO FT-20: el UPC del producto sale de `extendedData` (nombre `UPC`, solo dígitos 8-14).
+      upc: '820650858321',
     });
   });
 });

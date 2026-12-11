@@ -27,6 +27,14 @@ interface TcgcsvRawProduct {
   extendedData?: { name?: string; displayName?: string; value?: unknown }[] | null;
 }
 
+/** §FOTO FT-20: el UPC viaja en `extendedData` con nombre `UPC` (solo dígitos, 8-14). */
+function upcOf(ext: TcgcsvRawProduct['extendedData']): string | null {
+  if (!Array.isArray(ext)) return null;
+  const e = ext.find((x) => x?.name === 'UPC');
+  const d = typeof e?.value === 'string' || typeof e?.value === 'number' ? String(e.value).replace(/\D/g, '') : '';
+  return /^\d{8,14}$/.test(d) ? d : null;
+}
+
 interface TcgcsvRawPrice {
   productId?: number;
   lowPrice?: number | null;
@@ -102,6 +110,7 @@ export class TcgcsvSealedBulkProvider extends TcgcsvHttpClient implements Sealed
         name: p.name,
         ...(p.cleanName ? { cleanName: p.cleanName } : {}),
         ...(p.imageUrl ? { imageUrl: p.imageUrl } : {}),
+        ...(upcOf(p.extendedData) ? { upc: upcOf(p.extendedData) as string } : {}),
       });
     }
     return products;

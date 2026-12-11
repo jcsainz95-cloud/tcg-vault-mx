@@ -29,6 +29,9 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { parseEnumFilter } from '../../common/enum-filter';
+import { createHash } from 'crypto';
+import { photoCostFromMarket } from '../photo/photo.types';
+import { recordSealedBarcode } from '../photo/sealed-barcode';
 import { BusinessException } from '../../common/business.exception';
 import { busyIfTimeout } from '../../common/pool-timeout';
 import { variantKey } from '../../common/variant-key';
@@ -163,6 +166,8 @@ type BatchLineResult =
 export interface BatchCreateInventoryResponse {
   batchKey: string;
   idempotentReplay: boolean;
+  /** §FOTO FT-37: presente (`true`) solo cuando una confirmación `source:'photo'` repite un `batchKey` ya aplicado. */
+  alreadyApplied?: true;
   summary: { requested: number; createdItems: number; failedLines: number };
   results: BatchLineResult[];
 }
@@ -1513,6 +1518,8 @@ export class InventoryService {
     return {
       folio,
       cardId: r.card.id,
+      // §FOTO FT-8: `'photo'` solo desde el alta por foto; NULL en todo lo demás.
+      source: 'source' in dto && dto.source === 'photo' ? 'photo' : null,
       productType: dto.productType,
       // raw solo NM (default NM); sellado/graded no llevan rawCondition.
       rawCondition: dto.productType === 'raw' ? (dto.rawCondition ?? 'NM') : null,
@@ -1677,14 +1684,46 @@ export class InventoryService {
     actorUserId: string,
     actorRole?: Role,
   ): Promise<BatchCreateInventoryResponse> {
+    // §FOTO FT-37: las confirmaciones de foto con el MISMO `batchKey` se serializan en el proceso ANTES de pedir transacción: el doble toque
+    // espera en memoria (no sostiene una conexión del pool esperando el claim) y al entrar ya ve el lote ⇒ replay `alreadyApplied`.
+    // La guardia entre procesos sigue siendo el claim único del `InventoryBatch`.
+    if (!req.items.some((i) => i.source === 'photo')) return this.batchCreateCore(req, actorUserId, actorRole);
+    const prev = this.batchKeyChain.get(req.batchKey) ?? Promise.resolve();
+    const run = prev.catch(() => undefined).then(() => this.batchCreateCore(req, actorUserId, actorRole));
+    const tail = run.catch(() => undefined);
+    this.batchKeyChain.set(req.batchKey, tail);
+    try {
+      return await run;
+    } finally {
+      if (this.batchKeyChain.get(req.batchKey) === tail) this.batchKeyChain.delete(req.batchKey);
+    }
+  }
+
+  private readonly batchKeyChain = new Map<string, Promise<unknown>>();
+
+  private async batchCreateCore(
+    req: BatchCreateInventoryRequest,
+    actorUserId: string,
+    actorRole?: Role,
+  ): Promise<BatchCreateInventoryResponse> {
     // Fast-path replay: si el batchKey YA está persistido (committed) con su resultado, repetirlo
     // sin re-crear. Las filas no committeadas de una corrida concurrente en vuelo NO son visibles
     // aquí (READ COMMITTED), así que este check nunca ve un claim a medias.
+    // §FOTO FT-37: una confirmación `source:'photo'` lleva la huella de su cuerpo; mismo `batchKey` con cuerpo distinto ⇒ 409 IDEMPOTENCY_CONFLICT.
+    const photoBody = req.items.some((i) => i.source === 'photo');
+    const photoHash = photoBody ? this.photoBodyHash(req.items, actorRole) : null;
     const existing = await this.prisma.inventoryBatch.findUnique({ where: { id: req.batchKey } });
-    if (existing) return this.replayBatch(req.batchKey, existing);
+    if (existing) {
+      this.assertPhotoReplayMatches(existing.resultJson, photoHash);
+      return this.replayBatch(req.batchKey, existing, photoBody);
+    }
+    // 💰 §FOTO FT-7/FT-22/FT-23: el costo de una línea de foto lo pone EL SERVIDOR (70 % del mercado de ESA identidad); el operador nunca decide dinero.
+    // Se resuelve ANTES del claim: una línea sin mercado o con costo > mercado rechaza el lote entero sin crear ni reclamar nada.
+    const planned = photoBody ? await this.planPhotoLines(req.items, actorRole) : null;
+    const items: BatchInventoryItemInput[] = planned?.lines ?? req.items;
     // 💰 v1.83 (§M11-SP.4): el LOTE ENTERO se rechaza (nada creado, ni el claim del batchKey) si una sola línea
     // trae precio de sellado ligado, o precio/mercado a mano de sellado sin ser el dueño. ⛔ No es un error por línea.
-    assertSealedPriceWriters(req.items.map(sealedPriceLineOf), { role: actorRole });
+    assertSealedPriceWriters(items.map(sealedPriceLineOf), { role: actorRole });
 
     // [SEC-N2 / BE-34] Atomicidad + idempotencia. TODO el lote (claim del InventoryBatch + N
     // InventoryItem + movimientos + resultado) corre en UNA transacción:
@@ -1701,7 +1740,7 @@ export class InventoryService {
             id: req.batchKey,
             actorUserId,
             kind: 'create',
-            requested: req.items.length,
+            requested: items.length,
             createdItems: 0,
             failedLines: 0,
             resultJson: {} as unknown as Prisma.InputJsonValue,
@@ -1710,8 +1749,8 @@ export class InventoryService {
 
         const results: BatchLineResult[] = [];
         let createdItems = 0;
-        for (let index = 0; index < req.items.length; index++) {
-          const line = req.items[index];
+        for (let index = 0; index < items.length; index++) {
+          const line = items[index];
           try {
             // graded → cada slab es único (certNumber); qty>1 no tiene sentido → VALIDATION_ERROR.
             const qty = line.qty ?? 1;
@@ -1773,7 +1812,7 @@ export class InventoryService {
         }
 
         const summary = {
-          requested: req.items.length,
+          requested: items.length,
           createdItems,
           failedLines: results.filter((r) => !r.ok).length,
         };
@@ -1783,7 +1822,7 @@ export class InventoryService {
           data: {
             createdItems: summary.createdItems,
             failedLines: summary.failedLines,
-            resultJson: { summary, results } as unknown as Prisma.InputJsonValue,
+            resultJson: { summary, results, ...(photoHash ? { photoBodyHash: photoHash } : {}) } as unknown as Prisma.InputJsonValue,
           },
         });
         return { summary, results };
@@ -1801,6 +1840,7 @@ export class InventoryService {
         }
       }
       await this.publishCreated(createdIds, 'alta_lote', createdFolios);
+      if (photoBody) await this.learnBarcodes(actorUserId, req.batchKey, items, results);
       return { batchKey: req.batchKey, idempotentReplay: false, summary, results };
     } catch (e) {
       // P2002 en el claim = otra corrida ganó la carrera por este batchKey → replay (no duplica).
@@ -1808,7 +1848,10 @@ export class InventoryService {
         const claimed = await this.prisma.inventoryBatch.findUnique({
           where: { id: req.batchKey },
         });
-        if (claimed) return this.replayBatch(req.batchKey, claimed);
+        if (claimed) {
+          this.assertPhotoReplayMatches(claimed.resultJson, photoHash);
+          return this.replayBatch(req.batchKey, claimed, photoBody);
+        }
         // Carrera extrema (la ganadora aún no commitea su claim visible): pide reintento.
         throw BusinessException.conflict('CONFLICT', 'batch is being processed; retry');
       }
@@ -1820,6 +1863,7 @@ export class InventoryService {
   private replayBatch(
     batchKey: string,
     existing: { resultJson: unknown },
+    photo = false,
   ): BatchCreateInventoryResponse {
     const stored = existing.resultJson as {
       summary: BatchCreateInventoryResponse['summary'];
@@ -1828,9 +1872,106 @@ export class InventoryService {
     return {
       batchKey,
       idempotentReplay: true,
+      ...(photo ? { alreadyApplied: true as const } : {}),
       summary: stored.summary,
       results: stored.results,
     };
+  }
+
+  // ===================================================================================================
+  // §FOTO (API_CONTRACT_FOTO FT-7/22/23/37) — alta por foto sobre el MISMO `batchCreate`.
+  // ===================================================================================================
+
+  /** Huella estable del cuerpo de una confirmación de foto. Lo que el rol no puede decidir (costo del operador) no cuenta. */
+  private photoBodyHash(items: BatchInventoryItemInput[], role?: Role): string {
+    const norm = items.map((i) => {
+      const o: Record<string, unknown> = { ...i };
+      if (role !== 'super_admin') {
+        delete o.acquisitionCostCents;
+        delete o.confirmAboveMarket;
+      }
+      return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)));
+    });
+    return createHash('sha256').update(JSON.stringify(norm)).digest('hex');
+  }
+
+  private assertPhotoReplayMatches(stored: unknown, hash: string | null): void {
+    const storedHash = (stored as { photoBodyHash?: string } | null)?.photoBodyHash ?? null;
+    if (hash == null && storedHash == null) return;
+    if (hash !== storedHash) {
+      throw BusinessException.conflict('IDEMPOTENCY_CONFLICT', 'batchKey already used with a different body');
+    }
+  }
+
+  /**
+   * Mercado vigente (MXN centavos) de la identidad de una línea de alta (misma función y fuente que §BOVEDA-REMEDIAR). `null` ⇒ sin mercado
+   * o identidad no resoluble (jamás 0). Solo lectura. Lo usan el costo del alta por foto y el `prefill` del reconocimiento.
+   */
+  async photoMarketCentsOfLine(line: BatchInventoryItemInput): Promise<number | null> {
+    try {
+      const { dto } = await this.deriveFromSealedProduct(line);
+      const d = dto as BatchInventoryItemInput;
+      if (!d.cardId) return null;
+      return await this.marketCentsOfIdentity({
+        cardId: d.cardId,
+        productType: d.productType,
+        finish: d.productType === 'raw' ? (d.finish ?? 'normal') : 'normal',
+        language: d.language ?? 'en',
+        cardProductId: d.cardProductId ?? null,
+        rawCondition: d.productType === 'raw' ? (d.rawCondition ?? 'NM') : null,
+        gradingCompany: d.gradingCompany ?? null,
+        gradeValue: d.gradeValue ?? null,
+        sealedTcgplayerProductId: d.productType === 'sealed' ? (d.tcgplayerProductId ?? null) : null,
+      });
+    } catch (e) {
+      if (e instanceof BusinessException) return null;
+      throw e;
+    }
+  }
+
+  private async planPhotoLines(items: BatchInventoryItemInput[], role?: Role): Promise<{ lines: BatchInventoryItemInput[] }> {
+    const lines: BatchInventoryItemInput[] = [];
+    for (let index = 0; index < items.length; index++) {
+      const line = items[index];
+      if (line.source !== 'photo') {
+        lines.push(line);
+        continue;
+      }
+      const out: BatchInventoryItemInput = { ...line, acquisitionType: 'compra', listPriceCents: undefined, acquisitionPct: undefined };
+      const market = await this.photoMarketCentsOfLine(out);
+      if (role === 'super_admin' && line.acquisitionCostCents != null) {
+        if (market != null && line.acquisitionCostCents > market && line.confirmAboveMarket !== true) {
+          throw BusinessException.badRequest('COST_ABOVE_MARKET', 'cost is above the market price', { index, marketCents: market });
+        }
+        out.acquisitionCostCents = line.acquisitionCostCents;
+      } else {
+        // Operador (o súper-admin sin costo): 70 % automático; un costo mandado por el operador se IGNORA (el controlador lo audita).
+        if (market == null) {
+          throw BusinessException.validation('PHOTO_MARKET_UNAVAILABLE', 'no market price for this identity: the cost cannot be pre-filled', { index });
+        }
+        out.acquisitionCostCents = photoCostFromMarket(market);
+      }
+      delete out.confirmAboveMarket;
+      lines.push(out);
+    }
+    return { lines };
+  }
+
+  /** FT-20 (2): foto con `barcode` resuelta por IA + pieza confirmada ⇒ se aprende `upc → producto`. Best-effort: jamás tumba el alta. */
+  private async learnBarcodes(userId: string, shotId: string, items: BatchInventoryItemInput[], results: BatchLineResult[]): Promise<void> {
+    try {
+      const row = await this.prisma.photoRecognition.findUnique({ where: { userId_clientShotId: { userId, clientShotId: shotId } } });
+      const stored = row?.resultJson as { barcode?: string; source?: string } | null | undefined;
+      if (!stored?.barcode || stored.source !== 'ai') return;
+      for (let i = 0; i < items.length; i++) {
+        const line = items[i];
+        if (line.source === 'photo' && line.productType === 'sealed' && line.sealedProductId && results[i]?.ok) {
+          await recordSealedBarcode(this.prisma, { upc: stored.barcode, sealedProductId: line.sealedProductId, source: 'learned' });
+        }
+      }
+    } catch (e) {
+      this.logger.warn(`photo: autoaprendizaje de UPC falló (${(e as Error).message})`);
+    }
   }
 
   /**

@@ -22,6 +22,7 @@ import { InventoryPositionModule } from './modules/inventory/inventory-position.
 import { InventoryPublishModule } from './modules/inventory/inventory-publish.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { VaultModule } from './modules/vault/vault.module';
+import { PhotoModule } from './modules/photo/photo.module';
 import { ShipmentsModule } from './modules/shipments/shipments.module';
 import { BuylistModule } from './modules/buylist/buylist.module';
 import { DisputesModule } from './modules/disputes/disputes.module';
@@ -76,6 +77,7 @@ import { MoneyOutGuard } from './common/guards/money-out.guard';
     InventoryPublishModule,
     OrdersModule,
     VaultModule,
+    PhotoModule,
     ShipmentsModule,
     BuylistModule,
     DisputesModule,
