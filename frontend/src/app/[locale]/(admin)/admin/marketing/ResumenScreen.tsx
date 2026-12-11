@@ -187,7 +187,7 @@ function Funnel({ table }: { table: MarketingAggTable }) {
 
 export function ResumenScreen({ data }: { data: MarketingScreenPayload }) {
   const t = useTranslations('admin.marketing.resumen');
-  const headline = useReportHeadlineRange('marketing', { from: data.period.from, to: data.period.to });
+  const headline = useReportHeadlineRange('marketing', data.period.kind === 'month' ? { month: data.period.from.slice(0, 7) } : { weekStart: data.period.from });
   const r1 = data.tables.find((x) => x.id === 'r1');
   const r2 = data.tables.find((x) => x.id === 'r2');
   // r3 solo existe con `privacy: 'exact'` (sesión del dueño). Sin ella no se pinta nada del día por día.

@@ -2,7 +2,7 @@
 
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
-import { headlineValues } from '@/lib/reports/headline';
+import { headlineKey, headlineValues } from '@/lib/reports/headline';
 import type { HeadlineDTO, HeadlineRuleDTO } from '@/types/reports-a';
 
 /**
@@ -15,7 +15,9 @@ export function ReportHeadline({ data }: { data: HeadlineDTO | undefined }) {
   if (!data?.headline) return null;
   const tLine = (k: string) => (t.has(`lines.${k}`) ? t(`lines.${k}`) : k);
   const tStep = (k: string) => (t.has(`steps.${k}`) ? t(`steps.${k}`) : k);
-  const say = (r: HeadlineRuleDTO) => t(`rules.${r.ruleId}`, headlineValues(r, data, locale, tLine, tStep));
+  const tPrev = (k: string) => t(`prev.${k}`);
+  const hasPrev = (k: string) => t.has(`prev.${k}`);
+  const say = (r: HeadlineRuleDTO) => t(headlineKey(r, data.area, (k) => t.has(k)), headlineValues(r, data, locale, tLine, tStep, tPrev, hasPrev));
   return (
     <section aria-labelledby="report-headline" data-testid="report-headline" data-rule={data.headline.ruleId} className="flex flex-col gap-2 border-b border-border pb-5">
       <p id="report-headline" className="eyebrow">{t('eyebrow')}</p>

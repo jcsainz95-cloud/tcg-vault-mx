@@ -8236,10 +8236,10 @@
           "unassigned": "Lo que no tiene línea"
         },
         "steps": {
-          "visitors": "visitantes",
-          "product": "ficha de producto",
-          "cart": "carrito",
-          "purchase": "compra"
+          "view_item": "visitas a una ficha",
+          "add_to_cart": "agregar al carrito",
+          "begin_checkout": "iniciar el pago",
+          "orders": "pedido"
         },
         "rules": {
           "noBase": "Aún no hay con qué comparar: llevas {value} en {period}.",
@@ -8247,21 +8247,46 @@
           "up": "Vas mejor que {prev}: vendes {delta} más.",
           "down": "Vas atrás de {prev}: vendes {delta} menos.",
           "flat": "Vas parejo con {prev}.",
-          "moreOrders": "Vendes más que {prev} porque llegan más pedidos.",
-          "higherTicket": "Vendes más que {prev} porque cada cliente gasta más.",
-          "guidesPay": "Pagaste {value} a vendedores en {period} y la tarifa retenida cubre las guías.",
-          "guidesCost": "Pagaste {value} a vendedores en {period}; las guías cuestan {m} más que la tarifa retenida.",
-          "stock": "Tienes {value} a referencia ({cost} a costo); {n, plural, one {# pieza sin precio} other {# piezas sin precio}}.",
-          "idle": "{value} llevan más de {days} días sin venderse.",
-          "opsClear": "No hay piezas por reponer vencidas.",
+          "compras": {
+            "up": "Pagaste {delta} más a vendedores que {prev}.",
+            "down": "Pagaste {delta} menos a vendedores que {prev}.",
+            "flat": "Pagaste parecido a vendedores que {prev}."
+          },
+          "marketing": {
+            "up": "Tienes {delta} más visitantes que {prev}.",
+            "down": "Tienes {delta} menos visitantes que {prev}.",
+            "flat": "Tus visitantes van parejos con {prev}."
+          },
+          "perHundred": "De cada $100 que vendes te quedan ${x} antes de gastos fijos.",
+          "perHundredAfter": "De cada $100 que vendes te quedan ${x} después de gastos fijos.",
+          "moreOrders": "Tienes {delta} más pedidos.",
+          "higherTicket": "Cada pedido deja {delta} más de ticket.",
+          "topLine": "{line} es {share} de la venta y deja {margin} de margen{hasLow, select, yes {; la de menor margen es {lowLine} con {lowMargin}} other {}}.",
+          "lineDown": "{line} es la línea cuyo resultado más baja ({delta}).",
+          "ops": "Hay {toReplaceOverdue, plural, one {# pieza por reponer vencida} other {# piezas por reponer vencidas}} y {stuckRefunds, plural, one {# reembolso detenido} other {# reembolsos detenidos}}.",
+          "guidesPay": "La tarifa de envío retenida paga las guías de compra ({guideMargin} de sobra).",
+          "guidesCost": "Las guías de compra cuestan {guideMargin} más que la tarifa retenida.",
+          "stock": "Tienes {atReference} a referencia ({atCost} a costo); {pendingPrice, plural, one {# pieza sin precio} other {# piezas sin precio}}.",
+          "idle": "{pieces, plural, one {# pieza lleva} other {# piezas llevan}} más de {idleDays} días paradas ({cost}, {share} del inventario).",
+          "stockPieces": "{pendingPrice, plural, one {# pieza sin precio} other {# piezas sin precio}}; {idlePieces} llevan más de {idleDays} días paradas.",
+          "opsClear": "Nada vencido por reponer.",
           "opsOverdue": "{n, plural, one {# pieza por reponer vencida} other {# piezas por reponer vencidas}}; la más vieja, {days} días.",
-          "funnelDrop": "Cifras de la semana: la mayor caída está entre {from} y {to} ({drop} menos).",
-          "financeShare": "De cada $100 que vendes te quedan ${x} antes de gastos fijos.",
-          "financeShareAfter": "De cada $100 que vendes te quedan ${x} después de gastos fijos.",
-          "topLine": "{line} es {pct} de la venta y deja {m} de margen.",
-          "lineDown": "En {line} el resultado bajó contra {prev}.",
-          "ops": "Pendiente hoy: {n} por reponer vencidas o reembolsos detenidos.",
-          "partialNote": "Se compara contra lo que hay (datos desde {since})."
+          "funnelDrop": "Donde más se cae el embudo de la semana: de {from} a {to} ({lost}).",
+          "partialNote": "Contra lo que hay, datos desde {since}."
+        },
+        "prev": {
+          "month": "el mes pasado",
+          "quarter": "el trimestre pasado",
+          "semester": "el semestre pasado",
+          "year": "el año pasado",
+          "day": "el mismo día de la semana pasada",
+          "week": "la semana pasada",
+          "span": "el tramo anterior",
+          "rolling": "el tramo anterior",
+          "monthToDate": "el mismo tramo del mes pasado",
+          "quarterToDate": "el mismo tramo del trimestre pasado",
+          "semesterToDate": "el mismo tramo del semestre pasado",
+          "yearToDate": "el mismo tramo del año pasado"
         }
       },
       "kit": {

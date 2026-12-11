@@ -45,9 +45,9 @@ describe('titular y etiquetas (§2)', () => {
   it('sin rango ⇒ noBase; meta ⇒ aboveGoal/belowGoal sustituye la etiqueta', () => {
     expect(mockHeadline('junta', {}).headline!.ruleId).toBe('noBase');
     mockPutReportSettings({ monthlyGoalCents: 1 });
-    expect(mockHeadline('junta', R).figures.netSales.label).toBe('aboveGoal');
+    expect(mockHeadline('junta', R).figures.netSalesCents.label).toBe('aboveGoal');
     mockPutReportSettings({ monthlyGoalCents: 10_000_000_000 });
-    expect(mockHeadline('junta', R).figures.netSales.label).toBe('belowGoal');
+    expect(mockHeadline('junta', R).figures.netSalesCents.label).toBe('belowGoal');
   });
 });
 

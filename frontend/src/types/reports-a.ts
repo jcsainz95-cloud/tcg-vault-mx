@@ -14,13 +14,15 @@ export type ValueKind = 'cents' | 'count' | 'bps' | 'days';
 /** Frase del titular: `ruleId` + `vars`. Las `vars` numéricas llevan sufijo de unidad (`valueCents`, `deltaBps`, `n`…): ver `lib/reports/headline.ts`. */
 export interface HeadlineRuleDTO {
   ruleId: string;
-  vars: Record<string, string | number | null>;
+  vars: Record<string, string | number | boolean | null>;
 }
 
 export interface HeadlineDTO {
   period: { from: string; to: string; kind?: PeriodKind | null; toDate?: boolean } | null;
   previousPeriod: { from: string; to: string; clamped?: boolean } | null;
   basis: ComparisonBasis;
+  /** Con `basis:'partial'`: desde cuándo hay datos. */
+  dataSince?: string | null;
   area: ReportArea;
   headline: HeadlineRuleDTO | null;
   supporting: HeadlineRuleDTO[];

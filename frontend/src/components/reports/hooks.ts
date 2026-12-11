@@ -18,6 +18,6 @@ export function useReportSettings(enabled = true) {
 }
 
 /** Igual que `useReportHeadline` pero con un rango ya resuelto (Ventas e Inventario lo traen de su respuesta). */
-export function useReportHeadlineRange(area: ReportArea, range: { from?: string; to?: string; kind?: PeriodKind }, enabled = true) {
+export function useReportHeadlineRange(area: ReportArea, range: { from?: string; to?: string; kind?: PeriodKind; weekStart?: string; month?: string }, enabled = true) {
   return useQuery({ queryKey: ['report-headline', area, range], queryFn: () => getReportHeadline(area, range), enabled, retry: false });
 }

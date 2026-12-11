@@ -100,11 +100,11 @@ export function StockView({ initialBuyList = { dir: 'desc' }, initialPeriod }: {
           <QueryState isLoading={inv.isLoading || custody.isLoading} isError={inv.isError || custody.isError} error={inv.error ?? custody.error} onRetry={() => { void inv.refetch(); void custody.refetch(); }}>
             {iv && (
               <FigureGrid cols={5}>
-                <KeyFigure id="atReference" label={t('reference')} value={formatMoneyCents(iv.atReferenceCents, locale)} tag={f.atReference?.label ?? 'snapshot'} />
-                <KeyFigure id="atCost" label={t('atCost')} value={formatMoneyCents(iv.atCostCents, locale)} tag={f.atCost?.label ?? 'snapshot'} />
-                <KeyFigure id="pendingPrice" label={ts('pendingPrice')} value={formatCount(iv.pendingPriceCount, locale)} tag={f.pendingPrice?.label ?? 'snapshot'} note={t('pendingPrice', { count: iv.pendingPriceCount })} />
-                {iv.potentialCents != null && <KeyFigure id="potential" label={ts('potential')} value={formatMoneyCents(iv.potentialCents, locale)} tag={f.potential?.label ?? 'snapshot'} />}
-                {custody.data && <KeyFigure id="custody" label={t('custody')} value={formatMoneyCents(custody.data.totalCustodyValueCents, locale)} tag={f.custody?.label ?? 'snapshot'} note={t('custodyNote')} />}
+                <KeyFigure id="atReference" label={t('reference')} value={formatMoneyCents(iv.atReferenceCents, locale)} tag={f.atReferenceCents?.label ?? 'snapshot'} />
+                <KeyFigure id="atCost" label={t('atCost')} value={formatMoneyCents(iv.atCostCents, locale)} tag={f.atCostCents?.label ?? 'snapshot'} />
+                <KeyFigure id="pendingPrice" label={ts('pendingPrice')} value={formatCount(iv.pendingPriceCount, locale)} tag={f.pendingPriceCount?.label ?? 'snapshot'} note={t('pendingPrice', { count: iv.pendingPriceCount })} />
+                {iv.potentialCents != null && <KeyFigure id="potential" label={ts('potential')} value={formatMoneyCents(iv.potentialCents, locale)} tag={f.potentialCents?.label ?? 'snapshot'} />}
+                {custody.data && <KeyFigure id="custody" label={t('custody')} value={formatMoneyCents(custody.data.totalCustodyValueCents, locale)} tag={f.custodyCents?.label ?? 'snapshot'} note={t('custodyNote')} />}
               </FigureGrid>
             )}
           </QueryState>

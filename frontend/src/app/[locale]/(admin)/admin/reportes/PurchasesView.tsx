@@ -68,11 +68,11 @@ export function PurchasesView({ initialPeriod, initialNotice = null }: { initial
       <QueryState isLoading={pnl.isLoading || profit.isLoading} isError={pnl.isError || profit.isError} error={pnl.error ?? profit.error} onRetry={() => { void pnl.refetch(); void profit.refetch(); }}>
         {pnl.data && p && (
           <FigureGrid cols={5}>
-            <KeyFigure id="paid" label={tk('purchases.paid')} value={money(p.totals.paidCents, locale)} deltaBps={cmp?.paidCents.deltaBps ?? null} basis={basis} before={cmp ? money(cmp.paidCents.previousCents, locale) : undefined} tag={f.paid?.label} />
-            <KeyFigure id="requestsPaid" label={tk('purchases.requestsPaid')} value={formatCount(p.totals.requestsPaid, locale)} tag={f.requestsPaid?.label} />
-            <KeyFigure id="fee" label={tk('purchases.fee')} value={money(fee, locale)} tag={f.fee?.label} />
-            <KeyFigure id="guideMargin" label={tk('purchases.guideMargin')} value={money(pnl.data.memo.buylist.retainedFeeCents - pnl.data.memo.buylist.guideCostCents, locale)} tag={f.guideMargin?.label} />
-            <KeyFigure id="profit" label={tk('purchases.profitFigure')} value={money(p.totals.profitCents, locale)} deltaBps={cmp?.profitCents.deltaBps ?? null} basis={basis} before={cmp ? money(cmp.profitCents.previousCents, locale) : undefined} tag={f.profit?.label} />
+            <KeyFigure id="paid" label={tk('purchases.paid')} value={money(p.totals.paidCents, locale)} deltaBps={cmp?.paidCents.deltaBps ?? null} basis={basis} before={cmp ? money(cmp.paidCents.previousCents, locale) : undefined} tag={f.paidCents?.label} />
+            <KeyFigure id="requestsPaid" label={tk('purchases.requestsPaid')} value={formatCount(p.totals.requestsPaid, locale)} />
+            <KeyFigure id="fee" label={tk('purchases.fee')} value={money(fee, locale)} tag={f.retainedFeeCents?.label} />
+            <KeyFigure id="guideMargin" label={tk('purchases.guideMargin')} value={money(pnl.data.memo.buylist.retainedFeeCents - pnl.data.memo.buylist.guideCostCents, locale)} />
+            <KeyFigure id="profit" label={tk('purchases.profitFigure')} value={money(p.totals.profitCents, locale)} deltaBps={cmp?.profitCents.deltaBps ?? null} basis={basis} before={cmp ? money(cmp.profitCents.previousCents, locale) : undefined} tag={f.profitCents?.label} />
           </FigureGrid>
         )}
       </QueryState>

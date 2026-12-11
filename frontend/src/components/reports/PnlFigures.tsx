@@ -29,8 +29,8 @@ export function PnlFigures({ pnl, headline, series }: { pnl: PnlReportDTO; headl
   const f = headline?.figures ?? {};
   return (
     <FigureGrid>
-      <KeyFigure id="netSales" label={t('netSales')} value={money(pnl.total.netSalesCents, locale)} deltaBps={cmp?.total.netSalesCents.deltaBps ?? null} basis={basis} before={cmp ? money(cmp.total.netSalesCents.previousCents, locale) : undefined} tag={f.netSales?.label} spark={per((b) => b.column.netSalesCents)} />
-      <KeyFigure id="grossProfit" label={t('grossProfit')} value={money(pnl.total.grossProfitCents, locale)} deltaBps={cmp?.total.grossProfitCents.deltaBps ?? null} basis={basis} before={cmp ? money(cmp.total.grossProfitCents.previousCents, locale) : undefined} tag={f.grossProfit?.label} spark={per((b) => b.column.grossProfitCents)} />
+      <KeyFigure id="netSales" label={t('netSales')} value={money(pnl.total.netSalesCents, locale)} deltaBps={cmp?.total.netSalesCents.deltaBps ?? null} basis={basis} before={cmp ? money(cmp.total.netSalesCents.previousCents, locale) : undefined} tag={f.netSalesCents?.label} spark={per((b) => b.column.netSalesCents)} />
+      <KeyFigure id="grossProfit" label={t('grossProfit')} value={money(pnl.total.grossProfitCents, locale)} deltaBps={cmp?.total.grossProfitCents.deltaBps ?? null} basis={basis} before={cmp ? money(cmp.total.grossProfitCents.previousCents, locale) : undefined} tag={f.grossProfitCents?.label} spark={per((b) => b.column.grossProfitCents)} />
       <KeyFigure
         id="margin"
         label={t('margin')}
@@ -39,9 +39,9 @@ export function PnlFigures({ pnl, headline, series }: { pnl: PnlReportDTO; headl
         unit="pts"
         basis={basis}
         before={prevMargin != null ? (fmtPct(prevMargin, locale, false) as string) : undefined}
-        tag={f.margin?.label}
+        tag={f.marginBps?.label}
       />
-      <KeyFigure id="result" label={resultLabel} value={money(resultNow, locale)} deltaBps={resultDelta?.deltaBps ?? null} basis={basis} before={resultDelta ? money(resultDelta.previousCents, locale) : undefined} tag={f.result?.label} spark={per((b) => b.column.contributionCents)} />
+      <KeyFigure id="result" label={resultLabel} value={money(resultNow, locale)} deltaBps={resultDelta?.deltaBps ?? null} basis={basis} before={resultDelta ? money(resultDelta.previousCents, locale) : undefined} tag={f.resultCents?.label} spark={per((b) => b.column.contributionCents)} />
     </FigureGrid>
   );
 }

@@ -15,25 +15,64 @@ import type { HeadlineDTO, FigureLabelKey } from '@/types/reports-a';
 import { stripComments } from '@/test/strip-comments';
 
 const base = { period: { from: '2026-12-01', to: '2026-12-10' }, previousPeriod: { from: '2026-11-01', to: '2026-11-10' }, basis: 'complete', figures: {}, goal: null } as const;
-const rules = Object.keys(es.admin.reports.headline.rules);
-const VARS: Record<string, Record<string, string | number>> = {
-  noBase: { valueCents: 20_400_000 }, up: { deltaBps: 1250 }, down: { deltaBps: 700 }, guidesPay: { valueCents: 8_650_000 }, guidesCost: { valueCents: 1, mCents: 3_000 },
-  stock: { valueCents: 128_640_000, costCents: 91_230_000, n: 12 }, idle: { valueCents: 5_000_000, days: 90 }, opsOverdue: { n: 3, days: 6 },
-  funnelDrop: { fromStep: 'cart', toStep: 'purchase', dropBps: 8500 }, financeShare: { x: 22 }, financeShareAfter: { x: 18 },
-  topLine: { line: 'sealed', pctBps: 4400, mBps: 1700 }, lineDown: { line: 'raw' }, ops: { n: 3 }, partialNote: { since: '2026-10-12' },
-};
+type Case = { ruleId: string; area?: HeadlineDTO['area']; vars: Record<string, string | number | boolean | null>; es: string; en: string };
+const cmp = (extra: Record<string, string | number | boolean | null> = {}) => ({ value: 20_400_000, valueKind: 'cents', deltaBps: 1250, previousKind: 'month', clamped: false, toDate: false, ...extra });
+/** Una respuesta de servidor (forma de `API_CONTRACT_REPORTES_A` §2.1) por cada `ruleId` y variante por área; la frase esperada, en es y en. */
+const CASES: Case[] = [
+  { ruleId: 'noBase', vars: { value: 20_400_000, valueKind: 'cents', periodKind: 'month' }, es: 'llevas MX$204,000.00 en 1–10 dic', en: 'you have MX$204,000.00 in Dec 1–10' },
+  { ruleId: 'moreButLessMargin', vars: cmp(), es: 'Vendes más que el mes pasado, pero cada peso deja menos.', en: 'You sell more than last month, but each peso earns less.' },
+  { ruleId: 'up', vars: cmp(), es: 'Vas mejor que el mes pasado: vendes 12.5 % más.', en: 'You are ahead of last month: sales are 12.5 % higher.' },
+  { ruleId: 'down', vars: cmp({ deltaBps: -700 }), es: 'vendes 7.0 % menos', en: 'sales are 7.0 % lower' },
+  { ruleId: 'flat', vars: cmp({ deltaBps: 10, toDate: true }), es: 'Vas parejo con el mismo tramo del mes pasado.', en: 'You are on par with the same stretch of last month.' },
+  { ruleId: 'up', area: 'compras', vars: cmp(), es: 'Pagaste 12.5 % más a vendedores que el mes pasado.', en: 'You paid sellers 12.5 % more than last month.' },
+  { ruleId: 'down', area: 'compras', vars: cmp({ deltaBps: -900 }), es: 'Pagaste 9.0 % menos', en: 'paid sellers 9.0 % less' },
+  { ruleId: 'flat', area: 'compras', vars: cmp({ deltaBps: 0 }), es: 'Pagaste parecido', en: 'about the same' },
+  { ruleId: 'up', area: 'marketing', vars: cmp({ value: 320, valueKind: 'count', previousKind: 'week' }), es: 'Tienes 12.5 % más visitantes que la semana pasada.', en: 'You have 12.5 % more visitors than last week.' },
+  { ruleId: 'down', area: 'marketing', vars: cmp({ deltaBps: -300, previousKind: 'week' }), es: '3.0 % menos visitantes', en: '3.0 % fewer visitors' },
+  { ruleId: 'flat', area: 'marketing', vars: cmp({ previousKind: 'span' }), es: 'Tus visitantes van parejos con 1–10 nov', en: 'Your visitors are on par with Nov 1–10' },
+  { ruleId: 'perHundred', vars: { x: 22, afterFixed: false }, es: 'te quedan $22 antes de gastos fijos', en: '$22 is left before fixed costs' },
+  { ruleId: 'perHundred', vars: { x: 18, afterFixed: true }, es: 'te quedan $18 después de gastos fijos', en: '$18 is left after fixed costs' },
+  { ruleId: 'moreOrders', vars: { deltaBps: 800 }, es: 'Tienes 8.0 % más pedidos.', en: 'You have 8.0 % more orders.' },
+  { ruleId: 'higherTicket', vars: { deltaBps: 450 }, es: '4.5 % más de ticket', en: '4.5 % higher ticket' },
+  { ruleId: 'topLine', vars: { line: 'sealed', shareBps: 4400, marginBps: 1700, lowLine: null, lowMarginBps: null }, es: 'El sellado es 44.0 % de la venta y deja 17.0 % de margen.', en: 'Sealed is 44.0 % of sales and earns 17.0 % margin.' },
+  { ruleId: 'topLine', vars: { line: 'sealed', shareBps: 4400, marginBps: 1700, lowLine: 'raw', lowMarginBps: 600 }, es: 'la de menor margen es Las cartas sueltas con 6.0 %', en: 'the lowest-margin line is Single cards at 6.0 %' },
+  { ruleId: 'lineDown', vars: { line: 'raw', deltaCents: -250_000 }, es: 'Las cartas sueltas es la línea cuyo resultado más baja (MX$2,500.00)', en: 'Single cards is the line whose result drops the most (MX$2,500.00)' },
+  { ruleId: 'ops', vars: { toReplaceOverdue: 3, stuckRefunds: 1 }, es: '3 piezas por reponer vencidas y 1 reembolso detenido', en: 'are 3 overdue pieces to replenish and 1 stuck refund' },
+  { ruleId: 'guidesPay', vars: { guideMarginCents: 120_000 }, es: '(MX$1,200.00 de sobra)', en: '(MX$1,200.00 to spare)' },
+  { ruleId: 'guidesCost', vars: { guideMarginCents: -120_000 }, es: 'cuestan MX$1,200.00 más que la tarifa', en: 'cost MX$1,200.00 more than the retained fee' },
+  { ruleId: 'stock', vars: { atReferenceCents: 128_640_000, atCostCents: 91_230_000, pendingPriceCount: 12 }, es: 'Tienes MX$1,286,400.00 a referencia (MX$912,300.00 a costo); 12 piezas sin precio.', en: 'You have MX$1,286,400.00 at reference (MX$912,300.00 at cost); 12 pieces without a price.' },
+  { ruleId: 'idle', vars: { idleDays: 90, pieces: 68, costCents: 31_000_000, shareBps: 2400 }, es: '68 piezas llevan más de 90 días paradas (MX$310,000.00, 24.0 % del inventario)', en: '68 pieces have been idle for more than 90 days (MX$310,000.00, 24.0 % of inventory)' },
+  { ruleId: 'stockPieces', vars: { pendingPriceCount: 12, idlePieces: 7, idleDays: 90 }, es: '12 piezas sin precio; 7 llevan más de 90 días paradas.', en: '12 pieces without a price; 7 have been idle for more than 90 days.' },
+  { ruleId: 'opsClear', vars: {}, es: 'Nada vencido por reponer.', en: 'Nothing overdue to replenish.' },
+  { ruleId: 'opsOverdue', vars: { n: 3, days: 6 }, es: '3 piezas por reponer vencidas; la más vieja, 6 días.', en: '3 overdue pieces to replenish; the oldest, 6 days.' },
+  { ruleId: 'opsOverdue', vars: { n: 1, days: null }, es: '1 pieza por reponer vencida; la más vieja, — días.', en: '1 overdue piece to replenish; the oldest, — days.' },
+  { ruleId: 'funnelDrop', vars: { fromStep: 'add_to_cart', toStep: 'orders', lostBps: 8500 }, es: 'de agregar al carrito a pedido (85.0 %)', en: 'from add to cart to order (85.0 %)' },
+  { ruleId: 'funnelDrop', vars: { fromStep: 'view_item', toStep: 'begin_checkout', lostBps: 9000 }, es: 'de visitas a una ficha a iniciar el pago (90.0 %)', en: 'from product views to start checkout (90.0 %)' },
+  { ruleId: 'partialNote', vars: { since: '2026-10-12' }, es: 'datos desde 12 oct 2026', en: 'data since Oct 12, 2026' },
+];
 
-describe('RA-2 · cada ruleId existe en es y en en, con las mismas variables, y se pinta sin «undefined» ni llaves', () => {
-  const vars = (s: string) => [...s.matchAll(/\{(\w+)/g)].map((m) => m[1]).sort().join(',');
-  it.each(rules)('%s', (ruleId) => {
-    expect((en.admin.reports.headline.rules as Record<string, string>)[ruleId], 'falta en en').toBeTruthy();
-    expect(vars((en.admin.reports.headline.rules as Record<string, string>)[ruleId])).toBe(vars((es.admin.reports.headline.rules as Record<string, string>)[ruleId]));
+describe('RA-2 · cada ruleId del servidor se arma en es y en con su frase, sin «undefined» ni llaves', () => {
+  const ids = (o: Record<string, unknown>, pre = ''): string[] => Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' && v ? ids(v as Record<string, unknown>, `${pre}${k}.`) : [`${pre}${k}`]));
+  it('los textos de es y en tienen las mismas claves y las mismas variables', () => {
+    expect(ids(en.admin.reports.headline.rules).sort()).toEqual(ids(es.admin.reports.headline.rules).sort());
+    expect(ids(en.admin.reports.headline.steps).sort()).toEqual(['add_to_cart', 'begin_checkout', 'orders', 'view_item']);
+    const vars = (s: string) => [...s.matchAll(/\{(\w+)[,}]/g)].map((m) => m[1]).sort().join(',');
+    const flat = (o: Record<string, unknown>, pre = ''): Record<string, string> => Object.assign({}, ...Object.entries(o).map(([k, v]) => (typeof v === 'object' && v ? flat(v as Record<string, unknown>, `${pre}${k}.`) : { [`${pre}${k}`]: String(v) })));
+    const fe = flat(es.admin.reports.headline.rules);
+    const fn = flat(en.admin.reports.headline.rules);
+    for (const k of Object.keys(fe)) expect(vars(fn[k]!), k).toBe(vars(fe[k]!));
+  });
+  it('todo ruleId de los textos tiene al menos un caso', () => {
+    const covered = new Set(CASES.map((c) => (c.area && ['compras', 'marketing'].includes(c.area) ? `${c.area}.${c.ruleId}` : c.ruleId === 'perHundred' && c.vars.afterFixed ? 'perHundredAfter' : c.ruleId)));
+    for (const id of ids(es.admin.reports.headline.rules)) expect(covered.has(id), id).toBe(true);
+  });
+  it.each(CASES.map((c, i) => [`${i} ${c.area ?? 'junta'}/${c.ruleId}`, c] as const))('%s', (_n, c) => {
     for (const locale of ['es', 'en'] as const) {
-      const d: HeadlineDTO = { ...base, area: 'junta', headline: { ruleId, vars: VARS[ruleId] ?? {} }, supporting: [] };
+      const d: HeadlineDTO = { ...base, area: c.area ?? 'junta', headline: { ruleId: c.ruleId, vars: c.vars }, supporting: [] };
       const { container, unmount } = renderWithIntl(<ReportHeadline data={d} />, locale);
       const txt = within(container).getByTestId('headline-main').textContent ?? '';
-      expect(txt, `${locale}/${ruleId}`).not.toMatch(/undefined|[{}]|NaN/);
-      expect(txt.length).toBeGreaterThan(10);
+      expect(txt, `${locale}/${c.ruleId}`).not.toMatch(/undefined|[{}]|NaN/);
+      expect(txt, `${locale}/${c.ruleId}`).toContain(c[locale]);
       unmount();
     }
   });
@@ -42,7 +81,7 @@ describe('RA-2 · cada ruleId existe en es y en en, con las mismas variables, y 
     expect(container.textContent).toBe('');
   });
   it('mismo dato ⇒ mismo texto (pura)', () => {
-    const d: HeadlineDTO = { ...base, area: 'junta', headline: { ruleId: 'up', vars: { deltaBps: 1250 } }, supporting: [] };
+    const d: HeadlineDTO = { ...base, area: 'junta', headline: { ruleId: 'up', vars: cmp() }, supporting: [] };
     const a = renderWithIntl(<ReportHeadline data={d} />).container.textContent;
     const b = renderWithIntl(<ReportHeadline data={d} />).container.textContent;
     expect(a).toBe(b);

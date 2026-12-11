@@ -98,55 +98,64 @@ export function mockHeadline(area: ReportArea, r: Range = {}): HeadlineDTO {
   const pl = area === 'junta' || area === 'finanzas' || area === 'ventas';
   const valueCents = pnl.total.netSalesCents;
   const gm = pnl.memo.buylist.retainedFeeCents - pnl.memo.buylist.guideCostCents;
+  const pk = pnl.period?.kind ?? 'span';
+  const toDate = pnl.period?.toDate === true;
+  const clamped = pnl.previousPeriod?.clamped === true;
+  const value = area === 'compras' ? pnl.memo.inventoryPurchasesCents : valueCents;
+  const cmpVars = (d: number) => ({ value, valueKind: 'cents', deltaBps: d, previousKind: pk, clamped, toDate });
   if (pl || area === 'compras') {
-    if (basis === 'none' || net == null) headline = { ruleId: 'noBase', vars: { valueCents } };
-    else if (area === 'compras') headline = { ruleId: gm >= 0 ? 'guidesPay' : 'guidesCost', vars: { valueCents: pnl.memo.inventoryPurchasesCents, mCents: Math.abs(gm) } };
-    else if (net >= 0 && dm != null && dm <= -M) headline = { ruleId: 'moreButLessMargin', vars: {} };
-    else if (net >= U) headline = { ruleId: 'up', vars: { deltaBps: Math.abs(net) } };
-    else if (net <= -U) headline = { ruleId: 'down', vars: { deltaBps: Math.abs(net) } };
-    else headline = { ruleId: 'flat', vars: {} };
-  } else if (area === 'inventario') headline = { ruleId: 'stock', vars: { valueCents: 128_640_000, costCents: 91_230_000, n: 12 } };
+    if (basis === 'none' || net == null) headline = { ruleId: 'noBase', vars: { value, valueKind: 'cents', periodKind: pk } };
+    else if (net >= 0 && pl && dm != null && dm <= -M) headline = { ruleId: 'moreButLessMargin', vars: cmpVars(net) };
+    else if (net >= U) headline = { ruleId: 'up', vars: cmpVars(net) };
+    else if (net <= -U) headline = { ruleId: 'down', vars: cmpVars(net) };
+    else headline = { ruleId: 'flat', vars: cmpVars(net) };
+  } else if (area === 'inventario') headline = { ruleId: 'stock', vars: { atReferenceCents: 128_640_000, atCostCents: 91_230_000, pendingPriceCount: 12 } };
   else if (area === 'operacion') headline = { ruleId: 'opsOverdue', vars: { n: 3, days: 6 } };
-  else headline = { ruleId: 'funnelDrop', vars: { fromStep: 'cart', toStep: 'purchase', dropBps: 8500 } };
+  else headline = { ruleId: 'funnelDrop', vars: { fromStep: 'add_to_cart', toStep: 'orders', lostBps: 8500 } };
+  if (area === 'compras') supporting.push({ ruleId: gm >= 0 ? 'guidesPay' : 'guidesCost', vars: { guideMarginCents: gm } });
+  if (area === 'inventario') supporting.push({ ruleId: 'idle', vars: { idleDays: settings.idleDays, pieces: 68, costCents: 31_000_000, shareBps: 2400 } });
   if (pl) {
-    if (area === 'finanzas' && pnl.total.netSalesCents > 0) supporting.push({ ruleId: 'financeShare', vars: { x: Math.round((pnl.total.contributionCents * 100) / pnl.total.netSalesCents) } });
+    if (area === 'finanzas' && pnl.total.netSalesCents > 0) supporting.push({ ruleId: 'perHundred', vars: { x: Math.round((pnl.total.contributionCents * 100) / pnl.total.netSalesCents), afterFixed: false } });
     const lines = Object.entries(pnl.own).filter(([k, c]) => k !== 'total' && c.netSalesCents > 0);
     const top = [...lines].sort((a, b) => b[1].contributionCents - a[1].contributionCents)[0];
-    if (top && supporting.length < 2) supporting.push({ ruleId: 'topLine', vars: { line: top[0], pctBps: top[1].netSalesShareBps ?? 0, mBps: top[1].marginBps ?? 0 } });
+    if (top && supporting.length < 2) supporting.push({ ruleId: 'topLine', vars: { line: top[0], shareBps: top[1].netSalesShareBps ?? 0, marginBps: top[1].marginBps ?? 0, lowLine: null, lowMarginBps: null } });
     if (basis === 'partial') supporting.push({ ruleId: 'partialNote', vars: { since: pnl.comparison?.dataSince ?? '' } });
     const eff = (d: number | null | undefined, up: boolean) => label(d ?? null, basis, up, U);
-    fig('netSales', 'cents', eff(net, true));
-    fig('grossProfit', 'cents', eff(cmp?.grossProfitCents.deltaBps, true));
-    const mLabel: FigureLabelKey = settings.minMarginBps != null && pnl.total.marginBps != null && pnl.total.marginBps < settings.minMarginBps ? 'belowMinMargin' : basis === 'none' || dm == null ? 'noCompare' : dm <= -M ? 'attention' : dm < 0 ? 'flat' : 'good';
-    fig('margin', 'bps', mLabel);
-    fig('result', 'cents', eff(cmp?.contributionCents.deltaBps, true));
-    fig('orders', 'count', eff(net, true));
-    fig('ticket', 'cents', eff(net, true));
-    fig('refunds', 'cents', eff(cmp?.refundsCents.deltaBps, false));
+    fig('netSalesCents', 'cents', eff(net, true));
+    if (area !== 'ventas') {
+      fig('grossProfitCents', 'cents', eff(cmp?.grossProfitCents.deltaBps, true));
+      const mLabel: FigureLabelKey = settings.minMarginBps != null && pnl.total.marginBps != null && pnl.total.marginBps < settings.minMarginBps ? 'belowMinMargin' : basis === 'none' || dm == null ? 'noCompare' : dm <= -M ? 'attention' : dm < 0 ? 'flat' : 'good';
+      fig('marginBps', 'bps', mLabel);
+      fig('resultCents', 'cents', eff(cmp?.contributionCents.deltaBps, true));
+    } else {
+      fig('orders', 'count', eff(net, true));
+      fig('avgTicketCents', 'cents', eff(net, true));
+      fig('refundsCents', 'cents', eff(cmp?.refundsCents.deltaBps, false));
+    }
   }
   if (area === 'compras') {
-    fig('paid', 'cents', 'info');
-    fig('requestsPaid', 'count', 'info');
-    fig('fee', 'cents', 'info');
-    fig('guideMargin', 'cents', gm >= 0 ? 'good' : 'attention');
-    fig('profit', 'cents', 'info');
+    fig('paidCents', 'cents', 'info');
+    fig('retainedFeeCents', 'cents', 'info');
+    fig('profitCents', 'cents', 'info');
+    fig('recoveredBps', 'bps', 'info');
   }
-  if (area === 'inventario') (['atReference', 'atCost', 'pendingPrice', 'potential', 'custody', 'idle'] as const).forEach((k) => fig(k, k === 'pendingPrice' ? 'count' : 'cents', 'snapshot'));
+  if (area === 'inventario') (['atReferenceCents', 'atCostCents', 'pendingPriceCount', 'potentialCents', 'custodyCents', 'idleCostCents'] as const).forEach((k) => fig(k, k === 'pendingPriceCount' ? 'count' : 'cents', 'snapshot'));
   if (area === 'operacion') {
     fig('toReplaceOverdue', 'count', 'attention');
     fig('ship', 'count', 'snapshot');
     fig('vault', 'count', 'snapshot');
     fig('stuckRefunds', 'count', 'snapshot');
+    fig('oldestOverdueDays', 'days', 'snapshot');
   }
-  if (area === 'marketing') (['visitors', 'igSessions', 'carts', 'sales'] as const).forEach((k) => fig(k, 'count', 'info'));
+  if (area === 'marketing') (['visitors', 'igSessions', 'carts', 'orders'] as const).forEach((k) => fig(k, 'count', 'info'));
   let goal: HeadlineDTO['goal'] = null;
   if (settings.monthlyGoalCents != null && (area === 'junta' || area === 'ventas')) {
     const days = pnl.period?.days ?? 30;
     const targetCents = Math.round((settings.monthlyGoalCents * days) / 30);
     goal = { monthlyCents: settings.monthlyGoalCents, targetCents, progressCents: valueCents, progressBps: targetCents > 0 ? Math.round((valueCents * 10_000) / targetCents) : null };
-    figures.netSales = { valueKind: 'cents', label: valueCents >= targetCents ? 'aboveGoal' : 'belowGoal' };
+    figures.netSalesCents = { valueKind: 'cents', label: valueCents >= targetCents ? 'aboveGoal' : 'belowGoal' };
   }
-  return { period: pnl.period, previousPeriod: pnl.previousPeriod, basis, area, headline, supporting, figures, goal };
+  return { period: pnl.period, previousPeriod: pnl.previousPeriod, basis, dataSince: basis === 'partial' ? (pnl.comparison?.dataSince ?? null) : null, area, headline, supporting, figures, goal };
 }
 
 // ---- Series, ganancia de compras, antigüedad, flujo ------------------------------------------------------------------------

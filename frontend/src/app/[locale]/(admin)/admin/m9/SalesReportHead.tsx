@@ -54,10 +54,10 @@ export function SalesReportHead({ data }: { data: SalesReportDTO }) {
     <div className="flex flex-col gap-8" data-testid="sales-report-head">
       <ReportHeadline data={headline.data} />
       <FigureGrid>
-        <KeyFigure id="netSales" label={t('netSales')} value={money(tot.netSalesCents, locale)} deltaBps={bps(c.netSalesCents)} basis={basis} before={money(prev.netSalesCents, locale)} tag={f.netSales?.label} spark={spark} />
+        <KeyFigure id="netSales" label={t('netSales')} value={money(tot.netSalesCents, locale)} deltaBps={bps(c.netSalesCents)} basis={basis} before={money(prev.netSalesCents, locale)} tag={f.netSalesCents?.label} spark={spark} />
         <KeyFigure id="orders" label={t('orders')} value={formatCount(tot.orders, locale)} deltaBps={bps(c.orders)} basis={basis} before={formatCount(prev.orders, locale)} tag={f.orders?.label} />
-        <KeyFigure id="ticket" label={t('ticket')} value={tot.avgTicketCents != null ? money(tot.avgTicketCents, locale) : '—'} deltaBps={bps(c.avgTicketCents)} basis={basis} before={prev.avgTicketCents != null ? money(prev.avgTicketCents, locale) : undefined} tag={f.ticket?.label} />
-        <KeyFigure id="refunds" label={t('refunds')} value={money(tot.refunds.amountCents, locale)} deltaBps={bps(c.refundsAmountCents)} basis={basis} before={money(prev.refunds.amountCents, locale)} tag={f.refunds?.label} invertGood />
+        <KeyFigure id="ticket" label={t('ticket')} value={tot.avgTicketCents != null ? money(tot.avgTicketCents, locale) : '—'} deltaBps={bps(c.avgTicketCents)} basis={basis} before={prev.avgTicketCents != null ? money(prev.avgTicketCents, locale) : undefined} tag={f.avgTicketCents?.label} />
+        <KeyFigure id="refunds" label={t('refunds')} value={money(tot.refunds.amountCents, locale)} deltaBps={bps(c.refundsAmountCents)} basis={basis} before={money(prev.refunds.amountCents, locale)} tag={f.refundsCents?.label} invertGood />
       </FigureGrid>
       <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-2">
         <QuestionSection

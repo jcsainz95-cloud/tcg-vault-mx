@@ -66,7 +66,7 @@ export function OpsView({ initialPeriod, initialNotice = null }: { initialPeriod
             <KeyFigure id="ship" label={t('ship')} value={formatCount(d.ship, locale)} tag={f.ship?.label ?? 'snapshot'} note={d.oldestRequestedAt ? to('oldest', { age: formatAge(d.oldestRequestedAt, locale) }) : undefined} />
             <KeyFigure id="vault" label={t('vault')} value={formatCount(d.vault, locale)} tag={f.vault?.label ?? 'snapshot'} />
             <KeyFigure id="stuckRefunds" label={t('stuckRefunds')} value={formatCount(d.stuckRefunds, locale)} tag={f.stuckRefunds?.label ?? 'snapshot'} />
-            {isSuperAdmin && ship?.resultNetCents !== undefined && <KeyFigure id="shippingResult" label={t('shipping')} value={money(ship.resultNetCents, locale)} tag={f.shippingResult?.label} />}
+            {isSuperAdmin && ship?.resultNetCents !== undefined && <KeyFigure id="shippingResult" label={t('shipping')} value={money(ship.resultNetCents, locale)} />}
           </FigureGrid>
         )}
       </QueryState>

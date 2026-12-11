@@ -21,12 +21,15 @@ export interface ReportRange {
   from?: string;
   to?: string;
   kind?: PeriodKind;
+  /** Solo `marketing` (§2.1): lunes `YYYY-MM-DD` o mes `YYYY-MM`; el servidor responde 400 si llegan `from/to/kind`. */
+  weekStart?: string;
+  month?: string;
 }
 const both = (r: ReportRange) => !!(r.from && r.to);
 const rq = (r: ReportRange) => ({ from: both(r) ? r.from : undefined, to: both(r) ? r.to : undefined, kind: both(r) ? r.kind : undefined });
 
 export const fetchHeadline = (area: ReportArea, r: ReportRange = {}) =>
-  apiRequest<HeadlineDTO>('/admin/reports/headline', { query: { area, ...rq(r) } });
+  apiRequest<HeadlineDTO>('/admin/reports/headline', { query: area === 'marketing' ? { area, weekStart: r.weekStart, month: r.weekStart ? undefined : r.month } : { area, ...rq(r) } });
 export const fetchReportSettings = () => apiRequest<ReportSettingsDTO>('/admin/reports/settings');
 export const putReportSettings = (patch: ReportSettingsPatch) => apiRequest<ReportSettingsDTO>('/admin/reports/settings', { method: 'PUT', body: patch });
 export const fetchBuylistProfit = (r: ReportRange = {}) => apiRequest<BuylistProfitDTO>('/admin/reports/buylist/profit', { query: rq(r) });
