@@ -91,6 +91,7 @@ export function hypotheticalRawSaleItem(p: {
     acquisitionCostCents: null,
     acquisitionCostIvaCents: 0,
     costExplicit: false,
+    source: null,
     acquisitionPct: null,
     sourceSellRequestItemId: null,
     supplyPurchaseId: null,

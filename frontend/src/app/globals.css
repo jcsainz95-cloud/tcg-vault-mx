@@ -73,6 +73,8 @@
   --color-danger-bg: transparent;
   --color-info: #6e695e;
   --color-info-bg: transparent;
+  /* §FOTO: acento ámbar SOLO del modo «Cotizar» (solo calculadora), distinto del bermellón del alta. */
+  --color-quote: #7a4f00;
   --color-neutral-warm: #9a6c57;
 
   /*

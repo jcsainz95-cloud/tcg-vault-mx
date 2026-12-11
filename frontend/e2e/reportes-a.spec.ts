@@ -23,6 +23,16 @@ const SIZES = [
 ] as const;
 const shots = process.env.REPORTES_A_SHOTS;
 
+/**
+ * Reloj fijo = mediodía de México (18:00Z, sin horario de verano) del DÍA DE MÉXICO ACTUAL: el servidor de Next calcula «hoy»
+ * con el reloj real y el navegador con el fijo; si caen en días distintos (p. ej. a las 00:35 de México) el periodo por
+ * defecto sale «no válido». Relativo al huso de México ⇒ no depende de la hora ni del día en que corra.
+ */
+function noonMx(): string {
+  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City' }).format(new Date());
+  return `${ymd}T18:00:00Z`;
+}
+
 async function settle(page: Page) {
   await page.waitForLoadState('networkidle');
   await expect(page.locator('.animate-pulse:visible')).toHaveCount(0, { timeout: 15_000 });
@@ -32,7 +42,7 @@ for (const a of AREAS) {
   for (const s of SIZES) {
     test(`RA-12 · ${a.id} a ${s.w} px`, async ({ page }) => {
       await page.setViewportSize({ width: s.w, height: s.h });
-      await page.clock.setFixedTime('2026-12-10T18:00:00Z');
+      await page.clock.setFixedTime(noonMx());
       await loginAs(page, 'admin');
       await page.goto(a.path);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

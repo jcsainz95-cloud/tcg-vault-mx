@@ -212,7 +212,12 @@ export class BatchInventoryItemInput {
   @IsOptional() @IsString() gradeValue?: string;
   @IsOptional() @IsString() certNumber?: string;
   @IsOptional() @IsString() locationId?: string;
-  @IsIn(ACQUISITION_TYPE_VALUES) acquisitionType!: AcquisitionType;
+  // §FOTO: en una línea `source:'photo'` el tipo de adquisición lo fija el servidor (`compra`); el cliente no lo manda.
+  @ValidateIf((o: BatchInventoryItemInput) => o.source !== 'photo') @IsIn(ACQUISITION_TYPE_VALUES) acquisitionType!: AcquisitionType;
+  /** §FOTO FT-8/FT-23: `'photo'` = alta por foto (costo = 70 % del mercado calculado en el servidor; `acquisitionCostCents` solo lo respeta el súper-admin). */
+  @IsOptional() @IsIn(['photo']) source?: 'photo';
+  /** §FOTO FT-23: el súper-admin acepta un costo por encima del mercado (si no, 400 `COST_ABOVE_MARKET`). */
+  @IsOptional() @IsBoolean() confirmAboveMarket?: boolean;
   @IsOptional() @IsInt() @Min(0) @Max(MAX_APORTACION_PCT) acquisitionPct?: number;
   // BLOQ-1 (fix regresión E2E DINERO): MISMAS reglas que CreateItemDto.acquisitionCostCents
   // (opcional, entero, @Min(0)). Un COSTO 0 es legítimo (promo/regalo), a diferencia de un precio

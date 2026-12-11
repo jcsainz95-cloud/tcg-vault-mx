@@ -347,6 +347,11 @@ SELECT t, 'conservar' FROM unnest(ARRAY[
   -- prueba (como `ConfigSetting`): CONSERVAR. `createdById` es texto sin FK (dato de auditoría) y `FixedCostAmount.conceptId` solo apunta a su concepto
   -- ⇒ ninguna referencia a una tabla que esta limpieza borre ⇒ nada que ajustar.
   'FixedCostConcept','FixedCostAmount',
+  -- §FOTO (20261229000000, G-8): registro de costo/consumo del reconocimiento por foto (`PhotoRecognition`: solo metadatos y resultado, SIN imagen),
+  -- contadores diarios de tope (`PhotoCounter`) y UPC → producto sellado (`SealedBarcode`, derivado del catálogo; FK solo a `SealedProduct`, que se conserva)
+  -- = telemetría de costo y catálogo, no datos de prueba de pedidos ⇒ CONSERVAR. Ninguna referencia a una tabla que esta limpieza borre ⇒ nada que ajustar.
+  -- (`InventoryItem.source` es una columna: la tabla se vacía entera, no hay nada que clasificar.)
+  'PhotoRecognition','PhotoCounter','SealedBarcode',
   -- v2.3 (M-82/M-83, G-8; clasificación de LIMPIEZA_DB §14.2.1): permisos delegados y token del analista
   -- (decisiones/credenciales del dueño: borrarlos revocaría accesos en silencio, sin el rastro de su propia ruta), registro
   -- de accesos al panel (rastro de seguridad PM-M3, retención 12 meses; P-MKT por defecto (a)) y las anotaciones de fecha

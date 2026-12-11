@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { recordSealedBarcode } from '../photo/sealed-barcode';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
@@ -107,6 +108,20 @@ export class SealedPriceIngestService {
     return result;
   }
 
+  /** FT-20 (1): UPC de TCGCSV → `SealedBarcode`. Un UPC que ya apunta a otro producto queda en cuarentena. Nunca lanza. */
+  private async recordGroupUpcs(groupId: number, catalog: { id: string; tcgplayerProductId: number }[]): Promise<void> {
+    try {
+      if (catalog.length === 0 || typeof this.provider.listSealedProducts !== 'function') return;
+      const idByProduct = new Map(catalog.map((c) => [c.tcgplayerProductId, c.id]));
+      for (const p of await this.provider.listSealedProducts(groupId)) {
+        const id = idByProduct.get(p.productId);
+        if (id && p.upc) await recordSealedBarcode(this.prisma, { upc: p.upc, sealedProductId: id, source: 'tcgcsv' });
+      }
+    } catch (e) {
+      this.logger.warn(`sealed-price-ingest: UPC del grupo ${groupId} no se guardó (${(e as Error).message})`);
+    }
+  }
+
   private async ingestGroup(
     groupId: number,
     fx: FxSnapshot,
@@ -155,6 +170,8 @@ export class SealedPriceIngestService {
       return { priced: 0, usedFallbackMid: 0, skipped: 0, unmatched: 0 };
     }
 
+    // §FOTO FT-20: el mismo job diario llena `SealedBarcode` con el UPC de los productos del grupo (best-effort: jamás afecta a los precios).
+    await this.recordGroupUpcs(groupId, catalog);
     // El adapter NUNCA lanza aquí: ante fallo devuelve lo acumulado (precios previos quedan stale).
     const fetched = await this.provider.fetchSealedPricesForGroup(groupId);
     const byProductId = new Map(fetched.rows.map((r) => [r.tcgplayerProductId, r]));

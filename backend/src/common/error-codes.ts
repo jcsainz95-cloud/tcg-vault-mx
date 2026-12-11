@@ -1052,6 +1052,15 @@ export const ErrorCode = {
   FIXED_COST_MONTH_TAKEN: 'FIXED_COST_MONTH_TAKEN',
   FIXED_COST_AMOUNT_INVALID: 'FIXED_COST_AMOUNT_INVALID',
   FIXED_COST_ARCHIVED: 'FIXED_COST_ARCHIVED',
+  // §FOTO (API_CONTRACT_FOTO): 429 PHOTO_DAILY_CAP `{scope,resetAt}` y PHOTO_RATE `{retryAfterSeconds}`; 503 RECOGNIZER_UNAVAILABLE (proveedor caído tras reintentos);
+  // 409 IDEMPOTENCY_CONFLICT (mismo `batchKey`/`clientShotId`, cuerpo distinto); 400 COST_ABOVE_MARKET (costo > mercado sin `confirmAboveMarket`);
+  // 422 PHOTO_MARKET_UNAVAILABLE (sin precio de mercado: el alta por foto no se crea, FT-7).
+  PHOTO_DAILY_CAP: 'PHOTO_DAILY_CAP',
+  PHOTO_RATE: 'PHOTO_RATE',
+  RECOGNIZER_UNAVAILABLE: 'RECOGNIZER_UNAVAILABLE',
+  IDEMPOTENCY_CONFLICT: 'IDEMPOTENCY_CONFLICT',
+  COST_ABOVE_MARKET: 'COST_ABOVE_MARKET',
+  PHOTO_MARKET_UNAVAILABLE: 'PHOTO_MARKET_UNAVAILABLE',
 } as const;
 
 export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];

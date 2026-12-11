@@ -282,6 +282,9 @@ export const NO_ENUM_POR_RUTA: readonly string[] = [
   'GET /admin/reports/operations/flow::from',
   'GET /admin/reports/operations/flow::to',
   'GET /admin/fixed-costs::includeArchived',
+  // §FOTO (API_CONTRACT_FOTO FT-30): días MX `YYYY-MM-DD` del consumo (forma o rango > 92 días ⇒ 400 VALIDATION_ERROR `{field}`); no son enums.
+  'GET /admin/photo/usage::from',
+  'GET /admin/photo/usage::to',
   'GET /admin/reports/sales::from',
   'GET /admin/reports/sales::to',
   'GET /admin/reports/sales/export.csv::from',

@@ -437,6 +437,35 @@ export class InventoryController {
       entityId: batchKey,
       after: { batchKey, idempotentReplay: res.idempotentReplay, summary: res.summary },
     });
+    // §FOTO FT-8: el alta por foto deja su propio rastro (`shotId` = `batchKey`, actor, rol, folios). Un costo mandado por el operador se ignora y se audita.
+    if (!res.idempotentReplay && dto.items.some((i) => i.source === 'photo')) {
+      for (const r of res.results) {
+        const line = dto.items[r.index];
+        if (line?.source !== 'photo' || !r.ok) continue;
+        await this.audit.log({
+          actorUserId: user.id,
+          actorRole: user.role,
+          action: 'inventory.photo_create',
+          entityType: 'InventoryItem',
+          entityId: r.folios[0],
+          after: { shotId: batchKey, folios: r.folios, role: user.role },
+        });
+        if (user.role !== Role.super_admin && line.acquisitionCostCents != null) {
+          await this.audit.log({
+            actorUserId: user.id,
+            actorRole: user.role,
+            action: 'inventory.photo_cost_ignored',
+            entityType: 'InventoryItem',
+            entityId: r.folios[0],
+            after: { shotId: batchKey, sentCostCents: line.acquisitionCostCents },
+          });
+        }
+      }
+    }
+    // FT-A1: el operador no ve dinero (ni el costo automático) en la respuesta del alta por foto (tampoco en el replay).
+    if (user.role !== Role.super_admin && dto.items.some((i) => i.source === 'photo')) {
+      return { ...res, results: res.results.map((r) => (r.ok ? { ...r, acquisitionCostCents: undefined } : r)) };
+    }
     return res;
   }
 

@@ -534,6 +534,8 @@ export interface TcgcsvProductRef {
   name: string;
   cleanName?: string;
   imageUrl?: string;
+  /** §FOTO FT-20: UPC del producto si TCGCSV lo trae en `extendedData` (NO MEDIDO contra TCGCSV real). */
+  upc?: string;
 }
 
 /**

@@ -2327,7 +2327,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // ⭐ §REPORTES-A — 140 → **155**: `from`/`to` (días MX, 400/422 `{field}`) de `headline`, `buylist/profit`, `buylist/series`, `operations/flow` y `finance/fixed-costs`; `week`/`weekStart`/`month` de `headline`
     // (selector de semana/mes cerrado del panel de Marketing, como `GET /admin/marketing/panel`); `includeArchived` (bandera) de `GET /admin/fixed-costs`; `cumulative` (bandera `0|1`) de `pnl/series`.
     // No son conjuntos de tokens. ⛔ `QUERY_SIN_NOMBRE` NO sube.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(155);
+    // ⭐ §FOTO — 155 → **157**: `from`/`to` (días MX, 400 `{field}`) de `GET /admin/photo/usage`; no son conjuntos de tokens.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(157);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

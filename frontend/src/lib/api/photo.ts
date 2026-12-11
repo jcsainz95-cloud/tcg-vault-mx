@@ -1,0 +1,203 @@
+/**
+ * §FOTO — alta y cotizador desde el celular con foto (`docs/API_CONTRACT_FOTO.md`, FT-1..FT-41). Un solo punto de
+ * mapeo; el servidor decide (el cliente jamás calcula dinero: el 70 % y la oferta son del servidor, FT-25/FT-34).
+ * Mocks en `photo-mock.ts` (solo con `NEXT_PUBLIC_USE_MOCKS=true`).
+ */
+import { apiRequest, apiRequestMultipart } from '../api-client';
+import { config } from '../config';
+import type { BatchInventoryItemInput, BatchCreateInventoryResponse, Finish } from '@/types/contract';
+import * as mock from './photo-mock';
+
+const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCKS === 'true' && config.useMocks;
+
+export type PhotoMode = 'alta' | 'quote';
+export type PhotoKind = 'single' | 'slab' | 'sealed';
+export type PhotoStatus = 'matched' | 'choose' | 'retake' | 'not_found';
+export type RetakeReason = 'blur' | 'glare' | 'cropped' | 'dark' | 'not_a_card';
+
+/** Una fila por versión (idioma × liga × acabado) del catálogo; solo `super_admin`, `alta`, `kind='single'` (FT-3). */
+export interface PhotoCandidateVersion {
+  language: 'en' | 'es';
+  stampType: string | null;
+  finish: Finish;
+  cardProductId?: number;
+  /** ausentes para `vault_operator` (FT-3) */
+  marketCents?: number | null;
+  buySuggestedCents?: number | null;
+}
+
+export interface PhotoCandidate {
+  rank: number;
+  kind: PhotoKind;
+  cardId?: string;
+  sealedProductId?: string;
+  cert?: string;
+  /** versión de liga (`CardProduct`), si la hay */
+  cardProductId?: number;
+  name: string;
+  setName: string;
+  setCode: string;
+  number: string;
+  language: string;
+  finish: Finish;
+  stampType: string | null;
+  imageUrl: string | null;
+  confidence: number;
+  /** solo `super_admin` y `mode=alta` (FT-A1) */
+  prefill?: { marketCents: number | null; buySuggestedCents: number | null };
+  versions?: PhotoCandidateVersion[];
+  gradingCompany?: string | null;
+  gradeValue?: string | null;
+}
+
+export interface PhotoRecognizeResponse {
+  shotId: string;
+  status: PhotoStatus;
+  kind: PhotoKind;
+  source: 'printed_number' | 'barcode' | 'psa_cert' | 'ai';
+  read: { name: string; number: string | null; printedTotal: string | number | null; setHint: string | null; language: string | null; finish: string | null; stamp: string | null; confidence: number } | null;
+  candidates: PhotoCandidate[];
+  retakeReason?: RetakeReason;
+}
+
+export interface RecognizeInput {
+  image: Blob;
+  clientShotId: string;
+  mode: PhotoMode;
+  kindHint?: PhotoKind;
+  barcode?: string;
+  certNumber?: string;
+}
+
+/** `cardId` es obligatorio solo si `kind='single'` (slab/sealed no lo llevan). */
+export type PhotoQuoteRequest = PhotoQuoteBase & ({ kind: 'single'; cardId: string } | { kind: Exclude<PhotoKind, 'single'>; cardId?: string });
+
+interface PhotoQuoteBase {
+  finish: Finish;
+  language: string;
+  cardProductId?: number;
+  condition: 'NM';
+  gradingCompany?: string;
+  gradeValue?: string;
+  sealedProductId?: string;
+}
+
+export interface PhotoQuoteResponse {
+  status: 'offer' | 'pending_price' | 'no_offer';
+  offerCents: number | null;
+  reason?: string;
+  /** Solo `super_admin`; para el operador la clave NO existe. */
+  trace?: {
+    marketMxnCents: number;
+    languagePenalty: { pct: number; cents: number };
+    adjustedMarketCents: number;
+    curvePct: number;
+    finalOfferCents: number;
+  };
+}
+
+export interface PhotoUsageDay {
+  date: string;
+  shots: number;
+  aiCalls: number;
+  byKind: Record<string, number>;
+  byStatus: Record<string, number>;
+  tokensIn: number;
+  tokensOut: number;
+  costCentsMxn: number;
+  /** true si nunca hubo tipo de cambio: el costo en centavos no se puede calcular */
+  costUnknown: boolean;
+}
+export interface PhotoUsageResponse {
+  aiEnabled: boolean;
+  days: PhotoUsageDay[];
+  total: { shots: number; aiCalls: number; tokensIn: number; tokensOut: number; costCentsMxn: number; costUnknown: boolean };
+  capUser: number;
+  capGlobal: number;
+  costAlert: { thresholdCents: number; todayCostCents: number; active: boolean };
+}
+
+export function recognizePhoto(input: RecognizeInput): Promise<PhotoRecognizeResponse> {
+  if (USE_MOCK) return mock.mockRecognize(input);
+  const form = new FormData();
+  form.append('image', input.image, `${input.clientShotId}.jpg`);
+  form.append('clientShotId', input.clientShotId);
+  form.append('mode', input.mode);
+  if (input.kindHint) form.append('kindHint', input.kindHint);
+  if (input.barcode) form.append('barcode', input.barcode);
+  if (input.certNumber) form.append('certNumber', input.certNumber);
+  return apiRequestMultipart<PhotoRecognizeResponse>('/admin/photo/recognize', form);
+}
+
+export function quotePhoto(body: PhotoQuoteRequest): Promise<PhotoQuoteResponse> {
+  if (USE_MOCK) return mock.mockQuote(body);
+  return apiRequest<PhotoQuoteResponse>('/admin/photo/quote', { method: 'POST', body });
+}
+
+export function getPhotoUsage(range: { from?: string; to?: string } = {}): Promise<PhotoUsageResponse> {
+  if (USE_MOCK) return mock.mockUsage();
+  return apiRequest<PhotoUsageResponse>('/admin/photo/usage', { query: { from: range.from, to: range.to } });
+}
+
+/** Lo que el alta confirma por tarjeta (FT-23). `costCents` solo lo manda el súper-admin que lo editó a mano. */
+export interface ConfirmPhotoInput {
+  clientShotId: string;
+  candidate: PhotoCandidate;
+  quantity: number;
+  language: string;
+  finish: Finish;
+  cardProductId?: number;
+  gradingCompany?: string;
+  gradeValue?: string;
+  certNumber?: string;
+  costCents?: number;
+  confirmAboveMarket?: boolean;
+}
+
+/** Línea de `items/batch` para la foto; añade `source:'photo'` (FT-23) sobre el tipo ya existente. */
+export type PhotoBatchItem = Omit<BatchInventoryItemInput, 'acquisitionType'> & { source: 'photo'; confirmAboveMarket?: boolean };
+
+export function buildPhotoBatchItem(i: ConfirmPhotoInput): PhotoBatchItem {
+  const c = i.candidate;
+  const base: PhotoBatchItem = {
+    productType: c.kind === 'slab' ? 'graded' : c.kind === 'sealed' ? 'sealed' : 'raw',
+    qty: i.quantity,
+    finish: i.finish,
+    source: 'photo',
+  };
+  if (c.cardId) base.cardId = c.cardId;
+  if (c.kind === 'single') {
+    base.rawCondition = 'NM';
+    if (i.language !== 'en') base.language = i.language as 'es';
+    if (i.cardProductId !== undefined) base.cardProductId = i.cardProductId;
+  }
+  if (c.kind === 'slab') {
+    if (i.gradingCompany) base.gradingCompany = i.gradingCompany as 'PSA';
+    if (i.gradeValue) base.gradeValue = i.gradeValue;
+    // Vaciar el campo = sin certificado: nunca se reenvía el que leyó la IA (FT-22b).
+    if (i.certNumber) base.certNumber = i.certNumber;
+  }
+  if (c.kind === 'sealed' && c.sealedProductId) base.sealedProductId = c.sealedProductId;
+  // El operador no manda dinero (el servidor aplica el 70 %); el súper-admin solo si lo tecleó.
+  if (i.costCents !== undefined) base.acquisitionCostCents = i.costCents;
+  if (i.confirmAboveMarket) base.confirmAboveMarket = true;
+  return base;
+}
+
+/** FT-37: `batchKey = clientShotId` ⇒ doble toque o reintento = UNA pieza. */
+export function confirmPhotoItem(i: ConfirmPhotoInput): Promise<BatchCreateInventoryResponse & { alreadyApplied?: boolean }> {
+  if (USE_MOCK) return mock.mockConfirm(i);
+  return apiRequest('/admin/inventory/items/batch', {
+    method: 'POST',
+    body: { batchKey: i.clientShotId, items: [buildPhotoBatchItem(i)] },
+    headers: { 'Idempotency-Key': i.clientShotId },
+  });
+}
+
+/** ¿El fallo es «sin señal / servidor caído / tope» ⇒ la foto se queda en cola (FT-33, FT-28)? */
+export function isRetryableShotError(e: unknown): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  const status = (e as { status?: number } | null)?.status;
+  if (typeof status === 'number') return status === 503 || status === 502 || status === 504 || status === 429 || status === 408;
+  return e instanceof TypeError; // fetch sin red
+}

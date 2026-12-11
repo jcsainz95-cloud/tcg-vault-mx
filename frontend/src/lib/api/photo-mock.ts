@@ -1,0 +1,151 @@
+/**
+ * Mocks de §FOTO (solo con `NEXT_PUBLIC_USE_MOCKS=true`; backend construye en paralelo). Reproducen la FORMA del
+ * contrato, incluida la regla de roles (FT-A1): el operador no recibe `prefill` ni `trace`. El «servidor» falso
+ * responde por orden de llegada: matched → choose → retake → not_found, y por pista: código de barras ⇒ sellado,
+ * `kindHint=slab` ⇒ slab. Sin red (`navigator.onLine=false`) falla como un `fetch` real.
+ */
+import type { BatchCreateInventoryResponse } from '@/types/contract';
+import { findVersion } from '@/lib/photo/versions';
+import type {
+  ConfirmPhotoInput,
+  PhotoCandidate,
+  PhotoCandidateVersion,
+  PhotoQuoteRequest,
+  PhotoQuoteResponse,
+  PhotoRecognizeResponse,
+  PhotoUsageResponse,
+  RecognizeInput,
+} from './photo';
+
+function isSuperAdmin(): boolean {
+  if (typeof window === 'undefined') return true;
+  return (window.localStorage.getItem('tcg.role') ?? 'super_admin') === 'super_admin';
+}
+
+async function wire(ms = 250): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new TypeError('Failed to fetch');
+  await new Promise((r) => setTimeout(r, ms));
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new TypeError('Failed to fetch');
+}
+
+const IMG = '/icon.png';
+
+const UMBREON: PhotoCandidate = {
+  rank: 1, kind: 'single', cardId: 'mock-umbreon', name: 'Umbreon ex', setName: 'Prismatic Evolutions', setCode: 'PRE', number: '161',
+  language: 'en', finish: 'holofoil', stampType: null, imageUrl: IMG, confidence: 93,
+};
+const PIKACHU = (rank: number, setName: string, setCode: string, number: string, finish: PhotoCandidate['finish']): PhotoCandidate => ({
+  rank, kind: 'single', cardId: `mock-pikachu-${rank}`, name: 'Pikachu', setName, setCode, number, language: 'en', finish, stampType: null,
+  imageUrl: IMG, confidence: 70 - rank * 4,
+});
+const SLAB: PhotoCandidate = {
+  rank: 1, kind: 'slab', cardId: 'mock-charizard', cert: '84051234', name: 'Charizard', setName: 'Base Set', setCode: 'BS', number: '4',
+  language: 'en', finish: 'holofoil', stampType: null, imageUrl: IMG, confidence: 98, gradingCompany: 'PSA', gradeValue: '9',
+};
+const SEALED: PhotoCandidate = {
+  rank: 1, kind: 'sealed', sealedProductId: 'mock-etb', name: 'Elite Trainer Box', setName: 'Scarlet & Violet 151', setCode: 'MEW', number: '',
+  language: 'en', finish: 'normal', stampType: null, imageUrl: IMG, confidence: 99,
+};
+
+let counter = 0;
+
+function withPrefill(c: PhotoCandidate, mode: RecognizeInput['mode']): PhotoCandidate {
+  if (mode !== 'alta') return c;
+  const sa = isSuperAdmin();
+  const market = c.kind === 'sealed' ? 120000 : c.kind === 'slab' ? 450000 : 100000;
+  const out: PhotoCandidate = sa ? { ...c, prefill: { marketCents: market, buySuggestedCents: Math.round(market * 0.7) } } : { ...c };
+  if (c.kind === 'single') {
+    // Cifras fijas de fixture (el servidor real las calcula): es vale distinto; es·liga 750/525; es·reverse sin mercado.
+    // El operador recibe las mismas filas SIN cifras (FT-3).
+    const rows: PhotoCandidateVersion[] = [
+      { language: 'en', stampType: null, finish: c.finish, marketCents: market, buySuggestedCents: 70000 },
+      { language: 'es', stampType: null, finish: c.finish, marketCents: 60000, buySuggestedCents: 42000 },
+      { language: 'es', stampType: 'league', finish: c.finish, cardProductId: 9, marketCents: 75000, buySuggestedCents: 52500 },
+      { language: 'en', stampType: null, finish: 'reverse_holo', marketCents: null, buySuggestedCents: null },
+    ];
+    out.versions = sa ? rows : rows.map(({ marketCents: _m, buySuggestedCents: _b, ...rest }) => rest);
+  }
+  return out;
+}
+
+export async function mockRecognize(input: RecognizeInput): Promise<PhotoRecognizeResponse> {
+  await wire(400);
+  const shotId = `shot-${input.clientShotId.slice(0, 8)}`;
+  const read = { name: 'Umbreon ex', number: '161', printedTotal: 131, setHint: 'PRE', language: 'en', finish: 'holo', stamp: 'none', confidence: 90 };
+  if (input.barcode || input.kindHint === 'sealed') {
+    return { shotId, status: 'matched', kind: 'sealed', source: input.barcode ? 'barcode' : 'ai', read: null, candidates: [withPrefill(SEALED, input.mode)] };
+  }
+  if (input.kindHint === 'slab') {
+    return { shotId, status: 'matched', kind: 'slab', source: 'psa_cert', read: null, candidates: [withPrefill(SLAB, input.mode)] };
+  }
+  const n = counter % 4;
+  counter += 1;
+  if (n === 0) return { shotId, status: 'matched', kind: 'single', source: 'printed_number', read, candidates: [withPrefill(UMBREON, input.mode)] };
+  if (n === 1) {
+    return {
+      shotId, status: 'choose', kind: 'single', source: 'ai', read: { ...read, name: 'Pikachu', number: '25' },
+      candidates: [
+        withPrefill(PIKACHU(1, 'Celebrations', 'CEL', '005', 'holofoil'), input.mode),
+        withPrefill(PIKACHU(2, 'Base Set', 'BS', '58', 'normal'), input.mode),
+        withPrefill(PIKACHU(3, 'Scarlet & Violet 151', 'MEW', '025', 'reverse_holo'), input.mode),
+      ],
+    };
+  }
+  if (n === 2) return { shotId, status: 'retake', kind: 'single', source: 'ai', read: null, candidates: [], retakeReason: 'blur' };
+  return { shotId, status: 'not_found', kind: 'single', source: 'ai', read: null, candidates: [] };
+}
+
+/** Ejemplo del contrato (FT-10): mercado 100 000, español −15 %, ajustado 85 000, curva 70 % ⇒ 59 500. */
+export async function mockQuote(req: PhotoQuoteRequest): Promise<PhotoQuoteResponse> {
+  await wire(200);
+  if (req.cardId === 'mock-pending') return { status: 'pending_price', offerCents: null };
+  if (req.sealedProductId || req.kind === 'sealed') return { status: 'no_offer', offerCents: null, reason: 'not_bought' };
+  const market = req.kind === 'slab' ? 450000 : 100000;
+  const penalty = req.language === 'es' ? Math.round(market * 0.15) : 0;
+  const adjusted = market - penalty;
+  const offer = Math.round(adjusted * 0.7);
+  const out: PhotoQuoteResponse = { status: 'offer', offerCents: offer };
+  if (isSuperAdmin()) {
+    out.trace = {
+      marketMxnCents: market, languagePenalty: { pct: req.language === 'es' ? 15 : 0, cents: -penalty || 0 },
+      adjustedMarketCents: adjusted, curvePct: 70, finalOfferCents: offer,
+    };
+  }
+  return out;
+}
+
+export async function mockUsage(): Promise<PhotoUsageResponse> {
+  await wire(150);
+  if (!isSuperAdmin()) throw Object.assign(new Error('Forbidden'), { status: 403, code: 'FORBIDDEN' });
+  const days = Array.from({ length: 5 }, (_, i) => {
+    const d = new Date(Date.UTC(2026, 11, 11 - i));
+    return {
+      date: d.toISOString().slice(0, 10), shots: 40 + i * 3, aiCalls: 30 + i, byKind: { single: 38 + i, slab: 1, sealed: 1 },
+      byStatus: { matched: 25, choose: 8, retake: 4, not_found: 3 }, tokensIn: 52000 + i * 1000, tokensOut: 6000, costCentsMxn: 180 + i * 10, costUnknown: false,
+    };
+  });
+  return {
+    aiEnabled: true, days,
+    total: { shots: days.reduce((n, d) => n + d.shots, 0), aiCalls: days.reduce((n, d) => n + d.aiCalls, 0), tokensIn: days.reduce((n, d) => n + d.tokensIn, 0), tokensOut: days.reduce((n, d) => n + d.tokensOut, 0), costCentsMxn: days.reduce((n, d) => n + d.costCentsMxn, 0), costUnknown: false },
+    capUser: 300, capGlobal: 1000,
+    costAlert: { thresholdCents: 10000, todayCostCents: 180, active: false },
+  };
+}
+
+const applied = new Set<string>();
+let folio = 5000;
+
+export async function mockConfirm(i: ConfirmPhotoInput): Promise<BatchCreateInventoryResponse & { alreadyApplied?: boolean }> {
+  await wire(300);
+  const again = applied.has(i.clientShotId);
+  applied.add(i.clientShotId);
+  // El 70 % de la versión elegida (idioma + liga + acabado) sale de la fila del fixture; solo el súper-admin lo recibe.
+  const row = isSuperAdmin() ? findVersion(i.candidate, i) : undefined;
+  const cost = i.costCents ?? row?.buySuggestedCents ?? undefined;
+  const folios = Array.from({ length: i.quantity }, () => `INV-${String((folio += 1)).padStart(6, '0')}`);
+  return {
+    batchKey: i.clientShotId, idempotentReplay: again, alreadyApplied: again,
+    summary: { requested: 1, createdItems: again ? 0 : i.quantity, failedLines: 0 },
+    results: [{ index: 0, ok: true, folios, inventoryItemIds: folios.map((f) => `id-${f}`), ...(cost !== undefined ? { acquisitionCostCents: cost } : {}), ...(again ? {} : { published: !(i.candidate.kind === 'slab' && !i.certNumber) }) }],
+  };
+}
