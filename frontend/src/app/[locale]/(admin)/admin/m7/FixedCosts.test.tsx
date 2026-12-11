@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
 import * as api from '@/lib/api';
 import { mockFixedCostsReset, mockFixedCosts } from '@/lib/mock/fixed-costs-store';
@@ -42,8 +42,14 @@ describe('Finanzas › Gastos fijos (§6.4)', () => {
     const dlg = await within(first).findByRole('alertdialog');
     expect(dlg).toHaveTextContent('No se puede deshacer');
     expect(dlg).toHaveTextContent('mismo nombre');
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Cancelar' }));
+    expect(dlg).toHaveFocus();
+    fireEvent.keyDown(dlg, { key: 'Escape' });
     expect(within(first).queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(within(first).getByRole('button', { name: /^Archivar / })).toHaveFocus());
+    fireEvent.click(within(first).getByRole('button', { name: /^Archivar / }));
+    fireEvent.click(within(await within(first).findByRole('alertdialog')).getByRole('button', { name: 'Cancelar' }));
+    expect(within(first).queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(within(first).getByRole('button', { name: /^Archivar / })).toHaveFocus());
     expect(screen.getByTestId('fixed-summary')).toHaveTextContent('Faltan 6 gastos por capturar');
     fireEvent.click(within(first).getByRole('button', { name: /^Archivar / }));
     fireEvent.click(within(await within(first).findByRole('alertdialog')).getByRole('button', { name: 'Sí, archivar' }));

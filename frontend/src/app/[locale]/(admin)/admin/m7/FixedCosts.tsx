@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { archiveFixedCost, createFixedCost, getFixedCosts, setFixedCostAmount } from '@/lib/api';
@@ -39,6 +39,17 @@ export function FixedCosts() {
   const add = useMutation({ mutationFn: (v: { name: string; monthlyCents: number }) => createFixedCost(v), onSuccess: done, onError: fail });
   const [draft, setDraft] = useState<Record<string, { pesos: string; month: string }>>({});
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  // Foco: al abrir, al diálogo; al cerrarse (Cancelar/Escape/terminar), de vuelta al botón «Archivar» que lo abrió.
+  useEffect(() => {
+    if (confirmId) dialogRef.current?.focus();
+  }, [confirmId]);
+  const closeConfirm = () => {
+    setConfirmId(null);
+    const el = triggerRef.current;
+    if (el) requestAnimationFrame(() => el.isConnected && el.focus());
+  };
   const [name, setName] = useState('');
   const [newPesos, setNewPesos] = useState('');
   const thisMonth = todayMx().slice(0, 7);
@@ -73,14 +84,14 @@ export function FixedCosts() {
                       <Button size="sm" aria-label={t('saveFor', { name: c.name })} disabled={cents == null || !v.month} loading={amount.isPending && amount.variables?.id === c.id} onClick={() => cents != null && amount.mutate({ id: c.id, monthlyCents: cents, effectiveMonth: v.month })}>
                         {t('save')}
                       </Button>
-                      <Button size="sm" variant="secondary" aria-label={t('archiveFor', { name: c.name })} onClick={() => setConfirmId(c.id)}>{t('archive')}</Button>
+                      <Button size="sm" variant="secondary" aria-label={t('archiveFor', { name: c.name })} onClick={(e) => { triggerRef.current = e.currentTarget; setConfirmId(c.id); }}>{t('archive')}</Button>
                     </div>
                     {confirmId === c.id && (
-                      <div role="alertdialog" aria-label={t('archiveFor', { name: c.name })} className="flex w-full flex-col gap-2 border border-accent p-3" data-testid={`fixed-archive-confirm-${c.id}`}>
+                      <div ref={dialogRef} tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeConfirm(); } }} role="alertdialog" aria-label={t('archiveFor', { name: c.name })} className="flex w-full flex-col gap-2 border border-accent p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" data-testid={`fixed-archive-confirm-${c.id}`}>
                         <p className="text-sm">{t('archiveConfirm', { name: c.name })}</p>
                         <div className="flex gap-2">
-                          <Button size="sm" loading={archive.isPending && archive.variables === c.id} onClick={() => archive.mutate(c.id, { onSettled: () => setConfirmId(null) })}>{t('archiveConfirmYes')}</Button>
-                          <Button size="sm" variant="secondary" onClick={() => setConfirmId(null)}>{t('archiveCancel')}</Button>
+                          <Button size="sm" loading={archive.isPending && archive.variables === c.id} onClick={() => archive.mutate(c.id, { onSettled: closeConfirm })}>{t('archiveConfirmYes')}</Button>
+                          <Button size="sm" variant="secondary" onClick={closeConfirm}>{t('archiveCancel')}</Button>
                         </div>
                       </div>
                     )}

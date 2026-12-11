@@ -9,13 +9,14 @@ import { HBars } from '@/components/reports/charts/Bars';
 import { Waterfall, type WaterfallStep } from '@/components/reports/charts/Columns';
 import { fmtPct } from '@/lib/reports/comparison';
 import { pctText } from '@/lib/reports/format';
+import { resultLabelOf } from '@/lib/reports/result-label';
 import type { PnlReportDTO } from '@/types/reports-pnl';
 import { money } from '../m9/salesFormat';
 
 type Q = Pick<UseQueryResult<PnlReportDTO>, 'data' | 'isLoading' | 'isError' | 'error' | 'refetch'>;
 
 /** Pasos de la cascada, en el orden del contrato; solo los ≠ 0. Las posiciones son geometría sobre cifras del servidor. */
-function cascade(d: PnlReportDTO, tr: (k: string) => string, locale: AppLocale): WaterfallStep[] {
+function cascade(d: PnlReportDTO, tr: (k: string) => string, locale: AppLocale, resultLabel: (key: string, n: number) => string): WaterfallStep[] {
   const c = d.total;
   const out: WaterfallStep[] = [{ id: 'gross', label: tr('grossSales'), from: 0, to: c.grossSalesCents, text: money(c.grossSalesCents, locale), kind: 'total' }];
   let run = c.grossSalesCents;
@@ -31,8 +32,9 @@ function cascade(d: PnlReportDTO, tr: (k: string) => string, locale: AppLocale):
   step('paymentFee', -c.sellingCosts.paymentFeeCents);
   step('shippingResult', c.sellingCosts.shippingResultCents);
   if (c.fixedCostsCents != null) step('fixedCosts', -c.fixedCostsCents);
+  const rl = resultLabelOf(c.resultCents != null, d.fixedCosts);
   const end = c.resultCents ?? c.contributionCents;
-  out.push({ id: 'result', label: tr(c.resultCents != null ? 'result' : 'resultBefore'), from: 0, to: end, text: money(end, locale), kind: 'total' });
+  out.push({ id: 'result', label: resultLabel(rl.key, rl.n), from: 0, to: end, text: money(end, locale), kind: 'total' });
   return out;
 }
 
@@ -44,7 +46,7 @@ export function FinanceQuestions({ query }: { query: Q }) {
   const locale = useLocale() as AppLocale;
   const d = query.data;
   const line = (k: string) => (tl.has(k) ? tl(k) : k);
-  const steps = d ? cascade(d, (k) => tw(k), locale) : [];
+  const steps = d ? cascade(d, (k) => tw(k), locale, (k, n) => tk(k, { n })) : [];
   const lines = d ? Object.entries(d.own).filter(([k]) => k !== 'total').sort((a, b) => b[1].contributionCents - a[1].contributionCents) : [];
   const top = lines[0];
   const biggest = steps.filter((s) => s.kind === 'minus').sort((a, b) => Math.abs(b.to - b.from) - Math.abs(a.to - a.from))[0];
