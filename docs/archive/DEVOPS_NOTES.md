@@ -722,6 +722,12 @@ Validaciones estáticas corridas (reales):
       §M4-SHIP v1.80.5: **paso de la ventana de despliegue**, ver §71.1; en un endpoint ya creado se añaden con
       *Update details > Select events*). Fuente única de la lista: `security/stripe-webhook-events.txt`
       (la vigila `scripts/check-stripe-webhook-events.sh`).
+- [ ] **§SPEI (2026-12-11, backend 80ae0461) — paso del DUEÑO al publicar §SPEI:** en el endpoint
+      `…/api/v1/webhooks/stripe` de producción, *Update details > Select events* y marcar además
+      **`payment_intent.requires_action`**, **`payment_intent.processing`**, **`payment_intent.partially_funded`**,
+      **`customer_cash_balance_transaction.created`**, **`cash_balance.funds_available`**, **`refund.created`** y
+      **`refund.failed`** (16 en total). No cambia el `whsec_…` ni hace falta redeploy. Sin ellos el pago SPEI
+      nunca marca el pedido como pagado ni ve las devoluciones fallidas. Verificación: el endpoint lista los 16.
 - [ ] Copiar el **`whsec_…`** a `STRIPE_WEBHOOK_SECRET` en Railway (11.D [RW]) y **redeploy** del backend.
       (El backend preserva el raw body en esa ruta — ver §3; no pongas un proxy que lo altere.)
 
