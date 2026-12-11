@@ -56,6 +56,23 @@ describe('§BALL · Revisión de versiones', () => {
     expect(within(rows[0]).getAllByTestId('review-option')[1].textContent).toContain('Sin precio');
   });
 
+  it('CF-1: el filtro de set manda `setCode`, nunca `setId`', async () => {
+    renderWithProviders(<PatternReviewView />);
+    await screen.findAllByTestId('review-row');
+    fireEvent.change(screen.getByLabelText('Set'), { target: { value: 'WHT' } });
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith(expect.objectContaining({ setCode: 'WHT' })));
+    expect(api.get.mock.calls.every(([q]) => !('setId' in q))).toBe(true);
+  });
+
+  it('CF-5: en una pieza Holofoil el botón dice «Es Holofoil»; en reverse, «Es reverse normal»', async () => {
+    renderWithProviders(<PatternReviewView />);
+    const rows = await screen.findAllByTestId('review-row');
+    expect(within(rows[0]).getByTestId('review-normal').textContent).toBe('Es reverse normal');
+    expect(within(rows[1]).getByTestId('review-normal').textContent).toBe('Es Holofoil');
+    fireEvent.click(within(rows[1]).getByTestId('review-normal'));
+    expect(screen.getByTestId('review-confirm-body').textContent).toContain('Holofoil');
+  });
+
   it('reclasificar pide confirmación; al aceptar manda el patrón y muestra el precio nuevo del servidor', async () => {
     api.set.mockResolvedValue({ itemId: 'i1', folio: 'INV-1', from: { cardProductId: null, finish: 'reverse_holo' }, to: { cardProductId: 7, finish: 'reverse_holo' }, unitPriceCents: 8900, priceRefreshQueued: false });
     renderWithProviders(<PatternReviewView />);

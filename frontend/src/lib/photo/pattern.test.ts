@@ -1,7 +1,7 @@
 /** §BALL-8/9 · alta por foto: la elección de versión es obligatoria y viaja explícita; el error del servidor se reconoce. */
 import { describe, expect, it } from 'vitest';
 import { buildPhotoBatchItem, type PhotoCandidate } from '@/lib/api/photo';
-import { patternChoiceRequired, patternOptionsOf, findVersion } from './versions';
+import { patternChoiceRequired, patternOptionsOf, findVersion, patternProductId, reverseNormalOffered } from './versions';
 import { shotErrorReason } from './use-photo-shots';
 
 const POKE = { code: 'poke_ball', label: 'Poke Ball Pattern' };
@@ -35,6 +35,15 @@ describe('§BALL · foto', () => {
     expect(buildPhotoBatchItem({ ...base, pattern: 'poke_ball', cardProductId: 7 }).pattern).toBe('poke_ball');
     expect('pattern' in buildPhotoBatchItem(base)).toBe(false);
     expect('pattern' in buildPhotoBatchItem({ ...base, finish: 'holofoil', pattern: 'poke_ball' })).toBe(false);
+  });
+
+  it('CF-2/CF-3: el producto de un patrón sale de `patternOptions`/`versions`; «Reverse normal» solo se quita con `false`', () => {
+    expect(patternProductId(cand, 'poke_ball')).toBe(7);
+    expect(patternProductId({ ...cand, patternOptions: [{ ...POKE, cardProductId: 99 }] }, 'poke_ball')).toBe(99);
+    expect(patternProductId(cand, 'nope')).toBeUndefined();
+    expect(reverseNormalOffered(cand)).toBe(true);
+    expect(reverseNormalOffered({ ...cand, reverseNormal: true })).toBe(true);
+    expect(reverseNormalOffered({ ...cand, reverseNormal: false })).toBe(false);
   });
 
   it('reconoce los 422 de patrón', () => {

@@ -28,6 +28,11 @@ export interface PhotoCandidateVersion {
   buySuggestedCents?: number | null;
 }
 
+/** §BALL: opción de patrón de un candidato; `cardProductId` es lo que el cotizador manda (`API_CONTRACT_BALL.md` §4). */
+export interface PhotoPatternOption extends PatternDTO {
+  cardProductId: number;
+}
+
 export interface PhotoCandidate {
   rank: number;
   kind: PhotoKind;
@@ -48,8 +53,10 @@ export interface PhotoCandidate {
   /** solo `super_admin` y `mode=alta` (FT-A1) */
   prefill?: { marketCents: number | null; buySuggestedCents: number | null };
   versions?: PhotoCandidateVersion[];
-  /** §BALL: versiones con patrón que tiene la carta (también para el operador, sin cifras). Con ellas + reverse la elección es obligatoria. */
-  patternOptions?: PatternDTO[];
+  /** §BALL (BALL-21): versiones con patrón que tiene la carta (también para el operador, sin cifras). Con ellas + reverse la elección es obligatoria. */
+  patternOptions?: PhotoPatternOption[];
+  /** §BALL: `true` si la carta tiene «Reverse normal» (`reverse_holo ∈ availableFinishes`). `false` (p. ej. ASC) = no se ofrece. Ausente = se ofrece. */
+  reverseNormal?: boolean;
   gradingCompany?: string | null;
   gradeValue?: string | null;
 }
@@ -79,9 +86,11 @@ export type PhotoQuoteRequest = PhotoQuoteBase & ({ kind: 'single'; cardId: stri
 interface PhotoQuoteBase {
   finish: Finish;
   language: string;
+  /**
+   * §BALL-2: la versión con patrón se cotiza por su `cardProductId` (+ `finish:'reverse_holo'`); ausente = reverse normal.
+   * ⛔ NUNCA `pattern`: el servidor lo descarta en silencio y cotizaría la reverse normal.
+   */
   cardProductId?: number;
-  /** §BALL: versión con patrón a cotizar (`null` = reverse normal); el servidor cotiza SU mercado. */
-  pattern?: string | null;
   condition: 'NM';
   gradingCompany?: string;
   gradeValue?: string;

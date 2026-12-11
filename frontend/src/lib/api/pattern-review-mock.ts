@@ -25,7 +25,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export async function mockReview(q: PatternReviewQuery): Promise<PatternReviewResponse> {
   await wait(200);
   const live = ITEMS.filter((i) => !done.has(i.itemId));
-  const items = live.filter((i) => (!q.setId || i.setCode === q.setId) && (!q.pattern || i.options.some((o) => o.pattern.code === q.pattern)));
+  const items = live.filter((i) => (!q.setCode || i.setCode === q.setCode) && (!q.pattern || i.options.some((o) => o.pattern.code === q.pattern)));
   const bySet: Record<string, number> = {};
   for (const i of live) bySet[i.setCode] = (bySet[i.setCode] ?? 0) + 1;
   return { items, nextCursor: null, totals: { total: live.length, bySet }, customerOwnedExcluded: 2 };

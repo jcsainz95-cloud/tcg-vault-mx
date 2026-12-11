@@ -17,6 +17,18 @@ export function patternOptionsOf(c: Pick<PhotoCandidate, 'patternOptions' | 'ver
   return [...out.values()];
 }
 
+/** §BALL-3: ¿se ofrece «Reverse normal»? Solo `false` explícito la quita (ASC: 25 cartas con patrón y sin reverse base). */
+export function reverseNormalOffered(c: Pick<PhotoCandidate, 'reverseNormal'>): boolean {
+  return c.reverseNormal !== false;
+}
+
+/** §BALL-2: `cardProductId` del producto de un patrón (de `patternOptions[]` o, si no, de `versions[]`); el cotizador manda ESTE, nunca el código. */
+export function patternProductId(c: Pick<PhotoCandidate, 'patternOptions' | 'versions'>, code: string): number | undefined {
+  const o = c.patternOptions?.find((p) => p.code === code);
+  if (o) return o.cardProductId;
+  return c.versions?.find((v) => v.pattern?.code === code)?.cardProductId;
+}
+
 /** §BALL-9: con acabado reverse y alguna versión con patrón, hay que elegir (no hay predeterminado). */
 export function patternChoiceRequired(c: Pick<PhotoCandidate, 'kind' | 'patternOptions' | 'versions'>, finish: string): boolean {
   return c.kind === 'single' && finish === 'reverse_holo' && patternOptionsOf(c).length > 0;

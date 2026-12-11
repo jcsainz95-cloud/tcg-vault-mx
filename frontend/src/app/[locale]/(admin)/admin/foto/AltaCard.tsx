@@ -11,7 +11,7 @@ import { useFinishLabel } from '@/lib/finish-label';
 import type { AppLocale } from '@/i18n/routing';
 import type { Finish } from '@/types/contract';
 import type { PhotoCandidate } from '@/lib/api/photo';
-import { findVersion, patternChoiceRequired, patternOptionsOf } from '@/lib/photo/versions';
+import { findVersion, patternChoiceRequired, patternOptionsOf, reverseNormalOffered } from '@/lib/photo/versions';
 import { PatternField } from '@/components/domain/PatternField';
 import { certInvalid, type Shot, type ShotEdits } from '@/lib/photo/use-photo-shots';
 import { statusKey, CandidateSummary, NonReadyBody, ShotShell } from './ShotParts';
@@ -72,11 +72,21 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
   // FT-3/FT-22: con `versions[]` el mercado y el 70 % son los de la versión elegida (sin multiplicar aquí).
   const hasVersions = isSuperAdmin && c.kind === 'single' && c.versions !== undefined;
   const ver = hasVersions ? findVersion(c, e) : undefined;
-  const cur = hasVersions
-    ? { market: ver?.marketCents ?? null, buy: ver?.buySuggestedCents ?? null }
-    : prefill && !changed
-      ? { market: prefill.marketCents, buy: prefill.buySuggestedCents }
-      : null;
+  // §BALL-22/CF-4: el dinero se pinta solo si el campo viene en la respuesta. Con la elección de patrón pendiente, ningún monto
+  // (el mercado de la reverse normal no es el del patrón); sin `versions[]`, el `prefill` no sirve para un patrón elegido.
+  const patternNeeded = c.kind === 'single' && patternChoiceRequired(c, e.finish);
+  const patternPicked = patternNeeded && typeof e.pattern === 'string';
+  const moneyBlocked = patternNeeded && (e.pattern === undefined || (patternPicked && !hasVersions));
+  const verHasMoney = ver != null && (ver.marketCents !== undefined || ver.buySuggestedCents !== undefined);
+  const cur = moneyBlocked
+    ? null
+    : hasVersions
+      ? ver == null || verHasMoney
+        ? { market: ver?.marketCents ?? null, buy: ver?.buySuggestedCents ?? null }
+        : null
+      : prefill && !changed
+        ? { market: prefill.marketCents, buy: prefill.buySuggestedCents }
+        : null;
   const marketMissing = isSuperAdmin && cur !== null && cur.market === null;
   const costValue = e.costInput ?? (cur?.buy != null ? centsToPesosInput(cur.buy) : '');
   const needsCost = isSuperAdmin && (marketMissing || (!prefill && !hasVersions && e.costInput === null)) && e.costInput === null;
@@ -133,6 +143,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
             <PatternField
               options={patternOptions}
               value={e.pattern}
+              allowNormal={reverseNormalOffered(c)}
               onChange={(v) => onEdits({ pattern: v })}
               showRequired={patternPending}
             />

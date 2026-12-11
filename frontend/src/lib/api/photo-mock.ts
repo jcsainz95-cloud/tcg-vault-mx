@@ -33,13 +33,15 @@ const IMG = '/icon.png';
 
 /** §BALL: Noctowl PRE 78 con tres versiones de patrón (e2e/capturas con `localStorage['tcg.mock.pattern']='1'`; sin eso, todo igual que antes). */
 const PATTERNS = [
-  { code: 'poke_ball', label: 'Poke Ball Pattern' },
-  { code: 'master_ball', label: 'Master Ball Pattern' },
-  { code: 'energy_symbol', label: 'Energy Symbol Pattern' },
+  { code: 'poke_ball', label: 'Poke Ball Pattern', cardProductId: 109 },
+  { code: 'master_ball', label: 'Master Ball Pattern', cardProductId: 111 },
+  { code: 'energy_symbol', label: 'Energy Symbol Pattern', cardProductId: 113 },
 ];
+/** Mercado fijo por producto de patrón (el servidor real lo calcula; el cotizador manda `cardProductId`, nunca `pattern`). */
+const PATTERN_MARKET_BY_PRODUCT: Record<number, number> = { 109: 8220, 111: 31000, 113: 5400 };
 const NOCTOWL: PhotoCandidate = {
   rank: 1, kind: 'single', cardId: 'mock-noctowl', name: 'Noctowl', setName: 'Prismatic Evolutions', setCode: 'PRE', number: '078',
-  language: 'en', finish: 'reverse_holo', stampType: null, imageUrl: IMG, confidence: 95, patternOptions: PATTERNS,
+  language: 'en', finish: 'reverse_holo', stampType: null, imageUrl: IMG, confidence: 95, patternOptions: PATTERNS, reverseNormal: true,
 };
 function patternMode(): boolean {
   return typeof window !== 'undefined' && window.localStorage.getItem('tcg.mock.pattern') === '1';
@@ -79,8 +81,10 @@ function withPrefill(c: PhotoCandidate, mode: RecognizeInput['mode']): PhotoCand
       { language: 'en', stampType: null, finish: 'reverse_holo', marketCents: null, buySuggestedCents: null },
     ];
     if (c.patternOptions) {
-      const cents: Record<string, number> = { poke_ball: 8220, master_ball: 31000, energy_symbol: 5400 };
-      for (const p of c.patternOptions) rows.push({ language: 'en', stampType: null, finish: 'reverse_holo', cardProductId: 100 + p.code.length, pattern: p, marketCents: cents[p.code] ?? null, buySuggestedCents: Math.round((cents[p.code] ?? 0) * 0.7) });
+      for (const { cardProductId, ...p } of c.patternOptions) {
+        const m = PATTERN_MARKET_BY_PRODUCT[cardProductId] ?? null;
+        rows.push({ language: 'en', stampType: null, finish: 'reverse_holo', cardProductId, pattern: p, marketCents: m, buySuggestedCents: Math.round((m ?? 0) * 0.7) });
+      }
     }
     out.versions = sa ? rows : rows.map(({ marketCents: _m, buySuggestedCents: _b, ...rest }) => rest);
   }
@@ -120,11 +124,9 @@ export async function mockQuote(req: PhotoQuoteRequest): Promise<PhotoQuoteRespo
   await wire(200);
   if (req.cardId === 'mock-pending') return { status: 'pending_price', offerCents: null };
   if (req.sealedProductId || req.kind === 'sealed') return { status: 'no_offer', offerCents: null, reason: 'not_bought' };
-  if (req.finish === 'reverse_holo' && req.cardId === 'mock-noctowl' && req.pattern === undefined) {
-    throw new ApiClientError(422, { code: 'PATTERN_CHOICE_REQUIRED', message: 'Pattern choice required' });
-  }
-  const patternMarket: Record<string, number> = { poke_ball: 8220, master_ball: 31000, energy_symbol: 5400 };
-  const market = req.pattern ? patternMarket[req.pattern] ?? 100000 : req.kind === 'slab' ? 450000 : 100000;
+  // El servidor real identifica el patrón por `cardProductId`; ausente = reverse normal (§BALL-2).
+  const patternMarket = req.cardProductId !== undefined ? PATTERN_MARKET_BY_PRODUCT[req.cardProductId] : undefined;
+  const market = patternMarket ?? (req.kind === 'slab' ? 450000 : 100000);
   const penalty = req.language === 'es' ? Math.round(market * 0.15) : 0;
   const adjusted = market - penalty;
   const offer = Math.round(adjusted * 0.7);

@@ -10,7 +10,7 @@ import { useFinishLabel } from '@/lib/finish-label';
 import type { AppLocale } from '@/i18n/routing';
 import type { Finish } from '@/types/contract';
 import { quotePhoto, type PhotoCandidate } from '@/lib/api/photo';
-import { patternChoiceRequired, patternOptionsOf } from '@/lib/photo/versions';
+import { patternChoiceRequired, patternOptionsOf, patternProductId, reverseNormalOffered } from '@/lib/photo/versions';
 import { asApiError } from '@/lib/api-client';
 import { PatternField } from '@/components/domain/PatternField';
 import type { Shot } from '@/lib/photo/use-photo-shots';
@@ -56,10 +56,13 @@ export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onTo
     enabled: !!c && online && shot.status === 'ready' && !patternPending,
     queryFn: () => {
       const base = {
-        sealedProductId: c!.sealedProductId, finish: fin, language: lang, cardProductId: c!.cardProductId, condition: 'NM' as const,
-        ...(needsPattern && pattern !== undefined ? { pattern } : {}),
+        // §BALL-2: un patrón se cotiza por su `cardProductId`; nunca se manda `pattern` (el servidor lo descarta y cotizaría la reverse normal).
+        sealedProductId: c!.sealedProductId, finish: fin, language: lang, condition: 'NM' as const,
+        cardProductId: needsPattern && typeof pattern === 'string' ? patternProductId(c!, pattern) : c!.cardProductId,
         gradingCompany: c!.gradingCompany ?? undefined, gradeValue,
       };
+      // Patrón sin producto conocido: no se cotiza (sería la reverse normal con otro nombre).
+      if (needsPattern && typeof pattern === 'string' && base.cardProductId === undefined) return Promise.reject(new Error('pattern product unknown'));
       // §FOTO: `cardId` obligatorio solo si kind='single'.
       if (c!.kind === 'single') {
         if (!c!.cardId) return Promise.reject(new Error('cardId required for single'));
@@ -90,7 +93,7 @@ export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onTo
         </div>
       )}
       {needsPattern && c && (
-        <PatternField options={patternOptionsOf(c)} value={pattern} onChange={setPattern} showRequired={patternPending} />
+        <PatternField options={patternOptionsOf(c)} allowNormal={reverseNormalOffered(c)} value={pattern} onChange={setPattern} showRequired={patternPending} />
       )}
       {c.kind === 'slab' && (
         <label className="flex flex-col gap-1 text-sm">

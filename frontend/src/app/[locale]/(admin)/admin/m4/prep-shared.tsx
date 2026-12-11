@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { CardNumberCollection, CardPhotoViewer, type CardIdentity } from '@/components/domain/CardInfoDetail';
 import { FinishMark } from '@/components/domain/FinishMark';
 import { VersionChips } from '@/components/domain/VersionChip';
+import { PatternBadge } from '@/components/domain/PatternField';
 import { formatAge, formatDate } from '@/lib/format';
 import { groupBySet, type SetOrderable } from '@/lib/preparation-order';
 import type { AppLocale } from '@/i18n/routing';
@@ -135,6 +136,8 @@ export function CardInfo({
         </p>
         {/* §IDS-UX.4 «Pedidos por preparar»: insignias por pieza + la línea interna de backend tal cual. */}
         <VersionChips version={version} size="sheet" testId="prep-version-chips" />
+        {/* §BALL-12: el patrón de la línea (Poké Ball…) para surtir la pieza correcta. */}
+        {version?.pattern && <PatternBadge pattern={version.pattern} />}
         {versionInternalLine && (
           <p className="font-mono text-[11px] tracking-[0.04em] text-text" data-testid="prep-version-line">
             {versionInternalLine}

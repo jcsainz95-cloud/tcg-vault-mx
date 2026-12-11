@@ -12,7 +12,7 @@ const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCKS === 'true' && config.useMocks
 
 export interface PatternReviewQuery {
   /** Se manda tal cual lo ofrece el filtro de set (código del set). */
-  setId?: string;
+  setCode?: string;
   pattern?: string;
   cursor?: string | null;
   limit?: number;
@@ -21,7 +21,7 @@ export interface PatternReviewQuery {
 export function getPatternReview(q: PatternReviewQuery = {}): Promise<PatternReviewResponse> {
   if (USE_MOCK) return mock.mockReview(q);
   return apiRequest<PatternReviewResponse>('/admin/inventory/pattern-review', {
-    query: { setId: q.setId, pattern: q.pattern, cursor: q.cursor ?? undefined, limit: q.limit ?? 30 },
+    query: { setCode: q.setCode, pattern: q.pattern, cursor: q.cursor ?? undefined, limit: q.limit ?? 30 },
   });
 }
 

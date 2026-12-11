@@ -52,14 +52,14 @@ function ReviewList() {
   const patternName = usePatternLabel();
   const locale = useLocale() as AppLocale;
   const qc = useQueryClient();
-  const [setId, setSetId] = useState('');
+  const [setCode, setSetCode] = useState('');
   const [pattern, setPattern] = useState('');
   const [pending, setPending] = useState<Pending | null>(null);
   const [result, setResult] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
 
   const list = useInfiniteQuery({
-    queryKey: [...KEY, setId, pattern],
-    queryFn: ({ pageParam }) => getPatternReview({ setId: setId || undefined, pattern: pattern || undefined, cursor: pageParam }),
+    queryKey: [...KEY, setCode, pattern],
+    queryFn: ({ pageParam }) => getPatternReview({ setCode: setCode || undefined, pattern: pattern || undefined, cursor: pageParam }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
@@ -85,7 +85,7 @@ function ReviewList() {
     onSuccess: (res: SetItemPatternResponse, vars) => {
       const to = nameOfOption(vars.option);
       const text = !vars.option
-        ? t('doneNormal', { folio: res.folio })
+        ? t(vars.item.finish === 'holofoil' ? 'doneHolofoil' : 'doneNormal', { folio: res.folio })
         : res.unitPriceCents != null
           ? t('done', { folio: res.folio, to, price: formatMoneyCents(res.unitPriceCents, locale) })
           : t('doneNoPrice', { folio: res.folio, to });
@@ -107,8 +107,8 @@ function ReviewList() {
       <div className="grid grid-cols-2 gap-3">
         <Select
           label={t('setFilter')}
-          value={setId}
-          onChange={(e) => setSetId(e.target.value)}
+          value={setCode}
+          onChange={(e) => setSetCode(e.target.value)}
           options={[{ value: '', label: t('allSets') }, ...sets.map((s) => ({ value: s, label: `${s} (${totals?.bySet[s] ?? 0})` }))]}
         />
         <Select
@@ -165,7 +165,7 @@ function ReviewList() {
           <p data-testid="review-confirm-body">
             {pending.option
               ? t('confirmBody', { name: pending.item.name, to: nameOfOption(pending.option) })
-              : t('confirmBodyNormal', { name: pending.item.name })}
+              : t(pending.item.finish === 'holofoil' ? 'confirmBodyHolofoil' : 'confirmBodyNormal', { name: pending.item.name })}
             {pending.option && pending.option.priceCents != null && (
               <span className="mt-2 block font-mono text-sm">{t('priceAs', { price: formatMoneyCents(pending.option.priceCents, locale) })}</span>
             )}
@@ -209,7 +209,7 @@ function ReviewRow({
           </Button>
         ))}
         <Button variant="ghost" className="w-full" disabled={busy} onClick={() => onPick(null)} data-testid="review-normal">
-          {t('setNormal')}
+          {t(item.finish === 'holofoil' ? 'setHolofoil' : 'setNormal')}
         </Button>
       </div>
     </li>

@@ -19,6 +19,7 @@ export function PatternField({
   showRequired = false,
   testId = 'pattern-field',
   label,
+  allowNormal = true,
 }: {
   options: readonly PatternDTO[];
   value: string | null | undefined;
@@ -27,6 +28,8 @@ export function PatternField({
   showRequired?: boolean;
   testId?: string;
   label?: string;
+  /** `false` (`reverseNormal:false`, p. ej. ASC) = no se ofrece «Reverse normal»; solo los patrones. */
+  allowNormal?: boolean;
 }) {
   const t = useTranslations('pattern');
   const name = usePatternLabel();
@@ -43,7 +46,7 @@ export function PatternField({
           if (v === '') return;
           onChange(v === NORMAL ? null : v);
         }}
-        options={[{ value: NORMAL, label: t('normal') }, ...options.map((p) => ({ value: p.code, label: name(p) }))]}
+        options={[...(allowNormal ? [{ value: NORMAL, label: t('normal') }] : []), ...options.map((p) => ({ value: p.code, label: name(p) }))]}
         hint={t('hint')}
         error={showRequired && value === undefined ? t('required') : undefined}
       />
