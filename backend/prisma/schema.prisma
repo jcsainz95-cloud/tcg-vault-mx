@@ -5054,6 +5054,8 @@ model SpeiBalanceReturn {
   stripeRefundId   String?  @unique
   orderId          String?
   reason           String?
+  /// Saldo de Stripe leído al resolver «devuelto fuera de Stripe»: solo lo que EXCEDA este monto se devuelve solo.
+  frozenCents      Int?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @default(now()) @updatedAt
 

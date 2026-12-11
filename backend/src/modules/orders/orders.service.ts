@@ -34,7 +34,7 @@ import { SettingsService } from '../settings/settings.service';
 import { createHmac } from 'crypto';
 import { pickupDtoOf } from './lak-pickup';
 import { SpeiInstructions, SpeiPaymentRead, StripeService } from '../payments/stripe.service';
-import { SPEI_IP_GATE_NAMESPACE, SPEI_MAX_PENDING, SpeiPaymentBlock, SpeiService, speiBlockOf, speiIpSecret } from '../payments/spei/spei.service';
+import { SPEI_GLOBAL_GATE_NAMESPACE, SPEI_IP_GATE_NAMESPACE, SPEI_MAX_PENDING, SpeiPaymentBlock, SpeiService, speiBlockOf, speiIpSecret } from '../payments/spei/spei.service';
 import { CatalogService } from '../catalog/catalog.service';
 import {
   ORDER_RESERVATION_TTL_MIN,
@@ -1574,6 +1574,8 @@ export class OrdersService {
     if (!this.spei) return;
     // Orden de candados fijo: puerta del cliente (ya tomada por el llamador) → IP. Nunca al revés.
     if (who.ipHash) await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SPEI_IP_GATE_NAMESPACE}::int, hashtext(${who.ipHash}))`;
+    // I-2: el tope GLOBAL toma su propio candado (después del de IP, siempre en este orden): sin él, N sesiones de IP distintas leen el mismo conteo.
+    if (who.maxGlobal !== undefined) await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SPEI_GLOBAL_GATE_NAMESPACE}::int, 0)`;
     const n = await this.spei.pendingCount(who, tx);
     // Las propias que esta misma petición va a sustituir no cuentan (el reintento no se bloquea a sí mismo).
     if (n - ignoreOrderIds.length >= SPEI_MAX_PENDING) {
@@ -1595,7 +1597,9 @@ export class OrdersService {
     if (release) {
       if (order.stripePaymentIntentId) {
         const closed = await this.closePaymentIntent(order.stripePaymentIntentId);
-        if (closed.closed) await this.releaseReservation(order.id, release.itemIds);
+        // M-5: un pedido recién creado sin CLABE no se queda 72 h reservado ni ocupando un «pendiente»: se libera en el acto. Solo se respeta un PI
+        // que Stripe dice que ya cobra (`succeeded`/`processing`) o que no se pudo leer; además el CAS `pending → failed` no toca un pedido ya liquidado.
+        if (closed.closed || (closed.status !== null && closed.status !== 'succeeded' && closed.status !== 'processing')) await this.releaseReservation(order.id, release.itemIds);
       } else {
         await this.releaseReservation(order.id, release.itemIds);
       }

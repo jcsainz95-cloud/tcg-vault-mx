@@ -25,11 +25,11 @@ export const SPEI_RETURN_MAX_ATTEMPTS = 6;
 export const SPEI_MAX_PENDING = 3;
 /** Candado consultivo por hash de IP del límite de pendientes (SPEI-S2): sin carrera entre sesiones paralelas de la misma IP. */
 export const SPEI_IP_GATE_NAMESPACE = 63_121_103;
-/** Marcas de `SpeiBalanceReturn.reason` al resolver a mano: la segunda congela PARA SIEMPRE las devoluciones automáticas de ese Customer. */
+/** Candado consultivo GLOBAL del tope de pendientes (I-2); valor ≠ al de los demás candados. */
+export const SPEI_GLOBAL_GATE_NAMESPACE = 63_121_211;
+/** Marcas de `SpeiBalanceReturn.reason` al resolver a mano: la segunda deja `frozenCents` (saldo leído) y solo lo que lo exceda se devuelve solo. */
 export const SPEI_RESOLVED_VERIFIED_ZERO = 'manual_verified_zero';
 export const SPEI_RESOLVED_OUTSIDE_STRIPE = 'manual_outside_stripe';
-/** Una devolución confirmada por Stripe «cubre» el saldo que aún se lea en esta ventana (el saldo de Stripe puede ir con retraso). */
-export const SPEI_RETURNED_COVERS_MS = 48 * 3_600_000;
 /** Espacio del candado consultivo por Customer de la devolución de saldo (PS-132: constante con nombre, valor ≠ al de los demás candados). */
 export const SPEI_RETURN_NAMESPACE = 63_121_047;
 
@@ -302,37 +302,38 @@ export class SpeiService {
   }
 
   /**
-   * ¿Qué fila previa del Customer impide una devolución automática nueva? (SPEI-S1 / QA BLOQUEANTE-1)
-   *  - `quarantine`: el dinero SIGUE en el saldo de Stripe hasta que el super_admin la resuelva ⇒ el Customer queda CONGELADO (ni barrido ni webhook).
-   *  - `pending`: ya hay una devolución en vuelo.
-   *  - `returned` resuelta «fuera de Stripe»: ese saldo NUNCA se vuelve a devolver solo.
-   *  - `returned` confirmada por Stripe en las últimas 48 h que cubre `balance` (el saldo de Stripe puede ir con retraso).
-   * `balance = null` ⇒ solo las que congelan sin leer el saldo (filtro barato previo al candado).
+   * ¿Cuánto se puede devolver ya de este Customer? (SPEI-S1 / QA BLOQUEANTE-1, I-1, M-1)
+   *  - `quarantine`: el dinero SIGUE en el saldo de Stripe hasta que el super_admin la resuelva ⇒ Customer CONGELADO (ni barrido ni webhook).
+   *  - `returned` resuelta «fuera de Stripe»: el saldo leído al resolver (`frozenCents`) ya está devuelto; solo el EXCEDENTE posterior se devuelve solo.
+   *    Sin `frozenCents` (fila antigua) ⇒ congelado.
+   *  - `pending`: ya pedimos esa devolución y Stripe aún no la confirma ⇒ se resta (el saldo puede no haber bajado todavía). Sin plazos por reloj.
+   * `balance = null` ⇒ solo lo que congela sin leer el saldo (filtro barato previo al candado).
    */
-  private async blockingRow(tx: Pick<Prisma.TransactionClient, 'speiBalanceReturn'>, customerId: string, balance: number | null, now = new Date()): Promise<{ id: string; status: string } | null> {
+  private async returnPlan(tx: Pick<Prisma.TransactionClient, 'speiBalanceReturn'>, customerId: string, balance: number | null): Promise<{ frozen: true } | { frozen: false; cents: number; inFlight: boolean }> {
     const rows = await tx.speiBalanceReturn.findMany({
       where: { stripeCustomerId: customerId, status: { in: ['pending', 'quarantine', 'returned'] } },
-      select: { id: true, status: true, reason: true, amountCents: true, updatedAt: true },
-      orderBy: { createdAt: 'desc' },
+      select: { status: true, reason: true, amountCents: true, frozenCents: true, updatedAt: true },
+      orderBy: { updatedAt: 'desc' },
       take: 100,
     });
+    let frozenCents: number | null = null;
+    let pendingCents = 0;
     for (const r of rows) {
-      if (r.status === 'quarantine') return r;
-      if (r.status === 'returned' && r.reason === SPEI_RESOLVED_OUTSIDE_STRIPE) return r;
+      if (r.status === 'quarantine') return { frozen: true };
+      if (r.status === 'returned' && r.reason === SPEI_RESOLVED_OUTSIDE_STRIPE) {
+        if (r.frozenCents === null) return { frozen: true };
+        if (frozenCents === null) frozenCents = r.frozenCents; // la más reciente
+      }
+      if (r.status === 'pending') pendingCents += r.amountCents;
     }
-    if (balance === null) return null;
-    for (const r of rows) {
-      if (r.status === 'pending') return r;
-      if (r.status === 'returned' && r.reason !== SPEI_RESOLVED_VERIFIED_ZERO && r.amountCents >= balance && now.getTime() - r.updatedAt.getTime() < SPEI_RETURNED_COVERS_MS) return r;
-    }
-    return null;
+    if (balance === null) return { frozen: false, cents: 0, inFlight: false };
+    return { frozen: false, cents: balance - (frozenCents ?? 0) - pendingCents, inFlight: pendingCents > 0 };
   }
 
   /**
    * Regla 9. Un Customer por pedido ⇒ el saldo de ese Customer es del cliente de ESE pedido. Si el pedido sigue esperando (PI abierto) Stripe aplica el
    * dinero al PI; en cualquier otro caso (pagado con excedente, vencido, cancelado) lo que haya en el saldo se devuelve. Idempotente por `txnKey`
-   * (único) y serializado por Customer: el saldo se lee DENTRO del candado y ninguna fila previa que cubra ese saldo (ver {@link blockingRow}) permite
-   * una devolución nueva. El correo «Te devolvemos» sale cuando Stripe CONFIRMA (`mailReturned`), no al pedirla.
+   * (único) y serializado por Customer: el saldo se lee DENTRO del candado y se devuelve exactamente lo que excede lo ya congelado o en vuelo (ver {@link returnPlan}). El correo «Te devolvemos» sale cuando Stripe CONFIRMA (`mailReturned`), no al pedirla.
    */
   async maybeReturnBalance(customerId: string, txnKey: string): Promise<string> {
     const order = await this.prisma.order.findFirst({
@@ -340,7 +341,7 @@ export class SpeiService {
       select: { id: true, orderNumber: true, userId: true, guestEmail: true, locale: true, status: true, stripePaymentIntentId: true, speiReceivedCents: true, paymentExpiresAt: true },
     });
     if (!order) return 'no_order';
-    if (await this.blockingRow(this.prisma, customerId, null)) return 'frozen';
+    if ((await this.returnPlan(this.prisma, customerId, null)).frozen) return 'frozen';
     if (order.status === 'pending' && order.stripePaymentIntentId) {
       try {
         const read = await this.stripe.retrieveSpeiPayment(order.stripePaymentIntentId);
@@ -355,12 +356,13 @@ export class SpeiService {
         // El saldo se lee DENTRO del candado: lo que otro evento ya devolvió ya no está ahí, y nadie devuelve el mismo dinero dos veces.
         const balance = await this.stripe.getCustomerCashBalanceCents(customerId).catch(() => 0);
         if (balance <= 0) return { kind: 'none' };
-        const block = await this.blockingRow(tx, customerId, balance);
-        if (block) return { kind: block.status === 'quarantine' || block.status === 'returned' ? 'frozen' : 'in_flight_or_duplicate' };
+        const plan = await this.returnPlan(tx, customerId, balance);
+        if (plan.frozen) return { kind: 'frozen' };
+        if (plan.cents <= 0) return { kind: plan.inFlight ? 'in_flight_or_duplicate' : 'frozen' };
         const reason: SpeiReturnReason = order.status === 'settled' ? 'excess' : order.status === 'failed' ? (order.speiReceivedCents > 0 ? 'partial_expired' : 'late') : 'orphan';
         try {
           const created = await tx.speiBalanceReturn.create({
-            data: { stripeCustomerId: customerId, stripeTxnId: txnKey, amountCents: balance, orderId: order.id, reason },
+            data: { stripeCustomerId: customerId, stripeTxnId: txnKey, amountCents: plan.cents, orderId: order.id, reason },
             select: { id: true },
           });
           return { kind: 'row', id: created.id };

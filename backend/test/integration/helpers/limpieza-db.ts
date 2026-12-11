@@ -408,6 +408,7 @@ export function revertLakSpei(schema: string): void {
     schema,
     `BEGIN;
 DROP TABLE IF EXISTS "OrderNotice", "SpeiBalanceReturn";
+DELETE FROM "_prisma_migrations" WHERE migration_name = '20261231000000_spei_frozen_cents';
 DROP INDEX IF EXISTS "Order_spei_expiry_idx";
 DROP INDEX IF EXISTS "Order_stripeCustomerId_idx";
 ALTER TABLE "Order" DROP COLUMN IF EXISTS "fulfillment", DROP COLUMN IF EXISTS "paymentMethod", DROP COLUMN IF EXISTS "paymentExpiresAt", DROP COLUMN IF EXISTS "speiReceivedCents", DROP COLUMN IF EXISTS "stripeCustomerId", DROP COLUMN IF EXISTS "speiRequestIpHash";

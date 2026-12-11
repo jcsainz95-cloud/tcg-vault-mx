@@ -156,4 +156,13 @@ describe('validateEnv — fail-fast por entorno', () => {
       expect(() => validateEnv({ NODE_ENV: 'test', JWT_ACCESS_SECRET: 'solo-uno' })).not.toThrow();
     });
   });
+
+  describe('SPEI_IP_HASH_SECRET (§SPEI S4b): opcional', () => {
+    it('ausente ⇒ arranca (respaldo documentado: JWT_ACCESS_SECRET); definida y fuerte ⇒ arranca; definida y débil en no-local ⇒ aborta', () => {
+      expect(() => validateEnv(fullEnv())).not.toThrow();
+      expect(() => validateEnv(fullEnv({ SPEI_IP_HASH_SECRET: 'c'.repeat(32) }))).not.toThrow();
+      expect(() => validateEnv(fullEnv({ SPEI_IP_HASH_SECRET: 'corta' }))).toThrow(/SPEI_IP_HASH_SECRET/);
+      expect(() => validateEnv({ NODE_ENV: 'test', SPEI_IP_HASH_SECRET: 'corta' })).not.toThrow();
+    });
+  });
 });

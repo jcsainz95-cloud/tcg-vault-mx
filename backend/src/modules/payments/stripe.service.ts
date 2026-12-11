@@ -451,14 +451,14 @@ export class StripeService implements OnModuleInit {
     };
   }
 
+  /** Correo reservado (dominio `.invalid`, no entregable) del ÚNICO Customer de sondeo de capacidad. */
+  static readonly SPEI_PROBE_EMAIL = 'spei-capability-probe@tcghunt.invalid';
+
   /**
    * §SPEI regla 5 — ¿la cuenta de Stripe tiene SPEI? Señal principal `GET /v1/payment_method_configurations` ⇒ `customer_balance.available`
    * (`display_preference` on + capacidad `mx_bank_transfer_payments` activa). Refuerzo: un PI de MX$10 con `customer_balance` y un Customer de sondeo
    * SIN confirmar, cancelado al instante. Cualquier error de Stripe ⇒ `available=false` (el código del error no está documentado: no se depende de él).
    */
-  /** Correo reservado (dominio `.invalid`, no entregable) del ÚNICO Customer de sondeo de capacidad. */
-  static readonly SPEI_PROBE_EMAIL = 'spei-capability-probe@tcghunt.invalid';
-
   async speiCapability(): Promise<SpeiCapability> {
     try {
       const list = await this.stripe.paymentMethodConfigurations.list({ limit: 100 });

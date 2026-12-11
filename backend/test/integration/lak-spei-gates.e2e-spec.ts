@@ -10,7 +10,7 @@ import { E2E_FOLIOS, E2E_USERS } from '../../prisma/e2e-fixtures';
 import { OrderReservationSweepJobService } from '../../src/jobs/order-reservation-sweep.service';
 import { SpeiJobsService } from '../../src/modules/payments/spei/spei-jobs.service';
 import { SPEI_CACHE, SpeiCache } from '../../src/modules/payments/spei/spei-cache';
-import { SpeiService, SPEI_RETURN_BACKOFF_MIN } from '../../src/modules/payments/spei/spei.service';
+import { SpeiService, SPEI_RETURN_BACKOFF_MIN, SPEI_RETURN_NAMESPACE } from '../../src/modules/payments/spei/spei.service';
 import { OrdersService } from '../../src/modules/orders/orders.service';
 
 const RUN = `g${Date.now().toString(36)}`;
@@ -197,6 +197,136 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       await spei().onOrderRefundFailed({ id: `re_${RUN}_unk`, amount: 4000, payment_intent: o.pi });
       expect(await h.prisma.speiBalanceReturn.count({ where: { stripeCustomerId: 'unknown' } })).toBe(0);
       expect(await h.prisma.speiBalanceReturn.count({ where: { stripeTxnId: `refund-failed:re_${RUN}_unk` } })).toBe(0);
+    });
+  });
+
+  // ============================================================================================ F. re-gate QA (I-1, I-2, M-1, M-5)
+  describe('F. re-gate de QA', () => {
+    const lastAudit = (id: string) => h.prisma.auditLog.findFirstOrThrow({ where: { action: 'spei.return_resolved', entityId: id } });
+
+    it('I-1 / Q4: `returnedOutsideStripe` guarda `frozenCents` (fila y auditoría); una transferencia NUEVA de 5000 después ⇒ 1 devolución de exactamente 5000', async () => {
+      const q = await toQuarantine();
+      h.stripe.cashBalance.set(q.customerId, 8000);
+      expect((await resolve(q.row.id, { note: 'devuelto por banco', returnedOutsideStripe: true })).status).toBe(200);
+      expect((await rowsOf(q.customerId))[0]).toMatchObject({ status: 'returned', reason: 'manual_outside_stripe', frozenCents: 8000 });
+      expect((await lastAudit(q.row.id)).after).toMatchObject({ stripeBalanceCents: 8000, frozenCents: 8000, returnedOutsideStripe: true });
+      // Sin dinero nuevo: nada se devuelve (el saldo congelado ya salió por fuera).
+      expect(await jobs().runDailyBalanceScan()).toMatchObject({ returning: 0 });
+      expect(callsOf(q.customerId)).toHaveLength(6);
+      h.stripe.balanceReturnOutcome = 'ok';
+      h.stripe.cashBalance.set(q.customerId, 13000); // llegan 5000 nuevos
+      await fundsAvailable(q.customerId);
+      const calls = callsOf(q.customerId);
+      expect(calls).toHaveLength(7);
+      expect(calls[6].amountCents).toBe(5000);
+      expect((await rowsOf(q.customerId)).filter((r) => r.status !== 'returned' || r.reason !== 'manual_outside_stripe').filter((r) => r.amountCents === 5000)).toHaveLength(1);
+    });
+
+    it('I-1 / Q6: cuarentena de otra causa + 2000 nuevos ⇒ nada se devuelve y `resolve` sin indicador da 409; con el indicador congela 5000 y un depósito posterior sí se devuelve', async () => {
+      const q = await toQuarantine(); // 3000 atascados
+      h.stripe.cashBalance.set(q.customerId, 5000); // +2000
+      h.stripe.balanceReturnOutcome = 'ok';
+      await fundsAvailable(q.customerId);
+      expect(callsOf(q.customerId)).toHaveLength(6); // congelado por la cuarentena
+      const refuse = await resolve(q.row.id, { note: 'sin verificar el saldo' });
+      expect(refuse.status).toBe(409);
+      expect(refuse.body.error.code).toBe('SPEI_BALANCE_NOT_ZERO');
+      expect((await resolve(q.row.id, { note: 'devuelto por banco', returnedOutsideStripe: true })).status).toBe(200);
+      expect((await rowsOf(q.customerId))[0].frozenCents).toBe(5000);
+      h.stripe.cashBalance.set(q.customerId, 6000);
+      await fundsAvailable(q.customerId);
+      const calls = callsOf(q.customerId);
+      expect(calls).toHaveLength(7);
+      expect(calls[6].amountCents).toBe(1000);
+    });
+
+    it('M-1: dinero NUEVO mayor que lo ya devuelto y confirmado ⇒ se devuelve la diferencia exacta, aun con 4 eventos en paralelo (el saldo se lee dentro del candado)', async () => {
+      h.stripe.balanceReturnOutcome = 'succeeded';
+      const o = await speiOrder();
+      h.stripe.fundSpei(o.customerId, o.order.totalCents + 2500);
+      await succeededEvent(o.pi);
+      await fundsAvailable(o.customerId);
+      expect(callsOf(o.customerId).map((c) => c.amountCents)).toEqual([2500]);
+      expect((await rowsOf(o.customerId))[0].status).toBe('returned');
+      h.stripe.cashBalance.set(o.customerId, 4200); // 4200 nuevos, SIN esperar 48 h ni 72 h
+      await Promise.all([1, 2, 3, 4].map((i) => spei().maybeReturnBalance(o.customerId, `m1-${i}`)));
+      expect(callsOf(o.customerId).map((c) => c.amountCents)).toEqual([2500, 4200]);
+      expect(await rowsOf(o.customerId)).toHaveLength(2);
+    });
+
+    it('M-1: con el saldo de Stripe atrasado (la devolución pedida aún no lo bajó) y dinero nuevo ⇒ se devuelve SOLO lo nuevo en el mismo barrido', async () => {
+      h.stripe.balanceReturnOutcome = 'ok';
+      const o = await speiOrder();
+      h.stripe.fundSpei(o.customerId, o.order.totalCents + 2500);
+      await succeededEvent(o.pi);
+      await fundsAvailable(o.customerId);
+      expect(callsOf(o.customerId).map((c) => c.amountCents)).toEqual([2500]);
+      expect((await rowsOf(o.customerId))[0].status).toBe('pending');
+      h.stripe.cashBalance.set(o.customerId, 2500 + 1700); // el saldo no bajó y llegaron 1700
+      await jobs().runDailyBalanceScan(new Date(Date.now() + 3_600_000));
+      expect(callsOf(o.customerId).map((c) => c.amountCents)).toEqual([2500, 1700]);
+      // Sin dinero nuevo, otro barrido no devuelve nada más (lo pendiente se resta).
+      h.stripe.cashBalance.set(o.customerId, 2500 + 1700);
+      await jobs().runDailyBalanceScan(new Date(Date.now() + 2 * DAY));
+      expect(callsOf(o.customerId)).toHaveLength(2);
+    });
+
+    it('M-1: el saldo se lee DENTRO del candado: si otro proceso ya lo devolvió mientras esta llamada esperaba el candado ⇒ 0 llamadas a Stripe', async () => {
+      h.stripe.balanceReturnOutcome = 'succeeded';
+      const o = await speiOrder();
+      h.stripe.fundSpei(o.customerId, o.order.totalCents);
+      await succeededEvent(o.pi);
+      expect(await rowsOf(o.customerId)).toHaveLength(0);
+      h.stripe.cashBalance.set(o.customerId, 4200); // dinero sobrante en el saldo
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      let locked!: () => void;
+      const gotLock = new Promise<void>((r) => (locked = r));
+      const holder = h.prisma.$transaction(
+        async (tx) => {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SPEI_RETURN_NAMESPACE}::int, hashtext(${o.customerId}))`;
+          locked();
+          await held;
+        },
+        { timeout: 20_000 },
+      );
+      await gotLock;
+      const waiting = spei().maybeReturnBalance(o.customerId, 'm1-inside-lock'); // espera el candado
+      await sleep(400);
+      h.stripe.cashBalance.set(o.customerId, 0); // mientras tanto el dinero salió (otro proceso lo devolvió y Stripe lo confirmó)
+      release();
+      await holder;
+      expect(await waiting).toBe('none');
+      expect(callsOf(o.customerId)).toHaveLength(0);
+      expect(await rowsOf(o.customerId)).toHaveLength(0);
+    });
+
+    it('I-2: tope global 5 y 12 sesiones paralelas desde IPs DISTINTAS ⇒ exactamente 5; el límite de 3 por IP sigue igual', async () => {
+      await setSetting('spei_max_pending_global', 5);
+      const items = await Promise.all(Array.from({ length: 12 }, () => mkItem()));
+      const res = await Promise.all(
+        items.map((itemId, i) =>
+          h.api('POST', '/checkout/guest/session', { headers: { 'x-forwarded-for': `203.0.113.${10 + i}` }, json: { email: email(), acceptedTerms: true, locale: 'es', inventoryItemIds: [itemId], shippingAddress: ADDRESS, paymentMethod: 'spei' } }),
+        ),
+      );
+      expect(res.filter((r) => r.status === 201)).toHaveLength(5);
+      expect(res.filter((r) => r.status === 409 && r.body.error?.code === 'SPEI_PENDING_LIMIT')).toHaveLength(7);
+      expect(await h.prisma.order.count({ where: { paymentMethod: 'spei', status: 'pending' } })).toBe(5);
+    });
+
+    it('M-5: sin instrucciones y con el PI aún abierto (no se puede cancelar) la reserva y el «pendiente» se liberan EN EL ACTO, sin esperar 72 h', async () => {
+      h.stripe.speiInstructionsMissing = true;
+      h.stripe.voucherUntil = new Date(Date.now() + 72 * 3_600_000); // closePaymentIntent ⇒ closed=false
+      try {
+        const itemId = await mkItem();
+        const res = await session({ inventoryItemIds: [itemId], shippingAddress: ADDRESS, paymentMethod: 'spei' });
+        expect(res.status).toBe(503);
+        expect(res.body.error.code).toBe('SPEI_INSTRUCTIONS_UNAVAILABLE');
+        expect((await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: itemId } })).status).toBe('listed');
+        expect(await h.prisma.order.count({ where: { paymentMethod: 'spei', status: 'pending' } })).toBe(0);
+      } finally {
+        h.stripe.voucherUntil = null;
+      }
     });
   });
 
