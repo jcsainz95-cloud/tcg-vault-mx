@@ -1480,7 +1480,7 @@ export async function createCheckoutSession(
   billingProfileId?: string,
   discountCode?: string,
   /** §LAK/§SPEI (aditivo): sin él, el cuerpo es el de hoy (`ship`/`card` por defecto en el servidor). */
-  options?: { fulfillment?: OrderFulfillment; paymentMethod?: PaymentMethodKind },
+  options?: { paymentMethod?: PaymentMethodKind },
 ): Promise<CheckoutSessionResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<CheckoutSessionResponse>('/checkout/session', {
@@ -1489,7 +1489,6 @@ export async function createCheckoutSession(
       body: {
         inventoryItemIds,
         billingProfileId,
-        ...(options?.fulfillment === 'pickup_lak' ? { fulfillment: 'pickup_lak' } : {}),
         ...(options?.paymentMethod === 'spei' ? { paymentMethod: 'spei' } : {}),
         ...measurementBodyField(),
         ...visitOriginBodyField(),

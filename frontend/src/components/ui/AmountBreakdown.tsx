@@ -47,7 +47,7 @@ export interface AmountBreakdownProps {
    * (criterio 915). ⛔ Ninguna cuenta aquí: cada importe es un campo del servidor (DCO-F2).
    */
   discount?: DiscountAppliedDTO | null;
-  /** §LAK A.3 (aditivo): rótulo de la fila de envío («Entrega en Lak (con cita)»). Sin la prop, «Envío». */
+  /** §LAK A.3 (aditivo): rótulo de la fila de envío («Recoger en persona (con cita)»). Sin la prop, «Envío». */
   shippingLabel?: string;
 }
 

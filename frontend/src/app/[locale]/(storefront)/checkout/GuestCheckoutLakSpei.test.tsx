@@ -9,7 +9,7 @@ import type { GuestCheckoutQuoteResponse, GuestCheckoutSessionResponse, PublicSh
 
 /**
  * §LAK / §SPEI (docs/API_CONTRACT_LAK_SPEI.md; LAK-1, LAK-2, LAK-3, LAK-7, SPEI-1, SPEI-17, SPEI-21): el checkout de invitado
- * ofrece «Recoger en Lak (con cita)» sin dirección y SPEI solo si el servidor lo dice; la pantalla de SPEI muestra CLABE,
+ * ofrece «Recoger en persona (con cita)» sin dirección y SPEI solo si el servidor lo dice; la pantalla de SPEI muestra CLABE,
  * banco, referencia, monto exacto y vigencia; el enlace de cita sale de `CONTACT_PHONE` con el folio.
  */
 vi.mock('@/i18n/navigation', () => ({
@@ -96,7 +96,7 @@ describe.each(['desktop', 'mobile'] as const)('§LAK / §SPEI en el checkout de 
     expect(screen.queryByText(/OXXO/i)).not.toBeInTheDocument();
   });
 
-  it('LAK-2/LAK-3: «Recoger en Lak» pide solo correo y términos, cotiza con `fulfillment` y paga sin dirección', async () => {
+  it('LAK-2/LAK-3: «Recoger en persona» pide solo correo y términos, cotiza con `fulfillment` y paga sin dirección', async () => {
     vi.spyOn(api, 'getPublicShippingRule').mockResolvedValue(RULE);
     const session = vi.spyOn(api, 'createGuestCheckoutSession').mockResolvedValue({
       ...SPEI_SESSION,
@@ -150,6 +150,28 @@ describe.each(['desktop', 'mobile'] as const)('§LAK / §SPEI en el checkout de 
     // La cita espera al pago confirmado.
     expect(within(screenEl).queryByTestId('lak-whatsapp')).not.toBeInTheDocument();
     expect(onPaid).toHaveBeenCalled();
+  });
+
+  it('pago y entrega son dos grupos independientes: las 4 combinaciones (tarjeta/SPEI × envío/recoger) se pueden elegir', async () => {
+    vi.spyOn(api, 'getPublicShippingRule').mockResolvedValue(RULE);
+    const user = userEvent.setup();
+    renderWithProviders(<GuestCheckoutView onPaid={vi.fn()} onAccountReady={vi.fn()} />, 'es');
+    const pickup = await screen.findByTestId('destination-pickup');
+    const ship = screen.getByRole('button', { name: /Envío a mi domicilio/ });
+    const card = screen.getByTestId('payment-method-card');
+    const spei = screen.getByTestId('payment-method-spei');
+    // Dos secciones distintas, cada una con su título.
+    expect(pickup.closest('section')).not.toBe(card.closest('section'));
+    for (const dest of [ship, pickup]) {
+      for (const pay of [card, spei]) {
+        await user.click(dest);
+        await user.click(pay);
+        expect(dest).toHaveAttribute('aria-pressed', 'true');
+        expect(pay).toHaveAttribute('aria-pressed', 'true');
+        expect((dest === ship ? pickup : ship)).toHaveAttribute('aria-pressed', 'false');
+        expect((pay === card ? spei : card)).toHaveAttribute('aria-pressed', 'false');
+      }
+    }
   });
 
   it('SPEI_UNAVAILABLE: se vuelve a tarjeta y se explica, sin cobro', async () => {

@@ -109,7 +109,7 @@ describe('§PERSONA · etiqueta in_person', () => {
   });
 });
 
-describe('§LAK · pedido «Recoger en Lak» en armado (LAK-6, LAK-12)', () => {
+describe('§LAK · pedido «Recoger en persona» en armado (LAK-6, LAK-12)', () => {
   it('lleva su etiqueta, sin «Capturar guía», y se cierra con «Entregado en persona»; vencido a 30 días se ve', async () => {
     serve([
       row('lak-1', { kind: 'guest_direct_ship', orderId: 'o-1', orderNumber: 'TCG-000900', fulfillment: 'pickup_lak', pickupOverdue: true, shippingFeeChargedCents: 0 }),
@@ -118,7 +118,7 @@ describe('§LAK · pedido «Recoger en Lak» en armado (LAK-6, LAK-12)', () => {
     renderWithProviders(<ShipmentsQueue onCaptureGuide={() => {}} />, 'es');
     await screen.findByText('TCG-000900');
     const lak = screen.getByTestId('shipment-row-lak-1');
-    expect(within(lak).getByTestId('pickup-lak-tag-lak-1')).toHaveTextContent('Recoger en Lak');
+    expect(within(lak).getByTestId('pickup-lak-tag-lak-1')).toHaveTextContent('Recoger en persona');
     expect(within(lak).getByTestId('pickup-overdue-tag-lak-1')).toHaveTextContent('Vencido');
     expect(within(lak).queryByRole('button', { name: /guía/i })).not.toBeInTheDocument();
     expect(within(lak).getByRole('button', { name: 'Entregado en persona' })).toBeInTheDocument();

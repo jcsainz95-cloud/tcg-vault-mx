@@ -5,10 +5,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { createCheckoutSession, getCheckoutQuote, getPublicShippingRule } from '@/lib/api';
 import { PUBLIC_SHIPPING_RULE_KEY } from '../_shared/ShippingFeeHint';
-import { AccountLakChoice, type AccountDestination } from './AccountLakChoice';
 import { PaymentMethodChoice } from './PaymentMethodChoice';
 import { GuestSpeiScreen } from './GuestSpeiScreen';
-import { LakAppointment } from './LakAppointment';
 import { ApiClientError } from '@/lib/api-client';
 import { config } from '@/lib/config';
 import { useCart } from '@/lib/cart';
@@ -109,12 +107,9 @@ export function CheckoutView() {
   const [payError, setPayError] = useState<string | null>(null);
   // §LAK / §SPEI: opciones nuevas, solo con lo que diga la sesión pública (misma consulta y clave que el invitado).
   const ruleQuery = useQuery({ queryKey: PUBLIC_SHIPPING_RULE_KEY, queryFn: getPublicShippingRule, staleTime: 60_000, retryOnMount: false });
-  const pickupLak = ruleQuery.data?.pickupLak?.enabled ? ruleQuery.data.pickupLak : null;
   const speiOn = ruleQuery.data?.speiAvailable === true;
-  const [destination, setDestination] = useState<AccountDestination>('vault');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodKind>('card');
   const [speiOrder, setSpeiOrder] = useState<CheckoutSessionResponse | null>(null);
-  const isPickup = !!pickupLak && destination === 'pickup';
   const useSpei = speiOn && paymentMethod === 'spei';
   const isDesktop = useIsDesktop();
   /** L6: un doble toque en PAGAR crea UNA sesión (el estado `creating` llega tarde para el 2.º evento del tick). */
@@ -239,7 +234,6 @@ export function CheckoutView() {
         orderNumber={speiOrder.orderNumber ?? ''}
         email={user?.email ?? undefined}
         payment={speiOrder.payment}
-        pickup={isPickup ? pickupLak : null}
         accountOrders
       />
     );
@@ -250,9 +244,6 @@ export function CheckoutView() {
       <div className="gutter max-w-2xl py-16">
         <h1 className="font-serif text-[30px] leading-[1.1] text-text lg:text-[40px]">{t('processingTitle')}</h1>
         <p className="rule-note mt-6 text-[15px] leading-[1.7] text-muted">{t('processingBody')}</p>
-        {isPickup && pickupLak && outcome?.orderNumber && (
-          <LakAppointment className="mt-8 border-t border-border pt-8" folio={outcome.orderNumber} place={pickupLak} />
-        )}
         <div className="mt-8 flex flex-wrap gap-3">
           <Link
             href="/orders"
@@ -290,9 +281,8 @@ export function CheckoutView() {
     try {
       // 💰 §DSC.6: el código confirmado (sin él, el cuerpo de hoy).
       // §LAK/§SPEI: sin elegir nada nuevo, la MISMA llamada de hoy (ni un argumento de más).
-      const opts = isPickup || useSpei
-        ? { ...(isPickup ? { fulfillment: 'pickup_lak' as const } : {}), ...(useSpei ? { paymentMethod: 'spei' as const } : {}) }
-        : undefined;
+      // La cuenta solo compra a bóveda: nunca envía `fulfillment` (el servidor da 400).
+      const opts = useSpei ? { paymentMethod: 'spei' as const } : undefined;
       const res = opts
         ? await createCheckoutSession(cart.ids, undefined, dsc.code ?? undefined, opts)
         : dsc.code
@@ -324,19 +314,16 @@ export function CheckoutView() {
           orderId: typeof d.orderId === 'string' ? d.orderId : undefined,
           orderNumber: typeof d.orderNumber === 'string' ? d.orderNumber : undefined,
         });
-      } else if (e instanceof ApiClientError && (e.code === 'PICKUP_DISABLED' || e.code === 'SPEI_UNAVAILABLE' || e.code === 'SPEI_PENDING_LIMIT' || e.code === 'AMOUNT_TOO_LOW')) {
+      } else if (e instanceof ApiClientError && (e.code === 'SPEI_UNAVAILABLE' || e.code === 'SPEI_PENDING_LIMIT' || e.code === 'AMOUNT_TOO_LOW')) {
         // §LAK/§SPEI: 409/400 sin cobro; se refresca la sesión pública y se explica.
         void ruleQuery.refetch();
-        if (e.code === 'PICKUP_DISABLED') setDestination('vault');
         if (e.code === 'SPEI_UNAVAILABLE') setPaymentMethod('card');
         setPayError(
-          e.code === 'PICKUP_DISABLED'
-            ? t('pickupLak.disabledError')
-            : e.code === 'SPEI_UNAVAILABLE'
-              ? t('paymentMethod.unavailable')
-              : e.code === 'SPEI_PENDING_LIMIT'
-                ? t('paymentMethod.pendingLimit')
-                : t('paymentMethod.tooLow'),
+          e.code === 'SPEI_UNAVAILABLE'
+            ? t('paymentMethod.unavailable')
+            : e.code === 'SPEI_PENDING_LIMIT'
+              ? t('paymentMethod.pendingLimit')
+              : t('paymentMethod.tooLow'),
         );
       } else if (e instanceof ApiClientError && e.code === 'ORDER_SUPERSEDED') {
         // §BOVEDA-COBRADA R1: este intento ya no es el vigente (otra pestaña/petición lo sustituyó) y el servidor NO
@@ -463,7 +450,6 @@ export function CheckoutView() {
                 <CodeRow {...dsc.rowProps} />
               </div>
 
-              {pickupLak && <AccountLakChoice value={destination} onChange={setDestination} pickup={pickupLak} />}
               {speiOn && (
                 <div className="max-w-[620px]">
                   <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} speiTtlHours={ruleQuery.data?.speiTtlHours} />

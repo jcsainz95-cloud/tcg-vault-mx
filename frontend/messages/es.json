@@ -561,21 +561,21 @@
       "vaultRequiresAccount": "REQUIERE CUENTA"
     },
     "pickupLak": {
-      "option": "Recoger en Lak (con cita)",
+      "option": "Recoger en persona (con cita)",
       "free": "Gratis",
       "place": "{name} · {address}",
       "hint": "Agendas tu cita por WhatsApp después de pagar. Sin cita no podemos entregarte. No pedimos dirección de envío.",
-      "breakdownLabel": "Entrega en Lak (con cita)",
+      "breakdownLabel": "Recoger en persona (con cita)",
       "breakdownFree": "Gratis",
-      "bar": "Entrega en Lak · gratis",
-      "ficha": "Gratis: recógelo en Lak Rincón Deli (Tlalpan, CDMX) con cita.",
-      "afterPayment": "Al pagar preparamos tu pedido. Te llega por correo la confirmación y el enlace de seguimiento; agenda tu cita por WhatsApp para recogerlo en Lak.",
+      "bar": "Recoger en persona · gratis",
+      "ficha": "Gratis: recógelo en persona con cita (Lak Rincón Deli, Tlalpan, CDMX).",
+      "afterPayment": "Al pagar preparamos tu pedido. Te llega por correo la confirmación y el enlace de seguimiento; agenda tu cita por WhatsApp para recogerlo en persona.",
       "whatsappCta": "Agendar cita por WhatsApp",
       "whatsappText": "Hola, quiero agendar mi cita para recoger mi pedido {folio} en Lak Rincón Deli.",
       "confirmTitle": "Agenda tu cita para recoger",
       "confirmBody": "Escríbenos por WhatsApp con tu folio y acordamos día y hora. Sin cita no podemos entregarte.",
       "confirmBodySpei": "Cuando confirmemos tu transferencia podrás agendar tu cita por WhatsApp. Sin cita no podemos entregarte.",
-      "disabledError": "La entrega en Lak no está disponible en este momento. No se cobró nada: elige otra forma de entrega."
+      "disabledError": "Recoger en persona no está disponible en este momento. No se cobró nada: elige otra forma de entrega."
     },
     "paymentMethod": {
       "eyebrow": "MÉTODO DE PAGO",
@@ -3524,7 +3524,7 @@
         "inPerson": {
           "button": "Entregado en persona",
           "tag": "Entregado en persona",
-          "pickupTag": "Recoger en Lak",
+          "pickupTag": "Recoger en persona",
           "pickupOverdue": "Vencido: 30 días sin recoger",
           "waitingTransferTag": "Esperando transferencia",
           "title": "¿Entregar {ref} en persona?",
@@ -11400,7 +11400,7 @@
     "paidWithCard": "TARJETA ···· {last4}",
     "paidWithSpei": "TRANSFERENCIA SPEI",
     "pickupLabel": "ENTREGA",
-    "pickupTitle": "Recoger en Lak (con cita)",
+    "pickupTitle": "Recoger en persona (con cita)",
     "pickupWait": "Podrás agendar tu cita cuando confirmemos tu pago.",
     "pickupBody": "Entregamos solo con cita. Escríbenos por WhatsApp con tu folio.",
     "updatedAt": "Actualizado {time}",

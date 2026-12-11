@@ -561,21 +561,21 @@
       "vaultRequiresAccount": "REQUIRES ACCOUNT"
     },
     "pickupLak": {
-      "option": "Pick up at Lak (by appointment)",
+      "option": "Pick up in person (by appointment)",
       "free": "Free",
       "place": "{name} · {address}",
       "hint": "You schedule your appointment on WhatsApp after paying. Without an appointment we can't hand it over. We don't ask for a shipping address.",
-      "breakdownLabel": "Pickup at Lak (by appointment)",
+      "breakdownLabel": "Pick up in person (by appointment)",
       "breakdownFree": "Free",
-      "bar": "Pickup at Lak · free",
-      "ficha": "Free: pick it up at Lak Rincón Deli (Tlalpan, CDMX) by appointment.",
-      "afterPayment": "When you pay we prepare your order. You get the confirmation and the tracking link by email; schedule your appointment on WhatsApp to pick it up at Lak.",
+      "bar": "Pick up in person · free",
+      "ficha": "Free: pick it up in person by appointment (Lak Rincón Deli, Tlalpan, CDMX).",
+      "afterPayment": "When you pay we prepare your order. You get the confirmation and the tracking link by email; schedule your appointment on WhatsApp to pick it up in person.",
       "whatsappCta": "Schedule appointment on WhatsApp",
       "whatsappText": "Hi, I'd like to schedule a pickup appointment for order {folio} at Lak Rincón Deli.",
       "confirmTitle": "Schedule your pickup appointment",
       "confirmBody": "Message us on WhatsApp with your order number and we'll agree on a day and time. Without an appointment we can't hand it over.",
       "confirmBodySpei": "Once we confirm your transfer you'll be able to schedule your appointment on WhatsApp. Without an appointment we can't hand it over.",
-      "disabledError": "Pickup at Lak isn't available right now. You weren't charged: choose another delivery option."
+      "disabledError": "Pick up in person isn't available right now. You weren't charged: choose another delivery option."
     },
     "paymentMethod": {
       "eyebrow": "PAYMENT METHOD",
@@ -3524,7 +3524,7 @@
         "inPerson": {
           "button": "Delivered in person",
           "tag": "Delivered in person",
-          "pickupTag": "Pick up at Lak",
+          "pickupTag": "Pick up in person",
           "pickupOverdue": "Overdue: 30 days not picked up",
           "waitingTransferTag": "Waiting for transfer",
           "title": "Deliver {ref} in person?",
@@ -11400,7 +11400,7 @@
     "paidWithCard": "CARD ···· {last4}",
     "paidWithSpei": "SPEI TRANSFER",
     "pickupLabel": "DELIVERY",
-    "pickupTitle": "Pick up at Lak (by appointment)",
+    "pickupTitle": "Pick up in person (by appointment)",
     "pickupWait": "You'll be able to schedule your appointment once we confirm your payment.",
     "pickupBody": "We hand over by appointment only. Message us on WhatsApp with your order number.",
     "updatedAt": "Updated {time}",

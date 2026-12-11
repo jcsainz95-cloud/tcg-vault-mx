@@ -74,7 +74,7 @@ export function PublicOrderTracking({
   const statusLabel = speiPending
     ? tRoot(speiStatus === 'partial' ? 'status.tracking.partialPayment' : 'status.tracking.waitingTransfer')
     : tRoot(TRACKING_STATUS_KEY[data.status]);
-  // §LAK A.1.4: «Recoger en Lak» no tiene guía ni envío: el avance es pagado → preparando → entregado.
+  // §LAK A.1.4: «Recoger en persona» no tiene guía ni envío: el avance es pagado → preparando → entregado.
   const isPickup = data.fulfillment === 'pickup_lak';
   const steps = isPickup ? TRACKING_STEPS.filter((k) => k !== 'guia' && k !== 'enviado') : TRACKING_STEPS;
 
@@ -144,8 +144,8 @@ export function PublicOrderTracking({
         )}
       </section>
 
-      {/* §SPEI B.1.11: mientras espera la transferencia, las instrucciones (CLABE, banco, referencia, monto, vigencia). */}
-      {speiPending && data.payment?.clabe && data.payment.bankName && data.payment.reference && data.payment.expiresAt && (
+      {/* §SPEI B.1.11: con el pedido pendiente y SPEI, el bloque de instrucciones SOLO si `payment.kind==='spei'` (pagado con tarjeta es {brand,last4}). */}
+      {speiPending && data.payment?.kind === 'spei' && data.payment.clabe && data.payment.bankName && data.payment.reference && data.payment.expiresAt && (
         <SpeiInstructions
           clabe={data.payment.clabe}
           bankName={data.payment.bankName}

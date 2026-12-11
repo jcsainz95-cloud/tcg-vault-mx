@@ -861,7 +861,7 @@ export function ShipPreparationCard({
               </Button>
             )}
             <div className="flex flex-col items-start gap-2 sm:items-end">
-              {/* §LAK A.1.3: «Recoger en Lak» no lleva guía; el cierre es «Entregado en persona». */}
+              {/* §LAK A.1.3: «Recoger en persona» no lleva guía; el cierre es «Entregado en persona». */}
               {!isLak && (
                 <Button
                   variant="primary"

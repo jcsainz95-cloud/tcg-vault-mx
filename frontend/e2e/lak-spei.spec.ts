@@ -29,7 +29,7 @@ async function toCheckout(page: Page) {
 }
 
 test.describe('§LAK · recoger en Lak (con cita)', () => {
-  test('checkout de invitado: sin dirección, desglose «Entrega en Lak · Gratis» y sin desborde', async ({ page }) => {
+  test('checkout de invitado: sin dirección, desglose «Recoger en persona · gratis» y sin desborde', async ({ page }) => {
     await toCheckout(page);
     await page.getByTestId('destination-pickup').click();
     await expect(page.getByTestId('destination-pickup')).toHaveAttribute('aria-pressed', 'true');
@@ -37,7 +37,7 @@ test.describe('§LAK · recoger en Lak (con cita)', () => {
     // LAK-2: ni CP ni calle: el grupo de dirección está oculto.
     await expect(page.locator('#guest-shipping-group')).toBeHidden();
     await page.getByRole('checkbox', { name: /Acepto los términos/ }).check();
-    // A 390 px el desglose vive tras la barra de pago: la línea de la barra dice «Entrega en Lak · gratis».
+    // A 390 px el desglose vive tras la barra de pago: la línea de la barra dice «Recoger en persona · gratis».
     await expect(page.getByText(t('es', 'checkout.pickupLak.bar'))).toBeVisible();
     await noOverflow(page);
     await snap(page, 'checkout-lak');

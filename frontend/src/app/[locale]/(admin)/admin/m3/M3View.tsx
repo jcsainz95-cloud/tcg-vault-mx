@@ -168,7 +168,7 @@ export function M3View({
       render: (o) => (
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <StatusBadge domain="order" value={o.status} />
-          {/* §SPEI B.3: «Esperando transferencia» se deriva de `pending` + `spei` (sin estado nuevo); §LAK: «Recoger en Lak». */}
+          {/* §SPEI B.3: «Esperando transferencia» se deriva de `pending` + `spei` (sin estado nuevo); §LAK: «Recoger en persona». */}
           {o.status === 'pending' && o.paymentMethod === 'spei' && (
             <span className="font-mono text-[11px] uppercase tracking-label text-accent" data-testid={`m3-waiting-transfer-${o.id}`}>
               {tm('m4.statusActions.inPerson.waitingTransferTag')}

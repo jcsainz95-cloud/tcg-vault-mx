@@ -1782,7 +1782,7 @@ export interface AdminShipmentDTO {
   shippingFeeCents?: number;
   /** §PERSONA: envío que cobró el pedido (centavos, del servidor); alimenta la confirmación de «Entregado en persona». */
   shippingFeeChargedCents?: number;
-  /** §LAK A.2: `pickup_lak` ⇒ etiqueta «Recoger en Lak», sin guía; se cierra con «Entregado en persona». Ausente = `ship`. */
+  /** §LAK A.2: `pickup_lak` ⇒ etiqueta «Recoger en persona», sin guía; se cierra con «Entregado en persona». Ausente = `ship`. */
   fulfillment?: OrderFulfillment;
   /** §LAK A.5: a los 30 días sin recoger (`pickup_overdue`): etiqueta visible, no se cancela ni reembolsa solo. */
   pickupOverdue?: boolean;
@@ -2304,7 +2304,7 @@ export interface ShipPreparationOrderDTO {
   kind: AdminShipmentKind;
   orderId: string | null; // null en un RETIRO DE BÓVEDA (no tiene orden); poblado en envío directo
   orderNumber: string | null; // folio legible "TCG-000123"; null cuando orderId es null (retiro)
-  /** §LAK A.2/A.5: `pickup_lak` ⇒ etiqueta «Recoger en Lak»; `pickupOverdue` ⇒ «Vencido» (30 días sin recoger). */
+  /** §LAK A.2/A.5: `pickup_lak` ⇒ etiqueta «Recoger en persona»; `pickupOverdue` ⇒ «Vencido» (30 días sin recoger). */
   fulfillment?: OrderFulfillment;
   pickupOverdue?: boolean;
   // --- antigüedad (CA #9: atender lo más viejo primero) ---
@@ -8343,7 +8343,7 @@ export interface PublicShippingRuleDTO {
    * checkout; sin cotización por CP. Ausente (servidor anterior) = encendido.
    */
   v3Enabled?: boolean;
-  /** §LAK A.2: «Recoger en Lak (con cita)». Ausente o `enabled=false` ⇒ la opción no se pinta. Dirección: una sola fuente (el servidor). */
+  /** §LAK A.2: «Recoger en persona (con cita)». Ausente o `enabled=false` ⇒ la opción no se pinta. Dirección: una sola fuente (el servidor). */
   pickupLak?: LakPickupDTO;
   /** §SPEI B.3: `true` solo si `spei_mode=auto` y Stripe lo tiene activo. Ausente/`false` ⇒ el front NO pinta SPEI. */
   speiAvailable?: boolean;
