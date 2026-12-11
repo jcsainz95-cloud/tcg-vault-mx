@@ -236,8 +236,11 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
       const o = await shot(operator);
       expect(o.body.status).toBe('matched');
       expect(Object.keys(o.body.candidates[0])).not.toContain('prefill');
-      expect(JSON.stringify(o.body)).not.toMatch(/marketCents|buySuggested|costCents|versions/);
-      expect(Object.keys(o.body.candidates[0])).not.toContain('versions');
+      // FT-22/FT-A1: el operador SÍ recibe versions[] (idioma/liga/acabado) pero SIN dinero (claves ausentes, no null).
+      expect(JSON.stringify(o.body)).not.toMatch(/marketCents|buySuggested|costCents/);
+      expect(Array.isArray(o.body.candidates[0].versions)).toBe(true);
+      expect(o.body.candidates[0].versions.length).toBeGreaterThan(0);
+      for (const v of o.body.candidates[0].versions) expect(Object.keys(v).sort()).toEqual(['finish', 'language', 'stampType']);
       const q = await shot(admin, { mode: 'quote' });
       expect(Object.keys(q.body.candidates[0])).not.toContain('prefill');
       expect(Object.keys(q.body.candidates[0])).not.toContain('versions');
@@ -264,7 +267,10 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
       expect(find('es', 'normal', 'league')).toBeDefined();
       // La caché no guarda dinero: el operador sobre la misma foto lógica nunca ve versions.
       const o = await shot(operator);
-      expect(JSON.stringify(o.body)).not.toContain('versions');
+      const ov: any[] = o.body.candidates[0].versions;
+      expect(ov).toHaveLength(6);
+      expect(JSON.stringify(ov)).not.toMatch(/marketCents|buySuggested/);
+      expect(ov.find((x) => x.stampType === 'league')).toMatchObject({ cardProductId: -990001, language: 'en', finish: 'normal' });
     });
 
     it('FT-16: carta con varios acabados ⇒ choose entre ellos (el acabado propuesto por la IA primero), nunca matched', async () => {
@@ -505,6 +511,28 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
       // Sin source:'photo' el alta sigue exigiendo certNumber.
       const plain = await confirm(admin, randomUUID(), [{ ...slab, source: undefined, acquisitionType: 'compra', acquisitionCostCents: 1 }]);
       expect(plain.body.results[0]).toMatchObject({ ok: false, error: { code: 'VALIDATION_ERROR' } });
+    });
+
+    it('FT-22b: certNumber de foto ^\\d{6,12}$ o vacío; inválido ⇒ 400 por campo y NADA creado; 8 dígitos ⇒ publicada', async () => {
+      const c = await mkCard('PSD', '80', { market: 80000 });
+      await h.prisma.priceReference.create({
+        data: { cardId: c.id, productType: 'graded', gradeKey: 'graded:PSA:10', finish: 'normal', source: 'tcgdex', priceUsdCents: null, priceMxnCents: 900000, capturedDate: new Date(), refKind: 'market' } as never,
+      });
+      const slab = { productType: 'graded', source: 'photo', cardId: c.id, gradingCompany: 'PSA', gradeValue: '10', finish: 'normal', qty: 1 };
+      for (const bad of ['12AB', '123', '12-34-5678', '1234567890123']) {
+        const key = randomUUID();
+        const r = await confirm(admin, key, [{ ...slab, certNumber: bad }]);
+        expect(r.status).toBe(400);
+        expect(r.body.error.code).toBe('VALIDATION_ERROR');
+        expect(r.body.error.details.fields[0]).toMatchObject({ field: 'certNumber' });
+        expect(typeof r.body.error.details.fields[0].message).toBe('string');
+        expect(await h.prisma.inventoryBatch.findUnique({ where: { id: key } })).toBeNull();
+      }
+      expect(await h.prisma.inventoryItem.count({ where: { cardId: c.id } })).toBe(0);
+      const empty = await confirm(admin, randomUUID(), [{ ...slab, certNumber: '' }]);
+      expect(empty.body.results[0]).toMatchObject({ ok: true, published: false });
+      const ok = await confirm(admin, randomUUID(), [{ ...slab, certNumber: '12345678' }]);
+      expect(ok.body.results[0]).toMatchObject({ ok: true, published: true });
     });
 
     it('FT-39: 20 consultas PSA en paralelo con cuota 5 ⇒ exactamente 5 llegan a PSA', async () => {

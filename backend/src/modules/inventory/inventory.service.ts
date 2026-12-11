@@ -1713,6 +1713,14 @@ export class InventoryService {
     const photoBody = req.items.some((i) => i.source === 'photo');
     const photoHash = photoBody ? this.photoBodyHash(req.items, actorRole) : null;
     const existing = await this.prisma.inventoryBatch.findUnique({ where: { id: req.batchKey } });
+    if (!existing && photoBody) {
+      // §FOTO FT-22b: certificado de una línea de foto graded = `^\d{6,12}$` o vacío (⇒ sin publicar). Inválido ⇒ 400 y NADA creado del lote.
+      const bad = req.items.find((i) => i.source === 'photo' && i.productType === 'graded' && typeof i.certNumber === 'string' && i.certNumber.trim() !== '' && !/^\d{6,12}$/.test(i.certNumber));
+      if (bad) {
+        const message = 'certNumber must be 6 to 12 digits';
+        throw BusinessException.badRequest('VALIDATION_ERROR', message, { fields: [{ field: 'certNumber', message }] });
+      }
+    }
     if (existing) {
       this.assertPhotoReplayMatches(existing.resultJson, photoHash);
       return this.replayBatch(req.batchKey, existing, photoBody);

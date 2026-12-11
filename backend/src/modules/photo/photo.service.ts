@@ -336,15 +336,21 @@ export class PhotoService {
    */
   private async respond(role: Role, mode: PhotoMode, shotId: string, s: StoredResult): Promise<RecognizeResponse> {
     const wantMoney = role === 'super_admin' && mode === 'alta';
+    // FT-22/FT-A1: en modo alta el operador recibe `versions[]` SIN claves de dinero (ausentes, no null).
+    const wantVersions = mode === 'alta' && (role === 'super_admin' || role === 'vault_operator');
     const candidates: Candidate[] = [];
     for (const c of s.candidates) {
       const { prefill: _drop, versions: _dropV, ...clean } = c;
-      if (!wantMoney) {
+      if (!wantVersions) {
         candidates.push(clean);
         continue;
       }
-      const versions = clean.kind === 'single' && clean.cardId ? await this.versionsOf(clean) : undefined;
-      candidates.push({ ...clean, prefill: await this.prefillOf(clean), ...(versions ? { versions } : {}) });
+      const versions = clean.kind === 'single' && clean.cardId ? await this.versionsOf(clean, wantMoney) : undefined;
+      candidates.push({
+        ...clean,
+        ...(wantMoney ? { prefill: await this.prefillOf(clean) } : {}),
+        ...(versions ? { versions } : {}),
+      });
     }
     return {
       shotId,
@@ -358,7 +364,7 @@ export class PhotoService {
   }
 
   /** FT-22: versiones (idioma × liga × acabado) del catálogo con mercado y 70 % (misma función que `prefill`). Nunca se cachea. */
-  private async versionsOf(c: Candidate): Promise<CandidateVersion[]> {
+  private async versionsOf(c: Candidate, withMoney: boolean): Promise<CandidateVersion[]> {
     const card = await this.prisma.card.findUnique({
       where: { id: c.cardId as string },
       select: { availableFinishes: true, cardProducts: { where: { kind: 'stamped' }, select: { tcgplayerProductId: true, stampType: true, finishes: true } } },
@@ -374,7 +380,7 @@ export class PhotoService {
     for (const k of combos) {
       for (const language of ['en', 'es'] as const) {
         for (const finish of k.finishes) {
-          const p = await this.prefillOf({ ...c, language, finish, stampType: k.stampType, cardProductId: k.cardProductId });
+          const p = withMoney ? await this.prefillOf({ ...c, language, finish, stampType: k.stampType, cardProductId: k.cardProductId }) : {};
           out.push({ language, stampType: k.stampType, finish, ...(k.cardProductId != null ? { cardProductId: k.cardProductId } : {}), ...p });
         }
       }
