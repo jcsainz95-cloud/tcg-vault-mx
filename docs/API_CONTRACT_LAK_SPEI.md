@@ -1,0 +1,126 @@
+# API_CONTRACT_LAK_SPEI — Recoger en Lak (con cita) + pago por SPEI
+
+Fuente: HECHOS 2026-12-11 «Punto de entrega con cita en Lak Rincón Deli + textos de Nosotros + SPEI» (sustituye la fila 308 del 2026-11-18: ya hay «Recoger» en el checkout). Dinero en centavos MXN. Gates: qa + seguridad-lead (orders, payments). Todo cambio de `schema.prisma` pasa por el arquitecto; la migración es **aditiva**.
+Marca **NO VERIFICADO** = nombre o comportamiento de Stripe tomado de memoria; el backend lo confirma contra la documentación vigente de Stripe (bank transfers, México) y contra la cuenta real antes de usarlo. Este rol no tiene acceso web.
+
+---
+## A. §LAK — «Recoger en Lak (con cita)»
+
+### A.1 Reglas
+1. Tercera forma de entrega, junto a domicilio y bóveda: **Recoger en Lak (con cita)**, **sin costo**. Lugar: **Lak Rincón Deli, Pico de Verapaz 435, local 1, Jardines en la Montaña, Tlalpan, CDMX** (café abierto al público; **no es tienda TCG HUNT con horario**: se entrega solo con cita).
+2. Aplica a **invitado y cuenta** cuando el destino es compra a domicilio (carta suelta, sellado, accesorios; los accesorios y energías cuentan como domicilio). **Bóveda no cambia**: la carta no sale, no hay nada que recoger. El retiro de bóveda por recoger en Lak queda fuera de este anexo (no lo pidió el dueño).
+3. El pedido `pickup_lak` **no pide dirección, CP, teléfono de envío ni cotización**; no consulta Skydropx/FedEx ni el motor §ENV3. `shippingCents = 0`, snapshot de envío `free='pickup'`, sin guía. Los umbrales («gratis desde MX$4,000») no intervienen.
+4. Cierre: reutiliza §PERSONA. El pedido pagado entra al armado (M4) con etiqueta **«Recoger en Lak»**; al «Preparado» (`preparedAt`) el botón existente **«Entregado en persona»** lo pasa a `entregado` (mismos efectos de inventario, paquetería 0, un correo). Como el envío vale 0, **AG-25 nunca se dispara**. No se crea estado nuevo de envío: «Por recoger» = `picking` + `fulfillment=pickup_lak`.
+5. **Cita por WhatsApp de trabajo**, no por formulario: enlace `https://wa.me/<número>?text=<texto codificado>` con el folio. Número = **única fuente** `CONTACT_PHONE` (`frontend/src/lib/about.ts:25`, helper `whatsappHref()`; HECHOS 2026-11-01 «WhatsApp público»). **Nunca** otro número ni uno escrito en un texto suelto. Texto prellenado es: «Hola, quiero agendar mi cita para recoger mi pedido {folio} en Lak Rincón Deli.»; en: «Hi, I'd like to schedule a pickup appointment for order {folio} at Lak Rincón Deli.»
+6. Dirección y texto de lugar viven en **una constante** (`LAK_PICKUP` en el backend, expuesta por la sesión de checkout y reutilizada por Nosotros, ficha y correo): cambiar la dirección = un solo sitio.
+
+### A.2 Contrato
+- **Sesión pública de checkout** (`guest-orders.controller.ts:52`) añade `pickupLak: { enabled, name, address }`.
+- **`POST` de checkout de invitado y `POST /orders` (cuenta)**: campo opcional `fulfillment: 'ship' | 'pickup_lak'` (default `'ship'`, compatibilidad). Con `pickup_lak`: se **ignoran/rechazan** `shipping*`, `cp`, `shippingQuoteId` (los DTO actuales ya aceptan e ignoran la cotización; con `pickup_lak` el CP no es obligatorio). Con `lak_pickup_enabled=off` ⇒ `409 PICKUP_DISABLED`. Con destino bóveda y `pickup_lak` ⇒ `400 VALIDATION_ERROR`.
+- **Pedido (DTO de lectura, cliente y admin)**: `fulfillment` y, si es `pickup_lak`, `pickup: { address, whatsappUrl }` (el enlace con folio ya armado; solo en pedidos pagados y no entregados).
+- **Admin**: filtro `fulfillment` en la lista de pedidos y armado; columna/etiqueta «Recoger en Lak».
+- **Schema (aditivo)**: `enum OrderFulfillment { ship pickup_lak }`; `Order.fulfillment OrderFulfillment @default(ship)`. Ajuste `lak_pickup_enabled` (bool, default `on`; clase super_admin no money-out; es interruptor de emergencia, no paso manual).
+
+### A.3 Textos (es / en; el frontend los pone en `messages/*.json`)
+- **Checkout, opción**: «Recoger en Lak (con cita) · Gratis» / «Pick up at Lak (by appointment) · Free», con la dirección y «agendas tu cita por WhatsApp después de pagar». Desglose: «Entrega en Lak (con cita)» + «Gratis».
+- **Ficha (carta y sellado)**, bajo el texto de envío: «Gratis: recógelo en Lak Rincón Deli (Tlalpan, CDMX) con cita.» / «Free: pick it up at Lak Rincón Deli (Tlalpan, CDMX) by appointment.» Sin días ni horarios.
+- **Nosotros** (`es.json:11865` y su gemela en `en.json`): sustituir «No atendemos en persona, pero aquí estamos: …» por «Entregamos en persona con cita en Lak Rincón Deli (Pico de Verapaz 435, local 1, Jardines en la Montaña, Tlalpan, CDMX). Agenda por WhatsApp o escríbenos y te ayudamos con tu pedido, tu venta o tu duda de cartas.» y su versión en inglés equivalente. Corregir toda otra frase «no atendemos/no tenemos tienda física» (es/en, `seo.ts`); sin `LocalBusiness` con horario.
+- **Correo de confirmación (pickup_lak)**: bloque «Cómo recoger»: folio, dirección, botón «Agendar cita por WhatsApp» (enlace con folio), nota «Sin cita no podemos entregarte». Sin bloque de guía ni rastreo. Con SPEI el botón de cita aparece **hasta que el pago esté confirmado** (el correo de instrucciones SPEI no lo lleva).
+- **Correo «listo para recoger»**: al marcar «Preparado» un pedido `pickup_lak`, un correo automático (idempotente por pedido) con el mismo botón.
+
+### A.4 Finanzas y reportes
+- Envío cobrado 0; **sin costo de paquetería**; el P&L de envío no marca «costo faltante» en estos pedidos (la regla de §PERSONA «P&L sin costo faltante» ya aplica). No entran a AG-26 ni a la tabla de respaldo §ENV3.
+- Reembolso: no hay envío que devolver.
+- Reportes de flujo de pedidos: nueva dimensión `fulfillment`; el estado «Por recoger» (`picking` + `pickup_lak`) se cuenta aparte de «Por enviar»; tiempo pagado→entregado se mide igual. Informe diario: cuántos pedidos por recoger y el más antiguo.
+
+### A.5 Automático (regla AUTO)
+- **Disparo**: correo de cita al confirmarse el pago; «listo para recoger» al «Preparado»; job `pickup-reminder` cada 6 h (idempotente por pedido y escalón) a los **7 y 14 días**. Reintento: cola de correo vigente.
+- **Dudoso**: a los **30 días** sin recoger ⇒ `pickup_overdue` (etiqueta en armado e informe diario; no se cancela ni reembolsa solo). Ver P-LAK-1. Crecimiento: constantes únicas.
+
+### A.6 Criterios de aceptación LAK
+- LAK-1 Con `lak_pickup_enabled=on`, el checkout de invitado y el de cuenta (destino domicilio) muestran «Recoger en Lak (con cita) · Gratis»; con destino bóveda no se muestra.
+- LAK-2 Pedido `pickup_lak`: 0 llamadas a cotización/guía; `shippingCents=0`; no exige dirección ni CP (prueba de integración con mock de Skydropx que falla si se invoca).
+- LAK-3 El desglose mostrado = cobrado (total sin envío) para carta, sellado y accesorios.
+- LAK-4 `fulfillment` omitido ⇒ `ship` y el comportamiento actual no cambia (regresión §ENV3 verde).
+- LAK-5 `lak_pickup_enabled=off` ⇒ `409 PICKUP_DISABLED` y la opción desaparece de la sesión.
+- LAK-6 El pedido pagado aparece en armado con «Recoger en Lak»; «Preparado» + «Entregado en persona» ⇒ `entregado`, 1 correo, 0 AG-25; 2 pulsaciones ⇒ 1 entrega.
+- LAK-7 El enlace usa `whatsappHref()`/`CONTACT_PHONE` con el folio codificado (es/en según idioma); ningún otro número en los textos nuevos.
+- LAK-8 Ficha, Nosotros y correo muestran la dirección completa en es y en; «No atendemos en persona» ya no está en `messages/*.json` (`grep` = 0).
+- LAK-9 Correo `pickup_lak` sin guía/rastreo; con SPEI, sin botón de cita hasta pagar.
+- LAK-10 Reporte de pedidos filtra por `fulfillment`; «Por recoger» no se suma a «Por enviar».
+- LAK-11 `pickup-reminder`: 7 y 14 días ⇒ 1 correo cada uno (sin duplicar al re-ejecutar).
+- LAK-12 A 30 días ⇒ `pickup_overdue`, sin cancelar ni reembolsar.
+
+---
+## B. §SPEI — transferencia bancaria (solo SPEI, sin OXXO)
+
+### B.1 Reglas
+1. Método nuevo `paymentMethod: 'spei'` (invitado y cuenta, y con cualquier `fulfillment`). **Solo SPEI**: OXXO y los demás métodos de efectivo siguen apagados; **ningún PaymentIntent de TCG HUNT lleva `oxxo`** (el de SPEI usa tipos explícitos; el de tarjeta no cambia).
+2. Stripe **customer_balance** con `bank_transfer` tipo `mx_bank_transfer` (NO VERIFICADO el nombre exacto; confirmar). PaymentIntent con: `customer` **obligatorio**, `amount`, `currency: 'mxn'`, `payment_method_types: ['customer_balance']`, `payment_method_data: { type: 'customer_balance' }`, `payment_method_options.customer_balance: { funding_type: 'bank_transfer', bank_transfer: { type: 'mx_bank_transfer' } }`, `confirm: true`, `metadata` como hoy, `idempotencyKey` por pedido. `StripeService.createPaymentIntent` gana una variante `createSpeiPaymentIntent`; la ruta de tarjeta (`automatic_payment_methods`, `stripe.service.ts:193`) **no se toca**.
+3. **Customer**: invitado ⇒ un Customer de Stripe **por pedido** (clave de idempotencia `cus-order-{orderId}`, con correo y folio en `metadata`); cuenta ⇒ `User.stripeCustomerId` (se crea una vez y se reutiliza). El Customer es el dueño del «saldo»: lo que sobre o falte vive ahí.
+4. **Pago diferido**: el PI queda esperando (`requires_action`; Stripe devuelve `next_action.display_bank_transfer_instructions` con CLABE, banco, referencia y `hosted_instructions_url`; NO VERIFICADO). El pedido queda `pending` con `paymentMethod=spei`; **solo `payment_intent.succeeded` lo paga** (como la tarjeta; mismos efectos de titularidad, correo y finanzas). El envío/entrega no se prepara hasta entonces.
+5. **Interruptor y activación automática** (la cuenta de Stripe aún NO tiene SPEI): ajuste `spei_mode` = `auto` (default) | `off`. SPEI se ofrece solo si `spei_mode=auto` **y** la prueba de capacidad pasa. **Prueba de capacidad** (job `spei-capability-probe`, al desplegar, cada 15 min mientras no esté activo y cada 6 h cuando lo está; resultado en Redis 10 min): crear un PI de MX$10 con `payment_method_types:['customer_balance']` y un Customer de sondeo fijo (`metadata.probe=true`) **sin confirmar**, y cancelarlo; si Stripe responde «tipo de método no habilitado» (error `invalid_request_error`; NO VERIFICADO el código exacto) ⇒ `available=false`. Alternativa/refuerzo, si la cuenta lo expone: `capabilities` de la cuenta (NO VERIFICADO el nombre, p. ej. `customer_balance_payments`). Cuando Stripe lo active, la opción aparece **sola** en ≤ 15 min, sin que el dueño toque nada. El panel (M10/configuración) muestra «SPEI: activo / pendiente en Stripe / apagado» y el último resultado del sondeo; el interruptor `off` es atajo de emergencia.
+6. **Reserva extendida**: pedidos `spei` reservan hasta `paymentExpiresAt = createdAt + spei_reservation_ttl_hours` (ajuste, default **72 h**, rango 24–168). Tarjeta sigue en 60 min (`ORDER_RESERVATION_TTL_MIN`, `reservation.ts:26`). Durante la reserva la **pieza única** queda `reserved` (no se vende a otro; sellado/accesorios descuentan cantidad reservada igual que hoy). Anti-abuso: máx. **3 pedidos SPEI pendientes por correo/Customer y por IP**; el 4.º ⇒ `409 SPEI_PENDING_LIMIT`.
+7. **Expiración**: el barrido `order-reservation-sweep` (cada 15 min, `scheduler.service.ts:298`) usa `paymentExpiresAt` por pedido (en tarjeta, el corte de 60 min actual). Al vencer: cancela el PI (`cancelPaymentIntent`, con la guarda B3: si Stripe dice `succeeded` **no** se libera), libera piezas (`reserved→listed`), marca el pedido vencido y manda el correo de §PEDIDOS-FALLIDOS «reintenta» (un correo, idempotente). Recordatorios automáticos: correo a las **24 h** y a las **6 h** antes de vencer (job en el mismo barrido, idempotente por pedido y escalón).
+8. **Pagos parciales** (`payment_intent.partially_funded`; NO VERIFICADO): el PI sigue esperando con `amount_remaining` menor. Se guarda `Order.speiReceivedCents`; la reserva **no se extiende ni se libera**; correo «Recibimos MX$X; faltan MX$Y» (idempotente por monto recibido) y la pantalla se actualiza. El cliente puede completar con una segunda transferencia a la misma CLABE/referencia. Si vence con parcial: se cancela el PI, el dinero recibido queda en el saldo del Customer y se **devuelve solo** (regla 9).
+9. **Excedentes y dinero huérfano** (customer balance): lo que sobra de un pago exacto, y lo que llega a un PI cancelado/vencido o sin PI, queda en el `cash_balance` del Customer. Job `spei-balance-return` (disparado por `customer_cash_balance_transaction.created` / `cash_balance.funds_available` y por el barrido diario de conciliación; NO VERIFICADO los nombres): por cada saldo disponible > 0 sin PI abierto que lo reclame, crea un registro **`SpeiBalanceReturn`** (único por `stripeTxnId`) y pide a Stripe la devolución del saldo (NO VERIFICADO el método: reembolso con `origin: customer_balance` / retorno de saldo; Stripe pide al cliente sus datos bancarios por su propia página). Reintentos con backoff 10-20-40-80-160 min; tras 6 fallos ⇒ estado `quarantine` (visible en el informe diario, sin acción obligatoria; ver P-SPEI-2). Idempotente (`idempotencyKey = spei-return-{stripeTxnId}`). El remanente **nunca** cuenta como ingreso.
+10. **Pedido pagado tarde** (llegó dinero tras vencer): no se «resucita» el pedido (la pieza puede ya estar vendida); el dinero sigue la regla 9 y el cliente recibe un correo «tu pedido venció; devolvemos tu transferencia».
+11. **Instrucciones**: pantalla de pedido (`/pedido/{ref}`) y correo «Transferencia pendiente» muestran **CLABE, banco, referencia, monto exacto** (`amountRemainingCents`), plazo (`paymentExpiresAt`), botón «Copiar CLABE», enlace `hosted_instructions_url`, y el estado (esperando / recibido parcial / pagado / vencido). **La página debe seguir accesible el plazo completo**: si el token de invitado actual (`GUEST_CHECKOUT_TOKEN_TTL_MIN = 120`) es más corto, el enlace del correo usa un token de pedido con vigencia `ttl SPEI + 7 días` (el backend verifica el mecanismo actual de seguimiento de invitado y lo extiende solo para `spei`).
+12. **Reembolsos de SPEI**: un reembolso de un pedido pagado por SPEI se pide con la misma acción de reembolso existente (idempotente, `@MoneyOut`); el dinero vuelve al saldo del cliente y Stripe le pide sus datos bancarios (NO VERIFICADO el flujo exacto). Queda `pending` hasta `charge.refund.updated`; el correo avisa que Stripe pedirá su CLABE. Si falla ⇒ `failed` visible y reintento existente. `charge.dispute.*` no aplica a SPEI.
+13. **Conciliación**: job `spei-reconcile` cada hora: para cada pedido `spei` `pending` (y los vencidos en las últimas 72 h) lee el PI en Stripe; si está `succeeded` y el pedido no, ejecuta el **mismo** manejador del webhook (idempotente); si `amount_received` difiere de `speiReceivedCents`, lo corrige. Diario (04:30 UTC): recorre Customers con saldo ≠ 0 y dispara la regla 9. Finanzas muestra SPEI cobrado, pendiente de pago, parciales, devuelto y en cuarentena. La **comisión** de Stripe por SPEI se lee del `balance_transaction` (NO se asume tarifa); si es 0 o falta se registra tal cual, nunca un valor inventado.
+
+### B.2 Webhooks (`POST /webhooks/stripe`; handlers en `payments.service.ts:221`; la lista suscrita vive en `security/stripe-webhook-events.txt`)
+Todos idempotentes por id de evento (mecanismo actual) y por pedido. Nombres NO VERIFICADOS hasta cotejar con la documentación vigente:
+| Evento | Acción |
+|---|---|
+| `payment_intent.requires_action` | solo registro |
+| `payment_intent.processing` | marca `speiProcessingAt`; ni paga ni libera |
+| `payment_intent.partially_funded` | regla 8 |
+| `payment_intent.succeeded` | **ya existe**: paga; si `amount_received > amount` ⇒ regla 9 |
+| `payment_intent.payment_failed` / `.canceled` | **ya existen**: pedido fallido, correo «reintenta», libera reserva |
+| `customer_cash_balance_transaction.created`, `cash_balance.funds_available` | regla 9 (nunca pagan pedidos) |
+| `charge.refund.updated` / `charge.refunded` | **ya existen**: regla 12 |
+Despliegue: `scripts/` (devops) sincroniza `enabled_events` por API, idempotente; si la llave no puede (NO MEDIDO) ⇒ excepción: el dueño los marca una vez en Stripe (≈ 2 min).
+
+### B.3 Contrato
+- **Sesión pública de checkout**: `speiAvailable: boolean` (caché 60 s, calculado con la regla 5) y `speiTtlHours`. El frontend **no pinta** la opción si es `false`.
+- **`POST` de checkout de invitado y `POST /orders`**: `paymentMethod: 'card' | 'spei'` (default `'card'`). Con `spei` y no disponible ⇒ `409 SPEI_UNAVAILABLE`; más de 3 pendientes ⇒ `409 SPEI_PENDING_LIMIT`; monto bajo el mínimo ⇒ `AMOUNT_TOO_LOW` (el mínimo de Stripe para SPEI: NO VERIFICADO; se lee del error de Stripe, no se asume). Respuesta con `spei`: `{ orderRef, payment: { kind: 'spei', clabe, bankName, reference, amountCents, amountRemainingCents, expiresAt, hostedInstructionsUrl } }` y **sin** `clientSecret`.
+- **Lectura de pedido**: `paymentMethod`, `payment` (mismo bloque mientras `pending`), `speiReceivedCents`, `paymentExpiresAt`.
+- **Admin (pedidos)**: filtro `paymentMethod`; etiqueta «Esperando transferencia» (derivada de `pending` + `spei`, **sin** enum de estado nuevo); ficha del pedido con recibido/faltante y vencimiento.
+- **Ajustes** (super_admin, `@MoneyOut`): `spei_mode` (`auto|off`, default `auto`), `spei_reservation_ttl_hours` (default 72).
+- **Schema (aditivo)**: `enum PaymentMethodKind { card spei }`; `Order.paymentMethod @default(card)`, `Order.paymentExpiresAt DateTime?`, `Order.speiReceivedCents Int @default(0)`, `Order.stripeCustomerId String?`, `User.stripeCustomerId String? @unique`; tabla `SpeiBalanceReturn { id, stripeCustomerId, stripeTxnId @unique, amountCents, status(pending|returned|quarantine), attempts, nextAttemptAt, stripeRefundId?, createdAt }`. Índice parcial para el barrido por `paymentExpiresAt`.
+- **Errores nuevos**: `PICKUP_DISABLED` 409, `SPEI_UNAVAILABLE` 409, `SPEI_PENDING_LIMIT` 409.
+
+### B.4 Automático (regla AUTO)
+- **Disparo**: webhooks, barrido de 15 min, `spei-reconcile` horario, `spei-capability-probe`, `spei-balance-return` (evento + 04:30 UTC). **Reintento**: Stripe + conciliación; devoluciones con backoff; cola de correo. **Dudoso**: se devuelve solo o `quarantine` (una línea en el informe diario). **Crecimiento**: ajustes, nada por set/carta.
+- **Excepciones**: (1) eventos Stripe si la llave no puede escribir endpoints; (2) activar SPEI en Stripe es trámite del dueño (el sistema lo detecta solo).
+
+### B.5 Criterios de aceptación SPEI
+- SPEI-1 Con SPEI inactivo en la cuenta (sondeo falla) la sesión devuelve `speiAvailable=false`, el checkout no pinta la opción y `paymentMethod=spei` ⇒ `409 SPEI_UNAVAILABLE`.
+- SPEI-2 Al activarlo Stripe, la opción aparece ≤ 15 min sin tocar el panel (prueba con doble de Stripe que cambia de respuesta).
+- SPEI-3 `spei_mode=off` apaga la opción aunque Stripe lo tenga activo.
+- SPEI-4 El PI SPEI lleva `customer`, `payment_method_types:['customer_balance']` y `mx_bank_transfer`; **no** lleva `automatic_payment_methods` ni `oxxo`; el PI de tarjeta es idéntico a hoy (prueba de snapshot de parámetros).
+- SPEI-5 Reintentar el mismo checkout ⇒ mismo PI y mismo Customer (idempotencia); doble clic ⇒ 1 pedido.
+- SPEI-6 El pedido `spei` reserva la pieza hasta `paymentExpiresAt` (72 h por defecto); un segundo cliente no puede comprarla; el pedido de tarjeta sigue venciendo a 60 min.
+- SPEI-7 Vencido: PI cancelado, pieza `listed`, un solo correo; si el PI ya está `succeeded` no se libera (guarda B3).
+- SPEI-8 Recordatorios a 24 h y 6 h: 1 correo cada uno; re-ejecutar el barrido no duplica.
+- SPEI-9 `payment_intent.succeeded` paga el pedido con los mismos efectos que tarjeta (titularidad, correo, finanzas) y 1 sola vez ante evento duplicado.
+- SPEI-10 `partially_funded` guarda `speiReceivedCents`, manda 1 correo por monto, no libera ni extiende la reserva.
+- SPEI-11 Parcial vencido ⇒ PI cancelado y el recibido se devuelve solo (registro `SpeiBalanceReturn`, 1 devolución por `stripeTxnId`).
+- SPEI-12 Excedente (`amount_received > amount`) ⇒ el pedido se paga por su monto y el sobrante se devuelve solo; nunca suma a ingresos.
+- SPEI-13 Dinero llegado tras vencer ⇒ no se paga el pedido, se devuelve y el cliente recibe correo.
+- SPEI-14 Fallo de devolución: 6 reintentos con backoff y luego `quarantine` visible en el informe diario.
+- SPEI-15 `processing` y `requires_action` no pagan ni liberan.
+- SPEI-16 Evento perdido: `spei-reconcile` paga el pedido igual que el webhook.
+- SPEI-17 Pantalla y correo: CLABE, banco, referencia, monto exacto, plazo y enlace de Stripe; la página abre todo el plazo.
+- SPEI-18 Reembolso SPEI: idempotente, `pending` hasta confirmar, correo claro; falla ⇒ visible y reintento.
+- SPEI-19 Finanzas separa tarjeta y SPEI; comisión del `balance_transaction`, nunca fija.
+- SPEI-20 Más de 3 pendientes por correo o IP ⇒ `409 SPEI_PENDING_LIMIT`.
+- SPEI-21 Con `pickup_lak`: sin botón de cita hasta pagar.
+- SPEI-22 Nombres de Stripe cotejados con la documentación vigente y una transferencia de prueba; lo no verificado va a `docs/STATUS.md`.
+
+---
+## C. Preguntas al dueño (solo las que bloquean)
+- **P-LAK-1** ¿Qué pasa con un pedido pagado que nadie recoge? **Recomendado**: avisos automáticos a 7 y 14 días y, a 30 días, etiqueta visible sin cancelar ni reembolsar solo (lo que queda en este anexo); la alternativa es reembolso automático a 30 días menos nada de envío.
+- (Resuelta: HECHOS fila 212, 2026-11-01: 55 6489 3921 es el WhatsApp público de trabajo.)
+- **P-SPEI-2** Devolución que Stripe no pueda completar tras 6 intentos (cliente no da su CLABE): **recomendado** dejarla en `quarantine` sin acción tuya; alternativa: aplicarla como saldo a su siguiente compra (más trabajo, no incluida).
