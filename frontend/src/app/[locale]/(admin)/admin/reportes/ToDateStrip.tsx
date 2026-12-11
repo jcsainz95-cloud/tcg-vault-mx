@@ -7,7 +7,8 @@ import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents } from '@/lib/format';
 import { CALENDAR_UNITS, type CalendarBucketDTO } from '@/types/reports-pnl';
 import { fmtDay } from '../m9/salesFormat';
-import { Delta, Franja } from './Figure';
+import { QuestionSection } from '@/components/reports/QuestionSection';
+import { Delta } from './Figure';
 
 /**
  * §REPORTES-CEO F2b (§3b) — Junta › franja «A la fecha»: mes, trimestre, semestre y año EN CURSO (ventas netas, ganancia bruta y
@@ -24,13 +25,14 @@ export function ToDateStrip({ href, seeFull }: { href: string; seeFull: string }
   });
 
   return (
-    <Franja id="to-date" title={t('title')} ask={t('ask')} href={href} seeFull={seeFull} queries={queries}>
+    <QuestionSection id="to-date" kicker={t('kicker')} question={t('ask')} answer={t('note')} href={href} hrefLabel={seeFull} queries={queries}>
+      <div className="grid grid-cols-2 divide-x divide-y divide-border border border-border bg-surface" data-testid="franja-to-date">
       {queries.map((q, i) => {
         const b: CalendarBucketDTO | undefined = q.data?.buckets.at(-1);
         if (!b) return null;
         const cmp = b.comparison;
         return (
-          <div key={CALENDAR_UNITS[i]} className="flex flex-col gap-3 px-5 py-5" data-testid={`to-date-${b.kind}`} data-todate={b.toDate ? 'true' : 'false'}>
+          <div key={CALENDAR_UNITS[i]} className="flex min-w-0 flex-col gap-3 px-3 py-4 sm:px-4" data-testid={`to-date-${b.kind}`} data-todate={b.toDate ? 'true' : 'false'}>
             <div className="flex flex-col gap-0.5">
               <span className="eyebrow">{b.toDate ? tc(`toDate.${b.kind}`) : tu(b.kind)}</span>
               <span className="text-xs text-muted">{t('days', { days: b.days })}</span>
@@ -42,11 +44,12 @@ export function ToDateStrip({ href, seeFull }: { href: string; seeFull: string }
             </div>
             <Row label={t('net')} value={formatMoneyCents(b.total.netSalesCents, locale)} delta={cmp.total.netSalesCents} basis={cmp.basis} />
             <Row label={t('gross')} value={formatMoneyCents(b.total.grossProfitCents, locale)} delta={cmp.total.grossProfitCents} basis={cmp.basis} />
-            <Row label={t('result')} value={formatMoneyCents(b.total.contributionCents, locale)} delta={cmp.total.contributionCents} basis={cmp.basis} />
+            <Row label={t('result')} value={formatMoneyCents(b.total.resultCents ?? b.total.contributionCents, locale)} delta={cmp.total.resultCents ?? cmp.total.contributionCents} basis={cmp.basis} />
           </div>
         );
       })}
-    </Franja>
+      </div>
+    </QuestionSection>
   );
 }
 
@@ -54,7 +57,7 @@ function Row({ label, value, delta, basis }: { label: string; value: string; del
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs text-muted">{label}</span>
-      <span className="tabular font-serif text-[20px] leading-tight text-text" data-testid="to-date-value">
+      <span className="tabular break-words font-serif text-[18px] leading-tight text-text" data-testid="to-date-value">
         {value}
       </span>
       <Delta money={delta} basis={basis} />

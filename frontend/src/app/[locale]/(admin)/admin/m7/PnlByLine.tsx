@@ -188,6 +188,14 @@ export function PnlByLine({ query }: { query: Pick<UseQueryResult<PnlReportDTO>,
                             </td>
                           ))}
                         </tr>
+                        {d.total.resultCents != null && (
+                          <tr data-testid="pl-row-result" className="border-t border-border-strong bg-surface-2/60 font-semibold">
+                            <th scope="row" className="sticky left-0 z-10 bg-surface-2 px-3 py-2 text-left font-semibold">{t('rows.result')}</th>
+                            {cols.map((c) => (
+                              <td key={c} className={cn('tabular px-3 py-2 text-right', hideOnPhone(c))}>{c === 'total' ? money(d.total.resultCents ?? 0, locale) : ''}</td>
+                            ))}
+                          </tr>
+                        )}
                       </>
                     )}
                   </tbody>

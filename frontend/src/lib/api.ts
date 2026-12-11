@@ -388,6 +388,10 @@ import * as sdx from './mock/skydropx';
 import * as spendMock from './mock/spend-alerts';
 import { mockPnlWithComparison } from './mock/period-compare';
 import { mockPnlCalendar, mockPnlReport } from './mock/pnl-lines';
+import * as repA from './api/reports-a';
+import type { BuylistProfitDTO, BuylistSeriesDTO, FixedCostsDTO, HeadlineDTO, InventoryAgingDTO, OperationsFlowDTO, PnlCumulativeSeriesDTO, ReportArea, ReportSettingsDTO, ReportSettingsPatch } from '@/types/reports-a';
+import * as repAMock from './mock/reports-a';
+import * as fixedMock from './mock/fixed-costs-store';
 import { fetchPnlCalendar, fetchPnlReport, type PnlCalendarParams, type PnlReportRange } from './api/reports-pnl';
 import { orderUnassignedCount, mockRemediedLines } from './api/vault-unassigned';
 import { MOCK_CUSTOMER_PIECE, normalizeFolioInput, realGetInventoryByFolio, type PieceByFolioDTO } from './api/inventory-folio';
@@ -7997,7 +8001,7 @@ export async function getPnlCalendar(params: PnlCalendarParams): Promise<PnlCale
 /** Valor de inventario a referencia y a costo (contrato GET /admin/finance/inventory-value). */
 export async function getInventoryValue(): Promise<InventoryValueDTO> {
   if (!(MOCKS_BUILD && config.useMocks)) return apiRequest<InventoryValueDTO>('/admin/finance/inventory-value');
-  return delay(fx.mockInventoryValue);
+  return delay({ ...fx.mockInventoryValue, potentialCents: fx.mockInventoryValue.atReferenceCents - fx.mockInventoryValue.atCostCents });
 }
 
 /** Valor en custodia de clientes (contrato GET /admin/finance/custody-value). */
@@ -9137,4 +9141,56 @@ export async function getInventoryByFolio(raw: string): Promise<PieceByFolioDTO>
     owner: { type: 'platform' }, location: null,
     card: { id: it.card.id, name: it.card.name, number: it.card.number ?? null, setName: it.card.setName ?? null, setKey: it.card.setPtcgoCode ?? null, imageSmallUrl: it.card.imageSmallUrl ?? null, imageUrl: it.card.imageLargeUrl ?? null },
   };
+}
+
+// ---------- §REPORTES-A · «Informe de una página» (`docs/API_CONTRACT_REPORTES_A.md`; cliente real en `lib/api/reports-a.ts`) ----------
+type RepRange = repA.ReportRange;
+type RepSeries = RepRange & { groupBy: 'day' | 'week' };
+export async function getReportHeadline(area: ReportArea, r: RepRange = {}): Promise<HeadlineDTO> {
+  if (!(MOCKS_BUILD && config.useMocks)) return repA.fetchHeadline(area, r);
+  return delay(repAMock.mockHeadline(area, r));
+}
+export async function getReportSettings(): Promise<ReportSettingsDTO> {
+  if (!(MOCKS_BUILD && config.useMocks)) return repA.fetchReportSettings();
+  return delay(repAMock.mockReportSettings());
+}
+export async function putReportSettings(patch: ReportSettingsPatch): Promise<ReportSettingsDTO> {
+  if (!(MOCKS_BUILD && config.useMocks)) return repA.putReportSettings(patch);
+  return delay(repAMock.mockPutReportSettings(patch));
+}
+export async function getBuylistProfit(r: RepRange = {}): Promise<BuylistProfitDTO> {
+  if (!(MOCKS_BUILD && config.useMocks)) return repA.fetchBuylistProfit(r);
+  return delay(repAMock.mockBuylistProfit(r));
+}
+export async function getInventoryAging(): Promise<InventoryAgingDTO> {
+  if (!(MOCKS_BUILD && config.useMocks)) return repA.fetchInventoryAging();
+  return delay(repAMock.mockInventoryAging());
+}
+export async function getBuylistSeries(r: RepSeries): Promise<BuylistSeriesDTO> {
+  if (!(MOCKS_BUILD && config.useMocks)) return repA.fetchBuylistSeries(r);
+  return delay(repAMock.mockBuylistSeries(r));
+}
+export async function getOperationsFlow(r: RepRange = {}): Promise<OperationsFlowDTO> {
+  if (!(MOCKS_BUILD && config.useMocks)) return repA.fetchOperationsFlow(r);
+  return delay(repAMock.mockOperationsFlow(r));
+}
+export async function getPnlCumulative(r: RepSeries): Promise<PnlCumulativeSeriesDTO> {
+  if (!(MOCKS_BUILD && config.useMocks)) return repA.fetchPnlCumulative(r);
+  return delay(repAMock.mockPnlCumulative(r));
+}
+export async function getFixedCosts(): Promise<FixedCostsDTO> {
+  if (!(MOCKS_BUILD && config.useMocks)) return repA.fetchFixedCosts();
+  return delay(fixedMock.mockFixedCosts());
+}
+export async function createFixedCost(b: { name: string; monthlyCents: number; effectiveMonth?: string }): Promise<void> {
+  if (!(MOCKS_BUILD && config.useMocks)) return void (await repA.createFixedCost(b));
+  fixedMock.mockFixedCostCreate(b);
+}
+export async function setFixedCostAmount(id: string, b: { monthlyCents: number; effectiveMonth: string }): Promise<void> {
+  if (!(MOCKS_BUILD && config.useMocks)) return void (await repA.setFixedCostAmount(id, b));
+  fixedMock.mockFixedCostAmount(id, b);
+}
+export async function archiveFixedCost(id: string): Promise<void> {
+  if (!(MOCKS_BUILD && config.useMocks)) return void (await repA.archiveFixedCost(id));
+  fixedMock.mockFixedCostArchive(id);
 }

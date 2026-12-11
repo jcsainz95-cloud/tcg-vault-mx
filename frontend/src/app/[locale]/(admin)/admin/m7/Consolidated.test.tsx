@@ -124,7 +124,8 @@ describe('F2b · Consolidados', () => {
     serve();
     renderWithProviders(<Consolidated />, 'en');
     await screen.findByTestId('cons-table');
-    expect(screen.getByRole('heading', { name: 'Consolidated' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Is the business growing?' })).toBeInTheDocument();
+    expect(screen.getByText('Consolidated')).toBeInTheDocument(); // eyebrow
     expect(screen.getAllByTestId(/^cons-head-/).at(-1)).toHaveTextContent('Month to date · 23 days so far');
     fireEvent.click(screen.getByRole('button', { name: 'Quarter' }));
     await waitFor(() => expect(screen.getByTestId('cons-table')).toHaveAttribute('data-unit', 'quarter'));

@@ -87,10 +87,10 @@ describe('Ventas publica su periodo al menú (caso 1)', () => {
 });
 
 describe('pasar por Inventario no altera ni pierde el periodo (caso 2)', () => {
-  it('el enlace de la franja de Inventario en la Junta lleva el periodo', async () => {
+  it('el enlace «Ver Ventas» de la Junta lleva el periodo', async () => {
     renderWithProviders(<BoardView initialPeriod={periodFor('30d')} />, 'es');
-    const franja = await screen.findByTestId('franja-stock');
-    expect(within(franja).getByRole('link', { name: /Ver el informe completo/ })).toHaveAttribute('href', '/admin/reportes/inventario?preset=30d');
+    const sec = await screen.findByTestId('q-trend');
+    expect(within(sec).getByRole('link', { name: /Ver Ventas/ })).toHaveAttribute('href', '/admin/m9?preset=30d');
   });
 
   it('Inventario sin periodo en la URL NO pisa el vigente (el menú sigue en 30 días)', () => {

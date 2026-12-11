@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { DownloadCloud, ReceiptText, TrendingUp } from 'lucide-react';
@@ -25,6 +25,14 @@ import { Banner } from '@/components/ui/Banner';
 import { useRole } from '@/lib/role';
 import { PnlByLine } from './PnlByLine';
 import { Consolidated } from './Consolidated';
+import { FinanceQuestions } from './FinanceQuestions';
+import { FixedCosts } from './FixedCosts';
+import { ReportHeadline } from '@/components/reports/ReportHeadline';
+import { PnlFigures } from '@/components/reports/PnlFigures';
+import { TableFold } from '@/components/reports/QuestionSection';
+import { useReportHeadline } from '@/components/reports/hooks';
+import { getPnlCumulative } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { StatCard } from '@/components/ui/StatCard';
 import { DataTable, type Column } from '@/components/ui/DataTable';
 import { QueryState } from '@/components/ui/QueryState';
@@ -150,6 +158,10 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
   const { isSuperAdmin } = useRole();
   const lines = useQuery({ queryKey: ['finance-pnl-lines', range], queryFn: () => getPnlReport(range), enabled: isSuperAdmin });
   const fallback = useInvalidPeriodFallback([pnl.error, lines.error], period, setPeriod, initialNotice);
+  const headline = useReportHeadline('finanzas', period, isSuperAdmin);
+  const cum = useQuery({ queryKey: ['pnl-cumulative', range], queryFn: () => getPnlCumulative({ ...range, groupBy: 'day' }), enabled: isSuperAdmin && !!range.from });
+  const [tab, setTab] = useState<'report' | 'fixed'>('report');
+  const tk = useTranslations('admin.reports.kit');
   const iva = useQuery({ queryKey: ['finance-iva', range], queryFn: () => getIvaReport(range) });
   // §REPORTES-CEO F2a: contra el MISMO tramo del periodo anterior. Todo lo manda el servidor; `null` («Todo») ⇒ sin columnas.
   const cmp = pnl.data?.comparison ?? null;
@@ -184,11 +196,45 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
         <ComparisonNote period={pnl.data.period ?? period} previous={pnl.data.previousPeriod} comparison={pnl.data.comparison} testId="pnl-compare" />
       )}
 
-      {/* §REPORTES-CEO F2b — de lo general al detalle: resultado por línea, consolidados y, abajo, el estado de resultados. */}
-      {isSuperAdmin && <PnlByLine query={lines} />}
-      {isSuperAdmin && <Consolidated />}
+      {isSuperAdmin && (
+        <div role="tablist" aria-label={tk('tabs')} className="flex" data-testid="fin-tabs">
+          {(['report', 'fixed'] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`fin-tab-${id}`}
+              aria-selected={tab === id}
+              aria-controls={`fin-panel-${id}`}
+              onClick={() => setTab(id)}
+              className={cn('min-h-[44px] -ml-px border border-border px-4 text-sm first:ml-0 focus-visible:shadow-focus focus-visible:outline-none', tab === id ? 'bg-text text-surface' : 'bg-surface text-text hover:bg-surface-2')}
+            >
+              {tk(`tab.${id}`)}
+            </button>
+          ))}
+        </div>
+      )}
+      {isSuperAdmin && tab === 'fixed' && <div role="tabpanel" id="fin-panel-fixed" aria-labelledby="fin-tab-fixed"><FixedCosts /></div>}
 
-      {/* P&L con el desglose de la fórmula */}
+      {/* §REPORTES-A — informe de una página: titular, 4 cifras, preguntas con gráfica; las tablas de siempre, plegadas. */}
+      {isSuperAdmin && tab === 'report' && (
+        <div role="tabpanel" id="fin-panel-report" aria-labelledby="fin-tab-report" className="flex flex-col gap-8">
+          <ReportHeadline data={headline.data} />
+          <QueryState isLoading={lines.isLoading} isError={lines.isError} error={lines.error} onRetry={() => lines.refetch()}>
+            {lines.data && <PnlFigures pnl={lines.data} headline={headline.data} series={cum.data} />}
+          </QueryState>
+          <FinanceQuestions query={lines} />
+          <Consolidated />
+          <TableFold id="pnl-lines" label={tk('foldLines')}>
+            <PnlByLine query={lines} />
+          </TableFold>
+        </div>
+      )}
+
+      {/* P&L con el desglose de la fórmula (§REPORTES-A: plegado en «Ver estado de resultados») */}
+      {tab === 'report' && (
+      <>
+      <TableFold id="statement" label={tk('foldStatement')}>
       <section className="flex flex-col gap-3">
         <h2 className="text-h2 font-semibold">{t('pnl.title')}</h2>
         <p className="text-sm text-muted">{t('pnl.formula')}</p>
@@ -385,6 +431,7 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
           )}
         </QueryState>
       </section>
+      </TableFold>
 
       {/* IVA acumulado — desglose por orden + export */}
       <section className="flex flex-col gap-3">
@@ -424,6 +471,8 @@ export function M7View({ initialPeriod = periodFor('month'), initialNotice = nul
             ))}
         </QueryState>
       </section>
+      </>
+      )}
     </div>
   );
 }

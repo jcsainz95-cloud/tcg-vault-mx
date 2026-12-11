@@ -7914,6 +7914,8 @@ export interface InventoryValueDTO {
   atReferenceCents: number;
   atCostCents: number;
   pendingPriceCount: number;
+  /** §REPORTES-A (aditivo, del servidor): referencia − costo. Ausente ⇒ servidor anterior (no se pinta). */
+  potentialCents?: number;
   breakdown?: {
     raw: InventoryValueBucketDTO;
     sealed: InventoryValueBucketDTO;

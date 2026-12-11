@@ -1956,7 +1956,12 @@
         "colType": "Tipo",
         "colKind": "Se registró como",
         "fKind": "Tipo de registro",
-        "kind": { "attendee": "Asistente", "vendor": "Vendedor", "sponsor": "Patrocinador", "none": "Sin tipo" },
+        "kind": {
+          "attendee": "Asistente",
+          "vendor": "Vendedor",
+          "sponsor": "Patrocinador",
+          "none": "Sin tipo"
+        },
         "colEmail": "Correo",
         "colPhone": "Celular",
         "colEvents": "Eventos",
@@ -2012,8 +2017,17 @@
         },
         "legacySignup": "Preinscrito torneo {game}",
         "legacyInterest": "interés {game}",
-        "game": {"pokemon": "Pokémon", "riftbound": "Riftbound", "lorcana": "Lorcana", "shardbugs": "Shardbugs", "magic": "Magic"},
-        "day": {"sat": "sábado", "sun": "domingo"},
+        "game": {
+          "pokemon": "Pokémon",
+          "riftbound": "Riftbound",
+          "lorcana": "Lorcana",
+          "shardbugs": "Shardbugs",
+          "magic": "Magic"
+        },
+        "day": {
+          "sat": "sábado",
+          "sun": "domingo"
+        },
         "tableLine": "Mesa {n} · {state}",
         "tablePaid": "pagada",
         "tableReserved": "apartada",
@@ -2795,7 +2809,11 @@
       },
       "fulfillment": {
         "remedied": "Remediada por {name} el {date}: {outcome}, folio {folio}",
-        "remedyOutcome": { "assigned": "asignada", "replaced": "repuesta", "created": "creada" },
+        "remedyOutcome": {
+          "assigned": "asignada",
+          "replaced": "repuesta",
+          "created": "creada"
+        },
         "searchInventory": "Buscar en inventario",
         "inVault": "En su bóveda",
         "replaced": "Se repuso por otra copia igual ({from} → {to})",
@@ -3072,15 +3090,15 @@
         "goToPrepare": "Ir a «Preparar»",
         "goToReplace": "Ver en «Por reponer»",
         "sdx": {
-        "customerQuote": {
-          "eyebrow": "Cotizado al cliente",
-          "charged": "{service}: el cliente pagó {charged} de envío (costo de la guía cotizado: {quoted}).",
-          "fallback": "El servicio cotizado ya no está disponible: se marcó {service}. Puedes cambiarlo.",
-          "current": "Costo actual de la opción marcada: {amount}.",
-          "same": "Igual a lo cotizado.",
-          "over": "{diff} más que lo cotizado; si pasa del margen permitido, el sistema avisa al dueño.",
-          "under": "{diff} menos que lo cotizado."
-        },
+          "customerQuote": {
+            "eyebrow": "Cotizado al cliente",
+            "charged": "{service}: el cliente pagó {charged} de envío (costo de la guía cotizado: {quoted}).",
+            "fallback": "El servicio cotizado ya no está disponible: se marcó {service}. Puedes cambiarlo.",
+            "current": "Costo actual de la opción marcada: {amount}.",
+            "same": "Igual a lo cotizado.",
+            "over": "{diff} más que lo cotizado; si pasa del margen permitido, el sistema avisa al dueño.",
+            "under": "{diff} menos que lo cotizado."
+          },
           "step": "Paso {n} de 4 · {name}",
           "stepName": {
             "address": "Dirección",
@@ -4279,7 +4297,11 @@
       "paySpeiConfirm": "Registrar pago",
       "flow": {
         "f2": {
-          "status": { "approvedAgreed": "Aprobada al pactado", "approvedRevised": "Aprobada con la baja aceptada", "retired": "Baja retirada" },
+          "status": {
+            "approvedAgreed": "Aprobada al pactado",
+            "approvedRevised": "Aprobada con la baja aceptada",
+            "retired": "Baja retirada"
+          },
           "actions": {
             "approve": "Aprobar al pactado",
             "reduce": "Bajar precio",
@@ -5105,8 +5127,22 @@
         "promosTitle": "Promos incluidas en esta corrida",
         "promosLead": "Estas promos viajan siempre con la actualización del catálogo; no hay que importarlas aparte.",
         "promosSets": "{created} nuevas · {updated} actualizadas · {unchanged} sin cambios",
-        "promosSetStatus": { "created": "nueva", "updated": "actualizada", "unchanged": "sin cambios", "missing_remote": "no existe en pokemontcg.io", "error": "con error" },
-        "promosTcgcsvStatus": { "imported": "importado", "updated": "actualizado", "covered": "ya cubierto", "busy": "ocupado, se reintenta solo en la siguiente corrida", "skipped_needs_super_admin": "omitido: solo lo importa un súper-admin", "quarantined": "en cuarentena: no se importa, se reevalúa solo", "error": "con error" },
+        "promosSetStatus": {
+          "created": "nueva",
+          "updated": "actualizada",
+          "unchanged": "sin cambios",
+          "missing_remote": "no existe en pokemontcg.io",
+          "error": "con error"
+        },
+        "promosTcgcsvStatus": {
+          "imported": "importado",
+          "updated": "actualizado",
+          "covered": "ya cubierto",
+          "busy": "ocupado, se reintenta solo en la siguiente corrida",
+          "skipped_needs_super_admin": "omitido: solo lo importa un súper-admin",
+          "quarantined": "en cuarentena: no se importa, se reevalúa solo",
+          "error": "con error"
+        },
         "promosTcgcsvRow": "Grupo {groupId}: {status} ({created} nuevas, {updated} actualizadas)",
         "promosGate": "Black Star ocultas: {k} de {need} aciertos necesarios (se evaluaron {n}; falsos {f}; {expansions} expansiones)",
         "promosGateOpen": "Black Star publicadas: compuerta abierta ({k} aciertos, {expansions} expansiones, {f} falsos)",
@@ -5197,7 +5233,14 @@
             "alreadyLinked": "la carta ya estaba ligada",
             "other": "sin coincidencia clara"
           },
-          "reasonCount": {"ownerConflict": "{n} con dueño distinto", "nameMismatch": "{n} por nombre distinto", "alreadyLinked": "{n} ya estaban ligadas", "collisions": "{n} con número repetido", "noLocalCard": "{n} sin carta en tu catálogo", "finishNotInProduct": "{n} con un acabado que el producto no trae (quedan sin precio en ese acabado)"},
+          "reasonCount": {
+            "ownerConflict": "{n} con dueño distinto",
+            "nameMismatch": "{n} por nombre distinto",
+            "alreadyLinked": "{n} ya estaban ligadas",
+            "collisions": "{n} con número repetido",
+            "noLocalCard": "{n} sin carta en tu catálogo",
+            "finishNotInProduct": "{n} con un acabado que el producto no trae (quedan sin precio en ese acabado)"
+          },
           "piecesCorrected": "{n, plural, one {Se corrigió el acabado de # pieza} other {Se corrigieron los acabados de # piezas}}.",
           "piecesExcluded": "No se tocaron: {list}.",
           "excl": {
@@ -5226,7 +5269,12 @@
           "groupLine": "Grupo de precios: {name} ({via})",
           "groupNone": "Grupo de precios: sin grupo asignado",
           "nextAttempt": "Disponible de nuevo a las {when}",
-          "via": {"b3": "por coincidencia de nombre, revisa", "auto": "automático", "confirmed": "confirmado", "promo_table": "tabla de promos"},
+          "via": {
+            "b3": "por coincidencia de nombre, revisa",
+            "auto": "automático",
+            "confirmed": "confirmado",
+            "promo_table": "tabla de promos"
+          },
           "setReason": {
             "group_ambiguous": "hay varios grupos de precios posibles y no se sabe cuál es",
             "group_none": "no se encontró un grupo de precios para este set",
@@ -6835,15 +6883,15 @@
         "checkFields": "Revisa los campos marcados. No se guardó nada.",
         "invalid": "Ese valor no es válido para este dial."
       },
-        "orderRecovery": {
-          "title": "Pedidos",
-          "switchLabel": "Enviar correo de recuperación a quien no terminó de pagar",
-          "switchHelp": "Un solo aviso por pedido, 30 minutos después, solo si no volvió a comprar.",
-          "stateOn": "Ahora: encendido",
-          "stateOff": "Ahora: apagado",
-          "turnOn": "Encender",
-          "turnOff": "Apagar"
-        },
+      "orderRecovery": {
+        "title": "Pedidos",
+        "switchLabel": "Enviar correo de recuperación a quien no terminó de pagar",
+        "switchHelp": "Un solo aviso por pedido, 30 minutos después, solo si no volvió a comprar.",
+        "stateOn": "Ahora: encendido",
+        "stateOff": "Ahora: apagado",
+        "turnOn": "Encender",
+        "turnOff": "Apagar"
+      },
       "shipV3": {
         "title": "Envío por código postal",
         "switchLabel": "Envío calculado por código postal (FedEx Overnight + MX$20)",
@@ -6882,9 +6930,18 @@
         "current": "Hoy está en: {mode}.",
         "legend": "Modo del freno",
         "mode": {
-          "off": { "label": "Apagado", "help": "No mide ni oculta nada." },
-          "shadow": { "label": "Prueba: mide sin ocultar", "help": "Mide cuánto perderías, sin ocultar nada." },
-          "on": { "label": "Encendido: oculta las que pierden", "help": "Oculta las piezas que se venderían con pérdida." }
+          "off": {
+            "label": "Apagado",
+            "help": "No mide ni oculta nada."
+          },
+          "shadow": {
+            "label": "Prueba: mide sin ocultar",
+            "help": "Mide cuánto perderías, sin ocultar nada."
+          },
+          "on": {
+            "label": "Encendido: oculta las que pierden",
+            "help": "Oculta las piezas que se venderían con pérdida."
+          }
         },
         "save": "Guardar modo del freno",
         "saved": "Modo del freno guardado. Los precios se recalculan solos.",
@@ -7608,7 +7665,18 @@
         "clampedHead": "El mes de comparación no tiene día {day}: se comparó hasta su último día ({last}).",
         "openLine": "{line}",
         "rule": "Cada columna se compara con el mismo tramo del periodo anterior; el periodo en curso, con lo transcurrido del anterior.",
-        "scrollHint": "Desliza la tabla para ver más periodos; el que va en curso queda al final."
+        "scrollHint": "Desliza la tabla para ver más periodos; el que va en curso queda al final.",
+        "question": "¿Crece el negocio?",
+        "growing": "El último {unit} completo vendió {pct} más que el anterior.",
+        "shrinking": "El último {unit} completo vendió {pct} menos que el anterior.",
+        "unitOne": {
+          "month": "mes",
+          "quarter": "trimestre",
+          "semester": "semestre",
+          "year": "año"
+        },
+        "chartAria": "Ventas netas por {unit}; el periodo en curso, rayado, lleva {last}.",
+        "seeTable": "Ver tabla de consolidados"
       },
       "title": "Finanzas",
       "pnl": {
@@ -7854,6 +7922,11 @@
           "empty": "No hubo ventas en este periodo.",
           "error": "No se pudieron cargar las ventas.",
           "forbidden": "Solo el súper-admin puede ver las ventas."
+        },
+        "fold": {
+          "daily": "Ver resumen, gráfica y tabla por día",
+          "top": "Ver cartas y sellado más vendidos",
+          "mix": "Ver días, horas y desglose de compradores"
         }
       },
       "buyList": {
@@ -8030,7 +8103,9 @@
           "vsPrevious": "vs periodo anterior",
           "vsPartial": "vs lo que hay",
           "noBase": "Sin ventas en el periodo anterior",
-          "noPrevious": "Sin ventas en el periodo anterior con qué comparar"
+          "noPrevious": "Sin ventas en el periodo anterior con qué comparar",
+          "pts": "pts",
+          "before": "antes {value}"
         },
         "launch": {
           "title": "Metas de lanzamiento",
@@ -8052,7 +8127,8 @@
             "gross": "Ganancia bruta",
             "result": "Resultado antes de gastos fijos",
             "days": "{days, plural, one {# día transcurrido} other {# días transcurridos}}",
-            "note": "Siempre es el periodo en curso (no depende del periodo de arriba), contra el mismo tramo del periodo anterior. Aún no se descuentan gastos fijos."
+            "note": "Siempre es el periodo en curso (no depende del periodo de arriba), contra el mismo tramo del periodo anterior. Aún no se descuentan gastos fijos.",
+            "kicker": "A la fecha · Finanzas"
           },
           "finance": {
             "ask": "¿Cuánto gané?",
@@ -8137,6 +8213,368 @@
         "queueLink": "Para trabajar cada pedido, ve a <link>Pedidos por preparar</link>.",
         "pnlDetail": "El costo de guías también es un renglón del estado de resultados: el detalle completo está en <link>Finanzas</link>.",
         "shipping": "Envíos y contracargos del periodo"
+      },
+      "figureLabel": {
+        "good": "Va bien",
+        "flat": "Parejo",
+        "attention": "Atención",
+        "noCompare": "Sin comparación",
+        "snapshot": "Foto de hoy",
+        "info": "Informativo",
+        "aboveGoal": "Sobre la meta",
+        "belowGoal": "Bajo la meta",
+        "belowMinMargin": "Bajo el margen mínimo"
+      },
+      "headline": {
+        "eyebrow": "Lo importante de este periodo",
+        "rulesNote": "Frase armada con reglas fijas a partir de las mismas cifras de abajo (sin inteligencia artificial).",
+        "lines": {
+          "sealed": "El sellado",
+          "raw": "Las cartas sueltas",
+          "graded": "Las gradeadas",
+          "accessory": "Los accesorios",
+          "unassigned": "Lo que no tiene línea"
+        },
+        "steps": {
+          "visitors": "visitantes",
+          "product": "ficha de producto",
+          "cart": "carrito",
+          "purchase": "compra"
+        },
+        "rules": {
+          "noBase": "Aún no hay con qué comparar: llevas {value} en {period}.",
+          "moreButLessMargin": "Vendes más que {prev}, pero cada peso deja menos.",
+          "up": "Vas mejor que {prev}: vendes {delta} más.",
+          "down": "Vas atrás de {prev}: vendes {delta} menos.",
+          "flat": "Vas parejo con {prev}.",
+          "moreOrders": "Vendes más que {prev} porque llegan más pedidos.",
+          "higherTicket": "Vendes más que {prev} porque cada cliente gasta más.",
+          "guidesPay": "Pagaste {value} a vendedores en {period} y la tarifa retenida cubre las guías.",
+          "guidesCost": "Pagaste {value} a vendedores en {period}; las guías cuestan {m} más que la tarifa retenida.",
+          "stock": "Tienes {value} a referencia ({cost} a costo); {n, plural, one {# pieza sin precio} other {# piezas sin precio}}.",
+          "idle": "{value} llevan más de {days} días sin venderse.",
+          "opsClear": "No hay piezas por reponer vencidas.",
+          "opsOverdue": "{n, plural, one {# pieza por reponer vencida} other {# piezas por reponer vencidas}}; la más vieja, {days} días.",
+          "funnelDrop": "Cifras de la semana: la mayor caída está entre {from} y {to} ({drop} menos).",
+          "financeShare": "De cada $100 que vendes te quedan ${x} antes de gastos fijos.",
+          "financeShareAfter": "De cada $100 que vendes te quedan ${x} después de gastos fijos.",
+          "topLine": "{line} es {pct} de la venta y deja {m} de margen.",
+          "lineDown": "En {line} el resultado bajó contra {prev}.",
+          "ops": "Pendiente hoy: {n} por reponer vencidas o reembolsos detenidos.",
+          "partialNote": "Se compara contra lo que hay (datos desde {since})."
+        }
+      },
+      "kit": {
+        "seeTable": "Ver tabla",
+        "seeDayTable": "Ver tabla por día",
+        "seeLineTable": "Ver estado de resultados por línea",
+        "seeAllSets": "Ver todos los sets",
+        "seeSales": "Ver Ventas",
+        "seeFinance": "Ver Finanzas",
+        "seeHome": "Ver Inicio",
+        "seeConsolidated": "Ver consolidados",
+        "seeOps": "Ver Operación",
+        "settingsLink": "Ajustes de reportes",
+        "netSales": "Ventas netas",
+        "grossProfit": "Ganancia bruta",
+        "margin": "Margen bruto",
+        "orders": "Pedidos",
+        "ticket": "Ticket promedio",
+        "refunds": "Reembolsos",
+        "result": {
+          "before": "Resultado antes de gastos fijos",
+          "full": "Resultado",
+          "partial": "Resultado (parcial: faltan {n} gastos fijos por capturar)"
+        },
+        "day": "Día",
+        "line": "Línea",
+        "set": "Set",
+        "pieces": "Piezas",
+        "amount": "Importe",
+        "concept": "Concepto",
+        "step": "Paso",
+        "delta": "Cambio",
+        "tabs": "Vistas de Finanzas",
+        "tab": {
+          "report": "Informe",
+          "fixed": "Gastos fijos"
+        },
+        "foldLines": "Ver resultado por línea de negocio, memo y Marketplace",
+        "foldStatement": "Ver estado de resultados completo",
+        "foldBuylist": "Ver compras a vendedores (tabla de siempre)",
+        "foldShipping": "Ver guías y contracargos (tabla de siempre)",
+        "sectionNames": {
+          "trend": "Tendencia de ventas",
+          "byLine": "Qué línea deja el dinero",
+          "topSets": "Ranking de sets",
+          "goals": "Metas",
+          "toDate": "A la fecha",
+          "queues": "Colas de hoy"
+        },
+        "trend": {
+          "kicker": "Tendencia · Ventas",
+          "q": "¿Vamos adelante o atrás del periodo anterior?",
+          "ahead": "Adelante por {amount} contra el mismo tramo anterior.",
+          "behind": "Atrás por {amount} contra el mismo tramo anterior.",
+          "none": "Aún no hay con qué comparar.",
+          "now": "Este periodo",
+          "before": "Periodo anterior",
+          "aria": "Ventas netas acumuladas: este periodo {now}, periodo anterior {before}.",
+          "caption": "Ventas netas acumuladas por día. {orders} pedidos (antes {prevOrders}) · ticket promedio {ticket} (antes {prevTicket})."
+        },
+        "byLine": {
+          "kicker": "Composición · Finanzas",
+          "q": "¿Qué línea deja el dinero?",
+          "answer": "{line}: {sale} de la venta y {result} del resultado.",
+          "none": "Aún no hay ventas por línea en este periodo.",
+          "legend": "Barra gris: parte de la venta neta. Barra negra: parte del resultado antes de gastos fijos.",
+          "aria": "Por línea de negocio: parte de la venta y parte del resultado.",
+          "ofSale": "{pct} de la venta",
+          "ofResult": "{pct} del resultado",
+          "marginOf": "margen {pct}",
+          "sale": "% de la venta",
+          "result": "% del resultado",
+          "contribution": "Resultado"
+        },
+        "topSets": {
+          "kicker": "Ranking · Ventas",
+          "q": "¿Qué se está vendiendo?",
+          "answer": "{set} es el set que más vende: {amount}.",
+          "none": "Sin ventas de sets en este periodo.",
+          "aria": "Sets más vendidos por importe.",
+          "customers": "Clientes: {total} · {returning} ya habían comprado · {fresh} nuevos."
+        },
+        "goals": {
+          "kicker": "Metas · Lanzamiento",
+          "q": "¿Cómo vamos contra las metas?",
+          "monthly": "Llevas {pct} de la meta del periodo ({target}).",
+          "launch": "Avance de las metas de lanzamiento.",
+          "unset": "Aún no hay metas fijadas.",
+          "legend": "La raya al final de cada barra es la meta.",
+          "monthlyLabel": "Ventas netas del periodo"
+        },
+        "cascade": {
+          "kicker": "Cascada · Finanzas",
+          "q": "¿A dónde se va cada peso?",
+          "answer": "Lo que más se lleva es {step}: {amount}.",
+          "aria": "De la venta bruta {gross} al resultado {result}.",
+          "grossSales": "Venta bruta",
+          "discounts": "Descuentos",
+          "refunds": "Reembolsos",
+          "cogs": "Costo de lo vendido",
+          "paymentFee": "Comisión de pago",
+          "shippingResult": "Resultado del envío",
+          "fixedCosts": "Gastos fijos",
+          "result": "Resultado",
+          "resultBefore": "Resultado antes de gastos fijos"
+        },
+        "lines": {
+          "kicker": "Líneas · Finanzas",
+          "q": "¿Qué línea aporta más?",
+          "answer": "{line} aporta más: {amount}.",
+          "aria": "Resultado por línea de negocio."
+        },
+        "queues": {
+          "kicker": "Hoy · Operación e inventario",
+          "q": "¿Qué necesita atención hoy?",
+          "overdueAnswer": "{count, plural, one {# pieza por reponer ya venció su plazo.} other {# piezas por reponer ya vencieron su plazo.}}",
+          "clearAnswer": "Nada vencido hoy.",
+          "ship": "Por enviar",
+          "vault": "A bóveda",
+          "toReplace": "Por reponer",
+          "stuckRefunds": "Reembolsos detenidos",
+          "queue": "Cola",
+          "count": "Cantidad",
+          "oldest": "La más vieja",
+          "oldestAge": "la más vieja: {age}",
+          "overdueTag": "{count} vencidas",
+          "aria": "Colas de hoy: por enviar {ship}, a bóveda {vault}, por reponer {toReplace} ({overdue} vencidas)."
+        },
+        "sales": {
+          "weekday": {
+            "kicker": "Calendario · Ventas",
+            "q": "¿Qué días se vende?",
+            "answer": "El día más fuerte es {day}, con {orders} pedidos.",
+            "aria": "Pedidos por día de la semana.",
+            "day": "Día de la semana"
+          },
+          "sets": {
+            "kicker": "Ranking · Ventas",
+            "q": "¿Qué se está vendiendo?",
+            "answer": "{set} es el set que más vende: {amount}.",
+            "none": "Sin ventas de sets en este periodo.",
+            "aria": "Sets más vendidos por importe.",
+            "customers": "Clientes: {total} · {returning} ya habían comprado · {fresh} nuevos.",
+            "seeAll": "Ver todos los sets"
+          },
+          "goal": {
+            "kicker": "Meta · Ventas",
+            "q": "¿Llegamos a la meta?",
+            "answer": "Llevas {pct} de la meta del periodo ({target}).",
+            "label": "Ventas netas",
+            "legend": "La raya al final de la barra es la meta, prorrateada por día."
+          }
+        },
+        "purchases": {
+          "paid": "Pagado a vendedores",
+          "requestsPaid": "Solicitudes pagadas",
+          "fee": "Tarifa retenida",
+          "guideMargin": "Resultado de guías",
+          "profit": {
+            "kicker": "Ganancia · Compras",
+            "q": "¿Cuánto deja lo que compramos?",
+            "answer": "Lo ya vendido de lo comprado deja {profit}; se ha recuperado {recovered} de lo pagado.",
+            "scope": "De lo comprado en el periodo, lo ya vendido a hoy.",
+            "aria": "Pagado {paid} contra ya vendido {sold}.",
+            "paid": "Pagado",
+            "soldRevenue": "Ya vendido",
+            "potential": "Aparte, sin sumar: {pieces} piezas aún sin vender, a costo {cost} y a precio de lista {list}.",
+            "costMissing": "{n} piezas sin costo: cuentan como costo cero.",
+            "folio": "Folio",
+            "paidCol": "Pagado",
+            "sold": "Vendidas",
+            "profitCol": "Ganancia",
+            "seeRequests": "Ver solicitudes"
+          },
+          "pace": {
+            "kicker": "Ritmo · Compras",
+            "q": "¿Repones al ritmo que vendes?",
+            "more": "Pagaste {paid} a vendedores y lo vendido costó {cogs}: repones por encima de lo que vendes.",
+            "less": "Pagaste {paid} a vendedores y lo vendido costó {cogs}: repones por debajo de lo que vendes.",
+            "aria": "Costo de lo vendido {cogs} contra pagado a vendedores {paid}.",
+            "cogs": "Costo de lo vendido",
+            "paid": "Pagado a vendedores"
+          },
+          "guides": {
+            "kicker": "Guías · Compras",
+            "q": "¿Se pagan solas las guías?",
+            "pay": "Sí: la tarifa retenida cubre las guías.",
+            "cost": "No: las guías cuestan {amount} más que la tarifa retenida.",
+            "aria": "Tarifa retenida {fee} contra costo de guías {guide}."
+          },
+          "when": {
+            "kicker": "Calendario · Compras",
+            "q": "¿Cuándo compras?",
+            "answer": "{count, plural, one {# solicitud pagada} other {# solicitudes pagadas}} por {amount}.",
+            "aria": "Pagado a vendedores por día; total {amount}.",
+            "requests": "Solicitudes"
+          },
+          "profitFigure": "Ganancia de lo comprado"
+        },
+        "stock": {
+          "pendingPrice": "Piezas sin precio",
+          "potential": "Ganancia potencial",
+          "value": {
+            "kicker": "Valor · Inventario",
+            "q": "¿Cuánto vale lo que tengo?",
+            "answer": "A precio de referencia hay {amount} más que a costo.",
+            "aria": "A referencia {ref}, a costo {cost}."
+          },
+          "aging": {
+            "kicker": "Antigüedad · Inventario",
+            "q": "¿Cuánto dinero está parado?",
+            "qPieces": "¿Cuántas piezas llevan mucho tiempo?",
+            "answer": "{amount} a costo llevan más de {days} días ({share} de las piezas).",
+            "legend": "Barras en bermellón: más de {days} días. Días de inventario: {doi}.",
+            "aria": "Antigüedad del inventario: {total} piezas, {idle} con más de {days} días.",
+            "bucket": "{key} d",
+            "age": "Antigüedad (días)",
+            "cost": "A costo",
+            "list": "A lista"
+          },
+          "restock": {
+            "kicker": "Lista · Inventario",
+            "q": "¿Qué reponer?",
+            "answer": "{card} es la más pedida: {count, plural, one {# persona la busca} other {# personas la buscan}}.",
+            "aria": "Cartas más buscadas por los clientes.",
+            "wanted": "{count} la buscan",
+            "seeAll": "Ver la lista completa",
+            "fold": "Ver lista de compra completa"
+          },
+          "shrink": {
+            "kicker": "Merma · Inventario",
+            "q": "¿Cuánto se pierde?",
+            "answer": "{pieces, plural, one {# pieza} other {# piezas}} de merma en 90 días, a costo {amount}.",
+            "missing": "Sin costo: {cost} piezas · sin precio: {price} piezas."
+          }
+        },
+        "ops": {
+          "oldest": "la más vieja: {age}",
+          "flow": {
+            "kicker": "Flujo · Operación",
+            "q": "¿Entra más de lo que sale?",
+            "keeping": "Entraron {inn} solicitudes de envío y salieron {out}: se mantiene al día.",
+            "piling": "Entraron {inn} solicitudes de envío y salieron {out}: se acumula trabajo.",
+            "aria": "Solicitudes de envío por día: entraron {inn}, salieron {out}.",
+            "in": "Entran",
+            "out": "Salen",
+            "orders": "Pedidos nuevos"
+          },
+          "shipping": {
+            "kicker": "Envíos · Operación",
+            "q": "¿El envío se paga solo?",
+            "pays": "Sí: lo cobrado cubre el costo de las guías.",
+            "costs": "No: el envío te cuesta {amount} más de lo que cobras.",
+            "aria": "Envío cobrado {charged} contra costo {cost}.",
+            "charged": "Envío cobrado",
+            "cost": "Costo de guías"
+          }
+        }
+      },
+      "settings": {
+        "title": "Ajustes de reportes",
+        "intro": "Aquí decides cuándo un número pide atención, cuál es tu meta y qué ves en la Junta. Se aplica de inmediato a todos los periodos.",
+        "fields": {
+          "attentionBps": "Umbral de «Atención» (%)",
+          "marginDropBps": "Caída de margen que avisa (puntos)",
+          "minMarginBps": "Margen bruto mínimo (%)",
+          "monthlyGoalCents": "Meta mensual de ventas netas (pesos)",
+          "idleDays": "Días para «dinero parado»",
+          "rankingSize": "Tamaño de los rankings",
+          "juntaSections": "Secciones de la Junta y su orden"
+        },
+        "hints": {
+          "attentionBps": "Un cambio de este tamaño o mayor, hacia lo malo, marca «Atención». Por defecto {def} %.",
+          "marginDropBps": "Si el margen baja al menos esto, el titular lo avisa. Por defecto {def} puntos.",
+          "minMarginBps": "Vacío = sin regla. Por debajo, la cifra dice «Bajo el margen mínimo».",
+          "monthlyGoalCents": "Vacío = sin meta. Se prorratea por día en periodos parciales.",
+          "goalNow": "Meta actual: {amount} al mes.",
+          "idleDays": "Una pieza con más días que esto cuenta como parada. Por defecto {def}.",
+          "rankingSize": "Cuántos renglones se ven antes de «Ver tabla». Por defecto {def}.",
+          "juntaSections": "Las cifras y el titular siempre van primero. Reordena u oculta el resto."
+        },
+        "save": "Guardar ajustes",
+        "saved": "Ajustes guardados.",
+        "unchanged": "No hay cambios que guardar.",
+        "invalid": "Revisa este dato.",
+        "invalidField": "No se pudo guardar: revisa «{field}».",
+        "moveUp": "Subir {name}",
+        "moveDown": "Bajar {name}",
+        "hide": "Ocultar",
+        "hidden": "Ocultas:",
+        "show": "Mostrar {name}"
+      },
+      "fixed": {
+        "title": "Gastos fijos",
+        "intro": "Captura una vez cuánto pagas al mes por cada servicio; rige hasta que lo cambies. Sin captura, el resultado se rotula «antes de gastos fijos».",
+        "missing": "{n, plural, one {Falta # gasto por capturar} other {Faltan # gastos por capturar}}",
+        "allSet": "Todos los gastos tienen monto",
+        "monthTotal": "Total mensual: {amount}",
+        "pending": "Por capturar",
+        "current": "Vigente: {amount} al mes",
+        "amountLabel": "Monto mensual (pesos)",
+        "sinceLabel": "Cambiar desde (mes)",
+        "save": "Guardar",
+        "archive": "Archivar",
+        "nameLabel": "Nuevo concepto",
+        "add": "Agregar",
+        "errors": {
+          "generic": "No se pudo guardar. Revisa el dato e intenta de nuevo.",
+          "FIXED_COST_NAME_TAKEN": "Ya existe un gasto con ese nombre.",
+          "FIXED_COST_MONTH_LOCKED": "Ese mes ya no se puede cambiar.",
+          "FIXED_COST_MONTH_TAKEN": "Ese mes ya tiene otro monto.",
+          "FIXED_COST_AMOUNT_INVALID": "El monto debe ser un número de pesos, cero o más."
+        }
       }
     },
     "vaults": {
@@ -8250,19 +8688,45 @@
         "superOnly": "Solo el dueño puede ver y liberar piezas frenadas.",
         "badge": "{count, plural, one {# frenada por costo} other {# frenadas por costo}}",
         "mode": {
-          "shadow": { "title": "Modo prueba", "body": "La lista se llena para que veas qué se frenaría, pero NO se oculta ninguna pieza ni cambia ningún precio en la tienda. Solo informa: liberar o quitar un mínimo se habilita cuando el freno esté activo." },
-          "on": { "title": "Freno activo", "body": "Las piezas frenadas NO se ofrecen en la tienda; las liberadas se venden a su precio mínimo si el mercado baja de él." },
-          "off": { "title": "Freno apagado", "body": "No se evalúa ni se frena nada: la tienda se comporta como antes." }
+          "shadow": {
+            "title": "Modo prueba",
+            "body": "La lista se llena para que veas qué se frenaría, pero NO se oculta ninguna pieza ni cambia ningún precio en la tienda. Solo informa: liberar o quitar un mínimo se habilita cuando el freno esté activo."
+          },
+          "on": {
+            "title": "Freno activo",
+            "body": "Las piezas frenadas NO se ofrecen en la tienda; las liberadas se venden a su precio mínimo si el mercado baja de él."
+          },
+          "off": {
+            "title": "Freno apagado",
+            "body": "No se evalúa ni se frena nada: la tienda se comporta como antes."
+          }
         },
         "totals": "{blocked, plural, one {# producto frenado} other {# productos frenados}} · {released, plural, one {# liberado} other {# liberados}} · {blockedPieces, plural, one {# pieza con tu precio frenada} other {# piezas con tu precio frenadas}} · {releasedPieces, plural, one {# liberada} other {# liberadas}} · pérdida estimada {loss}",
         "shadowBlocked": "El modo prueba solo informa: liberar o quitar un mínimo se habilita cuando el freno esté activo. No se guardó nada.",
         "filterLabel": "Filtrar por estado",
-        "filter": { "all": "Todas", "blocked": "Frenadas", "released": "Liberadas" },
-        "status": { "blocked": "Frenada", "released": "Liberada" },
+        "filter": {
+          "all": "Todas",
+          "blocked": "Frenadas",
+          "released": "Liberadas"
+        },
+        "status": {
+          "blocked": "Frenada",
+          "released": "Liberada"
+        },
         "suspect": "Dato dudoso",
         "belowCost": "Mínimo bajo el costo",
         "empty": "No hay piezas en esta lista.",
-        "col": { "pieces": "Piezas", "avgCost": "Costo promedio", "minMax": "Costo mín – máx", "market": "Precio de mercado", "estLoss": "Pérdida por pieza · total", "minPrice": "Precio mínimo", "zeroCost": "Sin costo (fuera del promedio)", "breakeven": "Precio de equilibrio", "suggested": "Precio sugerido" },
+        "col": {
+          "pieces": "Piezas",
+          "avgCost": "Costo promedio",
+          "minMax": "Costo mín – máx",
+          "market": "Precio de mercado",
+          "estLoss": "Pérdida por pieza · total",
+          "minPrice": "Precio mínimo",
+          "zeroCost": "Sin costo (fuera del promedio)",
+          "breakeven": "Precio de equilibrio",
+          "suggested": "Precio sugerido"
+        },
         "expiresIn": "{days, plural, one {El mínimo vence en # día} other {El mínimo vence en # días}} si no hay existencias.",
         "release": "Liberar con precio…",
         "edit": "Cambiar precio mínimo…",
@@ -8270,7 +8734,12 @@
         "revokeConfirm": "Se vuelve a evaluar: si sigue perdiendo, queda frenada. También quita la liberación de sus piezas con «Precio tuyo».",
         "revokeYes": "Sí, quitar",
         "cancel": "Cancelar",
-        "pager": { "label": "Paginación", "prev": "Anterior", "next": "Siguiente", "of": "Página {page} de {pages} · {total, plural, one {# producto} other {# productos}}" },
+        "pager": {
+          "label": "Paginación",
+          "prev": "Anterior",
+          "next": "Siguiente",
+          "of": "Página {page} de {pages} · {total, plural, one {# producto} other {# productos}}"
+        },
         "info": {
           "summary": "Informativo",
           "intro": "Solo para que lo veas; no hay nada que hacer aquí. Informativo de ventas, no se frena nada.",
@@ -8280,9 +8749,19 @@
         },
         "owner": {
           "chip": "Precio tuyo",
-          "col": { "ownPrice": "Tu precio (fuente)", "net": "Te queda neto" },
-          "source": { "piece": "precio de la pieza", "override": "precio fijado", "bounty": "bounty" },
-          "minSource": { "sku": "Vende al mínimo vigente de su producto.", "own": "Vende a su propio mínimo." },
+          "col": {
+            "ownPrice": "Tu precio (fuente)",
+            "net": "Te queda neto"
+          },
+          "source": {
+            "piece": "precio de la pieza",
+            "override": "precio fijado",
+            "bounty": "bounty"
+          },
+          "minSource": {
+            "sku": "Vende al mínimo vigente de su producto.",
+            "own": "Vende a su propio mínimo."
+          },
           "revokeConfirm": "Se vuelve a evaluar la pieza: si sigue perdiendo, queda frenada.",
           "revoke": "Quitar liberación",
           "revoked": "Liberación quitada: {name}.",
@@ -8293,7 +8772,12 @@
             "lossWarning": "A este mínimo vendes la pieza con pérdida."
           }
         },
-        "chip": { "blocked": "Frenada por costo", "blockedTest": "Se frenaría (prueba)", "released": "Liberada", "testHint": "Modo prueba: no se oculta nada ni cambia ningún precio." },
+        "chip": {
+          "blocked": "Frenada por costo",
+          "blockedTest": "Se frenaría (prueba)",
+          "released": "Liberada",
+          "testHint": "Modo prueba: no se oculta nada ni cambia ningún precio."
+        },
         "ms": {
           "title": "Costo y margen",
           "floorLink": "Ver en «Frenadas por costo»",
@@ -8309,10 +8793,18 @@
           "zeroCost": "{pieces} ({zero} sin costo)",
           "suspect": "Dato dudoso",
           "ownPriced": "{count, plural, one {# con tu precio} other {# con tu precio}}",
-          "floor": { "blocked": "Frenada por costo", "blockedTest": "Se frenaría (prueba)", "released": "Liberada" }
+          "floor": {
+            "blocked": "Frenada por costo",
+            "blockedTest": "Se frenaría (prueba)",
+            "released": "Liberada"
+          }
         },
         "kindLabel": "Filtrar por tipo",
-        "kind": { "all": "Todo", "sku": "Productos", "piece": "Piezas con tu precio" },
+        "kind": {
+          "all": "Todo",
+          "sku": "Productos",
+          "piece": "Piezas con tu precio"
+        },
         "released": "Liberada: {name}.",
         "revoked": "Mínimo quitado: {name}.",
         "modal": {
@@ -8341,7 +8833,12 @@
         "saved": "Costo guardado: {name}.",
         "acquiredAt": "Alta: {date}",
         "loadMore": "Ver más",
-        "origin": { "compra": "Compra", "aportacion_en_especie": "Aportación en especie", "buylist": "Compra a vendedor", "unknown": "Origen desconocido" },
+        "origin": {
+          "compra": "Compra",
+          "aportacion_en_especie": "Aportación en especie",
+          "buylist": "Compra a vendedor",
+          "unknown": "Origen desconocido"
+        },
         "badge": "{count, plural, one {# pieza sin costo} other {# piezas sin costo}}"
       },
       "tabs": {
@@ -9655,6 +10152,13 @@
           "ai": "Asistentes de IA",
           "other": "Directo y otros",
           "table": "Ver la tabla del día por día"
+        },
+        "funnel": {
+          "kicker": "Embudo · Marketing",
+          "q": "¿Dónde se cae la gente?",
+          "answer": "De visitante a compra, estas son las cifras de la semana.",
+          "note": "Son cifras de la semana (mezclan personas y eventos): no son una tasa de conversión.",
+          "aria": "Cifras de la semana: {list}."
         }
       },
       "help": {
