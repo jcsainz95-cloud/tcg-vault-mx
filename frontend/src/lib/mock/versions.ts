@@ -51,7 +51,7 @@ export function mockVersionOptions(groups: GroupedListingDTO[]): VersionOptionDT
   const raw = groups.filter((g) => g.productType === 'raw');
   const out: VersionOptionDTO[] = [];
   for (const lang of ['en', 'es'] as const) {
-    const gs = raw.filter((g) => g.version.stamp == null && g.version.language === lang);
+    const gs = raw.filter((g) => g.version.stamp == null && !g.version.pattern && g.version.language === lang);
     if (gs.length === 0) continue;
     const finishes = new Set(gs.map((g) => g.finish));
     const cheapest = [...gs].sort((a, b) => a.displayPriceCents - b.displayPriceCents)[0];
@@ -65,6 +65,25 @@ export function mockVersionOptions(groups: GroupedListingDTO[]): VersionOptionDT
       stockCount: gs.reduce((n, g) => n + g.stockCount, 0),
       representativeInventoryItemId: cheapest.representativeInventoryItemId,
     });
+  }
+  // §BALL: cada versión con patrón es SU fila (idioma en/es), después de la fila base y antes de las ligas; precio propio.
+  const patterned = raw.filter((g) => g.version.pattern != null && g.version.stamp == null);
+  const patternRows = new Map<string, GroupedListingDTO[]>();
+  for (const g of patterned) patternRows.set(g.version.pattern!.code, [...(patternRows.get(g.version.pattern!.code) ?? []), g]);
+  for (const row of [...patternRows.values()].sort((a, b) => Math.min(...a.map((g) => g.displayPriceCents)) - Math.min(...b.map((g) => g.displayPriceCents)))) {
+    for (const lang of ['en', 'es'] as const) {
+      const g = row.find((x) => x.version.language === lang);
+      if (!g) continue;
+      out.push({
+        optionKey: `${g.version.key}.${g.finish}`,
+        version: g.version,
+        finish: g.finish,
+        finishLabel: g.finishLabel,
+        fromPriceCents: g.displayPriceCents,
+        stockCount: g.stockCount,
+        representativeInventoryItemId: g.representativeInventoryItemId,
+      });
+    }
   }
   const stamped = raw.filter((g) => g.version.stamp != null);
   const rows = new Map<string, GroupedListingDTO[]>();
@@ -129,6 +148,24 @@ export function mockCardVersions(cardId: string, cardFinishes: Finish[], basePri
   if (cardId === 'c-pawmi-sv08') {
     stamps.push({ stamp: { type: 'league', label: null, productId: 651001 }, finishes: ['holofoil'], price: 12000 });
     stamps.push({ stamp: { type: 'prize_pack', label: null, productId: 651002 }, finishes: ['reverse_holo', 'holofoil'], price: 15000 });
+  }
+  // §BALL: Noctowl PRE 78 con tres versiones de patrón, cada una con SU mercado (no el del reverse normal).
+  if (cardId === 'c-ball-noctowl-078') {
+    const patterns = [
+      { pattern: { code: 'poke_ball', label: 'Poke Ball Pattern' }, price: 8220 },
+      { pattern: { code: 'master_ball', label: 'Master Ball Pattern' }, price: 31000 },
+      { pattern: { code: 'energy_symbol', label: 'Energy Symbol Pattern' }, price: null },
+    ];
+    for (const { pattern, price } of patterns) {
+      for (const language of ['en', 'es'] as const) {
+        const p = language === 'en' ? price : pct(price);
+        combos.push({
+          finish: 'reverse_holo', finishLabel: 'reverse_holo', language, stamp: null, pattern, priceSource: 'own_market',
+          previewPriceCents: p, baseReferenceMxnCents: price, appliedMarketPct: language === 'es' ? 75 : null,
+          buySuggestedCents: language === 'en' ? buy(price) : pct(buy(price)), unavailableReason: p == null ? 'no_market' : null,
+        });
+      }
+    }
   }
   for (const s of MOCK_ATTACHED.get(cardId) ?? []) stamps.push({ stamp: s, finishes: ['normal'], price: 9000 });
   for (const { stamp, finishes, price } of stamps) {

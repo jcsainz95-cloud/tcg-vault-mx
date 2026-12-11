@@ -19,6 +19,7 @@ import {
 import { asApiError } from '@/lib/api-client';
 import type { Finish } from '@/types/contract';
 import { pesosToCents } from '@/lib/money-input';
+import { patternChoiceRequired } from './versions';
 import {
   QUEUE_MAX_ATTEMPTS,
   canEnqueue,
@@ -36,6 +37,8 @@ export interface ShotEdits {
   language: string;
   finish: Finish;
   cardProductId?: number;
+  /** §BALL: `undefined` = sin elegir; `null` = «Reverse normal»; código = versión con patrón. */
+  pattern?: string | null;
   gradeValue?: string;
   gradingCompany?: string;
   /** slab: certificado leído o tecleado (FT-22b) */
@@ -47,7 +50,7 @@ export interface ShotEdits {
 export type ConfirmState =
   | { state: 'idle' }
   | { state: 'saving' }
-  | { state: 'error'; reason: 'offline' | 'noMarket' | 'aboveMarket' | 'cert' | 'generic' }
+  | { state: 'error'; reason: 'offline' | 'noMarket' | 'aboveMarket' | 'cert' | 'patternRequired' | 'patternNotFound' | 'patternMismatch' | 'generic' }
   | { state: 'done'; folios: string[]; published: boolean | null; alreadyApplied: boolean };
 
 export interface Shot {
@@ -105,8 +108,11 @@ export interface NewShot {
 }
 
 /** Motivo del fallo al confirmar, por `code`/campo (nunca el `message` del servidor, que viene en inglés). */
-export function shotErrorReason(code: string, details?: unknown): 'aboveMarket' | 'noMarket' | 'cert' | 'generic' {
+export function shotErrorReason(code: string, details?: unknown): 'aboveMarket' | 'noMarket' | 'cert' | 'patternRequired' | 'patternNotFound' | 'patternMismatch' | 'generic' {
   if (code === 'COST_ABOVE_MARKET') return 'aboveMarket';
+  if (code === 'PATTERN_CHOICE_REQUIRED') return 'patternRequired';
+  if (code === 'PATTERN_NOT_FOUND') return 'patternNotFound';
+  if (code === 'PATTERN_FINISH_MISMATCH') return 'patternMismatch';
   if (/PRICE|MARKET/.test(code)) return 'noMarket';
   const fields = (details as { fields?: Array<{ field?: unknown }> } | undefined)?.fields;
   if (Array.isArray(fields) && fields.some((f) => f?.field === 'certNumber')) return 'cert';
@@ -346,6 +352,11 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
     async (id: string, opts: { aboveMarketOk?: boolean } = {}) => {
       const s = shotsRef.current.find((x) => x.id === id);
       if (!s || !s.chosen || !s.edits || confirming.current.has(id) || s.confirm.state === 'done') return;
+      // §BALL-9: carta con versiones de patrón + reverse sin elegir ⇒ no se envía (nunca se carga un Ball sola).
+      if (patternChoiceRequired(s.chosen, s.edits.finish) && s.edits.pattern === undefined) {
+        patch(id, { confirm: { state: 'error', reason: 'patternRequired' } });
+        return;
+      }
       confirming.current.add(id);
       patch(id, { confirm: { state: 'saving' } });
       let costCents: number | undefined;
@@ -361,7 +372,7 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
       try {
         const res = await confirmPhotoItem({
           clientShotId: id, candidate: s.chosen, quantity: s.edits.quantity, language: s.edits.language, finish: s.edits.finish,
-          cardProductId: s.edits.cardProductId, gradingCompany: s.edits.gradingCompany, gradeValue: s.edits.gradeValue, certNumber: s.edits.certNumber?.trim() || undefined,
+          cardProductId: s.edits.cardProductId, pattern: s.edits.pattern, gradingCompany: s.edits.gradingCompany, gradeValue: s.edits.gradeValue, certNumber: s.edits.certNumber?.trim() || undefined,
           costCents, confirmAboveMarket: opts.aboveMarketOk,
         });
         const line = res.results[0];

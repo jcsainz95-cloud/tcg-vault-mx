@@ -2,7 +2,8 @@
 
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
-import type { BuylistStampDTO, BuylistVersionDTO, CardLanguage } from '@/types/contract';
+import type { BuylistPatternDTO, BuylistStampDTO, BuylistVersionDTO, CardLanguage } from '@/types/contract';
+import { usePatternLabel } from './PatternText';
 import { formatMoneyCents } from '@/lib/format';
 import { cn } from '@/lib/cn';
 
@@ -17,6 +18,7 @@ export function StampSegment({
   name,
   language,
   stampOptions,
+  patternOptions = [],
   versions,
   selectedProductId,
   onChange,
@@ -26,6 +28,8 @@ export function StampSegment({
   name: string;
   language: CardLanguage;
   stampOptions: BuylistStampDTO[];
+  /** §BALL: versiones con patrón (Poké Ball…); cada una con SU oferta en `versions[]`, igual que una liga. */
+  patternOptions?: BuylistPatternDTO[];
   versions: BuylistVersionDTO[];
   /** `null`/`undefined` = normal. */
   selectedProductId: number | null | undefined;
@@ -37,6 +41,7 @@ export function StampSegment({
   const tl = useTranslations('buylist.lang');
   const tv = useTranslations('version');
   const locale = useLocale() as AppLocale;
+  const patternName = usePatternLabel();
   const selected = selectedProductId ?? null;
   const options: { productId: number | null; label: string }[] = [
     { productId: null, label: t('name.normal') },
@@ -45,11 +50,12 @@ export function StampSegment({
       // La etiqueta del servidor es la de la venta (`card-version`); sin ella, el nombre del tipo de liga.
       label: o.label || (tv.has(`chip.${o.type}`) ? tv(`chip.${o.type}`) : t('name.league')),
     })),
+    ...patternOptions.map((o) => ({ productId: o.productId, label: patternName(o) })),
   ];
   return (
     <div role="group" aria-label={t('group', { name })} data-testid={testId} className="mt-2 flex w-full flex-wrap gap-y-1">
       {options.map((o, i) => {
-        const cents = versions.find((v) => v.language === language && (v.stamp?.productId ?? null) === o.productId)?.offerCents ?? null;
+        const cents = versions.find((v) => v.language === language && (v.stamp?.productId ?? v.pattern?.productId ?? null) === o.productId)?.offerCents ?? null;
         const isSel = selected === o.productId;
         const off = disabled || (!isSel && cents == null);
         return (

@@ -36,11 +36,21 @@ export interface StampDTO {
   /** §ALTA-LIGA-2: versión creada a mano desde el alta rápida (`productId < 0`). */
   manual?: boolean;
 }
+/**
+ * §BALL (`API_CONTRACT_BALL.md` §4). Versión con patrón (Poké Ball, Master Ball…). `code` normalizado (`poke_ball`); el texto
+ * lo pone el front por `code` (`pattern.label.*`, es/en) y cae a `label` si el código no tiene rótulo. Sin jerga: «versión».
+ */
+export interface PatternDTO {
+  code: string;
+  label: string;
+}
 /** §IDS.5. `key` = `en` | `es` | `en.<productId>` | `es.<productId>` (la compone el SERVIDOR). */
 export interface VersionDTO {
   key: string;
   language: CardLanguage;
   stamp: StampDTO | null;
+  /** §BALL: patrón de la versión (no llega hasta que backend lo publique ⇒ opcional). `null`/ausente = sin patrón. */
+  pattern?: PatternDTO | null;
 }
 /**
  * §IDS.5 — una entrada de `versions[]` de la ficha: una por (producto de liga × acabado) con existencia y una por
@@ -80,6 +90,8 @@ export interface VersionComboDTO {
   unavailableReason: VersionUnavailableReason | null;
   /** §ALTA-LIGA-2: `inherited_base` ⇒ precio de la carta normal hasta que llegue el real; `null` sin precio. */
   priceSource?: 'own_market' | 'inherited_base' | null;
+  /** §BALL: versión con patrón (`finish:'reverse_holo'`, `priceSource:'own_market'`); `null`/ausente = reverse normal u otra. */
+  pattern?: PatternDTO | null;
 }
 export interface StampedCandidateDTO {
   tcgplayerProductId: number;
@@ -3384,6 +3396,8 @@ export interface BuylistQuoteResponse {
   breakdown?: BuylistBreakdownDTO | null;
   /** §BUYLIST-ES F4 (§3.4): ligas de la carta (vacío/ausente ⇒ sin segmento «De liga») y todas sus versiones elegibles. */
   stampOptions?: BuylistStampDTO[];
+  /** §BALL: versiones con patrón de la carta, cada una con su `productId` (= `cardProductId` del producto) y su oferta en `versions[]`. */
+  patternOptions?: BuylistPatternDTO[];
   versions?: BuylistVersionDTO[];
 }
 
@@ -3437,6 +3451,8 @@ export interface BuylistQuotePayload {
   breakdown?: BuylistBreakdownDTO | null;
   /** §BUYLIST-ES F4 (§3.4): ligas de la carta (vacío/ausente ⇒ sin segmento «De liga») y todas sus versiones elegibles. */
   stampOptions?: BuylistStampDTO[];
+  /** §BALL: versiones con patrón de la carta, cada una con su `productId` (= `cardProductId` del producto) y su oferta en `versions[]`. */
+  patternOptions?: BuylistPatternDTO[];
   versions?: BuylistVersionDTO[];
 }
 
@@ -3524,6 +3540,11 @@ export interface BuylistBreakdownDTO {
 }
 
 /** §BUYLIST-ES F4 (§3.4) · versión de liga de una carta: `{type,label,productId}` (la etiqueta sale de `card-version.ts`). */
+/** §BALL: versión con patrón en el cotizador/buylist; `productId` es el `CardProduct` del patrón (viaja como `cardProductId`). */
+export interface BuylistPatternDTO extends PatternDTO {
+  productId: number;
+}
+
 export interface BuylistStampDTO {
   type: string;
   label: string;
@@ -3539,6 +3560,8 @@ export interface BuylistVersionDTO {
   key: string;
   language: CardLanguage;
   stamp: BuylistStampDTO | null;
+  /** §BALL: versión con patrón y su propia oferta (curva sobre SU mercado); el cliente no la calcula. */
+  pattern?: BuylistPatternDTO | null;
   offerCents: number | null;
   reason: 'no_reference' | 'language_not_eligible' | 'precio_pendiente' | null;
 }
@@ -3573,6 +3596,8 @@ export interface SellItemDTO {
    * lo recibido en el mismo orden de §3. Ausentes ⇒ servidor anterior ⇒ no se pinta nada.
    */
   stamp?: BuylistStampDTO | null;
+  /** §BALL: versión con patrón declarada (viaja como `productId` de la línea); `null`/ausente = sin patrón. */
+  pattern?: BuylistPatternDTO | null;
   receivedLanguage?: CardLanguage | null;
   receivedStamp?: BuylistStampDTO | null;
   receivedVersionSet?: boolean;
@@ -3890,6 +3915,8 @@ export interface InventoryItemDTO {
   sealedCondition?: SealedCondition;
   // v1.6-finish: acabado de la copia física (M1). graded/sealed → "normal".
   finish?: Finish;
+  /** §BALL-14: versión con patrón de la pieza (`null`/ausente = sin patrón). */
+  pattern?: PatternDTO | null;
   gradingCompany?: GradingCompany;
   gradeValue?: string;
   // v1.2: nº de certificado PSA/CGC (requerido para publicar una gradeada).
@@ -4178,6 +4205,8 @@ export interface MasterSetVariantDTO {
     spanishEligible?: boolean;
     // §BUYLIST-ES-VISIBLE (hallazgo d): ligas y versiones de la carta; pasan tal cual del batch para que el carrito ofrezca «De liga».
     stampOptions?: BuylistStampDTO[];
+    /** §BALL: versiones con patrón de la carta, cada una con su `productId` (= `cardProductId` del producto) y su oferta en `versions[]`. */
+    patternOptions?: BuylistPatternDTO[];
     versions?: BuylistVersionDTO[];
   } | null;
   // v1.22-2-finish-display (N-16): espejo de conveniencia = (finish ∈ displayFinishes de la celda).
@@ -5038,6 +5067,9 @@ export interface BatchInventoryItemInput {
   // 422 FINISH_NOT_AVAILABLE; versión no default con `listPriceCents` ⇒ 422 (I-4). Mismos campos que `items` (IDS-F11).
   language?: CardLanguage;
   cardProductId?: number;
+  // §BALL-8: `pattern` solo con `finish='reverse_holo'` (si no, 422 PATTERN_FINISH_MISMATCH). Carta con patrones + reverse +
+  // campo AUSENTE ⇒ 422 PATTERN_CHOICE_REQUIRED: `null` explícito = «Reverse normal»; un código = ese patrón.
+  pattern?: string | null;
   // v1.36 (P-35): 4 campos ADITIVOS solo para productType='sealed' (ignorados en raw/graded).
   // `tcgplayerProductId` + `tcgplayerGroupId` se fijan JUNTOS (uno sin el otro → 422): la pieza
   // NACE MAPEADA (pobla InventoryItem.tcgplayerProductId/GroupId, columnas M-23) ⇒ sealedMarketRef
@@ -9909,4 +9941,44 @@ export interface ImageRepairStatus {
   rejected: number;
   capped: boolean;
   sets: { setId: string; name: string; missing: number }[];
+}
+
+// ===== §BALL · lista de revisión manual (solo super_admin; `API_CONTRACT_BALL.md` §5) =====
+export interface PatternReviewOptionDTO {
+  pattern: PatternDTO;
+  cardProductId: number;
+  priceCents: number | null;
+}
+export interface PatternReviewItemDTO {
+  itemId: string;
+  folio: string;
+  cardId: string;
+  name: string;
+  setCode: string;
+  number: string;
+  language: CardLanguage;
+  finish: Finish;
+  status: string;
+  unitPriceCents: number | null;
+  reason: 'reverse_in_pattern_set' | 'disguised_holofoil';
+  options: PatternReviewOptionDTO[];
+}
+export interface PatternReviewResponse {
+  items: PatternReviewItemDTO[];
+  nextCursor: string | null;
+  totals: { total: number; bySet: Record<string, number> };
+  customerOwnedExcluded: number;
+}
+export interface SetItemPatternRequest {
+  pattern: string | null;
+  expectedCardProductId: number | null;
+  confirmNormal?: true;
+}
+export interface SetItemPatternResponse {
+  itemId: string;
+  folio: string;
+  from: { cardProductId: number | null; finish: Finish };
+  to: { cardProductId: number | null; finish: Finish };
+  unitPriceCents: number | null;
+  priceRefreshQueued: boolean;
 }
