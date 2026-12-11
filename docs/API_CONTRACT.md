@@ -417,4 +417,4 @@ Sin rutas nuevas. **Rompiente:** `POST /admin/pricing/override` (`intent:'graded
 
 ## 6. AUTO (`docs/specs/AUTO_CATALOGO.md`)
 **Aditivo:** `sync-status` suma `lastSuccessAt`, `lastTrigger`, `attempt`; `summary.promos` suma `links`, `discovery`; `promos.tcgcsv[]` suma `source` y `status:'quarantined'`; `graded-estimates/review` suma `quarantined`/`quarantinedCount` (ARCH §5.17). **Cambio:** grupo TCGCSV desconocido ⇒ 404 `TCGCSV_GROUP_UNKNOWN`.
-Contratos aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular `_CELULAR`; ficha cliente `_FICHA_CLIENTE`; flujo buylist `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `_REPORTES_A` (`/admin/reports/settings|headline|buylist/profit|buylist/series|inventory/aging|operations/flow`); `visitOrigin` `_ORIGEN` (prefijo `API_CONTRACT`).
+Contratos aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular `_CELULAR`; ficha cliente `_FICHA_CLIENTE`; flujo buylist `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `_REPORTES_A` (`/admin/reports/settings|headline|buylist/profit|buylist/series|inventory/aging|operations/flow`); `_FOTO` (`/admin/photo/*`); `visitOrigin` `_ORIGEN` (prefijo `API_CONTRACT`).

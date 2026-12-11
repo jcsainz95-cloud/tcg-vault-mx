@@ -97,8 +97,8 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`, 6 entregas; gates qa + seg.): precios del panel (entrada + torneos); QR al correo; cancelar solo antes de empezar.
 16. **§NOMBRE-APELLIDO** (HECHOS 2026-12-09; `API_CONTRACT_NOMBRE_APELLIDO.md`, NA-1..12; gates qa + seg.): nombre y apellidos reales en casillas separadas; incompleto ⇒ se pide al entrar.
 17. **§CS-RECUPERA** (HECHOS 2026-12-09; `API_CONTRACT_CARDSHOW_RECUPERA.md`, CSR-1..22; gates qa + seg.): formulario «Soy: Asistente · Vendedor · Patrocinador» en Contactos; mapa; «TCG HUNT × Jakomi»; privacidad 0.8.
-18. **§BOVEDA-REMEDIAR** (HECHOS 2026-12-10; `docs/API_CONTRACT_BOVEDA_REMEDIAR.md`, BR-1..12; gates qa + seg.): en «Pagadas sin asignar» UN botón por línea «Ya la tengo · agregar a bóveda»: asigna, repone o crea la pieza (costo 70 % del mercado, editable).
-19. **§REPORTES-A** (HECHOS 2026-12-10; `docs/API_CONTRACT_REPORTES_A.md`, RA-1..13; gates qa + seg.): 7 áreas en «Informe de una página»: titular por reglas fijas, ajustes del súper-admin, gastos fijos.
+18. **§BOVEDA-REMEDIAR** (`API_CONTRACT_BOVEDA_REMEDIAR.md`, BR-1..12) y **§REPORTES-A** (`API_CONTRACT_REPORTES_A.md`, RA-1..13) (HECHOS 2026-12-10; qa + seg.): botón «Ya la tengo · agregar a bóveda» (costo 70 %); «Informe de una página» en 7 áreas.
+19. **§FOTO** (HECHOS 2026-12-09/10; `docs/API_CONTRACT_FOTO.md`, FT-1..41, FT-A1..A11; qa + seg.): alta por foto (70 % del mercado, publica sin cola) y cotizador = solo calculadora (curva buylist, sin compra); Claude Haiku, fotos no guardadas, tope y costo en panel.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
 
