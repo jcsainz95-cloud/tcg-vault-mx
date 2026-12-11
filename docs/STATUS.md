@@ -84,13 +84,13 @@ BUS-S4 BAJA (backend, caduca 2027-01-31): migración `20261222100000`: `CREATE I
 BUS-S5 BAJA (backend, aceptada, caduca 2027-01-31): el diagnóstico lee `SearchNoResultDaily` sin re-filtrar PII y su guard `--remote` solo mira el host. Frontend: `safeNext` (`account-routes.ts:54`) acepta `/\host`, NO MEDIDO.
 PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 400 y no el 404 genérico a token ausente/no-string/>200. PF-S2 BAJA (backend/dueño): el enmascarado de `lost_card|stolen_card|fraudulent|pickup_card` es solo del front; la API admin da `failureDetail` crudo a `vault_operator`. PF-S3 BAJA (backend): candado del job de recuperación = bandera en proceso, tope 30/día no atómico (`order-recovery-mail.job.ts:~58`); cierre `pg_advisory_xact_lock` si hay >1 worker. PF-S4 BAJA (backend, aceptada): reenvío posible tras timeout del proveedor y 1 aviso a invitado sin verificar. PF-S5 BAJA (qa/backend): todo reporte filtra por `status`, no por `failureReason`.
 
-## QA (qa) — 2026-12-11 · RE-GATE 2 §LAK + §SPEI sobre 65e79610 · RECHAZADO por 1 regresión de backend (texto de qa, transcrito por el orquestador)
-- Medido: backend tsc/lint 0; unit 670/670 (11 716) con entorno limpio (los 7 rojos del backend eran de entorno); integración 33 suites 1 685/1 685; frontend vitest 7 421 ✓, tsc 0, lint 0, build ok, e2e 8/8; F1 8/8; webhook-events 16 + canario 6/6; doc-size, format-mix, env-census y manifiesto OK. Sondas 9/11 verdes. Mutantes 4/5 mueren (ME sobrevive).
-- Cerrados: F1, I-1 (Q4/Q6 con eventos repetidos/paralelos = 1 devolución), M-1 (mutante «saldo fuera del candado» muere), I-2 (5 de 12, 3/3), M-5 sin reservas colgadas sin fin, S4b sin romper arranque.
-- **BLOQUEANTE B-1 (backend; regla → arquitecto)**: `resolve` con `returnedOutsideStripe:true` y Stripe caído guarda `frozenCents: 0` (`admin-spei.controller.ts:98-107`) ⇒ el barrido devuelve otra vez lo ya pagado por banco (3/3). Regresión de ed65d23b. = SPEI-S7b de seguridad.
-- **IMPORTANTE I-3 (arquitecto decide, backend)**: `frozenCents` nunca baja (`spei.service.ts:326-332,:361`): si el saldo cae bajo lo congelado, depósitos posteriores hasta `frozenCents` se retienen en silencio (P3).
-- Menores: M-5b sin prueba de la guarda succeeded/processing (`orders.service.ts:1602`); M-5c `closed:false`/`requires_action` libera sin cancelar el PI y ningún barrido lo cancela; M-7 resultado `'frozen'` cuando no hay nada que devolver; M-8 (info) dinero nuevo con devolución pending espera ≤24 h. Siguen M-2, M-6, M-4. 1 prueba inestable bajo carga (no identificada).
-- NO MEDIDO: Stripe real (momento en que baja el saldo, `expires_at` MX, 75/90 días), F1 en navegador real, e2e en inglés y cuenta+SPEI, Railway.
+## QA (qa) — 2026-12-11 · RE-GATE 3 §LAK + §SPEI sobre 572bb45f · RECHAZADO por 1 incumplimiento de contrato (texto de qa, transcrito por el orquestador)
+- Medido: backend tsc/lint 0; unit 670/670 (11 716) con entorno limpio; integración 33 suites 1 692/1 692; frontend vitest 7 421 ✓, tsc 0, lint 0, build ok, e2e 8/8; webhook-events 16, canario, doc-size, format-mix, env-census y manifiesto OK. Sondas 15/15 nuevas y 10/11 anteriores. Mutantes 7/7 muertos.
+- Cerrados: B-1 (3/3: 503, 0 cerradas, 0 devoluciones), I-3 según contrato, lectura fallida ≠ 0, M-5c (3/3), M-5b (`processing` medido con cancel parcheado, 1/1), M-7.
+- **BLOQUEANTE B-2 (backend)**: la bajada de `frozenCents` no se audita (`spei.service.ts:371-372`, solo log); el contrato pide «auditado» (`API_CONTRACT_LAK_SPEI.md:66`). = S8 de seguridad.
+- **IMPORTANTE I-3b (arquitecto + backend)**: si el saldo baja y llega dinero nuevo antes de que alguien lea el saldo, el depósito queda retenido (P3 1/1); las salidas de saldo no disparan lectura (`:274`).
+- Menores: M-5d (`processing` sin prueba en la suite; el doble cancela un PI en `processing`), M-5e (cancel que lanza no consulta el estado real), M-9 (son 7 pruebas nuevas, no 8). Siguen M-2, M-6, M-4.
+- NO MEDIDO: Stripe real (S6b, 75 días, `expires_at`, `processing`), F1 en navegador, e2e en inglés y cuenta+SPEI, Railway.
 
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
