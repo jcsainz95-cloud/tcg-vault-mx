@@ -28,6 +28,13 @@
 - **Worktrees de agentes** (2026-12-02): enlazar dependencias SOLO con `scripts/link-worktree-deps.sh <wt>` (relativo, `ln -sfn`,
   idempotente; `--check` ⇒ rc 1 si hay `<app>/node_modules/node_modules`). El enlace absoluto anidado lo crea un `ln -s` a mano
   repetido sobre un enlace a directorio (reproducido); ningún script/Dockerfile/CI/postinstall lo crea; `npm ci` limpio: 0.
+- **§FOTO infra** (2026-12-11): `.env.example` documenta `ANTHROPIC_API_KEY` (vacía; secreta, solo Railway), `ANTHROPIC_VISION_MODEL=claude-haiku-5-5`,
+  `PSA_API_TOKEN` (opc.) y `PHOTO_KEEP_ERRORS=true`; censo env VERDE (81 leídas, 24 en baseline). CI no necesita llave: el backend arranca sin
+  ella (`vision.provider.ts:86`, `enabled=false`) y las pruebas simulan el proveedor; ningún workflow la recibe. Censo E2E: mockOnly 172/38 con motivo.
+  **PASO DEL DUEÑO (no hecho; borrado a 7 días de FT-27, no se pide ninguna llave):** Cloudflare > R2 > bucket de producción (el de `S3_BUCKET` en
+  Railway) > Settings > Object lifecycle rules > Add rule: nombre `photo-errors-7d`, prefijo `photo-errors/`, «Delete uploaded objects» tras 7 días > Save.
+  Comprobar que la lista conserva las demás reglas (p. ej. `kyc_ine/` 180 días). Hasta que exista, pon `PHOTO_KEEP_ERRORS=false` en Railway o las
+  imágenes no caducan. Local (`scripts/s3-local`) no implementa lifecycle. Estado en R2: **NO MEDIDO**.
 - **Dependencias** (SC-5, 2026-12-02): next/eslint-config-next 15.5.29; `qs` override `~6.16.2`. `npm audit --omit=dev`: front
   1→0, back 4→2. Queda `@nestjs/core` ≤11.1.17 (GHSA-36xv-jgw5-4q75): solo se arregla en 11.1.18+, mayor (hoy 10.4.22) ⇒ arquitecto.
 
