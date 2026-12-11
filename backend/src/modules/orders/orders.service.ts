@@ -34,7 +34,7 @@ import { SettingsService } from '../settings/settings.service';
 import { createHmac } from 'crypto';
 import { pickupDtoOf } from './lak-pickup';
 import { SpeiInstructions, SpeiPaymentRead, StripeService } from '../payments/stripe.service';
-import { SPEI_MAX_PENDING, SpeiPaymentBlock, SpeiService, speiBlockOf } from '../payments/spei/spei.service';
+import { SPEI_IP_GATE_NAMESPACE, SPEI_MAX_PENDING, SpeiPaymentBlock, SpeiService, speiBlockOf, speiIpSecret } from '../payments/spei/spei.service';
 import { CatalogService } from '../catalog/catalog.service';
 import {
   ORDER_RESERVATION_TTL_MIN,
@@ -1554,24 +1554,54 @@ export class OrdersService {
    * Antes de tocar nada: con `paymentMethod:'spei'`, ¿se ofrece? (`spei_mode=auto` Y la prueba de capacidad pasa). `null` ⇒ tarjeta (conducta de hoy).
    * Devuelve el plazo (`ttl`) y el hash de la IP para el límite anti-abuso.
    */
-  async prepareSpei(method: 'card' | 'spei' | undefined, ip?: string | null): Promise<{ ttlHours: number; ipHash: string | null } | null> {
+  async prepareSpei(method: 'card' | 'spei' | undefined, ip?: string | null): Promise<{ ttlHours: number; ipHash: string | null; maxPendingGlobal: number } | null> {
     if (method !== 'spei') return null;
-    if (!this.spei || !(await this.spei.available())) {
+    // `available()` solo LEE el último sondeo guardado (nunca llama a Stripe) y exige un secreto para el hash de IP (SPEI-S4: jamás clave vacía).
+    const secret = speiIpSecret();
+    if (!this.spei || !secret || !(await this.spei.available())) {
       throw BusinessException.conflict('SPEI_UNAVAILABLE', 'Bank transfer (SPEI) is not available right now; pay by card.');
     }
-    const secret = process.env.JWT_ACCESS_SECRET ?? '';
     const ipHash = ip ? createHmac('sha256', secret).update(`spei-ip:${ip}`).digest('hex').slice(0, 32) : null;
-    return { ttlHours: await this.spei.ttlHours(), ipHash };
+    return { ttlHours: await this.spei.ttlHours(), ipHash, maxPendingGlobal: await this.spei.maxPendingGlobal() };
   }
 
-  /** `409 SPEI_PENDING_LIMIT`: máx. 3 pedidos SPEI pendientes por correo/cuenta y por IP (se llama bajo la puerta del cliente, dentro de la tx). */
-  async assertSpeiPendingLimit(tx: Prisma.TransactionClient, who: { guestEmail?: string | null; userId?: string | null; ipHash?: string | null }, ignoreOrderIds: string[] = []): Promise<void> {
+  /**
+   * `409 SPEI_PENDING_LIMIT`: máx. 3 pedidos SPEI pendientes por correo/cuenta y por IP, y `spei_max_pending_global` en total (se llama bajo la puerta del
+   * cliente, dentro de la tx). El conteo por IP toma ANTES un candado transaccional por hash de IP (SPEI-S2): sesiones paralelas de la misma IP se
+   * serializan y cada una ve las que ya confirmaron. Los alias `+` del correo NO se normalizan (decisión del arquitecto).
+   */
+  async assertSpeiPendingLimit(tx: Prisma.TransactionClient, who: { guestEmail?: string | null; userId?: string | null; ipHash?: string | null; maxGlobal?: number }, ignoreOrderIds: string[] = []): Promise<void> {
     if (!this.spei) return;
+    // Orden de candados fijo: puerta del cliente (ya tomada por el llamador) → IP. Nunca al revés.
+    if (who.ipHash) await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SPEI_IP_GATE_NAMESPACE}::int, hashtext(${who.ipHash}))`;
     const n = await this.spei.pendingCount(who, tx);
     // Las propias que esta misma petición va a sustituir no cuentan (el reintento no se bloquea a sí mismo).
     if (n - ignoreOrderIds.length >= SPEI_MAX_PENDING) {
       throw BusinessException.conflict('SPEI_PENDING_LIMIT', `You already have ${SPEI_MAX_PENDING} bank-transfer orders waiting for payment; complete or let one expire first.`, { max: SPEI_MAX_PENDING });
     }
+    if (who.maxGlobal !== undefined && (await this.spei.pendingTotal(tx)) - ignoreOrderIds.length >= who.maxGlobal) {
+      throw BusinessException.conflict('SPEI_PENDING_LIMIT', 'Bank transfers are temporarily at capacity; pay by card or try again later.', { scope: 'global' });
+    }
+  }
+
+  /**
+   * §SPEI: el bloque `payment` o NADA. Si no se pueden leer CLABE/referencia, la sesión NO puede parecer de tarjeta: `503 SPEI_INSTRUCTIONS_UNAVAILABLE`.
+   * Con `release` (pedido recién creado) se cierra el PI y se libera la reserva (si el PI no se pudo cerrar, la reserva la libera el barrido);
+   * en un REUSO no se toca nada: el cliente reintenta.
+   */
+  async requireSpeiPayment(order: { id: string; status: string; paymentMethod: string; stripePaymentIntentId: string | null; totalCents: number; paymentExpiresAt: Date | null }, fresh?: SpeiInstructions | null, release?: { itemIds: string[] }): Promise<SpeiPaymentBlock> {
+    const block = await this.speiPaymentOf(order, fresh);
+    if (block) return block;
+    if (release) {
+      if (order.stripePaymentIntentId) {
+        const closed = await this.closePaymentIntent(order.stripePaymentIntentId);
+        if (closed.closed) await this.releaseReservation(order.id, release.itemIds);
+      } else {
+        await this.releaseReservation(order.id, release.itemIds);
+      }
+    }
+    this.logger.error(`spei: instrucciones de ${order.id} no disponibles; 503 SPEI_INSTRUCTIONS_UNAVAILABLE`);
+    throw BusinessException.retriable('SPEI_INSTRUCTIONS_UNAVAILABLE', 'The bank-transfer instructions could not be read; nothing was charged. Try again in a moment.');
   }
 
   /** Mínimo de MX$10.00 y máximo práctico de MX$999,999.99 para SPEI, ANTES de reservar nada y de llamar a Stripe. */
@@ -1776,7 +1806,7 @@ export class OrdersService {
         supersededOrderIds.push(o.order.id);
       }
       // §SPEI regla 6: máx. 3 pendientes por cuenta y por IP (tras sustituir las propias, que ya no cuentan).
-      if (speiPrep) await this.assertSpeiPendingLimit(tx, { userId, ipHash: speiPrep.ipHash });
+      if (speiPrep) await this.assertSpeiPendingLimit(tx, { userId, ipHash: speiPrep.ipHash, maxGlobal: speiPrep.maxPendingGlobal });
 
       // MS-2 (BE-27): un agregado no representable en Int32 → 422 AMOUNT_TOO_LARGE (nunca se persiste
       // un overflow ni se clampa el total). El mapeo es la fuente única `representableOrThrow`.
@@ -1879,7 +1909,7 @@ export class OrdersService {
         orderId: outcome.order.id,
         orderNumber: outcome.order.orderNumber,
         breakdown: this.breakdownOf(outcome.order),
-        payment: await this.speiPaymentOf(outcome.order),
+        payment: await this.requireSpeiPayment(outcome.order),
         reused: true,
         reservedUntil: outcome.reservedUntil,
         supersededOrderIds: [],
@@ -1914,11 +1944,12 @@ export class OrdersService {
         inventoryItemIds: outcome.itemIds,
       });
       await this.spei?.notifyInstructions(outcome.order.id, attached.instructions);
+      const speiPayment = await this.requireSpeiPayment({ ...outcome.order, status: 'pending', stripePaymentIntentId: attached.paymentIntentId }, attached.instructions, { itemIds: outcome.itemIds });
       return {
         orderId: outcome.order.id,
         orderNumber: outcome.order.orderNumber,
         breakdown: outcome.breakdown,
-        payment: await this.speiPaymentOf({ ...outcome.order, status: 'pending', stripePaymentIntentId: attached.paymentIntentId }, attached.instructions),
+        payment: speiPayment,
         reused: false,
         reservedUntil: outcome.reservedUntil,
         supersededOrderIds: outcome.supersededOrderIds,

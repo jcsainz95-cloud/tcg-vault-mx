@@ -640,7 +640,7 @@ export class GuestCheckoutService {
           supersededOrderIds.push(o.order.id);
         }
         // §SPEI regla 6: máx. 3 pendientes por correo y por IP (tras sustituir las propias, que ya no cuentan).
-        if (speiPrep) await this.orders.assertSpeiPendingLimit(tx, { guestEmail, ipHash: speiPrep.ipHash });
+        if (speiPrep) await this.orders.assertSpeiPendingLimit(tx, { guestEmail, ipHash: speiPrep.ipHash, maxGlobal: speiPrep.maxPendingGlobal });
 
         // 💰 §AC.7 + v1.109 (§4-G.12 pasos 1–3): la clase (piezas + renglones + paquetes), el umbral sobre `S` (TODO el
         // subtotal, I-AC-1) y la caja grande. Sin accesorios ⇒ `breakdownPre` (solo piezas).
@@ -792,7 +792,7 @@ export class GuestCheckoutService {
     let stripe: { paymentIntentId: string; clientSecret: string } | undefined;
     if (speiPrep) {
       if (outcome.kind === 'reused') {
-        speiPayment = await this.orders.speiPaymentOf(order);
+        speiPayment = await this.orders.requireSpeiPayment(order);
       } else {
         const attached = await this.orders.attachSpeiPaymentIntent({
           orderId: order.id,
@@ -803,7 +803,7 @@ export class GuestCheckoutService {
           inventoryItemIds: outcome.itemIds,
         });
         await this.spei?.notifyInstructions(order.id, attached.instructions);
-        speiPayment = await this.orders.speiPaymentOf({ ...order, status: 'pending', stripePaymentIntentId: attached.paymentIntentId }, attached.instructions);
+        speiPayment = await this.orders.requireSpeiPayment({ ...order, status: 'pending', stripePaymentIntentId: attached.paymentIntentId }, attached.instructions, { itemIds: outcome.itemIds });
       }
     } else {
       stripe =

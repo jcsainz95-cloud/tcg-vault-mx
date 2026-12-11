@@ -311,6 +311,8 @@ export class TestStripeService extends StripeService {
   /** Saldo (`cash_balance`) por Customer, centavos. */
   public readonly cashBalance = new Map<string, number>();
   public speiCreateFails = false;
+  /** Modela «Stripe respondió pero sin `next_action` con la CLABE» (instrucciones no legibles). */
+  public speiInstructionsMissing = false;
   public readonly speiCreateCalls: { amountCents: number; customerId: string; idempotencyKey: string }[] = [];
 
   async createCustomer(params: { email: string; metadata: Record<string, string>; idempotencyKey: string }): Promise<{ id: string }> {
@@ -332,7 +334,7 @@ export class TestStripeService extends StripeService {
       receivedCents: st.status === 'succeeded' ? st.amountCents : st.receivedCents,
       customerId: st.customerId,
       instructions:
-        st.status === 'requires_action'
+        st.status === 'requires_action' && !this.speiInstructionsMissing
           ? { clabe: '646180110400000007', bankName: 'STP', reference: st.ref, amountRemainingCents: remaining, hostedInstructionsUrl: `https://payments.stripe.test/instructions/${st.id}` }
           : null,
     };

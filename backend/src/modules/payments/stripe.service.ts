@@ -456,6 +456,9 @@ export class StripeService implements OnModuleInit {
    * (`display_preference` on + capacidad `mx_bank_transfer_payments` activa). Refuerzo: un PI de MX$10 con `customer_balance` y un Customer de sondeo
    * SIN confirmar, cancelado al instante. Cualquier error de Stripe ⇒ `available=false` (el código del error no está documentado: no se depende de él).
    */
+  /** Correo reservado (dominio `.invalid`, no entregable) del ÚNICO Customer de sondeo de capacidad. */
+  static readonly SPEI_PROBE_EMAIL = 'spei-capability-probe@tcghunt.invalid';
+
   async speiCapability(): Promise<SpeiCapability> {
     try {
       const list = await this.stripe.paymentMethodConfigurations.list({ limit: 100 });
@@ -465,8 +468,9 @@ export class StripeService implements OnModuleInit {
       return { available: false, source: 'error', detail: this.safeDetail(e) };
     }
     try {
-      const day = new Date().toISOString().slice(0, 10);
-      const cus = await this.stripe.customers.create({ metadata: { purpose: 'spei_capability_probe' } }, { idempotencyKey: `cus-spei-probe-${day}` });
+      // UN solo Customer de sondeo, fijo y reutilizado (se busca por su correo reservado; solo se crea si no existe). Nunca uno por día.
+      const found = await this.stripe.customers.list({ email: StripeService.SPEI_PROBE_EMAIL, limit: 1 });
+      const cus = found.data[0] ?? (await this.stripe.customers.create({ email: StripeService.SPEI_PROBE_EMAIL, metadata: { purpose: 'spei_capability_probe' } }, { idempotencyKey: 'cus-spei-probe' }));
       const pi = await this.stripe.paymentIntents.create(
         {
           amount: StripeService.SPEI_MIN_CENTS,

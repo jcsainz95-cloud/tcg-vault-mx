@@ -23,7 +23,7 @@ import { OPERATOR_REFUND_GATE_NAMESPACE } from '../src/modules/payments/refunds/
 import { BANNER_COUNTER_LOCK_NAMESPACE } from '../src/modules/measurement/banner-response.service';
 import { META_TEST_EVENT_LOCK_NAMESPACE } from '../src/modules/measurement/meta-test-event.service';
 import { SEARCH_MISS_DAY_NAMESPACE } from '../src/modules/marketing/marketing-search-miss.service';
-import { SPEI_RETURN_NAMESPACE } from '../src/modules/payments/spei/spei.service';
+import { SPEI_IP_GATE_NAMESPACE, SPEI_RETURN_NAMESPACE } from '../src/modules/payments/spei/spei.service';
 import { PENDING_QUEUE_GATE_NAMESPACE } from '../src/modules/pricing/pricing.service';
 import { SEARCH_DEMAND_DAY_NAMESPACE } from '../src/modules/demand/demand-search.service';
 
@@ -127,6 +127,7 @@ describe('censo de namespaces de candado consultivo de dos claves', () => {
     META_TEST_EVENT_LOCK_NAMESPACE,
     SEARCH_MISS_DAY_NAMESPACE, // c6: serializa por día los topes 200/300 (MKT-V2)
     SPEI_RETURN_NAMESPACE, // §SPEI regla 9: serializa por Customer la creación de la devolución de saldo (UNA en vuelo)
+    SPEI_IP_GATE_NAMESPACE, // §SPEI SPEI-S2: serializa por hash de IP el conteo de pendientes (máx. 3)
     PENDING_QUEUE_GATE_NAMESPACE, // §BUYLIST-ES §4.5: serializa escalar/cerrar la cola de precio pendiente por variante lógica
     SEARCH_DEMAND_DAY_NAMESPACE, // §DEMANDA F2: serializa por día los topes 200 hashes/carta, 10 cartas/persona y 1000 cartas
   };

@@ -4,7 +4,7 @@
  *
  * Lak Rincón Deli es un café abierto al público: NO es tienda TCG HUNT con horario; se entrega solo con cita.
  * El número de WhatsApp es el público de trabajo (HECHOS 2026-11-01). Su ÚNICA fuente es `CONTACT_PHONE` del frontend (`frontend/src/lib/about.ts`);
- * el servidor lo necesita para armar el enlace con el folio y `test/lak-pickup.spec.ts` vigila que sean el mismo número.
+ * el servidor lo necesita para armar el enlace con el folio y `test/lak-spei.units.spec.ts` («el número del servidor es el MISMO de `CONTACT_PHONE`») vigila que sean el mismo número.
  */
 export const LAK_PICKUP = {
   name: 'Lak Rincón Deli',

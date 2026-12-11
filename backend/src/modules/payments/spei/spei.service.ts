@@ -9,10 +9,13 @@ import { SPEI_CACHE, SpeiCache } from './spei-cache';
 import { SpeiMailService } from './spei-mail.service';
 import type { SpeiReturnReason } from './spei.templates';
 
-/** Vigencia del resultado de la prueba de capacidad (regla 5) y del último resultado que ve el panel. */
-export const SPEI_CAPABILITY_TTL_S = 600;
+/**
+ * El ÚNICO resultado de la prueba de capacidad (lo escribe SOLO el job `spei-capability-probe`; las peticiones públicas lo LEEN, nunca sondean).
+ * Un resultado más viejo que `SPEI_PROBE_MAX_AGE_MS` (el job lleva caído mucho más que 15 min / 6 h) se trata como «sin resultado» ⇒ SPEI no se ofrece.
+ */
 const LAST_PROBE_TTL_S = 7 * 86_400;
 export const SPEI_PROBE_ACTIVE_EVERY_MS = 6 * 3_600_000;
+export const SPEI_PROBE_MAX_AGE_MS = 24 * 3_600_000;
 /** Recordatorios a 24 h y 6 h de vencer (regla 7). */
 export const SPEI_REMINDER_HOURS = [24, 6] as const;
 /** Backoff de las devoluciones (min): tras el fallo k espera `[k-1]`; el 6.º fallo ⇒ `quarantine` (regla 9). */
@@ -20,8 +23,27 @@ export const SPEI_RETURN_BACKOFF_MIN = [10, 20, 40, 80, 160] as const;
 export const SPEI_RETURN_MAX_ATTEMPTS = 6;
 /** Anti-abuso (regla 6): máx. pedidos SPEI pendientes por correo/Customer y por IP. */
 export const SPEI_MAX_PENDING = 3;
+/** Candado consultivo por hash de IP del límite de pendientes (SPEI-S2): sin carrera entre sesiones paralelas de la misma IP. */
+export const SPEI_IP_GATE_NAMESPACE = 63_121_103;
+/** Marcas de `SpeiBalanceReturn.reason` al resolver a mano: la segunda congela PARA SIEMPRE las devoluciones automáticas de ese Customer. */
+export const SPEI_RESOLVED_VERIFIED_ZERO = 'manual_verified_zero';
+export const SPEI_RESOLVED_OUTSIDE_STRIPE = 'manual_outside_stripe';
+/** Una devolución confirmada por Stripe «cubre» el saldo que aún se lea en esta ventana (el saldo de Stripe puede ir con retraso). */
+export const SPEI_RETURNED_COVERS_MS = 48 * 3_600_000;
 /** Espacio del candado consultivo por Customer de la devolución de saldo (PS-132: constante con nombre, valor ≠ al de los demás candados). */
 export const SPEI_RETURN_NAMESPACE = 63_121_047;
+
+/**
+ * Secreto del hash de IP del límite anti-abuso: `SPEI_IP_HASH_SECRET` (propio) o, mientras devops no lo define, `JWT_ACCESS_SECRET`.
+ * ⛔ Nunca una clave vacía (SPEI-S4): sin secreto ⇒ `null` y SPEI NO se ofrece (`available()` y `prepareSpei` lo comprueban).
+ */
+export function speiIpSecret(): string | null {
+  for (const v of [process.env.SPEI_IP_HASH_SECRET, process.env.JWT_ACCESS_SECRET]) {
+    const t = typeof v === 'string' ? v.trim() : '';
+    if (t) return t;
+  }
+  return null;
+}
 
 export type SpeiCapabilityState = SpeiCapability & { checkedAt: string };
 export type SpeiPanelState = { state: 'active' | 'pending_stripe' | 'off'; mode: 'auto' | 'off'; lastProbe: SpeiCapabilityState | null };
@@ -74,18 +96,30 @@ export class SpeiService {
     return this.settings.getNumber(SettingKey.SPEI_RESERVATION_TTL_HOURS);
   }
 
-  /** Capacidad de la cuenta de Stripe, con caché de 10 min. ⛔ Nunca lanza: cualquier error ⇒ `available=false`. */
-  async capability(force = false): Promise<SpeiCapabilityState> {
-    if (!force) {
-      const hit = await this.cache.get('spei:capability');
-      if (hit) {
-        try {
-          return JSON.parse(hit) as SpeiCapabilityState;
-        } catch {
-          /* se vuelve a medir */
-        }
-      }
+  /**
+   * ⛔ SOLO LEE el último resultado guardado por el job (Redis): nunca llama a Stripe. Sin resultado, viejo o ilegible ⇒ `null` (SPEI no se ofrece).
+   * Corre en la ruta pública (`GET /checkout/shipping-rule`, checkout): una petición pública jamás puede disparar sondeos ni latencia de Stripe.
+   */
+  async lastProbe(now = new Date()): Promise<SpeiCapabilityState | null> {
+    let raw: string | null;
+    try {
+      raw = await this.cache.get('spei:lastProbe');
+    } catch {
+      return null;
     }
+    if (!raw) return null;
+    try {
+      const last = JSON.parse(raw) as SpeiCapabilityState;
+      const at = new Date(last.checkedAt).getTime();
+      if (typeof last.available !== 'boolean' || !Number.isFinite(at) || now.getTime() - at > SPEI_PROBE_MAX_AGE_MS) return null;
+      return last;
+    } catch {
+      return null;
+    }
+  }
+
+  /** ESCRIBE el resultado: solo lo llama el job (`probe`). Nunca lanza: cualquier error ⇒ `available=false`. */
+  private async measureAndStore(): Promise<SpeiCapabilityState> {
     let r: SpeiCapability;
     try {
       r = await this.stripe.speiCapability();
@@ -93,15 +127,15 @@ export class SpeiService {
       r = { available: false, source: 'error', detail: e instanceof Error ? e.name : 'error' };
     }
     const state: SpeiCapabilityState = { ...r, checkedAt: new Date().toISOString() };
-    await this.cache.set('spei:capability', JSON.stringify(state), SPEI_CAPABILITY_TTL_S);
     await this.cache.set('spei:lastProbe', JSON.stringify(state), LAST_PROBE_TTL_S);
     return state;
   }
 
-  /** ¿Se ofrece SPEI? `spei_mode=auto` Y la prueba de capacidad pasa. */
+  /** ¿Se ofrece SPEI? `spei_mode=auto` Y el último sondeo guardado dice que sí Y hay secreto para el hash de IP (SPEI-S4). Solo lecturas. */
   async available(): Promise<boolean> {
     if ((await this.mode()) !== 'auto') return false;
-    return (await this.capability()).available;
+    if (!speiIpSecret()) return false;
+    return (await this.lastProbe())?.available === true;
   }
 
   /** `speiAvailable` y `speiTtlHours` de la sesión pública (caché de 60 s). */
@@ -130,7 +164,7 @@ export class SpeiService {
     return { state: lastProbe?.available ? 'active' : 'pending_stripe', mode, lastProbe };
   }
 
-  /** Job `spei-capability-probe`: cada 15 min mientras no esté activo, cada 6 h cuando lo está. */
+  /** Job `spei-capability-probe` (el ÚNICO que sondea): cada 15 min mientras SPEI no esté activo, cada 6 h cuando lo está. Siempre escribe el resultado. */
   async probe(now = new Date()): Promise<SpeiCapabilityState | null> {
     const raw = await this.cache.get('spei:lastProbe');
     if (raw) {
@@ -141,7 +175,7 @@ export class SpeiService {
         /* se vuelve a medir */
       }
     }
-    const state = await this.capability(true);
+    const state = await this.measureAndStore();
     this.publicMemo = null;
     return state;
   }
@@ -156,6 +190,16 @@ export class SpeiService {
     if (who.ipHash) or.push({ speiRequestIpHash: who.ipHash });
     if (or.length === 0) return 0;
     return tx.order.count({ where: { paymentMethod: 'spei', status: 'pending', paymentExpiresAt: { gt: new Date() }, OR: or } });
+  }
+
+  /** Tope global de pedidos SPEI pendientes vigentes (`spei_max_pending_global`). */
+  async maxPendingGlobal(): Promise<number> {
+    return this.settings.getNumber(SettingKey.SPEI_MAX_PENDING_GLOBAL);
+  }
+
+  /** Pedidos SPEI `pending` y vigentes, de todos los clientes (para el tope global). */
+  async pendingTotal(tx: Pick<Prisma.TransactionClient, 'order'> = this.prisma): Promise<number> {
+    return tx.order.count({ where: { paymentMethod: 'spei', status: 'pending', paymentExpiresAt: { gt: new Date() } } });
   }
 
   // ============================================================ lectura de instrucciones
@@ -240,8 +284,13 @@ export class SpeiService {
     return this.maybeReturnBalance(customerId, `fa:${eventId}`);
   }
 
-  private async quarantine(p: { stripeCustomerId: string; stripeTxnId: string; amountCents: number; reason: string; orderId?: string | null; stripeRefundId?: string | null }): Promise<void> {
+  private async quarantine(p: { stripeCustomerId: string | null | undefined; stripeTxnId: string; amountCents: number; reason: string; orderId?: string | null; stripeRefundId?: string | null }): Promise<void> {
     if (p.amountCents <= 0) return;
+    if (!p.stripeCustomerId) {
+      // Nunca se guarda un Customer inventado (`unknown`): sin él la fila no se podría verificar ni resolver contra Stripe. Se registra y alguien lo mira.
+      this.logger.error(`spei.quarantine: ${p.reason} ${p.amountCents}c sin Customer de Stripe (pedido ${p.orderId ?? '?'}, ${p.stripeTxnId}); NO se creó fila: revisar a mano en Stripe`);
+      return;
+    }
     try {
       await this.prisma.speiBalanceReturn.create({
         data: { stripeCustomerId: p.stripeCustomerId, stripeTxnId: p.stripeTxnId, amountCents: p.amountCents, status: 'quarantine', reason: p.reason, orderId: p.orderId ?? null, stripeRefundId: p.stripeRefundId ?? null },
@@ -253,9 +302,37 @@ export class SpeiService {
   }
 
   /**
+   * ¿Qué fila previa del Customer impide una devolución automática nueva? (SPEI-S1 / QA BLOQUEANTE-1)
+   *  - `quarantine`: el dinero SIGUE en el saldo de Stripe hasta que el super_admin la resuelva ⇒ el Customer queda CONGELADO (ni barrido ni webhook).
+   *  - `pending`: ya hay una devolución en vuelo.
+   *  - `returned` resuelta «fuera de Stripe»: ese saldo NUNCA se vuelve a devolver solo.
+   *  - `returned` confirmada por Stripe en las últimas 48 h que cubre `balance` (el saldo de Stripe puede ir con retraso).
+   * `balance = null` ⇒ solo las que congelan sin leer el saldo (filtro barato previo al candado).
+   */
+  private async blockingRow(tx: Pick<Prisma.TransactionClient, 'speiBalanceReturn'>, customerId: string, balance: number | null, now = new Date()): Promise<{ id: string; status: string } | null> {
+    const rows = await tx.speiBalanceReturn.findMany({
+      where: { stripeCustomerId: customerId, status: { in: ['pending', 'quarantine', 'returned'] } },
+      select: { id: true, status: true, reason: true, amountCents: true, updatedAt: true },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    for (const r of rows) {
+      if (r.status === 'quarantine') return r;
+      if (r.status === 'returned' && r.reason === SPEI_RESOLVED_OUTSIDE_STRIPE) return r;
+    }
+    if (balance === null) return null;
+    for (const r of rows) {
+      if (r.status === 'pending') return r;
+      if (r.status === 'returned' && r.reason !== SPEI_RESOLVED_VERIFIED_ZERO && r.amountCents >= balance && now.getTime() - r.updatedAt.getTime() < SPEI_RETURNED_COVERS_MS) return r;
+    }
+    return null;
+  }
+
+  /**
    * Regla 9. Un Customer por pedido ⇒ el saldo de ese Customer es del cliente de ESE pedido. Si el pedido sigue esperando (PI abierto) Stripe aplica el
    * dinero al PI; en cualquier otro caso (pagado con excedente, vencido, cancelado) lo que haya en el saldo se devuelve. Idempotente por `txnKey`
-   * (único) y serializado por Customer: dos eventos simultáneos ⇒ UNA devolución.
+   * (único) y serializado por Customer: el saldo se lee DENTRO del candado y ninguna fila previa que cubra ese saldo (ver {@link blockingRow}) permite
+   * una devolución nueva. El correo «Te devolvemos» sale cuando Stripe CONFIRMA (`mailReturned`), no al pedirla.
    */
   async maybeReturnBalance(customerId: string, txnKey: string): Promise<string> {
     const order = await this.prisma.order.findFirst({
@@ -263,6 +340,7 @@ export class SpeiService {
       select: { id: true, orderNumber: true, userId: true, guestEmail: true, locale: true, status: true, stripePaymentIntentId: true, speiReceivedCents: true, paymentExpiresAt: true },
     });
     if (!order) return 'no_order';
+    if (await this.blockingRow(this.prisma, customerId, null)) return 'frozen';
     if (order.status === 'pending' && order.stripePaymentIntentId) {
       try {
         const read = await this.stripe.retrieveSpeiPayment(order.stripePaymentIntentId);
@@ -271,28 +349,43 @@ export class SpeiService {
         return 'unknown'; // ante la duda no se devuelve dinero que quizá deba pagar el pedido; la barrida diaria lo retoma
       }
     }
-    const balance = await this.stripe.getCustomerCashBalanceCents(customerId).catch(() => 0);
-    if (balance <= 0) return 'none';
-    const reason: SpeiReturnReason = order.status === 'settled' ? 'excess' : order.status === 'failed' ? (order.speiReceivedCents > 0 ? 'partial_expired' : 'late') : 'orphan';
-    const row = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SPEI_RETURN_NAMESPACE}::int, hashtext(${customerId}))`;
-      const inflight = await tx.speiBalanceReturn.findFirst({ where: { stripeCustomerId: customerId, status: 'pending' }, select: { id: true } });
-      if (inflight) return null;
-      try {
-        const created = await tx.speiBalanceReturn.create({
-          data: { stripeCustomerId: customerId, stripeTxnId: txnKey, amountCents: balance, orderId: order.id, reason },
-          select: { id: true },
-        });
-        return created;
-      } catch (e) {
-        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return null;
-        throw e;
-      }
-    });
-    if (!row) return 'in_flight_or_duplicate';
-    await this.processReturn(row.id);
-    await this.mail.sendReturn(order, txnKey, balance, reason);
+    const outcome = await this.prisma.$transaction(
+      async (tx): Promise<{ kind: 'row'; id: string } | { kind: 'none' | 'frozen' | 'in_flight_or_duplicate' }> => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SPEI_RETURN_NAMESPACE}::int, hashtext(${customerId}))`;
+        // El saldo se lee DENTRO del candado: lo que otro evento ya devolvió ya no está ahí, y nadie devuelve el mismo dinero dos veces.
+        const balance = await this.stripe.getCustomerCashBalanceCents(customerId).catch(() => 0);
+        if (balance <= 0) return { kind: 'none' };
+        const block = await this.blockingRow(tx, customerId, balance);
+        if (block) return { kind: block.status === 'quarantine' || block.status === 'returned' ? 'frozen' : 'in_flight_or_duplicate' };
+        const reason: SpeiReturnReason = order.status === 'settled' ? 'excess' : order.status === 'failed' ? (order.speiReceivedCents > 0 ? 'partial_expired' : 'late') : 'orphan';
+        try {
+          const created = await tx.speiBalanceReturn.create({
+            data: { stripeCustomerId: customerId, stripeTxnId: txnKey, amountCents: balance, orderId: order.id, reason },
+            select: { id: true },
+          });
+          return { kind: 'row', id: created.id };
+        } catch (e) {
+          if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return { kind: 'in_flight_or_duplicate' };
+          throw e;
+        }
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
+    if (outcome.kind !== 'row') return outcome.kind;
+    await this.processReturn(outcome.id);
     return 'returning';
+  }
+
+  /** «Te devolvemos»: solo cuando Stripe confirmó la devolución (idempotente por pedido + `stripeTxnId`). Best-effort. */
+  private async mailReturned(row: { orderId: string | null; stripeTxnId: string; amountCents: number; reason: string | null }): Promise<void> {
+    if (!row.orderId) return;
+    try {
+      const order = await this.prisma.order.findUnique({ where: { id: row.orderId }, select: { id: true, orderNumber: true, userId: true, guestEmail: true, locale: true } });
+      if (!order) return;
+      await this.mail.sendReturn(order, row.stripeTxnId, row.amountCents, (['late', 'excess', 'partial_expired', 'orphan'].includes(row.reason ?? '') ? row.reason : 'orphan') as SpeiReturnReason);
+    } catch (e) {
+      this.logger.error(`spei: correo «te devolvemos» de ${row.orderId} falló (${e instanceof Error ? e.name : 'error'})`);
+    }
   }
 
   /** Pide a Stripe la devolución del saldo; reintenta con backoff y, al 6.º fallo, `quarantine`. */
@@ -307,10 +400,11 @@ export class SpeiService {
         metadata: { speiReturnId: row.id, ...(row.orderId ? { orderId: row.orderId } : {}) },
       });
       const status = r.status === 'succeeded' ? 'returned' : r.status === 'failed' || r.status === 'canceled' ? 'quarantine' : 'pending';
-      await this.prisma.speiBalanceReturn.updateMany({
+      const won = await this.prisma.speiBalanceReturn.updateMany({
         where: { id: row.id, status: 'pending' },
         data: { stripeRefundId: r.id, status, ...(status === 'quarantine' ? { reason: 'refund_failed' } : {}) },
       });
+      if (status === 'returned' && won.count === 1) await this.mailReturned(row);
     } catch (e) {
       const attempts = row.attempts + 1;
       const code = (e as { code?: unknown })?.code;
@@ -331,7 +425,8 @@ export class SpeiService {
     const row = await this.prisma.speiBalanceReturn.findFirst({ where: { OR: [{ stripeRefundId: refund.id }, ...(speiReturnId ? [{ id: speiReturnId }] : [])] } });
     if (!row) return false;
     if (refund.status === 'succeeded') {
-      await this.prisma.speiBalanceReturn.updateMany({ where: { id: row.id, status: 'pending' }, data: { status: 'returned', stripeRefundId: refund.id } });
+      const won = await this.prisma.speiBalanceReturn.updateMany({ where: { id: row.id, status: 'pending' }, data: { status: 'returned', stripeRefundId: refund.id } });
+      if (won.count === 1) await this.mailReturned(row);
     } else if (refund.status === 'failed' || refund.status === 'canceled') {
       // El dinero vuelve a NUESTRO saldo de Stripe: cuarentena visible y devolución fuera de Stripe (P-SPEI-2).
       const q = await this.prisma.speiBalanceReturn.updateMany({ where: { id: row.id, status: 'pending' }, data: { status: 'quarantine', stripeRefundId: refund.id, reason: 'refund_failed' } });
@@ -348,7 +443,7 @@ export class SpeiService {
     if (!pi) return;
     const order = await this.prisma.order.findUnique({ where: { stripePaymentIntentId: pi }, select: { id: true, paymentMethod: true, stripeCustomerId: true } });
     if (!order || order.paymentMethod !== 'spei') return;
-    await this.quarantine({ stripeCustomerId: order.stripeCustomerId ?? 'unknown', stripeTxnId: `refund-failed:${refund.id}`, amountCents: refund.amount ?? 0, reason: 'order_refund_failed', orderId: order.id, stripeRefundId: refund.id });
+    await this.quarantine({ stripeCustomerId: order.stripeCustomerId, stripeTxnId: `refund-failed:${refund.id}`, amountCents: refund.amount ?? 0, reason: 'order_refund_failed', orderId: order.id, stripeRefundId: refund.id });
   }
 
   // ============================================================ jobs

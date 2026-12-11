@@ -115,6 +115,7 @@ describe('SPEI-4/22 — parámetros del PaymentIntent (Stripe simulado, API 2024
 });
 
 describe('SPEI regla 5 — capacidad de la cuenta (payment_method_configurations + sondeo)', () => {
+  const list2 = (available: boolean) => jest.fn().mockResolvedValue({ data: [{ id: 'pmc_1', customer_balance: { available } }] });
   const list = (available: boolean | undefined) => jest.fn().mockResolvedValue({ data: [{ id: 'pmc_1', customer_balance: available === undefined ? undefined : { available } }] });
   it('la señal principal es `customer_balance.available`; en false no se sondea', async () => {
     const piCreate = jest.fn();
@@ -125,17 +126,28 @@ describe('SPEI regla 5 — capacidad de la cuenta (payment_method_configurations
   it('en true se refuerza con un PI de MX$10 SIN confirmar (solo `customer_balance`) y se CANCELA', async () => {
     const piCreate = jest.fn().mockResolvedValue({ id: 'pi_probe' });
     const cancel = jest.fn().mockResolvedValue({});
-    const svc = stripeWith({ paymentMethodConfigurations: { list: list(true) }, paymentIntents: { create: piCreate, cancel }, customers: { create: jest.fn().mockResolvedValue({ id: 'cus_probe' }) } });
+    const svc = stripeWith({ paymentMethodConfigurations: { list: list(true) }, paymentIntents: { create: piCreate, cancel }, customers: { list: jest.fn().mockResolvedValue({ data: [] }), create: jest.fn().mockResolvedValue({ id: 'cus_probe' }) } });
     expect(await svc.speiCapability()).toMatchObject({ available: true, source: 'probe' });
     const params = piCreate.mock.calls[0][0];
     expect(params).toMatchObject({ amount: 1000, currency: 'mxn', customer: 'cus_probe', payment_method_types: ['customer_balance'] });
     expect(params).not.toHaveProperty('confirm');
     expect(cancel).toHaveBeenCalledWith('pi_probe');
   });
+  it('el Customer de sondeo es UNO fijo y reutilizado: si ya existe (por su correo reservado) no se crea otro', async () => {
+    const create = jest.fn();
+    const list = jest.fn().mockResolvedValue({ data: [{ id: 'cus_fixed' }] });
+    const piCreate = jest.fn().mockResolvedValue({ id: 'pi_probe' });
+    const svc = stripeWith({ paymentMethodConfigurations: { list: list2(true) }, paymentIntents: { create: piCreate, cancel: jest.fn().mockResolvedValue({}) }, customers: { list, create } });
+    await svc.speiCapability();
+    await svc.speiCapability();
+    expect(create).not.toHaveBeenCalled();
+    expect(list).toHaveBeenCalledWith({ email: StripeService.SPEI_PROBE_EMAIL, limit: 1 });
+    expect(piCreate.mock.calls.every((c) => c[0].customer === 'cus_fixed')).toBe(true);
+  });
   it('CUALQUIER error de Stripe ⇒ available=false (sin depender del código del error)', async () => {
     const boom = Object.assign(new Error('x'), { code: 'whatever_stripe_says' });
     expect((await stripeWith({ paymentMethodConfigurations: { list: jest.fn().mockRejectedValue(boom) } }).speiCapability()).available).toBe(false);
-    const svc = stripeWith({ paymentMethodConfigurations: { list: list(true) }, customers: { create: jest.fn().mockResolvedValue({ id: 'c' }) }, paymentIntents: { create: jest.fn().mockRejectedValue(boom), cancel: jest.fn() } });
+    const svc = stripeWith({ paymentMethodConfigurations: { list: list(true) }, customers: { list: jest.fn().mockResolvedValue({ data: [] }), create: jest.fn().mockResolvedValue({ id: 'c' }) }, paymentIntents: { create: jest.fn().mockRejectedValue(boom), cancel: jest.fn() } });
     const r = await svc.speiCapability();
     expect(r).toMatchObject({ available: false, source: 'probe', detail: 'whatever_stripe_says' });
   });

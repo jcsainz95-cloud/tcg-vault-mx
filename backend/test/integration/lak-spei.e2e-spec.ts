@@ -641,6 +641,9 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       const rows = await returns(o.customerId);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ amountCents: o.order.totalCents, reason: 'late' });
+      // El correo «Te devolvemos» sale cuando Stripe CONFIRMA la devolución (no al pedirla).
+      expect(mailsTo(o.email).filter((m) => m.subject.includes('Te devolvemos'))).toHaveLength(0);
+      await h.sendStripeWebhook({ type: 'refund.updated', data: { object: { id: rows[0].stripeRefundId, object: 'refund', status: 'succeeded', amount: rows[0].amountCents, metadata: { speiReturnId: rows[0].id } } } });
       expect(mailsTo(o.email).filter((m) => m.subject.includes('Te devolvemos'))).toHaveLength(1);
       // Evento repetido ⇒ sigue siendo UNA devolución y UN correo.
       await balanceEvent(o.customerId, `cbt_late_${RUN}_${o.orderId}`, 'funded');
@@ -695,8 +698,8 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       const digest = await import('../../src/modules/spend-alerts/spend-alert.mail');
       const lines = digest.opsDigestLines({ toPickUp: 0, oldestPickupDays: null, pickupOverdue: 0, quarantineCount: panel.body.returns.quarantine.count, quarantineCents: panel.body.returns.quarantine.cents }, 'es');
       expect(lines.join(' ')).toContain('cuarentena');
-      // Resolución manual (devuelto fuera de Stripe): auditada e idempotente.
-      const res1 = await h.api('POST', `/admin/spei/returns/${row.id}/resolve`, { token: adminToken, json: { note: 'SPEI manual 2026-12-11' } });
+      // Resolución manual (devuelto fuera de Stripe; el saldo sigue en Stripe ⇒ hace falta el indicador): auditada e idempotente.
+      const res1 = await h.api('POST', `/admin/spei/returns/${row.id}/resolve`, { token: adminToken, json: { note: 'SPEI manual 2026-12-11', returnedOutsideStripe: true } });
       const res2 = await h.api('POST', `/admin/spei/returns/${row.id}/resolve`, { token: adminToken, json: { note: 'otra vez' } });
       expect([res1.body.changed, res2.body.changed]).toEqual([true, false]);
       expect(await h.prisma.auditLog.count({ where: { action: 'spei.return_resolved', entityId: row.id } })).toBe(1);

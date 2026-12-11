@@ -296,8 +296,11 @@ export class AdminOrdersController {
     // ⭐ v1.80.2 (§M4-SHIP.15.13): las transferencias SPEI de los casos de esta orden — SOLO súper-admin (dinero y PII).
     const manualRows = user.role === Role.super_admin ? await this.prisma.manualRefund.findMany({ where: { orderId: id }, select: { id: true, status: true, amountCents: true } }) : null;
     const manualRefunds = manualRows ? await this.manual.dtosByIds(manualRows.map((m) => m.id)) : undefined;
+    // SPEI-S3: la CLABE y la referencia de la transferencia son del dueño del pedido y del super_admin; el `vault_operator` no las necesita.
+    const { payment: speiPayment, ...detailRest } = detail as typeof detail & { payment?: unknown };
     return {
-      ...detail,
+      ...detailRest,
+      ...(user.role === Role.super_admin && speiPayment ? { payment: speiPayment } : {}),
       ...cols,
       isGuestOrder: extra.guestEmail != null,
       claimedAt: extra.claimedAt ?? undefined,

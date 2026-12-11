@@ -61,6 +61,8 @@ export class SpeiJobsService {
           out.partial += 1;
         } else if (pi.status === 'canceled' && o.status === 'pending') {
           await this.payments.onPaymentCanceled(pi.id);
+          // El PI lo canceló Stripe (el webhook se perdió): el cliente recibe el MISMO correo «venció» del barrido (idempotente por pedido) y, si quedó saldo, su devolución.
+          await this.spei.afterExpired(o.id);
           out.canceled += 1;
         }
       } catch (e) {
