@@ -89,4 +89,18 @@ describe('PublicOrderTracking · SPEI y Lak', () => {
     renderTracking({}, 'en');
     expect(screen.getByTestId('tracking-status-label')).toHaveTextContent('WAITING FOR TRANSFER');
   });
+
+  it('SPEI vencido: «Venció», explicación de devolución y sin CLABE', () => {
+    renderTracking({ status: 'cancelado', paymentExpiresAt: '2026-12-10T18:00:00.000Z' });
+    expect(screen.getByTestId('tracking-status-label')).toHaveTextContent('VENCIÓ');
+    expect(screen.getByTestId('tracking-spei-expired')).toHaveTextContent('No recibimos tu transferencia a tiempo');
+    expect(screen.queryByTestId('spei-clabe')).not.toBeInTheDocument();
+  });
+
+  it('cancelado con SPEI aún vigente o con tarjeta: sigue «CANCELADO»', () => {
+    renderTracking({ status: 'cancelado', paymentExpiresAt: '2999-01-01T00:00:00.000Z' });
+    expect(screen.getByTestId('tracking-status-label')).toHaveTextContent('CANCELADO');
+    renderTracking({ status: 'cancelado', paymentMethod: 'card', paymentExpiresAt: '2026-12-10T18:00:00.000Z' });
+    expect(screen.getAllByTestId('tracking-status-label')[1]).toHaveTextContent('CANCELADO');
+  });
 });

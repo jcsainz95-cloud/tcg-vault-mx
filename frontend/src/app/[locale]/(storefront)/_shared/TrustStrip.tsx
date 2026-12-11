@@ -32,7 +32,17 @@ const LINK =
  *    visible, WCAG 2.5.3). Sin teléfono configurado no hay WhatsApp ni hueco.
  * El ancho a 360 px se mide en navegador (`e2e/cuenta-correo.spec.ts`, candados (b) y (c)).
  */
-export function TrustStrip({ className }: { className?: string }) {
+export function TrustStrip({
+  className,
+  payment = 'card',
+  pickup = false,
+}: {
+  className?: string;
+  /** En el checkout refleja lo elegido: con SPEI no se dice «con tarjeta». */
+  payment?: 'card' | 'spei';
+  /** Con recoger en persona no hay plazo de envío. */
+  pickup?: boolean;
+}) {
   const t = useTranslations('about');
   const locale = useLocale() === 'en' ? 'en' : 'es';
   const phone = CONTACT_PHONE[locale];
@@ -47,11 +57,11 @@ export function TrustStrip({ className }: { className?: string }) {
     >
       <p className="text-muted">
         <span className="whitespace-nowrap">
-          <span data-testid="about-strip-payment">{t('strip.payment', { method: t('paymentMethod') })}</span>
+          <span data-testid="about-strip-payment">{payment === 'spei' ? t('strip.paymentSpei') : t('strip.payment', { method: t('paymentMethod') })}</span>
           <span aria-hidden>{'\u00a0·'}</span>
         </span>{' '}
         <span data-testid="about-strip-delivery" className="whitespace-nowrap">
-          {t('strip.delivery', { days: t('deliveryDays') })}
+          {pickup ? t('strip.pickup') : t('strip.delivery', { days: t('deliveryDays') })}
         </span>
       </p>
       <ul className="flex flex-wrap gap-x-5">

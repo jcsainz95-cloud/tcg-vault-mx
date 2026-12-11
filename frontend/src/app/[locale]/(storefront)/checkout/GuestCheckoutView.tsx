@@ -108,6 +108,8 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   const [destination, setDestination] = useState<Destination>('ship');
   /** §SPEI: método de pago elegido; solo vale `spei` mientras el servidor diga `speiAvailable`. */
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodKind>('card');
+  /** §SPEI: el servidor no pudo dar las instrucciones (503 o respuesta sin `payment`): sin cobro; se ofrece reintentar o tarjeta. */
+  const [speiFailed, setSpeiFailed] = useState(false);
   /** §SPEI: pedido SPEI recién creado (sin `clientSecret`): se pinta la pantalla de instrucciones. */
   const [speiOrder, setSpeiOrder] = useState<GuestCheckoutSessionResponse | null>(null);
   const [upsellOpen, setUpsellOpen] = useState(false);
@@ -436,6 +438,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
     setSubmitAttempted(true);
     setSubmitAttemptId((n) => n + 1);
     setPayError(null);
+    setSpeiFailed(false);
     setFormIncompleteAttempt(false);
     if (destination === 'vault') {
       setUpsellOpen(true);
@@ -500,6 +503,13 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         onPaid();
         cart.clear();
         setSpeiOrder(res);
+        return;
+      }
+      if (useSpei) {
+        // §SPEI: se pidió SPEI y no llegaron instrucciones: NUNCA el modal de tarjeta. Sin cobro; se puede reintentar.
+        setOutcome(null);
+        setSpeiFailed(true);
+        setPayError(t('paymentMethod.instructionsUnavailable'));
         return;
       }
       setSession(res);
@@ -567,6 +577,11 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
                 ? t('paymentMethod.pendingLimit')
                 : t('paymentMethod.tooLow'),
         );
+      } else if (e instanceof ApiClientError && e.code === 'SPEI_INSTRUCTIONS_UNAVAILABLE') {
+        // §SPEI: 503 sin cobro y sin pedido pagable; mensaje propio y salida a tarjeta.
+        setOutcome(null);
+        setSpeiFailed(true);
+        setPayError(t('paymentMethod.instructionsUnavailable'));
       } else if (e instanceof ApiClientError && e.code === 'ORDER_SUPERSEDED') {
         // §BOVEDA-COBRADA R1: el intento ya no es el vigente; sin `clientSecret`. Se re-cotiza y el carrito no se toca.
         setPayError(getMessage(e));
@@ -755,6 +770,19 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
           {payError ?? formIncompleteMessage}
         </p>
       )}
+      {speiFailed && payError && (
+        <button
+          type="button"
+          onClick={() => {
+            setPaymentMethod('card');
+            setSpeiFailed(false);
+            setPayError(null);
+          }}
+          className="mt-3 inline-flex min-h-[44px] items-center border border-text px-4 font-mono text-xs uppercase tracking-[0.06em] text-text hover:bg-text hover:text-bg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          {t('paymentMethod.switchToCard')}
+        </button>
+      )}
       {accessoryPayError && (
         <Banner variant="danger" role="alert" className="mt-6">
           {accessoryPayError}
@@ -771,7 +799,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       <div className="gutter pb-7 pt-10 lg:pt-[46px]">
         <h1 className="font-serif text-[30px] leading-[1.1] text-text lg:text-[40px]">{t('title')}</h1>
         {/* MKT-CONV.4 (B2, criterio 945): franja de confianza bajo el título, sin scroll; nunca en la barra de PAGAR. */}
-        <TrustStrip className="mt-1" />
+        <TrustStrip className="mt-1" payment={useSpei ? 'spei' : 'card'} pickup={isPickup} />
       </div>
 
       {/* Aviso informativo de poda (v1.21.3), FUERA de QueryState: sobrevive al estado
@@ -1054,7 +1082,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       )}
 
       <StripePaymentModal
-        open={!!session}
+        open={!!session?.stripe?.clientSecret && paymentMethod !== 'spei'}
         onClose={() => setSession(null)}
         clientSecret={session?.stripe?.clientSecret ?? null}
         /*

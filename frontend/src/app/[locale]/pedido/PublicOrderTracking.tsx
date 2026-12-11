@@ -71,7 +71,12 @@ export function PublicOrderTracking({
   const isSpei = data.paymentMethod === 'spei';
   const speiPending = isSpei && data.status === 'pendiente_pago';
   const speiStatus = speiUiStatus(!speiPending, data.speiReceivedCents);
-  const statusLabel = speiPending
+  // «Venció»: cancelado + SPEI + `paymentExpiresAt` pasado (sin estado nuevo en el servidor). Sin CLABE.
+  const speiExpired =
+    isSpei && data.status === 'cancelado' && !!data.paymentExpiresAt && Date.parse(data.paymentExpiresAt) <= Date.now();
+  const statusLabel = speiExpired
+    ? tRoot('status.tracking.expired')
+    : speiPending
     ? tRoot(speiStatus === 'partial' ? 'status.tracking.partialPayment' : 'status.tracking.waitingTransfer')
     : tRoot(TRACKING_STATUS_KEY[data.status]);
   // §LAK A.1.4: «Recoger en persona» no tiene guía ni envío: el avance es pagado → preparando → entregado.
@@ -140,7 +145,9 @@ export function PublicOrderTracking({
           </div>
         ) : (
           // Reembolsado / cancelado / en revisión: sin detalles del proceso (§15.6).
-          <p className="mt-4 text-sm leading-relaxed text-muted">{t('supportNote')}</p>
+          <p className="mt-4 text-sm leading-relaxed text-muted" data-testid={speiExpired ? 'tracking-spei-expired' : undefined}>
+            {speiExpired ? t('speiExpiredNote') : t('supportNote')}
+          </p>
         )}
       </section>
 

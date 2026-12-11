@@ -585,7 +585,9 @@
       "speiPay": "Obtener datos de transferencia",
       "unavailable": "La transferencia SPEI no está disponible en este momento. No se cobró nada: paga con tarjeta.",
       "pendingLimit": "Ya tienes varios pedidos esperando transferencia. Paga uno o espera a que venza para crear otro.",
-      "tooLow": "La transferencia SPEI requiere un total de al menos MX$10.00. Paga con tarjeta."
+      "tooLow": "La transferencia SPEI requiere un total de al menos MX$10.00. Paga con tarjeta.",
+      "instructionsUnavailable": "No pudimos generar los datos de la transferencia. No se cobró nada; intenta de nuevo o paga con tarjeta.",
+      "switchToCard": "Pagar con tarjeta"
     },
     "spei": {
       "screenEyebrow": "PEDIDO RESERVADO",
@@ -10949,6 +10951,7 @@
       "delivered": "ENTREGADO",
       "refunded": "REEMBOLSADO",
       "cancelled": "CANCELADO",
+      "expired": "VENCIÓ",
       "inReview": "EN REVISIÓN"
     },
     "sealedCondition": {
@@ -11409,6 +11412,7 @@
     "copied": "Copiado",
     "copyTracking": "Copiar guía",
     "supportNote": "Consulta con soporte citando tu número de pedido.",
+    "speiExpiredNote": "No recibimos tu transferencia a tiempo y liberamos las piezas. Si transferiste después, te devolvemos el dinero automáticamente a tu cuenta de origen.",
     "resendCta": "Reenviar el enlace a mi correo",
     "createAccountCta": "Crear cuenta y guardar este pedido",
     "createAccountHint": "Usa el mismo correo donde recibiste este enlace.",
@@ -11933,6 +11937,8 @@
     },
     "strip": {
       "payment": "Pago seguro con {method}",
+      "paymentSpei": "Pago por transferencia SPEI",
+      "pickup": "Recoges en persona con cita",
       "link": "Quiénes somos",
       "linkLabel": "Quiénes somos y contacto",
       "delivery": "Entrega en {days}",

@@ -111,12 +111,11 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 - **Pruebas** (Postgres 16 y Redis propios, puertos 55432/56379): `tsc` limpio; `lint` limpio; unit 670/670 suites, 11 714 tests; integración `lak-spei` 32/32 (nueva prueba LAK-6 anexo: marca sí/no, envío, bóveda, 1 consulta; vista roja al quitar el cálculo y verde al volver), `enum-query-axes` 1 079/1 079 (4 filas `transcrita`, pendientes 23 ⇒ 19, REGISTRO 127), `shipments*`+`pdb-limpieza` verdes (las 4 pedidas: 7 suites, 1 249 tests; una pasada con 1 rojo en enum-query-axes por la lista de pendientes, corregida y repetida 1 079/1 079). Supuesto 1 (quote `pickup_lak` ⇒ flete 0, 0 llamadas a Skydropx): ya cubierto en `lak-spei.e2e-spec.ts:129-137`.
 - **NO MEDIDO**: transferencia real contra Stripe SPEI; el resto de pendientes del bloque anterior (comisión SPEI real, parciales por `amount_remaining`) sigue igual.
 
-## Frontend (frontend) — 2026-12-11 · §LAK + §SPEI ajustes tras la conciliación (4714564d) · sin push · pendiente gates qa + seguridad-lead
-- Cuenta sin «recoger en persona»: borrado `AccountLakChoice.tsx`; `CheckoutView` ya no usa `pickupLak`/`destination`/`LakAppointment`; `createCheckoutSession` solo envía `paymentMethod` (SPEI sí aplica a cuenta).
-- Rótulos es/en: «Recoger en persona (con cita)»; 16 líneas por JSON (formato intacto); `grep "Recoger en Lak|Pick up at Lak|Entrega en Lak"` en `src`/`e2e`/`messages` = 0. Claves e identificadores sin renombrar.
-- Invitado: pago y entrega son dos secciones; prueba de las 4 combinaciones (aria-pressed independiente) + pruebas de envío existentes tarjeta+recoger y SPEI+recoger. Envío+tarjeta/SPEI hasta el pago real: NO MEDIDO (solo selección).
-- Armado: ya leía `fulfillment`/`pickupOverdue` del servidor sin derivar por antigüedad (sin cambios). `/pedido`: bloque SPEI solo con `payment.kind==='spei'`; estado `pendiente_pago` confirmado en `backend/.../order-public-status.ts:29`.
-- Medido: vitest 628 archivos ✓ / 7 410 ✓ (13 saltados); tsc 0; lint 0 errores; build ✓ (HOME_BUNDLE_OK); check-doc-size VERDE; e2e 390 lak-spei + checkout 8/8 ✓. Capturas `docs/mockups/lak-spei-*-390.png` regeneradas.
+## Frontend (frontend) — 2026-12-11 · correcciones §SPEI tras gate QA (IMPORTANTE-2, menores 7 y 8) · sin push · pendiente re-gate qa
+- SPEI sin `payment`/503 `SPEI_INSTRUCTIONS_UNAVAILABLE`: mensaje es/en + botón «Pagar con tarjeta»; `StripePaymentModal` solo abre con `clientSecret` y nunca con SPEI (`GuestCheckoutView`, `CheckoutView`).
+- `/pedido`: cancelado + SPEI + `paymentExpiresAt` vencido ⇒ «VENCIÓ» + nota de devolución, sin CLABE (`PublicOrderTracking.tsx`).
+- `TrustStrip` (cabecera del checkout) refleja método (tarjeta/SPEI) y entrega (envío/recoger).
+- Medido: vitest completo 629 archivos / 7417 pruebas verdes (2 archivos omitidos); `tsc` sin salida; lint 0 errores; build + postbuild OK; e2e `lak-spei`+`checkout` 8/8 a 390; `check-doc-size` verde. NO MEDIDO: `check-format-mix` (sin `origin/main`; con BASE_REF=HEAD no evaluó nada); ediciones JSON solo con líneas añadidas.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

@@ -174,6 +174,48 @@ describe.each(['desktop', 'mobile'] as const)('§LAK / §SPEI en el checkout de 
     }
   });
 
+  it('SPEI sin instrucciones (503 o respuesta sin `payment`): mensaje propio, NUNCA el modal de tarjeta, y se puede cambiar a tarjeta', async () => {
+    vi.spyOn(api, 'getPublicShippingRule').mockResolvedValue(RULE);
+    const { ApiClientError } = await import('@/lib/api-client');
+    const session = vi
+      .spyOn(api, 'createGuestCheckoutSession')
+      .mockRejectedValueOnce(new ApiClientError(503, { code: 'SPEI_INSTRUCTIONS_UNAVAILABLE', message: 'x' }))
+      .mockResolvedValueOnce({ ...SPEI_SESSION, payment: undefined, stripe: { paymentIntentId: 'pi_x', clientSecret: null as unknown as string } });
+    const user = userEvent.setup();
+    renderWithProviders(<GuestCheckoutView onPaid={vi.fn()} onAccountReady={vi.fn()} />, 'es');
+    await user.click(await screen.findByTestId('destination-pickup'));
+    await user.click(await screen.findByTestId('payment-method-spei'));
+    await fillEmailAndTerms(user);
+    const pay = screen.getAllByRole('button', { name: /Obtener datos de transferencia/ }).at(-1)!;
+    await waitFor(() => expect(pay).toBeEnabled());
+    await user.click(pay);
+    const msg = 'No pudimos generar los datos de la transferencia. No se cobró nada; intenta de nuevo o paga con tarjeta.';
+    expect(await screen.findByText(msg)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // Reintento: respuesta 201 sin bloque `payment` ⇒ mismo mensaje y tampoco modal.
+    await user.click(screen.getAllByRole('button', { name: /Obtener datos de transferencia/ }).at(-1)!);
+    await waitFor(() => expect(session).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(msg)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Pagar con tarjeta' }));
+    expect(screen.getByTestId('payment-method-card')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText(msg)).toBeNull();
+  });
+
+  it('cabecera del checkout: refleja el método y la entrega elegidos', async () => {
+    vi.spyOn(api, 'getPublicShippingRule').mockResolvedValue(RULE);
+    const user = userEvent.setup();
+    renderWithProviders(<GuestCheckoutView onPaid={vi.fn()} onAccountReady={vi.fn()} />, 'es');
+    const pickup = await screen.findByTestId('destination-pickup');
+    expect(screen.getByTestId('about-strip-payment')).toHaveTextContent('Pago seguro con tarjeta');
+    expect(screen.getByTestId('about-strip-delivery')).toHaveTextContent('Entrega en 4 a 10 días hábiles');
+    await user.click(screen.getByTestId('payment-method-spei'));
+    expect(screen.getByTestId('about-strip-payment')).toHaveTextContent('Pago por transferencia SPEI');
+    await user.click(pickup);
+    expect(screen.getByTestId('about-strip-delivery')).toHaveTextContent('Recoges en persona con cita');
+    expect(screen.getByTestId('about-strip-delivery')).not.toHaveTextContent('días hábiles');
+  });
+
   it('SPEI_UNAVAILABLE: se vuelve a tarjeta y se explica, sin cobro', async () => {
     vi.spyOn(api, 'getPublicShippingRule').mockResolvedValue(RULE);
     const { ApiClientError } = await import('@/lib/api-client');

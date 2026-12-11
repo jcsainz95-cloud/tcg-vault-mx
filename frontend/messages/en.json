@@ -585,7 +585,9 @@
       "speiPay": "Get transfer details",
       "unavailable": "SPEI transfer isn't available right now. You weren't charged: pay by card.",
       "pendingLimit": "You already have several orders waiting for a transfer. Pay one or wait for it to expire before creating another.",
-      "tooLow": "SPEI transfer needs a total of at least MX$10.00. Pay by card."
+      "tooLow": "SPEI transfer needs a total of at least MX$10.00. Pay by card.",
+      "instructionsUnavailable": "We could not generate the transfer details. You were not charged; try again or pay by card.",
+      "switchToCard": "Pay by card"
     },
     "spei": {
       "screenEyebrow": "ORDER RESERVED",
@@ -10949,6 +10951,7 @@
       "delivered": "DELIVERED",
       "refunded": "REFUNDED",
       "cancelled": "CANCELLED",
+      "expired": "EXPIRED",
       "inReview": "UNDER REVIEW"
     },
     "sealedCondition": {
@@ -11409,6 +11412,7 @@
     "copied": "Copied",
     "copyTracking": "Copy tracking number",
     "supportNote": "Check with support quoting your order number.",
+    "speiExpiredNote": "We did not receive your transfer in time and released the items. If you transferred afterwards, we will refund the money automatically to your originating account.",
     "resendCta": "Email the link to me again",
     "createAccountCta": "Create an account and save this order",
     "createAccountHint": "Use the same email where you received this link.",
@@ -11933,6 +11937,8 @@
     },
     "strip": {
       "payment": "Secure {method} payment",
+      "paymentSpei": "Payment by SPEI bank transfer",
+      "pickup": "You pick up in person by appointment",
       "link": "About us",
       "linkLabel": "About us & contact",
       "delivery": "Delivery in {days}",
