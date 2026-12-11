@@ -129,6 +129,13 @@ export const NO_ENUM_POR_RUTA: readonly string[] = [
   'GET /admin/buylist/items/:itemId/revise-price/preview::revisedPriceCents',
   'GET /admin/buylist/pending-shipment-confirmation::onlyAlerts',
   'GET /admin/inventory/sealed-products::principalOnly',
+  // §BALL (⚠️ PENDIENTE de ratificar por el arquitecto): `pattern` es un CÓDIGO ABIERTO derivado del nombre del producto (`poke_ball`, `other`…; los nuevos entran solos),
+  // no un enum cerrado; se valida por FORMA (`^[a-z][a-z0-9_]{0,39}$|none`, 400 con `details.field`). `setId`/`cursor`/`limit`: id/paginación de la lista de revisión.
+  'GET /admin/inventory/items::pattern',
+  'GET /admin/inventory/pattern-review::pattern',
+  'GET /admin/inventory/pattern-review::setId',
+  'GET /admin/inventory/pattern-review::cursor',
+  'GET /admin/inventory/pattern-review::limit',
   'GET /admin/orders::guest',
   'GET /admin/orders::needsManual',
   // 💰 §PROV F1 (ids de filtro del portal de proveedores; ⚠️ PENDIENTE de ratificar por el arquitecto): igualdad exacta con un uuid,

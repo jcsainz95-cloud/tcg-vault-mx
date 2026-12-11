@@ -32,12 +32,21 @@ describe('E2E — §PRICE-PATTERN', () => {
   const today = () => new Date(new Date().toISOString().slice(0, 10));
   const key = (cardId: string, finish: string) => ({ cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish: finish as 'holofoil' });
 
+  /** Las cartas de los casos que miden la REGLA ORIGINAL de «el patrón único es la base del combo»: solo rige con piezas vivas sin versión (§BALL 3.3). */
+  const LIVE_CARDS = new Set(['A', 'W', 'B', 'O']);
   async function card(n: string, finishes: ('normal' | 'holofoil' | 'reverse_holo')[], name = `Noctowl ${run} ${n}`) {
     const baseId = (pid += 1_000_000);
     const c = await h.prisma.card.create({
       data: { externalId: `pp-${run}-${n}`, setId, name, number: n, rarity: 'Common', rarityCanonical: 'Common', availableFinishes: finishes, tcgplayerId: String(baseId) },
     });
     cardIds.push(c.id);
+    // §BALL (red de lectura 3.3): estos casos describen el comportamiento de ANTES (el patrón único vale como base del combo); eso hoy solo rige para combos con
+    // ≥ 1 pieza viva sin versión. Cada acabado de la carta lleva una pieza viva para que la red esté ACTIVA y se siga midiendo la regla original.
+    for (const f of LIVE_CARDS.has(n) ? (['normal', 'reverse_holo', 'holofoil'] as const) : []) {
+      await h.prisma.inventoryItem.create({
+        data: { folio: `PPL-${run}-${cardIds.length}-${f}`, cardId: c.id, productType: 'raw', rawCondition: 'NM', acquisitionType: 'compra', acquisitionCostCents: 1, finish: f, status: 'in_stock', ownerType: 'platform' } as any,
+      });
+    }
     return { id: c.id, baseId, name };
   }
   /** Un `CardProduct` + una PriceReference de mercado por acabado (MXN en centavos). */
@@ -441,13 +450,13 @@ describe('E2E — §PRICE-PATTERN', () => {
     expect((await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: lg.id } })).kind).toBe('set_base');
   });
 
-  it('el job usa el MISMO clasificador (acentos): «(Poké Ball Pattern)» ⇒ variant; «(Pokéball)» pegado no', async () => {
+  it('el job usa el MISMO clasificador (acentos): «(Poké Ball Pattern)» y (§BALL-1) «(Pokéball)» pegado ⇒ variant', async () => {
     const X = await card('X', ['holofoil']);
     await product(X, X.baseId, X.name, { holofoil: 305 });
     const a = await product(X, X.baseId + 1, `${X.name} (Poké Ball Pattern)`, { holofoil: 900 }, LO_UUID()); // hoy gana el patrón (uuid menor) ⇒ la bajada a 305 no es una subida
     const b = await product(X, X.baseId + 2, `${X.name} (Pokéball)`, { holofoil: 300 });
     await job.run();
-    expect([(await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: a.id } })).kind, (await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: b.id } })).kind]).toEqual(['variant', 'set_base']);
+    expect([(await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: a.id } })).kind, (await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: b.id } })).kind]).toEqual(['variant', 'variant']);
   });
 
   it('`pattern_classify_enabled=off` revierte variant → set_base y el job no vuelve a crear variantes; CA-8: `pattern_correction_cap` ya no existe (PUT ⇒ 422, ni se lee ni se lista)', async () => {
@@ -541,7 +550,9 @@ describe('E2E — §PRICE-PATTERN', () => {
   const trialAudits = (cardId: string) => h.prisma.auditLog.count({ where: { action: 'pricing.pattern_trial_rejected', entityId: cardId } });
   /** Deja la BD de la prueba sin candidatos ni memoria de cuarentena (cada prueba de 6.6 parte de cero y no contamina a la siguiente). */
   async function clean() {
-    const pats = (await h.prisma.cardProduct.findMany({ where: { cardId: { in: cardIds }, name: { contains: 'Pattern)' } }, select: { id: true } })).map((p) => p.id);
+    // §BALL: las piezas vivas que activan la red de lectura son de los casos de la regla original; los demás casos no deben heredarlas.
+    await h.prisma.inventoryItem.deleteMany({ where: { folio: { startsWith: `PPL-${run}-` } } });
+    const pats = (await h.prisma.cardProduct.findMany({ where: { cardId: { in: cardIds }, OR: [{ name: { contains: 'Pattern)' } }, { name: { contains: 'Ball)' } }, { name: { contains: 'Symbol)' } }, { kind: 'variant' }] }, select: { id: true } })).map((p) => p.id);
     await h.prisma.priceReference.deleteMany({ where: { cardProductId: { in: pats } } });
     await h.prisma.cardProduct.deleteMany({ where: { id: { in: pats } } });
     await h.prisma.configSetting.deleteMany({ where: { key: 'pattern_quarantine' } });

@@ -1588,6 +1588,12 @@ export class InventoryService {
     }
   }
 
+  /** §BALL: los patrones de reverse de una carta como versiones (código, rótulo, `cardProductId` de TCGplayer y acabado), uno por código. */
+  async patternVersionsOf(cardId: string): Promise<{ code: string; label: string; productId: number; finish: Finish }[]> {
+    const refs = (await this.pricing.findPatternStampRefs([cardId])).get(cardId) ?? [];
+    return refs.map((r) => ({ code: r.pattern!.code, label: r.pattern!.label, productId: r.productId, finish: PATTERN_FINISH }));
+  }
+
   private async resolveVersionForAlta(dto: CreateItemDto | BatchInventoryItemInput, cardId: string): Promise<PieceVersion> {
     const language: CardLanguage = dto.language ?? 'en';
     let stamp: StampRef | null = null;
@@ -3293,6 +3299,8 @@ export class InventoryService {
     // v1.116⟨ids⟩ (§IDS.4): versión — idioma (clase E) y «de liga» (`true`/`false`).
     language?: CardLanguage;
     stamped?: boolean;
+    /** §BALL: `none` = sin patrón; un código = solo las piezas de ese patrón. */
+    pattern?: string;
     /** §PISO-COSTO: solo `super_admin` ve `costFloor` en la fila (nunca en lo público). */
     isOwner?: boolean;
     page: number;
@@ -3303,6 +3311,11 @@ export class InventoryService {
     if (q.stamped !== undefined) {
       const ids = await this.pricing.stampedProductIds();
       where.AND = [q.stamped ? { cardProductId: { in: ids } } : { OR: [{ cardProductId: null }, { cardProductId: { notIn: ids } }] }];
+    }
+    if (q.pattern !== undefined) {
+      const pids = (await this.prisma.cardProduct.findMany({ where: { kind: 'variant', pattern: q.pattern === 'none' ? { not: null } : q.pattern }, select: { tcgplayerProductId: true } })).map((p) => p.tcgplayerProductId);
+      const cond: Prisma.InventoryItemWhereInput = q.pattern === 'none' ? { OR: [{ cardProductId: null }, { cardProductId: { notIn: pids } }] } : { cardProductId: { in: pids } };
+      where.AND = [...(Array.isArray(where.AND) ? where.AND : where.AND ? [where.AND] : []), cond];
     }
     // `P-84` — TRES ejes de enum vivían aquí como `as never`: el valor crudo entraba al `where`,
     // Prisma reventaba y el filtro global lo convertía en **`500 INTERNAL`**. Medido por HTTP antes
@@ -3347,7 +3360,8 @@ export class InventoryService {
       : new Map<number, StampRef>();
     const data = (await this.attachSealedMarketRefs(rows)).map((r0) => {
       // v1.116⟨ids⟩ (§IDS.4): `version` por pieza (idioma + liga con su `label`, admin).
-      const r = { ...r0, version: versionDtoOf(pieceVersionOf(r0, stamps)) };
+      const version = versionDtoOf(pieceVersionOf(r0, stamps));
+      const r = { ...r0, version, pattern: version.pattern }; // §BALL: `pattern` por pieza (`null` salvo patrón)
       // ⛔ La relación `sealedProduct` (el precio del dueño, para la derivación) NO viaja como objeto: se proyecta
       // en `sealedProductDisplayPriceCents` solo en las filas S-2. Y `sealedProductId` es identidad del SELLADO:
       // presente en toda fila sellada, ausente en raw/graded (§M11-SP.12.7).

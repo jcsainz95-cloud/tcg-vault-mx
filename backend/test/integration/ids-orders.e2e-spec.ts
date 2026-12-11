@@ -166,7 +166,7 @@ describe('E2E — §IDS.5 carrito, checkout y pedido por versión', () => {
     });
     expect(s.status).toBe(422);
     expect(s.body.error.code).toBe('PRICE_PENDING');
-    expect(s.body.error.details.items).toEqual([{ inventoryItemId: es.id, version: { key: 'es', language: 'es', stamp: null } }]);
+    expect(s.body.error.details.items).toEqual([{ inventoryItemId: es.id, version: { key: 'es', language: 'es', stamp: null, pattern: null } }]);
     const g = await h.api<{ error: { code: string; details: { items: { version: { key: string } }[] } } }>('POST', '/checkout/guest/session', {
       json: { inventoryItemIds: [es.id], email: `ido.${run}@example.com`, shippingAddress: ADDRESS, acceptedTerms: true, locale: 'es' },
     });

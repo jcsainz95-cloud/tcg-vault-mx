@@ -377,12 +377,20 @@ export class PhotoService {
         .map((p) => ({ stampType: p.stampType as string, cardProductId: p.tcgplayerProductId, finishes: p.finishes.length ? p.finishes : card.availableFinishes })),
     ];
     const out: CandidateVersion[] = [];
+    // §BALL: cada patrón de reverse de la carta es una versión propia (acabado reverse_holo), con SU mercado y SU «te pagamos». Sin Holofoil inventado.
+    const patterns = await this.inventory.patternVersionsOf(c.cardId as string);
     for (const k of combos) {
       for (const language of ['en', 'es'] as const) {
         for (const finish of k.finishes) {
           const p = withMoney ? await this.prefillOf({ ...c, language, finish, stampType: k.stampType, cardProductId: k.cardProductId }) : {};
           out.push({ language, stampType: k.stampType, finish, ...(k.cardProductId != null ? { cardProductId: k.cardProductId } : {}), ...p });
         }
+      }
+    }
+    for (const pv of patterns) {
+      for (const language of ['en', 'es'] as const) {
+        const p = withMoney ? await this.prefillOf({ ...c, language, finish: pv.finish, stampType: null, cardProductId: pv.productId }) : {};
+        out.push({ language, stampType: null, pattern: pv.code, finish: pv.finish, cardProductId: pv.productId, ...p });
       }
     }
     return out;
