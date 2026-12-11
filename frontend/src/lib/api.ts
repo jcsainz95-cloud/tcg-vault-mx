@@ -309,6 +309,10 @@ import type {
   RefundAccessoryLineDeliveredRequest,
   RefundAccessoryLineDeliveredResponse,
   GuestCheckoutSessionResponse,
+  LakPickupDTO,
+  OrderFulfillment,
+  PaymentMethodKind,
+  SpeiPaymentDTO,
   GuestOrderTrackingDTO,
   GuestResendLinkRequest,
   GuestResendLinkResponse,
@@ -1475,12 +1479,22 @@ export async function createCheckoutSession(
   inventoryItemIds: string[],
   billingProfileId?: string,
   discountCode?: string,
+  /** §LAK/§SPEI (aditivo): sin él, el cuerpo es el de hoy (`ship`/`card` por defecto en el servidor). */
+  options?: { fulfillment?: OrderFulfillment; paymentMethod?: PaymentMethodKind },
 ): Promise<CheckoutSessionResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<CheckoutSessionResponse>('/checkout/session', {
       method: 'POST',
       // §MKT.H.2: `measurement` opcional; con el modo `off` (o sin elección) no viaja. §DSC.6: `discountCode` tampoco.
-      body: { inventoryItemIds, billingProfileId, ...measurementBodyField(), ...visitOriginBodyField(), ...discountCodeField(discountCode) },
+      body: {
+        inventoryItemIds,
+        billingProfileId,
+        ...(options?.fulfillment === 'pickup_lak' ? { fulfillment: 'pickup_lak' } : {}),
+        ...(options?.paymentMethod === 'spei' ? { paymentMethod: 'spei' } : {}),
+        ...measurementBodyField(),
+        ...visitOriginBodyField(),
+        ...discountCodeField(discountCode),
+      },
       headers: { 'Idempotency-Key': idempotencyKey() },
     });
   }
@@ -1510,6 +1524,11 @@ export async function createCheckoutSession(
       shippingWaivedCents: 0,
       totalCents: out.breakdown.totalCents,
     });
+  }
+  if (options?.paymentMethod === 'spei') {
+    if (!mockSpeiAvailable()) throw new ApiClientError(409, { code: 'SPEI_UNAVAILABLE', message: 'SPEI is not available' });
+    const { stripe: _card, ...rest } = out;
+    return delay({ ...rest, payment: mockSpeiPayment(out.breakdown.totalCents, out.orderNumber ?? 'TCG-000123'), ...(dsc?.applied ? { discount: dsc.dto } : {}) });
   }
   return delay(dsc?.applied ? { ...out, discount: dsc.dto } : out);
 }
@@ -8134,6 +8153,34 @@ function mockGuestDirectShip(listings: ListingDTO[], accessoryCount: number, sub
   return directShipFeeOf(kind, subtotalCents, mockDirectShipDials());
 }
 
+/** MOCK §LAK: la misma forma que expone la sesión pública (`LAK_PICKUP` del backend). */
+const MOCK_PICKUP_LAK: LakPickupDTO = {
+  enabled: true,
+  name: 'Lak Rincón Deli',
+  address: 'Pico de Verapaz 435, local 1, Jardines en la Montaña, Tlalpan, CDMX',
+};
+/** MOCK §SPEI: el interruptor `spei_mode=off` se simula con `localStorage['mock-spei']='off'` (pruebas y capturas). */
+function mockSpeiAvailable(): boolean {
+  try {
+    return typeof window === 'undefined' || window.localStorage.getItem('mock-spei') !== 'off';
+  } catch {
+    return true;
+  }
+}
+/** MOCK §SPEI B.3: instrucciones de transferencia con datos de relleno claramente de prueba. */
+function mockSpeiPayment(totalCents: number, folio: string): SpeiPaymentDTO {
+  return {
+    kind: 'spei',
+    clabe: '646180000000000008',
+    bankName: 'STP (mock)',
+    reference: folio.replace(/\D/g, '').padStart(7, '0'),
+    amountCents: totalCents,
+    amountRemainingCents: totalCents,
+    expiresAt: new Date(Date.now() + 72 * 3_600_000).toISOString(),
+    hostedInstructionsUrl: 'https://payments.stripe.com/mock/instructions',
+  };
+}
+
 /**
  * `GET /checkout/shipping-rule` (§4-G.12 punto 5) — `public`, cacheable 5 min. Las `E` ya derivadas; informativo
  * (lo cobrado lo decide `session`). Sin Bearer: es público y no rechaza una sesión, pero no la necesita.
@@ -8148,6 +8195,10 @@ export async function getPublicShippingRule(): Promise<PublicShippingRuleDTO> {
     freeFromCents: d.freeFromCents,
     currency: 'MXN' as const,
     ivaIncluded: true as const,
+    // §LAK A.2 / §SPEI B.3 (mock): el servidor real manda estos tres.
+    pickupLak: MOCK_PICKUP_LAK,
+    speiAvailable: mockSpeiAvailable(),
+    speiTtlHours: 72,
   });
 }
 
@@ -8197,7 +8248,7 @@ export async function getGuestCheckoutQuote(
    * 💰 §AC.4 (aditivo): accesorios y decks del carrito v3. ⛔ Sin importes: el servidor pone precio, envío y
    * paquete (I-AC-3). El `pullToken` viaja SOLO aquí, en el cuerpo (§AC.8).
    */
-  extras?: { accessoryLines?: AccessoryLineInput[]; deckPulls?: DeckPullInput[]; shippingQuoteId?: string },
+  extras?: { accessoryLines?: AccessoryLineInput[]; deckPulls?: DeckPullInput[]; shippingQuoteId?: string; fulfillment?: OrderFulfillment },
   /** 💰 §DSC.6 (aditivo): el código del renglón «¿Tienes un código?». Sin él, el cuerpo es el de hoy (I-1). */
   discountCode?: string,
 ): Promise<GuestCheckoutQuoteResponse> {
@@ -8212,6 +8263,8 @@ export async function getGuestCheckoutQuote(
         ...(extras?.deckPulls?.length ? { deckPulls: extras.deckPulls } : {}),
         // §ENV3: con la cotización congelada, el desglose lleva SU envío (API_CONTRACT).
         ...(extras?.shippingQuoteId ? { shippingQuoteId: extras.shippingQuoteId } : {}),
+        // §LAK A.2: con `pickup_lak` el desglose va con envío 0 (el servidor lo calcula; ⛔ el front no resta nada).
+        ...(extras?.fulfillment === 'pickup_lak' ? { fulfillment: 'pickup_lak' } : {}),
         ...discountCodeField(discountCode),
       },
     });
@@ -8255,7 +8308,8 @@ export async function getGuestCheckoutQuote(
   // (`guest-checkout.service.ts`, `energyBundleCount: acc.energyBundles.length`); un pull sin paquete no es accesorio.
   // 💰 §DSC.4: con código, el descuento va ANTES de la regla de envío (umbral sobre `S'`, [D2]). Sin código, la de hoy.
   const priced = mockGuestPricing(items, acc, nothing, discountCode, retry ? `email:${retry.email.trim().toLowerCase()}` : null);
-  const ship = priced.ship;
+  // MOCK §LAK: recoger en Lak ⇒ envío 0 (el backend real lo calcula).
+  const ship = extras?.fulfillment === 'pickup_lak' ? { ...priced.ship, feeCents: 0 } : priced.ship;
   const applied = priced.dsc?.applied ?? null;
   return delay({
     // v1.51-b: MISMA forma que §4 — `OrderItemCardDTO`, no el `CardDTO` del fixture. El
@@ -8411,8 +8465,12 @@ export async function createGuestCheckoutSession(
       details: { upsell: true, reason: 'VAULT_REQUIRES_ACCOUNT' },
     });
   }
-  if (input.shippingAddress?.country !== 'MX') {
+  const pickupLak = input.fulfillment === 'pickup_lak';
+  if (!pickupLak && input.shippingAddress?.country !== 'MX') {
     throw new ApiClientError(422, { code: 'ADDRESS_NOT_MX', message: 'Address must be in Mexico' });
+  }
+  if (input.paymentMethod === 'spei' && !mockSpeiAvailable()) {
+    throw new ApiClientError(409, { code: 'SPEI_UNAVAILABLE', message: 'SPEI is not available' });
   }
   const items = input.inventoryItemIds
     .map((id) => fx.mockListings.find((l) => l.inventoryItemId === id))
@@ -8443,7 +8501,7 @@ export async function createGuestCheckoutSession(
   const sessionEmail = input.email.trim().toLowerCase();
   const priced = mockGuestPricing(items, accSession, false, input.discountCode, `email:${sessionEmail}`);
   if (priced.dsc && !priced.dsc.applied) throw mockDiscountSessionError(priced.dsc.dto);
-  const ship = priced.ship;
+  const ship = pickupLak ? { ...priced.ship, feeCents: 0 } : priced.ship;
   const discountedSubtotal = subtotal - (priced.dsc?.applied?.discountCents ?? 0);
   // v1.68 (§4-R.3): la reserva propia existe SOLO con `retryOfCheckoutToken` válido y el mismo
   // correo; sin él, conducta de hoy (una reserva viva suya cuenta como ajena ⇒ ITEM_UNAVAILABLE).
@@ -8476,7 +8534,11 @@ export async function createGuestCheckoutSession(
     checkoutToken,
     // MOCK: TTL corto del contrato (GUEST_CHECKOUT_TOKEN_TTL_MIN = 120 min).
     checkoutTokenExpiresAt: new Date(Date.now() + 120 * 60_000).toISOString(),
-    stripe: outcome.stripe,
+    // §SPEI B.3: con `spei` NO hay `clientSecret`; viene el bloque `payment` con la CLABE.
+    ...(input.paymentMethod === 'spei'
+      ? { payment: mockSpeiPayment(outcome.breakdown.totalCents, outcome.orderNumber ?? 'TCG-000123') }
+      : { stripe: outcome.stripe }),
+    ...(pickupLak ? { fulfillment: 'pickup_lak' as const } : {}),
     reused: outcome.reused,
     reservedUntil: outcome.reservedUntil,
     supersededOrderIds: outcome.supersededOrderIds,

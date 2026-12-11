@@ -132,6 +132,7 @@ export function ShipPreparationCard({
   const labelAlert = order.labelAlert ?? null;
   const sinceOf = useSince();
   const isWithdrawal = order.kind === 'vault_withdrawal';
+  const isLak = order.fulfillment === 'pickup_lak';
   const ref = order.orderNumber ?? shipmentId;
   const refId = `prep-ref-${shipmentId}`;
   const step: 'collect' | 'pack' = preparation.status === 'prepared' ? 'pack' : 'collect';
@@ -562,6 +563,17 @@ export function ShipPreparationCard({
                 {t('withdrawal')}
               </span>
             )}
+            {/* §LAK A.4/A.5: etiqueta del pedido a recoger y, a los 30 días, la de vencido (no se cancela ni reembolsa solo). */}
+            {isLak && (
+              <span data-testid={`pickup-lak-tag-${shipmentId}`} className={cn(TAG, 'text-text')}>
+                {tm4('statusActions.inPerson.pickupTag')}
+              </span>
+            )}
+            {isLak && order.pickupOverdue && (
+              <span data-testid={`pickup-overdue-tag-${shipmentId}`} className={cn(TAG, 'text-accent')}>
+                {tm4('statusActions.inPerson.pickupOverdue')}
+              </span>
+            )}
             {/* 🔒 §43.19.7: «Envío ENV-000045» sustituye al uuid; sin folio (servidor anterior a M-67) ⇒ lo de hoy. */}
             <span className={LABEL} data-testid={`prep-shipment-ref-${shipmentId}`}>
               {t('shipmentRef')} <span className="tabular">{order.folio ?? shipmentId}</span>
@@ -849,18 +861,21 @@ export function ShipPreparationCard({
               </Button>
             )}
             <div className="flex flex-col items-start gap-2 sm:items-end">
-              <Button
-                variant="primary"
-                className="min-h-[44px]"
-                disabled={openReplacements > 0}
-                aria-describedby={openReplacements > 0 ? guideReasonId : undefined}
-                onClick={() => onCaptureGuide(order)}
-              >
-                {labelPending ? (labelPending.state === 'in_flight' ? ts('guide.viewInFlight') : ts('guide.viewProcessing')) : ts('guide.cta')}
-              </Button>
+              {/* §LAK A.1.3: «Recoger en Lak» no lleva guía; el cierre es «Entregado en persona». */}
+              {!isLak && (
+                <Button
+                  variant="primary"
+                  className="min-h-[44px]"
+                  disabled={openReplacements > 0}
+                  aria-describedby={openReplacements > 0 ? guideReasonId : undefined}
+                  onClick={() => onCaptureGuide(order)}
+                >
+                  {labelPending ? (labelPending.state === 'in_flight' ? ts('guide.viewInFlight') : ts('guide.viewProcessing')) : ts('guide.cta')}
+                </Button>
+              )}
               {canDeliverInPersonFromCard(order) && (
                 <Button
-                  variant="secondary"
+                  variant={isLak ? 'primary' : 'secondary'}
                   className="min-h-[44px]"
                   data-testid={`ship-in-person-${shipmentId}`}
                   onClick={() =>

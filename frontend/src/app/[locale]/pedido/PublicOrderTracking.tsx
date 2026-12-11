@@ -16,6 +16,9 @@ import { ListingSpec } from '@/components/domain/ListingSpec';
 import { VersionChips } from '@/components/domain/VersionChip';
 import { useVersionText } from '@/components/domain/VersionText';
 import { SupportContact } from '@/components/domain/SupportContact';
+import { LakAppointment } from '../(storefront)/checkout/LakAppointment';
+import { SpeiInstructions } from '../(storefront)/checkout/SpeiInstructions';
+import { speiUiStatus } from '@/lib/api/lak-spei';
 import {
   TRACKING_STATUS_KEY,
   TRACKING_STATUS_TONE,
@@ -64,7 +67,16 @@ export function PublicOrderTracking({
   const [copied, setCopied] = useState<'order' | 'tracking' | null>(null);
 
   const step = stepForStatus(data.status);
-  const statusLabel = tRoot(TRACKING_STATUS_KEY[data.status]);
+  // §SPEI B.3: «esperando transferencia» / «pago parcial» se derivan de `pendiente_pago` + `spei` (sin estado nuevo en el servidor).
+  const isSpei = data.paymentMethod === 'spei';
+  const speiPending = isSpei && data.status === 'pendiente_pago';
+  const speiStatus = speiUiStatus(!speiPending, data.speiReceivedCents);
+  const statusLabel = speiPending
+    ? tRoot(speiStatus === 'partial' ? 'status.tracking.partialPayment' : 'status.tracking.waitingTransfer')
+    : tRoot(TRACKING_STATUS_KEY[data.status]);
+  // §LAK A.1.4: «Recoger en Lak» no tiene guía ni envío: el avance es pagado → preparando → entregado.
+  const isPickup = data.fulfillment === 'pickup_lak';
+  const steps = isPickup ? TRACKING_STEPS.filter((k) => k !== 'guia' && k !== 'enviado') : TRACKING_STEPS;
 
   async function copy(value: string, what: 'order' | 'tracking') {
     try {
@@ -113,7 +125,7 @@ export function PublicOrderTracking({
           <div className="mt-5">
             <PipelineStepper
               current={step}
-              steps={TRACKING_STEPS.map((key) => {
+              steps={steps.map((key) => {
                 const date = stepDates[key];
                 return {
                   key,
@@ -132,6 +144,23 @@ export function PublicOrderTracking({
         )}
       </section>
 
+      {/* §SPEI B.1.11: mientras espera la transferencia, las instrucciones (CLABE, banco, referencia, monto, vigencia). */}
+      {speiPending && data.payment?.clabe && data.payment.bankName && data.payment.reference && data.payment.expiresAt && (
+        <SpeiInstructions
+          clabe={data.payment.clabe}
+          bankName={data.payment.bankName}
+          reference={data.payment.reference}
+          amountCents={data.payment.amountCents ?? data.breakdown.totalCents}
+          amountRemainingCents={data.payment.amountRemainingCents ?? data.breakdown.totalCents}
+          expiresAt={data.payment.expiresAt}
+          hostedInstructionsUrl={data.payment.hostedInstructionsUrl}
+          status={speiStatus}
+          receivedCents={data.speiReceivedCents}
+        />
+      )}
+
+      {!isPickup && (
+        <>
       {/* 3 · Guía (solo cuando existe). Sin URL de rastreo inventada: texto copiable. */}
       <section aria-labelledby="tracking-label-section" className="mt-10 border-t border-border pt-8">
         <h2 id="tracking-label-section" className="eyebrow">
@@ -157,6 +186,8 @@ export function PublicOrderTracking({
           </p>
         )}
       </section>
+        </>
+      )}
 
       {/* 4 · Artículos — sin folio de inventario ni ningún id interno. */}
       <section aria-labelledby="tracking-items" className="mt-10 border-t border-border pt-8">
@@ -238,6 +269,14 @@ export function PublicOrderTracking({
       </section>
 
       {/* 6 · Pago: una sola línea. Nada más que marca + terminación (criterio 51). */}
+      {isSpei && !speiPending && (
+        <section aria-labelledby="tracking-payment" className="mt-10 border-t border-border pt-8">
+          <h2 id="tracking-payment" className="eyebrow">
+            {t('paymentLabel')}
+          </h2>
+          <p className="mt-3 font-mono text-[13px] uppercase tracking-label text-text">{t('paidWithSpei')}</p>
+        </section>
+      )}
       {data.payment?.last4 && (
         <section aria-labelledby="tracking-payment" className="mt-10 border-t border-border pt-8">
           <h2 id="tracking-payment" className="eyebrow">
@@ -250,11 +289,27 @@ export function PublicOrderTracking({
       )}
 
       {/* 7 · Envío: ciudad y estado. Sin calle, número, colonia, CP ni destinatario. */}
-      <section className="mt-10 border-t border-border pt-8">
-        <p className="text-sm text-text">
-          {t('shipToLabel', { city: data.shipping.city, state: data.shipping.state })}
-        </p>
-      </section>
+      {isPickup ? (
+        // §LAK A.2: el bloque `pickup` solo viaja con el pedido pagado y sin entregar; con SPEI sin pagar, la cita espera.
+        data.pickup || speiPending ? (
+          <LakAppointment
+            className="mt-10 border-t border-border pt-8"
+            folio={data.orderNumber}
+            place={data.pickup ? { name: '', address: data.pickup.address } : undefined}
+            awaitingPayment={speiPending}
+          />
+        ) : (
+          <section className="mt-10 border-t border-border pt-8">
+            <p className="text-sm text-text">{t('pickupTitle')}</p>
+          </section>
+        )
+      ) : (
+        <section className="mt-10 border-t border-border pt-8">
+          <p className="text-sm text-text">
+            {t('shipToLabel', { city: data.shipping.city, state: data.shipping.state })}
+          </p>
+        </section>
+      )}
 
       {/* 8 · Frescura + acciones de SOLO LECTURA. */}
       <div className="mt-10 flex flex-wrap items-center gap-4 border-t border-border pt-8">

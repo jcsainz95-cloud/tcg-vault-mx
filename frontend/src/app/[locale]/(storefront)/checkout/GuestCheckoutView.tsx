@@ -15,7 +15,7 @@ import { useCart } from '@/lib/cart';
 import { formatMoneyCents } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import type { AppLocale } from '@/i18n/routing';
-import type { GuestAddressInput, GuestCheckoutQuoteResponse, GuestCheckoutSessionResponse, UnavailableBundleDTO } from '@/types/contract';
+import type { GuestAddressInput, GuestCheckoutQuoteResponse, GuestCheckoutSessionResponse, PaymentMethodKind, UnavailableBundleDTO } from '@/types/contract';
 import { Banner } from '@/components/ui/Banner';
 import { AccessoryCartLines } from './AccessoryCartLines';
 import { AccessoryCartNotices } from './AccessoryCartNotices';
@@ -34,6 +34,8 @@ import { VaultUpsellPanel } from './VaultUpsellPanel';
 import { useIsDesktop } from './use-is-desktop';
 import { GuestCheckoutForm, type Destination } from './GuestCheckoutForm';
 import { GuestOrderConfirmation } from './GuestOrderConfirmation';
+import { GuestSpeiScreen } from './GuestSpeiScreen';
+import { PaymentMethodChoice } from './PaymentMethodChoice';
 import { InlineAuthPanel } from './InlineAuthPanel';
 import { CodeRow } from '@/components/domain/CodeRow';
 import { DISCOUNT_QUOTE_GC_MS, useDiscountCode } from '@/components/domain/useDiscountCode';
@@ -104,6 +106,10 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   /** Sube en cada clic en pagar: dispara el foco al resumen de errores (§91). */
   const [submitAttemptId, setSubmitAttemptId] = useState(0);
   const [destination, setDestination] = useState<Destination>('ship');
+  /** §SPEI: método de pago elegido; solo vale `spei` mientras el servidor diga `speiAvailable`. */
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodKind>('card');
+  /** §SPEI: pedido SPEI recién creado (sin `clientSecret`): se pinta la pantalla de instrucciones. */
+  const [speiOrder, setSpeiOrder] = useState<GuestCheckoutSessionResponse | null>(null);
   const [upsellOpen, setUpsellOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
@@ -171,6 +177,11 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   // (el servidor manda: sin `ref` válido responde 409).
   const ruleQuery = useQuery({ queryKey: PUBLIC_SHIPPING_RULE_KEY, queryFn: getPublicShippingRule, staleTime: 60_000, retryOnMount: false });
   const ruleKnown = !ruleQuery.isPending;
+  // §LAK A.2 / §SPEI B.3: las dos opciones nuevas salen SOLO de la sesión pública; sin ella (o apagadas) no se pintan.
+  const pickupLak = ruleQuery.data?.pickupLak?.enabled ? ruleQuery.data.pickupLak : null;
+  const speiOn = ruleQuery.data?.speiAvailable === true;
+  const isPickup = destination === 'pickup';
+  const useSpei = speiOn && paymentMethod === 'spei';
   const [quoteOff, setQuoteOff] = useState(false);
   const v3On = ruleQuery.data?.v3Enabled !== false && !quoteOff;
   const shipQuote = useShippingQuote({
@@ -185,11 +196,15 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   const shippingQuoteId = destination === 'ship' && v3On ? shipQuote.quote?.quoteId : undefined;
   const [staleNoticeCents, setStaleNoticeCents] = useState<number | null>(null);
   const quoteKey = (code: string | null) =>
-    ['guest-checkout-quote', cart.ids, accessoryLines, quotePulls, quoteRetry?.retryOfCheckoutToken ?? null, quoteRetry?.email ?? null, code, shippingQuoteId ?? null] as const;
+    ['guest-checkout-quote', cart.ids, accessoryLines, quotePulls, quoteRetry?.retryOfCheckoutToken ?? null, quoteRetry?.email ?? null, code, shippingQuoteId ?? null, isPickup] as const;
   const quoteFor = (code: string | null) => {
     const extras =
-      accessoryLines.length || quotePulls.length || shippingQuoteId
-        ? { ...(accessoryLines.length || quotePulls.length ? { accessoryLines, deckPulls: quotePulls } : {}), ...(shippingQuoteId ? { shippingQuoteId } : {}) }
+      accessoryLines.length || quotePulls.length || shippingQuoteId || isPickup
+        ? {
+            ...(accessoryLines.length || quotePulls.length ? { accessoryLines, deckPulls: quotePulls } : {}),
+            ...(shippingQuoteId ? { shippingQuoteId } : {}),
+            ...(isPickup ? { fulfillment: 'pickup_lak' as const } : {}),
+          }
         : undefined;
     // I-1 / 915: sin código, la MISMA llamada de hoy (ni un argumento de más).
     return code
@@ -326,7 +341,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       ? { orderId: own.orderId, orderNumber: own.orderNumber, reservedUntil: own.reservedUntil, own: { expired: own.expired } }
       : null);
 
-  const errors: GuestErrors = useMemo(() => validateGuestForm(form, geoMode), [form, geoMode]);
+  const errors: GuestErrors = useMemo(() => validateGuestForm(form, geoMode, isPickup), [form, geoMode, isPickup]);
   const formHasErrors = Object.keys(errors).length > 0;
   // Formulario corregido ⇒ el aviso N-3 se apaga y no vuelve a encenderse hasta el siguiente clic en «Pagar».
   useEffect(() => {
@@ -353,6 +368,17 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
 
   // Pantalla de confirmación: se pinta desde el estado de la transacción recién
   // completada, nunca desde una URL con id adivinable (§15.5).
+  if (speiOrder?.payment) {
+    return (
+      <GuestSpeiScreen
+        orderNumber={speiOrder.orderNumber}
+        email={form.email.trim()}
+        payment={speiOrder.payment}
+        pickup={speiOrder.fulfillment === 'pickup_lak' ? pickupLak : null}
+        trackToken={speiOrder.checkoutToken}
+      />
+    );
+  }
   if (paid) {
     return (
       <GuestOrderConfirmation
@@ -361,6 +387,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         email={form.email.trim()}
         phone={form.address.phone}
         buyerName={{ firstName: form.address.recipientFirstName, lastName: form.address.recipientLastName }}
+        pickup={paid.fulfillment === 'pickup_lak' ? pickupLak : null}
       />
     );
   }
@@ -446,7 +473,9 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       const res = await createGuestCheckoutSession({
         inventoryItemIds: cart.ids,
         email: form.email.trim(),
-        shippingAddress: toAddressPayload(form.address),
+        // §LAK A.1.3: con `pickup_lak` no viaja dirección (ni CP, ni teléfono de envío, ni cotización).
+        ...(isPickup ? { fulfillment: 'pickup_lak' as const } : { shippingAddress: toAddressPayload(form.address) }),
+        ...(useSpei ? { paymentMethod: 'spei' as const } : {}),
         locale,
         acceptedTerms: true,
         fulfillmentMode: 'direct_ship',
@@ -464,6 +493,15 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       saveGuestRetryToken(res.checkoutToken, res.checkoutTokenExpiresAt, emailUsed);
       setRetry({ token: res.checkoutToken, email: emailUsed });
       setOutcome(res);
+      if (res.payment?.kind === 'spei') {
+        // §SPEI: sin `clientSecret` no hay modal de Stripe; el pedido queda reservado esperando la transferencia.
+        clearGuestRetryToken();
+        setRetry(null);
+        onPaid();
+        cart.clear();
+        setSpeiOrder(res);
+        return;
+      }
       setSession(res);
       // C-F11: el modal de Stripe se abre ⇒ `add_payment_info` una vez por PI (el reuso §4-R no repite).
       if (res.stripe?.clientSecret && res.stripe.paymentIntentId !== paymentInfoPi.current) {
@@ -515,6 +553,20 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
           message: nameErrorText(nameCopy, first ? 'firstName' : 'lastName', reason),
         });
         setPayError(null);
+      } else if (e instanceof ApiClientError && (e.code === 'PICKUP_DISABLED' || e.code === 'SPEI_UNAVAILABLE' || e.code === 'SPEI_PENDING_LIMIT' || e.code === 'AMOUNT_TOO_LOW')) {
+        // §LAK/§SPEI: 409/400 sin cobro. El interruptor pudo apagarse entre la sesión pública y el pago: se refresca y se explica.
+        void ruleQuery.refetch();
+        if (e.code === 'PICKUP_DISABLED') setDestination('ship');
+        if (e.code === 'SPEI_UNAVAILABLE') setPaymentMethod('card');
+        setPayError(
+          e.code === 'PICKUP_DISABLED'
+            ? t('pickupLak.disabledError')
+            : e.code === 'SPEI_UNAVAILABLE'
+              ? t('paymentMethod.unavailable')
+              : e.code === 'SPEI_PENDING_LIMIT'
+                ? t('paymentMethod.pendingLimit')
+                : t('paymentMethod.tooLow'),
+        );
       } else if (e instanceof ApiClientError && e.code === 'ORDER_SUPERSEDED') {
         // §BOVEDA-COBRADA R1: el intento ya no es el vigente; sin `clientSecret`. Se re-cotiza y el carrito no se toca.
         setPayError(getMessage(e));
@@ -635,7 +687,9 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
     ? t('preparing')
     : outcome
       ? t('pay', { amount: formatMoneyCents(outcome.breakdown.totalCents, locale) })
-      : t('payNoAmount');
+      : useSpei
+        ? t('paymentMethod.speiPay')
+        : t('payNoAmount');
   // §ENV3.3: PAGAR espera la cotización vigente Y el desglose hecho con ella (el total mostrado = el cobrado). Con el
   // formulario incompleto no se deshabilita: el botón sigue explicando qué falta (N-3).
   const shipPending =
@@ -643,13 +697,15 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   const payDisabled = !!payBlockedReason || paymentInProgress || shipPending;
 
   // §DSC-UX.2: el descuento solo se pinta con envío a domicilio (el desglose de bóveda es el de hoy).
-  const shownDiscount = destination === 'ship' ? dsc.applied : null;
+  const shownDiscount = destination !== 'vault' ? dsc.applied : null;
   // T3a (CHK-MOVIL.4): importes del quote, ⛔ nunca del front. Con envío 0, la variante «envío gratis».
   // C11 (§DSC-UX.2): con un descuento de mercancía, la línea 1 lo dice; con un código de envío gratis se queda T3a.
   // Forma CORTA «Con descuento −MX$X» (el respaldo que §DSC-UX.2 prevé): la larga midió 123 px de barra a 360 con un
   // código de 20 caracteres e importes de 5 cifras (DL3, `e2e/discount-codes.spec.ts`, 2026-10-25); el tope es 120.
   const barLine = activeBreakdown && shownDiscount && shownDiscount.kind !== 'free_shipping'
     ? t('discount.barShort', { amount: formatMoneyCents(shownDiscount.discountCents, locale) })
+    : activeBreakdown && isPickup
+    ? t('pickupLak.bar')
     : activeBreakdown
     ? activeBreakdown.shippingFeeCents === 0
       ? t('bar.includesShippingFree')
@@ -681,7 +737,8 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         variant="purchase"
         productsSubtotal={(data.accessoryLines?.length ?? 0) + (data.energyBundles?.length ?? 0) > 0}
         // §AC-UX.7: ⛔ ni `label` ni `code` ni `review` de la caja: solo que el envío sale de su tamaño.
-        shippingNote={data.shippingBox ? tacc('boxHint') : undefined}
+        shippingNote={data.shippingBox && !isPickup ? tacc('boxHint') : undefined}
+        shippingLabel={isPickup ? t('pickupLak.breakdownLabel') : undefined}
         discount={shownDiscount}
       />
     </>
@@ -809,12 +866,34 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
                   <span className="min-w-0 flex-1">
                     <span className={destinationLabelClass(destination === 'ship')}>{t('destination.ship')}</span>
                   </span>
-                  {shippingFeeLabel && (
+                  {shippingFeeLabel && !isPickup && (
                     <span className="tabular shrink-0 font-mono text-[11px] text-muted">
                       {t('destination.shipFeeHint', { amount: shippingFeeLabel })}
                     </span>
                   )}
                 </button>
+                {/* §LAK A.1: tercera forma de entrega, solo con `pickupLak.enabled` de la sesión pública. Gratis y sin dirección. */}
+                {pickupLak && (
+                  <button
+                    type="button"
+                    data-testid="destination-pickup"
+                    aria-pressed={destination === 'pickup'}
+                    onClick={() => chooseDestination('pickup')}
+                    className="flex min-h-[44px] w-full items-center gap-3 text-left text-sm text-text"
+                  >
+                    <DestinationMark on={destination === 'pickup'} />
+                    <span className="min-w-0 flex-1">
+                      <span className={destinationLabelClass(destination === 'pickup')}>{t('pickupLak.option')}</span>
+                    </span>
+                    <span className="tabular shrink-0 font-mono text-[11px] text-muted">{t('pickupLak.free')}</span>
+                  </button>
+                )}
+                {pickupLak && destination === 'pickup' && (
+                  <div data-testid="pickup-details" className="pb-3 pl-8 text-xs leading-relaxed text-muted">
+                    <p className="[overflow-wrap:anywhere]">{t('pickupLak.place', { name: pickupLak.name, address: pickupLak.address })}</p>
+                    <p className="mt-1">{t('pickupLak.hint')}</p>
+                  </div>
+                )}
                 {/* §AC-UX.7: sin cartas ni sellado no hay nada que guardar ⇒ sin opción de bóveda. */}
                 {data.items.length > 0 && (
                   <button
@@ -864,10 +943,14 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
 
               {/* §DSC-UX.1 variante A (dueño 2026-10-25, `HECHOS.md` «Códigos de descuento: pantallas y P-DSC-3»):
                   bajo «Envío a mi domicilio» y T9, ANTES de los datos. Solo con envío: la bóveda pide cuenta. */}
-              {destination === 'ship' && data.items.length + (data.accessoryLines?.length ?? 0) > 0 && (
+              {destination !== 'vault' && data.items.length + (data.accessoryLines?.length ?? 0) > 0 && (
                 <div className="mt-3">
                   <CodeRow {...dsc.rowProps} />
                 </div>
+              )}
+
+              {speiOn && !vaultBlocked && (
+                <PaymentMethodChoice value={paymentMethod} onChange={setPaymentMethod} speiTtlHours={ruleQuery.data?.speiTtlHours} />
               )}
 
               <div className="pt-8">
@@ -882,7 +965,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
                   submitAttemptId={submitAttemptId}
                   serverAddressError={serverAddressError}
                   onGeoModeChange={setGeoMode}
-                  shippingHidden={destination === 'vault'}
+                  shippingHidden={destination !== 'ship'}
                 />
               </div>
 
@@ -907,7 +990,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
                 {t('cfdiNotice')}
               </p>
               <p className="rule-note-quiet mt-5 max-w-[620px] text-[13px] leading-[1.7] text-muted">
-                {t('afterPaymentGuest')}
+                {isPickup ? t('pickupLak.afterPayment') : t('afterPaymentGuest')}
               </p>
               {config.useMocks && !isDesktop && (
                 <p className="mt-4 font-mono text-[11px] leading-relaxed text-muted">{t('stripeMock')}</p>
@@ -962,7 +1045,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
           blockedReason={payBlockedReason}
           blockedAction={vaultBlocked ? { label: t('guest.payBlocked.vaultAction'), onClick: backToShip } : undefined}
           totalLabel={formatMoneyCents((outcome?.breakdown ?? activeBreakdown ?? data.breakdown).totalCents, locale)}
-          payLabel={creating ? t('preparing') : t('payNoAmount')}
+          payLabel={creating ? t('preparing') : useSpei ? t('paymentMethod.speiPay') : t('payNoAmount')}
           loading={creating}
           disabled={payDisabled}
           onPay={pay}
@@ -973,7 +1056,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       <StripePaymentModal
         open={!!session}
         onClose={() => setSession(null)}
-        clientSecret={session?.stripe.clientSecret ?? null}
+        clientSecret={session?.stripe?.clientSecret ?? null}
         /*
          * El `return_url` de un 3DS con redirección lleva al SEGUIMIENTO PÚBLICO con el
          * `checkoutToken` que acaba de devolver el checkout (§4-G.2/§4-G.7a): tras el

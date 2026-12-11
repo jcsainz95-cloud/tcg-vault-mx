@@ -47,6 +47,8 @@ export interface AmountBreakdownProps {
    * (criterio 915). ⛔ Ninguna cuenta aquí: cada importe es un campo del servidor (DCO-F2).
    */
   discount?: DiscountAppliedDTO | null;
+  /** §LAK A.3 (aditivo): rótulo de la fila de envío («Entrega en Lak (con cita)»). Sin la prop, «Envío». */
+  shippingLabel?: string;
 }
 
 /**
@@ -150,7 +152,7 @@ function Line({
  * llamándose `processingFeeCents` a propósito (§29.5): es nombre de API, no de rótulo.
  * El candado del copy vive en `src/lib/i18n-parity.test.ts`.
  */
-export function AmountBreakdown({ breakdown, variant = 'purchase', productsSubtotal, shippingNote, discount }: AmountBreakdownProps) {
+export function AmountBreakdown({ breakdown, variant = 'purchase', productsSubtotal, shippingNote, discount, shippingLabel }: AmountBreakdownProps) {
   const t = useTranslations('checkout');
   const td = useTranslations('checkout.discount');
   // §DSC-UX.2: orden Subtotal → Descuento → Envío (→ Envío gratis) → comisión → Total. Con un código de mercancía la fila
@@ -221,7 +223,7 @@ export function AmountBreakdown({ breakdown, variant = 'purchase', productsSubto
        */}
       {breakdown.shippingFeeCents != null && (
         <Line
-          label={t('shipping')}
+          label={shippingLabel ?? t('shipping')}
           amount={shippingDiscount ? shippingDiscount.shippingWaivedCents : breakdown.shippingFeeCents}
           locale={locale}
         />
