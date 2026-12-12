@@ -96,12 +96,12 @@ BUS-S4 BAJA (backend, caduca 2027-01-31): migración `20261222100000`: `CREATE I
 BUS-S5 BAJA (backend, aceptada, caduca 2027-01-31): el diagnóstico lee `SearchNoResultDaily` sin re-filtrar PII y su guard `--remote` solo mira el host. Frontend: `safeNext` (`account-routes.ts:54`) acepta `/\host`, NO MEDIDO.
 PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 400 y no el 404 genérico a token ausente/no-string/>200. PF-S2 BAJA (backend/dueño): el enmascarado de `lost_card|stolen_card|fraudulent|pickup_card` es solo del front; la API admin da `failureDetail` crudo a `vault_operator`. PF-S3 BAJA (backend): candado del job de recuperación = bandera en proceso, tope 30/día no atómico (`order-recovery-mail.job.ts:~58`); cierre `pg_advisory_xact_lock` si hay >1 worker. PF-S4 BAJA (backend, aceptada): reenvío posible tras timeout del proveedor y 1 aviso a invitado sin verificar. PF-S5 BAJA (qa/backend): todo reporte filtra por `status`, no por `failureReason`.
 
-## QA (qa) — 2026-12-12 · gate §LECTURA + §SSR-SELLADO + M3 sobre 0288ecf0 · RECHAZADO (2 bloqueantes, ambos en §LECTURA) (texto de qa, transcrito por el orquestador; §BALL publicado en #189)
-- B1 devops: el rewrite `/api/lectura/:path*` deja pasar toda la API con `%2e%2e` (`/api/lectura/%2e%2e/%2e%2e/v1/health` ⇒ 200; login alcanzable). B2 frontend: el DTO de accesos no coincide con el backend (`label` frente a `tokenLabel`, sin `id`; contract test con JSON real en rojo).
-- IMPORTANTE: el bloqueo por IP compartida tras Vercel ciega al asistente 10 min (arquitecto); `kind` de finanzas sin paridad (mutante vivo); SSR-5, stock y edad sin prueba (3 mutantes vivos); e2e `@real` catalog:266 obsoleto con SSR (2/3 rojo).
-- Medido: back unit 11 775/11 775, integración 185/185, enum 1 135, pdb 76; front vitest 7 506, tsc 0, lint 0, build OK, e2e 504/548 (44 saltadas, 0 fallan); 11 checks en verde; mutaciones 4/8 muertas.
-- §LECTURA real: paridad 14/14 rangos, PII 0/83, 401/403 en 18 + 10 + 12 casos, 121.ª ⇒ 429, claro una sola vez. §SSR real: enlaces = API 10/10, 0 Offer, agotado fuera en 9 s, teja = ficha = quote 3/3, 0 duplicados. M3 6/6.
-- NO MEDIDO: producción (LEC-16, Vercel, IP), Lighthouse y TBT, Rich Results, datos reales de producción.
+## QA (qa) — 2026-12-12 · RE-GATE §LECTURA + §SSR-SELLADO sobre 4926c13c · APROBADO (condición cumplida: arquitecto ratificó 307 en §3.5) (texto de qa, transcrito por el orquestador)
+- Cerrados: B1 (25 rutas no válidas + POST: 22×404, 3×308 al canónico, 0 llegadas fuera de las 3 rutas; las 3 válidas 200 no-store), B2 (JSON real 5/5 claves exactas, tsc satisfies rc 0, control rc 2, UI pinta datos reales), I1 (token válido con IP bloqueada 30/30 200), I2 e I3 (4/4 mutantes muertos), I4 (@real catalog 6/6 en stack real).
+- Menores medidos: ?page fuera de rango ⇒ 307 con filtros conservados; 400 d finanzas 200/401 d 400, ventas/más vendido cortan en 366 (texto LEC-S3 corregido); repetidos 30/30 ⇒ 400; trinquete es 49 817 ≤ 49 850.
+- Medido: back unit 11 778/11 778, integración 189/189, enum 1 135, pdb 76; front vitest 7 517 (0 fallan), tsc 0, lint 0, build OK, e2e 505/549 (44 saltadas, 0 fallan); 13 checks y canarios en verde (secret-defaults 83/83, rewrite 15/15).
+- Mutaciones nuevas 1/4 muertas: vivas la del redirect sin filtros (frontend), `rewrites` en vercel.json (devops) y singleQuery solo arreglos (casi equivalente); /api/lectura/VENTAS ⇒ 200 (devops, aceptado LEC-R1). ⇒ PENDIENTES LECTURA-SIGUE.
+- NO MEDIDO: producción/Vercel (LEC-16, IP), Lighthouse/TBT, Rich Results, datos reales, lint/tsc completos del backend.
 
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |

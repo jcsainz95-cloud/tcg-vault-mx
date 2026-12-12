@@ -36,7 +36,7 @@ Reutiliza `MarketingApiToken` con una columna **aditiva** `scope String @default
 - Auditoría en `AuditLog`: `lectura.token_created|revoked` (actor = super_admin) y `lectura.read` (`entityId`=tokenId, `after`={ruta, periodo, filas}, `ip`); ⛔ nunca el claro, el hash ni la cabecera.
 - **Aislamiento de alcance:** `MarketingTokenService.verify` filtra `scope='marketing-reader'`; el nuevo guard exige `scope='finance-reader'`. Un token del otro alcance ⇒ `401` y cuenta como fallo de IP.
 - **Throttle:** 120 peticiones/hora por token (ventana deslizante, `SlidingWindowCounter`); 10 fallos/10 min por IP ⇒ 429, **solo para peticiones con token inválido o sin token**: un token VÁLIDO nunca se bloquea por la IP (LEC-S2), así la IP compartida de Vercel no corta al asistente; el tope por token sigue en 120/h. La IP es `req.ip` (con `trust proxy`), no se parsea `X-Forwarded-For` a mano.
-- **Tope de rango (LEC-S3):** máx. 400 días por consulta en las 3 rutas; más ⇒ `400 VALIDATION_ERROR`. Parámetros repetidos (`from[]=`, `from=a&from=b`) ⇒ `400 VALIDATION_ERROR` (LEC-S4).
+- **Tope de rango (LEC-S3):** `finanzas` admite hasta 400 días; `ventas` y `mas-vendido` heredan el tope del panel de 366 días (más ⇒ `400` «period longer than 366 days»); sobre el tope de `finanzas` ⇒ `400 VALIDATION_ERROR`. Parámetros repetidos (`from[]=`, `from=a&from=b`) ⇒ `400 VALIDATION_ERROR` (LEC-S4).
 
 ## 4. Cómo llega el asistente (conectividad; DECIDIDO opción A)
 Medido 2026-12-12 desde el entorno en la nube (dato del encargo): `api.tcghunt.mx` ⇒ proxy de salida `502 connect_unreachable` (3/3); `tcghunt.mx` (Vercel) responde, `/api/v1/health` ⇒ 404 (sin rewrite).
@@ -77,7 +77,7 @@ Excepción a la regla AUTO (costo para el dueño): al año el token caduca y hay
 | LEC-16 | Conectividad: desde fuera, `GET https://tcghunt.mx/api/lectura/ventas` sin token ⇒ `401` JSON con `Cache-Control: no-store`; con token válido ⇒ `200`; el resto de `/api/*` en `tcghunt.mx` sigue en `404`, incluidas `/api/lectura/`, `/api/lectura/x`, `/api/lectura/ventas/x` y `/api/lectura/%2e%2e/health` | `curl` de devops tras desplegar; evidencia en `docs/STATUS.md` |
 | LEC-17 | Las migraciones son aditivas: filas de `marketing-reader` existentes siguen válidas y `aggregates` responde igual | e2e de regresión de marketing (suite actual verde) |
 | LEC-S2 | Un token válido con la IP en 429 por fallos ajenos ⇒ `200`; el tope de IP solo cuenta/bloquea token inválido o ausente | e2e |
-| LEC-S3 | Rango > 400 días ⇒ `400 VALIDATION_ERROR` en las 3 rutas; 400 días exactos ⇒ `200` | e2e 3 × 2 |
+| LEC-S3 | `finanzas`: > 400 días ⇒ `400 VALIDATION_ERROR`, 400 exactos ⇒ `200`; `ventas` y `mas-vendido`: > 366 días ⇒ `400` «period longer than 366 days», 366 exactos ⇒ `200` | e2e 3 × 2 |
 | LEC-S4 | `from[]=…` y `from=a&from=b` (igual `to`) ⇒ `400 VALIDATION_ERROR` | e2e |
 | LEC-18 | Panel: «Acceso de lectura» solo para `super_admin`, token mostrado una vez con «Copiar», estado/caducidad/último uso, aviso a 30 días, revocar con confirmación; operador no ve la sección | e2e UI + captura |
 

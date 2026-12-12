@@ -32,7 +32,7 @@ En el HTML sin JS deben estar:
 4. Paginación: `<nav>` con `rel="prev"`/`rel="next"` y enlaces numerados `?page=N` conservando los demás filtros
    (`Paginator` admite `hrefFor(p)`; sin `hrefFor` conserva el botón). Sin JS, el clic navega.
 5. Vacío legítimo (filtro sin resultados): `EmptyState` en el HTML, HTTP 200, `noindex`. Backend caído/tardío (`null`):
-   **`?page` fuera de rango (> última página con total > 0):** el servidor redirige (308) a la última página válida (o el HTML enlaza a ella); nunca se muestra «N productos» junto a «Aún no hay sellado». Sigue `noindex`. El paginador con flechas y `rel=prev/next` queda **ratificado como desviación aceptada** (dueño/gates 2026-12-12). Backend caído/tardío (`null`):
+   **`?page` fuera de rango (> última página con total > 0):** el servidor redirige con **307 (temporal)** a la última página válida (no 308: navegadores y CDN lo guardan para siempre y, al crecer el catálogo, esa página dejaría de verse; el `redirect` de next-intl ya responde 307); nunca se muestra «N productos» junto a «Aún no hay sellado». Sigue `noindex`. El paginador con flechas y `rel=prev/next` queda **ratificado como desviación aceptada** (dueño/gates 2026-12-12). Backend caído/tardío (`null`):
    se renderiza el cascarón con el estado de carga del cliente (hoy), nunca un «Sin productos» falso en el HTML.
 
 ## 4. Hidratación
