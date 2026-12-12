@@ -9,7 +9,7 @@ import { SlidingWindowCounter } from '../src/modules/marketing/rate-limiter';
 import { FINANCE_SCOPE, MARKETING_SCOPE, MarketingTokenService } from '../src/modules/marketing/marketing-token.service';
 import { FinanceReaderTokenGuard } from '../src/modules/lectura/finance-reader-token.guard';
 import { generateLecturaToken, LECTURA_TOKEN_PREFIX } from '../src/modules/lectura/lectura-token-crypto';
-import { parseTopLimit, projectFixedCosts, projectTop, truncateIp } from '../src/modules/lectura/lectura-projection';
+import { assertRangeCap, parseTopLimit, projectFixedCosts, projectTop, singleQuery, truncateIp } from '../src/modules/lectura/lectura-projection';
 import { toLecturaView } from '../src/modules/lectura/lectura-token-admin.service';
 
 const CLEAR = `${LECTURA_TOKEN_PREFIX}x`.padEnd(48, 'b');
@@ -44,6 +44,20 @@ describe('LEC-4/LEC-1/2/3 — MarketingTokenService.verify por alcance', () => {
     const svc = new MarketingTokenService(mockPrisma(row({ scope: 'marketing-reader' })));
     for (let i = 0; i < 10; i++) await outcome(() => svc.verify(CLEAR, '8.8.8.8', new Date(NOW.getTime() + i), FINANCE_SCOPE));
     expect((await outcome(() => svc.verify(CLEAR, '8.8.8.8', new Date(NOW.getTime() + 11), FINANCE_SCOPE))).status).toBe(429);
+  });
+  it('LEC-S2: IP bloqueada por 12 tokens basura ⇒ la basura sigue en 429 y el token VÁLIDO desde esa IP pasa (en ambos alcances)', async () => {
+    for (const scope of [FINANCE_SCOPE, MARKETING_SCOPE]) {
+      const svc = new MarketingTokenService(mockPrisma(row({ scope })));
+      // el `findUnique` responde solo al hash del token bueno; el resto es basura.
+      const find = jest.fn().mockImplementation(async ({ where }: { where: { tokenHash: string } }) => (where.tokenHash === hashToken(CLEAR) ? row({ scope }) : null));
+      (svc as unknown as { prisma: unknown }).prisma = { marketingApiToken: { findUnique: find, update: jest.fn().mockResolvedValue({}) } };
+      const statuses: number[] = [];
+      for (let i = 0; i < 12; i++) statuses.push((await outcome(() => svc.verify(`basura${i}`, '9.9.9.9', new Date(NOW.getTime() + i), scope))).status);
+      expect(statuses).toEqual([...Array(10).fill(401), 429, 429]);
+      expect((await outcome(() => svc.verify(CLEAR, '9.9.9.9', new Date(NOW.getTime() + 20), scope))).status).toBe(200);
+      expect((await outcome(() => svc.verify('basura-otra', '9.9.9.9', new Date(NOW.getTime() + 21), scope))).status).toBe(429);
+      expect((await outcome(() => svc.verify(undefined, '9.9.9.9', new Date(NOW.getTime() + 22), scope))).status).toBe(429);
+    }
   });
   it('LEC-1/2/3: faltante, inexistente, revocado y caducado ⇒ 401 con el MISMO mensaje genérico', async () => {
     const msgs = new Set<string | undefined>();
@@ -153,6 +167,16 @@ describe('LEC-8/mas-vendido — proyecciones', () => {
   it('limit: 1-50, def. 10; fuera de forma ⇒ null', () => {
     expect([undefined, '', '1', '50', ' 7 '].map(parseTopLimit)).toEqual([10, 10, 1, 50, 7]);
     expect(['0', '51', '-1', '1.5', 'abc', '1e1', '0010x'].map(parseTopLimit)).toEqual([null, null, null, null, null, null, null]);
+  });
+  it('LEC-S3: más de 400 días ⇒ 400 VALIDATION_ERROR; 400 exactos pasan; fechas ilegibles las valida el panel', () => {
+    expect(() => assertRangeCap('2021-01-01', '2022-02-04')).not.toThrow(); // 400 días
+    expect(() => assertRangeCap('2021-01-01', '2022-02-05')).toThrow(); // 401 días
+    expect(() => assertRangeCap('basura', '2022-02-05')).not.toThrow();
+    expect(() => assertRangeCap(undefined, undefined)).not.toThrow();
+  });
+  it('LEC-S4: un parámetro que no es un solo texto (arreglo/objeto) ⇒ 400', () => {
+    expect(() => singleQuery({ from: '2021-01-01', to: undefined })).not.toThrow();
+    for (const v of [['a', 'b'], [''], { x: '1' }]) expect(() => singleQuery({ from: v })).toThrow();
   });
   it('IP truncada (v4 ⇒ último octeto fuera; v6 ⇒ 3 grupos)', () => {
     expect(truncateIp('203.0.113.7')).toBe('203.0.113.0');

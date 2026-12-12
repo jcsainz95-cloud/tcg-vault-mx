@@ -2,6 +2,9 @@
  * lectura-projection.ts — proyecciones PURAS de §LECTURA (API_CONTRACT_LECTURA §2). Cero fórmulas: solo recortan/renombran lo que
  * ya calcularon los servicios del panel. ⛔ Cero datos personales: sin notas libres ni ids.
  */
+import { BusinessException } from '../../common/business.exception';
+import { daysBetween } from '../sales-analytics/sales-period';
+import { isYmd } from '../spend-alerts/mx-day';
 
 export interface FixedCostBreakdownLike {
   period: { from: string; to: string };
@@ -52,4 +55,24 @@ export function truncateIp(ip: string | null | undefined): string | null {
   if (m) return `${m[1]}.0`;
   if (ip.includes(':')) return `${ip.split(':').slice(0, 3).join(':')}::`;
   return null;
+}
+
+/**
+ * LEC-S4: cada parámetro es UN solo texto. `from[]=…`, `from=a&from=b` o `from[x]=…` llegan como arreglo/objeto ⇒ 400
+ * `VALIDATION_ERROR` (nunca se «elige uno» ni se pasa un no-texto a los servicios del panel). Se lee de `req.query` CRUDO: el
+ * `ValidationPipe` global (`transform`) ya habría convertido `['a']` en `'a'` y `['a','b']` en `'a,b'` antes del handler.
+ */
+export function singleQuery(params: Record<string, unknown>): void {
+  for (const [field, v] of Object.entries(params)) {
+    if (v !== undefined && typeof v !== 'string') throw BusinessException.badRequest('VALIDATION_ERROR', `${field} must be a single value`, { field });
+  }
+}
+
+/** LEC-S3: tope de días por consulta en las tres rutas. */
+export const LECTURA_MAX_DAYS = 400;
+
+/** `from`/`to` ya forma `YYYY-MM-DD` válida y más de 400 días (inclusivos) ⇒ 400. Lo demás lo valida el servicio del panel. */
+export function assertRangeCap(from: unknown, to: unknown): void {
+  if (typeof from !== 'string' || typeof to !== 'string' || !isYmd(from) || !isYmd(to)) return;
+  if (daysBetween(from, to) + 1 > LECTURA_MAX_DAYS) throw BusinessException.badRequest('VALIDATION_ERROR', `period longer than ${LECTURA_MAX_DAYS} days`, { field: 'from' });
 }

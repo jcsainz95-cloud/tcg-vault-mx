@@ -46,25 +46,29 @@ export class MarketingTokenService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Fallo de token. Si la IP ya está bloqueada ⇒ 429 (sin registrar otro fallo: no se alarga el bloqueo); si no ⇒ lo cuenta y 401.
+   * LEC-S2: el bloqueo por IP SOLO frena a quien presenta token inválido o ausente; un token VÁLIDO nunca se bloquea por la IP
+   * (varios clientes tras la misma IP del borde no pueden dejar ciego al dueño).
+   */
   private fail(scope: TokenScope, ip: string, nowMs: number, message: string): never {
+    if (this.perIpFails[scope].atLimit(ip, nowMs)) {
+      throw new BusinessException('RATE_LIMITED', 429, 'Too many failed attempts from this IP; try later', {
+        retryAfterSeconds: this.perIpFails[scope].retryAfterSeconds(ip, nowMs),
+      });
+    }
     this.perIpFails[scope].record(ip, nowMs);
     // §LECTURA: en el alcance de lectura el mensaje es genérico e idéntico (no distingue falta/inválido/revocado/caducado/otro alcance).
     throw new BusinessException('UNAUTHENTICATED', 401, scope === FINANCE_SCOPE ? 'Invalid or missing token' : message);
   }
 
   /**
-   * Valida el bearer. Lanza 401 (falta/ inválido/ revocado/ caducado/ de otro alcance) o 429 (IP bloqueada / límite/h).
-   * ⚠️ Orden: primero el bloqueo de IP (frena fuerza bruta antes de tocar BD). Los 429 llevan `details.retryAfterSeconds`.
+   * Valida el bearer. Lanza 401 (falta/ inválido/ revocado/ caducado/ de otro alcance) o 429 (IP bloqueada y token no válido / límite/h).
+   * ⚠️ Orden: el hash se busca siempre; el bloqueo de IP (≥10 fallos en 10 min) solo se aplica a quien NO presenta un token válido.
+   * Los 429 llevan `details.retryAfterSeconds`.
    */
   async verify(bearer: string | undefined, ip: string, now = new Date(), scope: TokenScope = MARKETING_SCOPE): Promise<VerifiedMarketingToken> {
     const nowMs = now.getTime();
-
-    // IP con ≥10 fallos en 10 min ⇒ bloqueada (429), sin consultar BD.
-    if (this.perIpFails[scope].atLimit(ip, nowMs)) {
-      throw new BusinessException('RATE_LIMITED', 429, 'Too many failed attempts from this IP; try later', {
-        retryAfterSeconds: this.perIpFails[scope].retryAfterSeconds(ip, nowMs),
-      });
-    }
 
     if (!bearer || bearer.trim() === '') this.fail(scope, ip, nowMs, 'Missing bearer token');
 

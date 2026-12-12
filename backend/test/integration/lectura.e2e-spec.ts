@@ -6,7 +6,7 @@
  * LEC-16 (conectividad desde fuera) y LEC-18 (UI) NO son de este fichero: son de devops/frontend.
  * Orden: los tokens activos están acotados a 3 (LEC-15), así que cada prueba gasta y devuelve su cupo; LEC-15 va la última.
  */
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { E2EHarness } from './helpers/e2e-app';
@@ -19,6 +19,7 @@ jest.setTimeout(120_000);
 const KEYS_FIXTURE = join(__dirname, 'fixtures', 'lectura-keys.json');
 let ipSeq = 0;
 /** Una IP de documentación distinta por grupo: `trust proxy` = 1 ⇒ `req.ip` es la última entrada de `X-Forwarded-For`. */
+const junk = () => `bad-${randomBytes(6).toString('hex')}`;
 const freshIp = () => `198.51.100.${(ipSeq += 1)}`;
 
 /** Todas las rutas de claves (los elementos de un arreglo se funden en `[]`). */
@@ -382,11 +383,61 @@ describe('E2E — §LECTURA API de solo lectura (token finance-reader)', () => {
     // …pero los fallos de una IP no frenan a OTRA con un token bueno.
     const bad = freshIp();
     const other = await issue('e2e otra ip');
-    for (let i = 0; i < 10; i++) expect((await lec('ventas?preset=today', 'tcghr_mal', bad)).status).toBe(401);
-    const blocked = await lec('ventas?preset=today', other.body.token, bad);
+    for (let i = 0; i < 10; i++) expect((await lec('ventas?preset=today', junk(), bad)).status).toBe(401);
+    const blocked = await lec('ventas?preset=today', junk(), bad);
     expect(blocked.status).toBe(429);
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThanOrEqual(1);
+    // LEC-S2: el token bueno NO se bloquea por la IP.
+    expect((await lec('ventas?preset=today', other.body.token, bad)).status).toBe(200);
     expect((await lec('ventas?preset=today', other.body.token, freshIp())).status).toBe(200);
+  });
+
+  it('LEC-S2: 12 tokens basura desde una IP ⇒ la basura 429, y el token VÁLIDO desde esa misma IP ⇒ 200 (no 429)', async () => {
+    const ip = freshIp();
+    for (let i = 0; i < 10; i++) expect((await lec('ventas?preset=today', junk(), ip)).status).toBe(401);
+    expect((await lec('ventas?preset=today', junk(), ip)).status).toBe(429);
+    expect((await lec('ventas?preset=today', junk(), ip)).status).toBe(429);
+    expect((await lec('ventas?preset=today', undefined, ip)).status).toBe(429);
+    const ok = await lec('ventas?preset=today', reader.token, ip);
+    expect(ok.status).toBe(200);
+    expect((await lec('ventas?preset=today', junk(), ip)).status).toBe(429);
+  });
+
+  it('LEC-S3: más de 400 días ⇒ 400 VALIDATION_ERROR en las 3 rutas; 400 exactos ⇒ 200', async () => {
+    const over = 'from=2021-01-01&to=2022-02-05';
+    for (const r of [`ventas?${over}`, `finanzas?${over}`, `mas-vendido?${over}`]) {
+      const res = await lec(r, reader.token);
+      expect([r, res.status, res.body.error?.code]).toEqual([r, 400, 'VALIDATION_ERROR']);
+    }
+    const edge = 'from=2021-01-01&to=2022-02-04';
+    for (const r of [`finanzas?${edge}`]) expect((await lec(r, reader.token)).status).toBe(200);
+  });
+
+  it('LEC-S4: parámetros repetidos o con corchetes ⇒ 400 en las 3 rutas', async () => {
+    const qs = ['from[]=2021-03-01&to=2021-03-07', 'from=2021-03-01&from=2021-03-02&to=2021-03-07', 'from=2021-03-01&to[x]=2021-03-07', 'from=2021-03-01&to=2021-03-07&topSort=net&topSort=pieces', 'from=2021-03-01&to=2021-03-07&limit[]=3'];
+    const out: string[] = [];
+    for (const r of ['ventas', 'finanzas', 'mas-vendido']) {
+      for (const q of qs) {
+        const res = await lec(`${r}?${q}`, reader.token);
+        out.push(`${r}?${q}:${res.status}:${res.body.error?.code}`);
+      }
+    }
+    expect(out.filter((l) => !l.endsWith(':400:VALIDATION_ERROR'))).toEqual([]);
+    const preset = await lec('ventas?preset=last7&preset=today', reader.token);
+    expect(preset.status).toBe(400);
+  });
+
+  it('LEC-I2: finanzas con kind=month y sin kind ≡ /admin/finance/pnl (el kind llega al cálculo del periodo anterior)', async () => {
+    const q = 'from=2021-03-01&to=2021-03-31';
+    const withKind = await lec(`finanzas?${q}&kind=month`, reader.token);
+    const panelKind = await h.api('GET', `/admin/finance/pnl?${q}&kind=month`, { token: adminJwt });
+    const noKind = await lec(`finanzas?${q}`, reader.token);
+    const panelNo = await h.api('GET', `/admin/finance/pnl?${q}`, { token: adminJwt });
+    expect([withKind.status, panelKind.status, noKind.status, panelNo.status]).toEqual([200, 200, 200, 200]);
+    expect(withKind.body.pnl).toEqual(panelKind.body);
+    expect(noKind.body.pnl).toEqual(panelNo.body);
+    // el `kind` cambia el tramo anterior: sin él NO es el mismo (si no, la prueba no distingue el mutante)
+    expect(JSON.stringify(withKind.body.pnl)).not.toBe(JSON.stringify(noKind.body.pnl));
   });
 
   it('LEC-15: máximo 3 tokens activos finance-reader (el 4.º ⇒ 409); caducidad = +12 meses; revocar libera cupo', async () => {
