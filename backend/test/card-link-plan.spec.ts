@@ -329,7 +329,7 @@ describe('grupo REAL 24837 (CA-1, CA-2)', () => {
     const metaPr = prs.find((p) => p.create.cardProductId === 'cp-716157').create;
     expect(metaPr).toMatchObject({ cardId: 'card-716157', finish: 'holofoil', priceUsdCents: 397, source: 'tcgcsv_singles' });
     // CA-2: el acabado de la carta sale del producto (único subtipo) y reemplaza la semilla ['normal'].
-    expect(deriveAvailableFinishesFromProducts([{ kind: 'set_base', finishes: metaCp.finishes }], [])).toEqual(['holofoil']);
+    expect(deriveAvailableFinishesFromProducts([{ kind: 'set_base', finishes: metaCp.finishes }])).toEqual(['holofoil']);
   });
 
   it('B4: modo reparación con TODO ya enlazado ⇒ 0 CardProduct escritos y los 30 precios en la misma corrida (pricesWritten=30, groupName)', async () => {

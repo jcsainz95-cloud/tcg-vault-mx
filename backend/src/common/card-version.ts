@@ -94,7 +94,8 @@ export function patternDtoOf(s: Pick<StampRef, 'pattern'> | null | undefined): P
 
 export function versionDtoOf(v: { language: CardLanguage; stamp: Pick<StampRef, 'type' | 'label' | 'productId' | 'pattern'> | null }): VersionDTO {
   return {
-    key: versionKeyOf(v.language, v.stamp?.productId ?? null),
+    // §BALL (CB-12, D13): la versión de patrón se llama `en.<code>` (como en `GET …/versions` y en la línea de pedido), no `en.<productId>`.
+    key: v.stamp && isPatternRef(v.stamp) ? `${v.language}.${v.stamp.pattern!.code}` : versionKeyOf(v.language, v.stamp?.productId ?? null),
     language: v.language,
     stamp: v.stamp && !isPatternRef(v.stamp) ? stampDtoOf(v.stamp) : null,
     pattern: patternDtoOf(v.stamp),

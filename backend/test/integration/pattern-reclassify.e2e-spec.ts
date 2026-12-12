@@ -174,8 +174,9 @@ describe('E2E — §PRICE-PATTERN', () => {
     expect(r1.reclassified).toBeGreaterThanOrEqual(2);
     const kinds = (await h.prisma.cardProduct.findMany({ where: { cardId: A.id }, orderBy: { tcgplayerProductId: 'asc' } })).map((p) => p.kind);
     expect(kinds).toEqual(['set_base', 'variant', 'variant']);
-    // v2 (6.1): el Master Ball Pattern es el ÚNICO producto con precio en «normal» ⇒ ese acabado SE CONSERVA (y su precio); no hay acabado fantasma
-    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: A.id } })).availableFinishes).toEqual(expect.arrayContaining(['normal', 'reverse_holo', 'holofoil']));
+    // v2 (6.1) + BALL B1 (CB-11): el Master Ball Pattern es el ÚNICO producto con precio en «normal»: su PRECIO se conserva para la pieza viva (red de lectura),
+    // pero el acabado NO se ofrece (availableFinishes sale solo de los productos set_base/other); no hay acabado fantasma
+    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: A.id } })).availableFinishes).toEqual(['reverse_holo', 'holofoil']);
     expect((await refOf(A.id, 'normal'))?.referenceMxnCents).toBe(2000);
     // el precio publicado se recalculó y la corrección quedó auditada
     const after = await h.prisma.listingPrice.findUniqueOrThrow({ where: { inventoryItemId: pieceA } });
@@ -195,17 +196,17 @@ describe('E2E — §PRICE-PATTERN', () => {
     expect(await h.prisma.auditLog.count({ where: { action: 'pricing.pattern_correction', entityId: A.id } })).toBe(audits);
   });
 
-  it('un patrón YA `variant` (creado por el import) cuyo precio llegó después: la corrida diaria mete su acabado a availableFinishes y la lectura lo conserva', async () => {
+  it('un patrón YA `variant` (creado por el import) cuyo precio llegó después: la corrida diaria NO mete su acabado a availableFinishes (BALL B1) y la lectura conserva su precio para la pieza viva', async () => {
     const W = await card('W', ['normal']);
     await product(W, W.baseId, W.name, { normal: 100 });
     await product(W, W.baseId + 1, `${W.name} (Poke Ball Pattern)`, { holofoil: 4400 }, undefined, 'variant');
     expect((await h.prisma.card.findUniqueOrThrow({ where: { id: W.id } })).availableFinishes).toEqual(['normal']);
     await job.run();
-    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: W.id } })).availableFinishes).toEqual(expect.arrayContaining(['normal', 'holofoil']));
+    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: W.id } })).availableFinishes).toEqual(['normal']);
     expect((await refOf(W.id, 'holofoil'))?.referenceMxnCents).toBe(4400);
   });
 
-  it('CA-1 Klink 061 (BALL-5): base solo Normal/Reverse y el patrón es el ÚNICO holofoil ⇒ CON una pieza viva sin versión el Holofoil CONSERVA su precio (JAMÁS PRICE_PENDING) y entra a availableFinishes; 0 expuestos', async () => {
+  it('CA-1 Klink 061 (BALL-4/5/6, B1): base solo Normal/Reverse y el patrón es el ÚNICO holofoil ⇒ CON una pieza viva sin versión el Holofoil CONSERVA su precio (JAMÁS PRICE_PENDING) pero NO entra a availableFinishes (nunca se ofrece); 0 expuestos', async () => {
     const B = await card('B', ['normal', 'reverse_holo']);
     await livePieces(B.id, 'B', ['normal', 'reverse_holo', 'holofoil']); // §3.3: la red de lectura solo existe con piezas vivas
     await product(B, B.baseId, B.name, { normal: 100, reverse_holo: 150 });
@@ -215,7 +216,7 @@ describe('E2E — §PRICE-PATTERN', () => {
     const r = await job.run();
     expect((await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: pat.id } })).kind).toBe('variant');
     expect((await refOf(B.id, 'holofoil'))?.referenceMxnCents).toBe(7700);
-    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: B.id } })).availableFinishes).toEqual(expect.arrayContaining(['normal', 'reverse_holo', 'holofoil']));
+    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: B.id } })).availableFinishes).not.toContain('holofoil'); // BALL-4/CB-11: antes exigía lo contrario
     expect(await h.prisma.auditLog.count({ where: { action: 'pricing.pattern_correction', entityId: B.id } })).toBe(0);
     expect(r.trialRejected).toBe(0);
   });

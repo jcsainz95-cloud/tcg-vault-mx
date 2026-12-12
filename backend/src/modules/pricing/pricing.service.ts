@@ -1270,7 +1270,9 @@ export class PricingService {
 
   /** v1.116⟨ids⟩ (§IDS.0 I-6) — `where` de «inglés sin liga» (binder/master set, buylist): idioma `en` y producto que no es de liga. */
   async defaultVersionWhere(): Promise<Prisma.InventoryItemWhereInput> {
-    const ids = await this.stampedProductIds();
+    // §BALL (CB-22, BALL-33): una pieza con producto de PATRÓN tampoco es «inglés sin liga»: no cuenta en el binder ni en el master set.
+    const patternRows = await this.prisma.cardProduct.findMany({ where: { kind: 'variant', pattern: { not: null } }, select: { tcgplayerProductId: true } });
+    const ids = [...(await this.stampedProductIds()), ...patternRows.map((r) => r.tcgplayerProductId)];
     return ids.length === 0
       ? { language: 'en' }
       : { language: 'en', OR: [{ cardProductId: null }, { cardProductId: { notIn: ids } }] };
@@ -1370,6 +1372,17 @@ export class PricingService {
       if (r) out.set(w.cardId, [...(out.get(w.cardId) ?? []), r]);
     }
     return out;
+  }
+
+  /**
+   * §BALL BALL-S2 (CB-17): el `tcgplayerProductId` CANÓNICO de un producto de patrón. Con dos productos del mismo (carta, código) gana el de MENOR precio
+   * (`findPatternStampRefs`, la única regla); un id perdedor se SUSTITUYE por el ganador (el más caro nunca se usa). Cualquier otro id vuelve igual.
+   */
+  async canonicalProductId(tcgplayerProductId: number): Promise<number> {
+    const cp = await this.prisma.cardProduct.findUnique({ where: { tcgplayerProductId }, select: { cardId: true, kind: true, pattern: true } });
+    if (!cp || cp.kind !== 'variant' || cp.pattern == null) return tcgplayerProductId;
+    const win = ((await this.findPatternStampRefs([cp.cardId])).get(cp.cardId) ?? []).find((r) => r.pattern!.code === cp.pattern);
+    return win ? win.productId : tcgplayerProductId;
   }
 
   /**

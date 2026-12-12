@@ -2,8 +2,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import { CardProductKind, Finish, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { deriveAvailableFinishesFromProducts, orderFinishes } from '../../common/card-order';
-import { loadEffectiveVariantRows, restrictEffectiveToLivePieces } from '../pricing/effective-variant';
-import { effectiveVariantKeys } from '../../common/variant-product';
 
 /**
  * FinishReconciler (v1.29, ARCHITECTURE §4.27c) — ÚNICO ESCRITOR de `Card.availableFinishes`.
@@ -17,6 +15,9 @@ import { effectiveVariantKeys } from '../../common/variant-product';
  * Los `deck_exclusive`/`promo` NO componen la carta de set (son productos vendibles aparte, §4.27e), y
  * como los acabados se leen EXACTO por `productId` (nunca unidos con otro producto), el `normal`
  * fantasma es imposible por construcción — la energía especial queda en 2 casillas, no 3.
+ *
+ * §BALL B1 (CB-11, BALL-4): el «Holofoil disfrazado» (un patrón único con precio leído como Holofoil de la base) NUNCA entra aquí,
+ * haya piezas vivas o no: la red de lectura (`pricing.service.ts`, `restrictEffectiveToLivePieces`) solo da PRECIO a las piezas viejas.
  *
  * Money-safe: una carta SIN `CardProduct` (legacy aún no resuelta por el `--force`) CONSERVA su
  * `availableFinishes` previo (no se clobbea). La escritura es idempotente (si el valor recomputado ya
@@ -45,19 +46,6 @@ export class FinishReconciler {
       },
     });
 
-    // §PRICE-PATTERN v2 (6.1): acabados en que un patrón ÚNICO con precio es la base (misma función que la lectura de precio y el job).
-    const withVariant = cards.filter((c) => (c.cardProducts as { kind: CardProductKind }[]).some((p) => p.kind === 'variant')).map((c) => c.id);
-    const effRows = withVariant.length > 0 ? await loadEffectiveVariantRows(db, withVariant, { productTypes: ['raw'], gradeKeys: ['raw:NM'] }) : [];
-    const effByCard = new Map<string, Finish[]>();
-    const cardOfProduct = new Map<string, string>(); // O(n): antes un `find` por clave (O(n²))
-    for (const r of effRows) if (r.cardProductId != null) cardOfProduct.set(r.cardProductId, r.cardId);
-    // §BALL (3.3): sin piezas vivas «disfrazadas» el patrón ya NO inventa un acabado (la versión se ofrece como versión, no como Holofoil).
-    for (const k of await restrictEffectiveToLivePieces(db, effRows, effectiveVariantKeys(effRows))) {
-      const [cpId, , , finish] = k.split('|');
-      const cardId = cardOfProduct.get(cpId);
-      if (cardId) effByCard.set(cardId, [...(effByCard.get(cardId) ?? []), finish as Finish]);
-    }
-
     let changed = 0;
     let conservedNoProducts = 0;
     for (const c of cards) {
@@ -67,7 +55,7 @@ export class FinishReconciler {
         conservedNoProducts += 1;
         continue;
       }
-      const next = deriveAvailableFinishesFromProducts(products, effByCard.get(c.id) ?? []);
+      const next = deriveAvailableFinishesFromProducts(products);
       if (sameFinishes(next, c.availableFinishes as Finish[])) continue; // idempotente
       await db.card.update({ where: { id: c.id }, data: { availableFinishes: next } });
       changed += 1;

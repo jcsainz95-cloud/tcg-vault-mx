@@ -1535,7 +1535,9 @@ export class BuylistService implements OnModuleInit {
      */
     includeVersions?: boolean;
   }): Promise<BuyLineDecision> {
-    const { card, productType, rawCondition, finish, curve, productId, prefetched } = input;
+    const { card, productType, rawCondition, finish, curve, prefetched } = input;
+    // §BALL BALL-S2 (CB-17): un producto de patrón perdedor (mismo código, más caro) se sustituye por el ganador ANTES de cotizar.
+    const productId = input.productId != null && !prefetched ? await this.pricing.canonicalProductId(input.productId) : input.productId;
     const language: CardLanguage = input.language ?? 'en';
     const spanishCfg: SpanishConfig = input.spanish ?? { enabled: false, penaltyPct: null };
     const leagueEnabled = spanishCfg.leagueEnabled === true;
@@ -2595,6 +2597,8 @@ export class BuylistService implements OnModuleInit {
       reason: PendingReason | null;
       key: { cardId: string; productType: ProductType; gradeKey: string; finish: Finish; cardProductId: number | null; language: CardLanguage };
     }> = [];
+    // §BALL BALL-S2 (CB-17): lo congelado en la solicitud usa el producto GANADOR del patrón, no el perdedor que mandó el cliente.
+    items = await Promise.all(items.map(async (it) => (it.productId != null ? { ...it, productId: await this.pricing.canonicalProductId(it.productId) } : it)));
     // Cartas EN LOTE (una query por request): antes se hacía un `findUnique` POR ÍTEM dentro del
     // bucle mientras el override sí venía en lote — N+1 que este refactor cierra de paso.
     const cardsById = new Map(

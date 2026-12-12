@@ -743,8 +743,8 @@ export class InventoryController {
 
   /** v1.116⟨ids⟩ (API_CONTRACT §IDS.4): combinaciones acabado × idioma × liga de una carta, con su precio, y candidatas. */
   @Get('inventory/cards/:cardId/versions')
-  cardVersions(@Param('cardId') cardId: string) {
-    return this.versionsOrThrow().versionsFor(cardId);
+  cardVersions(@Param('cardId') cardId: string, @CurrentUser() user: { id: string; role: Role }) {
+    return this.versionsOrThrow().versionsFor(cardId, user.role);
   }
 
   /**

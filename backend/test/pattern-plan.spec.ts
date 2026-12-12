@@ -200,11 +200,12 @@ describe('CA-9: una sola función de «variante efectiva»', () => {
   const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : f.endsWith('.ts') ? [join(d, f)] : []));
   const src = walk(join(__dirname, '..', 'src'));
   const read = (f: string) => readFileSync(f, 'utf8');
-  it('solo `common/variant-product.ts` define la decisión; lectura, reconciliador y job la usan', () => {
+  it('solo `common/variant-product.ts` define la decisión; lectura de precio y job la usan; el reconciliador de acabados ya no', () => {
     const defs = src.filter((f) => /function effectiveVariantKeys\b/.test(read(f)));
     expect(defs.map((f) => f.split('/src/')[1])).toEqual(['common/variant-product.ts']);
     const users = src.filter((f) => /\beffectiveVariantKeys\(/.test(read(f)) && !/function effectiveVariantKeys\b/.test(read(f))).map((f) => f.split('/src/')[1]).sort();
-    expect(users).toEqual(['modules/catalog/finish-reconciler.service.ts', 'modules/pricing/pattern-plan.ts', 'modules/pricing/pricing.service.ts']);
+    // §BALL B1 (CB-11): el reconciliador ya NO decide acabados con la «variante efectiva» (solo la lectura de PRECIO y el job la usan).
+    expect(users).toEqual(['modules/pricing/pattern-plan.ts', 'modules/pricing/pricing.service.ts']);
         expect(read(join(__dirname, '..', 'src/modules/pricing/pattern-reclassify.service.ts'))).toMatch(/planPatternRun\(/);
   });
   it('ningún segundo regex de «Pattern/Ball» en el código', () => {

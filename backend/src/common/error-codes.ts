@@ -123,6 +123,9 @@ export const ErrorCode = {
   PATTERN_FINISH_MISMATCH: 'PATTERN_FINISH_MISMATCH',
   PATTERN_NOT_FOUND: 'PATTERN_NOT_FOUND',
   PATTERN_CHOICE_REQUIRED: 'PATTERN_CHOICE_REQUIRED',
+  // §BALL §5 (CB-14): 422 `USE_REVERT` (`pattern:null` sobre pieza con producto de patrón); 409 `NOTHING_TO_REVERT` (sin evento que deshacer).
+  USE_REVERT: 'USE_REVERT',
+  NOTHING_TO_REVERT: 'NOTHING_TO_REVERT',
   CUSTOMER_PIECE: 'CUSTOMER_PIECE',
   // v1.116⟨ids⟩ (§IDS.4/.8): `attach` de un producto de liga que ya está colgado de una carta.
   STAMPED_PRODUCT_TAKEN: 'STAMPED_PRODUCT_TAKEN',

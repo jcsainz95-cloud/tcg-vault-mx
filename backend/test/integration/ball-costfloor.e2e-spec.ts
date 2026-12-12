@@ -1,9 +1,5 @@
 /**
- * ball-costfloor.e2e-spec.ts — §BALL BALL-24 / CB-9 (docs/API_CONTRACT_BALL.md §5 «deuda aceptada») contra Postgres REAL y la app por HTTP.
- * MIDE si la corrida diaria cubre el SKU VIEJO de `CostFloorSku` (sin `cardProductId`) tras reclasificar una pieza a un patrón:
- *  (a) mientras al SKU viejo le quede ≥ 1 pieza en alcance, la corrida diaria lo reevalúa (piecesCount baja) — cubierto;
- *  (b) si la pieza reclasificada era la ÚLTIMA del SKU viejo, la corrida diaria NO lo toca (ninguna pieza lo nombra): la fila queda hasta la purga por
- *      `lastStockAt` (`COST_FLOOR_PURGE_DAYS`). Sin piezas no hay nada que frenar; se reporta, no se asume. Propiedad: backend.
+ * ball-costfloor.e2e-spec.ts — §BALL BALL-26 (B3, CB-13) contra Postgres REAL y la app por HTTP: al reclasificar o revertir, el SKU VIEJO de `CostFloorSku` se cierra (si era la última pieza) o se recalcula (si quedan), en la misma transacción. Propiedad: backend.
  */
 import { createWshWorld, WshWorld } from './helpers/wishlist-db';
 import { costSkuKeyOf } from '../../src/modules/inventory/cost-capture';
@@ -60,31 +56,46 @@ afterAll(async () => {
   await w?.close();
 });
 
-describe('BALL-24 — la corrida diaria y el SKU viejo de CostFloor', () => {
-  it('(a) con piezas que le quedan al SKU viejo: reclasificar una deja su fila vieja (deuda ≤ 1 día) y la corrida DIARIA la reevalúa', async () => {
+describe('BALL-26 (B3, CB-13) — CostFloor del SKU viejo al reclasificar/revertir', () => {
+  it('(a) con piezas que le quedan al SKU viejo: reclasificar una deja su fila viva y la recalcula (piecesCount 3→2) sin esperar la corrida diaria', async () => {
     const s = await sku(3);
     expect(await oldRow(s.card.id)).toMatchObject({ status: 'blocked', piecesCount: 3 });
     const r = await reclassify(s.ids[0]);
     expect([r.status, r.body.to?.finish]).toEqual([200, 'reverse_holo']);
     await flushStockChanges();
     await lp.idle();
-    // el SKU NUEVO se recalcula en el acto (`notifyStockChange`); el VIEJO conserva su foto hasta la corrida diaria
-    expect((await oldRow(s.card.id))!.piecesCount).toBe(3);
-    await lp.run('daily');
     expect(await oldRow(s.card.id)).toMatchObject({ status: 'blocked', piecesCount: 2 });
   });
 
-  it('(b) si era la ÚLTIMA pieza del SKU viejo, la corrida diaria NO toca su fila (queda hasta la purga por `lastStockAt`)', async () => {
+  it('(b) si era la ÚLTIMA pieza del SKU viejo, su fila de CostFloor queda CERRADA justo tras el 200 (misma transacción; 0 filas vivas, sin esperar la purga de 90 días ni la corrida diaria)', async () => {
     const s = await sku(1);
     expect(await oldRow(s.card.id)).toMatchObject({ piecesCount: 1 });
     expect((await reclassify(s.ids[0])).status).toBe(200);
+    expect(await oldRow(s.card.id)).toBeNull(); // sin flush ni espera: lo cierra la propia transacción
     await flushStockChanges();
     await lp.idle();
-    const before = await oldRow(s.card.id);
     await lp.run('daily');
-    const after = await oldRow(s.card.id);
-    expect(after).not.toBeNull();
-    expect(after!.evaluatedAt.getTime()).toBe(before!.evaluatedAt.getTime());
-    expect(after!.piecesCount).toBe(1); // foto vieja: ninguna pieza viva la nombra; no frena nada, la barre la purga
+    expect(await oldRow(s.card.id)).toBeNull();
+  });
+
+  it('(c) revertir la ÚLTIMA pieza de un SKU de patrón cierra la fila de ese SKU en la misma transacción', async () => {
+    const s = await sku(1);
+    const r = await reclassify(s.ids[0]);
+    expect(r.status).toBe(200);
+    await flushStockChanges();
+    await lp.idle();
+    const item = await w.h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: s.ids[0] } });
+    const patKey = costSkuKeyOf({ cardId: s.card.id, finish: 'reverse_holo', language: 'en', cardProductId: item.cardProductId });
+    await w.h.prisma.costFloorSku.upsert({
+      where: { skuKey: patKey },
+      update: {},
+      create: {
+        skuKey: patKey, status: 'blocked', avgCostNetCents: 1, minCostCents: 1, maxCostCents: 1, marketPriceCents: 1, marketNetCents: 1, estLossPerPieceCents: 1,
+        piecesCount: 1, blockedSince: new Date(), evaluatedAt: new Date(), lastStockAt: new Date(),
+      } as never,
+    });
+    const back = await w.h.api<any>('POST', `/admin/inventory/items/${s.ids[0]}/pattern`, { token: w.adminToken, json: { revert: true, expectedCardProductId: item.cardProductId } });
+    expect([back.status, back.body.to]).toEqual([200, { cardProductId: null, finish: 'reverse_holo' }]);
+    expect(await w.h.prisma.costFloorSku.findUnique({ where: { skuKey: patKey } })).toBeNull();
   });
 });

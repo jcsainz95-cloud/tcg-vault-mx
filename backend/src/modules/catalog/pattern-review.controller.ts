@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { IsBoolean, IsInt, IsOptional, IsString, Matches, ValidateIf } from 'class-validator';
+import { Equals, IsBoolean, IsInt, IsOptional, IsString, Matches, ValidateIf } from 'class-validator';
 import { Role } from '@prisma/client';
 import { BusinessException } from '../../common/business.exception';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -9,7 +9,9 @@ import { PATTERN_REVIEW_MAX_LIMIT, PatternReviewService } from './pattern-review
 
 export class PatternSetDto {
   /** Código del patrón, o `null` + `confirmNormal:true` = «es reverse normal». */
-  @ValidateIf((o: PatternSetDto) => o.pattern !== null) @IsString() @Matches(/^[a-z][a-z0-9_]{0,39}$/) pattern!: string | null;
+  @ValidateIf((o: PatternSetDto) => o.revert !== true && o.pattern !== null) @IsString() @Matches(/^[a-z][a-z0-9_]{0,39}$/) pattern?: string | null;
+  /** I1 (CB-14): `true` = deshacer lo último (acabado y producto originales de la auditoría). Excluye `pattern`. */
+  @IsOptional() @Equals(true) revert?: true;
   /** `cardProductId` actual de la pieza que vio el cliente (`null` = sin versión); otro valor ⇒ 409 STALE. */
   @ValidateIf((o: PatternSetDto) => o.expectedCardProductId !== null) @IsInt() expectedCardProductId!: number | null;
   @IsOptional() @IsBoolean() confirmNormal?: boolean;
@@ -35,6 +37,6 @@ export class PatternReviewController {
   @HttpCode(200)
   @Throttle({ default: { ttl: 60_000, limit: 60 } })
   async setPattern(@Param('id', new ParseUUIDPipe()) id: string, @Body() dto: PatternSetDto, @CurrentUser() user: { id: string; role: Role }) {
-    return this.review.setPattern(id, { pattern: dto.pattern, expectedCardProductId: dto.expectedCardProductId, confirmNormal: dto.confirmNormal }, user);
+    return this.review.setPattern(id, { pattern: dto.pattern, revert: dto.revert, expectedCardProductId: dto.expectedCardProductId, confirmNormal: dto.confirmNormal }, user);
   }
 }

@@ -128,9 +128,11 @@ describe('E2E — §BALL-12 el pedido congela el patrón', () => {
     expect(await track()).toEqual(before);
   });
 
-  it('CB-5/CB-6 (migración 20270102000000): CHECK de `OrderItem.patternCode/patternLabel` y el índice `AuditLog(entityId, action)` existen', async () => {
-    const idx = await h.prisma.$queryRaw<{ indexdef: string }[]>`SELECT indexdef FROM pg_indexes WHERE indexname = 'AuditLog_entityId_action_idx'`;
-    expect(idx[0]?.indexdef).toMatch(/\("entityId", action\)/);
+  it('CB-5/CB-6 (migración 20270102000000): CHECK de `OrderItem.patternCode/patternLabel` existe y NO hay índice nuevo en `AuditLog` (CB-20, BALL-32)', async () => {
+    const idx = await h.prisma.$queryRaw<{ indexdef: string }[]>`SELECT indexdef FROM pg_indexes WHERE tablename = 'AuditLog' AND indexdef LIKE '%("entityId"%'`;
+    expect(idx).toEqual([]);
+    const chk = await h.prisma.$queryRaw<{ convalidated: boolean }[]>`SELECT convalidated FROM pg_constraint WHERE conname IN ('OrderItem_pattern_check','CardProduct_pattern_check')`;
+    expect(chk.map((c) => c.convalidated)).toEqual([true, true]);
     const ball = await item({ cardProductId: pid });
     await lp.run('manual_price', [ball.id]);
     const s = await h.api<{ orderId: string }>('POST', '/checkout/session', { token: customer, json: { inventoryItemIds: [ball.id] }, headers: { 'idempotency-key': `bod-${run}-3` } });

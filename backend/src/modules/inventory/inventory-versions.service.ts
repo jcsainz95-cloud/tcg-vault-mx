@@ -26,13 +26,14 @@ export interface VersionComboDTO {
   stamp: StampDTO | null;
   /** §BALL: patrón de reverse (Poké Ball, Master Ball…) de la versión; `null` en toda otra combinación. Con patrón: `finish:'reverse_holo'`, `stamp:null`. */
   pattern: PatternDTO | null;
-  previewPriceCents: number | null;
+  /** BALL-S1 (CB-18): los tres montos (`previewPriceCents`, `baseReferenceMxnCents`, `buySuggestedCents`) viajan SOLO a `super_admin`; a otro rol la CLAVE no existe. */
+  previewPriceCents?: number | null;
   unavailableReason: 'no_english_market' | 'no_stamped_market' | 'premium_at_floor' | 'no_market' | null;
   /**
    * v1.116.2⟨ids⟩ (§IDS.4, IDS-B20): la referencia de mercado SIN X sobre la que se derivó la combinación (`(·, null)` ⇒ la del
    * inglés de ese acabado; `(·, P)` ⇒ la de P); `null` sin mercado. Es el «Base: MX$…» del desglose de la captura.
    */
-  baseReferenceMxnCents: number | null;
+  baseReferenceMxnCents?: number | null;
   /** v1.116.2⟨ids⟩: X aplicado (`es` ⇒ el dial vigente; `en` ⇒ `null`). */
   appliedMarketPct: number | null;
   /**
@@ -41,7 +42,7 @@ export interface VersionComboDTO {
    * CON override/bounty de la carta (como el binder); el resto, curva PURA (`scaleByPct(B(R), X)` en español). `null` sin referencia,
    * sin compra, X inválido, o graduada/sellado fuera de (en, sin liga).
    */
-  buySuggestedCents: number | null;
+  buySuggestedCents?: number | null;
   /**
    * §ALTA-LIGA-2 (API_CONTRACT_ALTA_LIGA §3): de dónde sale el precio de la combinación. `own_market` ⇒ su propia referencia (o la
    * de la normal cuando la combinación ES la normal); `inherited_base` ⇒ versión de liga MANUAL sin mercado propio, con el precio de
@@ -114,7 +115,7 @@ export class InventoryVersionsService {
     @Optional() private readonly pricing?: PricingService,
   ) {}
 
-  async versionsFor(cardId: string): Promise<CardVersionsResponse> {
+  async versionsFor(cardId: string, role?: Role): Promise<CardVersionsResponse> {
     const card = await this.prisma.card.findUnique({ where: { id: cardId }, include: { set: true } });
     if (!card) throw BusinessException.notFound('NOT_FOUND', 'Card not found');
     const products = await this.prisma.cardProduct.findMany({
@@ -166,17 +167,17 @@ export class InventoryVersionsService {
         const r = (e.details as { reason?: string } | undefined)?.reason;
         unavailableReason = r != null && Object.prototype.hasOwnProperty.call(KNOWN_REASON, r) ? (r as Reason) : 'no_market';
       }
+      // BALL-S1 (CB-18): sin dinero para quien no es `super_admin` (claves AUSENTES, no `null`); `priceSource`/`unavailableReason` no son monto.
+      const money = role === Role.super_admin ? { previewPriceCents, baseReferenceMxnCents, buySuggestedCents } : {};
       combos.push({
         finish: h.finish,
         finishLabel: finishLabelOf(h.finish, h.stamp?.label ?? null),
         language: h.language,
         stamp: h.stamp && !h.stamp.pattern ? { ...stampDtoOf(h.stamp), manual: h.stamp.productId < 0 } : null,
         pattern: patternDtoOf(h.stamp),
-        previewPriceCents,
+        ...money,
         unavailableReason,
-        baseReferenceMxnCents,
         appliedMarketPct,
-        buySuggestedCents,
         priceSource: previewPriceCents == null ? null : inherited ? 'inherited_base' : 'own_market',
       });
     }
@@ -285,7 +286,7 @@ export class InventoryVersionsService {
       );
       return { created: true, finishAdded: false, product };
     });
-    const versions = await this.versionsFor(cardId);
+    const versions = await this.versionsFor(cardId, actor.role);
     const productId = out.product.tcgplayerProductId;
     return {
       status: out.created ? 201 : 200,
@@ -377,7 +378,7 @@ export class InventoryVersionsService {
     }
     // §ALTA-LIGA-2: un producto real nuevo en esta carta puede fusionar su versión manual (best-effort, idempotente).
     await this.manualMerge?.mergeForCardSafe(cardId);
-    return this.versionsFor(cardId);
+    return this.versionsFor(cardId, actor.role);
   }
 }
 

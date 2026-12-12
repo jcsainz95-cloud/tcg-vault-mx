@@ -149,8 +149,9 @@ export class PatternReclassifyService {
     this.running = true;
     try {
       const res = await this.runInner(opts);
-      // §BALL: rellena `pattern/patternLabel` de todo `variant` (idempotente; con el interruptor apagado `variant` ya no existe, no hay nada que rellenar).
-      if (!res.skipped && !res.paused) await this.fillPatterns();
+      // §BALL (CB-23, BALL-33): rellena `pattern/patternLabel` de todo `variant` (idempotente). Disparo PROPIO: corre aunque el job de §PRICE-PATTERN esté pausado o apagado
+      // (solo se salta si esta corrida no entró: otra instancia ya la hace). No toca precios, piezas ni `kind`.
+      if (!res.skipped) await this.fillPatterns();
       return res;
     } finally {
       this.running = false;

@@ -7,6 +7,7 @@ import { E2EHarness } from './helpers/e2e-app';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
+import { flushStockChanges } from '../../src/modules/pricing/stock-change';
 
 jest.setTimeout(180_000);
 
@@ -119,13 +120,16 @@ describe('E2E — §BALL revisión y reclasificación de piezas', () => {
     expect(r.body.customerOwnedExcluded).toBe(1);
     // BALL-21: la forma exacta de §5 (lista, fila y opción)
     expect(Object.keys(r.body).sort()).toEqual(['customerOwnedExcluded', 'items', 'nextCursor', 'totals']);
-    expect(Object.keys(r.body.items[0]).sort()).toEqual(['cardId', 'finish', 'folio', 'itemId', 'language', 'name', 'number', 'options', 'reason', 'setCode', 'status', 'unitPriceCents']);
-    expect(Object.keys(r.body.items[0].options[0]).sort()).toEqual(['cardProductId', 'pattern', 'priceCents']);
+    expect(Object.keys(r.body.items[0]).sort()).toEqual(['cardId', 'finish', 'folio', 'itemId', 'language', 'name', 'number', 'options', 'reason', 'reverseNormal', 'setCode', 'status', 'unitPriceCents']);
+    expect(Object.keys(r.body.items[0].options[0]).sort()).toEqual(['cardProductId', 'pattern', 'salePriceCents']);
     expect((r.body.items as any[]).every((i) => i.setCode === setCode)).toBe(true);
     const row = (r.body.items as any[]).find((i) => i.itemId === ids.holo);
     expect(row.reason).toBe('disguised_holofoil');
     expect((r.body.items as any[]).find((i) => i.itemId === ids.rev).reason).toBe('reverse_in_pattern_set');
-    expect(row.options.map((o: any) => [o.pattern.code, o.priceCents]).sort()).toEqual([['master_ball', 16000], ['poke_ball', 6000]]);
+    expect(row.options.map((o: any) => [o.pattern.code, o.salePriceCents > 16000 || o.pattern.code === 'poke_ball' ? 'ok' : 'bad']).sort()).toEqual([['master_ball', 'ok'], ['poke_ball', 'ok']]);
+    const sale = Object.fromEntries(row.options.map((o: any) => [o.pattern.code, o.salePriceCents]));
+    expect(sale.master_ball).toBeGreaterThan(sale.poke_ball); // precio de VENTA (con IVA y curva), no el mercado (16000 / 6000)
+    expect(sale.poke_ball).not.toBe(6000);
     // paginación: limit=2 ⇒ cursor; `listed` primero
     const p1 = await list('&limit=2');
     expect(p1.body.items.length).toBe(2);
@@ -149,6 +153,8 @@ describe('E2E — §BALL revisión y reclasificación de piezas', () => {
     const row = await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: ids.rev } });
     expect([row.cardProductId, row.finish, row.folio]).toEqual([A.poke!.tcgplayerProductId, 'reverse_holo', a.body.folio]);
     const ok = a.body.unitPriceCents != null ? a.body : b.body; // la 2.ª llamada (noop) puede responder antes del recálculo
+    await flushStockChanges(); // el aviso durable del SKU viejo corre en el worker: se espera a que termine antes de leer la fila
+    await lp.idle();
     expect(ok.to).toEqual({ cardProductId: A.poke!.tcgplayerProductId, finish: 'reverse_holo' });
     // precio publicado = el del producto (no el de la reverse base de 380): la fila vigente lleva `|pattern:poke_ball`
     const lpRow = await h.prisma.listingPrice.findUnique({ where: { inventoryItemId: ids.rev } });
@@ -160,9 +166,11 @@ describe('E2E — §BALL revisión y reclasificación de piezas', () => {
     expect([after.fromProductId, after.toProductId, after.fromFinish, after.toFinish, after.toPriceCents, after.actorId != null]).toEqual([null, A.poke!.tcgplayerProductId, 'reverse_holo', 'reverse_holo', lpRow?.unitPriceCents, true]);
     expect(JSON.stringify(audit)).not.toMatch(/@/); // sin PII (ni correos)
     expect((await list()).body.items.some((i: any) => i.itemId === ids.rev)).toBe(false);
-    // la reversa: la misma ruta con `null` + confirmNormal
-    const back = await set(ids.rev, { pattern: null, expectedCardProductId: A.poke!.tcgplayerProductId, confirmNormal: true });
-    expect([back.status, back.body.to.cardProductId]).toEqual([200, null]);
+    // la reversa (I1, CB-14): `{revert:true}`; `pattern:null` sobre pieza con producto ⇒ 422 USE_REVERT
+    const useRev = await set(ids.rev, { pattern: null, expectedCardProductId: A.poke!.tcgplayerProductId, confirmNormal: true });
+    expect([useRev.status, err(useRev).code]).toEqual([422, 'USE_REVERT']);
+    const back = await set(ids.rev, { revert: true, expectedCardProductId: A.poke!.tcgplayerProductId });
+    expect([back.status, back.body.to.cardProductId, back.body.to.finish]).toEqual([200, null, 'reverse_holo']);
     expect((await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: ids.rev } })).cardProductId).toBeNull();
   });
 

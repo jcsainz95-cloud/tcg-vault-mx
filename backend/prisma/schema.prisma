@@ -2938,8 +2938,6 @@ model AuditLog {
   @@index([action])
   @@index([entityType])
   @@index([createdAt])
-  // §BALL (CB-6, BALL-24): el `NOT EXISTS (… entityId = i.id AND action IN (…))` de la lista de revisión de patrones.
-  @@index([entityId, action])
 }
 
 // ============================= PORTFOLIO SNAPSHOTS =============================

@@ -1617,6 +1617,10 @@ export class InventoryService {
         stamp = { productId: cp.tcgplayerProductId, internalId: cp.id, type: cp.stampType, label: cp.stampLabel, finishes: cp.finishes, inheritsBase: cp.inheritsBase };
       }
     }
+    // CB-21 (BALL-8/33): una pieza graduada o sellada NO tiene patrón: se rechaza, no se ignora (así la lista de revisión no crece).
+    if (dto.productType !== 'raw' && dto.pattern != null) {
+      throw BusinessException.validation('PATTERN_FINISH_MISMATCH', 'Only raw pieces have a pattern', { pattern: dto.pattern, productType: dto.productType });
+    }
     // §BALL (API_CONTRACT_BALL §4): patrón de reverse como versión propia. Solo raw; con patrón ⇒ `reverse_holo`; sin elegir en una carta con patrones ⇒ elegir.
     if (dto.productType === 'raw' && (dto.pattern != null || dto.finish === PATTERN_FINISH)) {
       const cardPatterns = (await this.pricing.findPatternStampRefs([cardId])).get(cardId) ?? [];
