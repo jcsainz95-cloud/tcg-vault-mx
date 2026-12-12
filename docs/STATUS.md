@@ -124,10 +124,10 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 - Deuda: contadores de IP y por token siguen EN MEMORIA de una instancia (`rate-limiter.ts`); en el repo hay Redis para otros throttles, pero no un contador reutilizable para esto ⇒ moverlos a Redis si se escala a >1 réplica (pendiente decidir arquitecto/devops).
 
 
-## Frontend (frontend) — 2026-12-12 · §LECTURA + §SSR-SELLADO tras gates (B2, I3, I4, menores) · local, sin push
-- Hecho: B2 DTO `accesos` = backend `{tokenId,label,route,period,ip,createdAt}` (todo null salvo createdAt; ruta corta con rótulo es/en, «Sin nombre», key sin `id`); contract test `lectura.contract.test.ts` (`satisfies`). I3 3 mutantes muertos (mutado y revertido: precio/1.16, distintivo de stock, edad del dato). I4 e2e `@real` de catalog reescrito (contenido SSR sin petición del navegador a `/catalog/sealed`). `?page` fuera de rango ⇒ `redirect` del servidor a la última página (`sellado/page.tsx`; anexo del arquitecto NO leído, decisión mía a confirmar). `sealed.pageSuffix` fuera del ámbito `home` (`SERVER_ONLY_KEYS`), trinquete 49 900 → 49 850 (es 49 817). `sellado-ssr.spec`: ItemList exacto.
-- Medido: vitest 7515+ verdes (única falla previa, trinquete, ya ajustada); tsc 0; lint 0 errores; build OK; e2e lectura+sellado (sin JS) 7/7; check-doc-size, format-mix, e2e-skip-census verdes.
-- NO MEDIDO: e2e `@real` de catalog (sin backend real); contract test contra respuesta viva (forma copiada del tipo del backend).
+## Frontend (frontend) — 2026-12-12 · botón WhatsApp en M4/M3 · local, sin push
+- Hecho: `m4/WhatsappButton.tsx` (reusa `normalizeWhatsappMx` de m5): `wa.me/52<10 díg>?text=…` codificado, pestaña nueva, `rel=noopener noreferrer`; sin teléfono o inválido ⇒ sin botón. «Recoger en persona» usa el texto de Lak Rincón Deli. En `ShipPreparationCard` (tel) y en «Envío a» de M3; operador lo ve igual. Claves `admin.m4.whatsapp*` es/en (mensaje en español en ambos).
+- Medido: vitest completo 648 archivos / 7525 verdes (13 skipped); tsc 0; lint 0 errores; build OK (en e2e); e2e `m4-mobile` 13/13 (MOB-6 nuevo, 360 y 390); doc-size, format-mix, skip-census verdes. Captura `docs/mockups/m4-whatsapp-390.png`.
+- NO MEDIDO: e2e contra backend real; apertura real de WhatsApp en un celular.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

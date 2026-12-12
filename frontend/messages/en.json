@@ -3511,6 +3511,10 @@
       "customer": "Customer",
       "postalCode": "ZIP",
       "phone": "Phone",
+      "whatsapp": "WhatsApp",
+      "whatsappAria": "Message {name} on WhatsApp about order {folio}",
+      "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
+      "whatsappMsgLak": "Hola {name}, te escribimos de TCG HUNT para agendar la entrega de tu pedido {folio} en Lak Rincón Deli.",
       "statusActions": {
         "enviado": "Mark shipped",
         "entregado": "Mark delivered",
