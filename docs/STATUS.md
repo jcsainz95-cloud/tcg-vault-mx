@@ -126,10 +126,12 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 - Pruebas: `test/integration/card-show-contactos-orden.e2e-spec.ts` (CSC-1..4, 6; 5/5, cada una roja por mutación) y 2 filas ORDEN en `enum-query-axes` (CSC-5; REGISTRO 134→136, pendientes 26 fijo; 1151/1151, rojo por mutación).
 - Nota: `parseEnumFilter` acota y repite el valor en `message` (como todos los ejes); `details` no trae `value`.
 
-## Frontend (frontend) — 2026-12-12 · botón WhatsApp en M4/M3 · local, sin push
-- Hecho: `m4/WhatsappButton.tsx` (reusa `normalizeWhatsappMx` de m5): `wa.me/52<10 díg>?text=…` codificado, pestaña nueva, `rel=noopener noreferrer`; sin teléfono o inválido ⇒ sin botón. «Recoger en persona» usa el texto de Lak Rincón Deli. En `ShipPreparationCard` (tel) y en «Envío a» de M3; operador lo ve igual. Claves `admin.m4.whatsapp*` es/en (mensaje en español en ambos).
-- Medido: vitest completo 648 archivos / 7525 verdes (13 skipped); tsc 0; lint 0 errores; build OK (en e2e); e2e `m4-mobile` 13/13 (MOB-6 nuevo, 360 y 390); doc-size, format-mix, skip-census verdes. Captura `docs/mockups/m4-whatsapp-390.png`.
-- NO MEDIDO: e2e contra backend real; apertura real de WhatsApp en un celular.
+## Frontend (frontend) — 2026-12-12 · F1 §CS-CONTACTOS-ORDEN + F2-F5 §SSR-CATALOGO · local, sin push · pendiente gate qa + seguridad-lead
+- Hecho F1: `ContactsTab` con «Registro» en la columna 2, selector «Ordenar» (Más recientes por defecto / A-Z → `sort=recent|name` a lista y CSV; cambiarlo vuelve a página 1) y panel lateral solo con contacto elegido (`data-panel`). Mock con 3 contactos cruzados para medir el orden en navegador.
+- Hecho F2-F4: `/catalog` sin `<Suspense>`, ItemList sin Offer, 307 fuera de rango. `/accesorios` con SSR: `lib/accessories-url.ts` (parser+clave), `getAccessories(f, server)`, `loadAccessoriesPageForSSR` (30 s, `catalog`), `page.tsx` async (canonical/noindex, ItemList, 307), vista con filtros en la URL, `initialData`+edad, categorías y paginador como enlaces, 1.ª imagen eager.
+- Medido: vitest completo 653 archivos / 7570 verdes (13 skipped); tsc 0; lint 0 errores; build mock OK; e2e 36/36 (20 `@real` saltados en mock) en catalog, accesorios, sellado, card-show, contactos y SSR sin JS; doc-size y skip-census verdes. Mutantes (precio, stock, orden, paginador, sort por defecto, columna) 9/9 muertos.
+- LCP móvil mock (4x CPU, 3G, N=5, mediana, antes→después): /catalog 1788→1632 ms, /accesorios 1388→968 ms; CLS máx 0.0396 (catalog, igual antes) y 0.0003 (accesorios). Las imágenes remotas no cargan en el sandbox: el LCP medido es de texto.
+- NO MEDIDO: LCP con imágenes reales y Lighthouse; e2e contra backend real; invalidación de la etiqueta `catalog` al alta/baja de accesorios (no hay `revalidateTag` en el front: solo la ventana de 30 s); `/compra` (alias) sigue con `<Suspense>`.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

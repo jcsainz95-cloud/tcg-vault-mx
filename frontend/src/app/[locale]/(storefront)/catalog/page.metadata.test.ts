@@ -31,6 +31,7 @@ vi.mock('@/lib/catalog-ssr', () => ({
   },
 }));
 
+vi.mock('@/i18n/navigation', () => ({ redirect: () => undefined }));
 // Solo se mide la metadata: la vista y los envoltorios de la página no entran.
 vi.mock('./CatalogView', () => ({ CatalogView: () => null }));
 vi.mock('@/components/i18n/RouteMessages', () => ({ RouteMessages: () => null }));

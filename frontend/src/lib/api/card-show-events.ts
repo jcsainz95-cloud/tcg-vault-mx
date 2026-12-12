@@ -174,7 +174,12 @@ export interface CsContactListItem {
   firstRegisteredAt: string | null;
 }
 
+/** Orden de la lista y del CSV (§CS-CONTACTOS-ORDEN): `recent` = `firstRegisteredAt` desc (default), `name` = A-Z. */
+export const CS_CONTACT_SORT_VALUES = ['recent', 'name'] as const;
+export type CsContactSort = (typeof CS_CONTACT_SORT_VALUES)[number];
+
 export interface CsContactFilters {
+  sort?: CsContactSort;
   type?: CsContactType;
   kind?: CsNotifyKindFilter;
   eventId?: string;
@@ -293,6 +298,7 @@ export const putCsJakomiCollab = async (v: boolean): Promise<boolean> =>
 
 function contactQuery(f: CsContactFilters) {
   return {
+    sort: f.sort,
     type: f.type,
     kind: f.kind,
     eventId: f.eventId,
@@ -303,8 +309,32 @@ function contactQuery(f: CsContactFilters) {
     page: f.page,
   };
 }
+/**
+ * Modo MOCKS (Playwright/dev): tres contactos de prueba con fechas de registro distintas, para que el orden `recent` y `name`
+ * se puedan medir en un navegador (§CS-CONTACTOS-ORDEN). Mismo comparador que el contrato: `recent` = fecha desc, `id` asc;
+ * `name` = A-Z, `id` asc. Datos de relleno obvios, sin PII.
+ */
+const MOCK_CS_CONTACTS: CsContactListItem[] = [
+  ['cs-mock-1', 'Alfa Prueba', '2026-11-02T18:00:00.000Z'],
+  ['cs-mock-2', 'Zeta Prueba', '2026-12-06T18:00:00.000Z'],
+  ['cs-mock-3', 'Beta Prueba', '2026-11-20T18:00:00.000Z'],
+].map(([id, name, firstRegisteredAt]) => ({
+  id, name, brand: null, types: ['attendee'], kind: 'attendee', email: null, phone: null, notAsked: ['email', 'phone'],
+  events: [], notices: 'no_email', firstRegisteredAt,
+}));
+function mockCsContacts(sort: CsContactSort | undefined): CsContactListItem[] {
+  const byId = (a: CsContactListItem, b: CsContactListItem) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  return [...MOCK_CS_CONTACTS].sort((a, b) =>
+    sort === 'name'
+      ? a.name.localeCompare(b.name) || byId(a, b)
+      : (b.firstRegisteredAt ?? '').localeCompare(a.firstRegisteredAt ?? '') || byId(a, b),
+  );
+}
 export async function listCsContacts(f: CsContactFilters = {}): Promise<{ total: number; items: CsContactListItem[] }> {
-  if (config.useMocks) return { total: 0, items: [] };
+  if (config.useMocks) {
+    const items = mockCsContacts(f.sort);
+    return { total: items.length, items };
+  }
   const raw = await apiRequest<{ total?: number; items?: CsContactListItem[] }>(`${BASE}/contacts`, { query: contactQuery(f) });
   const items = raw?.items ?? [];
   return { total: raw?.total ?? items.length, items };

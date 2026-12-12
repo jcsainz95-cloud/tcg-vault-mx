@@ -13,6 +13,7 @@
 import { cache } from 'react';
 import {
   getCardDetail,
+  getAccessories,
   getCatalog,
   getPublicShippingRuleForServer,
   getSealedGroupDetail,
@@ -24,7 +25,9 @@ import {
 import { withAbortBudget, withBudget } from '@/lib/ssr-budget';
 import { asApiError } from '@/lib/api-client';
 import { HOME_SSR_REVALIDATE_S } from '@/lib/home-queries';
+import { ACCESSORIES_PAGE_SIZE, type AccessoryFilters } from '@/lib/accessories-url';
 import type {
+  AccessoryListResponse,
   GroupedListingDetailResponse,
   GroupedListingListResponse,
   PublicShippingRuleDTO,
@@ -180,6 +183,40 @@ export async function loadSealedPageForSSR(
           date = h.get('date');
         },
       }),
+    budgetMs,
+  );
+  return data ? { data, ageMs: responseAgeMs(date) } : null;
+}
+
+/** §SSR-CATALOGO — el listado de accesorios leído en el servidor y su edad al renderizar (mismo sentido que `CatalogSsrPage`). */
+export interface AccessoriesSsrPage {
+  data: AccessoryListResponse;
+  ageMs: number | null;
+}
+
+/**
+ * §SSR-CATALOGO B2.7 — `GET /accessories` para el SSR con los MISMOS filtros que la vista cliente (clave
+ * `accessoriesFiltersKey`). Caché de datos de Next de `CATALOG_SSR_REVALIDATE_S` (30 s), etiqueta `catalog`. **Respuesta
+ * tardía — ARCHITECTURE §4.DYN (f) 2:** `withAbortBudget` aborta (`q`/`page` los elige quien visita). Nunca lanza; `null`
+ * ⇒ el HTML lleva el cascarón con la carga del cliente, jamás un «Sin productos» falso.
+ */
+export async function loadAccessoriesPageForSSR(
+  filters: AccessoryFilters,
+  budgetMs: number = CATALOG_SSR_BUDGET_MS,
+): Promise<AccessoriesSsrPage | null> {
+  let date: string | null = null;
+  const data = await withAbortBudget(
+    (signal) =>
+      getAccessories(
+        { ...filters, pageSize: ACCESSORIES_PAGE_SIZE },
+        {
+          next: { revalidate: CATALOG_SSR_REVALIDATE_S, tags: ['catalog'] },
+          signal,
+          onHeaders: (h) => {
+            date = h.get('date');
+          },
+        },
+      ),
     budgetMs,
   );
   return data ? { data, ageMs: responseAgeMs(date) } : null;
