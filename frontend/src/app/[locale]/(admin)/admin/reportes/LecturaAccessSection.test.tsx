@@ -1,0 +1,102 @@
+/**
+ * LEC-18: «Acceso de lectura» — el claro se ve UNA vez (solo estado del diálogo), copiar, lista con estado/caducidad/
+ * último uso, aviso a 30 días, revocar con confirmación, accesos recientes. El operador no ve la sección.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { renderWithProviders } from '@/test/render';
+import type { LecturaToken } from '@/lib/api/lectura';
+
+const api = vi.hoisted(() => ({
+  listLecturaTokens: vi.fn(),
+  issueLecturaToken: vi.fn(),
+  revokeLecturaToken: vi.fn(),
+  listLecturaAccesses: vi.fn(),
+}));
+vi.mock('@/lib/api/lectura', () => api);
+const roleState = vi.hoisted(() => ({ isSuperAdmin: true }));
+vi.mock('@/lib/role', () => ({ useRole: () => ({ role: 'x', setRole: () => {}, isSuperAdmin: roleState.isSuperAdmin, canSwitchRole: false }) }));
+vi.mock('@/i18n/navigation', () => ({ Link: ({ children }: { children: React.ReactNode }) => <a href="#">{children}</a> }));
+
+import { LecturaAccessSection } from './LecturaAccessSection';
+import ReportSettingsPage from './ajustes/page';
+
+const SECRET = ['test', 'lectura', 'falsa', String(40 + 2)].join('_');
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+const tok = (o: Partial<LecturaToken>): LecturaToken => ({
+  id: 'a', label: 'Asistente', createdAt: '2026-01-01T12:00:00Z', expiresAt: inDays(300), revokedAt: null, lastUsedAt: null, status: 'active', ...o,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  roleState.isSuperAdmin = true;
+  api.listLecturaTokens.mockResolvedValue({ items: [tok({}), tok({ id: 'b', label: 'Viejo', status: 'revoked', revokedAt: '2026-02-01T12:00:00Z' })] });
+  api.listLecturaAccesses.mockResolvedValue({ items: [{ id: 'x1', tokenId: 'a', tokenLabel: 'Asistente', route: '/lectura/ventas', period: '2026-12-01..2026-12-11', ip: '203.0.113.x', createdAt: '2026-12-11T18:00:00Z' }] });
+});
+
+describe('Acceso de lectura (LEC-18)', () => {
+  it('lista con estado, fechas y último uso; muestra accesos recientes; sin aviso si faltan >30 días', async () => {
+    renderWithProviders(<LecturaAccessSection />, 'es');
+    const rows = await screen.findAllByTestId('lectura-row');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]!).getByText('Activo')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('Sin usar')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('Revocado')).toBeInTheDocument();
+    expect(within(rows[1]!).queryByTestId('lectura-revoke')).toBeNull();
+    expect(screen.queryByTestId('lectura-expires-soon')).toBeNull();
+    expect(await screen.findByText('/lectura/ventas')).toBeInTheDocument();
+  });
+
+  it('avisa cuando un acceso activo caduca en 30 días o menos', async () => {
+    api.listLecturaTokens.mockResolvedValue({ items: [tok({ expiresAt: inDays(12) })] });
+    renderWithProviders(<LecturaAccessSection />, 'es');
+    expect(await screen.findByTestId('lectura-expires-soon')).toHaveTextContent(/caduca en 1[23] días/);
+  });
+
+  it('crear: el claro aparece una vez, con copiar; «Listo» espera la casilla; al cerrar se vacía', async () => {
+    api.issueLecturaToken.mockResolvedValue({ id: 'n', label: 'Nuevo', scope: 'finance-reader', expiresAt: inDays(365), token: SECRET });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderWithProviders(<LecturaAccessSection />, 'es');
+    fireEvent.click(await screen.findByTestId('lectura-create'));
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Nuevo' } });
+    fireEvent.click(screen.getByTestId('lectura-create-submit'));
+    expect(await screen.findByDisplayValue(SECRET)).toBeInTheDocument();
+    expect(screen.getByText(/TIENDA_LECTURA_TOKEN/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('lectura-new-copy'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(SECRET));
+    expect(screen.getByTestId('lectura-new-done')).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByTestId('lectura-new-done'));
+    await waitFor(() => expect(screen.queryByDisplayValue(SECRET)).toBeNull());
+    expect(document.body.innerHTML).not.toContain(SECRET);
+    expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
+    expect(api.issueLecturaToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('409 (4.º activo) muestra el aviso de máximo', async () => {
+    api.issueLecturaToken.mockRejectedValue(Object.assign(new Error('x'), { status: 409, code: 'CONFLICT' }));
+    renderWithProviders(<LecturaAccessSection />, 'es');
+    fireEvent.click(await screen.findByTestId('lectura-create'));
+    fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Otro' } });
+    fireEvent.click(screen.getByTestId('lectura-create-submit'));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
+
+  it('revocar pide confirmación y no llama hasta confirmar', async () => {
+    api.revokeLecturaToken.mockResolvedValue(tok({ status: 'revoked' }));
+    renderWithProviders(<LecturaAccessSection />, 'es');
+    fireEvent.click(await screen.findByTestId('lectura-revoke'));
+    expect(api.revokeLecturaToken).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByTestId('lectura-revoke-confirm'));
+    await waitFor(() => expect(api.revokeLecturaToken).toHaveBeenCalledWith('a'));
+    expect(await screen.findByText('Acceso revocado. Ya no funciona.')).toBeInTheDocument();
+  });
+
+  it('el operador no ve la sección ni pide nada', async () => {
+    roleState.isSuperAdmin = false;
+    renderWithProviders(<ReportSettingsPage />, 'es');
+    expect(screen.queryByTestId('lectura-access')).toBeNull();
+    expect(api.listLecturaTokens).not.toHaveBeenCalled();
+  });
+});

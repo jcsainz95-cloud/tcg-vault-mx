@@ -123,10 +123,11 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 - **Medido** (Postgres 16/Redis propios 57432/57379, `NODE_ENV=test`): `tsc` 0, lint 0, unit 673 suites/11 758. Integración y gates de repo: ver informe del commit.
 - **NO MEDIDO:** filas de `CardProduct`/`OrderItem` en producción; e2e Playwright contra backend real; feed; mensajes es/en de `NO_TARGET_PRICE` (los pinta el front, CF-9).
 
-## Frontend (frontend) — 2026-12-12 · §BALL pantalla tras gates, CF-8..CF-12 · local, sin push · pendiente re-gate qa + seguridad-lead
-- Hecho: CF-8 mock de ficha con la forma real (`optionKey = version.key = en.<code>`), UNA carta (Noctowl 78 PRE, imagen sv8pt5), stock propio por versión; «Ejemplares disponibles» nombra el patrón y la fila normal dice «Reverse normal»; capturas `ball-*-390.png` rehechas. CF-9 revisión: «Quedaría en» = `salePriceCents`, «Deshacer» (`revert`, también tras «Es Holofoil»), sin «Es normal» si `reverseNormal=false` o `finish=normal`, mensajes es/en de `NO_TARGET_PRICE`/`USE_REVERT`/`NOTHING_TO_REVERT`. CF-10 `versions` sin monto si la clave no viene (ni «sin precio»; `canCreate` ya no depende de ella). CF-11 rótulos por clave propia. CF-12 pruebas BALL-25/27/28/30/31/33 de pantalla.
-- Medido (2026-12-12): vitest 640 archivos pasan + 2 saltados / 7473 pruebas + 13 saltadas; `tsc` 0; lint 0 errores; build OK (HOME_BUNDLE_OK); e2e chromium `ball` 4/4 (compra una Poké Ball desde la ficha, es/en) + `foto`+`buylist*` 48/48; doc-size, census (= baseline, sin crecer) verdes.
-- NO MEDIDO: contra backend real (solo mocks; la forma de `versions[]` y de `options[]` sale del anexo, no de la respuesta viva); la ficha/checkout reales con Ball hasta que backend publique CB-12; `format-mix FETCH_HEAD HEAD` dice «sin archivos que evaluar» (base 387af08b, FETCH_HEAD obsoleto); M-4 de §SPEI sigue abierto (`PublicOrderTracking.tsx:75`).
+## Frontend (frontend) — 2026-12-12 · §LECTURA pantalla «Acceso de lectura» (LEC-18) · local, sin push · pendiente qa + seguridad-lead
+- Hecho: sección en Panel › Ajustes de reportes (`/admin/reportes/ajustes`, `SuperAdminOnly`): crear (token una vez + Copiar + texto `TIENDA_LECTURA_TOKEN`), lista (estado/creado/caduca/último uso), aviso ≤30 días, revocar con confirmación, accesos recientes. Cliente `lib/api/lectura.ts` + mock `lib/api/lectura-mock.ts`; textos es/en `admin.reports.settings.lectura`.
+- Medido: vitest 6/6 de la sección; e2e `lectura.spec.ts` 3/3 (390, 1280, operador); capturas `docs/mockups/lectura-*.png`; tsc 0; censo e2e mockOnly 178→181 (motivo en baseline: sin seed real aún).
+- DTO supuesto (el anexo no lo fija): `accesos` = `{items[{id,tokenId,tokenLabel?,route,period,ip,createdAt}]}`; `tokens` = `{items[...]}`; status `active|revoked|expired`. NO MEDIDO contra el backend real.
+
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
