@@ -1204,15 +1204,15 @@ jobs:
       - name: E2E de medición · cada modo usa su config y 0 pruebas es rojo (canario, B2)
         if: ${{ !cancelled() }}
         run: ./scripts/measurement-e2e-run-canary.sh 2
-      # §LECTURA §4 opción A (LEC-16, B1/LEC-S1): reutiliza el `npm ci` de frontend de este job. Los únicos rewrites
-      # del sitio son 3 exactos (`/api/lectura/ventas|finanzas|mas-vendido`, sin `:path*`) → NEXT_PUBLIC_API_BASE_URL,
-      # sin caché, sin middleware; traversal (`%2e%2e`…) y el resto de /api/* fuera.
-      - name: §LECTURA · Vercel solo hace de proxy de las 3 rutas exactas de /api/lectura, sin caché
+      # §LECTURA §4 opción A (LEC-16, B1/LEC-S1) + §LECTURA-MCP (LMCP-13): reutiliza el `npm ci` de frontend de este job.
+      # Los únicos rewrites del sitio son 4 exactos (`/api/lectura/ventas|finanzas|mas-vendido|mcp`, sin `:path*`) →
+      # NEXT_PUBLIC_API_BASE_URL, sin caché, sin middleware; traversal (`%2e%2e`…, también desde `/mcp/`) y el resto de /api/* fuera.
+      - name: §LECTURA · Vercel solo hace de proxy de las 4 rutas exactas de /api/lectura (incl. mcp), sin caché
         if: ${{ !cancelled() }}
         env:
           NEXT_PUBLIC_API_BASE_URL: https://api.example.invalid/api/v1
         run: ./scripts/check-lectura-rewrite.sh
-      - name: §LECTURA · y el candado sabe morder (14 mutaciones + control)
+      - name: §LECTURA · y el candado sabe morder (19 mutaciones + control)
         if: ${{ !cancelled() }}
         run: ./scripts/check-lectura-rewrite-canary.sh 2
 

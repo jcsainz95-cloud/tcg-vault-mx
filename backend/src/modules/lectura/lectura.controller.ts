@@ -10,10 +10,9 @@
  */
 import { Controller, Get, Header, Query, Req, UseGuards } from '@nestjs/common';
 import { Public } from '../../common/decorators/public.decorator';
-import { BusinessException } from '../../common/business.exception';
 import { FinanceReaderTokenGuard, type LecturaTokenRequest } from './finance-reader-token.guard';
 import { LecturaService, type LecturaReadCtx } from './lectura.service';
-import { assertRangeCap, parseTopLimit, singleQuery } from './lectura-projection';
+import { singleQuery } from './lectura-projection';
 
 const ctxOf = (req: LecturaTokenRequest): LecturaReadCtx => ({ tokenId: req.lecturaToken!.id, ip: req.ip });
 
@@ -36,7 +35,6 @@ export class LecturaController {
     @Query('kind') kind?: string,
   ) {
     singleQuery(req.query);
-    assertRangeCap(from, to);
     return this.lectura.ventas({ preset, from, to, groupBy, topSort, kind }, ctxOf(req));
   }
 
@@ -45,7 +43,6 @@ export class LecturaController {
   @Header('X-Robots-Tag', 'noindex')
   finanzas(@Req() req: LecturaTokenRequest, @Query('from') from?: string, @Query('to') to?: string, @Query('kind') kind?: string) {
     singleQuery(req.query);
-    assertRangeCap(from, to);
     return this.lectura.finanzas({ from, to, kind }, ctxOf(req));
   }
 
@@ -61,9 +58,6 @@ export class LecturaController {
     @Query('limit') limit?: string,
   ) {
     singleQuery(req.query);
-    assertRangeCap(from, to);
-    const n = parseTopLimit(limit);
-    if (n === null) throw BusinessException.badRequest('VALIDATION_ERROR', 'limit must be an integer between 1 and 50', { field: 'limit' });
-    return this.lectura.masVendido({ preset, from, to, topSort }, n, ctxOf(req));
+    return this.lectura.masVendido({ preset, from, to, topSort, limit }, ctxOf(req));
   }
 }

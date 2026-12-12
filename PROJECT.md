@@ -98,7 +98,7 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 18. **§FOTO** (HECHOS 2026-12-09/10; `docs/API_CONTRACT_FOTO.md`, FT-1..41, FT-A1..A11; qa + seg.): alta por foto; sin guardar fotos.
 19. **§LAK + §SPEI** (HECHOS 2026-12-11; `API_CONTRACT_LAK_SPEI.md`, LAK-1..12, SPEI-1..22; qa + seg.): recoger en persona con cita; SPEI, reserva 72 h.
 20. **§BALL** (HECHOS 2026-12-11; `API_CONTRACT_BALL.md`, BALL-1..33; qa + seg.): todo patrón = versión propia con SU precio de TCGCSV; sin dinero al operador; el dueño reclasifica (con «Deshacer»).
-21. **§LECTURA** (HECHOS 2026-12-12; `API_CONTRACT_LECTURA.md`, LEC-1..18; qa + seg.): API solo lectura, token `finance-reader` del super_admin; solo agregados de dinero, 0 datos personales.
+21. **§LECTURA** (HECHOS 2026-12-12; `API_CONTRACT_LECTURA[_MCP].md`, LEC-1..18, LMCP-1..16; qa + seg.): API y conector MCP solo lectura, token `finance-reader`; solo agregados, 0 PII.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
 

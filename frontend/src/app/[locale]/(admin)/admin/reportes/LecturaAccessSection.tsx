@@ -8,6 +8,7 @@ import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { SITE_URL } from '@/lib/seo';
 import { issueLecturaToken, listLecturaAccesses, listLecturaTokens, revokeLecturaToken, type LecturaToken } from '@/lib/api/lectura';
 import type { AppLocale } from '@/i18n/routing';
 import { MktDialog } from '../marketing/MktDialog';
@@ -21,6 +22,7 @@ import { instantDate } from '../marketing/mkt-format';
 const EXPIRES_SOON_DAYS = 30;
 const DAY = 86_400_000;
 
+const CONNECTOR_URL = `${SITE_URL}/api/lectura/mcp`;
 const ROUTE_KEYS = new Set(['ventas', 'finanzas', 'mas-vendido']);
 
 export function LecturaAccessSection() {
@@ -30,7 +32,17 @@ export function LecturaAccessSection() {
   const [creating, setCreating] = useState(false);
   const [revoking, setRevoking] = useState<LecturaToken | null>(null);
   const [announce, setAnnounce] = useState('');
+  const [urlCopied, setUrlCopied] = useState<'ok' | 'fail' | null>(null);
   const createBtn = useRef<HTMLButtonElement>(null);
+  const copyUrl = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('no clipboard');
+      await navigator.clipboard.writeText(CONNECTOR_URL);
+      setUrlCopied('ok');
+    } catch {
+      setUrlCopied('fail');
+    }
+  };
   const tokens = useQuery({ queryKey: ['lectura', 'tokens'], queryFn: listLecturaTokens, retry: false });
   const accesses = useQuery({ queryKey: ['lectura', 'accesos'], queryFn: () => listLecturaAccesses(20), retry: false });
   const items = tokens.data?.items ?? [];
@@ -42,6 +54,19 @@ export function LecturaAccessSection() {
     <section className="flex max-w-3xl flex-col gap-4 border-t border-border pt-6" data-testid="lectura-access" aria-labelledby="lectura-title">
       <h2 id="lectura-title" className="font-serif text-2xl leading-tight">{t('title')}</h2>
       <p className="text-sm text-muted">{t('lede')}</p>
+      <div className="flex flex-col gap-2 border border-border p-3" data-testid="lectura-connector">
+        <h3 className="eyebrow">{t('connector.title')}</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="break-all font-mono text-sm text-text" data-testid="lectura-connector-url">{CONNECTOR_URL}</code>
+          <Button variant="secondary" size="sm" onClick={copyUrl} data-testid="lectura-connector-copy">{urlCopied === 'ok' ? t('new.copied') : t('connector.copy')}</Button>
+        </div>
+        <p role="status" className="text-xs text-muted">{urlCopied === 'ok' ? t('connector.copiedSr') : urlCopied === 'fail' ? t('new.copyFail') : ''}</p>
+        <ol className="flex list-decimal flex-col gap-1 pl-5 text-sm text-text" data-testid="lectura-steps">
+          <li>{t('connector.step1')}</li>
+          <li>{t('connector.step2')}</li>
+          <li>{t('connector.step3')}</li>
+        </ol>
+      </div>
       <p role="status" className="sr-only">{announce}</p>
 
       {tokens.isPending ? (

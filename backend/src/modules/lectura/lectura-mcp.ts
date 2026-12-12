@@ -1,0 +1,219 @@
+/**
+ * lectura-mcp.ts — 🔒 §LECTURA-MCP (API_CONTRACT_LECTURA_MCP): JSON-RPC 2.0 a mano para el conector de Claude (MCP, Streamable HTTP
+ * SIN estado). Módulo PURO: no conoce HTTP ni Nest; recibe el mensaje ya parseado y una función `callTool` que ejecuta
+ * `LecturaService` (el MISMO que las rutas REST). ⛔ Nada fuera de la lista: método desconocido ⇒ -32601; herramienta desconocida,
+ * propiedad extra o tipo erróneo ⇒ -32602. ⛔ Cero escritura, cero datos personales (las proyecciones son las de §LECTURA).
+ */
+import { BusinessException } from '../../common/business.exception';
+import { PERIOD_KIND_VALUES, SALES_GROUP_BY_VALUES, SALES_PRESET_VALUES, SALES_TOP_SORT_VALUES } from '../sales-analytics/sales-period';
+
+export const MCP_SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
+export const MCP_DEFAULT_VERSION = '2025-06-18';
+export const MCP_MAX_BODY_BYTES = 16 * 1024;
+/** Respuesta ≤ ~200 KB: si un rango la superara ⇒ `isError:true` pidiendo uno menor. */
+export const MCP_MAX_RESULT_BYTES = 200 * 1024;
+export const MCP_SERVER_NAME = 'tcg-hunt-lectura';
+export const MCP_SERVER_VERSION = '1.0.0';
+export const MCP_INSTRUCTIONS = 'Solo lectura de ventas y finanzas de TCG HUNT; dinero en centavos MXN; días de México; sin datos personales.';
+
+export const JSONRPC = { PARSE: -32700, INVALID_REQUEST: -32600, METHOD_NOT_FOUND: -32601, INVALID_PARAMS: -32602, INTERNAL: -32603 } as const;
+
+export type ToolName = 'ventas' | 'finanzas' | 'mas_vendido';
+type ParamKind = 'string' | 'integer';
+interface ParamSpec {
+  type: ParamKind;
+  description: string;
+  enum?: readonly string[];
+  pattern?: string;
+  minimum?: number;
+  maximum?: number;
+}
+interface ToolSpec {
+  name: ToolName;
+  description: string;
+  params: Record<string, ParamSpec>;
+  required: string[];
+}
+
+const YMD = '^\\d{4}-\\d{2}-\\d{2}$';
+const FROM: ParamSpec = { type: 'string', pattern: YMD, description: 'Primer día (YYYY-MM-DD, día de México, inclusivo).' };
+const TO: ParamSpec = { type: 'string', pattern: YMD, description: 'Último día (YYYY-MM-DD, día de México, inclusivo).' };
+const PRESET: ParamSpec = { type: 'string', enum: SALES_PRESET_VALUES, description: 'Periodo predefinido; con `custom` hay que dar from y to.' };
+const TOP_SORT: ParamSpec = { type: 'string', enum: SALES_TOP_SORT_VALUES, description: 'Orden del más vendido: venta neta o piezas.' };
+const KIND: ParamSpec = { type: 'string', enum: PERIOD_KIND_VALUES, description: 'Tipo de periodo (para la comparación con el periodo anterior).' };
+
+/** Las 3 herramientas (LMCP-2). `description` es textual del contrato §4. */
+export const TOOLS: readonly ToolSpec[] = [
+  {
+    name: 'ventas',
+    description:
+      'Ventas de la tienda en un periodo (días de México): pedidos, cobrado, venta neta, reembolsos, ticket promedio, comparación con el periodo anterior, más vendido y mezcla por tipo de producto. Montos en centavos MXN. Solo agregados; sin datos de clientes. Máx. 366 días.',
+    params: {
+      preset: PRESET,
+      from: FROM,
+      to: TO,
+      groupBy: { type: 'string', enum: SALES_GROUP_BY_VALUES, description: 'Agrupación de la serie: día, semana o mes.' },
+      topSort: TOP_SORT,
+      kind: KIND,
+    },
+    required: [],
+  },
+  {
+    name: 'finanzas',
+    description:
+      'Estado de resultados del periodo: ventas, venta neta, costo del producto, envíos, comisiones de Stripe, reembolsos, margen y utilidad, más gastos fijos prorrateados por concepto. Montos en centavos MXN. La utilidad NO resta gastos fijos; si los restas, dilo como cálculo tuyo. Máx. 400 días.',
+    params: { from: FROM, to: TO, kind: KIND },
+    required: ['from', 'to'],
+  },
+  {
+    name: 'mas_vendido',
+    description:
+      'Cartas, sets y producto sellado más vendidos del periodo (piezas y venta neta en centavos MXN). Los accesorios no aparecen aquí, solo agregados en `ventas`. Máx. 366 días.',
+    params: {
+      preset: PRESET,
+      from: FROM,
+      to: TO,
+      topSort: TOP_SORT,
+      limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Cuántos de cada lista (1-50; por omisión 10).' },
+    },
+    required: [],
+  },
+];
+
+const ANNOTATIONS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+
+/** `tools/list`: el JSON Schema se DERIVA de la misma tabla que valida, para que lo publicado y lo aceptado no se separen. */
+export function toolList() {
+  return TOOLS.map((t) => ({
+    name: t.name,
+    description: t.description,
+    inputSchema: {
+      type: 'object',
+      properties: Object.fromEntries(Object.entries(t.params).map(([k, v]) => [k, { ...v, enum: v.enum ? [...v.enum] : undefined }])),
+      required: t.required,
+      additionalProperties: false,
+    },
+    annotations: { ...ANNOTATIONS },
+  }));
+}
+
+/** Validación de FORMA (tipos, propiedades extra, obligatorios). Lo de negocio (rango, enum, tope) lo decide el servicio ⇒ `isError`. */
+export function validateToolArgs(tool: ToolSpec, args: unknown): { ok: true; args: Record<string, unknown> } | { ok: false; message: string } {
+  if (args === undefined || args === null) args = {};
+  if (typeof args !== 'object' || Array.isArray(args)) return { ok: false, message: 'arguments must be an object' };
+  const a = args as Record<string, unknown>;
+  for (const k of Object.keys(a)) if (!Object.prototype.hasOwnProperty.call(tool.params, k)) return { ok: false, message: `unknown argument: ${k}` };
+  for (const r of tool.required) if (a[r] === undefined) return { ok: false, message: `missing required argument: ${r}` };
+  for (const [k, spec] of Object.entries(tool.params)) {
+    const v = a[k];
+    if (v === undefined) continue;
+    if (spec.type === 'string' && typeof v !== 'string') return { ok: false, message: `${k} must be a string` };
+    if (spec.type === 'integer' && !(typeof v === 'number' && Number.isInteger(v))) return { ok: false, message: `${k} must be an integer` };
+  }
+  return { ok: true, args: a };
+}
+
+export interface McpDeps {
+  /** Ejecuta la herramienta con argumentos YA validados en forma; devuelve el cuerpo que daría la ruta REST. */
+  callTool: (name: ToolName, args: Record<string, unknown>) => Promise<unknown>;
+}
+
+export type McpReply = { status: 200; body: Record<string, unknown> } | { status: 202 };
+
+interface RpcId {
+  id: string | number;
+}
+const rpcError = (id: string | number | null, code: number, message: string): McpReply => ({ status: 200, body: { jsonrpc: '2.0', id, error: { code, message } } });
+const rpcResult = (id: string | number, result: unknown): McpReply => ({ status: 200, body: { jsonrpc: '2.0', id, result } });
+
+/** `code`+`message` del 400 equivalente y `details` sin `value` (puede traer lo que escribió el usuario). */
+export function businessErrorText(e: BusinessException): string {
+  const { value: _drop, ...details } = (e.details ?? {}) as Record<string, unknown>;
+  void _drop;
+  return JSON.stringify({ code: e.code, message: e.message, ...(Object.keys(details).length ? { details } : {}) });
+}
+
+const toolError = (id: string | number, text: string): McpReply => rpcResult(id, { content: [{ type: 'text', text }], isError: true });
+
+/** Una petición JSON-RPC ya parseada ⇒ la respuesta. Nunca lanza: lo inesperado es `-32603` genérico (sin traza ni argumentos). */
+export async function handleMcpMessage(msg: unknown, deps: McpDeps, onInternal?: (e: unknown) => void): Promise<McpReply & { method?: string; tool?: string }> {
+  if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) return rpcError(null, JSONRPC.INVALID_REQUEST, 'Invalid Request');
+  const m = msg as Record<string, unknown>;
+  const hasId = m.id !== undefined;
+  const idOk = typeof m.id === 'string' || (typeof m.id === 'number' && Number.isFinite(m.id));
+  if (m.jsonrpc !== '2.0' || typeof m.method !== 'string' || (hasId && !idOk) || (m.params !== undefined && (typeof m.params !== 'object' || m.params === null || Array.isArray(m.params)))) {
+    return rpcError(hasId && idOk ? (m.id as string | number) : null, JSONRPC.INVALID_REQUEST, 'Invalid Request');
+  }
+  const method = m.method;
+  const params = (m.params ?? {}) as Record<string, unknown>;
+
+  if (method.startsWith('notifications/')) {
+    if (hasId) return rpcError(m.id as string | number, JSONRPC.INVALID_REQUEST, 'Invalid Request');
+    return { status: 202, method };
+  }
+  // Una petición sin `id` que no es notificación no tiene a quién responder: se rechaza (nunca se ejecuta).
+  if (!hasId) return rpcError(null, JSONRPC.INVALID_REQUEST, 'Invalid Request');
+  const { id } = m as unknown as RpcId;
+
+  try {
+    switch (method) {
+      case 'initialize': {
+        const v = params.protocolVersion;
+        const protocolVersion = typeof v === 'string' && (MCP_SUPPORTED_VERSIONS as readonly string[]).includes(v) ? v : MCP_DEFAULT_VERSION;
+        return {
+          ...rpcResult(id, {
+            protocolVersion,
+            capabilities: { tools: { listChanged: false } },
+            serverInfo: { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
+            instructions: MCP_INSTRUCTIONS,
+          }),
+          method,
+        };
+      }
+      case 'ping':
+        return { ...rpcResult(id, {}), method };
+      case 'tools/list':
+        return { ...rpcResult(id, { tools: toolList() }), method };
+      case 'tools/call': {
+        const name = params.name;
+        const tool = typeof name === 'string' ? TOOLS.find((t) => t.name === name) : undefined;
+        if (!tool) return { ...rpcError(id, JSONRPC.INVALID_PARAMS, 'Unknown tool'), method };
+        const extra = Object.keys(params).filter((k) => k !== 'name' && k !== 'arguments' && k !== '_meta');
+        if (extra.length) return { ...rpcError(id, JSONRPC.INVALID_PARAMS, `Invalid params: unknown field ${extra[0]}`), method, tool: tool.name };
+        const v = validateToolArgs(tool, params.arguments);
+        if (!v.ok) return { ...rpcError(id, JSONRPC.INVALID_PARAMS, `Invalid params: ${v.message}`), method, tool: tool.name };
+        try {
+          const out = await deps.callTool(tool.name, v.args);
+          const text = JSON.stringify(out);
+          if (Buffer.byteLength(text, 'utf8') > MCP_MAX_RESULT_BYTES) {
+            return { ...toolError(id, JSON.stringify({ code: 'VALIDATION_ERROR', message: 'result too large; ask for a shorter period' })), method, tool: tool.name };
+          }
+          return { ...rpcResult(id, { content: [{ type: 'text', text }], isError: false }), method, tool: tool.name };
+        } catch (e) {
+          if (e instanceof BusinessException && e.getStatus() >= 400 && e.getStatus() < 500) return { ...toolError(id, businessErrorText(e)), method, tool: tool.name };
+          throw e;
+        }
+      }
+      default:
+        return { ...rpcError(id, JSONRPC.METHOD_NOT_FOUND, 'Method not found'), method };
+    }
+  } catch (e) {
+    onInternal?.(e);
+    return { ...rpcError(id, JSONRPC.INTERNAL, 'Internal error'), method };
+  }
+}
+
+// ── HTTP: Origin (anti DNS-rebinding) ─────────────────────────────────────────────────────────────────────────────────────────
+/** Claude llama servidor a servidor y NO manda `Origin`. Si viene, solo `claude.ai`, `claude.com` o `*.anthropic.com` (https). */
+export function isAllowedMcpOrigin(origin: string | undefined): boolean {
+  if (origin === undefined) return true;
+  let u: URL;
+  try {
+    u = new URL(origin);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'https:' || u.port !== '' || u.origin !== origin) return false;
+  const h = u.hostname.toLowerCase();
+  return h === 'claude.ai' || h === 'claude.com' || h.endsWith('.anthropic.com');
+}

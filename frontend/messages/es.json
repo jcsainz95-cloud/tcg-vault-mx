@@ -3511,6 +3511,10 @@
       "customer": "Cliente",
       "postalCode": "CP",
       "phone": "Tel",
+      "whatsapp": "WhatsApp",
+      "whatsappAria": "Escribir por WhatsApp a {name} sobre el pedido {folio}",
+      "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
+      "whatsappMsgLak": "Hola {name}, te escribimos de TCG HUNT para agendar la entrega de tu pedido {folio} en Lak Rincón Deli.",
       "statusActions": {
         "enviado": "Marcar enviado",
         "entregado": "Marcar entregado",
@@ -8612,6 +8616,14 @@
         "lectura": {
           "title": "Acceso de lectura",
           "lede": "Deja que tu asistente de IA consulte tus ventas y finanzas, solo para leer. No ve datos de clientes ni puede cambiar nada. Puedes cortarlo cuando quieras.",
+          "connector": {
+            "title": "Dirección para conectar tu asistente (Claude)",
+            "copy": "Copiar",
+            "copiedSr": "Dirección copiada al portapapeles.",
+            "step1": "Pulsa «Crear acceso» y copia la llave. Se muestra una sola vez.",
+            "step2": "En Claude, ve a Settings › Connectors › Add custom connector y pega la dirección de arriba.",
+            "step3": "En Sign-in method elige «API key», en Send as elige «Authorization: Bearer» y pega la llave ahí. Nunca la pegues en un chat."
+          },
           "create": "Crear acceso",
           "submit": "Crear",
           "creating": "Creando…",
@@ -8651,7 +8663,7 @@
             "once": "Cópialo ahora. Se muestra UNA sola vez.",
             "why": "La tienda guarda solo una huella; si lo pierdes no se puede recuperar y tendrás que crear otro.",
             "field": "Tu acceso (se muestra una sola vez)",
-            "where": "Guárdalo como secreto con el nombre TIENDA_LECTURA_TOKEN en la sesión de tu asistente, usando el formulario seguro de secretos. Nunca lo pegues en el chat.",
+            "where": "Si usas un asistente en la nube con secretos, guárdalo como secreto con el nombre TIENDA_LECTURA_TOKEN en la sesión de tu asistente, usando el formulario seguro de secretos. Nunca lo pegues en el chat.",
             "copy": "Copiar",
             "copied": "Copiado",
             "copiedSr": "Acceso copiado al portapapeles.",
