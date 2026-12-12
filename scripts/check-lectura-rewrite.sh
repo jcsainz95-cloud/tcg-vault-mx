@@ -4,11 +4,14 @@
 # =============================================================================
 # El asistente del dueño llega a la API de solo lectura por `https://tcghunt.mx/api/lectura/*` (Vercel hace de
 # proxy). Este candado lee `frontend/next.config.mjs` POR CONDUCTA (lo importa y usa el matcher de Next) y exige:
-#   1. UN solo rewrite en todo el sitio: `/api/lectura/:path*` → `<NEXT_PUBLIC_API_BASE_URL>/lectura/:path*`.
+#   1. EXACTAMENTE 3 rewrites en todo el sitio (B1/LEC-S1, 2026-12-12), uno por ruta y sin `:param`, `*`, `(` ni `?`:
+#        /api/lectura/ventas|finanzas|mas-vendido → <NEXT_PUBLIC_API_BASE_URL>/lectura/<la misma>.
 #      El destino sale de la variable (nada de host escrito a mano) ⇒ con dos valores distintos, dos destinos.
-#   2. Empatan `/api/lectura/ventas|finanzas|mas-vendido`; NO empatan `/api/v1/health`, `/api/lecturax`,
-#      `/api/admin/lectura/tokens`, `/es/api/lectura/ventas` (el resto de `/api/*` sigue en 404).
-#   3. `headers()` manda `Cache-Control: no-store` para `/api/lectura/ventas`.
+#      ⛔ `:path*` en source o destino, ⛔ destino comodín, ⛔ 4.ª ruta: todo ROJO.
+#   2. Con el matcher de Next (mismas opciones que el servidor: strict, removeUnnamedParams, sensitive =
+#      experimental.caseSensitiveRoutes) cada ruta válida empata SOLO su regla, y ninguna de las ≥ 25 variantes de
+#      traversal/codificadas (`%2e%2e`, `%2E%2E`, `%2f`, `%5c`, `..`, `//`, `;`, sufijos) empata ninguna regla.
+#   3. `headers()` manda `Cache-Control: no-store` y `X-Robots-Tag: noindex` para las 3 rutas.
 #   4. `production` con destino `http://` ⇒ el build FALLA (el token no viaja en claro); `preview` ⇒ sin rewrite.
 #   5. El `matcher` del middleware excluye `/api/lectura/ventas` (ni locale ni CSP con nonce lo reescriben).
 #   6. Ni `tcghunt.mx` ni `railway.app` aparecen escritos en `next.config.mjs`.
@@ -36,6 +39,18 @@ const require = createRequire(`${FE}/package.json`);
 const { getPathMatch } = require('next/dist/shared/lib/router/utils/path-match');
 const bad = [];
 const rojo = (n, m) => bad.push(`ROJO ${n}: ${m}`);
+const RUTAS = ['ventas', 'finanzas', 'mas-vendido'];
+// Variantes que NO deben empatar ninguna regla (⇒ 404 de Next, sin proxy). Las 3 de LEC-16 incluidas.
+const TRAVESIAS = [
+  '/api/lectura', '/api/lectura/', '/api/lectura/x', '/api/lectura/ventas/x', '/api/lectura/ventas/',
+  '/api/lectura/%2e%2e/health', '/api/lectura/%2e%2e/%2e%2e/v1/health', '/api/lectura/%2E%2E/%2E%2E/v1/health',
+  '/api/lectura/.%2e/admin', '/api/lectura/%2e./admin', '/api/lectura/../../v1/health', '/api/lectura/../ventas',
+  '/api/lectura/%2e%2e%2f%2e%2e%2fv1%2fhealth', '/api/lectura/ventas/%2e%2e/%2e%2e/v1/auth/login',
+  '/api/lectura/ventas/../../v1/auth/login', '/api/lectura/ventas%2f..%2f..%2fv1%2fhealth', '/api/lectura/ventas%2F..',
+  '/api/lectura/ventas%5c..%5c..%5cv1', '/api/lectura//ventas', '/api/lectura/ventas;/../admin', '/api/lectura/ventas.json',
+  '/api/lectura/ventasx', '/api/lectura/ventas%00', '/api/lectura/%252e%252e/v1/health', '/api/lectura/mas-vendido/../../admin/orders',
+  '/api/v1/health', '/api/v1/auth/login', '/api/lecturax', '/api/admin/lectura/tokens', '/es/api/lectura/ventas', '/api/v1/lectura/ventas',
+];
 let mod;
 try {
   mod = await import(pathToFileURL(`${FE}/next.config.mjs`).href + `?t=${Date.now()}`);
@@ -45,28 +60,49 @@ try {
 }
 const cfg = mod.default;
 const { lecturaRewrites } = mod;
+const sensitive = cfg?.experimental?.caseSensitiveRoutes === true;
+const matcher = (src) => getPathMatch(src, { strict: true, removeUnnamedParams: true, sensitive });
+const sinComodin = (x) => !/[:*()?+]/.test(x);
+const esperado = (base, r) => ({ source: `/api/lectura/${r}`, destination: `${base}/lectura/${r}` });
+const revisarLista = (list, base, quien) => {
+  if (list.length !== RUTAS.length) rojo(1, `${quien}: hay ${list.length} rewrites; se esperan exactamente 3 (${RUTAS.join(', ')})`);
+  const fuentes = list.map((x) => x.source).sort().join(' ');
+  const quiero = RUTAS.map((r) => `/api/lectura/${r}`).sort().join(' ');
+  if (fuentes !== quiero) rojo(1, `${quien}: sources = [${fuentes}], esperaba [${quiero}]`);
+  for (const one of list) {
+    const r = RUTAS.find((x) => one.source === `/api/lectura/${x}`);
+    if (!sinComodin(one.source ?? '')) rojo(1, `${quien}: source con parámetro/comodín: ${one.source}`);
+    let d;
+    try { d = new URL(one.destination); } catch { rojo(1, `${quien}: destino no es URL: ${one.destination}`); continue; }
+    if (!sinComodin(decodeURIComponent(d.pathname)) || d.search || d.hash) rojo(1, `${quien}: destino comodín/con query: ${one.destination}`);
+    if (r && one.destination !== esperado(base, r).destination) rojo(1, `${quien}: ${one.source} → ${one.destination}, esperaba ${esperado(base, r).destination}`);
+    if (one.has || one.missing || one.basePath === false || one.locale === false) rojo(1, `${quien}: ${one.source} lleva condiciones inesperadas`);
+  }
+};
 if (typeof lecturaRewrites !== 'function') rojo(1, 'next.config.mjs no exporta lecturaRewrites');
 if (typeof cfg.rewrites !== 'function') rojo(1, 'next.config no define rewrites()');
 else {
   const r = await cfg.rewrites();
   const list = Array.isArray(r) ? r : [...(r.beforeFiles ?? []), ...(r.afterFiles ?? []), ...(r.fallback ?? [])];
-  if (list.length !== 1) rojo(1, `hay ${list.length} rewrites; se espera exactamente 1 (/api/lectura/:path*)`);
   const base = (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001/api/v1').trim().replace(/\/+$/, '');
-  const one = list[0] ?? {};
-  if (one.source !== '/api/lectura/:path*') rojo(1, `source=${one.source}`);
-  if (one.destination !== `${base}/lectura/:path*`) rojo(1, `destination=${one.destination}, esperaba ${base}/lectura/:path*`);
-  if (one.has || one.missing || one.basePath === false || one.locale === false) rojo(1, 'el rewrite lleva condiciones inesperadas');
-  const m = getPathMatch(one.source ?? '/__nada__');
-  for (const p of ['/api/lectura/ventas', '/api/lectura/finanzas', '/api/lectura/mas-vendido'])
-    if (!m(p)) rojo(2, `${p} no empata`);
-  for (const p of ['/api/v1/health', '/api/lecturax', '/api/admin/lectura/tokens', '/es/api/lectura/ventas', '/api/v1/lectura/ventas'])
-    if (m(p)) rojo(2, `${p} empata y no debe`);
+  revisarLista(list, base, 'rewrites()');
+  const reglas = list.map((x) => ({ x, m: matcher(x.source ?? '/__nada__') }));
+  for (const ruta of RUTAS) {
+    const p = `/api/lectura/${ruta}`;
+    const quien = reglas.filter(({ m }) => m(p));
+    if (quien.length !== 1 || quien[0].x.source !== p) rojo(2, `${p} empata ${quien.length} reglas (${quien.map(({ x }) => x.source).join(', ')}), se espera solo la suya`);
+  }
+  for (const p of TRAVESIAS) {
+    const quien = reglas.filter(({ m }) => m(p));
+    if (quien.length) rojo(2, `${p} empata ${quien.map(({ x }) => `${x.source} → ${x.destination}`).join(', ')} y debe dar 404`);
+  }
 }
 if (typeof lecturaRewrites === 'function') {
-  const A = lecturaRewrites({ NEXT_PUBLIC_API_BASE_URL: 'https://a.example/api/v1' })[0]?.destination;
-  const B = lecturaRewrites({ NEXT_PUBLIC_API_BASE_URL: 'https://b.example/api/v1/' })[0]?.destination;
-  if (A !== 'https://a.example/api/v1/lectura/:path*' || B !== 'https://b.example/api/v1/lectura/:path*')
-    rojo(1, `el destino no sigue a la variable (A=${A}, B=${B})`);
+  for (const [v, base] of [['https://a.example/api/v1', 'https://a.example/api/v1'], ['https://b.example/api/v1/', 'https://b.example/api/v1']]) {
+    let l;
+    try { l = lecturaRewrites({ NEXT_PUBLIC_API_BASE_URL: v }); } catch (e) { rojo(1, `lecturaRewrites(${v}) lanzó: ${e.message}`); continue; }
+    revisarLista(l, base, `con NEXT_PUBLIC_API_BASE_URL=${v}`);
+  }
   let threw = false;
   try { lecturaRewrites({ VERCEL_ENV: 'production', NEXT_PUBLIC_API_BASE_URL: 'http://a.example/api/v1' }); } catch { threw = true; }
   if (!threw) rojo(4, 'production con http:// no hace fallar el build');
@@ -79,11 +115,16 @@ if (typeof lecturaRewrites === 'function') {
 }
 if (typeof cfg.headers !== 'function') rojo(3, 'next.config no define headers()');
 else {
-  const out = {};
-  for (const rule of await cfg.headers())
-    if (getPathMatch(rule.source)('/api/lectura/ventas'))
-      for (const h of rule.headers) out[h.key.toLowerCase()] = h.value;
-  if (out['cache-control'] !== 'no-store') rojo(3, `/api/lectura/ventas sale con Cache-Control=${out['cache-control']}`);
+  const reglasH = await cfg.headers();
+  for (const ruta of RUTAS) {
+    const p = `/api/lectura/${ruta}`;
+    const out = {};
+    for (const rule of reglasH)
+      if (matcher(rule.source)(p))
+        for (const h of rule.headers) out[h.key.toLowerCase()] = h.value;
+    if (out['cache-control'] !== 'no-store') rojo(3, `${p} sale con Cache-Control=${out['cache-control']}`);
+    if (!/noindex/.test(out['x-robots-tag'] ?? '')) rojo(3, `${p} sale con X-Robots-Tag=${out['x-robots-tag']}`);
+  }
 }
 const mw = readFileSync(`${FE}/src/middleware.ts`, 'utf8');
 const mm = mw.match(/matcher:\s*\[\s*'([^']+)'\s*\]/);
@@ -94,5 +135,5 @@ else {
   if (!re.test('/es/catalogo')) rojo(5, `matcher leído mal: no empata /es/catalogo (${mm[1]})`);
 }
 if (bad.length) { console.log(bad.join('\n')); process.exit(1); }
-console.log('VERDE: 1 rewrite /api/lectura/:path* → NEXT_PUBLIC_API_BASE_URL/lectura/:path*; resto de /api/* fuera; no-store; prod http ⇒ build rojo; middleware fuera.');
+console.log(`VERDE: 3 rewrites exactos /api/lectura/{${RUTAS.join(',')}} → NEXT_PUBLIC_API_BASE_URL/lectura/<misma>; ${TRAVESIAS.length} variantes de traversal/otras rutas sin regla; no-store + noindex; prod http ⇒ build rojo; middleware fuera.`);
 NODE

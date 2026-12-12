@@ -6,6 +6,8 @@
 #   1. GET <BASE>/api/lectura/ventas SIN token ⇒ 401, JSON, `Cache-Control` con `no-store`, sin `x-vercel-cache: HIT`.
 #      404 = el rewrite no está desplegado o el backend aún no tiene /lectura; 502/504 = Vercel no alcanza el backend.
 #   2. GET <BASE>/api/v1/health ⇒ 404 (el resto de `/api/*` NO se expone por tcghunt.mx).
+#   2b. B1/LEC-S1: 3 variantes de traversal ⇒ 404 (curl `--path-as-is`, sin normalizar): `%2e%2e`, `%2E%2E` y `..`
+#       literal desde `/api/lectura/ventas/`. Un 200/401/403 aquí = el proxy deja salir de las 3 rutas exactas.
 #   3. SOLO si existe la variable `LECTURA_TOKEN` en el entorno: el mismo GET con `Authorization: Bearer …` ⇒ 200,
 #      JSON y `no-store`. ⛔ El token no va en la línea de comando (se pasa a curl por un descriptor), no se imprime
 #      y no se escribe en ningún fichero. ⛔ Nunca en la query string. Sin la variable, el paso 3 sale «NO MEDIDO».
@@ -22,7 +24,7 @@ rojo() { ROJOS=$((ROJOS+1)); printf 'ROJO  %s\n' "$*"; }
 okl()  { printf 'OK    %s\n' "$*"; }
 
 pedir() { # <nombre> <url> [con-token]  ⇒ deja $TMP/<nombre>.h y .b; imprime el código
-  local args=(-sS -o "$TMP/$1.b" -D "$TMP/$1.h" -w '%{http_code}' --max-time 20 -H 'Accept: application/json')
+  local args=(-sS --path-as-is -o "$TMP/$1.b" -D "$TMP/$1.h" -w '%{http_code}' --max-time 20 -H 'Accept: application/json')
   if [ "${3:-}" = con-token ]; then
     curl "${args[@]}" -H @<(printf 'Authorization: Bearer %s\n' "$LECTURA_TOKEN") "$2" 2>"$TMP/$1.err"
   else
@@ -42,6 +44,12 @@ grep -q '"code"' "$TMP/sin.b" && okl "cuerpo {code,…}: $(head -c 160 "$TMP/sin
 
 c="$(pedir health "$BASE/api/v1/health")"
 [ "$c" = 404 ] && okl "/api/v1/health ⇒ 404 (el resto de /api/* no se expone)" || rojo "/api/v1/health ⇒ $c (esperaba 404)"
+
+i=0
+for t in '/api/lectura/%2e%2e/%2e%2e/v1/health' '/api/lectura/%2E%2E/%2E%2E/v1/auth/login' '/api/lectura/ventas/../../../v1/health'; do
+  i=$((i+1)); c="$(pedir trav$i "$BASE$t")"
+  [ "$c" = 404 ] && okl "traversal $t ⇒ 404" || rojo "traversal $t ⇒ $c (esperaba 404: el proxy sale de las 3 rutas exactas, B1/LEC-S1)"
+done
 
 if [ -n "${LECTURA_TOKEN:-}" ]; then
   c="$(pedir con "$BASE/api/lectura/ventas" con-token)"
