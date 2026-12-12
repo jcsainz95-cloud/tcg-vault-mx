@@ -11,7 +11,8 @@
 #      y no se escribe en ningún fichero. ⛔ Nunca en la query string. Sin la variable, el paso 3 sale «NO MEDIDO».
 # rc 0 verde · rc 1 rojo (dice cuál) · rc 2 no concluyente (sin red / proxy de salida).
 # Uso:  ./scripts/lectura-probe.sh [BASE]          (BASE por defecto https://tcghunt.mx)
-#       LECTURA_TOKEN=… ./scripts/lectura-probe.sh  (el token lo pone el dueño en su entorno; nunca por chat)
+#       Para el paso 3: exporta la variable LECTURA_TOKEN en tu shell (la pone el dueño, nunca por chat),
+#       luego ejecuta ./scripts/lectura-probe.sh y al terminar haz «unset LECTURA_TOKEN».
 # =============================================================================
 set -uo pipefail
 BASE="${1:-https://tcghunt.mx}"; BASE="${BASE%/}"
