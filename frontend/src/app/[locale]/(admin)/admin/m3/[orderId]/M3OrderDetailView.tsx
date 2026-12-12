@@ -39,6 +39,48 @@ const TAG = 'font-mono text-[11px] uppercase tracking-[0.06em]';
 const LABEL = `${TAG} text-muted`;
 
 /**
+ * «Envío a»: la misma forma que «Pedidos por preparar» (M4, `ShipPreparationCard`): Para / calle / ciudad · CP · país / Tel.
+ * Lee `shippingAddressSnapshot` (el rol `vault_operator` también lo ve: es la misma dirección que ya ve en M4).
+ */
+function ShipToBlock({ order }: { order: AdminOrderDetailDTO }) {
+  const td = useTranslations('admin.m3.detail');
+  const tm4 = useTranslations('admin.m4');
+  const s = (order.shippingAddressSnapshot ?? {}) as Record<string, unknown>;
+  const str = (k: string) => (typeof s[k] === 'string' ? (s[k] as string).trim() : '');
+  const street = [str('line1'), str('line2'), str('neighborhood')].filter(Boolean).join(', ');
+  const place = [str('city'), str('state')].filter(Boolean).join(', ');
+  const hasAddress = Boolean(street || place || str('postalCode'));
+  return (
+    <div className="flex flex-col gap-1 text-sm text-text" data-testid="m3-ship-to">
+      <span className={LABEL}>{td('shipTo')}</span>
+      {!hasAddress ? (
+        <p className="text-muted" data-testid="m3-ship-to-missing">{td('shipToMissing')}</p>
+      ) : (
+        <>
+          {str('recipientName') && (
+            <p>
+              <span className={LABEL}>{tm4('recipient')}</span> <span>{str('recipientName')}</span>
+            </p>
+          )}
+          <p>{street || DASH}</p>
+          <p>
+            {place}
+            {place && ' · '}
+            <span className={LABEL}>{tm4('postalCode')}</span> <span className="tabular">{str('postalCode') || DASH}</span>
+            {str('country') && ` · ${str('country')}`}
+          </p>
+          {str('phone') && (
+            <p>
+              <span className={LABEL}>{tm4('phone')}</span> <span className="tabular">{str('phone')}</span>
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
  * **Detalle M3 de una orden** (`DESIGN_SYSTEM §37.10/§37.11a`). Cliente (el comprador), cartas, envíos de este
  * pedido (enlace a «Pedidos por preparar»), reembolsos del libro y —solo súper-admin— transferencias SPEI y
  * «Pasar a transferencia» sobre una fila `failed`; en una compra a bóveda, `vaultPieces` con «Reclamar»
@@ -257,6 +299,14 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                   {o.customer?.email && <span className="text-muted"> · {o.customer.email}</span>}
                   {!o.customer && o.guestEmail && <span className="text-muted"> · {o.guestEmail}</span>}
                 </p>
+                {o.fulfillmentMode === 'direct_ship' && (o.fulfillment ?? 'ship') === 'ship' && <ShipToBlock order={o} />}
+                {o.fulfillmentMode === 'direct_ship' && o.fulfillment === 'pickup_lak' && (
+                  <div className="flex flex-col gap-1 text-sm text-text" data-testid="m3-ship-to">
+                    <span className={LABEL}>{td('shipTo')}</span>
+                    <p data-testid="m3-ship-to-pickup">{td('shipToPickup')}</p>
+                    {o.pickup?.address && <p className="[overflow-wrap:anywhere]">{o.pickup.address}</p>}
+                  </div>
+                )}
                 {/* 💰 §DSC-UX.5 / §DSC.6 (914): fila «Código» del pedido en Ventas; la de «Descuento (CÓDIGO)» va en el desglose. */}
                 {o.discount && (
                   <p className="text-sm text-text" data-testid="m3-discount-code">
