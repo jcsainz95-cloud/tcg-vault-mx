@@ -292,6 +292,12 @@ Sustituye las tarifas fijas MX$100/MX$175 (HECHOS 178-179, 200) en compra a domi
 4. REST + `curl` primero; MCP solo si estorba, como envoltura fina después.
 5. Excepción AUTO declarada: el token caduca al año y el dueño debe recrearlo (aviso 30 días antes).
 
+## §SSR-SELLADO · /es/sellado se sirve desde el servidor (2026-12-12; HECHOS 2026-12-12 y PENDIENTES `SSR-SELLADO`; contrato `API_CONTRACT_SSR_SELLADO.md`, SSR-1..10; solo frontend; gates qa + seguridad-lead)
+1. Sin endpoint nuevo: el servidor lee `GET /catalog/sealed` y pasa la página como `initialData` al cliente (patrón de la ficha de carta y del catálogo); la vista sigue interactiva.
+2. Filtros y página pasan a la URL (enlaces rastreables y paginación `rel=prev/next`); canonical propio solo para página y presentación; set/condición/orden/vacío ⇒ `noindex`.
+3. Caché 30 s (la del catálogo, tope ≤ 60 s) y el checkout re-cotiza (409 si cambió); sin precios viejos que cobren distinto.
+4. JSON-LD `ItemList` + migas en el listado, sin `Product`/`Offer`: precio y disponibilidad solo en la ficha (única fuente para Merchant Center). Fichas de carta, C9 y `/decks-meta` no se tocan.
+
 ## §MOVIDOS · detalle sacado de PROJECT.md por tope de tamaño (2026-11-18; nada vigente se perdió)
 - **§MKT-V2:** pestaña «Resumen» (`pantalla=r`) con 8 cifras de la semana con flecha; avisos por reglas fijas, sin IA; correo cada lunes (CDMX) sin datos personales; tráfico propio (`diag-*`, `qa-*`, `e2e-*`, `?tcg_int=1`) no se mide; GA4/Search Console y 10 arreglos: spec §5–6. §GSHOP: revisión semanal de indexación con aviso AV7; feed XML automático de lo vendible.
 - **§D9:** redondeo al peso hacia arriba por unidad (carta 10000 → 10500 centavos); igual para todos los métodos de pago; envío de retiro mostrado = cobrado; precio final del dueño en accesorios/sellado no se toca.
