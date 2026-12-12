@@ -104,6 +104,23 @@ time.sleep(600)
   printf '%s' "$pid"
 }
 
+# Dos puertos libres y DISTINTOS → «P1 P2». `puerto_libre` suelta el socket antes
+# de devolver el número, así que dos llamadas seguidas PUEDEN dar el mismo puerto
+# (medido en CI: job 150540537385, «tirada 3: mismo puerto dos veces»). Antes el
+# bucle del caso 1 hacía `continue` y NO repetía la tirada aunque lo dijera: quedaban
+# N-1 tiradas medidas contra N esperadas y salía «el AJENO murió en 1 de N» + «el
+# PROPIO sobrevivió en 1 de N» sin que nadie hubiera muerto ni sobrevivido.
+# Ahora se repite la ELECCIÓN DE PUERTOS, no se salta la tirada.
+dos_puertos() { # <etiqueta> → "P1 P2"
+  local a b k
+  for k in 1 2 3 4 5; do
+    a="$(puerto_libre)"; b="$(puerto_libre)"
+    [ "$a" != "$b" ] && { printf '%s %s' "$a" "$b"; return 0; }
+    warn "$1: mismo puerto dos veces ($a), elijo otro par (intento $k)" >&2
+  done
+  return 1
+}
+
 vivo()  { kill -0 "$1" 2>/dev/null; }
 esperar_arranque() { # <pid> <puerto>
   for _ in $(seq 1 40); do
@@ -121,8 +138,8 @@ asentar() { for _ in $(seq 1 30); do vivo "$1" || return 0; sleep 0.1; done; ret
 # --- CASO 1 y 2: dos stacks, dos puertos, N veces -----------------------------
 SOBREVIVIO=0; MURIO_EL_MIO=0
 for i in $(seq 1 "$N"); do
-  P_MIO="$(puerto_libre)"; P_AJENO="$(puerto_libre)"
-  [ "$P_MIO" != "$P_AJENO" ] || { warn "tirada $i: mismo puerto dos veces, la repito"; continue; }
+  PAR="$(dos_puertos "tirada $i")" || nc "tirada $i: 5 pares de puertos repetidos seguidos; no puedo medir."
+  read -r P_MIO P_AJENO <<<"$PAR"
   PID_MIO="$(lanzar_listener "$ROOT_DIR" "$P_MIO")"
   PID_AJENO="$(lanzar_listener "$CLON_AJENO" "$P_AJENO")"
   if ! esperar_arranque "$PID_MIO" "$P_MIO" || ! esperar_arranque "$PID_AJENO" "$P_AJENO"; then
@@ -143,7 +160,8 @@ done
   || bad "el stack PROPIO sobrevivió en $((N-MURIO_EL_MIO)) de $N tiradas: «down» no apaga"
 
 # --- CASO 3: patrón + otro clon + otro puerto ⇒ SOBREVIVE ---------------------
-P_MIO="$(puerto_libre)"; P_AJENO="$(puerto_libre)"
+PAR="$(dos_puertos "caso 3")" || nc "caso 3: 5 pares de puertos repetidos seguidos; no puedo medir."
+read -r P_MIO P_AJENO <<<"$PAR"
 PID_MIO="$(lanzar_listener "$ROOT_DIR" "$P_MIO")"
 PID_AJENO="$(lanzar_listener "$CLON_AJENO" "$P_AJENO")"
 esperar_arranque "$PID_MIO" "$P_MIO" && esperar_arranque "$PID_AJENO" "$P_AJENO" \

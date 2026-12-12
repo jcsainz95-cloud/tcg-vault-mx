@@ -1,0 +1,69 @@
+/**
+ * lectura.controller.ts — 🔒 §LECTURA: API de SOLO LECTURA para el asistente del dueño (API_CONTRACT_LECTURA §2).
+ *
+ *   GET /lectura/ventas       → `SalesReportDTO` (el de `GET /admin/reports/sales`)
+ *   GET /lectura/finanzas     → `{ pnl, fixedCosts }` (`GET /admin/finance/pnl` + desglose de gastos fijos, sin notas ni ids)
+ *   GET /lectura/mas-vendido  → `{ period, sort, cards, sets, sealed }` (el bloque `top` de ventas, recortado a `limit`)
+ *
+ * `@Public()` (salta `JwtAuthGuard`) + `FinanceReaderTokenGuard` (token `finance-reader`; ni JWT ni marketing). ⛔ Ningún verbo de
+ * escritura. Cada query se declara con `@Query('<nombre>')` (candado `C-EQ-1`). `no-store` + `noindex`.
+ */
+import { Controller, Get, Header, Query, Req, UseGuards } from '@nestjs/common';
+import { Public } from '../../common/decorators/public.decorator';
+import { BusinessException } from '../../common/business.exception';
+import { FinanceReaderTokenGuard, type LecturaTokenRequest } from './finance-reader-token.guard';
+import { LecturaService, type LecturaReadCtx } from './lectura.service';
+import { assertRangeCap, parseTopLimit, singleQuery } from './lectura-projection';
+
+const ctxOf = (req: LecturaTokenRequest): LecturaReadCtx => ({ tokenId: req.lecturaToken!.id, ip: req.ip });
+
+@Controller('lectura')
+@Public()
+@UseGuards(FinanceReaderTokenGuard)
+export class LecturaController {
+  constructor(private readonly lectura: LecturaService) {}
+
+  @Get('ventas')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex')
+  ventas(
+    @Req() req: LecturaTokenRequest,
+    @Query('preset') preset?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('groupBy') groupBy?: string,
+    @Query('topSort') topSort?: string,
+    @Query('kind') kind?: string,
+  ) {
+    singleQuery(req.query);
+    assertRangeCap(from, to);
+    return this.lectura.ventas({ preset, from, to, groupBy, topSort, kind }, ctxOf(req));
+  }
+
+  @Get('finanzas')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex')
+  finanzas(@Req() req: LecturaTokenRequest, @Query('from') from?: string, @Query('to') to?: string, @Query('kind') kind?: string) {
+    singleQuery(req.query);
+    assertRangeCap(from, to);
+    return this.lectura.finanzas({ from, to, kind }, ctxOf(req));
+  }
+
+  @Get('mas-vendido')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex')
+  masVendido(
+    @Req() req: LecturaTokenRequest,
+    @Query('preset') preset?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('topSort') topSort?: string,
+    @Query('limit') limit?: string,
+  ) {
+    singleQuery(req.query);
+    assertRangeCap(from, to);
+    const n = parseTopLimit(limit);
+    if (n === null) throw BusinessException.badRequest('VALIDATION_ERROR', 'limit must be an integer between 1 and 50', { field: 'limit' });
+    return this.lectura.masVendido({ preset, from, to, topSort }, n, ctxOf(req));
+  }
+}

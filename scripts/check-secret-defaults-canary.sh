@@ -388,6 +388,21 @@ m_live_en_comentario_compose() {  # los bloques de NOMBRE no miran comentarios; 
   printf '%s\n' "# STRIPE_SECRET_KEY de prod: $LIVE_SK" >> "$1/docker-compose.yml"
   regenerar "$1"
 }
+# §LECTURA (2026-12-12): token `finance-reader` = `tcghr_` + 43 de base64url. Por concatenación.
+LECT_TK="tcghr_$(printf 'Qx7-Lm2_Pz9Rt4Vb8Nc1Hd6Kf3Js5Wg0Ya2Ue7Io4Tq')"
+m_tcghr_en_docs() {            # ★ el token de lectura pegado en una guía
+  mkdir -p "$1/docs"
+  printf '%s\n' "Exporta en tu shell: \`$LECT_TK\`" > "$1/docs/LECTURA.md"
+  regenerar "$1"
+}
+m_tcghr_en_md_sin_regenerar() { # sin regenerar: lo caza también el prefijo del manifiesto
+  printf '%s\n' "Token del asistente: $LECT_TK" > "$1/NOTA.md"
+}
+m_tcghr_ficcion_en_docs() {    # VERDE: placeholders que se delatan
+  mkdir -p "$1/docs"
+  printf '%s\n' 'El token empieza por `tcghr_…` (o `tcghr_<se crea en el panel>`).' > "$1/docs/LECTURA.md"
+  regenerar "$1"
+}
 m_ficcion_corta_en_docs() {    # VERDE: la ficción que el repo ya cita (< 24 tras el prefijo)
   mkdir -p "$1/docs"
   printf '%s\n' 'Ejemplos: `sk_live_deadbeef`, `sk_live_51ClaveRealDelDueno`, `whsec_9f2b7c1d…`, `rk_live_…`.' > "$1/docs/GUIA.md"
@@ -400,6 +415,9 @@ caso ROJO  "rk_live_ de forma real en un .md de la raíz"      "NOTA.md:1 — va
 caso ROJO  "whsec_ de forma real en security/*.toml"          "security/plant.toml:1 — valor con forma de \`whsec_"   m_whsec_en_security_toml
 caso ROJO  "sk_live_ en un COMENTARIO de docker-compose.yml"  "docker-compose.yml"                                    m_live_en_comentario_compose
 caso VERDE "la ficción corta que docs/ ya cita"               "-"                                                     m_ficcion_corta_en_docs
+caso ROJO  "tcghr_ de forma real en docs/*.md (§LECTURA)"     "docs/LECTURA.md:1 — valor con forma de \`tcghr_"      m_tcghr_en_docs
+caso ROJO  "tcghr_ en un .md sin regenerar el manifiesto"     "DESFASADO"                                             m_tcghr_en_md_sin_regenerar
+caso VERDE "tcghr_… y tcghr_<…> en docs (ficción)"            "-"                                                     m_tcghr_ficcion_en_docs
 
 # =============================================================================
 # ★ BLOQUE G — EL CASO QUE SE NOS ESCAPÓ

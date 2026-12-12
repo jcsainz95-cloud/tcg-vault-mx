@@ -90,15 +90,15 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 9. **§PERSONA**: botón solo con `preparedAt` y sin guía; 2 pulsaciones ⇒ 1 entrega y 1 correo; P&L sin «costo faltante».
 10. **§ORIGEN-VISITA** (HECHOS 2026-11-26; `API_CONTRACT_ORIGEN.md`): origen del pedido sin cookies; ≥ 90 % con origen (con N).
 11. **§AUTO-ENLACE** (HECHOS 2026-11-27; `API_CONTRACT_AUTOENLACE.md`; gates qa + seg.): cada día se ligan y precian solas las cartas sin precio; lo irresoluble sale en UNA lista.
-12. **§SEO-AGOTADA** (HECHOS 2026-12-02): agotada ⇒ indexable, «Agotado» visible, `Product` sin `offers`; sin `price` ⇒ sin `Offer`.
+12. **§SEO-AGOTADA** (HECHOS 2026-12-02): agotada ⇒ indexable, «Agotado» visible, sin `offers`.
 13. **§PEDIDOS-FALLIDOS** (HECHOS 2026-12-06 B; `API_CONTRACT_PEDIDOS_FALLIDOS.md`, PF-1..14; gates qa + seg.): pedido fallido guarda su motivo; vencido/rechazado ⇒ UN correo «reintenta».
 14. **§BUSCADOR** (HECHOS 2026-12-07; `API_CONTRACT_BUSCADOR.md`, BUS-1..31; gates qa + seg.): error de dedo ⇒ «¿Quisiste decir…?».
 15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `API_CONTRACT_CARDSHOW_EVENTOS.md` + `…_CRITERIOS.md`; gates qa + seg.).
-16. **§NOMBRE-APELLIDO** (`API_CONTRACT_NOMBRE_APELLIDO.md`, NA-1..12) y **§CS-RECUPERA** (`API_CONTRACT_CARDSHOW_RECUPERA.md`, CSR-1..22) (HECHOS 2026-12-09; qa + seg.).
-17. **§BOVEDA-REMEDIAR** (`API_CONTRACT_BOVEDA_REMEDIAR.md`, BR-1..12) y **§REPORTES-A** (`API_CONTRACT_REPORTES_A.md`, RA-1..13) (HECHOS 2026-12-10; qa + seg.).
-18. **§FOTO** (HECHOS 2026-12-09/10; `docs/API_CONTRACT_FOTO.md`, FT-1..41, FT-A1..A11; qa + seg.): alta por foto (70 % del mercado); sin guardar fotos.
-19. **§LAK + §SPEI** (HECHOS 2026-12-11; `API_CONTRACT_LAK_SPEI.md`, LAK-1..12, SPEI-1..22; qa + seg.): «Recoger en persona (con cita)», envío 0; SPEI, reserva 72 h.
-20. **§BALL** (HECHOS 2026-12-11; `API_CONTRACT_BALL.md`, BALL-1..33; gates qa + seg.): todo patrón = versión propia con SU precio de TCGCSV; nunca «Holofoil» en ofertas; la ficha vende cada patrón con su stock; sin dinero al operador; el dueño reclasifica piezas viejas (con «Deshacer»); la Ball no cuenta en binder/master set.
+16-17. **§NOMBRE-APELLIDO** (`API_CONTRACT_NOMBRE_APELLIDO.md`, NA-1..12), **§CS-RECUPERA** (`…_CARDSHOW_RECUPERA.md`, CSR-1..22), **§BOVEDA-REMEDIAR** (`…_BOVEDA_REMEDIAR.md`, BR-1..12), **§REPORTES-A** (`…_REPORTES_A.md`, RA-1..13) (HECHOS 2026-12-09/10; qa + seg.).
+18. **§FOTO** (HECHOS 2026-12-09/10; `docs/API_CONTRACT_FOTO.md`, FT-1..41, FT-A1..A11; qa + seg.): alta por foto; sin guardar fotos.
+19. **§LAK + §SPEI** (HECHOS 2026-12-11; `API_CONTRACT_LAK_SPEI.md`, LAK-1..12, SPEI-1..22; qa + seg.): recoger en persona con cita; SPEI, reserva 72 h.
+20. **§BALL** (HECHOS 2026-12-11; `API_CONTRACT_BALL.md`, BALL-1..33; qa + seg.): todo patrón = versión propia con SU precio de TCGCSV; sin dinero al operador; el dueño reclasifica (con «Deshacer»).
+21. **§LECTURA** (HECHOS 2026-12-12; `API_CONTRACT_LECTURA.md`, LEC-1..18; qa + seg.): API solo lectura, token `finance-reader` del super_admin; solo agregados de dinero, 0 datos personales.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
 

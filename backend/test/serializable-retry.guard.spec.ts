@@ -134,6 +134,8 @@ describe('⭐⭐ Candado — ninguna transacción `SERIALIZABLE` fuera del helpe
     // §CARDSHOW-EVENTOS entrega 1 · CATORCE más — `CardShowEventsService` (patch, duplicate, putDays, create/patch/delete de torneos, putTables, patchTable, create/patch/delete de
     // patrocinios y create/patch/delete de gastos). Cuerpos solo `tx.*` + `audit(…, tx)`; ningún efecto externo dentro de la tx, así que un reintento no duplica nada.
     // §REPORTES-A · CUATRO más — `FixedCostsService` (create, setAmount, archive: solo `tx.*` + `audit(…, tx)`) y `ReportSettingsService.put` (upsert/delete de `ConfigSetting` + auditoría); sin efecto externo dentro de la tx.
-    expect(sitios).toHaveLength(34);
+    // §LECTURA · UNO más — `LecturaTokenAdminService.issue` (cuenta los tokens activos y crea: tope de 3). Cuerpo solo `tx.*` + `audit(…, tx)`; el claro se genera FUERA de la tx
+    // y no sale hasta el commit, así que un reintento del 40001 no duplica ningún efecto.
+    expect(sitios).toHaveLength(35);
   });
 });

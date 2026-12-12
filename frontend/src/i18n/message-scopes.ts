@@ -40,6 +40,12 @@ export const HOME_NAMESPACES = [
   'version',
 ] as const;
 
+/**
+ * Claves que SOLO lee el servidor (`getTranslations` en `generateMetadata`) y que la portada no necesita en el payload
+ * RSC: `namespace → claves`. `sealed.pageSuffix` titula `/sellado?page=N`; ningún componente de cliente lo usa.
+ */
+export const SERVER_ONLY_KEYS: Readonly<Record<string, readonly string[]>> = { sealed: ['pageSuffix'] };
+
 export type MessageScope = 'home' | 'storefront';
 
 function pick(messages: AbstractIntlMessages, keep: (ns: string) => boolean): AbstractIntlMessages {
@@ -57,7 +63,14 @@ export function scopeMessages(messages: AbstractIntlMessages, scope: MessageScop
   const shell = new Set<string>(SHELL_NAMESPACES);
   if (scope === 'home') {
     const home = new Set<string>(HOME_NAMESPACES);
-    return pick(messages, (ns) => home.has(ns) && !shell.has(ns));
+    const scoped = pick(messages, (ns) => home.has(ns) && !shell.has(ns));
+    for (const [ns, keys] of Object.entries(SERVER_ONLY_KEYS)) {
+      const node = scoped[ns];
+      if (node && typeof node === 'object') {
+        scoped[ns] = Object.fromEntries(Object.entries(node).filter(([k]) => !keys.includes(k)));
+      }
+    }
+    return scoped;
   }
   return pick(messages, (ns) => ns !== ADMIN_NAMESPACE && !shell.has(ns));
 }

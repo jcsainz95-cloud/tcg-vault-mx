@@ -3533,6 +3533,9 @@ model MarketingApiToken {
   revokedAt       DateTime?
   revokedByUserId String?
   lastUsedAt      DateTime?
+  // §LECTURA (LEC-17): alcance del token. 'marketing-reader' (por omisión: las filas existentes quedan intactas) |
+  // 'finance-reader' (API de solo lectura del asistente del dueño). Cada guard exige SU alcance; el otro ⇒ 401.
+  scope           String    @default("marketing-reader")
 
   accessLogs MarketingAccessLog[]
 

@@ -16,7 +16,9 @@ import {
   getCatalog,
   getPublicShippingRuleForServer,
   getSealedGroupDetail,
+  getSealedGroups,
   type CatalogFilters,
+  type SealedFilters,
   type CatalogSort,
 } from '@/lib/api';
 import { withAbortBudget, withBudget } from '@/lib/ssr-budget';
@@ -27,6 +29,7 @@ import type {
   GroupedListingListResponse,
   PublicShippingRuleDTO,
   SealedGroupDetailResponse,
+  SealedGroupListResponse,
 } from '@/types/contract';
 
 /**
@@ -146,6 +149,37 @@ export async function loadCatalogPageForSSR(
           },
         },
       ),
+    budgetMs,
+  );
+  return data ? { data, ageMs: responseAgeMs(date) } : null;
+}
+
+/** §SSR-SELLADO — el listado de sellado leído en el servidor y su edad al renderizar (mismo sentido que `CatalogSsrPage`). */
+export interface SealedSsrPage {
+  data: SealedGroupListResponse;
+  ageMs: number | null;
+}
+
+/**
+ * §SSR-SELLADO — `GET /catalog/sealed` para el SSR con los MISMOS filtros que la vista cliente (clave `sealedFiltersKey`).
+ * Caché de datos de Next de `CATALOG_SSR_REVALIDATE_S` (30 s), etiqueta `catalog`. **Respuesta tardía — ARCHITECTURE §4.DYN
+ * (f) 2:** `withAbortBudget` aborta (la clave la elige quien visita: `setId`/`page` libres), no deja la tardía llenar la
+ * caché. Nunca lanza; `null` ⇒ el HTML lleva el cascarón con la carga del cliente, jamás un «Sin productos» falso.
+ */
+export async function loadSealedPageForSSR(
+  filters: SealedFilters,
+  budgetMs: number = CATALOG_SSR_BUDGET_MS,
+): Promise<SealedSsrPage | null> {
+  let date: string | null = null;
+  const data = await withAbortBudget(
+    (signal) =>
+      getSealedGroups(filters, {
+        next: { revalidate: CATALOG_SSR_REVALIDATE_S, tags: ['catalog'] },
+        signal,
+        onHeaders: (h) => {
+          date = h.get('date');
+        },
+      }),
     budgetMs,
   );
   return data ? { data, ageMs: responseAgeMs(date) } : null;

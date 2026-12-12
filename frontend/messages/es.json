@@ -2908,6 +2908,9 @@
         "itemsSealed": "Productos",
         "itemsMixed": "Cartas y productos",
         "discountCode": "Código",
+        "shipTo": "Envío a",
+        "shipToPickup": "Recoger en persona (con cita)",
+        "shipToMissing": "Sin dirección registrada",
         "chargedWithDiscount": "Cobrado {amount} con el código",
         "itemRefunded": "Reembolsada · {amount} · {status}",
         "needsManual": "Pendiente de confirmación humana",
@@ -8606,6 +8609,65 @@
       },
       "settings": {
         "title": "Ajustes de reportes",
+        "lectura": {
+          "title": "Acceso de lectura",
+          "lede": "Deja que tu asistente de IA consulte tus ventas y finanzas, solo para leer. No ve datos de clientes ni puede cambiar nada. Puedes cortarlo cuando quieras.",
+          "create": "Crear acceso",
+          "submit": "Crear",
+          "creating": "Creando…",
+          "cancel": "Cancelar",
+          "retry": "Reintentar",
+          "error": "No se pudieron cargar los accesos.",
+          "none": "Aún no hay accesos. Crea uno para que tu asistente pueda leer tus cifras.",
+          "listCaption": "Accesos de lectura",
+          "nameHelp": "Un nombre para reconocerlo, por ejemplo «Mi asistente».",
+          "errName": "Escribe un nombre (hasta 60 caracteres).",
+          "errMax": "Ya tienes 3 accesos activos. Revoca uno para crear otro.",
+          "errGeneric": "No se pudo completar. Inténtalo de nuevo.",
+          "expiresSoon": "El acceso «{name}» caduca en {n, plural, =0 {menos de un día} one {# día} other {# días}}. Crea uno nuevo y guárdalo en tu asistente antes de esa fecha.",
+          "neverUsed": "Sin usar",
+          "revoke": "Revocar",
+          "revokeAria": "Revocar el acceso {name}",
+          "revoked": "Acceso revocado. Ya no funciona.",
+          "col": {
+            "name": "Nombre",
+            "status": "Estado",
+            "created": "Creado",
+            "expires": "Caduca",
+            "lastUsed": "Último uso",
+            "actions": "Acciones"
+          },
+          "status": {
+            "active": "Activo",
+            "revoked": "Revocado",
+            "expired": "Caducado"
+          },
+          "revokeDialog": {
+            "title": "¿Revocar «{name}»?",
+            "body": "Tu asistente dejará de poder leer tus cifras de inmediato. Para volver a darle acceso tendrás que crear uno nuevo."
+          },
+          "new": {
+            "title": "Tu acceso nuevo",
+            "once": "Cópialo ahora. Se muestra UNA sola vez.",
+            "why": "La tienda guarda solo una huella; si lo pierdes no se puede recuperar y tendrás que crear otro.",
+            "field": "Tu acceso (se muestra una sola vez)",
+            "where": "Guárdalo como secreto con el nombre TIENDA_LECTURA_TOKEN en la sesión de tu asistente, usando el formulario seguro de secretos. Nunca lo pegues en el chat.",
+            "copy": "Copiar",
+            "copied": "Copiado",
+            "copiedSr": "Acceso copiado al portapapeles.",
+            "copyFail": "No se pudo copiar. Selecciónalo y cópialo a mano.",
+            "confirm": "Ya lo copié y lo guardé",
+            "done": "Listo",
+            "lost": "No se pudo mostrar el acceso. Revoca el que acabas de crear y haz otro."
+          },
+          "recent": {
+            "title": "Accesos recientes",
+            "empty": "Todavía nadie ha leído datos con estos accesos.",
+            "error": "No se pudieron cargar los accesos recientes.",
+            "noName": "Sin nombre",
+            "route": { "ventas": "Ventas", "finanzas": "Finanzas", "mas-vendido": "Más vendido" }
+          }
+        },
         "intro": "Aquí decides cuándo un número pide atención, cuál es tu meta y qué ves en la Junta. Se aplica de inmediato a todos los periodos.",
         "fields": {
           "attentionBps": "Umbral de «Atención» (%)",
@@ -11447,6 +11509,7 @@
   "sealed": {
     "title": "Sellado",
     "subtitle": "Producto cerrado de fábrica: cajas, ETB, bundles y más. Solo venta.",
+    "pageSuffix": " — página {page}",
     "badge": "Sellado",
     "fromPrice": "Desde",
     "withoutIva": "sin IVA",
@@ -11456,6 +11519,7 @@
       "allSets": "Todos los sets",
       "subtype": "Presentación",
       "allSubtypes": "Todas",
+      "subtypeNav": "Tipos de producto",
       "condition": "Condición",
       "allConditions": "Todas"
     },

@@ -1,0 +1,21 @@
+/**
+ * LecturaModule — 🔒 §LECTURA (API_CONTRACT_LECTURA): API de solo lectura para el asistente del dueño. Compone los servicios del
+ * panel (`SalesAnalyticsModule`, `AdminModule`) y la puerta de tokens de marketing (`MarketingModule`) sin duplicarlos. ⛔ No toca
+ * `orders`/`payments`. `AdminModule` no importa este módulo ⇒ sin ciclo.
+ */
+import { Module } from '@nestjs/common';
+import { SalesAnalyticsModule } from '../sales-analytics/sales-analytics.module';
+import { AdminModule } from '../admin/admin.module';
+import { MarketingModule } from '../marketing/marketing.module';
+import { LecturaController } from './lectura.controller';
+import { LecturaAdminController } from './lectura-admin.controller';
+import { LecturaService } from './lectura.service';
+import { LecturaTokenAdminService } from './lectura-token-admin.service';
+import { FinanceReaderTokenGuard } from './finance-reader-token.guard';
+
+@Module({
+  imports: [SalesAnalyticsModule, AdminModule, MarketingModule],
+  controllers: [LecturaController, LecturaAdminController],
+  providers: [LecturaService, LecturaTokenAdminService, FinanceReaderTokenGuard],
+})
+export class LecturaModule {}

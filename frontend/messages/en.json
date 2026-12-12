@@ -2908,6 +2908,9 @@
         "itemsSealed": "Products",
         "itemsMixed": "Cards and products",
         "discountCode": "Code",
+        "shipTo": "Ship to",
+        "shipToPickup": "In-person pickup (by appointment)",
+        "shipToMissing": "No address on file",
         "chargedWithDiscount": "Charged {amount} with the code",
         "itemRefunded": "Refunded · {amount} · {status}",
         "needsManual": "Pending human confirmation",
@@ -8606,6 +8609,65 @@
       },
       "settings": {
         "title": "Report settings",
+        "lectura": {
+          "title": "Read access",
+          "lede": "Let your AI assistant look at your sales and finances, read-only. It cannot see customer data or change anything. You can cut it off any time.",
+          "create": "Create access",
+          "submit": "Create",
+          "creating": "Creating…",
+          "cancel": "Cancel",
+          "retry": "Retry",
+          "error": "Could not load the accesses.",
+          "none": "No accesses yet. Create one so your assistant can read your numbers.",
+          "listCaption": "Read accesses",
+          "nameHelp": "A name to recognise it, for example “My assistant”.",
+          "errName": "Enter a name (up to 60 characters).",
+          "errMax": "You already have 3 active accesses. Revoke one to create another.",
+          "errGeneric": "Could not complete. Please try again.",
+          "expiresSoon": "The access “{name}” expires in {n, plural, =0 {less than a day} one {# day} other {# days}}. Create a new one and save it in your assistant before then.",
+          "neverUsed": "Never used",
+          "revoke": "Revoke",
+          "revokeAria": "Revoke access {name}",
+          "revoked": "Access revoked. It no longer works.",
+          "col": {
+            "name": "Name",
+            "status": "Status",
+            "created": "Created",
+            "expires": "Expires",
+            "lastUsed": "Last used",
+            "actions": "Actions"
+          },
+          "status": {
+            "active": "Active",
+            "revoked": "Revoked",
+            "expired": "Expired"
+          },
+          "revokeDialog": {
+            "title": "Revoke “{name}”?",
+            "body": "Your assistant will stop being able to read your numbers right away. To give it access again you will need to create a new one."
+          },
+          "new": {
+            "title": "Your new access",
+            "once": "Copy it now. It is shown ONLY once.",
+            "why": "The store keeps only a fingerprint; if you lose it, it cannot be recovered and you will have to create another.",
+            "field": "Your access (shown only once)",
+            "where": "Save it as a secret named TIENDA_LECTURA_TOKEN in your assistant's session, using the secure secrets form. Never paste it in the chat.",
+            "copy": "Copy",
+            "copied": "Copied",
+            "copiedSr": "Access copied to the clipboard.",
+            "copyFail": "Could not copy. Select it and copy it by hand.",
+            "confirm": "I have copied and saved it",
+            "done": "Done",
+            "lost": "Could not show the access. Revoke the one you just created and make another."
+          },
+          "recent": {
+            "title": "Recent accesses",
+            "empty": "Nobody has read data with these accesses yet.",
+            "error": "Could not load the recent accesses.",
+            "noName": "No name",
+            "route": { "ventas": "Sales", "finanzas": "Finance", "mas-vendido": "Best sellers" }
+          }
+        },
         "intro": "Here you decide when a number needs attention, what your goal is and what you see on the Board. It applies immediately to every period.",
         "fields": {
           "attentionBps": "“Attention” threshold (%)",
@@ -11447,6 +11509,7 @@
   "sealed": {
     "title": "Sealed",
     "subtitle": "Factory-sealed product: boxes, ETBs, bundles and more. Sale only.",
+    "pageSuffix": " — page {page}",
     "badge": "Sealed",
     "fromPrice": "From",
     "withoutIva": "without VAT",
@@ -11456,6 +11519,7 @@
       "allSets": "All sets",
       "subtype": "Format",
       "allSubtypes": "All",
+      "subtypeNav": "Product types",
       "condition": "Condition",
       "allConditions": "All"
     },

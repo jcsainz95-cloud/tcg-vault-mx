@@ -3256,6 +3256,13 @@ export interface AdminOrderDetailDTO {
   failureDetail?: string | null;
   failedAt?: string | null;
   recoveryEmailSentAt?: string | null;
+  /**
+   * Dirección de envío congelada al cobrar (`Order.shippingAddressSnapshot`, viaja en `...cols` de
+   * `admin-orders.controller.ts`). Con «Recoger en persona» es `{ pickup: 'lak' }`; ⛔ no se pinta.
+   */
+  shippingAddressSnapshot?: Partial<Pick<AddressDTO, 'recipientName' | 'line1' | 'line2' | 'neighborhood' | 'city' | 'state' | 'postalCode' | 'country' | 'phone'>> | { pickup?: string } | null;
+  /** §LAK A.2: dirección de Lak (mismo cuerpo que el cliente; solo en pedidos a recoger no entregados). */
+  pickup?: OrderPickupDTO;
   /** El total, el subtotal y el IVA de la orden. ⛔ No hay `totalCents` en la raíz del detalle. */
   breakdown: BreakdownDTO;
   cfdiStatus?: CfdiStatus;

@@ -640,9 +640,11 @@ fi
 # 2026-10-05: fuera de ellos, 0 coincidencias en el árbol.
 # Nunca se imprime el valor: solo fichero:línea y el prefijo (el log de CI es
 # público).
-printf '\n\033[1m(H) Forma de valor Stripe live (sk_live_/rk_live_/whsec_) en cualquier fichero, *.md incluidos\033[0m\n'
+# §LECTURA (2026-12-12): también `tcghr_` + 40 o más de base64url = token `finance-reader`
+# real (43 tras el prefijo). No mueve dinero, pero lee ventas y finanzas del dueño.
+printf '\n\033[1m(H) Forma de valor Stripe live (sk_live_/rk_live_/whsec_) y token de lectura (tcghr_) en cualquier fichero, *.md incluidos\033[0m\n'
 H_MAL=0
-RE_STRIPE_LIVE='(sk|rk)_live_[0-9A-Za-z]{24,}|whsec_[0-9A-Za-z]{24,}'
+RE_STRIPE_LIVE='(sk|rk)_live_[0-9A-Za-z]{24,}|whsec_[0-9A-Za-z]{24,}|tcghr_[0-9A-Za-z_-]{40,}'
 h_excluido() {
   case "$1" in
     scripts/check-secret-defaults-canary.sh|scripts/check-stripe-webhook-failclosed-canary.sh) return 0 ;;
@@ -664,16 +666,22 @@ done
 H_MIRADOS=${#HMIRAR[@]}
 while IFS=: read -r f n val; do
   [ -n "${n:-}" ] || continue
-  case "$val" in sk_live_*) pref=sk_live_ ;; rk_live_*) pref=rk_live_ ;; *) pref=whsec_ ;; esac
-  mal "$f:$n — valor con forma de \`${pref}…\` (Stripe live/webhook, ${#val} caracteres)."
-  nota "Una credencial que mueve dinero real no puede estar en un fichero de un repo PÚBLICO, tampoco en docs/."
-  nota "Si es ficción, que se delate: menos de 24 caracteres tras el prefijo, o \`…\`/\`<…>\`."
+  case "$val" in sk_live_*) pref=sk_live_ ;; rk_live_*) pref=rk_live_ ;; tcghr_*) pref=tcghr_ ;; *) pref=whsec_ ;; esac
+  if [ "$pref" = tcghr_ ]; then
+    mal "$f:$n — valor con forma de \`${pref}…\` (token de lectura finance-reader, ${#val} caracteres)."
+    nota "Un token que lee ventas y finanzas no puede estar en un fichero de un repo PÚBLICO: revócalo en el panel y sácalo."
+    nota "Si es ficción, que se delate: menos de 40 caracteres tras el prefijo, o \`…\`/\`<…>\`."
+  else
+    mal "$f:$n — valor con forma de \`${pref}…\` (Stripe live/webhook, ${#val} caracteres)."
+    nota "Una credencial que mueve dinero real no puede estar en un fichero de un repo PÚBLICO, tampoco en docs/."
+    nota "Si es ficción, que se delate: menos de 24 caracteres tras el prefijo, o \`…\`/\`<…>\`."
+  fi
   H_MAL=$((H_MAL+1))
 done < <( [ "$H_MIRADOS" -gt 0 ] && printf '%s\0' "${HMIRAR[@]}" | xargs -0 grep -IHonE "$RE_STRIPE_LIVE" 2>/dev/null || true )
 if [ "$H_MIRADOS" -eq 0 ]; then
   mal "El bloque (H) no miró ningún fichero: se quedó sin blanco."
 elif [ "$H_MAL" -eq 0 ]; then
-  ok "$H_MIRADOS ficheros mirados (docs/*.md incluidos): ninguna sk_live_/rk_live_/whsec_ con forma real."
+  ok "$H_MIRADOS ficheros mirados (docs/*.md incluidos): ninguna sk_live_/rk_live_/whsec_/tcghr_ con forma real."
 fi
 
 # =============================================================================

@@ -285,6 +285,20 @@ Sustituye las tarifas fijas MX$100/MX$175 (HECHOS 178-179, 200) en compra a domi
 16. **Fuera de esta entrega (ENV3-b, anotado 2026-11-19):** campo «Calcula tu envío» en ficha/carrito; P&L «Envío absorbido» y «Margen de envío»; `shipping` por producto en el feed de Merchant; retiro de bóveda; compra de N guías para multi-caja (hoy el costo de N cajas es N cotizaciones); pesos por unidad sin medir (dial `ship_sealed_weights_g`, NO MEDIDO). Hasta que existan, el P&L ya resta el costo real de la guía en «Guías».
 14. **Pruebas para gates:** cliente no puede fijar peso/costo; `quoteId` manipulado/caducado ⇒ 409; doble clic ⇒ 1 pedido; timeout ⇒ respaldo y cobro = mostrado; `extended_area_fee` sumada; pedido ≥ 400000 sin cotizar; AG-26 con y sin exceso; P&L; código de envío gratis; throttle.
 
+## §LECTURA · API de solo lectura para el asistente del dueño (2026-12-12; HECHOS 2026-12-12 «Mándale las ventas nada más…» y «Sí, pídeselo»; contrato `API_CONTRACT_LECTURA.md`, LEC-1..18; gates qa + seguridad-lead)
+1. Token de máquina `finance-reader` reutilizando `MarketingApiToken` con columna aditiva `scope`; lo crea/revoca solo el super_admin; hash, una sola vista, caducidad 12 meses, auditado, 120/h.
+2. Cero cifras nuevas: las 3 rutas (`ventas`, `finanzas`, `mas-vendido`) llaman a los mismos servicios que el panel ⇒ paridad por construcción.
+3. Conectividad: opción A (rewrite de Vercel solo `/api/lectura/*`); B descartada porque depende de la red del entorno del dueño.
+4. REST + `curl` primero; MCP solo si estorba, como envoltura fina después.
+5. Excepción AUTO declarada: el token caduca al año y el dueño debe recrearlo (aviso 30 días antes).
+6. Decisiones de gates qa + seguridad-lead (2026-12-12; `docs/STATUS.md`): rewrite con 3 rutas exactas sin `:path*` (B1/LEC-S1); DTO de accesos `{tokenId,label,route,period,ip,createdAt}` canónico (B2); token válido nunca se bloquea por IP, el tope de 10 fallos/10 min solo para inválido/sin token, IP = `req.ip` (I1/LEC-S2); máx. 400 días y parámetros repetidos ⇒ 400 (LEC-S3/S4); error `401 UNAUTHENTICATED`. Sellado: paginador con flechas + `rel=prev/next` ratificado; `?page` fuera de rango redirige a la última válida.
+
+## §SSR-SELLADO · /es/sellado se sirve desde el servidor (2026-12-12; HECHOS 2026-12-12 y PENDIENTES `SSR-SELLADO`; contrato `API_CONTRACT_SSR_SELLADO.md`, SSR-1..10; solo frontend; gates qa + seguridad-lead)
+1. Sin endpoint nuevo: el servidor lee `GET /catalog/sealed` y pasa la página como `initialData` al cliente (patrón de la ficha de carta y del catálogo); la vista sigue interactiva.
+2. Filtros y página pasan a la URL (enlaces rastreables y paginación `rel=prev/next`); canonical propio solo para página y presentación; set/condición/orden/vacío ⇒ `noindex`.
+3. Caché 30 s (la del catálogo, tope ≤ 60 s) y el checkout re-cotiza (409 si cambió); sin precios viejos que cobren distinto.
+4. JSON-LD `ItemList` + migas en el listado, sin `Product`/`Offer`: precio y disponibilidad solo en la ficha (única fuente para Merchant Center). Fichas de carta, C9 y `/decks-meta` no se tocan.
+
 ## §MOVIDOS · detalle sacado de PROJECT.md por tope de tamaño (2026-11-18; nada vigente se perdió)
 - **§MKT-V2:** pestaña «Resumen» (`pantalla=r`) con 8 cifras de la semana con flecha; avisos por reglas fijas, sin IA; correo cada lunes (CDMX) sin datos personales; tráfico propio (`diag-*`, `qa-*`, `e2e-*`, `?tcg_int=1`) no se mide; GA4/Search Console y 10 arreglos: spec §5–6. §GSHOP: revisión semanal de indexación con aviso AV7; feed XML automático de lo vendible.
 - **§D9:** redondeo al peso hacia arriba por unidad (carta 10000 → 10500 centavos); igual para todos los métodos de pago; envío de retiro mostrado = cobrado; precio final del dueño en accesorios/sellado no se toca.
