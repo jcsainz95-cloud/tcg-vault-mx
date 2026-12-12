@@ -31,7 +31,7 @@ Identidad de la versión de una pieza = `cardProductId` (ya existe en `Inventory
 ## 3. Precio
 1. **Precio de la versión = mercado de SU producto** (`PriceReference.cardProductId`, cualquier fila de acabado de TCGCSV) por la ruta de la liga (`inventory-versions.service.ts`, `stamped-ingest.service.ts`): mismo candado, conversión y redondeos; español = inglés × dial 75 %. Dudoso o sin consenso ⇒ `PRICE_PENDING`. **Varios productos con el mismo (carta, patrón): gana el de MENOR precio, desempate `tcgplayerProductId` asc, en TODO sitio** (versions, cotizador público, alta, foto, buylist; BALL-S2). Un `productId` perdedor del mismo código se sustituye por el ganador; el más caro nunca se usa.
 2. **Base intacta:** `pricing.service.ts:1426-1473` y `price-ingest.service.ts:2080-2081` siguen excluyendo `variant` de la carta base; lo nuevo es una lectura POR PRODUCTO.
-3. **Red de lectura = solo PRECIO de piezas viejas (B1, decidido):** una pieza viva «Holofoil disfrazado» (`InventoryItem` de cualquier dueño, estado no terminal, `cardProductId IS NULL`, acabado `holofoil`, cuyo único precio es un patrón) conserva su valuación hasta reclasificarse (regla de oro de §PRICE-PATTERN). La red **no agrega `holofoil` a `availableFinishes`** ni a ninguna oferta: el Holofoil disfrazado NUNCA aparece en `versions`, alta, foto, cotizador, buylist ni tienda, haya piezas vivas o no. Es una consulta de precio por pieza aparte (`finish-reconciler.service.ts:55` deja de decidir ofertas). Con 0 piezas vivas se apaga sola.
+3. **Red de lectura = solo PRECIO de piezas viejas (B1, decidido):** una pieza viva «Holofoil disfrazado» (`InventoryItem` de cualquier dueño, estado no terminal, `cardProductId IS NULL`, acabado `holofoil`, cuyo único precio es un patrón) conserva su valuación hasta reclasificarse (regla de oro de §PRICE-PATTERN). La red **no agrega `holofoil` a `availableFinishes`** ni a ninguna oferta NUEVA: el Holofoil disfrazado NUNCA aparece en `versions`, alta, foto, cotizador ni buylist, ni en una opción de la ficha sin piezas vivas. **Excepción D21:** una pieza viva ya cargada como «Holofoil» se sigue mostrando y vendiendo en la ficha con su rótulo y precio actuales hasta que el dueño la reclasifique; no se crean piezas nuevas así. Es una consulta de precio por pieza aparte (`finish-reconciler.service.ts:55` deja de decidir ofertas). Con 0 piezas vivas se apaga sola.
 4. Comunes y poco comunes sin Holofoil base: no se inventa Holofoil.
 
 ## 4. Dónde aparece
@@ -63,7 +63,7 @@ Solo `super_admin`. Entra: `InventoryItem` `ownerType='platform'`, `productType=
 | BALL-1 | Reconocimiento genérico: los 7 sufijos del brief, «Great Ball Pattern» ⇒ `great_ball`, «Pokéball» ⇒ `poke_ball`; «Ultra Ball», «Poké Ball» (entrenador), «Ball League», nombre > 200 ⇒ no patrón | Unit con nombres reales; guardia CI: un solo regex |
 | BALL-2 | Migración aditiva: 0 filas cambiadas; `fillPatterns` rellena todos los `variant`; 2.ª corrida = 0 cambios; reversa documentada | Migración sobre copia de fixtures + conteos; idempotencia |
 | BALL-3 | La versión usa el precio de SU producto; la base no cambia | Reverse base USD 0.16 y Poke Ball USD 8.22: versión = 8.22 convertido, base = 0.16; 20 permutaciones de uuid (`k/N`) |
-| BALL-4 | Sin Holofoil inventado, CON o sin piezas vivas: Klink 061 Black Bolt ⇒ `availableFinishes` sin holofoil; `versions`, alta, foto, cotizador, buylist y ficha nunca ofrecen «Holofoil» (B1) | Integración con fixtures reales, con y sin pieza viva |
+| BALL-4 | Sin Holofoil inventado en OFERTAS NUEVAS (D21): Klink 061 Black Bolt ⇒ `availableFinishes` sin holofoil; `versions`, alta, foto, cotizador, buylist y cualquier opción de la ficha sin piezas vivas nunca ofrecen «Holofoil» (B1). Una pieza viva ya cargada como «Holofoil» se sigue mostrando y vendiendo en la ficha con su rótulo y precio actuales hasta que el dueño la reclasifique; no se crean piezas nuevas así | Integración con fixtures reales, con y sin pieza viva (con pieza: la opción `en` holofoil sigue y vale `refOf`) |
 | BALL-5 | §PRICE-PATTERN CA-3..CA-17 verdes; Noctowl PRE 78 base = precio base. **BALL-4 manda sobre CA-1/CA-2:** `pattern-reclassify.e2e-spec.ts:218` hoy exige `holofoil ∈ availableFinishes` con pieza viva (lo contrario de BALL-4): se invierte a `not.toContain('holofoil')` manteniendo `refOf(holofoil)=7700` (precio de la pieza); gemela con 0 piezas ⇒ sin Holofoil. Ninguna otra aserción se relaja | Suite existente + 20 permutaciones |
 | BALL-6 | Red de lectura = solo precio: la pieza «Holofoil disfrazado» existente mantiene EXACTAMENTE su precio de hoy hasta reclasificar, sin aparecer en ninguna oferta; con 0 piezas vivas se apaga | Test byte a byte antes/después de reclasificar |
 | BALL-7 | `GET …/versions` trae `pattern`, `priceSource:'own_market'`, `buySuggestedCents`, `finish:'reverse_holo'` para PRE; 0 cambios para cartas sin patrón | Contract test + snapshot de **100** cartas sin patrón idénticas (N=100, no 1) |
@@ -100,7 +100,15 @@ Solo `super_admin`. Entra: `InventoryItem` `ownerType='platform'`, `productType=
 **devops:** DO-1 guardia CI de BALL-20: una sola `parsePatternSuffix` (falla si su regex aparece fuera de `common/variant-product.ts`) y una de «variante efectiva». DO-3 el despliegue imprime filas de `CardProduct`/`OrderItem` antes de migrar (BALL-24).
 
 ## 8. Preguntas abiertas (no bloquean)
-- **Q-2:** mientras revisas, las piezas viejas siguen valuadas al precio de su Ball (red §3.3) con su rótulo viejo. **Q-3:** las de clientes en bóveda no se reclasifican.
+- **Q-2:** mientras revisas, las piezas viejas siguen valuadas al precio de su Ball (red §3.3) con su rótulo viejo, y se siguen mostrando y vendiendo en la ficha (D21). **Q-3:** las de clientes en bóveda no se reclasifican.
+
+## 8b. Deuda para DESPUÉS de publicar (no bloquea)
+- **I-B:** pieza con producto de patrón sin evento que deshacer no puede volver a «Reverse normal»; hoy: pasarla a otro patrón o darla de baja y alta.
+- Guardia DO-1 no detecta `includes` ni alternancias.
+- Prueba tautológica de `ball-review`.
+- Prueba de graduada sin acabado.
+- Borrado de `CostFloor` sin auditoría.
+- Rótulo «Sin liga · Reverse Holo» frente a «Reverse normal».
 
 ## 9. Conciliación servidor↔pantalla (BALL-21; cerrada, detalle en D8)
 Nombres exactos: los de §4 y §5 (`pattern`, `patternOptions`, `reverseNormal`, `setCode`, `salePriceCents`, `version.key` `en.<code>`).
