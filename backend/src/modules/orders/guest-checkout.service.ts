@@ -1259,6 +1259,8 @@ export class GuestCheckoutService {
         language?: CardLanguage;
         stampType?: StampType | null;
         stampLabel?: string | null;
+        patternCode?: string | null;
+        patternLabel?: string | null;
         finish?: Finish | null;
         inventoryItem: {
           cardProductId?: number | null;
@@ -1310,7 +1312,7 @@ export class GuestCheckoutService {
         name: pieceDisplayIdentityOf(oi.inventoryItem).name,
         setName: oi.inventoryItem.card.set?.name ?? '',
         number: oi.inventoryItem.card.number,
-        finish: oi.inventoryItem.finish,
+        finish: oi.finish ?? oi.inventoryItem.finish, // §BALL-12: lo congelado en la línea; la pieza puede reclasificarse después
         productType: oi.inventoryItem.productType,
         rawCondition: oi.inventoryItem.rawCondition ?? undefined,
         sealedSubtype: oi.inventoryItem.sealedSubtype ?? undefined,

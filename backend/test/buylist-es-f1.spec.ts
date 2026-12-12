@@ -32,6 +32,7 @@ function buildSvc(opts: { market: number | null; dials?: Dials; rarity?: string;
     getReferenceByCardProduct: jest.fn(async () =>
       opts.promoMarket == null ? { status: 'pending' } : { status: 'priced', referenceMxnCents: opts.promoMarket },
     ),
+    canonicalProductId: jest.fn(async (id: number) => id), // §BALL BALL-S2: sin patrones, el id vuelve igual
     findCardProductByTcgId: jest.fn(async (id: number) => ({ id: `cp-${id}`, cardId: 'c1', finishes: ['normal'], kind: 'promo' })),
     escalatePending: jest.fn().mockResolvedValue(undefined),
     settlePendingForVariant: jest.fn().mockResolvedValue(undefined),

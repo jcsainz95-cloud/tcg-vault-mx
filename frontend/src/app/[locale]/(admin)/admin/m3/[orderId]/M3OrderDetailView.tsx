@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { VersionChips } from '@/components/domain/VersionChip';
+import { PatternBadge } from '@/components/domain/PatternField';
 import { PICKING_SUMMARY_KEY } from '@/hooks/usePickingSummary';
 import { chargebackInventory, getAdminOrder, reclaimVault, recordShippedRefundReason, refundToManual, retryRefund } from '@/lib/api';
 import { asApiError } from '@/lib/api-client';
@@ -423,6 +424,8 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                             )}
                             {/* §IDS.5: versión congelada del `OrderItem` (insignias; el detalle del proveedor en admin). */}
                             <VersionChips version={it.version} size="tile" testId={`m3-item-version-${it.inventoryItemId}`} />
+                            {/* §BALL-12: versión con patrón congelada en la línea (nunca de la pieza viva). */}
+                            {it.version?.pattern && <PatternBadge pattern={it.version.pattern} />}
                             {fulfillment && (
                               <span
                                 className={cn('text-xs', fulfillment.kind === 'attention' ? 'font-medium text-accent' : 'text-muted')}

@@ -173,6 +173,7 @@ describe('§40 · SR-UI-11 — el menú no cambia con «por revisar»', () => {
       '/admin/accessories',
       '/admin/foto',
       '/admin/vaults',
+      '/admin/pattern-review',
       '/admin/m2',
       '/admin/m2/bounties',
       '/admin/m12',

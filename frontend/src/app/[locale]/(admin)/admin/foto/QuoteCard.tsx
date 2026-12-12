@@ -10,6 +10,9 @@ import { useFinishLabel } from '@/lib/finish-label';
 import type { AppLocale } from '@/i18n/routing';
 import type { Finish } from '@/types/contract';
 import { quotePhoto, type PhotoCandidate } from '@/lib/api/photo';
+import { patternChoiceRequired, patternOptionsOf, patternProductId, reverseNormalOffered } from '@/lib/photo/versions';
+import { asApiError } from '@/lib/api-client';
+import { PatternField } from '@/components/domain/PatternField';
 import type { Shot } from '@/lib/photo/use-photo-shots';
 import { statusKey, CandidateSummary, NonReadyBody, ShotShell } from './ShotParts';
 
@@ -30,6 +33,7 @@ interface Props {
 export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onToggleManual, onRemove }: Props) {
   const t = useTranslations('admin.photo.quote');
   const tc = useTranslations('admin.photo.card');
+  const tp = useTranslations('pattern');
   const ts = useTranslations('admin.photo.status');
   const tf = useTranslations('admin.photo.fields');
   const locale = useLocale() as AppLocale;
@@ -38,19 +42,27 @@ export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onTo
   const [language, setLanguage] = useState<string | null>(null);
   const [finish, setFinish] = useState<Finish | null>(null);
   const [grade, setGrade] = useState<string | null>(null);
+  // §BALL: `undefined` = sin elegir (no se cotiza), `null` = reverse normal, código = esa versión.
+  const [pattern, setPattern] = useState<string | null | undefined>(undefined);
 
   const lang = language ?? (c?.language === 'es' ? 'es' : 'en');
   const fin = finish ?? c?.finish ?? 'normal';
   const gradeValue = grade ?? c?.gradeValue ?? undefined;
+  const needsPattern = !!c && patternChoiceRequired(c, fin);
+  const patternPending = needsPattern && pattern === undefined;
 
   const quote = useQuery({
-    queryKey: ['photo-quote', shot.id, c?.cardId ?? c?.sealedProductId, lang, fin, gradeValue],
-    enabled: !!c && online && shot.status === 'ready',
+    queryKey: ['photo-quote', shot.id, c?.cardId ?? c?.sealedProductId, lang, fin, gradeValue, needsPattern ? pattern ?? '' : 'n/a'],
+    enabled: !!c && online && shot.status === 'ready' && !patternPending,
     queryFn: () => {
       const base = {
-        sealedProductId: c!.sealedProductId, finish: fin, language: lang, cardProductId: c!.cardProductId, condition: 'NM' as const,
+        // §BALL-2: un patrón se cotiza por su `cardProductId`; nunca se manda `pattern` (el servidor lo descarta y cotizaría la reverse normal).
+        sealedProductId: c!.sealedProductId, finish: fin, language: lang, condition: 'NM' as const,
+        cardProductId: needsPattern && typeof pattern === 'string' ? patternProductId(c!, pattern) : c!.cardProductId,
         gradingCompany: c!.gradingCompany ?? undefined, gradeValue,
       };
+      // Patrón sin producto conocido: no se cotiza (sería la reverse normal con otro nombre).
+      if (needsPattern && typeof pattern === 'string' && base.cardProductId === undefined) return Promise.reject(new Error('pattern product unknown'));
       // §FOTO: `cardId` obligatorio solo si kind='single'.
       if (c!.kind === 'single') {
         if (!c!.cardId) return Promise.reject(new Error('cardId required for single'));
@@ -80,6 +92,9 @@ export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onTo
           <Select label={tf('finish')} value={fin} onChange={(e) => setFinish(e.target.value as Finish)} options={FINISH_ORDER.map((f) => ({ value: f, label: fl(f) ?? f }))} />
         </div>
       )}
+      {needsPattern && c && (
+        <PatternField options={patternOptionsOf(c)} allowNormal={reverseNormalOffered(c)} value={pattern} onChange={setPattern} showRequired={patternPending} />
+      )}
       {c.kind === 'slab' && (
         <label className="flex flex-col gap-1 text-sm">
           <span className="eyebrow">{tf('grade')}</span>
@@ -94,7 +109,7 @@ export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onTo
         ) : quote.isLoading ? (
           <p className="text-sm text-muted">{t('calculating')}</p>
         ) : quote.isError ? (
-          <p role="alert" className="text-sm text-accent">{t('error')}</p>
+          <p role="alert" className="text-sm text-accent">{asApiError(quote.error)?.code === 'PATTERN_CHOICE_REQUIRED' ? tp('serverRequired') : t('error')}</p>
         ) : q?.status === 'offer' && q.offerCents !== null ? (
           <>
             <p className="font-mono text-xs uppercase tracking-wide text-quote">{t('offerLabel')}</p>

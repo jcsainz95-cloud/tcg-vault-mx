@@ -55,6 +55,7 @@ function svcWith(opts: {
     // el CUERPO REAL (`PricingService.prototype`): es puro y no toca `this`, así que el test no
     // puede divergir de producción ni reimplementar la matemática.
     decideSalePrice: jest.fn(PricingService.prototype.decideSalePrice),
+    findPatternStampRefs: jest.fn().mockResolvedValue(new Map()), // §BALL: sin patrones
     getReference: jest.fn().mockResolvedValue(
       opts.referenceMxnCents == null
         ? { status: 'pending' }
@@ -205,6 +206,7 @@ describe('BuylistService.createRequest — snapshot del acabado + del priceBasis
       // el CUERPO REAL (`PricingService.prototype`): es puro y no toca `this`, así que el test no
       // puede divergir de producción ni reimplementar la matemática.
       decideSalePrice: jest.fn(PricingService.prototype.decideSalePrice),
+      findPatternStampRefs: jest.fn().mockResolvedValue(new Map()), // §BALL: sin patrones
       getReference: jest.fn().mockResolvedValue(
         referenceMxnCents == null
           ? { status: 'pending' }
@@ -337,6 +339,7 @@ describe('BLOQUEO 2 — quote y createRequest cotizan por el MISMO cuerpo (§4.3
       gradeKeyFor: jest.fn(() => 'raw:NM'),
       tryGradeKeyFor: jest.fn(() => 'raw:NM'),
       loadPricingCurve: jest.fn(async () => DEFAULT_PRICING_CURVE),
+      findPatternStampRefs: jest.fn().mockResolvedValue(new Map()), // §BALL: sin patrones
       getReference: jest.fn(async () =>
         referenceMxnCents == null ? { status: 'pending' } : { status: 'priced', referenceMxnCents },
       ),
@@ -417,6 +420,7 @@ describe('BLOQUEO 2 — quote y createRequest cotizan por el MISMO cuerpo (§4.3
       gradeKeyFor: jest.fn(() => 'raw:NM'),
       tryGradeKeyFor: jest.fn(() => 'raw:NM'),
       loadPricingCurve: jest.fn(async () => DEFAULT_PRICING_CURVE),
+      findPatternStampRefs: jest.fn().mockResolvedValue(new Map()), // §BALL: sin patrones
       getReference: jest.fn(async () => ({ status: 'priced', referenceMxnCents: 12500 })),
       settlePendingForVariant: jest.fn(async () => undefined),
       getVariantOverridesBatch: jest.fn(async () => new Map()),

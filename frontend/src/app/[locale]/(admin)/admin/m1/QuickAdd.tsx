@@ -23,6 +23,8 @@ import { CostCaptureField } from '@/components/admin/CostCaptureField';
 import { acquisitionCostFor } from '@/lib/api/inventory-cost';
 import { localUid } from '@/components/master-set/capture';
 import { IdsCaptureFields, stampWithFinishLabel } from './IdsCaptureFields';
+import { PatternField } from '@/components/domain/PatternField';
+import { usePatternLabel } from '@/components/domain/PatternText';
 import { STALE_PRODUCT_CODES, versionContributionReferenceCents } from './ids-capture';
 import { useIdsCapture } from './useIdsCapture';
 
@@ -143,13 +145,19 @@ export function QuickAddSection({
         ].join(' · ')
       : null;
 
+  // §BALL: con una versión con patrón elegida, SU combo manda el precio de referencia y la compra sugerida.
+  const patternName = usePatternLabel();
+  const patternChosen = ids.enabled && ids.patternRequired && typeof ids.pattern === 'string';
+  const chosenPattern = patternChosen ? ids.patternOptions.find((p) => p.code === ids.pattern) : undefined;
+  const patternLabelFull = chosenPattern ? [versionLabel, patternName(chosenPattern)].filter(Boolean).join(' · ') : versionLabel;
+  const activeCombo = patternChosen ? ids.patternCombo : ids.model.combo;
   const [qty, setQty] = useState('1');
   // I-1 (QA 2026-11-05): el backend costea la aportación de una versión no default con la referencia DE LA VERSIÓN
   // (`versionReferenceForAlta`), no con la del inglés del binder. La tarjeta «Aportación» y su bloqueo leen la misma:
   // inglés sin liga ⇒ `marketRefCents` (la de hoy); otra versión ⇒ la de su combo (`versionContributionReferenceCents`),
   // y sin referencia ⇒ bloqueada con el aviso de siempre (el servidor respondería PRICE_PENDING).
-  const isDefaultVersion = !ids.enabled || (ids.language === 'en' && ids.model.stampProductId == null);
-  const contribRefCents = isDefaultVersion ? marketRefCents : versionContributionReferenceCents(ids.model.combo);
+  const isDefaultVersion = !ids.enabled || (ids.language === 'en' && ids.model.stampProductId == null && !patternChosen);
+  const contribRefCents = isDefaultVersion ? marketRefCents : versionContributionReferenceCents(activeCombo);
   const contribBlocked = contribRefCents == null;
   const [path, setPath] = useState<AcqPath>('compra');
   // Si la versión elegida pierde su referencia con «Aportación» marcada (p. ej. versiones releídas tras ligar una
@@ -159,10 +167,10 @@ export function QuickAddSection({
   // versión (español, liga, ambas) ⇒ el `buySuggestedCents` de SU combo, calculado por el servidor (⛔ el front no
   // multiplica). `null` ⇒ campo vacío. Al cambiar de versión (o de acabado elegido) el campo se vuelve a prellenar con el
   // de la nueva versión, aunque se hubiera tecleado; también al volver a «Inglés / Sin liga» tras un alta (`reset`).
-  const suggestedCents = isDefaultVersion ? buyEffectiveCents : ids.model.combo?.buySuggestedCents ?? null;
+  const suggestedCents = isDefaultVersion ? buyEffectiveCents : activeCombo?.buySuggestedCents ?? null;
   const prefill = suggestedCents != null ? String(suggestedCents / 100) : '';
   const [price, setPrice] = useState(prefill);
-  const versionKey = isDefaultVersion ? 'default' : `${ids.language}|${ids.model.stampProductId ?? ''}`;
+  const versionKey = isDefaultVersion ? 'default' : `${ids.language}|${ids.model.stampProductId ?? ''}|${patternChosen ? ids.pattern : ''}`;
   const finishKey = ids.model.altaFinish ?? '';
   const lastVersionKeyRef = useRef(versionKey);
   const lastFinishKeyRef = useRef(finishKey);
@@ -292,6 +300,9 @@ export function QuickAddSection({
   function lineErrorMessage(code: string, message: string): string {
     if (code === 'PRICE_PENDING') return t('pricePendingError');
     if (STALE_PRODUCT_CODES.includes(code)) return t('versionRefreshed');
+    if (code === 'PATTERN_CHOICE_REQUIRED') return tRoot('pattern.serverRequired');
+    if (code === 'PATTERN_NOT_FOUND') return tRoot('pattern.notFound');
+    if (code === 'PATTERN_FINISH_MISMATCH') return tRoot('pattern.finishMismatch');
     if (tRoot.has(`admin.costCapture.errors.${code}`)) return tRoot(`admin.costCapture.errors.${code}`);
     if (tRoot.has(`error.${code}`)) return tRoot(`error.${code}`);
     return message;
@@ -352,6 +363,11 @@ export function QuickAddSection({
           slot={{ onChosenFinish: ids.setChosenFinish, finishHintId }}
           showCandidates={false}
         />
+      )}
+
+      {/* §BALL-9: carta con versiones de patrón + reverse ⇒ elegir la versión (sin predeterminado, «Reverse normal» incluido). */}
+      {showIds && ids.patternRequired && (
+        <PatternField options={ids.patternOptions} value={ids.pattern} onChange={ids.setPattern} showRequired={ids.patternPending} />
       )}
 
       {/* 1. Cantidad — stepper (botones 44px, mín 1). */}
@@ -477,7 +493,7 @@ export function QuickAddSection({
         className="w-full"
         onClick={() => {
           if (finishPending) return;
-          submit.mutate({ versionLabel });
+          submit.mutate({ versionLabel: patternLabelFull });
         }}
         // A2 (b): sin acabado elegido el botón queda `aria-disabled` (sigue enfocable) con la ayuda de la fila como
         // descripción; el clic no hace nada. TL-A2-1: en ese estado NADA lo vuelve `disabled` real (ni el precio vacío).
@@ -489,6 +505,7 @@ export function QuickAddSection({
         // (aviso con «Reintentar» arriba; el camino de siempre sigue abierto).
         disabled={
           submit.isPending ||
+          ids.patternPending ||
           (path === 'compra' && priceInvalid && !finishPending) ||
           (ids.enabled && !finishPending && (ids.isLoading || !ids.model.canCreate))
         }

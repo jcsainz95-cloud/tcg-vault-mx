@@ -4,7 +4,9 @@ import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/cn';
 import { LanguageChip, StampChip } from '@/components/domain/VersionChip';
 import { PillToggleGroup } from '@/components/domain/VersionPills';
-import type { FinishLabel, VersionDTO } from '@/types/contract';
+import { PatternBadge } from '@/components/domain/PatternField';
+import { usePatternLabel } from '@/components/domain/PatternText';
+import type { FinishLabel, PatternDTO, VersionDTO } from '@/types/contract';
 
 /**
  * §IDS-UX.3 (lista de inventario admin, `02-inventario-admin-v3`): las dos columnas internas de una pieza.
@@ -13,7 +15,7 @@ import type { FinishLabel, VersionDTO } from '@/types/contract';
  *    exacto del proveedor en texto muted (`stamp.label`, solo admin), o «—».
  * Sin `version` (servidor anterior a §IDS) ⇒ inglés sin liga.
  */
-export function PieceVersion({ version, className, finishLabel }: { version?: VersionDTO | null; className?: string; finishLabel?: FinishLabel | null }) {
+export function PieceVersion({ version, className, finishLabel, pattern }: { version?: VersionDTO | null; className?: string; finishLabel?: FinishLabel | null; pattern?: PatternDTO | null }) {
   const t = useTranslations('admin.m1.ids');
   const tv = useTranslations('version');
   const v = version ?? { key: 'en', language: 'en' as const, stamp: null };
@@ -37,6 +39,8 @@ export function PieceVersion({ version, className, finishLabel }: { version?: Ve
           <span className="text-[12px] text-muted">—</span>
         )}
       </span>
+      {/* §BALL-14: versión con patrón de la pieza (Poké Ball, Master Ball…); sin patrón no se dibuja nada. */}
+      {pattern && <PatternBadge pattern={pattern} />}
     </span>
   );
 }
@@ -44,6 +48,8 @@ export function PieceVersion({ version, className, finishLabel }: { version?: Ve
 export type LanguageFilter = 'all' | 'en' | 'es';
 /** Valor del query param `stamped` de `GET /admin/inventory` (contrato §16.1): se queda tal cual; solo cambia el rótulo. */
 export type StampFilter = 'all' | 'true' | 'false';
+/** §BALL-14: `all` | `none` (sin patrón) | código de patrón (el mismo valor que el query `?pattern=` del servidor). */
+export type PatternFilter = string;
 
 /**
  * Filtros de un toque `Idioma: Todos | Inglés | Español` y `Liga: Todas | De liga | Sin liga` (§16.1, interno).
@@ -56,14 +62,23 @@ export function PieceVersionFilters({
   stamped,
   onLanguage,
   onStamped,
+  patterns,
+  pattern = 'all',
+  onPattern,
 }: {
   language: LanguageFilter;
   stamped: StampFilter;
   onLanguage: (v: LanguageFilter) => void;
   onStamped: (v: StampFilter) => void;
+  /** §BALL-14: versiones con patrón presentes en la lista; vacío/ausente ⇒ no se dibuja el filtro. */
+  patterns?: readonly PatternDTO[];
+  pattern?: PatternFilter;
+  onPattern?: (v: PatternFilter) => void;
 }) {
   const t = useTranslations('admin.m1.ids.filter');
   const tv = useTranslations('version');
+  const tp = useTranslations('pattern');
+  const patternName = usePatternLabel();
   return (
     <div className="flex flex-wrap items-start gap-x-6 gap-y-3" data-testid="piece-version-filters">
       <PillToggleGroup<LanguageFilter>
@@ -88,6 +103,19 @@ export function PieceVersionFilters({
           { value: 'false', label: t('stampNo') },
         ]}
       />
+      {patterns && patterns.length > 0 && onPattern && (
+        <PillToggleGroup<PatternFilter>
+          label={tp('filter.label')}
+          testId="piece-filter-pattern"
+          value={pattern}
+          onChange={onPattern}
+          options={[
+            { value: 'all', label: tp('filter.all') },
+            { value: 'none', label: tp('none') },
+            ...patterns.map((p) => ({ value: p.code, label: patternName(p) })),
+          ]}
+        />
+      )}
     </div>
   );
 }

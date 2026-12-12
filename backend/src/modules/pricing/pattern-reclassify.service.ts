@@ -4,7 +4,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { MAIL_PORT, MailPort } from '../mail/mail.port';
 import { FinishReconciler } from '../catalog/finish-reconciler.service';
-import { isVariantProductName, productPreferenceOf, VARIANT_PRODUCT_PREFILTER_LIKE } from '../../common/variant-product';
+import { isVariantProductName, patternOfVariantName, KNOWN_PATTERN_CODES, productPreferenceOf, VARIANT_PRODUCT_PREFILTER_LIKE } from '../../common/variant-product';
 import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
 import { loadEffectiveVariantRows, loadNonRawCandidateIds, loadPreVariantCombos, loadReaderBaseRows } from './effective-variant';
@@ -148,10 +148,42 @@ export class PatternReclassifyService {
     }
     this.running = true;
     try {
-      return await this.runInner(opts);
+      const res = await this.runInner(opts);
+      // §BALL (CB-23, BALL-33): rellena `pattern/patternLabel` de todo `variant` (idempotente). Disparo PROPIO: corre aunque el job de §PRICE-PATTERN esté pausado o apagado
+      // (solo se salta si esta corrida no entró: otra instancia ya la hace). No toca precios, piezas ni `kind`.
+      if (!res.skipped) await this.fillPatterns();
+      return res;
     } finally {
       this.running = false;
     }
+  }
+
+  /**
+   * §BALL (API_CONTRACT_BALL §2): todo `CardProduct` `kind='variant'` sin `pattern` lo recibe de `parsePatternSuffix` (la ÚNICA función). Idempotente (la 2.ª
+   * corrida no toca nada); no modifica `kind`, precios ni piezas. Un código sin rótulo en el front se avisa UNA vez (`catalog.pattern_new_code`).
+   * @returns filas actualizadas.
+   */
+  async fillPatterns(batch = 500): Promise<number> {
+    let changed = 0;
+    for (;;) {
+      const rows = await this.prisma.cardProduct.findMany({
+        where: { kind: 'variant', pattern: null },
+        select: { id: true, name: true, tcgplayerProductId: true },
+        orderBy: { id: 'asc' },
+        take: batch,
+      });
+      if (rows.length === 0) break;
+      for (const r of rows) {
+        const pp = patternOfVariantName(r.name);
+        await this.prisma.cardProduct.update({ where: { id: r.id }, data: { pattern: pp.code, patternLabel: pp.label } });
+        changed += 1;
+        if (!KNOWN_PATTERN_CODES.has(pp.code) && !(await this.prisma.auditLog.findFirst({ where: { action: 'catalog.pattern_new_code', entityId: pp.code }, select: { id: true } }))) {
+          await this.audit?.log({ actorUserId: null, actorRole: null, action: 'catalog.pattern_new_code', entityType: 'CardProduct', entityId: pp.code, after: { code: pp.code, label: pp.label, productId: r.tcgplayerProductId } });
+        }
+      }
+      if (rows.length < batch) break;
+    }
+    return changed;
   }
 
   /** Una transacción de lote: candado del job (try) + candado de precios (exclusivo, compartido con la ingesta) y luego `fn`. */
@@ -187,7 +219,7 @@ export class PatternReclassifyService {
         try {
           r = await this.inBatchTx(timeoutMs, async (tx) => {
             const listingBefore = await this.publishedPrices(chunk, tx);
-            await tx.cardProduct.updateMany({ where: { id: { in: ids } }, data: { kind: 'set_base' } });
+            await tx.cardProduct.updateMany({ where: { id: { in: ids } }, data: { kind: 'set_base', pattern: null, patternLabel: null } });
             return listingBefore;
           });
         } catch (e) {

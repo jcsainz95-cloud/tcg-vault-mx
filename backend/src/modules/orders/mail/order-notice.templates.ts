@@ -24,7 +24,16 @@ export interface OrderMailVersion {
   stampType: StampType | null;
   stampLabel: string | null;
   finish: Finish | null;
+  /** §BALL (CB-5, BALL-12): el patrón congelado en la línea (nulo = sin patrón). */
+  patternCode?: string | null;
+  patternLabel?: string | null;
 }
+
+/** §BALL: rótulos del patrón en el correo (mismos literales que la tienda, `frontend/messages` `pattern.*`); un código sin fila cae al `label` congelado. */
+const MAIL_PATTERN_TEXT: Record<'es' | 'en', Record<string, string>> = {
+  es: { poke_ball: 'Poké Ball', master_ball: 'Master Ball', friend_ball: 'Friend Ball', love_ball: 'Love Ball', quick_ball: 'Quick Ball', dusk_ball: 'Dusk Ball', energy_symbol: 'Símbolo de Energía' },
+  en: { poke_ball: 'Poké Ball', master_ball: 'Master Ball', friend_ball: 'Friend Ball', love_ball: 'Love Ball', quick_ball: 'Quick Ball', dusk_ball: 'Dusk Ball', energy_symbol: 'Energy Symbol' },
+};
 
 /**
  * v1.116⟨ids⟩ (API_CONTRACT §IDS.5 «correo», DESIGN_SYSTEM IDS-UX.1, HECHOS 2026-11-02 D-6 v3): el texto de la versión de una
@@ -35,11 +44,17 @@ export interface OrderMailVersion {
 export function orderMailVersionTextOf(v: OrderMailVersion, locale: 'es' | 'en'): string | null {
   // Una línea sin columnas de versión (dobles de prueba, filas previas a M-95) es (en, sin liga): el correo de siempre.
   const language = v.language ?? 'en';
-  if (language === 'en' && v.stampType == null) return null;
+  if (language === 'en' && v.stampType == null && v.patternCode == null) return null;
   const t = MAIL_VERSION_TEXT[locale];
   const parts: string[] = [];
   if (language === 'es') parts.push(t.language.es);
   if (v.stampType) parts.push(t.stampLong[v.stampType]);
+  // §BALL: el patrón se nombra con su rótulo es/en (sin código crudo; sin fila ⇒ el `label` congelado).
+  // BALL-S3 (CB-19): `hasOwnProperty`, nunca el prototipo: `constructor`/`toString` imprimirían el texto de una función.
+  if (v.patternCode != null) {
+    const known = Object.prototype.hasOwnProperty.call(MAIL_PATTERN_TEXT[locale], v.patternCode) ? MAIL_PATTERN_TEXT[locale][v.patternCode] : null;
+    parts.push(known ?? v.patternLabel ?? v.patternCode);
+  }
   parts.push(t.finishLabel[finishLabelOf(v.finish ?? 'normal', v.stampType ? v.stampLabel : null)]);
   return parts.join(' · ');
 }

@@ -3,6 +3,7 @@
 import { useTranslations } from 'next-intl';
 import type { FinishLabel, VersionDTO } from '@/types/contract';
 import { isDefaultVersion } from '@/lib/version';
+import { usePatternLabel } from './PatternText';
 
 /*
  * Vive aparte de `VersionChip.tsx` a propósito: la teja (portada) importa la insignia, y lo que esa insignia importa
@@ -16,11 +17,13 @@ import { isDefaultVersion } from '@/lib/version';
 export function useVersionText() {
   const t = useTranslations('version');
   const td = useTranslations('versionDetail');
+  const patternName = usePatternLabel();
   return {
     /** Línea larga `<idioma> · <tipo largo>` (deck, IDS-UX.5); español sin liga = «Español». Carrito y pedido: `detail`. */
-    line(version: Pick<VersionDTO, 'language' | 'stamp'> | null | undefined): string | null {
+    line(version: Pick<VersionDTO, 'language' | 'stamp' | 'pattern'> | null | undefined): string | null {
       if (!version || isDefaultVersion(version)) return null;
       const lang = t(`language.${version.language}`);
+      if (version.pattern) return `${lang} · ${patternName(version.pattern)}`;
       return version.stamp ? `${lang} · ${td(`long.${version.stamp.type}`)}` : lang;
     },
     /**
@@ -29,14 +32,17 @@ export function useVersionText() {
      * pinta si es inglés) y solo el tipo largo cuando difiere del nombre de la insignia. ES sin liga ⇒ `null`;
      * «De liga» ⇒ «De liga (Prize Pack)»; EN «Prize Pack» ⇒ `null`; EN «League» ⇒ «League (League promo)».
      */
-    detail(version: Pick<VersionDTO, 'language' | 'stamp'> | null | undefined): string | null {
+    detail(version: Pick<VersionDTO, 'language' | 'stamp' | 'pattern'> | null | undefined): string | null {
+      // §BALL: la versión con patrón se nombra («Poké Ball») en carrito, checkout y pedido: el cliente ve lo que paga.
+      if (version?.pattern) return patternName(version.pattern);
       if (!version?.stamp) return null;
       const long = td(`long.${version.stamp.type}`);
       return long === t(`chip.${version.stamp.type}`) ? null : long;
     },
     /** Corta (deck, tramos): `<idioma>[ · <insignia>]`. */
-    short(version: Pick<VersionDTO, 'language' | 'stamp'>): string {
+    short(version: Pick<VersionDTO, 'language' | 'stamp' | 'pattern'>): string {
       const lang = t(`language.${version.language}`);
+      if (version.pattern) return `${lang} · ${patternName(version.pattern)}`;
       return version.stamp ? `${lang} · ${t(`chip.${version.stamp.type}`)}` : lang;
     },
     finish(label: FinishLabel): string {

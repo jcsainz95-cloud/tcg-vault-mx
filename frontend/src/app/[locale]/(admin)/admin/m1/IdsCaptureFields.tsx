@@ -288,7 +288,9 @@ export function IdsCaptureFields({
           <p className="mt-1 text-sm text-muted">{tq('finishPricePending')}</p>
         </div>
       ) : (
-        combo && (
+        combo &&
+        // CF-10 (BALL-30): sin la clave (operador) NO hay bloque de monto, ni «sin precio»: el servidor ya decidió.
+        combo.previewPriceCents !== undefined && (
           <div data-testid="ids-price">
             <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-muted">{t('priceLabel')}</p>
             {combo.previewPriceCents != null ? (

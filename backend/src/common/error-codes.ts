@@ -119,6 +119,14 @@ export const ErrorCode = {
   // v1.30 (§4.29c): el `productId` existe pero NO cuelga del `cardId` de la línea — rechazo validado,
   // NUNCA fusión silenciosa con la carta de set. Mismos endpoints/forma que PRODUCT_NOT_FOUND.
   PRODUCT_CARD_MISMATCH: 'PRODUCT_CARD_MISMATCH',
+  // §BALL (API_CONTRACT_BALL §4/§5): 422 del alta/foto con patrón y de la reclasificación; `CUSTOMER_PIECE` = pieza de un cliente (no se toca su tenencia).
+  PATTERN_FINISH_MISMATCH: 'PATTERN_FINISH_MISMATCH',
+  PATTERN_NOT_FOUND: 'PATTERN_NOT_FOUND',
+  PATTERN_CHOICE_REQUIRED: 'PATTERN_CHOICE_REQUIRED',
+  // §BALL §5 (CB-14): 422 `USE_REVERT` (`pattern:null` sobre pieza con producto de patrón); 409 `NOTHING_TO_REVERT` (sin evento que deshacer).
+  USE_REVERT: 'USE_REVERT',
+  NOTHING_TO_REVERT: 'NOTHING_TO_REVERT',
+  CUSTOMER_PIECE: 'CUSTOMER_PIECE',
   // v1.116⟨ids⟩ (§IDS.4/.8): `attach` de un producto de liga que ya está colgado de una carta.
   STAMPED_PRODUCT_TAKEN: 'STAMPED_PRODUCT_TAKEN',
   // v1.28 (P-18/P-22, §M2 variant-controls): bounty con `enabled:true` sin `priceCents > 0`

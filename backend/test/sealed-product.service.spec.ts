@@ -749,7 +749,7 @@ describe('SealedProductService — set_main REUSA matchTcgcsvGroupByName (P-46-b
   const svEra = [
     { groupId: 22873, name: 'SV01: Scarlet & Violet Base Set', publishedOn: '2025-01-17' },
     { groupId: 23001, name: 'Scarlet & Violet Black Star Promos', publishedOn: '2025-01-17' },
-    { groupId: 23874, name: 'SV: Prismatic Evolutions', publishedOn: '2025-01-17' },
+    { groupId: 23821, name: 'SV: Prismatic Evolutions', publishedOn: '2025-01-17' },
   ];
 
   it('CANARIO P-46-bis: «Scarlet & Violet» (base de era) auto-resuelve a SU base y BAJA presentaciones', async () => {

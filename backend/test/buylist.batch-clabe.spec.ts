@@ -57,6 +57,7 @@ describe('createRequest — CLABE opcional + fallback server-side (§4.16a)', ()
       // v2.0 (P-48): el monto sale de la CURVA sobre el mercado. Sin referencia la línea quedaría
       // `precio_pendiente` (el BIN no gana) y dispararía el gate de INE de Fase 0.3, que NO es lo que
       // estos casos verifican (CLABE/PII). Se le da mercado para que la línea COTICE.
+      findPatternStampRefs: jest.fn().mockResolvedValue(new Map()), // §BALL: sin patrones
       getReference: jest.fn().mockResolvedValue({ status: 'priced', referenceMxnCents: 12500 }),
       // v2.0 (§4.36.5c): el MISMO seam escala Y cierra la cola.
       settlePendingForVariant: jest.fn(async () => undefined),
@@ -238,6 +239,7 @@ describe('batchQuote — errores por-ítem (§4.16b)', () => {
       decideSalePrice: jest.fn(PricingService.prototype.decideSalePrice),
       gradeKeyFor: jest.fn().mockReturnValue('raw:NM'),
       tryGradeKeyFor: jest.fn().mockReturnValue('raw:NM'),
+      findPatternStampRefs: jest.fn().mockResolvedValue(new Map()), // §BALL: sin patrones
       getReference: jest.fn(async (cardId: string) =>
         cardId === 'c-ok'
           ? { status: 'priced', referenceMxnCents: 12500 }

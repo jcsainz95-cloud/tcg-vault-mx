@@ -20,6 +20,28 @@ export interface StampRef {
   finishes: Finish[];
   /** §ALTA-LIGA-2: ¿hereda el precio de la carta normal mientras no tenga `PriceReference` propia? (`CardProduct.inheritsBase`). */
   inheritsBase?: boolean;
+  /**
+   * §BALL: `!= null` ⇒ este «producto alterno» es un PATRÓN de reverse (`CardProduct.kind='variant'` con `pattern`), no una liga. Viaja por la MISMA ruta de
+   * precio que la liga (R_P por su producto), pero NO es liga: `type` es un marcador sin significado (`event_promo`) que ninguna salida debe mostrar
+   * (`isPatternRef` primero). `refFinish` = acabado de la fila de mercado de su producto (TCGCSV lo rotula «Holofoil»; la pieza es `reverse_holo`).
+   */
+  pattern?: { code: string; label: string; refFinish: Finish } | null;
+}
+
+/** §BALL: ¿el producto alterno es un patrón (no una liga)? */
+export function isPatternRef(s: Pick<StampRef, 'pattern'> | null | undefined): boolean {
+  return s?.pattern != null;
+}
+
+/** §BALL: el acabado con que se lee la `PriceReference` de un producto alterno: el de su fila de mercado si es patrón; el de la pieza si es liga. */
+export function refFinishOf(s: Pick<StampRef, 'pattern'>, itemFinish: Finish): Finish {
+  return s.pattern?.refFinish ?? itemFinish;
+}
+
+/** `PatternDTO` del contrato (§BALL.4). */
+export interface PatternDTO {
+  code: string;
+  label: string;
 }
 
 export interface PieceVersion {
@@ -39,6 +61,8 @@ export interface VersionDTO {
   key: string;
   language: CardLanguage;
   stamp: StampDTO | null;
+  /** §BALL: patrón de reverse de la pieza (`null` salvo en piezas con patrón; entonces `stamp` es `null`). */
+  pattern: PatternDTO | null;
 }
 
 /**
@@ -64,11 +88,17 @@ export function stampDtoOf(s: Pick<StampRef, 'type' | 'label' | 'productId'>): S
   return { type: s.type, label: s.label, productId: s.productId };
 }
 
-export function versionDtoOf(v: { language: CardLanguage; stamp: Pick<StampRef, 'type' | 'label' | 'productId'> | null }): VersionDTO {
+export function patternDtoOf(s: Pick<StampRef, 'pattern'> | null | undefined): PatternDTO | null {
+  return s?.pattern ? { code: s.pattern.code, label: s.pattern.label } : null;
+}
+
+export function versionDtoOf(v: { language: CardLanguage; stamp: Pick<StampRef, 'type' | 'label' | 'productId' | 'pattern'> | null }): VersionDTO {
   return {
-    key: versionKeyOf(v.language, v.stamp?.productId ?? null),
+    // §BALL (CB-12, D13): la versión de patrón se llama `en.<code>` (como en `GET …/versions` y en la línea de pedido), no `en.<productId>`.
+    key: v.stamp && isPatternRef(v.stamp) ? `${v.language}.${v.stamp.pattern!.code}` : versionKeyOf(v.language, v.stamp?.productId ?? null),
     language: v.language,
-    stamp: v.stamp ? stampDtoOf(v.stamp) : null,
+    stamp: v.stamp && !isPatternRef(v.stamp) ? stampDtoOf(v.stamp) : null,
+    pattern: patternDtoOf(v.stamp),
   };
 }
 
@@ -277,22 +307,34 @@ export function validateSpanishMarketPct(v: unknown): string | null {
  * (M-95 no lo pide): se toma de la identidad de la pieza (`InventoryItem.cardProductId`), que no es precio.
  */
 export function orderLineVersionOf(
-  oi: { language?: CardLanguage | null; stampType?: StampType | null; stampLabel?: string | null; finish?: Finish | null },
+  oi: { language?: CardLanguage | null; stampType?: StampType | null; stampLabel?: string | null; finish?: Finish | null; patternCode?: string | null; patternLabel?: string | null },
   stampProductId: number | null | undefined,
   fallbackFinish: Finish = 'normal',
 ): { version: VersionDTO; finishLabel: FinishLabel } {
   const language: CardLanguage = oi.language ?? 'en';
   const stamp =
     oi.stampType != null && stampProductId != null ? { type: oi.stampType, label: oi.stampLabel ?? null, productId: stampProductId } : null;
+  // §BALL (CB-5, BALL-12): el patrón sale de lo CONGELADO en la línea (`patternCode/patternLabel`), nunca de la pieza viva: reclasificarla después no cambia el pedido.
+  // Su `key` también sale SOLO de lo congelado (`en.poke_ball`): el `productId` vivo de la pieza puede cambiar al reclasificarla y el pedido no debe moverse.
+  const pattern: PatternDTO | null = oi.patternCode != null ? { code: oi.patternCode, label: oi.patternLabel ?? oi.patternCode } : null;
   return {
-    version: { key: versionKeyOf(language, stamp?.productId ?? null), language, stamp },
+    version: { key: pattern && !stamp ? `${language}.${pattern.code}` : versionKeyOf(language, stamp?.productId ?? null), language, stamp, pattern },
     finishLabel: finishLabelOf(oi.finish ?? fallbackFinish, oi.stampType != null ? (oi.stampLabel ?? null) : null),
   };
 }
 
-/** Lo que el checkout CONGELA de la versión en `OrderItem` (§IDS.1, D-IDS-J). */
-export function frozenVersionColumnsOf(v: PieceVersion): { language: CardLanguage; stampType: StampType | null; stampLabel: string | null } {
-  return { language: v.language, stampType: v.stamp?.type ?? null, stampLabel: v.stamp?.label ?? null };
+/** Lo que el checkout CONGELA de la versión en `OrderItem` (§IDS.1, D-IDS-J; §BALL CB-5: + el patrón). */
+export function frozenVersionColumnsOf(v: PieceVersion): {
+  language: CardLanguage;
+  stampType: StampType | null;
+  stampLabel: string | null;
+  patternCode: string | null;
+  patternLabel: string | null;
+} {
+  // §BALL: un patrón NO es liga: no congela `stampType`; congela su propio código y rótulo (BALL-12).
+  const st = v.stamp && !isPatternRef(v.stamp) ? v.stamp : null;
+  const pat = v.stamp?.pattern ?? null;
+  return { language: v.language, stampType: st?.type ?? null, stampLabel: st?.label ?? null, patternCode: pat?.code ?? null, patternLabel: pat?.label ?? null };
 }
 
 /**
@@ -314,9 +356,17 @@ const INTERNAL_STAMP_TEXT: Record<StampType, string> = {
  * v1.116⟨ids⟩ (API_CONTRACT §IDS.5 «Pedidos por preparar»): `versionInternalLine`, texto de backend de una sola lengua para la
  * hoja, de lo CONGELADO en `OrderItem`: «ES · LIGA · Prize Pack — sello Play! Pokémon, Cosmos Holo». `null` en inglés sin liga.
  */
-export function versionInternalLineOf(v: { language: CardLanguage; stampType: StampType | null; stampLabel: string | null }): string | null {
-  if (v.language === 'en' && v.stampType == null) return null;
+export function versionInternalLineOf(v: {
+  language: CardLanguage;
+  stampType: StampType | null;
+  stampLabel: string | null;
+  /** §BALL (CB-5): el patrón congelado (el operador surte la pieza con ese patrón en el reverso). */
+  patternCode?: string | null;
+  patternLabel?: string | null;
+}): string | null {
+  if (v.language === 'en' && v.stampType == null && v.patternCode == null) return null;
   const parts = [v.language.toUpperCase()];
   if (v.stampType) parts.push(INTERNAL_STAMP_TEXT[v.stampType] + (v.stampLabel ? `, ${v.stampLabel}` : ''));
+  if (v.patternCode != null) parts.push(`PATRÓN · ${v.patternLabel ?? v.patternCode}`);
   return parts.join(' · ');
 }

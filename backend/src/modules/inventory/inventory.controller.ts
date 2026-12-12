@@ -657,8 +657,14 @@ export class InventoryController {
     // v1.116⟨ids⟩ (§IDS.4): `language` (§0-Q, clase E) y `stamped` (`true` | `false`).
     @Query('language') language?: string,
     @Query('stamped') stamped?: string,
+    // §BALL (API_CONTRACT_BALL §4): `?pattern=<code>|none` — código abierto (los patrones nuevos entran solos), así que se valida por FORMA, no por lista.
+    @Query('pattern') pattern?: string,
     @CurrentUser() user?: { id: string; role: Role },
   ) {
+    const patternFilter = pattern == null || pattern.trim() === '' ? undefined : pattern.trim();
+    if (patternFilter !== undefined && patternFilter !== 'none' && !/^[a-z][a-z0-9_]{0,39}$/.test(patternFilter)) {
+      throw BusinessException.badRequest('VALIDATION_ERROR', 'Invalid pattern filter', { field: 'pattern', allowed: ['none', '<pattern code>'] });
+    }
     const languageFilter = parseEnumFilter('language', language, CARD_LANGUAGE_VALUES);
     const stampedFilter = parseEnumFilter('stamped', stamped, STAMPED_FILTER_VALUES);
     // Contrato §M1 v1.28: validados contra sus enums → 400 VALIDATION_ERROR si inválidos.
@@ -678,6 +684,7 @@ export class InventoryController {
       productType: productTypeFilter,
       language: languageFilter,
       stamped: stampedFilter === undefined ? undefined : stampedFilter === 'true',
+      pattern: patternFilter,
       isOwner: user?.role === Role.super_admin,
       page: Math.max(1, parseInt(page, 10) || 1),
       pageSize: Math.min(100, Math.max(1, parseInt(pageSize, 10) || 20)),
@@ -736,8 +743,8 @@ export class InventoryController {
 
   /** v1.116⟨ids⟩ (API_CONTRACT §IDS.4): combinaciones acabado × idioma × liga de una carta, con su precio, y candidatas. */
   @Get('inventory/cards/:cardId/versions')
-  cardVersions(@Param('cardId') cardId: string) {
-    return this.versionsOrThrow().versionsFor(cardId);
+  cardVersions(@Param('cardId') cardId: string, @CurrentUser() user: { id: string; role: Role }) {
+    return this.versionsOrThrow().versionsFor(cardId, user.role);
   }
 
   /**

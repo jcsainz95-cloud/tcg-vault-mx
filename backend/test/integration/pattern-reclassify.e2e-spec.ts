@@ -32,12 +32,29 @@ describe('E2E — §PRICE-PATTERN', () => {
   const today = () => new Date(new Date().toISOString().slice(0, 10));
   const key = (cardId: string, finish: string) => ({ cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish: finish as 'holofoil' });
 
+  /** Las cartas de los casos que miden la REGLA ORIGINAL de «el patrón único es la base del combo»: solo rige con piezas vivas sin versión (§BALL 3.3). CA-1/CA-2 (CB-7) NO van aquí: siembran su pieza viva a la vista. */
+  const LIVE_CARDS = new Set(['A', 'W']);
+  /** §BALL 3.3 / BALL-5: una pieza viva sin versión (`cardProductId NULL`) por acabado — lo que mantiene encendida la red de lectura de ESE combo. */
+  async function livePieces(cardId: string, tag: string, finishes: readonly ('normal' | 'reverse_holo' | 'holofoil')[]) {
+    for (const f of finishes) {
+      await h.prisma.inventoryItem.create({
+        data: { folio: `PPL-${run}-${tag}-${f}`, cardId, productType: 'raw', rawCondition: 'NM', acquisitionType: 'compra', acquisitionCostCents: 1, finish: f, status: 'in_stock', ownerType: 'platform' } as any,
+      });
+    }
+  }
   async function card(n: string, finishes: ('normal' | 'holofoil' | 'reverse_holo')[], name = `Noctowl ${run} ${n}`) {
     const baseId = (pid += 1_000_000);
     const c = await h.prisma.card.create({
       data: { externalId: `pp-${run}-${n}`, setId, name, number: n, rarity: 'Common', rarityCanonical: 'Common', availableFinishes: finishes, tcgplayerId: String(baseId) },
     });
     cardIds.push(c.id);
+    // §BALL (red de lectura 3.3): estos casos describen el comportamiento de ANTES (el patrón único vale como base del combo); eso hoy solo rige para combos con
+    // ≥ 1 pieza viva sin versión. Cada acabado de la carta lleva una pieza viva para que la red esté ACTIVA y se siga midiendo la regla original.
+    for (const f of LIVE_CARDS.has(n) ? (['normal', 'reverse_holo', 'holofoil'] as const) : []) {
+      await h.prisma.inventoryItem.create({
+        data: { folio: `PPL-${run}-${cardIds.length}-${f}`, cardId: c.id, productType: 'raw', rawCondition: 'NM', acquisitionType: 'compra', acquisitionCostCents: 1, finish: f, status: 'in_stock', ownerType: 'platform' } as any,
+      });
+    }
     return { id: c.id, baseId, name };
   }
   /** Un `CardProduct` + una PriceReference de mercado por acabado (MXN en centavos). */
@@ -157,8 +174,9 @@ describe('E2E — §PRICE-PATTERN', () => {
     expect(r1.reclassified).toBeGreaterThanOrEqual(2);
     const kinds = (await h.prisma.cardProduct.findMany({ where: { cardId: A.id }, orderBy: { tcgplayerProductId: 'asc' } })).map((p) => p.kind);
     expect(kinds).toEqual(['set_base', 'variant', 'variant']);
-    // v2 (6.1): el Master Ball Pattern es el ÚNICO producto con precio en «normal» ⇒ ese acabado SE CONSERVA (y su precio); no hay acabado fantasma
-    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: A.id } })).availableFinishes).toEqual(expect.arrayContaining(['normal', 'reverse_holo', 'holofoil']));
+    // v2 (6.1) + BALL B1 (CB-11): el Master Ball Pattern es el ÚNICO producto con precio en «normal»: su PRECIO se conserva para la pieza viva (red de lectura),
+    // pero el acabado NO se ofrece (availableFinishes sale solo de los productos set_base/other); no hay acabado fantasma
+    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: A.id } })).availableFinishes).toEqual(['reverse_holo', 'holofoil']);
     expect((await refOf(A.id, 'normal'))?.referenceMxnCents).toBe(2000);
     // el precio publicado se recalculó y la corrección quedó auditada
     const after = await h.prisma.listingPrice.findUniqueOrThrow({ where: { inventoryItemId: pieceA } });
@@ -178,18 +196,19 @@ describe('E2E — §PRICE-PATTERN', () => {
     expect(await h.prisma.auditLog.count({ where: { action: 'pricing.pattern_correction', entityId: A.id } })).toBe(audits);
   });
 
-  it('un patrón YA `variant` (creado por el import) cuyo precio llegó después: la corrida diaria mete su acabado a availableFinishes y la lectura lo conserva', async () => {
+  it('un patrón YA `variant` (creado por el import) cuyo precio llegó después: la corrida diaria NO mete su acabado a availableFinishes (BALL B1) y la lectura conserva su precio para la pieza viva', async () => {
     const W = await card('W', ['normal']);
     await product(W, W.baseId, W.name, { normal: 100 });
     await product(W, W.baseId + 1, `${W.name} (Poke Ball Pattern)`, { holofoil: 4400 }, undefined, 'variant');
     expect((await h.prisma.card.findUniqueOrThrow({ where: { id: W.id } })).availableFinishes).toEqual(['normal']);
     await job.run();
-    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: W.id } })).availableFinishes).toEqual(expect.arrayContaining(['normal', 'holofoil']));
+    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: W.id } })).availableFinishes).toEqual(['normal']);
     expect((await refOf(W.id, 'holofoil'))?.referenceMxnCents).toBe(4400);
   });
 
-  it('CA-1 Klink 061: base solo Normal/Reverse y el patrón es el ÚNICO holofoil ⇒ el Holofoil CONSERVA su precio (JAMÁS PRICE_PENDING) y entra a availableFinishes; 0 expuestos', async () => {
+  it('CA-1 Klink 061 (BALL-4/5/6, B1): base solo Normal/Reverse y el patrón es el ÚNICO holofoil ⇒ CON una pieza viva sin versión el Holofoil CONSERVA su precio (JAMÁS PRICE_PENDING) pero NO entra a availableFinishes (nunca se ofrece); 0 expuestos', async () => {
     const B = await card('B', ['normal', 'reverse_holo']);
+    await livePieces(B.id, 'B', ['normal', 'reverse_holo', 'holofoil']); // §3.3: la red de lectura solo existe con piezas vivas
     await product(B, B.baseId, B.name, { normal: 100, reverse_holo: 150 });
     const pat = await product(B, B.baseId + 1, `${B.name} (Master Ball Pattern)`, { holofoil: 7700 });
     const before = (await refOf(B.id, 'holofoil'))?.referenceMxnCents;
@@ -197,13 +216,27 @@ describe('E2E — §PRICE-PATTERN', () => {
     const r = await job.run();
     expect((await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: pat.id } })).kind).toBe('variant');
     expect((await refOf(B.id, 'holofoil'))?.referenceMxnCents).toBe(7700);
-    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: B.id } })).availableFinishes).toEqual(expect.arrayContaining(['normal', 'reverse_holo', 'holofoil']));
+    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: B.id } })).availableFinishes).not.toContain('holofoil'); // BALL-4/CB-11: antes exigía lo contrario
     expect(await h.prisma.auditLog.count({ where: { action: 'pricing.pattern_correction', entityId: B.id } })).toBe(0);
     expect(r.trialRejected).toBe(0);
   });
 
-  it("CA-2 Erika's Oddish 001 Ascended Heroes: reversos únicos «(Poke Ball)» y «(Energy Symbol Pattern)» ⇒ el Reverse Holofoil queda con el de MENOR precio (centavos), 0 expuestos", async () => {
+  it('CA-1 gemela (BALL-4/5, CB-7): la MISMA carta con 0 piezas vivas ⇒ sin Holofoil: el patrón NO se lee como Holofoil de la base, `holofoil` no entra a availableFinishes y no hay PRICE_PENDING inventado para la base', async () => {
+    const B0 = await card('B0', ['normal', 'reverse_holo']); // 0 piezas vivas
+    await product(B0, B0.baseId, B0.name, { normal: 100, reverse_holo: 150 });
+    const pat = await product(B0, B0.baseId + 1, `${B0.name} (Master Ball Pattern)`, { holofoil: 7700 }, undefined, 'variant'); // como lo deja el import (BALL §2a)
+    expect(await h.prisma.inventoryItem.count({ where: { cardId: B0.id } })).toBe(0);
+    const r = await job.run();
+    expect((await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: pat.id } })).kind).toBe('variant');
+    expect((await refOf(B0.id, 'holofoil'))?.referenceMxnCents).toBeUndefined();
+    expect((await h.prisma.card.findUniqueOrThrow({ where: { id: B0.id } })).availableFinishes).not.toContain('holofoil');
+    expect((await refOf(B0.id, 'reverse_holo'))?.referenceMxnCents).toBe(150); // la base no se movió
+    expect(r.trialRejected).toBe(0);
+  });
+
+  it("CA-2 Erika's Oddish 001 Ascended Heroes (BALL-5): reversos únicos «(Poke Ball)» y «(Energy Symbol Pattern)» ⇒ CON una pieza viva el Reverse Holofoil queda con el de MENOR precio (centavos), 0 expuestos", async () => {
     const O = await card('O', ['normal', 'reverse_holo'], `Erikas Oddish ${run}`);
+    await livePieces(O.id, 'O', ['normal', 'reverse_holo', 'holofoil']);
     await product(O, O.baseId, O.name, { normal: 300 });
     await product(O, O.baseId + 1, `${O.name} (Poke Ball)`, { reverse_holo: 40 }, undefined, 'set_base');
     await product(O, O.baseId + 2, `${O.name} (Energy Symbol Pattern)`, { reverse_holo: 25 }, undefined, 'set_base');
@@ -212,6 +245,20 @@ describe('E2E — §PRICE-PATTERN', () => {
     expect((await h.prisma.cardProduct.findMany({ where: { cardId: O.id, kind: 'variant' } })).length).toBe(2);
     expect((await refOf(O.id, 'reverse_holo'))?.referenceMxnCents).toBe(25);
     expect(await h.prisma.auditLog.count({ where: { action: 'pricing.pattern_correction', entityId: O.id } })).toBe(0);
+  });
+
+  it("CA-2 gemela (BALL-5/23, CB-7): la misma carta de Ascended Heroes con 0 piezas vivas ⇒ sin Reverse Holofoil inventado (el patrón ES la versión, no la base) y sin correcciones", async () => {
+    const O0 = await card('O0', ['normal', 'reverse_holo'], `Erikas Oddish ${run} cero`);
+    await product(O0, O0.baseId, O0.name, { normal: 300 });
+    await product(O0, O0.baseId + 1, `${O0.name} (Poke Ball)`, { reverse_holo: 40 }, undefined, 'variant'); // como lo deja el import (BALL §2a)
+    await product(O0, O0.baseId + 2, `${O0.name} (Energy Symbol Pattern)`, { reverse_holo: 25 }, undefined, 'variant');
+    expect(await h.prisma.inventoryItem.count({ where: { cardId: O0.id } })).toBe(0);
+    const r = await job.run();
+    expect(r.trialRejected).toBe(0);
+    expect((await h.prisma.cardProduct.findMany({ where: { cardId: O0.id, kind: 'variant' } })).length).toBe(2);
+    expect((await refOf(O0.id, 'reverse_holo'))?.referenceMxnCents).toBeUndefined();
+    expect((await refOf(O0.id, 'normal'))?.referenceMxnCents).toBe(300);
+    expect(await h.prisma.auditLog.count({ where: { action: 'pricing.pattern_correction', entityId: O0.id } })).toBe(0);
   });
 
   it('precio a mano / override manual (tier manual) NO cambia con la reclasificación', async () => {
@@ -441,13 +488,13 @@ describe('E2E — §PRICE-PATTERN', () => {
     expect((await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: lg.id } })).kind).toBe('set_base');
   });
 
-  it('el job usa el MISMO clasificador (acentos): «(Poké Ball Pattern)» ⇒ variant; «(Pokéball)» pegado no', async () => {
+  it('el job usa el MISMO clasificador (acentos): «(Poké Ball Pattern)» y (§BALL-1) «(Pokéball)» pegado ⇒ variant', async () => {
     const X = await card('X', ['holofoil']);
     await product(X, X.baseId, X.name, { holofoil: 305 });
     const a = await product(X, X.baseId + 1, `${X.name} (Poké Ball Pattern)`, { holofoil: 900 }, LO_UUID()); // hoy gana el patrón (uuid menor) ⇒ la bajada a 305 no es una subida
     const b = await product(X, X.baseId + 2, `${X.name} (Pokéball)`, { holofoil: 300 });
     await job.run();
-    expect([(await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: a.id } })).kind, (await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: b.id } })).kind]).toEqual(['variant', 'set_base']);
+    expect([(await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: a.id } })).kind, (await h.prisma.cardProduct.findUniqueOrThrow({ where: { id: b.id } })).kind]).toEqual(['variant', 'variant']);
   });
 
   it('`pattern_classify_enabled=off` revierte variant → set_base y el job no vuelve a crear variantes; CA-8: `pattern_correction_cap` ya no existe (PUT ⇒ 422, ni se lee ni se lista)', async () => {
@@ -541,7 +588,9 @@ describe('E2E — §PRICE-PATTERN', () => {
   const trialAudits = (cardId: string) => h.prisma.auditLog.count({ where: { action: 'pricing.pattern_trial_rejected', entityId: cardId } });
   /** Deja la BD de la prueba sin candidatos ni memoria de cuarentena (cada prueba de 6.6 parte de cero y no contamina a la siguiente). */
   async function clean() {
-    const pats = (await h.prisma.cardProduct.findMany({ where: { cardId: { in: cardIds }, name: { contains: 'Pattern)' } }, select: { id: true } })).map((p) => p.id);
+    // §BALL: las piezas vivas que activan la red de lectura son de los casos de la regla original; los demás casos no deben heredarlas.
+    await h.prisma.inventoryItem.deleteMany({ where: { folio: { startsWith: `PPL-${run}-` } } });
+    const pats = (await h.prisma.cardProduct.findMany({ where: { cardId: { in: cardIds }, OR: [{ name: { contains: 'Pattern)' } }, { name: { contains: 'Ball)' } }, { name: { contains: 'Symbol)' } }, { kind: 'variant' }] }, select: { id: true } })).map((p) => p.id);
     await h.prisma.priceReference.deleteMany({ where: { cardProductId: { in: pats } } });
     await h.prisma.cardProduct.deleteMany({ where: { id: { in: pats } } });
     await h.prisma.configSetting.deleteMany({ where: { key: 'pattern_quarantine' } });

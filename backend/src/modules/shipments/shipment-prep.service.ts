@@ -270,7 +270,7 @@ export class ShipmentPrepService {
     const originIds = [...origins.values()].flatMap((o) => (o ? [o.orderItemId] : []));
     const frozenVersion = new Map(
       (originIds.length > 0
-        ? await db.orderItem.findMany({ where: { id: { in: originIds } }, select: { id: true, language: true, stampType: true, stampLabel: true } })
+        ? await db.orderItem.findMany({ where: { id: { in: originIds } }, select: { id: true, language: true, stampType: true, stampLabel: true, patternCode: true, patternLabel: true } })
         : []
       ).map((oi) => [oi.id, oi]),
     );
@@ -281,7 +281,7 @@ export class ShipmentPrepService {
       : [];
     const pieceStamps = new Map(
       (pieceStampIds.length > 0
-        ? await db.cardProduct.findMany({ where: { tcgplayerProductId: { in: pieceStampIds }, kind: 'stamped' }, select: { tcgplayerProductId: true, stampType: true, stampLabel: true } })
+        ? await db.cardProduct.findMany({ where: { tcgplayerProductId: { in: pieceStampIds }, OR: [{ kind: 'stamped' }, { kind: 'variant', pattern: { not: null } }] }, select: { tcgplayerProductId: true, stampType: true, stampLabel: true, pattern: true, patternLabel: true } })
         : []
       ).map((cp) => [cp.tcgplayerProductId, cp]),
     );
@@ -339,7 +339,7 @@ export class ShipmentPrepService {
           if (kind !== 'vault_withdrawal') return null;
           const st = p.cardProductId != null ? pieceStamps.get(p.cardProductId) : undefined;
           // Una fila sin columna de idioma (anterior a M-95 o doble de prueba) es inglés: sin liga ⇒ `null`, la línea de siempre.
-          return versionInternalLineOf({ language: p.language ?? 'en', stampType: st?.stampType ?? null, stampLabel: st?.stampLabel ?? null });
+          return versionInternalLineOf({ language: p.language ?? 'en', stampType: st?.stampType ?? null, stampLabel: st?.stampLabel ?? null, patternCode: st?.pattern ?? null, patternLabel: st?.patternLabel ?? null });
         })(),
       };
       return {

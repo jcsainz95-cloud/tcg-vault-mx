@@ -14,8 +14,11 @@ import { normalizeMatchText } from './card-version';
 
 export const MAX_PRODUCT_NAME_LENGTH = 200;
 
+/** §BALL: el acabado de toda versión con patrón (impresión de reverso; TCGCSV la rotula «Holofoil» por tener un solo subtipo). `CardProduct.finishes` NO se toca. */
+export const PATTERN_FINISH = 'reverse_holo' as const;
+
 /** Las palabras que hacen «versión alterna» a un sufijo `( … )`, con límite de palabra (sobre texto YA normalizado, sin acentos). */
-const VARIANT_WORDS = /\b(?:pattern|ball|energy symbol)\b/;
+const VARIANT_WORDS = /\b(?:pattern|[a-z]*ball|energy symbol)\b/;
 
 /** NFKD + sin marcas diacríticas + minúsculas (no toca espacios ni símbolos: el sufijo se busca con «(» y «)» reales). */
 function foldName(name: string): string {
@@ -34,9 +37,59 @@ export function trailingParenthetical(name: string): string | null {
 
 /** Solo el paréntesis FINAL: «Ultra Ball», «Poké Ball» (cartas de entrenador, sin paréntesis) NO califican. */
 export function isVariantProductName(name: string | null | undefined): boolean {
-  if (typeof name !== 'string' || name.length === 0 || name.length > MAX_PRODUCT_NAME_LENGTH) return false;
+  return variantInnerOf(name) != null;
+}
+
+/** El paréntesis final YA plegado (sin acentos, minúsculas) si es de «versión alterna»; `null` si no. UN solo lugar que aplica `VARIANT_WORDS`. */
+function variantInnerOf(name: string | null | undefined): string | null {
+  if (typeof name !== 'string' || name.length === 0 || name.length > MAX_PRODUCT_NAME_LENGTH) return null;
   const inner = trailingParenthetical(name);
-  return inner != null && VARIANT_WORDS.test(foldName(inner));
+  if (inner == null) return null;
+  const folded = foldName(inner);
+  return VARIANT_WORDS.test(folded) ? folded : null;
+}
+
+/** §BALL: sufijos que mandan sobre el patrón (promo/deck exclusive): «(Ball League)» NO es un patrón. */
+const NON_PATTERN_WORDS = /\b(?:promo|staff|league|prerelease|pre-release|jumbo|exclusive)\b/;
+
+/** §BALL: el código de patrón y su rótulo original. */
+export interface PatternParse {
+  /** `^[a-z][a-z0-9_]{0,39}$`. */
+  code: string;
+  /** Texto original del sufijo («Poke Ball Pattern»); lo que se muestra si el front no traduce el código. */
+  label: string;
+}
+
+/** §BALL: cota del rótulo guardado (`CardProduct.patternLabel`). */
+export const MAX_PATTERN_LABEL_LENGTH = 100;
+const MAX_PATTERN_CODE_LENGTH = 40;
+
+/**
+ * §BALL ⭐ LA ÚNICA FUNCIÓN que convierte el nombre de un producto TCGplayer en el código de patrón (prohibido un segundo regex): se apoya en
+ * `variantInnerOf` (el mismo sufijo que decide `isVariantProductName`). «Poke Ball Pattern»/«Poke Ball»/«Pokéball» ⇒ `poke_ball`;
+ * «Energy Symbol Pattern» ⇒ `energy_symbol`; sin lista de sets ni de códigos. Slug vacío o > 40 ⇒ `other` (+ rótulo original).
+ */
+export function parsePatternSuffix(name: string | null | undefined): PatternParse | null {
+  const folded = variantInnerOf(name);
+  if (folded == null || NON_PATTERN_WORDS.test(folded)) return null;
+  const original = (trailingParenthetical(name as string) ?? '').trim().replace(/\s+/g, ' ');
+  const label = original.slice(0, MAX_PATTERN_LABEL_LENGTH);
+  const words = folded
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 0)
+    .flatMap((w) => (w.length > 4 && w.endsWith('ball') ? [w.slice(0, -4), 'ball'] : [w]));
+  if (words[words.length - 1] === 'pattern') words.pop();
+  const slug = words.join('_');
+  if (!/^[a-z][a-z0-9_]*$/.test(slug) || slug.length > MAX_PATTERN_CODE_LENGTH) return { code: 'other', label };
+  return { code: slug, label };
+}
+
+/** Códigos con rótulo es/en en el front (API_CONTRACT_BALL §4); cualquier otro se avisa una vez (`catalog.pattern_new_code`). */
+export const KNOWN_PATTERN_CODES: ReadonlySet<string> = new Set(['poke_ball', 'master_ball', 'friend_ball', 'love_ball', 'quick_ball', 'dusk_ball', 'energy_symbol']);
+
+/** El patrón de un producto YA clasificado `variant`: lo que dice `parsePatternSuffix`, o `other` + el paréntesis original si el nombre es raro. Nunca `null`. */
+export function patternOfVariantName(name: string): PatternParse {
+  return parsePatternSuffix(name) ?? { code: 'other', label: (trailingParenthetical(name) ?? name).trim().replace(/\s+/g, ' ').slice(0, MAX_PATTERN_LABEL_LENGTH) };
 }
 
 /** Pre-filtro SQL (`ILIKE`, un SUPERCONJUNTO barato) para el job: la decisión final la toma `isVariantProductName`. */

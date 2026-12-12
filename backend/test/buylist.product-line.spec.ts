@@ -74,6 +74,7 @@ function svcWith(opts: {
     decideSalePrice: jest.fn(PricingService.prototype.decideSalePrice),
     gradeKeyFor: jest.fn().mockReturnValue('raw:NM'),
     tryGradeKeyFor: jest.fn().mockReturnValue('raw:NM'),
+    canonicalProductId: jest.fn(async (id: number) => id), // §BALL BALL-S2: sin patrones, el id vuelve igual
     findCardProductByTcgId: jest.fn(async (tcgId: number) => products[tcgId] ?? null),
     getReferenceByCardProduct: jest.fn(async (cpId: string, _pt: any, _gk: any, finish: string) => {
       const cents = productRefs[`${cpId}|${finish}`];
@@ -299,6 +300,7 @@ describe('M-32 createRequest — snapshot + escalada de pendiente con cardProduc
       decideSalePrice: jest.fn(PricingService.prototype.decideSalePrice),
       gradeKeyFor: jest.fn().mockReturnValue('raw:NM'),
       tryGradeKeyFor: jest.fn().mockReturnValue('raw:NM'),
+      canonicalProductId: jest.fn(async (id: number) => id), // §BALL BALL-S2: sin patrones, el id vuelve igual
       findCardProductByTcgId: jest.fn(async (tcgId: number) => opts.products[tcgId] ?? null),
       getReferenceByCardProduct: jest.fn(async (cpId: string, _pt: any, _gk: any, finish: string) => {
         const cents = opts.productRefs[`${cpId}|${finish}`];

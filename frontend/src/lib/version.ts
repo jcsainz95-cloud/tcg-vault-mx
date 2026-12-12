@@ -4,15 +4,16 @@
  * servidor (IDS-F3: «ningún `optionKey` compuesto en el navegador»). Aquí solo se ELIGE entre lo que el servidor dio
  * y se AGRUPA para pintar.
  */
-import type { CardLanguage, FinishLabel, StampType, VersionDTO, VersionOptionDTO } from '@/types/contract';
+import type { CardLanguage, FinishLabel, PatternDTO, StampType, VersionDTO, VersionOptionDTO } from '@/types/contract';
 
 /**
  * Inglés sin liga: la versión «de siempre». En superficies de cliente no lleva insignia (IDS-UX.1) ni línea de versión
  * (`VersionText`), y su teja enlaza a la ficha sin `?version=` (§IDS.5; el arnés E2E lo deriva de aquí,
  * `e2e/utils/catalog-tile.ts`). La forma es estructural (`language: string`) para que el arnés la use con sus DTO.
  */
-export function isDefaultVersion(v: { language: string; stamp?: unknown } | null | undefined): boolean {
-  return !v || (v.language === 'en' && v.stamp == null);
+export function isDefaultVersion(v: { language: string; stamp?: unknown; pattern?: unknown } | null | undefined): boolean {
+  // §BALL: una versión con patrón (Poké Ball…) nunca es la «de siempre».
+  return !v || (v.language === 'en' && v.stamp == null && v.pattern == null);
 }
 
 /** Tipos que el cliente lee como «de liga» (D-6 v3); el resto son promos con su nombre («Prerelease», «Staff», «De torneo»). */
@@ -39,7 +40,7 @@ export function preselectVersionOption(
     const sameVersion = versions.filter((v) => v.version.stamp != null && v.version.key === param);
     if (sameVersion.length > 0) return cheapestFirst(sameVersion);
   }
-  const en = versions.find((v) => v.version.key === 'en');
+  const en = versions.find((v) => v.version.key === 'en' && !v.version.pattern);
   if (en) return en;
   return cheapestFirst(versions);
 }
@@ -54,6 +55,8 @@ export interface VersionRow {
   /** Identidad de la fila para React (no es una clave de API). */
   id: string;
   stamp: VersionDTO['stamp'];
+  /** §BALL: fila de una versión con patrón (sin liga). */
+  pattern: PatternDTO | null;
   finishLabel: FinishLabel | null;
   cells: Partial<Record<CardLanguage, VersionOptionDTO>>;
   /** D-IDS-6: hay otra fila con el mismo tipo y el mismo `finishLabel` ⇒ el rótulo añade `stamp.label`. */
@@ -70,10 +73,11 @@ export function versionRows(versions: readonly VersionOptionDTO[]): VersionRow[]
   const byId = new Map<string, VersionRow>();
   for (const v of versions) {
     const stamp = v.version.stamp;
-    const id = stamp ? `stamp:${stamp.productId}:${v.finish ?? ''}` : 'base';
+    const pattern = !stamp ? v.version.pattern ?? null : null;
+    const id = stamp ? `stamp:${stamp.productId}:${v.finish ?? ''}` : pattern ? `pattern:${pattern.code}:${v.finish ?? ''}` : 'base';
     let row = byId.get(id);
     if (!row) {
-      row = { id, stamp, finishLabel: v.finishLabel, cells: {}, needsStampLabel: false };
+      row = { id, stamp, pattern, finishLabel: v.finishLabel, cells: {}, needsStampLabel: false };
       byId.set(id, row);
       rows.push(row);
     }
@@ -94,6 +98,8 @@ export function versionRows(versions: readonly VersionOptionDTO[]): VersionRow[]
  * acabado distinto (o la base no tiene un acabado único, `finishLabel null`).
  */
 export function isExtendedForm(rows: readonly VersionRow[]): boolean {
+  // §BALL: una versión con patrón siempre lleva rótulo de fila (el nombre no cabe como insignia dentro de la burbuja).
+  if (rows.some((r) => r.pattern != null)) return true;
   const stamped = rows.filter((r) => r.stamp != null);
   if (stamped.length >= 2) return true;
   if (stamped.length === 0) return false;

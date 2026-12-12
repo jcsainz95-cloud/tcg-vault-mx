@@ -66,6 +66,7 @@ function buildPricing(opts: {
     decideSalePrice: jest.fn(PricingService.prototype.decideSalePrice),
     gradeKeyFor: jest.fn(({ rawCondition }: { rawCondition?: string }) => `raw:${rawCondition ?? 'NM'}`),
     tryGradeKeyFor: jest.fn(({ rawCondition }: { rawCondition?: string }) => `raw:${rawCondition ?? 'NM'}`),
+    findPatternStampRefs: jest.fn().mockResolvedValue(new Map()), // §BALL: sin patrones
     getReference: jest.fn(async () =>
       opts.referenceMxnCents == null
         ? { status: 'pending' }

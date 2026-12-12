@@ -14,6 +14,8 @@ export interface ListingSpecProps {
    * ficha técnica raw lo usa en lugar del nombre de `finish` (dos versiones de liga del mismo tipo se distinguen así).
    */
   finishLabel?: FinishLabel;
+  /** §BALL-25: texto ya traducido que sustituye al acabado («Poké Ball», «Reverse normal»); gana sobre `finishLabel`. */
+  finishText?: string;
   gradingCompany?: GradingCompany;
   gradeValue?: string;
   certNumber?: string;
@@ -38,6 +40,7 @@ export function ListingSpec({
   sealedSubtype,
   finish,
   finishLabel,
+  finishText,
   gradingCompany,
   gradeValue,
   certNumber,
@@ -78,9 +81,11 @@ export function ListingSpec({
     // §IDS-UX.8 candado 15: en el renglón compacto (teja, 152 px a 360) el acabado de cliente va en su forma corta
     // («Cosmos», «1st Edition»): «RAW · NM · COSMOS HOLO» envolvía a dos renglones (medido: 22 px, +11 a la fila).
     // ⛔ Nunca elipsis. El nombre completo sigue en la ficha y en el nombre accesible (`fullFinish`).
-    if (finishLabel) fullFinish = t(`version.finishLabel.${finishLabel}`);
+    if (finishLabel && !finishText) fullFinish = t(`version.finishLabel.${finishLabel}`);
     parts.push(
-      finishLabel
+      finishText
+        ? finishText
+        : finishLabel
         ? t(compact ? `version.finishLabelShort.${finishLabel}` : `version.finishLabel.${finishLabel}`)
         : t(`finish.${finish}`),
     );

@@ -2367,7 +2367,10 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // No son conjuntos de tokens. ⛔ `QUERY_SIN_NOMBRE` NO sube.
     // ⭐ §FOTO — 155 → **157**: `from`/`to` (días MX, 400 `{field}`) de `GET /admin/photo/usage`; no son conjuntos de tokens.
     // ⭐ §SPEI — 157 → **159**: `from`/`to` (días MX, 400 `{field}`) de `GET /admin/spei/finance`; no son conjuntos de tokens.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(159);
+    // ⭐ §BALL — 159 → **164** (ratificado por el arquitecto, `API_CONTRACT_BALL.md` §9 / CB-1, cea46419): `items::pattern` y
+    // `pattern-review::{pattern,setCode,cursor,limit}`. Código abierto (`^[a-z][a-z0-9_]{0,39}$`|`none`), código de set y paginación; ninguno es un conjunto
+    // cerrado de tokens ⇒ `NO_ENUM_POR_RUTA`, sin fila en `REGISTRO` (se queda en 127) y los pendientes en 19.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(164);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

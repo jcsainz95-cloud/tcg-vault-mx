@@ -32,6 +32,7 @@ import { ApiClientError } from '@/lib/api-client';
 import { CostCaptureField } from '@/components/admin/CostCaptureField';
 import { acquisitionCostFor } from '@/lib/api/inventory-cost';
 import { IdsCaptureFields } from './IdsCaptureFields';
+import { PatternField } from '@/components/domain/PatternField';
 import { useIdsCapture } from './useIdsCapture';
 import { STALE_PRODUCT_CODES } from './ids-capture';
 
@@ -152,6 +153,9 @@ export function AddItemModal({ onClose, onToast, initialQuery }: AddItemModalPro
   // Mensaje de error en el CONTEXTO DEL ALTA ADMIN (P-4.2).
   function messageForCode(code: string | undefined, message?: string): string {
     if (code && t.has(`errorByCode.${code}`)) return t(`errorByCode.${code}`);
+    if (code === 'PATTERN_CHOICE_REQUIRED') return tRoot('pattern.serverRequired');
+    if (code === 'PATTERN_NOT_FOUND') return tRoot('pattern.notFound');
+    if (code === 'PATTERN_FINISH_MISMATCH') return tRoot('pattern.finishMismatch');
     if (code && tRoot.has(`admin.costCapture.errors.${code}`)) return tRoot(`admin.costCapture.errors.${code}`);
     if (code && tRoot.has(`error.${code}`)) return tRoot(`error.${code}`);
     return message ?? tc('errorGeneric');
@@ -312,7 +316,7 @@ export function AddItemModal({ onClose, onToast, initialQuery }: AddItemModalPro
           ) : (
             <Button
               onClick={() => create.mutate()}
-              disabled={!selectedCard || gradedCertMissing || costMissing || create.isPending || (idsEnabled && !ids.model.canCreate)}
+              disabled={!selectedCard || gradedCertMissing || costMissing || create.isPending || (idsEnabled && (!ids.model.canCreate || ids.patternPending))}
               loading={create.isPending}
             >
               {t('createItem')}
@@ -640,6 +644,10 @@ export function AddItemModal({ onClose, onToast, initialQuery }: AddItemModalPro
             onAttached={ids.onAttached}
           onManualCreated={ids.onManualCreated}
           />
+        )}
+        {/* §BALL-9: carta con versiones de patrón + reverse ⇒ elegir la versión (sin predeterminado). */}
+        {idsEnabled && selectedCard && ids.patternRequired && (
+          <PatternField options={ids.patternOptions} value={ids.pattern} onChange={ids.setPattern} showRequired={ids.patternPending} />
         )}
         {productType === 'graded' && (
           <>

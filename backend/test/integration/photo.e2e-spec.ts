@@ -871,4 +871,79 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
       expect((await shot(admin)).body.status).toBe('matched');
     });
   });
+  // ------------------------------------------------------------------------------- §BALL (BALL-21/22/23 · CB-3/CB-8/CB-10)
+  describe('§BALL · patrones en la foto (BALL-21/22/23)', () => {
+    let pid = 700_000_000 + Math.floor(Math.random() * 90_000_000);
+    /** Carta + productos `variant` con patrón y su mercado (holofoil, como TCGCSV rotula el patrón). */
+    async function mkPatternCard(tag: string, number: string, finishes: string[], patterns: { code: string; label: string; cents: number }[]) {
+      const c = await mkCard(tag, number, { finishes, market: 100000 });
+      const out: { code: string; productId: number }[] = [];
+      for (const p of patterns) {
+        const productId = (pid += 1);
+        const cp = await h.prisma.cardProduct.create({
+          data: { cardId: c.id, tcgplayerProductId: productId, kind: 'variant', name: `${c.name} (${p.label})`, finishes: ['holofoil'] as never, pattern: p.code, patternLabel: p.label },
+        });
+        await h.prisma.priceReference.create({
+          data: { cardId: c.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', cardProductId: cp.id, source: 'tcgcsv_singles', priceUsdCents: null, priceMxnCents: p.cents, capturedDate: new Date(), refKind: 'market' } as never,
+        });
+        out.push({ code: p.code, productId });
+      }
+      return { id: c.id, products: out };
+    }
+    const MONEY = /marketCents|buySuggestedCents|prefill|costCents/;
+
+    it('BALL-21/22: `patternOptions[{code,label,cardProductId}]` (orden `code`) y `reverseNormal` en alta y quote, a todo rol; `versions[].pattern` es objeto; el operador no ve dinero', async () => {
+      const c = await mkPatternCard('BP1', '61', ['normal', 'reverse_holo'], [
+        { code: 'poke_ball', label: 'Poke Ball Pattern', cents: 14200 },
+        { code: 'master_ball', label: 'Master Ball Pattern', cents: 95200 },
+      ]);
+      nextRead = read({ name: 'Foto BP1', number: '61', finish: 'reverse' });
+      const want = [
+        { code: 'master_ball', label: 'Master Ball Pattern', cardProductId: c.products[1].productId },
+        { code: 'poke_ball', label: 'Poke Ball Pattern', cardProductId: c.products[0].productId },
+      ];
+      const a = await shot(admin);
+      expect(a.body.candidates[0]).toMatchObject({ patternOptions: want, reverseNormal: true });
+      // BALL-21: la FORMA exacta de cada nombre de §9 (sin claves de más: nada de `pattern` string, `productId` ni dinero en `patternOptions`)
+      expect(a.body.candidates[0].patternOptions.map((p: any) => Object.keys(p).sort())).toEqual([['cardProductId', 'code', 'label'], ['cardProductId', 'code', 'label']]);
+      expect(typeof a.body.candidates[0].reverseNormal).toBe('boolean');
+      const versions: any[] = a.body.candidates[0].versions;
+      const poke = versions.find((v) => v.pattern?.code === 'poke_ball' && v.language === 'en');
+      expect(poke).toMatchObject({ pattern: { code: 'poke_ball', label: 'Poke Ball Pattern' }, finish: 'reverse_holo', cardProductId: c.products[0].productId, marketCents: 14200, buySuggestedCents: 9940 });
+      expect(Object.keys(poke.pattern).sort()).toEqual(['code', 'label']);
+      expect(versions.filter((v) => v.pattern == null).every((v) => v.pattern === undefined || v.pattern === null)).toBe(true);
+      // operador en alta: patternOptions/reverseNormal SÍ (no son dinero); versions[] con `pattern` objeto y SIN dinero (claves ausentes)
+      const o = await shot(operator);
+      expect(o.body.candidates[0]).toMatchObject({ patternOptions: want, reverseNormal: true });
+      expect(JSON.stringify(o.body)).not.toMatch(MONEY);
+      expect(o.body.candidates[0].versions.find((v: any) => v.pattern?.code === 'master_ball')).toMatchObject({ pattern: { code: 'master_ball', label: 'Master Ball Pattern' }, cardProductId: c.products[1].productId });
+      // quote (todo rol): patternOptions/reverseNormal sin dinero y sin versions
+      for (const t of [admin, operator]) {
+        const q = await shot(t, { mode: 'quote' });
+        expect(q.body.candidates[0]).toMatchObject({ patternOptions: want, reverseNormal: true });
+        expect(JSON.stringify(q.body)).not.toMatch(MONEY);
+        expect(Object.keys(q.body.candidates[0])).not.toContain('versions');
+      }
+      // una carta sin patrones: `patternOptions: []`
+      await mkCard('BP0', '62');
+      nextRead = read({ name: 'Foto BP0', number: '62' });
+      expect((await shot(admin)).body.candidates[0]).toMatchObject({ patternOptions: [], reverseNormal: false });
+    });
+
+    it('BALL-23: ASC (patrón sin reverse base) ⇒ `reverseNormal=false`; pattern:null + reverse ⇒ 422 FINISH_NOT_AVAILABLE; la pieza holofoil sigue Holofoil; elegir patrón ⇒ reverse_holo con su producto', async () => {
+      const c = await mkPatternCard('BP2', '63', ['holofoil'], [{ code: 'friend_ball', label: 'Friend Ball', cents: 4600 }]);
+      nextRead = read({ name: 'Foto BP2', number: '63', finish: 'holo' });
+      const r = await shot(admin);
+      expect(r.body.candidates[0]).toMatchObject({ reverseNormal: false, patternOptions: [{ code: 'friend_ball', cardProductId: c.products[0].productId }] });
+      const ln = (o: Record<string, unknown>) => lines({ cardId: c.id, language: 'en', acquisitionType: 'compra', acquisitionCostCents: 100, ...o });
+      const none = await confirm(admin, randomUUID(), [ln({ finish: 'reverse_holo', pattern: null })]);
+      expect(none.body.results[0]).toMatchObject({ ok: false, error: { code: 'FINISH_NOT_AVAILABLE' } });
+      const holo = await confirm(admin, randomUUID(), [ln({ finish: 'holofoil' })]);
+      expect(holo.body.results[0]).toMatchObject({ ok: true });
+      const picked = await confirm(admin, randomUUID(), [ln({ finish: 'reverse_holo', pattern: 'friend_ball' })]);
+      expect(picked.body.results[0]).toMatchObject({ ok: true });
+      const items = await h.prisma.inventoryItem.findMany({ where: { cardId: c.id }, include: { cardProduct: { select: { tcgplayerProductId: true } } } });
+      expect(items.map((i) => [i.finish, i.cardProduct?.tcgplayerProductId ?? null]).sort()).toEqual([['holofoil', null], ['reverse_holo', c.products[0].productId]]);
+    });
+  });
 });

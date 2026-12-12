@@ -9,6 +9,7 @@ import { BuylistService } from '../buylist/buylist.service';
 import { BatchInventoryItemInput } from '../inventory/dto/inventory.dto';
 import { dayMx } from '../spend-alerts/spend-alerts.service';
 import { isYmd, mxDayStart, mxDaysRange, nextYmd, prevYmd } from '../spend-alerts/mx-day';
+import { PATTERN_FINISH } from '../../common/variant-product';
 import { PhotoConfigService, PhotoSettings } from './photo-config.service';
 import { PhotoCounterService } from './photo-counter.service';
 import { PhotoMatchService, MatchOutcome } from './photo-match.service';
@@ -32,6 +33,7 @@ import {
   parseAiRead,
   photoCostFromMarket,
   readView,
+  PatternOption,
 } from './photo.types';
 
 export interface RecognizeInput {
@@ -340,7 +342,9 @@ export class PhotoService {
     const wantVersions = mode === 'alta' && (role === 'super_admin' || role === 'vault_operator');
     const candidates: Candidate[] = [];
     for (const c of s.candidates) {
-      const { prefill: _drop, versions: _dropV, ...clean } = c;
+      const { prefill: _drop, versions: _dropV, patternOptions: _dropP, reverseNormal: _dropR, ...base } = c;
+      // §BALL (CB-3): `patternOptions`/`reverseNormal` no son dinero ⇒ van en `alta` y `quote` a todo rol; nunca se cachean (se derivan del catálogo al responder).
+      const clean: Candidate = base.kind === 'single' && base.cardId ? { ...base, ...(await this.patternInfoOf(base.cardId)) } : base;
       if (!wantVersions) {
         candidates.push(clean);
         continue;
@@ -363,6 +367,18 @@ export class PhotoService {
     };
   }
 
+  /** §BALL (CB-3): patrones de la carta (orden `code`) y si la «Reverse normal» existe (`reverse_holo ∈ availableFinishes`). Sin dinero. */
+  private async patternInfoOf(cardId: string): Promise<{ patternOptions: PatternOption[]; reverseNormal: boolean }> {
+    const [card, patterns] = await Promise.all([
+      this.prisma.card.findUnique({ where: { id: cardId }, select: { availableFinishes: true } }),
+      this.inventory.patternVersionsOf(cardId),
+    ]);
+    const patternOptions = patterns
+      .map((p) => ({ code: p.code, label: p.label, cardProductId: p.productId }))
+      .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : a.cardProductId - b.cardProductId));
+    return { patternOptions, reverseNormal: (card?.availableFinishes ?? []).includes(PATTERN_FINISH) };
+  }
+
   /** FT-22: versiones (idioma × liga × acabado) del catálogo con mercado y 70 % (misma función que `prefill`). Nunca se cachea. */
   private async versionsOf(c: Candidate, withMoney: boolean): Promise<CandidateVersion[]> {
     const card = await this.prisma.card.findUnique({
@@ -377,12 +393,20 @@ export class PhotoService {
         .map((p) => ({ stampType: p.stampType as string, cardProductId: p.tcgplayerProductId, finishes: p.finishes.length ? p.finishes : card.availableFinishes })),
     ];
     const out: CandidateVersion[] = [];
+    // §BALL: cada patrón de reverse de la carta es una versión propia (acabado reverse_holo), con SU mercado y SU «te pagamos». Sin Holofoil inventado.
+    const patterns = await this.inventory.patternVersionsOf(c.cardId as string);
     for (const k of combos) {
       for (const language of ['en', 'es'] as const) {
         for (const finish of k.finishes) {
           const p = withMoney ? await this.prefillOf({ ...c, language, finish, stampType: k.stampType, cardProductId: k.cardProductId }) : {};
           out.push({ language, stampType: k.stampType, finish, ...(k.cardProductId != null ? { cardProductId: k.cardProductId } : {}), ...p });
         }
+      }
+    }
+    for (const pv of patterns) {
+      for (const language of ['en', 'es'] as const) {
+        const p = withMoney ? await this.prefillOf({ ...c, language, finish: pv.finish, stampType: null, cardProductId: pv.productId }) : {};
+        out.push({ language, stampType: null, pattern: { code: pv.code, label: pv.label }, finish: pv.finish, cardProductId: pv.productId, ...p });
       }
     }
     return out;

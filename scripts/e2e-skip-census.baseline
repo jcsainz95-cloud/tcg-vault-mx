@@ -20,7 +20,8 @@
 # 2026-11-27 · frontend/e2e/admin-m2-link-repair.spec.ts (§AUTO-ENLACE §8, frontend 2febdfa7; motivo de frontend en docs/STATUS.md sección Frontend): +1 mockOnly (169→170), mismo fichero (37 ficheros) = UNA llamada en L68 (caso del interruptor del dial y piezas antiguas por confirmar, finish-review). Legítimo: `link-exceptions`, `finish-review` y el dial salen de lib/mock/link-repair.ts; en real el dial y finish-review escriben configuración y acabados de piezas. Ninguna otra clave cambia (devops, medido vs d26d16a5 sobre 17c698aa; el único cambio en frontend/e2e/ es de 2febdfa7).
 # 2026-12-11 · §FOTO foto.spec.ts (+2 mockOnly, +1 fichero): cámara simulada y servidor falso que responde por orden de llegada matched/choose/retake/not_found; no existe cámara contra backend real en el arnés
 # 2026-12-11 · frontend/e2e/lak-spei.spec.ts (§LAK/§SPEI, LAK-1/2/3/7 y SPEI-1/17/21 a 390 px): +2 mockOnly (172→174), un fichero nuevo (38→39) = el import (L3) + UNA llamada en test.beforeEach (L10) que marca todo el spec como solo-mock. Legítimo: el interruptor de SPEI se simula con localStorage['mock-spei'] y la sesión pública con Lak/SPEI sale del servidor falso; SPEI y recoger en persona no se pueden medir contra Stripe real en e2e (requiere spei_mode activo y cuenta MX). Lo cubren en integración los tests de backend de re-gate 4 (466bee89) y el gate de qa/seguridad. Ninguna otra clave cambia (frontend; baseline devops).
-mockOnly 174 39
+# 2026-12-11 · frontend/e2e/ball.spec.ts (§BALL): solo-mock deliberado; los fixtures de versiones con patrón (c-ball-noctowl-078, photo-mock con tcg.mock.pattern, pattern-review-mock) no existen en el backend real (la lista de revisión depende de piezas reales aún por medir)
+mockOnly 178 40
 needsSeed 33 9
 harnessLimit 5 3
 skipIfSeedMissing 15 7

@@ -200,10 +200,10 @@ export function captureModel(
     // una versión no default sin precio NO se crea (IDS-UX.2: apagada, sin cola ni aviso, I-3).
     canCreate:
       (language === 'en' && effective == null) ||
-      (combo != null && combo.unavailableReason == null && combo.previewPriceCents != null),
+      (combo != null && combo.unavailableReason == null && combo.previewPriceCents !== null), // `undefined` = operador: el servidor decide
     hasVersions:
       candidates.length > 0 ||
-      combos.some((c) => c.stamp != null || (c.language !== 'en' && c.unavailableReason == null && c.previewPriceCents != null)),
+      combos.some((c) => c.stamp != null || (c.language !== 'en' && c.unavailableReason == null && c.previewPriceCents !== null)),
     altaFinish: resolved.finish,
     altaFinishMode: resolved.mode,
     altaFinishOptions: resolved.mode === 'choose' ? resolved.productFinishes : [],

@@ -130,7 +130,7 @@ describe('SealedPriceIngestService — algoritmo normativo (§4.19d)', () => {
 
   it('sin groupId barre los grupos DISTINTOS de los items mapeados; upsertea por par (cardId, productId)', async () => {
     const { svc, pricing, provider } = build({
-      groups: [{ tcgplayerGroupId: 23821 }],
+      groups: [{ tcgplayerGroupId: 23651 }],
       items: [
         { cardId: 'card-etb', tcgplayerProductId: 610903 },
         { cardId: 'card-box', tcgplayerProductId: 610894 },
@@ -142,7 +142,7 @@ describe('SealedPriceIngestService — algoritmo normativo (§4.19d)', () => {
     });
     const res = await svc.run(FX);
 
-    expect(provider.fetchSealedPricesForGroup).toHaveBeenCalledWith(23821);
+    expect(provider.fetchSealedPricesForGroup).toHaveBeenCalledWith(23651);
     expect(pricing.persistSealedMarketReference).toHaveBeenCalledTimes(2);
     expect(pricing.persistSealedMarketReference).toHaveBeenCalledWith(
       'card-etb',
@@ -158,8 +158,8 @@ describe('SealedPriceIngestService — algoritmo normativo (§4.19d)', () => {
       items: [{ cardId: 'card-1', tcgplayerProductId: 610894 }],
       rows: [{ tcgplayerProductId: 610894, marketCents: 100, usedFallbackMid: false, currency: 'USD' }],
     });
-    const res = await svc.run(FX, 23821);
-    expect(provider.fetchSealedPricesForGroup).toHaveBeenCalledWith(23821);
+    const res = await svc.run(FX, 23651);
+    expect(provider.fetchSealedPricesForGroup).toHaveBeenCalledWith(23651);
     // No consulta el DISTINCT de grupos (el alcance viene dado).
     const distinctCalls = findMany.mock.calls.filter((c) =>
       (c[0] as { distinct?: string[] }).distinct?.includes('tcgplayerGroupId'),
@@ -170,7 +170,7 @@ describe('SealedPriceIngestService — algoritmo normativo (§4.19d)', () => {
 
   it('par mapeado SIN fila remota → unmatched (referencia queda null/stale, inocuo; nunca borra)', async () => {
     const { svc, pricing } = build({
-      groups: [{ tcgplayerGroupId: 23821 }],
+      groups: [{ tcgplayerGroupId: 23651 }],
       items: [{ cardId: 'card-1', tcgplayerProductId: 12345 }],
       rows: [{ tcgplayerProductId: 610894, marketCents: 100, usedFallbackMid: false, currency: 'USD' }],
     });
@@ -265,9 +265,9 @@ describe('SealedPriceIngestJobService — dial fail-closed + single-flight + FX 
 
   it('con groupId propaga el scope acotado al response (contrato §M10-ops)', async () => {
     const { job, ingest } = build({ enabled: true });
-    const res = await job.run(23821);
-    expect(ingest.run).toHaveBeenCalledWith({ rate: 20, bufferPct: 3 }, 23821);
-    expect(res).toEqual({ job: 'sealed-price-ingest', enqueued: true, scope: 'group', groupId: 23821 });
+    const res = await job.run(23651);
+    expect(ingest.run).toHaveBeenCalledWith({ rate: 20, bufferPct: 3 }, 23651);
+    expect(res).toEqual({ job: 'sealed-price-ingest', enqueued: true, scope: 'group', groupId: 23651 });
   });
 
   it('single-flight: un segundo disparo mientras corre devuelve enqueued:false (no doble pase)', async () => {

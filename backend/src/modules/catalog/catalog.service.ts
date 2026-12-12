@@ -2346,7 +2346,8 @@ export function versionOptionsOf(
 ): VersionOptionDTO[] {
   const out: VersionOptionDTO[] = [];
   for (const lang of ['en', 'es'] as const) {
-    const gs = groups.filter((g) => g.dto.version.stamp == null && g.dto.version.language === lang);
+    // §BALL B2 (CB-12, BALL-25): la Ball NO se mezcla con la base: tiene su propia opción (abajo), con su stock y su precio.
+    const gs = groups.filter((g) => g.dto.version.stamp == null && g.dto.version.pattern == null && g.dto.version.language === lang);
     if (gs.length === 0) continue;
     const cheapest = [...gs].sort((a, b) => a.listPriceCents - b.listPriceCents)[0];
     const finishes = new Set(gs.map((g) => g.dto.finish));
@@ -2361,6 +2362,38 @@ export function versionOptionsOf(
       representativeInventoryItemId: cheapest.dto.representativeInventoryItemId,
     });
   }
+  // §BALL B2: UNA opción por (idioma × patrón); el stock NO se suma entre patrones ni con la base. Un código repetido (mismo `optionKey`) se junta.
+  const patterns = new Map<string, VersionOptionDTO>();
+  for (const g of groups) {
+    const pat = g.dto.version.pattern;
+    if (!pat || g.dto.version.stamp != null) continue;
+    const optionKey = optionKeyOf(g.dto.version.key, false, g.dto.finish);
+    const cur = patterns.get(optionKey);
+    if (!cur) {
+      patterns.set(optionKey, {
+        optionKey,
+        version: g.dto.version,
+        finish: g.dto.finish,
+        finishLabel: finishLabelOf(g.dto.finish, null),
+        fromPriceCents: g.dto.displayPriceCents,
+        stockCount: g.dto.stockCount,
+        representativeInventoryItemId: g.dto.representativeInventoryItemId,
+      });
+      continue;
+    }
+    cur.stockCount += g.dto.stockCount;
+    if (g.dto.displayPriceCents < cur.fromPriceCents) {
+      cur.fromPriceCents = g.dto.displayPriceCents;
+      cur.representativeInventoryItemId = g.dto.representativeInventoryItemId;
+    }
+  }
+  out.push(
+    ...[...patterns.values()].sort(
+      (a, b) =>
+        LANGUAGE_ORDER[a.version.language] - LANGUAGE_ORDER[b.version.language] ||
+        (a.version.pattern!.code < b.version.pattern!.code ? -1 : a.version.pattern!.code > b.version.pattern!.code ? 1 : 0),
+    ),
+  );
   const rows = new Map<string, { productId: number; finish: Finish; entries: VersionOptionDTO[] }>();
   for (const g of groups) {
     const st = g.dto.version.stamp;

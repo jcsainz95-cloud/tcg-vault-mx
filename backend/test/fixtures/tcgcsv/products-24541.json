@@ -1,0 +1,196 @@
+{
+  "totalItems": 3,
+  "success": true,
+  "errors": [],
+  "results": [
+    {
+      "productId": 675820,
+      "name": "Chikorita",
+      "cleanName": "Chikorita",
+      "imageUrl": "https://tcgplayer-cdn.tcgplayer.com/product/675820_200w.jpg",
+      "categoryId": 3,
+      "groupId": 24541,
+      "url": "https://www.tcgplayer.com/product/675820/pokemon-me-ascended-heroes-chikorita",
+      "modifiedOn": "2026-08-21T19:36:13.427",
+      "imageCount": 1,
+      "presaleInfo": {
+        "isPresale": false,
+        "releasedOn": null,
+        "note": null
+      },
+      "extendedData": [
+        {
+          "name": "Number",
+          "displayName": "Card Number",
+          "value": "008/217"
+        },
+        {
+          "name": "Rarity",
+          "displayName": "Rarity",
+          "value": "Common"
+        },
+        {
+          "name": "Card Type",
+          "displayName": "Card Type",
+          "value": "Grass"
+        },
+        {
+          "name": "HP",
+          "displayName": "HP",
+          "value": "70"
+        },
+        {
+          "name": "Stage",
+          "displayName": "Stage",
+          "value": "Basic"
+        },
+        {
+          "name": "Attack 1",
+          "displayName": "Attack 1",
+          "value": "[C] Growl<br> During your opponent's next turn, attacks used by the Defending Pokemon do 20 less damage <em>(before applying Weakness and Resistance)</em>."
+        },
+        {
+          "name": "Attack 2",
+          "displayName": "Attack 2",
+          "value": "[GG] Seed Bomb (30)"
+        },
+        {
+          "name": "Weakness",
+          "displayName": "Weakness",
+          "value": "Rx2"
+        },
+        {
+          "name": "RetreatCost",
+          "displayName": "Retreat Cost",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "productId": 676858,
+      "name": "Chikorita (Friend Ball)",
+      "cleanName": "Chikorita Friend Ball",
+      "imageUrl": "https://tcgplayer-cdn.tcgplayer.com/product/676858_200w.jpg",
+      "categoryId": 3,
+      "groupId": 24541,
+      "url": "https://www.tcgplayer.com/product/676858/pokemon-me-ascended-heroes-chikorita-friend-ball",
+      "modifiedOn": "2026-07-10T02:29:43.243",
+      "imageCount": 1,
+      "presaleInfo": {
+        "isPresale": false,
+        "releasedOn": null,
+        "note": null
+      },
+      "extendedData": [
+        {
+          "name": "Number",
+          "displayName": "Card Number",
+          "value": "008/217"
+        },
+        {
+          "name": "Rarity",
+          "displayName": "Rarity",
+          "value": "Common"
+        },
+        {
+          "name": "Card Type",
+          "displayName": "Card Type",
+          "value": "Grass"
+        },
+        {
+          "name": "HP",
+          "displayName": "HP",
+          "value": "70"
+        },
+        {
+          "name": "Stage",
+          "displayName": "Stage",
+          "value": "Basic"
+        },
+        {
+          "name": "Attack 1",
+          "displayName": "Attack 1",
+          "value": "[C] Growl<br> During your opponent's next turn, attacks used by the Defending Pokemon do 20 less damage <em>(before applying Weakness and Resistance)</em>."
+        },
+        {
+          "name": "Attack 2",
+          "displayName": "Attack 2",
+          "value": "[GG] Seed Bomb (30)"
+        },
+        {
+          "name": "Weakness",
+          "displayName": "Weakness",
+          "value": "Rx2"
+        },
+        {
+          "name": "RetreatCost",
+          "displayName": "Retreat Cost",
+          "value": "1"
+        }
+      ]
+    },
+    {
+      "productId": 676998,
+      "name": "Chikorita (Energy Symbol Pattern)",
+      "cleanName": "Chikorita Energy Symbol Pattern",
+      "imageUrl": "https://tcgplayer-cdn.tcgplayer.com/product/676998_200w.jpg",
+      "categoryId": 3,
+      "groupId": 24541,
+      "url": "https://www.tcgplayer.com/product/676998/pokemon-me-ascended-heroes-chikorita-energy-symbol-pattern",
+      "modifiedOn": "2026-07-15T20:31:29.33",
+      "imageCount": 1,
+      "presaleInfo": {
+        "isPresale": false,
+        "releasedOn": null,
+        "note": null
+      },
+      "extendedData": [
+        {
+          "name": "Number",
+          "displayName": "Card Number",
+          "value": "008/217"
+        },
+        {
+          "name": "Rarity",
+          "displayName": "Rarity",
+          "value": "Common"
+        },
+        {
+          "name": "Card Type",
+          "displayName": "Card Type",
+          "value": "Grass"
+        },
+        {
+          "name": "HP",
+          "displayName": "HP",
+          "value": "70"
+        },
+        {
+          "name": "Stage",
+          "displayName": "Stage",
+          "value": "Basic"
+        },
+        {
+          "name": "Attack 1",
+          "displayName": "Attack 1",
+          "value": "[C] Growl<br> During your opponent's next turn, attacks used by the Defending Pokemon do 20 less damage <em>(before applying Weakness and Resistance)</em>."
+        },
+        {
+          "name": "Attack 2",
+          "displayName": "Attack 2",
+          "value": "[GG] Seed Bomb (30)"
+        },
+        {
+          "name": "Weakness",
+          "displayName": "Weakness",
+          "value": "Rx2"
+        },
+        {
+          "name": "RetreatCost",
+          "displayName": "Retreat Cost",
+          "value": "1"
+        }
+      ]
+    }
+  ]
+}

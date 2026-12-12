@@ -1,10 +1,10 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getCardVersions } from '@/lib/api';
 import type { ManualVersionResponse } from '@/lib/api/manual-version';
-import type { CardDTO, CardLanguage, CardVersionsResponse, Finish } from '@/types/contract';
+import type { CardDTO, CardLanguage, CardVersionsResponse, Finish, PatternDTO, VersionComboDTO } from '@/types/contract';
 import { captureModel, type CaptureModel } from './ids-capture';
 
 /**
@@ -17,6 +17,8 @@ import { captureModel, type CaptureModel } from './ids-capture';
 export interface IdsCapturePayload {
   language?: CardLanguage;
   cardProductId?: number;
+  /** §BALL-8: solo con reverse en una carta con patrones; `null` = «Reverse normal» explícito. */
+  pattern?: string | null;
 }
 
 export interface IdsCapture {
@@ -49,6 +51,16 @@ export interface IdsCapture {
   payload: IdsCapturePayload;
   /** Vuelve a «Inglés / Sin liga» (tras un alta, o al cambiar de carta). */
   reset: () => void;
+  /** §BALL: versiones con patrón de la carta (de `combos[].pattern`); vacío = nada que elegir. */
+  patternOptions: PatternDTO[];
+  /** `undefined` = sin elegir; `null` = «Reverse normal»; código = esa versión. */
+  pattern: string | null | undefined;
+  setPattern: (p: string | null) => void;
+  /** Hay patrones y el acabado del alta es reverse ⇒ la elección es obligatoria (BALL-9). */
+  patternRequired: boolean;
+  patternPending: boolean;
+  /** Combo de la versión con patrón elegida (precio y compra sugerida del servidor) en el idioma vigente. */
+  patternCombo: VersionComboDTO | null;
 }
 
 export function useIdsCapture(
@@ -77,8 +89,16 @@ export function useIdsCapture(
     enabled: active,
   });
   const data = active ? query.data : undefined;
+  const [pattern, setPatternState] = useState<string | null | undefined>(undefined);
+  // §BALL: los combos con patrón no entran al modelo de idioma × liga (colisionarían con el reverse normal, misma clave).
+  const baseData = useMemo(() => (data ? { ...data, combos: data.combos.filter((c) => !c.pattern) } : data), [data]);
+  const patternOptions = useMemo(() => {
+    const m = new Map<string, PatternDTO>();
+    for (const c of data?.combos ?? []) if (c.pattern) m.set(c.pattern.code, c.pattern);
+    return [...m.values()];
+  }, [data]);
   const raw = captureModel(
-    data,
+    baseData,
     fixedFinish ? [finish] : card?.availableFinishes ?? [],
     finish,
     language,
@@ -87,10 +107,18 @@ export function useIdsCapture(
   );
   const model: CaptureModel = fixedFinish ? { ...raw, finishOptions: null } : raw;
 
+  const altaFinish: Finish = model.altaFinish ?? finish;
+  const patternRequired = active && patternOptions.length > 0 && altaFinish === 'reverse_holo' && model.stampProductId == null;
+  const patternPending = patternRequired && pattern === undefined;
+  const patternCombo =
+    patternRequired && typeof pattern === 'string'
+      ? data?.combos.find((c) => c.pattern?.code === pattern && c.language === language && c.finish === 'reverse_holo') ?? null
+      : null;
   const payload: IdsCapturePayload = active
     ? {
         ...(language !== 'en' ? { language } : {}),
         ...(model.stampProductId != null ? { cardProductId: model.stampProductId } : {}),
+        ...(patternRequired && pattern !== undefined ? { pattern } : {}),
       }
     : {};
 
@@ -99,7 +127,9 @@ export function useIdsCapture(
     setStampProductIdState(id);
     setChosenFinish(null);
   }, []);
+  const setPattern = useCallback((p: string | null) => setPatternState(p), []);
   const reset = useCallback(() => {
+    setPatternState(undefined);
     setLanguage('en');
     setStampProductIdState(null);
     setChosenFinish(null);
@@ -156,5 +186,11 @@ export function useIdsCapture(
     hasVersions: model.hasVersions,
     payload,
     reset,
+    patternOptions,
+    pattern,
+    setPattern,
+    patternRequired,
+    patternPending,
+    patternCombo,
   };
 }

@@ -807,6 +807,7 @@ const mockListingSeeds: MockListingSeed[] = [
     sellable: true,
   },
   ...idsMockSeeds(),
+  ...ballMockSeeds(),
 ];
 
 /**
@@ -816,6 +817,48 @@ const mockListingSeeds: MockListingSeed[] = [
  * filas (sin liga + 6 de liga = 7 filas, 14 burbujas). Precios = `L` sin IVA; el
  * español ≈ 75 % del inglés (dial `spanishMarketPct`), como lo calcularía el servidor.
  */
+/**
+ * §BALL: `c-ball-noctowl-078` = Noctowl 78 de Prismatic Evolutions con reverse normal y dos versiones con patrón (Poké Ball,
+ * Master Ball), cada una con SU precio (no el del reverse normal). Solo ficha/carrito; el resto del catálogo no cambia.
+ */
+function ballMockSeeds(): MockListingSeed[] {
+  // UNA carta real y coherente (BALL-25): Noctowl 78 de Prismatic Evolutions (PRE). `PRE` no está en `mockSets`: se fija aquí.
+  const noc = {
+    ...card('c-ball-noctowl-078', 'Noctowl', '78', 'Uncommon', 'sv8pt5', 'Prismatic Evolutions', 'Pokémon', ['Stage 1'], 'https://images.pokemontcg.io/sv8pt5'),
+    setPtcgoCode: 'PRE',
+    availableFinishes: ['reverse_holo'] as Finish[],
+  };
+  const PB = { code: 'poke_ball', label: 'Poke Ball Pattern' };
+  const MB = { code: 'master_ball', label: 'Master Ball Pattern' };
+  const piece = (id: string, language: 'en' | 'es', pattern: { code: string; label: string } | null, listPriceCents: number): MockListingSeed => ({
+    inventoryItemId: id,
+    card: noc,
+    productType: 'raw',
+    rawCondition: 'NM',
+    finish: 'reverse_holo',
+    version: {
+      // Forma real del servidor (D13): `version.key` del patrón = `en.<code>`, y `optionKey` = esa misma clave (sin liga).
+      key: pattern ? `${language}.${pattern.code}` : language,
+      language,
+      stamp: null,
+      ...(pattern ? { pattern } : {}),
+    },
+    referenceValue: language === 'es' ? { status: 'pending', source: 'pokemontcg_io' } : { status: 'priced', referenceMxnCents: listPriceCents, source: 'pokemontcg_io', capturedDate: '2026-12-11' },
+    priceBasis: 'market' as const,
+    listPriceCents,
+    sellable: true,
+  });
+  return [
+    // Stock propio por versión (no se suma): base 3, Poké Ball 2, Master Ball 1.
+    piece('inv-ball-n-en', 'en', null, 1600),
+    piece('inv-ball-n-en-2', 'en', null, 1600),
+    piece('inv-ball-n-en-3', 'en', null, 1600),
+    piece('inv-ball-n-pb-en', 'en', PB, 8220),
+    piece('inv-ball-n-pb-en-2', 'en', PB, 8220),
+    piece('inv-ball-n-mb-en', 'en', MB, 31000),
+  ];
+}
+
 function idsMockSeeds(): MockListingSeed[] {
   const pika = { ...card('c-ids-pikachu-057', 'Pikachu ex', '57', 'Double Rare', 'sv08', 'Surging Sparks', 'Pokémon', ['Basic', 'ex'], SV), availableFinishes: ['holofoil'] as Finish[] };
   const dede = { ...card('c-ids-dedenne-084', 'Dedenne', '84', 'Common', 'sv08', 'Surging Sparks', 'Pokémon', ['Basic'], SV), availableFinishes: ['normal'] as Finish[] };

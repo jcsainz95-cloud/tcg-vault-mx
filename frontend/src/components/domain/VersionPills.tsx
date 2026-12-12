@@ -8,6 +8,7 @@ import type { AppLocale } from '@/i18n/routing';
 import { CARD_LANGUAGES, type CardLanguage, type VersionOptionDTO } from '@/types/contract';
 import { isExtendedForm, versionRows, type VersionRow } from '@/lib/version';
 import { StampChip } from './VersionChip';
+import { usePatternLabel } from './PatternText';
 
 /**
  * §IDS-UX.8 — selector de versión en burbujas (A-contorno de marketing; D-IDS-5 = B).
@@ -54,6 +55,7 @@ export function VersionPills({ versions, selectedKey, onSelect, className }: Ver
   const t = useTranslations('version');
   // Textos solo de la ficha: namespace aparte para no engordar el de la portada (DYN-F10, trinquete de bytes).
   const td = useTranslations('versionDetail');
+  const patternName = usePatternLabel();
   const locale = useLocale() as AppLocale;
   const labelId = useId();
   const rows = versionRows(versions);
@@ -67,7 +69,7 @@ export function VersionPills({ versions, selectedKey, onSelect, className }: Ver
   if (versions.length <= 1) return null;
 
   const rowLabel = (row: VersionRow): string => {
-    const parts = [row.stamp ? td(`row.${row.stamp.type}`) : td('row.noStamp')];
+    const parts = [row.stamp ? td(`row.${row.stamp.type}`) : row.pattern ? patternName(row.pattern) : td('row.noStamp')];
     if (row.finishLabel) parts.push(t(`finishLabel.${row.finishLabel}`));
     // D-IDS-6 (pendiente de ux-ui con marketing): mientras no decidan, `stamp.label` tal cual (ARCHITECTURE §15.4).
     if (row.needsStampLabel && row.stamp?.label) parts.push(row.stamp.label);

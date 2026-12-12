@@ -73,11 +73,26 @@ export interface Candidate {
   prefill?: { marketCents: number | null; buySuggestedCents: number | null };
   /** FT-22: solo `super_admin` + `alta` + `kind='single'`; nunca cacheado. Una fila por versión (idioma × liga × acabado) del catálogo. */
   versions?: CandidateVersion[];
+  /**
+   * §BALL (CB-3): patrones de reverse de la carta, orden `code`. Solo `single` con `cardId`, en `alta` y `quote`. NO es dinero ⇒ también al operador.
+   * El alta manda el `code` como `pattern`; el cotizador manda `cardProductId` (nunca `pattern`).
+   */
+  patternOptions?: PatternOption[];
+  /** §BALL (CB-3/CB-8): `reverse_holo ∈ availableFinishes` de la carta. `false` (p. ej. ASC) ⇒ no se ofrece «Reverse normal». */
+  reverseNormal?: boolean;
+}
+
+export interface PatternOption {
+  code: string;
+  label: string;
+  cardProductId: number;
 }
 
 export interface CandidateVersion {
   language: 'en' | 'es';
   stampType: string | null;
+  /** §BALL (CB-3): `PatternDTO` de esta versión; ausente/`null` = sin patrón. Con patrón, `cardProductId` es el de ese producto. */
+  pattern?: { code: string; label: string } | null;
   finish: string;
   cardProductId?: number;
   marketCents?: number | null;

@@ -45,6 +45,8 @@ import { VaultNote } from '../../_shared/VaultNote';
 import { TrustStrip } from '../../_shared/TrustStrip';
 import { VersionChips } from '@/components/domain/VersionChip';
 import { VersionPills } from '@/components/domain/VersionPills';
+import { PatternBadge } from '@/components/domain/PatternField';
+import { usePatternLabel } from '@/components/domain/PatternText';
 import { isDefaultVersion, isExtendedForm, isLeagueStamp, preselectVersionOption, versionRows } from '@/lib/version';
 
 /**
@@ -74,6 +76,8 @@ const byPriceThenId = (a: ListingDTO, b: ListingDTO) =>
  */
 function groupMatchesOption(g: GroupedListingDTO, opt: VersionOptionDTO): boolean {
   if (g.version.key !== opt.version.key) return false;
+  // §BALL: dos versiones con patrón pueden compartir idioma y llave; el patrón las separa.
+  if ((g.version.pattern?.code ?? null) !== (opt.version.pattern?.code ?? null)) return false;
   return opt.version.stamp == null || opt.finish == null || g.finish === opt.finish;
 }
 
@@ -280,6 +284,18 @@ function Detail({
   const selected: VersionOptionDTO | null =
     versions.find((v) => v.optionKey === selectedKey) ?? preselectVersionOption(versions, versionParam);
   const multiVersion = versions.length >= 2;
+  // §BALL-25: «Ejemplares disponibles» nombra el patrón de la fila; la fila normal de una carta con patrones dice «Reverse normal».
+  const patternName = usePatternLabel();
+  const tPattern = useTranslations('pattern');
+  const cardHasPatterns = versions.some((v) => v.version.pattern != null);
+  const finishTextOf = (g: GroupedListingDTO): string | undefined =>
+    g.productType !== 'raw'
+      ? undefined
+      : g.version.pattern
+        ? patternName(g.version.pattern)
+        : cardHasPatterns && g.finish === 'reverse_holo'
+          ? tPattern('normal')
+          : undefined;
   const extended = multiVersion && isExtendedForm(versionRows(versions));
   // «Ejemplares disponibles» se filtra a la versión elegida; las gradeadas son inglés sin liga y van con `en`.
   const visibleGroups = selected ? groups.filter((g) => groupMatchesOption(g, selected)) : groups;
@@ -295,7 +311,7 @@ function Detail({
     if (!selectedVersion || isDefaultVersion(selectedVersion)) return null;
     const es = selectedVersion.language === 'es';
     const stamp = selectedVersion.stamp;
-    if (!stamp) return 'es' as const;
+    if (!stamp) return es ? ('es' as const) : null;
     const league = isLeagueStamp(stamp.type);
     return es ? (league ? ('esLeague' as const) : ('esPromo' as const)) : league ? ('league' as const) : ('promo' as const);
   })();
@@ -478,7 +494,11 @@ function Detail({
               reserva 22 px aunque quede vacía (inglés), para que elegir no mueva la página. ⛔ Nunca sobre la foto. */}
           {(multiVersion || !isDefaultVersion(selectedVersion)) && (
             <div className="mt-3 min-h-[22px] lg:order-1" data-testid="detail-version-chips-row">
-              <VersionChips version={selectedVersion} size="detail" testId="detail-version-chips" />
+              <span className="inline-flex flex-wrap items-center gap-1">
+                <VersionChips version={selectedVersion} size="detail" testId="detail-version-chips" />
+                {/* §BALL-12: la versión con patrón se nombra junto al idioma y la liga («Poké Ball»). */}
+                {selectedVersion?.pattern && <PatternBadge pattern={selectedVersion.pattern} />}
+              </span>
             </div>
           )}
 
@@ -577,6 +597,7 @@ function Detail({
                       rawCondition={g.rawCondition}
                       finish={g.finish}
                       finishLabel={g.finishLabel}
+                      finishText={finishTextOf(g)}
                       gradingCompany={g.gradingCompany}
                       gradeValue={g.gradeValue}
                       certNumber={repUnit?.certNumber}

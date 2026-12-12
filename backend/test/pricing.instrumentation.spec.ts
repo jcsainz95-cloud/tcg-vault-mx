@@ -62,6 +62,7 @@ describe('E6 — instrumentación de VENTA: se congela con `unitPriceCents` (che
       saleRetentionFor: jest.fn(async () => new Map()),
       gradeKeyFor: jest.fn(() => 'raw:NM'),
       tryGradeKeyFor: jest.fn(() => 'raw:NM'),
+      findPatternStampRefs: jest.fn().mockResolvedValue(new Map()), // §BALL: sin patrones
       getReference: jest.fn(async () =>
         referenceMxnCents == null ? { status: 'pending' } : { status: 'priced', referenceMxnCents },
       ),
@@ -163,6 +164,7 @@ describe('E6 — instrumentación de COMPRA: se congela con `quotedPriceCents` (
       saleRetentionFor: jest.fn(async () => new Map()),
       gradeKeyFor: jest.fn(() => 'raw:NM'),
       tryGradeKeyFor: jest.fn(() => 'raw:NM'),
+      findPatternStampRefs: jest.fn().mockResolvedValue(new Map()), // §BALL: sin patrones
       getReference: jest.fn(async () =>
         referenceMxnCents == null ? { status: 'pending' } : { status: 'priced', referenceMxnCents },
       ),

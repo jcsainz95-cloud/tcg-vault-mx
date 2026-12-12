@@ -75,6 +75,7 @@ import AccessoriesPage from './accessories/page';
 import M12Page from './m12/page';
 // eslint-disable-next-line import/first
 import VaultsPage from './vaults/page';
+import PatternReviewPage from './pattern-review/page';
 import FotoPage from './foto/page';
 // eslint-disable-next-line import/first
 import { RefundsView } from './refunds/RefundsView';
@@ -192,6 +193,7 @@ const PAGES: Record<string, ComponentType> = {
   '/admin/m12': M12Page,
   '/admin/foto': FotoPage,
   '/admin/vaults': VaultsPage,
+  '/admin/pattern-review': PatternReviewPage,
   '/admin/refunds': RefundsPage,
   '/admin/spend-alerts': SpendAlertsPage,
   '/admin/card-show': CardShowPage,
@@ -255,6 +257,8 @@ describe('§37.2b — el menú: grupos, orden, nombres y SÚPER', () => {
     // §FOTO: cámara del celular (alta y cotizador), operador+ (sin SÚPER).
     ['Existencias', '/admin/foto', 'Alta y cotizador por foto', 'Add stock and quote by photo', false],
     ['Existencias', '/admin/vaults', 'Bóvedas de clientes', 'Customer vaults', false],
+    // §BALL: «Revisión de versiones», SÚPER, tras «Bóvedas de clientes».
+    ['Existencias', '/admin/pattern-review', 'Revisión de versiones', 'Version review', true],
     ['Tienda', '/admin/m2', 'Catálogo y precios', 'Catalog & pricing', true],
     ['Tienda', '/admin/m2/bounties', 'Bounties', 'Bounties', true],
     ['Tienda', '/admin/m12', 'Meta Battle Decks', 'Meta Battle Decks', false],
@@ -298,7 +302,7 @@ describe('§37.2b — el menú: grupos, orden, nombres y SÚPER', () => {
     // 17 entradas antes de §37.20 (dos de reembolsos) ⇒ 16; F-26 retira «Disputas» ⇒ 15; v4.20 añade «Avisos de gasto» ⇒ 16
     // (merge panel+skydropx: ambas intenciones). §AC-UX.9 añade «Accesorios» ⇒ 17. §CARDSHOW.15 añade «Card Show» ⇒ 18.
     // §MKT-UX.1 añade «Marketing» ⇒ 19. §DSC-UX.5 añade «Códigos de descuento» ⇒ 20.
-    expect(hrefs).toHaveLength(26); // §FOTO +1 (Foto); §REPORTES-CEO F1: +4 (Junta, Compras, Inventario, Operación; m3, m7, m9 y Marketing ya estaban)
+    expect(hrefs).toHaveLength(27); // §BALL +1 (Revisión de versiones); §FOTO +1 (Foto); §REPORTES-CEO F1: +4 (Junta, Compras, Inventario, Operación; m3, m7, m9 y Marketing ya estaban)
     expect(hrefs.filter((h) => h.startsWith('/admin/manual-refunds'))).toEqual([]);
     const refunds = screen.getAllByRole('link').filter((a) => /Reembolsos/.test(a.textContent ?? ''));
     expect(refunds.map((a) => a.getAttribute('href'))).toEqual(['/admin/refunds']);

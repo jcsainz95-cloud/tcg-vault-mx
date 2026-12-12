@@ -1,7 +1,8 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import type { AdminSellItemDTO, BuylistStampDTO, CardLanguage } from '@/types/contract';
+import type { AdminSellItemDTO, BuylistPatternDTO, BuylistStampDTO, CardLanguage } from '@/types/contract';
+import { usePatternLabel } from '@/components/domain/PatternText';
 import { cn } from '@/lib/cn';
 
 /**
@@ -19,10 +20,17 @@ export interface ReceivedPick {
 }
 
 /** Ligas que ofrece el selector «Versión»: las de `versions[]` (valoradas al cotizar) y la declarada. Vacío ⇒ sin fila de versión. */
-export function stampChoices(item: Pick<AdminSellItemDTO, 'versions' | 'versionOptions' | 'stamp'>): BuylistStampDTO[] {
-  const out = new Map<number, BuylistStampDTO>();
+export type StampChoice = BuylistStampDTO & { pattern?: BuylistPatternDTO };
+export function stampChoices(item: Pick<AdminSellItemDTO, 'versions' | 'versionOptions' | 'stamp' | 'pattern'>): StampChoice[] {
+  const out = new Map<number, StampChoice>();
   if (item.stamp) out.set(item.stamp.productId, item.stamp);
-  for (const v of [...(item.versions ?? []), ...(item.versionOptions ?? [])]) if (v.stamp) out.set(v.stamp.productId, v.stamp);
+  // §BALL: una versión con patrón (Poké Ball…) se elige igual que una liga: por su `productId`.
+  const asChoice = (p: BuylistPatternDTO): StampChoice => ({ type: 'pattern', label: p.label, productId: p.productId, pattern: p });
+  if (item.pattern) out.set(item.pattern.productId, asChoice(item.pattern));
+  for (const v of [...(item.versions ?? []), ...(item.versionOptions ?? [])]) {
+    if (v.stamp) out.set(v.stamp.productId, v.stamp);
+    else if (v.pattern) out.set(v.pattern.productId, asChoice(v.pattern));
+  }
   return [...out.values()];
 }
 
@@ -30,7 +38,7 @@ export function stampChoices(item: Pick<AdminSellItemDTO, 'versions' | 'versionO
 export type PartialPick = { language?: CardLanguage; productId?: number | null };
 
 /** La elección completa (idioma y, si hay liga que elegir, versión) o `null`: mientras sea `null` nada se aprueba ni se baja. */
-export function completePick(item: Pick<AdminSellItemDTO, 'versions' | 'versionOptions' | 'stamp'>, p: PartialPick | null | undefined): ReceivedPick | null {
+export function completePick(item: Pick<AdminSellItemDTO, 'versions' | 'versionOptions' | 'stamp' | 'pattern'>, p: PartialPick | null | undefined): ReceivedPick | null {
   if (!p || p.language === undefined) return null;
   if (stampChoices(item).length > 0) return p.productId === undefined ? null : { language: p.language, productId: p.productId };
   return { language: p.language };
@@ -42,10 +50,10 @@ export function receivedPayload(pick: ReceivedPick | null | undefined): { receiv
   return { receivedLanguage: pick.language, ...(pick.productId !== undefined ? { receivedProductId: pick.productId } : {}) };
 }
 
-export function declaredPick(item: Pick<AdminSellItemDTO, 'language' | 'stamp' | 'versions' | 'versionOptions'>): ReceivedPick {
+export function declaredPick(item: Pick<AdminSellItemDTO, 'language' | 'stamp' | 'pattern' | 'versions' | 'versionOptions'>): ReceivedPick {
   return {
     language: item.language === 'es' ? 'es' : 'en',
-    ...(stampChoices(item).length > 0 ? { productId: item.stamp?.productId ?? null } : {}),
+    ...(stampChoices(item).length > 0 ? { productId: item.stamp?.productId ?? item.pattern?.productId ?? null } : {}),
   };
 }
 
@@ -63,19 +71,21 @@ export function ReceivedVersionSelector({
 }) {
   const t = useTranslations('admin.m5.flow.f2.version');
   const tn = useTranslations('sellerFlujo.version.name');
+  const patternName = usePatternLabel();
+  const choiceLabel = (o: StampChoice) => (o.pattern ? patternName(o.pattern) : o.label || tn('league'));
   const declared = declaredPick(item);
   const options: CardLanguage[] = ['en', 'es'];
   const stamps = stampChoices(item);
   const stampOpts: { productId: number | null; label: string }[] = [
     { productId: null, label: tn('normal') },
-    ...stamps.map((o) => ({ productId: o.productId, label: o.label || tn('league') })),
+    ...stamps.map((o) => ({ productId: o.productId, label: choiceLabel(o) })),
   ];
   const cur: PartialPick = pick ?? {};
   const done = completePick(item, pick);
   const differs = done != null && (done.language !== declared.language || (done.productId ?? null) !== (declared.productId ?? null));
   const nameOf = (lang: CardLanguage, productId: number | null | undefined) =>
     stamps.length > 0
-      ? `${t(lang)} · ${productId == null ? tn('normal') : (stamps.find((s) => s.productId === productId)?.label ?? tn('league'))}`
+      ? `${t(lang)} · ${productId == null ? tn('normal') : (stamps.find((s) => s.productId === productId) ? choiceLabel(stamps.find((s) => s.productId === productId)!) : tn('league'))}`
       : t(lang);
   return (
     <div className="flex basis-full flex-col gap-1" data-testid={`received-version-${item.id}`}>

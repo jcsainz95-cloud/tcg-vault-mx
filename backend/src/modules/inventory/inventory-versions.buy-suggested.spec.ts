@@ -50,7 +50,7 @@ async function combos(o: Opts) {
     stampedProductCandidate: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const svc = new InventoryVersionsService(prisma as never, decider, { getIvaDials: jest.fn().mockResolvedValue({}) } as never, {} as never, {} as never);
-  const res = await svc.versionsFor('c1');
+  const res = await svc.versionsFor('c1', 'super_admin' as never);
   const get = (language: 'en' | 'es', league: boolean) => res.combos.find((c) => c.language === language && (c.stamp != null) === league)!.buySuggestedCents;
   return { get, res };
 }
