@@ -130,7 +130,10 @@ NO_SECRETO='(PUBLISHABLE|NEXT_PUBLIC_|PUBLIC_KEY|_LENGTH$|_TTL$|_DAYS$|_BYTES$|_
 # `RESEND_API_KEY`) y `re_AbCd123456`. Lo único que deja de capturar son trozos
 # de identificador, que nunca fueron un secreto publicado. Sondeado en las dos
 # direcciones en el canario de `check-secret-defaults`.
-PREFIJOS_RE='\b(whsec_[A-Za-z0-9_]{4,}|sk_live_[A-Za-z0-9_]{4,}|sk_test_[A-Za-z0-9_]{4,}|rk_live_[A-Za-z0-9_]{4,}|rk_test_[A-Za-z0-9_]{4,}|re_[A-Za-z0-9_]{6,}|AKIA[A-Z0-9]{12,}|ghp_[A-Za-z0-9]{20,}|xoxb-[A-Za-z0-9-]{10,}|SG\.[A-Za-z0-9_.-]{10,}|AIza[A-Za-z0-9_-]{20,})'
+# `tcghr_` (§LECTURA, 2026-12-12): token `finance-reader` de la tienda (base64url, 43
+# caracteres). El de marketing (`MarketingApiToken`) es hex sin prefijo: no tiene forma
+# propia que buscar sin cazar cada SHA-256 del repo. Medido ese día: 0 `tcghr_` en el árbol.
+PREFIJOS_RE='\b(whsec_[A-Za-z0-9_]{4,}|sk_live_[A-Za-z0-9_]{4,}|sk_test_[A-Za-z0-9_]{4,}|rk_live_[A-Za-z0-9_]{4,}|rk_test_[A-Za-z0-9_]{4,}|re_[A-Za-z0-9_]{6,}|AKIA[A-Z0-9]{12,}|ghp_[A-Za-z0-9]{20,}|xoxb-[A-Za-z0-9-]{10,}|SG\.[A-Za-z0-9_.-]{10,}|AIza[A-Za-z0-9_-]{20,}|tcghr_[A-Za-z0-9_-]{4,})'
 
 # --- Ficheros ---------------------------------------------------------------
 # Solo versionados: lo que no está en git no está publicado.
