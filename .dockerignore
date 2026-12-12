@@ -28,6 +28,8 @@ scripts
 #     degrada a la heurística vieja — y esa heurística dejaba pasar
 #     `sk_live_… + whsec_e2e_test_secret` (medido por seguridad).
 !scripts/secrets-preflight.sh
+# DO-3 (§BALL): conteo de filas de solo lectura antes de `migrate deploy` (ver Dockerfile.backend).
+!scripts/pre-migrate-census.cjs
 !security
 !security/secretos-publicados.sha256
 !security/secretos-retirados.sha256

@@ -114,6 +114,11 @@ COPY --chown=nestjs:nodejs security/secretos-publicados.sha256 ./security/secret
 # confundirlos hizo que el entrypoint exigiera `STAGING_*` aquí dentro, abortara, y
 # el contenedor muriera sin llegar a `node` (run 34531002011).
 COPY --chown=nestjs:nodejs security/secretos-exigidos-contenedor.txt ./security/secretos-exigidos-contenedor.txt
+# DO-3 (§BALL, BALL-24 — docs/API_CONTRACT_BALL.md): conteo de filas de `CardProduct` y `OrderItem` ANTES de
+# migrar, para que los deploy logs de cada arranque den la cifra que el contrato marca NO MEDIDO. Solo lectura
+# (transacción READ ONLY + statement_timeout), una línea JSON sin URL ni mensajes de error, y sale SIEMPRE 0;
+# en el CMD va además envuelto en `{ … || true; }`: un fallo del conteo nunca impide migrar ni arrancar.
+COPY --chown=nestjs:nodejs scripts/pre-migrate-census.cjs ./scripts/pre-migrate-census.cjs
 # CATÁLOGO DE CP (M-64): ⛔ la imagen NO lleva `scripts/geo` y el CMD NO lo corre. Hasta v1.80.12.4 el arranque
 # cargaba el catálogo (`import-sepomex.ts boot`) y en Railway, sin manifiesto, la imagen no arrancaba. Desde
 # v1.80.12.5 (API_CONTRACT §M4-SHIP.19.25.4, decisión del dueño HECHOS.md:57) el catálogo AYUDA, no bloquea: con la
@@ -137,4 +142,5 @@ EXPOSE 3001
 # deliberadamente ruidoso: el modo de fallo alternativo es servir una API que acepta
 # webhooks forjados, y ése no avisa de nada. Rollback: redeploy del anterior mientras
 # se pone el `whsec_…` real (DEVOPS_NOTES §49.3).
-CMD ["sh", "-c", "sh ./scripts/webhook-secret-preflight.sh assert && sh ./scripts/secrets-preflight.sh assert && node node_modules/prisma/build/index.js migrate deploy && node dist/main.js"]
+# Entre los preflights y la migración, el conteo DO-3 (no bloquea: `|| true`).
+CMD ["sh", "-c", "sh ./scripts/webhook-secret-preflight.sh assert && sh ./scripts/secrets-preflight.sh assert && { node ./scripts/pre-migrate-census.cjs || true; } && node node_modules/prisma/build/index.js migrate deploy && node dist/main.js"]
