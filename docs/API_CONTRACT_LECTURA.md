@@ -25,21 +25,22 @@ Todos: `@Public()` + `FinanceReaderTokenGuard`, `GET`, `Cache-Control: no-store`
 
 **Periodos (§15.2):** rangos libres en **días de México** (`America/Mexico_City`), `from`/`to` inclusivos, resueltos en el servidor con `sales-period.ts` (ventas/más vendido) y los validadores de `pnlReport` (finanzas). Rango inválido ⇒ `400 VALIDATION_ERROR` sin `details.value` (mismo comportamiento que el panel).
 
-**Errores:** `401 UNAUTHORIZED` (falta, inválido, revocado, caducado, de otro alcance; mensaje genérico e idéntico) · `429 RATE_LIMITED` con `Retry-After` · `400` · `404` ruta desconocida. ⛔ Ningún endpoint de escritura bajo `/lectura`.
+**Errores:** `401 UNAUTHENTICATED` (falta, inválido, revocado, caducado, de otro alcance; mensaje genérico e idéntico) · `429 RATE_LIMITED` con `Retry-After` · `400` · `404` ruta desconocida. ⛔ Ningún endpoint de escritura bajo `/lectura`.
 
 ## 3. Token `finance-reader` (administración; solo `super_admin`)
 Reutiliza `MarketingApiToken` con una columna **aditiva** `scope String @default('marketing-reader')`; filas existentes quedan intactas. (Migración aditiva, sin tocar datos.)
 - `POST /admin/lectura/tokens` · `super_admin` · body `{label}` → `201 {id,label,scope,expiresAt,token}`. `token` (claro, `tcghr_`+32 bytes base64url) se devuelve **una sola vez**; en BD solo SHA-256 (`token-crypto.hashToken`), comparación en tiempo constante. Caducidad = creación + 12 meses (como PV-B3). Máx. 3 activos por scope (4.º ⇒ `409`).
 - `GET /admin/lectura/tokens` · `super_admin` → lista sin hash ni claro: `id,label,createdAt,expiresAt,revokedAt,lastUsedAt,status`.
 - `POST /admin/lectura/tokens/:id/revoke` · `super_admin` · idempotente (revocar dos veces ⇒ 200, un solo evento). Efecto inmediato, sin desplegar.
-- `GET /admin/lectura/accesos?limit=` · `super_admin` → últimos accesos (token, ruta, periodo, ip truncada, `createdAt`).
+- `GET /admin/lectura/accesos?limit=` · `super_admin` → últimos accesos. **Forma canónica (la que publica el backend):** `{tokenId, label, route, period, ip, createdAt}`; `tokenId`, `label`, `route`, `period` e `ip` pueden ser `null`; `route` es el nombre corto (`'ventas'|'finanzas'|'mas-vendido'`); `ip` truncada.
 - Auditoría en `AuditLog`: `lectura.token_created|revoked` (actor = super_admin) y `lectura.read` (`entityId`=tokenId, `after`={ruta, periodo, filas}, `ip`); ⛔ nunca el claro, el hash ni la cabecera.
 - **Aislamiento de alcance:** `MarketingTokenService.verify` filtra `scope='marketing-reader'`; el nuevo guard exige `scope='finance-reader'`. Un token del otro alcance ⇒ `401` y cuenta como fallo de IP.
-- **Throttle:** 120 peticiones/hora por token (ventana deslizante, `SlidingWindowCounter`); 10 fallos/10 min por IP ⇒ 429. La IP es la del cliente real tras Vercel (`trust proxy` + primer salto de `X-Forwarded-For`), para que los fallos de otros no bloqueen al asistente por compartir IP de Vercel.
+- **Throttle:** 120 peticiones/hora por token (ventana deslizante, `SlidingWindowCounter`); 10 fallos/10 min por IP ⇒ 429, **solo para peticiones con token inválido o sin token**: un token VÁLIDO nunca se bloquea por la IP (LEC-S2), así la IP compartida de Vercel no corta al asistente; el tope por token sigue en 120/h. La IP es `req.ip` (con `trust proxy`), no se parsea `X-Forwarded-For` a mano.
+- **Tope de rango (LEC-S3):** máx. 400 días por consulta en las 3 rutas; más ⇒ `400 VALIDATION_ERROR`. Parámetros repetidos (`from[]=`, `from=a&from=b`) ⇒ `400 VALIDATION_ERROR` (LEC-S4).
 
 ## 4. Cómo llega el asistente (conectividad; DECIDIDO opción A)
 Medido 2026-12-12 desde el entorno en la nube (dato del encargo): `api.tcghunt.mx` ⇒ proxy de salida `502 connect_unreachable` (3/3); `tcghunt.mx` (Vercel) responde, `/api/v1/health` ⇒ 404 (sin rewrite).
-- **Opción A (elegida):** rewrite de Vercel **solo** `/api/lectura/:path*` → `https://api.tcghunt.mx/api/v1/lectura/:path*` (`frontend/vercel.json` o `rewrites()` de `next.config.mjs`). Se conserva el dominio que ya alcanza el entorno, la cabecera `Authorization` pasa tal cual y la lista de rutas expuestas es de 3 (`ventas`, `finanzas`, `mas-vendido`), no la API entera. Es nuestro: no depende de la red de Anthropic.
+- **Opción A (elegida):** rewrite de Vercel con **tres reglas exactas, sin `:path*`** (B1/LEC-S1): `/api/lectura/ventas`, `/api/lectura/finanzas` y `/api/lectura/mas-vendido` → `https://api.tcghunt.mx/api/v1/lectura/<misma>` (`frontend/vercel.json` o `rewrites()` de `next.config.mjs`). Cualquier otra ruta, incluidas las codificadas (`%2e%2e`), ⇒ 404 en Vercel. Se conserva el dominio que ya alcanza el entorno, la cabecera `Authorization` pasa tal cual y la lista de rutas expuestas es de 3 (`ventas`, `finanzas`, `mas-vendido`), no la API entera. Es nuestro: no depende de la red de Anthropic.
 - Opción B (averiguar por qué `api.tcghunt.mx` no responde desde esa red): descartada como camino principal; probablemente es la lista de dominios permitidos del entorno del dueño, fuera de nuestro control.
 - Al devops le toca: (1) el rewrite, (2) que ninguna regla de Vercel/Cloudflare (WAF, bot-fight, caché) lo bloquee ni cachee (`no-store` se respeta), (3) `trust proxy` y `X-Forwarded-For` correctos de Vercel a Railway, (4) comprobar con `curl` desde fuera que `/api/lectura/ventas` sin token ⇒ `401` JSON (y no 404/502), (5) CORS no hace falta (no es navegador). Registrar en `docs/STATUS.md`.
 
@@ -73,8 +74,11 @@ Excepción a la regla AUTO (costo para el dueño): al año el token caduca y hay
 | LEC-13 | Throttle: petición 121 en una hora ⇒ `429` con `Retry-After`; 10 tokens inválidos desde una IP ⇒ `429` a esa IP, no a otra | e2e con reloj inyectado |
 | LEC-14 | Auditoría: cada lectura exitosa deja `lectura.read` con tokenId, ruta y periodo; `GET /admin/lectura/accesos` la lista; sin claro ni hash | e2e |
 | LEC-15 | Máx. 3 tokens activos `finance-reader`; el 4.º ⇒ `409`; caducidad = +12 meses | e2e |
-| LEC-16 | Conectividad: desde fuera, `GET https://tcghunt.mx/api/lectura/ventas` sin token ⇒ `401` JSON con `Cache-Control: no-store`; con token válido ⇒ `200`; el resto de `/api/*` en `tcghunt.mx` sigue en `404` | `curl` de devops tras desplegar; evidencia en `docs/STATUS.md` |
+| LEC-16 | Conectividad: desde fuera, `GET https://tcghunt.mx/api/lectura/ventas` sin token ⇒ `401` JSON con `Cache-Control: no-store`; con token válido ⇒ `200`; el resto de `/api/*` en `tcghunt.mx` sigue en `404`, incluidas `/api/lectura/`, `/api/lectura/x`, `/api/lectura/ventas/x` y `/api/lectura/%2e%2e/health` | `curl` de devops tras desplegar; evidencia en `docs/STATUS.md` |
 | LEC-17 | Las migraciones son aditivas: filas de `marketing-reader` existentes siguen válidas y `aggregates` responde igual | e2e de regresión de marketing (suite actual verde) |
+| LEC-S2 | Un token válido con la IP en 429 por fallos ajenos ⇒ `200`; el tope de IP solo cuenta/bloquea token inválido o ausente | e2e |
+| LEC-S3 | Rango > 400 días ⇒ `400 VALIDATION_ERROR` en las 3 rutas; 400 días exactos ⇒ `200` | e2e 3 × 2 |
+| LEC-S4 | `from[]=…` y `from=a&from=b` (igual `to`) ⇒ `400 VALIDATION_ERROR` | e2e |
 | LEC-18 | Panel: «Acceso de lectura» solo para `super_admin`, token mostrado una vez con «Copiar», estado/caducidad/último uso, aviso a 30 días, revocar con confirmación; operador no ve la sección | e2e UI + captura |
 
 ## 9. Tareas

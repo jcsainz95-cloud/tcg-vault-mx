@@ -291,6 +291,7 @@ Sustituye las tarifas fijas MX$100/MX$175 (HECHOS 178-179, 200) en compra a domi
 3. Conectividad: opción A (rewrite de Vercel solo `/api/lectura/*`); B descartada porque depende de la red del entorno del dueño.
 4. REST + `curl` primero; MCP solo si estorba, como envoltura fina después.
 5. Excepción AUTO declarada: el token caduca al año y el dueño debe recrearlo (aviso 30 días antes).
+6. Decisiones de gates qa + seguridad-lead (2026-12-12; `docs/STATUS.md`): rewrite con 3 rutas exactas sin `:path*` (B1/LEC-S1); DTO de accesos `{tokenId,label,route,period,ip,createdAt}` canónico (B2); token válido nunca se bloquea por IP, el tope de 10 fallos/10 min solo para inválido/sin token, IP = `req.ip` (I1/LEC-S2); máx. 400 días y parámetros repetidos ⇒ 400 (LEC-S3/S4); error `401 UNAUTHENTICATED`. Sellado: paginador con flechas + `rel=prev/next` ratificado; `?page` fuera de rango redirige a la última válida.
 
 ## §SSR-SELLADO · /es/sellado se sirve desde el servidor (2026-12-12; HECHOS 2026-12-12 y PENDIENTES `SSR-SELLADO`; contrato `API_CONTRACT_SSR_SELLADO.md`, SSR-1..10; solo frontend; gates qa + seguridad-lead)
 1. Sin endpoint nuevo: el servidor lee `GET /catalog/sealed` y pasa la página como `initialData` al cliente (patrón de la ficha de carta y del catálogo); la vista sigue interactiva.

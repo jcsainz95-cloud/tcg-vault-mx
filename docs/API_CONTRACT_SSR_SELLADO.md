@@ -32,6 +32,7 @@ En el HTML sin JS deben estar:
 4. Paginación: `<nav>` con `rel="prev"`/`rel="next"` y enlaces numerados `?page=N` conservando los demás filtros
    (`Paginator` admite `hrefFor(p)`; sin `hrefFor` conserva el botón). Sin JS, el clic navega.
 5. Vacío legítimo (filtro sin resultados): `EmptyState` en el HTML, HTTP 200, `noindex`. Backend caído/tardío (`null`):
+   **`?page` fuera de rango (> última página con total > 0):** el servidor redirige (308) a la última página válida (o el HTML enlaza a ella); nunca se muestra «N productos» junto a «Aún no hay sellado». Sigue `noindex`. El paginador con flechas y `rel=prev/next` queda **ratificado como desviación aceptada** (dueño/gates 2026-12-12). Backend caído/tardío (`null`):
    se renderiza el cascarón con el estado de carga del cliente (hoy), nunca un «Sin productos» falso en el HTML.
 
 ## 4. Hidratación
@@ -51,7 +52,7 @@ En el HTML sin JS deben estar:
   re-cotiza y responde `409 ITEM_UNAVAILABLE`, así que un precio de ≤ 60 s nunca cobra distinto.
 - La página sigue dinámica por petición (el layout `[locale]` ya lo fuerza); no se añade `export const revalidate` ni `force-static`.
 - Las claves rastreables a cachear están acotadas: `sealedSubtype` y `condition` (enums), `sort` (3), `page` ≤ `ceil(total/pageSize)`.
-  `setId` desconocido ⇒ el backend responde vacío (no se cachea más de 30 s). `page` > total ⇒ se pide igual y sale vacío con `noindex`.
+  `setId` desconocido ⇒ el backend responde vacío (no se cachea más de 30 s). `page` > total ⇒ redirección a la última página válida (§3.5); si aun así llega vacía, `noindex`.
 
 ## 6. SEO y JSON-LD
 - `generateMetadata`: `/sellado` y `?page=N`/`?sealedSubtype=` con canonical **propio** (misma URL con sus parámetros, `page`
