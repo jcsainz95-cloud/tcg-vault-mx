@@ -8,6 +8,7 @@ import { SalesAnalyticsModule } from '../sales-analytics/sales-analytics.module'
 import { AdminModule } from '../admin/admin.module';
 import { MarketingModule } from '../marketing/marketing.module';
 import { LecturaController } from './lectura.controller';
+import { LecturaMcpController } from './lectura-mcp.controller';
 import { LecturaAdminController } from './lectura-admin.controller';
 import { LecturaService } from './lectura.service';
 import { LecturaTokenAdminService } from './lectura-token-admin.service';
@@ -15,7 +16,7 @@ import { FinanceReaderTokenGuard } from './finance-reader-token.guard';
 
 @Module({
   imports: [SalesAnalyticsModule, AdminModule, MarketingModule],
-  controllers: [LecturaController, LecturaAdminController],
+  controllers: [LecturaController, LecturaMcpController, LecturaAdminController],
   providers: [LecturaService, LecturaTokenAdminService, FinanceReaderTokenGuard],
 })
 export class LecturaModule {}
