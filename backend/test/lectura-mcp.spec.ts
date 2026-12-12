@@ -1,0 +1,80 @@
+/**
+ * lectura-mcp.spec.ts — 🔒 §LECTURA-MCP: el despachador JSON-RPC PURO (sin HTTP ni BD). Lo que no puede salir de la lista
+ * (LMCP-2/7/8) se mide aquí rápido; las pruebas con red y dinero real están en `integration/lectura-mcp.e2e-spec.ts`.
+ */
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import { BusinessException } from '../src/common/business.exception';
+import { businessErrorText, handleMcpMessage, isAllowedMcpOrigin, toolList, TOOLS, type McpDeps } from '../src/modules/lectura/lectura-mcp';
+
+const calls: Array<[string, Record<string, unknown>]> = [];
+const deps: McpDeps = { callTool: async (n, a) => (calls.push([n, a]), { ok: n }) };
+const msg = (method: string, params?: unknown, id: unknown = 1) => ({ jsonrpc: '2.0', id, method, ...(params === undefined ? {} : { params }) });
+
+describe('§LECTURA-MCP · despachador JSON-RPC', () => {
+  beforeEach(() => (calls.length = 0));
+
+  it('tools/list == snapshot revisado, 3 herramientas de solo lectura y sin verbos de escritura', async () => {
+    const r = await handleMcpMessage(msg('tools/list'), deps);
+    expect(r.status === 200 && (r.body.result as { tools: unknown }).tools).toEqual(JSON.parse(readFileSync(join(__dirname, 'integration/fixtures/lectura-mcp-tools.json'), 'utf8')).tools);
+    expect(toolList().map((t) => t.name)).toEqual(['ventas', 'finanzas', 'mas_vendido']);
+    expect(toolList().every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint)).toBe(true);
+  });
+
+  it('solo existen los métodos de la lista: lo demás ⇒ -32601; notificación ⇒ 202; sin id y no notificación ⇒ -32600 SIN ejecutar', async () => {
+    for (const m of ['resources/list', 'prompts/list', 'tools/delete', 'logging/setLevel', 'completion/complete', '__proto__', 'constructor']) {
+      const r = await handleMcpMessage(msg(m), deps);
+      expect([m, r.status === 200 && (r.body.error as { code: number }).code]).toEqual([m, -32601]);
+    }
+    expect((await handleMcpMessage({ jsonrpc: '2.0', method: 'notifications/initialized' }, deps)).status).toBe(202);
+    const noId = await handleMcpMessage({ jsonrpc: '2.0', method: 'tools/call', params: { name: 'ventas' } }, deps);
+    expect(noId.status === 200 && (noId.body.error as { code: number }).code).toBe(-32600);
+    expect(calls).toEqual([]);
+  });
+
+  it('tools/call: valida la forma ANTES de ejecutar (propiedad extra, tipo, obligatorios) y llama con los argumentos tal cual', async () => {
+    const bad: Array<[string, unknown]> = [
+      ['ventas', { x: 1 }], ['ventas', { preset: 1 }], ['finanzas', { from: '2021-01-01' }], ['mas_vendido', { limit: 1.5 }], ['mas_vendido', { limit: '3' }], ['ventas', 'x'], ['nope', {}],
+      ['ventas', { constructor: 'x' }], ['ventas', JSON.parse('{"__proto__":{"x":1}}')],
+    ];
+    for (const [n, a] of bad) {
+      const r = await handleMcpMessage(msg('tools/call', { name: n, arguments: a }), deps);
+      expect([n, JSON.stringify(a), r.status === 200 && (r.body.error as { code: number }).code]).toEqual([n, JSON.stringify(a), -32602]);
+    }
+    expect(calls).toEqual([]);
+    const ok = await handleMcpMessage(msg('tools/call', { name: 'mas_vendido', arguments: { limit: 7 } }), deps);
+    expect(calls).toEqual([['mas_vendido', { limit: 7 }]]);
+    expect(ok.status === 200 && ok.body.result).toEqual({ content: [{ type: 'text', text: '{"ok":"mas_vendido"}' }], isError: false });
+  });
+
+  it('un error de negocio ⇒ isError con code+message y SIN details.value; un fallo interno ⇒ -32603 genérico (sin traza)', async () => {
+    const biz: McpDeps = { callTool: async () => { throw BusinessException.badRequest('VALIDATION_ERROR', 'bad preset', { field: 'preset', value: 'SECRETO-DEL-USUARIO' }); } };
+    const r = await handleMcpMessage(msg('tools/call', { name: 'ventas', arguments: { preset: 'x' } }), biz);
+    const res = r.status === 200 ? (r.body.result as { isError: boolean; content: Array<{ text: string }> }) : undefined;
+    expect(res?.isError).toBe(true);
+    expect(JSON.parse(res!.content[0].text)).toEqual({ code: 'VALIDATION_ERROR', message: 'bad preset', details: { field: 'preset' } });
+    expect(res!.content[0].text).not.toContain('SECRETO');
+    expect(businessErrorText(BusinessException.badRequest('VALIDATION_ERROR', 'm', { value: 1 }))).toBe('{"code":"VALIDATION_ERROR","message":"m"}');
+    const seen: unknown[] = [];
+    const boom: McpDeps = { callTool: async () => { throw new Error('connection string postgres://u:p@h/db'); } };
+    const e = await handleMcpMessage(msg('tools/call', { name: 'ventas', arguments: {} }), boom, (x) => seen.push(x));
+    expect(JSON.stringify(e)).not.toMatch(/postgres|connection/);
+    expect(e.status === 200 && e.body.error).toEqual({ code: -32603, message: 'Internal error' });
+    expect(seen).toHaveLength(1);
+  });
+
+  it('un resultado > ~200 KB ⇒ isError pidiendo un rango menor (nunca se devuelve entero)', async () => {
+    const huge: McpDeps = { callTool: async () => ({ pad: 'x'.repeat(210 * 1024) }) };
+    const r = await handleMcpMessage(msg('tools/call', { name: 'ventas', arguments: {} }), huge);
+    const res = r.status === 200 ? (r.body.result as { isError: boolean; content: Array<{ text: string }> }) : undefined;
+    expect(res?.isError).toBe(true);
+    expect(res!.content[0].text.length).toBeLessThan(200);
+  });
+
+  it('allowlist de Origin: sin Origin ok; solo https claude.ai / claude.com / *.anthropic.com', () => {
+    expect(isAllowedMcpOrigin(undefined)).toBe(true);
+    for (const o of ['https://claude.ai', 'https://claude.com', 'https://mcp.anthropic.com']) expect(isAllowedMcpOrigin(o)).toBe(true);
+    for (const o of ['', 'null', 'http://claude.ai', 'https://claude.ai.evil.example', 'https://evilclaude.ai', 'https://anthropic.com', 'https://x.anthropic.com.evil.example', 'https://claude.ai/', 'https://user@claude.ai', 'https://claude.ai:8443']) expect([o, isAllowedMcpOrigin(o)]).toEqual([o, false]);
+    expect(TOOLS.length).toBe(3);
+  });
+});

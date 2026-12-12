@@ -234,7 +234,7 @@ export const TOKEN_PAGE_SOURCES = [
 /**
  * §LECTURA §4 opción A (API_CONTRACT_LECTURA, devops; LEC-16): el asistente del dueño no alcanza `api.tcghunt.mx` desde
  * su red (502 `connect_unreachable`, 2026-12-12) y sí `tcghunt.mx` ⇒ Vercel hace de proxy SOLO de `/api/lectura/*`.
- * - B1/LEC-S1 (2026-12-12): TRES reglas exactas, sin `:path*` ni `:param` ni regex (`LECTURA_RUTAS`). Con `:path*`
+ * - B1/LEC-S1 (2026-12-12): reglas EXACTAS (hoy 4), sin `:path*` ni `:param` ni regex (`LECTURA_RUTAS`). Con `:path*`
  *   `/api/lectura/%2e%2e/%2e%2e/v1/health` ⇒ 200 y `POST …/v1/auth/login` llegaba al backend (medido por qa y
  *   seguridad-lead). Ahora cualquier otra ruta, codificada o no, no empata ninguna regla ⇒ 404 de Next, sin proxy.
  * - Destino = `NEXT_PUBLIC_API_BASE_URL` (ya trae `/api/v1`; la misma variable y el mismo valor por defecto que
@@ -247,8 +247,12 @@ export const TOKEN_PAGE_SOURCES = [
  * - El token nunca viaja en claro fuera de local: en `production` un destino que no sea `https://` hace FALLAR el build
  *   (el sitio ya depende de esa URL en el navegador, así que hoy es https); en `preview` (valor NO MEDIDO) no se
  *   añade el rewrite y el build sigue. En local se admite `http://`. Candado: `scripts/check-lectura-rewrite.sh`.
+ * - §LECTURA-MCP (API_CONTRACT_LECTURA_MCP §2.2/§6, LMCP-13): 4.ª regla EXACTA `/api/lectura/mcp` → `…/lectura/mcp`
+ *   (conector de la app de Claude, `POST` JSON-RPC). Mismo molde: sin `:path*`; `/api/lectura/mcp/…` ⇒ 404. El proxy
+ *   pasa método, cuerpo y cabeceras (`Authorization`, `Content-Type`, `Accept`, `Mcp-Session-Id`) tal cual (medido
+ *   en `next start` con un eco local, 2026-12-12).
  */
-export const LECTURA_RUTAS = Object.freeze(['ventas', 'finanzas', 'mas-vendido']);
+export const LECTURA_RUTAS = Object.freeze(['ventas', 'finanzas', 'mas-vendido', 'mcp']);
 
 /**
  * @param {Record<string, string | undefined>} [env]
@@ -336,7 +340,7 @@ const nextConfig = {
         source,
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       })),
-      // §LECTURA (LEC-16): el proxy de `/api/lectura/*` nunca se cachea ni se indexa (ver `lecturaRewrites`).
+      // §LECTURA (LEC-16) y §LECTURA-MCP: el proxy de `/api/lectura/*` (incl. `mcp`) nunca se cachea ni se indexa.
       {
         source: '/api/lectura/:path*',
         headers: [
@@ -346,7 +350,7 @@ const nextConfig = {
       },
     ];
   },
-  // §LECTURA §4 opción A: los únicos rewrites del sitio, 3 exactos (devops, B1/LEC-S1). Ver `lecturaRewrites`.
+  // §LECTURA §4 opción A + §LECTURA-MCP: los únicos rewrites del sitio, 4 exactos (devops, B1/LEC-S1). Ver `lecturaRewrites`.
   async rewrites() {
     return lecturaRewrites();
   },

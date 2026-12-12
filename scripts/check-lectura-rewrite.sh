@@ -1,19 +1,20 @@
 #!/usr/bin/env bash
 #
-# check-lectura-rewrite.sh — §LECTURA §4 opción A (API_CONTRACT_LECTURA, LEC-16)   · devops
+# check-lectura-rewrite.sh — §LECTURA §4 opción A (LEC-16) + §LECTURA-MCP (LMCP-13)   · devops
 # =============================================================================
 # El asistente del dueño llega a la API de solo lectura por `https://tcghunt.mx/api/lectura/*` (Vercel hace de
 # proxy). Este candado lee `frontend/next.config.mjs` POR CONDUCTA (lo importa y usa el matcher de Next) y exige:
-#   1. EXACTAMENTE 3 rewrites en todo el sitio (B1/LEC-S1, 2026-12-12), uno por ruta y sin `:param`, `*`, `(` ni `?`:
-#        /api/lectura/ventas|finanzas|mas-vendido → <NEXT_PUBLIC_API_BASE_URL>/lectura/<la misma>.
+#   1. EXACTAMENTE 4 rewrites en todo el sitio (B1/LEC-S1 + §LECTURA-MCP §2.2), uno por ruta y sin `:param`, `*`,
+#      `(` ni `?`:  /api/lectura/ventas|finanzas|mas-vendido|mcp → <NEXT_PUBLIC_API_BASE_URL>/lectura/<la misma>.
 #      El destino sale de la variable (nada de host escrito a mano) ⇒ con dos valores distintos, dos destinos.
-#      ⛔ `:path*` en source o destino, ⛔ destino comodín, ⛔ 4.ª ruta: todo ROJO.
+#      ⛔ `:path*` en source o destino, ⛔ destino comodín o cruzado, ⛔ 5.ª ruta: todo ROJO.
 #   2. Con el matcher de Next (mismas opciones que el servidor: strict, removeUnnamedParams, sensitive =
 #      experimental.caseSensitiveRoutes) cada ruta válida empata SOLO su regla, y ninguna de las ≥ 25 variantes de
-#      traversal/codificadas (`%2e%2e`, `%2E%2E`, `%2f`, `%5c`, `..`, `//`, `;`, sufijos) empata ninguna regla.
-#   3. `headers()` manda `Cache-Control: no-store` y `X-Robots-Tag: noindex` para las 3 rutas.
+#      traversal/codificadas (`%2e%2e`, `%2E%2E`, `%2f`, `%5c`, `..`, `//`, `;`, sufijos), también desde
+#      `/api/lectura/mcp/..`, empata ninguna regla.
+#   3. `headers()` manda `Cache-Control: no-store` y `X-Robots-Tag: noindex` para las 4 rutas.
 #   4. `production` con destino `http://` ⇒ el build FALLA (el token no viaja en claro); `preview` ⇒ sin rewrite.
-#   5. El `matcher` del middleware excluye `/api/lectura/ventas` (ni locale ni CSP con nonce lo reescriben).
+#   5. El `matcher` del middleware excluye las 4 rutas (ni locale ni CSP con nonce las reescriben).
 #   6. Ni `tcghunt.mx` ni `railway.app` aparecen escritos en `next.config.mjs`.
 # rc 0 verde · rc 1 rojo (dice cuál) · rc 2 no se pudo medir (sin node_modules, etc.).
 # Uso: ./scripts/check-lectura-rewrite.sh [<dir-frontend>]   (el canario pasa una copia mutada)
@@ -39,7 +40,7 @@ const require = createRequire(`${FE}/package.json`);
 const { getPathMatch } = require('next/dist/shared/lib/router/utils/path-match');
 const bad = [];
 const rojo = (n, m) => bad.push(`ROJO ${n}: ${m}`);
-const RUTAS = ['ventas', 'finanzas', 'mas-vendido'];
+const RUTAS = ['ventas', 'finanzas', 'mas-vendido', 'mcp'];
 // Variantes que NO deben empatar ninguna regla (⇒ 404 de Next, sin proxy). Las 3 de LEC-16 incluidas.
 const TRAVESIAS = [
   '/api/lectura', '/api/lectura/', '/api/lectura/x', '/api/lectura/ventas/x', '/api/lectura/ventas/',
@@ -50,6 +51,13 @@ const TRAVESIAS = [
   '/api/lectura/ventas%5c..%5c..%5cv1', '/api/lectura//ventas', '/api/lectura/ventas;/../admin', '/api/lectura/ventas.json',
   '/api/lectura/ventasx', '/api/lectura/ventas%00', '/api/lectura/%252e%252e/v1/health', '/api/lectura/mas-vendido/../../admin/orders',
   '/api/v1/health', '/api/v1/auth/login', '/api/lecturax', '/api/admin/lectura/tokens', '/es/api/lectura/ventas', '/api/v1/lectura/ventas',
+  // §LECTURA-MCP (LMCP-13): traversal y vecinas desde la 4.ª regla.
+  '/api/lectura/mcp/', '/api/lectura/mcp/x', '/api/lectura/mcp/..', '/api/lectura/mcp/../ventas', '/api/lectura/mcp/../../v1/health',
+  '/api/lectura/mcp/%2e%2e', '/api/lectura/mcp/%2e%2e/%2e%2e/v1/health', '/api/lectura/mcp/%2E%2E/%2E%2E/v1/auth/login',
+  '/api/lectura/mcp/.%2e/admin', '/api/lectura/mcp/%252e%252e/v1/health', '/api/lectura/mcp%2f..%2f..%2fv1%2fhealth',
+  '/api/lectura/mcp%2F..', '/api/lectura/mcp%5c..%5c..%5cv1', '/api/lectura/mcp;/../admin', '/api/lectura/mcp.json',
+  '/api/lectura/mcpx', '/api/lectura/mcp%00', '/api/lectura//mcp', '/api/lectura/mcp/sse', '/api/lectura/mcp/messages',
+  '/es/api/lectura/mcp', '/api/v1/lectura/mcp', '/api/mcp', '/mcp',
 ];
 let mod;
 try {
@@ -65,7 +73,7 @@ const matcher = (src) => getPathMatch(src, { strict: true, removeUnnamedParams: 
 const sinComodin = (x) => !/[:*()?+]/.test(x);
 const esperado = (base, r) => ({ source: `/api/lectura/${r}`, destination: `${base}/lectura/${r}` });
 const revisarLista = (list, base, quien) => {
-  if (list.length !== RUTAS.length) rojo(1, `${quien}: hay ${list.length} rewrites; se esperan exactamente 3 (${RUTAS.join(', ')})`);
+  if (list.length !== RUTAS.length) rojo(1, `${quien}: hay ${list.length} rewrites; se esperan exactamente ${RUTAS.length} (${RUTAS.join(', ')})`);
   const fuentes = list.map((x) => x.source).sort().join(' ');
   const quiero = RUTAS.map((r) => `/api/lectura/${r}`).sort().join(' ');
   if (fuentes !== quiero) rojo(1, `${quien}: sources = [${fuentes}], esperaba [${quiero}]`);
@@ -131,9 +139,10 @@ const mm = mw.match(/matcher:\s*\[\s*'([^']+)'\s*\]/);
 if (!mm) rojo(5, 'no encuentro un matcher simple en src/middleware.ts (revisar a mano)');
 else {
   const re = new RegExp(`^${mm[1].replace(/\\\\/g, '\\')}$`);
-  if (re.test('/api/lectura/ventas')) rojo(5, `el middleware SÍ entra en /api/lectura/ventas (matcher ${mm[1]})`);
+  for (const ruta of RUTAS)
+    if (re.test(`/api/lectura/${ruta}`)) rojo(5, `el middleware SÍ entra en /api/lectura/${ruta} (matcher ${mm[1]})`);
   if (!re.test('/es/catalogo')) rojo(5, `matcher leído mal: no empata /es/catalogo (${mm[1]})`);
 }
 if (bad.length) { console.log(bad.join('\n')); process.exit(1); }
-console.log(`VERDE: 3 rewrites exactos /api/lectura/{${RUTAS.join(',')}} → NEXT_PUBLIC_API_BASE_URL/lectura/<misma>; ${TRAVESIAS.length} variantes de traversal/otras rutas sin regla; no-store + noindex; prod http ⇒ build rojo; middleware fuera.`);
+console.log(`VERDE: ${RUTAS.length} rewrites exactos /api/lectura/{${RUTAS.join(',')}} → NEXT_PUBLIC_API_BASE_URL/lectura/<misma>; ${TRAVESIAS.length} variantes de traversal/otras rutas sin regla; no-store + noindex; prod http ⇒ build rojo; middleware fuera.`);
 NODE

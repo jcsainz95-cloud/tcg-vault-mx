@@ -1,6 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { json, text } from 'express';
+import { LECTURA_MCP_PATH, lecturaMcpBodyMiddleware } from './modules/lectura/lectura-mcp.http';
 
 /** v1.84 (LIVE-7, API_CONTRACT §14.7): tope del cuerpo de `POST /telemetry/csp` (si no ⇒ `413`). */
 export const CSP_REPORT_MAX_BYTES = 16 * 1024;
@@ -71,6 +72,9 @@ export function applyBodyParsers(app: INestApplication): void {
       next();
     });
   });
+
+  // §LECTURA-MCP: Origin + ≤ 16 KB + JSON roto ⇒ -32700 tras el guard, ANTES del parser global (100 KB).
+  app.use(LECTURA_MCP_PATH, lecturaMcpBodyMiddleware());
 
   app.use(json());
 }

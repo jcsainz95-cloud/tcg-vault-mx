@@ -32,6 +32,7 @@ import { SealedPhoto } from '@/components/domain/SealedPhoto';
 import { useFinishLabel } from '@/lib/finish-label';
 import { RefundDeliveredItemDialog, type DeliveredRefundTarget } from '../RefundDeliveredItemDialog';
 import { RefundAccessoryLineDialog, type AccessoryRefundTarget } from '../RefundAccessoryLineDialog';
+import { WhatsappButton } from '../../m4/WhatsappButton';
 import { energyBreakdown } from '@/lib/accessories';
 
 const DASH = '—';
@@ -72,6 +73,7 @@ function ShipToBlock({ order }: { order: AdminOrderDetailDTO }) {
           {str('phone') && (
             <p>
               <span className={LABEL}>{tm4('phone')}</span> <span className="tabular">{str('phone')}</span>
+              <WhatsappButton phone={str('phone')} recipientName={str('recipientName')} folio={order.orderNumber ?? order.id} testId="m3-whatsapp" />
             </p>
           )}
         </>

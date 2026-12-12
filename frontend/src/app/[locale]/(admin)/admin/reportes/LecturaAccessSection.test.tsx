@@ -35,6 +35,21 @@ beforeEach(() => {
 });
 
 describe('Acceso de lectura (LEC-18)', () => {
+  it('LMCP-16: muestra la URL del conector, la copia y explica 3 pasos', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderWithProviders(<LecturaAccessSection />, 'es');
+    expect(screen.getByTestId('lectura-connector-url')).toHaveTextContent('https://tcghunt.mx/api/lectura/mcp');
+    fireEvent.click(screen.getByTestId('lectura-connector-copy'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://tcghunt.mx/api/lectura/mcp'));
+    const steps = within(screen.getByTestId('lectura-steps')).getAllByRole('listitem');
+    expect(steps).toHaveLength(3);
+    expect(steps[1]).toHaveTextContent(/Add custom connector/);
+    expect(steps[2]).toHaveTextContent(/API key/);
+    expect(steps[2]).toHaveTextContent(/Authorization: Bearer/);
+    await screen.findAllByTestId('lectura-row');
+  });
+
   it('un acceso reciente con campos null se muestra sin romper: «Sin nombre» y ruta cruda', async () => {
     api.listLecturaAccesses.mockResolvedValue({ items: [{ tokenId: null, label: null, route: null, period: null, ip: null, createdAt: '2026-12-11T18:00:00Z' }] });
     renderWithProviders(<LecturaAccessSection />, 'es');
@@ -105,6 +120,7 @@ describe('Acceso de lectura (LEC-18)', () => {
     roleState.isSuperAdmin = false;
     renderWithProviders(<ReportSettingsPage />, 'es');
     expect(screen.queryByTestId('lectura-access')).toBeNull();
+    expect(screen.queryByTestId('lectura-connector-url')).toBeNull();
     expect(api.listLecturaTokens).not.toHaveBeenCalled();
   });
 });

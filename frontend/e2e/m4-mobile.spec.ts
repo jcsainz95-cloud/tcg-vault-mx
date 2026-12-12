@@ -66,6 +66,16 @@ for (const vp of PHONES) {
       expect(short, `controles por debajo de 44 px: ${short.join('; ')}`).toEqual([]);
     });
 
+    test('MOB-6 · el botón «WhatsApp» junto al teléfono abre wa.me en pestaña nueva y no desborda', async ({ page }) => {
+      const card = await firstShipCard(page);
+      const wa = card.locator('a[href^="https://wa.me/52"]').first();
+      await expect(wa).toBeVisible();
+      await expect(wa).toHaveAttribute('target', '_blank');
+      await expect(wa).toHaveAttribute('rel', 'noopener noreferrer');
+      await expectNoHorizontalOverflow(page);
+      if (process.env.WA_SHOT && vp.size.width === 390) await card.screenshot({ path: process.env.WA_SHOT });
+    });
+
     test('MOB-3 · con la tarjeta en pantalla, «Pedido preparado» se ve sin desplazar (pie pegajoso)', async ({ page }) => {
       // Una tarjeta en el paso 1 (la que tiene «Pedido preparado» en su pie).
       const card = page

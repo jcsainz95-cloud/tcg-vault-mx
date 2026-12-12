@@ -293,6 +293,13 @@ Sustituye las tarifas fijas MX$100/MX$175 (HECHOS 178-179, 200) en compra a domi
 5. Excepción AUTO declarada: el token caduca al año y el dueño debe recrearlo (aviso 30 días antes).
 6. Decisiones de gates qa + seguridad-lead (2026-12-12; `docs/STATUS.md`): rewrite con 3 rutas exactas sin `:path*` (B1/LEC-S1); DTO de accesos `{tokenId,label,route,period,ip,createdAt}` canónico (B2); token válido nunca se bloquea por IP, el tope de 10 fallos/10 min solo para inválido/sin token, IP = `req.ip` (I1/LEC-S2); máx. 400 días y parámetros repetidos ⇒ 400 (LEC-S3/S4); error `401 UNAUTHENTICATED`. Sellado: paginador con flechas + `rel=prev/next` ratificado; `?page` fuera de rango redirige a la última válida.
 
+## §LECTURA-MCP · Conector de Claude sobre §LECTURA (2026-12-12; dueño «Sí, pídeselo»; contrato `API_CONTRACT_LECTURA_MCP.md`, LMCP-1..16; gates qa + seguridad-lead)
+1. La app de Claude solo acepta servidores MCP: una ruta `POST /lectura/mcp` (Streamable HTTP, stateless, JSON-RPC 2.0; `GET` ⇒ 405) envuelve los mismos servicios que las 3 rutas REST ⇒ paridad por construcción, 0 cifras nuevas.
+2. Auth: «API key» + `Authorization: Bearer` con el MISMO token `finance-reader` y guard/throttle de §LECTURA (120/h, IP solo para inválidos). OAuth NO se hace: deuda diferida (exigiría RFC 9728/8414 + PKCE S256).
+3. URL `https://tcghunt.mx/api/lectura/mcp`: 4.ª regla exacta del rewrite de Vercel, sin `:path*`. `api.tcghunt.mx` desde la nube de conectores: NO MEDIDO.
+4. Implementación a mano (4 métodos, ~150 líneas), sin `@modelcontextprotocol/sdk` en producción por cadena de suministro en repo público; el SDK solo como devDependency de pruebas (cliente real, LMCP-12).
+5. 3 herramientas de solo lectura (`ventas`, `finanzas`, `mas_vendido`), mismos topes (366/400 d), 0 PII, `no-store`; auditoría `lectura.read` con `canal:'mcp'`.
+
 ## §SSR-SELLADO · /es/sellado se sirve desde el servidor (2026-12-12; HECHOS 2026-12-12 y PENDIENTES `SSR-SELLADO`; contrato `API_CONTRACT_SSR_SELLADO.md`, SSR-1..10; solo frontend; gates qa + seguridad-lead)
 1. Sin endpoint nuevo: el servidor lee `GET /catalog/sealed` y pasa la página como `initialData` al cliente (patrón de la ficha de carta y del catálogo); la vista sigue interactiva.
 2. Filtros y página pasan a la URL (enlaces rastreables y paginación `rel=prev/next`); canonical propio solo para página y presentación; set/condición/orden/vacío ⇒ `noindex`.

@@ -3511,6 +3511,10 @@
       "customer": "Customer",
       "postalCode": "ZIP",
       "phone": "Phone",
+      "whatsapp": "WhatsApp",
+      "whatsappAria": "Message {name} on WhatsApp about order {folio}",
+      "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
+      "whatsappMsgLak": "Hola {name}, te escribimos de TCG HUNT para agendar la entrega de tu pedido {folio} en Lak Rincón Deli.",
       "statusActions": {
         "enviado": "Mark shipped",
         "entregado": "Mark delivered",
@@ -8612,6 +8616,14 @@
         "lectura": {
           "title": "Read access",
           "lede": "Let your AI assistant look at your sales and finances, read-only. It cannot see customer data or change anything. You can cut it off any time.",
+          "connector": {
+            "title": "Address to connect your assistant (Claude)",
+            "copy": "Copy",
+            "copiedSr": "Address copied to the clipboard.",
+            "step1": "Press “Create access” and copy the key. It is shown only once.",
+            "step2": "In Claude, go to Settings › Connectors › Add custom connector and paste the address above.",
+            "step3": "Under Sign-in method choose “API key”, under Send as choose “Authorization: Bearer” and paste the key there. Never paste it in a chat."
+          },
           "create": "Create access",
           "submit": "Create",
           "creating": "Creating…",
@@ -8651,7 +8663,7 @@
             "once": "Copy it now. It is shown ONLY once.",
             "why": "The store keeps only a fingerprint; if you lose it, it cannot be recovered and you will have to create another.",
             "field": "Your access (shown only once)",
-            "where": "Save it as a secret named TIENDA_LECTURA_TOKEN in your assistant's session, using the secure secrets form. Never paste it in the chat.",
+            "where": "If you use a cloud assistant with secrets, save it as a secret named TIENDA_LECTURA_TOKEN in your assistant's session, using the secure secrets form. Never paste it in the chat.",
             "copy": "Copy",
             "copied": "Copied",
             "copiedSr": "Access copied to the clipboard.",

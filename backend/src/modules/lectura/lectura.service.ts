@@ -11,11 +11,14 @@ import { readRequiredPeriod } from '../admin/reports-a/period';
 import { AuditService } from '../audit/audit.service';
 import { parseEnumFilter } from '../../common/enum-filter';
 import { PERIOD_KIND_VALUES } from '../sales-analytics/sales-period';
-import { projectFixedCosts, projectTop } from './lectura-projection';
+import { assertRangeCap, parseTopLimit, projectFixedCosts, projectTop } from './lectura-projection';
+import { BusinessException } from '../../common/business.exception';
 
 export interface LecturaReadCtx {
   tokenId: string;
   ip?: string;
+  /** §LECTURA-MCP (LMCP-11): `'mcp'` cuando la lectura llega por `POST /lectura/mcp`; las rutas REST no lo ponen (su `after` no cambia). */
+  canal?: 'mcp';
 }
 
 @Injectable()
@@ -32,13 +35,15 @@ export class LecturaService {
       action: 'lectura.read',
       entityType: 'MarketingApiToken',
       entityId: ctx.tokenId,
-      after: { route, period, rows },
+      after: ctx.canal ? { route, period, rows, canal: ctx.canal } : { route, period, rows },
       ip: ctx.ip,
     });
   }
 
+  // §LECTURA-MCP: UN solo punto de validación para REST y MCP (tope de días LEC-S3 y `limit`); ⛔ no se copia en los controladores.
   /** `GET /lectura/ventas` ≡ `GET /admin/reports/sales` (mismo `report`, mismo `SalesReportDTO`). */
   async ventas(q: { preset?: string; from?: string; to?: string; groupBy?: string; topSort?: string; kind?: string }, ctx: LecturaReadCtx, now = new Date()) {
+    assertRangeCap(q.from, q.to);
     const report = await this.sales.report(q, now);
     await this.record(ctx, 'ventas', `${report.period.from}..${report.period.to}`, report.rows.length);
     return report;
@@ -46,6 +51,7 @@ export class LecturaService {
 
   /** `GET /lectura/finanzas` → `{ pnl, fixedCosts }`. `pnl` ≡ `GET /admin/finance/pnl`; `fixedCosts` ≡ `breakdown` proyectado. */
   async finanzas(q: { from?: string; to?: string; kind?: string }, ctx: LecturaReadCtx) {
+    assertRangeCap(q.from, q.to);
     const per = readRequiredPeriod(q.from, q.to);
     const kind = parseEnumFilter('kind', q.kind, PERIOD_KIND_VALUES);
     const [pnl, breakdown] = await Promise.all([this.admin.pnlReport(per.from, per.to, kind), this.fixedCosts.breakdown(per.from, per.to)]);
@@ -55,8 +61,11 @@ export class LecturaService {
   }
 
   /** `GET /lectura/mas-vendido`: el bloque `top` de la MISMA llamada a `report()`, recortado a `limit`. */
-  async masVendido(q: { preset?: string; from?: string; to?: string; topSort?: string }, limit: number, ctx: LecturaReadCtx, now = new Date()) {
-    const report = await this.sales.report(q, now);
+  async masVendido(q: { preset?: string; from?: string; to?: string; topSort?: string; limit?: string }, ctx: LecturaReadCtx, now = new Date()) {
+    assertRangeCap(q.from, q.to);
+    const limit = parseTopLimit(q.limit);
+    if (limit === null) throw BusinessException.badRequest('VALIDATION_ERROR', 'limit must be an integer between 1 and 50', { field: 'limit' });
+    const report = await this.sales.report({ preset: q.preset, from: q.from, to: q.to, topSort: q.topSort }, now);
     const out = projectTop(report.period, report.top, limit);
     await this.record(ctx, 'mas-vendido', `${report.period.from}..${report.period.to}`, out.cards.length + out.sets.length + out.sealed.length);
     return out;

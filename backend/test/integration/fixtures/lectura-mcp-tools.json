@@ -1,0 +1,171 @@
+{
+  "tools": [
+    {
+      "name": "ventas",
+      "description": "Ventas de la tienda en un periodo (días de México): pedidos, cobrado, venta neta, reembolsos, ticket promedio, comparación con el periodo anterior, más vendido y mezcla por tipo de producto. Montos en centavos MXN. Solo agregados; sin datos de clientes. Máx. 366 días.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "today",
+              "yesterday",
+              "last7",
+              "last30",
+              "this_month",
+              "last_month",
+              "custom"
+            ],
+            "description": "Periodo predefinido; con `custom` hay que dar from y to."
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Primer día (YYYY-MM-DD, día de México, inclusivo)."
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Último día (YYYY-MM-DD, día de México, inclusivo)."
+          },
+          "groupBy": {
+            "type": "string",
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "description": "Agrupación de la serie: día, semana o mes."
+          },
+          "topSort": {
+            "type": "string",
+            "enum": [
+              "net",
+              "pieces"
+            ],
+            "description": "Orden del más vendido: venta neta o piezas."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "day",
+              "rolling",
+              "month",
+              "quarter",
+              "semester",
+              "year",
+              "span"
+            ],
+            "description": "Tipo de periodo (para la comparación con el periodo anterior)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "finanzas",
+      "description": "Estado de resultados del periodo: ventas, venta neta, costo del producto, envíos, comisiones de Stripe, reembolsos, margen y utilidad, más gastos fijos prorrateados por concepto. Montos en centavos MXN. La utilidad NO resta gastos fijos; si los restas, dilo como cálculo tuyo. Máx. 400 días.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Primer día (YYYY-MM-DD, día de México, inclusivo)."
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Último día (YYYY-MM-DD, día de México, inclusivo)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "day",
+              "rolling",
+              "month",
+              "quarter",
+              "semester",
+              "year",
+              "span"
+            ],
+            "description": "Tipo de periodo (para la comparación con el periodo anterior)."
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "mas_vendido",
+      "description": "Cartas, sets y producto sellado más vendidos del periodo (piezas y venta neta en centavos MXN). Los accesorios no aparecen aquí, solo agregados en `ventas`. Máx. 366 días.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "today",
+              "yesterday",
+              "last7",
+              "last30",
+              "this_month",
+              "last_month",
+              "custom"
+            ],
+            "description": "Periodo predefinido; con `custom` hay que dar from y to."
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Primer día (YYYY-MM-DD, día de México, inclusivo)."
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Último día (YYYY-MM-DD, día de México, inclusivo)."
+          },
+          "topSort": {
+            "type": "string",
+            "enum": [
+              "net",
+              "pieces"
+            ],
+            "description": "Orden del más vendido: venta neta o piezas."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Cuántos de cada lista (1-50; por omisión 10)."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

@@ -28,6 +28,7 @@ import type {
 } from '@/types/contract';
 import { AgeStamp, CardInfo, DASH, LABEL, SetGroupedList, TAG } from './prep-shared';
 import type { QueueNotice } from './VaultPlacementCard';
+import { WhatsappButton } from './WhatsappButton';
 import { LocateItemControl } from './LocateItemControl';
 import { LabelAlertBlock, useSince } from './LabelActions';
 import { InPersonDialog, type InPersonTarget } from './InPersonDialog';
@@ -646,6 +647,7 @@ export function ShipPreparationCard({
         </p>
         <p className="print:hidden">
           <span className={LABEL}>{tm4('phone')}</span> <span className="tabular">{shipTo.phone}</span>
+          <WhatsappButton phone={shipTo.phone} recipientName={shipTo.recipientName ?? order.customer.fullName} folio={ref} isLak={isLak} testId={`prep-whatsapp-${shipmentId}`} />
         </p>
         {/* ⭐ §43.8a (FS-20): la dirección del ENVÍO se corrigió en «Capturar guía»; sin `print:hidden` (sirve en la hoja). */}
         {shipTo.addressCorrected && (

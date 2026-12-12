@@ -68,6 +68,12 @@ describe('M3 · «Envío a»', () => {
     expect(b).toHaveTextContent('5539662647');
   });
 
+  it('botón WhatsApp junto al teléfono, con primer nombre y mensaje codificado', async () => {
+    await show({ fulfillment: 'ship', shippingAddressSnapshot: ADDRESS }, 'vault_operator');
+    const href = screen.getByTestId('m3-whatsapp').getAttribute('href')!;
+    expect(href).toMatch(/^https:\/\/wa\.me\/525539662647\?text=Hola%20Jaime%2C/);
+  });
+
   it('el operador (vault_operator) ve la misma dirección', async () => {
     await show({ fulfillment: 'ship', shippingAddressSnapshot: ADDRESS }, 'vault_operator');
     expect(screen.getByTestId('m3-ship-to')).toHaveTextContent('Flammarion 7, Anzures');

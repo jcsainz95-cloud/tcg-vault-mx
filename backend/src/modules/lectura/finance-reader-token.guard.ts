@@ -38,6 +38,8 @@ export class FinanceReaderTokenGuard implements CanActivate {
         const secs = Number(e.details?.retryAfterSeconds);
         res.setHeader('Retry-After', String(Number.isFinite(secs) && secs >= 1 ? Math.ceil(secs) : 1));
       }
+      // §LECTURA-MCP (LMCP-4): un 401 lleva el desafío `Bearer` (RFC 6750) para que el conector sepa que la llave va en esa cabecera.
+      if (e instanceof BusinessException && e.code === 'UNAUTHENTICATED') res.setHeader('WWW-Authenticate', 'Bearer');
       throw e;
     }
     return true;

@@ -45,7 +45,7 @@ Medido 2026-12-12 desde el entorno en la nube (dato del encargo): `api.tcghunt.m
 - Al devops le toca: (1) el rewrite, (2) que ninguna regla de Vercel/Cloudflare (WAF, bot-fight, caché) lo bloquee ni cachee (`no-store` se respeta), (3) `trust proxy` y `X-Forwarded-For` correctos de Vercel a Railway, (4) comprobar con `curl` desde fuera que `/api/lectura/ventas` sin token ⇒ `401` JSON (y no 404/502), (5) CORS no hace falta (no es navegador). Registrar en `docs/STATUS.md`.
 
 ## 5. REST primero, MCP después (DECIDIDO)
-Primero **solo REST**: el asistente usa `curl` con la cabecera `Authorization: Bearer $TIENDA_LECTURA_TOKEN` (mismo patrón que `TIENDA_PANEL_TOKEN` de marketing). Es lo más simple que funciona y ya cubre el 100 % de lo pedido. Un servidor MCP sería una envoltura fina de estas 3 rutas; se construye solo si el dueño ve que curl estorba. Fuera de este alcance.
+Primero **solo REST**: el asistente usa `curl` con la cabecera `Authorization: Bearer $TIENDA_LECTURA_TOKEN` (mismo patrón que `TIENDA_PANEL_TOKEN` de marketing). Es lo más simple que funciona y ya cubre el 100 % de lo pedido. El servidor MCP (conector de Claude, envoltura fina de estas 3 rutas) vive en `API_CONTRACT_LECTURA_MCP.md` (LMCP-1..16; dueño 2026-12-12).
 
 ## 6. Qué hace el dueño (sin pasar secretos por chat)
 1. En el panel › Ajustes › «Acceso de lectura» pulsa **Crear acceso**; copia el token que se muestra UNA vez.
