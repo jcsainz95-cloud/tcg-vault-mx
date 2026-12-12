@@ -159,6 +159,7 @@ import { ACCESSORY_BOOLEAN_FILTER_VALUES } from '../../src/modules/accessories/a
 import { DEMAND_DIRS, DEMAND_LIMIT_VALUES, DEMAND_SORTS } from '../../src/modules/demand/demand.constants';
 import { WISHLIST_DEMAND_DIRS, WISHLIST_DEMAND_SORTS } from '../../src/modules/wishlist/wishlist-demand.service';
 // ⭐ C-EQ-1 v1.93⟨cardshow⟩ (§CARDSHOW.15) — dominios R de los estados del panel (enum MENOS `pending`).
+import { CONTACT_SORT_VALUES } from '../../src/modules/card-show/eventos/card-show-contacts.dto';
 import { CONTACT_TYPES, EXPORT_PURPOSES, FOLLOW_UP_FILTER_VALUES, KIND_FILTER_VALUES, NOTICES_FILTER_VALUES } from '../../src/modules/card-show/eventos/card-show-events.constants';
 import { FORM_PURPOSES, MOSTRADOR_CONFIG_KEY } from '../../src/modules/card-show/card-show.constants';
 // ⭐ C-EQ-1 v1.104⟨ceq1-mkt⟩ (§0-Q punto 6-bis, nota `CEQ-MKT-1`) — los dos SELECTOR del Panel de Marketing.
@@ -1043,6 +1044,9 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /admin/card-show/contacts/export.csv', param: 'notices', clazz: 'R', allowed: NOTICES_FILTER_VALUES, valid: 'yes', alterno: 'no', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   { route: 'GET /admin/card-show/contacts/export.csv', param: 'followUp', clazz: 'R', allowed: FOLLOW_UP_FILTER_VALUES, valid: 'none', alterno: 'contacted', extra: () => 'eventId=cs-event-2026-12&purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   // §CARDSHOW-RECUPERA CSR-25 (API_CONTRACT_CARDSHOW_RECUPERA, «Clase C-EQ-1», 6327afb5; `transcrita`): `kind` clase L (`attendee|vendor|sponsor|none`; `none` no es del enum Prisma), como `kind` de PISO_COSTO.
+  // §CS-CONTACTOS-ORDEN CSC-5 (API_CONTRACT_CS_CONTACTOS_Y_SSR §A1; `transcrita`): `sort` = ORDEN. Fixture: los tres `CEQ1` se crean con `createdAt` explícito ⇒ por fecha [Gama, Beta, Alfa] ≠ por nombre [Alfa, Beta, Gama].
+  { route: 'GET /admin/card-show/contacts', param: 'sort', clazz: 'ORDEN', allowed: CONTACT_SORT_VALUES, valid: 'name', alterno: 'recent', obs: OBS_CONTACTS, auth: 'admin', echoValue: false },
+  { route: 'GET /admin/card-show/contacts/export.csv', param: 'sort', clazz: 'ORDEN', allowed: CONTACT_SORT_VALUES, valid: 'name', alterno: 'recent', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   { route: 'GET /admin/card-show/contacts', param: 'kind', clazz: 'L', allowed: KIND_FILTER_VALUES, valid: 'vendor', alterno: 'none', obs: OBS_CONTACTS, auth: 'admin', echoValue: false },
   { route: 'GET /admin/card-show/contacts/export.csv', param: 'kind', clazz: 'L', allowed: KIND_FILTER_VALUES, valid: 'vendor', alterno: 'none', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   // `purpose` es SELECTOR (§0-Q punto 6-bis): obligatorio, sin «todos». Dos finalidades dan CSV con columnas distintas.
@@ -1677,9 +1681,9 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
 
   // (q2) §CARDSHOW-EVENTOS — tres contactos sobre el evento LEGADO (existe por migración): A vendedor con nota ⇒ contacted; B patrocinador
   //      con patrocinio pagado y baja de avisos ⇒ closed; C asistente con mesa apartada sin pagar ⇒ none. Prefijo `CEQ1` en el nombre.
-  const ceqA = await h.prisma.cardShowContact.create({ data: { firstName: 'CEQ1 Alfa', nameNorm: 'ceq1 alfa', email: 'ceq1-cc-a@ceq1.local', isMerchant: true, consentOrigins: [{ source: 'notify_next', consentAt: '2026-12-01T00:00:00.000Z', privacyVersion: currentPrivacyVersion({ get: (k: string) => process.env[k] }) }] } });
-  const ceqB = await h.prisma.cardShowContact.create({ data: { firstName: 'CEQ1 Beta', nameNorm: 'ceq1 beta', email: 'ceq1-cc-b@ceq1.local', isSponsor: true, noticesUnsubscribedAt: new Date('2026-11-01T00:00:00Z'), noticesUnsubscribedBy: 'self' } });
-  const ceqC = await h.prisma.cardShowContact.create({ data: { firstName: 'CEQ1 Gama', nameNorm: 'ceq1 gama', email: 'ceq1-cc-c@ceq1.local' } });
+  const ceqA = await h.prisma.cardShowContact.create({ data: { firstName: 'CEQ1 Alfa', nameNorm: 'ceq1 alfa', email: 'ceq1-cc-a@ceq1.local', isMerchant: true, createdAt: new Date('2026-11-01T00:00:00Z'), consentOrigins: [{ source: 'notify_next', consentAt: '2026-12-01T00:00:00.000Z', privacyVersion: currentPrivacyVersion({ get: (k: string) => process.env[k] }) }] } });
+  const ceqB = await h.prisma.cardShowContact.create({ data: { firstName: 'CEQ1 Beta', nameNorm: 'ceq1 beta', email: 'ceq1-cc-b@ceq1.local', isSponsor: true, createdAt: new Date('2026-11-02T00:00:00Z'), noticesUnsubscribedAt: new Date('2026-11-01T00:00:00Z'), noticesUnsubscribedBy: 'self' } });
+  const ceqC = await h.prisma.cardShowContact.create({ data: { firstName: 'CEQ1 Gama', nameNorm: 'ceq1 gama', email: 'ceq1-cc-c@ceq1.local', createdAt: new Date('2026-11-03T00:00:00Z') } });
   await h.prisma.cardShowContactNote.create({ data: { contactId: ceqA.id, eventId: 'cs-event-2026-12', text: 'CEQ1 nota', authorUserId: 'ceq1-author' } });
   await h.prisma.cardShowSponsorship.create({ data: { eventId: 'cs-event-2026-12', contactId: ceqB.id, amountCents: 100000, paidAt: new Date('2026-11-02T00:00:00Z') } });
   await h.prisma.cardShowTable.create({ data: { eventId: 'cs-event-2026-12', number: 9001, priceCents: 0, contactId: ceqC.id } });
@@ -2316,7 +2320,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // `OrderFulfillment`/`PaymentMethodKind`). Filas del anexo (§A/§B) ⇒ `transcrita`.
     // ⭐ §LECTURA — 127 → **134** y 19 → **26**: `preset`/`groupBy`/`topSort`/`kind` de `GET /lectura/ventas`, `kind` de `/lectura/finanzas` y `preset`/`topSort` de `/lectura/mas-vendido`
     // (clase L, los MISMOS literales que el panel, `sales-period.ts`), SIN fila propia en la tabla de §0-Q punto 4 ⇒ PENDIENTE-ARQUITECTO (bajan a 19 cuando la escriba).
-    expect(REGISTRO.length).toBe(134);
+    // §CS-CONTACTOS-ORDEN CSC-5 — 134 → **136** y 26 fijo: `sort` de `GET /admin/card-show/contacts` y de su `export.csv` (clase ORDEN, anexo ⇒ `transcrita`).
+    expect(REGISTRO.length).toBe(136);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(26);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
