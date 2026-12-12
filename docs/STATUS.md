@@ -97,12 +97,12 @@ BUS-S4 BAJA (backend, caduca 2027-01-31): migración `20261222100000`: `CREATE I
 BUS-S5 BAJA (backend, aceptada, caduca 2027-01-31): el diagnóstico lee `SearchNoResultDaily` sin re-filtrar PII y su guard `--remote` solo mira el host. Frontend: `safeNext` (`account-routes.ts:54`) acepta `/\host`, NO MEDIDO.
 PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 400 y no el 404 genérico a token ausente/no-string/>200. PF-S2 BAJA (backend/dueño): el enmascarado de `lost_card|stolen_card|fraudulent|pickup_card` es solo del front; la API admin da `failureDetail` crudo a `vault_operator`. PF-S3 BAJA (backend): candado del job de recuperación = bandera en proceso, tope 30/día no atómico (`order-recovery-mail.job.ts:~58`); cierre `pg_advisory_xact_lock` si hay >1 worker. PF-S4 BAJA (backend, aceptada): reenvío posible tras timeout del proveedor y 1 aviso a invitado sin verificar. PF-S5 BAJA (qa/backend): todo reporte filtra por `status`, no por `failureReason`.
 
-## QA (qa) — 2026-12-12 · re-gate §BALL sobre 7eac31c1 · APROBADO con condición (I-A resuelta por el arquitecto: D21) (texto de qa, transcrito por el orquestador)
-- Cerrados y medidos: B1 (sin Holofoil en versions, alta, foto, cotizador ni buylist con pieza viva; la pieza conserva su precio), B2 (ficha con `versions[]` por patrón contra el back real; la Ball se compra), B3, I1, I2, I3 (M2, M6, M7 y 6 mutantes nuevos: 9/9 muertos), I4 (DO-1 18/18) y los menores.
-- Medido: unit 11 758 (1 roja de entorno); integración 276 suites (17 rojas por contaminación, 99/99 en bases nuevas; enum 1 079, pdb 76); BALL-32 con 26 500 filas OK. Front: vitest 7 473, tsc 0, lint 0, build OK, e2e 498/542 (44 saltadas, 0 fallan); 17 checks en verde.
-- IMPORTANTE: I-A la ficha muestra la pieza «Holofoil disfrazado» listada como Holofoil al precio de la Ball ⇒ resuelto D21 (manda Q-2 para piezas vivas); I-B pieza con patrón sin evento que deshacer no vuelve a Reverse normal (deuda §8b); I-C (§SPEI) `lak-spei-gates` 1/5 en rojo bajo carga ⇒ PENDIENTES SPEI-ACTIVAR.
-- Menores (deuda §8b): guardia DO-1 sin detectar `includes`/alternancias; prueba tautológica en `ball-review`; graduada sin acabado; borrado de CostFloor sin auditoría; rótulo «Sin liga · Reverse Holo» vs «Reverse normal».
-- NO MEDIDO: e2e contra el back real (lo sustituye el contract test), `photo/recognize`, binder por HTTP, datos de producción, feed.
+## QA (qa) — 2026-12-12 · gate §LECTURA + §SSR-SELLADO + M3 sobre 0288ecf0 · RECHAZADO (2 bloqueantes, ambos en §LECTURA) (texto de qa, transcrito por el orquestador; §BALL publicado en #189)
+- B1 devops: el rewrite `/api/lectura/:path*` deja pasar toda la API con `%2e%2e` (`/api/lectura/%2e%2e/%2e%2e/v1/health` ⇒ 200; login alcanzable). B2 frontend: el DTO de accesos no coincide con el backend (`label` frente a `tokenLabel`, sin `id`; contract test con JSON real en rojo).
+- IMPORTANTE: el bloqueo por IP compartida tras Vercel ciega al asistente 10 min (arquitecto); `kind` de finanzas sin paridad (mutante vivo); SSR-5, stock y edad sin prueba (3 mutantes vivos); e2e `@real` catalog:266 obsoleto con SSR (2/3 rojo).
+- Medido: back unit 11 775/11 775, integración 185/185, enum 1 135, pdb 76; front vitest 7 506, tsc 0, lint 0, build OK, e2e 504/548 (44 saltadas, 0 fallan); 11 checks en verde; mutaciones 4/8 muertas.
+- §LECTURA real: paridad 14/14 rangos, PII 0/83, 401/403 en 18 + 10 + 12 casos, 121.ª ⇒ 429, claro una sola vez. §SSR real: enlaces = API 10/10, 0 Offer, agotado fuera en 9 s, teja = ficha = quote 3/3, 0 duplicados. M3 6/6.
+- NO MEDIDO: producción (LEC-16, Vercel, IP), Lighthouse y TBT, Rich Results, datos reales de producción.
 
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
