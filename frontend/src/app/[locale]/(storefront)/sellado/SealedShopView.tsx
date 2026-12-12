@@ -1,7 +1,7 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { StoreTabs } from '@/components/domain/StoreTabs';
@@ -9,6 +9,7 @@ import { getSealedGroups, type SealedFilters, type SealedSort } from '@/lib/api'
 import {
   SEALED_SUBTYPES,
   type SealedCondition,
+  type SealedGroupListResponse,
   type SealedGroupSummaryDTO,
   type SealedSubtype,
 } from '@/types/contract';
@@ -17,18 +18,52 @@ import { formatMoneyCents } from '@/lib/format';
 import { PUBLIC_CONTACT_EMAIL } from '@/lib/about';
 import { IvaLabel } from '@/components/ui/IvaLabel';
 import { Link } from '@/i18n/navigation';
+import { cn } from '@/lib/cn';
 import { CardImage } from '@/components/ui/CardImage';
 import { Select } from '@/components/ui/Select';
 import { CardSkeleton } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { QueryState } from '@/components/ui/QueryState';
+import {
+  SEALED_CONDITIONS,
+  SEALED_SORTS,
+  parseSealedSearchParams,
+  sealedFiltersKey,
+  sealedHref,
+  serializeSealedFilters,
+} from '@/lib/sealed-url';
 import { StockBadge, stockVariantFromCount } from '../_shared/StockBadge';
 import { Paginator } from '../_shared/Paginator';
 
-const SORTS: SealedSort[] = ['newest', 'price_asc', 'price_desc'];
 /** pageSize del contrato (§2, default del backend); fallback del total de páginas. */
 const DEFAULT_PAGE_SIZE = 20;
-const CONDITIONS: SealedCondition[] = ['mint', 'minor_box_damage'];
+
+/** §SSR-SELLADO · edad del dato del servidor → `updatedAt` del navegador (desconocida/ilegible/negativa ⇒ 0 = vieja). */
+function updatedAtOf(ageMs: number | null | undefined, now: number): number {
+  if (ageMs == null || !Number.isFinite(ageMs) || ageMs < 0) return 0;
+  return Math.max(0, now - ageMs);
+}
+
+/** Escribe los filtros en la barra de direcciones sin viaje al servidor (`history`, que Next 15 sincroniza). */
+function writeFiltersToUrl(filters: SealedFilters, mode: 'push' | 'replace'): string | null {
+  if (typeof window === 'undefined') return null;
+  const current = new URLSearchParams(window.location.search);
+  const next = serializeSealedFilters(filters, current).toString();
+  if (next === current.toString()) return null;
+  const url = `${window.location.pathname}${next ? `?${next}` : ''}`;
+  if (mode === 'push') window.history.pushState(null, '', url);
+  else window.history.replaceState(null, '', url);
+  return next;
+}
+
+export interface SealedShopViewProps {
+  /** §SSR-SELLADO: la lectura del servidor para `initialFilters`; ausente ⇒ carga en cliente (como antes). */
+  initialData?: SealedGroupListResponse | null;
+  /** Edad (ms) de `initialData` (cabecera `Date` del backend); `null`/ausente ⇒ vieja ⇒ relee al montar. */
+  initialAgeMs?: number | null;
+  /** Filtros con que el servidor pidió `initialData`. */
+  initialFilters?: SealedFilters;
+}
 
 /**
  * ARCHITECTURE §13.8 (c) (v1.115): el buzón del call-out anti-buylist sale de la fuente única del correo público de marca
@@ -47,36 +82,52 @@ const SEALED_BUYLIST_EMAIL = PUBLIC_CONTACT_EMAIL;
  * precio tabular + «N en stock»/«Último» reales del endpoint), como la sección
  * «Producto sellado» del home 1a. SOLO VENTA: el call-out mailto lo deja explícito (§2-S).
  */
-export function SealedShopView() {
+export function SealedShopView({ initialData, initialAgeMs, initialFilters }: SealedShopViewProps = {}) {
   const t = useTranslations('sealed');
   const tSub = useTranslations('status.sealedSubtype');
   const searchParams = useSearchParams();
+  const spKey = searchParams?.toString() ?? '';
 
   /**
-   * D-EQ-3 · esta vitrina es el DESTINO de los enlaces de sellado que Compra ya no puede servir
-   * (contrato v1.73 §2 retiró `?sealedSubtype=` y `sealed` de `GET /catalog/cards`; el sustituto
-   * exacto es `GET /catalog/sealed?sealedSubtype=`, §2-S). Para que la redirección conserve el
-   * filtro de verdad —y no solo lo tire— hay que leerlo aquí. Efecto secundario deseado:
-   * `/sellado?sealedSubtype=box` pasa a ser un enlace compartible por derecho propio.
-   *
-   * Se lee SOLO `sealedSubtype`, porque es el único filtro de §2-S cuyo control muestra los siete
-   * valores del enum ⇒ cualquier valor que llegue se ve aplicado. `setId` y `q` NO se leen: el
-   * selector de set se puebla con los sets de la página cargada y no hay caja de búsqueda, así que
-   * un valor entrante quedaría aplicado SIN aparecer en pantalla — un filtro fantasma, que es la
-   * clase de mentira que D-EQ-3 vino a quitar, no a mover de sitio.
+   * §SSR-SELLADO · la URL es la fuente de los filtros (`parseSealedSearchParams`, el mismo parser del servidor ⇒ el
+   * primer render del cliente = el del servidor). D-EQ-3: `?sealedSubtype=` de la redirección de Compra sigue siendo
+   * un filtro por derecho propio; `setId`/`condition`/`sort`/`page` también; `q` no (no hay caja de búsqueda).
    */
-  const [filters, setFilters] = useState<SealedFilters>(() => {
-    const sub = searchParams?.get('sealedSubtype');
-    return sub && (SEALED_SUBTYPES as readonly string[]).includes(sub)
-      ? { sealedSubtype: sub as SealedSubtype }
-      : {};
-  });
+  const [filters, setFilters] = useState<SealedFilters>(
+    () => initialFilters ?? parseSealedSearchParams(searchParams ?? new URLSearchParams()),
+  );
+  // Lo último que esta vista escribió en la URL: distingue su propia escritura de un atrás/adelante del navegador.
+  const written = useRef(spKey);
+  useEffect(() => {
+    if (spKey === written.current) return;
+    written.current = spKey;
+    setFilters(parseSealedSearchParams(new URLSearchParams(spKey)));
+  }, [spKey]);
+
   /** Llegó desviado desde Compra: se le dice, o el cambio de URL parece un fallo nuestro. */
   const cameFromCatalog = searchParams?.get('from') === 'compra';
+  /** Parámetros ajenos a los filtros (`from=compra`) que los enlaces conservan. */
+  const base = useMemo(() => new URLSearchParams(spKey), [spKey]);
 
+  function update(next: SealedFilters, mode: 'push' | 'replace' = 'replace') {
+    setFilters(next);
+    const w = writeFiltersToUrl(next, mode);
+    if (w !== null) written.current = w;
+  }
+
+  const filtersKey = JSON.stringify(sealedFiltersKey(filters));
+  // El instante del montaje, fijo: react-query solo lee `initialDataUpdatedAt` al crear la entrada de la clave.
+  const [mountedAt] = useState(() => Date.now());
+  // La lectura del servidor solo vale para SU clave; otra clave consulta como hoy.
+  const initialMatches = !!initialData && !!initialFilters && JSON.stringify(sealedFiltersKey(initialFilters)) === filtersKey;
   const query = useQuery({
-    queryKey: ['sealed-groups', filters],
+    queryKey: ['sealed-groups', JSON.parse(filtersKey)],
     queryFn: () => getSealedGroups(filters),
+    initialData: initialMatches ? initialData! : undefined,
+    initialDataUpdatedAt: initialMatches ? updatedAtOf(initialAgeMs, mountedAt) : undefined,
+    // Techo de frescura ≤ 60 s (ARCHITECTURE §4.DYN (f) 3); el servidor cachea 30 s.
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
   });
 
   const total = query.data?.total ?? 0;
@@ -87,7 +138,7 @@ export function SealedShopView() {
   const resultsRef = useRef<HTMLDivElement>(null);
 
   function goToPage(p: number) {
-    setFilters((f) => ({ ...f, page: p <= 1 ? undefined : p }));
+    update({ ...filters, page: p <= 1 ? undefined : p }, 'push');
     // jsdom no implementa scrollIntoView; el guard evita romper los tests.
     resultsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   }
@@ -147,7 +198,7 @@ export function SealedShopView() {
         <Select
           label={t('filters.set')}
           value={filters.setId ?? ''}
-          onChange={(e) => setFilters((f) => ({ ...f, setId: e.target.value || undefined, page: undefined }))}
+          onChange={(e) => update({ ...filters, setId: e.target.value || undefined, page: undefined })}
           options={[
             { value: '', label: t('filters.allSets') },
             ...presentSets.map((s) => ({ value: s.id, label: s.name })),
@@ -157,7 +208,7 @@ export function SealedShopView() {
           label={t('filters.subtype')}
           value={filters.sealedSubtype ?? ''}
           onChange={(e) =>
-            setFilters((f) => ({ ...f, sealedSubtype: (e.target.value || undefined) as SealedSubtype | undefined, page: undefined }))
+            update({ ...filters, sealedSubtype: (e.target.value || undefined) as SealedSubtype | undefined, page: undefined })
           }
           options={[
             { value: '', label: t('filters.allSubtypes') },
@@ -168,24 +219,50 @@ export function SealedShopView() {
           label={t('filters.condition')}
           value={filters.condition ?? ''}
           onChange={(e) =>
-            setFilters((f) => ({ ...f, condition: (e.target.value || undefined) as SealedCondition | undefined, page: undefined }))
+            update({ ...filters, condition: (e.target.value || undefined) as SealedCondition | undefined, page: undefined })
           }
           options={[
             { value: '', label: t('filters.allConditions') },
-            ...CONDITIONS.map((c) => ({ value: c, label: t(`condition.${c}`) })),
+            ...SEALED_CONDITIONS.map((c) => ({ value: c, label: t(`condition.${c}`) })),
           ]}
         />
         <Select
           label={t('sort.label')}
           value={filters.sort ?? ''}
           placeholder="—"
-          options={SORTS.map((s) => ({ value: s, label: t(`sort.${s}`) }))}
-          onChange={(e) => setFilters((f) => ({ ...f, sort: (e.target.value || undefined) as SealedSort, page: undefined }))}
+          options={SEALED_SORTS.map((s) => ({ value: s, label: t(`sort.${s}`) }))}
+          onChange={(e) => update({ ...filters, sort: (e.target.value || undefined) as SealedSort | undefined, page: undefined })}
         />
       </div>
 
+      {/* §SSR-SELLADO: la presentación también como ENLACES rastreables (`?sealedSubtype=`); el clic filtra sin recargar. */}
+      <nav aria-label={t('filters.subtypeNav')} className="gutter flex flex-wrap gap-x-5 gap-y-2 pb-5">
+        {[undefined, ...SEALED_SUBTYPES].map((s) => {
+          const active = filters.sealedSubtype === s;
+          return (
+            <Link
+              key={s ?? 'all'}
+              href={sealedHref({ ...filters, sealedSubtype: s, page: undefined }, base)}
+              aria-current={active ? 'true' : undefined}
+              onClick={(e: React.MouseEvent<HTMLAnchorElement>) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                e.preventDefault();
+                update({ ...filters, sealedSubtype: s, page: undefined });
+              }}
+              className={cn(
+                'font-mono text-[11px] uppercase tracking-label underline-offset-4 hover:underline',
+                active ? 'text-text underline' : 'text-muted',
+              )}
+            >
+              {s ? tSub(s) : t('filters.allSubtypes')}
+            </Link>
+          );
+        })}
+      </nav>
+
       <div ref={resultsRef} className="gutter flex items-center gap-3 border-b border-border py-4">
-        <p className="tabular font-mono text-[11px] text-muted">{t('resultsCount', { count: total })}</p>
+        {/* Sin dato (backend caído/cargando) no se afirma «Sin productos»: el conteo espera a la lectura (§SSR-SELLADO SSR-7). */}
+        <p className="tabular font-mono text-[11px] text-muted">{query.data ? t('resultsCount', { count: total }) : '\u00a0'}</p>
       </div>
 
       <QueryState
@@ -208,15 +285,20 @@ export function SealedShopView() {
           <>
             <div className="border-b border-border bg-surface-2">
               <div className="gutter grid gap-x-8 gap-y-7 py-9 sm:grid-cols-2 xl:grid-cols-3">
-                {query.data!.data.map((group) => (
-                  <SealedGroupTile key={`${group.representativeItemId}-${group.sealedCondition}`} group={group} />
+                {query.data!.data.map((group, i) => (
+                  <SealedGroupTile key={`${group.representativeItemId}-${group.sealedCondition}`} group={group} priority={i === 0} />
                 ))}
               </div>
             </div>
             {/* Con una sola página el Paginator no se renderiza (§20.12). */}
             {totalPages > 1 && (
               <div className="py-10">
-                <Paginator page={page} totalPages={totalPages} onPage={goToPage} />
+                <Paginator
+                  page={page}
+                  totalPages={totalPages}
+                  onPage={goToPage}
+                  hrefFor={(p) => sealedHref({ ...filters, page: p }, base)}
+                />
               </div>
             )}
           </>
@@ -232,7 +314,7 @@ export function SealedShopView() {
  * set · presentación (+ condición si trae detalle), precio «desde» tabular y el
  * distintivo real de stock. Toda la teja enlaza a la ficha por `representativeItemId`.
  */
-function SealedGroupTile({ group }: { group: SealedGroupSummaryDTO }) {
+function SealedGroupTile({ group, priority = false }: { group: SealedGroupSummaryDTO; priority?: boolean }) {
   const t = useTranslations('sealed');
   const tSub = useTranslations('status.sealedSubtype');
   const locale = useLocale() as AppLocale;
@@ -244,6 +326,7 @@ function SealedGroupTile({ group }: { group: SealedGroupSummaryDTO }) {
       <CardImage
         src={group.imageUrl ?? undefined}
         alt={group.productName}
+        priority={priority}
         className="aspect-auto h-[88px] w-[88px] shrink-0 border border-border bg-surface p-1.5"
       />
       <div className="min-w-0">

@@ -11507,6 +11507,7 @@
   "sealed": {
     "title": "Sellado",
     "subtitle": "Producto cerrado de fábrica: cajas, ETB, bundles y más. Solo venta.",
+    "pageSuffix": " — página {page}",
     "badge": "Sellado",
     "fromPrice": "Desde",
     "withoutIva": "sin IVA",
@@ -11516,6 +11517,7 @@
       "allSets": "Todos los sets",
       "subtype": "Presentación",
       "allSubtypes": "Todas",
+      "subtypeNav": "Tipos de producto",
       "condition": "Condición",
       "allConditions": "Todas"
     },

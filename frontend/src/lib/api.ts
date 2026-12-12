@@ -912,7 +912,10 @@ export interface SealedFilters {
  * idénticas (producto TCGCSV + condición) → "N disponibles"; solo grupos con ≥1 pieza vendible.
  * La condición SEPARA grupos (una tarjeta mint, otra minor_box_damage).
  */
-export async function getSealedGroups(filters: SealedFilters = {}): Promise<SealedGroupListResponse> {
+export async function getSealedGroups(
+  filters: SealedFilters = {},
+  server?: ServerReadOptions,
+): Promise<SealedGroupListResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<SealedGroupListResponse>('/catalog/sealed', {
       query: {
@@ -924,6 +927,7 @@ export async function getSealedGroups(filters: SealedFilters = {}): Promise<Seal
         page: filters.page,
         pageSize: filters.pageSize,
       },
+      ...serverInit(server),
     });
   }
   let data = [...fx.mockSealedGroups];
@@ -936,7 +940,10 @@ export async function getSealedGroups(filters: SealedFilters = {}): Promise<Seal
   }
   if (filters.sort === 'price_asc') data.sort((a, b) => a.fromPriceCents - b.fromPriceCents);
   if (filters.sort === 'price_desc') data.sort((a, b) => b.fromPriceCents - a.fromPriceCents);
-  return delay({ data, page: 1, pageSize: 20, total: data.length });
+  // §SSR-SELLADO: el mock pagina como el backend (una página fuera de rango sale vacía, no repite la 1).
+  const pageSize = filters.pageSize ?? 20;
+  const page = filters.page ?? 1;
+  return delay({ data: data.slice((page - 1) * pageSize, page * pageSize), page, pageSize, total: data.length });
 }
 
 /**

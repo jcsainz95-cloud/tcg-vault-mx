@@ -129,6 +129,12 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 - DTO supuesto (el anexo no lo fija): `accesos` = `{items[{id,tokenId,tokenLabel?,route,period,ip,createdAt}]}`; `tokens` = `{items[...]}`; status `active|revoked|expired`. NO MEDIDO contra el backend real.
 
 
+## Frontend (frontend) — 2026-12-12 · §SSR-SELLADO F1-F4 · local, sin push · pendiente qa + seguridad-lead
+- Hecho: `/es|en/sellado` entrega los productos en el HTML (nombre, precio, stock, `<img>`, enlace a la ficha). `loadSealedPageForSSR` (30 s, `catalog`, aborta al tope) + `getSealedGroups(filters, server)`; filtros y página en la URL (`lib/sealed-url.ts`); presentación como enlaces `?sealedSubtype=`; paginador con `rel=prev/next`; canonical solo página/presentación, `noindex` en set/condición/orden/vacío; JSON-LD `ItemList`+migas sin `Offer`; backend caído ⇒ cascarón, sin «Sin productos».
+- Hallazgo: se quitó el `<Suspense>` de la página: React outlinea fronteras > ~12,8 KB (`<div hidden>`), y sin JS la página salía en blanco aunque el HTML trajera los productos. `/catalog` y `/accesorios` conservan ese `Suspense` (mismo síntoma sin JS; fuera de alcance, para el arquitecto).
+- Medido (mocks, máquina cargada): vitest 645 archivos/7506 pruebas verdes; tsc sin errores propios; build OK; e2e sin JS 3/3 + `catalog.spec`/`sealed-price-sheet`/`route-messages`/`csp` 56/56 ok; `curl` SSR-1: 200, 3 enlaces = 3 grupos, 3 `<img>`, 1 `ItemList`, 0 `Offer`. LCP móvil (CPU 4x, 4G, 2×5 corridas, mediana): 1032-1308 ms nuevo vs 1440-1452 ms HEAD; CLS 0 en ambos.
+- NO MEDIDO: Lighthouse (no disponible; fue Playwright+PerformanceObserver), backend real (SSR-1 por nº de enlaces vs `data.length` real, SSR-2 «agota en ≤ 60 s», SSR-5 precio=checkout), Rich Results, `seo-raw-html` (solo real). Trinquete de la portada subido 49 800 → 49 900 B (+~110 B de 2 claves es/en).
+
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
 (medido 2026-11-06 con `git rev-list --left-right --count origin/main...origin/production`).

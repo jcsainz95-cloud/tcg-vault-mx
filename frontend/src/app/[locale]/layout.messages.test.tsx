@@ -40,7 +40,8 @@ import { stripComments } from '@/test/strip-comments';
 // 2026-11-28: +~900 B de §BUYLIST-ES F2 (`buylist.lang`/`buylist.breakdown`, 2 códigos `error.LANGUAGE_*`) en es/en; medido 49 500 (es).
 // 2026-11-28: +~130 B del desglose §BUYLIST-ES (tope/override: `buylist.breakdown.capEn|capFloor|marketOverride|baseNone`) en es/en; medido ~49 630 (es).
 // 2026-11-28: las claves solo de la mesa (`standardKind`, `marketDrift`) se movieron a `admin.m5.desk` (fuera de la portada) y se borró `marketOverride`.
-const HOME_MESSAGES_MAX_BYTES = 49_800;
+// 2026-12-12: +~110 B de §SSR-SELLADO (`sealed.pageSuffix`, `sealed.filters.subtypeNav`) en es/en; medido 49 856 (es).
+const HOME_MESSAGES_MAX_BYTES = 49_900;
 
 /**
  * Falsos positivos de la medición estática (literales `'<ns>.<clave>'` que NO se traducen en la portada):

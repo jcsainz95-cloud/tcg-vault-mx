@@ -40,6 +40,7 @@ export function Paginator({ page, totalPages, onPage, hrefFor }: PaginatorProps)
         <Link
           href={hrefFor(target)}
           aria-label={label}
+          rel={target < page ? 'prev' : 'next'}
           onClick={(e: React.MouseEvent<HTMLAnchorElement>) => {
             // Pestaña nueva / ventana nueva: que el navegador siga el enlace.
             if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;

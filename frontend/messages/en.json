@@ -11507,6 +11507,7 @@
   "sealed": {
     "title": "Sealed",
     "subtitle": "Factory-sealed product: boxes, ETBs, bundles and more. Sale only.",
+    "pageSuffix": " — page {page}",
     "badge": "Sealed",
     "fromPrice": "From",
     "withoutIva": "without VAT",
@@ -11516,6 +11517,7 @@
       "allSets": "All sets",
       "subtype": "Format",
       "allSubtypes": "All",
+      "subtypeNav": "Product types",
       "condition": "Condition",
       "allConditions": "All"
     },
