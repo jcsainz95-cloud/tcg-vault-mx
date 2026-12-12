@@ -263,17 +263,12 @@ test.describe('Compra · D-EQ-3: un enlace de sellado lleva a la vitrina de sell
     await expect(page.getByText(t('es', 'catalog.emptyTitle'))).toHaveCount(0);
   });
 
-  test('@real ninguna petición a /catalog/cards lleva `sealed` ni `sealedSubtype`', async ({
+  test('@real ninguna petición a /catalog/cards lleva `sealed` ni `sealedSubtype`; el sellado llega del servidor', async ({
     page,
   }) => {
-    // (B-2) SOLO-REAL, y no por comodidad: EN MOCK ESTE TEST NO PUEDE MEDIR NADA.
-    //
-    // Lo que afirma es TRÁFICO DE RED («ninguna petición lleva estos parámetros» / «la consulta
-    // acaba en /catalog/sealed»), y en modo mock `src/lib/api.ts` resuelve contra los fixtures
-    // EN PROCESO: no sale una sola petición HTTP. Medido en la corrida de mocks del 2026-09-14:
-    // `sealed.length` = 0 ⇒ rojo permanente, y —peor— el primer assert pasaba **en vacío** (una
-    // lista vacía no contiene nada prohibido). Un test que no puede fallar por el motivo correcto
-    // y sí falla por el incorrecto no gatea: clasifica mal en las dos direcciones.
+    // (B-2) SOLO-REAL: afirma TRÁFICO DE RED y en mock `src/lib/api.ts` resuelve en proceso (cero red); en mock el
+    // primer assert pasaría en vacío. Con §SSR-SELLADO la vitrina se pinta EN EL SERVIDOR: el navegador ya no pide
+    // `/catalog/sealed` al abrir, así que lo correcto es medir que el contenido está SIN esa petición del navegador.
     realOnly('afirma PETICIONES HTTP y en mock el cliente resuelve en proceso (cero red)');
     const cards: string[] = [];
     const sealed: string[] = [];
@@ -285,13 +280,15 @@ test.describe('Compra · D-EQ-3: un enlace de sellado lleva a la vitrina de sell
 
     await page.goto('/es/compra?productType=sealed&sealedSubtype=box');
     await page.waitForURL(/\/es\/sellado/, { timeout: 15_000 });
-    // Mismo motivo que arriba: `exact: true` o el `h3` del estado vacío entra en el localizador.
+    // `exact: true` o el `h3` del estado vacío entra en el localizador.
     await expect(page.getByRole('heading', { name: t('es', 'sealed.title'), exact: true })).toBeVisible();
 
     // v1.73 §2: los dos parámetros SALEN del contrato de `/catalog/cards`.
     expect(cards.filter((u) => /productType=sealed|sealedSubtype=/.test(u))).toEqual([]);
-    // Y la consulta acaba donde el contrato dice que vive el sellado (§2-S).
-    expect(sealed.length).toBeGreaterThan(0);
+    // §SSR-SELLADO: la consulta la hace el servidor (no es visible al navegador) y el contenido ya viene en el HTML:
+    // hay tejas de producto (el seed publica cajas) y NINGUNA petición del navegador a /catalog/sealed.
+    await expect(page.locator('a[href^="/es/sellado/"]').first()).toBeVisible();
+    expect(sealed).toEqual([]);
   });
 });
 

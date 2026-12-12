@@ -21,6 +21,11 @@ vi.mock('next-intl/server', () => ({
 const ssr = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock('@/lib/catalog-ssr', () => ({ loadSealedPageForSSR: async () => ssr.value }));
 vi.mock('@/components/i18n/RouteMessages', () => ({ RouteMessages: ({ children }: { children: React.ReactNode }) => children }));
+vi.mock('@/i18n/navigation', () => ({
+  redirect: ({ href, locale }: { href: string; locale: string }) => {
+    throw new Error(`REDIRECT ${locale} ${href}`);
+  },
+}));
 vi.mock('./SealedShopView', () => ({ SealedShopView: () => null }));
 vi.mock('@/components/seo/JsonLd', () => ({
   JsonLd: ({ data }: { data: unknown }) => <script data-ld={JSON.stringify(data)} />,
@@ -99,5 +104,24 @@ describe('§SSR-SELLADO · JSON-LD (SSR-6)', () => {
     ssr.value = null;
     const data = await ld();
     expect(data['@graph'].some((x: { '@type': string }) => x['@type'] === 'ItemList')).toBe(false);
+  });
+});
+
+describe('§SSR-SELLADO · ?page fuera de rango', () => {
+  const render = (q: Record<string, string>) =>
+    SealedShopPage({ params: Promise.resolve({ locale: 'es' }), searchParams: Promise.resolve(q) });
+  it('página vacía con total > 0 ⇒ redirige a la última página válida (nunca «N productos» + vacío)', async () => {
+    ssr.value = { data: { data: [], page: 9, pageSize: 20, total: 45 }, ageMs: 0 };
+    await expect(render({ page: '9' })).rejects.toThrow('REDIRECT es /sellado?page=3');
+  });
+  it('con una sola página válida redirige a /sellado sin parámetro', async () => {
+    ssr.value = { data: { data: [], page: 4, pageSize: 20, total: 5 }, ageMs: 0 };
+    await expect(render({ page: '4' })).rejects.toThrow('REDIRECT es /sellado');
+  });
+  it('vacío legítimo (total 0) o página válida no redirigen', async () => {
+    ssr.value = { data: { data: [], page: 1, pageSize: 20, total: 0 }, ageMs: 0 };
+    await expect(render({ page: '3' })).resolves.toBeTruthy();
+    ssr.value = list(3, 45);
+    await expect(render({ page: '2' })).resolves.toBeTruthy();
   });
 });

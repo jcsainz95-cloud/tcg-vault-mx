@@ -66,9 +66,9 @@ export function mockLecturaAccesses(limit = 20): { items: LecturaAccess[] } {
   requireSuperAdmin();
   const now = Date.now();
   const rows: LecturaAccess[] = [
-    { id: 'acc-3', tokenId: 'lec-1', tokenLabel: 'Asistente (por caducar)', route: '/lectura/ventas', period: '2026-12-01..2026-12-11', ip: '203.0.113.x', createdAt: iso(now - 2 * 3_600_000) },
-    { id: 'acc-2', tokenId: 'lec-1', tokenLabel: 'Asistente (por caducar)', route: '/lectura/finanzas', period: '2026-11-01..2026-11-30', ip: '203.0.113.x', createdAt: iso(now - 26 * 3_600_000) },
-    { id: 'acc-1', tokenId: 'lec-1', tokenLabel: 'Asistente (por caducar)', route: '/lectura/mas-vendido', period: '2026-11-01..2026-11-30', ip: '203.0.113.x', createdAt: iso(now - 50 * 3_600_000) },
+    { tokenId: 'lec-1', label: 'Asistente (por caducar)', route: 'ventas', period: '2026-12-01..2026-12-11', ip: '203.0.113.x', createdAt: iso(now - 2 * 3_600_000) },
+    { tokenId: 'lec-1', label: 'Asistente (por caducar)', route: 'finanzas', period: '2026-11-01..2026-11-30', ip: '203.0.113.x', createdAt: iso(now - 26 * 3_600_000) },
+    { tokenId: 'lec-1', label: 'Asistente (por caducar)', route: 'mas-vendido', period: '2026-11-01..2026-11-30', ip: '203.0.113.x', createdAt: iso(now - 50 * 3_600_000) },
   ];
   return { items: rows.slice(0, limit) };
 }

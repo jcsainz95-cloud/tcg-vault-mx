@@ -8663,7 +8663,9 @@
           "recent": {
             "title": "Recent accesses",
             "empty": "Nobody has read data with these accesses yet.",
-            "error": "Could not load the recent accesses."
+            "error": "Could not load the recent accesses.",
+            "noName": "No name",
+            "route": { "ventas": "Sales", "finanzas": "Finance", "mas-vendido": "Best sellers" }
           }
         },
         "intro": "Here you decide when a number needs attention, what your goal is and what you see on the Board. It applies immediately to every period.",

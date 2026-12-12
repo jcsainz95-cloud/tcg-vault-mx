@@ -22,7 +22,14 @@ test.describe('sellado sin JS (SSR)', () => {
     const all = ld.join('\n');
     expect(all).toContain('"ItemList"');
     expect(all).not.toContain('"Offer"');
-    expect((all.match(/"ListItem"/g) ?? []).length).toBeGreaterThanOrEqual(n);
+    // Exacto: los ListItem del ItemList (las migas son otro bloque BreadcrumbList y cuentan aparte).
+    const lists = ld.flatMap((raw) => {
+      const j = JSON.parse(raw) as { '@graph'?: unknown[] };
+      return (j['@graph'] ?? [j]) as Array<{ '@type'?: string; itemListElement?: unknown[] }>;
+    });
+    const itemList = lists.filter((x) => x['@type'] === 'ItemList');
+    expect(itemList).toHaveLength(1);
+    expect(itemList[0]!.itemListElement).toHaveLength(n);
   });
 
   test('SSR-3 · la presentación es un enlace que navega y filtra sin JS', async ({ page }) => {
@@ -37,5 +44,11 @@ test.describe('sellado sin JS (SSR)', () => {
   test('un filtro de set/orden va con noindex', async ({ page }) => {
     await page.goto('/es/sellado?sort=price_asc');
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+  });
+
+  test('?page fuera de rango redirige a una página válida (sin «N productos» junto a «Aún no hay sellado»)', async ({ page }) => {
+    await page.goto('/es/sellado?page=999');
+    await expect(page).not.toHaveURL(/page=999/);
+    await expect(page.getByText('Aún no hay sellado')).toHaveCount(0);
   });
 });

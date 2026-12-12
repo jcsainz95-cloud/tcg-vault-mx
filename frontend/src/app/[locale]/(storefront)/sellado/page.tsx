@@ -9,6 +9,7 @@ import { breadcrumbJsonLd, routeMetadata, siteAbsoluteUrl } from '@/lib/seo';
 import { loadSealedPageForSSR } from '@/lib/catalog-ssr';
 import { parseSealedSearchParams, sealedHref } from '@/lib/sealed-url';
 import { SealedShopView } from './SealedShopView';
+import { redirect } from '@/i18n/navigation';
 import { RouteMessages } from '@/components/i18n/RouteMessages';
 import type { SealedFilters } from '@/lib/api';
 
@@ -81,6 +82,12 @@ export default async function SealedShopPage({
   ]);
 
   const pageSize = read?.data.pageSize ?? FALLBACK_PAGE_SIZE;
+  // `?page` fuera de rango (hay productos pero esta página está vacía): nunca «N productos» junto a «Aún no hay sellado».
+  // Se redirige desde el servidor a la última página válida.
+  if (read && (filters.page ?? 1) > 1 && read.data.data.length === 0 && read.data.total > 0) {
+    const last = Math.max(1, Math.ceil(read.data.total / pageSize));
+    redirect({ href: sealedHref({ ...filters, page: last > 1 ? last : undefined }), locale });
+  }
   const offset = ((filters.page ?? 1) - 1) * pageSize;
   // ItemList + migas, SIN Product/Offer: el precio y la disponibilidad los publica solo la ficha sellada.
   const jsonLd: Record<string, unknown> = {

@@ -31,10 +31,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   roleState.isSuperAdmin = true;
   api.listLecturaTokens.mockResolvedValue({ items: [tok({}), tok({ id: 'b', label: 'Viejo', status: 'revoked', revokedAt: '2026-02-01T12:00:00Z' })] });
-  api.listLecturaAccesses.mockResolvedValue({ items: [{ id: 'x1', tokenId: 'a', tokenLabel: 'Asistente', route: '/lectura/ventas', period: '2026-12-01..2026-12-11', ip: '203.0.113.x', createdAt: '2026-12-11T18:00:00Z' }] });
+  api.listLecturaAccesses.mockResolvedValue({ items: [{ tokenId: 'a', label: 'Asistente', route: 'ventas', period: '2026-12-01..2026-12-11', ip: '203.0.113.x', createdAt: '2026-12-11T18:00:00Z' }] });
 });
 
 describe('Acceso de lectura (LEC-18)', () => {
+  it('un acceso reciente con campos null se muestra sin romper: «Sin nombre» y ruta cruda', async () => {
+    api.listLecturaAccesses.mockResolvedValue({ items: [{ tokenId: null, label: null, route: null, period: null, ip: null, createdAt: '2026-12-11T18:00:00Z' }] });
+    renderWithProviders(<LecturaAccessSection />, 'es');
+    const list = await screen.findByTestId('lectura-recent');
+    expect(within(list).getByText(/Sin nombre/)).toBeInTheDocument();
+    expect(list.textContent).not.toMatch(/null|undefined/);
+  });
+
   it('lista con estado, fechas y último uso; muestra accesos recientes; sin aviso si faltan >30 días', async () => {
     renderWithProviders(<LecturaAccessSection />, 'es');
     const rows = await screen.findAllByTestId('lectura-row');
@@ -44,7 +52,7 @@ describe('Acceso de lectura (LEC-18)', () => {
     expect(within(rows[1]!).getByText('Revocado')).toBeInTheDocument();
     expect(within(rows[1]!).queryByTestId('lectura-revoke')).toBeNull();
     expect(screen.queryByTestId('lectura-expires-soon')).toBeNull();
-    expect(await screen.findByText('/lectura/ventas')).toBeInTheDocument();
+    expect(await screen.findByText('Ventas')).toBeInTheDocument();
   });
 
   it('avisa cuando un acceso activo caduca en 30 días o menos', async () => {

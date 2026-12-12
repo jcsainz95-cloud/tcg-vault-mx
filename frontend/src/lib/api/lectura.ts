@@ -29,12 +29,12 @@ export interface LecturaTokenIssued {
 }
 /** `GET /admin/lectura/accesos` — IP ya truncada por el servidor. */
 export interface LecturaAccess {
-  id: string;
-  tokenId: string;
-  tokenLabel?: string;
-  route: string;
+  tokenId: string | null;
+  label: string | null;
+  /** Corto: `ventas`, `finanzas`, `mas-vendido`… */
+  route: string | null;
   period: string | null;
-  ip: string;
+  ip: string | null;
   createdAt: string;
 }
 

@@ -125,17 +125,10 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 - Deuda: contadores de IP y por token siguen EN MEMORIA de una instancia (`rate-limiter.ts`); en el repo hay Redis para otros throttles, pero no un contador reutilizable para esto ⇒ moverlos a Redis si se escala a >1 réplica (pendiente decidir arquitecto/devops).
 
 
-## Frontend (frontend) — 2026-12-12 · §LECTURA pantalla «Acceso de lectura» (LEC-18) · local, sin push · pendiente qa + seguridad-lead
-- Hecho: sección en Panel › Ajustes de reportes (`/admin/reportes/ajustes`, `SuperAdminOnly`): crear (token una vez + Copiar + texto `TIENDA_LECTURA_TOKEN`), lista (estado/creado/caduca/último uso), aviso ≤30 días, revocar con confirmación, accesos recientes. Cliente `lib/api/lectura.ts` + mock `lib/api/lectura-mock.ts`; textos es/en `admin.reports.settings.lectura`.
-- Medido: vitest 6/6 de la sección; e2e `lectura.spec.ts` 3/3 (390, 1280, operador); capturas `docs/mockups/lectura-*.png`; tsc 0; censo e2e mockOnly 178→181 (motivo en baseline: sin seed real aún).
-- DTO supuesto (el anexo no lo fija): `accesos` = `{items[{id,tokenId,tokenLabel?,route,period,ip,createdAt}]}`; `tokens` = `{items[...]}`; status `active|revoked|expired`. NO MEDIDO contra el backend real.
-
-
-## Frontend (frontend) — 2026-12-12 · §SSR-SELLADO F1-F4 · local, sin push · pendiente qa + seguridad-lead
-- Hecho: `/es|en/sellado` entrega los productos en el HTML (nombre, precio, stock, `<img>`, enlace a la ficha). `loadSealedPageForSSR` (30 s, `catalog`, aborta al tope) + `getSealedGroups(filters, server)`; filtros y página en la URL (`lib/sealed-url.ts`); presentación como enlaces `?sealedSubtype=`; paginador con `rel=prev/next`; canonical solo página/presentación, `noindex` en set/condición/orden/vacío; JSON-LD `ItemList`+migas sin `Offer`; backend caído ⇒ cascarón, sin «Sin productos».
-- Hallazgo: se quitó el `<Suspense>` de la página: React outlinea fronteras > ~12,8 KB (`<div hidden>`), y sin JS la página salía en blanco aunque el HTML trajera los productos. `/catalog` y `/accesorios` conservan ese `Suspense` (mismo síntoma sin JS; fuera de alcance, para el arquitecto).
-- Medido (mocks, máquina cargada): vitest 645 archivos/7506 pruebas verdes; tsc sin errores propios; build OK; e2e sin JS 3/3 + `catalog.spec`/`sealed-price-sheet`/`route-messages`/`csp` 56/56 ok; `curl` SSR-1: 200, 3 enlaces = 3 grupos, 3 `<img>`, 1 `ItemList`, 0 `Offer`. LCP móvil (CPU 4x, 4G, 2×5 corridas, mediana): 1032-1308 ms nuevo vs 1440-1452 ms HEAD; CLS 0 en ambos.
-- NO MEDIDO: Lighthouse (no disponible; fue Playwright+PerformanceObserver), backend real (SSR-1 por nº de enlaces vs `data.length` real, SSR-2 «agota en ≤ 60 s», SSR-5 precio=checkout), Rich Results, `seo-raw-html` (solo real). Trinquete de la portada subido 49 800 → 49 900 B (+~110 B de 2 claves es/en).
+## Frontend (frontend) — 2026-12-12 · §LECTURA + §SSR-SELLADO tras gates (B2, I3, I4, menores) · local, sin push
+- Hecho: B2 DTO `accesos` = backend `{tokenId,label,route,period,ip,createdAt}` (todo null salvo createdAt; ruta corta con rótulo es/en, «Sin nombre», key sin `id`); contract test `lectura.contract.test.ts` (`satisfies`). I3 3 mutantes muertos (mutado y revertido: precio/1.16, distintivo de stock, edad del dato). I4 e2e `@real` de catalog reescrito (contenido SSR sin petición del navegador a `/catalog/sealed`). `?page` fuera de rango ⇒ `redirect` del servidor a la última página (`sellado/page.tsx`; anexo del arquitecto NO leído, decisión mía a confirmar). `sealed.pageSuffix` fuera del ámbito `home` (`SERVER_ONLY_KEYS`), trinquete 49 900 → 49 850 (es 49 817). `sellado-ssr.spec`: ItemList exacto.
+- Medido: vitest 7515+ verdes (única falla previa, trinquete, ya ajustada); tsc 0; lint 0 errores; build OK; e2e lectura+sellado (sin JS) 7/7; check-doc-size, format-mix, e2e-skip-census verdes.
+- NO MEDIDO: e2e `@real` de catalog (sin backend real); contract test contra respuesta viva (forma copiada del tipo del backend).
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

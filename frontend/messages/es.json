@@ -8663,7 +8663,9 @@
           "recent": {
             "title": "Accesos recientes",
             "empty": "Todavía nadie ha leído datos con estos accesos.",
-            "error": "No se pudieron cargar los accesos recientes."
+            "error": "No se pudieron cargar los accesos recientes.",
+            "noName": "Sin nombre",
+            "route": { "ventas": "Ventas", "finanzas": "Finanzas", "mas-vendido": "Más vendido" }
           }
         },
         "intro": "Aquí decides cuándo un número pide atención, cuál es tu meta y qué ves en la Junta. Se aplica de inmediato a todos los periodos.",

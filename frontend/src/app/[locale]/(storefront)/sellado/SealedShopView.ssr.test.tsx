@@ -99,3 +99,44 @@ describe('§SSR-SELLADO · hidratación (SSR-4)', () => {
     el.remove();
   });
 });
+
+describe('§SSR-SELLADO · la teja no inventa precio ni stock, y la edad del dato cuenta', () => {
+  const one = (over: Partial<(typeof mockSealedGroups)[number]>) => ({ ...data, total: 1, data: [{ ...mockSealedGroups[0]!, ...over }] });
+  const render = (d: ReturnType<typeof one>) => renderToString(tree(newQc(), { initialData: d, initialAgeMs: 0, initialFilters: {} }));
+
+  it('el precio de la teja es EXACTAMENTE `fromPriceCents` del servidor (sin dividir ni multiplicar)', () => {
+    const html = render(one({ fromPriceCents: 320000 }));
+    expect(html).toContain('$3,200.00');
+    expect(html).not.toContain('2,758');
+    expect(render(one({ fromPriceCents: 116000 }))).toContain('$1,160.00');
+  });
+
+  it('el distintivo de stock sale del conteo real: N en stock, Último (1), Agotado (0)', () => {
+    expect(render(one({ availableCount: 4 }))).toContain('4 en stock');
+    const last = render(one({ availableCount: 1 }));
+    expect(last).toContain('Último');
+    expect(last).not.toContain('en stock');
+    const none = render(one({ availableCount: 0 }));
+    expect(none).toContain('Agotado');
+    expect(none).not.toContain('en stock');
+  });
+
+  it('un dato del servidor viejo (> 30 s) se vuelve a pedir al montar; uno fresco no', async () => {
+    const spy = vi.spyOn(api, 'getSealedGroups').mockResolvedValue(data);
+    const mount = async (initialAgeMs: number) => {
+      const el = document.createElement('div');
+      document.body.appendChild(el);
+      el.innerHTML = renderToString(tree(newQc(), { initialData: data, initialAgeMs, initialFilters: {} }));
+      await act(async () => {
+        hydrateRoot(el, tree(newQc(), { initialData: data, initialAgeMs, initialFilters: {} }));
+      });
+      return el;
+    };
+    const fresh = await mount(1000);
+    expect(spy).not.toHaveBeenCalled();
+    const stale = await mount(120_000);
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    fresh.remove();
+    stale.remove();
+  });
+});

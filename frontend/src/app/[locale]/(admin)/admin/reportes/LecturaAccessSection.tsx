@@ -21,6 +21,8 @@ import { instantDate } from '../marketing/mkt-format';
 const EXPIRES_SOON_DAYS = 30;
 const DAY = 86_400_000;
 
+const ROUTE_KEYS = new Set(['ventas', 'finanzas', 'mas-vendido']);
+
 export function LecturaAccessSection() {
   const t = useTranslations('admin.reports.settings.lectura');
   const locale = useLocale() as AppLocale;
@@ -102,10 +104,10 @@ export function LecturaAccessSection() {
         <p className="text-sm text-muted" data-testid="lectura-recent-empty">{t('recent.empty')}</p>
       ) : (
         <ul className="flex flex-col gap-1" data-testid="lectura-recent">
-          {accesses.data!.items.map((a) => (
-            <li key={a.id} className="break-words text-xs text-muted">
-              {dt(a.createdAt)} · {a.tokenLabel ?? a.tokenId} · <span className="font-mono">{a.route}</span>
-              {a.period ? ` · ${a.period}` : ''} · {a.ip}
+          {accesses.data!.items.map((a, i) => (
+            <li key={`${a.createdAt}|${a.tokenId ?? ''}|${a.route ?? ''}|${i}`} className="break-words text-xs text-muted">
+              {dt(a.createdAt)} · {a.label ?? t('recent.noName')} · <span className="font-mono">{a.route && ROUTE_KEYS.has(a.route) ? t(`recent.route.${a.route}` as 'recent.route.ventas') : (a.route ?? '—')}</span>
+              {a.period ? ` · ${a.period}` : ''}{a.ip ? ` · ${a.ip}` : ''}
             </li>
           ))}
         </ul>

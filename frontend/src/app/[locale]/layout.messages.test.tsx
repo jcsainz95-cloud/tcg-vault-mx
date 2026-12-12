@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import es from '../../../messages/es.json';
 import en from '../../../messages/en.json';
-import { ADMIN_NAMESPACE, HOME_NAMESPACES, SHELL_NAMESPACES } from '@/i18n/message-scopes';
+import { ADMIN_NAMESPACE, HOME_NAMESPACES, SERVER_ONLY_KEYS, SHELL_NAMESPACES } from '@/i18n/message-scopes';
 import { RouteMessages } from '@/components/i18n/RouteMessages';
 import { ScopedMessagesProvider } from '@/components/i18n/ScopedMessagesProvider';
 import { clientNamespaces } from '@/test/i18n-closure';
@@ -41,7 +41,7 @@ import { stripComments } from '@/test/strip-comments';
 // 2026-11-28: +~130 B del desglose §BUYLIST-ES (tope/override: `buylist.breakdown.capEn|capFloor|marketOverride|baseNone`) en es/en; medido ~49 630 (es).
 // 2026-11-28: las claves solo de la mesa (`standardKind`, `marketDrift`) se movieron a `admin.m5.desk` (fuera de la portada) y se borró `marketOverride`.
 // 2026-12-12: +~110 B de §SSR-SELLADO (`sealed.pageSuffix`, `sealed.filters.subtypeNav`) en es/en; medido 49 856 (es).
-const HOME_MESSAGES_MAX_BYTES = 49_900;
+const HOME_MESSAGES_MAX_BYTES = 49_850;
 
 /**
  * Falsos positivos de la medición estática (literales `'<ns>.<clave>'` que NO se traducen en la portada):
@@ -122,7 +122,10 @@ describe('DYN-F10 (a) · qué manda cada nivel (es y en)', () => {
     expect(Object.keys(home).sort()).toEqual(HOME_NAMESPACES.filter((ns) => !shell.has(ns)).sort());
     expect(Object.keys(home)).not.toContain(ADMIN_NAMESPACE);
     const all = (locale === 'en' ? en : es) as Messages;
-    for (const ns of Object.keys(home)) expect(home[ns]).toEqual(all[ns]);
+    // Cada ámbito llega íntegro salvo las claves que solo lee el servidor (`SERVER_ONLY_KEYS`).
+    const clientOf = (ns: string) => Object.fromEntries(Object.entries(all[ns] as Messages).filter(([k]) => !(SERVER_ONLY_KEYS[ns] ?? []).includes(k)));
+    for (const ns of Object.keys(home)) expect(home[ns]).toEqual(SERVER_ONLY_KEYS[ns] ? clientOf(ns) : all[ns]);
+    expect((home.sealed as Messages).pageSuffix).toBeUndefined();
     const bytes = JSON.stringify(root).length + JSON.stringify(home).length;
     expect(bytes).toBeLessThanOrEqual(HOME_MESSAGES_MAX_BYTES);
   });
