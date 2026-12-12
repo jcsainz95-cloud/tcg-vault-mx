@@ -225,7 +225,7 @@ interface AxisRow {
    */
   readonly path?: (ctx: Ctx) => string;
   /** `marketing` = token opaco `marketing-reader` (Bearer), el ÚNICO que abre `GET /admin/marketing/aggregates` (D-MKT-AUTZ). */
-  readonly auth: 'admin' | 'public' | 'customer' | 'marketing' | 'mostrador';
+  readonly auth: 'admin' | 'public' | 'customer' | 'marketing' | 'mostrador' | 'lectura';
   /**
    * ⭐ **¿Esta fila TRANSCRIBE §0-Q punto 4, o solo mide una conducta que ya conforma?**
    *
@@ -389,6 +389,16 @@ const OBS_SALES: Obs = {
 const OBS_PNL: Obs = {
   huella: (res) => JSON.stringify(res.body),
   hayDatos: (res) => ((res.body as unknown as { previous?: unknown })?.previous ?? null) !== null,
+};
+/** 💰 §LECTURA — `GET /lectura/finanzas`: `{ pnl, fixedCosts }`; `kind` cambia `pnl.previousPeriod`/`previous`/`comparison` (hay datos si el P&L trae periodo anterior). */
+const OBS_LEC_FIN: Obs = {
+  huella: (res) => JSON.stringify(res.body),
+  hayDatos: (res) => ((res.body as unknown as { pnl?: { previous?: unknown } })?.pnl?.previous ?? null) !== null,
+};
+/** 💰 §LECTURA — `GET /lectura/mas-vendido`: el cuerpo entero (`preset` cambia `period`; `topSort` cambia `sort` y el orden). Hay datos si el servidor armó el `period`. */
+const OBS_TOP: Obs = {
+  huella: (res) => JSON.stringify(res.body),
+  hayDatos: (res) => ((res.body as unknown as { period?: unknown })?.period ?? null) !== null,
 };
 /** 💰 §REPORTES-CEO F2b — `GET /admin/reports/finance/pnl` y `/pnl/series`: el cuerpo entero (`kind`, `groupBy` y `line` lo cambian). */
 /** ⭐ §PISO-COSTO F3 — `GET /admin/cost-floor/skus`: la lista mezclada `{items, total}`; se observa QUIÉN sale (kind:id) y el total del filtro, no los campos vivos. */
@@ -947,6 +957,15 @@ const REGISTRO: readonly AxisRow[] = [
   // §REPORTES-CEO F2a — `kind` (periodo anterior = mismo tramo): con 1..7 de marzo `month` compara contra 1..7 de feb, `span` contra 22..28.
   { route: 'GET /admin/reports/sales', param: 'kind', clazz: 'L', allowed: PERIOD_KIND_VALUES, valid: 'month', alterno: 'span', obs: OBS_SALES, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-07' },
   { route: 'GET /admin/finance/pnl', param: 'kind', clazz: 'L', allowed: PERIOD_KIND_VALUES, valid: 'month', alterno: 'span', obs: OBS_PNL, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-07' },
+  // ⭐ §LECTURA (API_CONTRACT_LECTURA §2): las tres rutas del asistente llaman al MISMO servicio que el panel ⇒ los MISMOS ejes y literales (`sales-period.ts`), clase L, con el token `finance-reader`.
+  // ⚠️ SIN fila propia en la tabla de §0-Q punto 4 ⇒ `PENDIENTE-ARQUITECTO`. `mas-vendido` no declara `groupBy`/`kind` (§2): solo `preset` y `topSort`.
+  { route: 'GET /lectura/ventas', param: 'preset', clazz: 'L', allowed: SALES_PRESET_VALUES, valid: 'last30', alterno: 'today', obs: OBS_SALES, auth: 'lectura', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
+  { route: 'GET /lectura/ventas', param: 'groupBy', clazz: 'L', allowed: SALES_GROUP_BY_VALUES, valid: 'week', alterno: 'month', obs: OBS_SALES, auth: 'lectura', echoValue: false, extra: () => 'from=2021-01-20&to=2021-03-10', filaEn0Q: 'PENDIENTE-ARQUITECTO' },
+  { route: 'GET /lectura/ventas', param: 'topSort', clazz: 'L', allowed: SALES_TOP_SORT_VALUES, valid: 'pieces', alterno: 'net', obs: OBS_SALES, auth: 'lectura', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
+  { route: 'GET /lectura/ventas', param: 'kind', clazz: 'L', allowed: PERIOD_KIND_VALUES, valid: 'month', alterno: 'span', obs: OBS_SALES, auth: 'lectura', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-07', filaEn0Q: 'PENDIENTE-ARQUITECTO' },
+  { route: 'GET /lectura/finanzas', param: 'kind', clazz: 'L', allowed: PERIOD_KIND_VALUES, valid: 'month', alterno: 'span', obs: OBS_LEC_FIN, auth: 'lectura', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-07', filaEn0Q: 'PENDIENTE-ARQUITECTO' },
+  { route: 'GET /lectura/mas-vendido', param: 'preset', clazz: 'L', allowed: SALES_PRESET_VALUES, valid: 'last30', alterno: 'today', obs: OBS_TOP, auth: 'lectura', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
+  { route: 'GET /lectura/mas-vendido', param: 'topSort', clazz: 'L', allowed: SALES_TOP_SORT_VALUES, valid: 'pieces', alterno: 'net', obs: OBS_TOP, auth: 'lectura', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
   // 💰 §REPORTES-CEO F2b (API_CONTRACT_REPORTES §3): clase L como sus hermanas de ventas y del P&L plano; `from`/`to`/`count`/`asOf` son fechas y un entero (no enums).
   { route: 'GET /admin/reports/finance/pnl', param: 'kind', clazz: 'L', allowed: PERIOD_KIND_VALUES, valid: 'month', alterno: 'span', obs: OBS_FIN_PNL, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-07' },
   { route: 'GET /admin/reports/finance/pnl/series', param: 'groupBy', clazz: 'L', allowed: SERIES_GROUP_BY_VALUES, valid: 'week', alterno: 'day', obs: OBS_FIN_SERIES, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-14' },
@@ -1700,6 +1719,9 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
   /** Token opaco `marketing-reader` de `GET /admin/marketing/aggregates` (v1.104); se borra en `afterAll`. */
   let marketingToken: string;
   let marketingTokenId: string | undefined;
+  /** §LECTURA: un token `finance-reader` POR RUTA (120 peticiones/h cada uno: las propiedades de 4 filas de `ventas` no caben en uno solo con margen). Se borran en `afterAll`. */
+  const lecturaTokens: Record<string, string> = {};
+  const lecturaTokenIds: string[] = [];
   /** Token del enlace del mostrador (`X-Mostrador-Token`); se borra en `afterAll` (§CARDSHOW-MOSTRADOR). */
   let mostradorToken: string;
   let ctx: Ctx;
@@ -1719,6 +1741,12 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
     expect(mk.status).toBe(201);
     marketingToken = mk.body.token;
     marketingTokenId = mk.body.id;
+    for (const route of ['GET /lectura/ventas', 'GET /lectura/finanzas', 'GET /lectura/mas-vendido']) {
+      const lt = await h.api<{ id: string; token: string }>('POST', '/admin/lectura/tokens', { token: adminToken, json: { label: `ceq1 ${route.slice(13)}` } });
+      expect(lt.status).toBe(201);
+      lecturaTokens[route] = lt.body.token;
+      lecturaTokenIds.push(lt.body.id);
+    }
     const ml = await h.api<{ token: string }>('POST', '/admin/card-show/mostrador/link', { token: adminToken, json: {} });
     expect(ml.status).toBe(201);
     mostradorToken = ml.body.token;
@@ -1729,6 +1757,10 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
       await h.prisma.marketingAccessLog.deleteMany({ where: { tokenId: marketingTokenId } });
       await h.prisma.auditLog.deleteMany({ where: { entityType: 'MarketingApiToken', entityId: marketingTokenId } });
       await h.prisma.marketingApiToken.deleteMany({ where: { id: marketingTokenId } });
+    }
+    if (h && lecturaTokenIds.length) {
+      await h.prisma.auditLog.deleteMany({ where: { entityType: 'MarketingApiToken', entityId: { in: lecturaTokenIds } } });
+      await h.prisma.marketingApiToken.deleteMany({ where: { id: { in: lecturaTokenIds } } });
     }
     if (h) await h.prisma.configSetting.deleteMany({ where: { key: MOSTRADOR_CONFIG_KEY } });
     if (h) await limpiarFixture(h);
@@ -1744,7 +1776,9 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
           ? { token: marketingToken }
           : row.auth === 'mostrador'
             ? { headers: { 'x-mostrador-token': mostradorToken } }
-            : {};
+            : row.auth === 'lectura'
+              ? { token: lecturaTokens[row.route] }
+              : {};
 
   const get = async (row: AxisRow, value: string): Promise<ApiRes> => {
     if (row.prepare) await row.prepare(h, ctx);
@@ -1974,6 +2008,15 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
       'GET /admin/vaults/:userId/sealed?sealedSubtype=',
       'GET /admin/vaults/:userId/sealed?sort=',
       'GET /admin/vaults?sort=',
+      // ⭐ §LECTURA (API_CONTRACT_LECTURA §2): los SIETE ejes de dominio cerrado de las tres rutas del asistente (los mismos literales que el panel de ventas/P&L);
+      // conducta medida aquí con el token `finance-reader`, fila de §0-Q punto 4 pendiente del arquitecto (regla 9).
+      'GET /lectura/finanzas?kind=',
+      'GET /lectura/mas-vendido?preset=',
+      'GET /lectura/mas-vendido?topSort=',
+      'GET /lectura/ventas?groupBy=',
+      'GET /lectura/ventas?kind=',
+      'GET /lectura/ventas?preset=',
+      'GET /lectura/ventas?topSort=',
       'GET /vault/master-sets?sort=',
       'GET /vault/portfolio/history?range=',
       'GET /vault/sealed?condition=',
@@ -2271,8 +2314,10 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // ⭐ §REPORTES-A — 119 → **123** y 19 fijo: `area`/`kind` de `GET /admin/reports/headline`, `kind` de `buylist/profit` y `groupBy` de `buylist/series` (clase L; dominios en `reports-a/`).
     // ⭐ §LAK/§SPEI — 123 → **127** y pendientes 19 fijo (las 4 filas quedan `transcrita`): `fulfillment` y `paymentMethod` de `GET /admin/orders`, `fulfillment` de `picking-list` y de `operations/flow` (clase E, derivadas de
     // `OrderFulfillment`/`PaymentMethodKind`). Filas del anexo (§A/§B) ⇒ `transcrita`.
-    expect(REGISTRO.length).toBe(127);
-    expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(19);
+    // ⭐ §LECTURA — 127 → **134** y 19 → **26**: `preset`/`groupBy`/`topSort`/`kind` de `GET /lectura/ventas`, `kind` de `/lectura/finanzas` y `preset`/`topSort` de `/lectura/mas-vendido`
+    // (clase L, los MISMOS literales que el panel, `sales-period.ts`), SIN fila propia en la tabla de §0-Q punto 4 ⇒ PENDIENTE-ARQUITECTO (bajan a 19 cuando la escriba).
+    expect(REGISTRO.length).toBe(134);
+    expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(26);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
     // `@Query()` sin nombre. Estos números son el techo, y el techo solo baja.
@@ -2370,7 +2415,9 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // ⭐ §BALL — 159 → **164** (ratificado por el arquitecto, `API_CONTRACT_BALL.md` §9 / CB-1, cea46419): `items::pattern` y
     // `pattern-review::{pattern,setCode,cursor,limit}`. Código abierto (`^[a-z][a-z0-9_]{0,39}$`|`none`), código de set y paginación; ninguno es un conjunto
     // cerrado de tokens ⇒ `NO_ENUM_POR_RUTA`, sin fila en `REGISTRO` (se queda en 127) y los pendientes en 19.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(164);
+    // ⭐ §LECTURA — 164 → **172** (⚠️ PENDIENTE de ratificar por el arquitecto): `from`/`to` de `GET /lectura/{ventas,finanzas,mas-vendido}` (6), `limit` de `mas-vendido` (1-50) y `limit` de
+    // `GET /admin/lectura/accesos` (1-200): días MX y enteros acotados, no conjuntos de tokens. Los SIETE ejes de dominio cerrado (`preset`/`groupBy`/`topSort`/`kind`) van al `REGISTRO`.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(172);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

@@ -81,7 +81,7 @@ describe('SlidingWindowCounter', () => {
 });
 
 /** Prisma mockeado con una sola fila de token. */
-function mockPrisma(row: { id: string; label: string; tokenHash: string; expiresAt: Date; revokedAt: Date | null } | null) {
+function mockPrisma(row: { id: string; label: string; tokenHash: string; expiresAt: Date; revokedAt: Date | null; scope: string } | null) {
   return {
     marketingApiToken: {
       findUnique: jest.fn().mockResolvedValue(row),
@@ -92,7 +92,7 @@ function mockPrisma(row: { id: string; label: string; tokenHash: string; expires
 
 describe('MarketingTokenService.verify', () => {
   const CLEAR = 'a'.repeat(64);
-  const validRow = () => ({ id: 'tok1', label: 'marketing-reader', tokenHash: hashToken(CLEAR), expiresAt: new Date('2030-01-01'), revokedAt: null });
+  const validRow = () => ({ id: 'tok1', label: 'marketing-reader', tokenHash: hashToken(CLEAR), expiresAt: new Date('2030-01-01'), revokedAt: null, scope: 'marketing-reader' });
   const NOW = new Date('2026-10-16T00:00:00Z');
 
   it('token válido ⇒ devuelve {id,label}', async () => {

@@ -47,6 +47,7 @@ import { GOOGLE_READ_PORT, MarketingExternalSources, googleAuthReadPort } from '
   ],
   // `MarketingQuoteCounterService` lo usa el controller de buylist (d4); `MarketingAccessLogService` lo usa el
   // planificador (retención de 12 meses, §13.4.4); el resto es interno.
-  exports: [MarketingAnalyticsService, MarketingQuoteCounterService, MarketingAccessLogService, MarketingSearchMissService, MarketingWeeklyDigestService, IndexInspectionService],
+  // `MarketingTokenService`: lo reutiliza `LecturaModule` (§LECTURA) con otro alcance, sin duplicar la puerta.
+  exports: [MarketingTokenService, MarketingAnalyticsService, MarketingQuoteCounterService, MarketingAccessLogService, MarketingSearchMissService, MarketingWeeklyDigestService, IndexInspectionService],
 })
 export class MarketingModule {}

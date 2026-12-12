@@ -1,0 +1,64 @@
+/**
+ * lectura.service.ts — 🔒 §LECTURA (API_CONTRACT_LECTURA §2). Solo LLAMA a los servicios del panel (⛔ ninguna fórmula nueva):
+ * `SalesAnalyticsService.report` (ventas y más vendido), `AdminService.pnlReport` + `FixedCostsService.breakdown` (finanzas).
+ * Cada lectura exitosa deja `lectura.read` en `AuditLog` (tokenId, ruta, periodo, filas, ip); ⛔ nunca el claro, el hash ni la cabecera.
+ */
+import { Injectable } from '@nestjs/common';
+import { SalesAnalyticsService } from '../sales-analytics/sales-analytics.service';
+import { AdminService } from '../admin/admin.service';
+import { FixedCostsService } from '../admin/reports-a/fixed-costs.service';
+import { readRequiredPeriod } from '../admin/reports-a/period';
+import { AuditService } from '../audit/audit.service';
+import { parseEnumFilter } from '../../common/enum-filter';
+import { PERIOD_KIND_VALUES } from '../sales-analytics/sales-period';
+import { projectFixedCosts, projectTop } from './lectura-projection';
+
+export interface LecturaReadCtx {
+  tokenId: string;
+  ip?: string;
+}
+
+@Injectable()
+export class LecturaService {
+  constructor(
+    private readonly sales: SalesAnalyticsService,
+    private readonly admin: AdminService,
+    private readonly fixedCosts: FixedCostsService,
+    private readonly audit: AuditService,
+  ) {}
+
+  private async record(ctx: LecturaReadCtx, route: string, period: string, rows: number): Promise<void> {
+    await this.audit.log({
+      action: 'lectura.read',
+      entityType: 'MarketingApiToken',
+      entityId: ctx.tokenId,
+      after: { route, period, rows },
+      ip: ctx.ip,
+    });
+  }
+
+  /** `GET /lectura/ventas` ≡ `GET /admin/reports/sales` (mismo `report`, mismo `SalesReportDTO`). */
+  async ventas(q: { preset?: string; from?: string; to?: string; groupBy?: string; topSort?: string; kind?: string }, ctx: LecturaReadCtx, now = new Date()) {
+    const report = await this.sales.report(q, now);
+    await this.record(ctx, 'ventas', `${report.period.from}..${report.period.to}`, report.rows.length);
+    return report;
+  }
+
+  /** `GET /lectura/finanzas` → `{ pnl, fixedCosts }`. `pnl` ≡ `GET /admin/finance/pnl`; `fixedCosts` ≡ `breakdown` proyectado. */
+  async finanzas(q: { from?: string; to?: string; kind?: string }, ctx: LecturaReadCtx) {
+    const per = readRequiredPeriod(q.from, q.to);
+    const kind = parseEnumFilter('kind', q.kind, PERIOD_KIND_VALUES);
+    const [pnl, breakdown] = await Promise.all([this.admin.pnlReport(per.from, per.to, kind), this.fixedCosts.breakdown(per.from, per.to)]);
+    const fixedCosts = projectFixedCosts(breakdown);
+    await this.record(ctx, 'finanzas', `${per.from}..${per.to}`, fixedCosts.concepts.length);
+    return { pnl, fixedCosts };
+  }
+
+  /** `GET /lectura/mas-vendido`: el bloque `top` de la MISMA llamada a `report()`, recortado a `limit`. */
+  async masVendido(q: { preset?: string; from?: string; to?: string; topSort?: string }, limit: number, ctx: LecturaReadCtx, now = new Date()) {
+    const report = await this.sales.report(q, now);
+    const out = projectTop(report.period, report.top, limit);
+    await this.record(ctx, 'mas-vendido', `${report.period.from}..${report.period.to}`, out.cards.length + out.sets.length + out.sealed.length);
+    return out;
+  }
+}

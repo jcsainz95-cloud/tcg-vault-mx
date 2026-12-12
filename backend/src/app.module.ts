@@ -36,6 +36,7 @@ import { JobsModule } from './jobs/jobs.module';
 import { WishlistModule } from './modules/wishlist/wishlist.module';
 // rev v1.96⟨mkt-tienda⟩ (API_CONTRACT §MKT.D/E): Panel de Marketing Fase 0 (agregados, exports, token lector).
 import { MarketingModule } from './modules/marketing/marketing.module';
+import { LecturaModule } from './modules/lectura/lectura.module';
 import { DemandModule } from './modules/demand/demand.module';
 // v1.93⟨cardshow⟩ (API_CONTRACT §CARDSHOW): landing del Card Show — captura pública, doble opt-in y anti-abuso.
 import { CardShowModule } from './modules/card-show/card-show.module';
@@ -89,6 +90,7 @@ import { MoneyOutGuard } from './common/guards/money-out.guard';
     JobsModule,
     WishlistModule,
     MarketingModule,
+    LecturaModule,
     DemandModule,
     CardShowModule,
     MeasurementModule,

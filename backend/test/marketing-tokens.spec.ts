@@ -34,6 +34,7 @@ interface TokenRow {
   revokedAt: Date | null;
   revokedByUserId: string | null;
   lastUsedAt: Date | null;
+  scope: string;
 }
 
 /** Proyección `select` de Prisma sobre una fila en memoria. */
@@ -63,6 +64,7 @@ function memoryDb() {
           revokedAt: null,
           revokedByUserId: null,
           lastUsedAt: null,
+          scope: 'marketing-reader', // el DEFAULT de la columna (§LECTURA)
           ...data,
         };
         tokens.push(row);

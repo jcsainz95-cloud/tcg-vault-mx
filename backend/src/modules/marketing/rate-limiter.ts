@@ -79,6 +79,15 @@ export class SlidingWindowCounter {
     return this.count(key, nowMs) > this.limit;
   }
 
+  /** Segundos (≥1, entero) hasta que `key` vuelva a tener hueco; 1 si ya lo tiene. Para `Retry-After` (§LECTURA). */
+  retryAfterSeconds(key: string, nowMs: number): number {
+    const kept = this.prune(key, nowMs);
+    if (kept.length === 0) return 1;
+    // El hueco aparece cuando el evento (n-limit)-ésimo más viejo sale de la ventana.
+    const idx = Math.max(0, kept.length - this.limit);
+    return Math.max(1, Math.ceil((kept[idx] + this.windowMs - nowMs) / 1000));
+  }
+
   /** ¿`key` ya alcanzó el límite (p. ej. IP con ≥N fallos)? */
   atLimit(key: string, nowMs: number): boolean {
     return this.count(key, nowMs) >= this.limit;

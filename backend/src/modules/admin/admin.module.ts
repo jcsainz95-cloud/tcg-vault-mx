@@ -43,6 +43,8 @@ import { CatalogModule } from '../catalog/catalog.module';
   // 💰 §AN (API_CONTRACT §15): `SalesAnalyticsModule` para las rutas `admin/reports/sales*`.
   imports: [PricingModule, UploadsModule, AuthModule, ShipmentsModule, UsersModule, SpendAlertsModule, ShippingProviderModule, SalesAnalyticsModule, CatalogModule, MarketingModule],
   providers: [AdminService, ReportsFinanceService, FixedCostsService, ReportSettingsService, ReportsAService, HeadlineService, ShippingConfigService, DashboardShippingService, CustomerNotesService, CustomerOverviewService],
+  // §LECTURA: `LecturaModule` llama a los MISMOS servicios del panel (paridad por construcción).
+  exports: [AdminService, FixedCostsService],
   controllers: [
     AdminReportsFinanceController,
     AdminReportsAController,
