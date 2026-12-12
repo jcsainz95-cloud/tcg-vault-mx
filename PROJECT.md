@@ -98,7 +98,7 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 17. **§BOVEDA-REMEDIAR** (`API_CONTRACT_BOVEDA_REMEDIAR.md`, BR-1..12) y **§REPORTES-A** (`API_CONTRACT_REPORTES_A.md`, RA-1..13) (HECHOS 2026-12-10; qa + seg.).
 18. **§FOTO** (HECHOS 2026-12-09/10; `docs/API_CONTRACT_FOTO.md`, FT-1..41, FT-A1..A11; qa + seg.): alta por foto (70 % del mercado); sin guardar fotos.
 19. **§LAK + §SPEI** (HECHOS 2026-12-11; `API_CONTRACT_LAK_SPEI.md`, LAK-1..12, SPEI-1..22; qa + seg.): «Recoger en persona (con cita)», envío 0; SPEI, reserva 72 h.
-20. **§BALL** (HECHOS 2026-12-11; `API_CONTRACT_BALL.md`, BALL-1..33; gates qa + seg.): todo patrón (Poké/Master Ball…) = versión propia con SU precio automático de TCGCSV; nunca «Holofoil» en ofertas; la ficha vende cada patrón con su stock y precio; sin dinero al operador; el dueño reclasifica piezas viejas en una lista (con «Deshacer»); la Ball no cuenta en binder/master set.
+20. **§BALL** (HECHOS 2026-12-11; `API_CONTRACT_BALL.md`, BALL-1..33; gates qa + seg.): todo patrón = versión propia con SU precio de TCGCSV; nunca «Holofoil» en ofertas; la ficha vende cada patrón con su stock; sin dinero al operador; el dueño reclasifica piezas viejas (con «Deshacer»); la Ball no cuenta en binder/master set.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
 
