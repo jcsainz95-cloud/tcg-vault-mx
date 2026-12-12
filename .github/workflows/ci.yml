@@ -1204,6 +1204,16 @@ jobs:
       - name: E2E de medición · cada modo usa su config y 0 pruebas es rojo (canario, B2)
         if: ${{ !cancelled() }}
         run: ./scripts/measurement-e2e-run-canary.sh 2
+      # §LECTURA §4 opción A (LEC-16): reutiliza el `npm ci` de frontend de este job. Único rewrite del sitio
+      # `/api/lectura/:path*` → NEXT_PUBLIC_API_BASE_URL, sin caché, sin middleware; el resto de /api/* fuera.
+      - name: §LECTURA · Vercel solo hace de proxy de /api/lectura/*, sin caché
+        if: ${{ !cancelled() }}
+        env:
+          NEXT_PUBLIC_API_BASE_URL: https://api.example.invalid/api/v1
+        run: ./scripts/check-lectura-rewrite.sh
+      - name: §LECTURA · y el candado sabe morder (7 mutaciones + control)
+        if: ${{ !cancelled() }}
+        run: ./scripts/check-lectura-rewrite-canary.sh 2
 
   # ---------------------------------------------------------------------------
   # Gate final. DEFAULT INVERTIDO (techlead N3, 2026-09-11): antes eran ocho

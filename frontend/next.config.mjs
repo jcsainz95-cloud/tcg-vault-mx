@@ -231,6 +231,41 @@ export const TOKEN_PAGE_SOURCES = [
   '/proveedores/activar',
 ];
 
+/**
+ * §LECTURA §4 opción A (API_CONTRACT_LECTURA, devops; LEC-16): el asistente del dueño no alcanza `api.tcghunt.mx` desde
+ * su red (502 `connect_unreachable`, 2026-12-12) y sí `tcghunt.mx` ⇒ Vercel hace de proxy SOLO de `/api/lectura/*`.
+ * - Destino = `NEXT_PUBLIC_API_BASE_URL` (ya trae `/api/v1`; la misma variable y el mismo valor por defecto que
+ *   `src/lib/config.ts`) + `/lectura/:path*`. ⛔ Sin host escrito a mano; ⛔ ninguna otra ruta de `/api/*` se expone.
+ * - La query y la cabecera `Authorization` pasan tal cual (rewrite externo = proxy; no se lee ni se registra aquí).
+ * - El middleware no la toca (`matcher` excluye `api`); la CSP con nonce tampoco (vive en el middleware).
+ * - Sin caché: el `Cache-Control: no-store` que vale es el del backend (medido en `next start` 2026-12-12: a un rewrite
+ *   externo le llegan las cabeceras del backend y no las de `headers()`). La regla de `headers()` es refuerzo para el
+ *   borde de Vercel (efecto NO MEDIDO); la verdad la da `scripts/lectura-probe.sh` contra producción.
+ * - El token nunca viaja en claro fuera de local: en `production` un destino que no sea `https://` hace FALLAR el build
+ *   (el sitio ya depende de esa URL en el navegador, así que hoy es https); en `preview` (valor NO MEDIDO) no se
+ *   añade el rewrite y el build sigue. En local se admite `http://`. Candado: `scripts/check-lectura-rewrite.sh`.
+ * @param {Record<string, string | undefined>} [env]
+ */
+export function lecturaRewrites(env = process.env) {
+  const raw = (env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001/api/v1').trim().replace(/\/+$/, '');
+  const fail = (why) => {
+    if (env.VERCEL_ENV === 'preview') return [];
+    throw new Error(`LECTURA_REWRITE: ${why}`);
+  };
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    return fail('NEXT_PUBLIC_API_BASE_URL no es una URL');
+  }
+  const onVercel = env.VERCEL_ENV === 'production' || env.VERCEL_ENV === 'preview';
+  if (url.protocol !== 'https:' && (onVercel || url.protocol !== 'http:')) {
+    return fail(`el destino debe ser https:// (protocolo ${url.protocol})`);
+  }
+  if (url.search || url.hash) return fail('NEXT_PUBLIC_API_BASE_URL no lleva query ni #');
+  return [{ source: '/api/lectura/:path*', destination: `${raw}/lectura/:path*` }];
+}
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
@@ -293,7 +328,19 @@ const nextConfig = {
         source,
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
       })),
+      // §LECTURA (LEC-16): el proxy de `/api/lectura/*` nunca se cachea ni se indexa (ver `lecturaRewrites`).
+      {
+        source: '/api/lectura/:path*',
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+        ],
+      },
     ];
+  },
+  // §LECTURA §4 opción A: único rewrite del sitio (devops). Ver `lecturaRewrites`.
+  async rewrites() {
+    return lecturaRewrites();
   },
   images: {
     // D-IMG-5 (ARCHITECTURE §5.3.4) — CERRADO. Aquí vivía `{ protocol: 'https', hostname: '**' }`,

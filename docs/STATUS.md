@@ -39,6 +39,13 @@
   rápido, regla temporal de 1 día, comprobar el borrado y volver a 7). 5) Solo entonces, Railway > servicio backend > Variables: `PHOTO_ERRORS_BUCKET` =
   nombre del bucket y `PHOTO_KEEP_ERRORS=true` > Deploy. **Llave de IA:** console.anthropic.com > API Keys > Create key (y fijar ahí un límite de gasto
   mensual) > pegarla SOLO en Railway > servicio backend > Variables > `ANTHROPIC_API_KEY` > Deploy. Nunca en el repo (público), GitHub Secrets ni chat.
+- **§LECTURA conectividad** (2026-12-12, API_CONTRACT_LECTURA §4 opción A; local, sin publicar): único rewrite del sitio en
+  `frontend/next.config.mjs` (`lecturaRewrites`, ruta de Vercel/devops): `/api/lectura/:path*` → `NEXT_PUBLIC_API_BASE_URL` + `/lectura/:path*`
+  (sin host a mano; en production un destino no-https hace fallar el build), `Cache-Control: no-store` + `noindex`; el middleware no entra (`matcher`
+  excluye `api`). Candado `check-lectura-rewrite.sh` + canario 16/16 (N=2) en CI `measurement-gates`. Medido local (`next build` rc 0 + `next start`
+  + backend simulado): sin token 401 JSON `no-store`, con token 200 (`Authorization` y query llegan intactas), `/api/v1/health` 404. Producción hoy:
+  `/api/lectura/ventas` ⇒ 404 HTML (sin publicar). Tras publicar: `./scripts/lectura-probe.sh` (LEC-16; con token solo si `LECTURA_TOKEN` está en el entorno). **IP:** con `trust proxy = 1`,
+  `req.ip` de esta ruta = IP de salida de Vercel ⇒ el tope 10 fallos/10 min por IP es compartido (el de 120/h es por token, no le afecta). NO MEDIDO.
 - **Dependencias** (SC-5, 2026-12-02): next/eslint-config-next 15.5.29; `qs` override `~6.16.2`. `npm audit --omit=dev`: front
   1→0, back 4→2. Queda `@nestjs/core` ≤11.1.17 (GHSA-36xv-jgw5-4q75): solo se arregla en 11.1.18+, mayor (hoy 10.4.22) ⇒ arquitecto.
 
