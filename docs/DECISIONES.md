@@ -306,6 +306,15 @@ Sustituye las tarifas fijas MX$100/MX$175 (HECHOS 178-179, 200) en compra a domi
 3. Caché 30 s (la del catálogo, tope ≤ 60 s) y el checkout re-cotiza (409 si cambió); sin precios viejos que cobren distinto.
 4. JSON-LD `ItemList` + migas en el listado, sin `Product`/`Offer`: precio y disponibilidad solo en la ficha (única fuente para Merchant Center). Fichas de carta, C9 y `/decks-meta` no se tocan.
 
+## §CS-CONTACTOS-ORDEN · Contactos de Card Show: los recién registrados primero (2026-12-12; HECHOS 2026-12-12 última fila; contrato `API_CONTRACT_CS_CONTACTOS_Y_SSR.md` §A, CSC-1..10; gates qa + seguridad-lead por CSV con PII)
+1. `?sort=recent|name`, default `recent` (`firstRegisteredAt` desc, `id` desempate); lista y CSV comparten orden; eje registrado en el censo C-EQ-1 (clase ORDEN).
+2. «Se registró» es la columna 2; selector Más recientes / A-Z; el panel lateral solo aparece al tocar un contacto (tabla a ancho completo; celular como hoy). Sin esquema ni campo nuevos.
+
+## §SSR-CATALOGO · /es/catalog y /es/accesorios visibles sin JavaScript (2026-12-12; HECHOS 2026-12-12 última fila; contrato `API_CONTRACT_CS_CONTACTOS_Y_SSR.md` §B, SSRC-1..11; solo frontend; gates qa + seguridad-lead)
+1. Causa medida: `<Suspense>` en la página + límite > ~12.8 KB ⇒ React lo manda a `<div hidden>` ⇒ página en blanco sin JS. Se quita o se acota a piezas pequeñas; el listado nunca queda dentro.
+2. Mismo patrón que §SSR-SELLADO: `initialData`, filtros/página en la URL con enlaces, noindex en combinaciones, `ItemList` sin `Offer`, 307 fuera de rango, caché 30 s, sin «Sin productos» si el backend falla. `/accesorios` pasa a leer en servidor (hoy solo cliente).
+3. Fichas de carta NO se tocan (ni títulos ni URLs; decisión del dueño). Criterio e2e sin JS con productos visibles y precio en ambas rutas.
+
 ## §MOVIDOS · detalle sacado de PROJECT.md por tope de tamaño (2026-11-18; nada vigente se perdió)
 - **§MKT-V2:** pestaña «Resumen» (`pantalla=r`) con 8 cifras de la semana con flecha; avisos por reglas fijas, sin IA; correo cada lunes (CDMX) sin datos personales; tráfico propio (`diag-*`, `qa-*`, `e2e-*`, `?tcg_int=1`) no se mide; GA4/Search Console y 10 arreglos: spec §5–6. §GSHOP: revisión semanal de indexación con aviso AV7; feed XML automático de lo vendible.
 - **§D9:** redondeo al peso hacia arriba por unidad (carta 10000 → 10500 centavos); igual para todos los métodos de pago; envío de retiro mostrado = cobrado; precio final del dueño en accesorios/sellado no se toca.
