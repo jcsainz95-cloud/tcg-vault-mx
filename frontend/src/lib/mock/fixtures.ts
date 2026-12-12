@@ -822,7 +822,12 @@ const mockListingSeeds: MockListingSeed[] = [
  * Master Ball), cada una con SU precio (no el del reverse normal). Solo ficha/carrito; el resto del catálogo no cambia.
  */
 function ballMockSeeds(): MockListingSeed[] {
-  const noc = { ...card('c-ball-noctowl-078', 'Noctowl', '78', 'Uncommon', 'sv08', 'Surging Sparks', 'Pokémon', ['Stage 1'], SV), availableFinishes: ['reverse_holo'] as Finish[] };
+  // UNA carta real y coherente (BALL-25): Noctowl 78 de Prismatic Evolutions (PRE). `PRE` no está en `mockSets`: se fija aquí.
+  const noc = {
+    ...card('c-ball-noctowl-078', 'Noctowl', '78', 'Uncommon', 'sv8pt5', 'Prismatic Evolutions', 'Pokémon', ['Stage 1'], 'https://images.pokemontcg.io/sv8pt5'),
+    setPtcgoCode: 'PRE',
+    availableFinishes: ['reverse_holo'] as Finish[],
+  };
   const PB = { code: 'poke_ball', label: 'Poke Ball Pattern' };
   const MB = { code: 'master_ball', label: 'Master Ball Pattern' };
   const piece = (id: string, language: 'en' | 'es', pattern: { code: string; label: string } | null, listPriceCents: number): MockListingSeed => ({
@@ -832,7 +837,8 @@ function ballMockSeeds(): MockListingSeed[] {
     rawCondition: 'NM',
     finish: 'reverse_holo',
     version: {
-      key: pattern ? `${language}.pattern:${pattern.code}` : language,
+      // Forma real del servidor (D13): `version.key` del patrón = `en.<code>`, y `optionKey` = esa misma clave (sin liga).
+      key: pattern ? `${language}.${pattern.code}` : language,
       language,
       stamp: null,
       ...(pattern ? { pattern } : {}),
@@ -843,8 +849,12 @@ function ballMockSeeds(): MockListingSeed[] {
     sellable: true,
   });
   return [
+    // Stock propio por versión (no se suma): base 3, Poké Ball 2, Master Ball 1.
     piece('inv-ball-n-en', 'en', null, 1600),
+    piece('inv-ball-n-en-2', 'en', null, 1600),
+    piece('inv-ball-n-en-3', 'en', null, 1600),
     piece('inv-ball-n-pb-en', 'en', PB, 8220),
+    piece('inv-ball-n-pb-en-2', 'en', PB, 8220),
     piece('inv-ball-n-mb-en', 'en', MB, 31000),
   ];
 }

@@ -75,7 +75,7 @@ export function mockVersionOptions(groups: GroupedListingDTO[]): VersionOptionDT
       const g = row.find((x) => x.version.language === lang);
       if (!g) continue;
       out.push({
-        optionKey: `${g.version.key}.${g.finish}`,
+        optionKey: g.version.key, // forma real: sin liga, `optionKey` = `version.key` (`en.<code>`)
         version: g.version,
         finish: g.finish,
         finishLabel: g.finishLabel,

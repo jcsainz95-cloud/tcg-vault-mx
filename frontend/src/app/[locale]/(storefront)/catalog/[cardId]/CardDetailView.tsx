@@ -46,6 +46,7 @@ import { TrustStrip } from '../../_shared/TrustStrip';
 import { VersionChips } from '@/components/domain/VersionChip';
 import { VersionPills } from '@/components/domain/VersionPills';
 import { PatternBadge } from '@/components/domain/PatternField';
+import { usePatternLabel } from '@/components/domain/PatternText';
 import { isDefaultVersion, isExtendedForm, isLeagueStamp, preselectVersionOption, versionRows } from '@/lib/version';
 
 /**
@@ -283,6 +284,18 @@ function Detail({
   const selected: VersionOptionDTO | null =
     versions.find((v) => v.optionKey === selectedKey) ?? preselectVersionOption(versions, versionParam);
   const multiVersion = versions.length >= 2;
+  // §BALL-25: «Ejemplares disponibles» nombra el patrón de la fila; la fila normal de una carta con patrones dice «Reverse normal».
+  const patternName = usePatternLabel();
+  const tPattern = useTranslations('pattern');
+  const cardHasPatterns = versions.some((v) => v.version.pattern != null);
+  const finishTextOf = (g: GroupedListingDTO): string | undefined =>
+    g.productType !== 'raw'
+      ? undefined
+      : g.version.pattern
+        ? patternName(g.version.pattern)
+        : cardHasPatterns && g.finish === 'reverse_holo'
+          ? tPattern('normal')
+          : undefined;
   const extended = multiVersion && isExtendedForm(versionRows(versions));
   // «Ejemplares disponibles» se filtra a la versión elegida; las gradeadas son inglés sin liga y van con `en`.
   const visibleGroups = selected ? groups.filter((g) => groupMatchesOption(g, selected)) : groups;
@@ -584,6 +597,7 @@ function Detail({
                       rawCondition={g.rawCondition}
                       finish={g.finish}
                       finishLabel={g.finishLabel}
+                      finishText={finishTextOf(g)}
                       gradingCompany={g.gradingCompany}
                       gradeValue={g.gradeValue}
                       certNumber={repUnit?.certNumber}

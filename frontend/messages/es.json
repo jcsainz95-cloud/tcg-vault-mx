@@ -12146,6 +12146,11 @@
       "errITEM_LOCKED": "La pieza está reservada o en un pedido; no se puede cambiar ahora.",
       "errCUSTOMER_PIECE": "Es de un cliente en bóveda; no se toca desde aquí.",
       "errPATTERN_NOT_FOUND": "Esa versión no existe para esta carta.",
+      "errNO_TARGET_PRICE": "Ese patrón todavía no tiene precio. Inténtalo cuando haya uno.",
+      "errUSE_REVERT": "La pieza ya tiene versión: usa «Deshacer» y luego elige otra.",
+      "errNOTHING_TO_REVERT": "No hay nada que deshacer en esta pieza.",
+      "undo": "Deshacer",
+      "doneUndo": "{folio}: deshecho, la pieza volvió a la lista.",
       "errGeneric": "No se pudo cambiar. Intenta de nuevo."
     }
   }

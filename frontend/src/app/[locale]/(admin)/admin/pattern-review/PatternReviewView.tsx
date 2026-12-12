@@ -18,6 +18,8 @@ import type { AppLocale } from '@/i18n/routing';
 import type { PatternReviewItemDTO, PatternReviewOptionDTO, SetItemPatternResponse } from '@/types/contract';
 
 const KEY = ['admin-pattern-review'] as const;
+/** Códigos del servidor con mensaje propio (es/en); cualquier otro cae a «Intenta de nuevo». */
+const KNOWN_ERRORS = ['STALE', 'ITEM_LOCKED', 'CUSTOMER_PIECE', 'PATTERN_NOT_FOUND', 'NO_TARGET_PRICE', 'USE_REVERT', 'NOTHING_TO_REVERT'];
 
 /** Lo que el dueño eligió para una pieza: un patrón o «reverse normal» (`option: null`). */
 interface Pending {
@@ -55,7 +57,8 @@ function ReviewList() {
   const [setCode, setSetCode] = useState('');
   const [pattern, setPattern] = useState('');
   const [pending, setPending] = useState<Pending | null>(null);
-  const [result, setResult] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+  // `undo`: lo que hace falta para «Deshacer» (I1): la pieza y el producto en el que quedó (`null` si solo se marcó).
+  const [result, setResult] = useState<{ tone: 'success' | 'danger'; text: string; undo?: { itemId: string; expected: number | null } } | null>(null);
 
   const list = useInfiniteQuery({
     queryKey: [...KEY, setCode, pattern],
@@ -89,15 +92,28 @@ function ReviewList() {
         : res.unitPriceCents != null
           ? t('done', { folio: res.folio, to, price: formatMoneyCents(res.unitPriceCents, locale) })
           : t('doneNoPrice', { folio: res.folio, to });
-      setResult({ tone: 'success', text });
+      setResult({ tone: 'success', text, undo: { itemId: vars.item.itemId, expected: res.to.cardProductId } });
       setPending(null);
       void qc.invalidateQueries({ queryKey: KEY });
     },
     onError: (e) => {
       const code = asApiError(e)?.code ?? '';
-      const known = ['STALE', 'ITEM_LOCKED', 'CUSTOMER_PIECE', 'PATTERN_NOT_FOUND'];
-      setResult({ tone: 'danger', text: t(known.includes(code) ? (`err${code}` as 'errSTALE') : 'errGeneric') });
+      setResult({ tone: 'danger', text: t(KNOWN_ERRORS.includes(code) ? (`err${code}` as 'errSTALE') : 'errGeneric') });
       setPending(null);
+      if (code === 'STALE') void qc.invalidateQueries({ queryKey: KEY });
+    },
+  });
+
+  // CF-9 / BALL-27: «Deshacer» manda `revert`; el servidor devuelve el acabado original y la pieza vuelve a la lista.
+  const undo = useMutation({
+    mutationFn: (u: { itemId: string; expected: number | null }) => setItemPattern(u.itemId, { revert: true, expectedCardProductId: u.expected }),
+    onSuccess: (res: SetItemPatternResponse) => {
+      setResult({ tone: 'success', text: t('doneUndo', { folio: res.folio }) });
+      void qc.invalidateQueries({ queryKey: KEY });
+    },
+    onError: (e) => {
+      const code = asApiError(e)?.code ?? '';
+      setResult({ tone: 'danger', text: t(KNOWN_ERRORS.includes(code) ? (`err${code}` as 'errSTALE') : 'errGeneric') });
       if (code === 'STALE') void qc.invalidateQueries({ queryKey: KEY });
     },
   });
@@ -122,6 +138,11 @@ function ReviewList() {
       {result && (
         <Banner variant={result.tone} role={result.tone === 'danger' ? 'alert' : 'status'} dismissible>
           <span data-testid="review-result">{result.text}</span>
+          {result.undo && (
+            <Button variant="secondary" className="ml-3" onClick={() => result.undo && undo.mutate(result.undo)} loading={undo.isPending} data-testid="review-undo">
+              {t('undo')}
+            </Button>
+          )}
         </Banner>
       )}
 
@@ -166,8 +187,8 @@ function ReviewList() {
             {pending.option
               ? t('confirmBody', { name: pending.item.name, to: nameOfOption(pending.option) })
               : t(pending.item.finish === 'holofoil' ? 'confirmBodyHolofoil' : 'confirmBodyNormal', { name: pending.item.name })}
-            {pending.option && pending.option.priceCents != null && (
-              <span className="mt-2 block font-mono text-sm">{t('priceAs', { price: formatMoneyCents(pending.option.priceCents, locale) })}</span>
+            {pending.option && pending.option.salePriceCents != null && (
+              <span className="mt-2 block font-mono text-sm">{t('priceAs', { price: formatMoneyCents(pending.option.salePriceCents, locale) })}</span>
             )}
           </p>
         )}
@@ -205,12 +226,15 @@ function ReviewRow({
         {item.options.map((o) => (
           <Button key={o.cardProductId} variant="secondary" className="w-full justify-between" disabled={busy} onClick={() => onPick(o)} data-testid="review-option">
             <span>{t('setAs', { name: nameOfOption(o) })}</span>
-            <span className="font-mono text-xs">{o.priceCents != null ? formatMoneyCents(o.priceCents, locale) : t('noPrice')}</span>
+            <span className="font-mono text-xs">{o.salePriceCents != null ? formatMoneyCents(o.salePriceCents, locale) : t('noPrice')}</span>
           </Button>
         ))}
-        <Button variant="ghost" className="w-full" disabled={busy} onClick={() => onPick(null)} data-testid="review-normal">
-          {t(item.finish === 'holofoil' ? 'setHolofoil' : 'setNormal')}
-        </Button>
+        {/* «Es Holofoil» siempre sobre una pieza holofoil; «Es normal» solo si la carta TIENE reverse normal (ASC no) y la pieza no es `normal`. */}
+        {(item.finish === 'holofoil' || (item.reverseNormal && item.finish !== 'normal')) && (
+          <Button variant="ghost" className="w-full" disabled={busy} onClick={() => onPick(null)} data-testid="review-normal">
+            {t(item.finish === 'holofoil' ? 'setHolofoil' : 'setNormal')}
+          </Button>
+        )}
       </div>
     </li>
   );

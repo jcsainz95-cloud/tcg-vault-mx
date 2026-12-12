@@ -40,15 +40,15 @@ test.describe('§BALL · versiones con patrón (móvil 390)', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   for (const locale of ['es', 'en'] as const) {
-    test(`ficha pública (${locale}): selector con rótulos y precio propio de cada versión`, async ({ page }) => {
+    test(`ficha pública (${locale}): selector con rótulos y precio propio de cada versión, y la Ball se compra`, async ({ page }) => {
       mockOnly(MOCK_REASON);
       await page.goto(`/${locale}/catalog/c-ball-noctowl-078`);
       await expect(page.getByTestId('version-pills')).toBeVisible();
       const labels = await page.getByTestId('version-row-label').allTextContents();
       expect(labels.some((l) => l.startsWith('Poké Ball'))).toBe(true);
       expect(labels.some((l) => l.startsWith('Master Ball'))).toBe(true);
-      const poke = page.locator('[data-testid="version-pill"][data-option-key^="en.pattern:poke_ball"]');
-      const master = page.locator('[data-testid="version-pill"][data-option-key^="en.pattern:master_ball"]');
+      const poke = page.locator('[data-testid="version-pill"][data-option-key^="en.poke_ball"]');
+      const master = page.locator('[data-testid="version-pill"][data-option-key^="en.master_ball"]');
       // Cada versión trae SU precio del servidor (no el del reverse normal): el de la Master Ball es mayor que el de la Poké Ball.
       const cents = async (l: typeof poke) => Number(((await l.getAttribute('aria-label')) ?? '').match(/MX\$([\d,]+\.\d{2})/)?.[1].replace(/,/g, '') ?? 0);
       const [pb, mb, base] = [await cents(poke), await cents(master), await cents(page.locator('[data-testid="version-pill"][data-option-key="en"]'))];
@@ -63,6 +63,17 @@ test.describe('§BALL · versiones con patrón (móvil 390)', () => {
       if (locale === 'es') await snap(page, 'ficha');
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow).toBeLessThanOrEqual(0);
+      // BALL-25: «Ejemplares disponibles» nombra el patrón con el precio de ESA versión y la Ball se compra desde la ficha.
+      const row = page.getByTestId('instance-cta').first().locator('xpath=ancestor::div[contains(@class,"justify-between")][1]');
+      await expect(row).toContainText(/Poké Ball/i);
+      const pillPrice = ((await poke.getAttribute('aria-label')) ?? '').match(/MX\$[\d,]+\.\d{2}/)?.[0];
+      expect(pillPrice).toBeTruthy();
+      await expect(row).toContainText(pillPrice!);
+      await page.getByTestId('instance-cta').first().click();
+      await expect(page.getByRole('status').filter({ hasText: /\S/ }).first()).toBeVisible();
+      const ids = await page.evaluate(() => Object.values(window.localStorage).join('|'));
+      expect(ids).toContain('inv-ball-n-pb-en');
+      expect(ids).not.toContain('inv-ball-n-en');
     });
   }
 

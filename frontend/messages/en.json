@@ -12146,6 +12146,11 @@
       "errITEM_LOCKED": "The piece is reserved or in an order; it cannot be changed now.",
       "errCUSTOMER_PIECE": "It belongs to a customer vault; it is not touched from here.",
       "errPATTERN_NOT_FOUND": "That version does not exist for this card.",
+      "errNO_TARGET_PRICE": "That version has no price yet. Try again once it has one.",
+      "errUSE_REVERT": "The piece already has a version: use «Undo» first, then pick another.",
+      "errNOTHING_TO_REVERT": "There is nothing to undo on this piece.",
+      "undo": "Undo",
+      "doneUndo": "{folio}: undone, the piece is back in the list.",
       "errGeneric": "Could not change it. Try again."
     }
   }

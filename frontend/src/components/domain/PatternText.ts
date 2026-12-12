@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useMessages, useTranslations } from 'next-intl';
 import type { PatternDTO } from '@/types/contract';
 
 /**
@@ -9,5 +9,11 @@ import type { PatternDTO } from '@/types/contract';
  */
 export function usePatternLabel(): (p: Pick<PatternDTO, 'code' | 'label'>) => string {
   const t = useTranslations('pattern');
-  return (p) => (t.has(`label.${p.code}`) ? t(`label.${p.code}`) : p.label || p.code);
+  const messages = useMessages() as { pattern?: { label?: Record<string, unknown> } };
+  const labels = messages.pattern?.label;
+  // BALL-S3 / CF-11: `constructor`, `toString`, `__proto__` NO son rótulos aunque el objeto los herede: solo claves propias.
+  return (p) =>
+    labels && Object.hasOwn(labels, p.code) && typeof labels[p.code] === 'string'
+      ? t(`label.${p.code}`)
+      : p.label || p.code;
 }

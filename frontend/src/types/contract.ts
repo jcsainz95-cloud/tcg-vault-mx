@@ -73,20 +73,20 @@ export interface VersionComboDTO {
   finishLabel: FinishLabel;
   language: CardLanguage;
   stamp: StampDTO | null;
-  /** `null` ⇔ `unavailableReason ≠ null`. */
-  previewPriceCents: number | null;
+  /** `null` ⇔ `unavailableReason ≠ null`. BALL-30/CF-10: la CLAVE AUSENTE (operador) = «no se muestra monto», no «sin precio». */
+  previewPriceCents?: number | null;
   /**
    * v1.116.2⟨ids⟩ (desglose): la referencia de entrada ANTES de X (`R` en `(en, null)`, `R_en` en `(es, null)`, `R_P` en
    * `(·, P)`), `null` si no hay. ⛔ El navegador no recompone `previewPriceCents` con ella (curva, piso e IVA van después).
    */
-  baseReferenceMxnCents: number | null;
+  baseReferenceMxnCents?: number | null;
   /** v1.116.2⟨ids⟩: X (`spanishMarketPct`) aplicado en `es`; `null` en `en`. */
   appliedMarketPct: number | null;
   /**
    * IDS-F12 (compra sugerida por versión, backend a1a7a3ec): centavos enteros MXN calculados SOLO en el servidor (curva de
    * compra y, en español, X); `null` ⇒ sin sugerido (campo vacío). ⛔ El navegador no multiplica: solo muestra pesos.
    */
-  buySuggestedCents: number | null;
+  buySuggestedCents?: number | null;
   unavailableReason: VersionUnavailableReason | null;
   /** §ALTA-LIGA-2: `inherited_base` ⇒ precio de la carta normal hasta que llegue el real; `null` sin precio. */
   priceSource?: 'own_market' | 'inherited_base' | null;
@@ -9947,7 +9947,8 @@ export interface ImageRepairStatus {
 export interface PatternReviewOptionDTO {
   pattern: PatternDTO;
   cardProductId: number;
-  priceCents: number | null;
+  /** I2 (BALL-28): PRECIO DE VENTA que tendrá la pieza (idioma y diales), lo calcula el servidor; no es el mercado. */
+  salePriceCents: number | null;
 }
 export interface PatternReviewItemDTO {
   itemId: string;
@@ -9961,6 +9962,8 @@ export interface PatternReviewItemDTO {
   status: string;
   unitPriceCents: number | null;
   reason: 'reverse_in_pattern_set' | 'disguised_holofoil';
+  /** `reverse_holo ∈ availableFinishes` de la carta; `false` (ASC) ⇒ no se ofrece «Es normal». */
+  reverseNormal: boolean;
   options: PatternReviewOptionDTO[];
 }
 export interface PatternReviewResponse {
@@ -9969,11 +9972,10 @@ export interface PatternReviewResponse {
   totals: { total: number; bySet: Record<string, number> };
   customerOwnedExcluded: number;
 }
-export interface SetItemPatternRequest {
-  pattern: string | null;
-  expectedCardProductId: number | null;
-  confirmNormal?: true;
-}
+export type SetItemPatternRequest =
+  | { pattern: string | null; expectedCardProductId: number | null; confirmNormal?: true }
+  /** I1 (BALL-27): deshace el último evento de la pieza; el acabado original lo lee el servidor de la auditoría. */
+  | { revert: true; expectedCardProductId: number | null };
 export interface SetItemPatternResponse {
   itemId: string;
   folio: string;
