@@ -27,6 +27,18 @@ test.describe('catálogo sin JS (SSR)', () => {
     expect(ld).not.toContain('"Offer"');
   });
 
+  test('SSRC-5 / B2.4 · búsqueda, orden, tipo y vacío van con noindex,follow; la raíz y ?page=2 no', async ({ page }) => {
+    for (const q of ['?q=x', '?sort=price_asc', '?productType=graded', '?q=zq9xnadaquecoincida']) {
+      await page.goto(`/es/catalog${q}`);
+      await expect(page.locator('meta[name="robots"]'), q).toHaveAttribute('content', /noindex/);
+      await expect(page.locator('meta[name="robots"]'), q).toHaveAttribute('content', /follow/);
+    }
+    for (const q of ['', '?page=2']) {
+      await page.goto(`/es/catalog${q}`);
+      expect(await page.locator('meta[name="robots"][content*="noindex"]').count(), q).toBe(0);
+    }
+  });
+
   test('SSRC-6 · /es/catalog?page=999 redirige a una página válida (307) y basura no se refleja', async ({ page }) => {
     await page.goto('/es/catalog?page=999');
     await expect(page).not.toHaveURL(/page=999/);

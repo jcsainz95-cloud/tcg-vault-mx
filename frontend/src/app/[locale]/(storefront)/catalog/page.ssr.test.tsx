@@ -79,6 +79,12 @@ describe('§SSR-CATALOGO · /catalog JSON-LD (SSRC-5)', () => {
     expect(s).not.toContain('price');
     expect(data['@graph'].some((x: { '@type': string }) => x['@type'] === 'BreadcrumbList')).toBe(true);
   });
+  it('M-2 · una carta con teja raw y gradeada (misma URL) aparece una sola vez y `position` sigue consecutiva', async () => {
+    ssr.value = { data: { data: [g('c1', 'Charizard ex'), g('c1', 'Charizard ex'), g('c3', 'Mew')], page: 1, pageSize: 20, total: 3 }, ageMs: 0 };
+    const items = (await ld())['@graph'].find((x: { '@type': string }) => x['@type'] === 'ItemList');
+    expect(items.itemListElement.map((i: { url: string }) => i.url)).toEqual([`${SITE}/es/catalog/c1`, `${SITE}/es/catalog/c3`]);
+    expect(items.itemListElement.map((i: { position: number }) => i.position)).toEqual([1, 2]);
+  });
   it('la posición continúa entre páginas', async () => {
     ssr.value = list(3, 100);
     const items = (await ld({ page: '3' }))['@graph'].find((x: { '@type': string }) => x['@type'] === 'ItemList');

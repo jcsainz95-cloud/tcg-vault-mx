@@ -67,13 +67,38 @@ describe('§13.8 (d) · canonical del catálogo paginado (generateMetadata)', ()
     expect((await meta('es', { page: '3' })).alternates?.canonical).toBe(`${SITE}/es/catalog?page=3`);
   });
 
-  it('page 1, ausente o inválida ⇒ /catalog (sin leer el catálogo en metadata)', async () => {
+  it('page 1, ausente o inválida ⇒ /catalog indexable', async () => {
     for (const q of [{}, { page: '1' }, { page: '0' }, { page: 'abc' }, { page: '-2' }, { page: '2.5' }]) {
       const m = await meta('es', q);
       expect(m.alternates?.canonical, JSON.stringify(q)).toBe(`${SITE}/es/catalog`);
       expect(m.robots, JSON.stringify(q)).toBeUndefined();
     }
+  });
+
+  it('B1 · con búsqueda, orden, tipo, otros filtros o vacío ⇒ noindex,follow (y sin leer el catálogo si ya es noindex)', async () => {
+    for (const q of [
+      { q: 'x' },
+      { sort: 'price_asc' },
+      { productType: 'graded' },
+      { setId: 'sv3pt5' },
+      { rarity: 'Rare' },
+      { condition: 'NM' },
+      { finish: 'reverse_holo' },
+      { minPriceCents: '1000' },
+      { productType: 'sealed' },
+      { page: '2', q: 'x' },
+    ]) {
+      for (const locale of ['es', 'en'] as const) {
+        const m = await meta(locale, q);
+        expect(m.robots, JSON.stringify(q)).toEqual({ index: false, follow: true });
+        expect(m.alternates?.canonical).toBe(`${SITE}/${locale}/catalog`);
+      }
+    }
     expect(ssr.calls).toBe(0);
+    ssr.page = { total: 0, pageSize: 20 };
+    expect((await meta('es', {})).robots).toEqual({ index: false, follow: true });
+    ssr.page = null; // backend caído no es vacío
+    expect((await meta('es', {})).robots).toBeUndefined();
   });
 
   it('con filtro, búsqueda, intención de sellado u orden distinto del de defecto ⇒ /catalog', async () => {

@@ -5,7 +5,8 @@
  * - Sin filtros y `?page=n` con n ≥ 2 ⇒ canonical PROPIO `/{locale}/catalog?page=n` (apuntar a la 1 le dice a Google que
  *   la n es un duplicado y deja de seguir sus fichas), `hreflang` con la misma `page`.
  * - `page` 1, ausente o inválida ⇒ `/catalog`.
- * - Con filtro, búsqueda, intención de sellado u orden distinto del de defecto ⇒ `/catalog` (no se indexan combinaciones).
+ * - Con filtro, búsqueda, intención de sellado u orden distinto del de defecto ⇒ `noindex, follow` y `/catalog` (SSRC-5).
+ * - Resultado vacío legítimo (`total` 0) ⇒ `noindex, follow`; backend caído (`null`) no cuenta como vacío.
  * - Fuera de rango (la vista pinta `catalog.pageOutOfRange`) ⇒ `noindex, follow` y canonical `/catalog`.
  * - §IDS.5 (IDS-F2): con `language` o `stamped` ⇒ `noindex, follow` (no se indexa el catálogo por idioma ni por liga).
  *
@@ -68,7 +69,10 @@ export function catalogSeoOf(sp: UrlParams, count: CatalogPageCount | null): Cat
   const page = filters.page ?? 1;
   const totalPages = count ? Math.max(1, Math.ceil(count.total / Math.max(1, count.pageSize))) : Infinity;
   if (page > 1 && page > totalPages) return { path: '/catalog', noindex: true };
-  if (filters.language || filters.stamped) return { path: '/catalog', noindex: true };
-  if (page < 2 || sealedIntentOf(sp) || hasCatalogFilters(filters)) return { path: '/catalog', noindex: false };
+  // §SSRC-5 / B2.4: cualquier filtro, búsqueda, orden, intención de sellado (y `language`/`stamped`) ⇒ `noindex, follow`.
+  if (sealedIntentOf(sp) || hasCatalogFilters(filters)) return { path: '/catalog', noindex: true };
+  // Vacío legítimo (la lectura respondió y no hay cartas) ⇒ noindex; `count = null` (backend caído) no es vacío.
+  if (count && count.total === 0) return { path: '/catalog', noindex: true };
+  if (page < 2) return { path: '/catalog', noindex: false };
   return { path: `/catalog?page=${page}`, noindex: false };
 }

@@ -11,7 +11,7 @@ import { CatalogView, type CatalogInitialPage } from './CatalogView';
 import { DEFAULT_CATALOG_SORT, catalogPageHref, parseUrlFilters, sealedIntentOf } from './catalog-url';
 import { isDefaultVersion } from '@/lib/version';
 import { redirect } from '@/i18n/navigation';
-import { catalogSeoOf } from './catalog-seo';
+import { catalogSeoOf, hasCatalogFilters } from './catalog-seo';
 import { RouteMessages } from '@/components/i18n/RouteMessages';
 
 /** pageSize del contrato: respaldo de la posición del `ItemList` y del cálculo de la última página. */
@@ -54,8 +54,9 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale } = await params;
   const sp = toUrlParams((await searchParams) ?? {});
-  // Solo hace falta el total si se pide una página ≥ 2 (para saber si existe); la página 1 no lee aquí.
-  const needsCount = (parseUrlFilters(sp).page ?? 1) >= 2;
+  // El total hace falta para saber si la página existe (≥ 2) o si el catálogo sin filtros está vacío (noindex); con
+  // filtro/orden/sellado ya es noindex sin leer. La lectura es la misma `cache()` que la de la página.
+  const needsCount = !sealedIntentOf(sp) && !hasCatalogFilters(parseUrlFilters(sp));
   const [t, tc, read] = await Promise.all([
     getTranslations({ locale, namespace: 'seo.pages.catalog' }),
     getTranslations({ locale, namespace: 'common' }),
@@ -69,6 +70,24 @@ export async function generateMetadata({
     description: t('description'),
   });
   return seo.noindex ? { ...meta, robots: { index: false, follow: true } } : meta;
+}
+
+/**
+ * M-2: una carta con teja raw y gradeada comparte `card.id` y versión por defecto ⇒ misma URL; el `ItemList` no la
+ * repite (queda la primera) y `position` sigue siendo consecutivo (continúa entre páginas con `offset`).
+ */
+function itemListEntries(groups: { card: { id: string; name: string }; version: Parameters<typeof isDefaultVersion>[0]; versionOptionKey: string }[], locale: string, offset: number) {
+  const seen = new Set<string>();
+  const out: { '@type': 'ListItem'; position: number; url: string; name: string }[] = [];
+  for (const g of groups) {
+    const url = siteAbsoluteUrl(
+      `/${locale}/catalog/${g.card.id}${isDefaultVersion(g.version) ? '' : `?version=${encodeURIComponent(g.versionOptionKey)}`}`,
+    );
+    if (seen.has(url)) continue;
+    seen.add(url);
+    out.push({ '@type': 'ListItem', position: offset + out.length + 1, url, name: g.card.name });
+  }
+  return out;
 }
 
 /**
@@ -118,14 +137,7 @@ export default async function CatalogPage({
         ? [
             {
               '@type': 'ItemList',
-              itemListElement: data.data.data.map((g, i) => ({
-                '@type': 'ListItem',
-                position: offset + i + 1,
-                url: siteAbsoluteUrl(
-                  `/${locale}/catalog/${g.card.id}${isDefaultVersion(g.version) ? '' : `?version=${encodeURIComponent(g.versionOptionKey)}`}`,
-                ),
-                name: g.card.name,
-              })),
+              itemListElement: itemListEntries(data.data.data, locale, offset),
             },
           ]
         : []),

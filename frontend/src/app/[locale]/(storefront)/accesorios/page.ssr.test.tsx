@@ -113,6 +113,21 @@ describe('§SSR-CATALOGO · /accesorios JSON-LD (SSRC-5) y cascarón (SSRC-7)', 
     const data = await ld();
     expect(data['@graph'].some((x: { '@type': string }) => x['@type'] === 'ItemList')).toBe(false);
   });
+  it('M-1 · backend caído ⇒ la vista recibe initialData=null (nunca [] ni una lista vacía)', async () => {
+    ssr.value = null;
+    const found: Record<string, unknown>[] = [];
+    const walk = (n: unknown) => {
+      if (!n || typeof n !== 'object') return;
+      const el = n as { props?: { children?: unknown } & Record<string, unknown> };
+      if (el.props && 'initialData' in el.props) found.push(el.props);
+      const c = el.props?.children;
+      (Array.isArray(c) ? c : [c]).forEach(walk);
+    };
+    walk(await render());
+    expect(found).toHaveLength(1);
+    expect(found[0].initialData).toBeNull();
+    expect(found[0].initialAgeMs).toBeNull();
+  });
   it('B2.1 · la página NO envuelve la vista en <Suspense>', async () => {
     const seen: unknown[] = [];
     const walk = (n: unknown) => {

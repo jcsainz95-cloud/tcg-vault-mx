@@ -322,9 +322,22 @@ const MOCK_CS_CONTACTS: CsContactListItem[] = [
   id, name, brand: null, types: ['attendee'], kind: 'attendee', email: null, phone: null, notAsked: ['email', 'phone'],
   events: [], notices: 'no_email', firstRegisteredAt,
 }));
-function mockCsContacts(sort: CsContactSort | undefined): CsContactListItem[] {
+/** M-4: el mock respeta los filtros del contrato que tienen sentido con sus datos (los tres son asistentes sin evento ni seguimiento). */
+function mockCsContacts(f: CsContactFilters): CsContactListItem[] {
+  const { sort } = f;
+  const q = f.q?.trim().toLowerCase();
   const byId = (a: CsContactListItem, b: CsContactListItem) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-  return [...MOCK_CS_CONTACTS].sort((a, b) =>
+  const kept = MOCK_CS_CONTACTS.filter(
+    (c) =>
+      (!q || c.name.toLowerCase().includes(q)) &&
+      (!f.type || c.types.includes(f.type)) &&
+      (!f.kind || (f.kind === 'none' ? !c.kind : c.kind === f.kind)) &&
+      (!f.eventId || c.events.some((e) => e.id === f.eventId)) &&
+      (!f.inAll || c.events.length > 0) &&
+      (!f.notices || (f.notices === 'yes') === (c.notices === 'yes')) &&
+      (!f.followUp || !!c.followUp),
+  );
+  return kept.sort((a, b) =>
     sort === 'name'
       ? a.name.localeCompare(b.name) || byId(a, b)
       : (b.firstRegisteredAt ?? '').localeCompare(a.firstRegisteredAt ?? '') || byId(a, b),
@@ -332,14 +345,30 @@ function mockCsContacts(sort: CsContactSort | undefined): CsContactListItem[] {
 }
 export async function listCsContacts(f: CsContactFilters = {}): Promise<{ total: number; items: CsContactListItem[] }> {
   if (config.useMocks) {
-    const items = mockCsContacts(f.sort);
+    const items = mockCsContacts(f);
     return { total: items.length, items };
   }
   const raw = await apiRequest<{ total?: number; items?: CsContactListItem[] }>(`${BASE}/contacts`, { query: contactQuery(f) });
   const items = raw?.items ?? [];
   return { total: raw?.total ?? items.length, items };
 }
-export const getCsContact = (id: string) => apiRequest<CsContactDetail>(`${BASE}/contacts/${id}`);
+/** M-4: la ficha abre en modo mock para los contactos de prueba (misma fuente que la lista). */
+function mockCsContactDetail(id: string): CsContactDetail | null {
+  const c = MOCK_CS_CONTACTS.find((x) => x.id === id);
+  if (!c) return null;
+  const [firstName, ...rest] = c.name.split(' ');
+  return {
+    id: c.id, firstName, lastName: rest.join(' ') || null, brand: c.brand, email: c.email, phone: c.phone,
+    types: c.types, notAsked: c.notAsked, notices: c.notices, events: [], interestedInNext: [],
+  };
+}
+export async function getCsContact(id: string): Promise<CsContactDetail> {
+  if (config.useMocks) {
+    const d = mockCsContactDetail(id);
+    if (d) return d;
+  }
+  return apiRequest<CsContactDetail>(`${BASE}/contacts/${id}`);
+}
 export const createCsContact = (body: CsNewContact) => apiRequest<CsContactDetail>(`${BASE}/contacts`, { method: 'POST', body });
 export const addCsNote = (id: string, body: { eventId: string; text: string; followUpOn?: string }) => apiRequest<CsNote>(`${BASE}/contacts/${id}/notes`, { method: 'POST', body });
 export const unsubscribeCsContact = (id: string) => apiRequest<void>(`${BASE}/contacts/${id}/unsubscribe`, { method: 'POST', body: {} });
