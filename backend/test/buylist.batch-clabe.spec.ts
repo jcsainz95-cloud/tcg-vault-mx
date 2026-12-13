@@ -14,8 +14,12 @@ import { BatchQuoteDto, BUYLIST_QUOTE_BATCH_MAX } from '../src/modules/buylist/d
 import { DEFAULT_PRICING_CURVE } from '../src/common/pricing-curve';
 // §FOTO-STOCK §7: el tope por carta se prueba contra Postgres real (`buylist-card-cap.e2e-spec.ts`); aquí el Prisma es un doble sin esas tablas.
 jest.mock('../src/modules/buylist/buylist-card-cap', () => ({
-  lockCards: jest.fn(async () => undefined),
   cardCapRoom: jest.fn(async (_db: unknown, ids: string[]) => new Map(ids.map((i) => [i, 1000]))),
+}));
+// §FOTO-STOCK §8: el límite de abiertas se prueba contra Postgres real (`buylist-open-limit.e2e-spec.ts`); aquí, doble sin tope.
+jest.mock('../src/modules/buylist/buylist-open-limit', () => ({
+  readMaxOpen: jest.fn(async () => 20),
+  countOpenRequests: jest.fn(async () => 0),
 }));
 
 /**
@@ -139,7 +143,7 @@ describe('createRequest — CLABE opcional + fallback server-side (§4.16a)', ()
 
     // Autorización estricta: la KYC SIEMPRE se leyó por el userId autenticado, nunca por otro.
     for (const call of prisma.kycProfile.findUnique.mock.calls) {
-      expect(call[0]).toEqual({ where: { userId: 'u1' } });
+      expect(call[0].where).toEqual({ userId: 'u1' }); // (el re-leído del hmac dentro de la tx añade `select`; el `where` es lo que autoriza)
     }
 
     // Fallback: NO reescribe la CLABE en KYC (ya está en archivo); tampoco su HMAC.

@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto';
  * `stamped` se cotiza con el dial de liga encendido y da 400 `STAMP_NOT_AVAILABLE` apagado/ajeno/sin acabado; `stampOptions` y `versions[]` salen del catálogo;
  * ES-liga = castigo UNA vez sobre la referencia de ESA liga, ≤ EN-liga ≤ su referencia; /quote == /batch == /requests; la matriz de recepción con ligas.
  */
-import { E2EHarness } from './helpers/e2e-app';
+import { E2EHarness, closeOpenSellRequests } from './helpers/e2e-app';
 import { alignLineIds } from './helpers/align-lines';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { seedE2E } from '../../prisma/seed-e2e';
@@ -120,8 +120,9 @@ describe('E2E — §BUYLIST-ES F4 (cartas de liga)', () => {
       return { id: 'm' } as never;
     });
   });
-  beforeEach(() => {
+  beforeEach(async () => {
     mails = [];
+    await closeOpenSellRequests(h.prisma); // §8: la suite acumula más de 3 solicitudes por cliente
   });
   afterAll(async () => {
     spy?.mockRestore();

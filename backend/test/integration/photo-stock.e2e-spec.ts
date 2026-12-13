@@ -84,6 +84,7 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
   let seq = 0;
   const cardIds: string[] = [];
   const prevCfg = new Map<string, unknown>();
+  let prevPhotoRows: { key: string; valueJson: unknown }[] = [];
   const CFG = ['pricing_curve', 'buylist_spanish_enabled', 'buylist_spanish_penalty_pct', 'buylist_cap_per_month_cents'];
   const setCfg = (key: string, v: unknown) => h.prisma.configSetting.upsert({ where: { key }, update: { valueJson: v as never }, create: { key, valueJson: v as never } });
   const patch = (json: Record<string, unknown>, token = admin) => h.api('PATCH', '/admin/photo/settings', { token, json });
@@ -160,6 +161,8 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
     customerId = (await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email } })).id;
     opId = (await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.operator.email } })).id;
     adminId = (await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email } })).id;
+    // M-4: lo que esta suite borra de `photo_*` (el tope y demás diales) se restaura al terminar.
+    prevPhotoRows = await h.prisma.configSetting.findMany({ where: { key: { startsWith: 'photo_' } } });
     for (const k of CFG) prevCfg.set(k, (await h.prisma.configSetting.findUnique({ where: { key: k } }))?.valueJson);
     await setCfg('pricing_curve', { ...DEFAULT_PRICING_CURVE, buy: { binCents: 100, points: [{ marketCents: 2500, pctBp: 7000 }, { marketCents: 500000, pctBp: 7000 }] } });
     await setCfg('buylist_spanish_enabled', true);
@@ -188,6 +191,7 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
       await h.prisma.photoCounter.deleteMany({});
       await h.prisma.auditLog.deleteMany({ where: { action: { in: ['inventory.photo_create', 'inventory.photo_cost_ignored', 'photo.settings_update'] } } });
       await h.prisma.configSetting.deleteMany({ where: { key: { startsWith: 'photo_' } } });
+      for (const r of prevPhotoRows) await setCfg(r.key, r.valueJson);
       for (const k of CFG) {
         const v = prevCfg.get(k);
         if (v === undefined) await h.prisma.configSetting.deleteMany({ where: { key: k } });

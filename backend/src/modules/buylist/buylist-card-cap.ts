@@ -1,5 +1,5 @@
 import { Prisma, PrismaClient } from '@prisma/client';
-import { PHOTO_STOCK_LOCK_NAMESPACE, countStockGroups, readPhotoCap, totalOf } from '../inventory/photo-stock';
+import { countStockGroups, readPhotoCap, totalOf } from '../inventory/photo-stock';
 
 /**
  * §FOTO-STOCK §7 — tope por carta en la compra pública. Es un CONTEO (no dinero) que solo puede impedir enviar una solicitud.
@@ -40,11 +40,4 @@ export async function cardCapRoom(db: Db, cardIds: string[]): Promise<Map<string
   const room = new Map<string, number>();
   for (const id of ids) room.set(id, Math.max(0, cap - totalOf(groups, id) - (committed.get(id) ?? 0)));
   return room;
-}
-
-/** `pg_advisory_xact_lock` por carta en orden ascendente (sin interbloqueo entre solicitudes cruzadas). */
-export async function lockCards(tx: Prisma.TransactionClient, cardIds: string[]): Promise<void> {
-  for (const id of [...new Set(cardIds)].sort()) {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PHOTO_STOCK_LOCK_NAMESPACE}::int, hashtext(${id}))`;
-  }
 }

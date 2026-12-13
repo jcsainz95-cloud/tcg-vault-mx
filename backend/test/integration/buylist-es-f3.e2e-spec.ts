@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto';
  * Recepción con idioma recibido (EN→ES baja F2c, ES→EN alza sin consentimiento, respaldo de filas previas, fuera del mapa, condición + versión),
  * CAS (2 recepciones simultáneas ⇒ 1 ajuste), congelado (`P` del dial AL CREAR, nunca el vivo), cola por idioma, BES-6 y DTO de cliente (BES-4).
  */
-import { E2EHarness } from './helpers/e2e-app';
+import { E2EHarness, closeOpenSellRequests } from './helpers/e2e-app';
 import { alignLineIds } from './helpers/align-lines';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
@@ -105,8 +105,9 @@ describe('E2E — §BUYLIST-ES F3 (recepción con idioma recibido)', () => {
       return { id: 'm' } as never;
     });
   });
-  beforeEach(() => {
+  beforeEach(async () => {
     mails = [];
+    await closeOpenSellRequests(h.prisma); // §8: la suite acumula más de 3 solicitudes por cliente
   });
   afterAll(async () => {
     spy?.mockRestore();

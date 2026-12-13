@@ -379,6 +379,8 @@ export const ErrorCode = {
   // §FOTO-STOCK §7: 409 `{cardId,maxAcceptable,cards}` la solicitud pública pasaría el tope por carta (todo-o-nada); 503 `BUYLIST_CAP_UNAVAILABLE` si falla el conteo.
   BUYLIST_CARD_CAP: 'BUYLIST_CARD_CAP',
   BUYLIST_CAP_UNAVAILABLE: 'BUYLIST_CAP_UNAVAILABLE',
+  // §FOTO-STOCK §8: 409 `{open,max}` la persona (userId o misma CLABE) ya tiene el máximo de solicitudes de venta abiertas.
+  BUYLIST_OPEN_LIMIT: 'BUYLIST_OPEN_LIMIT',
   INE_REQUIRED: 'INE_REQUIRED',
   // ⭐ v1.69 (P-78, API_CONTRACT §M6-K.2.2) — 422. `GET /admin/users/:id/kyc/ine-links` sobre un
   // usuario que EXISTE y NO tiene INE completo: sin `KycProfile`, o con UNA SOLA de las dos keys.

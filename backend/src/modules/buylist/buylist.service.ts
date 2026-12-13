@@ -102,7 +102,8 @@ import {
 // NO los recalcula: dos implementaciones de «día hábil» dicen fechas distintas.
 import { addBusinessDays, businessDaysSince } from '../../common/business-days';
 import { isSerializationConflict, runSerializable } from '../../common/serializable-retry';
-import { cardCapRoom, lockCards } from './buylist-card-cap';
+import { cardCapRoom } from './buylist-card-cap';
+import { countOpenRequests, readMaxOpen } from './buylist-open-limit';
 import { ITEM_FINAL_STATUSES, isItemFinal, parseRejectItemsBody, rejectItemsBlock } from './buylist-reject-items';
 import type { RejectItemsReasonCode } from './buylist-reject-items';
 import {
@@ -2418,8 +2419,29 @@ export class BuylistService implements OnModuleInit {
   }
 
   /**
-   * §FOTO-STOCK §7: tope por carta de la solicitud pública. Dentro de la tx SERIALIZABLE: candado por `cardId` (orden ascendente),
-   * luego existencias + comprometidas. Pasa si, por carta, copias de esta solicitud <= cupo; si no, 409 todo-o-nada con TODAS
+   * §FOTO-STOCK §8: máximo de solicitudes abiertas por persona (userId o misma CLABE). Dentro de la tx SERIALIZABLE, sin candado.
+   * El hmac es el de la CLABE entrante o, si no hay, el ya guardado (re-leído aquí). Fallo del conteo ⇒ 503 (no se asume cero);
+   * un conflicto de serialización se re-lanza para el reintento.
+   */
+  private async assertOpenLimitTx(tx: Prisma.TransactionClient, userId: string, incomingHmac: string | null): Promise<void> {
+    let open: number;
+    let max: number;
+    try {
+      const stored = incomingHmac ? null : (await tx.kycProfile.findUnique({ where: { userId }, select: { clabeHmac: true } }))?.clabeHmac ?? null;
+      max = await readMaxOpen(tx);
+      open = await countOpenRequests(tx, userId, incomingHmac ?? stored);
+    } catch (e) {
+      if (isSerializationConflict(e)) throw e;
+      this.logger.error(`buylist open limit count failed: ${e instanceof Error ? e.message : String(e)}`);
+      throw BusinessException.retriable('BUYLIST_CAP_UNAVAILABLE', 'open requests limit is temporarily unavailable; retry');
+    }
+    if (open >= max) {
+      throw BusinessException.conflict('BUYLIST_OPEN_LIMIT', 'too many open sell requests', { open, max });
+    }
+  }
+
+  /**
+   * §FOTO-STOCK §7: tope por carta de la solicitud pública. Dentro de la tx SERIALIZABLE (sin candado, FS-29): existencias + comprometidas. Pasa si, por carta, copias de esta solicitud <= cupo; si no, 409 todo-o-nada con TODAS
    * las cartas pasadas (máx. 50). Fallo del conteo ⇒ 503 (no se asume cero); un conflicto de serialización se re-lanza para el reintento.
    */
   private async assertCardCapTx(tx: Prisma.TransactionClient, cardIds: string[]): Promise<void> {
@@ -2428,7 +2450,6 @@ export class BuylistService implements OnModuleInit {
     const ids = [...wanted.keys()].sort();
     let room: Map<string, number>;
     try {
-      await lockCards(tx, ids);
       room = await cardCapRoom(tx, ids);
     } catch (e) {
       if (isSerializationConflict(e)) throw e;
@@ -2853,21 +2874,10 @@ export class BuylistService implements OnModuleInit {
     //    `verified` sobre **un documento que nadie revisó**. (Y la rama `create` hacía lo contrario:
     //    ponía `pending` **aunque no viniera ni una key** — una CLABE no es una identidad.)
     // Ahora las dos ramas se fusionan con `ineSubmission.data`, que decide **lo mismo** que el `PUT`.
-    const clabeChange = await this.prisma.$transaction(async (tx) => {
-      await tx.kycProfile.upsert({
-        where: { userId },
-        create: { userId, ...ineSubmission.data },
-        update: { ...ineSubmission.data },
-      });
-      return clabeToSet ? this.users.setClabe(tx, userId, clabeToSet, { id: userId, role: Role.customer }) : null;
-    });
-    await this.users.notifyClabeChanged(clabeChange);
-    // Y el borrado de la imagen SUSTITUIDA, que este camino nunca hizo. Va después de persistir.
-    // (Sin keys sustituidas no hay nada que borrar: la lista viene vacía por construcción.)
-    if (ineSubmission.supersededKeys.length > 0) {
-      await this.users.purgeSupersededIneObjects(userId, ineSubmission.supersededKeys);
-    }
-
+    // §FOTO-STOCK FS-30: la escritura de CLABE/INE vive DENTRO de la tx SERIALIZABLE de abajo, después de los topes
+    // (un 409/503 no deja KYC nuevo). Aquí solo se prepara el hmac de la CLABE entrante para el conteo de §8.
+    const incomingHmac = clabeToSet ? this.pii.clabeBlindIndex(clabeToSet) : null;
+    const kycOut: { clabeChange: Awaited<ReturnType<UsersService['setClabe']>> } = { clabeChange: null };
     // SEC-A2: el tope MENSUAL sufre TOCTOU si se lee `monthUsed` y luego se crea sin
     // atomicidad (N solicitudes concurrentes leen el mismo acumulado y todas pasan).
     // Se lee el acumulado y se crea la solicitud DENTRO de una transacción SERIALIZABLE:
@@ -2876,6 +2886,8 @@ export class BuylistService implements OnModuleInit {
     const request = await runSerializable(
       this.prisma,
       async (tx) => {
+        // FS-31: §8 → tope por carta → tope mensual → KYC → create.
+        await this.assertOpenLimitTx(tx, userId, incomingHmac);
         await this.assertCardCapTx(tx, itemsData.map((i) => i.cardId));
         const monthUsed = await this.monthUsedCentsTx(tx, userId);
         if (monthUsed + quotedTotalCents > capPerMonth) {
@@ -2885,6 +2897,13 @@ export class BuylistService implements OnModuleInit {
             wouldBeCents: monthUsed + quotedTotalCents,
           });
         }
+        // Persiste CLABE/INE (rutina única `setClabe` + `ineSubmission.data`, C17). Idempotente ante el reintento por serialización.
+        await tx.kycProfile.upsert({
+          where: { userId },
+          create: { userId, ...ineSubmission.data },
+          update: { ...ineSubmission.data },
+        });
+        kycOut.clabeChange = clabeToSet ? await this.users.setClabe(tx, userId, clabeToSet, { id: userId, role: Role.customer }) : null;
         // PROJECTION-EXEMPT: return DENTRO de la `$transaction`; el caller (`createRequest`)
         // proyecta a `{ sellRequestId, status, quotedTotalCents, ineRequired, items }` (contrato §6).
         return tx.sellRequest.create({
@@ -2911,8 +2930,14 @@ export class BuylistService implements OnModuleInit {
           include: { items: { include: { card: true } } },
         });
       },
-      { label: 'createRequest', logger: this.logger },
+      { label: 'createRequest', logger: this.logger, attempts: 10 },
     );
+    await this.users.notifyClabeChanged(kycOut.clabeChange);
+    // Y el borrado de la imagen SUSTITUIDA, que este camino nunca hizo. Va después de persistir.
+    // (Sin keys sustituidas no hay nada que borrar: la lista viene vacía por construcción.)
+    if (ineSubmission.supersededKeys.length > 0) {
+      await this.users.purgeSupersededIneObjects(userId, ineSubmission.supersededKeys);
+    }
 
     // v2.1.6 — AHORA sí: la solicitud EXISTE, así que la cola refleja un hecho real. Va DESPUÉS del
     // commit y no dentro de la transacción serializable a propósito: meter N escrituras de cola en

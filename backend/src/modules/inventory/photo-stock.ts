@@ -12,9 +12,6 @@ export const PHOTO_MAX_COPIES_DEFAULT = 10;
 export const PHOTO_MAX_COPIES_MIN = 1;
 export const PHOTO_MAX_COPIES_MAX = 1000;
 
-/** Namespace del candado consultivo por carta (altas por foto de la misma carta se serializan). */
-export const PHOTO_STOCK_LOCK_NAMESPACE = 0x57535450; // 'WSTP'
-
 type Db = PrismaClient | Prisma.TransactionClient;
 
 export interface StockGroup {

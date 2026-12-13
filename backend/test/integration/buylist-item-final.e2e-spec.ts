@@ -12,7 +12,7 @@
  * se detiene en el `INSERT "InventoryItem"` —su FK a `"Card"` pide `FOR KEY SHARE`— mientras el rechazo confirma
  * entero: `helpers/row-lock-barrier.ts`), y (b) N ≥ 10 rondas simultáneas con la proporción en el log (O-3).
  */
-import { E2EHarness } from './helpers/e2e-app';
+import { E2EHarness, closeOpenSellRequests } from './helpers/e2e-app';
 import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_CARDS, E2E_USERS } from '../../prisma/e2e-fixtures';
@@ -164,8 +164,9 @@ describe('E2E — v1.82.1 §PNL.10 · ITEM_FINAL en la decisión por carta y CAS
     });
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     enviados = [];
+    await closeOpenSellRequests(h.prisma); // §8: la suite acumula más de 3 solicitudes por cliente
   });
 
   afterAll(async () => {

@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { E2EHarness } from './helpers/e2e-app';
 import { E2E_CARDS, E2E_USERS } from '../../prisma/e2e-fixtures';
+import { PiiCryptoService } from '../../src/common/crypto/pii-crypto.service';
 import { diferida, esperarBloqueoDeFila } from './helpers/row-lock-barrier';
 
 /**
@@ -149,6 +150,11 @@ describe('§6 / SEC-A2 — altas simultáneas de buylist: cero `5xx`', () => {
       create: { userId, capPerMonthCentsOverride: CAP_SUITE_CENTS },
       update: { capPerMonthCentsOverride: CAP_SUITE_CENTS, clabeEnc: null, clabeHmac: null },
     });
+    // §FOTO-STOCK FS-30: la CLABE de ENTRADA se escribe ahora dentro de la tx (`setClabe` toma `FOR UPDATE` sobre el KYC del
+    // usuario y serializaría las altas del mismo usuario ANTES de llegar al `INSERT "SellRequestItem"`, que es lo que la barrera mide).
+    // Por eso la CLABE se deja en archivo y las altas la omiten (fallback a la de archivo): el conflicto medido es el del tope.
+    const pii = h.app.get(PiiCryptoService);
+    await h.prisma.kycProfile.update({ where: { userId }, data: { clabeEnc: pii.encrypt(CLABE_B), clabeHmac: pii.clabeBlindIndex(CLABE_B) } });
 
     // El helper avisa con `logger.warn('serializable-retry …')` en CADA reintento. Espiarlo es la
     // única forma honesta de saber si la carrera de verdad ocurrió: ⛔ sin este contador, un verde
@@ -190,7 +196,6 @@ describe('§6 / SEC-A2 — altas simultáneas de buylist: cero `5xx`', () => {
       token,
       json: {
         items: [{ cardId: cardIds[i], productType: 'raw', rawCondition: 'NM' }],
-        clabe: CLABE_B,
         addressId,
       },
     });

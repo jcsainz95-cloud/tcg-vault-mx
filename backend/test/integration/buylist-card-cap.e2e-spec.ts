@@ -12,7 +12,7 @@ const CLABE = '012345678901234567';
 const DIALS = [
   'buylist_cap_per_month_cents', 'buylist_cap_per_request_cents', 'buylist_minimum_request_cents',
   'buylist_minimum_offer_net_cents', 'buylist_shipping_fee_cents', 'buylist_operator_offer_cap_cents', 'ine_threshold_cents',
-  'photo_max_copies_per_card',
+  'photo_max_copies_per_card', 'buylist_max_open_requests',
 ] as const;
 
 describe('E2E — §FOTO-STOCK §7: tope por carta en la compra pública (FS-15..FS-20)', () => {
@@ -86,6 +86,7 @@ describe('E2E — §FOTO-STOCK §7: tope por carta en la compra pública (FS-15.
     a2 = (await h.prisma.address.findFirstOrThrow({ where: { userId: u2Id } })).id;
     for (const k of DIALS) prev[k] = (await h.prisma.configSetting.findUnique({ where: { key: k } }))?.valueJson;
     for (const k of ['buylist_cap_per_month_cents', 'buylist_cap_per_request_cents', 'buylist_operator_offer_cap_cents', 'ine_threshold_cents']) await setDial(k, 1_000_000_000);
+    await setDial('buylist_max_open_requests', 20); // §8 aparte (buylist-open-limit.e2e-spec): aquí no estorba al tope por carta
     for (const k of ['buylist_minimum_request_cents', 'buylist_minimum_offer_net_cents', 'buylist_shipping_fee_cents']) await setDial(k, 0);
     for (const id of [u1Id, u2Id]) {
       await h.prisma.kycProfile.upsert({
@@ -148,6 +149,18 @@ describe('E2E — §FOTO-STOCK §7: tope por carta en la compra pública (FS-15.
       expect(err(r).details?.cards).toEqual([{ cardId: c1, maxAcceptable: 0 }]);
       expect(await countSr(c2)).toBe(0);
       expect(JSON.stringify(r.body)).not.toMatch(/inventario|stockTotal|"cap"/i);
+    });
+
+    it('M-2: dos cartas que se pasan a la vez ⇒ details.cards trae AMBAS (con su cupo) y nada se crea', async () => {
+      await pieces(c1, 'in_stock', 10);
+      await pieces(c2, 'in_stock', 9);
+      const r = await create('c1', [...lines(c1, 1), ...lines(c2, 2)]);
+      expect(r.status).toBe(409);
+      expect(err(r).code).toBe('BUYLIST_CARD_CAP');
+      expect(err(r).details?.cards).toHaveLength(2);
+      expect(err(r).details?.cards).toEqual(expect.arrayContaining([{ cardId: c1, maxAcceptable: 0 }, { cardId: c2, maxAcceptable: 1 }]));
+      expect(await countSr(c1)).toBe(0);
+      expect(await countSr(c2)).toBe(0);
     });
 
     it('el tope es por carta: otra carta con cupo no se ve afectada', async () => {

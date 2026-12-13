@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
+import { BUYLIST_MAX_OPEN_DEFAULT, BUYLIST_MAX_OPEN_MAX, BUYLIST_MAX_OPEN_MIN } from '../buylist/buylist-open-limit';
 import { PHOTO_MAX_COPIES_DEFAULT, PHOTO_MAX_COPIES_MAX, PHOTO_MAX_COPIES_MIN } from '../inventory/photo-stock';
 
 /**
@@ -21,6 +22,8 @@ export const PHOTO_SETTING_DEFAULTS = {
   photo_psa_daily_cap: 100,
   /** §FOTO-STOCK: tope de copias por carta (todas sus versiones) antes de avisar/pedir confirmación. */
   photo_max_copies_per_card: PHOTO_MAX_COPIES_DEFAULT,
+  /** §FOTO-STOCK §8: máximo de solicitudes de venta abiertas por persona (1..20). */
+  buylist_max_open_requests: BUYLIST_MAX_OPEN_DEFAULT,
 } as const;
 export type PhotoSettingKey = keyof typeof PHOTO_SETTING_DEFAULTS;
 export const PHOTO_SETTING_KEYS = Object.keys(PHOTO_SETTING_DEFAULTS) as PhotoSettingKey[];
@@ -37,6 +40,7 @@ export const PHOTO_SETTING_RANGES: Record<PhotoSettingKey, { min: number; max: n
   photo_price_out_usd_per_mtok: { min: 0, max: 1000, int: false },
   photo_psa_daily_cap: { min: 0, max: 10_000, int: true },
   photo_max_copies_per_card: { min: PHOTO_MAX_COPIES_MIN, max: PHOTO_MAX_COPIES_MAX, int: true },
+  buylist_max_open_requests: { min: BUYLIST_MAX_OPEN_MIN, max: BUYLIST_MAX_OPEN_MAX, int: true },
 };
 
 @Injectable()

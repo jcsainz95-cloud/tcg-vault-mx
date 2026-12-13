@@ -510,6 +510,14 @@ export async function ensureSeeded(prisma: PrismaService): Promise<void> {
   await seedE2E(prisma as unknown as PrismaClient);
 }
 
+/** §FOTO-STOCK §8: cierra (`abandonada`) las solicitudes ABIERTAS de los clientes del fixture; para suites que acumulan muchas por persona. */
+export async function closeOpenSellRequests(prisma: PrismaService): Promise<void> {
+  await prisma.sellRequest.updateMany({
+    where: { user: { email: { in: [E2E_USERS.customer.email, E2E_USERS.customer2.email] } }, status: { notIn: ['pagada', 'rechazada', 'abandonada', 'expirada'] } },
+    data: { status: 'abandonada' },
+  });
+}
+
 export class E2EHarness {
   private constructor(
     public readonly app: INestApplication,
@@ -555,6 +563,9 @@ export class E2EHarness {
     // no dispara cálculo) no es estado de ESTA suite. Sin fila, lo exhibido y lo cobrado salen del cuerpo único en vivo
     // (§DYN.5.6), que es lo que las suites anteriores a M-94 dan por supuesto; las que miden la fila la escriben ellas.
     await prisma.listingPrice.deleteMany({});
+    // §FOTO-STOCK §8: cada suite arranca sin solicitudes de venta ABIERTAS de los clientes del fixture. La BD es compartida y las
+    // suites anteriores dejan solicitudes vivas; sumadas toparían el máximo por persona (la que lo mide, `buylist-open-limit`, siembra las suyas).
+    await closeOpenSellRequests(prisma);
     // 💰 D9 (§8.2): sin `listing_price_formula_version` vigente `isFormulaStale()` es true y `currentRowsFor` IGNORA las filas
     // (en BD nueva el scheduler está apagado y nadie la escribe). Cada suite arranca con la versión de los diales de AHORA, como
     // en producción tras el recálculo; la suite que mide el arranque sin versión la borra ella (d9-formula-version).
