@@ -10,6 +10,11 @@ import { scaleByPct } from '../src/common/card-version';
 import { SETTING_DEFAULTS, SETTING_VALIDATORS, SettingKey } from '../src/modules/settings/settings.constants';
 import { GATE_ADDRESS_ID, buylistGateMocks } from './helpers/buylist-create-gate';
 import { usersStubM61 } from './helpers/m61-mock-defaults';
+// §FOTO-STOCK §7: el tope por carta se prueba contra Postgres real (`buylist-card-cap.e2e-spec.ts`); aquí el Prisma es un doble sin esas tablas.
+jest.mock('../src/modules/buylist/buylist-card-cap', () => ({
+  lockCards: jest.fn(async () => undefined),
+  cardCapRoom: jest.fn(async (_db: unknown, ids: string[]) => new Map(ids.map((i) => [i, 1000]))),
+}));
 
 /**
  * §BUYLIST-ES F1 (API_CONTRACT_BUYLIST_ES §3, §6 criterios 1-4 y 5) — el cálculo de COMPRA con idioma: castigo PRIMERO, luego la curva vigente

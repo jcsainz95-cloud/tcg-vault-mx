@@ -8,6 +8,11 @@ import { GATE_ADDRESS_ID, buylistGateMocks, withMinimumOff } from './helpers/buy
 import { usersServiceDouble } from './helpers/users-service-double';
 import { PiiCryptoService } from '../src/common/crypto/pii-crypto.service';
 import { DEFAULT_PRICING_CURVE } from '../src/common/pricing-curve';
+// §FOTO-STOCK §7: el tope por carta se prueba contra Postgres real (`buylist-card-cap.e2e-spec.ts`); aquí el Prisma es un doble sin esas tablas.
+jest.mock('../src/modules/buylist/buylist-card-cap', () => ({
+  lockCards: jest.fn(async () => undefined),
+  cardCapRoom: jest.fn(async (_db: unknown, ids: string[]) => new Map(ids.map((i) => [i, 1000]))),
+}));
 
 /**
  * v1.6-finish · ⛔ SUPERSEDED por v2.0 (P-48, ARCHITECTURE §4.36) — el acabado **deja de seleccionar

@@ -101,7 +101,8 @@ import {
 // v1.51 (D14, criterio 154): los plazos del ciclo son DÍAS HÁBILES `America/Mexico_City`. El front
 // NO los recalcula: dos implementaciones de «día hábil» dicen fechas distintas.
 import { addBusinessDays, businessDaysSince } from '../../common/business-days';
-import { runSerializable } from '../../common/serializable-retry';
+import { isSerializationConflict, runSerializable } from '../../common/serializable-retry';
+import { cardCapRoom, lockCards } from './buylist-card-cap';
 import { ITEM_FINAL_STATUSES, isItemFinal, parseRejectItemsBody, rejectItemsBlock } from './buylist-reject-items';
 import type { RejectItemsReasonCode } from './buylist-reject-items';
 import {
@@ -2417,6 +2418,47 @@ export class BuylistService implements OnModuleInit {
   }
 
   /**
+   * §FOTO-STOCK §7: tope por carta de la solicitud pública. Dentro de la tx SERIALIZABLE: candado por `cardId` (orden ascendente),
+   * luego existencias + comprometidas. Pasa si, por carta, copias de esta solicitud <= cupo; si no, 409 todo-o-nada con TODAS
+   * las cartas pasadas (máx. 50). Fallo del conteo ⇒ 503 (no se asume cero); un conflicto de serialización se re-lanza para el reintento.
+   */
+  private async assertCardCapTx(tx: Prisma.TransactionClient, cardIds: string[]): Promise<void> {
+    const wanted = new Map<string, number>();
+    for (const id of cardIds) wanted.set(id, (wanted.get(id) ?? 0) + 1);
+    const ids = [...wanted.keys()].sort();
+    let room: Map<string, number>;
+    try {
+      await lockCards(tx, ids);
+      room = await cardCapRoom(tx, ids);
+    } catch (e) {
+      if (isSerializationConflict(e)) throw e;
+      this.logger.error(`buylist card cap count failed: ${e instanceof Error ? e.message : String(e)}`);
+      throw BusinessException.retriable('BUYLIST_CAP_UNAVAILABLE', 'card cap is temporarily unavailable; retry');
+    }
+    const over = ids
+      .filter((id) => (wanted.get(id) as number) > (room.get(id) as number))
+      .map((id) => ({ cardId: id, maxAcceptable: room.get(id) as number }));
+    if (over.length > 0) {
+      throw BusinessException.conflict('BUYLIST_CARD_CAP', 'this card would exceed what we accept for now', {
+        cardId: over[0].cardId,
+        maxAcceptable: over[0].maxAcceptable,
+        cards: over.slice(0, 50),
+      });
+    }
+  }
+
+  /** §FOTO-STOCK §7 (FS-18): `atCap` por carta para el cotizador público (cupo 0). Best-effort: si el conteo falla, `false` (el envío sí lo hace cumplir). */
+  async atCapByCard(cardIds: string[]): Promise<Map<string, boolean>> {
+    const out = new Map<string, boolean>();
+    try {
+      for (const [id, room] of await cardCapRoom(this.prisma, cardIds)) out.set(id, room <= 0);
+    } catch (e) {
+      this.logger.warn(`atCap unavailable: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    return out;
+  }
+
+  /**
    * Crea la solicitud de venta. Valida topes (solicitud/mes), INE sobre tope y
    * CLABE a nombre propio. API_CONTRACT §6, PROJECT criterio 14.
    *
@@ -2834,6 +2876,7 @@ export class BuylistService implements OnModuleInit {
     const request = await runSerializable(
       this.prisma,
       async (tx) => {
+        await this.assertCardCapTx(tx, itemsData.map((i) => i.cardId));
         const monthUsed = await this.monthUsedCentsTx(tx, userId);
         if (monthUsed + quotedTotalCents > capPerMonth) {
           throw BusinessException.validation('BUYLIST_LIMIT_EXCEEDED', 'Per-month cap exceeded', {

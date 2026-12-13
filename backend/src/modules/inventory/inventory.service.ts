@@ -45,7 +45,6 @@ import {
 } from '../pricing/sale-queue-key';
 import * as ExcelJS from 'exceljs';
 import { SettingsService } from '../settings/settings.service';
-import { PHOTO_MAX_COPIES_DEFAULT, PHOTO_STOCK_LOCK_NAMESPACE, StockGroup, countStockGroups, readPhotoCap, totalOf } from './photo-stock';
 import { SETTING_DEFAULTS, SettingKey } from '../settings/settings.constants';
 // H-1 (§4.36.6): «presente ⇔ > 0» en UN solo predicado compartido — prohibido repetirlo a mano.
 import {
@@ -172,16 +171,6 @@ export interface BatchCreateInventoryResponse {
   alreadyApplied?: true;
   summary: { requested: number; createdItems: number; failedLines: number };
   results: BatchLineResult[];
-  /** §FOTO-STOCK: solo en el procesamiento fresco de una foto confirmada por encima del tope; el controlador lo audita y lo quita de la respuesta. */
-  overCap?: OverCapEntry[];
-}
-
-/** §FOTO-STOCK: carta que pasó el tope con `confirmOverCap`. `stockBefore:null` = el conteo no estuvo disponible. */
-export interface OverCapEntry {
-  cardId: string;
-  stockBefore: number | null;
-  requested: number;
-  cap: number;
 }
 
 /** Resultado por línea de la publicación por lote (API_CONTRACT §DTOs — BulkPublishLineResult). */
@@ -1788,7 +1777,6 @@ export class InventoryService {
     //      → uno commitea, el otro choca con P2002 → se trata como replay (NO duplica inventario).
     //  (b) CRASH-SAFETY: un crash a mitad hace rollback del claim Y de los items → sin huérfanos; el
     //      replay re-hace el lote limpio (antes: items creados sin batch → replay los duplicaba).
-    let overCapOut: OverCapEntry[] = [];
     try {
       const { summary, results } = await this.prisma.$transaction(async (tx) => {
         // Claim atómico primero (guardia de concurrencia). resultJson placeholder; se finaliza abajo.
@@ -1804,8 +1792,6 @@ export class InventoryService {
           },
         });
 
-        // §FOTO-STOCK FS-7/8/10: tope por carta con conteo bajo `pg_advisory_xact_lock` (la 2.ª alta espera, ve lo ya confirmado y recibe 409).
-        overCapOut = photoBody ? await this.assertPhotoCap(tx, items, req.confirmOverCap === true) : [];
 
         const results: BatchLineResult[] = [];
         let createdItems = 0;
@@ -1915,7 +1901,7 @@ export class InventoryService {
           )
         : results;
       if (photoBody) await this.learnBarcodes(actorUserId, req.batchKey, items, results);
-      return { batchKey: req.batchKey, idempotentReplay: false, summary, results: outResults, ...(overCapOut.length > 0 ? { overCap: overCapOut } : {}) };
+      return { batchKey: req.batchKey, idempotentReplay: false, summary, results: outResults };
     } catch (e) {
       // P2002 en el claim = otra corrida ganó la carrera por este batchKey → replay (no duplica).
       if ((e as { code?: string })?.code === 'P2002') {
@@ -1931,53 +1917,6 @@ export class InventoryService {
       }
       throw e;
     }
-  }
-
-  /**
-   * §FOTO-STOCK (FS-7/8/10): cantidad por carta de las líneas `source:'photo'` `raw` de la tanda; con el candado por carta (orden fijo ⇒ sin
-   * interbloqueo) cuenta las existencias y, si `stock + cantidad > tope` sin `confirmOverCap`, 409 `PHOTO_OVER_CAP` (rollback: nada creado ni
-   * reclamado). Si el conteo falla se exige la misma confirmación (no se asume cero). Devuelve las cartas que se pasaron con confirmación.
-   */
-  private async assertPhotoCap(tx: Prisma.TransactionClient, items: BatchInventoryItemInput[], confirm: boolean): Promise<OverCapEntry[]> {
-    const wanted = new Map<string, number>();
-    for (const l of items) {
-      if (l.source !== 'photo' || l.productType !== 'raw' || !l.cardId) continue;
-      wanted.set(l.cardId, (wanted.get(l.cardId) ?? 0) + (l.qty ?? 1));
-    }
-    const cardIds = [...wanted.keys()].sort();
-    if (cardIds.length === 0) return [];
-    for (const id of cardIds) {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PHOTO_STOCK_LOCK_NAMESPACE}::int, hashtext(${id}))`;
-    }
-    let groups: StockGroup[] | null = null;
-    let cap = PHOTO_MAX_COPIES_DEFAULT;
-    // SAVEPOINT: un fallo SQL del conteo no deja abortada la transacción del alta (con confirmación el alta sigue).
-    await tx.$executeRaw`SAVEPOINT photo_stock_count`;
-    try {
-      cap = await readPhotoCap(tx);
-      groups = await countStockGroups(tx, cardIds);
-      await tx.$executeRaw`RELEASE SAVEPOINT photo_stock_count`;
-    } catch {
-      groups = null;
-      await tx.$executeRaw`ROLLBACK TO SAVEPOINT photo_stock_count`;
-    }
-    const over: OverCapEntry[] = [];
-    for (const cardId of cardIds) {
-      const requested = wanted.get(cardId) as number;
-      const stockBefore = groups ? totalOf(groups, cardId) : null;
-      if (stockBefore == null || stockBefore + requested > cap) over.push({ cardId, stockBefore, requested, cap });
-    }
-    if (over.length > 0 && !confirm) {
-      const f = over[0];
-      throw BusinessException.conflict('PHOTO_OVER_CAP', 'this card would exceed the per-card copy cap', {
-        cardId: f.cardId,
-        stockTotal: f.stockBefore,
-        requested: f.requested,
-        cap: f.cap,
-        cards: over.map((o) => ({ cardId: o.cardId, stockTotal: o.stockBefore, requested: o.requested, cap: o.cap })),
-      });
-    }
-    return over;
   }
 
   /** Reconstruye la respuesta idempotente desde el InventoryBatch persistido. */

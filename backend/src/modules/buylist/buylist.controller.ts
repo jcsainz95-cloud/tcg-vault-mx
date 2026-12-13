@@ -59,7 +59,9 @@ export class BuylistController {
     // d4 (§MKT.D): tras calcular, suma 1 al contador anónimo (día × cardId). SIN usuario, SIN IP.
     // Best-effort: `increment` nunca lanza ⇒ un fallo del contador no afecta a la cotización.
     await this.quoteCounter.increment(dto.cardId);
-    return payload;
+    // §FOTO-STOCK §7 (FS-18): solo `atCap` (sin existencias ni tope); la oferta no cambia.
+    const atCap = (await this.buylist.atCapByCard([dto.cardId])).get(dto.cardId) ?? false;
+    return { ...payload, atCap };
   }
 
   // v1.15 (§4.16b): batch quote — cotiza N cartas en 1 request (mata el fan-out FE-12). Público y
@@ -73,8 +75,10 @@ export class BuylistController {
   @Throttle({ default: { ttl: 60_000, limit: 30 } })
   @Post('quote/batch')
   @HttpCode(200)
-  quoteBatch(@Body() dto: BatchQuoteDto) {
-    return this.buylist.batchQuote(dto.items);
+  async quoteBatch(@Body() dto: BatchQuoteDto) {
+    const res = await this.buylist.batchQuote(dto.items);
+    const caps = await this.buylist.atCapByCard(res.results.filter((r) => r.ok).map((r) => r.cardId));
+    return { ...res, results: res.results.map((r) => (r.ok ? { ...r, atCap: caps.get(r.cardId) ?? false } : r)) };
   }
 
   // v1.28 (P-22, §6): vitrina pública «Top Bounties» — bounties ACTIVOS, orden precio desc, cap

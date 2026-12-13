@@ -1,5 +1,5 @@
 /**
- * photo-stock.e2e-spec.ts — §FOTO-STOCK (docs/API_CONTRACT_FOTO_STOCK.md; FS-1..8, FS-10, FS-12 del lado servidor). Postgres REAL, HTTP real.
+ * photo-stock.e2e-spec.ts — §FOTO-STOCK (docs/API_CONTRACT_FOTO_STOCK.md; FS-1..6, FS-10, FS-12, FS-13 del lado servidor). Postgres REAL, HTTP real.
  * El proveedor de visión es SIMULADO a nivel de `fetch` (⛔ nunca la API real ni una llave real).
  */
 import { createHash, randomUUID } from 'crypto';
@@ -334,80 +334,42 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
     });
   });
 
-  describe('FS-7 · el alta y el tope', () => {
-    it('total 8 + 3 > 10 sin confirmar ⇒ 409 PHOTO_OVER_CAP y 0 piezas; con confirmOverCap crea y audita overCap', async () => {
-      const c = await mkCard('S7');
+  describe('FS-13 · el alta no tiene tope', () => {
+    it('total 8 + 3 copias ⇒ crea 3 sin 409 ni confirmación; sin overCap en respuesta ni auditoría', async () => {
+      const c = await mkCard('S13');
       await many(c.id, 'in_stock', 8);
-      const key = randomUUID();
-      const r = await alta(admin, key, [ln(c.id, { qty: 3 })]);
-      expect(r.status).toBe(409);
-      expect(r.body.error?.code ?? r.body.code).toBe('PHOTO_OVER_CAP');
-      expect(JSON.stringify(r.body)).toMatch(/"stockTotal":8/);
-      expect(JSON.stringify(r.body)).toMatch(/"requested":3/);
-      expect(JSON.stringify(r.body)).toMatch(/"cap":10/);
-      expect(await countOf(c.id)).toBe(0);
-      expect(await h.prisma.inventoryBatch.findUnique({ where: { id: key } })).toBeNull();
-      const ok = await alta(admin, key, [ln(c.id, { qty: 3 })], { confirmOverCap: true });
-      expect(ok.status).toBe(200);
-      expect(ok.body.overCap).toBeUndefined();
+      const r = await alta(admin, randomUUID(), [ln(c.id, { qty: 3 })]);
+      expect(r.status).toBe(200);
+      expect(JSON.stringify(r.body)).not.toMatch(/overCap|confirm.?Over|PHOTO_OVER/);
       expect(await countOf(c.id)).toBe(3);
       const audits = await photoAudits(c.id);
       expect(audits).toHaveLength(1);
-      expect(audits[0].after).toMatchObject({ overCap: true, stockBefore: 8, requested: 3, cap: 10 });
+      expect(JSON.stringify(audits[0].after)).not.toMatch(/overCap|stockBefore/);
     });
 
-    it('límite exacto: total 7 + 3 = 10 ⇒ crea sin confirmación y sin overCap en la auditoría', async () => {
-      const c = await mkCard('S7b');
-      await many(c.id, 'listed', 7);
-      const r = await alta(operator, randomUUID(), [ln(c.id, { qty: 3 })]);
-      expect(r.status).toBe(200);
-      expect(await countOf(c.id)).toBe(3);
-      expect(JSON.stringify((await photoAudits(c.id))[0].after)).not.toMatch(/overCap/);
-    });
-
-    it('la cantidad es la suma de la tanda por carta (dos líneas de la misma carta) y las de otras fuentes no cuentan', async () => {
-      const c = await mkCard('S7c');
-      await many(c.id, 'in_stock', 8);
-      const two = await alta(admin, randomUUID(), [ln(c.id), ln(c.id, { finish: 'normal', language: 'es' }), ln(c.id)]);
-      expect(two.status).toBe(409);
-      expect(await countOf(c.id)).toBe(0);
-      const fine = await alta(admin, randomUUID(), [ln(c.id), ln(c.id)]);
-      expect(fine.status).toBe(200);
-    });
-
-    it('el tope vigente es el del ajuste (3) y piezas de clientes no cuentan para pasarlo', async () => {
-      const c = await mkCard('S7d');
+    it('el alta no lee existencias (sin consulta de conteo) y con tope 3 y 9 en tienda sigue creando', async () => {
+      const c = await mkCard('S13b');
       await patch({ photo_max_copies_per_card: 3 });
-      await many(c.id, 'in_custody', 9, { ownerType: 'customer' });
-      await many(c.id, 'in_stock', 2);
-      const r = await alta(admin, randomUUID(), [ln(c.id, { qty: 2 })]);
-      expect(r.status).toBe(409);
-      expect(JSON.stringify(r.body)).toMatch(/"cap":3/);
-    });
-
-    it('confirmOverCap no booleano ⇒ 400', async () => {
-      const c = await mkCard('S7e');
-      expect((await alta(admin, randomUUID(), [ln(c.id)], { confirmOverCap: 'yes' })).status).toBe(400);
-    });
-  });
-
-  describe('FS-8 · concurrencia', () => {
-    it('4 altas simultáneas de la misma carta con 1 lugar libre ⇒ solo 1 entra; las demás 409; total ≤ tope', async () => {
-      const c = await mkCard('S8');
       await many(c.id, 'in_stock', 9);
-      const rs = await Promise.all([0, 1, 2, 3].map(() => alta(admin, randomUUID(), [ln(c.id)])));
-      expect(rs.filter((r) => r.status === 200)).toHaveLength(1);
-      expect(rs.filter((r) => r.status === 409)).toHaveLength(3);
-      expect(await countOf(c.id)).toBe(1);
-      expect(await h.prisma.inventoryItem.count({ where: { cardId: c.id } })).toBe(10);
+      const spy = jest.spyOn(stockLib, 'countStockGroups');
+      const r = await alta(operator, randomUUID(), [ln(c.id, { qty: 2 })]);
+      expect(r.status).toBe(200);
+      expect(spy).not.toHaveBeenCalled();
+      expect(await countOf(c.id)).toBe(2);
     });
 
-    it('idempotencia FT-6: reintento de la misma foto ⇒ una pieza (el replay no vuelve a contar ni a pedir confirmación)', async () => {
-      const c = await mkCard('S8b');
+    it('un campo viejo de confirmación en el cuerpo no cambia nada: se ignora y el alta crea igual', async () => {
+      const c = await mkCard('S13c');
+      const r = await alta(admin, randomUUID(), [ln(c.id)], { [['confirm', 'OverCap'].join('')]: false });
+      expect(r.status).toBe(200);
+      expect(await countOf(c.id)).toBe(1);
+    });
+
+    it('idempotencia FT-6: reintento de la misma foto ⇒ una pieza', async () => {
+      const c = await mkCard('S13d');
       await many(c.id, 'in_stock', 9);
       const key = randomUUID();
-      const first = await alta(admin, key, [ln(c.id)]);
-      expect(first.status).toBe(200);
+      expect((await alta(admin, key, [ln(c.id)])).status).toBe(200);
       const again = await alta(admin, key, [ln(c.id)]);
       expect(again.status).toBe(200);
       expect(again.body.alreadyApplied).toBe(true);
@@ -429,17 +391,13 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
       }
     });
 
-    it('alta con el conteo caído: sin confirmar ⇒ 409 con stockTotal null y nada creado; con confirmOverCap ⇒ crea y audita stockBefore null', async () => {
+    it('alta con el conteo caído: crea igual, sin pedir nada y sin overCap (FS-10/FS-13)', async () => {
       const c = await mkCard('S10b');
       const spy = jest.spyOn(stockLib, 'countStockGroups').mockRejectedValue(new Error('boom'));
       const r = await alta(admin, randomUUID(), [ln(c.id)]);
-      expect(r.status).toBe(409);
-      expect(JSON.stringify(r.body)).toMatch(/"stockTotal":null/);
-      expect(await countOf(c.id)).toBe(0);
-      const ok = await alta(admin, randomUUID(), [ln(c.id)], { confirmOverCap: true });
-      expect(ok.status).toBe(200);
+      expect(r.status).toBe(200);
       expect(await countOf(c.id)).toBe(1);
-      expect((await photoAudits(c.id))[0].after).toMatchObject({ overCap: true, stockBefore: null, requested: 1 });
+      expect(JSON.stringify((await photoAudits(c.id))[0].after)).not.toMatch(/overCap/);
       spy.mockRestore();
     });
   });

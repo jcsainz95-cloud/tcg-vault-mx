@@ -376,6 +376,9 @@ export const ErrorCode = {
   // poner un número sobre una identidad que no sabe expresar. `details: { productType }`.
   BUYLIST_LINE_NOT_KEYABLE: 'BUYLIST_LINE_NOT_KEYABLE',
   BUYLIST_LIMIT_EXCEEDED: 'BUYLIST_LIMIT_EXCEEDED',
+  // §FOTO-STOCK §7: 409 `{cardId,maxAcceptable,cards}` la solicitud pública pasaría el tope por carta (todo-o-nada); 503 `BUYLIST_CAP_UNAVAILABLE` si falla el conteo.
+  BUYLIST_CARD_CAP: 'BUYLIST_CARD_CAP',
+  BUYLIST_CAP_UNAVAILABLE: 'BUYLIST_CAP_UNAVAILABLE',
   INE_REQUIRED: 'INE_REQUIRED',
   // ⭐ v1.69 (P-78, API_CONTRACT §M6-K.2.2) — 422. `GET /admin/users/:id/kyc/ine-links` sobre un
   // usuario que EXISTE y NO tiene INE completo: sin `KycProfile`, o con UNA SOLA de las dos keys.
@@ -1075,8 +1078,6 @@ export const ErrorCode = {
   IDEMPOTENCY_CONFLICT: 'IDEMPOTENCY_CONFLICT',
   COST_ABOVE_MARKET: 'COST_ABOVE_MARKET',
   PHOTO_MARKET_UNAVAILABLE: 'PHOTO_MARKET_UNAVAILABLE',
-  // §FOTO-STOCK: 409 `{cardId,stockTotal,requested,cap}` el alta por foto pasaría el tope por carta y no vino `confirmOverCap`.
-  PHOTO_OVER_CAP: 'PHOTO_OVER_CAP',
 } as const;
 
 export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];
