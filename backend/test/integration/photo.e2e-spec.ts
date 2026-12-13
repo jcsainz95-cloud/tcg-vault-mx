@@ -408,19 +408,29 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
     });
 
     it('FT-28: 30/min por usuario ⇒ la 31 recibe 429 PHOTO_RATE con Retry-After', async () => {
-      await clearCounters();
-      const rs: Awaited<ReturnType<typeof shot>>[] = [];
-      for (let i = 0; i < 31; i++) rs.push(await shot(operator));
-      const last = rs[30];
-      if (rs.slice(0, 30).every((r) => r.status === 200)) {
-        expect(last.status).toBe(429);
-        expect(last.body.error.code).toBe('PHOTO_RATE');
-        expect(Number(last.headers['retry-after'])).toBeGreaterThan(0);
-      } else {
-        // La ráfaga cruzó un cambio de minuto: el cubo se reinició, lo que ya prueba el cubo por minuto (nunca un 5xx).
-        expect(rs.every((r) => r.status === 200 || r.status === 429)).toBe(true);
+      // El servidor cuenta por `floor(Date.now()/60000)` (photo.service.ts, mismo proceso que este test). Una rafaga
+      // que cruza el minuto (las 30 en el minuto A y la 31 en el B) recibe un 200 legitimo en la 31. Por eso la
+      // asercion 429 es SIEMPRE estricta, y solo se da por valida una rafaga que cayo entera en un unico minuto
+      // (minuto antes de la 1a == minuto despues de la 31a); si cruzo, se descarta y se repite en un minuto fresco.
+      const minuteOf = () => Math.floor(Date.now() / 60_000);
+      let rs: Awaited<ReturnType<typeof shot>>[] = [];
+      let sameMinute = false;
+      for (let attempt = 0; attempt < 3 && !sameMinute; attempt++) {
+        const left = 60_000 - (Date.now() % 60_000);
+        if (left < 20_000) await new Promise((r) => setTimeout(r, left + 50)); // poco margen: empezar en minuto fresco
+        await clearCounters();
+        rs = [];
+        const m0 = minuteOf();
+        for (let i = 0; i < 31; i++) rs.push(await shot(operator));
+        sameMinute = minuteOf() === m0;
       }
-    }, 120_000);
+      expect(sameMinute).toBe(true);
+      expect(rs.slice(0, 30).every((r) => r.status === 200)).toBe(true);
+      const last = rs[30];
+      expect(last.status).toBe(429);
+      expect(last.body.error.code).toBe('PHOTO_RATE');
+      expect(Number(last.headers['retry-after'])).toBeGreaterThan(0);
+    }, 180_000);
 
     it('FT-40: proveedor caído (5xx ×3) ⇒ 503 RECOGNIZER_UNAVAILABLE, el lugar del tope y el reclamo se devuelven, y el reintento con el MISMO id funciona', async () => {
       await clearCounters();
