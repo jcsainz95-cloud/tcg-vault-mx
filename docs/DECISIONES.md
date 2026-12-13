@@ -976,6 +976,7 @@ Origen: pedido urgente del dueño 2026-12-04 (`HECHOS.md`, última fila). **Sin 
 - Avisos: quedan fuera solos los buzones cuya versión de aviso de privacidad no declare la finalidad (`CS_NOTICE_PRIVACY_VERSIONS`; lo mide seguridad-lead en la entrega 2).
 - Menores de dic-2026: por defecto no crean contacto ni reciben avisos (pregunta 2 al dueño).
 - Mesas, patrocinios y gastos: monto capturado tal cual se cobró o pagó; la forma de pago es informativa y no genera comisión; el P&L solo cuenta lo que tiene fecha de pago; lo planeado es informativo.
+- §BOVEDA-WA-ACC (2026-12-13; `API_CONTRACT_BOVEDA_WA_ACC.md`): WhatsApp en colocación y ficha de bóveda con `phone` solo staff; accesorios sueltos en bóveda con custodia por renglón (`custodyQty`), sin tabla de saldo, y el paquete de energías sigue solo en envío directo.
 - Costo planeado de premios por torneo es presupuesto; el gasto real entra como gasto «Premios» al pagarse (sin doble conteo).
 - Corte de caja: el faltante resta del ingreso; el sobrante se registra y no suma; un cobro posterior al corte abre otro corte del mismo día.
 - Al cancelar, mesas y patrocinios cobrados no se devuelven solos (no pasaron por la tienda): se listan para el dueño (excepción AUTO declarada).
