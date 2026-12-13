@@ -1156,7 +1156,9 @@
     "capUpTo": "Por ahora aceptamos hasta {count} de esta carta",
     "capFormNote": "Algunas cartas de tu lista no se pueden aceptar en esa cantidad. No se envió nada: revisa las marcadas y ajusta tu lista.",
     "capAdjust": "Ajustar mi lista",
-    "capUnavailable": "No pudimos revisar ahora cuántas cartas podemos aceptar. No se envió nada; inténtalo de nuevo en unos minutos."
+    "capUnavailable": "No pudimos revisar ahora cuántas cartas podemos aceptar. No se envió nada; inténtalo de nuevo en unos minutos.",
+    "openLimit": "Ya tienes {max} solicitudes de venta abiertas. Podrás enviar otra cuando alguna se resuelva o venza.",
+    "openLimitKept": "Tu lista sigue aquí, no se perdió nada."
   },
   "buylist": {
     "verticalLabel": "Buylist",
@@ -10752,6 +10754,8 @@
         "maxLabel": "Máximo de copias por carta (alta lo muestra; la compra pública y el cotizador lo aplican)",
         "maxHint": "Entero de {min} a {max}.",
         "maxInvalid": "Escribe un número entero de {min} a {max}.",
+        "openLabel": "Máximo de solicitudes de venta abiertas por cliente",
+        "openHint": "Entero de {min} a {max}. Rige desde la siguiente solicitud; no toca las que ya existen.",
         "save": "Guardar",
         "saving": "Guardando…",
         "saved": "Guardado.",

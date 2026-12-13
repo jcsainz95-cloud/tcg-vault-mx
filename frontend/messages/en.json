@@ -1156,7 +1156,9 @@
     "capUpTo": "For now we accept up to {count} of this card",
     "capFormNote": "Some cards on your list cannot be accepted in that quantity. Nothing was sent: check the marked ones and adjust your list.",
     "capAdjust": "Adjust my list",
-    "capUnavailable": "We could not check right now how many cards we can accept. Nothing was sent; please try again in a few minutes."
+    "capUnavailable": "We could not check right now how many cards we can accept. Nothing was sent; please try again in a few minutes.",
+    "openLimit": "You already have {max} open sell requests. You can send another once one is resolved or expires.",
+    "openLimitKept": "Your list is still here, nothing was lost."
   },
   "buylist": {
     "verticalLabel": "Buylist",
@@ -10752,6 +10754,8 @@
         "maxLabel": "Maximum copies per card (Add shows it; the public buylist and Quote apply it)",
         "maxHint": "Whole number from {min} to {max}.",
         "maxInvalid": "Enter a whole number from {min} to {max}.",
+        "openLabel": "Maximum open sell requests per customer",
+        "openHint": "Whole number from {min} to {max}. Applies from the next request; existing ones are not touched.",
         "save": "Save",
         "saving": "Saving…",
         "saved": "Saved.",

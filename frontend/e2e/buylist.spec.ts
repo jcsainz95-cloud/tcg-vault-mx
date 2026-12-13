@@ -772,10 +772,16 @@ test.describe('buylist · solicitud con KYC/INE (AC 14; contrato §6/§8)', () =
   });
 
   // §FOTO-STOCK §7 (FS-16/20): tope por carta en la compra pública. Mock: `tcg.mock.buylistCap` = cupo por carta (`0`, `N` o `down`).
-  async function toSolicitud(page: Page, cap: string) {
+  async function mockCapSetup(page: Page, cap: string | null, width = 375, extra: Record<string, string> = {}) {
     mockOnly('carta literal «Charizard» del fixture + tope simulado por localStorage');
-    await page.setViewportSize({ width: 375, height: 812 });
-    await page.addInitScript((c) => window.localStorage.setItem('tcg.mock.buylistCap', c), cap);
+    await page.setViewportSize({ width, height: 812 });
+    await page.addInitScript(([c, ex]) => {
+      if (c !== null) window.localStorage.setItem('tcg.mock.buylistCap', c as string);
+      for (const [k, v] of Object.entries(ex as Record<string, string>)) window.localStorage.setItem(k, v);
+    }, [cap, extra] as const);
+  }
+  async function toSolicitud(page: Page, cap: string | null, width = 375, extra: Record<string, string> = {}) {
+    await mockCapSetup(page, cap, width, extra);
     await loginAs(page, 'customer');
     await page.goto('/es/buylist');
     await addFromBinder(page, 'Charizard');
@@ -802,6 +808,34 @@ test.describe('buylist · solicitud con KYC/INE (AC 14; contrato §6/§8)', () =
     await dialog.getByTestId('card-cap-adjust').click();
     await expect(page.getByText(t('es', 'buylist.cartEmpty'))).toBeVisible();
   });
+
+  for (const width of [360, 414]) {
+    test(`FS-27 · 409 BUYLIST_OPEN_LIMIT: copy claro, la lista sigue, camino a «Mis solicitudes» y el botón vivo (${width} px)`, async ({ page }) => {
+      test.slow();
+      const dialog = await toSolicitud(page, null, width, { 'tcg.mock.buylistOpenLimit': '3' });
+      const submit = dialog.getByRole('button', { name: t('es', 'buylist.submit') });
+      await submit.click();
+      const note = dialog.getByTestId('open-limit-note');
+      await expect(note).toContainText('Ya tienes 3 solicitudes de venta abiertas');
+      await expect(note).toContainText(t('es', 'buylistCap.openLimitKept'));
+      await expect(note.getByTestId('open-limit-link')).toHaveAttribute('href', /\/orders\?tab=ventas/);
+      await expect(page.getByText(t('es', 'buylist.created'))).toHaveCount(0);
+      await expect(dialog.getByText('Charizard').first()).toBeVisible(); // el carrito no se perdió
+      await expect(submit).toBeEnabled();
+      await noOverflow375(page);
+    });
+
+    test(`FS-28 · binder: agregar una carta sin cupo avisa al instante, sin abrir el carrito (${width} px)`, async ({ page }) => {
+      await mockCapSetup(page, '0', width);
+      await loginAs(page, 'customer');
+      await page.goto('/es/buylist');
+      await addFromBinder(page, 'Charizard');
+      const note = page.getByTestId('added-cap-note');
+      await expect(note).toContainText(t('es', 'buylistCap.capNone'));
+      await expect(note).not.toContainText(/inventario|existencia/i);
+      await noOverflow375(page);
+    });
+  }
 
   test('FS-16 · 503 del conteo: error recuperable, nada se creó y el botón sigue vivo (375 px)', async ({ page }) => {
     test.slow();

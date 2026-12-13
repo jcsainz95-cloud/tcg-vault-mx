@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { screen, fireEvent, waitFor, act, cleanup } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
 import { BuylistKycForm } from './BuylistKycForm';
 import * as api from '@/lib/api';
@@ -698,5 +698,25 @@ describe('§FOTO-STOCK §7 · tope por carta en la compra pública (FS-16, FS-20
     expect(await screen.findByText(/inténtalo de nuevo en unos minutos/)).toBeInTheDocument();
     expect(onCardCap).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Confirmar y enviar' })).toBeEnabled();
+  });
+
+  it('FS-27 · 409 BUYLIST_OPEN_LIMIT {open,max}: copy es/en con la cifra del servidor, camino a «Mis solicitudes», nada creado y el botón vivo', async () => {
+    const { ApiClientError } = await import('@/lib/api-client');
+    const err = () => new ApiClientError(409, { code: 'BUYLIST_OPEN_LIMIT', message: 'x', details: { open: 3, max: 3 } });
+    const a = await submitWith(err());
+    expect(await screen.findByText('Ya tienes 3 solicitudes de venta abiertas. Podrás enviar otra cuando alguna se resuelva o venza.')).toBeInTheDocument();
+    expect(screen.getByText('Tu lista sigue aquí, no se perdió nada.')).toBeInTheDocument();
+    expect(screen.getByTestId('open-limit-link')).toHaveAttribute('href', expect.stringContaining('/orders?tab=ventas'));
+    expect(screen.getByTestId('open-limit-note').textContent).not.toMatch(/inventario/i);
+    expect(a.onCreated).not.toHaveBeenCalled();
+    expect(a.onCardCap).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Confirmar y enviar' })).toBeEnabled();
+    cleanup();
+    vi.spyOn(api, 'createSellRequest').mockRejectedValueOnce(err());
+    renderWithProviders(<BuylistKycForm items={RAW_ITEMS} onCreated={vi.fn()} />, 'en');
+    fireEvent.change(screen.getByLabelText(/CLABE/), { target: { value: '002010077777777771' } });
+    await waitFor(() => expect((screen.getByLabelText('Pickup address') as HTMLSelectElement).value).toBe('addr-1'));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm and send' }));
+    expect(await screen.findByText('You already have 3 open sell requests. You can send another once one is resolved or expires.')).toBeInTheDocument();
   });
 });

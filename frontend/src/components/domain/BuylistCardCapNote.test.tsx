@@ -18,4 +18,12 @@ describe('§FOTO-STOCK §7 · copy del rechazo (FS-20)', () => {
     renderWithProviders(<BuylistCardCapNote />, 'en');
     expect(screen.getByTestId('card-cap-note').textContent).toBe('For now we are not buying more of this card');
   });
+
+  it('M-3 · cupo 1 es el borde: «hasta 1», no «no compramos» (y en inglés igual)', () => {
+    const a = renderWithProviders(<BuylistCardCapNote maxAcceptable={1} />, 'es');
+    expect(screen.getByTestId('card-cap-note').textContent).toBe('Por ahora aceptamos hasta 1 de esta carta');
+    a.unmount();
+    renderWithProviders(<BuylistCardCapNote maxAcceptable={1} />, 'en');
+    expect(screen.getByTestId('card-cap-note').textContent).toBe('For now we accept up to 1 of this card');
+  });
 });

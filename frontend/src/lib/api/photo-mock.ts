@@ -70,6 +70,7 @@ let counter = 0;
 
 /** §FOTO-STOCK: existencias fijas de fixture. `localStorage['tcg.mock.stock']='null'` simula el conteo caído (`stock:null`); `'full'` deja Umbreon en 10. */
 let mockCap = 10;
+let mockOpen = 3;
 const STOCK_BY_CARD: Record<string, PhotoStock['byVersion']> = {
   'mock-umbreon': [
     { language: 'es', stampType: null, finish: 'holofoil', cardProductId: null, count: 5 },
@@ -210,14 +211,18 @@ export async function mockConfirm(i: ConfirmPhotoInput): Promise<BatchCreateInve
 export async function mockGetSettings(): Promise<PhotoSettings> {
   await wire(150);
   if (!isSuperAdmin()) throw Object.assign(new Error('Forbidden'), { status: 403, code: 'FORBIDDEN' });
-  return { photo_max_copies_per_card: mockCap, photo_daily_cap_user: 300, photo_daily_cap_global: 1000 };
+  return { photo_max_copies_per_card: mockCap, buylist_max_open_requests: mockOpen, photo_daily_cap_user: 300, photo_daily_cap_global: 1000 };
 }
 
-export async function mockPatchSettings(body: { photo_max_copies_per_card: number }): Promise<PhotoSettings> {
+export async function mockPatchSettings(body: { photo_max_copies_per_card?: number; buylist_max_open_requests?: number }): Promise<PhotoSettings> {
   await wire(150);
   if (!isSuperAdmin()) throw Object.assign(new Error('Forbidden'), { status: 403, code: 'FORBIDDEN' });
+  const bad = (field: string) => new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'invalid', details: { fields: [{ field, message: 'range' }] } });
   const v = body.photo_max_copies_per_card;
-  if (!Number.isInteger(v) || v < 1 || v > 1000) throw new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'invalid', details: { fields: [{ field: 'photo_max_copies_per_card', message: 'range' }] } });
-  mockCap = v;
+  if (v !== undefined && (!Number.isInteger(v) || v < 1 || v > 1000)) throw bad('photo_max_copies_per_card');
+  const o = body.buylist_max_open_requests;
+  if (o !== undefined && (!Number.isInteger(o) || o < 1 || o > 20)) throw bad('buylist_max_open_requests');
+  if (v !== undefined) mockCap = v;
+  if (o !== undefined) mockOpen = o;
   return mockGetSettings();
 }

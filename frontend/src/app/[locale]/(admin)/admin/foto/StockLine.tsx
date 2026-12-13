@@ -14,7 +14,7 @@ const TONE: Record<StockTone, string> = {
   over: 'border-accent text-accent',
 };
 
-/** Texto del aviso «Ya tienes 8; con estas 3 pasarías de 10» (cotizador, alta y diálogo comparten la misma frase). */
+/** Texto del aviso «Ya tienes 8; con estas 3 pasarías de 10»: solo lo pinta la línea del cotizador (FS-14: el alta y el diálogo ya no avisan ni bloquean). */
 export function useOverCapText() {
   const t = useTranslations('admin.photo.stock');
   return (total: number, requested: number, cap: number) => t('warn', { total, count: requested, cap });

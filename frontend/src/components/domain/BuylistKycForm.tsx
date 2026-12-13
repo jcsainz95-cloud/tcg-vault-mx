@@ -20,6 +20,7 @@ import { BuylistShippingNote } from './BuylistShippingNote';
 import { BuylistMinimumShortfall } from './BuylistMinimumShortfall';
 import { BuylistPickupAddressField } from './BuylistPickupAddressField';
 import { PrivacySiteNote } from '@/components/legal/PrivacyNoticeLink';
+import { Link } from '@/i18n/navigation';
 
 /**
  * Ítem del payload de `POST /buylist/requests` (contrato §6). El modelo es
@@ -147,6 +148,8 @@ export function BuylistKycForm({
   // §FOTO-STOCK §7: aviso de tope por carta; se baja solo cuando la lista cambia (el cliente ajustó).
   const [capNote, setCapNote] = useState(false);
   useEffect(() => setCapNote(false), [items.length]);
+  // §FOTO-STOCK §8 (FS-27): 409 `BUYLIST_OPEN_LIMIT {open,max}`. El carrito no se toca; `max` es el del servidor.
+  const [openLimitText, setOpenLimitText] = useState<string | null>(null);
   // v1.51.3 (D36/D37): dirección de ORIGEN. Se preselecciona en pantalla y viaja EXPLÍCITA.
   const [addressId, setAddressId] = useState('');
   const [addressError, setAddressError] = useState<string | null>(null);
@@ -267,6 +270,7 @@ export function BuylistKycForm({
   async function submit() {
     pendingPhoneRetry.current = null;
     setFormError(null);
+    setOpenLimitText(null);
     setClabeError(null);
     setAddressError(null);
     setEmailNotVerified(false);
@@ -377,6 +381,11 @@ export function BuylistKycForm({
         });
         onCardCap?.(cards);
         setCapNote(true);
+        failAt('notice');
+      } else if (code === 'BUYLIST_OPEN_LIMIT') {
+        // 409 todo-o-nada: nada se creó y la lista sigue intacta. El servidor manda `max`; sin él, el aviso va sin cifra.
+        const max = e instanceof ApiClientError ? e.details?.max : undefined;
+        setOpenLimitText(typeof max === 'number' ? tcap('openLimit', { max }) : getErrorMessage(e));
         failAt('notice');
       } else if (code === 'BUYLIST_CAP_UNAVAILABLE' || (e instanceof ApiClientError && e.status === 503)) {
         // 503 recuperable: no se asume cupo; no se envió nada y el botón sigue vivo para reintentar.
@@ -512,7 +521,7 @@ export function BuylistKycForm({
       {/* ZONA DE AVISOS, y es un ANCLA con nombre (`noticeRef`): los desenlaces que no pertenecen a
           un campo concreto viven juntos y aquí es adonde el efecto de P-4 lleva la pantalla. Se
           monta solo si hay algo que decir, para no meter un hueco de `gap-5` cuando no lo hay. */}
-      {(emailBlocked || emailNotVerified || formError || capNote || shortfall) && (
+      {(emailBlocked || emailNotVerified || formError || capNote || openLimitText !== null || shortfall) && (
         <div ref={noticeRef} tabIndex={-1} className="flex flex-col gap-5 outline-none">
           {(emailBlocked || emailNotVerified) && <EmailNotVerifiedNotice />}
           {formError && (
@@ -524,6 +533,17 @@ export function BuylistKycForm({
             <Banner variant="warning" role="alert">
               {tcap('capFormNote')}
             </Banner>
+          )}
+          {openLimitText !== null && (
+            <div data-testid="open-limit-note">
+              <Banner variant="warning" role="alert">
+                <span className="block">{openLimitText}</span>
+                <span className="mt-1 block">{tcap('openLimitKept')}</span>
+                <Link href="/orders?tab=ventas" className="mt-2 inline-block py-3 text-sm underline" data-testid="open-limit-link">
+                  {t('viewMyRequests')} →
+                </Link>
+              </Banner>
+            </div>
           )}
 
           {/* Faltante del mínimo en el paso de crear. El del SERVIDOR (422) manda sobre el

@@ -247,17 +247,24 @@ export function isRetryableShotError(e: unknown): boolean {
 /** §FOTO-STOCK (FS-6): `GET|PATCH /admin/photo/settings` (solo `super_admin`); el tope es un entero 1..1000. */
 export interface PhotoSettings {
   photo_max_copies_per_card: number;
-  [key: string]: number;
+  /** §FOTO-STOCK §8 (FS-24): máximo de solicitudes de venta abiertas por cliente, 1..20; ausente ⇒ 3. */
+  buylist_max_open_requests?: number;
+  [key: string]: number | undefined;
 }
 export const PHOTO_MAX_COPIES_MIN = 1;
 export const PHOTO_MAX_COPIES_MAX = 1000;
+export const BUYLIST_OPEN_MIN = 1;
+export const BUYLIST_OPEN_MAX = 20;
+export const BUYLIST_OPEN_DEFAULT = 3;
+/** PATCH parcial: solo viajan las claves que cambiaron. */
+export type PhotoSettingsPatch = Partial<Pick<PhotoSettings, 'photo_max_copies_per_card' | 'buylist_max_open_requests'>>;
 
 export function getPhotoSettings(): Promise<PhotoSettings> {
   if (USE_MOCK) return mock.mockGetSettings();
   return apiRequest<PhotoSettings>('/admin/photo/settings');
 }
 
-export function patchPhotoSettings(body: { photo_max_copies_per_card: number }): Promise<PhotoSettings> {
+export function patchPhotoSettings(body: PhotoSettingsPatch): Promise<PhotoSettings> {
   if (USE_MOCK) return mock.mockPatchSettings(body);
   return apiRequest<PhotoSettings>('/admin/photo/settings', { method: 'PATCH', body });
 }

@@ -17,6 +17,7 @@ import { EditorialLink } from '../../_shared/EditorialLink';
 import { useSellCart } from '../useSellCart';
 import { useQuotePolicy, minimumShortfallCents } from '../useQuotePolicy';
 import { CartTotalFigure } from '../CartTotalFigure';
+import { adjustLinesToCaps } from './adjust-to-caps';
 
 /**
  * `/buylist/solicitud` — el PASO de crear la solicitud de venta (resumen + CLABE + INE + dirección de origen).
@@ -49,14 +50,9 @@ export function SellRequestStepView() {
   // §FOTO-STOCK §7: cupo por carta que dijo el servidor en el 409 (`cardId → maxAcceptable`). Nada se recorta solo: el cliente pulsa «Ajustar».
   const [cardCaps, setCardCaps] = useState<Record<string, number>>({});
   function adjustToCaps() {
-    for (const [cardId, max] of Object.entries(cardCaps)) {
-      let room = max;
-      for (const l of cart.filter((x) => x.card.id === cardId)) {
-        const keep = Math.min(l.quantity, room);
-        room -= keep;
-        if (keep <= 0) removeLine(l.id);
-        else if (keep < l.quantity) setQuantity(l.id, keep);
-      }
+    for (const op of adjustLinesToCaps(cart, cardCaps)) {
+      if (op.kind === 'remove') removeLine(op.id);
+      else setQuantity(op.id, op.quantity);
     }
     setCardCaps({});
   }

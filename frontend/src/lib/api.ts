@@ -3476,6 +3476,11 @@ export async function createSellRequest(input: CreateSellRequestInput): Promise<
       details: { field: 'addressId' },
     });
   }
+  // MOCK §FOTO-STOCK §8 (FS-27): `localStorage['tcg.mock.buylistOpenLimit']` = N ⇒ ya hay N solicitudes abiertas (= máximo): 409 antes que el tope por carta.
+  const openMax = typeof window === 'undefined' ? null : Number(window.localStorage.getItem('tcg.mock.buylistOpenLimit') ?? NaN);
+  if (openMax !== null && Number.isInteger(openMax) && openMax >= 1) {
+    throw new ApiClientError(409, { code: 'BUYLIST_OPEN_LIMIT', message: 'too many open sell requests', details: { open: openMax, max: openMax } });
+  }
   // MOCK §FOTO-STOCK §7: tope por carta, todo-o-nada (409 con `cards[]`) o conteo caído (503, recuperable).
   const cardCap = mockBuylistCardCap();
   if (cardCap === 'down') {
