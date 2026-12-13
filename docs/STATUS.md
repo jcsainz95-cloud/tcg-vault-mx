@@ -130,12 +130,13 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-13 · §FOTO-STOCK §8 (FS-21..27 lado servidor) + FS-29/30/31 + menores M-2/M-4 · local, sin push · pendiente gate qa + seguridad-lead
-- §8: `buylist-open-limit.ts` (conteo por `userId` OR `KycProfile.clabeHmac`, estados no terminales, ajuste `buylist_max_open_requests` 1..20 default 3 en `/admin/photo/settings`, solo super_admin); 409 `BUYLIST_OPEN_LIMIT {open,max}`; conteo caído ⇒ 503 `BUYLIST_CAP_UNAVAILABLE`. Sin migración (`schema.prisma` intacto).
-- FS-29: fuera `pg_advisory_xact_lock`/`lockCards`/`PHOTO_STOCK_LOCK_NAMESPACE`; `createRequest` usa `runSerializable` con `attempts: 10` (con 5, 16 clientes a la vez daban 8-15/80 503; con 10, 0/80 en 4 corridas y 0/80 en la final). FS-30/31: orden §8 -> carta -> mes -> KYC (`upsert` + `setClabe`) -> `create` en una sola tx; el aviso AV-16 y el borrado de INE sustituido van tras el commit.
-- Costo a vigilar: `setClabe` toma `FOR UPDATE` en el KYC; dos altas simultáneas del MISMO usuario con `clabe` en el body se serializan ahí (la barrera de `buylist-intake-concurrency` se ajustó: CLABE en archivo y alta sin `clabe`).
-- Pruebas nuevas: `buylist-open-limit.e2e-spec.ts` 36 (FS-21..26, 29..31, 40001 reintentado y agotado, k/N 8/8 y 8/8), `card-cap` +M-2 (`details.cards` de 2 cartas), `photo-stock` M-4 restaura `photo_*`. Rojas vistas: sin límite 18, 40001 tragado 2, `cards` truncado 1, KYC fuera de la tx 4.
-- Ajustes de suites previas: `E2E_SETTINGS` fija 20 y `closeOpenSellRequests` (arnés) en es-f3/es-f4/item-final; 11 unit mockean `buylist-open-limit`. Mediciones: unit 675/675 (11784); integración `buylist|photo|ball-buylist` 29 suites/502; tsc y lint 0.
+## Backend (backend) — 2026-12-13 · §PISO-COSTO PISO-ANTES-DE-ON (1)-(4) + N+1 `pieceItems` · local, sin push · pendiente re-gate qa + seguridad-lead
+- (1) `runNow` aplica la guarda de frescura de `publish`: lee `marketReadAt` (reloj BD) por lote antes del mercado y lo pasa a `evaluateSkus`; lo diferido se re-encola (`cost_change`).
+- (2) Sin relojes de proceso en la guarda: `readAt` = `CostFloorService.dbNow()` (`clock_timestamp()`); `evaluatedAt` se escribe con el reloj BD bajo el candado; comparación `>=` (empate = diferir, lado seguro). Sin migración, sin cambio de contrato.
+- (3) El re-encolado sigue en memoria: seguro al reiniciar (solo se difiere lo que libera/refresca; la fila vigente y `decide` en vivo mandan; lo recoge la próxima evaluación o `daily`). Documentado en `listing-price.service.ts` (`enqueueSkuOfItems`).
+- (4) `enqueueSkuOfItems` funde la ráfaga: 1 lectura de alcance, no N. `pieceContext`: 1 medición de `Pm` por SKU sin fila, no por pieza.
+- Pruebas: `piso-costo-m8.e2e-spec.ts` (3 nuevas; rojas antes del arreglo 3/3). Integración piso-costo + dyn-listing: 11 suites, 144 passed. Unit pricing/cost/dyn: 633 suites, 11262 passed. tsc y eslint limpios.
+
 
 ## Frontend (frontend) — 2026-12-13 · §FOTO-STOCK §8 (FS-27), FS-28, menores M-3/M-6 · local, sin push · pendiente gate qa + seguridad-lead
 - FS-27: 409 `BUYLIST_OPEN_LIMIT {open,max}` en `BuylistKycForm`: aviso con el copy de §8.5 (es/en, `{max}` del servidor), «Tu lista sigue aquí», enlace a «Mis solicitudes» (`/orders?tab=ventas`); no toca el carrito, botón vivo. Textos en `buylistCap` (fuera de la portada). Ajuste `buylist_max_open_requests` (1..20, default 3 si falta) en Foto › Ajustes junto al tope por carta; PATCH parcial (solo lo tocado). Mocks: `tcg.mock.buylistOpenLimit`=N.

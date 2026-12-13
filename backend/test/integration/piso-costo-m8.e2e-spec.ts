@@ -121,6 +121,68 @@ describe('M8-3 · TOCTOU de mercado: Pm leído fuera del candado no libera un SK
   }, 60_000);
 });
 
+/** Siembra un SKU `blocked` (costo 90000) con mercado alto (200000): una evaluación con ESE Pm lo recuperaría. */
+async function blockedSkuWithHighMarket() {
+  const card = await w.card({ finishes: ['normal'] });
+  await w.market(card.id, 'normal', 200000);
+  const id = await w.piece(card.id, { listCents: null, acquisitionCostCents: 90000, status: 'listed' });
+  await w.h.prisma.costFloorSku.create({ data: {
+    skuKey: skuKey(card.id), status: 'blocked', avgCostNetCents: 90000, minCostCents: 90000, maxCostCents: 90000, zeroCostPieces: 0, marketPriceCents: 10000,
+    marketNetCents: 9000, estLossPerPieceCents: 81000, piecesCount: 1, belowCost: false, blockedSince: new Date(Date.now() - 60_000), evaluatedAt: new Date(Date.now() - 60_000), lastStockAt: new Date(),
+  } });
+  return { card, id };
+}
+const FAKE_ONLY_DATE = ['hrtime', 'nextTick', 'performance', 'queueMicrotask', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] as const;
+
+describe('PISO-ANTES-DE-ON · la guarda de frescura de mercado vale también en la corrida en segundo plano y no depende de relojes de proceso', () => {
+  afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
+
+  it('(1) runNow: otra evaluación escribe el SKU después de que la corrida leyó Pm alto ⇒ la corrida NO lo recupera (la fila sigue blocked)', async () => {
+    await mode('on');
+    const lp = w.h.app.get(ListingPriceService);
+    const s = await blockedSkuWithHighMarket();
+    const real = floor.evaluateSkus.bind(floor);
+    jest.spyOn(floor, 'evaluateSkus').mockImplementation(async (...a) => {
+      // Entre la lectura de Pm (200000) y la escritura: otra evaluación refresca el SKU (reloj de la BD).
+      await w.h.prisma.$executeRaw`UPDATE "CostFloorSku" SET "evaluatedAt" = clock_timestamp(), "marketPriceCents" = 10000 WHERE "skuKey" = ${skuKey(s.card.id)}`;
+      return real(...a);
+    });
+    await lp.run('cost_change', [s.id]);
+    expect(await floorRow(s.card.id)).toMatchObject({ status: 'blocked', marketPriceCents: 10000 });
+    jest.restoreAllMocks();
+    await lp.idle(); // la corrida diferida (Pm fresco) ya terminó
+  }, 60_000);
+
+  it('(2) reloj de proceso desfasado 1 h en OTRA instancia: su evaluación posterior sigue contando como más nueva ⇒ A no recupera con su Pm viejo', async () => {
+    await mode('on');
+    const lp = w.h.app.get(ListingPriceService);
+    const s = await blockedSkuWithHighMarket();
+    const load = async () => (await w.h.prisma.inventoryItem.findUnique({ where: { id: s.id }, include: { card: { include: { set: true } } } })) as never;
+    const prepA = await lp.prepareCostFloorEval([await load()]); // A: Pm 200000 ⇒ recuperaría
+    expect(prepA?.kind).toBe('ready');
+    await w.market(s.card.id, 'normal', 10000); // el mercado cae
+    await new Promise((r) => setTimeout(r, 20));
+    jest.useFakeTimers({ now: Date.now() - 3_600_000, doNotFake: [...FAKE_ONLY_DATE] }); // la «instancia B» tiene el reloj 1 h atrás
+    await lp.evaluateCostFloorFor([await load()]); // B refresca con Pm fresco
+    jest.useRealTimers();
+    const afterB = (await floorRow(s.card.id))!;
+    expect(afterB.status).toBe('blocked');
+    expect(afterB.marketPriceCents).toBeLessThan(20000);
+    await w.h.prisma.$transaction(async (tx) => { await lp.evaluateCostFloorFor([await load()], tx, prepA); }); // A escribe con su Pm viejo
+    expect(await floorRow(s.card.id)).toMatchObject({ status: 'blocked', marketPriceCents: afterB.marketPriceCents });
+    await lp.idle();
+  }, 60_000);
+
+  it('(4) una ráfaga de N publicaciones con SKU diferido hace UNA sola lectura de alcance (no N)', async () => {
+    const lp = w.h.app.get(ListingPriceService);
+    const spy = jest.spyOn(lp as unknown as { skuPieceIds: (ids: string[]) => Promise<string[]> }, 'skuPieceIds');
+    await lp.idle();
+    for (let i = 0; i < 5; i++) void lp.enqueueSkuOfItems([`burst-${i}`]);
+    await lp.idle();
+    expect(spy).toHaveBeenCalledTimes(1);
+  }, 60_000);
+});
+
 /** I-B: espera a que no quede NADA en segundo plano (cadena de corridas Y avisos durables de `drainQueued`), dos pasadas por si una encola a la otra. */
 async function quiet() {
   const lp = w.h.app.get(ListingPriceService);

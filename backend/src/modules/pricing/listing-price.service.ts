@@ -249,6 +249,9 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   /** Encolados aún no lanzados, por disparador: `null` = alcance completo; `Set` = esas piezas. */
   private readonly queued = new Map<ListingPriceRunTrigger, Set<string> | null>();
   private flushScheduled = false;
+  /** PISO-ANTES-DE-ON (4): ids de piezas con SKU diferido por la guarda de frescura, fundidos en UN paso de la cadena. */
+  private readonly pendingSkuItems = new Set<string>();
+  private skuFlushScheduled = false;
   private destroyed = false;
   private drainTimer: NodeJS.Timeout | null = null;
   private drainChain: Promise<number> = Promise.resolve(0);
@@ -341,7 +344,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   async prepareCostFloorEval(items: readonly SaleItem[]): Promise<CostFloorPrepared | null> {
     if (!this.costFloor) return null;
     try {
-      const readAt = new Date(); // M8-3: instante ANTERIOR a leer el mercado (guarda de frescura bajo el candado)
+      const readAt = await this.costFloor.dbNow(); // M8-3 + PISO-ANTES-DE-ON (2): instante (reloj de la BD) ANTERIOR a leer el mercado (guarda de frescura bajo el candado)
       const cfg = await this.costFloor.config();
       if (cfg.mode === 'off') return { kind: 'off' };
       const dials = await this.settings.getIvaDials();
@@ -502,14 +505,26 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   /**
    * §PISO-COSTO F1 (§3, PC-12) — `cost_change` de los SKU de estas piezas (entraron o salieron de las existencias): se reevalúan las piezas
    * restantes de CADA SKU afectado y SOLO esos. Nunca lanza.
+   *
+   * PISO-ANTES-DE-ON (3): el re-encolado por frescura (`ev.stale`) vive en memoria y se pierde al reiniciar, y ESO ES SEGURO: lo diferido es solo lo que
+   * LIBERA o refresca (nunca lo que frena); la fila vigente (blocked/held) sigue mandando, `decide` en vivo es la red del precio, y lo recoge la próxima
+   * evaluación del SKU (publicación, cambio de existencias o la corrida `daily`). Perderlo retrasa una recuperación; jamás deja una pieza a mercado.
    */
   enqueueSkuOfItems(itemIds: readonly string[]): Promise<unknown> {
-    this.chain = this.chain
-      .then(async () => {
-        const pieces = await this.skuPieceIds(itemIds);
-        if (pieces.length > 0) void this.enqueue('cost_change', pieces);
-      })
-      .catch((e: Error) => this.logger.error(`listing-price cost_change: no se pudo leer el alcance: ${e.message}`));
+    // PISO-ANTES-DE-ON (4): una ráfaga se FUNDE: los ids se acumulan y UN solo paso de la cadena los resuelve (antes: N lecturas de alcance para N avisos).
+    for (const id of itemIds) this.pendingSkuItems.add(id);
+    if (!this.skuFlushScheduled) {
+      this.skuFlushScheduled = true;
+      this.chain = this.chain
+        .then(async () => {
+          this.skuFlushScheduled = false;
+          const ids = [...this.pendingSkuItems];
+          this.pendingSkuItems.clear();
+          const pieces = await this.skuPieceIds(ids);
+          if (pieces.length > 0) void this.enqueue('cost_change', pieces);
+        })
+        .catch((e: Error) => this.logger.error(`listing-price cost_change: no se pudo leer el alcance: ${e.message}`));
+    }
     return this.chain;
   }
 
@@ -618,6 +633,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     let heldN = 0;
     let skipped = 0;
     let scope = 0;
+    const staleIds: string[] = [];
     try {
       // §PISO-COSTO F1: los diales del freno, UNA lectura por corrida (`off` ⇒ ni se evalúa ni se aplica nada).
       const cfCfg = this.costFloor ? await this.costFloor.config() : null;
@@ -639,6 +655,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       scope = items.length;
       for (let i = 0; i < items.length; i += LISTING_PRICE_BATCH_SIZE) {
         const chunk = items.slice(i, i + LISTING_PRICE_BATCH_SIZE);
+        // ⭐ PISO-ANTES-DE-ON (1)+(2): instante (reloj de la BD) ANTERIOR a leer el mercado de este lote: la MISMA guarda de frescura que `publish`.
+        const marketReadAt = this.costFloor && cfCfg && cfCfg.mode !== 'off' ? await this.costFloor.dbNow() : undefined;
         const batch = await this.decider.loadBatch(chunk);
         // ⭐ §PISO-COSTO F1: primero el precio CRUDO (sin freno) para medir `Pm`; luego se evalúa el SKU y se aplica el MISMO efecto que `decide`.
         let sales = await liveSalesFor(this.decider, chunk, dials, { ...batch, costFloor: COST_FLOOR_OFF });
@@ -654,7 +672,9 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
             // `Pm` = P normal con mercado; si las piezas del SKU difieren (no debería), el MENOR (lado conservador del freno).
             markets.set(key, pm == null ? (prev ?? null) : prev == null ? pm : Math.min(prev, pm));
           }
-          await this.costFloor.evaluateSkus(markets, cfCfg);
+          const ev = await this.costFloor.evaluateSkus(markets, cfCfg, new Date(), undefined, marketReadAt);
+          // Lo diferido (otra evaluación escribió el SKU DESPUÉS de leer este `Pm`) lo re-evalúa una corrida con `Pm` fresco; mientras, la fila vigente (más segura) manda.
+          if (ev.stale.length > 0) staleIds.push(...chunk.map((c) => c.id));
           // Precio del dueño: `N(Po) < C` ⇒ fila `held` (caché del panel y del candado de la reserva); las demás filas del lote se limpian.
           await this.costFloor.evaluatePieces(ownerEntriesOf(chunk, sales), chunk.filter((c) => c.status !== 'reserved').map((c) => c.id), cfCfg);
           cfCtx = await this.costFloor.contextFor([...markets.keys()], chunk.map((c) => c.id));
@@ -694,6 +714,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
           { timeout: 120_000 },
         );
       }
+      if (staleIds.length > 0) void this.enqueueSkuOfItems(staleIds);
       // Precio del dueño: las filas del caché de piezas vendidas/retiradas salen (la liberación no sobrevive a la salida de existencias).
       if (this.costFloor && cfCfg?.mode === 'on') await this.costFloor.purgePieceRows().catch((e: Error) => this.logger.error(`cost-floor: limpieza de piezas falló: ${e.message}`));
       // Fuera de alcance (vendida, apartada, retirada…) ⇒ su fila sale: si vuelve a la venta, el lector la precia en vivo y

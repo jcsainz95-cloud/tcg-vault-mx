@@ -309,13 +309,18 @@ export class CostFloorAdminService {
     })) as SaleItem[];
     out.itemOf = new Map(items.map((i) => [i.id, i]));
     out.skuRows = new Map((await this.prisma.costFloorSku.findMany({ where: { skuKey: { in: [...new Set(entries.map((e) => e.skuKey))] } } })).map((r) => [r.skuKey, r]));
-    // `Pm` en vivo solo para las piezas cuyo SKU no tiene fila; de 4 en 4 (el pool de conexiones es chico, PC-37).
+    // `Pm` en vivo solo para las piezas cuyo SKU no tiene fila; de 4 en 4 (el pool de conexiones es chico, PC-37). Una medición por SKU (las piezas del
+    // mismo SKU comparten variante y, por tanto, `Pm`): N piezas del mismo SKU sin fila ya no hacen N mediciones.
+    const live = new Map<string, Promise<number | null>>();
     for (let i = 0; i < entries.length; i += PM_CONCURRENCY) {
       await Promise.all(
         entries.slice(i, i + PM_CONCURRENCY).map(async (e) => {
           const it = out.itemOf.get(e.pieceId);
           const sku = out.skuRows.get(e.skuKey);
-          out.pm.set(e.pieceId, sku?.marketPriceCents ?? (it && this.listingPrices ? await this.listingPrices.marketPriceOf(it, dials).catch(() => null) : null));
+          if (sku?.marketPriceCents != null || !it || !this.listingPrices) { out.pm.set(e.pieceId, sku?.marketPriceCents ?? null); return; }
+          let p = live.get(e.skuKey);
+          if (!p) { p = this.listingPrices.marketPriceOf(it, dials).catch(() => null); live.set(e.skuKey, p); }
+          out.pm.set(e.pieceId, await p);
         }),
       );
     }
