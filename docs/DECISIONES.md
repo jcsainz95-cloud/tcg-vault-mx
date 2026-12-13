@@ -315,6 +315,12 @@ Sustituye las tarifas fijas MX$100/MX$175 (HECHOS 178-179, 200) en compra a domi
 2. Mismo patrón que §SSR-SELLADO: `initialData`, filtros/página en la URL con enlaces, noindex en combinaciones, `ItemList` sin `Offer`, 307 fuera de rango, caché 30 s, sin «Sin productos» si el backend falla. `/accesorios` pasa a leer en servidor (hoy solo cliente).
 3. Fichas de carta NO se tocan (ni títulos ni URLs; decisión del dueño). Criterio e2e sin JS con productos visibles y precio en ambas rutas.
 
+## §FOTO-STOCK · Existencias por carta en el cotizador y el alta por foto, con tope de 10 (2026-12-13; HECHOS 2026-12-13 última fila; contrato `API_CONTRACT_FOTO_STOCK.md`, FS-1..12; módulos `inventory`/`admin`, sin dinero ⇒ gates qa + seguridad-lead)
+1. Se cuenta `ownerType=platform` en `in_stock, listed, reserved, picking, in_custody` (nuestras y sin entregar); por carta y desglosado por versión (`Candidate.stock`, `versions[].stockCount`); lo ven ambos roles (es conteo). Una consulta agrupada por llamada.
+2. Tope `photo_max_copies_per_card` (default 10, súper-admin) cuenta POR CARTA, no por versión: es lo que dijo el dueño.
+3. Cotizador solo avisa. El alta pide confirmación explícita (`confirmOverCap`, 409 `PHOTO_OVER_CAP`), nunca bloquea (la pieza ya se compró) y la auditoría guarda que se pasó; conteo bajo bloqueo para que dos altas simultáneas no se salten el tope.
+4. Buylist público NO se toca: pregunta abierta al dueño (¿mismo tope?). Sin esquema nuevo.
+
 ## §MOVIDOS · detalle sacado de PROJECT.md por tope de tamaño (2026-11-18; nada vigente se perdió)
 - **§MKT-V2:** pestaña «Resumen» (`pantalla=r`) con 8 cifras de la semana con flecha; avisos por reglas fijas, sin IA; correo cada lunes (CDMX) sin datos personales; tráfico propio (`diag-*`, `qa-*`, `e2e-*`, `?tcg_int=1`) no se mide; GA4/Search Console y 10 arreglos: spec §5–6. §GSHOP: revisión semanal de indexación con aviso AV7; feed XML automático de lo vendible.
 - **§D9:** redondeo al peso hacia arriba por unidad (carta 10000 → 10500 centavos); igual para todos los métodos de pago; envío de retiro mostrado = cobrado; precio final del dueño en accesorios/sellado no se toca.
