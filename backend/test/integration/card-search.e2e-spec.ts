@@ -77,10 +77,11 @@ describe('E2E — búsqueda de cartas (§BUSCADOR-CARTAS, tabla de 32 filas)', (
   });
 
   it('3: «078» ⇒ número 78 primero, luego 178/278 (contiene)', async () => {
-    // «078» también es subcadena de nombres/números AJENOS (p. ej. la `run` hex de 8 dígitos de las suites de deseos): ese bloque
-    // (lo que production ya encontraba) va primero POR DISEÑO (B-1), así que con pageSize 20 ≥20 ajenos vacían la página.
-    // Se pide una página holgada; el orden relativo de lo nuestro (lo que esta fila prueba) no cambia.
-    const r = await search('078', { pageSize: 200 });
+    // «078» (palabra única ⇒ nombre O número contiene «78») también casa con cartas AJENAS: las suites de deseos dejan
+    // cientos de `Carta Deseada <run hex> NNN` sin borrar, y si el `run` lleva «78» TODAS sus cartas casan (y «Carta…» < «Mew ex» < «Zoroark»).
+    // Ese bloque va primero POR DISEÑO (B-1), así que 200 no basta (CI 2026-12-13: 4 de 6). Se pide la página máxima permitida
+    // (page×pageSize ≤ 1000, fila 31); el orden relativo de lo nuestro (lo que esta fila prueba) no cambia.
+    const r = await search('078', { pageSize: 1000 });
     expect(r.ids.slice(0, 6)).toEqual(['pal-78', 'pre-78', 'svi-78', 'nk131-78', 'pal-178', 'pal-278']);
   });
 
