@@ -1075,6 +1075,8 @@ export const ErrorCode = {
   IDEMPOTENCY_CONFLICT: 'IDEMPOTENCY_CONFLICT',
   COST_ABOVE_MARKET: 'COST_ABOVE_MARKET',
   PHOTO_MARKET_UNAVAILABLE: 'PHOTO_MARKET_UNAVAILABLE',
+  // §FOTO-STOCK: 409 `{cardId,stockTotal,requested,cap}` el alta por foto pasaría el tope por carta y no vino `confirmOverCap`.
+  PHOTO_OVER_CAP: 'PHOTO_OVER_CAP',
 } as const;
 
 export type ErrorCodeType = (typeof ErrorCode)[keyof typeof ErrorCode];

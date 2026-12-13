@@ -16,7 +16,7 @@ import { Response } from 'express';
 import { Role } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import { InventoryService } from './inventory.service';
+import { InventoryService, OverCapEntry } from './inventory.service';
 import { InventoryVersionsService } from './inventory-versions.service';
 import { MasterSetService } from './master-set.service';
 import { SealedGradedInventoryService } from './sealed-graded.service';
@@ -47,6 +47,12 @@ import {
 import { SEALED_PRICE_STATE_VALUES } from './sealed-product.service';
 import { SEALED_PRICE_SHEET_SCOPE_VALUES, SealedPriceService } from './sealed-price.service';
 import { AcquisitionType, Finish, ProductType } from '@prisma/client';
+
+/** §FOTO-STOCK: campos de auditoría de `inventory.photo_create` cuando la carta se dio de alta por encima del tope. */
+function overCapAudit(list: OverCapEntry[] | undefined, cardId?: string): Record<string, unknown> {
+  const e = list?.find((o) => o.cardId === cardId);
+  return e ? { overCap: true, stockBefore: e.stockBefore, requested: e.requested, cap: e.cap } : {};
+}
 
 /**
  * v1.28 (P-17, §M1): valores válidos de los filtros aditivos de `GET /admin/inventory/items`.
@@ -428,7 +434,7 @@ export class InventoryController {
     if (!batchKey || batchKey.trim() === '') {
       throw BusinessException.badRequest('VALIDATION_ERROR', 'batchKey is required');
     }
-    const res = await this.inventory.batchCreate({ ...dto, batchKey }, user.id, user.role);
+    const { overCap, ...res } = await this.inventory.batchCreate({ ...dto, batchKey }, user.id, user.role);
     await this.audit.log({
       actorUserId: user.id,
       actorRole: user.role,
@@ -448,7 +454,7 @@ export class InventoryController {
           action: 'inventory.photo_create',
           entityType: 'InventoryItem',
           entityId: r.folios[0],
-          after: { shotId: batchKey, folios: r.folios, role: user.role },
+          after: { shotId: batchKey, folios: r.folios, role: user.role, ...overCapAudit(overCap, line.cardId) },
         });
         if (user.role !== Role.super_admin && line.acquisitionCostCents != null) {
           await this.audit.log({

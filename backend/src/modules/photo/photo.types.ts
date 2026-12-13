@@ -80,6 +80,14 @@ export interface Candidate {
   patternOptions?: PatternOption[];
   /** §BALL (CB-3/CB-8): `reverse_holo ∈ availableFinishes` de la carta. `false` (p. ej. ASC) ⇒ no se ofrece «Reverse normal». */
   reverseNormal?: boolean;
+  /** §FOTO-STOCK: existencias de la tienda de esta carta (todas sus versiones). Solo `single` con `cardId`; `null` = conteo no disponible. Nunca cacheado. */
+  stock?: CandidateStock | null;
+}
+
+export interface CandidateStock {
+  total: number;
+  cap: number;
+  byVersion: Array<{ language: 'en' | 'es'; stampType: string | null; finish: string; cardProductId: number | null; count: number }>;
 }
 
 export interface PatternOption {
@@ -97,6 +105,8 @@ export interface CandidateVersion {
   cardProductId?: number;
   marketCents?: number | null;
   buySuggestedCents?: number | null;
+  /** §FOTO-STOCK: piezas de la tienda de esta versión (0 si no hay). Ausente si el conteo no está disponible. */
+  stockCount?: number;
 }
 
 /** Lo que se cachea en `PhotoRecognition.resultJson`: SIN dinero y SIN imagen (el dinero se calcula al responder, según el rol). */

@@ -240,10 +240,10 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
       expect(JSON.stringify(o.body)).not.toMatch(/marketCents|buySuggested|costCents/);
       expect(Array.isArray(o.body.candidates[0].versions)).toBe(true);
       expect(o.body.candidates[0].versions.length).toBeGreaterThan(0);
-      for (const v of o.body.candidates[0].versions) expect(Object.keys(v).sort()).toEqual(['finish', 'language', 'stampType']);
+      for (const v of o.body.candidates[0].versions) expect(Object.keys(v).sort()).toEqual(['finish', 'language', 'stampType', 'stockCount']);
       const q = await shot(admin, { mode: 'quote' });
       expect(Object.keys(q.body.candidates[0])).not.toContain('prefill');
-      expect(Object.keys(q.body.candidates[0])).not.toContain('versions');
+      expect(Object.keys(q.body.candidates[0])).toContain('versions'); // §FOTO-STOCK: el cotizador trae versions[] (stockCount, sin dinero)
       expect(r.body.candidates[0].versions).toBeDefined();
     });
 
@@ -922,7 +922,8 @@ describe('§FOTO — alta y cotizador por foto (servidor)', () => {
         const q = await shot(t, { mode: 'quote' });
         expect(q.body.candidates[0]).toMatchObject({ patternOptions: want, reverseNormal: true });
         expect(JSON.stringify(q.body)).not.toMatch(MONEY);
-        expect(Object.keys(q.body.candidates[0])).not.toContain('versions');
+        // §FOTO-STOCK: el cotizador también trae `versions[]` (solo con `stockCount`, sin dinero; ya comprobado arriba con MONEY).
+        expect(Object.keys(q.body.candidates[0])).toContain('versions');
       }
       // una carta sin patrones: `patternOptions: []`
       await mkCard('BP0', '62');

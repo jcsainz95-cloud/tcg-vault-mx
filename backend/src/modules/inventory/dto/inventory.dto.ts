@@ -254,6 +254,8 @@ export class BatchInventoryItemInput {
 
 export class BatchCreateInventoryRequest {
   @IsString() batchKey!: string;
+  /** §FOTO-STOCK: confirma dar de alta por encima de `photo_max_copies_per_card` (default false ⇒ 409 `PHOTO_OVER_CAP`). */
+  @IsOptional() @IsBoolean() confirmOverCap?: boolean;
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(200)
