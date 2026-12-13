@@ -107,6 +107,29 @@ export interface NewShot {
   replaceId?: string;
 }
 
+/** §FOTO-STOCK (FS-7): el servidor rechazó por pasar el tope por carta (409 `PHOTO_OVER_CAP`); `total` = `null` si no pudo contar. */
+export interface OverCapResult {
+  overCap: { total: number | null; requested: number; cap: number };
+  /** El 409 trae `cards[]` (una tanda puede pasarse en varias cartas): todas se muestran en el diálogo. */
+  cards: Array<{ cardId: string | null; total: number | null; requested: number; cap: number }>;
+}
+
+function overCapFrom(details: unknown, requested: number): OverCapResult {
+  const row = (x: unknown) => {
+    const d = (x ?? {}) as { cardId?: unknown; stockTotal?: unknown; requested?: unknown; cap?: unknown };
+    return {
+      cardId: typeof d.cardId === 'string' ? d.cardId : null,
+      total: typeof d.stockTotal === 'number' ? d.stockTotal : null,
+      requested: typeof d.requested === 'number' ? d.requested : requested,
+      cap: typeof d.cap === 'number' ? d.cap : 0,
+    };
+  };
+  const list = (details as { cards?: unknown } | undefined)?.cards;
+  const cards = Array.isArray(list) && list.length > 0 ? list.map(row) : [row(details)];
+  const { cardId: _c, ...first } = cards[0];
+  return { overCap: first, cards };
+}
+
 /** Motivo del fallo al confirmar, por `code`/campo (nunca el `message` del servidor, que viene en inglés). */
 export function shotErrorReason(code: string, details?: unknown): 'aboveMarket' | 'noMarket' | 'cert' | 'patternRequired' | 'patternNotFound' | 'patternMismatch' | 'generic' {
   if (code === 'COST_ABOVE_MARKET') return 'aboveMarket';
@@ -349,13 +372,13 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
 
   /** Confirmar = `items/batch` con `batchKey = clientShotId` (FT-23/FT-37): doble toque ⇒ una pieza. */
   const confirm = useCallback(
-    async (id: string, opts: { aboveMarketOk?: boolean } = {}) => {
+    async (id: string, opts: { aboveMarketOk?: boolean; overCapOk?: boolean } = {}): Promise<OverCapResult | undefined> => {
       const s = shotsRef.current.find((x) => x.id === id);
-      if (!s || !s.chosen || !s.edits || confirming.current.has(id) || s.confirm.state === 'done') return;
+      if (!s || !s.chosen || !s.edits || confirming.current.has(id) || s.confirm.state === 'done') return undefined;
       // §BALL-9: carta con versiones de patrón + reverse sin elegir ⇒ no se envía (nunca se carga un Ball sola).
       if (patternChoiceRequired(s.chosen, s.edits.finish) && s.edits.pattern === undefined) {
         patch(id, { confirm: { state: 'error', reason: 'patternRequired' } });
-        return;
+        return undefined;
       }
       confirming.current.add(id);
       patch(id, { confirm: { state: 'saving' } });
@@ -365,7 +388,7 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
         if (c === null) {
           confirming.current.delete(id);
           patch(id, { confirm: { state: 'error', reason: 'generic' } });
-          return;
+          return undefined;
         }
         costCents = c;
       }
@@ -373,14 +396,18 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
         const res = await confirmPhotoItem({
           clientShotId: id, candidate: s.chosen, quantity: s.edits.quantity, language: s.edits.language, finish: s.edits.finish,
           cardProductId: s.edits.cardProductId, pattern: s.edits.pattern, gradingCompany: s.edits.gradingCompany, gradeValue: s.edits.gradeValue, certNumber: s.edits.certNumber?.trim() || undefined,
-          costCents, confirmAboveMarket: opts.aboveMarketOk,
+          costCents, confirmAboveMarket: opts.aboveMarketOk, confirmOverCap: opts.overCapOk,
         });
         const line = res.results[0];
         if (line && !line.ok) {
           const code = line.error.code;
+          if (code === 'PHOTO_OVER_CAP') {
+            patch(id, { confirm: { state: 'idle' } });
+            return overCapFrom((line.error as { details?: unknown }).details, s.edits.quantity);
+          }
           const reason = shotErrorReason(code, (line.error as { details?: unknown }).details);
           patch(id, { confirm: { state: 'error', reason } });
-          return;
+          return undefined;
         }
         // §13: «publicada» solo si la línea lo afirma; en replay (`alreadyApplied`) sin dato no se afirma nada.
         const published: boolean | null = line && line.ok && typeof line.published === 'boolean' ? line.published : null;
@@ -388,11 +415,18 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
           status: 'confirmed',
           confirm: { state: 'done', folios: line && line.ok ? line.folios : [], published, alreadyApplied: !!(res.alreadyApplied || res.idempotentReplay) },
         });
+        return undefined;
       } catch (e) {
         const err = asApiError(e);
         const code = err?.code ?? '';
+        // FS-7: 409 PHOTO_OVER_CAP no es un error: vuelve la tarjeta a «lista» y la pantalla pide confirmación con las cifras del servidor.
+        if (code === 'PHOTO_OVER_CAP') {
+          patch(id, { confirm: { state: 'idle' } });
+          return overCapFrom(err?.details, s.edits.quantity);
+        }
         const reason = isRetryableShotError(e) && !err ? 'offline' : shotErrorReason(code, err?.details);
         patch(id, { confirm: { state: 'error', reason } });
+        return undefined;
       } finally {
         confirming.current.delete(id);
       }

@@ -26,6 +26,22 @@ export interface PhotoCandidateVersion {
   /** ausentes para `vault_operator` (FT-3) */
   marketCents?: number | null;
   buySuggestedCents?: number | null;
+  /** §FOTO-STOCK (FS-3): piezas nuestras de esta versión; ambos roles y ambos modos (es un conteo, no dinero). */
+  stockCount?: number;
+}
+
+/** §FOTO-STOCK: existencias de la tienda por carta. `total` = suma de todas las versiones; `cap` = `photo_max_copies_per_card`. */
+export interface PhotoStockVersion {
+  language: 'en' | 'es';
+  stampType: string | null;
+  finish: Finish;
+  cardProductId?: number | null;
+  count: number;
+}
+export interface PhotoStock {
+  total: number;
+  cap: number;
+  byVersion: PhotoStockVersion[];
 }
 
 /** §BALL: opción de patrón de un candidato; `cardProductId` es lo que el cotizador manda (`API_CONTRACT_BALL.md` §4). */
@@ -53,6 +69,8 @@ export interface PhotoCandidate {
   /** solo `super_admin` y `mode=alta` (FT-A1) */
   prefill?: { marketCents: number | null; buySuggestedCents: number | null };
   versions?: PhotoCandidateVersion[];
+  /** §FOTO-STOCK: solo `kind='single'`. `null` = el conteo falló («No se pudo contar», el alta pide confirmación); ausente = no aplica. */
+  stock?: PhotoStock | null;
   /** §BALL (BALL-21): versiones con patrón que tiene la carta (también para el operador, sin cifras). Con ellas + reverse la elección es obligatoria. */
   patternOptions?: PhotoPatternOption[];
   /** §BALL: `true` si la carta tiene «Reverse normal» (`reverse_holo ∈ availableFinishes`). `false` (p. ej. ASC) = no se ofrece. Ausente = se ofrece. */
@@ -169,6 +187,8 @@ export interface ConfirmPhotoInput {
   certNumber?: string;
   costCents?: number;
   confirmAboveMarket?: boolean;
+  /** §FOTO-STOCK (FS-7): el operador aceptó pasar el tope por carta; sin esto el servidor da 409 `PHOTO_OVER_CAP`. */
+  confirmOverCap?: boolean;
 }
 
 /** Línea de `items/batch` para la foto; añade `source:'photo'` (FT-23) sobre el tipo ya existente. */
@@ -203,12 +223,17 @@ export function buildPhotoBatchItem(i: ConfirmPhotoInput): PhotoBatchItem {
   return base;
 }
 
+/** Cuerpo de `items/batch`; §FOTO-STOCK: `confirmOverCap` va en el cuerpo (no en la línea) y solo cuando es `true`. */
+export function buildPhotoConfirmBody(i: ConfirmPhotoInput) {
+  return { batchKey: i.clientShotId, items: [buildPhotoBatchItem(i)], ...(i.confirmOverCap ? { confirmOverCap: true } : {}) };
+}
+
 /** FT-37: `batchKey = clientShotId` ⇒ doble toque o reintento = UNA pieza. */
 export function confirmPhotoItem(i: ConfirmPhotoInput): Promise<BatchCreateInventoryResponse & { alreadyApplied?: boolean }> {
   if (USE_MOCK) return mock.mockConfirm(i);
   return apiRequest('/admin/inventory/items/batch', {
     method: 'POST',
-    body: { batchKey: i.clientShotId, items: [buildPhotoBatchItem(i)] },
+    body: buildPhotoConfirmBody(i),
     headers: { 'Idempotency-Key': i.clientShotId },
   });
 }
@@ -219,4 +244,22 @@ export function isRetryableShotError(e: unknown): boolean {
   const status = (e as { status?: number } | null)?.status;
   if (typeof status === 'number') return status === 503 || status === 502 || status === 504 || status === 429 || status === 408;
   return e instanceof TypeError; // fetch sin red
+}
+
+/** §FOTO-STOCK (FS-6): `GET|PATCH /admin/photo/settings` (solo `super_admin`); el tope es un entero 1..1000. */
+export interface PhotoSettings {
+  photo_max_copies_per_card: number;
+  [key: string]: number;
+}
+export const PHOTO_MAX_COPIES_MIN = 1;
+export const PHOTO_MAX_COPIES_MAX = 1000;
+
+export function getPhotoSettings(): Promise<PhotoSettings> {
+  if (USE_MOCK) return mock.mockGetSettings();
+  return apiRequest<PhotoSettings>('/admin/photo/settings');
+}
+
+export function patchPhotoSettings(body: { photo_max_copies_per_card: number }): Promise<PhotoSettings> {
+  if (USE_MOCK) return mock.mockPatchSettings(body);
+  return apiRequest<PhotoSettings>('/admin/photo/settings', { method: 'PATCH', body });
 }

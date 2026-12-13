@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPhotoBatchItem, isRetryableShotError, type PhotoCandidate } from './photo';
+import { buildPhotoBatchItem, buildPhotoConfirmBody, isRetryableShotError, type PhotoCandidate } from './photo';
 
 const single: PhotoCandidate = {
   rank: 1, kind: 'single', cardId: 'c1', name: 'Umbreon ex', setName: 'PRE', setCode: 'PRE', number: '161', language: 'en', finish: 'holofoil',
@@ -46,5 +46,15 @@ describe('§FOTO FT-33 · qué se encola', () => {
     expect(isRetryableShotError(new TypeError('Failed to fetch'))).toBe(true);
     expect(isRetryableShotError({ status: 400 })).toBe(false);
     expect(isRetryableShotError({ status: 403 })).toBe(false);
+  });
+});
+
+describe('§FOTO-STOCK · confirmOverCap', () => {
+  it('va en el cuerpo (no en la línea) y solo cuando es true', () => {
+    const on = buildPhotoConfirmBody({ clientShotId: 'u', candidate: single, quantity: 3, language: 'en', finish: 'holofoil', confirmOverCap: true });
+    const off = buildPhotoConfirmBody({ clientShotId: 'v', candidate: single, quantity: 1, language: 'en', finish: 'holofoil' });
+    expect(on.confirmOverCap).toBe(true);
+    expect('confirmOverCap' in on.items[0]).toBe(false);
+    expect('confirmOverCap' in off).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
@@ -12,7 +12,9 @@ import { getPhotoUsage, type PhotoMode } from '@/lib/api/photo';
 import { formatMoneyCents } from '@/lib/format';
 import type { AppLocale } from '@/i18n/routing';
 import { PhotoCamera } from './PhotoCamera';
+import { overCapOf, requestedForCard } from '@/lib/photo/stock';
 import { AltaCard } from './AltaCard';
+import { OverCapDialog, type OverCapAsk } from './OverCapDialog';
 import { QuoteCard } from './QuoteCard';
 
 const MODES: PhotoMode[] = ['alta', 'quote'];
@@ -48,10 +50,53 @@ export function FotoView() {
     [ps, retakeId],
   );
 
+  // §FOTO-STOCK: copias de la tanda por carta (alta: las «copias» de cada tarjeta por confirmar; cotizador: 1 por tarjeta lista).
+  const qtyOf = (s: (typeof mine)[number]) => (s.status !== 'ready' || s.confirm.state === 'done' ? 0 : mode === 'alta' ? (s.edits?.quantity ?? 1) : 1);
+  const tandaRows = mine.map((s) => ({ chosen: s.chosen, qty: qtyOf(s) }));
+  const requestedOf = (cardId: string | undefined) => requestedForCard(tandaRows, cardId);
+
+  // Diálogo de tope (FS-7): una promesa por pregunta, así «Confirmar todas» pregunta carta por carta sin saltarse ninguna.
+  const [ask, setAsk] = useState<(OverCapAsk & { name: string }) | null>(null);
+  const resolver = useRef<((ok: boolean) => void) | null>(null);
+  const shotsRef = useRef(ps.shots);
+  useEffect(() => {
+    shotsRef.current = ps.shots;
+  });
+  const askOverCap = useCallback(
+    (a: OverCapAsk & { name: string }) =>
+      new Promise<boolean>((resolve) => {
+        resolver.current = resolve;
+        setAsk(a);
+      }),
+    [],
+  );
+  function answer(ok: boolean) {
+    setAsk(null);
+    resolver.current?.(ok);
+    resolver.current = null;
+  }
+
+  async function confirmOne(id: string, opts: { aboveMarketOk?: boolean } = {}) {
+    const s = shotsRef.current.find((x) => x.id === id);
+    if (!s || !s.chosen) return;
+    const live = shotsRef.current.filter((x) => x.mode === 'alta').map((x) => ({ chosen: x.chosen, qty: x.status !== 'ready' || x.confirm.state === 'done' ? 0 : (x.edits?.quantity ?? 1) }));
+    const info = overCapOf(s.chosen, requestedForCard(live, s.chosen.cardId));
+    let ok = false;
+    if (info) {
+      if (!(await askOverCap({ total: info.unknown ? null : info.total, requested: info.requested, cap: info.unknown ? null : info.cap, name: s.chosen.name }))) return;
+      ok = true;
+    }
+    const r = await ps.confirm(id, { ...opts, overCapOk: ok });
+    // El servidor revalida (FS-8): si aun así pasa el tope, se pregunta con SUS cifras y se reintenta con la confirmación.
+    const nameOf = (cardId: string | null) => shotsRef.current.find((x) => x.chosen?.cardId === cardId)?.chosen?.name ?? s.chosen!.name;
+    const lines = r?.cards.map((c) => ({ label: nameOf(c.cardId), total: c.total, requested: c.requested, cap: c.cap }));
+    if (r?.overCap && (await askOverCap({ ...r.overCap, name: s.chosen.name, lines }))) await ps.confirm(id, { ...opts, overCapOk: true });
+  }
+
   const readyAlta = mode === 'alta' ? mine.filter((s) => s.status === 'ready' && s.confirm.state !== 'saving' && canConfirm(s, isSuperAdmin)) : [];
 
   async function confirmAll() {
-    for (const s of readyAlta) await ps.confirm(s.id);
+    for (const s of readyAlta) await confirmOne(s.id);
   }
 
   return (
@@ -135,7 +180,8 @@ export function FotoView() {
               onChoose={(c) => ps.choose(s.id, c)}
               onEdits={(e) => ps.setEdits(s.id, e)}
               onToggleManual={(on) => ps.toggleManual(s.id, on)}
-              onConfirm={(o) => void ps.confirm(s.id, o)}
+              onConfirm={(o) => void confirmOne(s.id, o)}
+              requested={requestedOf(s.chosen?.cardId)}
               onRemove={() => ps.remove(s.id)}
             />
           ) : (
@@ -148,10 +194,13 @@ export function FotoView() {
               onChoose={(c) => ps.choose(s.id, c)}
               onToggleManual={(on) => ps.toggleManual(s.id, on)}
               onRemove={() => ps.remove(s.id)}
+              requested={requestedOf(s.chosen?.cardId)}
             />
           ),
         )}
       </ul>
+
+      <OverCapDialog ask={ask} name={ask?.name ?? ''} onAnswer={answer} />
 
       {isSuperAdmin && <UsageToday />}
     </div>
@@ -177,6 +226,10 @@ function UsageToday() {
       {today ? t('usageToday', { shots: today.shots, cost: today.costUnknown ? t('usage.costUnknown') : formatMoneyCents(today.costCentsMxn, locale) }) : null}{' '}
       <Link href="/admin/foto/uso" className="underline">
         {t('usageLink')}
+      </Link>
+      {' · '}
+      <Link href="/admin/foto/settings" className="underline" data-testid="settings-link">
+        {t('stock.settingsLink')}
       </Link>
     </p>
   );

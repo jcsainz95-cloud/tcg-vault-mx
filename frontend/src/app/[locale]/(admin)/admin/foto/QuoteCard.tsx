@@ -11,6 +11,8 @@ import type { AppLocale } from '@/i18n/routing';
 import type { Finish } from '@/types/contract';
 import { quotePhoto, type PhotoCandidate } from '@/lib/api/photo';
 import { patternChoiceRequired, patternOptionsOf, patternProductId, reverseNormalOffered } from '@/lib/photo/versions';
+import { versionStock, withCount } from '@/lib/photo/stock';
+import { StockLine } from './StockLine';
 import { asApiError } from '@/lib/api-client';
 import { PatternField } from '@/components/domain/PatternField';
 import type { Shot } from '@/lib/photo/use-photo-shots';
@@ -24,13 +26,15 @@ interface Props {
   onChoose: (c: PhotoCandidate) => void;
   onToggleManual: (on: boolean) => void;
   onRemove: () => void;
+  /** §FOTO-STOCK: copias que se cotizan de esta carta en la tanda (1 por tarjeta). */
+  requested?: number;
 }
 
 /**
  * Tarjeta del COTIZADOR (FT-9..FT-11): solo calculadora. Sin botón de compra, sin vendedor, sin lote, sin escrituras.
  * La oferta es la que devuelve el servidor (el cliente no calcula); el operador ve solo la oferta final.
  */
-export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onToggleManual, onRemove }: Props) {
+export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onToggleManual, onRemove, requested }: Props) {
   const t = useTranslations('admin.photo.quote');
   const tc = useTranslations('admin.photo.card');
   const tp = useTranslations('pattern');
@@ -86,10 +90,11 @@ export function QuoteCard({ shot, isSuperAdmin, online, onRetake, onChoose, onTo
   return (
     <ShotShell shot={shot} tone="quote" statusLabel={ts('quote')} onRemove={onRemove}>
       <CandidateSummary c={c} />
+      <StockLine c={c} requested={requested ?? 1} />
       {c.kind === 'single' && (
         <div className="grid grid-cols-2 gap-3">
-          <Select label={tf('language')} value={lang} onChange={(e) => setLanguage(e.target.value)} options={[{ value: 'en', label: tf('versionEn') }, { value: 'es', label: tf('versionEs') }]} />
-          <Select label={tf('finish')} value={fin} onChange={(e) => setFinish(e.target.value as Finish)} options={FINISH_ORDER.map((f) => ({ value: f, label: fl(f) ?? f }))} />
+          <Select label={tf('language')} value={lang} onChange={(e) => setLanguage(e.target.value)} options={[{ value: 'en', label: withCount(tf('versionEn'), versionStock(c, (v) => v.language === 'en')) }, { value: 'es', label: withCount(tf('versionEs'), versionStock(c, (v) => v.language === 'es')) }]} />
+          <Select label={tf('finish')} value={fin} onChange={(e) => setFinish(e.target.value as Finish)} options={FINISH_ORDER.map((f) => ({ value: f, label: withCount(fl(f) ?? f, versionStock(c, (v) => v.language === lang && v.finish === f)) }))} />
         </div>
       )}
       {needsPattern && c && (
