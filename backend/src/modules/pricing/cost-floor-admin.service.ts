@@ -595,7 +595,7 @@ export class CostFloorAdminService {
       if (loss && dto.confirmLoss !== true) {
         throw BusinessException.validation('COST_FLOOR_LOSS_UNCONFIRMED', 'The minimum sells below cost; confirmLoss is required', { estLossPerPieceCents: c - m.netCents, netCents: m.netCents, avgCostNetCents: c });
       }
-      const now = new Date();
+      const now = await this.floor.dbNow(tx); // PISO-S1: reloj de la BD (guarda de frescura de mercado), no el del proceso
       await tx.costFloorPiece.update({ where: { pieceId }, data: { status: 'released', releasedPriceCents: min, releasedAt: now, evaluatedAt: now } });
       const body: CostFloorReleaseResultDTO = { status: 'released', minPriceCents: min, belowCost: loss, estLossPerPieceCents: c - m.netCents, marginCents: m.marginCents, marginBps: m.marginBps };
       await this.audit.log(
@@ -693,7 +693,7 @@ export class CostFloorAdminService {
           avgCostNetCents: c,
         });
       }
-      const now = new Date();
+      const now = await this.floor.dbNow(tx); // PISO-S1: reloj de la BD (guarda de frescura de mercado), no el del proceso
       await tx.costFloorSku.update({
         where: { skuKey },
         data: { status: 'released', minPriceCents: dto.priceCents, belowCost: loss, releasedBy: actor.id, releasedAt: now, evaluatedAt: now },

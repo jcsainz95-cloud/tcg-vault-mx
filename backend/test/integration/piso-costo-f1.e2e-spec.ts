@@ -15,7 +15,8 @@ import { COST_FLOOR_NAMESPACE, CostFloorService } from '../../src/modules/pricin
 import { CostFloorAdminService } from '../../src/modules/pricing/cost-floor-admin.service';
 import { OrdersService } from '../../src/modules/orders/orders.service';
 import { MerchantFeedService } from '../../src/modules/catalog/merchant-feed.service';
-import { hypotheticalRawSaleItem } from '../../src/modules/pricing/sale-decision.service';
+import { SettingsService } from '../../src/modules/settings/settings.service';
+import { hypotheticalRawSaleItem, SaleDecisionService } from '../../src/modules/pricing/sale-decision.service';
 import { PRICE_AFFECTING_SETTING_KEYS } from '../../src/modules/settings/settings.constants';
 import { breakevenPriceCents, netOfSaleCents } from '../../src/common/money';
 
@@ -712,6 +713,37 @@ describe('PC-26 / PC-27 / PC-28 / PC-29 / PC-30 / PC-31 — cierre de dudas del 
     // revoke de la pieza A (held ⇒ idempotente)
     expect((await admin('POST', url(A, 'revoke'), {})).body.status).toBe('held');
   }, 60_000);
+
+  it('PC-26b (B-1): liberada con mínimo MENOR que Pm ⇒ cobra max(Pm, mínimo) = Pm en fila, ficha, quote, salesFor, decide y pedido (N=3)', async () => {
+    await mode('on');
+    const dials = await w.h.app.get(SettingsService).getIvaDials();
+    const decider = w.h.app.get(SaleDecisionService);
+    const u = (await w.h.prisma.user.findFirst({ where: { role: 'super_admin' } }))!;
+    const itemOf = async (id: string) => (await w.h.prisma.inventoryItem.findUnique({ where: { id }, include: { card: { include: { set: true } }, sealedProduct: true } })) as never;
+    for (let n = 0; n < 3; n++) {
+      const card = await w.card({ finishes: ['normal'] });
+      await w.market(card.id, 'normal', 10000);
+      const own = await w.piece(card.id, { listCents: 20000, acquisitionCostCents: 90000, status: 'listed' });
+      await run([own]);
+      expect((await row(own))!.status).toBe('held');
+      await w.h.app.get(CostFloorAdminService).releasePiece(own, { priceCents: 60000, confirmLoss: true, idempotencyKey: `b1-${w.run}-${n}` }, { id: u.id, role: u.role });
+      await w.market(card.id, 'normal', 400000); // el mercado sube muy por encima del mínimo
+      await run([own]);
+      const pm = (await lp.marketPriceOf(await itemOf(own), dials))!;
+      expect(pm).toBeGreaterThan(60000);
+      expect([(await row(own))!.status, (await row(own))!.unitPriceCents, (await row(own))!.priceBasis]).toEqual(['priced', pm, 'override']);
+      expect((await listing(own)).body.displayPriceCents).toBe(pm);
+      const q = await w.h.api('POST', '/checkout/quote', { token: customerToken, json: { inventoryItemIds: [own] } });
+      expect((q.body.items as any[]).find((x) => x.inventoryItemId === own)?.unitPriceCents).toBe(pm);
+      const sale = (await lp.salesFor([await itemOf(own)], dials)).get(own) as any;
+      expect([sale.kind, sale.decision.unitPriceCents]).toEqual(['priced', pm]);
+      expect((await decider.decide(await itemOf(own), dials)).unitPriceCents).toBe(pm);
+      const ses = await w.h.api('POST', '/checkout/session', { token: customerToken, json: { inventoryItemIds: [own] } });
+      expect(ses.status).toBe(201);
+      const ord = await w.h.prisma.orderItem.findFirst({ where: { inventoryItemId: own } });
+      expect(ord!.unitPriceCents).toBe(pm);
+    }
+  }, 120_000);
 
   it('PC-26c: reserva concurrente con la edición de Po (N=50): la reserva que llega con el candado de la edición tomado espera y pierde (0 reservas de pieza held); la que ya lo tiene deja esperar a la edición', async () => {
     const orders = w.h.app.get(OrdersService);

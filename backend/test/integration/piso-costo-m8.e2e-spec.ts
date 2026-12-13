@@ -10,6 +10,8 @@ import { costSkuKeyOf } from '../../src/modules/inventory/cost-capture';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
 import { CostFloorService } from '../../src/modules/pricing/cost-floor.service';
+import { CostFloorAdminService } from '../../src/modules/pricing/cost-floor-admin.service';
+import { SaleDecisionService } from '../../src/modules/pricing/sale-decision.service';
 
 let w: WshWorld;
 let floor: CostFloorService;
@@ -122,13 +124,13 @@ describe('M8-3 · TOCTOU de mercado: Pm leído fuera del candado no libera un SK
 });
 
 /** Siembra un SKU `blocked` (costo 90000) con mercado alto (200000): una evaluación con ESE Pm lo recuperaría. */
-async function blockedSkuWithHighMarket() {
+async function blockedSkuWithHighMarket(evaluatedAt: Date = new Date(Date.now() - 60_000), marketPriceCents = 10000) {
   const card = await w.card({ finishes: ['normal'] });
   await w.market(card.id, 'normal', 200000);
   const id = await w.piece(card.id, { listCents: null, acquisitionCostCents: 90000, status: 'listed' });
   await w.h.prisma.costFloorSku.create({ data: {
-    skuKey: skuKey(card.id), status: 'blocked', avgCostNetCents: 90000, minCostCents: 90000, maxCostCents: 90000, zeroCostPieces: 0, marketPriceCents: 10000,
-    marketNetCents: 9000, estLossPerPieceCents: 81000, piecesCount: 1, belowCost: false, blockedSince: new Date(Date.now() - 60_000), evaluatedAt: new Date(Date.now() - 60_000), lastStockAt: new Date(),
+    skuKey: skuKey(card.id), status: 'blocked', avgCostNetCents: 90000, minCostCents: 90000, maxCostCents: 90000, zeroCostPieces: 0, marketPriceCents,
+    marketNetCents: 9000, estLossPerPieceCents: 81000, piecesCount: 1, belowCost: false, blockedSince: new Date(Date.now() - 60_000), evaluatedAt, lastStockAt: new Date(),
   } });
   return { card, id };
 }
@@ -137,20 +139,188 @@ const FAKE_ONLY_DATE = ['hrtime', 'nextTick', 'performance', 'queueMicrotask', '
 describe('PISO-ANTES-DE-ON · la guarda de frescura de mercado vale también en la corrida en segundo plano y no depende de relojes de proceso', () => {
   afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
 
-  it('(1) runNow: otra evaluación escribe el SKU después de que la corrida leyó Pm alto ⇒ la corrida NO lo recupera (la fila sigue blocked)', async () => {
+  it('(1) runNow: otra evaluación escribe el SKU ENTRE la lectura de mercado de la corrida (loadBatch) y su marca de tiempo ⇒ la corrida NO lo recupera (M8; N=5)', async () => {
     await mode('on');
     const lp = w.h.app.get(ListingPriceService);
-    const s = await blockedSkuWithHighMarket();
-    const real = floor.evaluateSkus.bind(floor);
-    jest.spyOn(floor, 'evaluateSkus').mockImplementation(async (...a) => {
-      // Entre la lectura de Pm (200000) y la escritura: otra evaluación refresca el SKU (reloj de la BD).
-      await w.h.prisma.$executeRaw`UPDATE "CostFloorSku" SET "evaluatedAt" = clock_timestamp(), "marketPriceCents" = 10000 WHERE "skuKey" = ${skuKey(s.card.id)}`;
-      return real(...a);
+    const dec = w.h.app.get(SaleDecisionService);
+    let ok = 0;
+    for (let i = 0; i < 5; i++) {
+      const s = await blockedSkuWithHighMarket();
+      const real = dec.loadBatch.bind(dec);
+      let armed = true;
+      let inner = false;
+      jest.spyOn(dec, 'loadBatch').mockImplementation(async (...a: Parameters<typeof dec.loadBatch>) => {
+        const out = await real(...a);
+        // La corrida de fondo (sin opciones) ya leyó el mercado (200000); aquí, y no dentro de `evaluateSkus`, entra la otra evaluación con el mercado nuevo.
+        if (armed && !inner && a[1] === undefined && (a[0] as readonly { id: string }[]).some((x) => x.id === s.id)) {
+          armed = false;
+          inner = true;
+          await w.market(s.card.id, 'normal', 10000);
+          await lp.evaluateCostFloorFor([(await w.h.prisma.inventoryItem.findUnique({ where: { id: s.id }, include: { card: { include: { set: true } } } })) as never]);
+          inner = false;
+        }
+        return out;
+      });
+      await lp.run('cost_change', [s.id]);
+      jest.restoreAllMocks();
+      const r = await floorRow(s.card.id);
+      if (r?.status === 'blocked' && (r.marketPriceCents ?? 0) < 20000) ok++;
+      await lp.idle();
+    }
+    expect(ok).toBe(5);
+  }, 120_000);
+
+  it('(1b) prepare (publish): otra evaluación escribe ENTRE la lectura de mercado de `prepare` y su marca de tiempo ⇒ A no recupera (M10; N=5)', async () => {
+    await mode('on');
+    const lp = w.h.app.get(ListingPriceService);
+    const dec = w.h.app.get(SaleDecisionService);
+    const load = async (id: string) => (await w.h.prisma.inventoryItem.findUnique({ where: { id }, include: { card: { include: { set: true } } } })) as never;
+    let ok = 0;
+    for (let i = 0; i < 5; i++) {
+      const s = await blockedSkuWithHighMarket();
+      const real = dec.loadBatch.bind(dec);
+      let armed = true;
+      let inner = false;
+      jest.spyOn(dec, 'loadBatch').mockImplementation(async (...a: Parameters<typeof dec.loadBatch>) => {
+        const out = await real(...a);
+        if (armed && !inner && a[1]?.costFloor && (a[0] as readonly { id: string }[]).some((x) => x.id === s.id)) {
+          armed = false;
+          inner = true;
+          await w.market(s.card.id, 'normal', 10000);
+          await lp.evaluateCostFloorFor([await load(s.id)]);
+          inner = false;
+        }
+        return out;
+      });
+      const prepA = await lp.prepareCostFloorEval([await load(s.id)]);
+      jest.restoreAllMocks();
+      await w.h.prisma.$transaction(async (tx) => { await lp.evaluateCostFloorFor([await load(s.id)], tx, prepA); });
+      const r = await floorRow(s.card.id);
+      if (r?.status === 'blocked' && (r.marketPriceCents ?? 0) < 20000) ok++;
+      await lp.idle();
+    }
+    expect(ok).toBe(5);
+  }, 120_000);
+
+  it('(1c) lo diferido se RE-ENCOLA: con el mercado fresco que sí permite recuperar, la corrida siguiente lo recupera sola (M5; N=3)', async () => {
+    await mode('on');
+    const lp = w.h.app.get(ListingPriceService);
+    const dec = w.h.app.get(SaleDecisionService);
+    let ok = 0;
+    for (let i = 0; i < 3; i++) {
+      const s = await blockedSkuWithHighMarket();
+      const real = dec.loadBatch.bind(dec);
+      let armed = true;
+      let inner = false;
+      jest.spyOn(dec, 'loadBatch').mockImplementation(async (...a: Parameters<typeof dec.loadBatch>) => {
+        const out = await real(...a);
+        if (armed && !inner && a[1] === undefined && (a[0] as readonly { id: string }[]).some((x) => x.id === s.id)) {
+          armed = false;
+          inner = true;
+          await w.market(s.card.id, 'normal', 10000);
+          await lp.evaluateCostFloorFor([(await w.h.prisma.inventoryItem.findUnique({ where: { id: s.id }, include: { card: { include: { set: true } } } })) as never]);
+          await w.market(s.card.id, 'normal', 200000); // el mercado vuelve: una evaluación fresca SÍ recupera
+          inner = false;
+        }
+        return out;
+      });
+      await lp.run('cost_change', [s.id]);
+      const mid = await floorRow(s.card.id);
+      jest.restoreAllMocks();
+      await quiet();
+      if (mid?.status === 'blocked' && (await floorRow(s.card.id)) == null) ok++;
+    }
+    expect(ok).toBe(3);
+  }, 120_000);
+
+  it('(1d) guarda `>=` (empate difiere), solo lo que libera o refresca, y lo que frena NO difiere (M1, M9)', async () => {
+    await mode('on');
+    const cfg = await floor.config();
+    const D = new Date(Date.now() - 30_000);
+    // empate evaluatedAt == readAt, Pm alto (recuperaría) ⇒ diferido y la fila sigue
+    const tie = await blockedSkuWithHighMarket(D);
+    const evTie = await floor.evaluateSkus(new Map([[skuKey(tie.card.id), 200000]]), cfg, new Date(), undefined, D);
+    expect(evTie.stale).toEqual([skuKey(tie.card.id)]);
+    expect(await floorRow(tie.card.id)).toMatchObject({ status: 'blocked' });
+    // lectura 1 ms DESPUÉS de la escritura ⇒ no hay carrera ⇒ recupera
+    const after = await blockedSkuWithHighMarket(D);
+    const evAfter = await floor.evaluateSkus(new Map([[skuKey(after.card.id), 200000]]), cfg, new Date(), undefined, new Date(D.getTime() + 1));
+    expect(evAfter.stale).toEqual([]);
+    expect(await floorRow(after.card.id)).toBeNull();
+    // refresco (Pm distinto pero sigue frenado: upsert sin evento) con la guarda ⇒ diferido, la fila no cambia
+    const fresh = await blockedSkuWithHighMarket(D, 10000);
+    const evRef = await floor.evaluateSkus(new Map([[skuKey(fresh.card.id), 12000]]), cfg, new Date(), undefined, D);
+    expect(evRef.stale).toEqual([skuKey(fresh.card.id)]);
+    expect((await floorRow(fresh.card.id))!.marketPriceCents).toBe(10000);
+    // sin la guarda (sin marketReadAt) el mismo refresco SÍ escribe: la guarda es lo que lo difería
+    await floor.evaluateSkus(new Map([[skuKey(fresh.card.id), 12000]]), cfg, new Date());
+    expect((await floorRow(fresh.card.id))!.marketPriceCents).toBe(12000);
+  }, 60_000);
+
+  it('(1e) `evaluatedAt` usa clock_timestamp() (avanza dentro de la transacción), no now() (el inicio de la tx) (M11)', async () => {
+    const [start, later] = await w.h.prisma.$transaction(async (tx) => {
+      const [{ t }] = await tx.$queryRaw<{ t: Date }[]>`SELECT now() AS t`;
+      await tx.$executeRaw`SELECT pg_sleep(0.3)`;
+      return [t, await floor.dbNow(tx)] as const;
     });
+    expect(later.getTime() - start.getTime()).toBeGreaterThanOrEqual(250);
+  }, 30_000);
+
+  it('(1f) PISO-S1: liberar SKU y pieza escribe `evaluatedAt` con el reloj de la BD aunque el proceso vaya 1 h adelantado', async () => {
+    await mode('on');
+    const u = (await w.h.prisma.user.findFirst({ where: { role: 'super_admin' } }))!;
+    const adm = w.h.app.get(CostFloorAdminService);
+    const lp = w.h.app.get(ListingPriceService);
+    // SKU
+    const s = await blockedSkuWithHighMarket();
+    jest.useFakeTimers({ now: Date.now() + 3_600_000, doNotFake: [...FAKE_ONLY_DATE] });
+    await adm.release(skuKey(s.card.id), { priceCents: 120000, confirmLoss: true, idempotencyKey: `s1-sku-${w.run}` }, { id: u.id, role: u.role });
+    jest.useRealTimers();
+    const r = (await floorRow(s.card.id))!;
+    expect(r.status).toBe('released');
+    expect(Math.abs(r.evaluatedAt.getTime() - Date.now())).toBeLessThan(60_000);
+    // pieza del dueño
+    const card = await w.card({ finishes: ['normal'] });
+    await w.market(card.id, 'normal', 10000);
+    const own = await w.piece(card.id, { listCents: 20000, acquisitionCostCents: 90000, status: 'listed' });
+    await lp.run('cost_change', [own]);
+    jest.useFakeTimers({ now: Date.now() + 3_600_000, doNotFake: [...FAKE_ONLY_DATE] });
+    await adm.releasePiece(own, { priceCents: 60000, confirmLoss: true, idempotencyKey: `s1-pc-${w.run}` }, { id: u.id, role: u.role });
+    jest.useRealTimers();
+    const pr = (await w.h.prisma.costFloorPiece.findUnique({ where: { pieceId: own } }))!;
+    expect(pr.status).toBe('released');
+    expect(Math.abs(pr.evaluatedAt.getTime() - Date.now())).toBeLessThan(60_000);
+    await quiet();
+  }, 60_000);
+
+  it('(1g) PISO-S1: con la marca del SKU adelantada (+1 h) la corrida diferida NO se re-encola sin fin: 1 + 3 reintentos y se detiene', async () => {
+    await mode('on');
+    const lp = w.h.app.get(ListingPriceService);
+    const s = await blockedSkuWithHighMarket(new Date(Date.now() + 3_600_000));
+    const spy = jest.spyOn(floor, 'evaluateSkus');
     await lp.run('cost_change', [s.id]);
-    expect(await floorRow(s.card.id)).toMatchObject({ status: 'blocked', marketPriceCents: 10000 });
-    jest.restoreAllMocks();
-    await lp.idle(); // la corrida diferida (Pm fresco) ya terminó
+    await new Promise((r) => setTimeout(r, 3_000));
+    await quiet();
+    const n = spy.mock.calls.filter((c) => c[4] instanceof Date).length;
+    await new Promise((r) => setTimeout(r, 2_000));
+    await quiet();
+    const n2 = spy.mock.calls.filter((c) => c[4] instanceof Date).length;
+    expect([n, n2]).toEqual([4, 4]);
+    expect(await floorRow(s.card.id)).toMatchObject({ status: 'blocked' }); // la fila vigente (más segura) manda
+  }, 60_000);
+
+  it('(1h) m-2: re-encolar SOLO los SKU diferidos, no el lote entero (otro SKU del mismo lote no se re-evalúa)', async () => {
+    await mode('on');
+    const lp = w.h.app.get(ListingPriceService);
+    const late = await blockedSkuWithHighMarket(new Date(Date.now() + 3_600_000)); // difiere
+    const ok = await blockedSkuWithHighMarket(); // se recupera a la primera
+    const spy = jest.spyOn(lp as unknown as { skuPieceIds: (ids: string[]) => Promise<string[]> }, 'skuPieceIds');
+    await lp.run('cost_change', [late.id, ok.id]);
+    await quiet();
+    const asked = spy.mock.calls.flatMap((c) => c[0]);
+    expect(asked).toContain(late.id);
+    expect(asked).not.toContain(ok.id);
+    expect(await floorRow(ok.card.id)).toBeNull();
   }, 60_000);
 
   it('(2) reloj de proceso desfasado 1 h en OTRA instancia: su evaluación posterior sigue contando como más nueva ⇒ A no recupera con su Pm viejo', async () => {
@@ -173,13 +343,43 @@ describe('PISO-ANTES-DE-ON · la guarda de frescura de mercado vale también en 
     await lp.idle();
   }, 60_000);
 
+  it('(1i) `Pm` en vivo UNA vez por SKU en la lista de piezas: 3 piezas del dueño de 1 SKU sin fila ⇒ 1 medición; 2 SKU ⇒ 2 (M7)', async () => {
+    await mode('on');
+    const lp = w.h.app.get(ListingPriceService);
+    const ids: string[] = [];
+    const keys: string[] = [];
+    for (let k = 0; k < 2; k++) {
+      const card = await w.card({ finishes: ['normal'] });
+      await w.market(card.id, 'normal', 10000);
+      for (let j = 0; j < 3; j++) ids.push(await w.piece(card.id, { listCents: 20000 + j * 100, acquisitionCostCents: 90000, status: 'listed' }));
+      keys.push(skuKey(card.id));
+    }
+    await lp.run('cost_change', ids);
+    await quiet();
+    expect(await w.h.prisma.costFloorPiece.count({ where: { pieceId: { in: ids }, status: 'held' } })).toBe(6);
+    await w.h.prisma.costFloorSku.deleteMany({ where: { skuKey: { in: keys } } }); // sin fila del SKU ⇒ la lista mide `Pm` en vivo
+    const spy = jest.spyOn(lp, 'marketPriceOf');
+    let seen = 0;
+    for (let pg = 1; pg <= 50 && seen < 6; pg++) {
+      const r = await admin('GET', `/admin/cost-floor/skus?kind=piece&page=${pg}`);
+      seen += (r.body.items as { id: string }[]).filter((x) => ids.includes(x.id)).length;
+      if (pg * 50 >= r.body.total) break;
+    }
+    expect(seen).toBe(6);
+    expect(spy.mock.calls.filter((c) => ids.includes((c[0] as { id: string }).id)).length).toBe(2);
+  }, 120_000);
+
   it('(4) una ráfaga de N publicaciones con SKU diferido hace UNA sola lectura de alcance (no N)', async () => {
     const lp = w.h.app.get(ListingPriceService);
-    const spy = jest.spyOn(lp as unknown as { skuPieceIds: (ids: string[]) => Promise<string[]> }, 'skuPieceIds');
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) ids.push((await blockedSkuWithHighMarket()).id); // piezas REALES
     await lp.idle();
-    for (let i = 0; i < 5; i++) void lp.enqueueSkuOfItems([`burst-${i}`]);
+    const spy = jest.spyOn(lp as unknown as { skuPieceIds: (ids: string[]) => Promise<string[]> }, 'skuPieceIds');
+    for (const id of ids) void lp.enqueueSkuOfItems([id]);
     await lp.idle();
     expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy.mock.calls[0][0].slice().sort()).toEqual(ids.slice().sort()); // los 5 en esa única lectura
+    await quiet();
   }, 60_000);
 });
 

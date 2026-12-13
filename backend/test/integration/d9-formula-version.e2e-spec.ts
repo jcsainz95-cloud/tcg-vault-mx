@@ -89,7 +89,7 @@ describe('D9 §8.2 · recálculo de ListingPrice por versión de fórmula (Postg
       await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id = ${itemId} FOR UPDATE`;
       expect((await svc.formulaTick()).status).toBe('partial');
       expect(await versionRow()).toBeNull();
-    });
+    }, { timeout: 60_000 }); // m-3: el tic recorre todo el alcance de la BD (≈7 s medidos); el 5 s por defecto de Prisma para la tx interactiva era el límite
     expect((await svc.formulaTick()).status).toBe('ran');
     expect(await versionRow()).not.toBeNull();
   });

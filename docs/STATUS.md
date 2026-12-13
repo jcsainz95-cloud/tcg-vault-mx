@@ -134,13 +134,9 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-13 · §PISO-COSTO PISO-ANTES-DE-ON (1)-(4) + N+1 `pieceItems` · local, sin push · pendiente re-gate qa + seguridad-lead
-- (1) `runNow` aplica la guarda de frescura de `publish`: lee `marketReadAt` (reloj BD) por lote antes del mercado y lo pasa a `evaluateSkus`; lo diferido se re-encola (`cost_change`).
-- (2) Sin relojes de proceso en la guarda: `readAt` = `CostFloorService.dbNow()` (`clock_timestamp()`); `evaluatedAt` se escribe con el reloj BD bajo el candado; comparación `>=` (empate = diferir, lado seguro). Sin migración, sin cambio de contrato.
-- (3) El re-encolado sigue en memoria: seguro al reiniciar (solo se difiere lo que libera/refresca; la fila vigente y `decide` en vivo mandan; lo recoge la próxima evaluación o `daily`). Documentado en `listing-price.service.ts` (`enqueueSkuOfItems`).
-- (4) `enqueueSkuOfItems` funde la ráfaga: 1 lectura de alcance, no N. `pieceContext`: 1 medición de `Pm` por SKU sin fila, no por pieza.
-- Pruebas: `piso-costo-m8.e2e-spec.ts` (3 nuevas; rojas antes del arreglo 3/3). Integración piso-costo + dyn-listing: 11 suites, 144 passed. Unit pricing/cost/dyn: 633 suites, 11262 passed. tsc y eslint limpios.
-
+## Backend (backend) — 2026-12-13 · §PISO-COSTO respuesta al RECHAZO de qa (B-1, I-1/PISO-S1, I-2, m-2, m-3) · local, sin push · pendiente re-gate qa + seguridad-lead
+- B-1: la corrida escribe `max(Pm, mínimo)` en la fila de la pieza liberada (`SaleDecisionService.releasedOwnerPm`, extraído de `decide`, + `applyCostFloorToSale(…, pm)`); fila, ficha, quote, `salesFor`, `decide` y pedido coinciden. I-1/PISO-S1: release de SKU y pieza con `dbNow(tx)`; re-encolado por frescura con tope (1.º inmediato, luego 500 ms×n, máx. 3 por SKU, `deferAttempts`) y solo de los SKU diferidos (m-2). m-3: D9-6 con `timeout` 60 s en su tx. Sin migración ni contrato.
+- I-2: `piso-costo-m8` (1)(1b)(1c)(1d)(1e)(1f)(1g)(1h)(1i)(4) y `piso-costo-f1` PC-26b (B-1). Mutantes M1,M5,M7,M8,M9,M10,M11,M12 (sin tope),M13 (`new Date()` en release),M14 (lote entero): 10/10 mueren.
 
 ## Frontend (frontend) — 2026-12-13 · §FOTO-STOCK §8 (FS-27), FS-28, menores M-3/M-6 · local, sin push · pendiente gate qa + seguridad-lead
 - FS-27: 409 `BUYLIST_OPEN_LIMIT {open,max}` en `BuylistKycForm`: aviso con el copy de §8.5 (es/en, `{max}` del servidor), «Tu lista sigue aquí», enlace a «Mis solicitudes» (`/orders?tab=ventas`); no toca el carrito, botón vivo. Textos en `buylistCap` (fuera de la portada). Ajuste `buylist_max_open_requests` (1..20, default 3 si falta) en Foto › Ajustes junto al tope por carta; PATCH parcial (solo lo tocado). Mocks: `tcg.mock.buylistOpenLimit`=N.
