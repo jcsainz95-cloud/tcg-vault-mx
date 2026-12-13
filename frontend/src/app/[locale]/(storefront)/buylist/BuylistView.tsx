@@ -70,6 +70,7 @@ function batchResultToQuote(r: Extract<BuylistBatchQuoteResultDTO, { ok: true }>
     ...(r.patternOptions?.length ? { patternOptions: r.patternOptions } : {}),
     ...(r.versions ? { versions: r.versions } : {}),
     ...(r.productId != null ? { productId: r.productId } : {}),
+    ...(r.atCap ? { atCap: true } : {}),
   };
 }
 

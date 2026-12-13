@@ -188,38 +188,36 @@ test.describe('§FOTO · alta y cotizador (móvil 390, cámara simulada)', () =>
     await expect(page.getByTestId('usage-total')).toHaveCount(0);
   });
 
-  // ── §FOTO-STOCK (`docs/API_CONTRACT_FOTO_STOCK.md`): «En tienda N de 10», aviso del cotizador y diálogo del alta ──
+  // ── §FOTO-STOCK (`docs/API_CONTRACT_FOTO_STOCK.md`): «En tienda N de 10» y aviso del cotizador; alta solo «En tienda N» ──
   // Fixture de `photo-mock.ts`: Umbreon con 8 en tienda (5 ES + 3 EN). `tcg.mock.stock` = `'full'` (10) | `'null'` (conteo caído).
   // `FOTO_STOCK_SHOT=1` escribe `docs/mockups/foto-stock-390.png`.
   const stockMode = (page: Page, mode: string) => page.addInitScript((m) => window.localStorage.setItem('tcg.mock.stock', m), mode);
   const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
-  async function altaOverCap(page: Page, shotPath?: string) {
+  async function altaSinTope(page: Page, shotPath?: string) {
     await open(page, 'operator');
     await shoot(page);
     const line = page.getByTestId('stock-line');
-    await expect(line).toContainText('En tienda 8 de 10');
+    await expect(line).toContainText('En tienda 8');
+    await expect(line).not.toContainText('de 10');
+    await expect(page.getByTestId('stock').first()).toHaveAttribute('data-tone', 'neutral');
     await line.click();
     await expect(page.getByTestId('stock-breakdown')).toContainText('ES');
     const plus = page.getByRole('button', { name: P('fields.plusCopy') });
     await plus.click();
     await plus.click();
-    await expect(page.getByTestId('stock-warning')).toHaveText('Ya tienes 8; con estas 3 pasarías de 10');
+    // FS-13/14: pasar 10 no avisa ni pregunta; el alta confirma directo.
+    await expect(page.getByTestId('stock-warning')).toHaveCount(0);
     await expect(page.getByTestId('stock').first()).not.toContainText('MX$');
     await noOverflow(page);
-    await page.getByTestId('confirm').click();
-    await expect(page.getByTestId('over-cap-text')).toHaveText('Ya tienes 8; con estas 3 pasarías de 10');
-    await noOverflow(page);
     if (shotPath && process.env.FOTO_STOCK_SHOT) await page.screenshot({ path: shotPath });
-    await page.getByTestId('over-cap-no').click();
-    await expect(page.getByTestId('over-cap-dialog')).toHaveCount(0);
     await page.getByTestId('confirm').click();
-    await page.getByTestId('over-cap-yes').click();
+    await expect(page.getByTestId('over-cap-dialog')).toHaveCount(0);
     await expect(page.getByText(/INV-\d+/).first()).toBeVisible();
   }
 
-  test('stock · alta (operador, 390): línea 8 de 10, desglose, diálogo al pasar el tope, sin dinero ni desborde', async ({ page }) => {
-    await altaOverCap(page, '../docs/mockups/foto-stock-390.png');
+  test('stock · alta (operador, 390): «En tienda 8», desglose, sin aviso ni diálogo al pasar 10, sin dinero ni desborde', async ({ page }) => {
+    await altaSinTope(page, '../docs/mockups/foto-stock-390.png');
   });
 
   test('stock · cotizador: con el tope lleno avisa y la oferta sigue ahí, sin botón de compra', async ({ page }) => {
@@ -233,13 +231,14 @@ test.describe('§FOTO · alta y cotizador (móvil 390, cámara simulada)', () =>
     await noOverflow(page);
   });
 
-  test('stock · conteo caído: «No se pudo contar» y el alta pide la misma confirmación', async ({ page }) => {
+  test('stock · conteo caído: «No se pudo contar» y el alta crea igual, sin pedir nada', async ({ page }) => {
     await stockMode(page, 'null');
     await open(page, 'operator');
     await shoot(page);
     await expect(page.getByTestId('stock-unknown')).toContainText('No se pudo contar');
     await page.getByTestId('confirm').click();
-    await expect(page.getByTestId('over-cap-dialog')).toBeVisible();
+    await expect(page.getByTestId('over-cap-dialog')).toHaveCount(0);
+    await expect(page.getByText(/INV-\d+/).first()).toBeVisible();
     await noOverflow(page);
   });
 
@@ -258,8 +257,8 @@ test.describe('§FOTO · alta y cotizador (móvil 390, cámara simulada)', () =>
 
   test.describe('stock · FS-11 a 375 px', () => {
     test.use({ viewport: { width: 375, height: 812 } });
-    test('alta con diálogo sin desbordes', async ({ page }) => {
-      await altaOverCap(page);
+    test('alta sin diálogo ni desbordes', async ({ page }) => {
+      await altaSinTope(page);
     });
   });
 });

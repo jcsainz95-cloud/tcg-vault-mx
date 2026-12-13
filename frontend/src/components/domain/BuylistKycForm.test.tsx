@@ -671,3 +671,32 @@ describe('BuylistKycForm — §CELULAR.6: sin campo de celular; 422 PHONE_REQUIR
     expect(onCreated).not.toHaveBeenCalled();
   });
 });
+
+describe('§FOTO-STOCK §7 · tope por carta en la compra pública (FS-16, FS-20)', () => {
+  async function submitWith(err: unknown, onCardCap = vi.fn(), onCreated = vi.fn(), locale: 'es' | 'en' = 'es') {
+    vi.spyOn(api, 'createSellRequest').mockRejectedValueOnce(err);
+    renderWithProviders(<BuylistKycForm items={RAW_ITEMS} onCreated={onCreated} onCardCap={onCardCap} />, locale);
+    fireEvent.change(screen.getByLabelText(/CLABE/), { target: { value: '002010077777777771' } });
+    await pickAddress();
+    fireEvent.click(screen.getByRole('button', { name: locale === 'es' ? 'Confirmar y enviar' : /Confirm and send|Submit/ }));
+    return { onCardCap, onCreated };
+  }
+
+  it('409 BUYLIST_CARD_CAP: avisa, entrega las cartas con su cupo y no crea ni recorta nada', async () => {
+    const { ApiClientError } = await import('@/lib/api-client');
+    const { onCardCap, onCreated } = await submitWith(
+      new ApiClientError(409, { code: 'BUYLIST_CARD_CAP', message: 'x', details: { cardId: 'c-charizard', maxAcceptable: 2, cards: [{ cardId: 'c-charizard', maxAcceptable: 2 }, { cardId: 'c-pikachu', maxAcceptable: 0 }] } }),
+    );
+    await waitFor(() => expect(onCardCap).toHaveBeenCalledWith([{ cardId: 'c-charizard', maxAcceptable: 2 }, { cardId: 'c-pikachu', maxAcceptable: 0 }]));
+    expect(await screen.findByText(/No se envió nada: revisa las marcadas/)).toBeInTheDocument();
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+
+  it('503 BUYLIST_CAP_UNAVAILABLE: error recuperable, el botón sigue vivo para reintentar', async () => {
+    const { ApiClientError } = await import('@/lib/api-client');
+    const { onCardCap } = await submitWith(new ApiClientError(503, { code: 'BUYLIST_CAP_UNAVAILABLE', message: 'x' }));
+    expect(await screen.findByText(/inténtalo de nuevo en unos minutos/)).toBeInTheDocument();
+    expect(onCardCap).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Confirmar y enviar' })).toBeEnabled();
+  });
+});

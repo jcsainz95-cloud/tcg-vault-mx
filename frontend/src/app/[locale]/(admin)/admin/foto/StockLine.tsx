@@ -23,9 +23,10 @@ export function useOverCapText() {
 /**
  * §FOTO-STOCK (FS-3, contrato §3): «En tienda N de 10» y, al tocarla, el desglose por versión (idioma, acabado, patrón, liga).
  * Solo conteos: ni el operador ni el súper-admin ven dinero aquí. `requested` = copias de la tanda de esa carta.
+ * `alta`: solo «En tienda N» (sin «de 10», sin colores ni aviso: ahí el tope no es un límite; FS-14).
  * `stock === undefined` = no aplica (sellado, slab, búsqueda manual): no pinta nada. `null` = el conteo falló.
  */
-export function StockLine({ c, requested, warnAlways = true }: { c: PhotoCandidate; requested: number; warnAlways?: boolean }) {
+export function StockLine({ c, requested, alta = false }: { c: PhotoCandidate; requested: number; alta?: boolean }) {
   const t = useTranslations('admin.photo.stock');
   const tc = useTranslations('admin.photo.card');
   const fl = useFinishLabel();
@@ -42,7 +43,7 @@ export function StockLine({ c, requested, warnAlways = true }: { c: PhotoCandida
     );
   }
   const tone = stockTone(stock, requested);
-  const over = wouldExceed(stock, requested);
+  const over = !alta && wouldExceed(stock, requested);
   const rows = stock.byVersion.filter((v) => v.count > 0);
   const patternOf = (cardProductId: number | null | undefined): string | null => {
     if (cardProductId == null) return null;
@@ -58,16 +59,16 @@ export function StockLine({ c, requested, warnAlways = true }: { c: PhotoCandida
   };
   const panelId = `stock-${c.cardId ?? 'x'}-${c.rank}`;
   return (
-    <div className="flex min-w-0 flex-col gap-2" data-testid="stock" data-tone={tone}>
+    <div className="flex min-w-0 flex-col gap-2" data-testid="stock" data-tone={alta ? 'neutral' : tone}>
       <button
         type="button"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((o) => !o)}
         data-testid="stock-line"
-        className={cn('flex min-h-[44px] w-full items-center justify-between gap-2 border-l-4 bg-surface px-3 text-left text-sm font-semibold', TONE[tone])}
+        className={cn('flex min-h-[44px] w-full items-center justify-between gap-2 border-l-4 bg-surface px-3 text-left text-sm font-semibold', alta ? 'border-border' : TONE[tone])}
       >
-        <span className="min-w-0 break-words">{t('line', { total: stock.total, cap: stock.cap })}</span>
+        <span className="min-w-0 break-words">{alta ? t('lineAlta', { total: stock.total }) : t('line', { total: stock.total, cap: stock.cap })}</span>
         <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted">
           {open ? t('hide') : t('show')}
           <ChevronDown size={14} aria-hidden className={cn(open && 'rotate-180')} />
@@ -87,7 +88,7 @@ export function StockLine({ c, requested, warnAlways = true }: { c: PhotoCandida
           )}
         </ul>
       )}
-      {over && warnAlways && (
+      {over && (
         <p role="status" data-testid="stock-warning" className="border-l-4 border-accent pl-3 text-sm font-medium text-accent">
           {overText(stock.total, requested, stock.cap)}
         </p>

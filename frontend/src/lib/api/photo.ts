@@ -187,8 +187,6 @@ export interface ConfirmPhotoInput {
   certNumber?: string;
   costCents?: number;
   confirmAboveMarket?: boolean;
-  /** §FOTO-STOCK (FS-7): el operador aceptó pasar el tope por carta; sin esto el servidor da 409 `PHOTO_OVER_CAP`. */
-  confirmOverCap?: boolean;
 }
 
 /** Línea de `items/batch` para la foto; añade `source:'photo'` (FT-23) sobre el tipo ya existente. */
@@ -223,9 +221,9 @@ export function buildPhotoBatchItem(i: ConfirmPhotoInput): PhotoBatchItem {
   return base;
 }
 
-/** Cuerpo de `items/batch`; §FOTO-STOCK: `confirmOverCap` va en el cuerpo (no en la línea) y solo cuando es `true`. */
+/** Cuerpo de `items/batch`. */
 export function buildPhotoConfirmBody(i: ConfirmPhotoInput) {
-  return { batchKey: i.clientShotId, items: [buildPhotoBatchItem(i)], ...(i.confirmOverCap ? { confirmOverCap: true } : {}) };
+  return { batchKey: i.clientShotId, items: [buildPhotoBatchItem(i)] };
 }
 
 /** FT-37: `batchKey = clientShotId` ⇒ doble toque o reintento = UNA pieza. */

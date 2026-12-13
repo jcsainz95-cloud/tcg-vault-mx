@@ -3406,6 +3406,8 @@ export interface BuylistQuoteResponse {
   /** §BALL: versiones con patrón de la carta, cada una con su `productId` (= `cardProductId` del producto) y su oferta en `versions[]`. */
   patternOptions?: BuylistPatternDTO[];
   versions?: BuylistVersionDTO[];
+  /** §FOTO-STOCK §7 (FS-18): `true` ⇒ cupo 0, hoy no compramos más de esta carta. Sin existencias ni tope; la oferta no cambia. */
+  atCap?: boolean;
 }
 
 // ---- Cotización en LOTE (contrato §6 · POST /buylist/quote/batch, v1.15) ----
@@ -3461,6 +3463,8 @@ export interface BuylistQuotePayload {
   /** §BALL: versiones con patrón de la carta, cada una con su `productId` (= `cardProductId` del producto) y su oferta en `versions[]`. */
   patternOptions?: BuylistPatternDTO[];
   versions?: BuylistVersionDTO[];
+  /** §FOTO-STOCK §7 (FS-18): `true` ⇒ cupo 0, hoy no compramos más de esta carta. Sin existencias ni tope; la oferta no cambia. */
+  atCap?: boolean;
 }
 
 // Resultado por ítem: ok:true trae la cotización; ok:false trae el error de ESE ítem (NO tumba el

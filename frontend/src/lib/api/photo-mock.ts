@@ -194,11 +194,6 @@ export async function mockConfirm(i: ConfirmPhotoInput): Promise<BatchCreateInve
   if (i.finish === 'reverse_holo' && i.candidate.patternOptions?.length && i.pattern === undefined) {
     return { batchKey: i.clientShotId, idempotentReplay: false, alreadyApplied: false, summary: { requested: 1, createdItems: 0, failedLines: 1 }, results: [{ index: 0, ok: false, error: { code: 'PATTERN_CHOICE_REQUIRED', message: 'Pattern choice required' } }] } as BatchCreateInventoryResponse;
   }
-  // §FOTO-STOCK (FS-7): pasar el tope sin `confirmOverCap` ⇒ 409 y nada se crea; conteo caído (`null`) no se asume cero.
-  const stock = i.candidate.kind === 'single' ? stockOf(i.candidate.cardId) : undefined;
-  if (stock !== undefined && !i.confirmOverCap && !applied.has(i.clientShotId) && (stock === null || stock.total + i.quantity > stock.cap)) {
-    throw new ApiClientError(409, { code: 'PHOTO_OVER_CAP', message: 'Over cap', details: { cardId: i.candidate.cardId, stockTotal: stock?.total ?? null, requested: i.quantity, cap: stock?.cap ?? mockCap, cards: [{ cardId: i.candidate.cardId, stockTotal: stock?.total ?? null, requested: i.quantity, cap: stock?.cap ?? mockCap }] } });
-  }
   const again = applied.has(i.clientShotId);
   applied.add(i.clientShotId);
   // El 70 % de la versión elegida (idioma + liga + acabado) sale de la fila del fixture; solo el súper-admin lo recibe.

@@ -82,6 +82,18 @@ describe('§FOTO-STOCK · línea «En tienda N de 10»', () => {
     expect(screen.queryByTestId('stock')).toBeNull();
   });
 
+  it('alta (FS-14): solo «En tienda N», sin «de 10», sin color ni aviso aunque pase; es/en', () => {
+    const a = wrap(<StockLine c={card({ stock: stock(8) })} requested={3} alta />);
+    expect(screen.getByTestId('stock-line').textContent).toContain('En tienda 8');
+    expect(screen.getByTestId('stock-line').textContent).not.toContain('de 10');
+    expect(screen.getByTestId('stock').getAttribute('data-tone')).toBe('neutral');
+    expect(screen.queryByTestId('stock-warning')).toBeNull();
+    a.unmount();
+    wrap(<StockLine c={card({ stock: stock(8) })} requested={3} alta />, 'en');
+    expect(screen.getByTestId('stock-line').textContent).toContain('In store 8');
+    expect(screen.getByTestId('stock-line').textContent).not.toContain('of 10');
+  });
+
   it('FS-5: la línea nunca pinta dinero', () => {
     wrap(<StockLine c={card({ stock: stock(8), prefill: { marketCents: 100000, buySuggestedCents: 70000 } })} requested={3} />);
     expect(screen.getByTestId('stock').textContent).not.toMatch(/MX\$|\$/);

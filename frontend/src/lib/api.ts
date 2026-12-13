@@ -3244,7 +3244,7 @@ export async function batchQuote(items: BuylistQuoteItemDTO[]): Promise<BuylistB
     if (!res.ok) {
       return { index, cardId: item.cardId, ok: false, error: { code: res.code, message: errorMessage[res.code] } };
     }
-    return { index, cardId: item.cardId, ok: true, ...res.payload };
+    return { index, cardId: item.cardId, ok: true, ...res.payload, ...(mockBuylistCardCap() === 0 ? { atCap: true } : {}) };
   });
   return delay({ results });
 }
@@ -3418,6 +3418,19 @@ export interface CreateSellRequestInput {
 }
 
 /**
+ * MOCK §FOTO-STOCK §7: `localStorage['tcg.mock.buylistCap']` = cupo por carta (entero ≥ 0) para TODAS las cartas del mock.
+ * `0` ⇒ el cotizador marca `atCap` y el envío da 409; `N` ⇒ el envío acepta hasta N copias por carta. `'503'` ⇒ conteo caído.
+ */
+function mockBuylistCardCap(): number | 'down' | null {
+  if (typeof window === 'undefined') return null;
+  const v = window.localStorage.getItem('tcg.mock.buylistCap');
+  if (v === null) return null;
+  if (v === 'down') return 'down';
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+/**
  * Crea la solicitud de venta (contrato POST /buylist/requests). Valida topes/KYC
  * en el backend; puede fallar con 422 INE_REQUIRED / CLABE_NOT_OWN_NAME /
  * BUYLIST_LIMIT_EXCEEDED. Las `ineUploadKeys` provienen del presign `kyc_ine`.
@@ -3462,6 +3475,19 @@ export async function createSellRequest(input: CreateSellRequestInput): Promise<
       message: 'Pickup address not found',
       details: { field: 'addressId' },
     });
+  }
+  // MOCK §FOTO-STOCK §7: tope por carta, todo-o-nada (409 con `cards[]`) o conteo caído (503, recuperable).
+  const cardCap = mockBuylistCardCap();
+  if (cardCap === 'down') {
+    throw new ApiClientError(503, { code: 'BUYLIST_CAP_UNAVAILABLE', message: 'card cap is temporarily unavailable; retry' });
+  }
+  if (cardCap !== null) {
+    const copies = new Map<string, number>();
+    for (const it of input.items) copies.set(it.cardId, (copies.get(it.cardId) ?? 0) + 1);
+    const over = [...copies].filter(([, n]) => n > cardCap).map(([cardId]) => ({ cardId, maxAcceptable: cardCap }));
+    if (over.length > 0) {
+      throw new ApiClientError(409, { code: 'BUYLIST_CARD_CAP', message: 'this card would exceed what we accept for now', details: { ...over[0], cards: over } });
+    }
   }
   // MOCK: replica el shape de la respuesta del contrato (SellRequestDTO). El monto se resuelve por
   // la REGLA de la rareza (v1.3.1), igual que el cotizador; v1.30 (§4.29): con `productId` la línea

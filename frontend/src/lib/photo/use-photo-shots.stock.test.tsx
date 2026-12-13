@@ -32,28 +32,14 @@ async function ready() {
   return { h, id };
 }
 
-describe('§FOTO-STOCK · alta con tope (FS-7)', () => {
-  it('409 PHOTO_OVER_CAP no es error: la tarjeta sigue lista y devuelve las cifras del servidor', async () => {
-    const { h, id } = await ready();
-    confirmItem.mockRejectedValue(new ApiClientError(409, { code: 'PHOTO_OVER_CAP', message: 'x', details: { cardId: 'c1', stockTotal: 8, requested: 3, cap: 10, cards: [{ cardId: 'c1', stockTotal: 8, requested: 3, cap: 10 }, { cardId: 'c2', stockTotal: 10, requested: 1, cap: 10 }] } }));
-    let r: unknown;
-    await act(async () => {
-      r = await h.result.current.confirm(id);
-    });
-    expect(r).toMatchObject({ overCap: { total: 8, requested: 3, cap: 10 } });
-    expect((r as { cards: unknown[] }).cards).toHaveLength(2); // el 409 trae todas las cartas que pasan el tope
-    expect(h.result.current.shots[0].confirm).toEqual({ state: 'idle' });
-    expect(h.result.current.shots[0].status).toBe('ready');
-    expect(confirmItem.mock.calls[0][0].confirmOverCap).toBeUndefined();
-  });
-
-  it('con overCapOk manda confirmOverCap:true y confirma', async () => {
+describe('§FOTO-STOCK · alta sin tope (FS-13)', () => {
+  it('confirmar no manda confirmOverCap y confirma', async () => {
     const { h, id } = await ready();
     confirmItem.mockResolvedValue(ok);
     await act(async () => {
-      await h.result.current.confirm(id, { overCapOk: true });
+      await h.result.current.confirm(id);
     });
-    expect(confirmItem.mock.calls[0][0].confirmOverCap).toBe(true);
+    expect('confirmOverCap' in confirmItem.mock.calls[0][0]).toBe(false);
     expect(h.result.current.shots[0].status).toBe('confirmed');
   });
 });

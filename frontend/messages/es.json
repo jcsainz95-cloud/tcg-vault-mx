@@ -1151,6 +1151,13 @@
     "incident": "La paquetería reportó un problema con tu paquete. Lo estamos revisando; el avance se verá aquí.",
     "returning": "Tu paquete va de regreso; revisamos qué pasó."
   },
+  "buylistCap": {
+    "capNone": "Por ahora no compramos más de esta carta",
+    "capUpTo": "Por ahora aceptamos hasta {count} de esta carta",
+    "capFormNote": "Algunas cartas de tu lista no se pueden aceptar en esa cantidad. No se envió nada: revisa las marcadas y ajusta tu lista.",
+    "capAdjust": "Ajustar mi lista",
+    "capUnavailable": "No pudimos revisar ahora cuántas cartas podemos aceptar. No se envió nada; inténtalo de nuevo en unos minutos."
+  },
   "buylist": {
     "verticalLabel": "Buylist",
     "title": "Vender mis cartas",
@@ -10732,20 +10739,17 @@
       "usageLink": "Uso y costo de la lectura por foto",
       "stock": {
         "line": "En tienda {total} de {cap}",
+        "lineAlta": "En tienda {total}",
         "show": "Ver por versión",
         "hide": "Ocultar",
         "none": "Ninguna copia en tienda.",
         "unknown": "No se pudo contar",
         "unknownHint": "No pudimos contar lo que tienes de esta carta. Revisa antes de dar de alta.",
         "warn": "Ya tienes {total}; con {count, plural, one {esta} other {estas #}} pasarías de {cap}",
-        "dialogTitle": "Pasarías el tope de copias",
-        "dialogUnknown": "No pudimos contar lo que tienes de esta carta, así que no sabemos si {count, plural, one {esta copia pasaría} other {estas # copias pasarían}} el tope. ¿La das de alta igual?",
-        "dialogYes": "Dar de alta igual",
-        "dialogNo": "Cancelar",
         "settingsLink": "Tope de copias por carta",
         "settingsTitle": "Tope de copias por carta",
-        "settingsLead": "Cuántas copias de una misma carta quieres tener como máximo. El cotizador avisa y el alta pide confirmación; nunca bloquea una compra ya hecha.",
-        "maxLabel": "Máximo de copias por carta",
+        "settingsLead": "Cuántas copias de una misma carta quieres tener como máximo. El cotizador avisa; la compra pública del cliente lo aplica y en el alta es solo un indicador, nunca bloquea.",
+        "maxLabel": "Máximo de copias por carta (alta lo muestra; la compra pública y el cotizador lo aplican)",
         "maxHint": "Entero de {min} a {max}.",
         "maxInvalid": "Escribe un número entero de {min} a {max}.",
         "save": "Guardar",

@@ -771,6 +771,48 @@ test.describe('buylist · solicitud con KYC/INE (AC 14; contrato §6/§8)', () =
     await expect(clabe).toBeFocused();
   });
 
+  // §FOTO-STOCK §7 (FS-16/20): tope por carta en la compra pública. Mock: `tcg.mock.buylistCap` = cupo por carta (`0`, `N` o `down`).
+  async function toSolicitud(page: Page, cap: string) {
+    mockOnly('carta literal «Charizard» del fixture + tope simulado por localStorage');
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.addInitScript((c) => window.localStorage.setItem('tcg.mock.buylistCap', c), cap);
+    await loginAs(page, 'customer');
+    await page.goto('/es/buylist');
+    await addFromBinder(page, 'Charizard');
+    await openCart(page);
+    await ensureMinimumReached(page);
+    await page.getByRole('button', { name: /Enviar solicitud/ }).click();
+    await page.waitForURL(/\/es\/buylist\/solicitud$/);
+    const dialog = page.getByRole('region', { name: t('es', 'buylist.requestTitle') });
+    await choosePickupAddress(dialog);
+    await dialog.getByLabel(/CLABE/).fill('002010077777777771');
+    return dialog;
+  }
+  const noOverflow375 = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+
+  test('FS-20 · cupo 0: la línea lo dice, el envío da 409, el aviso se explica y «Ajustar mi lista» quita la carta (375 px)', async ({ page }) => {
+    test.slow();
+    const dialog = await toSolicitud(page, '0');
+    await expect(dialog.getByTestId('card-cap-note').first()).toHaveText(t('es', 'buylistCap.capNone'));
+    await dialog.getByRole('button', { name: t('es', 'buylist.submit') }).click();
+    await expect(dialog.getByText(t('es', 'buylistCap.capFormNote'))).toBeVisible();
+    await expect(page.getByText(t('es', 'buylist.created'))).toHaveCount(0);
+    await expect(dialog.getByTestId('card-cap-note').first()).not.toContainText(/inventario|existencia/i);
+    await noOverflow375(page);
+    await dialog.getByTestId('card-cap-adjust').click();
+    await expect(page.getByText(t('es', 'buylist.cartEmpty'))).toBeVisible();
+  });
+
+  test('FS-16 · 503 del conteo: error recuperable, nada se creó y el botón sigue vivo (375 px)', async ({ page }) => {
+    test.slow();
+    const dialog = await toSolicitud(page, 'down');
+    const submit = dialog.getByRole('button', { name: t('es', 'buylist.submit') });
+    await submit.click();
+    await expect(dialog.getByText(t('es', 'buylistCap.capUnavailable'))).toBeVisible();
+    await expect(submit).toBeEnabled();
+    await noOverflow375(page);
+  });
+
   /**
    * SMOKE @real — VENDER: descubre la carta cotizable más barata del binder quoter (raw,
    * env-agnóstico), la agrega desde su teja y crea la solicitud (`POST /buylist/requests`):

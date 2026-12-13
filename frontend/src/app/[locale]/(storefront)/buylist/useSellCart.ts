@@ -264,6 +264,7 @@ function payloadToQuote(p: BuylistQuotePayload, prev: BuylistQuoteResponse): Buy
     ...(p.stampOptions?.length ? { stampOptions: p.stampOptions } : {}),
     ...(p.patternOptions?.length ? { patternOptions: p.patternOptions } : {}),
     ...(p.versions ? { versions: p.versions } : {}),
+    ...(p.atCap ? { atCap: true } : {}),
   };
 }
 

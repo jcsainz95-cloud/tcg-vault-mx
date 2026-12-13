@@ -1,6 +1,6 @@
 /**
  * §FOTO-STOCK (`docs/API_CONTRACT_FOTO_STOCK.md`): reglas de pantalla sobre `Candidate.stock`. Solo CONTEOS, nunca dinero.
- * El servidor es quien manda (revalida y da 409 `PHOTO_OVER_CAP`); aquí solo se avisa.
+ * Cotizador: solo avisa. Alta: sin tope (FS-13), solo indicador.
  */
 import type { PhotoCandidate, PhotoStock } from '@/lib/api/photo';
 
@@ -33,13 +33,4 @@ export function versionStock(c: Pick<PhotoCandidate, 'versions'>, pred: (v: NonN
 /** «Etiqueta (N)» cuando hay conteo; sin conteo, la etiqueta sola. */
 export function withCount(label: string, n: number | undefined): string {
   return n === undefined ? label : `${label} (${n})`;
-}
-
-/** Datos del aviso/diálogo de tope: `unknown` = el conteo falló (`stock:null`), no se asume cero. */
-export type OverCapInfo = { unknown: true; requested: number; cap?: undefined; total?: undefined } | { unknown?: false; total: number; requested: number; cap: number };
-
-export function overCapOf(c: PhotoCandidate | null, requested: number): OverCapInfo | null {
-  if (!c || c.kind !== 'single' || c.stock === undefined) return null;
-  if (c.stock === null) return { unknown: true, requested };
-  return wouldExceed(c.stock, requested) ? { total: c.stock.total, requested, cap: c.stock.cap } : null;
 }

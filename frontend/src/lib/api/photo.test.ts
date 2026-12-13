@@ -49,12 +49,9 @@ describe('§FOTO FT-33 · qué se encola', () => {
   });
 });
 
-describe('§FOTO-STOCK · confirmOverCap', () => {
-  it('va en el cuerpo (no en la línea) y solo cuando es true', () => {
-    const on = buildPhotoConfirmBody({ clientShotId: 'u', candidate: single, quantity: 3, language: 'en', finish: 'holofoil', confirmOverCap: true });
-    const off = buildPhotoConfirmBody({ clientShotId: 'v', candidate: single, quantity: 1, language: 'en', finish: 'holofoil' });
-    expect(on.confirmOverCap).toBe(true);
-    expect('confirmOverCap' in on.items[0]).toBe(false);
-    expect('confirmOverCap' in off).toBe(false);
+describe('§FOTO-STOCK · sin confirmOverCap (FS-13)', () => {
+  it('el cuerpo del alta nunca lleva confirmOverCap', () => {
+    const body = buildPhotoConfirmBody({ clientShotId: 'v', candidate: single, quantity: 3, language: 'en', finish: 'holofoil' });
+    expect(JSON.stringify(body)).not.toMatch(/confirmOverCap/);
   });
 });

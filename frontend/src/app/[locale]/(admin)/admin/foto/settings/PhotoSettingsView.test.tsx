@@ -26,7 +26,7 @@ describe('§FOTO-STOCK · ajuste del tope (FS-6)', () => {
   it('rango 1..1000: 0, 1001 y no enteros no se envían; 25 sí', async () => {
     patch.mockResolvedValue({ photo_max_copies_per_card: 25 });
     view();
-    const input = (await screen.findByLabelText('Máximo de copias por carta')) as HTMLInputElement;
+    const input = (await screen.findByLabelText('Máximo de copias por carta (alta lo muestra; la compra pública y el cotizador lo aplican)')) as HTMLInputElement;
     expect(input.value).toBe('10');
     for (const bad of ['0', '1001', '2.5', '']) {
       fireEvent.change(input, { target: { value: bad } });

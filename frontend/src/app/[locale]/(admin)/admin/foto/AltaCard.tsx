@@ -103,7 +103,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
   return (
     <ShotShell shot={shot} tone="alta" statusLabel={ts(statusKey(shot))} onRemove={onRemove}>
       <CandidateSummary c={c} />
-      {!done && <StockLine c={c} requested={requested ?? e.quantity} />}
+      {!done && <StockLine c={c} requested={requested ?? e.quantity} alta />}
 
       {done ? (
         <div role="status" className="flex flex-col gap-1 border-l-2 border-success pl-3 text-sm">

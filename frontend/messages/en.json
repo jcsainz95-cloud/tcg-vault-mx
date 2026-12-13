@@ -1151,6 +1151,13 @@
     "incident": "The carrier reported a problem with your package. We are looking into it; progress will show here.",
     "returning": "Your package is heading back; we are checking what happened."
   },
+  "buylistCap": {
+    "capNone": "For now we are not buying more of this card",
+    "capUpTo": "For now we accept up to {count} of this card",
+    "capFormNote": "Some cards on your list cannot be accepted in that quantity. Nothing was sent: check the marked ones and adjust your list.",
+    "capAdjust": "Adjust my list",
+    "capUnavailable": "We could not check right now how many cards we can accept. Nothing was sent; please try again in a few minutes."
+  },
   "buylist": {
     "verticalLabel": "Buylist",
     "title": "Sell my cards",
@@ -10732,20 +10739,17 @@
       "usageLink": "Photo reading usage and cost",
       "stock": {
         "line": "In store {total} of {cap}",
+        "lineAlta": "In store {total}",
         "show": "By version",
         "hide": "Hide",
         "none": "No copies in store.",
         "unknown": "Could not count",
         "unknownHint": "We could not count what you have of this card. Check before adding it.",
         "warn": "You already have {total}; with {count, plural, one {this one} other {these #}} you would go over {cap}",
-        "dialogTitle": "You would pass the copy limit",
-        "dialogUnknown": "We could not count what you have of this card, so we do not know if {count, plural, one {this copy would} other {these # copies would}} pass the limit. Add {count, plural, one {it} other {them}} anyway?",
-        "dialogYes": "Add anyway",
-        "dialogNo": "Cancel",
         "settingsLink": "Copy limit per card",
         "settingsTitle": "Copy limit per card",
-        "settingsLead": "The most copies of one card you want to hold. Quote warns and Add asks for confirmation; it never blocks a purchase already made.",
-        "maxLabel": "Maximum copies per card",
+        "settingsLead": "The most copies of one card you want to hold. Quote warns; the public buylist enforces it and Add only shows it as an indicator, never blocking.",
+        "maxLabel": "Maximum copies per card (Add shows it; the public buylist and Quote apply it)",
         "maxHint": "Whole number from {min} to {max}.",
         "maxInvalid": "Enter a whole number from {min} to {max}.",
         "save": "Save",
