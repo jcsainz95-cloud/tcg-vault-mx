@@ -491,14 +491,21 @@ export class SaleDecisionService {
     // Con `mode ≠ on` (o sin fuente) la decisión sale tal cual.
     if (skuKeyOfItem(item) == null) return d;
     const ctx = batch?.costFloor ?? (await this.costFloorContextFor([item]));
-    // Precio del dueño con liberación VIGENTE (mismo `Po`): vende a `max(Pm, mínimo de la pieza)`, nunca a `Po` ⇒ se mide `Pm` sin el precio del dueño.
-    let pm: number | null = null;
-    const rel = ctx.mode === 'on' ? ctx.pieces?.get(item.id) : undefined;
-    const relKey = skuKeyOfItem(item);
-    if (rel != null && relKey != null && pieceMinOf(ctx.skus.get(relKey), rel.releasedPriceCents) != null && isOwnerPriceDecision(d) && d.unitPriceCents === rel.ownPriceCents) {
-      pm = await this.marketPriceIgnoringOwner(item, dials, batch);
-    }
+    const pm = await this.releasedOwnerPm(d, item, ctx, dials, batch);
     return applyCostFloor(d, item, ctx, dials, pm);
+  }
+
+  /**
+   * Precio del dueño con liberación VIGENTE (mismo `Po`): vende a `max(Pm, mínimo de la pieza)`, nunca a `Po` ⇒ se mide `Pm` sin el precio del dueño.
+   * `null` si la pieza no está en ese caso (o sin mercado). Lo usan `decide` y la corrida (B-1: la fila persistida = lo que cobra `decide`).
+   */
+  async releasedOwnerPm(d: SaleDecision, item: SaleItem, ctx: CostFloorContext, dials: IvaDials, batch?: SaleDecisionBatch): Promise<number | null> {
+    const rel = ctx.mode === 'on' ? ctx.pieces?.get(item.id) : undefined;
+    const key = skuKeyOfItem(item);
+    if (rel != null && key != null && pieceMinOf(ctx.skus.get(key), rel.releasedPriceCents) != null && isOwnerPriceDecision(d) && d.unitPriceCents === rel.ownPriceCents) {
+      return this.marketPriceIgnoringOwner(item, dials, batch);
+    }
+    return null;
   }
 
   /** `Pm` de una pieza como si NO tuviera precio del dueño (ni override de variante): el precio normal con mercado, o `null` sin mercado. */

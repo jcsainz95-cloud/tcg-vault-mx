@@ -268,6 +268,15 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
     return out;
   }
 
+  /**
+   * ⭐ PISO-ANTES-DE-ON (2): el reloj de la BD (`clock_timestamp()`, uno para todas las instancias) para la guarda de frescura de mercado. ⛔ `new Date()` del
+   * proceso: entre instancias con relojes desfasados invertiría «la evaluación que escribió después».
+   */
+  async dbNow(client: Prisma.TransactionClient | PrismaService = this.prisma): Promise<Date> {
+    const [{ now }] = await client.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+    return now;
+  }
+
   /** ⭐ M8: con `joinTx` la evaluación corre DENTRO de la transacción del llamante (los candados `xact` duran hasta su commit); sin ella abre la suya. */
   private inTx<T>(joinTx: Prisma.TransactionClient | undefined, fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     return joinTx ? fn(joinTx) : this.prisma.$transaction(fn);
@@ -293,11 +302,13 @@ export class CostFloorService implements OnModuleInit, CostFloorSource {
         const r = evaluateCostFloor({ stats: st.get(key)!, marketPriceCents: markets.get(key) ?? null, cfg, existing: (cur as unknown as ExistingCostFloorRow) ?? null, now });
         // ⭐ M8-3 (TOCTOU de mercado): `Pm` se leyó en `marketReadAt`, fuera del candado. Si otra evaluación escribió este SKU después, ese `Pm` puede estar
         // viejo: solo se aplica lo que FRENA (más seguro); lo que libera o refresca (borrar/recuperar, upsert sin evento) se difiere y se re-encola.
-        if (marketReadAt && cur?.evaluatedAt && cur.evaluatedAt > marketReadAt && (r.action === 'delete' || (r.action === 'upsert' && r.event !== 'blocked'))) {
+        if (marketReadAt && cur?.evaluatedAt && cur.evaluatedAt >= marketReadAt && (r.action === 'delete' || (r.action === 'upsert' && r.event !== 'blocked'))) {
           res.stale.push(key);
           return;
         }
         if (r.action === 'upsert') {
+          // ⭐ PISO-ANTES-DE-ON (2): `evaluatedAt` (la marca que compara la guarda) es el reloj de la BD, tomado BAJO el candado; `now` solo gobierna la lógica de tiempos.
+          r.row = { ...r.row, evaluatedAt: await this.dbNow(tx) };
           await tx.costFloorSku.upsert({ where: { skuKey: key }, create: { skuKey: key, ...r.row }, update: r.row });
           if (r.event === 'blocked') {
             res.blocked += 1;

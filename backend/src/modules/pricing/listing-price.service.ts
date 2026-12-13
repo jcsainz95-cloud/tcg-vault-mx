@@ -194,10 +194,10 @@ export async function liveSalesFor(
  * §PISO-COSTO F1 — el efecto del freno sobre una venta ya decidida (fila o crudo): `held` si el SKU está frenado, `max(P, mínimo)` si está
  * liberado. Con `mode ≠ on` es la identidad. La MISMA `applyCostFloor` que corre `decide`.
  */
-export function applyCostFloorToSale(s: PieceSale, item: SaleItem, ctx: CostFloorContext, dials: IvaDials): PieceSale {
+export function applyCostFloorToSale(s: PieceSale, item: SaleItem, ctx: CostFloorContext, dials: IvaDials, pmOfOwnerPiece: number | null = null): PieceSale {
   if (s.kind !== 'priced' || ctx.mode !== 'on') return s;
   try {
-    return { ...s, decision: applyCostFloor(s.decision, item, ctx, dials) };
+    return { ...s, decision: applyCostFloor(s.decision, item, ctx, dials, pmOfOwnerPiece) };
   } catch (e) {
     if (isCostFloorHeld(e)) return { kind: 'held', reference: s.reference };
     throw e;
@@ -238,6 +238,11 @@ const DRAIN_QUEUED_BATCH = 200;
  */
 export const DRAIN_RUNNING_STALE_MS = 15 * 60_000;
 
+/** PISO-S1: cuántas veces seguidas se re-encola un SKU diferido por la guarda de frescura (con marca adelantada seguiría difiriendo para siempre). */
+const DEFER_MAX_RETRIES = 3;
+/** PISO-S1: espera antes del reintento n (n ≥ 2): `n-1` × esto; el primero va sin espera. */
+const DEFER_RETRY_DELAY_MS = 500;
+
 /** D9-7: a cuántos `partial` consecutivos de `formulaTick` se alerta. */
 const FORMULA_PARTIAL_ALERT_AT = 3;
 
@@ -249,6 +254,11 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   /** Encolados aún no lanzados, por disparador: `null` = alcance completo; `Set` = esas piezas. */
   private readonly queued = new Map<ListingPriceRunTrigger, Set<string> | null>();
   private flushScheduled = false;
+  /** PISO-ANTES-DE-ON (4): ids de piezas con SKU diferido por la guarda de frescura, fundidos en UN paso de la cadena. */
+  private readonly pendingSkuItems = new Set<string>();
+  private skuFlushScheduled = false;
+  /** PISO-S1: reintentos seguidos de re-encolado por SKU diferido (se borra cuando una evaluación del SKU ya no difiere). Tope: `DEFER_MAX_RETRIES`. */
+  private readonly deferAttempts = new Map<string, number>();
   private destroyed = false;
   private drainTimer: NodeJS.Timeout | null = null;
   private drainChain: Promise<number> = Promise.resolve(0);
@@ -341,7 +351,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   async prepareCostFloorEval(items: readonly SaleItem[]): Promise<CostFloorPrepared | null> {
     if (!this.costFloor) return null;
     try {
-      const readAt = new Date(); // M8-3: instante ANTERIOR a leer el mercado (guarda de frescura bajo el candado)
+      const readAt = await this.costFloor.dbNow(); // M8-3 + PISO-ANTES-DE-ON (2): instante (reloj de la BD) ANTERIOR a leer el mercado (guarda de frescura bajo el candado)
       const cfg = await this.costFloor.config();
       if (cfg.mode === 'off') return { kind: 'off' };
       const dials = await this.settings.getIvaDials();
@@ -388,7 +398,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
         if (!prep || prep.kind === 'off') throw new Error('sin lectura previa de mercado (el modo cambió entre la lectura y la transacción)');
         if (prep.kind === 'failed') throw prep.error;
         const ev = await this.costFloor.evaluateSkus(prep.markets, cfg, new Date(), tx, prep.readAt);
-        if (ev.stale.length > 0) void this.enqueueSkuOfItems(prep.ids); // M8-3: lo diferido lo re-evalúa una corrida con Pm fresco
+        this.requeueDeferred(items.filter((i) => i.status !== 'reserved'), ev.stale, prep.markets.keys()); // M8-3: lo diferido lo re-evalúa una corrida con Pm fresco (con tope)
         await this.costFloor.evaluatePieces(prep.owners, prep.ids, cfg, new Date(), tx);
       }
       if (savepoint && tx) await tx.$executeRaw`RELEASE SAVEPOINT cost_floor_eval`;
@@ -502,15 +512,58 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   /**
    * §PISO-COSTO F1 (§3, PC-12) — `cost_change` de los SKU de estas piezas (entraron o salieron de las existencias): se reevalúan las piezas
    * restantes de CADA SKU afectado y SOLO esos. Nunca lanza.
+   *
+   * PISO-ANTES-DE-ON (3): el re-encolado por frescura (`ev.stale`) vive en memoria y se pierde al reiniciar, y ESO ES SEGURO: lo diferido es solo lo que
+   * LIBERA o refresca (nunca lo que frena); la fila vigente (blocked/held) sigue mandando, `decide` en vivo es la red del precio, y lo recoge la próxima
+   * evaluación del SKU (publicación, cambio de existencias o la corrida `daily`). Perderlo retrasa una recuperación; jamás deja una pieza a mercado.
    */
   enqueueSkuOfItems(itemIds: readonly string[]): Promise<unknown> {
-    this.chain = this.chain
-      .then(async () => {
-        const pieces = await this.skuPieceIds(itemIds);
-        if (pieces.length > 0) void this.enqueue('cost_change', pieces);
-      })
-      .catch((e: Error) => this.logger.error(`listing-price cost_change: no se pudo leer el alcance: ${e.message}`));
+    // PISO-ANTES-DE-ON (4): una ráfaga se FUNDE: los ids se acumulan y UN solo paso de la cadena los resuelve (antes: N lecturas de alcance para N avisos).
+    for (const id of itemIds) this.pendingSkuItems.add(id);
+    if (!this.skuFlushScheduled) {
+      this.skuFlushScheduled = true;
+      this.chain = this.chain
+        .then(async () => {
+          this.skuFlushScheduled = false;
+          const ids = [...this.pendingSkuItems];
+          this.pendingSkuItems.clear();
+          const pieces = await this.skuPieceIds(ids);
+          if (pieces.length > 0) void this.enqueue('cost_change', pieces);
+        })
+        .catch((e: Error) => this.logger.error(`listing-price cost_change: no se pudo leer el alcance: ${e.message}`));
+    }
     return this.chain;
+  }
+
+  /**
+   * PISO-S1 (+ m-2): re-encola SOLO las piezas de los SKU diferidos (`staleKeys`) y con tope: el 1.er reintento va sin espera, el 2.º y el 3.º con espera
+   * creciente; después se deja de insistir (la próxima publicación, cambio de existencias o `daily` lo recoge). Los SKU que ya no difieren reinician su cuenta.
+   */
+  private requeueDeferred(items: readonly SaleItem[], staleKeys: readonly string[], evaluatedKeys: Iterable<string>): void {
+    const stale = new Set(staleKeys);
+    for (const k of evaluatedKeys) if (!stale.has(k)) this.deferAttempts.delete(k);
+    const byAttempt = new Map<number, string[]>();
+    const seen = new Set<string>();
+    for (const k of stale) {
+      const n = (this.deferAttempts.get(k) ?? 0) + 1;
+      if (n > DEFER_MAX_RETRIES) {
+        this.logger.warn(`cost-floor: SKU ${k} sigue diferido tras ${DEFER_MAX_RETRIES} reintentos; se deja a la próxima evaluación`);
+        continue;
+      }
+      this.deferAttempts.set(k, n);
+      seen.add(k);
+      byAttempt.set(n, []);
+    }
+    for (const it of items) {
+      const k = skuKeyOfItem(it);
+      if (k == null || !seen.has(k)) continue;
+      byAttempt.get(this.deferAttempts.get(k)!)!.push(it.id);
+    }
+    for (const [n, ids] of byAttempt) {
+      if (ids.length === 0) continue;
+      if (n <= 1) void this.enqueueSkuOfItems(ids);
+      else setTimeout(() => { if (!this.destroyed) void this.enqueueSkuOfItems(ids); }, (n - 1) * DEFER_RETRY_DELAY_MS).unref?.();
+    }
   }
 
   /** Las piezas en alcance (existencias de plataforma) de CADA SKU al que pertenecen estas piezas. */
@@ -618,6 +671,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     let heldN = 0;
     let skipped = 0;
     let scope = 0;
+    const deferred: { items: SaleItem[]; stale: string[]; keys: string[] }[] = [];
     try {
       // §PISO-COSTO F1: los diales del freno, UNA lectura por corrida (`off` ⇒ ni se evalúa ni se aplica nada).
       const cfCfg = this.costFloor ? await this.costFloor.config() : null;
@@ -639,6 +693,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       scope = items.length;
       for (let i = 0; i < items.length; i += LISTING_PRICE_BATCH_SIZE) {
         const chunk = items.slice(i, i + LISTING_PRICE_BATCH_SIZE);
+        // ⭐ PISO-ANTES-DE-ON (1)+(2): instante (reloj de la BD) ANTERIOR a leer el mercado de este lote: la MISMA guarda de frescura que `publish`.
+        const marketReadAt = this.costFloor && cfCfg && cfCfg.mode !== 'off' ? await this.costFloor.dbNow() : undefined;
         const batch = await this.decider.loadBatch(chunk);
         // ⭐ §PISO-COSTO F1: primero el precio CRUDO (sin freno) para medir `Pm`; luego se evalúa el SKU y se aplica el MISMO efecto que `decide`.
         let sales = await liveSalesFor(this.decider, chunk, dials, { ...batch, costFloor: COST_FLOOR_OFF });
@@ -654,12 +710,21 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
             // `Pm` = P normal con mercado; si las piezas del SKU difieren (no debería), el MENOR (lado conservador del freno).
             markets.set(key, pm == null ? (prev ?? null) : prev == null ? pm : Math.min(prev, pm));
           }
-          await this.costFloor.evaluateSkus(markets, cfCfg);
+          const ev = await this.costFloor.evaluateSkus(markets, cfCfg, new Date(), undefined, marketReadAt);
+          // Lo diferido (otra evaluación escribió el SKU DESPUÉS de leer este `Pm`) lo re-evalúa una corrida con `Pm` fresco; mientras, la fila vigente (más segura) manda.
+          deferred.push({ items: chunk, stale: ev.stale, keys: [...markets.keys()] });
           // Precio del dueño: `N(Po) < C` ⇒ fila `held` (caché del panel y del candado de la reserva); las demás filas del lote se limpian.
           await this.costFloor.evaluatePieces(ownerEntriesOf(chunk, sales), chunk.filter((c) => c.status !== 'reserved').map((c) => c.id), cfCfg);
           cfCtx = await this.costFloor.contextFor([...markets.keys()], chunk.map((c) => c.id));
           const byId = new Map(chunk.map((c) => [c.id, c]));
-          sales = new Map([...sales].map(([id, sv]) => [id, applyCostFloorToSale(sv, byId.get(id)!, cfCtx, dials)]));
+          // B-1: una pieza liberada con precio del dueño vende a `max(Pm, mínimo)`: `Pm` se mide aquí igual que en `decide`.
+          const next = new Map<string, PieceSale>();
+          for (const [id, sv] of sales) {
+            const it = byId.get(id)!;
+            const pm = sv.kind === 'priced' ? await this.decider.releasedOwnerPm(sv.decision, it, cfCtx, dials, { ...batch, costFloor: COST_FLOOR_OFF }) : null;
+            next.set(id, applyCostFloorToSale(sv, it, cfCtx, dials, pm));
+          }
+          sales = next;
         }
         await this.prisma.$transaction(
           async (tx) => {
@@ -694,6 +759,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
           { timeout: 120_000 },
         );
       }
+      for (const d of deferred) this.requeueDeferred(d.items, d.stale, d.keys);
       // Precio del dueño: las filas del caché de piezas vendidas/retiradas salen (la liberación no sobrevive a la salida de existencias).
       if (this.costFloor && cfCfg?.mode === 'on') await this.costFloor.purgePieceRows().catch((e: Error) => this.logger.error(`cost-floor: limpieza de piezas falló: ${e.message}`));
       // Fuera de alcance (vendida, apartada, retirada…) ⇒ su fila sale: si vuelve a la venta, el lector la precia en vivo y
