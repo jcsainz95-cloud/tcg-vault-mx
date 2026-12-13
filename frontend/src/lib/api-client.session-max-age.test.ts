@@ -110,3 +110,29 @@ describe('LIVE-2 · 401 del refresh con reason=session_max_age (DS §81 F-3)', (
     expect(consumeSessionMaxAgeLogout()).toBe(false);
   });
 });
+
+describe('Refresh transitorio no expulsa (dueño 2026-12-13)', () => {
+  it.each([429, 500, 502, 503])('refresh %i ⇒ conserva tokens y usuario; el 401 original propaga', async (status) => {
+    fetchMock.mockResolvedValueOnce(res(401, UNAUTH)).mockResolvedValueOnce(res(status, { error: { code: 'X', message: 'x' } }));
+    await callAndFail();
+    expect(getToken()).toBe('old.access');
+    expect(getRefreshToken()).toBe('old.refresh');
+    expect(getStoredUser()).not.toBeNull();
+  });
+
+  it('error de red en el refresh ⇒ conserva tokens', async () => {
+    fetchMock.mockResolvedValueOnce(res(401, UNAUTH)).mockRejectedValueOnce(new TypeError('network'));
+    await callAndFail();
+    expect(getToken()).toBe('old.access');
+    expect(getRefreshToken()).toBe('old.refresh');
+    expect(getStoredUser()).not.toBeNull();
+  });
+
+  it.each([401, 403])('refresh %i ⇒ sí cierra la sesión local', async (status) => {
+    fetchMock.mockResolvedValueOnce(res(401, UNAUTH)).mockResolvedValueOnce(res(status, { error: { code: 'UNAUTHENTICATED', message: 'x' } }));
+    await callAndFail();
+    expect(getToken()).toBeNull();
+    expect(getRefreshToken()).toBeNull();
+    expect(getStoredUser()).toBeNull();
+  });
+});

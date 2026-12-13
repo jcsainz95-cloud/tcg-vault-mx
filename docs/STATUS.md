@@ -136,11 +136,12 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 - B-1: la corrida escribe `max(Pm, mínimo)` en la fila de la pieza liberada (`SaleDecisionService.releasedOwnerPm`, extraído de `decide`, + `applyCostFloorToSale(…, pm)`); fila, ficha, quote, `salesFor`, `decide` y pedido coinciden. I-1/PISO-S1: release de SKU y pieza con `dbNow(tx)`; re-encolado por frescura con tope (1.º inmediato, luego 500 ms×n, máx. 3 por SKU, `deferAttempts`) y solo de los SKU diferidos (m-2). m-3: D9-6 con `timeout` 60 s en su tx. Sin migración ni contrato.
 - I-2: `piso-costo-m8` (1)(1b)(1c)(1d)(1e)(1f)(1g)(1h)(1i)(4) y `piso-costo-f1` PC-26b (B-1). Mutantes M1,M5,M7,M8,M9,M10,M11,M12 (sin tope),M13 (`new Date()` en release),M14 (lote entero): 10/10 mueren.
 
-## Frontend (frontend) — 2026-12-13 · §FOTO-STOCK §8 (FS-27), FS-28, menores M-3/M-6 · local, sin push · pendiente gate qa + seguridad-lead
-- FS-27: 409 `BUYLIST_OPEN_LIMIT {open,max}` en `BuylistKycForm`: aviso con el copy de §8.5 (es/en, `{max}` del servidor), «Tu lista sigue aquí», enlace a «Mis solicitudes» (`/orders?tab=ventas`); no toca el carrito, botón vivo. Textos en `buylistCap` (fuera de la portada). Ajuste `buylist_max_open_requests` (1..20, default 3 si falta) en Foto › Ajustes junto al tope por carta; PATCH parcial (solo lo tocado). Mocks: `tcg.mock.buylistOpenLimit`=N.
-- FS-28: `addFromMasterSet` agrega al instante y llama `quote/batch` con UN ítem (la carta agregada); si `atCap`, marca las líneas (`markAtCap` en `useSellCart`) y pinta `BuylistCardCapNote` bajo «agregado» (`added-cap-note`). Si el lote falla no avisa: la puerta real es el 409 del envío.
-- M-3: `BuylistCardCapNote` N=1 (es/en); `adjustToCaps` extraído a `solicitud/adjust-to-caps.ts` (puro) con 7 pruebas (cupo ≥1, repartido entre versiones, sin cupos no recorta). M-6: comentario de `StockLine.tsx:17`.
-- Medido: tsc 0; lint 0 errores; vitest 128 archivos/1282 (buylist, domain, master-set, admin/foto, lib/api, i18n) + `layout.messages` e `i18n-parity` 62/62; e2e mock `buylist.spec.ts -g "FS-2[078]|FS-16"` 6/6 a 360, 375, 414 px sin desborde; censo e2e = baseline (mockOnly 182, sin crecer). NO MEDIDO: contra el backend real (el backend aún no expone `buylist_max_open_requests` en `/admin/photo/settings`; sin la clave el campo muestra 3).
+## Frontend (frontend) — 2026-12-13 · «el panel me saca» + WhatsApp en Preparar · local, sin push · pendiente gate qa
+- Inactividad: `super_admin` exento (`inactivity.tsx`); otros roles (5 min) cierran SOLO local con `clearClientSession` (sin `/auth/logout`, no sube `tokenVersion`). Riesgo: el refresh token del servidor no se revoca al cerrar por inactividad (antes sí); expira por el tope de 7 días.
+- Refresh (`api-client.ts`): solo 401/403 del `/auth/refresh` limpian sesión; 429, 5xx y red conservan tokens y el 401 original propaga.
+- WhatsApp: causa = el botón iba dentro del bloque de dirección, plegado (`hidden sm:flex`) en móvil/paso `collect`. Ahora vive en la cabecera de `ShipPreparationCard` (envío, Lak, retiro, accesorios); sin teléfono válido ⇒ «Sin WhatsApp» atenuado (`whatsappNone` es/en).
+- ABIERTO (arquitecto): `VaultPreparationOrderDTO` (`VaultPlacementCard`) NO trae teléfono (`customer` solo `email`); sin campo no hay botón ahí. Pedir `customer.phone` al contrato.
+- Medido: tsc 0; eslint 0 en lo tocado; vitest m4 + inactivity + api-client + session 395/395 (29 archivos).
 
 
 ## Cierre de stream / release (devops)

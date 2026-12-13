@@ -3524,6 +3524,7 @@
       "postalCode": "CP",
       "phone": "Tel",
       "whatsapp": "WhatsApp",
+      "whatsappNone": "Sin WhatsApp",
       "whatsappAria": "Escribir por WhatsApp a {name} sobre el pedido {folio}",
       "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
       "whatsappMsgLak": "Hola {name}, te escribimos de TCG HUNT para agendar la entrega de tu pedido {folio} en Lak Rincón Deli.",

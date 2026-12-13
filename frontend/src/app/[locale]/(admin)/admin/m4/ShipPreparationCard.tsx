@@ -588,6 +588,19 @@ export function ShipPreparationCard({
               </Link>
             )}
           </div>
+          {/* WhatsApp SIEMPRE visible en la cabecera (también en móvil y en el paso `collect`, donde la dirección va
+              plegada). Sin teléfono válido ⇒ «Sin WhatsApp» atenuado, no un hueco. Teléfono: `shipTo.phone` del DTO. */}
+          <div className="print:hidden" data-testid={`prep-contact-${shipmentId}`}>
+            <WhatsappButton
+              phone={shipTo.phone}
+              recipientName={shipTo.recipientName ?? order.customer.fullName}
+              folio={ref}
+              isLak={isLak}
+              testId={`prep-whatsapp-${shipmentId}`}
+              showWhenMissing
+              className=""
+            />
+          </div>
         </div>
         <AgeStamp iso={order.requestedAt} locale={locale} t={t} />
       </header>
@@ -647,7 +660,6 @@ export function ShipPreparationCard({
         </p>
         <p className="print:hidden">
           <span className={LABEL}>{tm4('phone')}</span> <span className="tabular">{shipTo.phone}</span>
-          <WhatsappButton phone={shipTo.phone} recipientName={shipTo.recipientName ?? order.customer.fullName} folio={ref} isLak={isLak} testId={`prep-whatsapp-${shipmentId}`} />
         </p>
         {/* ⭐ §43.8a (FS-20): la dirección del ENVÍO se corrigió en «Capturar guía»; sin `print:hidden` (sirve en la hoja). */}
         {shipTo.addressCorrected && (

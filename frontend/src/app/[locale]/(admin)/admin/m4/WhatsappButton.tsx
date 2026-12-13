@@ -24,17 +24,32 @@ export function WhatsappButton({
   folio,
   isLak = false,
   testId,
+  showWhenMissing = false,
+  className = 'ml-2',
 }: {
   phone: string | null | undefined;
   recipientName: string | null | undefined;
   folio: string;
   isLak?: boolean;
   testId?: string;
+  /** Sin teléfono válido: pinta «Sin WhatsApp» atenuado (no un hueco). Solo las tarjetas de Preparar lo piden. */
+  showWhenMissing?: boolean;
+  className?: string;
 }) {
   const tm4 = useTranslations('admin.m4');
   const name = firstNameOf(recipientName);
   const href = adminWhatsappUrl(phone, tm4(isLak ? 'whatsappMsgLak' : 'whatsappMsg', { name, folio }));
-  if (!href) return null;
+  if (!href) {
+    if (!showWhenMissing) return null;
+    return (
+      <span
+        data-testid={testId ? `${testId}-none` : undefined}
+        className={`${className} inline-flex min-h-8 items-center border border-border px-3 text-xs uppercase tracking-wide text-muted`}
+      >
+        {tm4('whatsappNone')}
+      </span>
+    );
+  }
   return (
     <a
       href={href}
@@ -42,7 +57,7 @@ export function WhatsappButton({
       rel="noopener noreferrer"
       data-testid={testId}
       aria-label={tm4('whatsappAria', { name, folio })}
-      className="ml-2 inline-flex min-h-11 items-center border border-text px-3 text-xs font-semibold uppercase tracking-wide text-text hover:bg-text hover:text-bg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-8"
+      className={`${className} inline-flex min-h-11 items-center border border-text px-3 text-xs font-semibold uppercase tracking-wide text-text hover:bg-text hover:text-bg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-8`}
     >
       {tm4('whatsapp')}
     </a>

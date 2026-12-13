@@ -167,16 +167,21 @@ function isAuthPath(path: string): boolean {
 // single-flight se mantiene para (a) evitar llamadas redundantes a /auth/refresh y (b) la carrera
 // last-write-wins al persistir el par nuevo en localStorage (varios setToken/setRefreshToken
 // pisándose). El resto reutiliza la misma promesa.
-let refreshInFlight: Promise<TokenPair | null> | null = null;
+interface RefreshOutcome {
+  pair: TokenPair | null;
+  /** `true` solo si el servidor rechazó el refresh token (401/403): única causa para cerrar la sesión local. */
+  rejected: boolean;
+}
+let refreshInFlight: Promise<RefreshOutcome> | null = null;
 
 /**
  * Canjea el refresh token por un TokenPair nuevo (contrato POST /auth/refresh) y lo persiste.
  * Usa `fetch` directo (NO apiRequest) para no re-entrar en el interceptor. Devuelve el par
  * nuevo, o `null` si no hay refresh token / el refresh es rechazado (401) / falla la red.
  */
-async function refreshTokens(): Promise<TokenPair | null> {
+async function refreshTokens(): Promise<RefreshOutcome> {
   const refreshToken = getRefreshToken();
-  if (!refreshToken) return null;
+  if (!refreshToken) return { pair: null, rejected: true };
   try {
     const res = await fetch(config.apiBaseUrl + '/auth/refresh', {
       method: 'POST',
@@ -184,29 +189,32 @@ async function refreshTokens(): Promise<TokenPair | null> {
       body: JSON.stringify({ refreshToken }),
     });
     if (!res.ok) {
+      // Solo 401/403 = refresh rechazado (sesión muerta). 429, 5xx o red = fallo transitorio: se
+      // conservan los tokens (el dueño era expulsado del panel por un 5xx/429 puntual).
+      if (res.status !== 401 && res.status !== 403) return { pair: null, rejected: false };
       // 401 → refresh inválido/expirado. LIVE-2 (contrato v1.84 §14.2; DS §81 F-3): el mismo `401
       // UNAUTHENTICATED` trae `details.reason: 'session_max_age'` cuando se alcanzó el tope absoluto
       // de la sesión. El cierre es el de siempre (`null` ⇒ `clearClientSession`); el `reason` solo
       // elige el texto del login, vía una marca de un solo uso (`session.ts`). Sin `reason` ⇒ nada.
       const body = (await res.json().catch(() => null)) as { error?: ApiError } | null;
       if (body?.error?.details?.reason === 'session_max_age') markSessionMaxAgeLogout();
-      return null;
+      return { pair: null, rejected: true };
     }
     const payload = (await res.json().catch(() => null)) as Partial<RefreshResponse> | null;
-    if (!payload?.accessToken || !payload?.refreshToken) return null;
+    if (!payload?.accessToken || !payload?.refreshToken) return { pair: null, rejected: false };
     setToken(payload.accessToken);
     setRefreshToken(payload.refreshToken);
     // v1.80 (C7): así el navegador con sesión abierta el día del despliegue recibe su dispositivo
     // conocido en el siguiente refresco, sin esperar a un login.
     storeDeviceToken(payload.deviceToken);
-    return { accessToken: payload.accessToken, refreshToken: payload.refreshToken };
+    return { pair: { accessToken: payload.accessToken, refreshToken: payload.refreshToken }, rejected: false };
   } catch {
-    return null; // error de red → tratar como fallo de refresh (no bloquear indefinidamente)
+    return { pair: null, rejected: false }; // error de red: transitorio, NO cierra la sesión
   }
 }
 
 /** Comparte una sola llamada de refresh entre requests concurrentes (single-flight). */
-function refreshTokensShared(): Promise<TokenPair | null> {
+function refreshTokensShared(): Promise<RefreshOutcome> {
   if (!refreshInFlight) {
     refreshInFlight = refreshTokens().finally(() => {
       refreshInFlight = null;
@@ -361,7 +369,7 @@ async function fetchWithSession(
   // (`allowRefresh`) y fuera de rutas de auth.
   let token = getToken();
   if (allowRefresh && !isAuthPath(path) && token && getRefreshToken() && isAccessTokenExpired(token)) {
-    const pair = await refreshTokensShared();
+    const { pair } = await refreshTokensShared();
     token = pair?.accessToken ?? getToken();
   }
   // PERF portada (§DYN.3): `Content-Type: application/json` SOLO si hay cuerpo JSON. En un GET
@@ -389,7 +397,7 @@ async function fetchWithSession(
   // WS-B — interceptor: el access token dura 15m; al vencer, cualquier request da 401.
   // Si hay refresh token y no es una ruta de auth, renovamos y reintentamos UNA vez.
   if (res.status === 401 && allowRefresh && !isAuthPath(path) && getRefreshToken()) {
-    const pair = await refreshTokensShared();
+    const { pair, rejected } = await refreshTokensShared();
     if (pair) {
       // Reintento único (allowRefresh=false ⇒ sin recursión de refresh ⇒ sin bucle).
       const retry = await fetchWithSession(path, opts, false, json);
@@ -397,9 +405,9 @@ async function fetchWithSession(
       if (retry.status === 401) clearClientSession();
       return retry;
     }
-    // El refresh falló (sin refresh token / 401 / red): sesión muerta. Limpiar y dejar
-    // que el 401 original propague para que el flujo normal lleve al login.
-    clearClientSession();
+    // Refresh rechazado (sin refresh token / 401 / 403): sesión muerta → limpiar. Con 429, 5xx o red
+    // se conservan los tokens y el 401 original propaga sin cerrar la sesión.
+    if (rejected) clearClientSession();
   }
   return res;
 }

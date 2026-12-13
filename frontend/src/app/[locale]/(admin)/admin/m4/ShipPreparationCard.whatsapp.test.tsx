@@ -94,4 +94,41 @@ describe('botón WhatsApp de Preparar', () => {
   it('adminWhatsappUrl codifica el mensaje', () => {
     expect(adminWhatsappUrl('5539662647', 'a b&c')).toBe('https://wa.me/525539662647?text=a%20b%26c');
   });
+
+  describe('visible siempre (dueño 2026-12-13: «no lo vi en preparar pedido»)', () => {
+    async function mount(o: ShipPreparationOrderDTO) {
+      serve(o);
+      renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
+      return screen.findByTestId('prep-order-shp-1');
+    }
+    it('paso collect (dirección plegada en móvil): el botón vive en la cabecera, fuera del bloque plegable', async () => {
+      const card = await mount({ ...withPhone('5539662647'), preparation: { status: 'in_progress', refundPreviewCents: 0, ...counts } } as ShipPreparationOrderDTO);
+      const btn = within(card).getByTestId('prep-whatsapp-shp-1');
+      const address = within(card).getByTestId('prep-address-shp-1');
+      expect(address.className).toContain('hidden sm:flex'); // plegada: es el caso que ocultaba el botón
+      expect(address.contains(btn)).toBe(false);
+      expect(card.querySelector('header')!.contains(btn)).toBe(true);
+      expect(btn.className).not.toContain('hidden');
+    });
+    it('paso pack: también en la cabecera', async () => {
+      const card = await mount(withPhone('5539662647'));
+      expect(card.querySelector('header')!.contains(within(card).getByTestId('prep-whatsapp-shp-1'))).toBe(true);
+    });
+    it.each([null, '123'])('teléfono %s ⇒ «Sin WhatsApp» atenuado en la cabecera, sin enlace', async (phone) => {
+      const card = await mount(withPhone(phone));
+      expect(within(card).queryByTestId('prep-whatsapp-shp-1')).toBeNull();
+      const none = within(card).getByTestId('prep-whatsapp-shp-1-none');
+      expect(none).toHaveTextContent('Sin WhatsApp');
+      expect(none.className).toContain('text-muted');
+      expect(card.querySelector('header')!.contains(none)).toBe(true);
+    });
+    it('recoger en persona (Lak) en collect: visible', async () => {
+      const card = await mount({
+        ...withPhone('5539662647'),
+        fulfillment: 'pickup_lak',
+        preparation: { status: 'in_progress', refundPreviewCents: 0, ...counts },
+      } as ShipPreparationOrderDTO);
+      expect(within(card).getByTestId('prep-whatsapp-shp-1')).toBeInTheDocument();
+    });
+  });
 });
