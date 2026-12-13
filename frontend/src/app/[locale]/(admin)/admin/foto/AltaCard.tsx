@@ -13,6 +13,8 @@ import type { Finish } from '@/types/contract';
 import type { PhotoCandidate } from '@/lib/api/photo';
 import { findVersion, patternChoiceRequired, patternOptionsOf, reverseNormalOffered } from '@/lib/photo/versions';
 import { PatternField } from '@/components/domain/PatternField';
+import { versionStock, withCount } from '@/lib/photo/stock';
+import { StockLine } from './StockLine';
 import { certInvalid, type Shot, type ShotEdits } from '@/lib/photo/use-photo-shots';
 import { statusKey, CandidateSummary, NonReadyBody, ShotShell } from './ShotParts';
 
@@ -26,6 +28,8 @@ interface Props {
   onToggleManual: (on: boolean) => void;
   onConfirm: (opts?: { aboveMarketOk?: boolean }) => void;
   onRemove: () => void;
+  /** §FOTO-STOCK: copias de esta carta en toda la tanda (suma de tarjetas con la misma `cardId`). */
+  requested?: number;
 }
 
 /** El 70 % del servidor solo vale para la versión que lo calculó; si el usuario la cambia, lo recalcula el servidor al confirmar. */
@@ -34,7 +38,7 @@ function versionChanged(c: PhotoCandidate, e: ShotEdits): boolean {
 }
 
 /** Tarjeta del ALTA (FT-3..FT-8): lo que se confirma entra al inventario y se publica. */
-export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdits, onToggleManual, onConfirm, onRemove }: Props) {
+export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdits, onToggleManual, onConfirm, onRemove, requested }: Props) {
   const t = useTranslations('admin.photo.card');
   const ts = useTranslations('admin.photo.status');
   const tf = useTranslations('admin.photo.fields');
@@ -99,6 +103,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
   return (
     <ShotShell shot={shot} tone="alta" statusLabel={ts(statusKey(shot))} onRemove={onRemove}>
       <CandidateSummary c={c} />
+      {!done && <StockLine c={c} requested={requested ?? e.quantity} alta />}
 
       {done ? (
         <div role="status" className="flex flex-col gap-1 border-l-2 border-success pl-3 text-sm">
@@ -118,7 +123,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
                   const lang = ev.target.value === 'es' ? 'es' : 'en';
                   onEdits({ language: lang, cardProductId: e.cardProductId !== undefined ? leagueOf(lang) : undefined });
                 }}
-                options={langs.map((l) => ({ value: l, label: l === 'es' ? tf('versionEs') : tf('versionEn') }))}
+                options={langs.map((l) => ({ value: l, label: withCount(l === 'es' ? tf('versionEs') : tf('versionEn'), versionStock(c, (v) => v.language === l)) }))}
               />
               {anyLeague && (
                 <Select
@@ -126,8 +131,8 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
                   value={e.cardProductId !== undefined ? 'league' : 'none'}
                   onChange={(ev) => onEdits({ cardProductId: ev.target.value === 'league' ? leagueHere : undefined })}
                   options={[
-                    { value: 'none', label: tf('leagueNone') },
-                    ...(leagueHere !== undefined ? [{ value: 'league', label: tf('versionLeague') }] : []),
+                    { value: 'none', label: withCount(tf('leagueNone'), versionStock(c, (v) => v.language === e.language && v.finish === e.finish && v.cardProductId === undefined && !v.pattern)) },
+                    ...(leagueHere !== undefined ? [{ value: 'league', label: withCount(tf('versionLeague'), versionStock(c, (v) => v.language === e.language && v.finish === e.finish && v.cardProductId === leagueHere && !v.pattern)) }] : []),
                   ]}
                 />
               )}
@@ -135,7 +140,7 @@ export function AltaCard({ shot, isSuperAdmin, online, onRetake, onChoose, onEdi
                 label={tf('finish')}
                 value={e.finish}
                 onChange={(ev) => onEdits({ finish: ev.target.value as Finish })}
-                options={FINISH_ORDER.map((f) => ({ value: f, label: fl(f) ?? f }))}
+                options={FINISH_ORDER.map((f) => ({ value: f, label: withCount(fl(f) ?? f, versionStock(c, (v) => v.language === e.language && v.finish === f)) }))}
               />
             </div>
           )}

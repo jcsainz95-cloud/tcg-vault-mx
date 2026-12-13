@@ -187,4 +187,78 @@ test.describe('§FOTO · alta y cotizador (móvil 390, cámara simulada)', () =>
     await page.goto('/es/admin/foto/uso');
     await expect(page.getByTestId('usage-total')).toHaveCount(0);
   });
+
+  // ── §FOTO-STOCK (`docs/API_CONTRACT_FOTO_STOCK.md`): «En tienda N de 10» y aviso del cotizador; alta solo «En tienda N» ──
+  // Fixture de `photo-mock.ts`: Umbreon con 8 en tienda (5 ES + 3 EN). `tcg.mock.stock` = `'full'` (10) | `'null'` (conteo caído).
+  // `FOTO_STOCK_SHOT=1` escribe `docs/mockups/foto-stock-390.png`.
+  const stockMode = (page: Page, mode: string) => page.addInitScript((m) => window.localStorage.setItem('tcg.mock.stock', m), mode);
+  const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+
+  async function altaSinTope(page: Page, shotPath?: string) {
+    await open(page, 'operator');
+    await shoot(page);
+    const line = page.getByTestId('stock-line');
+    await expect(line).toContainText('En tienda 8');
+    await expect(line).not.toContainText('de 10');
+    await expect(page.getByTestId('stock').first()).toHaveAttribute('data-tone', 'neutral');
+    await line.click();
+    await expect(page.getByTestId('stock-breakdown')).toContainText('ES');
+    const plus = page.getByRole('button', { name: P('fields.plusCopy') });
+    await plus.click();
+    await plus.click();
+    // FS-13/14: pasar 10 no avisa ni pregunta; el alta confirma directo.
+    await expect(page.getByTestId('stock-warning')).toHaveCount(0);
+    await expect(page.getByTestId('stock').first()).not.toContainText('MX$');
+    await noOverflow(page);
+    if (shotPath && process.env.FOTO_STOCK_SHOT) await page.screenshot({ path: shotPath });
+    await page.getByTestId('confirm').click();
+    await expect(page.getByTestId('over-cap-dialog')).toHaveCount(0);
+    await expect(page.getByText(/INV-\d+/).first()).toBeVisible();
+  }
+
+  test('stock · alta (operador, 390): «En tienda 8», desglose, sin aviso ni diálogo al pasar 10, sin dinero ni desborde', async ({ page }) => {
+    await altaSinTope(page, '../docs/mockups/foto-stock-390.png');
+  });
+
+  test('stock · cotizador: con el tope lleno avisa y la oferta sigue ahí, sin botón de compra', async ({ page }) => {
+    await stockMode(page, 'full');
+    await open(page, 'operator');
+    await page.getByRole('tab', { name: P('modeQuote') }).click();
+    await shoot(page);
+    await expect(page.getByTestId('offer')).toBeVisible();
+    await expect(page.getByTestId('stock-warning')).toHaveText('Ya tienes 10; con esta pasarías de 10');
+    await expect(page.getByTestId('confirm')).toHaveCount(0);
+    await noOverflow(page);
+  });
+
+  test('stock · conteo caído: «No se pudo contar» y el alta crea igual, sin pedir nada', async ({ page }) => {
+    await stockMode(page, 'null');
+    await open(page, 'operator');
+    await shoot(page);
+    await expect(page.getByTestId('stock-unknown')).toContainText('No se pudo contar');
+    await page.getByTestId('confirm').click();
+    await expect(page.getByTestId('over-cap-dialog')).toHaveCount(0);
+    await expect(page.getByText(/INV-\d+/).first()).toBeVisible();
+    await noOverflow(page);
+  });
+
+  test('stock · ajuste del tope: el súper-admin lo edita entre 1 y 1000', async ({ page }) => {
+    await loginAs(page, 'admin');
+    await page.goto('/es/admin/foto/settings');
+    const input = page.getByLabel(t('es', 'admin.photo.stock.maxLabel'));
+    await expect(input).toHaveValue('10');
+    await input.fill('0');
+    await expect(page.getByTestId('settings-save')).toBeDisabled();
+    await input.fill('12');
+    await page.getByTestId('settings-save').click();
+    await expect(page.getByTestId('settings-saved')).toBeVisible();
+    await noOverflow(page);
+  });
+
+  test.describe('stock · FS-11 a 375 px', () => {
+    test.use({ viewport: { width: 375, height: 812 } });
+    test('alta sin diálogo ni desbordes', async ({ page }) => {
+      await altaSinTope(page);
+    });
+  });
 });

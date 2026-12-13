@@ -14,6 +14,8 @@ import type {
   PhotoQuoteRequest,
   PhotoQuoteResponse,
   PhotoRecognizeResponse,
+  PhotoSettings,
+  PhotoStock,
   PhotoUsageResponse,
   RecognizeInput,
 } from './photo';
@@ -66,14 +68,35 @@ const SEALED: PhotoCandidate = {
 
 let counter = 0;
 
+/** §FOTO-STOCK: existencias fijas de fixture. `localStorage['tcg.mock.stock']='null'` simula el conteo caído (`stock:null`); `'full'` deja Umbreon en 10. */
+let mockCap = 10;
+let mockOpen = 3;
+const STOCK_BY_CARD: Record<string, PhotoStock['byVersion']> = {
+  'mock-umbreon': [
+    { language: 'es', stampType: null, finish: 'holofoil', cardProductId: null, count: 5 },
+    { language: 'en', stampType: null, finish: 'holofoil', cardProductId: null, count: 3 },
+  ],
+  'mock-noctowl': [
+    { language: 'en', stampType: null, finish: 'reverse_holo', cardProductId: 109, count: 1 },
+    { language: 'en', stampType: null, finish: 'reverse_holo', cardProductId: null, count: 1 },
+  ],
+};
+function stockOf(cardId: string | undefined): PhotoStock | null {
+  if (typeof window !== 'undefined' && window.localStorage.getItem('tcg.mock.stock') === 'null') return null;
+  // `'full'`: Umbreon ya está en el tope (10) para ver el aviso del cotizador.
+  const full = typeof window !== 'undefined' && window.localStorage.getItem('tcg.mock.stock') === 'full' && cardId === 'mock-umbreon';
+  const byVersion = full ? [{ ...STOCK_BY_CARD['mock-umbreon'][0], count: 6 }, { ...STOCK_BY_CARD['mock-umbreon'][1], count: 4 }] : (cardId && STOCK_BY_CARD[cardId]) || [];
+  return { total: byVersion.reduce((n, v) => n + v.count, 0), cap: mockCap, byVersion };
+}
+
 function withPrefill(c: PhotoCandidate, mode: RecognizeInput['mode']): PhotoCandidate {
-  if (mode !== 'alta') return c;
   const sa = isSuperAdmin();
+  const alta = mode === 'alta';
   const market = c.kind === 'sealed' ? 120000 : c.kind === 'slab' ? 450000 : 100000;
-  const out: PhotoCandidate = sa ? { ...c, prefill: { marketCents: market, buySuggestedCents: Math.round(market * 0.7) } } : { ...c };
+  const out: PhotoCandidate = alta && sa ? { ...c, prefill: { marketCents: market, buySuggestedCents: Math.round(market * 0.7) } } : { ...c };
   if (c.kind === 'single') {
     // Cifras fijas de fixture (el servidor real las calcula): es vale distinto; es·liga 750/525; es·reverse sin mercado.
-    // El operador recibe las mismas filas SIN cifras (FT-3).
+    // El operador recibe las mismas filas SIN cifras (FT-3); §FOTO-STOCK: `versions` viaja también en el cotizador, solo con conteos.
     const rows: PhotoCandidateVersion[] = [
       { language: 'en', stampType: null, finish: c.finish, marketCents: market, buySuggestedCents: 70000 },
       { language: 'es', stampType: null, finish: c.finish, marketCents: 60000, buySuggestedCents: 42000 },
@@ -86,7 +109,13 @@ function withPrefill(c: PhotoCandidate, mode: RecognizeInput['mode']): PhotoCand
         rows.push({ language: 'en', stampType: null, finish: 'reverse_holo', cardProductId, pattern: p, marketCents: m, buySuggestedCents: Math.round((m ?? 0) * 0.7) });
       }
     }
-    out.versions = sa ? rows : rows.map(({ marketCents: _m, buySuggestedCents: _b, ...rest }) => rest);
+    const stock = stockOf(c.cardId);
+    const counted = rows.map((r) => ({
+      ...r,
+      stockCount: (stock?.byVersion ?? []).filter((b) => b.language === r.language && b.finish === r.finish && (b.cardProductId ?? undefined) === r.cardProductId).reduce((n, b) => n + b.count, 0),
+    }));
+    out.versions = alta && sa ? counted : counted.map(({ marketCents: _m, buySuggestedCents: _b, ...rest }) => rest);
+    out.stock = stock;
   }
   return out;
 }
@@ -177,4 +206,23 @@ export async function mockConfirm(i: ConfirmPhotoInput): Promise<BatchCreateInve
     summary: { requested: 1, createdItems: again ? 0 : i.quantity, failedLines: 0 },
     results: [{ index: 0, ok: true, folios, inventoryItemIds: folios.map((f) => `id-${f}`), ...(cost !== undefined ? { acquisitionCostCents: cost } : {}), ...(again ? {} : { published: !(i.candidate.kind === 'slab' && !i.certNumber) }) }],
   };
+}
+
+export async function mockGetSettings(): Promise<PhotoSettings> {
+  await wire(150);
+  if (!isSuperAdmin()) throw Object.assign(new Error('Forbidden'), { status: 403, code: 'FORBIDDEN' });
+  return { photo_max_copies_per_card: mockCap, buylist_max_open_requests: mockOpen, photo_daily_cap_user: 300, photo_daily_cap_global: 1000 };
+}
+
+export async function mockPatchSettings(body: { photo_max_copies_per_card?: number; buylist_max_open_requests?: number }): Promise<PhotoSettings> {
+  await wire(150);
+  if (!isSuperAdmin()) throw Object.assign(new Error('Forbidden'), { status: 403, code: 'FORBIDDEN' });
+  const bad = (field: string) => new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'invalid', details: { fields: [{ field, message: 'range' }] } });
+  const v = body.photo_max_copies_per_card;
+  if (v !== undefined && (!Number.isInteger(v) || v < 1 || v > 1000)) throw bad('photo_max_copies_per_card');
+  const o = body.buylist_max_open_requests;
+  if (o !== undefined && (!Number.isInteger(o) || o < 1 || o > 20)) throw bad('buylist_max_open_requests');
+  if (v !== undefined) mockCap = v;
+  if (o !== undefined) mockOpen = o;
+  return mockGetSettings();
 }

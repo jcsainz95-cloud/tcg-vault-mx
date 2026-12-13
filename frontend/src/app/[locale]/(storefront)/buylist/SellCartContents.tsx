@@ -13,6 +13,7 @@ import { Link } from '@/i18n/navigation';
 import { FinishMark } from '@/components/domain/FinishMark';
 import { SellRequirementsPanel } from '@/components/domain/SellRequirementsPanel';
 import { BuylistShippingNote } from '@/components/domain/BuylistShippingNote';
+import { BuylistCardCapNote } from '@/components/domain/BuylistCardCapNote';
 import { BuylistMinimumShortfall } from '@/components/domain/BuylistMinimumShortfall';
 import {
   BuylistPendingLineLabel,
@@ -289,6 +290,7 @@ export function SellCartContents({
                           )}
                         </span>
                       </div>
+                      {l.quote.atCap && <BuylistCardCapNote maxAcceptable={0} className="mt-1" />}
                       <p className="mt-1 flex flex-wrap items-baseline gap-x-1.5 font-mono text-[10px] text-muted">
                         {/* v1.80 (P-71, §37.3c): «TWM 130» primero, solo si hay código (sin código la
                             línea queda como antes: el número no se pintaba aquí). */}

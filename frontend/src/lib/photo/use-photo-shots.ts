@@ -349,7 +349,7 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
 
   /** Confirmar = `items/batch` con `batchKey = clientShotId` (FT-23/FT-37): doble toque ⇒ una pieza. */
   const confirm = useCallback(
-    async (id: string, opts: { aboveMarketOk?: boolean } = {}) => {
+    async (id: string, opts: { aboveMarketOk?: boolean } = {}): Promise<void> => {
       const s = shotsRef.current.find((x) => x.id === id);
       if (!s || !s.chosen || !s.edits || confirming.current.has(id) || s.confirm.state === 'done') return;
       // §BALL-9: carta con versiones de patrón + reverse sin elegir ⇒ no se envía (nunca se carga un Ball sola).
@@ -388,11 +388,13 @@ export function usePhotoShots(mode: PhotoMode, deps: { isSuperAdmin: boolean }) 
           status: 'confirmed',
           confirm: { state: 'done', folios: line && line.ok ? line.folios : [], published, alreadyApplied: !!(res.alreadyApplied || res.idempotentReplay) },
         });
+        return;
       } catch (e) {
         const err = asApiError(e);
         const code = err?.code ?? '';
         const reason = isRetryableShotError(e) && !err ? 'offline' : shotErrorReason(code, err?.details);
         patch(id, { confirm: { state: 'error', reason } });
+        return;
       } finally {
         confirming.current.delete(id);
       }

@@ -7,6 +7,7 @@ import { FxService } from '../pricing/fx.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { BuylistService } from '../buylist/buylist.service';
 import { BatchInventoryItemInput } from '../inventory/dto/inventory.dto';
+import { PHOTO_MAX_COPIES_DEFAULT, StockGroup, countStockGroups, readPhotoCap } from '../inventory/photo-stock';
 import { dayMx } from '../spend-alerts/spend-alerts.service';
 import { isYmd, mxDayStart, mxDaysRange, nextYmd, prevYmd } from '../spend-alerts/mx-day';
 import { PATTERN_FINISH } from '../../common/variant-product';
@@ -27,6 +28,7 @@ import {
   PhotoMode,
   PhotoSource,
   PhotoStatus,
+  CandidateStock,
   CandidateVersion,
   RetakeReason,
   StoredResult,
@@ -338,22 +340,27 @@ export class PhotoService {
    */
   private async respond(role: Role, mode: PhotoMode, shotId: string, s: StoredResult): Promise<RecognizeResponse> {
     const wantMoney = role === 'super_admin' && mode === 'alta';
-    // FT-22/FT-A1: en modo alta el operador recibe `versions[]` SIN claves de dinero (ausentes, no null).
-    const wantVersions = mode === 'alta' && (role === 'super_admin' || role === 'vault_operator');
+    // §FOTO-STOCK: `versions[]` viaja en `alta` y `quote` (cotizador) a ambos roles; el dinero solo al súper-admin en `alta` (FT-22/FT-A1).
+    const wantVersions = (mode === 'alta' || mode === 'quote') && (role === 'super_admin' || role === 'vault_operator');
+    // §FOTO-STOCK FS-4: UNA consulta agrupada de existencias para TODAS las cartas de la respuesta; si falla ⇒ `stock:null` (FS-10).
+    const stockCardIds = [...new Set(s.candidates.filter((c) => c.kind === 'single' && c.cardId).map((c) => c.cardId as string))];
+    const stockInfo = await this.loadStock(stockCardIds);
     const candidates: Candidate[] = [];
     for (const c of s.candidates) {
-      const { prefill: _drop, versions: _dropV, patternOptions: _dropP, reverseNormal: _dropR, ...base } = c;
+      const { prefill: _drop, versions: _dropV, patternOptions: _dropP, reverseNormal: _dropR, stock: _dropS, ...base } = c;
       // §BALL (CB-3): `patternOptions`/`reverseNormal` no son dinero ⇒ van en `alta` y `quote` a todo rol; nunca se cachean (se derivan del catálogo al responder).
-      const clean: Candidate = base.kind === 'single' && base.cardId ? { ...base, ...(await this.patternInfoOf(base.cardId)) } : base;
-      if (!wantVersions) {
+      const isSingle = base.kind === 'single' && !!base.cardId;
+      const clean: Candidate = isSingle ? { ...base, ...(await this.patternInfoOf(base.cardId as string)) } : base;
+      const versions = wantVersions && isSingle ? await this.versionsOf(clean, wantMoney, stockInfo?.groups ?? null) : undefined;
+      if (!wantVersions && !isSingle) {
         candidates.push(clean);
         continue;
       }
-      const versions = clean.kind === 'single' && clean.cardId ? await this.versionsOf(clean, wantMoney) : undefined;
       candidates.push({
         ...clean,
-        ...(wantMoney ? { prefill: await this.prefillOf(clean) } : {}),
+        ...(wantVersions && wantMoney ? { prefill: await this.prefillOf(clean) } : {}),
         ...(versions ? { versions } : {}),
+        ...(isSingle ? { stock: this.stockOf(stockInfo, clean.cardId as string, versions ?? []) } : {}),
       });
     }
     return {
@@ -364,6 +371,31 @@ export class PhotoService {
       read: s.read,
       candidates,
       ...(s.retakeReason ? { retakeReason: s.retakeReason } : {}),
+    };
+  }
+
+  /** §FOTO-STOCK: una consulta agrupada + el tope vigente. `null` ante cualquier fallo (la UI dice «Existencias no disponibles»). */
+  private async loadStock(cardIds: string[]): Promise<{ groups: StockGroup[]; cap: number } | null> {
+    if (cardIds.length === 0) return { groups: [], cap: PHOTO_MAX_COPIES_DEFAULT };
+    try {
+      const [groups, cap] = await Promise.all([countStockGroups(this.prisma, cardIds), readPhotoCap(this.prisma)]);
+      return { groups, cap };
+    } catch (e) {
+      this.logger.warn(`photo stock count failed: ${(e as Error)?.message ?? 'error'}`);
+      return null;
+    }
+  }
+
+  private stockOf(info: { groups: StockGroup[]; cap: number } | null, cardId: string, versions: CandidateVersion[]): CandidateStock | null {
+    if (!info) return null;
+    const mine = info.groups.filter((g) => g.cardId === cardId);
+    const stampOf = (g: StockGroup): string | null => versions.find((v) => (v.cardProductId ?? null) === g.cardProductId && v.language === g.language && v.finish === g.finish)?.stampType ?? null;
+    return {
+      total: mine.reduce((a, g) => a + g.count, 0),
+      cap: info.cap,
+      byVersion: mine
+        .map((g) => ({ language: g.language, stampType: stampOf(g), finish: g.finish, cardProductId: g.cardProductId, count: g.count }))
+        .sort((a, b) => (a.language < b.language ? -1 : a.language > b.language ? 1 : a.finish < b.finish ? -1 : a.finish > b.finish ? 1 : (a.cardProductId ?? 0) - (b.cardProductId ?? 0))),
     };
   }
 
@@ -380,7 +412,9 @@ export class PhotoService {
   }
 
   /** FT-22: versiones (idioma × liga × acabado) del catálogo con mercado y 70 % (misma función que `prefill`). Nunca se cachea. */
-  private async versionsOf(c: Candidate, withMoney: boolean): Promise<CandidateVersion[]> {
+  private async versionsOf(c: Candidate, withMoney: boolean, stock: StockGroup[] | null): Promise<CandidateVersion[]> {
+    const cnt = (cardProductId: number | null, language: string, finish: string): { stockCount?: number } =>
+      stock ? { stockCount: stock.filter((g) => g.cardId === c.cardId && g.cardProductId === cardProductId && g.language === language && g.finish === finish).reduce((a, g) => a + g.count, 0) } : {};
     const card = await this.prisma.card.findUnique({
       where: { id: c.cardId as string },
       select: { availableFinishes: true, cardProducts: { where: { kind: 'stamped' }, select: { tcgplayerProductId: true, stampType: true, finishes: true } } },
@@ -399,14 +433,14 @@ export class PhotoService {
       for (const language of ['en', 'es'] as const) {
         for (const finish of k.finishes) {
           const p = withMoney ? await this.prefillOf({ ...c, language, finish, stampType: k.stampType, cardProductId: k.cardProductId }) : {};
-          out.push({ language, stampType: k.stampType, finish, ...(k.cardProductId != null ? { cardProductId: k.cardProductId } : {}), ...p });
+          out.push({ language, stampType: k.stampType, finish, ...(k.cardProductId != null ? { cardProductId: k.cardProductId } : {}), ...p, ...cnt(k.cardProductId ?? null, language, finish) });
         }
       }
     }
     for (const pv of patterns) {
       for (const language of ['en', 'es'] as const) {
         const p = withMoney ? await this.prefillOf({ ...c, language, finish: pv.finish, stampType: null, cardProductId: pv.productId }) : {};
-        out.push({ language, stampType: null, pattern: { code: pv.code, label: pv.label }, finish: pv.finish, cardProductId: pv.productId, ...p });
+        out.push({ language, stampType: null, pattern: { code: pv.code, label: pv.label }, finish: pv.finish, cardProductId: pv.productId, ...p, ...cnt(pv.productId, language, pv.finish) });
       }
     }
     return out;

@@ -264,6 +264,7 @@ function payloadToQuote(p: BuylistQuotePayload, prev: BuylistQuoteResponse): Buy
     ...(p.stampOptions?.length ? { stampOptions: p.stampOptions } : {}),
     ...(p.patternOptions?.length ? { patternOptions: p.patternOptions } : {}),
     ...(p.versions ? { versions: p.versions } : {}),
+    ...(p.atCap ? { atCap: true } : {}),
   };
 }
 
@@ -538,6 +539,14 @@ export function useSellCart() {
     [commit],
   );
 
+  /** §FOTO-STOCK §7.4 (FS-28): el servidor dijo `atCap` para esta carta; marca sus líneas para que el carrito lo diga. */
+  const markAtCap = useCallback(
+    (cardId: string) => {
+      commit((prev) => prev.map((l) => (l.card.id === cardId && !l.quote.atCap ? { ...l, quote: { ...l.quote, atCap: true } } : l)));
+    },
+    [commit],
+  );
+
   const setQuantity = useCallback(
     (lineId: string, quantity: number) => {
       // IMP-A: clampa a [1, MAX_LINE_QUANTITY]. Un valor gigante tecleado en el stepper
@@ -672,6 +681,7 @@ export function useSellCart() {
     cart,
     expandedLines,
     addLine,
+    markAtCap,
     setQuantity,
     setLineLanguage,
     setLineStamp,

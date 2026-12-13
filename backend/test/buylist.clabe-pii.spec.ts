@@ -9,6 +9,15 @@ import { UsersService } from '../src/modules/users/users.service';
 import { usersStubM61 } from './helpers/m61-mock-defaults';
 import { PiiCryptoService } from '../src/common/crypto/pii-crypto.service';
 import { DEFAULT_PRICING_CURVE } from '../src/common/pricing-curve';
+// §FOTO-STOCK §7: el tope por carta se prueba contra Postgres real (`buylist-card-cap.e2e-spec.ts`); aquí el Prisma es un doble sin esas tablas.
+jest.mock('../src/modules/buylist/buylist-card-cap', () => ({
+  cardCapRoom: jest.fn(async (_db: unknown, ids: string[]) => new Map(ids.map((i) => [i, 1000]))),
+}));
+// §FOTO-STOCK §8: el límite de abiertas se prueba contra Postgres real (`buylist-open-limit.e2e-spec.ts`); aquí, doble sin tope.
+jest.mock('../src/modules/buylist/buylist-open-limit', () => ({
+  readMaxOpen: jest.fn(async () => 20),
+  countOpenRequests: jest.fn(async () => 0),
+}));
 
 /**
  * PII en buylist:

@@ -14,6 +14,15 @@ import { BUYLIST_ACCEPTED_PRODUCT_TYPES } from '../src/common/business-rules';
 import { BUYLIST_QUOTE_BATCH_MAX } from '../src/modules/buylist/dto/buylist.dto';
 import { SettingKey } from '../src/modules/settings/settings.constants';
 import { buildGradeKey } from '../src/modules/pricing/pricing.types';
+// §FOTO-STOCK §7: el tope por carta se prueba contra Postgres real (`buylist-card-cap.e2e-spec.ts`); aquí el Prisma es un doble sin esas tablas.
+jest.mock('../src/modules/buylist/buylist-card-cap', () => ({
+  cardCapRoom: jest.fn(async (_db: unknown, ids: string[]) => new Map(ids.map((i) => [i, 1000]))),
+}));
+// §FOTO-STOCK §8: el límite de abiertas se prueba contra Postgres real (`buylist-open-limit.e2e-spec.ts`); aquí, doble sin tope.
+jest.mock('../src/modules/buylist/buylist-open-limit', () => ({
+  readMaxOpen: jest.fn(async () => 20),
+  countOpenRequests: jest.fn(async () => 0),
+}));
 
 /**
  * v1.53-buylist-graded-identity (ARCHITECTURE §4.40, API_CONTRACT v1.53) — **EL COTIZADOR VUELVE A

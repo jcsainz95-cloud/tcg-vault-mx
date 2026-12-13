@@ -1792,6 +1792,7 @@ export class InventoryService {
           },
         });
 
+
         const results: BatchLineResult[] = [];
         let createdItems = 0;
         for (let index = 0; index < items.length; index++) {

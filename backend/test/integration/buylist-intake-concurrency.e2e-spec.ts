@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { E2EHarness } from './helpers/e2e-app';
 import { E2E_CARDS, E2E_USERS } from '../../prisma/e2e-fixtures';
+import { PiiCryptoService } from '../../src/common/crypto/pii-crypto.service';
 import { diferida, esperarBloqueoDeFila } from './helpers/row-lock-barrier';
 
 /**
@@ -84,7 +85,8 @@ describe('§6 / SEC-A2 — altas simultáneas de buylist: cero `5xx`', () => {
   let h: E2EHarness;
   let token: string;
   let userId: string;
-  let cardId: string;
+  /** §FOTO-STOCK §7: UNA carta por contendiente. El candado por `cardId` del tope serializa las altas de la MISMA carta (por diseño); el conflicto del tope mensual se fuerza con cartas distintas. */
+  const cardIds: string[] = [];
   let addressId: string;
   /** Cada aviso de reintento del helper = un conflicto de serialización REAL del motor. */
   let conflictos: number;
@@ -107,9 +109,18 @@ describe('§6 / SEC-A2 — altas simultáneas de buylist: cero `5xx`', () => {
     ).id;
     const card = await h.prisma.card.findFirstOrThrow({
       where: { externalId: E2E_CARDS.charizard.externalId },
-      select: { id: true },
+      select: { id: true, setId: true },
     });
-    cardId = card.id;
+    const tag = Date.now().toString(36);
+    for (let i = 0; i < CONC; i++) {
+      const c = await h.prisma.card.create({
+        data: { externalId: `conc-${tag}-${i}`, setId: card.setId, name: `Conc ${tag} ${i}`, number: `9${i}`, rarity: 'Common', rarityCanonical: 'Common', availableFinishes: ['normal'] },
+      });
+      await h.prisma.priceReference.create({
+        data: { cardId: c.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', source: 'manual', priceMxnCents: 100000, capturedDate: new Date(new Date().toISOString().slice(0, 10)), isManualOverride: true, refKind: 'market' },
+      });
+      cardIds.push(c.id);
+    }
     const addr = await h.prisma.address.findFirstOrThrow({
       where: { userId, country: 'MX' },
       select: { id: true },
@@ -139,6 +150,11 @@ describe('§6 / SEC-A2 — altas simultáneas de buylist: cero `5xx`', () => {
       create: { userId, capPerMonthCentsOverride: CAP_SUITE_CENTS },
       update: { capPerMonthCentsOverride: CAP_SUITE_CENTS, clabeEnc: null, clabeHmac: null },
     });
+    // §FOTO-STOCK FS-30: la CLABE de ENTRADA se escribe ahora dentro de la tx (`setClabe` toma `FOR UPDATE` sobre el KYC del
+    // usuario y serializaría las altas del mismo usuario ANTES de llegar al `INSERT "SellRequestItem"`, que es lo que la barrera mide).
+    // Por eso la CLABE se deja en archivo y las altas la omiten (fallback a la de archivo): el conflicto medido es el del tope.
+    const pii = h.app.get(PiiCryptoService);
+    await h.prisma.kycProfile.update({ where: { userId }, data: { clabeEnc: pii.encrypt(CLABE_B), clabeHmac: pii.clabeBlindIndex(CLABE_B) } });
 
     // El helper avisa con `logger.warn('serializable-retry …')` en CADA reintento. Espiarlo es la
     // única forma honesta de saber si la carrera de verdad ocurrió: ⛔ sin este contador, un verde
@@ -158,6 +174,11 @@ describe('§6 / SEC-A2 — altas simultáneas de buylist: cero `5xx`', () => {
       await h.prisma.sellRequestItem.deleteMany({ where: { sellRequestId: { in: ids } } });
       await h.prisma.sellRequest.deleteMany({ where: { id: { in: ids } } });
     }
+    if (cardIds.length > 0) {
+      await h.prisma.priceReference.deleteMany({ where: { cardId: { in: cardIds } } });
+      await h.prisma.pendingPriceEntry.deleteMany({ where: { cardId: { in: cardIds } } });
+      await h.prisma.card.deleteMany({ where: { id: { in: cardIds } } });
+    }
     // Y el tope vuelve a ser el que era: dejarlo alto envenenaría a quien mida el cupo después.
     if (capPrevio?.habia) {
       await h.prisma.kycProfile.update({
@@ -170,12 +191,11 @@ describe('§6 / SEC-A2 — altas simultáneas de buylist: cero `5xx`', () => {
     await h?.close();
   });
 
-  const alta = () =>
+  const alta = (i: number) =>
     h.api('POST', '/buylist/requests', {
       token,
       json: {
-        items: [{ cardId, productType: 'raw', rawCondition: 'NM' }],
-        clabe: CLABE_B,
+        items: [{ cardId: cardIds[i], productType: 'raw', rawCondition: 'NM' }],
         addressId,
       },
     });
@@ -191,7 +211,7 @@ describe('§6 / SEC-A2 — altas simultáneas de buylist: cero `5xx`', () => {
     const todasBloqueadas = diferida();
     const tx = h.prisma.$transaction(
       async (t) => {
-        await t.$executeRawUnsafe(`SELECT id FROM "Card" WHERE id = $1 FOR UPDATE`, cardId);
+        await t.$executeRawUnsafe(`SELECT id FROM "Card" WHERE id = ANY($1::text[]) FOR UPDATE`, cardIds);
         candadoPuesto.abrir();
         await todasBloqueadas.promesa;
       },
@@ -201,8 +221,8 @@ describe('§6 / SEC-A2 — altas simultáneas de buylist: cero `5xx`', () => {
     // Las que contestan ANTES de bloquearse se anotan: si la barrera no llega, el error dice POR QUÉ (un alta que
     // responde `4xx` sin llegar a la transacción no es «la operación dejó de pedir el candado»).
     const tempranas: string[] = [];
-    const peticiones = Array.from({ length: CONC }, () =>
-      alta().then((r) => {
+    const peticiones = Array.from({ length: CONC }, (_, i) =>
+      alta(i).then((r) => {
         tempranas.push(`${r.status} ${JSON.stringify(r.body)?.slice(0, 200)}`);
         return r;
       }),

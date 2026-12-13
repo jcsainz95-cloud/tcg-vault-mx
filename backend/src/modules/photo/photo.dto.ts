@@ -37,5 +37,7 @@ export class PhotoSettingsDto {
   @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) @Max(1000) photo_price_in_usd_per_mtok?: number;
   @IsOptional() @IsNumber({ allowNaN: false, allowInfinity: false }) @Min(0) @Max(1000) photo_price_out_usd_per_mtok?: number;
   @IsOptional() @IsInt() @Min(0) @Max(10_000) photo_psa_daily_cap?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(1000) photo_max_copies_per_card?: number;
+  @IsOptional() @IsInt() @Min(1) @Max(20) buylist_max_open_requests?: number;
 }
 

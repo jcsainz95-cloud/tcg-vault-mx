@@ -20,6 +20,7 @@ import { BuylistShippingNote } from './BuylistShippingNote';
 import { BuylistMinimumShortfall } from './BuylistMinimumShortfall';
 import { BuylistPickupAddressField } from './BuylistPickupAddressField';
 import { PrivacySiteNote } from '@/components/legal/PrivacyNoticeLink';
+import { Link } from '@/i18n/navigation';
 
 /**
  * Ítem del payload de `POST /buylist/requests` (contrato §6). El modelo es
@@ -49,6 +50,8 @@ export interface BuylistKycFormProps {
   items: BuylistRequestItem[];
   /** se invoca con el id de la solicitud creada (para refrescar la lista / cerrar). */
   onCreated: (sellRequestId: string) => void;
+  /** §FOTO-STOCK §7: 409 `BUYLIST_CARD_CAP` ⇒ las cartas con su cupo (`maxAcceptable`); la pantalla las marca y ofrece ajustar. */
+  onCardCap?: (cards: Array<{ cardId: string; maxAcceptable: number }>) => void;
   /**
    * Heads-up de cliente (useSellRequirements): el estimado supera el tope y no hay INE
    * en archivo → se muestra la petición de INE DE ENTRADA, no tras un 422 INE_REQUIRED.
@@ -108,6 +111,7 @@ export function BuylistKycForm({
   items,
   pendingCardCount = 0,
   onCreated,
+  onCardCap,
   ineExpected,
   clabeMasked,
   clabeOnFile,
@@ -119,6 +123,7 @@ export function BuylistKycForm({
 }: BuylistKycFormProps) {
   const t = useTranslations('buylist');
   const tine = useTranslations('ine');
+  const tcap = useTranslations('buylistCap');
   const locale = useLocale() as AppLocale;
   const getErrorMessage = useErrorMessage();
   const { user, ready } = useSession();
@@ -140,6 +145,11 @@ export function BuylistKycForm({
   // Preset por el heads-up de topes (ineExpected); un 422 INE_REQUIRED también lo activa.
   const [ineRequired, setIneRequired] = useState(ineExpected ?? false);
   const [formError, setFormError] = useState<string | null>(null);
+  // §FOTO-STOCK §7: aviso de tope por carta; se baja solo cuando la lista cambia (el cliente ajustó).
+  const [capNote, setCapNote] = useState(false);
+  useEffect(() => setCapNote(false), [items.length]);
+  // §FOTO-STOCK §8 (FS-27): 409 `BUYLIST_OPEN_LIMIT {open,max}`. El carrito no se toca; `max` es el del servidor.
+  const [openLimitText, setOpenLimitText] = useState<string | null>(null);
   // v1.51.3 (D36/D37): dirección de ORIGEN. Se preselecciona en pantalla y viaja EXPLÍCITA.
   const [addressId, setAddressId] = useState('');
   const [addressError, setAddressError] = useState<string | null>(null);
@@ -260,6 +270,7 @@ export function BuylistKycForm({
   async function submit() {
     pendingPhoneRetry.current = null;
     setFormError(null);
+    setOpenLimitText(null);
     setClabeError(null);
     setAddressError(null);
     setEmailNotVerified(false);
@@ -360,6 +371,26 @@ export function BuylistKycForm({
         setUseStoredClabe(false);
         setClabeError(code === 'CLABE_INVALID' ? t('clabeInvalid') : t('clabeNotOwnName'));
         failAt('clabe');
+      } else if (code === 'BUYLIST_CARD_CAP') {
+        // 409 todo-o-nada: nada se creó ni se recortó. details: { cardId, maxAcceptable, cards[] }; el servidor manda las cifras.
+        const d = e instanceof ApiClientError ? (e.details as { cardId?: unknown; maxAcceptable?: unknown; cards?: unknown } | undefined) : undefined;
+        const raw = Array.isArray(d?.cards) && d.cards.length > 0 ? d.cards : [d];
+        const cards = raw.flatMap((c) => {
+          const r = (c ?? {}) as { cardId?: unknown; maxAcceptable?: unknown };
+          return typeof r.cardId === 'string' ? [{ cardId: r.cardId, maxAcceptable: typeof r.maxAcceptable === 'number' ? Math.max(0, r.maxAcceptable) : 0 }] : [];
+        });
+        onCardCap?.(cards);
+        setCapNote(true);
+        failAt('notice');
+      } else if (code === 'BUYLIST_OPEN_LIMIT') {
+        // 409 todo-o-nada: nada se creó y la lista sigue intacta. El servidor manda `max`; sin él, el aviso va sin cifra.
+        const max = e instanceof ApiClientError ? e.details?.max : undefined;
+        setOpenLimitText(typeof max === 'number' ? tcap('openLimit', { max }) : getErrorMessage(e));
+        failAt('notice');
+      } else if (code === 'BUYLIST_CAP_UNAVAILABLE' || (e instanceof ApiClientError && e.status === 503)) {
+        // 503 recuperable: no se asume cupo; no se envió nada y el botón sigue vivo para reintentar.
+        setFormError(tcap('capUnavailable'));
+        failAt('notice');
       } else if (code === 'BUYLIST_LIMIT_EXCEEDED') {
         // details: { scope, capCents, wouldBeCents } (contrato §6) → mensaje con el tope real.
         const capCents =
@@ -490,13 +521,29 @@ export function BuylistKycForm({
       {/* ZONA DE AVISOS, y es un ANCLA con nombre (`noticeRef`): los desenlaces que no pertenecen a
           un campo concreto viven juntos y aquí es adonde el efecto de P-4 lleva la pantalla. Se
           monta solo si hay algo que decir, para no meter un hueco de `gap-5` cuando no lo hay. */}
-      {(emailBlocked || emailNotVerified || formError || shortfall) && (
+      {(emailBlocked || emailNotVerified || formError || capNote || openLimitText !== null || shortfall) && (
         <div ref={noticeRef} tabIndex={-1} className="flex flex-col gap-5 outline-none">
           {(emailBlocked || emailNotVerified) && <EmailNotVerifiedNotice />}
           {formError && (
             <Banner variant="danger" role="alert">
               {formError}
             </Banner>
+          )}
+          {capNote && (
+            <Banner variant="warning" role="alert">
+              {tcap('capFormNote')}
+            </Banner>
+          )}
+          {openLimitText !== null && (
+            <div data-testid="open-limit-note">
+              <Banner variant="warning" role="alert">
+                <span className="block">{openLimitText}</span>
+                <span className="mt-1 block">{tcap('openLimitKept')}</span>
+                <Link href="/orders?tab=ventas" className="mt-2 inline-block py-3 text-sm underline" data-testid="open-limit-link">
+                  {t('viewMyRequests')} →
+                </Link>
+              </Banner>
+            </div>
           )}
 
           {/* Faltante del mínimo en el paso de crear. El del SERVIDOR (422) manda sobre el

@@ -1151,6 +1151,15 @@
     "incident": "The carrier reported a problem with your package. We are looking into it; progress will show here.",
     "returning": "Your package is heading back; we are checking what happened."
   },
+  "buylistCap": {
+    "capNone": "For now we are not buying more of this card",
+    "capUpTo": "For now we accept up to {count} of this card",
+    "capFormNote": "Some cards on your list cannot be accepted in that quantity. Nothing was sent: check the marked ones and adjust your list.",
+    "capAdjust": "Adjust my list",
+    "capUnavailable": "We could not check right now how many cards we can accept. Nothing was sent; please try again in a few minutes.",
+    "openLimit": "You already have {max} open sell requests. You can send another once one is resolved or expires.",
+    "openLimitKept": "Your list is still here, nothing was lost."
+  },
   "buylist": {
     "verticalLabel": "Buylist",
     "title": "Sell my cards",
@@ -10730,6 +10739,29 @@
       "confirmAll": "Confirm all ready ({count})",
       "noSignal": "No signal",
       "usageLink": "Photo reading usage and cost",
+      "stock": {
+        "line": "In store {total} of {cap}",
+        "lineAlta": "In store {total}",
+        "show": "By version",
+        "hide": "Hide",
+        "none": "No copies in store.",
+        "unknown": "Could not count",
+        "unknownHint": "We could not count what you have of this card. Check before adding it.",
+        "warn": "You already have {total}; with {count, plural, one {this one} other {these #}} you would go over {cap}",
+        "settingsLink": "Copy limit per card",
+        "settingsTitle": "Copy limit per card",
+        "settingsLead": "The most copies of one card you want to hold. Quote warns; the public buylist enforces it and Add only shows it as an indicator, never blocking.",
+        "maxLabel": "Maximum copies per card (Add shows it; the public buylist and Quote apply it)",
+        "maxHint": "Whole number from {min} to {max}.",
+        "maxInvalid": "Enter a whole number from {min} to {max}.",
+        "openLabel": "Maximum open sell requests per customer",
+        "openHint": "Whole number from {min} to {max}. Applies from the next request; existing ones are not touched.",
+        "save": "Save",
+        "saving": "Saving…",
+        "saved": "Saved.",
+        "saveError": "Could not save. Check the number and try again.",
+        "back": "Back to Photo"
+      },
       "camera": {
         "region": "Camera",
         "kindLabel": "What you are shooting",

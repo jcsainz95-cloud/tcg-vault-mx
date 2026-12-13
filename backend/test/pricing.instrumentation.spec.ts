@@ -15,6 +15,15 @@ import { AdminService } from '../src/modules/admin/admin.service';
 import { UploadsService } from '../src/modules/uploads/uploads.service';
 import { DEFAULT_PRICING_CURVE, marketBracketOf, DEFAULT_SALE_PREMIUM_FLOOR_POLICY } from '../src/common/pricing-curve';
 import { ivaDialsStub } from './helpers/iva-dials';
+// §FOTO-STOCK §7: el tope por carta se prueba contra Postgres real (`buylist-card-cap.e2e-spec.ts`); aquí el Prisma es un doble sin esas tablas.
+jest.mock('../src/modules/buylist/buylist-card-cap', () => ({
+  cardCapRoom: jest.fn(async (_db: unknown, ids: string[]) => new Map(ids.map((i) => [i, 1000]))),
+}));
+// §FOTO-STOCK §8: el límite de abiertas se prueba contra Postgres real (`buylist-open-limit.e2e-spec.ts`); aquí, doble sin tope.
+jest.mock('../src/modules/buylist/buylist-open-limit', () => ({
+  readMaxOpen: jest.fn(async () => 20),
+  countOpenRequests: jest.fn(async () => 0),
+}));
 
 /**
  * E6 (ARCHITECTURE §4.36.7c · PROJECT §N.8, criterio 95) — **INSTRUMENTACIÓN**.

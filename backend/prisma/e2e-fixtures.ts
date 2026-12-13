@@ -608,6 +608,12 @@ export const E2E_SETTINGS = {
   buylist_cap_per_request_cents: 300000,
   buylist_cap_per_month_cents: 1000000,
   ine_threshold_cents: 300000,
+  // §FOTO-STOCK §7: la compra pública topa las copias por carta (default 10). Las suites e2e reutilizan las mismas cartas del seed en
+  // decenas de solicitudes; el tope se prueba en `buylist-card-cap.e2e-spec.ts`, que fija el suyo. Aquí se aparta (máximo del rango).
+  photo_max_copies_per_card: 1000,
+  // §FOTO-STOCK §8: máximo de solicitudes abiertas por persona (default 3). Las suites e2e acumulan muchas solicitudes por cliente
+  // y por CLABE; el límite se prueba en `buylist-open-limit.e2e-spec.ts`, que fija el suyo. Aquí se aparta (máximo del rango).
+  buylist_max_open_requests: 20,
 } as const;
 
 /**

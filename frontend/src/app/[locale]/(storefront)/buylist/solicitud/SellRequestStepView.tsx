@@ -7,6 +7,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents } from '@/lib/format';
 import { Button } from '@/components/ui/Button';
+import { BuylistCardCapNote } from '@/components/domain/BuylistCardCapNote';
 import { BuylistKycForm } from '@/components/domain/BuylistKycForm';
 import { BuylistPendingLineLabel, BuylistPendingLinesNote } from '@/components/domain/BuylistPendingLinesNote';
 import { FinishMark } from '@/components/domain/FinishMark';
@@ -16,6 +17,7 @@ import { EditorialLink } from '../../_shared/EditorialLink';
 import { useSellCart } from '../useSellCart';
 import { useQuotePolicy, minimumShortfallCents } from '../useQuotePolicy';
 import { CartTotalFigure } from '../CartTotalFigure';
+import { adjustLinesToCaps } from './adjust-to-caps';
 
 /**
  * `/buylist/solicitud` — el PASO de crear la solicitud de venta (resumen + CLABE + INE + dirección de origen).
@@ -34,16 +36,26 @@ import { CartTotalFigure } from '../CartTotalFigure';
 export function SellRequestStepView() {
   const t = useTranslations('buylist');
   const tc = useTranslations('common');
+  const tCap = useTranslations('buylistCap');
   const tSellCart = useTranslations('sellCart');
   const locale = useLocale() as AppLocale;
   const queryClient = useQueryClient();
   const headingId = useId();
 
-  const { cart, clearCart, totalEstimatedCents, pendingCardCount, requestItems, requoting, requoteFailed, retryRequote } =
+  const { cart, clearCart, totalEstimatedCents, pendingCardCount, requestItems, requoting, requoteFailed, retryRequote, setQuantity, removeLine } =
     useSellCart();
   const sellReq = useSellRequirements(totalEstimatedCents);
   const { minimumRequestCents } = useQuotePolicy();
   const [created, setCreated] = useState(false);
+  // §FOTO-STOCK §7: cupo por carta que dijo el servidor en el 409 (`cardId → maxAcceptable`). Nada se recorta solo: el cliente pulsa «Ajustar».
+  const [cardCaps, setCardCaps] = useState<Record<string, number>>({});
+  function adjustToCaps() {
+    for (const op of adjustLinesToCaps(cart, cardCaps)) {
+      if (op.kind === 'remove') removeLine(op.id);
+      else setQuantity(op.id, op.quantity);
+    }
+    setCardCaps({});
+  }
   // La rehidratación de `useSellCart` corre en su efecto de montaje (nunca en SSR): hasta el primer efecto, una
   // lista vacía no significa «vacía», significa «todavía no leída».
   const [hydrated, setHydrated] = useState(false);
@@ -108,8 +120,11 @@ export function SellRequestStepView() {
             {cart.map((l) => {
               const pending = l.quote.quote.status === 'precio_pendiente';
               const unitCents = l.quote.quote.quotedPriceCents ?? 0;
+              const serverCap = cardCaps[l.card.id];
+              const capMax = serverCap ?? (l.quote.atCap ? 0 : undefined);
               return (
-                <li key={l.id} className="flex items-baseline justify-between gap-3 border-b border-border py-2 text-sm">
+                <li key={l.id} className="border-b border-border py-2 text-sm">
+                <div className="flex items-baseline justify-between gap-3">
                   <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-text">
                     <span lang="en" className="min-w-0 truncate">
                       {l.card.name}
@@ -122,6 +137,8 @@ export function SellRequestStepView() {
                   <span className="tabular shrink-0">
                     {pending ? <BuylistPendingLineLabel /> : formatMoneyCents(unitCents * l.quantity, locale)}
                   </span>
+                </div>
+                {capMax !== undefined && <BuylistCardCapNote maxAcceptable={capMax} className="mt-2" />}
                 </li>
               );
             })}
@@ -139,11 +156,17 @@ export function SellRequestStepView() {
           </div>
           {/* §23.3h: el paso de crear también explica su propia aritmética. */}
           <BuylistPendingLinesNote count={pendingCardCount} className="mt-2" />
+          {Object.keys(cardCaps).length > 0 && (
+            <Button size="sm" variant="secondary" onClick={adjustToCaps} data-testid="card-cap-adjust" className="mt-3">
+              {tCap('capAdjust')}
+            </Button>
+          )}
           <p className="mt-3 font-mono text-[11px] leading-[1.6] text-muted">{t('trustValidity')}</p>
         </div>
 
         <BuylistKycForm
           items={requestItems}
+          onCardCap={(cards) => setCardCaps(Object.fromEntries(cards.map((c) => [c.cardId, c.maxAcceptable])))}
           minimumRequestCents={minimumRequestCents}
           totalEstimatedCents={totalEstimatedCents}
           pendingCardCount={pendingCardCount}

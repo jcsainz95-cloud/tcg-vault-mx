@@ -44,6 +44,7 @@ import { goToSellRequestStep } from './request-step';
 // §4.4: el umbral `lg` como token, no como `1024` a mano (mismo número que la clase `lg:`).
 import { minWidthQuery } from '@/lib/breakpoints';
 import { SellRequirementsPanel } from '@/components/domain/SellRequirementsPanel';
+import { BuylistCardCapNote } from '@/components/domain/BuylistCardCapNote';
 // v1.51.4 (D43): el mínimo de compra del cotizador. Se pide AL MONTAR esta vista (el cotizador),
 // no se guarda en un store de vida larga: el contrato lo norma por la caché pública de 5 minutos.
 import { useQuotePolicy } from './useQuotePolicy';
@@ -70,6 +71,7 @@ function batchResultToQuote(r: Extract<BuylistBatchQuoteResultDTO, { ok: true }>
     ...(r.patternOptions?.length ? { patternOptions: r.patternOptions } : {}),
     ...(r.versions ? { versions: r.versions } : {}),
     ...(r.productId != null ? { productId: r.productId } : {}),
+    ...(r.atCap ? { atCap: true } : {}),
   };
 }
 
@@ -119,6 +121,7 @@ export function BuylistView() {
     cart,
     expandedLines,
     addLine,
+    markAtCap,
     setQuantity,
     setLineLanguage,
     setLineStamp,
@@ -141,6 +144,8 @@ export function BuylistView() {
   const fabRef = useRef<HTMLButtonElement>(null);
   const barButtonRef = useRef<HTMLButtonElement>(null);
   const [lastAdded, setLastAdded] = useState<{ name: string; label: string; es?: boolean } | null>(null);
+  // §FOTO-STOCK §7.4 (FS-28): la carta recién agregada desde el binder ya no se compra (`atCap` del servidor).
+  const [capAdded, setCapAdded] = useState<string | null>(null);
   const drawerId = useId();
 
   /**
@@ -255,8 +260,28 @@ export function BuylistView() {
         quote,
       });
       setLastAdded({ name: cell.name, label: tFinish(variant.finish), ...(asSpanish ? { es: true } : {}) });
+      setCapAdded(null);
+      // FS-28: el binder cotiza en lote y NO trae `atCap`; se pregunta SOLO por la carta agregada (1 ítem, no la rejilla).
+      // Mejor esfuerzo: si falla, la línea se queda y la puerta real es el 409 del envío.
+      void batchQuote([
+        {
+          cardId: cell.cardId,
+          productType: 'raw',
+          rawCondition: 'NM',
+          finish: variant.finish,
+          ...(asSpanish ? { language: 'es' as const } : {}),
+        },
+      ])
+        .then((res) => {
+          const r = res.results[0];
+          if (r?.ok && r.atCap) {
+            markAtCap(cell.cardId);
+            setCapAdded(cell.name);
+          }
+        })
+        .catch(() => undefined);
     },
-    [addLine, tFinish],
+    [addLine, markAtCap, tFinish],
   );
 
   /**
@@ -415,6 +440,12 @@ export function BuylistView() {
             {/* §33.11 (P-55): qué pasó con la lista guardada al volver (caducó / se conservó /
                 precios de hoy / líneas que ya no cotizamos). UN status por hecho, sin rojo por línea:
                 `trustValidity` ya explica que el estimado es de hoy. */}
+            {capAdded && (
+              <div className="mb-3" data-testid="added-cap-note">
+                <p className="mb-1 font-mono text-[11px] text-muted" lang="en">{capAdded}</p>
+                <BuylistCardCapNote maxAcceptable={0} />
+              </div>
+            )}
             {restore.kind === 'expired' && (
               <p role="status" className="mb-3 font-mono text-[11px] text-accent">
                 {tSellCart('expired')}
