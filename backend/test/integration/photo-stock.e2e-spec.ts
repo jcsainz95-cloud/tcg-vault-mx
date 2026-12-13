@@ -2,9 +2,10 @@
  * photo-stock.e2e-spec.ts — §FOTO-STOCK (docs/API_CONTRACT_FOTO_STOCK.md; FS-1..8, FS-10, FS-12 del lado servidor). Postgres REAL, HTTP real.
  * El proveedor de visión es SIMULADO a nivel de `fetch` (⛔ nunca la API real ni una llave real).
  */
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import * as http from 'http';
 import { execSync } from 'child_process';
+import { readdirSync, readFileSync } from 'fs';
 import sharp from 'sharp';
 import { E2EHarness } from './helpers/e2e-app';
 import { seedE2E } from '../../prisma/seed-e2e';
@@ -444,8 +445,35 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
   });
 
   describe('FS-12 · sin migración', () => {
-    it('schema.prisma y migrations intactos respecto al commit base del anexo', () => {
-      const out = execSync('git diff --stat f88b7af6 -- prisma/schema.prisma prisma/migrations', { cwd: `${__dirname}/../..` }).toString();
+    // Huella congelada de f88b7af6 (commit base del anexo): sha256 de schema.prisma y de la lista
+    // «ruta + sha256 del contenido» de cada archivo bajo prisma/migrations. Sirve cuando el checkout
+    // es superficial (CI) y no hay historial. Una feature futura que sí migre debe actualizarla.
+    const FROZEN_SCHEMA_SHA = 'e38af141d9dad6b5e2837274c6f398dd4b58680d6ec281c503d581eb4c0d5724';
+    const FROZEN_MIGRATIONS_SHA = 'c06eac11776fb3802bb532127b2c6458bc6a3924b2f0eadabba24973b7deddb2';
+    const root = `${__dirname}/../..`;
+    const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
+    const walk = (d: string): string[] =>
+      readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`]));
+    const migrationsDigest = () =>
+      sha(
+        walk(`${root}/prisma/migrations`)
+          .map((f) => `${f.slice(`${root}/`.length)} ${sha(readFileSync(f))}`)
+          .sort()
+          .join('\n'),
+      );
+
+    it('schema.prisma y migrations intactos respecto al commit base del anexo (huella congelada; sin depender del historial git)', () => {
+      expect(sha(readFileSync(`${root}/prisma/schema.prisma`))).toBe(FROZEN_SCHEMA_SHA);
+      expect(migrationsDigest()).toBe(FROZEN_MIGRATIONS_SHA);
+    });
+
+    it('si el commit base existe en el clon, además git diff contra él está vacío', () => {
+      try {
+        execSync('git cat-file -e f88b7af6^{commit}', { cwd: root, stdio: 'ignore' });
+      } catch {
+        return; // checkout superficial: ya cubierto por la huella congelada
+      }
+      const out = execSync('git diff --stat f88b7af6 -- prisma/schema.prisma prisma/migrations', { cwd: root }).toString();
       expect(out.trim()).toBe('');
     });
   });
