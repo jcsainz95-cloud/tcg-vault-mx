@@ -15,7 +15,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { asApiError } from '@/lib/api-client';
 import {
   addCsNote, createCsContact, exportCsContactsCsv, getCsContact, listCsContacts, listCsEvents, unsubscribeCsContact,
-  type CsContactDetail, type CsContactEventHistory, type CsContactFilters, type CsContactListItem, type CsContactType, type CsNotifyKindFilter, type CsCsvPurpose, type CsFollowUp,
+  type CsContactDetail, type CsContactEventHistory, type CsContactFilters, type CsContactSort, type CsContactListItem, type CsContactType, type CsNotifyKindFilter, type CsCsvPurpose, type CsFollowUp,
 } from '@/lib/api/card-show-events';
 import type { CsLegacyEntry } from '@/lib/api/card-show-events';
 import { formatMoneyCents } from '@/lib/format';
@@ -52,17 +52,19 @@ export function ContactsTab({ presetFollowUp = false, presetEventId = '' }: { pr
   const [followUp, setFollowUp] = useState(presetFollowUp);
   const [qInput, setQInput] = useState('');
   const q = useDebouncedValue(qInput.trim(), 300);
+  const [sort, setSort] = useState<CsContactSort>('recent');
   const [page, setPage] = useState(1);
   const [sel, setSel] = useState<string | null>(null);
   const [csvOpen, setCsvOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
-  useEffect(() => setPage(1), [type, kind, eventId, inAll, notices, followUp, q]);
+  useEffect(() => setPage(1), [type, kind, eventId, inAll, notices, followUp, q, sort]);
 
   const events = useQuery({ queryKey: ['cs-events'], queryFn: listCsEvents, retry: false });
   // El contrato exige `eventId` con `followUp`: sin evento elegido se usa el más reciente que no sea el legado.
   const fallbackEventId = (events.data ?? []).find((ev) => !ev.isLegacy)?.id ?? '';
   const effEventId = eventId || (followUp ? fallbackEventId : '');
   const filters: CsContactFilters = {
+    sort,
     type: type || undefined, kind: kind || undefined, eventId: effEventId || undefined, inAll: inAll || undefined, notices: notices || undefined, followUp: followUp && effEventId ? 'due' : undefined, q: q || undefined,
   };
   const list = useQuery({ queryKey: ['cs-contacts', filters, page], queryFn: () => listCsContacts({ ...filters, page }), placeholderData: keepPreviousData, retry: false });
@@ -86,7 +88,7 @@ export function ContactsTab({ presetFollowUp = false, presetEventId = '' }: { pr
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className={cn('grid grid-cols-1 gap-6', sel && 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]')} data-testid="cs-contacts-layout" data-panel={sel ? 'open' : 'closed'}>
         <div className="flex min-w-0 flex-col gap-4">
           <div className="flex flex-wrap items-end gap-4" role="search">
             <div className="min-w-[10rem]">
@@ -104,6 +106,10 @@ export function ContactsTab({ presetFollowUp = false, presetEventId = '' }: { pr
             <div className="min-w-[10rem]">
               <Select label={t('fNotices')} value={notices} onChange={(e) => setNotices(e.target.value as '' | 'yes' | 'no')}
                 options={[{ value: '', label: t('fAll') }, { value: 'yes', label: t('fNoticesYes') }, { value: 'no', label: t('fNoticesNo') }]} />
+            </div>
+            <div className="min-w-[10rem]">
+              <Select label={t('fSort')} value={sort} onChange={(e) => setSort(e.target.value as CsContactSort)} data-testid="cs-contacts-sort"
+                options={[{ value: 'recent', label: t('sortRecent') }, { value: 'name', label: t('sortName') }]} />
             </div>
             <div className="min-w-[12rem] flex-1"><Input label={t('fSearch')} placeholder={t('fSearchPh')} value={qInput} onChange={(e) => setQInput(e.target.value)} /></div>
           </div>
@@ -123,7 +129,7 @@ export function ContactsTab({ presetFollowUp = false, presetEventId = '' }: { pr
                 <p className="font-mono text-xs text-muted" data-testid="cs-contacts-count">{t('count', { n: total })}</p>
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-sm" data-testid="cs-contacts-table">
-                    <thead><tr className="border-b border-border"><Th>{t('colContact')}</Th><Th>{t('colType')}</Th><Th>{t('colKind')}</Th><Th>{t('colEmail')}</Th><Th>{t('colPhone')}</Th><Th>{t('colEvents')}</Th><Th>{t('colNotices')}</Th><Th>{t('colRegistered')}</Th></tr></thead>
+                    <thead><tr className="border-b border-border"><Th>{t('colContact')}</Th><Th>{t('colRegistered')}</Th><Th>{t('colType')}</Th><Th>{t('colKind')}</Th><Th>{t('colEmail')}</Th><Th>{t('colPhone')}</Th><Th>{t('colEvents')}</Th><Th>{t('colNotices')}</Th></tr></thead>
                     <tbody>
                       {items.map((c) => <Row key={c.id} c={c} active={sel === c.id} onSelect={() => setSel(c.id)} fu={isBiz(c.types) ? fuText(c.followUp) : null} />)}
                     </tbody>
@@ -141,9 +147,11 @@ export function ContactsTab({ presetFollowUp = false, presetEventId = '' }: { pr
           </QueryState>
         </div>
 
-        <aside className="min-w-0 self-start" aria-label={t('history')}>
-          {sel ? <Ficha id={sel} onClose={() => setSel(null)} /> : <div className="border border-border p-4"><p className="m-0 text-sm text-muted">{t('pick')}</p></div>}
-        </aside>
+        {sel && (
+          <aside className="min-w-0 self-start" aria-label={t('history')}>
+            <Ficha id={sel} onClose={() => setSel(null)} />
+          </aside>
+        )}
       </div>
 
       <CsvModal open={csvOpen} onClose={() => setCsvOpen(false)} filters={filters} total={total} />
@@ -166,13 +174,13 @@ function Row({ c, active, onSelect, fu }: { c: CsContactListItem; active: boolea
         {c.notAsked.includes('lastName') && <span className="block text-xs text-muted">{t('notAskedField', { field: t('field.lastName') })}</span>}
         {fu && <span className="block text-xs text-muted">{fu}</span>}
       </Td>
+      <Td className="tabular"><span data-testid={`cs-registered-${c.id}`}>{shortDate(c.firstRegisteredAt, locale) || '—'}</span></Td>
       <Td><span className="font-mono text-[11px] uppercase tracking-[0.06em]">{c.types.map((k) => t(`type.${k}`)).join(' · ')}</span></Td>
       <Td><span className="font-mono text-[11px] uppercase tracking-[0.06em]" data-testid={`cs-kind-${c.id}`}>{t(`kind.${c.kind ?? 'none'}`)}</span></Td>
       <Td className="tabular">{c.email ?? na('email')}</Td>
       <Td className="tabular">{c.phone ?? na('phone')}</Td>
       <Td>{c.events.map((e) => e.shortName).join(' · ') || '—'}</Td>
       <Td><span className={cn('font-mono text-[11px] uppercase tracking-[0.06em]', c.notices === 'yes' ? 'text-text' : 'text-accent')}>{t(`notices.${c.notices}`)}</span></Td>
-      <Td className="tabular" ><span data-testid={`cs-registered-${c.id}`}>{shortDate(c.firstRegisteredAt, locale) || '—'}</span></Td>
     </tr>
   );
 }

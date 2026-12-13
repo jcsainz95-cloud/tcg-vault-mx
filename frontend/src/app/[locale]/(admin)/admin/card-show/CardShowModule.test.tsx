@@ -348,11 +348,57 @@ describe('contactos (CSE-1.19)', () => {
     expect(within(table).getByTestId('cs-contact-c-rod')).toHaveTextContent('no se pidió');
     expect(within(table).getByTestId('cs-contact-c-rod')).toHaveTextContent('apellido: no se pidió');
     expect(within(table).getByTestId('cs-contact-c-slabs')).toHaveTextContent(/Contactado · última nota/);
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Contacto', 'Tipo', 'Se registró como', 'Correo', 'Celular', 'Eventos', 'Avisos', 'Registro']);
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Contacto', 'Registro', 'Tipo', 'Se registró como', 'Correo', 'Celular', 'Eventos', 'Avisos']);
     expect(within(table).getByTestId('cs-kind-c-ana')).toHaveTextContent('Sin tipo');
     expect(within(table).getByTestId('cs-registered-c-ana')).toHaveTextContent('6 dic 2026');
     expect(within(table).getByTestId('cs-registered-c-rod')).toHaveTextContent('—');
     expect(screen.queryByLabelText('Estado')).toBeNull();
+  });
+
+  it('CSC-7: «Registro» es la columna 2 y la fecha de cada fila cae en esa celda', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    const table = await screen.findByTestId('cs-contacts-table');
+    const cells = within(within(table).getByTestId('cs-contact-c-ana')).getAllByRole('cell');
+    expect(cells[1]).toHaveTextContent('6 dic 2026');
+    expect(cells[1]).toContainElement(within(table).getByTestId('cs-registered-c-ana'));
+  });
+
+  it('CSC-8: el orden por defecto es «Más recientes», se manda a lista y CSV, y cambiarlo vuelve a la página 1 sin perder filtros', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    await screen.findByTestId('cs-contacts-table');
+    const sel = screen.getByLabelText('Ordenar');
+    expect(sel).toHaveValue('recent');
+    expect(within(sel).getAllByRole('option').map((o) => o.textContent)).toEqual(['Más recientes', 'A-Z']);
+    expect(m.listCsContacts).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'recent' }));
+    await u.selectOptions(screen.getAllByLabelText('Tipo')[0], 'merchant');
+    await u.selectOptions(sel, 'name');
+    await waitFor(() => expect(m.listCsContacts).toHaveBeenLastCalledWith(expect.objectContaining({ sort: 'name', type: 'merchant', page: 1 })));
+    await u.click(screen.getAllByRole('button', { name: /Descargar CSV/ })[0]);
+    const dlg = await screen.findByRole('dialog');
+    await u.click(within(dlg).getByRole('button', { name: 'Descargar' }));
+    await waitFor(() => expect(m.exportCsContactsCsv).toHaveBeenCalledWith(expect.objectContaining({ sort: 'name', type: 'merchant' }), 'notices', undefined));
+  });
+
+  it('CSC-8: el panel lateral solo existe con un contacto elegido; cerrar devuelve el ancho completo', async () => {
+    const u = userEvent.setup();
+    await openContacts(u);
+    const table = await screen.findByTestId('cs-contacts-table');
+    const layout = screen.getByTestId('cs-contacts-layout');
+    expect(layout).toHaveAttribute('data-panel', 'closed');
+    expect(layout.className).not.toMatch(/lg:grid-cols/);
+    expect(screen.queryByRole('complementary', { name: 'Historial' })).toBeNull();
+    expect(screen.queryByText(/Toca un contacto para ver su historial/)).toBeNull();
+    await u.click(within(table).getByRole('button', { name: 'Ana López Ruiz' }));
+    expect(await screen.findByRole('complementary', { name: 'Historial' })).toBeInTheDocument();
+    expect(layout).toHaveAttribute('data-panel', 'open');
+    expect(layout.className).toMatch(/lg:grid-cols/);
+    await u.selectOptions(screen.getByLabelText('Ordenar'), 'name');
+    expect(screen.getByRole('complementary', { name: 'Historial' })).toBeInTheDocument();
+    await u.click(await screen.findByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('complementary', { name: 'Historial' })).toBeNull();
+    expect(layout).toHaveAttribute('data-panel', 'closed');
   });
 
   it('filtra por tipo de registro en «Avísame» (CSR-8), incluida la opción «Sin tipo»', async () => {
@@ -478,7 +524,7 @@ describe('contactos (CSE-1.19)', () => {
     expect(within(dlg).getByText(/deja fuera a quien se dio de baja/)).toBeInTheDocument();
     await u.click(within(dlg).getByRole('button', { name: 'Descargar' }));
     expect(await within(dlg).findByText(/límite de 10 descargas por hora/)).toBeInTheDocument();
-    expect(m.exportCsContactsCsv).toHaveBeenCalledWith({ type: undefined, eventId: undefined, inAll: undefined, notices: undefined, followUp: undefined, q: undefined }, 'notices', undefined);
+    expect(m.exportCsContactsCsv).toHaveBeenCalledWith({ sort: 'recent', type: undefined, eventId: undefined, inAll: undefined, notices: undefined, followUp: undefined, q: undefined }, 'notices', undefined);
   });
 });
 

@@ -23,3 +23,7 @@ export class CreateNoteDto {
   @IsString() @MaxLength(64) eventId!: string;
   @IsOptional() @IsString() @Matches(DAY_RE) followUpOn?: string | null;
 }
+
+/** §CS-CONTACTOS-ORDEN A1: orden de la lista y del CSV de contactos; `recent` (default) = `firstRegisteredAt` desc, `name` = A-Z. */
+export const CONTACT_SORT_VALUES = ['recent', 'name'] as const;
+export type ContactSort = (typeof CONTACT_SORT_VALUES)[number];

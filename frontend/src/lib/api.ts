@@ -638,7 +638,9 @@ export async function getCatalog(
     }
   }
   const pageSize = filters.pageSize ?? 20;
-  return delay({ data: data.slice(0, pageSize), page: 1, pageSize, total: data.length });
+  // §SSR-CATALOGO: el mock pagina como el backend (una página fuera de rango sale vacía con su `total`, no repite la 1).
+  const page = Math.max(1, filters.page ?? 1);
+  return delay({ data: data.slice((page - 1) * pageSize, page * pageSize), page, pageSize, total: data.length });
 }
 
 /**
@@ -8756,14 +8758,17 @@ async function mockAccCall<T>(fn: () => T): Promise<T> {
 }
 
 /** `GET /accessories` (§AC.3, público). `pageSize` 24 (§AC-UX.2). */
-export async function getAccessories(params: {
-  category?: AccessoryCategory;
-  q?: string;
-  page?: number;
-  pageSize?: number;
-}): Promise<AccessoryListResponse> {
+export async function getAccessories(
+  params: {
+    category?: AccessoryCategory;
+    q?: string;
+    page?: number;
+    pageSize?: number;
+  },
+  server?: ServerReadOptions,
+): Promise<AccessoryListResponse> {
   const query = { category: params.category, q: params.q, page: params.page ?? 1, pageSize: params.pageSize ?? 24 };
-  if (!(MOCKS_BUILD && config.useMocks)) return apiRequest<AccessoryListResponse>('/accessories', { query });
+  if (!(MOCKS_BUILD && config.useMocks)) return apiRequest<AccessoryListResponse>('/accessories', { query, ...serverInit(server) });
   return mockAccCall(() => mockAcc.mockListAccessories(query));
 }
 

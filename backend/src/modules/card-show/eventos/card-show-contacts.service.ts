@@ -9,7 +9,7 @@ import { normalizeEmail } from '../mailbox.util';
 import { normalizeMxPhone } from '../phone.util';
 import { csvDocument } from '../csv.util';
 import { CONTACTS_PAGE_SIZE_DEFAULT, CONTACTS_PAGE_SIZE_MAX, CONTACT_TYPES, ContactType, EXPORT_PURPOSES, ExportPurpose, FOLLOW_UP_FILTER_VALUES, KIND_FILTER_VALUES, KIND_LABEL_ES, NOTE_MAX, NOTICES_FILTER_VALUES } from './card-show-events.constants';
-import { CreateContactDto, CreateNoteDto, PatchContactDto } from './card-show-contacts.dto';
+import { CONTACT_SORT_VALUES, ContactSort, CreateContactDto, CreateNoteDto, PatchContactDto } from './card-show-contacts.dto';
 import { hasNoticeConsent, noticePrivacyVersions } from './notice-consent.util';
 import { computeFollowUp, FollowUp, maskEmail, nameNormOf, normText } from './contact.util';
 import { dayToIso, isRealIsoDay, todayInTz } from './event-time.util';
@@ -29,6 +29,12 @@ const ASKED = {
 } as const;
 type SourceKind = keyof typeof ASKED;
 
+/** Orden único de contactos (lista y CSV). `recent`: `firstRegisteredAt` desc; `name`: `nameNorm` asc; en ambos, `id` asc como desempate estable. */
+export function contactComparator(sort: ContactSort): (a: { idx: { c: ContactRow; firstAt: Date | null } }, b: { idx: { c: ContactRow; firstAt: Date | null } }) => number {
+  const when = (x: { idx: { c: ContactRow; firstAt: Date | null } }): number => (x.idx.firstAt ?? x.idx.c.createdAt).getTime();
+  return (a, b) => (sort === 'name' ? a.idx.c.nameNorm.localeCompare(b.idx.c.nameNorm) : when(b) - when(a)) || a.idx.c.id.localeCompare(b.idx.c.id);
+}
+
 export interface ContactFilters {
   type?: string;
   eventId?: string;
@@ -36,6 +42,7 @@ export interface ContactFilters {
   notices?: string;
   kind?: string;
   followUp?: string;
+  sort?: string;
   q?: string;
   page?: string;
   pageSize?: string;
@@ -47,6 +54,7 @@ interface ParsedFilters {
   notices?: 'yes' | 'no';
   kind?: (typeof KIND_FILTER_VALUES)[number];
   followUp?: (typeof FOLLOW_UP_FILTER_VALUES)[number];
+  sort: ContactSort;
   q?: string;
   page: number;
   pageSize: number;
@@ -98,6 +106,7 @@ export class CardShowContactsService {
     const notices = parseEnumFilter('notices', raw.notices, NOTICES_FILTER_VALUES);
     const kind = parseEnumFilter('kind', raw.kind, KIND_FILTER_VALUES);
     const followUp = parseEnumFilter('followUp', raw.followUp, FOLLOW_UP_FILTER_VALUES);
+    const sort: ContactSort = parseEnumFilter('sort', raw.sort, CONTACT_SORT_VALUES) ?? 'recent';
     let eventId: string | undefined;
     if (raw.eventId !== undefined && raw.eventId !== '') {
       if (!ID_RE.test(raw.eventId)) throw bad('eventId');
@@ -112,7 +121,7 @@ export class CardShowContactsService {
     const page = this.intParam('page', raw.page, 1, 1, 1_000_000);
     const pageSize = this.intParam('pageSize', raw.pageSize, CONTACTS_PAGE_SIZE_DEFAULT, 1, CONTACTS_PAGE_SIZE_MAX);
     const q = raw.q !== undefined && raw.q.trim() !== '' ? raw.q.trim().slice(0, 120) : undefined;
-    return { type, eventId, inAll, notices, kind, followUp, q, page, pageSize };
+    return { type, eventId, inAll, notices, kind, followUp, sort, q, page, pageSize };
   }
 
   private intParam(field: string, v: string | undefined, dflt: number, min: number, max: number): number {
@@ -167,7 +176,7 @@ export class CardShowContactsService {
       }
       out.push({ idx, item: this.toItem(idx, types, events, fu) });
     }
-    out.sort((a, b) => a.idx.c.nameNorm.localeCompare(b.idx.c.nameNorm) || a.idx.c.id.localeCompare(b.idx.c.id));
+    out.sort(contactComparator(f.sort)); // un único comparador para la lista y el CSV, ANTES de paginar
     return out;
   }
 
@@ -624,7 +633,7 @@ export class CardShowContactsService {
         purpose,
         // Texto libre ⛔ al audit: solo su longitud (la nota puede traer datos personales).
         ...(purpose === 'other' ? { purposeNoteLength: note.length } : {}),
-        filters: { type: f.type ?? null, eventId: f.eventId ?? null, inAll: f.inAll, notices: f.notices ?? null, kind: f.kind ?? null, followUp: f.followUp ?? null, hasQuery: !!f.q },
+        filters: { type: f.type ?? null, eventId: f.eventId ?? null, inAll: f.inAll, notices: f.notices ?? null, kind: f.kind ?? null, followUp: f.followUp ?? null, sort: f.sort, hasQuery: !!f.q },
         rows: rows.length,
       },
     });

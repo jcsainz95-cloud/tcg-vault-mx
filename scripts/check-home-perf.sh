@@ -16,6 +16,8 @@
 #   3. El proxy de prueba (`delay-proxy.mjs`) hace lo que dice, MEDIDO N=10 veces (depende de
 #      un temporizador ⇒ O-3): ruta sin regla < 400 ms; con `delay:1200` ≥ 1150 ms; `503` ⇒ 503;
 #      `pad:300` ⇒ ≥ 300 KB más con el doctype primero; y se NIEGA a un upstream no local (rc 2).
+#      Upstream y proxies en puertos libres elegidos al arrancar (bind(0)), nunca fijos, y su salida a un
+#      log que se imprime si no abren (PR #192: EADDRINUSE por un TIME_WAIT en :39992, callado en /dev/null).
 #      run.sh: el canario engorda la portada y exige ΔFCP ≥ 500 ms frente a d1.
 #   4. La variable del canario (HOME_PERF_CANARY_PAD_KB) no existe en frontend/ ni backend/.
 #   5. El workflow `home-perf.yml` corre los cuatro modos (d1, d1-canary, d2-delay, d2-503), con
@@ -37,7 +39,13 @@
 set -uo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP="$(mktemp -d -t home-perf-XXXXXX)"
-UP_PORT=39991; PX_PORT=39992; RW_PORT=39993; KILL=()
+# Puertos ELEGIDOS en cada arranque, no fijos (PR #192, job 150824041728: «el proxy no abrió :39992 en 30 s»).
+# 39991-39993 caen en el rango efímero de Linux (32768-60999) y 39992 es PAR, la paridad que usa connect()
+# para el puerto local de un cliente (medido: 400/400 pares; bind(0) da 200/200 impares). Un cliente de
+# 127.0.0.1 que usó :39992 en los 60 s previos deja un TIME_WAIT que no acepta conexiones (el «¿ocupado?» con
+# curl lo daba por libre) pero sí tumba el listen del proxy con EADDRINUSE, y su salida iba a /dev/null.
+UP_PORT=; KILL=()
+SV_PID=; SV_PORT=
 HUELLA_LIDER='bec432ea5397736f16d21287c48ea0e2aa76c4be02825eb3e1dde31eb8cdcb7a'; PESO_MIN_LIDER=819200
 LLAVE=POKEMONPRICETRACKER""_API_KEY
 limpiar() { for p in "${KILL[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$TMP"; }
@@ -75,11 +83,33 @@ if [ "${1:-}" = "--against-ref-canary" ]; then
   j 1370 6100 v1.114.2 b; j 1500 6500 v1.115 n;   caso "sube con pase nuevo presente en el contrato" 0
   echo "Canario: $okc/$totc casos como se esperan."; [ "$okc" = "$totc" ]; exit $?
 fi
-for p in $UP_PORT $PX_PORT $RW_PORT; do curl -s -m 2 -o /dev/null "http://127.0.0.1:$p/" 2>/dev/null && { echo "::error:::$p ocupado (NO concluyente)"; exit 2; }; done
-python3 -I "$ROOT_DIR/scripts/stack-test/fake-health-server.py" "$UP_PORT" >/dev/null 2>&1 & KILL+=($!)
+# Puerto que el kernel deja abrir AHORA en 127.0.0.1 (bind(0): salta TIME_WAIT y ocupados; sale impar).
+puerto_libre() { python3 -I -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()'; }
 # Readiness con margen: bajo carga (un Lighthouse al lado) un `node` tarda segundos en abrir el puerto.
-esperar_http() { local i; for i in $(seq 1 150); do curl -s -m 1 -o /dev/null "$1" 2>/dev/null && return 0; sleep 0.2; done; return 1; }
-esperar_http "http://127.0.0.1:$UP_PORT/" || { echo "::error::el upstream de maqueta no arrancó (NO concluyente)"; exit 2; }
+# $1 url · $2 pid del servidor: si muere, no se esperan los 30 s (y no se confunde con otro que escuche ahí).
+esperar_http() { local i; for i in $(seq 1 150); do kill -0 "$2" 2>/dev/null || return 1
+  curl -s -m 1 -o /dev/null "$1" 2>/dev/null && kill -0 "$2" 2>/dev/null && return 0; sleep 0.2; done; return 1; }
+# servir <log> <marca|-> <comando…>: arranca el comando con «@P@» = un puerto libre y espera a que responda.
+# <marca>: texto que el propio servidor escribe al abrir (con @P@), prueba de que el puerto es SUYO.
+# Deja SV_PID y SV_PORT. Solo reintenta (3 veces, puerto nuevo) si el log dice EADDRINUSE: el puerto se lo
+# ganó otro socket entre elegirlo y abrirlo. Cualquier otro fallo es rc 1 al primer intento, con el log.
+servir() {
+  local log="$1" marca="$2" k p a; shift 2; local args; SV_PID=; SV_PORT=
+  for k in 1 2 3; do
+    p="$(puerto_libre)" || return 1
+    args=(); for a in "$@"; do args+=("${a//@P@/$p}"); done
+    "${args[@]}" >"$log" 2>&1 & SV_PID=$!; SV_PORT=$p; KILL+=("$SV_PID")
+    if esperar_http "http://127.0.0.1:$p/" "$SV_PID" && { [ "$marca" = - ] || grep -qF -- "${marca//@P@/$p}" "$log"; }; then return 0; fi
+    kill "$SV_PID" 2>/dev/null; wait "$SV_PID" 2>/dev/null
+    grep -qE 'EADDRINUSE|Address already in use' "$log" || return 1
+    echo "  · :$p ya no estaba libre al abrirlo (EADDRINUSE, intento $k/3): elijo otro" >&2
+  done
+  return 1
+}
+mostrar_log() { echo "    ── salida de $1 ──"; sed 's/^/    │ /' "$2" 2>/dev/null | tail -n 30; }
+servir "$TMP/upstream.log" - python3 -I "$ROOT_DIR/scripts/stack-test/fake-health-server.py" @P@ \
+  || { echo "::error::el upstream de maqueta no arrancó (NO concluyente)"; mostrar_log "fake-health-server.py" "$TMP/upstream.log"; exit 2; }
+UP_PORT=$SV_PORT
 
 ms() { curl -s -o /dev/null -m 10 -w '%{http_code} %{time_total}' "$1" | awk '{printf "%s %d", $1, $2*1000}'; }
 
@@ -121,9 +151,10 @@ desktop d2 fcp=1000/median lcp=- cls=0.1/median preset=desktop"
   grep -qE '(^|; )RUNS="\$\{HOME_PERF_RUNS:-5\}"' "$hp/run.sh" && ok "run.sh: 5 corridas por perfil por defecto" || ko "run.sh no corre 5 por perfil"
 
   # 3. el proxy, medido N=10
-  node "$hp/delay-proxy.mjs" --listen "$PX_PORT" --upstream "http://127.0.0.1:$UP_PORT" \
-       --rule '^/lento=delay:1200' --rule '^/caido=503' --rule '^/gordo=pad:300' >/dev/null 2>&1 & local px=$!
-  esperar_http "http://127.0.0.1:$PX_PORT/" || { kill "$px" 2>/dev/null; ko "el proxy no abrió :$PX_PORT en 30 s"; }
+  local PX_PORT px pxlog="$TMP/proxy-$RANDOM.log"
+  if servir "$pxlog" 'delay-proxy :@P@ ' node "$hp/delay-proxy.mjs" --listen @P@ --upstream "http://127.0.0.1:$UP_PORT" \
+       --rule '^/lento=delay:1200' --rule '^/caido=503' --rule '^/gordo=pad:300'; then PX_PORT=$SV_PORT; px=$SV_PID
+  else PX_PORT=$SV_PORT; px=$SV_PID; ko "el proxy no abrió :$PX_PORT (rc del arranque o 30 s sin responder)"; mostrar_log delay-proxy.mjs "$pxlog"; fi
   local okr=0 okl=0 ok5=0 okp=0 i base gordo
   base="$(curl -s -m 10 "http://127.0.0.1:$PX_PORT/es" | wc -c | tr -d ' ')"
   for i in $(seq 1 10); do
@@ -143,7 +174,7 @@ desktop d2 fcp=1000/median lcp=- cls=0.1/median preset=desktop"
     && grep -qE '"\$delta" -lt "\$CANARY_MIN_DELTA_MS"' "$hp/run.sh" \
     && ok "run.sh: el canario engorda la portada y exige ΔFCP ≥ CANARY_MIN_DELTA_MS frente a d1" \
     || ko "run.sh: el canario no engorda la portada o no exige ver el retraso"
-  timeout 5 node "$hp/delay-proxy.mjs" --listen "$PX_PORT" --upstream "http://api.tcghunt.mx" >/dev/null 2>&1; code=$?
+  timeout 5 node "$hp/delay-proxy.mjs" --listen "$(puerto_libre)" --upstream "http://api.tcghunt.mx" >/dev/null 2>&1; code=$?
   [ "$code" = 2 ] && ok "proxy se niega a un upstream remoto (rc 2)" || ko "proxy aceptó un upstream remoto (rc $code)"
 
   # 4. el canario no vive en el producto
@@ -205,11 +236,12 @@ desktop d2 fcp=1000/median lcp=- cls=0.1/median preset=desktop"
   # Su canario con lhr sintéticos (los del run 41870766214): rótulos con url y estado, líder por prioritize-lcp-image.
   if [ -f "$hp/lcp-optimized.test.mjs" ] && ( cd "$hp" && node --test lcp-optimized.test.mjs >/dev/null 2>&1 ); then ok "lcp-optimized.test.mjs: verde"
   else ko "lcp-optimized.test.mjs falta o está rojo"; fi
-  node "$hp/delay-proxy.mjs" --listen "$RW_PORT" --upstream "http://127.0.0.1:$UP_PORT" --replace '"ok"' --with '"REESCRITO"' >/dev/null 2>&1 & local rw=$!
-  if esperar_http "http://127.0.0.1:$RW_PORT/"; then
+  local RW_PORT rw rwlog="$TMP/proxy-rw-$RANDOM.log"
+  if servir "$rwlog" 'delay-proxy :@P@ ' node "$hp/delay-proxy.mjs" --listen @P@ --upstream "http://127.0.0.1:$UP_PORT" --replace '"ok"' --with '"REESCRITO"'; then
+    RW_PORT=$SV_PORT; rw=$SV_PID
     local j h; j="$(curl -s -m 5 "http://127.0.0.1:$RW_PORT/api/v1/health")"; h="$(curl -s -m 5 "http://127.0.0.1:$RW_PORT/es")"
     case "$j|$h" in *'"REESCRITO"'*'|<!doctype html>'*) ok "proxy --replace reescribe el JSON y deja el HTML" ;; *) ko "proxy --replace no reescribe el JSON («$j»)" ;; esac
-  else ko "el proxy con --replace no abrió :$RW_PORT"; fi
+  else RW_PORT=$SV_PORT; rw=$SV_PID; ko "el proxy con --replace no abrió :$RW_PORT"; mostrar_log "delay-proxy.mjs --replace" "$rwlog"; fi
   kill "$rw" 2>/dev/null; wait "$rw" 2>/dev/null
   HOME_PERF_IMG_ORIGIN=http://images.scrydex.com:80 node -r "$hp/next-image-origin.cjs" -e '' >/dev/null 2>&1 \
     && ko "next-image-origin.cjs acepta un origen no local" || ok "next-image-origin.cjs se niega a un origen no local"

@@ -17,10 +17,13 @@ export function AccessoryTile({
   item,
   canAdd,
   onAdd,
+  eagerImage = false,
 }: {
   item: AccessoryCardDTO;
   canAdd: boolean;
   onAdd: (id: string) => void;
+  /** Primera teja de la página (LCP): su imagen carga ya, sin `lazy`. */
+  eagerImage?: boolean;
 }) {
   const t = useTranslations('accessories');
   const locale = useLocale() as AppLocale;
@@ -31,7 +34,7 @@ export function AccessoryTile({
     <article data-testid={`accessory-tile-${item.id}`} className="flex flex-col gap-3">
       <Link href={href} className="group flex flex-col gap-3 focus-visible:shadow-focus" title={item.name}>
         {/* El nombre ya está como texto dentro del enlace: la imagen va con alt="" (§AC-UX.14). */}
-        <AccessoryPhoto src={item.photo.thumbUrl} alt="" fallbackText={item.name} dim={item.soldOut} />
+        <AccessoryPhoto src={item.photo.thumbUrl} alt="" fallbackText={item.name} dim={item.soldOut} eager={eagerImage} />
         <span className="eyebrow">{category}</span>
         <span className="line-clamp-2 text-[15px] leading-snug text-text group-hover:text-accent">{item.name}</span>
         <span className="tabular text-[17px] font-medium text-text">{formatMoneyCents(item.priceCents, locale)}</span>
