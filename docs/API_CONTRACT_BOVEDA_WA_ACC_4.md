@@ -10,7 +10,7 @@ Principio del dueño (2026-12-14, `HECHOS.md`): «El cliente y yo debemos tener 
 | Campo del panel | Cliente | Motivo / forma |
 |---|---|---|
 | `id`, `orderNumber`, `createdAt`, `settledAt`, `reservedUntil` | SÍ (ya) | Identidad y fechas. |
-| `status` | NO; `publicStatus` (ya) | `status` es término interno de dinero («liquidada»). |
+| `status` | **SÍ (ya sale)**, junto con `publicStatus` | `ResumePaymentAction.tsx:46` lo lee para reanudar el pago; el front no lo muestra como texto (se pinta `publicStatus`). |
 | `fulfillmentMode` | SÍ (ya) | Destino: `vault` = bóveda, `ship` = domicilio. |
 | `fulfillment` (`ship`/`pickup`) y `pickup` | SÍ | Domicilio / recoger en tienda; mismo bloque que en la lista. |
 | `shippingAddressSnapshot` | SÍ, solo `shipTo` (ya en `shipment`) | Nombre, ciudad, estado y CP; ⛔ calle y teléfono (ya los capturó él). |
@@ -40,7 +40,7 @@ Principio del dueño (2026-12-14, `HECHOS.md`): «El cliente y yo debemos tener 
 | costos, márgenes, notas, `vault_operator` | NO | Interno (excluidos del DTO admin de accesorios también: ⛔ `unitCostCents`). |
 
 ## 4.3 Líneas de accesorio del cliente (amplía `_3` §3.2)
-`OrderDetailDTO.accessoryLines[]` = `Omit<OrderAccessoryLineDTO,'deliveredRefund'> & { missingQty: number; missingRefund: { state: 'offered'|'refunded'|'closed'; lastAttemptFailed: boolean; refundCents?: number } | null }`. `missingQty` = faltante marcado en el envío/retiro del pedido (`ShipmentAccessoryLine.missingQty`, o la línea de retiro de custodia); `missingRefund` solo cuando hay faltante, con el mismo contenido que el panel: **`refundCents` solo cuando `state='refunded'`** (regla vigente §2.6d: ⛔ sin monto antes). Paquete de energías: UNA línea (`kind` paquete, `components[]` por energía con su cantidad); su faltante se expresa en unidades del paquete.
+`OrderDetailDTO.accessoryLines[]` = `Omit<OrderAccessoryLineDTO,'deliveredRefund'> & { missingQty: number; missingRefund: { state: 'offered'|'refunded'|'closed'; lastAttemptFailed: boolean; refundCents?: number } | null }`. `missingQty` = `ShipmentAccessoryLine.missingQty` en líneas directas (la de retiro de custodia, `ShipmentVaultAccessoryLine`, en las de bóveda); `missingRefund` solo cuando hay faltante, con el mismo contenido que el panel: **`refundCents` solo cuando `state='refunded'`** (regla vigente §2.6d: ⛔ sin monto antes). Paquete de energías: UNA línea (`kind` paquete, `components[]` por energía con su cantidad); su faltante se expresa en unidades del paquete.
 `GuestOrderTrackingDTO` NO cambia (sin faltante; lo ve por correo).
 
 ## 4.4 «Qué debe haber» ↔ «Mi bóveda»
