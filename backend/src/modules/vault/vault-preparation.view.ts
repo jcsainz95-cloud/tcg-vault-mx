@@ -18,6 +18,7 @@ import {
   preparationCardOf,
 } from '../shipments/preparation-view';
 import { customerDisplayName } from './customer-display-name';
+import { ACCESSORY_PREP_ITEM_INCLUDE, VaultAccessoryPrepItemDTO, toVaultAccessoryPrepItem } from './vault-accessory-prep';
 import {
   VaultDb,
   VaultLocationSuggestion,
@@ -73,10 +74,12 @@ export interface VaultPreparationOrderDTO {
   orderId: string;
   orderNumber: string | null;
   requestedAt: string;
-  customer: { userId: string; email: string; lastName: string | null; fullName: string | null };
+  customer: { userId: string; email: string; lastName: string | null; fullName: string | null; /** §BOVEDA-WA (BWA-3): solo staff. */ phone: string | null };
   suggestedLocation: VaultLocationSuggestion;
   preparation: VaultPreparationStateDTO;
   items: VaultPreparationItemDTO[];
+  /** §BOVEDA-WA-ACC (aditivo): los accesorios (sueltos y componentes de paquete) de la colocación; `[]` sin ellos. */
+  accessoryItems: VaultAccessoryPrepItemDTO[];
 }
 
 export interface VaultPlacementDTO {
@@ -104,7 +107,16 @@ export const PLACEMENT_VIEW_INCLUDE = {
       orderNumber: true,
       userId: true,
       fulfillmentMode: true,
-      user: { select: { id: true, name: true, nameSource: true, email: true } },
+      // §BOVEDA-WA-ACC: las columnas de dinero que `itemMissingRefundComponents` lee (reembolso del faltante de un accesorio).
+      status: true,
+      priceConvention: true,
+      subtotalCents: true,
+      shippingFeeCents: true,
+      processingFeeCents: true,
+      ivaCents: true,
+      ivaRatePct: true,
+      totalCents: true,
+      user: { select: { id: true, name: true, nameSource: true, email: true, phone: true } },
     },
   },
   location: { select: { id: true, label: true, zone: true } },
@@ -113,6 +125,8 @@ export const PLACEMENT_VIEW_INCLUDE = {
       inventoryItem: { include: { card: { include: { set: true } }, location: true } },
     },
   },
+  // §BOVEDA-WA-ACC (2.4): los accesorios de la compra, junto a las cartas.
+  accessoryItems: { include: ACCESSORY_PREP_ITEM_INCLUDE, orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }] },
 } satisfies Prisma.VaultPlacementInclude;
 
 export type PlacementViewRow = Prisma.VaultPlacementGetPayload<{
@@ -326,7 +340,7 @@ export function toVaultPreparationOrder(
   names: Map<string, string | null>,
 ): VaultPreparationOrderDTO {
   const userId = p.order.userId as string;
-  const user = p.order.user as { id: string; name: string; nameSource: NameSource; email: string | null };
+  const user = p.order.user as { id: string; name: string; nameSource: NameSource; email: string | null; phone: string | null };
   const items = p.items.map((pi) =>
     toVaultPreparationItem(pi, userId, withdrawals.has(pi.inventoryItemId)),
   );
@@ -339,9 +353,10 @@ export function toVaultPreparationOrder(
     orderNumber: nullIfBlank(p.order.orderNumber),
     requestedAt: p.createdAt.toISOString(),
     // v1.80.9 (I-STF-1): el titular de una colocación es cliente ⇒ con correo; `null` ⇒ log + `""`.
-    customer: { userId, email: customerEmailOrBlank(user.email, 'VaultPreparationOrder.customer', userId), lastName: lastNameOf(fullName), fullName },
+    customer: { userId, email: customerEmailOrBlank(user.email, 'VaultPreparationOrder.customer', userId), lastName: lastNameOf(fullName), fullName, phone: user.phone ?? null },
     suggestedLocation: suggestionOf(drawers),
     preparation: preparationStateOf(p, items, names),
     items,
+    accessoryItems: p.accessoryItems.map((a) => toVaultAccessoryPrepItem(a, p.order)),
   };
 }

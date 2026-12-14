@@ -14,6 +14,7 @@ import { clearReservation, failPendingOrder, releaseReservationData, reservation
 import { SettleLineContext, SettleRecord, anomaliesOf, releaseSupersededLeftovers, settleLineOrReplace } from './settle-line';
 import { SettleReconciliationService } from './settle-reconciliation.service';
 import { AccessorySettleAnomaly, releaseAccessoryReservations, settleAccessories } from '../orders/accessory-stock';
+import { createVaultAccessoryItems, restockVaultCustody, returnWithdrawnToCustody } from '../orders/vault-accessory-stock';
 import { ACCESSORY_LINE_READ_INCLUDE, accessoryMailLinesOf } from '../orders/accessory-lines-view';
 import { PRICE_CONVENTION_OF_NEW_ROWS, FEE_CONVENTION_OF_NEW_ROWS } from '../../common/money';
 import { consumeOrderRedemption, orderDiscountOf } from '../discounts/redemption';
@@ -381,6 +382,8 @@ export class PaymentsService {
       // equivalente; sin copia ⇒ «requiere atención». ⛔ Nunca «liquidada normal» sin pieza.
       const records: SettleRecord[] = [];
       const supersededOrderIds: string[] = [];
+      // 💰 §BOVEDA-WA-ACC (2.2/2.9): anomalías de los renglones de accesorio de una compra a bóveda (se auditan FUERA de la tx).
+      const vaultAccessoryAnomalies: AccessorySettleAnomaly[] = [];
       // v1.79 (M-59, §M4-VAULT.2-bis): UN instante para UN hecho — `Order.settledAt` y
       // `VaultPlacement.createdAt` son el mismo valor, escrito explícitamente en las dos filas.
       const now = new Date();
@@ -388,6 +391,7 @@ export class PaymentsService {
       const settled = await this.settleTx(async (tx) => {
         records.length = 0;
         supersededOrderIds.length = 0;
+        vaultAccessoryAnomalies.length = 0;
         // ⭐⭐ v1.79.4 (§M4-VAULT.2-bis.1) — el settle es un CAS: el estado va en el `WHERE` (`REL-B`) y
         // es la PRIMERA escritura de la tx. El early-return de arriba lee FUERA de la tx: dos entregas
         // `succeeded` concurrentes (event.id distintos) lo pasan las dos; la segunda espera aquí el
@@ -429,7 +433,15 @@ export class PaymentsService {
         }
         // v1.79 (M-59) — nace la colocación, en ESTA transacción y DESPUÉS del bucle de piezas. Una línea «requiere atención» no
         // crea fila de preparación.
-        await this.createVaultPlacement(tx, order, now, lines);
+        const hasAccessories = (order.accessoryLines?.length ?? 0) > 0;
+        const placementId = await this.createVaultPlacement(tx, order, now, lines, hasAccessories);
+        // 💰 §BOVEDA-WA-ACC (2.2): en la MISMA tx — `reserved → sold` + existencias (§AC.6 (4)) y UNA fila de custodia por renglón
+        // (`skipDuplicates` ⇒ el reintento del webhook no duplica). Sin envío: `shipmentRequestId = null`.
+        if (hasAccessories && placementId) {
+          const acc = await settleAccessories(tx, order, null, now);
+          vaultAccessoryAnomalies.push(...acc.anomalies);
+          await createVaultAccessoryItems(tx, placementId, order.id, now);
+        }
         return true;
       });
       // v1.79.4 — el perdedor de la carrera ⛔ no avisa: ni AV-2 ni auditoría de anomalías (su bucle no
@@ -437,6 +449,7 @@ export class PaymentsService {
       if (!settled) return;
       await this.captureStripeFee('order', order.id, order.stripePaymentIntentId);
       if (lateDiscount) await this.auditLateDiscount(order.id);
+      await this.auditAccessoryAnomalies(order, vaultAccessoryAnomalies);
       await this.reconcile?.afterSettle({ orderId: order.id, orderNumber: order.orderNumber, records, supersededOrderIds });
       // v1.74 (§R) — `AV-2`, POST-COMMIT y best-effort. Las DOS ramas del settle lo mandan (bóveda
       // aquí, `direct_ship` en `settleDirectShipOrder`): el criterio 200 no distingue por ruta de
@@ -593,8 +606,10 @@ export class PaymentsService {
     now: Date,
     // §BOVEDA-COBRADA-SIN-PIEZAS: las líneas que SÍ tienen pieza (la copia repuesta si la hubo). Sin él, todas como estaban.
     lines: { orderItemId: string; inventoryItemId: string }[] = order.items.map((oi) => ({ orderItemId: oi.id, inventoryItemId: oi.inventoryItemId })),
-  ): Promise<void> {
-    if (lines.length === 0 && order.items.length > 0) return; // todo «requiere atención»: no hay nada que preparar
+    // §BOVEDA-WA-ACC: una orden con accesorios SIEMPRE tiene colocación (aunque todas sus cartas «requieran atención»).
+    withAccessories = false,
+  ): Promise<string | null> {
+    if (lines.length === 0 && order.items.length > 0 && !withAccessories) return null; // todo «requiere atención»: no hay nada que preparar
     await tx.vaultPlacement.createMany({
       data: [{ orderId: order.id, createdAt: now }],
       skipDuplicates: true,
@@ -603,15 +618,28 @@ export class PaymentsService {
       where: { orderId: order.id },
       select: { id: true },
     });
-    if (lines.length === 0) return;
-    await tx.vaultPlacementItem.createMany({
-      data: lines.map((l) => ({
-        placementId,
-        orderItemId: l.orderItemId,
-        inventoryItemId: l.inventoryItemId,
-      })),
-      skipDuplicates: true,
-    });
+    if (lines.length > 0) {
+      await tx.vaultPlacementItem.createMany({
+        data: lines.map((l) => ({
+          placementId,
+          orderItemId: l.orderItemId,
+          inventoryItemId: l.inventoryItemId,
+        })),
+        skipDuplicates: true,
+      });
+    }
+    return placementId;
+  }
+
+  /** 💰 §AC.21.3 — la bitácora de las anomalías de renglón (fuera de la tx, best-effort; ⛔ nunca tumba el webhook). */
+  private async auditAccessoryAnomalies(order: { id: string; orderNumber: string | null }, anomalies: readonly AccessorySettleAnomaly[]): Promise<void> {
+    for (const u of anomalies) {
+      const after = { lineId: u.lineId, accessoryId: u.accessoryId, quantity: u.quantity, was: u.was, ...(u.recovered ? { recovered: true } : {}) };
+      this.logger.error(`ANOMALÍA al liquidar ${order.orderNumber ?? order.id}: renglón de accesorio ${u.lineId} (${u.was}) ${u.recovered ? 'recuperado de existencias libres' : 'sin existencias (settledWithoutStock)'}.`);
+      await this.audit
+        .log({ actorUserId: null, actorRole: null, action: u.recovered ? 'order.settle_accessory_anomaly' : 'order.settle_accessory_unbacked', entityType: 'Order', entityId: order.id, after })
+        .catch((e: unknown) => this.logger.error(`No se pudo auditar la anomalía del renglón de accesorio: ${(e as Error).message}`));
+    }
   }
 
   /**
@@ -892,9 +920,13 @@ export class PaymentsService {
       // `REL-B/REL-C`: la precondición baja al motor. `cancelado` es terminal, así que esto no puede
       // retroceder nada — pero sí puede cancelar un envío que otro acababa de mover a `picking`, y
       // un envío que ya está en la cola de picking no se cancela por un webhook rezagado.
-      await this.prisma.shipmentRequest.updateMany({
-        where: { id: shipment.id, status: 'solicitado' },
-        data: { status: 'cancelado' },
+      await this.prisma.$transaction(async (tx) => {
+        const moved = await tx.shipmentRequest.updateMany({
+          where: { id: shipment.id, status: 'solicitado' },
+          data: { status: 'cancelado' },
+        });
+        // 💰 §BOVEDA-WA-ACC (2.6, BWA-11): un retiro que no se cobró ⇒ sus accesorios vuelven a custodia (CAS por línea).
+        if (moved.count === 1) await returnWithdrawnToCustody(tx, shipment.id, new Date());
       });
       this.logger.debug(`Shipment ${shipment.id} cancelado por ${failure.reason}.`);
     }
@@ -1230,7 +1262,7 @@ export class PaymentsService {
    * nace del cliente y **no** lleva `orderId`, así que no hay "envío de la orden" que consultar.
    * (En `direct_ship` ese criterio era el bug: un envío en `picking`/`guia` no coincidía.)
    */
-  private async onChargeDisputeVault(order: Order & { items: OrderItem[] }): Promise<void> {
+  private async onChargeDisputeVault(order: Order & { items: OrderItem[]; accessoryLines?: { id: string }[] }): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
       let needsManual = false;
       // ⭐ v1.80.1 / 🔒 v1.80.3 (SEC-SHIP-M3, §M4-SHIP.15.9): la pieza VIGENTE de cada línea sigue la cadena de casos
@@ -1318,7 +1350,12 @@ export class PaymentsService {
       // «del cliente en custodia» ⇒ no hay nada que colocar. Misma tx, al final, sin actor (lo
       // canceló el sistema). El estado va en el `WHERE`: una colocación ya `placed`/`cancelled` no se
       // toca, y `count === 0` NO es error.
-      await tx.vaultPlacement.updateMany({
+      // 💰 §BOVEDA-WA-ACC (2.8): con accesorios en la colocación se lee ANTES del CAS (¿estaba `pending` o ya `placed`?).
+      const accPlacement =
+        (order.accessoryLines?.length ?? 0) > 0
+          ? await tx.vaultPlacement.findUnique({ where: { orderId: order.id }, select: { id: true, status: true, _count: { select: { accessoryItems: true } } } })
+          : null;
+      const cancelledNow = await tx.vaultPlacement.updateMany({
         where: { orderId: order.id, status: 'pending' },
         data: {
           status: 'cancelled',
@@ -1327,6 +1364,17 @@ export class PaymentsService {
           cancelReason: 'chargeback',
         },
       });
+      if (accPlacement && accPlacement._count.accessoryItems > 0) {
+        // Custodia a 0 y `restock` de lo que SEGUÍA en custodia (lo ya enviado no vuelve); idempotente por el CAS de cada fila.
+        await restockVaultCustody(tx, order.id, new Date(), { placementCancelledNow: cancelledNow.count === 1 });
+        // Una colocación ya `placed` con accesorios también se cancela (`chargeback`, sistema); las cartas siguen su regla de siempre.
+        if (accPlacement.status === 'placed') {
+          await tx.vaultPlacement.updateMany({
+            where: { id: accPlacement.id, status: 'placed' },
+            data: { status: 'cancelled', placedAt: null, placedByUserId: null, locationId: null, cancelledAt: new Date(), cancelledByUserId: null, cancelReason: 'chargeback' },
+          });
+        }
+      }
     });
   }
 

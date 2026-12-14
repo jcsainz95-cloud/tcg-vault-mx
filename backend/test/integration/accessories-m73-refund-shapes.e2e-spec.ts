@@ -30,6 +30,8 @@ const RUN = `acr${Date.now().toString(36)}`;
 const MIGRATIONS = join(__dirname, '..', '..', 'prisma', 'migrations');
 const M73_DIR = readdirSync(MIGRATIONS).find((d) => /_m73_accessories$/.test(d));
 const M73 = M73_DIR ? readFileSync(join(MIGRATIONS, M73_DIR, 'migration.sql'), 'utf8') : '';
+const VAULT_ACC_DIR = readdirSync(MIGRATIONS).find((d) => /_vault_accessories$/.test(d));
+const VAULT_ACC = VAULT_ACC_DIR ? readFileSync(join(MIGRATIONS, VAULT_ACC_DIR, 'migration.sql'), 'utf8') : '';
 const ROLLBACK = Symbol('rollback');
 
 /**
@@ -368,6 +370,8 @@ describe('💰 AC-B47…B51 — formas de PaymentRefund para accesorios (M-73, �
       const back = splitSql(reversaSql(M73));
       expect(back.some((s) => /DROP COLUMN IF EXISTS "orderAccessoryLineId"/.test(s))).toBe(true);
       await rolledBack(async (tx) => {
+        // §BOVEDA-WA-ACC: las tablas de bóveda dependen de las de M-73 ⇒ su reversa (documentada en su migración) corre PRIMERO.
+        for (const st of splitSql(reversaSql(VAULT_ACC))) await tx.$executeRawUnsafe(st);
         // Condición previa de la reversa (§AC.1): cero renglones. En la tx se vacían los que haya de otras pruebas.
         await tx.$executeRawUnsafe(`DELETE FROM "PaymentRefund" WHERE "orderAccessoryLineId" IS NOT NULL`);
         await tx.$executeRawUnsafe(`DELETE FROM "ShipmentAccessoryLine"`);

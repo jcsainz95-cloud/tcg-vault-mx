@@ -79,6 +79,8 @@ export interface NewRefundRow {
   orderAccessoryLineId?: string | null;
   shipmentAccessoryLineId?: string | null;
   accessoryQty?: number | null;
+  /** §BOVEDA-WA-ACC (2.4): el faltante de un accesorio al preparar la COLOCACIÓN (`item_missing` con renglón y SIN línea de envío). */
+  vaultPlacementAccessoryItemId?: string | null;
 }
 
 export interface RefundActor {
@@ -175,6 +177,7 @@ export class RefundLedgerService {
         orderAccessoryLineId: r.orderAccessoryLineId ?? null,
         shipmentAccessoryLineId: r.shipmentAccessoryLineId ?? null,
         accessoryQty: r.accessoryQty ?? null,
+        vaultPlacementAccessoryItemId: r.vaultPlacementAccessoryItemId ?? null,
       })),
     });
     const created = await tx.paymentRefund.findMany({ where: { idempotencyKey: { in: rows.map((r) => r.idempotencyKey) } } });

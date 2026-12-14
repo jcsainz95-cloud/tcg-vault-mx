@@ -1,4 +1,8 @@
-import { ArrayNotEmpty, IsArray, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { applyDecorators } from '@nestjs/common';
+import { Expose, Transform, Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, Validate, ValidateNested, ValidationArguments, ValidatorConstraint, ValidatorConstraintInterface } from 'class-validator';
+import { BusinessException } from '../../../common/business.exception';
+import { ACCESSORY_LINES_MAX, AccessoryLineInput } from '../../orders/dto/accessory-cart.dto';
 import { DISCOUNT_CODE_MAX } from '../../orders/dto/orders.dto';
 import { ShipmentStatus } from '@prisma/client';
 
@@ -7,15 +11,65 @@ import { ShipmentStatus } from '@prisma/client';
 // holgado para el costo real de UN envío de paquetería y muy por debajo del Int32 máx.
 export const SHIPPING_COST_MAX_CENTS = 100_000_00;
 
+/** «Retiro vacío» = sin cartas NI accesorios (§BOVEDA-WA-ACC 2.6): se valida en el DTO. */
+@ValidatorConstraint({ name: 'withdrawalNotEmpty', async: false })
+export class WithdrawalNotEmptyConstraint implements ValidatorConstraintInterface {
+  validate(_value: unknown, args: ValidationArguments): boolean {
+    const o = args.object as { inventoryItemIds?: unknown; accessories?: unknown };
+    return (Array.isArray(o.inventoryItemIds) ? o.inventoryItemIds.length : 0) + (Array.isArray(o.accessories) ? o.accessories.length : 0) > 0;
+  }
+  defaultMessage(): string {
+    return 'the withdrawal is empty (no cards and no accessories)';
+  }
+}
+
+/** `inventoryItemIds` pasa a OPCIONAL (default `[]`): un retiro puede ser SOLO de accesorios. */
+const WithdrawalItemIdsField = () =>
+  applyDecorators(
+    Expose(),
+    Transform(({ value }) => (value === undefined || value === null ? [] : value)),
+    IsArray(),
+    IsString({ each: true }),
+    Validate(WithdrawalNotEmptyConstraint),
+  );
+
+/** §BOVEDA-WA-ACC (2.6): `accessories: { accessoryId, quantity 1..99 }[]` (≤ 20, sin repetir `accessoryId`). ⛔ Sin precio ni envío propios. */
+const WithdrawalAccessoriesField = () =>
+  applyDecorators(
+    IsOptional(),
+    Transform(
+      ({ value }) => {
+        if (Array.isArray(value)) {
+          const seen = new Set<unknown>();
+          for (const l of value) {
+            const id = l && typeof l === 'object' ? (l as { accessoryId?: unknown }).accessoryId : undefined;
+            if (id !== undefined && seen.has(id)) throw BusinessException.badRequest('VALIDATION_ERROR', 'accessoryId must not repeat', { field: 'accessories' });
+            seen.add(id);
+          }
+        }
+        return value;
+      },
+      { toClassOnly: true },
+    ),
+    IsArray(),
+    ArrayMaxSize(ACCESSORY_LINES_MAX),
+    ValidateNested({ each: true }),
+    Type(() => AccessoryLineInput),
+  );
+
 export class ShipmentQuoteDto {
-  @IsArray() @ArrayNotEmpty() @IsString({ each: true }) inventoryItemIds!: string[];
+  @WithdrawalItemIdsField() inventoryItemIds!: string[];
+  /** §BOVEDA-WA-ACC (2.6): accesorios en custodia que viajan en el MISMO envío que las cartas. */
+  @WithdrawalAccessoriesField() accessories?: AccessoryLineInput[];
   @IsString() addressId!: string;
   /** 💰 v1.110⟨descuentos⟩ (§DSC.6/§DSC.8): opcional, string ≤ 40; solo un código de envío gratis aplica al retiro. */
   @IsOptional() @IsString() @MaxLength(DISCOUNT_CODE_MAX) discountCode?: string;
 }
 
 export class CreateShipmentDto {
-  @IsArray() @ArrayNotEmpty() @IsString({ each: true }) inventoryItemIds!: string[];
+  @WithdrawalItemIdsField() inventoryItemIds!: string[];
+  /** §BOVEDA-WA-ACC (2.6): ver `ShipmentQuoteDto.accessories`. */
+  @WithdrawalAccessoriesField() accessories?: AccessoryLineInput[];
   @IsString() addressId!: string;
   /** 💰 v1.110⟨descuentos⟩ (§DSC.8): ver `ShipmentQuoteDto`. */
   @IsOptional() @IsString() @MaxLength(DISCOUNT_CODE_MAX) discountCode?: string;

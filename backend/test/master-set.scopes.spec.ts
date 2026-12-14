@@ -192,7 +192,7 @@ describe('scope user_vault — filtro de agregación + owner por vista (§4.20a)
 
     const admin = await svc.binder('s1', { kind: 'user_vault', userId: 'u1' }, { includeOwnerEmail: true });
     expect(admin.scope).toBe('user_vault');
-    expect(admin.owner).toEqual({ userId: 'u1', name: 'Ana', email: 'ana@example.com' });
+    expect(admin.owner).toEqual({ userId: 'u1', name: 'Ana', email: 'ana@example.com', phone: null });
 
     const mine = await svc.binder('s1', { kind: 'user_vault', userId: 'u1' });
     expect(mine.owner).toEqual({ userId: 'u1', name: 'Ana' });

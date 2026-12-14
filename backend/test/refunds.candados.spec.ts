@@ -89,6 +89,8 @@ describe('C-REF-1 — quién crea filas del libro y quién habla con Stripe', ()
     const callers = census(/\.createRows\(/g);
     expect(callers).toEqual({
       'modules/shipments/shipment-prep.service.ts': 1, // POST /admin/shipments/:id/prepared
+      // §BOVEDA-WA-ACC (2.4): el faltante de un accesorio al CONFIRMAR la colocación (`vacc-missing:<itemId>:<missingQty>`).
+      'modules/vault/vault-placement.service.ts': 1,
       // M3 order_full + v1.82 §PNL.2 item_delivered (refund-delivered) + 💰 v1.86.2 §AC.10 (2) item_delivered de un renglón
       // de accesorio (`POST /admin/orders/:id/accessory-lines/:lineId/refund-delivered`, `@MoneyOut`, nombrado en el contrato).
       'modules/orders/order-refund.service.ts': 3,

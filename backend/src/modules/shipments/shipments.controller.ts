@@ -19,8 +19,9 @@ export class ShipmentsController {
   @HttpCode(200)
   quote(@CurrentUser('id') userId: string, @Body() dto: ShipmentQuoteDto, @Ip() ip?: string) {
     // 💰 v1.110 (§DSC.8): sin `discountCode`, la llamada de hoy (I-1).
-    if (dto.discountCode === undefined) return this.shipments.quote(userId, dto.inventoryItemIds, dto.addressId);
-    return this.shipments.quote(userId, dto.inventoryItemIds, dto.addressId, { discountCode: dto.discountCode, ip });
+    const accessories = dto.accessories ?? [];
+    if (dto.discountCode === undefined && accessories.length === 0) return this.shipments.quote(userId, dto.inventoryItemIds, dto.addressId);
+    return this.shipments.quote(userId, dto.inventoryItemIds, dto.addressId, { ...(dto.discountCode !== undefined ? { discountCode: dto.discountCode, ip } : {}), accessories });
   }
 
   // v1.5: retirar/enviar es acción sensible → requiere emailVerified (el `quote` no se bloquea).
@@ -37,9 +38,10 @@ export class ShipmentsController {
     @Ip() ip?: string,
   ) {
     // 💰 v1.110 (§DSC.8): sin `discountCode`, la llamada de hoy (I-1); `429` ⇒ cabecera `Retry-After`.
-    if (dto.discountCode === undefined) return this.shipments.create(userId, dto.inventoryItemIds, dto.addressId, idempotencyKey);
+    const accessories = dto.accessories ?? [];
+    if (dto.discountCode === undefined && accessories.length === 0) return this.shipments.create(userId, dto.inventoryItemIds, dto.addressId, idempotencyKey);
     return this.shipments
-      .create(userId, dto.inventoryItemIds, dto.addressId, idempotencyKey, { discountCode: dto.discountCode, ip })
+      .create(userId, dto.inventoryItemIds, dto.addressId, idempotencyKey, { ...(dto.discountCode !== undefined ? { discountCode: dto.discountCode, ip } : {}), accessories })
       .catch((e: unknown) => {
         const retryAfter = retryAfterOf(e);
         if (retryAfter !== null) res?.setHeader('Retry-After', String(retryAfter));

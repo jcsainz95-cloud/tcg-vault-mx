@@ -10,9 +10,9 @@ import {
   MinLength,
 } from 'class-validator';
 import { applyDecorators } from '@nestjs/common';
-import { Transform } from 'class-transformer';
+import { Expose, Transform } from 'class-transformer';
 import { BusinessException } from '../../../common/business.exception';
-import { AccessoryLineInput, AccessoryLinesField, DeckPullInput, DeckPullsField } from './accessory-cart.dto';
+import { AccessoryLineInput, AccessoryLinesField, CartNotEmpty, DeckPullInput, DeckPullsField } from './accessory-cart.dto';
 
 /** v1.82 · PNL-6 (`R69-1`): tope del motivo del reembolso total — el de toda nota de este módulo. */
 export const REFUND_REASON_MAX = 500;
@@ -48,11 +48,24 @@ function MaxLengthWithField(field: string, max: number): PropertyDecorator {
 /** 💰 v1.110⟨descuentos⟩ (§DSC.6): tope del texto del código en el request (la forma canónica la pone el CHECK de M-92). */
 export const DISCOUNT_CODE_MAX = 40;
 
+/**
+ * 💰 §BOVEDA-WA-ACC (2.1): con cuenta, `inventoryItemIds` pasa a OPCIONAL (default `[]`) y el carrito puede ser SOLO de accesorios
+ * (o de un paquete de energías con sus cartas). Carrito vacío (sin piezas ni accesorios) ⇒ `400` aquí (`CartNotEmpty`).
+ */
+const AccountItemIdsField = () =>
+  applyDecorators(
+    Expose(),
+    Transform(({ value }) => (value === undefined || value === null ? [] : value)),
+    IsArray(),
+    IsString({ each: true }),
+    CartNotEmpty(),
+  );
+
 export class QuoteDto {
-  @IsArray() @ArrayNotEmpty() @IsString({ each: true }) inventoryItemIds!: string[];
+  @AccountItemIdsField() inventoryItemIds!: string[];
   /**
-   * 💰 v1.86⟨accesorios⟩ (§AC.5, criterio 749): se DECLARAN con la forma de §AC.4 para que el `whitelist` no los borre en
-   * silencio; no vacíos ⇒ `422 ACCESSORIES_REQUIRE_DIRECT_SHIP` (lo lanza `OrdersController`). ⛔ Se rechazan, no se ignoran.
+   * 💰 §BOVEDA-WA-ACC (2.1, BWA-5): renglones de accesorio (§AC.4: `{accessoryId, quantity 1..99}`) y paquetes de energías
+   * (`deckPulls`) de una compra con cuenta, que va SIEMPRE a bóveda. ⛔ Sin precio: lo congela el servidor.
    */
   @AccessoryLinesField() accessoryLines?: AccessoryLineInput[];
   @DeckPullsField() deckPulls?: DeckPullInput[];
@@ -67,7 +80,7 @@ export class QuoteDto {
 }
 
 export class SessionDto {
-  @IsArray() @ArrayNotEmpty() @IsString({ each: true }) inventoryItemIds!: string[];
+  @AccountItemIdsField() inventoryItemIds!: string[];
   /** §LAK A.2: con destino bóveda `pickup_lak` ⇒ `400 VALIDATION_ERROR` (lo decide el servicio). Ausente = `ship`. */
   @IsOptional() @IsIn(['ship', 'pickup_lak']) fulfillment?: 'ship' | 'pickup_lak';
   /** §SPEI B.3: `spei` solo si la sesión pública dijo `speiAvailable` (si no ⇒ `409 SPEI_UNAVAILABLE`). Ausente = `card`. */

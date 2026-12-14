@@ -48,6 +48,8 @@ describe('PaymentsService — titularidad pending→settled y contracargo', () =
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     vaultPlacementItem: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    // §BOVEDA-WA-ACC (2.6): el envío `solicitado` que se cancela lo hace en una tx (devuelve los accesorios del retiro a custodia).
+    shipmentRequest: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     // Fix 4: por defecto la carta NO tiene envío enviado/entregado (sigue en bóveda).
     shipmentItem: { findFirst: jest.fn().mockResolvedValue(null) },
   });
@@ -380,13 +382,15 @@ describe('PaymentsService — titularidad pending→settled y contracargo', () =
     await payments.onPaymentCanceled('pi_ship');
     // ⭐ `REL-C`: `where` lleva el estado esperado. ⛔ Rojo si vuelve a ser `{ id }` a secas: un
     // webhook rezagado cancelaría un envío que otro acababa de mover a `picking`.
-    expect(prisma.shipmentRequest.updateMany).toHaveBeenCalledWith(
+    expect(prisma._tx.shipmentRequest.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 's1', status: 'solicitado' },
         data: { status: 'cancelado' },
       }),
     );
     expect(prisma.shipmentRequest.update).not.toHaveBeenCalled();
+    // §BOVEDA-WA-ACC (BWA-11): en la MISMA tx se consultan las líneas de accesorio del retiro para devolverlas a custodia.
+    expect(prisma._tx.shipmentVaultAccessoryLine.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { shipmentRequestId: 's1', returnedAt: null } }));
   });
 
   it('payment for a shipment advances solicitado → picking', async () => {

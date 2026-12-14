@@ -386,22 +386,28 @@ describe('💰 Accesorios (B) — compra de invitado (§AC.4–§AC.8, Postgres 
 
   // ================================================================ AC-B16 / 749
 
-  describe('AC-B16 sin bóveda y con sesión se rechaza (criterios 713, 742, 749)', () => {
-    it('con cuenta: quote y session con accesorios o paquete ⇒ 422 ACCESSORIES_REQUIRE_DIRECT_SHIP; nada apartado, sin PI', async () => {
+  describe('AC-B16 (reabierto por §BOVEDA-WA-ACC 2.1, BWA-5) con cuenta se acepta y va SIEMPRE a bóveda; el invitado sigue sin bóveda (criterios 713, 742)', () => {
+    it('con cuenta: quote y session con accesorios ⇒ 200/201 (ya no 422 ACCESSORIES_REQUIRE_DIRECT_SHIP) a bóveda y SIN envío; un paquete inválido ⇒ 422 y nada apartado, sin PI', async () => {
       const a = await db.mkAccessory({ priceCents: 1000, stockQty: 5 });
       const card = await db.mkItem();
+      const q = await h.api('POST', '/checkout/quote', { token: db.customerToken, json: { inventoryItemIds: [card.id], accessoryLines: [{ accessoryId: a.id, quantity: 1 }] } });
+      expect(q.status).toBe(200);
+      expect(q.body.accessoryLines).toHaveLength(1);
+      const s = await h.api('POST', '/checkout/session', { token: db.customerToken, json: { inventoryItemIds: [card.id], accessoryLines: [{ accessoryId: a.id, quantity: 1 }] } });
+      expect(s.status).toBe(201);
+      db.orders.add(s.body.orderId);
+      const order = await h.prisma.order.findUniqueOrThrow({ where: { id: s.body.orderId } });
+      expect(order).toMatchObject({ fulfillmentMode: 'vault', shippingFeeCents: 0 });
+      expect(await db.stockOf(a.id)).toEqual({ stockQty: 5, reservedQty: 1 });
+      // Un paquete con token inválido: se rechaza ANTES de crear nada (sin pedido nuevo, sin PI).
       const pis = h.stripe.createdIntents.length;
       const orders = await h.prisma.order.count();
-      const q = await h.api('POST', '/checkout/quote', { token: db.customerToken, json: { inventoryItemIds: [card.id], accessoryLines: [{ accessoryId: a.id, quantity: 1 }] } });
-      expect(code(q)).toBe('422:ACCESSORIES_REQUIRE_DIRECT_SHIP');
-      const s = await h.api('POST', '/checkout/session', { token: db.customerToken, json: { inventoryItemIds: [card.id], accessoryLines: [{ accessoryId: a.id, quantity: 1 }] } });
-      expect(code(s)).toBe('422:ACCESSORIES_REQUIRE_DIRECT_SHIP');
-      const s2 = await h.api('POST', '/checkout/session', { token: db.customerToken, json: { inventoryItemIds: [card.id], deckPulls: [{ pullToken: 'x.y', withEnergyBundle: true }] } });
-      expect(code(s2)).toBe('422:ACCESSORIES_REQUIRE_DIRECT_SHIP');
+      const card2 = await db.mkItem();
+      const s2 = await h.api('POST', '/checkout/session', { token: db.customerToken, json: { inventoryItemIds: [card2.id], deckPulls: [{ pullToken: 'x.y', withEnergyBundle: true }] } });
+      expect(s2.status).toBe(422);
       expect(h.stripe.createdIntents.length).toBe(pis);
       expect(await h.prisma.order.count()).toBe(orders);
-      expect(await db.stockOf(a.id)).toEqual({ stockQty: 5, reservedQty: 0 });
-      expect((await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: card.id } })).status).toBe('listed');
+      expect((await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: card2.id } })).status).toBe('listed');
     });
 
     it('con sesión por la ruta de INVITADO ⇒ 409 ALREADY_AUTHENTICATED (guarda), nada apartado', async () => {

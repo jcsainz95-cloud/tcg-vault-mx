@@ -80,6 +80,8 @@ export type PlacementOverrides = Partial<{
   cancelledAt: Date | null;
   cancelReason: string | null;
   items: ReturnType<typeof vpItem>[];
+  /** §BOVEDA-WA-ACC: filas de custodia de accesorios (por defecto, ninguna). */
+  accessoryItems: unknown[];
 }>;
 
 export function vpRow(o: PlacementOverrides = {}) {
@@ -103,6 +105,15 @@ export function vpRow(o: PlacementOverrides = {}) {
       orderNumber: o.orderNumber === undefined ? 'TCG-000900' : o.orderNumber,
       userId,
       fulfillmentMode: o.fulfillmentMode ?? 'vault',
+      // §BOVEDA-WA-ACC: las columnas de dinero que lee el reembolso del faltante de un accesorio.
+      status: 'settled',
+      priceConvention: 'IVA_INCLUSIVE',
+      subtotalCents: 0,
+      shippingFeeCents: 0,
+      processingFeeCents: 0,
+      ivaCents: 0,
+      ivaRatePct: 16,
+      totalCents: 0,
       user:
         userId === null
           ? null
@@ -114,6 +125,7 @@ export function vpRow(o: PlacementOverrides = {}) {
             },
     },
     items: o.items ?? [vpItem({ userId: userId ?? undefined })],
+    accessoryItems: (o.accessoryItems ?? []) as never[],
   };
 }
 

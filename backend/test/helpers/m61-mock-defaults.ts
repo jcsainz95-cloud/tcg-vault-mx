@@ -35,6 +35,9 @@ export function withM61Defaults<T extends Record<string, any>>(db: T): T {
   // renglones ⇒ la conducta de hoy (I-AC-5).
   d.shipmentAccessoryLine ??= {};
   d.shipmentAccessoryLine.findMany ??= jest.fn(async () => []);
+  // 💰 §BOVEDA-WA-ACC (2.6): las líneas de accesorio de un RETIRO de bóveda; sin ellas ⇒ la conducta de hoy.
+  d.shipmentVaultAccessoryLine ??= {};
+  d.shipmentVaultAccessoryLine.findMany ??= jest.fn(async () => []);
   d.orderAccessoryLine ??= {};
   d.orderAccessoryLine.findMany ??= jest.fn(async () => []);
   d.$queryRaw ??= jest.fn(async () => [{ status: 'settled' }]);

@@ -101,10 +101,10 @@ describe('§M4-VAULT — verbos, cola y vista física (Postgres real)', () => {
       const pd = await db.mkPlacement(der.id, 1);
       const pf = await db.mkPlacement(full.id, 1);
       const rd = await vaultRow(pd.placement.id);
-      expect(rd.customer).toEqual({ userId: der.id, email: der.email, fullName: null, lastName: null });
+      expect(rd.customer).toEqual({ userId: der.id, email: der.email, fullName: null, lastName: null, phone: der.phone }); // §BOVEDA-WA (BWA-3): solo staff
       expect((await vaultRow(pf.placement.id)).customer.fullName).toBe('María de la Luz Pérez Gómez');
       const phys = await db.physical(der.id);
-      expect(phys.body.owner).toEqual({ userId: der.id, name: null, email: der.email });
+      expect(phys.body.owner).toEqual({ userId: der.id, name: null, email: der.email, phone: der.phone });
       // ⭐ v1.80 (§M4-SHIP.3 «Fuente del cliente», PS-16): la asimetría de v1.79.2 queda superada — la tarjeta `ship`
       // también titula con `customerDisplayName(User)` ⇒ un `derived` es `null` (y el correo de segunda línea).
       const piece = await db.mkPiece(der.id, db.shopLocationId);
@@ -705,7 +705,7 @@ describe('§M4-VAULT — verbos, cola y vista física (Postgres real)', () => {
       expect(states).toEqual(['missing', 'unlocated', 'unlocated', 'in_drawer', 'in_drawer', 'pending_placement', 'in_withdrawal']);
       expect(res.body.drawer.kind).toBe('multiple');
       expect(res.body.drawer.locations.map((l: any) => l.id).sort()).toEqual([x.id, z.id].sort());
-      expect(res.body.owner).toEqual({ userId: u.id, name: 'Física Veinte', email: u.email });
+      expect(res.body.owner).toEqual({ userId: u.id, name: 'Física Veinte', email: u.email, phone: u.phone });
       // origin: su colocación más reciente; sembradas ⇒ null
       expect(res.body.items.find((i: any) => i.inventoryItemId === pend.pieces[0].id).origin).toEqual({
         placementId: pend.placement.id,

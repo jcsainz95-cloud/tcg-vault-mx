@@ -474,8 +474,11 @@ export class ShipmentPrepService {
     // retiro
     const anyPickedAvailable = lines.some((l) => l.prepStatus === 'picked' && l.available);
     const newCases = lines.filter((l) => l.prepStatus === 'missing' && l.available && !l.caseRow).length;
+    // 💰 §BOVEDA-WA-ACC (2.6): un retiro con accesorios que SALEN no «cierra sin enviar nada» aunque ninguna carta salga.
+    const accessoriesShip = await this.hasVaultAccessoriesToShip(db, row.id);
     const nothingToShip =
       lines.length > 0 &&
+      !accessoriesShip &&
       !anyPickedAvailable &&
       newCases === 0 &&
       openCases === 0 &&
@@ -490,6 +493,12 @@ export class ShipmentPrepService {
       }
     }
     return { rows, cents, closes: nothingToShip, notRefundable };
+  }
+
+  /** §BOVEDA-WA-ACC: ¿el retiro lleva accesorios que salen (sin devolver a custodia y con unidades no faltantes)? */
+  private async hasVaultAccessoriesToShip(db: Pick<Tx, 'shipmentVaultAccessoryLine'>, shipmentId: string): Promise<boolean> {
+    const rows = await db.shipmentVaultAccessoryLine.findMany({ where: { shipmentRequestId: shipmentId, returnedAt: null }, select: { quantity: true, missingQty: true } });
+    return rows.some((r) => r.quantity - r.missingQty > 0);
   }
 
   private async lockShipment(tx: Tx, id: string): Promise<void> {
@@ -1004,7 +1013,7 @@ export class ShipmentPrepService {
       // §RETIRO-SALIDA: la pieza sale al enviarse, así que bajo el candado el PERDEDOR de un `enviado` concurrente ya ve sus líneas
       // `withdrawn` (no `available`). Si el envío YA está `enviado|entregado` esta guarda no aplica: su CAS contará 0 y recibirá el
       // 200 idempotente de §R.4.c cláusula 4 (antes las piezas seguían `in_custody` hasta `entregado` y la guarda pasaba).
-      if (to === 'enviado' && row.status !== 'enviado' && row.status !== 'entregado' && !view.lines.some((l) => l.prepStatus === 'picked' && l.available)) {
+      if (to === 'enviado' && row.status !== 'enviado' && row.status !== 'entregado' && !view.lines.some((l) => l.prepStatus === 'picked' && l.available) && !(await this.hasVaultAccessoriesToShip(tx, shipmentId))) {
         throw BusinessException.conflict('CONFLICT', 'Nothing to ship: every line is blocked', { reason: 'nothing_to_ship' });
       }
     }

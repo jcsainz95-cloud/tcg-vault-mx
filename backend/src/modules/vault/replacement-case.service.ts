@@ -906,6 +906,9 @@ export class ReplacementCaseService {
       tx.replacementCase.count({ where: { shipmentRequestId: s.id, status: 'open' } }),
     ]);
     if (picked > 0 || open > 0) return { refundIds: [], shipment: { status: s.status, closed: false } };
+    // 💰 §BOVEDA-WA-ACC (2.6): un retiro con accesorios que SALEN no se cierra «sin nada que enviar» aunque ninguna carta salga.
+    const vaultAcc = await tx.shipmentVaultAccessoryLine.findMany({ where: { shipmentRequestId: s.id, returnedAt: null }, select: { quantity: true, missingQty: true } });
+    if (vaultAcc.some((a) => a.quantity - a.missingQty > 0)) return { refundIds: [], shipment: { status: s.status, closed: false } };
     const refundIds: string[] = [];
     if (s.totalCents > 0) {
       const existing = await tx.paymentRefund.count({ where: { shipmentRequestId: s.id, ...NON_FAILED } });

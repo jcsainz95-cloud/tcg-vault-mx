@@ -145,7 +145,8 @@ export interface AccessorySettleAnomaly {
 export async function settleAccessories(
   tx: Tx,
   order: { id: string; orderNumber: string | null },
-  shipmentRequestId: string,
+  /** `null` en una orden `vault` (§BOVEDA-WA-ACC 2.2): no hay envío; las filas de custodia las crea `createVaultAccessoryItems`. */
+  shipmentRequestId: string | null,
   now: Date,
 ): Promise<{ anomalies: AccessorySettleAnomaly[] }> {
   const lines = await tx.orderAccessoryLine.findMany({
@@ -247,7 +248,7 @@ export async function settleAccessories(
       soldIds.push({ id: line.id, quantity: line.quantity });
     }
   }
-  if (soldIds.length > 0) {
+  if (soldIds.length > 0 && shipmentRequestId !== null) {
     await tx.shipmentAccessoryLine.createMany({
       data: soldIds.map((l) => ({ shipmentRequestId, orderAccessoryLineId: l.id, quantity: l.quantity })),
       skipDuplicates: true,

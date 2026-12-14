@@ -38,6 +38,7 @@
  *     carrera; anotada para el arquitecto en BACKEND_NOTES §21.
  */
 import { restockAccessoriesOnFullRefund } from '../../orders/accessory-stock';
+import { restockVaultCustody, returnWithdrawnToCustody } from '../../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../../common/piece-display-identity';
 import { Injectable, Logger } from '@nestjs/common';
 import { OrderStatus, Prisma, ShippedRefundReason } from '@prisma/client';
@@ -344,6 +345,8 @@ export class FullRefundService {
       data: { status: 'cancelado' },
     });
     if (res.count !== 1) return false;
+    // 💰 §BOVEDA-WA-ACC (2.6, BWA-11): un retiro de bóveda cerrado antes de salir devuelve sus accesorios a custodia.
+    await returnWithdrawnToCustody(tx, id, new Date());
     // 💰 §M4-SHIP.19.8 «Cancelación automática» (criterio 244, `C-SDX-5`): sello `auto_close` en ESTA tx; el `cancel`
     // va post-commit (`afterAutoCloseVia` con `closedShipmentIds`, en quien comitea).
     await cancelProviderLabelIfAny(tx, id, 'auto_close');
@@ -536,6 +539,9 @@ export class FullRefundService {
       where: { orderId, status: 'pending' },
       data: { status: 'cancelled', cancelledAt: now, cancelledByUserId: actorUserId, cancelReason: 'full_refund' },
     });
+    // 💰 §BOVEDA-WA-ACC (2.7, BWA-12): los accesorios en custodia vuelven a `stockQty` (`custodyQty → 0`, CAS) y, con la colocación
+    // aún `pending` (la ganamos aquí), lo no colocado; lo ya retirado NO vuelve. Un reclamo acotado a piezas no toca accesorios.
+    if (!opts.onlyItemIds) await restockVaultCustody(tx, orderId, now, { placementCancelledNow: placement.count === 1 });
     await tx.order.updateMany({
       where: { id: orderId },
       data: {

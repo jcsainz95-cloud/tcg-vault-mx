@@ -49,7 +49,20 @@ import { lockReservedOfOrder, releaseReservedOfUnsettledRefund } from '../paymen
 import { frozenBreakdownOf } from './frozen-breakdown';
 import { AppliedInTx, DiscountCustomer, DiscountQuoteDTO, DiscountsService, normalizeDiscountCode } from '../discounts/discounts.service';
 import { AppliedCartDiscount, priceVaultCartWithCode } from '../discounts/discount-pricing';
-import { chargedPieceLine, pieceDiscountLines, projectLineDiscount } from '../discounts/discount-lines';
+import { accessoryDiscountLines, bundleDiscountLines, chargedPieceLine, discountedAccessoryLine, pieceDiscountLines, projectLineDiscount } from '../discounts/discount-lines';
+import { DecksMetaService } from '../decks-meta/decks-meta.service';
+import type { AccessoryLineInput, DeckPullInput } from './dto/accessory-cart.dto';
+import {
+  EMPTY_QUOTE_ACCESSORY_PART,
+  QuoteAccessoryPart,
+  SessionAccessoryPart,
+  createAccessoryLines,
+  ownAccessoryReservedOf,
+  quoteAccessoryPart,
+  sessionAccessoryPart,
+} from './guest-accessory-cart';
+import { reserveAccessories } from './accessory-stock';
+import { accountAccessoryResponse, hasAccessoryCart, ownAccessoryOrderIds, ownAccessoryReservations, sameAccessoryCartOf } from './account-accessory-cart';
 import { frozenPieceDiscountsOf, orderDiscountOf, sameCodeAsOrder } from '../discounts/redemption';
 import { representableOrThrow as representableOrThrowPure } from './representable';
 import { normalizeEmail } from './guest-privacy';
@@ -155,6 +168,9 @@ export interface CheckoutSessionResult {
   reservedUntil: Date;
   /** Órdenes PROPIAS sustituidas (carrito distinto); `[]` si ninguna. */
   supersededOrderIds: string[];
+  /** 💰 §BOVEDA-WA-ACC (2.1, aditivo): solo cuando la petición lleva accesorios / paquete; precios CONGELADOS. */
+  accessoryLines?: Awaited<ReturnType<typeof accountAccessoryResponse>>['accessoryLines'];
+  energyBundles?: Awaited<ReturnType<typeof accountAccessoryResponse>>['energyBundles'];
 }
 
 /**
@@ -170,7 +186,7 @@ export interface OwnReservation {
 
 /** v1.68 — qué decidió la transacción de checkout bajo la puerta (§4-R.2). */
 type SessionOutcome =
-  | { kind: 'reused'; order: Order; reservedUntil: Date }
+  | { kind: 'reused'; order: Order; reservedUntil: Date; part: SessionAccessoryPart | null }
   | {
       kind: 'created';
       order: Order;
@@ -178,6 +194,8 @@ type SessionOutcome =
       itemIds: string[];
       supersededOrderIds: string[];
       reservedUntil: Date;
+      part: SessionAccessoryPart | null;
+      unitDiscount: ReadonlyMap<string, number> | null;
     };
 
 type OrderLineData = {
@@ -273,6 +291,9 @@ export class OrdersService {
     // §SPEI (API_CONTRACT_LAK_SPEI §B): capacidad, plazo y correos de la transferencia. `@Optional()`: los unitarios construyen el servicio a mano;
     // sin él, un checkout con `paymentMethod:'spei'` responde `409 SPEI_UNAVAILABLE` (nunca cobra por un método que no se puede conciliar).
     @Optional() private readonly spei?: SpeiService,
+    // 💰 §BOVEDA-WA-ACC (2.1): el validador de `deckPulls` (paquete de energías a bóveda). `@Optional()` por los unitarios a mano;
+    // sin él, un carrito CON `deckPulls` lanza (⛔ nunca se cobra un paquete sin validar).
+    @Optional() private readonly decksMeta?: DecksMetaService,
   ) {
     this.decider = new SaleDecisionService(this.pricing);
   }
@@ -751,7 +772,11 @@ export class OrdersService {
    * forma; NO se corre el gross-up: cotizar la nada no puede producir un fee fijo > 0).
    * Session (`createSession`, abajo) NO usa esta ruta: sigue estricta.
    */
-  async quote(inventoryItemIds: string[], userId?: string, opts: { discountCode?: unknown; ip?: string | null } = {}) {
+  async quote(
+    inventoryItemIds: string[],
+    userId?: string,
+    opts: { discountCode?: unknown; ip?: string | null; accessoryLines?: readonly AccessoryLineInput[]; deckPulls?: readonly DeckPullInput[] } = {},
+  ) {
     const code = normalizeDiscountCode(opts.discountCode);
     const {
       items,
@@ -763,22 +788,54 @@ export class OrdersService {
       reservedByYou,
       frozenOrder,
     } = await this.priceCartForQuote(inventoryItemIds, userId ? { userId } : undefined, new Date(), code);
-    // 💰 v1.110 (§DSC.5): `priceCartForQuote` ya exigió el MISMO código para congelar.
-    const frozen = frozenOrder;
+    // 💰 §BOVEDA-WA-ACC (2.1, BWA-5): con accesorios o paquete, (3)–(5) de §AC.19.4 con las piezas YA podadas; sin ellos ⛔ no se
+    // lee nada más (I-AC-5) y la respuesta es la de hoy. La disponibilidad cuenta lo apartado por la propia reserva (`extra`).
+    const withAcc = hasAccessoryCart(opts);
+    const acc: QuoteAccessoryPart = withAcc ? await this.quoteAccountAccessories(opts, userId, lines.map((l) => l.inventoryItemId)) : EMPTY_QUOTE_ACCESSORY_PART;
+    // 💰 v1.110 (§DSC.5): `priceCartForQuote` ya exigió el MISMO código para congelar. Con accesorios no hay desglose congelado:
+    // el congelado de una orden propia describe SOLO sus piezas.
+    const frozen = withAcc ? null : frozenOrder;
     if (code !== null) {
-      return this.quoteWithCode({ code, userId, ip: opts.ip ?? null, items, lines, subtotalCents, ivaDials, unavailableItems, ownReservation, reservedByYou, frozenOrder: frozen });
+      return this.quoteWithCode({ code, userId, ip: opts.ip ?? null, items, lines, subtotalCents, ivaDials, unavailableItems, ownReservation, reservedByYou, frozenOrder: frozen, ...(withAcc ? { acc } : {}) });
     }
     const previews = this.toOrderItemPreviews(items, lines, reservedByYou);
     // ⚠️ La MISMA `r` que derivó cada `P` (ver `createSession`): ⛔ no una segunda lectura del dial.
     const ivaPct = ivaDials.ivaRatePct;
+    const accEmpty = acc.accessoryLines.length === 0 && acc.energyBundles.length === 0;
     // v1.68.1 (§4-R.5): con reserva propia que cubre el carrito y no vencida, el desglose es el
     // CONGELADO de esa orden (lo que el PI cobra), para que pantalla y cobro no discrepen.
     const breakdown: BreakdownDTO = frozen
       ? this.breakdownOf(frozen)
-      : lines.length === 0
+      : lines.length === 0 && accEmpty
         ? this.zeroCartBreakdown(ivaPct)
-        : computeCartBreakdown(subtotalCents, ivaPct);
-    return { items: previews, breakdown, unavailableItems, ownReservation };
+        : computeCartBreakdown(subtotalCents + acc.subtotalCents, ivaPct);
+    return { items: previews, breakdown, unavailableItems, ownReservation, ...(withAcc ? this.accessoryQuoteFields(acc, acc.accessoryLines) : {}) };
+  }
+
+  /** §BOVEDA-WA-ACC: la parte aditiva del quote con accesorios (la misma forma que el del invitado, sin caja ni envío). */
+  private accessoryQuoteFields(acc: QuoteAccessoryPart, accessoryLines: QuoteAccessoryPart['accessoryLines']) {
+    return {
+      accessoryLines,
+      energyBundles: acc.energyBundles,
+      energyBundleOffers: acc.energyBundleOffers,
+      unavailableAccessories: acc.unavailableAccessories,
+      unavailableBundles: acc.unavailableBundles,
+    };
+  }
+
+  private async quoteAccountAccessories(
+    opts: { accessoryLines?: readonly AccessoryLineInput[]; deckPulls?: readonly DeckPullInput[] },
+    userId: string | undefined,
+    prunedInventoryItemIds: string[],
+  ): Promise<QuoteAccessoryPart> {
+    const db = this.prisma as unknown as Prisma.TransactionClient;
+    const ownIds = userId ? await ownAccessoryOrderIds(db, userId) : [];
+    return quoteAccessoryPart(db, this.decksMeta, {
+      lines: opts.accessoryLines ?? [],
+      pulls: opts.deckPulls ?? [],
+      prunedInventoryItemIds,
+      extra: ownIds.length > 0 ? await ownAccessoryReservedOf(db, ownIds) : undefined,
+    });
   }
 
   /**
@@ -799,8 +856,11 @@ export class OrdersService {
     ownReservation: OwnReservationDTO | null;
     reservedByYou: Set<string>;
     frozenOrder: Order | null;
+    /** §BOVEDA-WA-ACC: los accesorios del carrito (solo cuando la petición los lleva). */
+    acc?: QuoteAccessoryPart;
   }) {
     const ivaPct = q.ivaDials.ivaRatePct;
+    const acc = q.acc ?? EMPTY_QUOTE_ACCESSORY_PART;
     const tail = { unavailableItems: q.unavailableItems, ownReservation: q.ownReservation };
     if (q.frozenOrder) {
       // La orden propia con ESTE código: lo que su PI cobra, sin recalcular (§4-R.5 + §DSC.5). `q.lines` ya son lo cobrado.
@@ -813,14 +873,22 @@ export class OrdersService {
       throttle: q.userId ? { ip: q.ip, userId: q.userId } : { ip: q.ip },
       customer: q.userId ? await this.accountCustomer(q.userId) : {},
       excludeOrderIds: q.ownReservation ? [q.ownReservation.orderId] : [],
-      price: (terms) => priceVaultCartWithCode(pieceDiscountLines(q.items, q.lines), terms, ivaPct),
+      price: (terms) =>
+        priceVaultCartWithCode([...pieceDiscountLines(q.items, q.lines), ...accessoryDiscountLines(acc.accessoryLines), ...bundleDiscountLines(acc.energyBundles)], terms, ivaPct),
     });
+    const accEmpty = acc.accessoryLines.length === 0 && acc.energyBundles.length === 0;
     if (!applied) {
-      const breakdown = q.lines.length === 0 ? this.zeroCartBreakdown(ivaPct) : computeCartBreakdown(q.subtotalCents, ivaPct);
-      return { items: this.toOrderItemPreviews(q.items, q.lines, q.reservedByYou), breakdown, ...tail, discount };
+      const breakdown = q.lines.length === 0 && accEmpty ? this.zeroCartBreakdown(ivaPct) : computeCartBreakdown(q.subtotalCents + acc.subtotalCents, ivaPct);
+      return { items: this.toOrderItemPreviews(q.items, q.lines, q.reservedByYou), breakdown, ...tail, discount, ...(q.acc ? this.accessoryQuoteFields(acc, acc.accessoryLines) : {}) };
     }
     const charged = q.lines.map((l) => chargedPieceLine(l, applied.unitDiscountCents));
-    return { items: this.quoteItemPreviews(q.items, charged, q.reservedByYou, applied.unitDiscountCents), breakdown: applied.breakdown, ...tail, discount };
+    return {
+      items: this.quoteItemPreviews(q.items, charged, q.reservedByYou, applied.unitDiscountCents),
+      breakdown: applied.breakdown,
+      ...tail,
+      discount,
+      ...(q.acc ? this.accessoryQuoteFields(acc, acc.accessoryLines.map((l, i) => discountedAccessoryLine(l, i, applied.unitDiscountCents))) : {}),
+    };
   }
 
   /**
@@ -1794,7 +1862,15 @@ export class OrdersService {
     // orden NUEVA (el reuso conserva lo que tenía). ⛔ No cambian ningún importe ni ninguna guarda.
     measurementColumns: Partial<MeasurementColumns & VisitColumns> = {},
     // 💰 v1.110⟨descuentos⟩ (§DSC.6): el código (opcional) y la IP del límite de intentos. Sin código ⇒ la conducta de hoy.
-    opts: { discountCode?: unknown; ip?: string | null; paymentMethod?: 'card' | 'spei'; fulfillment?: 'ship' | 'pickup_lak' } = {},
+    opts: {
+      discountCode?: unknown;
+      ip?: string | null;
+      paymentMethod?: 'card' | 'spei';
+      fulfillment?: 'ship' | 'pickup_lak';
+      /** 💰 §BOVEDA-WA-ACC (2.1, BWA-5): accesorios y paquete de energías a bóveda. */
+      accessoryLines?: readonly AccessoryLineInput[];
+      deckPulls?: readonly DeckPullInput[];
+    } = {},
   ): Promise<CheckoutSessionResult & { discount?: DiscountQuoteDTO }> {
     // §LAK A.2: «Recoger en persona» solo existe para compra a domicilio; con destino bóveda ⇒ 400 (la carta no sale, no hay nada que recoger).
     if (opts.fulfillment === 'pickup_lak') {
@@ -1818,14 +1894,36 @@ export class OrdersService {
     // (v1.68.1; ver `priceCartOutsideGate`). La atomicidad la da `reserveItems`, no esta lectura.
     const { items, subtotalCents: subtotal, lines: orderItemsData, ivaDials } =
       await this.priceCartOutsideGate(inventoryItemIds, { userId });
+    // 💰 §BOVEDA-WA-ACC (2.1): el carrito de accesorios/paquete. Sin él, la conducta de hoy, literal.
+    const accLines = opts.accessoryLines ?? [];
+    const pulls = opts.deckPulls ?? [];
+    const withAccessories = hasAccessoryCart(opts);
 
     const runTx = () => this.prisma.$transaction(async (tx): Promise<SessionOutcome> => {
       await lockReservationGate(tx, { userId });
       const now = new Date();
-      const own = await this.findOwnLiveReservations(tx, inventoryItemIds, { userId }, now);
-      if (own.length === 1 && this.isReusable(own[0], inventoryItemIds) && (await sameCodeAsOrder(tx, own[0].order.id, code)) && own[0].order.paymentMethod === (speiPrep ? 'spei' : 'card')) {
+      const ownByItems = await this.findOwnLiveReservations(tx, inventoryItemIds, { userId }, now);
+      // Un carrito de SOLO accesorios no tiene piezas que lo delaten: las órdenes propias que apartan accesorios entran también
+      // (se reusan si son el MISMO carrito, o se sustituyen). Sin accesorios en la petición, solo las de por piezas (hoy).
+      const own = withAccessories ? [...ownByItems, ...(await ownAccessoryReservations(tx, userId, now, new Set(ownByItems.map((o) => o.order.id))))] : ownByItems;
+      // 💰 §AC.19.4 pasos 2–3 — accesorio inexistente/inactivo ⇒ 409; paquete inválido ⇒ 422, ANTES de crear nada.
+      const part = withAccessories
+        ? await sessionAccessoryPart(tx, this.decksMeta, {
+            lines: accLines,
+            pulls,
+            requestInventoryItemIds: inventoryItemIds,
+            extra: own.length > 0 ? await ownAccessoryReservedOf(tx, own.map((o) => o.order.id)) : undefined,
+          })
+        : null;
+      if (
+        own.length === 1 &&
+        this.isReusable(own[0], inventoryItemIds) &&
+        (await sameAccessoryCartOf(tx, own[0].order.id, part)) &&
+        (await sameCodeAsOrder(tx, own[0].order.id, code)) &&
+        own[0].order.paymentMethod === (speiPrep ? 'spei' : 'card')
+      ) {
         const reservedUntil = await this.renewReservation(tx, own[0].order.id, now);
-        return { kind: 'reused', order: own[0].order, reservedUntil };
+        return { kind: 'reused', order: own[0].order, reservedUntil, part };
       }
       const supersededOrderIds: string[] = [];
       for (const o of own) {
@@ -1842,7 +1940,7 @@ export class OrdersService {
       // desglose calculado con una tasa distinta de la que produjo el subtotal **no cuadra con su
       // propia fila**.
       let breakdown = this.representableOrThrow(() =>
-        computeCartBreakdown(subtotal, ivaDials.ivaRatePct),
+        computeCartBreakdown(subtotal + (part?.subtotalCents ?? 0), ivaDials.ivaRatePct),
       );
       // 💰 v1.110⟨descuentos⟩ (§DSC.5 «Apartar»): DESPUÉS de la puerta del cliente y de sustituir — candado de la fila del
       // código, validez con el `now` de esta tx, cálculo (§DSC.2–4). Cualquier fallo ⇒ `422` y rollback: ni orden, ni uso, ni PI.
@@ -1853,7 +1951,16 @@ export class OrdersService {
           code,
           customer,
           now,
-          price: (terms) => priceVaultCartWithCode(pieceDiscountLines(items, orderItemsData), terms, ivaDials.ivaRatePct),
+          price: (terms) =>
+            priceVaultCartWithCode(
+              [
+                ...pieceDiscountLines(items, orderItemsData),
+                ...accessoryDiscountLines((part?.loose ?? []).map((l) => ({ accessoryId: l.row.id, unitPriceCents: l.row.priceCents, quantity: l.quantity }))),
+                ...bundleDiscountLines((part?.bundles ?? []).map((b) => b.bundle)),
+              ],
+              terms,
+              ivaDials.ivaRatePct,
+            ),
         });
         const unit = applied.priced.unitDiscountCents;
         breakdown = applied.priced.breakdown;
@@ -1917,6 +2024,12 @@ export class OrdersService {
         { orderId: created.id, reservedUntil },
         new Map(orderItemsData.map((l) => [l.inventoryItemId, l.unitPriceCents])),
       );
+      if (part) {
+        // 💰 §AC.19.4 pasos 4–5: renglones congelados (DESPUÉS de los `OrderItem`: el paquete firma sus piezas) y el apartado ÚNICO por
+        // accesorio. 0 filas ⇒ `409 ACCESSORY_INSUFFICIENT_STOCK` y se deshace TODO, piezas incluidas.
+        await createAccessoryLines(tx, created.id, part, reservedUntil, applied?.priced.unitDiscountCents);
+        await reserveAccessories(tx, created.id, part.wants);
+      }
       return {
         kind: 'created',
         order: created,
@@ -1924,11 +2037,17 @@ export class OrdersService {
         itemIds: orderItemsData.map((oi) => oi.inventoryItemId),
         supersededOrderIds,
         reservedUntil,
+        part,
+        unitDiscount: applied?.priced.unitDiscountCents ?? null,
       };
     }, RESERVATION_TX_OPTIONS);
     // §DSC.6: el genérico y el `not_applicable` cuentan como intento; se anotan FUERA de la tx deshecha.
     const outcome = code !== null ? await this.requireDiscounts().countingAttempts(code, throttleKeys, runTx) : await runTx();
     const discount = code !== null ? await this.requireDiscounts().appliedOfOrder(this.prisma, outcome.order) : null;
+    // 💰 §BOVEDA-WA-ACC (2.1): la parte aditiva (renglones y paquetes CONGELADOS) solo cuando la petición lleva accesorios.
+    const accFields = withAccessories
+      ? await accountAccessoryResponse(this.prisma as unknown as Prisma.TransactionClient, outcome.order.id, outcome.part, outcome.kind === 'created' ? { unitDiscount: outcome.unitDiscount } : null)
+      : {};
 
     if (outcome.kind === 'reused' && outcome.order.paymentMethod === 'spei') {
       // §SPEI: el mismo PI y el mismo Customer; las instrucciones se releen de Stripe (sin `clientSecret`).
@@ -1941,6 +2060,7 @@ export class OrdersService {
         reservedUntil: outcome.reservedUntil,
         supersededOrderIds: [],
         ...(discount ? { discount } : {}),
+        ...accFields,
       };
     }
     if (outcome.kind === 'reused') {
@@ -1958,6 +2078,7 @@ export class OrdersService {
         reservedUntil: outcome.reservedUntil,
         supersededOrderIds: [],
         ...(discount ? { discount } : {}),
+        ...accFields,
       };
     }
 
@@ -1981,6 +2102,7 @@ export class OrdersService {
         reservedUntil: outcome.reservedUntil,
         supersededOrderIds: outcome.supersededOrderIds,
         ...(discount ? { discount } : {}),
+        ...accFields,
       };
     }
     // A2 (cierra BE-7): crear PI + compensar si falla + persistir el id (helper compartido, T2).
@@ -2001,6 +2123,7 @@ export class OrdersService {
       reservedUntil: outcome.reservedUntil,
       supersededOrderIds: outcome.supersededOrderIds,
       ...(discount ? { discount } : {}),
+      ...accFields,
     };
   }
 

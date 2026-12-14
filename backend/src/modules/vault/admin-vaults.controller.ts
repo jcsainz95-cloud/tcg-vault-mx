@@ -87,6 +87,12 @@ export class AdminVaultsController {
     return this.adminVaults.sealed(userId, { sealedSubtype, condition, sort });
   }
 
+  /** §BOVEDA-WA-ACC (2.5) — los accesorios en custodia de un cliente (staff). 404 si el usuario no existe. ⛔ Sin valuación. */
+  @Get(':userId/accessories')
+  accessories(@Param('userId') userId: string) {
+    return this.adminVaults.accessories(userId);
+  }
+
   /**
    * ⭐ v1.79.1 (§M4-VAULT.11) — inventario FÍSICO esperado del cliente: su cajón y qué cartas deben
    * estar ahí, con el estado físico de cada una. ⛔ Sin valuación (no llama a `pricing`). Mismo guard y

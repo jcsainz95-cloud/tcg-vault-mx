@@ -279,6 +279,7 @@ describe('prueba 26 — «Nombre y apellido»', () => {
       email: 'juan.perez95@gmail.com',
       fullName: null,
       lastName: null,
+      phone: null, // §BOVEDA-WA (BWA-3): solo staff; `null` sin teléfono
     });
   });
 
