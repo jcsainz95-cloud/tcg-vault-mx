@@ -25,6 +25,8 @@ export interface InPersonTarget {
   ref: string;
   recipient?: string | null;
   feeCents?: number | null;
+  /** §BOVEDA-LAK: retiro `pickup_lak` ⇒ texto de entrega en Lak, sin destinatario ni flete. */
+  pickupLak?: boolean;
 }
 
 export const SHIPMENT_QUEUE_KEYS = [['admin-shipments'], ['admin-preparation-queue'], PICKING_SUMMARY_KEY, ['departure-board']] as const;
@@ -122,7 +124,7 @@ export function InPersonDialog({
     >
       {target && (
         <div className="flex flex-col gap-2 text-sm text-text">
-          <p>{t('statusActions.inPerson.body', { recipient })}</p>
+          <p>{target.pickupLak ? t('statusActions.inPerson.pickupLakBody') : t('statusActions.inPerson.body', { recipient })}</p>
           {loadFailed && (
             <p role="alert" className="text-accent" data-testid="in-person-load-error">
               {getError(full.error)}

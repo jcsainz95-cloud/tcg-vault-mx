@@ -1035,6 +1035,22 @@
     }
   },
   "shipments": {
+    "pickup": {
+      "disabled": "Pickup at Lak is not available right now; ship it to your address instead.",
+      "legend": "How do you want to receive it?",
+      "ship": "Ship to my address",
+      "lak": "Pick up at Lak (free)",
+      "lakHint": "Pickup is free: no shipping, no tracking number.",
+      "whatsappRule": "The appointment is scheduled on WhatsApp with our work number 55 6489 3921. No appointment, no handover.",
+      "holdRule": "If you don't pick it up within 30 days we'll remind you; your withdrawal stays reserved and is not cancelled automatically.",
+      "address": "Where: {address}",
+      "cta": "Schedule pickup on WhatsApp",
+      "confirm": "Confirm pickup at Lak",
+      "free": "Free",
+      "created": "Pickup at Lak created. Schedule your appointment on WhatsApp to collect it.",
+      "tag": "Pickup at Lak",
+      "delivered": "Handed over in person on {date}"
+    },
     "accessories": {
       "title": "Accessories and energies in your vault",
       "hint": "They ship together with your cards: one single shipping charge.",
@@ -3601,6 +3617,7 @@
           "button": "Delivered in person",
           "tag": "Delivered in person",
           "pickupTag": "Pick up in person",
+          "pickupLakBody": "This records the in-person handover of this Lak pickup: no tracking number, no shipping charge. Confirm the WhatsApp appointment took place and the customer received their cards and accessories.",
           "pickupOverdue": "Overdue: 30 days not picked up",
           "waitingTransferTag": "Waiting for transfer",
           "title": "Deliver {ref} in person?",

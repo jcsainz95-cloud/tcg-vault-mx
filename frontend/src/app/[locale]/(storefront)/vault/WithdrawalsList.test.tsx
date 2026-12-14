@@ -166,3 +166,24 @@ describe('WithdrawalsList · «Escríbenos» sustituye a la disputa (§60.1)', (
     expect(within(heading.closest('section')!).getByText('dsp-1')).toBeInTheDocument();
   });
 });
+
+describe('WithdrawalsList · retiro de Lak (§BOVEDA-LAK)', () => {
+  it('muestra dirección, regla de WhatsApp y botón; sin guía ni cobro de envío', async () => {
+    const lak: ShipmentDTO = {
+      id: 'shp-lak',
+      status: 'picking',
+      createdAt: '2026-12-14T10:00:00Z',
+      fulfillment: 'pickup_lak',
+      pickup: { address: 'Lak Rincón Deli, Tlalpan', whatsappUrl: 'https://wa.me/525564893921?text=x' },
+      totalCents: 0,
+      items: [],
+    };
+    vi.spyOn(api, 'getShipments').mockResolvedValue([lak]);
+    vi.spyOn(api, 'getDisputes').mockResolvedValue([]);
+    renderWithProviders(<WithdrawalsList />, 'es');
+    const block = await screen.findByTestId('pickup-block-shp-lak');
+    expect(within(block).getByTestId('pickup-whatsapp-shp-lak')).toHaveAttribute('href', 'https://wa.me/525564893921?text=x');
+    expect(block).toHaveTextContent(/WhatsApp.*55 6489 3921/);
+    expect(screen.queryByText(/Total del retiro|Withdrawal total/i)).toBeNull();
+  });
+});
