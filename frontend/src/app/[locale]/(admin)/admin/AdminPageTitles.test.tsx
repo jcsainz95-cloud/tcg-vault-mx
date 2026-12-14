@@ -49,6 +49,8 @@ import { parseRefundReview } from './m3/filters';
 // eslint-disable-next-line import/first
 import { M4View } from './m4/M4View';
 // eslint-disable-next-line import/first
+import { VaultAccessoryMissingView } from './m4/faltantes/VaultAccessoryMissingView';
+// eslint-disable-next-line import/first
 import { parseM4Tab } from './m4/tabs';
 // eslint-disable-next-line import/first
 import M5Page from './m5/page';
@@ -179,6 +181,7 @@ const PAGES: Record<string, ComponentType> = {
   '/admin/m2/bounties': M2BountiesPage,
   '/admin/m3': M3Page,
   '/admin/m4': M4Page,
+  '/admin/m4/faltantes': VaultAccessoryMissingView,
   '/admin/m5': M5Page,
   '/admin/m6': M6Page,
   '/admin/m7': M7Page,
@@ -240,6 +243,8 @@ describe('§37.2b — el menú: grupos, orden, nombres y SÚPER', () => {
     ['Día a día', '/admin/spend-alerts', 'Avisos de gasto', 'Spending alerts', true],
     // «Pedidos por preparar»: elección del dueño (HECHOS.md, 2026-09-29). Menú y `h1` salen de `admin.modules.m4`.
     ['Día a día', '/admin/m4', 'Pedidos por preparar', 'Orders to prepare', false],
+    // §2.6d (BWA-36): faltantes de accesorios por reembolsar, staff; el botón es SÚPER dentro de la vista.
+    ['Día a día', '/admin/m4/faltantes', 'Faltantes por reembolsar', 'Missing items to refund', false],
     // §REPORTES-CEO F1: el grupo «Reportes», en el orden de la junta. Dinero = SÚPER; Inventario y Operación también los ve el operador.
     ['Reportes', '/admin/reportes', 'Junta de dirección', 'Executive board', true],
     ['Reportes', '/admin/m7', 'Finanzas', 'Finance', true],
@@ -302,7 +307,7 @@ describe('§37.2b — el menú: grupos, orden, nombres y SÚPER', () => {
     // 17 entradas antes de §37.20 (dos de reembolsos) ⇒ 16; F-26 retira «Disputas» ⇒ 15; v4.20 añade «Avisos de gasto» ⇒ 16
     // (merge panel+skydropx: ambas intenciones). §AC-UX.9 añade «Accesorios» ⇒ 17. §CARDSHOW.15 añade «Card Show» ⇒ 18.
     // §MKT-UX.1 añade «Marketing» ⇒ 19. §DSC-UX.5 añade «Códigos de descuento» ⇒ 20.
-    expect(hrefs).toHaveLength(27); // §BALL +1 (Revisión de versiones); §FOTO +1 (Foto); §REPORTES-CEO F1: +4 (Junta, Compras, Inventario, Operación; m3, m7, m9 y Marketing ya estaban)
+    expect(hrefs).toHaveLength(28); // §BALL +1 (Revisión de versiones); §FOTO +1 (Foto); §REPORTES-CEO F1: +4 (Junta, Compras, Inventario, Operación; m3, m7, m9 y Marketing ya estaban)
     expect(hrefs.filter((h) => h.startsWith('/admin/manual-refunds'))).toEqual([]);
     const refunds = screen.getAllByRole('link').filter((a) => /Reembolsos/.test(a.textContent ?? ''));
     expect(refunds.map((a) => a.getAttribute('href'))).toEqual(['/admin/refunds']);

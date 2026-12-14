@@ -5,6 +5,7 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-q
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { prepareShipment, retryRefund, setShipPrepAccessoryLine, setShipPrepItem, unprepareShipment } from '@/lib/api';
+import { useRole } from '@/lib/role';
 import { asApiError } from '@/lib/api-client';
 import { useErrorMessage } from '@/components/ui/QueryState';
 import { Badge } from '@/components/ui/Badge';
@@ -21,6 +22,7 @@ import type {
   PreparationOrderDTO,
   RefundNotAvailableDetails,
   SetShipPrepAccessoryLineRequest,
+  SetShipVaultAccessoryLineRequest,
   ShipAccessoryLineDTO,
   ShipPreparationItemDTO,
   ShipPreparationOrderDTO,
@@ -34,6 +36,9 @@ import { LabelAlertBlock, useSince } from './LabelActions';
 import { InPersonDialog, type InPersonTarget } from './InPersonDialog';
 import { canDeliverInPersonFromCard } from '@/lib/api/shipments-in-person';
 import { ShipAccessoryRow, ShipBoxBlock, accessoryDialogLine } from './ShipAccessoryLines';
+import { VaultAccessoryRow } from './VaultAccessoryRow';
+import { refundOutcome } from '@/lib/vault-accessory-refund';
+import { refundMissingVaultAccessoryLine, setShipVaultAccessoryLine } from '@/lib/api/vault-accessories';
 
 /**
  * **La tarjeta de ENVÍO, interactiva** (`DESIGN_SYSTEM §37.3–§37.5` · contrato `§M4-SHIP.3/.5/.6`,
@@ -142,7 +147,9 @@ export function ShipPreparationCard({
   const newMissing = order.items.filter(isNewMissing);
   // 💰 §AC.9: renglones de accesorio (solo envío directo). Sin la llave (servidor anterior) ⇒ como hoy (I-AC-5).
   const accLines = order.accessoryLines ?? [];
-  const accPending = accLines.filter((l) => l.prepStatus === 'pending').length;
+  // §BOVEDA-WA-ACC 2.6 (BWA-23): accesorios de un RETIRO; cuentan como pendientes y bloquean «Pedido preparado».
+  const vaultAccLines = order.vaultAccessoryLines ?? [];
+  const accPending = accLines.filter((l) => l.prepStatus === 'pending').length + vaultAccLines.filter((l) => l.prepStatus === 'pending').length;
   const accNewMissing = accLines.filter((l) => l.prepStatus === 'missing' && l.refund.kind !== 'refunded');
   const accShips = accLines.some((l) => l.prepStatus !== 'missing' || l.missingQty < l.quantity);
   const missingNotRefundable =
@@ -202,6 +209,88 @@ export function ShipPreparationCard({
     },
     onSettled: () => setAccBusy(null),
   });
+
+  // ---------- Palomear «presente» un accesorio del retiro (§BOVEDA-WA-ACC 2.6) ----------
+  const [vaccBusy, setVaccBusy] = useState<string | null>(null);
+  const [vaccErrors, setVaccErrors] = useState<Record<string, string>>({});
+  const markVaultAcc = useMutation({
+    mutationFn: (v: { lineId: string; body: SetShipVaultAccessoryLineRequest }) => setShipVaultAccessoryLine(shipmentId, v.lineId, v.body),
+    onMutate: (v) => {
+      setVaccBusy(v.lineId);
+      setVaccErrors((r) => {
+        const next = { ...r };
+        delete next[v.lineId];
+        return next;
+      });
+    },
+    onSuccess: (res) => {
+      patchShip(qc, shipmentId, (o) => ({
+        ...o,
+        preparation: res.preparation,
+        vaultAccessoryLines: (o.vaultAccessoryLines ?? []).map((l) => (l.id === res.line.id ? res.line : l)),
+      }));
+      void refetchQueue();
+    },
+    onError: (e, v) => {
+      const err = asApiError(e);
+      let shown: string | undefined;
+      if (err?.status === 409 && err.code === 'PREPARATION_CLOSED') shown = ts('error.closed');
+      else shown = commonError(e, 'mark', () => markVaultAcc.mutate(v))?.text;
+      if (shown) setVaccErrors((r) => ({ ...r, [v.lineId]: shown }));
+    },
+    onSettled: () => setVaccBusy(null),
+  });
+
+  // §2.6: reembolsar un faltante (solo super_admin). Doble clic seguro: un ref bloquea el 2.º envío y el servidor es idempotente.
+  const { isSuperAdmin } = useRole();
+  const refundInFlight = useRef<Set<string>>(new Set());
+  const [refundBusy, setRefundBusy] = useState<string | null>(null);
+  const refundMissing = useMutation({
+    mutationFn: (v: { lineId: string; cents: number }) => refundMissingVaultAccessoryLine(shipmentId, v.lineId, v.cents),
+    onMutate: (v) => {
+      setRefundBusy(v.lineId);
+      setVaccErrors((r) => {
+        const next = { ...r };
+        delete next[v.lineId];
+        return next;
+      });
+    },
+    onSuccess: (res, v) => {
+      const out = refundOutcome(res, v.cents);
+      patchShip(qc, shipmentId, (o) => ({
+        ...o,
+        vaultAccessoryLines: (o.vaultAccessoryLines ?? []).map((l) => (l.id === v.lineId ? { ...l, missingRefund: out } : l)),
+      }));
+      // BWA-35: si falló, el aviso local manda hasta que el servidor lo refleje; solo se refresca lo ya reembolsado.
+      if (out.state === 'refunded') void refetchQueue();
+    },
+    onError: (e, v) => {
+      const err = asApiError(e);
+      let shown: string | undefined;
+      if (err?.status === 409 && err.code === 'REFUND_PREVIEW_STALE') {
+        shown = ts('accessory.refundStale');
+        void refetchQueue();
+      } else if (err?.status === 409 && err.code === 'REFUND_ALREADY_COVERED') {
+        shown = ts('accessory.refundAlreadyCovered');
+        void refetchQueue();
+      } else if (err?.status === 409 && err.code === 'ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL') shown = ts('accessory.refundInOpenWithdrawal');
+      else if (err?.status === 409 && err.code === 'REFUND_NOT_OFFERED') {
+        shown = ts('accessory.refundNotOffered');
+        void refetchQueue();
+      } else if (err?.status === 403 && err.code === 'MONEY_OUT_LIMIT_EXCEEDED') shown = ts('error.limitExceeded');
+      else shown = commonError(e, 'mark', () => refundMissing.mutate(v))?.text;
+      if (shown) setVaccErrors((r) => ({ ...r, [v.lineId]: shown }));
+    },
+    onSettled: (_d, _e, v) => {
+      refundInFlight.current.delete(v.lineId);
+      setRefundBusy(null);
+    },
+  });
+  function onRefundMissing(lineId: string, cents: number) {
+    if (refundInFlight.current.has(lineId)) return;
+    refundInFlight.current.add(lineId);
+    refundMissing.mutate({ lineId, cents });
+  }
 
   const stepRef = useRef<HTMLParagraphElement>(null);
   const prevStep = useRef(step);
@@ -418,6 +507,13 @@ export function ShipPreparationCard({
         void refetchQueue();
         return;
       }
+      if (err?.status === 409 && err.code === 'VAULT_ACCESSORY_PENDING') {
+        // BWA-23: quedan accesorios del retiro sin palomear.
+        const n = Number(err.details?.pendingAccessoryCount ?? 0);
+        setFooterError({ text: n > 0 ? ts('accessory.pendingLines', { n }) : ts('accessory.retiroPending') });
+        void refetchQueue();
+        return;
+      }
       if (err?.status === 403 && err.code === 'MONEY_OUT_LIMIT_EXCEEDED') {
         // §37.4: sin cifra (el tope es un dial). Los `details` viajan tipados por si ux-ui decide pintarlos.
         setFooterError({ text: ts('error.limitExceeded'), moneyOut: moneyOutLimitDetailsOf(err.details) });
@@ -588,6 +684,19 @@ export function ShipPreparationCard({
               </Link>
             )}
           </div>
+          {/* WhatsApp SIEMPRE visible en la cabecera (también en móvil y en el paso `collect`, donde la dirección va
+              plegada). Sin teléfono válido ⇒ «Sin WhatsApp» atenuado, no un hueco. Teléfono: `shipTo.phone` del DTO. */}
+          <div className="print:hidden" data-testid={`prep-contact-${shipmentId}`}>
+            <WhatsappButton
+              phone={shipTo.phone}
+              recipientName={shipTo.recipientName ?? order.customer.fullName}
+              folio={ref}
+              isLak={isLak}
+              testId={`prep-whatsapp-${shipmentId}`}
+              showWhenMissing
+              className=""
+            />
+          </div>
         </div>
         <AgeStamp iso={order.requestedAt} locale={locale} t={t} />
       </header>
@@ -647,7 +756,6 @@ export function ShipPreparationCard({
         </p>
         <p className="print:hidden">
           <span className={LABEL}>{tm4('phone')}</span> <span className="tabular">{shipTo.phone}</span>
-          <WhatsappButton phone={shipTo.phone} recipientName={shipTo.recipientName ?? order.customer.fullName} folio={ref} isLak={isLak} testId={`prep-whatsapp-${shipmentId}`} />
         </p>
         {/* ⭐ §43.8a (FS-20): la dirección del ENVÍO se corrigió en «Capturar guía»; sin `print:hidden` (sirve en la hoja). */}
         {shipTo.addressCorrected && (
@@ -806,6 +914,40 @@ export function ShipPreparationCard({
                 error={accErrors[line.id] ?? null}
                 locale={locale}
                 onMark={(body) => markAccessory.mutate({ lineId: line.id, body })}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {vaultAccLines.length > 0 && (
+        <div className="flex flex-col gap-3 border-t border-border pt-3" data-testid={`prep-vault-accessories-${shipmentId}`}>
+          <p className="eyebrow">{ts('accessory.group')}</p>
+          <ul className="flex flex-col gap-3">
+            {vaultAccLines.map((line) => (
+              <VaultAccessoryRow
+                key={line.id}
+                testId={`prep-vacc-${line.id}`}
+                title={line.name}
+                photo={line.photo}
+                quantity={line.quantity}
+                prepStatus={line.prepStatus}
+                missingQty={line.missingQty}
+                missingReason={line.missingReason}
+                editable={step === 'collect'}
+                busy={vaccBusy === line.id}
+                error={vaccErrors[line.id] ?? null}
+                locale={locale}
+                missingRefund={line.missingRefund ?? null}
+                canRefundMissing={isSuperAdmin}
+                refundBusy={refundBusy === line.id}
+                onRefundMissing={line.missingRefund ? () => onRefundMissing(line.id, line.missingRefund!.refundCents) : undefined}
+                onMark={(b) =>
+                  markVaultAcc.mutate({
+                    lineId: line.id,
+                    body: { prepStatus: b.status, missingQty: b.missingQty, missingReason: b.missingReason },
+                  })
+                }
               />
             ))}
           </ul>

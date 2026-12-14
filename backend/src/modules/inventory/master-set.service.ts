@@ -100,6 +100,8 @@ export interface MasterSetViewOptions {
 }
 
 export interface VaultOwnerRefDTO {
+  /** §BOVEDA-WA (BWA-3): solo en la vista staff (`includeOwnerEmail`), junto al correo; ⛔ nunca en `/vault/*`. */
+  phone?: string | null;
   userId: string;
   /** ⭐ v1.79.3 (H-1): `null` SOLO en la vista admin (ii) con nombre fabricado del correo. */
   name: string | null;
@@ -722,7 +724,7 @@ export class MasterSetService implements OnModuleInit {
     if (scope.kind !== 'user_vault') return null;
     const user = await this.prisma.user.findUnique({
       where: { id: scope.userId },
-      select: { id: true, name: true, nameSource: true, email: true },
+      select: { id: true, name: true, nameSource: true, email: true, phone: true },
     });
     if (!user) throw BusinessException.notFound('NOT_FOUND', 'User not found');
     // ⭐ v1.79.3 (H-1): en la vista ADMIN (ii) —la que lleva `email`— el nombre sale por
@@ -732,7 +734,7 @@ export class MasterSetService implements OnModuleInit {
       userId: user.id,
       name: opts.includeOwnerEmail ? customerDisplayName(user) : user.name,
       // v1.80.9 (I-STF-1): el dueño de una bóveda es cliente ⇒ con correo; `null` ⇒ log + `""`.
-      ...(opts.includeOwnerEmail ? { email: customerEmailOrBlank(user.email, 'VaultOwnerRefDTO', user.id) } : {}),
+      ...(opts.includeOwnerEmail ? { email: customerEmailOrBlank(user.email, 'VaultOwnerRefDTO', user.id), phone: user.phone ?? null } : {}), // §BOVEDA-WA (BWA-3): `phone` SOLO en la vista staff
     };
   }
 

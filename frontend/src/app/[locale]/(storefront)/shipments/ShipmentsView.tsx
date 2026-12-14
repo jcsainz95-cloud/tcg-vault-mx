@@ -8,7 +8,8 @@ import type { AppLocale } from '@/i18n/routing';
 import { Link, useRouter } from '@/i18n/navigation';
 import { formatMoneyCents } from '@/lib/format';
 import { PersonNameFields, usePersonNameForm } from '@/components/domain/PersonNameFields';
-import { createShipment, getHoldings, getMe, getShipmentQuote, listAddresses, updateAddress } from '@/lib/api';
+import { createShipment, getHoldings, getMe, getShipmentQuote, getVaultAccessories, listAddresses, updateAddress } from '@/lib/api';
+import { QuantityStepper } from '@/components/domain/accessories/QuantityStepper';
 import { ApiClientError } from '@/lib/api-client';
 import { useSession } from '@/lib/session';
 import type { AddressIncompleteField, ShipmentCreateResponse } from '@/types/contract';
@@ -71,6 +72,8 @@ export function ShipmentsView() {
   const preselected = searchParams.get('item');
   const [selected, setSelected] = useState<string[]>(preselected ? [preselected] : []);
   const [addressId, setAddressId] = useState<string | undefined>(undefined);
+  // §BOVEDA-WA-ACC 2.6: accesorios en custodia que salen en el MISMO envío (un solo cobro de envío).
+  const [accQty, setAccQty] = useState<Record<string, number>>({});
 
   const [creating, setCreating] = useState(false);
   const [shipment, setShipment] = useState<ShipmentCreateResponse | null>(null);
@@ -80,6 +83,20 @@ export function ShipmentsView() {
   const queryClient = useQueryClient();
   const holdingsQuery = useQuery({ queryKey: ['holdings'], queryFn: getHoldings });
   const addressesQuery = useQuery({ queryKey: ['addresses'], queryFn: listAddresses });
+  const accessoriesQuery = useQuery({ queryKey: ['vault-accessories'], queryFn: getVaultAccessories });
+  const accessoryRows = accessoriesQuery.data?.data ?? [];
+  const accessoriesInput = useMemo(
+    () => Object.entries(accQty).filter(([, q]) => q > 0).map(([accessoryId, quantity]) => ({ accessoryId, quantity })),
+    [accQty],
+  );
+  // I-1 / 915: sin accesorios, las MISMAS llamadas de hoy (ni un argumento de más).
+  const fetchQuote = (code?: string) =>
+    accessoriesInput.length > 0
+      ? getShipmentQuote(selected, addressId!, code, accessoriesInput)
+      : code
+        ? getShipmentQuote(selected, addressId!, code)
+        : getShipmentQuote(selected, addressId!);
+  const hasPayload = selected.length > 0 || accessoriesInput.length > 0;
   // Paquete A (2026-11-02): el alta de dirección prellena nombre y teléfono de la CUENTA. `GET /users/me` (no la
   // sesión guardada): es la que trae `nameSource` siempre, y sin él no se sabe si el nombre es derivado.
   const meQuery = useQuery({ queryKey: ['me'], queryFn: getMe, enabled: !!user });
@@ -156,20 +173,20 @@ export function ShipmentsView() {
   // 💰 §DSC.8: el código de envío gratis viaja en quote y en `POST /shipments`; aplicar uno cotiza con `fetchQuery` sobre
   // la MISMA clave. Sin código, la petición es la de hoy (I-1).
   const [codeForQuote, setCodeForQuote] = useState<string | null>(null);
-  const shipQuoteKey = (code: string | null) => ['shipment-quote', selected, addressId, code] as const;
+  const shipQuoteKey = (code: string | null) => ['shipment-quote', selected, addressId, code, accessoriesInput] as const;
   const quoteQuery = useQuery({
     queryKey: shipQuoteKey(codeForQuote),
     // I-1 / 915: sin código, la MISMA llamada de hoy (ni un argumento de más).
-    queryFn: () => (codeForQuote ? getShipmentQuote(selected, addressId!, codeForQuote) : getShipmentQuote(selected, addressId!)),
+    queryFn: () => fetchQuote(codeForQuote ?? undefined),
     // No se pide una cotización que el servidor va a rechazar por falta de destinatario.
-    enabled: selected.length > 0 && !!addressId && isMx && !recipientMissing,
+    enabled: hasPayload && !!addressId && isMx && !recipientMissing,
     retry: false,
   });
   const dsc = useDiscountCode({
     screen: 'withdrawal',
     evaluate: (code) =>
       queryClient
-        .fetchQuery({ queryKey: shipQuoteKey(code), queryFn: () => getShipmentQuote(selected, addressId!, code), retry: false, gcTime: DISCOUNT_QUOTE_GC_MS })
+        .fetchQuery({ queryKey: shipQuoteKey(code), queryFn: () => fetchQuote(code), retry: false, gcTime: DISCOUNT_QUOTE_GC_MS })
         .then((r) => r.discount),
     current: quoteQuery.data?.discount,
   });
@@ -196,7 +213,12 @@ export function ShipmentsView() {
     setReqError(null);
     setEmailNotVerified(false);
     try {
-      const res = dsc.code ? await createShipment(selected, addressId, dsc.code) : await createShipment(selected, addressId);
+      const res =
+        accessoriesInput.length > 0
+          ? await createShipment(selected, addressId, dsc.code ?? undefined, accessoriesInput)
+          : dsc.code
+            ? await createShipment(selected, addressId, dsc.code)
+            : await createShipment(selected, addressId);
       // §DSC.8 (a): sin PaymentIntent (`stripe: null`) la solicitud ya nació en `picking`: sin pantalla de cobro.
       if (res.stripe === null) onConfirmed();
       else setShipment(res);
@@ -224,6 +246,10 @@ export function ShipmentsView() {
         void queryClient.invalidateQueries({ queryKey: ['addresses'] });
         // §43.18h.2: el bloque ya dice QUÉ falta; bajo el botón solo lo que el bloque no dice.
         setReqError(t('addressIncomplete.notCharged'));
+      } else if (e instanceof ApiClientError && e.code === 'ACCESSORY_CUSTODY_INSUFFICIENT') {
+        setReqError(t('errCustody'));
+      } else if (e instanceof ApiClientError && e.code === 'BUNDLE_PARTIALLY_WITHDRAWN') {
+        setReqError(t('errBundleWithdrawn'));
       } else {
         // Incluye 422 ITEM_NOT_SETTLED / ADDRESS_NOT_MX / 409 ITEM_IN_ANOTHER_SHIPMENT.
         setReqError(getMessage(e));
@@ -239,6 +265,8 @@ export function ShipmentsView() {
     // avance.» (marca de una sola lectura en sessionStorage).
     setShipment(null);
     setSelected([]);
+    setAccQty({});
+    void queryClient.invalidateQueries({ queryKey: ['vault-accessories'] });
     void queryClient.invalidateQueries({ queryKey: ['shipments'] });
     void queryClient.invalidateQueries({ queryKey: ['holdings'] });
     try {
@@ -249,7 +277,7 @@ export function ShipmentsView() {
     router.push(VAULT_WITHDRAWALS_HREF);
   }
 
-  const canRequest = isMx && selected.length > 0 && !!addressId && !recipientMissing && !incomplete;
+  const canRequest = isMx && hasPayload && !!addressId && !recipientMissing && !incomplete;
   // §43.18 CA-5: las mismas palabras que la fila de la libreta (`addresses.incomplete.missing.*`).
   const missingText = missingWords(incompleteMissing);
   // §43.18h.3 (CA-4): el botón apagado apunta a TODOS los motivos visibles, no solo al primero.
@@ -319,6 +347,32 @@ export function ShipmentsView() {
                   </label>
                 );
               })}
+
+              {accessoryRows.length > 0 && (
+                <div data-testid="withdraw-accessories" className="mt-8">
+                  <p className="font-mono text-[11px] font-medium uppercase tracking-label text-muted">{t('accessories.title')}</p>
+                  <p className="mt-2 text-[13px] leading-[1.7] text-muted">{t('accessories.hint')}</p>
+                  <ul className="mt-3 min-w-0">
+                    {accessoryRows.map((a) => (
+                      <li key={a.accessoryId} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-border py-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="break-words text-[15px] text-text">{a.name}</p>
+                          <p className="font-mono text-[11px] text-muted">{t('accessories.available', { units: a.units })}</p>
+                        </div>
+                        <QuantityStepper
+                          compact
+                          min={0}
+                          max={a.units}
+                          value={accQty[a.accessoryId] ?? 0}
+                          onChange={(q) => setAccQty((m) => ({ ...m, [a.accessoryId]: q }))}
+                          label={t('accessories.qtyAria', { name: a.name })}
+                          labelHidden
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               {pendingItems.length > 0 && (
                 <div className="rule-note mt-8">
@@ -434,6 +488,12 @@ export function ShipmentsView() {
                     <div className="mb-4">
                       <CodeRow variant="withdrawal" {...dsc.rowProps} />
                     </div>
+                    {/* BWA-22: un retiro SOLO de accesorios cobra el envío normal; la cifra es la del servidor. */}
+                    {selected.length === 0 && accessoriesInput.length > 0 && (
+                      <p data-testid="ship-accessories-only-note" className="mb-3 text-sm text-text">
+                        {t('accessoriesOnlyFee')}
+                      </p>
+                    )}
                     <AmountBreakdown breakdown={quoteQuery.data.breakdown} variant="shipment" discount={dsc.applied} />
                   </>
                 )}

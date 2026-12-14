@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { ShipmentsService } from './shipments.service';
 import { ShipmentsController } from './shipments.controller';
 import { AdminShipmentsController } from './admin-shipments.controller';
+import { AdminVaultAccessoryMissingController } from './admin-vault-accessory-missing.controller';
 import { ShipmentPrepService } from './shipment-prep.service';
 import { ShipmentAddressService } from './shipment-address.service';
 import { GeoModule } from '../shipping-provider/geo/geo.module';
@@ -17,7 +18,7 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
 import { ShipmentLabelCancelService } from './label-cancel.service';
 import { ShipmentLabelRecoveryService } from './label-recovery.service';
 import { ShipmentLabelPdfService } from './label-pdf.service';
-import { LABEL_AUTO_CLOSE } from './label-auto-close';
+import { EMPTIED_SHIPMENT_PI, LABEL_AUTO_CLOSE } from './label-auto-close';
 import { ShipmentCarrierService } from './carrier-status.service';
 import { CARRIER_NOTICES, mailCarrierNotices } from './carrier-notices';
 import { ShipmentOrphanService } from './orphan-reconcile.service';
@@ -64,6 +65,8 @@ import { AdminInboundShipmentController, SellerInboundLabelController } from './
     { provide: CARRIER_NOTICES, inject: [ShipmentsService], useFactory: mailCarrierNotices },
     // 💰 §19.8: el post-commit de la cancelación automática, por token (los escritores viven en `payments/`).
     { provide: LABEL_AUTO_CLOSE, useExisting: ShipmentLabelCancelService },
+    // 💰 §2.6d (BWA-33): el PaymentIntent de un retiro `solicitado` vaciado por un reembolso total se cancela post-commit.
+    { provide: EMPTIED_SHIPMENT_PI, useExisting: ShipmentsService },
     // 🔒 UN reloj para la guía (§19.29.1.4, C-17); las pruebas lo sustituyen.
     { provide: SHIPMENTS_LABEL_CLOCK, useValue: systemLabelClock },
     // 💰 Las constantes de la verificación (§19.27.7/.28): las pruebas las INYECTAN (⛔ no cambian el fichero).
@@ -76,7 +79,7 @@ import { AdminInboundShipmentController, SellerInboundLabelController } from './
       useFactory: (selection: ShippingProviderSelection) => purchaseKeyFor(selection.kind),
     },
   ],
-  controllers: [ShipmentsController, AdminShipmentsController, AdminInboundShipmentController, SellerInboundLabelController],
+  controllers: [ShipmentsController, AdminShipmentsController, AdminVaultAccessoryMissingController, AdminInboundShipmentController, SellerInboundLabelController],
   // `ShipmentLabelCancelService` se exporta para el post-commit de los escritores automáticos de `cancelado` (§19.8).
   // ⭐ D2d: los tres jobs se exportan para el planificador y el disparo manual (`jobs/`).
   exports: [
@@ -84,6 +87,7 @@ import { AdminInboundShipmentController, SellerInboundLabelController } from './
     ShipmentPrepService,
     ShipmentLabelCancelService,
     LABEL_AUTO_CLOSE,
+    EMPTIED_SHIPMENT_PI,
     ShipmentTrackingPollJob,
     ShipmentLabelProcessingJob,
     ShipmentExtraChargesJob,

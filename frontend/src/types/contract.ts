@@ -1543,6 +1543,11 @@ export interface CheckoutQuoteResponse {
   ownReservation?: OwnReservationDTO | null;
   /** 💰 §DSC.6 (v1.110): presente SOLO si el request trajo `discountCode` (I-1). */
   discount?: DiscountQuoteDTO;
+  /** §BOVEDA-WA-ACC 2.1 (aditivas): con cuenta, accesorios y paquetes a bóveda; misma forma que la cotización de invitado. */
+  accessoryLines?: QuoteAccessoryLineDTO[];
+  energyBundles?: EnergyBundleDTO[];
+  unavailableAccessories?: UnavailableAccessoryDTO[];
+  unavailableBundles?: UnavailableBundleDTO[];
 }
 
 export interface CheckoutSessionResponse {
@@ -1694,6 +1699,12 @@ export interface ShipmentDTO {
   requestedAt?: string;
   pickingAt?: string;
   shippedAt?: string;
+  /** §2.6d (BWA-33/34): motivo de un retiro `cancelado` (`emptied_by_refund` = quedó sin unidades por reembolso). */
+  cancelReason?: string | null;
+  /** §2.6d: accesorios del retiro con su faltante (cliente). */
+  vaultAccessoryLines?: ClientShipmentAccessoryLineDTO[];
+  /** Σ reembolsado por Stripe sobre el cobro del envío (`refundedCents` del servidor). */
+  refundedCents?: number;
   // WS-F F6: fecha de entrega real (backend `toClientShipment.deliveredAt`). Ancla la ventana de
   // 7 días para abrir una disputa de condición. Presente solo cuando el envío llegó a `entregado`.
   deliveredAt?: string;
@@ -2355,6 +2366,8 @@ export interface ShipPreparationOrderDTO {
   folio?: string;
   /** 💰 §AC.9 (aditivo, solo envío directo): renglones de accesorio y paquetes. */
   accessoryLines?: ShipAccessoryLineDTO[];
+  /** §BOVEDA-WA-ACC 2.6 (aditivo): accesorios de un RETIRO de bóveda; ausente o `[]` sin ellos. */
+  vaultAccessoryLines?: VaultAccessoryShipLineDTO[];
   /** 💰 §AC.7: la caja congelada en la sesión; `null` ⇔ tarifa de hoy. */
   box?: ShipmentBoxDTO | null;
 }
@@ -2367,11 +2380,130 @@ export interface VaultPreparationOrderDTO {
   requestedAt: string; // VaultPlacement.createdAt (= momento de la liquidación)
   // v1.79.2 — TITULAR = fullName ENTERO; email = segunda línea (desempate). `fullName` null ⇔ nombre
   // en blanco O fabricado del correo (nameSource 'derived'). ⛔ `lastName` no se pinta en esta tarjeta.
-  customer: { userId: string; email: string; lastName: string | null; fullName: string | null };
+  customer: { userId: string; email: string; lastName: string | null; fullName: string | null; /** §BOVEDA-WA-ACC 1.3: solo staff; null/ausente ⇒ sin botón de WhatsApp. */ phone?: string | null };
   suggestedLocation: VaultLocationSuggestion; // §M4-VAULT.4 (un cliente = un cajón)
   preparation: VaultPreparationStateDTO; // §M4-VAULT.10
   items: VaultPreparationItemDTO[];
+  /** §BOVEDA-WA-ACC 2.4 (aditivo): renglones de accesorio de la colocación; ausente o `[]` sin ellos. */
+  accessoryItems?: VaultAccessoryPrepItemDTO[];
   // ⛔ SIN `shipTo`: no hay dirección, no sale por la puerta (CA #21: nunca guía).
+}
+
+/** §BOVEDA-WA-ACC 2.4 — una fila de custodia de accesorio (suelto o COMPONENTE de un paquete). Importes del servidor. */
+export interface VaultAccessoryPrepItemDTO {
+  kind: 'accessory';
+  placementItemId: string;
+  orderAccessoryLineId: string;
+  lineKind: 'accessory' | 'energy_bundle_component';
+  accessoryId: string;
+  name: string;
+  category: string;
+  energyType: EnergyType | null;
+  photo: AccessoryPhotoDTO | null;
+  deckName: string | null;
+  quantity: number;
+  prepStatus: PreparationItemStatus;
+  missingQty: number;
+  missingReason: MissingReason | null;
+  settledWithoutStock: boolean;
+  custodyQty: number;
+  /** `amountByQtyCents[k−1]` = reembolso si faltan k (suelto); `null` en componente de paquete. */
+  refund: { amountByQtyCents: number[] } | null;
+  /** Paquete: todo o nada, UN reembolso por el precio del paquete. */
+  bundleRefundCents: number | null;
+  refunded: boolean;
+}
+
+/** `PATCH /admin/vault-placements/:placementId/prep-items/:accessoryItemId` (§2.4, `kind:'accessory'`). */
+export interface SetVaultPrepAccessoryItemRequest {
+  status: PreparationItemStatus;
+  /** 1..quantity; obligatorios con `missing`. */
+  missingQty?: number;
+  missingReason?: MissingReason;
+}
+export interface SetVaultPrepAccessoryItemResponse {
+  kind: 'accessory';
+  changed: boolean;
+  item: VaultAccessoryPrepItemDTO;
+  preparation: VaultPreparationStateDTO;
+}
+
+/** §2.6 — accesorio de un RETIRO de bóveda en «Pedidos a preparar» (`ShipPreparationOrderDTO.vaultAccessoryLines`). */
+export interface VaultAccessoryShipLineDTO {
+  id: string;
+  accessoryId: string;
+  name: string;
+  category: string;
+  energyType: EnergyType | null;
+  photo: AccessoryPhotoDTO | null;
+  quantity: number;
+  prepStatus: PreparationItemStatus;
+  missingQty: number;
+  missingReason: MissingReason | null;
+  /** §2.6: oferta de reembolso del faltante; el monto lo manda el servidor (⛔ el front no lo calcula). */
+  missingRefund?: VaultAccessoryMissingRefundDTO | null;
+}
+
+/** §2.6d: estado de la oferta de reembolso de un faltante. `lastAttemptFailed` = Stripe falló y vuelve a ofrecerse. */
+export type VaultAccessoryRefundState = 'offered' | 'refunded' | 'closed';
+export interface VaultAccessoryMissingRefundDTO {
+  refundCents: number;
+  state: VaultAccessoryRefundState;
+  lastAttemptFailed: boolean;
+}
+
+/** `POST /admin/shipments/:id/vault-accessory-lines/:lineId/refund-missing` (§2.6, `@MoneyOut`, solo super_admin). */
+export interface RefundMissingVaultAccessoryRequest {
+  expectedRefundCents: number;
+}
+/** §2.6d (BWA-37): `201`, o `200` idéntico al repetir. El monto es el del servidor; `refunds` trae el estado de Stripe por intento. */
+export interface RefundMissingVaultAccessoryResponse {
+  refunds: PaymentRefundDTO[];
+  /** BWA-41 (§2.6e): si Stripe falla, `state:'offered'` + `lastAttemptFailed:true` con el `offerCents` congelado (nunca 0). */
+  missingRefund: { refundCents: number; state: 'refunded' | 'offered'; lastAttemptFailed: boolean };
+}
+
+/** §2.6d (BWA-36) `GET /admin/vault-accessory-missing?state=&page&pageSize` (staff; el botón, super_admin). */
+export interface VaultAccessoryMissingRowDTO {
+  shipmentId: string;
+  shipmentFolio: string;
+  shipmentStatus: ShipmentStatus;
+  lineId: string;
+  accessoryName: string;
+  photo: AccessoryPhotoDTO | null;
+  missingQty: number;
+  refundCents: number;
+  state: VaultAccessoryRefundState;
+  lastAttemptFailed: boolean;
+  customer: { userId: string; fullName: string | null; email: string };
+}
+export interface VaultAccessoryMissingListResponse {
+  data: VaultAccessoryMissingRowDTO[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+/** §2.6d: línea de accesorio de un retiro en `GET /shipments` (cliente). ⛔ Sin monto hasta `refunded`. */
+export interface ClientShipmentAccessoryLineDTO {
+  id: string;
+  name: string;
+  quantity: number;
+  missingQty: number;
+  missingRefund: { state: VaultAccessoryRefundState; lastAttemptFailed: boolean; refundCents?: number } | null;
+}
+
+/** `PATCH /admin/shipments/:id/vault-accessory-lines/:lineId` (§2.6). */
+export interface SetShipVaultAccessoryLineRequest {
+  /** El servidor acepta `prepStatus` o `status`; el front manda solo `prepStatus` con el vocabulario de las cartas (`picked` = presente). */
+  prepStatus: PreparationItemStatus;
+  missingQty?: number;
+  missingReason?: MissingReason;
+}
+export interface SetShipVaultAccessoryLineResponse {
+  changed: boolean;
+  line: VaultAccessoryShipLineDTO;
+  preparation: ShipPreparationStateDTO;
 }
 
 export interface VaultPreparationItemDTO {
@@ -2507,7 +2639,7 @@ export type LocationNotAvailableDetails =
 // ---- §M4-VAULT.11 · GET /admin/vaults/:userId/physical-inventory (operador+) ----
 export interface CustomerPhysicalInventoryDTO {
   // name = MISMA regla que customer.fullName de la cola: null si en blanco o nameSource 'derived'.
-  owner: { userId: string; name: string | null; email: string };
+  owner: { userId: string; name: string | null; email: string; /** §BOVEDA-WA-ACC 1.3: solo staff. */ phone?: string | null };
   drawer:
     | { kind: 'none' }
     | { kind: 'single'; location: CustomerDrawerRef }
@@ -4148,6 +4280,8 @@ export interface VaultOwnerRefDTO {
   // (iii) del propio cliente sigue emitiendo `User.name`.
   name: string | null;
   email?: string;
+  /** §BOVEDA-WA-ACC 1.3: solo en las vistas de staff; ausente/null ⇒ sin botón de WhatsApp. */
+  phone?: string | null;
 }
 
 // v1.20: variante = (carta, acabado) con finish ∈ Card.availableFinishes (universo esperado).
@@ -4965,6 +5099,9 @@ export interface AdminVaultSummaryDTO {
   pieceCount: number;
   totalValueMxnCents: number;
   pendingPriceCount: number;
+  /** §BOVEDA-WA-ACC 1.3 / 2.5: teléfono (solo staff) y unidades de accesorio en custodia (no entran a valor ni a piezas). */
+  phone?: string | null;
+  accessoryUnits?: number;
   /** §BOVEDA-COBRADA-SIN-PIEZAS (por confirmar): pedidos pagados con piezas sin asignar. Se lee por `vaultMissingPieces`. */
   unassignedPaidOrders?: { orderId: string; orderNumber?: string | null; missingCount: number }[];
 }
@@ -9994,4 +10131,22 @@ export interface SetItemPatternResponse {
   to: { cardProductId: number | null; finish: Finish };
   unitPriceCents: number | null;
   priceRefreshQueued: boolean;
+}
+
+// ===== §BOVEDA-WA-ACC 2.5/2.6: accesorios en custodia y retiro =====
+export interface VaultAccessoryDTO {
+  accessoryId: string;
+  name: string;
+  category: string;
+  /** §2.5: la arma el servidor (`photoDTO`); ⛔ el front no arma URLs desde `photoVersion`. */
+  photo: AccessoryPhotoDTO | null;
+  units: number;
+  lines: { orderId: string; orderNumber: string | null; units: number }[];
+}
+export interface VaultAccessoriesResponse {
+  data: VaultAccessoryDTO[];
+}
+export interface VaultWithdrawalAccessoryInput {
+  accessoryId: string;
+  quantity: number;
 }

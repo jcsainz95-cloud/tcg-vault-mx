@@ -80,6 +80,8 @@ import { OrderAccessTokenService } from '../orders/order-access-token.service';
 import { CUSTOMER_TIMELINE_EVENTS_SELECT, providerTrackingUrlOf, toCustomerTimeline } from './customer-timeline';
 import { CustomerRefDTO, ShipPreparationItemDTO, ShipPreparationStateDTO, ShipmentPrepService } from './shipment-prep.service';
 import { ShipAccessoryLineDTO } from './accessory-prep';
+import { AccessoryPhotoDTO, photoDTO } from '../accessories/accessory-dto';
+import { WithdrawWant, custodyOfUser, liveMissingOfferCents, lockShipmentWithBundles, missingRefundKeysOf, recordWithdrawalBox, returnWithdrawnToCustody, withdrawFromCustody } from '../orders/vault-accessory-stock';
 import { CustomerTransferView, ManualRefundService } from '../payments/refunds/manual-refund.service';
 import { PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
 import { customerDisplayName } from '../vault/customer-display-name';
@@ -219,6 +221,33 @@ export interface PreparationItemDTO {
  * ⭐ v1.79 (§M4-VAULT.3) — la rama `ship`: el DTO de v1.78.3 con `destination` literal y `shipTo`
  * OBLIGATORIO. La unión discriminada es {@link PreparationOrderDTO}.
  */
+/** §BOVEDA-WA-ACC (2.6): una línea de accesorio de un retiro de bóveda en «Pedidos a preparar». */
+/** §2.6d — línea de accesorio de un retiro, vista del CLIENTE (`GET /shipments`). */
+export interface ClientAccessoryLineDTO {
+  id: string;
+  name: string;
+  quantity: number;
+  missingQty: number;
+  missingRefund: { state: 'offered' | 'refunded' | 'closed'; lastAttemptFailed: boolean; refundCents?: number } | null;
+}
+
+export interface VaultAccessoryShipLineDTO {
+  id: string;
+  accessoryId: string;
+  name: string;
+  category: string;
+  energyType: string | null;
+  photo: AccessoryPhotoDTO | null;
+  quantity: number;
+  prepStatus: PreparationItemStatus;
+  missingQty: number;
+  missingReason: MissingReason | null;
+  /** §2.6 (aditivo): `none` sin faltante · `offered` pendiente de reembolsar · `refunded`. */
+  refundState: 'none' | 'offered' | 'refunded' | 'closed';
+  /** §2.6 (aditivo): el monto del faltante (`refundCents`) y su estado; `null` sin faltante. ⛔ El envío no se reembolsa. */
+  missingRefund: { refundCents: number; state: 'offered' | 'refunded' | 'closed'; lastAttemptFailed: boolean } | null;
+}
+
 export interface ShipPreparationOrderDTO {
   shipmentId: string;
   /** ⭐ v1.80 (§M4-SHIP.3) — la misma derivación de §M4 (retiro vs directo). */
@@ -263,6 +292,8 @@ export interface ShipPreparationOrderDTO {
   items: ShipPreparationItemDTO[];
   /** 💰 v1.86⟨accesorios⟩ (§AC.9): renglones de accesorio (`[]` en un retiro o sin accesorios). */
   accessoryLines: ShipAccessoryLineDTO[];
+  /** 💰 §BOVEDA-WA-ACC (2.6, aditivo): accesorios de un RETIRO de bóveda; `[]` en un envío directo. */
+  vaultAccessoryLines: VaultAccessoryShipLineDTO[];
   /** 💰 v1.86⟨accesorios⟩ (§AC.7): la caja congelada en la sesión; `null` ⇔ tarifa de hoy. */
   box: ShipmentBoxDTO | null;
 }
@@ -434,6 +465,8 @@ export class ShipmentsService {
     // 💰 v1.110⟨descuentos⟩ (§DSC.8): el retiro con código de envío gratis. TL-DSC-5: ⛔ sin `@Optional()` — en la app el
     // proveedor es obligatorio; el `?` de TS es para los unitarios legacy (un request CON código y sin él falla ruidoso).
     private readonly discounts?: DiscountsService,
+    // 💰 §2.6d(a): ejecuta el reembolso del envío de un retiro pagado y vaciado. `@Optional()` por los unitarios legacy.
+    @Optional() private readonly refundLedger?: RefundLedgerService,
   ) {}
 
   private requireDiscounts(): DiscountsService {
@@ -556,22 +589,32 @@ export class ShipmentsService {
     return originsBeingRefunded(this.prisma, userId, inventoryItemIds);
   }
 
-  async quote(userId: string, inventoryItemIds: string[], addressId: string, opts: { discountCode?: unknown; ip?: string | null } = {}) {
+  async quote(userId: string, inventoryItemIds: string[], addressId: string, opts: { discountCode?: unknown; ip?: string | null; accessories?: readonly WithdrawWant[] } = {}) {
     const address = await this.validateAddress(userId, addressId);
     this.assertRecipientName(address); // v1.67: misma regla que `create` (lectura y escritura)
     const { eligibleItemIds, ineligible } = await this.classifyItems(userId, inventoryItemIds);
     const breakdown = await this.breakdown();
+    // 💰 §BOVEDA-WA-ACC (2.6): los accesorios viajan en el MISMO envío (un solo cobro, la tarifa de hoy); aquí solo se informa cuáles
+    // no alcanzan en custodia. ⛔ Ningún importe propio por accesorios.
+    const acc = opts.accessories && opts.accessories.length > 0 ? { ineligibleAccessories: await this.insufficientCustody(userId, opts.accessories) } : {};
     // 💰 v1.110⟨descuentos⟩ (§DSC.6/§DSC.8): sin código ⇒ la respuesta de hoy (I-1). Con código, siempre `200` y el
     // resultado en `discount`; `applied` ⇒ el desglose en ceros.
     const code = normalizeDiscountCode(opts.discountCode);
-    if (code === null) return { breakdown, eligibleItemIds, ineligible };
+    if (code === null) return { breakdown, eligibleItemIds, ineligible, ...acc };
     const discount = await this.withdrawalQuoteDiscount(userId, code, opts.ip ?? null, breakdown.subtotalCents);
     return {
       breakdown: discount.outcome === 'applied' ? this.zeroWithdrawalBreakdown(breakdown) : breakdown,
       eligibleItemIds,
       ineligible,
       discount,
+      ...acc,
     };
+  }
+
+  /** §BOVEDA-WA-ACC: `[{accessoryId, requested, available}]` de lo que NO alcanza en custodia (lectura sin candado, solo informa). */
+  private async insufficientCustody(userId: string, wants: readonly WithdrawWant[]): Promise<{ accessoryId: string; requested: number; available: number }[]> {
+    const custody = new Map((await custodyOfUser(this.prisma, userId)).map((c) => [c.accessoryId, c.units]));
+    return wants.filter((w) => (custody.get(w.accessoryId) ?? 0) < w.quantity).map((w) => ({ accessoryId: w.accessoryId, requested: w.quantity, available: custody.get(w.accessoryId) ?? 0 }));
   }
 
   /** §DSC.8 — el bloque `discount` del quote del retiro (⛔ no aparta nada). La orquestación es `DiscountsService.quoteOutcome`. */
@@ -595,9 +638,10 @@ export class ShipmentsService {
     addressId: string,
     idempotencyKey?: string,
     // 💰 v1.110⟨descuentos⟩ (§DSC.8): código de envío gratis + IP del límite de intentos. Sin código ⇒ la conducta de hoy.
-    opts: { discountCode?: unknown; ip?: string | null } = {},
+    opts: { discountCode?: unknown; ip?: string | null; accessories?: readonly WithdrawWant[] } = {},
   ) {
     const code = normalizeDiscountCode(opts.discountCode);
+    const accessories = opts.accessories ?? [];
     const throttleKeys = code !== null ? await this.requireDiscounts().openAttempt({ ip: opts.ip ?? null, userId }) : [];
     const address = await this.validateAddress(userId, addressId);
     // v1.67: rechazo ANTES de la tx serializable y ANTES del PaymentIntent (contrato §5).
@@ -658,7 +702,7 @@ export class ShipmentsService {
           );
         }
         if (code !== null && customer !== null) {
-          return { free: await this.freeWithdrawalInTx(tx, { userId, inventoryItemIds, address, recipientName, feeCents: breakdown.subtotalCents, code, customer }) };
+          return { free: await this.freeWithdrawalInTx(tx, { userId, inventoryItemIds, address, recipientName, feeCents: breakdown.subtotalCents, code, customer, accessories }) };
         }
         // PROJECTION-EXEMPT: return DENTRO de la `$transaction`; el caller (`create`) proyecta a
         // `{ shipmentId, status, breakdown, stripe }` (contrato §5).
@@ -695,6 +739,12 @@ export class ShipmentsService {
             items: { create: inventoryItemIds.map((id) => ({ inventoryItemId: id })) },
           },
         });
+        // 💰 §BOVEDA-WA-ACC (2.6, BWA-10/17): UN solo `ShipmentRequest` y UN cobro; los accesorios salen de custodia por CAS en
+        // ESTA tx serializable (insuficiente ⇒ `409 ACCESSORY_CUSTODY_INSUFFICIENT` y se deshace TODO, cero escrituras).
+        if (accessories.length > 0) {
+          await withdrawFromCustody(tx, userId, paid.id, accessories);
+          await recordWithdrawalBox(tx, paid.id, accessories, breakdown.subtotalCents);
+        }
         return { paid };
       },
       { label: 'createShipmentRequest', logger: this.logger },
@@ -722,9 +772,19 @@ export class ShipmentsService {
         idempotencyKey: idem,
       });
     } catch (e) {
-      await this.prisma.shipmentRequest
-        .delete({ where: { id: shipment.id } })
-        .catch(() => undefined);
+      // 💰 §BOVEDA-WA-ACC: con accesorios, las unidades vuelven a custodia ANTES de borrar el envío (FK `Restrict` de sus líneas).
+      if (accessories.length > 0) {
+        await this.prisma
+          .$transaction(async (tx) => {
+            await lockShipmentWithBundles(tx, shipment.id); // §2.6i: paquete → retiro
+            await returnWithdrawnToCustody(tx, shipment.id, new Date());
+            await tx.shipmentVaultAccessoryLine.deleteMany({ where: { shipmentRequestId: shipment.id } });
+            await tx.shipmentRequest.delete({ where: { id: shipment.id } });
+          })
+          .catch(() => undefined);
+      } else {
+        await this.prisma.shipmentRequest.delete({ where: { id: shipment.id } }).catch(() => undefined);
+      }
       throw this.toRetryError(e);
     }
 
@@ -758,6 +818,7 @@ export class ShipmentsService {
       feeCents: number;
       code: string;
       customer: DiscountCustomer;
+      accessories?: readonly WithdrawWant[];
     },
   ) {
     const now = new Date();
@@ -780,6 +841,10 @@ export class ShipmentsService {
       },
       select: { id: true },
     });
+    if ((w.accessories?.length ?? 0) > 0) {
+      await withdrawFromCustody(tx, w.userId, row.id, w.accessories as readonly WithdrawWant[]);
+      await recordWithdrawalBox(tx, row.id, w.accessories as readonly WithdrawWant[], w.feeCents);
+    }
     await applied.reserve({ shipmentRequestId: row.id }, 'consumed');
     return { row, discount: applied.discount };
   }
@@ -823,11 +888,15 @@ export class ShipmentsService {
       refunds?: PaymentRefund[];
       carrierEvents?: { status: CarrierStatus; occurredAt: Date; branchName: string | null; providerShipmentId: string }[];
     },
-  >(s: T, transfers: Map<string, CustomerTransferView> = new Map()) {
+  >(s: T, transfers: Map<string, CustomerTransferView> = new Map(), accLines: ClientAccessoryLineDTO[] = []) {
     const trackingUrl = providerTrackingUrlOf(s);
     return {
       id: s.id,
       status: s.status,
+      // §2.6d (BWA-33): motivo de un retiro cancelado por el sistema (`emptied_by_refund`); null en los demás.
+      cancelReason: s.cancelReason ?? null,
+      // §2.6d (BWA-36): accesorios del retiro con su faltante; ⛔ sin monto mientras no esté reembolsado.
+      vaultAccessoryLines: accLines,
       // v1.80 (§M4-SHIP.10): lo devuelto POR STRIPE (`submitted|succeeded`) sobre el cobro de este retiro (`shipment_fee`).
       refundedCents: (s.refunds ?? []).filter((r) => r.status === 'submitted' || r.status === 'succeeded').reduce((a, r) => a + r.amountCents, 0),
       addressSnapshot: s.addressSnapshot,
@@ -910,7 +979,8 @@ export class ShipmentsService {
       include: CLIENT_SHIPMENT_INCLUDE,
     });
     const transfers = await this.transfersOf(rows.flatMap((r) => r.items));
-    return { data: rows.map((r) => this.toClientShipment(r, transfers)) };
+    const acc = await this.clientAccessoryLinesOf(rows.filter((r) => r.orderId === null).map((r) => r.id));
+    return { data: rows.map((r) => this.toClientShipment(r, transfers, acc.get(r.id) ?? [])) };
   }
 
   async getMine(userId: string, id: string) {
@@ -921,7 +991,30 @@ export class ShipmentsService {
     // Comparación de dueño POSITIVA: `null !== :sessionUser` siempre, así que un envío directo de
     // invitado no es legible por ningún cliente (riesgo #1 de M-25).
     if (!userId || !shipment || shipment.userId !== userId) throw BusinessException.notFound();
-    return this.toClientShipment(shipment, await this.transfersOf(shipment.items));
+    const acc = shipment.orderId === null ? await this.clientAccessoryLinesOf([shipment.id]) : new Map<string, ClientAccessoryLineDTO[]>();
+    return this.toClientShipment(shipment, await this.transfersOf(shipment.items), acc.get(shipment.id) ?? []);
+  }
+
+  /** §2.6d (BWA-36) — las líneas de accesorio de retiros del CLIENTE: nombre, cantidad, `missingQty` y `missingRefund` (monto solo ya reembolsado). */
+  private async clientAccessoryLinesOf(shipmentIds: string[]): Promise<Map<string, ClientAccessoryLineDTO[]>> {
+    const out = new Map<string, ClientAccessoryLineDTO[]>();
+    if (shipmentIds.length === 0) return out;
+    const rows = await this.prisma.shipmentVaultAccessoryLine.findMany({
+      where: { shipmentRequestId: { in: shipmentIds }, OR: [{ returnedAt: null }, { missingQty: { gt: 0 }, refundState: { not: 'none' } }] },
+      include: { accessory: { select: { name: true } } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    for (const l of rows) {
+      let missingRefund: ClientAccessoryLineDTO['missingRefund'] = null;
+      if (l.missingQty > 0 && l.refundState !== 'none') {
+        missingRefund = { state: l.refundState as 'offered' | 'refunded' | 'closed', lastAttemptFailed: l.lastAttemptFailed };
+        if (l.refundState === 'refunded') missingRefund.refundCents = (await this.missingRefundOf(l)).refundCents;
+      }
+      const list = out.get(l.shipmentRequestId) ?? [];
+      list.push({ id: l.id, name: l.accessory.name, quantity: l.quantity, missingQty: l.missingQty, missingRefund });
+      out.set(l.shipmentRequestId, list);
+    }
+    return out;
   }
 
   /** Las transferencias SPEI (vista del cliente) de los casos `refunded` de estas líneas — una consulta. */
@@ -1294,7 +1387,7 @@ export class ShipmentsService {
       refunds,
       items: shipment.items.map((si) => ({ ...si, prepStatus: si.prepStatus, missingReason: si.missingReason })),
       accessoryLines,
-      box: shipmentBoxOf(directPrep?.shipment.order),
+      box: shipment.orderId === null ? shipmentBoxOf({ shippingBoxSnapshot: shipment.boxSnapshot, shippingBoxReview: shipment.boxReview }) : shipmentBoxOf(directPrep?.shipment.order),
     };
   }
 
@@ -1646,8 +1739,94 @@ export class ShipmentsService {
       preparation: view.preparation,
       items,
       accessoryLines: view.accessoryLines,
-      box: shipmentBoxOf(view.shipment.order),
+      // 💰 §BOVEDA-WA-ACC (2.6, aditivo): los accesorios de un RETIRO de bóveda (sin pedido propio); `[]` en los demás.
+      vaultAccessoryLines: s.orderId === null ? await this.vaultAccessoryLinesOf(s.id) : [],
+      box: s.orderId === null ? shipmentBoxOf({ shippingBoxSnapshot: s.boxSnapshot, shippingBoxReview: s.boxReview }) : shipmentBoxOf(view.shipment.order),
     };
+  }
+
+  /** §BOVEDA-WA-ACC (2.6): las líneas de accesorio de un retiro, con el accesorio VIGENTE (nombre y foto de hoy). Sin devolver a custodia. */
+  private async vaultAccessoryLinesOf(shipmentId: string): Promise<VaultAccessoryShipLineDTO[]> {
+    const rows = await this.prisma.shipmentVaultAccessoryLine.findMany({
+      // `returnedAt` no nulo = devuelta o vaciada; una línea con faltante ofrecido se sigue mostrando (su reembolso está pendiente).
+      where: { shipmentRequestId: shipmentId, OR: [{ returnedAt: null }, { missingQty: { gt: 0 }, refundState: { not: 'none' } }] },
+      include: { accessory: { select: { id: true, name: true, category: true, energyType: true, photoVersion: true } } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    const refundOf = new Map<string, NonNullable<VaultAccessoryShipLineDTO['missingRefund']>>();
+    for (const l of rows) {
+      if (l.missingQty <= 0 || l.refundState === 'none') continue;
+      refundOf.set(l.id, await this.missingRefundOf(l));
+    }
+    return rows.map((l) => ({
+      id: l.id,
+      accessoryId: l.accessoryId,
+      name: l.accessory.name,
+      category: l.accessory.category,
+      energyType: l.accessory.energyType,
+      photo: l.accessory.photoVersion ? photoDTO(l.accessory.id, l.accessory.photoVersion) : null,
+      quantity: l.quantity,
+      prepStatus: l.prepStatus,
+      missingQty: l.missingQty,
+      missingReason: l.missingReason,
+      refundState: l.refundState as VaultAccessoryShipLineDTO['refundState'],
+      missingRefund: refundOf.get(l.id) ?? null,
+    }));
+  }
+
+  /**
+   * §2.6d (BWA-36) — `GET /admin/vault-accessory-missing?state=offered|refunded|closed`: las líneas de accesorio de retiros con faltante, de
+   * retiros en CUALQUIER estado, más antiguas primero. `state` fuera de dominio ⇒ `400` (clase E); por omisión `offered`.
+   */
+  async adminVaultAccessoryMissing(state: string | undefined, page: number, pageSize: number) {
+    const st = parseEnumFilter('state', state, ['offered', 'refunded', 'closed'] as const) ?? 'offered';
+    const where: Prisma.ShipmentVaultAccessoryLineWhereInput = { missingQty: { gt: 0 }, refundState: st };
+    const [rows, total] = await Promise.all([
+      this.prisma.shipmentVaultAccessoryLine.findMany({
+        where,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: {
+          accessory: { select: { id: true, name: true, photoVersion: true } },
+          shipmentRequest: { select: { id: true, folio: true, status: true, user: { select: { id: true, name: true, email: true } } } },
+        },
+      }),
+      this.prisma.shipmentVaultAccessoryLine.count({ where }),
+    ]);
+    const data = [];
+    for (const l of rows) {
+      const m = await this.missingRefundOf(l);
+      const u = l.shipmentRequest.user;
+      data.push({
+        shipmentId: l.shipmentRequest.id,
+        shipmentFolio: l.shipmentRequest.folio,
+        shipmentStatus: l.shipmentRequest.status,
+        lineId: l.id,
+        accessoryName: l.accessory.name,
+        photo: l.accessory.photoVersion ? photoDTO(l.accessory.id, l.accessory.photoVersion) : null,
+        missingQty: l.missingQty,
+        refundCents: m.refundCents,
+        state: m.state,
+        lastAttemptFailed: m.lastAttemptFailed,
+        customer: { userId: u?.id ?? null, fullName: u?.name ?? null, email: u?.email ?? null },
+      });
+    }
+    return { data, page, pageSize, total };
+  }
+
+  /** §2.6d — el monto y el estado del faltante de una línea: `offered` ⇒ el plan vigente; `refunded` ⇒ Σ de las filas NO fallidas del intento; `closed` ⇒ 0 (lo devolvió el total). */
+  private async missingRefundOf(l: { id: string; refundState: string; refundAttempt: number; lastAttemptFailed: boolean }): Promise<NonNullable<VaultAccessoryShipLineDTO['missingRefund']>> {
+    if (l.refundState === 'offered') {
+      // §2.6i: la oferta es VIVA (se calcula en cada lectura; `offerCents` solo es informativo).
+      return { refundCents: await liveMissingOfferCents(this.prisma, l.id), state: 'offered', lastAttemptFailed: l.lastAttemptFailed };
+    }
+    if (l.refundState === 'closed') return { refundCents: 0, state: 'closed', lastAttemptFailed: false };
+    const done = await this.prisma.paymentRefund.aggregate({
+      where: { idempotencyKey: { in: await missingRefundKeysOf(this.prisma, l.id) }, status: { not: 'failed' } },
+      _sum: { amountCents: true },
+    });
+    return { refundCents: done._sum.amountCents ?? 0, state: 'refunded', lastAttemptFailed: false };
   }
 
   /**
@@ -1816,7 +1995,8 @@ export class ShipmentsService {
       async (tx) => {
         // ⭐ v1.80 (§M4-SHIP.5/.6) — el CANDADO DE LA FILA del envío, primera sentencia: serializa con el
         // preparado, la guía, el cierre por reembolso total y el contracargo de un directo.
-        await tx.$queryRaw`SELECT id FROM "ShipmentRequest" WHERE id = ${id} FOR UPDATE`;
+        // §2.6i: orden único de candados — con accesorios de bóveda, antes el candado de sus paquetes (no-op sin ellos).
+        await lockShipmentWithBundles(tx, id);
         // ⭐ v1.80 (§M4-SHIP.6) — las guardas de la guía / enviado, bajo el candado (un cuerpo en `prep`):
         // `SHIPMENT_NOT_PREPARED`, `SHIPMENT_HAS_OPEN_REPLACEMENTS`, `ORDER_NOT_SETTLED` (directo),
         // `WITHDRAWAL_LINE_ORIGIN_REFUNDED` (retiro), `nothing_to_ship` (v1.80.6).
@@ -1839,6 +2019,8 @@ export class ShipmentsService {
           throw BusinessException.conflict('CONFLICT', `Invalid transition ${actual.status} -> ${to}`);
         }
         const updated = await tx.shipmentRequest.findUniqueOrThrow({ where: { id } });
+        // 💰 §BOVEDA-WA-ACC (2.6, BWA-11): retiro cancelado antes de salir ⇒ los accesorios vuelven a custodia (CAS por línea).
+        if (to === 'cancelado') await returnWithdrawnToCustody(tx, id, new Date());
 
         // ⭐💰 v1.81 D2d (§19.3): el movimiento de piezas vive en `movePiecesOnTransition`, el MISMO cuerpo que usa
         // `transitionFromProvider` (sondeo y «Salida de hoy»). Sin cambio de conducta: mismas guardas y movimientos.
@@ -2047,6 +2229,40 @@ export class ShipmentsService {
   async notifyShipped(id: string): Promise<void> {
     const row = await this.prisma.shipmentRequest.findUnique({ where: { id } });
     if (row) await this.notifyStatus(row, 'enviado');
+  }
+
+  /**
+   * §2.6d (BWA-33) — POST-commit: cancela el PaymentIntent de los retiros que un reembolso total dejó vacíos DESDE `solicitado`
+   * (`cancelado`, `cancelReason='emptied_by_refund'`, sin `pickingAt` = nunca se pagó). Misma vía que `updateStatus` (`cancelPaymentIntentOrThrow`).
+   * ⛔ Nunca lanza: si Stripe falla o el pago ya entró, la red de seguridad del webhook (BWA-34) reembolsa el envío completo.
+   */
+  async cancelEmptiedPaymentIntents(shipmentIds: readonly string[]): Promise<void> {
+    if (shipmentIds.length === 0) return;
+    // 💰 §2.6d(a)/§2.6e: el envío YA pagado de un retiro vaciado se devuelve (fila `ship-empty-fee:<id>` nacida en la tx que lo canceló).
+    if (this.refundLedger) {
+      const paid = await this.prisma.paymentRefund.findMany({
+        where: { idempotencyKey: { in: shipmentIds.map((id) => `ship-empty-fee:${id}`) }, status: 'requested' },
+        select: { id: true },
+      });
+      if (paid.length > 0) {
+        try {
+          await this.refundLedger.executeAndNotify(paid.map((r) => r.id), null);
+        } catch (e) {
+          this.logger.warn(`cancelEmptiedPaymentIntents fee: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+    }
+    const rows = await this.prisma.shipmentRequest.findMany({
+      where: { id: { in: [...shipmentIds] }, status: 'cancelado', cancelReason: { in: ['emptied_by_refund', 'emptied_by_chargeback'] }, pickingAt: null, stripePaymentIntentId: { not: null } },
+      select: { id: true, stripePaymentIntentId: true, status: true },
+    });
+    for (const r of rows) {
+      try {
+        await this.cancelPaymentIntentOrThrow(r.stripePaymentIntentId as string, r.status);
+      } catch (e) {
+        this.logger.warn(`cancelEmptiedPaymentIntents ${r.id}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
   }
 
   /** §M4-SHIP.9 — cancelar el PI de un `solicitado`; cobrado/en proceso/desconocido ⇒ `409 PAID_SHIPMENT_NOT_CANCELLABLE`. */

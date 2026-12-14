@@ -13,6 +13,12 @@ export class VaultController {
     private readonly masterSets: MasterSetService,
   ) {}
 
+  /** §BOVEDA-WA-ACC (2.5) — mis accesorios en custodia: unidades por accesorio y por pedido. ⛔ Sin precio de mercado ni valuación. */
+  @Get('accessories')
+  accessories(@CurrentUser('id') userId: string) {
+    return this.vault.accessoryCustody(userId);
+  }
+
   @Get('holdings')
   holdings(@CurrentUser('id') userId: string) {
     return this.vault.holdings(userId);

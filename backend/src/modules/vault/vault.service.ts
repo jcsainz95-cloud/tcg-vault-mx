@@ -25,6 +25,7 @@ import { CardDTO, toCardDTO } from '../catalog/catalog.service';
 import { NOT_ON_HAND } from '../inventory/master-set.service';
 import { SEALED_CONDITION_VALUES, SEALED_SUBTYPE_VALUES } from '../../common/enum-values';
 import { originsBeingRefunded } from '../payments/refunds/origin';
+import { CustodyAccessoryDTO, custodyOfUser } from '../orders/vault-accessory-stock';
 
 // v1.17: etapas de un envío ACTIVO (subconjunto expuesto en HoldingDTO.shipmentState).
 // `entregado` no aparece (el item ya es `withdrawn` y sale de holdings) y `cancelado`
@@ -172,6 +173,11 @@ function holdingCardOf(card: Parameters<typeof toCardDTO>[0], productType: strin
 
 @Injectable()
 export class VaultService {
+  /** §BOVEDA-WA-ACC (2.5, BWA-14): `{ data: [{ accessoryId, name, category, photo:{url,thumbUrl}|null, units, lines:[{orderId, orderNumber, units}] }] }`. */
+  async accessoryCustody(userId: string): Promise<{ data: CustodyAccessoryDTO[] }> {
+    return { data: await custodyOfUser(this.prisma, userId) };
+  }
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly pricing: PricingService,

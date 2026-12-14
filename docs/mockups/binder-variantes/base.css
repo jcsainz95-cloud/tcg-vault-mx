@@ -1,0 +1,27 @@
+:root{--bg:#f4f1ea;--s2:#efebe2;--ink:#1a1a18;--muted:#6e695e;--b:rgba(26,26,24,.16);--bs:rgba(26,26,24,.32);--bc:rgba(26,26,24,.55);--red:#b31217;--tint:rgba(179,18,23,.06)}
+*{box-sizing:border-box;border-radius:0;box-shadow:none}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Archivo,Helvetica,Arial,sans-serif;width:1440px;padding:32px 40px}
+h1{font-family:"Zen Old Mincho",Georgia,serif;font-size:26px;margin:0 0 4px}
+.sub{font:12px "JetBrains Mono",ui-monospace,monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:22px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+.slot{border-top:1px solid var(--bs);padding-top:12px}
+.art{position:relative;aspect-ratio:5/7;border:1px dashed var(--bs);background:var(--s2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;max-width:220px}
+.art b{font-family:"Zen Old Mincho",Georgia,serif;font-size:15px}
+.art i{font:normal 11px "JetBrains Mono",monospace;color:var(--muted)}
+.cnt{position:absolute;left:4px;top:4px;background:var(--ink);color:var(--bg);font:10px "JetBrains Mono",monospace;padding:2px 6px}
+.fin{position:absolute;right:4px;top:4px;border:1px solid #1f5c8f;color:#1f5c8f;font:10px "JetBrains Mono",monospace;padding:1px 5px;text-transform:uppercase}
+.name{font-family:"Zen Old Mincho",Georgia,serif;font-size:15px;margin:10px 0 2px}
+.mono{font:11px "JetBrains Mono",monospace;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin:6px 0}
+.chip{font:10px "JetBrains Mono",monospace;text-transform:uppercase;letter-spacing:.04em;padding:2px 6px;border:1px solid var(--bc);background:transparent;color:var(--ink)}
+.chip.l{border-color:var(--red);color:var(--red)}
+.pieces{font:12px "JetBrains Mono",monospace;margin-top:6px}
+.pieces b{font-weight:700}
+.brk{font:11px "JetBrains Mono",monospace;color:var(--muted);margin-top:2px}
+.brk em{font-style:normal;color:var(--red)}
+.prices{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;border-top:1px solid var(--b);padding-top:6px}
+.prices div span{display:block;font:9px "JetBrains Mono",monospace;color:var(--muted);letter-spacing:.06em}
+.prices div b{font:600 13px "JetBrains Mono",monospace}
+.pn{font:10px "JetBrains Mono",monospace;color:var(--muted);margin-top:4px}
+.hueco{opacity:.55}
+.foot{margin-top:26px;font:12px "JetBrains Mono",monospace;color:var(--muted);border-top:1px solid var(--b);padding-top:10px}

@@ -64,7 +64,8 @@ describe('F-26 · FE-M8-1 — el menú no tiene «Disputas»', () => {
     // «Día a día» queda: Solicitudes de venta · Reembolsos · Avisos de gasto · Pedidos por preparar (§60.8); sigue «Reportes» (§REPORTES-CEO F1).
     const hrefs = links.map((a) => a.getAttribute('href'));
     const i = hrefs.indexOf('/admin/m4');
-    expect(hrefs[i + 1]).toBe('/admin/reportes');
+    expect(hrefs[i + 1]).toBe('/admin/m4/faltantes'); // §2.6d (BWA-36)
+    expect(hrefs[i + 2]).toBe('/admin/reportes');
   });
 
   it('los textos de M8 salen: `admin.modules.m8`, `admin.m8.*`, `admin.dashboard.disputes` y `dispute.*` (es y en)', () => {

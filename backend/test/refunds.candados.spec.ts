@@ -82,13 +82,18 @@ describe('C-REF-1 — quién crea filas del libro y quién habla con Stripe', ()
     // nace YA conciliado (`succeeded|submitted|failed`, con `stripeRefundId`) e IDEMPOTENTE (`skipDuplicates`), un
     // ciclo de vida que ⛔ NO cabe en `createRows` sin debilitar el creador único de la app. La invariante real
     // (ningún OTRO módulo crea filas del libro) se conserva: el censo sigue fijando UN solo fichero.
-    expect(census(/paymentRefund\.create(Many)?\(/g)).toEqual({ 'modules/payments/refunds/refund-ledger.service.ts': 2 });
+    expect(census(/paymentRefund\.create(Many)?\(/g)).toEqual({ 'modules/payments/refunds/refund-ledger.service.ts': 3 });
+    // §2.6d (BWA-34): (3) `settleLatePaymentOfDeadShipment` — el reembolso del envío de un pago tardío a un retiro cancelado/vacío
+    // (`ship-empty-fee:<id>`, `skipDuplicates`), también dentro del MISMO servicio del libro.
   });
 
   it('`createRows` tiene EXACTAMENTE los llamadores del contrato: preparado, M3 (total y una carta tras la entrega), reembolso del caso y `closeWithdrawalIfEmpty`', () => {
     const callers = census(/\.createRows\(/g);
     expect(callers).toEqual({
-      'modules/shipments/shipment-prep.service.ts': 1, // POST /admin/shipments/:id/prepared
+      // POST /admin/shipments/:id/prepared + §BOVEDA-WA-ACC (2.6): `POST …/vault-accessory-lines/:lineId/refund-missing` (`@MoneyOut`, `vacc-wmissing:…`).
+      'modules/shipments/shipment-prep.service.ts': 2,
+      // §BOVEDA-WA-ACC (2.4): el faltante de un accesorio al CONFIRMAR la colocación (`vacc-missing:<itemId>:<missingQty>`).
+      'modules/vault/vault-placement.service.ts': 1,
       // M3 order_full + v1.82 §PNL.2 item_delivered (refund-delivered) + 💰 v1.86.2 §AC.10 (2) item_delivered de un renglón
       // de accesorio (`POST /admin/orders/:id/accessory-lines/:lineId/refund-delivered`, `@MoneyOut`, nombrado en el contrato).
       'modules/orders/order-refund.service.ts': 3,

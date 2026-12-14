@@ -23,6 +23,7 @@ import { PaymentRefund, Prisma, Role, ShippedRefundReason } from '@prisma/client
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
 import { itemMissingRefundComponents, orderFullRefundComponents } from '../../common/money';
+import { applyVaultAccessoryRefund, guardVaultAccessoryRefund, lockBundleLines, lockVaultOrderContext, markInFlightMissingRefundsOwed } from './vault-accessory-stock';
 import { FullRefundService, VaultPieceState } from '../payments/refunds/full-refund.service';
 import { NON_FAILED, PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
 import { ACCEPTED_SHIPPED_REFUND_REASONS } from '../../common/business-rules';
@@ -189,6 +190,10 @@ export class OrderRefundService {
           }
           throw e;
         }
+        // 💰 §2.6j (BWA-63): el monto del total se calculó AQUÍ, bajo `Order FOR UPDATE`, contando como ya reembolsadas las filas de faltante EN VUELO.
+        // Se marcan en la MISMA tx: una que falle después (aunque sea antes del sello de la confirmación) deja su dinero DEBIDO. Marcar solo en la
+        // confirmación dejaba un hueco: fallo entre el cálculo del monto y el sello ⇒ ni el total ni el faltante pagaban esas unidades.
+        if (order.fulfillmentMode === 'vault') await markInFlightMissingRefundsOwed(tx, orderId);
         if (order.fulfillmentMode === 'direct_ship') {
           const pass = await this.fullRefund.onFullRefund(
             tx,
@@ -548,6 +553,11 @@ export class OrderRefundService {
     try {
       row = await this.prisma.$transaction(
         async (tx) => {
+          // 💰 §2.6i: orden único de candados — paquete (la línea, si es un paquete) → retiros → `Order` → líneas. Un pedido de bóveda toma también
+          // los paquetes y los retiros con unidades de su colocación (el mismo cuerpo que el reembolso total y `refund-missing`).
+          const mode = (await tx.order.findUnique({ where: { id: orderId }, select: { fulfillmentMode: true } }))?.fulfillmentMode;
+          if (mode === 'vault') await lockVaultOrderContext(tx, orderId, [], head.kind === 'energy_bundle' ? [lineId] : []);
+          else if (head.kind === 'energy_bundle') await lockBundleLines(tx, [lineId]);
           await lockShipmentsOfOrder(tx, orderId);
           await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
           await tx.$queryRaw`SELECT id FROM "OrderAccessoryLine" WHERE id = ${lineId} FOR UPDATE`;
@@ -556,19 +566,31 @@ export class OrderRefundService {
             where: { id: lineId },
             include: { shipmentLine: { select: { shipmentRequest: { select: { status: true } } } } },
           });
-          if (order.fulfillmentMode !== 'direct_ship') {
+          const isVault = order.fulfillmentMode === 'vault';
+          if (order.fulfillmentMode !== 'direct_ship' && !isVault) {
             throw BusinessException.conflict('ITEM_REFUND_NOT_AVAILABLE', 'Not a direct-ship order', { reason: 'not_direct_ship' });
           }
           // (3) guardas BAJO candado con el MISMO cuerpo que la vista `deliveredRefund` de M3 (⛔ dos reglas): orden
           // liquidada → todo reembolsado → entregado → (paquete) deck entero.
           const deckCovered = line.kind === 'energy_bundle' ? await this.deckCovered(tx, line.deckOrderItemIds) : false;
-          const view = accessoryDeliveredRefundOf({ order, line, shipmentStatus: line.shipmentLine?.shipmentRequest.status ?? null, deckCovered });
-          if (view.kind === 'not_refundable') {
-            if (view.reason === 'fully_refunded') throw BusinessException.conflict('ACCESSORY_REFUND_EXCEEDS', 'More units than remain refundable', { refundableQty: 0 });
-            if (view.reason === 'bundle_requires_deck') throw BusinessException.conflict('BUNDLE_REFUND_REQUIRES_DECK', 'The deck of this bundle is not fully refunded');
-            throw BusinessException.conflict('ITEM_REFUND_NOT_AVAILABLE', 'This accessory cannot be refunded after delivery', { reason: view.reason });
+          let refundableQty: number;
+          if (isVault) {
+            // 💰 §BOVEDA-WA-ACC (2.7): en bóveda no hay envío propio; manda la custodia (`applyVaultAccessoryRefund`, más abajo).
+            if (order.status !== 'settled') throw BusinessException.conflict('ITEM_REFUND_NOT_AVAILABLE', 'This accessory cannot be refunded', { reason: 'order_not_settled' });
+            refundableQty = line.kind === 'energy_bundle' ? (line.refundedQty >= 1 ? 0 : 1) : line.quantity - line.refundedQty;
+            if (refundableQty <= 0) throw BusinessException.conflict('ACCESSORY_REFUND_EXCEEDS', 'More units than remain refundable', { refundableQty: 0 });
+            // Las guardas de custodia (`BUNDLE_PARTIALLY_WITHDRAWN`, deck) ANTES de la vista previa: un paquete con un componente ya
+            // retirado no se reembolsa, sin importar la cifra que traiga la pantalla.
+            await guardVaultAccessoryRefund(tx, order, line, deckCovered);
+          } else {
+            const view = accessoryDeliveredRefundOf({ order, line, shipmentStatus: line.shipmentLine?.shipmentRequest.status ?? null, deckCovered });
+            if (view.kind === 'not_refundable') {
+              if (view.reason === 'fully_refunded') throw BusinessException.conflict('ACCESSORY_REFUND_EXCEEDS', 'More units than remain refundable', { refundableQty: 0 });
+              if (view.reason === 'bundle_requires_deck') throw BusinessException.conflict('BUNDLE_REFUND_REQUIRES_DECK', 'The deck of this bundle is not fully refunded');
+              throw BusinessException.conflict('ITEM_REFUND_NOT_AVAILABLE', 'This accessory cannot be refunded after delivery', { reason: view.reason });
+            }
+            refundableQty = view.refundableQty;
           }
-          const refundableQty = view.refundableQty;
           if (quantity > refundableQty) {
             throw BusinessException.conflict('ACCESSORY_REFUND_EXCEEDS', 'More units than remain refundable', { refundableQty });
           }
@@ -583,6 +605,9 @@ export class OrderRefundService {
           if (body.expectedRefundCents !== A) {
             throw BusinessException.conflict('REFUND_PREVIEW_STALE', 'The refund amount changed', { refundCents: A });
           }
+          // 💰 §BOVEDA-WA-ACC (2.7): bóveda ⇒ las unidades en custodia salen del cajón y vuelven a existencias (CAS), ANTES de contar
+          // lo reembolsado: una unidad reembolsada ya no puede retirarse. Cualquier guarda lanza antes de escribir.
+          if (isVault) await applyVaultAccessoryRefund(tx, order, line, quantity, deckCovered);
           const cas = await tx.$executeRaw`
             UPDATE "OrderAccessoryLine" SET "refundedQty" = "refundedQty" + ${quantity}::int
              WHERE id = ${lineId} AND "refundedQty" + ${quantity}::int <= quantity`;

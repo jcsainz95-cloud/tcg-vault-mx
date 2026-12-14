@@ -92,6 +92,8 @@ const EMPTIED = [
   'InventoryItem', 'InventoryMovement', 'InventoryAdjustment', 'InventoryBatch',
   // v2.2 (§14.13): M-73 y M-74
   'OrderAccessoryLine', 'OrderEnergyBundleComponent', 'ShipmentAccessoryLine', 'AccessoryStockMovement', 'WishlistNotice',
+  // §BOVEDA-WA-ACC: accesorios en la bóveda ⇒ se vacían.
+  'VaultPlacementAccessoryItem', 'ShipmentVaultAccessoryLine', 'ShipmentVaultAccessoryAllocation',
   // v1.93⟨cardshow⟩ (§14.14, G-8): telemetría de clics de la landing (sin PII) ⇒ se vacía.
   'CardShowClick',
   // v2.3 (LIMPIEZA_DB §14.2.1): contadores del Panel de Marketing sin PII (mezclan tráfico de prueba con real) ⇒ se vacían.
@@ -512,6 +514,27 @@ describe('💰 §PISO-COSTO · Limpieza PDB de CostFloorSku y CostFloorPiece (G-
     const after = await snapshot(admin, e.schema);
     for (const t of ['CostFloorSku', 'CostFloorPiece']) expect({ t, n: after.tables[t].n }).toEqual({ t, n: 0 });
     expect(r.stdout).toMatch(/13 CostFloorPiece/);
+  });
+});
+
+describe('💰 §BOVEDA-WA-ACC · Limpieza PDB de las 3 tablas de accesorios en la bóveda (G-8: clasificadas como borrar; QA R5 K-G8)', () => {
+  it('reparto, línea de retiro y unidad colocada con n > 0 antes del commit ⇒ 0 filas después, sin romper por las FK RESTRICT', async () => {
+    const e = await fresh();
+    const placement = await e.db.vaultPlacement.findFirstOrThrow({ select: { id: true } });
+    const oline = await e.db.orderAccessoryLine.findFirstOrThrow({ where: { accessoryId: e.fx.accessory.sleeves }, select: { id: true } });
+    const ship = await e.db.shipmentRequest.findFirstOrThrow({ select: { id: true } });
+    const item = await e.db.vaultPlacementAccessoryItem.create({
+      data: { placementId: placement.id, orderAccessoryLineId: oline.id, accessoryId: e.fx.accessory.sleeves, quantity: 1, custodyQty: 0 },
+    });
+    const line = await e.db.shipmentVaultAccessoryLine.create({ data: { shipmentRequestId: ship.id, accessoryId: e.fx.accessory.sleeves, quantity: 1 } });
+    await e.db.shipmentVaultAccessoryAllocation.create({ data: { shipmentLineId: line.id, vaultItemId: item.id, quantity: 1 } });
+    const T = ['ShipmentVaultAccessoryAllocation', 'ShipmentVaultAccessoryLine', 'VaultPlacementAccessoryItem'];
+    const before = await snapshot(admin, e.schema);
+    for (const t of T) expect({ t, n: before.tables[t].n }).toEqual({ t, n: 1 });
+    const r = commit(e);
+    const after = await snapshot(admin, e.schema);
+    for (const t of T) expect({ t, n: after.tables[t].n }).toEqual({ t, n: 0 });
+    expect(r.stdout).toMatch(/7 ShipmentVaultAccessoryAllocation/);
   });
 });
 

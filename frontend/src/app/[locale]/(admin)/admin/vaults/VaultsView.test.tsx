@@ -94,6 +94,23 @@ describe('Admin · Bóvedas de clientes (GET /admin/vaults, v1.20)', () => {
     expect(container.textContent?.toLowerCase()).not.toMatch(/pieza/);
   });
 
+  it('BWA-24 · «N accesorios» en la fila si accessoryUnits > 0; oculto si es 0 o falta', async () => {
+    vi.spyOn(api, 'getAdminVaults').mockResolvedValue({
+      data: [
+        { userId: 'u-1', name: 'Uno', email: 'uno@example.com', pieceCount: 1, totalValueMxnCents: 100, pendingPriceCount: 0, accessoryUnits: 5 },
+        { userId: 'u-2', name: 'Dos', email: 'dos@example.com', pieceCount: 1, totalValueMxnCents: 100, pendingPriceCount: 0, accessoryUnits: 0 },
+        { userId: 'u-3', name: 'Tres', email: 'tres@example.com', pieceCount: 1, totalValueMxnCents: 100, pendingPriceCount: 0 },
+      ],
+      page: 1,
+      pageSize: 20,
+      total: 3,
+    });
+    renderWithProviders(<VaultsView />, 'es');
+    expect(await screen.findByTestId('vault-row-accessories-u-1')).toHaveTextContent('5 accesorios');
+    expect(screen.queryByTestId('vault-row-accessories-u-2')).toBeNull();
+    expect(screen.queryByTestId('vault-row-accessories-u-3')).toBeNull();
+  });
+
   it('PV-13 · EN: «in their name», ⛔ ningún «piece(s)»', async () => {
     const { container } = renderWithProviders(<VaultsView />, 'en');
     expect(await screen.findByText('4 in their name')).toBeInTheDocument();

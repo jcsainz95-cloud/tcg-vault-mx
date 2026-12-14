@@ -52,7 +52,18 @@ export async function cancelProviderLabelIfAny(
   return r.count === 1 ? 'sealed' : 'none';
 }
 
-/** POST-commit, best-effort. Sin el servicio (pruebas unitarias legacy, app sin `ShipmentsModule`) ⇒ no-op. */
+/** §2.6d (BWA-33): token del servicio que cancela el PaymentIntent de un retiro `solicitado` vaciado por un reembolso total. */
+export const EMPTIED_SHIPMENT_PI = 'EMPTIED_SHIPMENT_PI';
+
+export interface EmptiedShipmentPiCanceller {
+  cancelEmptiedPaymentIntents(shipmentIds: readonly string[]): Promise<void>;
+}
+
+/**
+ * POST-commit, best-effort. Sin el servicio (pruebas unitarias legacy, app sin `ShipmentsModule`) ⇒ no-op. Además de la guía, cancela el
+ * PaymentIntent de los retiros `solicitado` que el reembolso total dejó vacíos (BWA-33); un fallo de Stripe no lanza (la red de
+ * seguridad BWA-34 reembolsa el envío si ese pago llega).
+ */
 export async function afterAutoCloseVia(moduleRef: ModuleRef | undefined, shipmentIds: readonly string[]): Promise<void> {
   if (!moduleRef || shipmentIds.length === 0) return;
   try {
@@ -60,5 +71,11 @@ export async function afterAutoCloseVia(moduleRef: ModuleRef | undefined, shipme
     await closer.afterAutoClose(shipmentIds);
   } catch (e) {
     logger.error(`afterAutoClose no corrió: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  try {
+    const pi = moduleRef.get<EmptiedShipmentPiCanceller>(EMPTIED_SHIPMENT_PI, { strict: false });
+    await pi.cancelEmptiedPaymentIntents(shipmentIds);
+  } catch (e) {
+    logger.error(`cancelEmptiedPaymentIntents no corrió: ${e instanceof Error ? e.message : String(e)}`);
   }
 }

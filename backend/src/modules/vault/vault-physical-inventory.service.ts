@@ -85,7 +85,7 @@ export interface UnassignedPaidLineDTO {
 export interface CustomerPhysicalInventoryDTO {
   /** Líneas pagadas sin asignar de ESTE cliente (misma consulta que el contador del panel). */
   unassignedLines: UnassignedPaidLineDTO[];
-  owner: { userId: string; name: string | null; email: string };
+  owner: { userId: string; name: string | null; email: string; /** §BOVEDA-WA (BWA-3): solo staff. */ phone: string | null };
   drawer:
     | { kind: 'none' }
     | { kind: 'single'; location: CustomerDrawerRef }
@@ -133,7 +133,7 @@ export class VaultPhysicalInventoryService {
   async forCustomer(userId: string, role?: Role): Promise<CustomerPhysicalInventoryDTO> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, name: true, nameSource: true, email: true },
+      select: { id: true, name: true, nameSource: true, email: true, phone: true },
     });
     if (!user) throw BusinessException.notFound('NOT_FOUND', 'User not found');
 
@@ -306,7 +306,7 @@ export class VaultPhysicalInventoryService {
 
     return {
       unassignedLines,
-      owner: { userId: user.id, name: customerDisplayName(user), email: customerEmailOrBlank(user.email, 'VaultPhysical.owner', user.id) },
+      owner: { userId: user.id, name: customerDisplayName(user), email: customerEmailOrBlank(user.email, 'VaultPhysical.owner', user.id), phone: user.phone ?? null },
       drawer:
         drawers.length === 0
           ? { kind: 'none' }

@@ -1,9 +1,13 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { MissingReason, PreparationItemStatus, Prisma, Role } from '@prisma/client';
 import { MISSING_REASON_VALUES as MISSING_REASON_VALUES_SHARED, PREPARATION_ITEM_STATUS_VALUES } from '../../common/enum-values';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
 import { nullIfBlank } from '../shipments/preparation-view';
+import { assertMarkFitsLine, parseAccessoryMarkBody } from '../shipments/accessory-prep';
+import { ivaIsIncluded } from '../../common/money';
+import { RefundLedgerService } from '../payments/refunds/refund-ledger.service';
+import { VaultAccessoryPrepItemDTO, missingRefundPlan, toVaultAccessoryPrepItem } from './vault-accessory-prep';
 import {
   VAULT_VERB_TX_OPTIONS,
   VaultPlacementBlockReason,
@@ -51,12 +55,35 @@ export type ConfirmVaultPlacementResponse =
       outcome: 'placed' | 'nothing_to_place';
       placement: VaultPlacementDTO;
       items: VaultPlacementItemResultDTO[];
+      /** §BOVEDA-WA-ACC (aditivo): un renglón por accesorio de la colocación; `[]` sin ellos. */
+      accessoryItems: VaultAccessoryConfirmResult[];
     }
   | { outcome: 'already_placed'; placement: VaultPlacementDTO };
 
+/** §BOVEDA-WA-ACC (2.4): qué pasó con cada accesorio al confirmar (aditivo en `placed`/`nothing_to_place`). */
+export interface VaultAccessoryConfirmResult {
+  placementItemId: string;
+  accessoryId: string;
+  quantity: number;
+  missingQty: number;
+  /** Unidades que quedaron en el cajón del cliente (`quantity − missingQty` de lo palomeado). */
+  custodyQty: number;
+  /** El reembolso del faltante (cuando lo hubo): lo ejecuta Stripe después del commit. */
+  refundCents: number | null;
+}
+
 export interface PrepItemResponse {
+  /** §BOVEDA-WA-ACC (2.4): discriminador (`card` = el de siempre; `accessory` = fila de custodia de un accesorio). */
+  kind: 'card';
   changed: boolean;
   item: VaultPreparationItemDTO;
+  preparation: VaultPreparationStateDTO;
+}
+
+export interface PrepAccessoryItemResponse {
+  kind: 'accessory';
+  changed: boolean;
+  item: VaultAccessoryPrepItemDTO;
   preparation: VaultPreparationStateDTO;
 }
 
@@ -103,7 +130,12 @@ interface LoadedView {
 export class VaultPlacementService {
   private readonly logger = new Logger(VaultPlacementService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // §BOVEDA-WA-ACC (2.4): el libro de reembolsos del faltante de un accesorio. `@Optional()` por las pruebas que construyen el
+    // servicio a mano; sin él, una colocación CON accesorios faltantes lanza (⛔ nunca se cierra sin reembolsar).
+    @Optional() private readonly ledger?: RefundLedgerService,
+  ) {}
 
   // ================================================================ lecturas comunes
 
@@ -212,7 +244,7 @@ export class VaultPlacementService {
     placementItemId: string,
     body: unknown,
     actor: VaultActor,
-  ): Promise<PrepItemResponse> {
+  ): Promise<PrepItemResponse | PrepAccessoryItemResponse> {
     // 1. cuerpo: dominio del enum (clase E) ⇒ 400 con `allowed`.
     const status = (body as { status?: unknown } | null)?.status;
     if (typeof status !== 'string' || !(PREP_STATUS_VALUES as readonly string[]).includes(status)) {
@@ -241,7 +273,13 @@ export class VaultPlacementService {
     const pi = head
       ? await this.prisma.vaultPlacementItem.findUnique({ where: { id: placementItemId } })
       : null;
-    if (!head || !pi || pi.placementId !== placementId) {
+    // §BOVEDA-WA-ACC (2.4): el mismo verbo acepta también ids de `VaultPlacementAccessoryItem` (misma puerta y mismas guardas).
+    let accessoryItemId: string | null = null;
+    if (head && (!pi || pi.placementId !== placementId)) {
+      const ai = await this.prisma.vaultPlacementAccessoryItem.findUnique({ where: { id: placementItemId }, select: { id: true, placementId: true } });
+      if (ai && ai.placementId === placementId) accessoryItemId = ai.id;
+    }
+    if (!head || (accessoryItemId === null && (!pi || pi.placementId !== placementId))) {
       throw BusinessException.notFound('NOT_FOUND', 'Vault placement item not found');
     }
     // 3. invariantes.
@@ -258,6 +296,7 @@ export class VaultPlacementService {
           preparedAt: now.preparedAt.toISOString(),
         });
       }
+      if (accessoryItemId !== null) return this.applyAccessoryMark(tx, placementId, userId, accessoryItemId, body, target, missingReason, actor);
       const view = await this.loadView(tx, placementId, userId);
       const current = view.items.find((i) => i.placementItemId === placementItemId)!;
       // 6. una carta bloqueada no se palomea ni se marca faltante (volver a `pending` sí).
@@ -269,7 +308,7 @@ export class VaultPlacementService {
       // 7. doble toque ⇒ 200 sin escribir (⭐ v1.80.1: `prepStatus` Y `missingReason`; cambiar de `not_found` a
       //    `damaged` es un cambio).
       if (current.prepStatus === target && current.missingReason === missingReason) {
-        return { changed: false, item: current, preparation: view.preparation };
+        return { kind: 'card' as const, changed: false, item: current, preparation: view.preparation };
       }
       // 8. escribir con los valores LEÍDOS en el WHERE (los CHECK exigen el sello entero o nada).
       const stamp = new Date();
@@ -303,11 +342,64 @@ export class VaultPlacementService {
       }
       const after = await this.loadView(tx, placementId, userId);
       return {
+        kind: 'card' as const,
         changed: true,
         item: after.items.find((i) => i.placementItemId === placementItemId)!,
         preparation: after.preparation,
       };
     }, VAULT_VERB_TX_OPTIONS);
+  }
+
+  /**
+   * §BOVEDA-WA-ACC (2.4) — palomear / marcar faltante / deshacer UNA fila de custodia de accesorio, DENTRO de la tx de `markItem`
+   * (misma puerta del cliente, `PLACEMENT_NOT_PENDING` y `PREPARATION_CLOSED` ya comprobados). El faltante lleva `missingQty`
+   * (1..quantity; en un componente de paquete, todo o nada: `missingQty = quantity`). El reembolso NO se escribe aquí: nace al
+   * confirmar (mismo momento que el caso «Por reponer» de las cartas), así «deshacer» no mueve dinero.
+   */
+  private async applyAccessoryMark(
+    tx: Tx,
+    placementId: string,
+    userId: string,
+    itemId: string,
+    body: unknown,
+    target: PreparationItemStatus,
+    missingReason: MissingReason | null,
+    actor: VaultActor,
+  ): Promise<PrepAccessoryItemResponse> {
+    const mark = parseAccessoryMarkBody(body);
+    const cur = await tx.vaultPlacementAccessoryItem.findUniqueOrThrow({ where: { id: itemId } });
+    assertMarkFitsLine(mark, { kind: 'accessory', quantity: cur.quantity });
+    if (cur.bundleComponentId !== null && mark.status === 'missing' && mark.missingQty !== cur.quantity) {
+      throw BusinessException.badRequest('VALIDATION_ERROR', 'an energy of a bundle is missing as a whole (missingQty = quantity)', { field: 'missingQty', max: cur.quantity, min: cur.quantity });
+    }
+    const missingQty = mark.status === 'missing' ? (mark.missingQty as number) : 0;
+    const view = await this.loadView(tx, placementId, userId);
+    const respond = async (changed: boolean): Promise<PrepAccessoryItemResponse> => {
+      const v = changed ? await this.loadView(tx, placementId, userId) : view;
+      const row = v.row.accessoryItems.find((a) => a.id === itemId)!;
+      return { kind: 'accessory', changed, item: toVaultAccessoryPrepItem(row, v.row.order), preparation: v.preparation };
+    };
+    if (cur.prepStatus === target && cur.missingReason === missingReason && cur.missingQty === missingQty) return respond(false);
+    const stamp = new Date();
+    const data =
+      target === 'pending'
+        ? { prepStatus: target, prepMarkedAt: null, prepMarkedByUserId: null, missingQty: 0, missingReason: null }
+        : { prepStatus: target, prepMarkedAt: stamp, prepMarkedByUserId: actor.id, missingQty, missingReason };
+    const res = await tx.vaultPlacementAccessoryItem.updateMany({
+      where: { id: itemId, prepStatus: cur.prepStatus, missingQty: cur.missingQty, missingReason: cur.missingReason },
+      data,
+    });
+    if (res.count !== 1) throw BusinessException.conflict('CONFLICT', 'Preparation mark changed concurrently');
+    if (target === 'missing' || cur.prepStatus === 'missing') {
+      await this.audit(tx, actor, target === 'missing' ? 'vault_placement.accessory_missing' : 'vault_placement.accessory_missing_cleared', placementId, {
+        placementItemId: itemId,
+        accessoryId: cur.accessoryId,
+        orderId: view.row.orderId,
+        missingQty,
+        missingReason,
+      });
+    }
+    return respond(true);
   }
 
   // ================================================================ POST …/prepared
@@ -340,10 +432,16 @@ export class VaultPlacementService {
       if (now.preparedAt !== null) return answer(); // 200 idempotente, ⛔ sin escribir ni bitácora
       // 4. conteo bajo la puerta: colocables sin marcar.
       const view = await this.loadView(tx, placementId, userId);
-      if (view.preparation.pending > 0) {
+      // §BOVEDA-WA-ACC (2.4): los accesorios sin marcar también cuentan; un paquete con faltante PARCIAL no se da por preparado.
+      const accPending = view.row.accessoryItems.filter((a) => a.prepStatus === 'pending').length;
+      if (view.preparation.pending + accPending > 0) {
         throw BusinessException.conflict('PREPARATION_INCOMPLETE', 'Preparation is incomplete', {
-          pendingCount: view.preparation.pending,
+          pendingCount: view.preparation.pending + accPending,
         });
+      }
+      const partial = missingRefundPlan(view.row.accessoryItems, view.row.order).bundlePartial;
+      if (partial.length > 0) {
+        throw BusinessException.conflict('BUNDLE_PARTIAL_MISSING', 'An energy bundle is missing as a whole or not at all', { orderAccessoryLineIds: partial });
       }
       // 5. CAS.
       const stamp = new Date();
@@ -453,7 +551,10 @@ export class VaultPlacementService {
     // 3. invariantes (antes de la puerta: la puerta necesita el userId).
     const userId = this.assertSane(head);
 
-    return this.prisma.$transaction(async (tx) => {
+    // §BOVEDA-WA-ACC (2.4): los reembolsos de faltantes de accesorio nacen en la tx y se EJECUTAN (Stripe) después del commit.
+    const refundIds: string[] = [];
+    const confirmed = await this.prisma.$transaction(async (tx): Promise<ConfirmVaultPlacementResponse> => {
+      refundIds.length = 0;
       // 4. puerta del cliente.
       await lockCustomerVaultGate(tx, userId);
       // 5. estado bajo la puerta.
@@ -476,9 +577,12 @@ export class VaultPlacementService {
       };
 
       // 6-bis. ¿hay algo que guardar? (estable bajo la puerta: las marcas solo cambian sin preparar).
-      const pickedCount = await tx.vaultPlacementItem.count({
+      const cardPickedCount = await tx.vaultPlacementItem.count({
         where: { placementId, prepStatus: 'picked' },
       });
+      // §BOVEDA-WA-ACC (2.4): `nothing_to_place` cuenta cartas Y accesorios (una fila con unidades que SE QUEDAN).
+      const accStaying = view.row.accessoryItems.filter((a) => a.prepStatus !== 'pending' && a.quantity - a.missingQty > 0);
+      const pickedCount = cardPickedCount + accStaying.length;
       if (pickedCount === 0) {
         const res = await tx.vaultPlacement.updateMany({
           where: { id: placementId, status: 'pending', preparedAt: { not: null } },
@@ -495,6 +599,7 @@ export class VaultPlacementService {
         for (const it of view.items) {
           results.push(it.prepStatus === 'missing' ? await this.openCase(tx, view, it, userId, actor, stamp) : this.unmovedResult(it));
         }
+        const accEarly = await this.refundMissingAccessories(tx, view, actor, refundIds);
         await this.audit(tx, actor, 'vault_placement.nothing_to_place', placementId, {
           orderId: view.row.orderId,
           locationId: null,
@@ -506,6 +611,7 @@ export class VaultPlacementService {
           outcome: 'nothing_to_place',
           placement: await this.placementDto(tx, placementId),
           items: results,
+          accessoryItems: this.accessoryResults(view, accEarly, new Map()),
         };
       }
       if (locationId === null) {
@@ -536,6 +642,16 @@ export class VaultPlacementService {
         data: { status: 'placed', placedAt: stamp, placedByUserId: actor.id, locationId },
       });
       if (claim.count !== 1) return this.answerConfirmByState(tx, placementId, locationId, userId);
+
+      // 9-acc. §BOVEDA-WA-ACC (2.4, BWA-9): DESPUÉS del CAS de la colocación (el CHECK de BD exige `placed`), la custodia de cada
+      // fila = `quantity − missingQty`; antes de confirmar es 0.
+      const custodyOf = new Map<string, number>();
+      for (const a of accStaying) {
+        const q = a.quantity - a.missingQty;
+        const set = await tx.vaultPlacementAccessoryItem.updateMany({ where: { id: a.id, custodyQty: 0 }, data: { custodyQty: q } });
+        if (set.count === 1) custodyOf.set(a.id, q);
+      }
+      const accRefunds = await this.refundMissingAccessories(tx, view, actor, refundIds);
 
       // 9. mover, carta por carta.
       const orderNumber = nullIfBlank(view.row.order.orderNumber) ?? view.row.orderId;
@@ -604,7 +720,7 @@ export class VaultPlacementService {
       }
 
       // 10. nada colocado ⇒ placed → cancelled en la misma tx (se conserva el sello de preparación).
-      const placedSomething = results.some((r) => r.result === 'moved' || r.result === 'already_there');
+      const placedSomething = results.some((r) => r.result === 'moved' || r.result === 'already_there') || custodyOf.size > 0;
       if (!placedSomething) {
         await tx.vaultPlacement.updateMany({
           where: { id: placementId, status: 'placed' },
@@ -634,11 +750,76 @@ export class VaultPlacementService {
       );
       // 12. ⛔ sin correo ni aviso al cliente (P-B: «No»).
       return {
-        outcome: placedSomething ? 'placed' : 'nothing_to_place',
+        outcome: (placedSomething ? 'placed' : 'nothing_to_place') as 'placed' | 'nothing_to_place',
         placement: await this.placementDto(tx, placementId),
         items: results,
+        accessoryItems: this.accessoryResults(view, accRefunds, custodyOf),
       };
     }, VAULT_VERB_TX_OPTIONS);
+    // §BOVEDA-WA-ACC: post-commit, Stripe. Un fallo NO revierte la colocación (la fila queda `requested`/`failed` en el libro).
+    if (refundIds.length > 0 && this.ledger) {
+      await this.ledger.executeAndNotify(refundIds, { id: actor.id, role: actor.role as Role });
+    }
+    return confirmed;
+  }
+
+  /** Lo que `confirm` informa por cada accesorio de la colocación (§2.4). */
+  private accessoryResults(view: LoadedView, refundCents: ReadonlyMap<string, number>, custodyOf: ReadonlyMap<string, number>): VaultAccessoryConfirmResult[] {
+    return view.row.accessoryItems.map((a) => ({
+      placementItemId: a.id,
+      accessoryId: a.accessoryId,
+      quantity: a.quantity,
+      missingQty: a.missingQty,
+      custodyQty: custodyOf.get(a.id) ?? 0,
+      refundCents: refundCents.get(a.id) ?? null,
+    }));
+  }
+
+  /**
+   * §BOVEDA-WA-ACC (2.4, BWA-8) — el reembolso AUTOMÁTICO del faltante de cada accesorio `missing`, en la misma tx de `confirm`
+   * (bajo la puerta del cliente y tras ganar el CAS de la colocación ⇒ una sola vez): fila `item_missing` con
+   * `idempotencyKey = vacc-missing:<itemId>:<missingQty>` (paquete: `vacc-missing:<lineId>:bundle`), CAS `refundedQty + k ≤ quantity`,
+   * y ⛔ sin devolver a existencias (la unidad faltante no existe). Devuelve `itemId → centavos` y empuja los ids de fila a
+   * `refundIds` (Stripe va después del commit).
+   */
+  private async refundMissingAccessories(tx: Tx, view: LoadedView, actor: VaultActor, refundIds: string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    const order = view.row.order;
+    const plan = missingRefundPlan(view.row.accessoryItems, order);
+    if (plan.rows.length === 0) return out;
+    if (order.status !== 'settled' || !ivaIsIncluded(order.priceConvention)) {
+      // Como el plan del envío directo: una orden que ya no está liquidada no se reembolsa por faltante (ya se reembolsó entera).
+      this.logger.warn(`confirm ${view.row.id}: faltante de accesorio sin reembolso (orden ${order.orderNumber ?? order.id} en ${order.status}).`);
+      return out;
+    }
+    if (!this.ledger) throw new Error('RefundLedgerService no disponible: no se puede reembolsar un faltante de accesorio');
+    const refundActor = { id: actor.id, role: actor.role as Role };
+    await this.ledger.assertOperatorCap(tx, refundActor, plan.rows.reduce((a, r) => a + r.components.amountCents, 0));
+    for (const r of plan.rows) {
+      const cas = await tx.$executeRaw`
+        UPDATE "OrderAccessoryLine" SET "refundedQty" = "refundedQty" + ${r.accessoryQty}::int
+         WHERE id = ${r.orderAccessoryLineId} AND "refundedQty" + ${r.accessoryQty}::int <= quantity`;
+      if (cas !== 1) throw BusinessException.conflict('ACCESSORY_REFUND_EXCEEDS', 'More units than remain refundable', { orderAccessoryLineId: r.orderAccessoryLineId });
+    }
+    const created = await this.ledger.createRows(
+      tx,
+      plan.rows.map((r) => ({
+        idempotencyKey: r.idempotencyKey,
+        kind: 'item_missing' as const,
+        orderId: order.id,
+        orderAccessoryLineId: r.orderAccessoryLineId,
+        vaultPlacementAccessoryItemId: r.itemId,
+        accessoryQty: r.accessoryQty,
+        missingReason: r.missingReason,
+        components: r.components,
+      })),
+      refundActor,
+    );
+    for (const row of created) {
+      refundIds.push(row.id);
+      if (row.vaultPlacementAccessoryItemId) out.set(row.vaultPlacementAccessoryItemId, row.amountCents);
+    }
+    return out;
   }
 
   /**

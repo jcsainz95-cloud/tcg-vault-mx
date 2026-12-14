@@ -68,16 +68,16 @@ const MSG = encodeURIComponent('Hola Misty, te escribimos de TCG HUNT sobre tu p
 
 describe('botón WhatsApp de Preparar', () => {
   it('10 dígitos ⇒ 52 + número, nueva pestaña y rel seguro', async () => {
-    const a = await link(withPhone('5539662647'));
-    expect(a).toHaveAttribute('href', `https://wa.me/525539662647?text=${MSG}`);
+    const a = await link(withPhone('5500001234'));
+    expect(a).toHaveAttribute('href', `https://wa.me/525500001234?text=${MSG}`);
     expect(a).toHaveAttribute('target', '_blank');
     expect(a).toHaveAttribute('rel', 'noopener noreferrer');
   });
   it('con 52 no duplica', async () => {
-    expect(await link(withPhone('525539662647'))).toHaveAttribute('href', expect.stringContaining('wa.me/525539662647?'));
+    expect(await link(withPhone('525500001234'))).toHaveAttribute('href', expect.stringContaining('wa.me/525500001234?'));
   });
   it('con +52 y espacios no duplica', async () => {
-    expect(await link(withPhone('+52 55 3966 2647'))).toHaveAttribute('href', expect.stringContaining('wa.me/525539662647?'));
+    expect(await link(withPhone('+52 55 0000 1234'))).toHaveAttribute('href', expect.stringContaining('wa.me/525500001234?'));
   });
   it('sin teléfono o inválido ⇒ sin botón', async () => {
     expect(await link(withPhone(null))).toBeNull();
@@ -92,6 +92,43 @@ describe('botón WhatsApp de Preparar', () => {
     expect(a!.getAttribute('href')).toContain('text=Hola%20Misty%2C');
   });
   it('adminWhatsappUrl codifica el mensaje', () => {
-    expect(adminWhatsappUrl('5539662647', 'a b&c')).toBe('https://wa.me/525539662647?text=a%20b%26c');
+    expect(adminWhatsappUrl('5500001234', 'a b&c')).toBe('https://wa.me/525500001234?text=a%20b%26c');
+  });
+
+  describe('visible siempre (dueño 2026-12-13: «no lo vi en preparar pedido»)', () => {
+    async function mount(o: ShipPreparationOrderDTO) {
+      serve(o);
+      renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
+      return screen.findByTestId('prep-order-shp-1');
+    }
+    it('paso collect (dirección plegada en móvil): el botón vive en la cabecera, fuera del bloque plegable', async () => {
+      const card = await mount({ ...withPhone('5500001234'), preparation: { status: 'in_progress', refundPreviewCents: 0, ...counts } } as ShipPreparationOrderDTO);
+      const btn = within(card).getByTestId('prep-whatsapp-shp-1');
+      const address = within(card).getByTestId('prep-address-shp-1');
+      expect(address.className).toContain('hidden sm:flex'); // plegada: es el caso que ocultaba el botón
+      expect(address.contains(btn)).toBe(false);
+      expect(card.querySelector('header')!.contains(btn)).toBe(true);
+      expect(btn.className).not.toContain('hidden');
+    });
+    it('paso pack: también en la cabecera', async () => {
+      const card = await mount(withPhone('5500001234'));
+      expect(card.querySelector('header')!.contains(within(card).getByTestId('prep-whatsapp-shp-1'))).toBe(true);
+    });
+    it.each([null, '123'])('teléfono %s ⇒ «Sin WhatsApp» atenuado en la cabecera, sin enlace', async (phone) => {
+      const card = await mount(withPhone(phone));
+      expect(within(card).queryByTestId('prep-whatsapp-shp-1')).toBeNull();
+      const none = within(card).getByTestId('prep-whatsapp-shp-1-none');
+      expect(none).toHaveTextContent('Sin WhatsApp');
+      expect(none.className).toContain('text-muted');
+      expect(card.querySelector('header')!.contains(none)).toBe(true);
+    });
+    it('recoger en persona (Lak) en collect: visible', async () => {
+      const card = await mount({
+        ...withPhone('5500001234'),
+        fulfillment: 'pickup_lak',
+        preparation: { status: 'in_progress', refundPreviewCents: 0, ...counts },
+      } as ShipPreparationOrderDTO);
+      expect(within(card).getByTestId('prep-whatsapp-shp-1')).toBeInTheDocument();
+    });
   });
 });

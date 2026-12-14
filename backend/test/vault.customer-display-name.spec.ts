@@ -158,7 +158,7 @@ describe('GET /admin/vaults/:userId/sealed — owner.name (prueba 27)', () => {
       email: 'juan.perez95@gmail.com',
     });
     const res = await svc.sealed('d', {});
-    expect(res.owner).toEqual({ userId: 'd', name: null, email: 'juan.perez95@gmail.com' });
+    expect(res.owner).toEqual({ userId: 'd', name: null, email: 'juan.perez95@gmail.com', phone: null });
     expect((prisma.user.findUnique as jest.Mock).mock.calls[0][0].select.nameSource).toBe(true);
   });
 });
@@ -207,13 +207,13 @@ describe('master-sets — owner.name (prueba 27): admin (ii) con la regla, clien
   it('binder e índice admin (includeOwnerEmail) ⇒ derived sale null, con email', async () => {
     const { svc } = buildMasterSet(DERIVED);
     const binder = await svc.binder('s1', { kind: 'user_vault', userId: 'd' }, { includeOwnerEmail: true });
-    expect(binder.owner).toEqual({ userId: 'd', name: null, email: 'juan.perez95@gmail.com' });
+    expect(binder.owner).toEqual({ userId: 'd', name: null, email: 'juan.perez95@gmail.com', phone: null });
     const index = await svc.index(
       { page: 1, pageSize: 20, sort: 'release_desc' },
       { kind: 'user_vault', userId: 'd' },
       { includeOwnerEmail: true },
     );
-    expect(index.owner).toEqual({ userId: 'd', name: null, email: 'juan.perez95@gmail.com' });
+    expect(index.owner).toEqual({ userId: 'd', name: null, email: 'juan.perez95@gmail.com', phone: null });
   });
 
   it('google ⇒ User.name idéntico en admin', async () => {

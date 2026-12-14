@@ -210,7 +210,7 @@ test.describe('N1 menor · pestañas de la tienda a 390', () => {
     const nav = page.getByRole('navigation', { name: t('es', 'storeTabs.label') });
     await expect(nav).toBeVisible();
     const overflows = await nav.evaluate((n) => n.scrollWidth > n.clientWidth);
-    expect(overflows, 'a 390 las cuatro pestañas no caben (premisa del defecto)').toBe(true);
+    expect(overflows, 'a 390 las cinco pestañas no caben (premisa del defecto)').toBe(true);
     await expect(page.getByTestId('store-tabs-more')).toBeVisible();
 
     await page.goto('/es/catalog?productType=graded');

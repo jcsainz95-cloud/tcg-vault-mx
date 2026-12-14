@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { getShipment } from '@/lib/api';
 import type { AppLocale } from '@/i18n/routing';
 import type { AddressDTO, BreakdownDTO, ShipmentDTO } from '@/types/contract';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatMoneyCents } from '@/lib/format';
 import { Link } from '@/i18n/navigation';
 import { VAULT_WITHDRAWALS_HREF } from '../../vault/vaultTabs';
 import { CardImage } from '@/components/ui/CardImage';
@@ -118,6 +118,13 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
             {/* Etapa legible (tabla §5) + línea de tiempo del rastreo. */}
             <div className="gutter border-t border-border pb-8 pt-6">
               <p className="font-serif text-[18px] leading-tight text-text">{ts(query.data.status)}</p>
+              {query.data.status === 'cancelado' && query.data.cancelReason === 'emptied_by_refund' && (
+                <p className="mt-2 text-[14px] text-text" data-testid="cancelled-emptied-note">
+                  {(query.data.refundedCents ?? 0) > 0
+                    ? t('cancelledEmptiedRefunded', { amount: formatMoneyCents(query.data.refundedCents ?? 0, locale) })
+                    : t('cancelledEmptied')}
+                </p>
+              )}
               {query.data.status === 'enviado' && (
                 <p className="mt-2 text-[14px] text-muted" data-testid="left-vault-note">
                   {t('leftVaultNote')}
@@ -174,6 +181,32 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
                     </div>
                   ))}
                 </div>
+                {(query.data.vaultAccessoryLines ?? []).length > 0 && (
+                  <div className="mt-6" data-testid="shipment-accessories">
+                    <h2 className="eyebrow">{t('accessoriesInWithdrawal')}</h2>
+                    <ul className="mt-3">
+                      {(query.data.vaultAccessoryLines ?? []).map((l) => (
+                        <li key={l.id} className="border-b border-border py-3 last:border-b-0">
+                          <p className="text-[15px] text-text">
+                            {l.name} ×{l.quantity}
+                          </p>
+                          {l.missingQty > 0 && l.missingRefund && (
+                            <p className="mt-1 font-mono text-[11px] text-muted" data-testid={`shipment-acc-missing-${l.id}`}>
+                              {t('accMissingQty', { n: l.missingQty })} ·{' '}
+                              {l.missingRefund.state === 'offered'
+                                ? t('accMissingPending')
+                                : l.missingRefund.state === 'closed'
+                                  ? t('accMissingClosed')
+                                  : l.missingRefund.refundCents != null
+                                    ? t('accMissingRefunded', { amount: formatMoneyCents(l.missingRefund.refundCents, locale) })
+                                    : t('accMissingRefundedNoAmount')}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
 
               <aside className="gutter h-fit pb-10 pt-6 lg:px-8">

@@ -3,7 +3,8 @@
 import { useEffect, useRef } from 'react';
 import { useRouter } from '@/i18n/navigation';
 import { useSession } from '@/lib/session';
-import { logout } from '@/lib/api';
+import { clearClientSession } from '@/lib/api-client';
+import { markIntentionalLogout } from '@/lib/session';
 import { ACTIVITY_PING_EVENT } from '@/lib/keep-alive';
 
 // Re-export de la primitiva de keep-alive (definida en `@/lib/keep-alive`, sin dependencias
@@ -30,17 +31,18 @@ const ACTIVITY_EVENTS = [
  * - Se reinicia con `mousemove/mousedown/keydown/scroll/touchstart` y al volver la
  *   pestaña visible (`visibilitychange`).
  * - Solo actúa cuando hay sesión activa (`isAuthenticated`).
- * - Al expirar ejecuta `logout()` (limpia token+user server/local) y redirige a
- *   `/login?reason=inactivity`. El `logout()` emite el evento de sesión, así que
- *   otras pestañas también quedan deslogueadas (sync entre pestañas).
+ * - `super_admin` queda exento. Al expirar (resto de roles) limpia SOLO la sesión local
+ *   (`clearClientSession`, sin llamar a /auth/logout) y redirige a `/login?reason=inactivity`.
  */
 export function InactivityProvider({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useSession();
+  const { user, isAuthenticated } = useSession();
+  // super_admin: sin cierre por inactividad (dueño 2026-12-13); el tope absoluto de 7 días del backend sigue.
+  const exempt = user?.role === 'super_admin';
   const router = useRouter();
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || exempt) return;
 
     function clearTimer() {
       if (timerRef.current) {
@@ -51,7 +53,9 @@ export function InactivityProvider({ children }: { children: React.ReactNode }) 
 
     async function triggerLogout() {
       clearTimer();
-      await logout();
+      // Solo sesión LOCAL: `logout()` global sube tokenVersion y mata las demás pestañas/dispositivos.
+      markIntentionalLogout();
+      clearClientSession();
       router.replace({ pathname: '/login', query: { reason: 'inactivity' } });
     }
 
@@ -79,7 +83,7 @@ export function InactivityProvider({ children }: { children: React.ReactNode }) 
       document.removeEventListener('visibilitychange', onVisibility);
       clearTimer();
     };
-  }, [isAuthenticated, router]);
+  }, [isAuthenticated, exempt, router]);
 
   return <>{children}</>;
 }

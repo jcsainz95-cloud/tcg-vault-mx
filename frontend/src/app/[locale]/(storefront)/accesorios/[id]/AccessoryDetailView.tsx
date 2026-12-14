@@ -101,10 +101,9 @@ export function AccessoryDetailView({ id }: { id: string }) {
               <span className="font-mono text-[11px] uppercase tracking-label text-muted">{t('soldOut')}</span>
               <p className="text-sm text-muted">{t('soldOutBody')}</p>
             </div>
-          ) : isAuthenticated ? (
-            <SignedInAccessoryNotice />
           ) : (
             <div className="flex flex-col gap-4">
+              {isAuthenticated && <SignedInAccessoryNotice />}
               {room > 0 && (
                 <QuantityStepper
                   label={t('quantity')}

@@ -672,6 +672,7 @@
       "bundleTitle": "Paquete de energías — {deck}",
       "bundleLoose": "Sueltas: {amount}",
       "bundlePhotoFallback": "ENERGÍAS",
+      "toVaultNote": "Los accesorios y las energías de este pago se guardan en tu bóveda. Pídelos cuando quieras junto con tus cartas, con un solo envío.",
       "notInThisPayment": "NO VAN EN ESTE PAGO",
       "qty": "×{qty}",
       "boxHint": "Calculado por el tamaño de la caja que necesita tu pedido.",
@@ -836,7 +837,15 @@
       "pieces": "Piezas",
       "masterSet": "Master set",
       "sealed": "Sellado",
+      "accessories": "Accesorios",
       "withdrawals": "Retiros"
+    },
+    "accessories": {
+      "title": "Accesorios en tu bóveda",
+      "empty": "Aún no tienes accesorios en custodia. Los que compres con envío a bóveda aparecerán aquí.",
+      "units": "{units, plural, one {# unidad} other {# unidades}}",
+      "fromOrders": "Pedidos: {orders}",
+      "withdrawCta": "Retirar con mis cartas"
     },
     "requestWithdrawal": "Solicitar retiro",
     "withdrawalRequested": "Retiro solicitado. Aquí verás su avance.",
@@ -1025,8 +1034,18 @@
     }
   },
   "shipments": {
+    "accessories": {
+      "title": "Accesorios y energías en tu bóveda",
+      "hint": "Salen en el mismo envío que tus cartas: un solo cobro de envío.",
+      "available": "{units, plural, one {# disponible} other {# disponibles}}",
+      "qtyAria": "Cantidad de {name} a retirar",
+      "empty": "Sin accesorios en custodia."
+    },
     "title": "Solicitar retiro",
     "backToVault": "Mi bóveda",
+    "errCustody": "No tienes tantas unidades de ese accesorio en tu bóveda. Revisa la cantidad y vuelve a intentar.",
+    "errBundleWithdrawn": "Este paquete de energías ya tiene piezas retiradas, así que no se puede reembolsar completo.",
+    "accessoriesOnlyFee": "Retiro solo de accesorios: se cobra el envío normal de un retiro, una sola vez.",
     "shipTo": "Envío a: {name} · {city}, {state}",
     "recipient": {
       "required": "Completa el nombre de quien recibe en la dirección elegida para continuar.",
@@ -1049,6 +1068,15 @@
     "detailTitle": "Retiro {id}",
     "leftVaultNote": "Tus cartas ya salieron de la bóveda y van en camino. Ya no aparecen en tu bóveda.",
     "itemsInWithdrawal": "Cartas en este retiro",
+    "accessoriesInWithdrawal": "Accesorios en este retiro",
+    "accMissingPending": "Faltante, pendiente de reembolso",
+    "accMissingRefunded": "Reembolsado: {amount}",
+    "accMissingRefundedNoAmount": "Reembolsado",
+    "accMissingClosed": "Cubierto por el reembolso del pedido",
+    "accMissingQty": "{n, plural, one {# unidad} other {# unidades}}",
+    "cancelledEmptied": "Cancelado: el retiro quedó sin productos por un reembolso, así que ya no sale.",
+    "cancelledEmptiedRefunded": "Cancelado: el retiro quedó sin productos por un reembolso. Te devolvimos el envío: {amount}.",
+    "cancelledEmptiedRefundedNoAmount": "Cancelado: el retiro quedó sin productos por un reembolso. Te devolvimos el envío.",
     "shippingAddress": "Dirección de envío",
     "addressUnavailable": "Dirección no disponible",
     "withdrawalTotal": "Total del retiro",
@@ -2399,6 +2427,7 @@
       "spendAlerts": "Avisos de gasto",
       "spendAlertsBadge": "{count, plural, one {# aviso inmediato sin ver} other {# avisos inmediatos sin ver}}",
       "patternReview": "Revisión de versiones",
+      "vaccMissing": "Faltantes por reembolsar",
       "accessories": "Accesorios",
       "cardShow": "Card Show",
       "marketing": "Marketing",
@@ -2810,6 +2839,25 @@
         "reloadVersions": "Recargar versiones"
       }
     },
+    "vaccMissing": {
+      "hint": "Accesorios que faltaron al preparar un retiro, en cualquier estado del retiro. Solo un súper-admin puede reembolsar.",
+      "filter": "Estado del reembolso",
+      "state": { "offered": "Por reembolsar", "refunded": "Reembolsados", "closed": "Cubiertos por reembolso total" },
+      "empty": "No hay faltantes en esta lista.",
+      "missingQty": "{n, plural, one {falta # unidad} other {faltan # unidades}}",
+      "refundCta": "Reembolsar {amount}",
+      "operatorOnly": "Solo un súper-admin puede reembolsar.",
+      "failed": "Falló, reintenta",
+      "stale": "El importe cambió. Revisa el nuevo monto en el botón y vuelve a intentarlo.",
+      "notOffered": "Este faltante ya no tiene un reembolso pendiente.",
+      "alreadyCovered": "Este faltante ya quedó cubierto por el reembolso total del pedido.",
+      "forbidden": "Solo un súper-admin puede reembolsar.",
+      "error": "No se pudo reembolsar. Intenta de nuevo.",
+      "pager": "Páginas",
+      "prev": "Anterior",
+      "next": "Siguiente",
+      "pageOf": "Página {page} de {pages}"
+    },
     "m3": {
       "title": "Ventas",
       "refund": "Reembolsar",
@@ -3135,6 +3183,7 @@
         "cancel": "Cancelar",
         "done": "Reembolso pedido. El detalle se actualizó.",
         "exceeds": "Solo quedan {n} por reembolsar en este renglón. No se hizo nada.",
+        "inOpenWithdrawal": "Esas unidades están en un retiro abierto. Márcalas como faltantes en ese retiro para reembolsarlas.",
         "bundleRequiresDeck": "El paquete se reembolsa entero y solo cuando todas las cartas de su deck ya se reembolsaron. No se hizo nada.",
         "reasonMissing": "Elige un motivo.",
         "noteHelp": "De 3 a 500 caracteres. Queda en la bitácora; el cliente no la ve.",
@@ -3524,9 +3573,12 @@
       "postalCode": "CP",
       "phone": "Tel",
       "whatsapp": "WhatsApp",
+      "whatsappNone": "Sin WhatsApp",
       "whatsappAria": "Escribir por WhatsApp a {name} sobre el pedido {folio}",
       "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
       "whatsappMsgLak": "Hola {name}, te escribimos de TCG HUNT para agendar la entrega de tu pedido {folio} en Lak Rincón Deli.",
+      "whatsappMsgVault": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda (pedido {folio}).",
+      "whatsappMsgVaultNoOrder": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda.",
       "statusActions": {
         "enviado": "Marcar enviado",
         "entregado": "Marcar entregado",
@@ -3606,6 +3658,17 @@
           "technicalDetail": "Detalle técnico"
         },
         "vault": {
+          "accessory": {
+            "group": "ACCESORIOS",
+            "bundleOf": "Paquete de energías — {deck}",
+            "bundleAllOrNothing": "Paquete de energías: o están todas o falta el paquete entero.",
+            "bundlePartialMissing": "Un paquete de energías o está completo o falta entero: no se puede dar por preparado con faltante parcial. Márcalo completo o marca faltante todo el paquete.",
+            "refundPreview": "Se le devolverán {amount} al colocar el pedido (lo que pagó).",
+            "bundleRefundPreview": "Paquete completo: se le devolverán {amount} al colocar el pedido.",
+            "pendingLines": "{n, plural, one {Falta # accesorio} other {Faltan # accesorios}} por palomear.",
+            "summaryPicked": "{n, plural, one {# accesorio tomado} other {# accesorios tomados}} quedan en su custodia.",
+            "summaryMissing": "{n, plural, one {# accesorio faltante} other {# accesorios faltantes}}: se reembolsan al colocar."
+          },
           "step": {
             "collect": "Paso 1 de 2 · Junta y palomea",
             "place": "Paso 2 de 2 · Llévalas a su cajón y confirma"
@@ -3683,6 +3746,7 @@
             "alreadyPlaced": "Pedido {folio}: ya estaba colocado en ese cajón. No se hizo nada nuevo."
           },
           "error": {
+            "limitExceeded": "Este reembolso supera lo que puedes devolver en 24 horas. No se hizo nada y el intento quedó en bitácora. Pide al súper-admin que lo haga.",
             "itemBlocked": "Esta carta ya no se puede palomear.",
             "closed": "Este pedido ya se dio por preparado y sus marcas están fijas. Para corregir una carta, primero deshaz «preparado».",
             "notFound": "Esta carta o este pedido ya no está en la cola.",
@@ -3855,6 +3919,17 @@
             "pick": "Lo tengo",
             "pickMany": "Los tengo",
             "pickBundle": "Lo tengo completo",
+            "refundCta": "Reembolsar {amount}",
+            "refundOperatorOnly": "Solo un súper-admin puede reembolsar. El retiro sigue su camino; pídele que lo haga desde aquí.",
+            "refundPending": "Faltante pendiente de reembolso: {amount}. No vence; puede hacerse después.",
+            "refunded": "Faltante reembolsado.",
+            "refundStale": "El importe cambió mientras confirmabas. Revisa el nuevo monto en el botón y vuelve a intentarlo.",
+            "refundInOpenWithdrawal": "Esas unidades están en un retiro abierto. Márcalas como faltantes en ese retiro para reembolsarlas.",
+            "refundNotOffered": "Este faltante ya no tiene un reembolso pendiente.",
+            "refundFailed": "Falló, reintenta",
+            "refundClosed": "Cubierto por el reembolso total del pedido.",
+            "refundAlreadyCovered": "Este faltante ya quedó cubierto por el reembolso total del pedido. No hace falta reembolsarlo.",
+            "retiroPending": "Faltan accesorios del retiro por palomear como presentes. Palomea todos antes de dar el pedido por preparado.",
             "miss": "No lo encontré",
             "damaged": "Llegó dañado",
             "missSome": "Faltan…",
@@ -8771,6 +8846,7 @@
       "colPending": "Sin precio",
       "missingPieces": "{orders, plural, one {Pedido pagado} other {# pedidos pagados}}: {pieces, plural, one {falta # pieza} other {faltan # piezas}}",
       "pieces": "{count, plural, other {# a su nombre}}",
+      "accessoryUnits": "{count, plural, one {# accesorio} other {# accesorios}}",
       "open": "Ver bóveda",
       "back": "Clientes",
       "emptyTitle": "Sin bóvedas",
@@ -8781,7 +8857,14 @@
       "detailTabs": {
         "cards": "Cartas",
         "sealed": "Sellado",
-        "physical": "Qué debe haber"
+        "physical": "Qué debe haber",
+        "accessories": "Accesorios"
+      },
+      "accessories": {
+        "title": "Accesorios en custodia",
+        "empty": "Este cliente no tiene accesorios en su bóveda.",
+        "fromOrders": "Pedidos: {orders}",
+        "units": "{units, plural, one {# unidad} other {# unidades}}"
       },
       "physical": {
         "paidUnassigned": {
@@ -11808,7 +11891,7 @@
     "emptySearch": "No encontramos accesorios con «{q}».",
     "loadError": "No pudimos cargar los accesorios.",
     "retry": "Reintentar",
-    "signedInNotice": "Los accesorios se compran con envío a domicilio. Pronto también desde tu cuenta.",
+    "signedInNotice": "Con tu cuenta, los accesorios y las energías se guardan en tu bóveda y los retiras con tus cartas.",
     "addedToast": "Agregado al carrito",
     "categoryWithType": "{category} · {type}",
     "energyName": "Energía {type}",

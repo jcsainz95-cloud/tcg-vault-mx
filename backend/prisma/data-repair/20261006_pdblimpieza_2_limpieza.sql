@@ -129,7 +129,9 @@ SELECT to_regclass(format('%I', 'Accessory')) IS NOT NULL AS lz_m73,
        -- §PROV-F4 (m114, G-8): ¿tiene tu base las solicitudes sugeridas (`SupplySuggestion`)? Mismo patrón condicional.
        to_regclass(format('%I', 'SupplySuggestion')) IS NOT NULL AS lz_m114,
        -- §PISO-COSTO (m-cost-floor, G-8): ¿tiene tu base el freno por costo (`CostFloorSku`, `CostFloorPiece`)? Mismo patrón condicional.
-       to_regclass(format('%I', 'CostFloorSku')) IS NOT NULL AS lz_cf \gset
+       to_regclass(format('%I', 'CostFloorSku')) IS NOT NULL AS lz_cf,
+       -- §BOVEDA-WA-ACC (m20270104/06, G-8): ¿tiene tu base accesorios en la bóveda? Mismo patrón condicional.
+       to_regclass(format('%I', 'ShipmentVaultAccessoryAllocation')) IS NOT NULL AS lz_vac \gset
 
 -- C-4: REPEATABLE READ = una sola FOTO de la base para toda la transacción. Un alta de usuario o de precio que entre
 -- MIENTRAS esto corre no cambia los conteos «antes/después» (sin G-5 falso). La foto se toma en la primera consulta,
@@ -268,6 +270,8 @@ SELECT t, 'borrar' FROM unnest(ARRAY[
   'SpendAlert','PortfolioSnapshot','AuditLog',
   -- v2.2 (§14.13): M-73 (renglones de pedido y de envío, paquete de energías, historial de existencias) y M-74 (avisos)
   'OrderAccessoryLine','OrderEnergyBundleComponent','ShipmentAccessoryLine','AccessoryStockMovement','WishlistNotice',
+  -- §BOVEDA-WA-ACC (m20270104/06, G-8): accesorios en la bóveda (unidades colocadas, líneas de retiro y su reparto) ⇒ transaccional ⇒ borrar.
+  'VaultPlacementAccessoryItem','ShipmentVaultAccessoryLine','ShipmentVaultAccessoryAllocation',
   -- v1.93⟨cardshow⟩ (§14.14, G-8): telemetría de clics de la landing (⛔ sin cookie, sin IP, sin user-agent) ⇒ sin PII ⇒ borrar.
   'CardShowClick',
   -- v2.3 (LIMPIEZA_DB §14.2.1, G-8): contadores del Panel de Marketing sin PII que mezclan tráfico de prueba con real
@@ -574,6 +578,12 @@ WITH x AS (DELETE FROM "PaymentRefund" RETURNING 1) INSERT INTO lz_cambio SELECT
 WITH x AS (DELETE FROM "ReplacementCase" RETURNING 1) INSERT INTO lz_cambio SELECT '5 ReplacementCase', count(*) FROM x;
 WITH x AS (DELETE FROM "Dispute" RETURNING 1) INSERT INTO lz_cambio SELECT '6 Dispute', count(*) FROM x;
 WITH x AS (DELETE FROM "VaultPlacementItem" RETURNING 1) INSERT INTO lz_cambio SELECT '7 VaultPlacementItem', count(*) FROM x;
+-- §BOVEDA-WA-ACC: el reparto → la línea de retiro → la unidad colocada (todas RESTRICT; PaymentRefund ya se borró arriba).
+\if :lz_vac
+WITH x AS (DELETE FROM "ShipmentVaultAccessoryAllocation" RETURNING 1) INSERT INTO lz_cambio SELECT '7 ShipmentVaultAccessoryAllocation', count(*) FROM x;
+WITH x AS (DELETE FROM "ShipmentVaultAccessoryLine" RETURNING 1) INSERT INTO lz_cambio SELECT '7 ShipmentVaultAccessoryLine', count(*) FROM x;
+WITH x AS (DELETE FROM "VaultPlacementAccessoryItem" RETURNING 1) INSERT INTO lz_cambio SELECT '7 VaultPlacementAccessoryItem', count(*) FROM x;
+\endif
 WITH x AS (DELETE FROM "VaultPlacement" RETURNING 1) INSERT INTO lz_cambio SELECT '7 VaultPlacement', count(*) FROM x;
 
 -- 7-bis · v1.110⟨descuentos⟩ (M-92): los usos de código apuntan a pedidos y retiros con RESTRICT ⇒ van antes que ambos.

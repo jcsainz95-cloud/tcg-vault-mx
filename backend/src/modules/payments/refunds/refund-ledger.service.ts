@@ -23,7 +23,8 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { MissingReason, PaymentRefund, PaymentRefundKind, Prisma, Role, ShippedRefundReason } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../common/business.exception';
-import { RefundComponents, stripeDashboardRefundComponents } from '../../../common/money';
+import { RefundComponents, shipmentFeeRefundComponents, stripeDashboardRefundComponents } from '../../../common/money';
+import { lockMissingFailureContext, reopenMissingOfferAfterFailure, unmarkOwedAfterFailedTotal } from '../../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../../common/piece-display-identity';
 import { MAIL_PORT, MailPort } from '../../mail/mail.port';
 import { StripeService } from '../stripe.service';
@@ -55,8 +56,62 @@ export const OPERATOR_CAP_WINDOW_MS = 24 * 3600 * 1000;
  * actor NULL del webhook.
  */
 export const SYSTEM_REFUND_ACTOR_ID = 'system:stripe-dashboard';
+/** §2.6d (BWA-34): actor de SISTEMA del reembolso del envío de un pago tardío a un retiro cancelado o vacío (mismo criterio: sin FK). */
+export const SYSTEM_EMPTY_FEE_ACTOR_ID = 'system:empty-shipment-fee';
 
 export type Tx = Prisma.TransactionClient;
+
+/** Llave única de la devolución del envío de un retiro vacío (§2.6d(a)). */
+export const emptyFeeKey = (shipmentId: string): string => `ship-empty-fee:${shipmentId}`;
+
+/**
+ * §2.6d(a) — UNA sola llave idempotente `ship-empty-fee:<shipmentId>` para TODOS los caminos (webhook tardío, reembolso total que vacía un
+ * retiro ya pagado). Se llama DENTRO de la tx que cancela el retiro. `createMany skipDuplicates` = `ON CONFLICT DO NOTHING`.
+ * Devuelve el id de la fila si está `requested` (hay que ejecutarla post-commit), o `null`.
+ */
+export async function ensureEmptyShipmentFeeRow(
+  tx: Tx,
+  row: { id: string; totalCents: number; shippingFeeCents: number; ivaCents: number; processingFeeCents: number },
+): Promise<string | null> {
+  if (row.totalCents <= 0) return null;
+  const key = emptyFeeKey(row.id);
+  const c = shipmentFeeRefundComponents(row);
+  const made = await tx.paymentRefund.createMany({
+    data: [
+      {
+        idempotencyKey: key,
+        kind: 'shipment_fee',
+        shipmentRequestId: row.id,
+        amountCents: c.amountCents,
+        merchandiseCents: c.merchandiseCents,
+        merchandiseIvaCents: c.merchandiseIvaCents,
+        shippingCents: c.shippingCents,
+        shippingIvaCents: c.shippingIvaCents,
+        processingFeeCents: c.processingFeeCents,
+        compensationCents: c.compensationCents,
+        requestedByUserId: SYSTEM_EMPTY_FEE_ACTOR_ID,
+        requestedByRole: Role.super_admin,
+        reason: 'pago tardío a un retiro cancelado o vacío',
+      },
+    ],
+    skipDuplicates: true,
+  });
+  if (made.count === 1) {
+    const r = await tx.paymentRefund.findUniqueOrThrow({ where: { idempotencyKey: key } });
+    await tx.auditLog.create({
+      data: {
+        actorUserId: null,
+        actorRole: null,
+        action: 'shipment.late_payment_refunded',
+        entityType: 'ShipmentRequest',
+        entityId: row.id,
+        after: { refundId: r.id, amountCents: r.amountCents, idempotencyKey: key },
+      },
+    });
+  }
+  const r = await tx.paymentRefund.findUnique({ where: { idempotencyKey: key } });
+  return r && r.status === 'requested' ? r.id : null;
+}
 
 export interface NewRefundRow {
   idempotencyKey: string;
@@ -79,6 +134,14 @@ export interface NewRefundRow {
   orderAccessoryLineId?: string | null;
   shipmentAccessoryLineId?: string | null;
   accessoryQty?: number | null;
+  /** §BOVEDA-WA-ACC (2.4): el faltante de un accesorio al preparar la COLOCACIÓN (`item_missing` con renglón y SIN línea de envío). */
+  vaultPlacementAccessoryItemId?: string | null;
+  /** §BOVEDA-WA-ACC 2.6i: faltante de un componente de PAQUETE (`vacc-wmissing:`): paquete, unidades que cubre y si lleva el residuo (congelados en la fila). */
+  accBundleId?: string | null;
+  bundleUnits?: number | null;
+  carriesResidue?: boolean;
+  /** §2.6j: la fila nace de una obligación pendiente tras el reembolso total (el reintento de una fila `failed` con `owedAfterTotal`). */
+  owedAfterTotal?: boolean;
 }
 
 export interface RefundActor {
@@ -175,6 +238,11 @@ export class RefundLedgerService {
         orderAccessoryLineId: r.orderAccessoryLineId ?? null,
         shipmentAccessoryLineId: r.shipmentAccessoryLineId ?? null,
         accessoryQty: r.accessoryQty ?? null,
+        vaultPlacementAccessoryItemId: r.vaultPlacementAccessoryItemId ?? null,
+        accBundleId: r.accBundleId ?? null,
+        bundleUnits: r.bundleUnits ?? null,
+        carriesResidue: r.carriesResidue ?? false,
+        owedAfterTotal: r.owedAfterTotal ?? false,
       })),
     });
     const created = await tx.paymentRefund.findMany({ where: { idempotencyKey: { in: rows.map((r) => r.idempotencyKey) } } });
@@ -389,8 +457,12 @@ export class RefundLedgerService {
   }
 
   private async markFailed(refundId: string, code: string, actor: RefundActor | null, stripeId?: string): Promise<PaymentRefund> {
-    const now = new Date();
     await this.prisma.$transaction(async (tx) => {
+      // §2.6i/§2.6j: orden único de candados (paquete → retiro → pedido → línea) ANTES de marcar la fila, y `failedAt` tomado bajo ellos
+      // (su orden con el sello del total es el orden de commit; la obligación tras el total la decide `owedAfterTotal`).
+      const pre = await tx.paymentRefund.findUnique({ where: { id: refundId }, select: { idempotencyKey: true } });
+      if (pre) await lockMissingFailureContext(tx, pre.idempotencyKey);
+      const now = new Date();
       const cas = await tx.paymentRefund.updateMany({
         where: { id: refundId, status: 'requested' },
         data: { status: 'failed', failureCode: code, failedAt: now, attemptStartedAt: null, ...(stripeId ? { stripeRefundId: stripeId } : {}) },
@@ -407,6 +479,10 @@ export class RefundLedgerService {
           after: { refundId, kind: row.kind, amountCents: row.amountCents, failureCode: code },
         },
       });
+      // §2.6d (BWA-35): el faltante de un retiro cuya fila falló DEFINITIVO vuelve a `offered` (reintento con llave nueva).
+      await reopenMissingOfferAfterFailure(tx, row.idempotencyKey);
+      // §2.6j: un total M3 que falla no dejó obligaciones tras el total.
+      if (row.kind === 'order_full' && row.orderId) await unmarkOwedAfterFailedTotal(tx, row.orderId);
     });
     // PROJECTION-EXEMPT: fila INTERNA del libro; todo caller proyecta con `toDtos` antes de responder.
     return this.prisma.paymentRefund.findUniqueOrThrow({ where: { id: refundId } });
@@ -435,9 +511,12 @@ export class RefundLedgerService {
       if (!row || row.status === 'failed' || row.status === 'succeeded') return;
       this.logger.error(`Stripe marcó ${refund.status} el reembolso ${refundId} (${refund.id}).`);
       await this.prisma.$transaction(async (tx) => {
+        // §2.6i: orden único de candados antes de marcar la fila; `failedAt` bajo ellos.
+        await lockMissingFailureContext(tx, row.idempotencyKey);
+        const failedNow = new Date();
         const cas = await tx.paymentRefund.updateMany({
           where: { id: refundId, status: { in: ['requested', 'submitted'] } },
-          data: { status: 'failed', failureCode: `stripe_${refund.status}`, failedAt: now, attemptStartedAt: null },
+          data: { status: 'failed', failureCode: `stripe_${refund.status}`, failedAt: failedNow, attemptStartedAt: null },
         });
         if (cas.count !== 1) return;
         await tx.auditLog.create({
@@ -450,8 +529,43 @@ export class RefundLedgerService {
             after: { refundId, kind: row.kind, amountCents: row.amountCents, failureCode: `stripe_${refund.status}`, stripeRefundId: refund.id },
           },
         });
+        await reopenMissingOfferAfterFailure(tx, row.idempotencyKey);
+        if (row.kind === 'order_full' && row.orderId) await unmarkOwedAfterFailedTotal(tx, row.orderId);
       });
     }
+  }
+
+  /**
+   * §2.6d (BWA-34) — red de seguridad de `payment_intent.succeeded` de un RETIRO: si llega a un retiro `cancelado` que nunca se pagó
+   * (`pickingAt` nulo) o a un `solicitado` sin unidades, el retiro queda `cancelado` (⛔ nunca `picking`) y el envío se reembolsa COMPLETO,
+   * una sola vez (`idempotencyKey='ship-empty-fee:<shipmentId>'`, `createMany skipDuplicates`). Devuelve `true` si el pago era de esa clase
+   * (el llamador no avanza a `picking`); `false` ⇒ retiro normal.
+   */
+  async settleLatePaymentOfDeadShipment(shipmentId: string): Promise<boolean> {
+    const created = await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "ShipmentRequest" WHERE id = ${shipmentId} FOR UPDATE`;
+        const row = await tx.shipmentRequest.findUnique({ where: { id: shipmentId } });
+        if (!row) return null;
+        let dead = row.status === 'cancelado' && row.pickingAt === null;
+        if (!dead && row.status === 'solicitado') {
+          const lines = await tx.shipmentVaultAccessoryLine.findMany({ where: { shipmentRequestId: shipmentId, returnedAt: null }, select: { quantity: true, missingQty: true } });
+          const units = lines.reduce((n, l) => n + l.quantity - l.missingQty, 0);
+          const cards = await tx.shipmentItem.count({ where: { shipmentRequestId: shipmentId } });
+          const hadLines = (await tx.shipmentVaultAccessoryLine.count({ where: { shipmentRequestId: shipmentId } })) > 0;
+          if (units === 0 && cards === 0 && hadLines) {
+            const cas = await tx.shipmentRequest.updateMany({ where: { id: shipmentId, status: 'solicitado' }, data: { status: 'cancelado', cancelReason: 'emptied_by_refund' } });
+            dead = cas.count === 1;
+          }
+        }
+        if (!dead) return null;
+        return { refundId: await ensureEmptyShipmentFeeRow(tx, row) };
+      },
+      { maxWait: 10_000, timeout: 30_000 },
+    );
+    if (!created) return false;
+    if (created.refundId) await this.executeAndNotify([created.refundId], null);
+    return true;
   }
 
   /**

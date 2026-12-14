@@ -86,6 +86,7 @@ export function RefundAccessoryLineDialog({
       }
       if (err?.code === 'ACCESSORY_REFUND_EXCEEDS') return setError(t('exceeds', { n: Number(err.details?.refundableQty ?? 0) }));
       if (err?.code === 'BUNDLE_REFUND_REQUIRES_DECK') return setError(t('bundleRequiresDeck'));
+      if (err?.status === 409 && err.code === 'ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL') return setError(t('inOpenWithdrawal'));
       if (err?.code === 'MONEY_OUT_FORBIDDEN') return setError(tdr('error.forbidden'));
       setError(getError(e));
     },

@@ -4,6 +4,7 @@ import { renderWithProviders } from '@/test/render';
 import { VaultDetailView } from './VaultDetailView';
 import { parseVaultDetailTab } from './tabs';
 import * as api from '@/lib/api';
+import * as vaccApi from '@/lib/api/vault-accessories';
 import { ApiClientError } from '@/lib/api-client';
 import type { CustomerPhysicalInventoryDTO, PhysicalInventoryItemDTO } from '@/types/contract';
 
@@ -41,19 +42,34 @@ function inventory(over: Partial<CustomerPhysicalInventoryDTO> = {}): CustomerPh
 }
 
 describe('Detalle de bóveda con URL propia (H-6) · `?tab=`', () => {
-  it('`parseVaultDetailTab`: solo acepta las tres pestañas; cualquier otra cosa cae en «Cartas»', () => {
+  it('`parseVaultDetailTab`: solo acepta las pestañas conocidas; cualquier otra cosa cae en «Cartas»', () => {
     expect(parseVaultDetailTab('physical')).toBe('physical');
     expect(parseVaultDetailTab(['sealed', 'x'])).toBe('sealed');
     expect(parseVaultDetailTab('<script>')).toBe('cards');
     expect(parseVaultDetailTab(undefined)).toBe('cards');
   });
 
-  it('tres pestañas (Cartas · Sellado · Qué debe haber); cambiar de pestaña la escribe en la URL', async () => {
+  it('BWA-24 · pestaña «Accesorios»: unidades y pedidos de origen, foto del servidor, ⛔ sin precio', async () => {
+    vi.spyOn(api, 'getAdminVaultPhysicalInventory').mockResolvedValue(inventory());
+    const spy = vi.spyOn(vaccApi, 'getAdminVaultAccessories').mockResolvedValue({
+      data: [{ accessoryId: 'a-1', name: 'Fundas rojas', category: 'sleeves', photo: { url: 'https://cdn.test/a.webp', thumbUrl: 'https://cdn.test/a-t.webp' }, units: 3, lines: [{ orderId: 'o-1', orderNumber: 'TCG-000501', units: 3 }] }],
+    });
+    renderWithProviders(<VaultDetailView userId="u-777" initialTab="accessories" />, 'es');
+    const row = await screen.findByTestId('admin-vault-accessory-a-1');
+    expect(spy).toHaveBeenCalledWith('u-777');
+    expect(row).toHaveTextContent('Fundas rojas');
+    expect(row).toHaveTextContent('3 unidades');
+    expect(row).toHaveTextContent('TCG-000501');
+    expect(row.querySelector('img')?.getAttribute('src') ?? '').toContain('a-t.webp');
+    expect(row.textContent).not.toMatch(/\$/);
+  });
+
+  it('cuatro pestañas (Cartas · Sellado · Qué debe haber · Accesorios); cambiar de pestaña la escribe en la URL', async () => {
     vi.spyOn(api, 'getAdminVaultPhysicalInventory').mockResolvedValue(inventory());
     renderWithProviders(<VaultDetailView userId="u-777" initialTab="cards" />, 'es');
 
     const tabs = await screen.findAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Cartas', 'Sellado', 'Qué debe haber']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Cartas', 'Sellado', 'Qué debe haber', 'Accesorios']);
     fireEvent.click(screen.getByRole('tab', { name: 'Qué debe haber' }));
     expect(screen.getByRole('tab', { name: 'Qué debe haber' })).toHaveAttribute('aria-selected', 'true');
     expect(new URL(window.location.href).searchParams.get('tab')).toBe('physical');

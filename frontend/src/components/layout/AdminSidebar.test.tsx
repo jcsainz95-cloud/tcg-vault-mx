@@ -158,6 +158,8 @@ describe('§40 · SR-UI-11 — el menú no cambia con «por revisar»', () => {
       // v4.20 (§43.19.8): «Avisos de gasto», súper-admin, tras «Reembolsos».
       '/admin/spend-alerts',
       '/admin/m4',
+      // §2.6d (BWA-36): faltantes de accesorios por reembolsar.
+      '/admin/m4/faltantes',
       // §REPORTES-CEO F1: grupo «Reportes», una entrada por área en el orden de la junta.
       '/admin/reportes',
       '/admin/m7',

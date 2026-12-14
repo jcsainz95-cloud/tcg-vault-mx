@@ -8,6 +8,7 @@ import { VaultService } from './vault.service';
 import { BusinessException } from '../../common/business.exception';
 import { parseEnumFilter } from '../../common/enum-filter';
 import { compareByDisplayName, customerDisplayName } from './customer-display-name';
+import { CustodyAccessoryDTO, custodyOfUser } from '../orders/vault-accessory-stock';
 
 /**
  * AdminVaultsService (v1.20-master-set-everywhere, §4.20c) — GET /admin/vaults: lista de clientes
@@ -37,6 +38,8 @@ export interface AdminVaultSummaryDTO {
   /** ⭐ v1.79.3 (H-1): `customerDisplayName(User)` ⇒ `null` si el nombre se fabricó del correo. */
   name: string | null;
   email: string;
+  /** §BOVEDA-WA (BWA-3): `User.phone` (solo staff; ⛔ nunca en `/vault/*`). */
+  phone: string | null;
   pieceCount: number;
   totalValueMxnCents: number;
   pendingPriceCount: number;
@@ -45,6 +48,8 @@ export interface AdminVaultSummaryDTO {
    * Solo viene cuando hay alguno; el cliente aparece en la lista aunque aún no tenga ninguna pieza (se listaba solo por piezas).
    */
   unassignedPaidOrders?: { orderId: string; orderNumber: string | null; missingCount: number }[];
+  /** §BOVEDA-WA-ACC (2.5, BWA-14): unidades de accesorios en custodia (solo si hay). ⛔ No entran a `totalValueMxnCents` ni a `pieceCount`. */
+  accessoryUnits?: number;
 }
 
 export interface AdminVaultListResponse {
@@ -72,7 +77,7 @@ export class AdminVaultsService {
   async sealed(userId: string, q: { sealedSubtype?: string; condition?: string; sort?: string }) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, name: true, nameSource: true, email: true },
+      select: { id: true, name: true, nameSource: true, email: true, phone: true },
     });
     if (!user) throw BusinessException.notFound('NOT_FOUND', 'User not found');
     const base = await this.vault.sealedTab(userId, q);
@@ -80,8 +85,15 @@ export class AdminVaultsService {
     // «Bóvedas de clientes» (un nombre fabricado del correo sale `null`).
     return {
       ...base,
-      owner: { userId: user.id, name: customerDisplayName(user), email: customerEmailOrBlank(user.email, 'AdminVault.owner', user.id) },
+      owner: { userId: user.id, name: customerDisplayName(user), email: customerEmailOrBlank(user.email, 'AdminVault.owner', user.id), phone: user.phone ?? null },
     };
+  }
+
+  /** §BOVEDA-WA-ACC (2.5) — los accesorios en custodia de un cliente. ⛔ Sin precio de mercado ni valuación (BWA-14). */
+  async accessories(userId: string): Promise<{ data: CustodyAccessoryDTO[] }> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+    if (!user) throw BusinessException.notFound('NOT_FOUND', 'User not found');
+    return { data: await custodyOfUser(this.prisma, userId) };
   }
 
   async list(q: {
@@ -123,10 +135,22 @@ export class AdminVaultsService {
       byOrder.set(l.orderId, cur);
       missingByUser.set(l.userId, byOrder);
     }
-    if (pieces.length === 0 && missingByUser.size === 0) return { data: [], page: q.page, pageSize: q.pageSize, total: 0 };
+    // §BOVEDA-WA-ACC (2.5): unidades de accesorios en custodia por cliente (un `GROUP BY`, ⛔ N+1). Un cliente con SOLO accesorios
+    // también tiene bóveda (entra con 0 piezas, como el de «pedido pagado sin piezas»).
+    const accUnitsRows = await this.prisma.$queryRaw<{ userId: string; units: bigint }[]>`
+      SELECT o."userId" AS "userId", SUM(i."custodyQty")::bigint AS units
+        FROM "VaultPlacementAccessoryItem" i
+        JOIN "VaultPlacement" p ON p.id = i."placementId" AND p."status"::text = 'placed'
+        JOIN "Order" o ON o.id = p."orderId"
+       WHERE i."custodyQty" > 0 AND o."userId" IS NOT NULL
+         AND o."status"::text NOT IN ('refunded', 'chargeback')
+         AND NOT EXISTS (SELECT 1 FROM "PaymentRefund" pr WHERE pr."orderId" = o.id AND pr."kind"::text = 'order_full' AND pr."status"::text <> 'failed')
+       GROUP BY o."userId"`;
+    const accUnitsByUser = new Map(accUnitsRows.map((r) => [r.userId, Number(r.units)]));
+    if (pieces.length === 0 && missingByUser.size === 0 && accUnitsByUser.size === 0) return { data: [], page: q.page, pageSize: q.pageSize, total: 0 };
 
     // (2) Identificación mínima de los dueños (filtro q por nombre/email aquí).
-    const ownerIds = [...new Set([...pieces.map((p) => p.ownerUserId as string), ...missingByUser.keys()])];
+    const ownerIds = [...new Set([...pieces.map((p) => p.ownerUserId as string), ...missingByUser.keys(), ...accUnitsByUser.keys()])];
     const users = await this.prisma.user.findMany({
       where: {
         id: { in: ownerIds },
@@ -139,7 +163,7 @@ export class AdminVaultsService {
             }
           : {}),
       },
-      select: { id: true, name: true, nameSource: true, email: true },
+      select: { id: true, name: true, nameSource: true, email: true, phone: true },
     });
     const userById = new Map(users.map((u) => [u.id, u]));
 
@@ -173,7 +197,7 @@ export class AdminVaultsService {
     });
 
     // El cliente con pedido pagado sin piezas aún no está en `agg` (se agregaba por piezas): entra con 0 piezas.
-    for (const userId of missingByUser.keys()) {
+    for (const userId of [...missingByUser.keys(), ...accUnitsByUser.keys()]) {
       if (userById.has(userId) && !agg.has(userId)) agg.set(userId, { pieceCount: 0, totalValueMxnCents: 0, pendingPriceCount: 0 });
     }
     let rows: AdminVaultSummaryDTO[] = [...agg.entries()].map(([userId, a]) => {
@@ -184,8 +208,10 @@ export class AdminVaultsService {
         userId,
         name: customerDisplayName(u),
         email: customerEmailOrBlank(u.email, 'AdminVaultSummary', userId),
+        phone: u.phone ?? null,
         ...a,
         ...(missing ? { unassignedPaidOrders: [...missing.values()] } : {}),
+        ...(accUnitsByUser.has(userId) ? { accessoryUnits: accUnitsByUser.get(userId) as number } : {}),
       };
     });
 

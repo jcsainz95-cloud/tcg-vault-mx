@@ -368,21 +368,28 @@ describe('💰 AC-B1 — M-73 (accesorios) contra Postgres real', () => {
       });
     });
 
-    it('I-AC-4: un renglón en un pedido `vault` ⇒ error del disparador', async () => {
-      await rejects(/order_accessory_line_direct_ship|direct_ship/, async (tx) => {
+    // §BOVEDA-WA-ACC (2.3, BWA-18, migración 20270104000000): I-AC-4 se REABRE — el accesorio SUELTO ahora entra también en un pedido
+    // `vault` (el paquete exige sus `deckOrderItemIds` de la misma orden: `boveda-acc.e2e-spec.ts`). El trigger sigue siendo el de M-73
+    // en su nombre (`order_accessory_line_direct_ship`) y rechaza lo que no es ni `direct_ship` ni `vault` (no hay otro modo hoy).
+    it('I-AC-4 reabierto: un renglón SUELTO en un pedido `vault` entra (BWA-5)', async () => {
+      await rolledBack(async (tx) => {
         const o = await order(tx, 'vault');
         const a = await accessory(tx);
-        await line(tx, o, a);
+        const id = await line(tx, o, a, { quantity: 2 });
+        const [r] = await tx.$queryRawUnsafe(`SELECT "orderId" AS o FROM "OrderAccessoryLine" WHERE id = $1`, id);
+        expect(r).toEqual({ o });
       });
     });
 
-    it('I-AC-4: mover un renglón a un pedido `vault` (UPDATE de orderId) ⇒ error del disparador', async () => {
-      await rejects(/order_accessory_line_direct_ship|direct_ship/, async (tx) => {
+    it('I-AC-4 reabierto: mover un renglón suelto a un pedido `vault` (UPDATE de orderId) entra', async () => {
+      await rolledBack(async (tx) => {
         const ds = await order(tx, 'direct_ship');
         const v = await order(tx, 'vault');
         const a = await accessory(tx);
         const id = await line(tx, ds, a);
         await tx.$executeRawUnsafe(`UPDATE "OrderAccessoryLine" SET "orderId" = $1 WHERE id = $2`, v, id);
+        const [r] = await tx.$queryRawUnsafe(`SELECT "orderId" AS o FROM "OrderAccessoryLine" WHERE id = $1`, id);
+        expect(r).toEqual({ o: v });
       });
     });
 

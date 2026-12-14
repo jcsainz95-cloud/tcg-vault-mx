@@ -38,6 +38,7 @@
  *     carrera; anotada para el arquitecto en BACKEND_NOTES §21.
  */
 import { restockAccessoriesOnFullRefund } from '../../orders/accessory-stock';
+import { lockShipmentWithBundles, lockVaultOrderContext, markInFlightMissingRefundsOwed, restockVaultCustody, returnWithdrawnToCustody } from '../../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../../common/piece-display-identity';
 import { Injectable, Logger } from '@nestjs/common';
 import { OrderStatus, Prisma, ShippedRefundReason } from '@prisma/client';
@@ -198,9 +199,7 @@ export class FullRefundService {
         orderBy: { id: 'asc' },
       });
       const ids = shipments.map((s) => s.id);
-      if (ids.length > 0) {
-        await tx.$queryRaw`SELECT id FROM "ShipmentRequest" WHERE id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
-      }
+      for (const sid of ids) await lockShipmentWithBundles(tx, sid); // §2.6i: paquete → retiro
       const closed: string[] = [];
       for (const id of ids) {
         if (await this.cancelShipment(tx, id, trigger, actorUserId, { shipmentRequestId: id }, [])) closed.push(id);
@@ -330,6 +329,19 @@ export class FullRefundService {
     return { lockedIds: locked.map((s) => s.id), anyShippedOut };
   }
 
+  /**
+   * 💰 §2.6e (BWA-39) — el CONTRACARGO aplica la regla del reembolso total: los retiros que `restockVaultCustody` dejó sin unidades se
+   * cancelan (`solicitado|picking|guia`, sello `emptied_by_chargeback`) y, si ya estaban pagados, nace `ship-empty-fee:<id>` en la MISMA tx.
+   * Devuelve los ids cerrados (para `afterAutoCloseVia`, post-commit).
+   */
+  async closeEmptiedByChargeback(tx: Tx, shipmentIds: readonly string[]): Promise<string[]> {
+    const out: string[] = [];
+    for (const sid of shipmentIds) {
+      if (await this.cancelShipment(tx, sid, 'charge_refunded', null, { shipmentRequestId: sid }, [], true, 'emptied_by_chargeback')) out.push(sid);
+    }
+    return out;
+  }
+
   /** El CAS `picking|guia → cancelado` de un envío + su bitácora; en un directo, junta sus piezas congeladas. */
   private async cancelShipment(
     tx: Tx,
@@ -338,12 +350,27 @@ export class FullRefundService {
     actorUserId: string | null,
     owner: { orderId: string } | { shipmentRequestId: string },
     frozen: string[],
+    /** §2.6d (BWA-33): un retiro VACÍO por este reembolso también se cancela desde `solicitado` (sello `emptied_by_refund`). */
+    emptied = false,
+    emptiedReason: 'emptied_by_refund' | 'emptied_by_chargeback' = 'emptied_by_refund',
   ): Promise<boolean> {
     const res = await tx.shipmentRequest.updateMany({
-      where: { id, status: { in: ['picking', 'guia'] } },
-      data: { status: 'cancelado' },
+      where: { id, status: { in: emptied ? ['solicitado', 'picking', 'guia'] : ['picking', 'guia'] } },
+      data: { status: 'cancelado', ...(emptied ? { cancelReason: emptiedReason } : {}) },
     });
     if (res.count !== 1) return false;
+    // 💰 §2.6d(a)/§2.6e: un retiro vaciado que YA estaba pagado (`pickingAt` fijo) devuelve el envío COMPLETO en esta misma tx,
+    // con la llave única `ship-empty-fee:<id>` (la que también usa el webhook tardío). Se ejecuta post-commit (`afterAutoCloseVia`).
+    if (emptied) {
+      const sr = await tx.shipmentRequest.findUnique({ where: { id } });
+      if (sr && sr.pickingAt !== null) {
+        // import perezoso: el libro importa a este servicio (DI), así que un import estático haría ciclo de carga.
+        const { ensureEmptyShipmentFeeRow } = await import('./refund-ledger.service');
+        await ensureEmptyShipmentFeeRow(tx, sr);
+      }
+    }
+    // 💰 §BOVEDA-WA-ACC (2.6, BWA-11): un retiro de bóveda cerrado antes de salir devuelve sus accesorios a custodia.
+    await returnWithdrawnToCustody(tx, id, new Date());
     // 💰 §M4-SHIP.19.8 «Cancelación automática» (criterio 244, `C-SDX-5`): sello `auto_close` en ESTA tx; el `cancel`
     // va post-commit (`afterAutoCloseVia` con `closedShipmentIds`, en quien comitea).
     await cancelProviderLabelIfAny(tx, id, 'auto_close');
@@ -386,7 +413,6 @@ export class FullRefundService {
     actorUserId: string | null,
     opts: FullRefundOpts,
   ): Promise<FullRefundPassResult> {
-    const now = new Date();
     const order = await tx.order.findUniqueOrThrow({
       where: { id: orderId },
       select: { id: true, userId: true, orderNumber: true, items: { select: { id: true, inventoryItemId: true } } },
@@ -410,9 +436,9 @@ export class FullRefundService {
     const liveBefore = await this.liveWithdrawalsOf(tx, pieceIds);
     // (b) retiros vivos FOR UPDATE, id asc.
     const shipmentIds = [...new Set([...liveBefore.values()].map((s) => s.id))].sort();
-    if (shipmentIds.length > 0) {
-      await tx.$queryRaw`SELECT id FROM "ShipmentRequest" WHERE id = ANY(${shipmentIds}::text[]) ORDER BY id FOR UPDATE`;
-    }
+    // 💰 §2.6i: orden único de candados — paquetes (los del pedido y los de los retiros) → retiros (los de las piezas y los de los accesorios del
+    // pedido, una sola sentencia por id) → piezas → `Order`. Así `restockVaultCustody` ya no toma retiros DESPUÉS del `Order`.
+    await lockVaultOrderContext(tx, orderId, shipmentIds);
     // (c) piezas FOR UPDATE, id asc. 💰 v1.80.8.6: + las `reserved` POR la orden (§M4-SHIP.18.12 (3)), en el MISMO
     // candado (un solo `ORDER BY id`: dos sentencias romperían el orden global de piezas).
     const reservedBefore = await reservedIdsOfOrder(tx, orderId);
@@ -426,6 +452,9 @@ export class FullRefundService {
     // (d) Order FOR UPDATE + sello. v1.80.8.3: + `status` (`orderStatusUnderLock`, `statusAtClose`).
     const [head] = await tx.$queryRaw<{ fullRefundClosedAt: Date | null; chargebackNeedsManual: boolean; status: OrderStatus }[]>`
       SELECT "fullRefundClosedAt", "chargebackNeedsManual", status FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+    // §2.6i/§2.6j: `now` (y con él el sello `fullRefundClosedAt`) se toma BAJO el candado de `Order`, igual que `failedAt` de una fila que falla: el
+    // orden sello/`failedAt` es el orden de commit (BWA-63 SEAL-det). La obligación ya NO se decide por esa comparación sino por `owedAfterTotal`.
+    const now = new Date();
     const firstPass = head.fullRefundClosedAt === null;
     // (d-bis) 💰 SSL-R1: orden NUNCA liquidada ⇒ sus piezas apartadas vuelven a la venta en esta misma tx.
     const releasedItemIds = isSettleableOrderStatus(head.status)
@@ -531,11 +560,24 @@ export class FullRefundService {
     } else if (reclaimedNow.length > 0) {
       needsManual = true;
     }
+    const emptiedClosed: string[] = [];
     // (f) la colocación pendiente, al final (§18.5). Idempotente por su `status:'pending'`.
     const placement = await tx.vaultPlacement.updateMany({
       where: { orderId, status: 'pending' },
       data: { status: 'cancelled', cancelledAt: now, cancelledByUserId: actorUserId, cancelReason: 'full_refund' },
     });
+    // 💰 §BOVEDA-WA-ACC (2.7, BWA-12): los accesorios en custodia vuelven a `stockQty` (`custodyQty → 0`, CAS) y, con la colocación
+    // aún `pending` (la ganamos aquí), lo no colocado; lo ya retirado NO vuelve. Un reclamo acotado a piezas no toca accesorios.
+    // §2.6c (I3): además saca las unidades de los retiros aún no enviados; los que quedan VACÍOS se cancelan aquí (CAS `picking|guia`).
+    if (!opts.onlyItemIds) {
+      // 💰 §2.6j (BWA-63): las filas de faltante EN VUELO no las cubre el total (cuentan como ya reembolsadas); si fallan después su dinero sigue
+      // debido. Se marcan bajo los candados del contexto del pedido (los mismos que toma el fallo de la fila).
+      await markInFlightMissingRefundsOwed(tx, orderId);
+      const restocked = await restockVaultCustody(tx, orderId, now, { placementCancelledNow: placement.count === 1 });
+      for (const sid of restocked.emptiedShipmentIds) {
+        if (await this.cancelShipment(tx, sid, trigger, actorUserId, { shipmentRequestId: sid }, [], true)) emptiedClosed.push(sid);
+      }
+    }
     await tx.order.updateMany({
       where: { id: orderId },
       data: {
@@ -582,7 +624,7 @@ export class FullRefundService {
       reclaimedItemIds: reclaimedNow,
       untouched,
       placementCancelled: placement.count === 1,
-      closedShipmentIds: [],
+      closedShipmentIds: emptiedClosed,
       frozenItemIds: [],
       chargebackNeedsManual: needsManual,
       pieces: pieces.map((p) => ({ ...p, pendingConfirmation: p.state === 'returned' && needsManual })),

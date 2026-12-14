@@ -86,6 +86,7 @@ describe('AdminVaultsService.list — valuación de portafolio + sorts (§4.20c)
       userId: 'u1',
       name: 'Ana',
       email: 'ana@x.mx',
+      phone: null, // §BOVEDA-WA (BWA-3): solo staff, `null` sin teléfono
       pieceCount: 3,
       totalValueMxnCents: 35000, // 10000 + 25000; el pendiente NO suma
       pendingPriceCount: 1,
@@ -161,7 +162,7 @@ describe('AdminVaultsService.list — valuación de portafolio + sorts (§4.20c)
     });
     const res = await svc.list({ page: 1, pageSize: 20, sort: 'value_desc' });
     expect(Object.keys(res.data[0]).sort()).toEqual(
-      ['email', 'name', 'pendingPriceCount', 'pieceCount', 'totalValueMxnCents', 'userId'].sort(),
+      ['email', 'name', 'pendingPriceCount', 'phone', 'pieceCount', 'totalValueMxnCents', 'userId'].sort(),
     );
   });
 });

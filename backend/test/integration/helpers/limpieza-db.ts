@@ -243,7 +243,24 @@ export function revertM75(schema: string): void {
   run('_m75_robust_pricing', 'revertM75'); // DROP PriceReviewCase + enums + borra su registro
 }
 
+/**
+ * §BOVEDA-WA-ACC (20270104/06) — las tablas de accesorios en la bóveda cuelgan de `Accessory`/`OrderAccessoryLine`/`OrderEnergyBundleComponent`
+ * con FK: antes de quitar M-73 hay que aplicar sus REVERSAS documentadas (06 primero, luego 04), o el `DROP TABLE` de M-73 falla.
+ */
+function revertVaultAccessories(schema: string): void {
+  for (const suffix of ['_vault_accessory_allocation', '_vault_accessories']) {
+    const file = readdirSync(join(BACKEND_DIR, 'prisma', 'migrations')).find((m) => m.endsWith(suffix));
+    if (!file) continue; // un checkout sin esa migración no la necesita
+    const sql = readFileSync(join(BACKEND_DIR, 'prisma', 'migrations', file, 'migration.sql'), 'utf8');
+    const m = /^-- REVERSA:BEGIN[^\n]*\n([\s\S]*?)^-- REVERSA:END/m.exec(sql);
+    if (!m) throw new Error(`revertVaultAccessories: ${suffix} no trae el bloque REVERSA:BEGIN … REVERSA:END`);
+    const block = m[1].split('\n').map((l) => l.replace(/^--(?: |$)/, '')).join('\n');
+    psqlOk(schema, `BEGIN;\n${block}\nCOMMIT;\n`, `revertVaultAccessories${suffix}`);
+  }
+}
+
 export function revertM73(schema: string): void {
+  revertVaultAccessories(schema);
   const file = readdirSync(join(BACKEND_DIR, 'prisma', 'migrations')).find((m) => m.endsWith('_m73_accessories'));
   if (!file) throw new Error('revertM73: no encuentro la migración M-73');
   const sql = readFileSync(join(BACKEND_DIR, 'prisma', 'migrations', file, 'migration.sql'), 'utf8');

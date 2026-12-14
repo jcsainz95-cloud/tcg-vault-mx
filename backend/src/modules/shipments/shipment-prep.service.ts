@@ -48,10 +48,13 @@ import {
 } from '../payments/refunds/refund-ledger.service';
 import { replacementPendingTemplate } from '../payments/refunds/mail/refund-notice.templates';
 import { customerDisplayName } from '../vault/customer-display-name';
+import { hasLiveMissingRefund, liveMissingOfferCents, lockShipmentWithBundles, lockWithdrawalLineContext, missingRefundKey, missingRefundKeysOf, parseMissingRefundKey, setWithdrawalLineMissing, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { LocationView, lastNameOf, locationViewOf, nullIfBlank, preparationCardOf, PreparationCardDTO } from './preparation-view';
 import { REPLACEMENT_CASE_DUE_MS } from '../vault/replacement-case.rules';
 import { countUnseenImmediate } from '../spend-alerts/spend-control';
+import { OWNER_SELECT, isOwnerAccount } from '../spend-alerts/owner';
+import { headingRow, mailShell, monoRow, proseRow, ruleRow, spacerRow } from '../buylist/mail-shell';
 import { OUTBOUND_ONLY } from './label-subject';
 import { AccessoryPrepLine, ShipAccessoryLineDTO, assertMarkFitsLine, loadAccessoryPrepLines, parseAccessoryMarkBody } from './accessory-prep';
 
@@ -474,8 +477,11 @@ export class ShipmentPrepService {
     // retiro
     const anyPickedAvailable = lines.some((l) => l.prepStatus === 'picked' && l.available);
     const newCases = lines.filter((l) => l.prepStatus === 'missing' && l.available && !l.caseRow).length;
+    // 💰 §BOVEDA-WA-ACC (2.6): un retiro con accesorios que SALEN no «cierra sin enviar nada» aunque ninguna carta salga.
+    const accessoriesShip = await this.hasVaultAccessoriesToShip(db, row.id);
     const nothingToShip =
       lines.length > 0 &&
+      !accessoriesShip &&
       !anyPickedAvailable &&
       newCases === 0 &&
       openCases === 0 &&
@@ -490,6 +496,12 @@ export class ShipmentPrepService {
       }
     }
     return { rows, cents, closes: nothingToShip, notRefundable };
+  }
+
+  /** §BOVEDA-WA-ACC: ¿el retiro lleva accesorios que salen (sin devolver a custodia y con unidades no faltantes)? */
+  private async hasVaultAccessoriesToShip(db: Pick<Tx, 'shipmentVaultAccessoryLine'>, shipmentId: string): Promise<boolean> {
+    const rows = await db.shipmentVaultAccessoryLine.findMany({ where: { shipmentRequestId: shipmentId, returnedAt: null }, select: { quantity: true, missingQty: true } });
+    return rows.some((r) => r.quantity - r.missingQty > 0);
   }
 
   private async lockShipment(tx: Tx, id: string): Promise<void> {
@@ -640,6 +652,295 @@ export class ShipmentPrepService {
     );
   }
 
+  // ================================================================ PATCH …/vault-accessory-lines/:lineId (§BOVEDA-WA-ACC 2.6, BWA-23)
+
+  /**
+   * Palomear «presente» / deshacer UN renglón de accesorio de un RETIRO de bóveda. Mismo esqueleto que `markAccessoryLine`:
+   * dominio ⇒ `400 {field}`; línea de otro envío (o devuelta) ⇒ `404`; candado de fila del envío; `picking` y sin `preparedAt`;
+   * CAS sobre lo leído; bitácora `shipment.vault_accessory_marked`. ⛔ Cero dinero y cero existencias.
+   * `missing` (§2.6, dueño 2026-12-14): las unidades salen del envío y la línea queda `offered` (reembolso por `refund-missing`); el retiro sigue.
+   */
+  async markVaultAccessoryLine(shipmentId: string, lineId: string, body: unknown, actor: RefundActor) {
+    // El contrato nombra el campo `prepStatus` y el valor `prepared`; el enum de la BD es `picked` (como las cartas): se aceptan ambos.
+    const raw = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+    const wire = raw.prepStatus ?? raw.status;
+    const mark = parseAccessoryMarkBody({ ...raw, status: wire === 'prepared' ? 'picked' : wire });
+    const head = await this.prisma.shipmentRequest.findUnique({ where: { id: shipmentId }, select: { id: true } });
+    const line = head ? await this.prisma.shipmentVaultAccessoryLine.findUnique({ where: { id: lineId } }) : null;
+    if (!head || !line || line.shipmentRequestId !== shipmentId || line.returnedAt !== null) throw BusinessException.notFound();
+    assertMarkFitsLine(mark, { kind: 'accessory', quantity: line.quantity });
+    return this.prisma.$transaction(
+      async (tx) => {
+        // 💰 §2.6i: orden único de candados — paquete → retiro → pedidos de origen → línea (marcar y desmarcar toman el candado del paquete).
+        await lockWithdrawalLineContext(tx, shipmentId, lineId);
+        const row = await this.loadRow(tx, shipmentId);
+        if (!row) throw BusinessException.notFound();
+        if (row.status !== 'picking') throw this.notInPreparation(row.status);
+        if (row.preparedAt) {
+          throw BusinessException.conflict('PREPARATION_CLOSED', 'Preparation is closed', { preparedAt: row.preparedAt.toISOString() });
+        }
+        const cur = await tx.shipmentVaultAccessoryLine.findUnique({ where: { id: lineId } });
+        if (!cur || cur.returnedAt !== null) throw BusinessException.notFound();
+        const view = await this.buildView(tx, row);
+        const dto = (r: typeof cur, over: { prepStatus: PreparationItemStatus; missingQty: number; missingReason: MissingReason | null }) => ({
+          id: r.id,
+          accessoryId: r.accessoryId,
+          quantity: r.quantity,
+          prepStatus: over.prepStatus,
+          missingQty: over.missingQty,
+          missingReason: over.missingReason,
+          refundState: over.missingQty > 0 ? (cur.refundState === 'refunded' || cur.refundState === 'closed' ? cur.refundState : 'offered') : 'none',
+        });
+        const targetQty = mark.status === 'missing' ? (mark.missingQty as number) : 0;
+        const targetReason = mark.status === 'missing' ? (mark.missingReason as MissingReason) : null;
+        if (cur.prepStatus === mark.status && cur.missingQty === targetQty && cur.missingReason === targetReason) {
+          return { changed: false, line: dto(cur, { prepStatus: cur.prepStatus, missingQty: cur.missingQty, missingReason: cur.missingReason }), preparation: view.preparation };
+        }
+        // 💰 §2.6i (BWA-59): con alguna fila de reembolso VIVA (no `failed`) la línea no se edita (solo se libera si la fila falla).
+        if (await hasLiveMissingRefund(tx, lineId)) throw BusinessException.conflict('MISSING_REFUND_LOCKED', 'This line has a missing-units refund in progress or done', { lineId });
+        if (cur.refundState === 'refunded' || cur.refundState === 'closed') throw BusinessException.conflict('CONFLICT', 'The missing units of this line were already refunded');
+        const now = new Date();
+        const res = await tx.shipmentVaultAccessoryLine.updateMany({
+          where: { id: lineId, prepStatus: cur.prepStatus, missingQty: cur.missingQty, missingReason: cur.missingReason, returnedAt: null, refundState: { notIn: ['refunded', 'closed'] } },
+          data:
+            mark.status === 'pending'
+              ? { prepStatus: 'pending', prepMarkedAt: null, prepMarkedByUserId: null, missingQty: 0, missingReason: null, refundState: 'none' }
+              : mark.status === 'missing'
+                ? { prepStatus: 'missing', prepMarkedAt: now, prepMarkedByUserId: actor.id, missingQty: targetQty, missingReason: targetReason, refundState: 'offered' }
+                : { prepStatus: 'picked', prepMarkedAt: now, prepMarkedByUserId: actor.id, missingQty: 0, missingReason: null, refundState: 'none', lastAttemptFailed: false },
+        });
+        if (res.count !== 1) throw BusinessException.conflict('CONFLICT', 'Preparation mark changed concurrently');
+        // §2.6b: el faltante se reparte entre las asignaciones de la línea (de dónde salieron las unidades).
+        await setWithdrawalLineMissing(tx, cur, targetQty);
+        // 💰 §2.6i: `offerCents` es INFORMATIVO (se escribe UNA vez al marcar); la oferta de `refund-missing` se calcula en vivo bajo el candado.
+        const offer = mark.status === 'missing' ? await liveMissingOfferCents(tx, lineId) : 0;
+        await tx.shipmentVaultAccessoryLine.update({ where: { id: lineId }, data: { offerCents: offer > 0 ? offer : null } });
+        await tx.auditLog.create({
+          data: {
+            actorUserId: actor.id,
+            actorRole: actor.role,
+            action: 'shipment.vault_accessory_marked',
+            entityType: 'ShipmentRequest',
+            entityId: shipmentId,
+            before: { shipmentVaultAccessoryLineId: lineId, prepStatus: cur.prepStatus, missingQty: cur.missingQty },
+            after: { shipmentVaultAccessoryLineId: lineId, prepStatus: mark.status, missingQty: targetQty, missingReason: targetReason },
+          },
+        });
+        return { changed: true, line: dto(cur, { prepStatus: mark.status, missingQty: targetQty, missingReason: targetReason }), preparation: (await this.buildView(tx, (await this.loadRow(tx, shipmentId))!)).preparation };
+      },
+      { maxWait: 10_000, timeout: 30_000 },
+    );
+  }
+
+  // ================================================================ POST …/vault-accessory-lines/:lineId/refund-missing (§BOVEDA-WA-ACC 2.6, BWA-26/27)
+
+  /**
+   * Reembolsar el faltante ofrecido de una línea de retiro (`@MoneyOut`, super_admin). El monto es la suma por asignación de
+   * `faltantes × precio pagado` (⛔ sin envío). `expectedRefundCents` distinto ⇒ `409 REFUND_PREVIEW_STALE {refundCents}` sin
+   * escribir. Idempotente: CAS `refundState offered→refunded` bajo el candado del retiro + llave `vacc-wmissing:<allocationId>:<faltantes>`;
+   * el segundo clic o el reintento ⇒ `created=false` (200) con los MISMOS reembolsos; sin oferta ⇒ `409 REFUND_NOT_OFFERED`.
+   */
+  async refundVaultAccessoryMissing(
+    shipmentId: string,
+    lineId: string,
+    body: unknown,
+    actor: RefundActor,
+  ): Promise<{ created: boolean; refunds: PaymentRefundDTO[]; missingRefund: { refundCents: number; state: string; lastAttemptFailed: boolean } }> {
+    const expected = (body as { expectedRefundCents?: unknown } | null)?.expectedRefundCents;
+    if (typeof expected !== 'number' || !Number.isInteger(expected) || expected < 1) {
+      throw BusinessException.badRequest('VALIDATION_ERROR', 'expectedRefundCents must be an integer >= 1', { field: 'expectedRefundCents' });
+    }
+    const head = await this.prisma.shipmentVaultAccessoryLine.findUnique({ where: { id: lineId }, select: { shipmentRequestId: true } });
+    if (!head || head.shipmentRequestId !== shipmentId) throw BusinessException.notFound();
+    const existing = async (db: Tx) => db.paymentRefund.findMany({ where: { idempotencyKey: { in: await missingRefundKeysOf(db, lineId) } }, orderBy: { idempotencyKey: 'asc' } });
+    const repeat = async (db: Tx) => {
+      const rows = await existing(db);
+      return { created: false, ids: rows.map((r) => r.id), cents: rows.filter((r) => r.status !== 'failed').reduce((n, r) => n + r.amountCents, 0) };
+    };
+    const out = await this.prisma.$transaction(
+      async (tx) => {
+        // 💰 §2.6i: orden único de candados ANTES de calcular nada que se compare: paquete (ids asc.) → retiro → pedidos de origen (id asc.) → línea.
+        const { orderIds } = await lockWithdrawalLineContext(tx, shipmentId, lineId);
+        const state = async () => tx.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId } });
+        const cur = await state();
+        if (cur.refundState === 'refunded') return repeat(tx);
+        if (cur.refundState === 'closed') throw BusinessException.conflict('REFUND_ALREADY_COVERED', 'The full refund of the order already returned this amount');
+        if (cur.refundState !== 'offered') throw BusinessException.conflict('REFUND_NOT_OFFERED', 'There is no missing-units refund offered for this line', { state: cur.refundState });
+        // §2.6i: la oferta es VIVA y se calcula con los candados tomados (`L`, `Rtomado` de las filas vivas); el monto del 409 es el vigente
+        // tras el candado (⛔ nunca uno previo). `offerCents` es informativo: ni se compara ni se reescribe.
+        const plan = await withdrawalMissingRefundPlan(tx, lineId);
+        const total = plan.reduce((n, r) => n + r.components.amountCents, 0);
+        if (plan.length === 0 || expected !== total) return { stale: total } as const;
+        for (const oid of orderIds) {
+          const order = await tx.order.findUniqueOrThrow({ where: { id: oid }, select: { totalCents: true } });
+          const sum = plan.filter((r) => r.orderId === oid).reduce((n, r) => n + r.components.amountCents, 0);
+          const refunded = await this.ledger.refundedNonFailedCents(tx, oid);
+          if (sum > order.totalCents - refunded) throw BusinessException.conflict('CONFLICT', 'The refund would exceed what remains of the charge', { remainingCents: order.totalCents - refunded });
+        }
+        const attempt = cur.refundAttempt;
+        const now = new Date();
+        const cas = await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: lineId, refundState: 'offered', refundAttempt: attempt }, data: { refundState: 'refunded', refundedAt: now, lastAttemptFailed: false } });
+        if (cas.count !== 1) return repeat(tx);
+        // el contador del renglón de origen cuenta la unidad reembolsada (un `refund-delivered` posterior no la repite); un paquete no es parcial.
+        for (const r of plan.filter((x) => !x.bundle)) {
+          const ok = await tx.$executeRaw`
+            UPDATE "OrderAccessoryLine" SET "refundedQty" = "refundedQty" + ${r.missing}::int WHERE id = ${r.orderAccessoryLineId} AND "refundedQty" + ${r.missing}::int <= quantity`;
+          if (ok !== 1) throw BusinessException.conflict('ACCESSORY_REFUND_EXCEEDS', 'More units than remain refundable', { refundableQty: 0 });
+        }
+        const created = await this.ledger.createRows(
+          tx,
+          plan.map((r) => ({
+            idempotencyKey: missingRefundKey(r.allocationId, r.missing, r.attempt),
+            kind: 'item_delivered' as const,
+            orderId: r.orderId,
+            orderAccessoryLineId: r.orderAccessoryLineId,
+            accessoryQty: r.missing,
+            deliveredReason: 'not_arrived' as const,
+            missingReason: null,
+            reason: `faltante en retiro ${shipmentId}`,
+            components: r.components,
+            // §2.6i: unidades y residuo CONGELADOS en la fila (los lee `L`/`Rtomado` de los pagos siguientes).
+            accBundleId: r.bundle ? r.orderAccessoryLineId : null,
+            bundleUnits: r.bundle ? r.missing : null,
+            carriesResidue: r.carriesResidue,
+            // §2.6j: el reintento de una obligación tras el total nace marcado (la cadena de reintentos conserva la obligación y el residuo).
+            owedAfterTotal: r.owedAfterTotal,
+          })),
+          actor,
+          { shipmentVaultAccessoryLineId: lineId, attempt },
+        );
+        await tx.auditLog.create({
+          data: {
+            actorUserId: actor.id,
+            actorRole: actor.role,
+            action: 'shipment.vault_accessory_missing_refunded',
+            entityType: 'ShipmentRequest',
+            entityId: shipmentId,
+            after: { shipmentVaultAccessoryLineId: lineId, amountCents: total, attempt, refundIds: created.map((c) => c.id) },
+          },
+        });
+        return { created: true, ids: created.map((c) => c.id), cents: total };
+      },
+      { maxWait: 10_000, timeout: 30_000 },
+    );
+    if ('stale' in out) throw BusinessException.conflict('REFUND_PREVIEW_STALE', 'The refund amount changed', { refundCents: out.stale });
+    if (out.created) await this.ledger.executeAndNotify(out.ids, actor);
+    // §2.6f: la respuesta lleva TODAS las filas de la línea (también las vivas de un intento anterior y las `failed`).
+    const executed = await this.prisma.paymentRefund.findMany({ where: { idempotencyKey: { in: await missingRefundKeysOf(this.prisma, lineId) } }, orderBy: { idempotencyKey: 'asc' } });
+    // el estado final se relee: un fallo DEFINITIVO de Stripe ya devolvió la línea a `offered` (BWA-35).
+    const after = await this.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId }, select: { refundState: true, lastAttemptFailed: true } });
+    // §2.6i (BWA-41): un fallo definitivo deja `offered` + `lastAttemptFailed=true` con la oferta VIVA (la fila fallida libera sus unidades y el residuo), nunca 0.
+    const live = after.refundState === 'offered' ? await liveMissingOfferCents(this.prisma, lineId) : 0;
+    const cents = after.refundState === 'offered' ? (live > 0 ? live : out.cents) : out.cents;
+    return { created: out.created, refunds: await this.ledger.toDtos(executed), missingRefund: { refundCents: cents, state: after.refundState, lastAttemptFailed: after.refundState === 'offered' ? after.lastAttemptFailed : false } };
+  }
+
+  /** Momentos (horas desde el primer aviso k=0) de los avisos k=0, k=1 y k=2 de una obligación pendiente (§2.6j, BWA-66). */
+  static readonly OWED_REMINDER_HOURS = [0, 24, 72] as const;
+
+  /**
+   * §2.6j (BWA-66, «solo avisa»; dueño 2026-12-14) — job horario `vault-accessory-owed-notice`. ⛔ NO crea `PaymentRefund` ni llama a Stripe: el
+   * dinero sale únicamente con «Reembolsar» (`@MoneyOut`) de una persona con rol de dinero. Detecta las OBLIGACIONES pendientes (asignación con
+   * fila `failed` + `owedAfterTotal`, sin fila viva/`succeeded` posterior, línea aún `offered`, pedido no en contracargo) y avisa al dueño por
+   * correo: k=0 al detectar, k=1 a las 24 h y k=2 a las 72 h del k=0; luego nada. Idempotente por `OrderNotice` (`vacc-owed`, ref
+   * `<asignación>:<k>`; patrón de `SpeiMailService.sendOnce`): dos corridas simultáneas ⇒ UN correo; un correo que falla libera la marca y se
+   * reintenta la hora siguiente. Lecturas por lote (sin una consulta por fila). Un «Reembolsar» humano resuelve la obligación ⇒ sin más avisos.
+   */
+  async notifyOwedMissingRefunds(now: Date = new Date()): Promise<{ scanned: number; sent: number; failed: number }> {
+    const rows = await this.prisma.paymentRefund.findMany({
+      where: { status: 'failed', owedAfterTotal: true, idempotencyKey: { startsWith: 'vacc-wmissing:' }, order: { status: { not: 'chargeback' } } },
+      select: { idempotencyKey: true, orderId: true },
+    });
+    const orderOf = new Map<string, string>();
+    for (const r of rows) {
+      const k = parseMissingRefundKey(r.idempotencyKey);
+      if (k && r.orderId) orderOf.set(k.allocationId, r.orderId);
+    }
+    if (orderOf.size === 0) return { scanned: 0, sent: 0, failed: 0 };
+    const allocIds = [...orderOf.keys()].sort();
+    // resueltas: alguna fila viva o `succeeded` de la asignación (una consulta para todas)
+    const settled = await this.prisma.paymentRefund.findMany({
+      where: { status: { not: 'failed' }, OR: allocIds.map((id) => ({ idempotencyKey: { startsWith: `vacc-wmissing:${id}:` } })) },
+      select: { idempotencyKey: true },
+    });
+    const settledAllocs = new Set(settled.map((r) => parseMissingRefundKey(r.idempotencyKey)?.allocationId ?? ''));
+    const allocs = await this.prisma.shipmentVaultAccessoryAllocation.findMany({
+      where: { id: { in: allocIds.filter((id) => !settledAllocs.has(id)) } },
+      select: { id: true, shipmentLineId: true, shipmentLine: { select: { refundState: true, shipmentRequestId: true } } },
+      orderBy: { id: 'asc' },
+    });
+    const pending = allocs.filter((a) => a.shipmentLine.refundState === 'offered');
+    if (pending.length === 0) return { scanned: 0, sent: 0, failed: 0 };
+    const notices = await this.prisma.orderNotice.findMany({
+      where: { kind: 'vacc-owed', orderId: { in: [...new Set(pending.map((a) => orderOf.get(a.id) as string))] } },
+      select: { ref: true, createdAt: true },
+    });
+    const sentAt = new Map(notices.map((n) => [n.ref, n.createdAt]));
+    const due: { allocationId: string; lineId: string; shipmentId: string; orderId: string; k: number }[] = [];
+    for (const a of pending) {
+      const first = sentAt.get(`${a.id}:0`);
+      let k = 0;
+      if (first) {
+        k = -1;
+        for (const n of [1, 2]) {
+          if (!sentAt.has(`${a.id}:${n}`) && now.getTime() - first.getTime() >= ShipmentPrepService.OWED_REMINDER_HOURS[n] * 3_600_000) {
+            k = n;
+            break;
+          }
+        }
+      }
+      if (k >= 0) due.push({ allocationId: a.id, lineId: a.shipmentLineId, shipmentId: a.shipmentLine.shipmentRequestId, orderId: orderOf.get(a.id) as string, k });
+    }
+    if (due.length === 0) return { scanned: pending.length, sent: 0, failed: 0 };
+    const owner = await this.prisma.user.findFirst({ where: { isOwner: true }, select: { ...OWNER_SELECT } });
+    if (!owner || !isOwnerAccount(owner) || !this.mail) {
+      this.logger.warn('vault-accessory-owed-notice: no hay dueño activo con correo (o MAIL_PORT): no se avisa; se reintenta la hora siguiente.');
+      return { scanned: pending.length, sent: 0, failed: due.length };
+    }
+    let sent = 0;
+    let failed = 0;
+    for (const d of due) {
+      const ref = `${d.allocationId}:${d.k}`;
+      try {
+        await this.prisma.orderNotice.create({ data: { orderId: d.orderId, kind: 'vacc-owed', ref } });
+      } catch (e) {
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') continue; // otra corrida ya lo reservó
+        failed += 1;
+        this.logger.error(`vault-accessory-owed-notice: no se pudo reservar el aviso (${(e as Error).name})`);
+        continue;
+      }
+      try {
+        const cents = await liveMissingOfferCents(this.prisma, d.lineId);
+        const head = d.k === 0 ? 'Reembolso de faltante pendiente' : `Recordatorio ${d.k}: reembolso de faltante pendiente`;
+        const lines = [
+          head,
+          'Un reembolso total del pedido dejó sin pagar un faltante de bóveda cuyo reembolso falló después. Nadie lo reembolsará solo: hay que presionar «Reembolsar» en el panel de faltantes.',
+          `Retiro: ${d.shipmentId}`,
+          `Línea: ${d.lineId}`,
+          `Monto vivo a reembolsar: MX$${(cents / 100).toFixed(2)}`,
+        ];
+        await this.mail.send({
+          to: owner.email as string,
+          subject: head,
+          text: lines.join('\n\n'),
+          html: mailShell({
+            locale: 'es',
+            title: head,
+            preheader: lines[1].slice(0, 90),
+            blocks: [headingRow(head, 22), spacerRow(24), proseRow(lines[1]), spacerRow(16), ruleRow(), spacerRow(16), ...lines.slice(2).map((t) => monoRow(t))],
+            footerWhy: 'Recibes este correo porque esta dirección es la de la cuenta del dueño de TCG HUNT. Los datos del cliente no van en el correo: están en el panel.',
+          }),
+        });
+        sent += 1;
+      } catch (e) {
+        await this.prisma.orderNotice.deleteMany({ where: { orderId: d.orderId, kind: 'vacc-owed', ref } }).catch(() => undefined);
+        failed += 1;
+        this.logger.error(`vault-accessory-owed-notice: el correo falló para la línea ${d.lineId} (${e instanceof Error ? e.name : 'error'}); se reintenta la hora siguiente.`);
+      }
+    }
+    return { scanned: pending.length, sent, failed };
+  }
+
   // ================================================================ POST …/prepared (§M4-SHIP.5)
 
   async prepare(shipmentId: string, body: unknown, actor: RefundActor) {
@@ -660,7 +961,7 @@ export class ShipmentPrepService {
     try {
       result = await this.prisma.$transaction(
         async (tx) => {
-          await this.lockShipment(tx, shipmentId);
+          await lockShipmentWithBundles(tx, shipmentId); // §2.6i: paquete → retiro (puede cancelar un retiro vacío y devolver unidades)
           const row = (await this.loadRow(tx, shipmentId))!;
           if (row.status !== 'picking') throw this.notInPreparation(row.status);
           if (row.preparedAt) return { outcome: 'already_prepared' as const, refundIds: [], caseIds: [], shipmentId };
@@ -671,6 +972,11 @@ export class ShipmentPrepService {
           const pendingAccessoryCount = view.accLines.filter((a) => a.prepStatus === 'pending').length;
           if (view.preparation.status === 'in_progress' && (view.preparation.pending > 0 || pendingAccessoryCount > 0)) {
             throw BusinessException.conflict('PREPARATION_INCOMPLETE', 'Preparation is incomplete', { pendingCount: view.preparation.pending, pendingAccessoryCount });
+          }
+          // 💰 §BOVEDA-WA-ACC (2.6, BWA-23): un retiro con accesorios `pending` no se da por preparado (⛔ sin escribir nada).
+          const pendingVaultAccessoryCount = await tx.shipmentVaultAccessoryLine.count({ where: { shipmentRequestId: shipmentId, returnedAt: null, prepStatus: 'pending' } });
+          if (pendingVaultAccessoryCount > 0) {
+            throw BusinessException.conflict('VAULT_ACCESSORY_PENDING', 'Some withdrawal accessories are not checked yet', { pendingAccessoryCount: pendingVaultAccessoryCount });
           }
           // SEC-SHIP-A1 (c): bloqueadas con origen SETTLED ⇒ violación de invariante. Una línea ya reembolsada o con
           // caso NO es «bloqueada sin desenlace»: su dinero lo resolvió su propia fila / su caso.
@@ -1004,7 +1310,7 @@ export class ShipmentPrepService {
       // §RETIRO-SALIDA: la pieza sale al enviarse, así que bajo el candado el PERDEDOR de un `enviado` concurrente ya ve sus líneas
       // `withdrawn` (no `available`). Si el envío YA está `enviado|entregado` esta guarda no aplica: su CAS contará 0 y recibirá el
       // 200 idempotente de §R.4.c cláusula 4 (antes las piezas seguían `in_custody` hasta `entregado` y la guarda pasaba).
-      if (to === 'enviado' && row.status !== 'enviado' && row.status !== 'entregado' && !view.lines.some((l) => l.prepStatus === 'picked' && l.available)) {
+      if (to === 'enviado' && row.status !== 'enviado' && row.status !== 'entregado' && !view.lines.some((l) => l.prepStatus === 'picked' && l.available) && !(await this.hasVaultAccessoriesToShip(tx, shipmentId))) {
         throw BusinessException.conflict('CONFLICT', 'Nothing to ship: every line is blocked', { reason: 'nothing_to_ship' });
       }
     }

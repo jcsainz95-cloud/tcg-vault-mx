@@ -89,13 +89,28 @@ describe('§AC.4 GuestQuoteDto / GuestSessionDto', () => {
   });
 });
 
-describe('§AC.5 / criterio 749 — compra con cuenta: accesorios y paquetes se RECHAZAN (422), ⛔ no se ignoran', () => {
+describe('§BOVEDA-WA-ACC (2.1, BWA-5) — compra con cuenta: accesorios y paquetes se ACEPTAN y viajan al servicio (a bóveda)', () => {
   it('QuoteDto y SessionDto DECLARAN accessoryLines y deckPulls (el whitelist no los borra)', async () => {
     const q = (await pipe.transform({ inventoryItemIds: ['i1'], accessoryLines: [{ accessoryId: UUID, quantity: 1 }], deckPulls: [{ pullToken: 't', withEnergyBundle: true }] }, meta(QuoteDto))) as QuoteDto & Record<string, unknown>;
     expect(q.accessoryLines).toHaveLength(1);
     expect(q.deckPulls).toHaveLength(1);
     const s = (await pipe.transform({ inventoryItemIds: ['i1'], accessoryLines: [{ accessoryId: UUID2, quantity: 1 }] }, meta(SessionDto))) as SessionDto & Record<string, unknown>;
     expect(s.accessoryLines).toHaveLength(1);
+  });
+
+  it('un carrito de SOLO accesorios es válido (inventoryItemIds opcional, default []); vacío del todo ⇒ 400', async () => {
+    const q = (await pipe.transform({ accessoryLines: [{ accessoryId: UUID, quantity: 2 }] }, meta(QuoteDto))) as QuoteDto;
+    expect(q.inventoryItemIds).toEqual([]);
+    const s = (await pipe.transform({ accessoryLines: [{ accessoryId: UUID, quantity: 2 }] }, meta(SessionDto))) as SessionDto;
+    expect(s.inventoryItemIds).toEqual([]);
+    await expect(pipe.transform({}, meta(QuoteDto))).rejects.toMatchObject({ status: 400 });
+    await expect(pipe.transform({ inventoryItemIds: [] }, meta(SessionDto))).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('`accessoryId` repetido ⇒ 400 también con cuenta', async () => {
+    await expect(
+      pipe.transform({ accessoryLines: [{ accessoryId: UUID, quantity: 1 }, { accessoryId: UUID, quantity: 1 }] }, meta(QuoteDto)),
+    ).rejects.toMatchObject({ status: 400 });
   });
 
   const orders = { quote: jest.fn(async () => ({})), createSession: jest.fn(async () => ({ reused: false })) };
@@ -106,20 +121,17 @@ describe('§AC.5 / criterio 749 — compra con cuenta: accesorios y paquetes se 
   it.each([
     ['accessoryLines', { accessoryLines: [{ accessoryId: UUID, quantity: 1 }] }],
     ['deckPulls', { deckPulls: [{ pullToken: 't', withEnergyBundle: true }] }],
-    ['deckPulls sin paquete', { deckPulls: [{ pullToken: 't', withEnergyBundle: false }] }],
-  ])('POST /checkout/quote con %s ⇒ 422 ACCESSORIES_REQUIRE_DIRECT_SHIP y el servicio NO corre', async (_n, extra) => {
-    const r = await codeOf(Promise.resolve().then(() => controller.quote('u1', { inventoryItemIds: ['i1'], ...extra } as QuoteDto)));
-    expect(r).toMatchObject({ status: 422, code: 'ACCESSORIES_REQUIRE_DIRECT_SHIP' });
-    expect(orders.quote).not.toHaveBeenCalled();
+  ])('POST /checkout/quote con %s ⇒ el servicio corre CON ellos (⛔ ya no 422 ACCESSORIES_REQUIRE_DIRECT_SHIP)', async (_n, extra) => {
+    await controller.quote('u1', { inventoryItemIds: ['i1'], ...extra } as QuoteDto);
+    expect(orders.quote).toHaveBeenCalledWith(['i1'], 'u1', expect.objectContaining(extra));
   });
 
   it.each([
     ['accessoryLines', { accessoryLines: [{ accessoryId: UUID, quantity: 1 }] }],
     ['deckPulls', { deckPulls: [{ pullToken: 't', withEnergyBundle: true }] }],
-  ])('POST /checkout/session con %s ⇒ 422 y ⛔ ni pedido ni cobro (el servicio NO corre)', async (_n, extra) => {
-    const r = await codeOf(controller.session('u1', { inventoryItemIds: ['i1'], ...extra } as SessionDto, res as never));
-    expect(r).toMatchObject({ status: 422, code: 'ACCESSORIES_REQUIRE_DIRECT_SHIP' });
-    expect(orders.createSession).not.toHaveBeenCalled();
+  ])('POST /checkout/session con %s ⇒ el servicio corre CON ellos', async (_n, extra) => {
+    await controller.session('u1', { inventoryItemIds: ['i1'], ...extra } as SessionDto, res as never);
+    expect(orders.createSession).toHaveBeenCalledWith('u1', ['i1'], undefined, expect.anything(), expect.objectContaining(extra));
   });
 
   it('vacíos ⇒ conducta de hoy (CONTROL)', async () => {

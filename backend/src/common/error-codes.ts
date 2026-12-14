@@ -954,6 +954,15 @@ export const ErrorCode = {
   PHOTO_INVALID: 'PHOTO_INVALID', // 422 foto `{reason}`
   ACCESSORY_REFUND_EXCEEDS: 'ACCESSORY_REFUND_EXCEEDS', // 409 entregado por unidad `{refundableQty}`
   BUNDLE_REFUND_REQUIRES_DECK: 'BUNDLE_REFUND_REQUIRES_DECK', // 409 paquete sin su deck reembolsado
+  // §BOVEDA-WA-ACC (docs/API_CONTRACT_BOVEDA_WA_ACC.md §2.6/§2.7)
+  ACCESSORY_CUSTODY_INSUFFICIENT: 'ACCESSORY_CUSTODY_INSUFFICIENT', // 409 retiro `{accessoryId, available}`
+  BUNDLE_PARTIALLY_WITHDRAWN: 'BUNDLE_PARTIALLY_WITHDRAWN', // 409 reembolso de un paquete con algún componente ya retirado
+  BUNDLE_PARTIAL_MISSING: 'BUNDLE_PARTIAL_MISSING', // 409 preparar un paquete con faltante parcial de sus componentes (todo o nada, P-AC-3)
+  VAULT_ACCESSORY_PENDING: 'VAULT_ACCESSORY_PENDING', // 409 dar por preparado un retiro con accesorios sin palomear `{pendingAccessoryCount}` (BWA-23)
+  ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL: 'ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL', // 409 refund-delivered de unidades que están en un retiro aún no enviado `{shipmentId}`; la vía es marcarlas `missing` (§2.6b, BWA-28)
+  REFUND_ALREADY_COVERED: 'REFUND_ALREADY_COVERED', // 409 refund-missing sobre una línea `closed`: el reembolso total ya devolvió ese monto (§2.6d, BWA-37)
+  MISSING_REFUND_LOCKED: 'MISSING_REFUND_LOCKED', // 409 marcar/desmarcar/cambiar `missingQty` de una línea con fila de reembolso de faltante VIVA `{lineId}` (§2.6i, BWA-59)
+  REFUND_NOT_OFFERED: 'REFUND_NOT_OFFERED', // 409 refund-missing sin faltante ofrecido (`refundState≠offered`) (§2.6, BWA-27)
 
   // ── rev v1.87⟨wishlist⟩ (API_CONTRACT §WSH.4 / §WSH.6) ─────────────────────────────────────────────────────────────
   // 409 — `POST /wishlist` con la misma (carta, acabado) ya deseada (criterio 804). `details: { wishlistItemId, maxPct }`.
