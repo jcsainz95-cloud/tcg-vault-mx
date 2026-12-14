@@ -269,4 +269,126 @@ export function pickupReadyTemplate(p: PickupMailParams & { kind: 'ready' | 'rem
   };
 }
 
+// ------------------------------------------------------------------ §BOVEDA-LAK (retiro de bóveda que se recoge)
+
+export interface VaultPickupMailParams {
+  /** El folio `ENV-…` del retiro. */
+  folio: string;
+  address: string;
+  whatsappUrl: string;
+  /** `how` al crearse · `ready` al preparar · `remind` a los 7/14 días · `overdue` a los 30 (sigue apartado; ⛔ no se cancela solo). */
+  kind: 'how' | 'ready' | 'remind' | 'overdue';
+  days?: number;
+}
+
+const VAULT_PICKUP_COPY = {
+  es: {
+    label: 'CÓMO RECOGER',
+    book: 'AGENDAR CITA POR WHATSAPP',
+    viaWa: 'La cita se agenda por WhatsApp: toca el botón y te respondemos para acordar día y hora.',
+    noAppt: 'Sin cita no podemos entregarte.',
+    free: 'Recoger no tiene costo.',
+    folio: 'Folio',
+    where: (a: string) => `Dirección: ${a}`,
+    titles: {
+      how: 'Agenda tu cita para recoger tu retiro',
+      ready: 'Tu retiro está listo para recoger',
+      remind: 'Tu retiro te espera para recoger en persona',
+      overdue: 'Tu retiro sigue apartado para ti',
+    },
+    intro: (k: VaultPickupMailParams['kind'], f: string, d?: number) =>
+      k === 'how'
+        ? `Pediste recoger tu retiro ${f} en persona. Lo tenemos apartado; agenda tu cita por WhatsApp para recogerlo.`
+        : k === 'ready'
+          ? `Tu retiro ${f} ya está preparado. Agenda tu cita por WhatsApp para recogerlo.`
+          : k === 'remind'
+            ? `Tu retiro ${f} lleva ${d} días esperando. Agenda tu cita por WhatsApp para recogerlo.`
+            : `Tu retiro ${f} lleva ${d} días sin recogerse. Sigue apartado para ti y no lo cancelamos por nuestra cuenta; agenda tu cita por WhatsApp cuando puedas.`,
+  },
+  en: {
+    label: 'HOW TO PICK UP',
+    book: 'SCHEDULE VIA WHATSAPP',
+    viaWa: 'The appointment is scheduled through WhatsApp: tap the button and we will reply to agree on a day and time.',
+    noAppt: 'Without an appointment we cannot hand you the order.',
+    free: 'Pickup is free of charge.',
+    folio: 'Reference',
+    where: (a: string) => `Address: ${a}`,
+    titles: {
+      how: 'Schedule your pickup appointment',
+      ready: 'Your withdrawal is ready for pickup',
+      remind: 'Your withdrawal is waiting for in-person pickup',
+      overdue: 'Your withdrawal is still reserved for you',
+    },
+    intro: (k: VaultPickupMailParams['kind'], f: string, d?: number) =>
+      k === 'how'
+        ? `You asked to pick up your withdrawal ${f} in person. It is set aside for you; schedule your appointment through WhatsApp to collect it.`
+        : k === 'ready'
+          ? `Your withdrawal ${f} is prepared. Schedule your appointment through WhatsApp to collect it.`
+          : k === 'remind'
+            ? `Your withdrawal ${f} has been waiting ${d} days. Schedule your appointment through WhatsApp to collect it.`
+            : `Your withdrawal ${f} has gone ${d} days without being picked up. It is still reserved for you and we will not cancel it on our own; schedule your appointment through WhatsApp whenever you can.`,
+  },
+} as const;
+
+/** «Cómo recoger» / «listo» / recordatorios 7-14 / aviso de 30 días de un retiro de bóveda. SIEMPRE dice que la cita se agenda por WhatsApp y trae el botón. */
+export function vaultPickupTemplate(p: VaultPickupMailParams, locale?: string | null): Omit<MailMessage, 'to'> {
+  const l = norm(locale);
+  const t = VAULT_PICKUP_COPY[l];
+  const title = t.titles[p.kind];
+  const intro = t.intro(p.kind, p.folio, p.days);
+  const lines = [`${t.folio}: ${p.folio}`, t.where(p.address), t.free, t.viaWa, t.noAppt];
+  return {
+    subject: `${BRAND} — ${title} (${p.folio})`,
+    html: wrap(l, title, intro, [
+      eyebrowRow(l === 'es' ? 'TU RETIRO' : 'YOUR WITHDRAWAL', p.folio),
+      headingRow(title, 22),
+      spacerRow(24),
+      proseRow(intro),
+      spacerRow(16),
+      termsBoxRows(t.label, lines),
+      spacerRow(16),
+      ctaRows(p.whatsappUrl, t.book, 'accent'),
+      spacerRow(24),
+    ]),
+    text: [title, '', intro, '', t.label, ...lines, `${t.book}: ${p.whatsappUrl}`, '', BRAND].join('\n'),
+  };
+}
+
+export interface VaultDeliveredMailParams {
+  folio: string;
+  deliveredAt: Date;
+  cards: { name: string; folio: string }[];
+  missingCards: { name: string; folio: string }[];
+  accessories: { name: string; quantity: number; missingQty: number }[];
+}
+
+/** «Entrega registrada» (comprobante, §BOVEDA-LAK 4.3): folio, fecha y hora (CDMX), cartas (nombre y folio de pieza), accesorios con cantidades y faltantes. ⛔ Sin identificación. */
+export function vaultDeliveredTemplate(p: VaultDeliveredMailParams, locale?: string | null): Omit<MailMessage, 'to'> {
+  const l = norm(locale);
+  const es = l === 'es';
+  const title = es ? 'Entrega registrada' : 'Delivery recorded';
+  const intro = es ? `Registramos la entrega en persona de tu retiro ${p.folio} el ${when(p.deliveredAt, l)} (hora de CDMX).` : `We recorded the in-person handover of your withdrawal ${p.folio} on ${when(p.deliveredAt, l)} (Mexico City time).`;
+  const cards = p.cards.map((c) => `${c.name} (${c.folio})`);
+  const acc = p.accessories.filter((a) => a.quantity - a.missingQty > 0).map((a) => `${a.name} × ${a.quantity - a.missingQty}`);
+  const missing = [...p.missingCards.map((c) => `${c.name} (${c.folio})`), ...p.accessories.filter((a) => a.missingQty > 0).map((a) => `${a.name} × ${a.missingQty}`)];
+  const sections: { label: string; lines: string[] }[] = [
+    { label: es ? 'CARTAS ENTREGADAS' : 'CARDS HANDED OVER', lines: cards },
+    { label: es ? 'ACCESORIOS ENTREGADOS' : 'ACCESSORIES HANDED OVER', lines: acc },
+    { label: es ? 'FALTANTES' : 'MISSING', lines: missing },
+  ].filter((x) => x.lines.length > 0);
+  return {
+    subject: `${BRAND} — ${title} (${p.folio})`,
+    html: wrap(l, title, intro, [
+      eyebrowRow(es ? 'TU RETIRO' : 'YOUR WITHDRAWAL', p.folio),
+      headingRow(title, 22),
+      spacerRow(24),
+      proseRow(intro),
+      spacerRow(16),
+      ...sections.flatMap((x) => [termsBoxRows(x.label, x.lines), spacerRow(16)]),
+      spacerRow(16),
+    ]),
+    text: [title, '', intro, '', ...sections.flatMap((x) => [x.label, ...x.lines.map((q) => `- ${q}`), '']), BRAND].join('\n'),
+  };
+}
+
 export { LAK_PICKUP };

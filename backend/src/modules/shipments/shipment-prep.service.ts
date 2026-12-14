@@ -1289,6 +1289,8 @@ export class ShipmentPrepService {
    */
   async assertCanAdvance(tx: Tx, shipmentId: string, to: 'guia' | 'enviado'): Promise<void> {
     const row = (await this.loadRow(tx, shipmentId))!;
+    // §BOVEDA-LAK: un retiro que se RECOGE no tiene guía (cotizar/comprar/capturar guía ⇒ `409`); la entrega es «Entregado en persona».
+    if (to === 'guia' && row.fulfillment === 'pickup_lak') throw BusinessException.conflict('CONFLICT', 'A pickup shipment has no label');
     const view = await this.buildView(tx, row);
     // Las guardas de DINERO van primero (§M4-SHIP.17.2 / SEC-SHIP-A5 (b)): un pedido cuya compra se está
     // devolviendo no avanza aunque le falte «preparado».
