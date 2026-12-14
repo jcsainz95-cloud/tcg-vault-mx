@@ -8,7 +8,7 @@ Anexo de `API_CONTRACT.md` §vault y `API_CONTRACT_LAK_SPEI.md` §A (que dejó �
 
 ## 2. Pedir el retiro (cuenta)
 2.1 `POST /shipments/quote` y `POST /shipments` (retiro) suman `fulfillment?: 'ship'|'pickup_lak'` (default `ship` ⇒ comportamiento de hoy). Con `pickup_lak`: `addressId` ⛔ no se pide ni se lee; `400 VALIDATION_ERROR {field:'fulfillment'}` si llega con `ship` y sin dirección, como hoy.
-2.2 Sin cotización de paquetería ni caja: ⛔ no se llama Skydropx/FedEx ni §ENV3; no hay guía. `shippingCents = 0` (recomendada, §6 pregunta 1), `addressSnapshot = {pickup:'lak'}` (sin datos personales). Con total 0 el retiro nace directo en `solicitado` sin PaymentIntent (misma rama que el código de descuento que deja 0).
+2.2 Sin cotización de paquetería ni caja: ⛔ no se llama Skydropx/FedEx ni §ENV3; no hay guía. `shippingCents = 0` (decidido, §6), `addressSnapshot = {pickup:'lak'}` (sin datos personales). Con total 0 el retiro nace directo en `solicitado` sin PaymentIntent (misma rama que el código de descuento que deja 0).
 2.3 Se admiten cartas, accesorios y paquete de energías (reglas de `API_CONTRACT_BOVEDA_WA_ACC.md` §2.6 y §2.6b: CAS de custodia, asignaciones, VAC-1). Elegibilidad idéntica a la de envío.
 2.4 `lak_pickup_enabled=off` ⇒ `422 PICKUP_DISABLED`; con `on` se ofrece. Es el mismo interruptor de emergencia del anexo LAK_SPEI.
 2.5 **Schema (aditivo):** `ShipmentRequest.fulfillment OrderFulfillment @default(ship)` y `pickupDeliveredAt DateTime?`, `deliveredByUserId String?` (sesión; sin FK dura). Filas viejas = `ship`. CHECK: `pickup_lak ⇒ sin guía (trackingNumber NULL) ∧ shippingCents = 0`.
@@ -18,7 +18,7 @@ Anexo de `API_CONTRACT.md` §vault y `API_CONTRACT_LAK_SPEI.md` §A (que dejó �
 3.2 Sin cita no se entrega (misma nota que LAK). Quien atiende el WhatsApp es la cuenta de trabajo 55 6489 3921; ⛔ ningún número personal.
 3.3 Armado: la cola de M4 trae `fulfillment:'pickup_lak'` y `pickupOverdue` (retiros incluidos; hoy `'ship'` para retiro). Etiqueta «Recoger en persona»; botón WhatsApp de staff con `isLak` (`customer.phone`, `API_CONTRACT_BOVEDA_WA_ACC.md` §1).
 3.4 Al marcar «Preparado»: correo «listo para recoger» (idempotente por retiro) con el mismo botón.
-3.5 **AUTO.** (a) Job `pickup-reminder` cada 6 h, ya existente, extendido a retiros: avisos a los 7 y 14 días y marca `vpickup_overdue` a los 30. Se guardan en `OrderNotice` con `kind` `vpickup_reminder|vpickup_overdue` y `orderId = ShipmentRequest.id` (uuid; sin migración; unicidad `[orderId, kind, ref]`). (b) Reintento por la cola de correo. (c) Vencido a los 30 días: queda marcado `pickupOverdue` en el panel; no se cancela solo (pregunta 2). (d) Sin tablas a mano: todo se deriva del retiro.
+3.5 **AUTO.** (a) Job `pickup-reminder` cada 6 h, ya existente, extendido a retiros: avisos a los 7 y 14 días y marca `vpickup_overdue` a los 30. Se guardan en `OrderNotice` con `kind` `vpickup_reminder|vpickup_overdue` y `orderId = ShipmentRequest.id` (uuid; sin migración; unicidad `[orderId, kind, ref]`). (b) Reintento por la cola de correo. (c) Vencido a los 30 días: queda marcado `pickupOverdue` en el panel; no se cancela solo (decidido, §6). (d) Sin tablas a mano: todo se deriva del retiro.
 
 ## 4. Entrega en persona y comprobante
 4.1 `POST /admin/shipments/:id/delivered-in-person` (existente, staff; precondición: `picking` preparado y sin guía): para retiro `pickup_lak` ⇒ cartas `withdrawn`, accesorios en `entregado`, sin guía. Sin cambio de contrato; AG-25 nunca se dispara (flete 0). Idempotente: 2 pulsaciones ⇒ 1 entrega, 1 correo.
@@ -35,8 +35,9 @@ Anexo de `API_CONTRACT.md` §vault y `API_CONTRACT_LAK_SPEI.md` §A (que dejó �
 - **BLK-6** «Entregado en persona» deja `entregado`, sella `pickupDeliveredAt`/`deliveredByUserId`, manda 1 correo-comprobante con la lista de cartas y accesorios, 0 AG-25; 2 pulsaciones ⇒ 1 entrega.
 - **BLK-7** Faltante en retiro de Lak sigue `WA_ACC §2.6` (oferta de reembolso, no automático) y no bloquea la entrega.
 - **BLK-8** Migración aditiva (2 columnas + enum reutilizado + CHECK), filas viejas intactas; ningún número personal del dueño en el árbol.
+- **BLK-10** La pantalla de retiro (con `pickup_lak`), el correo «Cómo recoger», el «listo para recoger» y los recordatorios de 7, 14 y 30 días dicen explícitamente en es y en que la cita se agenda por WhatsApp y traen el botón «Agendar cita por WhatsApp»; sin cita no se entrega.
+- **BLK-11** A los 30 días sin recoger: aviso + `pickupOverdue`, y el retiro sigue `picking` con sus unidades apartadas; ningún job lo cancela (prueba: 0 cancelaciones tras 31 días simulados).
 - **BLK-9** Cancelar un retiro de Lak devuelve a custodia solo lo no reembolsado ni faltante (VAC-1).
 
-## 6. Preguntas para el dueño
-1. **¿Se cobra envío al recoger en Lak?** **A (recomendada):** sin cobro (misma regla del recoger en persona de la tienda y no hay paquetería). B: cobrar una tarifa de manejo fija que tú fijes.
-2. **Si nadie recoge en 30 días:** **A (recomendada):** se avisa, queda marcado y las piezas siguen apartadas hasta que se recojan o el cliente cancele. B: a los 30 días el retiro se cancela solo y todo vuelve a la bóveda del cliente.
+## 6. Decisiones del dueño (2026-12-14, HECHOS)
+«Si recogen no se cobra, solo dejar claro que se agenda a través de whatsapp. Si no recogen la opción A.» ⇒ recoger en Lak no cobra envío; la cita se agenda por WhatsApp (explícito en pantalla, correo y recordatorios); a los 30 días sin recoger se avisa y el retiro queda apartado hasta que se recoja o el cliente cancele; ⛔ no se cancela solo. Sin preguntas abiertas.
