@@ -3417,24 +3417,28 @@ model ShipmentAccessoryLine {
 // mientras el placement no esté `placed` (CONSTRAINT TRIGGER). Únicos PARCIALES (SQL, Prisma no los expresa):
 // uno por `orderAccessoryLineId` cuando `bundleComponentId IS NULL`, otro por `bundleComponentId`.
 model VaultPlacementAccessoryItem {
-  id                   String                      @id @default(uuid())
+  id                   String                             @id @default(uuid())
   placementId          String
-  placement            VaultPlacement              @relation(fields: [placementId], references: [id], onDelete: Restrict)
+  placement            VaultPlacement                     @relation(fields: [placementId], references: [id], onDelete: Restrict)
   orderAccessoryLineId String
-  orderAccessoryLine   OrderAccessoryLine          @relation(fields: [orderAccessoryLineId], references: [id], onDelete: Restrict)
+  orderAccessoryLine   OrderAccessoryLine                 @relation(fields: [orderAccessoryLineId], references: [id], onDelete: Restrict)
   bundleComponentId    String?
-  bundleComponent      OrderEnergyBundleComponent? @relation(fields: [bundleComponentId], references: [id], onDelete: Restrict)
+  bundleComponent      OrderEnergyBundleComponent?        @relation(fields: [bundleComponentId], references: [id], onDelete: Restrict)
   accessoryId          String
-  accessory            Accessory                   @relation(fields: [accessoryId], references: [id], onDelete: Restrict)
+  accessory            Accessory                          @relation(fields: [accessoryId], references: [id], onDelete: Restrict)
   quantity             Int
-  prepStatus           PreparationItemStatus       @default(pending)
-  missingQty           Int                         @default(0)
+  prepStatus           PreparationItemStatus              @default(pending)
+  missingQty           Int                                @default(0)
   missingReason        MissingReason?
   prepMarkedAt         DateTime?
   prepMarkedByUserId   String? // de la sesión; sin FK dura
-  custodyQty           Int                         @default(0) // unidades HOY en el cajón del cliente
-  createdAt            DateTime                    @default(now())
-  refund               PaymentRefund?              @relation("VaultAccessoryMissingRefund")
+  custodyQty           Int                                @default(0) // unidades HOY en el cajón del cliente
+  // §2.6b (VAC-1, migración 20270106000000): unidades sacadas del cajón por un reembolso (CAS). Invariante (CONSTRAINT TRIGGER):
+  // custodyQty + refundedQty + Σ asignaciones vivas ≤ quantity − missingQty.
+  refundedQty          Int                                @default(0)
+  createdAt            DateTime                           @default(now())
+  refund               PaymentRefund?                     @relation("VaultAccessoryMissingRefund")
+  allocations          ShipmentVaultAccessoryAllocation[]
 
   @@index([placementId])
   @@index([accessoryId])
@@ -3443,23 +3447,46 @@ model VaultPlacementAccessoryItem {
 // Accesorios de un RETIRO de bóveda (comparten el MISMO `ShipmentRequest` y el MISMO cobro que las cartas, BWA-17).
 // `custodyAllocation` = [{ itemId, qty }]: de qué filas de custodia salieron (FIFO) para devolverlas si el retiro se cancela.
 model ShipmentVaultAccessoryLine {
-  id                 String                @id @default(uuid())
+  id                 String                             @id @default(uuid())
   shipmentRequestId  String
-  shipmentRequest    ShipmentRequest       @relation(fields: [shipmentRequestId], references: [id], onDelete: Restrict)
+  shipmentRequest    ShipmentRequest                    @relation(fields: [shipmentRequestId], references: [id], onDelete: Restrict)
   accessoryId        String
-  accessory          Accessory             @relation(fields: [accessoryId], references: [id], onDelete: Restrict)
+  accessory          Accessory                          @relation(fields: [accessoryId], references: [id], onDelete: Restrict)
   quantity           Int
-  prepStatus         PreparationItemStatus @default(pending)
-  missingQty         Int                   @default(0)
+  prepStatus         PreparationItemStatus              @default(pending)
+  missingQty         Int                                @default(0)
   missingReason      MissingReason?
   prepMarkedAt       DateTime?
   prepMarkedByUserId String? // de la sesión; sin FK dura
-  custodyAllocation  Json                  @default("[]")
-  returnedAt         DateTime? // el retiro se canceló antes de salir y las unidades volvieron (CAS)
-  createdAt          DateTime              @default(now())
+  custodyAllocation  Json                               @default("[]") // OBSOLETO desde 20270106000000: manda `allocations` (§2.6b)
+  returnedAt         DateTime? // el retiro se canceló antes de salir y las unidades volvieron (CAS); o la línea quedó vacía (reembolso total)
+  // §2.6 faltante: `none` sin faltante · `offered` faltante pendiente de reembolsar (super_admin) · `refunded` ya reembolsado (CAS).
+  refundState        String                             @default("none") // CHECK: none | offered | refunded
+  refundedAt         DateTime?
+  allocations        ShipmentVaultAccessoryAllocation[]
+  createdAt          DateTime                           @default(now())
 
   @@index([shipmentRequestId])
   @@index([accessoryId])
+}
+
+// §2.6b — de qué fila de custodia salieron las unidades de una línea de retiro (FIFO por `placedAt`). `quantity` = unidades que el
+// retiro tomó de esa fila y siguen atribuidas a él (baja si un reembolso total las saca); `missingQty` ⊆ quantity (faltante marcado);
+// `refundedQty` ⊆ quantity − missingQty (reembolsadas tras el envío, `refund-delivered`). `returnedAt` = el retiro las devolvió (CAS).
+model ShipmentVaultAccessoryAllocation {
+  id             String                      @id @default(uuid())
+  shipmentLineId String
+  shipmentLine   ShipmentVaultAccessoryLine  @relation(fields: [shipmentLineId], references: [id], onDelete: Cascade)
+  vaultItemId    String
+  vaultItem      VaultPlacementAccessoryItem @relation(fields: [vaultItemId], references: [id], onDelete: Restrict)
+  quantity       Int
+  missingQty     Int                         @default(0)
+  refundedQty    Int                         @default(0)
+  returnedAt     DateTime?
+  createdAt      DateTime                    @default(now())
+
+  @@index([shipmentLineId])
+  @@index([vaultItemId])
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════

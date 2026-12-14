@@ -81,7 +81,7 @@ import { CUSTOMER_TIMELINE_EVENTS_SELECT, providerTrackingUrlOf, toCustomerTimel
 import { CustomerRefDTO, ShipPreparationItemDTO, ShipPreparationStateDTO, ShipmentPrepService } from './shipment-prep.service';
 import { ShipAccessoryLineDTO } from './accessory-prep';
 import { AccessoryPhotoDTO, photoDTO } from '../accessories/accessory-dto';
-import { WithdrawWant, custodyOfUser, recordWithdrawalBox, returnWithdrawnToCustody, withdrawFromCustody } from '../orders/vault-accessory-stock';
+import { WithdrawWant, custodyOfUser, recordWithdrawalBox, returnWithdrawnToCustody, withdrawFromCustody, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
 import { CustomerTransferView, ManualRefundService } from '../payments/refunds/manual-refund.service';
 import { PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
 import { customerDisplayName } from '../vault/customer-display-name';
@@ -233,6 +233,10 @@ export interface VaultAccessoryShipLineDTO {
   prepStatus: PreparationItemStatus;
   missingQty: number;
   missingReason: MissingReason | null;
+  /** §2.6 (aditivo): `none` sin faltante · `offered` pendiente de reembolsar · `refunded`. */
+  refundState: 'none' | 'offered' | 'refunded';
+  /** §2.6 (aditivo): el monto del faltante (`refundCents`) y su estado; `null` sin faltante. ⛔ El envío no se reembolsa. */
+  missingRefund: { refundCents: number; state: 'offered' | 'refunded' } | null;
 }
 
 export interface ShipPreparationOrderDTO {
@@ -1704,10 +1708,25 @@ export class ShipmentsService {
   /** §BOVEDA-WA-ACC (2.6): las líneas de accesorio de un retiro, con el accesorio VIGENTE (nombre y foto de hoy). Sin devolver a custodia. */
   private async vaultAccessoryLinesOf(shipmentId: string): Promise<VaultAccessoryShipLineDTO[]> {
     const rows = await this.prisma.shipmentVaultAccessoryLine.findMany({
-      where: { shipmentRequestId: shipmentId, returnedAt: null },
+      // `returnedAt` no nulo = devuelta o vaciada; una línea con faltante ofrecido se sigue mostrando (su reembolso está pendiente).
+      where: { shipmentRequestId: shipmentId, OR: [{ returnedAt: null }, { missingQty: { gt: 0 }, refundState: { not: 'none' } }] },
       include: { accessory: { select: { id: true, name: true, category: true, energyType: true, photoVersion: true } } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
+    const refundOf = new Map<string, { refundCents: number; state: 'offered' | 'refunded' }>();
+    for (const l of rows) {
+      if (l.missingQty <= 0 || l.refundState === 'none') continue;
+      if (l.refundState === 'offered') {
+        const plan = await withdrawalMissingRefundPlan(this.prisma, l.id);
+        refundOf.set(l.id, { refundCents: plan.reduce((n, r) => n + r.components.amountCents, 0), state: 'offered' });
+      } else {
+        const done = await this.prisma.paymentRefund.aggregate({
+          where: { idempotencyKey: { in: (await this.prisma.shipmentVaultAccessoryAllocation.findMany({ where: { shipmentLineId: l.id, missingQty: { gt: 0 } }, select: { id: true, missingQty: true } })).map((a) => `vacc-wmissing:${a.id}:${a.missingQty}`) } },
+          _sum: { amountCents: true },
+        });
+        refundOf.set(l.id, { refundCents: done._sum.amountCents ?? 0, state: 'refunded' });
+      }
+    }
     return rows.map((l) => ({
       id: l.id,
       accessoryId: l.accessoryId,
@@ -1719,6 +1738,8 @@ export class ShipmentsService {
       prepStatus: l.prepStatus,
       missingQty: l.missingQty,
       missingReason: l.missingReason,
+      refundState: l.refundState as VaultAccessoryShipLineDTO['refundState'],
+      missingRefund: refundOf.get(l.id) ?? null,
     }));
   }
 

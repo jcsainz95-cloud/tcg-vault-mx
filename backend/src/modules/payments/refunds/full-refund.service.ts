@@ -534,6 +534,7 @@ export class FullRefundService {
     } else if (reclaimedNow.length > 0) {
       needsManual = true;
     }
+    const emptiedClosed: string[] = [];
     // (f) la colocación pendiente, al final (§18.5). Idempotente por su `status:'pending'`.
     const placement = await tx.vaultPlacement.updateMany({
       where: { orderId, status: 'pending' },
@@ -541,7 +542,13 @@ export class FullRefundService {
     });
     // 💰 §BOVEDA-WA-ACC (2.7, BWA-12): los accesorios en custodia vuelven a `stockQty` (`custodyQty → 0`, CAS) y, con la colocación
     // aún `pending` (la ganamos aquí), lo no colocado; lo ya retirado NO vuelve. Un reclamo acotado a piezas no toca accesorios.
-    if (!opts.onlyItemIds) await restockVaultCustody(tx, orderId, now, { placementCancelledNow: placement.count === 1 });
+    // §2.6c (I3): además saca las unidades de los retiros aún no enviados; los que quedan VACÍOS se cancelan aquí (CAS `picking|guia`).
+    if (!opts.onlyItemIds) {
+      const restocked = await restockVaultCustody(tx, orderId, now, { placementCancelledNow: placement.count === 1 });
+      for (const sid of restocked.emptiedShipmentIds) {
+        if (await this.cancelShipment(tx, sid, trigger, actorUserId, { shipmentRequestId: sid }, [])) emptiedClosed.push(sid);
+      }
+    }
     await tx.order.updateMany({
       where: { id: orderId },
       data: {
@@ -588,7 +595,7 @@ export class FullRefundService {
       reclaimedItemIds: reclaimedNow,
       untouched,
       placementCancelled: placement.count === 1,
-      closedShipmentIds: [],
+      closedShipmentIds: emptiedClosed,
       frozenItemIds: [],
       chargebackNeedsManual: needsManual,
       pieces: pieces.map((p) => ({ ...p, pendingConfirmation: p.state === 'returned' && needsManual })),

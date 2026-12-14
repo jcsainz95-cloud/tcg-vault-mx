@@ -82,6 +82,11 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/payments/refunds/full-refund.service.ts closeShipmentsOnFullRefund#sql#1': [K, 'FOR UPDATE por id'],
   'src/modules/payments/refunds/full-refund.service.ts cancelShipment#updateMany#1': [K, 'CAS por id'],
   'src/modules/payments/refunds/full-refund.service.ts reclaimVaultOnFullRefund#sql#1': [K, 'FOR UPDATE por id'],
+  // §BOVEDA-WA-ACC (2.6b/2.6c): los retiros alcanzados por UNA asignación de custodia de un pedido (solo existen en retiros de cuenta, nunca en una guía de entrada).
+  'src/modules/orders/vault-accessory-stock.ts restockVaultCustody#sql#1': [K, 'retiros con unidades de ESTE pedido (por asignación); una guía de entrada no tiene líneas de accesorio'],
+  'src/modules/orders/vault-accessory-stock.ts restockVaultCustody#sql#2': [K, 'FOR UPDATE por id de esos retiros'],
+  'src/modules/orders/vault-accessory-stock.ts restockVaultCustody#sql#3': [K, 'asignaciones vivas de ESTE pedido en retiros abiertos (por asignación)'],
+  'src/modules/orders/vault-accessory-stock.ts applyVaultAccessoryRefund#sql#1': [K, 'asignaciones de las filas de ESTE renglón; el estado del retiro decide si ya salieron'],
   'src/modules/payments/refunds/refund-reports.service.ts operatorSummary#findMany#1': [O, 'reportes de reembolsos: preparación por operador'],
   'src/modules/payments/refunds/refund-review.ts lockShipmentsOfOrder#findMany#1': [K, 'orderId'],
   'src/modules/payments/refunds/refund-review.ts lockShipmentsOfOrder#sql#1': [K, 'FOR UPDATE por id'],

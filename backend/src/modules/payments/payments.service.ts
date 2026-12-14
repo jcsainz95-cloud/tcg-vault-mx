@@ -1371,7 +1371,8 @@ export class PaymentsService {
         if (accPlacement.status === 'placed') {
           await tx.vaultPlacement.updateMany({
             where: { id: accPlacement.id, status: 'placed' },
-            data: { status: 'cancelled', placedAt: null, placedByUserId: null, locationId: null, cancelledAt: new Date(), cancelledByUserId: null, cancelReason: 'chargeback' },
+            // §2.6c (menor 5): se CONSERVAN placedAt/placedByUserId/locationId (historia de dónde se guardaron las cartas).
+            data: { status: 'cancelled', cancelledAt: new Date(), cancelledByUserId: null, cancelReason: 'chargeback' },
           });
         }
       }

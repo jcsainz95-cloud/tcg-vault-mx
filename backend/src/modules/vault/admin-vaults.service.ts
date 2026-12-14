@@ -143,6 +143,8 @@ export class AdminVaultsService {
         JOIN "VaultPlacement" p ON p.id = i."placementId" AND p."status"::text = 'placed'
         JOIN "Order" o ON o.id = p."orderId"
        WHERE i."custodyQty" > 0 AND o."userId" IS NOT NULL
+         AND o."status"::text NOT IN ('refunded', 'chargeback')
+         AND NOT EXISTS (SELECT 1 FROM "PaymentRefund" pr WHERE pr."orderId" = o.id AND pr."kind"::text = 'order_full' AND pr."status"::text <> 'failed')
        GROUP BY o."userId"`;
     const accUnitsByUser = new Map(accUnitsRows.map((r) => [r.userId, Number(r.units)]));
     if (pieces.length === 0 && missingByUser.size === 0 && accUnitsByUser.size === 0) return { data: [], page: q.page, pageSize: q.pageSize, total: 0 };

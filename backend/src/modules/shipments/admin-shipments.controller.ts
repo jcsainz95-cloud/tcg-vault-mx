@@ -192,7 +192,7 @@ export class AdminShipmentsController {
     return this.prep.markAccessoryLine(id, lineId, body, user);
   }
 
-  /** 💰 §BOVEDA-WA-ACC (2.6, BWA-23) — palomear / deshacer UN accesorio de un RETIRO de bóveda. `missing` ⇒ 409 hasta decidir §4. */
+  /** 💰 §BOVEDA-WA-ACC (2.6, BWA-23/25) — palomear / deshacer UN accesorio de un RETIRO de bóveda. `missing` ⇒ la línea queda `offered` y el retiro sigue. */
   @Patch(':id/vault-accessory-lines/:lineId')
   async markVaultAccessoryLine(
     @Param('id') id: string,
@@ -202,6 +202,25 @@ export class AdminShipmentsController {
   ) {
     await this.shipments.assertOutboundRoute(id);
     return this.prep.markVaultAccessoryLine(id, lineId, body, user);
+  }
+
+  /**
+   * 💰 §BOVEDA-WA-ACC (2.6, BWA-26/27) — reembolsar el faltante ofrecido de una línea de retiro. `@MoneyOut()` + `super_admin` (el operador
+   * recibe `403 MONEY_OUT_FORBIDDEN` auditado). `201` la primera vez, `200` el reintento o el segundo clic (mismo reembolso, cero filas nuevas).
+   */
+  @Post(':id/vault-accessory-lines/:lineId/refund-missing')
+  @MoneyOut()
+  async refundVaultAccessoryMissing(
+    @Param('id') id: string,
+    @Param('lineId') lineId: string,
+    @Body() body: unknown,
+    @CurrentUser() user: { id: string; role: Role },
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.shipments.assertOutboundRoute(id);
+    const r = await this.prep.refundVaultAccessoryMissing(id, lineId, body, user);
+    res.status(r.created ? 201 : 200);
+    return { refunds: r.refunds, missingRefund: { refundCents: r.refundCents, state: r.state } };
   }
 
   /** 💰 ⭐ v1.80 (§M4-SHIP.5) — dar por preparado (y reembolsar lo que falta / abrir casos en un retiro). */

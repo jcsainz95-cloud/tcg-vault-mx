@@ -959,7 +959,8 @@ export const ErrorCode = {
   BUNDLE_PARTIALLY_WITHDRAWN: 'BUNDLE_PARTIALLY_WITHDRAWN', // 409 reembolso de un paquete con algún componente ya retirado
   BUNDLE_PARTIAL_MISSING: 'BUNDLE_PARTIAL_MISSING', // 409 preparar un paquete con faltante parcial de sus componentes (todo o nada, P-AC-3)
   VAULT_ACCESSORY_PENDING: 'VAULT_ACCESSORY_PENDING', // 409 dar por preparado un retiro con accesorios sin palomear `{pendingAccessoryCount}` (BWA-23)
-  VAULT_ACCESSORY_MISSING_UNDECIDED: 'VAULT_ACCESSORY_MISSING_UNDECIDED', // 409 marcar faltante un accesorio de un retiro: el dueño aún no decide §4 (BWA-23)
+  ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL: 'ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL', // 409 refund-delivered de unidades que están en un retiro aún no enviado `{shipmentId}`; la vía es marcarlas `missing` (§2.6b, BWA-28)
+  REFUND_NOT_OFFERED: 'REFUND_NOT_OFFERED', // 409 refund-missing sin faltante ofrecido (`refundState≠offered`) (§2.6, BWA-27)
 
   // ── rev v1.87⟨wishlist⟩ (API_CONTRACT §WSH.4 / §WSH.6) ─────────────────────────────────────────────────────────────
   // 409 — `POST /wishlist` con la misma (carta, acabado) ya deseada (criterio 804). `details: { wishlistItemId, maxPct }`.

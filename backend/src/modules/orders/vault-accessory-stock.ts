@@ -8,8 +8,10 @@
  *     `stockQty` (`restock`); lo ya retirado NO vuelve (criterio 717). Idempotente por el CAS `custodyQty → 0`.
  *  3. `withdrawFromCustody`        — el retiro: CAS por fila `custodyQty = custodyQty − q WHERE custodyQty ≥ q`, FIFO por
  *     `placedAt`; insuficiente ⇒ `409 ACCESSORY_CUSTODY_INSUFFICIENT {accessoryId, available}` (BWA-10).
- *  4. `returnWithdrawnToCustody`   — retiro cancelado antes de salir: las unidades vuelven a su fila (BWA-11), o a
- *     `stockQty` si su colocación ya se canceló (reembolso/contracargo).
+ *  4. `returnWithdrawnToCustody`   — retiro cancelado antes de salir: lo asignado, menos faltante y reembolsado, vuelve a su fila
+ *     (BWA-11); a `stockQty` si su colocación se canceló o su pedido fue reembolsado (BWA-31, ⛔ nunca revive la custodia).
+ *     §2.6b: lo comprometido a un retiro vive en `ShipmentVaultAccessoryAllocation` (FIFO); invariante por fila (trigger en BD):
+ *     `custodyQty + refundedQty + Σ asignaciones vivas ≤ quantity − missingQty`.
  *  5. `custodyOfUser`              — Σ `custodyQty` por usuario y accesorio (⛔ sin tabla de saldo aparte).
  *
  * ⛔ Cero precio de mercado: un accesorio no entra a `totalValueMxnCents` ni a `pieceCount` (BWA-14).
@@ -18,6 +20,7 @@ import { Prisma } from '@prisma/client';
 import { BusinessException } from '../../common/business.exception';
 import { AccessoryPhotoDTO, photoDTO } from '../accessories/accessory-dto';
 import { lockAccessories } from './accessory-stock';
+import { RefundComponents, itemMissingRefundComponents } from '../../common/money';
 import { FitBox, boxSnapshotOf, chooseBox, fitUnitsOf } from './box-fit';
 
 type Tx = Prisma.TransactionClient;
@@ -74,18 +77,44 @@ export async function createVaultAccessoryItems(tx: Tx, placementId: string, ord
 
 // ================================================================ 2. reembolso total / contracargo
 
+/** SQL: el pedido de `o` fue reembolsado en total (o es contracargo): su custodia es definitivamente 0 (§2.6c, B2). */
+const ORDER_NOT_REFUNDED = Prisma.sql`o."status"::text NOT IN ('refunded', 'chargeback')
+  AND NOT EXISTS (SELECT 1 FROM "PaymentRefund" pr WHERE pr."orderId" = o.id AND pr."kind"::text = 'order_full' AND pr."status"::text <> 'failed')`;
+
+const OPEN_STATUSES = ['solicitado', 'picking', 'guia'];
+
 /**
  * §2.7 (total) y §2.8 (contracargo). `placementCancelledNow` = quien llama ganó el CAS `pending → cancelled` de la colocación
  * en ESTA tx ⇒ nada llegó a custodia y vuelve `quantity − missingQty` (la mercancía nunca salió, §AC.6 (5)). Con la colocación
  * `placed`, vuelve lo que SIGA en `custodyQty` (CAS a 0). Un renglón `settledWithoutStock` nunca salió de existencias ⇒ 0.
+ * §2.6c (I3): además SACA de los retiros aún no enviados (`solicitado|picking|guia`) las unidades de este pedido, atómicamente
+ * (asignación y línea bajan, vuelven a `stockQty`, se recalcula la caja); lo ya enviado no vuelve. Devuelve los retiros que
+ * quedaron VACÍOS (sin cartas ni accesorios por enviar) para que quien llama los cancele. Candados: retiros → filas → accesorios.
  * Un renglón cuyas unidades válidas volvieron TODAS pasa `sold → restocked` (como el directo).
  */
-export async function restockVaultCustody(tx: Tx, orderId: string, now: Date, opts: { placementCancelledNow: boolean }): Promise<{ units: number }> {
+export async function restockVaultCustody(
+  tx: Tx,
+  orderId: string,
+  now: Date,
+  opts: { placementCancelledNow: boolean },
+): Promise<{ units: number; emptiedShipmentIds: string[] }> {
+  const none = { units: 0, emptiedShipmentIds: [] as string[] };
   const placement = await tx.vaultPlacement.findUnique({ where: { orderId }, select: { id: true } });
-  if (!placement) return { units: 0 };
+  if (!placement) return none;
+  // (0) retiros con unidades de este pedido: FOR UPDATE antes que las filas (mismo orden que cancelar un retiro: envío → filas).
+  const shipRows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT DISTINCT s.id FROM "ShipmentVaultAccessoryAllocation" a
+      JOIN "ShipmentVaultAccessoryLine" l ON l.id = a."shipmentLineId"
+      JOIN "ShipmentRequest" s ON s.id = l."shipmentRequestId"
+      JOIN "VaultPlacementAccessoryItem" i ON i.id = a."vaultItemId"
+     WHERE i."placementId" = ${placement.id} AND a."returnedAt" IS NULL AND s."status"::text = ANY(${OPEN_STATUSES}::text[])
+     ORDER BY s.id`;
+  if (shipRows.length > 0) {
+    await tx.$queryRaw`SELECT id FROM "ShipmentRequest" WHERE id = ANY(${shipRows.map((r) => r.id)}::text[]) ORDER BY id FOR UPDATE`;
+  }
   const locked = await tx.$queryRaw<{ id: string; custodyQty: number }[]>`
     SELECT id, "custodyQty" FROM "VaultPlacementAccessoryItem" WHERE "placementId" = ${placement.id} ORDER BY id FOR UPDATE`;
-  if (locked.length === 0) return { units: 0 };
+  if (locked.length === 0) return none;
   const custodyOf = new Map(locked.map((r) => [r.id, r.custodyQty]));
   const items = await tx.vaultPlacementAccessoryItem.findMany({
     where: { placementId: placement.id },
@@ -94,12 +123,16 @@ export async function restockVaultCustody(tx: Tx, orderId: string, now: Date, op
   });
   await lockAccessories(tx, items.map((i) => i.accessoryId));
   let units = 0;
-  const perLine = new Map<string, { allBack: boolean; any: boolean }>();
+  const backOf = new Map<string, number>();
   for (const it of items) {
     const inDrawer = custodyOf.get(it.id) ?? 0;
     let leaving = 0;
     if (inDrawer > 0) {
-      const cas = await tx.vaultPlacementAccessoryItem.updateMany({ where: { id: it.id, custodyQty: inDrawer }, data: { custodyQty: 0 } });
+      // B2: la custodia sale Y queda sellada (`refundedQty`) en la misma sentencia ⇒ el invariante cuadra y nada la revive.
+      const cas = await tx.vaultPlacementAccessoryItem.updateMany({
+        where: { id: it.id, custodyQty: inDrawer },
+        data: { custodyQty: 0, refundedQty: { increment: inDrawer } },
+      });
       if (cas.count === 1) leaving = inDrawer;
     } else if (opts.placementCancelledNow) {
       leaving = it.quantity - it.missingQty;
@@ -110,15 +143,70 @@ export async function restockVaultCustody(tx: Tx, orderId: string, now: Date, op
       await addStock(tx, it.accessoryId, back, orderId);
       units += back;
     }
+    backOf.set(it.id, back);
+  }
+  // (1) §2.6c — unidades en retiros abiertos: salen del retiro y vuelven a existencias.
+  const touched = new Map<string, string>(); // shipmentId → status
+  const allocs = await tx.$queryRaw<
+    { id: string; lineId: string; shipmentId: string; itemId: string; quantity: number; missingQty: number; refundedQty: number; accessoryId: string; status: string }[]
+  >`
+    SELECT a.id, a."shipmentLineId" AS "lineId", l."shipmentRequestId" AS "shipmentId", a."vaultItemId" AS "itemId",
+           a.quantity, a."missingQty", a."refundedQty", i."accessoryId", s."status"::text AS status
+      FROM "ShipmentVaultAccessoryAllocation" a
+      JOIN "ShipmentVaultAccessoryLine" l ON l.id = a."shipmentLineId"
+      JOIN "ShipmentRequest" s ON s.id = l."shipmentRequestId"
+      JOIN "VaultPlacementAccessoryItem" i ON i.id = a."vaultItemId"
+     WHERE i."placementId" = ${placement.id} AND a."returnedAt" IS NULL AND s."status"::text = ANY(${OPEN_STATUSES}::text[])
+     ORDER BY a.id`;
+  for (const a of allocs) {
+    const r = a.quantity - a.missingQty - a.refundedQty;
+    if (r <= 0) continue;
+    const cas = await tx.shipmentVaultAccessoryAllocation.updateMany({
+      where: { id: a.id, returnedAt: null, quantity: a.quantity },
+      data: { quantity: a.quantity - r },
+    });
+    if (cas.count !== 1) continue;
+    const lineCas = await tx.$executeRaw`
+      UPDATE "ShipmentVaultAccessoryLine" SET "quantity" = "quantity" - ${r}::int,
+             "returnedAt" = CASE WHEN "quantity" - ${r}::int = 0 THEN ${now} ELSE "returnedAt" END
+       WHERE id = ${a.lineId} AND "quantity" - ${r}::int >= "missingQty"`;
+    if (lineCas !== 1) throw BusinessException.conflict('CONFLICT', 'The withdrawal line changed concurrently');
+    await tx.vaultPlacementAccessoryItem.update({ where: { id: a.itemId }, data: { refundedQty: { increment: r } } });
+    await addStock(tx, a.accessoryId, r, orderId);
+    units += r;
+    backOf.set(a.itemId, (backOf.get(a.itemId) ?? 0) + r);
+    touched.set(a.shipmentId, a.status);
+  }
+  const emptiedShipmentIds: string[] = [];
+  for (const [shipmentId, status] of [...touched].sort(([x], [y]) => cmp(x, y))) {
+    await recalcWithdrawalBox(tx, shipmentId, status);
+    const remaining = await tx.shipmentVaultAccessoryLine.findMany({ where: { shipmentRequestId: shipmentId, returnedAt: null }, select: { quantity: true, missingQty: true } });
+    const toShip = remaining.reduce((n, l) => n + l.quantity - l.missingQty, 0);
+    const cards = await tx.shipmentItem.count({ where: { shipmentRequestId: shipmentId } });
+    if (toShip === 0 && cards === 0) emptiedShipmentIds.push(shipmentId);
+    await tx.auditLog.create({
+      data: {
+        actorUserId: null,
+        actorRole: null,
+        action: 'shipment.vault_accessories_removed_by_refund',
+        entityType: 'ShipmentRequest',
+        entityId: shipmentId,
+        after: { orderId, remainingUnits: toShip, emptied: toShip === 0 && cards === 0 },
+      },
+    });
+  }
+  const perLine = new Map<string, { allBack: boolean; any: boolean }>();
+  for (const it of items) {
+    const valid = !it.orderAccessoryLine.settledWithoutStock;
     const agg = perLine.get(it.orderAccessoryLineId) ?? { allBack: true, any: false };
     agg.any = true;
-    if (!valid || back !== it.quantity - it.missingQty) agg.allBack = false;
+    if (!valid || (backOf.get(it.id) ?? 0) !== it.quantity - it.missingQty) agg.allBack = false;
     perLine.set(it.orderAccessoryLineId, agg);
   }
   for (const [lineId, a] of perLine) {
     if (a.any && a.allBack) await tx.orderAccessoryLine.updateMany({ where: { id: lineId, status: 'sold' }, data: { status: 'restocked', restockedAt: now } });
   }
-  return { units };
+  return { units, emptiedShipmentIds };
 }
 
 // ================================================================ 3. retiro
@@ -129,9 +217,10 @@ export interface WithdrawWant {
 }
 
 /**
- * §2.6 — dentro de la tx SERIALIZABLE del retiro, tras crear el `ShipmentRequest`. FIFO por `placedAt` (desempate por id).
- * Se excluyen las filas de una orden con reembolso total en vuelo (`order_full` no fallido): su custodia ya es del reembolso.
- * `FOR UPDATE OF i` + CAS: dos retiros por la última unidad ⇒ el segundo ve 0 (o reintenta por serialización) ⇒ `409`.
+ * §2.6/§2.6b — dentro de la tx SERIALIZABLE del retiro, tras crear el `ShipmentRequest`. FIFO por `placedAt` (desempate por id).
+ * Se excluyen los pedidos reembolsados (total en vuelo o ya hecho, o contracargo): su custodia es 0 y definitiva (B2).
+ * `FOR UPDATE OF i` + el MISMO CAS que usa el reembolso (`custodyQty ≥ q`): por la última unidad gana uno y el otro `409` (VAC-1).
+ * Cada toma queda registrada en `ShipmentVaultAccessoryAllocation` (fuente de verdad de lo comprometido al retiro).
  */
 export async function withdrawFromCustody(tx: Tx, userId: string, shipmentRequestId: string, wants: readonly WithdrawWant[]): Promise<void> {
   const total = new Map<string, number>();
@@ -143,27 +232,24 @@ export async function withdrawFromCustody(tx: Tx, userId: string, shipmentReques
         JOIN "VaultPlacement" p ON p.id = i."placementId"
         JOIN "Order" o ON o.id = p."orderId"
        WHERE o."userId" = ${userId} AND i."accessoryId" = ${accessoryId} AND i."custodyQty" > 0 AND p."status"::text = 'placed'
-         AND NOT EXISTS (SELECT 1 FROM "PaymentRefund" pr WHERE pr."orderId" = o.id AND pr."kind"::text = 'order_full' AND pr."status"::text <> 'failed')
+         AND ${ORDER_NOT_REFUNDED}
        ORDER BY p."placedAt" ASC, i.id ASC
          FOR UPDATE OF i`;
     const available = rows.reduce((a, r) => a + r.custodyQty, 0);
     if (available < quantity) {
       throw BusinessException.conflict('ACCESSORY_CUSTODY_INSUFFICIENT', 'Not enough units of this accessory in custody', { accessoryId, available });
     }
+    const line = await tx.shipmentVaultAccessoryLine.create({ data: { shipmentRequestId, accessoryId, quantity } });
     let left = quantity;
-    const allocation: { itemId: string; qty: number }[] = [];
     for (const r of rows) {
       if (left === 0) break;
       const take = Math.min(left, r.custodyQty);
       const cas = await tx.$executeRaw`
         UPDATE "VaultPlacementAccessoryItem" SET "custodyQty" = "custodyQty" - ${take}::int WHERE id = ${r.id} AND "custodyQty" >= ${take}::int`;
       if (cas !== 1) throw BusinessException.conflict('ACCESSORY_CUSTODY_INSUFFICIENT', 'Not enough units of this accessory in custody', { accessoryId, available: 0 });
-      allocation.push({ itemId: r.id, qty: take });
+      await tx.shipmentVaultAccessoryAllocation.create({ data: { shipmentLineId: line.id, vaultItemId: r.id, quantity: take } });
       left -= take;
     }
-    await tx.shipmentVaultAccessoryLine.create({
-      data: { shipmentRequestId, accessoryId, quantity, custodyAllocation: allocation as unknown as Prisma.InputJsonValue },
-    });
   }
 }
 
@@ -173,11 +259,17 @@ export async function withdrawFromCustody(tx: Tx, userId: string, shipmentReques
  * `boxReview=false`). ⛔ Solo informa: la tarifa del retiro NO cambia (un solo cobro, `shipment_fee`/la tarifa vigente).
  */
 export async function recordWithdrawalBox(tx: Tx, shipmentRequestId: string, wants: readonly WithdrawWant[], baseFeeCents: number): Promise<void> {
+  const fit = await withdrawalBoxOf(tx, wants, baseFeeCents);
+  if (!fit) return;
+  await tx.shipmentRequest.update({ where: { id: shipmentRequestId }, data: { boxSnapshot: fit.snap as unknown as Prisma.InputJsonValue, boxReview: fit.review } });
+}
+
+async function withdrawalBoxOf(tx: Tx, wants: readonly WithdrawWant[], baseFeeCents: number) {
   const ids = [...new Set(wants.map((w) => w.accessoryId))];
   const rows = await tx.accessory.findMany({ where: { id: { in: ids } }, select: { id: true, category: true, lengthMm: true, widthMm: true, heightMm: true, weightG: true } });
   const byId = new Map(rows.map((r) => [r.id, r]));
   const units = fitUnitsOf(wants.filter((w) => byId.has(w.accessoryId)).map((w) => ({ quantity: w.quantity, accessory: byId.get(w.accessoryId)! })));
-  if (units.length === 0) return;
+  if (units.length === 0) return null;
   const pk = await tx.shippingPackage.findMany({
     where: { active: true, customerFeeCents: { not: null } },
     select: { code: true, label: true, lengthCm: true, widthCm: true, heightCm: true, customerFeeCents: true, sortOrder: true },
@@ -185,15 +277,37 @@ export async function recordWithdrawalBox(tx: Tx, shipmentRequestId: string, wan
   const boxes: FitBox[] = pk.map((r) => ({ ...r, customerFeeCents: r.customerFeeCents as number }));
   const choice = chooseBox(units, boxes);
   const snap = boxSnapshotOf(choice, baseFeeCents, units);
-  if (!choice || !snap) return;
-  await tx.shipmentRequest.update({ where: { id: shipmentRequestId }, data: { boxSnapshot: snap as unknown as Prisma.InputJsonValue, boxReview: choice.review } });
+  if (!choice || !snap) return null;
+  return { snap, review: choice.review };
 }
 
 /**
- * §2.6 «Retiro cancelado o fallido antes de salir» — las unidades vuelven a la fila de custodia de la que salieron (CAS
- * `returnedAt IS NULL` ⇒ una sola devolución por renglón). Si su colocación ya se canceló (reembolso total / contracargo), la
- * unidad no puede volver a custodia de una compra deshecha ⇒ vuelve a `stockQty` (`restock`). Solo los retiros de CUENTA
- * (`orderId IS NULL`) llevan estas líneas.
+ * §2.6c — tras sacar unidades de un retiro por un reembolso total: con guía ya comprada la caja ya no es la que se compró ⇒
+ * `boxReview=true` (staff confirma; sin pasos para el dueño). Antes de la guía se recalcula `boxSnapshot` con lo que queda.
+ */
+async function recalcWithdrawalBox(tx: Tx, shipmentRequestId: string, status: string): Promise<void> {
+  const cur = await tx.shipmentRequest.findUnique({ where: { id: shipmentRequestId }, select: { boxSnapshot: true } });
+  if (!cur || cur.boxSnapshot === null) return;
+  if (status === 'guia') {
+    await tx.shipmentRequest.update({ where: { id: shipmentRequestId }, data: { boxReview: true } });
+    return;
+  }
+  const lines = await tx.shipmentVaultAccessoryLine.findMany({ where: { shipmentRequestId, returnedAt: null }, select: { accessoryId: true, quantity: true, missingQty: true } });
+  const wants = lines.filter((l) => l.quantity - l.missingQty > 0).map((l) => ({ accessoryId: l.accessoryId, quantity: l.quantity - l.missingQty }));
+  const base = (cur.boxSnapshot as { baseFeeCents?: number }).baseFeeCents ?? 0;
+  const fit = wants.length > 0 ? await withdrawalBoxOf(tx, wants, base) : null;
+  if (fit) {
+    await tx.shipmentRequest.update({ where: { id: shipmentRequestId }, data: { boxSnapshot: fit.snap as unknown as Prisma.InputJsonValue, boxReview: fit.review } });
+  } else {
+    await tx.shipmentRequest.update({ where: { id: shipmentRequestId }, data: { boxSnapshot: Prisma.DbNull, boxReview: false } });
+  }
+}
+
+/**
+ * §2.6/§2.6b «Retiro cancelado o fallido antes de salir» — por asignación (CAS `returnedAt IS NULL` ⇒ una sola devolución) vuelve
+ * `quantity − missingQty − refundedQty`, nunca más. Va a la fila de custodia SOLO si su colocación sigue `placed` y su pedido NO
+ * fue reembolsado ni es contracargo (B2); en otro caso a `stockQty` (`restock`): la unidad de una compra deshecha no revive en el
+ * cajón. Solo los retiros de CUENTA (`orderId IS NULL`) llevan estas líneas.
  */
 export async function returnWithdrawnToCustody(tx: Tx, shipmentRequestId: string, now: Date): Promise<{ units: number }> {
   const lines = await tx.shipmentVaultAccessoryLine.findMany({ where: { shipmentRequestId, returnedAt: null }, orderBy: { id: 'asc' } });
@@ -203,22 +317,30 @@ export async function returnWithdrawnToCustody(tx: Tx, shipmentRequestId: string
   for (const l of lines) {
     const cas = await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: l.id, returnedAt: null }, data: { returnedAt: now } });
     if (cas.count !== 1) continue;
-    const alloc = (l.custodyAllocation ?? []) as { itemId: string; qty: number }[];
-    for (const a of alloc) {
-      const [st] = await tx.$queryRaw<{ status: string; orderId: string }[]>`
-        SELECT p."status"::text AS status, p."orderId" FROM "VaultPlacementAccessoryItem" i JOIN "VaultPlacement" p ON p.id = i."placementId"
-         WHERE i.id = ${a.itemId} FOR UPDATE OF i`;
-      if (st?.status === 'placed') {
-        const back = await tx.$executeRaw`
-          UPDATE "VaultPlacementAccessoryItem" SET "custodyQty" = "custodyQty" + ${a.qty}::int
-           WHERE id = ${a.itemId} AND "custodyQty" + ${a.qty}::int <= "quantity" - "missingQty"`;
-        if (back === 1) {
-          units += a.qty;
+    const allocs = await tx.shipmentVaultAccessoryAllocation.findMany({ where: { shipmentLineId: l.id, returnedAt: null }, orderBy: { id: 'asc' } });
+    for (const a of allocs) {
+      const mark = await tx.shipmentVaultAccessoryAllocation.updateMany({ where: { id: a.id, returnedAt: null }, data: { returnedAt: now } });
+      if (mark.count !== 1) continue;
+      const back = a.quantity - a.missingQty - a.refundedQty;
+      if (back <= 0) continue;
+      const [st] = await tx.$queryRaw<{ status: string; orderId: string; live: boolean }[]>`
+        SELECT p."status"::text AS status, p."orderId", (${ORDER_NOT_REFUNDED}) AS live
+          FROM "VaultPlacementAccessoryItem" i JOIN "VaultPlacement" p ON p.id = i."placementId" JOIN "Order" o ON o.id = p."orderId"
+         WHERE i.id = ${a.vaultItemId} FOR UPDATE OF i`;
+      if (st?.status === 'placed' && st.live) {
+        const ok = await tx.$executeRaw`
+          UPDATE "VaultPlacementAccessoryItem" i SET "custodyQty" = i."custodyQty" + ${back}::int
+           WHERE i.id = ${a.vaultItemId}
+             AND i."custodyQty" + ${back}::int + i."refundedQty"
+                 + COALESCE((SELECT SUM(x."quantity") FROM "ShipmentVaultAccessoryAllocation" x WHERE x."vaultItemId" = i.id AND x."returnedAt" IS NULL), 0)
+                 <= i."quantity" - i."missingQty"`;
+        if (ok === 1) {
+          units += back;
           continue;
         }
       }
-      await addStock(tx, l.accessoryId, a.qty, st?.orderId ?? null);
-      units += a.qty;
+      await addStock(tx, l.accessoryId, back, st?.orderId ?? null);
+      units += back;
     }
   }
   return { units };
@@ -244,7 +366,11 @@ export interface CustodyAccessoryDTO {
 /** Σ `custodyQty` por accesorio de UN usuario, con el desglose por pedido. Solo filas con unidades en el cajón. */
 export async function custodyOfUser(db: Pick<Tx, 'vaultPlacementAccessoryItem'>, userId: string): Promise<CustodyAccessoryDTO[]> {
   const rows = await db.vaultPlacementAccessoryItem.findMany({
-    where: { custodyQty: { gt: 0 }, placement: { status: 'placed', order: { userId } } },
+    where: {
+      custodyQty: { gt: 0 },
+      // B2 (§2.6c): un pedido reembolsado en total o en contracargo no deja custodia visible.
+      placement: { status: 'placed', order: { userId, status: { notIn: ['refunded', 'chargeback'] }, refunds: { none: { kind: 'order_full', status: { not: 'failed' } } } } },
+    },
     select: {
       custodyQty: true,
       accessory: { select: { id: true, name: true, category: true, photoVersion: true } },
@@ -267,13 +393,15 @@ export async function custodyOfUser(db: Pick<Tx, 'vaultPlacementAccessoryItem'>,
 // ================================================================ 6. reembolso de un renglón (admin)
 
 /**
- * §2.7 — `POST /admin/orders/:id/accessory-lines/:lineId/refund-delivered` sobre una orden `vault`: las `k` unidades se toman
- * PRIMERO de la custodia (CAS `custodyQty ≥ q` por fila ⇒ vuelven a `stockQty`, `restock`) y el resto son unidades ya retiradas
- * (no vuelven, criterio 717). Una unidad reembolsada no puede retirarse: el CAS del retiro (2.6) la deja fuera. Dos actos
- * simultáneos sobre la última unidad ⇒ uno gana el CAS, el otro `409 CONFLICT`.
+ * §2.7/§2.6b — `POST /admin/orders/:id/accessory-lines/:lineId/refund-delivered` sobre una orden `vault`: las `k` unidades salen
+ * PRIMERO de la custodia (CAS `custodyQty ≥ q` + `refundedQty` en la MISMA sentencia ⇒ vuelven a `stockQty`, `restock`) y el resto
+ * solo puede salir de asignaciones de retiros `enviado|entregado` (ya salieron; no vuelven, criterio 717; CAS por asignación).
+ * Si aún faltan unidades y están en un retiro abierto (`solicitado|picking|guia`) ⇒ `409 ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL
+ * {shipmentId}` (la única vía de sacar una unidad de un retiro abierto es marcarla `missing`); si no hay de dónde ⇒
+ * `409 ACCESSORY_REFUND_EXCEEDS`. Cualquier 409 revierte la tx entera (cero escrituras). Dos actos simultáneos sobre la última
+ * unidad (reembolso contra retiro) ⇒ uno gana el CAS, el otro `409`.
  * Paquete (P-AC-3/P-EN-5, entero): todos sus componentes íntegros en custodia o con faltante marcado, si no
- * `409 BUNDLE_PARTIALLY_WITHDRAWN`; además su deck reembolsado (`409 BUNDLE_REFUND_REQUIRES_DECK`). Ninguna escritura antes de que
- * las guardas pasen. Devuelve las unidades repuestas a existencias.
+ * `409 BUNDLE_PARTIALLY_WITHDRAWN`; además su deck reembolsado (`409 BUNDLE_REFUND_REQUIRES_DECK`). Devuelve las unidades repuestas.
  */
 export async function applyVaultAccessoryRefund(
   tx: Tx,
@@ -284,17 +412,44 @@ export async function applyVaultAccessoryRefund(
 ): Promise<{ restocked: number }> {
   const rows = await guardVaultAccessoryRefund(tx, order, line, deckCovered);
   await lockAccessories(tx, rows.map((r) => r.accessoryId));
-  let want = line.kind === 'energy_bundle' ? Number.POSITIVE_INFINITY : k;
+  const bundle = line.kind === 'energy_bundle';
+  let want = bundle ? Number.POSITIVE_INFINITY : k;
   let restocked = 0;
   for (const r of rows) {
     if (want <= 0 || r.custodyQty <= 0) continue;
     const take = Math.min(want, r.custodyQty);
     const cas = await tx.$executeRaw`
-      UPDATE "VaultPlacementAccessoryItem" SET "custodyQty" = "custodyQty" - ${take}::int WHERE id = ${r.id} AND "custodyQty" >= ${take}::int`;
+      UPDATE "VaultPlacementAccessoryItem" SET "custodyQty" = "custodyQty" - ${take}::int, "refundedQty" = "refundedQty" + ${take}::int
+       WHERE id = ${r.id} AND "custodyQty" >= ${take}::int`;
     if (cas !== 1) throw BusinessException.conflict('CONFLICT', 'The custody of this accessory changed concurrently');
     await addStock(tx, r.accessoryId, take, order.id);
     restocked += take;
     want -= take;
+  }
+  if (!bundle && want > 0) {
+    const allocs = await tx.$queryRaw<{ id: string; shipmentId: string; status: string; room: number }[]>`
+      SELECT a.id, s.id AS "shipmentId", s."status"::text AS status, (a.quantity - a."missingQty" - a."refundedQty") AS room
+        FROM "ShipmentVaultAccessoryAllocation" a
+        JOIN "ShipmentVaultAccessoryLine" l ON l.id = a."shipmentLineId"
+        JOIN "ShipmentRequest" s ON s.id = l."shipmentRequestId"
+       WHERE a."vaultItemId" = ANY(${rows.map((r) => r.id)}::text[]) AND a."returnedAt" IS NULL
+       ORDER BY a."createdAt", a.id
+         FOR UPDATE OF a`;
+    for (const a of allocs) {
+      if (want <= 0) break;
+      if (a.room <= 0 || (a.status !== 'enviado' && a.status !== 'entregado')) continue;
+      const take = Math.min(want, a.room);
+      const cas = await tx.$executeRaw`
+        UPDATE "ShipmentVaultAccessoryAllocation" SET "refundedQty" = "refundedQty" + ${take}::int
+         WHERE id = ${a.id} AND "quantity" - "missingQty" - "refundedQty" >= ${take}::int`;
+      if (cas !== 1) throw BusinessException.conflict('CONFLICT', 'The withdrawal of this accessory changed concurrently');
+      want -= take;
+    }
+    if (want > 0) {
+      const open = allocs.find((a) => a.room > 0 && OPEN_STATUSES.includes(a.status));
+      if (open) throw BusinessException.conflict('ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL', 'These units are in a withdrawal that has not shipped yet', { shipmentId: open.shipmentId });
+      throw BusinessException.conflict('ACCESSORY_REFUND_EXCEEDS', 'More units than remain refundable', { refundableQty: k - want });
+    }
   }
   return { restocked };
 }
@@ -321,4 +476,73 @@ export async function guardVaultAccessoryRefund(
     if (!deckCovered) throw BusinessException.conflict('BUNDLE_REFUND_REQUIRES_DECK', 'The deck of this bundle is not fully refunded');
   }
   return rows;
+}
+
+// ================================================================ 7. faltante en un retiro (§2.6)
+
+/**
+ * §2.6 — staff marca `missing` (o lo deshace) en una línea de retiro: las unidades faltantes se reparten entre sus asignaciones
+ * (FIFO) y la línea queda `refundState='offered'` (o `none` si ya no falta nada). No toca existencias ni custodia: la unidad
+ * perdida no vuelve a ningún lado. Con el reembolso ya hecho (`refunded`) no se puede cambiar (409).
+ */
+export async function setWithdrawalLineMissing(
+  tx: Tx,
+  line: { id: string; refundState: string; quantity: number },
+  missingQty: number,
+): Promise<void> {
+  if (line.refundState === 'refunded') throw BusinessException.conflict('CONFLICT', 'The missing units of this line were already refunded');
+  const allocs = await tx.shipmentVaultAccessoryAllocation.findMany({ where: { shipmentLineId: line.id, returnedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+  let left = missingQty;
+  for (const a of allocs) {
+    const m = Math.min(left, a.quantity - a.refundedQty);
+    left -= m;
+    if (m !== a.missingQty) await tx.shipmentVaultAccessoryAllocation.update({ where: { id: a.id }, data: { missingQty: m } });
+  }
+  if (left > 0) throw BusinessException.conflict('CONFLICT', 'More missing units than the withdrawal holds');
+}
+
+export interface WithdrawalMissingRefundRow {
+  allocationId: string;
+  missing: number;
+  orderId: string;
+  orderAccessoryLineId: string;
+  bundle: boolean;
+  components: RefundComponents;
+}
+
+/**
+ * §2.6 `missingRefund` — por asignación con faltante: `faltantes × unitPriceCents` del renglón de origen (precio PAGADO; ⛔ el
+ * descuento no se resta, como §2.4) con `itemMissingRefundComponents` de SU pedido; un componente de paquete lleva la prorrata
+ * entera del precio del paquete (Σ ≤ precio). El envío no se reembolsa. Filas con importe 0 no existen (no se reembolsan).
+ */
+export async function withdrawalMissingRefundPlan(db: Tx, lineId: string): Promise<WithdrawalMissingRefundRow[]> {
+  const allocs = await db.shipmentVaultAccessoryAllocation.findMany({
+    where: { shipmentLineId: lineId, missingQty: { gt: 0 } },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    include: {
+      vaultItem: {
+        select: {
+          bundleComponentId: true,
+          orderAccessoryLine: { select: { id: true, unitPriceCents: true, orderId: true, order: true } },
+        },
+      },
+    },
+  });
+  const out: WithdrawalMissingRefundRow[] = [];
+  const unitsOfBundle = new Map<string, number>();
+  for (const a of allocs) {
+    const oal = a.vaultItem.orderAccessoryLine;
+    const bundle = a.vaultItem.bundleComponentId !== null;
+    let cents = a.missingQty * oal.unitPriceCents;
+    if (bundle) {
+      if (!unitsOfBundle.has(oal.id)) {
+        const agg = await db.vaultPlacementAccessoryItem.aggregate({ where: { orderAccessoryLineId: oal.id }, _sum: { quantity: true } });
+        unitsOfBundle.set(oal.id, agg._sum.quantity ?? 1);
+      }
+      cents = Math.floor((oal.unitPriceCents * a.missingQty) / (unitsOfBundle.get(oal.id) as number));
+    }
+    if (cents <= 0) continue;
+    out.push({ allocationId: a.id, missing: a.missingQty, orderId: oal.orderId, orderAccessoryLineId: oal.id, bundle, components: itemMissingRefundComponents(oal.order, cents) });
+  }
+  return out;
 }

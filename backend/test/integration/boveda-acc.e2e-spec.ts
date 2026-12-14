@@ -7,7 +7,7 @@
  *  BWA-12 reembolso total · BWA-13 contracargo · BWA-14 sin valuación · BWA-15 migración aditiva · BWA-16 enteros con CHECK ·
  *  BWA-17 un solo envío y un solo cobro · BWA-18 trigger del paquete · BWA-19 paquete por componente · BWA-20 paquete retirado.
  *
- * Las carreras se miden N=10 rondas y se reporta la proporción k/N (O-3).
+ * Las carreras se miden N=30 rondas y se reporta la proporción k/N (O-3).
  */
 import { readFileSync } from 'fs';
 import { join } from 'path';
@@ -20,7 +20,7 @@ import { photoDTO } from '../../src/modules/accessories/accessory-dto';
 import { HUGE_DIMS } from './helpers/accessories-b-db';
 
 const RUN = `bwa${Date.now().toString(36)}`;
-const N = Number(process.env.BWA_RACE_N ?? 10);
+const N = Number(process.env.BWA_RACE_N ?? 30); // VAC-2 (seguridad): carrera de retiro en N=30
 
 describe('💰 §BOVEDA-WA-ACC — accesorios en bóveda y WhatsApp (Postgres real)', () => {
   let h: E2EHarness;
@@ -428,6 +428,7 @@ describe('💰 §BOVEDA-WA-ACC — accesorios en bóveda y WhatsApp (Postgres re
       const addr = await fx.address(w.c.user.id);
       const wd = await fx.withdraw(w.c.token, { addressId: addr.id, accessories: [{ accessoryId: w.a.id, quantity: 2 }] });
       expect(wd.status).toBe(201);
+      await h.prisma.shipmentRequest.update({ where: { id: wd.body.shipmentId }, data: { status: 'enviado', shippedAt: new Date() } }); // ya salió
       const r = await fx.acc.fullRefund(w.orderId, { reason: 'prueba total' });
       expect(r.status).toBe(201);
       expect(await stock(w.a.id)).toEqual({ stockQty: 18, reservedQty: 0 }); // 15 + los 3 que seguían en el cajón
@@ -442,7 +443,8 @@ describe('💰 §BOVEDA-WA-ACC — accesorios en bóveda y WhatsApp (Postgres re
     it('BWA-13 contracargo: custodia a 0, restock de lo que quedaba, colocación cancelled/chargeback sin actor; el reintento del evento no duplica', async () => {
       const w = await custodyWorld(4, 20);
       const addr = await fx.address(w.c.user.id);
-      await fx.expectOk(fx.withdraw(w.c.token, { addressId: addr.id, accessories: [{ accessoryId: w.a.id, quantity: 1 }] }));
+      const wd = await fx.expectOk(fx.withdraw(w.c.token, { addressId: addr.id, accessories: [{ accessoryId: w.a.id, quantity: 1 }] }));
+      await h.prisma.shipmentRequest.update({ where: { id: wd.body.shipmentId }, data: { status: 'enviado', shippedAt: new Date() } }); // ya salió
       expect(await stock(w.a.id)).toEqual({ stockQty: 16, reservedQty: 0 });
       const pi = w.s.body.stripe.paymentIntentId as string;
       const dispute = (id?: string) =>
@@ -679,7 +681,7 @@ describe('💰 §BOVEDA-WA-ACC — accesorios en bóveda y WhatsApp (Postgres re
       expect(await h.prisma.paymentRefund.count({ where: { shipmentRequestId: r.body.shipmentId } })).toBe(0);
     });
 
-    it('BWA-23: PATCH palomea; POST …/prepared ⇒ 409 VAULT_ACCESSORY_PENDING mientras haya pendientes; marcar faltante ⇒ 409 VAULT_ACCESSORY_MISSING_UNDECIDED sin escribir', async () => {
+    it('BWA-23: PATCH palomea; POST …/prepared ⇒ 409 VAULT_ACCESSORY_PENDING mientras haya pendientes; marcar faltante ⇒ la línea queda `offered` sin reembolso ni devolver nada (BWA-25)', async () => {
       const w = await custodyWorld(3);
       const addr = await fx.address(w.c.user.id);
       const r = await fx.withdraw(w.c.token, { addressId: addr.id, accessories: [{ accessoryId: w.a.id, quantity: 2 }] });
@@ -691,11 +693,12 @@ describe('💰 §BOVEDA-WA-ACC — accesorios en bóveda y WhatsApp (Postgres re
       expect(code(blocked)).toBe('409:VAULT_ACCESSORY_PENDING');
       expect(blocked.body.error.details).toEqual({ pendingAccessoryCount: 1 });
       expect((await h.prisma.shipmentRequest.findUniqueOrThrow({ where: { id } })).preparedAt).toBeNull();
-      // faltante ⇒ queda sin decidir
+      // faltante ⇒ oferta de reembolso; nada se devuelve ni se reembolsa solo
       const miss = await mark(id, line.id, { prepStatus: 'missing', missingQty: 1, missingReason: 'damaged' });
-      expect(code(miss)).toBe('409:VAULT_ACCESSORY_MISSING_UNDECIDED');
-      expect(await h.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: line.id } })).toMatchObject({ prepStatus: 'pending', missingQty: 0, missingReason: null });
-      expect(await h.prisma.paymentRefund.count({ where: { shipmentRequestId: id } })).toBe(0);
+      expect(code(miss)).toBe('200:');
+      expect(await h.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: line.id } })).toMatchObject({ prepStatus: 'missing', missingQty: 1, missingReason: 'damaged', refundState: 'offered' });
+      expect(await h.prisma.shipmentVaultAccessoryAllocation.aggregate({ where: { shipmentLineId: line.id }, _sum: { missingQty: true } })).toMatchObject({ _sum: { missingQty: 1 } });
+      expect(await h.prisma.paymentRefund.count({ where: { orderId: w.orderId } })).toBe(0);
       expect((await fx.accessoryItems(w.orderId))[0].custodyQty).toBe(1);
       // dominio y pertenencia
       expect((await mark(id, line.id, { prepStatus: 'nope' })).status).toBe(400);
@@ -708,7 +711,7 @@ describe('💰 §BOVEDA-WA-ACC — accesorios en bóveda y WhatsApp (Postgres re
       expect(ok.body).toMatchObject({ changed: true, line: { id: line.id, prepStatus: 'picked' } });
       const again = await mark(id, line.id, { prepStatus: 'prepared' });
       expect(again.body.changed).toBe(false);
-      expect(await h.prisma.auditLog.count({ where: { entityId: id, action: 'shipment.vault_accessory_marked' } })).toBe(1);
+      expect(await h.prisma.auditLog.count({ where: { entityId: id, action: 'shipment.vault_accessory_marked' } })).toBe(2); // la marca de faltante y el palomeo; repetir no audita de nuevo
       // deshacer y volver a palomear
       expect((await mark(id, line.id, { prepStatus: 'pending' })).body.changed).toBe(true);
       expect(code(await prepared(id))).toBe('409:VAULT_ACCESSORY_PENDING');
