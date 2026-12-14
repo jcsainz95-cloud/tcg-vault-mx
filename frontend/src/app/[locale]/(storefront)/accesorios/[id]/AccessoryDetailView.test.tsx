@@ -46,6 +46,7 @@ describe('AC-F3 · ficha de accesorio', () => {
     expect(screen.queryByText('IVA incluido')).toBeNull();
     expect(screen.getByText(/Cien fundas\./)).toBeInTheDocument();
     expect(screen.getByText('Se envía a tu domicilio. Los accesorios no se guardan en la bóveda.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agregar al carrito' })).toBeInTheDocument();
   });
 
   it('AC-UX-3 · el «+» se apaga en maxQty − enCarrito y «Agregar al carrito» suma lo elegido', async () => {
@@ -126,6 +127,7 @@ describe('AC-UX-4 · ficha con sesión abierta', () => {
     const note = await screen.findByText('Con tu cuenta, los accesorios y las energías se guardan en tu bóveda y los retiras con tus cartas.');
     expect(note.closest('[role="note"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Agregar al carrito' })).toBeInTheDocument();
+    expect(screen.queryByText(/no se guardan en la bóveda/)).toBeNull();
     expect(document.body.textContent).not.toMatch(/cerrar sesión|invitado/i);
   });
 });

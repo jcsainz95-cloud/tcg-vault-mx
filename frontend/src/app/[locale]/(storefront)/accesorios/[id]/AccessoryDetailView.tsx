@@ -137,7 +137,7 @@ export function AccessoryDetailView({ id }: { id: string }) {
               )}
             </div>
           )}
-          <p className="text-sm text-muted">{t('shipsHome')}</p>
+          {!isAuthenticated && <p className="text-sm text-muted">{t('shipsHome')}</p>}
         </div>
       </div>
       <CartAddedToast signal={addedSignal} onDismiss={dismissToast} />
