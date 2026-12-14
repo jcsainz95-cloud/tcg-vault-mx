@@ -2490,7 +2490,7 @@ export interface ClientShipmentAccessoryLineDTO {
   name: string;
   quantity: number;
   missingQty: number;
-  missingRefund?: { state: VaultAccessoryRefundState; lastAttemptFailed: boolean; refundCents?: number } | null;
+  missingRefund: { state: VaultAccessoryRefundState; lastAttemptFailed: boolean; refundCents?: number } | null;
 }
 
 /** `PATCH /admin/shipments/:id/vault-accessory-lines/:lineId` (§2.6). */
