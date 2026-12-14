@@ -42,9 +42,6 @@ export const WishlistSearch = forwardRef<HTMLInputElement>(function WishlistSear
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="font-mono text-[11px] uppercase tracking-label text-muted" aria-hidden>
-        {t('searchTitle')}
-      </p>
       <Input
         ref={ref}
         type="search"
