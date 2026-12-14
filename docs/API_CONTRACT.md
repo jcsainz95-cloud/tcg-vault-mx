@@ -303,7 +303,7 @@
 - GET `/admin/pricing/sync-status` · admin
 - GET `/admin/pricing/pending` · admin
 - GET `/admin/pricing/review-queue` · admin
-- POST `/admin/pricing/review-queue/:id/resolve` · admin
+- POST `/admin/pricing/review-queue/:id/resolve` · admin ⇒ FRENO_PRECIO
 - PUT `/admin/pricing/variant-controls/:cardId/:finish` · admin
 - DELETE `/admin/pricing/variant-controls/:cardId/:finish/bounty` · admin
 - GET `/admin/pricing/card/:cardId` · admin
