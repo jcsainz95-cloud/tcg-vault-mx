@@ -15,6 +15,11 @@ import type {
 
 /** §BOVEDA-WA-ACC (f)(g) BWA-21 BWA-23: accesorios en la colocación y en el retiro; medido contra el CONTRATO. */
 
+const role = { superAdmin: true };
+vi.mock('@/lib/role', async (orig) => ({
+  ...(await orig<typeof import('@/lib/role')>()),
+  useRole: () => ({ role: role.superAdmin ? 'super_admin' : 'vault_operator', setRole: () => {}, isSuperAdmin: role.superAdmin, canSwitchRole: false }),
+}));
 vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, children, ...rest }: { href: unknown; children: React.ReactNode }) => (
     <a href={typeof href === 'string' ? href : '#'} {...rest}>
@@ -121,14 +126,14 @@ describe('§BOVEDA-WA-ACC · tarjeta de colocación con accesorios', () => {
     expect(await within(c).findByText(/o está completo o falta entero/)).toBeInTheDocument();
   });
 
-  it('BWA-23: 409 VAULT_ACCESSORY_MISSING_UNDECIDED en un faltante muestra «pendiente de decisión», sin Reintentar', async () => {
+  it('menor 7: 403 MONEY_OUT_LIMIT_EXCEEDED al marcar un accesorio de colocación se traduce, sin Reintentar', async () => {
     serve([vaultOrder([acc('x4', { quantity: 1, refund: { amountByQtyCents: [5000] } })])]);
-    vi.spyOn(vaccApi, 'setVaultPrepAccessoryItem').mockRejectedValue(new ApiClientError(409, { code: 'VAULT_ACCESSORY_MISSING_UNDECIDED', message: 'x' }));
+    vi.spyOn(vaccApi, 'setVaultPrepAccessoryItem').mockRejectedValue(new ApiClientError(403, { code: 'MONEY_OUT_LIMIT_EXCEEDED', message: 'x' }));
     renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
     const c = await screen.findByTestId('prep-order-vp-1');
     const row = within(c).getByTestId('prep-acc-x4');
     fireEvent.click(within(row).getByRole('button', { name: /No lo encontré/ }));
-    expect(await within(row).findByRole('alert')).toHaveTextContent(/Pendiente de decisión/);
+    expect(await within(row).findByRole('alert')).toHaveTextContent(/supera lo que puedes devolver/);
     expect(within(row).queryByRole('button', { name: /Reintentar/ })).toBeNull();
   });
 
@@ -182,13 +187,41 @@ describe('§BOVEDA-WA-ACC BWA-23 · retiro con accesorios', () => {
     await waitFor(() => expect(spy).toHaveBeenCalledWith('shp-1', 'val-1', expect.objectContaining({ prepStatus: 'picked' })));
   });
 
-  it('faltante en el retiro: 409 VAULT_ACCESSORY_MISSING_UNDECIDED ⇒ «pendiente de decisión»', async () => {
-    serve([withdrawal([line()])]);
-    vi.spyOn(vaccApi, 'setShipVaultAccessoryLine').mockRejectedValue(new ApiClientError(409, { code: 'VAULT_ACCESSORY_MISSING_UNDECIDED', message: 'x' }));
+  const offered = () => line({ prepStatus: 'missing', missingQty: 1, missingReason: 'not_found', missingRefund: { refundCents: 12000, state: 'offered' } });
+
+  it('faltante en el retiro: ya no hay 409 de decisión; la línea ofrece «Reembolsar $120.00» al súper-admin', async () => {
+    role.superAdmin = true;
+    serve([withdrawal([offered()])]);
+    const spy = vi.spyOn(vaccApi, 'refundMissingVaultAccessoryLine').mockResolvedValue({});
     renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
-    const c = await screen.findByTestId('prep-order-shp-1');
-    const row = within(c).getByTestId('prep-vacc-val-1');
-    fireEvent.click(within(row).getByRole('button', { name: /No lo encontré/ }));
-    expect(await within(row).findByRole('alert')).toHaveTextContent(/Pendiente de decisión/);
+    const row = within(await screen.findByTestId('prep-order-shp-1')).getByTestId('prep-vacc-val-1');
+    const btn = within(row).getByRole('button', { name: /Reembolsar/ });
+    expect(btn).toBeEnabled();
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    await waitFor(() => expect(spy).toHaveBeenCalledWith('shp-1', 'val-1', 12000));
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('operador: el botón está deshabilitado y explica por qué', async () => {
+    role.superAdmin = false;
+    serve([withdrawal([offered()])]);
+    renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
+    const row = within(await screen.findByTestId('prep-order-shp-1')).getByTestId('prep-vacc-val-1');
+    expect(within(row).getByRole('button', { name: /Reembolsar/ })).toBeDisabled();
+    expect(within(row).getByText(/Solo un súper-admin/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['REFUND_PREVIEW_STALE', /importe cambió/],
+    ['ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL', /retiro abierto/],
+  ])('reembolso: 409 %s se traduce', async (code, re) => {
+    role.superAdmin = true;
+    serve([withdrawal([offered()])]);
+    vi.spyOn(vaccApi, 'refundMissingVaultAccessoryLine').mockRejectedValue(new ApiClientError(409, { code, message: 'x' }));
+    renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
+    const row = within(await screen.findByTestId('prep-order-shp-1')).getByTestId('prep-vacc-val-1');
+    fireEvent.click(within(row).getByRole('button', { name: /Reembolsar/ }));
+    expect(await within(row).findByRole('alert')).toHaveTextContent(re);
   });
 });

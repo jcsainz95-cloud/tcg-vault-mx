@@ -255,8 +255,8 @@ export function VaultPlacementCard({
         void refetchQueue();
       } else if (err?.status === 409 && err.code === 'BUNDLE_PARTIAL_MISSING') {
         text = tv('accessory.bundlePartialMissing');
-      } else if (err?.status === 409 && err.code === 'VAULT_ACCESSORY_MISSING_UNDECIDED') {
-        text = tv('accessory.missingUndecided');
+      } else if (err?.status === 403 && err.code === 'MONEY_OUT_LIMIT_EXCEEDED') {
+        text = tv('error.limitExceeded');
       } else {
         text = commonError(e, 'other', () => markAcc.mutate(v))?.text;
       }

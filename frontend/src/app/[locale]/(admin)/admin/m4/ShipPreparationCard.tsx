@@ -5,6 +5,7 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-q
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { prepareShipment, retryRefund, setShipPrepAccessoryLine, setShipPrepItem, unprepareShipment } from '@/lib/api';
+import { useRole } from '@/lib/role';
 import { asApiError } from '@/lib/api-client';
 import { useErrorMessage } from '@/components/ui/QueryState';
 import { Badge } from '@/components/ui/Badge';
@@ -36,7 +37,7 @@ import { InPersonDialog, type InPersonTarget } from './InPersonDialog';
 import { canDeliverInPersonFromCard } from '@/lib/api/shipments-in-person';
 import { ShipAccessoryRow, ShipBoxBlock, accessoryDialogLine } from './ShipAccessoryLines';
 import { VaultAccessoryRow } from './VaultAccessoryRow';
-import { setShipVaultAccessoryLine } from '@/lib/api/vault-accessories';
+import { refundMissingVaultAccessoryLine, setShipVaultAccessoryLine } from '@/lib/api/vault-accessories';
 
 /**
  * **La tarjeta de ENVÍO, interactiva** (`DESIGN_SYSTEM §37.3–§37.5` · contrato `§M4-SHIP.3/.5/.6`,
@@ -233,13 +234,59 @@ export function ShipPreparationCard({
       const err = asApiError(e);
       let shown: string | undefined;
       if (err?.status === 409 && err.code === 'PREPARATION_CLOSED') shown = ts('error.closed');
-      // BWA-23: el faltante de un accesorio que ya estaba en custodia espera la decisión del dueño; sin «Reintentar».
-      else if (err?.status === 409 && err.code === 'VAULT_ACCESSORY_MISSING_UNDECIDED') shown = ts('accessory.missingUndecided');
       else shown = commonError(e, 'mark', () => markVaultAcc.mutate(v))?.text;
       if (shown) setVaccErrors((r) => ({ ...r, [v.lineId]: shown }));
     },
     onSettled: () => setVaccBusy(null),
   });
+
+  // §2.6: reembolsar un faltante (solo super_admin). Doble clic seguro: un ref bloquea el 2.º envío y el servidor es idempotente.
+  const { isSuperAdmin } = useRole();
+  const refundInFlight = useRef<Set<string>>(new Set());
+  const [refundBusy, setRefundBusy] = useState<string | null>(null);
+  const refundMissing = useMutation({
+    mutationFn: (v: { lineId: string; cents: number }) => refundMissingVaultAccessoryLine(shipmentId, v.lineId, v.cents),
+    onMutate: (v) => {
+      setRefundBusy(v.lineId);
+      setVaccErrors((r) => {
+        const next = { ...r };
+        delete next[v.lineId];
+        return next;
+      });
+    },
+    onSuccess: (res, v) => {
+      patchShip(qc, shipmentId, (o) => ({
+        ...o,
+        vaultAccessoryLines: (o.vaultAccessoryLines ?? []).map((l) =>
+          l.id === v.lineId ? (res?.line ?? { ...l, missingRefund: { refundCents: v.cents, state: 'refunded' as const } }) : l,
+        ),
+      }));
+      void refetchQueue();
+    },
+    onError: (e, v) => {
+      const err = asApiError(e);
+      let shown: string | undefined;
+      if (err?.status === 409 && err.code === 'REFUND_PREVIEW_STALE') {
+        shown = ts('accessory.refundStale');
+        void refetchQueue();
+      } else if (err?.status === 409 && err.code === 'ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL') shown = ts('accessory.refundInOpenWithdrawal');
+      else if (err?.status === 409 && err.code === 'REFUND_NOT_OFFERED') {
+        shown = ts('accessory.refundNotOffered');
+        void refetchQueue();
+      } else if (err?.status === 403 && err.code === 'MONEY_OUT_LIMIT_EXCEEDED') shown = ts('error.limitExceeded');
+      else shown = commonError(e, 'mark', () => refundMissing.mutate(v))?.text;
+      if (shown) setVaccErrors((r) => ({ ...r, [v.lineId]: shown }));
+    },
+    onSettled: (_d, _e, v) => {
+      refundInFlight.current.delete(v.lineId);
+      setRefundBusy(null);
+    },
+  });
+  function onRefundMissing(lineId: string, cents: number) {
+    if (refundInFlight.current.has(lineId)) return;
+    refundInFlight.current.add(lineId);
+    refundMissing.mutate({ lineId, cents });
+  }
 
   const stepRef = useRef<HTMLParagraphElement>(null);
   const prevStep = useRef(step);
@@ -887,6 +934,10 @@ export function ShipPreparationCard({
                 busy={vaccBusy === line.id}
                 error={vaccErrors[line.id] ?? null}
                 locale={locale}
+                missingRefund={line.missingRefund ?? null}
+                canRefundMissing={isSuperAdmin}
+                refundBusy={refundBusy === line.id}
+                onRefundMissing={line.missingRefund ? () => onRefundMissing(line.id, line.missingRefund!.refundCents) : undefined}
                 onMark={(b) =>
                   markVaultAcc.mutate({
                     lineId: line.id,

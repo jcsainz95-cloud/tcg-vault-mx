@@ -2434,6 +2434,16 @@ export interface VaultAccessoryShipLineDTO {
   prepStatus: PreparationItemStatus;
   missingQty: number;
   missingReason: MissingReason | null;
+  /** §2.6: oferta de reembolso del faltante; el monto lo manda el servidor (⛔ el front no lo calcula). */
+  missingRefund?: { refundCents: number; state: 'offered' | 'refunded' } | null;
+}
+
+/** `POST /admin/shipments/:id/vault-accessory-lines/:lineId/refund-missing` (§2.6, `@MoneyOut`, solo super_admin). */
+export interface RefundMissingVaultAccessoryRequest {
+  expectedRefundCents: number;
+}
+export interface RefundMissingVaultAccessoryResponse {
+  line?: VaultAccessoryShipLineDTO;
 }
 
 /** `PATCH /admin/shipments/:id/vault-accessory-lines/:lineId` (§2.6). */

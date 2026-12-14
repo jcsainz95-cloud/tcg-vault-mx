@@ -5,6 +5,7 @@
 import { apiRequest } from '../api-client';
 import { config } from '../config';
 import type {
+  RefundMissingVaultAccessoryResponse,
   SetShipVaultAccessoryLineRequest,
   SetShipVaultAccessoryLineResponse,
   SetVaultPrepAccessoryItemRequest,
@@ -43,4 +44,16 @@ export async function setShipVaultAccessoryLine(
     method: 'PATCH',
     body,
   });
+}
+
+/** `POST …/vault-accessory-lines/:lineId/refund-missing` (§2.6): reembolsa el faltante; idempotente (el 2.º clic da 200). */
+export async function refundMissingVaultAccessoryLine(
+  shipmentId: string,
+  lineId: string,
+  expectedRefundCents: number,
+): Promise<RefundMissingVaultAccessoryResponse> {
+  return apiRequest<RefundMissingVaultAccessoryResponse>(
+    `/admin/shipments/${shipmentId}/vault-accessory-lines/${lineId}/refund-missing`,
+    { method: 'POST', body: { expectedRefundCents } },
+  );
 }

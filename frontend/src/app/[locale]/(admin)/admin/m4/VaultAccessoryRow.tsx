@@ -41,6 +41,10 @@ export function VaultAccessoryRow({
   bundleRefundCents,
   settledWithoutStock = false,
   refunded = false,
+  missingRefund = null,
+  canRefundMissing = false,
+  refundBusy = false,
+  onRefundMissing,
   onMark,
 }: {
   testId: string;
@@ -60,6 +64,11 @@ export function VaultAccessoryRow({
   bundleRefundCents?: number | null;
   settledWithoutStock?: boolean;
   refunded?: boolean;
+  /** §2.6: oferta de reembolso del faltante (monto del servidor). */
+  missingRefund?: { refundCents: number; state: 'offered' | 'refunded' } | null;
+  canRefundMissing?: boolean;
+  refundBusy?: boolean;
+  onRefundMissing?: () => void;
   onMark: (body: VaultAccessoryMarkBody) => void;
 }) {
   const t = useTranslations('admin.m4.prep.ship.accessory');
@@ -176,6 +185,28 @@ export function VaultAccessoryRow({
         {prepStatus === 'missing' && bundleRefundCents != null && (
           <p className="tabular text-sm text-text print:hidden">{tv('bundleRefundPreview', { amount: formatMoneyCents(bundleRefundCents, locale) })}</p>
         )}
+        {prepStatus === 'missing' && missingRefund?.state === 'offered' && onRefundMissing && (
+          <div className="flex flex-col gap-1 print:hidden" data-testid={`${testId}-refund`}>
+            <p className="tabular text-sm text-text">{t('refundPending', { amount: formatMoneyCents(missingRefund.refundCents, locale) })}</p>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="min-h-[44px] self-start"
+              loading={refundBusy}
+              disabled={!canRefundMissing || refundBusy}
+              aria-describedby={canRefundMissing ? undefined : `${nameId}-ro`}
+              onClick={onRefundMissing}
+            >
+              {t('refundCta', { amount: formatMoneyCents(missingRefund.refundCents, locale) })}
+            </Button>
+            {!canRefundMissing && (
+              <p id={`${nameId}-ro`} className="text-xs text-muted">
+                {t('refundOperatorOnly')}
+              </p>
+            )}
+          </div>
+        )}
+        {prepStatus === 'missing' && missingRefund?.state === 'refunded' && <p className={cn(TAG, 'text-text')}>{t('refunded')}</p>}
         {locked && <p className="text-sm text-text print:hidden">{t('refundedLocked')}</p>}
         {error && (
           <p role="alert" className="text-sm text-text">

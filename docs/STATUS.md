@@ -138,11 +138,12 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 - Medido: `boveda-acc.e2e` 29/29; 5/5 mutantes mueren; e2e vault/boveda/accessor/ship/pay/refund 63 suites 1068 pruebas verdes; unit 676/676; tsc y eslint limpios.
 - Abierto (dueño): §4 faltante de accesorio ya en custodia (A reembolso / B reponer). (arquitecto): el contrato dice `prepared`, el enum es `picked`; la API acepta ambos y responde `picked`.
 
-## Frontend (frontend) — 2026-12-14 · §BOVEDA-WA-ACC (BWA-1..24, lado front) · local, sin push · pendiente gate qa + seguridad-lead
-- Hecho: WhatsApp bóveda; checkout/retiro con accesorios; (f) `VaultAccessoryRow` en `VaultPlacementCard` (palomeo, faltante k, paquete todo o nada, reembolso del servidor, BWA-21); (g) foto solo de `photo.thumbUrl`; (i) pestaña «Accesorios» staff + «N accesorios» en `VaultsView` (oculto si 0, BWA-24); BWA-22 nota en la cotización de retiro; BWA-23 palomeo «presente» y «Pedido preparado» bloqueado en `ShipPreparationCard` (`vaultAccessoryLines`).
-- Errores es/en (claves locales en `admin.m4.prep`, no en `error.*`: la portada tiene trinquete de bytes): `BUNDLE_PARTIAL_MISSING`, `VAULT_ACCESSORY_MISSING_UNDECIDED` («pendiente de decisión», sin Reintentar), `VAULT_ACCESSORY_PENDING`. API nueva en `lib/api/vault-accessories.ts`.
-- Alineado con backend 87286534: retiro manda solo `prepStatus:'picked'` y lee `{changed,line,preparation}`; `VAULT_ACCESSORY_PENDING` usa `pendingAccessoryCount`; caja del retiro sale por `order.box` (`ShipBoxBlock`, ya existente).
-- Medido: tsc 0; eslint 0 errores; vitest COMPLETO 7639/7639 (13 skipped); portada bajo tope (errores de retiro movidos a `shipments.err*`). Móvil NO medido.
+## Frontend (frontend) — 2026-12-14 · §BOVEDA-WA-ACC (BWA-1..32, lado front) · local, sin push · pendiente re-gate qa + seguridad-lead
+- Hecho: WhatsApp bóveda; checkout/retiro con accesorios; `VaultAccessoryRow` (palomeo, faltante, paquete, BWA-21..24) en colocación y retiro; pestaña «Accesorios» staff.
+- §2.6 faltante: marcar `missing` ya no da 409; la línea muestra «Reembolsar {monto}» (monto = `missingRefund.refundCents` del servidor) -> `POST …/refund-missing {expectedRefundCents}`; operador lo ve deshabilitado con explicación; 409 `REFUND_PREVIEW_STALE`/`ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL`/`REFUND_NOT_OFFERED` traducidos; doble clic bloqueado por ref. Quitado `VAULT_ACCESSORY_MISSING_UNDECIDED` (código, claves, tests).
+- Menor 7: 403 `MONEY_OUT_LIMIT_EXCEEDED` traducido en `VaultPlacementCard`. Menor 8: teléfonos de prueba WhatsApp ahora `55 0000 1234`. Cliente: `/vault/accessories` solo pinta lo que llega; no depende de pedidos reembolsados.
+- SUPUESTO: forma de la respuesta de `refund-missing` y de `missingRefund` en la línea no está en el contrato; tipada `{line?}` y `{refundCents,state}` (confirmar con backend).
+- Medido: tsc 0; eslint 0 errores; vitest COMPLETO 7642/7642 (13 skipped); claves nuevas en `admin.m4.prep` (fuera de la portada). Móvil NO medido.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
