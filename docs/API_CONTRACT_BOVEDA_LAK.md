@@ -8,7 +8,7 @@ Anexo de `API_CONTRACT.md` §vault y `API_CONTRACT_LAK_SPEI.md` §A (que dejó �
 
 ## 2. Pedir el retiro (cuenta)
 2.1 `POST /shipments/quote` y `POST /shipments` (retiro) suman `fulfillment?: 'ship'|'pickup_lak'` (default `ship` ⇒ comportamiento de hoy). Con `pickup_lak`: `addressId` ⛔ no se pide ni se lee; `400 VALIDATION_ERROR {field:'fulfillment'}` si llega con `ship` y sin dirección, como hoy.
-2.2 Sin cotización de paquetería ni caja: ⛔ no se llama Skydropx/FedEx ni §ENV3; no hay guía. `shippingCents = 0` (decidido, §6), `addressSnapshot = {pickup:'lak'}` (sin datos personales). Con total 0 el retiro nace directo en `solicitado` sin PaymentIntent (misma rama que el código de descuento que deja 0).
+2.2 Sin cotización de paquetería ni caja: ⛔ no se llama Skydropx/FedEx ni §ENV3; no hay guía. `shippingCents = 0` (decidido, §6), `addressSnapshot = {pickup:'lak'}` (sin datos personales). Con total 0 el retiro nace directo en `picking` (no `solicitado`: BLK-11 y la entrega en persona §4.1 lo exigen) sin PaymentIntent, igual que el retiro gratis por código de descuento. Migración aditiva `20270111000000_boveda_lak_pickup` en `ShipmentRequest`: `fulfillment` (default `ship`), `pickupDeliveredAt`, `deliveredByUserId`, CHECK de que `pickup_lak` no lleva guía ni envío.
 2.3 Se admiten cartas, accesorios y paquete de energías (reglas de `API_CONTRACT_BOVEDA_WA_ACC.md` §2.6 y §2.6b: CAS de custodia, asignaciones, VAC-1). Elegibilidad idéntica a la de envío.
 2.4 `lak_pickup_enabled=off` ⇒ `422 PICKUP_DISABLED`; con `on` se ofrece. Es el mismo interruptor de emergencia del anexo LAK_SPEI.
 2.5 **Schema (aditivo):** `ShipmentRequest.fulfillment OrderFulfillment @default(ship)` y `pickupDeliveredAt DateTime?`, `deliveredByUserId String?` (sesión; sin FK dura). Filas viejas = `ship`. CHECK: `pickup_lak ⇒ sin guía (trackingNumber NULL) ∧ shippingCents = 0`.
@@ -37,7 +37,7 @@ Anexo de `API_CONTRACT.md` §vault y `API_CONTRACT_LAK_SPEI.md` §A (que dejó �
 - **BLK-8** Migración aditiva (2 columnas + enum reutilizado + CHECK), filas viejas intactas; ningún número personal del dueño en el árbol.
 - **BLK-10** La pantalla de retiro (con `pickup_lak`), el correo «Cómo recoger», el «listo para recoger» y los recordatorios de 7, 14 y 30 días dicen explícitamente en es y en que la cita se agenda por WhatsApp y traen el botón «Agendar cita por WhatsApp»; sin cita no se entrega.
 - **BLK-11** A los 30 días sin recoger: aviso + `pickupOverdue`, y el retiro sigue `picking` con sus unidades apartadas; ningún job lo cancela (prueba: 0 cancelaciones tras 31 días simulados).
-- **BLK-9** Cancelar un retiro de Lak devuelve a custodia solo lo no reembolsado ni faltante (VAC-1).
+- **BLK-9** Un retiro `pickup_lak` en `picking` SÍ se cancela a mano (cliente o staff; no hay pago que reembolsar); los retiros pagados por paquetería siguen sin cancelación manual. Es la única vía: ningún job cancela (BLK-11). Cancelar devuelve a custodia solo lo no reembolsado ni faltante (VAC-1).
 
 ## 6. Decisiones del dueño (2026-12-14, HECHOS)
 «Si recogen no se cobra, solo dejar claro que se agenda a través de whatsapp. Si no recogen la opción A.» ⇒ recoger en Lak no cobra envío; la cita se agenda por WhatsApp (explícito en pantalla, correo y recordatorios); a los 30 días sin recoger se avisa y el retiro queda apartado hasta que se recoja o el cliente cancele; ⛔ no se cancela solo. Sin preguntas abiertas.
