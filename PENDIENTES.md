@@ -8,6 +8,16 @@
 > sus cuerpos **verbatim**; la de abajo manda sobre ellas.
 
 
+## 2026-12-14 — Abiertos de §BOVEDA-WA-ACC (qa R9 APROBADO 41ebe47d; seguridad-lead R9 APROBADO 1a941888)
+
+| ID | Qué | Medido | Dueño | Comprobación |
+|---|---|---|---|---|
+| VAC-3 | `vault-accessory-stock.ts` 902 líneas y N+1 por paquete. Caduca 2027-01-31. | 2026-12-14 (seguridad R9) | backend | `wc -l backend/src/modules/orders/vault-accessory-stock.ts` |
+| VAC-5 | Reembolso de envío fallido en Stripe solo hace `logger.warn` (`shipments.service.ts:2241-2255`), sin aviso al dueño. Caduca 2027-01-31. | 2026-12-14 | backend | grep `logger.warn` en ese rango |
+| R7-1 | Paquetes descubiertos sin candado (`vault-accessory-stock.ts:862-871`); reducida porque el job ya no pasa por ahí. Caduca 2027-01-31. | 2026-12-14 | backend | STATUS seguridad |
+| R8-3 | NO MEDIDO: que Stripe rechace un reembolso sobre un cargo disputado (doble pago contracargo + fila en vuelo). Probar en modo prueba de Stripe. Caduca 2027-01-31. | 2026-12-14 | backend + devops | prueba en Stripe test |
+| QA-R9-MENORES | (1) «luego solo la línea del informe diario» (`API_CONTRACT_BOVEDA_WA_ACC_2.md:45`) sin implementar (`spend-alert.mail.ts:256`) o el arquitecto quita la frase; (2) prueba que mate «sin filtro de resueltas» (`shipment-prep.service.ts:868`) con varias asignaciones; aserción del título de 64b (vac5:308). | 2026-12-14 (qa R9) | backend / arquitecto | STATUS QA |
+
 ## 2026-12-10 — Abiertos de §BOVEDA-REMEDIAR (qa y seguridad-lead APROBADO, 8edadce5) y §CS-RECUPERA (qa RECHAZADO)
 
 | ID | Qué | Medido | Dueño | Comprobación |
