@@ -99,3 +99,13 @@ describe('accessoryItemsOf — integridad (BWA-72)', () => {
     }
   });
 });
+
+describe('accessoryItemsOf — orden estable de orderRefs', () => {
+  it('el mismo conjunto en otro orden de filas da el mismo cuerpo', () => {
+    const mk = (o: string) => row({ accId: 'a', quantity: 1, custodyQty: 1, placement: { order: { id: o, orderNumber: o } } });
+    const x = accessoryItemsOf([mk('o2'), mk('o1'), mk('o3')]);
+    const y = accessoryItemsOf([mk('o3'), mk('o2'), mk('o1')]);
+    expect(x).toEqual(y);
+    expect(x[0].orderRefs.map((r) => r.orderId)).toEqual(['o1', 'o2', 'o3']);
+  });
+});

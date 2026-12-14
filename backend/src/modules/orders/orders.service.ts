@@ -2571,7 +2571,8 @@ export class OrdersService {
       },
     });
     if (!order) throw BusinessException.notFound();
-    if (!isAdmin && order.userId !== userId) throw BusinessException.forbidden('FORBIDDEN');
+    // BWA-76: un pedido ajeno es 404, igual que uno inexistente (no revela que existe).
+    if (!isAdmin && order.userId !== userId) throw BusinessException.notFound();
     // (`?? []`: los dobles de las suites legacy devuelven la fila sin relaciones.)
     const shipment = order.fulfillmentMode === 'direct_ship' ? activeShipment(order.shipmentRequests ?? []) : undefined;
     const refundedCents = refundedCentsOf(order.refunds ?? []);

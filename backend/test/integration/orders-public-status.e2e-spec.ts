@@ -151,7 +151,7 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
     // Mutación: una segunda tabla de mapeo con una fila distinta (p. ej. `cancelado ⇒ 'cancelado'`).
   });
 
-  it('PO-6 / PO-7 — orden `vault` ⇒ `shipment:null`; línea con caso `open` ⇒ `items[].replacement.status:open`; `refunded` con SPEI pending ⇒ `refund.byTransferCents>0`; sin `reason`/CLABE/actor; orden ajena ⇒ 403 sin cuerpo', async () => {
+  it('PO-6 / PO-7 — orden `vault` ⇒ `shipment:null`; línea con caso `open` ⇒ `items[].replacement.status:open`; `refunded` con SPEI pending ⇒ `refund.byTransferCents>0`; sin `reason`/CLABE/actor; orden ajena ⇒ 404 sin cuerpo', async () => {
     const u = await db.mkUser('PO-6');
     const tok = await db.loginCustomer(u.email!);
     const drawer = await db.mkDrawer();
@@ -176,11 +176,11 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
     expect(line2.replacement).toEqual({ status: 'refunded', reason: 'damaged', refund: { amountCents: 52885, byTransferCents: 52885, transferStatus: 'pending' } });
     const json = JSON.stringify(o.body);
     expect(json).not.toMatch(/motivo interno|012345678901234567|openedBy|resolvedBy|marketRef|referenceCents/);
-    // PO-7: orden ajena ⇒ 403 sin cuerpo de envío
+    // PO-7: orden ajena ⇒ 404 sin cuerpo de envío
     const other = await db.mkUser('PO-7');
     const tok2 = await db.loginCustomer(other.email!);
     const denied = await db.clientOrder(vo.order.id, tok2);
-    expect(denied.status).toBe(403);
+    expect(denied.status).toBe(404);
     expect(JSON.stringify(denied.body)).not.toMatch(/shipment|publicStatus/);
     // Mutación: proyectar el caso sin filtrar campos; quitar la guarda de dueño.
   });

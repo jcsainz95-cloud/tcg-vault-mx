@@ -69,6 +69,7 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   // ---------------------------------------------------------------- orders / payments
   'src/modules/orders/order-refund.service.ts requestFullRefund#sql#1': [K, 'FOR UPDATE por id de los retiros de la orden'],
   'src/modules/orders/orders.service.ts resolveChargebackInventory#findFirst#1': [K, 'orderId (la fila de entrada no tiene orden)'],
+  'src/modules/orders/order-mirror.service.ts shipmentsOf#findMany#1': [K, 'orderId (espejo del pedido §BOVEDA-WA-ACC_4: los envíos de ESE pedido, no recorre por tipo)'],
   'src/modules/payments/payments.service.ts onPaymentSucceeded#updateMany#1': [K, 'CAS por id'],
   'src/modules/payments/payments.service.ts tryCaptureStripeFee#updateMany#1': [K, 'CAS por id (§D9: solo FEE_INCLUDED y stripeFeeCents NULL; no toca estado ni importes)'],
   'src/modules/payments/payments.service.ts reconcileStripeFees#findMany#1': [O, 'Conciliación §D9 8.3: solo lee id y PaymentIntent de retiros/envíos cobrados (outbound de pago) sin costo real; escribe por tryCaptureStripeFee'],

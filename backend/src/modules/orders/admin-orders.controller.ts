@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { OrderMirrorService } from './order-mirror.service';
+import { Body, Controller, Get, Headers, HttpCode, Optional, Param, Post, Query } from '@nestjs/common';
 import { customerEmailOrBlank } from '../../common/customer-email';
 import { FulfillmentMode, OrderFailureReason, OrderFulfillment, OrderStatus, PaymentMethodKind, Prisma, Role } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -54,6 +55,8 @@ export class AdminOrdersController {
     private readonly refunds: OrderRefundService,
     private readonly ledger: RefundLedgerService,
     private readonly manual: ManualRefundService,
+    // §BOVEDA-WA-ACC_4: el MISMO armado de envíos que ve el cliente (missingCount, trackingUrl, cancelReason); `@Optional()` por pruebas a mano.
+    @Optional() private readonly mirror?: OrderMirrorService,
   ) {}
 
   @Get()
@@ -292,6 +295,7 @@ export class AdminOrdersController {
       shippedRefundReasonAt,
       shippedRefundReasonBy,
     });
+    const mirrorShipments = new Map((this.mirror ? await this.mirror.shipmentsOf(id) : []).map((s) => [s.id, s]));
     const refundDtos = await this.ledger.toDtos(rows);
     // ⭐ v1.80.2 (§M4-SHIP.15.13): las transferencias SPEI de los casos de esta orden — SOLO súper-admin (dinero y PII).
     const manualRows = user.role === Role.super_admin ? await this.prisma.manualRefund.findMany({ where: { orderId: id }, select: { id: true, status: true, amountCents: true } }) : null;
@@ -339,6 +343,7 @@ export class AdminOrdersController {
         };
       }),
       shipments: shipmentRequests.map((s) => ({
+        ...(mirrorShipments.get(s.id) ?? {}),
         id: s.id,
         status: s.status,
         kind: s.userId ? 'vault_withdrawal' : 'guest_direct_ship',

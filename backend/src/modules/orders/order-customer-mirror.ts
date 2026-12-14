@@ -130,10 +130,8 @@ export async function accessoryUnitsByOrder(db: Pick<Prisma.TransactionClient, '
 
 /**
  * `client` = viaja al cliente · `excluded` = nunca (costo, margen, notas, ubicación, folio, actor, PII ajena, banderas de revisión) ·
- * `client_pending` = el contrato (§4.2 «SÍ (nuevo)») la manda al cliente pero aún NO se emite (queda anotado en docs/STATUS.md;
- * `customerOrderOf` la descarta igual que `excluded` hasta que exista su proyección).
  */
-export type OrderFieldClass = 'client' | 'excluded' | 'client_pending';
+export type OrderFieldClass = 'client' | 'excluded';
 
 /** Claves de primer nivel de `GET /admin/orders/:id` (`AdminOrderDetailDTO`) y su destino (tabla de `_4` §4.2). Default = excluido. */
 export const ORDER_FIELD_CLASS: Record<string, OrderFieldClass> = {
@@ -165,12 +163,13 @@ export const ORDER_FIELD_CLASS: Record<string, OrderFieldClass> = {
   items: 'client',
   accessoryLines: 'client',
   refundedCents: 'client',
-  refunds: 'client_pending',
-  manualRefunds: 'client_pending',
-  manualRefundedCents: 'client_pending',
-  shipments: 'client_pending',
-  vaultPlacement: 'client_pending', // → `vaultStatus {status}`
-  vaultPieces: 'client_pending',
+  refunds: 'client',
+  manualRefunds: 'client',
+  manualRefundedCents: 'client',
+  shipments: 'client',
+  vaultPlacement: 'excluded', // el cliente recibe `vaultStatus {status}` (⛔ id)
+  vaultStatus: 'client',
+  vaultPieces: 'client',
   refundReviewPending: 'excluded',
   fullRefundReview: 'excluded',
   fullRefundClosedAt: 'excluded',
@@ -200,7 +199,9 @@ export const ORDER_ITEM_FIELD_CLASS: Record<string, OrderFieldClass> = {
   replacement: 'client',
   unitDiscountCents: 'client',
   unitPriceBeforeDiscountCents: 'client',
-  fulfillmentState: 'client_pending', // → `lineStatus`
+  fulfillmentState: 'excluded', // el cliente recibe `lineStatus`
+  lineStatus: 'client',
+  replacedCard: 'client',
   orderItemId: 'excluded',
   deliveredRefund: 'excluded',
   remedy: 'excluded',

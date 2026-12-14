@@ -1,4 +1,5 @@
 import { customerOrderOf } from './order-customer-mirror';
+import { OrderMirrorService, withMirror } from './order-mirror.service';
 import { Body, Controller, Get, HttpCode, Ip, Optional, Param, Post, Query, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
@@ -34,6 +35,8 @@ export class OrdersController {
     private readonly claims: OrderClaimService,
     // v1.102⟨mkt-fase2⟩ (§MKT.H.2): `@Optional()` por las pruebas que construyen el controller a mano.
     @Optional() private readonly measurement?: MeasurementService,
+    // §BOVEDA-WA-ACC_4: el espejo del pedido; `@Optional()` por las pruebas que construyen el controller a mano.
+    @Optional() private readonly mirror?: OrderMirrorService,
   ) {}
 
   @RequirePhone()
@@ -126,7 +129,8 @@ export class OrdersController {
   @Get('orders/:orderId')
   async get(@CurrentUser('id') userId: string, @Param('orderId') orderId: string) {
     // §BOVEDA-WA-ACC_4 (ESPEJO): lista blanca campo por campo; lo no clasificado como `client` no sale (default = excluido).
-    return customerOrderOf(await this.orders.getOrder(userId, orderId));
+    const detail = await this.orders.getOrder(userId, orderId); // 404 si es ajeno (BWA-76)
+    return customerOrderOf(this.mirror ? withMirror(detail, await this.mirror.forOrder(orderId)) : detail);
   }
 
   @Post('orders/:orderId/request-invoice')

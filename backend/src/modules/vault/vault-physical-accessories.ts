@@ -113,6 +113,8 @@ export function accessoryItemsOf(rows: readonly AccessoryCustodyRow[], alert: (m
     else a.orderRefs.push({ orderId: o.id, orderNumber: o.orderNumber, qty, bundleDeckName: deck });
     by.set(i.accessory.id, a);
   }
+  // `findMany` sin orden: el orden de `orderRefs` sale fijo (pedido, luego paquete) para que dos lecturas den el MISMO cuerpo.
+  for (const a of by.values()) a.orderRefs.sort((x, y) => cmp(x.orderId, y.orderId) || cmp(x.bundleDeckName ?? '', y.bundleDeckName ?? ''));
   const rank = (a: PhysicalAccessoryItemDTO) => (a.missingQty > 0 ? 0 : a.pendingQty > 0 ? 1 : a.inWithdrawalQty > 0 ? 2 : 3);
   return [...by.values()].sort((x, y) => rank(x) - rank(y) || cmp(x.name, y.name) || cmp(x.accessoryId, y.accessoryId));
 }

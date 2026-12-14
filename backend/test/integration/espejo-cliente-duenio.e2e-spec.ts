@@ -260,7 +260,7 @@ describe('§BOVEDA-WA-ACC_3/_4 — espejo cliente ↔ dueño (Postgres real)', (
     it('BWA-76 un pedido ajeno no se lee', async () => {
       const other = await fx.customer('ajeno');
       const r = await h.api('GET', `/orders/${w.o1.orderId}`, { token: other.token });
-      expect([403, 404]).toContain(r.status);
+      expect(r.status).toBe(404);
       expect(JSON.stringify(r.body)).not.toContain('accessoryLines');
     });
   });
