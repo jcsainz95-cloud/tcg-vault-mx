@@ -25,6 +25,7 @@ import { SealedVaultPanel } from '@/components/domain/SealedVaultPanel';
 import { ClaimableOrdersNotice } from '@/components/domain/claimable/ClaimableOrdersNotice';
 import { WithdrawalsList } from './WithdrawalsList';
 import { VaultAccessoriesPanel } from './VaultAccessoriesPanel';
+import { VaultPhysicalPanel } from './VaultPhysicalPanel';
 import { VAULT_WITHDRAWALS_TAB, WITHDRAWAL_REQUESTED_KEY } from './vaultTabs';
 
 type SortKey = 'default' | 'set' | 'value_desc' | 'value_asc';
@@ -32,8 +33,8 @@ type SortKey = 'default' | 'set' | 'value_desc' | 'value_asc';
 // v1.23-sealed-sales: pestaña «Sellado» — superficie dedicada del producto cerrado (§3 GET /vault/sealed).
 // §33.4 (Stream A): cuarta pestaña «Retiros» — un retiro es una acción sobre la bóveda. Es la única
 // direccionable por URL (`/vault?tab=retiros`): la enlazan el detalle del retiro y el flujo de solicitar.
-type VaultTab = 'pieces' | 'masterSet' | 'sealed' | 'accessories' | 'withdrawals';
-const VAULT_TABS: VaultTab[] = ['pieces', 'masterSet', 'sealed', 'accessories', 'withdrawals'];
+type VaultTab = 'pieces' | 'physical' | 'masterSet' | 'sealed' | 'accessories' | 'withdrawals';
+const VAULT_TABS: VaultTab[] = ['pieces', 'physical', 'masterSet', 'sealed', 'accessories', 'withdrawals'];
 
 /**
  * Ordena los holdings en cliente. `set` usa `card.setName` (localeCompare, desempate
@@ -105,6 +106,7 @@ export function VaultView() {
   const [tab, setTab] = useState<VaultTab>(startOnWithdrawals ? 'withdrawals' : 'pieces');
   const tabRefs = useRef<Record<VaultTab, HTMLButtonElement | null>>({
     pieces: null,
+    physical: null,
     masterSet: null,
     sealed: null,
     accessories: null,
@@ -260,6 +262,13 @@ export function VaultView() {
       {tab === 'masterSet' && (
         <div id="vault-panel-masterSet" role="tabpanel" aria-labelledby="vault-tab-masterSet" className="gutter py-8">
           <MasterSetPanel mode="user_vault_self" onBuyMissing={cart.add} />
+        </div>
+      )}
+
+      {/* §BOVEDA-WA-ACC_4 §4.4: «Qué debe haber» visto por el cliente (espejo del panel). */}
+      {tab === 'physical' && (
+        <div id="vault-panel-physical" role="tabpanel" aria-labelledby="vault-tab-physical" className="gutter py-8">
+          <VaultPhysicalPanel />
         </div>
       )}
 

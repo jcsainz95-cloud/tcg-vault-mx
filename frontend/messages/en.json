@@ -835,6 +835,7 @@
     },
     "tabs": {
       "pieces": "Pieces",
+      "physical": "Your drawer",
       "masterSet": "Master set",
       "sealed": "Sealed",
       "accessories": "Accessories",
@@ -12347,6 +12348,81 @@
       "undo": "Undo",
       "doneUndo": "{folio}: undone, the piece is back in the list.",
       "errGeneric": "Could not change it. Try again."
+    }
+  },
+  "mirror": {
+    "accessories": {
+      "title": "Accessories and energies",
+      "units": "{count, plural, one {# unit} other {# units}}",
+      "state": {
+        "custody": "In drawer",
+        "pending": "To be placed",
+        "missing": "Missing",
+        "inWithdrawal": "In withdrawal"
+      },
+      "fromOrders": "Orders: {orders}",
+      "fromBundle": "Bundle: {deck}",
+      "includedInCounts": "Includes {count, plural, one {# unit} other {# units}} of accessories and energies."
+    },
+    "vault": {
+      "tab": "Your drawer",
+      "title": "What should be in your drawer",
+      "help": "What we keep in your name and the state of each item. Energies are counted one by one; the bundle is named on the order.",
+      "empty": "Nothing is stored in your name yet.",
+      "cardsTitle": "Cards",
+      "counts": {
+        "label": "Summary",
+        "inDrawer": "in your drawer",
+        "pendingPlacement": "to be placed",
+        "missing": "missing",
+        "inWithdrawal": "{count, plural, one {in a withdrawal} other {in withdrawals}}",
+        "total": "{count, plural, other {should be in your vault}}"
+      },
+      "state": {
+        "in_drawer": "In your drawer",
+        "pending_placement": "To be placed",
+        "missing": "Missing",
+        "in_withdrawal": "In a withdrawal"
+      },
+      "prepared": "Prepared",
+      "shipment": {
+        "picking": "Preparing",
+        "guia": "Label created",
+        "enviado": "Shipped"
+      }
+    },
+    "order": {
+      "shippingFee": "Shipping charged",
+      "refundsTitle": "Refunds",
+      "refundState": {
+        "pending": "In progress",
+        "succeeded": "Done",
+        "failed": "Failed; we are reviewing it"
+      },
+      "lineStatus": {
+        "ready": "Ready",
+        "replaced": "Replaced",
+        "preparing": "Being prepared"
+      },
+      "vaultStatus": "Status in your vault: {status}",
+      "shipmentsTitle": "Withdrawals and shipments",
+      "shipmentRow": "{status} · {carrier} · tracking {tracking}",
+      "shipmentMissing": "{count, plural, one {# missing} other {# missing}}",
+      "noCarrier": "no carrier",
+      "noTracking": "no tracking",
+      "accessoryUnits": "{count, plural, one {# accessory} other {# accessories}}",
+      "accessories": {
+        "label": "Accessories and energies",
+        "bundleLine": "Energy bundle · {deck} · {total}",
+        "line": "{name} ×{n} · {total}",
+        "refunded": "Refunded ×{k}",
+        "missingQty": "Missing ×{n}",
+        "missingRefund": {
+          "offered": "We are offering you a refund for the missing item.",
+          "refunded": "Missing item refunded: {amount}.",
+          "closed": "Missing item closed without a refund."
+        }
+      }
     }
   }
 }

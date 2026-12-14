@@ -1516,6 +1516,8 @@ export interface OrderItemDTO {
   unitDiscountCents?: number;
   /** 💰 §DSC.6 (v1.110.3): el precio por unidad ANTES del descuento (= cobrado + rebaja), lo proyecta el servidor; solo con rebaja > 0. ⛔ El front no lo suma (DCO-F6). */
   unitPriceBeforeDiscountCents?: number;
+  /** §BOVEDA-WA-ACC_4 §4.2: estado de la línea sin jerga (`ready` · `replaced` · `preparing`). Ausente ⇒ servidor anterior. */
+  lineStatus?: 'ready' | 'replaced' | 'preparing';
 }
 
 /**
@@ -1577,6 +1579,8 @@ export interface CheckoutSessionResponse {
 
 export interface OrderSummaryDTO {
   id: string;
+  /** §BOVEDA-WA-ACC_3 §3.2 (BWA-75): Σ `quantity` de las líneas de accesorios (paquete = 1). Ausente o 0 ⇒ no se pinta. */
+  accessoryUnits?: number;
   userId?: string;
   /**
    * Folio legible (`TCG-000123`, columna `Order.orderNumber` desde v1.21). **Contrato v1.68
@@ -1647,6 +1651,14 @@ export interface OrderDetailDTO {
   stripePaymentIntentId?: string;
   /** 💰 §DSC.6 (914): solo si la orden lleva código (`DiscountRedemption`); sin él, la clave se omite (I-1). */
   discount?: OrderDiscountDTO;
+  /** §BOVEDA-WA-ACC_3 §3.2 + _4 §4.3 (BWA-74/80): accesorios y energías del pedido, con faltante y reembolso. `[]` o ausente ⇒ nada. */
+  accessoryLines?: CustomerOrderAccessoryLineDTO[];
+  /** §BOVEDA-WA-ACC_4 §4.2 (espejo, nuevos): envío cobrado, reembolsos con monto y estado, retiros/envíos y estado de la bóveda. */
+  shippingFeeCents?: number;
+  refunds?: CustomerOrderRefundDTO[];
+  refundedCents?: number;
+  shipments?: CustomerOrderShipmentRowDTO[];
+  vaultStatus?: { status: string };
 }
 
 // ---- Retiros / envíos (contrato §5) ----
@@ -2651,11 +2663,81 @@ export interface CustomerPhysicalInventoryDTO {
     missing: number;
     inWithdrawal: number;
     unlocated: number;
+    /** §BOVEDA-WA-ACC_3 §3.1 (BWA-70): la parte de accesorios YA incluida en los contadores de arriba (unidades). Ausente ⇒ servidor anterior. */
+    accessories?: PhysicalAccessoryCounts;
   };
   items: PhysicalInventoryItemDTO[];
+  /** §BOVEDA-WA-ACC_3 §3.1: accesorios y energías (una fila por `accessoryId`; el paquete NO es fila). Ausente ⇒ `[]`. */
+  accessoryItems?: PhysicalAccessoryItemDTO[];
   /** §BOVEDA (backend 92fe0cf0): líneas PAGADAS sin asignar de este cliente (aditivo). Se leen por `paidUnassignedLines`. */
   unassignedLines?: { orderItemId: string; orderId: string; orderNumber: string | null; folio: string | null; state: 'needs_attention' | 'unassigned'; fulfillmentFailedReason: string | null; card: Record<string, unknown> | null; finish: string | null; imageUrl: string | null; language?: string | null; remedy?: { outcomePreview: 'assigned' | 'replaced' | 'created'; folio: string | null; suggestedCostCents: number | null; marketCents: number | null } | null }[];
 }
+/** §BOVEDA-WA-ACC_3 §3.1: `accessories.total` = Σ de sus cuatro estados. */
+export interface PhysicalAccessoryCounts {
+  total: number;
+  inDrawer: number;
+  pendingPlacement: number;
+  missing: number;
+  inWithdrawal: number;
+}
+/** §BOVEDA-WA-ACC_3 §3.1 (BWA-68/69): un accesorio o energía en «Qué debe haber», en UNIDADES. ⛔ La pantalla no calcula `totalQty`. */
+export interface PhysicalAccessoryItemDTO {
+  accessoryId: string;
+  name: string;
+  category: string;
+  photo: { url: string; thumbUrl: string } | null;
+  custodyQty: number;
+  pendingQty: number;
+  missingQty: number;
+  inWithdrawalQty: number;
+  totalQty: number;
+  /** Pedidos de origen con unidades vivas; `bundleDeckName` ≠ null ⇒ vienen de un paquete de energías. */
+  orderRefs: { orderId: string; orderNumber: string | null; qty: number; bundleDeckName: string | null }[];
+}
+
+/**
+ * §BOVEDA-WA-ACC_4 §4.4 (BWA-82): `GET /vault/physical-inventory` (cliente). MISMA información que el panel, SIN
+ * `inventoryItemId`, folio, ubicación, zona, cajón, `owner`, `markedBy`, `placementId`, `unlocated` ni `unassignedLines`.
+ */
+export type CustomerPhysicalState = 'in_drawer' | 'pending_placement' | 'missing' | 'in_withdrawal';
+export interface CustomerVaultPhysicalItemDTO {
+  card: PreparationItemDTO['card'];
+  physical: { state: CustomerPhysicalState; shipmentStatus?: 'picking' | 'guia' | 'enviado'; prepared?: boolean };
+  origin: { orderId: string; orderNumber: string | null } | null;
+}
+export interface CustomerVaultPhysicalInventoryDTO {
+  /** `unlocated` plegado en `inDrawer`; `counts.unlocated` siempre 0. */
+  counts: CustomerPhysicalInventoryDTO['counts'];
+  items: CustomerVaultPhysicalItemDTO[];
+  accessoryItems: PhysicalAccessoryItemDTO[];
+}
+
+/** §BOVEDA-WA-ACC_4 §4.3: línea de accesorio del pedido, vista del cliente (⛔ sin `deliveredRefund`, sin costo). */
+export type CustomerOrderAccessoryLineDTO = Omit<OrderAccessoryLineDTO, 'deliveredRefund'> & {
+  missingQty?: number;
+  /** `refundCents` solo con `state='refunded'` (§2.6d). */
+  missingRefund?: { state: 'offered' | 'refunded' | 'closed'; lastAttemptFailed: boolean; refundCents?: number } | null;
+};
+/** §BOVEDA-WA-ACC_4 §4.2: reembolso del pedido visto por el cliente (monto y estado; ⛔ nota, actor, ids de Stripe). */
+export interface CustomerOrderRefundDTO {
+  amountCents: number;
+  state: 'pending' | 'succeeded' | 'failed';
+  kind: string;
+  createdAt: string;
+}
+/** §BOVEDA-WA-ACC_4 §4.2: retiro/envío del pedido (⛔ `preparedAt`). */
+export interface CustomerOrderShipmentRowDTO {
+  id: string;
+  status: ShipmentStatus;
+  kind: string;
+  requestedAt: string;
+  carrier: string | null;
+  trackingNumber: string | null;
+  trackingUrl?: string;
+  missingCount: number;
+  cancelReason?: string | null;
+}
+
 export interface PhysicalInventoryItemDTO {
   inventoryItemId: string;
   folio: string;

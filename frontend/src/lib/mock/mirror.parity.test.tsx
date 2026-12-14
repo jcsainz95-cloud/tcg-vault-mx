@@ -1,0 +1,126 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import { renderWithProviders } from '@/test/render';
+import * as api from '@/lib/api';
+import { PhysicalInventoryPanel } from '@/app/[locale]/(admin)/admin/vaults/[userId]/PhysicalInventoryPanel';
+import { VaultPhysicalPanel } from '@/app/[locale]/(storefront)/vault/VaultPhysicalPanel';
+import { OrderDetailView } from '@/app/[locale]/(storefront)/orders/[orderId]/OrderDetailView';
+import { OrdersView } from '@/app/[locale]/(storefront)/orders/OrdersView';
+import { setStoredUser } from '@/lib/session';
+import { mockPhysicalInventory } from './fixtures';
+import { projectCustomerPhysicalInventory, withMirrorAccessories } from './mirror';
+
+/**
+ * §BOVEDA-WA-ACC_4 (BWA-77/82/83): ESPEJO panel ↔ cliente. Los mismos datos de mock producen las mismas líneas,
+ * cantidades y estados en «Qué debe haber» (panel) y en «Mi bóveda» (cliente); y el cliente no recibe nada interno.
+ */
+const admin = withMirrorAccessories(mockPhysicalInventory('u-777'));
+const customer = projectCustomerPhysicalInventory(admin);
+
+vi.mock('@/i18n/navigation', () => ({
+  usePathname: () => '/orders',
+  useRouter: () => ({ push: vi.fn() }),
+  Link: ({ href, children, ...props }: { href: string; children: React.ReactNode }) => (
+    <a href={href} {...props}>{children}</a>
+  ),
+}));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams('') }));
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  window.localStorage.clear();
+  setStoredUser({ id: 'u-777', email: 'ash@example.com', name: 'Ash', role: 'customer', locale: 'es', emailVerified: true });
+});
+
+/** {accessoryId → [estado:cantidad…]} leído del DOM, igual para panel y cliente. */
+function readAccessories(list: HTMLElement) {
+  const out: Record<string, string[]> = {};
+  list.querySelectorAll<HTMLElement>('[data-accessory-id]').forEach((row) => {
+    out[row.dataset.accessoryId!] = Array.from(row.querySelectorAll<HTMLElement>('[data-state]')).map((s) => `${s.dataset.state}:${s.dataset.qty}`);
+  });
+  return out;
+}
+
+describe('Espejo · «Qué debe haber» (panel) ↔ «Mi bóveda» (cliente)', () => {
+  it('accesorios: mismas filas, mismas unidades y mismos estados; el paquete no es fila (BWA-83)', async () => {
+    vi.spyOn(api, 'getAdminVaultPhysicalInventory').mockResolvedValue(admin);
+    const a = renderWithProviders(<PhysicalInventoryPanel userId="u-777" />, 'es');
+    const panelList = await screen.findByTestId('physical-accessories');
+    const panel = readAccessories(panelList);
+    const panelCounts = Array.from(screen.getByTestId('physical-counts').querySelectorAll<HTMLElement>('[data-count]')).map((d) => `${d.dataset.count}:${d.querySelector('dd')!.textContent}`);
+    a.unmount();
+
+    vi.spyOn(api, 'getVaultPhysicalInventory').mockResolvedValue(customer);
+    renderWithProviders(<VaultPhysicalPanel />, 'es');
+    const clientList = await screen.findByTestId('vault-physical-accessories');
+    const client = readAccessories(clientList);
+
+    expect(client).toEqual(panel);
+    expect(panel['acc-energy-fire']).toEqual(['custody:5']);
+    expect(panel['acc-energy-water']).toEqual(['pending:3']);
+    expect(panel['acc-sleeves']).toEqual(['custody:1', 'missing:1']);
+    expect(Object.keys(panel).some((k) => /bundle|paquete/i.test(k))).toBe(false);
+    expect(within(clientList).getByTestId('vault-physical-accessories-acc-energy-water')).toHaveTextContent('Paquete: Mazo Blastoise');
+    // Contadores: panel = cliente con `unlocated` plegado en `inDrawer`.
+    const clientCounts = Object.fromEntries(
+      Array.from(screen.getByTestId('vault-physical-counts').querySelectorAll<HTMLElement>('[data-count]')).map((d) => [d.dataset.count, d.querySelector('dd')!.textContent]),
+    );
+    const p = Object.fromEntries(panelCounts.map((c) => c.split(':')));
+    expect(clientCounts.total).toBe(p.total);
+    expect(clientCounts.missing).toBe(p.missing);
+    expect(clientCounts.pending_placement).toBe(p.pending_placement);
+    expect(clientCounts.in_withdrawal).toBe(p.in_withdrawal);
+    expect(Number(clientCounts.in_drawer)).toBe(Number(p.in_drawer) + Number(p.unlocated));
+  });
+
+  it('cartas: mismas piezas por estado; el cliente no ve folio ni ubicación (BWA-82)', async () => {
+    vi.spyOn(api, 'getAdminVaultPhysicalInventory').mockResolvedValue(admin);
+    const a = renderWithProviders(<PhysicalInventoryPanel userId="u-777" />, 'es');
+    await screen.findByTestId('physical-inventory');
+    const panelByState: Record<string, number> = {};
+    for (const g of ['missing', 'in_drawer', 'pending_placement', 'in_withdrawal', 'unlocated']) {
+      panelByState[g] = screen.queryByTestId(`physical-group-${g}`) ? within(screen.getByTestId(`physical-group-${g}`)).getAllByRole('listitem').length : 0;
+    }
+    a.unmount();
+    vi.spyOn(api, 'getVaultPhysicalInventory').mockResolvedValue(customer);
+    renderWithProviders(<VaultPhysicalPanel />, 'es');
+    const root = await screen.findByTestId('vault-physical');
+    const clientByState: Record<string, number> = {};
+    for (const g of ['missing', 'in_drawer', 'pending_placement', 'in_withdrawal']) {
+      clientByState[g] = root.querySelectorAll(`[data-testid="vault-physical-group-${g}"] li[data-state="${g}"]`).length;
+    }
+    expect(clientByState.missing).toBe(panelByState.missing);
+    expect(clientByState.pending_placement).toBe(panelByState.pending_placement);
+    expect(clientByState.in_withdrawal).toBe(panelByState.in_withdrawal);
+    expect(clientByState.in_drawer).toBe(panelByState.in_drawer + panelByState.unlocated);
+    expect(root.textContent).not.toMatch(/INV-\d|C\d{2}-F\d{2}|@/);
+    expect(JSON.stringify(customer)).not.toMatch(/folio|currentLocation|currentZone|inventoryItemId|markedBy|placementId|owner|unassignedLines/);
+  });
+});
+
+describe('Espejo · pedido del cliente', () => {
+  it('detalle: accesorios, faltante reembolsado con monto, envío cobrado, reembolsos y estado de línea', async () => {
+    const detail = await api.getOrder('ord-9005');
+    vi.spyOn(api, 'getOrder').mockResolvedValue(detail);
+    renderWithProviders(<OrderDetailView orderId="ord-9005" />, 'es');
+    const list = await screen.findByTestId('order-accessories');
+    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-line-id]')).map((r) => `${r.dataset.lineId}:${r.dataset.qty}`);
+    expect(rows).toEqual(detail.accessoryLines!.map((l) => `${l.id}:${l.quantity}`));
+    expect(list).toHaveTextContent('Paquete de energías · Mazo Blastoise');
+    expect(list).toHaveTextContent('Fuego ×5 · Agua ×3');
+    expect(list.querySelector('[data-missing-qty="1"]')).not.toBeNull();
+    expect(list.querySelector('[data-refund-state="refunded"]')).toHaveTextContent('Faltante reembolsado: MX$180.00');
+    expect(screen.getByTestId('order-shipping-fee')).toHaveAttribute('data-cents', '17500');
+    expect(screen.getByTestId('order-refunds').querySelector('[data-refund-state="succeeded"]')).toHaveAttribute('data-cents', '18000');
+    expect(screen.getByTestId('order-line-status-inv-1013')).toHaveAttribute('data-line-status', 'preparing');
+  });
+
+  it('listado: el conteo de accesorios sale del servidor; sin accesorios no se pinta nada (BWA-75)', async () => {
+    const list = await api.getOrders();
+    vi.spyOn(api, 'getOrders').mockResolvedValue(list);
+    renderWithProviders(<OrdersView />, 'en');
+    const rows = await screen.findAllByTestId('order-accessory-units-ord-9005');
+    expect(rows[0]).toHaveTextContent('3 accessories');
+    expect(screen.queryAllByTestId('order-accessory-units-ord-9001')).toHaveLength(0);
+  });
+});

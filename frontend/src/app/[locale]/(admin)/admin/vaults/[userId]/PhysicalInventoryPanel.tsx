@@ -17,6 +17,7 @@ import { sortPreparationItems } from '@/lib/preparation-order';
 import { CustomerNameBlock } from '../CustomerNameBlock';
 import { PaidUnassignedBlock } from './PaidUnassignedBlock';
 import { paidUnassignedLines } from '@/lib/api/vault-unassigned';
+import { PhysicalAccessoryList } from '@/components/domain/vault/PhysicalAccessoryList';
 
 export const physicalInventoryQueryKey = (userId: string) => ['admin-vault-physical', userId] as const;
 
@@ -30,7 +31,7 @@ type Group = PhysicalState['state'];
  */
 export const PHYSICAL_GROUP_ORDER: Group[] = ['missing', 'unlocated', 'in_drawer', 'pending_placement', 'in_withdrawal'];
 
-const COUNT_KEY: Record<Group, keyof CustomerPhysicalInventoryDTO['counts']> = {
+const COUNT_KEY: Record<Group, Exclude<keyof CustomerPhysicalInventoryDTO['counts'], 'accessories'>> = {
   missing: 'missing',
   unlocated: 'unlocated',
   in_drawer: 'inDrawer',
@@ -98,6 +99,8 @@ function PhysicalInventoryBody({
   const zoned = useZonedLabel();
   const { drawer, counts } = data;
   const paid = paidUnassignedLines(data);
+  const accessoryItems = data.accessoryItems ?? [];
+  const tm = useTranslations('mirror.accessories');
 
   return (
     <div className="flex flex-col gap-5" data-testid="physical-inventory">
@@ -144,7 +147,7 @@ function PhysicalInventoryBody({
       )}
       <PaidUnassignedBlock lines={paid} userId={data.owner.userId} ownerName={data.owner.name} />
 
-      {data.items.length === 0 ? (
+      {data.items.length === 0 && accessoryItems.length === 0 ? (
         <EmptyState title={t('empty.title')} body={t('empty.body')} />
       ) : (
         <>
@@ -171,6 +174,12 @@ function PhysicalInventoryBody({
           <p className="text-sm text-muted" data-testid="physical-counts-help">
             {t('counts.help')}
           </p>
+          {/* §BOVEDA-WA-ACC_3 (BWA-70): los contadores YA suman unidades de accesorios; se dice cuántas. */}
+          {counts.accessories && counts.accessories.total > 0 && (
+            <p className="text-sm text-muted" data-testid="physical-counts-accessories">
+              {tm('includedInCounts', { count: counts.accessories.total })}
+            </p>
+          )}
 
           {/* 4 · Los grupos, anomalías primero. Un grupo vacío NO se pinta (su conteo sí, arriba). */}
           {PHYSICAL_GROUP_ORDER.map((g) => {
@@ -194,6 +203,15 @@ function PhysicalInventoryBody({
               </section>
             );
           })}
+          {/* §BOVEDA-WA-ACC_3: accesorios y energías en la MISMA lista (espejo con «Mi bóveda»). */}
+          {accessoryItems.length > 0 && (
+            <section aria-labelledby="physical-group-accessories" data-testid="physical-accessories-section" className="flex flex-col gap-3">
+              <h3 id="physical-group-accessories" className={cn(TAG, 'text-text')}>
+                {tm('title')} ({accessoryItems.length})
+              </h3>
+              <PhysicalAccessoryList items={accessoryItems} testId="physical-accessories" />
+            </section>
+          )}
         </>
       )}
     </div>

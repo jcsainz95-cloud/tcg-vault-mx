@@ -835,6 +835,7 @@
     },
     "tabs": {
       "pieces": "Piezas",
+      "physical": "Tu cajón",
       "masterSet": "Master set",
       "sealed": "Sellado",
       "accessories": "Accesorios",
@@ -12347,6 +12348,81 @@
       "undo": "Deshacer",
       "doneUndo": "{folio}: deshecho, la pieza volvió a la lista.",
       "errGeneric": "No se pudo cambiar. Intenta de nuevo."
+    }
+  },
+  "mirror": {
+    "accessories": {
+      "title": "Accesorios y energías",
+      "units": "{count, plural, one {# unidad} other {# unidades}}",
+      "state": {
+        "custody": "En cajón",
+        "pending": "Por colocar",
+        "missing": "Faltante",
+        "inWithdrawal": "En retiro"
+      },
+      "fromOrders": "Pedidos: {orders}",
+      "fromBundle": "Paquete: {deck}",
+      "includedInCounts": "Incluye {count, plural, one {# unidad} other {# unidades}} de accesorios y energías."
+    },
+    "vault": {
+      "tab": "Tu cajón",
+      "title": "Qué debe haber en tu cajón",
+      "help": "Lo que guardamos a tu nombre y en qué estado está cada cosa. Las energías se cuentan una por una; el paquete se nombra en el pedido.",
+      "empty": "Aún no hay nada guardado a tu nombre.",
+      "cardsTitle": "Cartas",
+      "counts": {
+        "label": "Resumen",
+        "inDrawer": "en tu cajón",
+        "pendingPlacement": "por colocar",
+        "missing": "{count, plural, one {faltante} other {faltantes}}",
+        "inWithdrawal": "{count, plural, one {en un retiro} other {en retiros}}",
+        "total": "{count, plural, one {debe estar en tu bóveda} other {deben estar en tu bóveda}}"
+      },
+      "state": {
+        "in_drawer": "En tu cajón",
+        "pending_placement": "Por colocar",
+        "missing": "Faltante",
+        "in_withdrawal": "En un retiro"
+      },
+      "prepared": "Preparada",
+      "shipment": {
+        "picking": "Preparando",
+        "guia": "Guía generada",
+        "enviado": "Enviado"
+      }
+    },
+    "order": {
+      "shippingFee": "Envío cobrado",
+      "refundsTitle": "Reembolsos",
+      "refundState": {
+        "pending": "En proceso",
+        "succeeded": "Hecho",
+        "failed": "No se pudo; lo revisamos"
+      },
+      "lineStatus": {
+        "ready": "Lista",
+        "replaced": "Reemplazada",
+        "preparing": "En preparación"
+      },
+      "vaultStatus": "Estado en tu bóveda: {status}",
+      "shipmentsTitle": "Retiros y envíos",
+      "shipmentRow": "{status} · {carrier} · guía {tracking}",
+      "shipmentMissing": "{count, plural, one {# faltante} other {# faltantes}}",
+      "noCarrier": "sin paquetería",
+      "noTracking": "sin guía",
+      "accessoryUnits": "{count, plural, one {# accesorio} other {# accesorios}}",
+      "accessories": {
+        "label": "Accesorios y energías",
+        "bundleLine": "Paquete de energías · {deck} · {total}",
+        "line": "{name} ×{n} · {total}",
+        "refunded": "Reembolsado ×{k}",
+        "missingQty": "Faltante ×{n}",
+        "missingRefund": {
+          "offered": "Te ofrecemos un reembolso por el faltante.",
+          "refunded": "Faltante reembolsado: {amount}.",
+          "closed": "Faltante cerrado sin reembolso."
+        }
+      }
     }
   }
 }

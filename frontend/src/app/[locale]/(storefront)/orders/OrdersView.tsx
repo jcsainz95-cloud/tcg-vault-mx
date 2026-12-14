@@ -41,6 +41,7 @@ const TAB_LINK_IDLE = 'border-transparent text-muted hover:text-text';
  */
 export function OrdersView() {
   const t = useTranslations('orders');
+  const tm = useTranslations('mirror.order');
   const tRoot = useTranslations();
   const locale = useLocale() as AppLocale;
   const searchParams = useSearchParams();
@@ -54,11 +55,19 @@ export function OrdersView() {
       key: 'id',
       header: t('orderNumber', { id: '' }).trim(),
       render: (o) => (
-        <Link href={`/orders/${o.id}`} className="tabular font-mono text-accent hover:text-text">
-          {/* Folio REAL (contrato v1.68 §4-R.5: `orderNumber: string | null`); el id solo cuando
-              el servidor manda `null` (pedido anterior al folio). */}
-          {o.orderNumber ?? o.id}
-        </Link>
+        <>
+          <Link href={`/orders/${o.id}`} className="tabular font-mono text-accent hover:text-text">
+            {/* Folio REAL (contrato v1.68 §4-R.5: `orderNumber: string | null`); el id solo cuando
+                el servidor manda `null` (pedido anterior al folio). */}
+            {o.orderNumber ?? o.id}
+          </Link>
+          {/* §BOVEDA-WA-ACC_3 (BWA-75): conteo de accesorios; ausente o 0 ⇒ nada. */}
+          {(o.accessoryUnits ?? 0) > 0 && (
+            <span data-testid={`order-accessory-units-${o.id}`} className="block font-mono text-[11px] text-muted">
+              {tm('accessoryUnits', { count: o.accessoryUnits ?? 0 })}
+            </span>
+          )}
+        </>
       ),
     },
     { key: 'date', header: t('date'), render: (o) => formatDate(o.createdAt, locale) },

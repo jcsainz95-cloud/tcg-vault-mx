@@ -121,7 +121,7 @@ describe('VaultView · pestaña «Retiros» (§33.4)', () => {
     renderWithProviders(<VaultView />, 'es');
     await screen.findByText('Blastoise');
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Piezas', 'Master set', 'Sellado', 'Accesorios', 'Retiros']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Piezas', 'Tu cajón', 'Master set', 'Sellado', 'Accesorios', 'Retiros']);
     expect(screen.getByRole('tab', { name: 'Piezas' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('link', { name: 'Solicitar retiro' })).toHaveAttribute('href', '/shipments');
     // El «Retirar» por pieza no cambia (§33.4).
@@ -156,7 +156,7 @@ describe('VaultView · pestaña «Retiros» (§33.4)', () => {
     renderWithProviders(<VaultView />, 'es');
     await screen.findByText('Blastoise');
     const pieces = screen.getByRole('tab', { name: 'Piezas' });
-    const master = screen.getByRole('tab', { name: 'Master set' });
+    const master = screen.getByRole('tab', { name: 'Tu cajón' }); // 2.ª pestaña (§BOVEDA-WA-ACC_4 §4.4)
     const withdrawals = screen.getByRole('tab', { name: 'Retiros' });
     expect(pieces).toHaveAttribute('tabindex', '0');
     expect(master).toHaveAttribute('tabindex', '-1');
