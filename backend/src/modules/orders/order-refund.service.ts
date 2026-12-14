@@ -23,7 +23,7 @@ import { PaymentRefund, Prisma, Role, ShippedRefundReason } from '@prisma/client
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
 import { itemMissingRefundComponents, orderFullRefundComponents } from '../../common/money';
-import { applyVaultAccessoryRefund, guardVaultAccessoryRefund, lockBundleLines, lockVaultOrderContext } from './vault-accessory-stock';
+import { applyVaultAccessoryRefund, guardVaultAccessoryRefund, lockBundleLines, lockVaultOrderContext, markInFlightMissingRefundsOwed } from './vault-accessory-stock';
 import { FullRefundService, VaultPieceState } from '../payments/refunds/full-refund.service';
 import { NON_FAILED, PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
 import { ACCEPTED_SHIPPED_REFUND_REASONS } from '../../common/business-rules';
@@ -190,6 +190,10 @@ export class OrderRefundService {
           }
           throw e;
         }
+        // 💰 §2.6j (BWA-63): el monto del total se calculó AQUÍ, bajo `Order FOR UPDATE`, contando como ya reembolsadas las filas de faltante EN VUELO.
+        // Se marcan en la MISMA tx: una que falle después (aunque sea antes del sello de la confirmación) deja su dinero DEBIDO. Marcar solo en la
+        // confirmación dejaba un hueco: fallo entre el cálculo del monto y el sello ⇒ ni el total ni el faltante pagaban esas unidades.
+        if (order.fulfillmentMode === 'vault') await markInFlightMissingRefundsOwed(tx, orderId);
         if (order.fulfillmentMode === 'direct_ship') {
           const pass = await this.fullRefund.onFullRefund(
             tx,

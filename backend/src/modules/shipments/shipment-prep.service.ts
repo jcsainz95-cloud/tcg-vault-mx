@@ -48,7 +48,7 @@ import {
 } from '../payments/refunds/refund-ledger.service';
 import { replacementPendingTemplate } from '../payments/refunds/mail/refund-notice.templates';
 import { customerDisplayName } from '../vault/customer-display-name';
-import { hasLiveMissingRefund, liveMissingOfferCents, lockShipmentWithBundles, lockWithdrawalLineContext, missingRefundKey, missingRefundKeysOf, setWithdrawalLineMissing, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
+import { hasLiveMissingRefund, liveMissingOfferCents, lockShipmentWithBundles, lockWithdrawalLineContext, missingRefundKey, missingRefundKeysOf, parseMissingRefundKey, setWithdrawalLineMissing, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { LocationView, lastNameOf, locationViewOf, nullIfBlank, preparationCardOf, PreparationCardDTO } from './preparation-view';
 import { REPLACEMENT_CASE_DUE_MS } from '../vault/replacement-case.rules';
@@ -801,6 +801,8 @@ export class ShipmentPrepService {
             accBundleId: r.bundle ? r.orderAccessoryLineId : null,
             bundleUnits: r.bundle ? r.missing : null,
             carriesResidue: r.carriesResidue,
+            // §2.6j: el reintento de una obligación tras el total nace marcado (la cadena de reintentos conserva la obligación y el residuo).
+            owedAfterTotal: r.owedAfterTotal,
           })),
           actor,
           { shipmentVaultAccessoryLineId: lineId, attempt },
@@ -829,6 +831,55 @@ export class ShipmentPrepService {
     const live = after.refundState === 'offered' ? await liveMissingOfferCents(this.prisma, lineId) : 0;
     const cents = after.refundState === 'offered' ? (live > 0 ? live : out.cents) : out.cents;
     return { created: out.created, refunds: await this.ledger.toDtos(executed), missingRefund: { refundCents: cents, state: after.refundState, lastAttemptFailed: after.refundState === 'offered' ? after.lastAttemptFailed : false } };
+  }
+
+  /** Tope de reintentos AUTOMÁTICOS por asignación (§2.6j): con 5 filas `failed` el job deja de insistir; la línea queda `offered` + `lastAttemptFailed` en el panel. */
+  static readonly OWED_AUTO_RETRY_CAP = 5;
+
+  /**
+   * §2.6j (BWA-66, regla AUTO) — job horario `vault-accessory-owed-retry`: reintenta TODA obligación pendiente (asignación con fila `failed`
+   * `owedAfterTotal` y sin fila viva) con el mismo cuerpo de `refund-missing` (oferta VIVA, llave `vacc-wmissing:<asignación>:<faltantes>:<n>`,
+   * `n` = filas `failed`). Idempotente: una línea ya pagada no está `offered`; la llave es única por intento. El actor es quien pidió la fila
+   * original. Sin humano: no hay lista que «recordar».
+   */
+  async retryOwedMissingRefunds(): Promise<{ scanned: number; retried: number; skipped: number }> {
+    const rows = await this.prisma.paymentRefund.findMany({
+      where: { status: 'failed', owedAfterTotal: true, idempotencyKey: { startsWith: 'vacc-wmissing:' } },
+      select: { idempotencyKey: true, requestedByUserId: true, requestedByRole: true },
+      orderBy: { failedAt: 'asc' },
+    });
+    const byLine = new Map<string, { shipmentId: string; actor: RefundActor; failed: Map<string, number> }>();
+    for (const r of rows) {
+      const k = parseMissingRefundKey(r.idempotencyKey);
+      if (!k) continue;
+      const alloc = await this.prisma.shipmentVaultAccessoryAllocation.findUnique({ where: { id: k.allocationId }, select: { shipmentLineId: true, shipmentLine: { select: { shipmentRequestId: true } } } });
+      if (!alloc) continue;
+      const e = byLine.get(alloc.shipmentLineId) ?? { shipmentId: alloc.shipmentLine.shipmentRequestId, actor: { id: r.requestedByUserId, role: r.requestedByRole }, failed: new Map() };
+      e.failed.set(k.allocationId, (e.failed.get(k.allocationId) ?? 0) + 1);
+      byLine.set(alloc.shipmentLineId, e);
+    }
+    let retried = 0;
+    let skipped = 0;
+    for (const [lineId, e] of [...byLine].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      const line = await this.prisma.shipmentVaultAccessoryLine.findUnique({ where: { id: lineId }, select: { refundState: true } });
+      if (!line || line.refundState !== 'offered' || [...e.failed.values()].some((n) => n >= ShipmentPrepService.OWED_AUTO_RETRY_CAP)) {
+        skipped += 1;
+        continue;
+      }
+      const cents = await liveMissingOfferCents(this.prisma, lineId);
+      if (cents <= 0) {
+        skipped += 1;
+        continue;
+      }
+      try {
+        await this.refundVaultAccessoryMissing(e.shipmentId, lineId, { expectedRefundCents: cents }, e.actor);
+        retried += 1;
+      } catch (err) {
+        skipped += 1; // 409 (monto obsoleto, ya cubierto, ya pagado por otra vía…): la próxima hora reevalúa
+        this.logger.warn(`vault-accessory-owed-retry: línea ${lineId} no se reintentó: ${(err as Error).message}`);
+      }
+    }
+    return { scanned: byLine.size, retried, skipped };
   }
 
   // ================================================================ POST …/prepared (§M4-SHIP.5)

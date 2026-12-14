@@ -38,7 +38,7 @@
  *     carrera; anotada para el arquitecto en BACKEND_NOTES §21.
  */
 import { restockAccessoriesOnFullRefund } from '../../orders/accessory-stock';
-import { lockShipmentWithBundles, lockVaultOrderContext, restockVaultCustody, returnWithdrawnToCustody } from '../../orders/vault-accessory-stock';
+import { lockShipmentWithBundles, lockVaultOrderContext, markInFlightMissingRefundsOwed, restockVaultCustody, returnWithdrawnToCustody } from '../../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../../common/piece-display-identity';
 import { Injectable, Logger } from '@nestjs/common';
 import { OrderStatus, Prisma, ShippedRefundReason } from '@prisma/client';
@@ -452,8 +452,8 @@ export class FullRefundService {
     // (d) Order FOR UPDATE + sello. v1.80.8.3: + `status` (`orderStatusUnderLock`, `statusAtClose`).
     const [head] = await tx.$queryRaw<{ fullRefundClosedAt: Date | null; chargebackNeedsManual: boolean; status: OrderStatus }[]>`
       SELECT "fullRefundClosedAt", "chargebackNeedsManual", status FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
-    // §2.6i: `now` (y con él el sello `fullRefundClosedAt`) se toma BAJO el candado de `Order`: el plan de faltantes lo compara con `failedAt`,
-    // que también se lee bajo candado (una fila que falló antes del total tiene `failedAt` < sello).
+    // §2.6i/§2.6j: `now` (y con él el sello `fullRefundClosedAt`) se toma BAJO el candado de `Order`, igual que `failedAt` de una fila que falla: el
+    // orden sello/`failedAt` es el orden de commit (BWA-63 SEAL-det). La obligación ya NO se decide por esa comparación sino por `owedAfterTotal`.
     const now = new Date();
     const firstPass = head.fullRefundClosedAt === null;
     // (d-bis) 💰 SSL-R1: orden NUNCA liquidada ⇒ sus piezas apartadas vuelven a la venta en esta misma tx.
@@ -570,6 +570,9 @@ export class FullRefundService {
     // aún `pending` (la ganamos aquí), lo no colocado; lo ya retirado NO vuelve. Un reclamo acotado a piezas no toca accesorios.
     // §2.6c (I3): además saca las unidades de los retiros aún no enviados; los que quedan VACÍOS se cancelan aquí (CAS `picking|guia`).
     if (!opts.onlyItemIds) {
+      // 💰 §2.6j (BWA-63): las filas de faltante EN VUELO no las cubre el total (cuentan como ya reembolsadas); si fallan después su dinero sigue
+      // debido. Se marcan bajo los candados del contexto del pedido (los mismos que toma el fallo de la fila).
+      await markInFlightMissingRefundsOwed(tx, orderId);
       const restocked = await restockVaultCustody(tx, orderId, now, { placementCancelledNow: placement.count === 1 });
       for (const sid of restocked.emptiedShipmentIds) {
         if (await this.cancelShipment(tx, sid, trigger, actorUserId, { shipmentRequestId: sid }, [], true)) emptiedClosed.push(sid);

@@ -550,8 +550,23 @@ export async function setWithdrawalLineMissing(
 export async function hasLiveMissingRefund(db: Tx | Pick<Tx, 'shipmentVaultAccessoryAllocation' | 'paymentRefund'>, lineId: string): Promise<boolean> {
   const allocs = await db.shipmentVaultAccessoryAllocation.findMany({ where: { shipmentLineId: lineId }, select: { id: true } });
   if (allocs.length === 0) return false;
-  const n = await db.paymentRefund.count({ where: { status: { not: 'failed' }, OR: allocs.map((a) => ({ idempotencyKey: { startsWith: `vacc-wmissing:${a.id}:` } })) } });
+  // §2.6j: obligación pendiente = fila viva, o fila `failed` con `owedAfterTotal` (el total no pagó esas unidades: su dinero sigue debido).
+  const n = await db.paymentRefund.count({
+    where: { AND: [{ OR: [{ status: { not: 'failed' } }, { owedAfterTotal: true }] }, { OR: allocs.map((a) => ({ idempotencyKey: { startsWith: `vacc-wmissing:${a.id}:` } })) }] },
+  });
   return n > 0;
+}
+
+/**
+ * §2.6j — el reembolso total del pedido marca TODA fila de faltante VIVA (`requested|submitted`) del pedido con `owedAfterTotal`: el total NO la
+ * cubre (cuenta como ya reembolsada), y si falla después su dinero sigue debido. Las `failed` (cubiertas por el total) y `succeeded` (ya pagadas)
+ * no se marcan. El llamador ya tiene los candados del contexto del pedido (paquete → retiro → pedido). Idempotente. ⛔ El contracargo NO la usa.
+ */
+export async function markInFlightMissingRefundsOwed(tx: Tx, orderId: string): Promise<number> {
+  return tx.paymentRefund.updateMany({
+    where: { orderId, idempotencyKey: { startsWith: 'vacc-wmissing:' }, status: { in: ['requested', 'submitted'] }, owedAfterTotal: false },
+    data: { owedAfterTotal: true },
+  }).then((r) => r.count);
 }
 
 export interface WithdrawalMissingRefundRow {
@@ -564,6 +579,8 @@ export interface WithdrawalMissingRefundRow {
   attempt: number;
   /** §2.6i: esta fila lleva el residuo `R` del paquete (se congela en `PaymentRefund.carriesResidue`). */
   carriesResidue: boolean;
+  /** §2.6j: la fila nace de una obligación pendiente tras el reembolso total (el pedido está sellado): se marca `owedAfterTotal` desde su creación. */
+  owedAfterTotal: boolean;
   components: RefundComponents;
 }
 
@@ -571,17 +588,18 @@ interface MissingRows {
   live: boolean;
   failed: number;
   keys: string[];
-  lastFailedAt: Date | null;
+  /** §2.6j: tiene una fila `failed` con `owedAfterTotal` (obligación pendiente tras el reembolso total). */
+  owed: boolean;
 }
 
 /** Asignaciones de una línea con su estado de reembolso: `live` = tiene fila no `failed`; `failed` = filas `failed` de su cantidad vigente; `lastFailedAt` = la más reciente. */
 async function missingRowsByAllocation(db: Tx | Pick<Tx, 'paymentRefund'>, allocs: { id: string; missingQty: number }[]): Promise<Map<string, MissingRows>> {
   const out = new Map<string, MissingRows>();
-  for (const a of allocs) out.set(a.id, { live: false, failed: 0, keys: [], lastFailedAt: null });
+  for (const a of allocs) out.set(a.id, { live: false, failed: 0, keys: [], owed: false });
   if (allocs.length === 0) return out;
   const rows = await db.paymentRefund.findMany({
     where: { OR: allocs.map((a) => ({ idempotencyKey: { startsWith: `vacc-wmissing:${a.id}:` } })) },
-    select: { idempotencyKey: true, status: true, failedAt: true },
+    select: { idempotencyKey: true, status: true, owedAfterTotal: true },
   });
   for (const r of rows) {
     const k = parseMissingRefundKey(r.idempotencyKey);
@@ -590,7 +608,7 @@ async function missingRowsByAllocation(db: Tx | Pick<Tx, 'paymentRefund'>, alloc
     const e = out.get(a.id) as MissingRows;
     if (r.status === 'failed') {
       if (k.missing === a.missingQty) e.failed += 1;
-      if (r.failedAt && (e.lastFailedAt === null || r.failedAt > e.lastFailedAt)) e.lastFailedAt = r.failedAt;
+      if (r.owedAfterTotal) e.owed = true;
     } else e.live = true;
     if (k.missing === a.missingQty) e.keys.push(r.idempotencyKey);
   }
@@ -617,6 +635,8 @@ interface BundleGroup {
   taken: boolean;
   qTotal: number;
   lastAlloc: string;
+  /** §2.6j: asignación que HEREDA el residuo (fila `failed` con `owedAfterTotal` y `carriesResidue`, sin fila viva posterior). */
+  heir: string | null;
 }
 
 /**
@@ -648,10 +668,13 @@ export async function withdrawalMissingRefundPlan(db: Tx, lineId: string, opts: 
     // §2.6f: una asignación con fila viva ya está reembolsada (o en vuelo): no se vuelve a ofrecer.
     if (e?.live) return false;
     const oal = a.vaultItem.orderAccessoryLine;
-    if (opts.excludeOrderId !== undefined && oal.orderId === opts.excludeOrderId) return false;
-    // §2.6d/§2.6e: el total ya devolvió estas unidades, salvo si su fila en vuelo falló DESPUÉS del total (el total no la cubrió).
-    const sealed = oal.order.fullRefundClosedAt;
-    if (sealed !== null && !(e?.lastFailedAt && e.lastFailedAt >= sealed)) return false;
+    // §2.6j: una OBLIGACIÓN pendiente del pedido excluido (fila `failed` con `owedAfterTotal`) NO se excluye: el total no la cubrió.
+    if (opts.excludeOrderId !== undefined && oal.orderId === opts.excludeOrderId && !e?.owed) return false;
+    // §2.6j: el contracargo cierra TODAS las asignaciones del pedido (el banco ya devolvió el dinero): nunca se re-ofrecen.
+    if (oal.order.status === 'chargeback') return false;
+    // §2.6d/§2.6e/§2.6j: el total ya devolvió estas unidades, salvo una OBLIGACIÓN pendiente (fila `failed` con `owedAfterTotal`: el total no
+    // la cubrió porque estaba en vuelo). El chequeo es POR ASIGNACIÓN, no por el sello del pedido.
+    if (oal.order.fullRefundClosedAt !== null && !e?.owed) return false;
     return true;
   });
   // §2.6i: por paquete, `L`, `Rtomado` y `U` (bajo el candado del paquete, que toma el llamador).
@@ -659,12 +682,18 @@ export async function withdrawalMissingRefundPlan(db: Tx, lineId: string, opts: 
   for (const id of new Set(candidates.filter((a) => a.vaultItem.bundleComponentId !== null).map((a) => a.vaultItem.orderAccessoryLine.id))) {
     const mine = candidates.filter((a) => a.vaultItem.bundleComponentId !== null && a.vaultItem.orderAccessoryLine.id === id);
     const agg = await db.vaultPlacementAccessoryItem.aggregate({ where: { orderAccessoryLineId: id }, _sum: { quantity: true } });
-    const live = await db.paymentRefund.findMany({ where: { accBundleId: id, status: { not: 'failed' } }, select: { bundleUnits: true, carriesResidue: true } });
+    const live = await db.paymentRefund.findMany({ where: { accBundleId: id, status: { not: 'failed' } }, select: { bundleUnits: true, carriesResidue: true, idempotencyKey: true } });
+    // §2.6j: el residuo de una fila `failed` con `owedAfterTotal` sigue siendo de su asignación hasta que un sucesor viva/`succeeded` lo tome:
+    // `Rtomado` la cuenta (⛔ otra asignación no lo lleva en el ínterin; ⛔ doble residuo).
+    const owedCarry = await db.paymentRefund.findMany({ where: { accBundleId: id, status: 'failed', owedAfterTotal: true, carriesResidue: true }, select: { idempotencyKey: true } });
+    const liveAllocs = new Set(live.map((r) => parseMissingRefundKey(r.idempotencyKey)?.allocationId ?? ''));
+    const heirs = owedCarry.map((r) => parseMissingRefundKey(r.idempotencyKey)?.allocationId).filter((x): x is string => !!x && !liveAllocs.has(x));
     groups.set(id, {
       price: mine[0].vaultItem.orderAccessoryLine.unitPriceCents,
       L: live.reduce((n, r) => n + (r.bundleUnits ?? 0), 0),
       U: Math.max(agg._sum.quantity ?? 1, 1),
-      taken: live.some((r) => r.carriesResidue),
+      taken: live.some((r) => r.carriesResidue) || heirs.length > 0,
+      heir: heirs.length > 0 ? heirs[0] : null,
       qTotal: mine.reduce((n, a) => n + a.missingQty, 0),
       lastAlloc: mine.reduce((m, a) => (a.id > m ? a.id : m), ''),
     });
@@ -678,7 +707,8 @@ export async function withdrawalMissingRefundPlan(db: Tx, lineId: string, opts: 
     if (isBundle) {
       const g = groups.get(oal.id) as BundleGroup;
       const call = bundleBatchCents(g.price, g.U, g.L, g.qTotal, g.taken); // el residuo es de LA LLAMADA: lo lleva la última asignación por id
-      carries = call.carriesResidue && a.id === g.lastAlloc;
+      // §2.6j: la heredera lleva el residuo aunque `L+q<U` (unidades cubiertas por el total); si no, la regla de §2.6i.
+      carries = a.id === g.heir || (call.carriesResidue && a.id === g.lastAlloc);
       const b = Math.floor(g.price / g.U);
       cents = a.missingQty * b + (carries ? g.price - g.U * b : 0);
     }
@@ -691,6 +721,8 @@ export async function withdrawalMissingRefundPlan(db: Tx, lineId: string, opts: 
       bundle: isBundle,
       attempt: byAlloc.get(a.id)?.failed ?? 0,
       carriesResidue: carries,
+      // §2.6j: nace marcada si el pedido ya está sellado o si la asignación arrastra una obligación (fila `failed` con `owedAfterTotal`).
+      owedAfterTotal: oal.order.fullRefundClosedAt !== null || (byAlloc.get(a.id)?.owed ?? false),
       components: itemMissingRefundComponents(oal.order, cents),
     });
   }
@@ -738,14 +770,24 @@ export async function reopenMissingOfferAfterFailure(tx: Tx, idempotencyKey: str
   const lineId = alloc.shipmentLineId;
   await tx.$queryRaw`SELECT id FROM "ShipmentVaultAccessoryLine" WHERE id = ${lineId} FOR UPDATE`;
   const line = await tx.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId }, select: { refundState: true } });
-  if (line.refundState !== 'refunded' && line.refundState !== 'offered') return false;
+  // §2.6j: una línea `closed` (por el total de OTRO pedido de la línea, o por el total del mismo pedido con la fila en vuelo) se REABRE si tras el
+  // fallo queda algo que ofrecer: la oferta VIVA decide (obligación `owedAfterTotal`, o un pedido de la línea que sigue sin devolver). Lo cubierto por
+  // el total o por el contracargo no entra en la oferta ⇒ no reabre.
+  if (line.refundState !== 'refunded' && line.refundState !== 'offered' && line.refundState !== 'closed') return false;
   // §2.6f (BWA-43): regla POR FILA. La fila fallida deshace SU `refundedQty`; las filas vivas de otras asignaciones se quedan.
   if (k.missing === alloc.missingQty && alloc.vaultItem.bundleComponentId === null) {
     await tx.$executeRaw`UPDATE "OrderAccessoryLine" SET "refundedQty" = "refundedQty" - ${alloc.missingQty}::int WHERE id = ${alloc.vaultItem.orderAccessoryLineId} AND "refundedQty" >= ${alloc.missingQty}::int`;
   }
-  if ((await liveMissingOfferCents(tx, lineId)) <= 0) return false;
+  if ((await liveMissingOfferCents(tx, lineId)) <= 0) {
+    // §2.6j: nada que re-ofrecer (el pedido ya fue devuelto por contracargo o por el total): una línea `refunded` sin filas vivas queda `closed` ⇒
+    // `refund-missing` ⇒ `409 REFUND_ALREADY_COVERED` (⛔ ni 200 de repetición ni fila nueva).
+    if (line.refundState === 'refunded' && !(await hasLiveMissingRefund(tx, lineId))) {
+      await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: lineId, refundState: 'refunded' }, data: { refundState: 'closed', refundedAt: null } });
+    }
+    return false;
+  }
   const reopened = await tx.shipmentVaultAccessoryLine.updateMany({
-    where: { id: lineId, refundState: 'refunded' },
+    where: { id: lineId, refundState: { in: ['refunded', 'closed'] } },
     data: { refundState: 'offered', refundedAt: null, lastAttemptFailed: true, refundAttempt: { increment: 1 } },
   });
   if (reopened.count === 1) return true;

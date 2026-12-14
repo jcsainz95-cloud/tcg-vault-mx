@@ -38,6 +38,7 @@ import { DemandMatchService } from '../modules/demand/demand-match.service';
 import { MarketingWeeklyDigestService } from '../modules/marketing/marketing-weekly-digest.service';
 import { OrderRecoveryMailJob } from '../modules/orders/order-recovery-mail.job';
 import { SpeiJobsService } from '../modules/payments/spei/spei-jobs.service';
+import { ShipmentPrepService } from '../modules/shipments/shipment-prep.service';
 import { CardShowContactsSyncService } from '../modules/card-show/eventos/card-show-contacts-sync.service';
 import { CardShowNoticesService } from '../modules/card-show/eventos/card-show-notices.service';
 import { IndexInspectionService } from '../modules/marketing/index-inspection.service';
@@ -213,6 +214,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly catalogAutoLink?: CatalogAutoLinkService,
     // §SPEI (API_CONTRACT_LAK_SPEI §B.4) + §LAK A.5: sondeo de capacidad, conciliación, devoluciones de saldo y recordatorios de recogida. Al final y `@Optional()`.
     @Optional() private readonly speiJobs?: SpeiJobsService,
+    // §BOVEDA-WA-ACC 2.6j (BWA-66): reintento horario de obligaciones de faltante tras el reembolso total. Al final y `@Optional()`.
+    @Optional() private readonly shipmentPrep?: ShipmentPrepService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -458,6 +461,13 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       await this.queue.add('order-recovery-mail', {}, this.repeatEvery('order-recovery-mail', '*/10 * * * *'));
     } else {
       this.logger.error('Scheduler: OrderRecoveryMailJob NO está inyectado; order-recovery-mail no queda programado.');
+    }
+
+    // §BOVEDA-WA-ACC 2.6j (BWA-66): `vault-accessory-owed-retry` cada hora (minuto 25; idempotente por llave `…:<n>`).
+    if (this.shipmentPrep) {
+      await this.queue.add('vault-accessory-owed-retry', {}, this.repeatEvery('vault-accessory-owed-retry', '25 * * * *'));
+    } else {
+      this.logger.error('Scheduler: ShipmentPrepService NO está inyectado; vault-accessory-owed-retry no queda programado.');
     }
 
     // §SPEI B.4: `spei-capability-probe` al desplegar y cada 15 min (mide cada 6 h cuando ya está activo); `spei-reconcile` cada hora (minuto 10);
@@ -727,6 +737,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.supplyExpiry?.run() ?? null;
       case 'order-recovery-mail':
         return this.orderRecoveryMail?.run() ?? null;
+      case 'vault-accessory-owed-retry':
+        return this.shipmentPrep?.retryOwedMissingRefunds() ?? null;
       case 'spei-capability-probe':
         return this.speiJobs?.runProbe() ?? null;
       case 'spei-reconcile':

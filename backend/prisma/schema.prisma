@@ -2484,6 +2484,9 @@ model PaymentRefund {
   accBundleId                   String?
   bundleUnits                   Int?
   carriesResidue                Boolean                      @default(false)
+  // §BOVEDA-WA-ACC 2.6j: fila de faltante VIVA (`pending|submitted`) cuando llegó el reembolso total del pedido: el total NO la cubrió
+  // (su dinero sigue debido si falla después). Una asignación con fila `failed` + esta marca es una OBLIGACIÓN pendiente.
+  owedAfterTotal                Boolean                      @default(false)
 
   @@index([orderId])
   @@index([orderAccessoryLineId])

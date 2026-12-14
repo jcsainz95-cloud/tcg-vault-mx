@@ -140,6 +140,8 @@ export interface NewRefundRow {
   accBundleId?: string | null;
   bundleUnits?: number | null;
   carriesResidue?: boolean;
+  /** §2.6j: la fila nace de una obligación pendiente tras el reembolso total (el reintento de una fila `failed` con `owedAfterTotal`). */
+  owedAfterTotal?: boolean;
 }
 
 export interface RefundActor {
@@ -240,6 +242,7 @@ export class RefundLedgerService {
         accBundleId: r.accBundleId ?? null,
         bundleUnits: r.bundleUnits ?? null,
         carriesResidue: r.carriesResidue ?? false,
+        owedAfterTotal: r.owedAfterTotal ?? false,
       })),
     });
     const created = await tx.paymentRefund.findMany({ where: { idempotencyKey: { in: rows.map((r) => r.idempotencyKey) } } });
@@ -455,8 +458,8 @@ export class RefundLedgerService {
 
   private async markFailed(refundId: string, code: string, actor: RefundActor | null, stripeId?: string): Promise<PaymentRefund> {
     await this.prisma.$transaction(async (tx) => {
-      // §2.6i: orden único de candados (paquete → retiro → pedido → línea) ANTES de marcar la fila, y `failedAt` leído bajo ellos
-      // (lo compara el plan con el sello del reembolso total del pedido).
+      // §2.6i/§2.6j: orden único de candados (paquete → retiro → pedido → línea) ANTES de marcar la fila, y `failedAt` tomado bajo ellos
+      // (su orden con el sello del total es el orden de commit; la obligación tras el total la decide `owedAfterTotal`).
       const pre = await tx.paymentRefund.findUnique({ where: { id: refundId }, select: { idempotencyKey: true } });
       if (pre) await lockMissingFailureContext(tx, pre.idempotencyKey);
       const now = new Date();
