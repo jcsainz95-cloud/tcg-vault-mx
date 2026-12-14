@@ -220,7 +220,7 @@ export class AdminShipmentsController {
     await this.shipments.assertOutboundRoute(id);
     const r = await this.prep.refundVaultAccessoryMissing(id, lineId, body, user);
     res.status(r.created ? 201 : 200);
-    return { refunds: r.refunds, missingRefund: { refundCents: r.refundCents, state: r.state } };
+    return { refunds: r.refunds, missingRefund: r.missingRefund };
   }
 
   /** 💰 ⭐ v1.80 (§M4-SHIP.5) — dar por preparado (y reembolsar lo que falta / abrir casos en un retiro). */

@@ -960,6 +960,7 @@ export const ErrorCode = {
   BUNDLE_PARTIAL_MISSING: 'BUNDLE_PARTIAL_MISSING', // 409 preparar un paquete con faltante parcial de sus componentes (todo o nada, P-AC-3)
   VAULT_ACCESSORY_PENDING: 'VAULT_ACCESSORY_PENDING', // 409 dar por preparado un retiro con accesorios sin palomear `{pendingAccessoryCount}` (BWA-23)
   ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL: 'ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL', // 409 refund-delivered de unidades que están en un retiro aún no enviado `{shipmentId}`; la vía es marcarlas `missing` (§2.6b, BWA-28)
+  REFUND_ALREADY_COVERED: 'REFUND_ALREADY_COVERED', // 409 refund-missing sobre una línea `closed`: el reembolso total ya devolvió ese monto (§2.6d, BWA-37)
   REFUND_NOT_OFFERED: 'REFUND_NOT_OFFERED', // 409 refund-missing sin faltante ofrecido (`refundState≠offered`) (§2.6, BWA-27)
 
   // ── rev v1.87⟨wishlist⟩ (API_CONTRACT §WSH.4 / §WSH.6) ─────────────────────────────────────────────────────────────

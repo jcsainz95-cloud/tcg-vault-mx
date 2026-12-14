@@ -339,10 +339,12 @@ export class FullRefundService {
     actorUserId: string | null,
     owner: { orderId: string } | { shipmentRequestId: string },
     frozen: string[],
+    /** §2.6d (BWA-33): un retiro VACÍO por este reembolso también se cancela desde `solicitado` (sello `emptied_by_refund`). */
+    emptied = false,
   ): Promise<boolean> {
     const res = await tx.shipmentRequest.updateMany({
-      where: { id, status: { in: ['picking', 'guia'] } },
-      data: { status: 'cancelado' },
+      where: { id, status: { in: emptied ? ['solicitado', 'picking', 'guia'] : ['picking', 'guia'] } },
+      data: { status: 'cancelado', ...(emptied ? { cancelReason: 'emptied_by_refund' } : {}) },
     });
     if (res.count !== 1) return false;
     // 💰 §BOVEDA-WA-ACC (2.6, BWA-11): un retiro de bóveda cerrado antes de salir devuelve sus accesorios a custodia.
@@ -546,7 +548,7 @@ export class FullRefundService {
     if (!opts.onlyItemIds) {
       const restocked = await restockVaultCustody(tx, orderId, now, { placementCancelledNow: placement.count === 1 });
       for (const sid of restocked.emptiedShipmentIds) {
-        if (await this.cancelShipment(tx, sid, trigger, actorUserId, { shipmentRequestId: sid }, [])) emptiedClosed.push(sid);
+        if (await this.cancelShipment(tx, sid, trigger, actorUserId, { shipmentRequestId: sid }, [], true)) emptiedClosed.push(sid);
       }
     }
     await tx.order.updateMany({

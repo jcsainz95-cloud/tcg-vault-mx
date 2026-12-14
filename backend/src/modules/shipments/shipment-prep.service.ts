@@ -48,7 +48,7 @@ import {
 } from '../payments/refunds/refund-ledger.service';
 import { replacementPendingTemplate } from '../payments/refunds/mail/refund-notice.templates';
 import { customerDisplayName } from '../vault/customer-display-name';
-import { setWithdrawalLineMissing, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
+import { missingRefundKey, missingRefundKeysOf, setWithdrawalLineMissing, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { LocationView, lastNameOf, locationViewOf, nullIfBlank, preparationCardOf, PreparationCardDTO } from './preparation-view';
 import { REPLACEMENT_CASE_DUE_MS } from '../vault/replacement-case.rules';
@@ -686,23 +686,23 @@ export class ShipmentPrepService {
           prepStatus: over.prepStatus,
           missingQty: over.missingQty,
           missingReason: over.missingReason,
-          refundState: over.missingQty > 0 ? (cur.refundState === 'refunded' ? 'refunded' : 'offered') : 'none',
+          refundState: over.missingQty > 0 ? (cur.refundState === 'refunded' || cur.refundState === 'closed' ? cur.refundState : 'offered') : 'none',
         });
         const targetQty = mark.status === 'missing' ? (mark.missingQty as number) : 0;
         const targetReason = mark.status === 'missing' ? (mark.missingReason as MissingReason) : null;
         if (cur.prepStatus === mark.status && cur.missingQty === targetQty && cur.missingReason === targetReason) {
           return { changed: false, line: dto(cur, { prepStatus: cur.prepStatus, missingQty: cur.missingQty, missingReason: cur.missingReason }), preparation: view.preparation };
         }
-        if (cur.refundState === 'refunded') throw BusinessException.conflict('CONFLICT', 'The missing units of this line were already refunded');
+        if (cur.refundState === 'refunded' || cur.refundState === 'closed') throw BusinessException.conflict('CONFLICT', 'The missing units of this line were already refunded');
         const now = new Date();
         const res = await tx.shipmentVaultAccessoryLine.updateMany({
-          where: { id: lineId, prepStatus: cur.prepStatus, missingQty: cur.missingQty, missingReason: cur.missingReason, returnedAt: null, refundState: { not: 'refunded' } },
+          where: { id: lineId, prepStatus: cur.prepStatus, missingQty: cur.missingQty, missingReason: cur.missingReason, returnedAt: null, refundState: { notIn: ['refunded', 'closed'] } },
           data:
             mark.status === 'pending'
               ? { prepStatus: 'pending', prepMarkedAt: null, prepMarkedByUserId: null, missingQty: 0, missingReason: null, refundState: 'none' }
               : mark.status === 'missing'
                 ? { prepStatus: 'missing', prepMarkedAt: now, prepMarkedByUserId: actor.id, missingQty: targetQty, missingReason: targetReason, refundState: 'offered' }
-                : { prepStatus: 'picked', prepMarkedAt: now, prepMarkedByUserId: actor.id, missingQty: 0, missingReason: null, refundState: 'none' },
+                : { prepStatus: 'picked', prepMarkedAt: now, prepMarkedByUserId: actor.id, missingQty: 0, missingReason: null, refundState: 'none', lastAttemptFailed: false },
         });
         if (res.count !== 1) throw BusinessException.conflict('CONFLICT', 'Preparation mark changed concurrently');
         // §2.6b: el faltante se reparte entre las asignaciones de la línea (de dónde salieron las unidades).
@@ -732,45 +732,52 @@ export class ShipmentPrepService {
    * escribir. Idempotente: CAS `refundState offered→refunded` bajo el candado del retiro + llave `vacc-wmissing:<allocationId>:<faltantes>`;
    * el segundo clic o el reintento ⇒ `created=false` (200) con los MISMOS reembolsos; sin oferta ⇒ `409 REFUND_NOT_OFFERED`.
    */
-  async refundVaultAccessoryMissing(shipmentId: string, lineId: string, body: unknown, actor: RefundActor): Promise<{ created: boolean; refunds: PaymentRefundDTO[]; refundCents: number; state: 'refunded' }> {
+  async refundVaultAccessoryMissing(
+    shipmentId: string,
+    lineId: string,
+    body: unknown,
+    actor: RefundActor,
+  ): Promise<{ created: boolean; refunds: PaymentRefundDTO[]; missingRefund: { refundCents: number; state: string } }> {
     const expected = (body as { expectedRefundCents?: unknown } | null)?.expectedRefundCents;
     if (typeof expected !== 'number' || !Number.isInteger(expected) || expected < 1) {
       throw BusinessException.badRequest('VALIDATION_ERROR', 'expectedRefundCents must be an integer >= 1', { field: 'expectedRefundCents' });
     }
     const head = await this.prisma.shipmentVaultAccessoryLine.findUnique({ where: { id: lineId }, select: { shipmentRequestId: true } });
     if (!head || head.shipmentRequestId !== shipmentId) throw BusinessException.notFound();
-    const keysOf = async (db: Tx) => {
-      const allocs = await db.shipmentVaultAccessoryAllocation.findMany({ where: { shipmentLineId: lineId, missingQty: { gt: 0 } }, select: { id: true, missingQty: true } });
-      return allocs.map((a) => `vacc-wmissing:${a.id}:${a.missingQty}`);
+    const existing = async (db: Tx, attempt: number) => db.paymentRefund.findMany({ where: { idempotencyKey: { in: await missingRefundKeysOf(db, lineId, attempt) } }, orderBy: { idempotencyKey: 'asc' } });
+    const repeat = async (db: Tx, attempt: number) => {
+      const rows = await existing(db, attempt);
+      return { created: false, ids: rows.map((r) => r.id), cents: rows.filter((r) => r.status !== 'failed').reduce((n, r) => n + r.amountCents, 0) };
     };
-    const existing = async (db: Tx) => db.paymentRefund.findMany({ where: { idempotencyKey: { in: await keysOf(db) } }, orderBy: { idempotencyKey: 'asc' } });
     const out = await this.prisma.$transaction(
       async (tx) => {
         await this.lockShipment(tx, shipmentId);
-        const cur = await tx.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId } });
-        if (cur.refundState === 'refunded') {
-          const rows = await existing(tx);
-          return { created: false, ids: rows.map((r) => r.id), cents: rows.reduce((n, r) => n + r.amountCents, 0) };
-        }
-        if (cur.refundState !== 'offered') throw BusinessException.conflict('REFUND_NOT_OFFERED', 'There is no missing-units refund offered for this line');
+        const state = async () => tx.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId } });
+        let cur = await state();
+        if (cur.refundState === 'refunded') return repeat(tx, cur.refundAttempt);
+        if (cur.refundState === 'closed') throw BusinessException.conflict('REFUND_ALREADY_COVERED', 'The full refund of the order already returned this amount');
+        if (cur.refundState !== 'offered') throw BusinessException.conflict('REFUND_NOT_OFFERED', 'There is no missing-units refund offered for this line', { state: cur.refundState });
         const plan = await withdrawalMissingRefundPlan(tx, lineId);
         const total = plan.reduce((n, r) => n + r.components.amountCents, 0);
         if (plan.length === 0 || expected !== total) throw BusinessException.conflict('REFUND_PREVIEW_STALE', 'The refund amount changed', { refundCents: total });
-        // candados de pedido en orden (serializa contra otro reembolso del mismo cobro) y defensa de remanente.
+        // candados de pedido en orden (serializa contra otro reembolso del mismo cobro y contra el total) y defensa de remanente.
         const orderIds = [...new Set(plan.map((r) => r.orderId))].sort();
         await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ANY(${orderIds}::text[]) ORDER BY id FOR UPDATE`;
+        // la línea puede haber cambiado mientras esperábamos el candado del pedido (reembolso total ⇒ `closed`; otro clic ⇒ `refunded`).
+        cur = await state();
+        if (cur.refundState === 'refunded') return repeat(tx, cur.refundAttempt);
+        if (cur.refundState === 'closed') throw BusinessException.conflict('REFUND_ALREADY_COVERED', 'The full refund of the order already returned this amount');
+        if (cur.refundState !== 'offered') throw BusinessException.conflict('REFUND_NOT_OFFERED', 'There is no missing-units refund offered for this line', { state: cur.refundState });
         for (const oid of orderIds) {
           const order = await tx.order.findUniqueOrThrow({ where: { id: oid }, select: { totalCents: true } });
           const sum = plan.filter((r) => r.orderId === oid).reduce((n, r) => n + r.components.amountCents, 0);
           const refunded = await this.ledger.refundedNonFailedCents(tx, oid);
           if (sum > order.totalCents - refunded) throw BusinessException.conflict('CONFLICT', 'The refund would exceed what remains of the charge', { remainingCents: order.totalCents - refunded });
         }
+        const attempt = cur.refundAttempt;
         const now = new Date();
-        const cas = await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: lineId, refundState: 'offered' }, data: { refundState: 'refunded', refundedAt: now } });
-        if (cas.count !== 1) {
-          const rows = await existing(tx);
-          return { created: false, ids: rows.map((r) => r.id), cents: rows.reduce((n, r) => n + r.amountCents, 0) };
-        }
+        const cas = await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: lineId, refundState: 'offered', refundAttempt: attempt }, data: { refundState: 'refunded', refundedAt: now, lastAttemptFailed: false } });
+        if (cas.count !== 1) return repeat(tx, attempt);
         // el contador del renglón de origen cuenta la unidad reembolsada (un `refund-delivered` posterior no la repite); un paquete no es parcial.
         for (const r of plan.filter((x) => !x.bundle)) {
           const ok = await tx.$executeRaw`
@@ -780,7 +787,7 @@ export class ShipmentPrepService {
         const created = await this.ledger.createRows(
           tx,
           plan.map((r) => ({
-            idempotencyKey: `vacc-wmissing:${r.allocationId}:${r.missing}`,
+            idempotencyKey: missingRefundKey(r.allocationId, r.missing, attempt),
             kind: 'item_delivered' as const,
             orderId: r.orderId,
             orderAccessoryLineId: r.orderAccessoryLineId,
@@ -791,7 +798,7 @@ export class ShipmentPrepService {
             components: r.components,
           })),
           actor,
-          { shipmentVaultAccessoryLineId: lineId },
+          { shipmentVaultAccessoryLineId: lineId, attempt },
         );
         await tx.auditLog.create({
           data: {
@@ -800,7 +807,7 @@ export class ShipmentPrepService {
             action: 'shipment.vault_accessory_missing_refunded',
             entityType: 'ShipmentRequest',
             entityId: shipmentId,
-            after: { shipmentVaultAccessoryLineId: lineId, amountCents: total, refundIds: created.map((c) => c.id) },
+            after: { shipmentVaultAccessoryLineId: lineId, amountCents: total, attempt, refundIds: created.map((c) => c.id) },
           },
         });
         return { created: true, ids: created.map((c) => c.id), cents: total };
@@ -808,7 +815,9 @@ export class ShipmentPrepService {
       { maxWait: 10_000, timeout: 30_000 },
     );
     const executed = out.created ? await this.ledger.executeAndNotify(out.ids, actor) : await this.prisma.paymentRefund.findMany({ where: { id: { in: out.ids } } });
-    return { created: out.created, refunds: await this.ledger.toDtos(executed), refundCents: out.cents, state: 'refunded' };
+    // el estado final se relee: un fallo DEFINITIVO de Stripe ya devolvió la línea a `offered` (BWA-35).
+    const after = await this.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId }, select: { refundState: true } });
+    return { created: out.created, refunds: await this.ledger.toDtos(executed), missingRefund: { refundCents: out.cents, state: after.refundState } };
   }
 
   // ================================================================ POST …/prepared (§M4-SHIP.5)

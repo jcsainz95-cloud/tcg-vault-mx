@@ -81,6 +81,9 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/payments/refunds/full-refund.service.ts closeShipmentsOnFullRefund#findMany#1': [K, 'id del envío del objetivo'],
   'src/modules/payments/refunds/full-refund.service.ts closeShipmentsOnFullRefund#sql#1': [K, 'FOR UPDATE por id'],
   'src/modules/payments/refunds/full-refund.service.ts cancelShipment#updateMany#1': [K, 'CAS por id'],
+  'src/modules/payments/refunds/refund-ledger.service.ts settleLatePaymentOfDeadShipment#sql#1': [K, 'FOR UPDATE por id (§2.6d, BWA-34)'],
+  'src/modules/payments/refunds/refund-ledger.service.ts settleLatePaymentOfDeadShipment#updateMany#1': [K, 'CAS por id (§2.6d: `solicitado` vacío ⇒ `cancelado`)'],
+  'src/modules/shipments/shipments.service.ts cancelEmptiedPaymentIntents#findMany#1': [K, 'ids que el reembolso total acaba de cancelar (§2.6d, BWA-33)'],
   'src/modules/payments/refunds/full-refund.service.ts reclaimVaultOnFullRefund#sql#1': [K, 'FOR UPDATE por id'],
   // §BOVEDA-WA-ACC (2.6b/2.6c): los retiros alcanzados por UNA asignación de custodia de un pedido (solo existen en retiros de cuenta, nunca en una guía de entrada).
   'src/modules/orders/vault-accessory-stock.ts restockVaultCustody#sql#1': [K, 'retiros con unidades de ESTE pedido (por asignación); una guía de entrada no tiene líneas de accesorio'],

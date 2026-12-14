@@ -23,7 +23,8 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { MissingReason, PaymentRefund, PaymentRefundKind, Prisma, Role, ShippedRefundReason } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../common/business.exception';
-import { RefundComponents, stripeDashboardRefundComponents } from '../../../common/money';
+import { RefundComponents, shipmentFeeRefundComponents, stripeDashboardRefundComponents } from '../../../common/money';
+import { reopenMissingOfferAfterFailure } from '../../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../../common/piece-display-identity';
 import { MAIL_PORT, MailPort } from '../../mail/mail.port';
 import { StripeService } from '../stripe.service';
@@ -55,6 +56,8 @@ export const OPERATOR_CAP_WINDOW_MS = 24 * 3600 * 1000;
  * actor NULL del webhook.
  */
 export const SYSTEM_REFUND_ACTOR_ID = 'system:stripe-dashboard';
+/** §2.6d (BWA-34): actor de SISTEMA del reembolso del envío de un pago tardío a un retiro cancelado o vacío (mismo criterio: sin FK). */
+export const SYSTEM_EMPTY_FEE_ACTOR_ID = 'system:empty-shipment-fee';
 
 export type Tx = Prisma.TransactionClient;
 
@@ -410,6 +413,8 @@ export class RefundLedgerService {
           after: { refundId, kind: row.kind, amountCents: row.amountCents, failureCode: code },
         },
       });
+      // §2.6d (BWA-35): el faltante de un retiro cuya fila falló DEFINITIVO vuelve a `offered` (reintento con llave nueva).
+      await reopenMissingOfferAfterFailure(tx, row.idempotencyKey);
     });
     // PROJECTION-EXEMPT: fila INTERNA del libro; todo caller proyecta con `toDtos` antes de responder.
     return this.prisma.paymentRefund.findUniqueOrThrow({ where: { id: refundId } });
@@ -453,8 +458,80 @@ export class RefundLedgerService {
             after: { refundId, kind: row.kind, amountCents: row.amountCents, failureCode: `stripe_${refund.status}`, stripeRefundId: refund.id },
           },
         });
+        await reopenMissingOfferAfterFailure(tx, row.idempotencyKey);
       });
     }
+  }
+
+  /**
+   * §2.6d (BWA-34) — red de seguridad de `payment_intent.succeeded` de un RETIRO: si llega a un retiro `cancelado` que nunca se pagó
+   * (`pickingAt` nulo) o a un `solicitado` sin unidades, el retiro queda `cancelado` (⛔ nunca `picking`) y el envío se reembolsa COMPLETO,
+   * una sola vez (`idempotencyKey='ship-empty-fee:<shipmentId>'`, `createMany skipDuplicates`). Devuelve `true` si el pago era de esa clase
+   * (el llamador no avanza a `picking`); `false` ⇒ retiro normal.
+   */
+  async settleLatePaymentOfDeadShipment(shipmentId: string): Promise<boolean> {
+    const created = await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "ShipmentRequest" WHERE id = ${shipmentId} FOR UPDATE`;
+        const row = await tx.shipmentRequest.findUnique({ where: { id: shipmentId } });
+        if (!row) return null;
+        let dead = row.status === 'cancelado' && row.pickingAt === null;
+        if (!dead && row.status === 'solicitado') {
+          const lines = await tx.shipmentVaultAccessoryLine.findMany({ where: { shipmentRequestId: shipmentId, returnedAt: null }, select: { quantity: true, missingQty: true } });
+          const units = lines.reduce((n, l) => n + l.quantity - l.missingQty, 0);
+          const cards = await tx.shipmentItem.count({ where: { shipmentRequestId: shipmentId } });
+          const hadLines = (await tx.shipmentVaultAccessoryLine.count({ where: { shipmentRequestId: shipmentId } })) > 0;
+          if (units === 0 && cards === 0 && hadLines) {
+            const cas = await tx.shipmentRequest.updateMany({ where: { id: shipmentId, status: 'solicitado' }, data: { status: 'cancelado', cancelReason: 'emptied_by_refund' } });
+            dead = cas.count === 1;
+          }
+        }
+        if (!dead) return null;
+        const key = `ship-empty-fee:${shipmentId}`;
+        if (row.totalCents > 0) {
+          const c = shipmentFeeRefundComponents(row);
+          const made = await tx.paymentRefund.createMany({
+            data: [
+              {
+                idempotencyKey: key,
+                kind: 'shipment_fee',
+                shipmentRequestId: shipmentId,
+                amountCents: c.amountCents,
+                merchandiseCents: c.merchandiseCents,
+                merchandiseIvaCents: c.merchandiseIvaCents,
+                shippingCents: c.shippingCents,
+                shippingIvaCents: c.shippingIvaCents,
+                processingFeeCents: c.processingFeeCents,
+                compensationCents: c.compensationCents,
+                requestedByUserId: SYSTEM_EMPTY_FEE_ACTOR_ID,
+                requestedByRole: Role.super_admin,
+                reason: 'pago tardío a un retiro cancelado o vacío',
+              },
+            ],
+            skipDuplicates: true,
+          });
+          if (made.count === 1) {
+            const r = await tx.paymentRefund.findUniqueOrThrow({ where: { idempotencyKey: key } });
+            await tx.auditLog.create({
+              data: {
+                actorUserId: null,
+                actorRole: null,
+                action: 'shipment.late_payment_refunded',
+                entityType: 'ShipmentRequest',
+                entityId: shipmentId,
+                after: { refundId: r.id, amountCents: r.amountCents, idempotencyKey: key },
+              },
+            });
+          }
+        }
+        const r = await tx.paymentRefund.findUnique({ where: { idempotencyKey: key } });
+        return { refundId: r && r.status === 'requested' ? r.id : null };
+      },
+      { maxWait: 10_000, timeout: 30_000 },
+    );
+    if (!created) return false;
+    if (created.refundId) await this.executeAndNotify([created.refundId], null);
+    return true;
   }
 
   /**

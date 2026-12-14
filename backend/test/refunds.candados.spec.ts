@@ -82,7 +82,9 @@ describe('C-REF-1 — quién crea filas del libro y quién habla con Stripe', ()
     // nace YA conciliado (`succeeded|submitted|failed`, con `stripeRefundId`) e IDEMPOTENTE (`skipDuplicates`), un
     // ciclo de vida que ⛔ NO cabe en `createRows` sin debilitar el creador único de la app. La invariante real
     // (ningún OTRO módulo crea filas del libro) se conserva: el censo sigue fijando UN solo fichero.
-    expect(census(/paymentRefund\.create(Many)?\(/g)).toEqual({ 'modules/payments/refunds/refund-ledger.service.ts': 2 });
+    expect(census(/paymentRefund\.create(Many)?\(/g)).toEqual({ 'modules/payments/refunds/refund-ledger.service.ts': 3 });
+    // §2.6d (BWA-34): (3) `settleLatePaymentOfDeadShipment` — el reembolso del envío de un pago tardío a un retiro cancelado/vacío
+    // (`ship-empty-fee:<id>`, `skipDuplicates`), también dentro del MISMO servicio del libro.
   });
 
   it('`createRows` tiene EXACTAMENTE los llamadores del contrato: preparado, M3 (total y una carta tras la entrega), reembolso del caso y `closeWithdrawalIfEmpty`', () => {

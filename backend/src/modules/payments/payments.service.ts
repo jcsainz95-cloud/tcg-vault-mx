@@ -465,6 +465,8 @@ export class PaymentsService {
     const shipment = await this.prisma.shipmentRequest.findUnique({
       where: { stripePaymentIntentId: paymentIntentId },
     });
+    // 💰 §2.6d (BWA-34): un pago a un retiro cancelado o vacío ⇒ queda `cancelado` y el envío se reembolsa completo (⛔ nunca `picking`).
+    if (shipment && this.ledger && (await this.ledger.settleLatePaymentOfDeadShipment(shipment.id))) return;
     if (shipment && shipment.status === 'solicitado') {
       // ⭐⭐ `REL-B/REL-C` — precondición EN EL `WHERE`, no en el `if` de arriba. Éste era el ÚNICO
       // escritor del sistema capaz de **retroceder** el estado de un envío: el `if` decide sobre una

@@ -35,6 +35,9 @@ const VAULT_ACC = VAULT_ACC_DIR ? readFileSync(join(MIGRATIONS, VAULT_ACC_DIR, '
 // §BOVEDA-WA-ACC (2.6b): la migración de las asignaciones depende de las de bóveda ⇒ su reversa corre antes que la de `vault_accessories`.
 const VAULT_ALLOC_DIR = readdirSync(MIGRATIONS).find((d) => /_vault_accessory_allocation$/.test(d));
 const VAULT_ALLOC = VAULT_ALLOC_DIR ? readFileSync(join(MIGRATIONS, VAULT_ALLOC_DIR, 'migration.sql'), 'utf8') : '';
+// §BOVEDA-WA-ACC (2.6d): la de reintento de faltantes (columnas de la línea y `cancelReason`) corre antes que la de asignaciones.
+const VAULT_RETRY_DIR = readdirSync(MIGRATIONS).find((d) => /_vault_accessory_missing_retry$/.test(d));
+const VAULT_RETRY = VAULT_RETRY_DIR ? readFileSync(join(MIGRATIONS, VAULT_RETRY_DIR, 'migration.sql'), 'utf8') : '';
 const ROLLBACK = Symbol('rollback');
 
 /**
@@ -374,6 +377,7 @@ describe('💰 AC-B47…B51 — formas de PaymentRefund para accesorios (M-73, �
       expect(back.some((s) => /DROP COLUMN IF EXISTS "orderAccessoryLineId"/.test(s))).toBe(true);
       await rolledBack(async (tx) => {
         // §BOVEDA-WA-ACC: las tablas de bóveda dependen de las de M-73 ⇒ su reversa (documentada en su migración) corre PRIMERO.
+        if (VAULT_RETRY) for (const st of splitSql(reversaSql(VAULT_RETRY))) await tx.$executeRawUnsafe(st);
         if (VAULT_ALLOC) for (const st of splitSql(reversaSql(VAULT_ALLOC))) await tx.$executeRawUnsafe(st);
         for (const st of splitSql(reversaSql(VAULT_ACC))) await tx.$executeRawUnsafe(st);
         // Condición previa de la reversa (§AC.1): cero renglones. En la tx se vacían los que haya de otras pruebas.

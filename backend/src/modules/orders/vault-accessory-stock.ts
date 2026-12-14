@@ -206,7 +206,25 @@ export async function restockVaultCustody(
   for (const [lineId, a] of perLine) {
     if (a.any && a.allBack) await tx.orderAccessoryLine.updateMany({ where: { id: lineId, status: 'sold' }, data: { status: 'restocked', restockedAt: now } });
   }
+  await closeOfferedMissingLines(tx, orderId, placement.id);
   return { units, emptiedShipmentIds };
+}
+
+/**
+ * §2.6d (BWA-37) — el reembolso total devuelve «lo que queda» del pedido, faltantes incluidos: toda línea de retiro con oferta de
+ * faltante (`offered`) de este pedido pasa a `closed` en la MISMA tx (⇒ `refund-missing` ⇒ `409 REFUND_ALREADY_COVERED`). Si la línea
+ * tiene además faltantes de OTRO pedido aún no reembolsado en total, sigue `offered` (el plan de `refund-missing` ya salta los de este).
+ */
+async function closeOfferedMissingLines(tx: Tx, orderId: string, placementId: string): Promise<void> {
+  const lines = await tx.shipmentVaultAccessoryLine.findMany({
+    where: { refundState: 'offered', allocations: { some: { missingQty: { gt: 0 }, vaultItem: { placementId } } } },
+    orderBy: { id: 'asc' },
+    select: { id: true, allocations: { where: { missingQty: { gt: 0 } }, select: { vaultItem: { select: { placement: { select: { orderId: true, order: { select: { fullRefundClosedAt: true } } } } } } } } },
+  });
+  for (const l of lines) {
+    const otherLive = l.allocations.some((a) => a.vaultItem.placement.orderId !== orderId && a.vaultItem.placement.order.fullRefundClosedAt === null);
+    if (!otherLive) await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: l.id, refundState: 'offered' }, data: { refundState: 'closed' } });
+  }
 }
 
 // ================================================================ 3. retiro
@@ -490,7 +508,7 @@ export async function setWithdrawalLineMissing(
   line: { id: string; refundState: string; quantity: number },
   missingQty: number,
 ): Promise<void> {
-  if (line.refundState === 'refunded') throw BusinessException.conflict('CONFLICT', 'The missing units of this line were already refunded');
+  if (line.refundState === 'refunded' || line.refundState === 'closed') throw BusinessException.conflict('CONFLICT', 'The missing units of this line were already refunded');
   const allocs = await tx.shipmentVaultAccessoryAllocation.findMany({ where: { shipmentLineId: line.id, returnedAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
   let left = missingQty;
   for (const a of allocs) {
@@ -532,6 +550,8 @@ export async function withdrawalMissingRefundPlan(db: Tx, lineId: string): Promi
   const unitsOfBundle = new Map<string, number>();
   for (const a of allocs) {
     const oal = a.vaultItem.orderAccessoryLine;
+    // §2.6d: un pedido ya reembolsado en total devolvió sus faltantes en ese acto; no se vuelven a ofrecer.
+    if (oal.order.fullRefundClosedAt !== null) continue;
     const bundle = a.vaultItem.bundleComponentId !== null;
     let cents = a.missingQty * oal.unitPriceCents;
     if (bundle) {
@@ -539,10 +559,65 @@ export async function withdrawalMissingRefundPlan(db: Tx, lineId: string): Promi
         const agg = await db.vaultPlacementAccessoryItem.aggregate({ where: { orderAccessoryLineId: oal.id }, _sum: { quantity: true } });
         unitsOfBundle.set(oal.id, agg._sum.quantity ?? 1);
       }
-      cents = Math.floor((oal.unitPriceCents * a.missingQty) / (unitsOfBundle.get(oal.id) as number));
+      cents = bundleMissingCents(oal.unitPriceCents, unitsOfBundle.get(oal.id) as number, a.missingQty);
     }
     if (cents <= 0) continue;
     out.push({ allocationId: a.id, missing: a.missingQty, orderId: oal.orderId, orderAccessoryLineId: oal.id, bundle, components: itemMissingRefundComponents(oal.order, cents) });
   }
   return out;
+}
+
+/**
+ * §2.6d (BWA-38) — prorrata de un paquete POR UNIDAD con `floor`: monto por unidad = `floor(precioPaquete / unidadesTotales)`,
+ * reembolso = faltantes × ese monto. Sin reparto del residuo ⇒ Σ de todo lo que pueda reembolsarse de un paquete ≤ su precio.
+ */
+export function bundleMissingCents(bundlePriceCents: number, totalUnits: number, missing: number): number {
+  if (totalUnits <= 0 || missing <= 0) return 0;
+  return Math.floor(bundlePriceCents / totalUnits) * missing;
+}
+
+/** Llave del reembolso de faltante por asignación. El intento 0 conserva la de 2.6; el n-ésimo reintento lleva `:n` (BWA-35). */
+export function missingRefundKey(allocationId: string, missing: number, attempt: number): string {
+  return attempt > 0 ? `vacc-wmissing:${allocationId}:${missing}:${attempt}` : `vacc-wmissing:${allocationId}:${missing}`;
+}
+
+/** Llaves del intento VIGENTE de una línea (una por asignación con faltante). */
+export async function missingRefundKeysOf(db: Tx | Pick<Tx, 'shipmentVaultAccessoryAllocation'>, lineId: string, attempt: number): Promise<string[]> {
+  const allocs = await db.shipmentVaultAccessoryAllocation.findMany({ where: { shipmentLineId: lineId, missingQty: { gt: 0 } }, select: { id: true, missingQty: true }, orderBy: { id: 'asc' } });
+  return allocs.map((a) => missingRefundKey(a.id, a.missingQty, attempt));
+}
+
+/**
+ * §2.6d (BWA-35) — Stripe rechazó de forma DEFINITIVA una fila `vacc-wmissing:…` (ya marcada `failed` en `tx`). Si TODAS las filas de ese
+ * intento quedaron `failed`, la línea vuelve `refunded → offered` (CAS), con `lastAttemptFailed=true`, `refundAttempt+1`, y se deshace
+ * `OrderAccessoryLine.refundedQty` de lo que ese intento sumó (para que el reintento no choque con `ACCESSORY_REFUND_EXCEEDS`).
+ * Un candado de la fila de la línea serializa los fallos simultáneos de las filas de un mismo intento. Devuelve si reabrió.
+ */
+export async function reopenMissingOfferAfterFailure(tx: Tx, idempotencyKey: string): Promise<boolean> {
+  const m = /^vacc-wmissing:([^:]+):(\d+)(?::(\d+))?$/.exec(idempotencyKey);
+  if (!m) return false;
+  const attempt = m[3] ? Number(m[3]) : 0;
+  const alloc = await tx.shipmentVaultAccessoryAllocation.findUnique({ where: { id: m[1] }, select: { shipmentLineId: true } });
+  if (!alloc) return false;
+  const lineId = alloc.shipmentLineId;
+  await tx.$queryRaw`SELECT id FROM "ShipmentVaultAccessoryLine" WHERE id = ${lineId} FOR UPDATE`;
+  const line = await tx.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId }, select: { refundState: true, refundAttempt: true } });
+  if (line.refundState !== 'refunded' || line.refundAttempt !== attempt) return false;
+  const keys = await missingRefundKeysOf(tx, lineId, attempt);
+  const rows = await tx.paymentRefund.findMany({ where: { idempotencyKey: { in: keys } }, select: { status: true } });
+  if (rows.length !== keys.length || rows.some((r) => r.status !== 'failed')) return false;
+  const cas = await tx.shipmentVaultAccessoryLine.updateMany({
+    where: { id: lineId, refundState: 'refunded', refundAttempt: attempt },
+    data: { refundState: 'offered', refundedAt: null, lastAttemptFailed: true, refundAttempt: { increment: 1 } },
+  });
+  if (cas.count !== 1) return false;
+  const allocs = await tx.shipmentVaultAccessoryAllocation.findMany({
+    where: { shipmentLineId: lineId, missingQty: { gt: 0 } },
+    select: { missingQty: true, vaultItem: { select: { bundleComponentId: true, orderAccessoryLineId: true } } },
+  });
+  for (const a of allocs) {
+    if (a.vaultItem.bundleComponentId !== null) continue; // un paquete no suma `refundedQty` (no es parcial)
+    await tx.$executeRaw`UPDATE "OrderAccessoryLine" SET "refundedQty" = "refundedQty" - ${a.missingQty}::int WHERE id = ${a.vaultItem.orderAccessoryLineId} AND "refundedQty" >= ${a.missingQty}::int`;
+  }
+  return true;
 }

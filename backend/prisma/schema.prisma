@@ -2004,6 +2004,8 @@ model ShipmentRequest {
   // §D9 — costo REAL de Stripe (`balance_transaction.fee`, centavos). NULL = aún no leído (el P&L usa el estimado del dial).
   stripeFeeCents           Int?
   stripePaymentIntentId    String?                   @unique
+  // §BOVEDA-WA-ACC 2.6d (BWA-33/34): motivo de un retiro `cancelado` por el sistema (`emptied_by_refund`); null en los demás.
+  cancelReason             String?
   carrier                  String?
   trackingNumber           String?
   // §RETIRO-SALIDA (punto 1c): instante en que se CAPTURÓ/cambió la guía a mano (`setTracking`). Lo lee solo el barrido AG-27
@@ -3461,8 +3463,10 @@ model ShipmentVaultAccessoryLine {
   custodyAllocation  Json                               @default("[]") // OBSOLETO desde 20270106000000: manda `allocations` (§2.6b)
   returnedAt         DateTime? // el retiro se canceló antes de salir y las unidades volvieron (CAS); o la línea quedó vacía (reembolso total)
   // §2.6 faltante: `none` sin faltante · `offered` faltante pendiente de reembolsar (super_admin) · `refunded` ya reembolsado (CAS).
-  refundState        String                             @default("none") // CHECK: none | offered | refunded
+  refundState        String                             @default("none") // CHECK: none | offered | refunded | closed (§2.6d: el total ya devolvió lo que quedaba)
   refundedAt         DateTime?
+  refundAttempt      Int                                @default(0) // §2.6d: intento de `refund-missing`; el 0 conserva la llave de 2.6
+  lastAttemptFailed  Boolean                            @default(false) // §2.6d: el último intento fracasó (Stripe, definitivo) ⇒ «Falló, reintenta»
   allocations        ShipmentVaultAccessoryAllocation[]
   createdAt          DateTime                           @default(now())
 
