@@ -130,14 +130,11 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-14 · §BOVEDA-WA-ACC R4 (BWA-38 prorrata B, BWA-42..44, K4, K11, G-8, FS-12) · local, sin push · pendiente re-gate qa + seguridad-lead
-- G-8: `20261006_pdblimpieza_2_limpieza.sql` clasifica y borra (bajo `\if :lz_vac`, antes de ShipmentRequest/VaultPlacement) `ShipmentVaultAccessoryAllocation/Line` y `VaultPlacementAccessoryItem`. Mi «NO relacionado» era falso. `limpieza-db.ts::revertM73` aplica antes las REVERSAS de 20270106/04 (FK a Accessory). Las migraciones 07/08 solo agregan columnas: sin cambio.
-- FS-12: huella de `photo-stock` actualizada; se retiró el `git diff` contra f88b7af6 (rojo por construcción desde que hay migraciones nuevas).
-- BWA-38 (B): `bundleCumCents`/`bundleMissingCents(P,U,m,j)`; `j` = unidades del paquete en filas `vacc-wmissing:` no `failed`; llave `vacc-wmissing:<asig>:<m>[:j<j>][:<intento>]` (j solo en paquete). Plan recalculado tras los candados de pedido.
-- BWA-43/44: regla por fila. Intento de la llave = nº de filas `failed` de la asignación; la fila viva se queda; `reopenMissingOfferAfterFailure` reescribe `offerCents` = Σ del plan sin fila viva (evento 2); el total (evento 1) = Σ del plan sin su pedido, `closed` si queda vacío. Importes por asignación derivados del plan (sin columna nueva ni migración: SUPUESTO, el contrato dice «congelados por asignación»).
-- BWA-42: eje `state` en `registro` (clase L, `transcrita`; 136→137, pendientes 26) + fixture de 4 líneas.
-- K4 y K11: aserciones nuevas en `boveda-acc-vac3` (summary `sent=`, vistas panel/staff/cliente); mutantes rojos.
-- ABIERTO (arquitecto): si dos líneas de retiro de un mismo paquete cubren juntas la última unidad, `offerCents` de la segunda se congeló con `j` anterior; al reembolsar tras la primera el monto cambia ⇒ `409 REFUND_PREVIEW_STALE`. Contrato §2.6e/§2.6f no dice qué hacer.
+## Backend (backend) — 2026-12-14 · §BOVEDA-WA-ACC §2.6g (evento 3, BWA-44 ajustado, BWA-45..49) · local, sin push · pendiente re-gate qa + seguridad-lead
+- Evento 3: `recalcSiblingBundleOffers` (`vault-accessory-stock.ts`) reescribe, con CAS `offered` y en la MISMA tx, el `offerCents` de las demás líneas `offered` del paquete. Se llama tras crear las filas en `refundVaultAccessoryMissing` (`shipment-prep.service.ts`) y al pasar una fila a `failed` (`reopenMissingOfferAfterFailure`). El pago sigue `cum(j+m)−cum(j)` con `j` bajo CAS; el 409 devuelve la oferta vigente. Sin columna ni migración (última: 20270108).
+- Pruebas `boveda-acc-vac4.e2e-spec.ts` (BD real): BWA-45 10/10, BWA-46 10/10 + 10/10, BWA-47 10/10 (0 en 409 persistente), BWA-48 30/30, BWA-44 50/50, BWA-49 pasa. Mutante (evento 3 anulado): 0/10, 0/10, 0/10, 0/10, 0/30 y BWA-44 rojo.
+- Discrepancia del contrato BWA-45: con U=3, P=1000 la oferta inicial de B (2 uds, j=0) es cum(2)=666, no 667; B pasa a 667 tras reembolsar A (j=1). Σ=1000 exacto. La prueba deriva los montos de la fórmula, no de literales.
+- Medido: tsc 0, eslint 0 errores, unit 676 suites/11788 tests; e2e bóveda/accesorios/faltantes/prep 34 suites, 605 tests en BD limpia. Las 286 NO corridas (no se tocó código compartido).
 
 ## Frontend (frontend) — 2026-12-14 · §BOVEDA-WA-ACC §2.6d/§2.6f (lado front) · local, sin push · pendiente re-gate qa + seguridad-lead
 - BWA-35/37: `refund-missing` tipado `{refunds, missingRefund}`; `refundOutcome()` (`lib/vault-accessory-refund.ts`) pinta «Reembolsado» solo si el servidor lo dice y no todas las filas fallaron; si no, «Falló, reintenta». 409 `REFUND_ALREADY_COVERED` traducido.

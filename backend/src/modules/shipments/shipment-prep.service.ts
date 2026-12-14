@@ -48,7 +48,7 @@ import {
 } from '../payments/refunds/refund-ledger.service';
 import { replacementPendingTemplate } from '../payments/refunds/mail/refund-notice.templates';
 import { customerDisplayName } from '../vault/customer-display-name';
-import { missingRefundKey, missingRefundKeysOf, setWithdrawalLineMissing, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
+import { missingRefundKey, missingRefundKeysOf, recalcSiblingBundleOffers, setWithdrawalLineMissing, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { LocationView, lastNameOf, locationViewOf, nullIfBlank, preparationCardOf, PreparationCardDTO } from './preparation-view';
 import { REPLACEMENT_CASE_DUE_MS } from '../vault/replacement-case.rules';
@@ -816,6 +816,8 @@ export class ShipmentPrepService {
           actor,
           { shipmentVaultAccessoryLineId: lineId, attempt },
         );
+        // §2.6g (evento 3): `j` de los paquetes cambió con las filas nuevas ⇒ se re-congelan las ofertas hermanas en esta misma tx.
+        await recalcSiblingBundleOffers(tx, [...new Set(plan.filter((r) => r.bundle).map((r) => r.orderAccessoryLineId))], lineId);
         await tx.auditLog.create({
           data: {
             actorUserId: actor.id,

@@ -651,6 +651,33 @@ export async function missingRefundKeysOf(db: Tx | Pick<Tx, 'shipmentVaultAccess
 }
 
 /**
+ * §2.6g (BWA-44/45/46, evento 3) — cambió `j` de un paquete (se creó una fila de reembolso de faltante o pasó a `failed`): en la MISMA tx
+ * se reescribe, con el `j` nuevo y CAS `refundState='offered'`, el `offerCents` de toda OTRA línea `offered` con asignaciones de ese paquete.
+ * El importe sigue derivándose (missingQty, precio, U, j); ⛔ sin columna nueva. El pago usa `cum(j+m) − cum(j)` con `j` leído bajo CAS.
+ */
+export async function recalcSiblingBundleOffers(tx: Tx, bundleOrderLineIds: readonly string[], exceptLineId: string): Promise<number> {
+  if (bundleOrderLineIds.length === 0) return 0;
+  const lines = await tx.shipmentVaultAccessoryLine.findMany({
+    where: {
+      id: { not: exceptLineId },
+      refundState: 'offered',
+      allocations: { some: { missingQty: { gt: 0 }, vaultItem: { bundleComponentId: { not: null }, orderAccessoryLineId: { in: [...bundleOrderLineIds] } } } },
+    },
+    orderBy: { id: 'asc' },
+    select: { id: true },
+  });
+  let n = 0;
+  for (const l of lines) {
+    const plan = await withdrawalMissingRefundPlan(tx, l.id, { skipFullyRefunded: true });
+    if (plan.length === 0) continue;
+    const cents = plan.reduce((x, r) => x + r.components.amountCents, 0);
+    const r = await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: l.id, refundState: 'offered' }, data: { offerCents: cents > 0 ? cents : null } });
+    n += r.count;
+  }
+  return n;
+}
+
+/**
  * §2.6d (BWA-35) — Stripe rechazó de forma DEFINITIVA una fila `vacc-wmissing:…` (ya marcada `failed` en `tx`). Si TODAS las filas de ese
  * intento quedaron `failed`, la línea vuelve `refunded → offered` (CAS), con `lastAttemptFailed=true`, `refundAttempt+1`, y se deshace
  * `OrderAccessoryLine.refundedQty` de lo que ese intento sumó (para que el reintento no choque con `ACCESSORY_REFUND_EXCEEDS`).
@@ -664,6 +691,8 @@ export async function reopenMissingOfferAfterFailure(tx: Tx, idempotencyKey: str
   const lineId = alloc.shipmentLineId;
   await tx.$queryRaw`SELECT id FROM "ShipmentVaultAccessoryLine" WHERE id = ${lineId} FOR UPDATE`;
   const line = await tx.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId }, select: { refundState: true } });
+  // §2.6g (evento 3): la fila pasó a `failed` ⇒ `j` del paquete bajó ⇒ las ofertas hermanas se recalculan en esta misma tx.
+  if (alloc.vaultItem.bundleComponentId !== null) await recalcSiblingBundleOffers(tx, [alloc.vaultItem.orderAccessoryLineId], lineId);
   if (line.refundState !== 'refunded' && line.refundState !== 'offered') return false;
   // §2.6f (BWA-43): regla POR FILA. La fila fallida deshace SU `refundedQty`; las filas vivas de otras asignaciones se quedan.
   if (k.missing === alloc.missingQty && alloc.vaultItem.bundleComponentId === null) {
