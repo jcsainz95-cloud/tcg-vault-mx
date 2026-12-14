@@ -111,12 +111,12 @@ BUS-S4 BAJA (backend, caduca 2027-01-31): migración `20261222100000`: `CREATE I
 BUS-S5 BAJA (backend, aceptada, caduca 2027-01-31): el diagnóstico lee `SearchNoResultDaily` sin re-filtrar PII y su guard `--remote` solo mira el host. Frontend: `safeNext` (`account-routes.ts:54`) acepta `/\host`, NO MEDIDO.
 PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 400 y no el 404 genérico a token ausente/no-string/>200. PF-S2 BAJA (backend/dueño): el enmascarado de `lost_card|stolen_card|fraudulent|pickup_card` es solo del front; la API admin da `failureDetail` crudo a `vault_operator`. PF-S3 BAJA (backend): candado del job de recuperación = bandera en proceso, tope 30/día no atómico (`order-recovery-mail.job.ts:~58`); cierre `pg_advisory_xact_lock` si hay >1 worker. PF-S4 BAJA (backend, aceptada): reenvío posible tras timeout del proveedor y 1 aviso a invitado sin verificar. PF-S5 BAJA (qa/backend): todo reporte filtra por `status`, no por `failureReason`.
 
-## QA (qa) — 2026-12-14 · re-gate §BOVEDA-WA-ACC + Panel (`0d526eeb..03c18ef9`) · RECHAZADO: 1 bloqueante, 3 importantes (texto de qa, transcrito por el orquestador)
-- Medido: unit 676/676 (11 788); vitest 7 642 verdes; tsc/eslint 0; e2e 48/48 suites (773); migración prod: hash idéntico 1/1, 0 UPDATE/DELETE; mutaciones 18/24.
-- Cerrados: B1 carrera 30/30 + secuencial 10/10; B2 10/10; I3 picking/guia 10/10; menor 5 5/5; refund-missing 90/90 idempotente (2 super_admin), 403/409 ok.
-- BLOQUEANTE (backend; mecanismo: arquitecto): retiro `solicitado` vaciado por reembolso total no se cancela (10/10; carrera 30/30); pagarlo cobra envío y pasa a picking vacío (10/10) (`full-refund.service.ts:344`, BWA-30).
-- IMPORTANTE: Stripe fallido ⇒ línea `refunded` y UI «Reembolsado» (1/1; `shipments.service.ts:1723`, `ShipPreparationCard.tsx:261`); sin panel de faltantes ni vista del cliente (§2.6); remanente sin prueba (mutante Q vive).
-- Menores: forma {line?} vs {refunds,missingRefund}; oferta huérfana tras total; 409 OPEN_WITHDRAWAL sin texto en RefundAccessoryLineDialog; mutantes C/P viven, «M2» no mata M2.
+## QA (qa) — 2026-12-14 · re-gate R3 §BOVEDA-WA-ACC (`c201cb9a..3bbbe836`) · RECHAZADO: 1 bloqueante, 2 importantes (texto de qa, transcrito por el orquestador)
+- Medido: unit 676/676 (11 788); e2e 59/59 (967); vitest COMPLETO 7 653 verdes, 0 fallos; tsc/eslint 0; migración prod hash idéntico 1/1 (y reversa 1/1); mutantes back 21/24, front 5/8.
+- Cerrados: BWA-33/34 solicitado 10/10 (+Stripe falla 6/6); BWA-35 reintento :1/:2; BWA-36 4 estados + panel + cliente; BWA-37 N=30 1×201+29×200, closed⇒409; BWA-38 floor; Q, C, M2, P muertos.
+- BLOQUEANTE (backend): retiro pagado que el total deja vacío se cancela sin devolver el envío: secuencial 5/5, carrera 30/30, ventana TOCTOU 4/30 natural y 5/5 determinista (`full-refund.service.ts:345`, `payments.service.ts:469-480`, `refund-ledger.service.ts:478`; §2.6d(a)/PS-66).
+- IMPORTANTE: contracargo deja retiros vacíos en solicitado/picking (4/4, `payments.service.ts:1371`); faltante que falla en Stripe tras el total queda en $0 sin vía de devolución (3/3, `vault-accessory-stock.ts:554,590`).
+- Menores: estado `offered` en la respuesta vs contrato; mutantes M2b/N10/N14 y FM2/FM4/FM5 vivos; correo duplicado en el panel; `e653dee9` trae la sección de backend.
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
 |---|---|---|---|---|
