@@ -517,6 +517,27 @@ describe('💰 §PISO-COSTO · Limpieza PDB de CostFloorSku y CostFloorPiece (G-
   });
 });
 
+describe('💰 §BOVEDA-WA-ACC · Limpieza PDB de las 3 tablas de accesorios en la bóveda (G-8: clasificadas como borrar; QA R5 K-G8)', () => {
+  it('reparto, línea de retiro y unidad colocada con n > 0 antes del commit ⇒ 0 filas después, sin romper por las FK RESTRICT', async () => {
+    const e = await fresh();
+    const placement = await e.db.vaultPlacement.findFirstOrThrow({ select: { id: true } });
+    const oline = await e.db.orderAccessoryLine.findFirstOrThrow({ where: { accessoryId: e.fx.accessory.sleeves }, select: { id: true } });
+    const ship = await e.db.shipmentRequest.findFirstOrThrow({ select: { id: true } });
+    const item = await e.db.vaultPlacementAccessoryItem.create({
+      data: { placementId: placement.id, orderAccessoryLineId: oline.id, accessoryId: e.fx.accessory.sleeves, quantity: 1, custodyQty: 0 },
+    });
+    const line = await e.db.shipmentVaultAccessoryLine.create({ data: { shipmentRequestId: ship.id, accessoryId: e.fx.accessory.sleeves, quantity: 1 } });
+    await e.db.shipmentVaultAccessoryAllocation.create({ data: { shipmentLineId: line.id, vaultItemId: item.id, quantity: 1 } });
+    const T = ['ShipmentVaultAccessoryAllocation', 'ShipmentVaultAccessoryLine', 'VaultPlacementAccessoryItem'];
+    const before = await snapshot(admin, e.schema);
+    for (const t of T) expect({ t, n: before.tables[t].n }).toEqual({ t, n: 1 });
+    const r = commit(e);
+    const after = await snapshot(admin, e.schema);
+    for (const t of T) expect({ t, n: after.tables[t].n }).toEqual({ t, n: 0 });
+    expect(r.stdout).toMatch(/7 ShipmentVaultAccessoryAllocation/);
+  });
+});
+
 describe('💰 §DYN.1 v1.114.5 · Limpieza PDB de M-93/M-94 (G-8, G-7, G-11)', () => {
   it('DYN_EMPTIED ⇒ 0 filas; DYN_KEPT ⇒ contenido IDÉNTICO (las seis sembradas con n > 0 antes del commit)', async () => {
     const e = await fresh();

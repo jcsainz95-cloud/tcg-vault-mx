@@ -251,8 +251,8 @@ export async function withdrawFromCustody(tx: Tx, userId: string, shipmentReques
   const total = new Map<string, number>();
   for (const w of wants) total.set(w.accessoryId, (total.get(w.accessoryId) ?? 0) + w.quantity);
   for (const [accessoryId, quantity] of [...total].sort(([a], [b]) => cmp(a, b))) {
-    const rows = await tx.$queryRaw<{ id: string; custodyQty: number }[]>`
-      SELECT i.id, i."custodyQty"
+    const rows = await tx.$queryRaw<{ id: string; custodyQty: number; orderAccessoryLineId: string; bundleComponentId: string | null }[]>`
+      SELECT i.id, i."custodyQty", i."orderAccessoryLineId", i."bundleComponentId"
         FROM "VaultPlacementAccessoryItem" i
         JOIN "VaultPlacement" p ON p.id = i."placementId"
         JOIN "Order" o ON o.id = p."orderId"
@@ -264,6 +264,10 @@ export async function withdrawFromCustody(tx: Tx, userId: string, shipmentReques
     if (available < quantity) {
       throw BusinessException.conflict('ACCESSORY_CUSTODY_INSUFFICIENT', 'Not enough units of this accessory in custody', { accessoryId, available });
     }
+    // §2.6h: crear una asignación de un paquete toma ANTES el candado del paquete (su línea de pedido), el mismo que `refund-missing`: así
+    // `createdAt` coincide con el orden de commit y el tramo `[s, s+q)` de las asignaciones existentes nunca se mueve.
+    const bundleLineIds = [...new Set(rows.filter((r) => r.bundleComponentId !== null).map((r) => r.orderAccessoryLineId))].sort(cmp);
+    if (bundleLineIds.length > 0) await lockBundleLines(tx, bundleLineIds);
     const line = await tx.shipmentVaultAccessoryLine.create({ data: { shipmentRequestId, accessoryId, quantity } });
     let left = quantity;
     for (const r of rows) {
@@ -276,6 +280,12 @@ export async function withdrawFromCustody(tx: Tx, userId: string, shipmentReques
       left -= take;
     }
   }
+}
+
+/** §2.6h — candado del paquete: la fila de su línea de pedido, en orden de id (sin interbloqueos). `NO KEY UPDATE` no estorba a las FK de los reembolsos. */
+export async function lockBundleLines(tx: Tx, bundleOrderLineIds: readonly string[]): Promise<void> {
+  if (bundleOrderLineIds.length === 0) return;
+  await tx.$queryRaw`SELECT id FROM "OrderAccessoryLine" WHERE id = ANY(${[...bundleOrderLineIds]}::text[]) ORDER BY id FOR NO KEY UPDATE`;
 }
 
 /**
@@ -534,8 +544,8 @@ export interface WithdrawalMissingRefundRow {
   bundle: boolean;
   /** §2.6f: nº de filas `failed` de ESTA asignación (el «intento» de su llave). */
   attempt: number;
-  /** §2.6e: unidades del paquete ya reembolsadas (`j`) al armar la fila; `null` si no es paquete. Entra en la llave. */
-  bundleJ: number | null;
+  /** §2.6h: inicio `s` del tramo FIJO de la asignación en su paquete (Σ `missingQty` de las anteriores por `(createdAt,id)`); `null` si no es paquete. */
+  bundleStart: number | null;
   components: RefundComponents;
 }
 
@@ -562,6 +572,26 @@ async function missingRowsByAllocation(db: Tx | Pick<Tx, 'paymentRefund'>, alloc
 }
 
 /**
+ * §2.6h — inicio `s` del tramo de cada asignación de un paquete (línea de pedido `bundleOrderLineId`): Σ `missingQty` de TODAS las
+ * asignaciones anteriores del paquete por `(createdAt, id)`, de cualquier retiro y estado (también `failed`, reembolsadas o cubiertas por
+ * un total: el hueco nunca se reutiliza). Los tramos son disjuntos ⇒ Σ pagado ≤ P en cualquier orden de pagos y fallos.
+ */
+async function bundleAllocationStarts(db: Tx | Pick<Tx, 'shipmentVaultAccessoryAllocation'>, bundleOrderLineId: string): Promise<Map<string, number>> {
+  const all = await db.shipmentVaultAccessoryAllocation.findMany({
+    where: { missingQty: { gt: 0 }, vaultItem: { orderAccessoryLineId: bundleOrderLineId, bundleComponentId: { not: null } } },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true, missingQty: true },
+  });
+  const out = new Map<string, number>();
+  let acc = 0;
+  for (const a of all) {
+    out.set(a.id, acc);
+    acc += a.missingQty;
+  }
+  return out;
+}
+
+/**
  * §2.6 `missingRefund` — por asignación con faltante: `faltantes × unitPriceCents` del renglón de origen (precio PAGADO; ⛔ el
  * descuento no se resta, como §2.4) con `itemMissingRefundComponents` de SU pedido; un componente de paquete lleva la prorrata
  * entera del precio del paquete (Σ ≤ precio). El envío no se reembolsa. Filas con importe 0 no existen (no se reembolsan).
@@ -581,7 +611,7 @@ export async function withdrawalMissingRefundPlan(db: Tx, lineId: string, opts: 
   });
   const out: WithdrawalMissingRefundRow[] = [];
   const unitsOfBundle = new Map<string, number>();
-  const refundedOfBundle = new Map<string, number>();
+  const startsOfBundle = new Map<string, Map<string, number>>();
   const byAlloc = await missingRowsByAllocation(db, allocs);
   for (const a of allocs) {
     // §2.6f: una asignación con fila viva ya está reembolsada (o en vuelo): no se vuelve a ofrecer.
@@ -593,25 +623,19 @@ export async function withdrawalMissingRefundPlan(db: Tx, lineId: string, opts: 
     if (opts.excludeOrderId !== undefined && oal.orderId === opts.excludeOrderId) continue;
     const bundle = a.vaultItem.bundleComponentId !== null;
     let cents = a.missingQty * oal.unitPriceCents;
-    let j = 0;
+    let start = 0;
     if (bundle) {
       if (!unitsOfBundle.has(oal.id)) {
         const agg = await db.vaultPlacementAccessoryItem.aggregate({ where: { orderAccessoryLineId: oal.id }, _sum: { quantity: true } });
         unitsOfBundle.set(oal.id, agg._sum.quantity ?? 1);
       }
-      if (!refundedOfBundle.has(oal.id)) {
-        const agg = await db.paymentRefund.aggregate({
-          where: { orderAccessoryLineId: oal.id, status: { not: 'failed' }, idempotencyKey: { startsWith: 'vacc-wmissing:' } },
-          _sum: { accessoryQty: true },
-        });
-        refundedOfBundle.set(oal.id, agg._sum.accessoryQty ?? 0);
-      }
-      j = refundedOfBundle.get(oal.id) as number;
-      cents = bundleMissingCents(oal.unitPriceCents, unitsOfBundle.get(oal.id) as number, a.missingQty, j);
-      refundedOfBundle.set(oal.id, j + a.missingQty);
+      if (!startsOfBundle.has(oal.id)) startsOfBundle.set(oal.id, await bundleAllocationStarts(db, oal.id));
+      // §2.6h: tramo FIJO `[s, s+q)`; importe = cum(s+q) − cum(s). ⛔ no depende de filas de reembolso (vivas o `failed`) ni de hermanas.
+      start = startsOfBundle.get(oal.id)?.get(a.id) ?? 0;
+      cents = bundleMissingCents(oal.unitPriceCents, unitsOfBundle.get(oal.id) as number, a.missingQty, start);
     }
     if (cents <= 0) continue;
-    out.push({ allocationId: a.id, missing: a.missingQty, orderId: oal.orderId, orderAccessoryLineId: oal.id, bundle, attempt: byAlloc.get(a.id)?.failed ?? 0, bundleJ: bundle ? j : null, components: itemMissingRefundComponents(oal.order, cents) });
+    out.push({ allocationId: a.id, missing: a.missingQty, orderId: oal.orderId, orderAccessoryLineId: oal.id, bundle, attempt: byAlloc.get(a.id)?.failed ?? 0, bundleStart: bundle ? start : null, components: itemMissingRefundComponents(oal.order, cents) });
   }
   return out;
 }
@@ -631,16 +655,17 @@ export function bundleMissingCents(bundlePriceCents: number, totalUnits: number,
 }
 
 /**
- * Llave del reembolso de faltante por asignación: `vacc-wmissing:<asignación>:<faltantes>[:j<j>][:<intento>]`. `intento` = nº de filas
- * `failed` de la asignación (0 se omite); `j` solo en paquetes (§2.6e).
+ * Llave del reembolso de faltante por asignación (§2.6h): `vacc-wmissing:<asignación>:<faltantes>[:<intento>]`. `intento` = nº de filas
+ * `failed` de la asignación (0 se omite). Sin `:j`: el tramo del paquete es fijo.
  */
-export function missingRefundKey(allocationId: string, missing: number, attempt: number, bundleJ?: number | null): string {
-  return `vacc-wmissing:${allocationId}:${missing}${bundleJ === undefined || bundleJ === null ? '' : `:j${bundleJ}`}${attempt > 0 ? `:${attempt}` : ''}`;
+export function missingRefundKey(allocationId: string, missing: number, attempt: number): string {
+  return `vacc-wmissing:${allocationId}:${missing}${attempt > 0 ? `:${attempt}` : ''}`;
 }
 
-export function parseMissingRefundKey(key: string): { allocationId: string; missing: number; bundleJ: number | null; attempt: number } | null {
-  const m = /^vacc-wmissing:([^:]+):(\d+)(?::j(\d+))?(?::(\d+))?$/.exec(key);
-  return m ? { allocationId: m[1], missing: Number(m[2]), bundleJ: m[3] !== undefined ? Number(m[3]) : null, attempt: m[4] ? Number(m[4]) : 0 } : null;
+/** Lee también el sufijo antiguo `:j<j>` (§2.6h: se ignora) para no perder filas ya escritas con él. */
+export function parseMissingRefundKey(key: string): { allocationId: string; missing: number; attempt: number } | null {
+  const m = /^vacc-wmissing:([^:]+):(\d+)(?::j\d+)?(?::(\d+))?$/.exec(key);
+  return m ? { allocationId: m[1], missing: Number(m[2]), attempt: m[3] ? Number(m[3]) : 0 } : null;
 }
 
 /** Llaves de TODAS las filas de reembolso de faltante de la línea (cualquier intento y estado), por la cantidad vigente de cada asignación. */
@@ -648,33 +673,6 @@ export async function missingRefundKeysOf(db: Tx | Pick<Tx, 'shipmentVaultAccess
   const allocs = await db.shipmentVaultAccessoryAllocation.findMany({ where: { shipmentLineId: lineId, missingQty: { gt: 0 } }, select: { id: true, missingQty: true }, orderBy: { id: 'asc' } });
   const by = await missingRowsByAllocation(db, allocs);
   return allocs.flatMap((a) => by.get(a.id)?.keys ?? []).sort();
-}
-
-/**
- * §2.6g (BWA-44/45/46, evento 3) — cambió `j` de un paquete (se creó una fila de reembolso de faltante o pasó a `failed`): en la MISMA tx
- * se reescribe, con el `j` nuevo y CAS `refundState='offered'`, el `offerCents` de toda OTRA línea `offered` con asignaciones de ese paquete.
- * El importe sigue derivándose (missingQty, precio, U, j); ⛔ sin columna nueva. El pago usa `cum(j+m) − cum(j)` con `j` leído bajo CAS.
- */
-export async function recalcSiblingBundleOffers(tx: Tx, bundleOrderLineIds: readonly string[], exceptLineId: string): Promise<number> {
-  if (bundleOrderLineIds.length === 0) return 0;
-  const lines = await tx.shipmentVaultAccessoryLine.findMany({
-    where: {
-      id: { not: exceptLineId },
-      refundState: 'offered',
-      allocations: { some: { missingQty: { gt: 0 }, vaultItem: { bundleComponentId: { not: null }, orderAccessoryLineId: { in: [...bundleOrderLineIds] } } } },
-    },
-    orderBy: { id: 'asc' },
-    select: { id: true },
-  });
-  let n = 0;
-  for (const l of lines) {
-    const plan = await withdrawalMissingRefundPlan(tx, l.id, { skipFullyRefunded: true });
-    if (plan.length === 0) continue;
-    const cents = plan.reduce((x, r) => x + r.components.amountCents, 0);
-    const r = await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: l.id, refundState: 'offered' }, data: { offerCents: cents > 0 ? cents : null } });
-    n += r.count;
-  }
-  return n;
 }
 
 /**
@@ -691,8 +689,7 @@ export async function reopenMissingOfferAfterFailure(tx: Tx, idempotencyKey: str
   const lineId = alloc.shipmentLineId;
   await tx.$queryRaw`SELECT id FROM "ShipmentVaultAccessoryLine" WHERE id = ${lineId} FOR UPDATE`;
   const line = await tx.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId }, select: { refundState: true } });
-  // §2.6g (evento 3): la fila pasó a `failed` ⇒ `j` del paquete bajó ⇒ las ofertas hermanas se recalculan en esta misma tx.
-  if (alloc.vaultItem.bundleComponentId !== null) await recalcSiblingBundleOffers(tx, [alloc.vaultItem.orderAccessoryLineId], lineId);
+  // §2.6h: sin recálculo de hermanas; el tramo de cada asignación es fijo, solo esta asignación vuelve a `offered` con su MISMO importe.
   if (line.refundState !== 'refunded' && line.refundState !== 'offered') return false;
   // §2.6f (BWA-43): regla POR FILA. La fila fallida deshace SU `refundedQty`; las filas vivas de otras asignaciones se quedan.
   if (k.missing === alloc.missingQty && alloc.vaultItem.bundleComponentId === null) {

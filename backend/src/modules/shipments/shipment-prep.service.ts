@@ -48,7 +48,7 @@ import {
 } from '../payments/refunds/refund-ledger.service';
 import { replacementPendingTemplate } from '../payments/refunds/mail/refund-notice.templates';
 import { customerDisplayName } from '../vault/customer-display-name';
-import { missingRefundKey, missingRefundKeysOf, recalcSiblingBundleOffers, setWithdrawalLineMissing, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
+import { lockBundleLines, missingRefundKey, missingRefundKeysOf, setWithdrawalLineMissing, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { LocationView, lastNameOf, locationViewOf, nullIfBlank, preparationCardOf, PreparationCardDTO } from './preparation-view';
 import { REPLACEMENT_CASE_DUE_MS } from '../vault/replacement-case.rules';
@@ -760,30 +760,37 @@ export class ShipmentPrepService {
         if (cur.refundState === 'refunded') return repeat(tx);
         if (cur.refundState === 'closed') throw BusinessException.conflict('REFUND_ALREADY_COVERED', 'The full refund of the order already returned this amount');
         if (cur.refundState !== 'offered') throw BusinessException.conflict('REFUND_NOT_OFFERED', 'There is no missing-units refund offered for this line', { state: cur.refundState });
-        // §2.6e: el monto vigente es `offerCents` (congelado). El plan que lo cumple: el que salta pedidos ya reembolsados en total (oferta
-        // mixta recalculada por el total) o el completo (faltante cuyo reembolso en vuelo falló DESPUÉS del total). Sin `offerCents` (oferta
-        // previa a la columna) vale el que salta.
-        const sumOf = (p: { components: { amountCents: number } }[]) => p.reduce((n, r) => n + r.components.amountCents, 0);
-        // §2.6f (BWA-43/44): el plan solo trae asignaciones SIN fila viva; `offerCents` = su Σ (importes congelados por asignación).
-        const choosePlan = async () => {
-          const planSkip = await withdrawalMissingRefundPlan(tx, lineId, { skipFullyRefunded: true });
-          if (cur.offerCents === null || sumOf(planSkip) === cur.offerCents) return planSkip;
-          return withdrawalMissingRefundPlan(tx, lineId);
-        };
-        let plan = await choosePlan();
-        const total = cur.offerCents ?? sumOf(plan);
-        if (plan.length === 0 || sumOf(plan) !== total || expected !== total) throw BusinessException.conflict('REFUND_PREVIEW_STALE', 'The refund amount changed', { refundCents: total });
-        // candados de pedido en orden (serializa contra otro reembolso del mismo cobro y contra el total) y defensa de remanente.
-        const orderIds = [...new Set(plan.map((r) => r.orderId))].sort();
+        // §2.6h: candados ANTES de calcular nada que se compare. Los de esta línea: el del paquete (línea de pedido de cada componente) y los
+        // de los pedidos de origen, en orden de id; crear una asignación de un paquete toma el mismo candado del paquete.
+        const own = await tx.shipmentVaultAccessoryAllocation.findMany({
+          where: { shipmentLineId: lineId, missingQty: { gt: 0 } },
+          select: { vaultItem: { select: { bundleComponentId: true, orderAccessoryLine: { select: { id: true, orderId: true } } } } },
+        });
+        const bundleLineIds = [...new Set(own.filter((x) => x.vaultItem.bundleComponentId !== null).map((x) => x.vaultItem.orderAccessoryLine.id))].sort();
+        const orderIds = [...new Set(own.map((x) => x.vaultItem.orderAccessoryLine.orderId))].sort();
+        await lockBundleLines(tx, bundleLineIds);
         await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ANY(${orderIds}::text[]) ORDER BY id FOR UPDATE`;
-        // la línea puede haber cambiado mientras esperábamos el candado del pedido (reembolso total ⇒ `closed`; otro clic ⇒ `refunded`).
+        // la línea puede haber cambiado mientras esperábamos los candados (reembolso total ⇒ `closed`; otro clic ⇒ `refunded`).
         cur = await state();
         if (cur.refundState === 'refunded') return repeat(tx);
         if (cur.refundState === 'closed') throw BusinessException.conflict('REFUND_ALREADY_COVERED', 'The full refund of the order already returned this amount');
         if (cur.refundState !== 'offered') throw BusinessException.conflict('REFUND_NOT_OFFERED', 'There is no missing-units refund offered for this line', { state: cur.refundState });
-        // con los candados tomados el plan se vuelve a armar (el conteo `j` de un paquete pudo moverse mientras esperábamos).
-        plan = await choosePlan();
-        if (plan.length === 0 || sumOf(plan) !== total) throw BusinessException.conflict('REFUND_PREVIEW_STALE', 'The refund amount changed', { refundCents: total });
+        // §2.6h: con los candados tomados el plan se arma DESPUÉS de ellos; el monto del 409 es el vigente tras el candado (⛔ nunca uno previo).
+        // §2.6e/§2.6f: el plan que cumple `offerCents` (congelado) es el que salta pedidos ya reembolsados en total, o el completo (faltante
+        // cuyo reembolso en vuelo falló DESPUÉS del total). Sin `offerCents` (oferta previa a la columna) vale el que salta.
+        const sumOf = (p: { components: { amountCents: number } }[]) => p.reduce((n, r) => n + r.components.amountCents, 0);
+        const planSkip = await withdrawalMissingRefundPlan(tx, lineId, { skipFullyRefunded: true });
+        let plan = planSkip;
+        if (cur.offerCents !== null && sumOf(planSkip) !== cur.offerCents) {
+          const full = await withdrawalMissingRefundPlan(tx, lineId);
+          if (sumOf(full) === cur.offerCents) plan = full;
+        }
+        const total = sumOf(plan);
+        if (plan.length === 0 || (cur.offerCents !== null && cur.offerCents !== total) || expected !== total) {
+          // una oferta congelada que ya no coincide con el plan vigente se corrige (CAS) para que el reintento con el monto del 409 no se atasque.
+          if (plan.length > 0 && cur.offerCents !== total) await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: lineId, refundState: 'offered' }, data: { offerCents: total } });
+          return { stale: total } as const;
+        }
         for (const oid of orderIds) {
           const order = await tx.order.findUniqueOrThrow({ where: { id: oid }, select: { totalCents: true } });
           const sum = plan.filter((r) => r.orderId === oid).reduce((n, r) => n + r.components.amountCents, 0);
@@ -803,7 +810,7 @@ export class ShipmentPrepService {
         const created = await this.ledger.createRows(
           tx,
           plan.map((r) => ({
-            idempotencyKey: missingRefundKey(r.allocationId, r.missing, r.attempt, r.bundleJ),
+            idempotencyKey: missingRefundKey(r.allocationId, r.missing, r.attempt),
             kind: 'item_delivered' as const,
             orderId: r.orderId,
             orderAccessoryLineId: r.orderAccessoryLineId,
@@ -816,8 +823,6 @@ export class ShipmentPrepService {
           actor,
           { shipmentVaultAccessoryLineId: lineId, attempt },
         );
-        // §2.6g (evento 3): `j` de los paquetes cambió con las filas nuevas ⇒ se re-congelan las ofertas hermanas en esta misma tx.
-        await recalcSiblingBundleOffers(tx, [...new Set(plan.filter((r) => r.bundle).map((r) => r.orderAccessoryLineId))], lineId);
         await tx.auditLog.create({
           data: {
             actorUserId: actor.id,
@@ -832,6 +837,7 @@ export class ShipmentPrepService {
       },
       { maxWait: 10_000, timeout: 30_000 },
     );
+    if ('stale' in out) throw BusinessException.conflict('REFUND_PREVIEW_STALE', 'The refund amount changed', { refundCents: out.stale });
     if (out.created) await this.ledger.executeAndNotify(out.ids, actor);
     // §2.6f: la respuesta lleva TODAS las filas de la línea (también las vivas de un intento anterior y las `failed`).
     const executed = await this.prisma.paymentRefund.findMany({ where: { idempotencyKey: { in: await missingRefundKeysOf(this.prisma, lineId) } }, orderBy: { idempotencyKey: 'asc' } });
