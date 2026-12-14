@@ -110,12 +110,12 @@ BUS-S4 BAJA (backend, caduca 2027-01-31): migración `20261222100000`: `CREATE I
 BUS-S5 BAJA (backend, aceptada, caduca 2027-01-31): el diagnóstico lee `SearchNoResultDaily` sin re-filtrar PII y su guard `--remote` solo mira el host. Frontend: `safeNext` (`account-routes.ts:54`) acepta `/\host`, NO MEDIDO.
 PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 400 y no el 404 genérico a token ausente/no-string/>200. PF-S2 BAJA (backend/dueño): el enmascarado de `lost_card|stolen_card|fraudulent|pickup_card` es solo del front; la API admin da `failureDetail` crudo a `vault_operator`. PF-S3 BAJA (backend): candado del job de recuperación = bandera en proceso, tope 30/día no atómico (`order-recovery-mail.job.ts:~58`); cierre `pg_advisory_xact_lock` si hay >1 worker. PF-S4 BAJA (backend, aceptada): reenvío posible tras timeout del proveedor y 1 aviso a invitado sin verificar. PF-S5 BAJA (qa/backend): todo reporte filtra por `status`, no por `failureReason`.
 
-## QA (qa) — 2026-12-14 · gate §BOVEDA-WA-ACC + Panel (`4824be0f..b21655f5`) · RECHAZADO: 2 bloqueantes, 2 importantes, 4 menores (texto de qa, transcrito por el orquestador)
-- Medido: unit 676/676 suites (11 788 tests); vitest 664 archivos (7 639 tests) verdes; tsc y eslint limpios; e2e boveda-acc 29/29 + subconjunto 37/37 suites (653); migraciones sobre datos tipo prod: hash idéntico 1/1, 0 UPDATE/DELETE; mutaciones 7/10 cazadas.
-- B1 (backend, = VAC-1): refund-delivered de unidades en retiro no enviado + retiro cancelado ⇒ reembolso + segundo retiro 201 (1/1); carrera reembolso-vs-retiro ambos 201 en 3/10 (`order-refund.service.ts:571`, `vault-accessory-stock.ts:198-224`).
-- B2 (backend): reembolso total + retiro pendiente cancelado ⇒ custodia revive en pedido reembolsado, stock −2 perdido, visible en /vault/accessories (2/2; `full-refund.service.ts:544`, `vault-accessory-stock.ts:211,247`).
-- I3 (arquitecto): reembolso total con retiro aún no enviado reembolsa y envía igual (10/10); definir. I4 (backend): sobreviven M1 (`:146` order_full), M2 (`:204`), M8 (`:73`).
-- Menores: contracargo borra placedAt/locationId (`payments.service.ts:1374`); «No está/Dañado» en retiro siempre 409; 403 de tope sin texto propio en colocación; número de fixture 5539662647.
+## QA (qa) — 2026-12-14 · re-gate §BOVEDA-WA-ACC + Panel (`0d526eeb..03c18ef9`) · RECHAZADO: 1 bloqueante, 3 importantes (texto de qa, transcrito por el orquestador)
+- Medido: unit 676/676 (11 788); vitest 7 642 verdes; tsc/eslint 0; e2e 48/48 suites (773); migración prod: hash idéntico 1/1, 0 UPDATE/DELETE; mutaciones 18/24.
+- Cerrados: B1 carrera 30/30 + secuencial 10/10; B2 10/10; I3 picking/guia 10/10; menor 5 5/5; refund-missing 90/90 idempotente (2 super_admin), 403/409 ok.
+- BLOQUEANTE (backend; mecanismo: arquitecto): retiro `solicitado` vaciado por reembolso total no se cancela (10/10; carrera 30/30); pagarlo cobra envío y pasa a picking vacío (10/10) (`full-refund.service.ts:344`, BWA-30).
+- IMPORTANTE: Stripe fallido ⇒ línea `refunded` y UI «Reembolsado» (1/1; `shipments.service.ts:1723`, `ShipPreparationCard.tsx:261`); sin panel de faltantes ni vista del cliente (§2.6); remanente sin prueba (mutante Q vive).
+- Menores: forma {line?} vs {refunds,missingRefund}; oferta huérfana tras total; 409 OPEN_WITHDRAWAL sin texto en RefundAccessoryLineDialog; mutantes C/P viven, «M2» no mata M2.
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
 |---|---|---|---|---|
