@@ -463,11 +463,11 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       this.logger.error('Scheduler: OrderRecoveryMailJob NO está inyectado; order-recovery-mail no queda programado.');
     }
 
-    // §BOVEDA-WA-ACC 2.6j (BWA-66): `vault-accessory-owed-retry` cada hora (minuto 25; idempotente por llave `…:<n>`).
+    // §BOVEDA-WA-ACC 2.6j (BWA-66): `vault-accessory-owed-notice` cada hora (minuto 25; SOLO avisa al dueño, idempotente por `OrderNotice`; sin reembolso).
     if (this.shipmentPrep) {
-      await this.queue.add('vault-accessory-owed-retry', {}, this.repeatEvery('vault-accessory-owed-retry', '25 * * * *'));
+      await this.queue.add('vault-accessory-owed-notice', {}, this.repeatEvery('vault-accessory-owed-notice', '25 * * * *'));
     } else {
-      this.logger.error('Scheduler: ShipmentPrepService NO está inyectado; vault-accessory-owed-retry no queda programado.');
+      this.logger.error('Scheduler: ShipmentPrepService NO está inyectado; vault-accessory-owed-notice no queda programado.');
     }
 
     // §SPEI B.4: `spei-capability-probe` al desplegar y cada 15 min (mide cada 6 h cuando ya está activo); `spei-reconcile` cada hora (minuto 10);
@@ -737,8 +737,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.supplyExpiry?.run() ?? null;
       case 'order-recovery-mail':
         return this.orderRecoveryMail?.run() ?? null;
-      case 'vault-accessory-owed-retry':
-        return this.shipmentPrep?.retryOwedMissingRefunds() ?? null;
+      case 'vault-accessory-owed-notice':
+        return this.shipmentPrep?.notifyOwedMissingRefunds() ?? null;
       case 'spei-capability-probe':
         return this.speiJobs?.runProbe() ?? null;
       case 'spei-reconcile':

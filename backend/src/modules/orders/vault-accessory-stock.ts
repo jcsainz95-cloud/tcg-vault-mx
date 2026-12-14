@@ -550,9 +550,10 @@ export async function setWithdrawalLineMissing(
 export async function hasLiveMissingRefund(db: Tx | Pick<Tx, 'shipmentVaultAccessoryAllocation' | 'paymentRefund'>, lineId: string): Promise<boolean> {
   const allocs = await db.shipmentVaultAccessoryAllocation.findMany({ where: { shipmentLineId: lineId }, select: { id: true } });
   if (allocs.length === 0) return false;
-  // §2.6j: obligación pendiente = fila viva, o fila `failed` con `owedAfterTotal` (el total no pagó esas unidades: su dinero sigue debido).
+  // §2.6j: obligación pendiente = fila viva, o fila `failed` con `owedAfterTotal` (el total no pagó esas unidades: su dinero sigue debido),
+  // salvo en un pedido en contracargo (el banco ya devolvió todo: nada se debe, la línea se cierra).
   const n = await db.paymentRefund.count({
-    where: { AND: [{ OR: [{ status: { not: 'failed' } }, { owedAfterTotal: true }] }, { OR: allocs.map((a) => ({ idempotencyKey: { startsWith: `vacc-wmissing:${a.id}:` } })) }] },
+    where: { AND: [{ OR: [{ status: { not: 'failed' } }, { owedAfterTotal: true, order: { status: { not: 'chargeback' } } }] }, { OR: allocs.map((a) => ({ idempotencyKey: { startsWith: `vacc-wmissing:${a.id}:` } })) }] },
   });
   return n > 0;
 }
@@ -567,6 +568,21 @@ export async function markInFlightMissingRefundsOwed(tx: Tx, orderId: string): P
     where: { orderId, idempotencyKey: { startsWith: 'vacc-wmissing:' }, status: { in: ['requested', 'submitted'] }, owedAfterTotal: false },
     data: { owedAfterTotal: true },
   }).then((r) => r.count);
+}
+
+/**
+ * §2.6j — el reembolso total M3 FALLÓ definitivo (la fila `order-full:` quedó `failed`): el total no pagó nada ni selló el pedido, así que las filas
+ * de faltante que marcó (`owedAfterTotal`) dejan de ser «obligación tras el total»: se desmarcan (el pedido sigue sin devolver y la oferta normal
+ * las cubre; el aviso al dueño no se dispara por una obligación que no existe). Si OTRA vía ya selló el pedido (`fullRefundClosedAt`), no se toca.
+ * Bajo `Order FOR UPDATE` (mismo candado que el marcado). Idempotente.
+ */
+export async function unmarkOwedAfterFailedTotal(tx: Tx, orderId: string): Promise<number> {
+  await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+  const o = await tx.order.findUnique({ where: { id: orderId }, select: { fullRefundClosedAt: true } });
+  if (!o || o.fullRefundClosedAt !== null) return 0;
+  const live = await tx.paymentRefund.count({ where: { orderId, kind: 'order_full', status: { not: 'failed' } } });
+  if (live > 0) return 0;
+  return tx.paymentRefund.updateMany({ where: { orderId, idempotencyKey: { startsWith: 'vacc-wmissing:' }, owedAfterTotal: true }, data: { owedAfterTotal: false } }).then((r) => r.count);
 }
 
 export interface WithdrawalMissingRefundRow {

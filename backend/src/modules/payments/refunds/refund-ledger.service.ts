@@ -24,7 +24,7 @@ import { MissingReason, PaymentRefund, PaymentRefundKind, Prisma, Role, ShippedR
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../common/business.exception';
 import { RefundComponents, shipmentFeeRefundComponents, stripeDashboardRefundComponents } from '../../../common/money';
-import { lockMissingFailureContext, reopenMissingOfferAfterFailure } from '../../orders/vault-accessory-stock';
+import { lockMissingFailureContext, reopenMissingOfferAfterFailure, unmarkOwedAfterFailedTotal } from '../../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../../common/piece-display-identity';
 import { MAIL_PORT, MailPort } from '../../mail/mail.port';
 import { StripeService } from '../stripe.service';
@@ -481,6 +481,8 @@ export class RefundLedgerService {
       });
       // §2.6d (BWA-35): el faltante de un retiro cuya fila falló DEFINITIVO vuelve a `offered` (reintento con llave nueva).
       await reopenMissingOfferAfterFailure(tx, row.idempotencyKey);
+      // §2.6j: un total M3 que falla no dejó obligaciones tras el total.
+      if (row.kind === 'order_full' && row.orderId) await unmarkOwedAfterFailedTotal(tx, row.orderId);
     });
     // PROJECTION-EXEMPT: fila INTERNA del libro; todo caller proyecta con `toDtos` antes de responder.
     return this.prisma.paymentRefund.findUniqueOrThrow({ where: { id: refundId } });
@@ -528,6 +530,7 @@ export class RefundLedgerService {
           },
         });
         await reopenMissingOfferAfterFailure(tx, row.idempotencyKey);
+        if (row.kind === 'order_full' && row.orderId) await unmarkOwedAfterFailedTotal(tx, row.orderId);
       });
     }
   }

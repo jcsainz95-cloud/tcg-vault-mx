@@ -1,9 +1,10 @@
 /**
  * 💰 §BOVEDA-WA-ACC 2.6j (docs/API_CONTRACT_BOVEDA_WA_ACC_2.md; BWA-60 ampliado, BWA-63..67) — contra Postgres REAL.
  * Fila de faltante EN VUELO al reembolso total (`owedAfterTotal`): si falla después, su dinero sigue debido (línea bloqueada, oferta viva,
- * residuo heredado, reintento automático); contracargo = opuesto (cierra, 409 REFUND_ALREADY_COVERED); `offerCents` solo informativo;
+ * residuo heredado, aviso al dueño sin reintento automático); contracargo = opuesto (cierra, 409 REFUND_ALREADY_COVERED); `offerCents` solo informativo;
  * relleno de la migración con comisión. Incluye las sondas de QA (UNM, CB, CRES, FEE, SEAL, PROP) convertidas en pruebas propias y las carreras
- * deterministas que intercalan el fallo con el candado tomado (matan «`now` antes del candado» y «`failedAt` antes del candado»).
+ * deterministas que intercalan el fallo con el candado tomado (matan «`failedAt` antes del candado»; «`now` antes del candado» es un mutante
+ * EQUIVALENTE: el orden lo da `failedAt` tomado bajo el candado, no `now`).
  * Paquete de prueba: fire×1 + water×2, U = 3.
  */
 import * as fs from 'fs';
@@ -14,6 +15,8 @@ import { BovedaAccDb } from './helpers/boveda-acc-db';
 import { itemMissingRefundComponents } from '../../src/common/money';
 import { liveMissingOfferCents } from '../../src/modules/orders/vault-accessory-stock';
 import { ShipmentPrepService } from '../../src/modules/shipments/shipment-prep.service';
+import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
+import { markOwner } from './helpers/spend-db';
 
 const RUN = `vc5${Date.now().toString(36)}`;
 const N = Number(process.env.BWA_VAC5_N ?? 10);
@@ -39,15 +42,30 @@ describe('💰 §BOVEDA-WA-ACC 2.6j — obligación tras el reembolso total, con
   let fx: BovedaAccDb;
   let fire = '';
   let water = '';
+  let ownerId = '';
+  let prevOwnerId: string | null = null;
+  let bandeja: MailMessage[] = [];
+  let spy: jest.SpyInstance;
   beforeAll(async () => {
     h = await E2EHarness.create();
     await seedE2E(h.prisma);
+    // BWA-66: el aviso va al dueño (cuenta `isOwner`); la bandeja es el puerto real, espiado.
+    prevOwnerId = (await h.prisma.user.findFirst({ where: { isOwner: true }, select: { id: true } }))?.id ?? null;
+    ownerId = (await h.prisma.user.create({ data: { role: 'super_admin', name: `Dueño ${RUN}`, firstName: 'Dueño', lastName: 'Prueba', email: `owner-${RUN}@e2e.local`, emailVerified: true, locale: 'es' } })).id;
+    await markOwner(h, ownerId);
+    bandeja = [];
+    spy = jest.spyOn(h.app.get<MailPort>(MAIL_PORT), 'send').mockImplementation(async (msg: MailMessage) => {
+      bandeja.push(msg);
+      return {};
+    });
     fx = new BovedaAccDb(h, RUN);
     await fx.init();
     fire = await fx.acc.setEnergy('fire', { stockQty: 9000, priceCents: 2500, unitCostCents: 200 });
     water = await fx.acc.setEnergy('water', { stockQty: 9000, priceCents: 2500, unitCostCents: 200 });
   });
   afterAll(async () => {
+    spy?.mockRestore();
+    await markOwner(h, prevOwnerId).catch(() => undefined);
     await fx?.cleanup();
     await h?.close();
   });
@@ -287,6 +305,44 @@ describe('💰 §BOVEDA-WA-ACC 2.6j — obligación tras el reembolso total, con
     expect(out.length).toBeGreaterThanOrEqual(10);
   }, 1_800_000);
 
+  it('BWA-64b (N): reembolso TOTAL hecho desde el panel de Stripe (`charge.refunded` del pedido) con la fila en vuelo que falla DESPUÉS ⇒ obligación (marca `owedAfterTotal`, línea `offered`, el reintento paga); sin fila ⇒ 0 pago doble', async () => {
+    const out: string[] = [];
+    for (let i = 0; i < N; i++) {
+      const { w, X } = await paidYX(2000);
+      const tot = await h.sendStripeWebhook({ type: 'charge.refunded', data: { object: { id: `ch_${w.order.stripePaymentIntentId}`, object: 'charge', payment_intent: w.order.stripePaymentIntentId, amount: w.order.totalCents, amount_refunded: w.order.totalCents } } });
+      const [row] = await w.rowOfLine(X.l);
+      const marked = row.owedAfterTotal;
+      await failAsync(row.id, row.amountCents);
+      const l1 = await lineRow(X.l);
+      const un = await mark(X.s, X.l, { prepStatus: 'prepared' });
+      const pay = await w.pay(X.s, X.l);
+      const out1 = `${tot.status < 300 && marked && [l1.refundState, l1.lastAttemptFailed].join() === 'offered,true' && un.status === 409 && pay.ok ? 'OK' : 'MAL'} tot=${tot.status} marked=${marked} line=${l1.refundState}/${l1.lastAttemptFailed} lock=${un.status} pay=${pay.st}`;
+      out.push(out1);
+    }
+    const k = say('64b', out.filter((o) => o.startsWith('OK')).length, out.length);
+    if (k !== out.length) console.log(out.filter((o) => !o.startsWith('OK')).join('\n')); // eslint-disable-line no-console
+    expect(k).toBe(out.length);
+  }, 900_000);
+
+  it('BWA-64c (N): total + contracargo + la fila en vuelo falla DESPUÉS ⇒ la línea queda `closed` y `refund-missing` ⇒ 409 REFUND_ALREADY_COVERED (0 filas 201, 0 filas nuevas)', async () => {
+    const out: string[] = [];
+    for (let i = 0; i < N; i++) {
+      const { w, X } = await paidYX(2000);
+      expect((await w.fullRefund()).status).toBe(201);
+      const [row] = await w.rowOfLine(X.l);
+      const dispute = await h.sendStripeWebhook({ type: 'charge.dispute.created', data: { object: { object: 'dispute', payment_intent: w.order.stripePaymentIntentId } } });
+      await failAsync(row.id, row.amountCents);
+      const n0 = (await w.rows()).length;
+      const l = await lineRow(X.l);
+      const r = await rm(X.s, X.l, row.amountCents);
+      const ok = dispute.status < 300 && l.refundState === 'closed' && r.status === 409 && r.body?.error?.code === 'REFUND_ALREADY_COVERED' && (await w.rows()).length === n0;
+      out.push(`${ok ? 'OK' : 'MAL'} dispute=${dispute.status} line=${l.refundState} rm=${r.status}:${r.body?.error?.code}`);
+    }
+    const k = say('64c', out.filter((o) => o.startsWith('OK')).length, out.length);
+    if (k !== out.length) console.log(out.filter((o) => !o.startsWith('OK')).join('\n')); // eslint-disable-line no-console
+    expect(k).toBe(out.length);
+  }, 900_000);
+
   // ================================================================ BWA-65 = sonda CRES de QA
 
   it('BWA-65 (20): la fila A (antes del total) falla; la fila con residuo B (en vuelo al total) falla después ⇒ B se reintenta HEREDANDO el residuo; Σ pedido = pagado exacto, 20/20', async () => {
@@ -355,45 +411,90 @@ describe('💰 §BOVEDA-WA-ACC 2.6j — obligación tras el reembolso total, con
 
   // ================================================================ BWA-66 (job horario)
 
-  it('BWA-66 (N): el job `vault-accessory-owed-retry` reintenta la obligación con llave `…:<n>`; repetido N veces ⇒ 1 fila por intento; con 5 fallos seguidos deja de insistir y la línea queda `offered` + `lastAttemptFailed` visible en el panel', async () => {
+  it('BWA-66 (N, «solo avisa»): el job horario con una obligación pendiente ⇒ 0 filas `PaymentRefund` nuevas, 0 llamadas a Stripe y 1 correo al dueño (k=0); a las 24 h otro (k=1), a las 72 h otro (k=2), después 0; «Reembolsar» humano ⇒ 201 y se acaban los avisos', async () => {
     const job = h.app.get(ShipmentPrepService, { strict: false });
     const out: string[] = [];
+    const H = 3_600_000;
     for (let i = 0; i < N; i++) {
       const { w, X } = await paidYX(2000);
       expect((await w.fullRefund()).status).toBe(201);
       const [row] = await w.rowOfLine(X.l);
       await failAsync(row.id, row.amountCents);
-      const r1 = await job.retryOwedMissingRefunds();
-      const after1 = (await w.rowOfLine(X.l, false)).length;
-      await job.retryOwedMissingRefunds();
-      await job.retryOwedMissingRefunds();
-      const keys = (await w.rowOfLine(X.l, false)).map((r) => r.idempotencyKey);
+      const mine = () => bandeja.filter((m) => m.text.includes(X.l)).length;
+      const refunds0 = await h.prisma.paymentRefund.count();
+      const calls0 = h.stripe.refundCreateCalls.length;
+      const t0 = Date.now();
+      for (let j = 0; j < 4; j++) await job.notifyOwedMissingRefunds(new Date(t0 + j * 60_000)); // 4 corridas en la misma hora
+      const k0 = mine();
+      for (let j = 0; j < 3; j++) await job.notifyOwedMissingRefunds(new Date(t0 + 25 * H + j * 60_000));
+      const k1 = mine();
+      for (let j = 0; j < 3; j++) await job.notifyOwedMissingRefunds(new Date(t0 + 73 * H + j * 60_000));
+      const k2 = mine();
+      for (let j = 0; j < 3; j++) await job.notifyOwedMissingRefunds(new Date(t0 + (200 + 100 * j) * H));
+      const k3 = mine();
+      const noRefund = (await h.prisma.paymentRefund.count()) === refunds0 && h.stripe.refundCreateCalls.length === calls0;
+      const l = await lineRow(X.l);
+      const panel = await h.api('GET', '/admin/vault-accessory-missing?state=offered&pageSize=100', { token: fx.vp.opToken });
+      const inPanel = (panel.body.data as { lineId: string; lastAttemptFailed: boolean }[]).find((r) => r.lineId === X.l);
+      // el humano presiona «Reembolsar» ⇒ 201 y se acaban los avisos
+      const pay = await w.pay(X.s, X.l);
+      await job.notifyOwedMissingRefunds(new Date(t0 + 400 * H));
+      const kEnd = mine();
       const d = (await w.orderRefunded()) - w.order.totalCents;
-      out.push(`${r1.retried >= 1 && after1 === 2 && keys.length === 2 && keys[1].endsWith(':1') && (await lineRow(X.l)).refundState === 'refunded' && d === 0 ? 'OK' : 'MAL'} retried=${r1.retried} rows=${after1}->${keys.length} d=${d}`);
+      const ok = noRefund && [k0, k1, k2, k3, kEnd].join() === '1,2,3,3,3' && l.refundState === 'offered' && l.lastAttemptFailed && inPanel?.lastAttemptFailed === true && pay.ok && d === 0;
+      out.push(`${ok ? 'OK' : 'MAL'} noRefund=${noRefund} k=${[k0, k1, k2, k3, kEnd]} line=${l.refundState} panel=${inPanel?.lastAttemptFailed} pay=${pay.st} d=${d}`);
     }
-    // 5 fallos seguidos
+    const k = say('66', out.filter((o) => o.startsWith('OK')).length, out.length);
+    if (k !== out.length) console.log(out.filter((o) => !o.startsWith('OK')).join('\n')); // eslint-disable-line no-console
+    expect(k).toBe(out.length);
+  }, 1_800_000);
+
+  it('BWA-66b: reembolso humano ANTES del recordatorio ⇒ 0 avisos más; el fallo del correo no consume el aviso (se reintenta la hora siguiente); sin dueño activo no manda ni rompe; total M3 que falla ⇒ sin obligación (quita `owedAfterTotal`)', async () => {
+    const job = h.app.get(ShipmentPrepService, { strict: false });
+    const H = 3_600_000;
     const { w, X } = await paidYX(2000);
     expect((await w.fullRefund()).status).toBe(201);
     const [row] = await w.rowOfLine(X.l);
     await failAsync(row.id, row.amountCents);
-    h.stripe.refundOutcome = 'definitive';
-    for (let k = 0; k < 8; k++) {
-      await job.retryOwedMissingRefunds();
-      dropFailed();
-    }
-    h.stripe.refundOutcome = 'ok';
-    const failed = (await w.rowOfLine(X.l, false)).filter((r) => r.status === 'failed');
-    const l = await lineRow(X.l);
-    const panel = await h.api('GET', '/admin/vault-accessory-missing?state=offered&pageSize=100', { token: fx.vp.opToken });
-    const inPanel = (panel.body.data as { lineId: string; lastAttemptFailed: boolean }[]).find((r) => r.lineId === X.l);
-    out.push(`${failed.length === 5 && l.refundState === 'offered' && l.lastAttemptFailed && inPanel?.lastAttemptFailed === true ? 'OK' : 'MAL'} tope failed=${failed.length} line=${l.refundState}/${l.lastAttemptFailed} panel=${inPanel?.lastAttemptFailed}`);
-    const k = say('66', out.filter((o) => o.startsWith('OK')).length, out.length);
-    if (k !== out.length) console.log(out.filter((o) => !o.startsWith('OK')).join('\n')); // eslint-disable-line no-console
-    expect(k).toBe(out.length);
-    // y el botón sigue siendo atajo: con Stripe sano, la oferta viva se paga a mano
+    const mine = () => bandeja.filter((m) => m.text.includes(X.l)).length;
+    const t0 = Date.now();
+    // fallo del correo ⇒ el aviso no queda consumido
+    spy.mockImplementationOnce(async () => {
+      throw new Error('smtp caído');
+    });
+    await job.notifyOwedMissingRefunds(new Date(t0));
+    expect(mine()).toBe(0);
+    await job.notifyOwedMissingRefunds(new Date(t0 + H));
+    expect(mine()).toBe(1);
+    // humano paga ⇒ ya no hay recordatorios
     expect((await w.pay(X.s, X.l)).ok).toBe(true);
-    expect((await w.orderRefunded()) - w.order.totalCents).toBe(0);
-  }, 1_800_000);
+    await job.notifyOwedMissingRefunds(new Date(t0 + 30 * H));
+    await job.notifyOwedMissingRefunds(new Date(t0 + 80 * H));
+    expect(mine()).toBe(1);
+    // sin dueño activo: no manda ni lanza
+    const y = await paidYX(2000);
+    expect((await y.w.fullRefund()).status).toBe(201);
+    const [ry] = await y.w.rowOfLine(y.X.l);
+    await failAsync(ry.id, ry.amountCents);
+    await markOwner(h, null);
+    await expect(job.notifyOwedMissingRefunds(new Date(t0))).resolves.toBeDefined();
+    expect(bandeja.filter((m) => m.text.includes(y.X.l)).length).toBe(0);
+    await markOwner(h, ownerId);
+    await job.notifyOwedMissingRefunds(new Date(t0 + H));
+    expect(bandeja.filter((m) => m.text.includes(y.X.l)).length).toBe(1);
+    // total M3 que falla (definitivo) ⇒ las filas en vuelo pierden la marca y no hay obligación
+    const z = await paidYX(2000);
+    h.stripe.refundOutcome = 'definitive';
+    await z.w.fullRefund();
+    h.stripe.refundOutcome = 'ok';
+    const totalRow = await h.prisma.paymentRefund.findFirstOrThrow({ where: { orderId: z.w.order.id, kind: 'order_full' } });
+    expect(totalRow.status).toBe('failed');
+    expect((await z.w.rows()).map((r) => r.owedAfterTotal)).toEqual([false, false]);
+    const [rz] = await z.w.rowOfLine(z.X.l);
+    await failAsync(rz.id, rz.amountCents);
+    await job.notifyOwedMissingRefunds(new Date(t0 + 2 * H));
+    expect(bandeja.filter((m) => m.text.includes(z.X.l)).length).toBe(0);
+  }, 600_000);
 
   // ================================================================ BWA-67
 

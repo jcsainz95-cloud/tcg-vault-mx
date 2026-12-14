@@ -53,6 +53,8 @@ import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { LocationView, lastNameOf, locationViewOf, nullIfBlank, preparationCardOf, PreparationCardDTO } from './preparation-view';
 import { REPLACEMENT_CASE_DUE_MS } from '../vault/replacement-case.rules';
 import { countUnseenImmediate } from '../spend-alerts/spend-control';
+import { OWNER_SELECT, isOwnerAccount } from '../spend-alerts/owner';
+import { headingRow, mailShell, monoRow, proseRow, ruleRow, spacerRow } from '../buylist/mail-shell';
 import { OUTBOUND_ONLY } from './label-subject';
 import { AccessoryPrepLine, ShipAccessoryLineDTO, assertMarkFitsLine, loadAccessoryPrepLines, parseAccessoryMarkBody } from './accessory-prep';
 
@@ -833,53 +835,110 @@ export class ShipmentPrepService {
     return { created: out.created, refunds: await this.ledger.toDtos(executed), missingRefund: { refundCents: cents, state: after.refundState, lastAttemptFailed: after.refundState === 'offered' ? after.lastAttemptFailed : false } };
   }
 
-  /** Tope de reintentos AUTOMÁTICOS por asignación (§2.6j): con 5 filas `failed` el job deja de insistir; la línea queda `offered` + `lastAttemptFailed` en el panel. */
-  static readonly OWED_AUTO_RETRY_CAP = 5;
+  /** Momentos (horas desde el primer aviso k=0) de los avisos k=0, k=1 y k=2 de una obligación pendiente (§2.6j, BWA-66). */
+  static readonly OWED_REMINDER_HOURS = [0, 24, 72] as const;
 
   /**
-   * §2.6j (BWA-66, regla AUTO) — job horario `vault-accessory-owed-retry`: reintenta TODA obligación pendiente (asignación con fila `failed`
-   * `owedAfterTotal` y sin fila viva) con el mismo cuerpo de `refund-missing` (oferta VIVA, llave `vacc-wmissing:<asignación>:<faltantes>:<n>`,
-   * `n` = filas `failed`). Idempotente: una línea ya pagada no está `offered`; la llave es única por intento. El actor es quien pidió la fila
-   * original. Sin humano: no hay lista que «recordar».
+   * §2.6j (BWA-66, «solo avisa»; dueño 2026-12-14) — job horario `vault-accessory-owed-notice`. ⛔ NO crea `PaymentRefund` ni llama a Stripe: el
+   * dinero sale únicamente con «Reembolsar» (`@MoneyOut`) de una persona con rol de dinero. Detecta las OBLIGACIONES pendientes (asignación con
+   * fila `failed` + `owedAfterTotal`, sin fila viva/`succeeded` posterior, línea aún `offered`, pedido no en contracargo) y avisa al dueño por
+   * correo: k=0 al detectar, k=1 a las 24 h y k=2 a las 72 h del k=0; luego nada. Idempotente por `OrderNotice` (`vacc-owed`, ref
+   * `<asignación>:<k>`; patrón de `SpeiMailService.sendOnce`): dos corridas simultáneas ⇒ UN correo; un correo que falla libera la marca y se
+   * reintenta la hora siguiente. Lecturas por lote (sin una consulta por fila). Un «Reembolsar» humano resuelve la obligación ⇒ sin más avisos.
    */
-  async retryOwedMissingRefunds(): Promise<{ scanned: number; retried: number; skipped: number }> {
+  async notifyOwedMissingRefunds(now: Date = new Date()): Promise<{ scanned: number; sent: number; failed: number }> {
     const rows = await this.prisma.paymentRefund.findMany({
-      where: { status: 'failed', owedAfterTotal: true, idempotencyKey: { startsWith: 'vacc-wmissing:' } },
-      select: { idempotencyKey: true, requestedByUserId: true, requestedByRole: true },
-      orderBy: { failedAt: 'asc' },
+      where: { status: 'failed', owedAfterTotal: true, idempotencyKey: { startsWith: 'vacc-wmissing:' }, order: { status: { not: 'chargeback' } } },
+      select: { idempotencyKey: true, orderId: true },
     });
-    const byLine = new Map<string, { shipmentId: string; actor: RefundActor; failed: Map<string, number> }>();
+    const orderOf = new Map<string, string>();
     for (const r of rows) {
       const k = parseMissingRefundKey(r.idempotencyKey);
-      if (!k) continue;
-      const alloc = await this.prisma.shipmentVaultAccessoryAllocation.findUnique({ where: { id: k.allocationId }, select: { shipmentLineId: true, shipmentLine: { select: { shipmentRequestId: true } } } });
-      if (!alloc) continue;
-      const e = byLine.get(alloc.shipmentLineId) ?? { shipmentId: alloc.shipmentLine.shipmentRequestId, actor: { id: r.requestedByUserId, role: r.requestedByRole }, failed: new Map() };
-      e.failed.set(k.allocationId, (e.failed.get(k.allocationId) ?? 0) + 1);
-      byLine.set(alloc.shipmentLineId, e);
+      if (k && r.orderId) orderOf.set(k.allocationId, r.orderId);
     }
-    let retried = 0;
-    let skipped = 0;
-    for (const [lineId, e] of [...byLine].sort(([a], [b]) => (a < b ? -1 : 1))) {
-      const line = await this.prisma.shipmentVaultAccessoryLine.findUnique({ where: { id: lineId }, select: { refundState: true } });
-      if (!line || line.refundState !== 'offered' || [...e.failed.values()].some((n) => n >= ShipmentPrepService.OWED_AUTO_RETRY_CAP)) {
-        skipped += 1;
-        continue;
+    if (orderOf.size === 0) return { scanned: 0, sent: 0, failed: 0 };
+    const allocIds = [...orderOf.keys()].sort();
+    // resueltas: alguna fila viva o `succeeded` de la asignación (una consulta para todas)
+    const settled = await this.prisma.paymentRefund.findMany({
+      where: { status: { not: 'failed' }, OR: allocIds.map((id) => ({ idempotencyKey: { startsWith: `vacc-wmissing:${id}:` } })) },
+      select: { idempotencyKey: true },
+    });
+    const settledAllocs = new Set(settled.map((r) => parseMissingRefundKey(r.idempotencyKey)?.allocationId ?? ''));
+    const allocs = await this.prisma.shipmentVaultAccessoryAllocation.findMany({
+      where: { id: { in: allocIds.filter((id) => !settledAllocs.has(id)) } },
+      select: { id: true, shipmentLineId: true, shipmentLine: { select: { refundState: true, shipmentRequestId: true } } },
+      orderBy: { id: 'asc' },
+    });
+    const pending = allocs.filter((a) => a.shipmentLine.refundState === 'offered');
+    if (pending.length === 0) return { scanned: 0, sent: 0, failed: 0 };
+    const notices = await this.prisma.orderNotice.findMany({
+      where: { kind: 'vacc-owed', orderId: { in: [...new Set(pending.map((a) => orderOf.get(a.id) as string))] } },
+      select: { ref: true, createdAt: true },
+    });
+    const sentAt = new Map(notices.map((n) => [n.ref, n.createdAt]));
+    const due: { allocationId: string; lineId: string; shipmentId: string; orderId: string; k: number }[] = [];
+    for (const a of pending) {
+      const first = sentAt.get(`${a.id}:0`);
+      let k = 0;
+      if (first) {
+        k = -1;
+        for (const n of [1, 2]) {
+          if (!sentAt.has(`${a.id}:${n}`) && now.getTime() - first.getTime() >= ShipmentPrepService.OWED_REMINDER_HOURS[n] * 3_600_000) {
+            k = n;
+            break;
+          }
+        }
       }
-      const cents = await liveMissingOfferCents(this.prisma, lineId);
-      if (cents <= 0) {
-        skipped += 1;
+      if (k >= 0) due.push({ allocationId: a.id, lineId: a.shipmentLineId, shipmentId: a.shipmentLine.shipmentRequestId, orderId: orderOf.get(a.id) as string, k });
+    }
+    if (due.length === 0) return { scanned: pending.length, sent: 0, failed: 0 };
+    const owner = await this.prisma.user.findFirst({ where: { isOwner: true }, select: { ...OWNER_SELECT } });
+    if (!owner || !isOwnerAccount(owner) || !this.mail) {
+      this.logger.warn('vault-accessory-owed-notice: no hay dueño activo con correo (o MAIL_PORT): no se avisa; se reintenta la hora siguiente.');
+      return { scanned: pending.length, sent: 0, failed: due.length };
+    }
+    let sent = 0;
+    let failed = 0;
+    for (const d of due) {
+      const ref = `${d.allocationId}:${d.k}`;
+      try {
+        await this.prisma.orderNotice.create({ data: { orderId: d.orderId, kind: 'vacc-owed', ref } });
+      } catch (e) {
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') continue; // otra corrida ya lo reservó
+        failed += 1;
+        this.logger.error(`vault-accessory-owed-notice: no se pudo reservar el aviso (${(e as Error).name})`);
         continue;
       }
       try {
-        await this.refundVaultAccessoryMissing(e.shipmentId, lineId, { expectedRefundCents: cents }, e.actor);
-        retried += 1;
-      } catch (err) {
-        skipped += 1; // 409 (monto obsoleto, ya cubierto, ya pagado por otra vía…): la próxima hora reevalúa
-        this.logger.warn(`vault-accessory-owed-retry: línea ${lineId} no se reintentó: ${(err as Error).message}`);
+        const cents = await liveMissingOfferCents(this.prisma, d.lineId);
+        const head = d.k === 0 ? 'Reembolso de faltante pendiente' : `Recordatorio ${d.k}: reembolso de faltante pendiente`;
+        const lines = [
+          head,
+          'Un reembolso total del pedido dejó sin pagar un faltante de bóveda cuyo reembolso falló después. Nadie lo reembolsará solo: hay que presionar «Reembolsar» en el panel de faltantes.',
+          `Retiro: ${d.shipmentId}`,
+          `Línea: ${d.lineId}`,
+          `Monto vivo a reembolsar: MX$${(cents / 100).toFixed(2)}`,
+        ];
+        await this.mail.send({
+          to: owner.email as string,
+          subject: head,
+          text: lines.join('\n\n'),
+          html: mailShell({
+            locale: 'es',
+            title: head,
+            preheader: lines[1].slice(0, 90),
+            blocks: [headingRow(head, 22), spacerRow(24), proseRow(lines[1]), spacerRow(16), ruleRow(), spacerRow(16), ...lines.slice(2).map((t) => monoRow(t))],
+            footerWhy: 'Recibes este correo porque esta dirección es la de la cuenta del dueño de TCG HUNT. Los datos del cliente no van en el correo: están en el panel.',
+          }),
+        });
+        sent += 1;
+      } catch (e) {
+        await this.prisma.orderNotice.deleteMany({ where: { orderId: d.orderId, kind: 'vacc-owed', ref } }).catch(() => undefined);
+        failed += 1;
+        this.logger.error(`vault-accessory-owed-notice: el correo falló para la línea ${d.lineId} (${e instanceof Error ? e.name : 'error'}); se reintenta la hora siguiente.`);
       }
     }
-    return { scanned: byLine.size, retried, skipped };
+    return { scanned: pending.length, sent, failed };
   }
 
   // ================================================================ POST …/prepared (§M4-SHIP.5)
