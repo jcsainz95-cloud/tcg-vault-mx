@@ -4,7 +4,6 @@
  */
 import { createHash, randomUUID } from 'crypto';
 import * as http from 'http';
-import { execSync } from 'child_process';
 import { readdirSync, readFileSync } from 'fs';
 import sharp from 'sharp';
 import { E2EHarness } from './helpers/e2e-app';
@@ -410,8 +409,8 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
     // Huella congelada de f88b7af6 (commit base del anexo): sha256 de schema.prisma y de la lista
     // «ruta + sha256 del contenido» de cada archivo bajo prisma/migrations. Sirve cuando el checkout
     // es superficial (CI) y no hay historial. Una feature futura que sí migre debe actualizarla.
-    const FROZEN_SCHEMA_SHA = 'e38af141d9dad6b5e2837274c6f398dd4b58680d6ec281c503d581eb4c0d5724';
-    const FROZEN_MIGRATIONS_SHA = 'c06eac11776fb3802bb532127b2c6458bc6a3924b2f0eadabba24973b7deddb2';
+    const FROZEN_SCHEMA_SHA = '51ef8af130af813719bde4b2ea0223991e523f56f6f52b2d236e08c055099e6b';
+    const FROZEN_MIGRATIONS_SHA = 'eba967d0ead47c0fadd23fbee7ad7c38c0966e867ecad735a48d19ebed36c7bb';
     const root = `${__dirname}/../..`;
     const sha = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
     const walk = (d: string): string[] =>
@@ -429,14 +428,7 @@ describe('§FOTO-STOCK — existencias por carta y tope (servidor)', () => {
       expect(migrationsDigest()).toBe(FROZEN_MIGRATIONS_SHA);
     });
 
-    it('si el commit base existe en el clon, además git diff contra él está vacío', () => {
-      try {
-        execSync('git cat-file -e f88b7af6^{commit}', { cwd: root, stdio: 'ignore' });
-      } catch {
-        return; // checkout superficial: ya cubierto por la huella congelada
-      }
-      const out = execSync('git diff --stat f88b7af6 -- prisma/schema.prisma prisma/migrations', { cwd: root }).toString();
-      expect(out.trim()).toBe('');
-    });
+    // El `git diff` contra f88b7af6 se retiró: las migraciones posteriores (accesorios en bóveda, 20270104..08) lo vuelven rojo por
+    // construcción; la huella congelada de arriba es la única guardia y se actualiza cuando una feature migra.
   });
 });

@@ -1823,7 +1823,7 @@ export class ShipmentsService {
     }
     if (l.refundState === 'closed') return { refundCents: 0, state: 'closed', lastAttemptFailed: false };
     const done = await this.prisma.paymentRefund.aggregate({
-      where: { idempotencyKey: { in: await missingRefundKeysOf(this.prisma, l.id, l.refundAttempt) }, status: { not: 'failed' } },
+      where: { idempotencyKey: { in: await missingRefundKeysOf(this.prisma, l.id) }, status: { not: 'failed' } },
       _sum: { amountCents: true },
     });
     return { refundCents: done._sum.amountCents ?? 0, state: 'refunded', lastAttemptFailed: false };

@@ -10,7 +10,7 @@ import { E2EHarness } from './helpers/e2e-app';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { BovedaAccDb } from './helpers/boveda-acc-db';
 import { itemMissingRefundComponents } from '../../src/common/money';
-import { bundleMissingCents, missingRefundKey, returnWithdrawnToCustody } from '../../src/modules/orders/vault-accessory-stock';
+import { bundleCumCents, bundleMissingCents, missingRefundKey, returnWithdrawnToCustody } from '../../src/modules/orders/vault-accessory-stock';
 
 const RUN = `vc2${Date.now().toString(36)}`;
 const N = Number(process.env.BWA_VAC2_N ?? 10);
@@ -303,30 +303,49 @@ describe('💰 §BOVEDA-WA-ACC 2.6d — retiro vacío, faltante en cualquier est
 
   // ================================================================ BWA-38 + mutante P
 
-  describe('BWA-38 prorrata por unidad con floor (mata el mutante P)', () => {
-    it('propiedad (N≥100 combinaciones): Σ de todas las unidades ≤ precio; por unidad = floor(precio/unidades) × faltantes', () => {
+  describe('BWA-38 prorrata del paquete, opción B (la unidad que completa el paquete absorbe el residuo)', () => {
+    it('propiedad (N≥100 combinaciones, varias particiones en lotes): Σ = precio EXACTO; cada lote vale cum(j+m) − cum(j)', () => {
       let combos = 0;
+      let seed = 12345;
+      const rnd = (n: number) => {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        return seed % n;
+      };
       for (const price of [1, 2, 7, 99, 100, 1999, 2000, 2001, 4999, 8900, 12345, 99999]) {
         for (const units of [1, 2, 3, 5, 7, 12, 13, 24, 60]) {
           const per = Math.floor(price / units);
-          for (let missing = 0; missing <= units; missing++) {
-            const cents = bundleMissingCents(price, units, missing);
-            expect(cents).toBe(per * missing);
-            expect(cents).toBeLessThanOrEqual(price);
-            expect(Number.isInteger(cents)).toBe(true);
+          for (let trial = 0; trial < 4; trial++) {
+            // partición aleatoria de las `units` unidades en lotes (el orden de los lotes ES el orden de los reembolsos)
+            const batches: number[] = [];
+            let left = units;
+            while (left > 0) {
+              const m = 1 + rnd(left);
+              batches.push(m);
+              left -= m;
+            }
+            let j = 0;
+            let sum = 0;
+            for (const m of batches) {
+              const cents = bundleMissingCents(price, units, m, j);
+              expect(cents).toBe(bundleCumCents(price, units, j + m) - bundleCumCents(price, units, j));
+              expect(Number.isInteger(cents)).toBe(true);
+              expect(cents).toBeGreaterThanOrEqual(0);
+              if (j + m < units) expect(cents).toBe(per * m);
+              sum += cents;
+              j += m;
+            }
+            expect({ price, units, batches, sum }).toEqual({ price, units, batches, sum: price });
           }
-          // todas las unidades faltando a la vez NUNCA superan el precio; y repartidas en componentes tampoco
-          expect(bundleMissingCents(price, units, units)).toBeLessThanOrEqual(price);
-          const split = Math.floor(units / 2);
-          expect(bundleMissingCents(price, units, split) + bundleMissingCents(price, units, units - split)).toBeLessThanOrEqual(price);
+          expect(bundleMissingCents(price, units, units)).toBe(price);
           combos += 1;
         }
       }
       expect(combos).toBeGreaterThanOrEqual(100);
-      // fija el mutante: con residuo, el piso por unidad (498 de 2000/4), no el piso del producto (500)
+      // fija el mutante: con residuo, el piso por unidad (498 de 2000/12×3), no el piso del producto; la última absorbe 8 centavos
       expect(bundleMissingCents(2000, 12, 3)).toBe(498);
       expect(bundleMissingCents(2000, 12, 4)).toBe(664);
-      expect(bundleMissingCents(2000, 12, 12)).toBe(1992);
+      expect(bundleMissingCents(2000, 12, 12)).toBe(2000);
+      expect(bundleMissingCents(2000, 12, 5, 7)).toBe(2000 - 7 * 166);
       expect(bundleMissingCents(100, 0, 1)).toBe(0);
     });
 
@@ -357,6 +376,8 @@ describe('💰 §BOVEDA-WA-ACC 2.6d — retiro vacío, faltante en cualquier est
       expect([r1.status, r2.status]).toEqual([201, 201]);
       const sum = r1.body.missingRefund.refundCents + r2.body.missingRefund.refundCents;
       expect(sum).toBeLessThanOrEqual(bl.unitPriceCents);
+      // 3 + 4 de 12 unidades: aún no se completa el paquete, así que ninguna absorbe residuo (j=0 y j=3)
+      expect(sum).toBe(3 * Math.floor(bl.unitPriceCents / 12) + 4 * Math.floor(bl.unitPriceCents / 12));
     });
   });
 

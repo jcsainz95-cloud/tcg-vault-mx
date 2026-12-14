@@ -92,6 +92,8 @@ const EMPTIED = [
   'InventoryItem', 'InventoryMovement', 'InventoryAdjustment', 'InventoryBatch',
   // v2.2 (§14.13): M-73 y M-74
   'OrderAccessoryLine', 'OrderEnergyBundleComponent', 'ShipmentAccessoryLine', 'AccessoryStockMovement', 'WishlistNotice',
+  // §BOVEDA-WA-ACC: accesorios en la bóveda ⇒ se vacían.
+  'VaultPlacementAccessoryItem', 'ShipmentVaultAccessoryLine', 'ShipmentVaultAccessoryAllocation',
   // v1.93⟨cardshow⟩ (§14.14, G-8): telemetría de clics de la landing (sin PII) ⇒ se vacía.
   'CardShowClick',
   // v2.3 (LIMPIEZA_DB §14.2.1): contadores del Panel de Marketing sin PII (mezclan tráfico de prueba con real) ⇒ se vacían.

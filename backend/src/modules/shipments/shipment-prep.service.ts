@@ -747,9 +747,9 @@ export class ShipmentPrepService {
     }
     const head = await this.prisma.shipmentVaultAccessoryLine.findUnique({ where: { id: lineId }, select: { shipmentRequestId: true } });
     if (!head || head.shipmentRequestId !== shipmentId) throw BusinessException.notFound();
-    const existing = async (db: Tx, attempt: number) => db.paymentRefund.findMany({ where: { idempotencyKey: { in: await missingRefundKeysOf(db, lineId, attempt) } }, orderBy: { idempotencyKey: 'asc' } });
-    const repeat = async (db: Tx, attempt: number) => {
-      const rows = await existing(db, attempt);
+    const existing = async (db: Tx) => db.paymentRefund.findMany({ where: { idempotencyKey: { in: await missingRefundKeysOf(db, lineId) } }, orderBy: { idempotencyKey: 'asc' } });
+    const repeat = async (db: Tx) => {
+      const rows = await existing(db);
       return { created: false, ids: rows.map((r) => r.id), cents: rows.filter((r) => r.status !== 'failed').reduce((n, r) => n + r.amountCents, 0) };
     };
     const out = await this.prisma.$transaction(
@@ -757,27 +757,33 @@ export class ShipmentPrepService {
         await this.lockShipment(tx, shipmentId);
         const state = async () => tx.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId } });
         let cur = await state();
-        if (cur.refundState === 'refunded') return repeat(tx, cur.refundAttempt);
+        if (cur.refundState === 'refunded') return repeat(tx);
         if (cur.refundState === 'closed') throw BusinessException.conflict('REFUND_ALREADY_COVERED', 'The full refund of the order already returned this amount');
         if (cur.refundState !== 'offered') throw BusinessException.conflict('REFUND_NOT_OFFERED', 'There is no missing-units refund offered for this line', { state: cur.refundState });
         // §2.6e: el monto vigente es `offerCents` (congelado). El plan que lo cumple: el que salta pedidos ya reembolsados en total (oferta
         // mixta recalculada por el total) o el completo (faltante cuyo reembolso en vuelo falló DESPUÉS del total). Sin `offerCents` (oferta
         // previa a la columna) vale el que salta.
         const sumOf = (p: { components: { amountCents: number } }[]) => p.reduce((n, r) => n + r.components.amountCents, 0);
-        const planSkip = await withdrawalMissingRefundPlan(tx, lineId, { skipFullyRefunded: true });
-        const planAll = await withdrawalMissingRefundPlan(tx, lineId);
-        const plan = cur.offerCents === null || sumOf(planSkip) === cur.offerCents ? planSkip : planAll;
-        const planned = sumOf(plan);
-        const total = cur.offerCents ?? planned;
-        if (plan.length === 0 || planned !== total || expected !== total) throw BusinessException.conflict('REFUND_PREVIEW_STALE', 'The refund amount changed', { refundCents: total });
+        // §2.6f (BWA-43/44): el plan solo trae asignaciones SIN fila viva; `offerCents` = su Σ (importes congelados por asignación).
+        const choosePlan = async () => {
+          const planSkip = await withdrawalMissingRefundPlan(tx, lineId, { skipFullyRefunded: true });
+          if (cur.offerCents === null || sumOf(planSkip) === cur.offerCents) return planSkip;
+          return withdrawalMissingRefundPlan(tx, lineId);
+        };
+        let plan = await choosePlan();
+        const total = cur.offerCents ?? sumOf(plan);
+        if (plan.length === 0 || sumOf(plan) !== total || expected !== total) throw BusinessException.conflict('REFUND_PREVIEW_STALE', 'The refund amount changed', { refundCents: total });
         // candados de pedido en orden (serializa contra otro reembolso del mismo cobro y contra el total) y defensa de remanente.
         const orderIds = [...new Set(plan.map((r) => r.orderId))].sort();
         await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ANY(${orderIds}::text[]) ORDER BY id FOR UPDATE`;
         // la línea puede haber cambiado mientras esperábamos el candado del pedido (reembolso total ⇒ `closed`; otro clic ⇒ `refunded`).
         cur = await state();
-        if (cur.refundState === 'refunded') return repeat(tx, cur.refundAttempt);
+        if (cur.refundState === 'refunded') return repeat(tx);
         if (cur.refundState === 'closed') throw BusinessException.conflict('REFUND_ALREADY_COVERED', 'The full refund of the order already returned this amount');
         if (cur.refundState !== 'offered') throw BusinessException.conflict('REFUND_NOT_OFFERED', 'There is no missing-units refund offered for this line', { state: cur.refundState });
+        // con los candados tomados el plan se vuelve a armar (el conteo `j` de un paquete pudo moverse mientras esperábamos).
+        plan = await choosePlan();
+        if (plan.length === 0 || sumOf(plan) !== total) throw BusinessException.conflict('REFUND_PREVIEW_STALE', 'The refund amount changed', { refundCents: total });
         for (const oid of orderIds) {
           const order = await tx.order.findUniqueOrThrow({ where: { id: oid }, select: { totalCents: true } });
           const sum = plan.filter((r) => r.orderId === oid).reduce((n, r) => n + r.components.amountCents, 0);
@@ -787,7 +793,7 @@ export class ShipmentPrepService {
         const attempt = cur.refundAttempt;
         const now = new Date();
         const cas = await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: lineId, refundState: 'offered', refundAttempt: attempt }, data: { refundState: 'refunded', refundedAt: now, lastAttemptFailed: false } });
-        if (cas.count !== 1) return repeat(tx, attempt);
+        if (cas.count !== 1) return repeat(tx);
         // el contador del renglón de origen cuenta la unidad reembolsada (un `refund-delivered` posterior no la repite); un paquete no es parcial.
         for (const r of plan.filter((x) => !x.bundle)) {
           const ok = await tx.$executeRaw`
@@ -797,7 +803,7 @@ export class ShipmentPrepService {
         const created = await this.ledger.createRows(
           tx,
           plan.map((r) => ({
-            idempotencyKey: missingRefundKey(r.allocationId, r.missing, attempt),
+            idempotencyKey: missingRefundKey(r.allocationId, r.missing, r.attempt, r.bundleJ),
             kind: 'item_delivered' as const,
             orderId: r.orderId,
             orderAccessoryLineId: r.orderAccessoryLineId,
@@ -824,7 +830,9 @@ export class ShipmentPrepService {
       },
       { maxWait: 10_000, timeout: 30_000 },
     );
-    const executed = out.created ? await this.ledger.executeAndNotify(out.ids, actor) : await this.prisma.paymentRefund.findMany({ where: { id: { in: out.ids } } });
+    if (out.created) await this.ledger.executeAndNotify(out.ids, actor);
+    // §2.6f: la respuesta lleva TODAS las filas de la línea (también las vivas de un intento anterior y las `failed`).
+    const executed = await this.prisma.paymentRefund.findMany({ where: { idempotencyKey: { in: await missingRefundKeysOf(this.prisma, lineId) } }, orderBy: { idempotencyKey: 'asc' } });
     // el estado final se relee: un fallo DEFINITIVO de Stripe ya devolvió la línea a `offered` (BWA-35).
     const after = await this.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId }, select: { refundState: true, lastAttemptFailed: true, offerCents: true } });
     // §2.6e (BWA-41): un fallo definitivo deja `offered` + `lastAttemptFailed=true`, con el monto ORIGINAL (`offerCents`), nunca 0.

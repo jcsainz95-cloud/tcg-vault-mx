@@ -510,6 +510,11 @@ const OBS_MOSTRADOR: Obs = {
   hayDatos: (res) => ((res.body as unknown as { items?: unknown[] })?.items?.length ?? 0) > 0,
 };
 
+/** §BOVEDA-WA-ACC 2.6f — el panel de faltantes: la huella son los `lineId` (orden estable: más antiguos primero). */
+const OBS_VAM: Obs = {
+  huella: (res) => JSON.stringify(((res.body as unknown as { data?: { lineId: string }[] })?.data ?? []).filter((r) => r.lineId).map((r) => r.lineId)),
+  hayDatos: (res) => ((res.body as unknown as { data?: unknown[] })?.data?.length ?? 0) > 0,
+};
 const OBS_FORM_TOKEN: Obs = {
   huella: (res) => {
     const tok = (res.body as unknown as { formToken?: string })?.formToken ?? '';
@@ -1049,6 +1054,8 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /admin/card-show/contacts/export.csv', param: 'sort', clazz: 'ORDEN', allowed: CONTACT_SORT_VALUES, valid: 'name', alterno: 'recent', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   { route: 'GET /admin/card-show/contacts', param: 'kind', clazz: 'L', allowed: KIND_FILTER_VALUES, valid: 'vendor', alterno: 'none', obs: OBS_CONTACTS, auth: 'admin', echoValue: false },
   { route: 'GET /admin/card-show/contacts/export.csv', param: 'kind', clazz: 'L', allowed: KIND_FILTER_VALUES, valid: 'vendor', alterno: 'none', extra: () => 'purpose=other&purposeNote=ceq1', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
+  // §BOVEDA-WA-ACC 2.6f (BWA-42, `transcrita`: API_CONTRACT_BOVEDA_WA_ACC_2 §2.6f): `state` clase L (`offered|refunded|closed`); ausente o vacío ⇒ `offered`; fuera de dominio ⇒ 400 {field, allowed}.
+  { route: 'GET /admin/vault-accessory-missing', param: 'state', clazz: 'L', allowed: ['offered', 'refunded', 'closed'], valid: 'refunded', alterno: 'closed', obs: OBS_VAM, auth: 'admin', echoValue: false },
   // `purpose` es SELECTOR (§0-Q punto 6-bis): obligatorio, sin «todos». Dos finalidades dan CSV con columnas distintas.
   { route: 'GET /admin/card-show/contacts/export.csv', param: 'purpose', clazz: 'SELECTOR', allowed: EXPORT_PURPOSES, valid: 'notices', alterno: 'event_logistics', obs: OBS_CARDSHOW_CSV, auth: 'admin', echoValue: false },
   // §CARDSHOW-EVENTOS E2 (FORMAS §6-bis): `as` de la vista previa de la página pública = SELECTOR cerrado `before|on_sale|live|after`; ausente/vacío/fuera ⇒ 400 {field, allowed}.
@@ -1177,6 +1184,7 @@ async function limpiarFixture(h: E2EHarness): Promise<void> {
   await h.prisma.spendAlert.deleteMany({ where: { dedupKey: { startsWith: 'ceq1:' } } });
   // ⚠️ El envío `guest_direct_ship` (`EQ-D1` · `?kind=`) cuelga de un Order con `onDelete: Restrict`,
   //    así que el envío se borra ANTES que su orden.
+  await h.prisma.shipmentVaultAccessoryLine.deleteMany({ where: { shipmentRequest: { carrier: { startsWith: 'CEQ1-' } } } });
   await h.prisma.shipmentRequest.deleteMany({ where: { carrier: { startsWith: 'CEQ1-' } } });
   await h.prisma.order.deleteMany({ where: { orderNumber: { startsWith: 'CEQ1-' } } });
   // ⭐ `EQ-D1` · `?scope=` — filas de auditoría sembradas para medir `target` vs `actor`.
@@ -1626,6 +1634,17 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
   //     v1.86.5 · `?active=`/`?soldOut=` — un accesorio INACTIVO y AGOTADO (`stockQty` 0): el único de `active=false` y de
   //     `soldOut=true` en el fixture (el público no lo ve: solo lista activos).
   await h.prisma.accessory.create({ data: { name: 'CEQ1-acc carpeta inactiva', category: 'binders', active: false, stockQty: 0 } });
+  //     §BOVEDA-WA-ACC 2.6f (BWA-42) · `?state=` de `GET /admin/vault-accessory-missing` — tres líneas de retiro con faltante: una `offered`,
+  //     dos `refunded` y una `closed` (huellas distintas por token; el default sin filtro = `offered`).
+  const accVam = await h.prisma.accessory.findFirstOrThrow({ where: { name: 'CEQ1-acc fundas A' } });
+  for (const [i, st] of (['offered', 'refunded', 'refunded', 'closed'] as const).entries()) {
+    const sh = await h.prisma.shipmentRequest.create({
+      data: { userId: cliente.id, addressSnapshot: direccion, status: 'picking', shippingFeeCents: 9_900, priceConvention: 'IVA_EXCLUSIVE', feeConvention: 'FEE_ON_TOP', carrier: `CEQ1-vam-${i}` },
+    });
+    await h.prisma.shipmentVaultAccessoryLine.create({
+      data: { shipmentRequestId: sh.id, accessoryId: accVam.id, quantity: 2, prepStatus: 'missing', missingQty: 1, missingReason: 'damaged', refundState: st, refundedAt: st === 'refunded' ? new Date() : null, offerCents: st === 'offered' ? 9_900 : null },
+    });
+  }
 
   // (p) ⭐ `C-EQ-1` v1.91⟨precios⟩ (M-75, §PRE.E) — la COLA DE REVISIÓN del candado anti-inflado.
   //     `?status=` default = `open` ⇒ la base trae los dos `open` (sell + buy); `?axis=sell|buy`
@@ -2320,8 +2339,9 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // `OrderFulfillment`/`PaymentMethodKind`). Filas del anexo (§A/§B) ⇒ `transcrita`.
     // ⭐ §LECTURA — 127 → **134** y 19 → **26**: `preset`/`groupBy`/`topSort`/`kind` de `GET /lectura/ventas`, `kind` de `/lectura/finanzas` y `preset`/`topSort` de `/lectura/mas-vendido`
     // (clase L, los MISMOS literales que el panel, `sales-period.ts`), SIN fila propia en la tabla de §0-Q punto 4 ⇒ PENDIENTE-ARQUITECTO (bajan a 19 cuando la escriba).
+    // §BOVEDA-WA-ACC 2.6f BWA-42 — 136 → **137** y 26 fijo: `state` de `GET /admin/vault-accessory-missing` (clase L, `transcrita`: contrato §2.6f).
     // §CS-CONTACTOS-ORDEN CSC-5 — 134 → **136** y 26 fijo: `sort` de `GET /admin/card-show/contacts` y de su `export.csv` (clase ORDEN, anexo ⇒ `transcrita`).
-    expect(REGISTRO.length).toBe(136);
+    expect(REGISTRO.length).toBe(137);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(26);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con

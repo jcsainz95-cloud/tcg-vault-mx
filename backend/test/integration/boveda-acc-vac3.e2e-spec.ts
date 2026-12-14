@@ -82,7 +82,8 @@ describe('💰 §BOVEDA-WA-ACC 2.6e — envío pagado de retiro vaciado, contrac
   const summary = async (id: string) => {
     const s = await h.prisma.shipmentRequest.findUniqueOrThrow({ where: { id } });
     const rows = await h.prisma.paymentRefund.findMany({ where: { shipmentRequestId: id } });
-    return `${s.status}/${s.cancelReason ?? '-'} rows=${rows.length} key=${rows.every((r) => r.idempotencyKey === `ship-empty-fee:${id}`)} sum=${rows.reduce((n, r) => n + r.amountCents, 0) === s.totalCents}`;
+    return `${s.status}/${s.cancelReason ?? '-'} rows=${rows.length} key=${rows.every((r) => r.idempotencyKey === `ship-empty-fee:${id}`)} sum=${rows.reduce((n, r) => n + r.amountCents, 0) === s.totalCents} sent=${rows.length > 0 && rows.every((r) => r.status === 'submitted' || r.status === 'succeeded')}`;
+    // K4: «sent» = el reembolso SALIÓ a Stripe (estado `submitted`), no se quedó `requested` por falta de ejecución post-commit.
   };
   const dispute = (w: W) => h.sendStripeWebhook({ type: 'charge.dispute.created', data: { object: { object: 'dispute', payment_intent: (w as any).s.body.stripe.paymentIntentId } } });
 
@@ -101,7 +102,7 @@ describe('💰 §BOVEDA-WA-ACC 2.6e — envío pagado de retiro vaciado, contrac
         await payShipment(pi, fee, undefined);
         outs.push(`full=${r.status} ${await summary(id)}`);
       }
-      expect(report('camino1', outs, (o) => o === 'full=201 cancelado/emptied_by_refund rows=1 key=true sum=true')).toBe(N);
+      expect(report('camino1', outs, (o) => o === 'full=201 cancelado/emptied_by_refund rows=1 key=true sum=true sent=true')).toBe(N);
     });
   });
 
@@ -133,7 +134,7 @@ describe('💰 §BOVEDA-WA-ACC 2.6e — envío pagado de retiro vaciado, contrac
       } finally {
         (ledger as any).settleLatePaymentOfDeadShipment = orig;
       }
-      expect(report('toctou', outs, (o) => o === 'wh=200 cancelado/emptied_by_refund rows=1 key=true sum=true')).toBe(N);
+      expect(report('toctou', outs, (o) => o === 'wh=200 cancelado/emptied_by_refund rows=1 key=true sum=true sent=true')).toBe(N);
     });
   });
 
@@ -153,7 +154,7 @@ describe('💰 §BOVEDA-WA-ACC 2.6e — envío pagado de retiro vaciado, contrac
         await payShipment(pi, fee);
         outs.push(`cb=${cb.status} ${mid.split(' ')[0]} pi=${piCancelled} | ${await summary(id)}`);
       }
-      expect(report('cb-solicitado', outs, (o) => o.startsWith('cb=200 cancelado/emptied_by_chargeback pi=true') && o.endsWith('rows=1 key=true sum=true'))).toBe(N);
+      expect(report('cb-solicitado', outs, (o) => o.startsWith('cb=200 cancelado/emptied_by_chargeback pi=true') && o.endsWith('rows=1 key=true sum=true sent=true'))).toBe(N);
     });
 
     it('retiro `picking` ya pagado: el contracargo lo cancela y devuelve el envío COMPLETO; N eventos repetidos ⇒ 1 reembolso; 0 retiros vacíos vivos', async () => {
@@ -168,7 +169,7 @@ describe('💰 §BOVEDA-WA-ACC 2.6e — envío pagado de retiro vaciado, contrac
         const live = await h.prisma.shipmentRequest.count({ where: { id, status: { in: ['solicitado', 'picking', 'guia'] } } });
         outs.push(`ev=${evs.join(',')} live=${live} ${await summary(id)}`);
       }
-      expect(report('cb-picking', outs, (o) => /^ev=(200,){3}200 live=0 cancelado\/emptied_by_chargeback rows=1 key=true sum=true$/.test(o))).toBe(N);
+      expect(report('cb-picking', outs, (o) => /^ev=(200,){3}200 live=0 cancelado\/emptied_by_chargeback rows=1 key=true sum=true sent=true$/.test(o))).toBe(N);
     });
   });
 
@@ -230,6 +231,15 @@ describe('💰 §BOVEDA-WA-ACC 2.6e — envío pagado de retiro vaciado, contrac
       await fx.acc.fullRefund(w1.orderId, { reason: 'qa total mixto' });
       const after = await h.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: line.id } });
       expect([after.refundState, after.offerCents]).toEqual(['offered', cB]);
+      // K11: el monto CONGELADO (`offerCents`) es el de las tres vistas — panel, tarjeta de preparación del staff y cliente (sin monto mientras `offered`)
+      const panel = await h.api('GET', '/admin/vault-accessory-missing?state=offered&pageSize=100', { token: fx.vp.opToken });
+      expect(panel.body.data.find((r: { lineId: string }) => r.lineId === line.id)).toMatchObject({ refundCents: cB, state: 'offered' });
+      const pl = await h.api('GET', '/admin/shipments/picking-list', { token: fx.vp.opToken });
+      const card = (pl.body.data ?? pl.body.orders ?? pl.body).find((o: any) => o.shipmentId === id);
+      expect(card?.vaultAccessoryLines?.find((x: any) => x.id === line.id)?.missingRefund).toMatchObject({ state: 'offered', refundCents: cB });
+      const mine = await h.api('GET', `/shipments/${id}`, { token: w1.c.token });
+      const cl = (mine.body.vaultAccessoryLines ?? mine.body.shipment?.vaultAccessoryLines ?? []).find((x: any) => x.id === line.id);
+      expect(cl?.missingRefund).toEqual({ state: 'offered', lastAttemptFailed: false });
       const stale = await refundMissing(id, line.id, cA + cB);
       expect(stale.status).toBe(409);
       expect(stale.body.error.details?.refundCents ?? stale.body.error.refundCents).toBe(cB);
@@ -238,26 +248,45 @@ describe('💰 §BOVEDA-WA-ACC 2.6e — envío pagado de retiro vaciado, contrac
       expect(ok.body.missingRefund).toEqual({ refundCents: cB, state: 'refunded', lastAttemptFailed: false });
     });
 
-    it('N10: con dos asignaciones (dos pedidos), un rechazo NO reabre la línea mientras la otra fila siga viva; el rechazo de la última sí', async () => {
-      const w1 = await world(1);
-      const paid2 = await fx.paid(w1.c, { accessoryLines: [{ accessoryId: w1.a.id, quantity: 1 }] });
-      expect((await fx.place(paid2.orderId)).status).toBe(200);
-      const addr = (await h.prisma.address.findFirst({ where: { userId: w1.c.user.id } })) ?? (await fx.address(w1.c.user.id));
-      const wd = await fx.withdraw(w1.c.token, { addressId: addr.id, accessories: [{ accessoryId: w1.a.id, quantity: 2 }] });
-      const id = wd.body.shipmentId as string;
-      await setStatus(id, 'picking');
-      const line = await h.prisma.shipmentVaultAccessoryLine.findFirstOrThrow({ where: { shipmentRequestId: id } });
-      expect((await mark(id, line.id, { prepStatus: 'missing', missingQty: 2, missingReason: 'damaged' })).status).toBe(200);
-      const total = (await amount(w1.orderId, 1)) + (await amount(paid2.orderId, 1));
-      expect((await refundMissing(id, line.id, total)).body.missingRefund.state).toBe('refunded');
-      const rows = await h.prisma.paymentRefund.findMany({ where: { idempotencyKey: { startsWith: 'vacc-wmissing:' }, orderId: { in: [w1.orderId, paid2.orderId] } }, orderBy: { id: 'asc' } });
-      expect(rows).toHaveLength(2);
-      const fail = (rid: string, amt: number) => h.sendStripeWebhook({ type: 'refund.updated', data: { object: { id: `re_e2e_n10_${rid}`, object: 'refund', status: 'failed', amount: amt, metadata: { paymentRefundId: rid }, payment_intent: null } } });
-      await fail(rows[0].id, rows[0].amountCents);
-      expect((await h.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: line.id } })).refundState).toBe('refunded');
-      await fail(rows[1].id, rows[1].amountCents);
-      const l = await h.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: line.id } });
-      expect([l.refundState, l.lastAttemptFailed]).toEqual(['offered', true]);
+    it('BWA-43 (N=10): faltante de dos pedidos con rechazo de UNA fila — la buena se queda, la línea queda offered con lo pendiente y el reintento reembolsa solo esa', async () => {
+      h.stripe.refundOutcome = 'ok';
+      let ok = 0;
+      const N = 10;
+      for (let i = 0; i < N; i++) {
+        const w1 = await world(1);
+        const paid2 = await fx.paid(w1.c, { accessoryLines: [{ accessoryId: w1.a.id, quantity: 1 }] });
+        expect((await fx.place(paid2.orderId)).status).toBe(200);
+        const addr = (await h.prisma.address.findFirst({ where: { userId: w1.c.user.id } })) ?? (await fx.address(w1.c.user.id));
+        const wd = await fx.withdraw(w1.c.token, { addressId: addr.id, accessories: [{ accessoryId: w1.a.id, quantity: 2 }] });
+        const id = wd.body.shipmentId as string;
+        await setStatus(id, 'picking');
+        const line = await h.prisma.shipmentVaultAccessoryLine.findFirstOrThrow({ where: { shipmentRequestId: id } });
+        expect((await mark(id, line.id, { prepStatus: 'missing', missingQty: 2, missingReason: 'damaged' })).status).toBe(200);
+        const a1 = await amount(w1.orderId, 1);
+        const a2 = await amount(paid2.orderId, 1);
+        expect((await refundMissing(id, line.id, a1 + a2)).body.missingRefund.state).toBe('refunded');
+        const rows = await h.prisma.paymentRefund.findMany({ where: { idempotencyKey: { startsWith: 'vacc-wmissing:' }, orderId: { in: [w1.orderId, paid2.orderId] } }, orderBy: { id: 'asc' } });
+        expect(rows).toHaveLength(2);
+        const fail = (rid: string, amt: number) => h.sendStripeWebhook({ type: 'refund.updated', data: { object: { id: `re_e2e_b43_${i}_${rid}`, object: 'refund', status: 'failed', amount: amt, metadata: { paymentRefundId: rid }, payment_intent: null } } });
+        await fail(rows[0].id, rows[0].amountCents);
+        const l = await h.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: line.id } });
+        // la fila buena SE QUEDA; la línea vuelve a offered con lo pendiente (la asignación de la fila fallida)
+        const good = await h.prisma.paymentRefund.findUniqueOrThrow({ where: { id: rows[1].id } });
+        expect(good.status).not.toBe('failed');
+        expect([l.refundState, l.lastAttemptFailed, l.offerCents]).toEqual(['offered', true, rows[0].amountCents]);
+        const panel = await h.api('GET', '/admin/vault-accessory-missing?state=offered&pageSize=100', { token: fx.vp.opToken });
+        expect(panel.body.data.find((r: { lineId: string }) => r.lineId === line.id)).toMatchObject({ refundCents: rows[0].amountCents, state: 'offered', lastAttemptFailed: true });
+        // Stripe real no cuenta un reembolso `failed` contra lo cobrado: el doble de prueba tampoco debe
+        for (const [pi, list] of h.stripe.refundsByIntent) h.stripe.refundsByIntent.set(pi, list.filter((r) => r.metadata?.paymentRefundId !== rows[0].id));
+        // reintento: solo la asignación sin fila viva; nunca REFUND_NOT_RETRYABLE
+        const retry = await refundMissing(id, line.id, rows[0].amountCents);
+        expect(retry.status).toBe(201);
+        expect(retry.body.missingRefund).toEqual({ refundCents: rows[0].amountCents, state: 'refunded', lastAttemptFailed: false });
+        const all = await h.prisma.paymentRefund.findMany({ where: { idempotencyKey: { startsWith: 'vacc-wmissing:' }, orderId: { in: [w1.orderId, paid2.orderId] } } });
+        const live = all.filter((r) => r.status !== 'failed');
+        if (all.length === 3 && live.length === 2 && live.reduce((n, r) => n + r.amountCents, 0) === a1 + a2 && new Set(all.map((r) => r.idempotencyKey)).size === 3 && JSON.stringify(retry.body).indexOf('REFUND_NOT_RETRYABLE') < 0) ok += 1;
+      }
+      expect({ ok, N }).toEqual({ ok: N, N });
     });
 
     it('M2b: el CAS `returnedAt IS NULL` de la LÍNEA — si otro la devolvió entre la lectura y la marca, no se repone dos veces', async () => {

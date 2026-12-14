@@ -130,13 +130,14 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-14 · §BOVEDA-WA-ACC 2.6e R3 (BWA-34 pagado, BWA-39, BWA-40, BWA-41) · local, sin push · pendiente re-gate qa + seguridad-lead
-- Migración NUEVA aditiva `20270108000000_vault_accessory_offer_cents` (`ShipmentVaultAccessoryLine.offerCents` INT NULL + CHECK >= 1; con reversa). Líneas previas sin `offerCents` usan el plan (como antes).
-- BLOQUEANTE de QA: UNA llave `ship-empty-fee:<id>` en `ensureEmptyShipmentFeeRow` (`refund-ledger.service.ts`). Camino 1: `FullRefundService.cancelShipment` (emptied) crea la fila en la MISMA tx si `pickingAt` fijo y `cancelEmptiedPaymentIntents` la ejecuta post-commit. Camino 2 (TOCTOU): si el CAS `solicitado→picking` del webhook da 0, se vuelve a comprobar (`settleLatePaymentOfDeadShipment`).
-- BWA-39: `FullRefundService.closeEmptiedByChargeback` (llamado por `onChargeDisputeVault`) cancela el retiro vaciado (`emptied_by_chargeback`) + PI + envío pagado, mismo helper/llave.
-- BWA-40/41: `offerCents` se fija al marcar el faltante y el total lo recalcula en ofertas mixtas; `refund-missing` usa solo ese monto (plan que lo cumple); fallo ⇒ `offered`, `lastAttemptFailed=true`, monto original, nunca `{0}`. Respuesta suma `lastAttemptFailed`.
-- Pruebas: `boveda-acc-vac3.e2e-spec.ts` (9) rojas al reintroducir cada defecto (8/8 mutantes: camino 1, TOCTOU, BWA-39 x2, BWA-40, N14, M2b, N10, BWA-41). Prorrata del paquete: A (floor), sin cambio.
-- Abierto: `pdb-limpieza.e2e-spec` (script psql) falla en mi BD aislada; NO relacionado, NO MEDIDO en CI.
+## Backend (backend) — 2026-12-14 · §BOVEDA-WA-ACC R4 (BWA-38 prorrata B, BWA-42..44, K4, K11, G-8, FS-12) · local, sin push · pendiente re-gate qa + seguridad-lead
+- G-8: `20261006_pdblimpieza_2_limpieza.sql` clasifica y borra (bajo `\if :lz_vac`, antes de ShipmentRequest/VaultPlacement) `ShipmentVaultAccessoryAllocation/Line` y `VaultPlacementAccessoryItem`. Mi «NO relacionado» era falso. `limpieza-db.ts::revertM73` aplica antes las REVERSAS de 20270106/04 (FK a Accessory). Las migraciones 07/08 solo agregan columnas: sin cambio.
+- FS-12: huella de `photo-stock` actualizada; se retiró el `git diff` contra f88b7af6 (rojo por construcción desde que hay migraciones nuevas).
+- BWA-38 (B): `bundleCumCents`/`bundleMissingCents(P,U,m,j)`; `j` = unidades del paquete en filas `vacc-wmissing:` no `failed`; llave `vacc-wmissing:<asig>:<m>[:j<j>][:<intento>]` (j solo en paquete). Plan recalculado tras los candados de pedido.
+- BWA-43/44: regla por fila. Intento de la llave = nº de filas `failed` de la asignación; la fila viva se queda; `reopenMissingOfferAfterFailure` reescribe `offerCents` = Σ del plan sin fila viva (evento 2); el total (evento 1) = Σ del plan sin su pedido, `closed` si queda vacío. Importes por asignación derivados del plan (sin columna nueva ni migración: SUPUESTO, el contrato dice «congelados por asignación»).
+- BWA-42: eje `state` en `registro` (clase L, `transcrita`; 136→137, pendientes 26) + fixture de 4 líneas.
+- K4 y K11: aserciones nuevas en `boveda-acc-vac3` (summary `sent=`, vistas panel/staff/cliente); mutantes rojos.
+- ABIERTO (arquitecto): si dos líneas de retiro de un mismo paquete cubren juntas la última unidad, `offerCents` de la segunda se congeló con `j` anterior; al reembolsar tras la primera el monto cambia ⇒ `409 REFUND_PREVIEW_STALE`. Contrato §2.6e/§2.6f no dice qué hacer.
 
 ## Frontend (frontend) — 2026-12-14 · §BOVEDA-WA-ACC §2.6d (BWA-33..38, lado front) · local, sin push · pendiente re-gate qa + seguridad-lead
 - BWA-35/37: `refund-missing` tipado `{refunds, missingRefund}`; `refundOutcome()` (`lib/vault-accessory-refund.ts`) pinta «Reembolsado» solo si el servidor lo dice y no todas las filas fallaron; si no, «Falló, reintenta» + botón. 409 `REFUND_ALREADY_COVERED` traducido.
