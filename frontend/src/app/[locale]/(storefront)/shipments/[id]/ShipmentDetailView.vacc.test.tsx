@@ -21,8 +21,8 @@ describe('ShipmentDetailView · accesorios faltantes y retiro vacío (§2.6d)', 
     vi.spyOn(api, 'getShipment').mockResolvedValue({
       ...base,
       vaultAccessoryLines: [
-        { id: 'a1', name: 'Fundas', quantity: 3, missingQty: 1, missingRefund: { state: 'offered' } },
-        { id: 'a2', name: 'Dados', quantity: 2, missingQty: 1, missingRefund: { state: 'refunded', refundCents: 4500 } },
+        { id: 'a1', name: 'Fundas', quantity: 3, missingQty: 1, missingRefund: { state: 'offered', lastAttemptFailed: false } },
+        { id: 'a2', name: 'Dados', quantity: 2, missingQty: 1, missingRefund: { state: 'refunded', lastAttemptFailed: false, refundCents: 4500 } },
       ],
     });
     renderWithProviders(<ShipmentDetailView shipmentId="shp-V" />, 'es');

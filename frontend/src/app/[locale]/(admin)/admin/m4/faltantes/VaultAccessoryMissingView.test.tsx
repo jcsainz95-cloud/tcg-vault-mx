@@ -33,7 +33,7 @@ describe('Faltantes por reembolsar (BWA-36)', () => {
   it('lista retiros entregados y reembolsa con el monto del servidor', async () => {
     role.superAdmin = true;
     const list = vi.spyOn(vaccApi, 'getVaultAccessoryMissing').mockResolvedValue({ data: [row()], page: 1, pageSize: 20, total: 1 });
-    const spy = vi.spyOn(vaccApi, 'refundMissingVaultAccessoryLine').mockResolvedValue({ refunds: [], missingRefund: { refundCents: 9900, state: 'refunded' } });
+    const spy = vi.spyOn(vaccApi, 'refundMissingVaultAccessoryLine').mockResolvedValue({ refunds: [], missingRefund: { refundCents: 9900, state: 'refunded', lastAttemptFailed: false } });
     renderWithProviders(<VaultAccessoryMissingView />, 'es');
     const li = await screen.findByTestId('vacc-missing-val-1');
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ state: 'offered' }));

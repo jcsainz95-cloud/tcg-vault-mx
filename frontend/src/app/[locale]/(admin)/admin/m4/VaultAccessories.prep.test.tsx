@@ -187,12 +187,12 @@ describe('§BOVEDA-WA-ACC BWA-23 · retiro con accesorios', () => {
     await waitFor(() => expect(spy).toHaveBeenCalledWith('shp-1', 'val-1', expect.objectContaining({ prepStatus: 'picked' })));
   });
 
-  const offered = () => line({ prepStatus: 'missing', missingQty: 1, missingReason: 'not_found', missingRefund: { refundCents: 12000, state: 'offered' } });
+  const offered = () => line({ prepStatus: 'missing', missingQty: 1, missingReason: 'not_found', missingRefund: { refundCents: 12000, state: 'offered', lastAttemptFailed: false } });
 
   it('faltante en el retiro: ya no hay 409 de decisión; la línea ofrece «Reembolsar $120.00» al súper-admin', async () => {
     role.superAdmin = true;
     serve([withdrawal([offered()])]);
-    const spy = vi.spyOn(vaccApi, 'refundMissingVaultAccessoryLine').mockResolvedValue({ refunds: [], missingRefund: { refundCents: 12000, state: "refunded" } });
+    const spy = vi.spyOn(vaccApi, 'refundMissingVaultAccessoryLine').mockResolvedValue({ refunds: [], missingRefund: { refundCents: 12000, state: "refunded", lastAttemptFailed: false } });
     renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
     const row = within(await screen.findByTestId('prep-order-shp-1')).getByTestId('prep-vacc-val-1');
     const btn = within(row).getByRole('button', { name: /Reembolsar/ });
@@ -230,7 +230,7 @@ describe('§BOVEDA-WA-ACC BWA-23 · retiro con accesorios', () => {
     serve([withdrawal([offered()])]);
     vi.spyOn(vaccApi, 'refundMissingVaultAccessoryLine').mockResolvedValue({
       refunds: [{ status: 'failed' } as never],
-      missingRefund: { refundCents: 12000, state: 'refunded' },
+      missingRefund: { refundCents: 12000, state: 'refunded', lastAttemptFailed: false },
     });
     renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
     const row = within(await screen.findByTestId('prep-order-shp-1')).getByTestId('prep-vacc-val-1');

@@ -139,12 +139,14 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 - K4 y K11: aserciones nuevas en `boveda-acc-vac3` (summary `sent=`, vistas panel/staff/cliente); mutantes rojos.
 - ABIERTO (arquitecto): si dos líneas de retiro de un mismo paquete cubren juntas la última unidad, `offerCents` de la segunda se congeló con `j` anterior; al reembolsar tras la primera el monto cambia ⇒ `409 REFUND_PREVIEW_STALE`. Contrato §2.6e/§2.6f no dice qué hacer.
 
-## Frontend (frontend) — 2026-12-14 · §BOVEDA-WA-ACC §2.6d (BWA-33..38, lado front) · local, sin push · pendiente re-gate qa + seguridad-lead
-- BWA-35/37: `refund-missing` tipado `{refunds, missingRefund}`; `refundOutcome()` (`lib/vault-accessory-refund.ts`) pinta «Reembolsado» solo si el servidor lo dice y no todas las filas fallaron; si no, «Falló, reintenta» + botón. 409 `REFUND_ALREADY_COVERED` traducido.
-- BWA-36: panel `/admin/m4/faltantes` («Faltantes por reembolsar», en el menú tras Pedidos por preparar; staff ve, botón super_admin) con `GET /admin/vault-accessory-missing`. Cliente: líneas con faltante en `ShipmentDetailView` (sin monto hasta reembolsado).
-- BWA-33/34: retiro `cancelado` + `cancelReason='emptied_by_refund'` se ve con motivo y envío reembolsado (`refundedCents`). Menor: 409 `ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL` traducido en `RefundAccessoryLineDialog`.
-- SUPUESTO (confirmar con backend): el cliente recibe `vaultAccessoryLines[{id,name,quantity,missingQty,missingRefund}]` y `cancelReason` en `GET /shipments/:id`; el contrato §2.6d no nombra el campo.
-- Medido: tsc 0; eslint 0; vitest completo 7651/7653 en la corrida previa (2 de M8Retired por el menú, ya corregidos y 7/7); claves nuevas fuera de la portada (layout.messages OK). Móvil NO medido.
+## Frontend (frontend) — 2026-12-14 · §BOVEDA-WA-ACC §2.6d/§2.6f (lado front) · local, sin push · pendiente re-gate qa + seguridad-lead
+- BWA-35/37: `refund-missing` tipado `{refunds, missingRefund}`; `refundOutcome()` (`lib/vault-accessory-refund.ts`) pinta «Reembolsado» solo si el servidor lo dice y no todas las filas fallaron; si no, «Falló, reintenta». 409 `REFUND_ALREADY_COVERED` traducido.
+- BWA-36: panel `/admin/m4/faltantes` (`GET /admin/vault-accessory-missing`; staff ve, botón super_admin). Cliente: líneas con faltante en `ShipmentDetailView` (sin monto hasta reembolsado).
+- BWA-33/34: retiro `cancelado` + `cancelReason='emptied_by_refund'` con motivo y `refundedCents`. 409 `ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL` traducido.
+- BWA-42 (front): `?state=` sale de la constante `STATES` (offered|refunded|closed) tipada, `api/vault-accessories.ts:71`; nunca texto libre. Un 400 cae en `QueryState` (error + reintentar), sin pantalla rota.
+- R4 menor: `lastAttemptFailed` ahora obligatorio (`types/contract.ts:2452,2463,2493`) como en el contrato; fixtures y `refundOutcome` ajustados.
+- SUPUESTO (confirmar con backend): `GET /shipments/:id` trae `vaultAccessoryLines[{id,name,quantity,missingQty,missingRefund}]` y `cancelReason`.
+- Medido: tsc 0 errores; eslint 0 errores; vitest m4+shipments+lib refund+layout.messages 33/33 archivos, 412/412 tests. Móvil NO medido.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

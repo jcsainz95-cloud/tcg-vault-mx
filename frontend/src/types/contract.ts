@@ -2449,7 +2449,7 @@ export type VaultAccessoryRefundState = 'offered' | 'refunded' | 'closed';
 export interface VaultAccessoryMissingRefundDTO {
   refundCents: number;
   state: VaultAccessoryRefundState;
-  lastAttemptFailed?: boolean;
+  lastAttemptFailed: boolean;
 }
 
 /** `POST /admin/shipments/:id/vault-accessory-lines/:lineId/refund-missing` (§2.6, `@MoneyOut`, solo super_admin). */
@@ -2460,7 +2460,7 @@ export interface RefundMissingVaultAccessoryRequest {
 export interface RefundMissingVaultAccessoryResponse {
   refunds: PaymentRefundDTO[];
   /** BWA-41 (§2.6e): si Stripe falla, `state:'offered'` + `lastAttemptFailed:true` con el `offerCents` congelado (nunca 0). */
-  missingRefund: { refundCents: number; state: 'refunded' | 'offered'; lastAttemptFailed?: boolean };
+  missingRefund: { refundCents: number; state: 'refunded' | 'offered'; lastAttemptFailed: boolean };
 }
 
 /** §2.6d (BWA-36) `GET /admin/vault-accessory-missing?state=&page&pageSize` (staff; el botón, super_admin). */
@@ -2490,7 +2490,7 @@ export interface ClientShipmentAccessoryLineDTO {
   name: string;
   quantity: number;
   missingQty: number;
-  missingRefund?: { state: VaultAccessoryRefundState; lastAttemptFailed?: boolean; refundCents?: number } | null;
+  missingRefund?: { state: VaultAccessoryRefundState; lastAttemptFailed: boolean; refundCents?: number } | null;
 }
 
 /** `PATCH /admin/shipments/:id/vault-accessory-lines/:lineId` (§2.6). */

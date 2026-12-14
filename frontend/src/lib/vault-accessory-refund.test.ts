@@ -6,10 +6,10 @@ const row = (status: PaymentRefundDTO['status']) => ({ status }) as PaymentRefun
 
 describe('refundOutcome (BWA-35)', () => {
   it('«Reembolsado» con el monto del servidor cuando alguna fila no falló', () => {
-    expect(refundOutcome({ refunds: [row('failed'), row('submitted')], missingRefund: { refundCents: 900, state: 'refunded' } }, 1)).toEqual({ refundCents: 900, state: 'refunded' });
+    expect(refundOutcome({ refunds: [row('failed'), row('submitted')], missingRefund: { refundCents: 900, state: 'refunded', lastAttemptFailed: false } }, 1)).toEqual({ refundCents: 900, state: 'refunded', lastAttemptFailed: false });
   });
   it('todas las filas failed ⇒ vuelve a ofrecerse con lastAttemptFailed', () => {
-    expect(refundOutcome({ refunds: [row('failed')], missingRefund: { refundCents: 900, state: 'refunded' } }, 1)).toEqual({ refundCents: 900, state: 'offered', lastAttemptFailed: true });
+    expect(refundOutcome({ refunds: [row('failed')], missingRefund: { refundCents: 900, state: 'refunded', lastAttemptFailed: false } }, 1)).toEqual({ refundCents: 900, state: 'offered', lastAttemptFailed: true });
   });
   it('respuesta sin missingRefund ⇒ nunca «Reembolsado»', () => {
     expect(refundOutcome({} as never, 500).state).toBe('offered');

@@ -9,5 +9,5 @@ export function refundOutcome(res: Pick<RefundMissingVaultAccessoryResponse, 're
   const rows: PaymentRefundDTO[] = res?.refunds ?? [];
   const allFailed = rows.length > 0 && rows.every((r) => r.status === 'failed');
   if (!res?.missingRefund || res.missingRefund.state !== 'refunded' || allFailed) return { refundCents: cents, state: 'offered', lastAttemptFailed: true };
-  return { refundCents: cents, state: 'refunded' };
+  return { refundCents: cents, state: 'refunded', lastAttemptFailed: false };
 }
