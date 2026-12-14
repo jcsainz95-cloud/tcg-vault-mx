@@ -192,7 +192,7 @@ describe('§BOVEDA-WA-ACC BWA-23 · retiro con accesorios', () => {
   it('faltante en el retiro: ya no hay 409 de decisión; la línea ofrece «Reembolsar $120.00» al súper-admin', async () => {
     role.superAdmin = true;
     serve([withdrawal([offered()])]);
-    const spy = vi.spyOn(vaccApi, 'refundMissingVaultAccessoryLine').mockResolvedValue({});
+    const spy = vi.spyOn(vaccApi, 'refundMissingVaultAccessoryLine').mockResolvedValue({ refunds: [], missingRefund: { refundCents: 12000, state: "refunded" } });
     renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
     const row = within(await screen.findByTestId('prep-order-shp-1')).getByTestId('prep-vacc-val-1');
     const btn = within(row).getByRole('button', { name: /Reembolsar/ });
@@ -215,6 +215,7 @@ describe('§BOVEDA-WA-ACC BWA-23 · retiro con accesorios', () => {
   it.each([
     ['REFUND_PREVIEW_STALE', /importe cambió/],
     ['ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL', /retiro abierto/],
+    ['REFUND_ALREADY_COVERED', /reembolso total/],
   ])('reembolso: 409 %s se traduce', async (code, re) => {
     role.superAdmin = true;
     serve([withdrawal([offered()])]);
@@ -223,5 +224,19 @@ describe('§BOVEDA-WA-ACC BWA-23 · retiro con accesorios', () => {
     const row = within(await screen.findByTestId('prep-order-shp-1')).getByTestId('prep-vacc-val-1');
     fireEvent.click(within(row).getByRole('button', { name: /Reembolsar/ }));
     expect(await within(row).findByRole('alert')).toHaveTextContent(re);
+  });
+  it('BWA-35: Stripe falló en todas las filas ⇒ «Falló, reintenta» y el botón sigue; nunca «Reembolsado»', async () => {
+    role.superAdmin = true;
+    serve([withdrawal([offered()])]);
+    vi.spyOn(vaccApi, 'refundMissingVaultAccessoryLine').mockResolvedValue({
+      refunds: [{ status: 'failed' } as never],
+      missingRefund: { refundCents: 12000, state: 'refunded' },
+    });
+    renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
+    const row = within(await screen.findByTestId('prep-order-shp-1')).getByTestId('prep-vacc-val-1');
+    fireEvent.click(within(row).getByRole('button', { name: /Reembolsar/ }));
+    expect(await within(row).findByText('Falló, reintenta')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: /Reembolsar/ })).toBeEnabled();
+    expect(within(row).queryByText('Faltante reembolsado.')).toBeNull();
   });
 });

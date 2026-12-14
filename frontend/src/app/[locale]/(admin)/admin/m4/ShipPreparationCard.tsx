@@ -37,6 +37,7 @@ import { InPersonDialog, type InPersonTarget } from './InPersonDialog';
 import { canDeliverInPersonFromCard } from '@/lib/api/shipments-in-person';
 import { ShipAccessoryRow, ShipBoxBlock, accessoryDialogLine } from './ShipAccessoryLines';
 import { VaultAccessoryRow } from './VaultAccessoryRow';
+import { refundOutcome } from '@/lib/vault-accessory-refund';
 import { refundMissingVaultAccessoryLine, setShipVaultAccessoryLine } from '@/lib/api/vault-accessories';
 
 /**
@@ -255,19 +256,22 @@ export function ShipPreparationCard({
       });
     },
     onSuccess: (res, v) => {
+      const out = refundOutcome(res, v.cents);
       patchShip(qc, shipmentId, (o) => ({
         ...o,
-        vaultAccessoryLines: (o.vaultAccessoryLines ?? []).map((l) =>
-          l.id === v.lineId ? (res?.line ?? { ...l, missingRefund: { refundCents: v.cents, state: 'refunded' as const } }) : l,
-        ),
+        vaultAccessoryLines: (o.vaultAccessoryLines ?? []).map((l) => (l.id === v.lineId ? { ...l, missingRefund: out } : l)),
       }));
-      void refetchQueue();
+      // BWA-35: si falló, el aviso local manda hasta que el servidor lo refleje; solo se refresca lo ya reembolsado.
+      if (out.state === 'refunded') void refetchQueue();
     },
     onError: (e, v) => {
       const err = asApiError(e);
       let shown: string | undefined;
       if (err?.status === 409 && err.code === 'REFUND_PREVIEW_STALE') {
         shown = ts('accessory.refundStale');
+        void refetchQueue();
+      } else if (err?.status === 409 && err.code === 'REFUND_ALREADY_COVERED') {
+        shown = ts('accessory.refundAlreadyCovered');
         void refetchQueue();
       } else if (err?.status === 409 && err.code === 'ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL') shown = ts('accessory.refundInOpenWithdrawal');
       else if (err?.status === 409 && err.code === 'REFUND_NOT_OFFERED') {

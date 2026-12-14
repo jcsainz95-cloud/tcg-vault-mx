@@ -86,6 +86,8 @@ const groups: { groupKey: string | null; items: Item[] }[] = [
           return count > 0 ? { count, overdue: s.toReplaceOverdue > 0 } : null;
         },
       },
+      // §2.6d (BWA-36): faltantes de accesorios por reembolsar, en cualquier estado del retiro; staff lo ve, el botón es súper-admin.
+      { href: '/admin/m4/faltantes', key: 'vaccMissing' },
     ],
   },
   {

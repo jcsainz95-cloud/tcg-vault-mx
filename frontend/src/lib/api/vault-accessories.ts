@@ -11,6 +11,8 @@ import type {
   SetVaultPrepAccessoryItemRequest,
   SetVaultPrepAccessoryItemResponse,
   VaultAccessoriesResponse,
+  VaultAccessoryMissingListResponse,
+  VaultAccessoryRefundState,
 } from '@/types/contract';
 
 const MOCKS_BUILD = process.env.NEXT_PUBLIC_USE_MOCKS === 'true';
@@ -56,4 +58,18 @@ export async function refundMissingVaultAccessoryLine(
     `/admin/shipments/${shipmentId}/vault-accessory-lines/${lineId}/refund-missing`,
     { method: 'POST', body: { expectedRefundCents } },
   );
+}
+
+/** `GET /admin/vault-accessory-missing` (§2.6d, BWA-36; staff): faltantes de accesorios de retiros en cualquier estado. */
+export async function getVaultAccessoryMissing(params: {
+  state?: VaultAccessoryRefundState;
+  page?: number;
+  pageSize?: number;
+}): Promise<VaultAccessoryMissingListResponse> {
+  if (isMock()) return { data: [], page: 1, pageSize: params.pageSize ?? 20, total: 0 };
+  const q = new URLSearchParams();
+  q.set('state', params.state ?? 'offered');
+  if (params.page) q.set('page', String(params.page));
+  if (params.pageSize) q.set('pageSize', String(params.pageSize));
+  return apiRequest<VaultAccessoryMissingListResponse>(`/admin/vault-accessory-missing?${q.toString()}`);
 }

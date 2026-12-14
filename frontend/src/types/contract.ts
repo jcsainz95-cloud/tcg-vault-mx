@@ -1699,6 +1699,12 @@ export interface ShipmentDTO {
   requestedAt?: string;
   pickingAt?: string;
   shippedAt?: string;
+  /** §2.6d (BWA-33/34): motivo de un retiro `cancelado` (`emptied_by_refund` = quedó sin unidades por reembolso). */
+  cancelReason?: string | null;
+  /** §2.6d: accesorios del retiro con su faltante (cliente). */
+  vaultAccessoryLines?: ClientShipmentAccessoryLineDTO[];
+  /** Σ reembolsado por Stripe sobre el cobro del envío (`refundedCents` del servidor). */
+  refundedCents?: number;
   // WS-F F6: fecha de entrega real (backend `toClientShipment.deliveredAt`). Ancla la ventana de
   // 7 días para abrir una disputa de condición. Presente solo cuando el envío llegó a `entregado`.
   deliveredAt?: string;
@@ -2435,15 +2441,55 @@ export interface VaultAccessoryShipLineDTO {
   missingQty: number;
   missingReason: MissingReason | null;
   /** §2.6: oferta de reembolso del faltante; el monto lo manda el servidor (⛔ el front no lo calcula). */
-  missingRefund?: { refundCents: number; state: 'offered' | 'refunded' } | null;
+  missingRefund?: VaultAccessoryMissingRefundDTO | null;
+}
+
+/** §2.6d: estado de la oferta de reembolso de un faltante. `lastAttemptFailed` = Stripe falló y vuelve a ofrecerse. */
+export type VaultAccessoryRefundState = 'offered' | 'refunded' | 'closed';
+export interface VaultAccessoryMissingRefundDTO {
+  refundCents: number;
+  state: VaultAccessoryRefundState;
+  lastAttemptFailed?: boolean;
 }
 
 /** `POST /admin/shipments/:id/vault-accessory-lines/:lineId/refund-missing` (§2.6, `@MoneyOut`, solo super_admin). */
 export interface RefundMissingVaultAccessoryRequest {
   expectedRefundCents: number;
 }
+/** §2.6d (BWA-37): `201`, o `200` idéntico al repetir. El monto es el del servidor; `refunds` trae el estado de Stripe por intento. */
 export interface RefundMissingVaultAccessoryResponse {
-  line?: VaultAccessoryShipLineDTO;
+  refunds: PaymentRefundDTO[];
+  missingRefund: { refundCents: number; state: 'refunded' };
+}
+
+/** §2.6d (BWA-36) `GET /admin/vault-accessory-missing?state=&page&pageSize` (staff; el botón, super_admin). */
+export interface VaultAccessoryMissingRowDTO {
+  shipmentId: string;
+  shipmentFolio: string;
+  shipmentStatus: ShipmentStatus;
+  lineId: string;
+  accessoryName: string;
+  photo: AccessoryPhotoDTO | null;
+  missingQty: number;
+  refundCents: number;
+  state: VaultAccessoryRefundState;
+  lastAttemptFailed: boolean;
+  customer: { userId: string; fullName: string | null; email: string };
+}
+export interface VaultAccessoryMissingListResponse {
+  data: VaultAccessoryMissingRowDTO[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+/** §2.6d: línea de accesorio de un retiro en `GET /shipments` (cliente). ⛔ Sin monto hasta `refunded`. */
+export interface ClientShipmentAccessoryLineDTO {
+  id: string;
+  name: string;
+  quantity: number;
+  missingQty: number;
+  missingRefund?: { state: VaultAccessoryRefundState; lastAttemptFailed?: boolean; refundCents?: number } | null;
 }
 
 /** `PATCH /admin/shipments/:id/vault-accessory-lines/:lineId` (§2.6). */

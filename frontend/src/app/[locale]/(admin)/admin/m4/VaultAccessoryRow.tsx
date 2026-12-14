@@ -3,7 +3,7 @@
 import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
-import type { AccessoryPhotoDTO, MissingReason, PreparationItemStatus } from '@/types/contract';
+import type { AccessoryPhotoDTO, MissingReason, PreparationItemStatus, VaultAccessoryMissingRefundDTO } from '@/types/contract';
 import { formatMoneyCents } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import { Button } from '@/components/ui/Button';
@@ -65,7 +65,7 @@ export function VaultAccessoryRow({
   settledWithoutStock?: boolean;
   refunded?: boolean;
   /** §2.6: oferta de reembolso del faltante (monto del servidor). */
-  missingRefund?: { refundCents: number; state: 'offered' | 'refunded' } | null;
+  missingRefund?: VaultAccessoryMissingRefundDTO | null;
   canRefundMissing?: boolean;
   refundBusy?: boolean;
   onRefundMissing?: () => void;
@@ -187,6 +187,11 @@ export function VaultAccessoryRow({
         )}
         {prepStatus === 'missing' && missingRefund?.state === 'offered' && onRefundMissing && (
           <div className="flex flex-col gap-1 print:hidden" data-testid={`${testId}-refund`}>
+            {missingRefund.lastAttemptFailed && (
+              <p role="alert" className="text-sm text-text" data-testid={`${testId}-refund-failed`}>
+                {t('refundFailed')}
+              </p>
+            )}
             <p className="tabular text-sm text-text">{t('refundPending', { amount: formatMoneyCents(missingRefund.refundCents, locale) })}</p>
             <Button
               size="sm"
@@ -206,6 +211,7 @@ export function VaultAccessoryRow({
             )}
           </div>
         )}
+        {prepStatus === 'missing' && missingRefund?.state === 'closed' && <p className={cn(TAG, 'text-text')}>{t('refundClosed')}</p>}
         {prepStatus === 'missing' && missingRefund?.state === 'refunded' && <p className={cn(TAG, 'text-text')}>{t('refunded')}</p>}
         {locked && <p className="text-sm text-text print:hidden">{t('refundedLocked')}</p>}
         {error && (
