@@ -246,6 +246,10 @@ export function ShipmentsView() {
         void queryClient.invalidateQueries({ queryKey: ['addresses'] });
         // §43.18h.2: el bloque ya dice QUÉ falta; bajo el botón solo lo que el bloque no dice.
         setReqError(t('addressIncomplete.notCharged'));
+      } else if (e instanceof ApiClientError && e.code === 'ACCESSORY_CUSTODY_INSUFFICIENT') {
+        setReqError(t('errCustody'));
+      } else if (e instanceof ApiClientError && e.code === 'BUNDLE_PARTIALLY_WITHDRAWN') {
+        setReqError(t('errBundleWithdrawn'));
       } else {
         // Incluye 422 ITEM_NOT_SETTLED / ADDRESS_NOT_MX / 409 ITEM_IN_ANOTHER_SHIPMENT.
         setReqError(getMessage(e));

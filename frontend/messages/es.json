@@ -1043,6 +1043,8 @@
     },
     "title": "Solicitar retiro",
     "backToVault": "Mi bóveda",
+    "errCustody": "No tienes tantas unidades de ese accesorio en tu bóveda. Revisa la cantidad y vuelve a intentar.",
+    "errBundleWithdrawn": "Este paquete de energías ya tiene piezas retiradas, así que no se puede reembolsar completo.",
     "accessoriesOnlyFee": "Retiro solo de accesorios: se cobra el envío normal de un retiro, una sola vez.",
     "shipTo": "Envío a: {name} · {city}, {state}",
     "recipient": {
@@ -11353,8 +11355,6 @@
     "ITEM_NOT_SETTLED": "Solo puedes retirar cartas liquidadas (settled).",
     "ADDRESS_NOT_MX": "Solo enviamos a direcciones dentro de México.",
     "ITEM_IN_ANOTHER_SHIPMENT": "Esta carta ya está en otro envío.",
-    "ACCESSORY_CUSTODY_INSUFFICIENT": "No tienes tantas unidades de ese accesorio en tu bóveda. Revisa la cantidad y vuelve a intentar.",
-    "BUNDLE_PARTIALLY_WITHDRAWN": "Este paquete de energías ya tiene piezas retiradas, así que no se puede reembolsar completo.",
     "BUYLIST_LIMIT_EXCEEDED": "Esta cotización pasa el máximo que te podemos comprar en un mes. Quita algunas cartas y vuelve a intentar; el tope se renueva cada mes.",
     "BUYLIST_RAW_ONLY": "Solo compramos cartas sueltas (raw) en Near Mint; las gradeadas y el sellado no entran al cotizador.",
     "LANGUAGE_NOT_ELIGIBLE": "Esta carta no tiene oferta en español; déjala en inglés.",

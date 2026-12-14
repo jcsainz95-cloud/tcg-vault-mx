@@ -1043,6 +1043,8 @@
     },
     "title": "Request a withdrawal",
     "backToVault": "My vault",
+    "errCustody": "You do not have that many units of this accessory in your vault. Check the quantity and try again.",
+    "errBundleWithdrawn": "Part of this energy bundle was already withdrawn, so it cannot be refunded in full.",
     "accessoriesOnlyFee": "Accessories-only withdrawal: the normal withdrawal shipping fee applies, charged once.",
     "shipTo": "Ship to: {name} · {city}, {state}",
     "recipient": {
@@ -11353,8 +11355,6 @@
     "ITEM_NOT_SETTLED": "You can only withdraw settled cards.",
     "ADDRESS_NOT_MX": "We only ship to addresses within Mexico.",
     "ITEM_IN_ANOTHER_SHIPMENT": "This card is already in another shipment.",
-    "ACCESSORY_CUSTODY_INSUFFICIENT": "You do not have that many units of this accessory in your vault. Check the quantity and try again.",
-    "BUNDLE_PARTIALLY_WITHDRAWN": "Part of this energy bundle was already withdrawn, so it cannot be refunded in full.",
     "BUYLIST_LIMIT_EXCEEDED": "This quote goes over the most we can buy from you in one month. Remove a few cards and try again; the limit resets every month.",
     "BUYLIST_RAW_ONLY": "We only buy raw cards in Near Mint; graded slabs and sealed product are not quoted here.",
     "LANGUAGE_NOT_ELIGIBLE": "This card has no Spanish offer; keep it as English.",

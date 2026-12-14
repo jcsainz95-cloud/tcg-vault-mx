@@ -143,8 +143,8 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 ## Frontend (frontend) — 2026-12-14 · §BOVEDA-WA-ACC (BWA-1..24, lado front) · local, sin push · pendiente gate qa + seguridad-lead
 - Hecho: WhatsApp bóveda; checkout/retiro con accesorios; (f) `VaultAccessoryRow` en `VaultPlacementCard` (palomeo, faltante k, paquete todo o nada, reembolso del servidor, BWA-21); (g) foto solo de `photo.thumbUrl`; (i) pestaña «Accesorios» staff + «N accesorios» en `VaultsView` (oculto si 0, BWA-24); BWA-22 nota en la cotización de retiro; BWA-23 palomeo «presente» y «Pedido preparado» bloqueado en `ShipPreparationCard` (`vaultAccessoryLines`).
 - Errores es/en (claves locales en `admin.m4.prep`, no en `error.*`: la portada tiene trinquete de bytes): `BUNDLE_PARTIAL_MISSING`, `VAULT_ACCESSORY_MISSING_UNDECIDED` («pendiente de decisión», sin Reintentar), `VAULT_ACCESSORY_PENDING`. API nueva en `lib/api/vault-accessories.ts`.
-- ABIERTO (backend/arquitecto): `PATCH …/vault-accessory-lines/:lineId` aún sin ruta; el contrato dice `prepStatus:'prepared'` y la cola trae `prepStatus:'picked'`: el front manda ambos (`prepStatus` y `status`) y tolera respuesta sin `line`/`preparation`. Caja del retiro (`boxSnapshot`) sin UI.
-- Medido: tsc 0; eslint 0 errores; vitest completo 7638/7639 (1 falla PREEXISTENTE `layout.messages.test`: portada 50073 > trinquete 49850 B, igual en HEAD sin mis cambios; dueño: quien subió `home`/shell). Móvil NO medido.
+- Alineado con backend 87286534: retiro manda solo `prepStatus:'picked'` y lee `{changed,line,preparation}`; `VAULT_ACCESSORY_PENDING` usa `pendingAccessoryCount`; caja del retiro sale por `order.box` (`ShipBoxBlock`, ya existente).
+- Medido: tsc 0; eslint 0 errores; vitest COMPLETO 7639/7639 (13 skipped); portada bajo tope (errores de retiro movidos a `shipments.err*`). Móvil NO medido.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

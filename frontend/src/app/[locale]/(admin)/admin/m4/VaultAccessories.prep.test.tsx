@@ -173,13 +173,13 @@ describe('§BOVEDA-WA-ACC BWA-23 · retiro con accesorios', () => {
   it('«Pedido preparado» queda bloqueado con mensaje mientras haya pendientes; palomear «presente» lo libera', async () => {
     const l = line();
     serve([withdrawal([l])]);
-    const spy = vi.spyOn(vaccApi, 'setShipVaultAccessoryLine').mockResolvedValue({ changed: true, line: { ...l, prepStatus: 'picked' } });
+    const spy = vi.spyOn(vaccApi, 'setShipVaultAccessoryLine').mockResolvedValue({ changed: true, line: { ...l, prepStatus: 'picked' }, preparation: { status: 'in_progress', refundPreviewCents: 0, total: 0, pending: 0, picked: 0, missing: 0, blocked: 0 } });
     renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
     const c = await screen.findByTestId('prep-order-shp-1');
     expect(within(c).getByRole('button', { name: /Pedido preparado/ })).toBeDisabled();
     expect(within(c).getByText(/Falta 1 accesorio por palomear/)).toBeInTheDocument();
     fireEvent.click(within(within(c).getByTestId('prep-vacc-val-1')).getByRole('button', { name: /Lo tengo/ }));
-    await waitFor(() => expect(spy).toHaveBeenCalledWith('shp-1', 'val-1', expect.objectContaining({ prepStatus: 'prepared' })));
+    await waitFor(() => expect(spy).toHaveBeenCalledWith('shp-1', 'val-1', expect.objectContaining({ prepStatus: 'picked' })));
   });
 
   it('faltante en el retiro: 409 VAULT_ACCESSORY_MISSING_UNDECIDED ⇒ «pendiente de decisión»', async () => {

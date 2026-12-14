@@ -224,8 +224,8 @@ export function ShipPreparationCard({
     onSuccess: (res) => {
       patchShip(qc, shipmentId, (o) => ({
         ...o,
-        preparation: res.preparation ?? o.preparation,
-        vaultAccessoryLines: (o.vaultAccessoryLines ?? []).map((l) => (res.line && l.id === res.line.id ? res.line : l)),
+        preparation: res.preparation,
+        vaultAccessoryLines: (o.vaultAccessoryLines ?? []).map((l) => (l.id === res.line.id ? res.line : l)),
       }));
       void refetchQueue();
     },
@@ -458,7 +458,8 @@ export function ShipPreparationCard({
       }
       if (err?.status === 409 && err.code === 'VAULT_ACCESSORY_PENDING') {
         // BWA-23: quedan accesorios del retiro sin palomear.
-        setFooterError({ text: ts('accessory.retiroPending') });
+        const n = Number(err.details?.pendingAccessoryCount ?? 0);
+        setFooterError({ text: n > 0 ? ts('accessory.pendingLines', { n }) : ts('accessory.retiroPending') });
         void refetchQueue();
         return;
       }
@@ -889,10 +890,7 @@ export function ShipPreparationCard({
                 onMark={(b) =>
                   markVaultAcc.mutate({
                     lineId: line.id,
-                    body: {
-                      ...b,
-                      prepStatus: b.status === 'picked' ? 'prepared' : b.status,
-                    },
+                    body: { prepStatus: b.status, missingQty: b.missingQty, missingReason: b.missingReason },
                   })
                 }
               />

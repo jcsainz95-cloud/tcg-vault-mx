@@ -2438,16 +2438,15 @@ export interface VaultAccessoryShipLineDTO {
 
 /** `PATCH /admin/shipments/:id/vault-accessory-lines/:lineId` (§2.6). */
 export interface SetShipVaultAccessoryLineRequest {
-  /** Contrato: `'pending'|'prepared'|'missing'`; se manda también `status` (vocabulario de las cartas) por tolerancia. */
-  prepStatus: 'pending' | 'prepared' | 'missing';
-  status: PreparationItemStatus;
+  /** El servidor acepta `prepStatus` o `status`; el front manda solo `prepStatus` con el vocabulario de las cartas (`picked` = presente). */
+  prepStatus: PreparationItemStatus;
   missingQty?: number;
   missingReason?: MissingReason;
 }
 export interface SetShipVaultAccessoryLineResponse {
-  changed?: boolean;
-  line?: VaultAccessoryShipLineDTO;
-  preparation?: ShipPreparationStateDTO;
+  changed: boolean;
+  line: VaultAccessoryShipLineDTO;
+  preparation: ShipPreparationStateDTO;
 }
 
 export interface VaultPreparationItemDTO {
