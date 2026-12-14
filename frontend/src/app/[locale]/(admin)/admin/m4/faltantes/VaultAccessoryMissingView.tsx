@@ -104,7 +104,7 @@ export function VaultAccessoryMissingView() {
                     <span>{r.shipmentFolio}</span>
                     <StatusBadge domain="shipment" value={r.shipmentStatus} />
                     <span>
-                      {r.customer.fullName || r.customer.email} · {r.customer.email}
+                      {r.customer.fullName ? `${r.customer.fullName} · ${r.customer.email}` : r.customer.email}
                     </span>
                   </p>
                   {r.lastAttemptFailed && r.state === 'offered' && (

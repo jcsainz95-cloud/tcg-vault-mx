@@ -14,4 +14,8 @@ describe('refundOutcome (BWA-35)', () => {
   it('respuesta sin missingRefund ⇒ nunca «Reembolsado»', () => {
     expect(refundOutcome({} as never, 500).state).toBe('offered');
   });
+  it('BWA-41 / FM2: el servidor dice state offered (Stripe falló) ⇒ offered con lastAttemptFailed y el monto congelado, aunque las filas no sean todas failed', () => {
+    expect(refundOutcome({ refunds: [], missingRefund: { refundCents: 900, state: 'offered', lastAttemptFailed: true } }, 1)).toEqual({ refundCents: 900, state: 'offered', lastAttemptFailed: true });
+    expect(refundOutcome({ refunds: [row('submitted')], missingRefund: { refundCents: 900, state: 'offered' } as never }, 1).state).toBe('offered');
+  });
 });

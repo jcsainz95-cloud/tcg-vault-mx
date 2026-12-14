@@ -2459,7 +2459,8 @@ export interface RefundMissingVaultAccessoryRequest {
 /** §2.6d (BWA-37): `201`, o `200` idéntico al repetir. El monto es el del servidor; `refunds` trae el estado de Stripe por intento. */
 export interface RefundMissingVaultAccessoryResponse {
   refunds: PaymentRefundDTO[];
-  missingRefund: { refundCents: number; state: 'refunded' };
+  /** BWA-41 (§2.6e): si Stripe falla, `state:'offered'` + `lastAttemptFailed:true` con el `offerCents` congelado (nunca 0). */
+  missingRefund: { refundCents: number; state: 'refunded' | 'offered'; lastAttemptFailed?: boolean };
 }
 
 /** §2.6d (BWA-36) `GET /admin/vault-accessory-missing?state=&page&pageSize` (staff; el botón, super_admin). */

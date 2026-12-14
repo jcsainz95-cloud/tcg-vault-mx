@@ -3,6 +3,7 @@ import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
 import { VaultAccessoryMissingView } from './VaultAccessoryMissingView';
 import * as vaccApi from '@/lib/api/vault-accessories';
+import { ApiClientError } from '@/lib/api-client';
 import type { VaultAccessoryMissingRowDTO } from '@/types/contract';
 
 const role = { superAdmin: true };
@@ -47,5 +48,34 @@ describe('Faltantes por reembolsar (BWA-36)', () => {
     const li = await screen.findByTestId('vacc-missing-val-1');
     expect(within(li).getByRole('button', { name: /Reembolsar/ })).toBeDisabled();
     expect(within(li).getByText('Falló, reintenta')).toBeInTheDocument();
+  });
+
+  it('FM4: Stripe falló (state offered) ⇒ aviso «Falló, reintenta» y el botón sigue', async () => {
+    role.superAdmin = true;
+    vi.spyOn(vaccApi, 'getVaultAccessoryMissing').mockResolvedValue({ data: [row()], page: 1, pageSize: 20, total: 1 });
+    vi.spyOn(vaccApi, 'refundMissingVaultAccessoryLine').mockResolvedValue({ refunds: [], missingRefund: { refundCents: 9900, state: 'offered', lastAttemptFailed: true } } as never);
+    renderWithProviders(<VaultAccessoryMissingView />, 'es');
+    const li = await screen.findByTestId('vacc-missing-val-1');
+    fireEvent.click(within(li).getByRole('button', { name: /Reembolsar/ }));
+    expect(await within(li).findByRole('alert')).toHaveTextContent('Falló, reintenta');
+    expect(within(li).getByRole('button', { name: /Reembolsar/ })).toBeEnabled();
+  });
+
+  it('FM5: 409 REFUND_ALREADY_COVERED se traduce', async () => {
+    role.superAdmin = true;
+    vi.spyOn(vaccApi, 'getVaultAccessoryMissing').mockResolvedValue({ data: [row()], page: 1, pageSize: 20, total: 1 });
+    vi.spyOn(vaccApi, 'refundMissingVaultAccessoryLine').mockRejectedValue(new ApiClientError(409, { code: 'REFUND_ALREADY_COVERED', message: 'x' }));
+    renderWithProviders(<VaultAccessoryMissingView />, 'es');
+    const li = await screen.findByTestId('vacc-missing-val-1');
+    fireEvent.click(within(li).getByRole('button', { name: /Reembolsar/ }));
+    expect(await within(li).findByRole('alert')).toHaveTextContent(/reembolso total del pedido/);
+  });
+
+  it('sin nombre: el correo aparece una sola vez', async () => {
+    role.superAdmin = true;
+    vi.spyOn(vaccApi, 'getVaultAccessoryMissing').mockResolvedValue({ data: [row({ customer: { userId: 'u1', fullName: '', email: 'ana@x.mx' } })], page: 1, pageSize: 20, total: 1 });
+    renderWithProviders(<VaultAccessoryMissingView />, 'es');
+    const li = await screen.findByTestId('vacc-missing-val-1');
+    expect(li.textContent?.split('ana@x.mx').length).toBe(2);
   });
 });

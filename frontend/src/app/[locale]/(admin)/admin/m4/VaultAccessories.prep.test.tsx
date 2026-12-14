@@ -239,4 +239,19 @@ describe('§BOVEDA-WA-ACC BWA-23 · retiro con accesorios', () => {
     expect(within(row).getByRole('button', { name: /Reembolsar/ })).toBeEnabled();
     expect(within(row).queryByText('Faltante reembolsado.')).toBeNull();
   });
+  it('BWA-41: Stripe falla ⇒ el servidor responde state offered + lastAttemptFailed; «Falló, reintenta» con el monto original', async () => {
+    role.superAdmin = true;
+    serve([withdrawal([offered()])]);
+    vi.spyOn(vaccApi, 'refundMissingVaultAccessoryLine').mockResolvedValue({
+      refunds: [],
+      missingRefund: { refundCents: 12000, state: 'offered', lastAttemptFailed: true },
+    } as never);
+    renderWithProviders(<PreparationQueue onCaptureGuide={() => {}} />, 'es');
+    const row = within(await screen.findByTestId('prep-order-shp-1')).getByTestId('prep-vacc-val-1');
+    fireEvent.click(within(row).getByRole('button', { name: /Reembolsar/ }));
+    expect(await within(row).findByText('Falló, reintenta')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: /Reembolsar/ })).toBeEnabled();
+    expect(row.textContent).toMatch(/120/);
+    expect(row.textContent).not.toMatch(/\$0\.00/);
+  });
 });
