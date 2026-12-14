@@ -111,12 +111,12 @@ BUS-S4 BAJA (backend, caduca 2027-01-31): migración `20261222100000`: `CREATE I
 BUS-S5 BAJA (backend, aceptada, caduca 2027-01-31): el diagnóstico lee `SearchNoResultDaily` sin re-filtrar PII y su guard `--remote` solo mira el host. Frontend: `safeNext` (`account-routes.ts:54`) acepta `/\host`, NO MEDIDO.
 PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 400 y no el 404 genérico a token ausente/no-string/>200. PF-S2 BAJA (backend/dueño): el enmascarado de `lost_card|stolen_card|fraudulent|pickup_card` es solo del front; la API admin da `failureDetail` crudo a `vault_operator`. PF-S3 BAJA (backend): candado del job de recuperación = bandera en proceso, tope 30/día no atómico (`order-recovery-mail.job.ts:~58`); cierre `pg_advisory_xact_lock` si hay >1 worker. PF-S4 BAJA (backend, aceptada): reenvío posible tras timeout del proveedor y 1 aviso a invitado sin verificar. PF-S5 BAJA (qa/backend): todo reporte filtra por `status`, no por `failureReason`.
 
-## QA (qa) — 2026-12-14 · re-gate R3 §BOVEDA-WA-ACC (`c201cb9a..3bbbe836`) · RECHAZADO: 1 bloqueante, 2 importantes (texto de qa, transcrito por el orquestador)
-- Medido: unit 676/676 (11 788); e2e 59/59 (967); vitest COMPLETO 7 653 verdes, 0 fallos; tsc/eslint 0; migración prod hash idéntico 1/1 (y reversa 1/1); mutantes back 21/24, front 5/8.
-- Cerrados: BWA-33/34 solicitado 10/10 (+Stripe falla 6/6); BWA-35 reintento :1/:2; BWA-36 4 estados + panel + cliente; BWA-37 N=30 1×201+29×200, closed⇒409; BWA-38 floor; Q, C, M2, P muertos.
-- BLOQUEANTE (backend): retiro pagado que el total deja vacío se cancela sin devolver el envío: secuencial 5/5, carrera 30/30, ventana TOCTOU 4/30 natural y 5/5 determinista (`full-refund.service.ts:345`, `payments.service.ts:469-480`, `refund-ledger.service.ts:478`; §2.6d(a)/PS-66).
-- IMPORTANTE: contracargo deja retiros vacíos en solicitado/picking (4/4, `payments.service.ts:1371`); faltante que falla en Stripe tras el total queda en $0 sin vía de devolución (3/3, `vault-accessory-stock.ts:554,590`).
-- Menores: estado `offered` en la respuesta vs contrato; mutantes M2b/N10/N14 y FM2/FM4/FM5 vivos; correo duplicado en el panel; `e653dee9` trae la sección de backend.
+## QA (qa) — 2026-12-14 · re-gate R4 §BOVEDA-WA-ACC (`a6d9af9c..7e31100b`, regresión desde 4824be0f) · RECHAZADO: 4 bloqueantes, 2 importantes (texto de qa, transcrito por el orquestador)
+- Cerrados: bloqueante R3 (secuencial 10/10, carrera 30/30 y 30/30 con desfase, TOCTOU 10/10 + 10/10); BWA-39 5/5+5/5, carrera 30/30; BWA-40 3/3 (antes 3/3 en $0); BWA-41 3/3; mutantes M2b/N10/N14 y FM2/FM4/FM5 muertos.
+- Medido: unit 676/676; vitest COMPLETO 7 658/0 fallos; tsc/eslint 0; e2e TODAS 282/286 (dominio 54/54); migración prod hash idéntico 1/1 y reversa 1/1.
+- BLOQUEANTE (backend): CI roja por el rango: `pdb-limpieza` G-8 sin las 3 tablas nuevas (`20261006_pdblimpieza_2_limpieza.sql:264`, contamina 13 suites), `enum-query-axes` C-EQ-1 (`?state` del panel; clase: arquitecto), `photo-stock` FS-12 huella congelada; contrato ed3f36db pone prorrata B y el código es A (`vault-accessory-stock.ts:585`).
+- IMPORTANTE: mutante K4 vive (reembolso del envío queda `requested` 10/10 con el suite verde, `shipments.service.ts:2241`); rechazo de 1 de 2 filas de un faltante deja la unidad sin devolver ni reintento 2/2 (§2.6d, arquitecto).
+- Menores: K6/K11 viven; recálculo mixto de `offerCents` sin contrato; `lastAttemptFailed?` opcional en el front; STATUS de frontend desactualizado; `kyc-ine-links` NO MEDIDO (S3).
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
 |---|---|---|---|---|
