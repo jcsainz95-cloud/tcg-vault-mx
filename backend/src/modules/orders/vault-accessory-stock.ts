@@ -16,7 +16,9 @@
  */
 import { Prisma } from '@prisma/client';
 import { BusinessException } from '../../common/business.exception';
+import { AccessoryPhotoDTO, photoDTO } from '../accessories/accessory-dto';
 import { lockAccessories } from './accessory-stock';
+import { FitBox, boxSnapshotOf, chooseBox, fitUnitsOf } from './box-fit';
 
 type Tx = Prisma.TransactionClient;
 
@@ -166,6 +168,28 @@ export async function withdrawFromCustody(tx: Tx, userId: string, shipmentReques
 }
 
 /**
+ * §2.6 / BWA-23 — la caja del retiro, en la MISMA tx que lo crea: `box-fit` (§AC.7) sobre las unidades de los accesorios (las cartas
+ * no tienen medidas y F3 prohíbe inventarlas). Sin unidades con medidas o sin cajas con tarifa ⇒ no escribe nada (`boxSnapshot` nulo,
+ * `boxReview=false`). ⛔ Solo informa: la tarifa del retiro NO cambia (un solo cobro, `shipment_fee`/la tarifa vigente).
+ */
+export async function recordWithdrawalBox(tx: Tx, shipmentRequestId: string, wants: readonly WithdrawWant[], baseFeeCents: number): Promise<void> {
+  const ids = [...new Set(wants.map((w) => w.accessoryId))];
+  const rows = await tx.accessory.findMany({ where: { id: { in: ids } }, select: { id: true, category: true, lengthMm: true, widthMm: true, heightMm: true, weightG: true } });
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const units = fitUnitsOf(wants.filter((w) => byId.has(w.accessoryId)).map((w) => ({ quantity: w.quantity, accessory: byId.get(w.accessoryId)! })));
+  if (units.length === 0) return;
+  const pk = await tx.shippingPackage.findMany({
+    where: { active: true, customerFeeCents: { not: null } },
+    select: { code: true, label: true, lengthCm: true, widthCm: true, heightCm: true, customerFeeCents: true, sortOrder: true },
+  });
+  const boxes: FitBox[] = pk.map((r) => ({ ...r, customerFeeCents: r.customerFeeCents as number }));
+  const choice = chooseBox(units, boxes);
+  const snap = boxSnapshotOf(choice, baseFeeCents, units);
+  if (!choice || !snap) return;
+  await tx.shipmentRequest.update({ where: { id: shipmentRequestId }, data: { boxSnapshot: snap as unknown as Prisma.InputJsonValue, boxReview: choice.review } });
+}
+
+/**
  * §2.6 «Retiro cancelado o fallido antes de salir» — las unidades vuelven a la fila de custodia de la que salieron (CAS
  * `returnedAt IS NULL` ⇒ una sola devolución por renglón). Si su colocación ya se canceló (reembolso total / contracargo), la
  * unidad no puede volver a custodia de una compra deshecha ⇒ vuelve a `stockQty` (`restock`). Solo los retiros de CUENTA
@@ -211,7 +235,8 @@ export interface CustodyAccessoryDTO {
   accessoryId: string;
   name: string;
   category: string;
-  photoVersion: string | null;
+  /** §2.5: la URL la da el servidor (`photoDTO`); ⛔ el front no arma rutas desde la versión. */
+  photo: AccessoryPhotoDTO | null;
   units: number;
   lines: CustodyLineDTO[];
 }
@@ -228,7 +253,7 @@ export async function custodyOfUser(db: Pick<Tx, 'vaultPlacementAccessoryItem'>,
   });
   const by = new Map<string, CustodyAccessoryDTO>();
   for (const r of rows) {
-    const a = by.get(r.accessory.id) ?? { accessoryId: r.accessory.id, name: r.accessory.name, category: r.accessory.category, photoVersion: r.accessory.photoVersion, units: 0, lines: [] };
+    const a = by.get(r.accessory.id) ?? { accessoryId: r.accessory.id, name: r.accessory.name, category: r.accessory.category, photo: r.accessory.photoVersion ? photoDTO(r.accessory.id, r.accessory.photoVersion) : null, units: 0, lines: [] };
     a.units += r.custodyQty;
     const o = r.placement.order;
     const line = a.lines.find((x) => x.orderId === o.id);

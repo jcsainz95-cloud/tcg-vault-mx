@@ -20,7 +20,7 @@ export class BovedaAccDb {
   readonly acc: AccDb;
   readonly vp: VaultPlacementDb;
   readonly orders = new Set<string>();
-  private drawer?: { id: string };
+  drawer?: { id: string };
 
   constructor(
     readonly h: E2EHarness,

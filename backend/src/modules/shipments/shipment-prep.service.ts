@@ -649,6 +649,63 @@ export class ShipmentPrepService {
     );
   }
 
+  // ================================================================ PATCH …/vault-accessory-lines/:lineId (§BOVEDA-WA-ACC 2.6, BWA-23)
+
+  /**
+   * Palomear «presente» / deshacer UN renglón de accesorio de un RETIRO de bóveda. Mismo esqueleto que `markAccessoryLine`:
+   * dominio ⇒ `400 {field}`; línea de otro envío (o devuelta) ⇒ `404`; candado de fila del envío; `picking` y sin `preparedAt`;
+   * CAS sobre lo leído; bitácora `shipment.vault_accessory_marked`. ⛔ Cero dinero y cero existencias.
+   * `missing` ⇒ `409 VAULT_ACCESSORY_MISSING_UNDECIDED` hasta que el dueño decida el §4 (la unidad ya se entregó a custodia).
+   */
+  async markVaultAccessoryLine(shipmentId: string, lineId: string, body: unknown, actor: RefundActor) {
+    // El contrato nombra el campo `prepStatus` y el valor `prepared`; el enum de la BD es `picked` (como las cartas): se aceptan ambos.
+    const raw = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+    const wire = raw.prepStatus ?? raw.status;
+    const mark = parseAccessoryMarkBody({ ...raw, status: wire === 'prepared' ? 'picked' : wire });
+    const head = await this.prisma.shipmentRequest.findUnique({ where: { id: shipmentId }, select: { id: true } });
+    const line = head ? await this.prisma.shipmentVaultAccessoryLine.findUnique({ where: { id: lineId } }) : null;
+    if (!head || !line || line.shipmentRequestId !== shipmentId || line.returnedAt !== null) throw BusinessException.notFound();
+    assertMarkFitsLine(mark, { kind: 'accessory', quantity: line.quantity });
+    if (mark.status === 'missing') {
+      throw BusinessException.conflict('VAULT_ACCESSORY_MISSING_UNDECIDED', 'A missing withdrawal accessory has no refund rule yet (owner decision pending)', { lineId });
+    }
+    return this.prisma.$transaction(
+      async (tx) => {
+        await this.lockShipment(tx, shipmentId);
+        const row = await this.loadRow(tx, shipmentId);
+        if (!row) throw BusinessException.notFound();
+        if (row.status !== 'picking') throw this.notInPreparation(row.status);
+        if (row.preparedAt) {
+          throw BusinessException.conflict('PREPARATION_CLOSED', 'Preparation is closed', { preparedAt: row.preparedAt.toISOString() });
+        }
+        const cur = await tx.shipmentVaultAccessoryLine.findUnique({ where: { id: lineId } });
+        if (!cur || cur.returnedAt !== null) throw BusinessException.notFound();
+        const view = await this.buildView(tx, row);
+        const dto = (r: typeof cur, over: { prepStatus: PreparationItemStatus }) => ({ id: r.id, accessoryId: r.accessoryId, quantity: r.quantity, prepStatus: over.prepStatus, missingQty: 0, missingReason: null });
+        if (cur.prepStatus === mark.status) return { changed: false, line: dto(cur, { prepStatus: cur.prepStatus }), preparation: view.preparation };
+        const now = new Date();
+        const res = await tx.shipmentVaultAccessoryLine.updateMany({
+          where: { id: lineId, prepStatus: cur.prepStatus, missingQty: cur.missingQty, missingReason: cur.missingReason, returnedAt: null },
+          data: mark.status === 'pending' ? { prepStatus: 'pending', prepMarkedAt: null, prepMarkedByUserId: null } : { prepStatus: 'picked', prepMarkedAt: now, prepMarkedByUserId: actor.id },
+        });
+        if (res.count !== 1) throw BusinessException.conflict('CONFLICT', 'Preparation mark changed concurrently');
+        await tx.auditLog.create({
+          data: {
+            actorUserId: actor.id,
+            actorRole: actor.role,
+            action: 'shipment.vault_accessory_marked',
+            entityType: 'ShipmentRequest',
+            entityId: shipmentId,
+            before: { shipmentVaultAccessoryLineId: lineId, prepStatus: cur.prepStatus },
+            after: { shipmentVaultAccessoryLineId: lineId, prepStatus: mark.status },
+          },
+        });
+        return { changed: true, line: dto(cur, { prepStatus: mark.status }), preparation: (await this.buildView(tx, (await this.loadRow(tx, shipmentId))!)).preparation };
+      },
+      { maxWait: 10_000, timeout: 30_000 },
+    );
+  }
+
   // ================================================================ POST …/prepared (§M4-SHIP.5)
 
   async prepare(shipmentId: string, body: unknown, actor: RefundActor) {
@@ -680,6 +737,11 @@ export class ShipmentPrepService {
           const pendingAccessoryCount = view.accLines.filter((a) => a.prepStatus === 'pending').length;
           if (view.preparation.status === 'in_progress' && (view.preparation.pending > 0 || pendingAccessoryCount > 0)) {
             throw BusinessException.conflict('PREPARATION_INCOMPLETE', 'Preparation is incomplete', { pendingCount: view.preparation.pending, pendingAccessoryCount });
+          }
+          // 💰 §BOVEDA-WA-ACC (2.6, BWA-23): un retiro con accesorios `pending` no se da por preparado (⛔ sin escribir nada).
+          const pendingVaultAccessoryCount = await tx.shipmentVaultAccessoryLine.count({ where: { shipmentRequestId: shipmentId, returnedAt: null, prepStatus: 'pending' } });
+          if (pendingVaultAccessoryCount > 0) {
+            throw BusinessException.conflict('VAULT_ACCESSORY_PENDING', 'Some withdrawal accessories are not checked yet', { pendingAccessoryCount: pendingVaultAccessoryCount });
           }
           // SEC-SHIP-A1 (c): bloqueadas con origen SETTLED ⇒ violación de invariante. Una línea ya reembolsada o con
           // caso NO es «bloqueada sin desenlace»: su dinero lo resolvió su propia fila / su caso.

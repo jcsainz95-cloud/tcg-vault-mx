@@ -2054,6 +2054,9 @@ model ShipmentRequest {
   insuredValueCents         Int? // ⭐ v1.80.11: el valor a asegurar (lo que va en la caja), congelado con el reclamo
   insuranceCostCents        Int                  @default(0) // 💰 costo del seguro, BRUTO. Renglón propio
   shippingWaivedCents       Int                  @default(0) // 💰 v1.110 (M-92, §DSC.8): la E que un código de envío gratis no cobró
+  // §BOVEDA-WA-ACC (2.6, BWA-23): la caja del retiro (solo informa; la tarifa no cambia). CHECK `shipment_box_review`: `boxReview ⇒ boxSnapshot NOT NULL`.
+  boxSnapshot               Json?
+  boxReview                 Boolean              @default(false)
   shippingIvaSource         ShippingIvaSource?
   carrierStatus             CarrierStatus? // último estado CRUDO (null ⇔ manual o sin sondeo)
   carrierStatusAt           DateTime? // instante del ÚLTIMO CAMBIO de carrierStatus

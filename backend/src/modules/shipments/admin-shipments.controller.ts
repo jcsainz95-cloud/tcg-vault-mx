@@ -192,6 +192,18 @@ export class AdminShipmentsController {
     return this.prep.markAccessoryLine(id, lineId, body, user);
   }
 
+  /** 💰 §BOVEDA-WA-ACC (2.6, BWA-23) — palomear / deshacer UN accesorio de un RETIRO de bóveda. `missing` ⇒ 409 hasta decidir §4. */
+  @Patch(':id/vault-accessory-lines/:lineId')
+  async markVaultAccessoryLine(
+    @Param('id') id: string,
+    @Param('lineId') lineId: string,
+    @Body() body: unknown,
+    @CurrentUser() user: { id: string; role: Role },
+  ) {
+    await this.shipments.assertOutboundRoute(id);
+    return this.prep.markVaultAccessoryLine(id, lineId, body, user);
+  }
+
   /** 💰 ⭐ v1.80 (§M4-SHIP.5) — dar por preparado (y reembolsar lo que falta / abrir casos en un retiro). */
   @Post(':id/prepared')
   @HttpCode(200)

@@ -173,7 +173,7 @@ function holdingCardOf(card: Parameters<typeof toCardDTO>[0], productType: strin
 
 @Injectable()
 export class VaultService {
-  /** §BOVEDA-WA-ACC (2.5, BWA-14): `{ data: [{ accessoryId, name, category, photoVersion, units, lines:[{orderId, orderNumber, units}] }] }`. */
+  /** §BOVEDA-WA-ACC (2.5, BWA-14): `{ data: [{ accessoryId, name, category, photo:{url,thumbUrl}|null, units, lines:[{orderId, orderNumber, units}] }] }`. */
   async accessoryCustody(userId: string): Promise<{ data: CustodyAccessoryDTO[] }> {
     return { data: await custodyOfUser(this.prisma, userId) };
   }

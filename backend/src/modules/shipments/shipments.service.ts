@@ -81,7 +81,7 @@ import { CUSTOMER_TIMELINE_EVENTS_SELECT, providerTrackingUrlOf, toCustomerTimel
 import { CustomerRefDTO, ShipPreparationItemDTO, ShipPreparationStateDTO, ShipmentPrepService } from './shipment-prep.service';
 import { ShipAccessoryLineDTO } from './accessory-prep';
 import { AccessoryPhotoDTO, photoDTO } from '../accessories/accessory-dto';
-import { WithdrawWant, custodyOfUser, returnWithdrawnToCustody, withdrawFromCustody } from '../orders/vault-accessory-stock';
+import { WithdrawWant, custodyOfUser, recordWithdrawalBox, returnWithdrawnToCustody, withdrawFromCustody } from '../orders/vault-accessory-stock';
 import { CustomerTransferView, ManualRefundService } from '../payments/refunds/manual-refund.service';
 import { PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
 import { customerDisplayName } from '../vault/customer-display-name';
@@ -726,7 +726,10 @@ export class ShipmentsService {
         });
         // 💰 §BOVEDA-WA-ACC (2.6, BWA-10/17): UN solo `ShipmentRequest` y UN cobro; los accesorios salen de custodia por CAS en
         // ESTA tx serializable (insuficiente ⇒ `409 ACCESSORY_CUSTODY_INSUFFICIENT` y se deshace TODO, cero escrituras).
-        if (accessories.length > 0) await withdrawFromCustody(tx, userId, paid.id, accessories);
+        if (accessories.length > 0) {
+          await withdrawFromCustody(tx, userId, paid.id, accessories);
+          await recordWithdrawalBox(tx, paid.id, accessories, breakdown.subtotalCents);
+        }
         return { paid };
       },
       { label: 'createShipmentRequest', logger: this.logger },
@@ -822,7 +825,10 @@ export class ShipmentsService {
       },
       select: { id: true },
     });
-    if ((w.accessories?.length ?? 0) > 0) await withdrawFromCustody(tx, w.userId, row.id, w.accessories as readonly WithdrawWant[]);
+    if ((w.accessories?.length ?? 0) > 0) {
+      await withdrawFromCustody(tx, w.userId, row.id, w.accessories as readonly WithdrawWant[]);
+      await recordWithdrawalBox(tx, row.id, w.accessories as readonly WithdrawWant[], w.feeCents);
+    }
     await applied.reserve({ shipmentRequestId: row.id }, 'consumed');
     return { row, discount: applied.discount };
   }
@@ -1337,7 +1343,7 @@ export class ShipmentsService {
       refunds,
       items: shipment.items.map((si) => ({ ...si, prepStatus: si.prepStatus, missingReason: si.missingReason })),
       accessoryLines,
-      box: shipmentBoxOf(directPrep?.shipment.order),
+      box: shipment.orderId === null ? shipmentBoxOf({ shippingBoxSnapshot: shipment.boxSnapshot, shippingBoxReview: shipment.boxReview }) : shipmentBoxOf(directPrep?.shipment.order),
     };
   }
 
@@ -1691,7 +1697,7 @@ export class ShipmentsService {
       accessoryLines: view.accessoryLines,
       // 💰 §BOVEDA-WA-ACC (2.6, aditivo): los accesorios de un RETIRO de bóveda (sin pedido propio); `[]` en los demás.
       vaultAccessoryLines: s.orderId === null ? await this.vaultAccessoryLinesOf(s.id) : [],
-      box: shipmentBoxOf(view.shipment.order),
+      box: s.orderId === null ? shipmentBoxOf({ shippingBoxSnapshot: s.boxSnapshot, shippingBoxReview: s.boxReview }) : shipmentBoxOf(view.shipment.order),
     };
   }
 

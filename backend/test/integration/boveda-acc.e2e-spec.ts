@@ -17,6 +17,7 @@ import { BovedaAccDb } from './helpers/boveda-acc-db';
 import { computeCartBreakdown, itemMissingRefundComponents } from '../../src/common/money';
 import { releaseAccessoryReservations } from '../../src/modules/orders/accessory-stock';
 import { photoDTO } from '../../src/modules/accessories/accessory-dto';
+import { HUGE_DIMS } from './helpers/accessories-b-db';
 
 const RUN = `bwa${Date.now().toString(36)}`;
 const N = Number(process.env.BWA_RACE_N ?? 10);
@@ -183,7 +184,7 @@ describe('💰 §BOVEDA-WA-ACC — accesorios en bóveda y WhatsApp (Postgres re
       const mine = await h.api('GET', '/vault/accessories', { token: w.c.token });
       expect(mine.status).toBe(200);
       expect(mine.body).toEqual({
-        data: [{ accessoryId: w.a.id, name: w.a.name, category: 'sleeves', photoVersion: w.a.photoVersion, units: 3, lines: [{ orderId: w.orderId, orderNumber: w.s.body.orderNumber, units: 3 }] }],
+        data: [{ accessoryId: w.a.id, name: w.a.name, category: 'sleeves', photo: photoDTO(w.a.id, w.a.photoVersion), units: 3, lines: [{ orderId: w.orderId, orderNumber: w.s.body.orderNumber, units: 3 }] }],
       });
       const staff = await h.api('GET', `/admin/vaults/${w.c.user.id}/accessories`, { token: fx.vp.opToken });
       expect(staff.body).toEqual(mine.body);
@@ -597,6 +598,40 @@ describe('💰 §BOVEDA-WA-ACC — accesorios en bóveda y WhatsApp (Postgres re
       const r2 = await fx.acc.refundAccDelivered(paid.orderId, line.id, body);
       expect(code(r2)).toBe('409:BUNDLE_REFUND_REQUIRES_DECK');
     });
+
+    it('BWA-21 faltante PARCIAL de un paquete ⇒ 409 BUNDLE_PARTIAL_MISSING (y no se coloca); faltante TOTAL ⇒ UN reembolso por el precio del paquete, sin reponer existencias', async () => {
+      const w = await bundleWorld();
+      const paid = await fx.paid(w.c, w.cart);
+      const p = await fx.placementOf(paid.orderId);
+      const items = await fx.accessoryItems(paid.orderId);
+      const fireItem = items.find((i) => i.accessoryId === w.fire)!;
+      const waterItem = items.find((i) => i.accessoryId === w.water)!;
+      for (const it of p.items) await fx.expectOk(fx.vp.mark(p.id, it.id, 'picked'));
+      // Un componente a medias (3 de 8) ni se marca: el paquete es todo o nada.
+      const half = await fx.vp.mark(p.id, fireItem.id, { status: 'missing', missingReason: 'damaged', missingQty: 3 });
+      expect(half.status).toBe(400);
+      // Un componente faltante entero y el otro presente = faltante parcial del paquete.
+      await fx.expectOk(fx.vp.mark(p.id, fireItem.id, { status: 'missing', missingReason: 'damaged', missingQty: 8 }));
+      await fx.expectOk(fx.vp.mark(p.id, waterItem.id, { status: 'picked' }));
+      const prep = await fx.vp.prepare(p.id);
+      expect(code(prep)).toBe('409:BUNDLE_PARTIAL_MISSING');
+      const conf = await fx.vp.confirm(p.id, { locationId: (fx.drawer as { id: string }).id });
+      expect(conf.status).toBe(409); // sin preparar no se coloca
+      expect(await h.prisma.paymentRefund.count({ where: { orderId: paid.orderId } })).toBe(0);
+      expect((await fx.accessoryItems(paid.orderId)).every((i) => i.custodyQty === 0)).toBe(true);
+      // Ahora TODO el paquete falta: un solo reembolso por el precio del paquete.
+      await fx.expectOk(fx.vp.mark(p.id, waterItem.id, { status: 'missing', missingReason: 'damaged', missingQty: 4 }));
+      await fx.expectOk(fx.vp.prepare(p.id));
+      const ok = await fx.vp.confirm(p.id, { locationId: (fx.drawer as { id: string }).id });
+      expect(ok.status).toBe(200);
+      const line = await h.prisma.orderAccessoryLine.findFirstOrThrow({ where: { orderId: paid.orderId, kind: 'energy_bundle' } });
+      const order = await h.prisma.order.findUniqueOrThrow({ where: { id: paid.orderId } });
+      const refunds = await h.prisma.paymentRefund.findMany({ where: { orderId: paid.orderId } });
+      expect(refunds).toHaveLength(1);
+      expect(refunds[0]).toMatchObject({ kind: 'item_missing', amountCents: itemMissingRefundComponents(order, line.unitPriceCents).amountCents, idempotencyKey: `vacc-missing:${line.id}:bundle` });
+      expect((await fx.accessoryItems(paid.orderId)).every((i) => i.custodyQty === 0)).toBe(true);
+      expect(await stock(w.fire)).toEqual({ stockQty: 22, reservedQty: 0 }); // no repone
+    });
   });
 
   describe('reembolso de un accesorio suelto en bóveda (§2.7)', () => {
@@ -616,6 +651,135 @@ describe('💰 §BOVEDA-WA-ACC — accesorios en bóveda y WhatsApp (Postgres re
       const no = await fx.withdraw(w.c.token, { addressId: addr.id, accessories: [{ accessoryId: w.a.id, quantity: 2 }] });
       expect(code(no)).toBe('409:ACCESSORY_CUSTODY_INSUFFICIENT');
       expect(no.body.error.details.available).toBe(1);
+    });
+  });
+
+  // ================================================================ BWA-22 / BWA-23 / BWA-24 / §2.5
+
+  describe('BWA-22 retiro solo de accesorios cobra UN shipment_fee · BWA-23 preparar el retiro y su caja', () => {
+    const op = () => fx.vp.opToken;
+    const prepared = (id: string) => h.api('POST', `/admin/shipments/${id}/prepared`, { token: op(), json: { expectedRefundCents: 0 } });
+    const mark = (id: string, lineId: string, json: unknown, token = op()) => h.api('PATCH', `/admin/shipments/${id}/vault-accessory-lines/${lineId}`, { token, json });
+    const toPicking = (id: string) => h.prisma.shipmentRequest.update({ where: { id }, data: { status: 'picking', pickingAt: new Date() } });
+
+    it('BWA-22: SOLO accesorios ⇒ un envío, un PaymentIntent por la tarifa de retiro (shippingFeeCents = subtotal), ninguna fila extra de cobro', async () => {
+      const w = await custodyWorld(2);
+      const addr = await fx.address(w.c.user.id);
+      const fee = (await fx.withdrawQuote(w.c.token, { addressId: addr.id, accessories: [{ accessoryId: w.a.id, quantity: 1 }] })).body.breakdown;
+      const pi0 = h.stripe.createdIntents.length;
+      const r = await fx.withdraw(w.c.token, { addressId: addr.id, accessories: [{ accessoryId: w.a.id, quantity: 2 }] });
+      expect(r.status).toBe(201);
+      expect(h.stripe.createdIntents.length).toBe(pi0 + 1);
+      expect(h.stripe.createdIntents[pi0].amountCents).toBe(fee.totalCents);
+      expect(fee.subtotalCents).toBeGreaterThan(0);
+      const ship = await h.prisma.shipmentRequest.findUniqueOrThrow({ where: { id: r.body.shipmentId }, include: { items: true, vaultAccessoryLines: true } });
+      expect(ship).toMatchObject({ shippingFeeCents: fee.subtotalCents, totalCents: fee.totalCents });
+      expect(ship.items).toHaveLength(0);
+      expect(ship.vaultAccessoryLines).toHaveLength(1); // la línea no suma importe propio: ni columna de precio ni PaymentRefund
+      expect(await h.prisma.paymentRefund.count({ where: { shipmentRequestId: r.body.shipmentId } })).toBe(0);
+    });
+
+    it('BWA-23: PATCH palomea; POST …/prepared ⇒ 409 VAULT_ACCESSORY_PENDING mientras haya pendientes; marcar faltante ⇒ 409 VAULT_ACCESSORY_MISSING_UNDECIDED sin escribir', async () => {
+      const w = await custodyWorld(3);
+      const addr = await fx.address(w.c.user.id);
+      const r = await fx.withdraw(w.c.token, { addressId: addr.id, accessories: [{ accessoryId: w.a.id, quantity: 2 }] });
+      const id = r.body.shipmentId as string;
+      await toPicking(id);
+      const line = (await h.prisma.shipmentVaultAccessoryLine.findFirstOrThrow({ where: { shipmentRequestId: id } }));
+      // pendiente ⇒ no se da por preparado y no escribe nada
+      const blocked = await prepared(id);
+      expect(code(blocked)).toBe('409:VAULT_ACCESSORY_PENDING');
+      expect(blocked.body.error.details).toEqual({ pendingAccessoryCount: 1 });
+      expect((await h.prisma.shipmentRequest.findUniqueOrThrow({ where: { id } })).preparedAt).toBeNull();
+      // faltante ⇒ queda sin decidir
+      const miss = await mark(id, line.id, { prepStatus: 'missing', missingQty: 1, missingReason: 'damaged' });
+      expect(code(miss)).toBe('409:VAULT_ACCESSORY_MISSING_UNDECIDED');
+      expect(await h.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: line.id } })).toMatchObject({ prepStatus: 'pending', missingQty: 0, missingReason: null });
+      expect(await h.prisma.paymentRefund.count({ where: { shipmentRequestId: id } })).toBe(0);
+      expect((await fx.accessoryItems(w.orderId))[0].custodyQty).toBe(1);
+      // dominio y pertenencia
+      expect((await mark(id, line.id, { prepStatus: 'nope' })).status).toBe(400);
+      expect((await mark(id, line.id, { prepStatus: 'prepared', missingQty: 1 })).status).toBe(400);
+      expect((await mark(id, 'no-such-line', { prepStatus: 'prepared' })).status).toBe(404);
+      expect((await mark(id, line.id, { prepStatus: 'prepared' }, w.c.token)).status).toBe(403);
+      // palomear: cambia una vez, repetir no cambia ni audita de nuevo
+      const ok = await mark(id, line.id, { prepStatus: 'prepared' });
+      expect(ok.status).toBe(200);
+      expect(ok.body).toMatchObject({ changed: true, line: { id: line.id, prepStatus: 'picked' } });
+      const again = await mark(id, line.id, { prepStatus: 'prepared' });
+      expect(again.body.changed).toBe(false);
+      expect(await h.prisma.auditLog.count({ where: { entityId: id, action: 'shipment.vault_accessory_marked' } })).toBe(1);
+      // deshacer y volver a palomear
+      expect((await mark(id, line.id, { prepStatus: 'pending' })).body.changed).toBe(true);
+      expect(code(await prepared(id))).toBe('409:VAULT_ACCESSORY_PENDING');
+      expect((await mark(id, line.id, { status: 'picked' })).body.changed).toBe(true); // alias `status`/`picked`
+      const done = await prepared(id);
+      expect(done.status).toBe(200);
+      expect(done.body.outcome).toBe('prepared');
+      expect((await h.prisma.shipmentRequest.findUniqueOrThrow({ where: { id } })).preparedAt).not.toBeNull();
+      expect(code(await mark(id, line.id, { prepStatus: 'pending' }))).toBe('409:PREPARATION_CLOSED');
+      expect((await fx.accessoryItems(w.orderId))[0].custodyQty).toBe(1); // nada tocó la custodia
+    });
+
+    it('BWA-23 caja: cartas+accesorios se calculan con box-fit y quedan en boxSnapshot/boxReview; sin cabida ⇒ review; energía suelta ⇒ null; el CHECK exige snapshot', async () => {
+      const pk = await h.prisma.shippingPackage.create({
+        data: { code: `bwa-${RUN}`, label: `Caja ${RUN}`, lengthCm: 12, widthCm: 12, heightCm: 2, weightKg: 1, providerPackageType: '4G', customerFeeCents: 6900, active: true, sortOrder: 999 },
+      });
+      try {
+        const w = await custodyWorld(3);
+        const addr = await fx.address(w.c.user.id);
+        const r = await fx.withdraw(w.c.token, { addressId: addr.id, accessories: [{ accessoryId: w.a.id, quantity: 3 }] });
+        expect(r.status).toBe(201);
+        const ship = await h.prisma.shipmentRequest.findUniqueOrThrow({ where: { id: r.body.shipmentId } });
+        expect(ship.boxReview).toBe(false);
+        expect(ship.boxSnapshot).toMatchObject({ code: pk.code, customerFeeCents: 6900, contentWeightG: 60, baseFeeCents: ship.shippingFeeCents });
+        expect(ship.shippingFeeCents).toBe(r.body.breakdown.subtotalCents); // la caja solo informa: la tarifa no cambia
+        // la hoja de preparación la expone
+        await toPicking(ship.id);
+        const list = await h.api('GET', '/admin/shipments/picking-list', { token: op() });
+        const row = (list.body.data ?? list.body).find((x: any) => x.shipmentId === ship.id);
+        expect(row.box).toMatchObject({ code: pk.code, review: false, contentWeightG: 60 });
+        // no cabe en ninguna ⇒ la más grande con review
+        const big = await fx.acc.mkAccessory({ priceCents: 5000, stockQty: 5, dims: HUGE_DIMS });
+        const wb = await fx.paid(w.c, { accessoryLines: [{ accessoryId: big.id, quantity: 1 }] });
+        expect((await fx.place(wb.orderId)).status).toBe(200);
+        const rb = await fx.withdraw(w.c.token, { addressId: addr.id, accessories: [{ accessoryId: big.id, quantity: 1 }] });
+        expect(rb.status).toBe(201);
+        expect(await h.prisma.shipmentRequest.findUniqueOrThrow({ where: { id: rb.body.shipmentId } })).toMatchObject({ boxReview: true });
+        // una energía suelta no entra a la caja (§AC.7) ⇒ nada
+        const fire = await fx.acc.setEnergy('fire', { stockQty: 30, unitCostCents: 200 });
+        const wn = await fx.paid(w.c, { accessoryLines: [{ accessoryId: fire, quantity: 1 }] });
+        expect((await fx.place(wn.orderId)).status).toBe(200);
+        const rn = await fx.withdraw(w.c.token, { addressId: addr.id, accessories: [{ accessoryId: fire, quantity: 1 }] });
+        expect(await h.prisma.shipmentRequest.findUniqueOrThrow({ where: { id: rn.body.shipmentId } })).toMatchObject({ boxSnapshot: null, boxReview: false });
+        // CHECK `boxReview ⇒ boxSnapshot NOT NULL`
+        await expect(h.prisma.shipmentRequest.update({ where: { id: rn.body.shipmentId }, data: { boxReview: true } })).rejects.toThrow();
+      } finally {
+        await h.prisma.shippingPackage.delete({ where: { id: pk.id } }).catch(() => undefined);
+      }
+    });
+
+    it('la migración de la caja es aditiva: columnas con DEFAULT y un CHECK, cero UPDATE/DELETE', () => {
+      const sql = readFileSync(join(__dirname, '../../prisma/migrations/20270105000000_shipment_box_snapshot/migration.sql'), 'utf8')
+        .split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+      expect(sql).not.toMatch(/\b(UPDATE|DELETE|TRUNCATE)\b/i);
+      expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS "boxSnapshot" JSONB/);
+      expect(sql).toMatch(/"boxReview" BOOLEAN NOT NULL DEFAULT false/);
+    });
+  });
+
+  describe('BWA-24 · §2.5 la foto la arma el servidor', () => {
+    it('`/vault/accessories` y `/admin/vaults/:id/accessories` traen `photo:{url,thumbUrl}` (nunca `photoVersion`); sin foto ⇒ null; accessoryUnits en la lista staff', async () => {
+      const w = await custodyWorld(2);
+      const mine = await h.api('GET', '/vault/accessories', { token: w.c.token });
+      const staff = await h.api('GET', `/admin/vaults/${w.c.user.id}/accessories`, { token: fx.vp.opToken });
+      for (const r of [mine, staff]) {
+        expect(r.status).toBe(200);
+        expect(r.body.data[0].photo).toEqual(photoDTO(w.a.id, w.a.photoVersion));
+        expect(JSON.stringify(r.body)).not.toContain('photoVersion');
+      }
+      const list = await h.api('GET', `/admin/vaults?q=${encodeURIComponent(w.c.user.email)}`, { token: fx.vp.opToken });
+      expect(list.body.data.find((u: any) => u.userId === w.c.user.id).accessoryUnits).toBe(2);
     });
   });
 });
