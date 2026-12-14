@@ -141,11 +141,8 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 
 ## Frontend (frontend) — 2026-12-14 · §BOVEDA-WA-ACC §2.6d/§2.6f (lado front) · local, sin push · pendiente re-gate qa + seguridad-lead
 - BWA-35/37: `refund-missing` tipado `{refunds, missingRefund}`; `refundOutcome()` (`lib/vault-accessory-refund.ts`) pinta «Reembolsado» solo si el servidor lo dice y no todas las filas fallaron; si no, «Falló, reintenta». 409 `REFUND_ALREADY_COVERED` traducido.
-- BWA-36: panel `/admin/m4/faltantes` (`GET /admin/vault-accessory-missing`; staff ve, botón super_admin). Cliente: líneas con faltante en `ShipmentDetailView` (sin monto hasta reembolsado).
-- BWA-33/34: retiro `cancelado` + `cancelReason='emptied_by_refund'` con motivo y `refundedCents`. 409 `ACCESSORY_UNITS_IN_OPEN_WITHDRAWAL` traducido.
-- BWA-42 (front): `?state=` sale de la constante `STATES` (offered|refunded|closed) tipada, `api/vault-accessories.ts:71`; nunca texto libre. Un 400 cae en `QueryState` (error + reintentar), sin pantalla rota.
-- R4 menor: `lastAttemptFailed` ahora obligatorio (`types/contract.ts:2452,2463,2493`) como en el contrato; fixtures y `refundOutcome` ajustados.
-- SUPUESTO (confirmar con backend): `GET /shipments/:id` trae `vaultAccessoryLines[{id,name,quantity,missingQty,missingRefund}]` y `cancelReason`.
+- BWA-36: panel `/admin/m4/faltantes` (`GET /admin/vault-accessory-missing`; staff ve, botón super_admin). Cliente: líneas con faltante en `ShipmentDetailView` (sin monto hasta reembolsado). BWA-33/34: retiro `cancelado` con `emptied_by_refund` y `refundedCents`.
+- BWA-42 (front): `?state=` sale de la constante `STATES` (offered|refunded|closed) tipada, `api/vault-accessories.ts:71`; nunca texto libre. Un 400 cae en `QueryState` (error + reintentar), sin pantalla rota. R4 menor: `lastAttemptFailed` ahora obligatorio (`types/contract.ts:2452,2463,2493`) como en el contrato; fixtures y `refundOutcome` ajustados. SUPUESTO (confirmar con backend): `GET /shipments/:id` trae `vaultAccessoryLines[{id,name,quantity,missingQty,missingRefund}]` y `cancelReason`.
 - Medido: tsc 0 errores; eslint 0 errores; vitest m4+shipments+lib refund+layout.messages 33/33 archivos, 412/412 tests. Móvil NO medido.
 
 ## Cierre de stream / release (devops)
