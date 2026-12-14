@@ -543,6 +543,7 @@ describe('💰 §BOVEDA-WA-ACC 2.6i — residuo por invariante, oferta viva, can
     let good = 0;
     let completed = 0;
     let totals = 0;
+    let rtomadoHits = 0;
     const bad: string[] = [];
     for (let seq = 0; seq < NPROP; seq++) {
       const P = [1000, 2000, 2500, 1001, 1999, 3001][rnd(6)];
@@ -565,11 +566,19 @@ describe('💰 §BOVEDA-WA-ACC 2.6i — residuo por invariante, oferta viva, can
       const ships = async () => h.prisma.shipmentVaultAccessoryLine.findMany({ where: { shipmentRequest: { userId: w.c.user.id } }, include: { shipmentRequest: { select: { id: true, status: true } } }, orderBy: { id: 'asc' } });
       const custody = async () => (await fx.accessoryItems(w.orderId)).reduce((n, i) => n + i.custodyQty, 0);
       const hasLive = async (lid: string) => (await w.rowOfLine(lid)).length > 0;
+      // la mitad de las secuencias parte de «todo marcado y pagado» (3/3 unidades vivas, un residuo tomado): ahí viven `L+q = U` y `Rtomado`
+      if (rnd(2) === 0) {
+        for (const l of (await ships()).sort(() => rnd(3) - 1)) {
+          await miss(l.shipmentRequest.id, l.id, l.quantity);
+          await w.pay(l.shipmentRequest.id, l.id);
+        }
+        await check('prefijo-pagado');
+      }
       const steps = 6 + rnd(9);
       for (let st = 0; st < steps && !violated; st++) {
         const lines = await ships();
         const open = lines.filter((l) => l.shipmentRequest.status === 'picking' && l.returnedAt === null);
-        const kinds = ['mark', 'mark', 'unmark', 'pay', 'pay', 'pay', 'failAsync', 'cancel', 'rewithdraw', 'total'] as const;
+        const kinds = ['mark', 'mark', 'unmark', 'pay', 'pay', 'pay', 'pay', 'failAsync', 'failAsync', 'failAsync', 'cancel', 'rewithdraw', 'total'] as const;
         const kind = kinds[rnd(kinds.length)];
         if (kind === 'mark' && open.length > 0) {
           const l = open[rnd(open.length)];
@@ -598,6 +607,8 @@ describe('💰 §BOVEDA-WA-ACC 2.6i — residuo por invariante, oferta viva, can
           const live = await w.liveRows();
           if (live.length === 0) continue;
           const row = live[rnd(live.length)];
+          // la jugada de `Rtomado`: falla una fila SIN residuo mientras otra fila viva lo lleva (al reofrecerla, L+q = U otra vez)
+          if (!row.carriesResidue && live.some((r) => r.carriesResidue)) rtomadoHits += 1;
           await failAsyncRow(row.id, row.amountCents);
           await check('failAsync');
         } else if (kind === 'cancel' && open.length > 0) {
@@ -666,10 +677,11 @@ describe('💰 §BOVEDA-WA-ACC 2.6i — residuo por invariante, oferta viva, can
       if (bad.length === 0 || !bad[bad.length - 1].startsWith(`seq ${seq} `)) good += 1;
     }
     // eslint-disable-next-line no-console
-    console.log(`[BWA-VAC4 60] ${good}/${NPROP} secuencias sin violación · completas (3/3 unidades, Σ=P): ${completed} · con reembolso total: ${totals} · ${bad.slice(0, 5).join(' | ')}`);
+    console.log(`[BWA-VAC4 60] ${good}/${NPROP} secuencias sin violación · completas (3/3 unidades, Σ=P): ${completed} · con reembolso total: ${totals} · jugadas de Rtomado: ${rtomadoHits} · ${bad.slice(0, 5).join(' | ')}`);
     expect(bad).toEqual([]);
     expect(good).toBe(NPROP);
     expect(completed).toBeGreaterThanOrEqual(Math.floor(NPROP * 0.4));
+    expect(rtomadoHits).toBeGreaterThanOrEqual(Math.floor(NPROP / 20)); // la propiedad SÍ ejercita el caso que mata al mutante «sin Rtomado»
   }, 7_200_000);
 
   // ================================================================ BWA-61

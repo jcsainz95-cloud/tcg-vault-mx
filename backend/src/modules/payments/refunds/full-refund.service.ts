@@ -413,7 +413,6 @@ export class FullRefundService {
     actorUserId: string | null,
     opts: FullRefundOpts,
   ): Promise<FullRefundPassResult> {
-    const now = new Date();
     const order = await tx.order.findUniqueOrThrow({
       where: { id: orderId },
       select: { id: true, userId: true, orderNumber: true, items: { select: { id: true, inventoryItemId: true } } },
@@ -453,13 +452,15 @@ export class FullRefundService {
     // (d) Order FOR UPDATE + sello. v1.80.8.3: + `status` (`orderStatusUnderLock`, `statusAtClose`).
     const [head] = await tx.$queryRaw<{ fullRefundClosedAt: Date | null; chargebackNeedsManual: boolean; status: OrderStatus }[]>`
       SELECT "fullRefundClosedAt", "chargebackNeedsManual", status FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+    // §2.6i: `now` (y con él el sello `fullRefundClosedAt`) se toma BAJO el candado de `Order`: el plan de faltantes lo compara con `failedAt`,
+    // que también se lee bajo candado (una fila que falló antes del total tiene `failedAt` < sello).
+    const now = new Date();
     const firstPass = head.fullRefundClosedAt === null;
     // (d-bis) 💰 SSL-R1: orden NUNCA liquidada ⇒ sus piezas apartadas vuelven a la venta en esta misma tx.
     const releasedItemIds = isSettleableOrderStatus(head.status)
       ? await releaseReservedOfUnsettledRefund(tx, orderId, trigger, actorUserId, { lockedReservedIds, orderNumber: order.orderNumber })
       : [];
-    // §2.6i: el sello se toma BAJO el candado de `Order` (el plan de faltantes lo compara con `failedAt`, que también se lee bajo candado).
-    const sealAt = firstPass ? new Date() : (head.fullRefundClosedAt as Date);
+    const sealAt = firstPass ? now : (head.fullRefundClosedAt as Date);
     // (e) relectura de retiros: uno que no estaba en (b) ⇒ «en caja» (conservador).
     const liveAfter = await this.liveWithdrawalsOf(tx, pieceIds);
     const locked = new Set(shipmentIds);
@@ -578,7 +579,7 @@ export class FullRefundService {
       where: { id: orderId },
       data: {
         ...(needsManual !== head.chargebackNeedsManual ? { chargebackNeedsManual: needsManual } : {}),
-        ...(firstPass ? { fullRefundClosedAt: sealAt } : {}),
+        ...(firstPass ? { fullRefundClosedAt: now } : {}),
       },
     });
     if (firstPass) {

@@ -79,12 +79,10 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/payments/payments.service.ts onChargeDisputeDirectShip#findFirst#1': [K, 'orderId'],
   'src/modules/payments/payments.service.ts onChargeDisputeDirectShip#updateMany#1': [K, 'CAS por id'],
   'src/modules/payments/refunds/full-refund.service.ts closeShipmentsOnFullRefund#findMany#1': [K, 'id del envío del objetivo'],
-  'src/modules/payments/refunds/full-refund.service.ts closeShipmentsOnFullRefund#sql#1': [K, 'FOR UPDATE por id'],
   'src/modules/payments/refunds/full-refund.service.ts cancelShipment#updateMany#1': [K, 'CAS por id'],
   'src/modules/payments/refunds/refund-ledger.service.ts settleLatePaymentOfDeadShipment#sql#1': [K, 'FOR UPDATE por id (§2.6d, BWA-34)'],
   'src/modules/payments/refunds/refund-ledger.service.ts settleLatePaymentOfDeadShipment#updateMany#1': [K, 'CAS por id (§2.6d: `solicitado` vacío ⇒ `cancelado`)'],
   'src/modules/shipments/shipments.service.ts cancelEmptiedPaymentIntents#findMany#1': [K, 'ids que el reembolso total acaba de cancelar (§2.6d, BWA-33)'],
-  'src/modules/payments/refunds/full-refund.service.ts reclaimVaultOnFullRefund#sql#1': [K, 'FOR UPDATE por id'],
   // §BOVEDA-WA-ACC (2.6b/2.6c): los retiros alcanzados por UNA asignación de custodia de un pedido (solo existen en retiros de cuenta, nunca en una guía de entrada).
   'src/modules/orders/vault-accessory-stock.ts restockVaultCustody#sql#1': [K, 'retiros con unidades de ESTE pedido (por asignación); una guía de entrada no tiene líneas de accesorio'],
   'src/modules/orders/vault-accessory-stock.ts restockVaultCustody#sql#2': [K, 'FOR UPDATE por id de esos retiros'],
@@ -160,7 +158,8 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/shipments/shipments.service.ts adminList#findMany#1': [O, 'lista admin (§BSD.4.2: no incluye la fila de entrada)'],
   'src/modules/shipments/shipments.service.ts adminList#count#1': [O, 'lista admin: total'],
   'src/modules/shipments/shipments.service.ts pickingList#findMany#1': [O, 'cola de preparación (picking list)'],
-  'src/modules/shipments/shipments.service.ts updateStatus#sql#1': [K, 'FOR UPDATE por id'],
+  // §2.6i: el candado del retiro lo toma el cuerpo único de `vault-accessory-stock.ts` (paquete → retiro → pedido → línea).
+  'src/modules/orders/vault-accessory-stock.ts lockShipmentRows#sql#1': [K, 'FOR UPDATE por id (candado 2 del orden único §2.6i)'],
   'src/modules/shipments/shipments.service.ts deliverInPerson#sql#1': [K, 'FOR UPDATE por id (§PERSONA; el controlador filtra la entrada con assertOutboundRoute)'],
   'src/modules/shipments/shipments.service.ts deliverInPerson#updateMany#1': [K, 'CAS por id (§PERSONA)'],
   'src/modules/shipments/shipments.service.ts updateStatus#updateMany#1': [K, 'CAS por id'],
