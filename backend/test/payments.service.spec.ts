@@ -396,6 +396,7 @@ describe('PaymentsService — titularidad pending→settled y contracargo', () =
   it('payment for a shipment advances solicitado → picking', async () => {
     prisma.order.findUnique.mockResolvedValue(null);
     prisma.shipmentRequest.findUnique.mockResolvedValue({ id: 's1', status: 'solicitado' });
+    prisma.shipmentRequest.updateMany.mockResolvedValue({ count: 1 });
     await payments.onPaymentSucceeded(piOf('pi_ship'));
     // ⭐⭐ `REL-C`: **ÉSTE era el único escritor del sistema capaz de RETROCEDER un estado.** Sin el
     // `status` en el `WHERE`, un webhook que viajó mientras el operador avanzaba

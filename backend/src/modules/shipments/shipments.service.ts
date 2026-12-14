@@ -465,6 +465,8 @@ export class ShipmentsService {
     // 💰 v1.110⟨descuentos⟩ (§DSC.8): el retiro con código de envío gratis. TL-DSC-5: ⛔ sin `@Optional()` — en la app el
     // proveedor es obligatorio; el `?` de TS es para los unitarios legacy (un request CON código y sin él falla ruidoso).
     private readonly discounts?: DiscountsService,
+    // 💰 §2.6d(a): ejecuta el reembolso del envío de un retiro pagado y vaciado. `@Optional()` por los unitarios legacy.
+    @Optional() private readonly refundLedger?: RefundLedgerService,
   ) {}
 
   private requireDiscounts(): DiscountsService {
@@ -1813,8 +1815,9 @@ export class ShipmentsService {
   }
 
   /** §2.6d — el monto y el estado del faltante de una línea: `offered` ⇒ el plan vigente; `refunded` ⇒ Σ de las filas NO fallidas del intento; `closed` ⇒ 0 (lo devolvió el total). */
-  private async missingRefundOf(l: { id: string; refundState: string; refundAttempt: number; lastAttemptFailed: boolean }): Promise<NonNullable<VaultAccessoryShipLineDTO['missingRefund']>> {
+  private async missingRefundOf(l: { id: string; refundState: string; refundAttempt: number; lastAttemptFailed: boolean; offerCents?: number | null }): Promise<NonNullable<VaultAccessoryShipLineDTO['missingRefund']>> {
     if (l.refundState === 'offered') {
+      if (l.offerCents) return { refundCents: l.offerCents, state: 'offered', lastAttemptFailed: l.lastAttemptFailed }; // §2.6e: monto congelado
       const plan = await withdrawalMissingRefundPlan(this.prisma, l.id);
       return { refundCents: plan.reduce((n, r) => n + r.components.amountCents, 0), state: 'offered', lastAttemptFailed: l.lastAttemptFailed };
     }
@@ -2234,8 +2237,22 @@ export class ShipmentsService {
    */
   async cancelEmptiedPaymentIntents(shipmentIds: readonly string[]): Promise<void> {
     if (shipmentIds.length === 0) return;
+    // 💰 §2.6d(a)/§2.6e: el envío YA pagado de un retiro vaciado se devuelve (fila `ship-empty-fee:<id>` nacida en la tx que lo canceló).
+    if (this.refundLedger) {
+      const paid = await this.prisma.paymentRefund.findMany({
+        where: { idempotencyKey: { in: shipmentIds.map((id) => `ship-empty-fee:${id}`) }, status: 'requested' },
+        select: { id: true },
+      });
+      if (paid.length > 0) {
+        try {
+          await this.refundLedger.executeAndNotify(paid.map((r) => r.id), null);
+        } catch (e) {
+          this.logger.warn(`cancelEmptiedPaymentIntents fee: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+    }
     const rows = await this.prisma.shipmentRequest.findMany({
-      where: { id: { in: [...shipmentIds] }, status: 'cancelado', cancelReason: 'emptied_by_refund', pickingAt: null, stripePaymentIntentId: { not: null } },
+      where: { id: { in: [...shipmentIds] }, status: 'cancelado', cancelReason: { in: ['emptied_by_refund', 'emptied_by_chargeback'] }, pickingAt: null, stripePaymentIntentId: { not: null } },
       select: { id: true, stripePaymentIntentId: true, status: true },
     });
     for (const r of rows) {

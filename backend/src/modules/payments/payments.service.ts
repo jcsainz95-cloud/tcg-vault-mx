@@ -475,10 +475,16 @@ export class PaymentsService {
       // `picking` — reabriendo el camino a `enviado` y con él **un segundo `AV-5`**. La monotonía
       // del grafo es la premisa de que `AV-5`/`AV-6` no necesiten columna de sello
       // (`shipments.service.ts#claimAndNotify`), así que este `WHERE` es parte de ese candado.
-      await this.prisma.shipmentRequest.updateMany({
+      const moved = await this.prisma.shipmentRequest.updateMany({
         where: { id: shipment.id, status: 'solicitado' },
         data: { status: 'picking', pickingAt: new Date() },
       });
+      // 💰 §2.6d(a) TOCTOU: si el reembolso total ganó entre la comprobación y el CAS, el retiro quedó `cancelado` SIN `pickingAt`
+      // y este pago nunca se devolvió: se vuelve a comprobar (misma llave `ship-empty-fee:<id>`, idempotente).
+      if (moved.count === 0 && this.ledger) {
+        await this.ledger.settleLatePaymentOfDeadShipment(shipment.id);
+        return;
+      }
       await this.captureStripeFee('shipment', shipment.id, shipment.stripePaymentIntentId);
     }
   }
@@ -1265,6 +1271,7 @@ export class PaymentsService {
    * (En `direct_ship` ese criterio era el bug: un envío en `picking`/`guia` no coincidía.)
    */
   private async onChargeDisputeVault(order: Order & { items: OrderItem[]; accessoryLines?: { id: string }[] }): Promise<void> {
+    const emptiedClosed: string[] = [];
     await this.prisma.$transaction(async (tx) => {
       let needsManual = false;
       // ⭐ v1.80.1 / 🔒 v1.80.3 (SEC-SHIP-M3, §M4-SHIP.15.9): la pieza VIGENTE de cada línea sigue la cadena de casos
@@ -1368,7 +1375,9 @@ export class PaymentsService {
       });
       if (accPlacement && accPlacement._count.accessoryItems > 0) {
         // Custodia a 0 y `restock` de lo que SEGUÍA en custodia (lo ya enviado no vuelve); idempotente por el CAS de cada fila.
-        await restockVaultCustody(tx, order.id, new Date(), { placementCancelledNow: cancelledNow.count === 1 });
+        const restocked = await restockVaultCustody(tx, order.id, new Date(), { placementCancelledNow: cancelledNow.count === 1 });
+        // 💰 §2.6e (BWA-39): igual que el reembolso total, los retiros que quedaron sin unidades se cancelan (y el envío pagado se devuelve).
+        if (this.fullRefund) emptiedClosed.push(...(await this.fullRefund.closeEmptiedByChargeback(tx, restocked.emptiedShipmentIds)));
         // Una colocación ya `placed` con accesorios también se cancela (`chargeback`, sistema); las cartas siguen su regla de siempre.
         if (accPlacement.status === 'placed') {
           await tx.vaultPlacement.updateMany({
@@ -1379,6 +1388,8 @@ export class PaymentsService {
         }
       }
     });
+    // §2.6e (BWA-39): post-commit — cancela el PaymentIntent del retiro `solicitado` vaciado y devuelve el envío ya pagado.
+    await afterAutoCloseVia(this.moduleRef, emptiedClosed);
   }
 
   /**

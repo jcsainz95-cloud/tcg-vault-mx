@@ -192,7 +192,7 @@ describe('💰 §BOVEDA-WA-ACC — VAC-1, B2, I3 y faltante en retiro (Postgres 
       expect(ok.status).toBe(201);
       expect(ok.body.refunds).toHaveLength(1);
       expect(ok.body.refunds[0].amountCents).toBe(A);
-      expect(ok.body.missingRefund).toEqual({ refundCents: A, state: 'refunded' });
+      expect(ok.body.missingRefund).toEqual({ refundCents: A, state: 'refunded', lastAttemptFailed: false });
       const rows = await h.prisma.paymentRefund.findMany({ where: { orderId: w.orderId } });
       expect(rows).toHaveLength(1);
       expect(rows[0].idempotencyKey).toMatch(/^vacc-wmissing:.+:2$/);

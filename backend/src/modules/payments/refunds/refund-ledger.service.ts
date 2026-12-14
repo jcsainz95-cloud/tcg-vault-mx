@@ -61,6 +61,58 @@ export const SYSTEM_EMPTY_FEE_ACTOR_ID = 'system:empty-shipment-fee';
 
 export type Tx = Prisma.TransactionClient;
 
+/** Llave única de la devolución del envío de un retiro vacío (§2.6d(a)). */
+export const emptyFeeKey = (shipmentId: string): string => `ship-empty-fee:${shipmentId}`;
+
+/**
+ * §2.6d(a) — UNA sola llave idempotente `ship-empty-fee:<shipmentId>` para TODOS los caminos (webhook tardío, reembolso total que vacía un
+ * retiro ya pagado). Se llama DENTRO de la tx que cancela el retiro. `createMany skipDuplicates` = `ON CONFLICT DO NOTHING`.
+ * Devuelve el id de la fila si está `requested` (hay que ejecutarla post-commit), o `null`.
+ */
+export async function ensureEmptyShipmentFeeRow(
+  tx: Tx,
+  row: { id: string; totalCents: number; shippingFeeCents: number; ivaCents: number; processingFeeCents: number },
+): Promise<string | null> {
+  if (row.totalCents <= 0) return null;
+  const key = emptyFeeKey(row.id);
+  const c = shipmentFeeRefundComponents(row);
+  const made = await tx.paymentRefund.createMany({
+    data: [
+      {
+        idempotencyKey: key,
+        kind: 'shipment_fee',
+        shipmentRequestId: row.id,
+        amountCents: c.amountCents,
+        merchandiseCents: c.merchandiseCents,
+        merchandiseIvaCents: c.merchandiseIvaCents,
+        shippingCents: c.shippingCents,
+        shippingIvaCents: c.shippingIvaCents,
+        processingFeeCents: c.processingFeeCents,
+        compensationCents: c.compensationCents,
+        requestedByUserId: SYSTEM_EMPTY_FEE_ACTOR_ID,
+        requestedByRole: Role.super_admin,
+        reason: 'pago tardío a un retiro cancelado o vacío',
+      },
+    ],
+    skipDuplicates: true,
+  });
+  if (made.count === 1) {
+    const r = await tx.paymentRefund.findUniqueOrThrow({ where: { idempotencyKey: key } });
+    await tx.auditLog.create({
+      data: {
+        actorUserId: null,
+        actorRole: null,
+        action: 'shipment.late_payment_refunded',
+        entityType: 'ShipmentRequest',
+        entityId: row.id,
+        after: { refundId: r.id, amountCents: r.amountCents, idempotencyKey: key },
+      },
+    });
+  }
+  const r = await tx.paymentRefund.findUnique({ where: { idempotencyKey: key } });
+  return r && r.status === 'requested' ? r.id : null;
+}
+
 export interface NewRefundRow {
   idempotencyKey: string;
   kind: PaymentRefundKind;
@@ -487,45 +539,7 @@ export class RefundLedgerService {
           }
         }
         if (!dead) return null;
-        const key = `ship-empty-fee:${shipmentId}`;
-        if (row.totalCents > 0) {
-          const c = shipmentFeeRefundComponents(row);
-          const made = await tx.paymentRefund.createMany({
-            data: [
-              {
-                idempotencyKey: key,
-                kind: 'shipment_fee',
-                shipmentRequestId: shipmentId,
-                amountCents: c.amountCents,
-                merchandiseCents: c.merchandiseCents,
-                merchandiseIvaCents: c.merchandiseIvaCents,
-                shippingCents: c.shippingCents,
-                shippingIvaCents: c.shippingIvaCents,
-                processingFeeCents: c.processingFeeCents,
-                compensationCents: c.compensationCents,
-                requestedByUserId: SYSTEM_EMPTY_FEE_ACTOR_ID,
-                requestedByRole: Role.super_admin,
-                reason: 'pago tardío a un retiro cancelado o vacío',
-              },
-            ],
-            skipDuplicates: true,
-          });
-          if (made.count === 1) {
-            const r = await tx.paymentRefund.findUniqueOrThrow({ where: { idempotencyKey: key } });
-            await tx.auditLog.create({
-              data: {
-                actorUserId: null,
-                actorRole: null,
-                action: 'shipment.late_payment_refunded',
-                entityType: 'ShipmentRequest',
-                entityId: shipmentId,
-                after: { refundId: r.id, amountCents: r.amountCents, idempotencyKey: key },
-              },
-            });
-          }
-        }
-        const r = await tx.paymentRefund.findUnique({ where: { idempotencyKey: key } });
-        return { refundId: r && r.status === 'requested' ? r.id : null };
+        return { refundId: await ensureEmptyShipmentFeeRow(tx, row) };
       },
       { maxWait: 10_000, timeout: 30_000 },
     );

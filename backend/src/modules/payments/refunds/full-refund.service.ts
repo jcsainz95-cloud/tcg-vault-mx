@@ -331,6 +331,19 @@ export class FullRefundService {
     return { lockedIds: locked.map((s) => s.id), anyShippedOut };
   }
 
+  /**
+   * 💰 §2.6e (BWA-39) — el CONTRACARGO aplica la regla del reembolso total: los retiros que `restockVaultCustody` dejó sin unidades se
+   * cancelan (`solicitado|picking|guia`, sello `emptied_by_chargeback`) y, si ya estaban pagados, nace `ship-empty-fee:<id>` en la MISMA tx.
+   * Devuelve los ids cerrados (para `afterAutoCloseVia`, post-commit).
+   */
+  async closeEmptiedByChargeback(tx: Tx, shipmentIds: readonly string[]): Promise<string[]> {
+    const out: string[] = [];
+    for (const sid of shipmentIds) {
+      if (await this.cancelShipment(tx, sid, 'charge_refunded', null, { shipmentRequestId: sid }, [], true, 'emptied_by_chargeback')) out.push(sid);
+    }
+    return out;
+  }
+
   /** El CAS `picking|guia → cancelado` de un envío + su bitácora; en un directo, junta sus piezas congeladas. */
   private async cancelShipment(
     tx: Tx,
@@ -341,12 +354,23 @@ export class FullRefundService {
     frozen: string[],
     /** §2.6d (BWA-33): un retiro VACÍO por este reembolso también se cancela desde `solicitado` (sello `emptied_by_refund`). */
     emptied = false,
+    emptiedReason: 'emptied_by_refund' | 'emptied_by_chargeback' = 'emptied_by_refund',
   ): Promise<boolean> {
     const res = await tx.shipmentRequest.updateMany({
       where: { id, status: { in: emptied ? ['solicitado', 'picking', 'guia'] : ['picking', 'guia'] } },
-      data: { status: 'cancelado', ...(emptied ? { cancelReason: 'emptied_by_refund' } : {}) },
+      data: { status: 'cancelado', ...(emptied ? { cancelReason: emptiedReason } : {}) },
     });
     if (res.count !== 1) return false;
+    // 💰 §2.6d(a)/§2.6e: un retiro vaciado que YA estaba pagado (`pickingAt` fijo) devuelve el envío COMPLETO en esta misma tx,
+    // con la llave única `ship-empty-fee:<id>` (la que también usa el webhook tardío). Se ejecuta post-commit (`afterAutoCloseVia`).
+    if (emptied) {
+      const sr = await tx.shipmentRequest.findUnique({ where: { id } });
+      if (sr && sr.pickingAt !== null) {
+        // import perezoso: el libro importa a este servicio (DI), así que un import estático haría ciclo de carga.
+        const { ensureEmptyShipmentFeeRow } = await import('./refund-ledger.service');
+        await ensureEmptyShipmentFeeRow(tx, sr);
+      }
+    }
     // 💰 §BOVEDA-WA-ACC (2.6, BWA-11): un retiro de bóveda cerrado antes de salir devuelve sus accesorios a custodia.
     await returnWithdrawnToCustody(tx, id, new Date());
     // 💰 §M4-SHIP.19.8 «Cancelación automática» (criterio 244, `C-SDX-5`): sello `auto_close` en ESTA tx; el `cancel`

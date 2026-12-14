@@ -707,6 +707,9 @@ export class ShipmentPrepService {
         if (res.count !== 1) throw BusinessException.conflict('CONFLICT', 'Preparation mark changed concurrently');
         // §2.6b: el faltante se reparte entre las asignaciones de la línea (de dónde salieron las unidades).
         await setWithdrawalLineMissing(tx, cur, targetQty);
+        // 💰 §2.6e (BWA-40): el monto de la oferta se CONGELA al marcar el faltante; es el único que usa `refund-missing`.
+        const offer = mark.status === 'missing' ? (await withdrawalMissingRefundPlan(tx, lineId, { skipFullyRefunded: true })).reduce((n, r) => n + r.components.amountCents, 0) : 0;
+        await tx.shipmentVaultAccessoryLine.update({ where: { id: lineId }, data: { offerCents: offer > 0 ? offer : null } });
         await tx.auditLog.create({
           data: {
             actorUserId: actor.id,
@@ -737,7 +740,7 @@ export class ShipmentPrepService {
     lineId: string,
     body: unknown,
     actor: RefundActor,
-  ): Promise<{ created: boolean; refunds: PaymentRefundDTO[]; missingRefund: { refundCents: number; state: string } }> {
+  ): Promise<{ created: boolean; refunds: PaymentRefundDTO[]; missingRefund: { refundCents: number; state: string; lastAttemptFailed: boolean } }> {
     const expected = (body as { expectedRefundCents?: unknown } | null)?.expectedRefundCents;
     if (typeof expected !== 'number' || !Number.isInteger(expected) || expected < 1) {
       throw BusinessException.badRequest('VALIDATION_ERROR', 'expectedRefundCents must be an integer >= 1', { field: 'expectedRefundCents' });
@@ -757,9 +760,16 @@ export class ShipmentPrepService {
         if (cur.refundState === 'refunded') return repeat(tx, cur.refundAttempt);
         if (cur.refundState === 'closed') throw BusinessException.conflict('REFUND_ALREADY_COVERED', 'The full refund of the order already returned this amount');
         if (cur.refundState !== 'offered') throw BusinessException.conflict('REFUND_NOT_OFFERED', 'There is no missing-units refund offered for this line', { state: cur.refundState });
-        const plan = await withdrawalMissingRefundPlan(tx, lineId);
-        const total = plan.reduce((n, r) => n + r.components.amountCents, 0);
-        if (plan.length === 0 || expected !== total) throw BusinessException.conflict('REFUND_PREVIEW_STALE', 'The refund amount changed', { refundCents: total });
+        // §2.6e: el monto vigente es `offerCents` (congelado). El plan que lo cumple: el que salta pedidos ya reembolsados en total (oferta
+        // mixta recalculada por el total) o el completo (faltante cuyo reembolso en vuelo falló DESPUÉS del total). Sin `offerCents` (oferta
+        // previa a la columna) vale el que salta.
+        const sumOf = (p: { components: { amountCents: number } }[]) => p.reduce((n, r) => n + r.components.amountCents, 0);
+        const planSkip = await withdrawalMissingRefundPlan(tx, lineId, { skipFullyRefunded: true });
+        const planAll = await withdrawalMissingRefundPlan(tx, lineId);
+        const plan = cur.offerCents === null || sumOf(planSkip) === cur.offerCents ? planSkip : planAll;
+        const planned = sumOf(plan);
+        const total = cur.offerCents ?? planned;
+        if (plan.length === 0 || planned !== total || expected !== total) throw BusinessException.conflict('REFUND_PREVIEW_STALE', 'The refund amount changed', { refundCents: total });
         // candados de pedido en orden (serializa contra otro reembolso del mismo cobro y contra el total) y defensa de remanente.
         const orderIds = [...new Set(plan.map((r) => r.orderId))].sort();
         await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ANY(${orderIds}::text[]) ORDER BY id FOR UPDATE`;
@@ -816,8 +826,10 @@ export class ShipmentPrepService {
     );
     const executed = out.created ? await this.ledger.executeAndNotify(out.ids, actor) : await this.prisma.paymentRefund.findMany({ where: { id: { in: out.ids } } });
     // el estado final se relee: un fallo DEFINITIVO de Stripe ya devolvió la línea a `offered` (BWA-35).
-    const after = await this.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId }, select: { refundState: true } });
-    return { created: out.created, refunds: await this.ledger.toDtos(executed), missingRefund: { refundCents: out.cents, state: after.refundState } };
+    const after = await this.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId }, select: { refundState: true, lastAttemptFailed: true, offerCents: true } });
+    // §2.6e (BWA-41): un fallo definitivo deja `offered` + `lastAttemptFailed=true`, con el monto ORIGINAL (`offerCents`), nunca 0.
+    const cents = after.refundState === 'offered' ? (after.offerCents ?? out.cents) : out.cents;
+    return { created: out.created, refunds: await this.ledger.toDtos(executed), missingRefund: { refundCents: cents, state: after.refundState, lastAttemptFailed: after.refundState === 'offered' ? after.lastAttemptFailed : false } };
   }
 
   // ================================================================ POST …/prepared (§M4-SHIP.5)

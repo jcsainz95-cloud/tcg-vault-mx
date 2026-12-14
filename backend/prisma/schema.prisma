@@ -3467,6 +3467,8 @@ model ShipmentVaultAccessoryLine {
   refundedAt         DateTime?
   refundAttempt      Int                                @default(0) // §2.6d: intento de `refund-missing`; el 0 conserva la llave de 2.6
   lastAttemptFailed  Boolean                            @default(false) // §2.6d: el último intento fracasó (Stripe, definitivo) ⇒ «Falló, reintenta»
+  offerCents         Int?                               // §2.6e: monto de la oferta de faltante, CONGELADO al marcar (único monto de `refund-missing`); CHECK >= 1
+
   allocations        ShipmentVaultAccessoryAllocation[]
   createdAt          DateTime                           @default(now())
 

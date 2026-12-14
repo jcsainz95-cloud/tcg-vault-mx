@@ -176,7 +176,7 @@ describe('💰 §BOVEDA-WA-ACC 2.6d — retiro vacío, faltante en cualquier est
       h.stripe.refundOutcome = 'ok';
       const again = await refundMissing(id, line.id, A);
       expect(again.status).toBe(201);
-      expect(again.body.missingRefund).toEqual({ refundCents: A, state: 'refunded' });
+      expect(again.body.missingRefund).toEqual({ refundCents: A, state: 'refunded', lastAttemptFailed: false });
       const alloc = await h.prisma.shipmentVaultAccessoryAllocation.findFirstOrThrow({ where: { shipmentLineId: line.id, missingQty: { gt: 0 } } });
       const rows = await h.prisma.paymentRefund.findMany({ where: { orderId: w.orderId }, orderBy: { createdAt: 'asc' } });
       expect(rows.map((r) => [r.idempotencyKey, r.status])).toEqual([
@@ -275,7 +275,7 @@ describe('💰 §BOVEDA-WA-ACC 2.6d — retiro vacío, faltante en cualquier est
       const b = await refundMissing(id, line.id, A);
       expect([a.status, b.status]).toEqual([201, 200]);
       expect(Object.keys(a.body).sort()).toEqual(['missingRefund', 'refunds']);
-      expect(a.body.missingRefund).toEqual({ refundCents: A, state: 'refunded' });
+      expect(a.body.missingRefund).toEqual({ refundCents: A, state: 'refunded', lastAttemptFailed: false });
       expect(b.body.missingRefund).toEqual(a.body.missingRefund);
       expect(b.body.refunds.map((r: any) => r.id)).toEqual(a.body.refunds.map((r: any) => r.id));
     });

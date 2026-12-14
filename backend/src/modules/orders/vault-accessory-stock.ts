@@ -223,7 +223,14 @@ async function closeOfferedMissingLines(tx: Tx, orderId: string, placementId: st
   });
   for (const l of lines) {
     const otherLive = l.allocations.some((a) => a.vaultItem.placement.orderId !== orderId && a.vaultItem.placement.order.fullRefundClosedAt === null);
-    if (!otherLive) await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: l.id, refundState: 'offered' }, data: { refundState: 'closed' } });
+    if (!otherLive) {
+      await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: l.id, refundState: 'offered' }, data: { refundState: 'closed' } });
+      continue;
+    }
+    // §2.6e: la línea sigue `offered` por faltantes de OTRO pedido ⇒ su monto congelado deja de incluir los de ESTE (el total ya los devolvió).
+    const rest = await withdrawalMissingRefundPlan(tx, l.id, { skipFullyRefunded: true, excludeOrderId: orderId });
+    const cents = rest.reduce((n, r) => n + r.components.amountCents, 0);
+    await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: l.id, refundState: 'offered' }, data: { offerCents: cents > 0 ? cents : null } });
   }
 }
 
@@ -533,7 +540,7 @@ export interface WithdrawalMissingRefundRow {
  * descuento no se resta, como §2.4) con `itemMissingRefundComponents` de SU pedido; un componente de paquete lleva la prorrata
  * entera del precio del paquete (Σ ≤ precio). El envío no se reembolsa. Filas con importe 0 no existen (no se reembolsan).
  */
-export async function withdrawalMissingRefundPlan(db: Tx, lineId: string): Promise<WithdrawalMissingRefundRow[]> {
+export async function withdrawalMissingRefundPlan(db: Tx, lineId: string, opts: { skipFullyRefunded?: boolean; excludeOrderId?: string } = {}): Promise<WithdrawalMissingRefundRow[]> {
   const allocs = await db.shipmentVaultAccessoryAllocation.findMany({
     where: { shipmentLineId: lineId, missingQty: { gt: 0 } },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -550,8 +557,10 @@ export async function withdrawalMissingRefundPlan(db: Tx, lineId: string): Promi
   const unitsOfBundle = new Map<string, number>();
   for (const a of allocs) {
     const oal = a.vaultItem.orderAccessoryLine;
-    // §2.6d: un pedido ya reembolsado en total devolvió sus faltantes en ese acto; no se vuelven a ofrecer.
-    if (oal.order.fullRefundClosedAt !== null) continue;
+    // §2.6d: un pedido ya reembolsado en total devolvió sus faltantes en ese acto; no se vuelven a OFRECER (al marcar). §2.6e: el monto ya
+    // OFRECIDO (`offerCents`) está congelado, así que el reintento tras un fallo de Stripe NO salta el pedido (⛔ `{refundCents:0}`).
+    if (opts.skipFullyRefunded && oal.order.fullRefundClosedAt !== null) continue;
+    if (opts.excludeOrderId !== undefined && oal.orderId === opts.excludeOrderId) continue;
     const bundle = a.vaultItem.bundleComponentId !== null;
     let cents = a.missingQty * oal.unitPriceCents;
     if (bundle) {
