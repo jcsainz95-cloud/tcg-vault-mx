@@ -23,7 +23,7 @@ import { PaymentRefund, Prisma, Role, ShippedRefundReason } from '@prisma/client
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
 import { itemMissingRefundComponents, orderFullRefundComponents } from '../../common/money';
-import { applyVaultAccessoryRefund, guardVaultAccessoryRefund } from './vault-accessory-stock';
+import { applyVaultAccessoryRefund, guardVaultAccessoryRefund, lockBundleLines, lockVaultOrderContext } from './vault-accessory-stock';
 import { FullRefundService, VaultPieceState } from '../payments/refunds/full-refund.service';
 import { NON_FAILED, PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
 import { ACCEPTED_SHIPPED_REFUND_REASONS } from '../../common/business-rules';
@@ -549,6 +549,11 @@ export class OrderRefundService {
     try {
       row = await this.prisma.$transaction(
         async (tx) => {
+          // 💰 §2.6i: orden único de candados — paquete (la línea, si es un paquete) → retiros → `Order` → líneas. Un pedido de bóveda toma también
+          // los paquetes y los retiros con unidades de su colocación (el mismo cuerpo que el reembolso total y `refund-missing`).
+          const mode = (await tx.order.findUnique({ where: { id: orderId }, select: { fulfillmentMode: true } }))?.fulfillmentMode;
+          if (mode === 'vault') await lockVaultOrderContext(tx, orderId, [], head.kind === 'energy_bundle' ? [lineId] : []);
+          else if (head.kind === 'energy_bundle') await lockBundleLines(tx, [lineId]);
           await lockShipmentsOfOrder(tx, orderId);
           await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
           await tx.$queryRaw`SELECT id FROM "OrderAccessoryLine" WHERE id = ${lineId} FOR UPDATE`;

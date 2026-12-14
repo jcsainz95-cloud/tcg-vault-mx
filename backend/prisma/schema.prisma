@@ -2478,9 +2478,16 @@ model PaymentRefund {
   vaultPlacementAccessoryItemId String?                      @unique
   vaultPlacementAccessoryItem   VaultPlacementAccessoryItem? @relation("VaultAccessoryMissingRefund", fields: [vaultPlacementAccessoryItemId], references: [id], onDelete: Restrict)
   accessoryQty                  Int?
+  // §BOVEDA-WA-ACC 2.6i: el faltante de un componente de PAQUETE de energías (`vacc-wmissing:`) congela en su fila el paquete
+  // (`accBundleId` = línea de pedido), las unidades que cubre (`bundleUnits`) y si lleva el residuo `R` (`carriesResidue`).
+  // `L` = Σ `bundleUnits` de las filas vivas (no `failed`) del paquete; `Rtomado` = hay fila viva con `carriesResidue`. Sin FK (sin DROP).
+  accBundleId                   String?
+  bundleUnits                   Int?
+  carriesResidue                Boolean                      @default(false)
 
   @@index([orderId])
   @@index([orderAccessoryLineId])
+  @@index([accBundleId])
   @@index([requestedByUserId, createdAt]) // sirve el tope de 24 h (§M4-SHIP.8)
   @@index([status, createdAt]) // sirve «reembolsos atorados»
 }

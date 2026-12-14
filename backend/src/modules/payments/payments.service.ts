@@ -14,7 +14,7 @@ import { clearReservation, failPendingOrder, releaseReservationData, reservation
 import { SettleLineContext, SettleRecord, anomaliesOf, releaseSupersededLeftovers, settleLineOrReplace } from './settle-line';
 import { SettleReconciliationService } from './settle-reconciliation.service';
 import { AccessorySettleAnomaly, releaseAccessoryReservations, settleAccessories } from '../orders/accessory-stock';
-import { createVaultAccessoryItems, restockVaultCustody, returnWithdrawnToCustody } from '../orders/vault-accessory-stock';
+import { createVaultAccessoryItems, lockShipmentWithBundles, lockVaultOrderContext, restockVaultCustody, returnWithdrawnToCustody } from '../orders/vault-accessory-stock';
 import { ACCESSORY_LINE_READ_INCLUDE, accessoryMailLinesOf } from '../orders/accessory-lines-view';
 import { PRICE_CONVENTION_OF_NEW_ROWS, FEE_CONVENTION_OF_NEW_ROWS } from '../../common/money';
 import { consumeOrderRedemption, orderDiscountOf } from '../discounts/redemption';
@@ -929,6 +929,7 @@ export class PaymentsService {
       // retroceder nada — pero sí puede cancelar un envío que otro acababa de mover a `picking`, y
       // un envío que ya está en la cola de picking no se cancela por un webhook rezagado.
       await this.prisma.$transaction(async (tx) => {
+        await lockShipmentWithBundles(tx, shipment.id); // §2.6i: paquete → retiro, antes de escribir
         const moved = await tx.shipmentRequest.updateMany({
           where: { id: shipment.id, status: 'solicitado' },
           data: { status: 'cancelado' },
@@ -1274,6 +1275,8 @@ export class PaymentsService {
     const emptiedClosed: string[] = [];
     await this.prisma.$transaction(async (tx) => {
       let needsManual = false;
+      // 💰 §2.6i: orden único de candados — paquete → retiro → pedido → líneas. Con accesorios en la colocación, antes que cualquier escritura del contracargo.
+      if ((order.accessoryLines?.length ?? 0) > 0) await lockVaultOrderContext(tx, order.id);
       // ⭐ v1.80.1 / 🔒 v1.80.3 (SEC-SHIP-M3, §M4-SHIP.15.9): la pieza VIGENTE de cada línea sigue la cadena de casos
       // `replaced` de ESA `OrderItem` (`currentPieceOf`, tope de profundidad y detección de ciclo ⇒ `needsManual`,
       // cero escrituras); y solo se revierte si su origen (`resolveOrigin`) sigue siendo esta línea: si el cliente

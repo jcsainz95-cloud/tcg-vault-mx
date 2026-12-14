@@ -38,7 +38,7 @@
  *     carrera; anotada para el arquitecto en BACKEND_NOTES §21.
  */
 import { restockAccessoriesOnFullRefund } from '../../orders/accessory-stock';
-import { restockVaultCustody, returnWithdrawnToCustody } from '../../orders/vault-accessory-stock';
+import { lockShipmentWithBundles, lockVaultOrderContext, restockVaultCustody, returnWithdrawnToCustody } from '../../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../../common/piece-display-identity';
 import { Injectable, Logger } from '@nestjs/common';
 import { OrderStatus, Prisma, ShippedRefundReason } from '@prisma/client';
@@ -199,9 +199,7 @@ export class FullRefundService {
         orderBy: { id: 'asc' },
       });
       const ids = shipments.map((s) => s.id);
-      if (ids.length > 0) {
-        await tx.$queryRaw`SELECT id FROM "ShipmentRequest" WHERE id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
-      }
+      for (const sid of ids) await lockShipmentWithBundles(tx, sid); // §2.6i: paquete → retiro
       const closed: string[] = [];
       for (const id of ids) {
         if (await this.cancelShipment(tx, id, trigger, actorUserId, { shipmentRequestId: id }, [])) closed.push(id);
@@ -439,9 +437,9 @@ export class FullRefundService {
     const liveBefore = await this.liveWithdrawalsOf(tx, pieceIds);
     // (b) retiros vivos FOR UPDATE, id asc.
     const shipmentIds = [...new Set([...liveBefore.values()].map((s) => s.id))].sort();
-    if (shipmentIds.length > 0) {
-      await tx.$queryRaw`SELECT id FROM "ShipmentRequest" WHERE id = ANY(${shipmentIds}::text[]) ORDER BY id FOR UPDATE`;
-    }
+    // 💰 §2.6i: orden único de candados — paquetes (los del pedido y los de los retiros) → retiros (los de las piezas y los de los accesorios del
+    // pedido, una sola sentencia por id) → piezas → `Order`. Así `restockVaultCustody` ya no toma retiros DESPUÉS del `Order`.
+    await lockVaultOrderContext(tx, orderId, shipmentIds);
     // (c) piezas FOR UPDATE, id asc. 💰 v1.80.8.6: + las `reserved` POR la orden (§M4-SHIP.18.12 (3)), en el MISMO
     // candado (un solo `ORDER BY id`: dos sentencias romperían el orden global de piezas).
     const reservedBefore = await reservedIdsOfOrder(tx, orderId);
@@ -460,7 +458,8 @@ export class FullRefundService {
     const releasedItemIds = isSettleableOrderStatus(head.status)
       ? await releaseReservedOfUnsettledRefund(tx, orderId, trigger, actorUserId, { lockedReservedIds, orderNumber: order.orderNumber })
       : [];
-    const sealAt = firstPass ? now : (head.fullRefundClosedAt as Date);
+    // §2.6i: el sello se toma BAJO el candado de `Order` (el plan de faltantes lo compara con `failedAt`, que también se lee bajo candado).
+    const sealAt = firstPass ? new Date() : (head.fullRefundClosedAt as Date);
     // (e) relectura de retiros: uno que no estaba en (b) ⇒ «en caja» (conservador).
     const liveAfter = await this.liveWithdrawalsOf(tx, pieceIds);
     const locked = new Set(shipmentIds);
@@ -579,7 +578,7 @@ export class FullRefundService {
       where: { id: orderId },
       data: {
         ...(needsManual !== head.chargebackNeedsManual ? { chargebackNeedsManual: needsManual } : {}),
-        ...(firstPass ? { fullRefundClosedAt: now } : {}),
+        ...(firstPass ? { fullRefundClosedAt: sealAt } : {}),
       },
     });
     if (firstPass) {

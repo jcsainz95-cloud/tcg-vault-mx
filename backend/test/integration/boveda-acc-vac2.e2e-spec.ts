@@ -10,7 +10,7 @@ import { E2EHarness } from './helpers/e2e-app';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { BovedaAccDb } from './helpers/boveda-acc-db';
 import { itemMissingRefundComponents } from '../../src/common/money';
-import { bundleCumCents, bundleMissingCents, missingRefundKey, returnWithdrawnToCustody } from '../../src/modules/orders/vault-accessory-stock';
+import { bundleBatchCents, missingRefundKey, returnWithdrawnToCustody } from '../../src/modules/orders/vault-accessory-stock';
 
 const RUN = `vc2${Date.now().toString(36)}`;
 const N = Number(process.env.BWA_VAC2_N ?? 10);
@@ -325,28 +325,30 @@ describe('💰 §BOVEDA-WA-ACC 2.6d — retiro vacío, faltante en cualquier est
             }
             let j = 0;
             let sum = 0;
+            let taken = false;
             for (const m of batches) {
-              const cents = bundleMissingCents(price, units, m, j);
-              expect(cents).toBe(bundleCumCents(price, units, j + m) - bundleCumCents(price, units, j));
-              expect(Number.isInteger(cents)).toBe(true);
-              expect(cents).toBeGreaterThanOrEqual(0);
-              if (j + m < units) expect(cents).toBe(per * m);
-              sum += cents;
+              const r = bundleBatchCents(price, units, j, m, taken);
+              taken = taken || r.carriesResidue;
+              expect(Number.isInteger(r.cents)).toBe(true);
+              expect(r.cents).toBeGreaterThanOrEqual(0);
+              if (j + m < units) expect(r.cents).toBe(per * m);
+              sum += r.cents;
               j += m;
             }
             expect({ price, units, batches, sum }).toEqual({ price, units, batches, sum: price });
           }
-          expect(bundleMissingCents(price, units, units)).toBe(price);
+          expect(bundleBatchCents(price, units, 0, units, false).cents).toBe(price);
           combos += 1;
         }
       }
       expect(combos).toBeGreaterThanOrEqual(100);
       // fija el mutante: con residuo, el piso por unidad (498 de 2000/12×3), no el piso del producto; la última absorbe 8 centavos
-      expect(bundleMissingCents(2000, 12, 3)).toBe(498);
-      expect(bundleMissingCents(2000, 12, 4)).toBe(664);
-      expect(bundleMissingCents(2000, 12, 12)).toBe(2000);
-      expect(bundleMissingCents(2000, 12, 5, 7)).toBe(2000 - 7 * 166);
-      expect(bundleMissingCents(100, 0, 1)).toBe(0);
+      expect(bundleBatchCents(2000, 12, 0, 3, false).cents).toBe(498);
+      expect(bundleBatchCents(2000, 12, 0, 4, false).cents).toBe(664);
+      expect(bundleBatchCents(2000, 12, 0, 12, false).cents).toBe(2000);
+      expect(bundleBatchCents(2000, 12, 7, 5, false).cents).toBe(2000 - 7 * 166);
+      expect(bundleBatchCents(2000, 12, 7, 5, true).cents).toBe(5 * 166); // Rtomado: nadie más lo cobra
+      expect(bundleBatchCents(100, 0, 0, 1, false).cents).toBe(0);
     });
 
     it('de punta a punta: un paquete con faltantes ofrece floor(precio/unidades) × faltantes y Σ reembolsado ≤ precio', async () => {
@@ -369,8 +371,8 @@ describe('💰 §BOVEDA-WA-ACC 2.6d — retiro vacío, faltante en cualquier est
       const lw = lines.find((l) => l.accessoryId === water)!;
       expect((await mark(id, lf.id, { prepStatus: 'missing', missingQty: 3, missingReason: 'damaged' })).status).toBe(200);
       expect((await mark(id, lw.id, { prepStatus: 'missing', missingQty: 4, missingReason: 'damaged' })).status).toBe(200);
-      const expF = itemMissingRefundComponents(order, bundleMissingCents(bl.unitPriceCents, 12, 3)).amountCents;
-      const expW = itemMissingRefundComponents(order, bundleMissingCents(bl.unitPriceCents, 12, 4)).amountCents;
+      const expF = itemMissingRefundComponents(order, bundleBatchCents(bl.unitPriceCents, 12, 0, 3, false).cents).amountCents;
+      const expW = itemMissingRefundComponents(order, bundleBatchCents(bl.unitPriceCents, 12, 0, 4, false).cents).amountCents;
       const r1 = await refundMissing(id, lf.id, expF);
       const r2 = await refundMissing(id, lw.id, expW);
       expect([r1.status, r2.status]).toEqual([201, 201]);

@@ -230,8 +230,9 @@ describe('💰 §BOVEDA-WA-ACC 2.6e — envío pagado de retiro vaciado, contrac
       expect(both.offerCents).toBe(cA + cB);
       await fx.acc.fullRefund(w1.orderId, { reason: 'qa total mixto' });
       const after = await h.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: line.id } });
-      expect([after.refundState, after.offerCents]).toEqual(['offered', cB]);
-      // K11: el monto CONGELADO (`offerCents`) es el de las tres vistas — panel, tarjeta de preparación del staff y cliente (sin monto mientras `offered`)
+      // §2.6i: `offerCents` es informativo (escrito UNA vez al marcar, ⛔ no se reescribe); la oferta VIVA es la del panel/tarjeta/cliente.
+      expect([after.refundState, after.offerCents]).toEqual(['offered', cA + cB]);
+      // K11 (§2.6i): el monto VIVO es el de las tres vistas — panel, tarjeta de preparación del staff y cliente (sin monto mientras `offered`)
       const panel = await h.api('GET', '/admin/vault-accessory-missing?state=offered&pageSize=100', { token: fx.vp.opToken });
       expect(panel.body.data.find((r: { lineId: string }) => r.lineId === line.id)).toMatchObject({ refundCents: cB, state: 'offered' });
       const pl = await h.api('GET', '/admin/shipments/picking-list', { token: fx.vp.opToken });
@@ -273,7 +274,7 @@ describe('💰 §BOVEDA-WA-ACC 2.6e — envío pagado de retiro vaciado, contrac
         // la fila buena SE QUEDA; la línea vuelve a offered con lo pendiente (la asignación de la fila fallida)
         const good = await h.prisma.paymentRefund.findUniqueOrThrow({ where: { id: rows[1].id } });
         expect(good.status).not.toBe('failed');
-        expect([l.refundState, l.lastAttemptFailed, l.offerCents]).toEqual(['offered', true, rows[0].amountCents]);
+        expect([l.refundState, l.lastAttemptFailed]).toEqual(['offered', true]); // §2.6i: `offerCents` no se reescribe; el pendiente se ve en el panel (siguiente línea)
         const panel = await h.api('GET', '/admin/vault-accessory-missing?state=offered&pageSize=100', { token: fx.vp.opToken });
         expect(panel.body.data.find((r: { lineId: string }) => r.lineId === line.id)).toMatchObject({ refundCents: rows[0].amountCents, state: 'offered', lastAttemptFailed: true });
         // Stripe real no cuenta un reembolso `failed` contra lo cobrado: el doble de prueba tampoco debe

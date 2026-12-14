@@ -81,7 +81,7 @@ import { CUSTOMER_TIMELINE_EVENTS_SELECT, providerTrackingUrlOf, toCustomerTimel
 import { CustomerRefDTO, ShipPreparationItemDTO, ShipPreparationStateDTO, ShipmentPrepService } from './shipment-prep.service';
 import { ShipAccessoryLineDTO } from './accessory-prep';
 import { AccessoryPhotoDTO, photoDTO } from '../accessories/accessory-dto';
-import { WithdrawWant, custodyOfUser, missingRefundKeysOf, recordWithdrawalBox, returnWithdrawnToCustody, withdrawFromCustody, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
+import { WithdrawWant, custodyOfUser, liveMissingOfferCents, lockShipmentWithBundles, missingRefundKeysOf, recordWithdrawalBox, returnWithdrawnToCustody, withdrawFromCustody } from '../orders/vault-accessory-stock';
 import { CustomerTransferView, ManualRefundService } from '../payments/refunds/manual-refund.service';
 import { PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
 import { customerDisplayName } from '../vault/customer-display-name';
@@ -776,6 +776,7 @@ export class ShipmentsService {
       if (accessories.length > 0) {
         await this.prisma
           .$transaction(async (tx) => {
+            await lockShipmentWithBundles(tx, shipment.id); // §2.6i: paquete → retiro
             await returnWithdrawnToCustody(tx, shipment.id, new Date());
             await tx.shipmentVaultAccessoryLine.deleteMany({ where: { shipmentRequestId: shipment.id } });
             await tx.shipmentRequest.delete({ where: { id: shipment.id } });
@@ -1815,11 +1816,10 @@ export class ShipmentsService {
   }
 
   /** §2.6d — el monto y el estado del faltante de una línea: `offered` ⇒ el plan vigente; `refunded` ⇒ Σ de las filas NO fallidas del intento; `closed` ⇒ 0 (lo devolvió el total). */
-  private async missingRefundOf(l: { id: string; refundState: string; refundAttempt: number; lastAttemptFailed: boolean; offerCents?: number | null }): Promise<NonNullable<VaultAccessoryShipLineDTO['missingRefund']>> {
+  private async missingRefundOf(l: { id: string; refundState: string; refundAttempt: number; lastAttemptFailed: boolean }): Promise<NonNullable<VaultAccessoryShipLineDTO['missingRefund']>> {
     if (l.refundState === 'offered') {
-      if (l.offerCents) return { refundCents: l.offerCents, state: 'offered', lastAttemptFailed: l.lastAttemptFailed }; // §2.6e: monto congelado
-      const plan = await withdrawalMissingRefundPlan(this.prisma, l.id);
-      return { refundCents: plan.reduce((n, r) => n + r.components.amountCents, 0), state: 'offered', lastAttemptFailed: l.lastAttemptFailed };
+      // §2.6i: la oferta es VIVA (se calcula en cada lectura; `offerCents` solo es informativo).
+      return { refundCents: await liveMissingOfferCents(this.prisma, l.id), state: 'offered', lastAttemptFailed: l.lastAttemptFailed };
     }
     if (l.refundState === 'closed') return { refundCents: 0, state: 'closed', lastAttemptFailed: false };
     const done = await this.prisma.paymentRefund.aggregate({
@@ -1995,7 +1995,8 @@ export class ShipmentsService {
       async (tx) => {
         // ⭐ v1.80 (§M4-SHIP.5/.6) — el CANDADO DE LA FILA del envío, primera sentencia: serializa con el
         // preparado, la guía, el cierre por reembolso total y el contracargo de un directo.
-        await tx.$queryRaw`SELECT id FROM "ShipmentRequest" WHERE id = ${id} FOR UPDATE`;
+        // §2.6i: orden único de candados — con accesorios de bóveda, antes el candado de sus paquetes (no-op sin ellos).
+        await lockShipmentWithBundles(tx, id);
         // ⭐ v1.80 (§M4-SHIP.6) — las guardas de la guía / enviado, bajo el candado (un cuerpo en `prep`):
         // `SHIPMENT_NOT_PREPARED`, `SHIPMENT_HAS_OPEN_REPLACEMENTS`, `ORDER_NOT_SETTLED` (directo),
         // `WITHDRAWAL_LINE_ORIGIN_REFUNDED` (retiro), `nothing_to_ship` (v1.80.6).

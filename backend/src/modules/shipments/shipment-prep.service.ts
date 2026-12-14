@@ -48,7 +48,7 @@ import {
 } from '../payments/refunds/refund-ledger.service';
 import { replacementPendingTemplate } from '../payments/refunds/mail/refund-notice.templates';
 import { customerDisplayName } from '../vault/customer-display-name';
-import { lockBundleLines, missingRefundKey, missingRefundKeysOf, setWithdrawalLineMissing, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
+import { hasLiveMissingRefund, liveMissingOfferCents, lockShipmentWithBundles, lockWithdrawalLineContext, missingRefundKey, missingRefundKeysOf, setWithdrawalLineMissing, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { LocationView, lastNameOf, locationViewOf, nullIfBlank, preparationCardOf, PreparationCardDTO } from './preparation-view';
 import { REPLACEMENT_CASE_DUE_MS } from '../vault/replacement-case.rules';
@@ -669,7 +669,8 @@ export class ShipmentPrepService {
     assertMarkFitsLine(mark, { kind: 'accessory', quantity: line.quantity });
     return this.prisma.$transaction(
       async (tx) => {
-        await this.lockShipment(tx, shipmentId);
+        // 💰 §2.6i: orden único de candados — paquete → retiro → pedidos de origen → línea (marcar y desmarcar toman el candado del paquete).
+        await lockWithdrawalLineContext(tx, shipmentId, lineId);
         const row = await this.loadRow(tx, shipmentId);
         if (!row) throw BusinessException.notFound();
         if (row.status !== 'picking') throw this.notInPreparation(row.status);
@@ -693,6 +694,8 @@ export class ShipmentPrepService {
         if (cur.prepStatus === mark.status && cur.missingQty === targetQty && cur.missingReason === targetReason) {
           return { changed: false, line: dto(cur, { prepStatus: cur.prepStatus, missingQty: cur.missingQty, missingReason: cur.missingReason }), preparation: view.preparation };
         }
+        // 💰 §2.6i (BWA-59): con alguna fila de reembolso VIVA (no `failed`) la línea no se edita (solo se libera si la fila falla).
+        if (await hasLiveMissingRefund(tx, lineId)) throw BusinessException.conflict('MISSING_REFUND_LOCKED', 'This line has a missing-units refund in progress or done', { lineId });
         if (cur.refundState === 'refunded' || cur.refundState === 'closed') throw BusinessException.conflict('CONFLICT', 'The missing units of this line were already refunded');
         const now = new Date();
         const res = await tx.shipmentVaultAccessoryLine.updateMany({
@@ -707,8 +710,8 @@ export class ShipmentPrepService {
         if (res.count !== 1) throw BusinessException.conflict('CONFLICT', 'Preparation mark changed concurrently');
         // §2.6b: el faltante se reparte entre las asignaciones de la línea (de dónde salieron las unidades).
         await setWithdrawalLineMissing(tx, cur, targetQty);
-        // 💰 §2.6e (BWA-40): el monto de la oferta se CONGELA al marcar el faltante; es el único que usa `refund-missing`.
-        const offer = mark.status === 'missing' ? (await withdrawalMissingRefundPlan(tx, lineId, { skipFullyRefunded: true })).reduce((n, r) => n + r.components.amountCents, 0) : 0;
+        // 💰 §2.6i: `offerCents` es INFORMATIVO (se escribe UNA vez al marcar); la oferta de `refund-missing` se calcula en vivo bajo el candado.
+        const offer = mark.status === 'missing' ? await liveMissingOfferCents(tx, lineId) : 0;
         await tx.shipmentVaultAccessoryLine.update({ where: { id: lineId }, data: { offerCents: offer > 0 ? offer : null } });
         await tx.auditLog.create({
           data: {
@@ -754,43 +757,18 @@ export class ShipmentPrepService {
     };
     const out = await this.prisma.$transaction(
       async (tx) => {
-        await this.lockShipment(tx, shipmentId);
+        // 💰 §2.6i: orden único de candados ANTES de calcular nada que se compare: paquete (ids asc.) → retiro → pedidos de origen (id asc.) → línea.
+        const { orderIds } = await lockWithdrawalLineContext(tx, shipmentId, lineId);
         const state = async () => tx.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId } });
-        let cur = await state();
+        const cur = await state();
         if (cur.refundState === 'refunded') return repeat(tx);
         if (cur.refundState === 'closed') throw BusinessException.conflict('REFUND_ALREADY_COVERED', 'The full refund of the order already returned this amount');
         if (cur.refundState !== 'offered') throw BusinessException.conflict('REFUND_NOT_OFFERED', 'There is no missing-units refund offered for this line', { state: cur.refundState });
-        // §2.6h: candados ANTES de calcular nada que se compare. Los de esta línea: el del paquete (línea de pedido de cada componente) y los
-        // de los pedidos de origen, en orden de id; crear una asignación de un paquete toma el mismo candado del paquete.
-        const own = await tx.shipmentVaultAccessoryAllocation.findMany({
-          where: { shipmentLineId: lineId, missingQty: { gt: 0 } },
-          select: { vaultItem: { select: { bundleComponentId: true, orderAccessoryLine: { select: { id: true, orderId: true } } } } },
-        });
-        const bundleLineIds = [...new Set(own.filter((x) => x.vaultItem.bundleComponentId !== null).map((x) => x.vaultItem.orderAccessoryLine.id))].sort();
-        const orderIds = [...new Set(own.map((x) => x.vaultItem.orderAccessoryLine.orderId))].sort();
-        await lockBundleLines(tx, bundleLineIds);
-        await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ANY(${orderIds}::text[]) ORDER BY id FOR UPDATE`;
-        // la línea puede haber cambiado mientras esperábamos los candados (reembolso total ⇒ `closed`; otro clic ⇒ `refunded`).
-        cur = await state();
-        if (cur.refundState === 'refunded') return repeat(tx);
-        if (cur.refundState === 'closed') throw BusinessException.conflict('REFUND_ALREADY_COVERED', 'The full refund of the order already returned this amount');
-        if (cur.refundState !== 'offered') throw BusinessException.conflict('REFUND_NOT_OFFERED', 'There is no missing-units refund offered for this line', { state: cur.refundState });
-        // §2.6h: con los candados tomados el plan se arma DESPUÉS de ellos; el monto del 409 es el vigente tras el candado (⛔ nunca uno previo).
-        // §2.6e/§2.6f: el plan que cumple `offerCents` (congelado) es el que salta pedidos ya reembolsados en total, o el completo (faltante
-        // cuyo reembolso en vuelo falló DESPUÉS del total). Sin `offerCents` (oferta previa a la columna) vale el que salta.
-        const sumOf = (p: { components: { amountCents: number } }[]) => p.reduce((n, r) => n + r.components.amountCents, 0);
-        const planSkip = await withdrawalMissingRefundPlan(tx, lineId, { skipFullyRefunded: true });
-        let plan = planSkip;
-        if (cur.offerCents !== null && sumOf(planSkip) !== cur.offerCents) {
-          const full = await withdrawalMissingRefundPlan(tx, lineId);
-          if (sumOf(full) === cur.offerCents) plan = full;
-        }
-        const total = sumOf(plan);
-        if (plan.length === 0 || (cur.offerCents !== null && cur.offerCents !== total) || expected !== total) {
-          // una oferta congelada que ya no coincide con el plan vigente se corrige (CAS) para que el reintento con el monto del 409 no se atasque.
-          if (plan.length > 0 && cur.offerCents !== total) await tx.shipmentVaultAccessoryLine.updateMany({ where: { id: lineId, refundState: 'offered' }, data: { offerCents: total } });
-          return { stale: total } as const;
-        }
+        // §2.6i: la oferta es VIVA y se calcula con los candados tomados (`L`, `Rtomado` de las filas vivas); el monto del 409 es el vigente
+        // tras el candado (⛔ nunca uno previo). `offerCents` es informativo: ni se compara ni se reescribe.
+        const plan = await withdrawalMissingRefundPlan(tx, lineId);
+        const total = plan.reduce((n, r) => n + r.components.amountCents, 0);
+        if (plan.length === 0 || expected !== total) return { stale: total } as const;
         for (const oid of orderIds) {
           const order = await tx.order.findUniqueOrThrow({ where: { id: oid }, select: { totalCents: true } });
           const sum = plan.filter((r) => r.orderId === oid).reduce((n, r) => n + r.components.amountCents, 0);
@@ -819,6 +797,10 @@ export class ShipmentPrepService {
             missingReason: null,
             reason: `faltante en retiro ${shipmentId}`,
             components: r.components,
+            // §2.6i: unidades y residuo CONGELADOS en la fila (los lee `L`/`Rtomado` de los pagos siguientes).
+            accBundleId: r.bundle ? r.orderAccessoryLineId : null,
+            bundleUnits: r.bundle ? r.missing : null,
+            carriesResidue: r.carriesResidue,
           })),
           actor,
           { shipmentVaultAccessoryLineId: lineId, attempt },
@@ -842,9 +824,10 @@ export class ShipmentPrepService {
     // §2.6f: la respuesta lleva TODAS las filas de la línea (también las vivas de un intento anterior y las `failed`).
     const executed = await this.prisma.paymentRefund.findMany({ where: { idempotencyKey: { in: await missingRefundKeysOf(this.prisma, lineId) } }, orderBy: { idempotencyKey: 'asc' } });
     // el estado final se relee: un fallo DEFINITIVO de Stripe ya devolvió la línea a `offered` (BWA-35).
-    const after = await this.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId }, select: { refundState: true, lastAttemptFailed: true, offerCents: true } });
-    // §2.6e (BWA-41): un fallo definitivo deja `offered` + `lastAttemptFailed=true`, con el monto ORIGINAL (`offerCents`), nunca 0.
-    const cents = after.refundState === 'offered' ? (after.offerCents ?? out.cents) : out.cents;
+    const after = await this.prisma.shipmentVaultAccessoryLine.findUniqueOrThrow({ where: { id: lineId }, select: { refundState: true, lastAttemptFailed: true } });
+    // §2.6i (BWA-41): un fallo definitivo deja `offered` + `lastAttemptFailed=true` con la oferta VIVA (la fila fallida libera sus unidades y el residuo), nunca 0.
+    const live = after.refundState === 'offered' ? await liveMissingOfferCents(this.prisma, lineId) : 0;
+    const cents = after.refundState === 'offered' ? (live > 0 ? live : out.cents) : out.cents;
     return { created: out.created, refunds: await this.ledger.toDtos(executed), missingRefund: { refundCents: cents, state: after.refundState, lastAttemptFailed: after.refundState === 'offered' ? after.lastAttemptFailed : false } };
   }
 
@@ -868,7 +851,7 @@ export class ShipmentPrepService {
     try {
       result = await this.prisma.$transaction(
         async (tx) => {
-          await this.lockShipment(tx, shipmentId);
+          await lockShipmentWithBundles(tx, shipmentId); // §2.6i: paquete → retiro (puede cancelar un retiro vacío y devolver unidades)
           const row = (await this.loadRow(tx, shipmentId))!;
           if (row.status !== 'picking') throw this.notInPreparation(row.status);
           if (row.preparedAt) return { outcome: 'already_prepared' as const, refundIds: [], caseIds: [], shipmentId };

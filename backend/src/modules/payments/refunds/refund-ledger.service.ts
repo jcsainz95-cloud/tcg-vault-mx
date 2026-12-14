@@ -24,7 +24,7 @@ import { MissingReason, PaymentRefund, PaymentRefundKind, Prisma, Role, ShippedR
 import { PrismaService } from '../../../prisma/prisma.service';
 import { BusinessException } from '../../../common/business.exception';
 import { RefundComponents, shipmentFeeRefundComponents, stripeDashboardRefundComponents } from '../../../common/money';
-import { reopenMissingOfferAfterFailure } from '../../orders/vault-accessory-stock';
+import { lockMissingFailureContext, reopenMissingOfferAfterFailure } from '../../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../../common/piece-display-identity';
 import { MAIL_PORT, MailPort } from '../../mail/mail.port';
 import { StripeService } from '../stripe.service';
@@ -136,6 +136,10 @@ export interface NewRefundRow {
   accessoryQty?: number | null;
   /** §BOVEDA-WA-ACC (2.4): el faltante de un accesorio al preparar la COLOCACIÓN (`item_missing` con renglón y SIN línea de envío). */
   vaultPlacementAccessoryItemId?: string | null;
+  /** §BOVEDA-WA-ACC 2.6i: faltante de un componente de PAQUETE (`vacc-wmissing:`): paquete, unidades que cubre y si lleva el residuo (congelados en la fila). */
+  accBundleId?: string | null;
+  bundleUnits?: number | null;
+  carriesResidue?: boolean;
 }
 
 export interface RefundActor {
@@ -233,6 +237,9 @@ export class RefundLedgerService {
         shipmentAccessoryLineId: r.shipmentAccessoryLineId ?? null,
         accessoryQty: r.accessoryQty ?? null,
         vaultPlacementAccessoryItemId: r.vaultPlacementAccessoryItemId ?? null,
+        accBundleId: r.accBundleId ?? null,
+        bundleUnits: r.bundleUnits ?? null,
+        carriesResidue: r.carriesResidue ?? false,
       })),
     });
     const created = await tx.paymentRefund.findMany({ where: { idempotencyKey: { in: rows.map((r) => r.idempotencyKey) } } });
@@ -447,8 +454,12 @@ export class RefundLedgerService {
   }
 
   private async markFailed(refundId: string, code: string, actor: RefundActor | null, stripeId?: string): Promise<PaymentRefund> {
-    const now = new Date();
     await this.prisma.$transaction(async (tx) => {
+      // §2.6i: orden único de candados (paquete → retiro → pedido → línea) ANTES de marcar la fila, y `failedAt` leído bajo ellos
+      // (lo compara el plan con el sello del reembolso total del pedido).
+      const pre = await tx.paymentRefund.findUnique({ where: { id: refundId }, select: { idempotencyKey: true } });
+      if (pre) await lockMissingFailureContext(tx, pre.idempotencyKey);
+      const now = new Date();
       const cas = await tx.paymentRefund.updateMany({
         where: { id: refundId, status: 'requested' },
         data: { status: 'failed', failureCode: code, failedAt: now, attemptStartedAt: null, ...(stripeId ? { stripeRefundId: stripeId } : {}) },
@@ -495,9 +506,12 @@ export class RefundLedgerService {
       if (!row || row.status === 'failed' || row.status === 'succeeded') return;
       this.logger.error(`Stripe marcó ${refund.status} el reembolso ${refundId} (${refund.id}).`);
       await this.prisma.$transaction(async (tx) => {
+        // §2.6i: orden único de candados antes de marcar la fila; `failedAt` bajo ellos.
+        await lockMissingFailureContext(tx, row.idempotencyKey);
+        const failedNow = new Date();
         const cas = await tx.paymentRefund.updateMany({
           where: { id: refundId, status: { in: ['requested', 'submitted'] } },
-          data: { status: 'failed', failureCode: `stripe_${refund.status}`, failedAt: now, attemptStartedAt: null },
+          data: { status: 'failed', failureCode: `stripe_${refund.status}`, failedAt: failedNow, attemptStartedAt: null },
         });
         if (cas.count !== 1) return;
         await tx.auditLog.create({
