@@ -35,6 +35,7 @@ async function produce() {
     user: { findUnique: async () => ({ id: 'u1', name: 'Ana', nameSource: 'user', email: 'a@b.mx' }), findMany: async () => [] },
     inventoryItem: { findMany: async () => [], groupBy: async () => [] },
     replacementCase: { findMany: async () => [] },
+    vaultPlacementAccessoryItem: { findMany: async () => [] },
     vaultPlacementItem: { findMany: async () => [] },
     shipmentItem: { findMany: async () => [] },
     vaultLocation: { findMany: async () => [] },

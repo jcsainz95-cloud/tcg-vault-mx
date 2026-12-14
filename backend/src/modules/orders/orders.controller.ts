@@ -1,3 +1,4 @@
+import { customerOrderOf } from './order-customer-mirror';
 import { Body, Controller, Get, HttpCode, Ip, Optional, Param, Post, Query, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
@@ -123,8 +124,9 @@ export class OrdersController {
   }
 
   @Get('orders/:orderId')
-  get(@CurrentUser('id') userId: string, @Param('orderId') orderId: string) {
-    return this.orders.getOrder(userId, orderId);
+  async get(@CurrentUser('id') userId: string, @Param('orderId') orderId: string) {
+    // §BOVEDA-WA-ACC_4 (ESPEJO): lista blanca campo por campo; lo no clasificado como `client` no sale (default = excluido).
+    return customerOrderOf(await this.orders.getOrder(userId, orderId));
   }
 
   @Post('orders/:orderId/request-invoice')

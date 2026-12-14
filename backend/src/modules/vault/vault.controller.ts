@@ -4,6 +4,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { VaultService } from './vault.service';
 import { MasterSetService } from '../inventory/master-set.service';
+import { VaultPhysicalInventoryService } from './vault-physical-inventory.service';
 
 @Controller('vault')
 @Roles(Role.customer, Role.vault_operator, Role.super_admin)
@@ -11,12 +12,22 @@ export class VaultController {
   constructor(
     private readonly vault: VaultService,
     private readonly masterSets: MasterSetService,
+    private readonly physical: VaultPhysicalInventoryService,
   ) {}
 
   /** §BOVEDA-WA-ACC (2.5) — mis accesorios en custodia: unidades por accesorio y por pedido. ⛔ Sin precio de mercado ni valuación. */
   @Get('accessories')
   accessories(@CurrentUser('id') userId: string) {
     return this.vault.accessoryCustody(userId);
+  }
+
+  /**
+   * §BOVEDA-WA-ACC_4 §4.4 (ESPEJO) — «qué debe haber» visto por el CLIENTE: el MISMO cálculo que `GET /admin/vaults/:userId/physical-inventory`
+   * con la proyección de lista blanca. ⛔ Sin parámetro de usuario (sale de la sesión); sin folio, ubicación ni actor.
+   */
+  @Get('physical-inventory')
+  physicalInventory(@CurrentUser('id') userId: string) {
+    return this.physical.forSelf(userId);
   }
 
   @Get('holdings')

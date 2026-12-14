@@ -1,3 +1,4 @@
+import { accessoryLinesMirror, accessoryUnitsByOrder } from './order-customer-mirror';
 import { notifyStockChange } from '../pricing/stock-change';
 import { measurementColumnsData, type MeasurementColumns } from '../measurement/measurement-input';
 import { visitColumnsData, type VisitColumns } from '../../common/visit-origin';
@@ -2480,6 +2481,8 @@ export class OrdersService {
     const reservedUntil = await this.reservedUntilByOrder(
       orders.filter((o) => o.status === 'pending').map((o) => o.id),
     );
+    // §BOVEDA-WA-ACC_3 §3.2 (BWA-75): UNA consulta agregada para toda la página (⛔ N+1).
+    const accessoryUnits = await accessoryUnitsByOrder(this.prisma, orders.map((o) => o.id));
     const data = orders.map((o) => ({
       id: o.id,
       userId: o.userId,
@@ -2499,6 +2502,7 @@ export class OrdersService {
       ...(o.status === 'pending' && reservedUntil.has(o.id)
         ? { reservedUntil: reservedUntil.get(o.id) }
         : {}),
+      ...((accessoryUnits.get(o.id) ?? 0) > 0 ? { accessoryUnits: accessoryUnits.get(o.id) } : {}),
     }));
     return { data, page, pageSize, total };
   }
@@ -2590,6 +2594,8 @@ export class OrdersService {
     // §SPEI B.3: instrucciones de la transferencia mientras el pedido espera (frescas de Stripe, sin `clientSecret`).
     const speiBlock = await this.speiPaymentOf(order);
     const pickup = pickupDtoOf(order, shipment?.status === 'entregado');
+    // §BOVEDA-WA-ACC_3 §3.2 / _4 §4.3: las líneas de accesorio que el cliente compró, con su faltante (sin `deliveredRefund`, sin costo).
+    const accessoryLines = await accessoryLinesMirror(this.prisma, order.id);
     return {
       id: order.id,
       status: order.status,
@@ -2621,6 +2627,11 @@ export class OrdersService {
         // v1.116⟨ids⟩ (§IDS.5): `version` y `finishLabel` de lo congelado en la línea (D-IDS-J), no de la pieza.
         ...orderLineVersionOf(order.items[idx], order.items[idx].inventoryItem?.cardProductId),
       })).map((p, idx) => projectLineDiscount(p, order.items[idx].unitDiscountCents)),
+      ...(accessoryLines.length > 0 ? { accessoryLines } : {}),
+      // §BOVEDA-WA-ACC_4 §4.2: envío cobrado y su tarjeta (ya la ve en el recibo de Stripe).
+      shippingFeeCents: order.shippingFeeCents,
+      paymentMethodBrand: order.paymentMethodBrand,
+      paymentMethodLast4: order.paymentMethodLast4,
       cfdiStatus: order.cfdiStatus,
       invoiceRequested: order.invoiceRequested,
       stripePaymentIntentId: order.stripePaymentIntentId,

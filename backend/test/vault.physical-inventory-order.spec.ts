@@ -27,6 +27,7 @@ function svc(pieces: ReturnType<typeof piece>[]) {
     user: { findUnique: async () => ({ id: 'u1', name: 'Ana', nameSource: 'user', email: 'a@b.mx' }), findMany: async () => [] },
     inventoryItem: { findMany: async () => pieces, groupBy: async () => [{ ownerUserId: 'u1', locationId: 'd1', _count: { _all: 1 } }] },
     replacementCase: { findMany: async () => [] },
+    vaultPlacementAccessoryItem: { findMany: async () => [] },
     vaultPlacementItem: { findMany: async () => [] },
     shipmentItem: { findMany: async () => [] },
     vaultLocation: { findMany: async () => [DRAWER] },

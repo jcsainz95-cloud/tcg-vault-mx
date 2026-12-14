@@ -509,7 +509,7 @@ describe('💰 Accesorios (B) — preparación y reembolsos (Postgres real)', ()
       const base = ['components', 'deckName', 'id', 'kind', 'lineTotalCents', 'name', 'photo', 'quantity', 'refundedQty', 'unitPriceCents'];
       const m3 = (await db.adminOrder(p.orderId)).body.accessoryLines as any[];
       expect(m3).toHaveLength(2);
-      for (const l of m3) expect(Object.keys(l).sort()).toEqual([...base, 'deliveredRefund'].sort());
+      for (const l of m3) expect(Object.keys(l).sort()).toEqual([...base, 'deliveredRefund', 'missingQty', 'missingRefund'].sort());
       const funda = m3.find((l) => l.kind === 'accessory');
       expect(funda).toMatchObject({ id: p.fundaLine!.orderAccessoryLineId, name: `Penny sleeves ${RUN}`, quantity: 2, unitPriceCents: 8900, lineTotalCents: 17800, refundedQty: 0, deckName: null, components: [] });
       expect(funda.photo.url).toBe(`/api/v1/accessories/${p.funda.id}/photo/${v2}/full`);

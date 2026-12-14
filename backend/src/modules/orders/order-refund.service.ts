@@ -28,7 +28,8 @@ import { FullRefundService, VaultPieceState } from '../payments/refunds/full-ref
 import { NON_FAILED, PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
 import { ACCEPTED_SHIPPED_REFUND_REASONS } from '../../common/business-rules';
 import { DeliveredRefundView, deliveredLinesOf, deliveredRefundDecision, deliveredRefundViewOf, parseItemDeliveredBody } from './item-delivered-refund';
-import { ACCESSORY_LINE_READ_INCLUDE, OrderAccessoryLineDTO, accessoryDeliveredRefundOf, toOrderAccessoryLineDTO } from './accessory-lines-view';
+import { OrderAccessoryLineDTO, accessoryDeliveredRefundOf } from './accessory-lines-view';
+import { AccessoryLineMirrorDTO, accessoryLinesMirror } from './order-customer-mirror';
 import { ACCESSORY_LINE_QTY_MAX } from './dto/accessory-cart.dto';
 import {
   FULL_REFUND_REVIEW_SELECT,
@@ -506,25 +507,20 @@ export class OrderRefundService {
    * `accessoryLines` de `GET /admin/orders/:id` (§AC.12, §AC.19.6) con `deliveredRefund` (v1.86.2): el MISMO cuerpo que el
    * verbo (`accessoryDeliveredRefundOf` + `itemMissingRefundComponents`), ⛔ sin candados. La pantalla no calcula.
    */
-  async accessoryLinesForM3(orderId: string): Promise<OrderAccessoryLineDTO[]> {
+  async accessoryLinesForM3(orderId: string): Promise<(OrderAccessoryLineDTO & Pick<AccessoryLineMirrorDTO, 'missingQty' | 'missingRefund'>)[]> {
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
     if (!order) return [];
-    const lines = await this.prisma.orderAccessoryLine.findMany({
-      where: { orderId },
-      include: { ...ACCESSORY_LINE_READ_INCLUDE, shipmentLine: { select: { shipmentRequest: { select: { status: true } } } } },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-    });
-    const out: OrderAccessoryLineDTO[] = [];
-    for (const l of lines) {
-      const deckCovered = l.kind === 'energy_bundle' ? await this.deckCovered(this.prisma, l.deckOrderItemIds) : false;
-      out.push(
-        toOrderAccessoryLineDTO(
-          l,
-          accessoryDeliveredRefundOf({ order, line: l, shipmentStatus: l.shipmentLine?.shipmentRequest.status ?? null, deckCovered }),
-        ),
-      );
-    }
-    return out;
+    // §BOVEDA-WA-ACC_4: la MISMA función que arma el espejo del cliente (`accessoryLinesMirror`), con `deliveredRefund` encima (solo panel).
+    return (await accessoryLinesMirror(this.prisma, orderId, {
+      include: { shipmentLine: { select: { shipmentRequest: { select: { status: true } } } } },
+      deliveredRefundOf: async (l) =>
+        accessoryDeliveredRefundOf({
+          order,
+          line: l,
+          shipmentStatus: l.shipmentLine?.shipmentRequest.status ?? null,
+          deckCovered: l.kind === 'energy_bundle' ? await this.deckCovered(this.prisma, l.deckOrderItemIds) : false,
+        }),
+    })) as (OrderAccessoryLineDTO & Pick<AccessoryLineMirrorDTO, 'missingQty' | 'missingRefund'>)[];
   }
 
   /**
