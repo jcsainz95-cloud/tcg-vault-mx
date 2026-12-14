@@ -136,6 +136,12 @@ export function VaultsView() {
                         <span className="hidden font-mono tabular-nums text-xs text-muted sm:block sm:text-right">
                           {v.pendingPriceCount}
                         </span>
+                        {/* §BOVEDA-WA-ACC BWA-24: unidades de accesorio en custodia (no son piezas ni valor); oculto si 0. */}
+                        {(v.accessoryUnits ?? 0) > 0 && (
+                          <span className="col-span-full font-mono text-xs text-muted" data-testid={`vault-row-accessories-${v.userId}`}>
+                            {t('accessoryUnits', { count: v.accessoryUnits ?? 0 })}
+                          </span>
+                        )}
                         {/* §BOVEDA-COBRADA-SIN-PIEZAS: aunque no tenga piezas a su nombre. Texto, no solo color. */}
                         {missing && (
                           <span

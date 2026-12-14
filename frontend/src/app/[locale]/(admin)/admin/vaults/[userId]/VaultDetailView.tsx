@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { MasterSetPanel } from '@/components/master-set/MasterSetPanel';
 import { SealedVaultPanel } from '@/components/domain/SealedVaultPanel';
 import { PhysicalInventoryPanel, physicalInventoryQueryKey } from './PhysicalInventoryPanel';
+import { VaultAccessoriesAdminPanel } from './VaultAccessoriesAdminPanel';
 import { customerDisplayName } from '../customer-name';
 import { WhatsappButton } from '../../m4/WhatsappButton';
 import { VAULT_DETAIL_TABS, type VaultDetailTab } from './tabs';
@@ -121,6 +122,7 @@ export function VaultDetailView({ userId, initialTab }: { userId: string; initia
       {tab === 'cards' && <MasterSetPanel mode="user_vault_admin" userId={userId} />}
       {tab === 'sealed' && <SealedVaultPanel mode="admin" userId={userId} />}
       {tab === 'physical' && <PhysicalInventoryPanel userId={userId} />}
+      {tab === 'accessories' && <VaultAccessoriesAdminPanel userId={userId} />}
     </div>
   );
 }

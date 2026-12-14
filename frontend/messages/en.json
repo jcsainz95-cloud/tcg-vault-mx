@@ -1043,6 +1043,7 @@
     },
     "title": "Request a withdrawal",
     "backToVault": "My vault",
+    "accessoriesOnlyFee": "Accessories-only withdrawal: the normal withdrawal shipping fee applies, charged once.",
     "shipTo": "Ship to: {name} · {city}, {state}",
     "recipient": {
       "required": "Add the recipient name to the selected address to continue.",
@@ -3625,6 +3626,18 @@
           "technicalDetail": "Technical detail"
         },
         "vault": {
+          "accessory": {
+            "group": "ACCESSORIES",
+            "bundleOf": "Energy bundle — {deck}",
+            "bundleAllOrNothing": "Energy bundle: either all of them are here or the whole bundle is missing.",
+            "bundlePartialMissing": "An energy bundle is either complete or missing as a whole: it cannot be marked prepared with a partial shortage. Mark it complete or mark the whole bundle missing.",
+            "missingUndecided": "Pending decision: what to do when an accessory the customer already had in their vault is missing has not been decided yet. It was not marked; tell the owner and leave the accessory unticked.",
+            "refundPreview": "{amount} will be refunded when the order is placed (what they paid).",
+            "bundleRefundPreview": "Whole bundle: {amount} will be refunded when the order is placed.",
+            "pendingLines": "{n, plural, one {# accessory} other {# accessories}} left to tick.",
+            "summaryPicked": "{n, plural, one {# accessory picked} other {# accessories picked}} will stay in their custody.",
+            "summaryMissing": "{n, plural, one {# accessory missing} other {# accessories missing}}: refunded on placement."
+          },
           "step": {
             "collect": "Step 1 of 2 · Collect and check off",
             "place": "Step 2 of 2 · Take them to their drawer and confirm"
@@ -3874,6 +3887,8 @@
             "pick": "I have it",
             "pickMany": "I have them",
             "pickBundle": "I have it complete",
+            "missingUndecided": "Pending decision: what to do when an accessory the customer already had in their vault is missing has not been decided yet. It was not marked; tell the owner and leave the accessory unticked.",
+            "retiroPending": "Some withdrawal accessories are not ticked as present yet. Tick them all before marking the order prepared.",
             "miss": "Not found",
             "damaged": "Arrived damaged",
             "missSome": "Some missing…",
@@ -8790,6 +8805,7 @@
       "colPending": "No price",
       "missingPieces": "{orders, plural, one {Paid order} other {# paid orders}}: {pieces, plural, one {# card missing} other {# cards missing}}",
       "pieces": "{count, plural, other {# in their name}}",
+      "accessoryUnits": "{count, plural, one {# accessory} other {# accessories}}",
       "open": "View vault",
       "back": "Customers",
       "emptyTitle": "No vaults",
@@ -8800,7 +8816,14 @@
       "detailTabs": {
         "cards": "Cards",
         "sealed": "Sealed",
-        "physical": "What should be there"
+        "physical": "What should be there",
+        "accessories": "Accessories"
+      },
+      "accessories": {
+        "title": "Accessories in custody",
+        "empty": "This customer has no accessories in their vault.",
+        "fromOrders": "Orders: {orders}",
+        "units": "{units, plural, one {# unit} other {# units}}"
       },
       "physical": {
         "paidUnassigned": {

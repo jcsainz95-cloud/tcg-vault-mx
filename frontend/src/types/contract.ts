@@ -2360,6 +2360,8 @@ export interface ShipPreparationOrderDTO {
   folio?: string;
   /** 💰 §AC.9 (aditivo, solo envío directo): renglones de accesorio y paquetes. */
   accessoryLines?: ShipAccessoryLineDTO[];
+  /** §BOVEDA-WA-ACC 2.6 (aditivo): accesorios de un RETIRO de bóveda; ausente o `[]` sin ellos. */
+  vaultAccessoryLines?: VaultAccessoryShipLineDTO[];
   /** 💰 §AC.7: la caja congelada en la sesión; `null` ⇔ tarifa de hoy. */
   box?: ShipmentBoxDTO | null;
 }
@@ -2376,7 +2378,76 @@ export interface VaultPreparationOrderDTO {
   suggestedLocation: VaultLocationSuggestion; // §M4-VAULT.4 (un cliente = un cajón)
   preparation: VaultPreparationStateDTO; // §M4-VAULT.10
   items: VaultPreparationItemDTO[];
+  /** §BOVEDA-WA-ACC 2.4 (aditivo): renglones de accesorio de la colocación; ausente o `[]` sin ellos. */
+  accessoryItems?: VaultAccessoryPrepItemDTO[];
   // ⛔ SIN `shipTo`: no hay dirección, no sale por la puerta (CA #21: nunca guía).
+}
+
+/** §BOVEDA-WA-ACC 2.4 — una fila de custodia de accesorio (suelto o COMPONENTE de un paquete). Importes del servidor. */
+export interface VaultAccessoryPrepItemDTO {
+  kind: 'accessory';
+  placementItemId: string;
+  orderAccessoryLineId: string;
+  lineKind: 'accessory' | 'energy_bundle_component';
+  accessoryId: string;
+  name: string;
+  category: string;
+  energyType: EnergyType | null;
+  photo: AccessoryPhotoDTO | null;
+  deckName: string | null;
+  quantity: number;
+  prepStatus: PreparationItemStatus;
+  missingQty: number;
+  missingReason: MissingReason | null;
+  settledWithoutStock: boolean;
+  custodyQty: number;
+  /** `amountByQtyCents[k−1]` = reembolso si faltan k (suelto); `null` en componente de paquete. */
+  refund: { amountByQtyCents: number[] } | null;
+  /** Paquete: todo o nada, UN reembolso por el precio del paquete. */
+  bundleRefundCents: number | null;
+  refunded: boolean;
+}
+
+/** `PATCH /admin/vault-placements/:placementId/prep-items/:accessoryItemId` (§2.4, `kind:'accessory'`). */
+export interface SetVaultPrepAccessoryItemRequest {
+  status: PreparationItemStatus;
+  /** 1..quantity; obligatorios con `missing`. */
+  missingQty?: number;
+  missingReason?: MissingReason;
+}
+export interface SetVaultPrepAccessoryItemResponse {
+  kind: 'accessory';
+  changed: boolean;
+  item: VaultAccessoryPrepItemDTO;
+  preparation: VaultPreparationStateDTO;
+}
+
+/** §2.6 — accesorio de un RETIRO de bóveda en «Pedidos a preparar» (`ShipPreparationOrderDTO.vaultAccessoryLines`). */
+export interface VaultAccessoryShipLineDTO {
+  id: string;
+  accessoryId: string;
+  name: string;
+  category: string;
+  energyType: EnergyType | null;
+  photo: AccessoryPhotoDTO | null;
+  quantity: number;
+  prepStatus: PreparationItemStatus;
+  missingQty: number;
+  missingReason: MissingReason | null;
+}
+
+/** `PATCH /admin/shipments/:id/vault-accessory-lines/:lineId` (§2.6). */
+export interface SetShipVaultAccessoryLineRequest {
+  /** Contrato: `'pending'|'prepared'|'missing'`; se manda también `status` (vocabulario de las cartas) por tolerancia. */
+  prepStatus: 'pending' | 'prepared' | 'missing';
+  status: PreparationItemStatus;
+  missingQty?: number;
+  missingReason?: MissingReason;
+}
+export interface SetShipVaultAccessoryLineResponse {
+  changed?: boolean;
+  line?: VaultAccessoryShipLineDTO;
+  preparation?: ShipPreparationStateDTO;
 }
 
 export interface VaultPreparationItemDTO {
@@ -10011,7 +10082,8 @@ export interface VaultAccessoryDTO {
   accessoryId: string;
   name: string;
   category: string;
-  photoVersion: number;
+  /** §2.5: la arma el servidor (`photoDTO`); ⛔ el front no arma URLs desde `photoVersion`. */
+  photo: AccessoryPhotoDTO | null;
   units: number;
   lines: { orderId: string; orderNumber: string | null; units: number }[];
 }

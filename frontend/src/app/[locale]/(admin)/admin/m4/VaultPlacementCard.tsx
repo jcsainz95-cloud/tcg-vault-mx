@@ -11,6 +11,7 @@ import {
   setVaultPrepItem,
   unprepareVaultPlacement,
 } from '@/lib/api';
+import { setVaultPrepAccessoryItem } from '@/lib/api/vault-accessories';
 import { asApiError, ApiClientError } from '@/lib/api-client';
 import { useErrorMessage } from '@/components/ui/QueryState';
 import { Badge } from '@/components/ui/Badge';
@@ -29,11 +30,14 @@ import type {
   PlacementNotPendingDetails,
   PreparationItemStatus,
   PreparationOrderDTO,
+  SetVaultPrepAccessoryItemRequest,
+  VaultAccessoryPrepItemDTO,
   VaultPreparationItemDTO,
   VaultPreparationOrderDTO,
 } from '@/types/contract';
 import { CustomerNameBlock } from '../vaults/CustomerNameBlock';
 import { WhatsappButton } from './WhatsappButton';
+import { VaultAccessoryRow } from './VaultAccessoryRow';
 import { AgeStamp, CardInfo, LABEL, SetGroupedList, TAG, ZonedLocationColumn, useZonedLabel } from './prep-shared';
 
 /**
@@ -110,6 +114,12 @@ export function VaultPlacementCard({
   const pickedCount = order.items.filter((i) => i.prepStatus === 'picked').length;
   const hasPicked = pickedCount > 0;
   const missingCount = order.items.filter((i) => i.prepStatus === 'missing').length;
+  // §BOVEDA-WA-ACC 2.4: accesorios de la colocación (`preparation` cuenta SOLO cartas; los renglones se cuentan aquí).
+  const accItems = order.accessoryItems ?? [];
+  const accPending = accItems.filter((a) => a.prepStatus === 'pending').length;
+  const accPicked = accItems.filter((a) => a.prepStatus === 'picked').length;
+  const accMissing = accItems.filter((a) => a.prepStatus === 'missing').length;
+  const totalPending = preparation.pending + accPending;
 
   const [busy, setBusy] = useState<{ itemId: string; action: PreparationItemStatus } | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, ShownError>>({});
@@ -216,6 +226,45 @@ export function VaultPlacementCard({
     onSettled: () => setBusy(null),
   });
 
+  // ---------- Palomear un accesorio (§BOVEDA-WA-ACC 2.4; mismo verbo `prep-items`, `kind:'accessory'`) ----------
+  const [accBusy, setAccBusy] = useState<string | null>(null);
+  const [accErrors, setAccErrors] = useState<Record<string, string>>({});
+  const markAcc = useMutation({
+    mutationFn: (v: { itemId: string; body: SetVaultPrepAccessoryItemRequest }) => setVaultPrepAccessoryItem(placementId, v.itemId, v.body),
+    onMutate: (v) => {
+      setAccBusy(v.itemId);
+      setAccErrors((r) => {
+        const next = { ...r };
+        delete next[v.itemId];
+        return next;
+      });
+      setCardNotice(null);
+    },
+    onSuccess: (res) => {
+      patchOrder(qc, placementId, (o) => ({
+        ...o,
+        preparation: res.preparation,
+        accessoryItems: (o.accessoryItems ?? []).map((a) => (a.placementItemId === res.item.placementItemId ? res.item : a)),
+      }));
+    },
+    onError: (e, v) => {
+      const err = asApiError(e);
+      let text: string | undefined;
+      if (err?.status === 409 && err.code === 'PREPARATION_CLOSED') {
+        text = tv('error.closed');
+        void refetchQueue();
+      } else if (err?.status === 409 && err.code === 'BUNDLE_PARTIAL_MISSING') {
+        text = tv('accessory.bundlePartialMissing');
+      } else if (err?.status === 409 && err.code === 'VAULT_ACCESSORY_MISSING_UNDECIDED') {
+        text = tv('accessory.missingUndecided');
+      } else {
+        text = commonError(e, 'other', () => markAcc.mutate(v))?.text;
+      }
+      if (text) setAccErrors((r) => ({ ...r, [v.itemId]: text }));
+    },
+    onSettled: () => setAccBusy(null),
+  });
+
   // ---------- Pedido preparado (§36.6) ----------
   const prepare = useMutation({
     mutationFn: () => prepareVaultPlacement(placementId),
@@ -233,6 +282,12 @@ export function VaultPlacementCard({
       if (err?.status === 409 && err.code === 'PREPARATION_INCOMPLETE') {
         const pendingCount = Number(err.details?.pendingCount ?? 0);
         setFooterError({ text: tv('error.incomplete', { pendingCount }) });
+        void refetchQueue();
+        return;
+      }
+      if (err?.status === 409 && err.code === 'BUNDLE_PARTIAL_MISSING') {
+        // BWA-21: un paquete de energías o está completo o falta entero.
+        setFooterError({ text: tv('accessory.bundlePartialMissing') });
         void refetchQueue();
         return;
       }
@@ -474,26 +529,59 @@ export function VaultPlacementCard({
         )}
       />
 
+      {accItems.length > 0 && (
+        <div className="flex flex-col gap-3 border-t border-border pt-3" data-testid={`vault-accessories-${placementId}`}>
+          <p className="eyebrow">{tv('accessory.group')}</p>
+          <ul className="flex flex-col gap-3">
+            {accItems.map((a, idx) => (
+              <VaultAccessoryRow
+                key={a.placementItemId}
+                testId={`prep-acc-${a.placementItemId}`}
+                title={a.name}
+                subtitle={a.deckName ? tv('accessory.bundleOf', { deck: a.deckName }) : null}
+                photo={a.photo}
+                quantity={a.quantity}
+                prepStatus={a.prepStatus}
+                missingQty={a.missingQty}
+                missingReason={a.missingReason}
+                editable={step === 'collect'}
+                busy={accBusy === a.placementItemId}
+                error={accErrors[a.placementItemId] ?? null}
+                locale={locale}
+                refundByQtyCents={a.refund?.amountByQtyCents ?? null}
+                allOrNothing={a.lineKind === 'energy_bundle_component'}
+                bundleRefundCents={firstOfLine(accItems, idx) ? a.bundleRefundCents : null}
+                settledWithoutStock={a.settledWithoutStock}
+                refunded={a.refunded}
+                onMark={(body) => markAcc.mutate({ itemId: a.placementItemId, body })}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Plano 5 · Pie de acción (V5: una acción principal por paso). */}
       <div data-testid={`vault-footer-${placementId}`} className="flex flex-col gap-3 border-t border-border pt-3">
         {step === 'collect' ? (
           <>
-            {preparation.picked === 0 && preparation.pending === 0 && (
+            {preparation.picked === 0 && totalPending === 0 && accPicked === 0 && (
               <p className="text-sm text-text">{tv('prepare.nothingPicked')}</p>
             )}
             <Button
               variant="primary"
               className="self-start min-h-[44px]"
-              disabled={preparation.pending > 0}
+              disabled={totalPending > 0}
               loading={prepare.isPending}
-              aria-describedby={preparation.pending > 0 ? prepareReasonId : undefined}
+              aria-describedby={totalPending > 0 ? prepareReasonId : undefined}
               onClick={() => prepare.mutate()}
             >
               {prepare.isPending ? tv('prepare.saving') : tv('prepare.cta')}
             </Button>
-            {preparation.pending > 0 && (
+            {totalPending > 0 && (
               <p id={prepareReasonId} className="text-sm text-text">
-                {tv('prepare.pending', { pending: preparation.pending })}
+                {preparation.pending > 0 && tv('prepare.pending', { pending: preparation.pending })}
+                {preparation.pending > 0 && accPending > 0 && ' '}
+                {accPending > 0 && tv('accessory.pendingLines', { n: accPending })}
               </p>
             )}
           </>
@@ -553,7 +641,7 @@ export function VaultPlacementCard({
 
             {/* El resumen ES la confirmación (§36.8: ⛔ sin diálogo). */}
             <div id={summaryId} data-testid={`vault-summary-${placementId}`} className="flex flex-col gap-0.5 text-sm text-text">
-              {!hasPicked ? (
+              {!hasPicked && accPicked > 0 ? null : !hasPicked ? (
                 <p>{tv('place.summaryEmpty')}</p>
               ) : targetDrawer ? (
                 <>
@@ -563,6 +651,8 @@ export function VaultPlacementCard({
               ) : (
                 <p>{tv('place.chooseFirst')}</p>
               )}
+              {accPicked > 0 && <p>{tv('accessory.summaryPicked', { n: accPicked })}</p>}
+              {accMissing > 0 && <p>{tv('accessory.summaryMissing', { n: accMissing })}</p>}
             </div>
 
             {/* En `< sm`: «Confirmar» arriba y «Deshacer» abajo, con `gap-4`; en `sm+`, «Deshacer» a
@@ -601,6 +691,12 @@ export function VaultPlacementCard({
       />
     </article>
   );
+}
+
+/** Un paquete son varias filas del mismo renglón: su reembolso (UN importe) se muestra solo en la primera. */
+function firstOfLine(rows: VaultAccessoryPrepItemDTO[], idx: number): boolean {
+  const row = rows[idx]!;
+  return row.lineKind === 'energy_bundle_component' && rows.findIndex((r) => r.orderAccessoryLineId === row.orderAccessoryLineId) === idx;
 }
 
 function DrawerLine({

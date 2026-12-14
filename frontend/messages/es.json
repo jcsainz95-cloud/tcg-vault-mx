@@ -1043,6 +1043,7 @@
     },
     "title": "Solicitar retiro",
     "backToVault": "Mi bóveda",
+    "accessoriesOnlyFee": "Retiro solo de accesorios: se cobra el envío normal de un retiro, una sola vez.",
     "shipTo": "Envío a: {name} · {city}, {state}",
     "recipient": {
       "required": "Completa el nombre de quien recibe en la dirección elegida para continuar.",
@@ -3625,6 +3626,18 @@
           "technicalDetail": "Detalle técnico"
         },
         "vault": {
+          "accessory": {
+            "group": "ACCESORIOS",
+            "bundleOf": "Paquete de energías — {deck}",
+            "bundleAllOrNothing": "Paquete de energías: o están todas o falta el paquete entero.",
+            "bundlePartialMissing": "Un paquete de energías o está completo o falta entero: no se puede dar por preparado con faltante parcial. Márcalo completo o marca faltante todo el paquete.",
+            "missingUndecided": "Pendiente de decisión: qué hacer cuando falta un accesorio que el cliente ya tenía en su bóveda todavía no está decidido. No se marcó; avisa al dueño y deja el accesorio sin palomear.",
+            "refundPreview": "Se le devolverán {amount} al colocar el pedido (lo que pagó).",
+            "bundleRefundPreview": "Paquete completo: se le devolverán {amount} al colocar el pedido.",
+            "pendingLines": "{n, plural, one {Falta # accesorio} other {Faltan # accesorios}} por palomear.",
+            "summaryPicked": "{n, plural, one {# accesorio tomado} other {# accesorios tomados}} quedan en su custodia.",
+            "summaryMissing": "{n, plural, one {# accesorio faltante} other {# accesorios faltantes}}: se reembolsan al colocar."
+          },
           "step": {
             "collect": "Paso 1 de 2 · Junta y palomea",
             "place": "Paso 2 de 2 · Llévalas a su cajón y confirma"
@@ -3874,6 +3887,8 @@
             "pick": "Lo tengo",
             "pickMany": "Los tengo",
             "pickBundle": "Lo tengo completo",
+            "missingUndecided": "Pendiente de decisión: qué hacer cuando falta un accesorio que el cliente ya tenía en su bóveda todavía no está decidido. No se marcó; avisa al dueño y deja el accesorio sin palomear.",
+            "retiroPending": "Faltan accesorios del retiro por palomear como presentes. Palomea todos antes de dar el pedido por preparado.",
             "miss": "No lo encontré",
             "damaged": "Llegó dañado",
             "missSome": "Faltan…",
@@ -8790,6 +8805,7 @@
       "colPending": "Sin precio",
       "missingPieces": "{orders, plural, one {Pedido pagado} other {# pedidos pagados}}: {pieces, plural, one {falta # pieza} other {faltan # piezas}}",
       "pieces": "{count, plural, other {# a su nombre}}",
+      "accessoryUnits": "{count, plural, one {# accesorio} other {# accesorios}}",
       "open": "Ver bóveda",
       "back": "Clientes",
       "emptyTitle": "Sin bóvedas",
@@ -8800,7 +8816,14 @@
       "detailTabs": {
         "cards": "Cartas",
         "sealed": "Sellado",
-        "physical": "Qué debe haber"
+        "physical": "Qué debe haber",
+        "accessories": "Accesorios"
+      },
+      "accessories": {
+        "title": "Accesorios en custodia",
+        "empty": "Este cliente no tiene accesorios en su bóveda.",
+        "fromOrders": "Pedidos: {orders}",
+        "units": "{units, plural, one {# unidad} other {# unidades}}"
       },
       "physical": {
         "paidUnassigned": {

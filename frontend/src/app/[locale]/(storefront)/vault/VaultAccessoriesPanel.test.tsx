@@ -17,7 +17,7 @@ beforeEach(() => vi.restoreAllMocks());
 describe('Bóveda · accesorios en custodia (BWA-14)', () => {
   it('muestra unidades y pedidos, sin precios, con el enlace para retirar', async () => {
     vi.spyOn(api, 'getVaultAccessories').mockResolvedValue({
-      data: [{ accessoryId: 'acc-1', name: 'Penny sleeves x100', category: 'sleeves', photoVersion: 1, units: 3, lines: [{ orderId: 'o1', orderNumber: 'TCG-000123', units: 3 }] }],
+      data: [{ accessoryId: 'acc-1', name: 'Penny sleeves x100', category: 'sleeves', photo: null, units: 3, lines: [{ orderId: 'o1', orderNumber: 'TCG-000123', units: 3 }] }],
     });
     renderWithProviders(<VaultAccessoriesPanel />, 'es');
     const row = await screen.findByTestId('vault-accessory-acc-1');

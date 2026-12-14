@@ -1,0 +1,46 @@
+/**
+ * §BOVEDA-WA-ACC (`docs/API_CONTRACT_BOVEDA_WA_ACC.md` 2.4–2.6) — accesorios en bóveda, lado staff. Un archivo por dominio (DT-API).
+ * ⛔ El front no calcula dinero ni arma URLs de foto: pinta lo que manda el servidor.
+ */
+import { apiRequest } from '../api-client';
+import { config } from '../config';
+import type {
+  SetShipVaultAccessoryLineRequest,
+  SetShipVaultAccessoryLineResponse,
+  SetVaultPrepAccessoryItemRequest,
+  SetVaultPrepAccessoryItemResponse,
+  VaultAccessoriesResponse,
+} from '@/types/contract';
+
+const MOCKS_BUILD = process.env.NEXT_PUBLIC_USE_MOCKS === 'true';
+const isMock = () => MOCKS_BUILD && config.useMocks;
+
+/** `GET /admin/vaults/:userId/accessories` (staff): unidades en custodia por accesorio; ⛔ sin precio. */
+export async function getAdminVaultAccessories(userId: string): Promise<VaultAccessoriesResponse> {
+  if (isMock()) return { data: [] };
+  return apiRequest<VaultAccessoriesResponse>(`/admin/vaults/${userId}/accessories`);
+}
+
+/** `PATCH /admin/vault-placements/:placementId/prep-items/:accessoryItemId` — palomear / faltante de un accesorio. */
+export async function setVaultPrepAccessoryItem(
+  placementId: string,
+  itemId: string,
+  body: SetVaultPrepAccessoryItemRequest,
+): Promise<SetVaultPrepAccessoryItemResponse> {
+  return apiRequest<SetVaultPrepAccessoryItemResponse>(`/admin/vault-placements/${placementId}/prep-items/${itemId}`, {
+    method: 'PATCH',
+    body,
+  });
+}
+
+/** `PATCH /admin/shipments/:id/vault-accessory-lines/:lineId` — palomear «presente» un accesorio de un retiro (§2.6). */
+export async function setShipVaultAccessoryLine(
+  shipmentId: string,
+  lineId: string,
+  body: SetShipVaultAccessoryLineRequest,
+): Promise<SetShipVaultAccessoryLineResponse> {
+  return apiRequest<SetShipVaultAccessoryLineResponse>(`/admin/shipments/${shipmentId}/vault-accessory-lines/${lineId}`, {
+    method: 'PATCH',
+    body,
+  });
+}

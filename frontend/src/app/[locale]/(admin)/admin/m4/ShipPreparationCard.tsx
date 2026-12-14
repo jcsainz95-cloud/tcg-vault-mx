@@ -21,6 +21,7 @@ import type {
   PreparationOrderDTO,
   RefundNotAvailableDetails,
   SetShipPrepAccessoryLineRequest,
+  SetShipVaultAccessoryLineRequest,
   ShipAccessoryLineDTO,
   ShipPreparationItemDTO,
   ShipPreparationOrderDTO,
@@ -34,6 +35,8 @@ import { LabelAlertBlock, useSince } from './LabelActions';
 import { InPersonDialog, type InPersonTarget } from './InPersonDialog';
 import { canDeliverInPersonFromCard } from '@/lib/api/shipments-in-person';
 import { ShipAccessoryRow, ShipBoxBlock, accessoryDialogLine } from './ShipAccessoryLines';
+import { VaultAccessoryRow } from './VaultAccessoryRow';
+import { setShipVaultAccessoryLine } from '@/lib/api/vault-accessories';
 
 /**
  * **La tarjeta de ENVÍO, interactiva** (`DESIGN_SYSTEM §37.3–§37.5` · contrato `§M4-SHIP.3/.5/.6`,
@@ -142,7 +145,9 @@ export function ShipPreparationCard({
   const newMissing = order.items.filter(isNewMissing);
   // 💰 §AC.9: renglones de accesorio (solo envío directo). Sin la llave (servidor anterior) ⇒ como hoy (I-AC-5).
   const accLines = order.accessoryLines ?? [];
-  const accPending = accLines.filter((l) => l.prepStatus === 'pending').length;
+  // §BOVEDA-WA-ACC 2.6 (BWA-23): accesorios de un RETIRO; cuentan como pendientes y bloquean «Pedido preparado».
+  const vaultAccLines = order.vaultAccessoryLines ?? [];
+  const accPending = accLines.filter((l) => l.prepStatus === 'pending').length + vaultAccLines.filter((l) => l.prepStatus === 'pending').length;
   const accNewMissing = accLines.filter((l) => l.prepStatus === 'missing' && l.refund.kind !== 'refunded');
   const accShips = accLines.some((l) => l.prepStatus !== 'missing' || l.missingQty < l.quantity);
   const missingNotRefundable =
@@ -201,6 +206,39 @@ export function ShipPreparationCard({
       if (shown) setAccErrors((r) => ({ ...r, [v.lineId]: shown }));
     },
     onSettled: () => setAccBusy(null),
+  });
+
+  // ---------- Palomear «presente» un accesorio del retiro (§BOVEDA-WA-ACC 2.6) ----------
+  const [vaccBusy, setVaccBusy] = useState<string | null>(null);
+  const [vaccErrors, setVaccErrors] = useState<Record<string, string>>({});
+  const markVaultAcc = useMutation({
+    mutationFn: (v: { lineId: string; body: SetShipVaultAccessoryLineRequest }) => setShipVaultAccessoryLine(shipmentId, v.lineId, v.body),
+    onMutate: (v) => {
+      setVaccBusy(v.lineId);
+      setVaccErrors((r) => {
+        const next = { ...r };
+        delete next[v.lineId];
+        return next;
+      });
+    },
+    onSuccess: (res) => {
+      patchShip(qc, shipmentId, (o) => ({
+        ...o,
+        preparation: res.preparation ?? o.preparation,
+        vaultAccessoryLines: (o.vaultAccessoryLines ?? []).map((l) => (res.line && l.id === res.line.id ? res.line : l)),
+      }));
+      void refetchQueue();
+    },
+    onError: (e, v) => {
+      const err = asApiError(e);
+      let shown: string | undefined;
+      if (err?.status === 409 && err.code === 'PREPARATION_CLOSED') shown = ts('error.closed');
+      // BWA-23: el faltante de un accesorio que ya estaba en custodia espera la decisión del dueño; sin «Reintentar».
+      else if (err?.status === 409 && err.code === 'VAULT_ACCESSORY_MISSING_UNDECIDED') shown = ts('accessory.missingUndecided');
+      else shown = commonError(e, 'mark', () => markVaultAcc.mutate(v))?.text;
+      if (shown) setVaccErrors((r) => ({ ...r, [v.lineId]: shown }));
+    },
+    onSettled: () => setVaccBusy(null),
   });
 
   const stepRef = useRef<HTMLParagraphElement>(null);
@@ -415,6 +453,12 @@ export function ShipPreparationCard({
         if (pendingCount > 0 || !(pendingAccessoryCount > 0)) parts.push(ts('error.incomplete', { pendingCount }));
         if (pendingAccessoryCount > 0) parts.push(ts('accessory.pendingLines', { n: pendingAccessoryCount }));
         setFooterError({ text: parts.join(' ') });
+        void refetchQueue();
+        return;
+      }
+      if (err?.status === 409 && err.code === 'VAULT_ACCESSORY_PENDING') {
+        // BWA-23: quedan accesorios del retiro sin palomear.
+        setFooterError({ text: ts('accessory.retiroPending') });
         void refetchQueue();
         return;
       }
@@ -818,6 +862,39 @@ export function ShipPreparationCard({
                 error={accErrors[line.id] ?? null}
                 locale={locale}
                 onMark={(body) => markAccessory.mutate({ lineId: line.id, body })}
+              />
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {vaultAccLines.length > 0 && (
+        <div className="flex flex-col gap-3 border-t border-border pt-3" data-testid={`prep-vault-accessories-${shipmentId}`}>
+          <p className="eyebrow">{ts('accessory.group')}</p>
+          <ul className="flex flex-col gap-3">
+            {vaultAccLines.map((line) => (
+              <VaultAccessoryRow
+                key={line.id}
+                testId={`prep-vacc-${line.id}`}
+                title={line.name}
+                photo={line.photo}
+                quantity={line.quantity}
+                prepStatus={line.prepStatus}
+                missingQty={line.missingQty}
+                missingReason={line.missingReason}
+                editable={step === 'collect'}
+                busy={vaccBusy === line.id}
+                error={vaccErrors[line.id] ?? null}
+                locale={locale}
+                onMark={(b) =>
+                  markVaultAcc.mutate({
+                    lineId: line.id,
+                    body: {
+                      ...b,
+                      prepStatus: b.status === 'picked' ? 'prepared' : b.status,
+                    },
+                  })
+                }
               />
             ))}
           </ul>

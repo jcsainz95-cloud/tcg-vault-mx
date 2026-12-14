@@ -484,6 +484,12 @@ export function ShipmentsView() {
                     <div className="mb-4">
                       <CodeRow variant="withdrawal" {...dsc.rowProps} />
                     </div>
+                    {/* BWA-22: un retiro SOLO de accesorios cobra el envío normal; la cifra es la del servidor. */}
+                    {selected.length === 0 && accessoriesInput.length > 0 && (
+                      <p data-testid="ship-accessories-only-note" className="mb-3 text-sm text-text">
+                        {t('accessoriesOnlyFee')}
+                      </p>
+                    )}
                     <AmountBreakdown breakdown={quoteQuery.data.breakdown} variant="shipment" discount={dsc.applied} />
                   </>
                 )}

@@ -92,7 +92,7 @@ describe('ShipmentsView · estado del botón de retiro (WS-F · F3)', () => {
 
   it('BWA-17: solo accesorios en custodia habilita el retiro y viajan en el MISMO envío (un solo createShipment)', async () => {
     vi.spyOn(api, 'getVaultAccessories').mockResolvedValue({
-      data: [{ accessoryId: 'acc-1', name: 'Penny sleeves x100', category: 'sleeves', photoVersion: 1, units: 3, lines: [] }],
+      data: [{ accessoryId: 'acc-1', name: 'Penny sleeves x100', category: 'sleeves', photo: null, units: 3, lines: [] }],
     });
     createShipmentMock.mockRejectedValue(new ApiClientError(409, { code: 'ACCESSORY_CUSTODY_INSUFFICIENT', message: 'x' }));
     renderWithProviders(<ShipmentsView />, 'es');
@@ -100,6 +100,8 @@ describe('ShipmentsView · estado del botón de retiro (WS-F · F3)', () => {
     await screen.findByText(/Av\. Reforma 222/);
     const plus = Array.from(group.querySelectorAll('button')).find((b) => /Agregar una/i.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))!;
     fireEvent.click(plus);
+    // BWA-22: solo accesorios cobra el envío normal; la cotización lo dice.
+    expect(await screen.findByTestId('ship-accessories-only-note')).toHaveTextContent(/se cobra el envío normal/);
     const button = screen.getByRole('button', { name: 'Pagar envío y solicitar' });
     await waitFor(() => expect(button).not.toBeDisabled());
     fireEvent.click(button);

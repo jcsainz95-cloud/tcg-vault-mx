@@ -29,7 +29,7 @@ export function VaultAccessoriesPanel() {
             <ul className="mt-4 min-w-0">
               {rows.map((a) => (
                 <li key={a.accessoryId} data-testid={`vault-accessory-${a.accessoryId}`} className="flex min-w-0 items-start gap-4 border-t border-border py-4">
-                  <AccessoryPhoto src={null} alt="" fallbackText={a.name} className="h-16 w-16 shrink-0" />
+                  <AccessoryPhoto src={a.photo?.thumbUrl ?? null} alt="" fallbackText={a.name} className="h-16 w-16 shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className="break-words font-serif text-[17px] leading-tight text-text">{a.name}</p>
                     <p className="mt-1 font-mono text-[11px] text-muted">{ta(`category.${a.category}`)}</p>
