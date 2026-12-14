@@ -150,7 +150,6 @@ export function DeckAvailability({
                     energy={line.basicEnergy}
                     inCartQty={cart.accessories.find((a) => a.id === line.basicEnergy!.accessoryId)?.qty ?? 0}
                     inBundle={bundleInCart}
-                    signedIn={isAuthenticated}
                     onAdd={onAddEnergy}
                   />
                 ) : (
@@ -419,14 +418,12 @@ function EnergyLineRow({
   energy,
   inCartQty,
   inBundle,
-  signedIn,
   onAdd,
 }: {
   line: MetaDeckLineDTO;
   energy: NonNullable<MetaDeckLineDTO['basicEnergy']>;
   inCartQty: number;
   inBundle: boolean;
-  signedIn: boolean;
   onAdd: (accessoryId: string, qty: number) => void;
 }) {
   const t = useTranslations('decksMeta');
@@ -438,7 +435,7 @@ function EnergyLineRow({
 
   let action: React.ReactNode = null;
   if (inBundle) action = <p className="text-sm text-muted">{t('energy.inBundle')}</p>;
-  else if (signedIn || energy.soldOut) action = null;
+  else if (energy.soldOut) action = null;
   else if (inCartQty >= line.quantity)
     action = (
       <Button variant="secondary" size="sm" onClick={() => router.push('/checkout')}>
@@ -520,9 +517,8 @@ function EnergyBundleBox({
       <p className="font-mono text-xs text-muted">{energyBreakdown(bundle.energies, ta)}</p>
       <p className="text-sm text-muted">{t('loose', { amount: formatMoneyCents(bundle.looseTotalCents, locale) })}</p>
       <p className="text-xs text-muted">{t('note')}</p>
-      {signedIn ? (
-        <SignedInAccessoryNotice className="mt-2" />
-      ) : inCart ? (
+      {signedIn && <SignedInAccessoryNotice className="mt-2" />}
+      {inCart ? (
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <Button variant="secondary" size="sm" onClick={() => router.push('/checkout')}>
             <Check size={14} aria-hidden />

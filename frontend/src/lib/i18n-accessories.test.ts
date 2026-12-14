@@ -51,7 +51,7 @@ const SINGLE_KEYS = [
 /** Muestras de AC-UX.15 que deben existir con este texto exacto en ES (las que fija el diseño). */
 const DS_ES: [string, string][] = [
   ['storeTabs.accessories', 'Accesorios'],
-  ['accessories.signedInNotice', 'Los accesorios se compran con envío a domicilio. Pronto también desde tu cuenta.'],
+  ['accessories.signedInNotice', 'Con tu cuenta, los accesorios y las energías se guardan en tu bóveda y los retiras con tus cartas.'],
   ['checkout.suggestions.title', '¿Te falta algo?'],
   // Criterio 977 (dueño 2026-11-03): sin «con IVA incluido» junto al subtotal del carrito.
   ['checkout.subtotalHintProducts', 'Precio de venta de tus productos.'],

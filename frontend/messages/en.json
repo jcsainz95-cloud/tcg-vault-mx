@@ -672,6 +672,7 @@
       "bundleTitle": "Energy bundle — {deck}",
       "bundleLoose": "One by one: {amount}",
       "bundlePhotoFallback": "ENERGY",
+      "toVaultNote": "The accessories and energies in this payment are kept in your vault. Request them whenever you like together with your cards, in a single shipment.",
       "notInThisPayment": "NOT IN THIS PAYMENT",
       "qty": "×{qty}",
       "boxHint": "Based on the size of box your order needs.",
@@ -836,7 +837,15 @@
       "pieces": "Pieces",
       "masterSet": "Master set",
       "sealed": "Sealed",
+      "accessories": "Accessories",
       "withdrawals": "Withdrawals"
+    },
+    "accessories": {
+      "title": "Accessories in your vault",
+      "empty": "You have no accessories in custody yet. Those you buy shipped to your vault will show up here.",
+      "units": "{units, plural, one {# unit} other {# units}}",
+      "fromOrders": "Orders: {orders}",
+      "withdrawCta": "Withdraw with my cards"
     },
     "requestWithdrawal": "Request a withdrawal",
     "withdrawalRequested": "Withdrawal requested. You'll track it here.",
@@ -1025,6 +1034,13 @@
     }
   },
   "shipments": {
+    "accessories": {
+      "title": "Accessories and energies in your vault",
+      "hint": "They ship together with your cards: one single shipping charge.",
+      "available": "{units, plural, one {# available} other {# available}}",
+      "qtyAria": "Quantity of {name} to withdraw",
+      "empty": "No accessories in custody."
+    },
     "title": "Request a withdrawal",
     "backToVault": "My vault",
     "shipTo": "Ship to: {name} · {city}, {state}",
@@ -3528,6 +3544,8 @@
       "whatsappAria": "Message {name} on WhatsApp about order {folio}",
       "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
       "whatsappMsgLak": "Hola {name}, te escribimos de TCG HUNT para agendar la entrega de tu pedido {folio} en Lak Rincón Deli.",
+      "whatsappMsgVault": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda (pedido {folio}).",
+      "whatsappMsgVaultNoOrder": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda.",
       "statusActions": {
         "enviado": "Mark shipped",
         "entregado": "Mark delivered",
@@ -11312,6 +11330,8 @@
     "ITEM_NOT_SETTLED": "You can only withdraw settled cards.",
     "ADDRESS_NOT_MX": "We only ship to addresses within Mexico.",
     "ITEM_IN_ANOTHER_SHIPMENT": "This card is already in another shipment.",
+    "ACCESSORY_CUSTODY_INSUFFICIENT": "You do not have that many units of this accessory in your vault. Check the quantity and try again.",
+    "BUNDLE_PARTIALLY_WITHDRAWN": "Part of this energy bundle was already withdrawn, so it cannot be refunded in full.",
     "BUYLIST_LIMIT_EXCEEDED": "This quote goes over the most we can buy from you in one month. Remove a few cards and try again; the limit resets every month.",
     "BUYLIST_RAW_ONLY": "We only buy raw cards in Near Mint; graded slabs and sealed product are not quoted here.",
     "LANGUAGE_NOT_ELIGIBLE": "This card has no Spanish offer; keep it as English.",
@@ -11809,7 +11829,7 @@
     "emptySearch": "We couldn't find accessories matching “{q}”.",
     "loadError": "We couldn't load the accessories.",
     "retry": "Retry",
-    "signedInNotice": "Accessories are bought with home delivery. Soon from your account too.",
+    "signedInNotice": "With your account, accessories and energies are kept in your vault and you withdraw them with your cards.",
     "addedToast": "Added to cart",
     "categoryWithType": "{category} · {type}",
     "energyName": "{type} Energy",

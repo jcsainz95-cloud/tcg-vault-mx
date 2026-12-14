@@ -119,14 +119,13 @@ describe('AC-F3 · ficha de accesorio', () => {
 });
 
 describe('AC-UX-4 · ficha con sesión abierta', () => {
-  it('sin selector ni botón; el aviso en su lugar, sin «cerrar sesión»', async () => {
+  it('con selector y botón (van a bóveda); el aviso arriba, sin «cerrar sesión»', async () => {
     session.current = { user: { id: 'u1' }, isAuthenticated: true, ready: true };
     vi.spyOn(api, 'getAccessory').mockResolvedValue(DETAIL);
     renderWithProviders(<AccessoryDetailView id="acc-1" />, 'es');
-    const note = await screen.findByText('Los accesorios se compran con envío a domicilio. Pronto también desde tu cuenta.');
+    const note = await screen.findByText('Con tu cuenta, los accesorios y las energías se guardan en tu bóveda y los retiras con tus cartas.');
     expect(note.closest('[role="note"]')).not.toBeNull();
-    expect(screen.queryByRole('spinbutton', { name: 'Cantidad' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Agregar al carrito' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Agregar al carrito' })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/cerrar sesión|invitado/i);
   });
 });

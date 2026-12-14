@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { createCheckoutSession, getCheckoutQuote, getPublicShippingRule } from '@/lib/api';
@@ -27,7 +27,7 @@ import { UnavailableItemsNotice } from './UnavailableItemsNotice';
 import { clearUnavailableNotice, pruneCandidates, pushUnavailableNotice } from './unavailable-notice';
 import { clearAccessoryNotices } from './accessory-notice';
 import { AccessoryCartNotices } from './AccessoryCartNotices';
-import { SignedInAccessoriesBlock } from './SignedInAccessoriesBlock';
+import { AccessoryCartLines } from './AccessoryCartLines';
 import { CheckoutRetryNotice, PaymentInProgressNotice, type CheckoutRetryOutcome } from './CheckoutRetryNotice';
 import { PrivacySiteNote } from '@/components/legal/PrivacyNoticeLink';
 import { CheckoutLines } from './CheckoutLines';
@@ -127,14 +127,22 @@ export function CheckoutView() {
   // clave (al confirmarlo, la query principal ya tiene la respuesta). Sin código, la petición es la de hoy (I-1).
   const queryClient = useQueryClient();
   const [codeForQuote, setCodeForQuote] = useState<string | null>(null);
-  const quoteKey = (code: string | null) => ['checkout-quote', cart.ids, code] as const;
+  // 💰 §BOVEDA-WA-ACC 2.1: accesorios y paquetes de energías van a bóveda en el mismo pedido (⛔ sin importes).
+  const accessoryLines = useMemo(() => cart.accessories.map((a) => ({ accessoryId: a.id, quantity: a.qty })), [cart.accessories]);
+  const quotePulls = useMemo(() => cart.deckPulls.map((p) => ({ pullToken: p.token, withEnergyBundle: p.withEnergyBundle })), [cart.deckPulls]);
+  const extras = useMemo(() => ({ accessoryLines, deckPulls: quotePulls }), [accessoryLines, quotePulls]);
+  const hasExtras = accessoryLines.length > 0 || cart.deckPulls.some((p) => p.withEnergyBundle);
+  // I-1 / 915: sin accesorios ni paquete, la MISMA llamada de hoy (ni un argumento de más).
+  const fetchQuote = (code?: string) =>
+    hasExtras ? getCheckoutQuote(cart.ids, code, extras) : code ? getCheckoutQuote(cart.ids, code) : getCheckoutQuote(cart.ids);
+  const quoteKey = (code: string | null) => ['checkout-quote', cart.ids, code, accessoryLines, quotePulls] as const;
   const query = useQuery({
     queryKey: quoteKey(codeForQuote),
     // I-1 / 915: sin código, la MISMA llamada de hoy (ni un argumento de más).
-    queryFn: () => (codeForQuote ? getCheckoutQuote(cart.ids, codeForQuote) : getCheckoutQuote(cart.ids)),
+    queryFn: () => fetchQuote(codeForQuote ?? undefined),
     // Solo con sesión: `/checkout/quote` es `customer` y un invitado cotiza por
     // `/checkout/guest/quote` (contrato §4-G.0-3). Así no se dispara un 401 inútil.
-    enabled: cart.ids.length > 0 && ready && isAuthenticated,
+    enabled: (cart.ids.length > 0 || hasExtras) && ready && isAuthenticated,
     // §DSC: al aplicar/quitar un código (MISMO carrito) se conserva el desglose anterior mientras llega el nuevo, para no
     // desmontar el resumen. Si cambió el carrito, la conducta de hoy (sin placeholder: la poda lee datos frescos).
     placeholderData: (prev, prevQuery) => (prevQuery && sameCart(prevQuery.queryKey[1], cart.ids) ? prev : undefined),
@@ -142,7 +150,7 @@ export function CheckoutView() {
   const dsc = useDiscountCode({
     screen: 'vault',
     evaluate: (code) =>
-      queryClient.fetchQuery({ queryKey: quoteKey(code), queryFn: () => getCheckoutQuote(cart.ids, code), gcTime: DISCOUNT_QUOTE_GC_MS }).then((r) => r.discount),
+      queryClient.fetchQuery({ queryKey: quoteKey(code), queryFn: () => fetchQuote(code), gcTime: DISCOUNT_QUOTE_GC_MS }).then((r) => r.discount),
     current: query.isPlaceholderData ? undefined : query.data?.discount,
   });
   useEffect(() => {
@@ -291,7 +299,7 @@ export function CheckoutView() {
       // 💰 §DSC.6: el código confirmado (sin él, el cuerpo de hoy).
       // §LAK/§SPEI: sin elegir nada nuevo, la MISMA llamada de hoy (ni un argumento de más).
       // La cuenta solo compra a bóveda: nunca envía `fulfillment` (el servidor da 400).
-      const opts = useSpei ? { paymentMethod: 'spei' as const } : undefined;
+      const opts = useSpei || hasExtras ? { ...(useSpei ? { paymentMethod: 'spei' as const } : {}), ...(hasExtras ? extras : {}) } : undefined;
       const res = opts
         ? await createCheckoutSession(cart.ids, undefined, dsc.code ?? undefined, opts)
         : dsc.code
@@ -460,12 +468,6 @@ export function CheckoutView() {
       <UnavailableItemsNotice className="gutter mb-6 max-w-[680px]" />
 
       {/* §AC-UX.4 (AC-F7): carrito SOLO de accesorios con sesión ⇒ sin cotización ni botón de pago; queda el bloque. */}
-      {cart.ids.length === 0 && (
-        <div className="gutter max-w-[680px] pb-14">
-          <SignedInAccessoriesBlock accessories={cart.accessories} onRemove={cart.removeAccessory} />
-        </div>
-      )}
-
       <QueryState
         isLoading={query.isLoading}
         isError={query.isError}
@@ -491,7 +493,19 @@ export function CheckoutView() {
               )}
 
               {/* §AC-UX.4 (AC-F7): los accesorios del carrito local van APARTE, no suman y ⛔ nunca se mandan. */}
-              <SignedInAccessoriesBlock accessories={cart.accessories} onRemove={cart.removeAccessory} />
+              <AccessoryCartLines
+                lines={data.accessoryLines ?? []}
+                bundles={data.energyBundles ?? []}
+                qtyOf={(id) => cart.accessories.find((a) => a.id === id)?.qty}
+                onQty={(id, q) => cart.setAccessoryQty(id, q)}
+                onRemove={(id) => cart.removeAccessory(id)}
+                onRemoveBundle={(slug) => cart.setBundle(slug, false)}
+              />
+              {(data.accessoryLines?.length ?? 0) + (data.energyBundles?.length ?? 0) > 0 && (
+                <p data-testid="accessories-to-vault" role="note" className="mt-3 max-w-[620px] text-sm leading-relaxed text-muted">
+                  {t('accessories.toVaultNote')}
+                </p>
+              )}
 
               {!isDesktop && <div className="mt-6">{notices}</div>}
 

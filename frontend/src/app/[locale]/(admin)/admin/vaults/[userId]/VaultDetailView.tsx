@@ -13,6 +13,7 @@ import { MasterSetPanel } from '@/components/master-set/MasterSetPanel';
 import { SealedVaultPanel } from '@/components/domain/SealedVaultPanel';
 import { PhysicalInventoryPanel, physicalInventoryQueryKey } from './PhysicalInventoryPanel';
 import { customerDisplayName } from '../customer-name';
+import { WhatsappButton } from '../../m4/WhatsappButton';
 import { VAULT_DETAIL_TABS, type VaultDetailTab } from './tabs';
 
 /**
@@ -84,6 +85,14 @@ export function VaultDetailView({ userId, initialTab }: { userId: string; initia
               <h1 className="font-mono text-sm uppercase tracking-[0.06em] text-accent">{tName('tag')}</h1>
             )}
             <span className="break-all font-mono text-xs text-text">{owner.email}</span>
+            <WhatsappButton
+              phone={owner.phone}
+              recipientName={owner.name}
+              folio=""
+              variant="vault"
+              testId="vault-detail-whatsapp"
+              className="mt-2 self-start"
+            />
           </div>
         ) : null}
       </div>

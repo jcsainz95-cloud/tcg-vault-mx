@@ -117,11 +117,11 @@ describe('VaultView · pestaña Master set (v1.20, vista (iii))', () => {
  * aterrizaje «Retiro solicitado» que deja /shipments al pagar.
  */
 describe('VaultView · pestaña «Retiros» (§33.4)', () => {
-  it('cuatro pestañas con role=tab; el CTA de cabecera dice «Solicitar retiro» → /shipments', async () => {
+  it('cinco pestañas con role=tab; el CTA de cabecera dice «Solicitar retiro» → /shipments', async () => {
     renderWithProviders(<VaultView />, 'es');
     await screen.findByText('Blastoise');
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Piezas', 'Master set', 'Sellado', 'Retiros']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Piezas', 'Master set', 'Sellado', 'Accesorios', 'Retiros']);
     expect(screen.getByRole('tab', { name: 'Piezas' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('link', { name: 'Solicitar retiro' })).toHaveAttribute('href', '/shipments');
     // El «Retirar» por pieza no cambia (§33.4).

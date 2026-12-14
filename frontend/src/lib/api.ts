@@ -106,6 +106,8 @@ import type {
   RejectBuylistItemsRequest,
   RejectBuylistItemsResponse,
   WithdrawalDeliveredPreviewDTO,
+  VaultAccessoriesResponse,
+  VaultWithdrawalAccessoryInput,
   CreateWithdrawalDeliveredRefundRequest,
   CreateWithdrawalDeliveredRefundResponse,
   RefundDeliveredItemResponse,
@@ -1359,12 +1361,22 @@ function mockRequirePhone(): void {
  */
 export const MOCK_QUOTE_ITEM_KEYS = ['inventoryItemId', 'card', 'version', 'finishLabel', 'unitPriceCents'] as const;
 
-export async function getCheckoutQuote(inventoryItemIds: string[], discountCode?: string): Promise<CheckoutQuoteResponse> {
+export async function getCheckoutQuote(
+  inventoryItemIds: string[],
+  discountCode?: string,
+  /** §BOVEDA-WA-ACC 2.1 (aditivo): accesorios y decks a bóveda. ⛔ Sin importes. Sin ellos, el cuerpo es el de hoy. */
+  extras?: { accessoryLines?: AccessoryLineInput[]; deckPulls?: DeckPullInput[] },
+): Promise<CheckoutQuoteResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     // 💰 §DSC.6 / I-1: sin código el cuerpo es EXACTAMENTE el de hoy (la llave no viaja).
     return apiRequest<CheckoutQuoteResponse>('/checkout/quote', {
       method: 'POST',
-      body: { inventoryItemIds, ...discountCodeField(discountCode) },
+      body: {
+        inventoryItemIds,
+        ...(extras?.accessoryLines?.length ? { accessoryLines: extras.accessoryLines } : {}),
+        ...(extras?.deckPulls?.length ? { deckPulls: extras.deckPulls } : {}),
+        ...discountCodeField(discountCode),
+      },
     });
   }
   mockRequirePhone();
@@ -1489,7 +1501,7 @@ export async function createCheckoutSession(
   billingProfileId?: string,
   discountCode?: string,
   /** §LAK/§SPEI (aditivo): sin él, el cuerpo es el de hoy (`ship`/`card` por defecto en el servidor). */
-  options?: { paymentMethod?: PaymentMethodKind },
+  options?: { paymentMethod?: PaymentMethodKind; accessoryLines?: AccessoryLineInput[]; deckPulls?: DeckPullInput[] },
 ): Promise<CheckoutSessionResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<CheckoutSessionResponse>('/checkout/session', {
@@ -1498,6 +1510,8 @@ export async function createCheckoutSession(
       body: {
         inventoryItemIds,
         billingProfileId,
+        ...(options?.accessoryLines?.length ? { accessoryLines: options.accessoryLines } : {}),
+        ...(options?.deckPulls?.length ? { deckPulls: options.deckPulls } : {}),
         ...(options?.paymentMethod === 'spei' ? { paymentMethod: 'spei' } : {}),
         ...measurementBodyField(),
         ...visitOriginBodyField(),
@@ -1923,16 +1937,24 @@ export async function deleteAddress(id: string): Promise<void> {
 }
 
 // ---------- Retiros / envíos ----------
+/** §BOVEDA-WA-ACC 2.6: `GET /vault/accessories` — accesorios en custodia (unidades; ⛔ sin precio). */
+export async function getVaultAccessories(): Promise<VaultAccessoriesResponse> {
+  if (!(MOCKS_BUILD && config.useMocks)) return apiRequest<VaultAccessoriesResponse>('/vault/accessories');
+  return delay({ data: [] });
+}
+
 export async function getShipmentQuote(
   inventoryItemIds: string[],
   addressId: string,
   discountCode?: string,
+  /** §BOVEDA-WA-ACC 2.6 (aditivo): accesorios del retiro; mismo envío y un solo cobro. */
+  accessories?: VaultWithdrawalAccessoryInput[],
 ): Promise<ShipmentQuoteResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<ShipmentQuoteResponse>('/shipments/quote', {
       method: 'POST',
       // 💰 §DSC.6/§DSC.8: `discountCode` solo si hay (I-1).
-      body: { inventoryItemIds, addressId, ...discountCodeField(discountCode) },
+      body: { inventoryItemIds, addressId, ...(accessories?.length ? { accessories } : {}), ...discountCodeField(discountCode) },
     });
   }
   const SHIPPING = 17500; // MOCK: dial M10 default.
@@ -2007,11 +2029,12 @@ export async function createShipment(
   inventoryItemIds: string[],
   addressId: string,
   discountCode?: string,
+  accessories?: VaultWithdrawalAccessoryInput[],
 ): Promise<ShipmentCreateResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<ShipmentCreateResponse>('/shipments', {
       method: 'POST',
-      body: { inventoryItemIds, addressId, ...discountCodeField(discountCode) },
+      body: { inventoryItemIds, addressId, ...(accessories?.length ? { accessories } : {}), ...discountCodeField(discountCode) },
       headers: { 'Idempotency-Key': idempotencyKey() },
     });
   }

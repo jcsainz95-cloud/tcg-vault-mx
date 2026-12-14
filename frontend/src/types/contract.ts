@@ -1543,6 +1543,11 @@ export interface CheckoutQuoteResponse {
   ownReservation?: OwnReservationDTO | null;
   /** 💰 §DSC.6 (v1.110): presente SOLO si el request trajo `discountCode` (I-1). */
   discount?: DiscountQuoteDTO;
+  /** §BOVEDA-WA-ACC 2.1 (aditivas): con cuenta, accesorios y paquetes a bóveda; misma forma que la cotización de invitado. */
+  accessoryLines?: QuoteAccessoryLineDTO[];
+  energyBundles?: EnergyBundleDTO[];
+  unavailableAccessories?: UnavailableAccessoryDTO[];
+  unavailableBundles?: UnavailableBundleDTO[];
 }
 
 export interface CheckoutSessionResponse {
@@ -2367,7 +2372,7 @@ export interface VaultPreparationOrderDTO {
   requestedAt: string; // VaultPlacement.createdAt (= momento de la liquidación)
   // v1.79.2 — TITULAR = fullName ENTERO; email = segunda línea (desempate). `fullName` null ⇔ nombre
   // en blanco O fabricado del correo (nameSource 'derived'). ⛔ `lastName` no se pinta en esta tarjeta.
-  customer: { userId: string; email: string; lastName: string | null; fullName: string | null };
+  customer: { userId: string; email: string; lastName: string | null; fullName: string | null; /** §BOVEDA-WA-ACC 1.3: solo staff; null/ausente ⇒ sin botón de WhatsApp. */ phone?: string | null };
   suggestedLocation: VaultLocationSuggestion; // §M4-VAULT.4 (un cliente = un cajón)
   preparation: VaultPreparationStateDTO; // §M4-VAULT.10
   items: VaultPreparationItemDTO[];
@@ -2507,7 +2512,7 @@ export type LocationNotAvailableDetails =
 // ---- §M4-VAULT.11 · GET /admin/vaults/:userId/physical-inventory (operador+) ----
 export interface CustomerPhysicalInventoryDTO {
   // name = MISMA regla que customer.fullName de la cola: null si en blanco o nameSource 'derived'.
-  owner: { userId: string; name: string | null; email: string };
+  owner: { userId: string; name: string | null; email: string; /** §BOVEDA-WA-ACC 1.3: solo staff. */ phone?: string | null };
   drawer:
     | { kind: 'none' }
     | { kind: 'single'; location: CustomerDrawerRef }
@@ -4148,6 +4153,8 @@ export interface VaultOwnerRefDTO {
   // (iii) del propio cliente sigue emitiendo `User.name`.
   name: string | null;
   email?: string;
+  /** §BOVEDA-WA-ACC 1.3: solo en las vistas de staff; ausente/null ⇒ sin botón de WhatsApp. */
+  phone?: string | null;
 }
 
 // v1.20: variante = (carta, acabado) con finish ∈ Card.availableFinishes (universo esperado).
@@ -4965,6 +4972,9 @@ export interface AdminVaultSummaryDTO {
   pieceCount: number;
   totalValueMxnCents: number;
   pendingPriceCount: number;
+  /** §BOVEDA-WA-ACC 1.3 / 2.5: teléfono (solo staff) y unidades de accesorio en custodia (no entran a valor ni a piezas). */
+  phone?: string | null;
+  accessoryUnits?: number;
   /** §BOVEDA-COBRADA-SIN-PIEZAS (por confirmar): pedidos pagados con piezas sin asignar. Se lee por `vaultMissingPieces`. */
   unassignedPaidOrders?: { orderId: string; orderNumber?: string | null; missingCount: number }[];
 }
@@ -9994,4 +10004,21 @@ export interface SetItemPatternResponse {
   to: { cardProductId: number | null; finish: Finish };
   unitPriceCents: number | null;
   priceRefreshQueued: boolean;
+}
+
+// ===== §BOVEDA-WA-ACC 2.5/2.6: accesorios en custodia y retiro =====
+export interface VaultAccessoryDTO {
+  accessoryId: string;
+  name: string;
+  category: string;
+  photoVersion: number;
+  units: number;
+  lines: { orderId: string; orderNumber: string | null; units: number }[];
+}
+export interface VaultAccessoriesResponse {
+  data: VaultAccessoryDTO[];
+}
+export interface VaultWithdrawalAccessoryInput {
+  accessoryId: string;
+  quantity: number;
 }

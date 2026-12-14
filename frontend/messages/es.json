@@ -672,6 +672,7 @@
       "bundleTitle": "Paquete de energías — {deck}",
       "bundleLoose": "Sueltas: {amount}",
       "bundlePhotoFallback": "ENERGÍAS",
+      "toVaultNote": "Los accesorios y las energías de este pago se guardan en tu bóveda. Pídelos cuando quieras junto con tus cartas, con un solo envío.",
       "notInThisPayment": "NO VAN EN ESTE PAGO",
       "qty": "×{qty}",
       "boxHint": "Calculado por el tamaño de la caja que necesita tu pedido.",
@@ -836,7 +837,15 @@
       "pieces": "Piezas",
       "masterSet": "Master set",
       "sealed": "Sellado",
+      "accessories": "Accesorios",
       "withdrawals": "Retiros"
+    },
+    "accessories": {
+      "title": "Accesorios en tu bóveda",
+      "empty": "Aún no tienes accesorios en custodia. Los que compres con envío a bóveda aparecerán aquí.",
+      "units": "{units, plural, one {# unidad} other {# unidades}}",
+      "fromOrders": "Pedidos: {orders}",
+      "withdrawCta": "Retirar con mis cartas"
     },
     "requestWithdrawal": "Solicitar retiro",
     "withdrawalRequested": "Retiro solicitado. Aquí verás su avance.",
@@ -1025,6 +1034,13 @@
     }
   },
   "shipments": {
+    "accessories": {
+      "title": "Accesorios y energías en tu bóveda",
+      "hint": "Salen en el mismo envío que tus cartas: un solo cobro de envío.",
+      "available": "{units, plural, one {# disponible} other {# disponibles}}",
+      "qtyAria": "Cantidad de {name} a retirar",
+      "empty": "Sin accesorios en custodia."
+    },
     "title": "Solicitar retiro",
     "backToVault": "Mi bóveda",
     "shipTo": "Envío a: {name} · {city}, {state}",
@@ -3528,6 +3544,8 @@
       "whatsappAria": "Escribir por WhatsApp a {name} sobre el pedido {folio}",
       "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
       "whatsappMsgLak": "Hola {name}, te escribimos de TCG HUNT para agendar la entrega de tu pedido {folio} en Lak Rincón Deli.",
+      "whatsappMsgVault": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda (pedido {folio}).",
+      "whatsappMsgVaultNoOrder": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda.",
       "statusActions": {
         "enviado": "Marcar enviado",
         "entregado": "Marcar entregado",
@@ -11312,6 +11330,8 @@
     "ITEM_NOT_SETTLED": "Solo puedes retirar cartas liquidadas (settled).",
     "ADDRESS_NOT_MX": "Solo enviamos a direcciones dentro de México.",
     "ITEM_IN_ANOTHER_SHIPMENT": "Esta carta ya está en otro envío.",
+    "ACCESSORY_CUSTODY_INSUFFICIENT": "No tienes tantas unidades de ese accesorio en tu bóveda. Revisa la cantidad y vuelve a intentar.",
+    "BUNDLE_PARTIALLY_WITHDRAWN": "Este paquete de energías ya tiene piezas retiradas, así que no se puede reembolsar completo.",
     "BUYLIST_LIMIT_EXCEEDED": "Esta cotización pasa el máximo que te podemos comprar en un mes. Quita algunas cartas y vuelve a intentar; el tope se renueva cada mes.",
     "BUYLIST_RAW_ONLY": "Solo compramos cartas sueltas (raw) en Near Mint; las gradeadas y el sellado no entran al cotizador.",
     "LANGUAGE_NOT_ELIGIBLE": "Esta carta no tiene oferta en español; déjala en inglés.",
@@ -11809,7 +11829,7 @@
     "emptySearch": "No encontramos accesorios con «{q}».",
     "loadError": "No pudimos cargar los accesorios.",
     "retry": "Reintentar",
-    "signedInNotice": "Los accesorios se compran con envío a domicilio. Pronto también desde tu cuenta.",
+    "signedInNotice": "Con tu cuenta, los accesorios y las energías se guardan en tu bóveda y los retiras con tus cartas.",
     "addedToast": "Agregado al carrito",
     "categoryWithType": "{category} · {type}",
     "energyName": "Energía {type}",

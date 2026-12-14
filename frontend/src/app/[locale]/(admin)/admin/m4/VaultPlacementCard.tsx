@@ -33,6 +33,7 @@ import type {
   VaultPreparationOrderDTO,
 } from '@/types/contract';
 import { CustomerNameBlock } from '../vaults/CustomerNameBlock';
+import { WhatsappButton } from './WhatsappButton';
 import { AgeStamp, CardInfo, LABEL, SetGroupedList, TAG, ZonedLocationColumn, useZonedLabel } from './prep-shared';
 
 /**
@@ -368,6 +369,14 @@ export function VaultPlacementCard({
         />
         {/* H-6: el detalle del cliente ya tiene URL propia ⇒ el enlace lleva a SU pestaña, no a la
             lista general (§36.1). */}
+        <WhatsappButton
+          phone={order.customer.phone}
+          recipientName={order.customer.fullName}
+          folio={folio}
+          variant="vault"
+          testId={`prep-whatsapp-${placementId}`}
+          className="self-start"
+        />
         <Link
           href={`/admin/vaults/${order.customer.userId}?tab=physical`}
           className="self-start text-sm text-text underline underline-offset-4 hover:text-accent focus-visible:shadow-focus focus-visible:outline-none"

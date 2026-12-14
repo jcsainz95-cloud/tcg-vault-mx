@@ -136,13 +136,13 @@ describe('AC-F2 · listado de accesorios', () => {
 });
 
 describe('AC-UX-4 (AC-F7) · con sesión abierta', () => {
-  it('ninguna teja tiene «Agregar»; el aviso aparece UNA vez y no habla de cerrar sesión', async () => {
+  it('las tejas conservan «Agregar» (van a bóveda); el aviso aparece UNA vez y no habla de cerrar sesión', async () => {
     session.current = { user: { id: 'u1' }, isAuthenticated: true, ready: true };
     mockList();
     renderWithProviders(<AccessoriesShopView />, 'es');
     await screen.findByTestId('accessory-tile-acc-1');
-    expect(screen.queryAllByRole('button', { name: /^Agregar/ })).toHaveLength(0);
-    const notes = screen.getAllByText('Los accesorios se compran con envío a domicilio. Pronto también desde tu cuenta.');
+    expect(screen.queryAllByRole('button', { name: /^Agregar/ }).length).toBeGreaterThan(0);
+    const notes = screen.getAllByText('Con tu cuenta, los accesorios y las energías se guardan en tu bóveda y los retiras con tus cartas.');
     expect(notes).toHaveLength(1);
     expect(notes[0].closest('[role="note"]')?.textContent ?? '').not.toMatch(/cerrar sesión|sign out|invitado/i);
   });

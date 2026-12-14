@@ -136,13 +136,12 @@ PF-S1 BAJA (backend, caduca 2027-01-31): `order-retry.controller.ts:8` responde 
 - B-1: la corrida escribe `max(Pm, mínimo)` en la fila de la pieza liberada (`SaleDecisionService.releasedOwnerPm`, extraído de `decide`, + `applyCostFloorToSale(…, pm)`); fila, ficha, quote, `salesFor`, `decide` y pedido coinciden. I-1/PISO-S1: release de SKU y pieza con `dbNow(tx)`; re-encolado por frescura con tope (1.º inmediato, luego 500 ms×n, máx. 3 por SKU, `deferAttempts`) y solo de los SKU diferidos (m-2). m-3: D9-6 con `timeout` 60 s en su tx. Sin migración ni contrato.
 - I-2: `piso-costo-m8` (1)(1b)(1c)(1d)(1e)(1f)(1g)(1h)(1i)(4) y `piso-costo-f1` PC-26b (B-1). Mutantes M1,M5,M7,M8,M9,M10,M11,M12 (sin tope),M13 (`new Date()` en release),M14 (lote entero): 10/10 mueren.
 
-## Frontend (frontend) — 2026-12-13 · «el panel me saca» + WhatsApp en Preparar · local, sin push · pendiente gate qa
-- Inactividad: `super_admin` exento (`inactivity.tsx`); otros roles (5 min) cierran SOLO local con `clearClientSession` (sin `/auth/logout`, no sube `tokenVersion`). Riesgo: el refresh token del servidor no se revoca al cerrar por inactividad (antes sí); expira por el tope de 7 días.
-- Refresh (`api-client.ts`): solo 401/403 del `/auth/refresh` limpian sesión; 429, 5xx y red conservan tokens y el 401 original propaga.
-- WhatsApp: causa = el botón iba dentro del bloque de dirección, plegado (`hidden sm:flex`) en móvil/paso `collect`. Ahora vive en la cabecera de `ShipPreparationCard` (envío, Lak, retiro, accesorios); sin teléfono válido ⇒ «Sin WhatsApp» atenuado (`whatsappNone` es/en).
-- ABIERTO (arquitecto): `VaultPreparationOrderDTO` (`VaultPlacementCard`) NO trae teléfono (`customer` solo `email`); sin campo no hay botón ahí. Pedir `customer.phone` al contrato.
-- Medido: tsc 0; eslint 0 en lo tocado; vitest m4 + inactivity + api-client + session 395/395 (29 archivos).
-
+## Frontend (frontend) — 2026-12-14 · §BOVEDA-WA-ACC (BWA-1..20, lado front) · local, sin push · pendiente gate qa + seguridad-lead
+- WhatsApp bóveda: `WhatsappButton variant="vault"` en `VaultPlacementCard` y cabecera de `VaultDetailView`; lee `customer.phone`/`owner.phone` (sin teléfono: nada). Fila de `VaultsView` NO hecha (opcional 1.1c).
+- Checkout con cuenta: `getCheckoutQuote`/`createCheckoutSession` mandan `accessoryLines`/`deckPulls` solo si hay (sin ellos, llamada idéntica a hoy); `CheckoutView` pinta `AccessoryCartLines` + nota de bóveda; tienda/ficha/decks vuelven a mostrar «Agregar» con sesión.
+- Bóveda: pestaña «Accesorios» (`VaultAccessoriesPanel`, `GET /vault/accessories`, solo unidades). Retiro (`ShipmentsView`): steppers por accesorio, `accessories` en quote y create, un solo envío/cobro; errores 409 `ACCESSORY_CUSTODY_INSUFFICIENT` y `BUNDLE_PARTIALLY_WITHDRAWN` en es/en.
+- ABIERTO (arquitecto): forma de los renglones de accesorio en `VaultPreparationOrderDTO` (2.4) y URL de foto desde `photoVersion` (sin ella, la foto es el respaldo con texto); retiro solo de accesorios (¿cobra `shipment_fee`? 2.6 dice «como hoy»); ficha staff `GET /admin/vaults/:userId/accessories` sin UI.
+- Medido: tsc 0; eslint 0 errores en lo tocado; vitest 896/896 (86 archivos). Móvil: clases min-h-11/min-w-0/flex-wrap, NO medido en navegador real.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

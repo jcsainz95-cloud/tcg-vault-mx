@@ -161,14 +161,14 @@ describe('AC-UX-7 · el recuadro del paquete', () => {
 });
 
 describe('AC-UX-4 · ficha del deck con sesión', () => {
-  it('precios visibles; en vez de los botones, el aviso una vez por bloque', () => {
+  it('precios visibles; los botones siguen (van a bóveda) y el aviso sale una vez por bloque', () => {
     session.current = { user: { id: 'u' }, isAuthenticated: true, ready: true };
     render(offered);
-    expect(screen.queryByRole('button', { name: /Agregar 8 Energía/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Agregar paquete' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Agregar 8 Energía/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agregar paquete' })).toBeInTheDocument();
     expect(screen.getByText(/5\.00 c\/u/)).toBeInTheDocument();
     expect(
-      screen.getAllByText('Los accesorios se compran con envío a domicilio. Pronto también desde tu cuenta.'),
+      screen.getAllByText('Con tu cuenta, los accesorios y las energías se guardan en tu bóveda y los retiras con tus cartas.'),
     ).toHaveLength(2);
   });
 });

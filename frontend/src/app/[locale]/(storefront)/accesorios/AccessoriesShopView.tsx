@@ -237,7 +237,7 @@ export function AccessoriesShopView({ initialData, initialAgeMs, initialFilters 
           <>
             <div className="grid grid-cols-2 gap-5 sm:grid-cols-3 lg:grid-cols-4 lg:gap-[34px] xl:grid-cols-5">
               {query.data!.items.map((item, i) => (
-                <AccessoryTile key={item.id} item={item} canAdd={!isAuthenticated} onAdd={onAdd} eagerImage={i === 0} />
+                <AccessoryTile key={item.id} item={item} canAdd onAdd={onAdd} eagerImage={i === 0} />
               ))}
             </div>
             <div className="mt-10">

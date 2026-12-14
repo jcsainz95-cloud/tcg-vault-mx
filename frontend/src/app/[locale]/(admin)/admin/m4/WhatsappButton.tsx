@@ -23,6 +23,7 @@ export function WhatsappButton({
   recipientName,
   folio,
   isLak = false,
+  variant,
   testId,
   showWhenMissing = false,
   className = 'ml-2',
@@ -31,6 +32,8 @@ export function WhatsappButton({
   recipientName: string | null | undefined;
   folio: string;
   isLak?: boolean;
+  /** §BOVEDA-WA-ACC 1.4: `vault` ⇒ texto de bóveda (sin `folio`, el mensaje no lleva «pedido»). Sin él, `isLak` decide como hoy. */
+  variant?: 'order' | 'lak' | 'vault';
   testId?: string;
   /** Sin teléfono válido: pinta «Sin WhatsApp» atenuado (no un hueco). Solo las tarjetas de Preparar lo piden. */
   showWhenMissing?: boolean;
@@ -38,7 +41,10 @@ export function WhatsappButton({
 }) {
   const tm4 = useTranslations('admin.m4');
   const name = firstNameOf(recipientName);
-  const href = adminWhatsappUrl(phone, tm4(isLak ? 'whatsappMsgLak' : 'whatsappMsg', { name, folio }));
+  const kind = variant ?? (isLak ? 'lak' : 'order');
+  const msgKey =
+    kind === 'vault' ? (folio ? 'whatsappMsgVault' : 'whatsappMsgVaultNoOrder') : kind === 'lak' ? 'whatsappMsgLak' : 'whatsappMsg';
+  const href = adminWhatsappUrl(phone, tm4(msgKey, { name, folio }));
   if (!href) {
     if (!showWhenMissing) return null;
     return (
