@@ -113,6 +113,42 @@ describe('Espejo · pedido del cliente', () => {
     expect(screen.getByTestId('order-shipping-fee')).toHaveAttribute('data-cents', '17500');
     expect(screen.getByTestId('order-refunds').querySelector('[data-refund-state="succeeded"]')).toHaveAttribute('data-cents', '18000');
     expect(screen.getByTestId('order-line-status-inv-1013')).toHaveAttribute('data-line-status', 'preparing');
+    // reembolso parcial (en proceso) junto al hecho: mismo monto y estado que el servidor
+    const refunds = Array.from(screen.getByTestId('order-refunds').querySelectorAll<HTMLElement>('[data-refund-state]'));
+    expect(refunds.map((r) => `${r.dataset.refundState}:${r.dataset.cents}`)).toEqual(detail.refunds!.map((r) => `${r.state}:${r.amountCents}`));
+    // reemplazo: estado de la línea + la carta que llegó
+    expect(screen.getByTestId('order-line-status-inv-1014')).toHaveAttribute('data-line-status', 'replaced');
+    expect(screen.getByTestId('order-line-replaced-inv-1014')).toHaveTextContent('Te enviamos en su lugar: Eevee (copia equivalente)');
+    // envío con guía y faltante
+    const ship = screen.getByTestId('order-shipments');
+    expect(ship).toHaveTextContent('Estafeta');
+    expect(ship).toHaveTextContent('EST123456789');
+    expect(ship).toHaveTextContent('1 faltante');
+  });
+
+  it('detalle a bóveda: piezas por estado, faltante con oferta (sin monto) y devolución SPEI', async () => {
+    const detail = await api.getOrder('ord-9006');
+    vi.spyOn(api, 'getOrder').mockResolvedValue(detail);
+    renderWithProviders(<OrderDetailView orderId="ord-9006" />, 'es');
+    const pieces = await screen.findByTestId('order-vault-pieces');
+    const rows = Array.from(pieces.querySelectorAll<HTMLElement>('[data-piece-state]')).map((r) => r.dataset.pieceState);
+    expect(rows).toEqual(detail.vaultPieces!.map((p) => p.physical.state));
+    expect(pieces).toHaveTextContent('Por reemplazar');
+    expect(screen.getByTestId('order-vault-status')).toBeInTheDocument();
+    const acc = screen.getByTestId('order-accessories');
+    expect(acc.querySelector('[data-refund-state="offered"]')).toHaveTextContent('Te ofrecemos un reembolso por el faltante.');
+    expect(acc.querySelector('[data-refund-state="offered"]')?.textContent).not.toMatch(/MX\$/);
+    const manual = screen.getByTestId('order-manual-refunds').querySelector('[data-refund-state="pending"]');
+    expect(manual).toHaveAttribute('data-cents', '12000');
+    expect(manual).toHaveTextContent('Por transferir');
+  });
+
+  it('en inglés: mismos campos, textos EN', async () => {
+    const detail = await api.getOrder('ord-9006');
+    vi.spyOn(api, 'getOrder').mockResolvedValue(detail);
+    renderWithProviders(<OrderDetailView orderId="ord-9006" />, 'en');
+    expect(await screen.findByTestId('order-vault-pieces')).toHaveTextContent('To be replaced');
+    expect(screen.getByTestId('order-manual-refunds')).toHaveTextContent('To be transferred');
   });
 
   it('listado: el conteo de accesorios sale del servidor; sin accesorios no se pinta nada (BWA-75)', async () => {

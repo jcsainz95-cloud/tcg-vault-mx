@@ -1752,8 +1752,27 @@ export async function getOrder(orderId: string): Promise<OrderDetailDTO> {
       shippingFeeCents: 17_500,
       refunds: mirrorMock.MIRROR_ORDER_REFUNDS,
       refundedCents: mirrorMock.MIRROR_ORDER_REFUNDS.reduce((a, r) => a + r.amountCents, 0),
+      shipments: mirrorMock.MIRROR_ORDER_SHIPMENTS,
     };
+    detail.items = [...detail.items, mirrorMock.MIRROR_REPLACED_ITEM];
     return delay(detail);
+  }
+  // MOCK §BOVEDA-WA-ACC_4 §4.2: pedido a bóveda con piezas, faltante con oferta y devolución SPEI a mano.
+  if (orderId === mirrorMock.MIRROR_VAULT_ORDER_ID) {
+    return delay({
+      ...fx.mockOrderDetail,
+      id: orderId,
+      orderNumber: 'TCG-009006',
+      status: 'settled',
+      fulfillmentMode: 'vault',
+      publicStatus: 'pagado',
+      shipment: null,
+      vaultStatus: { status: 'in_custody' },
+      vaultPieces: mirrorMock.MIRROR_VAULT_ORDER_PIECES,
+      accessoryLines: mirrorMock.MIRROR_VAULT_ORDER_ACCESSORY_LINES,
+      manualRefunds: mirrorMock.MIRROR_VAULT_ORDER_MANUAL_REFUNDS,
+      manualRefundedCents: 0,
+    } as OrderDetailDTO);
   }
   // v1.68: el detalle hereda `status`/`orderNumber` de la fila del listado cuando existe, para que
   // un `pending` de `/orders` no aterrice en un detalle `settled` (misma fuente, misma verdad).

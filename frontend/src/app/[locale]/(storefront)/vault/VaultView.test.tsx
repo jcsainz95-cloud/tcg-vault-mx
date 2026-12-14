@@ -117,7 +117,7 @@ describe('VaultView · pestaña Master set (v1.20, vista (iii))', () => {
  * aterrizaje «Retiro solicitado» que deja /shipments al pagar.
  */
 describe('VaultView · pestaña «Retiros» (§33.4)', () => {
-  it('cinco pestañas con role=tab; el CTA de cabecera dice «Solicitar retiro» → /shipments', async () => {
+  it('seis pestañas con role=tab; el CTA de cabecera dice «Solicitar retiro» → /shipments', async () => {
     renderWithProviders(<VaultView />, 'es');
     await screen.findByText('Blastoise');
     const tabs = screen.getAllByRole('tab');
@@ -156,10 +156,11 @@ describe('VaultView · pestaña «Retiros» (§33.4)', () => {
     renderWithProviders(<VaultView />, 'es');
     await screen.findByText('Blastoise');
     const pieces = screen.getByRole('tab', { name: 'Piezas' });
-    const master = screen.getByRole('tab', { name: 'Tu cajón' }); // 2.ª pestaña (§BOVEDA-WA-ACC_4 §4.4)
+    const master = screen.getByRole('tab', { name: 'Tu cajón' }); // 2.ª de 6 (§BOVEDA-WA-ACC_4 §4.4)
     const withdrawals = screen.getByRole('tab', { name: 'Retiros' });
     expect(pieces).toHaveAttribute('tabindex', '0');
     expect(master).toHaveAttribute('tabindex', '-1');
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
 
     pieces.focus();
     fireEvent.keyDown(pieces, { key: 'ArrowRight' });

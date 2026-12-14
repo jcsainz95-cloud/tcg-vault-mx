@@ -1563,7 +1563,6 @@ export const mockOrderDetail: OrderDetailDTO = {
   ],
   cfdiStatus: 'registrado',
   invoiceRequested: false,
-  stripePaymentIntentId: 'pi_mock_123',
 };
 
 /**
@@ -1625,7 +1624,6 @@ export const mockOrderDetailLegacy: OrderDetailDTO = {
   ],
   cfdiStatus: 'no_aplica',
   invoiceRequested: false,
-  stripePaymentIntentId: 'pi_mock_legacy',
 };
 
 /**

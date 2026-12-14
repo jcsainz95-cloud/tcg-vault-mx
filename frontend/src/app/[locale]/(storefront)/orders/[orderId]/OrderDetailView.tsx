@@ -162,6 +162,11 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                             {tm(`lineStatus.${it.lineStatus}`)}
                           </p>
                         )}
+                        {it.replacedCard && (
+                          <p data-testid={`order-line-replaced-${it.inventoryItemId}`} className="mt-1 text-[12px] leading-snug text-text">
+                            {tm('replacedBy', { name: it.replacedCard.card.name ?? t('item.unknownCard') })}
+                          </p>
+                        )}
                         <OrderItemStatusLine refund={it.refund} replacement={it.replacement} originRefunded={originRefunded} className="mt-1.5" />
                       </div>
                       {/* El dinero NO vive en el blob (`unitPriceCents` es columna propia de
@@ -208,6 +213,19 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                   {tm('vaultStatus', { status: query.data.vaultStatus.status })}
                 </p>
               )}
+              {(query.data.vaultPieces?.length ?? 0) > 0 && (
+                <section className="mb-8 border-b border-border pb-8" data-testid="order-vault-pieces" aria-label={tm('vaultPiecesTitle')}>
+                  <h2 className="eyebrow">{tm('vaultPiecesTitle')}</h2>
+                  <ul className="mt-2">
+                    {query.data.vaultPieces!.map((p) => (
+                      <li key={p.inventoryItemId} data-piece-state={p.physical.state} className="flex items-center justify-between gap-3 py-1 text-sm text-text">
+                        <span lang="en">{p.cardName}</span>
+                        <span className="font-mono text-[11px] uppercase tracking-label text-muted">{tm(`pieceState.${p.physical.state}`)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {(query.data.shipments?.length ?? 0) > 0 && (
                 <section className="mb-8 border-b border-border pb-8" data-testid="order-shipments" aria-label={tm('shipmentsTitle')}>
                   <h2 className="eyebrow">{tm('shipmentsTitle')}</h2>
@@ -239,6 +257,19 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                     {query.data.refunds!.map((r, i) => (
                       <li key={i} data-refund-state={r.state} data-cents={r.amountCents} className="flex items-center justify-between py-1 text-sm text-text">
                         <span className="text-muted">{tm(`refundState.${r.state}`)}</span>
+                        <span className="tabular">{formatMoneyCents(r.amountCents, locale)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {(query.data.manualRefunds?.length ?? 0) > 0 && (
+                <section className="mt-6" data-testid="order-manual-refunds" aria-label={tm('manualRefundsTitle')}>
+                  <h2 className="eyebrow">{tm('manualRefundsTitle')}</h2>
+                  <ul className="mt-2">
+                    {query.data.manualRefunds!.map((r, i) => (
+                      <li key={i} data-refund-state={r.state} data-cents={r.amountCents} className="flex items-center justify-between py-1 text-sm text-text">
+                        <span className="text-muted">{tm(`manualRefundState.${r.state}`)}</span>
                         <span className="tabular">{formatMoneyCents(r.amountCents, locale)}</span>
                       </li>
                     ))}

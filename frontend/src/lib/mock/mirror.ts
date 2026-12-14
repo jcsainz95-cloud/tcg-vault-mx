@@ -5,6 +5,10 @@
  */
 import type {
   CustomerOrderAccessoryLineDTO,
+  CustomerOrderManualRefundDTO,
+  CustomerOrderShipmentRowDTO,
+  CustomerOrderVaultPieceDTO,
+  OrderItemDTO,
   CustomerPhysicalInventoryDTO,
   CustomerVaultPhysicalInventoryDTO,
   CustomerVaultPhysicalItemDTO,
@@ -77,9 +81,36 @@ export const MIRROR_ORDER_ACCESSORY_LINES: CustomerOrderAccessoryLineDTO[] = [
   { id: 'oal-2', kind: 'accessory', name: 'Sleeves Dragon Shield', photo: null, quantity: 2, unitPriceCents: 18000, lineTotalCents: 36000, refundedQty: 1, deckName: null,
     components: [], missingQty: 1, missingRefund: { state: 'refunded', lastAttemptFailed: false, refundCents: 18000 } },
 ];
+/** Reembolsos del pedido: el faltante de accesorio (hecho) + un reembolso PARCIAL de la carta que no salió (en proceso). */
 export const MIRROR_ORDER_REFUNDS = [
   { amountCents: 18000, state: 'succeeded' as const, kind: 'accessory_missing', createdAt: '2026-09-26T10:00:00Z' },
+  { amountCents: 5000, state: 'pending' as const, kind: 'partial', createdAt: '2026-09-26T11:00:00Z' },
 ];
+/** Envío con guía del pedido directo (§4.2: sin `preparedAt`). */
+export const MIRROR_ORDER_SHIPMENTS: CustomerOrderShipmentRowDTO[] = [
+  { id: 'shp-7008', status: 'guia', kind: 'direct', requestedAt: '2026-09-25T10:00:00Z', carrier: 'Estafeta', trackingNumber: 'EST123456789', trackingUrl: 'https://rastreo.estafeta.com/EST123456789', missingCount: 1 },
+];
+/** Línea reemplazada: llegó otra copia equivalente (`replacedCard`, sin folio). */
+export const MIRROR_REPLACED_ITEM: OrderItemDTO = {
+  inventoryItemId: 'inv-1014',
+  card: { cardId: 'c-eevee', name: 'Eevee', setName: 'Jungle', number: '51', productType: 'raw', rawCondition: 'NM', imageSmallUrl: null },
+  unitPriceCents: 9_000,
+  refund: null,
+  lineStatus: 'replaced',
+  replacedCard: { card: { cardId: 'c-eevee2', name: 'Eevee (copia equivalente)', setName: 'Jungle', number: '51', productType: 'raw', rawCondition: 'NM', imageSmallUrl: null }, finishLabel: null },
+};
+/** Pedido a bóveda (`ord-9006`): piezas por estado, faltante CON OFERTA (aún sin monto) y devolución SPEI a mano. */
+export const MIRROR_VAULT_ORDER_ID = 'ord-9006';
+export const MIRROR_VAULT_ORDER_ACCESSORY_LINES: CustomerOrderAccessoryLineDTO[] = [
+  { id: 'oal-3', kind: 'accessory', name: 'Toploaders 35pt', photo: null, quantity: 2, unitPriceCents: 4000, lineTotalCents: 8000, refundedQty: 0, deckName: null,
+    components: [], missingQty: 1, missingRefund: { state: 'offered', lastAttemptFailed: false } },
+];
+export const MIRROR_VAULT_ORDER_PIECES: CustomerOrderVaultPieceDTO[] = [
+  { inventoryItemId: 'inv-1021', cardName: 'Charizard', physical: { state: 'in_drawer' } },
+  { inventoryItemId: 'inv-1022', cardName: 'Blastoise', physical: { state: 'in_withdrawal' } },
+  { inventoryItemId: 'inv-1023', cardName: 'Venusaur', physical: { state: 'to_replace' } },
+];
+export const MIRROR_VAULT_ORDER_MANUAL_REFUNDS: CustomerOrderManualRefundDTO[] = [{ amountCents: 12000, state: 'pending' }];
 
 // Centinela del candado de bundle (ver sentinel.ts): el literal viaja con el código de este módulo.
 (globalThis as { __thMockBundle?: string }).__thMockBundle = 'th-mock-bundle-sentinel-5c1e';

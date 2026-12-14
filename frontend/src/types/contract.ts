@@ -1518,6 +1518,8 @@ export interface OrderItemDTO {
   unitPriceBeforeDiscountCents?: number;
   /** §BOVEDA-WA-ACC_4 §4.2: estado de la línea sin jerga (`ready` · `replaced` · `preparing`). Ausente ⇒ servidor anterior. */
   lineStatus?: 'ready' | 'replaced' | 'preparing';
+  /** §BOVEDA-WA-ACC_4 §4.2: la carta que llegó en lugar de esta (solo con `lineStatus: 'replaced'`; sin folio ni id interno). */
+  replacedCard?: { card: HistoricalOrderItemCardDTO; finishLabel?: FinishLabel | null };
 }
 
 /**
@@ -1648,7 +1650,6 @@ export interface OrderDetailDTO {
   items: OrderItemDTO[];
   cfdiStatus: CfdiStatus;
   invoiceRequested: boolean;
-  stripePaymentIntentId?: string;
   /** 💰 §DSC.6 (914): solo si la orden lleva código (`DiscountRedemption`); sin él, la clave se omite (I-1). */
   discount?: OrderDiscountDTO;
   /** §BOVEDA-WA-ACC_3 §3.2 + _4 §4.3 (BWA-74/80): accesorios y energías del pedido, con faltante y reembolso. `[]` o ausente ⇒ nada. */
@@ -1659,6 +1660,20 @@ export interface OrderDetailDTO {
   refundedCents?: number;
   shipments?: CustomerOrderShipmentRowDTO[];
   vaultStatus?: { status: string };
+  /** §4.2: piezas del pedido a bóveda con su estado en lenguaje de cliente (⛔ sin folio ni `orderItemId`). */
+  vaultPieces?: CustomerOrderVaultPieceDTO[];
+  /** §4.2: partes SPEI devueltas a mano (monto y estado; ⛔ sin CLABE, actor ni notas). */
+  manualRefunds?: CustomerOrderManualRefundDTO[];
+  manualRefundedCents?: number;
+}
+export interface CustomerOrderVaultPieceDTO {
+  inventoryItemId: string;
+  cardName: string;
+  physical: { state: 'in_drawer' | 'in_withdrawal' | 'withdrawn' | 'to_replace' | 'returned' | 'preparing' };
+}
+export interface CustomerOrderManualRefundDTO {
+  amountCents: number;
+  state: 'pending' | 'paid' | 'cancelled';
 }
 
 // ---- Retiros / envíos (contrato §5) ----
