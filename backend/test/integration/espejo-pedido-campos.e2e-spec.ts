@@ -328,6 +328,22 @@ describe('§BOVEDA-WA-ACC_4 §4.2 — espejo de campos del pedido (Postgres real
     expect(c.body.shipments).toEqual([]);
   });
 
+  it('ESP-S3 un retiro cancelado de OTRO usuario (pieza revendida) no aparece en el pedido del dueño actual, ni en panel ni en cliente', async () => {
+    const a = await db.mkUser('EPC-S3A');
+    const b = await db.mkUser('EPC-S3B');
+    const tok = await db.loginCustomer(b.email!);
+    const drawer = await db.mkDrawer();
+    const v = await db.mkVaultOrder(b.id, { placement: 'placed', locationId: drawer.id });
+    // la pieza fue de A (retiro cancelado de A) y se revendió a B
+    const wd = await db.mkWithdrawal(a.id, [v.pieces[1].id], 'solicitado');
+    await h.prisma.shipmentRequest.update({ where: { id: wd.shipment.id }, data: { status: 'cancelado', cancelReason: 'emptied_by_refund' } });
+    const r = await both(v.order.id, tok);
+    for (const body of [r.a, r.c.body]) {
+      expect(body.vaultPieces.find((p: any) => p.inventoryItemId === v.pieces[1].id)).not.toHaveProperty('withdrawal');
+      expect(JSON.stringify(body)).not.toContain(wd.shipment.id);
+    }
+  });
+
   it('BWA-79 anidado sobre el detalle PREVIO al filtro (el que arma el servicio): 0 subclaves sin clasificar con envío, reembolso, reemplazo y retiro', async () => {
     const u = await db.mkUser('EPC-N1');
     const drawer = await db.mkDrawer();

@@ -16,7 +16,7 @@ import { providerTrackingUrlOf } from '../shipments/customer-timeline';
 import { preparationCardOf } from '../shipments/preparation-view';
 import { finishLabelOf } from '../../common/card-version';
 import { OrderRefundService } from './order-refund.service';
-import { cancelInfoOf, vaultStatusLabelOf, withdrawalStatusLabelOf } from './order-mirror-labels';
+import { cancelInfoOf, PLACEMENT_CANCEL_REASONS, vaultStatusLabelOf, withdrawalStatusLabelOf } from './order-mirror-labels';
 
 export type CustomerLineStatus = 'ready' | 'replaced' | 'preparing';
 
@@ -113,13 +113,14 @@ export class OrderMirrorService {
   /**
    * `inventoryItemId → withdrawal` (BWA-81): el retiro de cada pieza que está en retiro (`in_packed_withdrawal`) —el vivo más reciente— o cuyo
    * retiro MÁS RECIENTE se canceló (con su `cancelLabel`). Una consulta para N piezas. ⛔ Sin `userId`, `preparedAt`, `labelSource` ni operador.
-   * `pieces[].state` es la clase interna de `OrderRefundService.vaultPieces`; el panel y el cliente llaman a ESTA misma función.
+   * `ownerUserId` = dueño del pedido (ESP-S3). `pieces[].state` es la clase interna de `OrderRefundService.vaultPieces`; el panel y el cliente llaman a ESTA misma función.
    */
-  async withdrawalsOfPieces(pieces: readonly { inventoryItemId: string; state: string }[]): Promise<Map<string, PieceWithdrawal>> {
+  async withdrawalsOfPieces(pieces: readonly { inventoryItemId: string; state: string }[], ownerUserId: string | null): Promise<Map<string, PieceWithdrawal>> {
     const out = new Map<string, PieceWithdrawal>();
-    if (pieces.length === 0) return out;
+    // ⛔ ESP-S3: solo retiros DEL DUEÑO DEL PEDIDO (una pieza revendida no hereda el retiro —ni su id ni su `cancelLabel`— de otra persona).
+    if (pieces.length === 0 || !ownerUserId) return out;
     const rows = await this.prisma.shipmentItem.findMany({
-      where: { inventoryItemId: { in: pieces.map((p) => p.inventoryItemId) }, shipmentRequest: { orderId: null, userId: { not: null } } },
+      where: { inventoryItemId: { in: pieces.map((p) => p.inventoryItemId) }, shipmentRequest: { orderId: null, userId: ownerUserId } },
       select: { inventoryItemId: true, shipmentRequest: { select: { id: true, status: true, cancelReason: true, requestedAt: true } } },
     });
     const byPiece = new Map<string, typeof rows>();
@@ -145,6 +146,7 @@ export class OrderMirrorService {
       where: { id: orderId },
       select: {
         fulfillmentMode: true,
+        userId: true,
         vaultPlacement: { select: { status: true, cancelReason: true } },
         items: { select: { inventoryItemId: true, replacedInventoryItemId: true, fulfillmentFailedAt: true } },
         refunds: { orderBy: { createdAt: 'asc' }, select: { amountCents: true, status: true, kind: true, createdAt: true } },
@@ -170,12 +172,12 @@ export class OrderMirrorService {
     }
     const manual = await this.prisma.manualRefund.findMany({ where: { orderId }, orderBy: { createdAt: 'asc' }, select: { amountCents: true, status: true } });
     const pieces = order.fulfillmentMode === 'vault' ? await this.refunds.vaultPieces(orderId) : undefined;
-    const withdrawals = pieces ? await this.withdrawalsOfPieces(pieces) : new Map<string, PieceWithdrawal>();
+    const withdrawals = pieces ? await this.withdrawalsOfPieces(pieces, order.userId) : new Map<string, PieceWithdrawal>();
     return {
       lineStatus,
       replacedCard,
       shipments: await this.shipmentsOf(orderId),
-      ...(order.vaultPlacement ? { vaultStatus: { status: order.vaultPlacement.status, label: vaultStatusLabelOf(order.vaultPlacement.status, order.vaultPlacement.cancelReason), ...(order.vaultPlacement.status === 'cancelled' && order.vaultPlacement.cancelReason ? { cancelReason: order.vaultPlacement.cancelReason } : {}) } } : {}),
+      ...(order.vaultPlacement ? { vaultStatus: { status: order.vaultPlacement.status, label: vaultStatusLabelOf(order.vaultPlacement.status, order.vaultPlacement.cancelReason), ...(order.vaultPlacement.status === 'cancelled' && order.vaultPlacement.cancelReason && PLACEMENT_CANCEL_REASONS.has(order.vaultPlacement.cancelReason) ? { cancelReason: order.vaultPlacement.cancelReason } : {}) } } : {}),
       ...(pieces
         ? {
             vaultPieces: pieces.map((p) => ({

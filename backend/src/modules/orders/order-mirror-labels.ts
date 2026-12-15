@@ -23,6 +23,9 @@ export const CANCEL_REASON_LABEL: Record<string, string> = {
 
 export const cancelLabelOf = (reason: string | null | undefined): string => (reason ? CANCEL_REASON_LABEL[reason] : undefined) ?? 'Cancelado';
 
+/** Razones de BAJA de la colocación que pueden viajar crudas (lista blanca; ESP-S3). */
+export const PLACEMENT_CANCEL_REASONS: ReadonlySet<string> = new Set(['full_refund', 'chargeback', 'nothing_to_place']);
+
 /** Colocación del pedido a bóveda → `vaultStatus.label`. */
 export function vaultStatusLabelOf(status: string, cancelReason: string | null | undefined): string {
   if (status === 'pending') return 'Por colocar en tu bóveda';

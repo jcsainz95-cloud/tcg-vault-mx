@@ -1,3 +1,4 @@
+import { PLACEMENT_CANCEL_REASONS } from './order-mirror-labels';
 /**
  * §BOVEDA-WA-ACC_4 §4.2 (BWA-79/81) — clasificación ANIDADA de la lista blanca y textos de cliente. Unitaria (sin BD): usa los
  * constructores REALES de los bloques (`clientRefundOf`, `speiBlockOf`, `pickupDtoOf`) para que un campo nuevo sin clasificar ponga CI en rojo.
@@ -77,5 +78,12 @@ describe('BWA-81 — textos de cliente', () => {
     expect(vaultStatusLabelOf('cancelled', 'nothing_to_place')).toBe('Sin piezas por guardar');
     expect(vaultStatusLabelOf('cancelled', null)).toBe('Cancelado');
     expect(vaultStatusLabelOf('cancelled', 'otro')).toBe('Cancelado');
+  });
+});
+
+describe('ESP-S3 lista blanca de la BAJA de colocación', () => {
+  it('solo viajan crudos los códigos del enum VaultPlacementCancelReason', () => {
+    expect([...PLACEMENT_CANCEL_REASONS].sort()).toEqual(['chargeback', 'full_refund', 'nothing_to_place']);
+    expect(PLACEMENT_CANCEL_REASONS.has('codigo_interno')).toBe(false);
   });
 });
