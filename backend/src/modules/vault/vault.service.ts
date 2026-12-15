@@ -304,13 +304,13 @@ export class VaultService {
         gradingCompany: item.gradingCompany ?? undefined,
         gradeValue: item.gradeValue ?? undefined,
         ownershipStatus: item.ownershipStatus,
-        // EXCEPCIÓN `_4` §4.1 (dueño 2026-12-15): una pieza con caso «Por reponer» abierto se ve NORMAL (en custodia, sin `replacement`).
+        // EXCEPCIÓN `_4` §4.1 (dueño 2026-12-15; ESP-R3-2: motivo `pending` («en proceso», mismo hint que `not_in_custody` en el front), no `not_in_custody`): una pieza con caso «Por reponer» abierto se ve NORMAL (en custodia, sin `replacement`).
         status: openCase ? 'in_custody' : item.status,
         // v1.17: etapa del envío activo, deep-link y flag anti doble-retiro.
         shipmentState,
         activeShipmentId,
         withdrawable,
-        withdrawableReason: withdrawableReason === 'replacing' ? 'not_in_custody' : withdrawableReason,
+        withdrawableReason: withdrawableReason === 'replacing' ? 'pending' : withdrawableReason,
         // v2.1.6 (S48-M2): el cliente NO es `vault_operator+`, así que la PROCEDENCIA no viaja. Su
         // bóveda es superficie autenticada pero no operativa: el dueño de la carta necesita el VALOR
         // y su frescura, no de qué feed salió ni si alguien lo fijó a mano.

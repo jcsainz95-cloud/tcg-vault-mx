@@ -78,7 +78,9 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
     expect(close.body.outcome).toBe('closed_nothing_to_ship');
     let o = await db.clientOrder(d.order.id, tok);
     expect(o.body.status).toBe('settled'); // el webhook `charge.refunded` aún no llegó
-    expect(o.body.publicStatus).toBe('reembolsado'); // la regla v1.80: todo devuelto por Stripe
+    const rr0 = await h.prisma.paymentRefund.findMany({ where: { orderId: d.order.id } });
+    // la regla v1.80 «todo devuelto ⇒ reembolsado» cuenta SOLO `succeeded` (ESP-R3-1, `_4` §4.1): con filas `submitted` aún no
+    expect(o.body.publicStatus).toBe(rr0.every((r) => r.status === 'succeeded') ? 'reembolsado' : 'en_revision');
     expect(o.body.refundedCents).toBeLessThanOrEqual(OWNER_EXAMPLE.totalCents); // solo `succeeded`
     expect(o.body.shipment).toMatchObject({ status: 'cancelado' });
     expect(o.body.shipment).not.toHaveProperty('missingCount');
@@ -90,6 +92,7 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
     for (const r of rr) await h.prisma.paymentRefund.update({ where: { id: r.id }, data: { status: 'succeeded', stripeRefundId: r.stripeRefundId ?? `re_po2_${r.id}`, submittedAt: r.submittedAt ?? new Date(), succeededAt: new Date() } });
     o = await db.clientOrder(d.order.id, tok);
     expect(o.body.refundedCents).toBe(OWNER_EXAMPLE.totalCents);
+    expect(o.body.publicStatus).toBe('reembolsado');
     expect(o.body.items.map((i: any) => i.refund?.amountCents)).toEqual(expect.arrayContaining([52430, 31458]));
     expect(o.body.items.every((i: any) => i.lineStatus === 'refunded' && !('reason' in i.refund))).toBe(true);
     // contracargo de un directo ⇒ envío cancelado + orden chargeback ⇒ en_revision
@@ -147,14 +150,14 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
       else await h.prisma.shipmentRequest.upsert({ where: { id: d.shipment.id }, create: { id: d.shipment.id, orderId: d.order.id, addressSnapshot: d.shipment.addressSnapshot as object, status: c.shipment as never, shippingFeeCents: 0, ivaCents: 0, processingFeeCents: 0, totalCents: 0, priceConvention: 'IVA_INCLUSIVE', feeConvention: 'FEE_ON_TOP' }, update: { status: c.shipment as never } });
       await h.prisma.paymentRefund.deleteMany({ where: { orderId: d.order.id } });
       if (c.refundAll) {
-        await h.prisma.paymentRefund.create({ data: { idempotencyKey: `po3:${d.order.id}`, kind: 'order_remaining', orderId: d.order.id, amountCents: d.order.totalCents, merchandiseCents: d.order.totalCents, merchandiseIvaCents: 0, shippingCents: 0, shippingIvaCents: 0, processingFeeCents: 0, status: 'submitted', stripeRefundId: `re_po3_${d.order.id}`, requestedByUserId: db.adminId, requestedByRole: 'super_admin', submittedAt: new Date() } });
+        await h.prisma.paymentRefund.create({ data: { idempotencyKey: `po3:${d.order.id}`, kind: 'order_remaining', orderId: d.order.id, amountCents: d.order.totalCents, merchandiseCents: d.order.totalCents, merchandiseIvaCents: 0, shippingCents: 0, shippingIvaCents: 0, processingFeeCents: 0, status: 'succeeded', succeededAt: new Date(), stripeRefundId: `re_po3_${d.order.id}`, requestedByUserId: db.adminId, requestedByRole: 'super_admin', submittedAt: new Date() } });
       }
       const mine = await db.clientOrder(d.order.id, tok);
       const guest = await db.guestTrack(clear);
       expect(mine.status).toBe(200);
       expect(guest.status).toBe(200);
       expect(mine.body.publicStatus).toBe(guest.body.status);
-      expect(mine.body.refundedCents).toBeLessThanOrEqual(guest.body.refundedCents); // el cliente solo cuenta `succeeded` (`_4` §4.1)
+      expect(mine.body.refundedCents).toBe(guest.body.refundedCents); // cliente e invitado cuentan solo `succeeded` (`_4` §4.1, ESP-R3-1)
       seen.push(mine.body.publicStatus);
     }
     expect(seen).toEqual(['pendiente_pago', 'cancelado', 'reembolsado', 'en_revision', 'pagado', 'preparando', 'preparando', 'guia', 'enviado', 'entregado', 'en_revision', 'reembolsado']);

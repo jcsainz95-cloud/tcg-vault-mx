@@ -228,7 +228,8 @@ export function withMirror<T extends { items: { inventoryItemId: string }[]; acc
       const { replacement: _r, ...rest } = i as Record<string, unknown>;
       void _r;
       const rf = m.lineRefund.get(i.inventoryItemId);
-      return { ...rest, lineStatus: m.lineStatus.get(i.inventoryItemId), refund: rf ?? null, ...(rf ? { refundedCents: rf.amountCents } : {}) };
+      return { ...rest, lineStatus: m.lineStatus.get(i.inventoryItemId), // `i.refund` ya es `clientRefundOf` (solo `succeeded`; `kind`/`reason` SOLO de un reembolso posterior a la entrega, que no es faltante)
+        refund: rf ? ((i as { refund?: unknown }).refund ?? rf) : null, ...(rf ? { refundedCents: rf.amountCents } : {}) };
     }),
     // ⛔ `missingCount` del panel no viaja: el faltante en curso es invisible.
     shipments: m.shipments.map(({ missingCount: _c, ...s }) => {

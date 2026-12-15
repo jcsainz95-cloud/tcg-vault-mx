@@ -21,7 +21,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { CurrentPiece, currentPiecesOf } from '../payments/refunds/origin';
 import { CustomerTransferView, ManualRefundService } from '../payments/refunds/manual-refund.service';
-import { activeShipment, clientRefundOf, publicStatus, refundedCentsOf } from './order-public-status';
+import { activeShipment, clientRefundOf, publicStatus, customerRefundedCentsOf, refundedCentsOf } from './order-public-status';
 import { CUSTOMER_TIMELINE_EVENTS_SELECT, TimelineEventRow, providerTrackingUrlOf, toCustomerTimeline } from '../shipments/customer-timeline';
 import { BusinessException } from '../../common/business.exception';
 import { CardLanguage, GradingCompany, StampType } from '@prisma/client';
@@ -2494,7 +2494,7 @@ export class OrdersService {
       // ⭐ v1.80.2 (§M4-SHIP.16): el rótulo público (el MISMO cuerpo que el invitado) para que ninguna pantalla titule
       // con el `status` crudo («LIQUIDADA» es un término interno de dinero).
       fulfillmentMode: o.fulfillmentMode,
-      publicStatus: publicStatus(o.status, activeShipment(o.shipmentRequests ?? [])?.status, { refundedCents: refundedCentsOf(o.refunds ?? []), totalCents: o.totalCents }),
+      publicStatus: publicStatus(o.status, activeShipment(o.shipmentRequests ?? [])?.status, { refundedCents: customerRefundedCentsOf(o.refunds ?? []), totalCents: o.totalCents }),
       // §LAK/§SPEI (aditivos): ausentes = envío y tarjeta de siempre.
       fulfillment: o.fulfillment,
       paymentMethod: o.paymentMethod,
@@ -2575,7 +2575,8 @@ export class OrdersService {
     if (!isAdmin && order.userId !== userId) throw BusinessException.notFound();
     // (`?? []`: los dobles de las suites legacy devuelven la fila sin relaciones.)
     const shipment = order.fulfillmentMode === 'direct_ship' ? activeShipment(order.shipmentRequests ?? []) : undefined;
-    const refundedCents = refundedCentsOf(order.refunds ?? []);
+    // Panel (`isAdmin`): cuenta `submitted|succeeded`; cliente: solo `succeeded` (ESP-R3-1).
+    const refundedCents = (isAdmin ? refundedCentsOf : customerRefundedCentsOf)(order.refunds ?? []);
     const replacements = await this.replacementsByOrderItem(order.items.map((i) => i.id));
     const breakdown: BreakdownDTO = this.breakdownOf(order);
     // v1.68 (§4-R.5, ADITIVO): `reservedUntil` SOLO con `status:'pending'`.

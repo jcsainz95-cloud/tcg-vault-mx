@@ -7,6 +7,7 @@
 import { E2EHarness } from './helpers/e2e-app';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { ShipPrepDb } from './helpers/ship-prep-db';
+import { OrderAccessTokenService } from '../../src/modules/orders/order-access-token.service';
 
 const RUN = `exc${Date.now().toString(36)}`;
 /** Cualquier rastro de faltante/oferta/reemplazo en el CUERPO del cliente (claves y textos), ES y EN. */
@@ -229,6 +230,38 @@ describe('§BOVEDA-WA-ACC_4 §4.1 excepción — cartas (Postgres real)', () => 
       await h.prisma.manualRefund.update({ where: { id: m.id }, data: { status: 'paid', paidAt: new Date(), paidByUserId: db.adminId } });
       o = (await db.clientOrder(d.order.id, tok)).body;
       expect(o.manualRefunds).toEqual([{ amountCents: 1000, state: 'paid' }]);
+    });
+  });
+
+  describe('ESP-R3-1 — invitado y lista: misma regla (solo `succeeded`, sin razón ni kind de faltante)', () => {
+    it('POST /orders/guest/track y GET /orders con un reembolso `submitted` de TODO el pedido: refundedCents 0, línea sin refund, estado no «reembolsado»; con `succeeded` sí, sin razón ni kind', async () => {
+      const u = await db.mkUser('EXC-G1');
+      const tok = await db.loginCustomer(u.email!);
+      const d = await db.mkDirect({ userId: u.id, guestEmail: `exc.g1.${RUN}@e2e.local` });
+      const { clear } = await h.app.get(OrderAccessTokenService).issue(d.order.id);
+      const rf = await h.prisma.paymentRefund.create({
+        data: {
+          idempotencyKey: `exc:${RUN}:g1`, kind: 'order_remaining', status: 'submitted', orderId: d.order.id, orderItemId: d.orderItems[0].id,
+          missingReason: 'not_found', amountCents: d.order.totalCents, merchandiseCents: d.order.totalCents, merchandiseIvaCents: 0, shippingCents: 0, shippingIvaCents: 0, processingFeeCents: 0,
+          requestedByUserId: db.operatorId, requestedByRole: 'vault_operator', stripeRefundId: `re_${RUN}_g1`, submittedAt: new Date(),
+        },
+      });
+      const g = await db.guestTrack(clear);
+      expect(g.status).toBe(200);
+      expect(g.body.refundedCents).toBe(0);
+      expect(g.body.status).not.toBe('reembolsado');
+      expect(text(g.body)).not.toMatch(/missing_at_prep|not_found|"reason"/);
+      expect(g.body.items.every((x: { refund: unknown }) => x.refund === null)).toBe(true);
+      const l = (await db.clientOrders(tok)).body.data.find((x: { id: string }) => x.id === d.order.id);
+      expect(l.publicStatus).not.toBe('reembolsado');
+      if (l.refundedCents !== undefined) expect(l.refundedCents).toBe(0);
+      const det = (await db.clientOrder(d.order.id, tok)).body;
+      expect(det.publicStatus).not.toBe('reembolsado');
+      await h.prisma.paymentRefund.update({ where: { id: rf.id }, data: { status: 'succeeded', succeededAt: new Date() } });
+      const g2 = await db.guestTrack(clear);
+      expect(g2.body.refundedCents).toBe(d.order.totalCents);
+      expect(g2.body.status).toBe('reembolsado');
+      expect(text(g2.body)).not.toMatch(/missing_at_prep|not_found|"reason"/);
     });
   });
 });

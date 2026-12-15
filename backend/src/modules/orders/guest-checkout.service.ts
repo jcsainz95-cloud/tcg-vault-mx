@@ -20,7 +20,7 @@ import { RESERVATION_TX_OPTIONS, lockReservationGate, reservedUntilFrom } from '
 import { LAK_PICKUP, pickupDtoOf } from './lak-pickup';
 import { SpeiPaymentBlock, SpeiService } from '../payments/spei/spei.service';
 import { OrderAccessTokenService } from './order-access-token.service';
-import { activeShipment, clientRefundOf, customerAddressSnapshotOf, publicStatus, refundedCentsOf } from './order-public-status';
+import { activeShipment, clientRefundOf, customerAddressSnapshotOf, publicStatus, customerRefundedCentsOf } from './order-public-status';
 import { CUSTOMER_TIMELINE_EVENTS_SELECT, TimelineEventRow, providerTrackingUrlOf, toCustomerTimeline } from '../shipments/customer-timeline';
 import { GuestOrderMailService } from './guest-order-mail.service';
 import { PostalCodeService } from '../shipping-provider/geo/postal-code';
@@ -1294,7 +1294,7 @@ export class GuestCheckoutService {
     const deliveredAt = shipment?.deliveredAt ?? null;
     const trackingUrl = shipment ? providerTrackingUrlOf(shipment) : null;
     // v1.80 (§M4-SHIP.10): lo devuelto POR STRIPE (`submitted|succeeded`) y la regla «todo devuelto ⇒ reembolsado».
-    const refundedCents = refundedCentsOf(order.refunds ?? []);
+    const refundedCents = customerRefundedCentsOf(order.refunds ?? []);
 
     return {
       // Identificador LEGIBLE. El uuid interno (`order.id`) está PROHIBIDO aquí (§4-G.3).

@@ -162,9 +162,9 @@ export function refundNoticeTemplate(params: Av12Params, locale?: string | null)
         ? 'A card did not ship: we refunded it'
         : 'Una carta no salió: te devolvimos su dinero';
   const lines = params.cards.map((c) => {
-    const why = c.reason ? ` (${reasonText(c.reason, en)})` : '';
+    // ESPEJO `_4` §4.1: la razón de un faltante al preparar (`not_found`/`damaged`) no se le dice al cliente.
     const set = c.setName ? ` · ${c.setName}` : '';
-    return `${c.name}${set}${why}: ${money(c.amountCents, l)}`;
+    return `${c.name}${set}: ${money(c.amountCents, l)}`;
   });
   const intro = isCase
     ? en

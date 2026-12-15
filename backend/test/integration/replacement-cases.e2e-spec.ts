@@ -125,7 +125,7 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
 
   // ================================================================ PS-18 / PS-19 — el nacimiento
 
-  it('PS-18 💰 — RETIRO con una `not_found` y una `damaged`: cero filas, cero Stripe, DOS casos `open`, piezas `lost`/`damaged` A NOMBRE del cliente, un AV-13, cero AV-12; `HoldingDTO.replacement`', async () => {
+  it('PS-18 💰 — RETIRO con una `not_found` y una `damaged`: cero filas, cero Stripe, DOS casos `open`, piezas `lost`/`damaged` A NOMBRE del cliente, cero AV-13, cero AV-12; `HoldingDTO.replacement`', async () => {
     const f = await mkWithdrawalCase();
     expect((await db.mark(f.w.shipment.id, f.line(0).id, { status: 'missing', missingReason: 'not_found' })).status).toBe(200);
     expect((await db.mark(f.w.shipment.id, f.line(1).id, { status: 'missing', missingReason: 'damaged' })).status).toBe(200);
@@ -148,7 +148,7 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     const p1 = await db.piece(f.vo.pieces[1].id);
     expect(p0).toMatchObject({ status: 'lost', ownerType: 'customer', ownerUserId: f.u.id, ownershipStatus: 'settled', locationId: f.drawer.id });
     expect(p1).toMatchObject({ status: 'damaged', ownerType: 'customer', ownerUserId: f.u.id, ownershipStatus: 'settled' });
-    expect(av13()).toHaveLength(1);
+    expect(av13()).toHaveLength(0); // ESP-R3-1: el caso es invisible al cliente ⇒ ni correo AV-13
     expect(av12()).toHaveLength(0);
     // La cola: la línea ya trae su caso.
     const q2 = (await db.queue()).body.data.find((r: any) => r.shipmentId === f.w.shipment.id);
@@ -157,7 +157,7 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     const tok = await db.loginCustomer(f.u.email!);
     const hold = (await db.holdings(tok)).body.data.find((x: any) => x.inventoryItemId === f.vo.pieces[0].id);
     // EXCEPCIÓN `_4` §4.1: el cliente no ve el caso; la pieza se ve en custodia, aunque no sea retirable
-    expect(hold).toMatchObject({ status: 'in_custody', withdrawable: false, withdrawableReason: 'not_in_custody', replacement: null });
+    expect(hold).toMatchObject({ status: 'in_custody', withdrawable: false, withdrawableReason: 'pending', replacement: null });
     const cs = await db.clientShipment(f.w.shipment.id, tok);
     expect(cs.status).toBe(200);
     // EXCEPCIÓN `_4` §4.1: el retiro del cliente ya no trae `replacement` (el panel sí: `GET /admin/replacement-cases`)

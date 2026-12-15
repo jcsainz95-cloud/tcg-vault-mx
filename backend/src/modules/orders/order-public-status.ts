@@ -14,6 +14,14 @@ export function refundedCentsOf(rows: { status: string; amountCents: number }[])
   return rows.filter((r) => r.status === 'submitted' || r.status === 'succeeded').reduce((a, r) => a + r.amountCents, 0);
 }
 
+/**
+ * ESPEJO `_4` §4.1 (excepción del dueño 2026-12-15): lo devuelto que ve el CLIENTE/INVITADO cuenta SOLO `succeeded`
+ * (una fila `submitted` delata un faltante en curso). El panel sigue con `refundedCentsOf` (`submitted|succeeded`).
+ */
+export function customerRefundedCentsOf(rows: { status: string; amountCents: number }[]): number {
+  return rows.filter((r) => r.status === 'succeeded').reduce((a, r) => a + r.amountCents, 0);
+}
+
 export function publicStatus(
   orderStatus: OrderStatus,
   shipmentStatus?: ShipmentStatus | null,
@@ -79,7 +87,7 @@ export function customerAddressSnapshotOf(
 export type ClientRefundKind = 'missing_at_prep' | 'after_delivery';
 
 /**
- * `items[].refund` del CLIENTE/INVITADO (§M4-SHIP.10): solo filas `submitted|succeeded`; ⛔ sin actor, `failureCode` ni
+ * `items[].refund` del CLIENTE/INVITADO (§M4-SHIP.10): solo filas `succeeded` (espejo `_4` §4.1); ⛔ sin actor, `failureCode` ni
  * componentes. 💰 v1.82 (§PNL.2, aditivo): `kind` (`item_delivered` ⇒ `after_delivery`; el resto ⇒ `missing_at_prep`) y
  * `reason` = `MissingReason | ShippedRefundReason` (el motivo de entrega manda si existe).
  */
@@ -98,12 +106,10 @@ export function clientRefundOf(
       }
     | null
     | undefined,
-): { kind: ClientRefundKind; amountCents: number; reason: string | null; refundedAt: string | null } | null {
-  if (!r || (r.status !== 'submitted' && r.status !== 'succeeded')) return null;
-  return {
-    kind: r.kind === 'item_delivered' ? 'after_delivery' : 'missing_at_prep',
-    amountCents: r.amountCents,
-    reason: r.deliveredReason ?? r.missingReason,
-    refundedAt: (r.succeededAt ?? r.submittedAt)?.toISOString() ?? null,
-  };
+): { kind?: ClientRefundKind; amountCents: number; reason?: string | null; refundedAt: string | null } | null {
+  // ESPEJO `_4` §4.1: solo `succeeded` (⛔ `submitted` = faltante en curso) y ⛔ ni `kind` ni razón de un faltante al preparar.
+  if (!r || r.status !== 'succeeded') return null;
+  const refundedAt = (r.succeededAt ?? r.submittedAt)?.toISOString() ?? null;
+  if (r.kind !== 'item_delivered') return { amountCents: r.amountCents, refundedAt };
+  return { kind: 'after_delivery', amountCents: r.amountCents, reason: r.deliveredReason ?? r.missingReason, refundedAt };
 }

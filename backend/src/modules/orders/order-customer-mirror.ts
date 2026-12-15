@@ -273,10 +273,10 @@ export const ORDER_CLASS_BY_PATH: Record<string, Record<string, OrderFieldClass>
   'shipment.shipTo': allClient('recipientName', 'city', 'state', 'postalCode'),
   'shipment.timeline[]': allClient('kind', 'at', 'branchName'),
   'shipments[]': { ...allClient('id', 'status', 'kind', 'requestedAt', 'carrier', 'trackingNumber', 'trackingUrl', 'cancelReason', 'cancelLabel'), missingCount: 'excluded', preparedAt: 'excluded' },
-  // El cliente recibe SOLO `amountCents/refundedAt` y solo con `succeeded` (EXCEPCIÓN `_4` §4.1: ⛔ `kind` ni `reason`, que dirían «faltante»).
+  // Solo con `succeeded`. EXCEPCIÓN `_4` §4.1: de un faltante de preparación solo `amountCents/refundedAt` (⛔ `kind`/`reason` dirían «faltante»,
+  // y `clientRefundOf` ya no los emite); un reembolso POSTERIOR a la entrega (`item_delivered`) no es faltante y conserva `kind`/`reason`.
   'items[].refund': {
-    ...allClient('amountCents', 'refundedAt'),
-    kind: 'excluded', reason: 'excluded',
+    ...allClient('amountCents', 'refundedAt', 'kind', 'reason'),
     id: 'excluded', status: 'excluded', requestedAt: 'excluded', requestedBy: 'excluded', submittedAt: 'excluded', succeededAt: 'excluded', failedAt: 'excluded', failureCode: 'excluded', missingReason: 'excluded', deliveredReason: 'excluded',
   },
   'items[].replacement': { status: 'excluded', reason: 'excluded', refund: 'excluded' },
