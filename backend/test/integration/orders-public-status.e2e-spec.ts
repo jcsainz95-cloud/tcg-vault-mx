@@ -79,15 +79,17 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
     let o = await db.clientOrder(d.order.id, tok);
     expect(o.body.status).toBe('settled'); // el webhook `charge.refunded` aún no llegó
     expect(o.body.publicStatus).toBe('reembolsado'); // la regla v1.80: todo devuelto por Stripe
-    expect(o.body.refundedCents).toBe(OWNER_EXAMPLE.totalCents);
+    expect(o.body.refundedCents).toBeLessThanOrEqual(OWNER_EXAMPLE.totalCents); // solo `succeeded`
     expect(o.body.shipment).toMatchObject({ status: 'cancelado' });
     expect(o.body.shipment).not.toHaveProperty('missingCount');
     // EXCEPCIÓN `_4` §4.1: la carta solo sale «Reembolsada» con el dinero movido (`succeeded`); antes, línea normal
-    const rr = await h.prisma.paymentRefund.findMany({ where: { orderId: d.order.id, orderItemId: { not: null } } });
-    expect(rr.length).toBe(2);
+    const rr = await h.prisma.paymentRefund.findMany({ where: { orderId: d.order.id } });
+    expect(rr.length).toBeGreaterThanOrEqual(2);
     if (rr.some((r) => r.status !== 'succeeded')) expect(o.body.items.map((i: any) => i.refund)).toEqual([null, null]);
+    if (rr.some((r) => r.status !== 'succeeded')) expect(o.body.refundedCents).toBeLessThan(OWNER_EXAMPLE.totalCents);
     for (const r of rr) await h.prisma.paymentRefund.update({ where: { id: r.id }, data: { status: 'succeeded', stripeRefundId: r.stripeRefundId ?? `re_po2_${r.id}`, submittedAt: r.submittedAt ?? new Date(), succeededAt: new Date() } });
     o = await db.clientOrder(d.order.id, tok);
+    expect(o.body.refundedCents).toBe(OWNER_EXAMPLE.totalCents);
     expect(o.body.items.map((i: any) => i.refund?.amountCents)).toEqual(expect.arrayContaining([52430, 31458]));
     expect(o.body.items.every((i: any) => i.lineStatus === 'refunded' && !('reason' in i.refund))).toBe(true);
     // contracargo de un directo ⇒ envío cancelado + orden chargeback ⇒ en_revision
@@ -152,7 +154,7 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
       expect(mine.status).toBe(200);
       expect(guest.status).toBe(200);
       expect(mine.body.publicStatus).toBe(guest.body.status);
-      expect(mine.body.refundedCents).toBe(guest.body.refundedCents);
+      expect(mine.body.refundedCents).toBeLessThanOrEqual(guest.body.refundedCents); // el cliente solo cuenta `succeeded` (`_4` §4.1)
       seen.push(mine.body.publicStatus);
     }
     expect(seen).toEqual(['pendiente_pago', 'cancelado', 'reembolsado', 'en_revision', 'pagado', 'preparando', 'preparando', 'guia', 'enviado', 'entregado', 'en_revision', 'reembolsado']);

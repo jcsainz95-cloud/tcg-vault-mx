@@ -84,6 +84,8 @@ export interface CustomerOrderMirror {
   refunds: { amountCents: number; state: 'pending' | 'succeeded' | 'failed'; kind: string; createdAt: string }[];
   manualRefunds: { amountCents: number; state: 'pending' | 'paid' | 'cancelled' }[];
   manualRefundedCents: number;
+  /** Solo reembolsos `succeeded` (dinero movido); `submitted` revelaría un faltante en curso. */
+  refundedCents: number;
 }
 
 @Injectable()
@@ -206,7 +208,9 @@ export class OrderMirrorService {
           kind: MISSING_KINDS.has(r.kind) ? 'refund' : r.kind,
           createdAt: r.createdAt.toISOString(),
         })),
-      manualRefunds: manual.map((m) => ({ amountCents: m.amountCents, state: m.status })),
+      // EXCEPCIÓN `_4` §4.1: solo las transferencias `paid`; `pending|cancelled` delatarían un faltante en curso.
+      manualRefunds: manual.filter((m) => m.status === 'paid').map((m) => ({ amountCents: m.amountCents, state: m.status })),
+      refundedCents: order.refunds.filter((r) => r.status === 'succeeded').reduce((t, r) => t + r.amountCents, 0),
       manualRefundedCents: manual.filter((m) => m.status === 'paid').reduce((a, m) => a + m.amountCents, 0),
     };
   }
@@ -236,6 +240,7 @@ export function withMirror<T extends { items: { inventoryItemId: string }[]; acc
     refunds: m.refunds,
     manualRefunds: m.manualRefunds,
     manualRefundedCents: m.manualRefundedCents,
+    refundedCents: m.refundedCents,
   };
   if (detail.accessoryLines) {
     // Solo un faltante REEMBOLSADO se ve, como `refund {succeeded, monto}`; ⛔ `missingQty`/`missingRefund` (los quita la lista blanca).

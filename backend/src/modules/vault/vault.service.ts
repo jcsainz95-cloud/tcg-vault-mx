@@ -304,19 +304,18 @@ export class VaultService {
         gradingCompany: item.gradingCompany ?? undefined,
         gradeValue: item.gradeValue ?? undefined,
         ownershipStatus: item.ownershipStatus,
-        status: item.status,
+        // EXCEPCIÓN `_4` §4.1 (dueño 2026-12-15): una pieza con caso «Por reponer» abierto se ve NORMAL (en custodia, sin `replacement`).
+        status: openCase ? 'in_custody' : item.status,
         // v1.17: etapa del envío activo, deep-link y flag anti doble-retiro.
         shipmentState,
         activeShipmentId,
         withdrawable,
-        withdrawableReason,
+        withdrawableReason: withdrawableReason === 'replacing' ? 'not_in_custody' : withdrawableReason,
         // v2.1.6 (S48-M2): el cliente NO es `vault_operator+`, así que la PROCEDENCIA no viaja. Su
         // bóveda es superficie autenticada pero no operativa: el dueño de la carta necesita el VALOR
         // y su frescura, no de qué feed salió ni si alguien lo fijó a mano.
         referenceValue: toPublicPriceInfo(referenceValue),
-        replacement: openCase
-          ? { status: 'open', reason: openCase.missingReason, since: openCase.openedAt.toISOString(), refund: null }
-          : null,
+        replacement: null, // ⛔ el caso abierto es invisible al cliente (EXCEPCIÓN `_4` §4.1); el panel lo ve en `GET /admin/replacement-cases`
         // v1.42 (BLOQ-2a): campos de sellado (solo sealed; {} en raw/graded).
         ...sealedFields,
       });

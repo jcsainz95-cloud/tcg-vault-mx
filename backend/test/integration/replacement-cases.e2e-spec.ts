@@ -156,7 +156,8 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     // «Mi bóveda»: la sigue enseñando, «la estamos reponiendo», NO retirable; y su retiro dice lo mismo.
     const tok = await db.loginCustomer(f.u.email!);
     const hold = (await db.holdings(tok)).body.data.find((x: any) => x.inventoryItemId === f.vo.pieces[0].id);
-    expect(hold).toMatchObject({ status: 'lost', withdrawable: false, replacement: { status: 'open', reason: 'not_found', since: expect.any(String), refund: null } });
+    // EXCEPCIÓN `_4` §4.1: el cliente no ve el caso; la pieza se ve en custodia, aunque no sea retirable
+    expect(hold).toMatchObject({ status: 'in_custody', withdrawable: false, withdrawableReason: 'not_in_custody', replacement: null });
     const cs = await db.clientShipment(f.w.shipment.id, tok);
     expect(cs.status).toBe(200);
     // EXCEPCIÓN `_4` §4.1: el retiro del cliente ya no trae `replacement` (el panel sí: `GET /admin/replacement-cases`)
@@ -1345,12 +1346,12 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
       const m = b.manualRefunds.at(-1);
       return m ? { refund: { transferStatus: m.state, byTransferCents: m.amountCents } } : undefined;
     };
-    expect(await view()).toMatchObject({ refund: { byTransferCents: Q, transferStatus: 'pending' } });
+    expect(await view()).toBeUndefined(); // `pending` no se ve (solo lo `paid`, `_4` §4.1)
     const np = await db.mrReissue(p.mr.id, { note: 'aún pendiente' });
     expect(np.status).toBe(409);
     expect(np.body.error).toMatchObject({ code: 'MANUAL_REFUND_NOT_CANCELLED', details: { status: 'pending' } });
     expect((await db.mrCancel(p.mr.id, { note: 'CLABE equivocada' })).status).toBe(200);
-    expect(await view()).toMatchObject({ refund: { transferStatus: 'cancelled' } });
+    expect(await view()).toBeUndefined(); // `cancelled` tampoco
     bandeja = [];
     expect((await db.mrReissue(p.mr.id, {})).status).toBe(400);
     const r = await db.mrReissue(p.mr.id, { note: 'el cliente corrigió su CLABE' });
@@ -1363,7 +1364,7 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     expect(again.status).toBe(200);
     expect(again.body.id).toBe(r.body.id);
     expect(await db.manualRows({ replacementCaseId: p.caseId })).toHaveLength(2);
-    expect(await view()).toMatchObject({ refund: { transferStatus: 'pending', byTransferCents: Q } });
+    expect(await view()).toBeUndefined();
     // INV-MR-1: Σ no canceladas = refundAmountCents
     const alive = (await db.manualRows({ replacementCaseId: p.caseId, status: { not: 'cancelled' } })).reduce((a, x) => a + x.amountCents, 0);
     expect(alive).toBe((await db.kase(p.caseId)).refundAmountCents);

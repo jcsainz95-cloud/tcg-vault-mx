@@ -186,4 +186,49 @@ describe('§BOVEDA-WA-ACC_4 §4.1 excepción — cartas (Postgres real)', () => 
       expect(a.items.find((x: { inventoryItemId: string }) => x.inventoryItemId === spare.id).fulfillmentState).toBe('replaced');
     });
   });
+
+  describe('«Mi bóveda» (holdings) y dinero del pedido — solo lo que ya movió dinero', () => {
+    it('GET /vault/holdings: una pieza con caso «Por reponer» abierto se ve normal (sin `replacement`, en custodia, sin `replacing`); el panel conserva el caso', async () => {
+      const u = await db.mkUser('EXC-H1');
+      const tok = await db.loginCustomer(u.email!);
+      const drawer = await db.mkDrawer();
+      const v = await db.mkVaultOrder(u.id, { placement: 'placed', locationId: drawer.id });
+      await h.prisma.inventoryItem.update({ where: { id: v.pieces[0].id }, data: { status: 'damaged' } });
+      const pi = await h.prisma.vaultPlacementItem.findFirstOrThrow({ where: { inventoryItemId: v.pieces[0].id } });
+      await h.prisma.replacementCase.create({
+        data: { source: 'vault_purchase', status: 'open', placementItemId: pi.id, customerUserId: u.id, originalInventoryItemId: v.pieces[0].id, missingReason: 'damaged', originOrderItemId: v.orderItems[0].id, openedAt: new Date(), openedByUserId: db.operatorId },
+      });
+      const r = await db.holdings(tok);
+      expect(r.status).toBe(200);
+      const hd = r.body.data.find((x: { inventoryItemId: string }) => x.inventoryItemId === v.pieces[0].id);
+      expect(hd.replacement).toBeNull();
+      expect(hd.status).toBe('in_custody');
+      expect(hd.withdrawableReason).not.toBe('replacing');
+      expect(text(hd).replace('"replacement":null', '')).not.toMatch(LEAK); // la llave sigue por compatibilidad, siempre null
+      expect((await h.api('GET', '/admin/replacement-cases', { token: db.adminToken })).body.data.length).toBeGreaterThan(0);
+    });
+
+    it('refundedCents del cliente suma solo `succeeded`; manualRefunds solo `paid` (pending|cancelled delatan un faltante en curso); el panel conserva todo', async () => {
+      const u = await db.mkUser('EXC-M1');
+      const tok = await db.loginCustomer(u.email!);
+      const d = await db.mkDirect({ userId: u.id, guestEmail: null });
+      const rf = await refundRow(d.order.id, d.orderItems[0].id, d.shipment.items[0].id, 'submitted', 25000);
+      const m = await h.prisma.manualRefund.create({
+        data: { idempotencyKey: `exc:${RUN}:mr`, source: 'withdrawal_delivered', customerUserId: u.id, orderId: d.order.id, amountCents: 1000, merchandiseCents: 1000, merchandiseIvaCents: 0, processingFeeCents: 0, compensationCents: 0, createdByUserId: db.adminId, shipmentItemId: d.shipment.items[1].id, deliveredReason: 'not_arrived', deliveredNote: 'x' },
+      });
+      const a0 = (await db.adminOrder(d.order.id)).body;
+      let o = (await db.clientOrder(d.order.id, tok)).body;
+      expect(a0.refundedCents).toBe(25000); // el panel cuenta `submitted`
+      expect(o.refundedCents).toBe(0);
+      expect(o.manualRefunds).toEqual([]);
+      expect(o.manualRefundedCents).toBe(0);
+      await h.prisma.paymentRefund.update({ where: { id: rf.id }, data: { status: 'succeeded', succeededAt: new Date() } });
+      o = (await db.clientOrder(d.order.id, tok)).body;
+      expect(o.refundedCents).toBe(25000);
+      expect((await db.adminOrder(d.order.id)).body.manualRefunds).toHaveLength(1); // el panel ve la `pending`
+      await h.prisma.manualRefund.update({ where: { id: m.id }, data: { status: 'paid', paidAt: new Date(), paidByUserId: db.adminId } });
+      o = (await db.clientOrder(d.order.id, tok)).body;
+      expect(o.manualRefunds).toEqual([{ amountCents: 1000, state: 'paid' }]);
+    });
+  });
 });
