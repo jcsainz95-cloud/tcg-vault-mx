@@ -68,15 +68,15 @@ export function projectCustomerPhysicalInventory(dto: CustomerPhysicalInventoryD
     return { card: i.card, physical, origin: i.origin ? { orderId: i.origin.orderId, orderNumber: i.origin.orderNumber } : null };
   });
   // §4.1: `missing` se pliega a `in_drawer` (cartas y accesorios); `counts.missing` = 0 y `counts.accessories.missing` = 0.
-  const accessoryItems = (dto.accessoryItems ?? []).map((a) => ({ ...a, custodyQty: a.custodyQty + a.missingQty, missingQty: 0 }));
-  const acc = dto.counts.accessories;
+  // BWA-84/90: las claves `missing*` se OMITEN (no van en 0); el faltante se pliega a cajón.
+  const accessoryItems = (dto.accessoryItems ?? []).map(({ missingQty, ...a }) => ({ ...a, custodyQty: a.custodyQty + missingQty }));
+  const { missing: cardsMissing, accessories: acc, ...baseCounts } = dto.counts;
   return {
     counts: {
-      ...dto.counts,
-      inDrawer: dto.counts.inDrawer + dto.counts.unlocated + dto.counts.missing,
-      missing: 0,
+      ...baseCounts,
+      inDrawer: dto.counts.inDrawer + dto.counts.unlocated + cardsMissing,
       unlocated: 0,
-      ...(acc ? { accessories: { ...acc, inDrawer: acc.inDrawer + acc.missing, missing: 0 } } : {}),
+      ...(acc ? { accessories: (({ missing, ...r }) => ({ ...r, inDrawer: r.inDrawer + missing }))(acc) } : {}),
     },
     items,
     accessoryItems,

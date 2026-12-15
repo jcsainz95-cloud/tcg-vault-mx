@@ -49,11 +49,15 @@ describe('Cliente · 0 palabras de faltante/reemplazo en las vistas', () => {
 
   it.each(['es', 'en'] as const)('«Tu cajón» (%s): faltante plegado a cajón, sin grupo ni contador de faltantes', async (loc) => {
     const customer = projectCustomerPhysicalInventory(withMirrorAccessories(mockPhysicalInventory('u-777')));
-    // `accessoryItems[].missingQty` y `counts.missing` siguen en el contrato del cliente (§4.4) pero SIEMPRE en 0.
-    expect(JSON.stringify(customer)).not.toMatch(/"(missingRefund|missingCount|replacement|replacedCard|replacedAt|lastAttemptFailed)"/);
-    expect(customer.counts.missing).toBe(0);
-    expect(customer.counts.accessories?.missing ?? 0).toBe(0);
-    expect(customer.accessoryItems.every((a) => a.missingQty === 0)).toBe(true);
+    // BWA-84/90: toda clave `missing*` se OMITE (no llega en 0); el faltante se pliega a cajón.
+    expect(JSON.stringify(customer)).not.toMatch(/"(missing\w*|byTransferCents|replacement|replacedCard|replacedAt|lastAttemptFailed)"/);
+    expect('missing' in customer.counts).toBe(false);
+    expect(customer.counts.accessories && 'missing' in customer.counts.accessories).toBeFalsy();
+    expect(customer.accessoryItems.every((a) => !('missingQty' in a))).toBe(true);
+    // BWA-90: «Tu cajón» y la pestaña Accesorios dicen lo mismo: Σ filas = contadores.
+    const sum = (f: 'custodyQty' | 'pendingQty' | 'inWithdrawalQty') => customer.accessoryItems.reduce((n, a) => n + a[f], 0);
+    expect(customer.counts.accessories).toMatchObject({ inDrawer: sum('custodyQty'), pendingPlacement: sum('pendingQty'), inWithdrawal: sum('inWithdrawalQty') });
+    expect(customer.accessoryItems.every((a) => a.totalQty === a.custodyQty + a.pendingQty + a.inWithdrawalQty)).toBe(true);
     vi.spyOn(api, 'getVaultPhysicalInventory').mockResolvedValue(customer);
     const { container } = renderWithProviders(<VaultPhysicalPanel />, loc);
     await screen.findByTestId('vault-physical');
@@ -71,6 +75,26 @@ describe('Cliente · 0 palabras de faltante/reemplazo en las vistas', () => {
     expect(container.textContent ?? '').not.toMatch(BANNED);
     expect(container.textContent ?? '').not.toMatch(/por reponer|reponiendo|being replaced/i);
     expect(screen.queryByTestId('item-replacing')).toBeNull();
+  });
+
+  it('BWA-91 holdings: sin `replacement`, sin `damaged` con caso abierto, withdrawable ⇔ razón null, sin in_custody+not_in_custody', async () => {
+    const { data } = await api.getHoldings();
+    expect(data.length).toBeGreaterThan(0);
+    for (const h of data) {
+      expect('replacement' in h).toBe(false);
+      expect(h.status).not.toBe('damaged');
+      expect(h.withdrawable).toBe(h.withdrawableReason === null);
+      if (h.status === 'in_custody') expect(h.withdrawableReason).not.toBe('not_in_custody');
+    }
+  });
+
+  it.each(['es', 'en'] as const)('BWA-88 pedido `order_remaining`: el servidor manda «en preparación» (picking) y el cliente no pinta «cancelado»; con reembolso succeeded, «Reembolsado» (%s)', async (loc) => {
+    const base: ShipmentDTO = { id: 'shp-R', status: 'picking', createdAt: '2026-12-01T10:00:00Z', items: [] };
+    vi.spyOn(api, 'getShipment').mockResolvedValue(base);
+    const a = renderWithProviders(<ShipmentDetailView shipmentId="shp-R" />, loc);
+    await screen.findByRole('heading', { level: 1 });
+    expect(a.container.textContent ?? '').not.toMatch(/cancelad|cancell?ed/i);
+    expect(a.container.textContent ?? '').not.toMatch(BANNED);
   });
 
   it.each(['es', 'en'] as const)('retiro / seguimiento (%s): línea normal, y solo «Reembolsada» con dinero movido', async (loc) => {

@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { AccessoryPhoto } from '@/components/domain/accessories/AccessoryPhoto';
-import type { PhysicalAccessoryItemDTO } from '@/types/contract';
+import type { CustomerPhysicalAccessoryItemDTO, PhysicalAccessoryItemDTO } from '@/types/contract';
 
 const STATES = [
   ['custody', 'custodyQty'],
@@ -21,7 +21,7 @@ export function PhysicalAccessoryList({
   testId,
   hideMissing = false,
 }: {
-  items: PhysicalAccessoryItemDTO[];
+  items: (PhysicalAccessoryItemDTO | CustomerPhysicalAccessoryItemDTO)[];
   testId: string;
   /** `_4` §4.1 (excepción del dueño): el cliente NO ve «faltante»; el panel sí (default). */
   hideMissing?: boolean;
@@ -42,9 +42,9 @@ export function PhysicalAccessoryList({
               <p className="mt-1 font-mono text-[11px] text-muted">{ta(`category.${a.category}`)}</p>
               <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
                 {STATES.filter(([key]) => !(hideMissing && key === 'missing')).map(([key, field]) =>
-                  a[field] > 0 ? (
-                    <li key={key} data-state={key} data-qty={a[field]} className={key === 'missing' ? 'font-medium text-accent' : 'text-text'}>
-                      <span className="tabular">{a[field]}</span> {t(`state.${key}`)}
+                  ((a as Partial<PhysicalAccessoryItemDTO>)[field] ?? 0) > 0 ? (
+                    <li key={key} data-state={key} data-qty={(a as Partial<PhysicalAccessoryItemDTO>)[field]} className={key === 'missing' ? 'font-medium text-accent' : 'text-text'}>
+                      <span className="tabular">{(a as Partial<PhysicalAccessoryItemDTO>)[field]}</span> {t(`state.${key}`)}
                     </li>
                   ) : null,
                 )}

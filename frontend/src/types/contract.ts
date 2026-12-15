@@ -2715,11 +2715,16 @@ export interface CustomerVaultPhysicalItemDTO {
   physical: { state: CustomerPhysicalState; shipmentStatus?: 'picking' | 'guia' | 'enviado'; prepared?: boolean };
   origin: { orderId: string; orderNumber: string | null } | null;
 }
+/** BWA-84: toda clave `missing*` se OMITE del cliente (nunca en 0). */
+export type CustomerPhysicalAccessoryItemDTO = Omit<PhysicalAccessoryItemDTO, 'missingQty'>;
+export type CustomerPhysicalCountsDTO = Omit<CustomerPhysicalInventoryDTO['counts'], 'missing' | 'accessories'> & {
+  accessories?: Omit<PhysicalAccessoryCounts, 'missing'>;
+};
 export interface CustomerVaultPhysicalInventoryDTO {
-  /** `unlocated` plegado en `inDrawer`; `counts.unlocated` siempre 0. */
-  counts: CustomerPhysicalInventoryDTO['counts'];
+  /** `unlocated` plegado en `inDrawer`; `counts.unlocated` siempre 0; sin `missing` (BWA-84). */
+  counts: CustomerPhysicalCountsDTO;
   items: CustomerVaultPhysicalItemDTO[];
-  accessoryItems: PhysicalAccessoryItemDTO[];
+  accessoryItems: CustomerPhysicalAccessoryItemDTO[];
 }
 
 /** §BOVEDA-WA-ACC_4 §4.3: línea de accesorio del pedido, vista del cliente (⛔ sin `deliveredRefund`, sin costo). */
@@ -3564,11 +3569,11 @@ export interface CustomerItemRefundInfo {
   /**
    * v1.82 (§PNL.2 «Lecturas que cambian»): de dónde salió el reembolso de ESTA carta. Ausente ⇒
    * backend anterior ⇒ se lee como `missing_at_prep`. La línea del cliente se elige por `kind`,
-   * ⛔ nunca por el valor de `reason` (DESIGN_SYSTEM §60.2 a).
+   * ⛔ nunca por el valor de `reason` (DESIGN_SYSTEM §60.2 a). BWA-92: el de preparación (`succeeded`) NO trae `kind` ni `reason`; `item_delivered` conserva ambos.
    */
   kind?: 'missing_at_prep' | 'after_delivery';
   /** `MissingReason` con `missing_at_prep`; `ShippedRefundReason` con `after_delivery`. */
-  reason: MissingReason | ShippedRefundReason;
+  reason?: MissingReason | ShippedRefundReason;
   refundedAt: string;
 }
 export interface CustomerOrderShipmentDTO {

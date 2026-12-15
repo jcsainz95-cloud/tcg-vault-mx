@@ -95,6 +95,7 @@ describe('Espejo · «Qué debe haber» (panel) ↔ «Mi bóveda» (cliente)', (
     expect(clientByState.pending_placement).toBe(panelByState.pending_placement);
     expect(clientByState.in_withdrawal).toBe(panelByState.in_withdrawal);
     expect(clientByState.in_drawer).toBe(panelByState.in_drawer + panelByState.unlocated + panelByState.missing);
+    expect(JSON.stringify(customer)).not.toMatch(/"(missing\w*|byTransferCents|missingCount)"/); // BWA-84: omitidas, no en 0
     expect(root.textContent).not.toMatch(/INV-\d|C\d{2}-F\d{2}|@/);
     expect(JSON.stringify(customer)).not.toMatch(/folio|currentLocation|currentZone|inventoryItemId|markedBy|placementId|owner|unassignedLines/);
   });

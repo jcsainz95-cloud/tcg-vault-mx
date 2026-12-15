@@ -1475,7 +1475,11 @@
       "unknownCard": "Card not recorded",
       "unknownCardHint": "This order's record did not store this card's name. The amount charged is unchanged.",
       "originRefunded": "No longer in your vault: this order was refunded.",
-      "refundedLine": "Refunded · {amount}"
+      "refundedLine": "Refunded · {amount}",
+      "deliveredReason": {
+        "not_arrived": "Didn't arrive",
+        "arrived_damaged": "Arrived in bad condition"
+      }
     },
     "resume": {
       "cta": "Resume payment",

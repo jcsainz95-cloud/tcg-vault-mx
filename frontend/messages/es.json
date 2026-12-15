@@ -1475,7 +1475,11 @@
       "unknownCard": "Carta sin registro",
       "unknownCardHint": "El registro de este pedido no guardó el nombre de esta carta. El importe cobrado no cambia.",
       "originRefunded": "Ya no está en tu bóveda: este pedido se reembolsó.",
-      "refundedLine": "Reembolsada · {amount}"
+      "refundedLine": "Reembolsada · {amount}",
+      "deliveredReason": {
+        "not_arrived": "No llegó",
+        "arrived_damaged": "Llegó en mala condición"
+      }
     },
     "resume": {
       "cta": "Reanudar pago",
