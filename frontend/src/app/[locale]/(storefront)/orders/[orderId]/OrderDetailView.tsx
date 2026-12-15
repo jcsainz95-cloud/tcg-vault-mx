@@ -32,6 +32,13 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   const t = useTranslations('orders');
   const tm = useTranslations('mirror.order');
   const tShip = useTranslations('status.shipment');
+  /** Traduce desde el enum; el `label` del servidor (ES) solo es respaldo ante un valor desconocido. ⛔ nunca el enum crudo. */
+  const vaultStatusText = (vs: { status: string; label: string; cancelReason?: string }) => {
+    const key = vs.status === 'cancelled' && vs.cancelReason && tm.has(`vaultCancelReason.${vs.cancelReason}`)
+      ? `vaultCancelReason.${vs.cancelReason}`
+      : `vaultStatusLabel.${vs.status}`;
+    return tm('vaultStatus', { status: tm.has(key) ? tm(key) : vs.label });
+  };
   const versionText = useVersionText();
   const tc = useTranslations('checkout');
   const tRoot = useTranslations();
@@ -210,7 +217,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               {/* §BOVEDA-WA-ACC_4 §4.2 (espejo): lo que el servidor manda de envío, reembolsos y retiros; ⛔ sin cálculo. */}
               {query.data.vaultStatus && (
                 <p className="mb-6 text-sm text-text" data-testid="order-vault-status">
-                  {tm('vaultStatus', { status: tm.has(`vaultStatusLabel.${query.data.vaultStatus.status}`) ? tm(`vaultStatusLabel.${query.data.vaultStatus.status}`) : query.data.vaultStatus.label })}
+                  {vaultStatusText(query.data.vaultStatus)}
                 </p>
               )}
               {(query.data.vaultPieces?.length ?? 0) > 0 && (

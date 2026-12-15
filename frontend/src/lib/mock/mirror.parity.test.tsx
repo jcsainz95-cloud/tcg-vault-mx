@@ -161,6 +161,25 @@ describe('Espejo · pedido del cliente', () => {
     expect(vs.textContent).not.toMatch(/bóveda|Guardado/i);
   });
 
+  it.each([
+    ['es', 'full_refund', 'Cancelado: se reembolsó tu compra'],
+    ['es', 'chargeback', 'Cancelado por contracargo'],
+    ['es', 'nothing_to_place', 'Sin piezas por guardar'],
+    ['es', undefined, 'Cancelado'],
+    ['en', 'full_refund', 'Cancelled: your purchase was refunded'],
+    ['en', 'chargeback', 'Cancelled due to a chargeback'],
+    ['en', 'nothing_to_place', 'Nothing to store in your vault'],
+    ['en', undefined, 'Cancelled'],
+  ] as const)('vaultStatus cancelado (%s, %s): se traduce desde el enum, nunca el enum ni español en EN', async (loc, reason, text) => {
+    const detail = await api.getOrder('ord-9006');
+    vi.spyOn(api, 'getOrder').mockResolvedValue({ ...detail, vaultStatus: { status: 'cancelled', label: 'Cancelado: se reembolsó tu compra', ...(reason ? { cancelReason: reason } : {}) } });
+    renderWithProviders(<OrderDetailView orderId="ord-9006" />, loc);
+    const vs = await screen.findByTestId('order-vault-status');
+    expect(vs.textContent).toContain(text);
+    expect(vs.textContent).not.toMatch(/full_refund|nothing_to_place|cancelled:/);
+    if (loc === 'en') expect(vs.textContent).not.toMatch(/reembols|Cancelado|contracargo|piezas/);
+  });
+
   it('en inglés: mismos campos, textos EN', async () => {
     const detail = await api.getOrder('ord-9006');
     vi.spyOn(api, 'getOrder').mockResolvedValue(detail);

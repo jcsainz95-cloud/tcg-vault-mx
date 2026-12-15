@@ -12408,6 +12408,11 @@
         "placed": "Stored in your vault",
         "cancelled": "Cancelled"
       },
+      "vaultCancelReason": {
+        "full_refund": "Cancelled: your purchase was refunded",
+        "chargeback": "Cancelled due to a chargeback",
+        "nothing_to_place": "Nothing to store in your vault"
+      },
       "withdrawalStatus": {
         "solicitado": "Withdrawal requested",
         "picking": "Preparing your withdrawal",

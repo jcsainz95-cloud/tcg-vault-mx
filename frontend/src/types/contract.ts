@@ -1660,7 +1660,7 @@ export interface OrderDetailDTO {
   refundedCents?: number;
   shipments?: CustomerOrderShipmentRowDTO[];
   /** §4.2 (BWA-81): `status` crudo (`pending|placed|cancelled`) solo para lógica; el front pinta `label` (ES de cliente), ⛔ nunca el enum. */
-  vaultStatus?: { status: string; label: string };
+  vaultStatus?: { status: string; label: string; cancelReason?: string };
   /** §4.2: piezas del pedido a bóveda con su estado en lenguaje de cliente (⛔ sin folio ni `orderItemId`). */
   vaultPieces?: CustomerOrderVaultPieceDTO[];
   /** §4.2: partes SPEI devueltas a mano (monto y estado; ⛔ sin CLABE, actor ni notas). */

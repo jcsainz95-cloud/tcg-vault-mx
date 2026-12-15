@@ -12408,6 +12408,11 @@
         "placed": "Guardado en tu bóveda",
         "cancelled": "Cancelado"
       },
+      "vaultCancelReason": {
+        "full_refund": "Cancelado: se reembolsó tu compra",
+        "chargeback": "Cancelado por contracargo",
+        "nothing_to_place": "Sin piezas por guardar"
+      },
       "withdrawalStatus": {
         "solicitado": "Retiro solicitado",
         "picking": "Preparando tu retiro",
