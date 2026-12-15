@@ -143,7 +143,7 @@ export function WithdrawalsList() {
                             {it.card.name}
                           </span>
                           {/* §37.7 / §37.8f / §60.2: la carta que no salió, se repone o se reembolsó lo dice aquí. */}
-                          <OrderItemStatusLine refund={it.refund} replacement={it.replacement} className="basis-full" />
+                          <OrderItemStatusLine refund={it.refund} className="basis-full" />
                           <span className="hidden truncate font-mono text-[11px] text-muted sm:block" lang="en">
                             {it.card.setName}
                           </span>

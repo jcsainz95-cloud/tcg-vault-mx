@@ -293,7 +293,6 @@ describe('UX-SDX-34 = PS-136 · el folio en tarjeta, fila y hoja; ⛔ nunca el u
           shippedAt: '2026-10-02T10:00:00Z',
           deliveredAt: null,
           shipTo: { recipientName: 'Ana', city: 'Guadalajara', state: 'Jalisco', postalCode: '44100' },
-          missingCount: 0,
           ...leak,
         }}
         publicStatus="enviado"

@@ -1681,7 +1681,6 @@ export const MOCK_DIRECT_SHIP_ORDER = {
     shippedAt: null,
     deliveredAt: null,
     shipTo: { recipientName: 'Ash Ketchum', city: 'Ciudad de México', state: 'CDMX', postalCode: '03100' },
-    missingCount: 1,
   },
 };
 
@@ -1743,8 +1742,9 @@ export async function getOrder(orderId: string): Promise<OrderDetailDTO> {
           inventoryItemId: 'inv-1013',
           card: { cardId: 'c-pikachu', name: 'Pikachu', setName: 'Base Set', number: '58', productType: 'raw', rawCondition: 'NM', imageSmallUrl: 'https://images.pokemontcg.io/base1/58.png' },
           unitPriceCents: 30_000,
-          refund: { amountCents: 31_458, reason: 'not_found', refundedAt: '2026-09-25T12:00:00Z' },
-          lineStatus: 'preparing' as const,
+          refund: null,
+          lineStatus: 'refunded' as const, // `_4` §4.1: solo el reembolso ejecutado se ve, sin razón.
+          refundedCents: 31_458,
         },
       ],
       // MOCK §BOVEDA-WA-ACC_3/_4 (espejo): accesorios, envío cobrado, reembolsos con monto y estado, envío con guía.

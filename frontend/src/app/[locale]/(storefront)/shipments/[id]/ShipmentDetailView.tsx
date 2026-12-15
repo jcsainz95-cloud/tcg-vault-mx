@@ -173,8 +173,8 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
                             ? it.card.setName
                             : `${it.card.setName} · ${it.card.number}`}
                         </p>
-                        {/* §37.7 / §37.8f: la carta que no salió o que se está reponiendo lo dice aquí. */}
-                        <OrderItemStatusLine refund={it.refund} replacement={it.replacement} className="mt-1.5" />
+                        {/* `_4` §4.1: solo «Reembolsada · MX$X» (reembolso ejecutado); reemplazo y faltante en curso no se ven. */}
+                        <OrderItemStatusLine refund={it.refund} className="mt-1.5" />
                       </div>
                       {it.finish && <FinishBadge finish={it.finish} />}
                       <span className="tabular shrink-0 font-mono text-[11px] text-muted">{it.folio}</span>
@@ -190,16 +190,9 @@ export function ShipmentDetailView({ shipmentId }: { shipmentId: string }) {
                           <p className="text-[15px] text-text">
                             {l.name} ×{l.quantity}
                           </p>
-                          {l.missingQty > 0 && l.missingRefund && (
-                            <p className="mt-1 font-mono text-[11px] text-muted" data-testid={`shipment-acc-missing-${l.id}`}>
-                              {t('accMissingQty', { n: l.missingQty })} ·{' '}
-                              {l.missingRefund.state === 'offered'
-                                ? t('accMissingPending')
-                                : l.missingRefund.state === 'closed'
-                                  ? t('accMissingClosed')
-                                  : l.missingRefund.refundCents != null
-                                    ? t('accMissingRefunded', { amount: formatMoneyCents(l.missingRefund.refundCents, locale) })
-                                    : t('accMissingRefundedNoAmount')}
+                          {l.refund?.state === 'succeeded' && (
+                            <p className="mt-1 font-mono text-[11px] text-muted" data-testid={`shipment-acc-refunded-${l.id}`}>
+                              {t('accRefunded', { amount: formatMoneyCents(l.refund.refundCents, locale) })}
                             </p>
                           )}
                         </li>

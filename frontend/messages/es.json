@@ -856,8 +856,7 @@
     },
     "item": {
       "originRefunded": "Compra en reembolso",
-      "originRefundedBody": "Esta carta viene de una compra que se está reembolsando: no se puede retirar. Si el reembolso no procede, volverá a estar disponible.",
-      "replacingHint": "Esta carta se está reponiendo; no se puede retirar mientras tanto."
+      "originRefundedBody": "Esta carta viene de una compra que se está reembolsando: no se puede retirar. Si el reembolso no procede, volverá a estar disponible."
     }
   },
   "masterSet": {
@@ -1071,11 +1070,7 @@
     "leftVaultNote": "Tus cartas ya salieron de la bóveda y van en camino. Ya no aparecen en tu bóveda.",
     "itemsInWithdrawal": "Cartas en este retiro",
     "accessoriesInWithdrawal": "Accesorios en este retiro",
-    "accMissingPending": "Faltante, pendiente de reembolso",
-    "accMissingRefunded": "Reembolsado: {amount}",
-    "accMissingRefundedNoAmount": "Reembolsado",
-    "accMissingClosed": "Cubierto por el reembolso del pedido",
-    "accMissingQty": "{n, plural, one {# unidad} other {# unidades}}",
+    "accRefunded": "Reembolsada · {amount}",
     "cancelledEmptied": "Cancelado: el retiro quedó sin productos por un reembolso, así que ya no sale.",
     "cancelledEmptiedRefunded": "Cancelado: el retiro quedó sin productos por un reembolso. Te devolvimos el envío: {amount}.",
     "cancelledEmptiedRefundedNoAmount": "Cancelado: el retiro quedó sin productos por un reembolso. Te devolvimos el envío.",
@@ -1479,31 +1474,8 @@
     "item": {
       "unknownCard": "Carta sin registro",
       "unknownCardHint": "El registro de este pedido no guardó el nombre de esta carta. El importe cobrado no cambia.",
-      "refund": "No salió · te devolvimos {amount}",
-      "refundReason": {
-        "not_found": "no la encontramos",
-        "damaged": "llegó dañada"
-      },
-      "replacing": "La estamos reponiendo",
-      "replacingBody": {
-        "not_found": "No la encontramos al prepararla. Te avisamos en cuanto la tengamos, o te devolvemos su valor.",
-        "damaged": "Llegó dañada al prepararla. Te avisamos en cuanto la tengamos, o te devolvemos su valor."
-      },
-      "replaced": "Repuesta con otra igual",
-      "caseRefunded": "Reembolsada · {amount}",
-      "byTransfer": "{amount} por transferencia · {status}",
-      "transferStatus": {
-        "pending": "pendiente",
-        "paid": "depositada",
-        "cancelled": "cancelada"
-      },
-      "transferCancelledHelp": "Si no sabes por qué, contáctanos.",
       "originRefunded": "Ya no está en tu bóveda: este pedido se reembolsó.",
-      "refundAfterDelivery": "Reembolsada · te devolvimos {amount}",
-      "refundReasonAfterDelivery": {
-        "not_arrived": "no llegó",
-        "arrived_damaged": "llegó en mala condición"
-      }
+      "refundedLine": "Reembolsada · {amount}"
     },
     "resume": {
       "cta": "Reanudar pago",
@@ -1524,7 +1496,6 @@
       "to": "Para {name} · {city}, {state} · CP {zip}",
       "reference": "Referencia del envío: {id}",
       "referenceHint": "Dala si nos escribes por este envío.",
-      "missing": "{count, plural, one {# carta de este envío no salió} other {# cartas de este envío no salieron}}; te devolvimos su dinero (ver abajo).",
       "inVault": "En tu bóveda",
       "seeVault": "Ver mi bóveda",
       "inReview": "Estamos revisando este pedido. Si necesitas algo, escríbenos con tu número de pedido.",
@@ -12372,14 +12343,12 @@
         "label": "Resumen",
         "inDrawer": "en tu cajón",
         "pendingPlacement": "por colocar",
-        "missing": "{count, plural, one {faltante} other {faltantes}}",
         "inWithdrawal": "{count, plural, one {en un retiro} other {en retiros}}",
         "total": "{count, plural, one {debe estar en tu bóveda} other {deben estar en tu bóveda}}"
       },
       "state": {
         "in_drawer": "En tu cajón",
         "pending_placement": "Por colocar",
-        "missing": "Faltante",
         "in_withdrawal": "En un retiro"
       },
       "prepared": "Preparada",
@@ -12399,7 +12368,6 @@
       },
       "lineStatus": {
         "ready": "Lista",
-        "replaced": "Reemplazada",
         "preparing": "En preparación"
       },
       "vaultStatus": "Estado en tu bóveda: {status}",
@@ -12426,13 +12394,11 @@
         "emptied_by_chargeback": "Cancelado por contracargo de tu pago",
         "other": "Retiro cancelado"
       },
-      "replacedBy": "Te enviamos en su lugar: {name}",
       "vaultPiecesTitle": "Tus piezas en la bóveda",
       "pieceState": {
         "in_drawer": "En tu cajón",
         "in_withdrawal": "En un retiro",
         "withdrawn": "Retirada",
-        "to_replace": "Por reemplazar",
         "returned": "Devuelta",
         "preparing": "En preparación"
       },
@@ -12444,7 +12410,6 @@
       },
       "shipmentsTitle": "Retiros y envíos",
       "shipmentRow": "{status} · {carrier} · guía {tracking}",
-      "shipmentMissing": "{count, plural, one {# faltante} other {# faltantes}}",
       "noCarrier": "sin paquetería",
       "noTracking": "sin guía",
       "accessoryUnits": "{count, plural, one {# accesorio} other {# accesorios}}",
@@ -12453,12 +12418,7 @@
         "bundleLine": "Paquete de energías · {deck} · {total}",
         "line": "{name} ×{n} · {total}",
         "refunded": "Reembolsado ×{k}",
-        "missingQty": "Faltante ×{n}",
-        "missingRefund": {
-          "offered": "Te ofrecemos un reembolso por el faltante.",
-          "refunded": "Faltante reembolsado: {amount}.",
-          "closed": "Faltante cerrado sin reembolso."
-        }
+        "refundedLine": "Reembolsada · {amount}"
       }
     }
   }

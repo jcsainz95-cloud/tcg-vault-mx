@@ -55,7 +55,8 @@ describe('Espejo · «Qué debe haber» (panel) ↔ «Mi bóveda» (cliente)', (
     const clientList = await screen.findByTestId('vault-physical-accessories');
     const client = readAccessories(clientList);
 
-    expect(client).toEqual(panel);
+    // `_4` §4.1 (excepción del dueño): el cliente ve el faltante plegado en su cajón; el resto, idéntico al panel.
+    expect(client).toEqual({ ...panel, 'acc-sleeves': ['custody:2'] });
     expect(panel['acc-energy-fire']).toEqual(['custody:5']);
     expect(panel['acc-energy-water']).toEqual(['pending:3']);
     expect(panel['acc-sleeves']).toEqual(['custody:1', 'missing:1']);
@@ -67,10 +68,10 @@ describe('Espejo · «Qué debe haber» (panel) ↔ «Mi bóveda» (cliente)', (
     );
     const p = Object.fromEntries(panelCounts.map((c) => c.split(':')));
     expect(clientCounts.total).toBe(p.total);
-    expect(clientCounts.missing).toBe(p.missing);
+    expect(clientCounts.missing).toBeUndefined(); // el cliente no tiene contador de faltantes
     expect(clientCounts.pending_placement).toBe(p.pending_placement);
     expect(clientCounts.in_withdrawal).toBe(p.in_withdrawal);
-    expect(Number(clientCounts.in_drawer)).toBe(Number(p.in_drawer) + Number(p.unlocated));
+    expect(Number(clientCounts.in_drawer)).toBe(Number(p.in_drawer) + Number(p.unlocated) + Number(p.missing));
   });
 
   it('cartas: mismas piezas por estado; el cliente no ve folio ni ubicación (BWA-82)', async () => {
@@ -86,20 +87,21 @@ describe('Espejo · «Qué debe haber» (panel) ↔ «Mi bóveda» (cliente)', (
     renderWithProviders(<VaultPhysicalPanel />, 'es');
     const root = await screen.findByTestId('vault-physical');
     const clientByState: Record<string, number> = {};
-    for (const g of ['missing', 'in_drawer', 'pending_placement', 'in_withdrawal']) {
+    for (const g of ['in_drawer', 'pending_placement', 'in_withdrawal']) {
       clientByState[g] = root.querySelectorAll(`[data-testid="vault-physical-group-${g}"] li[data-state="${g}"]`).length;
     }
-    expect(clientByState.missing).toBe(panelByState.missing);
+    expect(clientByState.missing).toBeUndefined();
+    expect(screen.queryByTestId('vault-physical-group-missing')).toBeNull();
     expect(clientByState.pending_placement).toBe(panelByState.pending_placement);
     expect(clientByState.in_withdrawal).toBe(panelByState.in_withdrawal);
-    expect(clientByState.in_drawer).toBe(panelByState.in_drawer + panelByState.unlocated);
+    expect(clientByState.in_drawer).toBe(panelByState.in_drawer + panelByState.unlocated + panelByState.missing);
     expect(root.textContent).not.toMatch(/INV-\d|C\d{2}-F\d{2}|@/);
     expect(JSON.stringify(customer)).not.toMatch(/folio|currentLocation|currentZone|inventoryItemId|markedBy|placementId|owner|unassignedLines/);
   });
 });
 
 describe('Espejo · pedido del cliente', () => {
-  it('detalle: accesorios, faltante reembolsado con monto, envío cobrado, reembolsos y estado de línea', async () => {
+  it('detalle: accesorios, «Reembolsada · MX$X» (solo ejecutado), envío cobrado, reembolsos y estado de línea', async () => {
     const detail = await api.getOrder('ord-9005');
     vi.spyOn(api, 'getOrder').mockResolvedValue(detail);
     renderWithProviders(<OrderDetailView orderId="ord-9005" />, 'es');
@@ -108,32 +110,34 @@ describe('Espejo · pedido del cliente', () => {
     expect(rows).toEqual(detail.accessoryLines!.map((l) => `${l.id}:${l.quantity}`));
     expect(list).toHaveTextContent('Paquete de energías · Mazo Blastoise');
     expect(list).toHaveTextContent('Fuego ×5 · Agua ×3');
-    expect(list.querySelector('[data-missing-qty="1"]')).not.toBeNull();
-    expect(list.querySelector('[data-refund-state="refunded"]')).toHaveTextContent('Faltante reembolsado: MX$180.00');
+    expect(list.querySelector('[data-missing-qty]')).toBeNull();
+    expect(list.querySelector('[data-refund-state="succeeded"]')).toHaveTextContent('Reembolsada · MX$180.00');
     expect(screen.getByTestId('order-shipping-fee')).toHaveAttribute('data-cents', '17500');
     expect(screen.getByTestId('order-refunds').querySelector('[data-refund-state="succeeded"]')).toHaveAttribute('data-cents', '18000');
-    expect(screen.getByTestId('order-line-status-inv-1013')).toHaveAttribute('data-line-status', 'preparing');
+    // línea reembolsada (ejecutado): «Reembolsada · MX$X» sin razón; no pinta el estado de línea aparte.
+    expect(screen.queryByTestId('order-line-status-inv-1013')).toBeNull();
+    expect(screen.getByTestId('item-refund')).toHaveTextContent('Reembolsada · MX$314.58');
     // reembolso parcial (en proceso) junto al hecho: mismo monto y estado que el servidor
     const refunds = Array.from(screen.getByTestId('order-refunds').querySelectorAll<HTMLElement>('[data-refund-state]'));
     expect(refunds.map((r) => `${r.dataset.refundState}:${r.dataset.cents}`)).toEqual(detail.refunds!.map((r) => `${r.state}:${r.amountCents}`));
-    // reemplazo: estado de la línea + la carta que llegó
-    expect(screen.getByTestId('order-line-status-inv-1014')).toHaveAttribute('data-line-status', 'replaced');
-    expect(screen.getByTestId('order-line-replaced-inv-1014')).toHaveTextContent('Te enviamos en su lugar: Eevee (copia equivalente)');
-    // envío con guía y faltante
+    // reemplazo invisible: la línea sale normal (`ready`), sin carta sustituta ni palabra de reemplazo
+    expect(screen.getByTestId('order-line-status-inv-1014')).toHaveAttribute('data-line-status', 'ready');
+    expect(screen.queryByTestId('order-line-replaced-inv-1014')).toBeNull();
+    // envío con guía, sin conteo de faltantes
     const ship = screen.getByTestId('order-shipments');
     expect(ship).toHaveTextContent('Estafeta');
     expect(ship).toHaveTextContent('EST123456789');
-    expect(ship).toHaveTextContent('1 faltante');
+    expect(ship.textContent).not.toMatch(/faltante/i);
   });
 
-  it('detalle a bóveda: piezas por estado, faltante con oferta (sin monto) y devolución SPEI', async () => {
+  it('detalle a bóveda: piezas por estado, faltante con oferta INVISIBLE y devolución SPEI', async () => {
     const detail = await api.getOrder('ord-9006');
     vi.spyOn(api, 'getOrder').mockResolvedValue(detail);
     renderWithProviders(<OrderDetailView orderId="ord-9006" />, 'es');
     const pieces = await screen.findByTestId('order-vault-pieces');
     const rows = Array.from(pieces.querySelectorAll<HTMLElement>('[data-piece-state]')).map((r) => r.dataset.pieceState);
     expect(rows).toEqual(detail.vaultPieces!.map((p) => p.physical.state));
-    expect(pieces).toHaveTextContent('Por reemplazar');
+    expect(pieces.textContent).not.toMatch(/reemplaz/i);
     // BWA-81: se pinta `label`, jamás el enum crudo (placed/pending/cancelled).
     const vs = screen.getByTestId('order-vault-status');
     expect(vs).toHaveTextContent('Guardado en tu bóveda');
@@ -141,8 +145,9 @@ describe('Espejo · pedido del cliente', () => {
     expect(screen.getByTestId('order-piece-withdrawal-inv-1022')).toHaveTextContent('Guía generada');
     expect(screen.getByTestId('order-piece-withdrawal-inv-1024')).toHaveTextContent('Cancelado porque se reembolsó tu compra');
     const acc = screen.getByTestId('order-accessories');
-    expect(acc.querySelector('[data-refund-state="offered"]')).toHaveTextContent('Te ofrecemos un reembolso por el faltante.');
-    expect(acc.querySelector('[data-refund-state="offered"]')?.textContent).not.toMatch(/MX\$/);
+    expect(acc.querySelector('[data-refund-state]')).toBeNull();
+    expect(acc.textContent).toContain('Toploaders 35pt ×2');
+    expect(acc.textContent).not.toMatch(/faltante|oferta|ofrecemos/i);
     const manual = screen.getByTestId('order-manual-refunds').querySelector('[data-refund-state="pending"]');
     expect(manual).toHaveAttribute('data-cents', '12000');
     expect(manual).toHaveTextContent('Por transferir');
@@ -209,7 +214,7 @@ describe('Espejo · pedido del cliente', () => {
     const detail = await api.getOrder('ord-9006');
     vi.spyOn(api, 'getOrder').mockResolvedValue(detail);
     renderWithProviders(<OrderDetailView orderId="ord-9006" />, 'en');
-    expect(await screen.findByTestId('order-vault-pieces')).toHaveTextContent('To be replaced');
+    expect((await screen.findByTestId('order-vault-pieces')).textContent).not.toMatch(/replace/i);
     expect(screen.getByTestId('order-manual-refunds')).toHaveTextContent('To be transferred');
   });
 

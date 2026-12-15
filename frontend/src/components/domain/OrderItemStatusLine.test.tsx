@@ -3,38 +3,28 @@ import { screen } from '@testing-library/react';
 import { renderWithIntl } from '@/test/render';
 import { OrderItemStatusLine } from './OrderItemStatusLine';
 
-/** SC-6 (DESIGN_SYSTEM §60.2 a): la línea se elige por `refund.kind`, ⛔ nunca por `reason`. */
-describe('SC-6 · OrderItemStatusLine por refund.kind', () => {
-  it('after_delivery + arrived_damaged ⇒ «Reembolsada · …» y «llegó en mala condición»; ⛔ sin «No salió»', () => {
+/** `_BOVEDA_WA_ACC_4` §4.1 (excepción del dueño 2026-12-15): solo el reembolso ejecutado se ve, como «Reembolsada · MX$X», sin razón. */
+describe('OrderItemStatusLine · solo «Reembolsada · MX$X»', () => {
+  it.each([
+    [{ kind: 'after_delivery', reason: 'arrived_damaged' }, 'es', /^Reembolsada · MX\$314\.58$/],
+    [{ kind: 'missing_at_prep', reason: 'damaged' }, 'es', /^Reembolsada · MX\$314\.58$/],
+    [{ reason: 'not_found' }, 'en', /^Refunded · MX\$314\.58$/],
+  ] as const)('refund %j (%s) ⇒ monto sin razón ni «no salió / dañada / no encontrada»', (r, loc, re) => {
     const { container } = renderWithIntl(
-      <OrderItemStatusLine
-        refund={{ kind: 'after_delivery', reason: 'arrived_damaged', amountCents: 31458, refundedAt: '2026-10-05T00:00:00Z' }}
-      />,
-      'es',
+      <OrderItemStatusLine refund={{ ...r, amountCents: 31458, refundedAt: '2026-10-05T00:00:00Z' } as never} />,
+      loc,
     );
-    const line = screen.getByTestId('item-refund-after-delivery');
-    expect(line).toHaveTextContent(/^Reembolsada · te devolvimos/);
-    expect(line).toHaveTextContent('llegó en mala condición');
-    expect(container.textContent).not.toMatch(/No salió/);
+    expect(screen.getByTestId('item-refund').textContent).toMatch(re);
+    expect(container.textContent).not.toMatch(/no salió|dañad|no la encontramos|llegó|damaged|not found|didn/i);
   });
 
-  it('after_delivery + not_arrived (EN) ⇒ “Refunded …” · “didn’t arrive”', () => {
-    renderWithIntl(
-      <OrderItemStatusLine
-        refund={{ kind: 'after_delivery', reason: 'not_arrived', amountCents: 100, refundedAt: '2026-10-05T00:00:00Z' }}
-      />,
-      'en',
-    );
-    expect(screen.getByTestId('item-refund-after-delivery')).toHaveTextContent("Refunded · we refunded you");
-    expect(screen.getByTestId('item-refund-after-delivery')).toHaveTextContent("didn't arrive");
+  it('`refundedCents` (lineStatus=refunded) ⇒ mismo texto', () => {
+    renderWithIntl(<OrderItemStatusLine refundedCents={18000} />, 'es');
+    expect(screen.getByTestId('item-refund')).toHaveTextContent('Reembolsada · MX$180.00');
   });
 
-  it.each([undefined, 'missing_at_prep'] as const)('kind %s (backend anterior o al preparar) ⇒ «No salió» (sin cambio)', (kind) => {
-    renderWithIntl(
-      <OrderItemStatusLine refund={{ kind, reason: 'damaged', amountCents: 100, refundedAt: '2026-10-05T00:00:00Z' }} />,
-      'es',
-    );
-    expect(screen.getByTestId('item-refund')).toHaveTextContent(/^No salió · te devolvimos/);
-    expect(screen.getByTestId('item-refund')).toHaveTextContent('llegó dañada');
+  it('sin reembolso ejecutado ⇒ no pinta nada (línea normal)', () => {
+    const { container } = renderWithIntl(<OrderItemStatusLine refund={null} />, 'es');
+    expect(container.textContent).toBe('');
   });
 });

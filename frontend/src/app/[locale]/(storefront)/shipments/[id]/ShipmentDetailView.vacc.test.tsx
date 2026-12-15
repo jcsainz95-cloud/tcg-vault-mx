@@ -17,19 +17,19 @@ beforeEach(() => vi.restoreAllMocks());
 const base: ShipmentDTO = { id: 'shp-V', status: 'entregado', createdAt: '2026-12-01T10:00:00Z', items: [] };
 
 describe('ShipmentDetailView · accesorios faltantes y retiro vacío (§2.6d)', () => {
-  it('faltante pendiente: sin monto; reembolsado: con monto', async () => {
+  it('`_4` §4.1: línea normal sin reembolso; solo `succeeded` dice «Reembolsada · MX$X»; 0 palabras de faltante', async () => {
     vi.spyOn(api, 'getShipment').mockResolvedValue({
       ...base,
       vaultAccessoryLines: [
-        { id: 'a1', name: 'Fundas', quantity: 3, missingQty: 1, missingRefund: { state: 'offered', lastAttemptFailed: false } },
-        { id: 'a2', name: 'Dados', quantity: 2, missingQty: 1, missingRefund: { state: 'refunded', lastAttemptFailed: false, refundCents: 4500 } },
+        { id: 'a1', name: 'Fundas', quantity: 3, refund: null },
+        { id: 'a2', name: 'Dados', quantity: 2, refund: { state: 'succeeded', refundCents: 4500 } },
       ],
     });
-    renderWithProviders(<ShipmentDetailView shipmentId="shp-V" />, 'es');
-    const a1 = await screen.findByTestId('shipment-acc-missing-a1');
-    expect(a1).toHaveTextContent('Faltante, pendiente de reembolso');
-    expect(a1.textContent).not.toMatch(/\$/);
-    expect(screen.getByTestId('shipment-acc-missing-a2')).toHaveTextContent(/Reembolsado: .*45/);
+    const { container } = renderWithProviders(<ShipmentDetailView shipmentId="shp-V" />, 'es');
+    expect(await screen.findByTestId('shipment-acc-refunded-a2')).toHaveTextContent(/Reembolsada · .*45/);
+    expect(screen.queryByTestId('shipment-acc-refunded-a1')).not.toBeInTheDocument();
+    expect(container.textContent).toContain('Fundas ×3');
+    expect(container.textContent ?? '').not.toMatch(/faltante|no encontrada|dañada|reemplaz|pendiente de reembolso/i);
   });
 
   it('retiro cancelado por quedar vacío: lo dice y menciona el envío reembolsado', async () => {

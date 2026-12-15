@@ -856,8 +856,7 @@
     },
     "item": {
       "originRefunded": "Purchase being refunded",
-      "originRefundedBody": "This card comes from a purchase that's being refunded: it can't be withdrawn. If the refund doesn't go through, it'll be available again.",
-      "replacingHint": "This card is being replaced; it can't be withdrawn in the meantime."
+      "originRefundedBody": "This card comes from a purchase that's being refunded: it can't be withdrawn. If the refund doesn't go through, it'll be available again."
     }
   },
   "masterSet": {
@@ -1071,11 +1070,7 @@
     "leftVaultNote": "Your cards have left the vault and are on their way. They no longer appear in your vault.",
     "itemsInWithdrawal": "Cards in this withdrawal",
     "accessoriesInWithdrawal": "Accessories in this withdrawal",
-    "accMissingPending": "Missing, refund pending",
-    "accMissingRefunded": "Refunded: {amount}",
-    "accMissingRefundedNoAmount": "Refunded",
-    "accMissingClosed": "Covered by the order refund",
-    "accMissingQty": "{n, plural, one {# unit} other {# units}}",
+    "accRefunded": "Refunded · {amount}",
     "cancelledEmptied": "Cancelled: the withdrawal was left with no items after a refund, so it will not ship.",
     "cancelledEmptiedRefunded": "Cancelled: the withdrawal was left with no items after a refund. We refunded the shipping: {amount}.",
     "cancelledEmptiedRefundedNoAmount": "Cancelled: the withdrawal was left with no items after a refund. We refunded the shipping.",
@@ -1479,31 +1474,8 @@
     "item": {
       "unknownCard": "Card not recorded",
       "unknownCardHint": "This order's record did not store this card's name. The amount charged is unchanged.",
-      "refund": "Didn't ship · we refunded you {amount}",
-      "refundReason": {
-        "not_found": "we couldn't find it",
-        "damaged": "it arrived damaged"
-      },
-      "replacing": "Being replaced",
-      "replacingBody": {
-        "not_found": "We couldn't find it while preparing it. We'll let you know as soon as we have it, or refund its value.",
-        "damaged": "It arrived damaged while being prepared. We'll let you know as soon as we have it, or refund its value."
-      },
-      "replaced": "Replaced with an identical one",
-      "caseRefunded": "Refunded · {amount}",
-      "byTransfer": "{amount} by bank transfer · {status}",
-      "transferStatus": {
-        "pending": "pending",
-        "paid": "deposited",
-        "cancelled": "cancelled"
-      },
-      "transferCancelledHelp": "If you don't know why, contact us.",
       "originRefunded": "No longer in your vault: this order was refunded.",
-      "refundAfterDelivery": "Refunded · we refunded you {amount}",
-      "refundReasonAfterDelivery": {
-        "not_arrived": "didn't arrive",
-        "arrived_damaged": "arrived in bad condition"
-      }
+      "refundedLine": "Refunded · {amount}"
     },
     "resume": {
       "cta": "Resume payment",
@@ -1524,7 +1496,6 @@
       "to": "To {name} · {city}, {state} · ZIP {zip}",
       "reference": "Shipment reference: {id}",
       "referenceHint": "Quote it if you write to us about this shipment.",
-      "missing": "{count, plural, one {# card in this shipment didn't ship} other {# cards in this shipment didn't ship}}; we refunded its money (see below).",
       "inVault": "In your vault",
       "seeVault": "View my vault",
       "inReview": "We're reviewing this order. If you need anything, write to us with your order number.",
@@ -12372,14 +12343,12 @@
         "label": "Summary",
         "inDrawer": "in your drawer",
         "pendingPlacement": "to be placed",
-        "missing": "missing",
         "inWithdrawal": "{count, plural, one {in a withdrawal} other {in withdrawals}}",
         "total": "{count, plural, other {should be in your vault}}"
       },
       "state": {
         "in_drawer": "In your drawer",
         "pending_placement": "To be placed",
-        "missing": "Missing",
         "in_withdrawal": "In a withdrawal"
       },
       "prepared": "Prepared",
@@ -12399,7 +12368,6 @@
       },
       "lineStatus": {
         "ready": "Ready",
-        "replaced": "Replaced",
         "preparing": "Being prepared"
       },
       "vaultStatus": "Status in your vault: {status}",
@@ -12426,13 +12394,11 @@
         "emptied_by_chargeback": "Cancelled due to a chargeback on your payment",
         "other": "Withdrawal cancelled"
       },
-      "replacedBy": "Sent in its place: {name}",
       "vaultPiecesTitle": "Your pieces in the vault",
       "pieceState": {
         "in_drawer": "In your drawer",
         "in_withdrawal": "In a withdrawal",
         "withdrawn": "Withdrawn",
-        "to_replace": "To be replaced",
         "returned": "Returned",
         "preparing": "Being prepared"
       },
@@ -12444,7 +12410,6 @@
       },
       "shipmentsTitle": "Withdrawals and shipments",
       "shipmentRow": "{status} · {carrier} · tracking {tracking}",
-      "shipmentMissing": "{count, plural, one {# missing} other {# missing}}",
       "noCarrier": "no carrier",
       "noTracking": "no tracking",
       "accessoryUnits": "{count, plural, one {# accessory} other {# accessories}}",
@@ -12453,12 +12418,7 @@
         "bundleLine": "Energy bundle · {deck} · {total}",
         "line": "{name} ×{n} · {total}",
         "refunded": "Refunded ×{k}",
-        "missingQty": "Missing ×{n}",
-        "missingRefund": {
-          "offered": "We are offering you a refund for the missing item.",
-          "refunded": "Missing item refunded: {amount}.",
-          "closed": "Missing item closed without a refund."
-        }
+        "refundedLine": "Refunded · {amount}"
       }
     }
   }

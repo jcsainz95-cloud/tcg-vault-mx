@@ -256,27 +256,12 @@ describe('VaultView · v1.80.7 · chip y hint por `withdrawableReason`', () => {
     expect(screen.queryByText(/Ya no está en tu bóveda/)).not.toBeInTheDocument();
   });
 
-  it('`replacing` (con `replacement` abierto) ⇒ «La estamos reponiendo» + motivo; hint «se está reponiendo»', async () => {
-    serve({
-      status: 'lost',
-      withdrawable: false,
-      withdrawableReason: 'replacing',
-      replacement: { status: 'open', reason: 'not_found', refund: null },
-    });
-    renderWithProviders(<VaultView />, 'es');
-    const chip = await screen.findByTestId('item-replacing');
-    expect(chip).toHaveTextContent('La estamos reponiendo');
-    expect(chip).toHaveTextContent('No la encontramos al prepararla.');
-    expect(screen.getByRole('button', { name: /Retirar — Esta carta se está reponiendo/ })).toBeDisabled();
-    expect(screen.queryByTestId('item-origin-refunded-chip')).not.toBeInTheDocument();
-  });
-
-  it('`replacing` SIN `replacement` (backend anterior) ⇒ el chip solo, sin frase de motivo', async () => {
-    serve({ status: 'lost', withdrawable: false, withdrawableReason: 'replacing' });
-    renderWithProviders(<VaultView />, 'es');
-    const chip = await screen.findByTestId('item-replacing');
-    expect(chip).toHaveTextContent('La estamos reponiendo');
-    expect(chip).not.toHaveTextContent('No la encontramos');
+  it('`_4` §4.1: un servidor que aún mandara `replacement` NO pinta reposición ni palabras de faltante (excepción del dueño)', async () => {
+    serve({ status: 'in_custody', replacement: { status: 'open', reason: 'not_found', refund: null } } as Partial<HoldingDTO>);
+    const { container } = renderWithProviders(<VaultView />, 'es');
+    await screen.findByRole('link', { name: 'Retirar' });
+    expect(screen.queryByTestId('item-replacing')).not.toBeInTheDocument();
+    expect(container.textContent ?? '').not.toMatch(/repon|reemplaz|faltante|no la encontramos|dañada/i);
   });
 
   it('`in_withdrawal` ⇒ badge EN RETIRO, hint «ya está en un retiro en curso», sin chip', async () => {
@@ -300,7 +285,6 @@ describe('VaultView · v1.80.7 · chip y hint por `withdrawableReason`', () => {
 
   it('withdrawableHintKey: una clave por motivo; sin motivo cae a `shipmentState`', () => {
     expect(withdrawableHintKey('origin_refunded', false)).toBe('item.originRefundedBody');
-    expect(withdrawableHintKey('replacing', false)).toBe('item.replacingHint');
     expect(withdrawableHintKey('in_withdrawal', false)).toBe('inWithdrawalHint');
     expect(withdrawableHintKey('pending', false)).toBe('onlySettled');
     expect(withdrawableHintKey('not_in_custody', false)).toBe('onlySettled');

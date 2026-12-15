@@ -8,9 +8,9 @@ import { CardImage } from '@/components/ui/CardImage';
 import { PhysicalAccessoryList } from '@/components/domain/vault/PhysicalAccessoryList';
 import type { CustomerPhysicalState, CustomerVaultPhysicalInventoryDTO } from '@/types/contract';
 
-/** Mismo orden de grupos que el panel (anomalías primero), sin `unlocated` (el cliente lo ve en su cajón). */
-export const CUSTOMER_GROUP_ORDER: CustomerPhysicalState[] = ['missing', 'in_drawer', 'pending_placement', 'in_withdrawal'];
-const COUNT_KEY = { missing: 'missing', in_drawer: 'inDrawer', pending_placement: 'pendingPlacement', in_withdrawal: 'inWithdrawal' } as const;
+/** Grupos del cliente: sin `unlocated` (se ve en su cajón) y sin «faltante» (`_4` §4.1: el faltante en curso no existe para el cliente). */
+export const CUSTOMER_GROUP_ORDER: CustomerPhysicalState[] = ['in_drawer', 'pending_placement', 'in_withdrawal'];
+const COUNT_KEY = { in_drawer: 'inDrawer', pending_placement: 'pendingPlacement', in_withdrawal: 'inWithdrawal' } as const;
 
 /**
  * §BOVEDA-WA-ACC_4 §4.4: «Mi bóveda» muestra lo MISMO que «Qué debe haber» del panel (`GET /vault/physical-inventory`):
@@ -64,7 +64,7 @@ function Body({ data }: { data: CustomerVaultPhysicalInventoryDTO }) {
             if (rows.length === 0) return null;
             return (
               <section key={g} data-testid={`vault-physical-group-${g}`} aria-label={t(`state.${g}`)} className="mt-6">
-                <h3 className={`font-mono text-[11px] uppercase tracking-label ${g === 'missing' ? 'text-accent' : 'text-text'}`}>
+                <h3 className="font-mono text-[11px] uppercase tracking-label text-text">
                   {t(`state.${g}`)} ({rows.length})
                 </h3>
                 <ul className="mt-2">
@@ -97,7 +97,7 @@ function Body({ data }: { data: CustomerVaultPhysicalInventoryDTO }) {
                 {tm('title')} ({data.accessoryItems.length})
               </h3>
               <div className="mt-2">
-                <PhysicalAccessoryList items={data.accessoryItems} testId="vault-physical-accessories" />
+                <PhysicalAccessoryList items={data.accessoryItems} testId="vault-physical-accessories" hideMissing />
               </div>
             </section>
           )}

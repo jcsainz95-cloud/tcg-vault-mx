@@ -64,46 +64,54 @@ export function projectCustomerPhysicalInventory(dto: CustomerPhysicalInventoryD
       p.state === 'unlocated' ? { state: 'in_drawer' }
       : p.state === 'in_withdrawal' ? { state: 'in_withdrawal', shipmentStatus: p.shipmentStatus }
       : p.state === 'pending_placement' ? { state: 'pending_placement', prepared: p.prepared }
-      : { state: p.state };
+      : { state: p.state === 'missing' ? 'in_drawer' : p.state }; // §4.1: el faltante en curso se pliega a `in_drawer`
     return { card: i.card, physical, origin: i.origin ? { orderId: i.origin.orderId, orderNumber: i.origin.orderNumber } : null };
   });
+  // §4.1: `missing` se pliega a `in_drawer` (cartas y accesorios); `counts.missing` = 0 y `counts.accessories.missing` = 0.
+  const accessoryItems = (dto.accessoryItems ?? []).map((a) => ({ ...a, custodyQty: a.custodyQty + a.missingQty, missingQty: 0 }));
+  const acc = dto.counts.accessories;
   return {
-    counts: { ...dto.counts, inDrawer: dto.counts.inDrawer + dto.counts.unlocated, unlocated: 0 },
+    counts: {
+      ...dto.counts,
+      inDrawer: dto.counts.inDrawer + dto.counts.unlocated + dto.counts.missing,
+      missing: 0,
+      unlocated: 0,
+      ...(acc ? { accessories: { ...acc, inDrawer: acc.inDrawer + acc.missing, missing: 0 } } : {}),
+    },
     items,
-    accessoryItems: dto.accessoryItems ?? [],
+    accessoryItems,
   };
 }
 
-/** Pedido espejo (`ord-9005`, envío directo): paquete de energías + accesorio suelto con 1 faltante reembolsado. */
+/** Pedido espejo (`ord-9005`, envío directo): paquete de energías + accesorio suelto con 1 faltante YA reembolsado (solo eso se ve: «Reembolsada · MX$X»). */
 export const MIRROR_ORDER_ACCESSORY_LINES: CustomerOrderAccessoryLineDTO[] = [
   { id: 'oal-1', kind: 'energy_bundle', name: 'Mazo Blastoise', photo: null, quantity: 1, unitPriceCents: 12000, lineTotalCents: 12000, refundedQty: 0, deckName: 'Mazo Blastoise',
-    components: [{ energyType: 'fire', quantity: 5 }, { energyType: 'water', quantity: 3 }], missingQty: 0, missingRefund: null },
+    components: [{ energyType: 'fire', quantity: 5 }, { energyType: 'water', quantity: 3 }], refund: null },
   { id: 'oal-2', kind: 'accessory', name: 'Sleeves Dragon Shield', photo: null, quantity: 2, unitPriceCents: 18000, lineTotalCents: 36000, refundedQty: 1, deckName: null,
-    components: [], missingQty: 1, missingRefund: { state: 'refunded', lastAttemptFailed: false, refundCents: 18000 } },
+    components: [], refund: { state: 'succeeded', refundCents: 18000 } },
 ];
 /** Reembolsos del pedido: el faltante de accesorio (hecho) + un reembolso PARCIAL de la carta que no salió (en proceso). */
 export const MIRROR_ORDER_REFUNDS = [
-  { amountCents: 18000, state: 'succeeded' as const, kind: 'accessory_missing', createdAt: '2026-09-26T10:00:00Z' },
+  { amountCents: 18000, state: 'succeeded' as const, kind: 'accessory', createdAt: '2026-09-26T10:00:00Z' },
   { amountCents: 5000, state: 'pending' as const, kind: 'partial', createdAt: '2026-09-26T11:00:00Z' },
 ];
 /** Envío con guía del pedido directo (§4.2: sin `preparedAt`). */
 export const MIRROR_ORDER_SHIPMENTS: CustomerOrderShipmentRowDTO[] = [
-  { id: 'shp-7008', status: 'guia', kind: 'direct', requestedAt: '2026-09-25T10:00:00Z', carrier: 'Estafeta', trackingNumber: 'EST123456789', trackingUrl: 'https://rastreo.estafeta.com/EST123456789', missingCount: 1 },
+  { id: 'shp-7008', status: 'guia', kind: 'direct', requestedAt: '2026-09-25T10:00:00Z', carrier: 'Estafeta', trackingNumber: 'EST123456789', trackingUrl: 'https://rastreo.estafeta.com/EST123456789' },
 ];
-/** Línea reemplazada: llegó otra copia equivalente (`replacedCard`, sin folio). */
+/** Línea cuya carta se reemplazó en el panel: el cliente la ve NORMAL (`ready`, sin rastro de reemplazo; `_4` §4.1). */
 export const MIRROR_REPLACED_ITEM: OrderItemDTO = {
   inventoryItemId: 'inv-1014',
   card: { cardId: 'c-eevee', name: 'Eevee', setName: 'Jungle', number: '51', productType: 'raw', rawCondition: 'NM', imageSmallUrl: null },
   unitPriceCents: 9_000,
   refund: null,
-  lineStatus: 'replaced',
-  replacedCard: { card: { cardId: 'c-eevee2', name: 'Eevee (copia equivalente)', setName: 'Jungle', number: '51', productType: 'raw', rawCondition: 'NM', imageSmallUrl: null }, finishLabel: null },
+  lineStatus: 'ready',
 };
-/** Pedido a bóveda (`ord-9006`): piezas por estado, faltante CON OFERTA (aún sin monto) y devolución SPEI a mano. */
+/** Pedido a bóveda (`ord-9006`): piezas por estado, faltante con oferta pendiente (invisible: línea normal) y devolución SPEI a mano. */
 export const MIRROR_VAULT_ORDER_ID = 'ord-9006';
 export const MIRROR_VAULT_ORDER_ACCESSORY_LINES: CustomerOrderAccessoryLineDTO[] = [
   { id: 'oal-3', kind: 'accessory', name: 'Toploaders 35pt', photo: null, quantity: 2, unitPriceCents: 4000, lineTotalCents: 8000, refundedQty: 0, deckName: null,
-    components: [], missingQty: 1, missingRefund: { state: 'offered', lastAttemptFailed: false } },
+    components: [], refund: null },
 ];
 export const MIRROR_VAULT_ORDER_PIECES: CustomerOrderVaultPieceDTO[] = [
   { inventoryItemId: 'inv-1021', cardName: 'Charizard', physical: { state: 'in_drawer' } },
@@ -111,7 +119,7 @@ export const MIRROR_VAULT_ORDER_PIECES: CustomerOrderVaultPieceDTO[] = [
     withdrawal: { id: 'shp-7009', status: 'guia', statusLabel: 'Guía generada' } },
   { inventoryItemId: 'inv-1024', cardName: 'Pikachu', physical: { state: 'in_drawer' },
     withdrawal: { id: 'shp-7010', status: 'cancelado', statusLabel: 'Retiro cancelado', cancelReason: 'emptied_by_refund', cancelLabel: 'Cancelado porque se reembolsó tu compra' } },
-  { inventoryItemId: 'inv-1023', cardName: 'Venusaur', physical: { state: 'to_replace' } },
+  { inventoryItemId: 'inv-1023', cardName: 'Venusaur', physical: { state: 'in_drawer' } },
 ];
 export const MIRROR_VAULT_ORDER_MANUAL_REFUNDS: CustomerOrderManualRefundDTO[] = [{ amountCents: 12000, state: 'pending' }];
 

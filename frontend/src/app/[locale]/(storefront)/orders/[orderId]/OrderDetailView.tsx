@@ -51,7 +51,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   // ningún reembolso aquí: se SUMAN importes ya decididos para una frase de encabezado.
   const partialRefund =
     query.data && query.data.publicStatus !== 'reembolsado'
-      ? query.data.items.reduce((acc, it) => acc + (it.refund?.amountCents ?? 0), 0)
+      ? query.data.items.reduce((acc, it) => acc + (it.refund?.amountCents ?? (it.lineStatus === 'refunded' ? it.refundedCents ?? 0 : 0)), 0)
       : 0;
   const originRefunded = query.data?.fulfillmentMode === 'vault' && query.data.publicStatus === 'reembolsado';
   // §60.1 b · §PNL.1: «Escríbenos» SOLO en un pedido de envío directo cuyo envío está ENTREGADO
@@ -166,17 +166,12 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                           </p>
                         )}
                         {/* §37.7 / §37.8f / §37.10d: qué pasó con esta carta, si pasó algo. */}
-                        {it.lineStatus && (
+                        {it.lineStatus && it.lineStatus !== 'refunded' && (
                           <p data-testid={`order-line-status-${it.inventoryItemId}`} data-line-status={it.lineStatus} className="mt-1.5 font-mono text-[11px] uppercase tracking-label text-muted">
                             {tm(`lineStatus.${it.lineStatus}`)}
                           </p>
                         )}
-                        {it.replacedCard && (
-                          <p data-testid={`order-line-replaced-${it.inventoryItemId}`} className="mt-1 text-[12px] leading-snug text-text">
-                            {tm('replacedBy', { name: it.replacedCard.card.name ?? t('item.unknownCard') })}
-                          </p>
-                        )}
-                        <OrderItemStatusLine refund={it.refund} replacement={it.replacement} originRefunded={originRefunded} className="mt-1.5" />
+                        <OrderItemStatusLine refund={it.refund} refundedCents={it.lineStatus === 'refunded' ? it.refundedCents : null} originRefunded={originRefunded} className="mt-1.5" />
                       </div>
                       {/* El dinero NO vive en el blob (`unitPriceCents` es columna propia de
                           `OrderItem`): un snapshot incompleto no mueve un centavo.
@@ -250,7 +245,6 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                       <li key={sh.id} data-shipment-status={sh.status} className="py-2 font-mono text-[12px] text-text">
                         {tm('shipmentRow', { status: tShip(sh.status), carrier: sh.carrier ?? tm('noCarrier'), tracking: sh.trackingNumber ?? tm('noTracking') })}
                         {sh.status === 'cancelado' && sh.cancelReason && tm.has(`withdrawalCancel.${sh.cancelReason}`) && <> · {cancelText(sh.cancelReason)}</>}
-                        {sh.missingCount > 0 && <> · {tm('shipmentMissing', { count: sh.missingCount })}</>}
                       </li>
                     ))}
                   </ul>
