@@ -1329,11 +1329,11 @@ export interface HoldingDTO {
    * ⭐ v1.80.7 (§3, ADITIVO, clave siempre presente): POR QUÉ `withdrawable` es `false`. Invariante del
    * contrato: **`withdrawable === (withdrawableReason === null)`**. Sale del MISMO cuerpo que calcula el
    * flag (`vault.service`), en este orden (la primera condición que falla nombra el motivo):
-   *   `pending` ⇔ `ownershipStatus ≠ 'settled'` · `replacing` ⇔ `status ≠ 'in_custody'` ∧ caso «Por reponer»
-   *   abierto · `not_in_custody` ⇔ `status ≠ 'in_custody'` sin caso · `in_withdrawal` ⇔ `shipmentState ≠ null`
+   *   `pending` ⇔ `ownershipStatus ≠ 'settled'` · (`replacing` retirado del cliente: `_4` §4.1)
+   *   `not_in_custody` ⇔ `status ≠ 'in_custody'` · `in_withdrawal` ⇔ `shipmentState ≠ null`
    *   · `origin_refunded` ⇔ la compra de origen se está reembolsando (`ITEM_ORIGIN_REFUNDED`).
    * Es la PROYECCIÓN de los rechazos de `classifyItems` (⛔ no una segunda regla). El front pinta el chip
-   * «Compra en reembolso» (§37.10d) SOLO con `origin_refunded`; `replacing` ya tiene su copy; los otros
+   * «Compra en reembolso» (§37.10d) SOLO con `origin_refunded`; los otros
    * tres solo apagan RETIRAR con su hint de siempre.
    */
   withdrawableReason: WithdrawableReason;
@@ -1669,7 +1669,8 @@ export interface CustomerOrderVaultPieceDTO {
 }
 export interface CustomerOrderManualRefundDTO {
   amountCents: number;
-  state: 'pending' | 'paid' | 'cancelled';
+  /** `_4` §4.1: solo se mandan devoluciones ya pagadas (`paid`); pendientes y canceladas no existen para el cliente. */
+  state: 'paid';
 }
 
 // ---- Retiros / envíos (contrato §5) ----

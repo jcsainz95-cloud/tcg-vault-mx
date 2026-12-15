@@ -148,9 +148,9 @@ describe('Espejo · pedido del cliente', () => {
     expect(acc.querySelector('[data-refund-state]')).toBeNull();
     expect(acc.textContent).toContain('Toploaders 35pt ×2');
     expect(acc.textContent).not.toMatch(/faltante|oferta|ofrecemos/i);
-    const manual = screen.getByTestId('order-manual-refunds').querySelector('[data-refund-state="pending"]');
+    const manual = screen.getByTestId('order-manual-refunds').querySelector('[data-refund-state="paid"]');
     expect(manual).toHaveAttribute('data-cents', '12000');
-    expect(manual).toHaveTextContent('Por transferir');
+    expect(manual).toHaveTextContent('Transferida');
     expect(screen.queryByTestId('order-shipments')).toBeNull();
   });
 
@@ -215,7 +215,7 @@ describe('Espejo · pedido del cliente', () => {
     vi.spyOn(api, 'getOrder').mockResolvedValue(detail);
     renderWithProviders(<OrderDetailView orderId="ord-9006" />, 'en');
     expect((await screen.findByTestId('order-vault-pieces')).textContent).not.toMatch(/replace/i);
-    expect(screen.getByTestId('order-manual-refunds')).toHaveTextContent('To be transferred');
+    expect(screen.getByTestId('order-manual-refunds')).toHaveTextContent('Transferred');
   });
 
   it('listado: el conteo de accesorios sale del servidor; sin accesorios no se pinta nada (BWA-75)', async () => {

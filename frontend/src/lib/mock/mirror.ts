@@ -90,10 +90,9 @@ export const MIRROR_ORDER_ACCESSORY_LINES: CustomerOrderAccessoryLineDTO[] = [
   { id: 'oal-2', kind: 'accessory', name: 'Sleeves Dragon Shield', photo: null, quantity: 2, unitPriceCents: 18000, lineTotalCents: 36000, refundedQty: 1, deckName: null,
     components: [], refund: { state: 'succeeded', refundCents: 18000 } },
 ];
-/** Reembolsos del pedido: el faltante de accesorio (hecho) + un reembolso PARCIAL de la carta que no salió (en proceso). */
+/** Reembolsos del pedido: solo reembolsos `succeeded` (`_4` §4.1: lo pendiente no se ve). */
 export const MIRROR_ORDER_REFUNDS = [
   { amountCents: 18000, state: 'succeeded' as const, kind: 'accessory', createdAt: '2026-09-26T10:00:00Z' },
-  { amountCents: 5000, state: 'pending' as const, kind: 'partial', createdAt: '2026-09-26T11:00:00Z' },
 ];
 /** Envío con guía del pedido directo (§4.2: sin `preparedAt`). */
 export const MIRROR_ORDER_SHIPMENTS: CustomerOrderShipmentRowDTO[] = [
@@ -121,7 +120,7 @@ export const MIRROR_VAULT_ORDER_PIECES: CustomerOrderVaultPieceDTO[] = [
     withdrawal: { id: 'shp-7010', status: 'cancelado', statusLabel: 'Retiro cancelado', cancelReason: 'emptied_by_refund', cancelLabel: 'Cancelado porque se reembolsó tu compra' } },
   { inventoryItemId: 'inv-1023', cardName: 'Venusaur', physical: { state: 'in_drawer' } },
 ];
-export const MIRROR_VAULT_ORDER_MANUAL_REFUNDS: CustomerOrderManualRefundDTO[] = [{ amountCents: 12000, state: 'pending' }];
+export const MIRROR_VAULT_ORDER_MANUAL_REFUNDS: CustomerOrderManualRefundDTO[] = [{ amountCents: 12000, state: 'paid' }];
 
 // Centinela del candado de bundle (ver sentinel.ts): el literal viaja con el código de este módulo.
 (globalThis as { __thMockBundle?: string }).__thMockBundle = 'th-mock-bundle-sentinel-5c1e';

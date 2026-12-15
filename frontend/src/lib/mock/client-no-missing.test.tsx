@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { renderWithProviders } from '@/test/render';
 import * as api from '@/lib/api';
 import { VaultPhysicalPanel } from '@/app/[locale]/(storefront)/vault/VaultPhysicalPanel';
+import { VaultView } from '@/app/[locale]/(storefront)/vault/VaultView';
 import { OrderDetailView } from '@/app/[locale]/(storefront)/orders/[orderId]/OrderDetailView';
 import { ShipmentDetailView } from '@/app/[locale]/(storefront)/shipments/[id]/ShipmentDetailView';
 import { setStoredUser } from '@/lib/session';
@@ -57,6 +58,19 @@ describe('Cliente · 0 palabras de faltante/reemplazo en las vistas', () => {
     const { container } = renderWithProviders(<VaultPhysicalPanel />, loc);
     await screen.findByTestId('vault-physical');
     expect(container.textContent ?? '').not.toMatch(BANNED);
+  });
+
+  it.each(['es', 'en'] as const)('«Mi bóveda» (piezas, /vault/holdings) (%s): ni «Por reponer» ni reemplazo aunque el servidor mande `replacement`', async (loc) => {
+    const base = (await api.getHoldings()).data[0]!;
+    vi.spyOn(api, 'getHoldings').mockResolvedValue({
+      data: [{ ...base, withdrawable: true, withdrawableReason: null, replacement: { status: 'open', reason: 'not_found', refund: null } } as never],
+      portfolio: { totalValueMxnCents: 10000, pendingPriceCount: 0, currency: 'MXN' },
+    });
+    const { container } = renderWithProviders(<VaultView />, loc);
+    await screen.findAllByRole('link', { name: /Retirar|Withdraw/i });
+    expect(container.textContent ?? '').not.toMatch(BANNED);
+    expect(container.textContent ?? '').not.toMatch(/por reponer|reponiendo|being replaced/i);
+    expect(screen.queryByTestId('item-replacing')).toBeNull();
   });
 
   it.each(['es', 'en'] as const)('retiro / seguimiento (%s): línea normal, y solo «Reembolsada» con dinero movido', async (loc) => {
