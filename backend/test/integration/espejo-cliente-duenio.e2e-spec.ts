@@ -9,7 +9,7 @@ import { seedE2E } from '../../prisma/seed-e2e';
 import { BovedaAccDb, Cust } from './helpers/boveda-acc-db';
 import { itemMissingRefundComponents } from '../../src/common/money';
 import { PHYSICAL_FIELD_CLASS } from '../../src/modules/vault/vault-physical-mirror';
-import { ORDER_FIELD_CLASS, ORDER_ITEM_FIELD_CLASS, ORDER_ACCESSORY_LINE_FIELD_CLASS } from '../../src/modules/orders/order-customer-mirror';
+import { ORDER_FIELD_CLASS, ORDER_ITEM_FIELD_CLASS, ORDER_ACCESSORY_LINE_FIELD_CLASS, unclassifiedOrderKeys } from '../../src/modules/orders/order-customer-mirror';
 
 const RUN = `esp${Date.now().toString(36)}`;
 
@@ -255,6 +255,33 @@ describe('§BOVEDA-WA-ACC_3/_4 — espejo cliente ↔ dueño (Postgres real)', (
       expect(by(w.o2.orderId).accessoryUnits).toBe(3);
       const plain = await fx.customer('sin');
       expect((await h.api('GET', '/orders', { token: plain.token })).body.data).toEqual([]);
+    });
+
+    it('BWA-77 N=10 pedidos de bóveda con accesorios (cantidad y faltante aleatorios): líneas, `missingQty`/`missingRefund` y envío cobrado iguales en panel y cliente', async () => {
+      let seed = 20261216;
+      const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      const k = await fx.customer('n10');
+      let withMissing = 0;
+      for (let n = 0; n < 10; n++) {
+        const acc = await fx.acc.mkAccessory({ priceCents: 5000 + 100 * n, stockQty: 20, unitCostCents: 2000 });
+        const qty = 1 + Math.floor(rnd() * 3);
+        const paid = await fx.paid(k, { accessoryLines: [{ accessoryId: acc.id, quantity: qty }] });
+        const missing = rnd() < 0.5 ? 1 : 0;
+        const item = (await fx.accessoryItems(paid.orderId)).find((x) => x.accessoryId === acc.id)!;
+        expect((await fx.place(paid.orderId, missing ? { [item.id]: missing } : {})).status).toBe(200);
+        if (missing) withMissing++;
+        const [a, r] = [await h.api('GET', `/admin/orders/${paid.orderId}`, { token: admin() }), await h.api('GET', `/orders/${paid.orderId}`, { token: k.token })];
+        expect(r.status).toBe(200);
+        const strip = (l: Record<string, unknown>) => { const { deliveredRefund, ...rest } = l; void deliveredRefund; return rest; };
+        expect(r.body.accessoryLines).toEqual(a.body.accessoryLines.map(strip));
+        expect(r.body.accessoryLines[0]).toMatchObject({ quantity: qty, missingQty: missing });
+        expect(r.body.accessoryLines[0].missingRefund).toEqual(missing ? { state: 'offered', lastAttemptFailed: false } : null);
+        expect(r.body.shippingFeeCents).toBe(a.body.shippingFeeCents);
+        expect(r.body.fulfillmentMode).toBe('vault');
+        expect(unclassifiedOrderKeys(r.body)).toEqual([]);
+      }
+      expect(withMissing).toBeGreaterThan(0);
+      expect(withMissing).toBeLessThan(10);
     });
 
     it('BWA-76 un pedido ajeno no se lee', async () => {

@@ -1,4 +1,4 @@
-import { OrderMirrorService } from './order-mirror.service';
+import { OrderMirrorService, PieceWithdrawal } from './order-mirror.service';
 import { Body, Controller, Get, Headers, HttpCode, Optional, Param, Post, Query } from '@nestjs/common';
 import { customerEmailOrBlank } from '../../common/customer-email';
 import { FulfillmentMode, OrderFailureReason, OrderFulfillment, OrderStatus, PaymentMethodKind, Prisma, Role } from '@prisma/client';
@@ -238,7 +238,10 @@ export class AdminOrdersController {
       },
     });
     // ⭐ v1.80.4 (§M4-SHIP.18.6) — `vaultPieces`, DERIVADO en la lectura (un cuerpo con el cierre).
-    const vaultPieces = extra?.fulfillmentMode === 'vault' ? await this.refunds.vaultPieces(id) : undefined;
+    const vaultPiecesRaw = extra?.fulfillmentMode === 'vault' ? await this.refunds.vaultPieces(id) : undefined;
+    // §BOVEDA-WA-ACC_4 BWA-81: el retiro de cada pieza (MISMA función que el cliente); sin él, la pieza va como siempre.
+    const withdrawals = vaultPiecesRaw && this.mirror ? await this.mirror.withdrawalsOfPieces(vaultPiecesRaw) : new Map<string, PieceWithdrawal>();
+    const vaultPieces = vaultPiecesRaw?.map((p) => (withdrawals.has(p.inventoryItemId) ? { ...p, withdrawal: withdrawals.get(p.inventoryItemId) } : p));
     // §BOVEDA-COBRADA-SIN-PIEZAS: estado de cumplimiento POR LÍNEA (asignada / repuesta X→Y / requiere atención / sin asignar).
     const lineRows = await this.prisma.orderItem.findMany({
       where: { orderId: id },

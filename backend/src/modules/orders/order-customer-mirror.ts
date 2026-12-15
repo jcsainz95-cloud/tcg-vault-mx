@@ -240,10 +240,79 @@ export const ORDER_ACCESSORY_LINE_FIELD_CLASS: Record<string, OrderFieldClass> =
 const pickClient = <T extends Record<string, unknown>>(o: T, cls: Record<string, OrderFieldClass>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).filter(([k]) => cls[k] === 'client'));
 
-/** Cuerpo de `GET /orders/:id`: lista blanca campo por campo; toda clave sin clasificar o `excluded` se descarta. */
-export function customerOrderOf<T extends Record<string, unknown>>(detail: T): Record<string, unknown> {
-  const out = pickClient(detail, ORDER_FIELD_CLASS);
-  if (Array.isArray(detail.items)) out.items = (detail.items as Record<string, unknown>[]).map((i) => pickClient(i, ORDER_ITEM_FIELD_CLASS));
-  if (Array.isArray(detail.accessoryLines)) out.accessoryLines = (detail.accessoryLines as Record<string, unknown>[]).map((l) => pickClient(l, ORDER_ACCESSORY_LINE_FIELD_CLASS));
+const allClient = (...keys: string[]): Record<string, OrderFieldClass> => Object.fromEntries(keys.map((k) => [k, 'client' as const]));
+
+/**
+ * ⭐ BWA-79 (anidado): clasificación de las claves de CADA nivel con forma conocida. La clave de este mapa es la RUTA del objeto
+ * (`$` = raíz; `items[]` = cada línea; `items[].refund`…). Una subclave que no esté aquí ⇒ `unclassifiedOrderKeys` la lista (CI rojo) y
+ * `customerOrderOf` la descarta (default = excluido). Un objeto sin entrada aquí es una hoja opaca (p. ej. `breakdown`, `card`).
+ */
+export const ORDER_CLASS_BY_PATH: Record<string, Record<string, OrderFieldClass>> = {
+  $: ORDER_FIELD_CLASS,
+  'items[]': ORDER_ITEM_FIELD_CLASS,
+  'accessoryLines[]': ORDER_ACCESSORY_LINE_FIELD_CLASS,
+  shipment: allClient('id', 'status', 'carrier', 'trackingNumber', 'requestedAt', 'pickingAt', 'shippedAt', 'deliveredAt', 'shipTo', 'missingCount', 'trackingUrl', 'timeline'),
+  'shipment.shipTo': allClient('recipientName', 'city', 'state', 'postalCode'),
+  'shipment.timeline[]': allClient('kind', 'at', 'branchName'),
+  'shipments[]': { ...allClient('id', 'status', 'kind', 'requestedAt', 'carrier', 'trackingNumber', 'trackingUrl', 'missingCount', 'cancelReason', 'cancelLabel'), preparedAt: 'excluded' },
+  // El cliente recibe `kind/amountCents/reason/refundedAt` (`clientRefundOf`); el panel trae además su propia fila (actor, estado, códigos de fallo).
+  'items[].refund': {
+    ...allClient('kind', 'amountCents', 'reason', 'refundedAt'),
+    id: 'excluded', status: 'excluded', requestedAt: 'excluded', requestedBy: 'excluded', submittedAt: 'excluded', succeededAt: 'excluded', failedAt: 'excluded', failureCode: 'excluded', missingReason: 'excluded', deliveredReason: 'excluded',
+  },
+  'items[].replacement': allClient('status', 'reason', 'refund'),
+  'items[].replacement.refund': allClient('amountCents', 'byTransferCents', 'transferStatus'),
+  payment: allClient('kind', 'clabe', 'bankName', 'reference', 'amountCents', 'amountRemainingCents', 'expiresAt', 'hostedInstructionsUrl'),
+  pickup: allClient('address', 'whatsappUrl'),
+  vaultStatus: allClient('status', 'label', 'cancelReason'),
+  'vaultPieces[]': {
+    ...allClient('inventoryItemId', 'cardName', 'physical', 'withdrawal'),
+    orderItemId: 'excluded',
+    folio: 'excluded',
+    state: 'excluded', // el cliente recibe `physical.state`
+    pendingConfirmation: 'excluded',
+  },
+  'vaultPieces[].physical': allClient('state'),
+  'vaultPieces[].withdrawal': allClient('id', 'status', 'statusLabel', 'cancelReason', 'cancelLabel'),
+};
+
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date);
+
+/** Ruta del hijo `key` de un objeto en `path`; un arreglo de objetos añade `[]`. */
+const childPath = (path: string, key: string, value: unknown): string => `${path === '$' ? '' : `${path}.`}${key}${Array.isArray(value) ? '[]' : ''}`;
+
+/** Cada objeto con forma conocida del detalle, con su ruta (los arreglos se recorren elemento a elemento). */
+function* classifiedNodes(node: Record<string, unknown>, path: string): Generator<{ path: string; node: Record<string, unknown> }> {
+  yield { path, node };
+  for (const [k, v] of Object.entries(node)) {
+    const cp = childPath(path, k, v);
+    if (!(cp in ORDER_CLASS_BY_PATH)) continue;
+    if (Array.isArray(v)) for (const e of v) if (isObj(e)) yield* classifiedNodes(e, cp);
+    if (isObj(v)) yield* classifiedNodes(v, cp);
+  }
+}
+
+/** Claves (con su ruta, p. ej. `items[].refund.requestedByUserId`) que ningún mapa clasifica. Vacío ⇒ todo clasificado (BWA-79). */
+export function unclassifiedOrderKeys(detail: Record<string, unknown>): string[] {
+  const out = new Set<string>();
+  for (const { path, node } of classifiedNodes(detail, '$')) {
+    for (const k of Object.keys(node)) if (!(k in ORDER_CLASS_BY_PATH[path])) out.add(path === '$' ? k : `${path}.${k}`);
+  }
+  return [...out].sort();
+}
+
+function projectClient(node: Record<string, unknown>, path: string): Record<string, unknown> {
+  const out = pickClient(node, ORDER_CLASS_BY_PATH[path]);
+  for (const [k, v] of Object.entries(out)) {
+    const cp = childPath(path, k, v);
+    if (!(cp in ORDER_CLASS_BY_PATH)) continue;
+    if (Array.isArray(v)) out[k] = v.map((e) => (isObj(e) ? projectClient(e, cp) : e));
+    else if (isObj(v)) out[k] = projectClient(v, cp);
+  }
   return out;
+}
+
+/** Cuerpo de `GET /orders/:id`: lista blanca campo por campo y NIVEL por nivel; toda clave sin clasificar o `excluded` se descarta. */
+export function customerOrderOf<T extends Record<string, unknown>>(detail: T): Record<string, unknown> {
+  return projectClient(detail, '$');
 }
