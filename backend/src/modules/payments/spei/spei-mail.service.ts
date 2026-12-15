@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { OWNER_SELECT, isOwnerAccount } from '../../spend-alerts/owner';
 import { MAIL_PORT, MailPort } from '../../mail/mail.port';
 import { OrderAccessTokenService } from '../../orders/order-access-token.service';
 import { SettingsService } from '../../settings/settings.service';
@@ -13,6 +14,7 @@ import {
   pickupReadyTemplate,
   speiExpiredTemplate,
   speiInstructionsTemplate,
+  speiOwnerExcessMail,
   speiPartialTemplate,
   speiReminderTemplate,
   speiReturnTemplate,
@@ -145,6 +147,35 @@ export class SpeiMailService {
       const retryUrl = `${this.origin()}/${l}/checkout`;
       return { ...speiExpiredTemplate({ orderNumber: order.orderNumber ?? '', retryUrl, returningCents }, to.locale), to: to.email };
     });
+  }
+
+  /**
+   * §SPEI-NADA-SALE-SOLO: aviso al DUEÑO de un saldo a favor marcado (`excess:{id}:{step}`; step 0 = detección, 30/60/75 = recordatorios).
+   * `true` si salió (o no hay a quién avisarle: no se reintenta en bucle); `false` si el envío falló (el llamador devuelve el escalón y reintenta).
+   */
+  async sendOwnerExcess(p: { id: string; step: number; reason: string; amountCents: number; orderNumber: string | null; ageDays: number }): Promise<boolean> {
+    if (!this.mail) return false;
+    const owners = (await this.prisma.user.findMany({ where: { isOwner: true }, select: OWNER_SELECT })).filter((u) => isOwnerAccount(u));
+    if (owners.length === 0) {
+      this.logger.error(`spei: saldo a favor ${p.id} sin cuenta de dueño con correo a quién avisar`);
+      return true;
+    }
+    const why: Record<string, string> = {
+      excess: 'el cliente transfirió de más en un pedido ya pagado',
+      partial_expired: 'un pago parcial venció y el cliente tiene dinero a su favor',
+      late: 'llegó dinero después de que el pedido venció',
+      orphan: 'hay dinero de un cliente sin pedido',
+    };
+    const mxn = `MX$${(p.amountCents / 100).toFixed(2)}`;
+    const subject = p.step === 0 ? `Saldo a favor SPEI por devolver: ${mxn}` : `Recordatorio (${p.step} días): saldo a favor SPEI por devolver ${mxn}`;
+    const text = `${p.step === 0 ? 'Marcamos un saldo a favor SPEI' : `Un saldo a favor SPEI lleva ${p.ageDays} días sin devolverse`}: ${why[p.reason] ?? p.reason}. Monto: ${mxn}${p.orderNumber ? `. Pedido ${p.orderNumber}` : ''}. Nada se devuelve solo: entra al panel (Saldos a favor SPEI) y pulsa «Devolver».${p.step >= 60 ? ' Stripe lo pasa a nuestra cuenta al cumplirse su plazo y entonces ya no se podrá devolver desde aquí.' : ''}`;
+    try {
+      for (const o of owners) await this.mail.send({ to: o.email as string, ...speiOwnerExcessMail(subject, text), idempotencyKey: `excess:${p.id}:${p.step}` });
+      return true;
+    } catch (e) {
+      this.logger.error(`spei: aviso al dueño de ${p.id} falló (${e instanceof Error ? e.name : 'error'})`);
+      return false;
+    }
   }
 
   async sendReturn(order: NoticeOrder, txnKey: string, amountCents: number, reason: SpeiReturnReason): Promise<void> {

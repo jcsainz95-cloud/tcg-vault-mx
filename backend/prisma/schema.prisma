@@ -5186,11 +5186,36 @@ model SpeiBalanceReturn {
   reason           String?
   /// Saldo de Stripe leído al resolver «devuelto fuera de Stripe»: solo lo que EXCEDA este monto se devuelve solo.
   frozenCents      Int?
+  /// §SPEI-NADA-SALE-SOLO: actor humano que pulsó «Devolver». Nulo = legado o no aprobada: `drainReturns` solo toca filas con `approvedBy` o `stripeRefundId`.
+  approvedBy       String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @default(now()) @updatedAt
 
   @@index([status, nextAttemptAt])
   @@index([stripeCustomerId])
+}
+
+/// §SPEI-NADA-SALE-SOLO (API_CONTRACT_SPEI_EXCEDENTE §2/§3): saldo a favor SPEI MARCADO al dueño. Ningún código lo devuelve solo: solo «Devolver» (humano).
+/// `reason`: excess | partial_expired | late | orphan. `status`: open | resolved | returned | transferred. Una `open` por Customer (índice único parcial en la migración).
+/// `lastNoticeDays`: -1 = aún sin avisar al dueño; 0 = aviso de detección; 30/60/75 = recordatorios.
+model SpeiExcess {
+  id                    String    @id @default(uuid())
+  orderId               String?
+  reason                String
+  stripeCustomerId      String
+  amountCents           Int
+  status                String    @default("open")
+  returnFailed          Boolean   @default(false)
+  note                  String?
+  resolvedBy            String?
+  resolvedAt            DateTime?
+  balanceCentsAtResolve Int?
+  lastNoticeDays        Int       @default(-1)
+  createdAt             DateTime  @default(now())
+
+  @@index([status, createdAt])
+  @@index([stripeCustomerId])
+  @@index([orderId])
 }
 
 /// §LAK/§SPEI: marca de «ya avisé» idempotente por pedido, tipo y escalón (`spei_remind_24h`, `spei_partial`+monto, `pickup_remind_7`…).

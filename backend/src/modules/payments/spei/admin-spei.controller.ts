@@ -10,7 +10,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../audit/audit.service';
 import { PickupService } from './pickup.service';
 import { StripeService } from '../stripe.service';
-import { SPEI_RESOLVED_OUTSIDE_STRIPE, SPEI_RESOLVED_VERIFIED_ZERO, SpeiService } from './spei.service';
+import { MANUAL_RETURN_PREFIX, SPEI_RESOLVED_OUTSIDE_STRIPE, SPEI_RESOLVED_VERIFIED_ZERO, SpeiService } from './spei.service';
 
 export class ResolveReturnDto {
   /** Cómo se devolvió fuera de Stripe (obligatoria: queda en la bitácora). */
@@ -41,13 +41,15 @@ export class AdminSpeiController {
   @Get('status')
   @Header('Cache-Control', 'no-store')
   async status() {
-    const [panel, returns, quarantine, pickup] = await Promise.all([this.spei.panelState(), this.spei.returnsSummary(), this.spei.quarantined(), this.pickup.dailySummary()]);
+    const [panel, returns, quarantine, pickup, excess] = await Promise.all([this.spei.panelState(), this.spei.returnsSummary(), this.spei.quarantined(), this.pickup.dailySummary(), this.spei.excessSummary()]);
     return {
       state: panel.state,
       mode: panel.mode,
       lastProbe: panel.lastProbe,
       ttlHours: await this.spei.ttlHours(),
       returns,
+      // §SPEI-NADA-SALE-SOLO: «Saldos a favor SPEI abiertos: N · MX$X · el más viejo D días» (informe diario).
+      excess,
       quarantine: quarantine.map((r) => ({ id: r.id, amountCents: r.amountCents, reason: r.reason, orderId: r.orderId, createdAt: r.createdAt.toISOString() })),
       // Informe diario (LAK A.4): por recoger y el más antiguo; a 30 días sin recoger ⇒ `pickupOverdue`.
       pickup: { toPickUp: pickup.toPickUp, oldestSettledAt: pickup.oldestSettledAt?.toISOString() ?? null, pickupOverdue: pickup.overdue },
@@ -107,6 +109,10 @@ export class AdminSpeiController {
       throw BusinessException.conflict('SPEI_BALANCE_NOT_ZERO', 'The customer still has a balance in Stripe: refund it from Stripe, or resolve with returnedOutsideStripe=true once it was returned elsewhere.', { balanceCents });
     }
     const won = await this.prisma.speiBalanceReturn.updateMany({ where: { id, status: 'quarantine' }, data: { status: 'returned', reason: outside ? SPEI_RESOLVED_OUTSIDE_STRIPE : SPEI_RESOLVED_VERIFIED_ZERO, ...(outside ? { frozenCents: Math.max(0, balanceCents) } : {}) } });
+    if (won.count === 1 && row.stripeTxnId.startsWith(MANUAL_RETURN_PREFIX)) {
+      // La devolución humana que se atascó ya está resuelta: su marca se cierra (el saldo por fuera lo cubre el piso `frozenCents` de esta fila) y el dinero NUEVO abre otra.
+      await this.prisma.speiExcess.updateMany({ where: { id: row.stripeTxnId.slice(MANUAL_RETURN_PREFIX.length), status: 'open' }, data: { status: 'resolved', note: dto.note, resolvedBy: user.id, resolvedAt: new Date() } });
+    }
     if (won.count === 1) {
       await this.audit.log({
         actorUserId: user.id,

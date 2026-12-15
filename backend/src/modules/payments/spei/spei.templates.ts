@@ -212,6 +212,18 @@ export function speiReturnTemplate(p: { orderNumber: string | null; amountCents:
   };
 }
 
+/** §SPEI-NADA-SALE-SOLO: aviso interno al DUEÑO (es-MX) de un saldo a favor marcado; la devolución la decide él con «Devolver». */
+export function speiOwnerExcessMail(subject: string, text: string): Omit<MailMessage, 'to'> {
+  const html = mailShell({
+    locale: 'es',
+    title: subject,
+    preheader: text.slice(0, 90),
+    blocks: [eyebrowRow('SALDO A FAVOR SPEI', null), headingRow(subject, 22), spacerRow(24), proseRow(text)],
+    footerWhy: 'Aviso interno para el dueño de la tienda.',
+  });
+  return { subject, html, text };
+}
+
 // ------------------------------------------------------------------ §LAK
 
 export interface PickupMailParams {

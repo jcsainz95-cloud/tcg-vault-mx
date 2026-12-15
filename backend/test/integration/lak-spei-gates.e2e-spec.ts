@@ -67,6 +67,8 @@ describe('E2E — §SPEI correcciones de los gates', () => {
     h.stripe.fundSpei(o.customerId, o.order.totalCents + 3000);
     await succeededEvent(o.pi);
     await fundsAvailable(o.customerId);
+    expect(callsOf(o.customerId)).toHaveLength(0); // §SPEI-NADA-SALE-SOLO: marcar no llama a Stripe
+    expect((await devolver(o.customerId)).status).toBe(200); // 1.er intento (falla ⇒ backoff)
     let t = Date.now();
     for (let k = 2; k <= 6; k++) {
       t += SPEI_RETURN_BACKOFF_MIN[k - 2] * 60_000 + 1000;
@@ -77,6 +79,13 @@ describe('E2E — §SPEI correcciones de los gates', () => {
     expect(rows[0]).toMatchObject({ status: 'quarantine', reason: 'retries_exhausted', amountCents: 3000 });
     expect(callsOf(o.customerId)).toHaveLength(6);
     return { ...o, row: rows[0] };
+  };
+  /** §SPEI-NADA-SALE-SOLO: el humano pulsa «Devolver» sobre la marca abierta del Customer (la ÚNICA vía hacia Stripe). */
+  const openExcess = (customerId: string) => h.prisma.speiExcess.findFirst({ where: { stripeCustomerId: customerId, status: 'open' } });
+  const devolver = async (customerId: string, token = adminToken) => {
+    const ex = await openExcess(customerId);
+    expect(ex).toBeTruthy();
+    return h.api('POST', `/admin/spei-excesses/${ex!.id}/return`, { token });
   };
   const resolve = (id: string, json: Record<string, unknown>, token = adminToken) => h.api('POST', `/admin/spei/returns/${id}/resolve`, { token, json });
 
@@ -92,6 +101,7 @@ describe('E2E — §SPEI correcciones de los gates', () => {
     mail.reset();
     await h.prisma.order.updateMany({ where: { paymentMethod: 'spei', status: 'pending' }, data: { status: 'failed', failureReason: 'canceled', failedAt: new Date() } });
     await h.prisma.speiBalanceReturn.deleteMany({});
+    await h.prisma.speiExcess.deleteMany({});
     h.stripe.speiCapabilityValue = true;
     h.stripe.speiCreateFails = false;
     h.stripe.speiInstructionsMissing = false;
@@ -104,6 +114,7 @@ describe('E2E — §SPEI correcciones de los gates', () => {
     if (h) {
       const ids = (await h.prisma.order.findMany({ where: { guestEmail: { contains: `speigate.${RUN}` } }, select: { id: true } })).map((o) => o.id);
       await h.prisma.speiBalanceReturn.deleteMany({});
+      await h.prisma.speiExcess.deleteMany({});
       await h.prisma.orderNotice.deleteMany({});
       await h.prisma.auditLog.deleteMany({ where: { action: 'spei.return_resolved' } });
       await h.prisma.order.deleteMany({ where: { id: { in: ids } } }).catch(() => undefined);
@@ -127,8 +138,8 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       expect(audit.after).toMatchObject({ stripeBalanceCents: 3000, returnedOutsideStripe: true });
       // Stripe se recupera; el saldo (3000c) sigue ahí porque se devolvió FUERA de Stripe.
       h.stripe.balanceReturnOutcome = 'ok';
-      const scan = await jobs().runDailyBalanceScan();
-      expect(scan.returning).toBe(0);
+      await jobs().runDailyBalanceScan();
+      expect(await openExcess(q.customerId)).toBeNull(); // saldo = piso congelado: nada que marcar
       await fundsAvailable(q.customerId);
       expect(callsOf(q.customerId)).toHaveLength(6); // 0 llamadas nuevas a refunds.create
       expect(await rowsOf(q.customerId)).toHaveLength(1);
@@ -154,9 +165,13 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       h.stripe.balanceReturnOutcome = 'ok';
       h.stripe.cashBalance.set(q.customerId, 1200); // llegó dinero nuevo
       await jobs().runDailyBalanceScan(new Date(Date.now() + 8 * 3_600_000 + 49 * 3_600_000));
+      expect(await rowsOf(q.customerId)).toHaveLength(1); // marcar no crea devolución
+      expect(callsOf(q.customerId)).toHaveLength(6);
+      expect((await openExcess(q.customerId))).toMatchObject({ amountCents: 1200 });
+      expect((await devolver(q.customerId)).status).toBe(200); // el humano lo devuelve
       const rows = await rowsOf(q.customerId);
       expect(rows).toHaveLength(2);
-      expect(rows.find((r) => r.amountCents === 1200)).toBeTruthy();
+      expect(rows.find((r) => r.amountCents === 1200)).toMatchObject({ approvedBy: expect.any(String) });
     });
 
     it('el saldo se lee DENTRO del candado: dos eventos simultáneos con el saldo ya devuelto por el primero ⇒ UNA devolución', async () => {
@@ -164,9 +179,17 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       const o = await speiOrder();
       h.stripe.fundSpei(o.customerId, o.order.totalCents + 2500);
       await succeededEvent(o.pi);
-      await Promise.all([1, 2, 3, 4].map((i) => spei().maybeReturnBalance(o.customerId, `race-${i}`)));
+      await Promise.all([1, 2, 3, 4].map((i) => spei().markBalance(o.customerId, `race-${i}`)));
+      expect(await rowsOf(o.customerId)).toHaveLength(0); // SPEI-26: marcar no devuelve nada
+      expect(callsOf(o.customerId)).toHaveLength(0);
+      expect(await h.prisma.speiExcess.findMany({ where: { stripeCustomerId: o.customerId } })).toMatchObject([{ status: 'open', reason: 'excess', amountCents: 2500 }]); // 4 eventos ⇒ 1 marca
+      // 4 clics simultáneos en «Devolver» ⇒ UNA devolución y UNA llamada (saldo leído bajo el candado, idempotente).
+      const ex = await openExcess(o.customerId);
+      const clicks = await Promise.all([1, 2, 3, 4].map(() => h.api('POST', `/admin/spei-excesses/${ex!.id}/return`, { token: adminToken })));
+      expect(clicks.map((c) => c.status)).toEqual([200, 200, 200, 200]);
       expect(await rowsOf(o.customerId)).toHaveLength(1);
       expect(callsOf(o.customerId)).toHaveLength(1);
+      expect((await rowsOf(o.customerId))[0]).toMatchObject({ stripeTxnId: `manual:${ex!.id}`, amountCents: 2500, status: 'returned' });
     });
 
     it('SPEI-RACE-DEVOLUCION (determinista): lectura de saldo VIEJA (anterior a la baja de Stripe) con la fila 1 ya `returned` ⇒ UNA fila y UNA llamada, porque la llamada a Stripe va bajo el mismo candado', async () => {
@@ -186,9 +209,12 @@ describe('E2E — §SPEI correcciones de los gates', () => {
         return v;
       };
       try {
-        const first = spei().maybeReturnBalance(o.customerId, 'det-1');
+        await spei().markBalance(o.customerId, 'det-0'); // marca (lee el saldo, no llama a Stripe)
+        const ex = (await openExcess(o.customerId))!;
+        reads = 0;
+        const first = spei().returnExcess(ex.id, 'actor-1');
         await sleep(50);
-        const second = spei().maybeReturnBalance(o.customerId, 'det-2');
+        const second = spei().returnExcess(ex.id, 'actor-2').catch((e: unknown) => e);
         await Promise.all([first, second]);
       } finally {
         st.getCustomerCashBalanceCents = origRead;
@@ -205,6 +231,8 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       await h.app.get(OrderReservationSweepJobService).run();
       h.stripe.fundSpei(o.customerId, o.order.totalCents);
       await h.sendStripeWebhook({ type: 'customer_cash_balance_transaction.created', data: { object: { id: `cbt_${RUN}_m2`, object: 'customer_cash_balance_transaction', type: 'funded', customer: o.customerId, net_amount: 1 } } });
+      expect(await rowsOf(o.customerId)).toHaveLength(0); // marcado, no devuelto
+      expect((await devolver(o.customerId)).status).toBe(200);
       const row = (await rowsOf(o.customerId))[0];
       expect(row.status).toBe('pending');
       expect(mailsTo(o.email).filter((m) => m.subject.includes('Te devolvemos'))).toHaveLength(0); // Stripe aún no confirmó
@@ -215,6 +243,7 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       h.stripe.fundSpei(o2.customerId, o2.order.totalCents + 900);
       await succeededEvent(o2.pi);
       await fundsAvailable(o2.customerId);
+      await devolver(o2.customerId);
       const r2 = (await rowsOf(o2.customerId))[0];
       await h.sendStripeWebhook({ type: 'refund.failed', data: { object: { id: r2.stripeRefundId, object: 'refund', status: 'failed', amount: 900, metadata: { speiReturnId: r2.id } } } });
       expect(mailsTo(o2.email).filter((m) => m.subject.includes('Te devolvemos'))).toHaveLength(0);
@@ -240,11 +269,15 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       expect((await rowsOf(q.customerId))[0]).toMatchObject({ status: 'returned', reason: 'manual_outside_stripe', frozenCents: 8000 });
       expect((await lastAudit(q.row.id)).after).toMatchObject({ stripeBalanceCents: 8000, frozenCents: 8000, returnedOutsideStripe: true });
       // Sin dinero nuevo: nada se devuelve (el saldo congelado ya salió por fuera).
-      expect(await jobs().runDailyBalanceScan()).toMatchObject({ returning: 0 });
+      await jobs().runDailyBalanceScan();
+      expect(await openExcess(q.customerId)).toBeNull(); // el saldo congelado ya salió por fuera: no se marca
       expect(callsOf(q.customerId)).toHaveLength(6);
       h.stripe.balanceReturnOutcome = 'ok';
       h.stripe.cashBalance.set(q.customerId, 13000); // llegan 5000 nuevos
       await fundsAvailable(q.customerId);
+      expect(callsOf(q.customerId)).toHaveLength(6); // se MARCA, no se devuelve solo
+      expect((await openExcess(q.customerId))).toMatchObject({ amountCents: 5000 });
+      expect((await devolver(q.customerId)).status).toBe(200);
       const calls = callsOf(q.customerId);
       expect(calls).toHaveLength(7);
       expect(calls[6].amountCents).toBe(5000);
@@ -264,6 +297,7 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       expect((await rowsOf(q.customerId))[0].frozenCents).toBe(5000);
       h.stripe.cashBalance.set(q.customerId, 6000);
       await fundsAvailable(q.customerId);
+      expect((await devolver(q.customerId)).status).toBe(200);
       const calls = callsOf(q.customerId);
       expect(calls).toHaveLength(7);
       expect(calls[6].amountCents).toBe(1000);
@@ -275,10 +309,15 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       h.stripe.fundSpei(o.customerId, o.order.totalCents + 2500);
       await succeededEvent(o.pi);
       await fundsAvailable(o.customerId);
+      expect(callsOf(o.customerId)).toHaveLength(0);
+      await devolver(o.customerId);
       expect(callsOf(o.customerId).map((c) => c.amountCents)).toEqual([2500]);
       expect((await rowsOf(o.customerId))[0].status).toBe('returned');
+      expect(await h.prisma.speiExcess.count({ where: { stripeCustomerId: o.customerId, status: 'returned' } })).toBe(1); // Stripe confirmó ⇒ la marca se cierra
       h.stripe.cashBalance.set(o.customerId, 4200); // 4200 nuevos, SIN esperar 48 h ni 72 h
-      await Promise.all([1, 2, 3, 4].map((i) => spei().maybeReturnBalance(o.customerId, `m1-${i}`)));
+      await Promise.all([1, 2, 3, 4].map((i) => spei().markBalance(o.customerId, `m1-${i}`)));
+      expect(callsOf(o.customerId)).toHaveLength(1); // marcar no llama a Stripe
+      await devolver(o.customerId);
       expect(callsOf(o.customerId).map((c) => c.amountCents)).toEqual([2500, 4200]);
       expect(await rowsOf(o.customerId)).toHaveLength(2);
     });
@@ -289,15 +328,21 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       h.stripe.fundSpei(o.customerId, o.order.totalCents + 2500);
       await succeededEvent(o.pi);
       await fundsAvailable(o.customerId);
+      await devolver(o.customerId);
       expect(callsOf(o.customerId).map((c) => c.amountCents)).toEqual([2500]);
       expect((await rowsOf(o.customerId))[0].status).toBe('pending');
       h.stripe.cashBalance.set(o.customerId, 2500 + 1700); // el saldo no bajó y llegaron 1700
       await jobs().runDailyBalanceScan(new Date(Date.now() + 3_600_000));
-      expect(callsOf(o.customerId).map((c) => c.amountCents)).toEqual([2500, 1700]);
-      // Sin dinero nuevo, otro barrido no devuelve nada más (lo pendiente se resta).
-      h.stripe.cashBalance.set(o.customerId, 2500 + 1700);
+      expect(callsOf(o.customerId)).toHaveLength(1); // el barrido NUNCA devuelve; con la devolución en vuelo no abre otra marca
+      // Stripe confirma la 1.ª ⇒ la marca se cierra; el saldo real baja y el dinero nuevo se MARCA en el siguiente barrido.
+      const first = (await rowsOf(o.customerId))[0];
+      await h.sendStripeWebhook({ type: 'refund.updated', data: { object: { id: first.stripeRefundId, object: 'refund', status: 'succeeded', amount: 2500, metadata: { speiReturnId: first.id } } } });
+      h.stripe.cashBalance.set(o.customerId, 1700);
       await jobs().runDailyBalanceScan(new Date(Date.now() + 2 * DAY));
-      expect(callsOf(o.customerId)).toHaveLength(2);
+      expect(callsOf(o.customerId)).toHaveLength(1);
+      expect((await openExcess(o.customerId))).toMatchObject({ amountCents: 1700 });
+      await devolver(o.customerId);
+      expect(callsOf(o.customerId).map((c) => c.amountCents)).toEqual([2500, 1700]);
     });
 
     it('M-1: el saldo se lee DENTRO del candado: si otro proceso ya lo devolvió mientras esta llamada esperaba el candado ⇒ 0 llamadas a Stripe', async () => {
@@ -320,7 +365,7 @@ describe('E2E — §SPEI correcciones de los gates', () => {
         { timeout: 20_000 },
       );
       await gotLock;
-      const waiting = spei().maybeReturnBalance(o.customerId, 'm1-inside-lock'); // espera el candado
+      const waiting = spei().markBalance(o.customerId, 'm1-inside-lock'); // espera el candado
       await sleep(400);
       h.stripe.cashBalance.set(o.customerId, 0); // mientras tanto el dinero salió (otro proceso lo devolvió y Stripe lo confirmó)
       release();
@@ -526,10 +571,12 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       expect((await resolve(q.row.id, { note: 'banco', returnedOutsideStripe: true })).status).toBe(200);
       h.stripe.balanceReturnOutcome = 'succeeded';
       h.stripe.cashBalance.set(q.customerId, 0);
-      expect(await spei().maybeReturnBalance(q.customerId, `i3a-${RUN}`)).toBe('none'); // lectura real en 0 ⇒ el piso baja
+      expect(await spei().markBalance(q.customerId, `i3a-${RUN}`)).toBe('none'); // lectura real en 0 ⇒ el piso baja
       expect((await rowsOf(q.customerId))[0].frozenCents).toBe(0);
       h.stripe.cashBalance.set(q.customerId, 3000);
-      expect(await spei().maybeReturnBalance(q.customerId, `i3b-${RUN}`)).toBe('returning');
+      expect(await spei().markBalance(q.customerId, `i3b-${RUN}`)).toBe('marked');
+      expect(callsOf(q.customerId)).toHaveLength(6);
+      await devolver(q.customerId);
       expect(callsOf(q.customerId).slice(6).map((c) => c.amountCents)).toEqual([3000]);
     });
 
@@ -538,13 +585,13 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       h.stripe.cashBalance.set(q.customerId, 8000);
       expect((await resolve(q.row.id, { note: 'banco', returnedOutsideStripe: true })).status).toBe(200);
       h.stripe.cashBalance.set(q.customerId, 2500);
-      await spei().maybeReturnBalance(q.customerId, `b2a-${RUN}`);
+      await spei().markBalance(q.customerId, `b2a-${RUN}`);
       const logs = await h.prisma.auditLog.findMany({ where: { action: 'spei.floor_lowered', entityId: q.row.id } });
       expect(logs).toHaveLength(1);
       expect(logs[0].before).toMatchObject({ frozenCents: 8000 });
       expect(logs[0].after).toMatchObject({ frozenCents: 2500, stripeCustomerId: q.customerId, rowId: q.row.id });
       // Sin bajada (saldo igual al piso) no hay segunda fila.
-      await spei().maybeReturnBalance(q.customerId, `b2b-${RUN}`);
+      await spei().markBalance(q.customerId, `b2b-${RUN}`);
       expect(await h.prisma.auditLog.count({ where: { action: 'spei.floor_lowered', entityId: q.row.id } })).toBe(1);
     });
 
@@ -558,7 +605,9 @@ describe('E2E — §SPEI correcciones de los gates', () => {
         expect(await spei().onCashBalanceTransaction({ id: `cbt_out_${type}_${RUN}`, type, customer: q.customerId, net_amount: -8000 })).toBe('none');
         expect((await rowsOf(q.customerId))[0].frozenCents).toBe(0);
         h.stripe.cashBalance.set(q.customerId, 3000);
-        expect(await spei().onCashBalanceTransaction({ id: `cbt_in_${type}_${RUN}`, type: 'funded', customer: q.customerId, net_amount: 3000 })).toBe('returning');
+        expect(await spei().onCashBalanceTransaction({ id: `cbt_in_${type}_${RUN}`, type: 'funded', customer: q.customerId, net_amount: 3000 })).toBe('marked');
+        expect(callsOf(q.customerId)).toHaveLength(6);
+        await devolver(q.customerId);
         expect(callsOf(q.customerId).slice(6).map((c) => c.amountCents)).toEqual([3000]);
       });
     }
@@ -568,19 +617,21 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       h.stripe.cashBalance.set(q.customerId, 8000);
       expect((await resolve(q.row.id, { note: 'banco', returnedOutsideStripe: true })).status).toBe(200);
       h.stripe.balanceReturnOutcome = 'succeeded';
-      await patch('getCustomerCashBalanceCents', async () => { throw new Error('e2e: stripe down'); }, () => spei().maybeReturnBalance(q.customerId, `i3c-${RUN}`));
+      await patch('getCustomerCashBalanceCents', async () => { throw new Error('e2e: stripe down'); }, () => spei().markBalance(q.customerId, `i3c-${RUN}`));
       expect((await rowsOf(q.customerId))[0].frozenCents).toBe(8000);
       h.stripe.cashBalance.set(q.customerId, 8000 + 1200);
-      expect(await spei().maybeReturnBalance(q.customerId, `i3d-${RUN}`)).toBe('returning');
+      expect(await spei().markBalance(q.customerId, `i3d-${RUN}`)).toBe('marked');
+      expect(callsOf(q.customerId)).toHaveLength(6);
+      await devolver(q.customerId);
       expect(callsOf(q.customerId).slice(6).map((c) => c.amountCents)).toEqual([1200]);
     });
 
     it('M-7: con saldo = piso (nada que devolver) el resultado es `nothing_to_return`, no `frozen`; con la fila en cuarentena sí es `frozen`', async () => {
       const q = await toQuarantine();
       h.stripe.cashBalance.set(q.customerId, 5000);
-      expect(await spei().maybeReturnBalance(q.customerId, `m7a-${RUN}`)).toBe('frozen'); // cuarentena: congelado de verdad
+      expect(await spei().markBalance(q.customerId, `m7a-${RUN}`)).toBe('frozen'); // cuarentena: congelado de verdad
       expect((await resolve(q.row.id, { note: 'banco', returnedOutsideStripe: true })).status).toBe(200);
-      expect(await spei().maybeReturnBalance(q.customerId, `m7b-${RUN}`)).toBe('nothing_to_return');
+      expect(await spei().markBalance(q.customerId, `m7b-${RUN}`)).toBe('nothing_to_return');
     });
 
     const noInstructions = async () => {
