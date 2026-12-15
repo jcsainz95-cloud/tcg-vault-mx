@@ -292,6 +292,8 @@ export const ErrorCode = {
   SPEI_PENDING_LIMIT: 'SPEI_PENDING_LIMIT', // 409 más de 3 pedidos SPEI pendientes por correo/cuenta o IP, o tope global `spei_max_pending_global`
   SPEI_INSTRUCTIONS_UNAVAILABLE: 'SPEI_INSTRUCTIONS_UNAVAILABLE', // 503 Stripe creó la transferencia pero no se pudieron leer CLABE/referencia: nada se cobra, reintentar
   SPEI_BALANCE_NOT_ZERO: 'SPEI_BALANCE_NOT_ZERO', // 409 `POST /admin/spei/returns/:id/resolve`: el Customer aún tiene saldo en Stripe (usar `returnedOutsideStripe:true` si se devolvió fuera)
+  SPEI_EXCESS_CLOSED: 'SPEI_EXCESS_CLOSED', // 409 `POST /admin/spei-excesses/:id/(return|resolve)`: la marca ya no está abierta (§SPEI-NADA-SALE-SOLO)
+  SPEI_EXCESS_NOT_RETURNABLE: 'SPEI_EXCESS_NOT_RETURNABLE', // 409 `…/return`: Stripe ya pasó el saldo a nuestra cuenta (`transferred`), no hay saldo que devolver o el Customer está congelado
   CARD_DECLINED: 'CARD_DECLINED', // B1: StripeCardError mapeado a error de negocio legible
   PAYMENT_PROVIDER_UNAVAILABLE: 'PAYMENT_PROVIDER_UNAVAILABLE', // A2: fallo del PI → reintento
 
