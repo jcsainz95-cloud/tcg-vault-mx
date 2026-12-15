@@ -819,6 +819,10 @@ export const ErrorCode = {
   SHIPMENT_NOT_IN_PREPARATION: 'SHIPMENT_NOT_IN_PREPARATION',
   // 409 — guía (`tracking` / `→guia`) sobre un envío `picking` sin «preparado». `details: { preparation }`.
   SHIPMENT_NOT_PREPARED: 'SHIPMENT_NOT_PREPARED',
+  // 404 — §BOVEDA-LAK 4.5: cancelar un retiro inexistente o AJENO (sin revelar cuál).
+  SHIPMENT_NOT_FOUND: 'SHIPMENT_NOT_FOUND',
+  // 409 — §BOVEDA-LAK 4.5: cancelar un retiro que no es `pickup_lak` o cuyo estado ya no lo permite.
+  SHIPMENT_NOT_CANCELABLE: 'SHIPMENT_NOT_CANCELABLE',
   // 409 — §PERSONA: «Entregado en persona» sobre un envío con guía o compra de guía en curso.
   SHIPMENT_HAS_LABEL: 'SHIPMENT_HAS_LABEL',
   // 409 — cambiar la marca de una carta de envío que YA se reembolsó. `details: { refundId }`.

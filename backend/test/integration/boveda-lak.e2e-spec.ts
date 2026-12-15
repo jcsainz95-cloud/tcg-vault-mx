@@ -9,6 +9,7 @@ import { E2EHarness } from './helpers/e2e-app';
 import { CaptureMail } from './helpers/spend-db';
 import { BovedaAccDb } from './helpers/boveda-acc-db';
 import { ShipPrepDb } from './helpers/ship-prep-db';
+import { itemMissingRefundComponents } from '../../src/common/money';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { PickupService } from '../../src/modules/payments/spei/pickup.service';
 import { ShippingQuoteService } from '../../src/modules/shipping-quote/shipping-quote.service';
@@ -473,7 +474,7 @@ describe('💰 §BOVEDA-LAK — recoger en Lak un retiro de bóveda (Postgres re
       expect((await h.api('GET', `/shipments/${row.id}`, { token: other.c.token })).status).toBe(404);
     });
 
-    it('BLK-7: faltante de accesorio en un retiro de Lak ⇒ oferta `offered` (NO reembolso automático) y no bloquea la entrega; el comprobante lo lista; `refund-missing` sigue siendo del super_admin', async () => {
+    it('BLK-7: faltante de accesorio en un retiro de Lak ⇒ oferta `offered` (NO reembolso automático) y no bloquea la entrega; el comprobante NO lo lista (BLK-12); `refund-missing` sigue siendo del super_admin', async () => {
       const w = await world({ cards: 1, units: 3 });
       const r = await pickup(w, { accessories: [{ accessoryId: w.a.id, quantity: 3 }] });
       const id = r.body.shipmentId as string;
@@ -490,22 +491,49 @@ describe('💰 §BOVEDA-LAK — recoger en Lak un retiro de bóveda (Postgres re
       expect((await rowOf(id)).status).toBe('entregado');
       const rc = mail.sent.filter((m) => m.to === w.c.user.email);
       expect(rc).toHaveLength(1);
-      expect(rc[0].text).toMatch(/FALTANTES/);
-      expect(rc[0].text).toMatch(/× 1/);
+      // BLK-12: lista SOLO lo entregado (3 − 1 = 2); un faltante abierto no aparece: ni «faltante», ni «× 1», ni la oferta.
       expect(rc[0].text).toMatch(/× 2/);
+      expect(rc[0].text).not.toMatch(/FALTANTE|MISSING|× 1\b|Reembols|Refund/i);
+      expect(rc[0].text).not.toContain(String(l.offerCents));
       expect(await h.prisma.paymentRefund.count({ where: { shipmentRequestId: id } })).toBe(0); // sigue siendo una OFERTA
       expect(code(await h.api('POST', `/admin/shipments/${id}/vault-accessory-lines/${line.id}/refund-missing`, { token: fx.vp.opToken, json: { expectedRefundCents: 1 } }))).toBe('403:MONEY_OUT_FORBIDDEN');
     });
 
-    it('la plantilla del comprobante es pura: con faltantes de carta y accesorios, en es y en', () => {
-      const p = { folio: 'ENV-000002', deliveredAt: new Date('2026-12-14T18:30:00Z'), cards: [{ name: 'Charizard', folio: 'TCG-1' }], missingCards: [{ name: 'Pikachu', folio: 'TCG-2' }], accessories: [{ name: 'Fundas', quantity: 3, missingQty: 1 }] };
+    it('BLK-12: con el reembolso del faltante `succeeded` el comprobante dice «Reembolsada · MX$X» sin razón', async () => {
+      const w = await world({ cards: 1, units: 3 });
+      const r = await pickup(w, { accessories: [{ accessoryId: w.a.id, quantity: 3 }] });
+      const id = r.body.shipmentId as string;
+      const row0 = await rowOf(id);
+      for (const l of row0.items) await markCard(id, l.id);
+      const line = row0.vaultAccessoryLines[0];
+      expect((await mark(id, line.id, { prepStatus: 'missing', missingQty: 1, missingReason: 'damaged' })).status).toBe(200);
+      expect((await db.prepare(id, 0)).status).toBe(200);
+      const order = await h.prisma.order.findUniqueOrThrow({ where: { id: w.paid!.orderId } });
+      const cents = itemMissingRefundComponents(order, 8900).amountCents;
+      expect((await h.api('POST', `/admin/shipments/${id}/vault-accessory-lines/${line.id}/refund-missing`, { token: fx.acc.adminToken, json: { expectedRefundCents: cents } })).status).toBe(201);
+      const rows = await h.prisma.paymentRefund.findMany({ where: { orderId: w.paid!.orderId } });
+      expect(rows.length).toBeGreaterThan(0);
+      for (const x of rows) await h.prisma.paymentRefund.update({ where: { id: x.id }, data: { status: 'succeeded', stripeRefundId: `re_${RUN}_${x.id}`, submittedAt: new Date(), succeededAt: new Date() } });
+      mail.reset();
+      expect((await deliver(id)).status).toBe(200);
+      const rc = mail.sent.filter((m) => m.to === w.c.user.email);
+      expect(rc).toHaveLength(1);
+      expect(rc[0].text).toMatch(/Reembolsada · MX\$/);
+      expect(rc[0].text).toContain(`MX$${(cents / 100).toFixed(2)}`);
+      expect(rc[0].text).not.toMatch(/damaged|dañ|motivo|razón/i);
+      expect(rc[0].text).toMatch(/× 2/);
+    });
+
+    it('la plantilla del comprobante es pura: solo lo entregado y los reembolsos `succeeded`, en es y en', () => {
+      const p = { folio: 'ENV-000002', deliveredAt: new Date('2026-12-14T18:30:00Z'), cards: [{ name: 'Charizard', folio: 'TCG-1' }], accessories: [{ name: 'Fundas', quantity: 2 }], refunded: [{ name: 'Fundas', amountCents: 8900 }] };
       const es = vaultDeliveredTemplate(p, 'es');
       expect(es.text).toContain('Charizard (TCG-1)');
       expect(es.text).toContain('Fundas × 2');
-      expect(es.text).toContain('Pikachu (TCG-2)');
-      expect(es.text).toContain('Fundas × 1');
+      expect(es.text).toContain('Reembolsada · MX$89.00');
+      expect(es.text).not.toMatch(/FALTANTE/);
       expect(es.text).toMatch(/12:30/); // 18:30Z = 12:30 CDMX
       expect(vaultDeliveredTemplate(p, 'en').text).toContain('CARDS HANDED OVER');
+      expect(vaultDeliveredTemplate({ ...p, refunded: [] }, 'es').text).not.toMatch(/Reembols/);
     });
   });
 
@@ -558,12 +586,84 @@ describe('💰 §BOVEDA-LAK — recoger en Lak un retiro de bóveda (Postgres re
       expect(again.status).toBe(201);
     });
 
+    describe('BLK-13..15 rutas de cancelación', () => {
+      const cancelMine = (id: string, token: string) => h.api('POST', `/shipments/${id}/cancel`, { token, json: {} });
+      const cancelStaff = (id: string, token = fx.vp.opToken) => h.api('POST', `/admin/shipments/${id}/cancel-pickup`, { token, json: {} });
+      const mk = async (units = 3) => {
+        const w = await world({ cards: 1, units });
+        const r = await pickup(w, units > 0 ? { accessories: [{ accessoryId: w.a.id, quantity: units }] } : {});
+        return { w, id: r.body.shipmentId as string };
+      };
+
+      it('BLK-13/14: el dueño cancela en `picking`: 200, custodia de vuelta, 0 dinero/paquetería, UN correo «Retiro cancelado»; la repetición y la carrera cliente+staff ⇒ 1 efecto', async () => {
+        const { w, id } = await mk();
+        expect(await custody(w.paid!.orderId)).toBe(0);
+        const cancels = jest.spyOn(h.stripe, 'cancelPaymentIntent');
+        mail.reset();
+        try {
+          const [a, b] = await Promise.all([cancelMine(id, w.c.token), cancelMine(id, w.c.token)]);
+          expect([a.status, b.status]).toEqual([200, 200]);
+          expect(a.body).toEqual({ id, status: 'cancelado' });
+          expect(code(await cancelMine(id, w.c.token))).toBe('200:');
+          expect(code(await cancelStaff(id))).toBe('200:'); // ya cancelado ⇒ idempotente también para el staff
+          expect(cancels).not.toHaveBeenCalled();
+        } finally {
+          cancels.mockRestore();
+        }
+        expect((await rowOf(id)).status).toBe('cancelado');
+        expect(await custody(w.paid!.orderId)).toBe(3); // ni se duplica ni se pierde
+        expect((await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: w.pieces[0].id } })).status).toBe('in_custody');
+        expect(await h.prisma.paymentRefund.count({ where: { shipmentRequestId: id } })).toBe(0);
+        const rc = mail.sent.filter((m) => m.to === w.c.user.email && /Retiro cancelado/.test(m.subject));
+        expect(rc).toHaveLength(1);
+        expect(rc[0].text).not.toMatch(/reembols/i);
+      });
+
+      it('BLK-13: en `solicitado` el DUEÑO cancela (200) y el staff NO (409 SHIPMENT_NOT_CANCELABLE); el staff cancela en `picking` y vuelve a custodia solo lo no faltante', async () => {
+        const a = await mk();
+        await h.prisma.shipmentRequest.update({ where: { id: a.id }, data: { status: 'solicitado', pickingAt: null } });
+        expect(code(await cancelStaff(a.id))).toBe('409:SHIPMENT_NOT_CANCELABLE');
+        expect((await rowOf(a.id)).status).toBe('solicitado');
+        expect(code(await cancelMine(a.id, a.w.c.token))).toBe('200:');
+        expect(await custody(a.w.paid!.orderId)).toBe(3);
+        const b = await mk();
+        const row0 = await rowOf(b.id);
+        expect((await mark(b.id, row0.vaultAccessoryLines[0].id, { prepStatus: 'missing', missingQty: 1, missingReason: 'damaged' })).status).toBe(200);
+        mail.reset();
+        expect(code(await cancelStaff(b.id))).toBe('200:');
+        expect((await rowOf(b.id)).status).toBe('cancelado');
+        expect(await custody(b.w.paid!.orderId)).toBe(2); // 3 − 1 faltante
+        expect(mail.sent.filter((m) => m.to === b.w.c.user.email && /Retiro cancelado/.test(m.subject))).toHaveLength(1);
+      });
+
+      it('BLK-15: ajeno ⇒ 404 SHIPMENT_NOT_FOUND (igual que inexistente, sin efecto); paquetería ⇒ 409; guia|enviado|entregado ⇒ 409; sin sesión ⇒ 401; cliente en la ruta de staff ⇒ 403', async () => {
+        const { w, id } = await mk();
+        const other = await fx.customer('x');
+        expect(code(await cancelMine(id, other.token))).toBe('404:SHIPMENT_NOT_FOUND');
+        expect(code(await cancelMine('00000000-0000-4000-8000-000000000000', w.c.token))).toBe('404:SHIPMENT_NOT_FOUND');
+        expect((await rowOf(id)).status).not.toBe('cancelado');
+        expect(await custody(w.paid!.orderId)).toBe(0);
+        expect(code(await h.api('POST', `/shipments/${id}/cancel`, { json: {} }))).toBe('401:UNAUTHENTICATED');
+        expect(code(await cancelStaff(id, w.c.token))).toMatch(/^403:/);
+        expect(code(await cancelStaff('00000000-0000-4000-8000-000000000000'))).toBe('404:SHIPMENT_NOT_FOUND');
+        // estados sin cancelación
+        for (const st of ['guia', 'enviado', 'entregado'] as const) {
+          await h.prisma.shipmentRequest.update({ where: { id }, data: { status: st } });
+          expect(code(await cancelMine(id, w.c.token))).toBe('409:SHIPMENT_NOT_CANCELABLE');
+          expect(code(await cancelStaff(id))).toBe('409:SHIPMENT_NOT_CANCELABLE');
+        }
+      });
+    });
+
     it('un retiro que se ENVÍA y está pagado NO se puede cancelar a mano (regresión de §M4-SHIP.9)', async () => {
       const w = await world({ cards: 1, units: 0 });
       const addr = await fx.address(w.c.user.id);
       const ship = await h.api('POST', '/shipments', { token: w.c.token, json: { inventoryItemIds: [w.pieces[0].id], addressId: addr.id } });
       await h.prisma.shipmentRequest.update({ where: { id: ship.body.shipmentId }, data: { status: 'picking', pickingAt: new Date() } });
       expect(code(await db.status(ship.body.shipmentId, 'cancelado'))).toBe('409:PAID_SHIPMENT_NOT_CANCELLABLE');
+      // BLK-15: las rutas nuevas son solo de `pickup_lak`; la paquetería sigue sin cancelación manual
+      expect(code(await h.api('POST', `/shipments/${ship.body.shipmentId}/cancel`, { token: w.c.token, json: {} }))).toBe('409:SHIPMENT_NOT_CANCELABLE');
+      expect(code(await h.api('POST', `/admin/shipments/${ship.body.shipmentId}/cancel-pickup`, { token: fx.vp.opToken, json: {} }))).toBe('409:SHIPMENT_NOT_CANCELABLE');
     });
   });
 });

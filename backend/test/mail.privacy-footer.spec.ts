@@ -68,7 +68,8 @@ const RENDERS: Record<string, Render> = {
   speiReturnTemplate: (l) => speiTpl.speiReturnTemplate({ orderNumber: 'TH-1', amountCents: 7300, reason: 'late' }, l),
   // §BOVEDA-LAK: retiro de bóveda que se recoge en Lak.
   vaultPickupTemplate: (l) => speiTpl.vaultPickupTemplate({ folio: 'ENV-000001', address: 'Lak', whatsappUrl: 'https://wa.me/525564893921', kind: 'how' }, l),
-  vaultDeliveredTemplate: (l) => speiTpl.vaultDeliveredTemplate({ folio: 'ENV-000001', deliveredAt: new Date('2026-12-14T18:30:00Z'), cards: [{ name: 'Charizard VMAX', folio: 'TCG-1' }], missingCards: [], accessories: [{ name: 'Fundas', quantity: 2, missingQty: 0 }] }, l),
+  vaultCancelledTemplate: (l) => speiTpl.vaultCancelledTemplate({ folio: 'ENV-000001' }, l),
+  vaultDeliveredTemplate: (l) => speiTpl.vaultDeliveredTemplate({ folio: 'ENV-000001', deliveredAt: new Date('2026-12-14T18:30:00Z'), cards: [{ name: 'Charizard VMAX', folio: 'TCG-1' }], accessories: [{ name: 'Fundas', quantity: 2 }], refunded: [] }, l),
   pickupReadyTemplate: (l) => speiTpl.pickupReadyTemplate({ orderNumber: 'TH-1', address: 'Lak Rincón Deli', whatsappUrl: 'https://wa.me/525564893921?text=x', kind: 'ready' }, l),
   // Confirmación con cuenta (y su reembolso).
   orderSettledTemplate: (l) =>

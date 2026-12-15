@@ -3,8 +3,9 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { LAK_PICKUP, PICKUP_OVERDUE_DAYS, PICKUP_REMINDER_DAYS, pickupWhatsappUrl } from '../../orders/lak-pickup';
 import { OUTBOUND_ONLY } from '../../shipments/label-subject';
 import { pieceDisplayIdentityOf } from '../../../common/piece-display-identity';
+import { missingRefundKeysOf } from '../../orders/vault-accessory-stock';
 import { SpeiMailService } from './spei-mail.service';
-import { vaultDeliveredTemplate, vaultPickupTemplate, VaultPickupMailParams } from './spei.templates';
+import { vaultCancelledTemplate, vaultDeliveredTemplate, vaultPickupTemplate, VaultPickupMailParams } from './spei.templates';
 
 const DAY_MS = 86_400_000;
 const ORDER_SELECT = { id: true, orderNumber: true, userId: true, guestEmail: true, locale: true, settledAt: true } as const;
@@ -84,6 +85,22 @@ export class PickupService {
     }
   }
 
+  /** «Retiro cancelado» (4.5): UNA vez por retiro (`OrderNotice`). ⛔ Nunca lanza. */
+  async sendCancelledForShipment(shipmentId: string): Promise<'sent' | 'skipped' | 'failed'> {
+    try {
+      const s = await this.vaultRow(shipmentId);
+      if (!s || s.fulfillment !== 'pickup_lak' || s.status !== 'cancelado') return 'skipped';
+      return await this.mail.sendOnce(s.id, 'vpickup_cancelled', '', async () => {
+        const to = await this.mail.recipientOf({ id: s.id, orderNumber: null, userId: s.userId, guestEmail: null, locale: null });
+        if (!to) return null;
+        return { ...vaultCancelledTemplate({ folio: s.folio }, to.locale), to: to.email };
+      });
+    } catch (e) {
+      this.logger.error(`pickup: «retiro cancelado» del retiro ${shipmentId} falló (${e instanceof Error ? e.name : 'error'})`);
+      return 'failed';
+    }
+  }
+
   /** «Entrega registrada» (4.3): el comprobante con folio, fecha y hora (CDMX), cartas, accesorios y faltantes. Idempotente por retiro; ⛔ nunca lanza. */
   async sendDeliveredForShipment(shipmentId: string): Promise<'sent' | 'skipped' | 'failed'> {
     try {
@@ -104,14 +121,26 @@ export class PickupService {
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         });
         const ref = (i: (typeof items)[number]) => ({ name: pieceDisplayIdentityOf(i.inventoryItem).name, folio: i.inventoryItem.folio });
+        // BLK-12: SOLO lo entregado y los reembolsos `succeeded`. Un faltante abierto (`offered`) no aparece: ni nombre, ni oferta, ni monto.
+        const refunded: { name: string; amountCents: number }[] = [];
+        for (const i of items) {
+          if (i.prepStatus !== 'missing') continue;
+          const r = await this.prisma.paymentRefund.findUnique({ where: { shipmentItemId: i.id }, select: { status: true, amountCents: true } });
+          if (r?.status === 'succeeded') refunded.push({ name: ref(i).name, amountCents: r.amountCents });
+        }
+        for (const l of lines) {
+          if (l.missingQty <= 0 || l.refundState !== 'refunded') continue;
+          const done = await this.prisma.paymentRefund.findMany({ where: { idempotencyKey: { in: await missingRefundKeysOf(this.prisma, l.id) }, status: { not: 'failed' } }, select: { status: true, amountCents: true } });
+          if (done.length > 0 && done.every((r) => r.status === 'succeeded')) refunded.push({ name: l.accessory.name, amountCents: done.reduce((t, r) => t + r.amountCents, 0) });
+        }
         return {
           ...vaultDeliveredTemplate(
             {
               folio: s.folio,
               deliveredAt,
               cards: items.filter((i) => i.prepStatus !== 'missing').map(ref),
-              missingCards: items.filter((i) => i.prepStatus === 'missing').map(ref),
-              accessories: lines.filter((l) => l.returnedAt === null || l.missingQty > 0).map((l) => ({ name: l.accessory.name, quantity: l.quantity, missingQty: l.missingQty })),
+              accessories: lines.filter((l) => l.returnedAt === null || l.missingQty > 0).map((l) => ({ name: l.accessory.name, quantity: l.quantity - l.missingQty })),
+              refunded,
             },
             to.locale,
           ),

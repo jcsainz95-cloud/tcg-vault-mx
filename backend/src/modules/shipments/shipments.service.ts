@@ -2157,6 +2157,37 @@ export class ShipmentsService {
   }
 
   /**
+   * 💰 §BOVEDA-LAK 4.5 (BLK-13..16) — cancelar un retiro que se RECOGE en Lak. Un solo cuerpo para el cliente (`ownerId`, `solicitado|picking`) y el
+   * staff (`staff`, solo `picking`). Sin dinero (no hubo cobro): ⛔ ni PaymentIntent ni reembolso ni paquetería. Candado de la fila + CAS con la
+   * precondición en el `WHERE`; piezas y accesorios no reembolsados ni faltantes vuelven a custodia (`returnWithdrawnToCustody`). Idempotente:
+   * ya `cancelado` ⇒ 200 sin efectos ni correo. El correo «Retiro cancelado» sale post-commit, solo al ganador.
+   * Ajeno o inexistente ⇒ `404 SHIPMENT_NOT_FOUND`; no `pickup_lak` o fuera de estado ⇒ `409 SHIPMENT_NOT_CANCELABLE`.
+   */
+  async cancelPickup(id: string, scope: { ownerId: string } | { staff: true }): Promise<{ id: string; status: 'cancelado' }> {
+    const notFound = () => BusinessException.notFound('SHIPMENT_NOT_FOUND', 'Shipment not found');
+    const notCancelable = (status: string) => BusinessException.conflict('SHIPMENT_NOT_CANCELABLE', 'This shipment cannot be cancelled', { status });
+    const allowed: ShipmentStatus[] = 'ownerId' in scope ? ['solicitado', 'picking'] : ['picking'];
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        const head = await tx.shipmentRequest.findUnique({ where: { id }, select: { id: true, userId: true, orderId: true } });
+        if (!head || ('ownerId' in scope && head.userId !== scope.ownerId)) throw notFound();
+        await lockShipmentWithBundles(tx, id);
+        const cur = await tx.shipmentRequest.findUniqueOrThrow({ where: { id } });
+        if (cur.fulfillment !== 'pickup_lak') throw notCancelable(cur.status);
+        if (cur.status === 'cancelado') return { won: false };
+        if (!allowed.includes(cur.status)) throw notCancelable(cur.status);
+        const claimed = await tx.shipmentRequest.updateMany({ where: { id, fulfillment: 'pickup_lak', status: { in: allowed } }, data: { status: 'cancelado' } });
+        if (claimed.count !== 1) throw notCancelable(cur.status);
+        await returnWithdrawnToCustody(tx, id, new Date());
+        return { won: true };
+      },
+      { maxWait: 10_000, timeout: 30_000 },
+    );
+    if (result.won) await this.pickup?.sendCancelledForShipment(id);
+    return { id, status: 'cancelado' };
+  }
+
+  /**
    * ⭐💰 §PERSONA (DECISIONES §PERSONA) — «Entregado en persona»: `picking` (preparado, SIN guía) ⇒ `entregado` con
    * `labelSource='in_person'`. ⛔ `TRANSITIONS` y `PATCH …/status` no cambian: un cuerpo aparte. Candado de la fila primero;
    * guardas de `assertCanAdvance(…,'enviado')` bajo el candado; CAS con TODA la precondición en el `WHERE`; piezas en la MISMA tx

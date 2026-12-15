@@ -369,24 +369,31 @@ export function vaultPickupTemplate(p: VaultPickupMailParams, locale?: string | 
 export interface VaultDeliveredMailParams {
   folio: string;
   deliveredAt: Date;
+  /** Solo lo ENTREGADO (cartas con nombre y folio de pieza). */
   cards: { name: string; folio: string }[];
-  missingCards: { name: string; folio: string }[];
-  accessories: { name: string; quantity: number; missingQty: number }[];
+  /** Solo lo ENTREGADO: `quantity` ya descuenta el faltante. */
+  accessories: { name: string; quantity: number }[];
+  /** Solo reembolsos `succeeded` (dinero ya movido). Sin razón. */
+  refunded: { name: string; amountCents: number }[];
 }
 
-/** «Entrega registrada» (comprobante, §BOVEDA-LAK 4.3): folio, fecha y hora (CDMX), cartas (nombre y folio de pieza), accesorios con cantidades y faltantes. ⛔ Sin identificación. */
+/**
+ * «Entrega registrada» (comprobante, §BOVEDA-LAK 4.3, BLK-6/BLK-12): folio, fecha y hora (CDMX), lo ENTREGADO (cartas con nombre y folio de pieza;
+ * accesorios con cantidades entregadas) y, solo si un reembolso ya es `succeeded`, «Reembolsada · MX$X» sin razón. ⛔ Nunca lista un faltante
+ * en curso, su oferta ni su monto (excepción al espejo, HECHOS). ⛔ Sin identificación.
+ */
 export function vaultDeliveredTemplate(p: VaultDeliveredMailParams, locale?: string | null): Omit<MailMessage, 'to'> {
   const l = norm(locale);
   const es = l === 'es';
   const title = es ? 'Entrega registrada' : 'Delivery recorded';
   const intro = es ? `Registramos la entrega en persona de tu retiro ${p.folio} el ${when(p.deliveredAt, l)} (hora de CDMX).` : `We recorded the in-person handover of your withdrawal ${p.folio} on ${when(p.deliveredAt, l)} (Mexico City time).`;
   const cards = p.cards.map((c) => `${c.name} (${c.folio})`);
-  const acc = p.accessories.filter((a) => a.quantity - a.missingQty > 0).map((a) => `${a.name} × ${a.quantity - a.missingQty}`);
-  const missing = [...p.missingCards.map((c) => `${c.name} (${c.folio})`), ...p.accessories.filter((a) => a.missingQty > 0).map((a) => `${a.name} × ${a.missingQty}`)];
+  const acc = p.accessories.filter((a) => a.quantity > 0).map((a) => `${a.name} × ${a.quantity}`);
+  const refunded = p.refunded.map((r) => `${r.name} — ${es ? 'Reembolsada' : 'Refunded'} · MX$${new Intl.NumberFormat(es ? 'es-MX' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(r.amountCents / 100)}`);
   const sections: { label: string; lines: string[] }[] = [
     { label: es ? 'CARTAS ENTREGADAS' : 'CARDS HANDED OVER', lines: cards },
     { label: es ? 'ACCESORIOS ENTREGADOS' : 'ACCESSORIES HANDED OVER', lines: acc },
-    { label: es ? 'FALTANTES' : 'MISSING', lines: missing },
+    { label: es ? 'REEMBOLSOS' : 'REFUNDS', lines: refunded },
   ].filter((x) => x.lines.length > 0);
   return {
     subject: `${BRAND} — ${title} (${p.folio})`,
@@ -400,6 +407,21 @@ export function vaultDeliveredTemplate(p: VaultDeliveredMailParams, locale?: str
       spacerRow(16),
     ]),
     text: [title, '', intro, '', ...sections.flatMap((x) => [x.label, ...x.lines.map((q) => `- ${q}`), '']), BRAND].join('\n'),
+  };
+}
+
+/** «Retiro cancelado» (§BOVEDA-LAK 4.5): el retiro que se recogía en Lak se canceló; las piezas siguen en su bóveda. ⛔ Sin dinero: no hubo cobro. */
+export function vaultCancelledTemplate(p: { folio: string }, locale?: string | null): Omit<MailMessage, 'to'> {
+  const l = norm(locale);
+  const es = l === 'es';
+  const title = es ? 'Retiro cancelado' : 'Withdrawal cancelled';
+  const intro = es
+    ? `Cancelamos tu retiro ${p.folio}. Tus piezas siguen guardadas en tu bóveda; no se hizo ningún cobro. Puedes pedir otro retiro cuando quieras.`
+    : `Your withdrawal ${p.folio} was cancelled. Your pieces are still safe in your vault; nothing was charged. You can request another withdrawal any time.`;
+  return {
+    subject: `${BRAND} — ${title} (${p.folio})`,
+    html: wrap(l, title, intro, [eyebrowRow(es ? 'TU RETIRO' : 'YOUR WITHDRAWAL', p.folio), headingRow(title, 22), spacerRow(24), proseRow(intro), spacerRow(24)]),
+    text: [title, '', intro, '', BRAND].join('\n'),
   };
 }
 

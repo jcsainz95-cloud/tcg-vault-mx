@@ -80,6 +80,7 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/payments/payments.service.ts onChargeDisputeDirectShip#findFirst#1': [K, 'orderId'],
   'src/modules/payments/payments.service.ts onChargeDisputeDirectShip#updateMany#1': [K, 'CAS por id'],
   'src/modules/payments/refunds/full-refund.service.ts closeShipmentsOnFullRefund#findMany#1': [K, 'id del envío del objetivo'],
+  'src/modules/shipments/shipments.service.ts cancelPickup#updateMany#1': [K, 'CAS por id + estado en el WHERE (§BOVEDA-LAK 4.5): solo `pickup_lak` `solicitado|picking` ⇒ `cancelado`; sin dinero ni paquetería'],
   'src/modules/payments/refunds/full-refund.service.ts cancelShipment#updateMany#1': [K, 'CAS por id'],
   'src/modules/payments/refunds/refund-ledger.service.ts settleLatePaymentOfDeadShipment#sql#1': [K, 'FOR UPDATE por id (§2.6d, BWA-34)'],
   'src/modules/payments/refunds/refund-ledger.service.ts settleLatePaymentOfDeadShipment#updateMany#1': [K, 'CAS por id (§2.6d: `solicitado` vacío ⇒ `cancelado`)'],

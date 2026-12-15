@@ -52,6 +52,13 @@ export class ShipmentsController {
       });
   }
 
+  /** §BOVEDA-LAK 4.5 — el DUEÑO cancela su retiro `pickup_lak` (`solicitado|picking`). Idempotente; ajeno ⇒ 404 SHIPMENT_NOT_FOUND. */
+  @Post(':id/cancel')
+  @HttpCode(200)
+  cancel(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    return this.shipments.cancelPickup(id, { ownerId: userId });
+  }
+
   @Get()
   list(@CurrentUser('id') userId: string) {
     return this.shipments.listMine(userId);
