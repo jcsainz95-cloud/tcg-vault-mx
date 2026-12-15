@@ -1767,7 +1767,7 @@ export async function getOrder(orderId: string): Promise<OrderDetailDTO> {
       fulfillmentMode: 'vault',
       publicStatus: 'pagado',
       shipment: null,
-      vaultStatus: { status: 'in_custody' },
+      vaultStatus: { status: 'placed', label: 'Guardado en tu bóveda' },
       vaultPieces: mirrorMock.MIRROR_VAULT_ORDER_PIECES,
       accessoryLines: mirrorMock.MIRROR_VAULT_ORDER_ACCESSORY_LINES,
       manualRefunds: mirrorMock.MIRROR_VAULT_ORDER_MANUAL_REFUNDS,

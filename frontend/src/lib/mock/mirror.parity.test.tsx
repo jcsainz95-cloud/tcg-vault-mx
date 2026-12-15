@@ -134,7 +134,13 @@ describe('Espejo · pedido del cliente', () => {
     const rows = Array.from(pieces.querySelectorAll<HTMLElement>('[data-piece-state]')).map((r) => r.dataset.pieceState);
     expect(rows).toEqual(detail.vaultPieces!.map((p) => p.physical.state));
     expect(pieces).toHaveTextContent('Por reemplazar');
-    expect(screen.getByTestId('order-vault-status')).toBeInTheDocument();
+    // BWA-81: se pinta `label`, jamás el enum crudo (placed/pending/cancelled).
+    const vs = screen.getByTestId('order-vault-status');
+    expect(vs).toHaveTextContent('Guardado en tu bóveda');
+    expect(vs.textContent).not.toMatch(/\b(placed|pending|cancelled|in_custody)\b/);
+    expect(screen.getByTestId('order-piece-withdrawal-inv-1022')).toHaveTextContent('Guía generada');
+    expect(screen.getByTestId('order-piece-withdrawal-inv-1024')).toHaveTextContent('Retiro cancelado · Cancelado porque se reembolsó tu compra');
+    expect(screen.queryByTestId('order-shipments')).toBeNull();
     const acc = screen.getByTestId('order-accessories');
     expect(acc.querySelector('[data-refund-state="offered"]')).toHaveTextContent('Te ofrecemos un reembolso por el faltante.');
     expect(acc.querySelector('[data-refund-state="offered"]')?.textContent).not.toMatch(/MX\$/);

@@ -1659,7 +1659,8 @@ export interface OrderDetailDTO {
   refunds?: CustomerOrderRefundDTO[];
   refundedCents?: number;
   shipments?: CustomerOrderShipmentRowDTO[];
-  vaultStatus?: { status: string };
+  /** §4.2 (BWA-81): `status` crudo (`pending|placed|cancelled`) solo para lógica; el front pinta `label` (ES de cliente), ⛔ nunca el enum. */
+  vaultStatus?: { status: string; label: string };
   /** §4.2: piezas del pedido a bóveda con su estado en lenguaje de cliente (⛔ sin folio ni `orderItemId`). */
   vaultPieces?: CustomerOrderVaultPieceDTO[];
   /** §4.2: partes SPEI devueltas a mano (monto y estado; ⛔ sin CLABE, actor ni notas). */
@@ -1670,6 +1671,8 @@ export interface CustomerOrderVaultPieceDTO {
   inventoryItemId: string;
   cardName: string;
   physical: { state: 'in_drawer' | 'in_withdrawal' | 'withdrawn' | 'to_replace' | 'returned' | 'preparing' };
+  /** §4.2 (BWA-81): retiro de la pieza (en retiro o cancelado). `statusLabel`/`cancelLabel` ya vienen en ES; ⛔ no pintar `status`/`cancelReason`. */
+  withdrawal?: { id: string; status: string; statusLabel: string; cancelReason?: string; cancelLabel?: string };
 }
 export interface CustomerOrderManualRefundDTO {
   amountCents: number;

@@ -210,7 +210,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               {/* §BOVEDA-WA-ACC_4 §4.2 (espejo): lo que el servidor manda de envío, reembolsos y retiros; ⛔ sin cálculo. */}
               {query.data.vaultStatus && (
                 <p className="mb-6 text-sm text-text" data-testid="order-vault-status">
-                  {tm('vaultStatus', { status: query.data.vaultStatus.status })}
+                  {tm('vaultStatus', { status: query.data.vaultStatus.label })}
                 </p>
               )}
               {(query.data.vaultPieces?.length ?? 0) > 0 && (
@@ -218,9 +218,15 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                   <h2 className="eyebrow">{tm('vaultPiecesTitle')}</h2>
                   <ul className="mt-2">
                     {query.data.vaultPieces!.map((p) => (
-                      <li key={p.inventoryItemId} data-piece-state={p.physical.state} className="flex items-center justify-between gap-3 py-1 text-sm text-text">
+                      <li key={p.inventoryItemId} data-piece-state={p.physical.state} className="flex flex-wrap items-center justify-between gap-3 py-1 text-sm text-text">
                         <span lang="en">{p.cardName}</span>
                         <span className="font-mono text-[11px] uppercase tracking-label text-muted">{tm(`pieceState.${p.physical.state}`)}</span>
+                        {p.withdrawal && (
+                          <span data-testid={`order-piece-withdrawal-${p.inventoryItemId}`} className="basis-full font-mono text-[11px] text-muted">
+                            {p.withdrawal.statusLabel}
+                            {p.withdrawal.cancelLabel && <> · {p.withdrawal.cancelLabel}</>}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>
