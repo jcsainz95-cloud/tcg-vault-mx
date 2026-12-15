@@ -9,6 +9,9 @@ import { SPEI_CACHE, SpeiCache } from './spei-cache';
 import { SpeiMailService } from './spei-mail.service';
 import type { SpeiReturnReason } from './spei.templates';
 
+/** Fila de devolución confirmada por Stripe, pendiente de avisar al cliente (el correo sale fuera del candado). */
+type SpeiReturnMail = { orderId: string | null; stripeTxnId: string; amountCents: number; reason: string | null };
+
 /**
  * El ÚNICO resultado de la prueba de capacidad (lo escribe SOLO el job `spei-capability-probe`; las peticiones públicas lo LEEN, nunca sondean).
  * Un resultado más viejo que `SPEI_PROBE_MAX_AGE_MS` (el job lleva caído mucho más que 15 min / 6 h) se trata como «sin resultado» ⇒ SPEI no se ofrece.
@@ -359,7 +362,7 @@ export class SpeiService {
       }
     }
     const outcome = await this.prisma.$transaction(
-      async (tx): Promise<{ kind: 'row'; id: string } | { kind: 'none' | 'frozen' | 'nothing_to_return' | 'in_flight_or_duplicate' }> => {
+      async (tx): Promise<{ kind: 'row'; id: string; mail: SpeiReturnMail | null } | { kind: 'none' | 'frozen' | 'nothing_to_return' | 'in_flight_or_duplicate' }> => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SPEI_RETURN_NAMESPACE}::int, hashtext(${customerId}))`;
         // El saldo se lee DENTRO del candado: lo que otro evento ya devolvió ya no está ahí, y nadie devuelve el mismo dinero dos veces.
         // Una lectura FALLIDA no es saldo 0: no devuelve nada y, sobre todo, no baja el piso congelado (I-3).
@@ -386,21 +389,26 @@ export class SpeiService {
         // M-7: `frozen` solo si de verdad hay saldo congelado; sin nada que devolver, su propio nombre.
         if (plan.cents <= 0) return { kind: plan.inFlight ? 'in_flight_or_duplicate' : 'nothing_to_return' };
         const reason: SpeiReturnReason = order.status === 'settled' ? 'excess' : order.status === 'failed' ? (order.speiReceivedCents > 0 ? 'partial_expired' : 'late') : 'orphan';
+        let created: { id: string };
         try {
-          const created = await tx.speiBalanceReturn.create({
+          created = await tx.speiBalanceReturn.create({
             data: { stripeCustomerId: customerId, stripeTxnId: txnKey, amountCents: plan.cents, orderId: order.id, reason },
             select: { id: true },
           });
-          return { kind: 'row', id: created.id };
         } catch (e) {
           if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return { kind: 'in_flight_or_duplicate' };
           throw e;
         }
+        // SPEI-RACE-DEVOLUCION: la llamada a Stripe va DENTRO del mismo candado que leyó el saldo y creó la fila. Si saliera antes de soltarlo, un
+        // 2.º evento leería el saldo viejo (Stripe aún no lo bajó) con la fila ya fuera de `pending` y crearía una 2.ª fila por el mismo dinero.
+        // Cota de tiempo: lectura de saldo + devolución = 2 × (3 intentos × 8 s) = 48 s < `timeout` 60 s (ver `StripeService.TIMEOUT_MS`).
+        const mail = await this.requestReturn(tx, created.id, new Date());
+        return { kind: 'row', id: created.id, mail };
       },
-      { maxWait: 10_000, timeout: 20_000 },
+      { maxWait: 10_000, timeout: 60_000 },
     );
     if (outcome.kind !== 'row') return outcome.kind;
-    await this.processReturn(outcome.id);
+    if (outcome.mail) await this.mailReturned(outcome.mail); // el correo sale con el candado ya soltado
     return 'returning';
   }
 
@@ -418,8 +426,14 @@ export class SpeiService {
 
   /** Pide a Stripe la devolución del saldo; reintenta con backoff y, al 6.º fallo, `quarantine`. */
   async processReturn(rowId: string, now = new Date()): Promise<void> {
-    const row = await this.prisma.speiBalanceReturn.findUnique({ where: { id: rowId } });
-    if (!row || row.status !== 'pending' || row.stripeRefundId) return;
+    const mail = await this.requestReturn(this.prisma, rowId, now);
+    if (mail) await this.mailReturned(mail);
+  }
+
+  /** Cuerpo de {@link processReturn} sobre un cliente dado (la transacción con el candado, o `prisma`). Devuelve la fila a avisar si Stripe ya confirmó. */
+  private async requestReturn(db: Prisma.TransactionClient, rowId: string, now: Date): Promise<SpeiReturnMail | null> {
+    const row = await db.speiBalanceReturn.findUnique({ where: { id: rowId } });
+    if (!row || row.status !== 'pending' || row.stripeRefundId) return null;
     try {
       const r = await this.stripe.createBalanceReturn({
         customerId: row.stripeCustomerId,
@@ -428,22 +442,23 @@ export class SpeiService {
         metadata: { speiReturnId: row.id, ...(row.orderId ? { orderId: row.orderId } : {}) },
       });
       const status = r.status === 'succeeded' ? 'returned' : r.status === 'failed' || r.status === 'canceled' ? 'quarantine' : 'pending';
-      const won = await this.prisma.speiBalanceReturn.updateMany({
+      const won = await db.speiBalanceReturn.updateMany({
         where: { id: row.id, status: 'pending' },
         data: { stripeRefundId: r.id, status, ...(status === 'quarantine' ? { reason: 'refund_failed' } : {}) },
       });
-      if (status === 'returned' && won.count === 1) await this.mailReturned(row);
+      return status === 'returned' && won.count === 1 ? row : null;
     } catch (e) {
       const attempts = row.attempts + 1;
       const code = (e as { code?: unknown })?.code;
       this.logger.warn(`spei-balance-return: intento ${attempts} falló para ${row.id} (${typeof code === 'string' ? code : e instanceof Error ? e.name : 'error'})`);
       if (attempts >= SPEI_RETURN_MAX_ATTEMPTS) {
-        await this.prisma.speiBalanceReturn.updateMany({ where: { id: row.id, status: 'pending' }, data: { attempts, status: 'quarantine', reason: 'retries_exhausted' } });
+        await db.speiBalanceReturn.updateMany({ where: { id: row.id, status: 'pending' }, data: { attempts, status: 'quarantine', reason: 'retries_exhausted' } });
         this.logger.error(`spei.quarantine: devolución ${row.id} agotó ${attempts} intentos (${row.amountCents}c); devolver fuera de Stripe`);
       } else {
         const wait = SPEI_RETURN_BACKOFF_MIN[attempts - 1] * 60_000;
-        await this.prisma.speiBalanceReturn.updateMany({ where: { id: row.id, status: 'pending' }, data: { attempts, nextAttemptAt: new Date(now.getTime() + wait) } });
+        await db.speiBalanceReturn.updateMany({ where: { id: row.id, status: 'pending' }, data: { attempts, nextAttemptAt: new Date(now.getTime() + wait) } });
       }
+      return null;
     }
   }
 

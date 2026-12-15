@@ -169,6 +169,35 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       expect(callsOf(o.customerId)).toHaveLength(1);
     });
 
+    it('SPEI-RACE-DEVOLUCION (determinista): lectura de saldo VIEJA (anterior a la baja de Stripe) con la fila 1 ya `returned` ⇒ UNA fila y UNA llamada, porque la llamada a Stripe va bajo el mismo candado', async () => {
+      h.stripe.balanceReturnOutcome = 'succeeded';
+      const o = await speiOrder();
+      h.stripe.fundSpei(o.customerId, o.order.totalCents + 2500);
+      const st = h.stripe as any;
+      const origRead = st.getCustomerCashBalanceCents.bind(h.stripe);
+      const origReturn = st.createBalanceReturn.bind(h.stripe);
+      let reads = 0;
+      // Stripe tarda 200 ms en aplicar la devolución; la 2.ª lectura de saldo se toma ANTES de esa baja pero llega cuando la fila 1 ya está `returned`.
+      st.createBalanceReturn = async (...a: unknown[]) => { await sleep(200); return origReturn(...a); };
+      st.getCustomerCashBalanceCents = async (id: string) => {
+        reads += 1;
+        const v = await origRead(id);
+        if (reads >= 2) await sleep(900); // ya hay 1 fila `returned`; este valor quedó viejo
+        return v;
+      };
+      try {
+        const first = spei().maybeReturnBalance(o.customerId, 'det-1');
+        await sleep(50);
+        const second = spei().maybeReturnBalance(o.customerId, 'det-2');
+        await Promise.all([first, second]);
+      } finally {
+        st.getCustomerCashBalanceCents = origRead;
+        st.createBalanceReturn = origReturn;
+      }
+      expect(await rowsOf(o.customerId)).toHaveLength(1);
+      expect(callsOf(o.customerId)).toHaveLength(1);
+    });
+
     it('QA menor 2: el correo «Te devolvemos» sale SOLO cuando Stripe confirma la devolución', async () => {
       const o = await speiOrder();
       await h.prisma.order.update({ where: { id: o.orderId }, data: { paymentExpiresAt: new Date(Date.now() - 60_000) } });
