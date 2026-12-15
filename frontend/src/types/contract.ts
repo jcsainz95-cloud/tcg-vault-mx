@@ -2688,6 +2688,8 @@ export interface CustomerPhysicalInventoryDTO {
     missing: number;
     inWithdrawal: number;
     unlocated: number;
+    /** §BOVEDA-WA-ACC_4 BWA-96: solo panel; se OMITE al cliente. */
+    toReplace?: number;
     /** §BOVEDA-WA-ACC_3 §3.1 (BWA-70): la parte de accesorios YA incluida en los contadores de arriba (unidades). Ausente ⇒ servidor anterior. */
     accessories?: PhysicalAccessoryCounts;
   };
@@ -2732,7 +2734,7 @@ export interface CustomerVaultPhysicalItemDTO {
 }
 /** BWA-84: toda clave `missing*` se OMITE del cliente (nunca en 0). */
 export type CustomerPhysicalAccessoryItemDTO = Omit<PhysicalAccessoryItemDTO, 'missingQty'>;
-export type CustomerPhysicalCountsDTO = Omit<CustomerPhysicalInventoryDTO['counts'], 'missing' | 'accessories'> & {
+export type CustomerPhysicalCountsDTO = Omit<CustomerPhysicalInventoryDTO['counts'], 'missing' | 'accessories' | 'toReplace'> & {
   accessories?: Omit<PhysicalAccessoryCounts, 'missing'>;
 };
 export interface CustomerVaultPhysicalInventoryDTO {
