@@ -12424,7 +12424,7 @@
       "withdrawalCancel": {
         "emptied_by_refund": "Cancelled because your purchase was refunded",
         "emptied_by_chargeback": "Cancelled due to a chargeback on your payment",
-        "other": "Cancelled"
+        "other": "Withdrawal cancelled"
       },
       "replacedBy": "Sent in its place: {name}",
       "vaultPiecesTitle": "Your pieces in the vault",

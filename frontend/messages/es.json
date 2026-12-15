@@ -12424,7 +12424,7 @@
       "withdrawalCancel": {
         "emptied_by_refund": "Cancelado porque se reembolsó tu compra",
         "emptied_by_chargeback": "Cancelado por contracargo de tu pago",
-        "other": "Cancelado"
+        "other": "Retiro cancelado"
       },
       "replacedBy": "Te enviamos en su lugar: {name}",
       "vaultPiecesTitle": "Tus piezas en la bóveda",

@@ -8,7 +8,7 @@ import { OrderDetailView } from '@/app/[locale]/(storefront)/orders/[orderId]/Or
 import { OrdersView } from '@/app/[locale]/(storefront)/orders/OrdersView';
 import { setStoredUser } from '@/lib/session';
 import { mockPhysicalInventory } from './fixtures';
-import { projectCustomerPhysicalInventory, withMirrorAccessories } from './mirror';
+import { projectCustomerPhysicalInventory, withMirrorAccessories, MIRROR_ORDER_SHIPMENTS } from './mirror';
 
 /**
  * §BOVEDA-WA-ACC_4 (BWA-77/82/83): ESPEJO panel ↔ cliente. Los mismos datos de mock producen las mismas líneas,
@@ -139,7 +139,7 @@ describe('Espejo · pedido del cliente', () => {
     expect(vs).toHaveTextContent('Guardado en tu bóveda');
     expect(vs.textContent).not.toMatch(/\b(placed|pending|cancelled|in_custody)\b/);
     expect(screen.getByTestId('order-piece-withdrawal-inv-1022')).toHaveTextContent('Guía generada');
-    expect(screen.getByTestId('order-piece-withdrawal-inv-1024')).toHaveTextContent('Retiro cancelado · Cancelado porque se reembolsó tu compra');
+    expect(screen.getByTestId('order-piece-withdrawal-inv-1024')).toHaveTextContent('Cancelado porque se reembolsó tu compra');
     const acc = screen.getByTestId('order-accessories');
     expect(acc.querySelector('[data-refund-state="offered"]')).toHaveTextContent('Te ofrecemos un reembolso por el faltante.');
     expect(acc.querySelector('[data-refund-state="offered"]')?.textContent).not.toMatch(/MX\$/);
@@ -156,7 +156,7 @@ describe('Espejo · pedido del cliente', () => {
     const vs = await screen.findByTestId('order-vault-status');
     expect(vs).toHaveTextContent('Stored in your vault');
     expect(screen.getByTestId('order-piece-withdrawal-inv-1022')).toHaveTextContent('Label created');
-    expect(screen.getByTestId('order-piece-withdrawal-inv-1024')).toHaveTextContent('Withdrawal cancelled · Cancelled because your purchase was refunded');
+    expect(screen.getByTestId('order-piece-withdrawal-inv-1024')).toHaveTextContent(/^Cancelled because your purchase was refunded$/);
     expect(screen.getByTestId('order-vault-pieces').textContent).not.toMatch(/Guía|cancelado|Cancelado|bóveda|reembolsó/i);
     expect(vs.textContent).not.toMatch(/bóveda|Guardado/i);
   });
@@ -178,6 +178,31 @@ describe('Espejo · pedido del cliente', () => {
     expect(vs.textContent).toContain(text);
     expect(vs.textContent).not.toMatch(/full_refund|nothing_to_place|cancelled:/);
     if (loc === 'en') expect(vs.textContent).not.toMatch(/reembols|Cancelado|contracargo|piezas/);
+  });
+
+  it.each([
+    ['es', 'Retiro cancelado', /Cancelado/],
+    ['en', 'Withdrawal cancelled', /Cancelado|Retiro/],
+  ] as const)('retiro cancelado sin código (%s): una sola vez, sin español en EN y sin duplicar', async (loc, text, banned) => {
+    const detail = await api.getOrder('ord-9006');
+    const pieces = (detail.vaultPieces ?? []).map((p) => (p.inventoryItemId === 'inv-1024' && p.withdrawal
+      ? { ...p, withdrawal: { ...p.withdrawal, cancelReason: undefined, cancelLabel: 'Cancelado' } } : p));
+    vi.spyOn(api, 'getOrder').mockResolvedValue({ ...detail, vaultPieces: pieces });
+    renderWithProviders(<OrderDetailView orderId="ord-9006" />, loc);
+    const el = await screen.findByTestId('order-piece-withdrawal-inv-1024');
+    expect(el.textContent).toBe(text);
+    if (loc === 'en') expect(el.textContent).not.toMatch(banned);
+    else expect(el.textContent!.match(/cancelado/gi)).toHaveLength(1);
+  });
+
+  it('envío directo cancelado: motivo traducido, sin enum crudo', async () => {
+    const detail = await api.getOrder('ord-9005');
+    const shipments = [{ ...MIRROR_ORDER_SHIPMENTS[0], status: 'cancelado' as const, cancelReason: 'emptied_by_refund' }];
+    vi.spyOn(api, 'getOrder').mockResolvedValue({ ...detail, shipments });
+    renderWithProviders(<OrderDetailView orderId="ord-9005" />, 'en');
+    const li = (await screen.findByTestId('order-shipments')).querySelector('li')!;
+    expect(li.textContent).toContain('Cancelled because your purchase was refunded');
+    expect(li.textContent).not.toMatch(/emptied_by|Cancelado/);
   });
 
   it('en inglés: mismos campos, textos EN', async () => {

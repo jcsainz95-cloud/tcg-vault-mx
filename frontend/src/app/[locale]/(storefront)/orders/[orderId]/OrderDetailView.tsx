@@ -32,6 +32,8 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   const t = useTranslations('orders');
   const tm = useTranslations('mirror.order');
   const tShip = useTranslations('status.shipment');
+  /** Motivo de cancelación traducido una sola vez; sin código conocido → `other` (nunca el texto crudo del servidor). */
+  const cancelText = (reason?: string | null) => (reason && tm.has(`withdrawalCancel.${reason}`) ? tm(`withdrawalCancel.${reason}`) : tm('withdrawalCancel.other'));
   /** Traduce desde el enum; el `label` del servidor (ES) solo es respaldo ante un valor desconocido. ⛔ nunca el enum crudo. */
   const vaultStatusText = (vs: { status: string; label: string; cancelReason?: string }) => {
     const key = vs.status === 'cancelled' && vs.cancelReason && tm.has(`vaultCancelReason.${vs.cancelReason}`)
@@ -230,10 +232,9 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                         <span className="font-mono text-[11px] uppercase tracking-label text-muted">{tm(`pieceState.${p.physical.state}`)}</span>
                         {p.withdrawal && (
                           <span data-testid={`order-piece-withdrawal-${p.inventoryItemId}`} className="basis-full font-mono text-[11px] text-muted">
-                            {tm.has(`withdrawalStatus.${p.withdrawal.status}`) ? tm(`withdrawalStatus.${p.withdrawal.status}`) : p.withdrawal.statusLabel}
-                            {(p.withdrawal.cancelReason || p.withdrawal.cancelLabel) && (
-                              <> · {p.withdrawal.cancelReason && tm.has(`withdrawalCancel.${p.withdrawal.cancelReason}`) ? tm(`withdrawalCancel.${p.withdrawal.cancelReason}`) : p.withdrawal.cancelReason ? tm('withdrawalCancel.other') : p.withdrawal.cancelLabel}</>
-                            )}
+                            {p.withdrawal.status === 'cancelado'
+                              ? cancelText(p.withdrawal.cancelReason)
+                              : tm.has(`withdrawalStatus.${p.withdrawal.status}`) ? tm(`withdrawalStatus.${p.withdrawal.status}`) : p.withdrawal.statusLabel}
                           </span>
                         )}
                       </li>
@@ -248,6 +249,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                     {query.data.shipments!.map((sh) => (
                       <li key={sh.id} data-shipment-status={sh.status} className="py-2 font-mono text-[12px] text-text">
                         {tm('shipmentRow', { status: tShip(sh.status), carrier: sh.carrier ?? tm('noCarrier'), tracking: sh.trackingNumber ?? tm('noTracking') })}
+                        {sh.status === 'cancelado' && sh.cancelReason && tm.has(`withdrawalCancel.${sh.cancelReason}`) && <> · {cancelText(sh.cancelReason)}</>}
                         {sh.missingCount > 0 && <> · {tm('shipmentMissing', { count: sh.missingCount })}</>}
                       </li>
                     ))}
