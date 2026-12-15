@@ -1,4 +1,5 @@
 import { OrderMirrorService, PieceWithdrawal } from './order-mirror.service';
+import { PLACEMENT_CANCEL_REASONS } from './order-mirror-labels';
 import { Body, Controller, Get, Headers, HttpCode, Optional, Param, Post, Query } from '@nestjs/common';
 import { customerEmailOrBlank } from '../../common/customer-email';
 import { FulfillmentMode, OrderFailureReason, OrderFulfillment, OrderStatus, PaymentMethodKind, Prisma, Role } from '@prisma/client';
@@ -234,7 +235,7 @@ export class AdminOrdersController {
         user: { select: { id: true, name: true, nameSource: true, email: true } },
         refunds: { orderBy: { createdAt: 'asc' }, include: { orderItem: { select: { inventoryItemId: true } } } },
         shipmentRequests: { orderBy: { requestedAt: 'asc' }, select: { id: true, status: true, userId: true, requestedAt: true, preparedAt: true, carrier: true, trackingNumber: true } },
-        vaultPlacement: { select: { id: true, status: true } },
+        vaultPlacement: { select: { id: true, status: true, cancelReason: true } },
       },
     });
     // ⭐ v1.80.4 (§M4-SHIP.18.6) — `vaultPieces`, DERIVADO en la lectura (un cuerpo con el cierre).
@@ -355,7 +356,9 @@ export class AdminOrdersController {
         carrier: s.carrier,
         trackingNumber: s.trackingNumber,
       })),
-      vaultPlacement: vaultPlacement ?? null,
+      vaultPlacement: vaultPlacement
+        ? { id: vaultPlacement.id, status: vaultPlacement.status, ...(vaultPlacement.status === 'cancelled' && vaultPlacement.cancelReason && PLACEMENT_CANCEL_REASONS.has(vaultPlacement.cancelReason) ? { cancelReason: vaultPlacement.cancelReason } : {}) }
+        : null,
       accessoryLines,
       // 💰 v1.80.8.6 (§M4-SHIP.18.12 (7)): el registro del motivo y el estado VIVO del envío (lo usa el diálogo de M3
       // para pedir el motivo antes de enviar; quien decide es la tx1, ⛔ no este campo).

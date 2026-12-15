@@ -374,7 +374,16 @@ describe('§BOVEDA-WA-ACC_4 §4.2 — espejo de campos del pedido (Postgres real
     }
     expect(nested).toBeGreaterThanOrEqual(5); // no vacuo: los 5 bloques anidados estuvieron presentes
     const detailD = withMirror(await orders.getOrder(u.id, d.order.id), await mirror.forOrder(d.order.id));
-    expect(((detailD.items as any[])[0].refund)).toMatchObject({ amountCents: 25000 });
-    expect((detailD.items as any[])[0].replacement).toBeNull();
+    const lineD = (detailD.items as any[]).find((i) => i.inventoryItemId === d.pieces[0].id);
+    expect(lineD.refund).toMatchObject({ amountCents: 25000 });
+    expect(lineD.replacement).toBeNull();
+  });
+  it('panel: la razón de una colocación cancelada llega igual que vaultStatus.cancelReason del cliente', async () => {
+    const u = await db.mkUser('EPC-CR');
+    const v = await db.mkVaultOrder(u.id, { placement: 'pending' });
+    await h.prisma.vaultPlacement.update({ where: { orderId: v.order.id }, data: { status: 'cancelled', cancelReason: 'full_refund', cancelledAt: new Date() } });
+    expect((await db.adminOrder(v.order.id)).body.vaultPlacement).toMatchObject({ status: 'cancelled', cancelReason: 'full_refund' });
+    const vivo = await db.mkVaultOrder(u.id, { placement: 'pending' });
+    expect((await db.adminOrder(vivo.order.id)).body.vaultPlacement).not.toHaveProperty('cancelReason');
   });
 });

@@ -2564,7 +2564,7 @@ export class OrdersService {
       // ⭐ v1.80.2 (§M4-SHIP.16): envíos (con sus líneas para `missingCount`) y el libro en la MISMA consulta.
       include: {
         // v1.116⟨ids⟩: la identidad de producto de la pieza, solo para el `productId` de la liga (la versión es la congelada).
-        items: { include: { refund: true, inventoryItem: { select: { cardProductId: true } } } },
+        items: { orderBy: { id: 'asc' }, include: { refund: true, inventoryItem: { select: { cardProductId: true } } } },
         // ⭐ D2e (§19.12, PS-89): + los eventos del transportista para la línea de tiempo pública.
         shipmentRequests: { orderBy: { requestedAt: 'desc' }, include: { items: { select: { prepStatus: true } }, carrierEvents: CUSTOMER_TIMELINE_EVENTS_SELECT } },
         refunds: true,
