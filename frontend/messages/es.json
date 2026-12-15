@@ -12403,6 +12403,24 @@
         "preparing": "En preparación"
       },
       "vaultStatus": "Estado en tu bóveda: {status}",
+      "vaultStatusLabel": {
+        "pending": "Por colocar en tu bóveda",
+        "placed": "Guardado en tu bóveda",
+        "cancelled": "Cancelado"
+      },
+      "withdrawalStatus": {
+        "solicitado": "Retiro solicitado",
+        "picking": "Preparando tu retiro",
+        "guia": "Guía generada",
+        "enviado": "En camino",
+        "entregado": "Entregado",
+        "cancelado": "Retiro cancelado"
+      },
+      "withdrawalCancel": {
+        "emptied_by_refund": "Cancelado porque se reembolsó tu compra",
+        "emptied_by_chargeback": "Cancelado por contracargo de tu pago",
+        "other": "Cancelado"
+      },
       "replacedBy": "Te enviamos en su lugar: {name}",
       "vaultPiecesTitle": "Tus piezas en la bóveda",
       "pieceState": {

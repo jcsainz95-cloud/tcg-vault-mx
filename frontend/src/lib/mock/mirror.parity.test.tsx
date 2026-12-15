@@ -140,13 +140,25 @@ describe('Espejo · pedido del cliente', () => {
     expect(vs.textContent).not.toMatch(/\b(placed|pending|cancelled|in_custody)\b/);
     expect(screen.getByTestId('order-piece-withdrawal-inv-1022')).toHaveTextContent('Guía generada');
     expect(screen.getByTestId('order-piece-withdrawal-inv-1024')).toHaveTextContent('Retiro cancelado · Cancelado porque se reembolsó tu compra');
-    expect(screen.queryByTestId('order-shipments')).toBeNull();
     const acc = screen.getByTestId('order-accessories');
     expect(acc.querySelector('[data-refund-state="offered"]')).toHaveTextContent('Te ofrecemos un reembolso por el faltante.');
     expect(acc.querySelector('[data-refund-state="offered"]')?.textContent).not.toMatch(/MX\$/);
     const manual = screen.getByTestId('order-manual-refunds').querySelector('[data-refund-state="pending"]');
     expect(manual).toHaveAttribute('data-cents', '12000');
     expect(manual).toHaveTextContent('Por transferir');
+    expect(screen.queryByTestId('order-shipments')).toBeNull();
+  });
+
+  it('detalle a bóveda en EN: textos del servidor traducidos desde el enum, sin español', async () => {
+    const detail = await api.getOrder('ord-9006');
+    vi.spyOn(api, 'getOrder').mockResolvedValue(detail);
+    renderWithProviders(<OrderDetailView orderId="ord-9006" />, 'en');
+    const vs = await screen.findByTestId('order-vault-status');
+    expect(vs).toHaveTextContent('Stored in your vault');
+    expect(screen.getByTestId('order-piece-withdrawal-inv-1022')).toHaveTextContent('Label created');
+    expect(screen.getByTestId('order-piece-withdrawal-inv-1024')).toHaveTextContent('Withdrawal cancelled · Cancelled because your purchase was refunded');
+    expect(screen.getByTestId('order-vault-pieces').textContent).not.toMatch(/Guía|cancelado|Cancelado|bóveda|reembolsó/i);
+    expect(vs.textContent).not.toMatch(/bóveda|Guardado/i);
   });
 
   it('en inglés: mismos campos, textos EN', async () => {

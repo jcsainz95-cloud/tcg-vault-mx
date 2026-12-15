@@ -210,7 +210,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               {/* §BOVEDA-WA-ACC_4 §4.2 (espejo): lo que el servidor manda de envío, reembolsos y retiros; ⛔ sin cálculo. */}
               {query.data.vaultStatus && (
                 <p className="mb-6 text-sm text-text" data-testid="order-vault-status">
-                  {tm('vaultStatus', { status: query.data.vaultStatus.label })}
+                  {tm('vaultStatus', { status: tm.has(`vaultStatusLabel.${query.data.vaultStatus.status}`) ? tm(`vaultStatusLabel.${query.data.vaultStatus.status}`) : query.data.vaultStatus.label })}
                 </p>
               )}
               {(query.data.vaultPieces?.length ?? 0) > 0 && (
@@ -223,8 +223,10 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                         <span className="font-mono text-[11px] uppercase tracking-label text-muted">{tm(`pieceState.${p.physical.state}`)}</span>
                         {p.withdrawal && (
                           <span data-testid={`order-piece-withdrawal-${p.inventoryItemId}`} className="basis-full font-mono text-[11px] text-muted">
-                            {p.withdrawal.statusLabel}
-                            {p.withdrawal.cancelLabel && <> · {p.withdrawal.cancelLabel}</>}
+                            {tm.has(`withdrawalStatus.${p.withdrawal.status}`) ? tm(`withdrawalStatus.${p.withdrawal.status}`) : p.withdrawal.statusLabel}
+                            {(p.withdrawal.cancelReason || p.withdrawal.cancelLabel) && (
+                              <> · {p.withdrawal.cancelReason && tm.has(`withdrawalCancel.${p.withdrawal.cancelReason}`) ? tm(`withdrawalCancel.${p.withdrawal.cancelReason}`) : p.withdrawal.cancelReason ? tm('withdrawalCancel.other') : p.withdrawal.cancelLabel}</>
+                            )}
                           </span>
                         )}
                       </li>

@@ -110,7 +110,7 @@ export const MIRROR_VAULT_ORDER_PIECES: CustomerOrderVaultPieceDTO[] = [
   { inventoryItemId: 'inv-1022', cardName: 'Blastoise', physical: { state: 'in_withdrawal' },
     withdrawal: { id: 'shp-7009', status: 'guia', statusLabel: 'Guía generada' } },
   { inventoryItemId: 'inv-1024', cardName: 'Pikachu', physical: { state: 'in_drawer' },
-    withdrawal: { id: 'shp-7010', status: 'cancelado', statusLabel: 'Retiro cancelado', cancelReason: 'full_refund', cancelLabel: 'Cancelado porque se reembolsó tu compra' } },
+    withdrawal: { id: 'shp-7010', status: 'cancelado', statusLabel: 'Retiro cancelado', cancelReason: 'emptied_by_refund', cancelLabel: 'Cancelado porque se reembolsó tu compra' } },
   { inventoryItemId: 'inv-1023', cardName: 'Venusaur', physical: { state: 'to_replace' } },
 ];
 export const MIRROR_VAULT_ORDER_MANUAL_REFUNDS: CustomerOrderManualRefundDTO[] = [{ amountCents: 12000, state: 'pending' }];
