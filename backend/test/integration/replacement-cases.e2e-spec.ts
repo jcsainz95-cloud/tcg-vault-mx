@@ -157,7 +157,8 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     const tok = await db.loginCustomer(f.u.email!);
     const hold = (await db.holdings(tok)).body.data.find((x: any) => x.inventoryItemId === f.vo.pieces[0].id);
     // EXCEPCIÓN `_4` §4.1: el cliente no ve el caso; la pieza se ve en custodia, aunque no sea retirable
-    expect(hold).toMatchObject({ status: 'in_custody', withdrawable: false, withdrawableReason: 'pending', replacement: null });
+    expect(hold).toMatchObject({ status: 'in_custody', withdrawable: false, withdrawableReason: 'pending' });
+    expect(hold).not.toHaveProperty('replacement'); // R4 §4.5d: ni la clave
     const cs = await db.clientShipment(f.w.shipment.id, tok);
     expect(cs.status).toBe(200);
     // EXCEPCIÓN `_4` §4.1: el retiro del cliente ya no trae `replacement` (el panel sí: `GET /admin/replacement-cases`)

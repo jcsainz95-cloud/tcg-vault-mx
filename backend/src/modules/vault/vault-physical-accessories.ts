@@ -76,8 +76,15 @@ export function termsOf(i: AccessoryCustodyRow, alert: (m: string) => void = def
       alert(`vaultPlacementAccessoryItem ${i.id}: ${k}=${raw[k]} (invariante §2.6b roto), recortado a 0`);
     }
   }
-  return out;
+  return { ...out, withdrawalMissingQty: Math.min(withdrawalMissing, out.missingQty) };
 }
+
+/**
+ * `_4` §4.5c (R4): la parte del `missingQty` de un accesorio que sale de un RETIRO vivo. Solo la lee la proyección del CLIENTE
+ * (el faltante de un retiro se pliega a `inWithdrawalQty`, el demás a `custodyQty`); NO es una clave del DTO del panel (BWA-87: diff 0).
+ */
+const WITHDRAWAL_MISSING = new WeakMap<PhysicalAccessoryItemDTO, number>();
+export const withdrawalMissingQtyOf = (a: PhysicalAccessoryItemDTO): number => WITHDRAWAL_MISSING.get(a) ?? 0;
 
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -104,6 +111,7 @@ export function accessoryItemsOf(rows: readonly AccessoryCustodyRow[], alert: (m
     a.custodyQty += t.custodyQty;
     a.pendingQty += t.pendingQty;
     a.missingQty += t.missingQty;
+    WITHDRAWAL_MISSING.set(a, (WITHDRAWAL_MISSING.get(a) ?? 0) + t.withdrawalMissingQty);
     a.inWithdrawalQty += t.inWithdrawalQty;
     a.totalQty += qty;
     const o = i.placement.order;

@@ -80,9 +80,11 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
     expect(o.body.status).toBe('settled'); // el webhook `charge.refunded` aún no llegó
     const rr0 = await h.prisma.paymentRefund.findMany({ where: { orderId: d.order.id } });
     // la regla v1.80 «todo devuelto ⇒ reembolsado» cuenta SOLO `succeeded` (ESP-R3-1, `_4` §4.1): con filas `submitted` aún no
-    expect(o.body.publicStatus).toBe(rr0.every((r) => r.status === 'succeeded') ? 'reembolsado' : 'en_revision');
+    // R4 §4.5a (BWA-88): con `order_remaining` sin `succeeded` el cliente lo ve «en preparación» (envío sin cancelar), no `en_revision`
+    const allDone = rr0.every((r) => r.status === 'succeeded');
+    expect(o.body.publicStatus).toBe(allDone ? 'reembolsado' : 'preparando');
     expect(o.body.refundedCents).toBeLessThanOrEqual(OWNER_EXAMPLE.totalCents); // solo `succeeded`
-    expect(o.body.shipment).toMatchObject({ status: 'cancelado' });
+    expect(o.body.shipment).toMatchObject({ status: allDone ? 'cancelado' : 'picking' });
     expect(o.body.shipment).not.toHaveProperty('missingCount');
     // EXCEPCIÓN `_4` §4.1: la carta solo sale «Reembolsada» con el dinero movido (`succeeded`); antes, línea normal
     const rr = await h.prisma.paymentRefund.findMany({ where: { orderId: d.order.id } });
@@ -93,6 +95,7 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
     o = await db.clientOrder(d.order.id, tok);
     expect(o.body.refundedCents).toBe(OWNER_EXAMPLE.totalCents);
     expect(o.body.publicStatus).toBe('reembolsado');
+    expect(o.body.shipment).toMatchObject({ status: 'cancelado' });
     expect(o.body.items.map((i: any) => i.refund?.amountCents)).toEqual(expect.arrayContaining([52430, 31458]));
     expect(o.body.items.every((i: any) => i.lineStatus === 'refunded' && !('reason' in i.refund))).toBe(true);
     // contracargo de un directo ⇒ envío cancelado + orden chargeback ⇒ en_revision

@@ -51,6 +51,7 @@ import {
   normalizeDiscountCode,
 } from '../discounts/discounts.service';
 import { withdrawalPriceOf } from '../discounts/discount-pricing';
+import { customerShipmentStatusOf, orderRemainingPendingOf } from '../orders/order-public-status';
 import { normalizeEmail } from '../orders/guest-privacy';
 import { MAIL_PORT, MailMessage, MailPort } from '../mail/mail.port';
 import {
@@ -890,17 +891,19 @@ export class ShipmentsService {
       refunds?: PaymentRefund[];
       carrierEvents?: { status: CarrierStatus; occurredAt: Date; branchName: string | null; providerShipmentId: string }[];
     },
-  >(s: T, accLines: ClientAccessoryLineDTO[] = []) {
+  >(s: T, accLines: ClientAccessoryLineDTO[] = [], hideCancel = false) {
     const trackingUrl = providerTrackingUrlOf(s);
+    // `_4` §4.5a: un `cancelado` por faltante total sin `order_remaining` `succeeded` se ve «en preparación» (sin motivo de cancelación).
+    const status = customerShipmentStatusOf(s.status, hideCancel);
     return {
       id: s.id,
-      status: s.status,
+      status,
       // §2.6d (BWA-33): motivo de un retiro cancelado por el sistema (`emptied_by_refund`); null en los demás.
-      cancelReason: s.cancelReason ?? null,
+      cancelReason: status === 'cancelado' ? (s.cancelReason ?? null) : null,
       // §2.6d (BWA-36): accesorios del retiro con su faltante; ⛔ sin monto mientras no esté reembolsado.
       vaultAccessoryLines: accLines,
-      // v1.80 (§M4-SHIP.10): lo devuelto POR STRIPE (`submitted|succeeded`) sobre el cobro de este retiro (`shipment_fee`).
-      refundedCents: (s.refunds ?? []).filter((r) => r.status === 'submitted' || r.status === 'succeeded').reduce((a, r) => a + r.amountCents, 0),
+      // v1.80 (§M4-SHIP.10) + `_4` §4.5e: lo devuelto sobre el cobro de este retiro (`shipment_fee`) cuenta SOLO `succeeded` (`submitted` delata un faltante en curso).
+      refundedCents: (s.refunds ?? []).filter((r) => r.status === 'succeeded').reduce((a, r) => a + r.amountCents, 0),
       addressSnapshot: s.addressSnapshot,
       shippingFeeCents: s.shippingFeeCents,
       ivaCents: s.ivaCents,
@@ -916,7 +919,7 @@ export class ShipmentsService {
       deliveredAt: s.deliveredAt,
       // ⭐ D2e (§19.12, PS-88/PS-89): la liga de rastreo SOLO si Skydropx la dio (ausente si no) y la línea de tiempo pública.
       ...(trackingUrl ? { trackingUrl } : {}),
-      timeline: toCustomerTimeline(s.carrierEvents ?? [], s),
+      timeline: toCustomerTimeline(s.carrierEvents ?? [], { ...s, status }),
       // v1.17: items enriquecidos (folio + acabado + carta) para la vista de rastreo.
       items: s.items.map((si) => this.toClientShipmentItem(si)),
     };
@@ -969,7 +972,8 @@ export class ShipmentsService {
       include: CLIENT_SHIPMENT_INCLUDE,
     });
     const acc = await this.clientAccessoryLinesOf(rows.filter((r) => r.orderId === null).map((r) => r.id));
-    return { data: rows.map((r) => this.toClientShipment(r, acc.get(r.id) ?? [])) };
+    const hide = await this.orderRemainingPendingOrders(rows.map((r) => r.orderId));
+    return { data: rows.map((r) => this.toClientShipment(r, acc.get(r.id) ?? [], r.orderId !== null && hide.has(r.orderId))) };
   }
 
   async getMine(userId: string, id: string) {
@@ -981,7 +985,16 @@ export class ShipmentsService {
     // invitado no es legible por ningún cliente (riesgo #1 de M-25).
     if (!userId || !shipment || shipment.userId !== userId) throw BusinessException.notFound();
     const acc = shipment.orderId === null ? await this.clientAccessoryLinesOf([shipment.id]) : new Map<string, ClientAccessoryLineDTO[]>();
-    return this.toClientShipment(shipment, acc.get(shipment.id) ?? []);
+    const hide = await this.orderRemainingPendingOrders([shipment.orderId]);
+    return this.toClientShipment(shipment, acc.get(shipment.id) ?? [], shipment.orderId !== null && hide.has(shipment.orderId));
+  }
+
+  /** `_4` §4.5a: pedidos con un `order_remaining` que aún NO es `succeeded` (una consulta para N envíos). */
+  private async orderRemainingPendingOrders(orderIds: (string | null)[]): Promise<Set<string>> {
+    const ids = [...new Set(orderIds.filter((x): x is string => x != null))];
+    if (ids.length === 0) return new Set();
+    const rows = await this.prisma.paymentRefund.findMany({ where: { orderId: { in: ids }, kind: 'order_remaining' }, select: { orderId: true, kind: true, status: true } });
+    return new Set(ids.filter((id) => orderRemainingPendingOf(rows.filter((r) => r.orderId === id))));
   }
 
   /** §2.6d + `_4` §4.3 — las líneas de accesorio de retiros del CLIENTE: nombre, cantidad normal y `refund` solo con dinero movido (`succeeded`). */

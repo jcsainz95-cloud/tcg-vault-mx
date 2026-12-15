@@ -13,8 +13,8 @@ const RUN = `exc${Date.now().toString(36)}`;
 /** Cualquier rastro de faltante/oferta/reemplazo en el CUERPO del cliente (claves y textos), ES y EN. */
 const LEAK = /missing|faltante|no encontrad|da[ñn]ad|damaged|lastAttemptFailed|offer|replac|reemplaz|reponer|to_replace/i;
 const ST = ['none', 'requested', 'submitted', 'failed'] as const;
-/** Los contadores en 0 (`counts.missing`, `accessories.missing`, `accessoryItems[].missingQty`, `counts.toReplace`) SIGUEN en el cuerpo por contrato (`_4` §4.4: «=0»); no son rastro. */
-const text = (b: unknown) => JSON.stringify(b).replace(/"(missing|missingQty|toReplace)":0/g, '');
+/** `counts.toReplace` en 0 sigue por contrato (`_4` §4.4); toda clave `missing*` se OMITE (BWA-84, R4): ya no hay carve-out. */
+const text = (b: unknown) => JSON.stringify(b).replace(/"toReplace":0/g, '');
 
 describe('§BOVEDA-WA-ACC_4 §4.1 excepción — cartas (Postgres real)', () => {
   let h: E2EHarness;
@@ -90,7 +90,8 @@ describe('§BOVEDA-WA-ACC_4 §4.1 excepción — cartas (Postgres real)', () => 
         const m = await h.api('GET', '/vault/physical-inventory', { token: tok });
         expect(text(m.body)).not.toMatch(LEAK);
         expect(m.body.items.map((x: { physical: { state: string } }) => x.physical.state)).toEqual(['in_drawer', 'in_drawer']);
-        expect(m.body.counts).toMatchObject({ total: 2, inDrawer: 2, missing: 0, toReplace: 0, unlocated: 0 });
+        expect(m.body.counts).toMatchObject({ total: 2, inDrawer: 2, toReplace: 0, unlocated: 0 });
+        expect(m.body.counts).not.toHaveProperty('missing');
       }
     });
 
@@ -111,7 +112,8 @@ describe('§BOVEDA-WA-ACC_4 §4.1 excepción — cartas (Postgres real)', () => 
       const m = (await h.api('GET', '/vault/physical-inventory', { token: tok })).body;
       expect(text(m)).not.toMatch(LEAK);
       expect(m.items.map((x: { physical: { state: string } }) => x.physical.state)).toEqual(['in_drawer', 'in_drawer', 'in_drawer']);
-      expect(m.counts).toEqual({ total: 3, inDrawer: 3, pendingPlacement: 0, missing: 0, inWithdrawal: 0, unlocated: 0, toReplace: 0, accessories: p.counts.accessories });
+      { const { missing: _x, ...acc } = p.counts.accessories; void _x;
+      expect(m.counts).toEqual({ total: 3, inDrawer: 3, pendingPlacement: 0, inWithdrawal: 0, unlocated: 0, toReplace: 0, accessories: acc }); }
       expect(m.items.every((x: { physical: Record<string, unknown> }) => !('reason' in x.physical) && !('openedAt' in x.physical))).toBe(true);
     });
   });
@@ -202,10 +204,10 @@ describe('§BOVEDA-WA-ACC_4 §4.1 excepción — cartas (Postgres real)', () => 
       const r = await db.holdings(tok);
       expect(r.status).toBe(200);
       const hd = r.body.data.find((x: { inventoryItemId: string }) => x.inventoryItemId === v.pieces[0].id);
-      expect(hd.replacement).toBeNull();
+      expect(hd).not.toHaveProperty('replacement'); // R4 §4.5d: ni la clave
       expect(hd.status).toBe('in_custody');
       expect(hd.withdrawableReason).not.toBe('replacing');
-      expect(text(hd).replace('"replacement":null', '')).not.toMatch(LEAK); // la llave sigue por compatibilidad, siempre null
+      expect(text(hd)).not.toMatch(LEAK);
       expect((await h.api('GET', '/admin/replacement-cases', { token: db.adminToken })).body.data.length).toBeGreaterThan(0);
     });
 

@@ -21,7 +21,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { CurrentPiece, currentPiecesOf } from '../payments/refunds/origin';
 import { CustomerTransferView, ManualRefundService } from '../payments/refunds/manual-refund.service';
-import { activeShipment, clientRefundOf, publicStatus, customerRefundedCentsOf, refundedCentsOf } from './order-public-status';
+import { activeShipment, clientRefundOf, customerShipmentStatusOf, orderRemainingPendingOf, publicStatus, customerRefundedCentsOf, refundedCentsOf } from './order-public-status';
 import { CUSTOMER_TIMELINE_EVENTS_SELECT, TimelineEventRow, providerTrackingUrlOf, toCustomerTimeline } from '../shipments/customer-timeline';
 import { BusinessException } from '../../common/business.exception';
 import { CardLanguage, GradingCompany, StampType } from '@prisma/client';
@@ -2473,7 +2473,7 @@ export class OrdersService {
         skip: (page - 1) * pageSize,
         take: pageSize,
         // ⭐ v1.80.2 (§M4-SHIP.16): los envíos y el libro de la página en la MISMA consulta (⛔ sin N+1).
-        include: { shipmentRequests: { orderBy: { requestedAt: 'desc' }, select: { status: true } }, refunds: { select: { status: true, amountCents: true } } },
+        include: { shipmentRequests: { orderBy: { requestedAt: 'desc' }, select: { status: true } }, refunds: { select: { status: true, amountCents: true, kind: true } } },
       }),
       this.prisma.order.count({ where: { userId } }),
     ]);
@@ -2494,7 +2494,7 @@ export class OrdersService {
       // ⭐ v1.80.2 (§M4-SHIP.16): el rótulo público (el MISMO cuerpo que el invitado) para que ninguna pantalla titule
       // con el `status` crudo («LIQUIDADA» es un término interno de dinero).
       fulfillmentMode: o.fulfillmentMode,
-      publicStatus: publicStatus(o.status, activeShipment(o.shipmentRequests ?? [])?.status, { refundedCents: customerRefundedCentsOf(o.refunds ?? []), totalCents: o.totalCents }),
+      publicStatus: publicStatus(o.status, ((s) => (s ? customerShipmentStatusOf(s.status, orderRemainingPendingOf(o.refunds)) : s))(activeShipment(o.shipmentRequests ?? [])), { refundedCents: customerRefundedCentsOf(o.refunds ?? []), totalCents: o.totalCents }),
       // §LAK/§SPEI (aditivos): ausentes = envío y tarjeta de siempre.
       fulfillment: o.fulfillment,
       paymentMethod: o.paymentMethod,
@@ -2574,7 +2574,10 @@ export class OrdersService {
     // BWA-76: un pedido ajeno es 404, igual que uno inexistente (no revela que existe).
     if (!isAdmin && order.userId !== userId) throw BusinessException.notFound();
     // (`?? []`: los dobles de las suites legacy devuelven la fila sin relaciones.)
-    const shipment = order.fulfillmentMode === 'direct_ship' ? activeShipment(order.shipmentRequests ?? []) : undefined;
+    // `_4` §4.5a: el CLIENTE no ve «cancelado» mientras el `order_remaining` no sea `succeeded` (el panel sí).
+    const hideCancel = !isAdmin && orderRemainingPendingOf(order.refunds);
+    const activeRow = order.fulfillmentMode === 'direct_ship' ? activeShipment(order.shipmentRequests ?? []) : undefined;
+    const shipment = activeRow ? { ...activeRow, status: customerShipmentStatusOf(activeRow.status, hideCancel) } : undefined;
     // Panel (`isAdmin`): cuenta `submitted|succeeded`; cliente: solo `succeeded` (ESP-R3-1).
     const refundedCents = (isAdmin ? refundedCentsOf : customerRefundedCentsOf)(order.refunds ?? []);
     const replacements = await this.replacementsByOrderItem(order.items.map((i) => i.id));

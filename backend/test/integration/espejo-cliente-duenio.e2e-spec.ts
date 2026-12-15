@@ -108,8 +108,13 @@ describe('§BOVEDA-WA-ACC_3/_4 — espejo cliente ↔ dueño (Postgres real)', (
       expect(r.status).toBe(200);
       // EXCEPCIÓN `_4` §4.1: el faltante en curso (y «por reponer») se pliega en «en tu cajón»; el panel sigue contándolo.
       const pc = p.counts;
-      expect(r.body.counts).toEqual({ ...pc, needsAttention: undefined, total: pc.total + pc.toReplace, inDrawer: pc.inDrawer + pc.unlocated + pc.missing + pc.toReplace, missing: 0, unlocated: 0, toReplace: 0, accessories: { ...pc.accessories, inDrawer: pc.accessories.inDrawer + pc.accessories.missing, missing: 0 } });
-      expect(r.body.accessoryItems).toEqual(p.accessoryItems.map((a: { custodyQty: number; missingQty: number }) => ({ ...a, custodyQty: a.custodyQty + a.missingQty, missingQty: 0 })));
+      const { missing: _pm, ...pcNoMissing } = pc; // R4 BWA-84: toda clave `missing*` se OMITE del cliente
+      const { missing: _am, ...accNoMissing } = pc.accessories;
+      void _pm; void _am;
+      expect(r.body.counts).toEqual({ ...pcNoMissing, needsAttention: undefined, total: pc.total + pc.toReplace, inDrawer: pc.inDrawer + pc.unlocated + pc.missing + pc.toReplace, unlocated: 0, toReplace: 0, accessories: { ...accNoMissing, inDrawer: pc.accessories.inDrawer + pc.accessories.missing } });
+      expect(r.body.counts).not.toHaveProperty('missing');
+      expect(r.body.counts.accessories).not.toHaveProperty('missing');
+      expect(r.body.accessoryItems).toEqual(p.accessoryItems.map(({ missingQty, ...a }: { custodyQty: number; missingQty: number }) => ({ ...a, custodyQty: a.custodyQty + missingQty })));
       const key = (i: { card: { name: string; number: string | null; finish: string }; physical: { state: string } }) => `${i.card.name}|${i.card.number}|${i.card.finish}|${['unlocated', 'missing', 'to_replace'].includes(i.physical.state) ? 'in_drawer' : i.physical.state}`;
       expect(r.body.items.map(key).sort()).toEqual(p.items.map(key).sort());
       expect(r.body.items.length).toBeGreaterThan(0);
@@ -176,11 +181,18 @@ describe('§BOVEDA-WA-ACC_3/_4 — espejo cliente ↔ dueño (Postgres real)', (
       const m = await h.api('PATCH', `/admin/shipments/${sid}/vault-accessory-lines/${line.id}`, { token: fx.vp.opToken, json: { prepStatus: 'missing', missingQty: 1, missingReason: 'damaged' } });
       expect(m.status).toBe(200);
       const [p, r] = [await panel(), await mine()];
-      const f = (b: { accessoryItems: { accessoryId: string; missingQty: number; custodyQty: number }[] }) => b.accessoryItems.find((a) => a.accessoryId === w.fire)!;
+      const f = (b: { accessoryItems: { accessoryId: string; missingQty: number; custodyQty: number; inWithdrawalQty: number }[] }) => b.accessoryItems.find((a) => a.accessoryId === w.fire)!;
       expect(f(p)).toMatchObject({ custodyQty: 3, inWithdrawalQty: 1, missingQty: 1, totalQty: 5 });
       // el panel ve el faltante; el cliente lo ve plegado en su cajón (`_4` §4.1)
-      expect(f(r.body)).toEqual({ ...f(p), custodyQty: f(p).custodyQty + 1, missingQty: 0 });
-      expect(r.body.counts.accessories).toEqual({ ...p.counts.accessories, inDrawer: p.counts.accessories.inDrawer + p.counts.accessories.missing, missing: 0 });
+      // R4 §4.5c: el faltante de un RETIRO va a `inWithdrawalQty` (no al cajón) y ninguna clave `missing*` viaja.
+      const { missingQty: _mq, ...fp } = f(p);
+      void _mq;
+      expect(f(r.body)).toEqual({ ...fp, inWithdrawalQty: f(p).inWithdrawalQty + 1 });
+      const { missing: _m2, ...accP } = p.counts.accessories;
+      void _m2;
+      // el panel cuenta 2 faltantes (1 de colocación + 1 del retiro): el de colocación sigue en el cajón, el del retiro va a «en retiro»
+      expect(r.body.counts.accessories).toEqual({ ...accP, inDrawer: p.counts.accessories.inDrawer + p.counts.accessories.missing - 1, inWithdrawal: p.counts.accessories.inWithdrawal + 1 });
+      expect(r.body.counts.inWithdrawal).toBe(p.counts.inWithdrawal + 1);
       // BWA-80 (reemplazado): el panel ve el faltante del paquete (en unidades del PAQUETE) y su oferta; el cliente, su línea normal.
       const before = await h.api('GET', `/orders/${w.o1.orderId}`, { token: c.token });
       const bl = before.body.accessoryLines.find((l: { kind: string }) => l.kind === 'energy_bundle');
@@ -223,7 +235,7 @@ describe('§BOVEDA-WA-ACC_3/_4 — espejo cliente ↔ dueño (Postgres real)', (
       const pi = (await h.api('GET', `/admin/vaults/${k.user.id}/physical-inventory`, { token: admin() })).body;
       const mi = (await h.api('GET', '/vault/physical-inventory', { token: k.token })).body;
       expect(pi.accessoryItems[0]).toMatchObject({ inWithdrawalQty: 2, missingQty: 0, totalQty: 2 });
-      expect(mi.accessoryItems).toEqual(pi.accessoryItems);
+      expect(mi.accessoryItems).toEqual(pi.accessoryItems.map(({ missingQty: _q, ...a }: { missingQty: number }) => (void _q, a)));
     });
   });
 

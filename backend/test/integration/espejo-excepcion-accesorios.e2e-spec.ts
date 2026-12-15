@@ -11,8 +11,8 @@ import { itemMissingRefundComponents } from '../../src/common/money';
 
 const RUN = `exa${Date.now().toString(36)}`;
 const LEAK = /missing|faltante|no encontrad|da[ñn]ad|damaged|lastAttemptFailed|offer|replac|reemplaz|reponer/i;
-/** Los contadores en 0 (`counts.missing`, `accessories.missing`, `accessoryItems[].missingQty`, `counts.toReplace`) SIGUEN en el cuerpo por contrato (`_4` §4.4: «=0»); no son rastro. */
-const text = (b: unknown) => JSON.stringify(b).replace(/"(missing|missingQty|toReplace)":0/g, '');
+/** `counts.toReplace`/`unlocated` en 0 siguen por contrato (`_4` §4.4); toda clave `missing*` se OMITE (BWA-84, R4). */
+const text = (b: unknown) => JSON.stringify(b).replace(/"toReplace":0/g, '');
 const N = 10;
 
 describe('§BOVEDA-WA-ACC_4 §4.1 excepción — accesorios (Postgres real)', () => {
@@ -64,9 +64,13 @@ describe('§BOVEDA-WA-ACC_4 §4.1 excepción — accesorios (Postgres real)', ()
         }
         expect(v.order.body.accessoryLines[0]).toMatchObject({ quantity: 3, refund: null });
         expect(v.ship!.body.vaultAccessoryLines).toEqual([{ id: w.line.id, name: expect.any(String), quantity: 3, refund: null }]);
-        expect(v.inv.body.accessoryItems[0]).toMatchObject({ missingQty: 0, totalQty: 3 });
-        expect(v.inv.body.counts.accessories).toMatchObject({ missing: 0, total: 3 });
-        expect(v.inv.body.counts).toMatchObject({ missing: 0, unlocated: 0, toReplace: 0 });
+        // R4 §4.5c/BWA-84: el faltante de un retiro vivo NO se descuenta y va a `inWithdrawalQty`; ninguna clave `missing*`.
+        expect(v.inv.body.accessoryItems[0]).toMatchObject({ custodyQty: 0, inWithdrawalQty: 3, totalQty: 3 });
+        expect(v.inv.body.accessoryItems[0]).not.toHaveProperty('missingQty');
+        expect(v.inv.body.counts.accessories).toEqual({ total: 3, inDrawer: 0, pendingPlacement: 0, inWithdrawal: 3 });
+        expect(v.inv.body.counts).toMatchObject({ unlocated: 0, toReplace: 0, inWithdrawal: 3 });
+        expect(v.inv.body.counts).not.toHaveProperty('missing');
+        expect(JSON.stringify(v.inv.body)).not.toMatch(/"missing/);
       }
     });
 
@@ -97,6 +101,30 @@ describe('§BOVEDA-WA-ACC_4 §4.1 excepción — accesorios (Postgres real)', ()
         expect(a.accessoryLines[0]).toMatchObject({ missingQty: 1 });
         expect(a.accessoryLines[0].missingRefund).toBeTruthy();
       }
+    });
+  });
+
+  describe('BWA-90 (R4 §4.5c) — `GET /vault/accessories` cuenta igual que «Tu cajón»', () => {
+    it('faltante de COLOCACIÓN en curso no se descuenta: 3 uds, 1 faltante ⇒ units 3 (= custodyQty de «Tu cajón»)', async () => {
+      const k = await fx.customer('b90');
+      const acc = await fx.acc.mkAccessory({ priceCents: 8900, stockQty: 20, unitCostCents: 3000 });
+      const paid = await fx.paid(k, { accessoryLines: [{ accessoryId: acc.id, quantity: 3 }] });
+      const p = await fx.placementOf(paid.orderId);
+      expect((await fx.place(paid.orderId, { [p.accessoryItems[0].id]: 1 })).status).toBe(200);
+      const a = await h.api('GET', '/vault/accessories', { token: k.token });
+      const inv = await h.api('GET', '/vault/physical-inventory', { token: k.token });
+      expect(a.status).toBe(200);
+      expect(a.body.data[0].units).toBe(3);
+      expect(inv.body.accessoryItems[0]).toMatchObject({ custodyQty: 3, inWithdrawalQty: 0, totalQty: 3 });
+      expect(JSON.stringify(a.body)).not.toMatch(/missing/i);
+    });
+
+    it('faltante de RETIRO en curso va a `inWithdrawalQty`, no al cajón: units 0 y inWithdrawalQty 3', async () => {
+      const w = await withdrawalWithMissing('b90w');
+      const a = await h.api('GET', '/vault/accessories', { token: w.k.token });
+      const inv = await h.api('GET', '/vault/physical-inventory', { token: w.k.token });
+      expect(a.body.data.reduce((t: number, x: { units: number }) => t + x.units, 0)).toBe(0);
+      expect(inv.body.accessoryItems[0]).toMatchObject({ custodyQty: 0, inWithdrawalQty: 3 });
     });
   });
 

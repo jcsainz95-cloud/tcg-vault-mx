@@ -22,6 +22,21 @@ export function customerRefundedCentsOf(rows: { status: string; amountCents: num
   return rows.filter((r) => r.status === 'succeeded').reduce((a, r) => a + r.amountCents, 0);
 }
 
+/**
+ * ESPEJO `_4` §4.5a (QA R3, BWA-88): un pedido directo sin salida cuyo reembolso `order_remaining` aún NO es `succeeded`
+ * (`requested|submitted|failed`) NO muestra el envío cancelado: el cliente lo ve «en preparación». UNA función decide para
+ * pedido, lista, envío e invitado. El panel no la usa.
+ */
+export function orderRemainingPendingOf(refunds: readonly { kind: string; status: string }[] | null | undefined): boolean {
+  const rows = (refunds ?? []).filter((r) => r.kind === 'order_remaining');
+  return rows.length > 0 && !rows.some((r) => r.status === 'succeeded');
+}
+
+/** Estado de envío que ve el cliente: un `cancelado` por faltante total aún sin dinero devuelto se proyecta como el previo a la cancelación (`picking`). */
+export function customerShipmentStatusOf(status: ShipmentStatus, orderRemainingPending: boolean): ShipmentStatus {
+  return orderRemainingPending && status === 'cancelado' ? 'picking' : status;
+}
+
 export function publicStatus(
   orderStatus: OrderStatus,
   shipmentStatus?: ShipmentStatus | null,

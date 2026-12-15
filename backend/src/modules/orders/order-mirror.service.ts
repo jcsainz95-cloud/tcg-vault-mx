@@ -15,6 +15,7 @@ import { findUnassignedLines, lineFulfillmentState } from '../payments/vault-orp
 import { providerTrackingUrlOf } from '../shipments/customer-timeline';
 import { accessoryMissingOf } from './order-customer-mirror';
 import { OrderRefundService } from './order-refund.service';
+import { customerShipmentStatusOf, orderRemainingPendingOf } from './order-public-status';
 import { cancelInfoOf, PLACEMENT_CANCEL_REASONS, vaultStatusLabelOf, withdrawalStatusLabelOf } from './order-mirror-labels';
 
 /**
@@ -99,7 +100,9 @@ export class OrderMirrorService {
    * Filas de ENVÍO DIRECTO del pedido en vocabulario de cliente (el panel las usa también para sumar `missingCount`, `trackingUrl`, `cancelReason`).
    * ⛔ BWA-81: un retiro de bóveda no tiene `orderId` (puede mezclar piezas de varios pedidos) ⇒ no está aquí; va por pieza en `withdrawalsOfPieces`.
    */
-  async shipmentsOf(orderId: string): Promise<CustomerOrderMirror['shipments']> {
+  async shipmentsOf(orderId: string, clientView = false): Promise<CustomerOrderMirror['shipments']> {
+    // `_4` §4.5a: el CLIENTE no ve «cancelado» mientras el `order_remaining` no sea `succeeded`; el panel (`clientView=false`) sí.
+    const hideCancel = clientView && orderRemainingPendingOf(await this.prisma.paymentRefund.findMany({ where: { orderId, kind: 'order_remaining' }, select: { kind: true, status: true } }));
     const rows = await this.prisma.shipmentRequest.findMany({
       where: { orderId },
       orderBy: { requestedAt: 'asc' },
@@ -107,16 +110,17 @@ export class OrderMirrorService {
     });
     return rows.map((s) => {
       const url = providerTrackingUrlOf(s);
+      const status = customerShipmentStatusOf(s.status, hideCancel);
       return {
         id: s.id,
-        status: s.status,
+        status,
         kind: 'ship',
         requestedAt: s.requestedAt.toISOString(),
         carrier: s.carrier,
         trackingNumber: s.trackingNumber,
         ...(url ? { trackingUrl: url } : {}),
         missingCount: s.items.filter((i) => i.prepStatus === 'missing').length,
-        ...(s.status === 'cancelado' ? cancelInfoOf(s.cancelReason) : {}),
+        ...(status === 'cancelado' ? cancelInfoOf(s.cancelReason) : {}),
       };
     });
   }
@@ -187,7 +191,7 @@ export class OrderMirrorService {
       lineStatus,
       lineRefund,
       accessoryRefund,
-      shipments: await this.shipmentsOf(orderId),
+      shipments: await this.shipmentsOf(orderId, true),
       ...(order.vaultPlacement ? { vaultStatus: { status: order.vaultPlacement.status, label: vaultStatusLabelOf(order.vaultPlacement.status, order.vaultPlacement.cancelReason), ...(order.vaultPlacement.status === 'cancelled' && order.vaultPlacement.cancelReason && PLACEMENT_CANCEL_REASONS.has(order.vaultPlacement.cancelReason) ? { cancelReason: order.vaultPlacement.cancelReason } : {}) } } : {}),
       ...(pieces
         ? {

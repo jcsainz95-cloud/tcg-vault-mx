@@ -7,11 +7,13 @@
  *
  * Decisiones donde el contrato no cierra (docs/STATUS.md):
  *  · (d) lo «sin ubicar» se pliega en `in_drawer`: ítems y `counts.unlocated` = 0 (sumado a `inDrawer`).
- *  · (e) EXCEPCIÓN `_4` §4.1 (dueño 2026-12-15): el faltante en curso y el «por reponer» NO se le muestran: `missing`/`to_replace` se
- *    pliegan a `in_drawer`, `counts.missing`/`counts.toReplace` = 0 (se suman a `inDrawer` y, el «por reponer», también a `total`) y de
- *    los accesorios `missingQty` pasa a `custodyQty`. El panel sigue viendo todo.
+ *  · (e) EXCEPCIÓN `_4` §4.1 + R4 (dueño 2026-12-15): el faltante en curso y el «por reponer» NO se le muestran: `missing`/`to_replace` se
+ *    pliegan a `in_drawer`; toda clave `missing*` se OMITE (BWA-84: `counts.missing`, `accessories.missing`, `accessoryItems[].missingQty`);
+ *    `counts.toReplace`/`unlocated` = 0. El faltante de accesorio de un RETIRO vivo se suma a `inWithdrawal`/`inWithdrawalQty` (§4.5c); el
+ *    demás a `inDrawer`/`custodyQty`. El panel sigue viendo todo.
  */
 import type { CustomerPhysicalInventoryDTO, PhysicalInventoryItemDTO } from './vault-physical-inventory.service';
+import { withdrawalMissingQtyOf } from './vault-physical-accessories';
 import type { PhysicalAccessoryItemDTO, AccessoryCounts } from './vault-physical-accessories';
 
 export type MirrorClass = 'client' | 'excluded';
@@ -29,7 +31,7 @@ export const PHYSICAL_FIELD_CLASS: Record<string, MirrorClass> = {
   'counts.total': 'client',
   'counts.inDrawer': 'client',
   'counts.pendingPlacement': 'client',
-  'counts.missing': 'client', // siempre 0 (plegado en inDrawer)
+  'counts.missing': 'excluded', // BWA-84 (R4): toda clave `missing*` se OMITE (plegado en inDrawer / inWithdrawal)
   'counts.inWithdrawal': 'client',
   'counts.unlocated': 'client', // siempre 0 (plegado en inDrawer)
   'counts.toReplace': 'client', // siempre 0 (plegado en inDrawer y total)
@@ -68,7 +70,7 @@ export const PHYSICAL_FIELD_CLASS: Record<string, MirrorClass> = {
   'accessoryItems.photo': 'client',
   'accessoryItems.custodyQty': 'client',
   'accessoryItems.pendingQty': 'client',
-  'accessoryItems.missingQty': 'client',
+  'accessoryItems.missingQty': 'excluded', // BWA-84 (R4): se OMITE (custodyQty / inWithdrawalQty)
   'accessoryItems.inWithdrawalQty': 'client',
   'accessoryItems.totalQty': 'client',
   'accessoryItems.orderRefs': 'client',
@@ -79,14 +81,13 @@ export interface MyPhysicalInventoryDTO {
     total: number;
     inDrawer: number;
     pendingPlacement: number;
-    missing: 0;
     inWithdrawal: number;
     unlocated: 0;
     toReplace: 0;
-    accessories: AccessoryCounts;
+    accessories: Omit<AccessoryCounts, 'missing'>;
   };
   items: MyPhysicalItemDTO[];
-  accessoryItems: PhysicalAccessoryItemDTO[];
+  accessoryItems: Omit<PhysicalAccessoryItemDTO, 'missingQty'>[];
 }
 
 export interface MyPhysicalItemDTO {
@@ -117,33 +118,37 @@ function physicalOf(p: PhysicalInventoryItemDTO['physical']): MyPhysicalItemDTO[
 /** La proyección del cliente: lista blanca explícita, campo por campo (⛔ ningún spread del DTO del panel). */
 export function myPhysicalInventoryOf(dto: CustomerPhysicalInventoryDTO): MyPhysicalInventoryDTO {
   const c = dto.counts;
+  // `_4` §4.5c: el faltante de un RETIRO vivo se pliega a «en retiro»; el demás (colocación, cartas, sin ubicar, por reponer) al cajón.
+  const wm = dto.accessoryItems.reduce((t, a) => t + withdrawalMissingQtyOf(a), 0);
+  const { missing: accMissing, ...accRest } = c.accessories;
   return {
     counts: {
       total: c.total + c.toReplace, // «por reponer» no estaba en `total` del panel; para el cliente sigue siendo su carta
-      inDrawer: c.inDrawer + c.unlocated + c.missing + c.toReplace,
+      inDrawer: c.inDrawer + c.unlocated + c.missing + c.toReplace - wm,
       pendingPlacement: c.pendingPlacement,
-      missing: 0,
-      inWithdrawal: c.inWithdrawal,
+      inWithdrawal: c.inWithdrawal + wm,
       unlocated: 0,
       toReplace: 0,
-      accessories: { ...c.accessories, inDrawer: c.accessories.inDrawer + c.accessories.missing, missing: 0 },
+      accessories: { ...accRest, inDrawer: c.accessories.inDrawer + accMissing - wm, inWithdrawal: c.accessories.inWithdrawal + wm },
     },
     items: dto.items.map((it) => ({
       card: cardOf(it.card),
       origin: it.origin ? { orderId: it.origin.orderId, orderNumber: it.origin.orderNumber } : null,
       physical: physicalOf(it.physical),
     })),
-    accessoryItems: dto.accessoryItems.map((a) => ({
-      accessoryId: a.accessoryId,
-      name: a.name,
-      category: a.category,
-      photo: a.photo ? { url: a.photo.url, thumbUrl: a.photo.thumbUrl } : null,
-      custodyQty: a.custodyQty + a.missingQty,
-      pendingQty: a.pendingQty,
-      missingQty: 0,
-      inWithdrawalQty: a.inWithdrawalQty,
-      totalQty: a.totalQty,
-      orderRefs: a.orderRefs.map((r) => ({ orderId: r.orderId, orderNumber: r.orderNumber, qty: r.qty, bundleDeckName: r.bundleDeckName })),
-    })),
+    accessoryItems: dto.accessoryItems.map((a) => {
+      const w = withdrawalMissingQtyOf(a);
+      return {
+        accessoryId: a.accessoryId,
+        name: a.name,
+        category: a.category,
+        photo: a.photo ? { url: a.photo.url, thumbUrl: a.photo.thumbUrl } : null,
+        custodyQty: a.custodyQty + a.missingQty - w,
+        pendingQty: a.pendingQty,
+        inWithdrawalQty: a.inWithdrawalQty + w,
+        totalQty: a.totalQty,
+        orderRefs: a.orderRefs.map((r) => ({ orderId: r.orderId, orderNumber: r.orderNumber, qty: r.qty, bundleDeckName: r.bundleDeckName })),
+      };
+    }),
   };
 }
