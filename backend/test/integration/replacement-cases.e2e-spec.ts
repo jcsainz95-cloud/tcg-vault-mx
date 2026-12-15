@@ -159,10 +159,8 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     expect(hold).toMatchObject({ status: 'lost', withdrawable: false, replacement: { status: 'open', reason: 'not_found', since: expect.any(String), refund: null } });
     const cs = await db.clientShipment(f.w.shipment.id, tok);
     expect(cs.status).toBe(200);
-    expect(cs.body.items.map((i: any) => i.replacement)).toEqual([
-      { status: 'open', reason: 'not_found', refund: null },
-      { status: 'open', reason: 'damaged', refund: null },
-    ]);
+    // EXCEPCIÓN `_4` §4.1: el retiro del cliente ya no trae `replacement` (el panel sí: `GET /admin/replacement-cases`)
+    expect(cs.body.items.every((i: any) => !('replacement' in i))).toBe(true);
     expect(JSON.stringify(cs.body)).not.toMatch(/openedBy|candidate|marketRef|actor/);
     // Mutación: dejar el retiro por la rama `item_missing` de v1.80 ⇒ una fila del libro (rojo aquí).
   });
@@ -1340,8 +1338,14 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
   it('PS-53 💰 — `reissue` de una `cancelled` ⇒ fila nueva `pending` con el mismo importe y componentes, `reissuedFromId`, CERO AV-14; repetir ⇒ 200 la misma; sobre `pending`/`paid` ⇒ 409; INV-MR-1; el cliente ve `cancelled` antes y `pending` después', async () => {
     const p = await mkPending();
     const tok = await db.loginCustomer(p.u.email!);
-    const view = async () => (await db.clientOrder(p.vo.order.id, tok)).body.items.find((i: any) => i.inventoryItemId === p.piece.id)?.replacement;
-    expect(await view()).toMatchObject({ status: 'refunded', reason: 'not_found', refund: { amountCents: Q, byTransferCents: Q, transferStatus: 'pending' } });
+    // EXCEPCIÓN `_4` §4.1: el cliente ya no ve `items[].replacement`; el dinero de la transferencia sigue en `manualRefunds[]` (pending|paid|cancelled)
+    const view = async () => {
+      const b = (await db.clientOrder(p.vo.order.id, tok)).body;
+      expect(b.items.find((i: any) => i.inventoryItemId === p.piece.id)).not.toHaveProperty('replacement');
+      const m = b.manualRefunds.at(-1);
+      return m ? { refund: { transferStatus: m.state, byTransferCents: m.amountCents } } : undefined;
+    };
+    expect(await view()).toMatchObject({ refund: { byTransferCents: Q, transferStatus: 'pending' } });
     const np = await db.mrReissue(p.mr.id, { note: 'aún pendiente' });
     expect(np.status).toBe(409);
     expect(np.body.error).toMatchObject({ code: 'MANUAL_REFUND_NOT_CANCELLED', details: { status: 'pending' } });

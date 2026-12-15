@@ -7,8 +7,9 @@
  *
  * Decisiones donde el contrato no cierra (docs/STATUS.md):
  *  · (d) lo «sin ubicar» se pliega en `in_drawer`: ítems y `counts.unlocated` = 0 (sumado a `inDrawer`).
- *  · (e) «por reponer» (caso abierto, §M4-SHIP.15.8) viaja como `state:'to_replace'` con `reason` y `openedAt` (el cliente ya los
- *    ve en `holdings[].replacement`); no entra en ningún contador, igual que en el panel.
+ *  · (e) EXCEPCIÓN `_4` §4.1 (dueño 2026-12-15): el faltante en curso y el «por reponer» NO se le muestran: `missing`/`to_replace` se
+ *    pliegan a `in_drawer`, `counts.missing`/`counts.toReplace` = 0 (se suman a `inDrawer` y, el «por reponer», también a `total`) y de
+ *    los accesorios `missingQty` pasa a `custodyQty`. El panel sigue viendo todo.
  */
 import type { CustomerPhysicalInventoryDTO, PhysicalInventoryItemDTO } from './vault-physical-inventory.service';
 import type { PhysicalAccessoryItemDTO, AccessoryCounts } from './vault-physical-accessories';
@@ -28,10 +29,10 @@ export const PHYSICAL_FIELD_CLASS: Record<string, MirrorClass> = {
   'counts.total': 'client',
   'counts.inDrawer': 'client',
   'counts.pendingPlacement': 'client',
-  'counts.missing': 'client',
+  'counts.missing': 'client', // siempre 0 (plegado en inDrawer)
   'counts.inWithdrawal': 'client',
   'counts.unlocated': 'client', // siempre 0 (plegado en inDrawer)
-  'counts.toReplace': 'client',
+  'counts.toReplace': 'client', // siempre 0 (plegado en inDrawer y total)
   'counts.accessories': 'client',
   'counts.needsAttention': 'excluded', // anomalía interna
   // items[]
@@ -52,10 +53,10 @@ export const PHYSICAL_FIELD_CLASS: Record<string, MirrorClass> = {
   'physical.markedBy': 'excluded',
   'physical.shipmentId': 'excluded',
   'physical.shipmentStatus': 'client',
-  'physical.reason': 'client', // solo en to_replace
+  'physical.reason': 'excluded', // `to_replace` ya no viaja (EXCEPCIÓN `_4` §4.1)
   'physical.caseId': 'excluded',
   'physical.source': 'excluded',
-  'physical.openedAt': 'client',
+  'physical.openedAt': 'excluded',
   // items[].origin.*
   'origin.placementId': 'excluded',
   'origin.orderId': 'client',
@@ -78,10 +79,10 @@ export interface MyPhysicalInventoryDTO {
     total: number;
     inDrawer: number;
     pendingPlacement: number;
-    missing: number;
+    missing: 0;
     inWithdrawal: number;
     unlocated: 0;
-    toReplace: number;
+    toReplace: 0;
     accessories: AccessoryCounts;
   };
   items: MyPhysicalItemDTO[];
@@ -94,9 +95,7 @@ export interface MyPhysicalItemDTO {
   physical:
     | { state: 'in_drawer' }
     | { state: 'pending_placement'; prepared: boolean }
-    | { state: 'missing' }
-    | { state: 'in_withdrawal'; shipmentStatus: 'picking' | 'guia' | 'enviado' }
-    | { state: 'to_replace'; reason: string; openedAt: string };
+    | { state: 'in_withdrawal'; shipmentStatus: 'picking' | 'guia' | 'enviado' };
 }
 
 /** La carta ya viene resuelta por el servidor (`preparationCardOf`, sellado incluido); aquí solo se copian estas claves, por nombre. */
@@ -108,13 +107,9 @@ function physicalOf(p: PhysicalInventoryItemDTO['physical']): MyPhysicalItemDTO[
   switch (p.state) {
     case 'pending_placement':
       return { state: 'pending_placement', prepared: p.prepared };
-    case 'missing':
-      return { state: 'missing' };
     case 'in_withdrawal':
       return { state: 'in_withdrawal', shipmentStatus: p.shipmentStatus };
-    case 'to_replace':
-      return { state: 'to_replace', reason: p.reason, openedAt: p.openedAt };
-    default: // in_drawer | unlocated (d)
+    default: // in_drawer | unlocated (d) | missing y to_replace (e): el faltante en curso es invisible
       return { state: 'in_drawer' };
   }
 }
@@ -124,14 +119,14 @@ export function myPhysicalInventoryOf(dto: CustomerPhysicalInventoryDTO): MyPhys
   const c = dto.counts;
   return {
     counts: {
-      total: c.total,
-      inDrawer: c.inDrawer + c.unlocated,
+      total: c.total + c.toReplace, // «por reponer» no estaba en `total` del panel; para el cliente sigue siendo su carta
+      inDrawer: c.inDrawer + c.unlocated + c.missing + c.toReplace,
       pendingPlacement: c.pendingPlacement,
-      missing: c.missing,
+      missing: 0,
       inWithdrawal: c.inWithdrawal,
       unlocated: 0,
-      toReplace: c.toReplace,
-      accessories: { ...c.accessories },
+      toReplace: 0,
+      accessories: { ...c.accessories, inDrawer: c.accessories.inDrawer + c.accessories.missing, missing: 0 },
     },
     items: dto.items.map((it) => ({
       card: cardOf(it.card),
@@ -143,9 +138,9 @@ export function myPhysicalInventoryOf(dto: CustomerPhysicalInventoryDTO): MyPhys
       name: a.name,
       category: a.category,
       photo: a.photo ? { url: a.photo.url, thumbUrl: a.photo.thumbUrl } : null,
-      custodyQty: a.custodyQty,
+      custodyQty: a.custodyQty + a.missingQty,
       pendingQty: a.pendingQty,
-      missingQty: a.missingQty,
+      missingQty: 0,
       inWithdrawalQty: a.inWithdrawalQty,
       totalQty: a.totalQty,
       orderRefs: a.orderRefs.map((r) => ({ orderId: r.orderId, orderNumber: r.orderNumber, qty: r.qty, bundleDeckName: r.bundleDeckName })),

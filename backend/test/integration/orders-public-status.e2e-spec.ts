@@ -31,7 +31,7 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
   });
 
   // ⭐ D2e (§19.12, PS-89): + `timeline` (siempre); `trackingUrl` solo si Skydropx la dio (guía manual aquí ⇒ ausente).
-  const SHIPMENT_KEYS = ['id', 'status', 'carrier', 'trackingNumber', 'requestedAt', 'pickingAt', 'shippedAt', 'deliveredAt', 'shipTo', 'missingCount', 'timeline'].sort();
+  const SHIPMENT_KEYS = ['id', 'status', 'carrier', 'trackingNumber', 'requestedAt', 'pickingAt', 'shippedAt', 'deliveredAt', 'shipTo', 'timeline'].sort(); // `missingCount` ⛔ fuera del cliente (EXCEPCIÓN `_4` §4.1)
 
   it('PO-1 / PO-4 — directo con cuenta: tras tracking ⇒ `shipment.carrier/trackingNumber` y `publicStatus:guia`; enviado ⇒ +shippedAt; entregado ⇒ +deliveredAt; LISTA CERRADA del envío', async () => {
     const u = await db.mkUser('PO-1');
@@ -39,7 +39,7 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
     const d = await db.mkDirect({ userId: u.id, guestEmail: null });
     let o = await db.clientOrder(d.order.id, tok);
     expect(o.status).toBe(200);
-    expect(o.body).toMatchObject({ fulfillmentMode: 'direct_ship', publicStatus: 'preparando', refundedCents: 0, shipment: { id: d.shipment.id, status: 'picking', carrier: null, trackingNumber: null, missingCount: 0 } });
+    expect(o.body).toMatchObject({ fulfillmentMode: 'direct_ship', publicStatus: 'preparando', refundedCents: 0, shipment: { id: d.shipment.id, status: 'picking', carrier: null, trackingNumber: null } });
     expect(Object.keys(o.body.shipment).sort()).toEqual(SHIPMENT_KEYS);
     expect(o.body.shipment.shipTo).toEqual({ recipientName: expect.any(String), city: expect.any(String), state: expect.any(String), postalCode: expect.any(String) });
     for (const l of d.lines) await db.mark(d.shipment.id, l.id, { status: 'picked' });
@@ -80,8 +80,16 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
     expect(o.body.status).toBe('settled'); // el webhook `charge.refunded` aún no llegó
     expect(o.body.publicStatus).toBe('reembolsado'); // la regla v1.80: todo devuelto por Stripe
     expect(o.body.refundedCents).toBe(OWNER_EXAMPLE.totalCents);
-    expect(o.body.shipment).toMatchObject({ status: 'cancelado', missingCount: 2 });
+    expect(o.body.shipment).toMatchObject({ status: 'cancelado' });
+    expect(o.body.shipment).not.toHaveProperty('missingCount');
+    // EXCEPCIÓN `_4` §4.1: la carta solo sale «Reembolsada» con el dinero movido (`succeeded`); antes, línea normal
+    const rr = await h.prisma.paymentRefund.findMany({ where: { orderId: d.order.id, orderItemId: { not: null } } });
+    expect(rr.length).toBe(2);
+    if (rr.some((r) => r.status !== 'succeeded')) expect(o.body.items.map((i: any) => i.refund)).toEqual([null, null]);
+    for (const r of rr) await h.prisma.paymentRefund.update({ where: { id: r.id }, data: { status: 'succeeded', stripeRefundId: r.stripeRefundId ?? `re_po2_${r.id}`, submittedAt: r.submittedAt ?? new Date(), succeededAt: new Date() } });
+    o = await db.clientOrder(d.order.id, tok);
     expect(o.body.items.map((i: any) => i.refund?.amountCents)).toEqual(expect.arrayContaining([52430, 31458]));
+    expect(o.body.items.every((i: any) => i.lineStatus === 'refunded' && !('reason' in i.refund))).toBe(true);
     // contracargo de un directo ⇒ envío cancelado + orden chargeback ⇒ en_revision
     const e = await db.mkDirect({ userId: u.id, guestEmail: null });
     const wh = await h.sendStripeWebhook({ type: 'charge.dispute.created', data: { object: { object: 'dispute', payment_intent: e.pi } } });
@@ -151,7 +159,7 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
     // Mutación: una segunda tabla de mapeo con una fila distinta (p. ej. `cancelado ⇒ 'cancelado'`).
   });
 
-  it('PO-6 / PO-7 — orden `vault` ⇒ `shipment:null`; línea con caso `open` ⇒ `items[].replacement.status:open`; `refunded` con SPEI pending ⇒ `refund.byTransferCents>0`; sin `reason`/CLABE/actor; orden ajena ⇒ 404 sin cuerpo', async () => {
+  it('PO-6 / PO-7 — orden `vault` ⇒ `shipment:null`; caso `open`/`refunded` ⇒ el cliente NO ve `replacement` (EXCEPCIÓN `_4` §4.1); sin `reason`/CLABE/actor; orden ajena ⇒ 404 sin cuerpo', async () => {
     const u = await db.mkUser('PO-6');
     const tok = await db.loginCustomer(u.email!);
     const drawer = await db.mkDrawer();
@@ -165,7 +173,8 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
     let o = await db.clientOrder(vo.order.id, tok);
     expect(o.body).toMatchObject({ fulfillmentMode: 'vault', shipment: null, publicStatus: 'pagado' });
     const line = o.body.items.find((i: any) => i.inventoryItemId === vo.pieces[0].id);
-    expect(line.replacement).toEqual({ status: 'open', reason: 'damaged', refund: null });
+    expect(line).not.toHaveProperty('replacement');
+    expect(line.lineStatus).toBe('ready');
     // reembolso del caso todo por SPEI (remanente 0)
     await h.prisma.paymentRefund.create({ data: { idempotencyKey: `po6:${vo.order.id}`, kind: 'order_full', orderId: vo.order.id, amountCents: vo.order.totalCents, merchandiseCents: 80000, merchandiseIvaCents: 80000 - Math.floor(80000 / 1.16), shippingCents: 0, shippingIvaCents: 0, processingFeeCents: 4617, status: 'succeeded', stripeRefundId: `re_po6_${vo.order.id}`, requestedByUserId: db.adminId, requestedByRole: 'super_admin', submittedAt: new Date(), succeededAt: new Date() } });
     await db.mkKyc(u.id, '012345678901234567');
@@ -173,7 +182,10 @@ describe('§M4-SHIP.16 — publicStatus y shipment del cliente registrado (Postg
     expect((await db.caseRefund(caseId, { amountCents: 52885, reason: 'motivo interno', expectedStripeCents: pv.body.stripeCents, expectedManualCents: pv.body.manualCents })).status).toBe(200);
     o = await db.clientOrder(vo.order.id, tok);
     const line2 = o.body.items.find((i: any) => i.inventoryItemId === vo.pieces[0].id);
-    expect(line2.replacement).toEqual({ status: 'refunded', reason: 'damaged', refund: { amountCents: 52885, byTransferCents: 52885, transferStatus: 'pending' } });
+    expect(line2).not.toHaveProperty('replacement');
+    // el panel sí lo conserva (BWA-87)
+    const ap = (await db.adminOrder(vo.order.id)).body.items.find((i: any) => i.inventoryItemId === vo.pieces[0].id);
+    expect(ap.replacement).toEqual({ status: 'refunded', reason: 'damaged', refund: { amountCents: 52885, byTransferCents: 52885, transferStatus: 'pending' } });
     const json = JSON.stringify(o.body);
     expect(json).not.toMatch(/motivo interno|012345678901234567|openedBy|resolvedBy|marketRef|referenceCents/);
     // PO-7: orden ajena ⇒ 404 sin cuerpo de envío

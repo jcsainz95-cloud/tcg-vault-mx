@@ -82,7 +82,7 @@ import { CustomerRefDTO, ShipPreparationItemDTO, ShipPreparationStateDTO, Shipme
 import { ShipAccessoryLineDTO } from './accessory-prep';
 import { AccessoryPhotoDTO, photoDTO } from '../accessories/accessory-dto';
 import { WithdrawWant, custodyOfUser, liveMissingOfferCents, lockShipmentWithBundles, missingRefundKeysOf, recordWithdrawalBox, returnWithdrawnToCustody, withdrawFromCustody } from '../orders/vault-accessory-stock';
-import { CustomerTransferView, ManualRefundService } from '../payments/refunds/manual-refund.service';
+import { ManualRefundService } from '../payments/refunds/manual-refund.service';
 import { PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
 import { customerDisplayName } from '../vault/customer-display-name';
 import { originsBeingRefunded } from '../payments/refunds/origin';
@@ -222,13 +222,15 @@ export interface PreparationItemDTO {
  * OBLIGATORIO. La unión discriminada es {@link PreparationOrderDTO}.
  */
 /** §BOVEDA-WA-ACC (2.6): una línea de accesorio de un retiro de bóveda en «Pedidos a preparar». */
-/** §2.6d — línea de accesorio de un retiro, vista del CLIENTE (`GET /shipments`). */
+/**
+ * §2.6d + `_4` §4.3 — línea de accesorio de un retiro, vista del CLIENTE (`GET /shipments`). EXCEPCIÓN `_4` §4.1: ⛔ `missingQty`/`missingRefund`
+ * (retirados del cliente); `quantity` es la normal y `refund` solo existe con el reembolso del faltante `succeeded` («Reembolsada · MX$X»).
+ */
 export interface ClientAccessoryLineDTO {
   id: string;
   name: string;
   quantity: number;
-  missingQty: number;
-  missingRefund: { state: 'offered' | 'refunded' | 'closed'; lastAttemptFailed: boolean; refundCents?: number } | null;
+  refund: { state: 'succeeded'; refundCents: number } | null;
 }
 
 export interface VaultAccessoryShipLineDTO {
@@ -888,7 +890,7 @@ export class ShipmentsService {
       refunds?: PaymentRefund[];
       carrierEvents?: { status: CarrierStatus; occurredAt: Date; branchName: string | null; providerShipmentId: string }[];
     },
-  >(s: T, transfers: Map<string, CustomerTransferView> = new Map(), accLines: ClientAccessoryLineDTO[] = []) {
+  >(s: T, accLines: ClientAccessoryLineDTO[] = []) {
     const trackingUrl = providerTrackingUrlOf(s);
     return {
       id: s.id,
@@ -916,17 +918,16 @@ export class ShipmentsService {
       ...(trackingUrl ? { trackingUrl } : {}),
       timeline: toCustomerTimeline(s.carrierEvents ?? [], s),
       // v1.17: items enriquecidos (folio + acabado + carta) para la vista de rastreo.
-      items: s.items.map((si) => this.toClientShipmentItem(si, transfers)),
+      items: s.items.map((si) => this.toClientShipmentItem(si)),
     };
   }
 
   /**
    * v1.17 — ClientShipmentItemDTO (API_CONTRACT §5). Sin costos internos ni PII.
-   * v1.80 (§M4-SHIP.10): + `refund` (solo filas `submitted|succeeded`; ⛔ sin actor, `failureCode` ni componentes).
-   * ⭐ v1.80.1/.2 (§M4-SHIP.15.8/.15.13): + `replacement` — el caso de esta línea (`status`, `reason`) y, si se
-   * reembolsó, `{ amountCents, byTransferCents, transferStatus }` (⛔ sin CLABE, motivo, referencias ni actor).
+   * v1.80 (§M4-SHIP.10) + `_4` §4.1: `refund` solo con `succeeded` y sin razón (⛔ actor, `failureCode`, componentes).
+   * ⛔ `replacement` (v1.80.1/.2) RETIRADO del cliente por la excepción del dueño 2026-12-15 (el panel lo conserva).
    */
-  private toClientShipmentItem(si: EnrichedShipmentItem, transfers: Map<string, CustomerTransferView> = new Map()) {
+  private toClientShipmentItem(si: EnrichedShipmentItem) {
     const card = si.inventoryItem.card;
     // ⭐ v1.94.1⟨sellado-display⟩ (§4.34a.2(E) escape BLOQUEANTE) — `name`/`imageSmallUrl` se resuelven
     // server-side por el resolutor ÚNICO: para un sellado rinden el `SealedProduct` (vivo→snapshot) o
@@ -934,9 +935,8 @@ export class ShipmentsService {
     // para que el front oculte `card.number` del ancla en sellado (espejo de `GuestTrackingItemDTO`, §4-G).
     // Sin query nueva: `EnrichedShipmentItem.inventoryItem` ya es el `InventoryItem` completo.
     const identity = pieceDisplayIdentityOf(si.inventoryItem);
-    const rf = si.refund && (si.refund.status === 'submitted' || si.refund.status === 'succeeded') ? si.refund : null;
-    const cs = si.replacementCase ?? null;
-    const tv = cs ? transfers.get(cs.id) : undefined;
+    // EXCEPCIÓN `_4` §4.1: solo el reembolso `succeeded`, sin razón; ⛔ `replacement` (el reemplazo y el caso «por reponer» son invisibles).
+    const rf = si.refund && si.refund.status === 'succeeded' ? si.refund : null;
     return {
       inventoryItemId: si.inventoryItemId,
       folio: si.inventoryItem.folio,
@@ -949,17 +949,7 @@ export class ShipmentsService {
         number: card.number,
         imageSmallUrl: identity.imageSmallUrl,
       },
-      refund: rf ? { amountCents: rf.amountCents, reason: rf.missingReason, refundedAt: (rf.succeededAt ?? rf.submittedAt)?.toISOString() ?? null } : null,
-      replacement: cs
-        ? {
-            status: cs.status,
-            reason: cs.missingReason,
-            refund:
-              cs.status === 'refunded'
-                ? { amountCents: cs.refundAmountCents ?? 0, byTransferCents: tv?.byTransferCents ?? 0, transferStatus: tv?.transferStatus ?? null }
-                : null,
-          }
-        : null,
+      refund: rf ? { amountCents: rf.amountCents, refundedAt: (rf.succeededAt ?? rf.submittedAt)?.toISOString() ?? null } : null,
     };
   }
 
@@ -978,9 +968,8 @@ export class ShipmentsService {
       orderBy: { requestedAt: 'desc' },
       include: CLIENT_SHIPMENT_INCLUDE,
     });
-    const transfers = await this.transfersOf(rows.flatMap((r) => r.items));
     const acc = await this.clientAccessoryLinesOf(rows.filter((r) => r.orderId === null).map((r) => r.id));
-    return { data: rows.map((r) => this.toClientShipment(r, transfers, acc.get(r.id) ?? [])) };
+    return { data: rows.map((r) => this.toClientShipment(r, acc.get(r.id) ?? [])) };
   }
 
   async getMine(userId: string, id: string) {
@@ -992,36 +981,34 @@ export class ShipmentsService {
     // invitado no es legible por ningún cliente (riesgo #1 de M-25).
     if (!userId || !shipment || shipment.userId !== userId) throw BusinessException.notFound();
     const acc = shipment.orderId === null ? await this.clientAccessoryLinesOf([shipment.id]) : new Map<string, ClientAccessoryLineDTO[]>();
-    return this.toClientShipment(shipment, await this.transfersOf(shipment.items), acc.get(shipment.id) ?? []);
+    return this.toClientShipment(shipment, acc.get(shipment.id) ?? []);
   }
 
-  /** §2.6d (BWA-36) — las líneas de accesorio de retiros del CLIENTE: nombre, cantidad, `missingQty` y `missingRefund` (monto solo ya reembolsado). */
+  /** §2.6d + `_4` §4.3 — las líneas de accesorio de retiros del CLIENTE: nombre, cantidad normal y `refund` solo con dinero movido (`succeeded`). */
   private async clientAccessoryLinesOf(shipmentIds: string[]): Promise<Map<string, ClientAccessoryLineDTO[]>> {
     const out = new Map<string, ClientAccessoryLineDTO[]>();
     if (shipmentIds.length === 0) return out;
     const rows = await this.prisma.shipmentVaultAccessoryLine.findMany({
-      where: { shipmentRequestId: { in: shipmentIds }, OR: [{ returnedAt: null }, { missingQty: { gt: 0 }, refundState: { not: 'none' } }] },
+      // Una línea devuelta al cajón solo se ve si su faltante se reembolsó; las ofrecidas/pendientes no existen para el cliente.
+      where: { shipmentRequestId: { in: shipmentIds }, OR: [{ returnedAt: null }, { missingQty: { gt: 0 }, refundState: 'refunded' }] },
       include: { accessory: { select: { name: true } } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     for (const l of rows) {
-      let missingRefund: ClientAccessoryLineDTO['missingRefund'] = null;
-      if (l.missingQty > 0 && l.refundState !== 'none') {
-        missingRefund = { state: l.refundState as 'offered' | 'refunded' | 'closed', lastAttemptFailed: l.lastAttemptFailed };
-        if (l.refundState === 'refunded') missingRefund.refundCents = (await this.missingRefundOf(l)).refundCents;
+      let refund: ClientAccessoryLineDTO['refund'] = null;
+      if (l.missingQty > 0 && l.refundState === 'refunded') {
+        const done = await this.prisma.paymentRefund.findMany({
+          where: { idempotencyKey: { in: await missingRefundKeysOf(this.prisma, l.id) }, status: { not: 'failed' } },
+          select: { status: true, amountCents: true },
+        });
+        // Solo con TODO el dinero movido: una fila `requested|submitted` aún no es «Reembolsada».
+        if (done.length > 0 && done.every((r) => r.status === 'succeeded')) refund = { state: 'succeeded', refundCents: done.reduce((t, r) => t + r.amountCents, 0) };
       }
       const list = out.get(l.shipmentRequestId) ?? [];
-      list.push({ id: l.id, name: l.accessory.name, quantity: l.quantity, missingQty: l.missingQty, missingRefund });
+      list.push({ id: l.id, name: l.accessory.name, quantity: l.quantity, refund });
       out.set(l.shipmentRequestId, list);
     }
     return out;
-  }
-
-  /** Las transferencias SPEI (vista del cliente) de los casos `refunded` de estas líneas — una consulta. */
-  private async transfersOf(items: EnrichedShipmentItem[]): Promise<Map<string, CustomerTransferView>> {
-    const caseIds = items.flatMap((i) => (i.replacementCase?.status === 'refunded' ? [i.replacementCase.id] : []));
-    if (caseIds.length === 0 || !this.manual) return new Map();
-    return this.manual.customerTransferViews(this.prisma, caseIds);
   }
 
   // ---------------- Admin M4 ----------------

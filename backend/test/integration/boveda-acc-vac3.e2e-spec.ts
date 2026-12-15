@@ -240,7 +240,7 @@ describe('💰 §BOVEDA-WA-ACC 2.6e — envío pagado de retiro vaciado, contrac
       expect(card?.vaultAccessoryLines?.find((x: any) => x.id === line.id)?.missingRefund).toMatchObject({ state: 'offered', refundCents: cB });
       const mine = await h.api('GET', `/shipments/${id}`, { token: w1.c.token });
       const cl = (mine.body.vaultAccessoryLines ?? mine.body.shipment?.vaultAccessoryLines ?? []).find((x: any) => x.id === line.id);
-      expect(cl?.missingRefund).toEqual({ state: 'offered', lastAttemptFailed: false });
+      expect(cl).toEqual({ id: line.id, name: expect.any(String), quantity: expect.any(Number), refund: null }); // `_4` §4.1: el cliente no ve la oferta
       const stale = await refundMissing(id, line.id, cA + cB);
       expect(stale.status).toBe(409);
       expect(stale.body.error.details?.refundCents ?? stale.body.error.refundCents).toBe(cB);

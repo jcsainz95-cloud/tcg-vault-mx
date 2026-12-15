@@ -37,10 +37,15 @@ const refundPart = (qty: number, r: { status: string; amountCents: number } | nu
     ? { qty, state: 'refunded', lastAttemptFailed: false, cents: r.amountCents }
     : { qty, state: 'offered', lastAttemptFailed: r?.status === 'failed', cents: 0 };
 
-/** `lineId → { missingQty, missingRefund }`; solo las líneas con faltante. Una consulta + 1 agregada por línea de retiro reembolsada. */
+/**
+ * `lineId → { missingQty, missingRefund }`; solo las líneas con faltante. Una consulta + 1 agregada por línea de retiro reembolsada.
+ * `clientView` (EXCEPCIÓN `_4` §4.1): «reembolsado» solo con dinero MOVIDO (`PaymentRefund.status='succeeded'`); `requested|submitted|failed` ⇒ `offered`
+ * (el cliente no lo ve). El panel llama sin él y conserva su lectura de siempre (BWA-87).
+ */
 export async function accessoryMissingOf(
   db: Db,
   lineIds: readonly string[],
+  clientView = false,
 ): Promise<Map<string, { missingQty: number; missingRefund: AccessoryLineMirrorDTO['missingRefund'] }>> {
   const out = new Map<string, { missingQty: number; missingRefund: AccessoryLineMirrorDTO['missingRefund'] }>();
   if (lineIds.length === 0) return out;
@@ -64,6 +69,7 @@ export async function accessoryMissingOf(
     const parts: MissingPart[] = [];
     if (l.shipmentLine && l.shipmentLine.missingQty > 0) parts.push(refundPart(l.shipmentLine.missingQty, l.shipmentLine.refund));
     const seenShipLines = new Set<string>();
+    const clientDone = new Map<string, boolean>();
     for (const v of l.vaultItems) {
       if (v.missingQty > 0) parts.push(refundPart(v.missingQty, v.refund));
       for (const a of v.allocations) {
@@ -74,13 +80,23 @@ export async function accessoryMissingOf(
           let cents = 0;
           if (!seenShipLines.has(s.id)) {
             seenShipLines.add(s.id); // el monto es de la línea de retiro, no de cada asignación
-            const agg = await (db as Prisma.TransactionClient).paymentRefund.aggregate({
-              where: { idempotencyKey: { in: await missingRefundKeysOf(db as Prisma.TransactionClient, s.id) }, status: { not: 'failed' } },
-              _sum: { amountCents: true },
-            });
-            cents = agg._sum.amountCents ?? 0;
+            if (clientView) {
+              const rows = await (db as Prisma.TransactionClient).paymentRefund.findMany({
+                where: { idempotencyKey: { in: await missingRefundKeysOf(db as Prisma.TransactionClient, s.id) }, status: { not: 'failed' } },
+                select: { status: true, amountCents: true },
+              });
+              clientDone.set(s.id, rows.length > 0 && rows.every((r) => r.status === 'succeeded'));
+              cents = rows.reduce((t, r) => t + r.amountCents, 0);
+            } else {
+              const agg = await (db as Prisma.TransactionClient).paymentRefund.aggregate({
+                where: { idempotencyKey: { in: await missingRefundKeysOf(db as Prisma.TransactionClient, s.id) }, status: { not: 'failed' } },
+                _sum: { amountCents: true },
+              });
+              cents = agg._sum.amountCents ?? 0;
+            }
           }
-          parts.push({ qty: a.missingQty, state: 'refunded', lastAttemptFailed: false, cents });
+          if (clientView && !clientDone.get(s.id)) parts.push({ qty: a.missingQty, state: 'offered', lastAttemptFailed: false, cents: 0 });
+          else parts.push({ qty: a.missingQty, state: 'refunded', lastAttemptFailed: false, cents });
         }
       }
     }
@@ -196,12 +212,13 @@ export const ORDER_ITEM_FIELD_CLASS: Record<string, OrderFieldClass> = {
   version: 'client',
   finishLabel: 'client',
   refund: 'client',
-  replacement: 'client',
+  replacement: 'excluded', // EXCEPCIÓN `_4` §4.1: reemplazo invisible
+  refundedCents: 'client', // solo con reembolso `succeeded` (lo pone `withMirror`)
   unitDiscountCents: 'client',
   unitPriceBeforeDiscountCents: 'client',
   fulfillmentState: 'excluded', // el cliente recibe `lineStatus`
   lineStatus: 'client',
-  replacedCard: 'client',
+  replacedCard: 'excluded', // EXCEPCIÓN `_4` §4.1
   orderItemId: 'excluded',
   deliveredRefund: 'excluded',
   remedy: 'excluded',
@@ -232,8 +249,9 @@ export const ORDER_ACCESSORY_LINE_FIELD_CLASS: Record<string, OrderFieldClass> =
   unitDiscountCents: 'client',
   unitPriceBeforeDiscountCents: 'client',
   lineTotalBeforeDiscountCents: 'client',
-  missingQty: 'client',
-  missingRefund: 'client',
+  missingQty: 'excluded', // EXCEPCIÓN `_4` §4.1: el faltante en curso es invisible
+  missingRefund: 'excluded', // ídem (el `refundCents` solo sale como `refund {succeeded}`)
+  refund: 'client', // `{state:'succeeded', refundCents}` | null (lo pone `withMirror`)
   deliveredRefund: 'excluded',
 };
 
@@ -251,17 +269,18 @@ export const ORDER_CLASS_BY_PATH: Record<string, Record<string, OrderFieldClass>
   $: ORDER_FIELD_CLASS,
   'items[]': ORDER_ITEM_FIELD_CLASS,
   'accessoryLines[]': ORDER_ACCESSORY_LINE_FIELD_CLASS,
-  shipment: allClient('id', 'status', 'carrier', 'trackingNumber', 'requestedAt', 'pickingAt', 'shippedAt', 'deliveredAt', 'shipTo', 'missingCount', 'trackingUrl', 'timeline'),
+  shipment: { ...allClient('id', 'status', 'carrier', 'trackingNumber', 'requestedAt', 'pickingAt', 'shippedAt', 'deliveredAt', 'shipTo', 'trackingUrl', 'timeline'), missingCount: 'excluded' }, // ⛔ EXCEPCIÓN `_4` §4.1
   'shipment.shipTo': allClient('recipientName', 'city', 'state', 'postalCode'),
   'shipment.timeline[]': allClient('kind', 'at', 'branchName'),
-  'shipments[]': { ...allClient('id', 'status', 'kind', 'requestedAt', 'carrier', 'trackingNumber', 'trackingUrl', 'missingCount', 'cancelReason', 'cancelLabel'), preparedAt: 'excluded' },
-  // El cliente recibe `kind/amountCents/reason/refundedAt` (`clientRefundOf`); el panel trae además su propia fila (actor, estado, códigos de fallo).
+  'shipments[]': { ...allClient('id', 'status', 'kind', 'requestedAt', 'carrier', 'trackingNumber', 'trackingUrl', 'cancelReason', 'cancelLabel'), missingCount: 'excluded', preparedAt: 'excluded' },
+  // El cliente recibe SOLO `amountCents/refundedAt` y solo con `succeeded` (EXCEPCIÓN `_4` §4.1: ⛔ `kind` ni `reason`, que dirían «faltante»).
   'items[].refund': {
-    ...allClient('kind', 'amountCents', 'reason', 'refundedAt'),
+    ...allClient('amountCents', 'refundedAt'),
+    kind: 'excluded', reason: 'excluded',
     id: 'excluded', status: 'excluded', requestedAt: 'excluded', requestedBy: 'excluded', submittedAt: 'excluded', succeededAt: 'excluded', failedAt: 'excluded', failureCode: 'excluded', missingReason: 'excluded', deliveredReason: 'excluded',
   },
-  'items[].replacement': allClient('status', 'reason', 'refund'),
-  'items[].replacement.refund': allClient('amountCents', 'byTransferCents', 'transferStatus'),
+  'items[].replacement': { status: 'excluded', reason: 'excluded', refund: 'excluded' },
+  'items[].replacement.refund': { amountCents: 'excluded', byTransferCents: 'excluded', transferStatus: 'excluded' },
   payment: allClient('kind', 'clabe', 'bankName', 'reference', 'amountCents', 'amountRemainingCents', 'expiresAt', 'hostedInstructionsUrl'),
   pickup: allClient('address', 'whatsappUrl'),
   vaultStatus: allClient('status', 'label', 'cancelReason'),

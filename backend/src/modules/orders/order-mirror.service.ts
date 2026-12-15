@@ -13,25 +13,31 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { findUnassignedLines, lineFulfillmentState } from '../payments/vault-orphans';
 import { providerTrackingUrlOf } from '../shipments/customer-timeline';
-import { preparationCardOf } from '../shipments/preparation-view';
-import { finishLabelOf } from '../../common/card-version';
+import { accessoryMissingOf } from './order-customer-mirror';
 import { OrderRefundService } from './order-refund.service';
 import { cancelInfoOf, PLACEMENT_CANCEL_REASONS, vaultStatusLabelOf, withdrawalStatusLabelOf } from './order-mirror-labels';
 
-export type CustomerLineStatus = 'ready' | 'replaced' | 'preparing';
+/**
+ * `ready` · `preparing` · `refunded` (solo reembolso `succeeded`). ⛔ EXCEPCIÓN `_4` §4.1 (dueño 2026-12-15): el cliente NO ve `replaced` ni estado
+ * de faltante; una línea reemplazada o con faltante en curso es `ready`.
+ */
+export type CustomerLineStatus = 'ready' | 'preparing' | 'refunded';
 
 const LINE_STATUS: Record<ReturnType<typeof lineFulfillmentState>, CustomerLineStatus> = {
   assigned: 'ready',
-  replaced: 'replaced',
+  replaced: 'ready', // EXCEPCIÓN `_4` §4.1: el reemplazo es invisible
   needs_attention: 'preparing',
   unassigned: 'preparing',
 };
 
-const PIECE_PHYSICAL: Record<string, 'in_drawer' | 'in_withdrawal' | 'withdrawn' | 'to_replace' | 'returned' | 'preparing'> = {
+/** Reembolsos que nacen de un faltante de preparación/retiro: la palabra no llega al cliente. */
+const MISSING_KINDS = new Set<string>(['item_missing', 'case_refund', 'order_remaining', 'shipment_fee']);
+
+const PIECE_PHYSICAL: Record<string, 'in_drawer' | 'in_withdrawal' | 'withdrawn' | 'returned' | 'preparing'> = {
   in_custody: 'in_drawer',
   in_packed_withdrawal: 'in_withdrawal',
   already_withdrawn: 'withdrawn',
-  open_case: 'to_replace',
+  open_case: 'in_drawer', // EXCEPCIÓN `_4` §4.1: «por reponer» (faltante en curso) se pliega a «en tu cajón»
   returned: 'returned',
   not_customer: 'returned',
   ambiguous: 'preparing',
@@ -57,7 +63,10 @@ const LIVE_WITHDRAWAL = new Set(['solicitado', 'picking', 'guia']);
 
 export interface CustomerOrderMirror {
   lineStatus: Map<string, CustomerLineStatus>;
-  replacedCard: Map<string, { card: ReturnType<typeof preparationCardOf>; finishLabel: ReturnType<typeof finishLabelOf> }>;
+  /** Solo líneas con reembolso `succeeded` (monto + fecha; ⛔ sin razón ni `kind`). */
+  lineRefund: Map<string, { amountCents: number; refundedAt: string | null }>;
+  /** `accessoryLine.id → centavos` SOLO con el faltante reembolsado y el dinero MOVIDO (`succeeded`). */
+  accessoryRefund: Map<string, number>;
   shipments: {
     id: string;
     status: string;
@@ -148,34 +157,34 @@ export class OrderMirrorService {
         fulfillmentMode: true,
         userId: true,
         vaultPlacement: { select: { status: true, cancelReason: true } },
-        items: { select: { inventoryItemId: true, replacedInventoryItemId: true, fulfillmentFailedAt: true } },
+        items: { select: { inventoryItemId: true, replacedInventoryItemId: true, fulfillmentFailedAt: true, refund: { select: { status: true, amountCents: true, submittedAt: true, succeededAt: true } } } },
         refunds: { orderBy: { createdAt: 'asc' }, select: { amountCents: true, status: true, kind: true, createdAt: true } },
       },
     });
     if (!order) throw new Error(`order ${orderId} not found`);
     const unassigned = new Set((await findUnassignedLines(this.prisma, { orderIds: [orderId] })).map((l) => l.inventoryItemId));
     const lineStatus = new Map<string, CustomerLineStatus>();
+    const lineRefund: CustomerOrderMirror['lineRefund'] = new Map();
     for (const it of order.items) {
+      if (it.refund?.status === 'succeeded') {
+        lineStatus.set(it.inventoryItemId, 'refunded');
+        lineRefund.set(it.inventoryItemId, { amountCents: it.refund.amountCents, refundedAt: (it.refund.succeededAt ?? it.refund.submittedAt)?.toISOString() ?? null });
+        continue;
+      }
       lineStatus.set(it.inventoryItemId, LINE_STATUS[lineFulfillmentState({ fulfillmentFailedAt: it.fulfillmentFailedAt, replacedInventoryItemId: it.replacedInventoryItemId, unassigned: unassigned.has(it.inventoryItemId) })]);
     }
-    // `replacedInventoryItemId` es la pieza ORIGINAL; la carta NUEVA es la actual de la línea (`inventoryItemId`), la que el cliente recibe.
-    const replacedLines = order.items.filter((i) => i.replacedInventoryItemId);
-    const newRows = replacedLines.length
-      ? await this.prisma.inventoryItem.findMany({ where: { id: { in: replacedLines.map((i) => i.inventoryItemId) } }, include: { card: { include: { set: true } }, location: true, sealedProduct: true } })
-      : [];
-    const byId = new Map(newRows.map((r) => [r.id, r]));
-    const replacedCard: CustomerOrderMirror['replacedCard'] = new Map();
-    for (const it of replacedLines) {
-      const n = byId.get(it.inventoryItemId);
-      // ⛔ `preparationCardOf` no lleva folio ni ubicación (solo identidad visible de la carta).
-      if (n) replacedCard.set(it.inventoryItemId, { card: preparationCardOf(n as never), finishLabel: finishLabelOf(n.finish, null) });
+    const accLines = await this.prisma.orderAccessoryLine.findMany({ where: { orderId }, select: { id: true } });
+    const accessoryRefund = new Map<string, number>();
+    for (const [id, v] of await accessoryMissingOf(this.prisma, accLines.map((l) => l.id), true)) {
+      if (v.missingRefund?.state === 'refunded' && (v.missingRefund.refundCents ?? 0) > 0) accessoryRefund.set(id, v.missingRefund.refundCents as number);
     }
     const manual = await this.prisma.manualRefund.findMany({ where: { orderId }, orderBy: { createdAt: 'asc' }, select: { amountCents: true, status: true } });
     const pieces = order.fulfillmentMode === 'vault' ? await this.refunds.vaultPieces(orderId) : undefined;
     const withdrawals = pieces ? await this.withdrawalsOfPieces(pieces, order.userId) : new Map<string, PieceWithdrawal>();
     return {
       lineStatus,
-      replacedCard,
+      lineRefund,
+      accessoryRefund,
       shipments: await this.shipmentsOf(orderId),
       ...(order.vaultPlacement ? { vaultStatus: { status: order.vaultPlacement.status, label: vaultStatusLabelOf(order.vaultPlacement.status, order.vaultPlacement.cancelReason), ...(order.vaultPlacement.status === 'cancelled' && order.vaultPlacement.cancelReason && PLACEMENT_CANCEL_REASONS.has(order.vaultPlacement.cancelReason) ? { cancelReason: order.vaultPlacement.cancelReason } : {}) } } : {}),
       ...(pieces
@@ -188,12 +197,15 @@ export class OrderMirrorService {
             })),
           }
         : {}),
-      refunds: order.refunds.map((r) => ({
-        amountCents: r.amountCents,
-        state: r.status === 'succeeded' ? 'succeeded' : r.status === 'failed' ? 'failed' : 'pending',
-        kind: r.kind,
-        createdAt: r.createdAt.toISOString(),
-      })),
+      // EXCEPCIÓN `_4` §4.1: un reembolso de FALTANTE aún sin dinero movido (`requested|submitted|failed`) no se ve; ya `succeeded`, sin su `kind` crudo.
+      refunds: order.refunds
+        .filter((r) => !MISSING_KINDS.has(r.kind) || r.status === 'succeeded')
+        .map((r) => ({
+          amountCents: r.amountCents,
+          state: r.status === 'succeeded' ? 'succeeded' : r.status === 'failed' ? 'failed' : 'pending',
+          kind: MISSING_KINDS.has(r.kind) ? 'refund' : r.kind,
+          createdAt: r.createdAt.toISOString(),
+        })),
       manualRefunds: manual.map((m) => ({ amountCents: m.amountCents, state: m.status })),
       manualRefundedCents: manual.filter((m) => m.status === 'paid').reduce((a, m) => a + m.amountCents, 0),
     };
@@ -201,15 +213,36 @@ export class OrderMirrorService {
 }
 
 /** Mezcla el espejo en el detalle del cliente (los `items` por `inventoryItemId`); la lista blanca decide después qué sale. */
-export function withMirror<T extends { items: { inventoryItemId: string }[] }>(detail: T, m: CustomerOrderMirror): Record<string, unknown> {
-  return {
+export function withMirror<T extends { items: { inventoryItemId: string }[]; accessoryLines?: { id: string }[] }>(
+  detail: T,
+  m: CustomerOrderMirror,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {
     ...detail,
-    items: detail.items.map((i) => ({ ...i, lineStatus: m.lineStatus.get(i.inventoryItemId), ...(m.replacedCard.has(i.inventoryItemId) ? { replacedCard: m.replacedCard.get(i.inventoryItemId) } : {}) })),
-    shipments: m.shipments,
+    // EXCEPCIÓN `_4` §4.1: sin `replacement`/`replacedCard`; `refund` solo con dinero movido y sin razón; `refundedCents` = lo mismo.
+    items: detail.items.map((i) => {
+      const { replacement: _r, ...rest } = i as Record<string, unknown>;
+      void _r;
+      const rf = m.lineRefund.get(i.inventoryItemId);
+      return { ...rest, lineStatus: m.lineStatus.get(i.inventoryItemId), refund: rf ?? null, ...(rf ? { refundedCents: rf.amountCents } : {}) };
+    }),
+    // ⛔ `missingCount` del panel no viaja: el faltante en curso es invisible.
+    shipments: m.shipments.map(({ missingCount: _c, ...s }) => {
+      void _c;
+      return s;
+    }),
     ...(m.vaultStatus ? { vaultStatus: m.vaultStatus } : {}),
     ...(m.vaultPieces ? { vaultPieces: m.vaultPieces } : {}),
     refunds: m.refunds,
     manualRefunds: m.manualRefunds,
     manualRefundedCents: m.manualRefundedCents,
   };
+  if (detail.accessoryLines) {
+    // Solo un faltante REEMBOLSADO se ve, como `refund {succeeded, monto}`; ⛔ `missingQty`/`missingRefund` (los quita la lista blanca).
+    out.accessoryLines = detail.accessoryLines.map((l) => ({
+      ...l,
+      refund: m.accessoryRefund.has(l.id) ? { state: 'succeeded', refundCents: m.accessoryRefund.get(l.id) as number } : null,
+    }));
+  }
+  return out;
 }

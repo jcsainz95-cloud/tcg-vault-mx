@@ -106,9 +106,11 @@ describe('§BOVEDA-WA-ACC_3/_4 — espejo cliente ↔ dueño (Postgres real)', (
     it('mismos contadores (unlocated plegado), mismas filas de accesorio y mismo conjunto {carta, estado} que el panel', async () => {
       const [p, r] = [await panel(), await mine()];
       expect(r.status).toBe(200);
-      expect(r.body.counts).toEqual({ ...p.counts, needsAttention: undefined, inDrawer: p.counts.inDrawer + p.counts.unlocated, unlocated: 0 });
-      expect(r.body.accessoryItems).toEqual(p.accessoryItems);
-      const key = (i: { card: { name: string; number: string | null; finish: string }; physical: { state: string } }) => `${i.card.name}|${i.card.number}|${i.card.finish}|${i.physical.state === 'unlocated' ? 'in_drawer' : i.physical.state}`;
+      // EXCEPCIÓN `_4` §4.1: el faltante en curso (y «por reponer») se pliega en «en tu cajón»; el panel sigue contándolo.
+      const pc = p.counts;
+      expect(r.body.counts).toEqual({ ...pc, needsAttention: undefined, total: pc.total + pc.toReplace, inDrawer: pc.inDrawer + pc.unlocated + pc.missing + pc.toReplace, missing: 0, unlocated: 0, toReplace: 0, accessories: { ...pc.accessories, inDrawer: pc.accessories.inDrawer + pc.accessories.missing, missing: 0 } });
+      expect(r.body.accessoryItems).toEqual(p.accessoryItems.map((a: { custodyQty: number; missingQty: number }) => ({ ...a, custodyQty: a.custodyQty + a.missingQty, missingQty: 0 })));
+      const key = (i: { card: { name: string; number: string | null; finish: string }; physical: { state: string } }) => `${i.card.name}|${i.card.number}|${i.card.finish}|${['unlocated', 'missing', 'to_replace'].includes(i.physical.state) ? 'in_drawer' : i.physical.state}`;
       expect(r.body.items.map(key).sort()).toEqual(p.items.map(key).sort());
       expect(r.body.items.length).toBeGreaterThan(0);
     });
@@ -174,19 +176,22 @@ describe('§BOVEDA-WA-ACC_3/_4 — espejo cliente ↔ dueño (Postgres real)', (
       const m = await h.api('PATCH', `/admin/shipments/${sid}/vault-accessory-lines/${line.id}`, { token: fx.vp.opToken, json: { prepStatus: 'missing', missingQty: 1, missingReason: 'damaged' } });
       expect(m.status).toBe(200);
       const [p, r] = [await panel(), await mine()];
-      const f = (b: { accessoryItems: { accessoryId: string; missingQty: number }[] }) => b.accessoryItems.find((a) => a.accessoryId === w.fire)!;
+      const f = (b: { accessoryItems: { accessoryId: string; missingQty: number; custodyQty: number }[] }) => b.accessoryItems.find((a) => a.accessoryId === w.fire)!;
       expect(f(p)).toMatchObject({ custodyQty: 3, inWithdrawalQty: 1, missingQty: 1, totalQty: 5 });
-      expect(f(r.body)).toEqual(f(p));
-      expect(r.body.counts.accessories).toEqual(p.counts.accessories);
-      // BWA-80: el cliente ve `offered` sin monto en su pedido; tras el reembolso, `refunded` con el monto cobrado.
-      // El faltante de un componente del paquete se expresa en unidades del PAQUETE y el cliente lo ve `offered` sin monto.
+      // el panel ve el faltante; el cliente lo ve plegado en su cajón (`_4` §4.1)
+      expect(f(r.body)).toEqual({ ...f(p), custodyQty: f(p).custodyQty + 1, missingQty: 0 });
+      expect(r.body.counts.accessories).toEqual({ ...p.counts.accessories, inDrawer: p.counts.accessories.inDrawer + p.counts.accessories.missing, missing: 0 });
+      // BWA-80 (reemplazado): el panel ve el faltante del paquete (en unidades del PAQUETE) y su oferta; el cliente, su línea normal.
       const before = await h.api('GET', `/orders/${w.o1.orderId}`, { token: c.token });
       const bl = before.body.accessoryLines.find((l: { kind: string }) => l.kind === 'energy_bundle');
-      expect(bl.missingQty).toBe(1);
-      expect(bl.missingRefund).toEqual({ state: 'offered', lastAttemptFailed: false });
+      expect(bl).not.toHaveProperty('missingQty');
+      expect(bl).not.toHaveProperty('missingRefund');
+      expect(bl.refund).toBeNull();
+      const pb = (await h.api('GET', `/admin/orders/${w.o1.orderId}`, { token: admin() })).body.accessoryLines.find((l: { kind: string }) => l.kind === 'energy_bundle');
+      expect(pb).toMatchObject({ missingQty: 1, missingRefund: { state: 'offered', lastAttemptFailed: false } });
     });
 
-    it('BWA-80 accesorio suelto: faltante `offered` sin monto; tras refund-missing `refunded` con el monto que cobró el panel', async () => {
+    it('BWA-80 (reemplazado) accesorio suelto: faltante `offered` invisible; tras refund-missing y `succeeded`, `refund` con el monto del panel', async () => {
       const k = await fx.customer('f80');
       const acc = await fx.acc.mkAccessory({ priceCents: 8900, stockQty: 20, unitCostCents: 3000 });
       const paid = await fx.paid(k, { accessoryLines: [{ accessoryId: acc.id, quantity: 3 }] });
@@ -198,17 +203,22 @@ describe('§BOVEDA-WA-ACC_3/_4 — espejo cliente ↔ dueño (Postgres real)', (
       const line = await h.prisma.shipmentVaultAccessoryLine.findFirstOrThrow({ where: { shipmentRequestId: sid } });
       expect((await h.api('PATCH', `/admin/shipments/${sid}/vault-accessory-lines/${line.id}`, { token: fx.vp.opToken, json: { prepStatus: 'missing', missingQty: 1, missingReason: 'damaged' } })).status).toBe(200);
       const get = async () => (await h.api('GET', `/orders/${paid.orderId}`, { token: k.token })).body.accessoryLines[0];
-      expect(await get()).toMatchObject({ missingQty: 1, missingRefund: { state: 'offered', lastAttemptFailed: false } });
-      expect((await get()).missingRefund).not.toHaveProperty('refundCents');
+      expect(await get()).toMatchObject({ quantity: 3, refund: null });
+      expect(await get()).not.toHaveProperty('missingQty');
+      expect(await get()).not.toHaveProperty('missingRefund');
       const order = await h.prisma.order.findUniqueOrThrow({ where: { id: paid.orderId } });
       const cents = itemMissingRefundComponents(order, 8900).amountCents;
       const ok = await h.api('POST', `/admin/shipments/${sid}/vault-accessory-lines/${line.id}/refund-missing`, { token: admin(), json: { expectedRefundCents: cents } });
       expect(ok.status).toBe(201);
+      // con el dinero sin mover (`submitted`) sigue normal; con `succeeded` sale «Reembolsada · MX$X»
+      const rows = await h.prisma.paymentRefund.findMany({ where: { orderId: paid.orderId } });
+      if (rows.some((r) => r.status !== 'succeeded')) expect((await get()).refund).toBeNull();
+      for (const r of rows) await h.prisma.paymentRefund.update({ where: { id: r.id }, data: { status: 'succeeded', stripeRefundId: r.stripeRefundId ?? `re_${RUN}_${r.id}`, submittedAt: r.submittedAt ?? new Date(), succeededAt: new Date() } });
       const done = await get();
-      expect(done.missingRefund).toEqual({ state: 'refunded', lastAttemptFailed: false, refundCents: cents });
+      expect(done.refund).toEqual({ state: 'succeeded', refundCents: cents });
       // el panel ve la misma línea con el mismo faltante
       const a = await h.api('GET', `/admin/orders/${paid.orderId}`, { token: admin() });
-      expect(a.body.accessoryLines[0]).toMatchObject({ missingQty: 1, missingRefund: done.missingRefund });
+      expect(a.body.accessoryLines[0]).toMatchObject({ missingQty: 1, missingRefund: { state: 'refunded', refundCents: cents } });
       // y «qué debe haber» (cliente y panel): 2 en retiro, 0 faltante (ya pagado)
       const pi = (await h.api('GET', `/admin/vaults/${k.user.id}/physical-inventory`, { token: admin() })).body;
       const mi = (await h.api('GET', '/vault/physical-inventory', { token: k.token })).body;
@@ -222,7 +232,7 @@ describe('§BOVEDA-WA-ACC_3/_4 — espejo cliente ↔ dueño (Postgres real)', (
       const [a, r] = [await h.api('GET', `/admin/orders/${w.o1.orderId}`, { token: admin() }), await h.api('GET', `/orders/${w.o1.orderId}`, { token: c.token })];
       expect(r.status).toBe(200);
       expect(r.body.accessoryLines).toHaveLength(2);
-      const strip = (l: Record<string, unknown>) => { const { deliveredRefund, ...rest } = l; void deliveredRefund; return rest; };
+      const strip = (l: Record<string, unknown>) => { const { deliveredRefund, missingQty, missingRefund, ...rest } = l; void deliveredRefund; void missingQty; void missingRefund; return { ...rest, refund: null }; }; // `_4` §4.1: faltante no reembolsado ⇒ línea normal
       expect(r.body.accessoryLines).toEqual(a.body.accessoryLines.map(strip));
       expect(a.body.accessoryLines.every((l: Record<string, unknown>) => 'deliveredRefund' in l)).toBe(true);
       expect(r.body.accessoryLines.every((l: Record<string, unknown>) => !('deliveredRefund' in l))).toBe(true);
@@ -257,7 +267,7 @@ describe('§BOVEDA-WA-ACC_3/_4 — espejo cliente ↔ dueño (Postgres real)', (
       expect((await h.api('GET', '/orders', { token: plain.token })).body.data).toEqual([]);
     });
 
-    it('BWA-77 N=10 pedidos de bóveda con accesorios (cantidad y faltante aleatorios): líneas, `missingQty`/`missingRefund` y envío cobrado iguales en panel y cliente', async () => {
+    it('BWA-77 N=10 pedidos de bóveda con accesorios (cantidad y faltante aleatorios): líneas y envío cobrado iguales en panel y cliente (el faltante no reembolsado, como línea normal)', async () => {
       let seed = 20261216;
       const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
       const k = await fx.customer('n10');
@@ -272,10 +282,11 @@ describe('§BOVEDA-WA-ACC_3/_4 — espejo cliente ↔ dueño (Postgres real)', (
         if (missing) withMissing++;
         const [a, r] = [await h.api('GET', `/admin/orders/${paid.orderId}`, { token: admin() }), await h.api('GET', `/orders/${paid.orderId}`, { token: k.token })];
         expect(r.status).toBe(200);
-        const strip = (l: Record<string, unknown>) => { const { deliveredRefund, ...rest } = l; void deliveredRefund; return rest; };
+        const strip = (l: Record<string, unknown>) => { const { deliveredRefund, missingQty, missingRefund, ...rest } = l; void deliveredRefund; void missingQty; void missingRefund; return { ...rest, refund: null }; };
         expect(r.body.accessoryLines).toEqual(a.body.accessoryLines.map(strip));
-        expect(r.body.accessoryLines[0]).toMatchObject({ quantity: qty, missingQty: missing });
-        expect(r.body.accessoryLines[0].missingRefund).toEqual(missing ? { state: 'offered', lastAttemptFailed: false } : null);
+        expect(r.body.accessoryLines[0]).toMatchObject({ quantity: qty, refund: null });
+        expect(r.body.accessoryLines[0]).not.toHaveProperty('missingQty');
+        expect(a.body.accessoryLines[0]).toMatchObject({ missingQty: missing }); // el panel sí lo ve (BWA-87)
         expect(r.body.shippingFeeCents).toBe(a.body.shippingFeeCents);
         expect(r.body.fulfillmentMode).toBe('vault');
         expect(unclassifiedOrderKeys(r.body)).toEqual([]);

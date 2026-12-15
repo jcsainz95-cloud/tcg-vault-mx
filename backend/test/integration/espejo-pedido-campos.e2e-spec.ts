@@ -19,7 +19,9 @@ const keysDeep = (v: unknown, acc = new Set<string>()): Set<string> => {
   return acc;
 };
 const REFUND_STATE: Record<string, string> = { requested: 'pending', submitted: 'pending', succeeded: 'succeeded', failed: 'failed' };
-const LINE: Record<string, string> = { assigned: 'ready', replaced: 'replaced', needs_attention: 'preparing', unassigned: 'preparing' };
+/** EXCEPCIÓN `_4` §4.1: `replaced` ⇒ `ready` (reemplazo invisible); `refunded` solo con reembolso `succeeded`. */
+const MISSING_KINDS = new Set(['item_missing', 'case_refund', 'order_remaining', 'shipment_fee']);
+const LINE: Record<string, string> = { assigned: 'ready', replaced: 'ready', needs_attention: 'preparing', unassigned: 'preparing' };
 
 describe('§BOVEDA-WA-ACC_4 §4.2 — espejo de campos del pedido (Postgres real)', () => {
   let h: E2EHarness;
@@ -58,21 +60,23 @@ describe('§BOVEDA-WA-ACC_4 §4.2 — espejo de campos del pedido (Postgres real
     expect(c.body.shipments).toHaveLength(1);
     const { preparedAt, ...adminRow } = a.shipments[0];
     void preparedAt;
-    expect(c.body.shipments[0]).toEqual(expect.objectContaining({ id: adminRow.id, status: 'guia', kind: 'ship', carrier: 'DHL', trackingNumber: 'T-EPC-1', missingCount: adminRow.missingCount }));
-    expect(Object.keys(c.body.shipments[0]).sort()).toEqual(['carrier', 'id', 'kind', 'missingCount', 'requestedAt', 'status', 'trackingNumber']);
+    expect(c.body.shipments[0]).toEqual(expect.objectContaining({ id: adminRow.id, status: 'guia', kind: 'ship', carrier: 'DHL', trackingNumber: 'T-EPC-1' }));
+    expect(c.body.shipments[0]).not.toHaveProperty('missingCount'); // EXCEPCIÓN `_4` §4.1
+    void adminRow;
+    expect(Object.keys(c.body.shipments[0]).sort()).toEqual(['carrier', 'id', 'kind', 'requestedAt', 'status', 'trackingNumber']);
     // reembolso parcial: monto y estado idénticos; el ledger del panel mapeado al vocabulario del cliente
-    expect(c.body.refunds).toEqual(a.refunds.map((r: any) => ({ amountCents: r.amountCents, state: REFUND_STATE[r.status], kind: r.kind, createdAt: r.requestedAt })));
-    expect(c.body.refunds).toEqual([expect.objectContaining({ amountCents: 25000, state: 'succeeded', kind: 'item_missing' })]);
+    expect(c.body.refunds).toEqual(a.refunds.map((r: any) => ({ amountCents: r.amountCents, state: REFUND_STATE[r.status], kind: MISSING_KINDS.has(r.kind) ? 'refund' : r.kind, createdAt: r.requestedAt })));
+    expect(c.body.refunds).toEqual([expect.objectContaining({ amountCents: 25000, state: 'succeeded', kind: 'refund' })]);
     expect(c.body.refundedCents).toBe(a.refundedCents);
     expect(c.body.items.find((i: any) => i.inventoryItemId === d.pieces[0].id).refund).toMatchObject({ amountCents: 25000 });
     expect(c.body.manualRefunds).toEqual([]);
     // estado de cada línea sin jerga ↔ `fulfillmentState` del panel
-    for (const it of a.items) expect(c.body.items.find((i: any) => i.inventoryItemId === it.inventoryItemId).lineStatus).toBe(LINE[it.fulfillmentState]);
+    for (const it of a.items) expect(c.body.items.find((i: any) => i.inventoryItemId === it.inventoryItemId).lineStatus).toBe(it.refund?.status === 'succeeded' ? 'refunded' : LINE[it.fulfillmentState]);
     expect(c.body.vaultStatus).toBeUndefined();
     expect(c.body.vaultPieces).toBeUndefined();
   });
 
-  it('bóveda: reemplazo (`lineStatus`+`replacedCard`), estado de colocación y piezas con retiro en camino iguales al panel', async () => {
+  it('bóveda: reemplazo invisible (`lineStatus` ready, sin `replacedCard`), estado de colocación y piezas con retiro en camino iguales al panel', async () => {
     const u = await db.mkUser('EPC-2');
     const tok = await db.loginCustomer(u.email!);
     const drawer = await db.mkDrawer();
@@ -87,8 +91,8 @@ describe('§BOVEDA-WA-ACC_4 §4.2 — espejo de campos del pedido (Postgres real
     expect(c.status).toBe(200);
     const byInv = (b: any, id: string) => b.items.find((i: any) => i.inventoryItemId === id);
     expect(byInv(a, spare.id).fulfillmentState).toBe('replaced');
-    expect(byInv(c.body, spare.id).lineStatus).toBe('replaced');
-    expect(byInv(c.body, spare.id).replacedCard).toMatchObject({ card: { name: nuevaCard.name }, finishLabel: expect.any(String) });
+    expect(byInv(c.body, spare.id).lineStatus).toBe('ready'); // EXCEPCIÓN `_4` §4.1
+    expect(byInv(c.body, spare.id).replacedCard).toBeUndefined();
     expect(byInv(c.body, v.pieces[1].id).lineStatus).toBe('ready');
     expect(byInv(c.body, v.pieces[1].id).replacedCard).toBeUndefined();
     // colocación y piezas
@@ -96,7 +100,7 @@ describe('§BOVEDA-WA-ACC_4 §4.2 — espejo de campos del pedido (Postgres real
     const adminPieces = new Map<string, string>(a.vaultPieces.map((p: any) => [p.inventoryItemId, p.state]));
     const cust = new Map<string, string>(c.body.vaultPieces.map((p: any) => [p.inventoryItemId, p.physical.state]));
     expect([...cust.keys()].sort()).toEqual([...adminPieces.keys()].sort());
-    const PIECE: Record<string, string> = { in_custody: 'in_drawer', in_packed_withdrawal: 'in_withdrawal', already_withdrawn: 'withdrawn', open_case: 'to_replace', returned: 'returned', not_customer: 'returned', ambiguous: 'preparing', other_purchase: 'preparing' };
+    const PIECE: Record<string, string> = { in_custody: 'in_drawer', in_packed_withdrawal: 'in_withdrawal', already_withdrawn: 'withdrawn', open_case: 'in_drawer', returned: 'returned', not_customer: 'returned', ambiguous: 'preparing', other_purchase: 'preparing' };
     for (const [id, st] of adminPieces) expect(cust.get(id)).toBe(id === v.pieces[1].id ? 'in_withdrawal' : PIECE[st]); // con retiro vivo manda «en retiro» (BWA-81)
     expect(cust.get(spare.id)).toBe('in_drawer');
     expect(c.body.shipments).toEqual([]); // el retiro NO va en `shipments[]` (BWA-81): sin orderId, puede mezclar piezas de varios pedidos
@@ -147,7 +151,7 @@ describe('§BOVEDA-WA-ACC_4 §4.2 — espejo de campos del pedido (Postgres real
   };
   const SEED = 20261215;
   const N = 10;
-  const PIECE: Record<string, string> = { in_custody: 'in_drawer', in_packed_withdrawal: 'in_withdrawal', already_withdrawn: 'withdrawn', open_case: 'to_replace', returned: 'returned', not_customer: 'returned', ambiguous: 'preparing', other_purchase: 'preparing' };
+  const PIECE: Record<string, string> = { in_custody: 'in_drawer', in_packed_withdrawal: 'in_withdrawal', already_withdrawn: 'withdrawn', open_case: 'in_drawer', returned: 'returned', not_customer: 'returned', ambiguous: 'preparing', other_purchase: 'preparing' };
   const STATUS_LABEL: Record<string, string> = { solicitado: 'Retiro solicitado', picking: 'Preparando tu retiro', guia: 'Guía generada', enviado: 'En camino', entregado: 'Entregado', cancelado: 'Retiro cancelado' };
   const CANCEL_LABEL: Record<string, string> = { emptied_by_refund: 'Cancelado porque se reembolsó tu compra', emptied_by_chargeback: 'Cancelado por contracargo de tu pago' };
   const KNOWN = new Set(Object.keys(CANCEL_LABEL));
@@ -170,20 +174,25 @@ describe('§BOVEDA-WA-ACC_4 §4.2 — espejo de campos del pedido (Postgres real
     for (const it of a.items) {
       const ci = c.items.find((i: any) => i.inventoryItemId === it.inventoryItemId);
       expect(ci.unitPriceCents).toBe(it.unitPriceCents);
-      expect(ci.lineStatus).toBe(LINE[it.fulfillmentState]);
-      // el panel trae su propia fila (actor, estado, fallos); el cliente, solo las aceptadas (`submitted|succeeded`) con monto y motivo (§M4-SHIP.10)
-      const accepted = !!it.refund && ['submitted', 'succeeded'].includes(it.refund.status);
+      expect(ci.lineStatus).toBe(it.refund?.status === 'succeeded' ? 'refunded' : LINE[it.fulfillmentState]);
+      // el panel trae su propia fila (actor, estado, fallos); el cliente, solo la `succeeded`, con monto y SIN motivo (EXCEPCIÓN `_4` §4.1)
+      const accepted = !!it.refund && it.refund.status === 'succeeded';
       expect(!!ci.refund).toBe(accepted);
-      if (accepted) expect(ci.refund.amountCents).toBe(it.refund.amountCents);
-      expect(ci.replacement).toEqual(it.replacement);
+      if (accepted) expect(ci.refund).toEqual({ amountCents: it.refund.amountCents, refundedAt: expect.any(String) });
+      expect(ci).not.toHaveProperty('replacement');
+      expect(ci).not.toHaveProperty('replacedCard');
     }
-    expect(c.refunds).toEqual(a.refunds.map((r: any) => ({ amountCents: r.amountCents, state: REFUND_STATE[r.status], kind: r.kind, createdAt: r.requestedAt })));
+    expect(c.refunds).toEqual(
+      a.refunds
+        .filter((r: any) => !MISSING_KINDS.has(r.kind) || r.status === 'succeeded') // un reembolso de faltante sin dinero movido no se ve
+        .map((r: any) => ({ amountCents: r.amountCents, state: REFUND_STATE[r.status], kind: MISSING_KINDS.has(r.kind) ? 'refund' : r.kind, createdAt: r.requestedAt })),
+    );
     expect(c.manualRefunds.map((m: any) => m.amountCents)).toEqual((a.manualRefunds ?? []).map((m: any) => m.amountCents));
     // `shipments[]` = solo envíos directos del pedido, mismas filas que el panel salvo `preparedAt` y `kind` (cliente: 'ship')
     expect(c.shipments.map((x: any) => x.id)).toEqual(a.shipments.map((x: any) => x.id));
     for (const sh of a.shipments) {
-      const { preparedAt, kind, ...rest } = sh;
-      void preparedAt; void kind;
+      const { preparedAt, kind, missingCount, ...rest } = sh;
+      void preparedAt; void kind; void missingCount; // `missingCount` ⛔ EXCEPCIÓN `_4` §4.1
       expect(c.shipments.find((x: any) => x.id === sh.id)).toEqual({ ...rest, kind: 'ship' });
     }
     for (const x of c.shipments) expect(x.kind).toBe('ship');
@@ -366,17 +375,19 @@ describe('§BOVEDA-WA-ACC_4 §4.2 — espejo de campos del pedido (Postgres real
     await db.mkWithdrawal(u.id, [v.pieces[1].id], 'picking', { prepared: true });
     let nested = 0;
     for (const id of [d.order.id, v.order.id]) {
-      const detail = withMirror(await orders.getOrder(u.id, id), await mirror.forOrder(id));
+      const raw = await orders.getOrder(u.id, id);
+      const detail = withMirror(raw, await mirror.forOrder(id));
       expect(unclassifiedOrderKeys(detail)).toEqual([]);
+      expect(unclassifiedOrderKeys(raw as never)).toEqual([]); // `replacement` ya no sale (EXCEPCIÓN `_4` §4.1) pero sus claves siguen clasificadas
       expect(unclassifiedOrderKeys((await db.adminOrder(id)).body)).toEqual([]);
-      const keys = keysDeep(detail);
+      const keys = new Set([...keysDeep(raw), ...keysDeep(detail)]);
       for (const k of ['refund', 'replacement', 'shipment', 'shipments', 'withdrawal']) if (keys.has(k)) nested++;
     }
     expect(nested).toBeGreaterThanOrEqual(5); // no vacuo: los 5 bloques anidados estuvieron presentes
     const detailD = withMirror(await orders.getOrder(u.id, d.order.id), await mirror.forOrder(d.order.id));
     const lineD = (detailD.items as any[]).find((i) => i.inventoryItemId === d.pieces[0].id);
-    expect(lineD.refund).toMatchObject({ amountCents: 25000 });
-    expect(lineD.replacement).toBeNull();
+    expect(lineD.refund).toEqual({ amountCents: 25000, refundedAt: expect.any(String) });
+    expect(lineD).not.toHaveProperty('replacement');
   });
   it('panel: la razón de una colocación cancelada llega igual que vaultStatus.cancelReason del cliente', async () => {
     const u = await db.mkUser('EPC-CR');
