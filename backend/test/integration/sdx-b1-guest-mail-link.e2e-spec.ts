@@ -69,7 +69,7 @@ describe('🔒 B-1 — la liga del invitado en los avisos: token nuevo SIN rotar
     4: /guía de envío|tracking number/i,
     5: /va en camino|on its way/i,
     6: /cancelad|cancel/i,
-    12: /Reembolso de (?!tu pedido)|Refund for (?!your order)/,
+    12: /Reembolso de |Refund for /, // §4.5f: AV-12 neutro («Reembolso de tu pedido #N»); sale al pasar a `succeeded`
     18: /^(Tu paquete está en sucursal|Your package is at the branch)$/,
     19: /^(La paquetería intentó entregar tu paquete|The carrier tried to deliver your package)$/,
   } as const;
@@ -374,6 +374,7 @@ describe('🔒 B-1 — la liga del invitado en los avisos: token nuevo SIN rotar
       expect((await db.mark(d.shipment.id, d.lines.find((l) => l.inventoryItemId === d.pieces[0].id)!.id, { status: 'picked' })).status).toBe(200);
       const r = await db.prepare(d.shipment.id, 31458);
       expect([r.status, r.body.outcome]).toEqual([200, 'prepared']);
+      await db.settleSubmitted({ orderId: d.order.id }); // BWA-94: el AV-12 sale con `succeeded`
       return d;
     };
     const g = await run(null);

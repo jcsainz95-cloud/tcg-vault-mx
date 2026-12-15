@@ -184,10 +184,12 @@ describe('ML-25 (DESIGN_SYSTEM §60.13) — las dos variantes no reusan la prosa
       expect(noClabe.text).toContain("which didn't arrive");
     }
   });
-  it('sin variante, AV-12/AV-14 siguen diciendo lo de siempre (⛔ la prosa nueva no se filtra a «Por reponer»)', () => {
+  it('sin variante, AV-12/AV-14 son los neutros de §4.5f (BWA-95: ya no dicen «reponer»; ⛔ la prosa de «entregada» no se filtra)', () => {
     const m = manualRefundAnnouncedTemplate({ transferCents: 100, cardCents: 50, clabeMasked: null }, 'es');
-    expect(m.text).toContain('No pudimos reponer tu carta');
+    expect(m.text).not.toMatch(/repon|no pudimos/i);
+    expect(m.text).not.toContain('ya entregad');
     const n = refundNoticeTemplate({ reference: 'TH-1', orderNumber: 'TH-1', cards: [{ name: 'X', setName: null, reason: 'damaged', amountCents: 1 }], nothingShips: false, variant: 'item_missing', totalCents: 1 }, 'es');
-    expect(n.text).toContain('Una carta no salió');
+    expect(n.text).toContain('Te reembolsamos MX$0.01 de tu pedido #TH-1.');
+    expect(n.text).not.toContain('Una carta no salió');
   });
 });

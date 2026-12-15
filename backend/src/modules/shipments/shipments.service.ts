@@ -989,7 +989,7 @@ export class ShipmentsService {
   >(s: T, accLines: ClientAccessoryLineDTO[] = [], hideCancel = false) {
     const trackingUrl = providerTrackingUrlOf(s);
     // `_4` §4.5a: un `cancelado` por faltante total sin `order_remaining` `succeeded` se ve «en preparación» (sin motivo de cancelación).
-    const status = customerShipmentStatusOf(s.status, hideCancel);
+    const status = customerShipmentStatusOf(s.status, hideCancel, s.cancelReason);
     return {
       id: s.id,
       status,
@@ -1092,7 +1092,7 @@ export class ShipmentsService {
   private async orderRemainingPendingOrders(orderIds: (string | null)[]): Promise<Set<string>> {
     const ids = [...new Set(orderIds.filter((x): x is string => x != null))];
     if (ids.length === 0) return new Set();
-    const rows = await this.prisma.paymentRefund.findMany({ where: { orderId: { in: ids }, kind: 'order_remaining' }, select: { orderId: true, kind: true, status: true } });
+    const rows = await this.prisma.paymentRefund.findMany({ where: { orderId: { in: ids }, kind: { in: ['order_remaining', 'item_missing'] } }, select: { orderId: true, kind: true, status: true } });
     return new Set(ids.filter((id) => orderRemainingPendingOf(rows.filter((r) => r.orderId === id))));
   }
 

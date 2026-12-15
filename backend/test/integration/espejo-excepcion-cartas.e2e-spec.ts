@@ -90,7 +90,8 @@ describe('§BOVEDA-WA-ACC_4 §4.1 excepción — cartas (Postgres real)', () => 
         const m = await h.api('GET', '/vault/physical-inventory', { token: tok });
         expect(text(m.body)).not.toMatch(LEAK);
         expect(m.body.items.map((x: { physical: { state: string } }) => x.physical.state)).toEqual(['in_drawer', 'in_drawer']);
-        expect(m.body.counts).toMatchObject({ total: 2, inDrawer: 2, toReplace: 0, unlocated: 0 });
+        expect(m.body.counts).toMatchObject({ total: 2, inDrawer: 2, unlocated: 0 });
+        expect(m.body.counts).not.toHaveProperty('toReplace');
         expect(m.body.counts).not.toHaveProperty('missing');
       }
     });
@@ -113,7 +114,7 @@ describe('§BOVEDA-WA-ACC_4 §4.1 excepción — cartas (Postgres real)', () => 
       expect(text(m)).not.toMatch(LEAK);
       expect(m.items.map((x: { physical: { state: string } }) => x.physical.state)).toEqual(['in_drawer', 'in_drawer', 'in_drawer']);
       { const { missing: _x, ...acc } = p.counts.accessories; void _x;
-      expect(m.counts).toEqual({ total: 3, inDrawer: 3, pendingPlacement: 0, inWithdrawal: 0, unlocated: 0, toReplace: 0, accessories: acc }); }
+      expect(m.counts).toEqual({ total: 3, inDrawer: 3, pendingPlacement: 0, inWithdrawal: 0, unlocated: 0, accessories: acc }); }
       expect(m.items.every((x: { physical: Record<string, unknown> }) => !('reason' in x.physical) && !('openedAt' in x.physical))).toBe(true);
     });
   });

@@ -9,7 +9,7 @@
  *  · (d) lo «sin ubicar» se pliega en `in_drawer`: ítems y `counts.unlocated` = 0 (sumado a `inDrawer`).
  *  · (e) EXCEPCIÓN `_4` §4.1 + R4 (dueño 2026-12-15): el faltante en curso y el «por reponer» NO se le muestran: `missing`/`to_replace` se
  *    pliegan a `in_drawer`; toda clave `missing*` se OMITE (BWA-84: `counts.missing`, `accessories.missing`, `accessoryItems[].missingQty`);
- *    `counts.toReplace`/`unlocated` = 0. El faltante de accesorio de un RETIRO vivo se suma a `inWithdrawal`/`inWithdrawalQty` (§4.5c); el
+ *    `counts.toReplace` se OMITE (BWA-96) y `unlocated` = 0. El faltante de accesorio de un RETIRO vivo se suma a `inWithdrawal`/`inWithdrawalQty` (§4.5c); el
  *    demás a `inDrawer`/`custodyQty`. El panel sigue viendo todo.
  */
 import type { CustomerPhysicalInventoryDTO, PhysicalInventoryItemDTO } from './vault-physical-inventory.service';
@@ -34,7 +34,7 @@ export const PHYSICAL_FIELD_CLASS: Record<string, MirrorClass> = {
   'counts.missing': 'excluded', // BWA-84 (R4): toda clave `missing*` se OMITE (plegado en inDrawer / inWithdrawal)
   'counts.inWithdrawal': 'client',
   'counts.unlocated': 'client', // siempre 0 (plegado en inDrawer)
-  'counts.toReplace': 'client', // siempre 0 (plegado en inDrawer y total)
+  'counts.toReplace': 'excluded', // BWA-96 (R4): se OMITE al cliente (plegado en inDrawer y total), igual que `missing*`
   'counts.accessories': 'client',
   'counts.needsAttention': 'excluded', // anomalía interna
   // items[]
@@ -83,7 +83,6 @@ export interface MyPhysicalInventoryDTO {
     pendingPlacement: number;
     inWithdrawal: number;
     unlocated: 0;
-    toReplace: 0;
     accessories: Omit<AccessoryCounts, 'missing'>;
   };
   items: MyPhysicalItemDTO[];
@@ -128,7 +127,6 @@ export function myPhysicalInventoryOf(dto: CustomerPhysicalInventoryDTO): MyPhys
       pendingPlacement: c.pendingPlacement,
       inWithdrawal: c.inWithdrawal + wm,
       unlocated: 0,
-      toReplace: 0,
       accessories: { ...accRest, inDrawer: c.accessories.inDrawer + accMissing - wm, inWithdrawal: c.accessories.inWithdrawal + wm },
     },
     items: dto.items.map((it) => ({

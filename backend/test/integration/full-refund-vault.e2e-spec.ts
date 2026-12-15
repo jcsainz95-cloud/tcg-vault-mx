@@ -19,8 +19,8 @@ describe('§M4-SHIP.18 — reembolso total de bóveda, guardas de inventario, vi
   let db: ShipPrepDb;
   let bandeja: MailMessage[] = [];
   let spy: jest.SpyInstance;
-  const av3 = () => bandeja.filter((m) => /Reembolso de tu pedido/.test(m.subject));
-  const av12 = () => bandeja.filter((m) => /Reembolso de (?!tu pedido)/.test(m.subject));
+  const av3 = () => bandeja.filter((m) => /Reembolso de tu pedido/.test(m.subject) && !/Te reembolsamos MX\$|We refunded MX\$/.test(m.text));
+  const av12 = () => bandeja.filter((m) => /Te reembolsamos MX\$|We refunded MX\$/.test(m.text));
   const code = (r: R) => (r.status === 200 || r.status === 201 ? `${r.status}:${r.body.outcome ?? 'ok'}` : `${r.status}:${r.body?.error?.code}`);
   const report = (id: string, outcomes: string[], ok: (o: string) => boolean) => {
     const k = outcomes.filter(ok).length;
@@ -593,6 +593,7 @@ describe('§M4-SHIP.18 — reembolso total de bóveda, guardas de inventario, vi
     expect(fee[0]).toMatchObject({ kind: 'shipment_fee', amountCents: 21405, requestedByRole: 'vault_operator' });
     expect(h.stripe.refundCreateCalls[h.stripe.refundCreateCalls.length - 1]).toMatchObject({ paymentIntentId: w.pi, amountCents: 21405 });
     expect((await db.shipment(w.shipment.id)).status).toBe('cancelado');
+    await db.settleSubmitted({ shipmentRequestId: w.shipment.id });
     expect(av12()).toHaveLength(1);
     const log = (await db.audits(w.shipment.id, 'shipment.prepared'))[0].after as any;
     expect(log.missing).toEqual([]);

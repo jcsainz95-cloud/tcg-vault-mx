@@ -504,6 +504,8 @@ export class RefundLedgerService {
         where: { id: refundId, status: { in: ['requested', 'submitted'] } },
         data: { status: 'succeeded', stripeRefundId: refund.id, submittedAt: now, succeededAt: now, attemptStartedAt: null },
       });
+      // BWA-94: el paso a `succeeded` es lo que dispara el AV-12 (sello `customerNotifiedAt`: una vez por reembolso; best-effort).
+      await this.notifyCustomer([refundId]);
       return;
     }
     if (refund.status === 'failed' || refund.status === 'canceled') {
@@ -715,8 +717,8 @@ export class RefundLedgerService {
   // ================================================================ AV-12 / AV-3
 
   /**
-   * `AV-12` — se RECLAMAN las filas `submitted|succeeded` sin sello y se manda UN correo con las reclamadas.
-   * ⛔ Nunca de una fila que Stripe no aceptó. Post-commit, best-effort, jamás propaga.
+   * `AV-12` — se RECLAMAN las filas `succeeded` sin sello y se manda UN correo (neutro, §4.5f) con las reclamadas.
+   * ⛔ Nunca de una fila `requested|submitted|failed` (BWA-94): el aviso sale al pasar a `succeeded`. Post-commit, best-effort, jamás propaga.
    */
   async notifyCustomer(refundIds: string[]): Promise<void> {
     if (refundIds.length === 0) return;
@@ -724,7 +726,7 @@ export class RefundLedgerService {
       if (!this.mail) return;
       const now = new Date();
       const claimed = await this.prisma.paymentRefund.updateMany({
-        where: { id: { in: refundIds }, status: { in: ['submitted', 'succeeded'] }, customerNotifiedAt: null },
+        where: { id: { in: refundIds }, status: 'succeeded', customerNotifiedAt: null },
         data: { customerNotifiedAt: now },
       });
       if (claimed.count === 0) return;

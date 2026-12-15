@@ -784,6 +784,9 @@ export class ManualRefundService {
         },
       });
       for (const r of rows) {
+        // §BOVEDA-WA-ACC_4 §4.5f (BWA-95): el aviso de un caso de reposición («no pudimos reponer tu carta») NO sale al cliente;
+        // solo la entrega de un retiro (`withdrawal_delivered`, la pidió el cliente). El dinero se avisa con el AV-12 neutro.
+        if (r.source !== 'withdrawal_delivered') continue;
         const user = await this.prisma.user.findUnique({ where: { id: r.customerUserId }, select: { email: true, locale: true, anonymizedAt: true } });
         if (!user || user.anonymizedAt) continue;
         // v1.80.9 (D-STF-2, §M6-U.8 (a) E-4): cuenta sin correo ⇒ se omite con aviso, sin error ni reintento.
@@ -793,9 +796,8 @@ export class ManualRefundService {
         }
         const kyc = await this.prisma.kycProfile.findUnique({ where: { userId: r.customerUserId }, select: { clabeEnc: true } });
         const clabe = this.pii.tryDecryptOptional(kyc?.clabeEnc).value;
-        // «y MX$A regresan a tu tarjeta»: la fila Stripe viva del mismo caso (⛔ no la fallida que esta sustituye).
-        const stripeRow = r.source === 'case_excess' ? (r.replacementCase?.refund ?? null) : null;
-        const cardCents = stripeRow && stripeRow.status !== 'failed' ? stripeRow.amountCents : 0;
+        // (el «y MX$A regresan a tu tarjeta» era solo del caso de reposición, que ya no se avisa: aquí no hay parte de tarjeta)
+        const cardCents = 0;
         await this.mail.send({
           ...manualRefundAnnouncedTemplate(
             {

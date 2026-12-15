@@ -551,6 +551,15 @@ export class ShipPrepDb {
     return this.h.sendStripeWebhook({ type: 'charge.refund.updated', data: { object: { object: 'refund', ...refund } } });
   }
 
+  /**
+   * §4.5f (BWA-94): el aviso AV-12 sale al pasar a `succeeded`. Simula el webhook `refund.updated succeeded` de cada fila `submitted`
+   * (por la misma ruta que producción) para las pruebas que esperan el aviso del reembolso.
+   */
+  async settleSubmitted(where: Record<string, unknown>): Promise<void> {
+    const rows = await this.h.prisma.paymentRefund.findMany({ where: { ...where, status: 'submitted' } });
+    for (const r of rows) await this.refundUpdated({ id: r.stripeRefundId ?? `re_${r.id}`, status: 'succeeded', metadata: { paymentRefundId: r.id } });
+  }
+
   // ---------------------------------------------------------------- lecturas
 
   refunds(where: Record<string, unknown>) {

@@ -238,8 +238,12 @@ describe('💰 §BOVEDA-LAK — recoger en Lak un retiro de bóveda (Postgres re
       const k = outs.filter((o) => o === 'ok=1 lost=1 lines=1 cust=0').length;
       // eslint-disable-next-line no-console
       console.log(`[BLK-3 carrera última unidad] ${k}/${N} · N=${N}`);
+      // eslint-disable-next-line no-console
+      if (k !== N) console.log(`[BLK-3 fallos] ${JSON.stringify(outs.filter((o) => o !== 'ok=1 lost=1 lines=1 cust=0'))}`);
       expect(k).toBe(N);
-    });
+      // Presupuesto de tiempo proporcional a N (≈0.25 s por carrera sin carga; bajo carga N=100 pasaba de los 30 s globales y moría por
+      // tiempo, no por la carrera). La aserción `k === N` no cambia.
+    }, Math.max(30_000, N * 1_500));
   });
 
   // ================================================================ BLK-4 / BLK-10 correos
