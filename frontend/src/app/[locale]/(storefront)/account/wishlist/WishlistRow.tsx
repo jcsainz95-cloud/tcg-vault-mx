@@ -6,13 +6,13 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Info } from 'lucide-react';
 import { updateWishlistItem } from '@/lib/api';
 import { asApiError } from '@/lib/api-client';
-import { formatDate, formatMoneyCents } from '@/lib/format';
+import { formatMoneyCents } from '@/lib/format';
 import { Link } from '@/i18n/navigation';
 import type { AppLocale } from '@/i18n/routing';
 import type { WishlistItemDTO, WishlistMaxPct } from '@/types/contract';
 import { CardImage } from '@/components/ui/CardImage';
 import { CardCode } from '@/components/domain/CardCode';
-import { Select } from '@/components/ui/Select';
+import { cn } from '@/lib/cn';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { IvaLabel } from '@/components/ui/IvaLabel';
@@ -95,19 +95,27 @@ export const WishlistRow = forwardRef<
           · {t('row.condition')}
         </p>
 
-        <p className="mt-3 text-sm text-text">{t('row.maxPct', { pct: item.maxPct })}</p>
-        <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
-          <div className="sm:w-48">
-            <Select
-              label={t('row.pctLabel')}
-              options={([5, 10, 16] as const).map((p) => ({ value: String(p), label: t('row.pctOption', { pct: p }) }))}
-              value={String(pct)}
-              onChange={(e) => {
-                setPct(Number(e.target.value) as WishlistMaxPct);
-                setSaved(false);
-              }}
-            />
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div role="group" aria-label={t('row.pctLabel')} className="flex">
+            {([5, 10, 16] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={pct === p}
+                onClick={() => {
+                  setPct(p);
+                  setSaved(false);
+                }}
+                className={cn(
+                  'tabular -ml-px min-h-11 min-w-16 border px-3 font-mono text-[13px] first:ml-0 focus-visible:z-10 focus-visible:shadow-focus',
+                  pct === p ? 'border-text bg-text text-primary-fg' : 'border-border text-text hover:border-text',
+                )}
+              >
+                {t('row.pctOption', { pct: p })}
+              </button>
+            ))}
           </div>
+          <span className="text-xs text-muted">{t('row.maxPct')}</span>
           {pct !== item.maxPct && (
             <Button variant="secondary" size="sm" loading={patch.isPending} onClick={() => patch.mutate()}>
               {t('row.save')}
@@ -131,7 +139,7 @@ export const WishlistRow = forwardRef<
               <span className="tabular text-[15px] text-text">
                 {t('row.today', { amount: formatMoneyCents(item.maxToday.maxDisplayCents, locale) })}
               </span>
-              <IvaLabel ivaIncluded ivaRatePct={ivaRatePct} />
+              <IvaLabel ivaIncluded ivaRatePct={ivaRatePct} showRate={false} />
               <span aria-hidden className="text-muted">
                 ·
               </span>
@@ -179,12 +187,6 @@ export const WishlistRow = forwardRef<
             </>
           )}
         </div>
-
-        <p className="mt-2 text-xs text-muted">
-          {item.lastNotifiedAt
-            ? t('row.lastNotified', { date: formatDate(item.lastNotifiedAt, locale) })
-            : t('row.neverNotified')}
-        </p>
       </div>
     </article>
   );

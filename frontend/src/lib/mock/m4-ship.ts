@@ -1845,45 +1845,21 @@ export function mockReclaimVault(orderId: string, body: ReclaimVaultRequest): Re
   return clone({ orderId, reclaimed, untouched, chargebackNeedsManual: origin.chargebackNeedsManual, vaultPieces: vaultPiecesOf(orderId) });
 }
 
-/** Piezas de bóveda por cliente para «Mi bóveda»: la marca del caso abierto / reembolsado (§3). */
-export function mockHoldingReplacementOf(inventoryItemId: string): import('@/types/contract').CustomerReplacementInfo | null {
-  const c = cases.find((x) => x.original.inventoryItemId === inventoryItemId && x.status !== 'voided');
-  if (!c) return null;
-  const manual = manualRefunds.filter((m) => m.replacementCaseId === c.id);
-  const live = manual.filter((m) => m.status !== 'cancelled');
-  const refund =
-    c.status === 'refunded' && c.refundCapture
-      ? {
-          amountCents: c.refundCapture.amountCents,
-          byTransferCents: manual.reduce((s, m) => (m.status !== 'cancelled' ? s + m.amountCents : s), 0),
-          transferStatus: manual.length === 0 ? null : live.length === 0 ? ('cancelled' as const) : live.some((m) => m.status === 'pending') ? ('pending' as const) : ('paid' as const),
-        }
-      : null;
-  return { status: c.status, reason: c.missingReason, refund };
-}
-
 /**
- * ⭐ v1.80.7 (§3): `withdrawable` + `withdrawableReason` + `replacement` de un holding, derivados del estado vivo
- * del servidor falso (caso abierto ⇒ la pieza está `lost|damaged`; fila `order_full` viva sobre la compra de
- * origen ⇒ `origin_refunded`). UN cuerpo (`withdrawabilityOf`), como `vault.service`.
+ * ⭐ v1.80.7 (§3) + `_BOVEDA_WA_ACC_4` §4.1: `withdrawable` + `withdrawableReason` de un holding. El caso «Por reponer»
+ * abierto es INVISIBLE para el cliente (excepción del dueño): la pieza se ve en su estado normal y el mock ya no manda
+ * `replacement` ni el motivo `replacing`. Fila `order_full` viva sobre la compra de origen ⇒ `origin_refunded`.
  */
-export function mockHoldingWithdrawabilityOf(h: HoldingDTO): Pick<HoldingDTO, 'withdrawable' | 'withdrawableReason' | 'replacement'> {
-  const replacement = mockHoldingReplacementOf(h.inventoryItemId);
-  const replacementOpen = replacement?.status === 'open';
+export function mockHoldingWithdrawabilityOf(h: HoldingDTO): Pick<HoldingDTO, 'withdrawable' | 'withdrawableReason'> {
   const piece = vaultPieces.find((p) => p.inventoryItemId === h.inventoryItemId);
   const origin = piece ? origins[piece.orderId] : undefined;
   const originRefunded = !!origin && origin.status === 'settled' && origin.pendingFullRefund;
-  return {
-    ...withdrawabilityOf({
-      ownershipStatus: h.ownershipStatus,
-      // Con caso abierto la pieza ya no está `in_custody` (está `lost|damaged` del cliente).
-      status: replacementOpen ? 'lost' : h.status,
-      shipmentState: h.shipmentState,
-      replacementOpen,
-      originRefunded,
-    }),
-    ...(replacement ? { replacement } : {}),
-  };
+  return withdrawabilityOf({
+    ownershipStatus: h.ownershipStatus,
+    status: h.status,
+    shipmentState: h.shipmentState,
+    originRefunded,
+  });
 }
 
 /** Lo que §M4-SHIP.10 añade a cada FILA de la lista M3 (`customer`, `refundedCents`) + el estado vivo. */

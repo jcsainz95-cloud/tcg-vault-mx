@@ -1,3 +1,5 @@
+import { customerOrderOf } from './order-customer-mirror';
+import { OrderMirrorService, withMirror } from './order-mirror.service';
 import { Body, Controller, Get, HttpCode, Ip, Optional, Param, Post, Query, Res } from '@nestjs/common';
 import { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
@@ -33,6 +35,9 @@ export class OrdersController {
     private readonly claims: OrderClaimService,
     // v1.102⟨mkt-fase2⟩ (§MKT.H.2): `@Optional()` por las pruebas que construyen el controller a mano.
     @Optional() private readonly measurement?: MeasurementService,
+    // §BOVEDA-WA-ACC_4: el espejo del pedido. ⛔ SIN `@Optional()` (ESP-R3-2): si la inyección falla, la app no arranca;
+    // el `?` es solo de TIPO para las pruebas que construyen el controller a mano, y `get` FALLA CERRADO sin él.
+    private readonly mirror?: OrderMirrorService,
   ) {}
 
   @RequirePhone()
@@ -123,8 +128,12 @@ export class OrdersController {
   }
 
   @Get('orders/:orderId')
-  get(@CurrentUser('id') userId: string, @Param('orderId') orderId: string) {
-    return this.orders.getOrder(userId, orderId);
+  async get(@CurrentUser('id') userId: string, @Param('orderId') orderId: string) {
+    // §BOVEDA-WA-ACC_4 (ESPEJO): lista blanca campo por campo; lo no clasificado como `client` no sale (default = excluido).
+    const detail = await this.orders.getOrder(userId, orderId); // 404 si es ajeno (BWA-76)
+    // Falla cerrado: sin espejo no hay cuerpo (ni el detalle crudo con `submitted`).
+    if (!this.mirror) throw new Error('OrderMirrorService no inyectado: GET /orders/:id falla cerrado');
+    return customerOrderOf(withMirror(detail, await this.mirror.forOrder(orderId)));
   }
 
   @Post('orders/:orderId/request-invoice')

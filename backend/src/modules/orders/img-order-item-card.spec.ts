@@ -450,9 +450,9 @@ describe('IMG-4 — GET /orders/:orderId — PEDIDO HISTÓRICO (la prueba decisi
     expect(res.stripePaymentIntentId).toBe('pi_1');
   });
 
-  it('la guardia de propiedad sigue viva: otro usuario ⇒ FORBIDDEN (no se filtra ni la imagen)', async () => {
+  it('la guardia de propiedad sigue viva: otro usuario ⇒ 404 NOT_FOUND (BWA-76: no revela que el pedido existe) (no se filtra ni la imagen)', async () => {
     const { svc } = buildForOrder([historicOrderItem()]);
-    await expect(svc.getOrder('otro-user', 'order-1')).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(svc.getOrder('otro-user', 'order-1')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
 

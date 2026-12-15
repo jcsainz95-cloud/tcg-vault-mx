@@ -79,9 +79,10 @@ test.describe('Bóveda · pestaña «Retiros» direccionable (§33.4)', () => {
     await loginAs(page, 'customer');
     await page.goto('/es/vault');
     const tablist = page.getByRole('tablist', { name: t('es', 'vault.title') });
-    await expect(tablist.getByRole('tab')).toHaveCount(5);
+    await expect(tablist.getByRole('tab')).toHaveCount(6);
     await expect(tablist.getByRole('tab')).toHaveText([
       t('es', 'vault.tabs.pieces'),
+      t('es', 'vault.tabs.physical'),
       t('es', 'vault.tabs.masterSet'),
       t('es', 'vault.tabs.sealed'),
       t('es', 'vault.tabs.accessories'),
@@ -92,6 +93,9 @@ test.describe('Bóveda · pestaña «Retiros» direccionable (§33.4)', () => {
 
     // Teclado: → mueve selección y foco; End va a «Retiros».
     await pieces.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(tablist.getByRole('tab', { name: t('es', 'vault.tabs.physical') })).toHaveAttribute('aria-selected', 'true');
+    await expect(tablist.getByRole('tab', { name: t('es', 'vault.tabs.physical') })).toBeFocused();
     await page.keyboard.press('ArrowRight');
     await expect(tablist.getByRole('tab', { name: t('es', 'vault.tabs.masterSet') })).toHaveAttribute('aria-selected', 'true');
     await expect(tablist.getByRole('tab', { name: t('es', 'vault.tabs.masterSet') })).toBeFocused();
@@ -123,7 +127,7 @@ test.describe('Bóveda · pestaña «Retiros» direccionable (§33.4)', () => {
     await expect(page.getByRole('heading', { name: t('es', 'shipments.dispute.myDisputes') })).toHaveCount(0);
   });
 
-  test('móvil 390px: la bóveda con cinco pestañas y la pestaña «Retiros» no desbordan', async ({ page }) => {
+  test('móvil 390px: la bóveda con seis pestañas y la pestaña «Retiros» no desbordan', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await loginAs(page, 'customer');
     await page.goto('/es/vault');

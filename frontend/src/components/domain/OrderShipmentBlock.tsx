@@ -126,11 +126,6 @@ export function OrderShipmentBlock({
       <p className="mt-2 font-mono text-[11px] text-muted">
         {t('reference', { id: shipment.id })} · {t('referenceHint')}
       </p>
-      {shipment.missingCount > 0 && (
-        <p className="mt-3 text-sm text-text" data-testid="order-shipment-missing">
-          {t('missing', { count: shipment.missingCount })}
-        </p>
-      )}
     </section>
   );
 }

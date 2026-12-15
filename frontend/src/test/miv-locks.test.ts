@@ -110,8 +110,8 @@ const MIV6: Record<string, { es: string; en: string }> = {
     en: "It's recalculated with the market price before VAT on the day we get it.",
   },
   'wishlist.row.maxPct': {
-    es: 'Tu máximo: hasta {pct} % sobre mercado sin IVA',
-    en: 'Your max: up to {pct}% above market before VAT',
+    es: 'Tu tope, sobre el mercado y sin IVA',
+    en: 'Your cap, above market and before VAT',
   },
   'catalog.gradingEstimate.microNotice': {
     es: '<b>Cifra ilustrativa</b> de mercado, sin IVA (lo que se ha pagado por esa carta ya gradeada por terceros). <b>No evaluamos el estado de esta carta</b> ni garantizamos ningún grado; el gradeo y su costo corren por tu cuenta.',

@@ -75,7 +75,6 @@ describe('ShipmentsService — ClientShipmentDTO enriquecido (v1.17)', () => {
       },
       // v1.80 (§M4-SHIP.10) / v1.80.1 (§M4-SHIP.15.8): la fila del libro y el caso de la línea — `null` sin ellos.
       refund: null,
-      replacement: null,
     });
     // Scoping por usuario.
     expect(prisma.shipmentRequest.findMany.mock.calls[0][0].where).toEqual({ kind: 'outbound', userId: 'u1' }); // rev BSD-1: + OUTBOUND_ONLY (censo BSD-B23)

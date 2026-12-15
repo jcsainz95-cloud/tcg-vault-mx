@@ -700,8 +700,12 @@ describe('E2E — Guest checkout (comprar sin cuenta)', () => {
       expect((list.body.data as any[]).some((o) => o.id === orderId)).toBe(true);
       const detail = await h.api('GET', `/orders/${orderId}`, { token: userToken });
       expect(detail.status).toBe(200);
-      expect(detail.body.isGuestOrder).toBe(true);
-      expect(detail.body.claimedAt).toBeDefined();
+      // §BOVEDA-WA-ACC_4 §4.2 (`_4.md:39`): el cliente NO recibe `isGuestOrder` ni `claimedAt` (lista blanca); el origen vive en la BD.
+      expect(detail.body.isGuestOrder).toBeUndefined();
+      expect(detail.body.claimedAt).toBeUndefined();
+      const claimed = await h.prisma.order.findUnique({ where: { id: orderId }, select: { claimedAt: true, guestEmail: true } });
+      expect(claimed!.claimedAt).not.toBeNull();
+      expect(claimed!.guestEmail).not.toBeNull();
     });
 
     it('el reclamo NO cambia destino, precio ni el estado del pedido (criterio 54)', async () => {

@@ -125,7 +125,7 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
 
   // ================================================================ PS-18 / PS-19 — el nacimiento
 
-  it('PS-18 💰 — RETIRO con una `not_found` y una `damaged`: cero filas, cero Stripe, DOS casos `open`, piezas `lost`/`damaged` A NOMBRE del cliente, un AV-13, cero AV-12; `HoldingDTO.replacement`', async () => {
+  it('PS-18 💰 — RETIRO con una `not_found` y una `damaged`: cero filas, cero Stripe, DOS casos `open`, piezas `lost`/`damaged` A NOMBRE del cliente, cero AV-13, cero AV-12; `HoldingDTO.replacement`', async () => {
     const f = await mkWithdrawalCase();
     expect((await db.mark(f.w.shipment.id, f.line(0).id, { status: 'missing', missingReason: 'not_found' })).status).toBe(200);
     expect((await db.mark(f.w.shipment.id, f.line(1).id, { status: 'missing', missingReason: 'damaged' })).status).toBe(200);
@@ -148,7 +148,7 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     const p1 = await db.piece(f.vo.pieces[1].id);
     expect(p0).toMatchObject({ status: 'lost', ownerType: 'customer', ownerUserId: f.u.id, ownershipStatus: 'settled', locationId: f.drawer.id });
     expect(p1).toMatchObject({ status: 'damaged', ownerType: 'customer', ownerUserId: f.u.id, ownershipStatus: 'settled' });
-    expect(av13()).toHaveLength(1);
+    expect(av13()).toHaveLength(0); // ESP-R3-1: el caso es invisible al cliente ⇒ ni correo AV-13
     expect(av12()).toHaveLength(0);
     // La cola: la línea ya trae su caso.
     const q2 = (await db.queue()).body.data.find((r: any) => r.shipmentId === f.w.shipment.id);
@@ -156,13 +156,13 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     // «Mi bóveda»: la sigue enseñando, «la estamos reponiendo», NO retirable; y su retiro dice lo mismo.
     const tok = await db.loginCustomer(f.u.email!);
     const hold = (await db.holdings(tok)).body.data.find((x: any) => x.inventoryItemId === f.vo.pieces[0].id);
-    expect(hold).toMatchObject({ status: 'lost', withdrawable: false, replacement: { status: 'open', reason: 'not_found', since: expect.any(String), refund: null } });
+    // EXCEPCIÓN `_4` §4.1: el cliente no ve el caso; la pieza se ve en custodia, aunque no sea retirable
+    expect(hold).toMatchObject({ status: 'in_custody', withdrawable: false, withdrawableReason: 'pending' });
+    expect(hold).not.toHaveProperty('replacement'); // R4 §4.5d: ni la clave
     const cs = await db.clientShipment(f.w.shipment.id, tok);
     expect(cs.status).toBe(200);
-    expect(cs.body.items.map((i: any) => i.replacement)).toEqual([
-      { status: 'open', reason: 'not_found', refund: null },
-      { status: 'open', reason: 'damaged', refund: null },
-    ]);
+    // EXCEPCIÓN `_4` §4.1: el retiro del cliente ya no trae `replacement` (el panel sí: `GET /admin/replacement-cases`)
+    expect(cs.body.items.every((i: any) => !('replacement' in i))).toBe(true);
     expect(JSON.stringify(cs.body)).not.toMatch(/openedBy|candidate|marketRef|actor/);
     // Mutación: dejar el retiro por la rama `item_missing` de v1.80 ⇒ una fila del libro (rojo aquí).
   });
@@ -1340,13 +1340,19 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
   it('PS-53 💰 — `reissue` de una `cancelled` ⇒ fila nueva `pending` con el mismo importe y componentes, `reissuedFromId`, CERO AV-14; repetir ⇒ 200 la misma; sobre `pending`/`paid` ⇒ 409; INV-MR-1; el cliente ve `cancelled` antes y `pending` después', async () => {
     const p = await mkPending();
     const tok = await db.loginCustomer(p.u.email!);
-    const view = async () => (await db.clientOrder(p.vo.order.id, tok)).body.items.find((i: any) => i.inventoryItemId === p.piece.id)?.replacement;
-    expect(await view()).toMatchObject({ status: 'refunded', reason: 'not_found', refund: { amountCents: Q, byTransferCents: Q, transferStatus: 'pending' } });
+    // EXCEPCIÓN `_4` §4.1: el cliente ya no ve `items[].replacement`; el dinero de la transferencia sigue en `manualRefunds[]` (pending|paid|cancelled)
+    const view = async () => {
+      const b = (await db.clientOrder(p.vo.order.id, tok)).body;
+      expect(b.items.find((i: any) => i.inventoryItemId === p.piece.id)).not.toHaveProperty('replacement');
+      const m = b.manualRefunds.at(-1);
+      return m ? { refund: { transferStatus: m.state, byTransferCents: m.amountCents } } : undefined;
+    };
+    expect(await view()).toBeUndefined(); // `pending` no se ve (solo lo `paid`, `_4` §4.1)
     const np = await db.mrReissue(p.mr.id, { note: 'aún pendiente' });
     expect(np.status).toBe(409);
     expect(np.body.error).toMatchObject({ code: 'MANUAL_REFUND_NOT_CANCELLED', details: { status: 'pending' } });
     expect((await db.mrCancel(p.mr.id, { note: 'CLABE equivocada' })).status).toBe(200);
-    expect(await view()).toMatchObject({ refund: { transferStatus: 'cancelled' } });
+    expect(await view()).toBeUndefined(); // `cancelled` tampoco
     bandeja = [];
     expect((await db.mrReissue(p.mr.id, {})).status).toBe(400);
     const r = await db.mrReissue(p.mr.id, { note: 'el cliente corrigió su CLABE' });
@@ -1359,7 +1365,7 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     expect(again.status).toBe(200);
     expect(again.body.id).toBe(r.body.id);
     expect(await db.manualRows({ replacementCaseId: p.caseId })).toHaveLength(2);
-    expect(await view()).toMatchObject({ refund: { transferStatus: 'pending', byTransferCents: Q } });
+    expect(await view()).toBeUndefined();
     // INV-MR-1: Σ no canceladas = refundAmountCents
     const alive = (await db.manualRows({ replacementCaseId: p.caseId, status: { not: 'cancelled' } })).reduce((a, x) => a + x.amountCents, 0);
     expect(alive).toBe((await db.kase(p.caseId)).refundAmountCents);

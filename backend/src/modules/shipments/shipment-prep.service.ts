@@ -46,7 +46,6 @@ import {
   RefundActor,
   RefundLedgerService,
 } from '../payments/refunds/refund-ledger.service';
-import { replacementPendingTemplate } from '../payments/refunds/mail/refund-notice.templates';
 import { customerDisplayName } from '../vault/customer-display-name';
 import { hasLiveMissingRefund, liveMissingOfferCents, lockShipmentWithBundles, lockWithdrawalLineContext, missingRefundKey, missingRefundKeysOf, parseMissingRefundKey, setWithdrawalLineMissing, withdrawalMissingRefundPlan } from '../orders/vault-accessory-stock';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
@@ -1191,7 +1190,7 @@ export class ShipmentPrepService {
     if (result.refundIds.length > 0) {
       refunds = await this.ledger.toDtos(await this.ledger.executeAndNotify(result.refundIds, actor));
     }
-    if (result.caseIds.length > 0) await this.notifyReplacementPending(shipmentId, result.caseIds);
+    // ESPEJO `_4` §4.1 (ESP-R3-1): el caso «por reponer» es invisible al cliente ⇒ ya no sale AV-13 («estamos reponiendo una carta»).
     // §LAK A.3: pedido `pickup_lak` ⇒ «listo para recoger» (best-effort, idempotente por pedido); solo si quedó preparado y NO se cerró sin salida.
     if (result.outcome === 'prepared') await this.pickup?.sendReadyForShipment(shipmentId);
     const after = await this.buildView(this.prisma, (await this.loadRow(this.prisma, shipmentId))!);
@@ -1337,50 +1336,6 @@ export class ShipmentPrepService {
       resolvedAt: c.resolvedAt ? c.resolvedAt.toISOString() : null,
       replacement: c.replacementInventoryItem ? { inventoryItemId: c.replacementInventoryItem.id, folio: c.replacementInventoryItem.folio } : null,
     }));
-  }
-
-  /** `AV-13` — post-commit, best-effort; sello `ReplacementCase.customerNotifiedAt`; un correo por acto. */
-  private async notifyReplacementPending(shipmentId: string, caseIds: string[]): Promise<void> {
-    try {
-      if (!this.mail) return;
-      const now = new Date();
-      const claimed = await this.prisma.replacementCase.updateMany({ where: { id: { in: caseIds }, customerNotifiedAt: null }, data: { customerNotifiedAt: now } });
-      if (claimed.count === 0) return;
-      const cases = await this.prisma.replacementCase.findMany({
-        where: { id: { in: caseIds }, customerNotifiedAt: now },
-        select: {
-          customerUserId: true,
-          missingReason: true,
-          // §4.34a.2 — + identidad de sellado para que el aviso nombre el SealedProduct, no el ancla.
-          originalInventoryItem: {
-            select: {
-              productType: true,
-              sealedProductId: true,
-              sealedProductName: true,
-              sealedImageUrl: true,
-              card: { select: { name: true, imageSmallUrl: true, set: { select: { name: true } } } },
-            },
-          },
-        },
-      });
-      if (cases.length === 0) return;
-      const user = await this.prisma.user.findUnique({ where: { id: cases[0].customerUserId }, select: { email: true, locale: true, anonymizedAt: true } });
-      if (!user || user.anonymizedAt) return;
-      // v1.80.9 (D-STF-2, §M6-U.8 (a) E-4): sin correo ⇒ se omite con aviso, sin error ni reintento.
-      if (!user.email) {
-        this.logger.warn(`AV-13 omitido para ${shipmentId}: la cuenta no tiene correo`);
-        return;
-      }
-      await this.mail.send({
-        ...replacementPendingTemplate(
-          { shipmentId, cards: cases.map((c) => ({ name: pieceDisplayIdentityOf(c.originalInventoryItem).name, setName: c.originalInventoryItem.card.set?.name ?? null, reason: c.missingReason })) },
-          user.locale,
-        ),
-        to: user.email,
-      });
-    } catch (e) {
-      this.logger.error(`AV-13 falló para ${shipmentId}: ${(e as Error).message}`);
-    }
   }
 
   /**

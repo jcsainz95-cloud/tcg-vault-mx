@@ -249,19 +249,24 @@ describe('💰 §BOVEDA-WA-ACC 2.6d — retiro vacío, faltante en cualquier est
       expect((await h.api('GET', '/admin/vault-accessory-missing?state=offered&pageSize=100', { token: fx.vp.opToken })).body.data.some((x: any) => x.lineId === line.id)).toBe(false);
     });
 
-    it('el cliente ve `missingQty` y `missingRefund.state` en `GET /shipments`; el monto solo cuando ya se reembolsó', async () => {
+    it('BWA-36 REEMPLAZADO (`_4` §4.1): el cliente NO ve `missingQty` ni `missingRefund` en `GET /shipments`; solo `refund {succeeded, monto}` con el dinero movido', async () => {
       const { w, id, line } = await missingWorld(3, 1);
       const A = await amount(w.orderId, 1);
       const view = async () => {
         const r = await h.api('GET', '/shipments', { token: w.c.token });
         return r.body.data.find((s: any) => s.id === id).vaultAccessoryLines.find((l: any) => l.id === line.id);
       };
-      expect(await view()).toMatchObject({ quantity: 3, missingQty: 1, missingRefund: { state: 'offered', lastAttemptFailed: false } });
-      expect((await view()).missingRefund.refundCents).toBeUndefined();
+      expect(await view()).toEqual({ id: line.id, name: expect.any(String), quantity: 3, refund: null });
       await refundMissing(id, line.id, A);
-      expect((await view()).missingRefund).toMatchObject({ state: 'refunded', refundCents: A });
+      // con la fila aún sin `succeeded` (Stripe no confirmó) la línea sigue normal
+      const rows = await h.prisma.paymentRefund.findMany({ where: { orderId: w.orderId } });
+      expect(rows.length).toBeGreaterThan(0);
+      await h.prisma.paymentRefund.updateMany({ where: { id: { in: rows.map((r) => r.id) } }, data: { status: 'requested', stripeRefundId: null, submittedAt: null, succeededAt: null } });
+      expect((await view()).refund).toBeNull();
+      for (const r of rows) await h.prisma.paymentRefund.update({ where: { id: r.id }, data: { status: 'succeeded', stripeRefundId: `re_vac2_${r.id}`, submittedAt: new Date(), succeededAt: new Date() } });
+      expect(await view()).toEqual({ id: line.id, name: expect.any(String), quantity: 3, refund: { state: 'succeeded', refundCents: A } });
       const one = await h.api('GET', `/shipments/${id}`, { token: w.c.token });
-      expect(one.body.vaultAccessoryLines[0].missingRefund.state).toBe('refunded');
+      expect(one.body.vaultAccessoryLines[0].refund).toEqual({ state: 'succeeded', refundCents: A });
     });
   });
 

@@ -12,6 +12,7 @@ import { cn } from '@/lib/cn';
 import { LogoTcgHunt } from '@/components/domain/LogoTcgHunt';
 import { PendingsBell } from '@/components/layout/PendingsBell';
 import { ShoppingBag } from 'lucide-react';
+import { getWishlist } from '@/lib/api';
 import { fetchCardShowHeaderTab } from '@/lib/api/card-show-page';
 
 /**
@@ -37,6 +38,16 @@ function RuleMenuIcon({ open }: { open: boolean }) {
     <span aria-hidden className="flex w-[22px] flex-col gap-[5px]">
       <span className={cn('h-px bg-text transition-transform', open && 'translate-y-[3px] rotate-[8deg]')} />
       <span className={cn('h-px bg-text transition-transform', open && '-translate-y-[3px] -rotate-[8deg]')} />
+    </span>
+  );
+}
+
+function WishBadge({ n, mobile }: { n: number; mobile?: boolean }) {
+  return (
+    <span
+      className={cn('tabular font-mono text-[10px] text-accent', mobile ? 'text-xs' : 'ml-1.5')}
+    >
+      {n}
     </span>
   );
 }
@@ -86,7 +97,7 @@ export function StorefrontHeader() {
    * Nav por sesión (P-13), tabla de DESIGN_SYSTEM §33.1 (v1.67, supersede §7.15/§20.1):
    * - Sin sesión: Comprar · Vende tus cartas · Meta Battle Decks · Mi cuenta (→ /login).
    * - Con sesión: Comprar · Vende tus cartas · Meta Battle Decks · Mi bóveda · Compras y ventas · Mi cuenta (→ /account).
-   *   **Seis entradas, ni una más**: salen el nombre (vitrina del nombre inventado, regla 2) y
+   *   **Siete entradas con «Lista de deseos» (dueño 2026-12-14), ni una más**: salen el nombre (vitrina del nombre inventado, regla 2) y
    *   «Cerrar sesión» (vive en «Mi cuenta», regla 8). «Envíos» sale del menú: los retiros viven en
    *   la pestaña «Retiros» de la bóveda (§33.4) y `nav.vault` se activa también en `/shipments*`.
    * ⭐ «Mi cuenta» ocupa el MISMO hueco con el MISMO rótulo en los dos estados; solo cambia el destino.
@@ -102,7 +113,16 @@ export function StorefrontHeader() {
     retry: false,
     refetchOnWindowFocus: false,
   }).data === true;
-  const links: { href: string; label: string; match?: string[]; exclude?: string[]; raw?: boolean }[] = [
+  // Lista de deseos: la cuenta de cartas viene del servidor (misma clave que la página, así no hay petición doble).
+  const wishCount = useQuery({
+    queryKey: ['wishlist'],
+    queryFn: getWishlist,
+    enabled: authed,
+    staleTime: 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  }).data?.count;
+  const links: { href: string; label: string; match?: string[]; exclude?: string[]; raw?: boolean; badge?: number }[] = [
     // "Comprar" agrupa Cartas sueltas (/catalog) y Producto sellado (/sellado): activa en ambas.
     { href: '/catalog', label: t('buy'), match: ['/catalog', '/sellado', '/compra'] },
     // Vender: activa en /buylist EXCEPTO el portal de una solicitud (/buylist/requests/*), que es «ventas».
@@ -112,8 +132,9 @@ export function StorefrontHeader() {
     ...(authed
       ? [
           { href: '/vault', label: t('vault'), match: ['/vault', '/shipments'] },
+          { href: '/account/wishlist', label: t('wishlist'), match: ['/account/wishlist'], badge: wishCount },
           { href: '/orders', label: t('ordersAndSales'), match: ['/orders', '/buylist/requests'] },
-          { href: '/account', label: t('myAccount') },
+          { href: '/account', label: t('myAccount'), exclude: ['/account/wishlist'] },
         ]
       : [{ href: '/login', label: t('myAccount') }]),
   ];
@@ -153,6 +174,7 @@ export function StorefrontHeader() {
                 )}
               >
                 {l.label}
+                {l.badge ? <WishBadge n={l.badge} /> : null}
               </NavLink>
             );
           })}
@@ -227,9 +249,10 @@ export function StorefrontHeader() {
                   key={l.href}
                   href={l.href}
                   onClick={() => setOpen(false)}
-                  className="border-b border-border py-4 text-sm font-medium uppercase tracking-label text-text"
+                  className="flex items-center justify-between border-b border-border py-4 text-sm font-medium uppercase tracking-label text-text"
                 >
                   {l.label}
+                  {l.badge ? <WishBadge n={l.badge} mobile /> : null}
                 </NavLink>
               );
             })}

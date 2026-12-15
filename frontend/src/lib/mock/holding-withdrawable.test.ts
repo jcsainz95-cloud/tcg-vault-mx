@@ -12,7 +12,6 @@ const OK: WithdrawabilityInput = {
   ownershipStatus: 'settled',
   status: 'in_custody',
   shipmentState: null,
-  replacementOpen: false,
   originRefunded: false,
 };
 
@@ -22,10 +21,7 @@ describe('withdrawableReasonOf · los cinco motivos, en el orden del contrato', 
     expect(withdrawableReasonOf({ ...OK, ownershipStatus: 'pending' })).toBe('pending');
     expect(withdrawableReasonOf({ ...OK, ownershipStatus: 'pending', shipmentState: 'picking', originRefunded: true })).toBe('pending');
   });
-  it('`replacing` ⇔ fuera de custodia CON caso abierto', () => {
-    expect(withdrawableReasonOf({ ...OK, status: 'lost', replacementOpen: true })).toBe('replacing');
-  });
-  it('`not_in_custody` ⇔ fuera de custodia SIN caso', () => {
+  it('`not_in_custody` ⇔ fuera de custodia (el caso abierto es invisible: `replacing` ya no existe)', () => {
     expect(withdrawableReasonOf({ ...OK, status: 'lost' })).toBe('not_in_custody');
   });
   it('`in_withdrawal` ⇔ envío activo (antes que `origin_refunded`)', () => {
@@ -41,7 +37,7 @@ describe('invariante `withdrawable === (withdrawableReason === null)`', () => {
   const cases: WithdrawabilityInput[] = [
     OK,
     { ...OK, ownershipStatus: 'pending' },
-    { ...OK, status: 'lost', replacementOpen: true },
+    { ...OK, status: 'lost' },
     { ...OK, status: 'damaged' },
     { ...OK, shipmentState: 'enviado' },
     { ...OK, originRefunded: true },

@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { OrderMirrorService, PieceWithdrawal } from './order-mirror.service';
+import { PLACEMENT_CANCEL_REASONS } from './order-mirror-labels';
+import { Body, Controller, Get, Headers, HttpCode, Optional, Param, Post, Query } from '@nestjs/common';
 import { customerEmailOrBlank } from '../../common/customer-email';
 import { FulfillmentMode, OrderFailureReason, OrderFulfillment, OrderStatus, PaymentMethodKind, Prisma, Role } from '@prisma/client';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -54,6 +56,8 @@ export class AdminOrdersController {
     private readonly refunds: OrderRefundService,
     private readonly ledger: RefundLedgerService,
     private readonly manual: ManualRefundService,
+    // §BOVEDA-WA-ACC_4: el MISMO armado de envíos que ve el cliente (missingCount, trackingUrl, cancelReason); `@Optional()` por pruebas a mano.
+    @Optional() private readonly mirror?: OrderMirrorService,
   ) {}
 
   @Get()
@@ -231,11 +235,14 @@ export class AdminOrdersController {
         user: { select: { id: true, name: true, nameSource: true, email: true } },
         refunds: { orderBy: { createdAt: 'asc' }, include: { orderItem: { select: { inventoryItemId: true } } } },
         shipmentRequests: { orderBy: { requestedAt: 'asc' }, select: { id: true, status: true, userId: true, requestedAt: true, preparedAt: true, carrier: true, trackingNumber: true } },
-        vaultPlacement: { select: { id: true, status: true } },
+        vaultPlacement: { select: { id: true, status: true, cancelReason: true } },
       },
     });
     // ⭐ v1.80.4 (§M4-SHIP.18.6) — `vaultPieces`, DERIVADO en la lectura (un cuerpo con el cierre).
-    const vaultPieces = extra?.fulfillmentMode === 'vault' ? await this.refunds.vaultPieces(id) : undefined;
+    const vaultPiecesRaw = extra?.fulfillmentMode === 'vault' ? await this.refunds.vaultPieces(id) : undefined;
+    // §BOVEDA-WA-ACC_4 BWA-81: el retiro de cada pieza (MISMA función que el cliente); sin él, la pieza va como siempre.
+    const withdrawals = vaultPiecesRaw && this.mirror ? await this.mirror.withdrawalsOfPieces(vaultPiecesRaw, extra?.userId ?? null) : new Map<string, PieceWithdrawal>();
+    const vaultPieces = vaultPiecesRaw?.map((p) => (withdrawals.has(p.inventoryItemId) ? { ...p, withdrawal: withdrawals.get(p.inventoryItemId) } : p));
     // §BOVEDA-COBRADA-SIN-PIEZAS: estado de cumplimiento POR LÍNEA (asignada / repuesta X→Y / requiere atención / sin asignar).
     const lineRows = await this.prisma.orderItem.findMany({
       where: { orderId: id },
@@ -292,6 +299,7 @@ export class AdminOrdersController {
       shippedRefundReasonAt,
       shippedRefundReasonBy,
     });
+    const mirrorShipments = new Map((this.mirror ? await this.mirror.shipmentsOf(id) : []).map((s) => [s.id, s]));
     const refundDtos = await this.ledger.toDtos(rows);
     // ⭐ v1.80.2 (§M4-SHIP.15.13): las transferencias SPEI de los casos de esta orden — SOLO súper-admin (dinero y PII).
     const manualRows = user.role === Role.super_admin ? await this.prisma.manualRefund.findMany({ where: { orderId: id }, select: { id: true, status: true, amountCents: true } }) : null;
@@ -339,6 +347,7 @@ export class AdminOrdersController {
         };
       }),
       shipments: shipmentRequests.map((s) => ({
+        ...(mirrorShipments.get(s.id) ?? {}),
         id: s.id,
         status: s.status,
         kind: s.userId ? 'vault_withdrawal' : 'guest_direct_ship',
@@ -347,7 +356,9 @@ export class AdminOrdersController {
         carrier: s.carrier,
         trackingNumber: s.trackingNumber,
       })),
-      vaultPlacement: vaultPlacement ?? null,
+      vaultPlacement: vaultPlacement
+        ? { id: vaultPlacement.id, status: vaultPlacement.status, ...(vaultPlacement.status === 'cancelled' && vaultPlacement.cancelReason && PLACEMENT_CANCEL_REASONS.has(vaultPlacement.cancelReason) ? { cancelReason: vaultPlacement.cancelReason } : {}) }
+        : null,
       accessoryLines,
       // 💰 v1.80.8.6 (§M4-SHIP.18.12 (7)): el registro del motivo y el estado VIVO del envío (lo usa el diálogo de M3
       // para pedir el motivo antes de enviar; quien decide es la tx1, ⛔ no este campo).

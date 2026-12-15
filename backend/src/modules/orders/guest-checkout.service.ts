@@ -20,7 +20,7 @@ import { RESERVATION_TX_OPTIONS, lockReservationGate, reservedUntilFrom } from '
 import { LAK_PICKUP, pickupDtoOf } from './lak-pickup';
 import { SpeiPaymentBlock, SpeiService } from '../payments/spei/spei.service';
 import { OrderAccessTokenService } from './order-access-token.service';
-import { activeShipment, clientRefundOf, customerAddressSnapshotOf, publicStatus, refundedCentsOf } from './order-public-status';
+import { activeShipment, clientRefundOf, customerAddressSnapshotOf, customerShipmentStatusOf, orderRemainingPendingOf, publicStatus, customerRefundedCentsOf } from './order-public-status';
 import { CUSTOMER_TIMELINE_EVENTS_SELECT, TimelineEventRow, providerTrackingUrlOf, toCustomerTimeline } from '../shipments/customer-timeline';
 import { GuestOrderMailService } from './guest-order-mail.service';
 import { PostalCodeService } from '../shipping-provider/geo/postal-code';
@@ -1279,7 +1279,7 @@ export class GuestCheckoutService {
         };
       }[];
       shipmentRequests: (ShipmentRequest & { carrierEvents?: TimelineEventRow[] })[];
-      refunds?: { status: string; amountCents: number }[];
+      refunds?: { status: string; amountCents: number; kind?: string }[];
       accessoryLines?: AccessoryLineReadRow[];
     },
     tokenExpiresAt: Date,
@@ -1294,12 +1294,12 @@ export class GuestCheckoutService {
     const deliveredAt = shipment?.deliveredAt ?? null;
     const trackingUrl = shipment ? providerTrackingUrlOf(shipment) : null;
     // v1.80 (§M4-SHIP.10): lo devuelto POR STRIPE (`submitted|succeeded`) y la regla «todo devuelto ⇒ reembolsado».
-    const refundedCents = refundedCentsOf(order.refunds ?? []);
+    const refundedCents = customerRefundedCentsOf(order.refunds ?? []);
 
     return {
       // Identificador LEGIBLE. El uuid interno (`order.id`) está PROHIBIDO aquí (§4-G.3).
       orderNumber: order.orderNumber ?? '',
-      status: this.publicStatus(order.status, shipment?.status, { refundedCents, totalCents: order.totalCents }),
+      status: this.publicStatus(order.status, shipment ? customerShipmentStatusOf(shipment.status, orderRemainingPendingOf((order.refunds ?? []).map((r) => ({ kind: r.kind ?? '', status: r.status })))) : shipment, { refundedCents, totalCents: order.totalCents }),
       refundedCents,
       placedAt: order.createdAt,
       paidAt: order.settledAt ?? undefined,

@@ -83,6 +83,7 @@
     "buy": "Comprar",
     "myAccount": "Mi cuenta",
     "ordersAndSales": "Compras y ventas",
+    "wishlist": "Lista de deseos",
     "pendings": {
       "aria": "Pendientes: {count, plural, one {# cosa por hacer} other {# cosas por hacer}}",
       "title": "Tus pendientes",
@@ -835,6 +836,7 @@
     },
     "tabs": {
       "pieces": "Piezas",
+      "physical": "Tu cajón",
       "masterSet": "Master set",
       "sealed": "Sellado",
       "accessories": "Accesorios",
@@ -854,8 +856,7 @@
     },
     "item": {
       "originRefunded": "Compra en reembolso",
-      "originRefundedBody": "Esta carta viene de una compra que se está reembolsando: no se puede retirar. Si el reembolso no procede, volverá a estar disponible.",
-      "replacingHint": "Esta carta se está reponiendo; no se puede retirar mientras tanto."
+      "originRefundedBody": "Esta carta viene de una compra que se está reembolsando: no se puede retirar. Si el reembolso no procede, volverá a estar disponible."
     }
   },
   "masterSet": {
@@ -1069,11 +1070,7 @@
     "leftVaultNote": "Tus cartas ya salieron de la bóveda y van en camino. Ya no aparecen en tu bóveda.",
     "itemsInWithdrawal": "Cartas en este retiro",
     "accessoriesInWithdrawal": "Accesorios en este retiro",
-    "accMissingPending": "Faltante, pendiente de reembolso",
-    "accMissingRefunded": "Reembolsado: {amount}",
-    "accMissingRefundedNoAmount": "Reembolsado",
-    "accMissingClosed": "Cubierto por el reembolso del pedido",
-    "accMissingQty": "{n, plural, one {# unidad} other {# unidades}}",
+    "accRefunded": "Reembolsada · {amount}",
     "cancelledEmptied": "Cancelado: el retiro quedó sin productos por un reembolso, así que ya no sale.",
     "cancelledEmptiedRefunded": "Cancelado: el retiro quedó sin productos por un reembolso. Te devolvimos el envío: {amount}.",
     "cancelledEmptiedRefundedNoAmount": "Cancelado: el retiro quedó sin productos por un reembolso. Te devolvimos el envío.",
@@ -1477,30 +1474,11 @@
     "item": {
       "unknownCard": "Carta sin registro",
       "unknownCardHint": "El registro de este pedido no guardó el nombre de esta carta. El importe cobrado no cambia.",
-      "refund": "No salió · te devolvimos {amount}",
-      "refundReason": {
-        "not_found": "no la encontramos",
-        "damaged": "llegó dañada"
-      },
-      "replacing": "La estamos reponiendo",
-      "replacingBody": {
-        "not_found": "No la encontramos al prepararla. Te avisamos en cuanto la tengamos, o te devolvemos su valor.",
-        "damaged": "Llegó dañada al prepararla. Te avisamos en cuanto la tengamos, o te devolvemos su valor."
-      },
-      "replaced": "Repuesta con otra igual",
-      "caseRefunded": "Reembolsada · {amount}",
-      "byTransfer": "{amount} por transferencia · {status}",
-      "transferStatus": {
-        "pending": "pendiente",
-        "paid": "depositada",
-        "cancelled": "cancelada"
-      },
-      "transferCancelledHelp": "Si no sabes por qué, contáctanos.",
       "originRefunded": "Ya no está en tu bóveda: este pedido se reembolsó.",
-      "refundAfterDelivery": "Reembolsada · te devolvimos {amount}",
-      "refundReasonAfterDelivery": {
-        "not_arrived": "no llegó",
-        "arrived_damaged": "llegó en mala condición"
+      "refundedLine": "Reembolsada · {amount}",
+      "deliveredReason": {
+        "not_arrived": "No llegó",
+        "arrived_damaged": "Llegó en mala condición"
       }
     },
     "resume": {
@@ -1522,7 +1500,6 @@
       "to": "Para {name} · {city}, {state} · CP {zip}",
       "reference": "Referencia del envío: {id}",
       "referenceHint": "Dala si nos escribes por este envío.",
-      "missing": "{count, plural, one {# carta de este envío no salió} other {# cartas de este envío no salieron}}; te devolvimos su dinero (ver abajo).",
       "inVault": "En tu bóveda",
       "seeVault": "Ver mi bóveda",
       "inReview": "Estamos revisando este pedido. Si necesitas algo, escríbenos con tu número de pedido.",
@@ -12001,7 +11978,7 @@
       "eyebrow": "CUENTA",
       "title": "Mi lista de deseos",
       "subtitle": "{count} de {limit} cartas · Te avisamos por correo cuando consigamos alguna de estas cartas.",
-      "signalNote": "Tu máximo es una señal para que sepamos hasta dónde buscar. Si conseguimos la carta, sale a su precio normal, el mismo para todos, y te avisamos aunque esté arriba de tu máximo. No te la apartamos: se la lleva quien pague primero.",
+      "signalNote": "Tu tope es solo una señal. No apartamos la carta ni te comprometes a comprar: si la conseguimos, avisamos a todos y se la lleva quien pague primero, al precio normal.",
       "pausedBanner": "Pausaste los avisos de tu lista. Tu lista sigue guardada.",
       "pausedLost": "Lo que llegó mientras estaban pausados no se vuelve a avisar; revisa tu lista para ver qué está disponible hoy.",
       "resume": "Reanudar avisos",
@@ -12010,8 +11987,7 @@
       "unverifiedBanner": "Verifica tu correo para recibir los avisos.",
       "alertsTitle": "Avisos por correo",
       "alertsBody": "Te escribimos cuando consigamos una carta de tu lista. Juntamos varias en un solo correo.",
-      "searchTitle": "BUSCAR UNA CARTA PARA AGREGAR",
-      "searchLabel": "Buscar una carta para agregar",
+      "searchLabel": "Agregar una carta",
       "searchPlaceholder": "Nombre de la carta o número…",
       "searchEmpty": "No encontramos esa carta. Prueba con el nombre en inglés o con su número.",
       "searchCount": "{n, plural, one {# resultado} other {# resultados}}",
@@ -12020,18 +11996,16 @@
       "emptyBody": "Busca una carta arriba o pulsa «Agregar a mi lista» en la ficha de cualquier carta. Te avisamos cuando la consigamos."
     },
     "row": {
-      "maxPct": "Tu máximo: hasta {pct} % sobre mercado sin IVA",
-      "pctLabel": "Tu máximo",
-      "pctOption": "hasta {pct} %",
+      "maxPct": "Tu tope, sobre el mercado y sin IVA",
+      "pctLabel": "Tu tope",
+      "pctOption": "+{pct} %",
       "save": "Guardar",
-      "today": "Hoy: hasta {amount}",
-      "notYet": "No la tenemos todavía",
+      "today": "Hoy pagarías hasta {amount}",
+      "notYet": "Aún no la tenemos",
       "available": "Disponible ahora: {count} · desde {amount}",
       "fits": "CABE EN TU MÁXIMO",
       "above": "ARRIBA DE TU MÁXIMO",
       "seeCard": "Ver la carta",
-      "lastNotified": "Último aviso: {date}",
-      "neverNotified": "Aún no te hemos avisado",
       "remove": "Quitar",
       "removeLabel": "Quitar {card} ({finish}) de mi lista",
       "removedToast": "Quitamos {card} de tu lista.",
@@ -12347,6 +12321,109 @@
       "undo": "Deshacer",
       "doneUndo": "{folio}: deshecho, la pieza volvió a la lista.",
       "errGeneric": "No se pudo cambiar. Intenta de nuevo."
+    }
+  },
+  "mirror": {
+    "accessories": {
+      "title": "Accesorios y energías",
+      "units": "{count, plural, one {# unidad} other {# unidades}}",
+      "state": {
+        "custody": "En cajón",
+        "pending": "Por colocar",
+        "missing": "Faltante",
+        "inWithdrawal": "En retiro"
+      },
+      "fromOrders": "Pedidos: {orders}",
+      "fromBundle": "Paquete: {deck}",
+      "includedInCounts": "Incluye {count, plural, one {# unidad} other {# unidades}} de accesorios y energías."
+    },
+    "vault": {
+      "tab": "Tu cajón",
+      "title": "Qué debe haber en tu cajón",
+      "help": "Lo que guardamos a tu nombre y en qué estado está cada cosa. Las energías se cuentan una por una; el paquete se nombra en el pedido.",
+      "empty": "Aún no hay nada guardado a tu nombre.",
+      "cardsTitle": "Cartas",
+      "counts": {
+        "label": "Resumen",
+        "inDrawer": "en tu cajón",
+        "pendingPlacement": "por colocar",
+        "inWithdrawal": "{count, plural, one {en un retiro} other {en retiros}}",
+        "total": "{count, plural, one {debe estar en tu bóveda} other {deben estar en tu bóveda}}"
+      },
+      "state": {
+        "in_drawer": "En tu cajón",
+        "pending_placement": "Por colocar",
+        "in_withdrawal": "En un retiro"
+      },
+      "prepared": "Preparada",
+      "shipment": {
+        "picking": "Preparando",
+        "guia": "Guía generada",
+        "enviado": "Enviado"
+      }
+    },
+    "order": {
+      "shippingFee": "Envío cobrado",
+      "refundsTitle": "Reembolsos",
+      "refundState": {
+        "pending": "En proceso",
+        "succeeded": "Hecho",
+        "failed": "No se pudo; lo revisamos"
+      },
+      "lineStatus": {
+        "ready": "Lista",
+        "preparing": "En preparación"
+      },
+      "vaultStatus": "Estado en tu bóveda: {status}",
+      "vaultStatusLabel": {
+        "pending": "Por colocar en tu bóveda",
+        "placed": "Guardado en tu bóveda",
+        "cancelled": "Cancelado"
+      },
+      "vaultCancelReason": {
+        "full_refund": "Cancelado: se reembolsó tu compra",
+        "chargeback": "Cancelado por contracargo",
+        "nothing_to_place": "Sin piezas por guardar"
+      },
+      "withdrawalStatus": {
+        "solicitado": "Retiro solicitado",
+        "picking": "Preparando tu retiro",
+        "guia": "Guía generada",
+        "enviado": "En camino",
+        "entregado": "Entregado",
+        "cancelado": "Retiro cancelado"
+      },
+      "withdrawalCancel": {
+        "emptied_by_refund": "Cancelado porque se reembolsó tu compra",
+        "emptied_by_chargeback": "Cancelado por contracargo de tu pago",
+        "other": "Retiro cancelado"
+      },
+      "vaultPiecesTitle": "Tus piezas en la bóveda",
+      "pieceState": {
+        "in_drawer": "En tu cajón",
+        "in_withdrawal": "En un retiro",
+        "withdrawn": "Retirada",
+        "returned": "Devuelta",
+        "preparing": "En preparación"
+      },
+      "manualRefundsTitle": "Devoluciones por transferencia",
+      "manualRefundState": {
+        "pending": "Por transferir",
+        "paid": "Transferida",
+        "cancelled": "Cancelada"
+      },
+      "shipmentsTitle": "Retiros y envíos",
+      "shipmentRow": "{status} · {carrier} · guía {tracking}",
+      "noCarrier": "sin paquetería",
+      "noTracking": "sin guía",
+      "accessoryUnits": "{count, plural, one {# accesorio} other {# accesorios}}",
+      "accessories": {
+        "label": "Accesorios y energías",
+        "bundleLine": "Paquete de energías · {deck} · {total}",
+        "line": "{name} ×{n} · {total}",
+        "refunded": "Reembolsado ×{k}",
+        "refundedLine": "Reembolsada · {amount}"
+      }
     }
   }
 }

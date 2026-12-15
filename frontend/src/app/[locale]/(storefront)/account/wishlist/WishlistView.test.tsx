@@ -80,13 +80,13 @@ describe('§WSH-UX.4 · el renglón de un deseo (WSH-F2)', () => {
     const r = await waitFor(() => row('Carta a'));
     expect(within(r).getByText(new RegExp(es.finish.reverse_holo))).toBeInTheDocument();
     expect(r.textContent).toContain('Near Mint');
-    expect(within(r).getByText('Tu máximo: hasta 10 % sobre mercado sin IVA' /* §MIV.6: solo cambia el texto; el 10 % no */)).toBeInTheDocument();
-    expect(within(r).getByText(`Hoy: hasta ${mx(110000)}`)).toBeInTheDocument();
+    expect(within(r).getByText(W.row.maxPct /* §MIV.6: sobre el mercado SIN IVA */)).toBeInTheDocument();
+    expect(within(r).getByText(`Hoy pagarías hasta ${mx(110000)}`)).toBeInTheDocument();
     // Criterio 977 (dueño 2026-11-03): ninguna cifra lleva «IVA … incluido».
     expect(within(r).queryByText('IVA 8 % incluido')).toBeNull();
     expect(within(r).getByText(W.approx)).toBeInTheDocument();
     expect(within(r).getByText(W.row.notYet)).toBeInTheDocument();
-    expect(within(r).getByText(W.row.neverNotified)).toBeInTheDocument();
+    expect(within(r).getByRole('button', { name: '+10 %', pressed: true })).toBeInTheDocument();
   });
 
   it('«aproximado» despliega su ayuda con `aria-expanded` (sin tooltip solo-hover)', async () => {
@@ -151,15 +151,14 @@ describe('§WSH-UX.4 · el renglón de un deseo (WSH-F2)', () => {
       .mockResolvedValue(item('a', { maxPct: 16, maxToday: { status: 'priced', maxDisplayCents: 116000, approximate: true } }));
     renderWithProviders(<WishlistView />, 'es');
     const r = await waitFor(() => row('Carta a'));
-    const select = within(r).getByLabelText(W.row.pctLabel) as HTMLSelectElement;
     expect(within(r).queryByRole('button', { name: W.row.save })).toBeNull();
-    fireEvent.change(select, { target: { value: '5' } });
-    fireEvent.change(select, { target: { value: '16' } });
+    fireEvent.click(within(r).getByRole('button', { name: '+5 %' }));
+    fireEvent.click(within(r).getByRole('button', { name: '+16 %' }));
     expect(patch).not.toHaveBeenCalled();
     fireEvent.click(within(r).getByRole('button', { name: W.row.save }));
     await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
     expect(patch).toHaveBeenCalledWith('a', 16);
-    expect(await within(r).findByText(`Hoy: hasta ${mx(116000)}`)).toBeInTheDocument();
+    expect(await within(r).findByText(`Hoy pagarías hasta ${mx(116000)}`)).toBeInTheDocument();
     expect(within(r).getByText(W.saved)).toBeInTheDocument();
   });
 
@@ -168,7 +167,7 @@ describe('§WSH-UX.4 · el renglón de un deseo (WSH-F2)', () => {
     vi.spyOn(api, 'updateWishlistItem').mockRejectedValue(new ApiClientError(404, { code: 'NOT_FOUND', message: 'x' }));
     renderWithProviders(<WishlistView />, 'es');
     const r = await waitFor(() => row('Carta a'));
-    fireEvent.change(within(r).getByLabelText(W.row.pctLabel), { target: { value: '5' } });
+    fireEvent.click(within(r).getByRole('button', { name: '+5 %' }));
     fireEvent.click(within(r).getByRole('button', { name: W.row.save }));
     expect(await screen.findByText(W.row.gone)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Carta a' })).toBeNull());

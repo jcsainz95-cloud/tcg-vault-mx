@@ -9,6 +9,7 @@ import { GuestOrdersController } from './guest-orders.controller';
 import { SupportContactController } from './support-contact.controller';
 import { OrderClaimService } from './order-claim.service';
 import { OrderRefundService } from './order-refund.service';
+import { OrderMirrorService } from './order-mirror.service';
 import { GuestOrderTokensModule } from './guest-order-tokens.module';
 import { RejectAuthenticatedGuard } from './guards/reject-authenticated.guard';
 import { PricingModule } from '../pricing/pricing.module';
@@ -31,7 +32,7 @@ import { OrderRecoveryMailJob } from './order-recovery-mail.job';
   // 💰 v1.110⟨descuentos⟩ (§DSC): `DiscountsModule` — validez, límite de intentos y uso del código en quote y sesión.
   // ⭐ v1.116 (§4-G.9c): `UsersModule` — el reclamo pasa la dirección a la libreta por `UsersService.createAddressFromClaim`.
   imports: [PricingModule, CatalogModule, GuestOrderTokensModule, JwtModule.register({}), GeoModule, DecksMetaModule, DiscountsModule, UsersModule, ShippingQuoteModule],
-  providers: [OrdersService, GuestCheckoutService, OrderClaimService, OrderRefundService, RejectAuthenticatedGuard, OrderRetryTokenService, OrderRetryService, OrderRecoveryMailJob],
+  providers: [OrdersService, GuestCheckoutService, OrderClaimService, OrderRefundService, OrderMirrorService, RejectAuthenticatedGuard, OrderRetryTokenService, OrderRetryService, OrderRecoveryMailJob],
   // v1.82 PNL-1: `GET /support/contact` (público, un resolutor del buzón — `mail/support-contact.ts`).
   controllers: [OrdersController, AdminOrdersController, GuestOrdersController, SupportContactController, OrderRetryController],
   exports: [OrdersService, GuestCheckoutService, OrderRecoveryMailJob],

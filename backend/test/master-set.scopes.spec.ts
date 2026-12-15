@@ -339,7 +339,7 @@ describe('permisos de los endpoints nuevos (metadata @Roles, §4.20a)', () => {
 
   it('/vault/master-sets: el controller SIEMPRE agrega sobre el userId AUTENTICADO (no acepta userId del request)', async () => {
     const masterSets = { index: jest.fn().mockResolvedValue({}), binder: jest.fn().mockResolvedValue({}) };
-    const ctrl = new VaultController({} as any, masterSets as any);
+    const ctrl = new VaultController({} as any, masterSets as any, {} as any);
 
     await ctrl.myMasterSets('yo-autenticado');
     expect(masterSets.index).toHaveBeenCalledWith(

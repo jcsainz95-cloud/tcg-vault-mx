@@ -20,6 +20,7 @@ import { OrderShipmentBlock } from '@/components/domain/OrderShipmentBlock';
 import { SupportContact } from '@/components/domain/SupportContact';
 import { useSupportContact } from '@/hooks/useSupportContact';
 import { TRACKING_STATUS_KEY, TRACKING_STATUS_TONE } from '@/app/[locale]/pedido/tracking-status';
+import { OrderAccessoryLines } from '@/components/domain/OrderAccessoryLines';
 import { ResumePaymentAction } from '../ResumePaymentAction';
 
 /**
@@ -29,6 +30,17 @@ import { ResumePaymentAction } from '../ResumePaymentAction';
  */
 export function OrderDetailView({ orderId }: { orderId: string }) {
   const t = useTranslations('orders');
+  const tm = useTranslations('mirror.order');
+  const tShip = useTranslations('status.shipment');
+  /** Motivo de cancelación traducido una sola vez; sin código conocido → `other` (nunca el texto crudo del servidor). */
+  const cancelText = (reason?: string | null) => (reason && tm.has(`withdrawalCancel.${reason}`) ? tm(`withdrawalCancel.${reason}`) : tm('withdrawalCancel.other'));
+  /** Traduce desde el enum; el `label` del servidor (ES) solo es respaldo ante un valor desconocido. ⛔ nunca el enum crudo. */
+  const vaultStatusText = (vs: { status: string; label: string; cancelReason?: string }) => {
+    const key = vs.status === 'cancelled' && vs.cancelReason && tm.has(`vaultCancelReason.${vs.cancelReason}`)
+      ? `vaultCancelReason.${vs.cancelReason}`
+      : `vaultStatusLabel.${vs.status}`;
+    return tm('vaultStatus', { status: tm.has(key) ? tm(key) : vs.label });
+  };
   const versionText = useVersionText();
   const tc = useTranslations('checkout');
   const tRoot = useTranslations();
@@ -39,7 +51,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
   // ningún reembolso aquí: se SUMAN importes ya decididos para una frase de encabezado.
   const partialRefund =
     query.data && query.data.publicStatus !== 'reembolsado'
-      ? query.data.items.reduce((acc, it) => acc + (it.refund?.amountCents ?? 0), 0)
+      ? query.data.items.reduce((acc, it) => acc + (it.refund?.amountCents ?? (it.lineStatus === 'refunded' ? it.refundedCents ?? 0 : 0)), 0)
       : 0;
   const originRefunded = query.data?.fulfillmentMode === 'vault' && query.data.publicStatus === 'reembolsado';
   // §60.1 b · §PNL.1: «Escríbenos» SOLO en un pedido de envío directo cuyo envío está ENTREGADO
@@ -154,7 +166,12 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                           </p>
                         )}
                         {/* §37.7 / §37.8f / §37.10d: qué pasó con esta carta, si pasó algo. */}
-                        <OrderItemStatusLine refund={it.refund} replacement={it.replacement} originRefunded={originRefunded} className="mt-1.5" />
+                        {it.lineStatus && it.lineStatus !== 'refunded' && (
+                          <p data-testid={`order-line-status-${it.inventoryItemId}`} data-line-status={it.lineStatus} className="mt-1.5 font-mono text-[11px] uppercase tracking-label text-muted">
+                            {tm(`lineStatus.${it.lineStatus}`)}
+                          </p>
+                        )}
+                        <OrderItemStatusLine refund={it.refund} refundedCents={it.lineStatus === 'refunded' ? it.refundedCents : null} originRefunded={originRefunded} className="mt-1.5" />
                       </div>
                       {/* El dinero NO vive en el blob (`unitPriceCents` es columna propia de
                           `OrderItem`): un snapshot incompleto no mueve un centavo.
@@ -167,6 +184,13 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                   );
                 })}
               </div>
+              {/* §BOVEDA-WA-ACC_3/_4 (espejo): accesorios y energías, con faltante y reembolso. Mismo bloque que el seguimiento. */}
+              {(query.data.accessoryLines?.length ?? 0) > 0 && (
+                <>
+                  <h2 className="eyebrow mt-8">{tm('accessories.label')}</h2>
+                  <OrderAccessoryLines lines={query.data.accessoryLines!} locale={locale} t={tm} testId="order-accessories" />
+                </>
+              )}
             </div>
 
             <aside className="gutter h-fit pb-12 pt-6 lg:px-10">
@@ -187,11 +211,82 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                   className="mb-8 border-t-0 border-b pb-8 pt-0"
                 />
               )}
+              {/* §BOVEDA-WA-ACC_4 §4.2 (espejo): lo que el servidor manda de envío, reembolsos y retiros; ⛔ sin cálculo. */}
+              {query.data.vaultStatus && (
+                <p className="mb-6 text-sm text-text" data-testid="order-vault-status">
+                  {vaultStatusText(query.data.vaultStatus)}
+                </p>
+              )}
+              {(query.data.vaultPieces?.length ?? 0) > 0 && (
+                <section className="mb-8 border-b border-border pb-8" data-testid="order-vault-pieces" aria-label={tm('vaultPiecesTitle')}>
+                  <h2 className="eyebrow">{tm('vaultPiecesTitle')}</h2>
+                  <ul className="mt-2">
+                    {query.data.vaultPieces!.map((p) => (
+                      <li key={p.inventoryItemId} data-piece-state={p.physical.state} className="flex flex-wrap items-center justify-between gap-3 py-1 text-sm text-text">
+                        <span lang="en">{p.cardName}</span>
+                        <span className="font-mono text-[11px] uppercase tracking-label text-muted">{tm(`pieceState.${p.physical.state}`)}</span>
+                        {p.withdrawal && (
+                          <span data-testid={`order-piece-withdrawal-${p.inventoryItemId}`} className="basis-full font-mono text-[11px] text-muted">
+                            {p.withdrawal.status === 'cancelado'
+                              ? cancelText(p.withdrawal.cancelReason)
+                              : tm.has(`withdrawalStatus.${p.withdrawal.status}`) ? tm(`withdrawalStatus.${p.withdrawal.status}`) : p.withdrawal.statusLabel}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {(query.data.shipments?.length ?? 0) > 0 && (
+                <section className="mb-8 border-b border-border pb-8" data-testid="order-shipments" aria-label={tm('shipmentsTitle')}>
+                  <h2 className="eyebrow">{tm('shipmentsTitle')}</h2>
+                  <ul className="mt-2">
+                    {query.data.shipments!.map((sh) => (
+                      <li key={sh.id} data-shipment-status={sh.status} className="py-2 font-mono text-[12px] text-text">
+                        {tm('shipmentRow', { status: tShip(sh.status), carrier: sh.carrier ?? tm('noCarrier'), tracking: sh.trackingNumber ?? tm('noTracking') })}
+                        {sh.status === 'cancelado' && sh.cancelReason && tm.has(`withdrawalCancel.${sh.cancelReason}`) && <> · {cancelText(sh.cancelReason)}</>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {typeof query.data.shippingFeeCents === 'number' && query.data.shippingFeeCents > 0 && (
+                <p className="mb-6 flex items-center justify-between text-sm text-text" data-testid="order-shipping-fee" data-cents={query.data.shippingFeeCents}>
+                  <span>{tm('shippingFee')}</span>
+                  <span className="tabular">{formatMoneyCents(query.data.shippingFeeCents, locale)}</span>
+                </p>
+              )}
               <AmountBreakdown
                 breakdown={query.data.breakdown}
                 variant="purchase"
                 discount={appliedDiscountOfOrder(query.data.breakdown, query.data.discount)}
               />
+              {(query.data.refunds?.length ?? 0) > 0 && (
+                <section className="mt-6" data-testid="order-refunds" aria-label={tm('refundsTitle')}>
+                  <h2 className="eyebrow">{tm('refundsTitle')}</h2>
+                  <ul className="mt-2">
+                    {query.data.refunds!.map((r, i) => (
+                      <li key={i} data-refund-state={r.state} data-cents={r.amountCents} className="flex items-center justify-between py-1 text-sm text-text">
+                        <span className="text-muted">{tm(`refundState.${r.state}`)}</span>
+                        <span className="tabular">{formatMoneyCents(r.amountCents, locale)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {(query.data.manualRefunds?.length ?? 0) > 0 && (
+                <section className="mt-6" data-testid="order-manual-refunds" aria-label={tm('manualRefundsTitle')}>
+                  <h2 className="eyebrow">{tm('manualRefundsTitle')}</h2>
+                  <ul className="mt-2">
+                    {query.data.manualRefunds!.map((r, i) => (
+                      <li key={i} data-refund-state={r.state} data-cents={r.amountCents} className="flex items-center justify-between py-1 text-sm text-text">
+                        <span className="text-muted">{tm(`manualRefundState.${r.state}`)}</span>
+                        <span className="tabular">{formatMoneyCents(r.amountCents, locale)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {/* v1.68 §4-R.5: `pending` con reserva viva ⇒ «Reanudar pago» (vuelve a /checkout). */}
               <ResumePaymentAction order={query.data} className="mt-6" />
 

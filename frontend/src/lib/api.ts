@@ -17,6 +17,8 @@ import {
 } from './api-client';
 import { setStoredUser, patchStoredUser, getStoredUser, markIntentionalLogout } from './session';
 import * as fx from './mock/fixtures';
+import * as mirrorMock from './mock/mirror';
+import { fetchVaultPhysicalInventory } from './api/vault-physical';
 import { MOCK_LEAGUE, mockApplyLeague } from './mock/buylist-league';
 import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm, mockSetAutoLink, mockFinishReview, mockFinishDecision, mockSetCards, mockCardConfirm, mockAutoLinkRuns } from './mock/link-repair';
 import { registerLinkRepairMock } from './api/catalog-link-repair';
@@ -100,6 +102,7 @@ import type {
   ConfirmVaultPlacementRequest,
   ConfirmVaultPlacementResponse,
   CustomerPhysicalInventoryDTO,
+  CustomerVaultPhysicalInventoryDTO,
   PreparationDestination,
   RefundOrderResponse,
   RefundDeliveredItemRequest,
@@ -1638,6 +1641,7 @@ export async function getOrders(): Promise<Paginated<OrderSummaryDTO>> {
     totalCents: 99617,
     createdAt: '2026-09-25T09:58:00Z',
     settledAt: '2026-09-25T10:00:00Z',
+    accessoryUnits: mirrorMock.MIRROR_ORDER_ACCESSORY_LINES.reduce((a, l) => a + l.quantity, 0), // §BOVEDA-WA-ACC_3 (BWA-75)
   };
   const data = [directShip, ...fx.mockOrders].map((o) => mockPublicStatusOf(mockProjectOrder(o)));
   return delay({ data, page: 1, pageSize: 20, total: data.length });
@@ -1677,7 +1681,6 @@ export const MOCK_DIRECT_SHIP_ORDER = {
     shippedAt: null,
     deliveredAt: null,
     shipTo: { recipientName: 'Ash Ketchum', city: 'Ciudad de México', state: 'CDMX', postalCode: '03100' },
-    missingCount: 1,
   },
 };
 
@@ -1734,16 +1737,42 @@ export async function getOrder(orderId: string): Promise<OrderDetailDTO> {
       publicStatus: 'guia',
       shipment: MOCK_DIRECT_SHIP_ORDER.shipment,
       items: [
-        { ...fx.mockOrderDetail.items[0], refund: null },
+        { ...fx.mockOrderDetail.items[0], refund: null, lineStatus: 'ready' as const },
         {
           inventoryItemId: 'inv-1013',
           card: { cardId: 'c-pikachu', name: 'Pikachu', setName: 'Base Set', number: '58', productType: 'raw', rawCondition: 'NM', imageSmallUrl: 'https://images.pokemontcg.io/base1/58.png' },
           unitPriceCents: 30_000,
-          refund: { amountCents: 31_458, reason: 'not_found', refundedAt: '2026-09-25T12:00:00Z' },
+          refund: null,
+          lineStatus: 'refunded' as const, // `_4` §4.1: solo el reembolso ejecutado se ve, sin razón.
+          refundedCents: 31_458,
         },
       ],
+      // MOCK §BOVEDA-WA-ACC_3/_4 (espejo): accesorios, envío cobrado, reembolsos con monto y estado, envío con guía.
+      accessoryLines: mirrorMock.MIRROR_ORDER_ACCESSORY_LINES,
+      shippingFeeCents: 17_500,
+      refunds: mirrorMock.MIRROR_ORDER_REFUNDS,
+      refundedCents: mirrorMock.MIRROR_ORDER_REFUNDS.reduce((a, r) => a + r.amountCents, 0),
+      shipments: mirrorMock.MIRROR_ORDER_SHIPMENTS,
     };
+    detail.items = [...detail.items, mirrorMock.MIRROR_REPLACED_ITEM];
     return delay(detail);
+  }
+  // MOCK §BOVEDA-WA-ACC_4 §4.2: pedido a bóveda con piezas, faltante con oferta y devolución SPEI a mano.
+  if (orderId === mirrorMock.MIRROR_VAULT_ORDER_ID) {
+    return delay({
+      ...fx.mockOrderDetail,
+      id: orderId,
+      orderNumber: 'TCG-009006',
+      status: 'settled',
+      fulfillmentMode: 'vault',
+      publicStatus: 'pagado',
+      shipment: null,
+      vaultStatus: { status: 'placed', label: 'Guardado en tu bóveda' },
+      vaultPieces: mirrorMock.MIRROR_VAULT_ORDER_PIECES,
+      accessoryLines: mirrorMock.MIRROR_VAULT_ORDER_ACCESSORY_LINES,
+      manualRefunds: mirrorMock.MIRROR_VAULT_ORDER_MANUAL_REFUNDS,
+      manualRefundedCents: 0,
+    } as OrderDetailDTO);
   }
   // v1.68: el detalle hereda `status`/`orderNumber` de la fila del listado cuando existe, para que
   // un `pending` de `/orders` no aterrice en un detalle `settled` (misma fuente, misma verdad).
@@ -2334,13 +2363,19 @@ export async function confirmVaultPlacement(
 
 const mockIsSuperAdmin = () => typeof window !== 'undefined' && window.localStorage.getItem('tcg.role') === 'super_admin';
 
+/** `GET /vault/physical-inventory` (cliente) — «Mi bóveda» espejo de «Qué debe haber» (§BOVEDA-WA-ACC_4 §4.4). Mock = proyección del panel de `u-777`. */
+export async function getVaultPhysicalInventory(): Promise<CustomerVaultPhysicalInventoryDTO> {
+  if (!(MOCKS_BUILD && config.useMocks)) return fetchVaultPhysicalInventory();
+  return delay(mirrorMock.projectCustomerPhysicalInventory(mirrorMock.withMirrorAccessories(fx.mockPhysicalInventory('u-777'))));
+}
+
 /** `GET /admin/vaults/:userId/physical-inventory` — «Qué debe haber» (§M4-VAULT.11, lectura pura). */
 export async function getAdminVaultPhysicalInventory(userId: string): Promise<CustomerPhysicalInventoryDTO> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<CustomerPhysicalInventoryDTO>(`/admin/vaults/${userId}/physical-inventory`);
   }
   try {
-    const res = fx.mockPhysicalInventory(userId);
+    const res = mirrorMock.withMirrorAccessories(fx.mockPhysicalInventory(userId)); // §BOVEDA-WA-ACC_3: accesorios (mock)
     // MOCK (dueño 2026-11-26): la línea pagada de `ord-9005` que quedó «Requiere atención» aparece en «Qué debe haber».
     const first = fx.mockOrderDetail.items[0];
     return await delay(

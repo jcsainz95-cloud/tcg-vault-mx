@@ -83,6 +83,7 @@
     "buy": "Shop",
     "myAccount": "My account",
     "ordersAndSales": "Purchases & sales",
+    "wishlist": "Wishlist",
     "pendings": {
       "aria": "Pending: {count, plural, one {# thing to do} other {# things to do}}",
       "title": "Your pending items",
@@ -835,6 +836,7 @@
     },
     "tabs": {
       "pieces": "Pieces",
+      "physical": "Your drawer",
       "masterSet": "Master set",
       "sealed": "Sealed",
       "accessories": "Accessories",
@@ -854,8 +856,7 @@
     },
     "item": {
       "originRefunded": "Purchase being refunded",
-      "originRefundedBody": "This card comes from a purchase that's being refunded: it can't be withdrawn. If the refund doesn't go through, it'll be available again.",
-      "replacingHint": "This card is being replaced; it can't be withdrawn in the meantime."
+      "originRefundedBody": "This card comes from a purchase that's being refunded: it can't be withdrawn. If the refund doesn't go through, it'll be available again."
     }
   },
   "masterSet": {
@@ -1069,11 +1070,7 @@
     "leftVaultNote": "Your cards have left the vault and are on their way. They no longer appear in your vault.",
     "itemsInWithdrawal": "Cards in this withdrawal",
     "accessoriesInWithdrawal": "Accessories in this withdrawal",
-    "accMissingPending": "Missing, refund pending",
-    "accMissingRefunded": "Refunded: {amount}",
-    "accMissingRefundedNoAmount": "Refunded",
-    "accMissingClosed": "Covered by the order refund",
-    "accMissingQty": "{n, plural, one {# unit} other {# units}}",
+    "accRefunded": "Refunded · {amount}",
     "cancelledEmptied": "Cancelled: the withdrawal was left with no items after a refund, so it will not ship.",
     "cancelledEmptiedRefunded": "Cancelled: the withdrawal was left with no items after a refund. We refunded the shipping: {amount}.",
     "cancelledEmptiedRefundedNoAmount": "Cancelled: the withdrawal was left with no items after a refund. We refunded the shipping.",
@@ -1477,30 +1474,11 @@
     "item": {
       "unknownCard": "Card not recorded",
       "unknownCardHint": "This order's record did not store this card's name. The amount charged is unchanged.",
-      "refund": "Didn't ship · we refunded you {amount}",
-      "refundReason": {
-        "not_found": "we couldn't find it",
-        "damaged": "it arrived damaged"
-      },
-      "replacing": "Being replaced",
-      "replacingBody": {
-        "not_found": "We couldn't find it while preparing it. We'll let you know as soon as we have it, or refund its value.",
-        "damaged": "It arrived damaged while being prepared. We'll let you know as soon as we have it, or refund its value."
-      },
-      "replaced": "Replaced with an identical one",
-      "caseRefunded": "Refunded · {amount}",
-      "byTransfer": "{amount} by bank transfer · {status}",
-      "transferStatus": {
-        "pending": "pending",
-        "paid": "deposited",
-        "cancelled": "cancelled"
-      },
-      "transferCancelledHelp": "If you don't know why, contact us.",
       "originRefunded": "No longer in your vault: this order was refunded.",
-      "refundAfterDelivery": "Refunded · we refunded you {amount}",
-      "refundReasonAfterDelivery": {
-        "not_arrived": "didn't arrive",
-        "arrived_damaged": "arrived in bad condition"
+      "refundedLine": "Refunded · {amount}",
+      "deliveredReason": {
+        "not_arrived": "Didn't arrive",
+        "arrived_damaged": "Arrived in bad condition"
       }
     },
     "resume": {
@@ -1522,7 +1500,6 @@
       "to": "To {name} · {city}, {state} · ZIP {zip}",
       "reference": "Shipment reference: {id}",
       "referenceHint": "Quote it if you write to us about this shipment.",
-      "missing": "{count, plural, one {# card in this shipment didn't ship} other {# cards in this shipment didn't ship}}; we refunded its money (see below).",
       "inVault": "In your vault",
       "seeVault": "View my vault",
       "inReview": "We're reviewing this order. If you need anything, write to us with your order number.",
@@ -12001,7 +11978,7 @@
       "eyebrow": "ACCOUNT",
       "title": "My wishlist",
       "subtitle": "{count} of {limit} cards · We'll email you when we get any of these cards.",
-      "signalNote": "Your max is a signal so we know how far to look. If we get the card, it goes on sale at its regular price, the same for everyone, and we'll tell you even if it's above your max. We don't hold it for you: whoever pays first gets it.",
+      "signalNote": "Your cap is just a signal. We don't hold the card or commit you to buy: if we get it, we tell everyone and whoever pays first gets it, at the regular price.",
       "pausedBanner": "You paused your wishlist alerts. Your wishlist is still saved.",
       "pausedLost": "Anything that arrived while they were paused won't be announced again; check your wishlist to see what's available today.",
       "resume": "Resume alerts",
@@ -12010,8 +11987,7 @@
       "unverifiedBanner": "Verify your email to get the alerts.",
       "alertsTitle": "Email alerts",
       "alertsBody": "We email you when we get a card from your wishlist. We group several into one email.",
-      "searchTitle": "SEARCH FOR A CARD TO ADD",
-      "searchLabel": "Search for a card to add",
+      "searchLabel": "Add a card",
       "searchPlaceholder": "Card name or number…",
       "searchEmpty": "We couldn't find that card. Try its English name or its number.",
       "searchCount": "{n, plural, one {# result} other {# results}}",
@@ -12020,18 +11996,16 @@
       "emptyBody": "Search for a card above or press “Add to my wishlist” on any card page. We'll let you know when we get it."
     },
     "row": {
-      "maxPct": "Your max: up to {pct}% above market before VAT",
-      "pctLabel": "Your max",
-      "pctOption": "up to {pct}%",
+      "maxPct": "Your cap, above market and before VAT",
+      "pctLabel": "Your cap",
+      "pctOption": "+{pct}%",
       "save": "Save",
-      "today": "Today: up to {amount}",
+      "today": "Today you'd pay up to {amount}",
       "notYet": "We don't have it yet",
       "available": "Available now: {count} · from {amount}",
       "fits": "FITS YOUR MAX",
       "above": "ABOVE YOUR MAX",
       "seeCard": "See the card",
-      "lastNotified": "Last alert: {date}",
-      "neverNotified": "We haven't alerted you yet",
       "remove": "Remove",
       "removeLabel": "Remove {card} ({finish}) from my wishlist",
       "removedToast": "We removed {card} from your wishlist.",
@@ -12347,6 +12321,109 @@
       "undo": "Undo",
       "doneUndo": "{folio}: undone, the piece is back in the list.",
       "errGeneric": "Could not change it. Try again."
+    }
+  },
+  "mirror": {
+    "accessories": {
+      "title": "Accessories and energies",
+      "units": "{count, plural, one {# unit} other {# units}}",
+      "state": {
+        "custody": "In drawer",
+        "pending": "To be placed",
+        "missing": "Missing",
+        "inWithdrawal": "In withdrawal"
+      },
+      "fromOrders": "Orders: {orders}",
+      "fromBundle": "Bundle: {deck}",
+      "includedInCounts": "Includes {count, plural, one {# unit} other {# units}} of accessories and energies."
+    },
+    "vault": {
+      "tab": "Your drawer",
+      "title": "What should be in your drawer",
+      "help": "What we keep in your name and the state of each item. Energies are counted one by one; the bundle is named on the order.",
+      "empty": "Nothing is stored in your name yet.",
+      "cardsTitle": "Cards",
+      "counts": {
+        "label": "Summary",
+        "inDrawer": "in your drawer",
+        "pendingPlacement": "to be placed",
+        "inWithdrawal": "{count, plural, one {in a withdrawal} other {in withdrawals}}",
+        "total": "{count, plural, other {should be in your vault}}"
+      },
+      "state": {
+        "in_drawer": "In your drawer",
+        "pending_placement": "To be placed",
+        "in_withdrawal": "In a withdrawal"
+      },
+      "prepared": "Prepared",
+      "shipment": {
+        "picking": "Preparing",
+        "guia": "Label created",
+        "enviado": "Shipped"
+      }
+    },
+    "order": {
+      "shippingFee": "Shipping charged",
+      "refundsTitle": "Refunds",
+      "refundState": {
+        "pending": "In progress",
+        "succeeded": "Done",
+        "failed": "Failed; we are reviewing it"
+      },
+      "lineStatus": {
+        "ready": "Ready",
+        "preparing": "Being prepared"
+      },
+      "vaultStatus": "Status in your vault: {status}",
+      "vaultStatusLabel": {
+        "pending": "To be placed in your vault",
+        "placed": "Stored in your vault",
+        "cancelled": "Cancelled"
+      },
+      "vaultCancelReason": {
+        "full_refund": "Cancelled: your purchase was refunded",
+        "chargeback": "Cancelled due to a chargeback",
+        "nothing_to_place": "Nothing to store in your vault"
+      },
+      "withdrawalStatus": {
+        "solicitado": "Withdrawal requested",
+        "picking": "Preparing your withdrawal",
+        "guia": "Label created",
+        "enviado": "On its way",
+        "entregado": "Delivered",
+        "cancelado": "Withdrawal cancelled"
+      },
+      "withdrawalCancel": {
+        "emptied_by_refund": "Cancelled because your purchase was refunded",
+        "emptied_by_chargeback": "Cancelled due to a chargeback on your payment",
+        "other": "Withdrawal cancelled"
+      },
+      "vaultPiecesTitle": "Your pieces in the vault",
+      "pieceState": {
+        "in_drawer": "In your drawer",
+        "in_withdrawal": "In a withdrawal",
+        "withdrawn": "Withdrawn",
+        "returned": "Returned",
+        "preparing": "Being prepared"
+      },
+      "manualRefundsTitle": "Bank-transfer refunds",
+      "manualRefundState": {
+        "pending": "To be transferred",
+        "paid": "Transferred",
+        "cancelled": "Cancelled"
+      },
+      "shipmentsTitle": "Withdrawals and shipments",
+      "shipmentRow": "{status} · {carrier} · tracking {tracking}",
+      "noCarrier": "no carrier",
+      "noTracking": "no tracking",
+      "accessoryUnits": "{count, plural, one {# accessory} other {# accessories}}",
+      "accessories": {
+        "label": "Accessories and energies",
+        "bundleLine": "Energy bundle · {deck} · {total}",
+        "line": "{name} ×{n} · {total}",
+        "refunded": "Refunded ×{k}",
+        "refundedLine": "Refunded · {amount}"
+      }
     }
   }
 }

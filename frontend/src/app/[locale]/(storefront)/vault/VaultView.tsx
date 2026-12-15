@@ -14,7 +14,6 @@ import { CardNumberCollection, CardPhotoViewer, type CardIdentity } from '@/comp
 import { MasterSetPanel } from '@/components/master-set/MasterSetPanel';
 import { ListingSpec } from '@/components/domain/ListingSpec';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { OrderItemStatusLine } from '@/components/domain/OrderItemStatusLine';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { QueryState } from '@/components/ui/QueryState';
 import { Button } from '@/components/ui/Button';
@@ -25,6 +24,7 @@ import { SealedVaultPanel } from '@/components/domain/SealedVaultPanel';
 import { ClaimableOrdersNotice } from '@/components/domain/claimable/ClaimableOrdersNotice';
 import { WithdrawalsList } from './WithdrawalsList';
 import { VaultAccessoriesPanel } from './VaultAccessoriesPanel';
+import { VaultPhysicalPanel } from './VaultPhysicalPanel';
 import { VAULT_WITHDRAWALS_TAB, WITHDRAWAL_REQUESTED_KEY } from './vaultTabs';
 
 type SortKey = 'default' | 'set' | 'value_desc' | 'value_asc';
@@ -32,8 +32,8 @@ type SortKey = 'default' | 'set' | 'value_desc' | 'value_asc';
 // v1.23-sealed-sales: pestaña «Sellado» — superficie dedicada del producto cerrado (§3 GET /vault/sealed).
 // §33.4 (Stream A): cuarta pestaña «Retiros» — un retiro es una acción sobre la bóveda. Es la única
 // direccionable por URL (`/vault?tab=retiros`): la enlazan el detalle del retiro y el flujo de solicitar.
-type VaultTab = 'pieces' | 'masterSet' | 'sealed' | 'accessories' | 'withdrawals';
-const VAULT_TABS: VaultTab[] = ['pieces', 'masterSet', 'sealed', 'accessories', 'withdrawals'];
+type VaultTab = 'pieces' | 'physical' | 'masterSet' | 'sealed' | 'accessories' | 'withdrawals';
+const VAULT_TABS: VaultTab[] = ['pieces', 'physical', 'masterSet', 'sealed', 'accessories', 'withdrawals'];
 
 /**
  * Ordena los holdings en cliente. `set` usa `card.setName` (localeCompare, desempate
@@ -78,8 +78,6 @@ export function withdrawableHintKey(reason: HoldingDTO['withdrawableReason'], in
   switch (reason) {
     case 'origin_refunded':
       return 'item.originRefundedBody';
-    case 'replacing':
-      return 'item.replacingHint';
     case 'in_withdrawal':
       return 'inWithdrawalHint';
     case 'pending':
@@ -92,7 +90,6 @@ export function withdrawableHintKey(reason: HoldingDTO['withdrawableReason'], in
 
 export function VaultView() {
   const t = useTranslations('vault');
-  const tOrders = useTranslations('orders.item');
   const locale = useLocale() as AppLocale;
   const query = useQuery({ queryKey: ['holdings'], queryFn: getHoldings });
   const [sort, setSort] = useState<SortKey>('default');
@@ -105,6 +102,7 @@ export function VaultView() {
   const [tab, setTab] = useState<VaultTab>(startOnWithdrawals ? 'withdrawals' : 'pieces');
   const tabRefs = useRef<Record<VaultTab, HTMLButtonElement | null>>({
     pieces: null,
+    physical: null,
     masterSet: null,
     sealed: null,
     accessories: null,
@@ -263,6 +261,13 @@ export function VaultView() {
         </div>
       )}
 
+      {/* §BOVEDA-WA-ACC_4 §4.4: «Qué debe haber» visto por el cliente (espejo del panel). */}
+      {tab === 'physical' && (
+        <div id="vault-panel-physical" role="tabpanel" aria-labelledby="vault-tab-physical" className="gutter py-8">
+          <VaultPhysicalPanel />
+        </div>
+      )}
+
       {/* §BOVEDA-WA-ACC 2.5: accesorios y energías en custodia. */}
       {tab === 'accessories' && (
         <div id="vault-panel-accessories" role="tabpanel" aria-labelledby="vault-tab-accessories" className="gutter py-8">
@@ -402,8 +407,7 @@ export function VaultView() {
                     const inWithdrawal = h.shipmentState !== null;
                     // ⭐ v1.80.7 (§3): el MOTIVO viaja con el flag (`withdrawableReason`, invariante
                     // `withdrawable === (reason === null)`). El hint del botón apagado y el chip salen de él:
-                    // `origin_refunded` ⇒ chip «Compra en reembolso» + su frase (§37.10d); `replacing` ⇒ «La
-                    // estamos reponiendo» (§37.8f, vía `replacement`); `pending`/`not_in_custody`/`in_withdrawal`
+                    // `origin_refunded` ⇒ chip «Compra en reembolso» + su frase (§37.10d); `pending`/`not_in_custody`/`in_withdrawal`
                     // conservan su copy de siempre (contrato §3: «los otros tres no cambian de copy»).
                     const reason = h.withdrawableReason;
                     const disabledHint = t(withdrawableHintKey(reason, inWithdrawal));
@@ -475,14 +479,6 @@ export function VaultView() {
                             <StatusBadge domain="ownership" value={h.ownershipStatus} />
                           )}
                         </div>
-                        {h.replacement ? (
-                          <OrderItemStatusLine replacement={h.replacement} className="mt-2" />
-                        ) : reason === 'replacing' ? (
-                          // Motivo `replacing` sin `replacement` (backend anterior a v1.80.1): el chip, sin la frase.
-                          <span className="mt-2 font-mono text-[11px] uppercase tracking-[0.06em] text-accent" data-testid="item-replacing">
-                            {tOrders('replacing')}
-                          </span>
-                        ) : null}
                         {reason === 'origin_refunded' && (
                           <div className="mt-2 flex flex-col gap-1" data-testid="item-origin-refunded-chip">
                             <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-accent">{t('item.originRefunded')}</span>

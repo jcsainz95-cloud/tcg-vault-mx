@@ -133,7 +133,8 @@ describe('§PNL.2 — `items[].refund` del cliente gana `kind` (frontend elige l
       reason: 'arrived_damaged',
       refundedAt: '2026-10-05T00:00:01.000Z',
     });
-    expect(clientRefundOf({ ...base, kind: 'item_missing', missingReason: 'damaged', deliveredReason: null })).toMatchObject({ kind: 'missing_at_prep', reason: 'damaged' });
+    expect(clientRefundOf({ ...base, kind: 'item_missing', missingReason: 'damaged', deliveredReason: null })).toEqual({ amountCents: 31458, refundedAt: '2026-10-05T00:00:01.000Z' }); // ESP-R3-1: sin `kind`/`reason` de faltante
+    expect(clientRefundOf({ ...base, status: 'submitted', kind: 'item_missing', missingReason: 'damaged', deliveredReason: null })).toBeNull(); // en curso ⇒ invisible
     expect(clientRefundOf({ ...base, status: 'requested', kind: 'item_delivered', missingReason: null, deliveredReason: 'not_arrived' })).toBeNull();
   });
 });

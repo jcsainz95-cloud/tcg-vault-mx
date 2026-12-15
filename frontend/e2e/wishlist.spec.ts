@@ -298,19 +298,19 @@ test.describe('§WSH · lista de deseos', () => {
     await expect(rows).toHaveCount(2);
     const priced = rows.filter({ has: page.getByRole('heading', { name: CARDS.two.name }) });
     const bare = rows.filter({ has: page.getByRole('heading', { name: CARDS.noMarket.name }) });
-    await expect(priced.getByText(W('row.maxPct', { pct: 10 }))).toBeVisible();
-    await expect(priced.getByText(/^Hoy: hasta MX\$/)).toBeVisible();
+    await expect(priced.getByText(W('row.maxPct'))).toBeVisible();
+    await expect(priced.getByText(/^Hoy pagarías hasta MX\$/)).toBeVisible();
     await expect(priced.getByText(W('approx'), { exact: true })).toBeVisible();
     await expect(bare.getByText(W('noMarket'), { exact: true })).toBeVisible();
     await expect(bare).not.toContainText('MX$0.00');
 
     // Cambiar el %: el select no guarda; «Guardar» sí.
-    const before = await priced.getByText(/^Hoy: hasta MX\$/).textContent();
-    await priced.getByLabel(W('row.pctLabel')).selectOption('16');
+    const before = await priced.getByText(/^Hoy pagarías hasta MX\$/).textContent();
+    await priced.getByRole('button', { name: '+16 %' }).click();
     await expect(priced.getByText(before!)).toBeVisible();
     await priced.getByRole('button', { name: W('row.save') }).click();
     await expect(priced.getByText(W('saved'))).toBeVisible();
-    await expect(priced.getByText(W('row.maxPct', { pct: 16 }))).toBeVisible();
+    await expect(priced.getByRole('button', { name: '+16 %', pressed: true })).toBeVisible();
     await expect(priced.getByText(before!)).toHaveCount(0);
 
     // Quitar con «Deshacer».

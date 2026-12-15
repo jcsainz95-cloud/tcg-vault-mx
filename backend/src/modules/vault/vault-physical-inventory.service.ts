@@ -27,6 +27,8 @@ import {
   customerDrawersOf,
 } from './vault-placement.rules';
 import { operatorNamesOf } from './vault-preparation.view';
+import { MyPhysicalInventoryDTO, myPhysicalInventoryOf } from './vault-physical-mirror';
+import { AccessoryCounts, PhysicalAccessoryItemDTO, accessoryCountsOf, accessoryItemsOf, loadAccessoryCustodyRows } from './vault-physical-accessories';
 
 export type PhysicalState =
   | { state: 'in_drawer'; drawer: { id: string; label: string; zone: 'customer_custody' } }
@@ -99,8 +101,12 @@ export interface CustomerPhysicalInventoryDTO {
     unlocated: number;
     /** ⭐ v1.80.1: casos «Por reponer» abiertos del cliente. ⛔ NO entra en `total` (esa carta es justo la que NO está). */
     toReplace: number;
+    /** §BOVEDA-WA-ACC_3 §3.1: la parte de ACCESORIOS (unidades) YA incluida en total|inDrawer|pendingPlacement|missing|inWithdrawal; cartas = contador − esto. */
+    accessories: AccessoryCounts;
   };
   items: PhysicalInventoryItemDTO[];
+  /** §BOVEDA-WA-ACC_3 §3.1: una fila por accesorio (el paquete de energías se lista por energía). Siempre presente. */
+  accessoryItems: PhysicalAccessoryItemDTO[];
 }
 
 /** Rango de orden de §M4-VAULT.11: anomalías primero (missing, unlocated), luego in_drawer, pending, withdrawal. */
@@ -129,6 +135,11 @@ export class VaultPhysicalInventoryService {
     private readonly prisma: PrismaService,
     @Optional() private readonly remedy?: VaultRemedyService,
   ) {}
+
+  /** `GET /vault/physical-inventory` (cliente): MISMO cálculo que el panel, otra proyección (lista blanca, §BOVEDA-WA-ACC_4 §4.4). El `userId` sale de la sesión. */
+  async forSelf(userId: string): Promise<MyPhysicalInventoryDTO> {
+    return myPhysicalInventoryOf(await this.forCustomer(userId));
+  }
 
   async forCustomer(userId: string, role?: Role): Promise<CustomerPhysicalInventoryDTO> {
     const user = await this.prisma.user.findUnique({
@@ -236,6 +247,15 @@ export class VaultPhysicalInventoryService {
       else counts.unlocated += 1;
     }
 
+    // §BOVEDA-WA-ACC_3 §3.1: los accesorios suman UNIDADES en los mismos contadores (`unlocated` no: no tienen ubicación individual).
+    const accessoryItems = accessoryItemsOf(await loadAccessoryCustodyRows(this.prisma, userId));
+    const accessories = accessoryCountsOf(accessoryItems);
+    counts.total += accessories.total;
+    counts.inDrawer += accessories.inDrawer;
+    counts.pendingPlacement += accessories.pendingPlacement;
+    counts.missing += accessories.missing;
+    counts.inWithdrawal += accessories.inWithdrawal;
+
     const unassigned = await findUnassignedLines(this.prisma, { userId });
     let unassignedLines: UnassignedPaidLineDTO[] = [];
     if (unassigned.length > 0) {
@@ -313,9 +333,10 @@ export class VaultPhysicalInventoryService {
           : drawers.length === 1
             ? { kind: 'single', location: drawers[0] }
             : { kind: 'multiple', locations: drawers },
-      counts,
+      counts: { ...counts, accessories },
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       items: items.map(({ _placementCreatedAt, ...rest }) => rest),
+      accessoryItems,
     };
   }
 }

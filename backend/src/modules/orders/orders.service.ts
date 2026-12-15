@@ -1,3 +1,4 @@
+import { accessoryLinesMirror, accessoryUnitsByOrder } from './order-customer-mirror';
 import { notifyStockChange } from '../pricing/stock-change';
 import { measurementColumnsData, type MeasurementColumns } from '../measurement/measurement-input';
 import { visitColumnsData, type VisitColumns } from '../../common/visit-origin';
@@ -20,7 +21,7 @@ import {
 import { PrismaService } from '../../prisma/prisma.service';
 import { CurrentPiece, currentPiecesOf } from '../payments/refunds/origin';
 import { CustomerTransferView, ManualRefundService } from '../payments/refunds/manual-refund.service';
-import { activeShipment, clientRefundOf, publicStatus, refundedCentsOf } from './order-public-status';
+import { activeShipment, clientRefundOf, customerShipmentStatusOf, orderRemainingPendingOf, publicStatus, customerRefundedCentsOf, refundedCentsOf } from './order-public-status';
 import { CUSTOMER_TIMELINE_EVENTS_SELECT, TimelineEventRow, providerTrackingUrlOf, toCustomerTimeline } from '../shipments/customer-timeline';
 import { BusinessException } from '../../common/business.exception';
 import { CardLanguage, GradingCompany, StampType } from '@prisma/client';
@@ -2472,7 +2473,7 @@ export class OrdersService {
         skip: (page - 1) * pageSize,
         take: pageSize,
         // ⭐ v1.80.2 (§M4-SHIP.16): los envíos y el libro de la página en la MISMA consulta (⛔ sin N+1).
-        include: { shipmentRequests: { orderBy: { requestedAt: 'desc' }, select: { status: true } }, refunds: { select: { status: true, amountCents: true } } },
+        include: { shipmentRequests: { orderBy: { requestedAt: 'desc' }, select: { status: true } }, refunds: { select: { status: true, amountCents: true, kind: true } } },
       }),
       this.prisma.order.count({ where: { userId } }),
     ]);
@@ -2480,6 +2481,8 @@ export class OrdersService {
     const reservedUntil = await this.reservedUntilByOrder(
       orders.filter((o) => o.status === 'pending').map((o) => o.id),
     );
+    // §BOVEDA-WA-ACC_3 §3.2 (BWA-75): UNA consulta agregada para toda la página (⛔ N+1).
+    const accessoryUnits = await accessoryUnitsByOrder(this.prisma, orders.map((o) => o.id));
     const data = orders.map((o) => ({
       id: o.id,
       userId: o.userId,
@@ -2491,7 +2494,7 @@ export class OrdersService {
       // ⭐ v1.80.2 (§M4-SHIP.16): el rótulo público (el MISMO cuerpo que el invitado) para que ninguna pantalla titule
       // con el `status` crudo («LIQUIDADA» es un término interno de dinero).
       fulfillmentMode: o.fulfillmentMode,
-      publicStatus: publicStatus(o.status, activeShipment(o.shipmentRequests ?? [])?.status, { refundedCents: refundedCentsOf(o.refunds ?? []), totalCents: o.totalCents }),
+      publicStatus: publicStatus(o.status, ((s) => (s ? customerShipmentStatusOf(s.status, orderRemainingPendingOf(o.refunds)) : s))(activeShipment(o.shipmentRequests ?? [])), { refundedCents: customerRefundedCentsOf(o.refunds ?? []), totalCents: o.totalCents }),
       // §LAK/§SPEI (aditivos): ausentes = envío y tarjeta de siempre.
       fulfillment: o.fulfillment,
       paymentMethod: o.paymentMethod,
@@ -2499,6 +2502,7 @@ export class OrdersService {
       ...(o.status === 'pending' && reservedUntil.has(o.id)
         ? { reservedUntil: reservedUntil.get(o.id) }
         : {}),
+      ...((accessoryUnits.get(o.id) ?? 0) > 0 ? { accessoryUnits: accessoryUnits.get(o.id) } : {}),
     }));
     return { data, page, pageSize, total };
   }
@@ -2560,17 +2564,22 @@ export class OrdersService {
       // ⭐ v1.80.2 (§M4-SHIP.16): envíos (con sus líneas para `missingCount`) y el libro en la MISMA consulta.
       include: {
         // v1.116⟨ids⟩: la identidad de producto de la pieza, solo para el `productId` de la liga (la versión es la congelada).
-        items: { include: { refund: true, inventoryItem: { select: { cardProductId: true } } } },
+        items: { orderBy: { id: 'asc' }, include: { refund: true, inventoryItem: { select: { cardProductId: true } } } },
         // ⭐ D2e (§19.12, PS-89): + los eventos del transportista para la línea de tiempo pública.
         shipmentRequests: { orderBy: { requestedAt: 'desc' }, include: { items: { select: { prepStatus: true } }, carrierEvents: CUSTOMER_TIMELINE_EVENTS_SELECT } },
         refunds: true,
       },
     });
     if (!order) throw BusinessException.notFound();
-    if (!isAdmin && order.userId !== userId) throw BusinessException.forbidden('FORBIDDEN');
+    // BWA-76: un pedido ajeno es 404, igual que uno inexistente (no revela que existe).
+    if (!isAdmin && order.userId !== userId) throw BusinessException.notFound();
     // (`?? []`: los dobles de las suites legacy devuelven la fila sin relaciones.)
-    const shipment = order.fulfillmentMode === 'direct_ship' ? activeShipment(order.shipmentRequests ?? []) : undefined;
-    const refundedCents = refundedCentsOf(order.refunds ?? []);
+    // `_4` §4.5a: el CLIENTE no ve «cancelado» mientras el `order_remaining` no sea `succeeded` (el panel sí).
+    const hideCancel = !isAdmin && orderRemainingPendingOf(order.refunds);
+    const activeRow = order.fulfillmentMode === 'direct_ship' ? activeShipment(order.shipmentRequests ?? []) : undefined;
+    const shipment = activeRow ? { ...activeRow, status: customerShipmentStatusOf(activeRow.status, hideCancel) } : undefined;
+    // Panel (`isAdmin`): cuenta `submitted|succeeded`; cliente: solo `succeeded` (ESP-R3-1).
+    const refundedCents = (isAdmin ? refundedCentsOf : customerRefundedCentsOf)(order.refunds ?? []);
     const replacements = await this.replacementsByOrderItem(order.items.map((i) => i.id));
     const breakdown: BreakdownDTO = this.breakdownOf(order);
     // v1.68 (§4-R.5, ADITIVO): `reservedUntil` SOLO con `status:'pending'`.
@@ -2590,6 +2599,8 @@ export class OrdersService {
     // §SPEI B.3: instrucciones de la transferencia mientras el pedido espera (frescas de Stripe, sin `clientSecret`).
     const speiBlock = await this.speiPaymentOf(order);
     const pickup = pickupDtoOf(order, shipment?.status === 'entregado');
+    // §BOVEDA-WA-ACC_3 §3.2 / _4 §4.3: las líneas de accesorio que el cliente compró, con su faltante (sin `deliveredRefund`, sin costo).
+    const accessoryLines = await accessoryLinesMirror(this.prisma, order.id);
     return {
       id: order.id,
       status: order.status,
@@ -2621,6 +2632,11 @@ export class OrdersService {
         // v1.116⟨ids⟩ (§IDS.5): `version` y `finishLabel` de lo congelado en la línea (D-IDS-J), no de la pieza.
         ...orderLineVersionOf(order.items[idx], order.items[idx].inventoryItem?.cardProductId),
       })).map((p, idx) => projectLineDiscount(p, order.items[idx].unitDiscountCents)),
+      ...(accessoryLines.length > 0 ? { accessoryLines } : {}),
+      // §BOVEDA-WA-ACC_4 §4.2: envío cobrado y su tarjeta (ya la ve en el recibo de Stripe).
+      shippingFeeCents: order.shippingFeeCents,
+      paymentMethodBrand: order.paymentMethodBrand,
+      paymentMethodLast4: order.paymentMethodLast4,
       cfdiStatus: order.cfdiStatus,
       invoiceRequested: order.invoiceRequested,
       stripePaymentIntentId: order.stripePaymentIntentId,

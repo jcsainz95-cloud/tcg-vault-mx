@@ -124,7 +124,7 @@ export function HomeView() {
     >
     <div>
       {/* Banda del portafolio para sesión iniciada (funcionalidad conservada). */}
-      {authed && (
+      {authed && (holdings.data?.portfolio.totalValueMxnCents ?? 0) > 0 && (
         <div className="gutter flex flex-col gap-4 border-b border-border py-6 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0 flex-1">
             <span className="eyebrow">{t('yourVault')}</span>

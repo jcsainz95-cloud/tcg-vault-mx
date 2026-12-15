@@ -72,7 +72,7 @@ describe('VaultService.holdings — `withdrawableReason` viaja siempre y el flag
   it.each([
     ['retirable', item({}), [], [], null],
     ['pending', item({ ownershipStatus: 'pending' }), [], [], 'pending'],
-    ['replacing', item({ status: 'lost' }), [], [{ originalInventoryItemId: 'i1', missingReason: 'not_found', openedAt: new Date() }], 'replacing'],
+    ['replacing', item({ status: 'lost' }), [], [{ originalInventoryItemId: 'i1', missingReason: 'not_found', openedAt: new Date() }], 'pending'], // EXCEPCIÓN `_4` §4.1: el cliente no ve `replacing`
     ['not_in_custody', item({ status: 'damaged' }), [], [], 'not_in_custody'],
     ['in_withdrawal', item({}), [{ inventoryItemId: 'i1', shipmentRequestId: 's1', shipmentRequest: { status: 'picking' } }], [], 'in_withdrawal'],
   ])('%s ⇒ `withdrawableReason` y el invariante', async (_n, it_, active, cases, reason) => {

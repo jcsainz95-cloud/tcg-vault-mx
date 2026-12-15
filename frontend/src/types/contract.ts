@@ -1279,7 +1279,6 @@ export interface SitemapResponse {
 /** ⭐ v1.80.7 (§3): motivo de `withdrawable:false`; `null` ⇔ retirable. */
 export type WithdrawableReason =
   | 'pending'
-  | 'replacing'
   | 'not_in_custody'
   | 'in_withdrawal'
   | 'origin_refunded'
@@ -1330,22 +1329,14 @@ export interface HoldingDTO {
    * ⭐ v1.80.7 (§3, ADITIVO, clave siempre presente): POR QUÉ `withdrawable` es `false`. Invariante del
    * contrato: **`withdrawable === (withdrawableReason === null)`**. Sale del MISMO cuerpo que calcula el
    * flag (`vault.service`), en este orden (la primera condición que falla nombra el motivo):
-   *   `pending` ⇔ `ownershipStatus ≠ 'settled'` · `replacing` ⇔ `status ≠ 'in_custody'` ∧ caso «Por reponer»
-   *   abierto · `not_in_custody` ⇔ `status ≠ 'in_custody'` sin caso · `in_withdrawal` ⇔ `shipmentState ≠ null`
+   *   `pending` ⇔ `ownershipStatus ≠ 'settled'` · (`replacing` retirado del cliente: `_4` §4.1)
+   *   `not_in_custody` ⇔ `status ≠ 'in_custody'` · `in_withdrawal` ⇔ `shipmentState ≠ null`
    *   · `origin_refunded` ⇔ la compra de origen se está reembolsando (`ITEM_ORIGIN_REFUNDED`).
    * Es la PROYECCIÓN de los rechazos de `classifyItems` (⛔ no una segunda regla). El front pinta el chip
-   * «Compra en reembolso» (§37.10d) SOLO con `origin_refunded`; `replacing` ya tiene su copy; los otros
+   * «Compra en reembolso» (§37.10d) SOLO con `origin_refunded`; los otros
    * tres solo apagan RETIRAR con su hint de siempre.
    */
   withdrawableReason: WithdrawableReason;
-  /**
-   * v1.80.1 (§3 / §M4-SHIP.15.8): la pieza tiene un caso «Por reponer» abierto (no la encontramos o
-   * llegó dañada al prepararla; sigue siendo del cliente mientras se repone). `withdrawable` es
-   * `false` por la regla de siempre. ⛔ Sin actor, cifras de mercado ni candidatas.
-   * v1.80.2: con el caso `refunded` la carta se muestra «reembolsada» con su parte por transferencia.
-   * Opcional en el tipo: aditivo (un backend anterior no lo manda y la pieza se pinta como siempre).
-   */
-  replacement?: CustomerReplacementInfo | null;
 }
 
 export interface PortfolioSummary {
@@ -1507,8 +1498,6 @@ export interface OrderItemDTO {
   finishLabel?: FinishLabel;
   /** v1.80 (§M4-SHIP.10): «no salió · te devolvimos MX$X». Solo filas `submitted|succeeded`. */
   refund?: CustomerItemRefundInfo | null;
-  /** v1.80.2 (§M4-SHIP.16): el caso más reciente con `originOrderItemId` = esta línea. */
-  replacement?: CustomerReplacementInfo | null;
   /**
    * 💰 §DSC.6 «Dónde se ve el pedido» (v1.110, criterio 914): la rebaja POR UNIDAD, solo si > 0 (I-1: sin código, la clave
    * se omite). `unitPriceCents` es lo COBRADO (I-3); el exhibido lo da el servidor en `unitPriceBeforeDiscountCents` (v1.110.3).
@@ -1516,6 +1505,14 @@ export interface OrderItemDTO {
   unitDiscountCents?: number;
   /** 💰 §DSC.6 (v1.110.3): el precio por unidad ANTES del descuento (= cobrado + rebaja), lo proyecta el servidor; solo con rebaja > 0. ⛔ El front no lo suma (DCO-F6). */
   unitPriceBeforeDiscountCents?: number;
+  /**
+   * §BOVEDA-WA-ACC_4 §4.1 (excepción del dueño) / §4.2: estado de la línea sin jerga. El reemplazo y el faltante en curso
+   * NO existen para el cliente (⛔ `replacement`, `replacedCard`, valor `replaced`): se ven como `ready`. `refunded` solo con
+   * reembolso `succeeded`, con `refundedCents`. Ausente ⇒ servidor anterior.
+   */
+  lineStatus?: 'ready' | 'preparing' | 'refunded';
+  /** §4.1: monto devuelto de la línea (solo con `lineStatus: 'refunded'`); lo manda el servidor. */
+  refundedCents?: number;
 }
 
 /**
@@ -1577,6 +1574,8 @@ export interface CheckoutSessionResponse {
 
 export interface OrderSummaryDTO {
   id: string;
+  /** §BOVEDA-WA-ACC_3 §3.2 (BWA-75): Σ `quantity` de las líneas de accesorios (paquete = 1). Ausente o 0 ⇒ no se pinta. */
+  accessoryUnits?: number;
   userId?: string;
   /**
    * Folio legible (`TCG-000123`, columna `Order.orderNumber` desde v1.21). **Contrato v1.68
@@ -1644,9 +1643,34 @@ export interface OrderDetailDTO {
   items: OrderItemDTO[];
   cfdiStatus: CfdiStatus;
   invoiceRequested: boolean;
-  stripePaymentIntentId?: string;
   /** 💰 §DSC.6 (914): solo si la orden lleva código (`DiscountRedemption`); sin él, la clave se omite (I-1). */
   discount?: OrderDiscountDTO;
+  /** §BOVEDA-WA-ACC_3 §3.2 + _4 §4.3 (BWA-74/80): accesorios y energías del pedido, con faltante y reembolso. `[]` o ausente ⇒ nada. */
+  accessoryLines?: CustomerOrderAccessoryLineDTO[];
+  /** §BOVEDA-WA-ACC_4 §4.2 (espejo, nuevos): envío cobrado, reembolsos con monto y estado, retiros/envíos y estado de la bóveda. */
+  shippingFeeCents?: number;
+  refunds?: CustomerOrderRefundDTO[];
+  refundedCents?: number;
+  shipments?: CustomerOrderShipmentRowDTO[];
+  /** §4.2 (BWA-81): `status` crudo (`pending|placed|cancelled`) solo para lógica; el front pinta `label` (ES de cliente), ⛔ nunca el enum. */
+  vaultStatus?: { status: string; label: string; cancelReason?: string };
+  /** §4.2: piezas del pedido a bóveda con su estado en lenguaje de cliente (⛔ sin folio ni `orderItemId`). */
+  vaultPieces?: CustomerOrderVaultPieceDTO[];
+  /** §4.2: partes SPEI devueltas a mano (monto y estado; ⛔ sin CLABE, actor ni notas). */
+  manualRefunds?: CustomerOrderManualRefundDTO[];
+  manualRefundedCents?: number;
+}
+export interface CustomerOrderVaultPieceDTO {
+  inventoryItemId: string;
+  cardName: string;
+  physical: { state: 'in_drawer' | 'in_withdrawal' | 'withdrawn' | 'returned' | 'preparing' };
+  /** §4.2 (BWA-81): retiro de la pieza (en retiro o cancelado). `statusLabel`/`cancelLabel` ya vienen en ES; ⛔ no pintar `status`/`cancelReason`. */
+  withdrawal?: { id: string; status: string; statusLabel: string; cancelReason?: string; cancelLabel?: string };
+}
+export interface CustomerOrderManualRefundDTO {
+  amountCents: number;
+  /** `_4` §4.1: solo se mandan devoluciones ya pagadas (`paid`); pendientes y canceladas no existen para el cliente. */
+  state: 'paid';
 }
 
 // ---- Retiros / envíos (contrato §5) ----
@@ -1724,8 +1748,6 @@ export interface ShipmentDTO {
     finish?: Finish;
     // v1.80 (§M4-SHIP.10): la carta que no salió y se reembolsó (solo filas `submitted|succeeded`).
     refund?: CustomerItemRefundInfo | null;
-    // v1.80.1 (§M4-SHIP.15.8): la carta que se está reponiendo / se repuso / se reembolsó por caso.
-    replacement?: CustomerReplacementInfo | null;
   }[];
 }
 
@@ -2484,13 +2506,13 @@ export interface VaultAccessoryMissingListResponse {
   total: number;
 }
 
-/** §2.6d: línea de accesorio de un retiro en `GET /shipments` (cliente). ⛔ Sin monto hasta `refunded`. */
+/** §2.6d + `_4` §4.3: línea de accesorio de un retiro en `GET /shipments` (cliente). */
 export interface ClientShipmentAccessoryLineDTO {
   id: string;
   name: string;
   quantity: number;
-  missingQty: number;
-  missingRefund: { state: VaultAccessoryRefundState; lastAttemptFailed: boolean; refundCents?: number } | null;
+  /** §4.1/§4.3: solo reembolso `succeeded` ⇒ «Reembolsada · MX$X»; ⛔ sin `missingQty`/`missingRefund` (retirados de #195). */
+  refund?: { state: 'succeeded'; refundCents: number } | null;
 }
 
 /** `PATCH /admin/shipments/:id/vault-accessory-lines/:lineId` (§2.6). */
@@ -2651,11 +2673,84 @@ export interface CustomerPhysicalInventoryDTO {
     missing: number;
     inWithdrawal: number;
     unlocated: number;
+    /** §BOVEDA-WA-ACC_3 §3.1 (BWA-70): la parte de accesorios YA incluida en los contadores de arriba (unidades). Ausente ⇒ servidor anterior. */
+    accessories?: PhysicalAccessoryCounts;
   };
   items: PhysicalInventoryItemDTO[];
+  /** §BOVEDA-WA-ACC_3 §3.1: accesorios y energías (una fila por `accessoryId`; el paquete NO es fila). Ausente ⇒ `[]`. */
+  accessoryItems?: PhysicalAccessoryItemDTO[];
   /** §BOVEDA (backend 92fe0cf0): líneas PAGADAS sin asignar de este cliente (aditivo). Se leen por `paidUnassignedLines`. */
   unassignedLines?: { orderItemId: string; orderId: string; orderNumber: string | null; folio: string | null; state: 'needs_attention' | 'unassigned'; fulfillmentFailedReason: string | null; card: Record<string, unknown> | null; finish: string | null; imageUrl: string | null; language?: string | null; remedy?: { outcomePreview: 'assigned' | 'replaced' | 'created'; folio: string | null; suggestedCostCents: number | null; marketCents: number | null } | null }[];
 }
+/** §BOVEDA-WA-ACC_3 §3.1: `accessories.total` = Σ de sus cuatro estados. */
+export interface PhysicalAccessoryCounts {
+  total: number;
+  inDrawer: number;
+  pendingPlacement: number;
+  missing: number;
+  inWithdrawal: number;
+}
+/** §BOVEDA-WA-ACC_3 §3.1 (BWA-68/69): un accesorio o energía en «Qué debe haber», en UNIDADES. ⛔ La pantalla no calcula `totalQty`. */
+export interface PhysicalAccessoryItemDTO {
+  accessoryId: string;
+  name: string;
+  category: string;
+  photo: { url: string; thumbUrl: string } | null;
+  custodyQty: number;
+  pendingQty: number;
+  missingQty: number;
+  inWithdrawalQty: number;
+  totalQty: number;
+  /** Pedidos de origen con unidades vivas; `bundleDeckName` ≠ null ⇒ vienen de un paquete de energías. */
+  orderRefs: { orderId: string; orderNumber: string | null; qty: number; bundleDeckName: string | null }[];
+}
+
+/**
+ * §BOVEDA-WA-ACC_4 §4.4 (BWA-82): `GET /vault/physical-inventory` (cliente). MISMA información que el panel, SIN
+ * `inventoryItemId`, folio, ubicación, zona, cajón, `owner`, `markedBy`, `placementId`, `unlocated` ni `unassignedLines`.
+ */
+export type CustomerPhysicalState = 'in_drawer' | 'pending_placement' | 'in_withdrawal';
+export interface CustomerVaultPhysicalItemDTO {
+  card: PreparationItemDTO['card'];
+  physical: { state: CustomerPhysicalState; shipmentStatus?: 'picking' | 'guia' | 'enviado'; prepared?: boolean };
+  origin: { orderId: string; orderNumber: string | null } | null;
+}
+/** BWA-84: toda clave `missing*` se OMITE del cliente (nunca en 0). */
+export type CustomerPhysicalAccessoryItemDTO = Omit<PhysicalAccessoryItemDTO, 'missingQty'>;
+export type CustomerPhysicalCountsDTO = Omit<CustomerPhysicalInventoryDTO['counts'], 'missing' | 'accessories'> & {
+  accessories?: Omit<PhysicalAccessoryCounts, 'missing'>;
+};
+export interface CustomerVaultPhysicalInventoryDTO {
+  /** `unlocated` plegado en `inDrawer`; `counts.unlocated` siempre 0; sin `missing` (BWA-84). */
+  counts: CustomerPhysicalCountsDTO;
+  items: CustomerVaultPhysicalItemDTO[];
+  accessoryItems: CustomerPhysicalAccessoryItemDTO[];
+}
+
+/** §BOVEDA-WA-ACC_4 §4.3: línea de accesorio del pedido, vista del cliente (⛔ sin `deliveredRefund`, sin costo). */
+export type CustomerOrderAccessoryLineDTO = Omit<OrderAccessoryLineDTO, 'deliveredRefund'> & {
+  /** §4.1/§4.3: solo reembolso `succeeded` (monto = el del panel) ⇒ «Reembolsada · MX$X»; cualquier otro estado ⇒ `null`/ausente. ⛔ Sin `missingQty`/`missingRefund`. */
+  refund?: { state: 'succeeded'; refundCents: number } | null;
+};
+/** §BOVEDA-WA-ACC_4 §4.2: reembolso del pedido visto por el cliente (monto y estado; ⛔ nota, actor, ids de Stripe). */
+export interface CustomerOrderRefundDTO {
+  amountCents: number;
+  state: 'pending' | 'succeeded' | 'failed';
+  kind: string;
+  createdAt: string;
+}
+/** §BOVEDA-WA-ACC_4 §4.2: retiro/envío del pedido (⛔ `preparedAt`). */
+export interface CustomerOrderShipmentRowDTO {
+  id: string;
+  status: ShipmentStatus;
+  kind: string;
+  requestedAt: string;
+  carrier: string | null;
+  trackingNumber: string | null;
+  trackingUrl?: string;
+  cancelReason?: string | null;
+}
+
 export interface PhysicalInventoryItemDTO {
   inventoryItemId: string;
   folio: string;
@@ -3468,23 +3563,17 @@ export interface AdminOrderDetailDTO {
 }
 
 // ---- Cliente (§M4-SHIP.10 / .15.13 / .16) ----
-/** Lo que el cliente ve de un caso «Por reponer» sobre una línea suya. ⛔ Sin actor, motivo interno ni CLABE. */
-export interface CustomerReplacementInfo {
-  status: ReplacementCaseStatus;
-  reason: MissingReason;
-  refund: { amountCents: number; byTransferCents: number; transferStatus: 'pending' | 'paid' | 'cancelled' | null } | null;
-}
 /** `items[].refund` del cliente: solo filas `submitted|succeeded`. */
 export interface CustomerItemRefundInfo {
   amountCents: number;
   /**
    * v1.82 (§PNL.2 «Lecturas que cambian»): de dónde salió el reembolso de ESTA carta. Ausente ⇒
    * backend anterior ⇒ se lee como `missing_at_prep`. La línea del cliente se elige por `kind`,
-   * ⛔ nunca por el valor de `reason` (DESIGN_SYSTEM §60.2 a).
+   * ⛔ nunca por el valor de `reason` (DESIGN_SYSTEM §60.2 a). BWA-92: el de preparación (`succeeded`) NO trae `kind` ni `reason`; `item_delivered` conserva ambos.
    */
   kind?: 'missing_at_prep' | 'after_delivery';
   /** `MissingReason` con `missing_at_prep`; `ShippedRefundReason` con `after_delivery`. */
-  reason: MissingReason | ShippedRefundReason;
+  reason?: MissingReason | ShippedRefundReason;
   refundedAt: string;
 }
 export interface CustomerOrderShipmentDTO {
@@ -3497,7 +3586,6 @@ export interface CustomerOrderShipmentDTO {
   shippedAt: string | null;
   deliveredAt: string | null;
   shipTo: { recipientName: string; city: string; state: string; postalCode: string };
-  missingCount: number;
   /** ⭐ §19.12 (aditivo): solo si Skydropx la dio; ausente si no. */
   trackingUrl?: string;
   timeline?: CustomerTimelineEventDTO[];

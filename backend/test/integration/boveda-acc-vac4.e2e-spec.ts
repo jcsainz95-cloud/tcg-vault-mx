@@ -497,10 +497,10 @@ describe('💰 §BOVEDA-WA-ACC 2.6i — residuo por invariante, oferta viva, can
       good = good && (await panelOf(w.lid.B)) === w.cm(1334) && (await w.offer(w.lid.B)) === w.cm(1334);
       const stale = await refundMissing(w.sid.B, w.lid.B, w.cm(1332));
       good = good && stale.status === 409 && stale.body.error.details.refundCents === w.cm(1334);
-      // el cliente ve el estado sin monto mientras `offered`
+      // EXCEPCIÓN `_4` §4.1: el cliente NO ve la oferta (ni `missingRefund` ni `missingQty`): línea normal con `refund: null`
       const mine = await h.api('GET', `/shipments/${w.sid.B}`, { token: w.token });
       const cl = (mine.body.vaultAccessoryLines ?? []).find((x: { id: string }) => x.id === w.lid.B);
-      good = good && JSON.stringify(cl?.missingRefund) === JSON.stringify({ state: 'offered', lastAttemptFailed: false });
+      good = good && !!cl && !('missingRefund' in cl) && !('missingQty' in cl) && cl.refund === null;
       good = good && (await w.pay(w.sid.B, w.lid.B)).r.status === 201;
       await failLive(w, w.lid.A);
       good = good && (await w.pay(w.sid.A, w.lid.A)).r.status === 201;
@@ -820,17 +820,15 @@ describe('💰 §BOVEDA-WA-ACC 2.6i — residuo por invariante, oferta viva, can
 
   // ================================================================ §2.6h (sigue vigente)
 
-  it('`missingRefund` SIEMPRE presente en `vaultAccessoryLines` del cliente: {state,lastAttemptFailed} con faltante, `null` sin él', async () => {
+  it('BWA-36 REEMPLAZADO (`_4` §4.1): `vaultAccessoryLines` del cliente SIN `missingQty`/`missingRefund`; solo `refund` (null mientras el faltante no esté `succeeded`)', async () => {
     const w = await markedWorld(1000, true);
     const lists: { id: string; body: any }[] = [];
     for (const id of new Set([w.sid.A, w.sid.B])) lists.push({ id, body: (await h.api('GET', `/shipments/${id}`, { token: w.token })).body });
     const lines = lists.flatMap((l) => l.body.vaultAccessoryLines ?? []);
     expect(lines.length).toBeGreaterThan(0);
     for (const l of lines) {
-      expect(Object.prototype.hasOwnProperty.call(l, 'missingRefund')).toBe(true);
-      if (l.missingQty > 0) expect(Object.keys(l.missingRefund).sort()).toEqual(['lastAttemptFailed', 'state']);
-      else expect(l.missingRefund).toBeNull();
+      expect(Object.keys(l).sort()).toEqual(['id', 'name', 'quantity', 'refund']);
+      expect(l.refund).toBeNull();
     }
-    expect(lines.some((l) => l.missingRefund !== null)).toBe(true);
   }, 120_000);
 });

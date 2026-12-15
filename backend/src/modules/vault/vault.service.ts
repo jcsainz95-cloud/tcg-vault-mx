@@ -7,7 +7,6 @@ import {
   GradingCompany,
   InventoryItem,
   InventoryStatus,
-  MissingReason,
   OwnershipStatus,
   Prisma,
   ProductType,
@@ -25,7 +24,7 @@ import { CardDTO, toCardDTO } from '../catalog/catalog.service';
 import { NOT_ON_HAND } from '../inventory/master-set.service';
 import { SEALED_CONDITION_VALUES, SEALED_SUBTYPE_VALUES } from '../../common/enum-values';
 import { originsBeingRefunded } from '../payments/refunds/origin';
-import { CustodyAccessoryDTO, custodyOfUser } from '../orders/vault-accessory-stock';
+import { CustodyAccessoryDTO, custodyViewOfUser } from '../orders/vault-accessory-stock';
 
 // v1.17: etapas de un envío ACTIVO (subconjunto expuesto en HoldingDTO.shipmentState).
 // `entregado` no aparece (el item ya es `withdrawn` y sale de holdings) y `cancelado`
@@ -113,6 +112,15 @@ export function withdrawableReasonOf(p: {
   return null;
 }
 
+/**
+ * `_4` §4.5d: la razón que ve el CLIENTE. Un caso abierto (`replacing`) se dice «en proceso» (`pending`); y con la pieza mostrada
+ * `in_custody` NUNCA viaja `not_in_custody` (no se contradice con el estado).
+ */
+export function customerReasonOf(reason: WithdrawableReason, shownStatus: InventoryStatus): WithdrawableReason {
+  if (reason === 'replacing') return 'pending';
+  return reason === 'not_in_custody' && shownStatus === 'in_custody' ? 'pending' : reason;
+}
+
 export interface HoldingDTO {
   inventoryItemId: string;
   folio: string;
@@ -136,12 +144,7 @@ export interface HoldingDTO {
    */
   withdrawableReason: WithdrawableReason;
   referenceValue: PriceInfo;
-  /**
-   * ⭐ v1.80.1 (§M4-SHIP.15.8): caso «Por reponer» ABIERTO de esta pieza («la estamos reponiendo»). ⛔ Sin actor, sin
-   * cifras de mercado, sin candidatas. `refund` queda `null` mientras el caso está abierto (v1.80.2: un caso
-   * `refunded` manda la original a plataforma y sale de «Mi bóveda»; la cifra la ve el cliente en su pedido/retiro).
-   */
-  replacement: { status: 'open'; reason: MissingReason; since: string; refund: null } | null;
+  // ⛔ `replacement` RETIRADO del cliente (`_4` §4.5d): el caso «Por reponer» abierto es invisible; el panel lo ve en `GET /admin/replacement-cases`.
   // v1.42 (BLOQ-2a): identidad de sellado — presente SOLO para `productType='sealed'`.
   sealedProductId?: string | null;
   sealedProductName?: string;
@@ -175,7 +178,7 @@ function holdingCardOf(card: Parameters<typeof toCardDTO>[0], productType: strin
 export class VaultService {
   /** §BOVEDA-WA-ACC (2.5, BWA-14): `{ data: [{ accessoryId, name, category, photo:{url,thumbUrl}|null, units, lines:[{orderId, orderNumber, units}] }] }`. */
   async accessoryCustody(userId: string): Promise<{ data: CustodyAccessoryDTO[] }> {
-    return { data: await custodyOfUser(this.prisma, userId) };
+    return { data: await custodyViewOfUser(this.prisma, userId) };
   }
 
   constructor(
@@ -304,19 +307,18 @@ export class VaultService {
         gradingCompany: item.gradingCompany ?? undefined,
         gradeValue: item.gradeValue ?? undefined,
         ownershipStatus: item.ownershipStatus,
-        status: item.status,
+        // EXCEPCIÓN `_4` §4.1 (dueño 2026-12-15; ESP-R3-2: motivo `pending` («en proceso», mismo hint que `not_in_custody` en el front), no `not_in_custody`): una pieza con caso «Por reponer» abierto se ve NORMAL (en custodia, sin `replacement`).
+        status: openCase ? 'in_custody' : item.status,
         // v1.17: etapa del envío activo, deep-link y flag anti doble-retiro.
         shipmentState,
         activeShipmentId,
         withdrawable,
-        withdrawableReason,
+        withdrawableReason: customerReasonOf(withdrawableReason, openCase ? 'in_custody' : item.status),
         // v2.1.6 (S48-M2): el cliente NO es `vault_operator+`, así que la PROCEDENCIA no viaja. Su
         // bóveda es superficie autenticada pero no operativa: el dueño de la carta necesita el VALOR
         // y su frescura, no de qué feed salió ni si alguien lo fijó a mano.
         referenceValue: toPublicPriceInfo(referenceValue),
-        replacement: openCase
-          ? { status: 'open', reason: openCase.missingReason, since: openCase.openedAt.toISOString(), refund: null }
-          : null,
+        // ⛔ sin clave `replacement` (ni `null`): el caso abierto es invisible al cliente (`_4` §4.1/§4.5d); el panel lo ve en `GET /admin/replacement-cases`
         // v1.42 (BLOQ-2a): campos de sellado (solo sealed; {} en raw/graded).
         ...sealedFields,
       });
@@ -579,6 +581,8 @@ export class VaultService {
     const referenceValue = (await this.patrimony.valuePieces([item])).get(item.id) ?? { status: 'pending' };
     // v1.22-2 / N-15 (§4.22a-6): displayFinishes del detalle usa los acabados priceados de la carta.
     const pricedByCard = await this.pricing.getPricedRawFinishesBatch([item.cardId]);
+    // `_4` §4.5d: con un caso «Por reponer» abierto el cliente ve el estado normal de custodia (nunca `damaged`/`lost`).
+    const openCase = (await this.prisma.replacementCase.count({ where: { originalInventoryItemId: item.id, status: 'open' } })) > 0;
     return {
       inventoryItemId: item.id,
       folio: item.folio,
@@ -592,7 +596,7 @@ export class VaultService {
       // (la imagen es la de catálogo remota de pokemontcg.io, en CardDTO).
       certNumber: item.certNumber ?? undefined,
       ownershipStatus: item.ownershipStatus,
-      status: item.status,
+      status: openCase ? ('in_custody' as const) : item.status,
       // v2.1.6 (S48-M2): ídem — sin procedencia fuera de `vault_operator+`.
       referenceValue: toPublicPriceInfo(referenceValue),
       movements: item.movements,

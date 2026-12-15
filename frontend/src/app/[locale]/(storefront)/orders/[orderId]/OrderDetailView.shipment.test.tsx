@@ -71,7 +71,7 @@ describe('PS-UI-1 · nunca «Liquidada» al cliente', () => {
 });
 
 describe('§37.12 · «Tu envío»', () => {
-  it('paquetería, guía copiable, progreso, destino SIN calle ni teléfono, referencia y las cartas que no salieron', async () => {
+  it('paquetería, guía copiable, progreso, destino SIN calle ni teléfono, referencia y la carta reembolsada', async () => {
     renderWithProviders(<OrderDetailView orderId={MOCK_DIRECT_SHIP_ORDER.id} />, 'es');
 
     const block = await screen.findByTestId('order-shipment');
@@ -81,13 +81,14 @@ describe('§37.12 · «Tu envío»', () => {
     expect(within(block).getByTestId('order-ship-to')).toHaveTextContent('Para Ash Ketchum · Ciudad de México, CDMX · CP 03100');
     expect(block).not.toHaveTextContent(/Tel|Calle/);
     expect(block).toHaveTextContent('Referencia del envío: shp-7008');
-    expect(within(block).getByTestId('order-shipment-missing')).toHaveTextContent('1 carta de este envío no salió; te devolvimos su dinero (ver abajo).');
+    expect(within(block).queryByTestId('order-shipment-missing')).toBeNull(); // `_4` §4.1: sin conteo de faltantes
+    expect(block.textContent).not.toMatch(/no salió|faltante/i);
     // Stepper con el paso actual = publicStatus (guia).
     const current = within(block).getByRole('listitem', { current: 'step' });
     expect(current).toHaveTextContent('GUÍA GENERADA');
 
-    // La carta que no salió (§37.7): «No salió · te devolvimos MX$314.58» + motivo; y el encabezado parcial.
-    expect(screen.getByTestId('item-refund')).toHaveTextContent('No salió · te devolvimos MX$314.58 · no la encontramos');
+    // `_4` §4.1: la carta reembolsada (ejecutado) dice «Reembolsada · MX$314.58», SIN razón; y el encabezado parcial.
+    expect(screen.getByTestId('item-refund')).toHaveTextContent(/^Reembolsada · MX\$314\.58$/);
     expect(screen.getByTestId('order-refunded-partial')).toHaveTextContent('Te devolvimos MX$314.58 de este pedido.');
   });
 

@@ -406,26 +406,42 @@ export interface CustodyAccessoryDTO {
 
 /** Σ `custodyQty` por accesorio de UN usuario, con el desglose por pedido. Solo filas con unidades en el cajón. */
 export async function custodyOfUser(db: Pick<Tx, 'vaultPlacementAccessoryItem'>, userId: string): Promise<CustodyAccessoryDTO[]> {
+  return custodyRowsOf(db, userId, false);
+}
+
+/**
+ * `_4` §4.5c (R4) — «Mis accesorios» del CLIENTE (`GET /vault/accessories`): cuenta igual que «Tu cajón»; el faltante de colocación EN CURSO
+ * (reembolso aún no `succeeded`) NO se descuenta. ⛔ NO sirve para decidir qué se puede retirar (`custodyOfUser`: esa unidad no está).
+ */
+export async function custodyViewOfUser(db: Pick<Tx, 'vaultPlacementAccessoryItem'>, userId: string): Promise<CustodyAccessoryDTO[]> {
+  return custodyRowsOf(db, userId, true);
+}
+
+async function custodyRowsOf(db: Pick<Tx, 'vaultPlacementAccessoryItem'>, userId: string, includeMissingInProgress: boolean): Promise<CustodyAccessoryDTO[]> {
   const rows = await db.vaultPlacementAccessoryItem.findMany({
     where: {
-      custodyQty: { gt: 0 },
+      ...(includeMissingInProgress ? { OR: [{ custodyQty: { gt: 0 } }, { missingQty: { gt: 0 } }] } : { custodyQty: { gt: 0 } }),
       // B2 (§2.6c): un pedido reembolsado en total o en contracargo no deja custodia visible.
-      placement: { status: 'placed', order: { userId, status: { notIn: ['refunded', 'chargeback'] }, refunds: { none: { kind: 'order_full', status: { not: 'failed' } } } } },
+      placement: { ...(includeMissingInProgress ? {} : { status: 'placed' as const }), order: { userId, status: { notIn: ['refunded', 'chargeback'] }, refunds: { none: { kind: 'order_full', status: { not: 'failed' } } } } },
     },
     select: {
       custodyQty: true,
+      missingQty: true,
+      refund: { select: { status: true } },
       accessory: { select: { id: true, name: true, category: true, photoVersion: true } },
       placement: { select: { placedAt: true, order: { select: { id: true, orderNumber: true } } } },
     },
   });
   const by = new Map<string, CustodyAccessoryDTO>();
   for (const r of rows) {
+    const units = r.custodyQty + (includeMissingInProgress && r.refund?.status !== 'succeeded' ? r.missingQty : 0);
+    if (units <= 0) continue;
     const a = by.get(r.accessory.id) ?? { accessoryId: r.accessory.id, name: r.accessory.name, category: r.accessory.category, photo: r.accessory.photoVersion ? photoDTO(r.accessory.id, r.accessory.photoVersion) : null, units: 0, lines: [] };
-    a.units += r.custodyQty;
+    a.units += units;
     const o = r.placement.order;
     const line = a.lines.find((x) => x.orderId === o.id);
-    if (line) line.units += r.custodyQty;
-    else a.lines.push({ orderId: o.id, orderNumber: o.orderNumber, units: r.custodyQty });
+    if (line) line.units += units;
+    else a.lines.push({ orderId: o.id, orderNumber: o.orderNumber, units });
     by.set(r.accessory.id, a);
   }
   return [...by.values()].sort((x, y) => cmp(x.name, y.name) || cmp(x.accessoryId, y.accessoryId));

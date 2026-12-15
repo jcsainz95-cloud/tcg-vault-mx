@@ -73,7 +73,7 @@ describe('DCO-F6 · 💰 el front no suma ni multiplica la rebaja (§DSC.6 v1.11
     ['src/app/[locale]/(storefront)/checkout/CheckoutLines.tsx', /unitPriceBeforeDiscountCents\s*\?\?\s*item\.unitPriceCents/],
     ['src/app/[locale]/(storefront)/orders/[orderId]/OrderDetailView.tsx', /unitPriceBeforeDiscountCents\s*\?\?\s*it\.unitPriceCents/],
     ['src/app/[locale]/pedido/PublicOrderTracking.tsx', /unitPriceBeforeDiscountCents\s*\?\?\s*item\.unitPriceCents/],
-    ['src/app/[locale]/pedido/PublicOrderTracking.tsx', /lineTotalBeforeDiscountCents\s*\?\?\s*l\.lineTotalCents/],
+    ['src/components/domain/OrderAccessoryLines.tsx', /lineTotalBeforeDiscountCents\s*\?\?\s*l\.lineTotalCents/], // bloque compartido (antes en PublicOrderTracking)
     ['src/app/[locale]/(admin)/admin/m3/[orderId]/M3OrderDetailView.tsx', /unitPriceBeforeDiscountCents\s*\?\?\s*it\.unitPriceCents/],
     ['src/app/[locale]/(admin)/admin/m3/[orderId]/M3OrderDetailView.tsx', /lineTotalBeforeDiscountCents\s*\?\?\s*l\.lineTotalCents/],
     ['src/app/[locale]/(storefront)/checkout/AccessoryCartLines.tsx', /lineTotalBeforeDiscountCents\s*\?\?\s*l\.lineTotalCents/],

@@ -59,7 +59,7 @@ describe('StorefrontHeader — sesión', () => {
    * es el nombre; «Cerrar sesión» sale del header (vive en «Mi cuenta», regla 8) y «Mi cuenta»
    * ocupa el mismo hueco con el mismo rótulo (→ /account).
    */
-  it('CA-1: con sesión el nav tiene exactamente seis entradas, sin nombre ni «Cerrar sesión»', async () => {
+  it('CA-1: con sesión el nav tiene exactamente siete entradas, sin nombre ni «Cerrar sesión»', async () => {
     setStoredUser(user);
     renderWithProviders(<StorefrontHeader />, 'es');
 
@@ -67,7 +67,7 @@ describe('StorefrontHeader — sesión', () => {
     expect(account).toHaveAttribute('href', '/account');
     const nav = account.closest('nav') as HTMLElement;
     const labels = Array.from(nav.querySelectorAll('a')).map((a) => a.textContent?.trim());
-    expect(labels).toEqual(['Comprar', 'Vende tus cartas', 'Meta Battle Decks', 'Mi bóveda', 'Compras y ventas', 'Mi cuenta']);
+    expect(labels).toEqual(['Comprar', 'Vende tus cartas', 'Meta Battle Decks', 'Mi bóveda', 'Lista de deseos', 'Compras y ventas', 'Mi cuenta']);
     expect(screen.getByRole('link', { name: 'Meta Battle Decks' })).toHaveAttribute('href', '/decks-meta');
     expect(screen.queryByText('Ash Ketchum')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Cerrar sesión/ })).not.toBeInTheDocument();

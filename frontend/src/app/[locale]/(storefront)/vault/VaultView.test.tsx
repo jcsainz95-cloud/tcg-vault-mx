@@ -117,11 +117,11 @@ describe('VaultView · pestaña Master set (v1.20, vista (iii))', () => {
  * aterrizaje «Retiro solicitado» que deja /shipments al pagar.
  */
 describe('VaultView · pestaña «Retiros» (§33.4)', () => {
-  it('cinco pestañas con role=tab; el CTA de cabecera dice «Solicitar retiro» → /shipments', async () => {
+  it('seis pestañas con role=tab; el CTA de cabecera dice «Solicitar retiro» → /shipments', async () => {
     renderWithProviders(<VaultView />, 'es');
     await screen.findByText('Blastoise');
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Piezas', 'Master set', 'Sellado', 'Accesorios', 'Retiros']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Piezas', 'Tu cajón', 'Master set', 'Sellado', 'Accesorios', 'Retiros']);
     expect(screen.getByRole('tab', { name: 'Piezas' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('link', { name: 'Solicitar retiro' })).toHaveAttribute('href', '/shipments');
     // El «Retirar» por pieza no cambia (§33.4).
@@ -156,10 +156,11 @@ describe('VaultView · pestaña «Retiros» (§33.4)', () => {
     renderWithProviders(<VaultView />, 'es');
     await screen.findByText('Blastoise');
     const pieces = screen.getByRole('tab', { name: 'Piezas' });
-    const master = screen.getByRole('tab', { name: 'Master set' });
+    const master = screen.getByRole('tab', { name: 'Tu cajón' }); // 2.ª de 6 (§BOVEDA-WA-ACC_4 §4.4)
     const withdrawals = screen.getByRole('tab', { name: 'Retiros' });
     expect(pieces).toHaveAttribute('tabindex', '0');
     expect(master).toHaveAttribute('tabindex', '-1');
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
 
     pieces.focus();
     fireEvent.keyDown(pieces, { key: 'ArrowRight' });
@@ -255,27 +256,12 @@ describe('VaultView · v1.80.7 · chip y hint por `withdrawableReason`', () => {
     expect(screen.queryByText(/Ya no está en tu bóveda/)).not.toBeInTheDocument();
   });
 
-  it('`replacing` (con `replacement` abierto) ⇒ «La estamos reponiendo» + motivo; hint «se está reponiendo»', async () => {
-    serve({
-      status: 'lost',
-      withdrawable: false,
-      withdrawableReason: 'replacing',
-      replacement: { status: 'open', reason: 'not_found', refund: null },
-    });
-    renderWithProviders(<VaultView />, 'es');
-    const chip = await screen.findByTestId('item-replacing');
-    expect(chip).toHaveTextContent('La estamos reponiendo');
-    expect(chip).toHaveTextContent('No la encontramos al prepararla.');
-    expect(screen.getByRole('button', { name: /Retirar — Esta carta se está reponiendo/ })).toBeDisabled();
-    expect(screen.queryByTestId('item-origin-refunded-chip')).not.toBeInTheDocument();
-  });
-
-  it('`replacing` SIN `replacement` (backend anterior) ⇒ el chip solo, sin frase de motivo', async () => {
-    serve({ status: 'lost', withdrawable: false, withdrawableReason: 'replacing' });
-    renderWithProviders(<VaultView />, 'es');
-    const chip = await screen.findByTestId('item-replacing');
-    expect(chip).toHaveTextContent('La estamos reponiendo');
-    expect(chip).not.toHaveTextContent('No la encontramos');
+  it('`_4` §4.1: un servidor que aún mandara `replacement` NO pinta reposición ni palabras de faltante (excepción del dueño)', async () => {
+    serve({ status: 'in_custody', replacement: { status: 'open', reason: 'not_found', refund: null } } as Partial<HoldingDTO>);
+    const { container } = renderWithProviders(<VaultView />, 'es');
+    await screen.findByRole('link', { name: 'Retirar' });
+    expect(screen.queryByTestId('item-replacing')).not.toBeInTheDocument();
+    expect(container.textContent ?? '').not.toMatch(/repon|reemplaz|faltante|no la encontramos|dañada/i);
   });
 
   it('`in_withdrawal` ⇒ badge EN RETIRO, hint «ya está en un retiro en curso», sin chip', async () => {
@@ -299,7 +285,6 @@ describe('VaultView · v1.80.7 · chip y hint por `withdrawableReason`', () => {
 
   it('withdrawableHintKey: una clave por motivo; sin motivo cae a `shipmentState`', () => {
     expect(withdrawableHintKey('origin_refunded', false)).toBe('item.originRefundedBody');
-    expect(withdrawableHintKey('replacing', false)).toBe('item.replacingHint');
     expect(withdrawableHintKey('in_withdrawal', false)).toBe('inWithdrawalHint');
     expect(withdrawableHintKey('pending', false)).toBe('onlySettled');
     expect(withdrawableHintKey('not_in_custody', false)).toBe('onlySettled');
