@@ -464,7 +464,7 @@ export function ShipmentsQueue({
       <InPersonDialog
         target={
           personConfirm
-            ? { id: personConfirm.id, ref: refOf(personConfirm), recipient: recipientLabel(personConfirm), feeCents: personConfirm.shippingFeeChargedCents ?? 0 }
+            ? { id: personConfirm.id, ref: refOf(personConfirm), recipient: recipientLabel(personConfirm), feeCents: personConfirm.shippingFeeChargedCents ?? 0, ...(personConfirm.fulfillment === 'pickup_lak' ? { pickupLak: true } : {}) }
             : null
         }
         onClose={() => setPersonConfirm(null)}

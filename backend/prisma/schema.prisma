@@ -2059,6 +2059,11 @@ model ShipmentRequest {
   // §BOVEDA-WA-ACC (2.6, BWA-23): la caja del retiro (solo informa; la tarifa no cambia). CHECK `shipment_box_review`: `boxReview ⇒ boxSnapshot NOT NULL`.
   boxSnapshot               Json?
   boxReview                 Boolean              @default(false)
+  // §BOVEDA-LAK (API_CONTRACT_BOVEDA_LAK §2.5): retiro de bóveda que se RECOGE en Lak con cita por WhatsApp. `ship` = el de siempre (filas viejas).
+  // CHECK `ShipmentRequest_pickup_lak_chk`: `pickup_lak ⇒ trackingNumber NULL ∧ shippingFeeCents = 0`. El sello de entrega lo pone el servidor (sin captura manual).
+  fulfillment               OrderFulfillment     @default(ship)
+  pickupDeliveredAt         DateTime?
+  deliveredByUserId         String? // de la SESIÓN. Sin FK dura (patrón AuditLog)
   shippingIvaSource         ShippingIvaSource?
   carrierStatus             CarrierStatus? // último estado CRUDO (null ⇔ manual o sin sondeo)
   carrierStatusAt           DateTime? // instante del ÚLTIMO CAMBIO de carrierStatus

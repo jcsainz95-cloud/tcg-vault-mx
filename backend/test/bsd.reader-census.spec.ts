@@ -158,6 +158,11 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/shipments/shipments.service.ts listMine#findMany#1': [O, 'lista de CLIENTE (`GET /shipments`); redundante con el CHECK a propósito'],
   'src/modules/shipments/shipments.service.ts adminList#findMany#1': [O, 'lista admin (§BSD.4.2: no incluye la fila de entrada)'],
   'src/modules/shipments/shipments.service.ts adminList#count#1': [O, 'lista admin: total'],
+  // §BOVEDA-LAK: solo retiros `fulfillment='pickup_lak'` (la guía de ENTRADA del buylist nace `ship` por DEFAULT y nunca se recoge en Lak).
+  'src/modules/payments/spei/pickup.service.ts runVault#findMany#1': [O, 'job pickup-reminder: retiros de bóveda `pickup_lak` en `picking` (la guía de entrada es siempre `ship`)'],
+  'src/modules/payments/spei/pickup.service.ts dailySummary#count#1': [O, 'informe diario: retiros `pickup_lak` por recoger (la guía de entrada es siempre `ship`)'],
+  'src/modules/payments/spei/pickup.service.ts dailySummary#findFirst#1': [O, 'informe diario: el retiro `pickup_lak` más antiguo por recoger'],
+  'src/modules/payments/spei/pickup.service.ts dailySummary#count#2': [O, 'informe diario: retiros `pickup_lak` con 30 días sin recoger'],
   'src/modules/shipments/shipments.service.ts pickingList#findMany#1': [O, 'cola de preparación (picking list)'],
   // §2.6i: el candado del retiro lo toma el cuerpo único de `vault-accessory-stock.ts` (paquete → retiro → pedido → línea).
   'src/modules/orders/vault-accessory-stock.ts lockShipmentRows#sql#1': [K, 'FOR UPDATE por id (candado 2 del orden único §2.6i)'],

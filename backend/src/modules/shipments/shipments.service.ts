@@ -109,6 +109,8 @@ import { labelSourceOf } from './label-source';
 import { compareBySetThenNumber } from '../../common/set-order';
 import { LABEL_SUBJECT_SELECT, OUTBOUND_ONLY, OutboundAdminShipmentKind, adminKindOf, isBuylistInbound, labelSubjectOf } from './label-subject';
 import { OriginSnapshotDial, inboundChargedOf } from './label-inbound';
+import { PickupService } from '../payments/spei/pickup.service';
+import { vaultPickupDtoOf } from '../orders/lak-pickup';
 
 /** ⭐ v1.80.12 (§M4-SHIP.19.20.1) — el bloque `address` de `AdminShipmentDTO`. */
 export interface ShipmentAddressStateDTO {
@@ -436,6 +438,9 @@ function toAdminShipmentRow(s: ShipmentRequest) {
     pickingAt: s.pickingAt,
     shippedAt: s.shippedAt,
     deliveredAt: s.deliveredAt,
+    // §BOVEDA-LAK (4.3): el sello de la entrega en persona de un retiro que se recogió (el servidor lo pone; sin captura manual).
+    pickupDeliveredAt: s.pickupDeliveredAt,
+    deliveredByUserId: s.deliveredByUserId,
   };
 }
 
@@ -470,6 +475,9 @@ export class ShipmentsService {
     private readonly discounts?: DiscountsService,
     // 💰 §2.6d(a): ejecuta el reembolso del envío de un retiro pagado y vaciado. `@Optional()` por los unitarios legacy.
     @Optional() private readonly refundLedger?: RefundLedgerService,
+    // §BOVEDA-LAK (3.1/3.4/4.3): los correos «Cómo recoger», «listo para recoger» y «Entrega registrada» de un retiro `pickup_lak`.
+    // `@Optional()` por los unitarios legacy; best-effort (⛔ un fallo de correo no deshace el retiro ni la entrega).
+    @Optional() private readonly pickup?: PickupService,
   ) {}
 
   private requireDiscounts(): DiscountsService {
@@ -592,8 +600,35 @@ export class ShipmentsService {
     return originsBeingRefunded(this.prisma, userId, inventoryItemIds);
   }
 
-  async quote(userId: string, inventoryItemIds: string[], addressId: string, opts: { discountCode?: unknown; ip?: string | null; accessories?: readonly WithdrawWant[] } = {}) {
-    const address = await this.validateAddress(userId, addressId);
+  /** §BOVEDA-LAK (2.4): `lak_pickup_enabled=off` ⇒ `422 PICKUP_DISABLED` (el mismo interruptor de emergencia de §LAK). */
+  private async assertPickupEnabled(): Promise<void> {
+    if ((await this.settings.get<boolean>(SettingKey.LAK_PICKUP_ENABLED)) === false) {
+      throw BusinessException.validation('PICKUP_DISABLED', 'In-person pickup is not available right now; ship it instead.');
+    }
+  }
+
+  /** §BOVEDA-LAK (2.1): el `addressId` de un retiro que SE ENVÍA. Sin él y con `ship` explícito ⇒ `400 VALIDATION_ERROR {field:'fulfillment'}`. */
+  private requireShipAddressId(addressId: string | undefined, fulfillment: 'ship' | 'pickup_lak' | undefined): string {
+    if (typeof addressId === 'string' && addressId.length > 0) return addressId;
+    throw BusinessException.badRequest('VALIDATION_ERROR', 'addressId is required unless fulfillment is pickup_lak', { field: fulfillment === 'ship' ? 'fulfillment' : 'addressId' });
+  }
+
+  /** §BOVEDA-LAK: el desglose de recoger en Lak — los cuatro importes en 0 (sin contraprestación no hay IVA ni comisión). */
+  private async pickupBreakdown() {
+    return this.zeroWithdrawalBreakdown(await this.breakdown());
+  }
+
+  /** §BOVEDA-LAK (2.2): cotización de un retiro que se RECOGE. ⛔ Sin dirección, sin paquetería (ni Skydropx/FedEx/§ENV3), sin caja, sin código de descuento (nada que descontar). */
+  private async pickupQuote(userId: string, inventoryItemIds: string[], opts: { accessories?: readonly WithdrawWant[] }) {
+    await this.assertPickupEnabled();
+    const { eligibleItemIds, ineligible } = await this.classifyItems(userId, inventoryItemIds);
+    const acc = opts.accessories && opts.accessories.length > 0 ? { ineligibleAccessories: await this.insufficientCustody(userId, opts.accessories) } : {};
+    return { breakdown: await this.pickupBreakdown(), eligibleItemIds, ineligible, fulfillment: 'pickup_lak' as const, ...acc };
+  }
+
+  async quote(userId: string, inventoryItemIds: string[], addressId: string | undefined, opts: { discountCode?: unknown; ip?: string | null; accessories?: readonly WithdrawWant[]; fulfillment?: 'ship' | 'pickup_lak' } = {}) {
+    if (opts.fulfillment === 'pickup_lak') return this.pickupQuote(userId, inventoryItemIds, opts);
+    const address = await this.validateAddress(userId, this.requireShipAddressId(addressId, opts.fulfillment));
     this.assertRecipientName(address); // v1.67: misma regla que `create` (lectura y escritura)
     const { eligibleItemIds, ineligible } = await this.classifyItems(userId, inventoryItemIds);
     const breakdown = await this.breakdown();
@@ -638,31 +673,20 @@ export class ShipmentsService {
   async create(
     userId: string,
     inventoryItemIds: string[],
-    addressId: string,
+    addressId: string | undefined,
     idempotencyKey?: string,
     // 💰 v1.110⟨descuentos⟩ (§DSC.8): código de envío gratis + IP del límite de intentos. Sin código ⇒ la conducta de hoy.
-    opts: { discountCode?: unknown; ip?: string | null; accessories?: readonly WithdrawWant[] } = {},
+    opts: { discountCode?: unknown; ip?: string | null; accessories?: readonly WithdrawWant[]; fulfillment?: 'ship' | 'pickup_lak' } = {},
   ) {
+    if (opts.fulfillment === 'pickup_lak') return this.createPickup(userId, inventoryItemIds, opts.accessories ?? []);
     const code = normalizeDiscountCode(opts.discountCode);
     const accessories = opts.accessories ?? [];
     const throttleKeys = code !== null ? await this.requireDiscounts().openAttempt({ ip: opts.ip ?? null, userId }) : [];
-    const address = await this.validateAddress(userId, addressId);
+    const address = await this.validateAddress(userId, this.requireShipAddressId(addressId, opts.fulfillment));
     // v1.67: rechazo ANTES de la tx serializable y ANTES del PaymentIntent (contrato §5).
     const recipientName = this.assertRecipientName(address);
     const { ineligible } = await this.classifyItems(userId, inventoryItemIds);
-    if (ineligible.length > 0) {
-      // Prioridad de reporte: settled → in_custody → not_found. Todos 422 (validación).
-      // SEC-H1: `ITEM_NOT_IN_CUSTODY` cubre el intento de re-retirar un item ya `withdrawn`.
-      const reasons = new Set(ineligible.map((i) => i.reason));
-      const code: ErrorCodeType = reasons.has('ITEM_NOT_SETTLED')
-        ? 'ITEM_NOT_SETTLED'
-        : reasons.has('ITEM_NOT_IN_CUSTODY')
-          ? 'ITEM_NOT_IN_CUSTODY'
-          : reasons.has('origin_refunded')
-            ? 'ITEM_ORIGIN_REFUNDED'
-            : 'NOT_FOUND';
-      throw BusinessException.validation(code, 'Some items are not eligible', { ineligible });
-    }
+    this.throwIfIneligible(ineligible);
     // ⭐ v1.81 (M-64, §M4-SHIP.19.5, criterio 235): una dirección vieja de la libreta (`complete=false`) no sirve
     // para un retiro hasta completarla. ANTES de la tx y del PaymentIntent. Va DESPUÉS de
     // la elegibilidad de las piezas: «esa pieza ya no es tuya» (`NOT_FOUND`, `ITEM_ORIGIN_REFUNDED`…) manda sobre la dirección
@@ -805,6 +829,77 @@ export class ShipmentsService {
   }
 
   /**
+   * Prioridad de reporte: settled → in_custody → origin_refunded → not_found. Todos 422 (validación).
+   * SEC-H1: `ITEM_NOT_IN_CUSTODY` cubre el intento de re-retirar un item ya `withdrawn`.
+   */
+  private throwIfIneligible(ineligible: { inventoryItemId: string; reason: string }[]): void {
+    if (ineligible.length === 0) return;
+    const reasons = new Set(ineligible.map((i) => i.reason));
+    const code: ErrorCodeType = reasons.has('ITEM_NOT_SETTLED')
+      ? 'ITEM_NOT_SETTLED'
+      : reasons.has('ITEM_NOT_IN_CUSTODY')
+        ? 'ITEM_NOT_IN_CUSTODY'
+        : reasons.has('origin_refunded')
+          ? 'ITEM_ORIGIN_REFUNDED'
+          : 'NOT_FOUND';
+    throw BusinessException.validation(code, 'Some items are not eligible', { ineligible });
+  }
+
+  /**
+   * 💰 §BOVEDA-LAK (2.1–2.5) — el retiro que se RECOGE en Lak con cita por WhatsApp. Misma elegibilidad que el envío y MISMA tx
+   * serializable (anti-doble-retiro + CAS de custodia de los accesorios, `WA_ACC §2.6b`); ⛔ sin dirección, sin cotización de paquetería ni caja,
+   * sin PaymentIntent y sin guía: total MX$0.00 y nace `picking` (lo que el webhook hace a un retiro pagado; misma rama que el código que deja 0).
+   * `addressSnapshot = {pickup:'lak'}` (sin datos personales). La CHECK `ShipmentRequest_pickup_lak_chk` lo respalda en la base.
+   */
+  private async createPickup(userId: string, inventoryItemIds: string[], accessories: readonly WithdrawWant[]) {
+    await this.assertPickupEnabled();
+    const { ineligible } = await this.classifyItems(userId, inventoryItemIds);
+    this.throwIfIneligible(ineligible);
+    const breakdown = await this.pickupBreakdown();
+    const row = await runSerializable(
+      this.prisma,
+      async (tx) => {
+        const active = await tx.shipmentItem.findFirst({
+          where: { inventoryItemId: { in: inventoryItemIds }, shipmentRequest: { status: { notIn: ['cancelado', 'entregado'] } } },
+        });
+        if (active) throw BusinessException.conflict('ITEM_IN_ANOTHER_SHIPMENT', 'Item already in a shipment');
+        const now = new Date();
+        const created = await tx.shipmentRequest.create({
+          data: {
+            userId,
+            fulfillment: 'pickup_lak',
+            addressSnapshot: { pickup: 'lak' },
+            status: 'picking',
+            pickingAt: now,
+            shippingFeeCents: 0,
+            ivaCents: 0,
+            processingFeeCents: 0,
+            totalCents: 0,
+            priceConvention: PRICE_CONVENTION_OF_NEW_ROWS,
+            feeConvention: FEE_CONVENTION_OF_NEW_ROWS,
+            items: { create: inventoryItemIds.map((id) => ({ inventoryItemId: id })) },
+          },
+          select: { id: true, folio: true },
+        });
+        // Accesorios y paquete de energías: el MISMO CAS de custodia que el envío (insuficiente ⇒ `409 ACCESSORY_CUSTODY_INSUFFICIENT`, cero escrituras).
+        if (accessories.length > 0) await withdrawFromCustody(tx, userId, created.id, accessories);
+        return created;
+      },
+      { label: 'createPickupShipmentRequest', logger: this.logger },
+    );
+    // POST-commit y best-effort: «Cómo recoger» (idempotente por retiro). ⛔ Un fallo de correo no deshace el retiro.
+    await this.pickup?.sendHowToForShipment(row.id);
+    return {
+      shipmentId: row.id,
+      status: 'picking' as const,
+      breakdown,
+      stripe: null,
+      fulfillment: 'pickup_lak' as const,
+      pickup: vaultPickupDtoOf({ fulfillment: 'pickup_lak', status: 'picking', folio: row.folio }, null),
+    };
+  }
+
+  /**
    * 💰 v1.110⟨descuentos⟩ (§DSC.8, P-DSC-3 = a) — el retiro con código de envío gratis, DENTRO de la tx serializable de
    * `create` (tras el anti-doble-envío): candado del código, conteos, retiro y uso. Total MX$0.00, ⛔ sin PaymentIntent,
    * nace en `picking` (lo que hoy hace el webhook) y el uso se CONSUME aquí (no hay cobro que esperar). `%`/monto ⇒
@@ -898,6 +993,10 @@ export class ShipmentsService {
     return {
       id: s.id,
       status,
+      // §BOVEDA-LAK (3.1/4.3): forma de entrega; `pickup` (dirección + botón de cita por WhatsApp) solo mientras está por recoger; `pickupDeliveredAt` = el comprobante.
+      fulfillment: s.fulfillment,
+      ...(vaultPickupDtoOf(s) ? { pickup: vaultPickupDtoOf(s) } : {}),
+      ...(s.pickupDeliveredAt ? { pickupDeliveredAt: s.pickupDeliveredAt } : {}),
       // §2.6d (BWA-33): motivo de un retiro cancelado por el sistema (`emptied_by_refund`); null en los demás.
       cancelReason: status === 'cancelado' ? (s.cancelReason ?? null) : null,
       // §2.6d (BWA-36): accesorios del retiro con su faltante; ⛔ sin monto mientras no esté reembolsado.
@@ -1112,9 +1211,9 @@ export class ShipmentsService {
       }),
       this.prisma.shipmentRequest.count({ where }),
     ]);
-    const overdue = await this.pickupOverdueOrderIds(data.map((s) => s.orderId));
+    const overdue = await this.pickupOverdueOrderIds(data.map((s) => s.orderId), data.filter((s) => s.fulfillment === 'pickup_lak').map((s) => s.id));
     const rows = [];
-    for (const s of data) rows.push({ ...this.withAdminKind(s, s.orderId != null && overdue.has(s.orderId)), ...(await this.adminIdentity(s)), ...(await this.labelFieldsOf(s, actorRole ?? null)) });
+    for (const s of data) rows.push({ ...this.withAdminKind(s, ShipmentsService.isPickupOverdue(s, overdue)), ...(await this.adminIdentity(s)), ...(await this.labelFieldsOf(s, actorRole ?? null)) });
     return { data: rows, page, pageSize, total };
   }
 
@@ -1375,9 +1474,9 @@ export class ShipmentsService {
     const requesters = requesterIds.length ? await this.prisma.user.findMany({ where: { id: { in: requesterIds } }, select: { id: true, name: true } }) : [];
     const names = new Map(requesters.map((u) => [u.id, nullIfBlank(u.name)]));
     const refunds: PaymentRefundDTO[] = refundRows.map((r) => RefundLedgerService.toDto(r, names.get(r.requestedByUserId) ?? null));
-    const overdueDetail = await this.pickupOverdueOrderIds([shipment.orderId]);
+    const overdueDetail = await this.pickupOverdueOrderIds([shipment.orderId], shipment.fulfillment === 'pickup_lak' ? [shipment.id] : []);
     return {
-      ...this.withAdminKind(shipment, shipment.orderId != null && overdueDetail.has(shipment.orderId)),
+      ...this.withAdminKind(shipment, ShipmentsService.isPickupOverdue(shipment, overdueDetail)),
       // ⭐ rev BSD-1 (§BSD.5): `inbound` solo en la guía de ENTRADA (`null` en salida).
       inbound: await this.inboundOf(shipment),
       ...(await this.adminIdentity(shipment)),
@@ -1414,12 +1513,28 @@ export class ShipmentsService {
     };
   }
 
-  /** §LAK: ids de pedido con la marca `OrderNotice kind='pickup_overdue'` — UNA consulta por página (sin N+1). */
-  private async pickupOverdueOrderIds(orderIds: (string | null)[]): Promise<Set<string>> {
+  /** §LAK / §BOVEDA-LAK: ¿lleva la marca de 30 días sin recoger? Retiro que se recoge ⇒ por su id; pedido ⇒ por el id del pedido. */
+  private static isPickupOverdue(s: { id: string; orderId: string | null; fulfillment: OrderFulfillment }, marks: Set<string>): boolean {
+    return s.fulfillment === 'pickup_lak' ? marks.has(s.id) : s.orderId != null && marks.has(s.orderId);
+  }
+
+  /**
+   * §LAK: ids de pedido con la marca `OrderNotice kind='pickup_overdue'` — UNA consulta por página (sin N+1).
+   * §BOVEDA-LAK (3.5): el retiro de bóveda que se recoge lleva la suya, `kind='vpickup_overdue'` con `orderId = ShipmentRequest.id`.
+   */
+  private async pickupOverdueOrderIds(orderIds: (string | null)[], vaultShipmentIds: string[] = []): Promise<Set<string>> {
     const ids = [...new Set(orderIds.filter((x): x is string => x != null))];
-    if (ids.length === 0) return new Set();
-    const rows = await this.prisma.orderNotice.findMany({ where: { orderId: { in: ids }, kind: 'pickup_overdue' }, select: { orderId: true } });
-    return new Set(rows.map((r) => r.orderId));
+    const out = new Set<string>();
+    if (ids.length > 0) {
+      const rows = await this.prisma.orderNotice.findMany({ where: { orderId: { in: ids }, kind: 'pickup_overdue' }, select: { orderId: true } });
+      for (const r of rows) out.add(r.orderId);
+    }
+    // Una segunda consulta SOLO si la página trae retiros que se recogen (sin ellos, la forma de siempre: una consulta, sin N+1).
+    if (vaultShipmentIds.length > 0) {
+      const rows = await this.prisma.orderNotice.findMany({ where: { orderId: { in: vaultShipmentIds }, kind: 'vpickup_overdue' }, select: { orderId: true } });
+      for (const r of rows) out.add(r.orderId);
+    }
+    return out;
   }
 
   /**
@@ -1451,7 +1566,7 @@ export class ShipmentsService {
       ),
       orderNumber: order?.orderNumber ?? undefined,
       // §LAK A.1.4 (anexo, CAMBIOS-BACKEND 1): forma de entrega y marca de 30 días sin recoger (bóveda y pedidos viejos ⇒ `ship`/`false`).
-      fulfillment: (order?.fulfillment ?? 'ship') as OrderFulfillment,
+      fulfillment: (s.fulfillment === 'pickup_lak' ? 'pickup_lak' : (order?.fulfillment ?? 'ship')) as OrderFulfillment,
       pickupOverdue,
       // §PERSONA: lo que el cliente PAGÓ de flete (lectura; ⛔ no se reembolsa solo): el pedido directo lo cobra en su `Order`
       // (la fila del envío lleva 0 a propósito); el retiro de bóveda, en la fila del envío.
@@ -1553,7 +1668,7 @@ export class ShipmentsService {
     );
     // §LAK A.2 (clase E, derivada de `OrderFulfillment`): «Recoger en persona» vs envío. Un retiro de bóveda y una colocación no son ninguno de los dos pedidos.
     const fulfillmentFilter = parseEnumFilter('fulfillment', fulfillment, Object.values(OrderFulfillment) as readonly OrderFulfillment[]);
-    const where: Prisma.ShipmentRequestWhereInput = { ...OUTBOUND_ONLY, status: 'picking', ...(fulfillmentFilter ? { order: { fulfillment: fulfillmentFilter } } : {}) }; // rev BSD-1 (censo BSD-B23)
+    const where: Prisma.ShipmentRequestWhereInput = { ...OUTBOUND_ONLY, status: 'picking', ...(fulfillmentFilter === 'pickup_lak' ? { OR: [{ fulfillment: 'pickup_lak' as const }, { order: { fulfillment: 'pickup_lak' as const } }] } : fulfillmentFilter ? { order: { fulfillment: fulfillmentFilter } } : {}) }; // rev BSD-1 (censo BSD-B23)
     const dia = ShipmentsService.parseDayFilter(date);
     if (dia) where.requestedAt = dia;
     const shipments = await this.prisma.shipmentRequest.findMany({
@@ -1571,8 +1686,8 @@ export class ShipmentsService {
       },
     });
     const shipRows: ShipPreparationOrderDTO[] = [];
-    const overdue = await this.pickupOverdueOrderIds(shipments.map((sh) => sh.orderId));
-    for (const sh of shipments) shipRows.push(await this.toPreparationOrder(sh, sh.orderId != null && overdue.has(sh.orderId)));
+    const overdue = await this.pickupOverdueOrderIds(shipments.map((sh) => sh.orderId), shipments.filter((sh) => sh.fulfillment === 'pickup_lak').map((sh) => sh.id));
+    for (const sh of shipments) shipRows.push(await this.toPreparationOrder(sh, ShipmentsService.isPickupOverdue(sh, overdue)));
     // ⭐ v1.79 (§M4-VAULT.3) — la SEGUNDA fuente: las colocaciones pendientes (cubeta `vault`). La
     // proyección y las reglas (`P`, `customerDrawers`, preparación) viven en `modules/vault/`: esta
     // cola solo LEE. Mismo `?date=` aplicado a `VaultPlacement.createdAt`.
@@ -1730,9 +1845,10 @@ export class ShipmentsService {
       orderId: s.orderId,
       orderNumber: nullIfBlank(s.order?.orderNumber),
       destination,
-      fulfillment: s.order?.fulfillment ?? 'ship',
+      // §BOVEDA-LAK (3.3): el retiro de bóveda que se recoge también es «Recoger en persona».
+      fulfillment: s.fulfillment === 'pickup_lak' ? 'pickup_lak' : (s.order?.fulfillment ?? 'ship'),
       pickupOverdue,
-      pickupLak: s.order?.fulfillment === 'pickup_lak',
+      pickupLak: s.fulfillment === 'pickup_lak' || s.order?.fulfillment === 'pickup_lak',
       requestedAt: s.requestedAt.toISOString(),
       customer,
       shipTo: { ...snapshot, addressCorrected: s.addressCorrectedAt != null },
@@ -1963,12 +2079,18 @@ export class ShipmentsService {
     const shipment = await this.prisma.shipmentRequest.findUnique({ where: { id } });
     if (!shipment) throw BusinessException.notFound();
     // ⭐ v1.80 (§M4-SHIP.9) — un envío PAGADO no se cancela a mano: `picking|guia` ⇒ 409 con nombre.
-    if (to === 'cancelado' && (shipment.status === 'picking' || shipment.status === 'guia')) {
+    // §BOVEDA-LAK: el retiro que se RECOGE no tiene guía ni paquetería: `guia|enviado` ⇒ 409 (se entrega con «Entregado en persona»); y como NO
+    // se pagó nada, sí se puede cancelar desde `picking` (BLK-9: vuelve a custodia solo lo no reembolsado ni faltante, `returnWithdrawnToCustody`).
+    const isPickup = shipment.fulfillment === 'pickup_lak';
+    if (isPickup && (to === 'guia' || to === 'enviado')) {
+      throw BusinessException.conflict('CONFLICT', `Invalid transition ${shipment.status} -> ${to}: a pickup shipment has no label`);
+    }
+    if (to === 'cancelado' && (shipment.status === 'picking' || shipment.status === 'guia') && !(isPickup && shipment.status === 'picking')) {
       throw BusinessException.conflict('PAID_SHIPMENT_NOT_CANCELLABLE', 'A paid shipment cannot be cancelled by hand', {
         status: shipment.status,
       });
     }
-    const allowed = ShipmentsService.TRANSITIONS[shipment.status] ?? [];
+    const allowed = isPickup && shipment.status === 'picking' ? ['cancelado' as ShipmentStatus] : (ShipmentsService.TRANSITIONS[shipment.status] ?? []);
     if (!allowed.includes(to)) {
       throw BusinessException.conflict(
         'CONFLICT',
@@ -2072,7 +2194,13 @@ export class ShipmentsService {
             trackingNumber: null,
             labelProcessingSince: null,
           },
-          data: { status: 'entregado', deliveredAt: now, labelSource: 'in_person' },
+          data: {
+            status: 'entregado',
+            deliveredAt: now,
+            labelSource: 'in_person',
+            // §BOVEDA-LAK (4.3): el sello del comprobante lo pone el servidor, en la MISMA escritura que gana la entrega.
+            ...(shipment.fulfillment === 'pickup_lak' ? { pickupDeliveredAt: now, deliveredByUserId: actor.id } : {}),
+          },
         });
         if (claimed.count !== 1) throw BusinessException.conflict('CONFLICT', 'Shipment changed; reload and retry');
         // Directo: `picking→shipped` y luego `shipped→delivered`; retiro (§RETIRO-SALIDA): `enviado` saca la pieza
@@ -2093,7 +2221,10 @@ export class ShipmentsService {
       },
       { maxWait: 10_000, timeout: 30_000 },
     );
-    if (result.won) {
+    if (result.won && shipment.fulfillment === 'pickup_lak') {
+      // §BOVEDA-LAK (4.3): UN correo-comprobante («Entrega registrada») en lugar del AV-20; idempotente por retiro, best-effort.
+      await this.pickup?.sendDeliveredForShipment(id);
+    } else if (result.won) {
       await this.claimAndNotify(
         id,
         { where: { deliveredNoticeSentAt: null, labelSource: 'in_person' }, column: 'deliveredNoticeSentAt', value: new Date() },
@@ -2369,6 +2500,8 @@ export class ShipmentsService {
   ) {
     const shipment = await this.prisma.shipmentRequest.findUnique({ where: { id } });
     if (!shipment) throw BusinessException.notFound();
+    // §BOVEDA-LAK: un retiro que se RECOGE no tiene guía (la CHECK de la base también lo impide).
+    if (shipment.fulfillment === 'pickup_lak') throw BusinessException.conflict('CONFLICT', 'A pickup shipment has no label');
     const allowed = ShipmentsService.TRANSITIONS[shipment.status] ?? [];
     // `guia` alcanzable ⇒ la captura AVANZA. Ya en `guia`/posterior ⇒ se conserva el estado. De un
     // terminal del que no sale nada y que no es `guia`/posterior (`cancelado`) ⇒ 409.

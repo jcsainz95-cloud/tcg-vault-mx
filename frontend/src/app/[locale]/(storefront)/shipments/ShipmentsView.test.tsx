@@ -369,7 +369,7 @@ describe('ShipmentsView · dirección incompleta (v1.81)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByTestId('address-incomplete-block')).toBeNull());
-    const radio = screen.getByRole('radio', { checked: true });
+    const radio = screen.getByRole('radio', { checked: true, name: /Calle Falsa/ });
     await waitFor(() => expect(radio).toHaveFocus());
     expect(screen.getByTestId('address-saved-status')).toHaveAttribute('role', 'status');
     expect(screen.getByTestId('address-saved-status')).toHaveTextContent(
@@ -442,5 +442,37 @@ describe('ShipmentsView · alta de dirección prellenada desde la cuenta', () =>
     await waitFor(() => expect(within(dialog).getByLabelText('Teléfono')).toHaveValue('5512345678'));
     expect(within(dialog).getByLabelText('Nombre')).toHaveValue('');
     expect(within(dialog).getByLabelText('Apellidos')).toHaveValue('');
+  });
+});
+
+describe('ShipmentsView · Recoger en Lak (§BOVEDA-LAK)', () => {
+  beforeEach(() => createShipmentMock.mockReset());
+
+  it('«Recoger en Lak (sin costo)»: sin dirección ni cobro, dice WhatsApp y el 55 6489 3921, y crea con fulfillment pickup_lak', async () => {
+    const pickup = { address: 'Lak Rincón Deli, Tlalpan', whatsappUrl: 'https://wa.me/525564893921?text=x' };
+    createShipmentMock.mockResolvedValue({ shipmentId: 's1', status: 'picking', breakdown: {}, stripe: null, fulfillment: 'pickup_lak', pickup });
+    renderWithProviders(<ShipmentsView />, 'es');
+    const row = (await screen.findByText('Blastoise')).closest('label')!;
+    fireEvent.click(row.querySelector('input[type="checkbox"]') as HTMLInputElement);
+    expect(screen.getByRole('radio', { name: 'Enviar a domicilio' })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: 'Recoger en Lak (sin costo)' }));
+    expect(screen.queryByText('Pagar envío y solicitar')).toBeNull();
+    expect(screen.getByTestId('pickup-info')).toHaveTextContent(/WhatsApp.*55 6489 3921/);
+    expect(screen.getByTestId('pickup-info')).toHaveTextContent(/30 días/);
+    await screen.findByTestId('pickup-free');
+    const confirm = screen.getByRole('button', { name: 'Confirmar retiro en Lak' });
+    await waitFor(() => expect(confirm).not.toBeDisabled());
+    fireEvent.click(confirm);
+    const done = await screen.findByTestId('pickup-done');
+    expect(createShipmentMock).toHaveBeenCalledWith(expect.any(Array), '', undefined, undefined, 'pickup_lak');
+    expect(within(done).getByTestId('pickup-whatsapp')).toHaveAttribute('href', pickup.whatsappUrl);
+    expect(routerPush).not.toHaveBeenCalled();
+  });
+
+  it('en EN el mismo aviso nombra WhatsApp y el número de trabajo', async () => {
+    renderWithProviders(<ShipmentsView />, 'en');
+    await screen.findByText('Blastoise');
+    fireEvent.click(screen.getByRole('radio', { name: 'Pick up at Lak (free)' }));
+    expect(screen.getByTestId('pickup-info')).toHaveTextContent(/WhatsApp.*55 6489 3921/);
   });
 });

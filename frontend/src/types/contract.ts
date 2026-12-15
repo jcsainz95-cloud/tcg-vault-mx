@@ -1680,6 +1680,14 @@ export interface ShipmentQuoteResponse {
   ineligible: { inventoryItemId: string; reason: string }[];
   /** 💰 §DSC.6/§DSC.8 (v1.110): presente SOLO si el request trajo `discountCode`. */
   discount?: DiscountQuoteDTO;
+  /** §BOVEDA-LAK: `pickup_lak` ⇒ recoger en Lak, desglose en ceros (el servidor manda). */
+  fulfillment?: 'ship' | 'pickup_lak';
+}
+
+/** §BOVEDA-LAK 3.1: dirección de Lak + enlace de WhatsApp (cuenta de trabajo) con el folio; solo mientras está por recoger. */
+export interface VaultPickupDTO {
+  address: string;
+  whatsappUrl: string;
 }
 
 export interface ShipmentCreateResponse {
@@ -1693,6 +1701,9 @@ export interface ShipmentCreateResponse {
   stripe: { paymentIntentId: string; clientSecret: string } | null;
   /** 💰 §DSC.8: solo con un código aplicado. */
   discount?: DiscountAppliedDTO;
+  /** §BOVEDA-LAK: retiro de Lak (nace en `picking`, `stripe:null`, sin cobro). */
+  fulfillment?: 'ship' | 'pickup_lak';
+  pickup?: VaultPickupDTO;
 }
 
 /**
@@ -1719,6 +1730,10 @@ export interface ShipmentDTO {
   // ⭐ §19.12 (aditivo, `ClientShipmentDTO`): liga solo si Skydropx la dio; movimientos sin códigos.
   trackingUrl?: string;
   timeline?: CustomerTimelineEventDTO[];
+  /** §BOVEDA-LAK: `pickup_lak` ⇒ sin guía ni cobro de envío; `pickup` solo si aún no se entrega; `pickupDeliveredAt` = comprobante. */
+  fulfillment?: 'ship' | 'pickup_lak';
+  pickup?: VaultPickupDTO;
+  pickupDeliveredAt?: string;
   // v1.17: timestamps por etapa (para la línea de tiempo del rastreo). `requestedAt` == alta del retiro.
   requestedAt?: string;
   pickingAt?: string;

@@ -1035,6 +1035,22 @@
     }
   },
   "shipments": {
+    "pickup": {
+      "disabled": "Recoger en Lak no está disponible por ahora; pide el envío a domicilio.",
+      "legend": "¿Cómo quieres recibirlo?",
+      "ship": "Enviar a domicilio",
+      "lak": "Recoger en Lak (sin costo)",
+      "lakHint": "Recoger no cuesta nada: sin envío ni guía.",
+      "whatsappRule": "La cita se agenda por WhatsApp con el número de trabajo 55 6489 3921. Sin cita no se entrega.",
+      "holdRule": "Si no lo recoges en 30 días te avisamos; tu retiro queda apartado, no se cancela solo.",
+      "address": "Dónde: {address}",
+      "cta": "Agendar cita por WhatsApp",
+      "confirm": "Confirmar retiro en Lak",
+      "free": "Sin costo",
+      "created": "Retiro en Lak creado. Agenda tu cita por WhatsApp para recogerlo.",
+      "tag": "Recoger en Lak",
+      "delivered": "Entregado en persona el {date}"
+    },
     "accessories": {
       "title": "Accesorios y energías en tu bóveda",
       "hint": "Salen en el mismo envío que tus cartas: un solo cobro de envío.",
@@ -3577,6 +3593,7 @@
           "button": "Entregado en persona",
           "tag": "Entregado en persona",
           "pickupTag": "Recoger en persona",
+          "pickupLakBody": "Se registra la entrega en persona de este retiro de Lak: sin guía ni cobro de envío. Confirma que ya hubo cita por WhatsApp y que la persona recibió sus cartas y accesorios.",
           "pickupOverdue": "Vencido: 30 días sin recoger",
           "waitingTransferTag": "Esperando transferencia",
           "title": "¿Entregar {ref} en persona?",

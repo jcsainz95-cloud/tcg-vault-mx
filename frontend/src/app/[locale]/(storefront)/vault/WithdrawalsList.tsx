@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { Link } from '@/i18n/navigation';
-import { formatMoneyCents } from '@/lib/format';
+import { formatDateTimeMx, formatMoneyCents } from '@/lib/format';
 import { getDisputes, getShipments } from '@/lib/api';
 import type { ShipmentDTO } from '@/types/contract';
 import { PipelineStepper } from '@/components/ui/PipelineStepper';
@@ -50,6 +50,7 @@ const REQUEST_CTA_CLASS =
  */
 export function WithdrawalsList() {
   const t = useTranslations('shipments');
+  const tp = useTranslations('shipments.pickup');
   const tv = useTranslations('vault');
   const ts = useTranslations('shipmentStage');
   const locale = useLocale() as AppLocale;
@@ -102,18 +103,21 @@ export function WithdrawalsList() {
                       {/* Etapa legible (tabla cliente §5), segundo canal textual del estado. */}
                       <span className="font-mono text-[11px] text-muted">{ts(s.status)}</span>
                     </span>
-                    {s.trackingNumber && (
+                    {s.fulfillment === 'pickup_lak' && (
+                      <span className="font-mono text-[11px] text-text" data-testid={`pickup-tag-${s.id}`}>{tp('tag')}</span>
+                    )}
+                    {s.trackingNumber && s.fulfillment !== 'pickup_lak' && (
                       <span className="font-mono text-[11px] text-muted">
                         {s.carrier} · {t('tracking')} {s.trackingNumber}
                       </span>
                     )}
                     {/* ⭐ §43.11 (FS-11): liga solo si Skydropx la dio. */}
-                    <TrackingLink url={s.trackingUrl} />
+                    {s.fulfillment !== 'pickup_lak' && <TrackingLink url={s.trackingUrl} />}
                   </div>
                   <ShipmentTimeline events={s.timeline} className="mt-2" />
 
                   {/* Destinatario + dirección + total del retiro (contrato §5: addressSnapshot / montos). */}
-                  {(addressSummary(s.addressSnapshot) || s.totalCents != null) && (
+                  {s.fulfillment !== 'pickup_lak' && (addressSummary(s.addressSnapshot) || s.totalCents != null) && (
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-muted">
                       {addressSummary(s.addressSnapshot) && <span>{addressSummary(s.addressSnapshot)}</span>}
                       {addressSummary(s.addressSnapshot) && s.totalCents != null && <span aria-hidden>·</span>}
@@ -121,6 +125,31 @@ export function WithdrawalsList() {
                         <span className="tabular">
                           {t('withdrawalTotal')}: {formatMoneyCents(s.totalCents, locale)}
                         </span>
+                      )}
+                    </div>
+                  )}
+
+                  {s.fulfillment === 'pickup_lak' && (
+                    <div className="rule-note mt-3" data-testid={`pickup-block-${s.id}`}>
+                      {s.pickupDeliveredAt ? (
+                        <p className="text-[13px] text-text">{tp('delivered', { date: formatDateTimeMx(s.pickupDeliveredAt, locale) })}</p>
+                      ) : (
+                        s.pickup && (
+                          <>
+                            <p className="text-[13px] leading-[1.7] text-text">{tp('address', { address: s.pickup.address })}</p>
+                            <p className="mt-1 text-[13px] leading-[1.7] text-muted">{tp('whatsappRule')}</p>
+                            <p className="mt-1 text-[13px] leading-[1.7] text-muted">{tp('holdRule')}</p>
+                            <a
+                              href={s.pickup.whatsappUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              data-testid={`pickup-whatsapp-${s.id}`}
+                              className="mt-3 inline-flex min-h-11 items-center border border-text bg-text px-5 font-mono text-[11px] uppercase tracking-label text-bg focus-visible:shadow-focus"
+                            >
+                              {tp('cta')}
+                            </a>
+                          </>
+                        )
                       )}
                     </div>
                   )}

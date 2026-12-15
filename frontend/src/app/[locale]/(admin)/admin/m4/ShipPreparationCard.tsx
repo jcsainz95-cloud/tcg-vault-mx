@@ -1023,7 +1023,7 @@ export function ShipPreparationCard({
                   className="min-h-[44px]"
                   data-testid={`ship-in-person-${shipmentId}`}
                   onClick={() =>
-                    setPersonTarget({ id: shipmentId, ref, recipient: order.shipTo.recipientName ?? order.customer.fullName })
+                    setPersonTarget({ id: shipmentId, ref, recipient: order.shipTo.recipientName ?? order.customer.fullName, ...(isLak ? { pickupLak: true } : {}) })
                   }
                 >
                   {tm4('statusActions.inPerson.button')}

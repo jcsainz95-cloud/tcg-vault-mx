@@ -137,8 +137,8 @@ describe('D9 — candado de escritores: toda fila nueva de Order/ShipmentRequest
   ];
   const count = (re: RegExp) => files.reduce((n, f) => n + (code(f).match(re)?.length ?? 0), 0);
 
-  it('exactamente 7 escritores (2 Order + 5 ShipmentRequest) escriben la constante; ningún escritor de FEE_ON_TOP en código', () => {
-    expect(count(/feeConvention:\s*FEE_CONVENTION_OF_NEW_ROWS/g)).toBe(7);
+  it('exactamente 8 escritores (2 Order + 6 ShipmentRequest, §BOVEDA-LAK suma el retiro que se recoge) escriben la constante; ningún escritor de FEE_ON_TOP en código', () => {
+    expect(count(/feeConvention:\s*FEE_CONVENTION_OF_NEW_ROWS/g)).toBe(8);
     expect(count(/feeConvention\s*[:=]\s*['"`]FEE_ON_TOP/g)).toBe(0);
   });
   it('cada escritor de `priceConvention` lleva su `feeConvention` (mismos ficheros, mismo conteo)', () => {
