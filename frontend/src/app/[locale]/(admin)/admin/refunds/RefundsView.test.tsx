@@ -117,7 +117,7 @@ describe('§37.20 · RF-7 — el contador de la pestaña SPEI sale del `summary`
     summaryState.data = summary(3);
     renderWithProviders(<RefundsView initialTab="spei" />, 'es');
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Transferencias SPEI, 3 pendientes', OPS_ES]);
+    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Transferencias SPEI, 3 pendientes', OPS_ES, 'Saldos a favor SPEI']);
     expect(screen.getByTestId('refunds-tab-badge-spei').textContent).toBe('3');
     expect(tabs[1].textContent).not.toMatch(/\d/);
     expect(tabs[1].getAttribute('aria-label')).not.toMatch(/\d/);
@@ -202,9 +202,9 @@ describe('§37.20 · RF-8 — nada navega a la lista vieja `/admin/manual-refund
 });
 
 describe('§40.6 — «por revisar» NO es una tercera cubeta: un enlace a «Ventas», sin número', () => {
-  it('dos pestañas y el enlace a `/admin/m3?refundReview=pending`', async () => {
+  it('tres pestañas y el enlace a `/admin/m3?refundReview=pending`', async () => {
     renderWithProviders(<RefundsView initialTab={parseRefundsTab(undefined)} />, 'es');
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
     const link = screen.getByTestId('refunds-review-link');
     expect(link).toHaveAttribute('href', '/admin/m3?refundReview=pending');
     expect(link.textContent).toBe('Pedidos enviados reembolsados desde Stripe que esperan motivo: verlos en Ventas →');

@@ -1036,6 +1036,16 @@
   },
   "shipments": {
     "pickup": {
+      "cancel": "Cancelar retiro",
+      "cancelTitle": "¿Cancelar este retiro?",
+      "cancelBody": "Tus cartas vuelven a tu bóveda. No se te cobra ni se devuelve nada. Si aún quieres recogerlas, tendrás que pedir otro retiro.",
+      "cancelErrors": {
+        "SHIPMENT_NOT_FOUND": "No encontramos ese retiro. Actualiza la página.",
+        "SHIPMENT_NOT_CANCELABLE": "Este retiro ya no se puede cancelar: solo se cancelan los retiros en Lak que aún no se entregan. No se cambió nada."
+      },
+      "cancelConfirm": "Sí, cancelar retiro",
+      "cancelKeep": "No, mantenerlo",
+      "cancelDone": "Retiro cancelado. Tus cartas volvieron a tu bóveda.",
       "disabled": "Recoger en Lak no está disponible por ahora; pide el envío a domicilio.",
       "legend": "¿Cómo quieres recibirlo?",
       "ship": "Enviar a domicilio",
@@ -3573,6 +3583,11 @@
       "whatsappMsgVault": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda (pedido {folio}).",
       "whatsappMsgVaultNoOrder": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda.",
       "statusActions": {
+          "cancelPickup": "Cancelar retiro",
+          "cancelPickupTitle": "¿Cancelar el retiro {ref}?",
+          "cancelPickupBody": "El retiro en Lak se cancela y las piezas vuelven a custodia del cliente. No hay cobro que devolver y el cliente recibe un correo.",
+          "cancelPickupConfirm": "Cancelar retiro",
+          "cancelPickupDone": "Retiro {id} cancelado.",
         "enviado": "Marcar enviado",
         "entregado": "Marcar entregado",
         "cancelado": "Cancelar",
@@ -9610,10 +9625,59 @@
       }
     },
     "refundsPage": {
+      "saldos": {
+        "title": "Saldos a favor SPEI",
+        "hint": "Dinero que un cliente mandó de más o fuera de un pedido. Nada se devuelve solo: tú decides cuándo.",
+        "openTotal": "Abiertos: {count} · {amount}",
+        "ageWarn": "Atención: Stripe podría pasar el saldo a la cuenta del negocio a los ~75-90 días y entonces ya no se podría devolver desde aquí. Devuelve primero los de más de 60 días. (Plazo no verificado.)",
+        "filterStatus": "Estado",
+        "filterReason": "Motivo",
+        "all": "Todos",
+        "empty": "No hay saldos con estos filtros.",
+        "status": {
+          "open": "Abierto",
+          "resolved": "Resuelto",
+          "returned": "Devuelto",
+          "transferred": "Transferido"
+        },
+        "reason": {
+          "excess": "Pagó de más",
+          "partial_expired": "Pedido vencido",
+          "late": "Pagó tarde",
+          "orphan": "Sin pedido"
+        },
+        "col": {
+          "customer": "Cliente",
+          "order": "Pedido",
+          "reason": "Motivo",
+          "amount": "Monto",
+          "detected": "Detectado",
+          "age": "Antigüedad",
+          "status": "Estado",
+          "actions": "Acciones"
+        },
+        "ageDays": "{days, plural, one {# día} other {# días}}",
+        "old": "Más de 60 días",
+        "failed": "La devolución anterior falló",
+        "noOrder": "—",
+        "noCustomer": "Cliente sin datos ({id})",
+        "cancel": "Cancelar",
+        "errors": {
+          "SPEI_EXCESS_CLOSED": "Este saldo ya se cerró (devuelto, resuelto o transferido). Actualiza la lista; no se movió dinero.",
+          "SPEI_EXCESS_NOT_RETURNABLE": "Este saldo ya no se puede devolver desde aquí (Stripe pudo pasarlo a la cuenta del negocio). Devuélvelo por fuera y márcalo como resuelto. No se movió dinero.",
+          "BUSY_TRY_AGAIN": "Hay otra operación sobre este cliente en curso. Espera unos segundos y vuelve a intentar; no se movió dinero."
+        },
+        "returnBtn": "Devolver",
+        "returnTitle": "¿Devolver este saldo?",
+        "returnBody": "Devolver {amount} a la cuenta de origen.",
+        "returnConfirm": "Devolver {amount}",
+        "returnDone": "Devolución enviada: {amount}."
+      },
       "customerFilter": "Mostrando solo los reembolsos de un cliente.",
       "customerFilterClear": "Ver todos",
       "hint": "Las transferencias que pagas a mano y los reembolsos que hicieron los operadores.",
       "tabs": {
+        "saldos": "Saldos a favor SPEI",
         "spei": "Transferencias SPEI",
         "operators": "Reembolsos de operadores",
         "speiCount": "{count, plural, one {# pendiente} other {# pendientes}}"

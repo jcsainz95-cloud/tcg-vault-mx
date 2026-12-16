@@ -5,7 +5,7 @@
  * y llama a `parseRefundsTab`; una función exportada desde un módulo cliente no se puede invocar desde el
  * servidor en el build de producción.
  */
-export const REFUNDS_TABS = ['spei', 'operadores'] as const;
+export const REFUNDS_TABS = ['spei', 'operadores', 'saldos'] as const;
 export type RefundsTab = (typeof REFUNDS_TABS)[number];
 
 function isRefundsTab(v: string | undefined): v is RefundsTab {

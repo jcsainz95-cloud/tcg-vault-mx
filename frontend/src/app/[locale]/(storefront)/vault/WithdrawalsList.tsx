@@ -1,11 +1,18 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { Link } from '@/i18n/navigation';
 import { formatDateTimeMx, formatMoneyCents } from '@/lib/format';
 import { getDisputes, getShipments } from '@/lib/api';
+import { canCustomerCancelPickup, cancelMyPickup } from '@/lib/api/shipments-cancel';
+import { useErrorMessage } from '@/components/ui/QueryState';
+import { ApiClientError } from '@/lib/api-client';
+import { Button } from '@/components/ui/Button';
+import { Modal } from '@/components/ui/Modal';
+import { Banner } from '@/components/ui/Banner';
 import type { ShipmentDTO } from '@/types/contract';
 import { PipelineStepper } from '@/components/ui/PipelineStepper';
 import { ShipmentTimeline, TrackingLink } from '@/components/domain/ShipmentTrackingExtras';
@@ -61,6 +68,28 @@ export function WithdrawalsList() {
   const disputesQuery = useQuery({ queryKey: ['disputes'], queryFn: getDisputes });
   const disputes = disputesQuery.data ?? [];
   const support = useSupportContact();
+  const getError = useErrorMessage();
+  const qc = useQueryClient();
+  // BLK-13..16: cancelar un retiro en Lak (solo `solicitado|picking`), con confirmación.
+  const [cancelId, setCancelId] = useState<string | null>(null);
+  const [cancelDone, setCancelDone] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const cancelMutation = useMutation({
+    mutationFn: (id: string) => cancelMyPickup(id),
+    onSuccess: () => {
+      setCancelId(null);
+      setCancelError(null);
+      setCancelDone(true);
+      void qc.invalidateQueries({ queryKey: ['shipments'] });
+      void qc.invalidateQueries({ queryKey: ['holdings'] });
+    },
+    onError: (e) => {
+      setCancelId(null);
+      setCancelDone(false);
+      setCancelError(e instanceof ApiClientError && tp.has(`cancelErrors.${e.code}`) ? tp(`cancelErrors.${e.code}`) : getError(e));
+      void qc.invalidateQueries({ queryKey: ['shipments'] });
+    },
+  });
 
   return (
     <div>
@@ -71,6 +100,16 @@ export function WithdrawalsList() {
             {tv('requestWithdrawal')}
           </Link>
         </div>
+        {cancelDone && (
+          <Banner variant="info" role="status" dismissible className="mt-4">
+            <p className="text-sm text-text" data-testid="pickup-cancel-done">{tp('cancelDone')}</p>
+          </Banner>
+        )}
+        {cancelError && (
+          <Banner variant="danger" role="alert" dismissible className="mt-4">
+            <p className="text-sm text-text" data-testid="pickup-cancel-error">{cancelError}</p>
+          </Banner>
+        )}
         <div className="mt-5">
           <QueryState
             isLoading={shipmentsQuery.isLoading}
@@ -151,6 +190,22 @@ export function WithdrawalsList() {
                           </>
                         )
                       )}
+                      {canCustomerCancelPickup(s) && (
+                        <div className="mt-3">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            data-testid={`pickup-cancel-${s.id}`}
+                            onClick={() => {
+                              setCancelDone(false);
+                              setCancelError(null);
+                              setCancelId(s.id);
+                            }}
+                          >
+                            {tp('cancel')}
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -191,6 +246,28 @@ export function WithdrawalsList() {
           </QueryState>
         </div>
       </section>
+
+      <Modal
+        open={cancelId !== null}
+        onClose={() => setCancelId(null)}
+        title={tp('cancelTitle')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCancelId(null)}>
+              {tp('cancelKeep')}
+            </Button>
+            <Button
+              variant="destructive"
+              loading={cancelMutation.isPending}
+              onClick={() => cancelId && cancelMutation.mutate(cancelId)}
+            >
+              {tp('cancelConfirm')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-text">{tp('cancelBody')}</p>
+      </Modal>
 
       {/* §60.1 c: «Mis disputas» SOLO si tiene alguna — con cero, ni título ni vacío. */}
       {disputes.length > 0 && (
