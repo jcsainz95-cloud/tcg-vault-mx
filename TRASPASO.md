@@ -17,13 +17,12 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 - Contrato: `docs/API_CONTRACT_PPT_MEMORIA_TECHO.md` (PPT-1..24). Lotes: **1+1b «Casado exacto»** (PPT-1..5,
   22..24; sin migración) → **2 «Memoria y techo en sombra»** (migración aditiva; ≥ 7 días de sombra) →
   **3 «Freno y liberación activos»** (ahí se liberan solas las WotC; hasta entonces el dueño las cotiza a mano).
-- **Lote 1+1b+1c en `claude/exciting-mayer-kcarzm` @ 5428dcf (código en 93c470c)** (backend e4a95d5, cccd306,
-  0508de4, f4eaefd, 4113dab; frontend PPT-28 aacef1c, a15e77c, 79aff44; devops censo d73ccea). Gates: R1 sobre
-  f33f1ab qa RECHAZADO (pool agotado, corregido en f4eaefd); R2 sobre c2e764b qa y seguridad-lead APROBADO CON
-  CONDICIONES (C1..C3, S5, S6: cerradas en 4113dab y 79aff44). **R3 corto sobre 93c470c (delta c2e764b..93c470c):
-  seguridad-lead APROBADO CON CONDICIONES (5428dcf; 0 críticos/altos/medias; por lectura, sin ejecutar pruebas);
-  qa R3 lanzado ~2026-12-16, veredicto pendiente** (agente a6873c6e1b7935fba, worktree propio). Si la sesión
-  murió: relanzar solo qa R3. Bajas con caducidad 2027-01-31 en `PENDIENTES.md`: PPT-S7, PPT-S8, PPT-INGEST-TAMANO.
+- **Lote 1+1b+1c en `claude/exciting-mayer-kcarzm` (código en 93c470c; backend e4a95d5, cccd306, 0508de4,
+  f4eaefd, 4113dab; frontend PPT-28 aacef1c, a15e77c, 79aff44; devops censo d73ccea). GATES CERRADOS sobre
+  93c470c (2026-12-16): qa R3 APROBADO (c2ae8fe; 0 bloqueantes, C1..C3 cerradas con mutación; jest 682/682
+  suites, integración ppt-*+supply-f4 57/57) y seguridad-lead R3 APROBADO CON CONDICIONES (5428dcf; 0
+  críticos/altos/medias; por lectura).** Bajas en `PENDIENTES.md`: PPT-S7, PPT-S8, PPT-INGEST-TAMANO (caducan
+  2027-01-31) y PPT-28-FOCO-VACIO. NO MEDIDO por qa: el job BullMQ real (se midió el servicio) y pago real.
 - Efecto de negocio a explicar en la PR: una pieza publicada cuyo único precio era una fila PPT de carta sin
   enlace (o con enlace y > 30 días) deja de mostrarse en Compra y de recibir oferta de buylist; entra en
   «precios pendientes» y dispara alarma por correo si son ≥ 50 en un día (PPT-22, PPT-25).
