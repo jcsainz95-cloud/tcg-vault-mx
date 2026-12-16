@@ -1,5 +1,7 @@
 # API_CONTRACT_TCGPLAYER_DIRECTO.md — §TCGPLAYER-DIRECTO: lectura diaria directa de precios de TCGplayer (arquitecto 2026-12-16; HECHOS filas 541-543; módulos `pricing`/`buylist` ⇒ gates qa + seguridad-lead)
 
+> **ESTADO (2026-12-16): EN PAUSA**, no cancelado; el dueño eligió PPT como memoria y techo: ver `API_CONTRACT_PPT_MEMORIA_TECHO.md`.
+
 Prefijo de criterios: **TPD-n** (grep previo: 0 usos). Criterios con prueba roja→verde: `docs/DECISIONES.md` §TCGPLAYER-DIRECTO. Dinero en centavos enteros; USD de TCGplayer se guarda en centavos USD y se convierte con el FX horneado existente (igual que `tcgcsv_singles`).
 
 ## 1. Qué es y por qué (HECHOS 541-543)
