@@ -95,9 +95,20 @@ interface DropCounts {
   foreignSet: number;
   noFinish: number;
   noMarket: number;
+  /** §PPT-26: `tcgPlayerId` presente pero fuera de 1..2^31-1 (no entero, 1e21, negativo…) ⇒ la entrada se descarta. */
+  badId: number;
+  /** §PPT-26: precio fuera de 1 centavo USD..`PPT_MAX_PRICE_USD_CENTS` ⇒ la fila se descarta. */
+  badPrice: number;
+  /** §PPT-27c/M9: filas sin `conditionUsed` (se aceptan como NM, pero se cuentan). NO suman a `skipped`. */
+  condMissing: number;
 }
 
-const NO_DROPS: DropCounts = { notObject: 0, foreignSet: 0, noFinish: 0, noMarket: 0 };
+const NO_DROPS: DropCounts = { notObject: 0, foreignSet: 0, noFinish: 0, noMarket: 0, badId: 0, badPrice: 0, condMissing: 0 };
+
+/** §PPT-26: tope de precio por entrada, en centavos de la moneda del proveedor (US$100 000; ×FX cabe en INT4). */
+export const PPT_MAX_PRICE_USD_CENTS = 10_000_000;
+/** §PPT-26: tope del `tcgPlayerId` (INT4 de Postgres). */
+export const PPT_MAX_TCG_PLAYER_ID = 2_147_483_647;
 
 /** Motivo por el que un set devolvió 0 filas (observabilidad, causa #5 del incidente). */
 type ZeroReason =
@@ -532,9 +543,15 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
         }
 
         for (const entry of entries) {
-          const mapped = this.mapEntry(entry, providerSetId, format, forced);
-          rows.push(...mapped.added);
-          addDrops(drops, mapped.drops);
+          // §PPT-26: cada entrada en su try/catch — una mala NO tumba el set.
+          try {
+            const mapped = this.mapEntry(entry, providerSetId, format, forced);
+            rows.push(...mapped.added);
+            addDrops(drops, mapped.drops);
+          } catch (e) {
+            drops.notObject += 1;
+            this.logger.warn(`PokemonPriceTracker bulk: entrada descartada por excepción de mapeo (set ${setExternalId}): ${(e as Error).message}`);
+          }
         }
 
         if (!this.hasMorePages(pagination, received)) break;
@@ -557,11 +574,11 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
       }
     }
 
-    skipped += drops.notObject + drops.foreignSet + drops.noFinish + drops.noMarket;
+    skipped += drops.notObject + drops.foreignSet + drops.noFinish + drops.noMarket + drops.badId + drops.badPrice;
     this.logSummary({ setExternalId, reason, fetchedRaw, mapped: rows.length, drops, sample });
     // `requestOk` = alguna página respondió OK (incluye sample-only, que devuelve rows:[] → el gate
     // `requestOk && rows>0` del ingest igual lo excluye de tocar snapshots).
-    return { rows, fetchedRaw, skipped, requestOk, dailyLimited, dailyRemaining: this.client.dailyRemaining() };
+    return { rows, fetchedRaw, skipped, requestOk, dailyLimited, dailyRemaining: this.client.dailyRemaining(), counters: { ...drops } };
   }
 
   /**
@@ -580,9 +597,11 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
     let skipped = 0;
     let requestOk = false;
     let dailyLimited = false;
+    const counters: DropCounts = { ...NO_DROPS };
 
     for (const printing of PRINTINGS) {
       const res = await this.fetchSingleSweep(input, providerSetId, format, printing);
+      addDrops(counters, res.counters ?? {});
       rows.push(...res.rows);
       fetchedRaw += res.fetchedRaw;
       skipped += res.skipped;
@@ -596,7 +615,7 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
       `PokemonPriceTracker bulk (por impresión): set ${input.set.externalId}=${providerSetId} → ` +
         `${rows.length} filas de ${PRINTINGS.length} impresiones, ${fetchedRaw} crudas.`,
     );
-    return { rows, fetchedRaw, skipped, requestOk, dailyLimited, dailyRemaining: this.client.dailyRemaining() };
+    return { rows, fetchedRaw, skipped, requestOk, dailyLimited, dailyRemaining: this.client.dailyRemaining(), counters };
   }
 
   /**
@@ -638,6 +657,10 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
         const entries = this.extractEntries(res.body);
         const wanted = new Set<Finish>(card.finishes);
         for (const entry of entries) {
+          // §PPT-27a (seguridad S4): la petición es por UN id; el eco de PPT puede traer otras entradas. Solo cuenta la que
+          // trae EXACTAMENTE ese `tcgPlayerId` (sin id o con otro ⇒ se ignora: nunca se toma «la primera»).
+          const entryId = positiveIntId((entry as Record<string, unknown> | null)?.['tcgPlayerId']);
+          if (entryId == null || String(entryId) !== String(card.tcgplayerId).trim()) continue;
           for (const { finish, marketCents } of this.mapFreshEntry(entry, format)) {
             if (wanted.has(finish)) {
               rows.push({ cardId: card.cardId, finish, marketCents, currency: format.currency, source: 'pokemonpricetracker' });
@@ -1358,7 +1381,8 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
   }): void {
     const breakdown =
       `${s.drops.noFinish} sin acabado, ${s.drops.noMarket} sin market, ` +
-      `${s.drops.foreignSet} de otro set, ${s.drops.notObject} no-objeto`;
+      `${s.drops.foreignSet} de otro set, ${s.drops.notObject} no-objeto, ${s.drops.badId} id inválido, ` +
+      `${s.drops.badPrice} precio fuera de rango, ${s.drops.condMissing} sin condición`;
     const head =
       `PokemonPriceTracker bulk resumen (set ${s.setExternalId}): ${s.fetchedRaw} crudas → ` +
       `${s.mapped} filas [${breakdown}]. motivo=${s.reason}.`;
@@ -1480,10 +1504,14 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
     const number = firstString(e, ['cardNumber', 'number', 'collectorNumber']);
     // §PPT-1: la ÚNICA llave de casado carta↔BD es el `tcgPlayerId` exacto (entero > 0). `externalId`
     // (el `id` de PPT NO es el de pokemontcg.io) y `number` viajan solo como observabilidad.
-    const tcgPlayerId = positiveIntId(e['tcgPlayerId'] ?? e['tcgplayerId'] ?? e['tcgplayerProductId']);
-
+    const rawTcgId = e['tcgPlayerId'] ?? e['tcgplayerId'] ?? e['tcgplayerProductId'];
+    const tcgPlayerId = positiveIntId(rawTcgId);
     const added: BulkPriceRow[] = [];
     const drops: DropCounts = { ...NO_DROPS };
+    // §PPT-26: un id PRESENTE pero inválido (fuera de 1..2^31-1, 1e21, no numérico) descarta la entrada y se cuenta.
+    if (rawTcgId != null && rawTcgId !== '' && tcgPlayerId == null) {
+      return { added: [], drops: { badId: 1 } };
+    }
     const push = (
       rawFinish: unknown,
       rawMarket: unknown,
@@ -1499,6 +1527,12 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
         drops.noMarket += 1;
         return;
       }
+      // §PPT-26: tope de precio (US$100 000): un valor desbocado (1e12) no llega a `persistMarketReference` (INT4).
+      if (marketCents > PPT_MAX_PRICE_USD_CENTS) {
+        drops.badPrice += 1;
+        return;
+      }
+      if (opts.conditionUsed == null || opts.conditionUsed === '') drops.condMissing += 1;
       // v1.27 (P-13.2, §4.25a-2): en el modo FORZADO el finish viene de la ETIQUETA del request, no
       // de dato de la carta ⇒ NO puede auto-verificarse como alias (antes `finishAliasVerified` se
       // computaba sobre la propia etiqueta y siempre daba true). La fila sirve para PRECIOS, jamás
@@ -1620,7 +1654,7 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
 /** `tcgPlayerId` de PPT (string o número) → entero > 0, o `null`. Los negativos/0/no numéricos NO enlazan. */
 function positiveIntId(v: unknown): number | null {
   const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN;
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
+  return Number.isSafeInteger(n) && n > 0 && n <= PPT_MAX_TCG_PLAYER_ID ? n : null;
 }
 
 /** §PPT-3: ¿`conditionUsed` declara una condición distinta de Near Mint? Sin condición ⇒ no se marca. */
@@ -1710,4 +1744,7 @@ function addDrops(target: DropCounts, add: Partial<DropCounts>): void {
   target.foreignSet += add.foreignSet ?? 0;
   target.noFinish += add.noFinish ?? 0;
   target.noMarket += add.noMarket ?? 0;
+  target.badId += add.badId ?? 0;
+  target.badPrice += add.badPrice ?? 0;
+  target.condMissing += add.condMissing ?? 0;
 }

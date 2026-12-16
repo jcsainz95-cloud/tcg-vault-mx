@@ -809,4 +809,28 @@ describe('§PPT-23 — graded: casado exacto por tcgPlayerId', () => {
     const w = (persist.mock.calls as any[]).map((c) => [c[0], c[3].amountCents]);
     expect(w).toEqual([['c1', 16], ['c2', 32]]);
   });
+
+  it('⭐ contrato PPT-23: 3 entradas con el mismo número, 2 con id enlazado distinto y 1 SIN id ⇒ 2 escritas, 0 en la carta del id ausente', async () => {
+    const { ingest, persist } = wireIngest({
+      config: ON,
+      published: [{ cardId: 'c1' }, { cardId: 'c2' }, { cardId: 'c3' }],
+      cards: [cardN('c1', '610425'), cardN('c2', '610587'), cardN('c3', null)],
+      providerRows: [mk('a', 610425, 16), mk('b', 610587, 32), mk('x', null, 527)],
+    });
+    const res = await ingest.ingestGradedEstimates(FX);
+    expect(res.written).toBe(2);
+    expect((persist.mock.calls as any[]).map((c) => c[0]).sort()).toEqual(['c1', 'c2']);
+  });
+
+  it('⭐ id AMBIGUO (dos cartas en alcance con el mismo tcgplayerId) ⇒ no se adivina: 0 escritas', async () => {
+    const { ingest, persist } = wireIngest({
+      config: ON,
+      published: [{ cardId: 'c1' }, { cardId: 'c2' }],
+      cards: [cardN('c1', '610425'), cardN('c2', '610425')],
+      providerRows: [mk('a', 610425, 16)],
+    });
+    const res = await ingest.ingestGradedEstimates(FX);
+    expect(res.written).toBe(0);
+    expect(persist).not.toHaveBeenCalled();
+  });
 });

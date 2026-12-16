@@ -588,24 +588,37 @@ export function arbiterCandidatesBySource(rows: RefRow[], liveMxnOf: (r: RefRow)
  * `set_base` con id > 0) o (b) con enlace es más vieja que la frescura vigente (`priceArbiterFreshnessDays`).
  * Sin otra fuente la variante queda «pendiente» (estado seguro). Fragmento SQL para `pr` (PriceReference) y `c` (Card).
  */
+/** §PPT-22: ventana propia de PPT con enlace (días). PPT es respaldo eco de TCGplayer; su cadencia real es M8 (no medida). */
+export const PPT_LINKED_FRESHNESS_DAYS = 30;
+/** §PPT-22: «enlace» = `Card.tcgplayerId` entero 1..2147483647 (`"0"`/`""`/texto NO cuentan) o `CardProduct` set_base > 0. UNA definición. */
+export const PPT_MAX_TCG_ID = 2_147_483_647;
+export function isPptLinkAnchor(v: unknown): boolean {
+  if (typeof v !== 'string' || !/^[0-9]{1,10}$/.test(v)) return false;
+  const n = Number(v);
+  return n >= 1 && n <= PPT_MAX_TCG_ID;
+}
+/** SQL de «la carta tiene enlace» (alias `c` = Card): LA definición única, compartida por filtro SQL y por `pptUnlinkedCardIds`. */
+export function pptCardLinkedSql(): Prisma.Sql {
+  return Prisma.sql`(CASE WHEN c."tcgplayerId" ~ '^[0-9]{1,10}$'
+                          THEN c."tcgplayerId"::bigint BETWEEN 1 AND 2147483647 ELSE false END
+                     OR EXISTS (SELECT 1 FROM "CardProduct" lk
+                                 WHERE lk."cardId" = c."id" AND lk."kind" = 'set_base'::"CardProductKind"
+                                   AND lk."tcgplayerProductId" > 0))`;
+}
 export function pptStaleOrUnlinkedExclusion(cutoffDay: string): Prisma.Sql {
   return Prisma.sql`
           AND NOT (pr."source" = 'pokemonpricetracker'::"PriceSource"
                    AND pr."productType" = 'raw'::"ProductType"
                    AND NOT pr."isManualOverride"
-                   AND (NOT (c."tcgplayerId" IS NOT NULL
-                             OR EXISTS (SELECT 1 FROM "CardProduct" lk
-                                         WHERE lk."cardId" = pr."cardId" AND lk."kind" = 'set_base'::"CardProductKind"
-                                           AND lk."tcgplayerProductId" > 0))
+                   AND (NOT ${pptCardLinkedSql()}
                         OR COALESCE(pr."evidenceDate", pr."capturedDate") < ${cutoffDay}::date))`;
 }
 /**
- * §PPT-22 — la MISMA exclusión que `pptStaleOrUnlinkedExclusion`, como `where` de Prisma para los lectores
- * `priceReference.findMany` (valor del set, cuarentena de supply). `cutoff` = día UTC (`pptFreshnessCutoffDay`).
- * Úsese dentro de `AND: [...]`. Misma lógica: PPT raw no manual, sin enlace (ni ancla ni set_base > 0) o con
- * `COALESCE(evidenceDate, capturedDate) < cutoff` ⇒ NO entra.
+ * §PPT-22 — la MISMA exclusión como `where` de Prisma para los lectores `findMany` (valor del set, cuarentena
+ * de supply). La definición de enlace NO se reexpresa: `unlinkedCardIds` sale de `pptUnlinkedCardIds` (el MISMO
+ * SQL `pptCardLinkedSql`). Úsese como elemento de un `AND: [...]`. `cutoffDay` = `pptFreshnessCutoffDay`.
  */
-export function pptStaleOrUnlinkedWhere(cutoffDay: string): Prisma.PriceReferenceWhereInput {
+export function pptStaleOrUnlinkedWhere(cutoffDay: string, unlinkedCardIds: readonly string[]): Prisma.PriceReferenceWhereInput {
   const cutoff = new Date(`${cutoffDay}T00:00:00.000Z`);
   return {
     NOT: {
@@ -613,7 +626,7 @@ export function pptStaleOrUnlinkedWhere(cutoffDay: string): Prisma.PriceReferenc
       productType: 'raw',
       isManualOverride: false,
       OR: [
-        { card: { tcgplayerId: null, cardProducts: { none: { kind: 'set_base', tcgplayerProductId: { gt: 0 } } } } },
+        ...(unlinkedCardIds.length > 0 ? [{ cardId: { in: [...unlinkedCardIds] } }] : []),
         { evidenceDate: null, capturedDate: { lt: cutoff } },
         // `not: null` explícito: `NULL < x` es NULL en SQL y dentro de NOT excluiría la fila fresca (lógica trivaluada).
         { AND: [{ evidenceDate: { not: null } }, { evidenceDate: { lt: cutoff } }] },
@@ -621,8 +634,20 @@ export function pptStaleOrUnlinkedWhere(cutoffDay: string): Prisma.PriceReferenc
     },
   };
 }
-/** Día UTC `YYYY-MM-DD` de `hoy − freshnessDays` (frontera inclusiva: una fila de exactamente ese día aún cotiza). */
-export function pptFreshnessCutoffDay(freshnessDays: number, now: Date = new Date()): string {
+/** Cartas (de `cardIds`) SIN enlace según `pptCardLinkedSql` — ids de carta, para `pptStaleOrUnlinkedWhere`. */
+export async function pptUnlinkedCardIds(
+  db: Pick<PrismaService, '$queryRaw'>,
+  cardIds: readonly string[],
+): Promise<string[]> {
+  const ids = [...new Set(cardIds)];
+  if (ids.length === 0) return [];
+  const rows = await db.$queryRaw<{ id: string }[]>(
+    Prisma.sql`SELECT c."id" FROM "Card" c WHERE c."id" IN (${Prisma.join(ids)}) AND NOT ${pptCardLinkedSql()}`,
+  );
+  return rows.map((r) => r.id);
+}
+/** Día UTC `YYYY-MM-DD` de `hoy − días` (frontera inclusiva: una fila de exactamente ese día aún cotiza). */
+export function pptFreshnessCutoffDay(freshnessDays: number = PPT_LINKED_FRESHNESS_DAYS, now: Date = new Date()): string {
   return new Date(now.getTime() - freshnessDays * 86_400_000).toISOString().slice(0, 10);
 }
 
@@ -931,8 +956,8 @@ export class PricingService {
    * resultado gobierna QUÉ fuentes votan la mediana, la ventana de frescura y la tolerancia de consenso.
    */
   /** §PPT-22: día de corte de frescura para los lectores `findMany` (`asOf` = día de la lectura histórica). */
-  async pptCutoffDay(asOf: Date = new Date()): Promise<string> {
-    return pptFreshnessCutoffDay((await this.loadArbiterDialsSafe()).freshnessDays, asOf);
+  pptCutoffDay(asOf: Date = new Date()): string {
+    return pptFreshnessCutoffDay(PPT_LINKED_FRESHNESS_DAYS, asOf);
   }
 
   async loadArbiterDialsSafe(): Promise<ArbiterDials> {
@@ -1525,7 +1550,7 @@ export class PricingService {
     const gradeKeys = [...new Set(items.map((i) => i.gradeKey))];
     const finishes = [...new Set(items.map((i) => i.finish as string))];
     const arbiterDials = await this.loadArbiterDialsSafe();
-    const pptCutoffDay = pptFreshnessCutoffDay(arbiterDials.freshnessDays);
+    const pptCutoffDay = pptFreshnessCutoffDay();
     const rows = await (opts.client ?? this.prisma).$queryRaw<
       {
         cardId: string;
@@ -1756,7 +1781,7 @@ export class PricingService {
     // LEFT JOIN que expresa `cardProductId IS NULL OR kind IN (set_base,other)`). El `Map<cardId,Set>`
     // resultante es idéntico byte-a-byte (mismo conjunto) — verificado con el snapshot de `displayFinishes`.
     // §PPT-22: misma exclusión de lectura que `getReferencesBatch` (no «mostrar» un acabado sin precio cotizable).
-    const pptCutoffDay = pptFreshnessCutoffDay((await this.loadArbiterDialsSafe()).freshnessDays);
+    const pptCutoffDay = pptFreshnessCutoffDay();
     const rows = await this.prisma.$queryRaw<{ cardId: string; finish: Finish }[]>(Prisma.sql`
       SELECT DISTINCT pr."cardId", pr."finish"
       FROM "PriceReference" pr
