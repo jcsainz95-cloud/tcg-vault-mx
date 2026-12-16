@@ -84,7 +84,7 @@ export function GradingGemsShelf() {
               surface="shelf"
               listing={l}
               inCart={cart.ids.includes(l.representativeInventoryItemId)}
-              onAdd={(g) => cart.add(g.representativeInventoryItemId)}
+              onAdd={(g) => cart.add(g.representativeInventoryItemId, g.card.name)}
             />
           </div>
         ))}

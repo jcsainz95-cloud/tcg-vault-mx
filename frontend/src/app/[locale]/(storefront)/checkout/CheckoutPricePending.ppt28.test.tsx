@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { act, renderHook, screen, waitFor } from '@testing-library/react';
+import { useCart } from '@/lib/cart';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 
@@ -70,5 +71,35 @@ describe('PPT-28 · checkout con una pieza en precio pendiente', () => {
     renderWithProviders(<GuestCheckoutView onPaid={vi.fn()} onAccountReady={vi.fn()} />, 'en');
     expect(await screen.findByText('An item in your cart no longer has an available price.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Remove item from cart' })).toBeInTheDocument();
+  });
+});
+
+describe('PPT-28 · el nombre se guarda AL AÑADIR al carrito', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.mocked(getGuestCheckoutQuote).mockReset();
+  });
+
+  it('carrito recién armado (sin cotización buena) ⇒ la primera cotización da PRICE_PENDING y el aviso dice el nombre', async () => {
+    const { result } = renderHook(() => useCart());
+    act(() => {
+      result.current.add('inv-a', 'Charizard ex');
+      result.current.add('inv-b', 'Pikachu');
+    });
+    vi.mocked(getGuestCheckoutQuote).mockRejectedValue(pending('inv-a'));
+    renderWithProviders(<GuestCheckoutView onPaid={vi.fn()} onAccountReady={vi.fn()} />, 'es');
+    expect(await screen.findByText('Charizard ex ya no tiene precio disponible.')).toBeInTheDocument();
+  });
+
+  it('quitar la pieza o vaciar el carrito borra su nombre', () => {
+    const { result } = renderHook(() => useCart());
+    act(() => {
+      result.current.add('inv-a', 'Charizard ex');
+      result.current.add('inv-b', 'Pikachu');
+    });
+    act(() => result.current.remove('inv-a'));
+    expect(JSON.parse(window.localStorage.getItem('tcg.cartNames')!)).toEqual({ 'inv-b': 'Pikachu' });
+    act(() => result.current.clear());
+    expect(window.localStorage.getItem('tcg.cartNames')).toBeNull();
   });
 });

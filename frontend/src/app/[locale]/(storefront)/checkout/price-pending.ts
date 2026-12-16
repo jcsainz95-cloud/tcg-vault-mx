@@ -18,43 +18,4 @@ export function pricePendingIds(error: unknown, cartIds: readonly string[]): str
   return out;
 }
 
-/**
- * El carrito local solo guarda ids; el nombre sale de la última cotización buena (id → nombre, en localStorage, tope
- * 200). Sin nombre conocido ⇒ el aviso usa «Una pieza de tu carrito» (la acción «Quitar» sigue funcionando).
- */
-const NAMES_KEY = 'tcg.cartNames';
-const NAMES_MAX = 200;
-
-function readNames(): Record<string, string> {
-  try {
-    const raw = window.localStorage.getItem(NAMES_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : {};
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, string>) : {};
-  } catch {
-    return {};
-  }
-}
-
-export function rememberQuotedNames(items: ReadonlyArray<{ inventoryItemId: string; card?: { name?: string | null } | null }>): void {
-  if (typeof window === 'undefined') return;
-  const add = items.filter((i) => typeof i.card?.name === 'string' && i.card.name.trim() !== '');
-  if (add.length === 0) return;
-  try {
-    const next = readNames();
-    for (const i of add) {
-      delete next[i.inventoryItemId];
-      next[i.inventoryItemId] = (i.card!.name as string).trim();
-    }
-    const keys = Object.keys(next);
-    for (const k of keys.slice(0, Math.max(0, keys.length - NAMES_MAX))) delete next[k];
-    window.localStorage.setItem(NAMES_KEY, JSON.stringify(next));
-  } catch {
-    /* sin almacenamiento: el aviso queda genérico */
-  }
-}
-
-export function quotedNameOf(id: string): string | null {
-  if (typeof window === 'undefined') return null;
-  const n = readNames()[id];
-  return typeof n === 'string' && n !== '' ? n : null;
-}
+export { quotedNameOf, rememberQuotedNames } from '@/lib/cart-names';

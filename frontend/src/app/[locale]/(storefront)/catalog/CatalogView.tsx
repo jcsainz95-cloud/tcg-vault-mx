@@ -347,7 +347,7 @@ export function CatalogView({ initialPage }: { initialPage?: CatalogInitialPage 
   // v1.38-grouped-listings (P-30): la teja es un GRUPO; el add-to-cart de 1 usa la pieza más barata
   // (representativeInventoryItemId). El carrito sigue siendo por-pieza (deduplicado por id).
   function onAdd(group: GroupedListingSummaryDTO) {
-    cart.add(group.representativeInventoryItemId);
+    cart.add(group.representativeInventoryItemId, group.card.name);
     setAddedSignal(Date.now());
   }
 
