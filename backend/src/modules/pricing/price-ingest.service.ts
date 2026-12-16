@@ -320,6 +320,10 @@ export interface IngestSetResult {
   scope?: SetScope;
   /** N-11 — presupuesto diario vivo tras este set (para la barra de progreso). */
   dailyRemaining?: number | null;
+  /** §PPT-4 — entradas de PPT sin enlace en este set (solo proveedor PPT). */
+  unlinked?: number;
+  /** §PPT-3 — filas de PPT no-Near-Mint en este set (solo proveedor PPT; no se persisten). */
+  nonNm?: number;
 }
 
 /**
@@ -346,6 +350,10 @@ export interface PriceSyncStatus {
   pending: number;
   /** Proveedor de la corrida (un valor del enum de `API_CONTRACT §M10-PP`), o null. */
   provider: string | null;
+  /** §PPT-4 — entradas de PPT SIN enlace (`tcgPlayerId` sin producto/carta local) en la corrida: no tomaron dato. */
+  unlinked: number;
+  /** §PPT-3 — filas de PPT cuya condición usada ≠ Near Mint en la corrida: contadas y NO persistidas. */
+  nonNm: number;
 }
 
 /**
@@ -401,7 +409,8 @@ export class UnknownPriceProviderError extends Error {
  * de request) quedan EXCLUIDAS de él (§4.25a-2): sirven para precios, jamás como evidencia.
  *
  * - **Provider por dial:** `providerFor()` lee `PRICE_PROVIDER` y elige la implementación.
- * - **Resolución carta↔BD (§4.15d):** externalId (primario) → `(set, number)` (fallback); sin
+ * - **Resolución carta↔BD (§4.15d):** externalId (primario) → `(set, number)` (fallback) SOLO para
+ *   pokemontcg_io; las filas de PPT casan por `tcgPlayerId` EXACTO (§PPT-1, sin fallback); sin
  *   resolución → se OMITE (no crea `PriceReference` huérfana). Vive AQUÍ (no en el adapter) porque
  *   necesita la BD y el `BulkPriceRow` trae los identificadores (no un cardId ya resuelto).
  * - **FX una vez por corrida (§4.15f):** el `fx` lo carga el JOB y se pasa a cada `ingestSet`.
@@ -428,6 +437,8 @@ export class PriceIngestService {
     dailyLimited: false,
     pending: 0,
     provider: null,
+    unlinked: 0,
+    nonNm: 0,
   };
 
   /**
@@ -731,6 +742,8 @@ export class PriceIngestService {
       dailyLimited: false,
       pending: ids.length,
       provider: provider.source,
+      unlinked: 0,
+      nonNm: 0,
     };
 
     let priced = 0;
@@ -805,10 +818,26 @@ export class PriceIngestService {
     const byCard = new Map<string, Map<Finish, BulkPriceRow>>();
     let unresolved = 0;
     let outOfScope = 0;
+    // §PPT-1: una fila de PPT toma carta SOLO por `tcgPlayerId` exacto (índice del set, 1-2 consultas).
+    // Cualquier otro proveedor (pokemontcg_io) conserva su casado por `externalId` propio.
+    const isPpt = provider.source === 'pokemonpricetracker';
+    const exactIds = isPpt ? await this.resolveExactTcgplayerIds(result.rows, set) : null;
+    const unlinkedKeys = new Set<string>();
+    let nonNm = 0;
     for (const row of result.rows) {
-      const cardId = await this.resolveCardId(row, set);
+      if (isPpt && row.nonNm === true) {
+        // §PPT-3: no-NM contada y fuera de PriceReference (no sirve de precio de respaldo).
+        nonNm += 1;
+        continue;
+      }
+      const cardId = isPpt
+        ? row.tcgPlayerId != null
+          ? (exactIds!.get(row.tcgPlayerId) ?? null)
+          : null
+        : await this.resolveCardId(row, set);
       if (!cardId) {
         unresolved += 1;
+        if (isPpt) unlinkedKeys.add(String(row.tcgPlayerId ?? row.externalId ?? `${row.number}:${row.finish}`));
         continue;
       }
       if (allowedCardIds && !allowedCardIds.has(cardId)) {
@@ -929,6 +958,16 @@ export class PriceIngestService {
         `${result.skipped} omitidas por el adapter, ${driftPairs.length} finishNotInCatalog` +
         `${result.dailyLimited ? ', 429 DAILY (parada)' : ''}.`,
     );
+    if (isPpt) {
+      this.syncStatus.unlinked += unlinkedKeys.size;
+      this.syncStatus.nonNm += nonNm;
+      if (unlinkedKeys.size > 0 || nonNm > 0) {
+        this.logger.log(
+          `price-ingest-set(${set.externalId}, pokemonpricetracker): ${unlinkedKeys.size} entradas SIN enlace ` +
+            `(PPT-4, sin dato) y ${nonNm} filas no-Near-Mint (PPT-3, no se persisten).`,
+        );
+      }
+    }
     return {
       setId: set.id,
       setExternalId: set.externalId,
@@ -940,7 +979,42 @@ export class PriceIngestService {
       dailyLimited: result.dailyLimited,
       scope,
       dailyRemaining: result.dailyRemaining ?? null,
+      ...(isPpt ? { unlinked: unlinkedKeys.size, nonNm } : {}),
     };
+  }
+
+  /**
+   * §PPT-1 (PPT-MEMORIA-TECHO) — índice `tcgPlayerId` → `Card.id` del set, EXACTO y sin respaldo:
+   *  1. `CardProduct.tcgplayerProductId` (> 0; los negativos son manuales ⇒ sin enlace) de un producto
+   *     `set_base` de una carta de ESTE set (un stamped/variant NO es el precio de la carta base);
+   *  2. si no, `Card.tcgplayerId` del set (el ancla del set_base) — solo si identifica UNA carta.
+   * Lo que no resuelve queda fuera del mapa ⇒ la fila no toma carta (PPT-4). JAMÁS (set, número)/nombre.
+   */
+  private async resolveExactTcgplayerIds(rows: BulkPriceRow[], set: CardSet): Promise<Map<number, string>> {
+    const out = new Map<number, string>();
+    const ids = [...new Set(rows.map((r) => r.tcgPlayerId).filter((n): n is number => typeof n === 'number' && n > 0))];
+    if (ids.length === 0) return out;
+    const products = await this.prisma.cardProduct.findMany({
+      where: { tcgplayerProductId: { in: ids }, kind: 'set_base', card: { setId: set.id } },
+      select: { tcgplayerProductId: true, cardId: true },
+    });
+    for (const p of products) out.set(p.tcgplayerProductId, p.cardId);
+    const rest = ids.filter((n) => !out.has(n));
+    if (rest.length === 0) return out;
+    const cards = await this.prisma.card.findMany({
+      where: { setId: set.id, tcgplayerId: { in: rest.map(String) } },
+      select: { id: true, tcgplayerId: true },
+    });
+    const byAnchor = new Map<number, Set<string>>();
+    for (const c of cards) {
+      const n = Number(c.tcgplayerId);
+      if (!Number.isSafeInteger(n) || n <= 0) continue;
+      const set1 = byAnchor.get(n) ?? new Set<string>();
+      set1.add(c.id);
+      byAnchor.set(n, set1);
+    }
+    for (const [n, cardIds] of byAnchor) if (cardIds.size === 1) out.set(n, [...cardIds][0]);
+    return out;
   }
 
   /**
@@ -1443,7 +1517,8 @@ export class PriceIngestService {
   }
 
   /**
-   * Resuelve la carta local (§4.15d): externalId (PRIMARIO) → `(set, number)` (FALLBACK).
+   * Resuelve la carta local (§4.15d) del proveedor LEGACY pokemontcg_io (⛔ NO de PPT: §PPT-1, ver
+   * `resolveExactTcgplayerIds`): externalId (PRIMARIO) → `(set, number)` (FALLBACK).
    * Sin resolución → null (la fila se OMITE en el llamador, no se crea referencia huérfana).
    *
    * P-6 (2026-08-18): el fallback tolera las VARIANTES de formato del número del proveedor de

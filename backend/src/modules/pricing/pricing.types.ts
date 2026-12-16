@@ -252,6 +252,17 @@ export interface BulkPriceRow {
    * Ausente/`false` = fila del modo lista (primaryPrinting/llave por-acabado del dato de la carta).
    */
   forcedPrinting?: boolean;
+  /**
+   * §PPT-1 (PPT-MEMORIA-TECHO) — `tcgPlayerId` EXACTO de la entrada de PPT (entero > 0). ÚNICA llave con
+   * la que el ingest de PPT liga una fila a una carta (= `CardProduct.tcgplayerProductId` set_base o
+   * `Card.tcgplayerId`). `externalId`/`number` quedan solo como observabilidad: JAMÁS casan carta.
+   */
+  tcgPlayerId?: number | null;
+  /**
+   * §PPT-3 — `variants[impresión].conditionUsed` ≠ Near Mint ⇒ `true`. La fila se cuenta (`nonNm`) y NO
+   * se persiste como precio. Ausente/`false` = Near Mint (o el proveedor no declara condición).
+   */
+  nonNm?: boolean;
 }
 
 /**

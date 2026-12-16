@@ -1473,10 +1473,17 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
     // viniera) y `cardNumber` (para el fallback (set, number)).
     const externalId = firstString(e, ['id', 'cardId']);
     const number = firstString(e, ['cardNumber', 'number', 'collectorNumber']);
+    // §PPT-1: la ÚNICA llave de casado carta↔BD es el `tcgPlayerId` exacto (entero > 0). `externalId`
+    // (el `id` de PPT NO es el de pokemontcg.io) y `number` viajan solo como observabilidad.
+    const tcgPlayerId = positiveIntId(e['tcgPlayerId'] ?? e['tcgplayerId'] ?? e['tcgplayerProductId']);
 
     const added: BulkPriceRow[] = [];
     const drops: DropCounts = { ...NO_DROPS };
-    const push = (rawFinish: unknown, rawMarket: unknown, opts: { forcedPrinting?: boolean } = {}): void => {
+    const push = (
+      rawFinish: unknown,
+      rawMarket: unknown,
+      opts: { forcedPrinting?: boolean; conditionUsed?: unknown } = {},
+    ): void => {
       const finish = normalizeFinishAlias(rawFinish);
       if (finish == null) {
         drops.noFinish += 1;
@@ -1502,8 +1509,17 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
         currency: format.currency,
         finishAliasVerified,
         ...(forcedPrinting ? { forcedPrinting } : {}),
+        ...(tcgPlayerId != null ? { tcgPlayerId } : {}),
+        // §PPT-3: condición usada por PPT distinta de Near Mint ⇒ marcada (no sirve de precio de respaldo).
+        ...(isNonNearMint(opts.conditionUsed) ? { nonNm: true } : {}),
       });
     };
+
+    // §PPT-2 — PRECIO POR IMPRESIÓN: la forma real de la lista v2 trae `variants = { <impresión>: {
+    // printing, marketPrice, lowPrice, conditionUsed } }`. El precio de CADA finish sale de SU impresión
+    // (`variants[impresión]`); una impresión que la carta no tiene ⇒ SIN dato (jamás el de otra impresión
+    // ni «la primera variante»).
+    const variantsByPrinting = pickVariantsByPrinting(e['variants']);
 
     // (0) Modo por-impresión (`fetchPrintings`). BUG DE DINERO CONFIRMADO 2026-08-23: la API v2 de PPT
     // NO varía `prices.market` según `?printing=` — CADA pasada devuelve el MISMO market, el de la
@@ -1517,12 +1533,27 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
     // precio de otra impresión. El precio PROPIO de reverse/holo lo provee la fuente por-acabado
     // (TCGCSV `tcgcsv_singles`, precedencia §4.27f). Sin `primaryPrinting` legible ⇒ no se emite nada
     // (nunca se copia un market a un acabado no confirmado).
+    if (forced && variantsByPrinting) {
+      for (const [key, v] of Object.entries(variantsByPrinting)) {
+        if (normalizeFinishAlias(firstString(v, ['printing']) ?? key) !== forced.finish) continue;
+        push(firstString(v, ['printing']) ?? key, v, { forcedPrinting: true, conditionUsed: v['conditionUsed'] });
+      }
+      return { added, drops };
+    }
     if (forced) {
       const primary = extractPrimaryPrinting(e['prices']);
       if (primary != null && normalizeFinishAlias(primary) === forced.finish) {
         push(primary, e['prices'] ?? e['market'] ?? e['marketPrice'] ?? e['price'], {
           forcedPrinting: true,
         });
+      }
+      return { added, drops };
+    }
+
+    // (0b) §PPT-2: `variants[impresión]` por impresión (una fila por impresión con SU precio y SU condición).
+    if (variantsByPrinting) {
+      for (const [key, v] of Object.entries(variantsByPrinting)) {
+        push(firstString(v, ['printing']) ?? key, v, { conditionUsed: v['conditionUsed'] });
       }
       return { added, drops };
     }
@@ -1577,6 +1608,27 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
     push(firstString(e, FINISH_KEYS), e['marketPrice'] ?? e['market'] ?? e['price']);
     return { added, drops };
   }
+}
+
+/** `tcgPlayerId` de PPT (string o número) → entero > 0, o `null`. Los negativos/0/no numéricos NO enlazan. */
+function positiveIntId(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/** §PPT-3: ¿`conditionUsed` declara una condición distinta de Near Mint? Sin condición ⇒ no se marca. */
+function isNonNearMint(v: unknown): boolean {
+  return typeof v === 'string' && v.trim() !== '' && !/^near\s*mint\b/i.test(v.trim());
+}
+
+/** `variants` en su forma de lista v2 (OBJETO `{ <impresión>: {…} }`); el array o cualquier otra forma ⇒ `null`. */
+function pickVariantsByPrinting(v: unknown): Record<string, Record<string, unknown>> | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const [k, item] of Object.entries(v as Record<string, unknown>)) {
+    if (item && typeof item === 'object' && !Array.isArray(item)) out[k] = item as Record<string, unknown>;
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 const FINISH_KEYS = ['printing', 'variant', 'finish', 'printingName', 'subTypeName', 'primaryPrinting'];

@@ -126,9 +126,9 @@ describe('PokemonPriceTrackerBulkProvider — API v2 (P-7)', () => {
     expect(res.requestOk).toBe(true);
     expect(res.rows).toEqual(
       expect.arrayContaining([
-        { externalId: 'base1-4', setExternalId: 'sv8', number: '4', finish: 'holofoil', marketCents: 32999, currency: 'USD', finishAliasVerified: true },
-        { externalId: 'base1-4', setExternalId: 'sv8', number: '4', finish: 'reverse_holo', marketCents: 4550, currency: 'USD', finishAliasVerified: true },
-        { externalId: 'base1-4', setExternalId: 'sv8', number: '4', finish: 'normal', marketCents: 1200, currency: 'USD', finishAliasVerified: true },
+        { externalId: 'base1-4', setExternalId: 'sv8', number: '4', finish: 'holofoil', marketCents: 32999, currency: 'USD', finishAliasVerified: true, tcgPlayerId: 12345 },
+        { externalId: 'base1-4', setExternalId: 'sv8', number: '4', finish: 'reverse_holo', marketCents: 4550, currency: 'USD', finishAliasVerified: true, tcgPlayerId: 12345 },
+        { externalId: 'base1-4', setExternalId: 'sv8', number: '4', finish: 'normal', marketCents: 1200, currency: 'USD', finishAliasVerified: true, tcgPlayerId: 12345 },
       ]),
     );
     expect(res.rows).toHaveLength(3);
@@ -165,7 +165,7 @@ describe('PokemonPriceTrackerBulkProvider — API v2 (P-7)', () => {
       providerSetId: 'sv8',
     });
     expect(res.rows).toEqual([
-      { externalId: 'base1-4', setExternalId: 'sv8', number: '4', finish: 'normal', marketCents: 150, currency: 'USD', finishAliasVerified: true },
+      { externalId: 'base1-4', setExternalId: 'sv8', number: '4', finish: 'normal', marketCents: 150, currency: 'USD', finishAliasVerified: true, tcgPlayerId: 12345 },
     ]);
     expect(res.skipped).toBe(2); // weirdFoil (desconocido) + holofoil (market 0)
   });
@@ -322,7 +322,7 @@ describe('PokemonPriceTrackerBulkProvider — API v2 (P-7)', () => {
       providerSetId: 'sv8',
     });
     expect(res.rows).toEqual([
-      { externalId: 'sv8-2', setExternalId: 'sv8', number: '2', finish: 'normal', marketCents: 1500, currency: 'USD', finishAliasVerified: true },
+      { externalId: 'sv8-2', setExternalId: 'sv8', number: '2', finish: 'normal', marketCents: 1500, currency: 'USD', finishAliasVerified: true, tcgPlayerId: 12345 },
     ]);
   });
 
