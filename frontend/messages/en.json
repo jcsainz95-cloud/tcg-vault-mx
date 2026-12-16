@@ -1035,6 +1035,32 @@
     }
   },
   "shipments": {
+    "pickup": {
+      "cancel": "Cancel withdrawal",
+      "cancelTitle": "Cancel this withdrawal?",
+      "cancelBody": "Your cards go back to your vault. Nothing is charged or refunded. If you still want to pick them up, you will need to request a new withdrawal.",
+      "cancelErrors": {
+        "SHIPMENT_NOT_FOUND": "We could not find that withdrawal. Refresh the page.",
+        "SHIPMENT_NOT_CANCELABLE": "This withdrawal can no longer be cancelled: only Lak pickups that have not been handed over can be. Nothing changed."
+      },
+      "cancelConfirm": "Yes, cancel withdrawal",
+      "cancelKeep": "No, keep it",
+      "cancelDone": "Withdrawal cancelled. Your cards are back in your vault.",
+      "disabled": "Pickup at Lak is not available right now; ship it to your address instead.",
+      "legend": "How do you want to receive it?",
+      "ship": "Ship to my address",
+      "lak": "Pick up at Lak (free)",
+      "lakHint": "Pickup is free: no shipping, no tracking number.",
+      "whatsappRule": "The appointment is scheduled on WhatsApp with our work number 55 6489 3921. No appointment, no handover.",
+      "holdRule": "If you don't pick it up within 30 days we'll remind you; your withdrawal stays reserved and is not cancelled automatically.",
+      "address": "Where: {address}",
+      "cta": "Schedule pickup on WhatsApp",
+      "confirm": "Confirm pickup at Lak",
+      "free": "Free",
+      "created": "Pickup at Lak created. Schedule your appointment on WhatsApp to collect it.",
+      "tag": "Pickup at Lak",
+      "delivered": "Handed over in person on {date}"
+    },
     "accessories": {
       "title": "Accessories and energies in your vault",
       "hint": "They ship together with your cards: one single shipping charge.",
@@ -3557,6 +3583,11 @@
       "whatsappMsgVault": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda (pedido {folio}).",
       "whatsappMsgVaultNoOrder": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda.",
       "statusActions": {
+          "cancelPickup": "Cancel pickup",
+          "cancelPickupTitle": "Cancel pickup {ref}?",
+          "cancelPickupBody": "The Lak pickup is cancelled and the items return to the customer's custody. There is no charge to refund and the customer gets an email.",
+          "cancelPickupConfirm": "Cancel pickup",
+          "cancelPickupDone": "Pickup {id} cancelled.",
         "enviado": "Mark shipped",
         "entregado": "Mark delivered",
         "cancelado": "Cancel",
@@ -3577,6 +3608,7 @@
           "button": "Delivered in person",
           "tag": "Delivered in person",
           "pickupTag": "Pick up in person",
+          "pickupLakBody": "This records the in-person handover of this Lak pickup: no tracking number, no shipping charge. Confirm the WhatsApp appointment took place and the customer received their cards and accessories.",
           "pickupOverdue": "Overdue: 30 days not picked up",
           "waitingTransferTag": "Waiting for transfer",
           "title": "Deliver {ref} in person?",
@@ -9593,10 +9625,68 @@
       }
     },
     "refundsPage": {
+      "saldos": {
+        "title": "SPEI credit balances",
+        "hint": "Money a customer sent in excess or outside an order. Nothing is returned automatically: you decide when.",
+        "openTotal": "Open: {count} · {amount}",
+        "ageWarn": "Warning: Stripe may move the balance to the business account after ~75-90 days, and then it can no longer be returned from here. Return those older than 60 days first. (Deadline not verified.)",
+        "filterStatus": "Status",
+        "filterReason": "Reason",
+        "all": "All",
+        "empty": "No balances match these filters.",
+        "status": {
+          "open": "Open",
+          "resolved": "Resolved",
+          "returned": "Returned",
+          "transferred": "Transferred"
+        },
+        "reason": {
+          "excess": "Overpaid",
+          "partial_expired": "Expired order",
+          "late": "Paid late",
+          "orphan": "No order"
+        },
+        "col": {
+          "customer": "Customer",
+          "order": "Order",
+          "reason": "Reason",
+          "amount": "Amount",
+          "detected": "Detected",
+          "age": "Age",
+          "status": "Status",
+          "actions": "Actions"
+        },
+        "ageDays": "{days, plural, one {# day} other {# days}}",
+        "old": "Over 60 days",
+        "failed": "The previous return failed",
+        "noOrder": "—",
+        "noCustomer": "Customer without data ({id})",
+        "cancel": "Cancel",
+        "errors": {
+          "PAYMENT_PROVIDER_UNAVAILABLE": "We could not reach the payment processor. Nothing was closed; try again.",
+          "SPEI_EXCESS_CLOSED": "This balance is already closed (returned, resolved or transferred). Refresh the list; no money moved.",
+          "SPEI_EXCESS_NOT_RETURNABLE": "This balance can no longer be returned from here (Stripe may have moved it to the business account). Return it outside Stripe and mark it resolved. No money moved.",
+          "BUSY_TRY_AGAIN": "Another operation on this customer is in progress. Wait a few seconds and try again; no money moved."
+        },
+        "returnBtn": "Return",
+        "returnTitle": "Return this balance?",
+        "returnBody": "Return {amount} to the originating account.",
+        "returnConfirm": "Return {amount}",
+        "returnDone": "Return sent: {amount}.",
+        "returnQuarantine": "The return could not be sent and is under review; the balance stays open. It was not marked as returned.",
+        "resolveBtn": "Mark as resolved",
+        "resolveTitle": "Mark this balance as resolved?",
+        "resolveBody": "Use only if you already returned {amount} outside Stripe or decided to keep it. No money moves from here and the row stops showing «Return».",
+        "resolveNote": "Note (required)",
+        "resolveNoteHint": "How it was resolved, 3 to 500 characters. Logged in the audit trail.",
+        "resolveConfirm": "Yes, mark as resolved",
+        "resolveDone": "Balance marked as resolved. No money moved."
+      },
       "customerFilter": "Showing only one customer's refunds.",
       "customerFilterClear": "Show all",
       "hint": "Transfers you pay by hand and refunds made by operators.",
       "tabs": {
+        "saldos": "SPEI credit balances",
         "spei": "SPEI transfers",
         "operators": "Operator refunds",
         "speiCount": "{count, plural, one {# pending} other {# pending}}"

@@ -20,6 +20,7 @@ import { SpeiJobsService } from './spei/spei-jobs.service';
 import { PickupService } from './spei/pickup.service';
 import { speiCacheProvider } from './spei/spei-cache';
 import { AdminSpeiController } from './spei/admin-spei.controller';
+import { AdminSpeiExcessController } from './spei/admin-spei-excess.controller';
 
 @Global()
 @Module({
@@ -32,7 +33,7 @@ import { AdminSpeiController } from './spei/admin-spei.controller';
   // rev v1.87⟨wishlist⟩ (816): `WishlistService.consumeForSettledOrder` tras las dos liquidaciones (sin ciclo: Wishlist no importa Payments).
   imports: [GuestOrderTokensModule, VaultModule, WishlistModule],
   providers: [StripeService, PaymentsService, FullRefundService, RefundLedgerService, RefundReportsService, ManualRefundService, WithdrawalDeliveredRefundService, SettleReconciliationService, SpeiService, SpeiMailService, SpeiJobsService, PickupService, speiCacheProvider],
-  controllers: [WebhooksController, AdminVaultOrphansController, AdminRefundsController, AdminManualRefundsController, AdminSpeiController],
+  controllers: [WebhooksController, AdminVaultOrphansController, AdminRefundsController, AdminManualRefundsController, AdminSpeiController, AdminSpeiExcessController],
   exports: [StripeService, PaymentsService, FullRefundService, RefundLedgerService, RefundReportsService, ManualRefundService, SettleReconciliationService, SpeiService, SpeiMailService, SpeiJobsService, PickupService],
 })
 export class PaymentsModule {}

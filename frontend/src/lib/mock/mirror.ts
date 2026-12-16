@@ -69,14 +69,23 @@ export function projectCustomerPhysicalInventory(dto: CustomerPhysicalInventoryD
   });
   // §4.1: `missing` se pliega a `in_drawer` (cartas y accesorios); `counts.missing` = 0 y `counts.accessories.missing` = 0.
   // BWA-84/90: las claves `missing*` se OMITEN (no van en 0); el faltante se pliega a cajón.
-  const accessoryItems = (dto.accessoryItems ?? []).map(({ missingQty, ...a }) => ({ ...a, custodyQty: a.custodyQty + missingQty }));
-  const { missing: cardsMissing, accessories: acc, ...baseCounts } = dto.counts;
+  // §4.5c: el faltante de un retiro (fila con `inWithdrawalQty` > 0) suma a `inWithdrawalQty`; el demás, a `custodyQty`.
+  let missingToWithdrawal = 0;
+  const accessoryItems = (dto.accessoryItems ?? []).map(({ missingQty, ...a }) => {
+    if (a.inWithdrawalQty > 0) { missingToWithdrawal += missingQty; return { ...a, inWithdrawalQty: a.inWithdrawalQty + missingQty }; }
+    return { ...a, custodyQty: a.custodyQty + missingQty };
+  });
+  // BWA-96: `counts.toReplace` (solo panel) NO llega al cliente, igual que `missing*`.
+  const { missing: cardsMissing, accessories: acc, toReplace: _toReplace, ...baseCounts } = dto.counts;
+  void _toReplace;
+  const accMissingToDrawer = (acc?.missing ?? 0) - missingToWithdrawal;
   return {
     counts: {
       ...baseCounts,
-      inDrawer: dto.counts.inDrawer + dto.counts.unlocated + cardsMissing,
+      inDrawer: dto.counts.inDrawer + dto.counts.unlocated + cardsMissing - missingToWithdrawal,
+      inWithdrawal: dto.counts.inWithdrawal + missingToWithdrawal,
       unlocated: 0,
-      ...(acc ? { accessories: (({ missing, ...r }) => ({ ...r, inDrawer: r.inDrawer + missing }))(acc) } : {}),
+      ...(acc ? { accessories: (({ missing, ...r }) => ({ ...r, inDrawer: r.inDrawer + accMissingToDrawer, inWithdrawal: r.inWithdrawal + missingToWithdrawal }))(acc) } : {}),
     },
     items,
     accessoryItems,

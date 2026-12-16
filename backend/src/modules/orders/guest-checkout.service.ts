@@ -1299,7 +1299,7 @@ export class GuestCheckoutService {
     return {
       // Identificador LEGIBLE. El uuid interno (`order.id`) está PROHIBIDO aquí (§4-G.3).
       orderNumber: order.orderNumber ?? '',
-      status: this.publicStatus(order.status, shipment ? customerShipmentStatusOf(shipment.status, orderRemainingPendingOf((order.refunds ?? []).map((r) => ({ kind: r.kind ?? '', status: r.status })))) : shipment, { refundedCents, totalCents: order.totalCents }),
+      status: this.publicStatus(order.status, shipment ? customerShipmentStatusOf(shipment.status, orderRemainingPendingOf((order.refunds ?? []).map((r) => ({ kind: r.kind ?? '', status: r.status }))), shipment.cancelReason) : shipment, { refundedCents, totalCents: order.totalCents }),
       refundedCents,
       placedAt: order.createdAt,
       paidAt: order.settledAt ?? undefined,

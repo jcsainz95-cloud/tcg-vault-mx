@@ -80,6 +80,7 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/payments/payments.service.ts onChargeDisputeDirectShip#findFirst#1': [K, 'orderId'],
   'src/modules/payments/payments.service.ts onChargeDisputeDirectShip#updateMany#1': [K, 'CAS por id'],
   'src/modules/payments/refunds/full-refund.service.ts closeShipmentsOnFullRefund#findMany#1': [K, 'id del envío del objetivo'],
+  'src/modules/shipments/shipments.service.ts cancelPickup#updateMany#1': [K, 'CAS por id + estado en el WHERE (§BOVEDA-LAK 4.5): solo `pickup_lak` `solicitado|picking` ⇒ `cancelado`; sin dinero ni paquetería'],
   'src/modules/payments/refunds/full-refund.service.ts cancelShipment#updateMany#1': [K, 'CAS por id'],
   'src/modules/payments/refunds/refund-ledger.service.ts settleLatePaymentOfDeadShipment#sql#1': [K, 'FOR UPDATE por id (§2.6d, BWA-34)'],
   'src/modules/payments/refunds/refund-ledger.service.ts settleLatePaymentOfDeadShipment#updateMany#1': [K, 'CAS por id (§2.6d: `solicitado` vacío ⇒ `cancelado`)'],
@@ -158,6 +159,11 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/shipments/shipments.service.ts listMine#findMany#1': [O, 'lista de CLIENTE (`GET /shipments`); redundante con el CHECK a propósito'],
   'src/modules/shipments/shipments.service.ts adminList#findMany#1': [O, 'lista admin (§BSD.4.2: no incluye la fila de entrada)'],
   'src/modules/shipments/shipments.service.ts adminList#count#1': [O, 'lista admin: total'],
+  // §BOVEDA-LAK: solo retiros `fulfillment='pickup_lak'` (la guía de ENTRADA del buylist nace `ship` por DEFAULT y nunca se recoge en Lak).
+  'src/modules/payments/spei/pickup.service.ts runVault#findMany#1': [O, 'job pickup-reminder: retiros de bóveda `pickup_lak` en `picking` (la guía de entrada es siempre `ship`)'],
+  'src/modules/payments/spei/pickup.service.ts dailySummary#count#1': [O, 'informe diario: retiros `pickup_lak` por recoger (la guía de entrada es siempre `ship`)'],
+  'src/modules/payments/spei/pickup.service.ts dailySummary#findFirst#1': [O, 'informe diario: el retiro `pickup_lak` más antiguo por recoger'],
+  'src/modules/payments/spei/pickup.service.ts dailySummary#count#2': [O, 'informe diario: retiros `pickup_lak` con 30 días sin recoger'],
   'src/modules/shipments/shipments.service.ts pickingList#findMany#1': [O, 'cola de preparación (picking list)'],
   // §2.6i: el candado del retiro lo toma el cuerpo único de `vault-accessory-stock.ts` (paquete → retiro → pedido → línea).
   'src/modules/orders/vault-accessory-stock.ts lockShipmentRows#sql#1': [K, 'FOR UPDATE por id (candado 2 del orden único §2.6i)'],

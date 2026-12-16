@@ -8,6 +8,7 @@ import { PICKING_SUMMARY_KEY } from '@/hooks/usePickingSummary';
 import { getAdminShipments, updateAdminShipmentStatus } from '@/lib/api';
 import { ApiClientError } from '@/lib/api-client';
 import { canDeliverInPerson } from '@/lib/api/shipments-in-person';
+import { canStaffCancelPickup, cancelAdminPickup } from '@/lib/api/shipments-cancel';
 import { InPersonDialog } from './InPersonDialog';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { PipelineStepper } from '@/components/ui/PipelineStepper';
@@ -165,6 +166,34 @@ export function ShipmentsQueue({
     },
   });
 
+  // BLK-16: «Cancelar retiro» (`pickup_lak` en `picking`) → POST /admin/shipments/:id/cancel-pickup.
+  const [pickupCancel, setPickupCancel] = useState<AdminShipmentDTO | null>(null);
+  const pickupCancelMutation = useMutation({
+    mutationFn: (id: string) => cancelAdminPickup(id),
+    onSuccess: (_d, id) => {
+      void qc.invalidateQueries({ queryKey: ['admin-shipments'] });
+      void qc.invalidateQueries({ queryKey: ['admin-preparation-queue'] });
+      void qc.invalidateQueries({ queryKey: PICKING_SUMMARY_KEY });
+      setStatusChanged(id);
+      setPickupCancel(null);
+    },
+    onError: (e, id) => {
+      setPickupCancel(null);
+      setRowErrors((r) => ({ ...r, [id]: { text: e instanceof ApiClientError && ts.has(`pickup.cancelErrors.${e.code}`) ? ts(`pickup.cancelErrors.${e.code}`) : getError(e) } }));
+      void qc.invalidateQueries({ queryKey: ['admin-shipments'] });
+    },
+  });
+
+  function requestPickupCancel(s: AdminShipmentDTO) {
+    setStatusChanged(null);
+    setRowErrors((r) => {
+      const next = { ...r };
+      delete next[s.id];
+      return next;
+    });
+    setPickupCancel(s);
+  }
+
   function requestInPerson(s: AdminShipmentDTO) {
     setStatusChanged(null);
     setRowErrors((r) => {
@@ -302,6 +331,11 @@ export function ShipmentsQueue({
                     {canDeliverInPerson(s) && (
                       <Button size="sm" variant="secondary" onClick={() => requestInPerson(s)}>
                         {t('statusActions.inPerson.button')}
+                      </Button>
+                    )}
+                    {canStaffCancelPickup(s) && (
+                      <Button size="sm" variant="ghost" className="text-accent" data-testid={`cancel-pickup-${s.id}`} onClick={() => requestPickupCancel(s)}>
+                        {t('statusActions.cancelPickup')}
                       </Button>
                     )}
                     {(MANUAL_TRANSITIONS[s.status] ?? []).map((to) =>
@@ -460,11 +494,33 @@ export function ShipmentsQueue({
         )}
       </Modal>
 
+      <Modal
+        open={pickupCancel !== null}
+        onClose={() => setPickupCancel(null)}
+        title={pickupCancel ? t('statusActions.cancelPickupTitle', { ref: refOf(pickupCancel) }) : ''}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setPickupCancel(null)}>
+              {tc('cancel')}
+            </Button>
+            <Button
+              variant="destructive"
+              loading={pickupCancelMutation.isPending}
+              onClick={() => pickupCancel && pickupCancelMutation.mutate(pickupCancel.id)}
+            >
+              {t('statusActions.cancelPickupConfirm')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-text">{t('statusActions.cancelPickupBody')}</p>
+      </Modal>
+
       {/* §PERSONA — confirmación compartida (InPersonDialog): folio, destinatario y envío cobrado. */}
       <InPersonDialog
         target={
           personConfirm
-            ? { id: personConfirm.id, ref: refOf(personConfirm), recipient: recipientLabel(personConfirm), feeCents: personConfirm.shippingFeeChargedCents ?? 0 }
+            ? { id: personConfirm.id, ref: refOf(personConfirm), recipient: recipientLabel(personConfirm), feeCents: personConfirm.shippingFeeChargedCents ?? 0, ...(personConfirm.fulfillment === 'pickup_lak' ? { pickupLak: true } : {}) }
             : null
         }
         onClose={() => setPersonConfirm(null)}

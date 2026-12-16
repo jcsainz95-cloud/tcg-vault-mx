@@ -237,7 +237,8 @@ describe('E2E — identidad de SELLADO de punta a punta (§5.2.6-D, errata v1.94
     const mine = bandeja.filter((m) => m.to === u.email);
     expect(mine.length).toBeGreaterThanOrEqual(1);
     const blob = JSON.stringify(mine);
-    expect(blob).toContain(SEALED_NAME);
+    // §4.5f (BWA-94/95): el aviso AV-12 es NEUTRO y ya no nombra ninguna pieza; en particular ⛔ nunca el ancla del sellado.
+    expect(blob).toContain('Te reembolsamos MX$');
     expect(blob).not.toContain(anchorName);
   });
 

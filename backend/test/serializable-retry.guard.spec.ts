@@ -136,6 +136,8 @@ describe('⭐⭐ Candado — ninguna transacción `SERIALIZABLE` fuera del helpe
     // §REPORTES-A · CUATRO más — `FixedCostsService` (create, setAmount, archive: solo `tx.*` + `audit(…, tx)`) y `ReportSettingsService.put` (upsert/delete de `ConfigSetting` + auditoría); sin efecto externo dentro de la tx.
     // §LECTURA · UNO más — `LecturaTokenAdminService.issue` (cuenta los tokens activos y crea: tope de 3). Cuerpo solo `tx.*` + `audit(…, tx)`; el claro se genera FUERA de la tx
     // y no sale hasta el commit, así que un reintento del 40001 no duplica ningún efecto.
-    expect(sitios).toHaveLength(35);
+    // §BOVEDA-LAK · UNO más — `ShipmentsService.createPickup` (anti-doble-retiro + CAS de custodia de accesorios). Cuerpo solo `tx.*`; el correo «Cómo recoger» sale
+    // POST-commit y es idempotente por retiro, así que un reintento del 40001 no duplica ningún efecto.
+    expect(sitios).toHaveLength(36);
   });
 });

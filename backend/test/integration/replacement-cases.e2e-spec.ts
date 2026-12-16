@@ -31,7 +31,7 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
   let db: ShipPrepDb;
   let bandeja: MailMessage[] = [];
   let spy: jest.SpyInstance;
-  const av12 = () => bandeja.filter((m) => /Reembolso de (?!tu pedido)/.test(m.subject));
+  const av12 = () => bandeja.filter((m) => /Te reembolsamos MX\$|We refunded MX\$/.test(m.text));
   const av13 = () => bandeja.filter((m) => /estamos reponiendo una carta/.test(m.subject));
   const av14 = () => bandeja.filter((m) => /Te vamos a depositar/.test(m.subject));
   const av15 = () => bandeja.filter((m) => /ya fue depositado/.test(m.subject));
@@ -459,7 +459,10 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     expect(k.refundMarketRefDate).not.toBeNull();
     expect(await h.prisma.manualRefund.count({ where: { replacementCaseId: s.caseId } })).toBe(0);
     expect((await db.piece(s.piece.id)).ownerType).toBe('platform');
+    expect(av12()).toHaveLength(0); // §4.5f: el aviso sale al pasar a `succeeded`
+    await db.settleSubmitted({ idempotencyKey: `case:${s.caseId}` });
     expect(av12()).toHaveLength(1);
+    expect(av12()[0].text).not.toMatch(/repon|falt|todo/i);
     expect(av14()).toHaveLength(0);
     // doble clic ⇒ 200 already_resolved con sus filas (sin comparar el cuerpo)
     const again = await db.caseRefund(s.caseId, refundBody(pv, 1));
@@ -502,10 +505,11 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
       expect(manual[0][c]).toBeGreaterThanOrEqual(0);
     }
     expect(h.stripe.refundCreateCalls[h.stripe.refundCreateCalls.length - 1].amountCents).toBe(max);
+    await db.settleSubmitted({ idempotencyKey: `case:${s.caseId}` });
     expect(av12()).toHaveLength(1);
-    expect(av14()).toHaveLength(1);
-    expect(av14()[0].text + av14()[0].html).not.toContain(CLABE_A);
-    expect(av14()[0].text).toContain('4567');
+    // §4.5f (BWA-95): el aviso AV-14 de reposición ya NO sale al cliente; solo el AV-12 neutro al `succeeded`
+    expect(av14()).toHaveLength(0);
+    expect(bandeja.some((m) => (m.text + m.html).includes(CLABE_A))).toBe(false);
     expect(r.body.manualRefunds[0]).toMatchObject({ status: 'pending', clabeOnFile: true, clabeMasked: '**************4567' });
 
     // Carrera: reembolso del caso vs M3 total sobre la MISMA orden (barrera en la fila `Order`).
@@ -702,9 +706,7 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     expect(manual[0]).toMatchObject({ amountCents: A, merchandiseCents: comp.merchandiseCents, merchandiseIvaCents: comp.merchandiseIvaCents, processingFeeCents: comp.processingFeeCents, compensationCents: 0 });
     expect((await db.kase(s.caseId)).status).toBe('refunded');
     expect(av12()).toHaveLength(0);
-    expect(av14()).toHaveLength(1);
-    // sin CLABE: el aviso pide registrarla
-    expect(av14()[0].text).toMatch(/regístrala|CLABE/i);
+    expect(av14()).toHaveLength(0); // §4.5f (BWA-95): sin aviso de reposición (tampoco el de registrar la CLABE)
     // Mutación: tope de Stripe = Q en vez de `max` ⇒ crea una fila que Stripe rechaza.
   });
 
@@ -807,6 +809,7 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     expect(r0.body.shipment).toEqual({ status: 'picking', closed: false });
     expect((await db.shipment(f.w.shipment.id)).status).toBe('picking');
     expect(await db.refunds({ shipmentRequestId: f.w.shipment.id })).toHaveLength(0);
+    await db.settleSubmitted({ idempotencyKey: `case:${c0.id}` });
     expect(av12()).toHaveLength(1);
     // último caso: cierra ⇒ `shipment_fee` (21405, el cobro del retiro) + `cancelado`
     const pv1 = await db.casePreview(c1.id, 5000);
@@ -820,8 +823,10 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     expect(fee).toHaveLength(1);
     expect(fee[0]).toMatchObject({ kind: 'shipment_fee', amountCents: 21405, status: 'submitted' });
     expect((await db.shipment(f.w.shipment.id)).status).toBe('cancelado');
-    expect(av12()).toHaveLength(1);
-    expect(av12()[0].text).toMatch(/no sale|no saldrá|envío/i);
+    await db.settleSubmitted({ idempotencyKey: { in: [`case:${c1.id}`, `ship-fee:${f.w.shipment.id}`] } });
+    // §4.5f: un aviso NEUTRO por reembolso `succeeded` (el del caso y el de la tarifa), sin «no sale»/«todo»
+    expect(av12()).toHaveLength(2);
+    expect(av12().some((m) => /no sale|no saldrá|repon|falt|todo/i.test(m.text))).toBe(false);
     // reponer una en otro retiro ⇒ ni fee ni cierre
     const g = await mkWithdrawalCase({ name: 'PS28 repone' });
     await db.mark(g.w.shipment.id, g.line(0).id, { status: 'missing', missingReason: 'not_found' });
@@ -1119,11 +1124,8 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     expect(pv.body.customerHasClabe).toBe(false);
     bandeja = [];
     expect((await db.caseRefund(s.caseId, refundBody(pv, Q))).status).toBe(200);
-    expect(av14()).toHaveLength(1);
-    // El contrato (PS-39, §M4-SHIP.15.7, errata v1.80.8.2) dice `/account#kyc`: la pantalla `KycSection` vive en
-    // `/account` (`AccountView.tsx`, `SectionShell id="kyc"`) y `/cuenta` es un 404 (candado
-    // `mail-links.frontend-routes.spec.ts`).
-    expect(av14()[0].html).toMatch(/\/account#kyc/);
+    // §4.5f (BWA-95): el AV-14 de reposición (y su liga `/account#kyc`) ya no sale al cliente.
+    expect(av14()).toHaveLength(0);
     expect(av12()).toHaveLength(0);
     // Mutación: mandar AV-15 al crear; no reclamar el sello ⇒ 10 correos.
   });
@@ -1154,7 +1156,7 @@ describe('§M4-SHIP.15 — «Por reponer», la cubeta SPEI y la CLABE (Postgres 
     const tm = await db.toManual(failed.id);
     expect(tm.status).toBe(200);
     expect(tm.body).toMatchObject({ source: 'stripe_failed', status: 'pending', amountCents: Q, paymentRefundId: failed.id, components: { merchandiseCents: failed.merchandiseCents, merchandiseIvaCents: failed.merchandiseIvaCents, processingFeeCents: failed.processingFeeCents, compensationCents: 0 } });
-    expect(av14()).toHaveLength(1);
+    expect(av14()).toHaveLength(0); // §4.5f (BWA-95)
     const tm2 = await db.toManual(failed.id);
     expect(tm2.status).toBe(200);
     expect(tm2.body.id).toBe(tm.body.id);

@@ -1978,15 +1978,23 @@ export async function getShipmentQuote(
   discountCode?: string,
   /** §BOVEDA-WA-ACC 2.6 (aditivo): accesorios del retiro; mismo envío y un solo cobro. */
   accessories?: VaultWithdrawalAccessoryInput[],
+  /** §BOVEDA-LAK 2.1 (aditivo): `pickup_lak` ⇒ sin dirección (`addressId` ignorado), envío 0. Ausente ⇒ la llamada de hoy. */
+  fulfillment?: 'ship' | 'pickup_lak',
 ): Promise<ShipmentQuoteResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<ShipmentQuoteResponse>('/shipments/quote', {
       method: 'POST',
       // 💰 §DSC.6/§DSC.8: `discountCode` solo si hay (I-1).
-      body: { inventoryItemIds, addressId, ...(accessories?.length ? { accessories } : {}), ...discountCodeField(discountCode) },
+      body: fulfillment === 'pickup_lak'
+        ? { inventoryItemIds, fulfillment, ...(accessories?.length ? { accessories } : {}) }
+        : { inventoryItemIds, addressId, ...(accessories?.length ? { accessories } : {}), ...discountCodeField(discountCode) },
     });
   }
   const SHIPPING = 17500; // MOCK: dial M10 default.
+  if (fulfillment === 'pickup_lak') {
+    const ok = inventoryItemIds.every((id) => fx.mockHoldings.find((h) => h.inventoryItemId === id)?.ownershipStatus === 'settled');
+    return delay({ breakdown: zeroBreakdown(), eligibleItemIds: ok ? inventoryItemIds : [], ineligible: [], fulfillment: 'pickup_lak' as const });
+  }
   const holdings = inventoryItemIds
     .map((id) => fx.mockHoldings.find((h) => h.inventoryItemId === id))
     .filter(Boolean);
@@ -2059,13 +2067,34 @@ export async function createShipment(
   addressId: string,
   discountCode?: string,
   accessories?: VaultWithdrawalAccessoryInput[],
+  /** §BOVEDA-LAK 2.1 (aditivo): `pickup_lak` ⇒ retiro sin cobro que nace en `picking`, sin dirección ni guía. */
+  fulfillment?: 'ship' | 'pickup_lak',
 ): Promise<ShipmentCreateResponse> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<ShipmentCreateResponse>('/shipments', {
       method: 'POST',
-      body: { inventoryItemIds, addressId, ...(accessories?.length ? { accessories } : {}), ...discountCodeField(discountCode) },
+      body: fulfillment === 'pickup_lak'
+        ? { inventoryItemIds, fulfillment, ...(accessories?.length ? { accessories } : {}) }
+        : { inventoryItemIds, addressId, ...(accessories?.length ? { accessories } : {}), ...discountCodeField(discountCode) },
       headers: { 'Idempotency-Key': idempotencyKey() },
     });
+  }
+  if (fulfillment === 'pickup_lak') {
+    const rows = inventoryItemIds.map((id) => fx.mockHoldings.find((h) => h.inventoryItemId === id)).filter(Boolean);
+    if (rows.some((h) => h!.ownershipStatus !== 'settled')) {
+      throw new ApiClientError(422, { code: 'ITEM_NOT_SETTLED', message: 'Only settled items can be picked up' });
+    }
+    const id = `shp-${Math.floor(Math.random() * 9000 + 1000)}`;
+    const pickup = { address: 'Lak Rincón Deli, Pico de Verapaz 435, local 1, Jardines en la Montaña, Tlalpan, CDMX', whatsappUrl: `https://wa.me/525564893921?text=${encodeURIComponent(`Hola, quiero agendar mi cita para recoger mi pedido ${id} en Lak Rincón Deli.`)}` };
+    fx.mockShipments.unshift({
+      id,
+      status: 'picking',
+      createdAt: new Date().toISOString(),
+      fulfillment: 'pickup_lak',
+      pickup,
+      items: rows.map((h) => ({ inventoryItemId: h!.inventoryItemId, folio: h!.folio, card: h!.card })),
+    });
+    return delay({ shipmentId: id, status: 'picking' as const, breakdown: zeroBreakdown(), stripe: null, fulfillment: 'pickup_lak' as const, pickup });
   }
   mockRequirePhone();
   // MOCK: valida settled + MX (como el backend) y devuelve el shape 201 con clientSecret simulado.

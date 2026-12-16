@@ -424,6 +424,11 @@ export function revertLakSpei(schema: string): void {
   psqlOk(
     schema,
     `BEGIN;
+-- Primero lo POSTERIOR (orden inverso de despliegue): 20270112 (SpeiExcess + columna/CHECK de SpeiBalanceReturn) y 20270111 (retiro en Lak: usa OrderFulfillment).
+DROP TABLE IF EXISTS "SpeiExcess";
+ALTER TABLE "ShipmentRequest" DROP CONSTRAINT IF EXISTS "ShipmentRequest_pickup_lak_chk";
+ALTER TABLE "ShipmentRequest" DROP COLUMN IF EXISTS "fulfillment", DROP COLUMN IF EXISTS "pickupDeliveredAt", DROP COLUMN IF EXISTS "deliveredByUserId";
+DELETE FROM "_prisma_migrations" WHERE migration_name IN ('20270112000000_spei_excess_manual_return', '20270111000000_boveda_lak_pickup');
 DROP TABLE IF EXISTS "OrderNotice", "SpeiBalanceReturn";
 DELETE FROM "_prisma_migrations" WHERE migration_name = '20261231000000_spei_frozen_cents';
 DROP INDEX IF EXISTS "Order_spei_expiry_idx";

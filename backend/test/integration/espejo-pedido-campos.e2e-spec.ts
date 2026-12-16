@@ -193,7 +193,13 @@ describe('§BOVEDA-WA-ACC_4 §4.2 — espejo de campos del pedido (Postgres real
     for (const sh of a.shipments) {
       const { preparedAt, kind, missingCount, ...rest } = sh;
       void preparedAt; void kind; void missingCount; // `missingCount` ⛔ EXCEPCIÓN `_4` §4.1
-      expect(c.shipments.find((x: any) => x.id === sh.id)).toEqual({ ...rest, kind: 'ship' });
+      // BWA-93: un `cancelado` SIN motivo (cierre por faltante) con dinero de faltante sin `succeeded` se ve «en preparación» (estado previo, sin motivo)
+      const hidden = sh.status === 'cancelado' && !sh.cancelReason && a.refunds.some((r: any) => MISSING_KINDS.has(r.kind) && r.status !== 'succeeded');
+      if (hidden) {
+        const { status: _s, cancelReason: _r, cancelLabel: _l, ...rest2 } = rest as any;
+        void _s; void _r; void _l;
+        expect(c.shipments.find((x: any) => x.id === sh.id)).toEqual({ ...rest2, status: 'picking', kind: 'ship' });
+      } else expect(c.shipments.find((x: any) => x.id === sh.id)).toEqual({ ...rest, kind: 'ship' });
     }
     for (const x of c.shipments) expect(x.kind).toBe('ship');
     if (a.vaultPlacement) {

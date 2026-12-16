@@ -68,7 +68,8 @@ describe('§BOVEDA-WA-ACC_4 §4.1 excepción — accesorios (Postgres real)', ()
         expect(v.inv.body.accessoryItems[0]).toMatchObject({ custodyQty: 0, inWithdrawalQty: 3, totalQty: 3 });
         expect(v.inv.body.accessoryItems[0]).not.toHaveProperty('missingQty');
         expect(v.inv.body.counts.accessories).toEqual({ total: 3, inDrawer: 0, pendingPlacement: 0, inWithdrawal: 3 });
-        expect(v.inv.body.counts).toMatchObject({ unlocated: 0, toReplace: 0, inWithdrawal: 3 });
+        expect(v.inv.body.counts).toMatchObject({ unlocated: 0, inWithdrawal: 3 });
+        expect(v.inv.body.counts).not.toHaveProperty('toReplace');
         expect(v.inv.body.counts).not.toHaveProperty('missing');
         expect(JSON.stringify(v.inv.body)).not.toMatch(/"missing/);
       }

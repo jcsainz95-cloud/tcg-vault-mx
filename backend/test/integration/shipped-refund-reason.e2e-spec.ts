@@ -50,7 +50,7 @@ describe('💰 §M4-SHIP.18.12 — reembolso TOTAL «depende de si ya salió» (
   let spy: jest.SpyInstance;
   let seq = 0;
 
-  const av3 = () => bandeja.filter((m) => /Reembolso de tu pedido/.test(m.subject));
+  const av3 = () => bandeja.filter((m) => /Reembolso de tu pedido/.test(m.subject) && !/Te reembolsamos MX\$|We refunded MX\$/.test(m.text));
   const av5 = () => bandeja.filter((m) => /va en camino|on its way/.test(m.subject));
   const code = (r: R) => (r.status === 200 ? `200:${r.body?.outcome ?? 'ok'}` : `${r.status}:${r.body?.error?.code}`);
   const report = (id: string, outcomes: string[]) => {

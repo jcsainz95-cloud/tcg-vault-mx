@@ -292,6 +292,8 @@ export const ErrorCode = {
   SPEI_PENDING_LIMIT: 'SPEI_PENDING_LIMIT', // 409 más de 3 pedidos SPEI pendientes por correo/cuenta o IP, o tope global `spei_max_pending_global`
   SPEI_INSTRUCTIONS_UNAVAILABLE: 'SPEI_INSTRUCTIONS_UNAVAILABLE', // 503 Stripe creó la transferencia pero no se pudieron leer CLABE/referencia: nada se cobra, reintentar
   SPEI_BALANCE_NOT_ZERO: 'SPEI_BALANCE_NOT_ZERO', // 409 `POST /admin/spei/returns/:id/resolve`: el Customer aún tiene saldo en Stripe (usar `returnedOutsideStripe:true` si se devolvió fuera)
+  SPEI_EXCESS_CLOSED: 'SPEI_EXCESS_CLOSED', // 409 `POST /admin/spei-excesses/:id/(return|resolve)`: la marca ya no está abierta (§SPEI-NADA-SALE-SOLO)
+  SPEI_EXCESS_NOT_RETURNABLE: 'SPEI_EXCESS_NOT_RETURNABLE', // 409 `…/return`: Stripe ya pasó el saldo a nuestra cuenta (`transferred`), no hay saldo que devolver o el Customer está congelado
   CARD_DECLINED: 'CARD_DECLINED', // B1: StripeCardError mapeado a error de negocio legible
   PAYMENT_PROVIDER_UNAVAILABLE: 'PAYMENT_PROVIDER_UNAVAILABLE', // A2: fallo del PI → reintento
 
@@ -817,6 +819,10 @@ export const ErrorCode = {
   SHIPMENT_NOT_IN_PREPARATION: 'SHIPMENT_NOT_IN_PREPARATION',
   // 409 — guía (`tracking` / `→guia`) sobre un envío `picking` sin «preparado». `details: { preparation }`.
   SHIPMENT_NOT_PREPARED: 'SHIPMENT_NOT_PREPARED',
+  // 404 — §BOVEDA-LAK 4.5: cancelar un retiro inexistente o AJENO (sin revelar cuál).
+  SHIPMENT_NOT_FOUND: 'SHIPMENT_NOT_FOUND',
+  // 409 — §BOVEDA-LAK 4.5: cancelar un retiro que no es `pickup_lak` o cuyo estado ya no lo permite.
+  SHIPMENT_NOT_CANCELABLE: 'SHIPMENT_NOT_CANCELABLE',
   // 409 — §PERSONA: «Entregado en persona» sobre un envío con guía o compra de guía en curso.
   SHIPMENT_HAS_LABEL: 'SHIPMENT_HAS_LABEL',
   // 409 — cambiar la marca de una carta de envío que YA se reembolsó. `details: { refundId }`.

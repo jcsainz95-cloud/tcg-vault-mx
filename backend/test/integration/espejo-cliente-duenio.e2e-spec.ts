@@ -108,11 +108,12 @@ describe('§BOVEDA-WA-ACC_3/_4 — espejo cliente ↔ dueño (Postgres real)', (
       expect(r.status).toBe(200);
       // EXCEPCIÓN `_4` §4.1: el faltante en curso (y «por reponer») se pliega en «en tu cajón»; el panel sigue contándolo.
       const pc = p.counts;
-      const { missing: _pm, ...pcNoMissing } = pc; // R4 BWA-84: toda clave `missing*` se OMITE del cliente
+      const { missing: _pm, toReplace: _tr, ...pcNoMissing } = pc; // BWA-96: `counts.toReplace` también se OMITE // R4 BWA-84: toda clave `missing*` se OMITE del cliente
       const { missing: _am, ...accNoMissing } = pc.accessories;
-      void _pm; void _am;
-      expect(r.body.counts).toEqual({ ...pcNoMissing, needsAttention: undefined, total: pc.total + pc.toReplace, inDrawer: pc.inDrawer + pc.unlocated + pc.missing + pc.toReplace, unlocated: 0, toReplace: 0, accessories: { ...accNoMissing, inDrawer: pc.accessories.inDrawer + pc.accessories.missing } });
+      void _pm; void _am; void _tr;
+      expect(r.body.counts).toEqual({ ...pcNoMissing, needsAttention: undefined, total: pc.total + pc.toReplace, inDrawer: pc.inDrawer + pc.unlocated + pc.missing + pc.toReplace, unlocated: 0, accessories: { ...accNoMissing, inDrawer: pc.accessories.inDrawer + pc.accessories.missing } });
       expect(r.body.counts).not.toHaveProperty('missing');
+      expect(r.body.counts).not.toHaveProperty('toReplace');
       expect(r.body.counts.accessories).not.toHaveProperty('missing');
       expect(r.body.accessoryItems).toEqual(p.accessoryItems.map(({ missingQty, ...a }: { custodyQty: number; missingQty: number }) => ({ ...a, custodyQty: a.custodyQty + missingQty })));
       const key = (i: { card: { name: string; number: string | null; finish: string }; physical: { state: string } }) => `${i.card.name}|${i.card.number}|${i.card.finish}|${['unlocated', 'missing', 'to_replace'].includes(i.physical.state) ? 'in_drawer' : i.physical.state}`;

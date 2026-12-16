@@ -31,7 +31,7 @@ type Group = PhysicalState['state'];
  */
 export const PHYSICAL_GROUP_ORDER: Group[] = ['missing', 'unlocated', 'in_drawer', 'pending_placement', 'in_withdrawal'];
 
-const COUNT_KEY: Record<Group, Exclude<keyof CustomerPhysicalInventoryDTO['counts'], 'accessories'>> = {
+const COUNT_KEY: Record<Group, Exclude<keyof CustomerPhysicalInventoryDTO['counts'], 'accessories' | 'toReplace'>> = {
   missing: 'missing',
   unlocated: 'unlocated',
   in_drawer: 'inDrawer',

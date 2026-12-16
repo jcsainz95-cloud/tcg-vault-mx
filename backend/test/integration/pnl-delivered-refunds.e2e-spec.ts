@@ -168,7 +168,9 @@ describe('§PNL.2/§PNL.3 — reembolsos tras la entrega (Postgres real)', () =>
       const audit = await db.audits(d.order.id, 'order.item_refund_delivered');
       expect(audit).toHaveLength(1);
       expect(audit[0].after).toMatchObject({ orderItemId: oi.id, inventoryItemId: oi.inventoryItemId, shipmentItemId: si.id, reason: 'arrived_damaged', amountCents: 31458, refundId: row.id });
-      // AV-12 con cuenta: una vez, a User.email, variante «tras la entrega».
+      // AV-12 con cuenta: una vez (al `succeeded`, BWA-94), a User.email, variante «tras la entrega».
+      expect(av12()).toHaveLength(0);
+      await db.settleSubmitted({ orderId: d.order.id });
       expect(av12()).toHaveLength(1);
       expect(av12()[0].to).toBe(d.u!.email);
       expect(av12()[0].text).toContain('Te devolvimos el dinero de una carta');
@@ -292,6 +294,7 @@ describe('§PNL.2/§PNL.3 — reembolsos tras la entrega (Postgres real)', () =>
       const d = await deliveredDirect({ guest: true });
       const r = await refundDelivered(d.order.id, d.oi(1).id, body({ reason: 'not_arrived' }));
       expect(r.status).toBe(201);
+      await db.settleSubmitted({ orderId: d.order.id }); // BWA-94: el aviso sale con `succeeded`
       expect(av12()).toHaveLength(1);
       expect(av12()[0].to).toBe(d.order.guestEmail);
       expect(av12()[0].text).toContain('que no llegó');

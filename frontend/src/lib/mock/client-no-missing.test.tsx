@@ -19,7 +19,7 @@ import type { ShipmentDTO } from '@/types/contract';
  * missing / not found / damaged / replaced (EN), o si el cuerpo trae las claves retiradas. El PANEL no entra aquí.
  */
 const BANNED = /faltante|no encontrada|dañada|reemplaz|\bmissing\b|not found|damaged|replaced|replacement/i;
-const BANNED_KEYS = /"(missingQty|missingRefund|missingCount|replacement|replacedCard|replacedAt|lastAttemptFailed|replacedInventoryItemId)"/;
+const BANNED_KEYS = /"(toReplace|missingQty|missingRefund|missingCount|replacement|replacedCard|replacedAt|lastAttemptFailed|replacedInventoryItemId)"/;
 
 vi.mock('@/i18n/navigation', () => ({
   usePathname: () => '/orders',
@@ -48,9 +48,11 @@ describe('Cliente · 0 palabras de faltante/reemplazo en las vistas', () => {
   });
 
   it.each(['es', 'en'] as const)('«Tu cajón» (%s): faltante plegado a cajón, sin grupo ni contador de faltantes', async (loc) => {
-    const customer = projectCustomerPhysicalInventory(withMirrorAccessories(mockPhysicalInventory('u-777')));
+    const panel = withMirrorAccessories(mockPhysicalInventory('u-777'));
+    const customer = projectCustomerPhysicalInventory({ ...panel, counts: { ...panel.counts, toReplace: 2 } });
+    expect(JSON.stringify(customer)).not.toMatch(/toReplace/); // BWA-96
     // BWA-84/90: toda clave `missing*` se OMITE (no llega en 0); el faltante se pliega a cajón.
-    expect(JSON.stringify(customer)).not.toMatch(/"(missing\w*|byTransferCents|replacement|replacedCard|replacedAt|lastAttemptFailed)"/);
+    expect(JSON.stringify(customer)).not.toMatch(/"(missing\w*|toReplace|byTransferCents|replacement|replacedCard|replacedAt|lastAttemptFailed)"/);
     expect('missing' in customer.counts).toBe(false);
     expect(customer.counts.accessories && 'missing' in customer.counts.accessories).toBeFalsy();
     expect(customer.accessoryItems.every((a) => !('missingQty' in a))).toBe(true);

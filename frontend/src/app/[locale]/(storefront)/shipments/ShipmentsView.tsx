@@ -12,7 +12,7 @@ import { createShipment, getHoldings, getMe, getShipmentQuote, getVaultAccessori
 import { QuantityStepper } from '@/components/domain/accessories/QuantityStepper';
 import { ApiClientError } from '@/lib/api-client';
 import { useSession } from '@/lib/session';
-import type { AddressIncompleteField, ShipmentCreateResponse } from '@/types/contract';
+import type { AddressIncompleteField, ShipmentCreateResponse, VaultPickupDTO } from '@/types/contract';
 import { AmountBreakdown } from '@/components/ui/AmountBreakdown';
 import { Button } from '@/components/ui/Button';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -75,6 +75,10 @@ export function ShipmentsView() {
   // §BOVEDA-WA-ACC 2.6: accesorios en custodia que salen en el MISMO envío (un solo cobro de envío).
   const [accQty, setAccQty] = useState<Record<string, number>>({});
 
+  // §BOVEDA-LAK: «Enviar a domicilio» (hoy) o «Recoger en Lak (sin costo)»; sin dirección, sin guía, sin cobro.
+  const [mode, setMode] = useState<'ship' | 'pickup_lak'>('ship');
+  const isPickup = mode === 'pickup_lak';
+  const [pickupDone, setPickupDone] = useState<VaultPickupDTO | null>(null);
   const [creating, setCreating] = useState(false);
   const [shipment, setShipment] = useState<ShipmentCreateResponse | null>(null);
   const [emailNotVerified, setEmailNotVerified] = useState(false);
@@ -91,7 +95,9 @@ export function ShipmentsView() {
   );
   // I-1 / 915: sin accesorios, las MISMAS llamadas de hoy (ni un argumento de más).
   const fetchQuote = (code?: string) =>
-    accessoriesInput.length > 0
+    isPickup
+      ? getShipmentQuote(selected, '', undefined, accessoriesInput.length > 0 ? accessoriesInput : undefined, 'pickup_lak')
+      : accessoriesInput.length > 0
       ? getShipmentQuote(selected, addressId!, code, accessoriesInput)
       : code
         ? getShipmentQuote(selected, addressId!, code)
@@ -173,13 +179,13 @@ export function ShipmentsView() {
   // 💰 §DSC.8: el código de envío gratis viaja en quote y en `POST /shipments`; aplicar uno cotiza con `fetchQuery` sobre
   // la MISMA clave. Sin código, la petición es la de hoy (I-1).
   const [codeForQuote, setCodeForQuote] = useState<string | null>(null);
-  const shipQuoteKey = (code: string | null) => ['shipment-quote', selected, addressId, code, accessoriesInput] as const;
+  const shipQuoteKey = (code: string | null) => ['shipment-quote', selected, isPickup ? 'pickup_lak' : addressId, code, accessoriesInput] as const;
   const quoteQuery = useQuery({
     queryKey: shipQuoteKey(codeForQuote),
     // I-1 / 915: sin código, la MISMA llamada de hoy (ni un argumento de más).
     queryFn: () => fetchQuote(codeForQuote ?? undefined),
     // No se pide una cotización que el servidor va a rechazar por falta de destinatario.
-    enabled: hasPayload && !!addressId && isMx && !recipientMissing,
+    enabled: hasPayload && (isPickup || (!!addressId && isMx && !recipientMissing)),
     retry: false,
   });
   const dsc = useDiscountCode({
@@ -208,17 +214,24 @@ export function ShipmentsView() {
   }
 
   async function requestWithdrawal() {
-    if (!addressId) return;
+    if (!isPickup && !addressId) return;
     setCreating(true);
     setReqError(null);
     setEmailNotVerified(false);
     try {
-      const res =
-        accessoriesInput.length > 0
-          ? await createShipment(selected, addressId, dsc.code ?? undefined, accessoriesInput)
+      const res = isPickup
+        ? await createShipment(selected, '', undefined, accessoriesInput.length > 0 ? accessoriesInput : undefined, 'pickup_lak')
+        : accessoriesInput.length > 0
+          ? await createShipment(selected, addressId!, dsc.code ?? undefined, accessoriesInput)
           : dsc.code
-            ? await createShipment(selected, addressId, dsc.code)
-            : await createShipment(selected, addressId);
+            ? await createShipment(selected, addressId!, dsc.code)
+            : await createShipment(selected, addressId!);
+      // §BOVEDA-LAK: el retiro de Lak no cobra; se queda en pantalla con el botón de la cita por WhatsApp.
+      if (isPickup && res.pickup) {
+        invalidateAfterCreate();
+        setPickupDone(res.pickup);
+        return;
+      }
       // §DSC.8 (a): sin PaymentIntent (`stripe: null`) la solicitud ya nació en `picking`: sin pantalla de cobro.
       if (res.stripe === null) onConfirmed();
       else setShipment(res);
@@ -230,13 +243,13 @@ export function ShipmentsView() {
       } else if (e instanceof ApiClientError && e.code === 'RECIPIENT_NAME_REQUIRED') {
         // Hermano de PHONE_REQUIRED: captura inline del destinatario de ESA dirección y reintento.
         const detailId =
-          typeof e.details?.addressId === 'string' ? (e.details.addressId as string) : addressId;
+          typeof e.details?.addressId === 'string' ? (e.details.addressId as string) : (addressId ?? '');
         setServerSaysMissing(detailId);
         void queryClient.invalidateQueries({ queryKey: ['addresses'] });
         setReqError(t('recipient.required'));
       } else if (e instanceof ApiClientError && e.code === 'ADDRESS_INCOMPLETE') {
         // v1.81: manda el servidor — se marca ESA dirección y se ofrece completarla (cero cobro).
-        const detailId = typeof e.details?.addressId === 'string' ? (e.details.addressId as string) : addressId;
+        const detailId = typeof e.details?.addressId === 'string' ? (e.details.addressId as string) : (addressId ?? '');
         const missing = Array.isArray(e.details?.missing)
           ? (e.details.missing as unknown[]).filter(
               (m): m is AddressIncompleteField => m === 'neighborhood' || m === 'postalCode' || m === 'phone',
@@ -246,6 +259,8 @@ export function ShipmentsView() {
         void queryClient.invalidateQueries({ queryKey: ['addresses'] });
         // §43.18h.2: el bloque ya dice QUÉ falta; bajo el botón solo lo que el bloque no dice.
         setReqError(t('addressIncomplete.notCharged'));
+      } else if (e instanceof ApiClientError && e.code === 'PICKUP_DISABLED') {
+        setReqError(t('pickup.disabled'));
       } else if (e instanceof ApiClientError && e.code === 'ACCESSORY_CUSTODY_INSUFFICIENT') {
         setReqError(t('errCustody'));
       } else if (e instanceof ApiClientError && e.code === 'BUNDLE_PARTIALLY_WITHDRAWN') {
@@ -257,6 +272,14 @@ export function ShipmentsView() {
     } finally {
       setCreating(false);
     }
+  }
+
+  function invalidateAfterCreate() {
+    setSelected([]);
+    setAccQty({});
+    void queryClient.invalidateQueries({ queryKey: ['vault-accessories'] });
+    void queryClient.invalidateQueries({ queryKey: ['shipments'] });
+    void queryClient.invalidateQueries({ queryKey: ['holdings'] });
   }
 
   function onConfirmed() {
@@ -277,7 +300,7 @@ export function ShipmentsView() {
     router.push(VAULT_WITHDRAWALS_HREF);
   }
 
-  const canRequest = isMx && hasPayload && !!addressId && !recipientMissing && !incomplete;
+  const canRequest = hasPayload && (isPickup || (isMx && !!addressId && !recipientMissing && !incomplete));
   // §43.18 CA-5: las mismas palabras que la fila de la libreta (`addresses.incomplete.missing.*`).
   const missingText = missingWords(incompleteMissing);
   // §43.18h.3 (CA-4): el botón apagado apunta a TODOS los motivos visibles, no solo al primero.
@@ -400,6 +423,54 @@ export function ShipmentsView() {
         </div>
 
         <aside ref={asideRef} className="gutter h-fit pb-12 pt-6 lg:px-10">
+          {pickupDone ? (
+            <div data-testid="pickup-done" className="rule-note">
+              <p role="status" className="text-[15px] leading-[1.6] text-text">{t('pickup.created')}</p>
+              <p className="mt-3 text-[13px] leading-[1.7] text-muted">{t('pickup.address', { address: pickupDone.address })}</p>
+              <p className="mt-2 text-[13px] leading-[1.7] text-muted">{t('pickup.whatsappRule')}</p>
+              <p className="mt-2 text-[13px] leading-[1.7] text-muted">{t('pickup.holdRule')}</p>
+              <a
+                href={pickupDone.whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="pickup-whatsapp"
+                className="mt-4 inline-flex min-h-11 items-center border border-text bg-text px-5 font-mono text-[11px] uppercase tracking-label text-bg focus-visible:shadow-focus"
+              >
+                {t('pickup.cta')}
+              </a>
+              <Link href={VAULT_WITHDRAWALS_HREF} className="mt-4 block font-mono text-[11px] uppercase tracking-label text-muted hover:text-text">
+                ← {t('backToVault')}
+              </Link>
+            </div>
+          ) : (
+          <>
+          <fieldset className="mb-6" data-testid="fulfillment-choice">
+            <legend className="font-mono text-[11px] font-medium uppercase tracking-label text-muted">{t('pickup.legend')}</legend>
+            {(['ship', 'pickup_lak'] as const).map((m) => (
+              <label key={m} className="mt-3 flex cursor-pointer items-center gap-3 text-[15px] text-text">
+                <input
+                  type="radio"
+                  name="fulfillment"
+                  value={m}
+                  checked={mode === m}
+                  onChange={() => setMode(m)}
+                  className="h-4 w-4 shrink-0 cursor-pointer appearance-none rounded-none border border-border-strong checked:border-text checked:bg-text focus-visible:shadow-focus"
+                />
+                {m === 'ship' ? t('pickup.ship') : t('pickup.lak')}
+              </label>
+            ))}
+          </fieldset>
+
+          {isPickup && (
+            <div data-testid="pickup-info" className="rule-note mb-6">
+              <p className="text-[13px] leading-[1.7] text-text">{t('pickup.lakHint')}</p>
+              <p className="mt-2 text-[13px] leading-[1.7] text-text">{t('pickup.whatsappRule')}</p>
+              <p className="mt-2 text-[13px] leading-[1.7] text-muted">{t('pickup.holdRule')}</p>
+            </div>
+          )}
+
+          {!isPickup && (
+          <>
           {/* Picker real de direcciones (contrato §1). Reemplaza el selector de país + addr-mock. */}
           <AddressManager
             selectable
@@ -467,11 +538,13 @@ export function ShipmentsView() {
           <p className="mt-5 text-xs leading-[1.65] text-muted">
             {t('flatFeeNotice')} {t('onlyMx')}
           </p>
+          </>
+          )}
 
           {canRequest && (
             <div className="mt-6 border-t border-border pt-4">
               {/* §33.10b: el mismo dato que va a la etiqueta, leído una última vez antes de pagar. */}
-              {shipToName && selectedAddress && (
+              {!isPickup && shipToName && selectedAddress && (
                 <p className="mb-3 font-mono text-[11px] text-muted" data-testid="ship-to">
                   {t('shipTo', { name: shipToName, city: selectedAddress.city, state: selectedAddress.state })}
                 </p>
@@ -485,16 +558,22 @@ export function ShipmentsView() {
                 {quoteQuery.data && (
                   <>
                     {/* C1b (§DSC-UX.3): el retiro solo acepta códigos de envío gratis. */}
-                    <div className="mb-4">
-                      <CodeRow variant="withdrawal" {...dsc.rowProps} />
-                    </div>
+                    {!isPickup && (
+                      <div className="mb-4">
+                        <CodeRow variant="withdrawal" {...dsc.rowProps} />
+                      </div>
+                    )}
                     {/* BWA-22: un retiro SOLO de accesorios cobra el envío normal; la cifra es la del servidor. */}
                     {selected.length === 0 && accessoriesInput.length > 0 && (
                       <p data-testid="ship-accessories-only-note" className="mb-3 text-sm text-text">
                         {t('accessoriesOnlyFee')}
                       </p>
                     )}
-                    <AmountBreakdown breakdown={quoteQuery.data.breakdown} variant="shipment" discount={dsc.applied} />
+                    {isPickup ? (
+                      <p data-testid="pickup-free" className="font-mono text-sm text-text">{t('pickup.free')}</p>
+                    ) : (
+                      <AmountBreakdown breakdown={quoteQuery.data.breakdown} variant="shipment" discount={dsc.applied} />
+                    )}
                   </>
                 )}
               </QueryState>
@@ -521,8 +600,10 @@ export function ShipmentsView() {
             onClick={requestWithdrawal}
             className="mt-6 w-full"
           >
-            {freeWithdrawal ? tc('discount.confirmWithdrawal') : t('requestWithdrawal')}
+            {isPickup ? t('pickup.confirm') : freeWithdrawal ? tc('discount.confirmWithdrawal') : t('requestWithdrawal')}
           </Button>
+          </>
+          )}
         </aside>
       </div>
 

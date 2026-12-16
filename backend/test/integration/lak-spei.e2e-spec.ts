@@ -5,7 +5,7 @@
  */
 import { Role } from '@prisma/client';
 import { E2EHarness } from './helpers/e2e-app';
-import { CaptureMail } from './helpers/spend-db';
+import { CaptureMail, markOwner } from './helpers/spend-db';
 import { MAIL_PORT } from '../../src/modules/mail/mail.port';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_FOLIOS, E2E_USERS } from '../../prisma/e2e-fixtures';
@@ -78,6 +78,7 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
     h = await E2EHarness.create((b) => b.overrideProvider(MAIL_PORT).useValue(mail));
     await seedE2E(h.prisma);
     adminToken = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
+    await markOwner(h, (await h.prisma.user.findFirstOrThrow({ where: { email: E2E_USERS.admin.email }, select: { id: true } })).id); // el aviso de saldo a favor va al dueño
     template = (await h.prisma.inventoryItem.findUnique({ where: { folio: E2E_FOLIOS.listedCharizard }, select: { cardId: true, locationId: true } }))!;
   });
   beforeEach(async () => {
@@ -103,6 +104,7 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       const ids = (await h.prisma.order.findMany({ where: mine, select: { id: true } })).map((o) => o.id);
       await h.prisma.paymentRefund.deleteMany({ where: { orderId: { in: ids } } });
       await h.prisma.speiBalanceReturn.deleteMany({});
+      await h.prisma.speiExcess.deleteMany({});
       await h.prisma.orderNotice.deleteMany({});
       await h.prisma.shipmentRequest.deleteMany({ where: { orderId: { in: ids } } });
       await h.prisma.order.deleteMany({ where: { id: { in: ids } } }).catch(() => undefined);
@@ -602,34 +604,52 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
     const balanceEvent = (customer: string, id = `cbt_${RUN}_${++seq}`, type = 'unapplied_from_payment') =>
       h.sendStripeWebhook({ type: 'customer_cash_balance_transaction.created', data: { object: { id, object: 'customer_cash_balance_transaction', type, customer, net_amount: 1 } } });
     const returns = (customerId: string) => h.prisma.speiBalanceReturn.findMany({ where: { stripeCustomerId: customerId } });
+    const excesses = (customerId: string) => h.prisma.speiExcess.findMany({ where: { stripeCustomerId: customerId } });
+    const calls = (customerId: string) => h.stripe.balanceReturnCalls.filter((c) => c.customerId === customerId);
+    /** §SPEI-NADA-SALE-SOLO: «Devolver» (el humano) sobre la marca abierta del Customer. */
+    const devolver = async (customerId: string) => {
+      const ex = await h.prisma.speiExcess.findFirstOrThrow({ where: { stripeCustomerId: customerId, status: 'open' } });
+      return h.api('POST', `/admin/spei-excesses/${ex.id}/return`, { token: adminToken });
+    };
 
-    it('SPEI-12: excedente ⇒ el pedido se paga por SU monto y el sobrante se devuelve solo (1 devolución; nunca ingreso)', async () => {
+    it('SPEI-12 (enmendado): excedente ⇒ el pedido se paga por SU monto y el sobrante se MARCA (0 devoluciones, 0 llamadas); «Devolver» lo devuelve por el saldo leído; nunca ingreso', async () => {
       const o = await speiOrder();
       h.stripe.fundSpei(o.customerId, o.order.totalCents + 5000); // transfirió de más: Stripe aplica solo hasta el monto del PI
       await succeededEvent(o.pi);
       await h.sendStripeWebhook({ type: 'cash_balance.funds_available', data: { object: { object: 'cash_balance', customer: o.customerId, available: { mxn: 5000 } } } });
       expect((await orderRow(o.orderId)).status).toBe('settled');
-      const rows = await returns(o.customerId);
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ amountCents: 5000, reason: 'excess', status: 'pending' });
-      expect(h.stripe.balanceReturnCalls.filter((c) => c.customerId === o.customerId)).toHaveLength(1);
-      expect(h.stripe.balanceReturnCalls.find((c) => c.customerId === o.customerId)!.idempotencyKey).toBe(`spei-return-${rows[0].stripeTxnId}`);
-      // El mismo evento y otro evento concurrente ⇒ NO una segunda devolución.
+      expect(await returns(o.customerId)).toHaveLength(0);
+      expect(calls(o.customerId)).toHaveLength(0);
+      expect(await excesses(o.customerId)).toMatchObject([{ status: 'open', reason: 'excess', amountCents: 5000, orderId: o.orderId }]);
+      // El mismo evento y otros concurrentes ⇒ SIGUE 1 marca y 0 llamadas (SPEI-26).
       await h.sendStripeWebhook({ type: 'cash_balance.funds_available', data: { object: { object: 'cash_balance', customer: o.customerId, available: { mxn: 0 } } } });
       await balanceEvent(o.customerId);
-      expect(await returns(o.customerId)).toHaveLength(1);
-      expect(h.stripe.balanceReturnCalls.filter((c) => c.customerId === o.customerId)).toHaveLength(1);
-      // `refund.updated` succeeded ⇒ returned. El sobrante nunca suma a ingresos (el pedido cobró su total, no más).
-      const refundId = (await returns(o.customerId))[0].stripeRefundId as string;
+      expect(await excesses(o.customerId)).toHaveLength(1);
+      expect(calls(o.customerId)).toHaveLength(0);
+      // Aviso al dueño: 1 solo correo, con motivo y monto.
+      const ownerMails = mail.sent.filter((m) => m.subject.includes('Saldo a favor SPEI por devolver'));
+      expect(ownerMails.filter((m) => m.text.includes('MX$50.00') && m.text.includes('transfirió de más'))).toHaveLength(1);
+      // «Devolver» (humano) ⇒ 1 devolución con `approvedBy`, idempotente.
+      const res = await devolver(o.customerId);
+      expect(res.status).toBe(200);
+      const rows = await returns(o.customerId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ amountCents: 5000, reason: 'excess', status: 'pending', approvedBy: expect.any(String) });
+      expect(calls(o.customerId)).toHaveLength(1);
+      expect(calls(o.customerId)[0].idempotencyKey).toBe(`spei-return-${rows[0].stripeTxnId}`);
+      expect(rows[0].stripeTxnId).toMatch(/^manual:/);
+      // `refund.updated` succeeded ⇒ returned (la marca también). El sobrante nunca suma a ingresos.
+      const refundId = rows[0].stripeRefundId as string;
       expect(refundId).toMatch(/^re_e2e_bal_/);
       await h.sendStripeWebhook({ type: 'refund.updated', data: { object: { id: refundId, object: 'refund', status: 'succeeded', amount: 5000, metadata: { speiReturnId: rows[0].id } } } });
       expect((await returns(o.customerId))[0].status).toBe('returned');
+      expect((await excesses(o.customerId))[0].status).toBe('returned');
       expect((await orderRow(o.orderId)).totalCents).toBe(o.order.totalCents);
       expect(mailsTo(o.email).filter((m) => m.subject.includes('Te devolvemos'))).toHaveLength(1);
       expect(mailsTo(o.email).find((m) => m.subject.includes('Te devolvemos'))!.text).toContain('5 días hábiles');
     });
 
-    it('SPEI-13: dinero llegado tras vencer ⇒ no se paga el pedido, se devuelve y el cliente recibe correo', async () => {
+    it('SPEI-13 (enmendado): dinero llegado tras vencer ⇒ no se paga el pedido, se MARCA `late` (0 devoluciones); «Devolver» y solo entonces el cliente recibe correo', async () => {
       const o = await speiOrder();
       await ageOut(o.orderId);
       await sweep(); // vence y cancela el PI
@@ -638,6 +658,11 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       await balanceEvent(o.customerId, `cbt_late_${RUN}_${o.orderId}`, 'funded');
       expect((await orderRow(o.orderId)).status).toBe('failed'); // no se resucita
       expect((await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: o.itemId } })).status).toBe('listed');
+      expect(await returns(o.customerId)).toHaveLength(0);
+      expect(calls(o.customerId)).toHaveLength(0);
+      expect(await excesses(o.customerId)).toMatchObject([{ status: 'open', reason: 'late', amountCents: o.order.totalCents }]);
+      expect(mailsTo(o.email).filter((m) => m.subject.includes('Te devolvemos'))).toHaveLength(0);
+      expect((await devolver(o.customerId)).status).toBe(200);
       const rows = await returns(o.customerId);
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ amountCents: o.order.totalCents, reason: 'late' });
@@ -651,20 +676,23 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       expect(mailsTo(o.email).filter((m) => m.subject.includes('Te devolvemos'))).toHaveLength(1);
     });
 
-    it('SPEI-11: parcial vencido ⇒ PI cancelado y lo recibido se devuelve solo (1 devolución por `stripeTxnId`)', async () => {
+    it('SPEI-11 (enmendado): parcial vencido ⇒ PI cancelado y lo recibido se MARCA `partial_expired` (0 devoluciones, 0 llamadas); el correo «venció» no promete devolución', async () => {
       const o = await speiOrder();
       h.stripe.fundSpei(o.customerId, 7000);
       await h.sendStripeWebhook({ type: 'payment_intent.partially_funded', data: { object: h.stripe.rawSpeiPi(o.pi) } });
       expect((await orderRow(o.orderId)).speiReceivedCents).toBe(7000);
       await ageOut(o.orderId);
-      await sweep(); // cancela ⇒ lo recibido vuelve al saldo ⇒ devolución automática
-      const rows = await returns(o.customerId);
-      expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ amountCents: 7000, reason: 'partial_expired' });
-      expect(h.stripe.balanceReturnCalls.filter((c) => c.customerId === o.customerId)).toHaveLength(1);
+      await sweep(); // cancela ⇒ lo recibido vuelve al saldo ⇒ se marca
+      expect(await returns(o.customerId)).toHaveLength(0);
+      expect(await excesses(o.customerId)).toMatchObject([{ status: 'open', reason: 'partial_expired', amountCents: 7000 }]);
+      expect(calls(o.customerId)).toHaveLength(0);
       expect(mailsTo(o.email).filter((m) => m.subject.includes('venció'))).toHaveLength(1);
-      await balanceEvent(o.customerId, `cbt_${RUN}_dup`); // el evento del cancel llega después: ya está en curso
-      expect(await returns(o.customerId)).toHaveLength(1);
+      expect(mailsTo(o.email).find((m) => m.subject.includes('venció'))!.text).not.toMatch(/devolvemos|returning/i);
+      await balanceEvent(o.customerId, `cbt_${RUN}_dup`); // el evento del cancel llega después: sigue 1 marca
+      expect(await excesses(o.customerId)).toHaveLength(1);
+      expect((await devolver(o.customerId)).status).toBe(200);
+      expect(await returns(o.customerId)).toMatchObject([{ amountCents: 7000, reason: 'partial_expired', approvedBy: expect.any(String) }]);
+      expect(calls(o.customerId)).toHaveLength(1);
     });
 
     it('SPEI-14: fallo de devolución ⇒ 6 intentos con backoff 10-20-40-80-160 y luego `quarantine` visible en el panel y en el informe diario; la resolución manual queda auditada', async () => {
@@ -673,6 +701,8 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       h.stripe.fundSpei(o.customerId, o.order.totalCents + 3000);
       await succeededEvent(o.pi);
       await h.sendStripeWebhook({ type: 'cash_balance.funds_available', data: { object: { object: 'cash_balance', customer: o.customerId } } });
+      expect(await returns(o.customerId)).toHaveLength(0); // la cuarentena nace de «Devolver», no del evento
+      expect((await devolver(o.customerId)).status).toBe(200);
       let row = (await returns(o.customerId))[0];
       expect(row).toMatchObject({ status: 'pending', attempts: 1 });
       expect(Math.round((row.nextAttemptAt.getTime() - Date.now()) / 60_000)).toBeGreaterThanOrEqual(SPEI_RETURN_BACKOFF_MIN[0] - 1);
@@ -691,6 +721,7 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       expect(row.status).toBe('quarantine');
       expect(row.reason).toBe('retries_exhausted');
       expect(h.stripe.balanceReturnCalls.filter((c) => c.customerId === o.customerId)).toHaveLength(6);
+      expect((await excesses(o.customerId))[0]).toMatchObject({ status: 'open', returnFailed: true }); // SPEI-33: la fila sigue abierta con `returnFailed`
       const panel = await h.api('GET', '/admin/spei/status', { token: adminToken });
       expect(panel.body.returns.quarantine.count).toBeGreaterThanOrEqual(1);
       expect(panel.body.quarantine.some((q: any) => q.id === row.id && q.amountCents === 3000)).toBe(true);
@@ -710,6 +741,7 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       h.stripe.fundSpei(o.customerId, o.order.totalCents + 2000);
       await succeededEvent(o.pi);
       await h.sendStripeWebhook({ type: 'cash_balance.funds_available', data: { object: { object: 'cash_balance', customer: o.customerId } } });
+      await devolver(o.customerId);
       const row = (await returns(o.customerId))[0];
       const refundId = (await returns(o.customerId))[0].stripeRefundId as string;
       // El evento llega con la fila aún sin `stripeRefundId` conocido por Stripe-evento: se resuelve por `metadata.speiReturnId`.
@@ -721,20 +753,22 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       expect(h.stripe.balanceReturnCalls.filter((c) => c.customerId === o2.customerId)).toHaveLength(0);
     });
 
-    it('barrido diario 04:30: dinero huérfano en el saldo sin evento ⇒ se devuelve; un pedido abierto con saldo NO se toca', async () => {
+    it('barrido diario 04:30: dinero huérfano en el saldo sin evento ⇒ se MARCA (0 devoluciones); un pedido abierto con saldo NO se toca', async () => {
       const done = await speiOrder();
       await ageOut(done.orderId);
       await sweep();
       h.stripe.cashBalance.set(done.customerId, 1500); // llegó sin que nadie lo avisara
       const open = await speiOrder();
-      h.stripe.cashBalance.set(open.customerId, 900); // saldo visible mientras el PI sigue abierto: Stripe lo aplicará al PI, NO se devuelve
+      h.stripe.cashBalance.set(open.customerId, 900); // saldo visible mientras el PI sigue abierto: Stripe lo aplicará al PI, NO se marca
       const r = await jobs().runDailyBalanceScan();
-      expect(r.returning).toBeGreaterThanOrEqual(1);
-      expect((await returns(done.customerId))[0]).toMatchObject({ amountCents: 1500 });
-      expect(await returns(open.customerId)).toHaveLength(0);
+      expect(r.marked).toBeGreaterThanOrEqual(1);
+      expect((await excesses(done.customerId))[0]).toMatchObject({ amountCents: 1500, reason: 'late', status: 'open' });
+      expect(await returns(done.customerId)).toHaveLength(0);
+      expect(calls(done.customerId)).toHaveLength(0);
+      expect(await excesses(open.customerId)).toHaveLength(0);
       await balanceEvent(open.customerId, `cbt_open_${RUN}`, 'funded'); // y tampoco por evento
-      expect(await returns(open.customerId)).toHaveLength(0);
-      expect(h.stripe.balanceReturnCalls.filter((c) => c.customerId === open.customerId)).toHaveLength(0);
+      expect(await excesses(open.customerId)).toHaveLength(0);
+      expect(calls(open.customerId)).toHaveLength(0);
     });
   });
 

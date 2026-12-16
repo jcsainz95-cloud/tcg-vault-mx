@@ -145,7 +145,12 @@ describe('SRF-13 — por ausencia (criterio 253)', () => {
       'speiInstructionsTemplate',
       'speiPartialTemplate',
       'speiReminderTemplate',
-      'speiReturnTemplate',]);
+      'speiReturnTemplate',
+      // §BOVEDA-LAK: «Cómo recoger»/«listo»/recordatorios y «Entrega registrada» de un retiro de bóveda que se recoge; ninguno es aviso de reembolso.
+      'vaultCancelledTemplate',
+      'vaultDeliveredTemplate',
+      'vaultPickupTemplate',
+    ]);
   });
 
   it('⛔ la máquina de envíos no gana estados ni transiciones', () => {

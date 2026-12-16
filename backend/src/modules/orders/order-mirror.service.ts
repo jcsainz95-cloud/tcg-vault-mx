@@ -102,7 +102,7 @@ export class OrderMirrorService {
    */
   async shipmentsOf(orderId: string, clientView = false): Promise<CustomerOrderMirror['shipments']> {
     // `_4` §4.5a: el CLIENTE no ve «cancelado» mientras el `order_remaining` no sea `succeeded`; el panel (`clientView=false`) sí.
-    const hideCancel = clientView && orderRemainingPendingOf(await this.prisma.paymentRefund.findMany({ where: { orderId, kind: 'order_remaining' }, select: { kind: true, status: true } }));
+    const hideCancel = clientView && orderRemainingPendingOf(await this.prisma.paymentRefund.findMany({ where: { orderId, kind: { in: ['order_remaining', 'item_missing'] } }, select: { kind: true, status: true } }));
     const rows = await this.prisma.shipmentRequest.findMany({
       where: { orderId },
       orderBy: { requestedAt: 'asc' },
@@ -110,7 +110,7 @@ export class OrderMirrorService {
     });
     return rows.map((s) => {
       const url = providerTrackingUrlOf(s);
-      const status = customerShipmentStatusOf(s.status, hideCancel);
+      const status = customerShipmentStatusOf(s.status, hideCancel, s.cancelReason);
       return {
         id: s.id,
         status,

@@ -23,18 +23,22 @@ export function customerRefundedCentsOf(rows: { status: string; amountCents: num
 }
 
 /**
- * ESPEJO `_4` §4.5a (QA R3, BWA-88): un pedido directo sin salida cuyo reembolso `order_remaining` aún NO es `succeeded`
+ * ESPEJO `_4` §4.5a (QA R3, BWA-88): un pedido directo sin salida cuyo dinero de faltantes (`order_remaining` o `item_missing`) aún NO es todo `succeeded`
  * (`requested|submitted|failed`) NO muestra el envío cancelado: el cliente lo ve «en preparación». UNA función decide para
  * pedido, lista, envío e invitado. El panel no la usa.
  */
 export function orderRemainingPendingOf(refunds: readonly { kind: string; status: string }[] | null | undefined): boolean {
-  const rows = (refunds ?? []).filter((r) => r.kind === 'order_remaining');
-  return rows.length > 0 && !rows.some((r) => r.status === 'succeeded');
+  // BWA-93: cuenta TODO el dinero de faltantes (`order_remaining` y `item_missing`): mientras CUALQUIERA no sea `succeeded`
+  // (resto 0 sin fila `order_remaining`, caso mixto) el cliente sigue viendo «en preparación». Una carta/línea tiene una sola fila
+  // (`orderItemId` único; el reintento reutiliza la fila), así que «alguna no `succeeded`» no se queda pegada tras un reintento.
+  const rows = (refunds ?? []).filter((r) => r.kind === 'order_remaining' || r.kind === 'item_missing');
+  return rows.some((r) => r.status !== 'succeeded');
 }
 
 /** Estado de envío que ve el cliente: un `cancelado` por faltante total aún sin dinero devuelto se proyecta como el previo a la cancelación (`picking`). */
-export function customerShipmentStatusOf(status: ShipmentStatus, orderRemainingPending: boolean): ShipmentStatus {
-  return orderRemainingPending && status === 'cancelado' ? 'picking' : status;
+export function customerShipmentStatusOf(status: ShipmentStatus, orderRemainingPending: boolean, cancelReason: string | null | undefined = null): ShipmentStatus {
+  // Solo el cierre por faltante (`cancelado` SIN motivo; el reembolso total/contracargo ponen `emptied_by_*`) se oculta.
+  return orderRemainingPending && status === 'cancelado' && !cancelReason ? 'picking' : status;
 }
 
 export function publicStatus(

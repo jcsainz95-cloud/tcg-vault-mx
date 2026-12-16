@@ -40,6 +40,11 @@ function money(cents: number, locale: Locale): string {
   }).format(cents / 100);
 }
 
+/** `MX$1,234.50` (contrato §4.5f: «MX$X», centavos → formato MXN). */
+function mxnLabel(cents: number, locale: Locale): string {
+  return `MX$${new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(cents / 100)}`;
+}
+
 function footerWhy(en: boolean): string {
   return en
     ? 'You are receiving this email because you have an order or a shipment with us.'
@@ -147,46 +152,20 @@ function deliveredRefundNotice(params: Av12Params, l: Locale): Omit<MailMessage,
 export function refundNoticeTemplate(params: Av12Params, locale?: string | null): Omit<MailMessage, 'to'> {
   const l = normalizeLocale(locale);
   const en = l === 'en';
-  const isCase = params.variant === 'case_refund';
   // v1.82 (§PNL.2, DESIGN_SYSTEM §60.2 (b)): la carta YA ENTREGADA tiene su propia prosa (la de hoy sería falsa).
   if (params.variant === 'item_delivered') return deliveredRefundNotice(params, l);
-  const title = isCase
-    ? en
-      ? 'We could not replace your card, so we refunded it'
-      : 'No pudimos reponer tu carta y te devolvimos su valor'
-    : params.nothingShips
-      ? en
-        ? 'Your order could not ship: we refunded it in full'
-        : 'Tu pedido no pudo salir: te devolvimos todo'
-      : en
-        ? 'A card did not ship: we refunded it'
-        : 'Una carta no salió: te devolvimos su dinero';
-  const lines = params.cards.map((c) => {
-    // ESPEJO `_4` §4.1: la razón de un faltante al preparar (`not_found`/`damaged`) no se le dice al cliente.
-    const set = c.setName ? ` · ${c.setName}` : '';
-    return `${c.name}${set}: ${money(c.amountCents, l)}`;
-  });
-  const intro = isCase
-    ? en
-      ? 'We looked for an identical replacement and could not get one. We are returning its value to you.'
-      : 'Buscamos reponerla con una idéntica y no la conseguimos. Te devolvemos su valor.'
-    : en
-      ? 'While preparing your package we found that the card(s) below could not ship.'
-      : 'Al preparar tu paquete encontramos que la(s) carta(s) de abajo no podía(n) salir.';
-  const rest = params.nothingShips
-    ? en
-      ? 'Nothing else ships: we refunded the full amount, shipping included.'
-      : 'No sale nada más: te devolvimos el importe completo, envío incluido.'
-    : en
-      ? 'The rest of your order continues on its way.'
-      : 'El resto de tu pedido sigue su curso.';
+  // §BOVEDA-WA-ACC_4 §4.5f (BWA-94/95): el aviso es NEUTRO para toda variante (faltante, reposición, cierre): ni carta, ni razón,
+  // ni «no pudimos reponer», ni «te devolvimos todo». Una sola frase con el monto.
+  const ref = params.reference.startsWith('#') ? params.reference : `#${params.reference}`;
+  const amount = mxnLabel(params.totalCents, l);
+  const noun = params.orderNumber ? (en ? 'order' : 'pedido') : en ? 'shipment' : 'envío';
+  const title = en ? `Refund for your ${noun} ${ref}` : `Reembolso de tu ${noun} ${ref}`;
+  const intro = en ? `We refunded ${amount} of your ${noun} ${ref}.` : `Te reembolsamos ${amount} de tu ${noun} ${ref}.`;
   const bankNote = params.viaSpei
     ? speiRefundNote(en)
     : en
       ? 'Your bank decides when it shows up; it usually takes a few business days.'
       : 'Tu banco decide cuándo aparece; suele tardar unos días hábiles.';
-  const totalLabel = en ? 'REFUNDED' : 'TE DEVOLVIMOS';
-  const total = money(params.totalCents, l);
   // N-8 (DESIGN_SYSTEM §37.7): `/orders/{id}` para un pedido; `/vault?tab=withdrawals` para un retiro. ⛔ Ningún enlace a lista.
   const url =
     params.customerUrl !== undefined
@@ -200,23 +179,15 @@ export function refundNoticeTemplate(params: Av12Params, locale?: string | null)
     headingRow(title, 22),
     spacerRow(24),
     proseRow(intro),
-    spacerRow(16),
-    ...lines.map((t) => monoRow(t)),
-    spacerRow(24),
-    ruleRow(),
-    spacerRow(24),
-    totalsRows([], { label: totalLabel, amount: total }),
-    spacerRow(16),
-    proseRow(rest),
     spacerRow(24),
     smallPrintRow(bankNote),
     spacerRow(32),
     ...(url ? [ctaRows(url, ctaLabel, 'ink')] : []),
   ];
   return {
-    subject: en ? `${BRAND} — Refund for ${params.reference}` : `${BRAND} — Reembolso de ${params.reference}`,
-    html: mailShell({ locale: l, title, preheader: `${title}. ${totalLabel}: ${total}`, blocks, footerWhy: footerWhy(en) }),
-    text: [title, '', intro, '', ...lines, '', `${totalLabel}: ${total}`, '', rest, '', bankNote, ...(url ? ['', url] : []), '', BRAND].join('\n'),
+    subject: `${BRAND} — ${title}`,
+    html: mailShell({ locale: l, title, preheader: intro, blocks, footerWhy: footerWhy(en) }),
+    text: [title, '', intro, '', bankNote, ...(url ? ['', url] : []), '', BRAND].join('\n'),
   };
 }
 
@@ -276,8 +247,8 @@ export function manualRefundAnnouncedTemplate(params: Av14Params, locale?: strin
   const title = en ? 'We will deposit your refund by bank transfer' : 'Te vamos a depositar por transferencia';
   if (params.withdrawal) return withdrawalDeliveredAnnounced(params, params.withdrawal, l);
   const intro = en
-    ? 'We could not replace your card. We are refunding its value, and part of it goes by bank transfer (SPEI).'
-    : 'No pudimos reponer tu carta. Te devolvemos su valor y una parte va por transferencia (SPEI).';
+    ? 'We are refunding part of your order by bank transfer (SPEI).'
+    : 'Te reembolsamos una parte de tu pedido por transferencia (SPEI).';
   const amounts = [
     `${en ? 'BY TRANSFER' : 'POR TRANSFERENCIA'}: ${money(params.transferCents, l)}`,
     ...(params.cardCents > 0 ? [`${en ? 'BACK TO YOUR CARD' : 'REGRESA A TU TARJETA'}: ${money(params.cardCents, l)}`] : []),

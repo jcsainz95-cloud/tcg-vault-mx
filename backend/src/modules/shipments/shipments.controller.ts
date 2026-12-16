@@ -20,8 +20,10 @@ export class ShipmentsController {
   quote(@CurrentUser('id') userId: string, @Body() dto: ShipmentQuoteDto, @Ip() ip?: string) {
     // 💰 v1.110 (§DSC.8): sin `discountCode`, la llamada de hoy (I-1).
     const accessories = dto.accessories ?? [];
-    if (dto.discountCode === undefined && accessories.length === 0) return this.shipments.quote(userId, dto.inventoryItemIds, dto.addressId);
-    return this.shipments.quote(userId, dto.inventoryItemIds, dto.addressId, { ...(dto.discountCode !== undefined ? { discountCode: dto.discountCode, ip } : {}), accessories });
+    // §BOVEDA-LAK (2.1): `fulfillment` solo viaja si llegó; sin él, la llamada de hoy.
+    const fulfillment = dto.fulfillment !== undefined ? { fulfillment: dto.fulfillment } : {};
+    if (dto.discountCode === undefined && accessories.length === 0 && dto.fulfillment === undefined) return this.shipments.quote(userId, dto.inventoryItemIds, dto.addressId);
+    return this.shipments.quote(userId, dto.inventoryItemIds, dto.addressId, { ...(dto.discountCode !== undefined ? { discountCode: dto.discountCode, ip } : {}), accessories, ...fulfillment });
   }
 
   // v1.5: retirar/enviar es acción sensible → requiere emailVerified (el `quote` no se bloquea).
@@ -39,14 +41,23 @@ export class ShipmentsController {
   ) {
     // 💰 v1.110 (§DSC.8): sin `discountCode`, la llamada de hoy (I-1); `429` ⇒ cabecera `Retry-After`.
     const accessories = dto.accessories ?? [];
-    if (dto.discountCode === undefined && accessories.length === 0) return this.shipments.create(userId, dto.inventoryItemIds, dto.addressId, idempotencyKey);
+    const fulfillment = dto.fulfillment !== undefined ? { fulfillment: dto.fulfillment } : {};
+    if (dto.discountCode === undefined && accessories.length === 0 && dto.fulfillment === undefined) return this.shipments.create(userId, dto.inventoryItemIds, dto.addressId, idempotencyKey);
     return this.shipments
-      .create(userId, dto.inventoryItemIds, dto.addressId, idempotencyKey, { ...(dto.discountCode !== undefined ? { discountCode: dto.discountCode, ip } : {}), accessories })
+      .create(userId, dto.inventoryItemIds, dto.addressId, idempotencyKey, { ...(dto.discountCode !== undefined ? { discountCode: dto.discountCode, ip } : {}), accessories, ...fulfillment })
       .catch((e: unknown) => {
         const retryAfter = retryAfterOf(e);
         if (retryAfter !== null) res?.setHeader('Retry-After', String(retryAfter));
         throw e;
       });
+  }
+
+  /** §BOVEDA-LAK 4.5 — el DUEÑO cancela su retiro `pickup_lak` (`solicitado|picking`). Idempotente; ajeno ⇒ 404 SHIPMENT_NOT_FOUND. */
+  @Post(':id/cancel')
+  @HttpCode(200)
+  async cancel(@CurrentUser('id') userId: string, @Param('id') id: string) {
+    const { won: _won, ...body } = await this.shipments.cancelPickup(id, { ownerId: userId });
+    return body;
   }
 
   @Get()

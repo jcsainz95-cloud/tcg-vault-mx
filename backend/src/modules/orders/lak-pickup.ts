@@ -35,3 +35,12 @@ export function pickupDtoOf(order: { fulfillment: string; status: string; orderN
   if (order.status !== 'settled') return undefined;
   return { address: LAK_PICKUP.address, whatsappUrl: pickupWhatsappUrl(order.orderNumber ?? '', order.locale) };
 }
+
+/**
+ * §BOVEDA-LAK (3.1): `pickup: { address, whatsappUrl }` del RETIRO de bóveda que se recoge. Solo mientras está por recoger (`picking`):
+ * entregado o cancelado ⇒ `undefined`. El folio del enlace es el `ENV-…` del retiro (la cita se agenda por WhatsApp con la cuenta de trabajo).
+ */
+export function vaultPickupDtoOf(s: { fulfillment: string; status: string; folio: string | null }, locale?: string | null): { address: string; whatsappUrl: string } | undefined {
+  if (s.fulfillment !== 'pickup_lak' || s.status !== 'picking') return undefined;
+  return { address: LAK_PICKUP.address, whatsappUrl: pickupWhatsappUrl(s.folio ?? '', locale) };
+}

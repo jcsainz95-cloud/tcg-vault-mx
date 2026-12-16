@@ -1,6 +1,6 @@
 import { applyDecorators } from '@nestjs/common';
 import { Expose, Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, Validate, ValidateNested, ValidationArguments, ValidatorConstraint, ValidatorConstraintInterface } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, Validate, ValidateIf, ValidateNested, ValidationArguments, ValidatorConstraint, ValidatorConstraintInterface } from 'class-validator';
 import { BusinessException } from '../../../common/business.exception';
 import { ACCESSORY_LINES_MAX, AccessoryLineInput } from '../../orders/dto/accessory-cart.dto';
 import { DISCOUNT_CODE_MAX } from '../../orders/dto/orders.dto';
@@ -61,7 +61,10 @@ export class ShipmentQuoteDto {
   @WithdrawalItemIdsField() inventoryItemIds!: string[];
   /** §BOVEDA-WA-ACC (2.6): accesorios en custodia que viajan en el MISMO envío que las cartas. */
   @WithdrawalAccessoriesField() accessories?: AccessoryLineInput[];
-  @IsString() addressId!: string;
+  /** §BOVEDA-LAK (2.1): con `fulfillment='pickup_lak'` NO se pide ni se lee; sin el campo es obligatoria como hoy (con `ship` explícito y sin dirección ⇒ el servicio responde `400 VALIDATION_ERROR {field:'fulfillment'}`). */
+  @ValidateIf((o: { fulfillment?: unknown }) => o.fulfillment === undefined) @IsString() addressId?: string;
+  /** §BOVEDA-LAK (2.1): `pickup_lak` ⇒ recoger en Lak con cita por WhatsApp (envío 0, sin guía). Ausente = `ship`. */
+  @IsOptional() @IsIn(['ship', 'pickup_lak']) fulfillment?: 'ship' | 'pickup_lak';
   /** 💰 v1.110⟨descuentos⟩ (§DSC.6/§DSC.8): opcional, string ≤ 40; solo un código de envío gratis aplica al retiro. */
   @IsOptional() @IsString() @MaxLength(DISCOUNT_CODE_MAX) discountCode?: string;
 }
@@ -70,7 +73,10 @@ export class CreateShipmentDto {
   @WithdrawalItemIdsField() inventoryItemIds!: string[];
   /** §BOVEDA-WA-ACC (2.6): ver `ShipmentQuoteDto.accessories`. */
   @WithdrawalAccessoriesField() accessories?: AccessoryLineInput[];
-  @IsString() addressId!: string;
+  /** §BOVEDA-LAK (2.1): ver `ShipmentQuoteDto.addressId`. */
+  @ValidateIf((o: { fulfillment?: unknown }) => o.fulfillment === undefined) @IsString() addressId?: string;
+  /** §BOVEDA-LAK (2.1): ver `ShipmentQuoteDto.fulfillment`. */
+  @IsOptional() @IsIn(['ship', 'pickup_lak']) fulfillment?: 'ship' | 'pickup_lak';
   /** 💰 v1.110⟨descuentos⟩ (§DSC.8): ver `ShipmentQuoteDto`. */
   @IsOptional() @IsString() @MaxLength(DISCOUNT_CODE_MAX) discountCode?: string;
 }

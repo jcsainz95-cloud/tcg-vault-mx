@@ -359,7 +359,9 @@ SELECT t, 'conservar' FROM unnest(ARRAY[
   -- §LAK/§SPEI (20261230000000, G-8): devoluciones de saldo SPEI (`SpeiBalanceReturn`: DINERO del cliente en vuelo o en `quarantine`; `orderId` es texto sin FK)
   -- y marcas de aviso idempotente (`OrderNotice`, `orderId` sin FK) ⇒ ninguna referencia a una tabla que esta limpieza borre. Borrar a ciegas una devolución
   -- pendiente perdería lo que se le debe a un cliente ⇒ CONSERVAR. (`Order.fulfillment/paymentMethod/…` son columnas: la tabla se vacía entera.)
-  'SpeiBalanceReturn','OrderNotice',
+  -- SPEI manual (20270112000000, G-8): saldos a favor marcados al dueño (`SpeiExcess`: DINERO del cliente por devolver; `orderId` texto sin FK) ⇒ CONSERVAR, igual que
+  -- `SpeiBalanceReturn` (borrarlos perdería lo que se le debe a un cliente).
+  'SpeiBalanceReturn','OrderNotice','SpeiExcess',
   -- v2.3 (M-82/M-83, G-8; clasificación de LIMPIEZA_DB §14.2.1): permisos delegados y token del analista
   -- (decisiones/credenciales del dueño: borrarlos revocaría accesos en silencio, sin el rastro de su propia ruta), registro
   -- de accesos al panel (rastro de seguridad PM-M3, retención 12 meses; P-MKT por defecto (a)) y las anotaciones de fecha

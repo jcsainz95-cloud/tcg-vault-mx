@@ -16,6 +16,7 @@ import { cn } from '@/lib/cn';
 import { Link } from '@/i18n/navigation';
 import { ManualRefundsView } from '../manual-refunds/ManualRefundsView';
 import { OperatorRefundsView } from './OperatorRefundsView';
+import { SpeiExcessView } from './SpeiExcessView';
 import { REFUNDS_TABS, type RefundsTab } from './tabs';
 
 /**
@@ -43,7 +44,7 @@ function RefundsTabs({ initialTab, customerUserId }: { initialTab: RefundsTab; c
   const t = useTranslations('admin.refundsPage');
   const summary = usePickingSummary();
   const [tab, setTab] = useState<RefundsTab>(initialTab);
-  const tabRefs = useRef<Record<RefundsTab, HTMLButtonElement | null>>({ spei: null, operadores: null });
+  const tabRefs = useRef<Record<RefundsTab, HTMLButtonElement | null>>({ spei: null, operadores: null, saldos: null });
   const tw = useTranslations('admin.refundsPage.withdrawalDelivered');
   const locale = useLocale() as AppLocale;
   const qc = useQueryClient();
@@ -80,7 +81,7 @@ function RefundsTabs({ initialTab, customerUserId }: { initialTab: RefundsTab; c
 
   // `null` (operador) o `0` ⇒ sin número, igual que el badge del menú.
   const speiPending = summary.data?.manualRefundsPending ?? 0;
-  const label = (key: RefundsTab) => (key === 'spei' ? t('tabs.spei') : t('tabs.operators'));
+  const label = (key: RefundsTab) => (key === 'spei' ? t('tabs.spei') : key === 'saldos' ? t('tabs.saldos') : t('tabs.operators'));
   const accessibleName = (key: RefundsTab) =>
     key === 'spei' && speiPending > 0 ? `${t('tabs.spei')}, ${t('tabs.speiCount', { count: speiPending })}` : label(key);
 
@@ -161,6 +162,7 @@ function RefundsTabs({ initialTab, customerUserId }: { initialTab: RefundsTab; c
       <div role="tabpanel" id={`refunds-panel-${tab}`} aria-labelledby={`refunds-tab-${tab}`}>
         {tab === 'spei' && <ManualRefundsView customerUserId={customerUserId} />}
         {tab === 'operadores' && <OperatorRefundsView customerUserId={customerUserId} />}
+        {tab === 'saldos' && <SpeiExcessView />}
       </div>
 
       <WithdrawalDeliveredRefundDialog

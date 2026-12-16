@@ -24,8 +24,8 @@ describe('§M4-SHIP — cubeta ENVÍO: palomear, preparar, reembolsar la carta q
   let bandeja: MailMessage[] = [];
   let spy: jest.SpyInstance;
 
-  const av12 = () => bandeja.filter((m) => /Reembolso de (?!tu pedido)/.test(m.subject));
-  const av3 = () => bandeja.filter((m) => /Reembolso de tu pedido/.test(m.subject));
+  const av12 = () => bandeja.filter((m) => /Te reembolsamos MX\$|We refunded MX\$/.test(m.text));
+  const av3 = () => bandeja.filter((m) => /Reembolso de tu pedido/.test(m.subject) && !/Te reembolsamos MX\$|We refunded MX\$/.test(m.text));
   const av6 = () => bandeja.filter((m) => /quedó cancelado/.test(m.subject));
   const code = (r: R) => (r.status === 200 ? `200:${r.body.outcome ?? 'ok'}` : `${r.status}:${r.body?.error?.code}`);
   const report = (id: string, outcomes: string[], ok: (o: string) => boolean) => {
@@ -140,6 +140,8 @@ describe('§M4-SHIP — cubeta ENVÍO: palomear, preparar, reembolsar la carta q
     const sh = await db.shipment(d.shipment.id);
     expect(sh.status).toBe('picking');
     expect(sh.preparedByUserId).toBe(db.operatorId);
+    expect(av12()).toHaveLength(0); // §4.5f: sin `succeeded` no hay aviso
+    await db.settleSubmitted({ orderId: d.order.id });
     expect(av12()).toHaveLength(1);
     expect(av12()[0].to).toBe(d.order.guestEmail);
     expect(av12()[0].text).toContain('314.58');
@@ -202,8 +204,12 @@ describe('§M4-SHIP — cubeta ENVÍO: palomear, preparar, reembolsar la carta q
     expect((await db.shipment(d.shipment.id)).status).toBe('cancelado');
     expect((await db.piece(d.pieces[1].id)).status).toBe('damaged');
     expect(av6()).toHaveLength(0);
-    expect(av12()).toHaveLength(1);
-    expect(av12()[0].text).toContain('996.17');
+    expect(av12()).toHaveLength(0);
+    await db.settleSubmitted({ orderId: d.order.id });
+    // §4.5f: un aviso NEUTRO por reembolso `succeeded` (2 cartas + el resto), sin faltante/«todo»
+    expect(av12()).toHaveLength(3);
+    expect(av12().some((m) => m.text.includes('157.29'))).toBe(true);
+    expect(av12().some((m) => /falt|repon|todo/i.test(m.text))).toBe(false);
     // el webhook `charge.refunded` total llega ⇒ orden `refunded`, ⛔ sin AV-3 (las filas son de carta faltante).
     const wh = await db.chargeRefunded(d.pi, OWNER_EXAMPLE.totalCents);
     expect(wh.status).toBe(200);
@@ -232,6 +238,7 @@ describe('§M4-SHIP — cubeta ENVÍO: palomear, preparar, reembolsar la carta q
         () => db.prepare(d.shipment.id, 31458),
       );
       if (interleaved) interleavedRuns += 1;
+      await db.settleSubmitted({ orderId: d.order.id });
       const rows = await db.refunds({ orderId: d.order.id });
       const sh = await db.shipment(d.shipment.id);
       const ok =
@@ -458,6 +465,8 @@ describe('§M4-SHIP — cubeta ENVÍO: palomear, preparar, reembolsar la carta q
     expect(rt.body.status).toBe('submitted');
     expect(h.stripe.refundCreateCalls[h.stripe.refundCreateCalls.length - 1].idempotencyKey).toBe(row.idempotencyKey);
     expect(h.stripe.refundCreateCalls.length - calls).toBe(1);
+    expect(av12()).toHaveLength(0);
+    await db.settleSubmitted({ orderId: d.order.id });
     expect(av12()).toHaveLength(1);
     // retry de una `submitted` ⇒ 409 REFUND_NOT_RETRYABLE
     const rt2 = await db.retry(row.id);
