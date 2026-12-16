@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { QueryClient } from '@tanstack/react-query';
 import { renderWithProviders } from '@/test/render';
 import * as api from '@/lib/api';
 import * as cancel from '@/lib/api/shipments-cancel';
@@ -52,6 +53,16 @@ describe('BLK-13..16 · cancelar retiro en Lak (cliente)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Sí, cancelar retiro' }));
     await waitFor(() => expect(spy).toHaveBeenCalledWith('a'));
     expect(await screen.findByTestId('pickup-cancel-done')).toHaveTextContent('Retiro cancelado');
+  });
+
+  it('al cancelar refresca también vault-accessories', async () => {
+    vi.spyOn(api, 'getShipments').mockResolvedValue([ship('a', 'picking', 'pickup_lak')]);
+    vi.spyOn(cancel, 'cancelMyPickup').mockResolvedValue({ id: 'a', status: 'cancelado' });
+    const inv = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    renderWithProviders(<WithdrawalsList />, 'es');
+    fireEvent.click(await screen.findByTestId('pickup-cancel-a'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sí, cancelar retiro' }));
+    await waitFor(() => expect(inv).toHaveBeenCalledWith({ queryKey: ['vault-accessories'] }));
   });
 
   it.each([

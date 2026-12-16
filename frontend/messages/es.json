@@ -9663,6 +9663,7 @@
         "noCustomer": "Cliente sin datos ({id})",
         "cancel": "Cancelar",
         "errors": {
+          "PAYMENT_PROVIDER_UNAVAILABLE": "No pudimos contactar al procesador de pago. No se cerró nada; inténtalo de nuevo.",
           "SPEI_EXCESS_CLOSED": "Este saldo ya se cerró (devuelto, resuelto o transferido). Actualiza la lista; no se movió dinero.",
           "SPEI_EXCESS_NOT_RETURNABLE": "Este saldo ya no se puede devolver desde aquí (Stripe pudo pasarlo a la cuenta del negocio). Devuélvelo por fuera y márcalo como resuelto. No se movió dinero.",
           "BUSY_TRY_AGAIN": "Hay otra operación sobre este cliente en curso. Espera unos segundos y vuelve a intentar; no se movió dinero."
@@ -9671,7 +9672,15 @@
         "returnTitle": "¿Devolver este saldo?",
         "returnBody": "Devolver {amount} a la cuenta de origen.",
         "returnConfirm": "Devolver {amount}",
-        "returnDone": "Devolución enviada: {amount}."
+        "returnDone": "Devolución enviada: {amount}.",
+        "returnQuarantine": "La devolución no se pudo enviar y quedó en revisión; el saldo sigue abierto. No se marcó como devuelta.",
+        "resolveBtn": "Marcar como resuelto",
+        "resolveTitle": "¿Marcar este saldo como resuelto?",
+        "resolveBody": "Úsalo solo si ya devolviste {amount} por fuera de Stripe o decides quedártelo. No se mueve dinero desde aquí y la fila deja de mostrar «Devolver».",
+        "resolveNote": "Nota (obligatoria)",
+        "resolveNoteHint": "Cómo se resolvió, de 3 a 500 caracteres. Queda en la bitácora.",
+        "resolveConfirm": "Sí, marcar como resuelto",
+        "resolveDone": "Saldo marcado como resuelto. No se movió dinero."
       },
       "customerFilter": "Mostrando solo los reembolsos de un cliente.",
       "customerFilterClear": "Ver todos",

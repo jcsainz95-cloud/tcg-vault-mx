@@ -37,7 +37,7 @@ function serve(rows: AdminShipmentDTO[]) {
 }
 
 describe('BLK-16 · «Cancelar retiro» en M4', () => {
-  it('solo pickup_lak en picking', async () => {
+  it('solo pickup_lak en solicitado|picking (BLK-13b)', async () => {
     serve([
       row('ok'),
       row('sol', { status: 'solicitado' }),
@@ -47,7 +47,7 @@ describe('BLK-16 · «Cancelar retiro» en M4', () => {
     renderWithProviders(<ShipmentsQueue onCaptureGuide={() => {}} />, 'es');
     await screen.findByText('ok');
     expect(screen.getByTestId('cancel-pickup-ok')).toBeInTheDocument();
-    expect(screen.queryByTestId('cancel-pickup-sol')).toBeNull();
+    expect(screen.getByTestId('cancel-pickup-sol')).toBeInTheDocument();
     expect(screen.queryByTestId('cancel-pickup-guia')).toBeNull();
     expect(screen.queryByTestId('cancel-pickup-envio')).toBeNull();
   });

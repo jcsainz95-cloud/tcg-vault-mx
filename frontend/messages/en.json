@@ -9663,6 +9663,7 @@
         "noCustomer": "Customer without data ({id})",
         "cancel": "Cancel",
         "errors": {
+          "PAYMENT_PROVIDER_UNAVAILABLE": "We could not reach the payment processor. Nothing was closed; try again.",
           "SPEI_EXCESS_CLOSED": "This balance is already closed (returned, resolved or transferred). Refresh the list; no money moved.",
           "SPEI_EXCESS_NOT_RETURNABLE": "This balance can no longer be returned from here (Stripe may have moved it to the business account). Return it outside Stripe and mark it resolved. No money moved.",
           "BUSY_TRY_AGAIN": "Another operation on this customer is in progress. Wait a few seconds and try again; no money moved."
@@ -9671,7 +9672,15 @@
         "returnTitle": "Return this balance?",
         "returnBody": "Return {amount} to the originating account.",
         "returnConfirm": "Return {amount}",
-        "returnDone": "Return sent: {amount}."
+        "returnDone": "Return sent: {amount}.",
+        "returnQuarantine": "The return could not be sent and is under review; the balance stays open. It was not marked as returned.",
+        "resolveBtn": "Mark as resolved",
+        "resolveTitle": "Mark this balance as resolved?",
+        "resolveBody": "Use only if you already returned {amount} outside Stripe or decided to keep it. No money moves from here and the row stops showing «Return».",
+        "resolveNote": "Note (required)",
+        "resolveNoteHint": "How it was resolved, 3 to 500 characters. Logged in the audit trail.",
+        "resolveConfirm": "Yes, mark as resolved",
+        "resolveDone": "Balance marked as resolved. No money moved."
       },
       "customerFilter": "Showing only one customer's refunds.",
       "customerFilterClear": "Show all",

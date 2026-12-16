@@ -82,6 +82,7 @@ export function WithdrawalsList() {
       setCancelDone(true);
       void qc.invalidateQueries({ queryKey: ['shipments'] });
       void qc.invalidateQueries({ queryKey: ['holdings'] });
+      void qc.invalidateQueries({ queryKey: ['vault-accessories'] });
     },
     onError: (e) => {
       setCancelId(null);

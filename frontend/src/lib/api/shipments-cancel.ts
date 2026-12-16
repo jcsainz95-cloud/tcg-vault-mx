@@ -32,7 +32,7 @@ export function canCustomerCancelPickup(s: { fulfillment?: string; status: Shipm
   return s.fulfillment === 'pickup_lak' && (s.status === 'solicitado' || s.status === 'picking');
 }
 
-/** Staff (M4): `pickup_lak` solo en `picking` (`solicitado` ya tiene su «Cancelar»). */
+/** Staff (M4): `pickup_lak` en `solicitado|picking` (BLK-13b). */
 export function canStaffCancelPickup(s: { fulfillment?: string; status: ShipmentStatus }): boolean {
-  return s.fulfillment === 'pickup_lak' && s.status === 'picking';
+  return s.fulfillment === 'pickup_lak' && (s.status === 'solicitado' || s.status === 'picking');
 }

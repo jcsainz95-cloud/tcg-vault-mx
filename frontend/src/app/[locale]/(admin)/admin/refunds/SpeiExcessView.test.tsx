@@ -60,6 +60,43 @@ describe('SPEI-31..34 · Saldos a favor SPEI', () => {
     expect(await screen.findByTestId('spei-excess-done')).toBeInTheDocument();
   });
 
+  it('si la devolución queda en quarantine no dice «enviada»', async () => {
+    serve();
+    vi.spyOn(spei, 'returnSpeiExcess').mockResolvedValue({ id: 'r1', returnId: 'x', status: 'quarantine', amountCents: 15000 });
+    renderWithProviders(<SpeiExcessView />, 'es');
+    fireEvent.click(await screen.findByTestId('spei-excess-return-r1'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Devolver .*150/ }));
+    const done = await screen.findByTestId('spei-excess-done');
+    expect(done).toHaveTextContent('quedó en revisión');
+    expect(done.textContent).not.toContain('Devolución enviada');
+  });
+
+  it('Marcar como resuelto exige nota, confirma y llama al POST', async () => {
+    serve();
+    const res = vi.spyOn(spei, 'resolveSpeiExcess').mockResolvedValue({ id: 'r1', status: 'resolved', balanceCentsAtResolve: 0 });
+    renderWithProviders(<SpeiExcessView />, 'es');
+    fireEvent.click(await screen.findByTestId('spei-excess-resolve-r1'));
+    expect(res).not.toHaveBeenCalled();
+    const ok = await screen.findByTestId('spei-excess-resolve-confirm');
+    expect(ok).toBeDisabled();
+    fireEvent.change(screen.getByTestId('spei-excess-resolve-note'), { target: { value: 'ab' } });
+    expect(ok).toBeDisabled();
+    fireEvent.change(screen.getByTestId('spei-excess-resolve-note'), { target: { value: 'Devuelto por SPEI' } });
+    fireEvent.click(ok);
+    await waitFor(() => expect(res).toHaveBeenCalledWith('r1', 'Devuelto por SPEI'));
+    expect(await screen.findByTestId('spei-excess-done')).toHaveTextContent('resuelto');
+  });
+
+  it('resolve: 409 SPEI_EXCESS_CLOSED se traduce', async () => {
+    serve();
+    vi.spyOn(spei, 'resolveSpeiExcess').mockRejectedValue(new ApiClientError(409, { code: 'SPEI_EXCESS_CLOSED', message: 'x' }));
+    renderWithProviders(<SpeiExcessView />, 'es');
+    fireEvent.click(await screen.findByTestId('spei-excess-resolve-r1'));
+    fireEvent.change(await screen.findByTestId('spei-excess-resolve-note'), { target: { value: 'Ya devuelto' } });
+    fireEvent.click(screen.getByTestId('spei-excess-resolve-confirm'));
+    expect(await screen.findByTestId('spei-excess-error')).toHaveTextContent('ya se cerró');
+  });
+
   it.each([
     [409, 'SPEI_EXCESS_CLOSED', 'ya se cerró'],
     [409, 'SPEI_EXCESS_NOT_RETURNABLE', 'ya no se puede devolver'],

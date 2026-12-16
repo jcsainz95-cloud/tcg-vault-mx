@@ -43,6 +43,7 @@ export interface SpeiExcessFilters {
 export interface SpeiExcessReturnResult {
   id: string;
   returnId: string;
+  /** `quarantine` ⇒ la devolución quedó en revisión (no «enviada»). */
   status: string;
   amountCents: number;
 }
@@ -80,8 +81,24 @@ export function listSpeiExcesses(f: SpeiExcessFilters = {}): Promise<SpeiExcessL
 export function returnSpeiExcess(id: string): Promise<SpeiExcessReturnResult> {
   if (config.useMocks) {
     const row = mockState.find((r) => r.id === id);
-    if (row) row.status = 'returned';
-    return Promise.resolve({ id, returnId: `ret-${id}`, status: 'returned', amountCents: row?.amountCents ?? 0 });
+    if (row && row.id !== 'sx-3') row.status = 'returned';
+    return Promise.resolve({ id, returnId: `ret-${id}`, status: row?.id === 'sx-3' ? 'quarantine' : 'returned', amountCents: row?.amountCents ?? 0 });
   }
   return apiRequest<SpeiExcessReturnResult>(`/admin/spei-excesses/${encodeURIComponent(id)}/return`, { method: 'POST', body: {} });
+}
+
+export interface SpeiExcessResolveResult {
+  id: string;
+  status: 'resolved';
+  balanceCentsAtResolve: number;
+}
+
+/** `POST /admin/spei-excesses/:id/resolve` `{note}` (3-500): devuelto por fuera; no toca Stripe. 409 `SPEI_EXCESS_CLOSED`, 503. */
+export function resolveSpeiExcess(id: string, note: string): Promise<SpeiExcessResolveResult> {
+  if (config.useMocks) {
+    const row = mockState.find((r) => r.id === id);
+    if (row) row.status = 'resolved';
+    return Promise.resolve({ id, status: 'resolved', balanceCentsAtResolve: row?.amountCents ?? 0 });
+  }
+  return apiRequest<SpeiExcessResolveResult>(`/admin/spei-excesses/${encodeURIComponent(id)}/resolve`, { method: 'POST', body: { note } });
 }

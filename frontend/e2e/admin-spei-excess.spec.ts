@@ -23,4 +23,16 @@ test.describe('admin · saldos a favor SPEI (mock)', () => {
     await page.getByRole('button', { name: /^Devolver MX\$/ }).click();
     await expect(page.getByTestId('spei-excess-done')).toBeVisible();
   });
+
+  test('marcar como resuelto pide nota y cierra la fila', async ({ page }) => {
+    mockOnly('Los saldos viven en el mock de lib/api/spei-excess.ts.');
+    await loginAs(page, 'admin');
+    await page.goto('/es/admin/refunds?tab=saldos');
+    await page.getByTestId('spei-excess-resolve-sx-4').click();
+    await expect(page.getByTestId('spei-excess-resolve-confirm')).toBeDisabled();
+    await page.getByTestId('spei-excess-resolve-note').fill('Devuelto por fuera');
+    await page.getByTestId('spei-excess-resolve-confirm').click();
+    await expect(page.getByTestId('spei-excess-done')).toContainText('resuelto');
+    await expect(page.getByTestId('spei-excess-row-sx-4')).toHaveCount(0);
+  });
 });

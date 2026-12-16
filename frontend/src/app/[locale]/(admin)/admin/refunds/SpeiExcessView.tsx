@@ -17,6 +17,7 @@ import type { AppLocale } from '@/i18n/routing';
 import {
   isSpeiExcessOld,
   listSpeiExcesses,
+  resolveSpeiExcess,
   returnSpeiExcess,
   type SpeiExcessReason,
   type SpeiExcessRow,
@@ -51,6 +52,8 @@ function SpeiExcessPanel() {
   const [reason, setReason] = useState<'' | SpeiExcessReason>('');
   const [page, setPage] = useState(1);
   const [confirm, setConfirm] = useState<SpeiExcessRow | null>(null);
+  const [resolveRow, setResolveRow] = useState<SpeiExcessRow | null>(null);
+  const [note, setNote] = useState('');
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,7 +67,7 @@ function SpeiExcessPanel() {
     onSuccess: (res) => {
       setConfirm(null);
       setError(null);
-      setDone(t('returnDone', { amount: formatMoneyCents(res.amountCents, locale) }));
+      setDone(res.status === 'quarantine' ? t('returnQuarantine') : t('returnDone', { amount: formatMoneyCents(res.amountCents, locale) }));
       void qc.invalidateQueries({ queryKey: SPEI_EXCESS_KEY });
     },
     onError: (e) => {
@@ -75,6 +78,25 @@ function SpeiExcessPanel() {
       void qc.invalidateQueries({ queryKey: SPEI_EXCESS_KEY });
     },
   });
+
+  const resolveMutation = useMutation({
+    mutationFn: (v: { id: string; note: string }) => resolveSpeiExcess(v.id, v.note),
+    onSuccess: () => {
+      setResolveRow(null);
+      setNote('');
+      setError(null);
+      setDone(t('resolveDone'));
+      void qc.invalidateQueries({ queryKey: SPEI_EXCESS_KEY });
+    },
+    onError: (e) => {
+      setResolveRow(null);
+      setDone(null);
+      const code = e instanceof ApiClientError ? e.code : '';
+      setError(code && t.has(`errors.${code}`) ? t(`errors.${code}`) : getError(e));
+      void qc.invalidateQueries({ queryKey: SPEI_EXCESS_KEY });
+    },
+  });
+  const noteOk = note.trim().length >= 3 && note.trim().length <= 500;
 
   const data = list.data;
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
@@ -184,6 +206,17 @@ function SpeiExcessPanel() {
                             {t('returnBtn')}
                           </Button>
                         )}
+                        {r.status === 'open' && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="ml-2"
+                            data-testid={`spei-excess-resolve-${r.id}`}
+                            onClick={() => { setDone(null); setError(null); setNote(''); setResolveRow(r); }}
+                          >
+                            {t('resolveBtn')}
+                          </Button>
+                        )}
                       </td>
                     </tr>
                   );
@@ -219,6 +252,42 @@ function SpeiExcessPanel() {
         }
       >
         {confirm && <p className="text-sm text-text" data-testid="spei-excess-confirm-body">{t('returnBody', { amount: formatMoneyCents(confirm.amountCents, locale) })}</p>}
+      </Modal>
+      <Modal
+        open={resolveRow !== null}
+        onClose={() => setResolveRow(null)}
+        title={t('resolveTitle')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setResolveRow(null)}>{t('cancel')}</Button>
+            <Button
+              variant="destructive"
+              loading={resolveMutation.isPending}
+              disabled={!noteOk}
+              data-testid="spei-excess-resolve-confirm"
+              onClick={() => resolveRow && resolveMutation.mutate({ id: resolveRow.id, note: note.trim() })}
+            >
+              {t('resolveConfirm')}
+            </Button>
+          </>
+        }
+      >
+        {resolveRow && (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-text" data-testid="spei-excess-resolve-body">{t('resolveBody', { amount: formatMoneyCents(resolveRow.amountCents, locale) })}</p>
+            <label className="flex flex-col gap-1 text-sm text-text">
+              {t('resolveNote')}
+              <textarea
+                data-testid="spei-excess-resolve-note"
+                className="min-h-[88px] border border-border bg-surface p-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                value={note}
+                maxLength={500}
+                onChange={(e) => setNote(e.target.value)}
+              />
+              <span className="text-[12px] text-muted">{t('resolveNoteHint')}</span>
+            </label>
+          </div>
+        )}
       </Modal>
     </section>
   );
