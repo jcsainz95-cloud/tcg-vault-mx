@@ -143,4 +143,24 @@ describe('PPT lote 1 — PokemonPriceTrackerBulkProvider.mapEntry', () => {
     const res = await p.fetchFreshForCards([{ cardId: 'c1', tcgplayerId: '610425', finishes: ['holofoil'] } as any]);
     expect(res.rows.map((r) => r.marketCents)).toEqual([16]);
   });
+
+  describe('PPT-S5: refresco puntual comparte tope de precio y regla de colisión con la ruta de lista', () => {
+    const mk = (id: string, dollars: number, printing = 'Holofoil') => ({ tcgPlayerId: id, prices: { market: dollars, primaryPrinting: printing } });
+    const fresh = async (data: unknown[]) => {
+      mockBody(data);
+      const p = new PokemonPriceTrackerBulkProvider(cfg(), new PptApiClient(cfg()));
+      return (await p.fetchFreshForCards([{ cardId: 'c1', tcgplayerId: '610425', finishes: ['holofoil'] } as any])).rows.map((r) => r.marketCents);
+    };
+    it('repro seguridad: mismo id con precios 1 000 000 y 1e12 ⇒ nada (ambos fuera de tope)', async () => {
+      expect(await fresh([mk('610425', 1_000_000), mk('610425', 1e12)])).toEqual([]);
+    });
+    it('precio sobre el tope (US$ 100 001) ⇒ no se devuelve; en el tope (US$ 100 000) ⇒ sí', async () => {
+      expect(await fresh([mk('610425', 100_001)])).toEqual([]);
+      expect(await fresh([mk('610425', 100_000)])).toEqual([10_000_000]);
+    });
+    it('mismo id y acabado con precio distinto (700 vs 9000) ⇒ ninguna gana; igual precio ⇒ una', async () => {
+      expect(await fresh([mk('610425', 7), mk('610425', 90)])).toEqual([]);
+      expect(await fresh([mk('610425', 7), mk('610425', 7)])).toEqual([700]);
+    });
+  });
 });

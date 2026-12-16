@@ -110,6 +110,16 @@ export const PPT_MAX_PRICE_USD_CENTS = 10_000_000;
 /** §PPT-26: tope del `tcgPlayerId` (INT4 de Postgres). */
 export const PPT_MAX_TCG_PLAYER_ID = 2_147_483_647;
 
+/** §PPT-26 — UNA regla de rango de precio para la ruta de lista y la de refresco puntual (centavos USD, 1..tope). */
+export function pptPriceInRange(marketCents: number): boolean {
+  return Number.isFinite(marketCents) && marketCents >= 1 && marketCents <= PPT_MAX_PRICE_USD_CENTS;
+}
+
+/** §PPT-27b — UNA regla de colisión: dos cotizaciones de la MISMA (carta, acabado) son «la misma» solo con igual id e igual precio. */
+export function pptSameQuote(a: { tcgPlayerId?: number | null; marketCents: number }, b: { tcgPlayerId?: number | null; marketCents: number }): boolean {
+  return (a.tcgPlayerId ?? null) === (b.tcgPlayerId ?? null) && a.marketCents === b.marketCents;
+}
+
 /** Motivo por el que un set devolvió 0 filas (observabilidad, causa #5 del incidente). */
 type ZeroReason =
   | 'ok'
@@ -656,16 +666,26 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
         requestOk = true;
         const entries = this.extractEntries(res.body);
         const wanted = new Set<Finish>(card.finishes);
+        const found = new Map<Finish, Array<{ tcgPlayerId: number; marketCents: number }>>();
         for (const entry of entries) {
           // §PPT-27a (seguridad S4): la petición es por UN id; el eco de PPT puede traer otras entradas. Solo cuenta la que
           // trae EXACTAMENTE ese `tcgPlayerId` (sin id o con otro ⇒ se ignora: nunca se toma «la primera»).
           const entryId = positiveIntId((entry as Record<string, unknown> | null)?.['tcgPlayerId']);
           if (entryId == null || String(entryId) !== String(card.tcgplayerId).trim()) continue;
           for (const { finish, marketCents } of this.mapFreshEntry(entry, format)) {
-            if (wanted.has(finish)) {
-              rows.push({ cardId: card.cardId, finish, marketCents, currency: format.currency, source: 'pokemonpricetracker' });
-            }
+            if (!wanted.has(finish)) continue;
+            const list = found.get(finish) ?? [];
+            list.push({ tcgPlayerId: entryId, marketCents });
+            found.set(finish, list);
           }
+        }
+        for (const [finish, quotes] of found) {
+          // §PPT-27b: misma regla de colisión que la ruta de lista — cotizaciones distintas para el mismo acabado ⇒ ninguna gana.
+          if (!quotes.every((q) => pptSameQuote(q, quotes[0]))) {
+            this.logger.warn(`PPT fresh: ${card.cardId}/${finish} con ${quotes.length} cotizaciones distintas ⇒ se omite (ambigua).`);
+            continue;
+          }
+          rows.push({ cardId: card.cardId, finish, marketCents: quotes[0].marketCents, currency: format.currency, source: 'pokemonpricetracker' });
         }
       } catch (e) {
         if (e instanceof PptDailyLimitError) {
@@ -696,6 +716,7 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
       if (finish == null) return;
       const marketCents = toCents(extractMarketNumber(rawMarket), format.unit);
       if (marketCents == null) return;
+      if (!pptPriceInRange(marketCents)) return; // §PPT-26: mismo tope que la ruta de lista (S5)
       out.push({ finish, marketCents });
     };
     // (1) real v2: `prices = { market, primaryPrinting }`.
@@ -1528,7 +1549,7 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
         return;
       }
       // §PPT-26: tope de precio (US$100 000): un valor desbocado (1e12) no llega a `persistMarketReference` (INT4).
-      if (marketCents > PPT_MAX_PRICE_USD_CENTS) {
+      if (!pptPriceInRange(marketCents)) {
         drops.badPrice += 1;
         return;
       }

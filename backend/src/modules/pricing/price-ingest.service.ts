@@ -16,6 +16,7 @@ import { BulkFetchInput, BulkPriceProvider, BulkPriceRow, cardNumberVariants } f
 import {
   GradedFormat,
   PokemonPriceTrackerBulkProvider,
+  pptSameQuote,
 } from './providers/pokemonpricetracker-bulk.provider';
 import { PokemonTcgIoBulkProvider } from './providers/pokemontcg-io-bulk.provider';
 import { TcgcsvSinglesBulkPriceProvider } from './providers/tcgcsv-singles-bulk.provider';
@@ -726,7 +727,7 @@ export class PriceIngestService {
     let dailyLimited = false;
     let processed = 0;
     // §PPT-25: al arrancar el barrido, ¿PPT lleva > 2 días UTC sin capturar? (medido por la propia fuente).
-    await this.pptState?.evaluateAlarms();
+    if (provider.source === 'pokemonpricetracker') await this.pptState?.evaluateAlarms();
     try {
       for (const id of ids) {
         let res: Awaited<ReturnType<PriceIngestService['ingestSet']>>;
@@ -849,7 +850,7 @@ export class PriceIngestService {
       if (isPpt && prev != null) {
         // §PPT-27b: dos entradas en la MISMA (carta, acabado). Idéntica (mismo id y mismo precio) = una. Distinta
         // («Holofoil» 700 vs «Unlimited Holofoil» 9000) ⇒ NINGUNA gana: se omite la casilla y se cuenta.
-        if (prev.tcgPlayerId === row.tcgPlayerId && prev.marketCents === row.marketCents) continue;
+        if (pptSameQuote(prev, row)) continue;
         ambiguousKeys.add(`${cardId}|${row.finish}`);
         continue;
       }
