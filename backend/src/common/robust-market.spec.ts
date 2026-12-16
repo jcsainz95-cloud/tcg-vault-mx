@@ -38,6 +38,31 @@ describe('familyOf — tcgcsv_singles y tcgdex son ECO (una familia tcgplayer); 
     expect(familyOf('cardmarket')).toBe('cardmarket');
     expect(familyOf('poketrace')).toBe('live:poketrace');
   });
+
+  it('⭐ PPT-5: pokemonpricetracker es ECO de TCGplayer ⇒ familia `tcgplayer` (no `live:`)', () => {
+    expect(familyOf('pokemonpricetracker')).toBe('tcgplayer');
+  });
+
+  it('⭐ PPT-5: tcgcsv + tcgdex + PPT ⇒ familyCount=1 (PPT nunca sube la redundancia, ni admitido a la fuerza)', () => {
+    const r = resolveRobustMarket(
+      [c('tcgcsv_singles', 190), c('tcgdex', 191), c('pokemonpricetracker', 10000)],
+      { ...DIALS, admittedSources: ['tcgcsv_singles', 'tcgdex', 'pokemonpricetracker'] },
+      NOW,
+    );
+    expect(r.familyCount).toBe(1);
+    // PPT jamás vota (NON_VOTING_SOURCES): defensa en profundidad, por eso ESTA aserción no distingue la
+    // mutación «familia propia»; la que sí la distingue es la siguiente (familyOf directo).
+  });
+
+  it('⭐ PPT-5 (sensible a la mutación): las familias de {tcgcsv, tcgdex, PPT} son UNA', () => {
+    const familias = new Set(['tcgcsv_singles', 'tcgdex', 'pokemonpricetracker'].map(familyOf));
+    expect(familias.size).toBe(1);
+    expect([...familias]).toEqual(['tcgplayer']);
+  });
+
+  it('PPT-5: PPT NO está en las fuentes del árbitro por defecto', () => {
+    expect(DEFAULT_PRICE_ARBITER_SOURCES).not.toContain('pokemonpricetracker');
+  });
 });
 
 describe('resolveRobustMarket — el árbitro de mediana por familia (§PRE.B)', () => {

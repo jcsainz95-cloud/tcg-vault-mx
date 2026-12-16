@@ -1,0 +1,99 @@
+import { ConfigService } from '@nestjs/config';
+import { CardSet } from '@prisma/client';
+import { PokemonPriceTrackerBulkProvider } from './pokemonpricetracker-bulk.provider';
+import { PptApiClient } from './ppt-api.client';
+// Forma REAL de la lista v2 de PPT (respuestas guardadas 2026-12-16, recortadas; sin credenciales).
+import fixture from '../../../../test/fixtures/ppt/prismatic-070-131-y-magneton.json';
+
+/**
+ * §PPT-MEMORIA-TECHO Lote 1 — lectura de PPT: PPT-1 (llave exacta `tcgPlayerId`), PPT-2 (precio de
+ * `variants[impresión]`), PPT-3 (`conditionUsed` ≠ Near Mint ⇒ `nonNm`).
+ */
+const SET = { id: 'local-prismatic', externalId: 'sv8pt5', name: 'Prismatic Evolutions' } as unknown as CardSet;
+
+function cfg(): ConfigService {
+  return {
+    get: (k: string) =>
+      k === 'POKEMONPRICETRACKER_API_KEY' ? 'test-key' : k === 'POKEMONPRICETRACKER_MARKET_FORMAT' ? 'usd_dollars' : undefined,
+  } as unknown as ConfigService;
+}
+
+function mockBody(data: unknown[]): void {
+  const body = { data, total: data.length, count: data.length, limit: 200, offset: 0, hasMore: false };
+  global.fetch = jest.fn(async () => ({
+    ok: true, status: 200, json: async () => body, text: async () => JSON.stringify(body),
+  })) as unknown as typeof fetch;
+}
+
+async function rowsOf(data: unknown[]) {
+  mockBody(data);
+  const p = new PokemonPriceTrackerBulkProvider(cfg(), new PptApiClient(cfg()));
+  return p.fetchPricesForSet({ set: SET, providerSetId: '23821' });
+}
+
+const entries = (fixture as { data: Array<Record<string, any>> }).data;
+const [archaludon, pokeball, masterball, magneton] = entries;
+
+describe('PPT lote 1 — PokemonPriceTrackerBulkProvider.mapEntry', () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('PPT-1: cada entrada trae su tcgPlayerId EXACTO (entero) — los 3 Archaludon comparten número e impresión', async () => {
+    const res = await rowsOf([archaludon, pokeball, masterball]);
+    const holo = res.rows.filter((r) => r.finish === 'holofoil');
+    expect(holo.map((r) => [r.tcgPlayerId, r.marketCents, r.number])).toEqual([
+      [610425, 16, '070/131'],
+      [610587, 32, '070/131'],
+      [610688, 527, '070/131'],
+    ]);
+  });
+
+  it('PPT-1: tcgPlayerId no numérico / ≤ 0 ⇒ la fila sale SIN llave (el ingest no la enlaza)', async () => {
+    const res = await rowsOf([
+      { ...pokeball, tcgPlayerId: '-9' },
+      { ...pokeball, tcgPlayerId: 'abc' },
+      { ...pokeball, tcgPlayerId: undefined },
+    ]);
+    expect(res.rows).toHaveLength(3);
+    expect(res.rows.every((r) => r.tcgPlayerId === undefined)).toBe(true);
+  });
+
+  it('⭐ PPT-2: cada finish toma el precio de SU impresión (Holofoil 0.16 / Reverse Holofoil 0.18), no el de la primera', async () => {
+    const res = await rowsOf([archaludon]);
+    const byFinish = Object.fromEntries(res.rows.map((r) => [r.finish, r.marketCents]));
+    expect(byFinish).toEqual({ holofoil: 16, reverse_holo: 18 });
+  });
+
+  it('PPT-2: si la carta NO tiene esa impresión ⇒ sin dato (nunca el precio de otra impresión)', async () => {
+    const soloReverse = {
+      ...archaludon,
+      variants: { 'Reverse Holofoil': archaludon.variants['Reverse Holofoil'] },
+      prices: { ...archaludon.prices, primaryPrinting: 'Holofoil' },
+    };
+    const res = await rowsOf([soloReverse]);
+    expect(res.rows.map((r) => r.finish)).toEqual(['reverse_holo']);
+    expect(res.rows.find((r) => r.finish === 'holofoil')).toBeUndefined();
+  });
+
+  it('PPT-2 (modo por impresión forzado): pide Reverse Holofoil ⇒ solo variants[Reverse Holofoil]; sin ella ⇒ nada', async () => {
+    mockBody([archaludon, pokeball]);
+    const p = new PokemonPriceTrackerBulkProvider(cfg(), new PptApiClient(cfg()));
+    const res = await p.fetchPricesForSet({
+      set: SET, providerSetId: '23821', fetchPrintings: true,
+    } as any);
+    const rev = res.rows.filter((r) => r.finish === 'reverse_holo');
+    // Archaludon SÍ tiene Reverse Holofoil (0.18); el Poke Ball Pattern NO ⇒ sin fila (no hereda 0.32).
+    expect(rev.map((r) => [r.tcgPlayerId, r.marketCents])).toEqual([[610425, 18]]);
+  });
+
+  it('PPT-3: conditionUsed ≠ Near Mint ⇒ nonNm=true; Near Mint ⇒ sin marca', async () => {
+    // Magneton es de otro set en el fixture: se alinea el setId para que el barrido no lo descarte como foráneo.
+    const res = await rowsOf([archaludon, { ...magneton, setId: 23821 }]);
+    expect(res.rows.filter((r) => r.tcgPlayerId === 610425).every((r) => r.nonNm === undefined)).toBe(true);
+    const mag = res.rows.filter((r) => String(r.number).startsWith('009'));
+    expect(mag.map((r) => r.finish)).toEqual(['first_edition_holofoil']); // 'Unlimited Holofoil' no tiene finish mapeado ⇒ se omite (como hoy)
+    expect(mag.every((r) => r.nonNm === true)).toBe(true);
+  });
+});

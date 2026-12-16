@@ -1,0 +1,101 @@
+{
+ "_nota": "Forma real de PPT v2 (lista) recortada de respuestas guardadas 2026-12-16. Prismatic 070/131 x3 (mismo numero, misma impresion) + Magneton 009/102 (condicion LP). Sin credenciales.",
+ "data": [
+  {
+   "id": "ppt-610425",
+   "tcgPlayerId": "610425",
+   "setId": 23821,
+   "setName": "SV: Prismatic Evolutions",
+   "name": "Archaludon",
+   "cardNumber": "070/131",
+   "prices": {
+    "market": 0.16,
+    "low": 0.01,
+    "primaryPrinting": "Holofoil"
+   },
+   "variants": {
+    "Holofoil": {
+     "printing": "Holofoil",
+     "marketPrice": 0.16,
+     "lowPrice": 0.01,
+     "conditionUsed": "Near Mint Holofoil"
+    },
+    "Reverse Holofoil": {
+     "printing": "Reverse Holofoil",
+     "marketPrice": 0.18,
+     "lowPrice": 0.01,
+     "conditionUsed": "Near Mint Reverse Holofoil"
+    }
+   }
+  },
+  {
+   "id": "ppt-610587",
+   "tcgPlayerId": "610587",
+   "setId": 23821,
+   "setName": "SV: Prismatic Evolutions",
+   "name": "Archaludon (Poke Ball Pattern)",
+   "cardNumber": "070/131",
+   "prices": {
+    "market": 0.32,
+    "low": 0.01,
+    "primaryPrinting": "Holofoil"
+   },
+   "variants": {
+    "Holofoil": {
+     "printing": "Holofoil",
+     "marketPrice": 0.32,
+     "lowPrice": 0.01,
+     "conditionUsed": "Near Mint Holofoil"
+    }
+   }
+  },
+  {
+   "id": "ppt-610688",
+   "tcgPlayerId": "610688",
+   "setId": 23821,
+   "setName": "SV: Prismatic Evolutions",
+   "name": "Archaludon (Master Ball Pattern)",
+   "cardNumber": "070/131",
+   "prices": {
+    "market": 5.27,
+    "low": 4.49,
+    "primaryPrinting": "Holofoil"
+   },
+   "variants": {
+    "Holofoil": {
+     "printing": "Holofoil",
+     "marketPrice": 5.27,
+     "lowPrice": 4.49,
+     "conditionUsed": "Near Mint Holofoil"
+    }
+   }
+  },
+  {
+   "id": "ppt-107003",
+   "tcgPlayerId": "107003",
+   "setId": 1663,
+   "setName": "Base Set (Shadowless)",
+   "name": "Magneton",
+   "cardNumber": "009/102",
+   "prices": {
+    "market": 367.5,
+    "low": 15.18,
+    "primaryPrinting": "1st Edition Holofoil"
+   },
+   "variants": {
+    "1st Edition Holofoil": {
+     "printing": "1st Edition Holofoil",
+     "marketPrice": 367.5,
+     "lowPrice": 15.18,
+     "conditionUsed": "Lightly Played 1st Edition Holofoil"
+    },
+    "Unlimited Holofoil": {
+     "printing": "Unlimited Holofoil",
+     "marketPrice": 83.55,
+     "lowPrice": 15.18,
+     "conditionUsed": "Lightly Played Unlimited Holofoil"
+    }
+   }
+  }
+ ]
+}
