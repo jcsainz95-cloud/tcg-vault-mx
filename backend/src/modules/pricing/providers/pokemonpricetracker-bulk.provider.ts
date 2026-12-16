@@ -11,6 +11,7 @@ import {
   FreshCardPriceRow,
   FreshCardRef,
   normalizeFinishAlias,
+  productConfirmedFinish,
   normalizeVerifiedFinishAlias,
 } from '../pricing.types';
 import { PptApiClient, PptDailyLimitError, PptHttpError, PptResponse } from './ppt-api.client';
@@ -215,6 +216,8 @@ function parseEvidenceDate(v: unknown): string | null {
 export interface GradedEstimateSourceRow {
   externalId?: string | null;
   number?: string | null;
+  /** §PPT-23 — `tcgPlayerId` EXACTO de la entrada (entero > 0): la ÚNICA llave de casado carta↔BD del graded. */
+  tcgPlayerId?: number | null;
   /** `"10"` | `"9"` — el grado, no la clave. */
   gradeValue: string;
   amountCents: number;
@@ -1148,6 +1151,7 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
     const e = entry as Record<string, unknown>;
     const externalId = firstString(e, ['id', 'cardId']);
     const number = firstString(e, ['cardNumber', 'number', 'collectorNumber']);
+    const tcgPlayerId = positiveIntId(e['tcgPlayerId'] ?? e['tcgplayerId'] ?? e['tcgplayerProductId']);
 
     // S1: `ebay.salesByGrade.psaN` (objeto con count/medianPrice/…).
     const salesByGrade = pickObject(pickObject(e['ebay']), 'salesByGrade');
@@ -1298,6 +1302,7 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
       out.rows.push({
         externalId,
         number,
+        tcgPlayerId,
         gradeValue: grade,
         amountCents,
         currency: opts.format.currency,
@@ -1512,6 +1517,8 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
         ...(tcgPlayerId != null ? { tcgPlayerId } : {}),
         // §PPT-3: condición usada por PPT distinta de Near Mint ⇒ marcada (no sirve de precio de respaldo).
         ...(isNonNearMint(opts.conditionUsed) ? { nonNm: true } : {}),
+        // §PPT-24: «Unlimited Holofoil» exige confirmar `holofoil` en el producto casado (lo comprueba el ingest).
+        ...(productConfirmedFinish(rawFinish) ? { requiresProductFinish: productConfirmedFinish(rawFinish)! } : {}),
       });
     };
 

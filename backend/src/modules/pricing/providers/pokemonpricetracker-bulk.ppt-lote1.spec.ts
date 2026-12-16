@@ -93,7 +93,18 @@ describe('PPT lote 1 — PokemonPriceTrackerBulkProvider.mapEntry', () => {
     const res = await rowsOf([archaludon, { ...magneton, setId: 23821 }]);
     expect(res.rows.filter((r) => r.tcgPlayerId === 610425).every((r) => r.nonNm === undefined)).toBe(true);
     const mag = res.rows.filter((r) => String(r.number).startsWith('009'));
-    expect(mag.map((r) => r.finish)).toEqual(['first_edition_holofoil']); // 'Unlimited Holofoil' no tiene finish mapeado ⇒ se omite (como hoy)
+    expect(mag.map((r) => r.finish).sort()).toEqual(['first_edition_holofoil', 'holofoil']); // PPT-24: Unlimited Holofoil → holofoil (el ingest lo confirma con el producto)
     expect(mag.every((r) => r.nonNm === true)).toBe(true);
+  });
+
+  it('PPT-24: «Unlimited Holofoil» sale como holofoil con requiresProductFinish=holofoil (verificado=false: no alimenta availableFinishes)', async () => {
+    const res = await rowsOf([{ ...magneton, setId: 23821 }]);
+    // En el fixture Magneton es LP en ambas impresiones; aquí solo interesa el mapeo del alias.
+    const unl = res.rows.find((r) => r.finish === 'holofoil');
+    expect(unl).toBeDefined();
+    expect(unl!.requiresProductFinish).toBe('holofoil');
+    expect(unl!.finishAliasVerified).toBe(false);
+    // la 1st Edition NO exige nada del producto
+    expect(res.rows.find((r) => r.finish === 'first_edition_holofoil')!.requiresProductFinish).toBeUndefined();
   });
 });

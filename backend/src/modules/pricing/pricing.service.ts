@@ -581,6 +581,29 @@ export function arbiterCandidatesBySource(rows: RefRow[], liveMxnOf: (r: RefRow)
  * §PRICE-PATTERN 6.6 — opciones de la lectura en vivo para la PRUEBA del job: `client` = la transacción del lote (la lectura ve el flip que aún
  * no está publicado) y `fx` = el snapshot de FX FIJO de la corrida (antes y después miden con el mismo; `null` ⇒ lectura legada). Sin opciones, igual que siempre.
  */
+
+/**
+ * §PPT-22 (Lote 1b) — FILTRO DE LECTURA (no borra nada): una `PriceReference` de fuente PPT, raw y de
+ * mercado, NO cotiza si (a) su carta no tiene enlace (PPT-4: ni `Card.tcgplayerId` ni un `CardProduct`
+ * `set_base` con id > 0) o (b) con enlace es más vieja que la frescura vigente (`priceArbiterFreshnessDays`).
+ * Sin otra fuente la variante queda «pendiente» (estado seguro). Fragmento SQL para `pr` (PriceReference) y `c` (Card).
+ */
+export function pptStaleOrUnlinkedExclusion(cutoffDay: string): Prisma.Sql {
+  return Prisma.sql`
+          AND NOT (pr."source" = 'pokemonpricetracker'::"PriceSource"
+                   AND pr."productType" = 'raw'::"ProductType"
+                   AND NOT pr."isManualOverride"
+                   AND (NOT (c."tcgplayerId" IS NOT NULL
+                             OR EXISTS (SELECT 1 FROM "CardProduct" lk
+                                         WHERE lk."cardId" = pr."cardId" AND lk."kind" = 'set_base'::"CardProductKind"
+                                           AND lk."tcgplayerProductId" > 0))
+                        OR COALESCE(pr."evidenceDate", pr."capturedDate") < ${cutoffDay}::date))`;
+}
+/** Día UTC `YYYY-MM-DD` de `hoy − freshnessDays` (frontera inclusiva: una fila de exactamente ese día aún cotiza). */
+export function pptFreshnessCutoffDay(freshnessDays: number, now: Date = new Date()): string {
+  return new Date(now.getTime() - freshnessDays * 86_400_000).toISOString().slice(0, 10);
+}
+
 export interface ReadOpts {
   client?: Prisma.TransactionClient;
   fx?: { rate: number; bufferPct: number } | null;
@@ -1472,6 +1495,8 @@ export class PricingService {
     const productTypes = [...new Set(items.map((i) => i.productType as string))];
     const gradeKeys = [...new Set(items.map((i) => i.gradeKey))];
     const finishes = [...new Set(items.map((i) => i.finish as string))];
+    const arbiterDials = await this.loadArbiterDialsSafe();
+    const pptCutoffDay = pptFreshnessCutoffDay(arbiterDials.freshnessDays);
     const rows = await (opts.client ?? this.prisma).$queryRaw<
       {
         cardId: string;
@@ -1511,6 +1536,7 @@ export class PricingService {
           AND pr."gradeKey" IN (${Prisma.join(gradeKeys)})
           AND pr."finish"::text IN (${Prisma.join(finishes)})
           AND pr."refKind" = 'market'::"PriceRefKind"
+          ${pptStaleOrUnlinkedExclusion(pptCutoffDay)}
           AND (pr."cardProductId" IS NULL
                OR cp."kind" IN ('set_base'::"CardProductKind", 'other'::"CardProductKind")
                -- §PRICE-PATTERN v2 (6.1): las filas de productos variant se TRAEN (la más vigente por producto y clave) y la función única
@@ -1583,7 +1609,6 @@ export class PricingService {
     // manual (tier 0) gana ABSOLUTO (no se arbitra). Si no, el valor pasa a ser la MEDIANA de las fuentes
     // admitidas frescas por familia — que EXCLUYE el residuo aplanado (pokemontcg_io/PPT) que coronaba
     // cuando la primaria tenía hueco (§PRE.0). Sin fuente admitida fresca ⇒ se conserva la lectura legada.
-    const arbiterDials = await this.loadArbiterDialsSafe();
     const nowIso = new Date().toISOString().slice(0, 10);
     for (const [k, r] of bestByKey) {
       const isManual = r.isManualOverride || r.source === 'manual';
@@ -1700,15 +1725,19 @@ export class PricingService {
     // sin materializar el histórico. WHERE idéntico (MONEY_REF_WHERE + BASE_CARD_REF_WHERE, con el mismo
     // LEFT JOIN que expresa `cardProductId IS NULL OR kind IN (set_base,other)`). El `Map<cardId,Set>`
     // resultante es idéntico byte-a-byte (mismo conjunto) — verificado con el snapshot de `displayFinishes`.
+    // §PPT-22: misma exclusión de lectura que `getReferencesBatch` (no «mostrar» un acabado sin precio cotizable).
+    const pptCutoffDay = pptFreshnessCutoffDay((await this.loadArbiterDialsSafe()).freshnessDays);
     const rows = await this.prisma.$queryRaw<{ cardId: string; finish: Finish }[]>(Prisma.sql`
       SELECT DISTINCT pr."cardId", pr."finish"
       FROM "PriceReference" pr
       LEFT JOIN "CardProduct" cp ON cp."id" = pr."cardProductId"
+      JOIN "Card" c ON c."id" = pr."cardId"
       WHERE pr."cardId" IN (${Prisma.join(ids)})
         AND pr."productType" = 'raw'::"ProductType"
         AND pr."gradeKey" = 'raw:NM'
         AND pr."priceMxnCents" > 0
         AND pr."refKind" = 'market'::"PriceRefKind"
+        ${pptStaleOrUnlinkedExclusion(pptCutoffDay)}
         AND (pr."cardProductId" IS NULL
              OR cp."kind" IN ('set_base'::"CardProductKind", 'other'::"CardProductKind"))
     `);

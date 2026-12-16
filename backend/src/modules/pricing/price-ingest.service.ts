@@ -148,45 +148,17 @@ export type FxSnapshot = { rate: number; bufferPct: number };
  * que trae el proveedor. Reemplaza las 1-3 queries POR FILA que `resolveCardId` hacía dentro del bucle.
  */
 interface GradedCardIndex {
-  /** `Card.externalId` → `cardId` (clave PRIMARIA de resolución). */
-  byExternalId: Map<string, string>;
-  /** `Card.number` → `cardId[]` (fallback; una lista porque el número NO es único por construcción). */
-  byNumber: Map<string, string[]>;
+  /** §PPT-23: `tcgPlayerId` → `cardId` (UNA carta). La ÚNICA clave de casado; sin fallback por número/externalId. */
+  byTcgPlayerId: Map<number, string>;
 }
 
 /**
- * Resuelve la fila del proveedor contra el índice del set. **Función pura** (por eso vive fuera de la
- * clase y recibe el logger como callback): su regla es exactamente la de `resolveCardId` —externalId
- * primero, número después, variantes del número al final— y así puede probarse sin BD.
- *
- * ⚠️ **Ambigüedad ⇒ se OMITE.** Si el número (o sus variantes) casa con más de una carta del set, no
- * se devuelve ninguna: escribir un precio en la carta equivocada es peor que no escribirlo.
+ * Resuelve la fila del proveedor contra el índice del set. **Función pura.** §PPT-23: casa SOLO por
+ * `tcgPlayerId` exacto (PPT-1). Sin enlace ⇒ `null` (la fila no escribe). Dos entradas de PPT con el mismo
+ * (set, número) ya no pueden pisarse la carta: cada una toma solo la suya o ninguna.
  */
-function resolveGradedCardId(
-  index: GradedCardIndex,
-  externalId: string | null | undefined,
-  number: string | null | undefined,
-  onAmbiguous: (number: string, matches: number) => void,
-): string | null {
-  if (externalId) {
-    const byExt = index.byExternalId.get(externalId);
-    if (byExt) return byExt;
-  }
-  if (number) {
-    const exact = index.byNumber.get(number);
-    if (exact?.length === 1) return exact[0];
-    if (exact && exact.length > 1) {
-      onAmbiguous(number, exact.length);
-      return null;
-    }
-    const matches = new Set<string>();
-    for (const v of cardNumberVariants(number)) {
-      for (const id of index.byNumber.get(v) ?? []) matches.add(id);
-    }
-    if (matches.size === 1) return [...matches][0];
-    if (matches.size > 1) onAmbiguous(number, matches.size);
-  }
-  return null;
+function resolveGradedCardId(index: GradedCardIndex, tcgPlayerId: number | null | undefined): string | null {
+  return tcgPlayerId != null ? (index.byTcgPlayerId.get(tcgPlayerId) ?? null) : null;
 }
 
 export interface GradedIngestResult {
@@ -830,6 +802,14 @@ export class PriceIngestService {
         nonNm += 1;
         continue;
       }
+      // §PPT-24: «Unlimited Holofoil» solo con producto casado que declara `holofoil`; si no, sin fila.
+      if (
+        isPpt &&
+        row.requiresProductFinish != null &&
+        !(row.tcgPlayerId != null && exactIds!.holofoilProducts?.has(row.tcgPlayerId))
+      ) {
+        continue;
+      }
       const cardId = isPpt
         ? row.tcgPlayerId != null
           ? (exactIds!.get(row.tcgPlayerId) ?? null)
@@ -990,15 +970,23 @@ export class PriceIngestService {
    *  2. si no, `Card.tcgplayerId` del set (el ancla del set_base) — solo si identifica UNA carta.
    * Lo que no resuelve queda fuera del mapa ⇒ la fila no toma carta (PPT-4). JAMÁS (set, número)/nombre.
    */
-  private async resolveExactTcgplayerIds(rows: BulkPriceRow[], set: CardSet): Promise<Map<number, string>> {
-    const out = new Map<number, string>();
+  private async resolveExactTcgplayerIds(
+    rows: BulkPriceRow[],
+    set: CardSet,
+  ): Promise<Map<number, string> & { holofoilProducts?: Set<number> }> {
+    const out: Map<number, string> & { holofoilProducts?: Set<number> } = new Map<number, string>();
+    // §PPT-24: ids de producto set_base cuyo `CardProduct.finishes` incluye `holofoil` (confirma «Unlimited Holofoil»).
+    out.holofoilProducts = new Set<number>();
     const ids = [...new Set(rows.map((r) => r.tcgPlayerId).filter((n): n is number => typeof n === 'number' && n > 0))];
     if (ids.length === 0) return out;
     const products = await this.prisma.cardProduct.findMany({
       where: { tcgplayerProductId: { in: ids }, kind: 'set_base', card: { setId: set.id } },
-      select: { tcgplayerProductId: true, cardId: true },
+      select: { tcgplayerProductId: true, cardId: true, finishes: true },
     });
-    for (const p of products) out.set(p.tcgplayerProductId, p.cardId);
+    for (const p of products) {
+      out.set(p.tcgplayerProductId, p.cardId);
+      if ((p.finishes ?? []).includes('holofoil')) out.holofoilProducts.add(p.tcgplayerProductId);
+    }
     const rest = ids.filter((n) => !out.has(n));
     if (rest.length === 0) return out;
     const cards = await this.prisma.card.findMany({
@@ -1782,14 +1770,28 @@ export class PriceIngestService {
       where: { id: { in: cardIds } },
       // `externalId`/`number` se traen AQUÍ para poder resolver carta↔fila del proveedor EN MEMORIA
       // (BE-GE3): son los dos identificadores que usa `resolveCardId`, y el conjunto ya está acotado.
-      select: { id: true, setId: true, set: true, externalId: true, number: true, availableFinishes: true },
+      select: { id: true, setId: true, set: true, externalId: true, number: true, tcgplayerId: true, availableFinishes: true },
     });
+    // §PPT-23: ids TCGplayer de los `set_base` en alcance (junto al ancla `Card.tcgplayerId`) — UNA consulta.
+    const baseProducts = await this.prisma.cardProduct.findMany({
+      where: { cardId: { in: cardIds }, kind: 'set_base', tcgplayerProductId: { gt: 0 } },
+      select: { cardId: true, tcgplayerProductId: true },
+    });
+    const productIdsByCard = new Map<string, number[]>();
+    for (const bp of baseProducts) {
+      const arr = productIdsByCard.get(bp.cardId) ?? [];
+      arr.push(bp.tcgplayerProductId);
+      productIdsByCard.set(bp.cardId, arr);
+    }
     // PSA-ACABADO: acabados reales de cada carta (los `set_base` vendibles = `availableFinishes`).
     const finishesByCard = new Map<string, Finish[]>();
     const bySet = new Map<string, { set: CardSet; allowed: Set<string> }>();
-    const cardsById = new Map<string, { id: string; externalId: string | null; number: string | null }>();
+    const cardsById = new Map<string, { id: string; tcgplayerIds: number[] }>();
     for (const c of cards) {
-      cardsById.set(c.id, { id: c.id, externalId: c.externalId, number: c.number });
+      const ids = [...(productIdsByCard.get(c.id) ?? [])];
+      const anchor = Number(c.tcgplayerId);
+      if (Number.isSafeInteger(anchor) && anchor > 0) ids.push(anchor);
+      cardsById.set(c.id, { id: c.id, tcgplayerIds: ids });
       finishesByCard.set(c.id, orderFinishes(c.availableFinishes?.length ? c.availableFinishes : ['normal']));
       if (!c.set) continue;
       const entry = bySet.get(c.setId) ?? { set: c.set, allowed: new Set<string>() };
@@ -2240,12 +2242,8 @@ export class PriceIngestService {
 
       for (const row of res.rows) {
         // BE-GE3: resolución EN MEMORIA — cero queries dentro del bucle (antes: 1-3 por fila).
-        const cardId = resolveGradedCardId(index, row.externalId, row.number, (n, matches) =>
-          this.logger.warn(
-            `graded-estimate-ingest: el número "${n}" del proveedor casa con ${matches} cartas del set ` +
-              `${set.externalId} → se OMITE (no se adivina la carta).`,
-          ),
-        );
+        // §PPT-23: casado EXACTO por `tcgPlayerId`; sin enlace (o sin id) ⇒ la fila no escribe.
+        const cardId = resolveGradedCardId(index, row.tcgPlayerId);
         if (!cardId || !allowed.has(cardId)) continue; // fuera del alcance publicado ⇒ no se escribe.
         // INV-D: con slab publicado de ese grado, esa fila es DINERO de una pieza real.
         if ((slabsByCard.get(cardId) ?? []).includes(row.gradeValue)) {
@@ -2740,22 +2738,21 @@ export class PriceIngestService {
    * más **se omiten** (no se adivina la carta). Lo único que cambia es de dónde sale la respuesta.
    */
   private buildGradedCardIndex(
-    cardsById: Map<string, { id: string; externalId: string | null; number: string | null }>,
+    cardsById: Map<string, { id: string; tcgplayerIds: number[] }>,
     allowed: Set<string>,
   ): GradedCardIndex {
-    const byExternalId = new Map<string, string>();
-    const byNumber = new Map<string, string[]>();
+    // Un id TCGplayer que identifica ≥ 2 cartas es ambiguo ⇒ no entra (no se adivina la carta).
+    const owners = new Map<number, Set<string>>();
     for (const id of allowed) {
-      const c = cardsById.get(id);
-      if (!c) continue;
-      if (c.externalId) byExternalId.set(c.externalId, c.id);
-      if (c.number) {
-        const arr = byNumber.get(c.number);
-        if (arr) arr.push(c.id);
-        else byNumber.set(c.number, [c.id]);
+      for (const n of cardsById.get(id)?.tcgplayerIds ?? []) {
+        const set1 = owners.get(n) ?? new Set<string>();
+        set1.add(id);
+        owners.set(n, set1);
       }
     }
-    return { byExternalId, byNumber };
+    const byTcgPlayerId = new Map<number, string>();
+    for (const [n, cards] of owners) if (cards.size === 1) byTcgPlayerId.set(n, [...cards][0]);
+    return { byTcgPlayerId };
   }
 
   /** Traza obligatoria en `AuditLog` (§4.38h.4). Nunca revienta el job por un fallo de bitácora. */

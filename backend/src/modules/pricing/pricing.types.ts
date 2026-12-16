@@ -263,6 +263,11 @@ export interface BulkPriceRow {
    * se persiste como precio. Ausente/`false` = Near Mint (o el proveedor no declara condición).
    */
   nonNm?: boolean;
+  /**
+   * §PPT-24 — la fila viene de un alias que solo vale si el PRODUCTO casado (PPT-1) tiene este acabado en
+   * `CardProduct.finishes` («Unlimited Holofoil» ⇒ `holofoil`). El ingest la descarta si no se confirma.
+   */
+  requiresProductFinish?: Finish;
 }
 
 /**
@@ -395,7 +400,18 @@ const BULK_VARIANT_TO_FINISH: Record<string, Finish> = {
   firsteditionholofoil: 'first_edition_holofoil',
   '1steditionholo': 'first_edition_holofoil',
   firsteditionholo: 'first_edition_holofoil',
+  // §PPT-24: «Unlimited Holofoil» (Base/WotC) = holofoil. SOLO aquí (no en VERIFIED_FINISH_ALIASES: no alimenta
+  // `availableFinishes`) y SOLO si el producto casado tiene `holofoil` en `CardProduct.finishes` (lo exige el
+  // ingest vía `BulkPriceRow.requiresProductFinish`); sobre un producto 1st Edition ⇒ sin fila.
+  unlimitedholofoil: 'holofoil',
 };
+
+/** §PPT-24: llave normalizada de la impresión que exige confirmar el acabado en el producto casado. */
+export const PRODUCT_CONFIRMED_ALIASES: Readonly<Record<string, Finish>> = { unlimitedholofoil: 'holofoil' };
+export function productConfirmedFinish(raw: unknown): Finish | null {
+  if (typeof raw !== 'string') return null;
+  return PRODUCT_CONFIRMED_ALIASES[raw.toLowerCase().replace(/[^a-z0-9]/g, '')] ?? null;
+}
 
 /** Normaliza el nombre de variante crudo (quita mayúsculas y no-alfanuméricos). */
 export function normalizeFinishAlias(raw: unknown): Finish | null {

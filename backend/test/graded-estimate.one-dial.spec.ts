@@ -49,7 +49,7 @@ import { withGradedTurns } from './helpers/graded-turns-double';
 const CARD = {
   id: 'c1',
   setId: 's1',
-  externalId: 'sv8-104',
+  externalId: 'sv8-104', tcgplayerId: '8000104',
   number: '104',
   set: { id: 's1', externalId: 'sv8', name: 'Surging Sparks' },
 };
@@ -57,7 +57,7 @@ const FX: FxSnapshot = { rate: 19, bufferPct: 5 };
 const HOY = new Date().toISOString().slice(0, 10);
 /** S1 impecable: con el dial `on` esta entrada SÍ se persiste (lo comprueba el contraste). */
 const PAGINA_S1 = {
-  data: [{ id: 'sv8-104', cardNumber: '104', ebay: { salesByGrade: { psa10: { count: 7, medianPrice: 60, lastSaleDate: HOY } } } }],
+  data: [{ id: 'sv8-104', tcgPlayerId: '8000104', cardNumber: '104', ebay: { salesByGrade: { psa10: { count: 7, medianPrice: 60, lastSaleDate: HOY } } } }],
   total: 1,
   count: 1,
   hasMore: false,
@@ -100,6 +100,7 @@ function wireJob(config: Record<string, unknown>) {
       ),
     },
     inventoryItem: { findMany: jest.fn(async () => [{ cardId: 'c1' }]) },
+    cardProduct: { findMany: jest.fn(async () => []) },
     card: { findMany: jest.fn(async () => [CARD]) },
     priceReference: { findFirst: jest.fn(async () => null), create, update, deleteMany: jest.fn(async () => ({ count: 0 })) },
   } as unknown as PrismaService;

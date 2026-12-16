@@ -718,9 +718,18 @@ describe('PriceIngestService — §PPT-1 casado EXACTO por tcgPlayerId (sin fall
   /** `anchors`: Card.tcgplayerId del set (respaldo del set_base cuando no hay CardProduct). */
   function build(
     rows: any[],
-    opts: { links?: Record<number, string>; anchors?: Array<{ id: string; tcgplayerId: string }> } = {},
+    opts: {
+      links?: Record<number, string>;
+      anchors?: Array<{ id: string; tcgplayerId: string }>;
+      finishes?: Record<number, string[]>;
+    } = {},
   ) {
-    const cardProduct = cardProductMock(opts.links ?? {});
+    const base = cardProductMock(opts.links ?? {});
+    const cardProduct = {
+      findMany: jest.fn(async (a: any) =>
+        (await base.findMany(a)).map((p: any) => ({ ...p, finishes: opts.finishes?.[p.tcgplayerProductId] ?? [] })),
+      ),
+    };
     const prisma = {
       cardSet: { findUnique: jest.fn(async () => SET) },
       cardProduct,
@@ -812,6 +821,23 @@ describe('PriceIngestService — §PPT-1 casado EXACTO por tcgPlayerId (sin fall
     const res = await svc.ingestSet('local-sv8', fx);
     expect(res.unlinked).toBe(2);
     expect(svc.getSyncStatus().unlinked).toBe(2);
+  });
+
+  it('⭐ PPT-24: «Unlimited Holofoil» (requiresProductFinish) escribe SOLO si el producto casado declara holofoil', async () => {
+    const unl = { ...prismatic(610425, 8000), requiresProductFinish: 'holofoil' };
+    // Base Unlimited sobre producto con holofoil ⇒ 1 fila.
+    const ok = build([unl], { links: { 610425: 'c1' }, finishes: { 610425: ['holofoil', 'normal'] } });
+    await ok.svc.ingestSet('local-sv8', fx);
+    expect(ok.pricing.persistMarketReference).toHaveBeenCalledTimes(1);
+    expect(ok.pricing.persistMarketReference).toHaveBeenCalledWith('c1', 'holofoil', expect.objectContaining({ marketCents: 8000 }), fx);
+    // Sobre un producto 1st Edition (sin holofoil) ⇒ 0 filas.
+    const first = build([unl], { links: { 610425: 'c1' }, finishes: { 610425: ['first_edition_holofoil'] } });
+    await first.svc.ingestSet('local-sv8', fx);
+    expect(first.pricing.persistMarketReference).not.toHaveBeenCalled();
+    // Sin producto (solo ancla Card.tcgplayerId) no se puede confirmar ⇒ 0 filas.
+    const anchor = build([{ ...unl, tcgPlayerId: 777 }], { anchors: [{ id: 'db-ancla', tcgplayerId: '777' }] });
+    await anchor.svc.ingestSet('local-sv8', fx);
+    expect(anchor.pricing.persistMarketReference).not.toHaveBeenCalled();
   });
 
   it('el proveedor LEGACY pokemontcg_io conserva su casado por externalId (PPT-1 es solo de PPT)', async () => {

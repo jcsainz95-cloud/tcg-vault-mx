@@ -173,7 +173,7 @@ describe('INV-FX (§4.38a) — el ingest escribe USD + fxRate, JAMÁS el numeral
 const CARD = {
   id: 'c1',
   setId: 's1',
-  externalId: 'sv8-104',
+  externalId: 'sv8-104', tcgplayerId: '8000104',
   number: '104',
   set: { id: 's1', externalId: 'sv8', name: 'Surging Sparks' },
 };
@@ -184,7 +184,7 @@ const DOS_SETS = [
   {
     id: 'c2',
     setId: 's2',
-    externalId: 'sv9-001',
+    externalId: 'sv9-001', tcgplayerId: '9000001',
     number: '001',
     set: { id: 's2', externalId: 'sv9', name: 'Journey Together' },
   },
@@ -230,6 +230,7 @@ function wireIngest(opts: {
       ),
     },
     inventoryItem: { findMany: jest.fn(async () => opts.published ?? [{ cardId: 'c1' }]) },
+    cardProduct: { findMany: jest.fn(async () => []) },
     card: { findMany: jest.fn(async () => opts.cards ?? [CARD]), findUnique: jest.fn(async () => ({ id: 'c1' })) },
     priceReference: { findMany: jest.fn(async () => opts.raws ?? []) },
   } as unknown as PrismaService;
@@ -267,7 +268,7 @@ function wireIngest(opts: {
 /** v1.51 (M-46): UN solo dial enciende exhibición y obtención. */
 const ON = { [SettingKey.GRADING_HOOK_ENABLED]: 'on' };
 const ROW = {
-  externalId: 'sv8-104',
+  externalId: 'sv8-104', tcgPlayerId: 8000104,
   number: '104',
   gradeValue: '10',
   amountCents: 6_000,
@@ -771,5 +772,41 @@ describe('PSA-ACABADO — a qué acabado se atribuye la cifra del proveedor', ()
     expect(res.skippedNoRaw).toBe(1);
     expect(persist).toHaveBeenCalledTimes(1);
     expect(persist.mock.calls[0][2]).toBe('holofoil');
+  });
+});
+
+/**
+ * §PPT-23 (Lote 1b) — el graded casa por `tcgPlayerId` EXACTO. «Prismatic ×55» en estimados PSA: tres entradas
+ * de PPT con el MISMO número ya no pueden caer en la misma carta (antes casaban por número; ganaba la última).
+ */
+describe('§PPT-23 — graded: casado exacto por tcgPlayerId', () => {
+  const mk = (id: string, tcg: number | null, amountCents: number) => ({
+    ...ROW, externalId: `mongo-${id}`, tcgPlayerId: tcg, number: '070/131', amountCents,
+  });
+  const cardN = (id: string, tcgplayerId: string | null) => ({ ...CARD, id, externalId: `e-${id}`, number: '070/131', tcgplayerId });
+
+  it('⭐ 3 entradas con el MISMO número y SIN enlace por id ⇒ 0 escritas (aunque el número case con la carta)', async () => {
+    const { ingest, persist } = wireIngest({
+      config: ON,
+      published: [{ cardId: 'c1' }],
+      cards: [cardN('c1', null)], // sin ancla ni producto
+      providerRows: [mk('a', null, 16), mk('b', null, 32), mk('c', null, 527)],
+    });
+    const res = await ingest.ingestGradedEstimates(FX);
+    expect(res.written).toBe(0);
+    expect(persist).not.toHaveBeenCalled();
+  });
+
+  it('⭐ cada entrada toma SOLO su carta cuando el id casa; la ajena o ambigua no escribe', async () => {
+    const { ingest, persist } = wireIngest({
+      config: ON,
+      published: [{ cardId: 'c1' }, { cardId: 'c2' }],
+      cards: [cardN('c1', '610425'), cardN('c2', '610587')],
+      providerRows: [mk('a', 610425, 16), mk('b', 610587, 32), mk('x', 999999, 527)],
+    });
+    const res = await ingest.ingestGradedEstimates(FX);
+    expect(res.written).toBe(2);
+    const w = (persist.mock.calls as any[]).map((c) => [c[0], c[3].amountCents]);
+    expect(w).toEqual([['c1', 16], ['c2', 32]]);
   });
 });
