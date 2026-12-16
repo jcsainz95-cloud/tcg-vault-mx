@@ -50,7 +50,7 @@ for (const vp of [
     await expect(notice).toHaveCount(0);
     const cart = await page.evaluate(() => JSON.parse(window.localStorage.getItem('tcg.cart') ?? '{}') as { ids: string[] });
     expect(cart.ids).toEqual([B]);
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
     await expect(page.getByLabel('Correo electrónico', { exact: false }).first()).toBeVisible();
     await expectNoHorizontalOverflow(page);
     await page.screenshot({ path: `/tmp/claude-0/s/336600705582/scratchpad/fe-ppt28/carrito-tras-quitar-${vp.width}-es.png`, fullPage: true });

@@ -65,6 +65,20 @@ describe('PPT-28 · checkout con una pieza en precio pendiente', () => {
     expect(screen.queryByText(/Charizard ex ya no tiene precio/)).not.toBeInTheDocument();
   });
 
+  it('a11y (qa C3): tras «Quitar» el foco va al encabezado del carrito; si queda otra pendiente, a su «Quitar»', async () => {
+    vi.mocked(getGuestCheckoutQuote).mockImplementation(async (ids: string[]) => {
+      if (ids.includes('inv-a')) throw pending('inv-a');
+      if (ids.includes('inv-b')) throw pending('inv-b');
+      throw new ApiClientError(500, { code: 'STOP', message: 'fin' });
+    });
+    renderWithProviders(<GuestCheckoutView onPaid={vi.fn()} onAccountReady={vi.fn()} />, 'es');
+    await userEvent.click(await screen.findByRole('button', { name: 'Quitar Charizard ex del carrito' }));
+    const next = await screen.findByRole('button', { name: 'Quitar Pikachu del carrito' });
+    await waitFor(() => expect(next).toHaveFocus());
+    await userEvent.click(next);
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus());
+  });
+
   it('EN y sin nombre conocido ⇒ texto genérico, pero con «Remove»', async () => {
     window.localStorage.removeItem('tcg.cartNames');
     vi.mocked(getGuestCheckoutQuote).mockRejectedValue(pending('inv-a'));

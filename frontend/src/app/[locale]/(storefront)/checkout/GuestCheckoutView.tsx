@@ -41,6 +41,7 @@ import { CodeRow } from '@/components/domain/CodeRow';
 import { DISCOUNT_QUOTE_GC_MS, useDiscountCode } from '@/components/domain/useDiscountCode';
 import { UnavailableItemsNotice } from './UnavailableItemsNotice';
 import { PricePendingNotice } from './PricePendingNotice';
+import { usePricePendingFocus } from './use-price-pending-focus';
 import { pricePendingIds, rememberQuotedNames } from './price-pending';
 import { pruneCandidates, pushUnavailableNotice } from './unavailable-notice';
 import { CheckoutRetryNotice, PaymentInProgressNotice, type CheckoutRetryOutcome } from './CheckoutRetryNotice';
@@ -260,6 +261,8 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
     if (quoteItems && !query.isPlaceholderData) rememberQuotedNames(quoteItems);
   }, [quoteItems, query.isPlaceholderData]);
   const pendingIds = pricePendingIds(query.error, cart.ids);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const armPendingFocus = usePricePendingFocus({ pendingCount: pendingIds.length, settled: !query.isFetching, headingRef: titleRef });
   const { prune } = cart; // estable (useCallback sin deps)
   useEffect(() => {
     if (!unavailable || unavailable.length === 0) return;
@@ -811,7 +814,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   return (
     <div style={isDesktop ? undefined : { paddingBottom: 'calc(var(--sticky-bottom-h, 0px) + 16px)' }}>
       <div className="gutter pb-7 pt-10 lg:pt-[46px]">
-        <h1 className="font-serif text-[30px] leading-[1.1] text-text lg:text-[40px]">{t('title')}</h1>
+        <h1 ref={titleRef} tabIndex={-1} className="font-serif text-[30px] leading-[1.1] text-text outline-none lg:text-[40px]">{t('title')}</h1>
         {/* MKT-CONV.4 (B2, criterio 945): franja de confianza bajo el título, sin scroll; nunca en la barra de PAGAR. */}
         <TrustStrip className="mt-1" payment={useSpei ? 'spei' : 'card'} pickup={isPickup} />
       </div>
@@ -821,7 +824,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       <UnavailableItemsNotice className="gutter mb-6 max-w-[680px]" />
       <AccessoryCartNotices className="gutter mb-6 max-w-[680px]" />
 
-      {pendingIds.length > 0 && <PricePendingNotice ids={pendingIds} onRemove={(id) => cart.remove(id)} className="gutter mb-6 max-w-[680px]" />}
+      {pendingIds.length > 0 && <PricePendingNotice ids={pendingIds} onRemove={(id) => { armPendingFocus(); cart.remove(id); }} className="gutter mb-6 max-w-[680px]" />}
       <QueryState
         isLoading={query.isLoading}
         isError={query.isError && pendingIds.length === 0}
