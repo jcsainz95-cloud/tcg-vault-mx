@@ -7,7 +7,7 @@
  */
 import { randomUUID } from 'crypto';
 import { PrismaClient } from '@prisma/client';
-import { PricingService } from '../../src/modules/pricing/pricing.service';
+import { PricingService, isPptLinkAnchor, pptUnlinkedCardIds, pptStaleOrUnlinkedWhere, pptFreshnessCutoffDay } from '../../src/modules/pricing/pricing.service';
 import { SettingsService } from '../../src/modules/settings/settings.service';
 import { SetValueService } from '../../src/modules/catalog/set-value.service';
 import { SupplySuggestService } from '../../src/modules/supply/supply-suggest.service';
@@ -45,7 +45,7 @@ describe('E2E — PPT-22 lector de respaldo ignora PPT sin enlace / vieja (Postg
         row('sinenlace-tcgdex', 'pokemonpricetracker', 999_00, 0),    // sin enlace + otra fuente que sí cotiza
         row('sinenlace-tcgdex', 'tcgdex', 120_00, 0),
         row('ancla-fresca', 'pokemonpricetracker', 200_00, 0),
-        row('ancla-vieja', 'pokemonpricetracker', 300_00, -30),       // con enlace pero vieja (> 7 días)
+        row('ancla-vieja', 'pokemonpricetracker', 300_00, -31),       // con enlace pero vieja (> 30 días, PPT_LINKED_FRESHNESS_DAYS)
         row('producto-fresca', 'pokemonpricetracker', 400_00, -1),
         row('salto-sinenlace', 'tcgdex', 100_00, -1),                 // base honesta de ayer
         row('salto-sinenlace', 'pokemonpricetracker', 500_00, 0),     // PPT sin enlace hoy (×5): NO debe fabricar un salto
@@ -97,5 +97,47 @@ describe('E2E — PPT-22 lector de respaldo ignora PPT sin enlace / vieja (Postg
     const svc = new SupplySuggestService(prisma as any, new SupplyPricingService(pricing()));
     const jumps: Set<string> = await (svc as any).marketJumps([{ cardId: id('salto-sinenlace'), finish: 'normal' }], new Date());
     expect(jumps.size).toBe(0);
+  });
+
+  it('⭐ acabados con precio (getPricedRawFinishesBatch): PPT sin enlace / vieja no «muestra» un acabado; fresca con enlace sí', async () => {
+    const m = await pricing().getPricedRawFinishesBatch([id('sinenlace'), id('ancla-fresca'), id('ancla-vieja'), id('sinenlace-tcgdex')]);
+    expect(m.get(id('sinenlace'))).toBeUndefined();
+    expect(m.get(id('ancla-vieja'))).toBeUndefined();
+    expect([...(m.get(id('ancla-fresca')) ?? [])]).toEqual(['normal']);
+    expect([...(m.get(id('sinenlace-tcgdex')) ?? [])]).toEqual(['normal']); // por tcgdex, no por la PPT de 999
+  });
+
+  /**
+   * §PPT-22 paridad: UNA definición de «enlace» en SQL (filtro de lectura), Prisma (valor del set / supply) y TS (ingest).
+   * Mismos datos ⇒ mismo veredicto, incluidos los bordes que qa/seguridad hallaron (`"0"`, `""`, texto, 2^31).
+   */
+  it('⭐ paridad SQL ↔ Prisma ↔ TS sobre el MISMO conjunto de anclas (0, vacío, texto, 007, 2^31-1, 2^31, null)', async () => {
+    const anchors: Record<string, string | null> = {
+      cero: '0', vacio: '', texto: 'abc', ceros007: '007', max: '2147483647', sobre: '2147483648', largo: '99999999999', nulo: null, ok: '12345',
+    };
+    const pid = (k: string) => `ppt22par-${k}-${tag}`;
+    const set2 = `ppt22par-set-${tag}`;
+    await prisma.cardSet.create({ data: { id: set2, externalId: `x-${set2}`, name: 'par', releaseDate: '2025/01/17' } });
+    try {
+      for (const [k, a] of Object.entries(anchors)) {
+        await prisma.card.create({ data: { id: pid(k), externalId: `e-${pid(k)}`, setId: set2, name: k, number: k, tcgplayerId: a } });
+        await prisma.priceReference.create({ data: { id: randomUUID(), cardId: pid(k), productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', source: 'pokemonpricetracker', priceMxnCents: 100_00, capturedDate: day(0) } });
+      }
+      const ids = Object.keys(anchors).map(pid);
+      const viaSql = new Set((await pricing().getPricedRawFinishesBatch(ids)).keys());          // filtro SQL de lectura
+      const unlinked = await pptUnlinkedCardIds(prisma as any, ids);                              // misma SQL de «enlace»
+      const viaPrisma = new Set((await prisma.priceReference.findMany({
+        where: { AND: [{ cardId: { in: ids } }, pptStaleOrUnlinkedWhere(pptFreshnessCutoffDay(), unlinked)] }, select: { cardId: true },
+      })).map((r) => r.cardId));
+      const viaTs = new Set(Object.entries(anchors).filter(([, a]) => isPptLinkAnchor(a)).map(([k]) => pid(k)));
+      expect([...viaSql].sort()).toEqual([...viaPrisma].sort());
+      expect([...viaSql].sort()).toEqual([...viaTs].sort());
+      expect([...viaTs].sort()).toEqual(['max', 'ceros007', 'ok'].map(pid).sort());
+    } finally {
+      const ids = Object.keys(anchors).map(pid);
+      await prisma.priceReference.deleteMany({ where: { cardId: { in: ids } } });
+      await prisma.card.deleteMany({ where: { id: { in: ids } } });
+      await prisma.cardSet.deleteMany({ where: { id: set2 } });
+    }
   });
 });

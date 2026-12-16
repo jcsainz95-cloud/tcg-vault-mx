@@ -10,7 +10,7 @@ export class SupplyPricingService {
   constructor(private readonly pricing: PricingService) {}
 
   /** §PPT-22: día de corte de frescura PPT (para lectores del historial, p. ej. la cuarentena de salto). */
-  pptCutoffDay(now: Date): Promise<string> {
+  pptCutoffDay(now: Date): string {
     return this.pricing.pptCutoffDay(now);
   }
 

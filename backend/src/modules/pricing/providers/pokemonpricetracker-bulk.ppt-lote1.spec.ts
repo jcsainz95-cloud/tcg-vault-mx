@@ -56,7 +56,9 @@ describe('PPT lote 1 — PokemonPriceTrackerBulkProvider.mapEntry', () => {
       { ...pokeball, tcgPlayerId: 'abc' },
       { ...pokeball, tcgPlayerId: undefined },
     ]);
-    expect(res.rows).toHaveLength(3);
+    // §PPT-26: id PRESENTE pero inválido (-9, 'abc') ⇒ la entrada se DESCARTA (badId); sin id ⇒ sale sin llave (no se enlaza).
+    expect(res.rows).toHaveLength(1);
+    expect(res.counters).toMatchObject({ badId: 2 });
     expect(res.rows.every((r) => r.tcgPlayerId === undefined)).toBe(true);
   });
 
@@ -106,5 +108,39 @@ describe('PPT lote 1 — PokemonPriceTrackerBulkProvider.mapEntry', () => {
     expect(unl!.finishAliasVerified).toBe(false);
     // la 1st Edition NO exige nada del producto
     expect(res.rows.find((r) => r.finish === 'first_edition_holofoil')!.requiresProductFinish).toBeUndefined();
+  });
+
+  it('PPT-26 hostil: ids 2^31 / 1e21 / basura y precio 1e12 mezclados con válidas ⇒ las válidas pasan, lo malo se cuenta (badId/badPrice), nunca excepción', async () => {
+    const res = await rowsOf([
+      { ...archaludon, tcgPlayerId: '2147483648' }, // 2^31
+      { ...archaludon, tcgPlayerId: '1e21' },
+      { ...archaludon, tcgPlayerId: 1e21 },
+      { ...pokeball, tcgPlayerId: '610587', prices: { market: 1e12, primaryPrinting: 'Holofoil' }, variants: { Holofoil: { printing: 'Holofoil', marketPrice: 1e12, conditionUsed: 'Near Mint Holofoil' } } },
+      masterball, // válida
+      null,
+    ]);
+    expect(res.rows.map((r) => r.tcgPlayerId)).toEqual([610688]);
+    expect(res.counters).toMatchObject({ badId: 3, badPrice: 1, notObject: 1 });
+  });
+
+  it('PPT-26: una entrada que EXPLOTA al mapear no tumba el barrido (try/catch por entrada)', async () => {
+    const real = (PokemonPriceTrackerBulkProvider.prototype as any).mapEntry;
+    let n = 0;
+    const spy = jest.spyOn(PokemonPriceTrackerBulkProvider.prototype as any, 'mapEntry').mockImplementation(function (this: unknown, ...a: unknown[]) {
+      if (n++ === 0) throw new Error('boom');
+      return real.apply(this, a);
+    });
+    const res = await rowsOf([pokeball, masterball]);
+    spy.mockRestore();
+    expect(res.requestOk).toBe(true);
+    expect(res.rows.map((r) => r.tcgPlayerId)).toEqual([610688]);
+  });
+
+  it('PPT-27a: fetchFreshForCards acepta SOLO la entrada con el id pedido (eco con otras entradas / sin id ⇒ ignoradas)', async () => {
+    const mk = (id: unknown, cents: number) => ({ tcgPlayerId: id, prices: { market: cents / 100, primaryPrinting: 'Holofoil' } });
+    mockBody([mk('999', 9000), mk(undefined, 8000), mk('610425', 16)]);
+    const p = new PokemonPriceTrackerBulkProvider(cfg(), new PptApiClient(cfg()));
+    const res = await p.fetchFreshForCards([{ cardId: 'c1', tcgplayerId: '610425', finishes: ['holofoil'] } as any]);
+    expect(res.rows.map((r) => r.marketCents)).toEqual([16]);
   });
 });

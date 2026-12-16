@@ -416,6 +416,10 @@ describe('Puertas de `ConfigSetting`: todas avisan o escriben solo claves que no
       keys: ['demand_match_last_ok'],
       why: '§DEMANDA: marca de la última corrida buena de `demand-match` (texto de búsqueda → carta); no es `SettingKey`, solo la lee el informe de demanda y no mueve ningún precio.',
     },
+    'modules/pricing/ppt-sync-state.service.ts': {
+      keys: ['ppt_sync_state', 'ppt-alarm:'],
+      why: '§PPT-25: contadores diarios y última captura de la fuente PokemonPriceTracker y marcas «ya avisado hoy» de la alarma; no son `SettingKey`, solo las lee `sync-status` y no mueven ningún precio.',
+    },
     'modules/pricing/pattern-quarantine.ts': {
       keys: ['pattern_quarantine'],
       why: '§PRICE-PATTERN 6.6 (2): memoria de cuarentena del job (cartas cuya prueba falló); no es `SettingKey`, no se lista ni se edita en `/admin/settings` y no mueve ningún precio (solo decide a quién NO se le reintenta la reclasificación).',
@@ -478,9 +482,9 @@ describe('Puertas de `ConfigSetting`: todas avisan o escriben solo claves que no
       'modules/settings/settings.service.ts#setIvaTransferPct',
       'modules/settings/settings.service.ts#update',
     ]);
-    expect([...new Set(mudos)].map((m) => m.split('#')[0]).sort()).toEqual(Object.keys(SIN_AVISO).sort());
-    // (§D9 8.2: las únicas escrituras mudas de `pricing/` son el bookkeeping de la versión de la fórmula y la memoria de cuarentena del job de patrones (6.6), listadas arriba con su razón.)
-    expect(mudos.some((m) => m.startsWith('modules/pricing/') && !m.startsWith('modules/pricing/listing-price.service.ts#formulaTick') && !m.startsWith('modules/pricing/pattern-quarantine.ts'))).toBe(false);
+    expect([...new Set(mudos.map((m) => m.split('#')[0]))].sort()).toEqual(Object.keys(SIN_AVISO).sort());
+    // (§D9 8.2: las únicas escrituras mudas de `pricing/` son el bookkeeping de la versión de la fórmula la memoria de cuarentena del job de patrones (6.6) y el estado de la fuente PPT (§PPT-25), listadas arriba con su razón.)
+    expect(mudos.some((m) => m.startsWith('modules/pricing/') && !m.startsWith('modules/pricing/listing-price.service.ts#formulaTick') && !m.startsWith('modules/pricing/pattern-quarantine.ts') && !m.startsWith('modules/pricing/ppt-sync-state.service.ts'))).toBe(false);
   });
 
   it('🐤 canario del método: una puerta muda junto a otra que avisa en el MISMO fichero se ve', () => {

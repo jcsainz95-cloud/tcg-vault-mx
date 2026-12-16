@@ -35,6 +35,7 @@ import { TcgdexBulkProvider } from './providers/tcgdex-bulk.provider';
 import { PptApiClient } from './providers/ppt-api.client';
 import { PptSetMapper } from './ppt-set-mapper.service';
 import { PriceIngestService } from './price-ingest.service';
+import { PptSyncStateService } from './ppt-sync-state.service';
 import { GradedBudgetService } from './graded-budget.service';
 import { SaleDecisionService } from './sale-decision.service';
 import { PatrimonyValuationService } from './patrimony-valuation.service';
@@ -92,6 +93,7 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
     TcgdexHttpClient,
     TcgdexBulkProvider,
     PriceIngestService,
+    PptSyncStateService,
     PriceIngestJobService,
     // v1.113⟨portada⟩ (§DYN.4.6): panel de presupuesto PSA.
     GradedBudgetService,

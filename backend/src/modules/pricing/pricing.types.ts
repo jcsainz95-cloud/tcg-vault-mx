@@ -337,6 +337,11 @@ export interface BulkPriceResult {
    * El llamador la convierte en señal VISIBLE (AuditLog); ver `SetUnresolvedSignal`.
    */
   setUnresolved?: SetUnresolvedSignal;
+  /**
+   * §PPT-25/26/27 — contadores de descarte del mapeo (PPT): `badId`, `badPrice`, `condMissing`, `noFinish`,
+   * `noMarket`, `foreignSet`, `notObject`. Solo el proveedor PPT los puebla.
+   */
+  counters?: { notObject: number; foreignSet: number; noFinish: number; noMarket: number; badId: number; badPrice: number; condMissing: number };
 }
 
 /**
