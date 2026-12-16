@@ -300,6 +300,22 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     expect((await cases(j)).some((c) => c.resolvedAction === 'auto_expire')).toBe(false);
   });
 
+  it('FRENO-17: mercado plano (un solo caso nacido el día 0, candidato constante) ⇒ no publica el día 2 y sí el día 3, con 1 correo', async () => {
+    const early = await held({ ageDays: 2, proposals: [CAND] });
+    await sweep(early);
+    expect((await cases(early)).some((c) => c.resolvedAction === 'auto_expire')).toBe(false);
+    expect(mailsOf(early).filter((m) => m.subject.includes('liberado'))).toHaveLength(0);
+    const k = await held({ ageDays: 3, proposals: [CAND] });
+    await sweep(k);
+    expect(last(await cases(k))).toMatchObject({ status: 'superseded', resolvedAction: 'auto_expire' });
+    expect(mailsOf(k)).toHaveLength(1);
+    expect(mailsOf(k)[0].subject).toContain('liberado');
+    // Un pico de 1 día dentro de la ventana (caso nacido ayer con otro valor) sigue sin publicar.
+    const j = await held({ ageDays: 3, proposals: [CAND, 40_000], todayCents: CAND });
+    await sweep(j);
+    expect((await cases(j)).some((c) => c.resolvedAction === 'auto_expire')).toBe(false);
+  });
+
   it('FRENO-5: precio a mano vigente con mercado sin asentarse ⇒ 0 correos (ni «sin asentarse»)', async () => {
     const k = await held({ ageDays: 3, proposals: [14_000, 20_000, 14_000], todayCents: 20_000 });
     await h.prisma.variantPriceOverride.create({ data: { cardId: k, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', sellOverrideCents: 99_900 } });

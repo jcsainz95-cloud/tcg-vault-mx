@@ -253,6 +253,22 @@ export class PriceReviewService {
     byDay.set(now.toISOString().slice(0, 10), proposed); // la captura de hoy
     // FRENO-15: VENTANA de los últimos 3 días UTC (hoy y los 2 anteriores), no la cadena completa.
     const windowDays = [0, 1, 2].map((d) => new Date(now.getTime() - d * 86_400_000).toISOString().slice(0, 10));
+    // FRENO-15/17: día SIN caso nacido ⇒ cuenta como captura el candidato vigente ese día (el del último caso nacido antes), porque
+    // el caso sigue vigente solo mientras el barrido ve el MISMO candidato (otro distinto lo habría sustituido y nacido un caso).
+    // La evidencia NO es `PriceReference`: el escritor diario es write-on-change (P-53 §2, `persistMarketReference`), un mercado plano
+    // no deja fila diaria; la única señal diaria del barrido es el caso vigente. Solo días dentro de la cadena (≥ su inicio).
+    const startDay = start.toISOString().slice(0, 10);
+    const born = chain.map((c) => ({ day: c.createdAt.toISOString().slice(0, 10), cents: c.proposedMxnCents }));
+    const candidateOn = (day: string): number | null => {
+      let carried: number | null = null;
+      for (const b of born) if (b.day <= day) carried = b.cents;
+      return carried;
+    };
+    for (const d of windowDays) {
+      if (byDay.has(d) || d < startDay) continue;
+      const cents = candidateOn(d);
+      if (cents != null) byDay.set(d, cents);
+    }
     const inWindow = windowDays.filter((d) => byDay.has(d)).map((d) => byDay.get(d) as number);
     const stable = isStableCapture(inWindow, PRICE_HOLD_STABLE_PCT);
     const chainTag = `${key.cardId}:${key.productType}:${key.gradeKey}:${key.finish}:${start.toISOString()}`;
