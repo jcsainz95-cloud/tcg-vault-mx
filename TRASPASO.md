@@ -7,11 +7,8 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 `HECHOS.md` (las últimas ~15 filas son de hoy) e índice de `PENDIENTES.md`. Rama de trabajo: `claude/exciting-mayer-kcarzm` (contiene `claude/charming-fermat-mek5o5`, que es el head de la PR #199: **ojo**, una sesión nueva arranca desde `production` y ve un TRASPASO viejo; hay que traer esta rama).
 
 ## 1 · Abierto ahora
-- **PR #199 (freno de precios de 3 días) → `production`: EN VERDE, falta el botón del dueño.** Head 418712b3
-  (código de freno aprobado por qa y seguridad-lead + arreglo solo de pruebas E2E-MED-LOAD): 103/103 checks,
-  `mergeable_state: clean` (medido 2026-12-16 16:01 UTC). Sesión suscrita a la PR. Tras el merge: medir prod
-  (Railway/Vercel `success`, health 200), fila HECHOS «#199 publicado», y recordarle al dueño que el 1.er
-  barrido puede liberar varios precios (un correo cada uno) y que el Mewtwo VSTAR pgo-31 debe bajar de MX$2,088.
+- **No hay PR abierta.** #199 (freno de 3 días) publicada el 2026-12-16 16:28 UTC y medida (HECHOS). Pendiente
+  del dueño al día siguiente: correos de «precio liberado» y Mewtwo VSTAR pgo-31 cerca de MX$150–200.
 
 ## 2 · Motor de precios — §PPT-MEMORIA-TECHO (decidido por el dueño el 2026-12-16; ver HECHOS, últimas filas)
 - Decisiones: se queda con PokemonPriceTracker (opción A, «memoria y techo» de TCGplayer, sin proveedor nuevo);
@@ -20,14 +17,16 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 - Contrato: `docs/API_CONTRACT_PPT_MEMORIA_TECHO.md` (PPT-1..24). Lotes: **1+1b «Casado exacto»** (PPT-1..5,
   22..24; sin migración) → **2 «Memoria y techo en sombra»** (migración aditiva; ≥ 7 días de sombra) →
   **3 «Freno y liberación activos»** (ahí se liberan solas las WotC; hasta entonces el dueño las cotiza a mano).
-- **Lote 1+1b: código de backend en `claude/exciting-mayer-kcarzm` @ f33f1ab (commits e4a95d5, cccd306,
-  0508de4), en gates qa ∥ seguridad-lead lanzados el 2026-12-16 ~16:05 UTC, cada uno en su worktree
-  (`.claude/worktrees/`).** Si la sesión murió antes de sus veredictos: relanzar ambos sobre f33f1ab.
+- **Lote 1+1b+1c en `claude/exciting-mayer-kcarzm` @ c2e764b** (backend e4a95d5, cccd306, 0508de4, f4eaefd;
+  frontend PPT-28 aacef1c, a15e77c; devops censo d73ccea). Gate R1 sobre f33f1ab: qa RECHAZADO (pool agotado en
+  supply-suggest + 3 importantes), seguridad-lead APROBADO CON CONDICIONES (PPT-S1..S4). **R2 qa ∥ seguridad-lead
+  lanzado el 2026-12-16 ~18:10 UTC sobre c2e764b**, cada uno en su worktree. Si la sesión murió: relanzar ambos.
 - Efecto de negocio a explicar en la PR: una pieza publicada cuyo único precio era una fila PPT de carta sin
-  enlace deja de mostrarse en Compra y de recibir oferta de buylist hasta tener otra fuente (PPT-22).
-- **Antes de publicar el lote:** el dueño corre la consulta M1/M2 en Railway → Postgres → Data → Query
-  (`backend` la dejó en el informe; seguridad-lead valida que sea ligera; pedírsela a backend de nuevo si se
-  perdió: está descrita en el contrato §5). Publicar = PR de esta rama → `production` DESPUÉS de fusionada la #199.
+  enlace (o con enlace y > 30 días) deja de mostrarse en Compra y de recibir oferta de buylist; entra en
+  «precios pendientes» y dispara alarma por correo si son ≥ 50 en un día (PPT-22, PPT-25).
+- **Antes de publicar el lote:** el dueño corre la consulta M1/M2/M8 en Railway → Postgres → Data → Query. Se le
+  dio la v4 (M1-M4) el 2026-12-16 y se le dijo que esperara la versión con M8; seguridad-lead deja la v6 (sin
+  temporales) en su informe de R2. Sin esos números no se le pide publicar. PR de esta rama → `production`.
 - La llave de PPT está en el entorno «Internet Access» (`POKEMONPRICETRACKER_API_KEY`); no pedirla.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
