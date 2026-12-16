@@ -1648,6 +1648,8 @@ model PriceReviewCase {
   resolvedPriceRefId String?
   createdAt          DateTime          @default(now())
   resolvedAt         DateTime?
+  // §FRENO-CADUCA: inicio de la cadena de casos renacidos de la variante (hereda del anterior; el primero = createdAt).
+  chainStartedAt     DateTime?
 
   @@index([status])
 }

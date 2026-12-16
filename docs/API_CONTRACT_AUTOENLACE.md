@@ -144,3 +144,5 @@ Vive en **`GET /admin/catalog/link-exceptions` → `summary`** y, idéntico, en 
 4. **AUTO.** Sin acción del dueño: lo publicado se refresca solo en cada corrida de `stamped-ingest`; lo nuevo espera su clic por set (§10.1); dato dudoso retiene.
 
 Si se elige la opción A de B1 (DECISIONES §AUTO-ENLACE, pregunta Q1): enum `Finish` suma `first_edition` (`ALTER TYPE … ADD VALUE`, migración propia ANTES del código que lo usa) y `TCGCSV_SUBTYPE_TO_FINISH` suma `1stedition→first_edition`, `unlimited→normal`, `unlimitedholofoil→holofoil`.
+
+## 15. WotC (primera alta de acabados, «En cola», Error): ver `API_CONTRACT_AUTOENLACE_WOTC.md`.
