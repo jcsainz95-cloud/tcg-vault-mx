@@ -641,6 +641,7 @@ export class SealedCatalogService {
 
     const normalizedRange = this.normalizeRange(range);
     const from = this.rangeStart(normalizedRange);
+    // PPT-22-EXEMPT: sellado: PPT-1 no escribe sellado (productType 'sealed' solo lo escribe tcgcsv), así que no hay fila PPT que filtrar.
     const rows = await this.prisma.priceReference.findMany({
       where: {
         cardId: item.cardId,

@@ -2314,6 +2314,7 @@ export class AdminService {
         // precios**: sin el predicado, una corrida de la fase 2 —que escribe `graded_estimate` sobre
         // todo el catálogo raw publicado— haría que el tablero reporte el feed de MERCADO como recién
         // sincronizado cuando no lo está. Mismo modo de fallo, y mismo remedio, que `hasRecentIngest`.
+        // PPT-22-EXEMPT: solo lee la fecha de la última captura (`createdAt`), no un precio que alguien cobre u ofrezca.
         this.prisma.priceReference.findFirst({ where: MONEY_REF_WHERE, orderBy: { createdAt: 'desc' } }),
         // ⚠️⚠️ **I-FX5 · el mismo predicado y el mismo modo de fallo que la línea de arriba.**
         // Esto **decía `findFirst` a secas**, sin filtro de fuente y ordenando por `createdAt`.

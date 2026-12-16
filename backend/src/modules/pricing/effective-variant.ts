@@ -18,6 +18,7 @@ export async function loadEffectiveVariantRows(
   const hyp = [...(opts.hypotheticalVariantIds ?? [])];
   const pt = opts.productTypes?.length ? Prisma.sql`AND pr."productType"::text IN (${Prisma.join([...opts.productTypes])})` : Prisma.empty;
   const gk = opts.gradeKeys?.length ? Prisma.sql`AND pr."gradeKey" IN (${Prisma.join([...opts.gradeKeys])})` : Prisma.empty;
+  // PPT-22-EXEMPT: decide la variante efectiva por productos `variant` (cardProductId no nulo); PPT escribe con cardProductId nulo y no es voto de patrón.
   const rows = await (db as Pick<PrismaService, '$queryRaw'>).$queryRaw<
     { cardId: string; productType: string; gradeKey: string; finish: string; cardProductId: string | null; kind: string | null; tcgplayerProductId: number | null; cents: number; usdCents: number | null; observedAt: Date }[]
   >(Prisma.sql`
@@ -50,6 +51,7 @@ export async function loadReaderBaseRows(
 ): Promise<ReaderBaseRow[]> {
   if (cardIds.length === 0) return [];
   const ex = [...candidateIds];
+  // PPT-22-EXEMPT: mismo alcance que la lectura anterior: variante efectiva por cardProductId; PPT (cardProductId nulo) no participa.
   const rows = await (db as Pick<PrismaService, '$queryRaw'>).$queryRaw<
     {
       cardId: string; finish: string; cardProductId: string | null; productExtId: number | null; productName: string | null; cardName: string; cardTcgplayerId: string | null;
@@ -83,6 +85,7 @@ export async function loadReaderBaseRows(
 /** Candidatos (ids) con alguna fila de mercado FUERA de raw NM (graded u otro tipo): la lectura les aplica la misma «variante efectiva». */
 export async function loadNonRawCandidateIds(db: Pick<PrismaService, '$queryRaw'> | Prisma.TransactionClient, candidateIds: readonly string[]): Promise<Set<string>> {
   if (candidateIds.length === 0) return new Set();
+  // PPT-22-EXEMPT: pregunta si un producto tiene precios NO raw:NM (existencia por cardProductId); PPT no escribe productos ni graded como mercado.
   const rows = await (db as Pick<PrismaService, '$queryRaw'>).$queryRaw<{ id: string }[]>(Prisma.sql`
     SELECT DISTINCT pr."cardProductId" AS id FROM "PriceReference" pr
     WHERE pr."cardProductId" IN (${Prisma.join([...candidateIds])}) AND pr."refKind" = 'market'::"PriceRefKind"

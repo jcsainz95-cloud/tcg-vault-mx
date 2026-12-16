@@ -84,8 +84,9 @@
 - PPT-23: el graded (`resolveGradedCardId`) casa SOLO por `tcgPlayerId` exacto (ancla `Card.tcgplayerId` o `CardProduct` set_base del alcance; id ambiguo ⇒ no entra). Sin enlace ⇒ 0 filas. Sustituye el descarte provisional por (set, número): con id exacto no hace falta.
 - PPT-24: `unlimitedholofoil → holofoil` solo en `BULK_VARIANT_TO_FINISH` (no en VERIFIED); la fila lleva `requiresProductFinish` y el ingest la escribe solo si el producto casado tiene `holofoil` en `CardProduct.finishes` (1st Edition / solo ancla ⇒ 0 filas).
 - PPT-22: `pricing.service.ts` `pptStaleOrUnlinkedExclusion` filtra en la LECTURA (`getReferencesBatchWithTier` y el SELECT de acabados con precio): PPT raw sin enlace, o más vieja que `priceArbiterFreshnessDays`, no cotiza. No se borra nada; sin otra fuente ⇒ «pendiente».
+- PPT-22 ampliada: el filtro (`pptStaleOrUnlinkedWhere`, `pricing.service.ts`) también en `set-value.service.ts` (valor del set) y `supply-suggest.service.ts` (`marketJumps`); candado `test/pricing.money-ref-lock.spec.ts` exige filtro o `PPT-22-EXEMPT: <motivo>` en todo lector de dinero (15 exentos escritos). Sellado y `admin.service` exentos con motivo.
 - Sin migración, sin cambio de contrato/schema. Pruebas y mutaciones (N=3 rojas): ver informe; e2e `ppt-casado-exacto` y `ppt-filas-viejas` en Postgres propio.
-- NO MEDIDO: gitleaks; M1/M2 contra producción; lectores de `PriceReference` que no pasan por `getReferencesBatch` (set-value, supply-suggest, admin, catálogo de sellado) no llevan el filtro PPT-22.
+- NO MEDIDO: gitleaks; M1/M2 contra producción.
 
 ## Frontend (frontend) — 2026-12-14 · espejo cliente ↔ dueño (BWA-68..83, lado pantalla) · local, sin push · pendiente gate qa + seguridad-lead
 - «Qué debe haber» (panel): accesorios en la misma lista (`PhysicalInventoryPanel.tsx`), filas por `accessoryId` con foto y cantidad por estado (cajón, por colocar, faltante, retiro); energías por energía, paquete solo en la referencia del pedido. Contadores = los del servidor (suman unidades); línea «incluye k unidades» con `counts.accessories`. Pieza compartida `components/domain/vault/PhysicalAccessoryList.tsx`.

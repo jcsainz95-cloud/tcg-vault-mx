@@ -611,6 +611,7 @@ export class PriceIngestService {
     const since = new Date();
     since.setUTCHours(0, 0, 0, 0);
     since.setUTCDate(since.getUTCDate() - 1);
+    // PPT-22-EXEMPT: pregunta si corrió el barrido (existencia de un ingest reciente), no devuelve un precio.
     const row = await this.prisma.priceReference.findFirst({
       // v1.50.3-f (M-43, §4.38l.4.4A): la pregunta es «¿corrió el barrido de MERCADO?», así que una
       // fila de ESTIMADO no la contesta. Sin el predicado, una corrida del ingest de fase 2 (que
@@ -2146,6 +2147,7 @@ export class PriceIngestService {
         if (rawFinishKeys) return rawFinishKeys;
         const since = new Date(`${today}T00:00:00.000Z`);
         since.setUTCDate(since.getUTCDate() - cfg.freshnessDays);
+        // PPT-22-EXEMPT: gate de estimados PSA (raw vigente por acabado): ventana capturedDate>=since ya acota la frescura y PPT-1 dejó de escribir filas sin enlace; no cotiza dinero.
         const raws = await this.prisma.priceReference.findMany({
           where: {
             cardId: { in: [...allowed] },
