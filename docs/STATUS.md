@@ -62,9 +62,9 @@
 - FRENO-S2 abiertos MEDIA/BAJA (backend; caduca 2027-01-31): (a) caducidad de golpe de `kept` antiguos al aplicar 20270113 sin lista previa; (d) aviso stuck solo con edad==3 o ==7 exacta; (e) N+1 por caso vigente (NO MEDIDO con EXPLAIN); (f) `void enqueueVariant` sin `.catch` propio (el método captura).
 
 ## QA (qa)
-- **2026-12-16 · re-gate R2 freno de 3 días `987df943..8ee7dd4c`: RECHAZADO** — 1 bloqueante nuevo (transcrito por el orquestador). R1 cerrado: FS-12 verde; carrera caso joven 0 reaperturas (N=30) y caso de 3 días 0/30; atípico + 8 días estables publica día 3-4; precio a mano 0 correos; correo con caso `open` y enlace 3/3; etiqueta en historial.
-- Sonda R1 sin regresiones (Mewtwo día 3: venta 236100→20000, compra priced, 1 correo MX$1,685.04; picos 2/2 sin publicar). Suite: unit 680/680, vitest 672/672, e2e mock 531, e2e back CI 297/297.
-- BLOQUEANTE (regresión de dinero): `price-review.service.ts:251-257` arma la ventana solo con días en que nació un caso; candidato idéntico cada día ⇒ ventana solo con hoy ⇒ nunca estable, retiene para siempre (con 987df943 publicaba el día 3) ⇒ arquitecto (FRENO-15: el caso vigente cuenta como captura en días sin caso nuevo) + backend con prueba de candidato constante.
+- **2026-12-16 · re-gate R3 freno de 3 días `8ee7dd4c..5d7c0a0a`: APROBADO** — 0 bloqueantes, 1 importante (transcrito por el orquestador). Mercado plano: no publica el día 2, publica el día 3 con 1 correo (también `kept`). Sonda sin regresiones: Mewtwo venta 236100→20000 y compra priced, 1 correo MX$1,685.04; picos y ruidosos 7/7 sin publicar; atípico + 8 días estables publica día 3; precio a mano 0 correos 4/4; carrera de aceptar 0/30 + 0/30.
+- Suite: e2e back 297/297 (5395 pruebas; kyc-ine-links y piso-costo-m8 verdes), e2e mock 531, unit 680/680, tsc/eslint limpios.
+- IMPORTANTE (siguiente lote; = FRENO-S4 de seguridad): `price-review.service.ts:261` imputa el candidato vigente en días sin mercado (caso 0) o sin barrido ⇒ con datos viejos días 1-2 publica el día 3 con 1 sola captura real (exige estar a ±10 % del candidato del día 0). NO MEDIDO en producción.
 
 ## Deuda técnica activa (todas las secciones)
 | ID | Qué | Dueño | Medido | Cierre |
