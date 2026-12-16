@@ -144,4 +144,51 @@ describe('E2E — PPT-25/26/27b (Postgres real)', () => {
     expect(PptSyncStateService.alarmsFor(st, new Date()).map((a) => a.type)).toEqual(['sin-enlace']);
     await prisma.configSetting.deleteMany({ where: { key: PPT_SYNC_STATE_KEY } });
   });
+
+  describe('PPT-25 correo: fallo de envío, concurrencia y «nunca capturó»', () => {
+    const owner = [{ isOwner: true, role: 'super_admin', email: 'dueno@example.test', status: 'active', deletedAt: null }] as any;
+    const putState = (v: Record<string, unknown>) =>
+      prisma.configSetting.upsert({ where: { key: PPT_SYNC_STATE_KEY }, create: { key: PPT_SYNC_STATE_KEY, valueJson: v as any }, update: { valueJson: v as any } });
+    const clean = () => prisma.configSetting.deleteMany({ where: { OR: [{ key: PPT_SYNC_STATE_KEY }, { key: { startsWith: 'ppt-alarm:' } }] } });
+    const old = new Date(Date.now() - 4 * 86_400_000).toISOString();
+    let spy: jest.SpyInstance;
+    beforeEach(async () => { spy = jest.spyOn(prisma.user, 'findMany').mockResolvedValue(owner); await clean(); });
+    afterEach(async () => { spy.mockRestore(); await clean(); });
+
+    it('si el envío FALLA no queda marca: el siguiente barrido reintenta y sale 1 correo', async () => {
+      await putState({ day: '2000-01-01', lastCaptureAt: old, since: old.slice(0, 10) });
+      let fail = true;
+      const sent: any[] = [];
+      const mail = { send: jest.fn(async (m: any) => { if (fail) throw new Error('resend caído'); sent.push(m); return {}; }) };
+      const state = new PptSyncStateService(prisma as any, mail as any);
+      expect(await state.evaluateAlarms()).toEqual([]);
+      fail = false;
+      expect(await state.evaluateAlarms()).toHaveLength(1);
+      expect(await state.evaluateAlarms()).toEqual([]); // ya avisado hoy
+      expect(sent).toHaveLength(1);
+    });
+
+    it('8 barridos concurrentes ⇒ exactamente 1 correo por tipo y día', async () => {
+      await putState({ day: '2000-01-01', lastCaptureAt: old, since: old.slice(0, 10) });
+      const mail = { send: jest.fn(async () => ({})) };
+      await Promise.all(Array.from({ length: 8 }, () => new PptSyncStateService(prisma as any, mail as any).evaluateAlarms()));
+      expect(mail.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('PPT que NUNCA capturó (sin lastCaptureAt) y activa hace > 2 días ⇒ alarma «sin captura»', async () => {
+      await putState({ day: '2000-01-01', lastCaptureAt: null, since: old.slice(0, 10) });
+      const mail = { send: jest.fn(async () => ({})) };
+      await new PptSyncStateService(prisma as any, mail as any).evaluateAlarms();
+      expect(mail.send).toHaveBeenCalledTimes(1);
+      expect((mail.send.mock.calls[0] as any)[0].idempotencyKey).toContain('ppt-alarm:sin-captura:');
+    });
+
+    it('PPT recién activada sin estado ⇒ se crea `since`=hoy y NO se avisa el primer día', async () => {
+      const mail = { send: jest.fn(async () => ({})) };
+      const state = new PptSyncStateService(prisma as any, mail as any);
+      await state.evaluateAlarms();
+      expect(mail.send).not.toHaveBeenCalled();
+      expect((await state.get())?.since).toBe(new Date().toISOString().slice(0, 10));
+    });
+  });
 });

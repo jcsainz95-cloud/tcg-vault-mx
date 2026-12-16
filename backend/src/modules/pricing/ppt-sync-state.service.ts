@@ -30,9 +30,11 @@ export interface PptSyncState {
   pendingByPpt22: number;
   publishedSeen: number;
   lastCaptureAt: string | null;
+  /** Primer día UTC en que el barrido vio a PPT como fuente activa (base de «nunca capturó»). */
+  since: string | null;
 }
 
-export type PptSyncDelta = Partial<Omit<PptSyncState, 'day' | 'lastCaptureAt'>>;
+export type PptSyncDelta = Partial<Omit<PptSyncState, 'day' | 'lastCaptureAt' | 'since'>>;
 
 export const PPT_ALARM_MIN_ENTRIES = 100;
 export const PPT_ALARM_UNLINKED_RATIO = 0.2;
@@ -45,8 +47,8 @@ const NUM_KEYS = ['entries', 'unlinked', 'nonNm', 'badId', 'badPrice', 'condMiss
 const utcDay = (d: Date): string => d.toISOString().slice(0, 10);
 const dayDiff = (a: string, b: string): number => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
-function emptyState(day: string, lastCaptureAt: string | null = null): PptSyncState {
-  return { day, entries: 0, unlinked: 0, nonNm: 0, badId: 0, badPrice: 0, condMissing: 0, noFinish: 0, noMarket: 0, ambiguousFinish: 0, persistFailed: 0, captured: 0, setsFallidos: 0, pendingByPpt22: 0, publishedSeen: 0, lastCaptureAt };
+function emptyState(day: string, lastCaptureAt: string | null = null, since: string | null = null): PptSyncState {
+  return { day, entries: 0, unlinked: 0, nonNm: 0, badId: 0, badPrice: 0, condMissing: 0, noFinish: 0, noMarket: 0, ambiguousFinish: 0, persistFailed: 0, captured: 0, setsFallidos: 0, pendingByPpt22: 0, publishedSeen: 0, lastCaptureAt, since };
 }
 
 @Injectable()
@@ -67,9 +69,10 @@ export class PptSyncStateService {
     const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     const day = typeof o.day === 'string' ? o.day : utcDay(now);
     const last = typeof o.lastCaptureAt === 'string' ? o.lastCaptureAt : null;
-    const st = emptyState(day, last);
+    const since = typeof o.since === 'string' ? o.since : null;
+    const st = emptyState(day, last, since);
     for (const k of NUM_KEYS) st[k] = Number.isFinite(o[k]) ? (o[k] as number) : 0;
-    if (rollDay && day !== utcDay(now)) return emptyState(utcDay(now), last);
+    if (rollDay && day !== utcDay(now)) return emptyState(utcDay(now), last, since);
     return st;
   }
 
@@ -83,6 +86,7 @@ export class PptSyncStateService {
         const st = this.normalize(row?.valueJson, now, true);
         for (const k of NUM_KEYS) st[k] += Math.max(0, Math.trunc(delta[k] ?? 0));
         if (opts.captured) st.lastCaptureAt = now.toISOString();
+        st.since ??= utcDay(now);
         await tx.configSetting.upsert({
           where: { key: PPT_SYNC_STATE_KEY },
           create: { key: PPT_SYNC_STATE_KEY, valueJson: st as never },
@@ -101,8 +105,10 @@ export class PptSyncStateService {
     if (st.day === utcDay(now) && st.entries >= PPT_ALARM_MIN_ENTRIES && st.unlinked / st.entries > PPT_ALARM_UNLINKED_RATIO) {
       out.push({ type: 'sin-enlace', text: `Hoy ${st.unlinked} de ${st.entries} entradas de PokemonPriceTracker llegaron sin enlace a tu catálogo; esas cartas no se precian con esa fuente.` });
     }
-    if (st.lastCaptureAt && dayDiff(utcDay(new Date(st.lastCaptureAt)), utcDay(now)) > PPT_ALARM_NO_CAPTURE_DAYS) {
-      out.push({ type: 'sin-captura', text: `PokemonPriceTracker no ha capturado precios desde el ${utcDay(new Date(st.lastCaptureAt))}.` });
+    // «Sin captura»: medida por la propia fuente. Si NUNCA capturó, cuenta desde el primer día que se la vio activa (`since`).
+    const lastDay = st.lastCaptureAt ? utcDay(new Date(st.lastCaptureAt)) : st.since;
+    if (lastDay && dayDiff(lastDay, utcDay(now)) > PPT_ALARM_NO_CAPTURE_DAYS) {
+      out.push({ type: 'sin-captura', text: st.lastCaptureAt ? `PokemonPriceTracker no ha capturado precios desde el ${lastDay}.` : `PokemonPriceTracker no ha capturado ningún precio desde que se activó (${lastDay}).` });
     }
     if (st.day === utcDay(now) && st.pendingByPpt22 > 0 && (st.pendingByPpt22 >= PPT_ALARM_PENDING_PIECES || (st.publishedSeen > 0 && st.pendingByPpt22 / st.publishedSeen >= PPT_ALARM_PENDING_RATIO))) {
       out.push({ type: 'pendientes', text: `Hoy ${st.pendingByPpt22} piezas publicadas pasaron a «precio pendiente» porque su precio de PokemonPriceTracker no tiene enlace o está vencido.` });
@@ -110,10 +116,23 @@ export class PptSyncStateService {
     return out;
   }
 
+  /** Si PPT está activa pero aún no hay estado, lo crea con `since` = hoy (para detectar «nunca capturó»). Nunca lanza. */
+  private async ensureSince(now: Date): Promise<void> {
+    try {
+      const row = await this.prisma.configSetting.findUnique({ where: { key: PPT_SYNC_STATE_KEY } });
+      const st = this.normalize(row?.valueJson, now, false);
+      if (row && st.since) return;
+      await this.record({}, { now });
+    } catch {
+      /* best-effort */
+    }
+  }
+
   /** 1 correo por tipo y día UTC (`ppt-alarm:<tipo>:<fecha>`; idempotente en el puerto de correo). Nunca lanza. */
   async evaluateAlarms(now: Date = new Date()): Promise<string[]> {
     const sent: string[] = [];
     try {
+      await this.ensureSince(now);
       const alarms = PptSyncStateService.alarmsFor(await this.get(now), now);
       if (alarms.length === 0 || !this.mail) return sent;
       const owners = (await this.prisma.user.findMany({ where: { isOwner: true }, select: OWNER_SELECT })).filter((u) => isOwnerAccount(u));
@@ -138,7 +157,14 @@ export class PptSyncStateService {
           blocks: [eyebrowRow('PRECIOS', null), headingRow(subject, 22), spacerRow(24), proseRow(a.text), ...(url ? [spacerRow(16), ctaRows(url, 'Ver precios')] : [])],
           footerWhy: 'Aviso interno para el dueño de la tienda.',
         });
-        for (const o of owners) await this.mail.send({ to: o.email as string, subject, html, text: a.text, idempotencyKey: `${idempotencyKey}:${o.email}` });
+        try {
+          for (const o of owners) await this.mail.send({ to: o.email as string, subject, html, text: a.text, idempotencyKey: `${idempotencyKey}:${o.email}` });
+        } catch (e) {
+          // Envío fallido ⇒ se SUELTA la marca para que el siguiente barrido reintente (la clave de idempotencia evita duplicar en el proveedor).
+          await this.prisma.configSetting.deleteMany({ where: { key: idempotencyKey } }).catch(() => undefined);
+          this.logger.error(`ppt-alarm: envío falló (${e instanceof Error ? e.name : 'error'}); se reintenta en el siguiente barrido`);
+          continue;
+        }
         sent.push(idempotencyKey);
       }
     } catch (e) {
