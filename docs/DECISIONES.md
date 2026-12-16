@@ -1000,6 +1000,41 @@ Origen: pedido urgente del dueño 2026-12-04 (`HECHOS.md`, última fila). **Sin 
 - WhatsApp en `ConfigSetting` `card_show.contact`; mientras sea nulo no se pinta ningún número.
 - Plan: 6 entregas (módulo y contactos · página y avisos · compra · mostrador · efectivo y corte · finanzas); `CS_SALES_ENABLED` impide abrir venta antes de la entrega 3.
 
+## §TCGPLAYER-DIRECTO · Lectura diaria directa de precios de TCGplayer, a ~1 petición/s (2026-12-16; HECHOS filas 541-543 «echar para atrás», «opción B, script diario», «sin la espera de 10 s»; contrato `API_CONTRACT_TCGPLAYER_DIRECTO.md`; `pricing`/`buylist` ⇒ gates qa + seguridad-lead)
+Revoca `API_CONTRACT_AUTOENLACE_WOTC.md` §15.7; conserva §15.1-6 (con S2 corregido). Un job diario 07:00 UTC lee `pricepoints` por `productId` (catálogo completo ≈ 5.6 h); `marketPrice` directo + `TCGCSV` + `listedMedianPrice` forman el consenso interno (CD). NO DECIDIDO: N1 términos de uso, N2 imágenes dudosas, N3 discrepancia, N4 partición (contrato §10). Prueba roja→verde de cada criterio: se escribe la prueba, falla contra el código de hoy, pasa con el cambio.
+**Lote 1**
+- **TPD-1** Un solo cron diario `07:00 UTC`; 0 jobs horarios del proveedor. Rojo: el registro de crons no tiene la entrada.
+- **TPD-2** Ritmo: con reloj simulado y 5 productos, 4 intervalos ≥ `TPD_REQUEST_INTERVAL_MS` (1000) y concurrencia máxima 1; la constante vive en un solo archivo. Rojo: sin limitador salen 5 peticiones juntas.
+- **TPD-3** Todas las peticiones llevan `User-Agent: TCGHuntPriceReader/1.0 (+contacto@tcghunt.mx)`; ningún otro UA ni cabecera de navegador.
+- **TPD-4** 403 ⇒ 0 peticiones posteriores en esa corrida, `TcgplayerRun.status='error'`, `stopReason='http_403'`, `nextAttemptAt` = mañana 07:00 UTC; lo ya leído se conserva.
+- **TPD-5** Igual con 429 (`http_429`), sin espera ni reintento ese día.
+- **TPD-6** 3 respuestas seguidas con formato inválido ⇒ `Error` `schema_changed`; una inválida suelta se descarta y no se guarda.
+- **TPD-7** 5xx/timeout ⇒ 1 reintento tras 5 s; 5 productos seguidos fallidos ⇒ `Error` `provider_down`.
+- **TPD-8** `robots.txt` con `Disallow` que cubre `/v2/product/` o nombra al agente ⇒ no corre (`robots`); `Crawl-Delay: 10` solo se ignora (decisión del dueño); 404 de `mpapi/robots.txt` ⇒ corre.
+- **TPD-9** Idempotencia: 2.ª corrida del mismo día = 0 lecturas duplicadas y continúa solo con productos sin lectura de hoy; clave única `(cardProductId, printingType, capturedDate)`.
+- **TPD-10** Reinicio a mitad: corrida `running` sin latido > 10 min se retoma como `partial`, salvo `stopReason` 403/429/robots; dos corridas simultáneas ⇒ la 2.ª sale por el candado.
+- **TPD-11** Orden: caso `open` «sin base + fuente única» → sets WotC (≥ 50 %) → inventario publicado → demanda de buylist → lectura más antigua; derivado de datos, 0 listas. Prueba con 5 productos de cada clase.
+- **TPD-12** Gym Heroes/Challenge sin lectura directa (fuente única TCGCSV): se abre caso `open` como hoy y el buylist retiene (0/N); no hay exención WotC de precio. Rojo: con §15.7 los publicaba.
+- **TPD-13** Gym Heroes/Challenge CON lectura directa: market directo dentro de ±10 % de TCGCSV y `listedMedian` dentro de ×3 ⇒ CD ⇒ se publica el primer precio sin caso y el buylist ofrece (esperado 113/113 y 112/112, cifras de HECHOS 540, sobre los payloads reales de TCGCSV 1440/1441). Rojo: hoy 629 casos `open` en esos 3 sets.
+- **TPD-14** S3 (×100 en TCGCSV): TCGCSV = 100 × directo ⇒ falla (b) ⇒ caso abierto, 0 oferta de buylist con ese precio. Rojo: la fuente única lo publicaba/ofrecía.
+- **TPD-15** S3 (×100 y tope): (i) directo ×100 con `listedMedian` normal ⇒ falla (c) ⇒ caso; (ii) con base, salto ≥ ×10 con CD ⇒ caso (`TPD_HARD_JUMP_MILLI` 10000), solo ≥ 2 familias independientes lo liberan; (iii) salto de ×6 con CD y dial ×5 ⇒ publica.
+- **TPD-16** S2: set con 1 producto `1stedition` entre 100 números de carta ⇒ NO exento del 25 % (`finish_surge`); set con ≥ 50 % de números con `1stedition` (Gym Heroes) ⇒ exento. Sin lista de sets.
+- **TPD-17** S1: variante cuyo último caso de la cadena es `keep`/`manual`/`accept` ⇒ CD no se evalúa; ningún código del lote escribe `resolvedAction` ni cambia `status` de casos resueltos (prueba espía sobre el repositorio). Rojo: el barrido de §15.7(11) cerraba casos.
+- **TPD-18** Sombra: con `TPD_AFFECTS_PRICE=false` el árbitro devuelve exactamente lo de hoy (misma salida sobre 20 fixtures); pasa a `true` solo con ≥ 5/7 corridas `ok` y ≥ 90 % de cobertura, sin botón.
+- **TPD-19** Mapeo de acabado ambiguo o `printingType` desconocido ⇒ `finish=null`, lectura guardada y no usada para CD; nunca se adivina.
+- **TPD-20** Discrepancia > 10 % ⇒ caso con ambas cotizaciones y `witness.listedMedianMxnCents` en `quotesSnapshot`; el candado de 3 días (FRENO-CADUCA) actúa igual que hoy.
+- **TPD-21** Piso de costo, §9.6, §12 y topes del buylist sin cambio: las pruebas existentes de `pricing`/`buylist`/PISO-COSTO siguen verdes y ninguna oferta con CD supera el tope vigente.
+- **TPD-22** Rescate: el lector de `Card.tcgplayerId` resuelve `/product/<id>` (`catalog-sync.service.ts:2091-2095`), el backfill desde `CardProduct set_base` es idempotente (2.ª corrida = 0 cambios) y `CardProduct.tcgplayerImageUrl` se llena desde TCGCSV sin descargar imágenes.
+- **TPD-23** `GET /admin/pricing/tcgplayer-direct/status`: sin sesión 401, sin rol 403, `admin` 200 con la forma del contrato; no existe ruta que dispare la corrida.
+- **TPD-24** §15.7 ausente: 0 apariciones de `wotcFirstPublish`/`wotcCasesSuperseded` y del cambio en `decideLock:312-317`; migración solo aditiva (`PriceSource` + 2 tablas + 1 columna); lecturas > 35 días se purgan. `seguridad-lead` confirma que S4 queda cubierto (texto de S4 NO MEDIDO por el arquitecto).
+**Lote 2 (imágenes, tras 14 días de datos del lote 1)**
+- **TPD-IMG-1** pHash de 64 bits por par (nuestra foto vs `tcgplayerImageUrl`); umbral `≤10 auto_ok`, `11-20 doubt`, `>20 mismatch` calibrado en sombra con ≥ 200 pares conocidos y falsos aceptados/rechazados informados como `k/N`.
+- **TPD-IMG-2** Descarga ≤ 1/s, mismo UA, 403/429 ⇒ alto y `Error`; solo productos sin match o con imagen cambiada.
+- **TPD-IMG-3** `doubt|mismatch` ⇒ la variante pierde el testigo CD solo (sin lista que bloquee) y cae a caso; `auto_ok` no cambia nada por sí solo.
+- **TPD-IMG-4** `GET /admin/catalog/image-matches` lista pares lado a lado; `POST …/:id/resolve` idempotente y auditado (`confirmed_owner`/`rejected_owner`).
+- **TPD-IMG-5** Un producto nuevo del import entra solo al job siguiente (0 acciones manuales).
+- **TPD-IMG-6** URLs de imagen solo de `product-images.tcgplayer.com` y nuestro host (anti-SSRF), tamaño máx. 2 MB, tipo `image/*`.
+
 ## §BUYLIST-ES · Solicitud de venta con cartas en español y de liga (2026-11-27; HECHOS 2026-11-27 filas «§AUTO-ENLACE: fases 2, 3 y 4 juntas…», «§BUYLIST-ES: oferta… 70 % más castigo de 15 %» y «§BUYLIST-ES: orden del cálculo…»; módulos `buylist`/`inventory`/`pricing` = dinero ⇒ gates qa + seguridad-lead; contrato `docs/API_CONTRACT_BUYLIST_ES.md`)
 1. **UX:** segmento «Inglés | Español» por carta (inglés por defecto) en el cotizador, mostrando el monto de cada idioma (el cambio no hace otra llamada) y en el carrito de venta; «Todas en español» como atajo de lote (omite no elegibles y dice cuántas). Si la carta tiene versión de liga, segundo segmento «Normal | De liga» (fichas si hay varias). Chips «Español»/«De liga» solo cuando aplican, en cotizador, carrito, solicitud, mesa M5, recepción, correos y ficha del cliente.
 2. **Esquema:** `SellRequestItem.language`, `versionOffers` (ofertas congeladas de todas las versiones), `receivedLanguage`/`receivedCardProductId` (aditivo); `version_mismatch` en `SellItemRejectionCode`; la pieza de inventario hereda lo recibido en `convertToInventory`. La liga viaja en el `cardProductId` que la línea ya tiene.
