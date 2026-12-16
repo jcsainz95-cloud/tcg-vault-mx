@@ -164,6 +164,7 @@ import { CONTACT_TYPES, EXPORT_PURPOSES, FOLLOW_UP_FILTER_VALUES, KIND_FILTER_VA
 import { FORM_PURPOSES, MOSTRADOR_CONFIG_KEY } from '../../src/modules/card-show/card-show.constants';
 // ⭐ C-EQ-1 v1.104⟨ceq1-mkt⟩ (§0-Q punto 6-bis, nota `CEQ-MKT-1`) — los dos SELECTOR del Panel de Marketing.
 import { COST_FLOOR_KIND_FILTERS, COST_FLOOR_STATUS_FILTERS } from '../../src/modules/pricing/cost-floor.controller';
+import { SPEI_EXCESS_REASONS, SPEI_EXCESS_STATUS_FILTERS } from '../../src/modules/payments/spei/spei-excess.constants';
 import { MARKETING_EXPORT_FORMATS, MARKETING_SCREENS, marketingPeriodOptions } from '../../src/modules/marketing/marketing-period';
 
 type ErrorBody = { error: { code: string; message: string; details: Record<string, unknown> } };
@@ -407,6 +408,14 @@ const OBS_COST_FLOOR: Obs = {
   huella: (res) => {
     const b = res.body as unknown as { items?: { kind: string; id: string }[]; total?: number };
     return `total=${b?.total ?? 'x'}|${(b?.items ?? []).map((i) => `${i.kind}:${i.id}`).join(',')}`;
+  },
+  hayDatos: (res) => (((res.body as unknown as { items?: unknown[] })?.items?.length) ?? 0) > 0,
+};
+/** §SPEI-NADA-SALE-SOLO — `GET /admin/spei-excesses`: `{items,total,open}`; se observa QUIÉN sale (ids) y el total del filtro (no el agregado global `open`). */
+const OBS_SPEI_EXCESS: Obs = {
+  huella: (res) => {
+    const b = res.body as unknown as { items?: { id: string }[]; total?: number };
+    return `total=${b?.total ?? 'x'}|${(b?.items ?? []).map((i) => i.id).sort().join(',')}`;
   },
   hayDatos: (res) => (((res.body as unknown as { items?: unknown[] })?.items?.length) ?? 0) > 0,
 };
@@ -683,6 +692,9 @@ const REGISTRO: readonly AxisRow[] = [
   //   open(buy)+accepted+kept. super_admin ⇒ `auth:'admin'` (el admin E2E es super_admin, e2e-fixtures.ts).
   { route: 'GET /admin/pricing/review-queue', param: 'status', clazz: 'E', allowed: Object.values(PriceReviewStatus), valid: 'accepted', alterno: 'kept', auth: 'admin', echoValue: false },
   { route: 'GET /admin/pricing/review-queue', param: 'axis', clazz: 'E', allowed: Object.values(PriceAxis), valid: 'sell', alterno: 'buy', auth: 'admin', echoValue: false },
+  // ⭐ C-EQ-1 §SPEI-NADA-SALE-SOLO (API_CONTRACT_SPEI_EXCEDENTE §3, 9a7a249e) — `GET /admin/spei-excesses`: `status` (E, default `open`, `all` explícito) y `reason` (E, sin filtro si falta).
+  { route: 'GET /admin/spei-excesses', param: 'status', clazz: 'E', allowed: SPEI_EXCESS_STATUS_FILTERS, valid: 'resolved', alterno: 'returned', obs: OBS_SPEI_EXCESS, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
+  { route: 'GET /admin/spei-excesses', param: 'reason', clazz: 'E', allowed: SPEI_EXCESS_REASONS, valid: 'late', alterno: 'excess', obs: OBS_SPEI_EXCESS, auth: 'admin', echoValue: false, filaEn0Q: 'transcrita' },
   {
     route: 'GET /admin/pricing/bounties',
     param: 'state',
@@ -1170,6 +1182,8 @@ const CEQ1_SNAPSHOT_CENTS = [990_010, 990_020, 990_030];
 //   `?axis=sell|buy` discrimine; accepted+kept para que `?status=accepted|kept` difieran de la base y
 //   entre sí.
 const CEQ1_REVIEW_PROPOSED = [990_401, 990_402, 990_403, 990_404];
+// ⭐ C-EQ-1 §SPEI-NADA-SALE-SOLO — cuatro `SpeiExcess` propios (Customer sentinela `cus_ceq1_*`): open/excess, open/late, resolved, returned.
+const CEQ1_SPEI_CUSTOMERS = ['cus_ceq1_a', 'cus_ceq1_b', 'cus_ceq1_c', 'cus_ceq1_d'];
 
 /** ⭐ (h) §M4-SHIP — el helper del stream que sembró los siete ejes; se limpia por ids en `limpiarFixture`. */
 let prep: ShipPrepDb | null = null;
@@ -1191,6 +1205,7 @@ async function limpiarFixture(h: E2EHarness): Promise<void> {
   await h.prisma.auditLog.deleteMany({ where: { action: { startsWith: 'CEQ1-' } } });
   // ⭐ `C-EQ-1` v1.91⟨precios⟩ — los casos de revisión del candado, por `proposedMxnCents` sentinela.
   await h.prisma.priceReviewCase.deleteMany({ where: { proposedMxnCents: { in: CEQ1_REVIEW_PROPOSED } } });
+  await h.prisma.speiExcess.deleteMany({ where: { stripeCustomerId: { in: CEQ1_SPEI_CUSTOMERS } } });
   // ⭐ §PISO-COSTO F3 — los dos SKU del fixture (s), por prefijo de `skuKey`.
   await h.prisma.costFloorSku.deleteMany({ where: { skuKey: { startsWith: 'CEQ1-CF-' } } });
   await h.prisma.inventoryItem.deleteMany({ where: { folio: { startsWith: 'CEQ1-' } } });
@@ -1657,6 +1672,16 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
       { cardId: card.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'reverse_holo', axis: 'buy', proposedMxnCents: CEQ1_REVIEW_PROPOSED[1], baselineMxnCents: 200, jumpFactorMilli: 55_000, sourceCount: 1, familyCount: 1, consensus: false, quotesSnapshot: quotesSnap, status: 'open' },
       { cardId: card.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', axis: 'sell', proposedMxnCents: CEQ1_REVIEW_PROPOSED[2], baselineMxnCents: 150, jumpFactorMilli: 20_000, sourceCount: 2, familyCount: 2, consensus: true, quotesSnapshot: quotesSnap, status: 'accepted', resolvedAction: 'accept', resolvedAt: new Date() },
       { cardId: card.id, productType: 'raw', gradeKey: 'raw:NM', finish: 'first_edition_holofoil', axis: 'sell', proposedMxnCents: CEQ1_REVIEW_PROPOSED[3], baselineMxnCents: 300, jumpFactorMilli: 10_000, sourceCount: 1, familyCount: 1, consensus: false, quotesSnapshot: quotesSnap, status: 'kept', resolvedAction: 'keep', resolvedAt: new Date() },
+    ],
+  });
+
+  // (p2) ⭐ C-EQ-1 §SPEI-NADA-SALE-SOLO — `GET /admin/spei-excesses?status=`/`?reason=`: la base (status default = `open`) trae dos (excess + late); `?reason=late|excess` discrimina; `resolved`/`returned` difieren.
+  await h.prisma.speiExcess.createMany({
+    data: [
+      { stripeCustomerId: CEQ1_SPEI_CUSTOMERS[0], reason: 'excess', amountCents: 10_100, status: 'open' },
+      { stripeCustomerId: CEQ1_SPEI_CUSTOMERS[1], reason: 'late', amountCents: 10_200, status: 'open' },
+      { stripeCustomerId: CEQ1_SPEI_CUSTOMERS[2], reason: 'excess', amountCents: 10_300, status: 'resolved', note: 'ceq1', resolvedAt: new Date() },
+      { stripeCustomerId: CEQ1_SPEI_CUSTOMERS[3], reason: 'late', amountCents: 10_400, status: 'returned' },
     ],
   });
 
@@ -2341,7 +2366,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // (clase L, los MISMOS literales que el panel, `sales-period.ts`), SIN fila propia en la tabla de §0-Q punto 4 ⇒ PENDIENTE-ARQUITECTO (bajan a 19 cuando la escriba).
     // §BOVEDA-WA-ACC 2.6f BWA-42 — 136 → **137** y 26 fijo: `state` de `GET /admin/vault-accessory-missing` (clase L, `transcrita`: contrato §2.6f).
     // §CS-CONTACTOS-ORDEN CSC-5 — 134 → **136** y 26 fijo: `sort` de `GET /admin/card-show/contacts` y de su `export.csv` (clase ORDEN, anexo ⇒ `transcrita`).
-    expect(REGISTRO.length).toBe(137);
+    // ⭐ C-EQ-1 §SPEI-NADA-SALE-SOLO — 137 → **139** y 26 fijo: `status` y `reason` de `GET /admin/spei-excesses` (clase E, `transcrita`: API_CONTRACT_SPEI_EXCEDENTE §3, 9a7a249e).
+    expect(REGISTRO.length).toBe(139);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(26);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con

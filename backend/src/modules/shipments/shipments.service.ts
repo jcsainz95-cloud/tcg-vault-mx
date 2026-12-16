@@ -2157,16 +2157,16 @@ export class ShipmentsService {
   }
 
   /**
-   * 💰 §BOVEDA-LAK 4.5 (BLK-13..16) — cancelar un retiro que se RECOGE en Lak. Un solo cuerpo para el cliente (`ownerId`, `solicitado|picking`) y el
-   * staff (`staff`, solo `picking`). Sin dinero (no hubo cobro): ⛔ ni PaymentIntent ni reembolso ni paquetería. Candado de la fila + CAS con la
+   * 💰 §BOVEDA-LAK 4.5 (BLK-13..16) — cancelar un retiro que se RECOGE en Lak. Un solo cuerpo para el cliente (`ownerId`) y el
+   * staff (`staff`), ambos en `solicitado|picking` (BLK-13b). `won` = este llamado ganó el CAS (el staff audita solo si ganó). Sin dinero (no hubo cobro): ⛔ ni PaymentIntent ni reembolso ni paquetería. Candado de la fila + CAS con la
    * precondición en el `WHERE`; piezas y accesorios no reembolsados ni faltantes vuelven a custodia (`returnWithdrawnToCustody`). Idempotente:
    * ya `cancelado` ⇒ 200 sin efectos ni correo. El correo «Retiro cancelado» sale post-commit, solo al ganador.
    * Ajeno o inexistente ⇒ `404 SHIPMENT_NOT_FOUND`; no `pickup_lak` o fuera de estado ⇒ `409 SHIPMENT_NOT_CANCELABLE`.
    */
-  async cancelPickup(id: string, scope: { ownerId: string } | { staff: true }): Promise<{ id: string; status: 'cancelado' }> {
+  async cancelPickup(id: string, scope: { ownerId: string } | { staff: true }): Promise<{ id: string; status: 'cancelado'; won: boolean }> {
     const notFound = () => BusinessException.notFound('SHIPMENT_NOT_FOUND', 'Shipment not found');
     const notCancelable = (status: string) => BusinessException.conflict('SHIPMENT_NOT_CANCELABLE', 'This shipment cannot be cancelled', { status });
-    const allowed: ShipmentStatus[] = 'ownerId' in scope ? ['solicitado', 'picking'] : ['picking'];
+    const allowed: ShipmentStatus[] = ['solicitado', 'picking']; // §4.5 (BLK-13b): cliente y staff, mismos estados
     const result = await this.prisma.$transaction(
       async (tx) => {
         const head = await tx.shipmentRequest.findUnique({ where: { id }, select: { id: true, userId: true, orderId: true } });
@@ -2184,7 +2184,7 @@ export class ShipmentsService {
       { maxWait: 10_000, timeout: 30_000 },
     );
     if (result.won) await this.pickup?.sendCancelledForShipment(id);
-    return { id, status: 'cancelado' };
+    return { id, status: 'cancelado', won: result.won };
   }
 
   /**

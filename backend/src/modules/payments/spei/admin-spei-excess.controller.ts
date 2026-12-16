@@ -4,7 +4,9 @@ import { IsString, MaxLength, MinLength } from 'class-validator';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { MoneyOut } from '../../../common/decorators/money-out.decorator';
 import { Roles } from '../../../common/decorators/roles.decorator';
+import { parseEnumFilter } from '../../../common/enum-filter';
 import { AuditService } from '../../audit/audit.service';
+import { SPEI_EXCESS_REASONS, SPEI_EXCESS_STATUS_FILTERS } from './spei-excess.constants';
 import { SpeiService } from './spei.service';
 
 export class ResolveExcessDto {
@@ -27,7 +29,10 @@ export class AdminSpeiExcessController {
   @Get()
   @Header('Cache-Control', 'no-store')
   list(@Query('status') status?: string, @Query('reason') reason?: string, @Query('page') page?: string, @Query('pageSize') pageSize?: string) {
-    return this.spei.listExcesses({ status, reason, page: page ? Number(page) || 1 : 1, pageSize: pageSize ? Number(pageSize) || 25 : 25 });
+    // C-EQ-1 (clase E, §0-Q): `status` ausente/vacío ⇒ `open`, `all` explícito; `reason` ausente/vacío ⇒ sin filtro; fuera de dominio ⇒ 400 {field, allowed}.
+    const parsedStatus = parseEnumFilter('status', status, SPEI_EXCESS_STATUS_FILTERS) ?? 'open';
+    const parsedReason = parseEnumFilter('reason', reason, SPEI_EXCESS_REASONS);
+    return this.spei.listExcesses({ status: parsedStatus, reason: parsedReason, page: page ? Number(page) || 1 : 1, pageSize: pageSize ? Number(pageSize) || 25 : 25 });
   }
 
   @Post(':id/return')

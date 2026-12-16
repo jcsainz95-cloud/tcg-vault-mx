@@ -343,12 +343,12 @@ export class AdminShipmentsController {
     return res;
   }
 
-  /** §BOVEDA-LAK 4.5 (BLK-13..16) — «Cancelar retiro» (operador+): solo un `pickup_lak` en `picking`. Sin dinero; idempotente. */
+  /** §BOVEDA-LAK 4.5 (BLK-13..16) — «Cancelar retiro» (operador+): un `pickup_lak` en `solicitado|picking` (BLK-13b). Sin dinero; idempotente (la auditoría se escribe solo al ganar). */
   @Post(':id/cancel-pickup')
   @HttpCode(200)
   async cancelPickup(@Param('id') id: string, @CurrentUser() user: { id: string; role: Role }) {
-    const res = await this.shipments.cancelPickup(id, { staff: true });
-    await this.audit.log({ actorUserId: user.id, actorRole: user.role, action: 'shipment.cancel_pickup', entityType: 'ShipmentRequest', entityId: id, after: { to: 'cancelado' } });
+    const { won, ...res } = await this.shipments.cancelPickup(id, { staff: true });
+    if (won) await this.audit.log({ actorUserId: user.id, actorRole: user.role, action: 'shipment.cancel_pickup', entityType: 'ShipmentRequest', entityId: id, after: { to: 'cancelado' } });
     return res;
   }
 

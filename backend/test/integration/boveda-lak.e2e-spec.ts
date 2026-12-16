@@ -619,13 +619,21 @@ describe('💰 §BOVEDA-LAK — recoger en Lak un retiro de bóveda (Postgres re
         expect(rc[0].text).not.toMatch(/reembols/i);
       });
 
-      it('BLK-13: en `solicitado` el DUEÑO cancela (200) y el staff NO (409 SHIPMENT_NOT_CANCELABLE); el staff cancela en `picking` y vuelve a custodia solo lo no faltante', async () => {
+      it('BLK-13b: en `solicitado` el staff TAMBIÉN cancela (200, custodia de vuelta, UNA auditoría aunque se repita) y el dueño igual; el staff cancela en `picking` y vuelve a custodia solo lo no faltante', async () => {
         const a = await mk();
         await h.prisma.shipmentRequest.update({ where: { id: a.id }, data: { status: 'solicitado', pickingAt: null } });
-        expect(code(await cancelStaff(a.id))).toBe('409:SHIPMENT_NOT_CANCELABLE');
-        expect((await rowOf(a.id)).status).toBe('solicitado');
+        expect(code(await cancelStaff(a.id))).toBe('200:');
+        expect((await rowOf(a.id)).status).toBe('cancelado');
+        expect(await custody(a.w.paid!.orderId)).toBe(3);
+        expect(code(await cancelStaff(a.id))).toBe('200:'); // repetición ⇒ idempotente
         expect(code(await cancelMine(a.id, a.w.c.token))).toBe('200:');
         expect(await custody(a.w.paid!.orderId)).toBe(3);
+        expect(await h.prisma.auditLog.count({ where: { action: 'shipment.cancel_pickup', entityId: a.id } })).toBe(1);
+        const s2 = await mk();
+        await h.prisma.shipmentRequest.update({ where: { id: s2.id }, data: { status: 'solicitado', pickingAt: null } });
+        expect(code(await cancelMine(s2.id, s2.w.c.token))).toBe('200:');
+        expect(code(await cancelStaff(s2.id))).toBe('200:'); // ya cancelado por el dueño ⇒ el staff no audita nada
+        expect(await h.prisma.auditLog.count({ where: { action: 'shipment.cancel_pickup', entityId: s2.id } })).toBe(0);
         const b = await mk();
         const row0 = await rowOf(b.id);
         expect((await mark(b.id, row0.vaultAccessoryLines[0].id, { prepStatus: 'missing', missingQty: 1, missingReason: 'damaged' })).status).toBe(200);

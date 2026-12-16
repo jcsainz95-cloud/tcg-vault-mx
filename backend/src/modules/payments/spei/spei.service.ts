@@ -524,7 +524,8 @@ export class SpeiService {
     // FASE 1 (transacción corta, con el candado): lee el saldo, calcula y CREA la fila `processing` con su llave de idempotencia. Commit ANTES de llamar a Stripe
     // (SPEI-LOCK-1): si Stripe tarda más que el timeout de la transacción o el proceso muere, el reembolso nunca queda sin fila. El candado se toma con `try`:
     // quien no lo obtiene NO espera con una conexión retenida (24 clics en paralelo con Stripe lento no agotan el pool); espera fuera de la BD a que aparezca la fila.
-    const created = await this.prisma.$transaction(
+    const attempt = () =>
+      this.prisma.$transaction(
       async (tx): Promise<{ id: string } | { kind: 'busy' } | { kind: 'repeat' }> => {
         const [{ locked }] = await tx.$queryRaw<{ locked: boolean }[]>`SELECT pg_try_advisory_xact_lock(${SPEI_RETURN_NAMESPACE}::int, hashtext(${ex.stripeCustomerId})) AS locked`;
         if (!locked) return { kind: 'busy' };
@@ -554,15 +555,19 @@ export class SpeiService {
       },
       { maxWait: 10_000, timeout: 60_000 },
     );
-    if ('kind' in created) {
-      // Otro clic (o proceso) la está creando o ya la creó: se espera FUERA de la BD a que aparezca la fila y se devuelve esa (idempotente).
-      const deadline = Date.now() + 15_000;
-      for (;;) {
+    // Quien no obtuvo el candado espera FUERA de la BD: si aparece la fila ⇒ la devuelve (idempotente); si el dueño del candado FALLÓ (409/503 y rollback, sin fila),
+    // reintenta la fase 1 y recibe ese mismo error determinista (SPEI_EXCESS_CLOSED, NOT_RETURNABLE…) en vez de un 503 genérico. Solo si tras 15 s el candado sigue ocupado ⇒ 503 «reintenta».
+    const deadline = Date.now() + 15_000;
+    let created = await attempt();
+    while ('kind' in created) {
+      const until = Math.min(deadline, Date.now() + 1_000);
+      while (Date.now() < until) {
         const r = await this.prisma.speiBalanceReturn.findUnique({ where: { stripeTxnId: txnKey } });
         if (r) return shape(r, true);
-        if (Date.now() >= deadline) throw BusinessException.retriable('BUSY_TRY_AGAIN', 'Another return of this balance is in progress; try again.');
         await new Promise((res) => setTimeout(res, 100));
       }
+      if (Date.now() >= deadline) throw BusinessException.retriable('BUSY_TRY_AGAIN', 'Another return of this balance is in progress; retry in a few seconds.');
+      created = await attempt();
     }
     // FASE 2: la llamada a Stripe, FUERA de la transacción y del candado (misma llave `spei-return-manual:{id}`); FASE 3: cierre corto con CAS (`requestReturn`).
     // Mientras tanto la fila `processing` cuenta como «en vuelo» en `returnPlan`: ningún evento/barrido marca ni devuelve ese dinero otra vez.
@@ -591,8 +596,9 @@ export class SpeiService {
 
   /** Lista «Saldos a favor SPEI» (§3): cliente, folio, motivo, monto, fecha, días abierto, estado; + total abierto. */
   async listExcesses(q: { status?: string; reason?: string; page?: number; pageSize?: number }) {
-    const status = ['open', 'resolved', 'returned', 'transferred'].includes(q.status ?? '') ? q.status : q.status === 'all' ? undefined : 'open';
-    const reason = ['excess', 'partial_expired', 'late', 'orphan'].includes(q.reason ?? '') ? q.reason : undefined;
+    // `status`/`reason` ya vienen validados por el controlador (C-EQ-1): aquí solo se traduce `all` ⇒ sin filtro.
+    const status = q.status === 'all' ? undefined : q.status ?? 'open';
+    const reason = q.reason;
     const pageSize = Math.min(100, Math.max(1, q.pageSize ?? 25));
     const page = Math.max(1, q.page ?? 1);
     const where = { ...(status ? { status } : {}), ...(reason ? { reason } : {}) };

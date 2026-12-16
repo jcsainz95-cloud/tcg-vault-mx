@@ -192,6 +192,25 @@ describe('E2E — §SPEI correcciones de los gates', () => {
       expect((await rowsOf(o.customerId))[0]).toMatchObject({ stripeTxnId: `manual:${ex!.id}`, amountCents: 2500, status: 'returned' });
     });
 
+    it('«Devolver» simultáneo cuando quien tiene el candado FALLA con 409: los que esperan reciben ese MISMO 409 al reintentar (no 503 BUSY_TRY_AGAIN)', async () => {
+      h.stripe.balanceReturnOutcome = 'succeeded';
+      const o = await speiOrder();
+      h.stripe.fundSpei(o.customerId, o.order.totalCents + 2500);
+      await spei().markBalance(o.customerId, 'f409-0');
+      const ex = (await openExcess(o.customerId))!;
+      const st = h.stripe as any;
+      const origRead = st.getCustomerCashBalanceCents.bind(h.stripe);
+      st.getCustomerCashBalanceCents = async () => { await sleep(600); return 0; }; // el saldo ya no existe ⇒ 409 SPEI_EXCESS_NOT_RETURNABLE bajo el candado
+      try {
+        const clicks = await Promise.all([1, 2, 3].map(() => h.api('POST', `/admin/spei-excesses/${ex.id}/return`, { token: adminToken })));
+        expect(clicks.map((c) => `${c.status}:${c.body?.error?.code}`)).toEqual(Array(3).fill('409:SPEI_EXCESS_NOT_RETURNABLE'));
+      } finally {
+        st.getCustomerCashBalanceCents = origRead;
+      }
+      expect(await rowsOf(o.customerId)).toHaveLength(0);
+      expect(callsOf(o.customerId)).toHaveLength(0);
+    });
+
     it('SPEI-RACE-DEVOLUCION (determinista): lectura de saldo VIEJA (anterior a la baja de Stripe) con la fila 1 ya `returned` ⇒ UNA fila y UNA llamada, porque la llamada a Stripe va bajo el mismo candado', async () => {
       h.stripe.balanceReturnOutcome = 'succeeded';
       const o = await speiOrder();
