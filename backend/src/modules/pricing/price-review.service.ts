@@ -28,7 +28,7 @@ import {
   utcDayDiff,
 } from '../../common/robust-market';
 import { MAIL_PORT, MailPort } from '../mail/mail.port';
-import { eyebrowRow, headingRow, mailShell, proseRow, spacerRow } from '../buylist/mail-shell';
+import { appUrl, ctaRows, eyebrowRow, headingRow, mailShell, proseRow, spacerRow } from '../buylist/mail-shell';
 import { OWNER_SELECT, isOwnerAccount } from '../spend-alerts/owner';
 import { PricingService } from './pricing.service';
 import { PRICE_WRITE_INGEST_TX_TIMEOUT_MS } from './price-write-lock';
@@ -60,6 +60,14 @@ export function representativeSourceOf(quotesSnapshot: unknown, proposedMxnCents
   const admitted = quotes.filter((q) => q && typeof q.source === 'string' && q.source !== 'manual');
   const exact = admitted.find((q) => q.priceMxnCents === proposedMxnCents);
   return exact?.source ?? admitted[0]?.source ?? 'tcgcsv_singles';
+}
+
+/** Correo «sin asentarse» diferido al final del barrido de la variante (FRENO-16). */
+interface StuckNotice {
+  nk: string;
+  age: number;
+  baseline: number;
+  proposed: number;
 }
 
 @Injectable()
@@ -129,22 +137,29 @@ export class PriceReviewService {
 
     // Candidato que el candado detuvo (0 ⇒ sin mercado, caso de obsolescencia §PRE (f)).
     const proposed = robust.robustMarketMxnCents ?? 0;
+    let stuck: StuckNotice | undefined; // FRENO-16: el correo «sin asentarse» sale al FINAL, con el caso vigente de la cadena
 
     // §FRENO-CADUCA: el freno retiene como máximo `PRICE_HOLD_MAX_DAYS`; con candidato estable publica y avisa.
     if (existing && proposed > 0 && decision.conservedMxnCents != null && decision.conservedMxnCents > 0) {
       const expired = await this.holdExpiry(key, axis, existing, proposed, decision.conservedMxnCents);
-      if (expired === 'closed') return null;
-      if (expired === 'held') return existing.id;
+      if (expired.outcome === 'closed') return null;
+      if (expired.outcome === 'held') return existing.id;
+      stuck = expired.stuck;
     }
 
     if (existing) {
       // Mismo candidato ⇒ nada que hacer (idempotente). Candidato distinto ⇒ el viejo pasa a
       // `superseded` y nace otro `open` (ARCHITECTURE §4.PRE (d), transición «llega un candidato nuevo»).
-      if (existing.proposedMxnCents === proposed) return existing.id;
-      await this.prisma.priceReviewCase.updateMany({
+      if (existing.proposedMxnCents === proposed) {
+        if (stuck) await this.sendStuck(key, stuck, existing.id);
+        return existing.id;
+      }
+      const sup = await this.prisma.priceReviewCase.updateMany({
         where: { id: existing.id, status: vigenteStatusWhere() },
         data: { status: PriceReviewStatus.superseded, resolvedAt: new Date() },
       });
+      // Carrera humano/barrido: el dueño resolvió el caso entre la lectura y este cierre ⇒ no reabrir con la base vieja.
+      if (sup.count !== 1) return null;
     }
 
     // §FRENO-CADUCA (carrera humano/barrido): el caso vigente se resolvió (a mano o por caducidad) DESPUÉS de que este barrido leyó
@@ -191,7 +206,16 @@ export class PriceReviewService {
         { onlyWithRow: true },
       );
     }
+    if (stuck) await this.sendStuck(key, stuck, created.id);
     return created.id;
+  }
+
+  /** FRENO-16: correo «sin asentarse», una vez por cadena+edad por proceso (y `Idempotency-Key` del proveedor), con el caso vigente. */
+  private async sendStuck(key: ReviewVariantKey, s: StuckNotice, caseId: string): Promise<void> {
+    if (this.stuckNoticed.has(s.nk)) return;
+    if (this.stuckNoticed.size >= 5000) this.stuckNoticed.clear(); // tope de memoria; la `Idempotency-Key` cubre el resto
+    this.stuckNoticed.add(s.nk);
+    await this.noticeOwner(key, s.nk, 'Precio retenido sin asentarse', `lleva ${s.age} días retenido y el mercado aún no se asienta`, s.baseline, s.proposed, s.age, caseId);
   }
 
   /**
@@ -207,12 +231,12 @@ export class PriceReviewService {
     existing: { id: string; createdAt: Date; chainStartedAt: Date | null },
     proposed: number,
     baselineMxnCents: number,
-  ): Promise<'closed' | 'held' | 'continue'> {
+  ): Promise<{ outcome: 'closed' | 'held' | 'continue'; stuck?: StuckNotice }> {
     const now = new Date();
     const start = existing.chainStartedAt ?? existing.createdAt;
-    if (!(start instanceof Date)) return 'continue';
+    if (!(start instanceof Date)) return { outcome: 'continue' };
     const age = utcDayDiff(start, now);
-    if (age < PRICE_HOLD_MAX_DAYS) return 'continue';
+    if (age < PRICE_HOLD_MAX_DAYS) return { outcome: 'continue' };
 
     const chain = await this.prisma.priceReviewCase.findMany({
       where: {
@@ -227,32 +251,33 @@ export class PriceReviewService {
     const byDay = new Map<string, number>();
     for (const c of chain) byDay.set(c.createdAt.toISOString().slice(0, 10), c.proposedMxnCents);
     byDay.set(now.toISOString().slice(0, 10), proposed); // la captura de hoy
-    const stable = isStableCapture([...byDay.values()], PRICE_HOLD_STABLE_PCT);
+    // FRENO-15: VENTANA de los últimos 3 días UTC (hoy y los 2 anteriores), no la cadena completa.
+    const windowDays = [0, 1, 2].map((d) => new Date(now.getTime() - d * 86_400_000).toISOString().slice(0, 10));
+    const inWindow = windowDays.filter((d) => byDay.has(d)).map((d) => byDay.get(d) as number);
+    const stable = isStableCapture(inWindow, PRICE_HOLD_STABLE_PCT);
     const chainTag = `${key.cardId}:${key.productType}:${key.gradeKey}:${key.finish}:${start.toISOString()}`;
 
+    // FRENO-5: el precio a mano gana ANTES de cualquier correo.
+    const manual = await this.manualPriceActive(key);
     if (!stable) {
-      if (age === PRICE_HOLD_MAX_DAYS || age === 7) {
-        const nk = `price-hold-stuck:${chainTag}:${age}`;
-        if (!this.stuckNoticed.has(nk)) {
-          this.stuckNoticed.add(nk);
-          await this.noticeOwner(key, nk, 'Precio retenido sin asentarse', `lleva ${age} días retenido y el mercado aún no se asienta`, baselineMxnCents, proposed, age);
-        }
+      if (!manual && (age === PRICE_HOLD_MAX_DAYS || age === 7)) {
+        return { outcome: 'continue', stuck: { nk: `price-hold-stuck:${chainTag}:${age}`, age, baseline: baselineMxnCents, proposed } };
       }
-      return 'continue';
+      return { outcome: 'continue' };
     }
 
-    if (await this.manualPriceActive(key)) return 'held';
+    if (manual) return { outcome: 'held' };
 
     const claim = await this.prisma.priceReviewCase.updateMany({
       where: { id: existing.id, status: vigenteStatusWhere() },
       data: { status: PriceReviewStatus.superseded, resolvedAction: 'auto_expire', resolvedAt: now },
     });
-    if (claim.count !== 1) return 'closed'; // el dueño (o otro barrido) lo resolvió primero: no-op
+    if (claim.count !== 1) return { outcome: 'closed' };// el dueño (o otro barrido) lo resolvió primero: no-op
     if (key.cardProductId == null && key.sealedProductId == null) {
       void this.listingPrices.enqueueVariant('manual_price', { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish });
     }
     await this.noticeOwner(key, `price-hold-expire:${chainTag}`, 'Precio retenido liberado', `se publicó el precio nuevo tras ${age} días de retención`, baselineMxnCents, proposed, age);
-    return 'closed';
+    return { outcome: 'closed' };
   }
 
   /** Precio a mano vigente: override tier 0 de la referencia, override de venta de la variante (M-30) o precio por pieza. */
@@ -277,7 +302,7 @@ export class PriceReviewService {
   }
 
   /** Correo al dueño (idempotente por `idempotencyKey`). Nunca lanza: un fallo de correo no deshace el cierre. */
-  private async noticeOwner(key: ReviewVariantKey, idempotencyKey: string, subject: string, what: string, baseCents: number, newCents: number, days: number): Promise<void> {
+  private async noticeOwner(key: ReviewVariantKey, idempotencyKey: string, subject: string, what: string, baseCents: number, newCents: number, days: number, caseId?: string): Promise<void> {
     try {
       if (!this.mail) return;
       const owners = (await this.prisma.user.findMany({ where: { isOwner: true }, select: OWNER_SELECT })).filter((u) => isOwnerAccount(u));
@@ -286,14 +311,16 @@ export class PriceReviewService {
         return;
       }
       const card = await this.prisma.card.findUnique({ where: { id: key.cardId }, select: { name: true, number: true, set: { select: { name: true } } } });
-      const mxn = (c: number): string => `MX$${(c / 100).toFixed(2)}`;
+      const mxn = (c: number): string => `MX$${String(Math.floor(c / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(c % 100).padStart(2, '0')}`;
       const name = card ? `${card.name} ${card.number} (${card.set.name})` : key.cardId;
-      const text = `${name}, ${key.finish}: ${what}. Precio retenido: ${mxn(baseCents)}. Precio del mercado hoy: ${mxn(newCents)}. Días: ${days}. Si no estás de acuerdo, pon un «Precio a mano» en Precios por revisar.`;
+      const text = `${name}, ${key.finish}: ${what}. Precio retenido: ${mxn(baseCents)}. Precio del mercado hoy: ${mxn(newCents)}. Días: ${days}.${caseId ? ` Caso: ${caseId}.` : ''} Si no estás de acuerdo, pon un «Precio a mano» en Precios por revisar.`;
+      // Enlace a la página del panel (SDX-I-8: sin consulta ni token); el ancla lleva a «Precios por revisar». Solo si hay caso vigente.
+      const url = caseId ? appUrl('admin/m10', 'es') : undefined;
       const html = mailShell({
         locale: 'es',
         title: subject,
         preheader: text.slice(0, 90),
-        blocks: [eyebrowRow('PRECIOS', null), headingRow(subject, 22), spacerRow(24), proseRow(text)],
+        blocks: [eyebrowRow('PRECIOS', null), headingRow(subject, 22), spacerRow(24), proseRow(text), ...(url ? [spacerRow(16), ctaRows(`${url}#precios-por-revisar`, 'Ver precios por revisar')] : [])],
         footerWhy: 'Aviso interno para el dueño de la tienda.',
       });
       for (const o of owners) await this.mail.send({ to: o.email as string, subject, html, text, idempotencyKey });

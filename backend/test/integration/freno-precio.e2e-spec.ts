@@ -20,6 +20,7 @@ import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { SettingsService } from '../../src/modules/settings/settings.service';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { SEALED_SALE_PRICE_INCLUDE } from '../../src/common/money';
+import { PrismaService } from '../../src/prisma/prisma.service';
 
 jest.setTimeout(120_000);
 
@@ -216,7 +217,7 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     expect(await live(A)).toBe(P_CAND); // publica el mercado nuevo, no la base
     const mails = mailsOf(k);
     expect(mails).toHaveLength(1);
-    expect(mails[0].text).toContain('MX$1685.04');
+    expect(mails[0].text).toContain('MX$1,685.04');
     expect(mails[0].text).toContain('MX$140.50');
   });
 
@@ -267,6 +268,13 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     expect((await cases(k3)).some((c) => c.resolvedAction === 'auto_expire')).toBe(false);
     expect(mailsOf(k3)).toHaveLength(1);
     expect(mailsOf(k3)[0].subject).toContain('sin asentarse');
+    // FRENO-16: el correo apunta al caso VIGENTE (open/kept) de la cadena, nunca al superseded; montos con separador de miles.
+    const vigentes = (await cases(k3)).filter((c) => c.status === 'open' || c.status === 'kept');
+    expect(mailsOf(k3)[0].text).toContain(`Caso: ${vigentes[0].id}.`);
+    for (const c of (await cases(k3)).filter((x) => x.status === 'superseded')) expect(mailsOf(k3)[0].text).not.toContain(c.id);
+    expect(mailsOf(k3)[0].text).toContain('MX$1,685.04');
+    expect(mailsOf(k3)[0].text).toContain('MX$200.00');
+    expect(mailsOf(k3)[0].html).toContain('/es/admin/m10#precios-por-revisar');
     const k7 = await held({ ageDays: 7, proposals: [14_000, 20_000, 14_000, 20_000, 14_000, 20_000, 14_000], todayCents: 20_000 });
     await sweep(k7);
     expect(mailsOf(k7)).toHaveLength(1);
@@ -278,6 +286,41 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
     expect(isStableCapture([14_000])).toBe(false);
     expect(isStableCapture([14_000, 14_000])).toBe(true);
     expect(isStableCapture([14_000, 20_000])).toBe(false);
+  });
+
+  it('FRENO-15: una captura atípica el día 0 y 8 días estables ⇒ publica a más tardar el día 4 (ventana de 3 días)', async () => {
+    const k = await held({ ageDays: 4, proposals: [40_000, CAND, CAND, CAND] });
+    await sweep(k);
+    expect(last(await cases(k))).toMatchObject({ status: 'superseded', resolvedAction: 'auto_expire' });
+    expect(mailsOf(k)).toHaveLength(1);
+    expect(mailsOf(k)[0].subject).toContain('liberado');
+    // Con atípica DENTRO de la ventana sigue sin publicar.
+    const j = await held({ ageDays: 4, proposals: [CAND, CAND, 40_000, CAND], todayCents: CAND });
+    await sweep(j);
+    expect((await cases(j)).some((c) => c.resolvedAction === 'auto_expire')).toBe(false);
+  });
+
+  it('FRENO-5: precio a mano vigente con mercado sin asentarse ⇒ 0 correos (ni «sin asentarse»)', async () => {
+    const k = await held({ ageDays: 3, proposals: [14_000, 20_000, 14_000], todayCents: 20_000 });
+    await h.prisma.variantPriceOverride.create({ data: { cardId: k, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', sellOverrideCents: 99_900 } });
+    await sweep(k);
+    expect(mailsOf(k)).toHaveLength(0);
+  });
+
+  it('FRENO-7 (carrera determinista): el dueño acepta entre la lectura del barrido y su cierre ⇒ 0 reaperturas', async () => {
+    const prisma = h.app.get(PrismaService);
+    for (let i = 0; i < 5; i += 1) {
+      const k = await held({ ageDays: 1, proposals: [20_000], todayCents: CAND });
+      const orig = prisma.priceReviewCase.findFirst.bind(prisma.priceReviewCase);
+      const spy = jest.spyOn(prisma.priceReviewCase, 'findFirst').mockImplementationOnce(((args: never) =>
+        (orig(args) as unknown as Promise<{ id: string } | null>).then(async (row) => {
+          if (row) await h.api('POST', `/admin/pricing/review-queue/${row.id}/resolve`, { token: admin, json: { action: 'accept' } });
+          return row;
+        })) as never);
+      await sweep(k);
+      spy.mockRestore();
+      expect((await cases(k)).filter((c) => c.status === 'open' || c.status === 'kept')).toHaveLength(0);
+    }
   });
 
   describe('FRENO-5: el precio a mano gana siempre', () => {
@@ -350,7 +393,10 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
       }),
     );
     for (const v of ks) {
-      const tail = (await cases(v)).filter((c) => c.status !== 'superseded' || c.resolvedAction === 'auto_expire');
+      const all = await cases(v);
+      const tail = all.filter((c) => c.status !== 'superseded' || c.resolvedAction === 'auto_expire');
+      expect(all.filter((c) => c.status === 'open' || c.status === 'kept')).toHaveLength(0); // 0 reaperturas
+      expect(all).toHaveLength(3); // ningún caso nuevo
       const closed = last(await cases(v))!;
       if (closed.status === 'accepted') {
         expect(mailsOf(v)).toHaveLength(0);
@@ -359,10 +405,10 @@ describe('E2E — §FRENO-CADUCA: el freno retiene máximo 3 días (FRENO-1…9)
         expect(closed).toMatchObject({ status: 'superseded', resolvedAction: 'auto_expire' });
         expect(mailsOf(v)).toHaveLength(1);
       }
-      expect(tail.length).toBeLessThanOrEqual(2);
+      expect(tail).toHaveLength(1); // exactamente un cierre ganador
     }
     expect(sweepWins + humanWins).toBe(30);
-    expect(humanWins).toBeGreaterThan(-1);
+    expect(humanWins).toBeLessThanOrEqual(30);
   });
 
   it('FRENO-8: con caducidad la compra deja de estar bloqueada y cotiza sobre el precio publicado', async () => {
