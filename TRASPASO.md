@@ -7,27 +7,28 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 `HECHOS.md` (las últimas ~15 filas son de hoy) e índice de `PENDIENTES.md`. Rama de trabajo: `claude/exciting-mayer-kcarzm` (contiene `claude/charming-fermat-mek5o5`, que es el head de la PR #199: **ojo**, una sesión nueva arranca desde `production` y ve un TRASPASO viejo; hay que traer esta rama).
 
 ## 1 · Abierto ahora
-- **PR #199 (freno de precios de 3 días) → `production`.** Código aprobado por qa y seguridad-lead (head de código
-  97d44f9d); CI 100/100 en verde sobre 97d44f9d. El 2026-12-16 se le sumaron 11 commits SOLO de documentos
-  (HECHOS, contratos TCGPLAYER_DIRECTO y AUTOENLACE_WOTC, DECISIONES) hasta ea3a0cd9 ⇒ CI corre de nuevo.
-  Vigilar CI (suscribirse con `subscribe_pr_activity`). 2026-12-16 14:46: rojo 1/39 en `measurement-e2e (on)` por una foto de `images.pokemontcg.io` a 61.9 s (PENDIENTES E2E-MED-LOAD, no es del freno); se permite UNA repetición del job. `piso-costo-rendimiento.e2e-spec.ts:196` es una
-  medición de tiempo que falló 1 vez y pasó al re-correr. El botón es del dueño. Tras el merge: medir prod y
-  fila HECHOS «#199 publicado»; recordarle que el 1.er barrido puede liberar varios precios (un correo cada
-  uno) y que el Mewtwo VSTAR pgo-31 debe bajar de MX$2,088.
+- **PR #199 (freno de precios de 3 días) → `production`: EN VERDE, falta el botón del dueño.** Head 418712b3
+  (código de freno aprobado por qa y seguridad-lead + arreglo solo de pruebas E2E-MED-LOAD): 103/103 checks,
+  `mergeable_state: clean` (medido 2026-12-16 16:01 UTC). Sesión suscrita a la PR. Tras el merge: medir prod
+  (Railway/Vercel `success`, health 200), fila HECHOS «#199 publicado», y recordarle al dueño que el 1.er
+  barrido puede liberar varios precios (un correo cada uno) y que el Mewtwo VSTAR pgo-31 debe bajar de MX$2,088.
 
-## 2 · Motor de precios — Fable ya midió; falta la decisión del dueño
-- La llave de PPT ya está en el entorno «Internet Access» (variable `POKEMONPRICETRACKER_API_KEY`); no pedirla.
-- Resultado (HECHOS, última fila del 2026-12-16 «PPT NO es un tercer mercado independiente»): eBay sin gradear
-  0/77; precio = eco de TCGplayer 115/118; Gym Heroes/Challenge con un solo mercado 56/56; PPT sí sirve de
-  historia de 90 días y techo por ventas gradeadas (×100 y ×10 frenados 54/54 en la muestra). El informe vivía
-  en un scratchpad efímero: **rehacerlo** si hace falta (243 créditos).
-- **Preguntado al dueño el 2026-12-16, sin respuesta aún:** A (PPT como «memoria y techo», sin proveedor nuevo,
-  2 lotes con qa + seguridad-lead) o B (A + medir un mercado de eBay sin gradear, p. ej. PriceCharting, antes de
-  pagarlo); si se cancela el lote «TCGplayer directo» (Fable: cuarta tubería del mismo mercado); y la licencia
-  de PPT (su página pide plan Business US$99/mes para poner precio a inventario).
-- **En pausa hasta esa decisión:** lote «TCGplayer directo» (`docs/API_CONTRACT_TCGPLAYER_DIRECTO.md`) y lote WotC
-  §15 (`docs/API_CONTRACT_AUTOENLACE_WOTC.md`; §15.7 revocado). No hay código de ellos en ninguna rama.
-- Mientras tanto: el dueño cotiza a mano las cartas WotC del buylist.
+## 2 · Motor de precios — §PPT-MEMORIA-TECHO (decidido por el dueño el 2026-12-16; ver HECHOS, últimas filas)
+- Decisiones: se queda con PokemonPriceTracker (opción A, «memoria y techo» de TCGplayer, sin proveedor nuevo);
+  sigue con la licencia actual; 18 000 créditos/día para la memoria (sin quitarle a lo que ya corre).
+  Sin respuesta: N2, cancelar «TCGplayer directo» (en pausa; `docs/API_CONTRACT_TCGPLAYER_DIRECTO.md`).
+- Contrato: `docs/API_CONTRACT_PPT_MEMORIA_TECHO.md` (PPT-1..24). Lotes: **1+1b «Casado exacto»** (PPT-1..5,
+  22..24; sin migración) → **2 «Memoria y techo en sombra»** (migración aditiva; ≥ 7 días de sombra) →
+  **3 «Freno y liberación activos»** (ahí se liberan solas las WotC; hasta entonces el dueño las cotiza a mano).
+- **Lote 1+1b: código de backend en `claude/exciting-mayer-kcarzm` @ f33f1ab (commits e4a95d5, cccd306,
+  0508de4), en gates qa ∥ seguridad-lead lanzados el 2026-12-16 ~16:05 UTC, cada uno en su worktree
+  (`.claude/worktrees/`).** Si la sesión murió antes de sus veredictos: relanzar ambos sobre f33f1ab.
+- Efecto de negocio a explicar en la PR: una pieza publicada cuyo único precio era una fila PPT de carta sin
+  enlace deja de mostrarse en Compra y de recibir oferta de buylist hasta tener otra fuente (PPT-22).
+- **Antes de publicar el lote:** el dueño corre la consulta M1/M2 en Railway → Postgres → Data → Query
+  (`backend` la dejó en el informe; seguridad-lead valida que sea ligera; pedírsela a backend de nuevo si se
+  perdió: está descrita en el contrato §5). Publicar = PR de esta rama → `production` DESPUÉS de fusionada la #199.
+- La llave de PPT está en el entorno «Internet Access» (`POKEMONPRICETRACKER_API_KEY`); no pedirla.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
 1. Motor de precios (sección 2). 2. «Precios por revisar» en dos pestañas (FRENO-10..14). 3. Burbujas del
