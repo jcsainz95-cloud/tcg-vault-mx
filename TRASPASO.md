@@ -29,7 +29,10 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 - **Antes de publicar el lote:** el dueño corre la consulta v6 (un solo SELECT de lectura, 14 columnas m1..m8) en
   Railway → Postgres → Data → Query; ya se le dio en el chat el 2026-12-16 y aún no manda los números. Sin ellos
   no se le pide publicar (m4 debe ser 0; si m8 muestra muchas filas de más de 30 días, arquitecto sube la
-  ventana). Con qa R3 aprobado: abrir PR de esta rama → `production` y vigilarla.
+  ventana).
+- **PR #200 abierta en BORRADOR → `production` (2026-12-16), vigilada por eventos.** Está en borrador a propósito:
+  se pasa a «lista para revisión» solo cuando el dueño mande los 14 números y se anoten en `HECHOS.md`. Si CI
+  sale en rojo: diagnosticar y arreglar por el rol dueño. Una sesión nueva debe volver a suscribirse a la #200.
 - La llave de PPT está en el entorno «Internet Access» (`POKEMONPRICETRACKER_API_KEY`); no pedirla.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
