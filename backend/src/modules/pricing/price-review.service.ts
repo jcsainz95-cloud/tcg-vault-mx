@@ -12,13 +12,24 @@
  *   compra para NUNCA ofertar sobre un valor que el candado detuvo (§PRE.5, §DYN.5.9). La venta NO pasa por aquí: el cuerpo de
  *   venta lee el caso en su entrada (`SaleDecisionService.loadReferences` → `PricingService.saleRetentionFor`, v1.114).
  */
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { Finish, PriceAxis, PriceReviewStatus, ProductType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { BusinessException } from '../../common/business.exception';
 import { ErrorCode } from '../../common/error-codes';
-import { QuoteSnapshot, RobustResult, LockDecision } from '../../common/robust-market';
+import {
+  QuoteSnapshot,
+  RobustResult,
+  LockDecision,
+  PRICE_HOLD_MAX_DAYS,
+  PRICE_HOLD_STABLE_PCT,
+  isStableCapture,
+  utcDayDiff,
+} from '../../common/robust-market';
+import { MAIL_PORT, MailPort } from '../mail/mail.port';
+import { eyebrowRow, headingRow, mailShell, proseRow, spacerRow } from '../buylist/mail-shell';
+import { OWNER_SELECT, isOwnerAccount } from '../spend-alerts/owner';
 import { PricingService } from './pricing.service';
 import { PRICE_WRITE_INGEST_TX_TIMEOUT_MS } from './price-write-lock';
 import { ListingPriceService } from './listing-price.service';
@@ -53,6 +64,10 @@ export function representativeSourceOf(quotesSnapshot: unknown, proposedMxnCents
 
 @Injectable()
 export class PriceReviewService {
+  private readonly logger = new Logger(PriceReviewService.name);
+  /** Avisos «sin asentarse» ya emitidos por este proceso (el correo además lleva `Idempotency-Key` del proveedor). */
+  private readonly stuckNoticed = new Set<string>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
@@ -60,6 +75,8 @@ export class PriceReviewService {
     // v1.114 (§DYN.5.9): abrir o renovar un caso encola `review_open` (solo las piezas con fila de la variante). OBLIGATORIO
     // (TL-DYN-4, misma clase que TL-DSC-5): sin él, un caso abierto no retendría la venta hasta el siguiente `daily`, en silencio.
     private readonly listingPrices: ListingPriceService,
+    // §FRENO-CADUCA: aviso al dueño. Opcional: sin puerto de correo el freno funciona igual.
+    @Optional() @Inject(MAIL_PORT) private readonly mail?: MailPort,
   ) {}
 
   private whereKey(k: ReviewVariantKey) {
@@ -113,6 +130,13 @@ export class PriceReviewService {
     // Candidato que el candado detuvo (0 ⇒ sin mercado, caso de obsolescencia §PRE (f)).
     const proposed = robust.robustMarketMxnCents ?? 0;
 
+    // §FRENO-CADUCA: el freno retiene como máximo `PRICE_HOLD_MAX_DAYS`; con candidato estable publica y avisa.
+    if (existing && proposed > 0 && decision.conservedMxnCents != null && decision.conservedMxnCents > 0) {
+      const expired = await this.holdExpiry(key, axis, existing, proposed, decision.conservedMxnCents);
+      if (expired === 'closed') return null;
+      if (expired === 'held') return existing.id;
+    }
+
     if (existing) {
       // Mismo candidato ⇒ nada que hacer (idempotente). Candidato distinto ⇒ el viejo pasa a
       // `superseded` y nace otro `open` (ARCHITECTURE §4.PRE (d), transición «llega un candidato nuevo»).
@@ -123,6 +147,23 @@ export class PriceReviewService {
       });
     }
 
+    // §FRENO-CADUCA (carrera humano/barrido): el caso vigente se resolvió (a mano o por caducidad) DESPUÉS de que este barrido leyó
+    // la base congelada. Decidir con ella abriría otro caso con la base vieja y resucitaría la retención: no-op (mañana reevalúa).
+    if (!existing && decision.conservedMxnCents != null) {
+      const justClosed = await this.prisma.priceReviewCase.findFirst({
+        where: {
+          ...this.whereKey(key),
+          axis,
+          baselineMxnCents: decision.conservedMxnCents,
+          resolvedAt: { gte: new Date(Date.now() - 5 * 60_000) },
+          OR: [{ status: { in: [PriceReviewStatus.accepted, PriceReviewStatus.manual] } }, { resolvedAction: 'auto_expire' }],
+        },
+        select: { id: true },
+      });
+      if (justClosed) return null;
+    }
+
+    const born = new Date();
     const created = await this.prisma.priceReviewCase.create({
       data: {
         ...this.whereKey(key),
@@ -135,6 +176,9 @@ export class PriceReviewService {
         consensus: robust.consensus,
         quotesSnapshot: robust.quotes as unknown as object,
         status: PriceReviewStatus.open,
+        // §FRENO-CADUCA: el caso que nace al sustituir a otro de la MISMA variante hereda su cadena; el primero = ahora.
+        createdAt: born,
+        chainStartedAt: existing ? (existing.chainStartedAt ?? existing.createdAt) : born,
       },
       select: { id: true },
     });
@@ -148,6 +192,114 @@ export class PriceReviewService {
       );
     }
     return created.id;
+  }
+
+  /**
+   * §FRENO-CADUCA (API_CONTRACT_FRENO_PRECIO) — 💰 caducidad del freno. Devuelve `closed` (caducó: caso `superseded/auto_expire`,
+   * el candidato rige y se avisó), `held` (precio a mano vigente: el caso queda intacto, sin aviso) o `continue` (sigue la lógica
+   * de siempre). Edad = días UTC desde `chainStartedAt`; estable = capturas diarias (una por día UTC, incluida la de hoy) ≥ 2 y
+   * todas ±`PRICE_HOLD_STABLE_PCT` % de su mediana. El cierre es un `updateMany` condicionado a «vigente»: lo comparte con
+   * `resolve()` (gana quien llega primero; el otro es no-op ⇒ 0 doble publicación, 1 solo correo).
+   */
+  private async holdExpiry(
+    key: ReviewVariantKey,
+    axis: PriceAxis,
+    existing: { id: string; createdAt: Date; chainStartedAt: Date | null },
+    proposed: number,
+    baselineMxnCents: number,
+  ): Promise<'closed' | 'held' | 'continue'> {
+    const now = new Date();
+    const start = existing.chainStartedAt ?? existing.createdAt;
+    if (!(start instanceof Date)) return 'continue';
+    const age = utcDayDiff(start, now);
+    if (age < PRICE_HOLD_MAX_DAYS) return 'continue';
+
+    const chain = await this.prisma.priceReviewCase.findMany({
+      where: {
+        ...this.whereKey(key),
+        axis,
+        proposedMxnCents: { gt: 0 },
+        OR: [{ chainStartedAt: start }, { chainStartedAt: null, createdAt: { gte: start } }],
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { createdAt: true, proposedMxnCents: true },
+    });
+    const byDay = new Map<string, number>();
+    for (const c of chain) byDay.set(c.createdAt.toISOString().slice(0, 10), c.proposedMxnCents);
+    byDay.set(now.toISOString().slice(0, 10), proposed); // la captura de hoy
+    const stable = isStableCapture([...byDay.values()], PRICE_HOLD_STABLE_PCT);
+    const chainTag = `${key.cardId}:${key.productType}:${key.gradeKey}:${key.finish}:${start.toISOString()}`;
+
+    if (!stable) {
+      if (age === PRICE_HOLD_MAX_DAYS || age === 7) {
+        const nk = `price-hold-stuck:${chainTag}:${age}`;
+        if (!this.stuckNoticed.has(nk)) {
+          this.stuckNoticed.add(nk);
+          await this.noticeOwner(key, nk, 'Precio retenido sin asentarse', `lleva ${age} días retenido y el mercado aún no se asienta`, baselineMxnCents, proposed, age);
+        }
+      }
+      return 'continue';
+    }
+
+    if (await this.manualPriceActive(key)) return 'held';
+
+    const claim = await this.prisma.priceReviewCase.updateMany({
+      where: { id: existing.id, status: vigenteStatusWhere() },
+      data: { status: PriceReviewStatus.superseded, resolvedAction: 'auto_expire', resolvedAt: now },
+    });
+    if (claim.count !== 1) return 'closed'; // el dueño (o otro barrido) lo resolvió primero: no-op
+    if (key.cardProductId == null && key.sealedProductId == null) {
+      void this.listingPrices.enqueueVariant('manual_price', { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish });
+    }
+    await this.noticeOwner(key, `price-hold-expire:${chainTag}`, 'Precio retenido liberado', `se publicó el precio nuevo tras ${age} días de retención`, baselineMxnCents, proposed, age);
+    return 'closed';
+  }
+
+  /** Precio a mano vigente: override tier 0 de la referencia, override de venta de la variante (M-30) o precio por pieza. */
+  private async manualPriceActive(key: ReviewVariantKey): Promise<boolean> {
+    const v = { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish };
+    const { manualKeys } = await this.pricing.getReferencesBatchWithTier([v]);
+    if (manualKeys.has(variantKey(v))) return true;
+    const ov = await this.prisma.variantPriceOverride.findFirst({ where: { ...v, sellOverrideCents: { gt: 0 } }, select: { id: true } });
+    if (ov) return true;
+    const piece = await this.prisma.inventoryItem.findFirst({
+      where: {
+        ownerType: 'platform',
+        cardId: key.cardId,
+        productType: key.productType,
+        finish: key.finish,
+        listPriceCents: { gt: 0 },
+        status: { notIn: ['withdrawn', 'shipped', 'delivered', 'lost', 'damaged'] },
+      },
+      select: { id: true },
+    });
+    return piece != null;
+  }
+
+  /** Correo al dueño (idempotente por `idempotencyKey`). Nunca lanza: un fallo de correo no deshace el cierre. */
+  private async noticeOwner(key: ReviewVariantKey, idempotencyKey: string, subject: string, what: string, baseCents: number, newCents: number, days: number): Promise<void> {
+    try {
+      if (!this.mail) return;
+      const owners = (await this.prisma.user.findMany({ where: { isOwner: true }, select: OWNER_SELECT })).filter((u) => isOwnerAccount(u));
+      if (owners.length === 0) {
+        this.logger.error(`freno de precios: sin cuenta de dueño con correo a quién avisar (${idempotencyKey})`);
+        return;
+      }
+      const card = await this.prisma.card.findUnique({ where: { id: key.cardId }, select: { name: true, number: true, set: { select: { name: true } } } });
+      const mxn = (c: number): string => `MX$${(c / 100).toFixed(2)}`;
+      const name = card ? `${card.name} ${card.number} (${card.set.name})` : key.cardId;
+      const text = `${name}, ${key.finish}: ${what}. Precio retenido: ${mxn(baseCents)}. Precio del mercado hoy: ${mxn(newCents)}. Días: ${days}. Si no estás de acuerdo, pon un «Precio a mano» en Precios por revisar.`;
+      const html = mailShell({
+        locale: 'es',
+        title: subject,
+        preheader: text.slice(0, 90),
+        blocks: [eyebrowRow('PRECIOS', null), headingRow(subject, 22), spacerRow(24), proseRow(text)],
+        footerWhy: 'Aviso interno para el dueño de la tienda.',
+      });
+      for (const o of owners) await this.mail.send({ to: o.email as string, subject, html, text, idempotencyKey });
+    } catch (e) {
+      this.logger.error(`freno de precios: aviso al dueño falló (${e instanceof Error ? e.name : 'error'})`);
+    }
   }
 
   /**
