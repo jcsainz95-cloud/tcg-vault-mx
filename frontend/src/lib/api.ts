@@ -8421,8 +8421,25 @@ export async function getGuestCheckoutQuote(
     .filter((id) => !reservedByOthers.includes(id))
     .map((id) => fx.mockListings.find((l) => l.inventoryItemId === id))
     .filter((l): l is ListingDTO => !!l);
-  const pending = items.find((l) => !l.sellable);
-  if (pending) throw new ApiClientError(422, { code: 'PRICE_PENDING', message: 'Item price pending' });
+  // MOCK PPT-28: `localStorage['tcg.mock.pricePending']` = JSON de ids ⇒ esas piezas están en «precio pendiente»
+  // (como el servidor: 422 con `details.items`, sin cotizar parcial). Sin la llave, solo `sellable: false`.
+  const pendingIds: string[] = (() => {
+    try {
+      const raw = typeof window === 'undefined' ? null : window.localStorage.getItem('tcg.mock.pricePending');
+      const v: unknown = raw ? JSON.parse(raw) : [];
+      return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  })();
+  const pending = items.find((l) => !l.sellable || pendingIds.includes(l.inventoryItemId));
+  if (pending) {
+    throw new ApiClientError(422, {
+      code: 'PRICE_PENDING',
+      message: 'Item price pending',
+      details: { items: [{ inventoryItemId: pending.inventoryItemId, version: pending.version }] },
+    });
+  }
   const cardsSubtotal = items.reduce((s, l) => s + (l.displayPriceCents ?? 0), 0);
   // MOCK §AC.4: renglones de accesorio y paquetes (I-AC-1: el subtotal los incluye; envío de hoy, I-AC-5).
   const acc = mockAcc.mockQuoteAccessories(

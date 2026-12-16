@@ -40,6 +40,8 @@ import { InlineAuthPanel } from './InlineAuthPanel';
 import { CodeRow } from '@/components/domain/CodeRow';
 import { DISCOUNT_QUOTE_GC_MS, useDiscountCode } from '@/components/domain/useDiscountCode';
 import { UnavailableItemsNotice } from './UnavailableItemsNotice';
+import { PricePendingNotice } from './PricePendingNotice';
+import { pricePendingIds, rememberQuotedNames } from './price-pending';
 import { pruneCandidates, pushUnavailableNotice } from './unavailable-notice';
 import { CheckoutRetryNotice, PaymentInProgressNotice, type CheckoutRetryOutcome } from './CheckoutRetryNotice';
 import { clearGuestRetryToken, readGuestRetry, readGuestRetryToken, saveGuestRetryToken, type GuestRetry } from './guest-retry-token';
@@ -253,6 +255,11 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
    */
   const unavailable = query.data?.unavailableItems;
   const quoteItems = query.data?.items;
+  // PPT-28: nombres de las piezas de la última cotización buena (el carrito solo guarda ids) y piezas sin precio.
+  useEffect(() => {
+    if (quoteItems && !query.isPlaceholderData) rememberQuotedNames(quoteItems);
+  }, [quoteItems, query.isPlaceholderData]);
+  const pendingIds = pricePendingIds(query.error, cart.ids);
   const { prune } = cart; // estable (useCallback sin deps)
   useEffect(() => {
     if (!unavailable || unavailable.length === 0) return;
@@ -814,9 +821,10 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       <UnavailableItemsNotice className="gutter mb-6 max-w-[680px]" />
       <AccessoryCartNotices className="gutter mb-6 max-w-[680px]" />
 
+      {pendingIds.length > 0 && <PricePendingNotice ids={pendingIds} onRemove={(id) => cart.remove(id)} className="gutter mb-6 max-w-[680px]" />}
       <QueryState
         isLoading={query.isLoading}
-        isError={query.isError}
+        isError={query.isError && pendingIds.length === 0}
         error={query.error}
         onRetry={() => query.refetch()}
       >

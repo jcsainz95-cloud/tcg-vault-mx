@@ -515,6 +515,15 @@
       "many": "{count} items in your cart are no longer available and were removed.",
       "dismiss": "Dismiss notice"
     },
+    "pricePending": {
+      "title": "Item without a price",
+      "one": "{name} no longer has an available price.",
+      "oneGeneric": "An item in your cart no longer has an available price.",
+      "hint": "Remove it to get a quote for the rest of your cart; we won't charge any other price.",
+      "remove": "Remove",
+      "removeNamed": "Remove {name} from cart",
+      "removeGeneric": "Remove item from cart"
+    },
     "cfdiNotice": "To request an invoice (CFDI), email your tax data to facturacion@tcghunt.mx after payment.",
     "finalSaleNotice": "All sales are final. No refunds except for a damaged or wrong card.",
     "viewTerms": "View terms",

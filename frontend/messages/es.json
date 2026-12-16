@@ -515,6 +515,15 @@
       "many": "{count} piezas de tu carrito ya no están disponibles y se quitaron.",
       "dismiss": "Cerrar aviso"
     },
+    "pricePending": {
+      "title": "Una pieza sin precio",
+      "one": "{name} ya no tiene precio disponible.",
+      "oneGeneric": "Una pieza de tu carrito ya no tiene precio disponible.",
+      "hint": "Quítala para cotizar el resto de tu carrito; no te cobramos otro precio.",
+      "remove": "Quitar",
+      "removeNamed": "Quitar {name} del carrito",
+      "removeGeneric": "Quitar la pieza del carrito"
+    },
     "cfdiNotice": "Para solicitar factura (CFDI), envía un correo con tus datos fiscales a facturacion@tcghunt.mx tras el pago.",
     "finalSaleNotice": "Todas las ventas son finales. Sin reembolsos salvo carta dañada o equivocada.",
     "viewTerms": "Ver términos",
