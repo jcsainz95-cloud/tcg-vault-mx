@@ -19,6 +19,11 @@ import { PriceSource } from '@prisma/client';
 // Seeds. Viven en `ConfigSetting` (editables sin redeploy); aquí el DEFAULT y el validador de puerta.
 export const DEFAULT_PRICE_JUMP_FACTOR = 5;
 export const DEFAULT_PRICE_JUMP_FACTOR_BUY = 5;
+/** §FRENO-CADUCA (dueño 2026-12-14): el freno retiene la base como máximo este número de días UTC... */
+export const PRICE_HOLD_MAX_DAYS = 3;
+/** ...y publica el candidato si sus capturas diarias caen todas dentro de ±este % de su mediana. */
+export const PRICE_HOLD_STABLE_PCT = 10;
+
 export const DEFAULT_PRICE_ARBITER_FRESHNESS_DAYS = 7;
 export const DEFAULT_PRICE_CONSENSUS_TOLERANCE_PCT = 25;
 export const DEFAULT_PRICE_ARBITER_SOURCES: readonly string[] = ['tcgcsv_singles', 'tcgdex', 'cardmarket'];
@@ -332,4 +337,22 @@ export function decideLock(
     jumpFactorMilli: milli,
     openCase: true,
   };
+}
+
+/** Días UTC calendario entre dos instantes (misma convención UTC de §DYN.5.9). */
+export function utcDayDiff(from: Date, to: Date): number {
+  const d = (x: Date): number => Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate());
+  return Math.round((d(to) - d(from)) / 86_400_000);
+}
+
+/**
+ * §FRENO-CADUCA — ¿son estables las capturas diarias (un valor por día UTC, ya deduplicado)? ≥ 2 días distintos y TODAS dentro de
+ * ±`pct` % de su mediana (entero-exacto: `|x-med|*100 <= pct*med`; mediana par = promedio entero hacia abajo). ⛔ sin float.
+ */
+export function isStableCapture(dailyMxnCents: readonly number[], pct: number = PRICE_HOLD_STABLE_PCT): boolean {
+  if (dailyMxnCents.length < 2 || dailyMxnCents.some((v) => !Number.isInteger(v) || v <= 0)) return false;
+  const sorted = [...dailyMxnCents].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  const med = sorted.length % 2 === 1 ? sorted[mid] : Math.floor((sorted[mid - 1] + sorted[mid]) / 2);
+  return sorted.every((v) => Math.abs(v - med) * 100 <= pct * med);
 }
