@@ -599,6 +599,28 @@ export function pptStaleOrUnlinkedExclusion(cutoffDay: string): Prisma.Sql {
                                            AND lk."tcgplayerProductId" > 0))
                         OR COALESCE(pr."evidenceDate", pr."capturedDate") < ${cutoffDay}::date))`;
 }
+/**
+ * §PPT-22 — la MISMA exclusión que `pptStaleOrUnlinkedExclusion`, como `where` de Prisma para los lectores
+ * `priceReference.findMany` (valor del set, cuarentena de supply). `cutoff` = día UTC (`pptFreshnessCutoffDay`).
+ * Úsese dentro de `AND: [...]`. Misma lógica: PPT raw no manual, sin enlace (ni ancla ni set_base > 0) o con
+ * `COALESCE(evidenceDate, capturedDate) < cutoff` ⇒ NO entra.
+ */
+export function pptStaleOrUnlinkedWhere(cutoffDay: string): Prisma.PriceReferenceWhereInput {
+  const cutoff = new Date(`${cutoffDay}T00:00:00.000Z`);
+  return {
+    NOT: {
+      source: 'pokemonpricetracker',
+      productType: 'raw',
+      isManualOverride: false,
+      OR: [
+        { card: { tcgplayerId: null, cardProducts: { none: { kind: 'set_base', tcgplayerProductId: { gt: 0 } } } } },
+        { evidenceDate: null, capturedDate: { lt: cutoff } },
+        // `not: null` explícito: `NULL < x` es NULL en SQL y dentro de NOT excluiría la fila fresca (lógica trivaluada).
+        { AND: [{ evidenceDate: { not: null } }, { evidenceDate: { lt: cutoff } }] },
+      ],
+    },
+  };
+}
 /** Día UTC `YYYY-MM-DD` de `hoy − freshnessDays` (frontera inclusiva: una fila de exactamente ese día aún cotiza). */
 export function pptFreshnessCutoffDay(freshnessDays: number, now: Date = new Date()): string {
   return new Date(now.getTime() - freshnessDays * 86_400_000).toISOString().slice(0, 10);
@@ -908,6 +930,11 @@ export class PricingService {
    * o trae basura NO rompe la valuación; cae al seed, que ES el valor canónico del contrato). El
    * resultado gobierna QUÉ fuentes votan la mediana, la ventana de frescura y la tolerancia de consenso.
    */
+  /** §PPT-22: día de corte de frescura para los lectores `findMany` (`asOf` = día de la lectura histórica). */
+  async pptCutoffDay(asOf: Date = new Date()): Promise<string> {
+    return pptFreshnessCutoffDay((await this.loadArbiterDialsSafe()).freshnessDays, asOf);
+  }
+
   async loadArbiterDialsSafe(): Promise<ArbiterDials> {
     const read = async <T>(key: SettingKeyType, validate: (v: unknown) => string | null, seed: T): Promise<T> => {
       try {
@@ -1058,6 +1085,7 @@ export class PricingService {
     const byKey = new Map<string, RefRow[]>();
     if (keys.length === 0) return byKey;
     const wanted = new Set(keys.map((k) => variantKey(k)));
+    // PPT-22-EXEMPT: filtra `source in admittedSources` del árbitro: PPT nunca vota (NON_VOTING_SOURCES), por construcción no devuelve filas PPT.
     const rows = await this.prisma.priceReference.findMany({
       where: {
         cardId: { in: [...new Set(keys.map((k) => k.cardId))] },
@@ -1328,6 +1356,7 @@ export class PricingService {
     const patternIds = rows.filter((r) => r.kind === 'variant').map((r) => r.id);
     const refFinish = new Map<string, Finish>();
     if (patternIds.length > 0) {
+      // PPT-22-EXEMPT: lee por cardProductId de patrones (variant); PPT escribe con cardProductId nulo, no devuelve filas PPT.
       const refs = await this.prisma.priceReference.findMany({
         where: { cardProductId: { in: patternIds }, productType: 'raw', gradeKey: 'raw:NM', ...MONEY_REF_WHERE },
         select: { cardProductId: true, finish: true },
@@ -1650,6 +1679,7 @@ export class PricingService {
     const map = new Map<string, PriceInfo>();
     if (items.length === 0) return map;
     const wanted = new Set(items.map(cardProductRefKey));
+    // PPT-22-EXEMPT: lee por cardProductId (productos separados); PPT escribe con cardProductId nulo, no devuelve filas PPT.
     const rows = await this.prisma.priceReference.findMany({
       where: {
         cardProductId: { in: [...new Set(items.map((i) => i.cardProductId))] },
@@ -1774,6 +1804,7 @@ export class PricingService {
     if (products.length === 0) return out;
 
     const productIds = products.map((p) => p.id);
+    // PPT-22-EXEMPT: lee por cardProductId (productos separados); PPT escribe con cardProductId nulo, no devuelve filas PPT.
     const refs = await this.prisma.priceReference.findMany({
       // M-43 (§4.38l.4.4A): `marketReferenceMxnCents` es dinero que ve el operador ⇒ solo `market`.
       where: { cardProductId: { in: productIds }, productType: 'raw', gradeKey: 'raw:NM', ...MONEY_REF_WHERE },
@@ -2372,6 +2403,7 @@ export class PricingService {
     // filas `market` de cartas SIN slab son la mejor estimación disponible y son las que hacen que la
     // vitrina tenga algo que mostrar; excluirlas la vaciaría en silencio. La seguridad de esta ruta la
     // dan la omisión por slab publicado (l.2) y el gate de confianza.
+    // PPT-22-EXEMPT: productType graded (estimados PSA): PPT-23 los casa por tcgPlayerId exacto; no es el mercado raw que PPT-22 filtra.
     const rows = await this.prisma.priceReference.findMany({
       where: {
         cardId: { in: ids },
@@ -3863,6 +3895,7 @@ export class PricingService {
     // MONEY-REF-EXEMPT: superficie de AUDITORÍA (`priceHistory`, admin-only). `refKind` es aquí
     // justamente el dato que EXPLICA por qué una fila con número no está priciando nada; filtrarla
     // dejaría el historial mudo sobre el caso que más se consulta. §4.38(l.4.4)B.
+    // PPT-22-EXEMPT: auditoría admin del historial (`priceHistory`): debe mostrar TODAS las filas, incluidas las que PPT-22 ignora para cotizar.
     const rows = await this.prisma.priceReference.findMany({
       where: { cardId },
       orderBy: { capturedDate: 'desc' },

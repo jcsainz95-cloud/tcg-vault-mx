@@ -9,6 +9,9 @@ import { randomUUID } from 'crypto';
 import { PrismaClient } from '@prisma/client';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { SettingsService } from '../../src/modules/settings/settings.service';
+import { SetValueService } from '../../src/modules/catalog/set-value.service';
+import { SupplySuggestService } from '../../src/modules/supply/supply-suggest.service';
+import { SupplyPricingService } from '../../src/modules/supply/supply-pricing.service';
 
 describe('E2E — PPT-22 lector de respaldo ignora PPT sin enlace / vieja (Postgres real)', () => {
   const prisma = new PrismaClient();
@@ -28,7 +31,7 @@ describe('E2E — PPT-22 lector de respaldo ignora PPT sin enlace / vieja (Postg
       data: [
         mk('sinenlace'), mk('sinenlace-tcgdex'),
         mk('ancla-fresca', { tcgplayerId: String(base) }), mk('ancla-vieja', { tcgplayerId: String(base + 1) }),
-        mk('producto-fresca'),
+        mk('producto-fresca'), mk('salto-sinenlace'),
       ],
     });
     await prisma.cardProduct.create({ data: { id: `cp-${id('producto-fresca')}`, cardId: id('producto-fresca'), tcgplayerProductId: base + 2, kind: 'set_base', name: 'x' } });
@@ -44,12 +47,14 @@ describe('E2E — PPT-22 lector de respaldo ignora PPT sin enlace / vieja (Postg
         row('ancla-fresca', 'pokemonpricetracker', 200_00, 0),
         row('ancla-vieja', 'pokemonpricetracker', 300_00, -30),       // con enlace pero vieja (> 7 días)
         row('producto-fresca', 'pokemonpricetracker', 400_00, -1),
+        row('salto-sinenlace', 'tcgdex', 100_00, -1),                 // base honesta de ayer
+        row('salto-sinenlace', 'pokemonpricetracker', 500_00, 0),     // PPT sin enlace hoy (×5): NO debe fabricar un salto
       ],
     });
   });
 
   afterAll(async () => {
-    const cardIds = ['sinenlace', 'sinenlace-tcgdex', 'ancla-fresca', 'ancla-vieja', 'producto-fresca'].map(id);
+    const cardIds = ['sinenlace', 'sinenlace-tcgdex', 'ancla-fresca', 'ancla-vieja', 'producto-fresca', 'salto-sinenlace'].map(id);
     await prisma.priceReference.deleteMany({ where: { cardId: { in: cardIds } } });
     await prisma.cardProduct.deleteMany({ where: { cardId: { in: cardIds } } });
     await prisma.card.deleteMany({ where: { id: { in: cardIds } } });
@@ -75,8 +80,22 @@ describe('E2E — PPT-22 lector de respaldo ignora PPT sin enlace / vieja (Postg
     expect((await ref('ancla-vieja')).status).toBe('pending');
   });
 
-  it('no se borra nada: las 6 filas siguen en la BD', async () => {
-    const n = await prisma.priceReference.count({ where: { cardId: { in: ['sinenlace', 'sinenlace-tcgdex', 'ancla-fresca', 'ancla-vieja', 'producto-fresca'].map(id) } } });
-    expect(n).toBe(6);
+  it('no se borra nada: las 8 filas siguen en la BD', async () => {
+    const n = await prisma.priceReference.count({ where: { cardId: { in: ['sinenlace', 'sinenlace-tcgdex', 'ancla-fresca', 'ancla-vieja', 'producto-fresca', 'salto-sinenlace'].map(id) } } });
+    expect(n).toBe(8);
+  });
+
+  it('⭐ PPT-22 valor del set: la fila PPT sin enlace / vieja NO suma; las frescas con enlace sí', async () => {
+    const svc = new SetValueService(prisma as any, { get: () => undefined } as any, pricing());
+    const v = await svc.computeSetValue(setId);
+    // cuentan: sinenlace-tcgdex (tcgdex 120), ancla-fresca (200), producto-fresca (400), salto-sinenlace (tcgdex 100 de ayer)
+    expect(v.pricedCardCount).toBe(4);
+    expect(v.totalValueMxnCents).toBe(120_00 + 200_00 + 400_00 + 100_00);
+  });
+
+  it('⭐ PPT-22 supply: una PPT sin enlace de hoy (×5) no fabrica un salto contra la captura honesta de ayer', async () => {
+    const svc = new SupplySuggestService(prisma as any, new SupplyPricingService(pricing()));
+    const jumps: Set<string> = await (svc as any).marketJumps([{ cardId: id('salto-sinenlace'), finish: 'normal' }], new Date());
+    expect(jumps.size).toBe(0);
   });
 });

@@ -477,6 +477,7 @@ export class PatternReclassifyService {
 
   /** (carta, acabado) con alguna `PriceReference` de mercado raw NM de cualquiera de los productos de esas cartas. */
   private async combosOf(cardIds: string[]): Promise<Combo[]> {
+    // PPT-22-EXEMPT: solo enumera combos (carta, acabado) a reclasificar; el precio se lee después con getReferencesBatch, que ya filtra PPT.
     const rows = await this.prisma.priceReference.findMany({
       where: { cardId: { in: cardIds }, productType: 'raw', gradeKey: 'raw:NM', ...MONEY_REF_WHERE },
       select: { cardId: true, finish: true },
@@ -523,6 +524,7 @@ export class PatternReclassifyService {
    * lectura solo devuelve «pendiente» ahí por la regla de ambigüedad): auditoría semanal. Fuera de ese alcance no se cuenta nada.
    */
   private async auditAmbiguities(): Promise<number> {
+    // PPT-22-EXEMPT: existencia de precio por cardProductId de patrones (variant); PPT escribe con cardProductId nulo, no entra.
     const multi = await this.prisma.$queryRaw<{ cardId: string; finish: Finish }[]>(Prisma.sql`
       SELECT pr."cardId", pr."finish" FROM "PriceReference" pr
       JOIN "CardProduct" cp ON cp."id" = pr."cardProductId"

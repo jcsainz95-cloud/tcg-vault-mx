@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { SetValueService, SET_VALUE_RULE } from '../src/modules/catalog/set-value.service';
-import { BASE_CARD_REF_WHERE, MONEY_REF_WHERE } from '../src/modules/pricing/pricing.service';
+import { BASE_CARD_REF_WHERE, MONEY_REF_WHERE, pptStaleOrUnlinkedWhere } from '../src/modules/pricing/pricing.service';
 import { SetPriceSyncJobService } from '../src/jobs/set-price-sync.service';
 import { SetValueSnapshotJobService } from '../src/jobs/set-value-snapshot.service';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -46,6 +46,7 @@ function buildService(prisma: any, config: Partial<ConfigService> = {}, withVari
     fxSnapshotSafe: jest.fn().mockResolvedValue(null),
     liveMxnCents: (ref: { priceMxnCents: number }) => ref.priceMxnCents,
     cardIdsWithVariant: jest.fn().mockResolvedValue(new Set<string>(withVariant)),
+    pptCutoffDay: jest.fn().mockResolvedValue('2000-01-01'),
   } as unknown as PricingService;
   return new SetValueService(prisma as PrismaService, cfg, pricing);
 }
@@ -89,7 +90,8 @@ describe('SetValueService.computeSetValue — SEC-A1, batch sin N+1', () => {
     // (excluye deck_exclusive/promo) y `MONEY_REF_WHERE` (excluye lo que no es referencia de MERCADO).
     // El `AND` no es cosmético: `BASE_CARD_REF_WHERE` es un `OR`, y spreadear los dos a nivel raíz haría
     // que un predicado futuro con `OR` pisara al otro en silencio.
-    expect(where.AND).toEqual([MONEY_REF_WHERE, BASE_CARD_REF_WHERE]);
+    // §PPT-22: + el filtro PPT (sin enlace / vieja) como TERCER predicado del `AND`.
+    expect(where.AND).toEqual([MONEY_REF_WHERE, BASE_CARD_REF_WHERE, pptStaleOrUnlinkedWhere('2000-01-01')]);
     expect(MONEY_REF_WHERE).toEqual({ refKind: 'market' });
   });
 
