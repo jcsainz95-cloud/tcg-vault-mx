@@ -7344,6 +7344,7 @@
           "accept": "Aceptar",
           "keep": "Conservar",
           "manual": "Precio a mano",
+          "auto_expire": "Liberado por caducidad (3 días)",
           "help": "Aceptar publica {proposed}. Conservar deja el precio actual ({baseline}). Precio a mano fija el valor que tú escribas.",
           "helpNoBaseline": "Aceptar publica {proposed}. Esta carta no tenía un precio sano previo. Precio a mano fija el valor que tú escribas.",
           "helpZeroProposed": "Sin precio de mercado (quedó en $0): usa «Conservar» o «Precio a mano». No se puede aceptar un precio de $0.",

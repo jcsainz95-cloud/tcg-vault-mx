@@ -188,4 +188,24 @@ describe('§PRE · Precios por revisar', () => {
     expect(within(kase).queryByRole('button', { name: /Aceptar/ })).toBeNull();
     expect(screen.getByTestId('price-review-resolved-prc-9')).toHaveTextContent(/Resuelto/);
   });
+
+  it('un caso cerrado por caducidad pinta la etiqueta, nunca el enum crudo', async () => {
+    serve(
+      [
+        {
+          ...OPEN_CASE,
+          id: 'prc-exp',
+          status: 'superseded',
+          resolvedAction: 'auto_expire',
+          resolvedBy: null,
+          resolvedAt: '2026-10-14T08:00:00Z',
+        },
+      ],
+      0,
+    );
+    renderWithProviders(<PriceReviewSection />, 'es');
+    const resolved = await screen.findByTestId('price-review-resolved-prc-exp');
+    expect(resolved).toHaveTextContent('Liberado por caducidad (3 días)');
+    expect(resolved).not.toHaveTextContent('auto_expire');
+  });
 });

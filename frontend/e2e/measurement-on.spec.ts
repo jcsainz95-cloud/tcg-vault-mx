@@ -3,6 +3,7 @@ import { t } from './utils/i18n';
 import { measurementCookies, recordRequests, type RequestLog } from './utils/measurement';
 import { loginAs } from './utils/auth';
 import { gradingScenario } from './utils/grading';
+import { stubRemoteImages } from './utils/stub-images';
 
 /**
  * Fase 2 con el modo ENCENDIDO — corre SOLO con `playwright.measurement-on.config.ts`, que construye
@@ -20,6 +21,8 @@ import { gradingScenario } from './utils/grading';
 const THIRD_PARTY_RE = /googletagmanager\.com|google-analytics\.com|analytics\.google\.com|doubleclick\.net|connect\.facebook\.net|facebook\.com|facebook\.net/;
 
 async function interceptThirdParties(context: BrowserContext) {
+  // E2E-MED-LOAD: las fotos de hosts ajenos no pueden colgar el `load` de ningún `page.goto` (ver utils/stub-images.ts).
+  await stubRemoteImages(context);
   await context.route(THIRD_PARTY_RE, (route) =>
     route.fulfill({ status: 200, contentType: 'application/javascript', body: '/* interceptado por el E2E */' }),
   );

@@ -6487,7 +6487,7 @@ export interface PriceReviewCaseDTO {
   consensus: boolean;
   quotes: PriceReviewQuoteDTO[];
   status: PriceReviewStatus;
-  resolvedAction?: 'accept' | 'keep' | 'manual' | null;
+  resolvedAction?: 'accept' | 'keep' | 'manual' | 'auto_expire' | null;
   /** userId del resolutor; con nombre para display vía el patrón de M2. */
   resolvedBy?: string | null;
   resolvedAt?: string | null;
