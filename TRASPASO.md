@@ -30,12 +30,12 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
   Railway → Postgres → Data → Query; ya se le dio en el chat el 2026-12-16 y aún no manda los números. Sin ellos
   no se le pide publicar (m4 debe ser 0; si m8 muestra muchas filas de más de 30 días, arquitecto sube la
   ventana).
-- **PR #200 → `production` LISTA PARA REVISIÓN (sin borrador desde 2026-12-17 18:54 UTC), vigilada por eventos.**
-  Números del dueño en HECHOS (filas del 2026-12-17): ninguna pieza pierde precio; PPT no trae suelta desde
-  2026-08-24. Sobre 06ef2f0 pasó 103/103. Después entró 7d3fe07 (segunda prueba inestable de
-  `piso-costo-m8`, solo test): confirmar verde en el head actual y avisar al dueño; el botón es suyo. Arreglos de
-  CI del día: vite 7.3.8 (fba762f), ráfaga (55453b9), conteo de consultas (7d3fe07). Tras fusionar: medir
-  producción, fila en HECHOS, HISTORIAL y rama nueva desde `production`.
+- **PR #200 → `production` otra vez en BORRADOR (2026-12-17 19:34 UTC). NO PUBLICAR.** CI 103/103 sobre
+  11cf542, pero PPT-22 quita el precio a las casillas cuyo único precio automático es la fila PPT de agosto
+  (medido en local; `HECHOS.md` «CORRECCIÓN» y `PENDIENTES.md` PPT-22-IMPACTO). Falta el número de producción:
+  el dueño corre `q/ppt22_impacto_v8.sql` (se le dio en el chat). Con el número: publicar tal cual, o
+  arquitecto ajusta PPT-22 y vuelve a gates. Arreglos de CI ya dentro: vite 7.3.8 (fba762f), ráfaga (55453b9),
+  conteo de consultas (7d3fe07).
 - **Dueño 2026-12-17: sigue con PPT (US$10/mes) y delega («tu dime»).** Lote 2 ya ajustado por arquitecto
   (PPT-6, 15, 16, 22, 25, 29, 30): captura nueva desde el catálogo. Primer paso tras publicar la #200: backend
   mide M10, M3, M6, M4, M5 (`PENDIENTES.md` PPT-LOTE2-MEDIR), en rama nueva desde `production`.
