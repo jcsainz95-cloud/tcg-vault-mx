@@ -6,14 +6,14 @@ import { Link } from '@/i18n/navigation';
 import { Button } from '@/components/ui/Button';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
 import { formatMoneyCents } from '@/lib/format';
-import { getPricingTray, runTrayAction, type PricingTray, type TrayRow } from '@/lib/api/pricing-tray';
+import { getPricingTray, runTrayAction, type PricingTray, type TrayAction, type TrayRow } from '@/lib/api/pricing-tray';
 import { useRole } from '@/lib/role';
 import type { AppLocale } from '@/i18n/routing';
 
 const evStr = (e: Record<string, unknown>, k: string): string | null => (typeof e[k] === 'string' && e[k] ? (e[k] as string) : null);
 const evNum = (e: Record<string, unknown>, k: string): number | null => (typeof e[k] === 'number' && Number.isFinite(e[k]) ? (e[k] as number) : null);
 const KNOWN_KINDS = ['group_confirm', 'high_value_veto', 'unlinked_on_sale'];
-const KNOWN_ACTIONS = ['confirm_group', 'accept_candidate', 'keep', 'manual_price', 'update_set', 'open_inventory', 'open_exceptions', 'finish_review'];
+const KNOWN_ACTIONS = ['confirm_group', 'accept_candidate', 'keep', 'manual_price', 'update_set', 'open_inventory', 'finish_review'];
 const KNOWN_REASONS = ['shadow_pass', 'g1_no_product', 'g1_coverage', 'g1_split', 'g2_name_number', 'g3_date', 'g3_tie', 'g4_competitor', 'g4_collisions', 'no_candidates', 'finish_mismatch', 'price_mismatch', 'high_value', 'unlinked_with_pieces'];
 
 export const PRICING_TRAY_KEY = ['pricing-tray'] as const;
@@ -37,7 +37,7 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
   const qc = useQueryClient();
   const getError = useErrorMessage('operator');
   const run = useMutation({
-    mutationFn: (row: TrayRow) => (row.action ? runTrayAction(row.action) : Promise.resolve()),
+    mutationFn: (v: { key: string; action: TrayAction }) => runTrayAction(v.action),
     onSettled: () => {
       qc.invalidateQueries({ queryKey: PRICING_TRAY_KEY });
       qc.invalidateQueries({ queryKey: ['link-exceptions'] });
@@ -67,20 +67,17 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
     }
     return parts.join(' · ');
   };
-  /** Empate (`g3_tie`): los candidatos de `evidence.candidates` (nombre y fecha) para que el dueño sepa entre cuáles elegir. */
-  const candidatesOf = (r: TrayRow): string[] => {
-    const c = r.evidence.candidates;
-    if (r.reasonCode !== 'g3_tie' || !Array.isArray(c)) return [];
-    return c.flatMap((x) => {
-      const o = x && typeof x === 'object' ? (x as Record<string, unknown>) : {};
-      const name = evStr(o, 'name');
-      if (!name) return [];
-      const d = evStr(o, 'publishedOn');
-      return [d ? t('candidate', { name, date: d.slice(0, 10) }) : name];
-    });
-  };
   const reasonText = (r: TrayRow) => (!r.reasonCode ? null : known(KNOWN_REASONS, r.reasonCode) ? tf(`reason.${r.reasonCode}`) : tf('reasonUnknown', { code: r.reasonCode }));
   const actionText = (code: string) => (known(KNOWN_ACTIONS, code) ? tf(`action.${code}`) : tf('actionUnknown', { code }));
+  /** Fila con `actions` (sin preselección): un botón POR elemento, rotulado con su candidato (casado por `body.groupId`). */
+  const choices = (r: TrayRow) => r.actions.filter((a) => a.method === 'POST').map((a) => {
+    const cands = Array.isArray(r.evidence.candidates) ? (r.evidence.candidates as unknown[]) : [];
+    const c = cands.map((x) => (x && typeof x === 'object' ? (x as Record<string, unknown>) : {})).find((o) => o.groupId != null && o.groupId === a.body?.groupId);
+    const name = c ? evStr(c, 'name') : null;
+    const d = c ? evStr(c, 'publishedOn') : null;
+    const label = name ? (d ? t('choose', { name, date: d.slice(0, 10) }) : t('chooseNoDate', { name })) : actionText(a.code);
+    return { a, label, aria: t('chooseAria', { label, set: rowTitle(r) }) };
+  });
   const resolved = tray ? Object.entries(tray.autoResolved).filter(([, n]) => n > 0).map(([k, n]) => tf(`resolved.${k}`, { n })) : [];
   if (tray && tray.quiet.setsFullyLinked && tray.quiet.setsFullyLinked > 0) resolved.push(tf('resolved.setsFullyLinked', { n: tray.quiet.setsFullyLinked }));
   const quiet = tray ? [
@@ -89,6 +86,7 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
     { k: 'noMarketWaiting', n: tray.quiet.noMarketWaiting },
     { k: 'casesNoStock', n: tray.quiet.casesNoStock },
     { k: 'groupsNoStock', n: tray.quiet.groupsNoStock },
+    { k: 'groupsNoCandidates', n: tray.quiet.groupsNoCandidates },
   ].filter((x) => (x.n ?? 0) > 0) : [];
 
   return (
@@ -115,19 +113,22 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
                           <p className="break-words text-sm font-medium">{rowTitle(r)}</p>
                           {detailText(r) && <p className="break-words text-xs text-muted" data-testid="tray-detail">{detailText(r)}</p>}
                           {reasonText(r) && <p className="break-words text-xs text-muted" data-testid="tray-reason">{reasonText(r)}</p>}
-                          {candidatesOf(r).length > 0 && (
-                            <ul className="mt-1 list-disc pl-4 text-xs text-muted" data-testid="tray-candidates" aria-label={t('candidatesLabel')}>
-                              {candidatesOf(r).map((c) => <li key={c} className="break-words">{c}</li>)}
-                            </ul>
-                          )}
                           {r.valueCents != null && <p className="text-xs text-muted">{formatMoneyCents(r.valueCents, locale)}</p>}
                         </div>
-                        {r.action && r.action.method === 'GET' ? (
+                        {choices(r).length > 0 ? (
+                          <div className="flex w-full flex-col gap-2 sm:w-auto sm:max-w-sm" data-testid="tray-choices">
+                            {choices(r).map(({ a, label, aria }, i) => (
+                              <Button key={`${a.path}:${i}`} size="md" variant="secondary" className="w-full text-left normal-case focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={aria} loading={pending && run.variables?.action === a} disabled={run.isPending} onClick={() => run.mutate({ key: r.key, action: a })}>
+                                <span className="break-words">{label}</span>
+                              </Button>
+                            ))}
+                          </div>
+                        ) : r.action && r.action.method === 'GET' ? (
                           <Link href={r.action.path} className="inline-flex min-h-[44px] items-center border border-ink px-3 text-sm underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={`${actionText(r.action.code)}: ${rowTitle(r)}`}>
                             {actionText(r.action.code)}
                           </Link>
                         ) : r.action ? (
-                          <Button size="sm" variant="secondary" aria-label={`${actionText(r.action.code)}: ${rowTitle(r)}`} loading={pending} disabled={run.isPending} onClick={() => run.mutate(r)}>
+                          <Button size="sm" variant="secondary" aria-label={`${actionText(r.action.code)}: ${rowTitle(r)}`} loading={pending} disabled={run.isPending} onClick={() => run.mutate({ key: r.key, action: r.action as TrayAction })}>
                             {actionText(r.action.code)}
                           </Button>
                         ) : (

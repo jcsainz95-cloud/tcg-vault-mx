@@ -12,7 +12,7 @@ vi.mock('@/lib/role', () => ({
   useRole: () => ({ role: roleState.role, setRole: () => {}, isSuperAdmin: roleState.role === 'super_admin', canSwitchRole: false }),
 }));
 
-const QUIET = { promoRoute: 0, notInProvider: 0, noMarketWaiting: 0, casesNoStock: 0, groupsNoStock: 0, setsFullyLinked: 0 };
+const QUIET = { promoRoute: 0, notInProvider: 0, noMarketWaiting: 0, casesNoStock: 0, groupsNoStock: 0, groupsNoCandidates: 0, setsFullyLinked: 0 };
 const ZERO = { groupsAutoConfirmed: 0, cardsLinked: 0, cardsPriced: 0, holdsReleased: 0, premiumFloorPublished: 0, pendingClosed: 0 };
 const group = (i: number, reasonCode = 'g1_split') => ({
   kind: 'group_confirm', key: `group:set-${i}`, reasonCode, valueCents: null,
@@ -140,27 +140,62 @@ describe('PricingTraySection (PA-1)', () => {
     await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(1));
   });
 
-  it('C2: g3_tie y no_candidates con open_exceptions ⇒ enlace a /admin/m2 con locale, 0 botones, ningún «Confirmar»; el empate lista candidatos', async () => {
-    const open = { code: 'open_exceptions', method: 'GET', path: '/admin/m2', body: null };
-    const tie = { kind: 'group_confirm', key: 'group:t', reasonCode: 'g3_tie', valueCents: null, action: open,
-      evidence: { setId: 't', setName: 'Set Empate', cards: 80, unlinked: 3, pieces: 2, groupId: null, groupName: null,
-        candidates: [{ groupId: 1, name: 'Base Set (Shadowless)', publishedOn: '1999-01-09T00:00:00Z' }, { groupId: 2, name: 'Base Set', publishedOn: '1999-01-09' }] } };
-    const none = { ...tie, key: 'group:n', reasonCode: 'no_candidates', evidence: { setId: 'n', setName: 'Set Sin Candidato', cards: 10, unlinked: 10, candidates: [] } };
-    load(raw(0, { needsOwner: [tie, none] }));
+  const tieRow = (extra: Record<string, unknown> = {}) => ({ kind: 'group_confirm', key: 'group:t', reasonCode: 'g3_tie', valueCents: null, action: null,
+    actions: [
+      { code: 'confirm_group', method: 'POST', path: '/admin/catalog/link-exceptions/t/confirm', body: { groupId: 1 } },
+      { code: 'confirm_group', method: 'POST', path: '/admin/catalog/link-exceptions/t-2/confirm', body: { groupId: 2 } },
+    ],
+    evidence: { setId: 't', setName: 'Set Empate', cards: 80, unlinked: 3, pieces: 2, groupId: null, groupName: null,
+      candidates: [{ groupId: 1, name: 'Base Set (Shadowless)', publishedOn: '1999-01-09T00:00:00Z' }, { groupId: 2, name: 'Base Set', publishedOn: '1999-01-10' }] }, ...extra });
+  it('PA-1 empate: un botón por elemento de actions, rotulado con su candidato; sin enlaces a /admin/m2', async () => {
+    load(raw(0, { needsOwner: [tieRow()] }));
+    renderWithProviders(<PricingTraySection />);
+    await screen.findByTestId('tray-rows');
+    const btns = screen.getAllByRole('button');
+    expect(btns).toHaveLength(2);
+    expect(btns[0].textContent).toBe('Elegir: Base Set (Shadowless) · 1999-01-09');
+    expect(btns[1].textContent).toBe('Elegir: Base Set · 1999-01-10');
+    expect(new Set(btns.map((b) => b.getAttribute('aria-label'))).size).toBe(2);
+    expect(btns[1].getAttribute('aria-label')).toMatch(/Set Empate/);
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+    expect(screen.getByTestId('pricing-tray').querySelector('a[href*="/admin/m2"]')).toBeNull();
+    expect(screen.queryAllByTestId('tray-info')).toHaveLength(0);
+  });
+  it('PA-1 empate: pulsar el SEGUNDO hace el POST con su groupId y su path, y la fila recarga', async () => {
+    const get = load(raw(0, { needsOwner: [tieRow()] }));
     const act = vi.spyOn(tray, 'runTrayAction').mockResolvedValue();
     renderWithProviders(<PricingTraySection />);
     await screen.findByTestId('tray-rows');
-    const links = screen.getAllByRole('link', { name: /Ir a excepciones/ });
-    expect(links).toHaveLength(2);
-    links.forEach((l) => expect(l.getAttribute('href')).toMatch(/^\/(es\/)?admin\/m2$/));
+    fireEvent.click(screen.getAllByRole('button')[1]);
+    await waitFor(() => expect(act).toHaveBeenCalledTimes(1));
+    expect(act.mock.calls[0][0].path).toBe('/admin/catalog/link-exceptions/t-2/confirm');
+    expect(act.mock.calls[0][0].body).toEqual({ groupId: 2 });
+    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(1));
+  });
+  it('PA-1 empate: un elemento de actions con path inválido no se pinta como botón', async () => {
+    const t = tieRow();
+    (t.actions as Array<{ path: string }>)[1].path = 'https://evil.test/x';
+    load(raw(0, { needsOwner: [t] }));
+    renderWithProviders(<PricingTraySection />);
+    await screen.findByTestId('tray-rows');
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+  });
+  it('PA-1: fila sin action ni actions se tolera como informativa', async () => {
+    load(raw(0, { needsOwner: [tieRow({ actions: [] })] }));
+    renderWithProviders(<PricingTraySection />);
+    await screen.findByTestId('tray-rows');
+    expect(screen.getAllByTestId('tray-info')).toHaveLength(1);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
-    expect(screen.getByTestId('pricing-tray').textContent).not.toMatch(/Confirmar/);
-    expect(screen.queryAllByTestId('tray-info')).toHaveLength(0);
-    const cands = screen.getByTestId('tray-candidates').textContent ?? '';
-    expect(cands).toMatch(/Base Set \(Shadowless\) \(salió el 1999-01-09\)/);
-    expect(cands).toMatch(/Base Set \(salió el 1999-01-09\)/);
-    expect(screen.getAllByTestId('tray-row')[0].textContent).toMatch(/2 piezas a la venta/);
-    expect(act).not.toHaveBeenCalled();
+  });
+  it('resumen: groupsNoCandidates se pinta con frase llana y se oculta en 0', async () => {
+    load(raw(0, { quiet: { ...QUIET, groupsNoCandidates: 3 } }));
+    const a = renderWithProviders(<PricingTraySection />);
+    expect((await screen.findByTestId('tray-quiet')).textContent).toMatch(/3 sets sin grupo todavía en la fuente de precios; se reintenta solo cada día/);
+    a.unmount();
+    load(raw(0));
+    renderWithProviders(<PricingTraySection />);
+    await screen.findByTestId('tray-empty');
+    expect(screen.queryByTestId('tray-quiet')).toBeNull();
   });
   it('resumen: groupsNoStock se pinta con frase llana y se oculta en 0', async () => {
     load(raw(0, { quiet: { ...QUIET, groupsNoStock: 12 } }));

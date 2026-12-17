@@ -5094,8 +5094,9 @@
         "count": "{n, plural, one {# cosa necesita tu decisión} other {# cosas necesitan tu decisión}}",
         "more": "y {n} más",
         "informative": "Solo informativo",
-        "candidate": "{name} (salió el {date})",
-        "candidatesLabel": "Candidatos del empate",
+        "choose": "Elegir: {name} · {date}",
+        "chooseNoDate": "Elegir: {name}",
+        "chooseAria": "{label} (set {set})",
         "quietLead": "Sin acción de tu parte:",
         "resolvedLead": "Resuelto solo:",
         "unnamed": "(sin nombre)",
@@ -5138,7 +5139,6 @@
           "manual_price": "Precio a mano",
           "update_set": "Actualizar este set",
           "open_inventory": "Ir a inventario",
-          "open_exceptions": "Ir a excepciones",
           "finish_review": "Revisar piezas"
         },
         "resolved": {
@@ -5155,7 +5155,8 @@
           "notInProvider": "{n, plural, one {# set que la fuente de precios no permite ligar} other {# sets que la fuente de precios no permite ligar}}",
           "noMarketWaiting": "{n, plural, one {# carta esperando mercado} other {# cartas esperando mercado}}",
           "casesNoStock": "{n, plural, one {# caso sin piezas en inventario} other {# casos sin piezas en inventario}}",
-          "groupsNoStock": "{n, plural, one {# set sin piezas tuyas, no necesita nada} other {# sets sin piezas tuyas, no necesitan nada}}"
+          "groupsNoStock": "{n, plural, one {# set sin piezas tuyas, no necesita nada} other {# sets sin piezas tuyas, no necesitan nada}}",
+          "groupsNoCandidates": "{n, plural, one {# set sin grupo todavía en la fuente de precios; se reintenta solo cada día} other {# sets sin grupo todavía en la fuente de precios; se reintenta solo cada día}}"
         }
       },
       "title": "Catálogo y precios",

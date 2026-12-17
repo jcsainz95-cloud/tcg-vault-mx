@@ -5094,8 +5094,9 @@
         "count": "{n, plural, one {# thing needs your decision} other {# things need your decision}}",
         "more": "and {n} more",
         "informative": "Informational only",
-        "candidate": "{name} (released {date})",
-        "candidatesLabel": "Tie candidates",
+        "choose": "Choose: {name} · {date}",
+        "chooseNoDate": "Choose: {name}",
+        "chooseAria": "{label} (set {set})",
         "quietLead": "No action needed from you:",
         "resolvedLead": "Resolved on its own:",
         "unnamed": "(unnamed)",
@@ -5138,7 +5139,6 @@
           "manual_price": "Set price by hand",
           "update_set": "Update this set",
           "open_inventory": "Go to inventory",
-          "open_exceptions": "Go to exceptions",
           "finish_review": "Review pieces"
         },
         "resolved": {
@@ -5155,7 +5155,8 @@
           "notInProvider": "{n, plural, one {# set the price source cannot link} other {# sets the price source cannot link}}",
           "noMarketWaiting": "{n, plural, one {# card waiting for a market} other {# cards waiting for a market}}",
           "casesNoStock": "{n, plural, one {# case with no pieces in stock} other {# cases with no pieces in stock}}",
-          "groupsNoStock": "{n, plural, one {# set with none of your pieces, needs nothing} other {# sets with none of your pieces, need nothing}}"
+          "groupsNoStock": "{n, plural, one {# set with none of your pieces, needs nothing} other {# sets with none of your pieces, need nothing}}",
+          "groupsNoCandidates": "{n, plural, one {# set the price source has no group for yet; retried automatically every day} other {# sets the price source has no group for yet; retried automatically every day}}"
         }
       },
       "title": "Catalog & pricing",

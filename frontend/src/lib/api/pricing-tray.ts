@@ -19,10 +19,12 @@ export interface TrayRow {
   /** Datos para redactar (setName/cardName/n/precios): nunca frases. */
   evidence: Record<string, unknown>;
   valueCents: number | null;
-  /** `null` = fila informativa (sin botón). */
+  /** `null` = fila informativa (sin botón) o fila con `actions`. */
   action: TrayAction | null;
+  /** Sin preselección (empate): un `confirm_group` por candidato (≤ 3), mismo orden que `evidence.candidates`. Vacío si no hay. */
+  actions: TrayAction[];
 }
-export interface TrayQuiet { promoRoute: number | null; notInProvider: number | null; noMarketWaiting: number | null; casesNoStock: number | null; groupsNoStock: number | null; setsFullyLinked: number | null }
+export interface TrayQuiet { promoRoute: number | null; notInProvider: number | null; noMarketWaiting: number | null; casesNoStock: number | null; groupsNoStock: number | null; groupsNoCandidates: number | null; setsFullyLinked: number | null }
 export interface TrayResolved { groupsAutoConfirmed: number; cardsLinked: number; cardsPriced: number; holdsReleased: number; premiumFloorPublished: number; pendingClosed: number }
 export interface PricingTray {
   generatedAt: string | null;
@@ -32,11 +34,13 @@ export interface PricingTray {
   quiet: TrayQuiet;
 }
 
+type RawAction = { code?: string; method?: string; path?: string; body?: Record<string, unknown> | null };
 interface RawTray {
   generatedAt?: string;
   needsOwner?: Array<{
     kind?: string; key?: string; reasonCode?: string; evidence?: Record<string, unknown> | null; valueCents?: number | null;
-    action?: { code?: string; method?: string; path?: string; body?: Record<string, unknown> | null } | null;
+    action?: RawAction | null;
+    actions?: RawAction[] | null;
   }>;
   moreCount?: number;
   autoResolved?: Partial<Record<keyof TrayResolved, number>>;
@@ -48,20 +52,25 @@ const n0 = (v: unknown): number => Math.max(0, Number(v) || 0);
 /** Tope del contrato: la bandeja nunca pinta más de 20 filas; el resto va en «y N más». */
 export const TRAY_MAX_ROWS = 20;
 
+/** La acción solo se acepta si apunta a un endpoint de admin existente (sin rutas externas ni relativas raras). */
+function readAction(a: RawAction | null | undefined): TrayAction | null {
+  const ok = a && (a.method === 'POST' || a.method === 'GET') && typeof a.code === 'string' && typeof a.path === 'string' && /^\/admin\/[A-Za-z0-9/_:.-]+$/.test(a.path) && !a.path.includes('..');
+  return ok ? { code: a.code as string, method: a.method as 'POST' | 'GET', path: a.path as string, body: a.body ?? null } : null;
+}
+
 export function readPricingTray(raw: RawTray): PricingTray {
   const rows: TrayRow[] = (raw.needsOwner ?? [])
     .filter((r) => typeof r.kind === 'string' && r.kind !== '' && typeof r.key === 'string')
     .map((r) => {
-      const a = r.action;
-      // La acción solo se acepta si apunta a un endpoint de admin existente (sin rutas externas ni relativas raras).
-      const ok = a && (a.method === 'POST' || a.method === 'GET') && typeof a.code === 'string' && typeof a.path === 'string' && /^\/admin\/[A-Za-z0-9/_:.-]+$/.test(a.path) && !a.path.includes('..');
+      const list = Array.isArray(r.actions) ? r.actions.map(readAction).filter((x): x is TrayAction => x != null).slice(0, 3) : [];
       return {
         kind: r.kind as string,
         key: r.key as string,
         reasonCode: typeof r.reasonCode === 'string' ? r.reasonCode : '',
         evidence: r.evidence && typeof r.evidence === 'object' ? r.evidence : {},
         valueCents: numOrNull(r.valueCents),
-        action: ok ? { code: a.code as string, method: a.method as 'POST' | 'GET', path: a.path as string, body: a.body ?? null } : null,
+        action: readAction(r.action),
+        actions: list,
       };
     });
   const shown = rows.slice(0, TRAY_MAX_ROWS);
@@ -77,7 +86,7 @@ export function readPricingTray(raw: RawTray): PricingTray {
     moreCount: Math.max(0, Number(raw.moreCount) || 0) + (rows.length - shown.length),
     quiet: {
       promoRoute: numOrNull(q.promoRoute), notInProvider: numOrNull(q.notInProvider), noMarketWaiting: numOrNull(q.noMarketWaiting),
-      casesNoStock: numOrNull(q.casesNoStock), groupsNoStock: numOrNull(q.groupsNoStock), setsFullyLinked: numOrNull(q.setsFullyLinked),
+      casesNoStock: numOrNull(q.casesNoStock), groupsNoStock: numOrNull(q.groupsNoStock), groupsNoCandidates: numOrNull(q.groupsNoCandidates), setsFullyLinked: numOrNull(q.setsFullyLinked),
     },
   };
 }
@@ -88,6 +97,6 @@ export async function getPricingTray(): Promise<PricingTray> {
 
 /** La acción de una fila llama a un endpoint YA existente (contrato §C); aquí no hay endpoints de escritura nuevos. */
 export async function runTrayAction(action: TrayAction): Promise<void> {
-  if (action.method !== 'POST') return; // GET (`open_inventory`, `open_exceptions`) es navegación, no se ejecuta aquí
+  if (action.method !== 'POST') return; // GET (`open_inventory`) es navegación, no se ejecuta aquí
   await apiRequest(action.path, { method: action.method, body: action.body ?? undefined });
 }

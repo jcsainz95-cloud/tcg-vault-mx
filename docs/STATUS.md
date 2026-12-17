@@ -120,11 +120,11 @@
 - Mock: `localStorage['tcg.mock.pricePending']` (JSON de ids) en `getGuestCheckoutQuote` (`lib/api.ts`) ⇒ 422 con `details.items`.
 - Pruebas: `CheckoutPricePending.ppt28.test.tsx` 3/3 (mutación «ignorar details.items» ⇒ 3/3 rojas); `e2e/checkout-price-pending.spec.ts` (390 y 1280) ×3 verde. mockOnly +2 (188→190, ficheros 43→44): devops actualiza baseline.
 
-## PRECIOS-AUTO PA-1 (frontend) — 2026-12-17 · local, sin push · condiciones de QA corregidas, pendiente re-gate
+## PRECIOS-AUTO PA-1 (frontend) — 2026-12-17 · local, sin push · rechazo Q2 de QA corregido, pendiente re-gate
 - `PricingTraySection.tsx` (arriba de M2, super_admin, solo lectura) consume `GET /admin/pricing/tray` (`lib/api/pricing-tray.ts`): carga, error, ≤ 20 + «y N más», vacío fijo «Nada pendiente», resumen «resuelto solo» (`autoResolved` + `setsFullyLinked`) y «sin acción tuya» (`quiet` incl. `groupsNoStock`), sin ceros. `evidence.pieces` se pinta si viene.
-- `action.code='open_exceptions'` (GET `/admin/m2`) y `open_inventory` ⇒ enlace interno con locale, sin fetch, 0 botones. `g3_tie` lista `evidence.candidates` (nombre + fecha); sin «Confirmar» (tipo de fila ahora «Grupo de precios por decidir»). `action:null` sigue tolerada como informativa. Textos `admin.m2.tray.*` ES/EN; código fuera de tabla ⇒ genérico + código.
+- Fila con `actions` (empate `g3_tie`, `action:null`) ⇒ UN botón por elemento «Elegir: <candidato> · <fecha>» (casado por `body.groupId`), nombre accesible único con el set, 44 px, apilados a 390 px; cada POST usa su `path`/`body` (mismo validador). `open_exceptions` eliminado (0 enlaces a `/admin/m2`); `open_inventory` GET sigue como enlace. Fila sin `action` ni `actions` ⇒ informativa. `quiet.groupsNoCandidates` en el resumen (oculto en 0). Textos `admin.m2.tray.*` ES/EN.
 - Duplicado: `UnlinkedPriceFallback.tsx` (en `CatalogSyncSection`) retira `UnlinkedPriceNotice` mientras la bandeja cargue/esté viva; la muestra solo si `/tray` falla o el rol no es super_admin. E2E `admin-m2-link-repair` coherente (en MOCKS `/tray` no tiene mock ⇒ respaldo visible); censo de skips sin cambio.
-- Pruebas: bandeja 17/17 (C2 enlace/0 botones, C3 1 solo «Actualizar este set» + respaldo con `/tray` en error; mutación C3 ⇒ 2 rojas, restaurada); m2 + i18n-parity 427/427; tsc y lint 0 errores; capturas `pa1/tray-{1366,390}.png`.
+- Pruebas: bandeja 21/21 y m2 + i18n-parity 1051/1051 (38 archivos); mutación «siempre `actions[0]`» ⇒ 1 roja, restaurada; tsc 0 errores; lint 0 errores (1 aviso previo ajeno); capturas `pa1/tray-{1366,390}.png` (sin desborde).
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
