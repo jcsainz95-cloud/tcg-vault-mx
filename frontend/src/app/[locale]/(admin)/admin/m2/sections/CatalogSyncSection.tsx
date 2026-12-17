@@ -33,7 +33,7 @@ import {
   type WriteFigure,
 } from '@/lib/verdict';
 import { SyncProgress } from './shared';
-import { UnlinkedPriceNotice } from './UnlinkedPriceNotice';
+import { UnlinkedPriceFallback } from './UnlinkedPriceFallback';
 import { FinishSweepNotice } from './FinishSweepNotice';
 import { ImageRepairNotice } from './ImageRepairNotice';
 import { AutoLinkSummary } from './AutoLinkSummary';
@@ -887,7 +887,7 @@ export function CatalogSyncSection({ catalog }: { catalog: CatalogSync }) {
       {/* ── La tabla, y su acción de reparación por fila ── */}
       <AutoLinkSummary fallback={syncStatus.data?.autoLink} />
       <AutoStatusLine status={syncStatus.data} />
-      <UnlinkedPriceNotice report={syncStatus.data?.unlinkedPrice} />
+      <UnlinkedPriceFallback report={syncStatus.data?.unlinkedPrice} />
       <FinishSweepNotice report={syncStatus.data?.finishSweep} />
       <ImageRepairNotice report={syncStatus.data?.imageRepair} />
       <FinishReviewSection />

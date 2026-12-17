@@ -5090,10 +5090,12 @@
         "title": "Precios: lo que te toca revisar",
         "lead": "Todo lo demás de precios se resuelve o espera solo. Aquí solo sale lo que necesita tu decisión.",
         "loading": "Revisando precios…",
-        "empty": "No hay nada que revisar.",
+        "empty": "Nada pendiente",
         "count": "{n, plural, one {# cosa necesita tu decisión} other {# cosas necesitan tu decisión}}",
         "more": "y {n} más",
         "informative": "Solo informativo",
+        "candidate": "{name} (salió el {date})",
+        "candidatesLabel": "Candidatos del empate",
         "quietLead": "Sin acción de tu parte:",
         "resolvedLead": "Resuelto solo:",
         "unnamed": "(sin nombre)",
@@ -5102,7 +5104,7 @@
         "reasonUnknown": "Motivo no reconocido: {code}",
         "actionUnknown": "Acción ({code})",
         "kind": {
-          "group_confirm": "Confirmar grupo de precios",
+          "group_confirm": "Grupo de precios por decidir",
           "high_value_veto": "Carta de alto valor o precios dudosos",
           "unlinked_on_sale": "Cartas sin ligar con piezas a la venta"
         },
@@ -5136,6 +5138,7 @@
           "manual_price": "Precio a mano",
           "update_set": "Actualizar este set",
           "open_inventory": "Ir a inventario",
+          "open_exceptions": "Ir a excepciones",
           "finish_review": "Revisar piezas"
         },
         "resolved": {
@@ -5151,7 +5154,8 @@
           "promoRoute": "{n, plural, one {# set de promos sigue su propia ruta} other {# sets de promos siguen su propia ruta}}",
           "notInProvider": "{n, plural, one {# set que la fuente de precios no permite ligar} other {# sets que la fuente de precios no permite ligar}}",
           "noMarketWaiting": "{n, plural, one {# carta esperando mercado} other {# cartas esperando mercado}}",
-          "casesNoStock": "{n, plural, one {# caso sin piezas en inventario} other {# casos sin piezas en inventario}}"
+          "casesNoStock": "{n, plural, one {# caso sin piezas en inventario} other {# casos sin piezas en inventario}}",
+          "groupsNoStock": "{n, plural, one {# set sin piezas tuyas, no necesita nada} other {# sets sin piezas tuyas, no necesitan nada}}"
         }
       },
       "title": "Catálogo y precios",

@@ -125,10 +125,11 @@
 - Mock: `localStorage['tcg.mock.pricePending']` (JSON de ids) en `getGuestCheckoutQuote` (`lib/api.ts`) ⇒ 422 con `details.items`.
 - Pruebas: `CheckoutPricePending.ppt28.test.tsx` 3/3 (mutación «ignorar details.items» ⇒ 3/3 rojas); `e2e/checkout-price-pending.spec.ts` (390 y 1280) ×3 verde. mockOnly +2 (188→190, ficheros 43→44): devops actualiza baseline.
 
-## PRECIOS-AUTO PA-1 (frontend) — 2026-12-17 · local, sin push · pendiente gate qa + seguridad-lead
-- `PricingTraySection.tsx` (arriba de M2, super_admin, solo lectura) consume `GET /admin/pricing/tray` (`lib/api/pricing-tray.ts`): carga, vacío, error, ≤ 20 + «y N más», resumen «resuelto solo» (`autoResolved` + `quiet.setsFullyLinked`, sin ceros) y `quiet` en una línea. El servidor filtra B2; A3 sigue oculto en la lista vieja `UnlinkedPriceNotice`.
-- Lee: `needsOwner[].{kind,key,reasonCode,valueCents,evidence.{setName,cards,unlinked,total,pieces,groupName},action{code,method,path,body}}`. Textos ES/EN por tabla del contrato (`admin.m2.tray.*`); kind/reasonCode/action.code fuera de tabla ⇒ genérico + código, fila conservada. `shadow_pass` nunca dice «se confirmó». Sin precio si `valueCents` null. `open_inventory` GET ⇒ enlace interno.
-- Pruebas: bandeja 13/13; m2 + i18n-parity 424/424; tsc y lint 0 errores; capturas en scratchpad `pa1/tray-{1366,390}.png`.
+## PRECIOS-AUTO PA-1 (frontend) — 2026-12-17 · local, sin push · condiciones de QA corregidas, pendiente re-gate
+- `PricingTraySection.tsx` (arriba de M2, super_admin, solo lectura) consume `GET /admin/pricing/tray` (`lib/api/pricing-tray.ts`): carga, error, ≤ 20 + «y N más», vacío fijo «Nada pendiente», resumen «resuelto solo» (`autoResolved` + `setsFullyLinked`) y «sin acción tuya» (`quiet` incl. `groupsNoStock`), sin ceros. `evidence.pieces` se pinta si viene.
+- `action.code='open_exceptions'` (GET `/admin/m2`) y `open_inventory` ⇒ enlace interno con locale, sin fetch, 0 botones. `g3_tie` lista `evidence.candidates` (nombre + fecha); sin «Confirmar» (tipo de fila ahora «Grupo de precios por decidir»). `action:null` sigue tolerada como informativa. Textos `admin.m2.tray.*` ES/EN; código fuera de tabla ⇒ genérico + código.
+- Duplicado: `UnlinkedPriceFallback.tsx` (en `CatalogSyncSection`) retira `UnlinkedPriceNotice` mientras la bandeja cargue/esté viva; la muestra solo si `/tray` falla o el rol no es super_admin. E2E `admin-m2-link-repair` coherente (en MOCKS `/tray` no tiene mock ⇒ respaldo visible); censo de skips sin cambio.
+- Pruebas: bandeja 17/17 (C2 enlace/0 botones, C3 1 solo «Actualizar este set» + respaldo con `/tray` en error; mutación C3 ⇒ 2 rojas, restaurada); m2 + i18n-parity 427/427; tsc y lint 0 errores; capturas `pa1/tray-{1366,390}.png`.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

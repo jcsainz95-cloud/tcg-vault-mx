@@ -5090,10 +5090,12 @@
         "title": "Prices: what needs your review",
         "lead": "Everything else about prices resolves or waits on its own. Only what needs your decision shows here.",
         "loading": "Checking prices…",
-        "empty": "There is nothing to review.",
+        "empty": "Nothing pending",
         "count": "{n, plural, one {# thing needs your decision} other {# things need your decision}}",
         "more": "and {n} more",
         "informative": "Informational only",
+        "candidate": "{name} (released {date})",
+        "candidatesLabel": "Tie candidates",
         "quietLead": "No action needed from you:",
         "resolvedLead": "Resolved on its own:",
         "unnamed": "(unnamed)",
@@ -5102,7 +5104,7 @@
         "reasonUnknown": "Unrecognized reason: {code}",
         "actionUnknown": "Action ({code})",
         "kind": {
-          "group_confirm": "Confirm price group",
+          "group_confirm": "Price group to decide",
           "high_value_veto": "High-value card or doubtful prices",
           "unlinked_on_sale": "Unlinked cards with pieces on sale"
         },
@@ -5136,6 +5138,7 @@
           "manual_price": "Set price by hand",
           "update_set": "Update this set",
           "open_inventory": "Go to inventory",
+          "open_exceptions": "Go to exceptions",
           "finish_review": "Review pieces"
         },
         "resolved": {
@@ -5151,7 +5154,8 @@
           "promoRoute": "{n, plural, one {# promo set follows its own route} other {# promo sets follow their own route}}",
           "notInProvider": "{n, plural, one {# set the price source cannot link} other {# sets the price source cannot link}}",
           "noMarketWaiting": "{n, plural, one {# card waiting for a market} other {# cards waiting for a market}}",
-          "casesNoStock": "{n, plural, one {# case with no pieces in stock} other {# cases with no pieces in stock}}"
+          "casesNoStock": "{n, plural, one {# case with no pieces in stock} other {# cases with no pieces in stock}}",
+          "groupsNoStock": "{n, plural, one {# set with none of your pieces, needs nothing} other {# sets with none of your pieces, need nothing}}"
         }
       },
       "title": "Catalog & pricing",
