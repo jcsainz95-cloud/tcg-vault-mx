@@ -14,6 +14,7 @@ import { countsInUnlinkedCards, fullyLinkedSets, nextAutoLinkRun, piecesBySet, u
 import { TcgcsvGroupsCache } from './tcgcsv-groups-cache';
 import { SANITY_WAIT_DAYS } from '../pricing/auto-link-price-gate.service';
 import { FINISH_ADD_RUN_CAP } from './card-product-resolver.service';
+import { AutoConfirmShadowService } from './auto-confirm-shadow.service';
 
 /** Topes de UNA tanda (DECISIONES §AUTO-ENLACE 1; contrato §1). */
 export const AUTO_LINK_MAX_SETS = 8;
@@ -95,6 +96,7 @@ export class CatalogAutoLinkService {
     private readonly tcgcsv: TcgcsvCatalogClient,
     private readonly groupsCache: TcgcsvGroupsCache,
     @Optional() private readonly settings?: SettingsService,
+    @Optional() private readonly shadow?: AutoConfirmShadowService,
   ) {}
 
   async run(opts: AutoLinkRunOptions = {}): Promise<AutoLinkRunResult> {
@@ -131,7 +133,25 @@ export class CatalogAutoLinkService {
     return rows.every((r) => (r.after as { aborted?: string } | null)?.aborted === 'lock_taken');
   }
 
+  /**
+   * Cuerpo de la corrida + (PA-1) la pasada de SOMBRA de «autoconfirmar grupo» (§PRECIOS-AUTO B1): graba veredictos, 0 efecto en catálogo/precios.
+   * La sombra nunca lanza ni altera el resultado de la tanda; usa los grupos que la tanda trajo (o la caché: 0 `listGroups` extra) y sus llamadas
+   * a TCGCSV (tope propio) no se suman a `tcgcsvCalls`.
+   */
   private async runLocked(opts: AutoLinkRunOptions): Promise<AutoLinkRunResult> {
+    const box: { groups: TcgcsvGroupRef[] | null } = { groups: null };
+    const out = await this.runLockedMain(opts, box);
+    if (this.shadow && out.aborted !== 'circuit_open') {
+      try {
+        await this.shadow.run(box.groups ?? this.groupsCache.peek(), { onlySetIds: opts.onlySetIds, runId: out.runId, retryDelayMs: opts.retryDelayMs, now: opts.now });
+      } catch (e) {
+        this.logger.warn(`catalog-auto-link: la pasada de sombra falló (${(e as Error).message}); la tanda no se afecta.`);
+      }
+    }
+    return out;
+  }
+
+  private async runLockedMain(opts: AutoLinkRunOptions, box: { groups: TcgcsvGroupRef[] | null }): Promise<AutoLinkRunResult> {
     const now = opts.now ?? Date.now;
     const started = now();
     const maxMs = opts.maxMs ?? AUTO_LINK_MAX_MS;
@@ -162,6 +182,7 @@ export class CatalogAutoLinkService {
     try {
       groups = await budget.call(() => this.tcgcsv.listGroups());
       this.groupsCache.put(groups);
+      box.groups = groups;
     } catch (e) {
       this.logger.warn(`catalog-auto-link: listGroups falló (${(e as Error).name}); la corrida se aborta y mañana sigue.`);
       return finish('provider_failing');

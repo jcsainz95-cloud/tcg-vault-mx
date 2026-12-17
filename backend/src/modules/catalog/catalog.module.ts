@@ -43,6 +43,8 @@ import { PatternReviewController } from './pattern-review.controller';
 import { FinishReviewService } from './finish-review.service';
 import { LinkExceptionsService } from './link-exceptions.service';
 import { CatalogAutoLinkService } from './catalog-auto-link.service';
+import { AutoConfirmShadowService } from './auto-confirm-shadow.service';
+import { PriceTrayController, PriceTrayService } from './price-tray.service';
 import { CardLinkConfirmService } from './card-link-confirm.service';
 import { AutoLinkAdminService } from './auto-link-admin.service';
 import { TcgcsvCatalogClient } from '../pricing/providers/tcgcsv-singles.provider';
@@ -58,6 +60,8 @@ import { CatalogPriceSyncJobService } from '../../jobs/catalog-price-sync.servic
 @Module({
   imports: [PricingModule, FinishReconcilerModule, JwtModule.register({})], // SettingsModule/AuditModule/PrismaModule/ConfigModule son @Global
   providers: [
+    AutoConfirmShadowService,
+    PriceTrayService,
     CatalogService,
     // §BUSCADOR: matcher de nombres (una sola implementación para search-assist y demand-match) y el endpoint.
     CardNameMatcherService,
@@ -105,7 +109,7 @@ import { CatalogPriceSyncJobService } from '../../jobs/catalog-price-sync.servic
     OptionalSessionGuard,
     { provide: WISHLIST_CLOCK, useValue: systemWishlistClock },
   ],
-  controllers: [CatalogController, AdminCatalogController, GradedEstimatesController, PatternReviewController],
+  controllers: [CatalogController, AdminCatalogController, GradedEstimatesController, PatternReviewController, PriceTrayController],
   exports: [
     CatalogService,
     CardNameMatcherService,
