@@ -16,7 +16,6 @@ export const AC_G2_MIN_MATCH = 0.98;
 export const AC_G3_MAX_DAYS = 90;
 export const AC_G3_TIE_GAP_DAYS = 180;
 export const AC_G4_COMPETITOR_SHARE = 0.5;
-export const AC_G4_SIZE_RATIO = 1.05;
 export const AC_C1_MAX_DISCARDED = 3;
 export const AC_C1_MAX_DISCARDED_RATIO = 0.2;
 export const AC_C2_BAND = 0.25;
@@ -37,7 +36,6 @@ export type AutoConfirmCode =
   | 'g3_tie'
   | 'g4_competitor'
   | 'g4_collisions'
-  | 'g4_size'
   | 'finish_mismatch'
   | 'price_mismatch'
   | 'high_value';
@@ -181,11 +179,9 @@ export function evaluateAutoConfirm(input: AcInput): AcVerdict {
   const winEv = evidence.find((e) => e.groupId === win.groupId)!;
   const ordered = { ...withEv, groupId: win.groupId, groupName: win.name, candidates: [winEv, ...evidence.filter((e) => e.groupId !== win.groupId)] };
 
-  // ---- G-4 Sin competidor ni tamaño imposible ----
+  // ---- G-4 Sin competidor ni colisiones ----
   if (evidence.some((e) => e.groupId !== win.groupId && e.g1Share >= AC_G4_COMPETITOR_SHARE)) return no('g4_competitor', ordered);
   if (new Set(pids).size !== pids.length) return no('g4_collisions', ordered);
-  const singles = win.products.filter((p) => p.number != null).length;
-  if (singles > 0 ? cards.length > singles * AC_G4_SIZE_RATIO : true) return no('g4_size', ordered, { cards: cards.length, singles });
 
   // ---- G-5 Cordura de precios y acabados (precio provisional, antes de escribir nada) ----
   const cardByPid = new Map<number, AcCard>();
