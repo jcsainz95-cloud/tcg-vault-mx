@@ -6,6 +6,8 @@ import { loginAs, mockOnly } from './utils/auth';
  * Modo MOCKS: `sync-status.unlinkedPrice` (con grupo y motivo) y `link-repair` salen de `lib/mock/link-repair.ts`.
  * Comprueba: grupo y motivo visibles sin `link-exceptions`; el resultado queda en la fila pulsada; y mientras un
  * botón corre, el de la tabla general y el de la lista no corren a la vez.
+ * PA-1: el aviso viejo es RESPALDO de la bandeja (`UnlinkedPriceFallback`): en MOCKS `GET /admin/pricing/tray` no tiene mock
+ * (falla), así que el aviso se muestra como respaldo; con la bandeja viva se retira (candado C3, vitest).
  */
 test.describe('admin · M2 · Actualizar este set', () => {
   test('lista de sin ligar: grupo/motivo, resultado en la fila y «Disponible de nuevo a las»', async ({ page }) => {

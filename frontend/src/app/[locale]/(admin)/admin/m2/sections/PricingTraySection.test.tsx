@@ -2,17 +2,19 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
 import * as tray from '@/lib/api/pricing-tray';
+import * as exc from '@/lib/api/catalog-link-exceptions';
 import { ApiClientError } from '@/lib/api-client';
 import { PricingTraySection } from './PricingTraySection';
+import { UnlinkedPriceFallback } from './UnlinkedPriceFallback';
 
 const roleState = vi.hoisted(() => ({ role: 'super_admin' }));
 vi.mock('@/lib/role', () => ({
   useRole: () => ({ role: roleState.role, setRole: () => {}, isSuperAdmin: roleState.role === 'super_admin', canSwitchRole: false }),
 }));
 
-const QUIET = { promoRoute: 0, notInProvider: 0, noMarketWaiting: 0, casesNoStock: 0, setsFullyLinked: 0 };
+const QUIET = { promoRoute: 0, notInProvider: 0, noMarketWaiting: 0, casesNoStock: 0, groupsNoStock: 0, setsFullyLinked: 0 };
 const ZERO = { groupsAutoConfirmed: 0, cardsLinked: 0, cardsPriced: 0, holdsReleased: 0, premiumFloorPublished: 0, pendingClosed: 0 };
-const group = (i: number, reasonCode = 'g3_tie') => ({
+const group = (i: number, reasonCode = 'g1_split') => ({
   kind: 'group_confirm', key: `group:set-${i}`, reasonCode, valueCents: null,
   evidence: { setId: `set-${i}`, setName: `Set ${i}`, cards: 100, cardsWithProductId: 95, unlinked: 4, candidates: [], groupId: 7, groupName: 'EX Team Rocket Returns' },
   action: { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/set-${i}/confirm`, body: { groupId: 7 } },
@@ -27,10 +29,10 @@ const load = (r: unknown) => vi.spyOn(tray, 'getPricingTray').mockResolvedValue(
 beforeEach(() => { vi.restoreAllMocks(); roleState.role = 'super_admin'; });
 
 describe('PricingTraySection (PA-1)', () => {
-  it('vacío: «No hay nada que revisar» y nada de «se confirmó solo»', async () => {
+  it('vacío: «Nada pendiente» y nada de «se confirmó solo»', async () => {
     load(raw(0));
     renderWithProviders(<PricingTraySection />);
-    expect((await screen.findByTestId('tray-empty')).textContent).toBe('No hay nada que revisar.');
+    expect((await screen.findByTestId('tray-empty')).textContent).toBe('Nada pendiente');
     expect(screen.getByTestId('pricing-tray').textContent).not.toMatch(/se confirm|automátic/i);
   });
   it('carga: muestra estado de carga', () => {
@@ -52,7 +54,7 @@ describe('PricingTraySection (PA-1)', () => {
     const row = await screen.findByTestId('tray-row');
     expect(row.textContent).toMatch(/Set 0/);
     expect(row.textContent).toMatch(/100 cartas en el set · 4 sin ligar · grupo sugerido: EX Team Rocket Returns/);
-    expect(row.textContent).toMatch(/Hay dos grupos igual de probables/);
+    expect(row.textContent).toMatch(/se reparten entre varios grupos/);
     expect(row.textContent).not.toMatch(/MX\$/);
     expect(screen.getByRole('button', { name: /Confirmar grupo: Set 0/ })).toBeTruthy();
   });
@@ -136,6 +138,50 @@ describe('PricingTraySection (PA-1)', () => {
     await waitFor(() => expect(act).toHaveBeenCalledTimes(1));
     expect(act.mock.calls[0][0].path).toBe('/admin/catalog/link-exceptions/set-0/confirm');
     await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it('C2: g3_tie y no_candidates con open_exceptions ⇒ enlace a /admin/m2 con locale, 0 botones, ningún «Confirmar»; el empate lista candidatos', async () => {
+    const open = { code: 'open_exceptions', method: 'GET', path: '/admin/m2', body: null };
+    const tie = { kind: 'group_confirm', key: 'group:t', reasonCode: 'g3_tie', valueCents: null, action: open,
+      evidence: { setId: 't', setName: 'Set Empate', cards: 80, unlinked: 3, pieces: 2, groupId: null, groupName: null,
+        candidates: [{ groupId: 1, name: 'Base Set (Shadowless)', publishedOn: '1999-01-09T00:00:00Z' }, { groupId: 2, name: 'Base Set', publishedOn: '1999-01-09' }] } };
+    const none = { ...tie, key: 'group:n', reasonCode: 'no_candidates', evidence: { setId: 'n', setName: 'Set Sin Candidato', cards: 10, unlinked: 10, candidates: [] } };
+    load(raw(0, { needsOwner: [tie, none] }));
+    const act = vi.spyOn(tray, 'runTrayAction').mockResolvedValue();
+    renderWithProviders(<PricingTraySection />);
+    await screen.findByTestId('tray-rows');
+    const links = screen.getAllByRole('link', { name: /Ir a excepciones/ });
+    expect(links).toHaveLength(2);
+    links.forEach((l) => expect(l.getAttribute('href')).toMatch(/^\/(es\/)?admin\/m2$/));
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.getByTestId('pricing-tray').textContent).not.toMatch(/Confirmar/);
+    expect(screen.queryAllByTestId('tray-info')).toHaveLength(0);
+    const cands = screen.getByTestId('tray-candidates').textContent ?? '';
+    expect(cands).toMatch(/Base Set \(Shadowless\) \(salió el 1999-01-09\)/);
+    expect(cands).toMatch(/Base Set \(salió el 1999-01-09\)/);
+    expect(screen.getAllByTestId('tray-row')[0].textContent).toMatch(/2 piezas a la venta/);
+    expect(act).not.toHaveBeenCalled();
+  });
+  it('resumen: groupsNoStock se pinta con frase llana y se oculta en 0', async () => {
+    load(raw(0, { quiet: { ...QUIET, groupsNoStock: 12 } }));
+    renderWithProviders(<PricingTraySection />);
+    expect((await screen.findByTestId('tray-quiet')).textContent).toMatch(/12 sets sin piezas tuyas, no necesitan nada/);
+  });
+  it('C3: unlinked_on_sale del set X + el mismo set en syncStatus.unlinkedPrice ⇒ exactamente 1 «Actualizar este set»; con /tray en error vuelve el aviso viejo', async () => {
+    vi.spyOn(exc, 'getLinkExceptions').mockRejectedValue(new Error('offline'));
+    const SID = '3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b';
+    const u = { kind: 'unlinked_on_sale', key: `unlinked:${SID}`, reasonCode: 'unlinked_with_pieces', valueCents: null, evidence: { setId: SID, setName: 'Scarlet', unlinked: 9, total: 100, pieces: 3 }, action: { code: 'update_set', method: 'POST', path: '/admin/catalog/link-repair', body: { setId: SID } } };
+    const report = { totalCards: 9, sets: [{ setId: SID, name: 'Scarlet', unlinked: 9, total: 100, collisions: null, omittedProducts: null }] } as never;
+    const ui = <><PricingTraySection /><UnlinkedPriceFallback report={report} /></>;
+    load(raw(0, { needsOwner: [u] }));
+    const a = renderWithProviders(ui);
+    await screen.findByTestId('tray-rows');
+    expect(screen.getAllByRole('button', { name: /Actualizar este set/ })).toHaveLength(1);
+    a.unmount();
+    vi.spyOn(tray, 'getPricingTray').mockRejectedValue(new ApiClientError(500, { code: 'INTERNAL', message: 'x' }));
+    renderWithProviders(ui);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /Actualizar este set/ })).toHaveLength(1));
+    expect(screen.queryByTestId('tray-rows')).toBeNull();
   });
   it('otro rol: no pide ni pinta la bandeja', () => {
     roleState.role = 'operator';

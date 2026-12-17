@@ -13,7 +13,7 @@ import type { AppLocale } from '@/i18n/routing';
 const evStr = (e: Record<string, unknown>, k: string): string | null => (typeof e[k] === 'string' && e[k] ? (e[k] as string) : null);
 const evNum = (e: Record<string, unknown>, k: string): number | null => (typeof e[k] === 'number' && Number.isFinite(e[k]) ? (e[k] as number) : null);
 const KNOWN_KINDS = ['group_confirm', 'high_value_veto', 'unlinked_on_sale'];
-const KNOWN_ACTIONS = ['confirm_group', 'accept_candidate', 'keep', 'manual_price', 'update_set', 'open_inventory', 'finish_review'];
+const KNOWN_ACTIONS = ['confirm_group', 'accept_candidate', 'keep', 'manual_price', 'update_set', 'open_inventory', 'open_exceptions', 'finish_review'];
 const KNOWN_REASONS = ['shadow_pass', 'g1_no_product', 'g1_coverage', 'g1_split', 'g2_name_number', 'g3_date', 'g3_tie', 'g4_competitor', 'g4_collisions', 'no_candidates', 'finish_mismatch', 'price_mismatch', 'high_value', 'unlinked_with_pieces'];
 
 export const PRICING_TRAY_KEY = ['pricing-tray'] as const;
@@ -60,10 +60,24 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
       const c = evNum(e, 'cards'), u = evNum(e, 'unlinked');
       if (c != null) parts.push(t('detail.cards', { n: c }));
       if (u != null) parts.push(t('detail.unlinked', { unlinked: u }));
+      const pcs = evNum(e, 'pieces');
+      if (pcs != null) parts.push(t('detail.pieces', { n: pcs }));
       const g = evStr(e, 'groupName');
       if (g) parts.push(t('detail.suggested', { name: g }));
     }
     return parts.join(' · ');
+  };
+  /** Empate (`g3_tie`): los candidatos de `evidence.candidates` (nombre y fecha) para que el dueño sepa entre cuáles elegir. */
+  const candidatesOf = (r: TrayRow): string[] => {
+    const c = r.evidence.candidates;
+    if (r.reasonCode !== 'g3_tie' || !Array.isArray(c)) return [];
+    return c.flatMap((x) => {
+      const o = x && typeof x === 'object' ? (x as Record<string, unknown>) : {};
+      const name = evStr(o, 'name');
+      if (!name) return [];
+      const d = evStr(o, 'publishedOn');
+      return [d ? t('candidate', { name, date: d.slice(0, 10) }) : name];
+    });
   };
   const reasonText = (r: TrayRow) => (!r.reasonCode ? null : known(KNOWN_REASONS, r.reasonCode) ? tf(`reason.${r.reasonCode}`) : tf('reasonUnknown', { code: r.reasonCode }));
   const actionText = (code: string) => (known(KNOWN_ACTIONS, code) ? tf(`action.${code}`) : tf('actionUnknown', { code }));
@@ -74,6 +88,7 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
     { k: 'notInProvider', n: tray.quiet.notInProvider },
     { k: 'noMarketWaiting', n: tray.quiet.noMarketWaiting },
     { k: 'casesNoStock', n: tray.quiet.casesNoStock },
+    { k: 'groupsNoStock', n: tray.quiet.groupsNoStock },
   ].filter((x) => (x.n ?? 0) > 0) : [];
 
   return (
@@ -100,6 +115,11 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
                           <p className="break-words text-sm font-medium">{rowTitle(r)}</p>
                           {detailText(r) && <p className="break-words text-xs text-muted" data-testid="tray-detail">{detailText(r)}</p>}
                           {reasonText(r) && <p className="break-words text-xs text-muted" data-testid="tray-reason">{reasonText(r)}</p>}
+                          {candidatesOf(r).length > 0 && (
+                            <ul className="mt-1 list-disc pl-4 text-xs text-muted" data-testid="tray-candidates" aria-label={t('candidatesLabel')}>
+                              {candidatesOf(r).map((c) => <li key={c} className="break-words">{c}</li>)}
+                            </ul>
+                          )}
                           {r.valueCents != null && <p className="text-xs text-muted">{formatMoneyCents(r.valueCents, locale)}</p>}
                         </div>
                         {r.action && r.action.method === 'GET' ? (

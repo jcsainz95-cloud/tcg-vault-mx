@@ -22,7 +22,7 @@ export interface TrayRow {
   /** `null` = fila informativa (sin botón). */
   action: TrayAction | null;
 }
-export interface TrayQuiet { promoRoute: number | null; notInProvider: number | null; noMarketWaiting: number | null; casesNoStock: number | null; setsFullyLinked: number | null }
+export interface TrayQuiet { promoRoute: number | null; notInProvider: number | null; noMarketWaiting: number | null; casesNoStock: number | null; groupsNoStock: number | null; setsFullyLinked: number | null }
 export interface TrayResolved { groupsAutoConfirmed: number; cardsLinked: number; cardsPriced: number; holdsReleased: number; premiumFloorPublished: number; pendingClosed: number }
 export interface PricingTray {
   generatedAt: string | null;
@@ -77,7 +77,7 @@ export function readPricingTray(raw: RawTray): PricingTray {
     moreCount: Math.max(0, Number(raw.moreCount) || 0) + (rows.length - shown.length),
     quiet: {
       promoRoute: numOrNull(q.promoRoute), notInProvider: numOrNull(q.notInProvider), noMarketWaiting: numOrNull(q.noMarketWaiting),
-      casesNoStock: numOrNull(q.casesNoStock), setsFullyLinked: numOrNull(q.setsFullyLinked),
+      casesNoStock: numOrNull(q.casesNoStock), groupsNoStock: numOrNull(q.groupsNoStock), setsFullyLinked: numOrNull(q.setsFullyLinked),
     },
   };
 }
@@ -88,6 +88,6 @@ export async function getPricingTray(): Promise<PricingTray> {
 
 /** La acción de una fila llama a un endpoint YA existente (contrato §C); aquí no hay endpoints de escritura nuevos. */
 export async function runTrayAction(action: TrayAction): Promise<void> {
-  if (action.method !== 'POST') return; // GET (`open_inventory`) es navegación, no se ejecuta aquí
+  if (action.method !== 'POST') return; // GET (`open_inventory`, `open_exceptions`) es navegación, no se ejecuta aquí
   await apiRequest(action.path, { method: action.method, body: action.body ?? undefined });
 }
