@@ -30,11 +30,12 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
   Railway → Postgres → Data → Query; ya se le dio en el chat el 2026-12-16 y aún no manda los números. Sin ellos
   no se le pide publicar (m4 debe ser 0; si m8 muestra muchas filas de más de 30 días, arquitecto sube la
   ventana).
-- **PR #200 → `production` en BORRADOR, vigilada por eventos (2026-12-17).** Los números del dueño ya llegaron
-  (HECHOS, filas del 2026-12-17): ninguna pieza pierde precio; PPT no trae suelta desde 2026-08-24, solo
-  gradeadas. Rojo del 2026-12-17 por aviso crítico de vite, arreglado en fba762f (7.3.7 → 7.3.8). **Con CI en
-  verde: pasarla a «lista para revisión» (`pulls/200/ccr/ready_for_review`) y avisar al dueño.** Una sesión
-  nueva debe volver a suscribirse a la #200.
+- **PR #200 → `production` LISTA PARA REVISIÓN (sin borrador desde 2026-12-17 18:54 UTC), vigilada por eventos.**
+  Números del dueño en HECHOS (filas del 2026-12-17): ninguna pieza pierde precio; PPT no trae suelta desde
+  2026-08-24. Sobre 06ef2f0 pasó 103/103. Después entró 7d3fe07 (segunda prueba inestable de
+  `piso-costo-m8`, solo test): confirmar verde en el head actual y avisar al dueño; el botón es suyo. Arreglos de
+  CI del día: vite 7.3.8 (fba762f), ráfaga (55453b9), conteo de consultas (7d3fe07). Tras fusionar: medir
+  producción, fila en HECHOS, HISTORIAL y rama nueva desde `production`.
 - **Dueño 2026-12-17: sigue con PPT (US$10/mes) y delega («tu dime»).** Lote 2 ya ajustado por arquitecto
   (PPT-6, 15, 16, 22, 25, 29, 30): captura nueva desde el catálogo. Primer paso tras publicar la #200: backend
   mide M10, M3, M6, M4, M5 (`PENDIENTES.md` PPT-LOTE2-MEDIR), en rama nueva desde `production`.
