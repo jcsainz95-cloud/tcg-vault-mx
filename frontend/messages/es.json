@@ -5092,25 +5092,42 @@
         "loading": "Revisando precios…",
         "empty": "No hay nada que revisar.",
         "count": "{n, plural, one {# cosa necesita tu decisión} other {# cosas necesitan tu decisión}}",
-        "more": "y {n} más (se muestran primero las de más valor)",
+        "more": "y {n} más",
+        "informative": "Solo informativo",
+        "quietLead": "Sin acción de tu parte:",
+        "resolvedLead": "Resuelto solo:",
         "unnamed": "(sin nombre)",
-        "reasonUnknown": "Motivo: {code}",
+        "kindUnknown": "Revisión de precios",
+        "titleUnknown": "Algo necesita tu revisión ({code})",
+        "reasonUnknown": "Motivo no reconocido: {code}",
         "actionUnknown": "Acción ({code})",
-        "row": {
-          "group_confirm": "{name}: elige el grupo de precios correcto",
-          "high_value_veto": "{name}: carta de alto valor con una sola fuente",
-          "price_review_stuck": "{name}: el precio saltó y sigue sin resolverse",
-          "premium_floor_group": "{n} cartas de rareza alta valen casi nada",
-          "stale_no_market": "{n} piezas llevan 30+ días sin mercado",
-          "finish_review": "{n} piezas antiguas por confirmar",
-          "unlinked_on_sale": "{name}: {n} cartas sin ligar con piezas a la venta"
+        "kind": {
+          "group_confirm": "Confirmar grupo de precios",
+          "high_value_veto": "Carta de alto valor o precios dudosos",
+          "unlinked_on_sale": "Cartas sin ligar con piezas a la venta"
+        },
+        "detail": {
+          "cards": "{n, plural, one {# carta en el set} other {# cartas en el set}}",
+          "unlinked": "{unlinked, plural, one {# sin ligar} other {# sin ligar}}",
+          "unlinkedOf": "{unlinked} sin ligar de {total}",
+          "pieces": "{n, plural, one {# pieza a la venta} other {# piezas a la venta}}",
+          "suggested": "grupo sugerido: {name}"
         },
         "reason": {
-          "finish_mismatch": "Hay acabados que la carta no tiene",
-          "price_mismatch": "Los precios no coinciden con la otra fuente",
-          "high_value": "Precio alto sin una segunda fuente que lo confirme",
-          "tie": "Hay dos grupos igual de probables",
-          "no_product": "Las cartas no traen producto en la fuente"
+          "shadow_pass": "La regla automática lo habría confirmado sola, pero todavía está en prueba: confírmalo tú si el grupo sugerido es el correcto.",
+          "g1_no_product": "Las cartas de este set no traen producto en la fuente de precios, así que no se puede comprobar el grupo.",
+          "g1_coverage": "Solo una parte de las cartas se pudo comprobar contra la fuente de precios.",
+          "g1_split": "Las cartas del set se reparten entre varios grupos de precios.",
+          "g2_name_number": "Los nombres o números de las cartas no coinciden bien con el grupo de precios.",
+          "g3_date": "La fecha de salida del set no cuadra con la del grupo de precios.",
+          "g3_tie": "Hay dos grupos igual de probables y no se puede elegir solo.",
+          "g4_competitor": "Otro grupo de precios también cubre muchas cartas de este set.",
+          "g4_collisions": "Hay cartas distintas que caen sobre el mismo producto.",
+          "no_candidates": "No se encontró ningún grupo de precios candidato.",
+          "finish_mismatch": "Los precios incluyen acabados que la carta no tiene (por ejemplo, reverse holo donde no existe).",
+          "price_mismatch": "Los precios no coinciden con los de la otra fuente.",
+          "high_value": "Hay una carta de precio alto sin una segunda fuente que lo confirme.",
+          "unlinked_with_pieces": "Hay cartas sin ligar y ya tienes piezas suyas a la venta o en inventario."
         },
         "action": {
           "confirm_group": "Confirmar grupo",
@@ -5121,20 +5138,18 @@
           "open_inventory": "Ir a inventario",
           "finish_review": "Revisar piezas"
         },
-        "informative": "Solo informativo",
-        "quietLead": "Sin acción de tu parte:",
-        "kind": {
-          "group_confirm": "Confirmar grupo de precios",
-          "high_value_veto": "Carta de alto valor",
-          "price_review_stuck": "Precio por revisar",
-          "premium_floor_group": "Rareza alta casi sin valor",
-          "stale_no_market": "Sin mercado hace tiempo",
-          "finish_review": "Pieza antigua por confirmar",
-          "unlinked_on_sale": "Cartas sin ligar a la venta"
+        "resolved": {
+          "groupsAutoConfirmed": "{n, plural, one {# grupo confirmado por la regla} other {# grupos confirmados por la regla}}",
+          "cardsLinked": "{n, plural, one {# carta ligada} other {# cartas ligadas}}",
+          "cardsPriced": "{n, plural, one {# carta con precio} other {# cartas con precio}}",
+          "holdsReleased": "{n, plural, one {# precio liberado} other {# precios liberados}}",
+          "premiumFloorPublished": "{n, plural, one {# carta de rareza alta publicada} other {# cartas de rareza alta publicadas}}",
+          "pendingClosed": "{n, plural, one {# pendiente cerrado} other {# pendientes cerrados}}",
+          "setsFullyLinked": "{n, plural, one {# set completo, sin nada sin ligar} other {# sets completos, sin nada sin ligar}}"
         },
         "quiet": {
           "promoRoute": "{n, plural, one {# set de promos sigue su propia ruta} other {# sets de promos siguen su propia ruta}}",
-          "notInProvider": "{n, plural, one {# set que la fuente de precios no tiene} other {# sets que la fuente de precios no tiene}}",
+          "notInProvider": "{n, plural, one {# set que la fuente de precios no permite ligar} other {# sets que la fuente de precios no permite ligar}}",
           "noMarketWaiting": "{n, plural, one {# carta esperando mercado} other {# cartas esperando mercado}}",
           "casesNoStock": "{n, plural, one {# caso sin piezas en inventario} other {# casos sin piezas en inventario}}"
         }

@@ -11,20 +11,24 @@ vi.mock('@/lib/role', () => ({
 }));
 
 const QUIET = { promoRoute: 0, notInProvider: 0, noMarketWaiting: 0, casesNoStock: 0, setsFullyLinked: 0 };
+const ZERO = { groupsAutoConfirmed: 0, cardsLinked: 0, cardsPriced: 0, holdsReleased: 0, premiumFloorPublished: 0, pendingClosed: 0 };
+const group = (i: number, reasonCode = 'g3_tie') => ({
+  kind: 'group_confirm', key: `group:set-${i}`, reasonCode, valueCents: null,
+  evidence: { setId: `set-${i}`, setName: `Set ${i}`, cards: 100, cardsWithProductId: 95, unlinked: 4, candidates: [], groupId: 7, groupName: 'EX Team Rocket Returns' },
+  action: { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/set-${i}/confirm`, body: { groupId: 7 } },
+});
 const raw = (n: number, extra: Record<string, unknown> = {}) => ({
-  generatedAt: '2026-12-17T18:00:00Z',
-  needsOwner: Array.from({ length: n }, (_, i) => ({
-    kind: 'group_confirm', key: `set-${i}`, reasonCode: 'tie', evidence: { setName: `Set ${i}`, n: 3 }, valueCents: 100000 - i,
-    action: { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/set-${i}/confirm`, body: { groupId: 7 } },
-  })),
+  generatedAt: '2026-12-17T18:00:00Z', autoResolved: ZERO,
+  needsOwner: Array.from({ length: n }, (_, i) => group(i)),
   moreCount: 0, quiet: QUIET, ...extra,
 });
+const load = (r: unknown) => vi.spyOn(tray, 'getPricingTray').mockResolvedValue(tray.readPricingTray(r as never));
 
 beforeEach(() => { vi.restoreAllMocks(); roleState.role = 'super_admin'; });
 
 describe('PricingTraySection (PA-1)', () => {
   it('vacío: «No hay nada que revisar» y nada de «se confirmó solo»', async () => {
-    vi.spyOn(tray, 'getPricingTray').mockResolvedValue(tray.readPricingTray(raw(0, { autoResolved: { groupsAutoConfirmed: 4 } })));
+    load(raw(0));
     renderWithProviders(<PricingTraySection />);
     expect((await screen.findByTestId('tray-empty')).textContent).toBe('No hay nada que revisar.');
     expect(screen.getByTestId('pricing-tray').textContent).not.toMatch(/se confirm|automátic/i);
@@ -35,50 +39,85 @@ describe('PricingTraySection (PA-1)', () => {
     expect(screen.getByTestId('tray-loading')).toBeTruthy();
   });
   it('≤ 20 filas + «y N más»; el lector recorta lo que el servidor mande de más', async () => {
-    vi.spyOn(tray, 'getPricingTray').mockResolvedValue(tray.readPricingTray(raw(23, { moreCount: 5 })));
+    load(raw(23, { moreCount: 5 }));
     renderWithProviders(<PricingTraySection />);
     await screen.findByTestId('tray-rows');
     expect(screen.getAllByTestId('tray-row')).toHaveLength(20);
     expect(screen.getByTestId('tray-more').textContent).toMatch(/y 8 más/);
     expect(screen.getByTestId('tray-count').textContent).toMatch(/28 cosas/);
   });
-  it('dinero en centavos formateado y fila informativa sin botón', async () => {
-    const r = raw(1);
-    r.needsOwner.push({ kind: 'stale_no_market', key: 'n', reasonCode: 'x', evidence: { n: 3 }, valueCents: null, action: null } as never);
-    vi.spyOn(tray, 'getPricingTray').mockResolvedValue(tray.readPricingTray(r));
+  it('group_confirm: set, datos, grupo sugerido, motivo en español y botón; sin precio si valueCents es null', async () => {
+    load(raw(1));
     renderWithProviders(<PricingTraySection />);
-    await screen.findByTestId('tray-rows');
-    expect(screen.getByText(/1,000/)).toBeTruthy();
-    expect(screen.getAllByTestId('tray-info')).toHaveLength(1);
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+    const row = await screen.findByTestId('tray-row');
+    expect(row.textContent).toMatch(/Set 0/);
+    expect(row.textContent).toMatch(/100 cartas en el set · 4 sin ligar · grupo sugerido: EX Team Rocket Returns/);
+    expect(row.textContent).toMatch(/Hay dos grupos igual de probables/);
+    expect(row.textContent).not.toMatch(/MX\$/);
+    expect(screen.getByRole('button', { name: /Confirmar grupo: Set 0/ })).toBeTruthy();
   });
-  it('los sets A3 (promos) no se muestran: solo se cuentan en el resumen', async () => {
-    vi.spyOn(tray, 'getPricingTray').mockResolvedValue(tray.readPricingTray(raw(0, { quiet: { ...QUIET, promoRoute: 6 } })));
+  it('shadow_pass: dice «lo habría confirmado» pero NUNCA que se confirmó', async () => {
+    load(raw(0, { needsOwner: [group(1, 'shadow_pass')] }));
     renderWithProviders(<PricingTraySection />);
-    expect((await screen.findByTestId('tray-quiet')).textContent).toMatch(/6 sets de promos siguen su propia ruta/);
-    expect(screen.queryByTestId('tray-row')).toBeNull();
+    const row = await screen.findByTestId('tray-row');
+    expect(row.textContent).toMatch(/habría confirmado sola, pero todavía está en prueba/);
+    expect(row.textContent).not.toMatch(/se confirmó|fue confirmad|confirmado automát/i);
   });
-  it('textos desde códigos: motivo y acción conocidos en ES; código desconocido ⇒ genérico + código, la fila no se descarta', async () => {
-    const r = raw(1);
-    r.needsOwner.push({ kind: 'high_value_veto', key: 'u', reasonCode: 'algo_nuevo', evidence: { cardName: 'Rocket Mewtwo' }, valueCents: 4781300, action: { code: 'accion_nueva', method: 'POST', path: '/admin/x/y', body: null } } as never);
-    vi.spyOn(tray, 'getPricingTray').mockResolvedValue(tray.readPricingTray(r));
+  it('high_value_veto: motivo propio y dinero formateado solo si viene', async () => {
+    const v = { ...group(2, 'high_value'), kind: 'high_value_veto', key: 'veto:set-2', valueCents: 4781300 };
+    load(raw(0, { needsOwner: [v] }));
+    renderWithProviders(<PricingTraySection />);
+    const row = await screen.findByTestId('tray-row');
+    expect(row.textContent).toMatch(/Carta de alto valor/);
+    expect(row.textContent).toMatch(/precio alto sin una segunda fuente/);
+    expect(row.textContent).toMatch(/47,813/);
+  });
+  it('unlinked_on_sale: sin ligar de total y piezas a la venta, botón Actualizar este set', async () => {
+    const u = { kind: 'unlinked_on_sale', key: 'unlinked:s', reasonCode: 'unlinked_with_pieces', valueCents: null, evidence: { setId: 's', setName: 'Team Rocket Returns', unlinked: 4, total: 111, pieces: 3 }, action: { code: 'update_set', method: 'POST', path: '/admin/catalog/link-repair', body: { setId: 's' } } };
+    load(raw(0, { needsOwner: [u] }));
+    renderWithProviders(<PricingTraySection />);
+    const row = await screen.findByTestId('tray-row');
+    expect(row.textContent).toMatch(/Team Rocket Returns/);
+    expect(row.textContent).toMatch(/4 sin ligar de 111 · 3 piezas a la venta/);
+    expect(screen.getByRole('button', { name: /Actualizar este set/ })).toBeTruthy();
+  });
+  it('kind reservado o desconocido y códigos desconocidos: genérico + código, la fila se conserva (nada «Motivo: no_market»)', async () => {
+    const r = { kind: 'stale_no_market', key: 'x', reasonCode: 'no_market', valueCents: null, evidence: {}, action: { code: 'accion_nueva', method: 'POST', path: '/admin/x/y', body: null } };
+    load(raw(0, { needsOwner: [r, group(3, 'algo_nuevo')] }));
     renderWithProviders(<PricingTraySection />);
     await screen.findByTestId('tray-rows');
     const rows = screen.getAllByTestId('tray-row');
     expect(rows).toHaveLength(2);
-    expect(rows[0].textContent).toMatch(/Set 0: elige el grupo.*Hay dos grupos igual de probables.*Confirmar grupo/);
-    expect(rows[1].textContent).toMatch(/Rocket Mewtwo.*Motivo: algo_nuevo.*Acción \(accion_nueva\)/);
+    expect(rows[0].textContent).toMatch(/Algo necesita tu revisión \(stale_no_market\).*Motivo no reconocido: no_market.*Acción \(accion_nueva\)/);
+    expect(rows[1].textContent).toMatch(/Motivo no reconocido: algo_nuevo/);
   });
-  it('acción GET (open_inventory) es un enlace, no un botón que escribe', async () => {
-    const r = raw(0);
-    r.needsOwner.push({ kind: 'stale_no_market', key: 'g', reasonCode: 'x', evidence: { n: 2 }, valueCents: null, action: { code: 'open_inventory', method: 'GET', path: '/admin/m3', body: null } } as never);
-    vi.spyOn(tray, 'getPricingTray').mockResolvedValue(tray.readPricingTray(r));
+  it('fila informativa (action null) sin botón; acción GET es enlace', async () => {
+    const info = { ...group(4), action: null };
+    const get = { kind: 'stale_no_market', key: 'g', reasonCode: 'x', evidence: {}, valueCents: null, action: { code: 'open_inventory', method: 'GET', path: '/admin/inventory', body: null } };
+    load(raw(0, { needsOwner: [info, get] }));
     const act = vi.spyOn(tray, 'runTrayAction').mockResolvedValue();
     renderWithProviders(<PricingTraySection />);
     await screen.findByTestId('tray-rows');
+    expect(screen.getAllByTestId('tray-info')).toHaveLength(1);
     expect(screen.getByRole('link', { name: /Ir a inventario/ })).toBeTruthy();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     expect(act).not.toHaveBeenCalled();
+  });
+  it('resumen: pinta lo resuelto y sets completos, oculta contadores en 0; los A3 solo se cuentan', async () => {
+    load(raw(0, { autoResolved: { ...ZERO, cardsLinked: 12, holdsReleased: 1 }, quiet: { ...QUIET, promoRoute: 6, setsFullyLinked: 90 } }));
+    renderWithProviders(<PricingTraySection />);
+    const res = await screen.findByTestId('tray-resolved');
+    expect(res.textContent).toMatch(/12 cartas ligadas · 1 precio liberado · 90 sets completos/);
+    expect(res.textContent).not.toMatch(/ 0 |pendiente/);
+    expect(screen.getByTestId('tray-quiet').textContent).toMatch(/6 sets de promos siguen su propia ruta/);
+    expect(screen.queryByTestId('tray-row')).toBeNull();
+  });
+  it('resumen todo en 0: no se pinta', async () => {
+    load(raw(0));
+    renderWithProviders(<PricingTraySection />);
+    await screen.findByTestId('tray-empty');
+    expect(screen.queryByTestId('tray-resolved')).toBeNull();
+    expect(screen.queryByTestId('tray-quiet')).toBeNull();
   });
   it('error: aviso con reintento', async () => {
     vi.spyOn(tray, 'getPricingTray').mockRejectedValue(new ApiClientError(500, { code: 'INTERNAL', message: 'x' }));
@@ -87,9 +126,8 @@ describe('PricingTraySection (PA-1)', () => {
     expect(screen.queryByTestId('tray-empty')).toBeNull();
   });
   it('la acción llama su endpoint y recarga; rutas fuera de /admin se descartan', async () => {
-    const r = raw(1);
-    r.needsOwner.push({ kind: 'finish_review', key: 'bad', reasonCode: '', evidence: {}, valueCents: null, action: { code: 'hack_code', method: 'POST', path: 'https://evil.test/x', body: null } } as never);
-    const get = vi.spyOn(tray, 'getPricingTray').mockResolvedValue(tray.readPricingTray(r));
+    const bad = { kind: 'group_confirm', key: 'bad', reasonCode: 'g3_tie', evidence: {}, valueCents: null, action: { code: 'hack_code', method: 'POST', path: 'https://evil.test/x', body: null } };
+    const get = vi.spyOn(tray, 'getPricingTray').mockResolvedValue(tray.readPricingTray(raw(0, { needsOwner: [group(0), bad] }) as never));
     const act = vi.spyOn(tray, 'runTrayAction').mockResolvedValue();
     renderWithProviders(<PricingTraySection />);
     await screen.findByTestId('tray-rows');
@@ -101,7 +139,7 @@ describe('PricingTraySection (PA-1)', () => {
   });
   it('otro rol: no pide ni pinta la bandeja', () => {
     roleState.role = 'operator';
-    const get = vi.spyOn(tray, 'getPricingTray').mockResolvedValue(tray.readPricingTray(raw(1)));
+    const get = load(raw(1));
     const { container } = renderWithProviders(<PricingTraySection />);
     expect(container.textContent).toBe('');
     expect(get).not.toHaveBeenCalled();

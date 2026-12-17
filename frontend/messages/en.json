@@ -5092,25 +5092,42 @@
         "loading": "Checking prices…",
         "empty": "There is nothing to review.",
         "count": "{n, plural, one {# thing needs your decision} other {# things need your decision}}",
-        "more": "and {n} more (highest value shown first)",
+        "more": "and {n} more",
+        "informative": "Informational only",
+        "quietLead": "No action needed from you:",
+        "resolvedLead": "Resolved on its own:",
         "unnamed": "(unnamed)",
-        "reasonUnknown": "Reason: {code}",
+        "kindUnknown": "Price review",
+        "titleUnknown": "Something needs your review ({code})",
+        "reasonUnknown": "Unrecognized reason: {code}",
         "actionUnknown": "Action ({code})",
-        "row": {
-          "group_confirm": "{name}: pick the right price group",
-          "high_value_veto": "{name}: high-value card backed by a single source",
-          "price_review_stuck": "{name}: the price jumped and is still unresolved",
-          "premium_floor_group": "{n} high-rarity cards are worth almost nothing",
-          "stale_no_market": "{n} pieces have had no market for 30+ days",
-          "finish_review": "{n} old pieces to confirm",
-          "unlinked_on_sale": "{name}: {n} unlinked cards with pieces on sale"
+        "kind": {
+          "group_confirm": "Confirm price group",
+          "high_value_veto": "High-value card or doubtful prices",
+          "unlinked_on_sale": "Unlinked cards with pieces on sale"
+        },
+        "detail": {
+          "cards": "{n, plural, one {# card in the set} other {# cards in the set}}",
+          "unlinked": "{unlinked} unlinked",
+          "unlinkedOf": "{unlinked} unlinked of {total}",
+          "pieces": "{n, plural, one {# piece on sale} other {# pieces on sale}}",
+          "suggested": "suggested group: {name}"
         },
         "reason": {
-          "finish_mismatch": "Some finishes do not exist for the card",
-          "price_mismatch": "Prices do not match the other source",
-          "high_value": "High price with no second source confirming it",
-          "tie": "Two groups are equally likely",
-          "no_product": "The cards have no product in the source"
+          "shadow_pass": "The automatic rule would have confirmed this by itself, but it is still in trial: confirm it yourself if the suggested group is right.",
+          "g1_no_product": "The cards in this set have no product in the price source, so the group cannot be checked.",
+          "g1_coverage": "Only part of the cards could be checked against the price source.",
+          "g1_split": "The cards in the set are spread across several price groups.",
+          "g2_name_number": "Card names or numbers do not match the price group well.",
+          "g3_date": "The set's release date does not fit the price group's date.",
+          "g3_tie": "Two groups are equally likely and it cannot be chosen automatically.",
+          "g4_competitor": "Another price group also covers many cards of this set.",
+          "g4_collisions": "Different cards land on the same product.",
+          "no_candidates": "No candidate price group was found.",
+          "finish_mismatch": "The prices include finishes the card does not have (for example reverse holo where none exists).",
+          "price_mismatch": "The prices do not match the other source.",
+          "high_value": "A high-priced card has no second source confirming it.",
+          "unlinked_with_pieces": "There are unlinked cards and you already have pieces of them on sale or in stock."
         },
         "action": {
           "confirm_group": "Confirm group",
@@ -5121,20 +5138,18 @@
           "open_inventory": "Go to inventory",
           "finish_review": "Review pieces"
         },
-        "informative": "Informational only",
-        "quietLead": "No action needed from you:",
-        "kind": {
-          "group_confirm": "Confirm price group",
-          "high_value_veto": "High-value card",
-          "price_review_stuck": "Price to review",
-          "premium_floor_group": "High rarity worth almost nothing",
-          "stale_no_market": "No market for a long time",
-          "finish_review": "Old piece to confirm",
-          "unlinked_on_sale": "Unlinked cards on sale"
+        "resolved": {
+          "groupsAutoConfirmed": "{n, plural, one {# group confirmed by the rule} other {# groups confirmed by the rule}}",
+          "cardsLinked": "{n, plural, one {# card linked} other {# cards linked}}",
+          "cardsPriced": "{n, plural, one {# card priced} other {# cards priced}}",
+          "holdsReleased": "{n, plural, one {# price released} other {# prices released}}",
+          "premiumFloorPublished": "{n, plural, one {# high-rarity card published} other {# high-rarity cards published}}",
+          "pendingClosed": "{n, plural, one {# pending item closed} other {# pending items closed}}",
+          "setsFullyLinked": "{n, plural, one {# set fully linked} other {# sets fully linked}}"
         },
         "quiet": {
           "promoRoute": "{n, plural, one {# promo set follows its own route} other {# promo sets follow their own route}}",
-          "notInProvider": "{n, plural, one {# set the price source does not have} other {# sets the price source does not have}}",
+          "notInProvider": "{n, plural, one {# set the price source cannot link} other {# sets the price source cannot link}}",
           "noMarketWaiting": "{n, plural, one {# card waiting for a market} other {# cards waiting for a market}}",
           "casesNoStock": "{n, plural, one {# case with no pieces in stock} other {# cases with no pieces in stock}}"
         }

@@ -11,7 +11,10 @@ import { useRole } from '@/lib/role';
 import type { AppLocale } from '@/i18n/routing';
 
 const evStr = (e: Record<string, unknown>, k: string): string | null => (typeof e[k] === 'string' && e[k] ? (e[k] as string) : null);
-const evNum = (e: Record<string, unknown>, k: string): string | null => (typeof e[k] === 'number' && Number.isFinite(e[k]) ? String(e[k]) : null);
+const evNum = (e: Record<string, unknown>, k: string): number | null => (typeof e[k] === 'number' && Number.isFinite(e[k]) ? (e[k] as number) : null);
+const KNOWN_KINDS = ['group_confirm', 'high_value_veto', 'unlinked_on_sale'];
+const KNOWN_ACTIONS = ['confirm_group', 'accept_candidate', 'keep', 'manual_price', 'update_set', 'open_inventory', 'finish_review'];
+const KNOWN_REASONS = ['shadow_pass', 'g1_no_product', 'g1_coverage', 'g1_split', 'g2_name_number', 'g3_date', 'g3_tie', 'g4_competitor', 'g4_collisions', 'no_candidates', 'finish_mismatch', 'price_mismatch', 'high_value', 'unlinked_with_pieces'];
 
 export const PRICING_TRAY_KEY = ['pricing-tray'] as const;
 
@@ -41,15 +44,31 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
       qc.invalidateQueries({ queryKey: ['catalog-sync-status'] });
     },
   });
-  const has = (k: string) => (t as unknown as { has: (k: string) => boolean }).has(k);
-  /** Frases SOLO aquí: el servidor manda códigos y datos (contrato §C). Faltante ⇒ «—», nunca un número inventado. */
-  const rowTitle = (r: TrayRow) => tf(`row.${r.kind}`, {
-    name: evStr(r.evidence, 'setName') ?? evStr(r.evidence, 'cardName') ?? t('unnamed'),
-    n: evNum(r.evidence, 'n') ?? '—',
-  });
-  const reasonText = (r: TrayRow) => (!r.reasonCode ? null : has(`reason.${r.reasonCode}`) ? tf(`reason.${r.reasonCode}`) : tf('reasonUnknown', { code: r.reasonCode }));
-  const actionText = (code: string) => (has(`action.${code}`) ? tf(`action.${code}`) : tf('actionUnknown', { code }));
   const tray = q.data;
+  /** Frases SOLO aquí: el servidor manda códigos y datos (contrato §C). Código fuera de la lista ⇒ genérico + código. */
+  const known = (list: string[], c: string) => list.includes(c);
+  const kindText = (r: TrayRow) => (known(KNOWN_KINDS, r.kind) ? tf(`kind.${r.kind}`) : t('kindUnknown'));
+  const rowTitle = (r: TrayRow) => (known(KNOWN_KINDS, r.kind) ? (evStr(r.evidence, 'setName') ?? t('unnamed')) : tf('titleUnknown', { code: r.kind }));
+  const detailText = (r: TrayRow) => {
+    const e = r.evidence;
+    const parts: string[] = [];
+    if (r.kind === 'unlinked_on_sale') {
+      const u = evNum(e, 'unlinked'), tot = evNum(e, 'total'), pcs = evNum(e, 'pieces');
+      if (u != null) parts.push(tot != null ? t('detail.unlinkedOf', { unlinked: u, total: tot }) : t('detail.unlinked', { unlinked: u }));
+      if (pcs != null) parts.push(t('detail.pieces', { n: pcs }));
+    } else if (known(KNOWN_KINDS, r.kind)) {
+      const c = evNum(e, 'cards'), u = evNum(e, 'unlinked');
+      if (c != null) parts.push(t('detail.cards', { n: c }));
+      if (u != null) parts.push(t('detail.unlinked', { unlinked: u }));
+      const g = evStr(e, 'groupName');
+      if (g) parts.push(t('detail.suggested', { name: g }));
+    }
+    return parts.join(' · ');
+  };
+  const reasonText = (r: TrayRow) => (!r.reasonCode ? null : known(KNOWN_REASONS, r.reasonCode) ? tf(`reason.${r.reasonCode}`) : tf('reasonUnknown', { code: r.reasonCode }));
+  const actionText = (code: string) => (known(KNOWN_ACTIONS, code) ? tf(`action.${code}`) : tf('actionUnknown', { code }));
+  const resolved = tray ? Object.entries(tray.autoResolved).filter(([, n]) => n > 0).map(([k, n]) => tf(`resolved.${k}`, { n })) : [];
+  if (tray && tray.quiet.setsFullyLinked && tray.quiet.setsFullyLinked > 0) resolved.push(tf('resolved.setsFullyLinked', { n: tray.quiet.setsFullyLinked }));
   const quiet = tray ? [
     { k: 'promoRoute', n: tray.quiet.promoRoute },
     { k: 'notInProvider', n: tray.quiet.notInProvider },
@@ -77,8 +96,9 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
                     <li key={`${r.kind}:${r.key}`} className="py-2" data-testid="tray-row">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="text-xs uppercase tracking-wide text-muted">{tf(`kind.${r.kind}`)}</p>
+                          <p className="text-xs uppercase tracking-wide text-muted">{kindText(r)}</p>
                           <p className="break-words text-sm font-medium">{rowTitle(r)}</p>
+                          {detailText(r) && <p className="break-words text-xs text-muted" data-testid="tray-detail">{detailText(r)}</p>}
                           {reasonText(r) && <p className="break-words text-xs text-muted" data-testid="tray-reason">{reasonText(r)}</p>}
                           {r.valueCents != null && <p className="text-xs text-muted">{formatMoneyCents(r.valueCents, locale)}</p>}
                         </div>
@@ -103,6 +123,9 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
             </>
           )}
           {tray && tray.needsOwner.length === 0 && tray.moreCount > 0 && <p className="text-sm text-muted" data-testid="tray-more">{t('more', { n: tray.moreCount })}</p>}
+          {resolved.length > 0 && (
+            <p className="mt-3 text-xs text-muted" data-testid="tray-resolved">{t('resolvedLead')} {resolved.join(' · ')}</p>
+          )}
           {quiet.length > 0 && (
             <p className="mt-3 text-xs text-muted" data-testid="tray-quiet">
               {t('quietLead')} {quiet.map((x) => tf(`quiet.${x.k}`, { n: x.n })).join(' · ')}
