@@ -5,6 +5,7 @@
  *
  * 2. Rendimiento de `on` sin N+1: la lista y el conteo de /admin/cost-floor hacen el MISMO número de consultas con 20 que con 200 SKU.
  */
+import { randomUUID } from 'crypto';
 import { createWshWorld, WshWorld } from './helpers/wishlist-db';
 import { costSkuKeyOf } from '../../src/modules/inventory/cost-capture';
 import { PrismaService } from '../../src/prisma/prisma.service';
@@ -369,16 +370,47 @@ describe('PISO-ANTES-DE-ON · la guarda de frescura de mercado vale también en 
     expect(spy.mock.calls.filter((c) => ids.includes((c[0] as { id: string }).id)).length).toBe(2);
   }, 120_000);
 
+  /**
+   * `skuPieceIds` tiene DOS llamadores: la cola de la ráfaga (`enqueueSkuOfItems`, dentro de `chain`) y el worker de avisos durables (`drainQueued`,
+   * en `drainChain`, que `idle()` NO espera: lo despierta el debounce de 2 s de `notifyStockChange` de pruebas anteriores). La promesa es «la ráfaga
+   * hace UNA lectura», no «el servicio entero hace una»: se cuentan las lecturas que traen ids de la ráfaga.
+   */
+  const burstReads = (spy: jest.SpyInstance, ids: string[]) => spy.mock.calls.filter((c) => (c[0] as string[]).some((x) => ids.includes(x)));
+
   it('(4) una ráfaga de N publicaciones con SKU diferido hace UNA sola lectura de alcance (no N)', async () => {
     const lp = w.h.app.get(ListingPriceService);
     const ids: string[] = [];
     for (let i = 0; i < 5; i++) ids.push((await blockedSkuWithHighMarket()).id); // piezas REALES
-    await lp.idle();
+    await quiet(); // también la cola durable (avisos de pruebas anteriores), no solo `chain`
     const spy = jest.spyOn(lp as unknown as { skuPieceIds: (ids: string[]) => Promise<string[]> }, 'skuPieceIds');
     for (const id of ids) void lp.enqueueSkuOfItems([id]);
     await lp.idle();
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy.mock.calls[0][0].slice().sort()).toEqual(ids.slice().sort()); // los 5 en esa única lectura
+    const reads = burstReads(spy, ids);
+    expect(reads).toHaveLength(1);
+    expect((reads[0][0] as string[]).slice().sort()).toEqual(ids.slice().sort()); // los 5 en esa única lectura
+    await quiet();
+  }, 60_000);
+
+  it('(4b) intercalación forzada: un aviso durable drenándose a la vez que la ráfaga NO cuenta como lectura de la ráfaga (sigue siendo UNA)', async () => {
+    const lp = w.h.app.get(ListingPriceService);
+    const ids = Array.from({ length: 5 }, () => randomUUID());
+    const other = randomUUID();
+    await quiet();
+    await w.h.prisma.listingPriceRun.create({ data: { businessDate: new Date(), trigger: 'cost_change', status: 'queued', scopeItemCount: 1, scopeItemIds: [other] } });
+    // La lectura devuelve `[]`: no hay corrida ni reintentos diferidos que se escapen al resto del spec; se mide solo QUIÉN lee y cuántas veces.
+    const spy = jest.spyOn(lp as unknown as { skuPieceIds: (ids: string[]) => Promise<string[]> }, 'skuPieceIds').mockResolvedValue([]);
+    try {
+      const drain = lp.drainQueued(); // el worker durable, fuera de `chain`
+      for (const id of ids) void lp.enqueueSkuOfItems([id]);
+      await lp.idle();
+      await drain;
+      expect(spy.mock.calls.length - burstReads(spy, ids).length).toBeGreaterThanOrEqual(1); // la corrida durable hizo SU lectura (la 2.ª llamada de CI), sin ids de la ráfaga…
+      const reads = burstReads(spy, ids);
+      expect(reads).toHaveLength(1); // …y la ráfaga, UNA
+      expect((reads[0][0] as string[]).slice().sort()).toEqual(ids.slice().sort());
+    } finally {
+      spy.mockRestore();
+    }
     await quiet();
   }, 60_000);
 });
