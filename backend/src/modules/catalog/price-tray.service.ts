@@ -1,0 +1,156 @@
+import { Controller, Get } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { Roles } from '../../common/decorators/roles.decorator';
+import { PrismaService } from '../../prisma/prisma.service';
+import { AUTO_CONFIRM_SHADOW_ACTION } from './auto-confirm-shadow.service';
+import { piecesBySet, unlinkedBySet, untryableReason } from './auto-link-stats';
+import type { AcCandidateEvidence } from './auto-confirm-verdict';
+
+/** §PRECIOS-AUTO §C (PA-1): tope de filas que el dueño ve; el resto solo cuenta en `moreCount`. */
+export const TRAY_MAX_ROWS = 20;
+const VERDICT_WINDOW_DAYS = 14;
+const SINCE_HOURS = 24;
+
+export type TrayKind = 'group_confirm' | 'high_value_veto' | 'unlinked_on_sale';
+export type TrayActionCode = 'confirm_group' | 'update_set';
+export interface TrayAction {
+  code: TrayActionCode;
+  method: 'POST' | 'GET';
+  path: string;
+  body: Record<string, unknown> | null;
+}
+export interface TrayRow {
+  kind: TrayKind;
+  key: string;
+  reasonCode: string;
+  evidence: Record<string, unknown>;
+  valueCents: number | null;
+  action: TrayAction | null;
+}
+export interface TrayResponse {
+  generatedAt: string;
+  since: string;
+  autoResolved: { groupsAutoConfirmed: number; cardsLinked: number; cardsPriced: number; holdsReleased: number; premiumFloorPublished: number; pendingClosed: number };
+  needsOwner: TrayRow[];
+  moreCount: number;
+  quiet: { promoRoute: number; notInProvider: number; noMarketWaiting: number; casesNoStock: number; setsFullyLinked: number };
+}
+
+/**
+ * §PRECIOS-AUTO §C — bandeja única, SOLO LECTURA LOCAL (0 llamadas a proveedores, 0 escrituras). PA-1: filas `group_confirm`/`high_value_veto`
+ * (del veredicto en sombra) y `unlinked_on_sale` (B2 filtrado aquí). Sin frases: solo códigos y datos en `evidence`.
+ * Fuera de PA-1 (aún sin filas): `price_review_stuck`, `premium_floor_group`, `stale_no_market`, `finish_review`; `PendingPriceEntry` no aporta filas.
+ */
+@Injectable()
+export class PriceTrayService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async build(now = new Date()): Promise<TrayResponse> {
+    const since = new Date(now.getTime() - SINCE_HOURS * 3_600_000);
+    const [unlinkedRows, pieces] = await Promise.all([unlinkedBySet(this.prisma), piecesBySet(this.prisma)]);
+    const unlinked = new Map(unlinkedRows.map((r) => [r.setId, r]));
+
+    // ---- filas de grupo: último veredicto en sombra por set, del set aún sin confirmar y que sigue esperando ----
+    const verdictRows = await this.prisma.auditLog.findMany({
+      where: { action: AUTO_CONFIRM_SHADOW_ACTION, createdAt: { gte: new Date(now.getTime() - VERDICT_WINDOW_DAYS * 86_400_000) } },
+      orderBy: { createdAt: 'desc' },
+      take: 5000,
+      select: { entityId: true, createdAt: true, after: true },
+    });
+    const latest = new Map<string, { createdAt: Date; after: Record<string, unknown> }>();
+    for (const v of verdictRows) if (v.entityId && !latest.has(v.entityId)) latest.set(v.entityId, { createdAt: v.createdAt, after: (v.after ?? {}) as Record<string, unknown> });
+    const sets = latest.size
+      ? await this.prisma.cardSet.findMany({ where: { id: { in: [...latest.keys()] } }, select: { id: true, name: true, externalId: true, cardGroupVia: true } })
+      : [];
+    const rows: (TrayRow & { ageAt: number })[] = [];
+    const groupSetIds = new Set<string>();
+    for (const s of sets) {
+      if (s.cardGroupVia === 'confirmed' || untryableReason(s) !== null) continue;
+      const v = latest.get(s.id)!;
+      if (!(unlinked.get(s.id)?.unlinked ?? 0) && v.after.via !== 'b3') continue; // ya no espera
+      const code = String(v.after.code ?? 'unknown');
+      const candidates = (Array.isArray(v.after.candidates) ? v.after.candidates : []) as AcCandidateEvidence[];
+      const pick = typeof v.after.groupId === 'number' ? v.after.groupId : [...candidates].sort((a, b) => b.g1Share - a.g1Share || b.g2Share - a.g2Share)[0]?.groupId ?? null;
+      groupSetIds.add(s.id);
+      const high = code === 'high_value';
+      rows.push({
+        kind: high ? 'high_value_veto' : 'group_confirm',
+        key: `${high ? 'veto' : 'group'}:${s.id}`,
+        reasonCode: code === 'ok' ? 'shadow_pass' : code,
+        evidence: {
+          setId: s.id, setName: s.name, groupId: v.after.groupId ?? null, groupName: v.after.groupName ?? null, candidates,
+          cards: v.after.cards ?? null, cardsWithProductId: v.after.cardsWithProductId ?? null, unlinked: unlinked.get(s.id)?.unlinked ?? 0, detail: v.after.detail ?? {},
+          verdictAt: v.createdAt.toISOString(),
+        },
+        valueCents: typeof v.after.maxValueCents === 'number' ? v.after.maxValueCents : null,
+        action: pick == null ? null : { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/${s.id}/confirm`, body: { groupId: pick } },
+        ageAt: v.createdAt.getTime(),
+      });
+    }
+
+    // ---- B2: sets con cartas sin ligar; con piezas ⇒ fila; con 0 piezas o motivo fijo ⇒ solo cuenta ----
+    let promoRoute = 0;
+    let notInProvider = 0;
+    for (const r of unlinkedRows) {
+      const fixed = untryableReason(r);
+      if (fixed === 'promo_route') promoRoute += 1;
+      else if (fixed === 'not_in_provider' || fixed === 'tcgcsv_source') notInProvider += 1;
+      else if (!groupSetIds.has(r.setId) && (pieces.get(r.setId) ?? 0) > 0) {
+        rows.push({
+          kind: 'unlinked_on_sale', key: `unlinked:${r.setId}`, reasonCode: 'unlinked_with_pieces',
+          evidence: { setId: r.setId, setName: r.name, unlinked: r.unlinked, total: r.total, pieces: pieces.get(r.setId) ?? 0 },
+          valueCents: null,
+          action: { code: 'update_set', method: 'POST', path: '/admin/catalog/link-repair', body: { setId: r.setId } },
+          ageAt: now.getTime(),
+        });
+      }
+    }
+    rows.sort((a, b) => (b.valueCents ?? -1) - (a.valueCents ?? -1) || a.ageAt - b.ageAt || (a.key < b.key ? -1 : 1));
+    const needsOwner: TrayRow[] = rows.slice(0, TRAY_MAX_ROWS).map(({ ageAt: _a, ...r }) => r);
+
+    // ---- resumen ----
+    const [linkAudits, autoConfirmed, holds, pendingClosed, noMarketWaiting, noStock, fully] = await Promise.all([
+      this.prisma.auditLog.findMany({ where: { action: 'catalog.auto_link', createdAt: { gte: since } }, select: { after: true } }),
+      this.prisma.auditLog.count({ where: { action: 'catalog.group_autoconfirm', createdAt: { gte: since } } }),
+      this.prisma.priceReviewCase.count({ where: { resolvedAction: { in: ['auto_expire', 'auto_history'] }, resolvedAt: { gte: since } } }),
+      this.prisma.pendingPriceEntry.count({ where: { status: 'resolved', resolvedAt: { gte: since } } }),
+      this.prisma.pendingPriceEntry.count({ where: { status: 'open', reason: 'no_market', createdAt: { gte: new Date(now.getTime() - 30 * 86_400_000) } } }),
+      this.prisma.$queryRaw<{ n: number }[]>`
+        SELECT COUNT(*)::int AS n FROM "PriceReviewCase" r
+        WHERE r."status" IN ('open', 'kept')
+          AND NOT EXISTS (SELECT 1 FROM "InventoryItem" i WHERE i."cardId" = r."cardId" AND i."status" IN ('in_stock', 'listed'))`,
+      this.prisma.$queryRaw<{ n: number }[]>`
+        SELECT COUNT(*)::int AS n FROM (
+          SELECT c."setId" FROM "Card" c LEFT JOIN (SELECT DISTINCT "cardId" FROM "CardProduct") l ON l."cardId" = c."id"
+          GROUP BY c."setId" HAVING COUNT(*) = COUNT(l."cardId")) t`,
+    ]);
+    let cardsLinked = 0;
+    let cardsPriced = 0;
+    for (const a of linkAudits) {
+      const x = (a.after ?? {}) as { linked?: unknown; priced?: unknown };
+      if (typeof x.linked === 'number') cardsLinked += x.linked;
+      if (typeof x.priced === 'number') cardsPriced += x.priced;
+    }
+    return {
+      generatedAt: now.toISOString(),
+      since: since.toISOString(),
+      autoResolved: { groupsAutoConfirmed: autoConfirmed, cardsLinked, cardsPriced, holdsReleased: holds, premiumFloorPublished: 0, pendingClosed },
+      needsOwner,
+      moreCount: Math.max(0, rows.length - TRAY_MAX_ROWS),
+      quiet: { promoRoute, notInProvider, noMarketWaiting, casesNoStock: noStock[0]?.n ?? 0, setsFullyLinked: fully[0]?.n ?? 0 },
+    };
+  }
+}
+
+/** `GET /admin/pricing/tray` — super_admin (como el resto de `admin/pricing`); otro rol ⇒ 403. Solo lectura. */
+@Controller('admin/pricing/tray')
+@Roles(Role.super_admin)
+export class PriceTrayController {
+  constructor(private readonly tray: PriceTrayService) {}
+
+  @Get()
+  get(): Promise<TrayResponse> {
+    return this.tray.build();
+  }
+}
