@@ -30,9 +30,14 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
   Railway → Postgres → Data → Query; ya se le dio en el chat el 2026-12-16 y aún no manda los números. Sin ellos
   no se le pide publicar (m4 debe ser 0; si m8 muestra muchas filas de más de 30 días, arquitecto sube la
   ventana).
-- **PR #200 abierta en BORRADOR → `production` (2026-12-16), vigilada por eventos.** Está en borrador a propósito:
-  se pasa a «lista para revisión» solo cuando el dueño mande los 14 números y se anoten en `HECHOS.md`. Si CI
-  sale en rojo: diagnosticar y arreglar por el rol dueño. Una sesión nueva debe volver a suscribirse a la #200.
+- **PR #200 → `production` en BORRADOR, vigilada por eventos (2026-12-17).** Los números del dueño ya llegaron
+  (HECHOS, filas del 2026-12-17): ninguna pieza pierde precio; PPT no trae suelta desde 2026-08-24, solo
+  gradeadas. Rojo del 2026-12-17 por aviso crítico de vite, arreglado en fba762f (7.3.7 → 7.3.8). **Con CI en
+  verde: pasarla a «lista para revisión» (`pulls/200/ccr/ready_for_review`) y avisar al dueño.** Una sesión
+  nueva debe volver a suscribirse a la #200.
+- **Dueño 2026-12-17: sigue con PPT (US$10/mes) y delega («tu dime»).** Lote 2 ya ajustado por arquitecto
+  (PPT-6, 15, 16, 22, 25, 29, 30): captura nueva desde el catálogo. Primer paso tras publicar la #200: backend
+  mide M10, M3, M6, M4, M5 (`PENDIENTES.md` PPT-LOTE2-MEDIR), en rama nueva desde `production`.
 - La llave de PPT está en el entorno «Internet Access» (`POKEMONPRICETRACKER_API_KEY`); no pedirla.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
