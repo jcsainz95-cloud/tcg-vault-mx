@@ -15,7 +15,7 @@ const GROUP_REASONS = new Set(['shadow_pass', 'g1_no_product', 'g1_coverage', 'g
 const VETO_REASONS = new Set(['finish_mismatch', 'price_mismatch', 'high_value']);
 
 export type TrayKind = 'group_confirm' | 'high_value_veto' | 'unlinked_on_sale';
-export type TrayActionCode = 'confirm_group' | 'update_set' | 'open_exceptions';
+export type TrayActionCode = 'confirm_group' | 'update_set';
 export interface TrayAction {
   code: TrayActionCode;
   method: 'POST' | 'GET';
@@ -28,7 +28,9 @@ export interface TrayRow {
   reasonCode: string;
   evidence: Record<string, unknown>;
   valueCents: number | null;
-  action: TrayAction;
+  action: TrayAction | null;
+  /** Sin preselección y con candidatos: un `confirm_group` por candidato (≤ 3, orden del veredicto); entonces `action` = null. */
+  actions?: TrayAction[];
 }
 export interface TrayResponse {
   generatedAt: string;
@@ -36,7 +38,7 @@ export interface TrayResponse {
   autoResolved: { groupsAutoConfirmed: number; cardsLinked: number; cardsPriced: number; holdsReleased: number; premiumFloorPublished: number; pendingClosed: number };
   needsOwner: TrayRow[];
   moreCount: number;
-  quiet: { promoRoute: number; notInProvider: number; noMarketWaiting: number; casesNoStock: number; groupsNoStock: number; setsFullyLinked: number };
+  quiet: { promoRoute: number; notInProvider: number; noMarketWaiting: number; casesNoStock: number; groupsNoStock: number; groupsNoCandidates: number; setsFullyLinked: number };
 }
 
 /**
@@ -68,6 +70,7 @@ export class PriceTrayService {
     const rows: (TrayRow & { ageAt: number })[] = [];
     const groupSetIds = new Set<string>();
     let groupsNoStock = 0;
+    let groupsNoCandidates = 0;
     for (const s of sets) {
       if (s.cardGroupVia === 'confirmed' || untryableReason(s) !== null) continue;
       const v = latest.get(s.id)!;
@@ -81,7 +84,10 @@ export class PriceTrayService {
       const candidates = (Array.isArray(ev.candidates) ? (ev.candidates as Record<string, unknown>[]) : []).map((c) => ({
         groupId: c.groupId, name: c.name, publishedOn: c.publishedOn ?? null, distanceDays: c.distanceDays ?? null, g1Share: c.g1Share, g2Share: c.g2Share,
       }));
-      const pick = typeof v.after.groupId === 'number' && candidates.length > 0 ? v.after.groupId : null;
+      // `g3_tie` NUNCA preselecciona (contrato §C), aunque el veredicto traiga `groupId`.
+      const pick = reasonCode !== 'g3_tie' && typeof v.after.groupId === 'number' && candidates.length > 0 ? v.after.groupId : null;
+      // Sin preselección, sin `update_set` y sin candidatos: nada que elegir ⇒ no sale, solo cuenta. (Sin piezas ya se contó arriba en groupsNoStock: una sola cuenta.)
+      if (pick == null && reasonCode !== 'g1_no_product' && candidates.length === 0) { groupsNoCandidates += 1; groupSetIds.add(s.id); continue; }
       const pickName = pick == null ? null : (candidates.find((c) => c.groupId === pick)?.name ?? ev.groupName ?? null);
       groupSetIds.add(s.id);
       rows.push({
@@ -98,7 +104,10 @@ export class PriceTrayService {
           ? { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/${s.id}/confirm`, body: { groupId: pick } }
           : reasonCode === 'g1_no_product'
             ? { code: 'update_set', method: 'POST', path: '/admin/catalog/link-repair', body: { setId: s.id } }
-            : { code: 'open_exceptions', method: 'GET', path: '/admin/m2', body: null },
+            : null,
+        ...(pick == null && reasonCode !== 'g1_no_product'
+          ? { actions: candidates.slice(0, 3).map((c) => ({ code: 'confirm_group' as const, method: 'POST' as const, path: `/admin/catalog/link-exceptions/${s.id}/confirm`, body: { groupId: c.groupId } })) }
+          : {}),
         ageAt: v.createdAt.getTime(),
       });
     }
@@ -152,7 +161,7 @@ export class PriceTrayService {
       autoResolved: { groupsAutoConfirmed: autoConfirmed, cardsLinked, cardsPriced, holdsReleased: holds, premiumFloorPublished: 0, pendingClosed },
       needsOwner,
       moreCount: Math.max(0, rows.length - TRAY_MAX_ROWS),
-      quiet: { promoRoute, notInProvider, noMarketWaiting, casesNoStock: noStock[0]?.n ?? 0, groupsNoStock, setsFullyLinked: fully[0]?.n ?? 0 },
+      quiet: { promoRoute, notInProvider, noMarketWaiting, casesNoStock: noStock[0]?.n ?? 0, groupsNoStock, groupsNoCandidates, setsFullyLinked: fully[0]?.n ?? 0 },
     };
   }
 }
