@@ -13,15 +13,13 @@ que traer esta rama).
   pierden precio automático, 0 piezas a la venta. La rama de trabajo ya avanzó a c1f2ce7.
 - **PPT-LOTE2-MEDIR hecho (backend d269eba; HECHOS):** M4 = 3 créditos/carta, M5 58–91 % ⇒ el Lote 2 es viable.
   Faltan M3 y M10, que salen de dos consultas de solo lectura ya entregadas al dueño (2026-12-17) para Railway.
-- **PA-1 de §PRECIOS-AUTO construido y fusionado en la rama (b55c379):** backend ce48d18 + 2e19d14 (sombra en
-  `AuditLog`, `GET /admin/pricing/tray`, `on` rechazado con 422), frontend f590f32..e2f2ad1 (bandeja por códigos).
-  Contrato con tabla cerrada `kind → reasonCode → evidence → action` (8b38359). **Midiendo ahora sobre b55c379:
-  `qa` ∥ `seguridad-lead`; nadie construye encima.** Duda de UX enviada a qa: empate de grupos (`g3_tie`) sale
-  «solo informativo» sin botón.
-- **Siguiente:** fusionar las secciones de STATUS de los gates; si rechazan, el hallazgo vuelve al rol dueño. Con
-  los dos veredictos: PR `→ production` con PA-1 (sin migración; 0 efecto en precios) y vigilarla. PA-1a (réplica
-  contra lo que el dueño ya confirmó) se mide en producción con `backend/scripts/pa1a-replay-confirmed.ts`
-  (solo lectura) antes de PA-2. Después: construir el Lote 2 de PPT (arquitecto ya lo tiene en contrato).
+- **PA-1 de §PRECIOS-AUTO listo para publicar (código en 97285fa):** sombra en `AuditLog`, `GET /admin/pricing/tray`
+  y bandeja única en M2; el empate de grupos trae un botón por candidato. Gates sobre 97285fa: qa APROBADO
+  (05e375e) y seguridad-lead APROBADO CON CONDICIONES (c739b0d). Sin migración, 0 efecto en precios. Menores en
+  `PENDIENTES.md` PA1-MENORES (caducan 2027-01-31).
+- **Siguiente:** PR `→ production` con PA-1 (abrirla, suscribirse y vigilar CI; el botón es del dueño). Tras
+  publicar: medir producción, fila en HECHOS, y correr PA-1a (`backend/scripts/pa1a-replay-confirmed.ts`, solo
+  lectura) antes de PA-2. Después: construir el Lote 2 de PPT (contrato listo; mediciones M4/M5 favorables).
 - **Pendiente del dueño (no bloquea PA-1):** tres preguntas de §PRECIOS-AUTO (anexo, sección E), planteadas el
   2026-12-17 sin respuesta; valen los valores por defecto: (1) raras casi sin valor siguen retenidas (recomendado:
   publicarlas a MX$25 si dos mercados coinciden; solo con su sí → PA-4); (2) tope MX$3 000 para detener caras
