@@ -11,6 +11,7 @@ import {
   FreshCardPriceRow,
   FreshCardRef,
   normalizeFinishAlias,
+  productConfirmedFinish,
   normalizeVerifiedFinishAlias,
 } from '../pricing.types';
 import { PptApiClient, PptDailyLimitError, PptHttpError, PptResponse } from './ppt-api.client';
@@ -94,9 +95,30 @@ interface DropCounts {
   foreignSet: number;
   noFinish: number;
   noMarket: number;
+  /** §PPT-26: `tcgPlayerId` presente pero fuera de 1..2^31-1 (no entero, 1e21, negativo…) ⇒ la entrada se descarta. */
+  badId: number;
+  /** §PPT-26: precio fuera de 1 centavo USD..`PPT_MAX_PRICE_USD_CENTS` ⇒ la fila se descarta. */
+  badPrice: number;
+  /** §PPT-27c/M9: filas sin `conditionUsed` (se aceptan como NM, pero se cuentan). NO suman a `skipped`. */
+  condMissing: number;
 }
 
-const NO_DROPS: DropCounts = { notObject: 0, foreignSet: 0, noFinish: 0, noMarket: 0 };
+const NO_DROPS: DropCounts = { notObject: 0, foreignSet: 0, noFinish: 0, noMarket: 0, badId: 0, badPrice: 0, condMissing: 0 };
+
+/** §PPT-26: tope de precio por entrada, en centavos de la moneda del proveedor (US$100 000; ×FX cabe en INT4). */
+export const PPT_MAX_PRICE_USD_CENTS = 10_000_000;
+/** §PPT-26: tope del `tcgPlayerId` (INT4 de Postgres). */
+export const PPT_MAX_TCG_PLAYER_ID = 2_147_483_647;
+
+/** §PPT-26 — UNA regla de rango de precio para la ruta de lista y la de refresco puntual (centavos USD, 1..tope). */
+export function pptPriceInRange(marketCents: number): boolean {
+  return Number.isFinite(marketCents) && marketCents >= 1 && marketCents <= PPT_MAX_PRICE_USD_CENTS;
+}
+
+/** §PPT-27b — UNA regla de colisión: dos cotizaciones de la MISMA (carta, acabado) son «la misma» solo con igual id e igual precio. */
+export function pptSameQuote(a: { tcgPlayerId?: number | null; marketCents: number }, b: { tcgPlayerId?: number | null; marketCents: number }): boolean {
+  return (a.tcgPlayerId ?? null) === (b.tcgPlayerId ?? null) && a.marketCents === b.marketCents;
+}
 
 /** Motivo por el que un set devolvió 0 filas (observabilidad, causa #5 del incidente). */
 type ZeroReason =
@@ -215,6 +237,8 @@ function parseEvidenceDate(v: unknown): string | null {
 export interface GradedEstimateSourceRow {
   externalId?: string | null;
   number?: string | null;
+  /** §PPT-23 — `tcgPlayerId` EXACTO de la entrada (entero > 0): la ÚNICA llave de casado carta↔BD del graded. */
+  tcgPlayerId?: number | null;
   /** `"10"` | `"9"` — el grado, no la clave. */
   gradeValue: string;
   amountCents: number;
@@ -529,9 +553,15 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
         }
 
         for (const entry of entries) {
-          const mapped = this.mapEntry(entry, providerSetId, format, forced);
-          rows.push(...mapped.added);
-          addDrops(drops, mapped.drops);
+          // §PPT-26: cada entrada en su try/catch — una mala NO tumba el set.
+          try {
+            const mapped = this.mapEntry(entry, providerSetId, format, forced);
+            rows.push(...mapped.added);
+            addDrops(drops, mapped.drops);
+          } catch (e) {
+            drops.notObject += 1;
+            this.logger.warn(`PokemonPriceTracker bulk: entrada descartada por excepción de mapeo (set ${setExternalId}): ${(e as Error).message}`);
+          }
         }
 
         if (!this.hasMorePages(pagination, received)) break;
@@ -554,11 +584,11 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
       }
     }
 
-    skipped += drops.notObject + drops.foreignSet + drops.noFinish + drops.noMarket;
+    skipped += drops.notObject + drops.foreignSet + drops.noFinish + drops.noMarket + drops.badId + drops.badPrice;
     this.logSummary({ setExternalId, reason, fetchedRaw, mapped: rows.length, drops, sample });
     // `requestOk` = alguna página respondió OK (incluye sample-only, que devuelve rows:[] → el gate
     // `requestOk && rows>0` del ingest igual lo excluye de tocar snapshots).
-    return { rows, fetchedRaw, skipped, requestOk, dailyLimited, dailyRemaining: this.client.dailyRemaining() };
+    return { rows, fetchedRaw, skipped, requestOk, dailyLimited, dailyRemaining: this.client.dailyRemaining(), counters: { ...drops } };
   }
 
   /**
@@ -577,9 +607,11 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
     let skipped = 0;
     let requestOk = false;
     let dailyLimited = false;
+    const counters: DropCounts = { ...NO_DROPS };
 
     for (const printing of PRINTINGS) {
       const res = await this.fetchSingleSweep(input, providerSetId, format, printing);
+      addDrops(counters, res.counters ?? {});
       rows.push(...res.rows);
       fetchedRaw += res.fetchedRaw;
       skipped += res.skipped;
@@ -593,7 +625,7 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
       `PokemonPriceTracker bulk (por impresión): set ${input.set.externalId}=${providerSetId} → ` +
         `${rows.length} filas de ${PRINTINGS.length} impresiones, ${fetchedRaw} crudas.`,
     );
-    return { rows, fetchedRaw, skipped, requestOk, dailyLimited, dailyRemaining: this.client.dailyRemaining() };
+    return { rows, fetchedRaw, skipped, requestOk, dailyLimited, dailyRemaining: this.client.dailyRemaining(), counters };
   }
 
   /**
@@ -634,12 +666,26 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
         requestOk = true;
         const entries = this.extractEntries(res.body);
         const wanted = new Set<Finish>(card.finishes);
+        const found = new Map<Finish, Array<{ tcgPlayerId: number; marketCents: number }>>();
         for (const entry of entries) {
+          // §PPT-27a (seguridad S4): la petición es por UN id; el eco de PPT puede traer otras entradas. Solo cuenta la que
+          // trae EXACTAMENTE ese `tcgPlayerId` (sin id o con otro ⇒ se ignora: nunca se toma «la primera»).
+          const entryId = positiveIntId((entry as Record<string, unknown> | null)?.['tcgPlayerId']);
+          if (entryId == null || String(entryId) !== String(card.tcgplayerId).trim()) continue;
           for (const { finish, marketCents } of this.mapFreshEntry(entry, format)) {
-            if (wanted.has(finish)) {
-              rows.push({ cardId: card.cardId, finish, marketCents, currency: format.currency, source: 'pokemonpricetracker' });
-            }
+            if (!wanted.has(finish)) continue;
+            const list = found.get(finish) ?? [];
+            list.push({ tcgPlayerId: entryId, marketCents });
+            found.set(finish, list);
           }
+        }
+        for (const [finish, quotes] of found) {
+          // §PPT-27b: misma regla de colisión que la ruta de lista — cotizaciones distintas para el mismo acabado ⇒ ninguna gana.
+          if (!quotes.every((q) => pptSameQuote(q, quotes[0]))) {
+            this.logger.warn(`PPT fresh: ${card.cardId}/${finish} con ${quotes.length} cotizaciones distintas ⇒ se omite (ambigua).`);
+            continue;
+          }
+          rows.push({ cardId: card.cardId, finish, marketCents: quotes[0].marketCents, currency: format.currency, source: 'pokemonpricetracker' });
         }
       } catch (e) {
         if (e instanceof PptDailyLimitError) {
@@ -670,6 +716,7 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
       if (finish == null) return;
       const marketCents = toCents(extractMarketNumber(rawMarket), format.unit);
       if (marketCents == null) return;
+      if (!pptPriceInRange(marketCents)) return; // §PPT-26: mismo tope que la ruta de lista (S5)
       out.push({ finish, marketCents });
     };
     // (1) real v2: `prices = { market, primaryPrinting }`.
@@ -1148,6 +1195,7 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
     const e = entry as Record<string, unknown>;
     const externalId = firstString(e, ['id', 'cardId']);
     const number = firstString(e, ['cardNumber', 'number', 'collectorNumber']);
+    const tcgPlayerId = positiveIntId(e['tcgPlayerId'] ?? e['tcgplayerId'] ?? e['tcgplayerProductId']);
 
     // S1: `ebay.salesByGrade.psaN` (objeto con count/medianPrice/…).
     const salesByGrade = pickObject(pickObject(e['ebay']), 'salesByGrade');
@@ -1298,6 +1346,7 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
       out.rows.push({
         externalId,
         number,
+        tcgPlayerId,
         gradeValue: grade,
         amountCents,
         currency: opts.format.currency,
@@ -1353,7 +1402,8 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
   }): void {
     const breakdown =
       `${s.drops.noFinish} sin acabado, ${s.drops.noMarket} sin market, ` +
-      `${s.drops.foreignSet} de otro set, ${s.drops.notObject} no-objeto`;
+      `${s.drops.foreignSet} de otro set, ${s.drops.notObject} no-objeto, ${s.drops.badId} id inválido, ` +
+      `${s.drops.badPrice} precio fuera de rango, ${s.drops.condMissing} sin condición`;
     const head =
       `PokemonPriceTracker bulk resumen (set ${s.setExternalId}): ${s.fetchedRaw} crudas → ` +
       `${s.mapped} filas [${breakdown}]. motivo=${s.reason}.`;
@@ -1473,10 +1523,21 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
     // viniera) y `cardNumber` (para el fallback (set, number)).
     const externalId = firstString(e, ['id', 'cardId']);
     const number = firstString(e, ['cardNumber', 'number', 'collectorNumber']);
-
+    // §PPT-1: la ÚNICA llave de casado carta↔BD es el `tcgPlayerId` exacto (entero > 0). `externalId`
+    // (el `id` de PPT NO es el de pokemontcg.io) y `number` viajan solo como observabilidad.
+    const rawTcgId = e['tcgPlayerId'] ?? e['tcgplayerId'] ?? e['tcgplayerProductId'];
+    const tcgPlayerId = positiveIntId(rawTcgId);
     const added: BulkPriceRow[] = [];
     const drops: DropCounts = { ...NO_DROPS };
-    const push = (rawFinish: unknown, rawMarket: unknown, opts: { forcedPrinting?: boolean } = {}): void => {
+    // §PPT-26: un id PRESENTE pero inválido (fuera de 1..2^31-1, 1e21, no numérico) descarta la entrada y se cuenta.
+    if (rawTcgId != null && rawTcgId !== '' && tcgPlayerId == null) {
+      return { added: [], drops: { badId: 1 } };
+    }
+    const push = (
+      rawFinish: unknown,
+      rawMarket: unknown,
+      opts: { forcedPrinting?: boolean; conditionUsed?: unknown } = {},
+    ): void => {
       const finish = normalizeFinishAlias(rawFinish);
       if (finish == null) {
         drops.noFinish += 1;
@@ -1487,6 +1548,12 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
         drops.noMarket += 1;
         return;
       }
+      // §PPT-26: tope de precio (US$100 000): un valor desbocado (1e12) no llega a `persistMarketReference` (INT4).
+      if (!pptPriceInRange(marketCents)) {
+        drops.badPrice += 1;
+        return;
+      }
+      if (opts.conditionUsed == null || opts.conditionUsed === '') drops.condMissing += 1;
       // v1.27 (P-13.2, §4.25a-2): en el modo FORZADO el finish viene de la ETIQUETA del request, no
       // de dato de la carta ⇒ NO puede auto-verificarse como alias (antes `finishAliasVerified` se
       // computaba sobre la propia etiqueta y siempre daba true). La fila sirve para PRECIOS, jamás
@@ -1502,8 +1569,19 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
         currency: format.currency,
         finishAliasVerified,
         ...(forcedPrinting ? { forcedPrinting } : {}),
+        ...(tcgPlayerId != null ? { tcgPlayerId } : {}),
+        // §PPT-3: condición usada por PPT distinta de Near Mint ⇒ marcada (no sirve de precio de respaldo).
+        ...(isNonNearMint(opts.conditionUsed) ? { nonNm: true } : {}),
+        // §PPT-24: «Unlimited Holofoil» exige confirmar `holofoil` en el producto casado (lo comprueba el ingest).
+        ...(productConfirmedFinish(rawFinish) ? { requiresProductFinish: productConfirmedFinish(rawFinish)! } : {}),
       });
     };
+
+    // §PPT-2 — PRECIO POR IMPRESIÓN: la forma real de la lista v2 trae `variants = { <impresión>: {
+    // printing, marketPrice, lowPrice, conditionUsed } }`. El precio de CADA finish sale de SU impresión
+    // (`variants[impresión]`); una impresión que la carta no tiene ⇒ SIN dato (jamás el de otra impresión
+    // ni «la primera variante»).
+    const variantsByPrinting = pickVariantsByPrinting(e['variants']);
 
     // (0) Modo por-impresión (`fetchPrintings`). BUG DE DINERO CONFIRMADO 2026-08-23: la API v2 de PPT
     // NO varía `prices.market` según `?printing=` — CADA pasada devuelve el MISMO market, el de la
@@ -1517,12 +1595,27 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
     // precio de otra impresión. El precio PROPIO de reverse/holo lo provee la fuente por-acabado
     // (TCGCSV `tcgcsv_singles`, precedencia §4.27f). Sin `primaryPrinting` legible ⇒ no se emite nada
     // (nunca se copia un market a un acabado no confirmado).
+    if (forced && variantsByPrinting) {
+      for (const [key, v] of Object.entries(variantsByPrinting)) {
+        if (normalizeFinishAlias(firstString(v, ['printing']) ?? key) !== forced.finish) continue;
+        push(firstString(v, ['printing']) ?? key, v, { forcedPrinting: true, conditionUsed: v['conditionUsed'] });
+      }
+      return { added, drops };
+    }
     if (forced) {
       const primary = extractPrimaryPrinting(e['prices']);
       if (primary != null && normalizeFinishAlias(primary) === forced.finish) {
         push(primary, e['prices'] ?? e['market'] ?? e['marketPrice'] ?? e['price'], {
           forcedPrinting: true,
         });
+      }
+      return { added, drops };
+    }
+
+    // (0b) §PPT-2: `variants[impresión]` por impresión (una fila por impresión con SU precio y SU condición).
+    if (variantsByPrinting) {
+      for (const [key, v] of Object.entries(variantsByPrinting)) {
+        push(firstString(v, ['printing']) ?? key, v, { conditionUsed: v['conditionUsed'] });
       }
       return { added, drops };
     }
@@ -1577,6 +1670,27 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
     push(firstString(e, FINISH_KEYS), e['marketPrice'] ?? e['market'] ?? e['price']);
     return { added, drops };
   }
+}
+
+/** `tcgPlayerId` de PPT (string o número) → entero > 0, o `null`. Los negativos/0/no numéricos NO enlazan. */
+function positiveIntId(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN;
+  return Number.isSafeInteger(n) && n > 0 && n <= PPT_MAX_TCG_PLAYER_ID ? n : null;
+}
+
+/** §PPT-3: ¿`conditionUsed` declara una condición distinta de Near Mint? Sin condición ⇒ no se marca. */
+function isNonNearMint(v: unknown): boolean {
+  return typeof v === 'string' && v.trim() !== '' && !/^near\s*mint\b/i.test(v.trim());
+}
+
+/** `variants` en su forma de lista v2 (OBJETO `{ <impresión>: {…} }`); el array o cualquier otra forma ⇒ `null`. */
+function pickVariantsByPrinting(v: unknown): Record<string, Record<string, unknown>> | null {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const [k, item] of Object.entries(v as Record<string, unknown>)) {
+    if (item && typeof item === 'object' && !Array.isArray(item)) out[k] = item as Record<string, unknown>;
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 const FINISH_KEYS = ['printing', 'variant', 'finish', 'printingName', 'subTypeName', 'primaryPrinting'];
@@ -1651,4 +1765,7 @@ function addDrops(target: DropCounts, add: Partial<DropCounts>): void {
   target.foreignSet += add.foreignSet ?? 0;
   target.noFinish += add.noFinish ?? 0;
   target.noMarket += add.noMarket ?? 0;
+  target.badId += add.badId ?? 0;
+  target.badPrice += add.badPrice ?? 0;
+  target.condMissing += add.condMissing ?? 0;
 }

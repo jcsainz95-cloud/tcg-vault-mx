@@ -151,7 +151,7 @@ export function CardDetailView({
             // estado «en el carrito» solo se pinta tras montar.
             cartIds={cart.ids}
             onAdd={(u) => {
-              cart.add(u.inventoryItemId);
+              cart.add(u.inventoryItemId, u.card.name);
               setAddedSignal(Date.now());
               // §MKT.H.4 `add_to_cart` (con el modo `off`, no hace nada).
               const price = centsToValue(u.displayPriceCents ?? 0);

@@ -7,6 +7,8 @@ import {
   PricingService,
   BASE_CARD_REF_WHERE,
   MONEY_REF_WHERE,
+  pptStaleOrUnlinkedWhere,
+  pptUnlinkedCardIds,
   isBetterRef,
   RefRow,
 } from '../pricing/pricing.service';
@@ -182,6 +184,9 @@ export class SetValueService {
     }
     const cardIds = cards.map((c) => c.id);
 
+    // §PPT-22: una fila PPT sin enlace / vieja no cuenta en el valor del set (misma exclusión que la lectura de precio).
+    const pptCutoff = this.pricing.pptCutoffDay(asOf ?? new Date());
+    const pptUnlinked = await pptUnlinkedCardIds(this.prisma, cardIds);
     const refs = await this.prisma.priceReference.findMany({
       where: {
         cardId: { in: cardIds },
@@ -196,7 +201,7 @@ export class SetValueService {
         // v1.50.3-f (M-43, §4.38l.4.4A): + `MONEY_REF_WHERE`. La valuación de set es una RUTA DE
         // DINERO explícitamente enumerada por el dictamen: un estimado que se colara aquí inflaría (o
         // desinflaría) el valor agregado de un set entero y su serie histórica.
-        AND: [MONEY_REF_WHERE, BASE_CARD_REF_WHERE],
+        AND: [MONEY_REF_WHERE, BASE_CARD_REF_WHERE, pptStaleOrUnlinkedWhere(pptCutoff, pptUnlinked)],
       },
       // Mejor candidata primero: día más reciente y, a igual día, la variante resuelta antes que la
       // genérica (NULLS LAST). El desempate fino lo cierra `isBetterRef` en memoria.

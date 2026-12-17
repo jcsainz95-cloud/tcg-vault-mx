@@ -110,13 +110,13 @@ export function mockPages(pages: RespuestaFalsa[], daily: (number | null)[] = []
 /** S1 impecable: en modo NORMAL esta misma entrada SÍ se persiste. */
 export const S1_BUENO = { count: 7, medianPrice: 60, lastSaleDate: HOY };
 export const pageS1 = (over: Record<string, unknown> = {}) => ({
-  data: [{ id: 'sv8-104', cardNumber: '104', ebay: { salesByGrade: { psa10: S1_BUENO } }, ...over }],
+  data: [{ id: 'sv8-104', tcgPlayerId: '8000104', cardNumber: '104', ebay: { salesByGrade: { psa10: S1_BUENO } }, ...over }],
   total: 1,
   count: 1,
   hasMore: false,
 });
 export const pageS2 = () => ({
-  data: [{ id: 'sv8-104', cardNumber: '104', gradedPrices: { psa10: 60 } }],
+  data: [{ id: 'sv8-104', tcgPlayerId: '8000104', cardNumber: '104', gradedPrices: { psa10: 60 } }],
   total: 1,
   count: 1,
   hasMore: false,
@@ -199,7 +199,7 @@ export function capturarLogs(contexto?: string): string[] {
 export const CARD = {
   id: 'c1',
   setId: 's1',
-  externalId: 'sv8-104',
+  externalId: 'sv8-104', tcgplayerId: '8000104',
   number: '104',
   set: { id: 's1', externalId: 'sv8', name: 'Surging Sparks' },
 };
@@ -273,6 +273,7 @@ export function wireJob(
       ),
     },
     inventoryItem: { findMany: jest.fn(async () => inventario) },
+    cardProduct: { findMany: jest.fn(async () => []) },
     card: { findMany: jest.fn(async () => cartas) },
     priceReference: { findFirst: jest.fn(async () => null), create, update, deleteMany: jest.fn(async () => ({ count: 0 })) },
     cardSet: { update: cardSetUpdate },

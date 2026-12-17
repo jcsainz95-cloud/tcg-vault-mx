@@ -83,7 +83,7 @@ export function SealedDetailView({
           <Detail
             detail={query.data}
             onAdd={(ids) => {
-              ids.forEach((id) => cart.add(id));
+              ids.forEach((id) => cart.add(id, query.data?.group.card.name));
               setAddedSignal(Date.now());
               // §MKT.H.4 `add_to_cart` (con el modo `off`, no hace nada). Precio por pieza = «desde».
               // (Agotado no tiene botón: `fromPriceCents` siempre llega aquí con número.)

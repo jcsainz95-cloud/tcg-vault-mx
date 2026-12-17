@@ -68,6 +68,21 @@ function configMock() {
   return { get: jest.fn(() => undefined) };
 }
 
+
+/**
+ * §PPT-1: mock de `prisma.cardProduct.findMany` — el casado EXACTO por `tcgplayerProductId`. `links`:
+ * tcgPlayerId → cardId (solo productos `set_base` del set pedido). Sin enlace ⇒ no aparece.
+ */
+function cardProductMock(links: Record<number, string> = { 111: 'db-1' }) {
+  return {
+    findMany: jest.fn(async ({ where }: any) =>
+      (where.tcgplayerProductId.in as number[])
+        .filter((n) => links[n] != null)
+        .map((n) => ({ tcgplayerProductId: n, cardId: links[n] })),
+    ),
+  };
+}
+
 describe('PriceIngestService.providerFor — el dial PRICE_PROVIDER elige el provider', () => {
   const ppt = providerMock('pokemonpricetracker', []);
   const tcg = providerMock('pokemontcg_io', []);
@@ -152,6 +167,7 @@ describe('PriceIngestService.ingestSet — precios + Señal C (pricedFinishesSna
     return {
       $executeRaw: jest.fn(async () => 0), // §PRICE-PATTERN 6.6: candado compartido de precios (`pg_advisory_xact_lock_shared`)
       cardSet: { findUnique: jest.fn(async () => SET) },
+      cardProduct: cardProductMock(),
       card: {
         findUnique: jest.fn(async ({ where }: any) => (where.externalId === 'sv8-1' ? { id: 'db-1' } : null)),
         findFirst: jest.fn(async ({ where }: any) =>
@@ -179,8 +195,8 @@ describe('PriceIngestService.ingestSet — precios + Señal C (pricedFinishesSna
 
   it('persiste una referencia por acabado; escribe pricedFinishesSnapshot y reconcilia (NO availableFinishes)', async () => {
     const provider = providerMock('pokemonpricetracker', [
-      { externalId: 'sv8-1', setExternalId: 'sv8', number: '1', finish: 'normal', marketCents: 150, currency: 'USD' },
-      { externalId: 'sv8-1', setExternalId: 'sv8', number: '1', finish: 'reverse_holo', marketCents: 200, currency: 'USD' },
+      { externalId: 'sv8-1', tcgPlayerId: 111, setExternalId: 'sv8', number: '1', finish: 'normal', marketCents: 150, currency: 'USD' },
+      { externalId: 'sv8-1', tcgPlayerId: 111, setExternalId: 'sv8', number: '1', finish: 'reverse_holo', marketCents: 200, currency: 'USD' },
     ]);
     const prisma = prismaMock();
     const pricing = { persistMarketReference: jest.fn(async () => {}) };
@@ -208,7 +224,7 @@ describe('PriceIngestService.ingestSet — precios + Señal C (pricedFinishesSna
   it('ANTI-INVENCIÓN/SEC-A1: alias SUPUESTO (foil→holofoil) persiste el PRECIO pero NO entra al snapshot', async () => {
     // El proveedor mapeó `foil` (SUPUESTO) → holofoil para el PRECIO, con finishAliasVerified=false.
     const provider = providerMock('pokemonpricetracker', [
-      { externalId: 'sv8-1', setExternalId: 'sv8', number: '1', finish: 'holofoil', marketCents: 300, currency: 'USD', finishAliasVerified: false },
+      { externalId: 'sv8-1', tcgPlayerId: 111, setExternalId: 'sv8', number: '1', finish: 'holofoil', marketCents: 300, currency: 'USD', finishAliasVerified: false },
     ]);
     const prisma = prismaMock();
     const pricing = { persistMarketReference: jest.fn(async () => {}) };
@@ -233,8 +249,8 @@ describe('PriceIngestService.ingestSet — precios + Señal C (pricedFinishesSna
   it('v1.27 P-13.2: filas FORZADAS (fetchPrintings, finish por etiqueta) ⇒ NO tocan el snapshot pero SÍ se reconcilia y el precio SÍ se persiste', async () => {
     // Corrida en modo por-impresión: TODAS las filas llevan forcedPrinting=true y alias NO verificado.
     const provider = providerMock('pokemonpricetracker', [
-      { externalId: 'sv8-1', setExternalId: 'sv8', number: '1', finish: 'normal', marketCents: 100, currency: 'USD', finishAliasVerified: false, forcedPrinting: true },
-      { externalId: 'sv8-1', setExternalId: 'sv8', number: '1', finish: 'reverse_holo', marketCents: 200, currency: 'USD', finishAliasVerified: false, forcedPrinting: true },
+      { externalId: 'sv8-1', tcgPlayerId: 111, setExternalId: 'sv8', number: '1', finish: 'normal', marketCents: 100, currency: 'USD', finishAliasVerified: false, forcedPrinting: true },
+      { externalId: 'sv8-1', tcgPlayerId: 111, setExternalId: 'sv8', number: '1', finish: 'reverse_holo', marketCents: 200, currency: 'USD', finishAliasVerified: false, forcedPrinting: true },
     ]);
     const prisma = prismaMock();
     const pricing = { persistMarketReference: jest.fn(async () => {}) };
@@ -258,9 +274,9 @@ describe('PriceIngestService.ingestSet — precios + Señal C (pricedFinishesSna
   it('v1.27 P-13.2: mezcla lista+forzada ⇒ el snapshot se computa SOLO con la evidencia del modo lista', async () => {
     const provider = providerMock('pokemonpricetracker', [
       // fila de modo LISTA (primaryPrinting, verificada) — SÍ es evidencia:
-      { externalId: 'sv8-1', setExternalId: 'sv8', number: '1', finish: 'holofoil', marketCents: 300, currency: 'USD' },
+      { externalId: 'sv8-1', tcgPlayerId: 111, setExternalId: 'sv8', number: '1', finish: 'holofoil', marketCents: 300, currency: 'USD' },
       // fila FORZADA — precio sí, evidencia no:
-      { externalId: 'sv8-1', setExternalId: 'sv8', number: '1', finish: 'normal', marketCents: 100, currency: 'USD', finishAliasVerified: false, forcedPrinting: true },
+      { externalId: 'sv8-1', tcgPlayerId: 111, setExternalId: 'sv8', number: '1', finish: 'normal', marketCents: 100, currency: 'USD', finishAliasVerified: false, forcedPrinting: true },
     ]);
     const prisma = prismaMock();
     const pricing = { persistMarketReference: jest.fn(async () => {}) };
@@ -281,7 +297,7 @@ describe('PriceIngestService.ingestSet — precios + Señal C (pricedFinishesSna
     // El proveedor devolvió filas parciales pero la corrida no fue exitosa (fallo transitorio).
     const provider = providerMock(
       'pokemonpricetracker',
-      [{ externalId: 'sv8-1', setExternalId: 'sv8', number: '1', finish: 'reverse_holo', marketCents: 200, currency: 'USD' }],
+      [{ externalId: 'sv8-1', tcgPlayerId: 111, setExternalId: 'sv8', number: '1', finish: 'reverse_holo', marketCents: 200, currency: 'USD' }],
       { requestOk: false },
     );
     const prisma = prismaMock();
@@ -310,7 +326,7 @@ describe('PriceIngestService.ingestSet — precios + Señal C (pricedFinishesSna
 
   it('finishNotInCatalog: el proveedor reporta un acabado FUERA de Card.availableFinishes → se LOGUEA', async () => {
     const provider = providerMock('pokemonpricetracker', [
-      { externalId: 'sv8-1', setExternalId: 'sv8', number: '1', finish: 'holofoil', marketCents: 300, currency: 'USD' },
+      { externalId: 'sv8-1', tcgPlayerId: 111, setExternalId: 'sv8', number: '1', finish: 'holofoil', marketCents: 300, currency: 'USD' },
     ]);
     // El catálogo SOLO conoce ['normal'] para db-1 → 'holofoil' es DRIFT.
     const prisma = prismaMock({
@@ -336,30 +352,27 @@ describe('PriceIngestService.ingestSet — precios + Señal C (pricedFinishesSna
     warnSpy.mockRestore();
   });
 
-  it('resuelve por (set, number) cuando falta externalId (fallback §4.15d)', async () => {
+  it('⭐ PPT-1: SIN tcgPlayerId la fila NO casa por (set, número) ni por externalId (antes: db-5)', async () => {
     const provider = providerMock('pokemonpricetracker', [
-      { externalId: null, setExternalId: 'sv8', number: '5', finish: 'normal', marketCents: 100, currency: 'USD' },
+      { externalId: 'sv8-1', setExternalId: 'sv8', number: '5', finish: 'normal', marketCents: 100, currency: 'USD' },
     ]);
     const prisma = prismaMock();
     const pricing = { persistMarketReference: jest.fn(async () => {}) };
     const reconciler = reconcilerMock();
     const svc = new PriceIngestService(prisma, settingsMock('pokemonpricetracker') as any, pricing as any, provider as any, {} as any, reconciler as any, pptMapperMock() as any, configMock() as any);
 
-    await svc.ingestSet('local-sv8', fx);
-    expect(pricing.persistMarketReference).toHaveBeenCalledWith(
-      'db-5', 'normal', expect.objectContaining({ marketCents: 100 }), fx,
-    );
-    expect(prisma.card.update).toHaveBeenCalledWith({
-      where: { id: 'db-5' },
-      data: { pricedFinishesSnapshot: ['normal'] },
-    });
-    expect(reconciler.reconcile).toHaveBeenCalledWith(['db-5']);
-    expect(availableFinishesUpdates(prisma)).toHaveLength(0);
+    const res = await svc.ingestSet('local-sv8', fx);
+    expect(pricing.persistMarketReference).not.toHaveBeenCalled();
+    expect(prisma.card.findFirst).not.toHaveBeenCalled();
+    expect(prisma.card.findUnique).not.toHaveBeenCalled();
+    expect(prisma.card.update).not.toHaveBeenCalled();
+    expect(res).toMatchObject({ unresolved: 1, unlinked: 1 });
+    expect(svc.getSyncStatus().unlinked).toBe(1);
   });
 
   it('fila que NO resuelve a carta local → se OMITE (no crea referencia ni snapshot huérfano)', async () => {
     const provider = providerMock('pokemonpricetracker', [
-      { externalId: 'ghost', setExternalId: 'sv8', number: null, finish: 'normal', marketCents: 100, currency: 'USD' },
+      { externalId: 'ghost', tcgPlayerId: 999, setExternalId: 'sv8', number: null, finish: 'normal', marketCents: 100, currency: 'USD' },
     ]);
     const prisma = prismaMock();
     const pricing = { persistMarketReference: jest.fn(async () => {}) };
@@ -375,7 +388,7 @@ describe('PriceIngestService.ingestSet — precios + Señal C (pricedFinishesSna
 
   it('propaga la moneda MXN de la fila (el ingest no convierte MXN)', async () => {
     const provider = providerMock('pokemonpricetracker', [
-      { externalId: 'sv8-1', setExternalId: 'sv8', number: '1', finish: 'holofoil', marketCents: 5000, currency: 'MXN' },
+      { externalId: 'sv8-1', tcgPlayerId: 111, setExternalId: 'sv8', number: '1', finish: 'holofoil', marketCents: 5000, currency: 'MXN' },
     ]);
     const prisma = prismaMock();
     const pricing = { persistMarketReference: jest.fn(async () => {}) };
@@ -495,6 +508,7 @@ describe('PriceIngestService — scope PPT (pptSetId + 2020/inventario/rares + d
       inventoryItem: {
         findMany: jest.fn(async () => (opts.invCardIds ?? []).map((cardId) => ({ cardId }))),
       },
+      cardProduct: cardProductMock({ 201: 'c1', 202: 'c2', 203: 'c3' }),
       card: {
         findMany: jest.fn(async ({ where }: any) => {
           // computeScope pide {setId} → devuelve id+rarity; el drift-read pide {id:{in}} → []
@@ -533,9 +547,9 @@ describe('PriceIngestService — scope PPT (pptSetId + 2020/inventario/rares + d
     const prisma = prismaForOldSet({ invCardIds: ['c3'], cards });
     // El provider (barrido del set) devuelve las 3; el ingest debe descartar c2 (bulk sin inventario).
     const provider = pptProvider([
-      { externalId: null, setExternalId: '99', number: '1', finish: 'holofoil', marketCents: 500, currency: 'USD' },
-      { externalId: null, setExternalId: '99', number: '2', finish: 'normal', marketCents: 50, currency: 'USD' },
-      { externalId: null, setExternalId: '99', number: '3', finish: 'normal', marketCents: 80, currency: 'USD' },
+      { externalId: null, tcgPlayerId: 201, setExternalId: '99', number: '1', finish: 'holofoil', marketCents: 500, currency: 'USD' },
+      { externalId: null, tcgPlayerId: 202, setExternalId: '99', number: '2', finish: 'normal', marketCents: 50, currency: 'USD' },
+      { externalId: null, tcgPlayerId: 203, setExternalId: '99', number: '3', finish: 'normal', marketCents: 80, currency: 'USD' },
     ]);
     const pricing = { persistMarketReference: jest.fn(async () => {}) };
     const svc = new PriceIngestService(prisma, settingsMock('pokemonpricetracker') as any, pricing as any, provider as any, {} as any, reconcilerMock() as any, pptMapperMock() as any, configMock() as any);
@@ -698,70 +712,151 @@ describe('cardNumberVariants — formas equivalentes del número de carta', () =
   });
 });
 
-describe('PriceIngestService.resolveCardId — fallback por número con formato distinto (P-6)', () => {
+describe('PriceIngestService — §PPT-1 casado EXACTO por tcgPlayerId (sin fallback por número/nombre)', () => {
   const fx = { rate: 18, bufferPct: 3 };
 
-  function build(cards: { findFirst: jest.Mock; findMany?: jest.Mock }) {
-    // §4.22a añadió una consulta `card.findMany` (lectura del catálogo de acabados para
-    // `finishNotInCatalog`), con forma `where.id.in`. Se enruta por forma del `where` para no
-    // interferir con la de este describe, que es la del fallback por NÚMERO (`where.number.in`).
-    const variantFindMany = cards.findMany ?? jest.fn(async () => []);
-    const routedFindMany = jest.fn(async (args: any) => {
-      if (args?.where?.id) return []; // catálogo de acabados: sin drift en estos tests
-      return variantFindMany(args);
-    });
+  /** `anchors`: Card.tcgplayerId del set (respaldo del set_base cuando no hay CardProduct). */
+  function build(
+    rows: any[],
+    opts: {
+      links?: Record<number, string>;
+      anchors?: Array<{ id: string; tcgplayerId: string }>;
+      finishes?: Record<number, string[]>;
+    } = {},
+  ) {
+    const base = cardProductMock(opts.links ?? {});
+    const cardProduct = {
+      findMany: jest.fn(async (a: any) =>
+        (await base.findMany(a)).map((p: any) => ({ ...p, finishes: opts.finishes?.[p.tcgplayerProductId] ?? [] })),
+      ),
+    };
     const prisma = {
       cardSet: { findUnique: jest.fn(async () => SET) },
+      cardProduct,
       card: {
         findUnique: jest.fn(async () => null),
         update: jest.fn(async () => ({})),
-        findFirst: cards.findFirst,
-        findMany: routedFindMany,
+        // Un número que SÍ casaría por el fallback viejo: si alguien lo repone, esto lo devuelve.
+        findFirst: jest.fn(async () => ({ id: 'db-por-numero' })),
+        findMany: jest.fn(async (args: any) => {
+          if (args?.where?.tcgplayerId) return opts.anchors ?? [];
+          if (args?.where?.number) return [{ id: 'db-por-variante' }];
+          return [];
+        }),
       },
     } as any;
     const pricing = { persistMarketReference: jest.fn(async () => {}) };
-    const provider = providerMock('pokemonpricetracker', [
-      { externalId: null, setExternalId: 'sv8', number: '104/159', finish: 'normal', marketCents: 100, currency: 'USD' },
-    ]);
+    const provider = providerMock('pokemonpricetracker', rows);
     const svc = new PriceIngestService(prisma, settingsMock('pokemonpricetracker') as any, pricing as any, provider as any, {} as any, reconcilerMock() as any, pptMapperMock() as any, configMock() as any);
-    return { svc, prisma, pricing, variantFindMany };
+    return { svc, prisma, pricing, cardProduct };
   }
 
-  it('"104/159" del proveedor resuelve a la carta "104" del set (coincidencia ÚNICA)', async () => {
-    const findMany = jest.fn(async () => [{ id: 'db-104' }]);
-    const { svc, prisma, pricing, variantFindMany } = build({ findFirst: jest.fn(async () => null), findMany });
+  const prismatic = (tcgPlayerId: number, marketCents: number) => ({
+    externalId: `mongo-${tcgPlayerId}`, tcgPlayerId, setExternalId: 'sv8', number: '070/131',
+    finish: 'holofoil', marketCents, currency: 'USD', finishAliasVerified: true,
+  });
+
+  it('⭐ «Prismatic ×55»: 3 entradas, MISMO número y MISMA impresión (0.16/0.32/5.27) ⇒ cada una toma SOLO su carta', async () => {
+    const { svc, pricing, prisma } = build(
+      [prismatic(610425, 16), prismatic(610587, 32), prismatic(610688, 527)],
+      { links: { 610425: 'c-archaludon', 610587: 'c-pokeball', 610688: 'c-masterball' } },
+    );
 
     const res = await svc.ingestSet('local-sv8', fx);
 
-    expect(prisma.card.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { setId: 'local-sv8', number: '104/159' } }),
-    );
-    const variantsWhere = (variantFindMany.mock.calls[0] as unknown[])[0] as { where: { number: { in: string[] } } };
-    expect(variantsWhere.where.number.in).toContain('104');
-    expect(pricing.persistMarketReference).toHaveBeenCalledWith(
-      'db-104', 'normal', expect.objectContaining({ marketCents: 100 }), fx,
-    );
-    expect(res.unresolved).toBe(0);
+    const calls = (pricing.persistMarketReference.mock.calls as any[]).map((c) => [c[0], c[2].marketCents]);
+    expect(calls).toEqual([['c-archaludon', 16], ['c-pokeball', 32], ['c-masterball', 527]]);
+    expect(prisma.card.findFirst).not.toHaveBeenCalled(); // NINGÚN casado por (set, número)
+    expect(res).toMatchObject({ priced: 3, unresolved: 0, unlinked: 0 });
   });
 
-  it('el número EXACTO manda: si casa, NO se consultan variantes', async () => {
-    const findMany = jest.fn(async () => []);
-    const { svc, pricing, variantFindMany } = build({ findFirst: jest.fn(async () => ({ id: 'db-exact' })), findMany });
-
+  it('PPT-1: el casado por producto se acota a set_base de ESTE set (stamped/variant/otro set ⇒ sin enlace)', async () => {
+    const { svc, cardProduct } = build([prismatic(610425, 16)], { links: {} });
     await svc.ingestSet('local-sv8', fx);
-    expect(variantFindMany).not.toHaveBeenCalled();
-    expect(pricing.persistMarketReference).toHaveBeenCalledWith(
-      'db-exact', 'normal', expect.objectContaining({ marketCents: 100 }), fx,
+    expect(cardProduct.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tcgplayerProductId: { in: [610425] }, kind: 'set_base', card: { setId: 'local-sv8' } },
+      }),
     );
   });
 
-  it('variantes AMBIGUAS (2 cartas casan) → se OMITE la fila (no se adivina la carta)', async () => {
-    const findMany = jest.fn(async () => [{ id: 'db-a' }, { id: 'db-b' }]);
-    const { svc, pricing } = build({ findFirst: jest.fn(async () => null), findMany });
+  it('PPT-1: sin CardProduct, ancla Card.tcgplayerId del set; si identifica 2 cartas ⇒ ambiguo ⇒ sin enlace', async () => {
+    const ok = build([prismatic(777, 100)], { anchors: [{ id: 'db-ancla', tcgplayerId: '777' }] });
+    await ok.svc.ingestSet('local-sv8', fx);
+    expect(ok.pricing.persistMarketReference).toHaveBeenCalledWith('db-ancla', 'holofoil', expect.objectContaining({ marketCents: 100 }), fx);
 
+    const amb = build([prismatic(777, 100)], { anchors: [{ id: 'a', tcgplayerId: '777' }, { id: 'b', tcgplayerId: '777' }] });
+    const res = await amb.svc.ingestSet('local-sv8', fx);
+    expect(amb.pricing.persistMarketReference).not.toHaveBeenCalled();
+    expect(res.unlinked).toBe(1);
+  });
+
+  it('PPT-1: tcgPlayerId negativo/0/ausente (manual o sin dato) ⇒ sin enlace; no se consulta ningún fallback', async () => {
+    const { svc, pricing, prisma } = build([
+      { ...prismatic(0, 100), tcgPlayerId: -5 },
+      { ...prismatic(0, 100), tcgPlayerId: null },
+    ]);
     const res = await svc.ingestSet('local-sv8', fx);
     expect(pricing.persistMarketReference).not.toHaveBeenCalled();
-    expect(res.unresolved).toBe(1);
+    expect(prisma.card.findFirst).not.toHaveBeenCalled();
+    expect(res.unresolved).toBe(2);
+  });
+
+  it('PPT-3: fila no-Near-Mint ⇒ se CUENTA (nonNm) y NO se persiste como precio', async () => {
+    const { svc, pricing } = build(
+      [{ ...prismatic(610425, 16), nonNm: true }, { ...prismatic(610425, 18), finish: 'reverse_holo' }],
+      { links: { 610425: 'c1' } },
+    );
+    const res = await svc.ingestSet('local-sv8', fx);
+    expect(pricing.persistMarketReference).toHaveBeenCalledTimes(1);
+    expect(pricing.persistMarketReference).toHaveBeenCalledWith('c1', 'reverse_holo', expect.anything(), fx);
+    expect(res.nonNm).toBe(1);
+    expect(svc.getSyncStatus().nonNm).toBe(1);
+  });
+
+  it('PPT-4: unlinked cuenta ENTRADAS distintas (no filas) y se acumula en sync-status', async () => {
+    const { svc } = build([
+      prismatic(1, 10), { ...prismatic(1, 10), finish: 'reverse_holo' }, prismatic(2, 10),
+    ]);
+    const res = await svc.ingestSet('local-sv8', fx);
+    expect(res.unlinked).toBe(2);
+    expect(svc.getSyncStatus().unlinked).toBe(2);
+  });
+
+  it('⭐ PPT-24: «Unlimited Holofoil» (requiresProductFinish) escribe SOLO si el producto casado declara holofoil', async () => {
+    const unl = { ...prismatic(610425, 8000), requiresProductFinish: 'holofoil' };
+    // Base Unlimited sobre producto con holofoil ⇒ 1 fila.
+    const ok = build([unl], { links: { 610425: 'c1' }, finishes: { 610425: ['holofoil', 'normal'] } });
+    await ok.svc.ingestSet('local-sv8', fx);
+    expect(ok.pricing.persistMarketReference).toHaveBeenCalledTimes(1);
+    expect(ok.pricing.persistMarketReference).toHaveBeenCalledWith('c1', 'holofoil', expect.objectContaining({ marketCents: 8000 }), fx);
+    // Sobre un producto 1st Edition (sin holofoil) ⇒ 0 filas.
+    const first = build([unl], { links: { 610425: 'c1' }, finishes: { 610425: ['first_edition_holofoil'] } });
+    await first.svc.ingestSet('local-sv8', fx);
+    expect(first.pricing.persistMarketReference).not.toHaveBeenCalled();
+    // Sin producto (solo ancla Card.tcgplayerId) no se puede confirmar ⇒ 0 filas.
+    const anchor = build([{ ...unl, tcgPlayerId: 777 }], { anchors: [{ id: 'db-ancla', tcgplayerId: '777' }] });
+    await anchor.svc.ingestSet('local-sv8', fx);
+    expect(anchor.pricing.persistMarketReference).not.toHaveBeenCalled();
+  });
+
+  it('el proveedor LEGACY pokemontcg_io conserva su casado por externalId (PPT-1 es solo de PPT)', async () => {
+    const prisma = {
+      cardSet: { findUnique: jest.fn(async () => SET) },
+      card: {
+        findUnique: jest.fn(async ({ where }: any) => (where.externalId === 'sv8-1' ? { id: 'db-1' } : null)),
+        findFirst: jest.fn(async () => null),
+        findMany: jest.fn(async () => []),
+        update: jest.fn(async () => ({})),
+      },
+    } as any;
+    const pricing = { persistMarketReference: jest.fn(async () => {}) };
+    const provider = providerMock('pokemontcg_io', [
+      { externalId: 'sv8-1', setExternalId: 'sv8', number: '1', finish: 'normal', marketCents: 100, currency: 'USD' },
+    ]);
+    const svc = new PriceIngestService(prisma, settingsMock('pokemontcg_io') as any, pricing as any, {} as any, provider as any, reconcilerMock() as any, pptMapperMock() as any, configMock() as any);
+    await svc.ingestSet('local-sv8', fx);
+    expect(pricing.persistMarketReference).toHaveBeenCalledWith('db-1', 'normal', expect.anything(), fx);
   });
 });
 
@@ -795,6 +890,7 @@ describe('PriceIngestService — E4-ter: el barrido ABRE la cola, no solo la cie
     const settled: Array<{ reason: unknown; key: Record<string, unknown> }> = [];
     const prisma: any = {
       cardSet: { findUnique: jest.fn(async () => SET) },
+      cardProduct: cardProductMock(),
       card: {
         findUnique: jest.fn(async ({ where }: any) => (where.externalId === 'sv8-1' ? { id: 'db-1' } : null)),
         findFirst: jest.fn(async () => null),
@@ -824,7 +920,7 @@ describe('PriceIngestService — E4-ter: el barrido ABRE la cola, no solo la cie
       }),
     };
     const provider = providerMock('pokemonpricetracker', [
-      { externalId: 'sv8-1', setExternalId: 'sv8', number: '1', finish: 'normal', marketCents: 150, currency: 'USD' },
+      { externalId: 'sv8-1', tcgPlayerId: 111, setExternalId: 'sv8', number: '1', finish: 'normal', marketCents: 150, currency: 'USD' },
     ]);
     const svc = new PriceIngestService(
       prisma, settingsMock('pokemonpricetracker') as any, pricing as any, provider as any,

@@ -24,6 +24,9 @@ import { EmailNotVerifiedNotice } from '@/components/domain/EmailNotVerifiedNoti
 import { useSession } from '@/lib/session';
 import { GuestCheckoutView } from './GuestCheckoutView';
 import { UnavailableItemsNotice } from './UnavailableItemsNotice';
+import { PricePendingNotice } from './PricePendingNotice';
+import { usePricePendingFocus } from './use-price-pending-focus';
+import { pricePendingIds, rememberQuotedNames } from './price-pending';
 import { clearUnavailableNotice, pruneCandidates, pushUnavailableNotice } from './unavailable-notice';
 import { clearAccessoryNotices } from './accessory-notice';
 import { AccessoryCartNotices } from './AccessoryCartNotices';
@@ -172,6 +175,13 @@ export function CheckoutView() {
    */
   const unavailable = query.data?.unavailableItems;
   const quoteItems = query.data?.items;
+  // PPT-28: nombres de la última cotización buena (el carrito solo guarda ids) y piezas sin precio.
+  useEffect(() => {
+    if (quoteItems && !query.isPlaceholderData) rememberQuotedNames(quoteItems);
+  }, [quoteItems, query.isPlaceholderData]);
+  const pendingIds = pricePendingIds(query.error, cart.ids);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const armPendingFocus = usePricePendingFocus({ pendingCount: pendingIds.length, settled: !query.isFetching, headingRef: titleRef });
   const { prune } = cart; // estable (useCallback sin deps)
   useEffect(() => {
     if (!unavailable || unavailable.length === 0) return;
@@ -457,7 +467,7 @@ export function CheckoutView() {
       {/* Artboard «Carrito y pago»: título + promesa de bóveda bajo el hero. CHK-MOVIL.2.6: el subtítulo es TODO
           el anuncio de la bóveda con cuenta (el bloque de 3 beneficios se retiró). */}
       <div className="gutter pb-7 pt-10 lg:pt-[46px]">
-        <h1 className="font-serif text-[30px] leading-[1.1] text-text lg:text-[40px]">{t('title')}</h1>
+        <h1 ref={titleRef} tabIndex={-1} className="font-serif text-[30px] leading-[1.1] text-text outline-none lg:text-[40px]">{t('title')}</h1>
         <p className="mt-3.5 max-w-[560px] text-[15px] leading-[1.7] text-muted">{t('subtitle')}</p>
         {/* MKT-CONV.4 (B2, criterio 945): franja de confianza bajo el título, sin scroll; nunca en la barra de PAGAR. */}
         <TrustStrip className="mt-1" payment={useSpei ? 'spei' : 'card'} />
@@ -468,9 +478,10 @@ export function CheckoutView() {
       <UnavailableItemsNotice className="gutter mb-6 max-w-[680px]" />
 
       {/* §AC-UX.4 (AC-F7): carrito SOLO de accesorios con sesión ⇒ sin cotización ni botón de pago; queda el bloque. */}
+      {pendingIds.length > 0 && <PricePendingNotice ids={pendingIds} onRemove={(id) => { armPendingFocus(); cart.remove(id); }} className="gutter mb-6 max-w-[680px]" />}
       <QueryState
         isLoading={query.isLoading}
-        isError={query.isError}
+        isError={query.isError && pendingIds.length === 0}
         error={query.error}
         onRetry={() => query.refetch()}
       >

@@ -121,4 +121,52 @@ describe('SEC-M43-3 — candado estructural: ningún lector de `PriceReference` 
       expect(exentos).toContain(esperado);
     }
   });
+
+  /**
+   * §PPT-22 (Lote 1b) — SEGUNDO candado, sobre la misma enumeración: todo lector de `PriceReference` que
+   * devuelve candidatas de dinero (lleva `MONEY_REF_WHERE`, o es SQL crudo `FROM "PriceReference"`) debe llevar
+   * el filtro `pptStaleOrUnlinked…` (una fila PPT sin enlace / vieja no cotiza) o `PPT-22-EXEMPT: <motivo>`
+   * en las líneas previas. El motivo se lee en la revisión; sin motivo (≥ 20 caracteres) no cuenta.
+   */
+  const PPT_EXEMPT = /PPT-22-EXEMPT:\s*\S.{19,}/;
+
+  function pptSites(): { file: string; text: string; ok: boolean; kind: 'prisma' | 'sql' }[] {
+    const out: { file: string; text: string; ok: boolean; kind: 'prisma' | 'sql' }[] = [];
+    for (const f of walk(SRC)) {
+      const lines = readFileSync(f, 'utf8').split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        const prisma = RE.test(lines[i]);
+        const sql = /FROM "PriceReference"/.test(lines[i]) && !/^\s*(\/\/|\*)/.test(lines[i]);
+        if (!prisma && !sql) continue;
+        if (prisma && !statementFrom(lines, i).includes('MONEY_REF_WHERE')) continue; // no es lector de dinero (ya exento por el otro candado)
+        const body = lines.slice(i, Math.min(i + 40, lines.length)).join('\n');
+        const before = lines.slice(Math.max(0, i - (sql ? 14 : 5)), i + 1).join('\n');
+        const filtered = prisma ? statementFrom(lines, i).includes('pptStaleOrUnlinked') : body.includes('pptStaleOrUnlinked');
+        out.push({ file: `${f.replace(SRC, 'src')}:${i + 1}`, text: lines[i].trim().slice(0, 90), ok: filtered || PPT_EXEMPT.test(before), kind: prisma ? 'prisma' : 'sql' });
+      }
+    }
+    return out;
+  }
+
+  it('§PPT-22: cero lectores de dinero sin el filtro PPT ni `PPT-22-EXEMPT: <motivo>`', () => {
+    expect(pptSites().filter((c) => !c.ok).map((c) => `${c.file} :: ${c.text}`)).toEqual([]);
+  });
+
+  it('§PPT-22: el barrido no es vacío y hay lectores filtrados Y exentos (de las dos clases)', () => {
+    const sites = pptSites();
+    expect(sites.filter((c) => c.kind === 'prisma').length).toBeGreaterThanOrEqual(8);
+    expect(sites.filter((c) => c.kind === 'sql').length).toBeGreaterThanOrEqual(4);
+    const files = (kind: 'prisma' | 'sql') => sites.filter((c) => c.kind === kind).map((c) => c.file.split(':')[0]);
+    // los dos lectores que PPT-22 manda filtrar, y el SELECT de acabados + la lectura principal
+    expect(files('prisma')).toEqual(expect.arrayContaining(['src/modules/catalog/set-value.service.ts', 'src/modules/supply/supply-suggest.service.ts']));
+    expect(files('sql').filter((f) => f === 'src/modules/pricing/pricing.service.ts').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('§PPT-22: PPT-1 no escribe sellado — el lector de sellado (sealed-catalog) queda fuera por ese motivo, escrito', () => {
+    const src = readFileSync(join(SRC, 'modules/catalog/sealed-catalog.service.ts'), 'utf8');
+    expect(src).toMatch(/PPT-22-EXEMPT:[^\n]*sellado/i);
+    // y el ingest de PPT jamás escribe `sealed`: sus escrituras son `productType 'raw'` (mercado) o `graded` (estimados).
+    const ingest = readFileSync(join(SRC, 'modules/pricing/price-ingest.service.ts'), 'utf8');
+    expect(ingest).not.toMatch(/source:\s*'pokemonpricetracker'[^}]*productType:\s*'sealed'/);
+  });
 });

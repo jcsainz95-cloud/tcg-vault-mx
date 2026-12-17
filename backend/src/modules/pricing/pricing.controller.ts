@@ -283,8 +283,10 @@ export class PricingController {
    * `dailyLimited` señala "pausado por límite del día (retoma 00:00 UTC), N pendientes".
    */
   @Get('sync-status')
-  getSyncStatus() {
-    return this.priceIngest.getSyncStatus();
+  async getSyncStatus() {
+    // §PPT-25: bloque `ppt` PERSISTIDO (sobrevive al reinicio; no lo tapa el `hasRecentIngest` global). `null` si PPT nunca corrió.
+    const row = await this.prisma.configSetting.findUnique({ where: { key: 'ppt_sync_state' } }).catch(() => null);
+    return { ...this.priceIngest.getSyncStatus(), ppt: row?.valueJson ?? null };
   }
 
   /**

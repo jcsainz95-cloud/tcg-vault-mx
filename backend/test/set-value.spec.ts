@@ -1,6 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { SetValueService, SET_VALUE_RULE } from '../src/modules/catalog/set-value.service';
-import { BASE_CARD_REF_WHERE, MONEY_REF_WHERE } from '../src/modules/pricing/pricing.service';
+import { BASE_CARD_REF_WHERE, MONEY_REF_WHERE, pptStaleOrUnlinkedWhere } from '../src/modules/pricing/pricing.service';
 import { SetPriceSyncJobService } from '../src/jobs/set-price-sync.service';
 import { SetValueSnapshotJobService } from '../src/jobs/set-value-snapshot.service';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -46,6 +46,7 @@ function buildService(prisma: any, config: Partial<ConfigService> = {}, withVari
     fxSnapshotSafe: jest.fn().mockResolvedValue(null),
     liveMxnCents: (ref: { priceMxnCents: number }) => ref.priceMxnCents,
     cardIdsWithVariant: jest.fn().mockResolvedValue(new Set<string>(withVariant)),
+    pptCutoffDay: jest.fn().mockReturnValue('2000-01-01'),
   } as unknown as PricingService;
   return new SetValueService(prisma as PrismaService, cfg, pricing);
 }
@@ -56,6 +57,7 @@ describe('SetValueService.computeSetValue — SEC-A1, batch sin N+1', () => {
       card: {
         findMany: jest.fn().mockResolvedValue([{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }]),
       },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       priceReference: {
         // Orden capturedDate DESC (como pide el service). c1 tiene 2 filas → gana la MÁS RECIENTE por
         // el desempate determinista; c3 no tiene precio → se excluye del total pero cuenta en total.
@@ -89,7 +91,8 @@ describe('SetValueService.computeSetValue — SEC-A1, batch sin N+1', () => {
     // (excluye deck_exclusive/promo) y `MONEY_REF_WHERE` (excluye lo que no es referencia de MERCADO).
     // El `AND` no es cosmético: `BASE_CARD_REF_WHERE` es un `OR`, y spreadear los dos a nivel raíz haría
     // que un predicado futuro con `OR` pisara al otro en silencio.
-    expect(where.AND).toEqual([MONEY_REF_WHERE, BASE_CARD_REF_WHERE]);
+    // §PPT-22: + el filtro PPT (sin enlace / vieja) como TERCER predicado del `AND`.
+    expect(where.AND).toEqual([MONEY_REF_WHERE, BASE_CARD_REF_WHERE, pptStaleOrUnlinkedWhere('2000-01-01', [])]);
     expect(MONEY_REF_WHERE).toEqual({ refKind: 'market' });
   });
 
@@ -99,6 +102,7 @@ describe('SetValueService.computeSetValue — SEC-A1, batch sin N+1', () => {
     // fila de deck_exclusive/promo ya NO llega aquí (BASE_CARD_REF_WHERE la filtra en la query).
     const prisma: any = {
       card: { findMany: jest.fn().mockResolvedValue([{ id: 'c1' }]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       priceReference: {
         findMany: jest.fn().mockResolvedValue([
           ref({ cardId: 'c1', priceMxnCents: 5200, capturedDate: new Date('2026-08-15'), source: 'tcgcsv_singles', cardProductId: 'prod-base' }),
@@ -116,6 +120,7 @@ describe('SetValueService.computeSetValue — SEC-A1, batch sin N+1', () => {
   it('set sin cartas → todo en cero, sin consultar referencias', async () => {
     const prisma: any = {
       card: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       priceReference: { findMany: jest.fn() },
     };
     const svc = buildService(prisma);
@@ -127,6 +132,7 @@ describe('SetValueService.computeSetValue — SEC-A1, batch sin N+1', () => {
   it('propaga la cota temporal capturedDate <= asOf cuando se pasa fecha', async () => {
     const prisma: any = {
       card: { findMany: jest.fn().mockResolvedValue([{ id: 'c1' }]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       priceReference: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const svc = buildService(prisma);
@@ -327,6 +333,7 @@ describe('SetValueSnapshotJobService — upsert idempotente por día', () => {
     const prisma: any = {
       cardSet: { findUnique: jest.fn().mockResolvedValue(set) },
       card: { findMany: jest.fn().mockResolvedValue([{ id: 'c1' }, { id: 'c2' }]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       priceReference: {
         findMany: jest
           .fn()
@@ -419,6 +426,7 @@ describe('SetValueService.computeSetValue — P-53 ALTO-3: frescura efectiva en 
   it('suma la primaria tcgcsv_singles (capturedDate viejo + evidenceDate=HOY), NO el fallback fresco', async () => {
     const prisma: any = {
       card: { findMany: jest.fn().mockResolvedValue([{ id: 'c1' }]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       priceReference: {
         findMany: jest.fn().mockResolvedValue([
           // Fallback de menor precedencia, capturedDate=HOY (lo que escribe refreshCardPrices).
@@ -439,6 +447,7 @@ describe('SetValueService.computeSetValue — P-53 ALTO-3: frescura efectiva en 
   it('CA-10: con evidenceDate=null en TODAS las filas (día del deploy) gana el fallback fresco, IDÉNTICO a hoy', async () => {
     const prisma: any = {
       card: { findMany: jest.fn().mockResolvedValue([{ id: 'c1' }]) },
+      $queryRaw: jest.fn().mockResolvedValue([]),
       priceReference: {
         findMany: jest.fn().mockResolvedValue([
           ref({ cardId: 'c1', priceMxnCents: 50000, capturedDate: TODAY, source: 'pokemontcg_io', evidenceDate: null }),
@@ -459,7 +468,7 @@ describe('SetValueService.computeSetValue — §PRICE-PATTERN: alcance de la pre
     { ...ref({ cardId: 'c1', priceMxnCents: 9000, capturedDate: new Date('2026-08-15'), cardProductId: 'bbbb-uuid-mayor' }), cardProduct: { tcgplayerProductId: 200, name: 'Noctowl' }, card: { name: 'Noctowl', tcgplayerId: '200' } },
     { ...ref({ cardId: 'c1', priceMxnCents: 1500, capturedDate: new Date('2026-08-15'), cardProductId: 'aaaa-uuid-menor' }), cardProduct: { tcgplayerProductId: 100, name: 'Noctowl (Otro)' }, card: { name: 'Noctowl', tcgplayerId: '200' } },
   ];
-  const prismaWith = () => ({ card: { findMany: jest.fn().mockResolvedValue([{ id: 'c1' }]) }, priceReference: { findMany: jest.fn().mockResolvedValue(refs()) } });
+  const prismaWith = () => ({ $queryRaw: jest.fn().mockResolvedValue([]), card: { findMany: jest.fn().mockResolvedValue([{ id: 'c1' }]) }, priceReference: { findMany: jest.fn().mockResolvedValue(refs()) } });
 
   it('carta CON variant en el acabado ⇒ gana el producto ancla (9000), no el uuid más chico', async () => {
     const res = await buildService(prismaWith(), {}, ['c1']).computeSetValue('set1');

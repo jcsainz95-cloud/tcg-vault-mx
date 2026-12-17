@@ -34,7 +34,7 @@ interface Item {
 
 interface World {
   sets: Map<string, { id: string; externalId: string; pptSetId: string | null; catalogCards: number }>;
-  cards: Map<string, { id: string; setId: string; externalId: string; number: string }>;
+  cards: Map<string, { id: string; setId: string; externalId: string; number: string; tcgplayerId: string }>;
   items: Item[];
   config: Map<string, unknown>;
   /** sets cuyo request falla (sin respuesta). */
@@ -62,12 +62,13 @@ function newWorld(): World {
 }
 
 /** Un set con `own` cartas publicadas (raw) de `catalog` en catálogo. */
+let tcgSeq = 1_000_000;
 function addSet(w: World, id: string, own: number, catalog = own, firstListedAt = new Date('2026-01-01T00:00:00Z'), mapped = true) {
   w.sets.set(id, { id, externalId: `ext-${id}`, pptSetId: mapped ? `ppt-${id}` : null, catalogCards: catalog });
   w.turns.catalogCards.set(id, catalog);
   for (let i = 0; i < own; i++) {
     const cardId = `${id}-c${i}`;
-    w.cards.set(cardId, { id: cardId, setId: id, externalId: `${id}-${i}`, number: String(i + 1) });
+    w.cards.set(cardId, { id: cardId, setId: id, externalId: `${id}-${i}`, number: String(i + 1), tcgplayerId: String(++tcgSeq) });
     w.items.push({ cardId, productType: 'raw', status: 'listed', firstListedAt });
   }
 }
@@ -97,6 +98,7 @@ function wire(w: World) {
           .map((c) => ({ ...c, set: w.sets.get(c.setId) })),
       ),
     },
+    cardProduct: { findMany: jest.fn(async () => []) },
   } as unknown as PrismaService;
   withGradedTurns(prisma, { world: w.turns });
   const settings = new SettingsService(prisma);
@@ -115,7 +117,7 @@ function wire(w: World) {
     if (w.noData.has(s.id)) return { ...EMPTY, requestOk: true, fetchedRaw: s.catalogCards, gradedApiCallsConsumed: cost };
     const rows = [...w.cards.values()]
       .filter((c) => c.setId === s.id)
-      .map((c) => ({ externalId: c.externalId, number: c.number, gradeValue: '10', amountCents: 6000, currency: 'USD', count: 7 }));
+      .map((c) => ({ externalId: c.externalId, number: c.number, tcgPlayerId: Number(c.tcgplayerId), gradeValue: '10', amountCents: 6000, currency: 'USD', count: 7 }));
     return {
       ...EMPTY,
       rows,
@@ -239,7 +241,7 @@ describe('DYN-B10 (930) — una vez por semana, no más', () => {
     for (let d = 0; d < 14; d++) {
       if (d === 3) {
         // una carta NUEVA del set ya consultado: espera el reloj de su set (no lo re-pide).
-        w.cards.set('five-new', { id: 'five-new', setId: 'five', externalId: 'five-new', number: '99' });
+        w.cards.set('five-new', { id: 'five-new', setId: 'five', externalId: 'five-new', number: '99', tcgplayerId: String(++tcgSeq) });
         w.items.push({ cardId: 'five-new', productType: 'raw', status: 'listed', firstListedAt: new Date(isoPlusDays(START, 3)) });
       }
       await runAt(w, isoPlusDays(START, d)); // 06:00 CDMX
@@ -262,7 +264,7 @@ describe('DYN-B11 (931) — altas, bajas y lo que no entra', () => {
     addSet(w, 'a', 1, 1);
     // colección con solo sellado y gradeada publicadas: nunca entra al alcance
     w.sets.set('sx', { id: 'sx', externalId: 'ext-sx', pptSetId: 'ppt-sx', catalogCards: 1 });
-    w.cards.set('sx-c0', { id: 'sx-c0', setId: 'sx', externalId: 'sx-0', number: '1' });
+    w.cards.set('sx-c0', { id: 'sx-c0', setId: 'sx', externalId: 'sx-0', number: '1', tcgplayerId: String(++tcgSeq) });
     w.items.push({ cardId: 'sx-c0', productType: 'sealed', status: 'listed', firstListedAt: new Date('2026-01-01') });
     w.items.push({ cardId: 'sx-c0', productType: 'graded', status: 'listed', firstListedAt: new Date('2026-01-01') });
     const START = '2026-12-01T12:00:00.000Z';

@@ -78,13 +78,14 @@ export function validatePriceArbiterSources(v: unknown): string | null {
 
 // ─────────────────────────────── FAMILIAS (§PRE (b) paso 3 / (e)) ───────────────────────────────
 /**
- * `tcgplayer` = {`tcgcsv_singles`, `tcgdex`} — SON ECO (ambos origen TCGplayer): cuentan como UNA
+ * `tcgplayer` = {`tcgcsv_singles`, `tcgdex`, `pokemonpricetracker`} — SON ECO (ambos origen TCGplayer): cuentan como UNA
  * familia, no como redundancia (riesgo de redundancia correlacionada, §PRE (e)). `cardmarket` =
  * {`cardmarket`} — el voto INDEPENDIENTE (mercado europeo) que da consenso al candado. Cualquier otra
  * fuente admitida (una en vivo) es su propia familia.
  */
 export function familyOf(source: string): string {
-  if (source === 'tcgcsv_singles' || source === 'tcgdex') return 'tcgplayer';
+  // §PPT-5: PokemonPriceTracker es ECO de TCGplayer (115/118 ±10 % vs tcgcsv): misma familia, jamás voto aparte.
+  if (source === 'tcgcsv_singles' || source === 'tcgdex' || source === 'pokemonpricetracker') return 'tcgplayer';
   if (source === 'cardmarket') return 'cardmarket';
   return `live:${source}`;
 }

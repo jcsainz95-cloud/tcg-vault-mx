@@ -5,7 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
 import { parseEnumFilter } from '../../common/enum-filter';
 import { runSerializable } from '../../common/serializable-retry';
-import { MONEY_REF_WHERE } from '../pricing/pricing.service';
+import { MONEY_REF_WHERE, pptStaleOrUnlinkedWhere, pptUnlinkedCardIds } from '../pricing/pricing.service';
 import { SupplyPricingService } from './supply-pricing.service';
 import { DEFAULT_PCT_BPS, REQUEST_TTL_MS, SUPPLY_SETTINGS_ID, effectiveUnitCents } from './supply.constants';
 import { pageOf } from './supply.dto';
@@ -100,8 +100,15 @@ export class SupplySuggestService {
   private async marketJumps(items: { cardId: string; finish: Finish }[], now: Date, db: Tx | PrismaService = this.prisma): Promise<Set<string>> {
     const out = new Set<string>();
     if (!items.length) return out;
+    // §PPT-22: sin filas PPT sin enlace / viejas (un «salto» entre PPT y otra fuente sería falso).
+    // §PPT-22: el corte es PURO (sin lectura de ajustes: antes `loadArbiterDialsSafe` con la conexión raíz dentro de la
+    // transacción de publicación agotaba el pool); los sin-enlace se leen con `db` (la MISMA conexión/tx).
+    const pptCutoff = this.pricing.pptCutoffDay(now);
+    const cardIds = [...new Set(items.map((c) => c.cardId))];
+    const pptUnlinked = await pptUnlinkedCardIds(db, cardIds);
     const hist = await db.priceReference.findMany({
-      where: { cardId: { in: [...new Set(items.map((c) => c.cardId))] }, productType: 'raw', gradeKey: 'raw:NM', ...MONEY_REF_WHERE, isManualOverride: false, capturedDate: { gte: new Date(now.getTime() - 14 * 86400_000) } },
+      // `AND` propio: MONEY_REF_WHERE va DENTRO del arreglo, así un `AND` futuro de MONEY_REF_WHERE no se pisa.
+      where: { AND: [MONEY_REF_WHERE, pptStaleOrUnlinkedWhere(pptCutoff, pptUnlinked)], cardId: { in: cardIds }, productType: 'raw', gradeKey: 'raw:NM', isManualOverride: false, capturedDate: { gte: new Date(now.getTime() - 14 * 86400_000) } },
       select: { cardId: true, finish: true, priceMxnCents: true, capturedDate: true },
       orderBy: { capturedDate: 'desc' },
     });

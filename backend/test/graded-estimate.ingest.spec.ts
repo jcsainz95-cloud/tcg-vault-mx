@@ -65,7 +65,7 @@ const s1 = (over: Record<string, unknown> = {}) => ({
 const pageS1 = (psa10: unknown, psa9?: unknown) => ({
   data: [
     {
-      id: 'sv8-104',
+      id: 'sv8-104', tcgPlayerId: '8000104',
       cardNumber: '104',
       ebay: { salesByGrade: { psa10, ...(psa9 !== undefined ? { psa9 } : {}) } },
     },
@@ -77,7 +77,7 @@ const pageS1 = (psa10: unknown, psa9?: unknown) => ({
 
 /** Página con UNA entrada: la forma S2 (`gradedPrices` escalar). */
 const pageS2 = (psa10: unknown) => ({
-  data: [{ id: 'sv8-104', cardNumber: '104', gradedPrices: { psa10 } }],
+  data: [{ id: 'sv8-104', tcgPlayerId: '8000104', cardNumber: '104', gradedPrices: { psa10 } }],
   total: 1,
   count: 1,
   hasMore: false,
@@ -100,7 +100,7 @@ describe('§4.38h.1 — S1 `ebay.salesByGrade.psaN` (objeto): se escribe SOLO co
     const res = await call();
     expect(res.rows).toEqual([
       {
-        externalId: 'sv8-104',
+        externalId: 'sv8-104', tcgPlayerId: 8000104,
         number: '104',
         gradeValue: '10',
         amountCents: 6_000, // 60 USD → 6000 centavos de DÓLAR, no de peso
@@ -244,7 +244,7 @@ describe('§4.38h.1-bis — S2 NO PERSISTIBLE: se detecta, se registra, NUNCA se
     const res = await call();
     expect(res.rows).toEqual([]);
     expect(res.drops).toEqual([
-      expect.objectContaining({ reason: 'shape_not_persistible_s2', externalId: 'sv8-104' }),
+      expect.objectContaining({ reason: 'shape_not_persistible_s2', externalId: 'sv8-104', }),
     ]);
     // La muestra CRUDA viaja igual: es el insumo para confirmar el shape en la primera corrida real.
     expect(res.drops[0].sample).toContain('psa10');
@@ -267,7 +267,7 @@ describe('§4.38h.1-bis — S2 NO PERSISTIBLE: se detecta, se registra, NUNCA se
   it('la traza es POR CARTA, no por grado (la pregunta es «¿qué sirve el proveedor?»)', async () => {
     mockPages([
       {
-        data: [{ id: 'sv8-104', cardNumber: '104', gradedPrices: { psa10: 60, psa9: 30 } }],
+        data: [{ id: 'sv8-104', tcgPlayerId: '8000104', cardNumber: '104', gradedPrices: { psa10: 60, psa9: 30 } }],
         total: 1,
         hasMore: false,
       },
@@ -316,10 +316,10 @@ describe('§4.38h.1-bis — S2 NO PERSISTIBLE: se detecta, se registra, NUNCA se
     mockPages([
       {
         data: [
-          { id: 'sv8-1', cardNumber: '1', ebay: { salesByGrade: { psa10: s1() } } },
-          { id: 'sv8-2', cardNumber: '2', gradedPrices: { psa10: 60 } },
-          { id: 'sv8-3', cardNumber: '3', gradedPrices: { psa10: 70 } },
-          { id: 'sv8-4', cardNumber: '4', prices: { market: 12 } }, // sin bloque PSA: no cuenta
+          { id: 'sv8-1', tcgPlayerId: '8000001', cardNumber: '1', ebay: { salesByGrade: { psa10: s1() } } },
+          { id: 'sv8-2', tcgPlayerId: '8000002', cardNumber: '2', gradedPrices: { psa10: 60 } },
+          { id: 'sv8-3', tcgPlayerId: '8000003', cardNumber: '3', gradedPrices: { psa10: 70 } },
+          { id: 'sv8-4', tcgPlayerId: '8000004', cardNumber: '4', prices: { market: 12 } }, // sin bloque PSA: no cuenta
         ],
         total: 4,
         hasMore: false,
@@ -591,7 +591,7 @@ describe('§4.38h — cuota, moneda y ESCALADA (regla 9)', () => {
     // No podemos distinguir «este set no tiene ventas PSA» de «el proveedor IGNORÓ includeEbay», y
     // adivinar entre esas dos es exactamente lo que P-6 prohíbe ⇒ lo resuelve un humano, con la
     // muestra delante, y mientras tanto NO se escribe nada por este camino.
-    mockPages([{ data: [{ id: 'sv8-104', cardNumber: '104', prices: { market: 12 } }], total: 1, hasMore: false }]);
+    mockPages([{ data: [{ id: 'sv8-104', tcgPlayerId: '8000104', cardNumber: '104', prices: { market: 12 } }], total: 1, hasMore: false }]);
     const res = await call();
     expect(res.escalate).toMatchObject({ reason: 'no_graded_block_in_response' });
     expect(res.escalate!.detail).toContain('sv8');
@@ -610,7 +610,7 @@ describe('§4.38h — cuota, moneda y ESCALADA (regla 9)', () => {
     const page = {
       data: [
         {
-          id: 'sv8-104',
+          id: 'sv8-104', tcgPlayerId: '8000104',
           cardNumber: '104',
           ...relleno, // empuja el bloque PSA más allá del carácter 800
           ebay: { salesByGrade: { psa10: { count: 1, medianPrice: 60 } } },

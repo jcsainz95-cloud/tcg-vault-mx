@@ -252,6 +252,22 @@ export interface BulkPriceRow {
    * Ausente/`false` = fila del modo lista (primaryPrinting/llave por-acabado del dato de la carta).
    */
   forcedPrinting?: boolean;
+  /**
+   * §PPT-1 (PPT-MEMORIA-TECHO) — `tcgPlayerId` EXACTO de la entrada de PPT (entero > 0). ÚNICA llave con
+   * la que el ingest de PPT liga una fila a una carta (= `CardProduct.tcgplayerProductId` set_base o
+   * `Card.tcgplayerId`). `externalId`/`number` quedan solo como observabilidad: JAMÁS casan carta.
+   */
+  tcgPlayerId?: number | null;
+  /**
+   * §PPT-3 — `variants[impresión].conditionUsed` ≠ Near Mint ⇒ `true`. La fila se cuenta (`nonNm`) y NO
+   * se persiste como precio. Ausente/`false` = Near Mint (o el proveedor no declara condición).
+   */
+  nonNm?: boolean;
+  /**
+   * §PPT-24 — la fila viene de un alias que solo vale si el PRODUCTO casado (PPT-1) tiene este acabado en
+   * `CardProduct.finishes` («Unlimited Holofoil» ⇒ `holofoil`). El ingest la descarta si no se confirma.
+   */
+  requiresProductFinish?: Finish;
 }
 
 /**
@@ -321,6 +337,11 @@ export interface BulkPriceResult {
    * El llamador la convierte en señal VISIBLE (AuditLog); ver `SetUnresolvedSignal`.
    */
   setUnresolved?: SetUnresolvedSignal;
+  /**
+   * §PPT-25/26/27 — contadores de descarte del mapeo (PPT): `badId`, `badPrice`, `condMissing`, `noFinish`,
+   * `noMarket`, `foreignSet`, `notObject`. Solo el proveedor PPT los puebla.
+   */
+  counters?: { notObject: number; foreignSet: number; noFinish: number; noMarket: number; badId: number; badPrice: number; condMissing: number };
 }
 
 /**
@@ -384,7 +405,18 @@ const BULK_VARIANT_TO_FINISH: Record<string, Finish> = {
   firsteditionholofoil: 'first_edition_holofoil',
   '1steditionholo': 'first_edition_holofoil',
   firsteditionholo: 'first_edition_holofoil',
+  // §PPT-24: «Unlimited Holofoil» (Base/WotC) = holofoil. SOLO aquí (no en VERIFIED_FINISH_ALIASES: no alimenta
+  // `availableFinishes`) y SOLO si el producto casado tiene `holofoil` en `CardProduct.finishes` (lo exige el
+  // ingest vía `BulkPriceRow.requiresProductFinish`); sobre un producto 1st Edition ⇒ sin fila.
+  unlimitedholofoil: 'holofoil',
 };
+
+/** §PPT-24: llave normalizada de la impresión que exige confirmar el acabado en el producto casado. */
+export const PRODUCT_CONFIRMED_ALIASES: Readonly<Record<string, Finish>> = { unlimitedholofoil: 'holofoil' };
+export function productConfirmedFinish(raw: unknown): Finish | null {
+  if (typeof raw !== 'string') return null;
+  return PRODUCT_CONFIRMED_ALIASES[raw.toLowerCase().replace(/[^a-z0-9]/g, '')] ?? null;
+}
 
 /** Normaliza el nombre de variante crudo (quita mayúsculas y no-alfanuméricos). */
 export function normalizeFinishAlias(raw: unknown): Finish | null {

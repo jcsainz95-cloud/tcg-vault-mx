@@ -9,6 +9,11 @@ import { variantKey } from '../../common/variant-key';
 export class SupplyPricingService {
   constructor(private readonly pricing: PricingService) {}
 
+  /** §PPT-22: día de corte de frescura PPT (para lectores del historial, p. ej. la cuarentena de salto). */
+  pptCutoffDay(now: Date): string {
+    return this.pricing.pptCutoffDay(now);
+  }
+
   async marketCents(cardId: string, finish: Finish): Promise<number | null> {
     const info = await this.pricing.getReference(cardId, 'raw', 'raw:NM', finish);
     if (info.status === 'priced' && typeof info.referenceMxnCents === 'number' && info.referenceMxnCents > 0) {

@@ -1,5 +1,6 @@
 'use client';
 
+import { forgetCartNames, rememberCartName } from './cart-names';
 import { useCallback, useMemo } from 'react';
 import { createLocalStore, useStoredValue } from './local-store';
 
@@ -109,12 +110,14 @@ const write = (next: CartV3) => store.write(next);
 export function useCart() {
   const cart = useStoredValue(store, EMPTY);
 
-  const add = useCallback((id: string) => {
+  const add = useCallback((id: string, name?: string | null) => {
+    rememberCartName(id, name); // PPT-28: para nombrar la pieza si pasa a «precio pendiente»
     const current = read();
     if (!current.ids.includes(id)) write({ ...current, ids: [...current.ids, id] });
   }, []);
 
   const remove = useCallback((id: string) => {
+    forgetCartNames([id]);
     const current = read();
     write({ ...current, ids: current.ids.filter((x) => x !== id) });
   }, []);
@@ -127,6 +130,7 @@ export function useCart() {
    */
   const prune = useCallback((toRemove: string[]) => {
     if (toRemove.length === 0) return;
+    forgetCartNames(toRemove);
     const current = read();
     const next = current.ids.filter((x) => !toRemove.includes(x));
     if (next.length !== current.ids.length) write({ ...current, ids: next });
@@ -196,7 +200,10 @@ export function useCart() {
     }
   }, []);
 
-  const clear = useCallback(() => write(EMPTY()), []);
+  const clear = useCallback(() => {
+    forgetCartNames('all');
+    write(EMPTY());
+  }, []);
 
   const { ids, accessories, deckPulls } = cart;
   const derived = useMemo(() => {

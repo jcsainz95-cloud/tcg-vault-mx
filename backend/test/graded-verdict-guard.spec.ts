@@ -45,14 +45,14 @@ import {
 const CARD_B = {
   id: 'c2',
   setId: 's2',
-  externalId: 'sv7-1',
+  externalId: 'sv7-1', tcgplayerId: '7000001',
   number: '1',
   set: { id: 's2', externalId: 'sv7', name: 'Stellar Crown' },
 };
 const CARD_C = {
   id: 'c3',
   setId: 's3',
-  externalId: 'sv6-1',
+  externalId: 'sv6-1', tcgplayerId: '6000001',
   number: '1',
   set: { id: 's3', externalId: 'sv6', name: 'Twilight Masquerade' },
 };
@@ -63,6 +63,7 @@ const pageS1De = (externalId: string, number: string) => ({
   data: [
     {
       id: externalId,
+      tcgPlayerId: String(externalId.replace(/^sv(\d+)-(\d+)$/, (_m, a, b) => String(Number(a) * 1000000 + Number(b)))),
       cardNumber: number,
       ebay: { salesByGrade: { psa10: { count: 7, medianPrice: 60, lastSaleDate: HOY } } },
     },

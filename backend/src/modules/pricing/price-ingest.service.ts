@@ -5,7 +5,8 @@ import { CardSet, Finish, Prisma, ProductType } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
-import { MONEY_REF_WHERE, PricingService } from './pricing.service';
+import { PptSyncStateService } from './ppt-sync-state.service';
+import { isPptLinkAnchor, MONEY_REF_WHERE, PPT_MAX_TCG_ID, PricingService } from './pricing.service';
 import { withPriceWriteShared } from './price-write-lock';
 
 /** Filas de mercado por transacción de la ingesta de un set (candado compartido de precios, §PRICE-PATTERN 6.6). */
@@ -15,6 +16,7 @@ import { BulkFetchInput, BulkPriceProvider, BulkPriceRow, cardNumberVariants } f
 import {
   GradedFormat,
   PokemonPriceTrackerBulkProvider,
+  pptSameQuote,
 } from './providers/pokemonpricetracker-bulk.provider';
 import { PokemonTcgIoBulkProvider } from './providers/pokemontcg-io-bulk.provider';
 import { TcgcsvSinglesBulkPriceProvider } from './providers/tcgcsv-singles-bulk.provider';
@@ -148,45 +150,17 @@ export type FxSnapshot = { rate: number; bufferPct: number };
  * que trae el proveedor. Reemplaza las 1-3 queries POR FILA que `resolveCardId` hacía dentro del bucle.
  */
 interface GradedCardIndex {
-  /** `Card.externalId` → `cardId` (clave PRIMARIA de resolución). */
-  byExternalId: Map<string, string>;
-  /** `Card.number` → `cardId[]` (fallback; una lista porque el número NO es único por construcción). */
-  byNumber: Map<string, string[]>;
+  /** §PPT-23: `tcgPlayerId` → `cardId` (UNA carta). La ÚNICA clave de casado; sin fallback por número/externalId. */
+  byTcgPlayerId: Map<number, string>;
 }
 
 /**
- * Resuelve la fila del proveedor contra el índice del set. **Función pura** (por eso vive fuera de la
- * clase y recibe el logger como callback): su regla es exactamente la de `resolveCardId` —externalId
- * primero, número después, variantes del número al final— y así puede probarse sin BD.
- *
- * ⚠️ **Ambigüedad ⇒ se OMITE.** Si el número (o sus variantes) casa con más de una carta del set, no
- * se devuelve ninguna: escribir un precio en la carta equivocada es peor que no escribirlo.
+ * Resuelve la fila del proveedor contra el índice del set. **Función pura.** §PPT-23: casa SOLO por
+ * `tcgPlayerId` exacto (PPT-1). Sin enlace ⇒ `null` (la fila no escribe). Dos entradas de PPT con el mismo
+ * (set, número) ya no pueden pisarse la carta: cada una toma solo la suya o ninguna.
  */
-function resolveGradedCardId(
-  index: GradedCardIndex,
-  externalId: string | null | undefined,
-  number: string | null | undefined,
-  onAmbiguous: (number: string, matches: number) => void,
-): string | null {
-  if (externalId) {
-    const byExt = index.byExternalId.get(externalId);
-    if (byExt) return byExt;
-  }
-  if (number) {
-    const exact = index.byNumber.get(number);
-    if (exact?.length === 1) return exact[0];
-    if (exact && exact.length > 1) {
-      onAmbiguous(number, exact.length);
-      return null;
-    }
-    const matches = new Set<string>();
-    for (const v of cardNumberVariants(number)) {
-      for (const id of index.byNumber.get(v) ?? []) matches.add(id);
-    }
-    if (matches.size === 1) return [...matches][0];
-    if (matches.size > 1) onAmbiguous(number, matches.size);
-  }
-  return null;
+function resolveGradedCardId(index: GradedCardIndex, tcgPlayerId: number | null | undefined): string | null {
+  return tcgPlayerId != null ? (index.byTcgPlayerId.get(tcgPlayerId) ?? null) : null;
 }
 
 export interface GradedIngestResult {
@@ -320,6 +294,10 @@ export interface IngestSetResult {
   scope?: SetScope;
   /** N-11 — presupuesto diario vivo tras este set (para la barra de progreso). */
   dailyRemaining?: number | null;
+  /** §PPT-4 — entradas de PPT sin enlace en este set (solo proveedor PPT). */
+  unlinked?: number;
+  /** §PPT-3 — filas de PPT no-Near-Mint en este set (solo proveedor PPT; no se persisten). */
+  nonNm?: number;
 }
 
 /**
@@ -346,6 +324,10 @@ export interface PriceSyncStatus {
   pending: number;
   /** Proveedor de la corrida (un valor del enum de `API_CONTRACT §M10-PP`), o null. */
   provider: string | null;
+  /** §PPT-4 — entradas de PPT SIN enlace (`tcgPlayerId` sin producto/carta local) en la corrida: no tomaron dato. */
+  unlinked: number;
+  /** §PPT-3 — filas de PPT cuya condición usada ≠ Near Mint en la corrida: contadas y NO persistidas. */
+  nonNm: number;
 }
 
 /**
@@ -401,7 +383,8 @@ export class UnknownPriceProviderError extends Error {
  * de request) quedan EXCLUIDAS de él (§4.25a-2): sirven para precios, jamás como evidencia.
  *
  * - **Provider por dial:** `providerFor()` lee `PRICE_PROVIDER` y elige la implementación.
- * - **Resolución carta↔BD (§4.15d):** externalId (primario) → `(set, number)` (fallback); sin
+ * - **Resolución carta↔BD (§4.15d):** externalId (primario) → `(set, number)` (fallback) SOLO para
+ *   pokemontcg_io; las filas de PPT casan por `tcgPlayerId` EXACTO (§PPT-1, sin fallback); sin
  *   resolución → se OMITE (no crea `PriceReference` huérfana). Vive AQUÍ (no en el adapter) porque
  *   necesita la BD y el `BulkPriceRow` trae los identificadores (no un cardId ya resuelto).
  * - **FX una vez por corrida (§4.15f):** el `fx` lo carga el JOB y se pasa a cada `ingestSet`.
@@ -428,6 +411,8 @@ export class PriceIngestService {
     dailyLimited: false,
     pending: 0,
     provider: null,
+    unlinked: 0,
+    nonNm: 0,
   };
 
   /**
@@ -492,6 +477,8 @@ export class PriceIngestService {
     @Optional() private readonly spendAlerts?: SpendAlertsService,
     // v1.116⟨ids⟩ (§IDS.3): el paso de productos de liga. `@Optional` por los mocks posicionales; en DI real siempre está.
     @Optional() private readonly stampedIngest?: StampedIngestService,
+    // §PPT-25: estado persistido + alarma de la fuente PPT. `@Optional` por los mocks posicionales; nunca tumba el barrido.
+    @Optional() private readonly pptState?: PptSyncStateService,
   ) {}
 
   /**
@@ -628,6 +615,7 @@ export class PriceIngestService {
     const since = new Date();
     since.setUTCHours(0, 0, 0, 0);
     since.setUTCDate(since.getUTCDate() - 1);
+    // PPT-22-EXEMPT: pregunta si corrió el barrido (existencia de un ingest reciente), no devuelve un precio.
     const row = await this.prisma.priceReference.findFirst({
       // v1.50.3-f (M-43, §4.38l.4.4A): la pregunta es «¿corrió el barrido de MERCADO?», así que una
       // fila de ESTIMADO no la contesta. Sin el predicado, una corrida del ingest de fase 2 (que
@@ -731,14 +719,31 @@ export class PriceIngestService {
       dailyLimited: false,
       pending: ids.length,
       provider: provider.source,
+      unlinked: 0,
+      nonNm: 0,
     };
 
     let priced = 0;
     let dailyLimited = false;
     let processed = 0;
+    // §PPT-25: al arrancar el barrido, ¿PPT lleva > 2 días UTC sin capturar? (medido por la propia fuente).
+    if (provider.source === 'pokemonpricetracker') await this.pptState?.evaluateAlarms();
     try {
       for (const id of ids) {
-        const res = await this.ingestSet(id, fx);
+        let res: Awaited<ReturnType<PriceIngestService['ingestSet']>>;
+        try {
+          res = await this.ingestSet(id, fx);
+        } catch (e) {
+          // §PPT-26: un set fallido NO corta los siguientes (solo PPT; el legacy conserva su semántica: el job muere y se ve).
+          if (provider.source !== 'pokemonpricetracker') throw e;
+          this.logger.error(`price-ingest (PPT): set ${id} falló (${(e as Error).message}); se sigue con los demás.`);
+          this.syncStatus.lastError = (e as Error).message;
+          await this.pptState?.record({ setsFallidos: 1 });
+          processed += 1;
+          this.syncStatus.done = processed;
+          this.syncStatus.pending = ids.length - processed;
+          continue;
+        }
         priced += res.priced;
         processed += 1;
         // Progreso honesto: done por set intentado; dailyRemaining vivo si el proveedor lo reporta.
@@ -805,10 +810,35 @@ export class PriceIngestService {
     const byCard = new Map<string, Map<Finish, BulkPriceRow>>();
     let unresolved = 0;
     let outOfScope = 0;
+    // §PPT-1: una fila de PPT toma carta SOLO por `tcgPlayerId` exacto (índice del set, 1-2 consultas).
+    // Cualquier otro proveedor (pokemontcg_io) conserva su casado por `externalId` propio.
+    const isPpt = provider.source === 'pokemonpricetracker';
+    const exactIds = isPpt ? await this.resolveExactTcgplayerIds(result.rows, set) : null;
+    const unlinkedKeys = new Set<string>();
+    const ambiguousKeys = new Set<string>();
+    let nonNm = 0;
     for (const row of result.rows) {
-      const cardId = await this.resolveCardId(row, set);
+      if (isPpt && row.nonNm === true) {
+        // §PPT-3: no-NM contada y fuera de PriceReference (no sirve de precio de respaldo).
+        nonNm += 1;
+        continue;
+      }
+      // §PPT-24: «Unlimited Holofoil» solo con producto casado que declara `holofoil`; si no, sin fila.
+      if (
+        isPpt &&
+        row.requiresProductFinish != null &&
+        !(row.tcgPlayerId != null && exactIds!.holofoilProducts?.has(row.tcgPlayerId))
+      ) {
+        continue;
+      }
+      const cardId = isPpt
+        ? row.tcgPlayerId != null
+          ? (exactIds!.get(row.tcgPlayerId) ?? null)
+          : null
+        : await this.resolveCardId(row, set);
       if (!cardId) {
         unresolved += 1;
+        if (isPpt) unlinkedKeys.add(String(row.tcgPlayerId ?? row.externalId ?? `${row.number}:${row.finish}`));
         continue;
       }
       if (allowedCardIds && !allowedCardIds.has(cardId)) {
@@ -816,9 +846,23 @@ export class PriceIngestService {
         continue;
       }
       const finishes = byCard.get(cardId) ?? new Map<Finish, BulkPriceRow>();
-      // Si el proveedor repite un acabado para la misma carta, gana la ÚLTIMA (idempotente igual).
+      const prev = finishes.get(row.finish);
+      if (isPpt && prev != null) {
+        // §PPT-27b: dos entradas en la MISMA (carta, acabado). Idéntica (mismo id y mismo precio) = una. Distinta
+        // («Holofoil» 700 vs «Unlimited Holofoil» 9000) ⇒ NINGUNA gana: se omite la casilla y se cuenta.
+        if (pptSameQuote(prev, row)) continue;
+        ambiguousKeys.add(`${cardId}|${row.finish}`);
+        continue;
+      }
+      // Proveedor legacy: si repite un acabado para la misma carta, gana la ÚLTIMA (idempotente igual).
       finishes.set(row.finish, row);
       byCard.set(cardId, finishes);
+    }
+    for (const k of ambiguousKeys) {
+      const [cid, fin] = k.split('|');
+      const fm = byCard.get(cid);
+      fm?.delete(fin as Finish);
+      if (fm && fm.size === 0) byCard.delete(cid);
     }
 
     // v1.22 (§4.22a): CATÁLOGO de acabados de las cartas tocadas — se lee SOLO para detectar drift
@@ -833,6 +877,7 @@ export class PriceIngestService {
     }
 
     let priced = 0;
+    let persistFailed = 0;
     const driftPairs: string[] = [];
     // v1.51.19 (§4.39m.8): mismo disparo que en el camino PRIMARIO. Si viviera solo allí, el barrido
     // legacy repreciaría sin publicar nada — *dos caminos de ingesta y una sola mitad de la regla*.
@@ -842,12 +887,20 @@ export class PriceIngestService {
       for (const [finish, row] of finishes) {
         // El adapter ya garantizó market > 0; doble-guard money-safe.
         if (row.marketCents <= 0) continue;
-        await this.pricing.persistMarketReference(
-          cardId,
-          finish,
-          { marketCents: row.marketCents, currency: row.currency, source: provider.source },
-          fx,
-        );
+        try {
+          await this.pricing.persistMarketReference(
+            cardId,
+            finish,
+            { marketCents: row.marketCents, currency: row.currency, source: provider.source },
+            fx,
+          );
+        } catch (e) {
+          // §PPT-26: una fila que no se pudo escribir NO tumba el set (las demás sí se escriben). Solo PPT: el legacy conserva su semántica.
+          if (!isPpt) throw e;
+          persistFailed += 1;
+          this.logger.warn(`price-ingest-set(${set.externalId}, pokemonpricetracker): fila ${cardId}:${finish} no escrita (${(e as Error).message}).`);
+          continue;
+        }
         // §4.22a — DRIFT observable: el proveedor reporta un acabado que el CATÁLOGO no declara.
         // `PriceReference` se persiste igual (dato inocuo: el quote valida el finish contra
         // `Card.availableFinishes` ANTES de leer precio, SEC-A1), pero queda evidencia para el
@@ -929,6 +982,36 @@ export class PriceIngestService {
         `${result.skipped} omitidas por el adapter, ${driftPairs.length} finishNotInCatalog` +
         `${result.dailyLimited ? ', 429 DAILY (parada)' : ''}.`,
     );
+    if (isPpt && this.pptState) {
+      const c = result.counters;
+      await this.pptState.record(
+        {
+          entries: result.rows.length + (c?.badId ?? 0) + (c?.badPrice ?? 0) + (c?.condMissing ?? 0) + (c?.noFinish ?? 0) + (c?.noMarket ?? 0),
+          unlinked: unlinkedKeys.size,
+          nonNm,
+          badId: c?.badId,
+          badPrice: c?.badPrice,
+          condMissing: c?.condMissing,
+          noFinish: c?.noFinish,
+          noMarket: c?.noMarket,
+          ambiguousFinish: ambiguousKeys.size,
+          persistFailed,
+          captured: priced,
+        },
+        { captured: priced > 0 },
+      );
+      await this.pptState.evaluateAlarms();
+    }
+    if (isPpt) {
+      this.syncStatus.unlinked += unlinkedKeys.size;
+      this.syncStatus.nonNm += nonNm;
+      if (unlinkedKeys.size > 0 || nonNm > 0) {
+        this.logger.log(
+          `price-ingest-set(${set.externalId}, pokemonpricetracker): ${unlinkedKeys.size} entradas SIN enlace ` +
+            `(PPT-4, sin dato) y ${nonNm} filas no-Near-Mint (PPT-3, no se persisten).`,
+        );
+      }
+    }
     return {
       setId: set.id,
       setExternalId: set.externalId,
@@ -940,7 +1023,51 @@ export class PriceIngestService {
       dailyLimited: result.dailyLimited,
       scope,
       dailyRemaining: result.dailyRemaining ?? null,
+      ...(isPpt ? { unlinked: unlinkedKeys.size, nonNm } : {}),
     };
+  }
+
+  /**
+   * §PPT-1 (PPT-MEMORIA-TECHO) — índice `tcgPlayerId` → `Card.id` del set, EXACTO y sin respaldo:
+   *  1. `CardProduct.tcgplayerProductId` (> 0; los negativos son manuales ⇒ sin enlace) de un producto
+   *     `set_base` de una carta de ESTE set (un stamped/variant NO es el precio de la carta base);
+   *  2. si no, `Card.tcgplayerId` del set (el ancla del set_base) — solo si identifica UNA carta.
+   * Lo que no resuelve queda fuera del mapa ⇒ la fila no toma carta (PPT-4). JAMÁS (set, número)/nombre.
+   */
+  private async resolveExactTcgplayerIds(
+    rows: BulkPriceRow[],
+    set: CardSet,
+  ): Promise<Map<number, string> & { holofoilProducts?: Set<number> }> {
+    const out: Map<number, string> & { holofoilProducts?: Set<number> } = new Map<number, string>();
+    // §PPT-24: ids de producto set_base cuyo `CardProduct.finishes` incluye `holofoil` (confirma «Unlimited Holofoil»).
+    out.holofoilProducts = new Set<number>();
+    const ids = [...new Set(rows.map((r) => r.tcgPlayerId).filter((n): n is number => typeof n === 'number' && n > 0 && n <= PPT_MAX_TCG_ID))];
+    if (ids.length === 0) return out;
+    const products = await this.prisma.cardProduct.findMany({
+      where: { tcgplayerProductId: { in: ids }, kind: 'set_base', card: { setId: set.id } },
+      select: { tcgplayerProductId: true, cardId: true, finishes: true },
+    });
+    for (const p of products) {
+      out.set(p.tcgplayerProductId, p.cardId);
+      if ((p.finishes ?? []).includes('holofoil')) out.holofoilProducts.add(p.tcgplayerProductId);
+    }
+    const rest = ids.filter((n) => !out.has(n));
+    if (rest.length === 0) return out;
+    const cards = await this.prisma.card.findMany({
+      where: { setId: set.id, tcgplayerId: { in: rest.map(String) } },
+      select: { id: true, tcgplayerId: true },
+    });
+    const byAnchor = new Map<number, Set<string>>();
+    for (const c of cards) {
+      // §PPT-22: definición ÚNICA de enlace (`isPptLinkAnchor`: entero 1..2^31-1), la misma del SQL.
+      if (!isPptLinkAnchor(c.tcgplayerId)) continue;
+      const n = Number(c.tcgplayerId);
+      const set1 = byAnchor.get(n) ?? new Set<string>();
+      set1.add(c.id);
+      byAnchor.set(n, set1);
+    }
+    for (const [n, cardIds] of byAnchor) if (cardIds.size === 1) out.set(n, [...cardIds][0]);
+    return out;
   }
 
   /**
@@ -1305,6 +1432,7 @@ export class PriceIngestService {
       const overrides = await this.pricing.getVariantOverridesBatch(keys);
       let opened = 0;
       let closed = 0;
+      const pendingCardIds = new Set<string>(); // §PPT-25: cartas publicadas que quedaron sin precio en este pase
       for (const item of items) {
         // Override manual POR PIEZA: el precio no sale del mercado ⇒ el barrido no opina sobre su cola.
         // H-1 (E5-bis): `<= 0` es AUSENTE, así que esa pieza SÍ deriva de la curva y SÍ tiene que
@@ -1337,6 +1465,7 @@ export class PriceIngestService {
         const queueKey = saleQueueKeyOf(item, this.pricing);
         if (queueKey == null) continue;
         await this.pricing.settlePendingForVariant(decision.pendingReason, queueKey, 'inventory');
+        if (refCents == null) pendingCardIds.add(item.cardId);
         if (decision.pendingReason != null) opened++;
         else closed++;
       }
@@ -1348,6 +1477,23 @@ export class PriceIngestService {
       // un fallo del candado NO tumba el barrido (los precios YA se persistieron, la cola VQ ya se
       // reconcilió). Automático (HECHOS «regla general»): el mercado asentado cierra el caso `superseded`.
       await this.runPriceCandado(keys);
+
+      // §PPT-25(b/c.iii): piezas publicadas que quedaron SIN precio y cuya carta tiene filas de PPT (excluidas por PPT-22
+      // sin enlace o vencidas) ⇒ cuenta para la alarma del día. La entrada de la cola ya la abrió `settlePendingForVariant`.
+      if (this.pptState) {
+        let byPpt = 0;
+        if (pendingCardIds.size > 0) {
+          // MONEY-REF-EXEMPT: solo CUENTA cartas con filas PPT para la alarma PPT-25; no produce ningun monto cobrado, ofrecido ni valuado.
+          const hit = await this.prisma.priceReference.findMany({
+            where: { cardId: { in: [...pendingCardIds] }, source: 'pokemonpricetracker', productType: 'raw' },
+            select: { cardId: true },
+            distinct: ['cardId'],
+          });
+          const hitIds = new Set(hit.map((h) => h.cardId));
+          byPpt = items.filter((i) => pendingCardIds.has(i.cardId) && hitIds.has(i.cardId)).length;
+        }
+        await this.pptState.record({ pendingByPpt22: byPpt, publishedSeen: items.length });
+      }
 
       if (opened > 0) {
         this.logger.warn(
@@ -1443,7 +1589,8 @@ export class PriceIngestService {
   }
 
   /**
-   * Resuelve la carta local (§4.15d): externalId (PRIMARIO) → `(set, number)` (FALLBACK).
+   * Resuelve la carta local (§4.15d) del proveedor LEGACY pokemontcg_io (⛔ NO de PPT: §PPT-1, ver
+   * `resolveExactTcgplayerIds`): externalId (PRIMARIO) → `(set, number)` (FALLBACK).
    * Sin resolución → null (la fila se OMITE en el llamador, no se crea referencia huérfana).
    *
    * P-6 (2026-08-18): el fallback tolera las VARIANTES de formato del número del proveedor de
@@ -1707,14 +1854,27 @@ export class PriceIngestService {
       where: { id: { in: cardIds } },
       // `externalId`/`number` se traen AQUÍ para poder resolver carta↔fila del proveedor EN MEMORIA
       // (BE-GE3): son los dos identificadores que usa `resolveCardId`, y el conjunto ya está acotado.
-      select: { id: true, setId: true, set: true, externalId: true, number: true, availableFinishes: true },
+      select: { id: true, setId: true, set: true, externalId: true, number: true, tcgplayerId: true, availableFinishes: true },
     });
+    // §PPT-23: ids TCGplayer de los `set_base` en alcance (junto al ancla `Card.tcgplayerId`) — UNA consulta.
+    const baseProducts = await this.prisma.cardProduct.findMany({
+      where: { cardId: { in: cardIds }, kind: 'set_base', tcgplayerProductId: { gt: 0 } },
+      select: { cardId: true, tcgplayerProductId: true },
+    });
+    const productIdsByCard = new Map<string, number[]>();
+    for (const bp of baseProducts) {
+      const arr = productIdsByCard.get(bp.cardId) ?? [];
+      arr.push(bp.tcgplayerProductId);
+      productIdsByCard.set(bp.cardId, arr);
+    }
     // PSA-ACABADO: acabados reales de cada carta (los `set_base` vendibles = `availableFinishes`).
     const finishesByCard = new Map<string, Finish[]>();
     const bySet = new Map<string, { set: CardSet; allowed: Set<string> }>();
-    const cardsById = new Map<string, { id: string; externalId: string | null; number: string | null }>();
+    const cardsById = new Map<string, { id: string; tcgplayerIds: number[] }>();
     for (const c of cards) {
-      cardsById.set(c.id, { id: c.id, externalId: c.externalId, number: c.number });
+      const ids = [...(productIdsByCard.get(c.id) ?? [])];
+      if (isPptLinkAnchor(c.tcgplayerId)) ids.push(Number(c.tcgplayerId));
+      cardsById.set(c.id, { id: c.id, tcgplayerIds: ids });
       finishesByCard.set(c.id, orderFinishes(c.availableFinishes?.length ? c.availableFinishes : ['normal']));
       if (!c.set) continue;
       const entry = bySet.get(c.setId) ?? { set: c.set, allowed: new Set<string>() };
@@ -2069,6 +2229,7 @@ export class PriceIngestService {
         if (rawFinishKeys) return rawFinishKeys;
         const since = new Date(`${today}T00:00:00.000Z`);
         since.setUTCDate(since.getUTCDate() - cfg.freshnessDays);
+        // PPT-22-EXEMPT: gate de estimados PSA (raw vigente por acabado): ventana capturedDate>=since ya acota la frescura y PPT-1 dejó de escribir filas sin enlace; no cotiza dinero.
         const raws = await this.prisma.priceReference.findMany({
           where: {
             cardId: { in: [...allowed] },
@@ -2165,12 +2326,8 @@ export class PriceIngestService {
 
       for (const row of res.rows) {
         // BE-GE3: resolución EN MEMORIA — cero queries dentro del bucle (antes: 1-3 por fila).
-        const cardId = resolveGradedCardId(index, row.externalId, row.number, (n, matches) =>
-          this.logger.warn(
-            `graded-estimate-ingest: el número "${n}" del proveedor casa con ${matches} cartas del set ` +
-              `${set.externalId} → se OMITE (no se adivina la carta).`,
-          ),
-        );
+        // §PPT-23: casado EXACTO por `tcgPlayerId`; sin enlace (o sin id) ⇒ la fila no escribe.
+        const cardId = resolveGradedCardId(index, row.tcgPlayerId);
         if (!cardId || !allowed.has(cardId)) continue; // fuera del alcance publicado ⇒ no se escribe.
         // INV-D: con slab publicado de ese grado, esa fila es DINERO de una pieza real.
         if ((slabsByCard.get(cardId) ?? []).includes(row.gradeValue)) {
@@ -2660,27 +2817,26 @@ export class PriceIngestService {
    * BE-GE3 (v1.50.2, techlead) — índice EN MEMORIA para resolver carta↔fila del proveedor **sin tocar
    * la BD dentro del bucle del ingest**.
    *
-   * Mismas dos claves que `resolveCardId` (`externalId` primario, `number` fallback) y la misma regla
-   * de desempate por variantes de número (`cardNumberVariants`): una sola coincidencia resuelve, dos o
-   * más **se omiten** (no se adivina la carta). Lo único que cambia es de dónde sale la respuesta.
+   * §PPT-23: UNA sola clave, el `tcgPlayerId` exacto (ancla `Card.tcgplayerId` o `CardProduct` set_base de las
+   * cartas en alcance). Un id que identifica ≥ 2 cartas es AMBIGUO ⇒ no entra al índice (no se adivina la carta);
+   * un id ausente jamás resuelve. Ya no hay `externalId`/número ni variantes de número.
    */
   private buildGradedCardIndex(
-    cardsById: Map<string, { id: string; externalId: string | null; number: string | null }>,
+    cardsById: Map<string, { id: string; tcgplayerIds: number[] }>,
     allowed: Set<string>,
   ): GradedCardIndex {
-    const byExternalId = new Map<string, string>();
-    const byNumber = new Map<string, string[]>();
+    // Un id TCGplayer que identifica ≥ 2 cartas es ambiguo ⇒ no entra (no se adivina la carta).
+    const owners = new Map<number, Set<string>>();
     for (const id of allowed) {
-      const c = cardsById.get(id);
-      if (!c) continue;
-      if (c.externalId) byExternalId.set(c.externalId, c.id);
-      if (c.number) {
-        const arr = byNumber.get(c.number);
-        if (arr) arr.push(c.id);
-        else byNumber.set(c.number, [c.id]);
+      for (const n of cardsById.get(id)?.tcgplayerIds ?? []) {
+        const set1 = owners.get(n) ?? new Set<string>();
+        set1.add(id);
+        owners.set(n, set1);
       }
     }
-    return { byExternalId, byNumber };
+    const byTcgPlayerId = new Map<number, string>();
+    for (const [n, cards] of owners) if (cards.size === 1) byTcgPlayerId.set(n, [...cards][0]);
+    return { byTcgPlayerId };
   }
 
   /** Traza obligatoria en `AuditLog` (§4.38h.4). Nunca revienta el job por un fallo de bitácora. */
