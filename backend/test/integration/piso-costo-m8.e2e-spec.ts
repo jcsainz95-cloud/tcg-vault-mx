@@ -6,6 +6,7 @@
  * 2. Rendimiento de `on` sin N+1: la lista y el conteo de /admin/cost-floor hacen el MISMO número de consultas con 20 que con 200 SKU.
  */
 import { randomUUID } from 'crypto';
+import { flushStockChanges } from '../../src/modules/pricing/stock-change';
 import { createWshWorld, WshWorld } from './helpers/wishlist-db';
 import { costSkuKeyOf } from '../../src/modules/inventory/cost-capture';
 import { PrismaService } from '../../src/prisma/prisma.service';
@@ -423,6 +424,8 @@ async function quiet() {
 let counted = false;
 let counting = false;
 let q = 0;
+let ops = 0;
+const QUIET_WINDOW_MS = 1_100;
 describe('M8 · rendimiento de `on` sin N+1 (lista y conteo de /admin/cost-floor)', () => {
   /** Siembra `n` SKU frenados (filas directas: se mide la LECTURA, no la evaluación). */
   async function seed(n: number) {
@@ -443,12 +446,22 @@ describe('M8 · rendimiento de `on` sin N+1 (lista y conteo de /admin/cost-floor
   /** Operaciones de Prisma (findMany, queryRaw, …, también las de `$transaction`) que dispara UNA petición: un N+1 las multiplica por SKU. */
   async function queriesOf(url: string): Promise<{ q: number; total: number }> {
     const prisma = w.h.app.get(PrismaService) as unknown as { $use: (f: (p: unknown, next: (p: unknown) => Promise<unknown>) => Promise<unknown>) => void };
-    await quiet(); // I-B: las corridas asíncronas en segundo plano no cuentan
-    q = 0;
     if (!counted) {
-      prisma.$use(async (params, next) => { if (counting) q++; return next(params); });
+      prisma.$use(async (params, next) => { ops++; if (counting) q++; return next(params); });
       counted = true;
     }
+    // Determinista: lo que corre en segundo plano (el aviso en memoria de `notifyStockChange`, los reintentos diferidos `setTimeout` de hasta (n-1)×500 ms de
+    // pruebas anteriores…) NO está en `chain` y `idle()` no lo espera: si cae a media medición, sus consultas se contarían como de la petición. Se espera a
+    // una ventana SIN ninguna operación Prisma más larga que el reintento más lejano (1 s); solo entonces se mide.
+    for (let i = 0; i < 20; i++) {
+      await flushStockChanges();
+      await quiet();
+      const before = ops; // `quiet()` consulta por su cuenta: la ventana se mide DESPUÉS de él y sin él dentro
+      await new Promise((r) => setTimeout(r, QUIET_WINDOW_MS));
+      if (ops === before) break;
+      expect(i).toBeLessThan(19); // el segundo plano nunca se calla: no se mide con ruido
+    }
+    q = 0;
     counting = true;
     const r = await admin('GET', url);
     counting = false;
