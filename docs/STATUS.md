@@ -127,6 +127,12 @@
 - Mock: `localStorage['tcg.mock.pricePending']` (JSON de ids) en `getGuestCheckoutQuote` (`lib/api.ts`) ⇒ 422 con `details.items`.
 - Pruebas: `CheckoutPricePending.ppt28.test.tsx` 3/3 (mutación «ignorar details.items» ⇒ 3/3 rojas); `e2e/checkout-price-pending.spec.ts` (390 y 1280) ×3 verde. mockOnly +2 (188→190, ficheros 43→44): devops actualiza baseline.
 
+## PRECIOS-AUTO PA-1 (frontend) — 2026-12-17 · local, sin push · pendiente gate qa + seguridad-lead
+- Bandeja única: `PricingTraySection.tsx` (arriba de M2, solo super_admin, solo lectura) consume `GET /admin/pricing/tray` vía `lib/api/pricing-tray.ts`. Estados: carga, vacío «No hay nada que revisar», error con reintento, ≤ 20 filas + «y N más», fila informativa (`action=null`). `autoResolved` NO se pinta (autoconfirmación en sombra).
+- Campos consumidos: `needsOwner[].{kind,key,reasonCode,evidence.{setName,cardName,n},valueCents,action{code,method,path,body}}`, `moreCount`, `quiet.{promoRoute,notInProvider,noMarketWaiting,casesNoStock}`. El panel redacta ES/EN por `kind`/`reasonCode`/`action.code` (`admin.m2.tray.*`); código desconocido ⇒ texto genérico + código (la fila no se descarta). `action` POST ⇒ botón; GET (`open_inventory`) ⇒ enlace. Solo se acepta `path` `/admin/...`.
+- La bandeja no filtra nada (lo hace el servidor, §B2). A3 sigue en la lista vieja `UnlinkedPriceNotice` (ya no lista promo_route); e2e `admin-m2-link-repair` ajustado.
+- Pruebas: bandeja 10/10; m2 + i18n-parity 420/420; tsc y lint 0 errores; census e2e en baseline. Mutaciones: quitar recorte a 20 ⇒ 1 roja; quitar filtro A3 ⇒ 2 rojas (restauradas). Capturas: `/tmp/claude-0/s/336600705582/scratchpad/pa1/tray-{1366,390}.png`. Pregunta abierta: ruta de `open_inventory` GET (¿ruta de pantalla o de API?).
+
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
 (medido 2026-11-06 con `git rev-list --left-right --count origin/main...origin/production`).

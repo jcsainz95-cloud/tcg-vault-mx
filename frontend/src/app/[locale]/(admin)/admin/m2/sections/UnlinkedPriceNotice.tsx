@@ -21,6 +21,9 @@ import { LINK_REPAIR_KEY } from './useCatalogSync';
 /** §12.4: un set B3 sin confirmar se pinta aunque esté 100 % ligado (hay variantes retenidas y el dueño necesita «Confirmar»). */
 const isB3Pending = (s: { reason?: string | null; b3Held?: number | null }) => s.reason === 'b3_unverified' || (s.b3Held ?? 0) > 0;
 
+/** §PRECIOS-AUTO A3: los sets de promos que «siguen su propia ruta» no piden nada: no se listan (la bandeja solo los cuenta). */
+const isPromoRouteNoise = (reason: LinkSetReason | null | undefined) => reason === 'promo_route';
+
 /** Fila normalizada: sale de `link-exceptions` (§AUTO-ENLACE §2) o, si no responde, de `sync-status.unlinkedPrice`. */
 interface NoButtonRow {
   setId: string; name: string; unlinked: number; reasonKey: string; exception: LinkSetReason | null; groupUsed: LinkGroupUsed | null;
@@ -85,12 +88,12 @@ export function UnlinkedPriceNotice({ report }: { report: UnlinkedPriceReport | 
   // Fase 1: `link-exceptions` aún no existe (404); el camino real es `sync-status.unlinkedPrice` con grupo y motivo.
   const fromReport: Row[] = (report?.sets ?? []).map((s) => ({
     ...s, reason: readSetReason(s.reason), groupUsed: readGroupUsed(s.groupUsed), nextAttemptAt: null, candidates: [], canConfirm: false,
-  }));
+  })).filter((s) => !isPromoRouteNoise(s.reason));
   const fromApi = exceptions.data?.sets ?? null;
-  const linkable: Row[] = fromApi ? fromApi.filter((s) => !(s.reason && NO_BUTTON_REASONS.includes(s.reason)) && (s.unlinked > 0 || isB3Pending(s))) : fromReport;
+  const linkable: Row[] = fromApi ? fromApi.filter((s) => !isPromoRouteNoise(s.reason) && !(s.reason && NO_BUTTON_REASONS.includes(s.reason)) && (s.unlinked > 0 || isB3Pending(s))) : fromReport;
   const noButton: NoButtonRow[] = fromApi
     ? fromApi.filter((s) => s.reason && NO_BUTTON_REASONS.includes(s.reason)).map((s) => ({ setId: s.setId, name: s.name, unlinked: s.unlinked, reasonKey: s.reason === 'tcgcsv_source' ? 'tcgcsvSource' : 'notInProvider', exception: s.reason, groupUsed: s.groupUsed }))
-    : (report?.notLinkable?.sets ?? []).map((s) => ({
+    : (report?.notLinkable?.sets ?? []).filter((s) => !isPromoRouteNoise(readSetReason(s.exceptionReason))).map((s) => ({
         setId: s.setId, name: s.name, unlinked: s.unlinked,
         reasonKey: s.reason === 'no_group' ? 'noGroup' : s.reason === 'tcgcsv_source' ? 'tcgcsvSource' : 'other',
         exception: readSetReason(s.exceptionReason), groupUsed: readGroupUsed(s.groupUsed),

@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { useCatalogSync } from './sections/useCatalogSync';
 import { PriceIngestSection } from './sections/PriceIngestSection';
+import { PricingTraySection } from './sections/PricingTraySection';
 import { PendingQueueSection } from './sections/PendingQueueSection';
 import { FxSection } from './sections/FxSection';
 import { PricingCurveSection } from './curve/PricingCurveSection';
@@ -31,6 +32,9 @@ export function M2View() {
   return (
     <div className="flex flex-col gap-10">
       <h1 className="text-h1 font-bold">{tModules('m2')}</h1>
+
+      {/* §PRECIOS-AUTO PA-1 · la bandeja única de precios (solo super_admin, solo lectura) va arriba de todo */}
+      <PricingTraySection />
 
       {/* Sección 1 · «Actualizar precios» (PRIMARIA · G3) */}
       <PriceIngestSection catalog={catalog} />
