@@ -15,7 +15,7 @@ const GROUP_REASONS = new Set(['shadow_pass', 'g1_no_product', 'g1_coverage', 'g
 const VETO_REASONS = new Set(['finish_mismatch', 'price_mismatch', 'high_value']);
 
 export type TrayKind = 'group_confirm' | 'high_value_veto' | 'unlinked_on_sale';
-export type TrayActionCode = 'confirm_group' | 'update_set';
+export type TrayActionCode = 'confirm_group' | 'update_set' | 'open_exceptions';
 export interface TrayAction {
   code: TrayActionCode;
   method: 'POST' | 'GET';
@@ -28,7 +28,7 @@ export interface TrayRow {
   reasonCode: string;
   evidence: Record<string, unknown>;
   valueCents: number | null;
-  action: TrayAction | null;
+  action: TrayAction;
 }
 export interface TrayResponse {
   generatedAt: string;
@@ -36,7 +36,7 @@ export interface TrayResponse {
   autoResolved: { groupsAutoConfirmed: number; cardsLinked: number; cardsPriced: number; holdsReleased: number; premiumFloorPublished: number; pendingClosed: number };
   needsOwner: TrayRow[];
   moreCount: number;
-  quiet: { promoRoute: number; notInProvider: number; noMarketWaiting: number; casesNoStock: number; setsFullyLinked: number };
+  quiet: { promoRoute: number; notInProvider: number; noMarketWaiting: number; casesNoStock: number; groupsNoStock: number; setsFullyLinked: number };
 }
 
 /**
@@ -67,6 +67,7 @@ export class PriceTrayService {
       : [];
     const rows: (TrayRow & { ageAt: number })[] = [];
     const groupSetIds = new Set<string>();
+    let groupsNoStock = 0;
     for (const s of sets) {
       if (s.cardGroupVia === 'confirmed' || untryableReason(s) !== null) continue;
       const v = latest.get(s.id)!;
@@ -75,6 +76,8 @@ export class PriceTrayService {
       const kind = VETO_REASONS.has(reasonCode) ? 'high_value_veto' : GROUP_REASONS.has(reasonCode) ? 'group_confirm' : null;
       if (kind === null) continue; // fuera de la tabla del contrato (p. ej. `g4_size` de filas viejas): no se emite; se reevalúa mañana
       if (!(unlinked.get(s.id)?.unlinked ?? 0) && ev.via !== 'b3') continue; // ya no espera
+      const setPieces = pieces.get(s.id) ?? 0;
+      if (setPieces === 0) { groupsNoStock += 1; groupSetIds.add(s.id); continue; } // regla única: sin piezas no hay nada que decidir (solo cuenta)
       const candidates = (Array.isArray(ev.candidates) ? (ev.candidates as Record<string, unknown>[]) : []).map((c) => ({
         groupId: c.groupId, name: c.name, publishedOn: c.publishedOn ?? null, distanceDays: c.distanceDays ?? null, g1Share: c.g1Share, g2Share: c.g2Share,
       }));
@@ -87,11 +90,15 @@ export class PriceTrayService {
         reasonCode,
         evidence: {
           setId: s.id, setName: s.name, cards: ev.cards ?? null, cardsWithProductId: ev.cardsWithProductId ?? null, unlinked: unlinked.get(s.id)?.unlinked ?? 0,
-          candidates, groupId: pick, groupName: pickName,
+          candidates, groupId: pick, groupName: pickName, pieces: setPieces,
           ...(kind === 'high_value_veto' ? { detail: ev.detail ?? {}, verdictAt: v.createdAt.toISOString() } : {}),
         },
         valueCents: null, // PA-1: el veto es por set (contrato §C)
-        action: pick == null ? null : { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/${s.id}/confirm`, body: { groupId: pick } },
+        action: pick != null
+          ? { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/${s.id}/confirm`, body: { groupId: pick } }
+          : reasonCode === 'g1_no_product'
+            ? { code: 'update_set', method: 'POST', path: '/admin/catalog/link-repair', body: { setId: s.id } }
+            : { code: 'open_exceptions', method: 'GET', path: '/admin/m2', body: null },
         ageAt: v.createdAt.getTime(),
       });
     }
@@ -145,7 +152,7 @@ export class PriceTrayService {
       autoResolved: { groupsAutoConfirmed: autoConfirmed, cardsLinked, cardsPriced, holdsReleased: holds, premiumFloorPublished: 0, pendingClosed },
       needsOwner,
       moreCount: Math.max(0, rows.length - TRAY_MAX_ROWS),
-      quiet: { promoRoute, notInProvider, noMarketWaiting, casesNoStock: noStock[0]?.n ?? 0, setsFullyLinked: fully[0]?.n ?? 0 },
+      quiet: { promoRoute, notInProvider, noMarketWaiting, casesNoStock: noStock[0]?.n ?? 0, groupsNoStock, setsFullyLinked: fully[0]?.n ?? 0 },
     };
   }
 }

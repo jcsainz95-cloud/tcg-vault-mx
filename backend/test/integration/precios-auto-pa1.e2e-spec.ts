@@ -11,7 +11,7 @@ import { PrismaClient, Role } from '@prisma/client';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { AuditService } from '../../src/modules/audit/audit.service';
 import { AUTO_CONFIRM_SHADOW_ACTION, AutoConfirmShadowService } from '../../src/modules/catalog/auto-confirm-shadow.service';
-import { PriceTrayController, PriceTrayService, TRAY_MAX_ROWS } from '../../src/modules/catalog/price-tray.service';
+import { PriceTrayController, PriceTrayService } from '../../src/modules/catalog/price-tray.service';
 import { ROLES_KEY } from '../../src/common/decorators/roles.decorator';
 
 jest.setTimeout(120_000);
@@ -49,6 +49,15 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
     }
     return s.id;
   }
+  /** Una pieza «en revisión» de una carta sin ligar del set (cuenta como pieza para la bandeja). */
+  async function mkPiece(setId: string): Promise<void> {
+    const c = await prisma.card.findFirstOrThrow({ where: { setId } });
+    await prisma.priceReviewCase.create({ data: { cardId: c.id, productType: 'raw', gradeKey: 'raw:NM', axis: 'sell', proposedMxnCents: 1000, jumpFactorMilli: 6000, sourceCount: 1, familyCount: 1, consensus: false, quotesSnapshot: [] } });
+  }
+  const dropPieces = async (ids: string[]) => {
+    const cardIds = (await prisma.card.findMany({ where: { setId: { in: ids } }, select: { id: true } })).map((c) => c.id);
+    await prisma.priceReviewCase.deleteMany({ where: { cardId: { in: cardIds } } });
+  };
   async function snapshot(ids: string[]): Promise<string> {
     const cards = await prisma.card.findMany({ where: { setId: { in: ids } }, select: { id: true } });
     const cardIds = cards.map((c) => c.id);
@@ -77,6 +86,7 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
 
   it('shadow: graba el veredicto y deja CardSet/CardProduct/PriceReference/PendingPriceEntry intactos; repetir el mismo día = 0 filas y 0 llamadas', async () => {
     const good = await mkSet('good', 30, { name: `Shadow Grupo ${run}` });
+    await mkPiece(good);
     const before = await snapshot([good]);
     mode = 'shadow';
     const r1 = await shadow.run(groups, { onlySetIds: [good], retryDelayMs: 0 });
@@ -130,6 +140,7 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
         const id = await mkSet(tag, 2);
         const cand = { groupId: GROUP, name: 'G', publishedOn: '2004-11-01', distanceDays: 0, g1Share: 1, g2Share: 1 };
         await prisma.auditLog.create({ data: { action: AUTO_CONFIRM_SHADOW_ACTION, entityType: 'CardSet', entityId: id, after: { setId: id, groupId: GROUP, reasonCode, evidence: { cards: 2, cardsWithProductId: 2, candidates: [cand], via: null, detail: { x: 1 }, ...over } } } });
+        await mkPiece(id);
         return id;
       };
       const ids: Record<string, string> = {};
@@ -140,7 +151,7 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
       let rowsByKey = new Map(res.needsOwner.map((r) => [r.key, r]));
       if (res.moreCount > 0) rowsByKey = new Map(); // con >20 filas ajenas esta prueba no puede mirar; no debe ocurrir en base propia
       expect(res.moreCount).toBe(0);
-      const GROUP_KEYS = ['candidates', 'cards', 'cardsWithProductId', 'groupId', 'groupName', 'setId', 'setName', 'unlinked'];
+      const GROUP_KEYS = ['candidates', 'cards', 'cardsWithProductId', 'groupId', 'groupName', 'pieces', 'setId', 'setName', 'unlinked'];
       for (const [rc, id] of Object.entries(ids)) {
         const veto = ['finish_mismatch', 'price_mismatch', 'high_value'].includes(rc);
         const row = rowsByKey.get(`${veto ? 'veto' : 'group'}:${id}`);
@@ -150,7 +161,8 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
         expect(row).toMatchObject({ kind: veto ? 'high_value_veto' : 'group_confirm', reasonCode: rc, valueCents: null });
         expect(Object.keys(row!.evidence).sort()).toEqual(veto ? [...GROUP_KEYS, 'detail', 'verdictAt'].sort() : GROUP_KEYS);
         const none = rc === 'no_candidates' || rc === 'g1_no_product';
-        expect(row!.action).toEqual(none ? null : { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/${id}/confirm`, body: { groupId: GROUP } });
+        const noAction = rc === 'g1_no_product' ? { code: 'update_set', method: 'POST', path: '/admin/catalog/link-repair', body: { setId: id } } : { code: 'open_exceptions', method: 'GET', path: '/admin/m2', body: null };
+        expect(row!.action).toEqual(none ? noAction : { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/${id}/confirm`, body: { groupId: GROUP } });
         expect(row!.evidence).toMatchObject({ groupId: none ? null : GROUP, groupName: none ? null : 'G' });
       }
       // un ejemplo por kind (para el informe)
@@ -159,6 +171,7 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
       const CLOSED = new Set(['shadow_pass', 'g1_no_product', 'g1_coverage', 'g1_split', 'g2_name_number', 'g3_date', 'g3_tie', 'g4_competitor', 'g4_collisions', 'no_candidates', 'finish_mismatch', 'price_mismatch', 'high_value', 'unlinked_with_pieces']);
       for (const r of res.needsOwner) expect(CLOSED.has(r.reasonCode)).toBe(true);
       await prisma.auditLog.deleteMany({ where: { action: AUTO_CONFIRM_SHADOW_ACTION, entityId: { in: Object.values(ids) } } });
+      await dropPieces(Object.values(ids));
     });
   });
 
@@ -174,6 +187,7 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
       expect(await snapshot(setIds)).toBe(snap);
       expect(Object.keys(res).sort()).toEqual(['autoResolved', 'generatedAt', 'moreCount', 'needsOwner', 'quiet', 'since']);
       const row = res.needsOwner.find((r) => r.key.endsWith((setIds[0])));
+      expect(res.needsOwner.every((r) => r.action !== null)).toBe(true);
       expect(row).toMatchObject({ kind: 'group_confirm', reasonCode: 'shadow_pass', valueCents: null, action: { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/${setIds[0]}/confirm`, body: { groupId: GROUP } } });
       expect(JSON.stringify(res)).not.toMatch(/"title"|"label"/); // el servidor no manda frases
     });
@@ -182,14 +196,51 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
       const seeded: string[] = [];
       for (let i = 0; i < 100; i++) {
         const id = await mkSet(`bulk${i}`, 1);
+        await mkPiece(id);
         seeded.push(id);
         await prisma.auditLog.create({ data: { action: AUTO_CONFIRM_SHADOW_ACTION, entityType: 'CardSet', entityId: id, after: { setId: id, groupId: null, reasonCode: 'g3_date', evidence: { candidates: [], cards: 1, cardsWithProductId: 0, via: null, detail: {} } } } });
       }
       const res = await tray.build();
-      expect(res.needsOwner).toHaveLength(TRAY_MAX_ROWS);
-      expect(res.moreCount).toBeGreaterThanOrEqual(100 + 1 - TRAY_MAX_ROWS - 1); // +good (pass) ya contado; el resto de sets de la corrida
+      expect(res.needsOwner).toHaveLength(20);
+      expect(res.moreCount).toBeGreaterThanOrEqual(100 + 1 - 20 - 1); // +good (pass) ya contado; el resto de sets de la corrida
       expect(res.needsOwner.every((r) => r.valueCents === null)).toBe(true);
       await prisma.auditLog.deleteMany({ where: { action: AUTO_CONFIRM_SHADOW_ACTION, entityId: { in: seeded } } });
+      await dropPieces(seeded);
+    });
+
+    it('C1 (QA PA-1): 0 piezas ⇒ ninguna fila de grupo y quiet.groupsNoStock; una fila por set; ninguna action null', async () => {
+      const verdict = (id: string, reasonCode: string, cands = true) => prisma.auditLog.create({ data: { action: AUTO_CONFIRM_SHADOW_ACTION, entityType: 'CardSet', entityId: id, after: { setId: id, groupId: cands ? GROUP : null, reasonCode, evidence: { cards: 2, cardsWithProductId: 0, candidates: cands ? [{ groupId: GROUP, name: 'G', publishedOn: '2004-11-01', distanceDays: 0, g1Share: 1, g2Share: 1 }] : [], via: null, detail: {} } } } });
+      const before = (await tray.build()).quiet.groupsNoStock;
+      const emptyNoProd = await mkSet('c1-empty-np', 2, { pid: false });
+      const emptyVeto = await mkSet('c1-empty-veto', 2);
+      await verdict(emptyNoProd, 'g1_no_product', false);
+      await verdict(emptyVeto, 'high_value');
+      const r0 = await tray.build();
+      expect(r0.needsOwner.map((r) => r.key)).not.toContain(`group:${emptyNoProd}`);
+      expect(r0.needsOwner.map((r) => r.key)).not.toContain(`veto:${emptyVeto}`);
+      expect(r0.needsOwner.map((r) => r.key)).not.toContain(`unlinked:${emptyNoProd}`);
+      expect(r0.quiet.groupsNoStock - before).toBe(2);
+
+      const np = await mkSet('c1-np', 2, { pid: false });
+      const tie = await mkSet('c1-tie', 2);
+      const none = await mkSet('c1-none', 2);
+      for (const id of [np, tie, none]) await mkPiece(id);
+      await verdict(np, 'g1_no_product', false);
+      await verdict(tie, 'g3_tie', false);
+      await verdict(none, 'no_candidates', false);
+      const r1 = await tray.build();
+      expect(r1.moreCount).toBe(0);
+      const mine = r1.needsOwner.filter((r) => [np, tie, none].some((id) => r.key.endsWith(id)));
+      expect(mine).toHaveLength(3); // exactamente 1 fila por set (nunca además `unlinked_on_sale`)
+      const by = (id: string) => mine.find((r) => r.key.endsWith(id))!;
+      expect(by(np).action).toEqual({ code: 'update_set', method: 'POST', path: '/admin/catalog/link-repair', body: { setId: np } });
+      expect(by(np).evidence).toMatchObject({ pieces: 1 });
+      for (const id of [tie, none]) expect(by(id).action).toEqual({ code: 'open_exceptions', method: 'GET', path: '/admin/m2', body: null });
+      expect(by(tie).evidence).toMatchObject({ groupId: null });
+      expect(r1.needsOwner.every((r) => r.action !== null)).toBe(true);
+      console.log('EJEMPLO g3_tie', JSON.stringify(by(tie)), '\nEJEMPLO quiet', JSON.stringify(r1.quiet));
+      await prisma.auditLog.deleteMany({ where: { action: AUTO_CONFIRM_SHADOW_ACTION, entityId: { in: [emptyNoProd, emptyVeto, np, tie, none] } } });
+      await dropPieces([np, tie, none]);
     });
 
     it('B2: set con cartas sin ligar y 0 piezas ⇒ no sale; con una pieza en revisión ⇒ `unlinked_on_sale`; promo y not_in_provider ⇒ solo cuentan en quiet', async () => {
