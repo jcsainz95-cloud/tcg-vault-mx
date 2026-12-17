@@ -5093,6 +5093,34 @@
         "empty": "No hay nada que revisar.",
         "count": "{n, plural, one {# cosa necesita tu decisión} other {# cosas necesitan tu decisión}}",
         "more": "y {n} más (se muestran primero las de más valor)",
+        "unnamed": "(sin nombre)",
+        "reasonUnknown": "Motivo: {code}",
+        "actionUnknown": "Acción ({code})",
+        "row": {
+          "group_confirm": "{name}: elige el grupo de precios correcto",
+          "high_value_veto": "{name}: carta de alto valor con una sola fuente",
+          "price_review_stuck": "{name}: el precio saltó y sigue sin resolverse",
+          "premium_floor_group": "{n} cartas de rareza alta valen casi nada",
+          "stale_no_market": "{n} piezas llevan 30+ días sin mercado",
+          "finish_review": "{n} piezas antiguas por confirmar",
+          "unlinked_on_sale": "{name}: {n} cartas sin ligar con piezas a la venta"
+        },
+        "reason": {
+          "finish_mismatch": "Hay acabados que la carta no tiene",
+          "price_mismatch": "Los precios no coinciden con la otra fuente",
+          "high_value": "Precio alto sin una segunda fuente que lo confirme",
+          "tie": "Hay dos grupos igual de probables",
+          "no_product": "Las cartas no traen producto en la fuente"
+        },
+        "action": {
+          "confirm_group": "Confirmar grupo",
+          "accept_candidate": "Aceptar candidato",
+          "keep": "Conservar",
+          "manual_price": "Precio a mano",
+          "update_set": "Actualizar este set",
+          "open_inventory": "Ir a inventario",
+          "finish_review": "Revisar piezas"
+        },
         "informative": "Solo informativo",
         "quietLead": "Sin acción de tu parte:",
         "kind": {

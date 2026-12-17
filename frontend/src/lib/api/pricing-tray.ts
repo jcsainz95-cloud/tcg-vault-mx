@@ -11,12 +11,14 @@ export const TRAY_KINDS = [
 ] as const;
 export type TrayKind = (typeof TRAY_KINDS)[number];
 
-export interface TrayAction { label: string; method: 'POST'; path: string; body: Record<string, unknown> | null }
+/** El servidor manda solo códigos (contrato §C «Textos»): `code` desconocido se pinta genérico + el código. */
+export interface TrayAction { code: string; method: 'POST' | 'GET'; path: string; body: Record<string, unknown> | null }
 export interface TrayRow {
   kind: TrayKind;
   key: string;
-  title: string;
   reasonCode: string;
+  /** Datos para redactar (setName/cardName/n/precios): nunca frases. */
+  evidence: Record<string, unknown>;
   valueCents: number | null;
   /** `null` = fila informativa (sin botón). */
   action: TrayAction | null;
@@ -32,8 +34,8 @@ export interface PricingTray {
 interface RawTray {
   generatedAt?: string;
   needsOwner?: Array<{
-    kind?: string; key?: string; title?: string; reasonCode?: string; valueCents?: number | null;
-    action?: { label?: string; method?: string; path?: string; body?: Record<string, unknown> | null } | null;
+    kind?: string; key?: string; reasonCode?: string; evidence?: Record<string, unknown> | null; valueCents?: number | null;
+    action?: { code?: string; method?: string; path?: string; body?: Record<string, unknown> | null } | null;
   }>;
   moreCount?: number;
   quiet?: Partial<Record<keyof TrayQuiet, number>>;
@@ -45,18 +47,18 @@ export const TRAY_MAX_ROWS = 20;
 
 export function readPricingTray(raw: RawTray): PricingTray {
   const rows: TrayRow[] = (raw.needsOwner ?? [])
-    .filter((r) => (TRAY_KINDS as readonly string[]).includes(r.kind ?? '') && typeof r.key === 'string' && typeof r.title === 'string')
+    .filter((r) => (TRAY_KINDS as readonly string[]).includes(r.kind ?? '') && typeof r.key === 'string')
     .map((r) => {
       const a = r.action;
       // La acción solo se acepta si apunta a un endpoint de admin existente (sin rutas externas ni relativas raras).
-      const ok = a && a.method === 'POST' && typeof a.label === 'string' && typeof a.path === 'string' && /^\/admin\/[A-Za-z0-9/_:.-]+$/.test(a.path) && !a.path.includes('..');
+      const ok = a && (a.method === 'POST' || a.method === 'GET') && typeof a.code === 'string' && typeof a.path === 'string' && /^\/admin\/[A-Za-z0-9/_:.-]+$/.test(a.path) && !a.path.includes('..');
       return {
         kind: r.kind as TrayKind,
         key: r.key as string,
-        title: r.title as string,
         reasonCode: typeof r.reasonCode === 'string' ? r.reasonCode : '',
+        evidence: r.evidence && typeof r.evidence === 'object' ? r.evidence : {},
         valueCents: numOrNull(r.valueCents),
-        action: ok ? { label: a.label as string, method: 'POST' as const, path: a.path as string, body: a.body ?? null } : null,
+        action: ok ? { code: a.code as string, method: a.method as 'POST' | 'GET', path: a.path as string, body: a.body ?? null } : null,
       };
     });
   const shown = rows.slice(0, TRAY_MAX_ROWS);
@@ -79,5 +81,6 @@ export async function getPricingTray(): Promise<PricingTray> {
 
 /** La acción de una fila llama a un endpoint YA existente (contrato §C); aquí no hay endpoints de escritura nuevos. */
 export async function runTrayAction(action: TrayAction): Promise<void> {
+  if (action.method !== 'POST') return; // GET (`open_inventory`) es navegación, no se ejecuta aquí
   await apiRequest(action.path, { method: action.method, body: action.body ?? undefined });
 }

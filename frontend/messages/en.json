@@ -5093,6 +5093,34 @@
         "empty": "There is nothing to review.",
         "count": "{n, plural, one {# thing needs your decision} other {# things need your decision}}",
         "more": "and {n} more (highest value shown first)",
+        "unnamed": "(unnamed)",
+        "reasonUnknown": "Reason: {code}",
+        "actionUnknown": "Action ({code})",
+        "row": {
+          "group_confirm": "{name}: pick the right price group",
+          "high_value_veto": "{name}: high-value card backed by a single source",
+          "price_review_stuck": "{name}: the price jumped and is still unresolved",
+          "premium_floor_group": "{n} high-rarity cards are worth almost nothing",
+          "stale_no_market": "{n} pieces have had no market for 30+ days",
+          "finish_review": "{n} old pieces to confirm",
+          "unlinked_on_sale": "{name}: {n} unlinked cards with pieces on sale"
+        },
+        "reason": {
+          "finish_mismatch": "Some finishes do not exist for the card",
+          "price_mismatch": "Prices do not match the other source",
+          "high_value": "High price with no second source confirming it",
+          "tie": "Two groups are equally likely",
+          "no_product": "The cards have no product in the source"
+        },
+        "action": {
+          "confirm_group": "Confirm group",
+          "accept_candidate": "Accept candidate",
+          "keep": "Keep",
+          "manual_price": "Set price by hand",
+          "update_set": "Update this set",
+          "open_inventory": "Go to inventory",
+          "finish_review": "Review pieces"
+        },
         "informative": "Informational only",
         "quietLead": "No action needed from you:",
         "kind": {

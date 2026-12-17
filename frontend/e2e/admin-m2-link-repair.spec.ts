@@ -15,7 +15,8 @@ test.describe('admin · M2 · Actualizar este set', () => {
     const notice = page.getByRole('status').filter({ hasText: 'sin precio ligado' });
     await expect(notice).toBeVisible();
     await expect(notice.getByText(/Grupo de precios: Classic Collection/)).toBeVisible();
-    await expect(notice.getByText(/es un set de promos y sigue su propia ruta/)).toBeVisible();
+    // §PRECIOS-AUTO A3: los sets de promos que siguen su propia ruta ya no se listan.
+    await expect(notice.getByText(/es un set de promos y sigue su propia ruta/)).toHaveCount(0);
 
     await notice.getByRole('button', { name: /Actualizar este set: 30th Celebration/ }).click();
     const result = notice.getByTestId('unlinked-result');

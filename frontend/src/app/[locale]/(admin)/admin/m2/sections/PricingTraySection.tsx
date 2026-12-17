@@ -2,12 +2,16 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
+import { Link } from '@/i18n/navigation';
 import { Button } from '@/components/ui/Button';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
 import { formatMoneyCents } from '@/lib/format';
 import { getPricingTray, runTrayAction, type PricingTray, type TrayRow } from '@/lib/api/pricing-tray';
 import { useRole } from '@/lib/role';
 import type { AppLocale } from '@/i18n/routing';
+
+const evStr = (e: Record<string, unknown>, k: string): string | null => (typeof e[k] === 'string' && e[k] ? (e[k] as string) : null);
+const evNum = (e: Record<string, unknown>, k: string): string | null => (typeof e[k] === 'number' && Number.isFinite(e[k]) ? String(e[k]) : null);
 
 export const PRICING_TRAY_KEY = ['pricing-tray'] as const;
 
@@ -37,6 +41,14 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
       qc.invalidateQueries({ queryKey: ['catalog-sync-status'] });
     },
   });
+  const has = (k: string) => (t as unknown as { has: (k: string) => boolean }).has(k);
+  /** Frases SOLO aquí: el servidor manda códigos y datos (contrato §C). Faltante ⇒ «—», nunca un número inventado. */
+  const rowTitle = (r: TrayRow) => tf(`row.${r.kind}`, {
+    name: evStr(r.evidence, 'setName') ?? evStr(r.evidence, 'cardName') ?? t('unnamed'),
+    n: evNum(r.evidence, 'n') ?? '—',
+  });
+  const reasonText = (r: TrayRow) => (!r.reasonCode ? null : has(`reason.${r.reasonCode}`) ? tf(`reason.${r.reasonCode}`) : tf('reasonUnknown', { code: r.reasonCode }));
+  const actionText = (code: string) => (has(`action.${code}`) ? tf(`action.${code}`) : tf('actionUnknown', { code }));
   const tray = q.data;
   const quiet = tray ? [
     { k: 'promoRoute', n: tray.quiet.promoRoute },
@@ -66,12 +78,17 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="text-xs uppercase tracking-wide text-muted">{tf(`kind.${r.kind}`)}</p>
-                          <p className="break-words text-sm font-medium">{r.title}</p>
+                          <p className="break-words text-sm font-medium">{rowTitle(r)}</p>
+                          {reasonText(r) && <p className="break-words text-xs text-muted" data-testid="tray-reason">{reasonText(r)}</p>}
                           {r.valueCents != null && <p className="text-xs text-muted">{formatMoneyCents(r.valueCents, locale)}</p>}
                         </div>
-                        {r.action ? (
-                          <Button size="sm" variant="secondary" aria-label={`${r.action.label}: ${r.title}`} loading={pending} disabled={run.isPending} onClick={() => run.mutate(r)}>
-                            {r.action.label}
+                        {r.action && r.action.method === 'GET' ? (
+                          <Link href={r.action.path} className="inline-flex min-h-[44px] items-center border border-ink px-3 text-sm underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={`${actionText(r.action.code)}: ${rowTitle(r)}`}>
+                            {actionText(r.action.code)}
+                          </Link>
+                        ) : r.action ? (
+                          <Button size="sm" variant="secondary" aria-label={`${actionText(r.action.code)}: ${rowTitle(r)}`} loading={pending} disabled={run.isPending} onClick={() => run.mutate(r)}>
+                            {actionText(r.action.code)}
                           </Button>
                         ) : (
                           <span className="text-xs text-muted" data-testid="tray-info">{t('informative')}</span>
