@@ -11,16 +11,17 @@ que traer esta rama).
 - **No hay PR abierta.** #200 (PPT lote 1+1b+1c, vite 7.3.8, dos arreglos de pruebas) publicada el 2026-12-17
   20:57 UTC (`production` = c1f2ce7) y medida (HECHOS, última fila). Impacto medido antes de publicar: 5 casillas
   pierden precio automático, 0 piezas a la venta. La rama de trabajo ya avanzó a c1f2ce7.
-- **En curso (lanzado 21:00 UTC, base c1f2ce7), cada agente en su worktree:**
-  - `backend` mide PPT-LOTE2-MEDIR (M10, M3, M6, M4, M5; tope 1 000 créditos; solo escribe su bloque de STATUS).
-  - `backend` construye PA-1 de §PRECIOS-AUTO (sombra + `GET /admin/pricing/tray`).
-  - `frontend` entregó PA-1 en f590f32 (rama `worktree-agent-a17948fd1561cbeee`, sin fusionar): bandeja única y
-    promos ocultas; vitest m2 367/367. Falta: captura, mutación del filtro A3.
-  - `arquitecto` resuelve tres dudas de contrato de PA-1: (a) textos de la bandeja localizados o por código;
-    (b) quién filtra B2; (c) convivencia con la «Cola de precio pendiente». Su respuesta vuelve a backend y frontend.
-- **Siguiente:** fusionar las ramas de los agentes (`git merge --no-edit worktree-agent-<id>`), cotejar la forma
-  de la bandeja entre backend y frontend, luego `qa` ∥ `seguridad-lead` (`pricing`/`inventory`), y PR
-  `→ production` con PA-1 (sin migración; la autoconfirmación va en sombra, 0 efecto en precios).
+- **PPT-LOTE2-MEDIR hecho (backend d269eba; HECHOS):** M4 = 3 créditos/carta, M5 58–91 % ⇒ el Lote 2 es viable.
+  Faltan M3 y M10, que salen de dos consultas de solo lectura ya entregadas al dueño (2026-12-17) para Railway.
+- **PA-1 de §PRECIOS-AUTO construido y fusionado en la rama (b55c379):** backend ce48d18 + 2e19d14 (sombra en
+  `AuditLog`, `GET /admin/pricing/tray`, `on` rechazado con 422), frontend f590f32..e2f2ad1 (bandeja por códigos).
+  Contrato con tabla cerrada `kind → reasonCode → evidence → action` (8b38359). **Midiendo ahora sobre b55c379:
+  `qa` ∥ `seguridad-lead`; nadie construye encima.** Duda de UX enviada a qa: empate de grupos (`g3_tie`) sale
+  «solo informativo» sin botón.
+- **Siguiente:** fusionar las secciones de STATUS de los gates; si rechazan, el hallazgo vuelve al rol dueño. Con
+  los dos veredictos: PR `→ production` con PA-1 (sin migración; 0 efecto en precios) y vigilarla. PA-1a (réplica
+  contra lo que el dueño ya confirmó) se mide en producción con `backend/scripts/pa1a-replay-confirmed.ts`
+  (solo lectura) antes de PA-2. Después: construir el Lote 2 de PPT (arquitecto ya lo tiene en contrato).
 - **Pendiente del dueño (no bloquea PA-1):** tres preguntas de §PRECIOS-AUTO (anexo, sección E), planteadas el
   2026-12-17 sin respuesta; valen los valores por defecto: (1) raras casi sin valor siguen retenidas (recomendado:
   publicarlas a MX$25 si dos mercados coinciden; solo con su sí → PA-4); (2) tope MX$3 000 para detener caras
