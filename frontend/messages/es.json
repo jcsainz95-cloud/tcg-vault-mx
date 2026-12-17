@@ -5086,6 +5086,31 @@
       }
     },
     "m2": {
+      "tray": {
+        "title": "Precios: lo que te toca revisar",
+        "lead": "Todo lo demás de precios se resuelve o espera solo. Aquí solo sale lo que necesita tu decisión.",
+        "loading": "Revisando precios…",
+        "empty": "No hay nada que revisar.",
+        "count": "{n, plural, one {# cosa necesita tu decisión} other {# cosas necesitan tu decisión}}",
+        "more": "y {n} más (se muestran primero las de más valor)",
+        "informative": "Solo informativo",
+        "quietLead": "Sin acción de tu parte:",
+        "kind": {
+          "group_confirm": "Confirmar grupo de precios",
+          "high_value_veto": "Carta de alto valor",
+          "price_review_stuck": "Precio por revisar",
+          "premium_floor_group": "Rareza alta casi sin valor",
+          "stale_no_market": "Sin mercado hace tiempo",
+          "finish_review": "Pieza antigua por confirmar",
+          "unlinked_on_sale": "Cartas sin ligar a la venta"
+        },
+        "quiet": {
+          "promoRoute": "{n, plural, one {# set de promos sigue su propia ruta} other {# sets de promos siguen su propia ruta}}",
+          "notInProvider": "{n, plural, one {# set que la fuente de precios no tiene} other {# sets que la fuente de precios no tiene}}",
+          "noMarketWaiting": "{n, plural, one {# carta esperando mercado} other {# cartas esperando mercado}}",
+          "casesNoStock": "{n, plural, one {# caso sin piezas en inventario} other {# casos sin piezas en inventario}}"
+        }
+      },
       "title": "Catálogo y precios",
       "updatePrices": {
         "title": "Actualizar precios",

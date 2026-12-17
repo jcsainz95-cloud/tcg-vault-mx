@@ -112,6 +112,12 @@
 - Mock: `localStorage['tcg.mock.pricePending']` (JSON de ids) en `getGuestCheckoutQuote` (`lib/api.ts`) ⇒ 422 con `details.items`.
 - Pruebas: `CheckoutPricePending.ppt28.test.tsx` 3/3 (mutación «ignorar details.items» ⇒ 3/3 rojas); `e2e/checkout-price-pending.spec.ts` (390 y 1280) ×3 verde. mockOnly +2 (188→190, ficheros 43→44): devops actualiza baseline.
 
+## PRECIOS-AUTO PA-1 (frontend) — 2026-12-17 · local, sin push · pendiente gate qa + seguridad-lead
+- Bandeja única: `PricingTraySection.tsx` (arriba de M2, solo super_admin, solo lectura) consume `GET /admin/pricing/tray` vía `lib/api/pricing-tray.ts`. Estados: carga, vacío «No hay nada que revisar», error con reintento, ≤ 20 filas + «y N más» (el lector recorta de más), fila informativa (`action=null`) sin botón. `autoResolved` NO se pinta (en PA-1 la autoconfirmación está en sombra).
+- Campos consumidos: `needsOwner[].{kind,key,title,reasonCode,valueCents,action{label,method,path,body}}`, `moreCount`, `quiet.{promoRoute,notInProvider,noMarketWaiting,casesNoStock}`. `generatedAt`, `evidence`, `autoResolved`, `since`, `quiet.setsFullyLinked` se leen/ignoran. La acción solo se acepta si `method=POST` y `path` casa `/admin/...`.
+- A3: `UnlinkedPriceNotice` ya no lista sets con `reason='promo_route'` (ni en `link-exceptions` ni en el respaldo `sync-status`). B2 `tcgcsv_source`/`not_in_provider` siguen listados (el front no sabe si hay piezas a la venta; ver pregunta al arquitecto).
+- Pruebas: `PricingTraySection.test.tsx` 8/8; m2 completo 367/367; tsc y lint sin errores. La «Cola de precio pendiente» sigue como sección aparte (se fusiona en PA-5).
+
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
 (medido 2026-11-06 con `git rev-list --left-right --count origin/main...origin/production`).

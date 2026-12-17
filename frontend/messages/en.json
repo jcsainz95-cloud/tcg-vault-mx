@@ -5086,6 +5086,31 @@
       }
     },
     "m2": {
+      "tray": {
+        "title": "Prices: what needs your review",
+        "lead": "Everything else about prices resolves or waits on its own. Only what needs your decision shows here.",
+        "loading": "Checking prices…",
+        "empty": "There is nothing to review.",
+        "count": "{n, plural, one {# thing needs your decision} other {# things need your decision}}",
+        "more": "and {n} more (highest value shown first)",
+        "informative": "Informational only",
+        "quietLead": "No action needed from you:",
+        "kind": {
+          "group_confirm": "Confirm price group",
+          "high_value_veto": "High-value card",
+          "price_review_stuck": "Price to review",
+          "premium_floor_group": "High rarity worth almost nothing",
+          "stale_no_market": "No market for a long time",
+          "finish_review": "Old piece to confirm",
+          "unlinked_on_sale": "Unlinked cards on sale"
+        },
+        "quiet": {
+          "promoRoute": "{n, plural, one {# promo set follows its own route} other {# promo sets follow their own route}}",
+          "notInProvider": "{n, plural, one {# set the price source does not have} other {# sets the price source does not have}}",
+          "noMarketWaiting": "{n, plural, one {# card waiting for a market} other {# cards waiting for a market}}",
+          "casesNoStock": "{n, plural, one {# case with no pieces in stock} other {# cases with no pieces in stock}}"
+        }
+      },
       "title": "Catalog & pricing",
       "updatePrices": {
         "title": "Update prices",
