@@ -66,6 +66,12 @@ describe('PA-1b veredicto autoconfirmar (todos los negativos = «no autoconfirma
     expect(evaluateAutoConfirm(base({ cards }))).toMatchObject({ outcome: 'no', code: 'g4_collisions' });
   });
 
+  it('G-4 eliminada: un grupo con muchos más sueltos que cartas, o con 0 números, ya no da g4_size (no existe)', () => {
+    const v = evaluateAutoConfirm(base({ groups: [mkGroup(1, 30, '2004-11-01T00:00:00', 'G', priceRows(30, 'Normal', 1))] }));
+    expect(v.code).not.toBe('g4_size');
+    expect(v).toMatchObject({ outcome: 'pass' });
+  });
+
   it('C1: 3 filas «Reverse Holofoil» en cartas sin ese acabado ⇒ no (finish_mismatch)', () => {
     const g = mkGroup(1, 30, '2004-11-01T00:00:00', 'G', [...priceRows(27, 'Normal', 1), ...priceRows(3, 'Reverse Holofoil', 1, 28)]);
     expect(evaluateAutoConfirm(base({ groups: [g] }))).toMatchObject({ outcome: 'no', code: 'finish_mismatch' });

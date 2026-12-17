@@ -19,7 +19,7 @@ export const AUTO_CONFIRM_SHADOW_MAX_SETS = 6;
 export const AUTO_CONFIRM_SHADOW_MAX_CALLS = 24;
 export const AUTO_CONFIRM_SHADOW_MAX_CANDIDATES = 5;
 
-export type AutoConfirmMode = 'off' | 'shadow' | 'on';
+export type AutoConfirmMode = 'off' | 'shadow';
 
 export interface ShadowRunResult {
   mode: AutoConfirmMode;
@@ -31,12 +31,35 @@ export interface ShadowRunResult {
   skipped?: 'off' | 'no_groups';
 }
 
-/** Dial `auto_confirm_mode` (nace `shadow`). Lectura fallida ⇒ `off` (dinero ante la duda). En PA-1 `on` se trata como `shadow`. */
+/**
+ * Cuerpo de la fila de AuditLog (contrato §B1): `{setId, groupId, reasonCode, evidence}`. `groupId` = ganador, o el mejor candidato si no hubo
+ * (null sin candidatos). `evidence` ya trae lo que la bandeja pinta (+ `via` y `detail`, que la bandeja filtra por `kind`).
+ */
+export function shadowAuditAfter(
+  set: { id: string; name: string },
+  v: AcVerdict,
+  ctx: { unlinked?: number; via?: string | null },
+): { setId: string; groupId: number | null; reasonCode: string; evidence: Record<string, unknown> } {
+  const best = v.candidates.length ? [...v.candidates].sort((a, b) => b.g1Share - a.g1Share || b.g2Share - a.g2Share)[0] : null;
+  const groupId = v.groupId ?? best?.groupId ?? null;
+  const groupName = v.groupName ?? best?.name ?? null;
+  return {
+    setId: set.id,
+    groupId,
+    reasonCode: v.code === 'ok' ? 'shadow_pass' : v.code,
+    evidence: {
+      setId: set.id, setName: set.name, cards: v.cards, cardsWithProductId: v.cardsWithProductId, unlinked: ctx.unlinked ?? 0,
+      groupId, groupName, candidates: v.candidates, via: ctx.via ?? null, detail: v.detail,
+    },
+  };
+}
+
+/** Dial `auto_confirm_mode` (nace `shadow`). Lectura fallida ⇒ `off` (dinero ante la duda). En PA-1 todo valor ≠ `off` (incluido `on`) es `shadow`. */
 export async function autoConfirmMode(settings?: Pick<SettingsService, 'getString'>): Promise<AutoConfirmMode> {
   if (!settings) return 'off';
   try {
     const v = await settings.getString(SettingKey.AUTO_CONFIRM_MODE);
-    return v === 'on' || v === 'shadow' || v === 'off' ? v : 'off';
+    return v === 'off' ? 'off' : 'shadow';
   } catch {
     return 'off';
   }
@@ -114,7 +137,7 @@ export class AutoConfirmShadowService {
       for (const s of picked) {
         if (budget.tripped || budget.remaining < 3) break;
         try {
-          const v = await this.evaluateSet(s.id, groups, budget, { unlinked: s.unlinked, via: s.via, runId: opts.runId, mode: out.mode });
+          const v = await this.evaluateSet(s.id, groups, budget, { unlinked: s.unlinked, via: s.via });
           out.evaluated += 1;
           if (v.outcome === 'pass') out.pass += 1;
           else out.no += 1;
@@ -154,7 +177,7 @@ export class AutoConfirmShadowService {
   }
 
   /** Evalúa UN set y graba el veredicto (salvo `record:false`). Lanza si un proveedor falla (entonces NO graba nada). */
-  async evaluateSet(setId: string, groups: readonly TcgcsvGroupRef[], budget: TcgcsvCallBudget, ctx: { unlinked?: number; via?: string | null; runId?: string; mode?: AutoConfirmMode; record?: boolean } = {}): Promise<AcVerdict> {
+  async evaluateSet(setId: string, groups: readonly TcgcsvGroupRef[], budget: TcgcsvCallBudget, ctx: { unlinked?: number; via?: string | null; record?: boolean } = {}): Promise<AcVerdict> {
     const set = await this.prisma.cardSet.findUniqueOrThrow({
       where: { id: setId },
       select: { id: true, name: true, externalId: true, pptSetId: true, series: true, releaseDate: true, cardGroupId: true, cardGroupVia: true, cards: { select: { id: true, name: true, number: true, tcgplayerId: true, availableFinishes: true } } },
@@ -191,7 +214,7 @@ export class AutoConfirmShadowService {
       action: AUTO_CONFIRM_SHADOW_ACTION,
       entityType: 'CardSet',
       entityId: setId,
-      after: { setId, mode: ctx.mode ?? 'shadow', ...(ctx.runId ? { runId: ctx.runId } : {}), unlinked: ctx.unlinked ?? null, via: ctx.via ?? null, setReleaseDate: set.releaseDate, ...verdict },
+      after: shadowAuditAfter(set, verdict, ctx),
     });
     return verdict;
   }

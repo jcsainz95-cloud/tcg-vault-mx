@@ -5,12 +5,14 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AUTO_CONFIRM_SHADOW_ACTION } from './auto-confirm-shadow.service';
 import { piecesBySet, unlinkedBySet, untryableReason } from './auto-link-stats';
-import type { AcCandidateEvidence } from './auto-confirm-verdict';
 
 /** §PRECIOS-AUTO §C (PA-1): tope de filas que el dueño ve; el resto solo cuenta en `moreCount`. */
 export const TRAY_MAX_ROWS = 20;
 const VERDICT_WINDOW_DAYS = 14;
 const SINCE_HOURS = 24;
+/** Tabla cerrada del contrato §C: `reasonCode` posibles por `kind` emitido en PA-1. */
+const GROUP_REASONS = new Set(['shadow_pass', 'g1_no_product', 'g1_coverage', 'g1_split', 'g2_name_number', 'g3_date', 'g3_tie', 'g4_competitor', 'g4_collisions', 'no_candidates']);
+const VETO_REASONS = new Set(['finish_mismatch', 'price_mismatch', 'high_value']);
 
 export type TrayKind = 'group_confirm' | 'high_value_veto' | 'unlinked_on_sale';
 export type TrayActionCode = 'confirm_group' | 'update_set';
@@ -68,22 +70,27 @@ export class PriceTrayService {
     for (const s of sets) {
       if (s.cardGroupVia === 'confirmed' || untryableReason(s) !== null) continue;
       const v = latest.get(s.id)!;
-      if (!(unlinked.get(s.id)?.unlinked ?? 0) && v.after.via !== 'b3') continue; // ya no espera
-      const code = String(v.after.code ?? 'unknown');
-      const candidates = (Array.isArray(v.after.candidates) ? v.after.candidates : []) as AcCandidateEvidence[];
-      const pick = typeof v.after.groupId === 'number' ? v.after.groupId : [...candidates].sort((a, b) => b.g1Share - a.g1Share || b.g2Share - a.g2Share)[0]?.groupId ?? null;
+      const ev = (v.after.evidence ?? {}) as Record<string, unknown>;
+      const reasonCode = String(v.after.reasonCode ?? '');
+      const kind = VETO_REASONS.has(reasonCode) ? 'high_value_veto' : GROUP_REASONS.has(reasonCode) ? 'group_confirm' : null;
+      if (kind === null) continue; // fuera de la tabla del contrato (p. ej. `g4_size` de filas viejas): no se emite; se reevalúa mañana
+      if (!(unlinked.get(s.id)?.unlinked ?? 0) && ev.via !== 'b3') continue; // ya no espera
+      const candidates = (Array.isArray(ev.candidates) ? (ev.candidates as Record<string, unknown>[]) : []).map((c) => ({
+        groupId: c.groupId, name: c.name, publishedOn: c.publishedOn ?? null, distanceDays: c.distanceDays ?? null, g1Share: c.g1Share, g2Share: c.g2Share,
+      }));
+      const pick = typeof v.after.groupId === 'number' && candidates.length > 0 ? v.after.groupId : null;
+      const pickName = pick == null ? null : (candidates.find((c) => c.groupId === pick)?.name ?? ev.groupName ?? null);
       groupSetIds.add(s.id);
-      const high = code === 'high_value';
       rows.push({
-        kind: high ? 'high_value_veto' : 'group_confirm',
-        key: `${high ? 'veto' : 'group'}:${s.id}`,
-        reasonCode: code === 'ok' ? 'shadow_pass' : code,
+        kind,
+        key: `${kind === 'high_value_veto' ? 'veto' : 'group'}:${s.id}`,
+        reasonCode,
         evidence: {
-          setId: s.id, setName: s.name, groupId: v.after.groupId ?? null, groupName: v.after.groupName ?? null, candidates,
-          cards: v.after.cards ?? null, cardsWithProductId: v.after.cardsWithProductId ?? null, unlinked: unlinked.get(s.id)?.unlinked ?? 0, detail: v.after.detail ?? {},
-          verdictAt: v.createdAt.toISOString(),
+          setId: s.id, setName: s.name, cards: ev.cards ?? null, cardsWithProductId: ev.cardsWithProductId ?? null, unlinked: unlinked.get(s.id)?.unlinked ?? 0,
+          candidates, groupId: pick, groupName: pickName,
+          ...(kind === 'high_value_veto' ? { detail: ev.detail ?? {}, verdictAt: v.createdAt.toISOString() } : {}),
         },
-        valueCents: typeof v.after.maxValueCents === 'number' ? v.after.maxValueCents : null,
+        valueCents: null, // PA-1: el veto es por set (contrato §C)
         action: pick == null ? null : { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/${s.id}/confirm`, body: { groupId: pick } },
         ageAt: v.createdAt.getTime(),
       });

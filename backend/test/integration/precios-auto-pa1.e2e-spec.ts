@@ -84,7 +84,8 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
     expect(providerCalls).toBeGreaterThan(0); // la sombra sí consulta TCGCSV (productos + precios del ganador), con tope propio
     const rows = await verdicts(good);
     expect(rows).toHaveLength(1);
-    expect(rows[0].after).toMatchObject({ outcome: 'pass', code: 'ok', groupId: GROUP, maxValueCents: 2700 });
+    expect(Object.keys(rows[0].after as object).sort()).toEqual(['evidence', 'groupId', 'reasonCode', 'setId']);
+    expect(rows[0].after).toMatchObject({ setId: good, groupId: GROUP, reasonCode: 'shadow_pass', evidence: { setName: `Shadow Grupo ${run}`, cards: 30, cardsWithProductId: 30, groupId: GROUP, groupName: `Shadow Grupo ${run}` } });
     expect(await snapshot([good])).toBe(before);
     const calls = providerCalls;
     const r2 = await shadow.run(groups, { onlySetIds: [good], retryDelayMs: 0 });
@@ -101,7 +102,7 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
     expect(await verdicts(nine)).toHaveLength(0);
     mode = 'shadow';
     await shadow.run(groups, { onlySetIds: [nine], retryDelayMs: 0 });
-    expect((await verdicts(nine))[0].after).toMatchObject({ outcome: 'no', code: 'g1_no_product' });
+    expect((await verdicts(nine))[0].after).toMatchObject({ setId: nine, groupId: null, reasonCode: 'g1_no_product', evidence: { groupId: null, groupName: null, candidates: [] } });
     expect(providerCalls).toBe(calls);
   });
 
@@ -110,6 +111,55 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
     await prisma.cardSet.update({ where: { id: conf }, data: { cardGroupId: GROUP, cardGroupVia: 'confirmed' } });
     await shadow.run(groups, { onlySetIds: [conf], retryDelayMs: 0 });
     expect(await verdicts(conf)).toHaveLength(0);
+  });
+
+  describe('modo y tabla del contrato', () => {
+    it('`on` y cualquier valor raro corren como shadow; solo `off` apaga; `on` se RECHAZA al escribir (PA-1)', async () => {
+      const { SETTING_VALIDATORS, SettingKey } = await import('../../src/modules/settings/settings.constants');
+      const gate = SETTING_VALIDATORS[SettingKey.AUTO_CONFIRM_MODE];
+      expect(gate('on')).not.toBeNull();
+      expect(gate('shadow')).toBeNull();
+      expect(gate('off')).toBeNull();
+      const { autoConfirmMode } = await import('../../src/modules/catalog/auto-confirm-shadow.service');
+      for (const v of ['on', 'shadow', 'basura']) expect(await autoConfirmMode({ getString: async () => v } as never)).toBe('shadow');
+      expect(await autoConfirmMode({ getString: async () => 'off' } as never)).toBe('off');
+    });
+
+    it('bandeja: kind/reasonCode/evidence/action exactamente como la tabla; `unknown`, `g4_size` y códigos fuera de tabla no se emiten', async () => {
+      const mk = async (tag: string, reasonCode: string, over: Record<string, unknown> = {}): Promise<string> => {
+        const id = await mkSet(tag, 2);
+        const cand = { groupId: GROUP, name: 'G', publishedOn: '2004-11-01', distanceDays: 0, g1Share: 1, g2Share: 1 };
+        await prisma.auditLog.create({ data: { action: AUTO_CONFIRM_SHADOW_ACTION, entityType: 'CardSet', entityId: id, after: { setId: id, groupId: GROUP, reasonCode, evidence: { cards: 2, cardsWithProductId: 2, candidates: [cand], via: null, detail: { x: 1 }, ...over } } } });
+        return id;
+      };
+      const ids: Record<string, string> = {};
+      for (const rc of ['shadow_pass', 'g1_no_product', 'g1_coverage', 'g1_split', 'g2_name_number', 'g3_date', 'g3_tie', 'g4_competitor', 'g4_collisions', 'no_candidates', 'finish_mismatch', 'price_mismatch', 'high_value', 'unknown', 'g4_size']) ids[rc] = await mk(`t-${rc}`, rc, rc === 'no_candidates' || rc === 'g1_no_product' ? { candidates: [] } : {});
+      // pone al resto de filas en silencio: solo miramos las nuestras
+      const res = await tray.build(new Date(Date.now() + 1000));
+      const all: Record<string, unknown>[] = [];
+      let rowsByKey = new Map(res.needsOwner.map((r) => [r.key, r]));
+      if (res.moreCount > 0) rowsByKey = new Map(); // con >20 filas ajenas esta prueba no puede mirar; no debe ocurrir en base propia
+      expect(res.moreCount).toBe(0);
+      const GROUP_KEYS = ['candidates', 'cards', 'cardsWithProductId', 'groupId', 'groupName', 'setId', 'setName', 'unlinked'];
+      for (const [rc, id] of Object.entries(ids)) {
+        const veto = ['finish_mismatch', 'price_mismatch', 'high_value'].includes(rc);
+        const row = rowsByKey.get(`${veto ? 'veto' : 'group'}:${id}`);
+        if (rc === 'unknown' || rc === 'g4_size') { expect(rowsByKey.get(`group:${id}`)).toBeUndefined(); expect(rowsByKey.get(`veto:${id}`)).toBeUndefined(); continue; }
+        expect(row).toBeDefined();
+        all.push(row as never);
+        expect(row).toMatchObject({ kind: veto ? 'high_value_veto' : 'group_confirm', reasonCode: rc, valueCents: null });
+        expect(Object.keys(row!.evidence).sort()).toEqual(veto ? [...GROUP_KEYS, 'detail', 'verdictAt'].sort() : GROUP_KEYS);
+        const none = rc === 'no_candidates' || rc === 'g1_no_product';
+        expect(row!.action).toEqual(none ? null : { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/${id}/confirm`, body: { groupId: GROUP } });
+        expect(row!.evidence).toMatchObject({ groupId: none ? null : GROUP, groupName: none ? null : 'G' });
+      }
+      // un ejemplo por kind (para el informe)
+      const pick = (k: string) => res.needsOwner.find((r) => r.kind === k);
+      console.log('EJEMPLO group_confirm', JSON.stringify(pick('group_confirm')), '\nEJEMPLO high_value_veto', JSON.stringify(pick('high_value_veto')));
+      const CLOSED = new Set(['shadow_pass', 'g1_no_product', 'g1_coverage', 'g1_split', 'g2_name_number', 'g3_date', 'g3_tie', 'g4_competitor', 'g4_collisions', 'no_candidates', 'finish_mismatch', 'price_mismatch', 'high_value', 'unlinked_with_pieces']);
+      for (const r of res.needsOwner) expect(CLOSED.has(r.reasonCode)).toBe(true);
+      await prisma.auditLog.deleteMany({ where: { action: AUTO_CONFIRM_SHADOW_ACTION, entityId: { in: Object.values(ids) } } });
+    });
   });
 
   describe('GET /admin/pricing/tray', () => {
@@ -124,7 +174,7 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
       expect(await snapshot(setIds)).toBe(snap);
       expect(Object.keys(res).sort()).toEqual(['autoResolved', 'generatedAt', 'moreCount', 'needsOwner', 'quiet', 'since']);
       const row = res.needsOwner.find((r) => r.key.endsWith((setIds[0])));
-      expect(row).toMatchObject({ kind: 'group_confirm', reasonCode: 'shadow_pass', valueCents: 2700, action: { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/${setIds[0]}/confirm`, body: { groupId: GROUP } } });
+      expect(row).toMatchObject({ kind: 'group_confirm', reasonCode: 'shadow_pass', valueCents: null, action: { code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/${setIds[0]}/confirm`, body: { groupId: GROUP } } });
       expect(JSON.stringify(res)).not.toMatch(/"title"|"label"/); // el servidor no manda frases
     });
 
@@ -133,13 +183,12 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
       for (let i = 0; i < 100; i++) {
         const id = await mkSet(`bulk${i}`, 1);
         seeded.push(id);
-        await prisma.auditLog.create({ data: { action: AUTO_CONFIRM_SHADOW_ACTION, entityType: 'CardSet', entityId: id, after: { setId: id, outcome: 'no', code: 'g3_date', groupId: null, candidates: [], cards: 1, cardsWithProductId: 0, maxValueCents: 1000 + i, detail: {}, via: null } } });
+        await prisma.auditLog.create({ data: { action: AUTO_CONFIRM_SHADOW_ACTION, entityType: 'CardSet', entityId: id, after: { setId: id, groupId: null, reasonCode: 'g3_date', evidence: { candidates: [], cards: 1, cardsWithProductId: 0, via: null, detail: {} } } } });
       }
       const res = await tray.build();
       expect(res.needsOwner).toHaveLength(TRAY_MAX_ROWS);
       expect(res.moreCount).toBeGreaterThanOrEqual(100 + 1 - TRAY_MAX_ROWS - 1); // +good (pass) ya contado; el resto de sets de la corrida
-      const values = res.needsOwner.map((r) => r.valueCents ?? -1);
-      expect([...values].sort((a, b) => b - a)).toEqual(values);
+      expect(res.needsOwner.every((r) => r.valueCents === null)).toBe(true);
       await prisma.auditLog.deleteMany({ where: { action: AUTO_CONFIRM_SHADOW_ACTION, entityId: { in: seeded } } });
     });
 

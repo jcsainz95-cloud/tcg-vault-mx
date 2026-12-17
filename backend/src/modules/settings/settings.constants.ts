@@ -1538,7 +1538,8 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   [SettingKey.AUTO_LINK_ENABLED]: (v) =>
     typeof v === 'string' && FEATURE_FLAG_VALUES.includes(v) ? null : `must be one of ${FEATURE_FLAG_VALUES.join('|')}`,
   [SettingKey.AUTO_CONFIRM_MODE]: (v) =>
-    typeof v === 'string' && ['off', 'shadow', 'on'].includes(v) ? null : 'must be one of off|shadow|on',
+    // §PRECIOS-AUTO B1: `on` se rechaza al escribir hasta PA-2 (el job trata todo valor ≠ `off` como `shadow`).
+    typeof v === 'string' && ['off', 'shadow'].includes(v) ? null : 'must be one of off|shadow (on is not accepted until PA-2)',
   [SettingKey.AUTO_CONFIRM_HIGH_VALUE_CENTS]: validateIntRange(10_000, 100_000_000),
   // rev v1.87⟨wishlist⟩ (§WSH.2): dominios de la tabla; `on|off` estricto (un `true` o `'ON'` no queda «pareciendo encendido»).
   [SettingKey.WISHLIST_MAX_PER_ACCOUNT]: validateIntRange(1, 200),
