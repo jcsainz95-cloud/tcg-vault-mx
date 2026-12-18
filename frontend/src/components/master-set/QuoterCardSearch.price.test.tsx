@@ -60,9 +60,9 @@ describe('QuoterCardSearch · precio BC-12', () => {
       'c4:normal': { status: 'precio_pendiente', cents: 999 },
     });
     await search();
-    await waitFor(() => expect(screen.getByText('Compra desde MX$50.00')).toBeInTheDocument(), { timeout: 3000 });
-    expect(screen.getByText('Compra MX$1,234.56')).toBeInTheDocument();
-    expect(screen.getByText('Compra MX$7.00')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Te pagamos desde MX$50.00')).toBeInTheDocument(), { timeout: 3000 });
+    expect(screen.getByText('Te pagamos MX$1,234.56')).toBeInTheDocument();
+    expect(screen.getByText('Te pagamos MX$7.00')).toBeInTheDocument();
     expect(screen.getByText('Sin precio por ahora')).toBeInTheDocument();
     expect(screen.queryByText(/MX\$9\.99|MX\$0\.00|MX\$120/)).toBeNull();
     expect(spy).toHaveBeenCalledTimes(1);
@@ -112,7 +112,7 @@ describe('QuoterCardSearch · precio BC-12', () => {
     vi.spyOn(api, 'searchBuylistCards').mockResolvedValue(page([card(1, ['normal'])]));
     planBatch({ 'c1:normal': { status: 'cotizada', cents: 500 } });
     await search();
-    await screen.findByText('Compra MX$5.00', undefined, { timeout: 3000 });
+    await screen.findByText('Te pagamos MX$5.00', undefined, { timeout: 3000 });
     expect(screen.queryByRole('button', { name: /agregar|añadir/i })).toBeNull();
   });
 
