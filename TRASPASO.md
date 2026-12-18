@@ -8,11 +8,9 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **PR #202 abierta `→ production`** (2026-12-18): §BUYLIST-BUSCAR-CARTA — el buscador de «Vender mis cartas»
-  busca también cartas y muestra «Te pagamos (desde) MX$X» (HECHOS 2026-12-18, tres filas del dueño) + menores de
-  PA-1 + NUL⇒500 en `/buylist/cards`. Sin migración. qa APROBADO, seguridad-lead APROBADO CON CONDICIONES sobre
-  fbd27cf. Falta: CI en verde ⇒ quitar borrador ⇒ avisar al dueño; tras su merge, medir producción y anotar en
-  HECHOS. #201 (PA-1) publicada 2026-12-18 15:28 UTC (`production` = 07d48d4); #200 el 2026-12-17.
+- **No hay PR abierta.** #202 (§BUYLIST-BUSCAR-CARTA: el buscador de «Vender mis cartas» busca cartas y muestra
+  «Te pagamos (desde) MX$X») publicada el 2026-12-18 19:21 UTC (`production` = 8bdc40b) y medida (HECHOS). #201
+  (PA-1) el mismo día 15:28 UTC; #200 el 2026-12-17. La rama de trabajo está al día con `production`.
 - **Después de #202:** menores en `PENDIENTES.md` (BUYLIST-BUSCAR-CARTA, CATALOGO-NUL-500, BATCH-FUGA-CURVA:
   la cotización pública revela mercado/curva/tope; avisado al dueño, sin respuesta). Pregunta al dueño BC-13
   (añadir a la lista desde la fila; por defecto NO).
