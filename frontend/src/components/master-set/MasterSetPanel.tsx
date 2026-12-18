@@ -104,6 +104,8 @@ export function MasterSetPanel({
   const isPlatform = mode === 'platform';
 
   const [selectedSet, setSelectedSet] = useState<MasterSetSummaryDTO | null>(null);
+  // §BUYLIST-BUSCAR-CARTA: filtro inicial de «Buscar carta» cuando el set se abrió desde el grupo «Cartas».
+  const [initialCardFilter, setInitialCardFilter] = useState('');
   const [openCell, setOpenCell] = useState<MasterSetCardCellDTO | null>(null);
   // §BOVEDA-DETALLE (B-1): colección de la PARTE de la celda en un master combinado (nunca el total sumado).
   const [openDetail, setOpenDetail] = useState<CellSetDetail | undefined>(undefined);
@@ -224,8 +226,10 @@ export function MasterSetPanel({
           mode={mode}
           userId={userId}
           set={selectedSet}
+          initialNameFilter={initialCardFilter}
           onBack={() => {
             setSelectedSet(null);
+            setInitialCardFilter('');
             onSetOpened?.(null);
           }}
           onOpenCell={(cell, detail) => {
@@ -256,7 +260,8 @@ export function MasterSetPanel({
         <MasterSetIndex
           mode={mode}
           userId={userId}
-          onOpenSet={(s) => {
+          onOpenSet={(s, cardFilter) => {
+            setInitialCardFilter(cardFilter ?? '');
             setSelectedSet(s);
             onSetOpened?.(s);
           }}

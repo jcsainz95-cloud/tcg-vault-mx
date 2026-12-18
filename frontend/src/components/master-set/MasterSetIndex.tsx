@@ -1,14 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   getMasterSets,
   getAdminVaultMasterSets,
   getVaultMasterSets,
-  listBuylistSets,
   type MasterSetIndexFilters,
 } from '@/lib/api';
 import type { MasterSetIndexResponse, MasterSetSort, MasterSetSummaryDTO } from '@/types/contract';
@@ -24,6 +23,7 @@ import type { MasterSetViewMode } from './mode';
 // §24 — el POZO del logo vive en su propio módulo: lo consumen la retícula (tamaño `md`) y el
 // encabezado del binder (tamaño `sm`, §24.10), y así el binder no arrastra el índice entero.
 import { SetPlate } from './SetPlate';
+import { QuoterCardSearch, CARD_SEARCH_MAX_CHARS, type QuoterCardStatus, fetchQuoterSets } from './QuoterCardSearch';
 
 const SORTS: MasterSetSort[] = ['release_desc', 'completion_asc', 'pieces_desc'];
 const PAGE_SIZE = 20;
@@ -32,7 +32,8 @@ interface Props {
   mode: MasterSetViewMode;
   /** Requerido en `user_vault_admin` (bóveda de ESE cliente). */
   userId?: string;
-  onOpenSet: (set: MasterSetSummaryDTO) => void;
+  /** `initialCardFilter`: solo lo pasa el grupo «Cartas» del cotizador (rellena «Buscar carta» del binder). */
+  onOpenSet: (set: MasterSetSummaryDTO, initialCardFilter?: string) => void;
   /**
    * §24.6 «Seleccionado / actual»: set-id que el ANFITRIÓN sabe que es el actual (p. ej. se vuelve
    * del binder con el set en la URL). Su teja gana `aria-current="true"` + subrayado 2px de acento.
@@ -48,8 +49,12 @@ interface Props {
  * el cliente. Sin inventario/bóveda: no hay completitud/piezas que agregar (van en 0/null y
  * la UI las oculta para este modo — ver `MasterSetIndex`).
  */
-async function fetchQuoterIndex(filters: MasterSetIndexFilters): Promise<MasterSetIndexResponse> {
-  const sets = await listBuylistSets();
+async function fetchQuoterIndex(
+  filters: MasterSetIndexFilters,
+  qc: QueryClient,
+): Promise<MasterSetIndexResponse> {
+  // §BUYLIST-BUSCAR-CARTA BC-6/BC-9: la misma lista cacheada (`['buylist-sets']`) la lee el grupo «Cartas».
+  const sets = await fetchQuoterSets(qc);
   const q = (filters.q ?? '').trim();
   // v1.80 (P-71): «Buscar set» casa por NOMBRE o por CÓDIGO («por» ⇒ Perfect Order), sin distinguir
   // mayúsculas — la MISMA regla (`setMatchesQuery`) que el servidor aplica en los otros tres índices.
@@ -102,8 +107,9 @@ function fetchIndex(
   mode: MasterSetViewMode,
   userId: string | undefined,
   filters: MasterSetIndexFilters,
+  qc: QueryClient,
 ): Promise<MasterSetIndexResponse> {
-  if (mode === 'quoter') return fetchQuoterIndex(filters);
+  if (mode === 'quoter') return fetchQuoterIndex(filters, qc);
   if (mode === 'user_vault_self') return getVaultMasterSets(filters);
   if (mode === 'user_vault_admin') return getAdminVaultMasterSets(userId ?? '', filters);
   return getMasterSets(filters);
@@ -116,9 +122,11 @@ function fetchIndex(
  */
 export function MasterSetIndex({ mode, userId, onOpenSet, currentSetId }: Props) {
   const t = useTranslations('masterSet');
+  const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<MasterSetSort>('release_desc');
   const [page, setPage] = useState(1);
+  const [cardStatus, setCardStatus] = useState<QuoterCardStatus>('idle');
 
   const filters: MasterSetIndexFilters = {
     q: q.trim() || undefined,
@@ -128,7 +136,7 @@ export function MasterSetIndex({ mode, userId, onOpenSet, currentSetId }: Props)
   };
   const index = useQuery({
     queryKey: ['master-sets', mode, userId ?? null, filters],
-    queryFn: () => fetchIndex(mode, userId, filters),
+    queryFn: () => fetchIndex(mode, userId, filters, qc),
   });
 
   const totalPages = index.data ? Math.max(1, Math.ceil(index.data.total / PAGE_SIZE)) : 1;
@@ -147,16 +155,19 @@ export function MasterSetIndex({ mode, userId, onOpenSet, currentSetId }: Props)
       )}
 
       <div className="flex flex-wrap items-end gap-3">
-        <Input
-          label={t('searchSet')}
-          className="w-64"
-          placeholder={t('searchSetPlaceholder')}
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setPage(1);
-          }}
-        />
+        <div className={mode === 'quoter' ? 'w-full sm:w-auto' : undefined}>
+          <Input
+            label={t(mode === 'quoter' ? 'searchSetOrCard' : 'searchSet')}
+            className="w-full sm:w-72"
+            placeholder={t(mode === 'quoter' ? 'searchSetOrCardPlaceholder' : 'searchSetPlaceholder')}
+            maxLength={mode === 'quoter' ? CARD_SEARCH_MAX_CHARS : undefined}
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
+          />
+        </div>
         {/* Ordenar por completitud/piezas no aplica en quoter (sin inventario/bóveda que agregar):
             el índice del cotizador siempre ordena por lanzamiento (server-side no hay qué elegir). */}
         {mode !== 'quoter' && (
@@ -173,6 +184,11 @@ export function MasterSetIndex({ mode, userId, onOpenSet, currentSetId }: Props)
         )}
       </div>
 
+      {/* §BUYLIST-BUSCAR-CARTA: grupo «Cartas» sobre la cuadrícula, solo en el cotizador. */}
+      {mode === 'quoter' && <QuoterCardSearch q={q} onOpenSet={onOpenSet} onStatus={setCardStatus}
+          hideWhenEmpty={index.data?.data.length === 0}
+        />}
+
       <QueryState
         isLoading={index.isLoading}
         isError={index.isError}
@@ -181,7 +197,13 @@ export function MasterSetIndex({ mode, userId, onOpenSet, currentSetId }: Props)
       >
         {index.data &&
           (index.data.data.length === 0 ? (
-            <EmptyState title={t('emptyIndexTitle')} body={t('emptyIndexBody')} />
+            // Cotizador: con cartas (o buscándolas) el vacío grande de sets parecería un fallo.
+            mode === 'quoter' && (cardStatus === 'has' || cardStatus === 'loading') ? null : (
+              <EmptyState
+                title={t(mode === 'quoter' && cardStatus === 'none' ? 'emptyIndexQuoterTitle' : 'emptyIndexTitle')}
+                body={t(mode === 'quoter' && cardStatus === 'none' ? 'emptyIndexQuoterBody' : 'emptyIndexBody')}
+              />
+            )
           ) : (
             <>
               {/* §24.4 — 2 / 3 / 4 columnas (se TOPA en 4: con 5 la placa se encoge justo donde

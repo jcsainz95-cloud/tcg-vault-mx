@@ -4,9 +4,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { Button } from '@/components/ui/Button';
-import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
+import { QueryState } from '@/components/ui/QueryState';
 import { formatMoneyCents } from '@/lib/format';
 import { getPricingTray, runTrayAction, type PricingTray, type TrayAction, type TrayRow } from '@/lib/api/pricing-tray';
+import { ApiClientError } from '@/lib/api-client';
 import { useRole } from '@/lib/role';
 import type { AppLocale } from '@/i18n/routing';
 
@@ -35,7 +36,6 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
   const tf = t as unknown as (k: string, v?: Record<string, unknown>) => string;
   const locale = useLocale() as AppLocale;
   const qc = useQueryClient();
-  const getError = useErrorMessage('operator');
   const run = useMutation({
     mutationFn: (v: { key: string; action: TrayAction }) => runTrayAction(v.action),
     onSettled: () => {
@@ -76,8 +76,15 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
     const name = c ? evStr(c, 'name') : null;
     const d = c ? evStr(c, 'publishedOn') : null;
     const label = name ? (d ? t('choose', { name, date: d.slice(0, 10) }) : t('chooseNoDate', { name })) : actionText(a.code);
-    return { a, label, aria: t('chooseAria', { label, set: rowTitle(r) }) };
+    // El botón se pinta con la fecha sin partirse (`whitespace-nowrap`); `label` queda en texto plano para el aria.
+    const node = name && d ? t.rich('chooseRich', { name, date: d.slice(0, 10), d: (chunks) => <span className="whitespace-nowrap">{chunks}</span> }) : label;
+    return { a, label, node, aria: t('chooseAria', { label, set: rowTitle(r) }) };
   });
+  /** Error del POST de una acción: texto del panel por código (nunca el inglés del servidor); genérico si el código no se conoce. */
+  const actionError = (e: unknown) => {
+    const code = e instanceof ApiClientError ? e.code : null;
+    return code && /^[A-Z0-9_]+$/.test(code) && t.has(`errorByCode.${code}`) ? t(`errorByCode.${code}`) : t('errorGeneric');
+  };
   const resolved = tray ? Object.entries(tray.autoResolved).filter(([, n]) => n > 0).map(([k, n]) => tf(`resolved.${k}`, { n })) : [];
   if (tray && tray.quiet.setsFullyLinked && tray.quiet.setsFullyLinked > 0) resolved.push(tf('resolved.setsFullyLinked', { n: tray.quiet.setsFullyLinked }));
   const quiet = tray ? [
@@ -117,9 +124,9 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
                         </div>
                         {choices(r).length > 0 ? (
                           <div className="flex w-full flex-col gap-2 sm:w-auto sm:max-w-sm" data-testid="tray-choices">
-                            {choices(r).map(({ a, label, aria }, i) => (
+                            {choices(r).map(({ a, node, aria }, i) => (
                               <Button key={`${a.path}:${i}`} size="md" variant="secondary" className="w-full text-left normal-case focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={aria} loading={pending && run.variables?.action === a} disabled={run.isPending} onClick={() => run.mutate({ key: r.key, action: a })}>
-                                <span className="break-words">{label}</span>
+                                <span className="break-words">{node}</span>
                               </Button>
                             ))}
                           </div>
@@ -135,7 +142,7 @@ function TrayBody({ q }: { q: ReturnType<typeof useQuery<PricingTray>> }) {
                           <span className="text-xs text-muted" data-testid="tray-info">{t('informative')}</span>
                         )}
                       </div>
-                      {failed && <p role="alert" className="mt-1 border-l-2 border-danger pl-2 text-sm text-danger" data-testid="tray-action-error">{getError(run.error)}</p>}
+                      {failed && <p role="alert" className="mt-1 border-l-2 border-danger pl-2 text-sm text-danger" data-testid="tray-action-error">{actionError(run.error)}</p>}
                     </li>
                   );
                 })}

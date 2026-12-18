@@ -94,7 +94,7 @@ beforeEach(() => {
  * está abierto (permite encadenar `addCard` sin re-navegar).
  */
 async function openBaseSet() {
-  const searchSet = screen.queryByLabelText('Buscar set');
+  const searchSet = screen.queryByLabelText('Buscar set o carta');
   if (!searchSet) return; // el binder ya está abierto (índice ya no está en pantalla).
   fireEvent.change(searchSet, { target: { value: 'Base' } });
   fireEvent.click(await screen.findByRole('button', { name: /Base Set/ }));
@@ -138,7 +138,7 @@ function openCart() {
 describe('BuylistView · raw = binder Master Set (mode="quoter", v1.21)', () => {
   it('sin elegir set, el binder invita a buscar uno (grid vacío honesto)', () => {
     renderWithProviders(<SellFlow />, 'es');
-    expect(screen.getByLabelText('Buscar set')).toBeInTheDocument();
+    expect(screen.getByLabelText('Buscar set o carta')).toBeInTheDocument();
   });
 
   it('cada carta lista SUS casillas de acabado (una por finish real), cada una con su estimado', async () => {
@@ -225,7 +225,7 @@ describe('BuylistView · raw = binder Master Set (mode="quoter", v1.21)', () => 
   it('una carta con un solo acabado muestra SOLO esa casilla (sin hueco vacío para los que no tiene)', async () => {
     renderWithProviders(<SellFlow />, 'es');
     // Pikachu ex (sv08, fixtures) tiene un único acabado disponible (holofoil).
-    fireEvent.change(screen.getByLabelText('Buscar set'), { target: { value: 'Surging Sparks' } });
+    fireEvent.change(screen.getByLabelText('Buscar set o carta'), { target: { value: 'Surging Sparks' } });
     fireEvent.click(await screen.findByRole('button', { name: /Surging Sparks/ }));
 
     // v1.28 (P-22): "Pikachu ex" también aparece en la vitrina Top Bounties de arriba, así que
@@ -505,7 +505,7 @@ describe('BuylistView · carrito de venta', () => {
 describe('BuylistView · v1.53 el cotizador compra RAW y solo raw (§4.40)', () => {
   it('NO existe selector de tipo de producto (con una sola opción, el control sobra)', async () => {
     renderWithProviders(<SellFlow />, 'es');
-    await screen.findByLabelText('Buscar set');
+    await screen.findByLabelText('Buscar set o carta');
     expect(screen.queryByLabelText('Tipo de producto')).not.toBeInTheDocument();
     // Y ninguna de sus opciones queda suelta en la página (ni la de sueltas).
     expect(screen.queryByRole('option', { name: 'Gradeada' })).not.toBeInTheDocument();
@@ -516,7 +516,7 @@ describe('BuylistView · v1.53 el cotizador compra RAW y solo raw (§4.40)', () 
   it('NO existe la barra de filtros del grid plano: la búsqueda es la del binder', async () => {
     renderWithProviders(<SellFlow />, 'es');
     // La que SÍ existe: «Buscar set» del índice de Master Set (mode="quoter").
-    expect(await screen.findByLabelText('Buscar set')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Buscar set o carta')).toBeInTheDocument();
     // Las que se fueron con el grid plano de graded/sealed.
     expect(screen.queryByLabelText('Filtrar por set')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Buscar carta')).not.toBeInTheDocument();
@@ -1821,7 +1821,7 @@ describe('BuylistView · §BMK teja → carrito → resumen', () => {
       if (locale === 'es') {
         await addCard('Charizard');
       } else {
-        fireEvent.change(screen.getByLabelText('Search set'), { target: { value: 'Base' } });
+        fireEvent.change(screen.getByLabelText('Search set or card'), { target: { value: 'Base' } });
         fireEvent.click(await screen.findByRole('button', { name: /Base Set/ }));
         const btn = await screen.findByRole('button', { name: /^Add Charizard \(Normal\) to the sale/ });
         await waitFor(() => expect(btn).toBeEnabled());

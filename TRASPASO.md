@@ -8,19 +8,20 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **No hay PR abierta.** #200 (PPT lote 1+1b+1c, vite 7.3.8, dos arreglos de pruebas) publicada el 2026-12-17
-  20:57 UTC (`production` = c1f2ce7) y medida (HECHOS, última fila). Impacto medido antes de publicar: 5 casillas
-  pierden precio automático, 0 piezas a la venta. La rama de trabajo ya avanzó a c1f2ce7.
-- **PPT-LOTE2-MEDIR hecho (backend d269eba; HECHOS):** M4 = 3 créditos/carta, M5 58–91 % ⇒ el Lote 2 es viable.
-  Faltan M3 y M10, que salen de dos consultas de solo lectura ya entregadas al dueño (2026-12-17) para Railway.
-- **PA-1 de §PRECIOS-AUTO listo para publicar (código en 97285fa):** sombra en `AuditLog`, `GET /admin/pricing/tray`
-  y bandeja única en M2; el empate de grupos trae un botón por candidato. Gates sobre 97285fa: qa APROBADO
-  (05e375e) y seguridad-lead APROBADO CON CONDICIONES (c739b0d). Sin migración, 0 efecto en precios. Menores en
-  `PENDIENTES.md` PA1-MENORES (caducan 2027-01-31).
-- **Siguiente:** PR `→ production` con PA-1 (abrirla, suscribirse y vigilar CI; el botón es del dueño). Tras
-  publicar: medir producción, fila en HECHOS, y correr PA-1a (`backend/scripts/pa1a-replay-confirmed.ts`, solo
-  lectura) antes de PA-2. Después: construir el Lote 2 de PPT (contrato listo; mediciones M4/M5 favorables).
-- **Pendiente del dueño (no bloquea PA-1):** tres preguntas de §PRECIOS-AUTO (anexo, sección E), planteadas el
+- **PR #202 abierta `→ production`** (2026-12-18): §BUYLIST-BUSCAR-CARTA — el buscador de «Vender mis cartas»
+  busca también cartas y muestra «Te pagamos (desde) MX$X» (HECHOS 2026-12-18, tres filas del dueño) + menores de
+  PA-1 + NUL⇒500 en `/buylist/cards`. Sin migración. qa APROBADO, seguridad-lead APROBADO CON CONDICIONES sobre
+  fbd27cf. Falta: CI en verde ⇒ quitar borrador ⇒ avisar al dueño; tras su merge, medir producción y anotar en
+  HECHOS. #201 (PA-1) publicada 2026-12-18 15:28 UTC (`production` = 07d48d4); #200 el 2026-12-17.
+- **Después de #202:** menores en `PENDIENTES.md` (BUYLIST-BUSCAR-CARTA, CATALOGO-NUL-500, BATCH-FUGA-CURVA:
+  la cotización pública revela mercado/curva/tope; avisado al dueño, sin respuesta). Pregunta al dueño BC-13
+  (añadir a la lista desde la fila; por defecto NO).
+- **Motor de precios, siguiente:** PA-1a (réplica contra lo que el dueño ya confirmó; `backend/scripts/
+  pa1a-replay-confirmed.ts` necesita la BD de producción, que no tenemos: arquitecto debe decir cómo medirla)
+  y luego PA-2. Lote 2 de PPT: mediciones M4/M5 favorables (HECHOS); faltan M3 y M10, que salen de dos consultas
+  de solo lectura entregadas al dueño el 2026-12-17 (`q/ppt30_m3.sql`, `q/ppt30_m10.sql` en el scratchpad; si se
+  perdieron, backend las regenera) y aún sin respuesta.
+- **Pendiente del dueño (no bloquea):** tres preguntas de §PRECIOS-AUTO (anexo, sección E), planteadas el
   2026-12-17 sin respuesta; valen los valores por defecto: (1) raras casi sin valor siguen retenidas (recomendado:
   publicarlas a MX$25 si dos mercados coinciden; solo con su sí → PA-4); (2) tope MX$3 000 para detener caras
   recién enlazadas con una sola fuente; (3) un correo diario 12:00 CDMX, lunes siempre. También: correr en Railway

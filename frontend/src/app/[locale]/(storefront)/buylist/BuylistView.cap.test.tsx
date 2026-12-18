@@ -19,7 +19,7 @@ vi.mock('@/i18n/navigation', () => ({
  * esa carta (1 ítem) y, si viene `atCap`, se muestra el aviso del cotizador (mismo copy que el carrito).
  */
 async function addCharizard() {
-  fireEvent.change(screen.getByLabelText('Buscar set'), { target: { value: 'Base' } });
+  fireEvent.change(screen.getByLabelText('Buscar set o carta'), { target: { value: 'Base' } });
   fireEvent.click(await screen.findByRole('button', { name: /Base Set/ }));
   const add = await screen.findByRole('button', { name: /^Agregar Charizard \(Normal\) a la venta/ });
   await waitFor(() => expect(add).toBeEnabled());
@@ -60,7 +60,7 @@ describe('§FOTO-STOCK · binder agrega con quote/batch de la carta (FS-28)', ()
 
   it('si quote/batch falla, la carta queda en el carrito y no hay aviso (la puerta real es el 409 del envío)', async () => {
     renderWithProviders(<BuylistView />, 'en');
-    fireEvent.change(screen.getByLabelText('Search set'), { target: { value: 'Base' } });
+    fireEvent.change(screen.getByLabelText('Search set or card'), { target: { value: 'Base' } });
     fireEvent.click(await screen.findByRole('button', { name: /Base Set/ }));
     const add = await screen.findByRole('button', { name: /^Add Charizard \(Normal\)/ });
     await waitFor(() => expect(add).toBeEnabled());

@@ -73,7 +73,7 @@ function mockServer(on: boolean) {
 }
 
 async function openBaseSet() {
-  const searchSet = screen.queryByLabelText('Buscar set');
+  const searchSet = screen.queryByLabelText('Buscar set o carta');
   if (!searchSet) return;
   fireEvent.change(searchSet, { target: { value: 'Base' } });
   fireEvent.click(await screen.findByRole('button', { name: /Base Set/ }));

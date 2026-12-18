@@ -381,7 +381,7 @@ test.describe('§MIV · MIV-E1 — mercado con IVA en la tienda (criterio 869)',
 
     await test.step('(e) «Vender»: la MISMA carta cotiza con el mercado SIN IVA (el guardado)', async () => {
       await page.goto('/es/buylist');
-      await page.getByLabel(t('es', 'masterSet.searchSet')).fill(c.setName.split(' ')[0]);
+      await page.getByLabel(t('es', 'masterSet.searchSetOrCard')).fill(c.setName.split(' ')[0]);
       await page.getByRole('button', { name: new RegExp(esc(c.setName)) }).first().click();
       const aria = new RegExp(
         `^${esc(t('es', 'masterSet.quoterAddAriaMarket', { name: c.name, finish: t('es', `finish.${c.finish}`), market: '\u0001', price: '\u0002' }))}$`

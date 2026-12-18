@@ -784,7 +784,7 @@ describe('Master Set · mode="quoter" (cotizador unificado con el binder de Mast
       />,
       'es',
     );
-    fireEvent.change(await screen.findByLabelText('Buscar set'), { target: { value: 'Quoter' } });
+    fireEvent.change(await screen.findByLabelText('Buscar set o carta'), { target: { value: 'Quoter' } });
     fireEvent.click(await screen.findByRole('button', { name: /Quoter Set/ }));
   }
 
@@ -813,7 +813,7 @@ describe('Master Set · mode="quoter" (cotizador unificado con el binder de Mast
     mockDeterministicQuotes();
 
     renderWithProviders(<MasterSetPanel mode="quoter" />, 'es');
-    fireEvent.change(await screen.findByLabelText('Buscar set'), { target: { value: 'Quoter' } });
+    fireEvent.change(await screen.findByLabelText('Buscar set o carta'), { target: { value: 'Quoter' } });
     fireEvent.click(await screen.findByRole('button', { name: /Quoter Set/ }));
 
     // Dos casillas independientes, cada una con su propio precio cotizado.
@@ -888,7 +888,7 @@ describe('Master Set · mode="quoter" (cotizador unificado con el binder de Mast
     mockDeterministicQuotes();
 
     renderWithProviders(<MasterSetPanel mode="quoter" />, 'es');
-    fireEvent.change(await screen.findByLabelText('Buscar set'), { target: { value: 'Quoter' } });
+    fireEvent.change(await screen.findByLabelText('Buscar set o carta'), { target: { value: 'Quoter' } });
     fireEvent.click(await screen.findByRole('button', { name: /Quoter Set/ }));
 
     expect(
@@ -1227,7 +1227,7 @@ describe('Master Set · mode="quoter" (cotizador unificado con el binder de Mast
 
     const onAddToSellCart = vi.fn();
     renderWithProviders(<MasterSetPanel mode="quoter" onAddToSellCart={onAddToSellCart} />, 'es');
-    fireEvent.change(await screen.findByLabelText('Buscar set'), { target: { value: 'Quoter' } });
+    fireEvent.change(await screen.findByLabelText('Buscar set o carta'), { target: { value: 'Quoter' } });
     fireEvent.click(await screen.findByRole('button', { name: /Quoter Set/ }));
 
     fireEvent.click(
@@ -1267,7 +1267,7 @@ describe('Master Set · mode="quoter" (cotizador unificado con el binder de Mast
     mockDeterministicQuotes();
 
     const { container } = renderWithProviders(<MasterSetPanel mode="quoter" />, 'es');
-    fireEvent.change(await screen.findByLabelText('Buscar set'), { target: { value: 'Quoter' } });
+    fireEvent.change(await screen.findByLabelText('Buscar set o carta'), { target: { value: 'Quoter' } });
     fireEvent.click(await screen.findByRole('button', { name: /Quoter Set/ }));
     await screen.findByLabelText('Buscar carta');
 

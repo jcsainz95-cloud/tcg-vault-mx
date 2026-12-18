@@ -30,6 +30,7 @@ import type {
 } from '@/types/contract';
 import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents } from '@/lib/format';
+import { composeVariantQuote } from '@/lib/api/buylist-variant-quote';
 import { CostCellBadge } from './CostView';
 import { visibleMarketCents } from '@/lib/sell-market';
 import { compareCardNumber, deriveNumberParts } from '@/lib/cardOrder';
@@ -94,6 +95,8 @@ const separateQuoteKey = (cardId: string, productId: number, finish: Finish) =>
 
 interface Props {
   mode: MasterSetViewMode;
+  /** §BUYLIST-BUSCAR-CARTA: valor inicial de «Buscar carta» (solo quoter; lo pone el grupo «Cartas» del índice). */
+  initialNameFilter?: string;
   /** Requerido en `user_vault_admin`. */
   userId?: string;
   set: MasterSetSummaryDTO;
@@ -234,19 +237,7 @@ async function fetchQuoterBinder(
     const display = displayFinishesOf(c);
     const variants: MasterSetVariantDTO[] = availableFinishes.map((f) => {
       const r = quoteByKey.get(`${c.id}:${f}`);
-      const quote = r && r.ok
-        ? {
-            status: r.quote.status,
-            quotedPriceCents: r.quote.quotedPriceCents,
-            rarity: r.rarity,
-            priceBasis: r.priceBasis,
-            referencePrice: r.referencePrice,
-            ...(r.offers ? { offers: r.offers } : {}),
-            ...(r.spanishEligible != null ? { spanishEligible: r.spanishEligible } : {}),
-            ...(r.stampOptions?.length ? { stampOptions: r.stampOptions } : {}),
-            ...(r.versions ? { versions: r.versions } : {}),
-          }
-        : null;
+      const quote = composeVariantQuote(r);
       return { finish: f, count: 0, covered: quote != null, buyable: undefined, quote, displayed: display.includes(f) };
     });
     // v1.22: las claves de orden vienen del CardDTO (columnas de `Card`, M-26). Si el backend aún
@@ -318,7 +309,7 @@ function fetchBinder(
  * `availableFinishes`, orden canónico: normal a la izquierda, reverse holo a la derecha); el
  * contador «X/Y» cuenta variantes. Prohibida la casilla de relleno.
  */
-export function MasterSetBinder({ mode, userId, set, onBack, onOpenCell, onAddVariant, onAddProduct, onOpenVariant, onCanonicalResolved, isInCart, cartLanguage, spanishEnabled, leagueEnabled, onOpenCart }: Props) {
+export function MasterSetBinder({ mode, initialNameFilter, userId, set, onBack, onOpenCell, onAddVariant, onAddProduct, onOpenVariant, onCanonicalResolved, isInCart, cartLanguage, spanishEnabled, leagueEnabled, onOpenCart }: Props) {
   const t = useTranslations('masterSet');
   const tFinish = useTranslations('finish');
   const isQuoter = mode === 'quoter';
@@ -327,7 +318,7 @@ export function MasterSetBinder({ mode, userId, set, onBack, onOpenCell, onAddVa
   const [onlySecret, setOnlySecret] = useState(false);
   // "Buscar carta" (SOLO quoter): el cotizador busca por nombre/número DENTRO del set elegido
   // (el índice de sets ya cubre "Filtrar por set"; ver mode.ts).
-  const [nameFilter, setNameFilter] = useState('');
+  const [nameFilter, setNameFilter] = useState(initialNameFilter ?? '');
   // §BUYLIST-429 (I-1): la espera vive FUERA del componente, por modo+set, y sobrevive al remontaje.
   const waitKey = `${mode}:${set.setId}`;
   const waitUntil = useRateLimitWaitUntil(waitKey);

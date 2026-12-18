@@ -294,6 +294,28 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
       await dropPieces([tie]);
     });
 
+    it('PA1-MENORES: empate de 4 grupos ⇒ la fila g3_tie trae EXACTAMENTE 3 actions (tope de price-tray.service.ts), ni 4 ni 5', async () => {
+      const Gs = [987_111, 987_112, 987_113, 987_114];
+      const four = Gs.map((groupId, i) => ({ groupId, name: `Tie4 ${'ABCD'[i]} ${run}`, publishedOn: `2004-11-0${i + 1}T00:00:00` }));
+      const inFour = (g: number) => Gs.includes(g);
+      const tcg4 = {
+        getProducts: async (g: number) => (inFour(g) ? Array.from({ length: 30 }, (_v, i) => ({ productId: 5000 + i, name: nm(i), number: String(i + 1) })) : []),
+        getPrices: async (g: number) => (inFour(g) ? Array.from({ length: 30 }, (_v, i) => ({ productId: 5000 + i, subTypeName: 'Normal', marketPrice: 1.5 })) : []),
+      };
+      const sh4 = new AutoConfirmShadowService(prisma, new AuditService(prisma), tcg4 as never, fx as never, settings as never);
+      const tie4 = await mkSet('pa1m-tie4', 30, { name: `Tie4 ${run}` });
+      await mkPiece(tie4);
+      mode = 'shadow';
+      await sh4.run(four, { onlySetIds: [tie4], retryDelayMs: 0 });
+      expect(((await verdicts(tie4))[0].after as { reasonCode: string }).reasonCode).toBe('g3_tie');
+      const row = (await tray.build()).needsOwner.find((r) => r.key === `group:${tie4}`)!;
+      expect(row).toMatchObject({ reasonCode: 'g3_tie', action: null });
+      expect((row.evidence as { candidates: unknown[] }).candidates).toHaveLength(4);
+      expect(row.actions).toHaveLength(3);
+      await prisma.auditLog.deleteMany({ where: { action: AUTO_CONFIRM_SHADOW_ACTION, entityId: tie4 } });
+      await dropPieces([tie4]);
+    });
+
     it('B2: set con cartas sin ligar y 0 piezas ⇒ no sale; con una pieza en revisión ⇒ `unlinked_on_sale`; promo y not_in_provider ⇒ solo cuentan en quiet', async () => {
       const noPieces = await mkSet('nopieces', 3);
       const withPieces = await mkSet('withpieces', 3);
