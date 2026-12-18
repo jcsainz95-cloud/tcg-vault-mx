@@ -224,7 +224,7 @@ describe('P71-F3 · «Buscar set» del cotizador casa también por código', () 
     vi.spyOn(api, 'listBuylistSets').mockResolvedValue(SETS);
     renderWithProviders(<MasterSetPanel mode="quoter" onAddToSellCart={vi.fn()} />, 'es');
     await screen.findByRole('button', { name: /Black Star Promos/ });
-    fireEvent.change(screen.getByLabelText('Buscar set'), { target: { value: 'por' } });
+    fireEvent.change(screen.getByLabelText('Buscar set o carta'), { target: { value: 'por' } });
     expect(await screen.findByRole('button', { name: /Perfect Order/ })).toBeInTheDocument();
     // Ni TWM ni «Black Star Promos» casan («promos» contiene «pro», no «por»; su código es null).
     expect(screen.queryByRole('button', { name: /Twilight Masquerade/ })).toBeNull();
@@ -235,10 +235,10 @@ describe('P71-F3 · «Buscar set» del cotizador casa también por código', () 
     vi.spyOn(api, 'listBuylistSets').mockResolvedValue(SETS);
     renderWithProviders(<MasterSetPanel mode="quoter" onAddToSellCart={vi.fn()} />, 'es');
     await screen.findByRole('button', { name: /Black Star Promos/ });
-    fireEvent.change(screen.getByLabelText('Buscar set'), { target: { value: 'tWm' } });
+    fireEvent.change(screen.getByLabelText('Buscar set o carta'), { target: { value: 'tWm' } });
     expect(await screen.findByRole('button', { name: /Twilight Masquerade/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Perfect Order/ })).toBeNull();
-    fireEvent.change(screen.getByLabelText('Buscar set'), { target: { value: 'black star' } });
+    fireEvent.change(screen.getByLabelText('Buscar set o carta'), { target: { value: 'black star' } });
     expect(await screen.findByRole('button', { name: /Black Star Promos/ })).toBeInTheDocument();
   });
 });

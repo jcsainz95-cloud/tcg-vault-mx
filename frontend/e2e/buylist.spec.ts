@@ -28,7 +28,7 @@ import { chooseNeighborhood } from './utils/address';
  * mock (`Base Set`) como contra el seed real (`E2E Base Set`, §4.22e). No-op si ya está abierto.
  */
 async function openBaseSet(page: Page) {
-  const searchSet = page.getByLabel(t('es', 'masterSet.searchSet'));
+  const searchSet = page.getByLabel(t('es', 'masterSet.searchSetOrCard'));
   if ((await searchSet.count()) === 0) return; // binder ya abierto
   await searchSet.fill('Base');
   await page.getByRole('button', { name: /Base Set/ }).first().click();
@@ -222,7 +222,7 @@ test.describe('buylist · raw = binder Master Set (mode="quoter") + drawer del c
   }) => {
     await page.goto('/es/buylist');
     // El binder (la única búsqueda del cotizador) ya está en pantalla…
-    await expect(page.getByLabel(t('es', 'masterSet.searchSet'))).toBeVisible();
+    await expect(page.getByLabel(t('es', 'masterSet.searchSetOrCard'))).toBeVisible();
     // …y el selector de tipo, con sus dos opciones prohibidas, no existe en ninguna forma.
     await expect(page.getByLabel('Tipo de producto')).toHaveCount(0);
     await expect(page.getByRole('option', { name: 'Gradeada' })).toHaveCount(0);
@@ -520,7 +520,7 @@ test.describe('buylist · cotizador v2: FAB + drawer del carrito (Stream C, P-14
     await page.goto('/es/buylist');
 
     // Binder quoter (raw, default): elegir Base Set desde su propio índice «Buscar set».
-    await page.getByLabel(t('es', 'masterSet.searchSet')).fill('Base');
+    await page.getByLabel(t('es', 'masterSet.searchSetOrCard')).fill('Base');
     await page.getByRole('button', { name: /Base Set/ }).first().click();
 
     // Teja de la variante Reverse Holo: banda de acabado (P-14, §18.3) + botón Agregar

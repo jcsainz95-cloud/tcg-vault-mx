@@ -3055,9 +3055,11 @@ export interface BuylistCardsFilters {
  */
 export async function searchBuylistCards(
   filters: BuylistCardsFilters = {},
+  opts: { signal?: AbortSignal } = {},
 ): Promise<Paginated<CardDTO>> {
   if (!(MOCKS_BUILD && config.useMocks)) {
     return apiRequest<Paginated<CardDTO>>('/buylist/cards', {
+      signal: opts.signal,
       query: {
         setId: filters.setId,
         q: filters.q,

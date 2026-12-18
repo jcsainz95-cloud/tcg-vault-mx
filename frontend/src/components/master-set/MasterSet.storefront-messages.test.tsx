@@ -38,7 +38,7 @@ async function missingIn(mode: MasterSetViewMode): Promise<{ missing: string[]; 
       </NextIntlClientProvider>
     </QueryClientProvider>,
   );
-  fireEvent.change(await screen.findByLabelText('Buscar set'), { target: { value: 'Base' } });
+  fireEvent.change(await screen.findByLabelText(mode === 'quoter' ? 'Buscar set o carta' : 'Buscar set'), { target: { value: 'Base' } });
   fireEvent.click(await screen.findByRole('button', { name: /Base Set/ }));
   await screen.findByRole('heading', { level: 2, name: 'Base Set' });
   await screen.findAllByText('#4');

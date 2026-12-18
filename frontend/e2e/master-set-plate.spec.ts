@@ -107,7 +107,7 @@ async function stubSetLogos(page: Page): Promise<LogoStub> {
 /** Índice de sets del cotizador (`MasterSetIndex` mode="quoter"), sin auth. */
 async function openSetIndex(page: Page) {
   await page.goto('/es/buylist');
-  await expect(page.getByLabel(t('es', 'masterSet.searchSet'))).toBeVisible();
+  await expect(page.getByLabel(t('es', 'masterSet.searchSetOrCard'))).toBeVisible();
   const plates = page.getByTestId('set-plate');
   await expect(plates.first()).toBeVisible();
   // `loading="lazy"`: lo que está fuera del viewport no descarga. Se recorren todas para que las

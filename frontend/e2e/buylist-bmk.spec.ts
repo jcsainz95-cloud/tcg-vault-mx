@@ -50,7 +50,7 @@ function toCents(money: string): number {
 }
 
 async function openBaseSet(page: Page) {
-  const searchSet = page.getByLabel(t('es', 'masterSet.searchSet'));
+  const searchSet = page.getByLabel(t('es', 'masterSet.searchSetOrCard'));
   await searchSet.fill('Base');
   await page.getByRole('button', { name: /Base Set/ }).first().click();
   // El lote de cotizaciones tiene que resolver antes de leer cualquier teja.

@@ -123,11 +123,13 @@
 - Mock: `localStorage['tcg.mock.pricePending']` (JSON de ids) en `getGuestCheckoutQuote` (`lib/api.ts`) ⇒ 422 con `details.items`.
 - Pruebas: `CheckoutPricePending.ppt28.test.tsx` 3/3 (mutación «ignorar details.items» ⇒ 3/3 rojas); `e2e/checkout-price-pending.spec.ts` (390 y 1280) ×3 verde. mockOnly +2 (188→190, ficheros 43→44): devops actualiza baseline.
 
-## PRECIOS-AUTO PA-1 (frontend) — 2026-12-17 · local, sin push · rechazo Q2 de QA corregido, pendiente re-gate
-- `PricingTraySection.tsx` (arriba de M2, super_admin, solo lectura) consume `GET /admin/pricing/tray` (`lib/api/pricing-tray.ts`): carga, error, ≤ 20 + «y N más», vacío fijo «Nada pendiente», resumen «resuelto solo» (`autoResolved` + `setsFullyLinked`) y «sin acción tuya» (`quiet` incl. `groupsNoStock`), sin ceros. `evidence.pieces` se pinta si viene.
-- Fila con `actions` (empate `g3_tie`, `action:null`) ⇒ UN botón por elemento «Elegir: <candidato> · <fecha>» (casado por `body.groupId`), nombre accesible único con el set, 44 px, apilados a 390 px; cada POST usa su `path`/`body` (mismo validador). `open_exceptions` eliminado (0 enlaces a `/admin/m2`); `open_inventory` GET sigue como enlace. Fila sin `action` ni `actions` ⇒ informativa. `quiet.groupsNoCandidates` en el resumen (oculto en 0). Textos `admin.m2.tray.*` ES/EN.
-- Duplicado: `UnlinkedPriceFallback.tsx` (en `CatalogSyncSection`) retira `UnlinkedPriceNotice` mientras la bandeja cargue/esté viva; la muestra solo si `/tray` falla o el rol no es super_admin. E2E `admin-m2-link-repair` coherente (en MOCKS `/tray` no tiene mock ⇒ respaldo visible); censo de skips sin cambio.
-- Pruebas: bandeja 21/21 y m2 + i18n-parity 1051/1051 (38 archivos); mutación «siempre `actions[0]`» ⇒ 1 roja, restaurada; tsc 0 errores; lint 0 errores (1 aviso previo ajeno); capturas `pa1/tray-{1366,390}.png` (sin desborde).
+## §BUYLIST-BUSCAR-CARTA + menores PA1 (frontend) — 2026-12-18 · local, sin push · pendiente gate qa + seguridad-lead
+- `QuoterCardSearch.tsx` (nuevo) bajo el campo único «Buscar set o carta» de `MasterSetIndex` (solo `quoter`; otros modos igual): ≥ 3 letras, 350 ms, cancela la anterior (`searchBuylistCards(…, {signal})`), `pageSize=8`, «hay más» si `total > data.length`, sin precio; sets de `['buylist-sets']` compartido con el índice; carta de set ausente no sale (BC-6); las sin precio SÍ salen (BC-7 nuevo). 429: aviso con cuenta atrás (`withRateLimitRetry`, ≤ 3 reintentos).
+- Toque ⇒ `onOpenSet(set, número|nombre)` ⇒ `MasterSetPanel` ⇒ prop `initialNameFilter` de `MasterSetBinder` (reutiliza `addFromMasterSet`, sin lógica de precio).
+- Consume de `GET /buylist/cards`: `id, name, number, setId, setPtcgoCode, imageSmallUrl` (+ `total`).
+- Menores PA1: `g3_tie` sin número fijo; error del POST por código (`tray.errorByCode`/`errorGeneric`); prueba del tope 3; fecha de «Elegir» con `whitespace-nowrap`.
+- Pruebas: `QuoterCardSearch.test.tsx` 9/9; bandeja 25/25; master-set+buylist+m1+m2 verde; i18n-parity, tsc, lint 0; mutaciones (mín. 3 letras→1, `.slice(0,3)`→5) ⇒ 1 roja c/u, restauradas; censo e2e en baseline. Capturas 390/1366 en scratchpad `bc/` (datos simulados).
+- NO MEDIDO: red real, lector de pantalla, contraste numérico, BCA-3/4 con precios reales. Con cartas y 0 sets se ve «Sin sets» bajo el grupo.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

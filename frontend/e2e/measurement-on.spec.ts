@@ -363,7 +363,7 @@ test.describe('C-F5 · /buylist → paso de crear (CLABE/INE)', () => {
       .toBe(true);
     await settle(page);
 
-    await page.getByLabel(t('es', 'masterSet.searchSet')).fill('Base');
+    await page.getByLabel(t('es', 'masterSet.searchSetOrCard')).fill('Base');
     await page.getByRole('button', { name: /Base Set/ }).first().click();
     await page.getByRole('button', { name: /^Agregar Charizard \(Normal\) a la venta/ }).click();
     const trigger = page.getByTestId('sell-cart-fab').or(page.getByTestId('sell-cart-bar-open')).filter({ visible: true });

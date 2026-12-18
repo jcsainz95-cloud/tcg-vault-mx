@@ -180,6 +180,44 @@ describe('PricingTraySection (PA-1)', () => {
     await screen.findByTestId('tray-rows');
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
+  it('PA1-S4: el lector recorta a 3 botones aunque el servidor mande 5 candidatos', async () => {
+    const mk = (i: number) => ({ code: 'confirm_group', method: 'POST', path: `/admin/catalog/link-exceptions/t-${i}/confirm`, body: { groupId: i } });
+    const t = tieRow({ actions: [1, 2, 3, 4, 5].map(mk) });
+    load(raw(0, { needsOwner: [t] }));
+    renderWithProviders(<PricingTraySection />);
+    await screen.findByTestId('tray-rows');
+    expect(screen.getAllByRole('button')).toHaveLength(3);
+  });
+  it('PA1-menor: la fecha del botón Elegir no se parte (nowrap) y el texto sigue igual', async () => {
+    load(raw(0, { needsOwner: [tieRow()] }));
+    renderWithProviders(<PricingTraySection />);
+    await screen.findByTestId('tray-rows');
+    const btn = screen.getAllByRole('button')[0];
+    expect(btn.textContent).toBe('Elegir: Base Set (Shadowless) · 1999-01-09');
+    const date = Array.from(btn.querySelectorAll('span.whitespace-nowrap')).find((n) => n.textContent === '1999-01-09');
+    expect(date).toBeTruthy();
+  });
+  it('PA1-menor: el error del POST sale en español por código; desconocido ⇒ texto genérico (nunca el inglés del servidor)', async () => {
+    load(raw(0, { needsOwner: [group(0)] }));
+    const act = vi.spyOn(tray, 'runTrayAction').mockRejectedValueOnce(new ApiClientError(404, { code: 'NOT_FOUND', message: 'Exception not found' }))
+      .mockRejectedValueOnce(new ApiClientError(500, { code: 'WEIRD_CODE', message: 'Something broke in English' }));
+    renderWithProviders(<PricingTraySection />);
+    await screen.findByTestId('tray-rows');
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar grupo/ }));
+    expect(await screen.findByText('Este set ya no está pendiente. Recarga la bandeja.')).toBeInTheDocument();
+    expect(screen.queryByText(/Exception not found/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar grupo/ }));
+    expect(await screen.findByText('No se pudo aplicar la acción. Intenta de nuevo en un momento.')).toBeInTheDocument();
+    expect(screen.queryByText(/Something broke/)).toBeNull();
+    expect(act).toHaveBeenCalledTimes(2);
+  });
+  it('PA1-menor: el motivo del empate no fija un número de grupos', async () => {
+    load(raw(0, { needsOwner: [tieRow()] }));
+    renderWithProviders(<PricingTraySection />);
+    await screen.findByTestId('tray-rows');
+    expect(screen.getByTestId('tray-reason').textContent).toMatch(/varios grupos/);
+    expect(screen.getByTestId('tray-reason').textContent).not.toMatch(/dos grupos/);
+  });
   it('PA-1: fila sin action ni actions se tolera como informativa', async () => {
     load(raw(0, { needsOwner: [tieRow({ actions: [] })] }));
     renderWithProviders(<PricingTraySection />);

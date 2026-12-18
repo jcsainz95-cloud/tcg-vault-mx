@@ -54,7 +54,7 @@ beforeEach(() => {
 });
 
 async function addCharizardAndSubmit() {
-  fireEvent.change(screen.getByLabelText('Buscar set'), { target: { value: 'Base' } });
+  fireEvent.change(screen.getByLabelText('Buscar set o carta'), { target: { value: 'Base' } });
   fireEvent.click(await screen.findByRole('button', { name: /Base Set/ }));
   const add = await screen.findByRole('button', { name: /^Agregar Charizard \(Normal\) a la venta/ });
   await waitFor(() => expect(add).toBeEnabled());

@@ -10,7 +10,7 @@ import { credentialsFor, IS_REAL, mockOnly, MONEY_RE, reserveLoginSlot } from '.
  * Helpers copiados de `buylist.spec.ts` (allí son locales al módulo).
  */
 async function openBaseSet(page: Page) {
-  const searchSet = page.getByLabel(t('es', 'masterSet.searchSet'));
+  const searchSet = page.getByLabel(t('es', 'masterSet.searchSetOrCard'));
   if ((await searchSet.count()) === 0) return;
   await searchSet.fill('Base');
   await page.getByRole('button', { name: /Base Set/ }).first().click();

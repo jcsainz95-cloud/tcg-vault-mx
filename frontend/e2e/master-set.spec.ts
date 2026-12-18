@@ -74,7 +74,7 @@ async function stubFixtureImages(page: Page) {
 async function openQuoterSet(page: Page, setName: string): Promise<Locator> {
   await page.goto('/es/buylist');
   // El índice de sets del binder (mode="quoter") trae su propio "Buscar set".
-  await page.getByLabel(t('es', 'masterSet.searchSet')).fill(setName);
+  await page.getByLabel(t('es', 'masterSet.searchSetOrCard')).fill(setName);
   await page.getByRole('button', { name: new RegExp(setName) }).first().click();
   // La cuadrícula del set es la lista con aria-label del binder compartido.
   const grid = page.getByRole('list', { name: t('es', 'masterSet.binderGridLabel') });
