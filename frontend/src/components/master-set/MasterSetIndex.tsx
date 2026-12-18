@@ -185,7 +185,9 @@ export function MasterSetIndex({ mode, userId, onOpenSet, currentSetId }: Props)
       </div>
 
       {/* §BUYLIST-BUSCAR-CARTA: grupo «Cartas» sobre la cuadrícula, solo en el cotizador. */}
-      {mode === 'quoter' && <QuoterCardSearch q={q} onOpenSet={onOpenSet} onStatus={setCardStatus} />}
+      {mode === 'quoter' && <QuoterCardSearch q={q} onOpenSet={onOpenSet} onStatus={setCardStatus}
+          hideWhenEmpty={index.data?.data.length === 0}
+        />}
 
       <QueryState
         isLoading={index.isLoading}
@@ -198,7 +200,7 @@ export function MasterSetIndex({ mode, userId, onOpenSet, currentSetId }: Props)
             // Cotizador: con cartas (o buscándolas) el vacío grande de sets parecería un fallo.
             mode === 'quoter' && (cardStatus === 'has' || cardStatus === 'loading') ? null : (
               <EmptyState
-                title={t('emptyIndexTitle')}
+                title={t(mode === 'quoter' && cardStatus === 'none' ? 'emptyIndexQuoterTitle' : 'emptyIndexTitle')}
                 body={t(mode === 'quoter' && cardStatus === 'none' ? 'emptyIndexQuoterBody' : 'emptyIndexBody')}
               />
             )

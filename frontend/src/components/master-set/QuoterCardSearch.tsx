@@ -51,6 +51,8 @@ interface Props {
   onOpenSet: (set: MasterSetSummaryDTO, initialCardFilter?: string) => void;
   /** Estado de la búsqueda de cartas para que el índice decida si muestra su vacío de sets. */
   onStatus?: (status: QuoterCardStatus) => void;
+  /** El índice ya muestra su vacío único (0 sets y 0 cartas): este grupo no repite el aviso. */
+  hideWhenEmpty?: boolean;
 }
 
 /** idle = <3 letras o error; loading = escribiendo/cargando; has = ≥1 carta; none = terminó sin cartas. */
@@ -60,7 +62,7 @@ export type QuoterCardStatus = 'idle' | 'loading' | 'has' | 'none';
  * Grupo «Cartas» del primer buscador de Compra. Solo busca; NO muestra precio ni añade a la lista:
  * al tocar una fila abre el binder del set con el filtro puesto y ahí viven selector y «Agregar».
  */
-export function QuoterCardSearch({ q, onOpenSet, onStatus }: Props) {
+export function QuoterCardSearch({ q, onOpenSet, onStatus, hideWhenEmpty }: Props) {
   const t = useTranslations('masterSet');
   const qc = useQueryClient();
   const term = q.trim();
@@ -104,7 +106,7 @@ export function QuoterCardSearch({ q, onOpenSet, onStatus }: Props) {
     onStatus?.(status);
   }, [status, onStatus]);
 
-  if (short) return null;
+  if (short || (hideWhenEmpty && status === 'none')) return null;
 
   return (
     <section aria-labelledby="quoter-card-search-title" className="flex flex-col gap-2">

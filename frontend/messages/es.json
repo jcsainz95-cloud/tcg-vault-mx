@@ -903,6 +903,7 @@
     "next": "Siguiente",
     "emptyIndexTitle": "Sin sets",
     "emptyIndexBody": "No hay sets que coincidan con tu búsqueda.",
+    "emptyIndexQuoterTitle": "Sin resultados",
     "emptyIndexQuoterBody": "No encontramos sets ni cartas con ese nombre.",
     "backToIndex": "Sets",
     "binderGridLabel": "Cuadrícula del set",

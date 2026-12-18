@@ -46,7 +46,7 @@ async function shot(page: Page, name: string) {
 async function openDrawer(page: Page, cardName: RegExp) {
   await loginAs(page, 'admin');
   await page.goto('/es/admin/m1');
-  await page.getByLabel(t('es', 'masterSet.searchSetOrCard')).fill('Surging Sparks');
+  await page.getByLabel(t('es', 'masterSet.searchSet')).fill('Surging Sparks');
   await page.getByRole('button', { name: /Surging Sparks/ }).first().click();
   const grid = page.getByRole('list', { name: t('es', 'masterSet.binderGridLabel') });
   await expect(grid).toBeVisible();
