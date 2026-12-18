@@ -123,6 +123,22 @@ describe('E2E — §BUYLIST-BUSCAR-CARTA: GET /buylist/cards?q= como buscador de
     expect(over.body.total).toBe(1010);
   });
 
+  it('BCA-6 / BC-S1: un carácter NUL en q, setId o rarity NO da 500 (Postgres lo rechaza): responde 200 con la búsqueda sin el NUL; /buylist/sets sigue 200', async () => {
+    const clean = await qq('char'); // referencia: lo que devuelve «char» sin NUL
+    expect(clean.status).toBe(200);
+    for (const qs of ['q=char%00zard', 'q=%00', `q=${encodeURIComponent(NAME)}%00`, `setId=${setId}%00`, 'setId=%00', 'rarity=Com%00mon', 'rarity=%00']) {
+      const r = await get(`${qs}&pageSize=8&page=1`);
+      expect({ qs, status: r.status }).toEqual({ qs, status: 200 });
+      expect(Array.isArray(r.body.data)).toBe(true);
+    }
+    // El NUL se limpia (no cambia el sentido de la búsqueda): «Zorvakel…\0» encuentra lo mismo que sin NUL.
+    const withNul = await get(`q=${encodeURIComponent(NAME)}%00&pageSize=8&page=1`);
+    const without = await qq(NAME);
+    expect(withNul.body.total).toBe(without.body.total);
+    expect(withNul.body.total).toBeGreaterThan(0);
+    expect((await h.api<any>('GET', '/buylist/sets', { headers: { 'x-forwarded-for': ip() } })).status).toBe(200);
+  });
+
   it('BCA-4: la búsqueda no lleva importes; el precio de Compra de 10 cartas × 2 acabados es el MISMO por /quote y /quote/batch (centavos enteros)', async () => {
     const found = await qq(NAME, 'pageSize=100&page=1');
     const sample = (found.body.data as any[]).filter((c) => c.id !== unpricedId).slice(0, 10);
