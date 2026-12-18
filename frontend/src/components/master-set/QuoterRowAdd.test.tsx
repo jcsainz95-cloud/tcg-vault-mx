@@ -86,8 +86,8 @@ describe('QuoterRowAdd · AF-2/AF-3 qué botones salen', () => {
     });
     renderWithProviders(<Harness />, 'es');
     await waitFor(() => expect(addButtons()).toHaveLength(2), { timeout: 3000 });
-    expect(addButtons()[0]).toHaveTextContent('Normal · MX$50.00');
-    expect(addButtons()[1]).toHaveTextContent('Holofoil · MX$120.00');
+    expect(addButtons()[0]).toHaveTextContent('+ Normal · MX$50.00');
+    expect(addButtons()[1]).toHaveTextContent('+ Holofoil · MX$120.00');
     expect(screen.queryByRole('button', { name: /Reverse Holo/ })).toBeNull();
   });
 

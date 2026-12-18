@@ -130,7 +130,7 @@ export function QuoterRowAdd({
         if (two) {
           const esCents = f.quote.offers?.es as number;
           return (
-            <div key={f.finish} ref={wrapRef} className="flex flex-col gap-1" data-finish={f.finish}>
+            <div key={f.finish} ref={wrapRef} className="flex flex-col items-start gap-1" data-finish={f.finish}>
               {multi && <span className="font-mono text-[11px] uppercase tracking-label text-muted">{finishLabel}</span>}
               <QuoterPickButtons
                 name={card.name}
@@ -173,6 +173,7 @@ export function QuoterRowAdd({
               }
               onClick={() => add(f, 'en', false)}
             >
+              {multi && enQty === 0 && <span aria-hidden="true">+ </span>}
               {label}
             </Button>
             {enQty > 0 && removeButton(f, 'en')}
