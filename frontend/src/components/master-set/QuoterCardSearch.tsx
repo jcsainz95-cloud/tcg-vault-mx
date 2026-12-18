@@ -2,9 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useTranslations } from 'next-intl';
-import { listBuylistSets, searchBuylistCards } from '@/lib/api';
-import type { BuylistSetDTO, CardDTO, MasterSetSummaryDTO } from '@/types/contract';
+import { useLocale, useTranslations } from 'next-intl';
+import { BUYLIST_QUOTE_BATCH_MAX, batchQuote, listBuylistSets, searchBuylistCards } from '@/lib/api';
+import type { BuylistQuoteItemDTO, BuylistSetDTO, CardDTO, MasterSetSummaryDTO } from '@/types/contract';
+import type { AppLocale } from '@/i18n/routing';
+import { formatMoneyCents } from '@/lib/format';
+import { displayFinishesOf } from '@/lib/finish';
+import { composeVariantQuote } from '@/lib/api/buylist-variant-quote';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { setRateLimitWait, useRateLimitWaitUntil, withRateLimitRetry } from '@/lib/api/rate-limit-retry';
 import { displaySetCode } from '@/lib/setCode';
@@ -15,8 +19,59 @@ export const CARD_SEARCH_DEBOUNCE_MS = 350;
 export const CARD_SEARCH_LIMIT = 8;
 export const CARD_SEARCH_MAX_CHARS = 60;
 const WAIT_KEY = 'quoter-card-search';
+const QUOTE_WAIT_KEY = 'quoter-card-search-quote';
+const QUOTE_STALE_MS = 5 * 60_000;
 const SETS_KEY = ['buylist-sets'] as const;
 const SETS_STALE_MS = 10 * 60_000;
+
+/** Lo único que se lee de cada cotización (BC-12): el estado y el importe tal cual vienen del servidor. */
+export interface RowQuote {
+  status: string;
+  cents: number | null;
+}
+export type RowPrice =
+  | { kind: 'none' }
+  | { kind: 'single'; cents: number }
+  | { kind: 'from'; cents: number };
+
+/** BC-12: de los acabados cotizados (status cotizada y centavos > 0) toma el MENOR; sin ninguno ⇒ none. */
+export function rowPriceOf(quotes: RowQuote[] | undefined): RowPrice {
+  const paid = (quotes ?? [])
+    .filter((q) => q.status === 'cotizada' && q.cents != null && q.cents > 0)
+    .map((q) => q.cents as number);
+  if (paid.length === 0) return { kind: 'none' };
+  const min = Math.min(...paid);
+  return paid.every((c) => c === min) ? { kind: 'single', cents: min } : { kind: 'from', cents: min };
+}
+
+/** Una cotización NM por acabado mostrado, ≤50 por petición y EN SERIE; cada una la compone el helper del binder. */
+async function fetchRowQuotes(
+  cards: CardDTO[],
+  signal: AbortSignal,
+): Promise<Record<string, RowQuote[]>> {
+  const items: BuylistQuoteItemDTO[] = [];
+  for (const c of cards) {
+    for (const f of displayFinishesOf(c)) {
+      items.push({ cardId: c.id, productType: 'raw', rawCondition: 'NM', finish: f });
+    }
+  }
+  const out: Record<string, RowQuote[]> = {};
+  for (let i = 0; i < items.length; i += BUYLIST_QUOTE_BATCH_MAX) {
+    signal.throwIfAborted();
+    const chunk = items.slice(i, i + BUYLIST_QUOTE_BATCH_MAX);
+    const res = await withRateLimitRetry(() => batchQuote(chunk), {
+      signal,
+      onWait: (until) => setRateLimitWait(QUOTE_WAIT_KEY, until),
+    });
+    for (const r of res.results) {
+      const quote = composeVariantQuote(r);
+      const item = chunk[r.index];
+      if (!item || !quote) continue;
+      (out[item.cardId] ??= []).push({ status: quote.status, cents: quote.quotedPriceCents });
+    }
+  }
+  return out;
+}
 
 /** Resumen de set del cotizador a partir de `GET /buylist/sets` (misma forma que usa el índice). */
 export function toQuoterSetSummary(s: BuylistSetDTO): MasterSetSummaryDTO {
@@ -59,11 +114,12 @@ interface Props {
 export type QuoterCardStatus = 'idle' | 'loading' | 'has' | 'none';
 
 /**
- * Grupo «Cartas» del primer buscador de Compra. Solo busca; NO muestra precio ni añade a la lista:
- * al tocar una fila abre el binder del set con el filtro puesto y ahí viven selector y «Agregar».
+ * Grupo «Cartas» del primer buscador de Compra. Muestra el precio de Compra (BC-12) pero NO añade a la
+ * lista (BC-13): al tocar una fila abre el binder del set con el filtro puesto y ahí viven selector y «Agregar».
  */
 export function QuoterCardSearch({ q, onOpenSet, onStatus, hideWhenEmpty }: Props) {
   const t = useTranslations('masterSet');
+  const locale = useLocale() as AppLocale;
   const qc = useQueryClient();
   const term = q.trim();
   const debounced = useDebouncedValue(term, CARD_SEARCH_DEBOUNCE_MS);
@@ -86,6 +142,17 @@ export function QuoterCardSearch({ q, onOpenSet, onStatus, hideWhenEmpty }: Prop
       ),
     enabled: active,
     staleTime: SETS_STALE_MS,
+    retry: false,
+  });
+
+  const rowIds = (cards.data?.data ?? []).slice(0, CARD_SEARCH_LIMIT);
+  const quoteWait = useRateLimitWaitUntil(QUOTE_WAIT_KEY);
+  // 2.ª petición: solo con la 1.ª resuelta (y viva: si cambia el texto, la clave cambia y react-query la aborta).
+  const prices = useQuery({
+    queryKey: ['buylist-card-search-price', debounced, rowIds.map((c) => c.id).join(',')],
+    queryFn: ({ signal }) => fetchRowQuotes(rowIds, signal),
+    enabled: active && cards.isSuccess && rowIds.length > 0,
+    staleTime: QUOTE_STALE_MS,
     retry: false,
   });
 
@@ -131,16 +198,26 @@ export function QuoterCardSearch({ q, onOpenSet, onStatus, hideWhenEmpty }: Prop
       )}
       {visible.length > 0 && (
         <ul className="flex flex-col divide-y divide-border border-y border-border">
-          {visible.map(({ card, set }) => (
+          {visible.map(({ card, set }) => {
+            const priceState: 'loading' | 'ready' | 'none' =
+              prices.isError || quoteWait != null ? 'none' : prices.isSuccess ? 'ready' : 'loading';
+            const price = priceState === 'ready' ? rowPriceOf(prices.data?.[card.id]) : { kind: 'none' as const };
+            const priceText =
+              priceState === 'loading'
+                ? null
+                : price.kind === 'none'
+                  ? t('cardNoPrice')
+                  : t(price.kind === 'from' ? 'cardBuyFrom' : 'cardBuyPrice', {
+                      price: formatMoneyCents(price.cents, locale),
+                    });
+            const label = t('cardSearchOpen', { name: card.name, number: card.number, set: set.name });
+            return (
             <li key={card.id}>
               <button
                 type="button"
                 data-testid="card-search-row"
-                aria-label={t('cardSearchOpen', {
-                  name: card.name,
-                  number: card.number,
-                  set: set.name,
-                })}
+                aria-label={priceText ? `${label}. ${priceText}` : label}
+                aria-busy={priceText == null}
                 onClick={() =>
                   onOpenSet(toQuoterSetSummary(set), (card.number || card.name).trim())
                 }
@@ -177,10 +254,18 @@ export function QuoterCardSearch({ q, onOpenSet, onStatus, hideWhenEmpty }: Prop
                       </span>
                     )}
                   </span>
+                  <span
+                    data-testid="card-search-price"
+                    className="min-h-[20px] text-sm font-bold leading-tight"
+                    aria-hidden
+                  >
+                    {priceText ?? '…'}
+                  </span>
                 </span>
               </button>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
       {cards.isSuccess && cards.data.total > cards.data.data.length && (
