@@ -98,7 +98,7 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 20. **§BALL** (HECHOS 2026-12-11; `API_CONTRACT_BALL.md`, BALL-1..33; qa + seg.): todo patrón = versión propia con SU precio de TCGCSV; el dueño reclasifica (con «Deshacer»).
 21. **§LECTURA** (HECHOS 2026-12-12; `API_CONTRACT_LECTURA[_MCP].md`, LEC-1..18, LMCP-1..16; qa + seg.): API y MCP solo lectura, token `finance-reader`; agregados, 0 PII.
 22. **§PPT-MEMORIA-TECHO** (HECHOS 2026-12-16; `API_CONTRACT_PPT_MEMORIA_TECHO.md`, PPT-1..21; qa + seg.): PPT no cuenta como mercado aparte; su historia de 90 días y techo gradeado frenan precios de fuente única inflados. Nace en sombra; activo solo con medición de qa.
-23. **§BUSCAR-CARTA** (HECHOS 2026-12-18; `API_CONTRACT_BUYLIST_BUSCAR_CARTA.md`, BC-1..11, BCA-1..7; qa + seg.): el primer buscador de Compra busca sets y cartas (≥ 3 letras, ≤ 8 cartas); tocar una carta abre su set con ella filtrada; el resultado no muestra precio.
+23. **§BUSCAR-CARTA** (HECHOS 2026-12-18; `API_CONTRACT_BUYLIST_BUSCAR_CARTA.md`, BC-1..11, BCA-1..7; qa + seg.): el primer buscador de Compra busca sets y cartas (≥ 3 letras, ≤ 8 cartas); tocar una carta abre su set con ella filtrada; el resultado no muestra precio ni filtra por precio.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
 
