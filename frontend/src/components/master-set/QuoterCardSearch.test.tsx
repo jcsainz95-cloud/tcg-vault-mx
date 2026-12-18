@@ -72,7 +72,10 @@ describe('QuoterCardSearch', () => {
     await waitFor(() => expect(signals).toHaveLength(1), { timeout: 2000 });
     TYPE('chari');
     await waitFor(() => expect(signals).toHaveLength(2), { timeout: 2000 });
+    // BC-S2: sin `signal` en la petición no hay cancelación; la prueba debe ponerse roja.
+    expect(signals[0]).toBeInstanceOf(AbortSignal);
     expect(signals[0].aborted).toBe(true);
+    expect(signals[1].aborted).toBe(false);
   });
 
   it('máx. 8 filas + aviso si hay más; fila con foto, nombre, número, set y clave; SIN precio', async () => {
@@ -156,6 +159,11 @@ describe('QuoterCardSearch', () => {
     await screen.findByLabelText('Buscar set o carta');
     TYPE('pikachu');
     expect(await screen.findByText('No encontramos sets ni cartas con ese nombre.', undefined, { timeout: 3000 })).toBeInTheDocument();
+    // Un solo vacío coherente: título «Sin resultados», sin «Sin sets» ni el aviso duplicado de cartas.
+    expect(screen.getByText('Sin resultados')).toBeInTheDocument();
+    expect(screen.queryByText('Sin sets')).toBeNull();
+    expect(screen.queryByText('No hay cartas con ese nombre que compremos.')).toBeNull();
+    expect(screen.queryByText('Cartas')).toBeNull();
   });
 
   it('cargando cartas ⇒ sin vacío de sets', async () => {
