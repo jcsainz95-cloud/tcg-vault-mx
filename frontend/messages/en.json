@@ -882,6 +882,9 @@
     "cardSearchError": "We couldn't search cards right now. Sets are still available.",
     "cardSearchRateLimit": "Too many searches in a row. Continuing in {seconds} s.",
     "cardSearchOpen": "{name}, number {number}, {set}",
+    "cardBuyFrom": "Buy from {price}",
+    "cardBuyPrice": "Buy {price}",
+    "cardNoPrice": "No price right now",
     "cardSearchNoImage": "No photo",
     "sortLabel": "Sort by",
     "sort": {

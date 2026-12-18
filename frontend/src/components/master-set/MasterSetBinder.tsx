@@ -30,6 +30,7 @@ import type {
 } from '@/types/contract';
 import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents } from '@/lib/format';
+import { composeVariantQuote } from '@/lib/api/buylist-variant-quote';
 import { CostCellBadge } from './CostView';
 import { visibleMarketCents } from '@/lib/sell-market';
 import { compareCardNumber, deriveNumberParts } from '@/lib/cardOrder';
@@ -236,19 +237,7 @@ async function fetchQuoterBinder(
     const display = displayFinishesOf(c);
     const variants: MasterSetVariantDTO[] = availableFinishes.map((f) => {
       const r = quoteByKey.get(`${c.id}:${f}`);
-      const quote = r && r.ok
-        ? {
-            status: r.quote.status,
-            quotedPriceCents: r.quote.quotedPriceCents,
-            rarity: r.rarity,
-            priceBasis: r.priceBasis,
-            referencePrice: r.referencePrice,
-            ...(r.offers ? { offers: r.offers } : {}),
-            ...(r.spanishEligible != null ? { spanishEligible: r.spanishEligible } : {}),
-            ...(r.stampOptions?.length ? { stampOptions: r.stampOptions } : {}),
-            ...(r.versions ? { versions: r.versions } : {}),
-          }
-        : null;
+      const quote = composeVariantQuote(r);
       return { finish: f, count: 0, covered: quote != null, buyable: undefined, quote, displayed: display.includes(f) };
     });
     // v1.22: las claves de orden vienen del CardDTO (columnas de `Card`, M-26). Si el backend aún

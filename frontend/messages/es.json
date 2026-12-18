@@ -882,6 +882,9 @@
     "cardSearchError": "No pudimos buscar cartas ahora. Los sets siguen disponibles.",
     "cardSearchRateLimit": "Muchas búsquedas seguidas. Seguimos en {seconds} s.",
     "cardSearchOpen": "{name}, número {number}, {set}",
+    "cardBuyFrom": "Compra desde {price}",
+    "cardBuyPrice": "Compra {price}",
+    "cardNoPrice": "Sin precio por ahora",
     "cardSearchNoImage": "Sin foto",
     "sortLabel": "Ordenar por",
     "sort": {
