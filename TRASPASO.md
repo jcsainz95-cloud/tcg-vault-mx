@@ -8,13 +8,14 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **No hay PR abierta.** #201 (PA-1 de §PRECIOS-AUTO: bandeja única, sombra) publicada el 2026-12-18 15:28 UTC
-  (`production` = 07d48d4) y medida (HECHOS). #200 (PPT lote 1) publicada el 2026-12-17. La rama de trabajo está
-  al día con `production`.
-- **En curso: §BUYLIST-BUSCAR-CARTA** (pedido del dueño 2026-12-18; `docs/API_CONTRACT_BUYLIST_BUSCAR_CARTA.md`):
-  el primer buscador de `/buylist` busca también cartas. frontend construye; backend solo verifica con prueba
-  `GET /buylist/cards?q=`. Después qa ∥ seguridad-lead (`buylist` es dinero) y PR `→ production`. Se pueden
-  sumar las correcciones de frontend de `PENDIENTES.md` PA1-MENORES («Hay dos grupos», error en inglés).
+- **PR #202 abierta `→ production`** (2026-12-18): §BUYLIST-BUSCAR-CARTA — el buscador de «Vender mis cartas»
+  busca también cartas y muestra «Te pagamos (desde) MX$X» (HECHOS 2026-12-18, tres filas del dueño) + menores de
+  PA-1 + NUL⇒500 en `/buylist/cards`. Sin migración. qa APROBADO, seguridad-lead APROBADO CON CONDICIONES sobre
+  fbd27cf. Falta: CI en verde ⇒ quitar borrador ⇒ avisar al dueño; tras su merge, medir producción y anotar en
+  HECHOS. #201 (PA-1) publicada 2026-12-18 15:28 UTC (`production` = 07d48d4); #200 el 2026-12-17.
+- **Después de #202:** menores en `PENDIENTES.md` (BUYLIST-BUSCAR-CARTA, CATALOGO-NUL-500, BATCH-FUGA-CURVA:
+  la cotización pública revela mercado/curva/tope; avisado al dueño, sin respuesta). Pregunta al dueño BC-13
+  (añadir a la lista desde la fila; por defecto NO).
 - **Motor de precios, siguiente:** PA-1a (réplica contra lo que el dueño ya confirmó; `backend/scripts/
   pa1a-replay-confirmed.ts` necesita la BD de producción, que no tenemos: arquitecto debe decir cómo medirla)
   y luego PA-2. Lote 2 de PPT: mediciones M4/M5 favorables (HECHOS); faltan M3 y M10, que salen de dos consultas
