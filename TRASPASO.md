@@ -1,44 +1,46 @@
-# TRASPASO — arranque de la sesión nueva (2026-12-16)
+# TRASPASO — estado para la sesión siguiente (2026-12-17)
 
-> Lo escribió el orquestador de `session_01S6V7FxMfGf3yXLTBeDUZ4r` al cerrar una sesión demasiado larga para
-> guardar secretos. Todo se comprueba con `git`. Versiones anteriores: `git show <sha>:TRASPASO.md`.
+> Lo mantiene el orquestador. Todo se comprueba con `git`. Versiones anteriores: `git show <sha>:TRASPASO.md`.
 
 Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git status`, `git log --oneline -5`,
-`HECHOS.md` (las últimas ~15 filas son de hoy) e índice de `PENDIENTES.md`. Rama de trabajo: `claude/exciting-mayer-kcarzm` (contiene `claude/charming-fermat-mek5o5`, que es el head de la PR #199: **ojo**, una sesión nueva arranca desde `production` y ve un TRASPASO viejo; hay que traer esta rama).
+`HECHOS.md` (las últimas ~12 filas son del 2026-12-16/17) e índice de `PENDIENTES.md`. Rama de trabajo:
+`claude/exciting-mayer-kcarzm` (**ojo**: una sesión nueva arranca desde `production` y ve un TRASPASO viejo; hay
+que traer esta rama).
 
 ## 1 · Abierto ahora
-- **No hay PR abierta.** #199 (freno de 3 días) publicada el 2026-12-16 16:28 UTC y medida (HECHOS). Pendiente
-  del dueño al día siguiente: correos de «precio liberado» y Mewtwo VSTAR pgo-31 cerca de MX$150–200.
+- **No hay PR abierta.** #200 (PPT lote 1+1b+1c, vite 7.3.8, dos arreglos de pruebas) publicada el 2026-12-17
+  20:57 UTC (`production` = c1f2ce7) y medida (HECHOS, última fila). Impacto medido antes de publicar: 5 casillas
+  pierden precio automático, 0 piezas a la venta. La rama de trabajo ya avanzó a c1f2ce7.
+- **PPT-LOTE2-MEDIR hecho (backend d269eba; HECHOS):** M4 = 3 créditos/carta, M5 58–91 % ⇒ el Lote 2 es viable.
+  Faltan M3 y M10, que salen de dos consultas de solo lectura ya entregadas al dueño (2026-12-17) para Railway.
+- **PA-1 de §PRECIOS-AUTO listo para publicar (código en 97285fa):** sombra en `AuditLog`, `GET /admin/pricing/tray`
+  y bandeja única en M2; el empate de grupos trae un botón por candidato. Gates sobre 97285fa: qa APROBADO
+  (05e375e) y seguridad-lead APROBADO CON CONDICIONES (c739b0d). Sin migración, 0 efecto en precios. Menores en
+  `PENDIENTES.md` PA1-MENORES (caducan 2027-01-31).
+- **Siguiente:** PR `→ production` con PA-1 (abrirla, suscribirse y vigilar CI; el botón es del dueño). Tras
+  publicar: medir producción, fila en HECHOS, y correr PA-1a (`backend/scripts/pa1a-replay-confirmed.ts`, solo
+  lectura) antes de PA-2. Después: construir el Lote 2 de PPT (contrato listo; mediciones M4/M5 favorables).
+- **Pendiente del dueño (no bloquea PA-1):** tres preguntas de §PRECIOS-AUTO (anexo, sección E), planteadas el
+  2026-12-17 sin respuesta; valen los valores por defecto: (1) raras casi sin valor siguen retenidas (recomendado:
+  publicarlas a MX$25 si dos mercados coinciden; solo con su sí → PA-4); (2) tope MX$3 000 para detener caras
+  recién enlazadas con una sola fuente; (3) un correo diario 12:00 CDMX, lunes siempre. También: correr en Railway
+  la consulta que entregue backend para M10/M3; y de la #199, correos de «precio liberado» y Mewtwo VSTAR pgo-31
+  cerca de MX$150–200.
 
-## 2 · Motor de precios — §PPT-MEMORIA-TECHO (decidido por el dueño el 2026-12-16; ver HECHOS, últimas filas)
-- Decisiones: se queda con PokemonPriceTracker (opción A, «memoria y techo» de TCGplayer, sin proveedor nuevo);
-  sigue con la licencia actual; 18 000 créditos/día para la memoria (sin quitarle a lo que ya corre).
-  Sin respuesta: N2, cancelar «TCGplayer directo» (en pausa; `docs/API_CONTRACT_TCGPLAYER_DIRECTO.md`).
-- Contrato: `docs/API_CONTRACT_PPT_MEMORIA_TECHO.md` (PPT-1..24). Lotes: **1+1b «Casado exacto»** (PPT-1..5,
-  22..24; sin migración) → **2 «Memoria y techo en sombra»** (migración aditiva; ≥ 7 días de sombra) →
-  **3 «Freno y liberación activos»** (ahí se liberan solas las WotC; hasta entonces el dueño las cotiza a mano).
-- **Lote 1+1b+1c en `claude/exciting-mayer-kcarzm` (código en 93c470c; backend e4a95d5, cccd306, 0508de4,
-  f4eaefd, 4113dab; frontend PPT-28 aacef1c, a15e77c, 79aff44; devops censo d73ccea). GATES CERRADOS sobre
-  93c470c (2026-12-16): qa R3 APROBADO (c2ae8fe; 0 bloqueantes, C1..C3 cerradas con mutación; jest 682/682
-  suites, integración ppt-*+supply-f4 57/57) y seguridad-lead R3 APROBADO CON CONDICIONES (5428dcf; 0
-  críticos/altos/medias; por lectura).** Bajas en `PENDIENTES.md`: PPT-S7, PPT-S8, PPT-INGEST-TAMANO (caducan
-  2027-01-31) y PPT-28-FOCO-VACIO. NO MEDIDO por qa: el job BullMQ real (se midió el servicio) y pago real.
-- Efecto de negocio a explicar en la PR: una pieza publicada cuyo único precio era una fila PPT de carta sin
-  enlace (o con enlace y > 30 días) deja de mostrarse en Compra y de recibir oferta de buylist; entra en
-  «precios pendientes» y dispara alarma por correo si son ≥ 50 en un día (PPT-22, PPT-25).
-- **Antes de publicar el lote:** el dueño corre la consulta v6 (un solo SELECT de lectura, 14 columnas m1..m8) en
-  Railway → Postgres → Data → Query; ya se le dio en el chat el 2026-12-16 y aún no manda los números. Sin ellos
-  no se le pide publicar (m4 debe ser 0; si m8 muestra muchas filas de más de 30 días, arquitecto sube la
-  ventana).
-- **PR #200 → `production`: impacto medido en producción (2026-12-17): 5 casillas pierden precio automático,
-  0 piezas publicadas (HECHOS). Se publica tal cual.** Estaba en borrador mientras se medía; con CI en verde
-  sobre el head actual: pasarla a «lista para revisión» (`pulls/200/ccr/ready_for_review`) y avisar al dueño;
-  el botón es suyo. Arreglos de CI ya dentro: vite 7.3.8 (fba762f), ráfaga (55453b9), conteo (7d3fe07). Tras
-  fusionar: medir producción, fila en HECHOS, HISTORIAL y rama nueva desde `production`.
-- **Dueño 2026-12-17: sigue con PPT (US$10/mes) y delega («tu dime»).** Lote 2 ya ajustado por arquitecto
-  (PPT-6, 15, 16, 22, 25, 29, 30): captura nueva desde el catálogo. Primer paso tras publicar la #200: backend
-  mide M10, M3, M6, M4, M5 (`PENDIENTES.md` PPT-LOTE2-MEDIR), en rama nueva desde `production`.
-- La llave de PPT está en el entorno «Internet Access» (`POKEMONPRICETRACKER_API_KEY`); no pedirla.
+## 2 · Motor de precios
+- **§PPT-MEMORIA-TECHO** (`docs/API_CONTRACT_PPT_MEMORIA_TECHO.md`, PPT-1..30). Dueño: se queda con PPT (US$10/mes),
+  licencia actual, 18 000 créditos/día para la memoria, y delega («tu dime»). Lote 1 publicado (#200). **Lote 2
+  «Memoria y techo en sombra»:** primero las mediciones de PPT-30; si M4 > 5 créditos/carta o M5 < 30 % de señal
+  válida, no se construye y vuelve al arquitecto. Migración aditiva `PptHistorySnapshot`. **Lote 3:** freno y
+  liberación activos. En producción PPT no trae carta suelta desde 2026-08-24 (solo estimados PSA 9/10); el valor
+  real de `price_provider` está NO MEDIDO (M10).
+- **§PRECIOS-AUTO** (`docs/API_CONTRACT_PRECIOS_AUTO.md`): pedido del dueño 2026-12-17 de automatizar la revisión
+  de precios. Lotes PA-1..PA-5 (`PENDIENTES.md` PRECIOS-AUTO). PA-2 solo se enciende si la regla coincide k = N
+  con lo que el dueño ya confirmó a mano.
+- La llave de PPT está en el entorno «Internet Access» (`POKEMONPRICETRACKER_API_KEY`); no pedirla ni imprimirla.
+  Sin respuesta del dueño: N2, cancelar «TCGplayer directo» (en pausa).
+- Deudas bajas en `PENDIENTES.md`: PPT-S7, PPT-S8, PPT-INGEST-TAMANO (caducan 2027-01-31), PPT-28-FOCO-VACIO,
+  PRECIO-SIN-TOPE-EDAD, E2E-MED-LOAD (dos clases de fallo).
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
 1. Motor de precios (sección 2). 2. «Precios por revisar» en dos pestañas (FRENO-10..14). 3. Burbujas del
@@ -47,4 +49,4 @@ FRENO-S4-IMPUTA, LOTE5-MENORES (PENDIENTES).
 
 ## 4 · Pendientes del dueño
 Revisar «Saldos a favor SPEI» y probar Recoger en Lak en producción; agrandar el disco de Postgres en Railway;
-añadir la llave de PPT (sección 2).
+las tres preguntas de §PRECIOS-AUTO (sección 1).

@@ -455,6 +455,10 @@ export const SettingKey = {
   PATTERN_CLASSIFY_ENABLED: 'pattern_classify_enabled',
   // §AUTO-ENLACE fase 2: `on|off`; dueño 2026-11-27 «La reparación automática prendida» ⇒ NACE `on` (default); super_admin lo apaga con PUT /admin/settings.
   AUTO_LINK_ENABLED: 'auto_link_enabled',
+  // §PRECIOS-AUTO B1 (PA-1): `off|shadow|on`. NACE `shadow` (calcula y graba el veredicto, 0 efecto). En PA-1 `on` se comporta como `shadow` (PA-2 lo activa).
+  AUTO_CONFIRM_MODE: 'auto_confirm_mode',
+  // §PRECIOS-AUTO B1 C3: centavos MXN; una fila provisional >= esto sin eco que la corrobore veta la autoconfirmación (default MX$3,000).
+  AUTO_CONFIRM_HIGH_VALUE_CENTS: 'auto_confirm_high_value_cents',
 
   // ===== rev v1.87⟨wishlist⟩ (M-74, API_CONTRACT §WSH.2) — los SIETE diales de la lista de deseos (siempre activa: sin interruptor) =====
   // `GET/PUT /admin/settings` (`super_admin`; operador ⇒ 403 MONEY_OUT_FORBIDDEN). Mover un dial no reescribe nada guardado:
@@ -759,6 +763,8 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.DISCOUNT_CODE_BLOCK_MIN]: 15,
   [SettingKey.PATTERN_CLASSIFY_ENABLED]: 'on',
   [SettingKey.AUTO_LINK_ENABLED]: 'on',
+  [SettingKey.AUTO_CONFIRM_MODE]: 'shadow',
+  [SettingKey.AUTO_CONFIRM_HIGH_VALUE_CENTS]: 300_000,
   // rev v1.87⟨wishlist⟩ (§WSH.2). ⚠️ Idénticos al INSERT de M-74 (candado: test/wishlist.settings.spec.ts).
   [SettingKey.WISHLIST_MAX_PER_ACCOUNT]: 20,
   [SettingKey.WISHLIST_MAX_IVA_MODE]: 'with_iva',
@@ -1531,6 +1537,10 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
     typeof v === 'string' && FEATURE_FLAG_VALUES.includes(v) ? null : `must be one of ${FEATURE_FLAG_VALUES.join('|')}`,
   [SettingKey.AUTO_LINK_ENABLED]: (v) =>
     typeof v === 'string' && FEATURE_FLAG_VALUES.includes(v) ? null : `must be one of ${FEATURE_FLAG_VALUES.join('|')}`,
+  [SettingKey.AUTO_CONFIRM_MODE]: (v) =>
+    // §PRECIOS-AUTO B1: `on` se rechaza al escribir hasta PA-2 (el job trata todo valor ≠ `off` como `shadow`).
+    typeof v === 'string' && ['off', 'shadow'].includes(v) ? null : 'must be one of off|shadow (on is not accepted until PA-2)',
+  [SettingKey.AUTO_CONFIRM_HIGH_VALUE_CENTS]: validateIntRange(10_000, 100_000_000),
   // rev v1.87⟨wishlist⟩ (§WSH.2): dominios de la tabla; `on|off` estricto (un `true` o `'ON'` no queda «pareciendo encendido»).
   [SettingKey.WISHLIST_MAX_PER_ACCOUNT]: validateIntRange(1, 200),
   [SettingKey.WISHLIST_MAX_IVA_MODE]: (v) =>
@@ -1691,6 +1701,8 @@ export const SETTING_DTO_MAP: Record<string, SettingKeyType> = {
   // §PRICE-PATTERN: `super_admin` (⛔ no son diales del dueño de §Z).
   patternClassifyEnabled: SettingKey.PATTERN_CLASSIFY_ENABLED,
   autoLinkEnabled: SettingKey.AUTO_LINK_ENABLED,
+  autoConfirmMode: SettingKey.AUTO_CONFIRM_MODE,
+  autoConfirmHighValueCents: SettingKey.AUTO_CONFIRM_HIGH_VALUE_CENTS,
   // rev v1.87⟨wishlist⟩ (§WSH.2): los ocho de la lista de deseos (incluido el tope anti-abuso del «avísame» de sellados).
   wishlistMaxPerAccount: SettingKey.WISHLIST_MAX_PER_ACCOUNT,
   wishlistMaxIvaMode: SettingKey.WISHLIST_MAX_IVA_MODE,

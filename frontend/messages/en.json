@@ -5086,6 +5086,79 @@
       }
     },
     "m2": {
+      "tray": {
+        "title": "Prices: what needs your review",
+        "lead": "Everything else about prices resolves or waits on its own. Only what needs your decision shows here.",
+        "loading": "Checking prices…",
+        "empty": "Nothing pending",
+        "count": "{n, plural, one {# thing needs your decision} other {# things need your decision}}",
+        "more": "and {n} more",
+        "informative": "Informational only",
+        "choose": "Choose: {name} · {date}",
+        "chooseNoDate": "Choose: {name}",
+        "chooseAria": "{label} (set {set})",
+        "quietLead": "No action needed from you:",
+        "resolvedLead": "Resolved on its own:",
+        "unnamed": "(unnamed)",
+        "kindUnknown": "Price review",
+        "titleUnknown": "Something needs your review ({code})",
+        "reasonUnknown": "Unrecognized reason: {code}",
+        "actionUnknown": "Action ({code})",
+        "kind": {
+          "group_confirm": "Price group to decide",
+          "high_value_veto": "High-value card or doubtful prices",
+          "unlinked_on_sale": "Unlinked cards with pieces on sale"
+        },
+        "detail": {
+          "cards": "{n, plural, one {# card in the set} other {# cards in the set}}",
+          "unlinked": "{unlinked} unlinked",
+          "unlinkedOf": "{unlinked} unlinked of {total}",
+          "pieces": "{n, plural, one {# piece on sale} other {# pieces on sale}}",
+          "suggested": "suggested group: {name}"
+        },
+        "reason": {
+          "shadow_pass": "The automatic rule would have confirmed this by itself, but it is still in trial: confirm it yourself if the suggested group is right.",
+          "g1_no_product": "The cards in this set have no product in the price source, so the group cannot be checked.",
+          "g1_coverage": "Only part of the cards could be checked against the price source.",
+          "g1_split": "The cards in the set are spread across several price groups.",
+          "g2_name_number": "Card names or numbers do not match the price group well.",
+          "g3_date": "The set's release date does not fit the price group's date.",
+          "g3_tie": "Two groups are equally likely and it cannot be chosen automatically.",
+          "g4_competitor": "Another price group also covers many cards of this set.",
+          "g4_collisions": "Different cards land on the same product.",
+          "no_candidates": "No candidate price group was found.",
+          "finish_mismatch": "The prices include finishes the card does not have (for example reverse holo where none exists).",
+          "price_mismatch": "The prices do not match the other source.",
+          "high_value": "A high-priced card has no second source confirming it.",
+          "unlinked_with_pieces": "There are unlinked cards and you already have pieces of them on sale or in stock."
+        },
+        "action": {
+          "confirm_group": "Confirm group",
+          "accept_candidate": "Accept candidate",
+          "keep": "Keep",
+          "manual_price": "Set price by hand",
+          "update_set": "Update this set",
+          "open_inventory": "Go to inventory",
+          "finish_review": "Review pieces"
+        },
+        "resolved": {
+          "groupsAutoConfirmed": "{n, plural, one {# group confirmed by the rule} other {# groups confirmed by the rule}}",
+          "cardsLinked": "{n, plural, one {# card linked} other {# cards linked}}",
+          "cardsPriced": "{n, plural, one {# card priced} other {# cards priced}}",
+          "holdsReleased": "{n, plural, one {# price released} other {# prices released}}",
+          "premiumFloorPublished": "{n, plural, one {# high-rarity card published} other {# high-rarity cards published}}",
+          "pendingClosed": "{n, plural, one {# pending item closed} other {# pending items closed}}",
+          "setsFullyLinked": "{n, plural, one {# set fully linked} other {# sets fully linked}}"
+        },
+        "quiet": {
+          "promoRoute": "{n, plural, one {# promo set follows its own route} other {# promo sets follow their own route}}",
+          "notInProvider": "{n, plural, one {# set the price source cannot link} other {# sets the price source cannot link}}",
+          "noMarketWaiting": "{n, plural, one {# card waiting for a market} other {# cards waiting for a market}}",
+          "casesNoStock": "{n, plural, one {# case with no pieces in stock} other {# cases with no pieces in stock}}",
+          "groupsNoStock": "{n, plural, one {# set with none of your pieces, needs nothing} other {# sets with none of your pieces, need nothing}}",
+          "groupsNoCandidates": "{n, plural, one {# set the price source has no group for yet; retried automatically every day} other {# sets the price source has no group for yet; retried automatically every day}}"
+        }
+      },
       "title": "Catalog & pricing",
       "updatePrices": {
         "title": "Update prices",

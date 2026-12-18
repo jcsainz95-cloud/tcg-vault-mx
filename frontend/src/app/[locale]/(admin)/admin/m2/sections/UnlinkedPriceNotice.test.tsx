@@ -162,15 +162,14 @@ describe('§AUTO-ENLACE fase 1 · correcciones tras gate', () => {
     ],
     notLinkable: { totalCards: 4, sets: [{ setId: 'p', name: 'SV Promos', unlinked: 4, reason: 'no_group', exceptionReason: 'promo_route', groupUsed: { groupId: 9, name: 'Promos SV', via: 'promo_table' } }] },
   };
-  it('B-3/M-1: sin link-exceptions pinta grupo y motivo; name null cae a id o «grupo de promos»; promo_route con texto propio', () => {
+  it('B-3/M-1: sin link-exceptions pinta grupo y motivo; name null cae a id o «grupo de promos»; promo_route (A3) ya no se lista', () => {
     renderWithProviders(<UnlinkedPriceNotice report={REPORT_G} />);
     expect(screen.getByText(/hay números repetidos/)).toBeTruthy();
     expect(screen.getByText(/Grupo de precios: grupo 7 \(automático\)/)).toBeTruthy();
     expect(screen.getByText(/Grupo de precios: grupo de promos \(tabla de promos\)/)).toBeTruthy();
-    const nl = screen.getByTestId('unlinked-not-linkable').textContent ?? '';
-    expect(nl).toMatch(/SV Promos.*es un set de promos y sigue su propia ruta/);
-    expect(nl).not.toMatch(/sin coincidencia clara/);
-    expect(nl).toMatch(/Promos SV/);
+    // §PRECIOS-AUTO A3: el set de promos que sigue su propia ruta ya no se lista (ruido): ni nombre ni bloque «no se puede ligar».
+    expect(screen.queryByTestId('unlinked-not-linkable')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/SV Promos|sigue su propia ruta/);
   });
   it('I-4: si la fila desaparece al refrescar, el resultado sigue visible arriba de la lista', async () => {
     vi.spyOn(repair, 'repairCatalogLinks').mockResolvedValue(R({ linked: 3, priced: 3 }));
@@ -371,5 +370,18 @@ describe('§AUTO-ENLACE F3 · Confirmar candidato', () => {
     renderWithProviders(<UnlinkedPriceNotice report={undefined} />);
     await screen.findByText('Scarlet');
     expect(screen.queryByText('Confirmar')).toBeNull();
+  });
+});
+
+describe('UnlinkedPriceNotice · §PRECIOS-AUTO A3', () => {
+  it('un set de promos que sigue su propia ruta no se lista (con link-exceptions)', async () => {
+    const mk = (setId: string, name: string, reason: repair.LinkSetReason | null): exc.LinkExceptionSet => ({
+      setId, name, unlinked: 3, total: 40, reason, groupUsed: null, nextAttemptAt: null, lastAttemptAt: null, tries: null, candidates: [], canConfirm: false,
+    });
+    vi.spyOn(exc, 'getLinkExceptions').mockResolvedValue({ unlinkedCards: 6, summary: SUM, sets: [mk('p', 'Black Star Promos XYZ', 'promo_route'), mk('r', 'Set Real ABC', 'name_mismatch')] });
+    renderWithProviders(<UnlinkedPriceNotice report={undefined} />);
+    expect(await screen.findByText('Set Real ABC')).toBeTruthy();
+    expect(screen.queryByText('Black Star Promos XYZ')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/sigue su propia ruta/);
   });
 });
