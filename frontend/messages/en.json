@@ -903,6 +903,7 @@
     "next": "Next",
     "emptyIndexTitle": "No sets",
     "emptyIndexBody": "No sets match your search.",
+    "emptyIndexQuoterBody": "No sets or cards found with that name.",
     "backToIndex": "Sets",
     "binderGridLabel": "Set grid",
     "partGridLabel": "{part} block grid",

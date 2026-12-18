@@ -136,4 +136,41 @@ describe('QuoterCardSearch', () => {
     expect(spy.mock.calls.length).toBeLessThanOrEqual(1);
     expect(screen.getByRole('button', { name: /Charizard Gala/ })).toBeInTheDocument();
   });
+
+  // §BUYLIST-BUSCAR-CARTA (ajuste): el vacío grande de sets no debe aparecer si hay cartas.
+  const pika = (over: Partial<CardDTO> = {}) => card(1, { name: 'Pikachu', ...over });
+
+  it('cartas ≥ 1 y sets 0 ⇒ NO hay vacío de sets', async () => {
+    vi.spyOn(api, 'searchBuylistCards').mockResolvedValue(page([pika()]));
+    mount();
+    await screen.findByLabelText('Buscar set o carta');
+    TYPE('pikachu');
+    await screen.findAllByTestId('card-search-row', undefined, { timeout: 3000 });
+    expect(screen.queryByText('Sin sets')).toBeNull();
+    expect(screen.queryByText(/No hay sets que coincidan/)).toBeNull();
+  });
+
+  it('cartas 0 y sets 0 ⇒ vacío con el texto de sets y cartas', async () => {
+    vi.spyOn(api, 'searchBuylistCards').mockResolvedValue(page([]));
+    mount();
+    await screen.findByLabelText('Buscar set o carta');
+    TYPE('pikachu');
+    expect(await screen.findByText('No encontramos sets ni cartas con ese nombre.', undefined, { timeout: 3000 })).toBeInTheDocument();
+  });
+
+  it('cargando cartas ⇒ sin vacío de sets', async () => {
+    vi.spyOn(api, 'searchBuylistCards').mockImplementation(() => new Promise(() => {}));
+    mount();
+    await screen.findByLabelText('Buscar set o carta');
+    TYPE('pikachu');
+    expect(await screen.findByText('Buscando cartas…', undefined, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByText('Sin sets')).toBeNull();
+  });
+
+  it('modo no cotizador ⇒ vacío de sets como antes', async () => {
+    vi.spyOn(api, 'getMasterSets').mockResolvedValue({ data: [], page: 1, pageSize: 24, total: 0, scope: 'platform' } as never);
+    renderWithProviders(<MasterSetPanel mode="platform" />, 'es');
+    expect(await screen.findByText('Sin sets')).toBeInTheDocument();
+    expect(screen.getByText('No hay sets que coincidan con tu búsqueda.')).toBeInTheDocument();
+  });
 });

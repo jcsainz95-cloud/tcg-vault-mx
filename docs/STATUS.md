@@ -129,7 +129,7 @@
 - Consume de `GET /buylist/cards`: `id, name, number, setId, setPtcgoCode, imageSmallUrl` (+ `total`).
 - Menores PA1: `g3_tie` sin número fijo; error del POST por código (`tray.errorByCode`/`errorGeneric`); prueba del tope 3; fecha de «Elegir» con `whitespace-nowrap`.
 - Pruebas: `QuoterCardSearch.test.tsx` 9/9; bandeja 25/25; master-set+buylist+m1+m2 verde; i18n-parity, tsc, lint 0; mutaciones (mín. 3 letras→1, `.slice(0,3)`→5) ⇒ 1 roja c/u, restauradas; censo e2e en baseline. Capturas 390/1366 en scratchpad `bc/` (datos simulados).
-- NO MEDIDO: red real, lector de pantalla, contraste numérico, BCA-3/4 con precios reales. Con cartas y 0 sets se ve «Sin sets» bajo el grupo.
+- NO MEDIDO: red real, lector de pantalla, contraste numérico, BCA-3/4 con precios reales. Ajuste: con ≥1 carta (o cargándolas) y 0 sets NO sale el vacío de sets; con 0 y 0 dice «No encontramos sets ni cartas…» (`emptyIndexQuoterBody`); otros modos igual. QuoterCardSearch.test 13/13, master-set+buylist 188/188, parity 181/181, tsc/lint 0; mutación (vacío siempre) ⇒ 2 rojas, restaurada.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

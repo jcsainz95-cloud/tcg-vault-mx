@@ -49,13 +49,18 @@ interface Props {
   q: string;
   /** Mismo `onOpenSet` de la cuadrícula; el 2.º argumento rellena «Buscar carta» del binder. */
   onOpenSet: (set: MasterSetSummaryDTO, initialCardFilter?: string) => void;
+  /** Estado de la búsqueda de cartas para que el índice decida si muestra su vacío de sets. */
+  onStatus?: (status: QuoterCardStatus) => void;
 }
+
+/** idle = <3 letras o error; loading = escribiendo/cargando; has = ≥1 carta; none = terminó sin cartas. */
+export type QuoterCardStatus = 'idle' | 'loading' | 'has' | 'none';
 
 /**
  * Grupo «Cartas» del primer buscador de Compra. Solo busca; NO muestra precio ni añade a la lista:
  * al tocar una fila abre el binder del set con el filtro puesto y ahí viven selector y «Agregar».
  */
-export function QuoterCardSearch({ q, onOpenSet }: Props) {
+export function QuoterCardSearch({ q, onOpenSet, onStatus }: Props) {
   const t = useTranslations('masterSet');
   const qc = useQueryClient();
   const term = q.trim();
@@ -82,8 +87,7 @@ export function QuoterCardSearch({ q, onOpenSet }: Props) {
     retry: false,
   });
 
-  if (term.length < CARD_SEARCH_MIN_CHARS) return null;
-
+  const short = term.length < CARD_SEARCH_MIN_CHARS;
   const rows: { card: CardDTO; set: BuylistSetDTO }[] = [];
   for (const card of cards.data?.data ?? []) {
     // BC-7 (vigente): salen TODAS las que casan, también las sin precio. BC-6: set ausente de /buylist/sets no sale.
@@ -93,6 +97,14 @@ export function QuoterCardSearch({ q, onOpenSet }: Props) {
   }
   const visible = rows.slice(0, CARD_SEARCH_LIMIT);
   const pending = !active || cards.isLoading || (cards.isSuccess && sets.isLoading);
+  const status: QuoterCardStatus = short || cards.isError || sets.isError
+    ? 'idle'
+    : pending ? 'loading' : visible.length > 0 ? 'has' : 'none';
+  useEffect(() => {
+    onStatus?.(status);
+  }, [status, onStatus]);
+
+  if (short) return null;
 
   return (
     <section aria-labelledby="quoter-card-search-title" className="flex flex-col gap-2">

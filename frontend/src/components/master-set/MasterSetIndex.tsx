@@ -23,7 +23,7 @@ import type { MasterSetViewMode } from './mode';
 // §24 — el POZO del logo vive en su propio módulo: lo consumen la retícula (tamaño `md`) y el
 // encabezado del binder (tamaño `sm`, §24.10), y así el binder no arrastra el índice entero.
 import { SetPlate } from './SetPlate';
-import { QuoterCardSearch, CARD_SEARCH_MAX_CHARS, fetchQuoterSets } from './QuoterCardSearch';
+import { QuoterCardSearch, CARD_SEARCH_MAX_CHARS, type QuoterCardStatus, fetchQuoterSets } from './QuoterCardSearch';
 
 const SORTS: MasterSetSort[] = ['release_desc', 'completion_asc', 'pieces_desc'];
 const PAGE_SIZE = 20;
@@ -126,6 +126,7 @@ export function MasterSetIndex({ mode, userId, onOpenSet, currentSetId }: Props)
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<MasterSetSort>('release_desc');
   const [page, setPage] = useState(1);
+  const [cardStatus, setCardStatus] = useState<QuoterCardStatus>('idle');
 
   const filters: MasterSetIndexFilters = {
     q: q.trim() || undefined,
@@ -184,7 +185,7 @@ export function MasterSetIndex({ mode, userId, onOpenSet, currentSetId }: Props)
       </div>
 
       {/* §BUYLIST-BUSCAR-CARTA: grupo «Cartas» sobre la cuadrícula, solo en el cotizador. */}
-      {mode === 'quoter' && <QuoterCardSearch q={q} onOpenSet={onOpenSet} />}
+      {mode === 'quoter' && <QuoterCardSearch q={q} onOpenSet={onOpenSet} onStatus={setCardStatus} />}
 
       <QueryState
         isLoading={index.isLoading}
@@ -194,7 +195,13 @@ export function MasterSetIndex({ mode, userId, onOpenSet, currentSetId }: Props)
       >
         {index.data &&
           (index.data.data.length === 0 ? (
-            <EmptyState title={t('emptyIndexTitle')} body={t('emptyIndexBody')} />
+            // Cotizador: con cartas (o buscándolas) el vacío grande de sets parecería un fallo.
+            mode === 'quoter' && (cardStatus === 'has' || cardStatus === 'loading') ? null : (
+              <EmptyState
+                title={t('emptyIndexTitle')}
+                body={t(mode === 'quoter' && cardStatus === 'none' ? 'emptyIndexQuoterBody' : 'emptyIndexBody')}
+              />
+            )
           ) : (
             <>
               {/* §24.4 — 2 / 3 / 4 columnas (se TOPA en 4: con 5 la placa se encoge justo donde
