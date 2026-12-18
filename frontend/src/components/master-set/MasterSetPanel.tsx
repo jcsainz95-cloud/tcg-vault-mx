@@ -77,6 +77,9 @@ interface Props {
    */
   isInCart?: (cardId: string, finish: Finish, productId?: number) => boolean;
   cartLanguage?: (cardId: string, finish: Finish) => CardLanguage | null;
+  /** §BUYLIST-AGREGAR-FILA, solo `quoter`: cantidad de la línea (carta, acabado, idioma) y «Quitar» (−1) para los botones de la fila. */
+  lineQty?: (cardId: string, finish: Finish, language: CardLanguage) => number;
+  onRemoveOne?: (cardId: string, finish: Finish, language: CardLanguage) => void;
 }
 
 /**
@@ -98,6 +101,8 @@ export function MasterSetPanel({
   onSetOpened,
   isInCart,
   cartLanguage,
+  lineQty,
+  onRemoveOne,
 }: Props) {
   const t = useTranslations('masterSet');
   const queryClient = useQueryClient();
@@ -260,6 +265,11 @@ export function MasterSetPanel({
         <MasterSetIndex
           mode={mode}
           userId={userId}
+          rowSell={
+            mode === 'quoter' && onAddToSellCart && lineQty && onRemoveOne
+              ? { onAdd: onAddToSellCart, spanishEnabled, qtyOf: lineQty, onRemove: onRemoveOne }
+              : undefined
+          }
           onOpenSet={(s, cardFilter) => {
             setInitialCardFilter(cardFilter ?? '');
             setSelectedSet(s);

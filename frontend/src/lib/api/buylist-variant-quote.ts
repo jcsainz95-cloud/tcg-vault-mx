@@ -18,6 +18,8 @@ export function composeVariantQuote(
     ...(r.offers ? { offers: r.offers } : {}),
     ...(r.spanishEligible != null ? { spanishEligible: r.spanishEligible } : {}),
     ...(r.stampOptions?.length ? { stampOptions: r.stampOptions } : {}),
+    // §BALL: sin esto la línea (binder y fila) perdía los patrones que `addFromMasterSet` lee para ofrecerlos en la lista.
+    ...(r.patternOptions?.length ? { patternOptions: r.patternOptions } : {}),
     ...(r.versions ? { versions: r.versions } : {}),
   };
 }

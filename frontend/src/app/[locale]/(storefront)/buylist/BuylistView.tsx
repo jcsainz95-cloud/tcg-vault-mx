@@ -34,7 +34,7 @@ import { SellCartFab } from '@/components/domain/SellCartFab';
 import { SellCartDrawer } from '@/components/domain/SellCartDrawer';
 // TL-C3 (FE-13): el estado del carrito, el contenido del drawer y "Mis solicitudes" viven
 // en módulos propios (extracción mecánica, sin cambio de comportamiento).
-import { useSellCart } from './useSellCart';
+import { lineLanguage, useSellCart } from './useSellCart';
 import { SellCartContents } from './SellCartContents';
 // §37.1 (P-61): en escritorio el carrito vuelve a ser el cajón; la barra inferior conserva a la
 // vista cuánto llevas. La requisitos de cuenta suben a la cabecera con el cajón cerrado.
@@ -285,6 +285,26 @@ export function BuylistView() {
   );
 
   /**
+   * §BUYLIST-AGREGAR-FILA (AF-7): cantidad de la línea (carta, acabado, idioma) y «Quitar» −1 para los botones de la
+   * fila del buscador. Leen y tocan la MISMA lista (`cart`, `setQuantity`, `removeLine`); no hay lista aparte.
+   */
+  const lineQty = useCallback(
+    (cardId: string, finish: Finish, language: CardLanguage) =>
+      cart.find((l) => l.card.id === cardId && l.finish === finish && l.productId == null && lineLanguage(l) === language)
+        ?.quantity ?? 0,
+    [cart],
+  );
+  const removeOne = useCallback(
+    (cardId: string, finish: Finish, language: CardLanguage) => {
+      const l = cart.find((x) => x.card.id === cardId && x.finish === finish && x.productId == null && lineLanguage(x) === language);
+      if (!l) return;
+      if (l.quantity <= 1) removeLine(l.id);
+      else setQuantity(l.id, l.quantity - 1);
+    },
+    [cart, removeLine, setQuantity],
+  );
+
+  /**
    * v1.30 (§4.29) · Clic en «Agregar» de un PRODUCTO SEPARADO (deck_exclusive/promo) del binder:
    * lo agrega al carrito como LÍNEA PROPIA por su `productId` (precio propio, cotizado server-side).
    * Dos líneas con el mismo (cardId, finish) y distinto productId son DISTINTAS (dedup por productId
@@ -482,6 +502,8 @@ export function BuylistView() {
               onAddProductToSellCart={addFromMasterSetProduct}
               isInCart={isInCart}
               cartLanguage={cartLanguage}
+              lineQty={lineQty}
+              onRemoveOne={removeOne}
             />
         </main>
 
