@@ -16,6 +16,11 @@ que traer esta rama).
 - **Después de #203:** pregunta abierta al dueño sobre «lo mismo desde la compra» (el catálogo ya busca, muestra
   precio y añade: ¿qué echa de menos?); menores en `PENDIENTES.md` (BUYLIST-AGREGAR-FILA, BUYLIST-BUSCAR-CARTA,
   CATALOGO-NUL-500, BATCH-FUGA-CURVA —no urgente: el valor de mercado ya se ve en pantalla—, LIMITE-XFF-PROD).
+- **Marketplace (§MARKETPLACE-PROV):** el dueño preguntó el 2026-12-19 si se puede empezar; plan de lotes en
+  `docs/API_CONTRACT_MARKETPLACE_LOTES.md` (L1..L8; sin dinero real hasta L6). **NO construir hasta su «sí»
+  explícito** (rige «Todavía no arranques», HECHOS 2026-11-22). Si dice que sí: anotar en HECHOS y lanzar L1
+  (alta e invitación de proveedores; migración aditiva) a backend ∥ frontend. `PROJECT.md` necesita una línea
+  del plan y no cabe (12,195/12,288 B): arquitecto debe liberar bytes.
 - **Motor de precios, siguiente:** PA-1a (réplica contra lo que el dueño ya confirmó; `backend/scripts/
   pa1a-replay-confirmed.ts` necesita la BD de producción, que no tenemos: arquitecto debe decir cómo medirla)
   y luego PA-2. Lote 2 de PPT: mediciones M4/M5 favorables (HECHOS); faltan M3 y M10, que salen de dos consultas
