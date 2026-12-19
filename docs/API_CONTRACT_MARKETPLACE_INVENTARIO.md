@@ -8,7 +8,7 @@ Solo documento; **no se construye** («Todavía no arranques»). Base: barridos 
 | Dinero | Venta de tercero sin costo ni stock: no entra al COGS por accidente | Lector sin filtro de dueño mezcla pieza ajena con propia (inventario, P&L) **sin error visible** |
 | Lectores | El tipo pasa a `InventoryItem \| null`: **el compilador marca** cada uno (`.inventoryItem` x248 en 71 ficheros, Grep de hoy; cuántos de `OrderItem`: NO MEDIDO) | Los filtros `platform` excluyen; los demás fallan en silencio |
 **Elegida: (a).** El fallo más caro es mezclar GMV ajeno con ingreso propio o vender dos veces; (a) lo vuelve error de compilación y de prueba, y la reserva es propia (`UPDATE … WHERE status='live'`), no la de stock propio (`reservation.ts:26`). Candado: `CHECK` en `OrderItem` (una sola de las dos FK) y `MarketSale.listingId` único.
-**Pruebas de contrato (L4):** (1) 20 compras simultáneas de una pieza ⇒ 1 gana, 19 reciben 409 `LISTING_NOT_AVAILABLE`; (2) censo en CI de lectores de `orderItem.inventoryItem`, cada uno con caso de tercero; (3) venta de tercero ⇒ COGS e inventario intactos, ingreso propio = comisión; (4) DTOs de cliente sin `supplierId` (salvo `VitrinaDTO`); (5) A contra B ⇒ 404.
+**Pruebas de contrato (L4):** (1) 20 compras simultáneas de una pieza ⇒ 1 gana, 19 reciben 409 `LISTING_NOT_AVAILABLE`; (2) censo en CI de lectores de `orderItem.inventoryItem`, cada uno con caso de tercero; (3) venta de tercero ⇒ COGS e inventario intactos, ingreso propio = comisión; (4) DTOs de cliente sin `supplierId`; `seller` solo con vitrina activa; (5) A contra B ⇒ 404.
 
 ## 2. Inventario por área
 | Área | Qué tocar | Lote | Riesgo si se olvida |
@@ -59,21 +59,18 @@ L9 (vitrina): pantalla, texto y prueba en §5.
 | 8 | Pago quincenal | Estado de cuenta con trío por venta | — | **Excepción declarada:** días 15 y fin de mes descarga el lote SPEI y marca pagado, solo `super_admin` (DECISIONES:602) | Precio − comisión (el costo de cobro sale de ella) |
 **Ramas.** *No confirma (12 h) o no envía (2 días hábiles):* se cancela, se reembolsa sola y es falta (paquetería retrasada no). *Reclamo:* 72 h para responder; sin respuesta ⇒ reembolso y falta; regresa a la tienda con guía nueva (HECHOS:346). *Contracargo:* **HUECO** (pregunta 6). *Faltas:* 3 puntos pausa, 5 retención, 8 baja; caducan a 180 días; contactar al cliente suma 3. *Oferta directa:* 72 h; si acepta, buylist y SPEI al aprobar la revisión; rechazar no castiga. *Compra garantizada:* sin venta tras N días ofrece sola (L7). Correo fallido: cola con reintento. Dato dudoso: se rechaza o va a cuarentena, nunca a lista de pendientes.
 
-## 5. §MARKET-VITRINA · mini sitio del proveedor (propuesta; **no decidido**)
-**Choca con** «marca 100 % nuestra» y «el cliente no sabe que es de un proveedor» (HECHOS:342; DECISIONES:555-556; `API_CONTRACT_MARKETPLACE.md:61` y su prueba) y con remitente y atención de TCG HUNT (HECHOS:345-346). `PROJECT.md` no tiene esa regla (Grep).
-| Modelo | Cliente ve | Se rompe | Se conserva |
-|---|---|---|---|
-| **A. Vitrina en ruta** `/es/t/<slug>`, tema acotado | Marca del proveedor solo en su vitrina, con franja fija «Compra protegida por TCG HUNT» y pie con razón social | «Nunca ve proveedor» solo dentro de la vitrina; prueba de contrato con excepción `VitrinaDTO` | Mismo origen (carrito `lib/cart.ts:89`, sesión, CSP, CORS); checkout, cobro, garantía, etiqueta, correos y atención de TCG HUNT; catálogo general en marca blanca |
-| **B. A + «vendido por» en catálogo** | Nombre en cada ficha | Toda la marca blanca, FAQ, correos (DECISIONES:555) | Como A |
-| **C. Dominio propio** | Sitio aparte | Carrito, sesión, CSP (`csp.ts:158-159`), CORS (`cors.ts:14-19`), canónico (`seo.ts:24`), SEO duplicado | Poco |
-**Recomiendo A:** da marca al proveedor sin tocar infraestructura, atención ni catálogo.
+## 5. §MARKET-VITRINA · mini sitio del proveedor (**decidido A+B**, dueño 2026-12-19, HECHOS última fila)
+Modifica HECHOS:342 y DECISIONES:555 solo para proveedores con vitrina. **Opcional por proveedor** (a confirmar). No cambia: datos del cliente ocultos, cobro, garantía, guía y correos con TCG HUNT.
+- **A:** vitrina `/es/t/<slug>` con tema acotado, franja fija «Compra protegida por TCG HUNT», pie con razón social; mismo origen (carrito `lib/cart.ts:89`, sesión, CSP, CORS).
+- **B:** `seller{displayName, slug}` en el DTO del catálogo y la ficha **solo con vitrina activa** (enlaza a ella); nunca `supplierId`. Sin vitrina: sin nombre. Dominio propio descartado.
+- **Comisión (a confirmar):** con vitrina activa, **11.5 % (1150 bps) sustituye** la comisión por proveedor en todas sus ventas (no solo las del enlace; `viaSlug` solo mide). Piso 740: 1150 ≥ 740, sin conflicto; si `cardCostBps` sube y el piso supera 1150, el servidor eleva a ese piso (nunca vende bajo margen mínimo). Al apagarla, las ventas **nuevas** vuelven a su comisión normal; las ya creadas conservan la suya (congelada en `MarketSale`). Apagar por falta grave o 3 reportes también aplica solo.
+- **Indexación (a confirmar):** nace `noindex`; pasa a indexable sola con ≥ 5 piezas live y 0 reportes. B no entra al feed de Google.
+- **Fiscal:** el cliente ve quién vende ⇒ pregunta para el contador (DECISIONES:580). **Venta por fuera:** la marca ayuda a encontrarlo; se mitiga sin contacto ni enlaces en la vitrina y 3 puntos por contactar al cliente; no se cierra del todo.
 
 **A en detalle.** Ruta `[locale]/(merchant-site)/t/[slug]` con layout propio (`(storefront)/layout.tsx:29-42` fija cabecera y pie de TCG HUNT; precedente `card-show/layout.tsx`). `SupplierBrand{supplierId, slug, displayName, tagline ≤ 140, logoUrl, coverUrl, accentHex, fontKey}`. API: `GET /market/vitrina/:slug` ⇒ `VitrinaDTO` (sin `supplierId`) y `…/listings`; `GET/PUT /supplier/market/brand` (+ logo); `POST …/report` (anónimo, con throttle).
 - **Reutiliza:** variables CSS (`globals.css:14`: `--color-accent`, `--color-ink`, `--color-bg` en un contenedor), `CatalogTile`, `GradedCertChip`, `PriceTag`, carrito y checkout. **Crea:** ruta, `SupplierBrand`, pestaña «Mi vitrina», ficha ligera, subida de logo (`PhotoUploader` es solo INE y accesorios), metadata propia (`[locale]/layout.tsx:128-134`).
-- **Obstáculos medidos:** logo con colores fijos (`LogoTcgHunt.tsx:39-42`) ⇒ usa el suyo; 37 hex fijos en 13 ficheros no se tocan, el tema mueve 3 variables; fuentes literales (`[locale]/layout.tsx:37-103`) ⇒ lista fija; optimizador de imágenes cerrado (`image-optimizer-hosts.mjs:22-36`) ⇒ `<img>` crudo (CSP permite `https:`, `csp.ts:151`); `localePrefix:'always'` (`routing.ts:9`). Nace `noindex`, fuera de sitemap y feed.
-- **AUTO:** el color se oscurece solo hasta contraste AA (4.5:1); texto corto sin URL, teléfono, correo ni @usuario (se rechaza al guardar); logo raster ≤ 512 KB, sin SVG; nombre contra lista reservada («TCG HUNT», PSA…); 3 reportes distintos ⇒ vuelve sola al tema neutro y queda como evidencia de falta.
-- **Riesgos de negocio.** *Sacar al cliente a WhatsApp o redes (venta sin comisión):* sin contacto ni enlaces, regex, contactar al cliente = 3 puntos; residual: un logo puede traer un teléfono y la marca ayuda a encontrarlo, **no se cierra del todo**. *Datos del cliente, correos y etiqueta:* sin cambio (solo TCG HUNT). *Fiscal:* el cliente puede creer que compra «a» ese proveedor; cobro y garantía siguen siendo de TCG HUNT; **lo valida el contador** (DECISIONES:580). *Comisión:* igual; `MarketSale.viaSlug` solo mide (pregunta 2).
-**Lote:** nuevo **L9**, tras L6 (el primer peso real no la necesita); depende de L4 y del dial `marketSalesEnabled`. **A reescribir explícitamente:** HECHOS:342, DECISIONES:555, `API_CONTRACT_MARKETPLACE.md:61`, FAQ y términos. Hasta que el dueño elija, nada se aplica.
+- **Obstáculos medidos:** logo con colores fijos (`LogoTcgHunt.tsx:39-42`) ⇒ usa el suyo; 37 hex fijos en 13 ficheros no se tocan, el tema mueve 3 variables; fuentes literales (`[locale]/layout.tsx:37-103`) ⇒ lista fija; optimizador de imágenes cerrado (`image-optimizer-hosts.mjs:22-36`) ⇒ `<img>` crudo (CSP permite `https:`, `csp.ts:151`); `localePrefix:'always'` (`routing.ts:9`).- **AUTO:** el color se oscurece solo hasta contraste AA (4.5:1); texto corto sin URL, teléfono, correo ni @usuario (se rechaza al guardar); logo raster ≤ 512 KB, sin SVG; nombre contra lista reservada («TCG HUNT», PSA…); 3 reportes distintos ⇒ vuelve sola al tema neutro y queda como evidencia de falta.
+**Lote:** **L9**, tras L6; depende de L4 y de `marketSalesEnabled`. Qué más muestra B: LOTES tras la tabla. Reescribir FAQ y términos.
 
 ## 6. Incoherencias
 | Incoherencia | Estado |
@@ -84,8 +81,8 @@ L9 (vitrina): pantalla, texto y prueba en §5.
 | `PENDIENTES.md:170-171`: SPEI «no manda customer»; ya existe (`stripe.service.ts:231,394`) | **Orquestador** (fila suya) |
 
 ## 7. Preguntas al dueño (default si no contestas)
-1. **Mini sitio:** ¿modelo A (recomendado), B o ninguno por ahora? Sin respuesta: nada se construye ni se reescribe.
-2. **Venta que llega por el enlace de la vitrina:** ¿misma comisión? Default: igual.
+1. ~~Mini sitio~~ **Contestada:** A+B (2026-12-19).
+2. ~~Comisión por enlace~~ **Contestada:** 11.5 % con vitrina. Dudas nuevas: (a) ¿opcional por proveedor y 11.5 % en todas sus ventas, sustituyendo su comisión? Default: sí. (b) ¿«Vendido por» solo en catálogo y ficha (no correos, guía ni pedido)? Default: sí. (c) ¿Indexable con ≥ 5 piezas y sin reportes? Default: sí.
 3. **Compra garantizada:** ¿a los cuántos días sin vender le compramos? Default: 60 días, tope 100 % del mercado.
 4. **Mínimo de precio de sueltas NM:** el de MX$1,500 era para alto valor. Default: solo slabs; sueltas con mínimo MX$150 (dial, propuesta).
 5. **Cupones en piezas de proveedor:** Default: no aplican.
