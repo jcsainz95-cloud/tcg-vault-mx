@@ -1406,6 +1406,11 @@ export class BuylistService implements OnModuleInit {
     // precio ⇒ NO se oferta por ellas (precio pendiente, §BMK.3). Una query para todo el lote (sin N+1).
     const underReview = await this.underReviewSet(acceptedKeys);
     const spanish = await this.loadSpanishConfig();
+    // §PRECIO-EVIDENCIA EV-S6: la evidencia de TODO el lote en UNA consulta (el cotizador es público); `evidenceBuyRef` la encuentra en la caché del servicio.
+    if (this.evidence) {
+      const pairs = items.filter((it) => it.productType === 'raw' && it.productId == null).map((it) => ({ cardId: it.cardId, finish: it.finish as Finish }));
+      await this.evidence.infoFor(pairs).catch(() => undefined);
+    }
     const results: BuylistBatchQuoteResult[] = [];
     for (let index = 0; index < items.length; index++) {
       const it = items[index];

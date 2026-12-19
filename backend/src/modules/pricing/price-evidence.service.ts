@@ -30,6 +30,7 @@ import { MAIL_PORT, MailPort } from '../mail/mail.port';
 import { appUrl, ctaRows, eyebrowRow, headingRow, mailShell, proseRow, spacerRow } from '../buylist/mail-shell';
 import { OWNER_SELECT, isOwnerAccount } from '../spend-alerts/owner';
 import { BulkPriceRow } from './pricing.types';
+import { biggestHeading, cutSubject, moneyText, previewSubject, todayCorrected, tomorrowChanges } from './price-evidence-text';
 import { MONEY_REF_WHERE } from './pricing.service';
 import { PptApiClient, PptDailyLimitError } from './providers/ppt-api.client';
 import {
@@ -49,6 +50,9 @@ import {
   verdictFromSales,
 } from './price-evidence';
 
+/** EV-S6: plazo y tope de cuerpo de cada consulta dirigida (una historia de 90 días pesa decenas de KB). */
+export const PPT_QUERY_TIMEOUT_MS = 20_000;
+export const PPT_QUERY_MAX_BODY_BYTES = 2_000_000;
 /** PE-12: créditos por producto consultado (1 carta + 1 historia + 1 eBay, medido en el spike). */
 export const PPT_CREDITS_PER_PRODUCT = 3;
 /** PE-12: reserva del sync existente (PPT-15): la evidencia nunca baja la cuota restante de aquí. */
@@ -401,7 +405,7 @@ export class PriceEvidenceService {
     if (!this.ppt || !this.ppt.apiKey()) return { kind: 'failed', reason: 'no_key' };
     if (this.ppt.isDailyLimited()) return { kind: 'failed', reason: 'daily_limit' };
     try {
-      const res = await this.ppt.getJson<unknown>('/api/v2/cards', { tcgPlayerId: String(tcgplayerProductId), includeHistory: 'true', days: '90' });
+      const res = await this.ppt.getJson<unknown>('/api/v2/cards', { tcgPlayerId: String(tcgplayerProductId), includeHistory: 'true', days: '90' }, { signal: AbortSignal.timeout(PPT_QUERY_TIMEOUT_MS), maxBodyBytes: PPT_QUERY_MAX_BODY_BYTES });
       return parsePptEvidence(res.body, finish, now);
     } catch (e) {
       if (e instanceof PptDailyLimitError) return { kind: 'failed', reason: 'daily_limit' };
@@ -572,6 +576,7 @@ export class PriceEvidenceService {
     if (!first) return;
     try {
       await this.digestCuts(this.prevDay(day));
+      await this.digestPending(this.prevDay(day));
       if (mode === 'shadow') await this.shadowCalendar(day);
     } catch (e) {
       this.logger.warn(`price-evidence: el calendario del día falló (${(e as Error).message}); se reintenta mañana.`);
@@ -640,46 +645,59 @@ export class PriceEvidenceService {
     };
   }
 
+  /** Correo previo: UNA vez. Se ENVÍA y solo entonces se marca (bajo candado): un fallo de envío no lo pierde (se reintenta en la corrida siguiente). */
   private async sendPreview(day: string): Promise<void> {
-    const claimed = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PRICE_EVIDENCE_PREVIEW_LOCK_KEY})`;
-      if ((await tx.auditLog.count({ where: { action: AUDIT_PREVIEW } })) > 0) return false;
-      await tx.auditLog.create({ data: { action: AUDIT_PREVIEW, entityType: 'PriceEvidence', entityId: day } });
-      return true;
-    });
-    if (!claimed) return;
-    const t = await this.topChanges(day, TOP_CHANGES);
-    const lines = await this.describe(t.top, 'preview');
-    const text =
-      `Mañana cambian ${t.total} precios. Estamos probando una revisión nueva: si TCGplayer marca un «precio de mercado» mucho más alto que todo su listado y no hay ventas que lo respalden, ` +
-      `usaremos el precio medio del listado (lo que ves en tus otras apps). Hoy no se cambió nada.\n\n` +
-      `De las cartas con un precio de mercado fuera de lo normal, ${t.verified} se verificaron con ventas reales y ${t.unverified} quedaron sin verificar (por seguridad se tratan como sin ventas que las respalden).\n\n` +
-      (lines.length ? `Los ${lines.length} cambios más grandes:\n${lines.join('\n')}\n\n` : '') +
-      `Si no estás de acuerdo, apaga esta revisión en Ajustes de precios antes de mañana.`;
-    await this.mailOwner(`price-evidence-preview:${day}`, `Precios: mañana cambian ${t.total} precios`, text, true);
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PRICE_EVIDENCE_PREVIEW_LOCK_KEY})`;
+        if ((await tx.auditLog.count({ where: { action: AUDIT_PREVIEW } })) > 0) return;
+        const t = await this.topChanges(day, TOP_CHANGES);
+        const lines = await this.describe(t.top, 'preview');
+        const text =
+          `${tomorrowChanges(t.total)}. Estamos probando una revisión nueva: si TCGplayer marca un «precio de mercado» mucho más alto que todo su listado y no hay ventas que lo respalden, ` +
+          `usaremos el precio medio del listado (lo que ves en tus otras apps). Hoy no se cambió nada.\n\n` +
+          `De las cartas con un precio de mercado fuera de lo normal, ${t.verified} se verificaron con ventas reales y ${t.unverified} quedaron sin verificar (por seguridad se tratan como sin ventas que las respalden).\n\n` +
+          (lines.length ? `${biggestHeading(lines.length)}:\n${lines.join('\n')}\n\n` : '') +
+          `Si no estás de acuerdo, apaga esta revisión en Ajustes de precios antes de mañana.`;
+        if (await this.mailOwner(`price-evidence-preview:${day}`, previewSubject(t.total), text, true)) {
+          await tx.auditLog.create({ data: { action: AUDIT_PREVIEW, entityType: 'PriceEvidence', entityId: day } });
+        }
+      },
+      { timeout: 60_000, maxWait: 30_000 },
+    );
   }
 
-  /** PE-9: UN correo con la cuenta y los 10 mayores cortes del día (del AuditLog). Idempotente por día. */
+  /** PE-9: UN correo con la cuenta y los 10 mayores cortes del día (del AuditLog). Se envía y solo entonces se marca (bajo candado): nunca dos, nunca cero por un fallo. */
   async digestCuts(day: string): Promise<void> {
     const cuts = await this.prisma.auditLog.findMany({ where: { action: AUDIT_CUT, entityId: { not: null }, after: { path: ['day'], equals: day } }, orderBy: { createdAt: 'asc' } });
     if (cuts.length === 0) return;
-    const claimed = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PRICE_EVIDENCE_CUTMAIL_LOCK_KEY})`;
-      if ((await tx.auditLog.count({ where: { action: AUDIT_CUT_MAIL, entityId: day } })) > 0) return false;
-      await tx.auditLog.create({ data: { action: AUDIT_CUT_MAIL, entityType: 'PriceEvidence', entityId: day, after: { cuts: cuts.length } as Prisma.InputJsonValue } });
-      return true;
-    });
-    if (!claimed) return;
-    const items = cuts
-      .map((c) => c.after as { cardProductId: string; finish: string; antes: number; despues: number; veredicto: string })
-      .sort((a, b) => Math.max(b.antes / b.despues, b.despues / b.antes) - Math.max(a.antes / a.despues, a.despues / a.antes))
-      .slice(0, TOP_CHANGES);
-    const lines = await this.describe(items.map((i) => ({ cardProductId: i.cardProductId, finish: i.finish, marketUsd: i.antes, midUsd: i.despues, verdict: i.veredicto, nmSales90: null, lowUsd: null, highUsd: null })), 'cut');
-    const text =
-      `Hoy se corrigieron ${cuts.length} precios que traían un «precio de mercado» sin ventas que lo respaldaran. Ahora usan el precio medio del listado de TCGplayer, igual que tus otras apps.\n\n` +
-      `Los ${lines.length} cambios más grandes:\n${lines.join('\n')}\n\n` +
-      `Tus piezas propias se vuelven a preciar solas. Si algo no te parece, ponle «Precio a mano» en Precios por revisar.`;
-    await this.mailOwner(`price-evidence-cut:${day}`, `Precios corregidos: ${cuts.length}`, text, true);
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PRICE_EVIDENCE_CUTMAIL_LOCK_KEY})`;
+        if ((await tx.auditLog.count({ where: { action: AUDIT_CUT_MAIL, entityId: day } })) > 0) return;
+        const items = cuts
+          .map((c) => c.after as { cardProductId: string; finish: string; antes: number; despues: number; veredicto: string })
+          .sort((a, b) => Math.max(b.antes / b.despues, b.despues / b.antes) - Math.max(a.antes / a.despues, a.despues / a.antes))
+          .slice(0, TOP_CHANGES);
+        const lines = await this.describe(items.map((i) => ({ cardProductId: i.cardProductId, finish: i.finish, marketUsd: i.antes, midUsd: i.despues, verdict: i.veredicto, nmSales90: null, lowUsd: null, highUsd: null })), 'cut');
+        const text =
+          `${todayCorrected(cuts.length)} que traía${cuts.length === 1 ? '' : 'n'} un «precio de mercado» sin ventas que lo respaldaran. Ahora ${cuts.length === 1 ? 'usa' : 'usan'} el precio medio del listado de TCGplayer, igual que tus otras apps.\n\n` +
+          `${biggestHeading(lines.length)}:\n${lines.join('\n')}\n\n` +
+          `Tus piezas propias se vuelven a preciar solas. Si algo no te parece, ponle «Precio a mano» en Precios por revisar.`;
+        if (await this.mailOwner(`price-evidence-cut:${day}`, cutSubject(cuts.length), text, true)) {
+          await tx.auditLog.create({ data: { action: AUDIT_CUT_MAIL, entityType: 'PriceEvidence', entityId: day, after: { cuts: cuts.length } as Prisma.InputJsonValue } });
+        }
+      },
+      { timeout: 60_000, maxWait: 30_000 },
+    );
+  }
+
+  /** Días (≤ 7 atrás, sin contar `before`) con cortes y SIN correo marcado: un día sin corrida o un envío fallido se recupera en la corrida siguiente. */
+  async digestPending(before: string): Promise<void> {
+    const since = ymd(new Date(new Date(`${before}T00:00:00.000Z`).getTime() - 7 * 86_400_000));
+    const cuts = await this.prisma.auditLog.findMany({ where: { action: AUDIT_CUT, createdAt: { gte: new Date(`${since}T00:00:00.000Z`) } }, select: { after: true } });
+    const days = [...new Set(cuts.map((c) => (c.after as { day?: string } | null)?.day).filter((d): d is string => typeof d === 'string' && d < before))].sort();
+    for (const d of days) await this.digestCuts(d);
   }
 
   /** Líneas de texto llano: carta (set), acabado, antes → después y el porqué, sin jerga interna. */
@@ -694,10 +712,7 @@ export class PriceEvidenceService {
     });
     const by = new Map(cps.map((c) => [c.id, c.card]));
     const fx = await this.usdToMxn();
-    const money = (usd: number): string => {
-      const mxn = Math.round(usd * fx);
-      return `MX$${String(Math.floor(mxn / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(mxn % 100).padStart(2, '0')}`;
-    };
+    const money = (usd: number): string => moneyText(usd, fx);
     return items.map((i) => {
       const c = by.get(i.cardProductId);
       const name = c ? `${c.name} ${c.number} (${c.set.name})` : i.cardProductId;
@@ -714,14 +729,14 @@ export class PriceEvidenceService {
     return Number(row.rate) * (1 + Number(row.bufferPct) / 100);
   }
 
-  /** Correo al dueño por el mismo camino que los avisos de precios (cuenta dueño con correo; idempotente por `idempotencyKey`). Nunca lanza. */
-  private async mailOwner(idempotencyKey: string, subject: string, text: string, cta = false): Promise<void> {
+  /** Correo al dueño por el mismo camino que los avisos de precios (cuenta dueño con correo; idempotente por `idempotencyKey`). `true` solo si SALIÓ; nunca lanza. */
+  private async mailOwner(idempotencyKey: string, subject: string, text: string, cta = false): Promise<boolean> {
     try {
-      if (!this.mail) return;
+      if (!this.mail) return false;
       const owners = (await this.prisma.user.findMany({ where: { isOwner: true }, select: { ...OWNER_SELECT } })).filter((u) => isOwnerAccount(u));
       if (owners.length === 0) {
         this.logger.error(`price-evidence: sin cuenta de dueño con correo a quién avisar (${idempotencyKey})`);
-        return;
+        return false;
       }
       const url = cta ? appUrl('admin/m10', 'es') : undefined;
       const html = mailShell({
@@ -732,8 +747,10 @@ export class PriceEvidenceService {
         footerWhy: 'Aviso interno para el dueño de la tienda.',
       });
       for (const o of owners) await this.mail.send({ to: o.email as string, subject, html, text, idempotencyKey });
+      return true;
     } catch (e) {
-      this.logger.error(`price-evidence: aviso al dueño falló (${e instanceof Error ? e.name : 'error'})`);
+      this.logger.error(`price-evidence: aviso al dueño falló (${e instanceof Error ? e.name : 'error'}); se reintenta en la corrida siguiente.`);
+      return false;
     }
   }
 
@@ -742,6 +759,7 @@ export class PriceEvidenceService {
     try {
       if ((await this.mode()) !== 'on') return;
       await this.digestCuts(ymd(now));
+      await this.digestPending(ymd(now));
     } catch (e) {
       this.logger.warn(`price-evidence: cierre de corrida falló (${(e as Error).message}).`);
     }

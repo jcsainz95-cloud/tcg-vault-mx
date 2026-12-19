@@ -1,4 +1,5 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import { evidenceEmittedUsd } from '../pricing/price-evidence-writer';
 import { CardProductKind, Finish, Prisma, PriceRefKind, ProductType } from '@prisma/client';
 import { lockPriceWriteShared, withPriceWriteShared } from '../pricing/price-write-lock';
 import { SettingsService } from '../settings/settings.service';
@@ -646,10 +647,17 @@ export class CardProductResolverService {
     // colisionaría con la `@@unique` (que no incluye `refKind`).
     const existing = await db.priceReference.findUnique({ where: key });
     if (existing?.isManualOverride) return; // §4.27f: el override de MERCADO manda
-    const priceMxnCents = usdToMxnCents(marketUsdCents, fx.rate, fx.bufferPct);
+    // §PRECIO-EVIDENCIA PE-8: el MISMO punto único que `persistMarketReference` decide qué se escribe (con `on` y corte, el mid; sin mid, nada).
+    let usdCents = marketUsdCents;
+    if (this.settings) {
+      const emitted = await evidenceEmittedUsd({ prisma: this.prisma, settings: this.settings }, cardProductId, finish, marketUsdCents);
+      if (emitted === 0) return;
+      usdCents = emitted ?? marketUsdCents;
+    }
+    const priceMxnCents = usdToMxnCents(usdCents, fx.rate, fx.bufferPct);
     const data = {
       source: 'tcgcsv_singles' as const,
-      priceUsdCents: marketUsdCents,
+      priceUsdCents: usdCents,
       fxRate: fx.rate,
       fxBufferPct: fx.bufferPct,
       priceMxnCents,

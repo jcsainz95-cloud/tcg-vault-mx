@@ -52,7 +52,7 @@ export interface SaleSpec {
 }
 /** PPT simulado: `ok` contesta con la historia pedida; `500` falla; `429` agota la cuota diaria. Registra cada llamada. */
 export class FakePpt {
-  calls: { path: string; query: Record<string, string> }[] = [];
+  calls: { path: string; query: Record<string, string>; opts?: unknown }[] = [];
   mode: 'ok' | '500' | '429' = 'ok';
   /** productId → subtipo → ventas NM. Sin entrada ⇒ el subtipo existe sin historia («0 ventas»). */
   history = new Map<number, Record<string, SaleSpec[]>>();
@@ -73,8 +73,8 @@ export class FakePpt {
   dailyResetsAt(): string | null {
     return null;
   }
-  async getJson(path: string, query: Record<string, string>) {
-    this.calls.push({ path, query });
+  async getJson(path: string, query: Record<string, string>, opts?: unknown) {
+    this.calls.push({ path, query, opts });
     if (this.mode === '429') {
       this.limited = true;
       throw new PptDailyLimitError('https://ppt.test', null, 0);

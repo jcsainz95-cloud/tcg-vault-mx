@@ -69,6 +69,16 @@ describe('PptApiClient — throttle 429', () => {
     await expect(client.getJson('/api/v2/cards', { setId: '1' })).rejects.toMatchObject({ name: 'PptHttpError', status: 429 });
   });
 
+  it('EV-S6: `maxBodyBytes` corta un cuerpo mayor al tope (por Content-Length y por lo leído) y deja pasar uno menor', async () => {
+    const big = { data: 'x'.repeat(500) };
+    global.fetch = jest.fn(async () => resp(200, big, { 'content-length': '9000' })) as unknown as typeof fetch;
+    await expect(new PptApiClient(cfg()).getJson('/api/v2/cards', { a: '1' }, { maxBodyBytes: 1000 })).rejects.toBeInstanceOf(PptHttpError);
+    global.fetch = jest.fn(async () => resp(200, big)) as unknown as typeof fetch;
+    await expect(new PptApiClient(cfg()).getJson('/api/v2/cards', { a: '1' }, { maxBodyBytes: 100 })).rejects.toBeInstanceOf(PptHttpError);
+    const ok = await new PptApiClient(cfg()).getJson<typeof big>('/api/v2/cards', { a: '1' }, { maxBodyBytes: 100_000 });
+    expect(ok.body.data).toHaveLength(500);
+  });
+
   it('404 → PptHttpError con status y URL (sin credenciales); NO reintenta', async () => {
     const fetchSpy = jest.fn(async () => resp(404, {}, {}));
     global.fetch = fetchSpy as unknown as typeof fetch;

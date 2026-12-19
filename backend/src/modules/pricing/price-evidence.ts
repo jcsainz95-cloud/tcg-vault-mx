@@ -50,17 +50,54 @@ export function classifyLocal(e: EvidenceNumbers): LocalClass {
   return 'coherente';
 }
 
-/** Mediana entera (par: promedio hacia abajo). `null` si no hay datos. */
-export function medianCents(values: readonly number[]): number | null {
-  if (values.length === 0) return null;
-  const s = [...values].sort((a, b) => a - b);
-  const m = s.length >> 1;
-  return s.length % 2 === 1 ? s[m] : Math.floor((s[m - 1] + s[m]) / 2);
+/** Una venta (o varias al mismo precio): estadísticos PONDERADOS, nunca se expande el volumen en una lista. */
+export interface SalePoint {
+  cents: number;
+  n: number;
+}
+export type SaleInput = number | SalePoint;
+/** Un precio de venta fuera de (0, 10^8] centavos USD (1 M USD) se descarta: ni desborda INT4 ni mueve una mediana. */
+export const MAX_SALE_CENTS = 100_000_000;
+/** Tope de puntos de historia leídos (90 días traen ≤ ~90; lo demás es una respuesta anómala). */
+export const MAX_HISTORY_POINTS = 400;
+
+/** Normaliza (número = una venta), descarta lo inválido y ordena por precio. */
+export function toPoints(list: readonly SaleInput[]): SalePoint[] {
+  const out: SalePoint[] = [];
+  for (const x of list) {
+    const p = typeof x === 'number' ? { cents: x, n: 1 } : x;
+    if (!Number.isInteger(p.cents) || p.cents <= 0 || p.cents > MAX_SALE_CENTS || !Number.isInteger(p.n) || p.n <= 0) continue;
+    out.push({ cents: p.cents, n: p.n });
+  }
+  return out.sort((a, b) => a.cents - b.cents);
+}
+
+/** Total de ventas (suma de pesos). */
+export function totalSales(list: readonly SaleInput[]): number {
+  return toPoints(list).reduce((acc, p) => acc + p.n, 0);
+}
+
+/** Mediana entera PONDERADA (par: promedio hacia abajo de los dos centrales). `null` si no hay datos. */
+export function medianCents(values: readonly SaleInput[]): number | null {
+  const pts = toPoints(values);
+  const total = pts.reduce((acc, p) => acc + p.n, 0);
+  if (total === 0) return null;
+  const at = (rank: number): number => {
+    let seen = 0;
+    for (const p of pts) {
+      seen += p.n;
+      if (rank < seen) return p.cents;
+    }
+    return pts[pts.length - 1].cents;
+  };
+  const lo = at((total - 1) >> 1);
+  const hi = at(total >> 1);
+  return total % 2 === 1 ? lo : Math.floor((lo + hi) / 2);
 }
 
 /** Ventas dentro de la banda 0.67-1.5× del market (entero exacto). */
-export function salesNearMarket(salesCents: readonly number[], marketCents: number): number[] {
-  return salesCents.filter((p) => p * 100 >= SALE_BAND_LOW_PCT * marketCents && p * 100 <= SALE_BAND_HIGH_PCT * marketCents);
+export function salesNearMarket(sales: readonly SaleInput[], marketCents: number): SalePoint[] {
+  return toPoints(sales).filter((p) => p.cents * 100 >= SALE_BAND_LOW_PCT * marketCents && p.cents * 100 <= SALE_BAND_HIGH_PCT * marketCents);
 }
 
 /** PE-4: ventas exigidas — 3, o 5 si market/high ≥ 5. */
@@ -72,8 +109,8 @@ export function requiredSales(marketCents: number, highCents: number): number {
  * PE-4 — veredicto de una sospechosa CUANDO PPT contestó de verdad: `respaldada` con ≥ 3 ventas NM de 90 días a 0.67-1.5× del market
  * (≥ 5 si market/high ≥ 5); si no, `sin_respaldo` («una venta no hace mercado»).
  */
-export function verdictFromSales(marketCents: number, highCents: number, salesCents: readonly number[]): 'respaldada' | 'sin_respaldo' {
-  return salesNearMarket(salesCents, marketCents).length >= requiredSales(marketCents, highCents) ? 'respaldada' : 'sin_respaldo';
+export function verdictFromSales(marketCents: number, highCents: number, salesCents: readonly SaleInput[]): 'respaldada' | 'sin_respaldo' {
+  return totalSales(salesNearMarket(salesCents, marketCents)) >= requiredSales(marketCents, highCents) ? 'respaldada' : 'sin_respaldo';
 }
 
 /**
@@ -110,8 +147,11 @@ export interface SalesSummary {
   maxCents: number | null;
 }
 
-export function summarizeSales(salesCents: readonly number[]): SalesSummary {
-  return { n: salesCents.length, medianCents: medianCents(salesCents), maxCents: salesCents.length > 0 ? Math.max(...salesCents) : null };
+export function summarizeSales(sales: readonly SaleInput[]): SalesSummary {
+  const pts = toPoints(sales);
+  let max: number | null = null;
+  for (const p of pts) if (max == null || p.cents > max) max = p.cents;
+  return { n: pts.reduce((acc, p) => acc + p.n, 0), medianCents: medianCents(pts), maxCents: max };
 }
 
 export interface AnchorInput {
@@ -192,20 +232,20 @@ export function brakeDecision(candidateMxnCents: number, baselineMxnCents: numbe
   return 'normal';
 }
 
-/** Historia NM de PPT → precio por venta (cada punto aporta `volume` ventas a su `market`). Solo puntos de ≤ 90 días. */
+/** Historia NM de PPT → ventas ponderadas (cada punto aporta `volume` ventas a su `market`; NUNCA se expande). Solo puntos de ≤ 90 días y de precio sano. */
 export function salesFromHistory(
   history: ReadonlyArray<{ date?: unknown; market?: unknown; volume?: unknown }>,
   now: Date,
-): number[] {
-  const out: number[] = [];
+): SalePoint[] {
+  const out: SalePoint[] = [];
   const cutoff = now.getTime() - 90 * 86_400_000;
-  for (const p of history) {
+  for (const p of history.slice(0, MAX_HISTORY_POINTS)) {
     const t = typeof p.date === 'string' ? Date.parse(p.date) : NaN;
     if (!Number.isFinite(t) || t < cutoff || t > now.getTime() + 86_400_000) continue;
     const vol = typeof p.volume === 'number' && Number.isFinite(p.volume) ? Math.min(Math.floor(p.volume), MAX_VOLUME_PER_POINT) : 0;
     const price = typeof p.market === 'number' && Number.isFinite(p.market) ? Math.round(p.market * 100) : 0;
-    if (vol <= 0 || price <= 0) continue;
-    for (let i = 0; i < vol; i += 1) out.push(price);
+    if (vol <= 0 || price <= 0 || price > MAX_SALE_CENTS) continue;
+    out.push({ cents: price, n: vol });
   }
   return out;
 }
@@ -219,7 +259,7 @@ export const FINISH_TO_PPT_VARIANTS: Readonly<Record<string, readonly string[]>>
 };
 
 export type PptEvidenceAnswer =
-  | { kind: 'answered'; salesCents: number[] }
+  | { kind: 'answered'; salesCents: SalePoint[] }
   | { kind: 'no_variant' }
   | { kind: 'failed'; reason: 'http' | 'daily_limit' | 'no_key' | 'shape' };
 

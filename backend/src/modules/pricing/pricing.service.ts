@@ -1,5 +1,5 @@
 import { isRetainedRow, type RetainedPriceRow } from './providers/tcgcsv-group-match';
-import { EvidenceVerdict, emittedReference, isCutVerdict } from './price-evidence';
+import { evidenceEmittedUsd } from './price-evidence-writer';
 import { orderFinishes, primaryFinishOf } from '../../common/card-order';
 import { FINISH_VALUES } from '../../common/enum-values';
 import { runSerializable } from '../../common/serializable-retry';
@@ -3108,27 +3108,6 @@ export class PricingService {
   }
 
   /**
-   * §PRECIO-EVIDENCIA PE-8 — lo que la regla emite HOY para (producto, acabado) cuando el veredicto vigente es de corte y el modo es `on`:
-   * el mid (USD centavos); `0` ⇒ veredicto de corte sin mid (no se escribe nada); `null` ⇒ la regla no corta esta fila (se escribe lo que trae).
-   * Lectura barata por la unique `(cardProductId, finish)`; el dial solo se lee si hay veredicto de corte (con `off` ni se mira).
-   */
-  private async evidenceEmittedUsd(cardProductId: string, finish: Finish, incomingUsdCents: number): Promise<number | null> {
-    try {
-      const ev = await this.prisma.priceEvidence.findUnique({
-        where: { cardProductId_finish: { cardProductId, finish } },
-        select: { verdict: true, midUsdCents: true },
-      });
-      if (!ev || !isCutVerdict(ev.verdict)) return null;
-      if ((await this.settings.getRaw(SettingKey.PRICE_EVIDENCE_MODE)) !== 'on') return null;
-      const emitted = emittedReference(ev.verdict as EvidenceVerdict, incomingUsdCents, ev.midUsdCents);
-      return emitted == null ? 0 : emitted;
-    } catch (e) {
-      this.logger.warn(`pricing: no se pudo leer la evidencia de ${cardProductId}/${finish} (${(e as Error).message}); se escribe lo que trae.`);
-      return null;
-    }
-  }
-
-  /**
    * v1.12-catalog-pricing (§4.13a) → GENERALIZADO por WS-A (v1.14-price-ingest, §4.15c/§4.15g).
    * Pobla `PriceReference` de MERCADO de una carta/acabado. Upsert idempotente por día sobre la
    * clave `(cardId, 'raw', 'raw:NM', finish, capturedDate=hoy)`.
@@ -3173,7 +3152,7 @@ export class PricingService {
     // con el market descartado, venga de donde venga (barrido, refresco puntual, auto-link, importación): lo que se escribe es lo que la regla emite (el mid).
     let marketCents = market.marketCents;
     if (isUsd && market.source === 'tcgcsv_singles' && cardProductId != null) {
-      const emitted = await this.evidenceEmittedUsd(cardProductId, finish, marketCents);
+      const emitted = await evidenceEmittedUsd({ prisma: this.prisma, settings: this.settings, warn: (m) => this.logger.warn(m) }, cardProductId, finish, marketCents);
       if (emitted === 0) return; // veredicto de corte sin mid: no hay referencia que emitir; se conserva la anterior
       marketCents = emitted ?? marketCents;
     }

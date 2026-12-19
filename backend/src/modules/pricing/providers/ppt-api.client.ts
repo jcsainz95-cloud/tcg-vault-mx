@@ -167,7 +167,7 @@ export class PptApiClient {
      * siempre (sin tope propio: solo los de `undici`). Lo usa el turno PSA, que no puede tener un set en vuelo más allá de su
      * candado.
      */
-    opts: { signal?: AbortSignal } = {},
+    opts: { signal?: AbortSignal; /** §PRECIO-EVIDENCIA EV-S6: tope del CUERPO en bytes (por `Content-Length` y por lo leído); sin él, como siempre. */ maxBodyBytes?: number } = {},
   ): Promise<PptResponse<T>> {
     const apiKey = this.apiKey();
     if (!apiKey) {
@@ -228,7 +228,16 @@ export class PptApiClient {
           throw new PptHttpError(res.status, body, url);
         }
 
-        const body = (await res.json()) as T;
+        let body: T;
+        if (opts.maxBodyBytes != null) {
+          const declared = Number(res.headers?.get?.('content-length'));
+          if (Number.isFinite(declared) && declared > opts.maxBodyBytes) throw new PptHttpError(res.status, `cuerpo de ${declared} bytes > tope ${opts.maxBodyBytes}`, url);
+          const text = await res.text();
+          if (text.length > opts.maxBodyBytes) throw new PptHttpError(res.status, `cuerpo de ${text.length} bytes > tope ${opts.maxBodyBytes}`, url);
+          body = JSON.parse(text) as T;
+        } else {
+          body = (await res.json()) as T;
+        }
         return {
           body,
           dailyRemaining: this.lastDailyRemaining,

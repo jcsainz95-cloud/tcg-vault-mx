@@ -154,7 +154,7 @@ describe('PE-3/PE-13 lectura de la historia de PPT (forma mínima, sin datos cru
       { date: '2026-12-02T00:00:00.000Z', market: 50, volume: null },
     ];
     const a = parsePptEvidence(body({ Holofoil: { 'Near Mint': { history: hist } }, 'Reverse Holofoil': { 'Near Mint': { history: [{ date: '2026-12-01T00:00:00.000Z', market: 1, volume: 9 }] } } }), 'holofoil', now);
-    expect(a).toEqual({ kind: 'answered', salesCents: [3850, 2120, 2120] });
+    expect(a).toEqual({ kind: 'answered', salesCents: [{ cents: 3850, n: 1 }, { cents: 2120, n: 2 }] });
   });
   it('subtipo con historia NM vacía ⇒ respuesta real «0 ventas»; subtipo ausente ⇒ no_variant; sin priceHistory ⇒ failed', () => {
     expect(parsePptEvidence(body({ Holofoil: { 'Near Mint': { history: [] } } }), 'holofoil', now)).toEqual({ kind: 'answered', salesCents: [] });
@@ -162,6 +162,25 @@ describe('PE-3/PE-13 lectura de la historia de PPT (forma mínima, sin datos cru
     expect(parsePptEvidence({ data: {} }, 'holofoil', now)).toEqual({ kind: 'failed', reason: 'shape' });
   });
   it('un `volume` absurdo se topa (no infla el conteo)', () => {
-    expect(salesFromHistory([{ date: '2026-12-10T00:00:00.000Z', market: 1, volume: 1e9 }], now).length).toBe(1000);
+    expect(salesFromHistory([{ date: '2026-12-10T00:00:00.000Z', market: 1, volume: 1e9 }], now)).toEqual([{ cents: 100, n: 1000 }]);
+  });
+  it('EV-S3: 200 puntos × volumen 1000 no revienta (estadísticos ponderados, sin expandir) y coincide con el cálculo expandido', () => {
+    const hist = Array.from({ length: 200 }, (_, i) => ({ date: '2026-12-10T00:00:00.000Z', market: 10 + i, volume: 1000 }));
+    const pts = salesFromHistory(hist, now);
+    expect(pts).toHaveLength(200);
+    const s = summarizeSales(pts);
+    expect(s).toEqual({ n: 200_000, medianCents: 10_950, maxCents: 20_900 }); // expandido: mediana de 1000..2099 → (10950+10950)/2
+    expect(verdictFromSales(15_000, 5_000, pts)).toBe('respaldada');
+  });
+  it('EV-S3: precio fuera de (0, 10^8] centavos (30 M USD) se descarta; tope de puntos leídos', () => {
+    expect(salesFromHistory([{ date: '2026-12-10T00:00:00.000Z', market: 30_000_000, volume: 1 }], now)).toEqual([]);
+    const many = Array.from({ length: 5000 }, () => ({ date: '2026-12-10T00:00:00.000Z', market: 5, volume: 1 }));
+    expect(salesFromHistory(many, now)).toHaveLength(400);
+    expect(summarizeSales([{ cents: 3_000_000_000, n: 1 }, 500])).toEqual({ n: 1, medianCents: 500, maxCents: 500 });
+  });
+  it('mediana ponderada = mediana de la lista expandida (par e impar)', () => {
+    const exp = (pts: { cents: number; n: number }[]) => pts.flatMap((p) => Array.from({ length: p.n }, () => p.cents));
+    const med = (l: number[]) => { const s = [...l].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.floor((s[m - 1] + s[m]) / 2); };
+    for (const pts of [[{ cents: 100, n: 3 }, { cents: 900, n: 2 }], [{ cents: 100, n: 2 }, { cents: 900, n: 2 }], [{ cents: 5, n: 1 }]]) expect(summarizeSales(pts).medianCents).toBe(med(exp(pts)));
   });
 });
