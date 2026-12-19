@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
 import { PptSyncStateService } from './ppt-sync-state.service';
+import { PriceEvidenceService } from './price-evidence.service';
 import { isPptLinkAnchor, MONEY_REF_WHERE, PPT_MAX_TCG_ID, PricingService } from './pricing.service';
 import { withPriceWriteShared } from './price-write-lock';
 
@@ -479,6 +480,9 @@ export class PriceIngestService {
     @Optional() private readonly stampedIngest?: StampedIngestService,
     // §PPT-25: estado persistido + alarma de la fuente PPT. `@Optional` por los mocks posicionales; nunca tumba el barrido.
     @Optional() private readonly pptState?: PptSyncStateService,
+    // §PRECIO-EVIDENCIA: la regla de evidencia entre el proveedor TCGCSV y la escritura de `PriceReference`. `@Optional` por los mocks
+    // posicionales; con `price_evidence_mode=off` es un no-op (ni una lectura de la BD).
+    @Optional() private readonly evidence?: PriceEvidenceService,
   ) {}
 
   /**
@@ -1090,6 +1094,10 @@ export class PriceIngestService {
     fx: FxSnapshot,
   ): Promise<IngestSetResult> {
     const result = await provider.fetchPricesForSet({ set });
+    // §PRECIO-EVIDENCIA PE-2…9: clase local, consulta dirigida a PPT, veredicto y (en `on`) el mid donde el market no tiene respaldo.
+    // `off` ⇒ las mismas filas; `shadow` ⇒ las mismas filas (solo se registra); un fallo de la regla NO tumba el set (se escribe como hoy).
+    const applied = this.evidence ? await this.evidence.applyToRows(set, result.rows) : { rows: result.rows, repriceVariants: [] };
+    const rowsToWrite = applied.rows;
     const touchedCards = new Set<string>();
     // v1.51.19 (§4.39m.8): SOLO las variantes que este barrido ESCRIBIÓ (ver `rawVariantWritten`).
     const writtenVariants = new Map<string, VariantPublishRef>();
@@ -1097,9 +1105,9 @@ export class PriceIngestService {
     let skipped = result.skipped;
     // §PRICE-PATTERN 6.6 (IMP-B): tandas de 100 filas por transacción corta con el candado COMPARTIDO de precios (la prueba del job lo toma EXCLUSIVO por
     // lote): el barrido diario no paga una transacción por fila y nunca escribe a mitad de un lote de la prueba.
-    for (let i = 0; i < result.rows.length; i += PRICE_WRITE_CHUNK) {
+    for (let i = 0; i < rowsToWrite.length; i += PRICE_WRITE_CHUNK) {
       await withPriceWriteShared(this.prisma, async (tx) => {
-        for (const row of result.rows.slice(i, i + PRICE_WRITE_CHUNK)) {
+        for (const row of rowsToWrite.slice(i, i + PRICE_WRITE_CHUNK)) {
           // Defensa en profundidad: el provider de singles SIEMPRE puebla ambos; sin ellos no se escribe
           // (nunca una `PriceReference` huérfana ni una variante sin su `cardProductId` money-safe).
           if (!row.cardId || !row.cardProductId) {

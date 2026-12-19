@@ -67,7 +67,9 @@ describe('TcgcsvCatalogClient — host fijo + validación de groupId (anti-SSRF,
     mockFetchWith(fixture('prices-structural-sv8.json'));
     const prices = await new TcgcsvCatalogClient().getPrices(23651);
     const normalNull = prices.find((r) => r.productId === 700001);
-    expect(normalNull).toEqual({ productId: 700001, subTypeName: 'Normal', marketPrice: null });
+    // PE-1 (§PRECIO-EVIDENCIA): el renglón conserva además low/mid/high que trae el feed (la regla de evidencia los lee).
+    expect(normalNull).toMatchObject({ productId: 700001, subTypeName: 'Normal', marketPrice: null });
+    expect(normalNull).toEqual({ productId: 700001, subTypeName: 'Normal', marketPrice: null, lowPrice: 0.1, midPrice: 0.2, highPrice: 1 });
   });
 });
 

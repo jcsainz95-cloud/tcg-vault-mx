@@ -1,0 +1,167 @@
+/**
+ * price-evidence.spec.ts — §PRECIO-EVIDENCIA (PE-2/4/5/6/7/8/14), reglas PURAS con las cifras reales medidas (centavos USD).
+ * Datos mínimos congelados (sin respuestas crudas de PPT): Umbreon H29, Gyarados LC (holofoil y reverse), Mewtwo `pgo-31`.
+ */
+import {
+  brakeDecision,
+  buyAnchor,
+  classifyLocal,
+  emittedReference,
+  fuseTripped,
+  isBigChange,
+  memoryHolds,
+  parsePptEvidence,
+  salesFromHistory,
+  sellOwnAnchor,
+  summarizeSales,
+  verdictFromSales,
+} from './price-evidence';
+
+const UMBREON = { marketCents: 385_000, lowCents: 74_940, midCents: 74_940, highCents: 74_940 };
+const GYARADOS_HOLO = { marketCents: 5_148, lowCents: 3_608, midCents: 7_480, highCents: 30_100 };
+const GYARADOS_REVERSE = { marketCents: 52_289, lowCents: 199_900, midCents: 219_999, highCents: 299_900 };
+const MEWTWO = { marketCents: 790, lowCents: 500, midCents: 926, highCents: 19_999 };
+
+describe('PE-2 clase local (0 créditos)', () => {
+  it('Umbreon H29 holofoil: market 3850 > 1.5 × high 749.40 ⇒ sospechosa', () => {
+    expect(classifyLocal(UMBREON)).toBe('sospechosa');
+  });
+  it('Gyarados LC holofoil y Mewtwo pgo-31 son coherentes (0 centavos de cambio)', () => {
+    expect(classifyLocal(GYARADOS_HOLO)).toBe('coherente');
+    expect(classifyLocal(MEWTWO)).toBe('coherente');
+  });
+  it('Gyarados LC reverse: market < low ⇒ mercado_bajo (no se toca)', () => {
+    expect(classifyLocal(GYARADOS_REVERSE)).toBe('mercado_bajo');
+  });
+  it('sin high (null o 0) no contradice al market ⇒ coherente; sin market ⇒ clase D', () => {
+    expect(classifyLocal({ marketCents: 5000, lowCents: null, midCents: null, highCents: null })).toBe('coherente');
+    expect(classifyLocal({ marketCents: 5000, lowCents: 0, midCents: 0, highCents: 0 })).toBe('coherente');
+    expect(classifyLocal({ marketCents: null, lowCents: 100, midCents: 200, highCents: 300 })).toBe('clase_d');
+  });
+  it('el borde es exacto en enteros: market = 1.5 × high es coherente; 1 centavo más, sospechosa', () => {
+    expect(classifyLocal({ marketCents: 1500, lowCents: 100, midCents: 800, highCents: 1000 })).toBe('coherente');
+    expect(classifyLocal({ marketCents: 1501, lowCents: 100, midCents: 800, highCents: 1000 })).toBe('sospechosa');
+  });
+});
+
+describe('PE-4 veredicto por ventas NM de 90 días', () => {
+  it('3 ventas dentro de 0.67-1.5× del market ⇒ respaldada; 2 ⇒ sin_respaldo («una venta no hace mercado»)', () => {
+    expect(verdictFromSales(10_000, 5_000, [9_000, 10_500, 11_000])).toBe('respaldada');
+    expect(verdictFromSales(10_000, 5_000, [9_000, 10_500])).toBe('sin_respaldo');
+  });
+  it('ventas fuera de la banda no cuentan (Umbreon: 3850 y 2120 contra market 3850 ⇒ solo 1 dentro)', () => {
+    expect(verdictFromSales(385_000, 74_940, [385_000, 212_000])).toBe('sin_respaldo');
+  });
+  it('market/high ≥ 5 exige 5 ventas', () => {
+    expect(verdictFromSales(100_000, 20_000, [100_000, 100_000, 100_000, 100_000])).toBe('sin_respaldo');
+    expect(verdictFromSales(100_000, 20_000, [100_000, 100_000, 100_000, 100_000, 100_000])).toBe('respaldada');
+  });
+});
+
+describe('PE-5/6/7 las tres cifras', () => {
+  const umb = (policy: 'listado' | 'alto') => ({
+    buy: buyAnchor({ verdict: 'sin_respaldo', marketCents: 385_000, midCents: 74_940, sales: summarizeSales([385_000, 212_000]) }),
+    sell: sellOwnAnchor({ verdict: 'sin_respaldo', marketCents: 385_000, midCents: 74_940, sales: summarizeSales([385_000, 212_000]) }, policy),
+  });
+  it('A1 Umbreon: referencia = mid; compra ≤ mid; venta propia 749.40 con listado y 3850 con alto (tope market)', () => {
+    expect(emittedReference('sin_respaldo', 385_000, 74_940)).toBe(74_940);
+    expect(umb('listado').buy).toBe(74_940); // 2 ventas < 3 ⇒ sin mediana ⇒ mid
+    expect(umb('listado').sell).toBe(74_940);
+    expect(umb('alto').sell).toBe(385_000);
+  });
+  it('compra = min(mid, mediana de ventas) con ≥ 3 ventas; nunca el market descartado', () => {
+    expect(buyAnchor({ verdict: 'sin_respaldo', marketCents: 385_000, midCents: 74_940, sales: summarizeSales([20_000, 30_000, 40_000]) })).toBe(30_000);
+    expect(buyAnchor({ verdict: 'sin_respaldo', marketCents: 385_000, midCents: 74_940, sales: summarizeSales([90_000, 91_000, 92_000]) })).toBe(74_940);
+  });
+  it('las demás veredictos: las tres cifras son el market', () => {
+    for (const v of ['coherente', 'respaldada', 'mercado_bajo'] as const) {
+      expect(emittedReference(v, 12_345, 999)).toBe(12_345);
+      expect(buyAnchor({ verdict: v, marketCents: 12_345, midCents: 999, sales: summarizeSales([]) })).toBe(12_345);
+      expect(sellOwnAnchor({ verdict: v, marketCents: 12_345, midCents: 999, sales: summarizeSales([]) }, 'listado')).toBe(12_345);
+    }
+  });
+  it('sin_verificar: referencia y compra = mid, pero la pieza propia NO se reprecia (ancla null)', () => {
+    expect(emittedReference('sin_verificar', 385_000, 74_940)).toBe(74_940);
+    expect(buyAnchor({ verdict: 'sin_verificar', marketCents: 385_000, midCents: 74_940, sales: summarizeSales([]) })).toBe(74_940);
+    expect(sellOwnAnchor({ verdict: 'sin_verificar', marketCents: 385_000, midCents: 74_940, sales: summarizeSales([]) }, 'alto')).toBeNull();
+  });
+  it('A5 sin señal (sin mid y < 3 ventas) ⇒ sin oferta de compra y la pieza propia conserva su precio', () => {
+    expect(emittedReference('sin_respaldo', 385_000, null)).toBeNull();
+    expect(buyAnchor({ verdict: 'sin_respaldo', marketCents: 385_000, midCents: null, sales: summarizeSales([100, 200]) })).toBeNull();
+    expect(sellOwnAnchor({ verdict: 'sin_respaldo', marketCents: 385_000, midCents: null, sales: summarizeSales([100, 200]) }, 'listado')).toBeNull();
+  });
+  it('el ancla de venta nunca supera el market', () => {
+    expect(sellOwnAnchor({ verdict: 'sin_respaldo', marketCents: 1_000, midCents: 5_000, sales: summarizeSales([]) }, 'listado')).toBe(1_000);
+  });
+});
+
+describe('PE-4 memoria de 14 días', () => {
+  const now = new Date('2026-12-20T12:00:00Z');
+  const prev = (days: number, verified = 100_000) => ({ verdict: 'respaldada', verifiedMarketUsdCents: verified, pptCheckedAt: new Date(now.getTime() - days * 86_400_000) });
+  it('respaldada ≤ 14 días con el market a ±10 % ⇒ se conserva sin reconsultar', () => {
+    expect(memoryHolds(prev(13), 109_000, now)).toBe(true);
+    expect(memoryHolds(prev(13), 91_000, now)).toBe(true);
+  });
+  it('caduca a los 15 días o si el market se movió más de 10 %', () => {
+    expect(memoryHolds(prev(15), 100_000, now)).toBe(false);
+    expect(memoryHolds(prev(1), 111_000, now)).toBe(false);
+  });
+  it('solo la respaldada tiene memoria', () => {
+    expect(memoryHolds({ ...prev(1), verdict: 'sin_respaldo' }, 100_000, now)).toBe(false);
+    expect(memoryHolds(null, 100_000, now)).toBe(false);
+  });
+});
+
+describe('PE-14 fusible', () => {
+  const ok = { low: { had: 100, has: 100 }, mid: { had: 100, has: 100 }, high: { had: 100, has: 100 } };
+  it('más sospechosas que el tope ⇒ salta', () => {
+    expect(fuseTripped({ suspects: 151, maxSuspects: 150, arrival: ok })).toEqual({ tripped: true, reason: 'suspects' });
+    expect(fuseTripped({ suspects: 150, maxSuspects: 150, arrival: ok }).tripped).toBe(false);
+  });
+  it('A12: high llega en 0 % de las filas que ayer lo traían ⇒ salta; 90 % exacto no salta, 89 % sí', () => {
+    expect(fuseTripped({ suspects: 0, maxSuspects: 150, arrival: { ...ok, high: { had: 100, has: 0 } } }).reason).toBe('arrival');
+    expect(fuseTripped({ suspects: 0, maxSuspects: 150, arrival: { ...ok, high: { had: 100, has: 90 } } }).tripped).toBe(false);
+    expect(fuseTripped({ suspects: 0, maxSuspects: 150, arrival: { ...ok, mid: { had: 100, has: 89 } } }).tripped).toBe(true);
+  });
+});
+
+describe('PE-8 freno de la fila cuya referencia es el mid', () => {
+  it('(a) bajada: mid < publicado ⇒ publica sin retención (Umbreon: 3850 publicado, mid 749.40)', () => {
+    expect(brakeDecision(74_940, 385_000, false)).toBe('publish_cut');
+  });
+  it('(a2) subida ≥ 1.5× se retiene (Umbreon retenido 208.8 → mid 749.40); con consenso de ≥ 2 familias, sigue normal', () => {
+    expect(brakeDecision(74_940, 20_880, false)).toBe('hold');
+    expect(brakeDecision(74_940, 20_880, true)).toBe('normal');
+  });
+  it('subida menor a 1.5× o sin base ⇒ árbol normal', () => {
+    expect(brakeDecision(14_000, 10_000, false)).toBe('normal');
+    expect(brakeDecision(14_000, null, false)).toBe('normal');
+  });
+  it('isBigChange: borde exacto 1.5×', () => {
+    expect(isBigChange(1000, 1500)).toBe(true);
+    expect(isBigChange(1000, 1499)).toBe(false);
+  });
+});
+
+describe('PE-3/PE-13 lectura de la historia de PPT (forma mínima, sin datos crudos)', () => {
+  const now = new Date('2026-12-19T12:00:00Z');
+  const body = (variants: unknown) => ({ data: { tcgPlayerId: '1', priceHistory: { variants } } });
+  it('solo cuentan las ventas NM del mismo acabado dentro de 90 días (cada punto aporta `volume` ventas)', () => {
+    const hist = [
+      { date: '2026-12-01T00:00:00.000Z', market: 38.5, volume: 1 },
+      { date: '2026-11-01T00:00:00.000Z', market: 21.2, volume: 2 },
+      { date: '2026-08-01T00:00:00.000Z', market: 99, volume: 5 }, // fuera de 90 días
+      { date: '2026-12-02T00:00:00.000Z', market: 50, volume: null },
+    ];
+    const a = parsePptEvidence(body({ Holofoil: { 'Near Mint': { history: hist } }, 'Reverse Holofoil': { 'Near Mint': { history: [{ date: '2026-12-01T00:00:00.000Z', market: 1, volume: 9 }] } } }), 'holofoil', now);
+    expect(a).toEqual({ kind: 'answered', salesCents: [3850, 2120, 2120] });
+  });
+  it('subtipo con historia NM vacía ⇒ respuesta real «0 ventas»; subtipo ausente ⇒ no_variant; sin priceHistory ⇒ failed', () => {
+    expect(parsePptEvidence(body({ Holofoil: { 'Near Mint': { history: [] } } }), 'holofoil', now)).toEqual({ kind: 'answered', salesCents: [] });
+    expect(parsePptEvidence(body({ Normal: {} }), 'holofoil', now)).toEqual({ kind: 'no_variant' });
+    expect(parsePptEvidence({ data: {} }, 'holofoil', now)).toEqual({ kind: 'failed', reason: 'shape' });
+  });
+  it('un `volume` absurdo se topa (no infla el conteo)', () => {
+    expect(salesFromHistory([{ date: '2026-12-10T00:00:00.000Z', market: 1, volume: 1e9 }], now).length).toBe(1000);
+  });
+});

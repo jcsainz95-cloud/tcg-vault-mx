@@ -43,6 +43,8 @@ const STRINGS = [
   'on', 'off', 'tcgcsv', 'tcgcsv_singles', 'pokemontcg_io', 'pokemonpricetracker', 'poketrace', 'manual', 'auto', 'legacy',
   'enabled', 'disabled', 'standard', 'thermal', 'cost', 'sale', 'with_iva', 'without_iva', 'median', 'mean', 'p25', 'low',
   'dryrun', '2025/06/01', '49101601', 'average', 'smart', 'skydropx', 'super_admin_only', 'operators',
+  // §PRECIO-EVIDENCIA PE-7: la política de venta de piezas propias en `sin_respaldo` (no mueve el cuerpo de `decide` sobre este fixture: lo lee solo la lista de la etapa 2).
+  'listado', 'alto',
 ];
 
 /** Candidatos específicos de las claves con valor compuesto. */
