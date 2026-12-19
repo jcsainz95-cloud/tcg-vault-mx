@@ -30,6 +30,7 @@ import { MAIL_PORT, MailPort } from '../mail/mail.port';
 import { appUrl, ctaRows, eyebrowRow, headingRow, mailShell, proseRow, spacerRow } from '../buylist/mail-shell';
 import { OWNER_SELECT, isOwnerAccount } from '../spend-alerts/owner';
 import { BulkPriceRow } from './pricing.types';
+import { coverageOf, coverageValid, watchViolations } from './price-evidence-promotion';
 import { biggestHeading, cutSubject, moneyText, previewSubject, todayCorrected, tomorrowChanges } from './price-evidence-text';
 import { MONEY_REF_WHERE } from './pricing.service';
 import { PptApiClient, PptDailyLimitError } from './providers/ppt-api.client';
@@ -39,6 +40,7 @@ import {
   SalesSummary,
   buyAnchor,
   classifyLocal,
+  usableMid,
   emittedReference,
   fuseTripped,
   isBigChange,
@@ -77,6 +79,12 @@ export const AUDIT_FUSE = 'pricing.evidence_fuse';
 export const AUDIT_PREVIEW = 'pricing.evidence_preview';
 export const AUDIT_CUT_MAIL = 'pricing.evidence_cut_mail';
 export const AUDIT_PROMOTED = 'pricing.evidence_promoted';
+export const AUDIT_ALARM = 'pricing.evidence_alarm';
+const REASON_TEXT: Record<string, string> = {
+  suspects_over_cap: 'más cartas con precio fuera de lo normal que el tope permitido',
+  non_suspect_change: 'una carta normal habría cambiado de precio',
+  emits_over_market: 'un precio nuevo quedaría por encima del precio de mercado',
+};
 
 const FINISH_LABEL: Record<string, string> = {
   normal: 'Normal',
@@ -101,6 +109,7 @@ export interface PriceEvidenceStatusDto {
   mode: PriceEvidenceMode;
   sellPolicy: ThinMarketSellPolicy;
   shadowRuns: number;
+  autoPromotion: 'pending' | 'done' | 'disabled';
   lastRunAt: string | null;
   counts: { coherente: number; respaldada: number; sinRespaldo: number; sinVerificar: number; mercadoBajo: number };
   wouldChange: number;
@@ -144,13 +153,14 @@ interface Decided {
 }
 
 const ymd = (d: Date): string => d.toISOString().slice(0, 10);
-const startOfUtcDay = (d: Date): Date => new Date(`${ymd(d)}T00:00:00.000Z`);
 const keyOf = (cardProductId: string, finish: string): string => `${cardProductId}|${finish}`;
 
 @Injectable()
 export class PriceEvidenceService {
   private readonly logger = new Logger(PriceEvidenceService.name);
   private cfg: { at: number; mode: PriceEvidenceMode; policy: ThinMarketSellPolicy } | null = null;
+  /** Último modo leído con éxito: si los ajustes no se pueden leer, NO se vuelve a «off» estando en `on` (fallaría abierto). */
+  private lastGood: { mode: PriceEvidenceMode; policy: ThinMarketSellPolicy } | null = null;
   private readonly infoCache = new Map<string, { at: number; info: EvidenceInfo | null }>();
 
   constructor(
@@ -174,16 +184,17 @@ export class PriceEvidenceService {
   private async loadCfg(): Promise<{ mode: PriceEvidenceMode; policy: ThinMarketSellPolicy }> {
     const now = Date.now();
     if (this.cfg && now - this.cfg.at < CACHE_TTL_MS) return this.cfg;
-    let mode: PriceEvidenceMode = 'off'; // ante cualquier duda, el comportamiento de hoy
-    let policy: ThinMarketSellPolicy = 'listado';
+    let mode: PriceEvidenceMode = this.lastGood?.mode ?? 'off'; // sin lectura: el último modo conocido; sin historia, el comportamiento de hoy
+    let policy: ThinMarketSellPolicy = this.lastGood?.policy ?? 'listado';
     try {
       const raw = await this.settings.getRawMany([SettingKey.PRICE_EVIDENCE_MODE, SettingKey.THIN_MARKET_SELL_POLICY]);
       const m = raw.has(SettingKey.PRICE_EVIDENCE_MODE) ? raw.get(SettingKey.PRICE_EVIDENCE_MODE) : SETTING_DEFAULTS[SettingKey.PRICE_EVIDENCE_MODE];
       if ((PRICE_EVIDENCE_MODE_VALUES as readonly unknown[]).includes(m)) mode = m as PriceEvidenceMode;
       const p = raw.has(SettingKey.THIN_MARKET_SELL_POLICY) ? raw.get(SettingKey.THIN_MARKET_SELL_POLICY) : SETTING_DEFAULTS[SettingKey.THIN_MARKET_SELL_POLICY];
       if ((THIN_MARKET_SELL_POLICY_VALUES as readonly unknown[]).includes(p)) policy = p as ThinMarketSellPolicy;
+      this.lastGood = { mode, policy };
     } catch (e) {
-      this.logger.warn(`price-evidence: no se pudieron leer los ajustes (${(e as Error).message}); se usa «off» (como hoy).`);
+      this.logger.warn(`price-evidence: no se pudieron leer los ajustes (${(e as Error).message}); se usa el último modo conocido (${mode}).`);
     }
     this.cfg = { at: now, mode, policy };
     return this.cfg;
@@ -215,16 +226,32 @@ export class PriceEvidenceService {
     now: Date = new Date(),
   ): Promise<{ rows: BulkPriceRow[]; repriceVariants: { cardId: string; finish: Finish }[] }> {
     const none = { rows, repriceVariants: [] as { cardId: string; finish: Finish }[] };
-    const mode = await this.mode();
+    let mode = await this.mode();
     if (mode === 'off') return none;
     const live = rows.filter((r) => r.evidence != null && r.cardProductId && r.cardId);
     if (live.length === 0) return none;
     try {
-      await this.dayHook(mode, now);
+      try {
+        await this.dayHook(mode, now);
+      } catch (e) {
+        this.logger.warn(`price-evidence: el calendario del día falló (${(e as Error).message}); se reintenta mañana.`);
+      }
+      mode = await this.mode(); // la autopromoción pudo cambiarlo: toda la corrida del día usa el modo vigente
+      if (mode === 'off') return none;
       return await this.applyInner(mode, set, rows, live, now);
     } catch (e) {
-      this.logger.error(`price-evidence(${set.externalId ?? set.id}): falló (${(e as Error).message}); el set se escribe como hoy.`);
-      return none;
+      // FALLA CERRADA (PE-4): en `on` ninguna fila localmente sospechosa se escribe «como hoy»; el resto del set se escribe como siempre.
+      this.logger.error(`price-evidence(${set.externalId ?? set.id}): falló (${(e as Error).message}); ${mode === 'on' ? 'las sospechosas NO se escriben' : 'el set se escribe como hoy'}.`);
+      return mode === 'on' ? { rows: rows.filter((r) => !this.isLocallySuspect(r)), repriceVariants: [] } : none;
+    }
+  }
+
+  /** `true` si la fila es localmente sospechosa O no se puede clasificar (en duda, no se escribe). */
+  private isLocallySuspect(r: BulkPriceRow): boolean {
+    try {
+      return r.evidence == null ? false : classifyLocal(r.evidence) === 'sospechosa';
+    } catch {
+      return true;
     }
   }
 
@@ -283,6 +310,7 @@ export class PriceEvidenceService {
     const decided = new Map<string, Decided>();
     const toQuery: typeof classed = [];
     for (const c of classed) {
+     try {
       const ev = c.ev;
       const k = keyOf(c.row.cardProductId as string, c.row.finish);
       const base = {
@@ -292,7 +320,7 @@ export class PriceEvidenceService {
         tcgplayerProductId: ev.tcgplayerProductId,
         market: ev.marketCents,
         low: ev.lowCents,
-        mid: ev.midCents,
+        mid: usableMid(ev.lowCents, ev.midCents, ev.highCents), // PE-6: un listado incoherente no es señal
         high: ev.highCents,
         prior: c.prior,
         sales: { n: 0, medianCents: null, maxCents: null } as SalesSummary,
@@ -303,9 +331,9 @@ export class PriceEvidenceService {
       };
       const prior = c.prior;
       if (fuse) {
-        // Fusible (PE-14): NO se aplica veredicto nuevo; rigen los de ayer, para TODA fila con veredicto previo. Sin ayer: la clase local, y una
-        // sospechosa sin ayer queda `sin_verificar` (el lado seguro).
-        const pv = prior && prior.verdict !== 'sospechosa' ? (prior.verdict as EvidenceVerdict) : c.cls === 'sospechosa' ? 'sin_verificar' : c.cls === 'mercado_bajo' ? 'mercado_bajo' : 'coherente';
+        // Fusible (PE-14): NO se aplica veredicto nuevo; rigen los de ayer, para TODA fila con veredicto previo. Sin ayer: la clase local (una sospechosa
+        // sin ayer queda `sospechosa`: el fusible ACOTA los cortes del día, no los vuelve cero; riesgo residual H5).
+        const pv = prior && prior.verdict !== 'sospechosa' ? (prior.verdict as EvidenceVerdict) : c.cls === 'sospechosa' ? 'sospechosa' : c.cls === 'mercado_bajo' ? 'mercado_bajo' : 'coherente';
         decided.set(k, { ...base, ...this.carry(prior, pv), verdict: pv });
         continue;
       }
@@ -319,6 +347,16 @@ export class PriceEvidenceService {
       }
       decided.set(k, { ...base, verdict: 'sin_verificar' }); // por omisión; la consulta lo mejora
       toQuery.push(c);
+     } catch (e) {
+      // FALLA CERRADA por fila (PE-4): lo que no se pudo evaluar queda `sin_verificar` (sospechosa) o con su clase local; el resto del set sigue.
+      this.logger.warn(`price-evidence: fila ${c.row.cardProductId}/${c.row.finish} no se pudo evaluar (${(e as Error).message}); queda sin_verificar.`);
+      const ev = c.ev;
+      decided.set(keyOf(c.row.cardProductId as string, c.row.finish), {
+        row: c.row, cardProductId: c.row.cardProductId as string, finish: c.row.finish, tcgplayerProductId: ev.tcgplayerProductId, market: ev.marketCents, low: ev.lowCents, mid: null,
+        high: ev.highCents, prior: c.prior, sales: { n: 0, medianCents: null, maxCents: null }, verifiedMarket: null, pptCheckedAt: null, buy: null, sell: null,
+        verdict: c.cls === 'sospechosa' ? 'sin_verificar' : c.cls === 'mercado_bajo' ? 'mercado_bajo' : 'coherente',
+      });
+     }
     }
 
     let queried = 0;
@@ -329,30 +367,40 @@ export class PriceEvidenceService {
         const pb = b.prior?.verdict === 'sin_verificar' ? 0 : 1;
         return pa - pb || b.ev.marketCents - a.ev.marketCents;
       });
-      let allowed = await this.queriesAllowed(now);
       for (const c of toQuery) {
-        if (allowed <= 0) break; // PE-12: sin presupuesto ⇒ queda `sin_verificar`
         const k = keyOf(c.row.cardProductId as string, c.row.finish);
         const d = decided.get(k) as Decided;
-        const ans = await this.queryPpt(d.tcgplayerProductId, d.finish, now);
-        allowed -= 1;
+        if (!(await this.pptAvailable(queried))) break; // sin clave / cuota agotada / reserva del sync: queda `sin_verificar`
+        if (!(await this.reserveQuery(now))) break; // PE-12: la reserva atómica ANTES de la llamada; sin reserva no se llama
         queried += 1;
-        if (ans.kind === 'failed' && ans.reason === 'daily_limit') break;
-        if (ans.kind !== 'answered') continue; // PPT caído / forma ilegible ⇒ sin_verificar
-        const verdict = verdictFromSales(d.market, d.high as number, ans.salesCents);
-        d.verdict = verdict;
-        d.sales = summarizeSales(ans.salesCents);
-        d.pptCheckedAt = now;
-        if (verdict === 'respaldada') d.verifiedMarket = d.market;
+        try {
+          const ans = await this.queryPpt(d.tcgplayerProductId, d.finish, now);
+          if (ans.kind === 'failed' && ans.reason === 'daily_limit') break;
+          if (ans.kind !== 'answered') continue; // PPT caído / forma ilegible ⇒ sin_verificar
+          const verdict = verdictFromSales(d.market, d.high as number, ans.salesCents);
+          const sales = summarizeSales(ans.salesCents);
+          d.verdict = verdict;
+          d.sales = sales;
+          d.pptCheckedAt = now;
+          if (verdict === 'respaldada') d.verifiedMarket = d.market;
+        } catch (e) {
+          d.verdict = 'sin_verificar'; // FALLA CERRADA: una respuesta que no se puede leer no respalda nada
+          this.logger.warn(`price-evidence: respuesta de PPT inválida para ${d.tcgplayerProductId} (${(e as Error).message}); queda sin_verificar.`);
+        }
       }
     }
 
     // PE-5/6/7: las tres cifras.
     const list = [...decided.values()];
     for (const d of list) {
-      const input = { verdict: d.verdict, marketCents: d.market, midCents: d.mid, sales: d.sales };
-      d.buy = buyAnchor(input);
-      d.sell = sellOwnAnchor(input, policy);
+      try {
+        const input = { verdict: d.verdict, marketCents: d.market, midCents: d.mid, sales: d.sales };
+        d.buy = buyAnchor(input);
+        d.sell = sellOwnAnchor(input, policy);
+      } catch {
+        d.buy = null; // falla cerrada: sin oferta y la pieza propia conserva su precio
+        d.sell = null;
+      }
     }
 
     const repriceVariants: { cardId: string; finish: Finish }[] = [];
@@ -389,15 +437,29 @@ export class PriceEvidenceService {
 
   // ─────────────────────────────── PPT (PE-3, PE-12, PE-13) ───────────────────────────────
 
-  /** Cuántas consultas más se pueden hacer hoy: el menor entre lo que queda del dial y lo que queda de la cuota fuera de la reserva del sync. */
-  private async queriesAllowed(now: Date): Promise<number> {
-    if (!this.ppt || !this.ppt.apiKey() || this.ppt.isDailyLimited()) return 0;
-    const credits = await this.intSetting(SettingKey.PPT_EVIDENCE_DAILY_CREDITS);
-    const spentProducts = await this.prisma.priceEvidence.count({ where: { pptCheckedAt: { gte: startOfUtcDay(now) } } });
-    let left = credits - spentProducts * PPT_CREDITS_PER_PRODUCT;
+  /** ¿PPT se puede consultar hoy? Clave presente, sin candado diario y sin tocar la reserva del sync existente (PPT-15). No gasta presupuesto. */
+  private async pptAvailable(queriedThisRun = 0): Promise<boolean> {
+    if (!this.ppt || !this.ppt.apiKey() || this.ppt.isDailyLimited()) return false;
     const remaining = this.ppt.effectiveRemaining();
-    if (remaining != null) left = Math.min(left, remaining - PPT_SYNC_RESERVE_CREDITS);
-    return Math.max(0, Math.floor(left / PPT_CREDITS_PER_PRODUCT));
+    return remaining == null || remaining - queriedThisRun * PPT_CREDITS_PER_PRODUCT - PPT_SYNC_RESERVE_CREDITS >= PPT_CREDITS_PER_PRODUCT;
+  }
+
+  /**
+   * PE-12 — RESERVA ATÓMICA del presupuesto del día UTC en `PriceEvidenceBudget` (contador duradero que ningún recálculo borra): suma 3 créditos y 1 intento
+   * solo si `creditsReserved + 3 ≤ tope` (también la primera inserción del día: tope < 3 ⇒ 0 llamadas). Se reserva ANTES de llamar, así que cuentan también
+   * los 4xx/5xx/timeouts y dos sets a la vez nunca pasan del tope.
+   */
+  private async reserveQuery(now: Date): Promise<boolean> {
+    const cap = await this.intSetting(SettingKey.PPT_EVIDENCE_DAILY_CREDITS);
+    const day = ymd(now);
+    const rows = await this.prisma.$queryRaw<{ day: Date }[]>`
+      INSERT INTO "PriceEvidenceBudget" ("day","creditsReserved","attempts","updatedAt")
+      SELECT ${day}::date, ${PPT_CREDITS_PER_PRODUCT}::int, 1, now() WHERE ${PPT_CREDITS_PER_PRODUCT}::int <= ${cap}::int
+      ON CONFLICT ("day") DO UPDATE SET "creditsReserved" = "PriceEvidenceBudget"."creditsReserved" + ${PPT_CREDITS_PER_PRODUCT}::int,
+        "attempts" = "PriceEvidenceBudget"."attempts" + 1, "updatedAt" = now()
+      WHERE "PriceEvidenceBudget"."creditsReserved" + ${PPT_CREDITS_PER_PRODUCT}::int <= ${cap}::int
+      RETURNING "day"`;
+    return rows.length > 0;
   }
 
   /** PE-3/PE-13: UNA llamada por producto con `tcgPlayerId` (nunca `tcgplayerId`, nunca lista con comas). */
@@ -561,23 +623,24 @@ export class PriceEvidenceService {
   // ─────────────────────────────── el día: vista previa, promoción, limpieza ───────────────────────────────
 
   /**
-   * Primera llamada del día UTC (cualquier set): marca la corrida y hace lo que toca por calendario — la vista previa tras la primera corrida
-   * en `shadow`, la autopromoción desde la 3.ª (se reevalúa en CADA corrida mientras siga en `shadow`) y el correo de limpieza del día anterior.
-   * Idempotente y a prueba de corridas simultáneas (candado + marca).
+   * Primera llamada del día UTC (cualquier set): marca el INICIO de la corrida, cierra con su RESULTADO la del día anterior (cobertura registrada, válida o no,
+   * con el motivo) y hace lo que toca por calendario — vista previa tras la primera corrida válida, autopromoción tras la segunda (solo en el estreno: mientras
+   * el dueño no haya cambiado el modo) y el correo de limpieza. Idempotente y a prueba de corridas simultáneas (candado + marca).
    */
   private async dayHook(mode: PriceEvidenceMode, now: Date): Promise<void> {
     const day = ymd(now);
     const first = await this.prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PRICE_EVIDENCE_DAY_LOCK_KEY})`;
-      if ((await tx.auditLog.count({ where: { action: AUDIT_RUN, entityId: day } })) > 0) return false;
-      await tx.auditLog.create({ data: { action: AUDIT_RUN, entityType: 'PriceEvidence', entityId: day, after: { mode } as Prisma.InputJsonValue } });
+      if ((await tx.auditLog.count({ where: { action: AUDIT_RUN, entityId: day, after: { path: ['kind'], equals: 'start' } } })) > 0) return false;
+      await tx.auditLog.create({ data: { action: AUDIT_RUN, entityType: 'PriceEvidence', entityId: day, after: { kind: 'start', mode } as Prisma.InputJsonValue } });
       return true;
     });
     if (!first) return;
     try {
       await this.digestCuts(this.prevDay(day));
       await this.digestPending(this.prevDay(day));
-      if (mode === 'shadow') await this.shadowCalendar(day);
+      await this.closePreviousRun(this.prevDay(day));
+      if (mode === 'shadow') await this.promotionCalendar(day);
     } catch (e) {
       this.logger.warn(`price-evidence: el calendario del día falló (${(e as Error).message}); se reintenta mañana.`);
     }
@@ -587,44 +650,89 @@ export class PriceEvidenceService {
     return ymd(new Date(new Date(`${day}T00:00:00.000Z`).getTime() - 86_400_000));
   }
 
-  private async shadowCalendar(day: string): Promise<void> {
-    const prev = await this.prisma.auditLog.findMany({
-      where: { action: AUDIT_RUN, entityId: { lt: day }, after: { path: ['mode'], equals: 'shadow' } },
-      orderBy: { entityId: 'asc' },
-      select: { entityId: true },
+  /**
+   * Resultado de la corrida de `day` (EV-S5): numerador y denominador de la cobertura REGISTRADOS en `AuditLog pricing.evidence_run`. Cuenta (`valid`) solo si
+   * corrió en `shadow`, sin fusible y cubrió ≥ 90 % de lo que el job diario debía cubrir (base declarada en `price-evidence-promotion.ts`). Una por día.
+   */
+  private async closePreviousRun(day: string): Promise<void> {
+    const start = await this.prisma.auditLog.findFirst({ where: { action: AUDIT_RUN, entityId: day, after: { path: ['kind'], equals: 'start' } }, select: { after: true } });
+    if (!start) return;
+    const cov = await coverageOf(this.prisma, day);
+    const runMode = (start.after as { mode?: string } | null)?.mode ?? 'off';
+    const fuse = await this.fuseMarked(day);
+    const valid = runMode === 'shadow' && !fuse && coverageValid(cov);
+    const reason = valid ? null : runMode !== 'shadow' ? `modo_${runMode}` : fuse ? 'fusible' : cov.expected === 0 ? 'sin_base' : 'cobertura_baja';
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PRICE_EVIDENCE_DAY_LOCK_KEY})`;
+      if ((await tx.auditLog.count({ where: { action: AUDIT_RUN, entityId: day, after: { path: ['kind'], equals: 'result' } } })) > 0) return;
+      await tx.auditLog.create({
+        data: { action: AUDIT_RUN, entityType: 'PriceEvidence', entityId: day, after: { kind: 'result', mode: runMode, covered: cov.covered, expected: cov.expected, valid, reason } as Prisma.InputJsonValue },
+      });
     });
-    const days = prev.map((p) => p.entityId as string);
-    if (days.length === 0) return;
-    const last = days[days.length - 1];
-    // Vista previa: UNA vez, tras la primera corrida en `shadow`.
-    if (days.length === 1 && (await this.prisma.auditLog.count({ where: { action: AUDIT_PREVIEW } })) === 0) await this.sendPreview(last);
-    // Autopromoción: desde la 3.ª corrida, si el fusible no saltó y hubo 0 cambios en filas no sospechosas.
-    if (days.length >= 2 && (await this.prisma.auditLog.count({ where: { action: AUDIT_PROMOTED } })) === 0) {
-      const fuse = await this.fuseMarked(last);
-      const nonSuspect = await this.nonSuspectChanges(last);
-      const rows = await this.prisma.priceEvidence.count({ where: { capturedDate: new Date(`${last}T00:00:00.000Z`) } });
-      if (!fuse && nonSuspect === 0 && rows > 0) {
-        // Por la puerta única de ajustes (valida, escribe y avisa al resto del sistema); sin actor: lo hace el propio barrido.
-        await this.settings.update({ priceEvidenceMode: 'on' }, undefined, async (tx) => {
-          await tx.auditLog.create({
-            data: { action: AUDIT_PROMOTED, entityType: 'PriceEvidence', entityId: day, after: { from: 'shadow', to: 'on', basedOn: last, runs: days.length } as Prisma.InputJsonValue },
-          });
-        });
-        this.resetCache();
-        this.logger.warn(`price-evidence: autopromoción shadow → on (corrida del ${last}: fusible no saltó, 0 cambios en filas no sospechosas).`);
-      } else {
-        this.logger.warn(`price-evidence: sigue en shadow (fusible=${fuse}, cambios en no sospechosas=${nonSuspect}, filas=${rows}).`);
-      }
+  }
+
+  private async ownerSet(): Promise<boolean> {
+    try {
+      return (await this.settings.getRaw(SettingKey.PRICE_EVIDENCE_OWNER_SET)) === true;
+    } catch {
+      return true; // sin poder leerlo, NO se promueve (lado seguro)
     }
   }
 
-  /** Filas NO sospechosas de ese día cuya cifra de compra o de venta propia difiere del market: debe ser 0 siempre. */
-  async nonSuspectChanges(day: string): Promise<number> {
-    const [{ n }] = await this.prisma.$queryRaw<{ n: bigint }[]>`
-      SELECT count(*)::bigint AS n FROM "PriceEvidence"
-      WHERE "capturedDate" = ${day}::date AND "verdict" IN ('coherente','mercado_bajo')
-        AND ("buyAnchorUsdCents" IS DISTINCT FROM "marketUsdCents" OR "sellOwnAnchorUsdCents" IS DISTINCT FROM "marketUsdCents")`;
-    return Number(n);
+  /** Corridas VÁLIDAS en `shadow` (días, ascendentes). */
+  private async validShadowDays(): Promise<string[]> {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { action: AUDIT_RUN, AND: [{ after: { path: ['kind'], equals: 'result' } }, { after: { path: ['valid'], equals: true } }, { after: { path: ['mode'], equals: 'shadow' } }] },
+      orderBy: { entityId: 'asc' },
+      select: { entityId: true },
+    });
+    return rows.map((r) => r.entityId as string);
+  }
+
+  /** Solo en el estreno (el dueño no ha cambiado el modo ni se ha promovido ya): vista previa tras la 1.ª válida; promoción tras la 2.ª si la vigilancia registró solo lo permitido. */
+  private async promotionCalendar(day: string): Promise<void> {
+    if (await this.ownerSet()) return;
+    if ((await this.prisma.auditLog.count({ where: { action: AUDIT_PROMOTED } })) > 0) return;
+    const days = await this.validShadowDays();
+    const prev = this.prevDay(day);
+    if (days.length === 0 || days[days.length - 1] !== prev) return; // la corrida de ayer debe ser válida
+    if (days.length === 1) {
+      if ((await this.prisma.auditLog.count({ where: { action: AUDIT_PREVIEW } })) === 0) await this.sendPreview(prev);
+      return;
+    }
+    const w = await watchViolations(this.prisma, prev, await this.intSetting(SettingKey.PRICE_EVIDENCE_MAX_SUSPECTS));
+    if (w.reasons.length > 0) {
+      for (const reason of w.reasons) {
+        await this.alarmOnce(
+          `promotion_blocked:${reason}`,
+          'Precios: la revisión nueva no se encendió sola',
+          `La revisión nueva de precios sigue en modo de prueba: la vigilancia de ${prev} encontró algo que no esperábamos (${REASON_TEXT[reason]}). No cambia ningún precio; la revisaremos antes de encenderla.`,
+        );
+      }
+      this.logger.warn(`price-evidence: sigue en shadow (${w.reasons.join(', ')}; filas de corte=${w.cutRows}).`);
+      return;
+    }
+    if (await this.ownerSet()) return;
+    // Por la puerta única de ajustes (valida, escribe y avisa al resto del sistema); SIN actor: la promoción del job no marca «dueño cambió el modo».
+    await this.settings.update({ priceEvidenceMode: 'on' }, undefined, async (tx) => {
+      await tx.auditLog.create({
+        data: { action: AUDIT_PROMOTED, entityType: 'PriceEvidence', entityId: day, after: { from: 'shadow', to: 'on', basedOn: prev, runs: days.length, cutRows: w.cutRows } as Prisma.InputJsonValue },
+      });
+    });
+    this.resetCache();
+    this.logger.warn(`price-evidence: autopromoción shadow → on (vigilancia del ${prev}: ${w.cutRows} filas de corte, ninguna fila no sospechosa cambia).`);
+  }
+
+  /** UNA alarma por motivo (no por día): se ENVÍA y solo entonces se marca. */
+  private async alarmOnce(reason: string, subject: string, text: string): Promise<void> {
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${PRICE_EVIDENCE_PREVIEW_LOCK_KEY})`;
+        if ((await tx.auditLog.count({ where: { action: AUDIT_ALARM, entityId: reason } })) > 0) return;
+        if (await this.mailOwner(`price-evidence-alarm:${reason}`, subject, text)) await tx.auditLog.create({ data: { action: AUDIT_ALARM, entityType: 'PriceEvidence', entityId: reason } });
+      },
+      { timeout: 60_000, maxWait: 30_000 },
+    );
   }
 
   /** Los cambios (market → mid) que la regla haría o hizo ese día, mayores primero. */
@@ -844,7 +952,10 @@ export class PriceEvidenceService {
 
   async status(): Promise<PriceEvidenceStatusDto> {
     const cfg = await this.loadCfg();
-    const shadowRuns = await this.prisma.auditLog.count({ where: { action: AUDIT_RUN, after: { path: ['mode'], equals: 'shadow' } } });
+    const owner = await this.ownerSet();
+    const promoted = (await this.prisma.auditLog.count({ where: { action: AUDIT_PROMOTED } })) > 0;
+    const autoPromotion: 'pending' | 'done' | 'disabled' = owner ? 'disabled' : promoted ? 'done' : 'pending';
+    const shadowRuns = autoPromotion === 'pending' ? Math.min(2, (await this.validShadowDays()).length) : 0;
     const lastRow = await this.prisma.priceEvidence.findFirst({ orderBy: [{ capturedDate: 'desc' }, { updatedAt: 'desc' }], select: { capturedDate: true, updatedAt: true } });
     const counts = { coherente: 0, respaldada: 0, sinRespaldo: 0, sinVerificar: 0, mercadoBajo: 0 };
     let wouldChange = 0;
@@ -870,6 +981,7 @@ export class PriceEvidenceService {
       mode: cfg.mode,
       sellPolicy: cfg.policy,
       shadowRuns,
+      autoPromotion,
       lastRunAt: lastRow ? lastRow.updatedAt.toISOString() : null,
       counts,
       wouldChange,

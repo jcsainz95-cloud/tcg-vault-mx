@@ -137,7 +137,7 @@ export const isCutVerdict = (v: string): boolean => v === 'sin_respaldo' || v ==
  */
 export function emittedReference(verdict: string, marketCents: number, midCents: number | null): number | null {
   if (!isCutVerdict(verdict)) return marketCents;
-  return pos(midCents) ? midCents : null;
+  return pos(midCents) ? Math.min(midCents, marketCents) : null;
 }
 
 /** Resumen de las ventas NM de 90 días del mismo acabado (lo que se guarda en `PriceEvidence`); `n = 0` si PPT no contestó. */
@@ -169,8 +169,19 @@ export function buyAnchor(i: AnchorInput): number | null {
   if (!isCutVerdict(i.verdict)) return i.marketCents;
   const med = i.sales.n >= MIN_SALES ? i.sales.medianCents : null;
   const mid = pos(i.midCents) ? i.midCents : null;
-  if (mid != null && med != null) return Math.min(mid, med);
-  return mid ?? med;
+  const raw = mid != null && med != null ? Math.min(mid, med) : (mid ?? med);
+  return raw == null ? null : Math.min(raw, i.marketCents); // tope: nunca más que el market del día (PE-5)
+}
+
+/**
+ * PE-6 — ¿el mid del listado es SEÑAL? Debe cumplir low ≤ mid ≤ high con los campos presentes (> 0); un listado incoherente (mid invertido, low > mid)
+ * ⇒ `null`: el mid no se emite ni ancla nada. Pura.
+ */
+export function usableMid(lowCents: number | null | undefined, midCents: number | null | undefined, highCents: number | null | undefined): number | null {
+  if (!pos(midCents)) return null;
+  if (pos(lowCents) && lowCents > midCents) return null;
+  if (pos(highCents) && midCents > highCents) return null;
+  return midCents;
 }
 
 /**

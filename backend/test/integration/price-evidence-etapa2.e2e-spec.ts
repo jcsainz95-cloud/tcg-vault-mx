@@ -16,7 +16,7 @@ import { SaleDecisionService, SaleItem, isPricePending } from '../../src/modules
 import { SettingsService } from '../../src/modules/settings/settings.service';
 import { SEALED_SALE_PRICE_INCLUDE } from '../../src/common/money';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
-import { PriceEvidenceService, AUDIT_CUT, AUDIT_CUT_MAIL, AUDIT_FUSE, AUDIT_PROMOTED, AUDIT_RUN } from '../../src/modules/pricing/price-evidence.service';
+import { PriceEvidenceService, AUDIT_CUT, AUDIT_CUT_MAIL } from '../../src/modules/pricing/price-evidence.service';
 import { releaseTcgcsvRow } from '../../src/modules/pricing/providers/tcgcsv-group-match';
 import { usdToMxnCents } from '../../src/common/money';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
@@ -125,6 +125,7 @@ describe('E2E — §PRECIO-EVIDENCIA L1 etapa 2: corte (on)', () => {
   });
 
   beforeEach(async () => {
+    await h.prisma.priceEvidenceBudget.deleteMany({});
     ppt.calls = [];
     ppt.mode = 'ok';
     ppt.limited = false;
@@ -412,29 +413,5 @@ describe('E2E — §PRECIO-EVIDENCIA L1 etapa 2: corte (on)', () => {
     const after = await rowPrice(id);
     expect(typeof after === 'number' && after < (before as number)).toBe(true);
   });
-
-  it('autopromoción: 2 corridas en shadow ⇒ la 3.ª pasa a `on` sola si el fusible no saltó y hubo 0 cambios en no sospechosas; con fusible o con un cambio, se queda en shadow', async () => {
-    const seed = async (fuseOnLast: boolean, cp: string) => {
-      await h.prisma.auditLog.deleteMany({ where: { action: { startsWith: 'pricing.evidence_' } } });
-      await h.prisma.priceEvidence.deleteMany({});
-      for (const n of [2, 1]) await h.prisma.auditLog.create({ data: { action: AUDIT_RUN, entityType: 'PriceEvidence', entityId: ymd(daysAgo(n)), after: { mode: 'shadow' } } });
-      await h.prisma.priceEvidence.create({
-        data: { cardProductId: cp, finish: 'holofoil', marketUsdCents: 1000, midUsdCents: 900, verdict: 'coherente', verdictSince: daysAgo(1), capturedDate: daysAgo(1), buyAnchorUsdCents: 1000, sellOwnAnchorUsdCents: 1000 },
-      });
-      if (fuseOnLast) await h.prisma.auditLog.create({ data: { action: AUDIT_FUSE, entityType: 'PriceEvidence', entityId: ymd(daysAgo(1)), after: {} } });
-    };
-    const { fx, p } = await umbreonWorld('promo');
-    await mode('shadow');
-    await seed(true, p.cardProductId);
-    await run(fx);
-    expect(await h.prisma.configSetting.findUnique({ where: { key: 'price_evidence_mode' } }).then((r) => r?.valueJson)).toBe('shadow');
-    await seed(false, p.cardProductId);
-    await h.prisma.priceEvidence.updateMany({ data: { buyAnchorUsdCents: 1 } }); // un cambio en una fila no sospechosa
-    await run(fx);
-    expect(await h.prisma.configSetting.findUnique({ where: { key: 'price_evidence_mode' } }).then((r) => r?.valueJson)).toBe('shadow');
-    await seed(false, p.cardProductId);
-    await run(fx);
-    expect(await h.prisma.configSetting.findUnique({ where: { key: 'price_evidence_mode' } }).then((r) => r?.valueJson)).toBe('on');
-    expect(await h.prisma.auditLog.count({ where: { action: AUDIT_PROMOTED } })).toBe(1);
-  });
+  // La autopromoción (EV-S5) se prueba en price-evidence-rondaB.e2e-spec.ts (A18).
 });

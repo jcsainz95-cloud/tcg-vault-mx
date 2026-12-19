@@ -732,6 +732,19 @@ export class SettingsService implements OnModuleInit {
         applied[dtoKey] = value;
         changedKeys.push(settingKey);
       }
+      // §PRECIO-EVIDENCIA: el DUEÑO (con actor) guardó un modo DISTINTO del vigente ⇒ el interruptor es suyo y la autopromoción no vuelve a tocarlo.
+      // Guardar el mismo valor no cuenta; la promoción que hace el job (sin actor) no marca.
+      if (actorUserId != null && changedKeys.includes(SettingKey.PRICE_EVIDENCE_MODE)) {
+        const before = currentByKey.has(SettingKey.PRICE_EVIDENCE_MODE) ? currentByKey.get(SettingKey.PRICE_EVIDENCE_MODE) : SETTING_DEFAULTS[SettingKey.PRICE_EVIDENCE_MODE];
+        const next = applied['priceEvidenceMode'];
+        if (!isDeepStrictEqual(before, next)) {
+          await tx.configSetting.upsert({
+            where: { key: SettingKey.PRICE_EVIDENCE_OWNER_SET },
+            create: { key: SettingKey.PRICE_EVIDENCE_OWNER_SET, valueJson: true as unknown as object, updatedBy: actorUserId },
+            update: { valueJson: true as unknown as object, updatedBy: actorUserId },
+          });
+        }
+      }
       // Dentro del alcance del fallo: si esto revienta, los diales revierten; si un dial revienta,
       // no queda bitácora de un cambio que no ocurrió.
       if (auditWithin && (changedKeys.length > 0 || fxPin?.materialized)) await auditWithin(tx, applied, { fxPin: fxPin ?? undefined });

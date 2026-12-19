@@ -14,6 +14,7 @@ import {
   salesFromHistory,
   sellOwnAnchor,
   summarizeSales,
+  usableMid,
   verdictFromSales,
 } from './price-evidence';
 
@@ -182,5 +183,41 @@ describe('PE-3/PE-13 lectura de la historia de PPT (forma mínima, sin datos cru
     const exp = (pts: { cents: number; n: number }[]) => pts.flatMap((p) => Array.from({ length: p.n }, () => p.cents));
     const med = (l: number[]) => { const s = [...l].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : Math.floor((s[m - 1] + s[m]) / 2); };
     for (const pts of [[{ cents: 100, n: 3 }, { cents: 900, n: 2 }], [{ cents: 100, n: 2 }, { cents: 900, n: 2 }], [{ cents: 5, n: 1 }]]) expect(summarizeSales(pts).medianCents).toBe(med(exp(pts)));
+  });
+});
+
+describe('A17 tope y coherencia (PE-5/PE-6)', () => {
+  it('feed incoherente: mid > market ⇒ la referencia se topa en el market; low > mid o mid > high ⇒ el mid no es señal', () => {
+    expect(emittedReference('sin_respaldo', 10_000, 40_000)).toBe(10_000);
+    expect(usableMid(100, 400, 50)).toBeNull(); // high 50 < mid 400
+    expect(usableMid(500, 400, 900)).toBeNull(); // low > mid
+    expect(usableMid(null, 0, 10)).toBeNull();
+    expect(usableMid(100, 400, 900)).toBe(400);
+    expect(usableMid(null, 400, null)).toBe(400);
+  });
+
+  it('propiedad: para cualquier entrada, la referencia y las dos anclas son ≤ market (2000 casos pseudoaleatorios)', () => {
+    let seed = 12345;
+    const rnd = () => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed / 2_147_483_648;
+    };
+    const pick = (): number | null => (rnd() < 0.1 ? null : Math.floor(rnd() * 1_000_000) - (rnd() < 0.1 ? 1000 : 0));
+    const verdicts = ['coherente', 'sospechosa', 'respaldada', 'sin_respaldo', 'sin_verificar', 'mercado_bajo'] as const;
+    for (let i = 0; i < 2000; i += 1) {
+      const market = 1 + Math.floor(rnd() * 500_000);
+      const mid = usableMid(pick(), pick(), pick());
+      const verdict = verdicts[Math.floor(rnd() * verdicts.length)];
+      const n = Math.floor(rnd() * 6);
+      const sales = { n, medianCents: n ? 1 + Math.floor(rnd() * 2_000_000) : null, maxCents: null };
+      const ref = emittedReference(verdict, market, mid);
+      if (ref != null) expect(ref).toBeLessThanOrEqual(market);
+      for (const policy of ['listado', 'alto'] as const) {
+        const a = sellOwnAnchor({ verdict, marketCents: market, midCents: mid, sales }, policy);
+        if (a != null) expect(a).toBeLessThanOrEqual(market);
+      }
+      const b = buyAnchor({ verdict, marketCents: market, midCents: mid, sales });
+      if (b != null) expect(b).toBeLessThanOrEqual(market);
+    }
   });
 });

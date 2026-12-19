@@ -1188,6 +1188,14 @@ model CardProduct {
 // (low/mid/high/market en centavos USD) y su veredicto. UNA fila por (cardProductId, finish), upsert; la historia vive en `AuditLog`.
 // ADITIVA: ninguna fila existente cambia de significado; `PriceReference` no se toca. `verdict` es texto con CHECK (coherente |
 // sospechosa | respaldada | sin_respaldo | sin_verificar | mercado_bajo) para que la migración sea solo CREATE TABLE.
+// §PRECIO-EVIDENCIA PE-12: presupuesto DURABLE de PPT por día UTC (reserva atómica previa a cada llamada).
+model PriceEvidenceBudget {
+  day             DateTime @id @db.Date
+  creditsReserved Int      @default(0)
+  attempts        Int      @default(0)
+  updatedAt       DateTime @updatedAt
+}
+
 model PriceEvidence {
   id                     String      @id @default(uuid())
   cardProductId          String

@@ -87,6 +87,7 @@ describe('E2E — PE-8 invariante del escritor: resolver de catálogo (EV-S1)', 
     await setting('price_provider', 'tcgcsv_singles');
   });
   beforeEach(async () => {
+    await h.prisma.priceEvidenceBudget.deleteMany({});
     sent.length = 0;
     failMail = false;
     ppt.calls = [];

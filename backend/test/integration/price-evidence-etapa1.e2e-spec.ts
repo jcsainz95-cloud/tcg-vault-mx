@@ -80,6 +80,7 @@ describe('E2E — §PRECIO-EVIDENCIA L1 etapa 1: evidencia y veredicto (shadow, 
   });
 
   beforeEach(async () => {
+    await h.prisma.priceEvidenceBudget.deleteMany({});
     ppt.calls = [];
     ppt.mode = 'ok';
     ppt.limited = false;
@@ -274,7 +275,9 @@ describe('E2E — §PRECIO-EVIDENCIA L1 etapa 1: evidencia y veredicto (shadow, 
     await run(fx);
     expect(ppt.calls).toHaveLength(0);
     expect(await h.prisma.auditLog.count({ where: { action: AUDIT_FUSE } })).toBe(1);
-    for (const m of made) expect((await evRow(m.cardProductId, 'holofoil'))!.verdict).toBe('sin_verificar');
+    // PE-14 (B6): el fusible acota a ≤ max veredictos de corte nuevos ese día; el resto queda `sospechosa` (emite market, no corta)
+    const verdicts = await Promise.all(made.map(async (m) => (await evRow(m.cardProductId, 'holofoil'))!.verdict));
+    expect(verdicts.filter((v) => v === 'sin_verificar' || v === 'sin_respaldo').length).toBeLessThanOrEqual(3);
   });
 
   it('A10 `shadow` ⇒ el hash de 10 tablas de precio/venta/cotización es IDÉNTICO al de `off` (y solo `shadow` deja PriceEvidence)', async () => {
@@ -327,13 +330,13 @@ describe('E2E — §PRECIO-EVIDENCIA L1 etapa 1: evidencia y veredicto (shadow, 
       { name: 'DTO control', finish: 'normal', sub: { sub: 'Normal', market: 12.34, low: 10, mid: 12, high: 15 } },
     ]);
     const empty = await h.api<Record<string, unknown>>('GET', '/admin/pricing/evidence/status', { token: adminToken });
-    expect(empty.body).toEqual({ mode: 'shadow', sellPolicy: 'listado', shadowRuns: 0, lastRunAt: null, counts: { coherente: 0, respaldada: 0, sinRespaldo: 0, sinVerificar: 0, mercadoBajo: 0 }, wouldChange: 0, fuseTripped: false });
+    expect(empty.body).toEqual({ mode: 'shadow', sellPolicy: 'listado', shadowRuns: 0, lastRunAt: null, counts: { coherente: 0, respaldada: 0, sinRespaldo: 0, sinVerificar: 0, mercadoBajo: 0 }, wouldChange: 0, fuseTripped: false, autoPromotion: 'disabled' });
     await run(fx);
     const st = await h.api<Record<string, unknown>>('GET', '/admin/pricing/evidence/status', { token: adminToken });
-    expect(Object.keys(st.body).sort()).toEqual(['counts', 'fuseTripped', 'lastRunAt', 'mode', 'sellPolicy', 'shadowRuns', 'wouldChange']);
+    expect(Object.keys(st.body).sort()).toEqual(['autoPromotion', 'counts', 'fuseTripped', 'lastRunAt', 'mode', 'sellPolicy', 'shadowRuns', 'wouldChange']);
     expect(st.body['counts']).toEqual({ coherente: 1, respaldada: 0, sinRespaldo: 1, sinVerificar: 0, mercadoBajo: 0 });
     expect(st.body['wouldChange']).toBe(1);
-    expect(st.body['shadowRuns']).toBe(1);
+    expect(st.body['shadowRuns']).toBe(0); // PE-15 (B5): corridas COMPLETAS que cuentan; la de hoy aún no se cierra
     expect(typeof st.body['lastRunAt']).toBe('string');
     expect(new Date(st.body['lastRunAt'] as string).toISOString()).toBe(st.body['lastRunAt']);
     void today;
