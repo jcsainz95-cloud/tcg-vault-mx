@@ -7237,6 +7237,68 @@
           "confirm": "Save"
         }
       },
+      "priceEvidence": {
+        "title": "Prices backed by evidence",
+        "note": "Checks that market prices have real sales behind them before using them. Only the owner changes it.",
+        "current": "Right now: {mode}.",
+        "lastRun": "Last check: {when}.",
+        "neverRun": "No check has run yet.",
+        "wouldChangeShadow": "{count, plural, =0 {No price would change} one {# price would change} other {# prices would change}} in the last check.",
+        "changedOn": "{count, plural, =0 {No price changed} one {# price changed} other {# prices changed}} in the last check.",
+        "autoOn": "While observing, the feature turns itself on after emailing you.",
+        "counts": {
+          "coherente": "{count, plural, one {# consistent price} other {# consistent prices}}",
+          "respaldada": "{count, plural, one {# price backed by sales} other {# prices backed by sales}}",
+          "sinRespaldo": "{count, plural, one {# price with no sales behind it} other {# prices with no sales behind them}}",
+          "sinVerificar": "{count, plural, one {# price not verified yet} other {# prices not verified yet}}",
+          "mercadoBajo": "{count, plural, one {# price with the market below the listed price} other {# prices with the market below the listed price}}"
+        },
+        "fuse": "No changes were applied in the last check because the data arrived looking odd. Yesterday's prices stay.",
+        "legend": "Mode",
+        "mode": {
+          "off": {
+            "label": "Off",
+            "help": "Prices are calculated as before, without checking sales."
+          },
+          "shadow": {
+            "label": "Observing (changes no prices)",
+            "help": "Checks and tells you what would change, without touching any price."
+          },
+          "on": {
+            "label": "On",
+            "help": "Fixes prices that have no sales backing them."
+          }
+        },
+        "save": "Save mode",
+        "saved": "Mode saved. It applies from the next check.",
+        "enable": {
+          "title": "Turn on prices backed by evidence?",
+          "count": "In the last check, {count, plural, one {# price} other {# prices}} would change.",
+          "none": "In the last check, no price would change. You can continue.",
+          "note": "Changes apply from the next check.",
+          "countError": "We could not read how many prices would change, so this cannot be confirmed. Close and try again.",
+          "confirm": "Turn on"
+        },
+        "disable": {
+          "title": "Leave On?",
+          "body": "Prices already published are not rewritten. The change applies from the next check.",
+          "confirm": "Save"
+        },
+        "policy": {
+          "legend": "Your rare cards without a clear market",
+          "note": "Choose the price your own cards sell at when there are almost no sales behind it. Applies from the next check.",
+          "listado": {
+            "label": "Listed price (as in marketplace apps)",
+            "risk": "Risk: you may sell it cheap."
+          },
+          "alto": {
+            "label": "Highest sale in the last 90 days",
+            "risk": "Risk: it may not sell until you lower it."
+          },
+          "save": "Save rare-card price",
+          "saved": "Saved. Applies from the next check."
+        }
+      },
       "audit": {
         "was": {
           "in_stock": "in stock, not listed",

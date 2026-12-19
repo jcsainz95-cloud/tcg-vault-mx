@@ -7490,6 +7490,10 @@ export interface SettingsDTO {
   priceProvider?: PriceProvider;
   /** §PISO-COSTO PC-38: dial `cost_floor_mode` (`off|shadow|on`, def. `shadow`; solo dueño). Opcional: servidor anterior. */
   costFloorMode?: 'off' | 'shadow' | 'on';
+  /** §PRECIO-EVIDENCIA PE-15: dial `price_evidence_mode` (`off|shadow|on`; solo dueño). Opcional: servidor anterior. */
+  priceEvidenceMode?: 'off' | 'shadow' | 'on';
+  /** §PRECIO-EVIDENCIA PE-7/PE-15: dial `thin_market_sell_policy` (`listado|alto`, def. `listado`; solo dueño). */
+  thinMarketSellPolicy?: 'listado' | 'alto';
   catalogSyncFromDate: string;
   /**
    * v1.51-one-dial (§M10, M-48 —era `M-46`, v1.54(1)): **EL** —y único— interruptor del «gancho de grading»
@@ -7591,6 +7595,20 @@ export interface SettingsDTO {
   gradedEstimateDailyCreditCap?: number;
 }
 
+/** §PRECIO-EVIDENCIA PE-15: `GET /admin/pricing/evidence/status` (solo dueño). Enteros y fechas ISO; el front no suma. */
+export type PriceEvidenceMode = 'off' | 'shadow' | 'on';
+export type ThinMarketSellPolicy = 'listado' | 'alto';
+export interface PriceEvidenceStatusDTO {
+  mode: PriceEvidenceMode;
+  sellPolicy: ThinMarketSellPolicy;
+  shadowRuns: number;
+  lastRunAt: string | null;
+  counts: { coherente: number; respaldada: number; sinRespaldo: number; sinVerificar: number; mercadoBajo: number };
+  /** Precios que cambiarían (observando) o cambiaron (encendida) en la última corrida. */
+  wouldChange: number;
+  fuseTripped: boolean;
+}
+
 /** §DYN.3: `details.rule` del `422` de combinación de los diales de Destacadas. */
 export type FeaturedDialRule = 'featured_slots_total' | 'featured_pool_lt_random';
 
@@ -7613,6 +7631,8 @@ export const OWNER_ONLY_SETTING_DTO_KEYS = [
   'spendAlertLabelNotShippedDays',
   'shippingLabelPurchase',
   'costFloorMode',
+  'priceEvidenceMode',
+  'thinMarketSellPolicy',
   'buylistPersonaDeadlineDays',
 ] as const satisfies readonly (keyof SettingsDTO)[];
 export type OwnerOnlySettingKey = (typeof OWNER_ONLY_SETTING_DTO_KEYS)[number];

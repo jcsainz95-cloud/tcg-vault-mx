@@ -7237,6 +7237,68 @@
           "confirm": "Guardar"
         }
       },
+      "priceEvidence": {
+        "title": "Precios con evidencia",
+        "note": "Revisa que los precios de mercado tengan ventas reales que los respalden antes de usarlos. Solo el dueño lo cambia.",
+        "current": "Hoy está: {mode}.",
+        "lastRun": "Última revisión: {when}.",
+        "neverRun": "Todavía no ha habido ninguna revisión.",
+        "wouldChangeShadow": "{count, plural, =0 {Ningún precio cambiaría} one {# precio cambiaría} other {# precios cambiarían}} en la última revisión.",
+        "changedOn": "{count, plural, =0 {Ningún precio cambió} one {# precio cambió} other {# precios cambiaron}} en la última revisión.",
+        "autoOn": "Mientras observa, la función se enciende sola después de avisarte por correo.",
+        "counts": {
+          "coherente": "{count, plural, one {# precio coherente} other {# precios coherentes}}",
+          "respaldada": "{count, plural, one {# precio con ventas que lo respaldan} other {# precios con ventas que lo respaldan}}",
+          "sinRespaldo": "{count, plural, one {# precio sin ventas que lo respalden} other {# precios sin ventas que lo respalden}}",
+          "sinVerificar": "{count, plural, one {# precio sin verificar todavía} other {# precios sin verificar todavía}}",
+          "mercadoBajo": "{count, plural, one {# precio con el mercado por debajo de lo anunciado} other {# precios con el mercado por debajo de lo anunciado}}"
+        },
+        "fuse": "En la última revisión no se aplicó ningún cambio porque los datos llegaron raros. Rigen los precios de ayer.",
+        "legend": "Modo",
+        "mode": {
+          "off": {
+            "label": "Apagada",
+            "help": "Los precios se calculan como antes, sin revisar ventas."
+          },
+          "shadow": {
+            "label": "Observando (no cambia precios)",
+            "help": "Revisa y te dice qué cambiaría, sin tocar ningún precio."
+          },
+          "on": {
+            "label": "Encendida",
+            "help": "Corrige los precios que no tienen ventas que los respalden."
+          }
+        },
+        "save": "Guardar modo",
+        "saved": "Modo guardado. Rige desde la siguiente revisión.",
+        "enable": {
+          "title": "¿Encender los precios con evidencia?",
+          "count": "En la última revisión cambiarían {count, plural, one {# precio} other {# precios}}.",
+          "none": "En la última revisión no cambiaría ningún precio. Puedes continuar.",
+          "note": "Los cambios se aplican desde la siguiente revisión.",
+          "countError": "No pudimos leer cuántos precios cambiarían, así que no se puede confirmar. Cierra y vuelve a intentarlo.",
+          "confirm": "Encender"
+        },
+        "disable": {
+          "title": "¿Salir de Encendida?",
+          "body": "Los precios que ya se publicaron no se reescriben. El cambio rige desde la siguiente revisión.",
+          "confirm": "Guardar"
+        },
+        "policy": {
+          "legend": "Cartas raras tuyas sin mercado claro",
+          "note": "Elige con qué precio se venden tus cartas propias cuando casi no hay ventas que lo respalden. Rige desde la siguiente revisión.",
+          "listado": {
+            "label": "Precio anunciado (como en las apps de mercado)",
+            "risk": "Riesgo: puedes venderla barata."
+          },
+          "alto": {
+            "label": "Venta más alta de los últimos 90 días",
+            "risk": "Riesgo: puede no venderse hasta que la bajes."
+          },
+          "save": "Guardar precio de cartas raras",
+          "saved": "Guardado. Rige desde la siguiente revisión."
+        }
+      },
       "audit": {
         "was": {
           "in_stock": "en almacén, sin publicar",
