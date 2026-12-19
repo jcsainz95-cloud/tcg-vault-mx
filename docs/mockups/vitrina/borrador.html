@@ -551,7 +551,7 @@ function renderFicha(){const it=byId(S.sel);const others=P.filter(x=>x.id!==it.i
   <div class="thumbs" role="group" aria-label="Fotos de la pieza"><button type="button" data-view="front" aria-pressed="${front}"><img src="${img(it.img,'S')}" alt="">Frente</button><button type="button" data-view="back" aria-pressed="${!front}"><span class="tph">${ic('cam')}</span>Reverso</button></div></div>
  <div class="fbody"><h1>${esc(it.nm)}</h1>
   <div class="facts">${it.k==='slab'?`<span><b>${it.co} ${it.g}</b> en ${esc(setTxt(it))}</span><span>Certificado ${it.cert}</span>`:`<span><b>${it.c}</b> en ${esc(setTxt(it))}</span><span>Carta suelta, foto real</span>`}</div>
-  <div class="fprice"><strong>${MXN(it.p)}</strong><small>IVA incluido</small></div>
+  <div class="fprice"><strong>${MXN(it.p)}</strong></div>
   <p class="ship">${ic('box')}Sale en 2 días hábiles o menos</p>${stateBtn(it,'btn')}</div>
  <div class="guar tcgf">${ic('shield')}<b>Vendedor seleccionado por TCG HUNT</b><p>Pagas a TCG HUNT y tu compra está garantizada: si la pieza no llega o no es la que compraste, te devolvemos tu dinero.</p><p class="by">Vendida por ${esc(S.name)}</p></div>
  <section class="sec more"><h2>Más de ${esc(S.name)}</h2><div class="rail">${others.map(o=>`<article class="rc"><button type="button" class="mi" data-open="${o.id}" aria-label="Ver ${esc(o.nm)}, ${esc(setTxt(o))}"><img class="cimg" src="${img(o.img,'S')}" alt="" width="260" height="364"></button><div class="cap"><p class="nm">${esc(o.nm)}</p><p class="pp">${MXN(o.p)}</p></div></article>`).join('')}</div></section>`;
@@ -581,7 +581,7 @@ let lastF=null;
 function openSheet(kind){const sh=$('#sheet');lastF=document.activeElement;
  if(kind==='trust')sh.innerHTML=`<div class="sh">${ic('shield')}<span class="wm">TCG HUNT</span></div><h2 id="shT">Vendedor seleccionado por TCG HUNT</h2><p>Solo venden aquí vendedores invitados por TCG HUNT. Pagas a TCG HUNT y tu compra está garantizada: si la pieza no llega o no es la que compraste, te devolvemos tu dinero.</p><button class="x" type="button" data-close>Entendido</button>`;
  else{const {n,t}=totals();const rows=Object.keys(S.cart).filter(id=>S.cart[id]).map(id=>{const it=byId(id);return `<li><span>${esc(it.nm)} <small>${esc(gradeTxt(it))}, ${esc(setTxt(it))}${S.cart[id]>1?`, ${S.cart[id]} piezas`:''}</small></span><button type="button" data-rm="${id}" aria-label="Quitar ${esc(it.nm)} del carrito">Quitar</button></li>`}).join('');
-  sh.innerHTML=`<div class="sh">${ic('wallet')}<span class="wm">TCG HUNT</span></div><h2 id="shT">Carrito TCG HUNT</h2>${n?`<ul>${rows}</ul><div class="sum"><span>Total, IVA incluido</span><span>${MXN(t)}</span></div><button class="x" type="button" data-pay>Pagar</button>`:`<p>Tu carrito está vacío.</p><button class="x" type="button" data-close>Seguir viendo piezas</button>`}`}
+  sh.innerHTML=`<div class="sh">${ic('wallet')}<span class="wm">TCG HUNT</span></div><h2 id="shT">Carrito TCG HUNT</h2>${n?`<ul>${rows}</ul><div class="sum"><span>Total</span><span>${MXN(t)}</span></div><button class="x" type="button" data-pay>Pagar</button>`:`<p>Tu carrito está vacío.</p><button class="x" type="button" data-close>Seguir viendo piezas</button>`}`}
  $('#sbg').hidden=false;sh.querySelector('button').focus()}
 function closeSheet(){$('#sbg').hidden=true;if(lastF&&document.contains(lastF))lastF.focus()}
 document.addEventListener('keydown',e=>{if($('#sbg').hidden)return;if(e.key==='Escape'){closeSheet();return}
