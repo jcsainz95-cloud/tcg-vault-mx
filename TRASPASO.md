@@ -17,9 +17,11 @@ que traer esta rama).
   46 sospechosos; ≈ 36 cambiarían) y contrato `docs/API_CONTRACT_PRECIO_EVIDENCIA.md` (PE-1..14, pruebas
   A1-A13, lotes L1..L3, PE-15 = interruptor en admin). **El dueño dio el sí el 2026-12-19 («Hagamos el arreglo
   de precio»)**; no eligió entre precio anunciado (`listado`, como su app) y venta más alta (`alto`): rige
-  `listado`. **L1 construido y subido (rama en `2ab76d7`), en compuerta** desde las 22:20 UTC: `qa` ∥
-  `seguridad-lead` miden ese SHA (estado vivo en PENDIENTES `PRECIO-LIBERA-BASURA`). Sigue: hallazgos a su rol
-  dueño → PR a `production` (su botón) → vigilarla. Producción sigue sin tocar hasta que él publique.
+  `listado`. **L1 construido (`2ab76d7`) pero la compuerta NO pasó:** `seguridad-lead` RECHAZADO (un escritor
+  de precios se salta la regla, más 4 medios) y `qa` aprobó con observaciones; detalle en `docs/STATUS.md` y en
+  PENDIENTES `PRECIO-LIBERA-BASURA`. **Ronda de corrección en curso** (arquitecto precisa el contrato ∥ backend
+  etapa A; luego backend etapa B ∥ frontend; luego nueva compuerta). Solo entonces: PR a `production` (su
+  botón) y vigilarla. Producción sigue sin tocar hasta que él publique.
   Verificación sin dueño: `POST /buylist/quote/batch` público del Umbreon (cardId en PENDIENTES
   `PRECIO-LIBERA-BASURA`; hoy `marketMxnCents` 7,671,395; esperado ≈ 749.40 USD × tipo de cambio).
   Lotes 2-3 de §PPT-MEMORIA-TECHO **cancelados con medición** (no habrían arreglado sus cartas); M3/M10 ya no
