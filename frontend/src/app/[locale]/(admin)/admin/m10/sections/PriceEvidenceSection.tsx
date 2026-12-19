@@ -99,6 +99,18 @@ export function PriceEvidenceSection() {
   }
 
   const canConfirm = confirm?.kind === 'disable' || (confirm?.kind === 'enable' && confirm.state === 'ready');
+  const autoLine =
+    s?.autoPromotion === undefined
+      ? null
+      : s.mode === 'shadow' && s.autoPromotion === 'pending'
+        ? t('auto.shadowPending', { runs: s.shadowRuns })
+        : s.mode === 'shadow' && s.autoPromotion === 'disabled'
+          ? t('auto.shadowDisabled')
+          : s.mode === 'off'
+            ? t('auto.off')
+            : s.mode === 'on' && s.autoPromotion === 'done'
+              ? t('auto.onDone')
+              : null;
   const lastRun = s?.lastRunAt
     ? new Intl.DateTimeFormat(locale, {
         dateStyle: 'medium',
@@ -123,7 +135,11 @@ export function PriceEvidenceSection() {
                   })}
                 </p>
               )}
-              {s.mode === 'shadow' && <p className="text-muted">{t('autoOn')}</p>}
+              {autoLine && (
+                <p className="text-muted" data-testid="price-evidence-auto">
+                  {autoLine}
+                </p>
+              )}
               <ul className="mt-1 flex flex-col gap-0.5" data-testid="price-evidence-counts">
                 {COUNT_KEYS.map((k) => (
                   <li key={k} data-testid={`price-evidence-count-${k}`}>
@@ -142,6 +158,11 @@ export function PriceEvidenceSection() {
 
             <fieldset className="flex flex-col gap-2">
               <legend className="eyebrow mb-1">{t('legend')}</legend>
+              {s.autoPromotion === 'pending' && (
+                <p className="text-sm text-muted" data-testid="price-evidence-auto-warning">
+                  {t('auto.pendingWarning')}
+                </p>
+              )}
               {MODES.map((m) => (
                 <label
                   key={m}

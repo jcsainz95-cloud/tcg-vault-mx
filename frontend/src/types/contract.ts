@@ -7598,10 +7598,14 @@ export interface SettingsDTO {
 /** §PRECIO-EVIDENCIA PE-15: `GET /admin/pricing/evidence/status` (solo dueño). Enteros y fechas ISO; el front no suma. */
 export type PriceEvidenceMode = 'off' | 'shadow' | 'on';
 export type ThinMarketSellPolicy = 'listado' | 'alto';
+export type PriceEvidenceAutoPromotion = 'pending' | 'done' | 'disabled';
 export interface PriceEvidenceStatusDTO {
   mode: PriceEvidenceMode;
   sellPolicy: ThinMarketSellPolicy;
+  /** Corridas completas que cuentan para la promoción vigente (0..2). */
   shadowRuns: number;
+  /** Opcional: servidor anterior no lo manda. */
+  autoPromotion?: PriceEvidenceAutoPromotion;
   lastRunAt: string | null;
   counts: { coherente: number; respaldada: number; sinRespaldo: number; sinVerificar: number; mercadoBajo: number };
   /** Precios que cambiarían (observando) o cambiaron (encendida) en la última corrida. */

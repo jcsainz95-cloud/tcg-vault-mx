@@ -101,8 +101,8 @@
 - NO MEDIDO: producción; volumen real de consultas a PPT por día; correo real (los tests lo simulan).
 ## §PRECIO-EVIDENCIA PE-15 (frontend) — 2026-12-19 · L1 sección admin · local, sin push · pendiente gate qa + seguridad-lead
 - M10 «Precios con evidencia»: `m10/sections/PriceEvidenceSection.tsx` (junto al freno por costo), solo dueño (`useIsOwner`). Modo `priceEvidenceMode` y política `thinMarketSellPolicy` por `PUT /admin/settings`; estado por `GET /admin/pricing/evidence/status` (`lib/api/price-evidence.ts`, tipos en `contract.ts`). Cifras del servidor tal cual.
-- A «Encendida» confirma con `wouldChange` leído al abrir; salir de «Encendida» avisa; fusible = aviso en llano; 400 `VALIDATION` por `useErrorMessage`.
-- Pruebas: `PriceEvidenceSection.test.tsx` 12/12; vitest m10+i18n+test 14+18 archivos verdes; tsc 0; eslint de lo tocado 0.
+- Modos «Apagada / Vigilando / Activa»; a «Activa» confirma con `wouldChange` leído al abrir; salir avisa; fusible = aviso en llano; 422 `VALIDATION` por `useErrorMessage`. H4: línea `autoPromotion` (pending/done/disabled; ausente ⇒ sin línea) y aviso mientras `pending`.
+- Pruebas: `PriceEvidenceSection.test.tsx` 13/13; i18n 6/6; tsc 0; eslint de lo tocado 0.
 - NO MEDIDO: servidor real (construido contra el DTO escrito), lector de pantalla, contraste numérico, captura visual.
 
 ## Cierre de stream / release (devops)

@@ -7245,7 +7245,13 @@
         "neverRun": "No check has run yet.",
         "wouldChangeShadow": "{count, plural, =0 {No price would change} one {# price would change} other {# prices would change}} in the last check.",
         "changedOn": "{count, plural, =0 {No price changed} one {# price changed} other {# prices changed}} in the last check.",
-        "autoOn": "While observing, the feature turns itself on after emailing you.",
+        "auto": {
+          "shadowPending": "Watching: no price changes. It has done {runs} of 2 runs; after that it turns itself on and we email you.",
+          "shadowDisabled": "Watching: no price changes and it will not turn itself on. To start correcting prices, choose \"Active\".",
+          "off": "Off: prices are calculated as before. It does not turn itself on.",
+          "onDone": "It turned itself on after the watching period.",
+          "pendingWarning": "If you change the mode, the switch is in your hands and it will no longer turn itself on."
+        },
         "counts": {
           "coherente": "{count, plural, one {# consistent price} other {# consistent prices}}",
           "respaldada": "{count, plural, one {# price backed by sales} other {# prices backed by sales}}",
@@ -7261,11 +7267,11 @@
             "help": "Prices are calculated as before, without checking sales."
           },
           "shadow": {
-            "label": "Observing (changes no prices)",
+            "label": "Watching (changes no prices)",
             "help": "Checks and tells you what would change, without touching any price."
           },
           "on": {
-            "label": "On",
+            "label": "Active",
             "help": "Fixes prices that have no sales backing them."
           }
         },

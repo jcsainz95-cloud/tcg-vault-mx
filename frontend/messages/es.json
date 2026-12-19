@@ -7245,7 +7245,13 @@
         "neverRun": "Todavía no ha habido ninguna revisión.",
         "wouldChangeShadow": "{count, plural, =0 {Ningún precio cambiaría} one {# precio cambiaría} other {# precios cambiarían}} en la última revisión.",
         "changedOn": "{count, plural, =0 {Ningún precio cambió} one {# precio cambió} other {# precios cambiaron}} en la última revisión.",
-        "autoOn": "Mientras observa, la función se enciende sola después de avisarte por correo.",
+        "auto": {
+          "shadowPending": "Vigilando: no cambia ningún precio. Lleva {runs} de 2 corridas; después se enciende sola y te avisamos por correo.",
+          "shadowDisabled": "Vigilando: no cambia ningún precio y no se va a encender sola. Para que empiece a corregir, elige «Activa».",
+          "off": "Apagada: los precios se calculan como antes. No se enciende sola.",
+          "onDone": "Se encendió sola después de la vigilancia.",
+          "pendingWarning": "Si cambias el modo, el interruptor queda en tus manos y ya no se encenderá sola."
+        },
         "counts": {
           "coherente": "{count, plural, one {# precio coherente} other {# precios coherentes}}",
           "respaldada": "{count, plural, one {# precio con ventas que lo respaldan} other {# precios con ventas que lo respaldan}}",
@@ -7261,26 +7267,26 @@
             "help": "Los precios se calculan como antes, sin revisar ventas."
           },
           "shadow": {
-            "label": "Observando (no cambia precios)",
+            "label": "Vigilando (no cambia precios)",
             "help": "Revisa y te dice qué cambiaría, sin tocar ningún precio."
           },
           "on": {
-            "label": "Encendida",
+            "label": "Activa",
             "help": "Corrige los precios que no tienen ventas que los respalden."
           }
         },
         "save": "Guardar modo",
         "saved": "Modo guardado. Rige desde la siguiente revisión.",
         "enable": {
-          "title": "¿Encender los precios con evidencia?",
+          "title": "¿Activar los precios con evidencia?",
           "count": "En la última revisión cambiarían {count, plural, one {# precio} other {# precios}}.",
           "none": "En la última revisión no cambiaría ningún precio. Puedes continuar.",
           "note": "Los cambios se aplican desde la siguiente revisión.",
           "countError": "No pudimos leer cuántos precios cambiarían, así que no se puede confirmar. Cierra y vuelve a intentarlo.",
-          "confirm": "Encender"
+          "confirm": "Activar"
         },
         "disable": {
-          "title": "¿Salir de Encendida?",
+          "title": "¿Salir de Activa?",
           "body": "Los precios que ya se publicaron no se reescriben. El cambio rige desde la siguiente revisión.",
           "confirm": "Guardar"
         },

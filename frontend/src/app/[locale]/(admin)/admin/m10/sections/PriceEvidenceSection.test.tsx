@@ -20,6 +20,7 @@ const s = (over = {}) => ({
   mode: 'shadow',
   sellPolicy: 'listado',
   shadowRuns: 1,
+  autoPromotion: 'pending',
   lastRunAt: '2026-12-19T10:00:00.000Z',
   counts: { coherente: 41000, respaldada: 7, sinRespaldo: 26, sinVerificar: 3, mercadoBajo: 2398 },
   wouldChange: 36,
@@ -38,23 +39,25 @@ describe('PE-15 · precios con evidencia', () => {
     status.mockResolvedValue(s());
     renderWithProviders(<PriceEvidenceSection />, 'es');
     await screen.findByTestId('price-evidence-current');
-    expect(screen.getByTestId('price-evidence-current').textContent).toBe('Hoy está: Observando (no cambia precios).');
+    expect(screen.getByTestId('price-evidence-current').textContent).toBe('Hoy está: Vigilando (no cambia precios).');
     expect(screen.getByTestId('price-evidence-would-change').textContent).toBe('36 precios cambiarían en la última revisión.');
     expect(screen.getByTestId('price-evidence-count-respaldada').textContent).toBe('7 precios con ventas que lo respaldan');
     expect(screen.getByTestId('price-evidence-count-sinRespaldo').textContent).toContain('sin ventas que lo respalden');
     expect(screen.getByTestId('price-evidence-count-sinVerificar').textContent).toContain('sin verificar todavía');
     expect(screen.getByTestId('price-evidence-count-mercadoBajo').textContent).toContain('mercado por debajo de lo anunciado');
-    expect(screen.getByText(T.autoOn)).toBeTruthy();
+    expect(screen.getByTestId('price-evidence-auto').textContent).toBe('Vigilando: no cambia ningún precio. Lleva 1 de 2 corridas; después se enciende sola y te avisamos por correo.');
+    expect(screen.getByTestId('price-evidence-auto-warning').textContent).toBe(T.auto.pendingWarning);
     expect(screen.queryByTestId('price-evidence-fuse')).toBeNull();
     expect(screen.getByTestId('price-evidence-section').textContent).not.toMatch(/shadow|sin_respaldo|fusible|IVA incluido/i);
   });
 
   it('en Encendida dice cuántos precios cambiaron y no repite el aviso de encendido solo', async () => {
-    status.mockResolvedValue(s({ mode: 'on', wouldChange: 1 }));
+    status.mockResolvedValue(s({ mode: 'on', wouldChange: 1, autoPromotion: 'done' }));
     renderWithProviders(<PriceEvidenceSection />, 'es');
     await screen.findByTestId('price-evidence-current');
     expect(screen.getByTestId('price-evidence-would-change').textContent).toBe('1 precio cambió en la última revisión.');
-    expect(screen.queryByText(T.autoOn)).toBeNull();
+    expect(screen.getByTestId('price-evidence-auto').textContent).not.toMatch(/no se enciende sola/i);
+    expect(screen.queryByTestId('price-evidence-auto-warning')).toBeNull();
   });
 
   it('Apagada y Observando guardan directo con priceEvidenceMode, sin confirmación', async () => {
@@ -117,6 +120,33 @@ describe('PE-15 · precios con evidencia', () => {
     expect(put).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('price-evidence-confirm'));
     await waitFor(() => expect(put).toHaveBeenCalledWith({ priceEvidenceMode: 'shadow' }));
+  });
+
+  it('autoPromotion: vigilando+disabled, apagada, activa+done y campo ausente', async () => {
+    status.mockResolvedValue(s({ autoPromotion: 'disabled' }));
+    const a = renderWithProviders(<PriceEvidenceSection />, 'es');
+    expect((await screen.findByTestId('price-evidence-auto')).textContent).toBe(T.auto.shadowDisabled);
+    expect(screen.queryByTestId('price-evidence-auto-warning')).toBeNull();
+    a.unmount();
+    status.mockResolvedValue(s({ mode: 'off', autoPromotion: 'disabled' }));
+    const b = renderWithProviders(<PriceEvidenceSection />, 'es');
+    expect((await screen.findByTestId('price-evidence-auto')).textContent).toBe(T.auto.off);
+    b.unmount();
+    status.mockResolvedValue(s({ mode: 'on', autoPromotion: 'done' }));
+    const c = renderWithProviders(<PriceEvidenceSection />, 'es');
+    expect((await screen.findByTestId('price-evidence-auto')).textContent).toBe(T.auto.onDone);
+    expect(screen.getByTestId('price-evidence-auto').textContent).not.toMatch(/no se enciende sola/i);
+    c.unmount();
+    status.mockResolvedValue(s({ mode: 'on', autoPromotion: undefined }));
+    const d = renderWithProviders(<PriceEvidenceSection />, 'es');
+    await screen.findByTestId('price-evidence-current');
+    expect(screen.queryByTestId('price-evidence-auto')).toBeNull();
+    d.unmount();
+    status.mockResolvedValue(s({ autoPromotion: undefined }));
+    renderWithProviders(<PriceEvidenceSection />, 'es');
+    await screen.findByTestId('price-evidence-current');
+    expect(screen.queryByTestId('price-evidence-auto')).toBeNull();
+    expect(screen.queryByTestId('price-evidence-auto-warning')).toBeNull();
   });
 
   it('el fusible muestra el aviso en llano', async () => {
