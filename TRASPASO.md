@@ -8,11 +8,11 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **PR #203 abierta `→ production`** (2026-12-18): §BUYLIST-AGREGAR-DESDE-FILA — añadir a la lista de venta desde
-  la fila del resultado (HECHOS 2026-12-18) + el binder ahora pasa `patternOptions` (selector Normal/Poké Ball).
-  Sin migración; `backend/src` sin cambios. qa APROBADO, seguridad-lead APROBADO CON CONDICIONES sobre e468644.
-  Falta: CI verde ⇒ quitar borrador ⇒ avisar al dueño; tras su merge, medir producción y anotar en HECHOS.
-  #202 (buscar carta con «Te pagamos») publicada 2026-12-18 19:21 UTC (`production` = 8bdc40b); #201 y #200 antes.
+- **No hay PR abierta.** #203 (§BUYLIST-AGREGAR-DESDE-FILA: añadir a la lista de venta desde la fila del resultado;
+  el binder ahora pasa `patternOptions`) publicada el 2026-12-19 03:59 UTC (`production` = 393ac4e) y medida
+  (HECHOS). #202 (buscar carta con «Te pagamos») el 2026-12-18 19:21 UTC; #201 y #200 antes. La rama de trabajo
+  está al día con `production`. Quedan abiertos en la #203 6 avisos de Semgrep sobre un archivo de pruebas
+  (falsos positivos, respondidos; descartarlos es del dueño).
 - **Después de #203:** pregunta abierta al dueño sobre «lo mismo desde la compra» (el catálogo ya busca, muestra
   precio y añade: ¿qué echa de menos?); menores en `PENDIENTES.md` (BUYLIST-AGREGAR-FILA, BUYLIST-BUSCAR-CARTA,
   CATALOGO-NUL-500, BATCH-FUGA-CURVA —no urgente: el valor de mercado ya se ve en pantalla—, LIMITE-XFF-PROD).
