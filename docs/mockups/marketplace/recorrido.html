@@ -424,7 +424,6 @@ a.wm{color:inherit}
 .trust li .i{font-size:22px;color:#f0685f;margin-top:1px}
 @media(min-width:900px){.trust .wrap{grid-template-columns:1fr 1.3fr;gap:50px;align-items:center}}
 .sgrid{display:grid;gap:18px;grid-template-columns:1fr}
-@media(min-width:640px){.sgrid{grid-template-columns:repeat(2,1fr)}}
 @media(min-width:1000px){.sgrid{grid-template-columns:repeat(3,1fr)}}
 .srail .scard{width:100%}
 .scard{display:block;min-height:292px;border-radius:var(--sr,16px);text-decoration:none;color:var(--ink);padding:0;isolation:isolate;overflow:hidden}
@@ -467,10 +466,9 @@ a.wm{color:inherit}
 .v{min-height:calc(100vh - 80px)}
 .v .tfoot{margin-top:34px}
 .v[data-st=gal] .id{align-items:center}
-.wall{display:block;column-count:2;column-gap:16px}
-.wc{break-inside:avoid;margin-bottom:26px}
-.v[data-st=gal] .wall{column-gap:30px}
-@media(min-width:768px){.wall{column-count:4;column-gap:22px}.v[data-st=gal] .wall{column-gap:34px}}
+.wall{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 16px;align-items:start}
+.v[data-st=gal] .wall{gap:40px 30px}
+@media(min-width:768px){.wall{grid-template-columns:repeat(auto-fit,minmax(170px,230px));justify-content:center;gap:30px 22px}.v[data-st=gal] .wall{gap:44px 34px}}
 .sechead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-right:20px}
 .sechead .rb{display:flex;gap:8px}
 .v .rb button{width:44px;height:44px;border-radius:50%;background:var(--chip);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink);display:grid;place-items:center;border:0}
@@ -693,6 +691,19 @@ a.wm{color:inherit}
 
 .v[data-st=foil] .id{margin:18px auto 0;width:calc(100% - 28px)}
 
+.hero-art,.logos-big{display:none}
+@media(min-width:900px){
+ .hero-h .wrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:40px;align-items:center}
+ .hero-art{display:flex;justify-content:center;align-items:center;height:380px;position:relative}
+ .hero-art img{width:190px;position:absolute;border-radius:4.6%/3.3%;box-shadow:0 18px 30px -14px rgba(26,26,24,.5)}
+ .hero-art img:nth-child(1){transform:translateX(-120px) rotate(-9deg)}
+ .hero-art img:nth-child(2){transform:translateY(-10px);z-index:2}
+ .hero-art img:nth-child(3){transform:translateX(120px) rotate(9deg)}
+ .mhead .mh{display:grid;grid-template-columns:1fr auto;align-items:center;gap:40px}
+ .logos-big{display:flex}
+ .logos-big .logo{width:84px;height:84px;margin-left:-16px;outline:4px solid var(--tpaper)}
+}
+
 </style></head><body data-st="tcg" data-entry="a">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 2.7v5.6c0 4.6-3.1 8.2-7.5 9.7-4.4-1.5-7.5-5.1-7.5-9.7V5.7z"/><path d="M8.6 12.2l2.4 2.4 4.4-4.8"/></symbol>
@@ -777,8 +788,8 @@ const ITEMS=[
  {id:'sj-umbreon-neo',store:'sj',k:'slab',nm:'Umbreon',set:'Neo Discovery',no:'13/75',co:'CGC',g:'8.5',cert:'4203391077',p:1960000,img:'neo2-13',hue:'#5a6bd0',st:1},
  {id:'sj-umbreon-sky',store:'sj',k:'slab',nm:'Umbreon',set:'Skyridge',no:'H30/H32',co:'PSA',g:'7',cert:'66318452',p:1650000,img:'ecard3-H30',hue:'#7a8bd0',st:1},
  {id:'sj-umbreon-v',store:'sj',k:'raw',nm:'Umbreon V',set:'Evolving Skies',no:'189/203',c:'Near Mint',p:118000,img:'swsh7-189',hue:'#7a6bd0',st:1},
- {id:'sj-venusaur-ex',store:'sj',k:'raw',nm:'Venusaur ex',set:'151',no:'182/165',c:'Near Mint',p:9500,img:'sv3pt5-182',hue:'#5aa05a',st:2},
- {id:'sj-blastoise-ex',store:'sj',k:'raw',nm:'Blastoise ex',set:'151',no:'184/165',c:'Near Mint',p:12500,img:'sv3pt5-184',hue:'#3f9ad6',st:2},
+ {id:'sj-venusaur-ex',store:'sj',k:'raw',nm:'Venusaur ex',set:'151',no:'182/165',c:'Near Mint',p:15000,img:'sv3pt5-182',hue:'#5aa05a',st:2},
+ {id:'sj-blastoise-ex',store:'sj',k:'raw',nm:'Blastoise ex',set:'151',no:'184/165',c:'Near Mint',p:17500,img:'sv3pt5-184',hue:'#3f9ad6',st:2},
  {id:'sj-gengar-exp',store:'sj',k:'raw',nm:'Gengar',set:'Expedition',no:'13/165',c:'Near Mint',p:62000,img:'ecard1-13',hue:'#9a6bd0',st:1},
  /* Tianguis Prisma */
  {id:'tp-gengar-vmax',store:'tp',k:'slab',nm:'Gengar VMAX',set:'Fusion Strike',no:'271/264',co:'PSA',g:'10',cert:'82664019',p:1420000,img:'swsh8-271',hue:'#b05ad0',st:1},
@@ -863,9 +874,10 @@ const railBtns=id=>`<div class="rb"><button type="button" data-rail="-1" data-fo
 function viewHome(){
  const dest=['o-mew','tp-charizard-sir','o-charizard-tg','sj-umbreon-neo','o-lugia-v','cp-charizard'].map(byId);
  return `<div class="tp">${hd('home')}
- <section class="hero-h"><div class="wrap"><p class="eyebrow">Singles de Pokémon, Ciudad de México</p><h1 class="h1z">Caza la carta. Nosotros la guardamos.</h1>
+ <section class="hero-h"><div class="wrap"><div class="ha-text"><p class="eyebrow">Singles de Pokémon, Ciudad de México</p><h1 class="h1z">Caza la carta. Nosotros la guardamos.</h1>
   <p class="lede">Singles y gradeadas con condición garantizada. Tienda en línea desde Ciudad de México con envíos a todo México. Viven resguardadas en tu bóveda y salen en un solo envío, cuando tú digas.</p>
-  <div class="cta"><a class="bt dark" href="#catalogo">Explorar el catálogo</a><button class="bt" type="button" data-todo>Ver producto sellado</button></div></div></section>
+  <div class="cta"><a class="bt dark" href="#catalogo">Explorar el catálogo</a><button class="bt" type="button" data-todo>Ver producto sellado</button></div></div>
+  <div class="hero-art" aria-hidden="true"><img src="${img('sv3-223','S')}" alt="" width="260" height="364"><img src="${img('sv4pt5-232','S')}" alt="" width="260" height="364"><img src="${img('swsh12-186','S')}" alt="" width="260" height="364"></div></div></section>
  <section class="band b-hero e-b" aria-labelledby="bT"><div class="wrap"><div class="logos">${STORES.map(s=>logoHTML(s,true)).join('')}</div>
   <div><h2 id="bT">Tiendas de coleccionistas, un solo carrito.</h2><p>Vendedores seleccionados por TCG HUNT. Pagas a TCG HUNT y tu compra está garantizada.</p></div>
   <a class="bt red" href="#marketplace">Entrar al marketplace</a></div></section>
@@ -887,7 +899,7 @@ function listFilter(){const q=norm(S.q.trim());
 function viewMarket(){
  const chips=[['all','Todo'],['slab','Gradeadas'],['raw','Cartas']];
  return `<div class="tp">${hd('marketplace')}
- <section class="mhead"><div class="wrap"><p class="eyebrow">Nuevo en TCG HUNT</p><h1 class="h1z">Marketplace</h1><p class="lede">Tiendas de coleccionistas, cada una con su estilo, y un solo carrito para todas.</p></div></section>
+ <section class="mhead"><div class="wrap mh"><div><p class="eyebrow">Nuevo en TCG HUNT</p><h1 class="h1z">Marketplace</h1><p class="lede">Tiendas de coleccionistas, cada una con su estilo, y un solo carrito para todas.</p></div><div class="logos-big" aria-hidden="true">${STORES.map(s=>logoHTML(s,true)).join('')}</div></div></section>
  <section class="trust" aria-labelledby="tT"><div class="wrap"><h2 id="tT">Compra a quien quieras. Pagas a TCG HUNT.</h2>
   <ul><li>${ic('shield')}<span>Vendedores seleccionados por TCG HUNT.</span></li><li>${ic('wallet')}<span>Pagas a TCG HUNT, nunca al vendedor.</span></li><li>${ic('lock')}<span>Compra garantizada: si la pieza no llega o no es la que compraste, te devolvemos tu dinero.</span></li></ul></div></section>
  <section class="sec-p"><div class="wrap"><h2 class="h2z" style="margin-bottom:18px">Tiendas</h2><div class="sgrid">${STORES.map(storeCard).join('')}</div></div></section>
@@ -915,7 +927,7 @@ function viewCart(){const {n,t}=totals(),gs=groups();
  const body=n?`<div class="cols"><div>${gs.map(g=>`<section class="cgroup" aria-label="${esc(senderName(g))}"><div class="gh">${g.store?logoHTML(g.store,true):`<svg style="width:34px;height:34px;color:var(--tred)" aria-hidden="true"><use href="#i-mark"/></svg>`}<span>${esc(senderName(g))}</span><span class="gm">${g.lines.reduce((a,l)=>a+l[1],0)} ${g.lines.reduce((a,l)=>a+l[1],0)===1?'pieza':'piezas'}</span></div>
    ${g.lines.map(([it,q])=>`<div class="cline"><img class="th" src="${img(it.img,'S')}" alt="" width="64" height="90"><div><b>${esc(it.nm)}</b><small>${esc(gradeTxt(it))}, ${esc(setTxt(it))}${q>1?`, ${q} piezas`:''}</small></div><div><div class="pr">${MXN(it.p*q)}</div><button class="rm" type="button" data-rm="${it.id}" aria-label="Quitar ${esc(it.nm)} del carrito">Quitar</button></div></div>`).join('')}
    <p class="eyebrow" style="padding:6px 0 0;text-align:right">Subtotal ${MXN(g.sub)}</p></section>`).join('')}</div>
-  <aside class="csum" aria-label="Resumen"><div class="r"><span>Subtotal de ${n} ${n===1?'pieza':'piezas'}</span><span>${MXN(t)}</span></div><div class="r"><span>Envío</span><span>Se calcula al pagar</span></div><div class="r tt"><span>Subtotal</span><span>${MXN(t)}</span></div>
+  <aside class="csum" aria-label="Resumen"><div class="r"><span>Subtotal de ${n} ${n===1?'pieza':'piezas'}</span><span>${MXN(t)}</span></div><div class="r"><span>Envío</span><span>Se calcula al pagar</span></div><div class="r tt"><span>Total sin envío</span><span>${MXN(t)}</span></div>
   <p>Pagas una sola vez a TCG HUNT, aunque las piezas vengan de varias tiendas. Compra garantizada: si una pieza no llega o no es la que compraste, te devolvemos tu dinero.</p>
   <button class="bt red" type="button" data-pay>Pagar con TCG HUNT</button></aside></div>`
  :`<div class="cempty"><p class="lede">Tu carrito está vacío.</p><p style="margin-top:14px"><a class="bt dark" href="#marketplace">Ir al marketplace</a></p></div>`;
