@@ -12,15 +12,16 @@
  * `computeSalePriceForItem` = `loadPricingCurve` + `loadSalePremiumFloorPolicy` + `decideSalePrice`
  * (`pricing.service.ts:3342-3353`): las dos ramas dan el mismo veredicto por construcción.
  */
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { Card, CardLanguage, CardSet, Finish, InventoryItem, MarketBracket, ProductType, VariantPriceOverride } from '@prisma/client';
 import { BusinessException } from '../../common/business.exception';
-import { manualSaleOf, PriceBasis, saleDisplayCentsOf, sealedPriceBasisOf } from '../../common/money';
+import { manualSaleOf, PriceBasis, saleDisplayCentsOf, sealedPriceBasisOf, usdToMxnCents } from '../../common/money';
 import type { IvaDials, SealedProductSaleRef } from '../../common/money';
 import { marketBracketOf, PremiumFloorPolicy, PricingCurve } from '../../common/pricing-curve';
 import { variantKey } from '../../common/variant-key';
 import { isDefaultVersion, PieceVersion, pieceVersionOf, refFinishOf, scaleByPct, StampRef, versionKeyOf } from '../../common/card-version';
 import { cardProductRefKey, PriceInfo, PricingService } from './pricing.service';
+import { PriceEvidenceService } from './price-evidence.service';
 import { applyCostFloor, COST_FLOOR_OFF, CostFloorContext, CostFloorSource, isMarketDecision, isOwnerPriceDecision, pieceMinOf, skuKeyOfItem } from './cost-floor';
 
 /**
@@ -212,7 +213,41 @@ export class SaleDecisionService {
    */
   static costFloorSource: CostFloorSource | null = null;
 
-  constructor(private readonly pricing: PricingService) {}
+  // §PRECIO-EVIDENCIA PE-7: ancla de venta de piezas PROPIAS. @Optional: los unitarios que construyen a mano no la llevan (⇒ sin cambio).
+  constructor(
+    private readonly pricing: PricingService,
+    @Optional() private readonly evidence?: PriceEvidenceService,
+  ) {}
+
+  /**
+   * 💰 §PRECIO-EVIDENCIA PE-7 — la referencia de las piezas PROPIAS en `sin_respaldo` (modo `on`) es el ANCLA DE VENTA del dial `thin_market_sell_policy`:
+   * `listado` ⇒ mid (nunca más que la referencia que ya hay); `alto` ⇒ max(mid, venta NM más alta de 90 d), tope market. Se aplica ANTES de la retención del
+   * candado (un caso vigente sigue mandando con su base) y solo a lo `priced` (un `pending` no se inventa). `sin_verificar` no entra aquí: su pieza
+   * propia conserva la fila que ya tiene (`ListingPriceService`).
+   */
+  private async applyEvidenceSellAnchor(keys: readonly { cardId: string; productType: ProductType; gradeKey: string; finish: Finish }[], refs: Map<string, PriceInfo>): Promise<void> {
+    if (!this.evidence) return;
+    const raw = keys.filter((k) => k.productType === 'raw');
+    if (raw.length === 0) return;
+    try {
+      const info = await this.evidence.infoFor(raw.map((k) => ({ cardId: k.cardId, finish: k.finish })));
+      if (info.size === 0) return;
+      const fx = await this.pricing.fxSnapshotSafe();
+      if (!fx) return;
+      const policy = await this.evidence.sellPolicy();
+      for (const k of raw) {
+        const i = info.get(`${k.cardId}|${k.finish}`);
+        if (!i || i.verdict !== 'sin_respaldo' || i.sellOwnAnchorUsdCents == null) continue;
+        const vk = variantKey(k);
+        const cur = refs.get(vk);
+        if (!cur || cur.status !== 'priced' || cur.referenceMxnCents == null) continue;
+        const anchor = usdToMxnCents(i.sellOwnAnchorUsdCents, fx.rate, fx.bufferPct);
+        refs.set(vk, { ...cur, referenceMxnCents: policy === 'alto' ? anchor : Math.min(cur.referenceMxnCents, anchor) });
+      }
+    } catch {
+      /* best-effort: sin la evidencia, rige la referencia de siempre (ya es el mid) */
+    }
+  }
 
   /** El contexto del freno de estas piezas (modo + estado de sus SKU). Sin fuente registrada ⇒ apagado. */
   async costFloorContextFor(items: readonly (Parameters<typeof skuKeyOfItem>[0] & { id?: string })[]): Promise<CostFloorContext> {
@@ -246,6 +281,7 @@ export class SaleDecisionService {
       return k ? [k] : [];
     });
     const refs = await this.pricing.getReferencesBatch(keys);
+    await this.applyEvidenceSellAnchor(keys, refs);
     // El sellado no tiene candado (§DYN.5.9): un lote solo de sellado no consulta casos.
     const lockable = keys.filter((k) => k.productType !== 'sealed');
     if (lockable.length > 0) {
@@ -466,7 +502,10 @@ export class SaleDecisionService {
     if (gk == null) return { status: 'pending' };
     const key = { cardId: item.cardId, productType: item.productType, gradeKey: gk, finish: item.finish };
     const held = (await this.pricing.saleRetentionFor([key])).get(variantKey(key));
-    return held ?? this.pricing.getReference(item.cardId, item.productType, gk, item.finish);
+    if (held) return held;
+    const one = new Map<string, PriceInfo>([[variantKey(key), await this.pricing.getReference(item.cardId, item.productType, gk, item.finish)]]);
+    await this.applyEvidenceSellAnchor([key], one);
+    return one.get(variantKey(key));
   }
 
   /**

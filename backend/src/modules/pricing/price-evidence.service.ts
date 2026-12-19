@@ -58,11 +58,6 @@ export const FUSE_MIN_SAMPLE = 20;
 /** Cuántos de los mayores cambios nombran los correos. */
 export const TOP_CHANGES = 10;
 const CACHE_TTL_MS = 30_000;
-/**
- * Interruptor de CÓDIGO de la etapa 2 («corte»). En la etapa 1 el modo `on` se trata como `shadow`: registra evidencia y veredicto pero NO cambia
- * ningún precio. La etapa 2 lo enciende junto con el freno, el ancla de compra, la venta propia y la limpieza.
- */
-export const EVIDENCE_CUT_ENABLED = false;
 const UPSERT_CHUNK = 500;
 
 /** Candados consultivos de Postgres (censo PS-132: constante con nombre, valores distintos entre sí). */
@@ -180,7 +175,7 @@ export class PriceEvidenceService {
     try {
       const raw = await this.settings.getRawMany([SettingKey.PRICE_EVIDENCE_MODE, SettingKey.THIN_MARKET_SELL_POLICY]);
       const m = raw.has(SettingKey.PRICE_EVIDENCE_MODE) ? raw.get(SettingKey.PRICE_EVIDENCE_MODE) : SETTING_DEFAULTS[SettingKey.PRICE_EVIDENCE_MODE];
-      if ((PRICE_EVIDENCE_MODE_VALUES as readonly unknown[]).includes(m)) mode = m === 'on' && !EVIDENCE_CUT_ENABLED ? 'shadow' : (m as PriceEvidenceMode);
+      if ((PRICE_EVIDENCE_MODE_VALUES as readonly unknown[]).includes(m)) mode = m as PriceEvidenceMode;
       const p = raw.has(SettingKey.THIN_MARKET_SELL_POLICY) ? raw.get(SettingKey.THIN_MARKET_SELL_POLICY) : SETTING_DEFAULTS[SettingKey.THIN_MARKET_SELL_POLICY];
       if ((THIN_MARKET_SELL_POLICY_VALUES as readonly unknown[]).includes(p)) policy = p as ThinMarketSellPolicy;
     } catch (e) {
@@ -797,6 +792,11 @@ export class PriceEvidenceService {
       }
     }
     return out;
+  }
+
+  /** La evidencia de (carta, acabado) en `on` (o `null`): la llave del mapa de `infoFor` queda DENTRO de este servicio. */
+  async infoForVariant(cardId: string, finish: Finish): Promise<EvidenceInfo | null> {
+    return (await this.infoFor([{ cardId, finish }])).get(`${cardId}|${finish}`) ?? null;
   }
 
   /** La evidencia de UN producto concreto (la rama «producto separado» del cotizador). Solo en `on`. */

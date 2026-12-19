@@ -19,7 +19,7 @@ import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional }
 import { ListingPrice, ListingPriceRunTrigger, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { BusinessException } from '../../common/business.exception';
-import { SEALED_SALE_PRICE_INCLUDE } from '../../common/money';
+import { manualSaleOf, SEALED_SALE_PRICE_INCLUDE } from '../../common/money';
 import type { IvaDials } from '../../common/money';
 import { marketBracketOf } from '../../common/pricing-curve';
 import { variantKey } from '../../common/variant-key';
@@ -30,6 +30,7 @@ import { CostFloorMode, PRICE_AFFECTING_SETTING_KEYS, SettingKey, SettingKeyType
 // TL-DYN-3: el «día de portada» vive UNA vez, compartido con Destacadas (`FeaturedService`).
 import { portadaEffectiveFrom, portadaServedDay } from '../../common/portada-day';
 import { PricingService } from './pricing.service';
+import { PriceEvidenceService } from './price-evidence.service';
 import type { PriceInfo } from './pricing.service';
 import {
   ExhibitedReference,
@@ -269,6 +270,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     private readonly settings: SettingsService,
     // §PISO-COSTO F1: ausente en los dobles unitarios ⇒ sin freno.
     @Optional() private readonly costFloor?: CostFloorService,
+    // §PRECIO-EVIDENCIA PE-4/PE-6: la pieza propia de una fila `sin_verificar` (o sin señal creíble) conserva su último precio.
+    @Optional() private readonly evidence?: PriceEvidenceService,
   ) {}
 
   // ───────────────────────────────────────────── disparadores ─────────────────────────────────────────────
@@ -652,6 +655,27 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
 
   // ───────────────────────────────────────────── escritor ─────────────────────────────────────────────
 
+  /** §PRECIO-EVIDENCIA PE-4/PE-6: ids de las piezas propias del lote con fila vigente cuyo acabado quedó congelado por la evidencia. */
+  private async frozenWithRow(chunk: readonly SaleItem[], batch: SaleDecisionBatch): Promise<Set<string>> {
+    if (!this.evidence) return new Set();
+    try {
+      // El precio a mano gana: una pieza con precio propio o con override de variante (M-30) se reprecia siempre.
+      const raw = chunk.filter((c) => {
+        if (c.productType !== 'raw' || manualSaleOf(c) != null) return false;
+        const k = this.decider.refKeyOf(c);
+        return k == null || !batch.variantOverrides.has(variantKey(k));
+      });
+      if (raw.length === 0) return new Set();
+      const frozen = await this.evidence.frozenOwnKeys(raw.map((c) => ({ cardId: c.cardId, finish: c.finish })));
+      if (frozen.size === 0) return new Set();
+      const cand = raw.filter((c) => frozen.has(`${c.cardId}|${c.finish}`));
+      const rows = await this.prisma.listingPrice.findMany({ where: { inventoryItemId: { in: cand.map((c) => c.id) } }, select: { inventoryItemId: true } });
+      return new Set(rows.map((r) => r.inventoryItemId));
+    } catch {
+      return new Set();
+    }
+  }
+
   private async runNow(
     trigger: ListingPriceRunTrigger,
     ids: string[] | undefined,
@@ -726,6 +750,9 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
           }
           sales = next;
         }
+        // §PRECIO-EVIDENCIA PE-4/PE-6: piezas propias cuyo acabado está `sin_verificar` (o sin señal creíble): CONSERVAN su fila (ni suben ni bajan);
+        // sin fila, se precian como siempre (con el mid, el lado seguro). Solo en modo `on`; con `off` el conjunto es vacío.
+        const frozenIds = await this.frozenWithRow(chunk, batch);
         await this.prisma.$transaction(
           async (tx) => {
             await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LISTING_PRICE_LOCK_KEY})`;
@@ -743,6 +770,10 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
             for (const item of chunk) {
               if (!held.has(item.id)) {
                 skipped += 1; // conserva su fila (exhibido = cobrado sigue cierto); la recoge el siguiente cálculo
+                continue;
+              }
+              if (frozenIds.has(item.id)) {
+                skipped += 1; // conserva su fila (exhibido = cobrado sigue cierto)
                 continue;
               }
               const s = sales.get(item.id)!;
