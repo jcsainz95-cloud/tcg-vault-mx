@@ -15,10 +15,11 @@ que traer esta rama).
   contra reverse) y pidió una solución de fondo. Hecho, todo de solo lectura: diagnóstico (el motor cree el
   `marketPrice` único de TCGplayer y el freno libera por tiempo), prueba con el catálogo entero (41,939 precios;
   46 sospechosos; ≈ 36 cambiarían) y contrato `docs/API_CONTRACT_PRECIO_EVIDENCIA.md` (PE-1..14, pruebas
-  A1-A13, lotes L1..L3). **Nada construido ni tocado en producción** («checalo no hagas nada»). Falta: (a) su
-  **sí** para construir y (b) la única pregunta de negocio: carta rara propia sin mercado claro, ¿precio de lo
-  anunciado (como su app; valor por defecto `listado`) o la venta más alta de 90 días (`alto`)? Con su sí:
-  fila en HECHOS → `backend` L1 con prueba roja primero → `qa` ∥ `seguridad-lead` → PR a `production`.
+  A1-A13, lotes L1..L3, PE-15 = interruptor en admin). **El dueño dio el sí el 2026-12-19 («Hagamos el arreglo
+  de precio»)**; no eligió entre precio anunciado (`listado`, como su app) y venta más alta (`alto`): rige
+  `listado`. **L1 en construcción** (backend ∥ frontend lanzados 20:55 UTC; estado vivo en PENDIENTES
+  `PRECIO-LIBERA-BASURA`): al terminar, `qa` ∥ `seguridad-lead` → PR a `production` (su botón) y vigilarla.
+  Producción sigue sin tocar hasta que él publique.
   Verificación sin dueño: `POST /buylist/quote/batch` público del Umbreon (cardId en PENDIENTES
   `PRECIO-LIBERA-BASURA`; hoy `marketMxnCents` 7,671,395; esperado ≈ 749.40 USD × tipo de cambio).
   Lotes 2-3 de §PPT-MEMORIA-TECHO **cancelados con medición** (no habrían arreglado sus cartas); M3/M10 ya no
@@ -28,9 +29,12 @@ que traer esta rama).
   `tcghunt.mx/es/t/<slug>` y «Vendido por …» en el catálogo), comisión 11.5 % para quien quiera página; el primer
   dibujo le pareció anticuado; y ningún texto puede decir que TCG HUNT revisa las piezas («Vendedor seleccionado
   por TCG HUNT», «compra garantizada»). Rediseño en `docs/mockups/vitrina/` (17612b8 + 857b4b8: tres estilos
-  Nocturna, Galería y Foil; `borrador.html` navegable; capturas C0-C4), **enviado al dueño el 2026-12-19; falta
-  su opinión** (estilo, palabra final «seleccionado»/«garantizado»). Mis lecturas «a confirmar» están en
-  `docs/API_CONTRACT_MARKETPLACE_INVENTARIO.md` §7.
+  Nocturna, Galería y Foil; capturas C0-C4), enviado el 2026-12-19. **Respondió:** lo que pone TCG HUNT dentro
+  de la tienda debe hacer juego con el estilo del vendedor, y quiere un **prototipo navegable** (cómo se liga
+  desde nuestro home, viaje al marketplace, tres tiendas de ejemplo): `docs/mockups/marketplace/recorrido.html`
+  (frontend, lanzado 20:50 UTC; sustituye a `docs/mockups/vitrina/`). Al recibirlo: revisarlo yo (capturas),
+  enviárselo y publicarlo como página privada para que lo abra en el teléfono. Mis lecturas «a confirmar»
+  están en `docs/API_CONTRACT_MARKETPLACE_INVENTARIO.md` §7.
 - **Marketplace (§MARKETPLACE-PROV):** inventario completo y flujo del proveedor entregados
   (`…_MARKETPLACE_INVENTARIO.md`, `…_MARKETPLACE_LOTES.md` L1..L9). **NO construir hasta su «sí» explícito**
   (rige «Todavía no arranques», HECHOS 2026-11-22); sin dinero real hasta contador y abogado.
