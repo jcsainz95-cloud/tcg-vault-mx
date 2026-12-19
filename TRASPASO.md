@@ -20,7 +20,10 @@ que traer esta rama).
   `docs/API_CONTRACT_MARKETPLACE_LOTES.md` (L1..L8; sin dinero real hasta L6). **NO construir hasta su «sí»
   explícito** (rige «Todavía no arranques», HECHOS 2026-11-22). Si dice que sí: anotar en HECHOS y lanzar L1
   (alta e invitación de proveedores; migración aditiva) a backend ∥ frontend. `PROJECT.md` necesita una línea
-  del plan y no cabe (12,195/12,288 B): arquitecto debe liberar bytes.
+  del plan y no cabe (12,195/12,288 B): arquitecto debe liberar bytes. **2026-12-19:** el dueño pidió inventario
+  completo, flujo del proveedor y mini sitio de marca propia → `docs/API_CONTRACT_MARKETPLACE_INVENTARIO.md`
+  (pieza de proveedor en tabla aparte; huecos asignados a lote; vitrina `/es/t/<slug>` = modelo A recomendado,
+  lote L9, **choca con «marca 100 % nuestra» y no está decidido**; 8 preguntas al dueño en §7, sin contestar).
 - **Motor de precios, siguiente:** PA-1a (réplica contra lo que el dueño ya confirmó; `backend/scripts/
   pa1a-replay-confirmed.ts` necesita la BD de producción, que no tenemos: arquitecto debe decir cómo medirla)
   y luego PA-2. Lote 2 de PPT: mediciones M4/M5 favorables (HECHOS); faltan M3 y M10, que salen de dos consultas
