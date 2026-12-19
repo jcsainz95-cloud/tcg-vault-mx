@@ -8,7 +8,7 @@ import es from '../../../../../../../messages/es.json';
 import en from '../../../../../../../messages/en.json';
 import { PriceEvidenceSection } from './PriceEvidenceSection';
 
-/** §PRECIO-EVIDENCIA PE-15 · sección «Precios con evidencia» en M10: 3 modos, confirmación con wouldChange, aviso al salir de on, política, 400, fusible, solo dueño. */
+/** §PRECIO-EVIDENCIA PE-15 · sección «Precios con evidencia» en M10: 3 modos, confirmación con wouldChange, aviso al salir de on, política, 422, fusible, solo dueño. */
 
 const role = vi.hoisted(() => ({ isOwner: true }));
 vi.mock('../../_owner/useIsOwner', () => ({ useIsOwner: () => ({ isOwner: role.isOwner, known: true, userId: 'u1' }) }));
@@ -139,9 +139,9 @@ describe('PE-15 · precios con evidencia', () => {
     await screen.findByText(T.policy.saved);
   });
 
-  it('un 400 VALIDATION se muestra con el manejo de errores común (modo y política)', async () => {
+  it('un 422 VALIDATION se muestra con el manejo de errores común (modo y política)', async () => {
     status.mockResolvedValue(s());
-    vi.spyOn(api, 'updateSettings').mockRejectedValue(new ApiClientError(400, { code: 'VALIDATION', message: 'bad' }));
+    vi.spyOn(api, 'updateSettings').mockRejectedValue(new ApiClientError(422, { code: 'VALIDATION', message: 'bad' }));
     renderWithProviders(<PriceEvidenceSection />, 'es');
     await screen.findByTestId('price-evidence-current');
     fireEvent.click(screen.getByTestId('price-evidence-mode-off'));

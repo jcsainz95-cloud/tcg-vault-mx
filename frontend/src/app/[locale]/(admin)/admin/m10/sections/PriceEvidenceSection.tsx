@@ -31,7 +31,7 @@ type Confirm =
  * (`thinMarketSellPolicy`), solo la cuenta del dueño (`useIsOwner`; autoriza el servidor). Estado de
  * `GET /admin/pricing/evidence/status`; se guarda con el `PUT /admin/settings` de siempre.
  * ⛔ Cifras del servidor tal cual (el front no suma). A «Encendida» pide confirmar con `wouldChange` leído al abrir;
- * salir de «Encendida» avisa antes de guardar. Valor inválido ⇒ 400 `VALIDATION` por el manejo de errores común.
+ * salir de «Encendida» avisa antes de guardar. Valor inválido ⇒ 422 `VALIDATION` por el manejo de errores común.
  */
 export function PriceEvidenceSection() {
   const t = useTranslations('admin.m10.priceEvidence');
