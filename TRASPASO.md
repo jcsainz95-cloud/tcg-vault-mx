@@ -1,61 +1,70 @@
-# TRASPASO — estado para la sesión siguiente (2026-12-17)
+# TRASPASO — estado para la sesión siguiente (2026-12-19)
 
 > Lo mantiene el orquestador. Todo se comprueba con `git`. Versiones anteriores: `git show <sha>:TRASPASO.md`.
 
 Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git status`, `git log --oneline -5`,
-`HECHOS.md` (las últimas ~12 filas son del 2026-12-16/17) e índice de `PENDIENTES.md`. Rama de trabajo:
+`HECHOS.md` (las últimas ~10 filas son del 2026-12-19) e índice de `PENDIENTES.md`. Rama de trabajo:
 `claude/exciting-mayer-kcarzm` (**ojo**: una sesión nueva arranca desde `production` y ve un TRASPASO viejo; hay
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **No hay PR abierta.** #203 (§BUYLIST-AGREGAR-DESDE-FILA: añadir a la lista de venta desde la fila del resultado;
-  el binder ahora pasa `patternOptions`) publicada el 2026-12-19 03:59 UTC (`production` = 393ac4e) y medida
-  (HECHOS). #202 (buscar carta con «Te pagamos») el 2026-12-18 19:21 UTC; #201 y #200 antes. La rama de trabajo
-  está al día con `production`. Quedan abiertos en la #203 6 avisos de Semgrep sobre un archivo de pruebas
-  (falsos positivos, respondidos; descartarlos es del dueño).
-- **Después de #203:** pregunta abierta al dueño sobre «lo mismo desde la compra» (el catálogo ya busca, muestra
-  precio y añade: ¿qué echa de menos?); menores en `PENDIENTES.md` (BUYLIST-AGREGAR-FILA, BUYLIST-BUSCAR-CARTA,
-  CATALOGO-NUL-500, BATCH-FUGA-CURVA —no urgente: el valor de mercado ya se ve en pantalla—, LIMITE-XFF-PROD).
-- **Marketplace (§MARKETPLACE-PROV):** el dueño preguntó el 2026-12-19 si se puede empezar; plan de lotes en
-  `docs/API_CONTRACT_MARKETPLACE_LOTES.md` (L1..L8; sin dinero real hasta L6). **NO construir hasta su «sí»
-  explícito** (rige «Todavía no arranques», HECHOS 2026-11-22). Si dice que sí: anotar en HECHOS y lanzar L1
-  (alta e invitación de proveedores; migración aditiva) a backend ∥ frontend. `PROJECT.md` necesita una línea
-  del plan y no cabe (12,195/12,288 B): arquitecto debe liberar bytes. **2026-12-19:** el dueño pidió inventario
-  completo, flujo del proveedor y mini sitio de marca propia → `docs/API_CONTRACT_MARKETPLACE_INVENTARIO.md`
-  (pieza de proveedor en tabla aparte; huecos asignados a lote; vitrina `/es/t/<slug>` = modelo A recomendado,
-  lote L9, **choca con «marca 100 % nuestra» y no está decidido**; 8 preguntas al dueño en §7, sin contestar).
-- **Motor de precios, siguiente:** PA-1a (réplica contra lo que el dueño ya confirmó; `backend/scripts/
-  pa1a-replay-confirmed.ts` necesita la BD de producción, que no tenemos: arquitecto debe decir cómo medirla)
-  y luego PA-2. Lote 2 de PPT: mediciones M4/M5 favorables (HECHOS); faltan M3 y M10, que salen de dos consultas
-  de solo lectura entregadas al dueño el 2026-12-17 (`q/ppt30_m3.sql`, `q/ppt30_m10.sql` en el scratchpad; si se
-  perdieron, backend las regenera) y aún sin respuesta.
-- **Pendiente del dueño (no bloquea):** tres preguntas de §PRECIOS-AUTO (anexo, sección E), planteadas el
-  2026-12-17 sin respuesta; valen los valores por defecto: (1) raras casi sin valor siguen retenidas (recomendado:
-  publicarlas a MX$25 si dos mercados coinciden; solo con su sí → PA-4); (2) tope MX$3 000 para detener caras
-  recién enlazadas con una sola fuente; (3) un correo diario 12:00 CDMX, lunes siempre. También: correr en Railway
-  la consulta que entregue backend para M10/M3; y de la #199, correos de «precio liberado» y Mewtwo VSTAR pgo-31
-  cerca de MX$150–200.
+- **No hay PR abierta.** Última publicada: #203 (2026-12-19 03:59 UTC, `production` = 393ac4e). Desde entonces la
+  rama solo lleva documentos y maquetas (nada de código): no hay nada que publicar todavía.
+- **PRECIOS, lo primero (§PRECIO-EVIDENCIA).** El dueño encontró «dos de dos» precios mal (HECHOS 2026-12-19:
+  Umbreon H29 Aquapolis publicado a MX$76,713 contra MX$14,083 de su app; Gyarados LC, donde comparó holofoil
+  contra reverse) y pidió una solución de fondo. Hecho, todo de solo lectura: diagnóstico (el motor cree el
+  `marketPrice` único de TCGplayer y el freno libera por tiempo), prueba con el catálogo entero (41,939 precios;
+  46 sospechosos; ≈ 36 cambiarían) y contrato `docs/API_CONTRACT_PRECIO_EVIDENCIA.md` (PE-1..14, pruebas
+  A1-A13, lotes L1..L3). **Nada construido ni tocado en producción** («checalo no hagas nada»). Falta: (a) su
+  **sí** para construir y (b) la única pregunta de negocio: carta rara propia sin mercado claro, ¿precio de lo
+  anunciado (como su app; valor por defecto `listado`) o la venta más alta de 90 días (`alto`)? Con su sí:
+  fila en HECHOS → `backend` L1 con prueba roja primero → `qa` ∥ `seguridad-lead` → PR a `production`.
+  Verificación sin dueño: `POST /buylist/quote/batch` público del Umbreon (cardId en PENDIENTES
+  `PRECIO-LIBERA-BASURA`; hoy `marketMxnCents` 7,671,395; esperado ≈ 749.40 USD × tipo de cambio).
+  Lotes 2-3 de §PPT-MEMORIA-TECHO **cancelados con medición** (no habrían arreglado sus cartas); M3/M10 ya no
+  se le piden. Avisarle con claridad: su app y la tienda no coincidirán al centavo en cartas raras, y las
+  2,398 filas con mercado por debajo de todo lo anunciado (Gyarados reverse) no cambian en L1 (solo se miden).
+- **Mini sitio del proveedor (borrador, no construcción).** Dueño 2026-12-19: modelos A y B (vitrina propia
+  `tcghunt.mx/es/t/<slug>` y «Vendido por …» en el catálogo), comisión 11.5 % para quien quiera página; el primer
+  dibujo le pareció anticuado; y ningún texto puede decir que TCG HUNT revisa las piezas («Vendedor seleccionado
+  por TCG HUNT», «compra garantizada»). Rediseño en `docs/mockups/vitrina/` (17612b8 + 857b4b8: tres estilos
+  Nocturna, Galería y Foil; `borrador.html` navegable; capturas C0-C4), **enviado al dueño el 2026-12-19; falta
+  su opinión** (estilo, palabra final «seleccionado»/«garantizado»). Mis lecturas «a confirmar» están en
+  `docs/API_CONTRACT_MARKETPLACE_INVENTARIO.md` §7.
+- **Marketplace (§MARKETPLACE-PROV):** inventario completo y flujo del proveedor entregados
+  (`…_MARKETPLACE_INVENTARIO.md`, `…_MARKETPLACE_LOTES.md` L1..L9). **NO construir hasta su «sí» explícito**
+  (rige «Todavía no arranques», HECHOS 2026-11-22); sin dinero real hasta contador y abogado.
+- **Menores tras #203:** pregunta abierta sobre «lo mismo desde la compra»; 6 avisos de Semgrep en la #203
+  (falsos positivos; descartarlos es del dueño); filas en `PENDIENTES.md` (BUYLIST-AGREGAR-FILA,
+  BUYLIST-BUSCAR-CARTA, CATALOGO-NUL-500, BATCH-FUGA-CURVA, LIMITE-XFF-PROD —pide permiso del dueño—).
 
 ## 2 · Motor de precios
-- **§PPT-MEMORIA-TECHO** (`docs/API_CONTRACT_PPT_MEMORIA_TECHO.md`, PPT-1..30). Dueño: se queda con PPT (US$10/mes),
-  licencia actual, 18 000 créditos/día para la memoria, y delega («tu dime»). Lote 1 publicado (#200). **Lote 2
-  «Memoria y techo en sombra»:** primero las mediciones de PPT-30; si M4 > 5 créditos/carta o M5 < 30 % de señal
-  válida, no se construye y vuelve al arquitecto. Migración aditiva `PptHistorySnapshot`. **Lote 3:** freno y
-  liberación activos. En producción PPT no trae carta suelta desde 2026-08-24 (solo estimados PSA 9/10); el valor
-  real de `price_provider` está NO MEDIDO (M10).
-- **§PRECIOS-AUTO** (`docs/API_CONTRACT_PRECIOS_AUTO.md`): pedido del dueño 2026-12-17 de automatizar la revisión
-  de precios. Lotes PA-1..PA-5 (`PENDIENTES.md` PRECIOS-AUTO). PA-2 solo se enciende si la regla coincide k = N
-  con lo que el dueño ya confirmó a mano.
-- La llave de PPT está en el entorno «Internet Access» (`POKEMONPRICETRACKER_API_KEY`); no pedirla ni imprimirla.
-  Sin respuesta del dueño: N2, cancelar «TCGplayer directo» (en pausa).
+- **§PRECIO-EVIDENCIA** manda sobre «libera por tiempo» de `API_CONTRACT_FRENO_PRECIO.md` (enmienda al inicio) y
+  sustituye a los lotes 2-3 de `API_CONTRACT_PPT_MEMORIA_TECHO.md` (nota de cancelación). Idea: precio automático
+  solo con evidencia. market > 1.5× de lo más caro anunciado ⇒ consulta dirigida a PPT (3 créditos); con ≥ 3 ventas
+  NM en 90 días se cree; si no, manda lo anunciado. PPT caído ⇒ `sin_verificar` (la pieza propia no se reprecia).
+  Fusible de 150 sospechosas. Nace en `shadow`, avisa por correo y se enciende solo. Datos de la prueba:
+  `precio-spike/INFORME.md` en el scratchpad (efímero; las cifras clave están en HECHOS).
+- PPT se queda (US$10/mes, licencia actual): ahora es la fuente de las ventas que respaldan un precio. La llave
+  vive en el entorno (`POKEMONPRICETRACKER_API_KEY`); no pedirla ni imprimirla; la cuota es compartida con
+  producción (no gastar créditos sin tope explícito).
+- **§PRECIOS-AUTO** (`docs/API_CONTRACT_PRECIOS_AUTO.md`): PA-1 publicado (#201). Sigue PA-1a → PA-2 (solo se
+  enciende si la regla coincide k = N con lo que el dueño ya confirmó). PE-11 (correos con acabado y evidencia)
+  se funde con el resumen de PA-3. Tres preguntas al dueño sin contestar (anexo E): valen los valores por defecto.
 - Deudas bajas en `PENDIENTES.md`: PPT-S7, PPT-S8, PPT-INGEST-TAMANO (caducan 2027-01-31), PPT-28-FOCO-VACIO,
-  PRECIO-SIN-TOPE-EDAD, E2E-MED-LOAD (dos clases de fallo).
+  PRECIO-SIN-TOPE-EDAD, E2E-MED-LOAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-1. Motor de precios (sección 2). 2. «Precios por revisar» en dos pestañas (FRENO-10..14). 3. Burbujas del
-binder (`API_CONTRACT_BINDER_BURBUJAS.md`). 4. §DECKS-POKEMON (`API_CONTRACT_DECKS_POKEMON.md`). 5. SPEI-L6-i,
-FRENO-S4-IMPUTA, LOTE5-MENORES (PENDIENTES).
+1. §PRECIO-EVIDENCIA L1 y luego L2 (con el sí del dueño). 2. §PRECIOS-AUTO PA-1a → PA-2. 3. «Precios por
+revisar» en dos pestañas (FRENO-10..14). 4. Burbujas del binder (`API_CONTRACT_BINDER_BURBUJAS.md`).
+5. §DECKS-POKEMON. 6. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace: fuera de la cola hasta su «sí».
 
 ## 4 · Pendientes del dueño
-Revisar «Saldos a favor SPEI» y probar Recoger en Lak en producción; agrandar el disco de Postgres en Railway;
-las tres preguntas de §PRECIOS-AUTO (sección 1).
+Sí o no a construir §PRECIO-EVIDENCIA y la pregunta `listado`/`alto`; opinión del borrador del mini sitio;
+preguntas de `…_MARKETPLACE_INVENTARIO.md` §7; contador, abogado y lista de ≥ 15 proveedores; revisar «Saldos a
+favor SPEI» y probar Recoger en Lak en producción; agrandar el disco de Postgres en Railway.
+
+## 5 · Mecánica aprendida
+El scratchpad se borra solo: lo que importe va al repo o a HECHOS. Reanudar a un agente terminado con
+`SendMessage` funciona (falló una vez con error vacío: entonces se lanza uno nuevo). `arquitecto` no tiene Bash:
+los tamaños (`wc -c`, `bash scripts/check-doc-size.sh`) los mide el orquestador antes de commitear.
