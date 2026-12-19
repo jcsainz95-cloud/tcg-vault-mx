@@ -23,6 +23,7 @@ import type { MasterSetViewMode } from './mode';
 // §24 — el POZO del logo vive en su propio módulo: lo consumen la retícula (tamaño `md`) y el
 // encabezado del binder (tamaño `sm`, §24.10), y así el binder no arrastra el índice entero.
 import { SetPlate } from './SetPlate';
+import type { RowSell } from './QuoterRowAdd';
 import { QuoterCardSearch, CARD_SEARCH_MAX_CHARS, type QuoterCardStatus, fetchQuoterSets } from './QuoterCardSearch';
 
 const SORTS: MasterSetSort[] = ['release_desc', 'completion_asc', 'pieces_desc'];
@@ -41,6 +42,8 @@ interface Props {
    * ningún anfitrión lo pase, ninguna teja está «actual», que es justo lo que dice §24.6.
    */
   currentSetId?: string;
+  /** Solo `quoter` (§BUYLIST-AGREGAR-FILA): lista de venta para añadir desde la fila del buscador de cartas. */
+  rowSell?: RowSell;
 }
 
 /**
@@ -120,7 +123,7 @@ function fetchIndex(
  * (v1.20: distinctVariantsOwned / catalogVariantCount · variantCompletionPct — los
  * contadores «X/Y» cuentan variantes, no cartas) y conteo de piezas. Click → binder.
  */
-export function MasterSetIndex({ mode, userId, onOpenSet, currentSetId }: Props) {
+export function MasterSetIndex({ mode, userId, onOpenSet, currentSetId, rowSell }: Props) {
   const t = useTranslations('masterSet');
   const qc = useQueryClient();
   const [q, setQ] = useState('');
@@ -185,7 +188,7 @@ export function MasterSetIndex({ mode, userId, onOpenSet, currentSetId }: Props)
       </div>
 
       {/* §BUYLIST-BUSCAR-CARTA: grupo «Cartas» sobre la cuadrícula, solo en el cotizador. */}
-      {mode === 'quoter' && <QuoterCardSearch q={q} onOpenSet={onOpenSet} onStatus={setCardStatus}
+      {mode === 'quoter' && <QuoterCardSearch q={q} onOpenSet={onOpenSet} onStatus={setCardStatus} sell={rowSell}
           hideWhenEmpty={index.data?.data.length === 0}
         />}
 

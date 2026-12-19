@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { BUYLIST_QUOTE_BATCH_MAX, batchQuote, listBuylistSets, searchBuylistCards } from '@/lib/api';
-import type { BuylistQuoteItemDTO, BuylistSetDTO, CardDTO, MasterSetSummaryDTO } from '@/types/contract';
+import type { BuylistQuoteItemDTO, BuylistSetDTO, CardDTO, Finish, MasterSetSummaryDTO, MasterSetVariantDTO } from '@/types/contract';
 import type { AppLocale } from '@/i18n/routing';
 import { formatMoneyCents } from '@/lib/format';
 import { displayFinishesOf } from '@/lib/finish';
@@ -12,6 +12,7 @@ import { composeVariantQuote } from '@/lib/api/buylist-variant-quote';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { setRateLimitWait, useRateLimitWaitUntil, withRateLimitRetry } from '@/lib/api/rate-limit-retry';
 import { displaySetCode } from '@/lib/setCode';
+import { QuoterRowAdd, type RowFinishQuote, type RowSell } from './QuoterRowAdd';
 
 /** §BUYLIST-BUSCAR-CARTA BC-2/BC-3: mínimo de letras, espera sin teclear y tope de filas. */
 export const CARD_SEARCH_MIN_CHARS = 3;
@@ -28,6 +29,9 @@ const SETS_STALE_MS = 10 * 60_000;
 export interface RowQuote {
   status: string;
   cents: number | null;
+  /** Solo lo llena `fetchRowQuotes`: el acabado y la cotización completa del helper del binder (para el botón «Agregar»). */
+  finish?: Finish;
+  quote?: NonNullable<MasterSetVariantDTO['quote']>;
 }
 export type RowPrice =
   | { kind: 'none' }
@@ -67,7 +71,7 @@ async function fetchRowQuotes(
       const quote = composeVariantQuote(r);
       const item = chunk[r.index];
       if (!item || !quote) continue;
-      (out[item.cardId] ??= []).push({ status: quote.status, cents: quote.quotedPriceCents });
+      (out[item.cardId] ??= []).push({ status: quote.status, cents: quote.quotedPriceCents, finish: item.finish, quote });
     }
   }
   return out;
@@ -108,16 +112,18 @@ interface Props {
   onStatus?: (status: QuoterCardStatus) => void;
   /** El índice ya muestra su vacío único (0 sets y 0 cartas): este grupo no repite el aviso. */
   hideWhenEmpty?: boolean;
+  /** §BUYLIST-AGREGAR-FILA: si viene, cada acabado cotizado lleva su botón «Agregar» (AF-1..AF-8). Sin él, fila de solo lectura. */
+  sell?: RowSell;
 }
 
 /** idle = <3 letras o error; loading = escribiendo/cargando; has = ≥1 carta; none = terminó sin cartas. */
 export type QuoterCardStatus = 'idle' | 'loading' | 'has' | 'none';
 
 /**
- * Grupo «Cartas» del primer buscador de Compra. Muestra el precio de Compra (BC-12) pero NO añade a la
- * lista (BC-13): al tocar una fila abre el binder del set con el filtro puesto y ahí viven selector y «Agregar».
+ * Grupo «Cartas» del primer buscador de Compra. Muestra el precio de Compra (BC-12) y, con `sell`, deja añadir a la
+ * lista desde la fila (AF-1..AF-8, dueño 2026-12-18). Tocar el resto de la fila abre el binder del set con el filtro puesto.
  */
-export function QuoterCardSearch({ q, onOpenSet, onStatus, hideWhenEmpty }: Props) {
+export function QuoterCardSearch({ q, onOpenSet, onStatus, hideWhenEmpty, sell }: Props) {
   const t = useTranslations('masterSet');
   const locale = useLocale() as AppLocale;
   const qc = useQueryClient();
@@ -211,6 +217,10 @@ export function QuoterCardSearch({ q, onOpenSet, onStatus, hideWhenEmpty }: Prop
                       price: formatMoneyCents(price.cents, locale),
                     });
             const label = t('cardSearchOpen', { name: card.name, number: card.number, set: set.name });
+            const addable: RowFinishQuote[] = priceState !== 'ready' ? [] : (prices.data?.[card.id] ?? [])
+              .filter((r): r is RowQuote & { finish: Finish; quote: NonNullable<RowQuote['quote']> } =>
+                r.finish != null && r.quote != null && r.status === 'cotizada' && r.cents != null && r.cents > 0)
+              .map((r) => ({ finish: r.finish, quote: r.quote }));
             return (
             <li key={card.id}>
               <button
@@ -263,6 +273,14 @@ export function QuoterCardSearch({ q, onOpenSet, onStatus, hideWhenEmpty }: Prop
                   </span>
                 </span>
               </button>
+              {sell && addable.length > 0 && (
+                <QuoterRowAdd
+                  card={card}
+                  setPtcgoCode={card.setPtcgoCode ?? set.ptcgoCode ?? null}
+                  finishes={addable}
+                  sell={sell}
+                />
+              )}
             </li>
             );
           })}

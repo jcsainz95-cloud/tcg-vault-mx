@@ -8,14 +8,14 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **PR #202 abierta `→ production`** (2026-12-18): §BUYLIST-BUSCAR-CARTA — el buscador de «Vender mis cartas»
-  busca también cartas y muestra «Te pagamos (desde) MX$X» (HECHOS 2026-12-18, tres filas del dueño) + menores de
-  PA-1 + NUL⇒500 en `/buylist/cards`. Sin migración. qa APROBADO, seguridad-lead APROBADO CON CONDICIONES sobre
-  fbd27cf. Falta: CI en verde ⇒ quitar borrador ⇒ avisar al dueño; tras su merge, medir producción y anotar en
-  HECHOS. #201 (PA-1) publicada 2026-12-18 15:28 UTC (`production` = 07d48d4); #200 el 2026-12-17.
-- **Después de #202:** menores en `PENDIENTES.md` (BUYLIST-BUSCAR-CARTA, CATALOGO-NUL-500, BATCH-FUGA-CURVA:
-  la cotización pública revela mercado/curva/tope; avisado al dueño, sin respuesta). Pregunta al dueño BC-13
-  (añadir a la lista desde la fila; por defecto NO).
+- **PR #203 abierta `→ production`** (2026-12-18): §BUYLIST-AGREGAR-DESDE-FILA — añadir a la lista de venta desde
+  la fila del resultado (HECHOS 2026-12-18) + el binder ahora pasa `patternOptions` (selector Normal/Poké Ball).
+  Sin migración; `backend/src` sin cambios. qa APROBADO, seguridad-lead APROBADO CON CONDICIONES sobre e468644.
+  Falta: CI verde ⇒ quitar borrador ⇒ avisar al dueño; tras su merge, medir producción y anotar en HECHOS.
+  #202 (buscar carta con «Te pagamos») publicada 2026-12-18 19:21 UTC (`production` = 8bdc40b); #201 y #200 antes.
+- **Después de #203:** pregunta abierta al dueño sobre «lo mismo desde la compra» (el catálogo ya busca, muestra
+  precio y añade: ¿qué echa de menos?); menores en `PENDIENTES.md` (BUYLIST-AGREGAR-FILA, BUYLIST-BUSCAR-CARTA,
+  CATALOGO-NUL-500, BATCH-FUGA-CURVA —no urgente: el valor de mercado ya se ve en pantalla—, LIMITE-XFF-PROD).
 - **Motor de precios, siguiente:** PA-1a (réplica contra lo que el dueño ya confirmó; `backend/scripts/
   pa1a-replay-confirmed.ts` necesita la BD de producción, que no tenemos: arquitecto debe decir cómo medirla)
   y luego PA-2. Lote 2 de PPT: mediciones M4/M5 favorables (HECHOS); faltan M3 y M10, que salen de dos consultas

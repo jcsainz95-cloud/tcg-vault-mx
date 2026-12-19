@@ -26,7 +26,8 @@
 # 2026-12-15 · frontend/e2e/mirror.spec.ts (espejo cliente-dueño, frontend b73bd451): +3 mockOnly (182→185), un fichero nuevo (41→42) = import (L2) + L21 (bóveda espejo de u-777 del mock) + L42 (pedido ord-9005 del mock con accesorios, envío cobrado y reembolsos). Legítimo: backend/prisma/seed-e2e.ts no siembra ninguno de los dos, así que estos dos tests solo verifican el pintado en pantalla; la paridad real panel↔cliente la cubren las e2e de backend con BD real (espejo-cliente-duenio, espejo-pedido-campos) y la sonda de QA, 38/38. Ninguna otra clave cambia (devops, medido sobre d91cc6a9; canario 17/17).
 # 2026-12-16 · frontend/e2e/admin-spei-excess.spec.ts (§SPEI-NADA-SALE-SOLO, PR #198, frontend 0536ef8a): +3 mockOnly (185→188), un fichero nuevo (42→43) = import (L2) + 2 llamadas (L10, L28). Legítimo: los saldos viven en el mock de lib/api/spei-excess.ts; el comportamiento real lo cubre el e2e de backend con BD real backend/test/integration/spei-nada-sale-solo.e2e-spec.ts (SPEI-31..34), aprobado por qa. Ninguna otra clave cambia (devops, medido sobre f79a14ff).
 # 2026-12-16 · frontend PPT-28 (aacef1c, a15e77c): spec nueva de solo mocks checkout-price-pending.spec.ts (aviso del carrito con pieza en precio pendiente); +2 mockOnly en 1 fichero; ninguna otra categoria cambio
-mockOnly 190 44
+# 2026-12-18 · frontend/e2e/buylist-row-add.spec.ts (lote §BUYLIST-AGREGAR-DESDE-FILA): 1 import + 1 mockOnly en beforeEach; busca cartas literales del fixture (Pikachu ex) como sus hermanos buylist-bsd y sell-cart-persist; la medición real contra stack la hizo qa a mano (fila = binder 10/10, importe guardado = mostrado 2/2, HECHOS)
+mockOnly 192 45
 needsSeed 33 9
 harnessLimit 5 3
 skipIfSeedMissing 15 7
