@@ -32,9 +32,13 @@ que traer esta rama).
   Nocturna, Galería y Foil; capturas C0-C4), enviado el 2026-12-19. **Respondió:** lo que pone TCG HUNT dentro
   de la tienda debe hacer juego con el estilo del vendedor, y quiere un **prototipo navegable** (cómo se liga
   desde nuestro home, viaje al marketplace, tres tiendas de ejemplo): `docs/mockups/marketplace/recorrido.html`
-  (frontend, lanzado 20:50 UTC; sustituye a `docs/mockups/vitrina/`). Al recibirlo: revisarlo yo (capturas),
-  enviárselo y publicarlo como página privada para que lo abra en el teléfono. Mis lecturas «a confirmar»
-  están en `docs/API_CONTRACT_MARKETPLACE_INVENTARIO.md` §7.
+  (commits 7ae040e, 45da9c9, 610e803; sustituye a `docs/mockups/vitrina/`; capturas M0-M7). Trae tres formas
+  de entrada desde el home (botones «Entrada A/B/C»), portada «Marketplace», tiendas de ejemplo Cartas del
+  Puerto, Sala Jacaranda y Tianguis Prisma, ficha, carrito único y «Soy vendedor». **Entregado el 2026-12-19
+  21:59 UTC** como archivo y como página privada suya (artefacto «Marketplace de TCG HUNT: recorrido de
+  ejemplo»; se localiza por título). **Falta su opinión:** qué entrada prefiere, estilos y nombres. La portada
+  «Marketplace» es nueva respecto al inventario: si la aprueba, arquitecto la suma a L9. Mis lecturas «a
+  confirmar» están en `docs/API_CONTRACT_MARKETPLACE_INVENTARIO.md` §7.
 - **Marketplace (§MARKETPLACE-PROV):** inventario completo y flujo del proveedor entregados
   (`…_MARKETPLACE_INVENTARIO.md`, `…_MARKETPLACE_LOTES.md` L1..L9). **NO construir hasta su «sí» explícito**
   (rige «Todavía no arranques», HECHOS 2026-11-22); sin dinero real hasta contador y abogado.
