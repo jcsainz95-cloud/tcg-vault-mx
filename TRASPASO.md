@@ -55,6 +55,12 @@ que traer esta rama).
     corrido con la pieza o la venta que se tocó. Medido a 390 y 1280 px: 0 desbordes, 0 errores, 0 peticiones
     externas, texto del modo ficha idéntico en 133/133 vistas. Rareza conocida: retirar el Charizard y volver
     a publicar no lo regresa a la lista hasta recargar. **Falta su opinión** y la entrada (A, B, C o A + B).
+    **Re-medido 2026-12-20 23:08 UTC** (orquestador; el dueño pidió «Veamos cómo va lo del marketplace»): 12
+    rutas × 390 y 1280 px = 24 vistas con 0 desbordes, 0 errores de consola y 0 peticiones externas; publicar,
+    «Mis piezas» y confirmar una venta responden; la página privada es idéntica a la maqueta (5,472,401 B,
+    sha256 `8c6c2526…`, versión `1797794870-7fad`) y tiene 0 comentarios. Se le dio el estado y se le
+    preguntó: **«¿Arranco la primera publicación del marketplace (alta e invitación de vendedores, sin
+    dinero)?»** Un «sí» suyo a secas contesta ESO ⇒ anotar en HECHOS y encargar el lote 1 (LOTES §3).
     **Dos preguntas abiertas al dueño (sin respuesta):** (1) carga por lista para cartas sueltas (hoy el
     diseño es pieza por pieza; se la recomendé); (2) el correo E07 «Tu pieza ya está publicada» en un solo
     resumen diario en vez de uno por pieza (se lo recomendé). Con su respuesta: `arquitecto` (catálogo) y
@@ -89,7 +95,7 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-1. §SEGURO-DIN L1 (compuertas ⇒ PR) y luego L2. 2. Prototipo: entrada directa al panel del vendedor. 3. §PRECIO-EVIDENCIA:
+1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. Burbujas del binder (`API_CONTRACT_BINDER_BURBUJAS.md`). 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
