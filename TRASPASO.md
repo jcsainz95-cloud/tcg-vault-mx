@@ -9,25 +9,29 @@ que traer esta rama).
 
 ## 1 · Abierto ahora
 - **No hay PR abierta.** Última publicada: #204 (§PRECIO-EVIDENCIA L1; el dueño la fusionó el 2026-12-20 17:15
-  UTC; `production` = `fe1e9446`). Desde entonces la rama solo lleva documentos y maquetas.
+  UTC; `production` = `fe1e9446`). La rama lleva encima el código de §SEGURO-DIN L1 (sin publicar) más
+  documentos y maquetas.
 - **SEGURO DE ENVÍO DINÁMICO (§SEGURO-DIN; orden del dueño 2026-12-20, dinero).** Su queja: «por un pedido de
-  2.5k me cotizas el de 10 elevando las guías». Medido en código: solo hay dos escalones
-  (`backend/src/modules/settings/shipping-dials.ts:42-54`: MX$2,500 ⇒ MX$25 y MX$10,000 ⇒ MX$170), así que todo
-  pedido de MX$2,500.01 a MX$10,000 paga MX$170 de seguro (lo paga el cliente si se cobra envío; la tienda si es
-  gratis, ≥ MX$4,000). **Contrato listo:** `docs/API_CONTRACT_SEGURO_DINAMICO.md` (`007aa4c0`; SD-1..24): valor
-  declarado = valor real de la caja subido a pasos de MX$500 (mín. MX$2,500, tope MX$10,000); costo = el que
-  cotiza la paquetería; tabla de respaldo; reversión con un ajuste (`shipping_insurance_mode=tiers`). Dos lotes:
-  **L1** regla + ajustes (lo que arregla la queja) y **L2** job diario que mantiene la curva sola (obligatorio
-  por la regla AUTO, va después). **Medido con la paquetería (devops `9420c367`,
-  `docs/specs/SEGURO_DIN_CURVA_MEDIDA.md`; 78 peticiones de solo cotización, saldo intacto):** el seguro cuesta
-  1 % del valor hasta MX$5,000 y 1 % + MX$70 desde MX$5,500; acepta cualquier valor; bajo MX$2,500 cobra menos
-  (500 ⇒ 5); sobre MX$10,000 también cotiza (tope real NO MEDIDO). Con eso el contrato quedó en `e4cc375e`:
-  **mínimo MX$500** (ya avisado al dueño: cambia el supuesto de MX$2,500), paso MX$500, tope MX$10,000 en L1,
-  semilla de 19 puntos medidos. **En curso (2026-12-20):** `backend` L1 ∥ `frontend` (bloque «Seguro de
-  envío» en Ajustes → Envíos y línea en «Capturar guía»). **Después:** `git status`/`git log`, luego `qa` ∥
-  `seguridad-lead` sobre el SHA final ⇒ PR a `production` (vigilarla) ⇒ botón del dueño ⇒ L2. Pendiente para
-  el dueño: si quiere subir el tope de MX$10,000 (hay que preguntar a la paquetería cuánto paga en un
-  siniestro) y el dato del salto de +MX$70 al pasar de MX$5,000.
+  2.5k me cotizas el de 10 elevando las guías». Antes solo había dos escalones (MX$2,500 ⇒ MX$25 y MX$10,000 ⇒
+  MX$170): todo pedido de MX$2,500.01 a MX$10,000 pagaba MX$170 de seguro (el cliente si se cobra envío; la
+  tienda si es gratis, ≥ MX$4,000). **Contrato:** `docs/API_CONTRACT_SEGURO_DINAMICO.md` (`e4cc375e`; SD-1..24):
+  valor declarado = valor real de la caja subido a pasos de MX$500, **mínimo MX$500**, tope MX$10,000; costo =
+  el que cotiza la paquetería; respaldo = curva medida de 19 puntos ∪ tabla manual; reversión con un ajuste
+  («Por niveles, como antes» = `shipping_insurance_mode=tiers`). Sin migración. **Medido con la paquetería**
+  (devops `9420c367`, `docs/specs/SEGURO_DIN_CURVA_MEDIDA.md`; solo cotización, saldo intacto): 1 % del valor
+  hasta MX$5,000 y 1 % + MX$70 desde MX$5,500; sobre MX$10,000 también cotiza (tope real NO MEDIDO).
+  **L1 construido y en origin:** backend `faffb1ee` (18 ficheros; regla en
+  `backend/src/modules/shipments/insurance.ts`) y frontend `70ae724c` (bloque «Seguro de envío» en Ajustes →
+  Envíos y línea en «Capturar guía»). Comprobado por el orquestador: 3 suites / 87 pruebas del seguro en
+  verde, `check-doc-size` rc 0, gitleaks limpio. **En curso (lanzadas 2026-12-20 ~19:15 UTC, en paralelo, SHA
+  fijo `faffb1ee`):** compuertas `qa` y `seguridad-lead`. Se les pidió en concreto: snapshot del umbral gratis
+  sin `insuranceSource` (SD-7), SD-14 parcial, pruebas existentes fijadas a `tiers`, texto «la guía se captura
+  a mano» sobre el tope, 390 px, integridad del token y la caché, fila corrupta en ajustes, tope sin máximo.
+  **Después:** si alguna rechaza, el hallazgo vuelve a su rol dueño y se repite la compuerta; con las dos en
+  verde ⇒ PR a `production` (qué entra, sin migración, cómo se revierte, qué revisar) y vigilarla ⇒ botón del
+  dueño ⇒ **L2** (job diario que mantiene la curva; obligatorio por la regla AUTO). Pendiente para el dueño:
+  si quiere subir el tope de MX$10,000 (falta saber cuánto paga la paquetería en un siniestro) y el dato del
+  salto de +MX$70 al pasar de MX$5,000.
 - **MARKETPLACE, solo diseño (§MARKETPLACE-PROV).** **NO construir hasta su «sí» explícito** (rige «Todavía no
   arranques», HECHOS 2026-11-22); sin dinero real hasta contador y abogado. Estado:
   - Prototipo navegable `docs/mockups/marketplace/recorrido.html` (5.3 MB: nunca `Read` completo): home real,
@@ -44,20 +48,24 @@ que traer esta rama).
     MX$150 suelta NM, sin máximo; fuera de la mitad o el doble del mercado solo se pide confirmar, sin
     bloquear; misma carta en tienda y vendedor ⇒ primero la más barata, empate la tienda; máx. 3 cambios de
     precio por pieza al día.
-  - **Entregado el 2026-12-20 18:57 UTC (`f042f53c`):** el prototipo ya trae el lado del vendedor completo
-    entrando por «Soy vendedor»: mapa en 7 etapas, las 24 pantallas con sus 94 estados (selector visible),
-    los 39 correos como correo real y la marca «Decidido por ti» / «Propuesta» en cada uno; P11/P12/P14
-    enseñan el precio libre. Medido por el orquestador a 390 y 1280 px: 0 desbordes, 0 errores de consola, 0
-    peticiones externas, asuntos 39/39 iguales al catálogo; única coincidencia de texto vetado = la ayuda de
-    P60 que enumera lo que se rechaza. Página privada actualizada. **Falta su opinión** (y la entrada A, B, C
-    o A + B). Avisos: los ejemplos traen piezas BGS y en el diseño BGS llega en F3; el nombre del evento de
-    E35 es inventado.
-- **Prueba intermitente en CI (no afecta a la tienda).** Tras fusionar la #204, `measurement-e2e (on)` falló
-  1/39 en `frontend/e2e/measurement-on.spec.ts:768` (es) `:788` (`page.goto` 60 s: 13 chunks propios de Next sin
-  respuesta en la 4.ª navegación); un solo re-run lo dejó verde. Es la 3.ª vez del mismo test y línea desde el
-  2026-12-16 (runs 50140996398, 50544960890, 50655411400; el gemelo en inglés nunca falla). `frontend`
-  investiga la causa raíz (⛔ reintentos, skip, subir timeouts). Al recibir su informe: reescribir PENDIENTES
-  `E2E-MED-LOAD`; si no reproduce, instrumentar el job por `devops`.
+  - **Lado del vendedor en el prototipo (`f042f53c`, compactado en `4221ae26` a 1,355 líneas):** entrando por
+    «Soy vendedor»: mapa en 7 etapas, 24 pantallas con 94 estados, 39 correos como correo real y la marca
+    «Decidido por ti» / «Propuesta»; P11/P12/P14 enseñan el precio libre. Medido a 390 y 1280 px: 0 desbordes,
+    0 errores de consola, 0 peticiones externas, asuntos 39/39 iguales al catálogo. **El dueño preguntó
+    (2026-12-20): «Todos son correos no tiene un pequeño panel ? Reducido de de nosotros para subir inventario
+    bajarlo, preparación de pedidos etc ?»** El panel existe y se navega (barra Inicio · Piezas · Ventas ·
+    Cobros · Todo), pero la entrada lo escondía: botón rojo «Abrir los 39 correos» y un bloque de andamiaje
+    encima de cada pantalla. **En curso:** `frontend` cambia la entrada (tres tarjetas: panel / correos / etapa
+    por etapa), añade el modo «como lo ve el vendedor» a pantalla completa con menú «Más» y deja jugables
+    subir, bajar y preparar un pedido. Al recibirlo: medir (texto de pantallas y correos sin cambios,
+    `check-doc-size`), `push` y actualizar la página privada. **Falta su opinión** y la entrada (A, B, C o
+    A + B). Hueco de diseño avisado al dueño: no hay carga de muchas piezas de un jalón (es pieza por pieza).
+    Avisos: hay piezas BGS de ejemplo (BGS llega en F3); el nombre del evento de E35 es inventado.
+- **Prueba intermitente en CI (no afecta a la tienda).** `frontend/e2e/measurement-on.spec.ts:768` (es) falla
+  ~3 % (3 veces en ~101 corridas desde el 2026-12-16; un re-run la deja verde). `frontend` NO la reprodujo
+  (0/150 aislada, 0/9 suite completa). Fila `E2E-MED-LOAD` de PENDIENTES reescrita (`c92bd3f4`) con hipótesis
+  y siguiente paso: `devops` instrumenta el job sin cambiar el comportamiento, como lote propio (no mezclarlo
+  con una publicación de dinero). Mientras: un solo re-run; ⛔ skip, reintentos, timeouts.
 - **§PRECIO-EVIDENCIA L1 en producción, «Vigilando».** Hoy no cambia precios. Esperado: correo de vista previa
   ≈ 2026-12-22 00:00 UTC y encendido solo ≈ 2026-12-23 00:00 UTC. Hay un recordatorio programado en la sesión
   de origen (2026-12-23 01:30 UTC) para comprobar el Umbreon con `POST /buylist/quote/batch` público (cardId y
@@ -83,7 +91,7 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-1. §SEGURO-DIN L1 y luego L2. 2. Prototipo: pantallas y correos del vendedor (solo maqueta). 3. §PRECIO-EVIDENCIA:
+1. §SEGURO-DIN L1 (compuertas ⇒ PR) y luego L2. 2. Prototipo: entrada directa al panel del vendedor. 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. Burbujas del binder (`API_CONTRACT_BINDER_BURBUJAS.md`). 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
@@ -103,3 +111,6 @@ renglones (encabezados incluidos); se le devolvió con la lista y lo corrigió. 
 `devops` (`scripts/`), no de `backend`. `check-doc-size.sh` también cuenta las líneas de las maquetas `.html`
 (tope 1,500): correrlo tras CADA commit que toque `docs/`, maquetas incluidas (el 2026-12-20 la maqueta del
 vendedor llegó con 1,878 líneas y dejó el verificador en rojo; se devolvió a `frontend` para compactarla).
+Dos compuertas a la vez en la misma máquina: SHA fijo, puertos y Postgres/Redis propios y `NEXT_DIST_DIR`
+distinto para cada una; mientras miden solo se commitean ficheros del orquestador y maquetas (nunca código).
+Una maqueta que enseña «todo» puede esconder lo principal: la entrada debe abrir primero lo que el dueño usaría.
