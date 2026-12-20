@@ -56,7 +56,9 @@ export async function watchViolations(prisma: PrismaService, day: string, maxSus
         cutRows += 1;
         if (cls !== 'sospechosa') reasons.add('non_suspect_change');
         const emitted = emittedReference(r.verdict, r.marketUsdCents, r.midUsdCents);
-        if (emitted != null && emitted > r.marketUsdCents) reasons.add('emits_over_market');
+        const over = (n: number | null): boolean => n != null && n > r.marketUsdCents;
+        // Lo que se emitiría (referencia) o se ofrecería/ancla (compra, venta propia) jamás supera el market del día.
+        if (over(emitted) || over(r.buyAnchorUsdCents) || over(r.sellOwnAnchorUsdCents) || (r.midUsdCents != null && r.midUsdCents > r.marketUsdCents && emitted !== r.marketUsdCents)) reasons.add('emits_over_market');
       } else if (r.verdict === 'coherente' || r.verdict === 'mercado_bajo') {
         // Una fila no sospechosa jamás cambia: sus anclas son el market y su clase local coincide con el veredicto.
         const same = (r.verdict === 'coherente' && cls === 'coherente') || (r.verdict === 'mercado_bajo' && cls === 'mercado_bajo');
@@ -68,4 +70,27 @@ export async function watchViolations(prisma: PrismaService, day: string, maxSus
   }
   if (cutRows > maxSuspects) reasons.add('suspects_over_cap');
   return { reasons: [...reasons], cutRows };
+}
+
+/** Motivos por los que una corrida de vigilancia no cuenta y que delatan un criterio de cobertura mal calibrado (no un fusible ni otro modo). */
+export const COVERAGE_REASONS: readonly string[] = ['cobertura_baja', 'sin_base'];
+
+/**
+ * C2 — inicio de la RACHA de días seguidos (terminando en `day`) que no contaron por cobertura/base. Devuelve `null` si hoy no es de esos o la racha
+ * es de 1 día; si no, el primer día de la racha (la llave de la alarma: UNA por racha, no una diaria). `results`: día → motivo (null = válida).
+ */
+export function coverageStreakStart(results: ReadonlyMap<string, string | null>, day: string): string | null {
+  const prev = (d: string): string => new Date(new Date(`${d}T00:00:00.000Z`).getTime() - 86_400_000).toISOString().slice(0, 10);
+  const bad = (d: string): boolean => {
+    const r = results.get(d);
+    return typeof r === 'string' && COVERAGE_REASONS.includes(r);
+  };
+  if (!bad(day)) return null;
+  let start = day;
+  let n = 1;
+  while (bad(prev(start)) && n < 400) {
+    start = prev(start);
+    n += 1;
+  }
+  return n >= 2 ? start : null;
 }

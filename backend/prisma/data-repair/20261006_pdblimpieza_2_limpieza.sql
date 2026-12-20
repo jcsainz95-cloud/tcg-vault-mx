@@ -332,6 +332,9 @@ SELECT t, 'conservar' FROM unnest(ARRAY[
   -- publicación/compra de un precio: borrar un caso `open` desbloquearía en silencio una decisión de
   -- dinero — justo lo que la limpieza evita.
   'PriceReviewCase',
+  -- §PRECIO-EVIDENCIA (20270114/20270115, G-8): la evidencia por producto×acabado y el contador diario de créditos de PPT son de la familia de precios de
+  -- CATÁLOGO (como PriceReference): se CONSERVAN; no cuelgan de pedidos ni de usuarios. Borrarlos haría que la regla vuelva a gastar créditos el mismo día.
+  'PriceEvidence','PriceEvidenceBudget',
   -- v1.93⟨cardshow⟩ (§14.14, G-8, P-CS): leads «Avísame» y preinscripciones al torneo = PII REAL capturado con
   -- CONSENTIMIENTO (y MENORES, con consentimiento del tutor). DEFAULT CONSERVAR: borrarlos a ciegas en una limpieza
   -- de «datos de prueba» tiraría registros legítimos de clientes. Si el dueño pide vaciarlos (P-CS), el mecanismo es

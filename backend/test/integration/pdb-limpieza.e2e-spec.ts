@@ -63,6 +63,7 @@ import {
   revertFoto,
   revertLakSpei,
   revertCostFloor,
+  revertPriceEvidence,
   revertM118,
   revertPromoLink,
   cloneSchema,
@@ -1292,6 +1293,7 @@ describe('💰 §14.13 v2.2 · accesorios (M-73) y lista de deseos (M-74)', () =
     revertFoto(a.schema); // §FOTO: el B congelado no clasifica `PhotoRecognition`/`PhotoCounter`/`SealedBarcode` (G-8 abortaría). Antes que §REPORTES-A.
     revertReportsAFixedCosts(a.schema); // §REPORTES-A: el B congelado no clasifica `FixedCostConcept`/`FixedCostAmount` (G-8 abortaría).
     revertCardShowEventos(a.schema); // Card Show E1: el B congelado no clasifica sus 14 tablas (G-8 abortaría). Antes que M-78.
+    revertPriceEvidence(a.schema); // §PRECIO-EVIDENCIA: el B congelado no clasifica `PriceEvidence` ni `PriceEvidenceBudget` (G-8 abortaría).
     revertCostFloor(a.schema); // §PISO-COSTO: el B congelado no conoce `CostFloorSku` ni `CostFloorPiece` (G-8 abortaría).
     revertBuylistEsF1(a.schema); // §BUYLIST-ES F1: antes que M-95 (sus columnas dependen de `CardLanguage`) y que todo lo demás (orden inverso de despliegue).
     revertM118(a.schema); // §FICHA-CLIENTE: el B congelado no conoce `CustomerNote` (G-8 abortaría).
@@ -1323,6 +1325,7 @@ describe('💰 §14.13 v2.2 · accesorios (M-73) y lista de deseos (M-74)', () =
     revertFoto(twin); // §FOTO (ídem).
     revertReportsAFixedCosts(twin); // §REPORTES-A (ídem).
     revertCardShowEventos(twin); // Card Show E1 (ídem).
+    revertPriceEvidence(twin); // §PRECIO-EVIDENCIA (ídem).
     revertCostFloor(twin); // §PISO-COSTO (ídem).
     revertBuylistEsF1(twin); // §BUYLIST-ES F1 (ídem).
     revertM118(twin); // §FICHA-CLIENTE (ídem).

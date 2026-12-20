@@ -3152,7 +3152,7 @@ export class PricingService {
     // con el market descartado, venga de donde venga (barrido, refresco puntual, auto-link, importación): lo que se escribe es lo que la regla emite (el mid).
     let marketCents = market.marketCents;
     if (isUsd && market.source === 'tcgcsv_singles' && cardProductId != null) {
-      const emitted = await evidenceEmittedUsd({ prisma: this.prisma, settings: this.settings, warn: (m) => this.logger.warn(m) }, cardProductId, finish, marketCents);
+      const emitted = await evidenceEmittedUsd({ prisma: db, settings: this.settings, warn: (m) => this.logger.warn(m) }, cardProductId, finish, marketCents);
       if (emitted === 0) return; // veredicto de corte sin mid: no hay referencia que emitir; se conserva la anterior
       marketCents = emitted ?? marketCents;
     }

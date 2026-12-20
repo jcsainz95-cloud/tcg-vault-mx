@@ -20,9 +20,10 @@ import { EvidenceVerdict, emittedReference, isCutVerdict } from './price-evidenc
 /**
  * USD centavos que se escribe hoy: el mid si el veredicto vigente es de corte y el modo es `on`; `0` ⇒ veredicto de corte SIN mid (no se escribe nada);
  * `null` ⇒ la regla no corta esta fila (se escribe lo que trae). Una lectura por la unique `(cardProductId, finish)`; el dial solo se lee si hay veredicto de corte.
+ * Se lee por el cliente `prisma` que se le pasa (el `tx` del llamador): con un cliente raíz aparte, N escrituras concurrentes dentro de transacción agotan el pool (medido: `auto-link-card-confirm` CARRERA §9.8).
  */
 export async function evidenceEmittedUsd(
-  deps: { prisma: Pick<PrismaService, 'priceEvidence'>; settings: Pick<SettingsService, 'getRaw'>; warn?: (msg: string) => void },
+  deps: { prisma: Pick<PrismaService, 'priceEvidence' | 'configSetting'>; settings: Pick<SettingsService, 'getRaw'>; warn?: (msg: string) => void },
   cardProductId: string,
   finish: Finish,
   incomingUsdCents: number,
@@ -32,8 +33,9 @@ export async function evidenceEmittedUsd(
       where: { cardProductId_finish: { cardProductId, finish } },
       select: { verdict: true, midUsdCents: true },
     });
-    if (!ev || !isCutVerdict(ev.verdict)) return null;
-    if ((await deps.settings.getRaw(SettingKey.PRICE_EVIDENCE_MODE)) !== 'on') return null;
+    if (!ev || (!isCutVerdict(ev.verdict) && ev.verdict !== 'sospechosa')) return null;
+    if ((await deps.settings.getRaw(SettingKey.PRICE_EVIDENCE_MODE, deps.prisma)) !== 'on') return null;
+    if (ev.verdict === 'sospechosa') return 0; // C1: congelada (sospechosa sin veredicto vigente): no se escribe nada, queda la referencia previa
     const emitted = emittedReference(ev.verdict as EvidenceVerdict, incomingUsdCents, ev.midUsdCents);
     return emitted == null ? 0 : emitted;
   } catch (e) {

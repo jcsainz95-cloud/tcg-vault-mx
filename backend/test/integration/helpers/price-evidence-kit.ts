@@ -57,6 +57,8 @@ export class FakePpt {
   /** productId → subtipo → ventas NM. Sin entrada ⇒ el subtipo existe sin historia («0 ventas»). */
   history = new Map<number, Record<string, SaleSpec[]>>();
   limited = false;
+  /** Cuántas peticiones llegaron con la llave equivocada (`tcgplayerId`, minúscula): PPT real responde 400. */
+  badKey400 = 0;
   remaining: number | null = null;
   apiKey(): string | null {
     return 'test-key-not-a-secret';
@@ -75,6 +77,10 @@ export class FakePpt {
   }
   async getJson(path: string, query: Record<string, string>, opts?: unknown) {
     this.calls.push({ path, query, opts });
+    if ('tcgplayerId' in query && !('tcgPlayerId' in query)) {
+      this.badKey400 += 1;
+      throw new PptHttpError(400, 'bad key', 'https://ppt.test');
+    }
     if (this.mode === '429') {
       this.limited = true;
       throw new PptDailyLimitError('https://ppt.test', null, 0);
@@ -142,6 +148,9 @@ export async function addProduct(prisma: PrismaService, fx: Fixture, name: strin
 export async function cleanup(prisma: PrismaService, fx: Fixture[]): Promise<void> {
   const cardIds = fx.flatMap((f) => f.cardIds);
   const setIds = fx.map((f) => f.setId);
+  // Piezas propias de los tests (reprecio): sin borrarlas la carta y el set NO se pueden borrar y contaminan a otras suites (p. ej. `precios-auto-pa1`).
+  await prisma.listingPrice.deleteMany({ where: { inventoryItem: { cardId: { in: cardIds } } } }).catch(() => undefined);
+  await prisma.inventoryItem.deleteMany({ where: { cardId: { in: cardIds } } }).catch(() => undefined);
   await prisma.priceEvidence.deleteMany({ where: { cardProduct: { cardId: { in: cardIds } } } }).catch(() => undefined);
   await prisma.priceReviewCase.deleteMany({ where: { cardId: { in: cardIds } } }).catch(() => undefined);
   await prisma.priceReference.deleteMany({ where: { cardId: { in: cardIds } } }).catch(() => undefined);

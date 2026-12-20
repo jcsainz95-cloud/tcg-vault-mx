@@ -757,3 +757,16 @@ export function toCommit(sql: string): string {
   lines[lines.length - 1] = 'COMMIT;';
   return lines.join('\n') + '\n';
 }
+
+/** §PRECIO-EVIDENCIA (20270114 + 20270115): el B congelado de a7232d7a no conoce `PriceEvidence` ni `PriceEvidenceBudget` (G-8 abortaría). */
+export function revertPriceEvidence(schema: string): void {
+  psqlOk(
+    schema,
+    `BEGIN;
+DROP TABLE IF EXISTS "PriceEvidenceBudget", "PriceEvidence";
+DELETE FROM "_prisma_migrations" WHERE migration_name IN ('20270114000000_price_evidence', '20270115000000_price_evidence_budget');
+COMMIT;
+`,
+    'revertPriceEvidence',
+  );
+}

@@ -1325,7 +1325,10 @@ export class PriceIngestService {
         let decision = decideLock(d.result, d.baselineMxnCents, info ? EVIDENCE_JUMP_FACTOR : jump);
         let brake: EvidenceBrakeOpts | undefined;
         const cand = d.result.robustMarketMxnCents;
-        if (info && info.midUsdCents != null && evFx) {
+        if (info?.frozen) {
+          // C1 (PE-14): fila congelada (sospechosa sin veredicto vigente): hoy no se publicó nada suyo; el freno no libera ningún candidato retenido.
+          brake = { noExpire: true };
+        } else if (info && info.midUsdCents != null && evFx) {
           // ¿el candidato de hoy ES la referencia que la regla emite (el mid, ±10 %)? Si no, es un número descartado: no se publica por bajada ni caduca.
           const emit = usdToMxnCents(info.midUsdCents, evFx.rate, evFx.bufferPct);
           const isToday = cand != null && Math.abs(cand - emit) * 100 <= 10 * emit;

@@ -255,6 +255,18 @@ describe('E2E — §PRECIO-EVIDENCIA L1 etapa 2: corte (on)', () => {
     expect(sent.filter((m) => /liberado/i.test(m.subject))).toHaveLength(0);
   });
 
+  it('C1 (PE-14) una `sospechosa` congelada (sin veredicto vigente) con candidato = market: el freno NO lo libera (no caduca)', async () => {
+    const a = await brakeCard('sospechosa', MARKET_USD); // mid = candidato: sin la congelación el freno lo trataría como «la referencia de hoy» y lo liberaría
+    const base = Math.round(MID_MXN / 1.87);
+    for (let n = 1; n <= 3; n += 1) await quoteRow(a.cardId, MARKET_MXN, daysAgo(n));
+    await quoteRow(a.cardId, MARKET_MXN, today());
+    await openCase(a.cardId, MARKET_MXN, base, 3);
+    await sweep(a.cardId);
+    const cs = await cases(a.cardId);
+    expect(cs.some((c) => c.resolvedAction === 'auto_expire')).toBe(false);
+    expect(cs.some((c) => c.status === 'open' || c.status === 'kept')).toBe(true);
+  });
+
   it('PE-8 (b) caducidad: un candidato que SÍ es la referencia de hoy (el mid) estable 3 días se libera como siempre', async () => {
     const a = await brakeCard('sin_respaldo');
     const base = Math.round(MID_MXN / 1.87);

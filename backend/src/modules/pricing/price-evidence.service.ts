@@ -30,7 +30,7 @@ import { MAIL_PORT, MailPort } from '../mail/mail.port';
 import { appUrl, ctaRows, eyebrowRow, headingRow, mailShell, proseRow, spacerRow } from '../buylist/mail-shell';
 import { OWNER_SELECT, isOwnerAccount } from '../spend-alerts/owner';
 import { BulkPriceRow } from './pricing.types';
-import { coverageOf, coverageValid, watchViolations } from './price-evidence-promotion';
+import { coverageOf, coverageStreakStart, coverageValid, watchViolations } from './price-evidence-promotion';
 import { biggestHeading, cutSubject, moneyText, previewSubject, todayCorrected, tomorrowChanges } from './price-evidence-text';
 import { MONEY_REF_WHERE } from './pricing.service';
 import { PptApiClient, PptDailyLimitError } from './providers/ppt-api.client';
@@ -102,6 +102,8 @@ export interface EvidenceInfo {
   marketUsdCents: number;
   buyAnchorUsdCents: number | null;
   sellOwnAnchorUsdCents: number | null;
+  /** C1: sospechosa sin veredicto vigente en `on`: congelada (el freno no libera ningún candidato suyo). */
+  frozen?: boolean;
 }
 
 /** `GET /admin/pricing/evidence/status` (PE-15, DTO EXACTO). */
@@ -132,6 +134,8 @@ interface PriorRow {
   verifiedMarketUsdCents: number | null;
   pptCheckedAt: Date | null;
   capturedDate: Date;
+  buyAnchorUsdCents?: number | null;
+  sellOwnAnchorUsdCents?: number | null;
 }
 
 interface Decided {
@@ -397,6 +401,11 @@ export class PriceEvidenceService {
         const input = { verdict: d.verdict, marketCents: d.market, midCents: d.mid, sales: d.sales };
         d.buy = buyAnchor(input);
         d.sell = sellOwnAnchor(input, policy);
+        // C1 (PE-14): con `on` una sospechosa SIN veredicto vigente está CONGELADA: ni referencia nueva ni ancla del market de hoy; rigen las de ayer (o ninguna).
+        if (mode === 'on' && d.verdict === 'sospechosa') {
+          d.buy = d.prior?.buyAnchorUsdCents ?? null;
+          d.sell = d.prior?.sellOwnAnchorUsdCents ?? null;
+        }
       } catch {
         d.buy = null; // falla cerrada: sin oferta y la pieza propia conserva su precio
         d.sell = null;
@@ -411,6 +420,10 @@ export class PriceEvidenceService {
     if (mode === 'on') {
       const drop = new Set<BulkPriceRow>();
       for (const d of list) {
+        if (d.verdict === 'sospechosa') {
+          drop.add(d.row); // C1: congelada, la referencia previa queda
+          continue;
+        }
         if (!isCutVerdict(d.verdict)) continue;
         const emit = emittedReference(d.verdict, d.market, d.mid);
         if (emit == null) drop.add(d.row);
@@ -669,6 +682,24 @@ export class PriceEvidenceService {
         data: { action: AUDIT_RUN, entityType: 'PriceEvidence', entityId: day, after: { kind: 'result', mode: runMode, covered: cov.covered, expected: cov.expected, valid, reason } as Prisma.InputJsonValue },
       });
     });
+    if (!valid && reason != null) await this.coverageStreakAlarm(day, cov);
+  }
+
+  /** C2: si ya van 2+ días seguidos sin contar por cobertura/base, UNA alarma por racha con numerador y denominador (no una diaria). */
+  private async coverageStreakAlarm(day: string, cov: { covered: number; expected: number }): Promise<void> {
+    const rows = await this.prisma.auditLog.findMany({
+      where: { action: AUDIT_RUN, entityId: { gte: ymd(new Date(new Date(`${day}T00:00:00.000Z`).getTime() - 30 * 86_400_000)) }, after: { path: ['kind'], equals: 'result' } },
+      select: { entityId: true, after: true },
+    });
+    const results = new Map<string, string | null>();
+    for (const r of rows) results.set(r.entityId as string, ((r.after as { reason?: string | null } | null)?.reason ?? null) as string | null);
+    const start = coverageStreakStart(results, day);
+    if (start == null) return;
+    await this.alarmOnce(
+      `coverage_streak:${start}`,
+      'Precios: la vigilancia de la revisión nueva no está contando',
+      `Desde el ${start} la vigilancia no cuenta como corrida porque cubre muy poco de lo esperado (ayer cubrió ${cov.covered} de ${cov.expected}). No cambia ningún precio; hay que revisar el criterio de cobertura antes de que la revisión nueva pueda encenderse sola.`,
+    );
   }
 
   private async ownerSet(): Promise<boolean> {
@@ -893,7 +924,7 @@ export class PriceEvidenceService {
     }
     if (need.length > 0) {
       const rows = await this.prisma.priceEvidence.findMany({
-        where: { OR: need.map((n) => ({ finish: n.finish, cardProduct: { cardId: n.cardId, kind: { not: 'variant' as const } } })), verdict: { in: ['sin_respaldo', 'sin_verificar'] } },
+        where: { OR: need.map((n) => ({ finish: n.finish, cardProduct: { cardId: n.cardId, kind: { not: 'variant' as const } } })), verdict: { in: ['sin_respaldo', 'sin_verificar', 'sospechosa'] } },
         select: { finish: true, verdict: true, midUsdCents: true, marketUsdCents: true, buyAnchorUsdCents: true, sellOwnAnchorUsdCents: true, cardProduct: { select: { cardId: true } } },
       });
       const found = new Map<string, EvidenceInfo>();
@@ -906,6 +937,7 @@ export class PriceEvidenceService {
           marketUsdCents: r.marketUsdCents,
           buyAnchorUsdCents: r.buyAnchorUsdCents,
           sellOwnAnchorUsdCents: r.sellOwnAnchorUsdCents,
+          frozen: r.verdict === 'sospechosa',
         };
         // Lado seguro entre productos del mismo acabado: el ancla de compra menor (null = sin oferta gana).
         if (!cur || info.buyAnchorUsdCents == null || (cur.buyAnchorUsdCents != null && info.buyAnchorUsdCents < cur.buyAnchorUsdCents)) found.set(k, info);
@@ -929,8 +961,9 @@ export class PriceEvidenceService {
   async infoForProduct(cardProductId: string, finish: Finish): Promise<EvidenceInfo | null> {
     if ((await this.mode()) !== 'on') return null;
     const r = await this.prisma.priceEvidence.findUnique({ where: { cardProductId_finish: { cardProductId, finish } } });
-    if (!r || !isCutVerdict(r.verdict)) return null;
+    if (!r || (!isCutVerdict(r.verdict) && r.verdict !== 'sospechosa')) return null;
     return {
+      frozen: r.verdict === 'sospechosa',
       verdict: r.verdict as EvidenceVerdict,
       midUsdCents: r.midUsdCents,
       marketUsdCents: r.marketUsdCents,

@@ -10,6 +10,8 @@ import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { markOwner } from './helpers/spend-db';
 import { PriceIngestService } from '../../src/modules/pricing/price-ingest.service';
+import { evidenceEmittedUsd } from '../../src/modules/pricing/price-evidence-writer';
+import { SettingsService } from '../../src/modules/settings/settings.service';
 import { PriceEvidenceService, AUDIT_ALARM, AUDIT_FUSE, AUDIT_PROMOTED, AUDIT_RUN } from '../../src/modules/pricing/price-evidence.service';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { FakePpt, FakeTcgcsv, FeedItem, Fixture, addProduct, cleanup, newFixture, withFakes } from './helpers/price-evidence-kit';
@@ -322,5 +324,111 @@ describe('E2E — §PRECIO-EVIDENCIA L1 ronda B: presupuesto, fallo cerrado, top
     expect((await statusNow()).autoPromotion).toBe('pending');
     const all = await h.api<Record<string, unknown>>('GET', '/admin/settings', { token: adminToken });
     expect(Object.keys(all.body)).not.toContain('priceEvidenceOwnerSet');
+  });
+
+  // ─── C1 el fusible CONGELA con `on` ───
+  it('C1/A19 con `on`, las sospechosas más allá del tope NO escriben el market: queda la referencia previa, ancla de compra sin market y el writer único no escribe', async () => {
+    await mode('on');
+    await setting('price_evidence_max_suspects', 30);
+    const a = await world('c1a', suspects('C1a', 20));
+    const b = await world('c1b', suspects('C1b', 20));
+    await h.prisma.priceReference.create({
+      data: { cardId: b.made[0].cardId, cardProductId: b.made[0].cardProductId, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', source: 'tcgcsv_singles', priceMxnCents: 10_000, priceUsdCents: 500, capturedDate: dayN(1), refKind: 'market' },
+    });
+    await run(a.fx);
+    await run(b.fx);
+    expect(await h.prisma.auditLog.count({ where: { action: AUDIT_FUSE } })).toBe(1);
+    const ev = await evRow(b.made[0].cardProductId, 'holofoil');
+    expect(ev!.verdict).toBe('sospechosa');
+    expect(ev!.buyAnchorUsdCents).toBeNull();
+    expect(await refUsd(b.made[0].cardId, 'holofoil')).toBe(500); // la previa, NO el market de hoy (90000)
+    for (const m of b.made.slice(1)) expect(await refUsd(m.cardId, 'holofoil')).toBeNull(); // sin previa: no se escribe nada
+    const deps = { prisma: h.prisma, settings: h.app.get(SettingsService) };
+    expect(await evidenceEmittedUsd(deps, b.made[1].cardProductId, 'holofoil', 901)).toBe(0); // el punto único tampoco
+    // las del primer set (dentro del tope) sí tienen veredicto de corte y escriben el mid
+    expect(await refUsd(a.made[0].cardId, 'holofoil')).toBe(10_000);
+  });
+
+  it('C1 en `shadow` la sospechosa congelada se escribe como hoy (el punto único no la toca)', async () => {
+    await setting('price_evidence_max_suspects', 30);
+    const a = await world('c1s', suspects('C1s', 20));
+    const b = await world('c1t', suspects('C1t', 20));
+    await run(a.fx);
+    await run(b.fx);
+    expect(await refUsd(b.made[0].cardId, 'holofoil')).toBe(90_000);
+    const deps = { prisma: h.prisma, settings: h.app.get(SettingsService) };
+    expect(await evidenceEmittedUsd(deps, b.made[1].cardProductId, 'holofoil', 901)).toBeNull();
+  });
+
+  // ─── C2 vigilancia que no cuenta, visible ───
+  const streakAlarms = () => h.prisma.auditLog.findMany({ where: { action: AUDIT_ALARM, entityId: { startsWith: 'coverage_streak:' } } });
+  it('C2 dos días seguidos sin contar por cobertura/base ⇒ UNA alarma con numerador y denominador (no una diaria)', async () => {
+    const { fx } = await world('c2a', suspects('C2a', 2));
+    await h.prisma.auditLog.create({ data: { action: AUDIT_RUN, entityType: 'PriceEvidence', entityId: ymd(dayN(2)), after: { kind: 'result', mode: 'shadow', covered: 1, expected: 100, valid: false, reason: 'cobertura_baja' } } });
+    await startMarker(dayN(1));
+    await run(fx);
+    await run(fx);
+    const al = await streakAlarms();
+    expect(al).toHaveLength(1);
+    expect(al[0].entityId).toBe(`coverage_streak:${ymd(dayN(2))}`);
+    expect(sent.filter((m) => m.subject.includes('no está contando')).length).toBe(1);
+    expect(sent.find((m) => m.subject.includes('no está contando'))!.text).toMatch(/cubrió 0 de \d+/);
+  });
+
+  it('C2 un solo día sin contar (o ayer válida) NO alarma', async () => {
+    const { fx } = await world('c2b', suspects('C2b', 2));
+    await resultMarker(dayN(2), true);
+    await startMarker(dayN(1));
+    await run(fx);
+    expect(await streakAlarms()).toHaveLength(0);
+  });
+
+  // ─── C3 aceptación de A18 ───
+  it('C3a A18 una sospechosa RETENIDA por el freno (caso abierto, mid sobre lo publicado < 1.5×) NO bloquea la promoción', async () => {
+    const { fx, made } = await world('c3a', suspects('C3a', 2));
+    await seedCoverage(dayN(1), made, { suspect: { cp: made[0].cardProductId } });
+    await startMarker(dayN(1));
+    await resultMarker(dayN(2), true);
+    await h.prisma.priceReviewCase.create({
+      data: {
+        cardId: made[0].cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', axis: 'sell', proposedMxnCents: 148_000, baselineMxnCents: 100_000, jumpFactorMilli: 1480,
+        sourceCount: 1, familyCount: 1, consensus: false, quotesSnapshot: [], status: 'open', createdAt: new Date(), chainStartedAt: new Date(),
+      },
+    });
+    await run(fx);
+    expect(await modeNow()).toBe('on');
+    await h.prisma.priceReviewCase.deleteMany({ where: { cardId: made[0].cardId } });
+  });
+
+  it('C3b A18 una fila que emitiría/ofrecería MÁS que su market del día ⇒ no promueve y UNA alarma', async () => {
+    const { fx, made } = await world('c3b', suspects('C3b', 2));
+    await seedCoverage(dayN(1), made, { suspect: { cp: made[0].cardProductId } });
+    await h.prisma.priceEvidence.update({ where: { cardProductId_finish: { cardProductId: made[0].cardProductId, finish: 'holofoil' } }, data: { sellOwnAnchorUsdCents: 999_999 } });
+    await startMarker(dayN(1));
+    await resultMarker(dayN(2), true);
+    await run(fx);
+    expect(await modeNow()).toBe('shadow');
+    expect(await h.prisma.auditLog.count({ where: { action: AUDIT_ALARM, entityId: 'promotion_blocked:emits_over_market' } })).toBe(1);
+  });
+
+  // ─── C3c A21: el reprecio fresco con `off` ───
+  it('C3c A21 `bulkPublish({repriceFresh})` con `off`: PPT recibe `tcgPlayerId` (0 respuestas 400), sin evidencia ni presupuesto', async () => {
+    await mode('off');
+    process.env['POKEMONPRICETRACKER_MARKET_FORMAT'] = 'usd_dollars';
+    const { made } = await world('c3c', [{ name: 'C3c fresca', finish: 'holofoil', sub: { sub: 'Holofoil', market: 12, low: 10, mid: 12, high: 15 } }]);
+    await h.prisma.card.update({ where: { id: made[0].cardId }, data: { tcgplayerId: String(made[0].productId) } });
+    const item = await h.prisma.inventoryItem.create({
+      data: { folio: `C3C-${Date.now()}`, cardId: made[0].cardId, productType: 'raw', rawCondition: 'NM', finish: 'holofoil', ownerType: 'platform', status: 'in_stock', acquisitionType: 'compra', acquisitionCostCents: 1000 },
+    });
+    ppt.badKey400 = 0;
+    const r = await h.api('POST', '/admin/inventory/items/bulk-publish', { token: adminToken, json: { items: [{ inventoryItemId: item.id }], repriceFresh: true } });
+    expect(r.status).toBeLessThan(500);
+    const fresh = ppt.calls.filter((c) => c.path === '/api/v2/cards');
+    expect(fresh).toHaveLength(1);
+    expect(fresh[0].query).toEqual({ tcgPlayerId: String(made[0].productId) });
+    expect(ppt.badKey400).toBe(0);
+    expect(await h.prisma.priceEvidence.count()).toBe(0);
+    expect(await h.prisma.priceEvidenceBudget.count()).toBe(0);
+    await h.prisma.inventoryItem.delete({ where: { id: item.id } }).catch(() => undefined);
   });
 });
