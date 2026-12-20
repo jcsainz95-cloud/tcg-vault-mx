@@ -17,11 +17,12 @@ que traer esta rama).
   46 sospechosos; ≈ 36 cambiarían) y contrato `docs/API_CONTRACT_PRECIO_EVIDENCIA.md` (PE-1..14, pruebas
   A1-A13, lotes L1..L3, PE-15 = interruptor en admin). **El dueño dio el sí el 2026-12-19 («Hagamos el arreglo
   de precio»)**; no eligió entre precio anunciado (`listado`, como su app) y venta más alta (`alto`): rige
-  `listado`. **L1 construido (`2ab76d7`) pero la compuerta NO pasó:** `seguridad-lead` RECHAZADO (un escritor
-  de precios se salta la regla, más 4 medios) y `qa` aprobó con observaciones; detalle en `docs/STATUS.md` y en
-  PENDIENTES `PRECIO-LIBERA-BASURA`. **Ronda de corrección en curso** (arquitecto precisa el contrato ∥ backend
-  etapa A; luego backend etapa B ∥ frontend; luego nueva compuerta). Solo entonces: PR a `production` (su
-  botón) y vigilarla. Producción sigue sin tocar hasta que él publique.
+  `listado`. **L1 construido (`2ab76d7`); la primera compuerta NO pasó** (`seguridad-lead` RECHAZADO: un
+  escritor de precios se saltaba la regla, más 4 medios; `qa` con observaciones). **Corrección hecha y subida**
+  (contrato @ `959ae90`; backend `9ba52c4` + `846df41` + `d7deb282`; frontend `fb60c0d`) y **segunda compuerta
+  `qa` ∥ `seguridad-lead` en curso desde 2026-12-20 sobre `d7deb282`**; detalle en `docs/STATUS.md` y en
+  PENDIENTES `PRECIO-LIBERA-BASURA`. Si aprueban: PR a `production` (su botón) y vigilarla. Si rechazan: el
+  hallazgo vuelve a su rol y se repite la compuerta. Producción sigue sin tocar hasta que él publique.
   Verificación sin dueño: `POST /buylist/quote/batch` público del Umbreon (cardId en PENDIENTES
   `PRECIO-LIBERA-BASURA`; hoy `marketMxnCents` 7,671,395; esperado ≈ 749.40 USD × tipo de cambio).
   Lotes 2-3 de §PPT-MEMORIA-TECHO **cancelados con medición** (no habrían arreglado sus cartas); M3/M10 ya no
@@ -38,9 +39,14 @@ que traer esta rama).
   de entrada desde el home (botones «Entrada A/B/C»), portada «Marketplace», tiendas de ejemplo Cartas del
   Puerto, Sala Jacaranda y Tianguis Prisma, ficha, carrito único y «Soy vendedor». **Entregado el 2026-12-19
   21:59 UTC** como archivo y como página privada suya (artefacto «Marketplace de TCG HUNT: recorrido de
-  ejemplo»; se localiza por título). **Falta su opinión:** qué entrada prefiere, estilos y nombres. La portada
-  «Marketplace» es nueva respecto al inventario: si la aprueba, arquitecto la suma a L9. Mis lecturas «a
-  confirmar» están en `docs/API_CONTRACT_MARKETPLACE_INVENTARIO.md` §7.
+  ejemplo»; se localiza por título). **2026-12-20: «Me gusta», pero notó que el home no era el suyo** y
+  preguntó si se cambiaría: le contesté que su home NO cambia, solo se le añade la entrada (decisión mía), y la
+  maqueta ya replica la home real (`fee85db4`; medido contra la portada pública: mismas secciones, orden y
+  menú; B bajo el hero, A tras «Producto sellado», C solo menú). **Falta su opinión:** qué entrada (A, B o C),
+  si quiere piezas de vendedores en «Destacadas», estilos y nombres; y, para cuando se construya, qué hacer
+  con «verificadas» de su portada (en la maqueta se quitó). Deuda menor de la maqueta: devolver «verificamos»
+  en la franja de venta. La portada «Marketplace» es nueva respecto al inventario: si la aprueba, arquitecto
+  la suma a L9. Mis lecturas «a confirmar» están en `docs/API_CONTRACT_MARKETPLACE_INVENTARIO.md` §7.
 - **Marketplace (§MARKETPLACE-PROV):** inventario completo y flujo del proveedor entregados
   (`…_MARKETPLACE_INVENTARIO.md`, `…_MARKETPLACE_LOTES.md` L1..L9). **NO construir hasta su «sí» explícito**
   (rige «Todavía no arranques», HECHOS 2026-11-22); sin dinero real hasta contador y abogado.
