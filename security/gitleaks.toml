@@ -82,6 +82,23 @@ regex = '''\b(EAA[A-Za-z0-9]{60,511})\b'''
 secretGroup = 1
 entropy = 4.0
 keywords = ["eaa"]
+# PR #204 (devops, 2026-12-20): falso positivo medido. Las maquetas HTML de
+# `docs/mockups/` incrustan fotos en una sola línea `const IMGS={…}` con cargas
+# `data:image/…;base64,…` (1.5-4.8 MB por línea); el base64 de un JPEG contiene
+# tramos `EAA` + base62 que casan la forma. Huellas del run 50610240979:
+# 17612b8a…borrador.html:469 y 7ae040e9…recorrido.html:738 (y fee85db4:903 al
+# tocar la línea de nuevo). No es un token. Exención AND (ruta Y línea), solo de
+# ESTA regla. gitleaks (8.30.1, medido) pasa a `regexTarget = "line"` solo una
+# VENTANA de la línea en torno al hallazgo, no su inicio: por eso el ancla es la
+# cabecera `data:image/…;base64,` y no `^const IMGS`. El mismo valor en otra
+# ruta, o en una maqueta en una línea sin carga base64 de imagen, sigue rojo. Control positivo y regresión: ver
+# security/scripts/sast-gitleaks-mockup-canary.sh.
+[[rules.allowlists]]
+description = "Fotos base64 incrustadas en el diccionario IMGS de las maquetas HTML"
+condition = "AND"
+paths = ['''^docs/mockups/.+\.html$''']
+regexTarget = "line"
+regexes = ['''data:image/(?:jpeg|png|webp);base64,''']
 
 # (2) Cualquier valor con forma válida asignado al NOMBRE `META_CAPI_TOKEN`
 #     (20-512 sin espacios, §MKT.H.1), aunque no empiece por `EAA`. Una
