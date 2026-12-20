@@ -3,7 +3,7 @@
 > Lo que NO cambia: §ENV3 (costo real de la guía con seguro + MX$20; gratis ≥ MX$4,000; mostrado = cobrado, congelado; guía más cara ⇒ AG-26), dinero en centavos, «siempre asegurado», `package_protected:true` siempre.
 
 ## 0. Entrega en dos lotes (orquestador), cada uno con qa + seguridad-lead
-- **L1** = SD-1..SD-15 y SD-19..SD-24: regla D, costo de la cotización viva, respaldo, ajustes, reversión y bloque del admin con la curva en solo lectura. `shipping_insurance_curve_auto` existe con su valor por defecto = los puntos medidos en M-SD-1 (backend los fija con su `measuredAt`; nadie captura nada a mano).
+- **L1** = SD-1..SD-15 y SD-19..SD-24: regla D, costo de la cotización viva, respaldo, ajustes, reversión y bloque del admin con la curva en solo lectura. `shipping_insurance_curve_auto` existe con su valor por defecto = la semilla medida de §3 (backend la copia de ahí, no de memoria; nadie captura nada a mano).
 - **L2** = SD-16..SD-18 + «Medir ahora»: job diario, cuarentena y aviso de curva vieja. L2 es **obligatorio** (regla AUTO), no opcional; solo va después de L1.
 
 ## 1. Regla (un cuerpo puro, `insuranceDeclaredFor`)
@@ -25,9 +25,10 @@ Entradas: `valueCents` (valor a asegurar de la caja), `step`, `floor`, `cap` (aj
 |---|---|---|
 | `shipping_insurance_mode` | `'dynamic'` \| `'tiers'` | `'dynamic'` |
 | `shipping_insurance_step_cents` | entero múltiplo de 100, 10,000..100,000 | 50,000 |
-| `shipping_insurance_floor_cents` | entero ≥ 100 | 250,000 |
+| `shipping_insurance_floor_cents` | entero ≥ 100 | 50,000 (MX$500, el menor valor medido) |
 | `shipping_insurance_cap_cents` | entero ≥ floor | 1,000,000 |
-| `shipping_insurance_curve_auto` | `{coverageCents,costCents,measuredAt}[]` 1..40, solo lo escribe el job (lectura para el admin) | seed = los 2 puntos medidos |
+| `shipping_insurance_curve_auto` | `{coverageCents,costCents,measuredAt}[]` 1..40, solo lo escribe el job (lectura para el admin) | semilla L1 (abajo) |
+**Semilla L1** de `curve_auto` (`measuredAt` 2026-12-20; solo puntos MEDIDOS de la rejilla; `coverageCents → costCents`): 50,000→500 · 100,000→1,000 · 200,000→2,000 · 250,000→2,500 · 300,000→3,000 · 350,000→3,500 · 400,000→4,000 · 450,000→4,500 · 500,000→5,000 · 550,000→12,500 · 600,000→13,000 · 650,000→13,500 · 700,000→14,000 · 750,000→14,500 · 800,000→15,000 · 850,000→15,500 · 900,000→16,000 · 950,000→16,500 · 1,000,000→17,000. El 150,000 no está medido: el respaldo «por arriba» lo cubre con el ancla de 200,000 hasta que L2 lo mida.
 `shipping_insurance_tiers` (1..20 filas) queda como respaldo y modo `tiers`; sin cambio de forma. **Al desplegar:** el modo por defecto es `dynamic`, así que aplica desde el despliegue a toda cotización nueva; los pedidos ya cobrados conservan su snapshot (SD-7). Modo `tiers` = comportamiento de hoy, exacto (**reversión**: un ajuste, sin despliegue). Esquema: `ShipmentQuote.declaredValueCents` ya guarda `D`; el snapshot JSON del pedido gana `declaredPerBoxCents` e `insuranceSource` (aditivo; sin ellos se lee como hoy).
 
 ## 4. Automático (regla AUTO)
@@ -47,9 +48,9 @@ Entradas: `valueCents` (valor a asegurar de la caja), `step`, `floor`, `cap` (aj
 - **Valor sobre el tope:** §1 (409/estimado como hoy).
 
 ## 6. Criterios de aceptación
-- **SD-1** `D = max(floor, ceil(v/step)×step)`; tabla de casos en pruebas: 240,000→250,000 · 250,000→250,000 · 260,000→300,000 · 1,000,000→1,000,000 · 1,000,001→409.
+- **SD-1** `D = max(floor, ceil(v/step)×step)`; tabla de casos en pruebas: 30,000→50,000 · 80,000→100,000 · 240,000→250,000 · 250,000→250,000 · 260,000→300,000 · 1,000,000→1,000,000 · 1,000,001→409.
 - **SD-2** `D ≥ valueCents` siempre (propiedad probada con valores aleatorios); ningún camino manda `package_protected` falso u omitido.
-- **SD-3** Pedido de MX$2,500.01–MX$10,000 deja de pagar MX$170 fijos: paga el costo de su `D`.
+- **SD-3** Pedido de MX$2,500.01–MX$10,000 deja de pagar MX$170 fijos: paga el costo de su `D`; uno de MX$500 asegura MX$500 y paga MX$5.
 - **SD-4** Costo = `protection_value_total` de la tarifa elegida si el eco coincide; si no, respaldo por arriba (`tier_table`).
 - **SD-5** Eco distinto ⇒ `warn insurance_echo_mismatch`, nunca se usa su seguro.
 - **SD-6** Dos cajas: `D` por caja con `ceil(total/2)`; costo = 2 × costo(D); sobre = 1 caja.
@@ -72,14 +73,8 @@ Entradas: `valueCents` (valor a asegurar de la caja), `step`, `floor`, `cap` (aj
 - **SD-23** Sin compra de guía en ninguna prueba ni medición (HECHOS 2026-10-04: permiso del dueño guía por guía); el probe es de solo lectura.
 - **SD-24** Idempotencia/concurrencia: dos cotizaciones simultáneas del mismo envío ⇒ una sola fila (unicidad actual `(shipmentRequestId, providerQuotationId)`); el job usa candado para no correr dos veces.
 
-## 7. Mediciones previas para backend (solo cotizar; ⛔ cero compras)
-Con `scripts/skydropx/prod-probe.ts` (lista blanca de solo lectura), origen de producción, ruta A 14210→44100 y caja A salvo indicación; **cada cotización con un alto distinto (+1 cm) para esquivar la reutilización del proveedor**; anotar en `docs/STATUS.md`.
-- **M-SD-1 (curva):** `declared_value` = 2,500 · 3,000 · … · 10,000 de 500 en 500 (16).
-- **M-SD-2 (no redondos):** 2,600 · 4,123 · 7,777 · 9,999 (¿acepta? ¿redondea? ¿cuánto cobra?).
-- **M-SD-3 (bajo el piso):** 500 · 1,000 · 2,000 (¿cobra menos de 25? decide si el piso baja).
-- **M-SD-4 (sobre el tope):** 10,001 · 15,000 · 25,000 (forma del rechazo; solo para no empeorar).
-- **M-SD-5 (independencia):** 5,000 y 10,000 en las rutas 06600 y 64000, y con sobre vs caja (¿mismo seguro?).
-- **M-SD-6 (reutilización):** misma ruta/medidas con 2,500 → 5,000 → 2,500 sin mover el alto; ¿mismo `id`?; repetir a +1, +5, +15 y +60 min (cuánto dura).
-- **M-SD-7 (IVA):** con lo anterior, ¿`total_value_with_protection = total + protection` sin IVA sobre el seguro?
-**Condición de paro:** si M-SD-1 muestra curva plana (la paquetería cobra lo mismo para todo valor sobre el mínimo) o rechaza valores intermedios, backend NO construye y el resultado vuelve al arquitecto.
-Total ≈ 38 cotizaciones. Resultado condiciona: `step` por defecto (si acepta valores finos, bajar a 100–200), `floor`, y si el eco es fiable.
+## 7. Medición hecha (`docs/specs/SEGURO_DIN_CURVA_MEDIDA.md`, 2026-12-20; la condición de paro NO se cumplió)
+- Seguro = 1 % del valor declarado hasta MX$5,000; desde MX$5,500, 1 % + MX$70. Acepta valores no redondos al centavo; bajo MX$2,500 cobra menos (500→5, 1,000→10, 2,000→20); no depende de ruta ni de sobre/caja; sin IVA añadido; eco fiable 32/32; la reutilización del proveedor ignora el cambio de seguro (3/3).
+- **Dato para el dueño:** el salto de +MX$70 al pasar de MX$5,000 es del proveedor; no se esquiva (`D ≥ valor` manda). Su punto exacto y el valor de 1,500 son NO MEDIDO.
+- **Tope (L1 = MX$10,000):** la paquetería sí cotiza por encima (10,001→170.01; 15,000→220; 25,000→320). Su tope real y lo que paga en un siniestro son NO MEDIDO; subir el tope es decisión del dueño, fuera de L1.
+- **L2** (medición diaria): solo cotizar, ⛔ cero compras; cada cotización con alto distinto (+1 cm) para esquivar la reutilización; sonda de solo lectura (`scripts/skydropx/run-prod-probe.sh`).

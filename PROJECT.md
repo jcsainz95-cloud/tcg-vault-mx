@@ -40,7 +40,7 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 - Destino **bóveda** (requiere cuenta) o **domicilio**. Titularidad `pending` → `settled` al liquidar; solo se retira lo `settled`.
 - Retiro sin mínimo de cartas; envío nacional; retiro con tarifa fija configurable (M10) hasta ENV3-b; **todo paquete va asegurado por su valor real** (costo nuestro). **§RETIRO-SALIDA:** cartas fuera de bóveda al `enviado` (DECISIONES).
 - **§ENV3 (HECHOS 2026-11-19; DECISIONES; qa + seg.):** domicilio cobra **costo real de la guía FedEx (seguro, zona extendida) + MX$20**, según CP; **gratis desde MX$4,000**. Mostrado = cobrado, congelado; guía más cara ⇒ AG-26.
-- **§SEGURO-DIN (HECHOS 2026-12-20; `API_CONTRACT_SEGURO_DINAMICO.md`, SD-1..24; qa + seg.):** seguro por valor real, no escalones: pasos de MX$500, mín. MX$2,500, tope MX$10,000; costo = el que cotiza la paquetería.
+- **§SEGURO-DIN (HECHOS 2026-12-20; `API_CONTRACT_SEGURO_DINAMICO.md`, SD-1..24; qa + seg.):** seguro por valor real, no escalones: pasos de MX$500, mín. MX$500, tope MX$10,000; costo = el que cotiza la paquetería.
 - Guías con **Skydropx** desde «Capturar guía»: el operador elige paquetería y puede corregir la dirección (auditado). Correos «Entregado» y «en sucursal» automáticos.
 - **§PERSONA (HECHOS 2026-11-18; DECISIONES; qa + seg.):** «Entregado en persona» solo con envío preparado y sin guía: `entregado`, paquetería 0, un correo. **No reembolsa envío** (AG-25).
 - Accesorios y energías: solo con envío a domicilio (cross-sell), precio final del dueño con IVA. Descuentos (§DSC, alcance B).
