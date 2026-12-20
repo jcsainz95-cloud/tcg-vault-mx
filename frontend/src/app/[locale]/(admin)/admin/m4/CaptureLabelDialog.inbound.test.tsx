@@ -204,6 +204,17 @@ describe('§BSD-UX.5d · errores propios del modo entrada', () => {
     expect(await screen.findByText(/Falta la dirección de la tienda en «Configuración › Envíos», y es el destino de esta guía/)).toBeInTheDocument();
   });
 
+  it("`409 {missing:['insurance_tier']}` ⇒ enseña las cifras y la salida vale en los dos modos (subir «Seguro máximo» o a mano)", async () => {
+    open(complete());
+    vi.spyOn(api, 'quoteShipment').mockRejectedValue(
+      new ApiClientError(409, { code: 'SHIPPING_PROVIDER_NOT_CONFIGURED', message: 'x', details: { missing: ['insurance_tier'], insuredValueCents: 1240000, maxCoverageCents: 1000000 } }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver opciones de envío' }));
+    expect(await screen.findByText(/Este paquete vale MX\$12,400\.00 y el seguro máximo es MX\$10,000\.00\. Todo paquete va asegurado/)).toBeInTheDocument();
+    expect(screen.queryByText(/Añade un escalón/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sube «Seguro máximo»/)).not.toBeInTheDocument(); // el operador no ve la pista de ajustes
+  });
+
   it('`409 GUIDE_NOT_ALLOWED {reason:status}` ⇒ «ya no está aceptada (estado de la SOLICITUD)»', async () => {
     open(complete());
     vi.spyOn(api, 'quoteShipment').mockRejectedValue(

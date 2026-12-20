@@ -3460,8 +3460,8 @@
           "error": {
             "labelPurchaseDisabled": "La compra de guías está desactivada. No se cobró nada. Se activa en «Configuración › Envíos»; mientras, captura la guía a mano.",
             "providerOff": "Skydropx está apagado en «Configuración». No se cotizó ni se compró nada. Captura la guía a mano.",
-            "insuranceTier": "Lo que va en la caja vale {insuredValue} y el seguro configurado cubre hasta {maxCoverage}. Sin un escalón que lo cubra no se cotiza ni se compra (todo paquete va asegurado). Captura la guía a mano y asegúralo en el panel de Skydropx.",
-            "insuranceTierAdmin": "Añade un escalón en «Configuración › Envíos».",
+            "insuranceTier": "Este paquete vale {insuredValue} y el seguro máximo es {maxCoverage}. Todo paquete va asegurado, así que no se cotiza ni se compra. Captura la guía a mano y asegúralo en el panel de Skydropx.",
+            "insuranceTierAdmin": "Sube «Seguro máximo» en «Configuración › Envíos» (si usas «Por niveles, como antes», añade un nivel que lo cubra).",
             "allowSpend": "La compra de guías no está habilitada en este servidor. No se cobró nada. Captura la guía a mano.",
             "origin": "Falta la dirección de origen en «Configuración › Envíos». No se cotizó nada.",
             "packages": "No hay un empaque activo con código de Skydropx en «Configuración › Envíos». No se cotizó nada.",

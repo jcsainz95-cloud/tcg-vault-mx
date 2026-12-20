@@ -3460,8 +3460,8 @@
           "error": {
             "labelPurchaseDisabled": "Label buying is turned off. Nothing was charged. It's turned on in “Settings › Shipping”; meanwhile, enter the label by hand.",
             "providerOff": "Skydropx is turned off in “Settings”. Nothing was quoted or bought. Enter the label by hand.",
-            "insuranceTier": "What's in the box is worth {insuredValue} and the configured insurance covers up to {maxCoverage}. Without a tier that covers it, nothing is quoted or bought (every package is insured). Enter the label by hand and insure it in the Skydropx panel.",
-            "insuranceTierAdmin": "Add a tier in “Settings › Shipping”.",
+            "insuranceTier": "This package is worth {insuredValue} and the maximum insurance is {maxCoverage}. Every package is insured, so nothing is quoted or bought. Enter the label by hand and insure it in the Skydropx panel.",
+            "insuranceTierAdmin": "Raise “Maximum insurance” in “Settings › Shipping” (if you use “By levels, as before”, add a level that covers it).",
             "allowSpend": "Label buying isn't enabled on this server. Nothing was charged. Enter the label by hand.",
             "origin": "The origin address is missing in “Settings › Shipping”. Nothing was quoted.",
             "packages": "There's no active packaging with a Skydropx code in “Settings › Shipping”. Nothing was quoted.",

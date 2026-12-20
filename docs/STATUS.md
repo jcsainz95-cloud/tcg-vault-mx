@@ -100,6 +100,7 @@
 - SD-21 Ajustes → Envíos: `m10/sections/InsuranceBlock.tsx` (modo «Por valor real»/«Por niveles, como antes», paso, mínimo, tope, ejemplo vivo, curva `shippingInsuranceCurveAuto` solo lectura). Solo `super_admin` edita y manda las 4 claves; la curva nunca viaja. Tabla de respaldo = la de siempre. Tipos en `contract.ts` junto a `ShippingInsuranceTier`.
 - SD-21 «Capturar guía»: `m4/capture/QuoteViews.tsx` línea «Asegurado D (valor V) · seguro X · fuente cotización/curva de respaldo» (D=`coverageCents`, V=`insuredValueCents`, X=`breakdown.insuranceCents` y fuente de la tarifa elegida).
 - SD-22: checkout sin cambios (cero archivos de checkout en el diff). Pruebas: ShippingSection+m4 29 archivos/404 verdes; i18n 650; tsc 0; lint rc 0.
+- M1 (qa): texto del 409 `insurance_tier` neutro para ambos modos, con cifras (`messages` error.insuranceTier / insuranceTierAdmin); prueba en `CaptureLabelDialog.inbound.test.tsx`.
 - NO MEDIDO: servidor real (claves camelCase supuestas), captura visual a 390 px, lector de pantalla, contraste numérico.
 - PE-15 (anterior): `PriceEvidenceSection.tsx`, 13/13, sin cambios.
 
