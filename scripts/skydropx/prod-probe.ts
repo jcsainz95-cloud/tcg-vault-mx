@@ -298,7 +298,15 @@ const ADDRESS_TO_06600 = {
   area_level3: 'Juárez',
 };
 
+/** Destinos de §SEGURO-DIN (solo códigos postales; ninguna dirección de cliente). */
+const ADDRESS_TO_BY_CP: Record<string, Record<string, string>> = {
+  '06600': ADDRESS_TO_06600,
+  '44100': { country_code: 'MX', postal_code: '44100', area_level1: 'Jalisco', area_level2: 'Guadalajara', area_level3: 'Guadalajara Centro' },
+  '64000': { country_code: 'MX', postal_code: '64000', area_level1: 'Nuevo León', area_level2: 'Monterrey', area_level3: 'Monterrey Centro' },
+};
+
 export interface QuoteSpec {
+  to?: string;
   height: number;
   declaredValue: number;
   orderId?: string;
@@ -310,7 +318,7 @@ export function quotationBody(q: QuoteSpec): Record<string, unknown> {
   const quotation: Record<string, unknown> = {
     address_from:
       q.fromTemplateId && q.templateMode === 'address_from' ? { address_template_id: q.fromTemplateId } : { ...ADDRESS_FROM_14210 },
-    address_to: { ...ADDRESS_TO_06600 },
+    address_to: { ...(ADDRESS_TO_BY_CP[q.to ?? '06600'] ?? ADDRESS_TO_06600) },
     parcels: [{ length: 25, width: 18, height: q.height, weight: 1, package_protected: true, declared_value: q.declaredValue }],
   };
   if (q.fromTemplateId && q.templateMode === 'top_level') quotation.address_template_from_id = q.fromTemplateId;
@@ -338,6 +346,7 @@ export interface QuoteOutcome {
   templateEchoMatches: boolean | null;
   firstRateId: string | null;
   errorShape: unknown;
+  rateRows: Array<{ p: string; total: number | null; prot: number | null; tvp: number | null }>;
 }
 
 export interface ProbeContext {
@@ -387,6 +396,7 @@ export async function quote(ctx: ProbeContext, spec: QuoteSpec): Promise<QuoteOu
     templateEchoMatches: spec.fromTemplateId ? (body ? body.address_template_from_id === spec.fromTemplateId : false) : null,
     firstRateId: preferred && typeof preferred.id === 'string' ? preferred.id : null,
     errorShape: created.status >= 400 ? shapeOf(created.json, 3) : undefined,
+    rateRows: ok.map((r) => ({ p: String(r.provider_name), total: num(r.total), prot: num(r.protection_value_total), tvp: num(r.total_value_with_protection) })),
   };
 }
 
@@ -471,7 +481,70 @@ export async function runProbe(
   } else {
     let rateIdForOffice: string | null = null;
 
-    if (want('M-PRD-1')) {
+    if (opts.only.has('M-SD')) {
+      // §SEGURO-DIN M-SD-1..7: SOLO cotiza (POST/GET /quotations). Cada punto lleva un alto propio (+1 cm).
+      let h = opts.heightBase;
+      const seen = new Set<string>();
+      const pt = async (label: string, declared: number, extra: Partial<QuoteSpec> = {}, fixedHeight?: number) => {
+        const echoOk = (o: QuoteOutcome): boolean => !!o.echo && o.echo.protected === true && o.echo.declared === declared;
+        const height = fixedHeight ?? (h += 1);
+        let q = await quote(ctx, { to: '44100', ...extra, height, declaredValue: declared });
+        let used = height;
+        let retried = false;
+        if (fixedHeight === undefined && (!echoOk(q) || seen.has(q.idFp)) && q.status < 400) {
+          used = Math.min(150, (h += 37));
+          q = await quote(ctx, { to: '44100', ...extra, height: used, declaredValue: declared });
+          retried = true;
+        }
+        seen.add(q.idFp);
+        const prots = [...new Set(q.rateRows.map((r) => r.prot))].sort();
+        const byProv: Record<string, number[]> = {};
+        for (const r of q.rateRows) if (r.total !== null) (byProv[r.p] ??= []).push(r.total);
+        const ivaOk = q.rateRows.every((r) => r.total !== null && r.prot !== null && r.tvp !== null && Math.abs(r.total + r.prot - r.tvp) < 0.011);
+        const row = {
+          label, declared, to: extra.to ?? '44100', height: used, retried, status: q.status, id: q.idFp, rawIdKept: undefined,
+          echoProtected: q.echo?.protected, echoDeclared: q.echo?.declared, pkgProtection: q.echo?.protectionValue,
+          protsAcrossRates: prots, nRates: q.rateRows.length, ivaOk,
+          transportPx: byProv['paquetexpress']?.[0] ?? null, transport99: byProv['ninetynineminutes']?.[0] ?? null,
+          error: q.errorShape,
+        };
+        log(`M-SD ${JSON.stringify(row)}`);
+        return { row, q, spec: { to: '44100', ...extra, height: used, declaredValue: declared } as QuoteSpec };
+      };
+      const sd: Record<string, unknown[]> = { 'M-SD-1': [], 'M-SD-2': [], 'M-SD-3': [], 'M-SD-4': [], 'M-SD-5': [], 'M-SD-6': [] };
+      for (let v = 2500; v <= 10000; v += 500) sd['M-SD-1'].push((await pt('SD1', v)).row);
+      for (const v of [2600, 4123, 7777, 9999]) sd['M-SD-2'].push((await pt('SD2', v)).row);
+      for (const v of [500, 1000, 2000]) sd['M-SD-3'].push((await pt('SD3', v)).row);
+      for (const v of [10001, 15000, 25000]) sd['M-SD-4'].push((await pt('SD4', v)).row);
+      for (const to of ['06600', '64000']) for (const v of [5000, 10000]) sd['M-SD-5'].push((await pt('SD5-dest', v, { to })).row);
+      // sobre (alto 2 y 1; la caja de la sonda mide ≥ 20) hacia 44100
+      sd['M-SD-5'].push((await pt('SD5-sobre', 5000, {}, 2)).row);
+      sd['M-SD-5'].push((await pt('SD5-sobre', 10000, {}, 1)).row);
+      // M-SD-6: mismas medidas 2500 → 5000 → 2500 sin mover el alto; se repite a +1 y +5 min (en proceso).
+      h += 1;
+      const base: QuoteSpec = { to: '44100', height: h, declaredValue: 2500 };
+      const t0 = t.now();
+      for (const waitMin of [0, 1, 4]) {
+        if (waitMin > 0) await t.sleep(waitMin * 60_000);
+        const ids: string[] = [];
+        const echoes: unknown[] = [];
+        for (const v of [2500, 5000, 2500]) {
+          const q = await quote(ctx, { ...base, declaredValue: v });
+          ids.push(q.idFp);
+          echoes.push({ asked: v, status: q.status, echoDeclared: q.echo?.declared, pkgProtection: q.echo?.protectionValue });
+        }
+        const r6 = { minutesSinceStart: Math.round((t.now() - t0) / 6000) / 10, ids, sameId: new Set(ids).size === 1, echoes };
+        sd['M-SD-6'].push(r6);
+        log(`M-SD-6 ${JSON.stringify(r6)}`);
+      }
+      if (opts.stateFile) {
+        writeFileSync(opts.stateFile, JSON.stringify({ savedAt: new Date(t0).toISOString(), spec: base, idFp: (sd['M-SD-6'][0] as { ids: string[] }).ids[0] }, null, 2));
+        log('M-SD-6: estado guardado para el seguimiento +15/+60 min (--followup --state …)');
+      }
+      (report as unknown as Record<string, unknown>)['M-SD'] = sd;
+    }
+
+    if (!opts.only.has('M-SD') && want('M-PRD-1')) {
       const seen = new Set<string>();
       const rows: unknown[] = [];
       for (let i = 0; i < opts.values.length; i += 1) {
