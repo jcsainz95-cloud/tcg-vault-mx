@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
 <title>Marketplace de TCG HUNT: recorrido de ejemplo</title>
-<meta name="claude:search" content="Prototipo clicable del marketplace de TCG HUNT para jugar con el recorrido completo: el inicio con tres formas de entrada, el marketplace, tres tiendas de ejemplo con su propio estilo, la ficha de una pieza, el carrito único y el panel Mi vitrina. Tiendas, precios y certificados son de ejemplo; no se cobra nada.">
+<meta name="claude:search" content="Prototipo clicable del marketplace de TCG HUNT para jugar con el recorrido completo: el inicio con cuatro formas de entrada (A, B, C y A + B), el marketplace, tres tiendas de ejemplo con su propio estilo, la ficha de una pieza, el carrito único y el panel Mi vitrina. Tiendas, precios y certificados son de ejemplo; no se cobra nada.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <style>
@@ -710,6 +710,13 @@ a.wm{color:inherit}
 .seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
 .seg button[aria-pressed=true]{background:#f1f0f5;color:#17171c;box-shadow:none}
 .draft .dbtn{min-height:44px}
+.seglab{font:600 12px var(--sans);color:#d6d5de}
+.seglab{flex:none}
+@media(max-width:559px){.seglab{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.draft .ctl{flex-wrap:nowrap}.seg{flex:1 1 0}.draft .dbtn{flex:none;padding:0 10px}}
+.seg button[data-entry-btn=ab]{flex:1.6}
+[data-entry=ab] .band .logos,[data-entry=ab] .band h2+p{display:none}
+[data-entry=ab] .band.b-hero{padding:20px 0 22px}
+@media(min-width:768px){[data-entry=ab] .band .wrap{grid-template-columns:1fr auto}}
 .hd nav .flash{background:#fff3c4;box-shadow:inset 0 0 0 2px var(--tred);animation:fl 1s 3}
 @keyframes fl{50%{background:#ffe27a}}
 @media(prefers-reduced-motion:reduce){.hd nav .flash{animation:none}}
@@ -882,12 +889,14 @@ a.wm{color:inherit}
 
 <div id="app">
  <div class="draft">
-  <p class="note">Borrador: tiendas, precios y certificados de ejemplo. No se cobra nada. Prueba las tres formas de entrar al marketplace.</p>
+  <p class="note">Borrador: tiendas, precios y certificados de ejemplo. No se cobra nada. Prueba las formas de entrar, solas o combinadas.</p>
   <div class="ctl">
-   <div class="seg" role="group" aria-label="Forma de entrada al marketplace desde el inicio">
-    <button type="button" data-entry-btn="a" aria-pressed="true" aria-label="Entrada A: menú y tiendas a media página (recomendada)">Entrada A</button>
-    <button type="button" data-entry-btn="b" aria-pressed="false" aria-label="Entrada B: franja bajo el hero">Entrada B</button>
-    <button type="button" data-entry-btn="c" aria-pressed="false" aria-label="Entrada C: discreta, solo menú y Vendido por">Entrada C</button>
+   <span class="seglab" id="seglab">Entrada</span>
+   <div class="seg" role="group" aria-labelledby="seglab">
+    <button type="button" data-entry-btn="a" aria-pressed="true" aria-label="Entrada A: menú y tiendas a media página (recomendada)">A</button>
+    <button type="button" data-entry-btn="b" aria-pressed="false" aria-label="Entrada B: franja bajo el hero">B</button>
+    <button type="button" data-entry-btn="c" aria-pressed="false" aria-label="Entrada C: discreta, solo menú y Vendido por">C</button>
+    <button type="button" data-entry-btn="ab" aria-pressed="false" aria-label="Entrada A más B combinadas: franja bajo el hero y tiendas a media página">A + B</button>
    </div>
    <a class="dbtn" href="#mi-vitrina">Soy vendedor</a>
   </div>
@@ -1063,7 +1072,7 @@ function viewHome(){
   <div class="h-ggrid">${GEMS.map(gemTile).join('')}</div></section>
  <section class="h-how" aria-labelledby="hT"><div class="h-gh"><h2 id="hT">Cómo funciona la bóveda</h2><span class="eyebrow">Custodia en bóveda</span></div>
   <div class="h-steps">${[['Compras con las cuentas claras','Cada carta muestra su condición y su precio de venta. En el checkout ves el desglose completo antes de pagar.'],['Se quedan en tu bóveda','Guardadas bajo resguardo, con el valor de tu colección actualizado carta por carta.'],['Pides el envío cuando quieras','Todo lo que acumulaste sale junto, en un solo envío.']].map(([t,b],i)=>`<div class="h-step"><span class="n">0${i+1}</span><p class="t">${t}</p><p class="b">${b}</p></div>`).join('')}</div></section>
- <div class="h-sell"><div class="h-vl" aria-hidden="true"><span>BUYLIST</span></div><div class="h-sb"><h2>Convierte tus repetidas en dinero</h2><p>Cotizamos tu lista con el valor de mercado del día como referencia. Tú envías, nosotros comprobamos la condición NM y te transferimos.</p></div><div class="h-sc"><button class="h-red" type="button" data-todo>Cotizar mi lista gratis</button></div></div>
+ <div class="h-sell"><div class="h-vl" aria-hidden="true"><span>BUYLIST</span></div><div class="h-sb"><h2>Convierte tus repetidas en dinero</h2><p>Cotizamos tu lista con el valor de mercado del día como referencia. Tú envías, nosotros verificamos la condición NM y te transferimos.</p></div><div class="h-sc"><button class="h-red" type="button" data-todo>Cotizar mi lista gratis</button></div></div>
  <section class="h-note" aria-labelledby="nT"><p class="eyebrow" id="nT"><span class="ast">*</span> Nota sobre el valor estimado si se gradea</p><p class="h-nh">Información ilustrativa. No es una valuación de esta carta.</p>
   <p><b>Las cifras de PSA 10 son un dato de referencia de mercado sobre ese modelo de carta ya gradeado por terceros.</b> Se muestran para ilustrar cómo se comporta el mercado, nada más.</p>
   <p><b>No reflejan ni evalúan el estado de la carta que estás comprando.</b> Vendemos esta carta como raw (sin gradear) en Near Mint según nuestro propio estándar de condición, que es una cosa distinta de un grado de PSA.</p>
@@ -1289,12 +1298,12 @@ function tagIn(){const el=$('#inTag'),t=el.value,er=$('#errTag');$('#tagN').text
  er.innerHTML='';el.classList.remove('bad');el.removeAttribute('aria-invalid');mine.tag=t.trim();$$('.sty .id p').forEach(p=>p.textContent=mine.tag)}
 function setEntry(v){document.body.dataset.entry=v;$$('[data-entry-btn]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.entryBtn===v)));try{localStorage.setItem('tcgh-entry',v)}catch(x){}}
 function reveal(){const v=document.body.dataset.entry;
- if(v==='a'||v==='b'){const el=$(v==='a'?'.msec':'.band');if(el)window.scrollTo(0,Math.max(0,el.getBoundingClientRect().top+scrollY-76))}
+ if(v==='a'||v==='b'||v==='ab'){const el=$(v==='a'?'.msec':'.band');if(el)window.scrollTo(0,Math.max(0,el.getBoundingClientRect().top+scrollY-76))}
  else{window.scrollTo(0,0);const bg=$('[data-burger]'),nav=$('#nav');if(nav&&getComputedStyle(bg).display!=='none'){nav.classList.add('open');bg.setAttribute('aria-expanded','true')}
   const l=$('#nav a[href="#marketplace"]');if(l){l.classList.add('flash');setTimeout(()=>l.classList.remove('flash'),3200)}}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-entry-btn]');if(!b)return;setEntry(b.dataset.entryBtn);
  if(S.route==='home')reveal();else{S.reveal=true;location.hash='#home'}});
-try{const v=localStorage.getItem('tcgh-entry');if(v&&['a','b','c'].includes(v))setEntry(v)}catch(x){}
+try{const v=localStorage.getItem('tcgh-entry');if(v&&['a','b','c','ab'].includes(v))setEntry(v)}catch(x){}
 
 /* ===== inclinación y brillo ===== */
 let cur=null,sx=0,sy=0;
