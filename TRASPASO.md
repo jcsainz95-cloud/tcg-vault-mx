@@ -31,10 +31,11 @@ que traer esta rama).
   aprobó con observaciones en las dos, con C-A CERRADO** (`seguridad-lead` @`73065d92`: 24/24, 0 medios o
   más; `qa` @`ccbd0d2f`: integración 308/308, `off` = producción). Deuda con fecha 2027-01-31 (backend):
   EV-S8 residual, C-B, EV-S10, EV-S11, O1/H7, O4 y la prueba propia de A22 (i). Detalle en
-  `docs/STATUS.md` y PENDIENTES `PRECIO-LIBERA-BASURA`. **Sigue: PR `claude/exciting-mayer-kcarzm →
-  production`** (su botón; si no aparece abierta en `gh api …/pulls?state=open`, abrirla con el cuerpo en
-  lenguaje llano), vigilarla con `subscribe_pr_activity` y avisarle cuando esté en verde.
-  Producción sigue sin tocar hasta que él publique.
+  `docs/STATUS.md` y PENDIENTES `PRECIO-LIBERA-BASURA`. **PUBLICADO: el dueño fusionó la #204 el
+  2026-12-20 a las 17:15 UTC (`production` = `fe1e9446`; Railway y Vercel success, health 200, la ruta nueva
+  del admin responde 401 sin sesión; detalle en HECHOS).** Nace en «Vigilando»: hoy no cambia precios.
+  **Falta comprobar el encendido** (≈ 2-3 días: correo de vista previa tras la 1.ª corrida válida, «Activa»
+  tras la 2.ª) y entonces el Umbreon. La rama de trabajo se borró al fusionar; se recrea desde `production`.
   Verificación sin dueño: `POST /buylist/quote/batch` público del Umbreon (cardId en PENDIENTES
   `PRECIO-LIBERA-BASURA`; hoy `marketMxnCents` 7,671,395; esperado ≈ 749.40 USD × tipo de cambio).
   Lotes 2-3 de §PPT-MEMORIA-TECHO **cancelados con medición** (no habrían arreglado sus cartas); M3/M10 ya no
