@@ -23,15 +23,17 @@ que traer esta rama).
   **L1 construido y en origin:** backend `faffb1ee` (18 ficheros; regla en
   `backend/src/modules/shipments/insurance.ts`) y frontend `70ae724c` (bloque «Seguro de envío» en Ajustes →
   Envíos y línea en «Capturar guía»). Comprobado por el orquestador: 3 suites / 87 pruebas del seguro en
-  verde, `check-doc-size` rc 0, gitleaks limpio. **En curso (lanzadas 2026-12-20 ~19:15 UTC, en paralelo, SHA
-  fijo `faffb1ee`):** compuertas `qa` y `seguridad-lead`. Se les pidió en concreto: snapshot del umbral gratis
-  sin `insuranceSource` (SD-7), SD-14 parcial, pruebas existentes fijadas a `tiers`, texto «la guía se captura
-  a mano» sobre el tope, 390 px, integridad del token y la caché, fila corrupta en ajustes, tope sin máximo.
-  **Después:** si alguna rechaza, el hallazgo vuelve a su rol dueño y se repite la compuerta; con las dos en
-  verde ⇒ PR a `production` (qué entra, sin migración, cómo se revierte, qué revisar) y vigilarla ⇒ botón del
-  dueño ⇒ **L2** (job diario que mantiene la curva; obligatorio por la regla AUTO). Pendiente para el dueño:
-  si quiere subir el tope de MX$10,000 (falta saber cuánto paga la paquetería en un siniestro) y el dato del
-  salto de +MX$70 al pasar de MX$5,000.
+  verde, `check-doc-size` rc 0, gitleaks limpio. **Compuertas sobre `faffb1ee` (2026-12-20):** `seguridad-lead`
+  APROBADO CON OBSERVACIONES (`98280c6a`; 0 críticos/altos) y `qa` APROBADO CON CONDICIONES (`d36a24b8`; en la
+  pila real un carrito de MX$2,600 pasa de MX$329 a MX$189 de envío: el seguro baja de MX$170 a MX$30).
+  **En curso:** `backend` corrige la condición C1 (`backend/test/integration/dyn-listing-price-dials.e2e-spec.ts`
+  roja por no conocer los ajustes nuevos) y corre las 309 suites de integración; `frontend` corrige M1 (el
+  texto del 409 `insurance_tier` mandaba a «añadir un escalón», falso en el modo nuevo). **Después:** `git
+  status`/`git log`, compuertas del delta (reanudar a las mismas dos), PR a `production` (qué entra, sin
+  migración, cómo se revierte, qué revisar) y vigilarla ⇒ botón del dueño ⇒ **L2** (job diario de la curva,
+  obligatorio por la regla AUTO, más lo aplazado: fila `SEGURO-DIN-DEUDA` de PENDIENTES). Pendiente para el
+  dueño: un techo fijo para «Seguro máximo» (hoy no tiene), si quiere subir el tope de MX$10,000 (falta saber
+  cuánto paga la paquetería en un siniestro) y el dato del salto de +MX$70 al pasar de MX$5,000.
 - **MARKETPLACE, solo diseño (§MARKETPLACE-PROV).** **NO construir hasta su «sí» explícito** (rige «Todavía no
   arranques», HECHOS 2026-11-22); sin dinero real hasta contador y abogado. Estado:
   - Prototipo navegable `docs/mockups/marketplace/recorrido.html` (5.3 MB: nunca `Read` completo): home real,
@@ -55,12 +57,16 @@ que traer esta rama).
     (2026-12-20): «Todos son correos no tiene un pequeño panel ? Reducido de de nosotros para subir inventario
     bajarlo, preparación de pedidos etc ?»** El panel existe y se navega (barra Inicio · Piezas · Ventas ·
     Cobros · Todo), pero la entrada lo escondía: botón rojo «Abrir los 39 correos» y un bloque de andamiaje
-    encima de cada pantalla. **En curso:** `frontend` cambia la entrada (tres tarjetas: panel / correos / etapa
-    por etapa), añade el modo «como lo ve el vendedor» a pantalla completa con menú «Más» y deja jugables
-    subir, bajar y preparar un pedido. Al recibirlo: medir (texto de pantallas y correos sin cambios,
-    `check-doc-size`), `push` y actualizar la página privada. **Falta su opinión** y la entrada (A, B, C o
-    A + B). Hueco de diseño avisado al dueño: no hay carga de muchas piezas de un jalón (es pieza por pieza).
-    Avisos: hay piezas BGS de ejemplo (BGS llega en F3); el nombre del evento de E35 es inventado.
+    encima de cada pantalla. **Corregido y entregado (`4e57ea96` + `78104816`, 1,359 líneas; página privada
+    actualizada):** tres tarjetas de entrada (panel / correos / etapa por etapa), modo «como lo ve el
+    vendedor» a pantalla completa (`#p-…`) con menú «Más», y subir, bajar y preparar un pedido se juegan de
+    corrido con la pieza o la venta que se tocó. Medido a 390 y 1280 px: 0 desbordes, 0 errores, 0 peticiones
+    externas, texto del modo ficha idéntico en 133/133 vistas. Rareza conocida: retirar el Charizard y volver
+    a publicar no lo regresa a la lista hasta recargar. **Falta su opinión** y la entrada (A, B, C o A + B).
+    **Dos preguntas abiertas al dueño (sin respuesta):** (1) carga por lista para cartas sueltas (hoy el
+    diseño es pieza por pieza; se la recomendé); (2) el correo E07 «Tu pieza ya está publicada» en un solo
+    resumen diario en vez de uno por pieza (se lo recomendé). Con su respuesta: `arquitecto` (catálogo) y
+    luego maqueta. Avisos: hay piezas BGS de ejemplo (BGS llega en F3); el evento de E35 es inventado.
 - **Prueba intermitente en CI (no afecta a la tienda).** `frontend/e2e/measurement-on.spec.ts:768` (es) falla
   ~3 % (3 veces en ~101 corridas desde el 2026-12-16; un re-run la deja verde). `frontend` NO la reprodujo
   (0/150 aislada, 0/9 suite completa). Fila `E2E-MED-LOAD` de PENDIENTES reescrita (`c92bd3f4`) con hipótesis
