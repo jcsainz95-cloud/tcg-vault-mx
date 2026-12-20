@@ -22,8 +22,9 @@ que traer esta rama).
   (contrato @ `959ae90`; backend `9ba52c4` + `846df41` + `d7deb282`; frontend `fb60c0d`). **La segunda compuerta
   (2026-12-20, sobre `d7deb282`) tampoco pasó:** `qa` aprobó con observaciones, pero `seguridad-lead` RECHAZÓ por
   un hueco nuevo y alto (EV-S7: el día que salta el fusible, una carta normal ayer y disparada hoy se publicaba
-  disparada); los 5 primeros huecos quedaron cerrados. **Ronda D en curso:** arquitecto precisa PE-14/A19 ∥
-  backend corrige EV-S7, EV-S8, EV-S9 y O2; después TERCERA compuerta sobre el delta. Detalle en
+  disparada); los 5 primeros huecos quedaron cerrados. **Ronda D hecha** (contrato `27930d3a`, backend
+  `b022a82a`: EV-S7, EV-S8, EV-S9 y O2) **y TERCERA compuerta en curso** (2026-12-20, `qa` ∥ `seguridad-lead`,
+  delta `d7deb282..b022a82a`; agentes `a6b463f44071c8c59` y `aa9498a886a52b925`). Detalle en
   `docs/STATUS.md` y PENDIENTES `PRECIO-LIBERA-BASURA`. Si aprueban: PR a `production` (su botón) y vigilarla.
   Producción sigue sin tocar hasta que él publique.
   Verificación sin dueño: `POST /buylist/quote/batch` público del Umbreon (cardId en PENDIENTES
