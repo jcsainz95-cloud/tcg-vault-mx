@@ -14,8 +14,8 @@
 - **Errores**: `{ "error": { "code": "…", "message": "…", "details": {} } }`. Códigos en `backend/src/common/error-codes.ts`.
   Fallo transitorio de BD ⇒ `503 BUSY_TRY_AGAIN`. Throttle ⇒ `429`. Card Show: `403 REGISTRO_CERRADO`, `401 MOSTRADOR_LINK_INVALID`.
 - **Webhooks Stripe**: `POST /webhooks/stripe` (público, firma obligatoria, idempotente por id de evento; eventos suscritos en `security/stripe-webhook-events.txt`).
-- **Enums/DTOs**: `backend/prisma/schema.prisma`, `backend/src/common/enum-values.ts` y `backend/src/modules/<módulo>/dto/`. `CardShowLeadSource` = `cta_hero|cta_mesas|cta_patrocinio|header|notify_next`.
-- LAK/SPEI: `docs/API_CONTRACT_LAK_SPEI.md`.
+- **Enums/DTOs**: `backend/prisma/schema.prisma`, `backend/src/common/enum-values.ts` y `backend/src/modules/<módulo>/dto/`.
+- LAK/SPEI: `docs/API_CONTRACT_LAK_SPEI.md` · seguro de envío dinámico (sustituye §M4-SHIP.19.19.5): `docs/API_CONTRACT_SEGURO_DINAMICO.md`.
 ## 1. Endpoints por módulo
 ### accessories
 - GET `/accessories` · público
