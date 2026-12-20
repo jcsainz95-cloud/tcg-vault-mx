@@ -142,6 +142,55 @@ describe('💰 §SEGURO-DIN L1 — la guía sigue el valor real', () => {
       const g = await h.api('GET', '/admin/settings', { token: db.adminToken });
       expect(g.body).toMatchObject({ shippingInsuranceStepCents: 50000, shippingInsuranceCapCents: 1000000 });
     });
+    describe('curva automática (§3, PS-161): igual a la vigente se ignora; distinta ⇒ 422', () => {
+      const curveRow = () => h.prisma.configSetting.findUnique({ where: { key: 'shipping_insurance_curve_auto' } });
+      const curveAudits = async () =>
+        (await h.prisma.auditLog.findMany({ where: { action: 'settings.update', entityType: 'ConfigSetting' } })).filter((a) => JSON.stringify(a.after ?? {}).includes('shippingInsuranceCurveAuto')).length;
+      const current = async () => (await h.api('GET', '/admin/settings', { token: db.adminToken })).body.shippingInsuranceCurveAuto as any[];
+
+      it('formulario ENTERO del GET (curva igual) ⇒ 200, otra clave se escribe, la curva ni se crea ni se audita', async () => {
+        const form = (await h.api('GET', '/admin/settings', { token: db.adminToken })).body;
+        const rowBefore = await curveRow();
+        const auditsBefore = await curveAudits();
+        try {
+          const r = await put({ ...form, shippingInsuranceStepCents: 40000 }, db.adminToken);
+          expect(r.status).toBe(200);
+          expect((await h.api('GET', '/admin/settings', { token: db.adminToken })).body.shippingInsuranceStepCents).toBe(40000);
+          expect(await curveRow()).toEqual(rowBefore);
+          expect(await curveAudits()).toBe(auditsBefore);
+        } finally {
+          await put({ shippingInsuranceStepCents: 50000 }, db.adminToken);
+        }
+      });
+      it('solo la curva igual (y reordenada) ⇒ 200 sin escribir', async () => {
+        const c = await current();
+        const rowBefore = await curveRow();
+        expect((await put({ shippingInsuranceCurveAuto: c }, db.adminToken)).status).toBe(200);
+        expect((await put({ shippingInsuranceCurveAuto: [...c].reverse() }, db.adminToken)).status).toBe(200);
+        expect(await curveRow()).toEqual(rowBefore);
+      });
+      it('curva distinta (campo cambiado, punto de menos, de más, no arreglo) ⇒ 422 y NADA del mismo PUT se escribe', async () => {
+        const c = await current();
+        const changed = c.map((p, i) => (i === 3 ? { ...p, costCents: p.costCents + 1 } : p));
+        const variants = [changed, c.slice(1), [...c, { coverageCents: 1_050_000, costCents: 18000, measuredAt: '2026-12-20' }], 'x', {}];
+        for (const v of variants) {
+          const r = await put({ shippingInsuranceStepCents: 30000, shippingInsuranceCurveAuto: v }, db.adminToken);
+          expect(r.status).toBe(422);
+        }
+        const g = (await h.api('GET', '/admin/settings', { token: db.adminToken })).body;
+        expect(g.shippingInsuranceStepCents).toBe(50000);
+        expect(g.shippingInsuranceCurveAuto).toEqual(c);
+        expect(await curveAudits()).toBe(0);
+      });
+      it('operador con la curva (igual o distinta) ⇒ 403 y nada se escribe', async () => {
+        const c = await current();
+        const rowBefore = await curveRow();
+        expect((await put({ shippingInsuranceCurveAuto: c }, db.opToken)).status).toBe(403);
+        expect((await put({ shippingInsuranceCurveAuto: [] }, db.opToken)).status).toBe(403);
+        expect(await curveRow()).toEqual(rowBefore);
+      });
+    });
+
     it('super_admin cambia el paso ⇒ 200, auditado (settings.update), y la guía lo usa (D por el nuevo paso)', async () => {
       try {
         const r = await put({ shippingInsuranceStepCents: 20000 }, db.adminToken);

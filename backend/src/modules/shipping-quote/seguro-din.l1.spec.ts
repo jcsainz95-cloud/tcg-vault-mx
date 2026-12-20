@@ -16,7 +16,7 @@ import {
 } from '../shipments/insurance';
 import { SETTING_DEFAULTS, SETTING_DTO_MAP, SETTING_VALIDATORS, SettingKey, SettingKeyType } from '../settings/settings.constants';
 import { SettingsService } from '../settings/settings.service';
-import { DEFAULT_SHIPPING_INSURANCE_CURVE_AUTO, DEFAULT_SHIPPING_INSURANCE_TIERS } from '../settings/shipping-dials';
+import { DEFAULT_SHIPPING_INSURANCE_CURVE_AUTO, DEFAULT_SHIPPING_INSURANCE_TIERS, sameInsuranceCurve } from '../settings/shipping-dials';
 import { MTY_ENVELOPE } from './fixtures';
 import { MemoryShipQuoteCache } from './ship-quote-cache';
 import { MemoryShipQuoteControl } from './ship-quote-control';
@@ -124,6 +124,29 @@ describe('SD-20 — ajustes: nombres fijos (frontend), defectos, rangos, curva s
     expect(() => svc.validatePayload({ shippingInsuranceCurveAuto: DEFAULT_SHIPPING_INSURANCE_CURVE_AUTO })).toThrow();
     expect(() => svc.validatePayload({ shippingInsuranceCurveAuto: [] })).toThrow();
     expect(svc.validatePayload({ shippingInsuranceMode: 'tiers', shippingInsuranceStepCents: 20_000 })).toHaveLength(2);
+  });
+});
+
+describe('SD-20 — sameInsuranceCurve (PS-161: la curva igual a la vigente se ignora; la distinta, no)', () => {
+  const cur = DEFAULT_SHIPPING_INSURANCE_CURVE_AUTO;
+  const clone = () => cur.map((p) => ({ ...p }));
+  it('igual y reordenada ⇒ true', () => {
+    expect(sameInsuranceCurve(clone(), cur)).toBe(true);
+    expect(sameInsuranceCurve(clone().reverse(), cur)).toBe(true);
+  });
+  it('un punto de más o de menos, un campo cambiado o extra, o no arreglo ⇒ false', () => {
+    expect(sameInsuranceCurve(clone().slice(1), cur)).toBe(false);
+    expect(sameInsuranceCurve([...clone(), { coverageCents: 1_050_000, costCents: 1, measuredAt: '2026-12-20' }], cur)).toBe(false);
+    for (const f of ['coverageCents', 'costCents'] as const) {
+      const c = clone();
+      c[3] = { ...c[3], [f]: c[3][f] + 1 };
+      expect(sameInsuranceCurve(c, cur)).toBe(false);
+    }
+    const d = clone();
+    d[0] = { ...d[0], measuredAt: '2026-12-21' };
+    expect(sameInsuranceCurve(d, cur)).toBe(false);
+    expect(sameInsuranceCurve(clone().map((p) => ({ ...p, extra: 1 })), cur)).toBe(false);
+    for (const bad of [null, undefined, {}, 'x', 5, []]) expect(sameInsuranceCurve(bad, cur)).toBe(false);
   });
 });
 

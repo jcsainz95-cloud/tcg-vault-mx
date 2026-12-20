@@ -114,7 +114,27 @@ export function validateInsuranceCap(v: unknown): string | null {
   return isInt(v) && v >= 100 ? null : 'must be an integer >= 100 (cents)';
 }
 
-/** `shipping_insurance_curve_auto` la escribe SOLO el job (L2): ningún humano, ni por `PUT /admin/settings`. */
+/**
+ * §SEGURO-DIN §3 (línea de `curve_auto`): ¿`candidate` es la MISMA curva que la vigente? Mismos puntos con los 3 campos
+ * (`coverageCents`, `costCents`, `measuredAt`); el orden es irrelevante. Cualquier otra forma (no arreglo, punto de más o de menos,
+ * campo cambiado o extra) ⇒ `false`. Lo usa `PUT /admin/settings` para IGNORAR la curva igual (formulario entero) y rechazar la distinta.
+ */
+export function sameInsuranceCurve(candidate: unknown, current: unknown): boolean {
+  const canon = (v: unknown): string[] | null => {
+    if (!Array.isArray(v)) return null;
+    const rows: string[] = [];
+    for (const p of v) {
+      if (!isPlainObject(p) || Object.keys(p).sort().join(',') !== 'costCents,coverageCents,measuredAt') return null;
+      rows.push(JSON.stringify([p.coverageCents, p.costCents, p.measuredAt]));
+    }
+    return rows.sort();
+  };
+  const a = canon(candidate);
+  const b = canon(current);
+  return a !== null && b !== null && a.length === b.length && a.every((r, i) => r === b[i]);
+}
+
+/** `shipping_insurance_curve_auto` la escribe SOLO el job (L2): ningún humano. En `PUT /admin/settings` la igual a la vigente se ignora antes de validar (`sameInsuranceCurve`); cualquier otra llega aquí ⇒ 422. */
 export function rejectInsuranceCurveWrite(): string {
   return 'read-only: written only by the insurance-curve-refresh job';
 }

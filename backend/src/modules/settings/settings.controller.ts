@@ -5,6 +5,7 @@ import { MoneyOut } from '../../common/decorators/money-out.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { canonicalJson, SettingsService } from './settings.service';
 import { ownerOnlyDtoKey, SettingKey } from './settings.constants';
+import { sameInsuranceCurve } from './shipping-dials';
 import { isOwnerAccount, OWNER_SELECT } from '../spend-alerts/owner';
 import { StaffControlAlertsService } from '../spend-alerts/staff-control.service';
 import {
@@ -93,7 +94,14 @@ export class SettingsController {
     @CurrentUser('id') userId: string,
     @CurrentUser('role') role: Role,
   ) {
-    this.settings.validatePayload(body ?? {});
+    body = body ?? {};
+    // §SEGURO-DIN §3: la curva automática es de solo lectura. IGUAL a la vigente (formulario entero) ⇒ se descarta antes de validar, sin
+    // escribir ni auditar; DISTINTA ⇒ la validación por clave la rechaza (422) y nada se escribe.
+    if (Object.prototype.hasOwnProperty.call(body, 'shippingInsuranceCurveAuto') && sameInsuranceCurve(body.shippingInsuranceCurveAuto, await this.settings.get(SettingKey.SHIPPING_INSURANCE_CURVE_AUTO))) {
+      body = Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'shippingInsuranceCurveAuto'));
+      if (Object.keys(body).length === 0) return this.settings.getAllDto();
+    }
+    this.settings.validatePayload(body);
     const before = await this.settings.getAllDto();
     // Solo se pregunta «¿es el dueño?» si el cuerpo trae alguna clave del dueño: el resto de diales no cambia de conducta.
     const ownerKeys = Object.keys(body).filter((k) => ownerOnlyDtoKey(k));

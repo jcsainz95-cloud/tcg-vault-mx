@@ -270,6 +270,8 @@ describe('E2E — DYN-B17: completitud de PRICE_AFFECTING_SETTING_KEYS (§DYN.5.
       if (SOLO_LECTURA.includes(key)) {
         expect(SETTING_VALIDATORS[key](current)).not.toBeNull(); // ni su propio valor vigente se acepta por la puerta humana
         expect(() => settings.validatePayload({ shippingInsuranceCurveAuto: current })).toThrow();
+        // PS-161: la curva IGUAL a la vigente se ignora en `PUT /admin/settings` (no-op, probado en seguro-din-l1); aquí, a nivel de servicio, el rechazo es absoluto y un valor DISTINTO tampoco pasa.
+        expect(() => settings.validatePayload({ shippingInsuranceCurveAuto: [] })).toThrow();
         continue;
       }
       const cands = candidates(key, current);
