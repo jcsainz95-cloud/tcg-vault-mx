@@ -10,6 +10,8 @@ que traer esta rama).
 ## 1 · Abierto ahora
 - **Sin PR abierta.** Última publicada: jcsainz95-cloud/tcg-vault-mx#205 (§SEGURO-DIN L1), fusionada por el dueño
   el 2026-12-20 22:26:31 UTC (`production` = `d2b80cc3`; 103/103 revisiones en verde sobre `b3a755d9`; HECHOS).
+  Revisiones posteriores a la fusión sobre `d2b80cc3` (medido 2026-12-20 23:17 UTC, una sola vez): 67 en total,
+  57 en verde, 10 omitidas (las mismas 10 que en `fe1e9446`: staging y promoción) y 0 en rojo; nada pendiente.
   La rama de sesión es `production` más las notas del orquestador posteriores.
 - **SEGURO DE ENVÍO DINÁMICO (§SEGURO-DIN; orden del dueño 2026-12-20, dinero): L1 PUBLICADO, falta L2.** Su
   queja: «por un pedido de 2.5k me cotizas el de 10 elevando las guías». Antes: dos escalones (MX$2,500 ⇒ MX$25
