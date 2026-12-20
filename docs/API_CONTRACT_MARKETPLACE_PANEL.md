@@ -49,7 +49,7 @@ Pie fijo: «Cómo trabajamos» (P05). Botón = ruta de §1.
 | E10 | Vendiste una pieza: confírmala en 12 horas | venta pagada | pieza y neto; sin confirmar se cancela y cuenta como falta | P21 | L5 | D :340 |
 | E11 | Te quedan 3 horas para confirmar tu venta | faltan 3 h | única señal; después se cancela | P21 | L5 | P |
 | E12 | Tu guía está lista: envía en 2 días hábiles | confirma | descarga la guía; foto del paquete con la guía pegada; plazo | P21 | L5 | D :340,346 |
-| E13 | Mañana vence el plazo para enviar tu venta | faltan 4 h | descarga, empaca, sube foto | P21 | L5 | P |
+| E13 | Te quedan 4 horas para enviar tu venta | faltan 4 h para el plazo de envío | descarga, empaca, sube foto | P21 | L5 | P |
 | E14 | Venta cancelada: no se confirmó a tiempo | 12 h sin confirmar | reembolso al cliente; falta de 1 punto; tus puntos | P23 | L5 | D :339,340 |
 | E15 | Venta cancelada: no se envió a tiempo | 2 días hábiles sin envío | reembolso; falta de 1 punto | P23 | L5 | D :339,340 |
 | E16 | Venta cancelada sin falta | paquetería retrasada, o cancelación nuestra | no suma falta; pieza vuelve a en vivo o se retira | P20 | L5 | P |
