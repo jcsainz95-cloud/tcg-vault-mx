@@ -23,8 +23,13 @@ que traer esta rama).
   (2026-12-20, sobre `d7deb282`) tampoco pasó:** `qa` aprobó con observaciones, pero `seguridad-lead` RECHAZÓ por
   un hueco nuevo y alto (EV-S7: el día que salta el fusible, una carta normal ayer y disparada hoy se publicaba
   disparada); los 5 primeros huecos quedaron cerrados. **Ronda D hecha** (contrato `27930d3a`, backend
-  `b022a82a`: EV-S7, EV-S8, EV-S9 y O2) **y TERCERA compuerta en curso** (2026-12-20, `qa` ∥ `seguridad-lead`,
-  delta `d7deb282..b022a82a`; agentes `a6b463f44071c8c59` y `aa9498a886a52b925`). Detalle en
+  `b022a82a`: EV-S7, EV-S8, EV-S9 y O2) **y la TERCERA compuerta (2026-12-20) aprobó con observaciones en las
+  dos** (`seguridad-lead` @`98a68326`, `qa` @`588e333c`), con un hallazgo medio nuevo, C-A: si el proveedor
+  manda una carta sin `high`, pierde su veredicto guardado y vuelve a salir con el precio inflado (hoy 0 de
+  45,849 filas). **El orquestador decidió cerrarlo antes de publicar: RONDA E EN CURSO** (contrato precisado
+  en `d541da2b`, «clase efectiva», A22; `backend` `aeb3b71b68c00f988` lanzado; después CUARTA compuerta `qa`
+  `a6b463f44071c8c59` ∥ `seguridad-lead` `aa9498a886a52b925` sobre el delta `b022a82a..HEAD`). Deuda fuera de
+  la ronda (2027-01-31): EV-S8 residual, C-B, EV-S10, EV-S11, O1/H7. Detalle en
   `docs/STATUS.md` y PENDIENTES `PRECIO-LIBERA-BASURA`. Si aprueban: PR a `production` (su botón) y vigilarla.
   Producción sigue sin tocar hasta que él publique.
   Verificación sin dueño: `POST /buylist/quote/batch` público del Umbreon (cardId en PENDIENTES
