@@ -19,10 +19,13 @@ que traer esta rama).
   de precio»)**; no eligió entre precio anunciado (`listado`, como su app) y venta más alta (`alto`): rige
   `listado`. **L1 construido (`2ab76d7`); la primera compuerta NO pasó** (`seguridad-lead` RECHAZADO: un
   escritor de precios se saltaba la regla, más 4 medios; `qa` con observaciones). **Corrección hecha y subida**
-  (contrato @ `959ae90`; backend `9ba52c4` + `846df41` + `d7deb282`; frontend `fb60c0d`) y **segunda compuerta
-  `qa` ∥ `seguridad-lead` en curso desde 2026-12-20 sobre `d7deb282`**; detalle en `docs/STATUS.md` y en
-  PENDIENTES `PRECIO-LIBERA-BASURA`. Si aprueban: PR a `production` (su botón) y vigilarla. Si rechazan: el
-  hallazgo vuelve a su rol y se repite la compuerta. Producción sigue sin tocar hasta que él publique.
+  (contrato @ `959ae90`; backend `9ba52c4` + `846df41` + `d7deb282`; frontend `fb60c0d`). **La segunda compuerta
+  (2026-12-20, sobre `d7deb282`) tampoco pasó:** `qa` aprobó con observaciones, pero `seguridad-lead` RECHAZÓ por
+  un hueco nuevo y alto (EV-S7: el día que salta el fusible, una carta normal ayer y disparada hoy se publicaba
+  disparada); los 5 primeros huecos quedaron cerrados. **Ronda D en curso:** arquitecto precisa PE-14/A19 ∥
+  backend corrige EV-S7, EV-S8, EV-S9 y O2; después TERCERA compuerta sobre el delta. Detalle en
+  `docs/STATUS.md` y PENDIENTES `PRECIO-LIBERA-BASURA`. Si aprueban: PR a `production` (su botón) y vigilarla.
+  Producción sigue sin tocar hasta que él publique.
   Verificación sin dueño: `POST /buylist/quote/batch` público del Umbreon (cardId en PENDIENTES
   `PRECIO-LIBERA-BASURA`; hoy `marketMxnCents` 7,671,395; esperado ≈ 749.40 USD × tipo de cambio).
   Lotes 2-3 de §PPT-MEMORIA-TECHO **cancelados con medición** (no habrían arreglado sus cartas); M3/M10 ya no
