@@ -3347,8 +3347,10 @@
           "options": {
             "package": "Va en: {label} · {length}×{width}×{height} cm · {kg} kg",
             "changePackage": "Cambiar empaque",
-            "insurance": "Asegurado por {coverage}. El seguro cuesta {cost} y ya va dentro de cada precio.",
-            "insuredValue": "Lo que va en la caja vale {value}.",
+            "insuranceLine": "Asegurado {declared} (valor {value}) · seguro {cost} · fuente {source}",
+            "insuranceLineNoRate": "Asegurado {declared} (valor {value}) · seguro {cost}",
+            "insuranceSourceQuote": "cotización",
+            "insuranceSourceTier": "curva de respaldo",
             "charged": "Cobrado al cliente por el envío: {gross} ({net} sin IVA).",
             "validUntil": "Precios válidos hasta {datetime}.",
             "incomplete": "Skydropx no terminó de cotizar en 20 segundos: estas son las opciones que alcanzó a dar.",
@@ -3458,8 +3460,8 @@
           "error": {
             "labelPurchaseDisabled": "La compra de guías está desactivada. No se cobró nada. Se activa en «Configuración › Envíos»; mientras, captura la guía a mano.",
             "providerOff": "Skydropx está apagado en «Configuración». No se cotizó ni se compró nada. Captura la guía a mano.",
-            "insuranceTier": "Lo que va en la caja vale {insuredValue} y el seguro configurado cubre hasta {maxCoverage}. Sin un escalón que lo cubra no se cotiza ni se compra (todo paquete va asegurado). Captura la guía a mano y asegúralo en el panel de Skydropx.",
-            "insuranceTierAdmin": "Añade un escalón en «Configuración › Envíos».",
+            "insuranceTier": "Este paquete vale {insuredValue} y el seguro máximo es {maxCoverage}. Todo paquete va asegurado, así que no se cotiza ni se compra. Captura la guía a mano y asegúralo en el panel de Skydropx.",
+            "insuranceTierAdmin": "Sube «Seguro máximo» en «Configuración › Envíos» (si usas «Por niveles, como antes», añade un nivel que lo cubra).",
             "allowSpend": "La compra de guías no está habilitada en este servidor. No se cobró nada. Captura la guía a mano.",
             "origin": "Falta la dirección de origen en «Configuración › Envíos». No se cotizó nada.",
             "packages": "No hay un empaque activo con código de Skydropx en «Configuración › Envíos». No se cotizó nada.",
@@ -7578,8 +7580,9 @@
           "confirm": "Sí, dejar que compren"
         },
         "tiers": {
-          "title": "Escalones de seguro",
-          "intro": "Todo paquete va asegurado. Se paga el primer escalón que cubra lo que va en la caja; si ningún escalón lo cubre, ese pedido se captura a mano.",
+          "title": "Tabla de respaldo por niveles",
+          "intro": "Se usa cuando la paquetería no confirma el costo del seguro: se paga el primer nivel que cubra el valor asegurado. Si ningún nivel lo cubre, el costo se estima sobre el último.",
+          "introTiers": "Con «Por niveles, como antes» se paga el primer nivel que cubra lo que va en la caja; si ningún nivel lo cubre, ese pedido se captura a mano.",
           "coverage": "Cubre hasta",
           "cost": "Cuesta",
           "measuredAt": "Medido el",
@@ -7593,6 +7596,59 @@
           "dateMissing": "Pon la fecha en que mediste el costo.",
           "reading": "Hasta {coverage} → seguro de {coverage} por {cost}",
           "readingOver": "Más de {coverage} → sin seguro configurado: guía a mano"
+        },
+        "insurance": {
+          "title": "Seguro de envío",
+          "intro": "Todo paquete va asegurado. Aquí eliges por cuánto se asegura cada pedido; el costo del seguro ya va dentro del precio del envío que ve el cliente.",
+          "readOnly": "Solo un súper administrador puede cambiar el seguro de envío.",
+          "modeLegend": "¿Cómo se decide por cuánto se asegura?",
+          "mode": {
+            "dynamic": "Por valor real",
+            "dynamicNote": "Cada pedido se asegura por lo que vale, subiendo al siguiente paso. Un pedido de MX$2,500 ya no paga el seguro de MX$10,000.",
+            "tiers": "Por niveles, como antes",
+            "tiersNote": "Se usa la tabla de niveles de abajo, igual que antes de este cambio. Sirve para volver atrás sin esperar a nadie."
+          },
+          "step": {
+            "label": "Paso del seguro",
+            "hint": "Se asegura de este monto en este monto, siempre hacia arriba. Pesos enteros, de MX$100 a MX$1,000."
+          },
+          "floor": {
+            "label": "Seguro mínimo",
+            "hint": "Ningún pedido se asegura por menos de esto, aunque valga menos. Mínimo MX$1."
+          },
+          "cap": {
+            "label": "Seguro máximo",
+            "hint": "Si un pedido vale más que esto, la guía se captura a mano. No puede ser menor que el mínimo."
+          },
+          "errors": {
+            "step": {
+              "invalid": "Escribe el paso en pesos, por ejemplo 500.",
+              "multiple": "El paso va en pesos enteros, sin centavos.",
+              "range": "El paso debe estar entre MX$100 y MX$1,000."
+            },
+            "floor": {
+              "invalid": "Escribe el mínimo en pesos, por ejemplo 500.",
+              "min": "El mínimo es MX$1."
+            },
+            "cap": {
+              "invalid": "Escribe el máximo en pesos, por ejemplo 10000.",
+              "belowFloor": "El máximo no puede ser menor que el mínimo."
+            }
+          },
+          "example": {
+            "label": "Probar con un pedido de",
+            "result": "Un pedido de {value} se asegura por {insured}.",
+            "overCap": "Un pedido de {value} pasa del máximo de {cap}: la guía se captura a mano.",
+            "incomplete": "Completa el paso, el mínimo, el máximo y un monto de prueba para ver el ejemplo.",
+            "tiers": "Con «Por niveles, como antes» se usa la tabla de niveles de abajo."
+          },
+          "curve": {
+            "title": "Costos medidos de la paquetería (solo lectura)",
+            "help": "Los mide el sistema; nadie los captura a mano. Sirven de respaldo cuando la paquetería no confirma el costo del seguro.",
+            "empty": "Todavía no hay costos medidos.",
+            "summary": "{count} valores medidos · última medición {date}",
+            "row": "Asegurado por {coverage} → cuesta {cost} · medido el {date}"
+          }
         },
         "consignment": {
           "label": "Carta Porte (código SAT del contenido)",

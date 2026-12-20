@@ -25,6 +25,8 @@ import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
 import { useIsOwner, useOwnerOnlyDenied } from '../../_owner/useIsOwner';
+import { useRole } from '@/lib/role';
+import { InsuranceBlock, useInsuranceDraft } from './InsuranceBlock';
 
 /**
  * **«Configuración › Envíos (Skydropx)»** (`DESIGN_SYSTEM §43.10` · contrato `§M4-SHIP.19.19.12`,
@@ -225,6 +227,8 @@ function ShippingForm({
   const locale = useLocale() as AppLocale;
   const { isOwner } = useIsOwner();
   const ownerDenied = useOwnerOnlyDenied();
+  const { isSuperAdmin } = useRole();
+  const ins = useInsuranceDraft(settings, isSuperAdmin);
   const [tiers, setTiers] = useState<TierRow[]>(
     (settings.shippingInsuranceTiers ?? []).map((x) => ({ coverage: centsToPesos(x.coverageCents), cost: centsToPesos(x.costCents), measuredAt: x.measuredAt.slice(0, 10) })),
   );
@@ -261,12 +265,13 @@ function ShippingForm({
   const storeMissingKeys = STORE_FIELDS.filter((f) => storeMissing(f.key)).map((f) => f.key);
   // M-3: una dirección incompleta o inválida NO bloquea el resto de la sección; solo se omite del PUT (el dial conserva su valor).
   const storeBlocked = STORE_FIELDS.some((f) => storeFieldError(f.key) !== null);
-  const invalid = Object.keys(rowErrors).length > 0 || noteInvalid;
+  const invalid = Object.keys(rowErrors).length > 0 || noteInvalid || ins.invalid;
 
   const save = useMutation({
     mutationFn: () => {
       const patch: EditableSettingsPatch = {
         shippingProvider: provider,
+        ...ins.patch(), // §SEGURO-DIN: modo/paso/mínimo/tope solo de `super_admin`; la curva ⛔ no viaja
         shippingInsuranceTiers: tiers.map((r): ShippingInsuranceTier => ({
           coverageCents: pesosToCents(r.coverage) ?? 0,
           costCents: pesosToCents(r.cost) ?? 0,
@@ -306,10 +311,13 @@ function ShippingForm({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* 43.10b — escalones de seguro */}
+      {/* §SEGURO-DIN (SD-21): modo, paso, mínimo, tope y curva medida (solo lectura) */}
+      <InsuranceBlock draft={ins} tried={tried} />
+
+      {/* 43.10b — tabla de respaldo por niveles (y modo «por niveles») */}
       <div className="flex flex-col gap-3" data-testid="shipping-tiers">
         <h3 className="text-lg font-semibold text-text">{t('tiers.title')}</h3>
-        <p className="text-sm text-text">{t('tiers.intro')}</p>
+        <p className="text-sm text-text">{t(ins.mode === 'tiers' ? 'tiers.introTiers' : 'tiers.intro')}</p>
         {tiers.map((r, i) => {
           const e = tried ? rowErrors[i] ?? {} : {};
           return (

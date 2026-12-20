@@ -695,6 +695,8 @@ export class SettingsService implements OnModuleInit {
         await this.assertFeaturedCombination(validated, tx);
         // §D9 8.4 (i) — comisión × (1+IVA) ≤ 0.25, al guardar `stripe_fee_pct` O `iva_pct`.
         await this.assertStripeFeeCombination(validated, tx);
+        // §SEGURO-DIN §3 — `shipping_insurance_cap_cents ≥ shipping_insurance_floor_cents` sobre el valor resultante.
+        await this.assertInsuranceFloorCap(validated, tx);
       }
 
       // ⭐ El pin va DENTRO de la misma transacción que el valor: es imposible que quede el número
@@ -938,6 +940,23 @@ export class SettingsService implements OnModuleInit {
    * paga tres queries por una regla que no puede haber roto. (El estado vigente ya cumplía el
    * invariante: es la postcondición de todo `PUT` anterior.)
    */
+  private async assertInsuranceFloorCap(validated: { settingKey: SettingKeyType; value: unknown }[], tx: Prisma.TransactionClient): Promise<void> {
+    const keys = [SettingKey.SHIPPING_INSURANCE_FLOOR_CENTS, SettingKey.SHIPPING_INSURANCE_CAP_CENTS] as const;
+    const incoming = new Map(validated.filter((v) => (keys as readonly SettingKeyType[]).includes(v.settingKey)).map((v) => [v.settingKey, v.value]));
+    if (incoming.size === 0) return;
+    const rows = await this.getRawMany(keys, tx);
+    const resolve = (k: SettingKeyType): number => Number(incoming.has(k) ? incoming.get(k) : (rows.get(k) ?? SETTING_DEFAULTS[k]));
+    const floor = resolve(SettingKey.SHIPPING_INSURANCE_FLOOR_CENTS);
+    const cap = resolve(SettingKey.SHIPPING_INSURANCE_CAP_CENTS);
+    if (cap < floor) {
+      throw BusinessException.validation('VALIDATION_ERROR', 'shippingInsuranceCapCents must be >= shippingInsuranceFloorCents', {
+        rule: 'insurance_cap_ge_floor',
+        floorCents: floor,
+        capCents: cap,
+      });
+    }
+  }
+
   private async assertBuylistCrossDials(
     validated: { settingKey: SettingKeyType; value: unknown }[],
     tx: Prisma.TransactionClient,

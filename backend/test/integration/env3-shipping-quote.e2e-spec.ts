@@ -46,6 +46,7 @@ describe('E2E §ENV3 — envío por CP y carrito', () => {
 
   beforeAll(async () => {
     h = await E2EHarness.create((b) => b.overrideProvider(SHIPPING_PROVIDER_PORT).useValue(port).overrideProvider(SHIP_QUOTE_CACHE).useValue(new MemoryShipQuoteCache()));
+    await set('shipping_insurance_mode', 'tiers'); // §SEGURO-DIN SD-19: este archivo prueba escalones; aserciones intactas
     await set('ship_v3_enabled', 'on');
     await set('skydropx_origin_address_template_id', 'tpl-test');
     await h.prisma.postalCode.upsert({ where: { postalCode_neighborhood: { postalCode: '64000', neighborhood: 'Centro' } }, create: { postalCode: '64000', neighborhood: 'Centro', municipality: 'Monterrey', state: 'Nuevo León' }, update: {} });
@@ -53,6 +54,7 @@ describe('E2E §ENV3 — envío por CP y carrito', () => {
   });
   afterAll(async () => {
     await set('ship_v3_enabled', 'off');
+    await set('shipping_insurance_mode', 'dynamic');
     await h?.close();
   });
   // El umbral lo mueven pruebas concretas: cada prueba arranca con el de siempre (aunque la anterior fallara a medias).

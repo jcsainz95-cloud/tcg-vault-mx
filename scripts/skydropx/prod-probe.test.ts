@@ -189,3 +189,22 @@ test('estático: la ÚNICA llamada a la red está en request() y detrás de asse
   // Ni rutas mutantes ni la llave de gasto escritas en la sonda.
   assert.doesNotMatch(code, /cancellations|\/protect\b|\/pickups|api\/v2\/shipments/);
 });
+
+test('§SEGURO-DIN `--only M-SD`: solo cotiza (token + POST /quotations + GET), tres destinos, nunca protect/shipments', async () => {
+  const stub = createStubSkydropx();
+  const t = new ProbeTransport({ origin: stub.origin, fetchImpl: stub.fetch, minIntervalMs: 0, sleep: async () => undefined });
+  const opts = { ...parseArgs(['--only', 'M-SD', '--height-base', '6']), runId: 'test' };
+  const cfg = { ok: true as const, origin: stub.origin, clientId: stub.clientId, clientSecret: stub.clientSecret, minIntervalMs: 0, baseUrlFrom: 'referencia' as const };
+  const report = (await runProbe(cfg, t, new Redactor(), opts, () => undefined)) as unknown as { 'M-SD': Record<string, unknown[]>; balanceUnchanged: boolean };
+  assert.equal(report['M-SD']['M-SD-1'].length, 16);
+  assert.equal(report['M-SD']['M-SD-6'].length, 3);
+  assert.equal(report.balanceUnchanged, true);
+  const cps = new Set(
+    stub.calls.filter((c) => c.method === 'POST' && c.url.endsWith('/quotations')).map((c) => JSON.parse(c.body as string).quotation.address_to.postal_code),
+  );
+  assert.deepEqual([...cps].sort(), ['06600', '44100', '64000']);
+  for (const c of stub.calls) {
+    assert.doesNotThrow(() => assertReadOnlyRequest(c.method, c.url, stub.origin));
+    assert.ok(!/shipments|protect|pickups|orders|cancellations/.test(new URL(c.url).pathname), c.url);
+  }
+});

@@ -72,7 +72,17 @@ import {
 // ⭐💰 v1.81 (M-66 = `M-SDX-D`, §M4-SHIP.19.19.12): los diales de Skydropx — seeds y validadores PUROS en su fichero.
 import {
   DEFAULT_SHIPPING_DROPOFF_POINTS,
+  DEFAULT_SHIPPING_INSURANCE_CAP_CENTS,
+  DEFAULT_SHIPPING_INSURANCE_CURVE_AUTO,
+  DEFAULT_SHIPPING_INSURANCE_FLOOR_CENTS,
+  DEFAULT_SHIPPING_INSURANCE_MODE,
+  DEFAULT_SHIPPING_INSURANCE_STEP_CENTS,
   DEFAULT_SHIPPING_INSURANCE_TIERS,
+  rejectInsuranceCurveWrite,
+  validateInsuranceCap,
+  validateInsuranceFloor,
+  validateInsuranceMode,
+  validateInsuranceStep,
   validateConsignmentNote,
   validateDropoffPoints,
   validateInsuranceTiers,
@@ -390,6 +400,13 @@ export const SettingKey = {
   BUYLIST_INBOUND_STALLED_DAYS: 'buylist_inbound_stalled_days',
   // §19.19.5 — escalones de seguro (regla `HECHOS.md:48`: «siempre se asegura, el escalón que cubra»).
   SHIPPING_INSURANCE_TIERS: 'shipping_insurance_tiers',
+  // §SEGURO-DIN §3 (API_CONTRACT_SEGURO_DINAMICO.md): el seguro sigue el valor real (regla D). Solo `super_admin`, auditados;
+  // `curve_auto` la escribe SOLO el job (L2): `PUT /admin/settings` la rechaza (422) y solo se lee.
+  SHIPPING_INSURANCE_MODE: 'shipping_insurance_mode',
+  SHIPPING_INSURANCE_STEP_CENTS: 'shipping_insurance_step_cents',
+  SHIPPING_INSURANCE_FLOOR_CENTS: 'shipping_insurance_floor_cents',
+  SHIPPING_INSURANCE_CAP_CENTS: 'shipping_insurance_cap_cents',
+  SHIPPING_INSURANCE_CURVE_AUTO: 'shipping_insurance_curve_auto',
   SHIPPING_LABEL_FORMAT: 'shipping_label_format',
 
   // ===== 💰 v1.80.12.9 (§M4-SHIP.19.29.8, `HECHOS.md:62` «Control del gasto — límites aceptados») — topes y avisos =====
@@ -732,6 +749,11 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.BUYLIST_INBOUND_TRACKING_POLL_MINUTES]: 60,
   [SettingKey.BUYLIST_INBOUND_STALLED_DAYS]: 10,
   [SettingKey.SHIPPING_INSURANCE_TIERS]: DEFAULT_SHIPPING_INSURANCE_TIERS, // HECHOS.md:48 — $2,500 ⇒ $25; $10,000 ⇒ $170
+  [SettingKey.SHIPPING_INSURANCE_MODE]: DEFAULT_SHIPPING_INSURANCE_MODE, // §SEGURO-DIN §3: 'dynamic' desde el despliegue; 'tiers' = reversión
+  [SettingKey.SHIPPING_INSURANCE_STEP_CENTS]: DEFAULT_SHIPPING_INSURANCE_STEP_CENTS,
+  [SettingKey.SHIPPING_INSURANCE_FLOOR_CENTS]: DEFAULT_SHIPPING_INSURANCE_FLOOR_CENTS,
+  [SettingKey.SHIPPING_INSURANCE_CAP_CENTS]: DEFAULT_SHIPPING_INSURANCE_CAP_CENTS,
+  [SettingKey.SHIPPING_INSURANCE_CURVE_AUTO]: DEFAULT_SHIPPING_INSURANCE_CURVE_AUTO,
   [SettingKey.SHIPPING_LABEL_FORMAT]: 'standard',
   // 💰 v1.80.12.9 (§19.29.8; seeds = HECHOS.md:62 / PROJECT §Z.3 aceptado entero por el dueño)
   [SettingKey.OPERATOR_LABEL_CAP_24H_CENTS]: 250000, // MX$2,500 por operador en 24 h
@@ -1502,6 +1524,11 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   [SettingKey.BUYLIST_INBOUND_TRACKING_POLL_MINUTES]: validateIntRange(15, 1440),
   [SettingKey.BUYLIST_INBOUND_STALLED_DAYS]: validateIntRange(2, 90),
   [SettingKey.SHIPPING_INSURANCE_TIERS]: validateInsuranceTiers,
+  [SettingKey.SHIPPING_INSURANCE_MODE]: validateInsuranceMode,
+  [SettingKey.SHIPPING_INSURANCE_STEP_CENTS]: validateInsuranceStep,
+  [SettingKey.SHIPPING_INSURANCE_FLOOR_CENTS]: validateInsuranceFloor,
+  [SettingKey.SHIPPING_INSURANCE_CAP_CENTS]: validateInsuranceCap,
+  [SettingKey.SHIPPING_INSURANCE_CURVE_AUTO]: rejectInsuranceCurveWrite,
   [SettingKey.SHIPPING_LABEL_FORMAT]: validateShippingLabelFormat,
   // 💰 v1.80.12.9 (§19.29.8). ⛔ El tope en 0 NO es legal (criterio 319: para cerrar compras está el interruptor).
   [SettingKey.OPERATOR_LABEL_CAP_24H_CENTS]: validateIntRange(100, 100000000),
@@ -1683,6 +1710,11 @@ export const SETTING_DTO_MAP: Record<string, SettingKeyType> = {
   skydropxLowBalanceCents: SettingKey.SKYDROPX_LOW_BALANCE_CENTS,
   shippingTrackingPollMinutes: SettingKey.SHIPPING_TRACKING_POLL_MINUTES,
   shippingInsuranceTiers: SettingKey.SHIPPING_INSURANCE_TIERS,
+  shippingInsuranceMode: SettingKey.SHIPPING_INSURANCE_MODE,
+  shippingInsuranceStepCents: SettingKey.SHIPPING_INSURANCE_STEP_CENTS,
+  shippingInsuranceFloorCents: SettingKey.SHIPPING_INSURANCE_FLOOR_CENTS,
+  shippingInsuranceCapCents: SettingKey.SHIPPING_INSURANCE_CAP_CENTS,
+  shippingInsuranceCurveAuto: SettingKey.SHIPPING_INSURANCE_CURVE_AUTO,
   shippingLabelFormat: SettingKey.SHIPPING_LABEL_FORMAT,
   // 💰 v1.80.12.9 (§19.29.8): topes y avisos del gasto en guías.
   operatorLabelCap24hCents: SettingKey.OPERATOR_LABEL_CAP_24H_CENTS,
@@ -1781,6 +1813,9 @@ export const CROSS_RULE_KEYS = [
   SettingKey.FEATURED_POOL_SIZE,
   SettingKey.FEATURED_RANDOM_SLOTS,
   SettingKey.FEATURED_NEW_ARRIVAL_SLOTS,
+  // §SEGURO-DIN §3: `cap ≥ floor` sobre el valor RESULTANTE.
+  SettingKey.SHIPPING_INSURANCE_FLOOR_CENTS,
+  SettingKey.SHIPPING_INSURANCE_CAP_CENTS,
 ] as const;
 /** Candado consultivo de las reglas cruzadas de diales (PEN-DYN-2). Clave propia (censo: `test/lock-keys.census.spec.ts`). */
 export const SETTINGS_CROSS_RULES_LOCK_KEY = 64_440_960;

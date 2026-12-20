@@ -16,6 +16,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SettingKey } from '../settings/settings.constants';
 import { SettingsService } from '../settings/settings.service';
 import { InsuranceTier } from '../settings/shipping-dials';
+import { insuranceAnchorsOf } from '../shipments/insurance';
+import { loadInsuranceSettings } from '../shipments/insurance-settings';
 import { insuranceCostFor } from './ship-quote-math';
 import { PostalCodeService } from '../shipping-provider/geo/postal-code';
 import { SHIPPING_PROVIDER_PORT, ShippingProviderPort } from '../shipping-provider/shipping-provider.port';
@@ -88,6 +90,7 @@ export class ShippingQuoteService {
   }
 
   async view(): Promise<ShipSettingsView> {
+    const insurance = await loadInsuranceSettings(this.settings);
     const [enabled, marginCents, envelopeMaxCards, ttlS, timeoutMs, serviceOrder, sealedWeightsG, freeFromCents, tiers, maxPerMin, cacheTtlS] = await Promise.all([
       this.enabled(),
       this.settings.getNumber(SettingKey.SHIP_MARGIN_CENTS),
@@ -97,7 +100,7 @@ export class ShippingQuoteService {
       this.settings.get<string[]>(SettingKey.SHIP_SERVICE_ORDER),
       this.settings.get<Record<string, number>>(SettingKey.SHIP_SEALED_WEIGHTS_G),
       this.settings.getNumber(SettingKey.DIRECT_SHIP_FREE_FROM_CENTS),
-      this.settings.get<InsuranceTier[]>(SettingKey.SHIPPING_INSURANCE_TIERS),
+      Promise.resolve(insurance.tiers),
       this.settings.getNumber(SettingKey.SHIP_SKYDROPX_MAX_PER_MIN),
       this.settings.getNumber(SettingKey.SHIP_CACHE_TTL_S),
     ]);
@@ -110,10 +113,12 @@ export class ShippingQuoteService {
       serviceOrder,
       sealedWeightsG,
       freeFromCents,
-      tiers,
+      // §SEGURO-DIN §2.2: en `dynamic` las anclas del respaldo son curva ∪ tabla (la tabla gana); en `tiers`, la tabla sola (hoy).
+      tiers: insurance.mode === 'tiers' ? tiers : insuranceAnchorsOf(insurance.curve, tiers),
       maxPerMin,
       cacheTtlS,
       insuranceCoverages: tiers.map((t) => t.coverageCents),
+      ...(insurance.mode === 'dynamic' ? { insuranceRule: { stepCents: insurance.stepCents, floorCents: insurance.floorCents } } : {}),
     };
   }
 
@@ -183,7 +188,7 @@ export class ShippingQuoteService {
       const r = await this.referenceFee(input.cp, profile, v);
       ref = r.fee;
       refCost = r.guide;
-      snap = { serviceCode: 'free_threshold', serviceName: 'FedEx', carrier: 'fedex', etaDays: 0, costQuotedCents: refCost ?? 0, extendedAreaCents: 0, marginCents: 0, source: 'table', profile: profileSummary(profile), free: 'threshold' };
+      snap = { serviceCode: 'free_threshold', serviceName: 'FedEx', carrier: 'fedex', etaDays: 0, costQuotedCents: refCost ?? 0, extendedAreaCents: 0, marginCents: 0, source: 'table', profile: profileSummary(profile), free: 'threshold', ...insuranceSnapOf(v, profile, 'tier_table') };
     } else {
       const cost = await this.costPerBox(input.cp, profile, v);
       const guide = profile.boxes * guideCostPerBoxCents(cost);
@@ -198,6 +203,7 @@ export class ShippingQuoteService {
         marginCents: v.marginCents,
         source: cost.source,
         profile: profileSummary(profile),
+        ...insuranceSnapOf(v, profile, cost.source === 'live' ? (cost.insuranceSource ?? 'tier_table') : 'tier_table'),
       };
     }
     const iat = Math.floor(now.getTime() / 1000);
@@ -269,6 +275,10 @@ export class ShippingQuoteService {
         parcel: { ...dims, coverageCents: profile.perBoxCoverageCents },
       });
       const tierCost = insuranceCostFor(profile.perBoxCoverageCents, v.tiers);
+      // §SEGURO-DIN §2.3: eco ausente o distinto ⇒ su seguro NO se usa (`pickRate` cae al respaldo por arriba) y se avisa.
+      if (res.completed && !res.insuranceEcho.ok) {
+        this.logger.warn(`ship_quote insurance_echo_mismatch prefix=${cp.slice(0, 2)} declared=${profile.perBoxCoverageCents} echoed=${res.insuranceEcho.echoedDeclaredValueCents ?? 'none'}`);
+      }
       const picked = res.completed ? pickRate(res.rates, v.serviceOrder, tierCost) : null;
       await this.gateCtl.recordSuccess();
       if (!picked) return null;
@@ -311,6 +321,7 @@ export class ShippingQuoteService {
       etaDays: picked.row.serviceCode === 'standard_overnight' ? 2 : 4,
       transportCents: picked.row.costCents,
       insuranceCents: insurance,
+      insuranceSource: 'tier_table',
       extendedAreaCents: 0,
       source: 'table',
     };
@@ -345,6 +356,11 @@ export class ShippingQuoteService {
       this.logger.warn(`ship_quote label_log_failed ${e instanceof Error ? e.name : 'error'}`);
     }
   }
+}
+
+/** SD-7: con la regla D activa el snapshot congela `D` por caja y la fuente del seguro; en modo `tiers` no añade nada (como hoy). */
+function insuranceSnapOf(v: ShipSettingsView, p: ShipProfile, source: 'quote' | 'tier_table'): Pick<ShipQuoteSnapshot, 'declaredPerBoxCents' | 'insuranceSource'> {
+  return v.insuranceRule ? { declaredPerBoxCents: p.perBoxCoverageCents, insuranceSource: source } : {};
 }
 
 function profileSummary(p: ShipProfile): ShipQuoteSnapshot['profile'] {

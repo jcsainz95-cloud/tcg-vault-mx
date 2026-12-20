@@ -122,6 +122,7 @@ describe('💰 B-2 — la guía de ENTRADA del buylist sobre el mismo motor (§B
     ({ h, db, fake, clock, spend } = await createLabelWorld(RUN));
     await purchaseOn(h, 'operators');
     await dial(h, 'skydropx_origin_snapshot', STORE);
+    await dial(h, 'shipping_insurance_mode', 'tiers'); // §SEGURO-DIN SD-19: este archivo prueba escalones; aserciones intactas
     await dial(h, 'operator_label_cap_24h_cents', 1_000_000_000);
     await dial(h, 'shipping_label_reissue_max_per_shipment', 5);
     const port = h.app.get<MailPort>(MAIL_PORT);

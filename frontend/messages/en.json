@@ -3347,8 +3347,10 @@
           "options": {
             "package": "Packed in: {label} · {length}×{width}×{height} cm · {kg} kg",
             "changePackage": "Change packaging",
-            "insurance": "Insured for {coverage}. Insurance costs {cost} and is already included in every price.",
-            "insuredValue": "What's in the box is worth {value}.",
+            "insuranceLine": "Insured {declared} (value {value}) · insurance {cost} · source {source}",
+            "insuranceLineNoRate": "Insured {declared} (value {value}) · insurance {cost}",
+            "insuranceSourceQuote": "quote",
+            "insuranceSourceTier": "fallback curve",
             "charged": "Charged to the customer for shipping: {gross} ({net} before VAT).",
             "validUntil": "Prices valid until {datetime}.",
             "incomplete": "Skydropx didn't finish quoting within 20 seconds: these are the options it managed to return.",
@@ -3458,8 +3460,8 @@
           "error": {
             "labelPurchaseDisabled": "Label buying is turned off. Nothing was charged. It's turned on in “Settings › Shipping”; meanwhile, enter the label by hand.",
             "providerOff": "Skydropx is turned off in “Settings”. Nothing was quoted or bought. Enter the label by hand.",
-            "insuranceTier": "What's in the box is worth {insuredValue} and the configured insurance covers up to {maxCoverage}. Without a tier that covers it, nothing is quoted or bought (every package is insured). Enter the label by hand and insure it in the Skydropx panel.",
-            "insuranceTierAdmin": "Add a tier in “Settings › Shipping”.",
+            "insuranceTier": "This package is worth {insuredValue} and the maximum insurance is {maxCoverage}. Every package is insured, so nothing is quoted or bought. Enter the label by hand and insure it in the Skydropx panel.",
+            "insuranceTierAdmin": "Raise “Maximum insurance” in “Settings › Shipping” (if you use “By levels, as before”, add a level that covers it).",
             "allowSpend": "Label buying isn't enabled on this server. Nothing was charged. Enter the label by hand.",
             "origin": "The origin address is missing in “Settings › Shipping”. Nothing was quoted.",
             "packages": "There's no active packaging with a Skydropx code in “Settings › Shipping”. Nothing was quoted.",
@@ -7578,8 +7580,9 @@
           "confirm": "Yes, let them buy"
         },
         "tiers": {
-          "title": "Insurance tiers",
-          "intro": "Every package is insured. The first tier that covers what's in the box is paid; if no tier covers it, that order is entered by hand.",
+          "title": "Fallback table by levels",
+          "intro": "Used when the carrier doesn't confirm the insurance cost: the first level that covers the insured value is paid. If no level covers it, the cost is estimated from the last one.",
+          "introTiers": "With “By levels, as before” the first level that covers what's in the box is paid; if no level covers it, that order is entered by hand.",
           "coverage": "Covers up to",
           "cost": "Costs",
           "measuredAt": "Measured on",
@@ -7593,6 +7596,59 @@
           "dateMissing": "Enter the date you measured the cost.",
           "reading": "Up to {coverage} → {coverage} insurance for {cost}",
           "readingOver": "Over {coverage} → no insurance configured: label by hand"
+        },
+        "insurance": {
+          "title": "Shipping insurance",
+          "intro": "Every package is insured. Here you choose how much each order is insured for; the insurance cost is already inside the shipping price the customer sees.",
+          "readOnly": "Only a super admin can change shipping insurance.",
+          "modeLegend": "How is the insured amount decided?",
+          "mode": {
+            "dynamic": "By real value",
+            "dynamicNote": "Each order is insured for what it is worth, rounded up to the next step. A MX$2,500 order no longer pays for MX$10,000 insurance.",
+            "tiers": "By levels, as before",
+            "tiersNote": "The level table below is used, exactly as before this change. It lets you go back without waiting for anyone."
+          },
+          "step": {
+            "label": "Insurance step",
+            "hint": "Insured in jumps of this amount, always rounding up. Whole pesos, from MX$100 to MX$1,000."
+          },
+          "floor": {
+            "label": "Minimum insurance",
+            "hint": "No order is insured for less than this, even if it is worth less. Minimum MX$1."
+          },
+          "cap": {
+            "label": "Maximum insurance",
+            "hint": "If an order is worth more than this, the label is entered by hand. It can't be lower than the minimum."
+          },
+          "errors": {
+            "step": {
+              "invalid": "Enter the step in pesos, for example 500.",
+              "multiple": "The step is in whole pesos, no cents.",
+              "range": "The step must be between MX$100 and MX$1,000."
+            },
+            "floor": {
+              "invalid": "Enter the minimum in pesos, for example 500.",
+              "min": "The minimum is MX$1."
+            },
+            "cap": {
+              "invalid": "Enter the maximum in pesos, for example 10000.",
+              "belowFloor": "The maximum can't be lower than the minimum."
+            }
+          },
+          "example": {
+            "label": "Try with an order of",
+            "result": "An order of {value} is insured for {insured}.",
+            "overCap": "An order of {value} is over the maximum of {cap}: the label is entered by hand.",
+            "incomplete": "Fill in the step, minimum, maximum and a test amount to see the example.",
+            "tiers": "With “By levels, as before” the level table below is used."
+          },
+          "curve": {
+            "title": "Measured carrier costs (read only)",
+            "help": "The system measures them; nobody enters them by hand. They are the fallback when the carrier doesn't confirm the insurance cost.",
+            "empty": "No measured costs yet.",
+            "summary": "{count} measured values · last measured {date}",
+            "row": "Insured for {coverage} → costs {cost} · measured on {date}"
+          }
         },
         "consignment": {
           "label": "Carta Porte (SAT content code)",

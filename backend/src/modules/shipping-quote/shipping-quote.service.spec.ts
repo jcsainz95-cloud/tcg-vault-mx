@@ -20,9 +20,11 @@ const ZONE = [
 const cart = (o: Partial<ShipCartInput> = {}): ShipCartInput => ({ cards: 3, sealedSubtypes: [], accessoryGrams: [], valueCents: 100000, ...o });
 
 function build(over: { settings?: Record<string, unknown>; quote?: jest.Mock; zone?: unknown[] } = {}) {
+  // §SEGURO-DIN SD-19: las pruebas de ESCALONES fijan el modo `tiers` (la reversión) y conservan sus aserciones intactas.
+  const pinned: Record<string, unknown> = { shipping_insurance_mode: 'tiers', ...over.settings };
   const settings = {
-    get: jest.fn(async (k: string) => (over.settings && k in over.settings ? over.settings[k] : k === 'skydropx_origin_address_template_id' ? 'tpl-1' : (SETTING_DEFAULTS as Record<string, unknown>)[k])),
-    getNumber: jest.fn(async (k: string) => Number(over.settings && k in over.settings ? over.settings[k] : (SETTING_DEFAULTS as Record<string, unknown>)[k])),
+    get: jest.fn(async (k: string) => (k in pinned ? pinned[k] : k === 'skydropx_origin_address_template_id' ? 'tpl-1' : (SETTING_DEFAULTS as Record<string, unknown>)[k])),
+    getNumber: jest.fn(async (k: string) => Number(k in pinned ? pinned[k] : (SETTING_DEFAULTS as Record<string, unknown>)[k])),
   };
   const prisma = {
     shippingZoneRate: { findMany: jest.fn(async () => over.zone ?? ZONE) },

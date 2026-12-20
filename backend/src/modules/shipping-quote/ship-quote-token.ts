@@ -27,6 +27,9 @@ export interface ShipQuoteSnapshot {
    * solo viaja `'threshold'` (emitido sobre el umbral); la sesión escribe el valor FINAL en el pedido.
    */
   free?: 'threshold' | 'code' | null;
+  /** §SEGURO-DIN SD-7 (aditivo; sin ellos se lee como hoy): `D` por caja y de dónde salió el seguro, congelados con el pedido. Solo con la regla D activa. */
+  declaredPerBoxCents?: number;
+  insuranceSource?: 'quote' | 'tier_table';
   /** Lo cobrado al cliente por envío (la sesión lo escribe; en el token no viaja). */
   chargedCents?: number;
 }

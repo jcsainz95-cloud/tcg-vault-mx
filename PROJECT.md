@@ -4,27 +4,26 @@
 > (no se re-preguntan; **manda HECHOS**); historia: `docs/DECISIONES.md`. Marca **TCG HUNT** (`tcghunt.mx`); razón social pendiente.
 
 ## 1. Idea y problema
-Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **bóveda de custodia** (se envía solo
-cuando el cliente lo pide); también **compramos cartas** (buylist).
+Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **bóveda de custodia**; también **compramos cartas** (buylist).
 
 ## 2. Roles
 | Rol | Puede | No puede |
 |---|---|---|
 | **Invitado** | Comprar con correo + dirección, **solo envío a domicilio**; seguir su pedido por enlace tokenizado; luego crear cuenta y reclamar el pedido | Bóveda, buylist, portafolio |
 | **Cliente** (`customer`) | Registro con correo/contraseña o Google; celular obligatorio para todos al entrar (10 dígitos MX, no se borra; §CELULAR); comprar a bóveda o domicilio; bóveda y portafolio con gráfica; retiros; vender (buylist); lista de deseos | Back-office, dinero de la plataforma |
-| **Operador de bóveda** (`vault_operator`) | M1 inventario, M4 «Pedidos por preparar» (envíos, colocaciones, «Por reponer»), M5 buylist hasta verificación; ofertas de buylist **hasta su tope** (dial M10); comprar/cancelar guías Skydropx; reembolsar **solo** la carta faltante/dañada de un ENVÍO en preparación, **tope MX$5,000 por 24 h**; M6: lista y ficha de clientes con totales y notas | Diales, finanzas, SPEI, reembolso total, KYC, altas, staff, bloquear, editar celular |
+| **Operador de bóveda** (`vault_operator`) | M1 inventario, M4 «Pedidos por preparar» (envíos, colocaciones, «Por reponer»), M5 buylist hasta verificación; ofertas de buylist **hasta su tope** (dial M10); comprar/cancelar guías Skydropx; reembolsar **solo** la carta faltante/dañada de un ENVÍO en preparación, **tope MX$5,000 por 24 h**; M6: clientes (totales y notas) | Diales, finanzas, SPEI, reembolso total, KYC, altas, staff, bloquear, editar celular |
 | **Súper-admin** (`super_admin`, el dueño; **una sola cuenta**, sin 2FA por ahora) | Todo M1–M11; único que saca dinero (SPEI buylist, reembolsos), edita diales, ve finanzas, verifica KYC, autoriza ofertas sobre tope | — |
-| **Staff sin correo** | Operadores/admins entran con **usuario + contraseña**; el dueño restablece su contraseña; contraseña temporal **obliga** a cambiarla | KYC (no aplica) |
+| **Staff sin correo** | Operadores/admins entran con **usuario + contraseña**; contraseña temporal **obliga** a cambiarla | KYC |
 
 ## 3. Reglas de negocio críticas (vigentes)
 **Condición e identidad**
 - Raw solo **Near Mint (NM)**. Gradeadas (PSA/CGC): el slab es la garantía (empresa + grado + `certNumber` verificable).
   Sellado: condición propia (Mint / «Detalle menor en caja»).
 - Cartas: imagen de catálogo, sin fotos propias. Accesorios sí llevan foto.
-- **Acabado/versión** (Normal, Reverse Holo, Holofoil, 1st Edition) se captura y se valúa por separado; el **patrón** (Poké Ball, Master Ball…; §BALL) es versión propia con su precio.
-- **Master Set / sets multi-parte**: subsets con set-id propio (p. ej. `cel25` + `cel25c`) se **agrupan solo en
+- **Acabado/versión** (Normal, Reverse Holo, Holofoil, 1st Edition) se captura y se valúa por separado; el **patrón** (§BALL) es versión propia con su precio.
+- **Master Set / sets multi-parte**: subsets con set-id propio se **agrupan solo en
   presentación** (tienda, M1 Master Set, bóveda); no cambian identidad ni precio de la carta.
-- Folio de inventario legible `INV-000123`; folio propio de pedido en cada guía.
+- Folio de inventario `INV-000123`; folio propio de pedido en cada guía.
 
 **Precio (venta)**
 - Precio **puro por valor de mercado** (§N): una curva por eje de dinero; rareza y acabado ya no fijan precio.
@@ -39,37 +38,38 @@ cuando el cliente lo pide); también **compramos cartas** (buylist).
 **Compra, pago y custodia**
 - Checkout con **Stripe** (modo real desde 2026-10-16, según el dueño). Webhook firmado e idempotente.
 - Destino **bóveda** (requiere cuenta) o **domicilio**. Titularidad `pending` → `settled` al liquidar; solo se retira lo `settled`.
-- Retiro sin mínimo de cartas; envío nacional; retiro con tarifa fija configurable (M10) hasta ENV3-b; **todo paquete va asegurado** (costo nuestro). **§RETIRO-SALIDA:** cartas fuera de bóveda al `enviado` (DECISIONES).
+- Retiro sin mínimo de cartas; envío nacional; retiro con tarifa fija configurable (M10) hasta ENV3-b; **todo paquete va asegurado por su valor real** (costo nuestro). **§RETIRO-SALIDA:** cartas fuera de bóveda al `enviado` (DECISIONES).
 - **§ENV3 (HECHOS 2026-11-19; DECISIONES; qa + seg.):** domicilio cobra **costo real de la guía FedEx (seguro, zona extendida) + MX$20**, según CP; **gratis desde MX$4,000**. Mostrado = cobrado, congelado; guía más cara ⇒ AG-26.
+- **§SEGURO-DIN (HECHOS 2026-12-20; `API_CONTRACT_SEGURO_DINAMICO.md`, SD-1..24; qa + seg.):** seguro por valor real, no escalones: pasos de MX$500, mín. MX$500, tope MX$10,000; costo = el que cotiza la paquetería.
 - Guías con **Skydropx** desde «Capturar guía»: el operador elige paquetería y puede corregir la dirección (auditado). Correos «Entregado» y «en sucursal» automáticos.
-- **§PERSONA (HECHOS 2026-11-18; DECISIONES; qa + seg.):** «Entregado en persona» solo con envío preparado y sin guía: `entregado`, paquetería 0, un correo. **No reembolsa envío** (AG-25). Sin «deshacer».
+- **§PERSONA (HECHOS 2026-11-18; DECISIONES; qa + seg.):** «Entregado en persona» solo con envío preparado y sin guía: `entregado`, paquetería 0, un correo. **No reembolsa envío** (AG-25).
 - Accesorios y energías: solo con envío a domicilio (cross-sell), precio final del dueño con IVA. Descuentos (§DSC, alcance B).
 
 **Buylist (compramos cartas)**
 - Cotizador público: carta + acabado, NM fija; muestra **valor de mercado junto a «Te pagamos»**.
-  Curva de fábrica: 30 % hasta MX$25, 40 % en MX$100, 50 % desde MX$500 (`backend/src/common/pricing-curve.ts`).
+  Curva de fábrica: 30 % hasta MX$25, 40 % en MX$100, 50 % desde MX$500.
 - Ciclo: solicitud (celular + dirección + KYC con INE cifrada) → oferta por correo → acepta/rechaza → guía Skydropx **de entrada** pagada por nosotros y **descontada del pago** → recepción y verificación → pago **SPEI** (solo súper-admin) → publicar.
 - Sin oferta en 7 días hábiles ⇒ correo «no procederemos». Aceptada sin guía en 7 días ⇒ se cancela sola.
   Aceptada no se cancela: se rechazan cartas malas con motivo. El operador puede declinar (auditado).
-- **§BUYLIST-ES** (HECHOS 2026-11-27; `API_CONTRACT_BUYLIST_ES.md`): el vendedor marca Inglés/Español (y «De liga»); español = mercado −15 % y luego la curva (1,000→850→425). **§BUYLIST-PERSONA** (HECHOS 2026-11-30): «en persona»: sin guía ni descuento.
+- **§BUYLIST-ES** (HECHOS 2026-11-27; `API_CONTRACT_BUYLIST_ES.md`): el vendedor marca Inglés/Español (y «De liga»); español = mercado −15 % y luego la curva. **§BUYLIST-PERSONA** (HECHOS 2026-11-30): «en persona»: sin guía ni descuento.
 - **Bounties**: nunca pagan arriba del mercado (`min(bounty, mercado)`); se pueden eliminar.
 - Topes AML/mensuales por vendedor según dial; KYC lo verifica **solo el dueño**.
 
 **Disputas y reembolsos**
 - **No hay disputas en la tienda.** Tras la entrega el cliente escribe a soporte («Escríbenos») o reclama a su banco
-  vía Stripe (contracargo). Sin plazo escrito en términos.
+  vía Stripe (contracargo).
 - Reembolso de **solo la carta** que llegó mal (desde Ventas, con motivo). Retiro de bóveda entregado: devolución por SPEI.
 - Faltante/dañada al preparar: se reembolsa esa carta (carta + su parte de comisión); el pedido sigue.
 - Reembolsos manuales SPEI: «pagado + quién»; topes contra errores de dedo; el dueño los ve en el panel.
 
 **Control de gasto y legal**
-- Avisos y topes sobre lo que cuesta dinero (p. ej. MX$2,500 en guías por persona en 24 h). Todo AUTO; lo manual es excepción con costo.
+- Avisos y topes sobre lo que cuesta dinero. Todo AUTO; lo manual es excepción con costo.
 - Aviso de privacidad y términos mínimos; en vivo sin datos fiscales (se regulariza). PII (INE, CLABE, RFC) cifrada y enmascarada; INE con retención acotada.
 **Specs `docs/specs/` (HECHOS 2026-11-06/10):** P-PROMOS, §PSA-ACABADO, §PROMOS-MASTERSET, §AUTO (sync diario con reintento, duda ⇒ cuarentena; manual solo KYC, SPEI, empaque).
 **§REPORTES-CEO (HECHOS 2026-11-22/23; `API_CONTRACT_REPORTES.md`; gates qa + seg.; solo `super_admin` ve dinero):** junta por áreas.
 **§D9** (HECHOS 2026-11-09; `docs/specs/D9_COMISION.md`): el precio exhibido ya incluye la comisión (≈4.4 %), sin decirlo; el precio final del dueño no se toca.
 **§WSH (HECHOS 2026-11-08):** lista de deseos siempre activa. **§PROV (HECHOS 2026-11-12; `API_CONTRACT_PROVEEDORES.md`; qa + seg.):** mayoreo con tiendas aliadas (mín. 1 case); rol `supplier` aislado; **tope duro 100 % del mercado**; automatismos APAGADOS al arrancar. **§MARKETPLACE-PROV** (2026-11-22): por invitación, ≥15 proveedores, margen neto ≥3 %.
-**§PISO-COSTO** (HECHOS 2026-11-28; `API_CONTRACT_PISO_COSTO.md`, PC-1..38; qa + seg.): SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo; el dueño lo libera con precio MÍNIMO. `shadow`; `on` tras medir.
+**§PISO-COSTO** (HECHOS 2026-11-28; `API_CONTRACT_PISO_COSTO.md`, PC-1..38; qa + seg.): SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo; el dueño lo libera con precio MÍNIMO; `shadow`, `on` tras medir.
 ## 4. Fuera de alcance hoy
 Envío internacional · japonés (después) · fotos propias de cartas · pentest externo (riesgo aceptado por el dueño) · Meta Ads / bots en redes · disputas dentro de la tienda.
 
@@ -86,19 +86,19 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 7. **Cuentas**: verificación de correo, recuperación, Google, cuenta solo con correo.
 8. **Seguridad**: sin críticos/altos abiertos; dinero idempotente sin carreras; authz por rol sin IDOR.
 9. **§PERSONA**: botón solo con `preparedAt` y sin guía; 2 pulsaciones ⇒ 1 entrega y 1 correo; P&L sin «costo faltante».
-10. **§ORIGEN-VISITA** (HECHOS 2026-11-26; `API_CONTRACT_ORIGEN.md`): origen del pedido sin cookies; ≥ 90 % con origen (con N).
+10. **§ORIGEN-VISITA** (HECHOS 2026-11-26; `API_CONTRACT_ORIGEN.md`): origen del pedido sin cookies.
 11. **§AUTO-ENLACE** (HECHOS 2026-11-27; `API_CONTRACT_AUTOENLACE.md`; qa + seg.): cada día se ligan y precian solas las cartas sin precio; lo irresoluble sale en UNA lista.
 12. **§SEO-AGOTADA** (HECHOS 2026-12-02): agotada ⇒ indexable, «Agotado» visible, sin `offers`.
 13. **§PEDIDOS-FALLIDOS** (HECHOS 2026-12-06 B; `…_PEDIDOS_FALLIDOS.md`, PF-1..14; qa + seg.): pedido fallido guarda su motivo; vencido/rechazado ⇒ UN correo «reintenta».
 14. **§BUSCADOR** (HECHOS 2026-12-07; `…_BUSCADOR.md`, BUS-1..31; qa + seg.): error de dedo ⇒ «¿Quisiste decir…?».
 15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `…_CARDSHOW_EVENTOS.md` + `_CRITERIOS`; qa + seg.).
-16-17. **§NOMBRE-APELLIDO** NA-1..12, **§CS-RECUPERA** CSR-1..22, **§BOVEDA-REMEDIAR** BR-1..12, **§REPORTES-A** RA-1..13 (HECHOS 2026-12-09/10; anexos `docs/API_CONTRACT_*.md`; qa + seg.).
+16-17. **§NOMBRE-APELLIDO** NA-1..12, **§CS-RECUPERA** CSR-1..22, **§BOVEDA-REMEDIAR** BR-1..12, **§REPORTES-A** RA-1..13 (anexos `docs/API_CONTRACT_*.md`; qa + seg.).
 18. **§FOTO** (HECHOS 2026-12-09/10; `docs/API_CONTRACT_FOTO.md`, FT-1..41, FT-A1..A11; qa + seg.): alta por foto; sin guardar fotos.
 19. **§LAK + §SPEI** (HECHOS 2026-12-11; `API_CONTRACT_LAK_SPEI.md`, LAK-1..12, SPEI-1..22; qa + seg.): recoger en persona con cita; SPEI, reserva 72 h.
-20. **§BALL** (HECHOS 2026-12-11; `API_CONTRACT_BALL.md`, BALL-1..33; qa + seg.): todo patrón = versión propia con SU precio de TCGCSV; el dueño reclasifica (con «Deshacer»).
+20. **§BALL** (HECHOS 2026-12-11; `API_CONTRACT_BALL.md`, BALL-1..33; qa + seg.): todo patrón = versión propia con SU precio de TCGCSV; el dueño reclasifica.
 21. **§LECTURA** (HECHOS 2026-12-12; `API_CONTRACT_LECTURA[_MCP].md`, LEC-1..18, LMCP-1..16; qa + seg.): API y MCP solo lectura, token `finance-reader`; agregados, 0 PII.
-22. **§PPT-MEMORIA-TECHO** (HECHOS 2026-12-16; `…_PPT_MEMORIA_TECHO.md`): PPT no cuenta como mercado aparte; lotes 1-1c publicados; lotes 2-3 CANCELADOS. **§PRECIO-EVIDENCIA** (HECHOS 2026-12-19; `API_CONTRACT_PRECIO_EVIDENCIA.md`; qa + seg.; L1 autorizado): el precio automático solo existe con evidencia; sin ella, referencia = lo listado y nada se libera solo por tiempo.
-23. **§BUSCAR-CARTA** (HECHOS 2026-12-18; `API_CONTRACT_BUYLIST_BUSCAR_CARTA.md`, BC-1..13, BCA-1..7; qa + seg.): el primer buscador de Compra busca sets y cartas (≥ 3 letras, ≤ 8 cartas); cada fila muestra el precio de Compra del binder («desde» el menor; «Sin precio por ahora»); tocar abre su set; no filtra por precio.
+22. **§PPT-MEMORIA-TECHO** (HECHOS 2026-12-16; `…_PPT_MEMORIA_TECHO.md`): PPT no cuenta como mercado aparte. **§PRECIO-EVIDENCIA** (HECHOS 2026-12-19; `API_CONTRACT_PRECIO_EVIDENCIA.md`; qa + seg.; L1 autorizado): el precio automático solo existe con evidencia; sin ella, referencia = lo listado y nada se libera solo por tiempo.
+23. **§BUSCAR-CARTA** (HECHOS 2026-12-18; `API_CONTRACT_BUYLIST_BUSCAR_CARTA.md`, BC-1..13, BCA-1..7; qa + seg.): el primer buscador de Compra busca sets y cartas (≥ 3 letras, ≤ 8); cada fila muestra el precio de Compra del binder; tocar abre su set; no filtra por precio.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
 

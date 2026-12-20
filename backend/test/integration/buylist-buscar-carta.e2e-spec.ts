@@ -15,6 +15,11 @@ const NAME = `Zorvakel${RUN.replace(/[0-9]/g, 'x')}`;
 const BULK = `Kvorbulk${RUN.replace(/[0-9]/g, 'y')}`;
 const today = () => new Date(new Date().toISOString().slice(0, 10));
 const ip = () => `10.77.${randomBytes(1)[0]}.${randomBytes(1)[0]}`;
+/** Una IP distinta de `other` POR CONSTRUCCIÓN (no por azar): sorteada, y si cae igual se desplaza el último byte. */
+const ipOtherThan = (other: string) => {
+  const c = ip();
+  return c !== other ? c : c.replace(/\.(\d+)$/, (_, b) => `.${(Number(b) + 1) % 256}`);
+};
 
 describe('E2E — §BUYLIST-BUSCAR-CARTA: GET /buylist/cards?q= como buscador de cartas del primer buscador', () => {
   let h: E2EHarness;
@@ -332,7 +337,10 @@ describe('E2E — §BUYLIST-BUSCAR-CARTA: GET /buylist/cards?q= como buscador de
     });
 
     it('60 peticiones/min por IP pasan; la 61.ª da 429 RATE_LIMITED con Retry-After; otra IP no se afecta', async () => {
-      const headers = { 'x-forwarded-for': ip() };
+      const ip1 = ip();
+      const ip2 = ipOtherThan(ip1);
+      expect(ip2).not.toBe(ip1);
+      const headers = { 'x-forwarded-for': ip1 };
       const path = `/buylist/cards?q=${encodeURIComponent(NAME)}&pageSize=8&page=1`;
       const statuses: number[] = [];
       for (let i = 0; i < 60; i++) statuses.push((await h2.api('GET', path, { headers })).status);
@@ -342,7 +350,11 @@ describe('E2E — §BUYLIST-BUSCAR-CARTA: GET /buylist/cards?q= como buscador de
       expect(limited.body.error.code).toBe('RATE_LIMITED');
       const ra = Number(limited.headers['retry-after']);
       expect(Number.isInteger(ra) && ra > 0).toBe(true);
-      expect((await h2.api('GET', path, { headers: { 'x-forwarded-for': ip() } })).status).toBe(200);
+      // Si esta aserción falla, el mensaje enseña las dos IP y las cabeceras del freno (diagnóstico de un fallo futuro).
+      const other = await h2.api('GET', path, { headers: { 'x-forwarded-for': ip2 } });
+      const brake = Object.fromEntries(Object.entries(other.headers).filter(([k]) => /retry-after|ratelimit/i.test(k)));
+      if (other.status !== 200) throw new Error(`la otra IP no debía frenarse: status=${other.status} ip1=${ip1} ip2=${ip2} cabeceras=${JSON.stringify(brake)}`);
+      expect(other.status).toBe(200);
     });
   });
 });

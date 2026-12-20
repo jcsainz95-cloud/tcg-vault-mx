@@ -165,13 +165,23 @@ describe('UX-SDX-6 · el seguro se ve y no se quita (SK9)', () => {
   it('cabecera y renglón del desglose con la cobertura; cero controles para quitarlo', async () => {
     open();
     await toStep2();
-    expect(screen.getByText('Asegurado por MX$2,500.00. El seguro cuesta MX$25.00 y ya va dentro de cada precio.')).toBeInTheDocument();
+    expect(screen.getByText('Asegurado MX$2,500.00 (valor MX$300.00) · seguro MX$25.00 · fuente cotización')).toBeInTheDocument();
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: /^Continuar con/ }));
     await screen.findByText('Paso 3 de 4 · Comprar');
     expect(within(screen.getByTestId('sdx-breakdown')).getByText('Seguro (cobertura MX$2,500.00)')).toBeInTheDocument();
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: /seguro/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('SD-21 · «Asegurado D (valor V) · seguro X · fuente»', () => {
+  it('tarifa con `insuranceSource: tier_table` ⇒ fuente «curva de respaldo»; D y V vienen del servidor', async () => {
+    const base = quote();
+    const rates = base.rates.map((r) => (r.rateId === 'rate-99min' ? { ...r, insuranceSource: 'tier_table' as const, breakdown: { ...r.breakdown, insuranceCents: 3000 } } : r));
+    open(shipment(), { ...base, insurance: { insuredValueCents: 260000, coverageCents: 300000, costCents: 3000 }, rates });
+    await toStep2();
+    expect(screen.getByTestId('sdx-insurance-line')).toHaveTextContent('Asegurado MX$3,000.00 (valor MX$2,600.00) · seguro MX$30.00 · fuente curva de respaldo');
   });
 });
 
