@@ -26,12 +26,14 @@ que traer esta rama).
   `b022a82a`: EV-S7, EV-S8, EV-S9 y O2) **y la TERCERA compuerta (2026-12-20) aprobó con observaciones en las
   dos** (`seguridad-lead` @`98a68326`, `qa` @`588e333c`), con un hallazgo medio nuevo, C-A: si el proveedor
   manda una carta sin `high`, pierde su veredicto guardado y vuelve a salir con el precio inflado (hoy 0 de
-  45,849 filas). **El orquestador decidió cerrarlo antes de publicar: RONDA E ENTREGADA** (contrato precisado
-  en `d541da2b`, «clase efectiva», A22; `backend` entregó `6517181a`, leído contra el contrato y subido) **y
-  CUARTA compuerta EN CURSO** desde el 2026-12-20: `qa` `a6b463f44071c8c59` ∥ `seguridad-lead`
-  `aa9498a886a52b925` sobre el delta `b022a82a..6517181a`. Deuda fuera de
-  la ronda (2027-01-31): EV-S8 residual, C-B, EV-S10, EV-S11, O1/H7. Detalle en
-  `docs/STATUS.md` y PENDIENTES `PRECIO-LIBERA-BASURA`. Si aprueban: PR a `production` (su botón) y vigilarla.
+  45,849 filas). **El orquestador decidió cerrarlo antes de publicar: RONDA E HECHA** (contrato
+  `d541da2b` + `7c4e3858`, «clase efectiva», A22; backend `6517181a`) **y la CUARTA compuerta (2026-12-20)
+  aprobó con observaciones en las dos, con C-A CERRADO** (`seguridad-lead` @`73065d92`: 24/24, 0 medios o
+  más; `qa` @`ccbd0d2f`: integración 308/308, `off` = producción). Deuda con fecha 2027-01-31 (backend):
+  EV-S8 residual, C-B, EV-S10, EV-S11, O1/H7, O4 y la prueba propia de A22 (i). Detalle en
+  `docs/STATUS.md` y PENDIENTES `PRECIO-LIBERA-BASURA`. **Sigue: PR `claude/exciting-mayer-kcarzm →
+  production`** (su botón; si no aparece abierta en `gh api …/pulls?state=open`, abrirla con el cuerpo en
+  lenguaje llano), vigilarla con `subscribe_pr_activity` y avisarle cuando esté en verde.
   Producción sigue sin tocar hasta que él publique.
   Verificación sin dueño: `POST /buylist/quote/batch` público del Umbreon (cardId en PENDIENTES
   `PRECIO-LIBERA-BASURA`; hoy `marketMxnCents` 7,671,395; esperado ≈ 749.40 USD × tipo de cambio).
