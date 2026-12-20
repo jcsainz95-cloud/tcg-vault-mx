@@ -60,7 +60,11 @@ que traer esta rama).
   combinación nueva es A + B. La maqueta trae ya un cuarto botón «A + B» (`03904224`: franja bajo el hero
   reducida a titular y botón + sección de tiendas; devuelto «verificamos» en la franja de venta; M7 con cuatro
   paneles) y su página privada quedó actualizada. Le recomendé A + B para el lanzamiento y después solo A (la
-  franja ocupa el segundo mejor lugar de su portada); la decisión es suya. **Falta su opinión:** con cuál se
+  franja ocupa el segundo mejor lugar de su portada); la decisión es suya. **Después preguntó «Como es el
+  journey de una tienda ?»:** le conté en llano los pasos de INVENTARIO §4 (invitación, alta con CLABE,
+  vitrina opcional, subir piezas, publicación sola, venta, guía, 7 días, pago quincenal) y le pregunté si
+  quiere el recorrido del vendedor dentro del prototipo (hoy solo enseña «Mi vitrina»); **sin respuesta: no
+  se construye hasta que diga que sí.** **Falta su opinión:** con cuál se
   queda (A, B, C o A + B), si quiere piezas de vendedores en «Destacadas», estilos y nombres; y, para cuando
   se construya, qué hacer con «verificadas» de su portada (en la maqueta se quitó). La portada «Marketplace»
   es nueva respecto al inventario: si la aprueba, arquitecto la suma a L9. Mis lecturas «a confirmar» están en `docs/API_CONTRACT_MARKETPLACE_INVENTARIO.md` §7.
