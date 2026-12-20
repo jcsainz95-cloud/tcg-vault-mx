@@ -26,9 +26,10 @@ que traer esta rama).
   `b022a82a`: EV-S7, EV-S8, EV-S9 y O2) **y la TERCERA compuerta (2026-12-20) aprobó con observaciones en las
   dos** (`seguridad-lead` @`98a68326`, `qa` @`588e333c`), con un hallazgo medio nuevo, C-A: si el proveedor
   manda una carta sin `high`, pierde su veredicto guardado y vuelve a salir con el precio inflado (hoy 0 de
-  45,849 filas). **El orquestador decidió cerrarlo antes de publicar: RONDA E EN CURSO** (contrato precisado
-  en `d541da2b`, «clase efectiva», A22; `backend` `aeb3b71b68c00f988` lanzado; después CUARTA compuerta `qa`
-  `a6b463f44071c8c59` ∥ `seguridad-lead` `aa9498a886a52b925` sobre el delta `b022a82a..HEAD`). Deuda fuera de
+  45,849 filas). **El orquestador decidió cerrarlo antes de publicar: RONDA E ENTREGADA** (contrato precisado
+  en `d541da2b`, «clase efectiva», A22; `backend` entregó `6517181a`, leído contra el contrato y subido) **y
+  CUARTA compuerta EN CURSO** desde el 2026-12-20: `qa` `a6b463f44071c8c59` ∥ `seguridad-lead`
+  `aa9498a886a52b925` sobre el delta `b022a82a..6517181a`. Deuda fuera de
   la ronda (2027-01-31): EV-S8 residual, C-B, EV-S10, EV-S11, O1/H7. Detalle en
   `docs/STATUS.md` y PENDIENTES `PRECIO-LIBERA-BASURA`. Si aprueban: PR a `production` (su botón) y vigilarla.
   Producción sigue sin tocar hasta que él publique.
