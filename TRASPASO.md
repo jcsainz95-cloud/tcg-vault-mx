@@ -11,8 +11,10 @@ que traer esta rama).
 - **PR ABIERTA a `production` el 2026-12-20: jcsainz95-cloud/tcg-vault-mx#205 (§SEGURO-DIN L1, sin migración).**
   Su texto se corrigió ese día 20:58 UTC (ver abajo: el ahorro es de la tienda). **Vigilarla** (la sesión de
   origen está suscrita a sus eventos): si una revisión de CI falla, diagnosticar y arreglar por el rol dueño;
-  avisar al dueño cuando esté en verde. El botón es suyo. Última publicada: #204 (§PRECIO-EVIDENCIA L1,
-  2026-12-20 17:15 UTC).
+  avisar al dueño cuando esté en verde. El botón es suyo. **CI:** sobre `2dba7586` quedó 98/100 en verde; el
+  rojo fue una prueba intermitente ajena al seguro (BCA-6; PENDIENTES `E2E-BCA6-IP`), endurecida en `1392b14d`
+  (solo la prueba, sin compuertas nuevas: no toca producto). Falta ver en verde la cabeza que lleva ese arreglo.
+  Última publicada: #204 (§PRECIO-EVIDENCIA L1, 2026-12-20 17:15 UTC).
 - **SEGURO DE ENVÍO DINÁMICO (§SEGURO-DIN; orden del dueño 2026-12-20, dinero).** Su queja: «por un pedido de
   2.5k me cotizas el de 10 elevando las guías». Antes solo había dos escalones (MX$2,500 ⇒ MX$25 y MX$10,000 ⇒
   MX$170): toda guía de MX$2,500.01 a MX$10,000 pagaba MX$170 de seguro. **Lo paga la tienda:** producción
@@ -114,6 +116,8 @@ Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arr
 `…_MARKETPLACE_INVENTARIO.md` §7; las tres del seguro (valen por defecto); confirmar que el interruptor de
 «Precios con evidencia» dice «Vigilando»; `listado`/`alto`; contador, abogado y lista de ≥ 15 proveedores;
 revisar «Saldos a favor SPEI» y probar Recoger en Lak en producción; agrandar el disco de Postgres en Railway.
+Preguntado el 2026-12-20 y sin respuesta: ¿apagó él el cobro de envío por código postal? (si no fue él, investigar).
+Hallazgo aparte ya dicho al dueño: el freno de peticiones puede frenar a clientes legítimos (PENDIENTES `FRENO-MEM-RELOJES`).
 
 ## 5 · Mecánica aprendida
 El scratchpad se borra solo: lo que importe va al repo o a HECHOS. Reanudar a un agente terminado con
@@ -129,3 +133,6 @@ distinto para cada una; mientras miden solo se commitean ficheros del orquestado
 Una maqueta que enseña «todo» puede esconder lo principal: la entrada debe abrir primero lo que el dueño usaría.
 Antes de decirle al dueño qué verá en SU tienda, medir los interruptores de producción (p. ej.
 `GET /checkout/shipping-rule`): el 2026-12-20 le prometí un carrito MX$140 más barato con el cobro por CP apagado.
+Con una PR abierta, cada push cancela las corridas en curso y los resúmenes `ci-ok`/`e2e-ok` de la cabeza vieja
+llegan como «failure»: mirar `conclusion` de la corrida (cancelled) antes de diagnosticar, y juntar en UN push
+todo lo que haga falta (notas incluidas) para no reiniciar el CI dos veces.
