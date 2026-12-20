@@ -8,9 +8,11 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **No hay PR abierta.** Última publicada: #204 (§PRECIO-EVIDENCIA L1; el dueño la fusionó el 2026-12-20 17:15
-  UTC; `production` = `fe1e9446`). La rama lleva encima el código de §SEGURO-DIN L1 (sin publicar) más
-  documentos y maquetas.
+- **PR ABIERTA a `production` el 2026-12-20 (§SEGURO-DIN L1; 30 commits sobre `fe1e9446`, sin migración).**
+  Buscarla con `gh api "repos/jcsainz95-cloud/tcg-vault-mx/pulls?state=open"`. **Vigilarla** (la sesión de
+  origen está suscrita a sus eventos): si una revisión de CI falla, diagnosticar y arreglar por el rol dueño;
+  avisar al dueño cuando esté en verde. El botón es suyo. Última publicada: #204 (§PRECIO-EVIDENCIA L1,
+  2026-12-20 17:15 UTC).
 - **SEGURO DE ENVÍO DINÁMICO (§SEGURO-DIN; orden del dueño 2026-12-20, dinero).** Su queja: «por un pedido de
   2.5k me cotizas el de 10 elevando las guías». Antes solo había dos escalones (MX$2,500 ⇒ MX$25 y MX$10,000 ⇒
   MX$170): todo pedido de MX$2,500.01 a MX$10,000 pagaba MX$170 de seguro (el cliente si se cobra envío; la
@@ -26,12 +28,15 @@ que traer esta rama).
   verde, `check-doc-size` rc 0, gitleaks limpio. **Compuertas sobre `faffb1ee` (2026-12-20):** `seguridad-lead`
   APROBADO CON OBSERVACIONES (`98280c6a`; 0 críticos/altos) y `qa` APROBADO CON CONDICIONES (`d36a24b8`; en la
   pila real un carrito de MX$2,600 pasa de MX$329 a MX$189 de envío: el seguro baja de MX$170 a MX$30).
-  **En curso:** `backend` corrige la condición C1 (`backend/test/integration/dyn-listing-price-dials.e2e-spec.ts`
-  roja por no conocer los ajustes nuevos) y corre las 309 suites de integración; `frontend` corrige M1 (el
-  texto del 409 `insurance_tier` mandaba a «añadir un escalón», falso en el modo nuevo). **Después:** `git
-  status`/`git log`, compuertas del delta (reanudar a las mismas dos), PR a `production` (qué entra, sin
-  migración, cómo se revierte, qué revisar) y vigilarla ⇒ botón del dueño ⇒ **L2** (job diario de la curva,
-  obligatorio por la regla AUTO, más lo aplazado: fila `SEGURO-DIN-DEUDA` de PENDIENTES). Pendiente para el
+  **Hallazgos corregidos:** C1 (`51749e12`: la prueba `dyn-listing-price-dials` no conocía los ajustes
+  nuevos) y M1 (`1e9bb6d4`: el texto del 409 `insurance_tier` mandaba a «añadir un escalón»). La integración
+  completa (308/309) destapó PS-161: reenviar el formulario ENTERO de ajustes daba 422 por la curva de solo
+  lectura ⇒ contrato `27fc1ba6` (curva igual a la vigente se ignora; distinta ⇒ 422) ⇒ backend `5ff5eb9a`.
+  **Compuertas del delta `faffb1ee..5ff5eb9a`:** seguridad mantiene su veredicto (`46227687`) y qa APROBADO
+  con C1 levantada (`25fa1886`). NO MEDIDO en local tras el último cambio: las 309 de integración completas
+  y la suite Playwright del repo (las corre la PR). **Después del botón:** medir en producción (carrito de
+  ~MX$2,600: envío ~MX$140 más barato) y arrancar **L2** (job diario de la curva, obligatorio por la regla
+  AUTO, más lo aplazado: fila `SEGURO-DIN-DEUDA` de PENDIENTES). Pendiente para el
   dueño: un techo fijo para «Seguro máximo» (hoy no tiene), si quiere subir el tope de MX$10,000 (falta saber
   cuánto paga la paquetería en un siniestro) y el dato del salto de +MX$70 al pasar de MX$5,000.
 - **MARKETPLACE, solo diseño (§MARKETPLACE-PROV).** **NO construir hasta su «sí» explícito** (rige «Todavía no
