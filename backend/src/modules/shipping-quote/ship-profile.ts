@@ -11,6 +11,7 @@
  *    (el MISMO que usará la compra de guía: `shipping_insurance_tiers`); sin escalón que cubra, banda de MX$500 hacia arriba.
  */
 import { createHash } from 'crypto';
+import { insuranceDeclaredUncappedFor } from '../shipments/insurance';
 
 export type ShipPackage = 'envelope' | 'box';
 
@@ -52,11 +53,21 @@ export interface ShipDials {
   sealedWeightsG: Readonly<Record<string, number>>;
   /** Escalones de seguro (`coverageCents`) de `shipping_insurance_tiers`. */
   insuranceCoverages: readonly number[];
+  /**
+   * §SEGURO-DIN: con la regla D activa (`mode='dynamic'`), paso y mínimo para `D = max(floor, ceil(v/step)·step)`. Ausente (modo `tiers`
+   * o llamadores viejos) ⇒ el escalón de hoy (`coverageOf`).
+   */
+  insuranceRule?: { stepCents: number; floorCents: number };
 }
 
 export function bandUp(valueCents: number): number {
   const v = Math.max(1, Math.trunc(valueCents));
   return Math.ceil(v / VALUE_BAND_CENTS) * VALUE_BAND_CENTS;
+}
+
+/** La cobertura por bulto: `D` (regla dinámica) o el escalón que cubre (modo `tiers`). Por caja; el piso aplica por caja. */
+export function perBoxCoverageOf(valueCents: number, dials: ShipDials): number {
+  return dials.insuranceRule ? insuranceDeclaredUncappedFor(valueCents, dials.insuranceRule) : coverageOf(valueCents, dials.insuranceCoverages);
 }
 
 /** El escalón de seguro más chico que cubre `valueCents`; sin escalón, la banda de MX$500 hacia arriba. */
@@ -70,7 +81,7 @@ export function shipProfileOf(cart: ShipCartInput, dials: ShipDials): ShipProfil
   const sealed = cart.sealedSubtypes.length;
   const accessories = cart.accessoryGrams.length;
   if (sealed === 0 && accessories === 0 && cart.cards <= dials.envelopeMaxCards) {
-    return { package: 'envelope', boxes: 1, perBoxKg: ENVELOPE.weightKg, weightG: cart.cards * CARD_G, perBoxCoverageCents: coverageOf(cart.valueCents, dials.insuranceCoverages) };
+    return { package: 'envelope', boxes: 1, perBoxKg: ENVELOPE.weightKg, weightG: cart.cards * CARD_G, perBoxCoverageCents: perBoxCoverageOf(cart.valueCents, dials) };
   }
   const heaviest = Math.max(...Object.values(dials.sealedWeightsG));
   let grams = 0;
@@ -78,7 +89,7 @@ export function shipProfileOf(cart: ShipCartInput, dials: ShipDials): ShipProfil
   for (const g of cart.accessoryGrams) grams += Math.max(0, Math.trunc(g));
   if (cart.cards > 0) grams += sealed === 0 && accessories === 0 ? cart.cards * CARD_G + CARDS_PADDING_G : CARDS_PADDING_G;
   const boxes = Math.max(1, Math.ceil(grams / BOX_MAX_G));
-  return { package: 'box', boxes, perBoxKg: BOX.weightKg, weightG: grams, perBoxCoverageCents: coverageOf(Math.ceil(cart.valueCents / boxes), dials.insuranceCoverages) };
+  return { package: 'box', boxes, perBoxKg: BOX.weightKg, weightG: grams, perBoxCoverageCents: perBoxCoverageOf(Math.ceil(cart.valueCents / boxes), dials) };
 }
 
 /** `profileKey` de la tabla de respaldo: UNA caja o sobre. */

@@ -53,6 +53,72 @@ export const DEFAULT_SHIPPING_INSURANCE_TIERS: readonly InsuranceTier[] = [
   { coverageCents: 1000000, costCents: 17000, measuredAt: '2026-10-04' },
 ];
 
+/** §SEGURO-DIN §3 — modo del seguro: `dynamic` (regla D, defecto) o `tiers` (escalones de §19.19.5; la reversión). */
+export const SHIPPING_INSURANCE_MODES = ['dynamic', 'tiers'] as const;
+export type ShippingInsuranceMode = (typeof SHIPPING_INSURANCE_MODES)[number];
+export const DEFAULT_SHIPPING_INSURANCE_MODE: ShippingInsuranceMode = 'dynamic';
+export const DEFAULT_SHIPPING_INSURANCE_STEP_CENTS = 50_000;
+export const DEFAULT_SHIPPING_INSURANCE_FLOOR_CENTS = 50_000;
+export const DEFAULT_SHIPPING_INSURANCE_CAP_CENTS = 1_000_000;
+
+/** §SEGURO-DIN §3 — un punto de la curva medida (misma forma que un escalón). */
+export type InsuranceCurvePoint = InsuranceTier;
+
+/**
+ * Semilla L1 de `shipping_insurance_curve_auto` (copiada de API_CONTRACT_SEGURO_DINAMICO.md §3; medida 2026-12-20,
+ * `docs/specs/SEGURO_DIN_CURVA_MEDIDA.md`). `[coverageCents, costCents]`; solo puntos MEDIDOS de la rejilla.
+ */
+const CURVE_SEED_2026_12_20: ReadonlyArray<readonly [number, number]> = [
+  [50_000, 500],
+  [100_000, 1_000],
+  [200_000, 2_000],
+  [250_000, 2_500],
+  [300_000, 3_000],
+  [350_000, 3_500],
+  [400_000, 4_000],
+  [450_000, 4_500],
+  [500_000, 5_000],
+  [550_000, 12_500],
+  [600_000, 13_000],
+  [650_000, 13_500],
+  [700_000, 14_000],
+  [750_000, 14_500],
+  [800_000, 15_000],
+  [850_000, 15_500],
+  [900_000, 16_000],
+  [950_000, 16_500],
+  [1_000_000, 17_000],
+];
+export const DEFAULT_SHIPPING_INSURANCE_CURVE_AUTO: readonly InsuranceCurvePoint[] = CURVE_SEED_2026_12_20.map(([coverageCents, costCents]) => ({
+  coverageCents,
+  costCents,
+  measuredAt: '2026-12-20',
+}));
+
+export function validateInsuranceMode(v: unknown): string | null {
+  return typeof v === 'string' && (SHIPPING_INSURANCE_MODES as readonly string[]).includes(v) ? null : `must be one of: ${SHIPPING_INSURANCE_MODES.join(', ')}`;
+}
+
+/** Paso: entero múltiplo de 100 en 10,000..100,000 (centavos). */
+export function validateInsuranceStep(v: unknown): string | null {
+  return isInt(v) && v >= 10_000 && v <= 100_000 && v % 100 === 0 ? null : 'must be an integer multiple of 100 in 10000..100000 (cents)';
+}
+
+/** Mínimo (piso) por caja: entero ≥ 100. La regla cruzada `floor ≤ cap` vive en `SettingsService`. */
+export function validateInsuranceFloor(v: unknown): string | null {
+  return isInt(v) && v >= 100 ? null : 'must be an integer >= 100 (cents)';
+}
+
+/** Tope: entero ≥ 100 (≥ floor se comprueba contra el valor resultante, en la transacción). */
+export function validateInsuranceCap(v: unknown): string | null {
+  return isInt(v) && v >= 100 ? null : 'must be an integer >= 100 (cents)';
+}
+
+/** `shipping_insurance_curve_auto` la escribe SOLO el job (L2): ningún humano, ni por `PUT /admin/settings`. */
+export function rejectInsuranceCurveWrite(): string {
+  return 'read-only: written only by the insurance-curve-refresh job';
+}
+
 /** §19.19.12 — seed de las sucursales de entrega (llave = `provider_name`, M-10). **Sin confirmar** (T3). */
 export const DEFAULT_SHIPPING_DROPOFF_POINTS: Readonly<Record<string, { name: string; address: string }>> = {
   ninetynineminutes: {

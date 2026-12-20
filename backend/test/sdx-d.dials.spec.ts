@@ -62,7 +62,9 @@ describe('D2a — los doce diales de Skydropx en las CUATRO tablas (§19.19.12)'
 
   it('ni uno más: las claves de envío del DTO son EXACTAMENTE las doce; `shippingDeclaredValueCapCents` NO existe (retirado, §19.19.5)', () => {
     const shippingish = Object.keys(SETTING_DTO_MAP).filter((k) => /^(shipping|skydropx)/.test(k) && k !== 'shippingFeeCents' && k !== 'shippingLabelReissueMaxPerShipment'); // el envío al comprador no es de Skydropx; el tope TG-2 es de §19.29.8 // el envío al comprador (M10 desde v1.0) no es de Skydropx
-    expect(shippingish.sort()).toEqual(Object.keys(EXPECTED).sort());
+    // §SEGURO-DIN §3 (L1): cinco claves ADITIVAS (sin migración; defecto por código) además de las doce. La lista sigue CERRADA.
+    const SEGURO_DIN = ['shippingInsuranceMode', 'shippingInsuranceStepCents', 'shippingInsuranceFloorCents', 'shippingInsuranceCapCents', 'shippingInsuranceCurveAuto'];
+    expect(shippingish.sort()).toEqual([...Object.keys(EXPECTED), ...SEGURO_DIN].sort());
     expect(Object.values(SettingKey)).not.toContain('shipping_declared_value_cap_cents');
     expect(M66).not.toMatch(/declared_value_cap/);
   });

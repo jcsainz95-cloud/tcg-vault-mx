@@ -19,7 +19,6 @@ import { BusinessException } from '../../common/business.exception';
 import { netShippingRevenueCents, shipmentNetRevenueCents, skydropxComputedIvaCents } from '../../common/money';
 import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
-import { InsuranceTier } from '../settings/shipping-dials';
 import { ShippingProviderError } from '../shipping-provider/shipping-provider.errors';
 import { SHIPPING_PROVIDER_SELECTION } from '../shipping-provider/shipping-provider.module';
 import { ShippingProviderSelection } from '../shipping-provider/shipping-provider.factory';
@@ -29,7 +28,8 @@ import { isPromoPlan } from '../shipping-provider/promo-plan';
 import { ShipmentPrepService } from './shipment-prep.service';
 import { shipmentAddressMissing } from './shipment-address-missing';
 import { labelSourceOf } from './label-source';
-import { insuranceCoverageFor, maxCoverageCentsOf } from './insurance';
+import { insuranceAnchorsOf, insuranceBackupCostFor, insuranceCoverageFor, insuranceCoverageForSettings, maxCoverageCentsOfSettings } from './insurance';
+import { loadInsuranceSettings } from './insurance-settings';
 import { neutralizeOutboundAddress } from './folio-neutralize';
 import { CustomerQuoteDTO, customerQuoteOf } from '../shipping-quote/customer-quote';
 import { ExcludedRatesDTO, ShipmentQuoteDTO, ShipmentRateDTO } from './label-dto';
@@ -216,15 +216,15 @@ export class ShipmentQuoteService {
     const rule = await this.settings.getNumber(SettingKey.SHIPPING_PACKAGE_RULE_BOX_MIN_CARDS);
     const pkg = this.resolvePackage(packages, body.packageCode ?? packageCodeByRule(g.lines, rule), body.packageCode !== null);
 
-    // 5. Valor a asegurar (lo que va en la caja) y el escalón que lo cubre (§19.19.5).
+    // 5. Valor a asegurar (lo que va en la caja) y su cobertura: `D` (§SEGURO-DIN §1) o, en modo `tiers`, el escalón (§19.19.5).
     const insuredValueCents = await this.insuredValueOf(g);
-    const tiers = await this.settings.get<InsuranceTier[]>(SettingKey.SHIPPING_INSURANCE_TIERS);
-    const coverage = insuranceCoverageFor(insuredValueCents, tiers);
+    const insurance = await loadInsuranceSettings(this.settings);
+    const coverage = insuranceCoverageForSettings(insuredValueCents, insurance);
     if (!coverage) {
       throw new ShippingProviderError('SHIPPING_PROVIDER_NOT_CONFIGURED', 409, {
         missing: ['insurance_tier'],
         insuredValueCents,
-        maxCoverageCents: maxCoverageCentsOf(tiers),
+        maxCoverageCents: maxCoverageCentsOfSettings(insurance),
       }).toBusinessException();
     }
 
@@ -279,6 +279,11 @@ export class ShipmentQuoteService {
       result = await this.selection.port.quote(input);
     } catch (e) {
       throw e instanceof ShippingProviderError ? e.toBusinessException() : e;
+    }
+
+    // §SEGURO-DIN §2.3: eco distinto (o ausente) ⇒ NUNCA se usa su seguro (cae al respaldo por arriba) y se avisa.
+    if (!result.insuranceEcho.ok) {
+      this.logger.warn(`skydropx insurance_echo_mismatch shipmentId=${shipmentId} declared=${coverage.coverageCents} echoed=${result.insuranceEcho.echoedDeclaredValueCents ?? 'none'}`);
     }
 
     // ⭐ rev BSD-1 (§BSD.3 «Recomendada», P-BSD-4): la guía de entrada recomienda la más barata a domicilio (la tienda) y
@@ -344,8 +349,11 @@ export class ShipmentQuoteService {
     const last = await this.prisma.shipmentQuote.findFirst({ where: { shipmentRequestId: shipmentId }, orderBy: { requestedAt: 'desc' } });
     if (!last || !this.isCurrent(last, row)) throw BusinessException.notFound();
     const packages = await this.prisma.shippingPackage.findMany();
-    const tiers = await this.settings.get<InsuranceTier[]>(SettingKey.SHIPPING_INSURANCE_TIERS);
-    const tierCost = insuranceCoverageFor(last.insuredValueCents, tiers)?.costCents ?? 0;
+    const insurance = await loadInsuranceSettings(this.settings);
+    const tierCost =
+      insurance.mode === 'tiers'
+        ? (insuranceCoverageFor(last.insuredValueCents, insurance.tiers)?.costCents ?? 0)
+        : insuranceBackupCostFor(last.declaredValueCents, insuranceAnchorsOf(insurance.curve, insurance.tiers));
     return { ...this.toDto(last, packages, await this.chargedOf(row), tierCost, true), customerQuote: await this.customerQuoteFor(row, last.ratesJson) };
   }
 

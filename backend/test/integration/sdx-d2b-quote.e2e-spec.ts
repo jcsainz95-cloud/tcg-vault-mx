@@ -45,6 +45,8 @@ describe('💰 D2b — cotizar la guía (§M4-SHIP.19.6 + §19.19.4/.5)', () => 
   beforeAll(async () => {
     ({ h, db, fake, clock } = await createLabelWorld(RUN));
     await providerOn(h);
+    // §SEGURO-DIN SD-19: este archivo prueba los ESCALONES (reversión); sus aserciones no cambian. La regla D va en seguro-din-l1.e2e-spec.ts.
+    await dial(h, 'shipping_insurance_mode', 'tiers');
   });
 
   afterAll(async () => {

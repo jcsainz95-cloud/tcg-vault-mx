@@ -19,6 +19,8 @@ export interface PickedRate {
   transportCents: number;
   insuranceCents: number;
   extendedAreaCents: number;
+  /** §SEGURO-DIN §2: de dónde salió `insuranceCents` — la cotización viva (eco válido) o el respaldo por tabla/curva. */
+  insuranceSource?: 'quote' | 'tier_table';
 }
 
 /** Redondeo hacia arriba al peso (HECHOS D9): 15001 → 15100. */
@@ -42,6 +44,7 @@ export function pickRate(rates: readonly ProviderRate[], order: readonly string[
         etaDays: r.days ?? 0,
         transportCents: r.totalCents,
         insuranceCents: r.insuranceCents ?? tierInsuranceCents,
+        insuranceSource: r.insuranceCents !== null ? 'quote' : 'tier_table',
         extendedAreaCents: r.extendedAreaFeeCents ?? 0,
       };
     }
