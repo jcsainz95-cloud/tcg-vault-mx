@@ -27,7 +27,7 @@ Entradas: `valueCents` (valor a asegurar de la caja), `step`, `floor`, `cap` (aj
 | `shipping_insurance_step_cents` | entero múltiplo de 100, 10,000..100,000 | 50,000 |
 | `shipping_insurance_floor_cents` | entero ≥ 100 | 50,000 (MX$500, el menor valor medido) |
 | `shipping_insurance_cap_cents` | entero ≥ floor | 1,000,000 |
-| `shipping_insurance_curve_auto` | `{coverageCents,costCents,measuredAt}[]` 1..40, solo lo escribe el job (lectura para el admin) | semilla L1 (abajo) |
+| `shipping_insurance_curve_auto` | `{coverageCents,costCents,measuredAt}[]` 1..40, solo lo escribe el job (lectura para el admin); en `PUT /admin/settings`: IGUAL a la vigente (mismos puntos, orden por `coverageCents` irrelevante, los 3 campos) ⇒ se ignora sin escribir ni auditar; DISTINTA ⇒ 422 (si el job la cambió entre el GET y el PUT, un 422 y se recarga) | semilla L1 (abajo) |
 **Semilla L1** de `curve_auto` (`measuredAt` 2026-12-20; solo puntos MEDIDOS de la rejilla; `coverageCents → costCents`): 50,000→500 · 100,000→1,000 · 200,000→2,000 · 250,000→2,500 · 300,000→3,000 · 350,000→3,500 · 400,000→4,000 · 450,000→4,500 · 500,000→5,000 · 550,000→12,500 · 600,000→13,000 · 650,000→13,500 · 700,000→14,000 · 750,000→14,500 · 800,000→15,000 · 850,000→15,500 · 900,000→16,000 · 950,000→16,500 · 1,000,000→17,000. El 150,000 no está medido: el respaldo «por arriba» lo cubre con el ancla de 200,000 hasta que L2 lo mida.
 `shipping_insurance_tiers` (1..20 filas) queda como respaldo y modo `tiers`; sin cambio de forma. **Al desplegar:** el modo por defecto es `dynamic`, así que aplica desde el despliegue a toda cotización nueva; los pedidos ya cobrados conservan su snapshot (SD-7). Modo `tiers` = comportamiento de hoy, exacto (**reversión**: un ajuste, sin despliegue). Esquema: `ShipmentQuote.declaredValueCents` ya guarda `D`; el snapshot JSON del pedido gana `declaredPerBoxCents` e `insuranceSource` (aditivo; sin ellos se lee como hoy).
 
@@ -67,7 +67,7 @@ Entradas: `valueCents` (valor a asegurar de la caja), `step`, `floor`, `cap` (aj
 - **SD-17** Cuarentena: punto que baja, difiere > 30 % o sin eco no se escribe; se loguea.
 - **SD-18** Curva > 14 días ⇒ aviso rojo en admin; el cálculo sigue con respaldo conservador.
 - **SD-19** `shipping_insurance_mode='tiers'` reproduce el comportamiento anterior byte a byte en pruebas existentes (reversión).
-- **SD-20** Ajustes validados (rangos de §3); cambios auditados; solo `super_admin`; 403 a otros.
+- **SD-20** Ajustes validados (rangos de §3); cambios auditados; solo `super_admin`; 403 a otros. Pruebas: formulario entero con `curve_auto` igual ⇒ 200 y no se escribe (PS-161); distinta ⇒ 422.
 - **SD-21** Admin (Ajustes → Envíos): bloque «Seguro de envío» con modo, paso, mínimo, tope, curva (solo lectura con fechas) y tabla de respaldo. Ventana «Capturar guía»: «Asegurado MX$D (valor MX$V) · seguro MX$X · fuente cotización/curva».
 - **SD-22** Checkout: el cliente ve un solo monto de envío (con seguro incluido) como hoy; ningún texto nuevo; ningún monto distinto entre pantalla, pago y correo.
 - **SD-23** Sin compra de guía en ninguna prueba ni medición (HECHOS 2026-10-04: permiso del dueño guía por guía); el probe es de solo lectura.
