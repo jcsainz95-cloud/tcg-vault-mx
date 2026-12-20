@@ -8,15 +8,15 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **PR ABIERTA a `production` el 2026-12-20 (§SEGURO-DIN L1; 30 commits sobre `fe1e9446`, sin migración).**
-  Buscarla con `gh api "repos/jcsainz95-cloud/tcg-vault-mx/pulls?state=open"`. **Vigilarla** (la sesión de
+- **PR ABIERTA a `production` el 2026-12-20: jcsainz95-cloud/tcg-vault-mx#205 (§SEGURO-DIN L1, sin migración).**
+  Su texto se corrigió ese día 20:58 UTC (ver abajo: el ahorro es de la tienda). **Vigilarla** (la sesión de
   origen está suscrita a sus eventos): si una revisión de CI falla, diagnosticar y arreglar por el rol dueño;
   avisar al dueño cuando esté en verde. El botón es suyo. Última publicada: #204 (§PRECIO-EVIDENCIA L1,
   2026-12-20 17:15 UTC).
 - **SEGURO DE ENVÍO DINÁMICO (§SEGURO-DIN; orden del dueño 2026-12-20, dinero).** Su queja: «por un pedido de
   2.5k me cotizas el de 10 elevando las guías». Antes solo había dos escalones (MX$2,500 ⇒ MX$25 y MX$10,000 ⇒
-  MX$170): todo pedido de MX$2,500.01 a MX$10,000 pagaba MX$170 de seguro (el cliente si se cobra envío; la
-  tienda si es gratis, ≥ MX$4,000). **Contrato:** `docs/API_CONTRACT_SEGURO_DINAMICO.md` (`e4cc375e`; SD-1..24):
+  MX$170): toda guía de MX$2,500.01 a MX$10,000 pagaba MX$170 de seguro. **Lo paga la tienda:** producción
+  cobra envío FIJO (MX$180, gratis ≥ MX$4,000; cobro por CP apagado, HECHOS 2026-12-20). **Contrato:** `docs/API_CONTRACT_SEGURO_DINAMICO.md` (`e4cc375e`; SD-1..24):
   valor declarado = valor real de la caja subido a pasos de MX$500, **mínimo MX$500**, tope MX$10,000; costo =
   el que cotiza la paquetería; respaldo = curva medida de 19 puntos ∪ tabla manual; reversión con un ajuste
   («Por niveles, como antes» = `shipping_insurance_mode=tiers`). Sin migración. **Medido con la paquetería**
@@ -27,15 +27,17 @@ que traer esta rama).
   Envíos y línea en «Capturar guía»). Comprobado por el orquestador: 3 suites / 87 pruebas del seguro en
   verde, `check-doc-size` rc 0, gitleaks limpio. **Compuertas sobre `faffb1ee` (2026-12-20):** `seguridad-lead`
   APROBADO CON OBSERVACIONES (`98280c6a`; 0 críticos/altos) y `qa` APROBADO CON CONDICIONES (`d36a24b8`; en la
-  pila real un carrito de MX$2,600 pasa de MX$329 a MX$189 de envío: el seguro baja de MX$170 a MX$30).
+  pila LOCAL, con el cobro por CP encendido, un carrito de MX$2,600 pasa de MX$329 a MX$189: seguro 170 → 30).
   **Hallazgos corregidos:** C1 (`51749e12`: la prueba `dyn-listing-price-dials` no conocía los ajustes
   nuevos) y M1 (`1e9bb6d4`: el texto del 409 `insurance_tier` mandaba a «añadir un escalón»). La integración
   completa (308/309) destapó PS-161: reenviar el formulario ENTERO de ajustes daba 422 por la curva de solo
   lectura ⇒ contrato `27fc1ba6` (curva igual a la vigente se ignora; distinta ⇒ 422) ⇒ backend `5ff5eb9a`.
   **Compuertas del delta `faffb1ee..5ff5eb9a`:** seguridad mantiene su veredicto (`46227687`) y qa APROBADO
   con C1 levantada (`25fa1886`). NO MEDIDO en local tras el último cambio: las 309 de integración completas
-  y la suite Playwright del repo (las corre la PR). **Después del botón:** medir en producción (carrito de
-  ~MX$2,600: envío ~MX$140 más barato) y arrancar **L2** (job diario de la curva, obligatorio por la regla
+  y la suite Playwright del repo (las corre la PR). **Después del botón:** NO hay nada que medir por API
+  pública (con envío fijo el cliente no ve cambio; `POST /checkout/shipping-quote` ⇒ 404 en producción): el
+  ahorro (MX$140 en un paquete de MX$2,600) se ve en «Capturar guía» del siguiente pedido > MX$2,500 y lo
+  confirma el dueño. Luego arrancar **L2** (job diario de la curva, obligatorio por la regla
   AUTO, más lo aplazado: fila `SEGURO-DIN-DEUDA` de PENDIENTES). Pendiente para el
   dueño: un techo fijo para «Seguro máximo» (hoy no tiene), si quiere subir el tope de MX$10,000 (falta saber
   cuánto paga la paquetería en un siniestro) y el dato del salto de +MX$70 al pasar de MX$5,000.
@@ -125,3 +127,5 @@ vendedor llegó con 1,878 líneas y dejó el verificador en rojo; se devolvió a
 Dos compuertas a la vez en la misma máquina: SHA fijo, puertos y Postgres/Redis propios y `NEXT_DIST_DIR`
 distinto para cada una; mientras miden solo se commitean ficheros del orquestador y maquetas (nunca código).
 Una maqueta que enseña «todo» puede esconder lo principal: la entrada debe abrir primero lo que el dueño usaría.
+Antes de decirle al dueño qué verá en SU tienda, medir los interruptores de producción (p. ej.
+`GET /checkout/shipping-rule`): el 2026-12-20 le prometí un carrito MX$140 más barato con el cobro por CP apagado.
