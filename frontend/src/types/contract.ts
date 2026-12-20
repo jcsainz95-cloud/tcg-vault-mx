@@ -2308,6 +2308,11 @@ export interface ShippingInsuranceTier {
   measuredAt: string;
 }
 
+/** §SEGURO-DIN §3: `shipping_insurance_mode`. `dynamic` = por valor real; `tiers` = por niveles (comportamiento anterior). */
+export type ShippingInsuranceMode = 'dynamic' | 'tiers';
+/** §SEGURO-DIN §3: un punto de `shipping_insurance_curve_auto` (misma forma que un escalón; solo lo escribe el job). */
+export type ShippingInsuranceCurvePoint = ShippingInsuranceTier;
+
 /** §19.12: la línea de tiempo del CLIENTE (las tres superficies). */
 export type CustomerTimelineKind =
   | 'label_created'
@@ -7564,6 +7569,13 @@ export interface SettingsDTO {
   skydropxLowBalanceCents?: number;
   shippingTrackingPollMinutes?: number;
   shippingInsuranceTiers?: ShippingInsuranceTier[];
+  /** §SEGURO-DIN §3 (`API_CONTRACT_SEGURO_DINAMICO.md`): opcionales (servidor anterior). Solo `super_admin` los escribe. */
+  shippingInsuranceMode?: ShippingInsuranceMode;
+  shippingInsuranceStepCents?: number;
+  shippingInsuranceFloorCents?: number;
+  shippingInsuranceCapCents?: number;
+  /** Solo lectura: la escribe el job (⛔ nunca se manda en el PUT). */
+  shippingInsuranceCurveAuto?: ShippingInsuranceCurvePoint[];
   shippingLabelFormat?: 'standard' | 'thermal';
   // ---- 💰 Control del gasto (§M4-SHIP.19.29.8; diales del DUEÑO, §19.30.2 (1)). Opcionales: servidor anterior. ----
   operatorLabelCap24hCents?: number;

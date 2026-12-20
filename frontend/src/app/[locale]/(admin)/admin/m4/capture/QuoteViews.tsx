@@ -150,6 +150,7 @@ export function OptionsView(p: OptionsProps) {
   ).filter(([, n]) => n > 0);
   const excludedTotal = parts.reduce((a, [, n]) => a + n, 0);
   const pkg = quote.package;
+  const insuranceRate = quote.rates.find((r) => r.rateId === p.selected) ?? quote.rates.find((r) => r.rateId === quote.recommendedRateId) ?? visible[0] ?? null;
   const activePackages = p.packages?.filter((x) => x.active) ?? [];
   const canChangePackage = !p.packagesError && activePackages.length > 1;
 
@@ -209,12 +210,25 @@ export function OptionsView(p: OptionsProps) {
             onChange={(e) => p.onPackage(e.target.value)}
           />
         )}
-        <p>{t('insurance', { coverage: money(quote.insurance.coverageCents), cost: money(quote.insurance.costCents) })}</p>
+        {/* §SEGURO-DIN (SD-21): `coverageCents` = D (lo asegurado), `insuredValueCents` = V (lo que vale la caja); X y la fuente son los de la tarifa elegida. ⛔ Nada se calcula aquí. */}
+        <p data-testid="sdx-insurance-line">
+          {insuranceRate
+            ? t('insuranceLine', {
+                declared: money(quote.insurance.coverageCents),
+                value: money(quote.insurance.insuredValueCents),
+                cost: money(insuranceRate.breakdown.insuranceCents),
+                source: t(insuranceRate.insuranceSource === 'tier_table' ? 'insuranceSourceTier' : 'insuranceSourceQuote'),
+              })
+            : t('insuranceLineNoRate', {
+                declared: money(quote.insurance.coverageCents),
+                value: money(quote.insurance.insuredValueCents),
+                cost: money(quote.insurance.costCents),
+              })}
+        </p>
         {inbound ? (
           <p className="text-muted">{ti('boxValue', { value: money(quote.insurance.insuredValueCents) })}</p>
         ) : (
           <>
-            <p className="text-muted">{t('insuredValue', { value: money(quote.insurance.insuredValueCents) })}</p>
             <p>{t('charged', { gross: money(quote.charged.grossCents), net: money(quote.charged.netCents) })}</p>
             <CustomerQuoteNote quote={quote} selected={p.selected} />
           </>

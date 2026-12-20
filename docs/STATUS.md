@@ -96,11 +96,13 @@
 - Pruebas: unit `price-evidence.spec` y `price-evidence-promotion.spec`; e2e `price-evidence-rondaE` A22 (a)-(h),(j),(k) con cotizador público en (a) y (c), rojas antes del arreglo (8/10 e2e y 4 unit). NO MEDIDO: A22(i) (falla por fila de una efectiva sospechosa, solo cubierta por A16); residual H6 abierto a propósito.
 - Verificación: unitarias 687 suites / 11 938; lint y tsc limpios; e2e `price-evidence-*` 75/75; integración `--shard=1/2` 154 suites 2343 tests y `2/2` 154 suites 3181 tests, cada una en BD limpia: 0 fallos.
 
-## §PRECIO-EVIDENCIA PE-15 (frontend) — 2026-12-19 · L1 sección admin · local, sin push · pendiente gate qa + seguridad-lead
-- M10 «Precios con evidencia»: `m10/sections/PriceEvidenceSection.tsx` (junto al freno por costo), solo dueño (`useIsOwner`). Modo `priceEvidenceMode` y política `thinMarketSellPolicy` por `PUT /admin/settings`; estado por `GET /admin/pricing/evidence/status` (`lib/api/price-evidence.ts`, tipos en `contract.ts`). Cifras del servidor tal cual.
-- Modos «Apagada / Vigilando / Activa»; a «Activa» confirma con `wouldChange` leído al abrir; salir avisa; fusible = aviso en llano; 422 `VALIDATION` por `useErrorMessage`. H4: línea `autoPromotion` (pending/done/disabled; ausente ⇒ sin línea) y aviso mientras `pending`.
-- Pruebas: `PriceEvidenceSection.test.tsx` 13/13; i18n 6/6; tsc 0; eslint de lo tocado 0.
-- NO MEDIDO: servidor real (construido contra el DTO escrito), lector de pantalla, contraste numérico, captura visual.
+## Frontend (frontend) — 2026-12-20 · §SEGURO-DIN L1 (SD-21/22) · local, sin push · pendiente gate qa + seguridad-lead
+- SD-21 Ajustes → Envíos: `m10/sections/InsuranceBlock.tsx` (modo «Por valor real»/«Por niveles, como antes», paso, mínimo, tope, ejemplo vivo, curva `shippingInsuranceCurveAuto` solo lectura). Solo `super_admin` edita y manda las 4 claves; la curva nunca viaja. Tabla de respaldo = la de siempre. Tipos en `contract.ts` junto a `ShippingInsuranceTier`.
+- SD-21 «Capturar guía»: `m4/capture/QuoteViews.tsx` línea «Asegurado D (valor V) · seguro X · fuente cotización/curva de respaldo» (D=`coverageCents`, V=`insuredValueCents`, X=`breakdown.insuranceCents` y fuente de la tarifa elegida).
+- SD-22: checkout sin cambios (cero archivos de checkout en el diff). Pruebas: ShippingSection+m4 29 archivos/404 verdes; i18n 650; tsc 0; lint rc 0.
+- NO MEDIDO: servidor real (claves camelCase supuestas), captura visual a 390 px, lector de pantalla, contraste numérico.
+- PE-15 (anterior): `PriceEvidenceSection.tsx`, 13/13, sin cambios.
+
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

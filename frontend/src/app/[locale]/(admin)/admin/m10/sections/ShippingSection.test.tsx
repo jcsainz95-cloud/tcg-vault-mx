@@ -14,7 +14,28 @@ vi.mock('@/i18n/navigation', () => ({
   Link: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 }));
 
+const role = vi.hoisted(() => ({ isSuperAdmin: true }));
+vi.mock('@/lib/role', () => ({
+  useRole: () => ({ role: role.isSuperAdmin ? 'super_admin' : 'vault_operator', setRole: () => {}, isSuperAdmin: role.isSuperAdmin, canSwitchRole: false }),
+}));
+
+const SEED = [
+  { coverageCents: 50000, costCents: 500, measuredAt: '2026-12-20' },
+  { coverageCents: 550000, costCents: 12500, measuredAt: '2026-12-20' },
+];
+const withInsurance = {
+  ...mockSettings,
+  shippingProvider: 'skydropx' as const,
+  shippingLabelPurchase: 'super_admin_only' as const,
+  shippingInsuranceMode: 'dynamic' as const,
+  shippingInsuranceStepCents: 50000,
+  shippingInsuranceFloorCents: 50000,
+  shippingInsuranceCapCents: 1000000,
+  shippingInsuranceCurveAuto: SEED,
+};
+
 beforeEach(() => {
+  role.isSuperAdmin = true;
   vi.restoreAllMocks();
   vi.spyOn(api, 'getSettings').mockResolvedValue({ ...mockSettings, shippingProvider: 'skydropx', shippingLabelPurchase: 'super_admin_only' });
   vi.spyOn(api, 'getShippingBalance').mockResolvedValue({ balanceCents: 96516, currency: 'MXN', lowBalance: false, thresholdCents: 50000, fetchedAt: '2026-10-04T16:00:00Z' });
@@ -81,6 +102,119 @@ describe('UX-SDX-17 · la puerta de compra y los escalones', () => {
     renderWithProviders(<ShippingSection />, 'es');
     expect(await screen.findByText('Este servidor todavía no trae los ajustes de envío.')).toBeInTheDocument();
     expect(screen.queryByTestId('shipping-purchase')).not.toBeInTheDocument();
+  });
+});
+
+describe('SD-21 · bloque «Seguro de envío»', () => {
+  const block = async () => within(await screen.findByTestId('shipping-insurance'));
+
+  it('muestra modo, paso, mínimo y tope en pesos, y el ejemplo vivo con lo capturado', async () => {
+    vi.spyOn(api, 'getSettings').mockResolvedValue(withInsurance);
+    renderWithProviders(<ShippingSection />, 'es');
+    const b = await block();
+    expect(b.getByRole('radio', { name: /Por valor real/ })).toBeChecked();
+    expect(b.getByLabelText('Paso del seguro')).toHaveValue('500.00');
+    expect(b.getByLabelText('Seguro mínimo')).toHaveValue('500.00');
+    expect(b.getByLabelText('Seguro máximo')).toHaveValue('10000.00');
+    expect(b.getByTestId('shipping-insurance-example-result')).toHaveTextContent('Un pedido de MX$2,600.00 se asegura por MX$3,000.00.');
+    fireEvent.change(b.getByLabelText('Paso del seguro'), { target: { value: '1000' } });
+    expect(b.getByTestId('shipping-insurance-example-result')).toHaveTextContent('se asegura por MX$3,000.00');
+    fireEvent.change(b.getByLabelText('Paso del seguro'), { target: { value: '100' } });
+    expect(b.getByTestId('shipping-insurance-example-result')).toHaveTextContent('se asegura por MX$2,600.00');
+    fireEvent.change(b.getByLabelText('Probar con un pedido de'), { target: { value: '300' } });
+    expect(b.getByTestId('shipping-insurance-example-result')).toHaveTextContent('Un pedido de MX$300.00 se asegura por MX$500.00.');
+    fireEvent.change(b.getByLabelText('Probar con un pedido de'), { target: { value: '12000' } });
+    expect(b.getByTestId('shipping-insurance-example-result')).toHaveTextContent('pasa del máximo de MX$10,000.00: la guía se captura a mano.');
+  });
+
+  it('valida los rangos de §3 y con un error manda CERO PUT', async () => {
+    vi.spyOn(api, 'getSettings').mockResolvedValue(withInsurance);
+    const put = vi.spyOn(api, 'updateSettings').mockResolvedValue(mockSettings);
+    renderWithProviders(<ShippingSection />, 'es');
+    const b = await block();
+    fireEvent.change(b.getByLabelText('Paso del seguro'), { target: { value: '50' } });
+    fireEvent.change(b.getByLabelText('Seguro mínimo'), { target: { value: '0.5' } });
+    fireEvent.change(b.getByLabelText('Seguro máximo'), { target: { value: '100' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar envíos' }));
+    expect(await b.findByText('El paso debe estar entre MX$100 y MX$1,000.')).toBeInTheDocument();
+    expect(b.getByText('El mínimo es MX$1.')).toBeInTheDocument();
+    fireEvent.change(b.getByLabelText('Paso del seguro'), { target: { value: '500.50' } });
+    expect(b.getByText('El paso va en pesos enteros, sin centavos.')).toBeInTheDocument();
+    fireEvent.change(b.getByLabelText('Paso del seguro'), { target: { value: '1001' } });
+    expect(b.getByText('El paso debe estar entre MX$100 y MX$1,000.')).toBeInTheDocument();
+    fireEvent.change(b.getByLabelText('Seguro mínimo'), { target: { value: '500' } });
+    expect(b.getByText('El máximo no puede ser menor que el mínimo.')).toBeInTheDocument();
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('guardar manda modo, paso, mínimo y tope en centavos y ⛔ nunca la curva', async () => {
+    vi.spyOn(api, 'getSettings').mockResolvedValue(withInsurance);
+    const put = vi.spyOn(api, 'updateSettings').mockResolvedValue(mockSettings);
+    renderWithProviders(<ShippingSection />, 'es');
+    const b = await block();
+    fireEvent.change(b.getByLabelText('Paso del seguro'), { target: { value: '1,000' } });
+    fireEvent.click(b.getByRole('radio', { name: /Por niveles, como antes/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar envíos' }));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0][0]).toMatchObject({
+      shippingInsuranceMode: 'tiers',
+      shippingInsuranceStepCents: 100000,
+      shippingInsuranceFloorCents: 50000,
+      shippingInsuranceCapCents: 1000000,
+    });
+    expect(put.mock.calls[0][0]).not.toHaveProperty('shippingInsuranceCurveAuto');
+  });
+
+  it('modo por niveles: el ejemplo remite a la tabla y la tabla de respaldo sigue editable', async () => {
+    vi.spyOn(api, 'getSettings').mockResolvedValue({ ...withInsurance, shippingInsuranceMode: 'tiers' });
+    renderWithProviders(<ShippingSection />, 'es');
+    const b = await block();
+    expect(b.getByRole('radio', { name: /Por niveles, como antes/ })).toBeChecked();
+    expect(b.getByTestId('shipping-insurance-example-result')).toHaveTextContent('Con «Por niveles, como antes» se usa la tabla de niveles de abajo.');
+    expect(screen.getByTestId('tier-row-0')).toBeInTheDocument();
+    expect(screen.getByText(/Con «Por niveles, como antes» se paga el primer nivel/)).toBeInTheDocument();
+  });
+
+  it('la curva es SOLO LECTURA: lista con fechas, cero campos editables', async () => {
+    vi.spyOn(api, 'getSettings').mockResolvedValue(withInsurance);
+    renderWithProviders(<ShippingSection />, 'es');
+    const curve = within(await screen.findByTestId('shipping-insurance-curve'));
+    expect(curve.getByText('2 valores medidos · última medición 2026-12-20')).toBeInTheDocument();
+    const list = within(screen.getByTestId('shipping-insurance-curve-list'));
+    expect(list.getByText('Asegurado por MX$5,500.00 → cuesta MX$125.00 · medido el 2026-12-20')).toBeInTheDocument();
+    expect(curve.queryAllByRole('textbox')).toHaveLength(0);
+    expect(curve.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('un rol que no es súper administrador ve todo deshabilitado y no manda las claves nuevas', async () => {
+    role.isSuperAdmin = false;
+    vi.spyOn(api, 'getSettings').mockResolvedValue(withInsurance);
+    const put = vi.spyOn(api, 'updateSettings').mockResolvedValue(mockSettings);
+    renderWithProviders(<ShippingSection />, 'es');
+    const b = await block();
+    expect(b.getByTestId('shipping-insurance-readonly')).toHaveTextContent('Solo un súper administrador puede cambiar el seguro de envío.');
+    expect(b.getByLabelText('Paso del seguro')).toBeDisabled();
+    expect(b.getByRole('radio', { name: /Por valor real/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar envíos' }));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(Object.keys(put.mock.calls[0][0]).filter((k) => k.startsWith('shippingInsurance') && k !== 'shippingInsuranceTiers')).toEqual([]);
+  });
+
+  it('servidor anterior (sin las claves) no manda claves nuevas ni rompe', async () => {
+    renderWithProviders(<ShippingSection />, 'es');
+    await screen.findByTestId('shipping-insurance');
+    const put = vi.spyOn(api, 'updateSettings').mockResolvedValue(mockSettings);
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar envíos' }));
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0][0]).not.toHaveProperty('shippingInsuranceMode');
+  });
+
+  it('en inglés el bloque y el ejemplo están traducidos', async () => {
+    vi.spyOn(api, 'getSettings').mockResolvedValue(withInsurance);
+    renderWithProviders(<ShippingSection />, 'en');
+    const b = await block();
+    expect(b.getByRole('radio', { name: /By real value/ })).toBeChecked();
+    expect(b.getByTestId('shipping-insurance-example-result')).toHaveTextContent('An order of MX$2,600.00 is insured for MX$3,000.00.');
   });
 });
 
