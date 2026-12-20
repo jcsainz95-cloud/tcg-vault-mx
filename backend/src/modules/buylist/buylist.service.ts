@@ -31,6 +31,7 @@ import { isValidMxPhone } from '../users/phone-mx';
 import { cardProductRefKey, PricingService } from '../pricing/pricing.service';
 // v1.91⟨precios⟩ (M-75, §PRE.C/5, criterio 875): gate de COMPRA sobre casos de revisión abiertos.
 import { PriceReviewService } from '../pricing/price-review.service';
+import { PriceEvidenceService } from '../pricing/price-evidence.service';
 import { bountyRemainingQty } from '../pricing/bounty-progress';
 import { publicPtcgoCode, toCardDTO } from '../catalog/catalog.service';
 import { SettingsService } from '../settings/settings.service';
@@ -44,7 +45,7 @@ import { maskClabe } from '../../common/crypto/pii-mask';
 // las reglas puras del peldaño 1 (`bountyPayoutCents`, `bountyGuardBasis`) no se importan fuera de
 // `money.ts` (censo cerrado en `test/money.bounty-cap.spec.ts`).
 import { mesaFields, mxn } from './decision-table-mesa';
-import { AcquisitionQuoteResult, PriceBasis, quoteAcquisitionWithGuard } from '../../common/money';
+import { AcquisitionQuoteResult, PriceBasis, quoteAcquisitionWithGuard, usdToMxnCents } from '../../common/money';
 // §BUYLIST-ES F1: castigo de idioma (entero half-up, la misma `scaleByPct` del español de venta) y la traza de la curva de compra (% mostrado).
 import { LANGUAGE_ORDER, scaleByPct, versionKeyOf } from '../../common/card-version';
 import {
@@ -1031,7 +1032,35 @@ export class BuylistService implements OnModuleInit {
     // tests), en DI real SIEMPRE se inyecta (exportada por PricingModule). Best-effort money-safe: su
     // fallo NO tumba la cotización (el valor ya es la MEDIANA ROBUSTA, que excluye el residuo inflado).
     @Optional() private readonly priceReview?: PriceReviewService,
+    // §PRECIO-EVIDENCIA PE-5/PE-6: ancla de compra de las filas `sin_respaldo`/`sin_verificar` (solo en `on`). @Optional por los unitarios.
+    @Optional() private readonly evidence?: PriceEvidenceService,
   ) {}
+
+  /**
+   * §PRECIO-EVIDENCIA PE-5/PE-6 — la referencia de compra de una fila `sin_respaldo`/`sin_verificar` (modo `on`) nunca pasa del ANCLA DE COMPRA
+   * (min(mid, mediana de ventas NM 90 d si hay ≥ 3)), y sin señal creíble (sin mid y < 3 ventas) NO hay oferta (`null` ⇒ sin cotización). Las demás filas, intactas.
+   * Best-effort: si la evidencia no se puede leer, la referencia queda como estaba (ya es el mid o el market de siempre).
+   */
+  private async evidenceBuyRef(
+    card: { id: string },
+    f: Finish,
+    cardProductId: string | null,
+    productType: string,
+    referenceMxnCents: number | null,
+  ): Promise<number | null> {
+    if (!this.evidence || productType !== 'raw') return referenceMxnCents;
+    try {
+      const info = cardProductId != null ? await this.evidence.infoForProduct(cardProductId, f) : await this.evidence.infoForVariant(card.id, f);
+      if (!info) return referenceMxnCents;
+      if (info.buyAnchorUsdCents == null) return null;
+      const fx = await this.pricing.fxSnapshotSafe();
+      if (!fx) return referenceMxnCents;
+      const anchorMxn = usdToMxnCents(info.buyAnchorUsdCents, fx.rate, fx.bufferPct);
+      return referenceMxnCents == null ? anchorMxn : Math.min(referenceMxnCents, anchorMxn);
+    } catch {
+      return referenceMxnCents;
+    }
+  }
 
   /**
    * v1.51 (M-46, §4.39f) — el puerto de posición **no es best-effort**: si no está cableado, la mesa
@@ -1377,6 +1406,11 @@ export class BuylistService implements OnModuleInit {
     // precio ⇒ NO se oferta por ellas (precio pendiente, §BMK.3). Una query para todo el lote (sin N+1).
     const underReview = await this.underReviewSet(acceptedKeys);
     const spanish = await this.loadSpanishConfig();
+    // §PRECIO-EVIDENCIA EV-S6: la evidencia de TODO el lote en UNA consulta (el cotizador es público); `evidenceBuyRef` la encuentra en la caché del servicio.
+    if (this.evidence) {
+      const pairs = items.filter((it) => it.productType === 'raw' && it.productId == null).map((it) => ({ cardId: it.cardId, finish: it.finish as Finish }));
+      await this.evidence.infoFor(pairs).catch(() => undefined);
+    }
     const results: BuylistBatchQuoteResult[] = [];
     for (let index = 0; index < items.length; index++) {
       const it = items[index];
@@ -1578,6 +1612,7 @@ export class BuylistService implements OnModuleInit {
         : await this.pricing.getReferenceByCardProduct(cp.id, productType, gradeKey, patRefFinish ?? f);
       referenceMxnCents =
         ref.status === 'priced' && ref.referenceMxnCents != null ? ref.referenceMxnCents : null;
+      referenceMxnCents = await this.evidenceBuyRef(card, f, chosenPattern ? null : cp.id, productType, referenceMxnCents);
       effectiveOverride = null;
     } else {
       // Rama SET_BASE (comportamiento v1.29 idéntico).
@@ -1589,6 +1624,7 @@ export class BuylistService implements OnModuleInit {
         : await this.pricing.getReference(card.id, productType, gradeKey, f);
       referenceMxnCents =
         ref.status === 'priced' && ref.referenceMxnCents != null ? ref.referenceMxnCents : null;
+      referenceMxnCents = await this.evidenceBuyRef(card, f, null, productType, referenceMxnCents);
     }
     // v2.0 (P-48, §4.36.1): el monto sale SOLO del valor de mercado — NO de la rareza ni del acabado
     // (criterio 84). El acabado ya hizo su único trabajo: elegir DE QUÉ VARIANTE se lee el mercado.

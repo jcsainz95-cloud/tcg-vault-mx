@@ -177,6 +177,12 @@ jobs:
       - name: C-D2 · Meta CAPI y GA4 MP son rojos; sus referencias, verdes (canario)
         if: ${{ !cancelled() }}
         run: ./security/scripts/sast-gitleaks-measurement-canary.sh 2
+      # PR #204: la exencion de `meta-graph-access-token` para fotos base64 de
+      # docs/mockups/*.html es estrecha (ruta Y carga data:image): un token en una
+      # maqueta fuera de la carga, o en otra ruta, sigue siendo rojo.
+      - name: Canario de maquetas — la exencion de fotos base64 es estrecha
+        if: ${{ !cancelled() }}
+        run: ./security/scripts/sast-gitleaks-mockup-canary.sh
 
   # ---------------------------------------------------------------------------
   # npm audit — backend + frontend. ACTIVO (se salta la app que no exista).

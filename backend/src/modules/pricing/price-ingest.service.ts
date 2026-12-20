@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { SettingKey } from '../settings/settings.constants';
 import { PptSyncStateService } from './ppt-sync-state.service';
+import { EvidenceInfo, PriceEvidenceService } from './price-evidence.service';
 import { isPptLinkAnchor, MONEY_REF_WHERE, PPT_MAX_TCG_ID, PricingService } from './pricing.service';
 import { withPriceWriteShared } from './price-write-lock';
 
@@ -24,9 +25,10 @@ import { isRetainedRow, tcgcsvPersistInput } from './providers/tcgcsv-group-matc
 import { StampedIngestService } from './stamped-ingest.service';
 // v1.91⟨precios⟩ (M-75, §PRE.A/6): TCGdex (tcgdex+cardmarket) + cola de revisión del candado.
 import { TcgdexBulkProvider } from './providers/tcgdex-bulk.provider';
-import { PriceReviewService } from './price-review.service';
+import { EvidenceBrakeOpts, PriceReviewService } from './price-review.service';
 import { PriceAxis } from '@prisma/client';
-import { decideLock, DEFAULT_PRICE_JUMP_FACTOR, validatePriceJumpFactor } from '../../common/robust-market';
+import { decideLock, DEFAULT_PRICE_JUMP_FACTOR, jumpFactorMilli, validatePriceJumpFactor } from '../../common/robust-market';
+import { EVIDENCE_JUMP_FACTOR, brakeDecision } from './price-evidence';
 import { variantKey } from '../../common/variant-key';
 import { orderFinishes } from '../../common/card-order';
 // v1.51.19 (BL-25, §4.39m.8): disparador (c). El puerto es @Global; NO se importa `InventoryModule`.
@@ -36,7 +38,7 @@ import {
   VariantPublishRef,
 } from '../inventory/inventory-publish.port';
 // H-1 (§4.36.6): «presente ⇔ > 0» en UN solo predicado compartido.
-import { manualSaleOf, SEALED_SALE_PRICE_INCLUDE } from '../../common/money';
+import { manualSaleOf, SEALED_SALE_PRICE_INCLUDE, usdToMxnCents } from '../../common/money';
 import { saleQueueKeyOf } from './sale-queue-key';
 // v1.50.3 (§4.38m.2): la fecha de negocio del gate de EVIDENCIA — la MISMA que usa la lectura.
 import { businessDateCdmx } from '../../common/graded-estimate';
@@ -479,6 +481,9 @@ export class PriceIngestService {
     @Optional() private readonly stampedIngest?: StampedIngestService,
     // §PPT-25: estado persistido + alarma de la fuente PPT. `@Optional` por los mocks posicionales; nunca tumba el barrido.
     @Optional() private readonly pptState?: PptSyncStateService,
+    // §PRECIO-EVIDENCIA: la regla de evidencia entre el proveedor TCGCSV y la escritura de `PriceReference`. `@Optional` por los mocks
+    // posicionales; con `price_evidence_mode=off` es un no-op (ni una lectura de la BD).
+    @Optional() private readonly evidence?: PriceEvidenceService,
   ) {}
 
   /**
@@ -767,6 +772,8 @@ export class PriceIngestService {
 
     // v1.116⟨ids⟩ (§IDS.3): productos de liga, después de los sets (no consume la cuota del proveedor de pago).
     await this.ingestStamped(fx);
+    // §PRECIO-EVIDENCIA PE-9: el correo de limpieza del día sale al terminar la corrida secuencial (en fan-out lo emite la primera llamada del día siguiente).
+    await this.evidence?.finishRun().catch(() => undefined);
     const pending = ids.length - processed;
     if (dailyLimited) {
       this.logger.warn(
@@ -1090,6 +1097,10 @@ export class PriceIngestService {
     fx: FxSnapshot,
   ): Promise<IngestSetResult> {
     const result = await provider.fetchPricesForSet({ set });
+    // §PRECIO-EVIDENCIA PE-2…9: clase local, consulta dirigida a PPT, veredicto y (en `on`) el mid donde el market no tiene respaldo.
+    // `off` ⇒ las mismas filas; `shadow` ⇒ las mismas filas (solo se registra); un fallo de la regla NO tumba el set (se escribe como hoy).
+    const applied = this.evidence ? await this.evidence.applyToRows(set, result.rows) : { rows: result.rows, repriceVariants: [] };
+    const rowsToWrite = applied.rows;
     const touchedCards = new Set<string>();
     // v1.51.19 (§4.39m.8): SOLO las variantes que este barrido ESCRIBIÓ (ver `rawVariantWritten`).
     const writtenVariants = new Map<string, VariantPublishRef>();
@@ -1097,9 +1108,9 @@ export class PriceIngestService {
     let skipped = result.skipped;
     // §PRICE-PATTERN 6.6 (IMP-B): tandas de 100 filas por transacción corta con el candado COMPARTIDO de precios (la prueba del job lo toma EXCLUSIVO por
     // lote): el barrido diario no paga una transacción por fila y nunca escribe a mitad de un lote de la prueba.
-    for (let i = 0; i < result.rows.length; i += PRICE_WRITE_CHUNK) {
+    for (let i = 0; i < rowsToWrite.length; i += PRICE_WRITE_CHUNK) {
       await withPriceWriteShared(this.prisma, async (tx) => {
-        for (const row of result.rows.slice(i, i + PRICE_WRITE_CHUNK)) {
+        for (const row of rowsToWrite.slice(i, i + PRICE_WRITE_CHUNK)) {
           // Defensa en profundidad: el provider de singles SIEMPRE puebla ambos; sin ellos no se escribe
           // (nunca una `PriceReference` huérfana ni una variante sin su `cardProductId` money-safe).
           if (!row.cardId || !row.cardProductId) {
@@ -1185,6 +1196,8 @@ export class PriceIngestService {
     // solo tras una corrida EXITOSA con filas. Falla-seguro (los precios YA se persistieron).
     if (result.requestOk && result.rows.length > 0) {
       await this.reconcilePublishedPrices(set);
+      // §PRECIO-EVIDENCIA PE-9: las piezas PROPIAS de lo que se cortó hoy se reprecian tras la corrida que corta (encolado de variantes; no esperan al `daily`).
+      if (applied.repriceVariants.length > 0) await this.priceReview?.repriceVariants(applied.repriceVariants).catch(() => undefined);
       // ⚠️ v1.51.19 (BL-25 · §4.39m.8) — **DISPARADOR (c): el OTRO sentido, y los alcances difieren.**
       //
       // `reconcilePublishedPrices` mira lo **`listed` que pudo DEGRADARSE**, y por eso barre **el SET
@@ -1300,15 +1313,39 @@ export class PriceIngestService {
         /* seed */
       }
       const detail = await this.pricing.arbiterDetailForKeys(keys);
+      // §PRECIO-EVIDENCIA PE-8: las filas que hoy llevan el mid (`sin_respaldo`/`sin_verificar`, solo en `on`) usan el freno de la evidencia.
+      const evInfo = this.evidence
+        ? await this.evidence.infoFor(keys.filter((k) => k.productType === 'raw').map((k) => ({ cardId: k.cardId, finish: k.finish })))
+        : new Map<string, EvidenceInfo>();
+      const evFx = evInfo.size > 0 ? await this.pricing.fxSnapshotSafe() : null;
       for (const key of keys) {
         const d = detail.get(variantKey(key));
         if (!d) continue; // sin fuente admitida ⇒ nada que arbitrar (lectura legada rige).
-        const decision = decideLock(d.result, d.baselineMxnCents, jump);
+        const info = evInfo.get(`${key.cardId}|${key.finish}`);
+        let decision = decideLock(d.result, d.baselineMxnCents, info ? EVIDENCE_JUMP_FACTOR : jump);
+        let brake: EvidenceBrakeOpts | undefined;
+        const cand = d.result.robustMarketMxnCents;
+        if (info?.frozen) {
+          // C1 (PE-14): fila congelada (sospechosa sin veredicto vigente): hoy no se publicó nada suyo; el freno no libera ningún candidato retenido.
+          brake = { noExpire: true };
+        } else if (info && info.midUsdCents != null && evFx) {
+          // ¿el candidato de hoy ES la referencia que la regla emite (el mid, ±10 %)? Si no, es un número descartado: no se publica por bajada ni caduca.
+          const emit = usdToMxnCents(info.midUsdCents, evFx.rate, evFx.bufferPct);
+          const isToday = cand != null && Math.abs(cand - emit) * 100 <= 10 * emit;
+          const verdict = cand != null && isToday ? brakeDecision(cand, d.baselineMxnCents, d.result.consensus) : 'normal';
+          if (verdict === 'publish_cut' && cand != null) {
+            decision = { outcome: 'publish', publishMxnCents: cand, conservedMxnCents: null, jumpFactorMilli: jumpFactorMilli(cand, d.baselineMxnCents), openCase: false };
+            brake = { closeAction: 'evidence_cut', resolveStale: true };
+          } else {
+            brake = { resolveStale: true, noExpire: !isToday };
+          }
+        }
         await this.priceReview.recordArbiterDecision(
           { cardId: key.cardId, productType: key.productType, gradeKey: key.gradeKey, finish: key.finish, cardProductId: null, sealedProductId: null },
           PriceAxis.sell,
           d.result,
           decision,
+          brake,
         );
       }
     } catch (e) {

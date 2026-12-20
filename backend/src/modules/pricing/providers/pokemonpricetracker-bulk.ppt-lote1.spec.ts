@@ -144,6 +144,16 @@ describe('PPT lote 1 — PokemonPriceTrackerBulkProvider.mapEntry', () => {
     expect(res.rows.map((r) => r.marketCents)).toEqual([16]);
   });
 
+  it('PE-13: el refresco puntual manda `tcgPlayerId` (PPT responde 400 a `tcgplayerId`) y nunca una lista con comas', async () => {
+    mockBody([{ tcgPlayerId: '610425', prices: { market: 0.16, primaryPrinting: 'Holofoil' } }]);
+    const p = new PokemonPriceTrackerBulkProvider(cfg(), new PptApiClient(cfg()));
+    await p.fetchFreshForCards([{ cardId: 'c1', tcgplayerId: '610425', finishes: ['holofoil'] } as any]);
+    const url = String((global.fetch as jest.Mock).mock.calls[0][0]);
+    expect(url).toContain('tcgPlayerId=610425');
+    expect(url).not.toContain('tcgplayerId=');
+    expect(url).not.toMatch(/tcgPlayerId=[^&]*%2C/);
+  });
+
   describe('PPT-S5: refresco puntual comparte tope de precio y regla de colisión con la ruta de lista', () => {
     const mk = (id: string, dollars: number, printing = 'Holofoil') => ({ tcgPlayerId: id, prices: { market: dollars, primaryPrinting: printing } });
     const fresh = async (data: unknown[]) => {

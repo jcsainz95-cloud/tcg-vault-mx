@@ -46,6 +46,16 @@ export interface ReviewVariantKey {
   sealedProductId?: string | null;
 }
 
+/** §PRECIO-EVIDENCIA PE-8: lo que el barrido le dice al freno de una fila que lleva el mid como referencia. */
+export interface EvidenceBrakeOpts {
+  /** Cómo se cierra el caso vigente si la decisión publica (bajada al mid): `evidence_cut`. */
+  closeAction?: 'evidence_cut';
+  /** El candidato NO es la referencia que la regla emite hoy: la caducidad (`auto_expire`) no lo libera. */
+  noExpire?: boolean;
+  /** Cierra (`evidence_resolved`) el caso vigente cuyo candidato ya no es el de hoy. */
+  resolveStale?: boolean;
+}
+
 export type ReviewAction = 'accept' | 'keep' | 'manual';
 const REVIEW_ACTIONS: readonly ReviewAction[] = ['accept', 'keep', 'manual'];
 
@@ -118,18 +128,31 @@ export class PriceReviewService {
     axis: PriceAxis,
     robust: RobustResult,
     decision: LockDecision,
+    evidence?: EvidenceBrakeOpts,
   ): Promise<string | null> {
-    const existing = await this.prisma.priceReviewCase.findFirst({
+    let existing = await this.prisma.priceReviewCase.findFirst({
       where: { ...this.whereKey(key), axis, status: vigenteStatusWhere() },
       orderBy: { createdAt: 'desc' },
     });
+    // §PRECIO-EVIDENCIA PE-8 (c): un caso vigente cuyo candidato ya no es la referencia de hoy (±10 %) se cierra solo, sin correo por carta.
+    if (existing && evidence?.resolveStale && decision.openCase) {
+      const today = robust.robustMarketMxnCents ?? 0;
+      if (today > 0 && Math.abs(existing.proposedMxnCents - today) * 100 > 10 * today) {
+        const closed = await this.prisma.priceReviewCase.updateMany({
+          where: { id: existing.id, status: vigenteStatusWhere() },
+          data: { status: PriceReviewStatus.superseded, resolvedAction: 'evidence_resolved', resolvedAt: new Date() },
+        });
+        if (closed.count !== 1) return null;
+        existing = null;
+      }
+    }
 
     if (!decision.openCase) {
       // Mercado asentado para este eje ⇒ cierra el caso vigente, si lo hay.
       if (existing) {
         await this.prisma.priceReviewCase.updateMany({
           where: { id: existing.id, status: vigenteStatusWhere() },
-          data: { status: PriceReviewStatus.superseded, resolvedAt: new Date() },
+          data: { status: PriceReviewStatus.superseded, resolvedAt: new Date(), ...(evidence?.closeAction ? { resolvedAction: evidence.closeAction } : {}) },
         });
       }
       return null;
@@ -140,7 +163,7 @@ export class PriceReviewService {
     let stuck: StuckNotice | undefined; // FRENO-16: el correo «sin asentarse» sale al FINAL, con el caso vigente de la cadena
 
     // §FRENO-CADUCA: el freno retiene como máximo `PRICE_HOLD_MAX_DAYS`; con candidato estable publica y avisa.
-    if (existing && proposed > 0 && decision.conservedMxnCents != null && decision.conservedMxnCents > 0) {
+    if (existing && !evidence?.noExpire && proposed > 0 && decision.conservedMxnCents != null && decision.conservedMxnCents > 0) {
       const expired = await this.holdExpiry(key, axis, existing, proposed, decision.conservedMxnCents);
       if (expired.outcome === 'closed') return null;
       if (expired.outcome === 'held') return existing.id;
@@ -208,6 +231,13 @@ export class PriceReviewService {
     }
     if (stuck) await this.sendStuck(key, stuck, created.id);
     return created.id;
+  }
+
+  /** §PRECIO-EVIDENCIA PE-9: reprecia las piezas PROPIAS de las variantes cortadas tras la corrida que corta (sin esperar al `daily` de mañana). */
+  async repriceVariants(variants: readonly { cardId: string; finish: Finish }[]): Promise<void> {
+    for (const v of variants) {
+      void this.listingPrices.enqueueVariant('manual_price', { cardId: v.cardId, productType: 'raw', gradeKey: 'raw:NM', finish: v.finish });
+    }
   }
 
   /** FRENO-16: correo «sin asentarse», una vez por cadena+edad por proceso (y `Idempotency-Key` del proveedor), con el caso vigente. */

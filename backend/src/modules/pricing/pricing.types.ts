@@ -268,6 +268,20 @@ export interface BulkPriceRow {
    * `CardProduct.finishes` («Unlimited Holofoil» ⇒ `holofoil`). El ingest la descarta si no se confirma.
    */
   requiresProductFinish?: Finish;
+  /**
+   * §PRECIO-EVIDENCIA PE-1 — low/mid/high/market del feed en centavos USD, SOLO del proveedor `tcgcsv_singles`. La regla de evidencia
+   * (`PriceEvidenceService`) los lee ANTES de persistir y decide qué número emite (`marketCents` = market, o el mid en `sin_respaldo`/`sin_verificar`).
+   */
+  evidence?: RowEvidence;
+}
+
+/** §PRECIO-EVIDENCIA PE-1: lo que el feed trajo de ESTA fila (centavos USD; `null` = ausente o inválido). */
+export interface RowEvidence {
+  tcgplayerProductId: number;
+  marketCents: number;
+  lowCents: number | null;
+  midCents: number | null;
+  highCents: number | null;
 }
 
 /**
@@ -602,6 +616,10 @@ export interface TcgcsvPriceRow {
   productId: number;
   subTypeName: string | null;
   marketPrice: number | null;
+  /** §PRECIO-EVIDENCIA PE-1: low/mid/high del feed (USD, tal cual); ausentes/no numéricos ⇒ `null`. Solo los lee la regla de evidencia. */
+  lowPrice?: number | null;
+  midPrice?: number | null;
+  highPrice?: number | null;
 }
 
 /**

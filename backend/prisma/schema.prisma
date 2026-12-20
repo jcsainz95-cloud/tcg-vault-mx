@@ -1174,12 +1174,52 @@ model CardProduct {
   updatedAt          DateTime        @updatedAt
 
   priceReferences PriceReference[]
+  // §PRECIO-EVIDENCIA: la evidencia vigente de cada acabado de este producto.
+  priceEvidence   PriceEvidence[]
   // v1.116.5⟨ids⟩ (M-95c): las piezas de esta versión (FK Restrict: un producto con piezas no se borra).
   inventoryItems  InventoryItem[]
 
   @@index([cardId])
   @@index([cardId, kind])
   @@index([cardId, pattern])
+}
+
+// §PRECIO-EVIDENCIA PE-1/PE-4 (API_CONTRACT_PRECIO_EVIDENCIA §2): la evidencia VIGENTE de cada producto×acabado del feed TCGCSV
+// (low/mid/high/market en centavos USD) y su veredicto. UNA fila por (cardProductId, finish), upsert; la historia vive en `AuditLog`.
+// ADITIVA: ninguna fila existente cambia de significado; `PriceReference` no se toca. `verdict` es texto con CHECK (coherente |
+// sospechosa | respaldada | sin_respaldo | sin_verificar | mercado_bajo) para que la migración sea solo CREATE TABLE.
+// §PRECIO-EVIDENCIA PE-12: presupuesto DURABLE de PPT por día UTC (reserva atómica previa a cada llamada).
+model PriceEvidenceBudget {
+  day             DateTime @id @db.Date
+  creditsReserved Int      @default(0)
+  attempts        Int      @default(0)
+  updatedAt       DateTime @updatedAt
+}
+
+model PriceEvidence {
+  id                     String      @id @default(uuid())
+  cardProductId          String
+  cardProduct            CardProduct @relation(fields: [cardProductId], references: [id], onDelete: Cascade)
+  finish                 Finish
+  lowUsdCents            Int?
+  midUsdCents            Int?
+  highUsdCents           Int?
+  marketUsdCents         Int
+  verdict                String
+  verdictSince           DateTime
+  nmSales90              Int?
+  salesMedianUsdCents    Int?
+  salesMaxUsdCents       Int?
+  buyAnchorUsdCents      Int?
+  sellOwnAnchorUsdCents  Int?
+  verifiedMarketUsdCents Int?
+  pptCheckedAt           DateTime?
+  capturedDate           DateTime    @db.Date
+  updatedAt              DateTime    @updatedAt
+
+  @@unique([cardProductId, finish])
+  @@index([capturedDate])
+  @@index([verdict])
 }
 
 // v1.116⟨ids⟩ (M-95, API_CONTRACT §IDS.1/.3): producto de liga (22880/1539) cuyo empate con la carta base es AMBIGUO

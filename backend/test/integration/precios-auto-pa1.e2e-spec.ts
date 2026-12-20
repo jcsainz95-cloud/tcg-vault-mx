@@ -72,6 +72,13 @@ describe('PA-1c — sombra y bandeja (Postgres real)', () => {
 
   beforeAll(async () => {
     await prisma.$connect();
+    // Precondición propia: la bandeja es GLOBAL y tiene tope; los veredictos de sombra que otras suites dejan en la misma BD (CI reparte las suites por
+    // partes, el orden cambia) llenan el tope y desplazan las filas de ESTA suite. Cada suite siembra lo suyo ⇒ se parte de cero.
+    await prisma.auditLog.deleteMany({ where: { action: AUTO_CONFIRM_SHADOW_ACTION } });
+    // Piezas en venta y casos de revisión que otras suites dejaron sobre cartas sin ligar (`piecesBySet`) producirían filas `unlinked_on_sale` ajenas: se retiran.
+    await prisma.inventoryItem.updateMany({ where: { productType: 'raw', status: { in: ['in_stock', 'listed'] }, card: { cardProducts: { none: {} } } }, data: { status: 'withdrawn' } });
+    const unlinkedCards = (await prisma.card.findMany({ where: { cardProducts: { none: {} } }, select: { id: true } })).map((c) => c.id);
+    await prisma.priceReviewCase.updateMany({ where: { status: { in: ['open', 'kept'] }, cardId: { in: unlinkedCards } }, data: { status: 'superseded' } });
     shadow = new AutoConfirmShadowService(prisma, new AuditService(prisma), tcgcsv as never, fx as never, settings as never);
     tray = new PriceTrayService(prisma);
   });

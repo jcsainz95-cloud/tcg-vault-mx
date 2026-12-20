@@ -65,11 +65,11 @@ cuando el cliente lo pide); también **compramos cartas** (buylist).
 **Control de gasto y legal**
 - Avisos y topes sobre lo que cuesta dinero (p. ej. MX$2,500 en guías por persona en 24 h). Todo AUTO; lo manual es excepción con costo.
 - Aviso de privacidad y términos mínimos; en vivo sin datos fiscales (se regulariza). PII (INE, CLABE, RFC) cifrada y enmascarada; INE con retención acotada.
-**Specs en `docs/specs/` (HECHOS 2026-11-06/10):** P-PROMOS, §PSA-ACABADO, §PROMOS-MASTERSET y §AUTO (sync diario con reintento, duda ⇒ cuarentena; manual solo KYC, SPEI, empaque).
+**Specs `docs/specs/` (HECHOS 2026-11-06/10):** P-PROMOS, §PSA-ACABADO, §PROMOS-MASTERSET, §AUTO (sync diario con reintento, duda ⇒ cuarentena; manual solo KYC, SPEI, empaque).
 **§REPORTES-CEO (HECHOS 2026-11-22/23; `API_CONTRACT_REPORTES.md`; gates qa + seg.; solo `super_admin` ve dinero):** junta por áreas.
-**§D9 · comisión DENTRO del precio (HECHOS 2026-11-09; `docs/specs/D9_COMISION.md`):** el precio exhibido ya incluye la comisión (≈4.4 %), sin decir «comisión»; precio final del dueño no se toca.
-**§WSH (HECHOS 2026-11-08):** lista de deseos siempre activa. **§PROV (HECHOS 2026-11-12; `API_CONTRACT_PROVEEDORES.md`; qa + seg.):** mayoreo con tiendas aliadas (mín. 1 case); rol `supplier` aislado; **tope duro 100 % del mercado**; automatismos APAGADOS al arrancar. **§MARKETPLACE-PROV** (2026-11-22; `…_MARKETPLACE.md`): por invitación, ≥15 proveedores, margen neto ≥3 %.
-**§PISO-COSTO (HECHOS 2026-11-28; `API_CONTRACT_PISO_COSTO.md`, PC-1..38; qa + seg.):** SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo; el dueño puede liberarlo con un precio MÍNIMO. Nace en `shadow`; `on` tras medir.
+**§D9** (HECHOS 2026-11-09; `docs/specs/D9_COMISION.md`): el precio exhibido ya incluye la comisión (≈4.4 %), sin decirlo; el precio final del dueño no se toca.
+**§WSH (HECHOS 2026-11-08):** lista de deseos siempre activa. **§PROV (HECHOS 2026-11-12; `API_CONTRACT_PROVEEDORES.md`; qa + seg.):** mayoreo con tiendas aliadas (mín. 1 case); rol `supplier` aislado; **tope duro 100 % del mercado**; automatismos APAGADOS al arrancar. **§MARKETPLACE-PROV** (2026-11-22): por invitación, ≥15 proveedores, margen neto ≥3 %.
+**§PISO-COSTO** (HECHOS 2026-11-28; `API_CONTRACT_PISO_COSTO.md`, PC-1..38; qa + seg.): SKU con costo neto promedio ≥ MX$50 que perdería al precio de mercado se OCULTA solo; el dueño lo libera con precio MÍNIMO. `shadow`; `on` tras medir.
 ## 4. Fuera de alcance hoy
 Envío internacional · japonés (después) · fotos propias de cartas · pentest externo (riesgo aceptado por el dueño) · Meta Ads / bots en redes · disputas dentro de la tienda.
 
@@ -97,7 +97,7 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 19. **§LAK + §SPEI** (HECHOS 2026-12-11; `API_CONTRACT_LAK_SPEI.md`, LAK-1..12, SPEI-1..22; qa + seg.): recoger en persona con cita; SPEI, reserva 72 h.
 20. **§BALL** (HECHOS 2026-12-11; `API_CONTRACT_BALL.md`, BALL-1..33; qa + seg.): todo patrón = versión propia con SU precio de TCGCSV; el dueño reclasifica (con «Deshacer»).
 21. **§LECTURA** (HECHOS 2026-12-12; `API_CONTRACT_LECTURA[_MCP].md`, LEC-1..18, LMCP-1..16; qa + seg.): API y MCP solo lectura, token `finance-reader`; agregados, 0 PII.
-22. **§PPT-MEMORIA-TECHO** (HECHOS 2026-12-16; `API_CONTRACT_PPT_MEMORIA_TECHO.md`, PPT-1..21; qa + seg.): PPT no cuenta como mercado aparte; su historia de 90 días y techo gradeado frenan precios de fuente única inflados. Nace en sombra; activo solo con medición de qa.
+22. **§PPT-MEMORIA-TECHO** (HECHOS 2026-12-16; `…_PPT_MEMORIA_TECHO.md`): PPT no cuenta como mercado aparte; lotes 1-1c publicados; lotes 2-3 CANCELADOS. **§PRECIO-EVIDENCIA** (HECHOS 2026-12-19; `API_CONTRACT_PRECIO_EVIDENCIA.md`; qa + seg.; L1 autorizado): el precio automático solo existe con evidencia; sin ella, referencia = lo listado y nada se libera solo por tiempo.
 23. **§BUSCAR-CARTA** (HECHOS 2026-12-18; `API_CONTRACT_BUYLIST_BUSCAR_CARTA.md`, BC-1..13, BCA-1..7; qa + seg.): el primer buscador de Compra busca sets y cartas (≥ 3 letras, ≤ 8 cartas); cada fila muestra el precio de Compra del binder («desde» el menor; «Sin precio por ahora»); tocar abre su set; no filtra por precio.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.

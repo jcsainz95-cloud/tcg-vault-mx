@@ -1,4 +1,5 @@
 import { isRetainedRow, type RetainedPriceRow } from './providers/tcgcsv-group-match';
+import { evidenceEmittedUsd } from './price-evidence-writer';
 import { orderFinishes, primaryFinishOf } from '../../common/card-order';
 import { FINISH_VALUES } from '../../common/enum-values';
 import { runSerializable } from '../../common/serializable-retry';
@@ -3147,10 +3148,18 @@ export class PricingService {
     const gradeKey = 'raw:NM';
     const capturedDate = today();
     const isUsd = market.currency === 'USD';
+    // §PRECIO-EVIDENCIA PE-8 (invariante de TODO escritor): una fila con veredicto vigente `sin_respaldo`/`sin_verificar` (modo `on`) NO se reescribe
+    // con el market descartado, venga de donde venga (barrido, refresco puntual, auto-link, importación): lo que se escribe es lo que la regla emite (el mid).
+    let marketCents = market.marketCents;
+    if (isUsd && market.source === 'tcgcsv_singles' && cardProductId != null) {
+      const emitted = await evidenceEmittedUsd({ prisma: db, settings: this.settings, warn: (m) => this.logger.warn(m) }, cardProductId, finish, marketCents);
+      if (emitted === 0) return; // veredicto de corte sin mid: no hay referencia que emitir; se conserva la anterior
+      marketCents = emitted ?? marketCents;
+    }
     const priceMxnCents = isUsd
-      ? usdToMxnCents(market.marketCents, fx.rate, fx.bufferPct)
+      ? usdToMxnCents(marketCents, fx.rate, fx.bufferPct)
       : market.marketCents;
-    const priceUsdCents = isUsd ? market.marketCents : null;
+    const priceUsdCents = isUsd ? marketCents : null;
     const fxRate = isUsd ? fx.rate : null;
     const fxBufferPct = isUsd ? fx.bufferPct : null;
 

@@ -30,6 +30,9 @@ interface TcgcsvRawPrice {
   productId?: number;
   subTypeName?: string | null;
   marketPrice?: number | null;
+  lowPrice?: number | null;
+  midPrice?: number | null;
+  highPrice?: number | null;
 }
 
 /**
@@ -131,6 +134,10 @@ export class TcgcsvCatalogClient extends TcgcsvHttpClient {
         productId: r.productId,
         subTypeName: r.subTypeName ?? null,
         marketPrice: typeof r.marketPrice === 'number' ? r.marketPrice : null,
+        // §PRECIO-EVIDENCIA PE-1: low/mid/high del MISMO renglón (solo números finitos; lo demás ⇒ null).
+        ...(typeof r.lowPrice === 'number' && Number.isFinite(r.lowPrice) ? { lowPrice: r.lowPrice } : {}),
+        ...(typeof r.midPrice === 'number' && Number.isFinite(r.midPrice) ? { midPrice: r.midPrice } : {}),
+        ...(typeof r.highPrice === 'number' && Number.isFinite(r.highPrice) ? { highPrice: r.highPrice } : {}),
       });
     }
     return out;
@@ -172,7 +179,7 @@ export interface DerivedCardProduct {
   /** Acabados de ESTE producto (mapeados de SUS subTypeName; desconocidos OMITIDOS). */
   finishes: Finish[];
   /** Precio por variante: `marketPrice` de ESTE producto por su `subTypeName→Finish`. */
-  pricesByFinish: { finish: Finish; marketPrice: number | null }[];
+  pricesByFinish: { finish: Finish; marketPrice: number | null; lowPrice?: number | null; midPrice?: number | null; highPrice?: number | null }[];
 }
 
 /**
@@ -231,7 +238,7 @@ export function deriveCardProductsFromTcgcsv(
     const finishes = deriveStructuralFinishes(subs);
     if (finishes.length === 0) continue; // ningún subTypeName mapeable ⇒ nada que colgar (money-safe)
     // Precio por variante: marketPrice de ESTE producto por su subTypeName→Finish.
-    const pricesByFinish: { finish: Finish; marketPrice: number | null }[] = [];
+    const pricesByFinish: DerivedCardProduct['pricesByFinish'] = [];
     const seen = new Set<Finish>();
     // Canónicos antes que alias (`Unlimited` ⇒ normal): si un producto trajera «Normal» Y «Unlimited», el precio es el de «Normal».
     const isAlias = (r: TcgcsvPriceRow): number => (TCGCSV_ALIAS_SUBTYPES.has(String(r.subTypeName ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')) ? 1 : 0);
@@ -239,7 +246,13 @@ export function deriveCardProductsFromTcgcsv(
       const finish = tcgcsvSubTypeToFinish(r.subTypeName);
       if (finish == null || seen.has(finish)) continue;
       seen.add(finish);
-      pricesByFinish.push({ finish, marketPrice: r.marketPrice });
+      pricesByFinish.push({
+        finish,
+        marketPrice: r.marketPrice,
+        ...(r.lowPrice != null ? { lowPrice: r.lowPrice } : {}),
+        ...(r.midPrice != null ? { midPrice: r.midPrice } : {}),
+        ...(r.highPrice != null ? { highPrice: r.highPrice } : {}),
+      });
     }
     out.push({
       productId: p.productId,

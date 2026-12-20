@@ -1,5 +1,7 @@
 # API_CONTRACT_PPT_MEMORIA_TECHO.md — §PPT-MEMORIA-TECHO: PokemonPriceTracker como «memoria y techo» del precio de TCGplayer (arquitecto 2026-12-16; HECHOS últimas 2 filas; módulos `pricing`/`buylist` ⇒ gates qa + seguridad-lead; prueba roja primero)
 
+> **LOTES 2-3 CANCELADOS (arquitecto 2026-12-19; `API_CONTRACT_PRECIO_EVIDENCIA.md`; no se construyen).** Medido: el techo PSA 9 contradice al market en 26/59 (13 con ventas que lo respaldan); la memoria de 90 días no distingue en 18/26; `recentSales` = 0 en 99/99. Reemplazo: veredicto por evidencia (PE-1..13). Siguen vigentes Lote 1/1b/1c ya publicados; M3 y M10 (dependían de consultas del dueño) también cancelados. Reconfirmar con el dueño al darle el sí a PRECIO-EVIDENCIA.
+
 Prefijo **PPT-n** (grep previo: 0 usos). Dinero en centavos enteros; USD de PPT en centavos USD y MXN con el FX horneado existente; comparaciones de razón en enteros (`a*1000 >= b*k*1000`), nunca float. Donde choque con `API_CONTRACT_FRENO_PRECIO.md` (FRENO-*), `API_CONTRACT_AUTOENLACE_WOTC.md` §15 o `API_CONTRACT_TCGPLAYER_DIRECTO.md` (EN PAUSA, ver este anexo; no cancelado), manda este solo en lo que dice aquí.
 
 ## 1. Evidencia medida (Fable, llave real, 2026-12-16; 243 créditos; muestra 77 cartas = 118 casillas carta×impresión)

@@ -178,6 +178,9 @@ export class TcgcsvSinglesBulkPriceProvider implements BulkPriceProvider {
           skipped += 1;
           continue;
         }
+        // §PRECIO-EVIDENCIA PE-1: low/mid/high del feed (centavos USD) viajan con la fila para que la regla de evidencia decida qué emitir.
+        const evCents = (v: number | null | undefined): number | null =>
+          typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= MAX_SANE_MARKET_USD ? Math.round(v * 100) : null;
         // §13.4(b): la fila sale marcada `RetainedPriceRow` (solo así la persiste `price-ingest`); `null` ⇒ retenida (b3 sin referencia previa de ESTE producto|subtipo).
         const out = releaseTcgcsvRow({ groupId, via }, prior.has(priorRefKey(dp.productId, pf.finish)), {
           externalId: cp.card.externalId,
@@ -188,6 +191,7 @@ export class TcgcsvSinglesBulkPriceProvider implements BulkPriceProvider {
           currency: 'USD' as const, // TCGCSV publica SIEMPRE USD (precios TCGplayer) ⇒ el ingest aplica FX+colchón.
           // El subTypeName se mapeó por `TCGCSV_SUBTYPE_TO_FINISH` (espejo estricto), no un alias supuesto.
           finishAliasVerified: true,
+          evidence: { tcgplayerProductId: dp.productId, marketCents, lowCents: evCents(pf.lowPrice), midCents: evCents(pf.midPrice), highCents: evCents(pf.highPrice) },
         } satisfies BulkPriceRow);
         if (out == null) {
           skipped += 1;

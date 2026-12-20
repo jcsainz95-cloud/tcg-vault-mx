@@ -661,7 +661,8 @@ export class PokemonPriceTrackerBulkProvider implements BulkPriceProvider, Fresh
       }
       try {
         const res: PptResponse<unknown> = await this.client.getJson<unknown>(this.cardsPath, {
-          tcgplayerId: card.tcgplayerId,
+          // §PRECIO-EVIDENCIA PE-13: la llave de PPT es `tcgPlayerId` (con `tcgplayerId` responde 400). UNA llamada por id; nunca una lista con comas (0 filas y gasta créditos).
+          tcgPlayerId: card.tcgplayerId,
         });
         requestOk = true;
         const entries = this.extractEntries(res.body);

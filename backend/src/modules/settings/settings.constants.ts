@@ -407,6 +407,14 @@ export const SettingKey = {
   SPEND_ALERT_LABEL_NOT_SHIPPED_DAYS: 'spend_alert_label_not_shipped_days', // AG-10
   // §PISO-COSTO F1 (API_CONTRACT_PISO_COSTO §4): el freno de venta bajo costo. Nace en `shadow` (mide y llena la lista, no oculta).
   COST_FLOOR_MODE: 'cost_floor_mode',
+  // §PRECIO-EVIDENCIA (API_CONTRACT_PRECIO_EVIDENCIA PE-7/PE-12/PE-14/PE-15): el interruptor de la regla de evidencia (nace `shadow`), la política de
+  // venta de piezas PROPIAS en `sin_respaldo` y los dos topes internos (NO se exponen en el DTO de ajustes).
+  PRICE_EVIDENCE_MODE: 'price_evidence_mode',
+  THIN_MARKET_SELL_POLICY: 'thin_market_sell_policy',
+  PPT_EVIDENCE_DAILY_CREDITS: 'ppt_evidence_daily_credits',
+  PRICE_EVIDENCE_MAX_SUSPECTS: 'price_evidence_max_suspects',
+  /** §PRECIO-EVIDENCIA: `true` cuando el DUEÑO cambió el modo (solo lo escribe el servidor; NO se expone ni se fija por el PUT). La autopromoción solo corre con `false`. */
+  PRICE_EVIDENCE_OWNER_SET: 'price_evidence_owner_set',
   COST_FLOOR_MIN_COST_CENTS: 'cost_floor_min_cost_cents',
   COST_FLOOR_MARGIN_BPS: 'cost_floor_margin_bps',
   COST_FLOOR_SUGGEST_MARGIN_BPS: 'cost_floor_suggest_margin_bps',
@@ -737,6 +745,11 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.SPEND_ALERT_CANCEL_REFUND_DAYS]: 3,
   [SettingKey.SPEND_ALERT_LABEL_NOT_SHIPPED_DAYS]: 3,
   [SettingKey.COST_FLOOR_MODE]: 'shadow',
+  [SettingKey.PRICE_EVIDENCE_MODE]: 'shadow',
+  [SettingKey.THIN_MARKET_SELL_POLICY]: 'listado',
+  [SettingKey.PPT_EVIDENCE_DAILY_CREDITS]: 900,
+  [SettingKey.PRICE_EVIDENCE_MAX_SUSPECTS]: 150,
+  [SettingKey.PRICE_EVIDENCE_OWNER_SET]: false,
   [SettingKey.COST_FLOOR_MIN_COST_CENTS]: 5000,
   [SettingKey.COST_FLOOR_MARGIN_BPS]: 200,
   [SettingKey.COST_FLOOR_SUGGEST_MARGIN_BPS]: 1000,
@@ -898,6 +911,12 @@ export const SEALED_PRICE_SOURCE_VALUES = ['tcgcsv', 'off'];
 /** §PISO-COSTO F1: modos del freno. `off` = nada; `shadow` = mide y llena la lista sin ocultar; `on` = oculta/aplica mínimo. */
 export const COST_FLOOR_MODE_VALUES = ['off', 'shadow', 'on'] as const;
 export type CostFloorMode = (typeof COST_FLOOR_MODE_VALUES)[number];
+/** §PRECIO-EVIDENCIA PE-15: `off` = idéntico a hoy; `shadow` = mide y registra sin escribir distinto; `on` = aplica la regla. */
+export const PRICE_EVIDENCE_MODE_VALUES = ['off', 'shadow', 'on'] as const;
+export type PriceEvidenceMode = (typeof PRICE_EVIDENCE_MODE_VALUES)[number];
+/** §PRECIO-EVIDENCIA PE-7: ancla de venta de las piezas PROPIAS en `sin_respaldo` (`listado` = mid; `alto` = max(mid, venta NM más alta), tope market). */
+export const THIN_MARKET_SELL_POLICY_VALUES = ['listado', 'alto'] as const;
+export type ThinMarketSellPolicy = (typeof THIN_MARKET_SELL_POLICY_VALUES)[number];
 
 function isInt(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && Number.isFinite(v);
@@ -1496,6 +1515,11 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   [SettingKey.SPEND_ALERT_CANCEL_REFUND_DAYS]: validateIntRange(1, 30),
   [SettingKey.SPEND_ALERT_LABEL_NOT_SHIPPED_DAYS]: validateIntRange(1, 30),
   [SettingKey.COST_FLOOR_MODE]: (v) => (typeof v === 'string' && (COST_FLOOR_MODE_VALUES as readonly string[]).includes(v) ? null : `must be one of ${COST_FLOOR_MODE_VALUES.join('|')}`),
+  [SettingKey.PRICE_EVIDENCE_MODE]: (v) => (typeof v === 'string' && (PRICE_EVIDENCE_MODE_VALUES as readonly string[]).includes(v) ? null : `must be one of ${PRICE_EVIDENCE_MODE_VALUES.join('|')}`),
+  [SettingKey.THIN_MARKET_SELL_POLICY]: (v) => (typeof v === 'string' && (THIN_MARKET_SELL_POLICY_VALUES as readonly string[]).includes(v) ? null : `must be one of ${THIN_MARKET_SELL_POLICY_VALUES.join('|')}`),
+  [SettingKey.PPT_EVIDENCE_DAILY_CREDITS]: validateIntRange(0, 5000),
+  [SettingKey.PRICE_EVIDENCE_MAX_SUSPECTS]: validateIntRange(1, 5000),
+  [SettingKey.PRICE_EVIDENCE_OWNER_SET]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.COST_FLOOR_MIN_COST_CENTS]: validateIntRange(0, 100_000_000),
   [SettingKey.COST_FLOOR_MARGIN_BPS]: validateIntRange(0, 2000),
   [SettingKey.COST_FLOOR_SUGGEST_MARGIN_BPS]: validateIntRange(0, 10_000),
@@ -1672,6 +1696,9 @@ export const SETTING_DTO_MAP: Record<string, SettingKeyType> = {
   spendAlertCancelRefundDays: SettingKey.SPEND_ALERT_CANCEL_REFUND_DAYS,
   spendAlertLabelNotShippedDays: SettingKey.SPEND_ALERT_LABEL_NOT_SHIPPED_DAYS,
   costFloorMode: SettingKey.COST_FLOOR_MODE,
+  // §PRECIO-EVIDENCIA PE-15: solo estos dos se exponen; `ppt_evidence_daily_credits` y `price_evidence_max_suspects` NO (no son del dueño).
+  priceEvidenceMode: SettingKey.PRICE_EVIDENCE_MODE,
+  thinMarketSellPolicy: SettingKey.THIN_MARKET_SELL_POLICY,
   costFloorMinCostCents: SettingKey.COST_FLOOR_MIN_COST_CENTS,
   costFloorMarginBps: SettingKey.COST_FLOOR_MARGIN_BPS,
   costFloorSuggestMarginBps: SettingKey.COST_FLOOR_SUGGEST_MARGIN_BPS,
@@ -1821,6 +1848,8 @@ export const OWNER_ONLY_SETTING_KEYS: readonly SettingKeyType[] = [
   SettingKey.SPEND_ALERT_EXTRA_CHARGE_IMMEDIATE_CENTS,
   SettingKey.SPEND_ALERT_CANCEL_REFUND_DAYS,
   SettingKey.SPEND_ALERT_LABEL_NOT_SHIPPED_DAYS,
+  SettingKey.PRICE_EVIDENCE_MODE,
+  SettingKey.THIN_MARKET_SELL_POLICY,
   SettingKey.COST_FLOOR_MODE,
   SettingKey.COST_FLOOR_MIN_COST_CENTS,
   SettingKey.COST_FLOOR_MARGIN_BPS,

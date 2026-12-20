@@ -36,6 +36,7 @@ import { ShippingSection } from './sections/ShippingSection';
 import { SpendControlSection } from './sections/SpendControlSection';
 import { PremiumFloorSection } from './sections/PremiumFloorSection';
 import { CostFloorModeSection } from './sections/CostFloorModeSection';
+import { PriceEvidenceSection } from './sections/PriceEvidenceSection';
 import { PriceReviewSection } from './sections/PriceReviewSection';
 import { BuylistCycleSection } from './sections/BuylistCycleSection';
 import { WishlistDialsSection } from './sections/WishlistDialsSection';
@@ -578,6 +579,8 @@ export function M10View() {
           del dueño a los endpoints de la cola (O-4: sin pantalla el ciclo no existe). Va después de la
           ingesta —que es donde el candado se dispara— y antes de la bitácora. */}
       <CostFloorModeSection />
+
+      <PriceEvidenceSection />
 
       <PriceReviewSection />
 

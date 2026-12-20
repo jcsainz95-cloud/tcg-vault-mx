@@ -42,7 +42,42 @@ function prismaWithCardProducts(rows: unknown[]) {
   };
 }
 
+describe('TcgcsvCatalogClient.getPrices — PE-1 lee low/mid/high del mismo renglón', () => {
+  it('conserva low/mid/high numéricos y pone null a lo ausente o no numérico', async () => {
+    const client = new TcgcsvCatalogClient();
+    jest.spyOn(client as never, 'getJson').mockResolvedValue({
+      results: [
+        { productId: 1, subTypeName: 'Holofoil', marketPrice: 10, lowPrice: 1.25, midPrice: 5, highPrice: 99.99 },
+        { productId: 2, subTypeName: 'Normal', marketPrice: 2, lowPrice: 'x', midPrice: null },
+      ],
+    } as never);
+    expect(await client.getPrices(1)).toEqual([
+      { productId: 1, subTypeName: 'Holofoil', marketPrice: 10, lowPrice: 1.25, midPrice: 5, highPrice: 99.99 },
+      { productId: 2, subTypeName: 'Normal', marketPrice: 2 },
+    ]);
+  });
+});
+
 describe('TcgcsvSinglesBulkPriceProvider.fetchPricesForSet', () => {
+  it('PE-1 (§PRECIO-EVIDENCIA): cada fila lleva low/mid/high/market del MISMO renglón en centavos USD; ausente, 0, negativo o no finito ⇒ null; el marketCents no cambia', async () => {
+    const client = catalogClient({
+      products: [{ productId: 610425, name: 'Umbreon', number: '29/147' }, { productId: 610426, name: 'Otra', number: '30/147' }],
+      prices: [
+        { productId: 610425, subTypeName: 'Holofoil', marketPrice: 3850, lowPrice: 749.4, midPrice: 749.4, highPrice: 749.4 },
+        { productId: 610426, subTypeName: 'Normal', marketPrice: 1.5, lowPrice: 0, midPrice: -3, highPrice: null },
+      ],
+    });
+    const { prisma } = prismaWithCardProducts([
+      { id: 'cp-u', tcgplayerProductId: 610425, cardId: 'card-u', card: { externalId: 'ext-u' } },
+      { id: 'cp-o', tcgplayerProductId: 610426, cardId: 'card-o', card: { externalId: 'ext-o' } },
+    ]);
+    const res = await new TcgcsvSinglesBulkPriceProvider(client, prisma).fetchPricesForSet({ set: SET });
+    const by = Object.fromEntries(res.rows.map((r) => [r.cardProductId, r]));
+    expect(by['cp-u'].marketCents).toBe(385_000);
+    expect(by['cp-u'].evidence).toEqual({ tcgplayerProductId: 610425, marketCents: 385_000, lowCents: 74_940, midCents: 74_940, highCents: 74_940 });
+    expect(by['cp-o'].evidence).toEqual({ tcgplayerProductId: 610426, marketCents: 150, lowCents: null, midCents: null, highCents: null });
+  });
+
   it('MONEY-SAFE por-acabado: Normal/Reverse Holofoil/Holofoil con markets DISTINTOS ⇒ 3 filas con SU precio', async () => {
     const client = catalogClient({
       products: [{ productId: 704841, name: 'Voltaic Lightning Energy', number: '084/084' }],

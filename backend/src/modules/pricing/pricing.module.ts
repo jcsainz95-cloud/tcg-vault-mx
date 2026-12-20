@@ -35,6 +35,8 @@ import { TcgdexBulkProvider } from './providers/tcgdex-bulk.provider';
 import { PptApiClient } from './providers/ppt-api.client';
 import { PptSetMapper } from './ppt-set-mapper.service';
 import { PriceIngestService } from './price-ingest.service';
+import { PriceEvidenceService } from './price-evidence.service';
+import { PriceEvidenceController } from './price-evidence.controller';
 import { PptSyncStateService } from './ppt-sync-state.service';
 import { GradedBudgetService } from './graded-budget.service';
 import { SaleDecisionService } from './sale-decision.service';
@@ -72,6 +74,7 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
   imports: [FinishReconcilerModule, SpendAlertsModule],
   providers: [
     PricingService,
+    PriceEvidenceService,
     PriceReviewService,
     VariantControlsService,
     AdminBountiesService,
@@ -121,6 +124,7 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
   ],
   controllers: [
     PricingController,
+    PriceEvidenceController,
     FxController,
     SealedPricingController,
     // §M2-B.1/§M2-B.2: READ-ONLY — este controller expone SOLO `@Get` (candado en
@@ -131,6 +135,7 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
   ],
   exports: [
     PricingService,
+    PriceEvidenceService,
     PriceReviewService,
     FxService,
     PriceSyncJobService,
