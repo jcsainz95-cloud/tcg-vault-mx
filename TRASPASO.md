@@ -55,11 +55,15 @@ que traer esta rama).
   ejemplo»; se localiza por título). **2026-12-20: «Me gusta», pero notó que el home no era el suyo** y
   preguntó si se cambiaría: le contesté que su home NO cambia, solo se le añade la entrada (decisión mía), y la
   maqueta ya replica la home real (`fee85db4`; medido contra la portada pública: mismas secciones, orden y
-  menú; B bajo el hero, A tras «Producto sellado», C solo menú). **Falta su opinión:** qué entrada (A, B o C),
-  si quiere piezas de vendedores en «Destacadas», estilos y nombres; y, para cuando se construya, qué hacer
-  con «verificadas» de su portada (en la maqueta se quitó). Deuda menor de la maqueta: devolver «verificamos»
-  en la franja de venta. La portada «Marketplace» es nueva respecto al inventario: si la aprueba, arquitecto
-  la suma a L9. Mis lecturas «a confirmar» están en `docs/API_CONTRACT_MARKETPLACE_INVENTARIO.md` §7.
+  menú; B bajo el hero, A tras «Producto sellado», C solo menú). **2026-12-20: a «¿A, B o C?» contestó «Se
+  pueden combinar no ?».** Sí: C (enlace del menú + «Vendido por») ya va dentro de A y de B, así que la única
+  combinación nueva es A + B. La maqueta trae ya un cuarto botón «A + B» (`03904224`: franja bajo el hero
+  reducida a titular y botón + sección de tiendas; devuelto «verificamos» en la franja de venta; M7 con cuatro
+  paneles) y su página privada quedó actualizada. Le recomendé A + B para el lanzamiento y después solo A (la
+  franja ocupa el segundo mejor lugar de su portada); la decisión es suya. **Falta su opinión:** con cuál se
+  queda (A, B, C o A + B), si quiere piezas de vendedores en «Destacadas», estilos y nombres; y, para cuando
+  se construya, qué hacer con «verificadas» de su portada (en la maqueta se quitó). La portada «Marketplace»
+  es nueva respecto al inventario: si la aprueba, arquitecto la suma a L9. Mis lecturas «a confirmar» están en `docs/API_CONTRACT_MARKETPLACE_INVENTARIO.md` §7.
 - **Marketplace (§MARKETPLACE-PROV):** inventario completo y flujo del proveedor entregados
   (`…_MARKETPLACE_INVENTARIO.md`, `…_MARKETPLACE_LOTES.md` L1..L9). **NO construir hasta su «sí» explícito**
   (rige «Todavía no arranques», HECHOS 2026-11-22); sin dinero real hasta contador y abogado.
