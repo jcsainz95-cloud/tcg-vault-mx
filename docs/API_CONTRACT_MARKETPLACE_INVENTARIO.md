@@ -16,7 +16,7 @@ Solo documento; **no se construye** («Todavía no arranques»). Base: barridos 
 | orders | Rama de tercero en checkout e invitado (`orders.service.ts:385,1051`, `guest-checkout.service.ts:746`), un envío por origen, 409 `MARKET_SALES_OFF` | L4 | Doble venta; cobro con dial apagado |
 | payments | Sin destino `vault` para tercero (`settle-line.ts:64-77`); reembolso devuelve la pieza al proveedor (`full-refund.service.ts:379,515`); libro `held/release/clawback`; webhooks Stripe al libro (`payments.service.ts:227-275`) | L4 libro, L5 reembolso | Pieza ajena en bóveda; se paga lo reembolsado |
 | **HUECO** contracargo | Ningún contrato lo trata (DECISIONES:590: informativo). Propuesta: pregunta 6 | L5 regla, L6 cobro | Pérdida sin dueño |
-| pricing | Precio del motor sin piso de costo (`listing-price.service.ts:69,336`) | L2 | Precio sin piso |
+| pricing | **Precio libre (HECHOS:585):** el motor ya no fija el precio de tercero; solo se **lee** la referencia de mercado (`PriceReference`) para mostrarla y avisar. `ListingPrice` no se crea para tercero y `listing-price.service.ts:69,336` y la fórmula lo ignoran. Cuentas, mínimos y confirmación en contrato §1b | L2 | Motor que reprecie piezas ajenas; vendedor sin referencia |
 | shipments | `kind` directo; remitente opción A (`skydropx.adapter.ts:119-138`); fuera de «por preparar» (`shipment-prep.service.ts:186`); cotizar por origen (`shipping-quote.service.ts:257`); guía al libro del proveedor (`spend-control.ts:8-15`) | L4, L5 | Remitente equivocado; el equipo empaca pieza ajena |
 | **HUECO** seguro sin tope | HECHOS:348: asegurar al escalón máximo, no bloquear (`label-quote.service.ts:220-229`) | L5 | Guía imposible sobre MX$10,000 |
 | disputes, vault, catalog | `MarketDispute` aparte; reposición excluye tercero (`replacement-case.service.ts:83`); `live` en catálogo (`catalog.service.ts:773`); **feed Merchant Center los excluye** (`merchant-feed.service.ts:26`) | L4-L5 | Tienda recompra pieza ajena; Google sin aval fiscal |
@@ -42,7 +42,7 @@ Solo documento; **no se construye** («Todavía no arranques»). Base: barridos 
 | L4 | Ficha, carrito, checkout, M3, M4 | Pedido sin proveedor | FAQ v10, privacidad, términos | P&L, analítica, MCP, CSV | 5 de §1 |
 | L5 | Ventas, reclamo, rastreo, Faltas | Venta, guía, cancelación, reclamo, falta; cliente: paquetes, reembolso | Reclamo 7 d, riesgo > 10k | Reembolsos | Plazos, contracargo |
 | L6 | Pagos, SPEI | Lote pagado | Finales | `marketplace`, CSV SPEI | Ensayo con mocks |
-| L7 | Ofertas | Oferta nueva/vencida | Opcional | Buylist | Cooldown, tope |
+| L7 | Ofertas | Oferta nueva, vendida, retirada, aceptada, sin envío, pagada (la vencida va solo en panel; catálogo completo en `…_PANEL.md`) | Opcional | Buylist | Cooldown, tope |
 | L8 | Demanda, evento | Evento | Pack | — | N ≥ 5 |
 L9 (vitrina): pantalla, texto y prueba en §5.
 
@@ -51,8 +51,8 @@ L9 (vitrina): pantalla, texto y prueba en §5.
 |---|---|---|---|---|---|
 | 1 | Invitación | Correo con su comisión (default 10 %, mínimo 7.4 %) y términos; enlace 14 días | — | **Único acto humano** | — |
 | 2 | Activar | Contraseña, términos, CLABE y titular validados; cambio de CLABE: 72 h de espera y aviso al correo anterior | — | — | — |
-| 3 | Subir pieza | Carta suelta **solo NM** o slab con cert único y 2 fotos; fija su neto | — | — | — |
-| 4 | Cuarentena, precio, publicada | Aprobada sola; dudosa o sin referencia ⇒ «en revisión» con motivo (a 7 días se rechaza sola); luego «en vivo» | Producto de TCG HUNT, «Sale en ≤ N días» | — | Precio = motor |
+| 3 | Subir pieza | Carta suelta **solo NM** o slab con cert único y 2 fotos; **fija su precio público** y ve al instante comisión, «Tú recibes» y el precio de mercado de referencia (contrato §1b) | — | — | — |
+| 4 | Cuarentena y publicada | Aprobada sola; dudosa **por algo que no es el precio** (cert repetido, fotos, NM) ⇒ «en revisión» con motivo (a 7 días se rechaza sola). Precio muy lejos del mercado: solo pide confirmar, no frena; luego «en vivo» | Producto de TCG HUNT, «Sale en ≤ N días»; menor precio primero, empate lo propio | Ve en su tablero quién publica bajo la tienda | Precio = el del vendedor; no hay precio de motor |
 | 5 | Venta | «Venta por enviar» sin datos del cliente; 12 h para confirmar | Pedido normal | — | Stripe cobra; libro `held` |
 | 6 | Guía y envío | Etiqueta (remitente TCG HUNT, dirección real del proveedor) y foto del paquete; 2 días hábiles | Guía y rastreo de TCG HUNT | — | Guía la paga el cliente; seguro hasta MX$10,000 |
 | 7 | Entrega | 7 días de ventana, luego «liberable» | Puede reclamar con fotos | Solo reclamos dudosos | Retenido, luego `release` |
@@ -79,6 +79,7 @@ Modifica HECHOS:342 y DECISIONES:555 solo para proveedores con vitrina. **Opcion
 | Compra garantizada F1 (HECHOS:348) vs oferta automática F2 (contrato `:19,71`, DECISIONES:575) | **Corregido**: F1, L7 (pregunta 3) |
 | Mínimo MX$1,500 (DECISIONES:541,606) vs sueltas NM baratas | **Al dueño** (pregunta 4) |
 | `PENDIENTES.md:170-171`: SPEI «no manda customer»; ya existe (`stripe.service.ts:231,394`) | **Orquestador** (fila suya) |
+| «Primero lo propio» (DECISIONES:580) y «precio = motor» vs precio libre (HECHOS:585) | **Corregido** en contrato §1b y DECISIONES: menor precio primero, empate lo propio (a confirmar) |
 
 ## 7. Preguntas al dueño (default si no contestas)
 1. ~~Mini sitio~~ **Contestada:** A+B (2026-12-19).
@@ -89,3 +90,4 @@ Modifica HECHOS:342 y DECISIONES:555 solo para proveedores con vitrina. **Opcion
 6. **Contracargo ya pagado al proveedor:** Default: se descuenta del siguiente lote y se pausan sus ventas hasta saldar.
 7. **¿Pedimos INE al proveedor (KYC)?** Default: no en F1; basta CLABE con titular validado.
 8. **¿Cuándo hablas con contador y abogado** (CFDI, retenciones, términos, vitrina)? Default: queda en Pendientes; el servidor no deja encender la venta sin su visto bueno.
+9. **Precio libre (HECHOS:585), a confirmar:** (a) mínimos conservados, sin máximo; (b) fuera de la mitad o el doble del mercado solo se pide confirmar, sin bloquear; sin referencia se publica con la misma confirmación; (c) **decidido:** el vendedor puede publicar más barato que la tienda («precio libre total», HECHOS 2026-12-20); a confirmar solo el orden: menor precio primero, empate lo propio; (d) máx. 3 cambios de precio por pieza al día, no se cambia una pieza apartada. Defaults: todo sí.
