@@ -6,6 +6,8 @@ import {
   brakeDecision,
   buyAnchor,
   classifyLocal,
+  effectiveClass,
+  requiredSales,
   emittedReference,
   fuseTripped,
   isBigChange,
@@ -219,5 +221,27 @@ describe('A17 tope y coherencia (PE-5/PE-6)', () => {
       const b = buyAnchor({ verdict, marketCents: market, midCents: mid, sales });
       if (b != null) expect(b).toBeLessThanOrEqual(market);
     }
+  });
+});
+
+describe('A22 clase efectiva (PE-2) y umbral sin high (PE-4)', () => {
+  const noHigh = { marketCents: 500_000, lowCents: 6000, midCents: 6000, highCents: null };
+  it('sin high y veredicto guardado de corte/sospechosa/respaldada ⇒ sospechosa (no absuelve); coherente/mercado_bajo/sin fila ⇒ la clase local', () => {
+    for (const v of ['sin_respaldo', 'sin_verificar', 'sospechosa', 'respaldada']) expect(effectiveClass(noHigh, v)).toBe('sospechosa');
+    for (const v of ['coherente', 'mercado_bajo', null, undefined]) expect(effectiveClass(noHigh, v)).toBe('coherente');
+    expect(effectiveClass({ ...noHigh, highCents: 0 }, 'sin_respaldo')).toBe('sospechosa');
+  });
+  it('con high manda la clase local (vuelve high y market ≤ 1.5×high ⇒ coherente); sin market ⇒ clase D', () => {
+    expect(effectiveClass({ ...noHigh, highCents: 400_000 }, 'sin_respaldo')).toBe('coherente');
+    expect(effectiveClass({ ...noHigh, highCents: 100_000 }, 'sin_respaldo')).toBe('sospechosa');
+    expect(effectiveClass({ ...noHigh, marketCents: 0 }, 'sin_respaldo')).toBe('clase_d');
+    expect(effectiveClass({ ...noHigh, marketCents: null }, 'sin_respaldo')).toBe('clase_d');
+  });
+  it('requiredSales: sin high (null/0/undefined) ⇒ 5 explícito; con high, 3 o 5 según market/high', () => {
+    expect(requiredSales(500_000, null)).toBe(5);
+    expect(requiredSales(500_000, undefined)).toBe(5);
+    expect(requiredSales(500_000, 0)).toBe(5);
+    expect(requiredSales(500, 400)).toBe(3);
+    expect(requiredSales(500, 100)).toBe(5);
   });
 });

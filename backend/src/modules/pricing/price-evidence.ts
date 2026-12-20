@@ -50,6 +50,18 @@ export function classifyLocal(e: EvidenceNumbers): LocalClass {
   return 'coherente';
 }
 
+/** Veredictos guardados que la falta de `high` de hoy NO absuelve (PE-2 «clase efectiva»). */
+export const NOT_ABSOLVED_BY_MISSING_HIGH: readonly string[] = ['sin_respaldo', 'sin_verificar', 'sospechosa', 'respaldada'];
+
+/**
+ * PE-2 — CLASE EFECTIVA: market > 0, sin `high` (null/0) y veredicto GUARDADO no absuelto ⇒ `sospechosa` (la ausencia del dato no absuelve; se apoya en el
+ * veredicto, no en el `high` guardado, así que se sostiene en la 2.ª corrida del día y los siguientes). Si no, la clase local. Pura.
+ */
+export function effectiveClass(e: EvidenceNumbers, storedVerdict: string | null | undefined): LocalClass {
+  if (pos(e.marketCents) && !pos(e.highCents) && storedVerdict != null && NOT_ABSOLVED_BY_MISSING_HIGH.includes(storedVerdict)) return 'sospechosa';
+  return classifyLocal(e);
+}
+
 /** Una venta (o varias al mismo precio): estadísticos PONDERADOS, nunca se expande el volumen en una lista. */
 export interface SalePoint {
   cents: number;
@@ -100,8 +112,9 @@ export function salesNearMarket(sales: readonly SaleInput[], marketCents: number
   return toPoints(sales).filter((p) => p.cents * 100 >= SALE_BAND_LOW_PCT * marketCents && p.cents * 100 <= SALE_BAND_HIGH_PCT * marketCents);
 }
 
-/** PE-4: ventas exigidas — 3, o 5 si market/high ≥ 5. */
-export function requiredSales(marketCents: number, highCents: number): number {
+/** PE-4: ventas exigidas — 3, o 5 si market/high ≥ 5 o si NO hay `high` (sin razón market/high, umbral estricto). */
+export function requiredSales(marketCents: number, highCents: number | null | undefined): number {
+  if (!pos(highCents)) return MIN_SALES_EXTREME;
   return marketCents >= 5 * highCents ? MIN_SALES_EXTREME : MIN_SALES;
 }
 
@@ -109,7 +122,7 @@ export function requiredSales(marketCents: number, highCents: number): number {
  * PE-4 — veredicto de una sospechosa CUANDO PPT contestó de verdad: `respaldada` con ≥ 3 ventas NM de 90 días a 0.67-1.5× del market
  * (≥ 5 si market/high ≥ 5); si no, `sin_respaldo` («una venta no hace mercado»).
  */
-export function verdictFromSales(marketCents: number, highCents: number, salesCents: readonly SaleInput[]): 'respaldada' | 'sin_respaldo' {
+export function verdictFromSales(marketCents: number, highCents: number | null | undefined, salesCents: readonly SaleInput[]): 'respaldada' | 'sin_respaldo' {
   return totalSales(salesNearMarket(salesCents, marketCents)) >= requiredSales(marketCents, highCents) ? 'respaldada' : 'sin_respaldo';
 }
 

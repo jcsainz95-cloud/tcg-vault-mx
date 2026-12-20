@@ -8,7 +8,7 @@
  * `capturedDate` = ese día. Un set suelto cubre una fracción mínima ⇒ no cuenta.
  */
 import type { PrismaService } from '../../prisma/prisma.service';
-import { classifyLocal, emittedReference, isCutVerdict } from './price-evidence';
+import { classifyLocal, effectiveClass, emittedReference, isCutVerdict } from './price-evidence';
 
 export const MIN_COVERAGE_PCT = 90;
 export const COVERAGE_WINDOW_DAYS = 4;
@@ -54,7 +54,9 @@ export async function watchViolations(prisma: PrismaService, day: string, maxSus
       const cls = classifyLocal({ marketCents: r.marketUsdCents, lowCents: r.lowUsdCents, midCents: r.midUsdCents, highCents: r.highUsdCents } as never);
       if (isCutVerdict(r.verdict)) {
         cutRows += 1;
-        if (cls !== 'sospechosa') reasons.add('non_suspect_change');
+        // Clase EFECTIVA: una fila de corte sin `high` guardado (la ausencia del dato no la absolvió) cuenta como sospechosa; sigue contando en `cutRows` y en `emits_over_market`.
+        const effective = effectiveClass({ marketCents: r.marketUsdCents, lowCents: r.lowUsdCents, midCents: r.midUsdCents, highCents: r.highUsdCents } as never, r.verdict);
+        if (effective !== 'sospechosa') reasons.add('non_suspect_change');
         const emitted = emittedReference(r.verdict, r.marketUsdCents, r.midUsdCents);
         const over = (n: number | null): boolean => n != null && n > r.marketUsdCents;
         // Lo que se emitiría (referencia) o se ofrecería/ancla (compra, venta propia) jamás supera el market del día.

@@ -40,6 +40,7 @@ import {
   SalesSummary,
   buyAnchor,
   classifyLocal,
+  effectiveClass,
   usableMid,
   emittedReference,
   fuseTripped,
@@ -253,7 +254,10 @@ export class PriceEvidenceService {
   /** `true` si la fila es localmente sospechosa O no se puede clasificar (en duda, no se escribe). */
   private isLocallySuspect(r: BulkPriceRow): boolean {
     try {
-      return r.evidence == null ? false : classifyLocal(r.evidence) === 'sospechosa';
+      if (r.evidence == null) return false;
+      // PE-4 «falla cerrada»: una fila con market y SIN `high` tampoco se escribe (no se pudo leer su veredicto guardado: en duda, queda la previa).
+      if (!(r.evidence.highCents != null && r.evidence.highCents > 0) && r.evidence.marketCents != null && r.evidence.marketCents > 0) return true;
+      return classifyLocal(r.evidence) === 'sospechosa';
     } catch {
       return true;
     }
@@ -275,7 +279,7 @@ export class PriceEvidenceService {
     // PE-2 + PE-14: clase local y fusible.
     const classed = live.map((row) => {
       const ev = row.evidence!;
-      return { row, ev, prior: priors.get(keyOf(row.cardProductId as string, row.finish)), cls: classifyLocal(ev) };
+      return { row, ev, prior: priors.get(keyOf(row.cardProductId as string, row.finish)), cls: effectiveClass(ev, priors.get(keyOf(row.cardProductId as string, row.finish))?.verdict) };
     });
     const suspects = classed.filter((c) => c.cls === 'sospechosa');
     const arrival = { low: { had: 0, has: 0 }, mid: { had: 0, has: 0 }, high: { had: 0, has: 0 } };
@@ -391,7 +395,7 @@ export class PriceEvidenceService {
           const ans = await this.queryPpt(d.tcgplayerProductId, d.finish, now);
           if (ans.kind === 'failed' && ans.reason === 'daily_limit') break;
           if (ans.kind !== 'answered') continue; // PPT caído / forma ilegible ⇒ sin_verificar
-          const verdict = verdictFromSales(d.market, d.high as number, ans.salesCents);
+          const verdict = verdictFromSales(d.market, d.high, ans.salesCents);
           const sales = summarizeSales(ans.salesCents);
           d.verdict = verdict;
           d.sales = sales;
