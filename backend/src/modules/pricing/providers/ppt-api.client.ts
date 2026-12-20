@@ -232,8 +232,27 @@ export class PptApiClient {
         if (opts.maxBodyBytes != null) {
           const declared = Number(res.headers?.get?.('content-length'));
           if (Number.isFinite(declared) && declared > opts.maxBodyBytes) throw new PptHttpError(res.status, `cuerpo de ${declared} bytes > tope ${opts.maxBodyBytes}`, url);
-          const text = await res.text();
-          if (text.length > opts.maxBodyBytes) throw new PptHttpError(res.status, `cuerpo de ${text.length} bytes > tope ${opts.maxBodyBytes}`, url);
+          // EV-S9: sin `content-length` (o mintiendo) se corta MIENTRAS se lee: lector por trozos con contador; al pasar el tope se cancela y se lanza.
+          const reader = (res as { body?: { getReader?: () => ReadableStreamDefaultReader<Uint8Array> } }).body?.getReader?.();
+          let text: string;
+          if (reader) {
+            const parts: Uint8Array[] = [];
+            let total = 0;
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              total += value.byteLength;
+              if (total > opts.maxBodyBytes) {
+                await reader.cancel().catch(() => undefined);
+                throw new PptHttpError(res.status, `cuerpo > tope ${opts.maxBodyBytes} bytes (cortado al leer)`, url);
+              }
+              parts.push(value);
+            }
+            text = new TextDecoder().decode(Buffer.concat(parts));
+          } else {
+            text = await res.text();
+            if (text.length > opts.maxBodyBytes) throw new PptHttpError(res.status, `cuerpo de ${text.length} bytes > tope ${opts.maxBodyBytes}`, url);
+          }
           body = JSON.parse(text) as T;
         } else {
           body = (await res.json()) as T;

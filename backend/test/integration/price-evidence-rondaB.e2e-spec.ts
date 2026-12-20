@@ -431,4 +431,107 @@ describe('E2E — §PRECIO-EVIDENCIA L1 ronda B: presupuesto, fallo cerrado, top
     expect(await h.prisma.priceEvidenceBudget.count()).toBe(0);
     await h.prisma.inventoryItem.delete({ where: { id: item.id } }).catch(() => undefined);
   });
+
+  // ─── D1 (EV-S7): bajo fusible, «rigen los de ayer» = solo veredictos de corte, o `respaldada` que la memoria sostiene ───
+  type Prior = { verdict: string; verifiedUsd?: number | null; market?: number };
+  async function fuseWorld(tag: string, prior: Prior | null, victim: { market: number; high: number; mid?: number; low?: number }) {
+    await setting('price_evidence_max_suspects', 2);
+    const feed: Spec[] = [
+      { name: `${tag} victima`, finish: 'holofoil', sub: { sub: 'Holofoil', market: victim.market, low: victim.low ?? victim.high, mid: victim.mid ?? victim.high, high: victim.high } },
+      ...suspects(`${tag}f`, 5),
+    ];
+    const w = await world(tag, feed);
+    const v = w.made[0];
+    await h.prisma.priceReference.create({
+      data: { cardId: v.cardId, cardProductId: v.cardProductId, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', source: 'tcgcsv_singles', priceMxnCents: 120_000, priceUsdCents: 6000, capturedDate: dayN(1), refKind: 'market' },
+    });
+    if (prior)
+      await h.prisma.priceEvidence.create({
+        data: {
+          cardProductId: v.cardProductId, finish: 'holofoil', lowUsdCents: 6000, midUsdCents: 6000, highUsdCents: 6000, marketUsdCents: prior.market ?? 6000, verdict: prior.verdict,
+          verdictSince: dayN(1), verifiedMarketUsdCents: prior.verifiedUsd ?? null, pptCheckedAt: prior.verifiedUsd != null ? dayN(1) : null, capturedDate: dayN(1),
+          buyAnchorUsdCents: 6000, sellOwnAnchorUsdCents: 6000,
+        },
+      });
+    return { ...w, v };
+  }
+  async function expectFrozen(w: { fx: Parameters<typeof run>[0]; v: { cardId: string; cardProductId: string } }) {
+    await run(w.fx);
+    expect(await h.prisma.auditLog.count({ where: { action: AUDIT_FUSE } })).toBe(1);
+    expect(await refUsd(w.v.cardId, 'holofoil')).toBe(6000); // la previa; el market de hoy (500000) no se publica
+    const ev = (await evRow(w.v.cardProductId, 'holofoil'))!;
+    expect(ev.verdict).toBe('sospechosa');
+    const info = await evidence.infoForVariant(w.v.cardId, 'holofoil'); // lo que lee el cotizador público y la pieza propia
+    expect(info!.frozen).toBe(true);
+    expect(info!.buyAnchorUsdCents ?? 0).toBeLessThanOrEqual(6000);
+    expect(info!.sellOwnAnchorUsdCents ?? 0).toBeLessThanOrEqual(6000);
+    const deps = { prisma: h.prisma, settings: h.app.get(SettingsService) };
+    expect(await evidenceEmittedUsd(deps, w.v.cardProductId, 'holofoil', 500_000)).toBe(0);
+  }
+
+  it('D1(a) PoC EV-S7: `coherente` ayer + salto 60 → 500000 hoy + fusible por conteo, con `on` ⇒ congelada: queda la previa, ancla ≤ ayer, veredicto sospechosa', async () => {
+    await mode('on');
+    await expectFrozen(await fuseWorld('d1a', { verdict: 'coherente' }, { market: 5000, high: 60 }));
+  });
+
+  it('D1(b) `respaldada` ayer con el market FUERA de ±10 % de lo verificado ⇒ igual: congelada', async () => {
+    await mode('on');
+    await expectFrozen(await fuseWorld('d1b', { verdict: 'respaldada', verifiedUsd: 6000 }, { market: 5000, high: 60 }));
+  });
+
+  it('D1(c) control: `respaldada` dentro de memoria (±10 %) ⇒ se hereda y publica el market de hoy', async () => {
+    await mode('on');
+    const w = await fuseWorld('d1c', { verdict: 'respaldada', verifiedUsd: 6000 }, { market: 62, high: 40 }); // 6200 vs 6000
+    await run(w.fx);
+    expect((await evRow(w.v.cardProductId, 'holofoil'))!.verdict).toBe('respaldada');
+    expect(await refUsd(w.v.cardId, 'holofoil')).toBe(6200);
+  });
+
+  it('D1(d) control: `sin_respaldo` ayer ⇒ sigue cortada: la referencia es el mid de hoy', async () => {
+    await mode('on');
+    const w = await fuseWorld('d1d', { verdict: 'sin_respaldo' }, { market: 5000, low: 50, high: 60, mid: 55 });
+    await run(w.fx);
+    expect((await evRow(w.v.cardProductId, 'holofoil'))!.verdict).toBe('sin_respaldo');
+    expect(await refUsd(w.v.cardId, 'holofoil')).toBe(5500);
+  });
+
+  it('D1(e) control A12 con `on`: fusible por campos faltantes (high = 0 en todo) ⇒ la fila cortada ayer sigue cortada y 1 alarma', async () => {
+    await mode('on');
+    const feed: Spec[] = Array.from({ length: 30 }, (_, i) => ({ name: `D1e ${i}`, finish: 'holofoil' as Finish, sub: { sub: 'Holofoil', market: 100 + i, low: 50, mid: 60, high: 0 } }));
+    const { fx, made } = await world('d1e', feed);
+    for (const [i, m] of made.entries())
+      await h.prisma.priceEvidence.create({
+        data: {
+          cardProductId: m.cardProductId, finish: 'holofoil', lowUsdCents: 5000, midUsdCents: 6000, highUsdCents: 20_000, marketUsdCents: 10_000 + i, verdict: i === 0 ? 'sin_respaldo' : 'coherente',
+          verdictSince: dayN(1), capturedDate: dayN(1),
+        },
+      });
+    await run(fx);
+    await run(fx);
+    expect(await h.prisma.auditLog.count({ where: { action: AUDIT_FUSE } })).toBe(1);
+    expect((await evRow(made[0].cardProductId, 'holofoil'))!.verdict).toBe('sin_respaldo');
+  });
+
+  it('D1(f) `shadow` y `off`: el dinero como hoy (la referencia del salto se escribe tal cual)', async () => {
+    for (const m of ['shadow', 'off'] as const) {
+      await h.prisma.priceEvidence.deleteMany({});
+      await h.prisma.auditLog.deleteMany({ where: { action: { startsWith: 'pricing.evidence_' } } });
+      await mode(m);
+      const w = await fuseWorld(`d1f${m}`, { verdict: 'coherente' }, { market: 5000, high: 60 });
+      await run(w.fx);
+      expect(await refUsd(w.v.cardId, 'holofoil')).toBe(500_000);
+    }
+  });
+
+  // ─── D4 (QA O2): el tope al market, medido de punta a punta ───
+  it('D4 A17 fila de corte con mid > market (mid guardado ayer, market de hoy menor) ⇒ lo que el punto único escribe es ≤ market; sin el tope se ve rojo', async () => {
+    await mode('on');
+    const { made } = await world('d4', [{ name: 'D4 mid alto', finish: 'holofoil', sub: { sub: 'Holofoil', market: 100, low: 10, mid: 400, high: 500 } }]);
+    await h.prisma.priceEvidence.create({
+      data: { cardProductId: made[0].cardProductId, finish: 'holofoil', lowUsdCents: 1000, midUsdCents: 40_000, highUsdCents: 50_000, marketUsdCents: 90_000, verdict: 'sin_respaldo', verdictSince: dayN(1), capturedDate: dayN(1) },
+    });
+    const deps = { prisma: h.prisma, settings: h.app.get(SettingsService) };
+    expect(await evidenceEmittedUsd(deps, made[0].cardProductId, 'holofoil', 10_000)).toBe(10_000); // mid 40 000 > market 10 000 ⇒ tope
+    expect(await evidenceEmittedUsd(deps, made[0].cardProductId, 'holofoil', 90_000)).toBe(40_000); // mid < market ⇒ el mid
+  });
 });

@@ -335,9 +335,19 @@ export class PriceEvidenceService {
       };
       const prior = c.prior;
       if (fuse) {
-        // Fusible (PE-14): NO se aplica veredicto nuevo; rigen los de ayer, para TODA fila con veredicto previo. Sin ayer: la clase local (una sospechosa
-        // sin ayer queda `sospechosa`: el fusible ACOTA los cortes del día, no los vuelve cero; riesgo residual H5).
-        const pv = prior && prior.verdict !== 'sospechosa' ? (prior.verdict as EvidenceVerdict) : c.cls === 'sospechosa' ? 'sospechosa' : c.cls === 'mercado_bajo' ? 'mercado_bajo' : 'coherente';
+        // Fusible (PE-14, EV-S7): NO se aplica veredicto nuevo; «rigen los de ayer» = SOLO (i) un veredicto de corte de ayer, o (ii) una `respaldada` que la
+        // memoria sigue sosteniendo con el market de HOY. Lo demás lo manda la clase local de HOY: la clase de ayer (`coherente`, `mercado_bajo`) no es un
+        // veredicto y nunca absuelve un salto de hoy. Una sospechosa sin veredicto vigente queda `sospechosa` (con `on`: congelada; riesgo residual H5).
+        const pv: EvidenceVerdict =
+          prior && isCutVerdict(prior.verdict)
+            ? (prior.verdict as EvidenceVerdict)
+            : memoryHolds(prior, ev.marketCents, now)
+              ? 'respaldada'
+              : c.cls === 'sospechosa'
+                ? 'sospechosa'
+                : c.cls === 'mercado_bajo'
+                  ? 'mercado_bajo'
+                  : 'coherente';
         decided.set(k, { ...base, ...this.carry(prior, pv), verdict: pv });
         continue;
       }

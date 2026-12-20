@@ -79,6 +79,35 @@ describe('PptApiClient — throttle 429', () => {
     expect(ok.body.data).toHaveLength(500);
   });
 
+  it('EV-S9: sin content-length un cuerpo enorme se corta MIENTRAS se lee (≤ tope + un trozo) y se cancela el lector; bajo el tope se lee completo', async () => {
+    const chunk = new Uint8Array(1000).fill(120);
+    let reads = 0;
+    let cancelled = false;
+    const stream = () => ({
+      getReader: () => ({
+        read: async () => {
+          reads += 1;
+          return reads > 1_000_000 ? { done: true, value: undefined } : { done: false, value: chunk }; // «401 MB»: nunca termina por sí solo
+        },
+        cancel: async () => {
+          cancelled = true;
+        },
+      }),
+    });
+    global.fetch = jest.fn(async () => ({ ok: true, status: 200, headers: headers({}), body: stream(), text: async () => { throw new Error('no debe leerse entero'); } })) as unknown as typeof fetch;
+    await expect(new PptApiClient(cfg()).getJson('/api/v2/cards', { a: '1' }, { maxBodyBytes: 5000 })).rejects.toBeInstanceOf(PptHttpError);
+    expect(reads * 1000).toBeLessThanOrEqual(5000 + 1000);
+    expect(cancelled).toBe(true);
+    const json = Buffer.from(JSON.stringify({ data: 'y'.repeat(50) }));
+    let sent = false;
+    global.fetch = jest.fn(async () => ({
+      ok: true, status: 200, headers: headers({}),
+      body: { getReader: () => ({ read: async () => (sent ? { done: true, value: undefined } : ((sent = true), { done: false, value: new Uint8Array(json) })), cancel: async () => undefined }) },
+    })) as unknown as typeof fetch;
+    const ok = await new PptApiClient(cfg()).getJson<{ data: string }>('/api/v2/cards', { a: '1' }, { maxBodyBytes: 5000 });
+    expect(ok.body.data).toHaveLength(50);
+  });
+
   it('404 → PptHttpError con status y URL (sin credenciales); NO reintenta', async () => {
     const fetchSpy = jest.fn(async () => resp(404, {}, {}));
     global.fetch = fetchSpy as unknown as typeof fetch;
