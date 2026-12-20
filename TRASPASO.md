@@ -18,12 +18,16 @@ que traer esta rama).
   declarado = valor real de la caja subido a pasos de MX$500 (mín. MX$2,500, tope MX$10,000); costo = el que
   cotiza la paquetería; tabla de respaldo; reversión con un ajuste (`shipping_insurance_mode=tiers`). Dos lotes:
   **L1** regla + ajustes (lo que arregla la queja) y **L2** job diario que mantiene la curva sola (obligatorio
-  por la regla AUTO, va después). **En curso:** `devops` mide la curva real de la paquetería con la sonda de
-  solo lectura (`scripts/skydropx/run-prod-probe.sh`; ≈ 38 cotizaciones, ⛔ cero compras: HECHOS 2026-10-04).
-  **Después:** si la curva NO es plana (condición de paro, contrato §7) ⇒ `arquitecto` fija los valores por
-  defecto con lo medido ⇒ `backend` L1 ∥ `frontend` (bloque «Seguro de envío» del admin) ⇒ `qa` ∥
-  `seguridad-lead` ⇒ PR a `production` ⇒ botón del dueño. Tres preguntas al dueño con valor por defecto «sí»:
-  pasos de MX$500; pedidos bajo MX$2,500 siguen asegurados a MX$2,500 (MX$25); el respaldo redondea hacia arriba.
+  por la regla AUTO, va después). **Medido con la paquetería (devops `9420c367`,
+  `docs/specs/SEGURO_DIN_CURVA_MEDIDA.md`; 78 peticiones de solo cotización, saldo intacto):** el seguro cuesta
+  1 % del valor hasta MX$5,000 y 1 % + MX$70 desde MX$5,500; acepta cualquier valor; bajo MX$2,500 cobra menos
+  (500 ⇒ 5); sobre MX$10,000 también cotiza (tope real NO MEDIDO). Con eso el contrato quedó en `e4cc375e`:
+  **mínimo MX$500** (ya avisado al dueño: cambia el supuesto de MX$2,500), paso MX$500, tope MX$10,000 en L1,
+  semilla de 19 puntos medidos. **En curso (2026-12-20):** `backend` L1 ∥ `frontend` (bloque «Seguro de
+  envío» en Ajustes → Envíos y línea en «Capturar guía»). **Después:** `git status`/`git log`, luego `qa` ∥
+  `seguridad-lead` sobre el SHA final ⇒ PR a `production` (vigilarla) ⇒ botón del dueño ⇒ L2. Pendiente para
+  el dueño: si quiere subir el tope de MX$10,000 (hay que preguntar a la paquetería cuánto paga en un
+  siniestro) y el dato del salto de +MX$70 al pasar de MX$5,000.
 - **MARKETPLACE, solo diseño (§MARKETPLACE-PROV).** **NO construir hasta su «sí» explícito** (rige «Todavía no
   arranques», HECHOS 2026-11-22); sin dinero real hasta contador y abogado. Estado:
   - Prototipo navegable `docs/mockups/marketplace/recorrido.html` (5.3 MB: nunca `Read` completo): home real,
@@ -40,10 +44,14 @@ que traer esta rama).
     MX$150 suelta NM, sin máximo; fuera de la mitad o el doble del mercado solo se pide confirmar, sin
     bloquear; misma carta en tienda y vendedor ⇒ primero la más barata, empate la tienda; máx. 3 cambios de
     precio por pieza al día.
-  - **Siguiente:** `frontend` dibuja en el prototipo todas las pantallas y correos del catálogo (regla de
-    texto: nada dice que TCG HUNT revisa piezas; `pending_review` se rotula «En espera»); el orquestador
-    verifica (Playwright, gitleaks), actualiza la página privada y se la entrega. Se lanza cuando termine la
-    investigación de la prueba intermitente (la máquina tiene 4 núcleos y Chromium la distorsionaría).
+  - **Entregado el 2026-12-20 18:57 UTC (`f042f53c`):** el prototipo ya trae el lado del vendedor completo
+    entrando por «Soy vendedor»: mapa en 7 etapas, las 24 pantallas con sus 94 estados (selector visible),
+    los 39 correos como correo real y la marca «Decidido por ti» / «Propuesta» en cada uno; P11/P12/P14
+    enseñan el precio libre. Medido por el orquestador a 390 y 1280 px: 0 desbordes, 0 errores de consola, 0
+    peticiones externas, asuntos 39/39 iguales al catálogo; única coincidencia de texto vetado = la ayuda de
+    P60 que enumera lo que se rechaza. Página privada actualizada. **Falta su opinión** (y la entrada A, B, C
+    o A + B). Avisos: los ejemplos traen piezas BGS y en el diseño BGS llega en F3; el nombre del evento de
+    E35 es inventado.
 - **Prueba intermitente en CI (no afecta a la tienda).** Tras fusionar la #204, `measurement-e2e (on)` falló
   1/39 en `frontend/e2e/measurement-on.spec.ts:768` (es) `:788` (`page.goto` 60 s: 13 chunks propios de Next sin
   respuesta en la 4.ª navegación); un solo re-run lo dejó verde. Es la 3.ª vez del mismo test y línea desde el
@@ -92,4 +100,6 @@ El scratchpad se borra solo: lo que importe va al repo o a HECHOS. Reanudar a un
 los tamaños (`wc -c`, `bash scripts/check-doc-size.sh`) los mide el orquestador antes de commitear, y hay que
 revisar su diff palabra por palabra (`git diff --word-diff`): para caber en un tope recortó reglas y pegó
 renglones (encabezados incluidos); se le devolvió con la lista y lo corrigió. La sonda de la paquetería es de
-`devops` (`scripts/`), no de `backend`.
+`devops` (`scripts/`), no de `backend`. `check-doc-size.sh` también cuenta las líneas de las maquetas `.html`
+(tope 1,500): correrlo tras CADA commit que toque `docs/`, maquetas incluidas (el 2026-12-20 la maqueta del
+vendedor llegó con 1,878 líneas y dejó el verificador en rojo; se devolvió a `frontend` para compactarla).
