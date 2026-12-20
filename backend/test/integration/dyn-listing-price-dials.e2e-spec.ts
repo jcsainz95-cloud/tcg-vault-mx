@@ -39,6 +39,12 @@ import { SPEND_ALERT_CODES } from '../../src/modules/settings/shipping-dials';
  */
 const SIN_PERTURBACION: Partial<Record<SettingKeyType, string>> = {};
 
+/**
+ * §SEGURO-DIN §3 (docs/API_CONTRACT_SEGURO_DINAMICO.md): claves de SOLO LECTURA — la escribe únicamente el job (L2); `PUT /admin/settings`
+ * las rechaza. No tienen candidato válido por diseño; el bucle las trata aparte y exige que escribirlas se rechace.
+ */
+const SOLO_LECTURA: readonly SettingKeyType[] = [SettingKey.SHIPPING_INSURANCE_CURVE_AUTO];
+
 const STRINGS = [
   'on', 'off', 'tcgcsv', 'tcgcsv_singles', 'pokemontcg_io', 'pokemonpricetracker', 'poketrace', 'manual', 'auto', 'legacy',
   'enabled', 'disabled', 'standard', 'thermal', 'cost', 'sale', 'with_iva', 'without_iva', 'median', 'mean', 'p25', 'low',
@@ -65,6 +71,9 @@ function specific(key: SettingKeyType, v: unknown): unknown[] {
     // §ENV3: dial de OBJETO con validador estricto (los 7 subtipos): `{}` no vale; esta perturbación válida demuestra que NO mueve el precio de venta.
     case SettingKey.SHIP_SEALED_WEIGHTS_G:
       return [{ ...(v as object), etb: 801 }];
+    // §SEGURO-DIN §3: el modo del seguro; 'tiers' = escalones. No mueve el precio de venta (solo el seguro de la guía).
+    case SettingKey.SHIPPING_INSURANCE_MODE:
+      return ['tiers'];
     case SettingKey.PRICE_ARBITER_SOURCES:
       return [['tcgcsv_singles'], ['tcgdex'], ['tcgcsv_singles', 'cardmarket']];
     case SettingKey.SPEND_ALERTS_DISABLED:
@@ -258,6 +267,11 @@ describe('E2E — DYN-B17: completitud de PRICE_AFFECTING_SETTING_KEYS (§DYN.5.
     for (const key of Object.values(SettingKey) as SettingKeyType[]) {
       const row = await h.prisma.configSetting.findUnique({ where: { key } });
       const current = row ? row.valueJson : SETTING_DEFAULTS[key];
+      if (SOLO_LECTURA.includes(key)) {
+        expect(SETTING_VALIDATORS[key](current)).not.toBeNull(); // ni su propio valor vigente se acepta por la puerta humana
+        expect(() => settings.validatePayload({ shippingInsuranceCurveAuto: current })).toThrow();
+        continue;
+      }
       const cands = candidates(key, current);
       if (cands.length === 0) {
         sinCandidato.push(key);
