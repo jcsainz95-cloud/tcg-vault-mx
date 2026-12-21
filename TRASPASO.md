@@ -8,6 +8,18 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
+- **§PROMO-NOMBRE (dueño 2026-12-21, HECHOS:596): EN CONSTRUCCIÓN por `backend`.** En el binder una carta de set
+  salía «PROMO» y sin cantidad. Causa: `backend/src/modules/pricing/providers/tcgcsv-singles.provider.ts:200` toma
+  «league/staff/jumbo» del nombre PROPIO de la carta como marca de promo. Medido en todo el proveedor (222 grupos,
+  28,254 sueltas): 4 falsos positivos (509784 OBF 192, 226507 SWSH04 153, 662172 ME02 091, 693501 ME04 109); los
+  otros 924 llevan la palabra entre paréntesis o corchetes. **Sigue:** informe de `backend` → `git status` y
+  `git log` → `qa` ∥ `seguridad-lead` (toca `pricing` e `inventory`) → PR a `production` → vigilarla. Los datos
+  del proveedor están en el scratchpad (se borra): se vuelven a bajar de tcgcsv.com (`/tcgplayer/3/<grupo>/products`).
+- **§BOVEDA-DIRECCION (dueño 2026-12-21, HECHOS:597): CONTRATO LISTO, SIN CONSTRUIR.** Comprar a bóveda exigirá una
+  dirección completa guardada: `docs/API_CONTRACT_BOVEDA_DIRECCION.md` (BD-1..10; `POST /checkout/session` ⇒ 422
+  `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). Es el lote SIGUIENTE (una cosa por
+  publicación, HECHOS:537): se construye cuando §PROMO-NOMBRE tenga sus veredictos. Dos preguntas al dueño en su
+  §9 (¿conservar la dirección si la borra?, ¿pedirla al entrar a quien ya compró?): por defecto «no» a las dos.
 - **PISO DE PRECIO Y PISO DE DECKS (dueño 2026-12-21, HECHOS:593): diagnóstico entregado, falta su decisión.**
   Recuerda haber puesto el piso en MX$20 y vio una venta a MX$16. Medido en la tienda pública: el piso que cobra
   producción es MX$15 de curva, que con la comisión dentro del precio (D-9) se ve a MX$16 (20 ⇒ 21, 25 ⇒ 27);
@@ -107,13 +119,13 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
+0. §PROMO-NOMBRE y luego §BOVEDA-DIRECCION (§1). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
 
 ## 4 · Pendientes del dueño
-Piso general de precio y piso de decks (monto y alcance; §1); ¿pedir dirección al comprar a bóveda? Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
+Piso general de precio y piso de decks (monto y alcance; §1); las dos preguntas de §BOVEDA-DIRECCION (§1). Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
 `…_MARKETPLACE_INVENTARIO.md` §7 y `…_PANEL.md` §4 (bandeja); las tres del seguro (valen por defecto); confirmar que el interruptor de
 «Precios con evidencia» dice «Vigilando»; `listado`/`alto`; contador, abogado y lista de ≥ 15 proveedores;
 revisar «Saldos a favor SPEI» y probar Recoger en Lak en producción; agrandar el disco de Postgres en Railway.
