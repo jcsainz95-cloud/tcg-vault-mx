@@ -940,6 +940,16 @@
     "finishOnHandCount": "{count}",
     "finishOnHandCountAria": "Tengo {count, plural, one {# pieza} other {# piezas}} de este acabado",
     "finishChipAria": "{finish}: {count} piezas",
+    "versions": {
+      "total": "Total {count}",
+      "default": "Inglés {count}",
+      "lang_es": "Español {count}",
+      "league": "De liga {count}",
+      "pattern": "Patrón {count}",
+      "aria": "{total}: {parts}",
+      "missingDefault": "Falta Inglés sin liga",
+      "priceOfDefault": "Precio: Inglés sin liga"
+    },
     "emptyBinderTitle": "Sin cartas",
     "emptyBinderBody": "Ninguna carta coincide con los filtros aplicados.",
     "quickIntakeTitle": "Alta rápida al inventario",

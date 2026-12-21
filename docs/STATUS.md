@@ -96,13 +96,10 @@
 - Pruebas: unit `seguro-din.l1.spec.ts` 26; e2e `seguro-din-l1.e2e-spec.ts` 9; rojas tras mutar (ceil→floor: 12; sin warn: 1). Existentes de escalones fijan modo `tiers` (sdx-d2b, bsd-b2-inbound, env3, shipping-quote.service.spec); solo `sdx-d.dials.spec` amplía su lista cerrada con las 5 claves nuevas.
 - Curva solo lectura (PS-161, arquitecto opción a): `PUT /admin/settings` ignora `shippingInsuranceCurveAuto` igual a la vigente (sin escribir ni auditar; reordenada = igual) y rechaza 422 la distinta (`sameInsuranceCurve`, shipping-dials.ts; descarte en settings.controller.ts antes de validar). Integración de las 42 suites que tocan ajustes/seguro: 40 verdes; `seguro-din-l1` (arreglada mi aserción) y `sdx-d2g-owner` verdes; `card-show-recupera` 429 de tope de exportación por correr dos veces en la misma BD/hora (no es de este lote). Antes: unit 688 / 11,964 verdes; tsc y lint limpios. L2 no construido.
 
-## Frontend (frontend) — 2026-12-20 · §SEGURO-DIN L1 (SD-21/22) · local, sin push · pendiente gate qa + seguridad-lead
-- SD-21 Ajustes → Envíos: `m10/sections/InsuranceBlock.tsx` (modo «Por valor real»/«Por niveles, como antes», paso, mínimo, tope, ejemplo vivo, curva `shippingInsuranceCurveAuto` solo lectura). Solo `super_admin` edita y manda las 4 claves; la curva nunca viaja. Tabla de respaldo = la de siempre. Tipos en `contract.ts` junto a `ShippingInsuranceTier`.
-- SD-21 «Capturar guía»: `m4/capture/QuoteViews.tsx` línea «Asegurado D (valor V) · seguro X · fuente cotización/curva de respaldo» (D=`coverageCents`, V=`insuredValueCents`, X=`breakdown.insuranceCents` y fuente de la tarifa elegida).
-- SD-22: checkout sin cambios (cero archivos de checkout en el diff). Pruebas: ShippingSection+m4 29 archivos/404 verdes; i18n 650; tsc 0; lint rc 0.
-- M1 (qa): texto del 409 `insurance_tier` neutro para ambos modos, con cifras (`messages` error.insuranceTier / insuranceTierAdmin); prueba en `CaptureLabelDialog.inbound.test.tsx`.
-- NO MEDIDO: servidor real (claves camelCase supuestas), captura visual a 390 px, lector de pantalla, contraste numérico.
-- PE-15 (anterior): `PriceEvidenceSection.tsx`, 13/13, sin cambios.
+## Frontend (frontend) — 2026-12-21 · §BURBUJAS (total + desglose por versión en la casilla del binder) · local, sin push
+- `contract.ts` `MasterSetCardCellDTO.versionsByFinish?`; `master-set/VersionBubbles.tsx` (burbujas Total/Inglés/Español/De liga/Patrón, solo >0, grupo con nombre accesible «Total N: desglose»); `BinderTile` y la insignia de `TileHeader` usan el TOTAL si el campo existe; «Falta Inglés sin liga» sustituye a «Hueco» (caso c); precio rotulado «Precio: Inglés sin liga». Textos `masterSet.versions.*` es/en. Filtro con/sin huecos sigue por `covered`.
+- Las tres bóvedas/binders comparten `BinderTile` (un solo sitio). Pruebas: `MasterSetBinder.burbujas.test.tsx` 8/8 (rojo previo 7/8), master-set 211/211, i18n 6/6, tsc 0, lint 0 errores.
+- NO MEDIDO: servidor real (depende de backend), lector de pantalla, 390 px en navegador real, fuentes reales.
 
 
 ## Cierre de stream / release (devops)

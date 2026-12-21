@@ -940,6 +940,16 @@
     "finishOnHandCount": "{count}",
     "finishOnHandCountAria": "You have {count, plural, one {# piece} other {# pieces}} of this finish",
     "finishChipAria": "{finish}: {count} pieces",
+    "versions": {
+      "total": "Total {count}",
+      "default": "English {count}",
+      "lang_es": "Spanish {count}",
+      "league": "League {count}",
+      "pattern": "Pattern {count}",
+      "aria": "{total}: {parts}",
+      "missingDefault": "Missing unstamped English",
+      "priceOfDefault": "Price: unstamped English"
+    },
     "emptyBinderTitle": "No cards",
     "emptyBinderBody": "No cards match the applied filters.",
     "quickIntakeTitle": "Quick intake to inventory",

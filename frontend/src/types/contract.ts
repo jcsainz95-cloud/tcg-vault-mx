@@ -4624,6 +4624,14 @@ export interface MasterSetCardCellDTO {
   // (equiv. `variants[].displayed===true`). Opcional por resiliencia: fallback a `availableFinishes`.
   displayFinishes?: Finish[];
   countsByFinish: MasterSetCellCountDTO[];
+  /**
+   * §BURBUJAS (aditivo, HECHOS:591; docs/API_CONTRACT_BINDER_BURBUJAS.md): por acabado con OTRA versión en
+   * mano, total de piezas y desglose (`countsByFinish[f].count` + league + pattern + Σ byLanguage = total).
+   * Ausente ⇒ solo hay versión por defecto (inglés sin liga). Nunca trae ceros ni `{}`.
+   */
+  versionsByFinish?: Partial<
+    Record<Finish, { total: number; league: number; pattern: number; byLanguage: Partial<Record<CardLanguage, number>> }>
+  >;
   totalCount: number;
   isSecretRare: boolean;
   // ===== v1.20 (aditivo): casillas POR ACABADO =====

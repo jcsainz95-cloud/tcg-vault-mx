@@ -52,6 +52,7 @@ import { HuntMarkMicro } from '@/components/domain/LogoTcgHunt';
 import { VariantPricingCompact } from './VariantPriceConsole';
 import { SetPlate } from './SetPlate';
 import { QuoterPickButtons, hasTwoPrices } from './QuoterPickButtons';
+import { VersionBubbles, versionsFor, defaultCountFor } from './VersionBubbles';
 import type { MasterSetViewMode } from './mode';
 
 type PieceFilter = 'all' | 'with' | 'gaps';
@@ -842,8 +843,9 @@ function TileHeader({
   // REVERSE HOLO pintaba «2» también sobre la teja REVERSE HOLO (0 piezas). Ahora se lee el conteo del
   // acabado propio de la teja; si es 0 la teja no lleva badge (ya se muestra como «HUECO»). Se conserva
   // la caída a 0 en vivo de IMP-2 (misma fuente `countsByFinish` de la respuesta), pero por acabado.
+  // §BURBUJAS: con `versionsByFinish[finish]` la cifra única es el TOTAL de todas las versiones.
   const finishCount = finish
-    ? (cell.countsByFinish ?? []).find((c) => c.finish === finish)?.count ?? 0
+    ? versionsFor(cell, finish)?.total ?? defaultCountFor(cell, finish)
     : 0;
   const hasCount = !!showFinishCount && finishCount > 0;
   const art = cell.imageSmallUrl ? (
@@ -945,6 +947,11 @@ function BinderTile({
   const locale = useLocale() as AppLocale;
   const finishLabel = tFinish(variant.finish);
   const isGap = !variant.covered;
+  // §BURBUJAS: con otra versión en mano la casilla enseña el TOTAL; «Falta Inglés sin liga» sustituye a
+  // «HUECO» cuando no hay inglesa sin liga (el estilo de hueco y el filtro siguen por `covered`).
+  const versions = versionsFor(cell, variant.finish);
+  const shownCount = versions ? versions.total : variant.count;
+  const missingDefault = !!versions && defaultCountFor(cell, variant.finish) === 0;
   // P-15 (v1.27): precio de MERCADO POR VARIANTE — cada tarjeta lee la referencia de SU acabado
   // (`variant.marketReferenceMxnCents`), no la de la celda (el bug P-15: Normal y Reverse pintaban
   // el mismo precio del acabado base). Fallback TEMPORAL al campo de celda DEPRECADO solo cuando la
@@ -991,12 +998,16 @@ function BinderTile({
           {cell.stampLabel ? <span lang="en"> · {cell.stampLabel}</span> : null}
         </span>
       )}
+      {versions && <VersionBubbles cell={cell} finish={variant.finish} />}
+      {versions && pricing && (
+        <span className="mt-2 font-mono text-[10px] uppercase tracking-wide text-muted">{t('versions.priceOfDefault')}</span>
+      )}
       {pricing ? (
         <VariantPricingCompact pricing={pricing} marketRefCents={marketRef} />
       ) : (
         /* P-15: precio de mercado de ESTA variante (subtitulado "Mercado"), o affordance de pendiente. */
         <span className="mt-2 flex items-baseline gap-1.5 font-mono text-[10px] uppercase tracking-wide text-muted">
-          <span>{t('marketLabel')}</span>
+          <span>{versions ? t('versions.priceOfDefault') : t('marketLabel')}</span>
           {marketPrice != null ? (
             <span className="tabular-nums normal-case tracking-normal text-text">{marketPrice}</span>
           ) : (
@@ -1007,13 +1018,16 @@ function BinderTile({
         </span>
       )}
       {showCost && <CostCellBadge costView={variant.costView} />}
-      <span className="mt-auto flex items-center gap-2 pt-2">
-        {isGap ? (
+      <span className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-2">
+        {isGap && !versions ? (
           <span className="font-mono text-[10px] uppercase tracking-wide text-accent">{t('gap')}</span>
         ) : (
           <span className="font-mono tabular-nums text-xs text-text">
-            {t('totalCount', { count: variant.count })}
+            {t('totalCount', { count: shownCount })}
           </span>
+        )}
+        {isGap && missingDefault && (
+          <span className="font-mono text-[10px] uppercase tracking-wide text-accent">{t('versions.missingDefault')}</span>
         )}
         {/* Badge bounty (P-22, §16.7b + enmienda §21.9c-1): mono en accent + glifo micro oficial de
             la mira TCG HUNT (§17.1d). Rebasado ⇒ se RETIRA el glifo y cambia la palabra; en
