@@ -10,7 +10,7 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 | Rol | Puede | No puede |
 |---|---|---|
 | **Invitado** | Comprar con correo + dirección, **solo envío a domicilio**; seguir su pedido por enlace tokenizado; luego crear cuenta y reclamar el pedido | Bóveda, buylist, portafolio |
-| **Cliente** (`customer`) | Registro con correo/contraseña o Google; celular obligatorio para todos al entrar (10 dígitos MX, no se borra; §CELULAR); comprar a bóveda o domicilio; bóveda y portafolio con gráfica; retiros; vender (buylist); lista de deseos | Back-office, dinero de la plataforma |
+| **Cliente** (`customer`) | Registro con correo/contraseña o Google; celular obligatorio para todos al entrar (10 dígitos MX, no se borra; §CELULAR); comprar solo a bóveda; bóveda y portafolio con gráfica; retiros; vender (buylist); lista de deseos | Back-office, dinero de la plataforma |
 | **Operador de bóveda** (`vault_operator`) | M1 inventario, M4 «Pedidos por preparar» (envíos, colocaciones, «Por reponer»), M5 buylist hasta verificación; ofertas de buylist **hasta su tope** (dial M10); comprar/cancelar guías Skydropx; reembolsar **solo** la carta faltante/dañada de un ENVÍO en preparación, **tope MX$5,000 por 24 h**; M6: clientes (totales y notas) | Diales, finanzas, SPEI, reembolso total, KYC, altas, staff, bloquear, editar celular |
 | **Súper-admin** (`super_admin`, el dueño; **una sola cuenta**, sin 2FA por ahora) | Todo M1–M11; único que saca dinero (SPEI buylist, reembolsos), edita diales, ve finanzas, verifica KYC, autoriza ofertas sobre tope | — |
 | **Staff sin correo** | Operadores/admins entran con **usuario + contraseña**; contraseña temporal **obliga** a cambiarla | KYC |
@@ -37,7 +37,7 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 
 **Compra, pago y custodia**
 - Checkout con **Stripe** (modo real desde 2026-10-16, según el dueño). Webhook firmado e idempotente.
-- Destino **bóveda** (requiere cuenta) o **domicilio**. Titularidad `pending` → `settled` al liquidar; solo se retira lo `settled`.
+- Destino: con cuenta, **bóveda**; invitado, **domicilio**. Titularidad `pending` → `settled` al liquidar; solo se retira lo `settled`. **§BOVEDA-DIRECCION** (HECHOS 2026-12-21; `API_CONTRACT_BOVEDA_DIRECCION.md`, BD-1..10; qa + seg.): comprar en línea a bóveda exige una dirección completa guardada (la valida el servidor); mismo dinero; no retroactivo; lo del operador, exento.
 - Retiro sin mínimo de cartas; envío nacional; retiro con tarifa fija configurable (M10) hasta ENV3-b; **todo paquete va asegurado por su valor real** (costo nuestro). **§RETIRO-SALIDA:** cartas fuera de bóveda al `enviado` (DECISIONES).
 - **§ENV3 (HECHOS 2026-11-19; DECISIONES; qa + seg.):** domicilio cobra **costo real de la guía FedEx (seguro, zona extendida) + MX$20**, según CP; **gratis desde MX$4,000**. Mostrado = cobrado, congelado; guía más cara ⇒ AG-26.
 - **§SEGURO-DIN (HECHOS 2026-12-20; `API_CONTRACT_SEGURO_DINAMICO.md`, SD-1..24; qa + seg.):** seguro por valor real, no escalones: pasos de MX$500, mín. MX$500, tope MX$10,000; costo = el que cotiza la paquetería.
@@ -98,7 +98,7 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 20. **§BALL** (HECHOS 2026-12-11; `API_CONTRACT_BALL.md`, BALL-1..33; qa + seg.): todo patrón = versión propia con SU precio de TCGCSV; el dueño reclasifica.
 21. **§LECTURA** (HECHOS 2026-12-12; `API_CONTRACT_LECTURA[_MCP].md`, LEC-1..18, LMCP-1..16; qa + seg.): API y MCP solo lectura, token `finance-reader`; agregados, 0 PII.
 22. **§PPT-MEMORIA-TECHO** (HECHOS 2026-12-16; `…_PPT_MEMORIA_TECHO.md`): PPT no cuenta como mercado aparte. **§PRECIO-EVIDENCIA** (HECHOS 2026-12-19; `API_CONTRACT_PRECIO_EVIDENCIA.md`; qa + seg.; L1 autorizado): el precio automático solo existe con evidencia; sin ella, referencia = lo listado y nada se libera solo por tiempo.
-23. **§BUSCAR-CARTA** (HECHOS 2026-12-18; `API_CONTRACT_BUYLIST_BUSCAR_CARTA.md`, BC-1..13, BCA-1..7; qa + seg.): el primer buscador de Compra busca sets y cartas (≥ 3 letras, ≤ 8); cada fila muestra el precio de Compra del binder; tocar abre su set; no filtra por precio.
+23. **§BUSCAR-CARTA** (HECHOS 2026-12-18; `…_BUYLIST_BUSCAR_CARTA.md`, BC-1..13, BCA-1..7; qa + seg.): el buscador de Compra busca sets y cartas, con su precio.
 ## 7. Métrica de «lanzado»
 Tienda en vivo cobrando en real, con compra, bóveda, retiro, buylist y reembolso recorridos de punta a punta en producción.
 
