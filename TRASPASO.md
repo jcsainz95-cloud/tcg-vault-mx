@@ -8,21 +8,22 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **Sin PR abierta.** Última publicada: jcsainz95-cloud/tcg-vault-mx#205 (§SEGURO-DIN L1), fusionada por el dueño
-  el 2026-12-20 22:26:31 UTC (`production` = `d2b80cc3`; 103/103 revisiones en verde sobre `b3a755d9`; HECHOS).
-  Revisiones posteriores a la fusión sobre `d2b80cc3` (medido 2026-12-20 23:17 UTC, una sola vez): 67 en total,
-  57 en verde, 10 omitidas (las mismas 10 que en `fe1e9446`: staging y promoción) y 0 en rojo; nada pendiente.
-  La rama de sesión es `production` más las notas del orquestador posteriores.
-- **§BURBUJAS EN REVISIÓN (dueño 2026-12-21, HECHOS:591-592): la casilla del binder dice el TOTAL de piezas y su
-  desglose por versión.** Decisiones del dueño ese día: el desglose va SOBRE la carta, abajo a la derecha, solo
-  las versiones con piezas, y el globo original del número se queda arriba a la izquierda (es el total; sin
-  burbuja «Total» aparte: lectura mía, **a confirmar por él** con la captura que se le envió el 21 dic). Contrato
-  `docs/API_CONTRACT_BINDER_BURBUJAS.md` @ `ca0069e6` (campo opcional `versionsByFinish`; «Falta Inglés sin liga»
-  sustituye a «HUECO»; precio y avance del master set no cambian; sin migración ni dinero). Construido y en la
-  rama, sin publicar: backend `12d5dac2`, frontend `31d18a18` + `16ae9b3e`; pruebas de la casilla 12/12 (medido
-  17:21 UTC). `qa` ∥ `seguridad-lead` lanzados el 2026-12-21 (inventory, vault y el toque en pricing).
-  **Sigue:** veredictos → hallazgos al rol dueño → PR de la rama a `production`, vigilarla y avisar en verde.
-  Ojo: backend dejó Postgres/Redis locales con base `tcg_burb` y cambió la contraseña del rol `tcg` local.
+- **PR de §BURBUJAS ABIERTA a `production` el 2026-12-21, pendiente del botón del dueño.** Se abrió justo después
+  de este commit: búscala con `gh api 'repos/jcsainz95-cloud/tcg-vault-mx/pulls?state=open'` (cabeza: esta rama) y
+  vuelve a suscribirte con `subscribe_pr_activity` si no tienes sus reglas en contexto. **Sigue:** vigilar sus
+  revisiones, arreglar por el rol dueño lo que salga en rojo, avisar al dueño en verde y, tras su fusión, medir
+  una vez las revisiones posteriores. Anterior: jcsainz95-cloud/tcg-vault-mx#205 (§SEGURO-DIN L1), fusionada el
+  2026-12-20 22:26:31 UTC (`production` = `d2b80cc3`; revisiones posteriores 67 = 57 verde + 10 omitidas + 0 rojo).
+- **§BURBUJAS CON LAS DOS COMPUERTAS APROBADAS (dueño 2026-12-21, HECHOS:591-592): la casilla del binder dice el
+  TOTAL de piezas y su desglose por versión.** El número de arriba a la izquierda es el total (no se movió); el
+  desglose va SOBRE la carta, abajo a la derecha, solo versiones con piezas; sin burbuja «Total» aparte (lectura
+  mía: **el dueño aún no contestó** «¿Dejo los globos como se ven en la captura?», enviada el 21 dic). Contrato
+  `docs/API_CONTRACT_BINDER_BURBUJAS.md` @ `1f911386`; backend `12d5dac2`; frontend `31d18a18` + `16ae9b3e` +
+  `9d35e78b` (textos «Mercado · inglés sin liga», «Precios de inglés sin liga», «Falta inglés sin liga»). Sin
+  migración ni dinero; precio y avance del master set no cambian. `qa` APROBADO sobre `9d35e78b` (`10d300fb`;
+  paridad real contra `production` con 0 diferencias fuera del campo nuevo); `seguridad-lead` seguridad APROBADO
+  y calidad APROBADO CON OBSERVACIONES sobre `973209fa` (`1c87233e`; backend sin cambios después). Abiertos bajos
+  y lo NO MEDIDO: `PENDIENTES.md`, sección 2026-12-21. Si el dueño pide un ajuste visual: `frontend` → `qa`.
 - **SEGURO DE ENVÍO DINÁMICO (§SEGURO-DIN; orden del dueño 2026-12-20, dinero): L1 PUBLICADO, falta L2.** Su
   queja: «por un pedido de 2.5k me cotizas el de 10 elevando las guías». Antes: dos escalones (MX$2,500 ⇒ MX$25
   y MX$10,000 ⇒ MX$170). Ahora (`docs/API_CONTRACT_SEGURO_DINAMICO.md`, SD-1..24): valor declarado = valor real
@@ -108,7 +109,7 @@ que traer esta rama).
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
-pestañas (FRENO-10..14). 6. (en curso, ver §1: burbujas del binder.) 7. §DECKS-POKEMON.
+pestañas (FRENO-10..14). 6. (hecho, PR abierta: ver §1, burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
 
 ## 4 · Pendientes del dueño

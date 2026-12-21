@@ -8,6 +8,16 @@
 > sus cuerpos **verbatim**; la de abajo manda sobre ellas.
 
 
+## 2026-12-21 — Abiertos de §BURBUJAS (qa APROBADO 10d300fb sobre 9d35e78b; seguridad-lead APROBADO 1c87233e sobre 973209fa)
+
+| ID | Qué | Medido | Dueño | Comprobación |
+|---|---|---|---|---|
+| BURB-S1 | Ninguna prueba unitaria se pone roja si se invierte la prioridad patrón/liga del desglose (ablación de seguridad-lead: 0/769; el e2e `binder-burbujas` no se corrió en esa ablación). Hoy un producto no es a la vez de liga y de patrón, así que no hay efecto visible. Caduca 2027-01-31. | 2026-12-21 (seguridad-lead) | backend | Invertir las dos ramas de `loadVersionsByFinish` en `backend/src/modules/inventory/master-set.service.ts` y correr `backend/test/integration/binder-burbujas.e2e-spec.ts` |
+| BURB-S2 | La clave interna que une el id de la carta y el acabado con una barra vertical se parte con `split` y asume que ningún id de carta trae la barra. Medido por el orquestador: `Card.id` es `@default(uuid())` (`backend/prisma/schema.prisma:1039`), hoy no puede fallar; refuerzo pendiente (mapa anidado). Caduca 2027-01-31. | 2026-12-21 (seguridad-lead; orquestador) | backend | `grep -n "split(" backend/src/modules/inventory/master-set.service.ts` |
+| BURB-Q4 | Las burbujas del desglose sobresalen ~8 px de la FOTO a 390 px (no de la caja de la teja). Sin cambio por decisión del orquestador: misma convención de anclaje que la insignia de conteo y «secret rare». Reabrir solo si el dueño lo pide al verlo en su tienda. | 2026-12-21 (qa) | frontend | `frontend/src/components/master-set/VersionBubbles.tsx` (`bottom-1 right-1`) |
+| BURB-Q5 | El rótulo «Mercado · inglés sin liga» parte en 2 líneas en la bóveda del cliente a 390 px (es) y en inglés a 390 y 1280 px. Legible, sin desborde; solo estético. Caduca 2027-01-10. | 2026-12-21 (qa, navegador contra la pila real) | frontend | Bóveda del cliente a 390 px, teja con `versionsByFinish` |
+| BURB-NM | NO MEDIDO en las compuertas: ataque HTTP manual de IDOR sobre `:userId` y `:setId` (rutas y guardias sin cambio en el delta; el scope sí lo cubre BURB-8 contra base real), set de ≥200 celdas en navegador, contraste del desglose sobre fotos reales (qa usó imágenes sintéticas; en la captura del orquestador con fotos reales se lee), Safari y Firefox, foco con teclado, `/en` de la bóveda vista por admin, set combinado. | 2026-12-21 | qa / seguridad-lead | Re-medir en la próxima compuerta que toque el binder |
+
 ## 2026-12-14 — Abiertos de §BOVEDA-WA-ACC (qa R9 APROBADO 41ebe47d; seguridad-lead R9 APROBADO 1a941888)
 
 | ID | Qué | Medido | Dueño | Comprobación |
