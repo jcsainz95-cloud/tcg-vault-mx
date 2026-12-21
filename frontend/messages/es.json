@@ -947,8 +947,9 @@
       "league": "De liga {count}",
       "pattern": "Patrón {count}",
       "aria": "{total}: {parts}",
-      "missingDefault": "Falta Inglés sin liga",
-      "priceOfDefault": "Precio: Inglés sin liga"
+      "missingDefault": "Falta inglés sin liga",
+      "priceOfDefault": "Precios de inglés sin liga",
+      "marketOfDefault": "Mercado · inglés sin liga"
     },
     "emptyBinderTitle": "Sin cartas",
     "emptyBinderBody": "Ninguna carta coincide con los filtros aplicados.",

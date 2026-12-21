@@ -950,7 +950,7 @@ function BinderTile({
   const locale = useLocale() as AppLocale;
   const finishLabel = tFinish(variant.finish);
   const isGap = !variant.covered;
-  // §BURBUJAS: con otra versión en mano la casilla enseña el TOTAL; «Falta Inglés sin liga» sustituye a
+  // §BURBUJAS: con otra versión en mano la casilla enseña el TOTAL; «Falta inglés sin liga» sustituye a
   // «HUECO» cuando no hay inglesa sin liga (el estilo de hueco y el filtro siguen por `covered`).
   const versions = versionsFor(cell, variant.finish);
   const shownCount = versions ? versions.total : variant.count;
@@ -1009,7 +1009,7 @@ function BinderTile({
       ) : (
         /* P-15: precio de mercado de ESTA variante (subtitulado "Mercado"), o affordance de pendiente. */
         <span className="mt-2 flex items-baseline gap-1.5 font-mono text-[10px] uppercase tracking-wide text-muted">
-          <span>{versions ? t('versions.priceOfDefault') : t('marketLabel')}</span>
+          <span>{versions ? t('versions.marketOfDefault') : t('marketLabel')}</span>
           {marketPrice != null ? (
             <span className="tabular-nums normal-case tracking-normal text-text">{marketPrice}</span>
           ) : (

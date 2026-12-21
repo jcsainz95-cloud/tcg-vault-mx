@@ -134,7 +134,7 @@ describe('§BURBUJAS · total + desglose por versión en la casilla', () => {
     expect(within(tile).queryByText(/Inglés sin liga/)).toBeNull();
   });
 
-  it('BURB-4: 0 inglesas + 1 de liga ⇒ insignia 1, «1 pieza», «Falta Inglés sin liga», sin «Hueco»', async () => {
+  it('BURB-4: 0 inglesas + 1 de liga ⇒ insignia 1, «1 pieza», «Falta inglés sin liga», sin «Hueco»', async () => {
     respond(
       cell({
         counts: { normal: 0 },
@@ -146,7 +146,7 @@ describe('§BURBUJAS · total + desglose por versión en la casilla', () => {
     const tile = tileFor('Normal');
     expect(within(tile).getByTitle('Tengo 1 pieza de este acabado')).toBeInTheDocument();
     expect(within(tile).getByText('1 pieza')).toBeInTheDocument();
-    expect(within(tile).getByText('Falta Inglés sin liga')).toBeInTheDocument();
+    expect(within(tile).getByText('Falta inglés sin liga')).toBeInTheDocument();
     expect(within(tile).queryByText('Hueco')).toBeNull();
     expect(within(tile).getByText('De liga 1')).toBeInTheDocument();
     expect(within(tile).queryByText(/^Inglés \d/)).toBeNull(); // «Inglés 0» no se pinta
@@ -184,7 +184,7 @@ describe('§BURBUJAS · total + desglose por versión en la casilla', () => {
     expect(bubbles(tileFor('Holofoil'))).toHaveLength(1); // solo «De liga 1»
   });
 
-  it('rótulo del precio: con el campo dice «Precio: Inglés sin liga»; sin él, «Mercado»', async () => {
+  it('rótulo del precio: con el campo dice «Mercado · inglés sin liga»; sin él, «Mercado»', async () => {
     respond(
       cell({
         counts: { normal: 1 },
@@ -192,7 +192,7 @@ describe('§BURBUJAS · total + desglose por versión en la casilla', () => {
       }),
     );
     await open();
-    expect(within(tileFor('Normal')).getByText('Precio: Inglés sin liga')).toBeInTheDocument();
+    expect(within(tileFor('Normal')).getByText('Mercado · inglés sin liga')).toBeInTheDocument();
   });
 
   it('nombre accesible: el grupo de burbujas dice el total y el desglose', async () => {
@@ -219,11 +219,11 @@ describe('§BURBUJAS · total + desglose por versión en la casilla', () => {
     await open();
     fireEvent.change(screen.getByLabelText('Piezas'), { target: { value: 'gaps' } });
     expect(screen.getAllByText('Spinarak').length).toBeGreaterThan(0);
-    expect(within(tileFor('Normal')).getByText('Falta Inglés sin liga')).toBeInTheDocument();
+    expect(within(tileFor('Normal')).getByText('Falta inglés sin liga')).toBeInTheDocument();
     expect(screen.queryByText('2 piezas')).toBeNull(); // holofoil cubierto queda fuera
     fireEvent.change(screen.getByLabelText('Piezas'), { target: { value: 'with' } });
     expect(screen.getByText('2 piezas')).toBeInTheDocument(); // sin versiones: conteo oscuro abajo-derecha
-    expect(screen.queryByText('Falta Inglés sin liga')).toBeNull();
+    expect(screen.queryByText('Falta inglés sin liga')).toBeNull();
   });
 });
 
@@ -289,5 +289,37 @@ describe('§BURBUJAS · pasada 2: el desglose va sobre el arte, abajo-derecha', 
       expect(el.className).not.toContain('opacity-40');
       el = el.parentElement;
     }
+  });
+  it('el desglose no intercepta clics (pointer-events-none) y lleva fondo sólido (bg-surface)', async () => {
+    respond(
+      cell({
+        counts: { normal: 1 },
+        versions: { normal: { total: 2, league: 1, pattern: 0, byLanguage: {} } },
+      }),
+    );
+    await open();
+    const group = within(tileFor('Normal')).getByTestId('version-bubbles');
+    expect(group.className).toContain('pointer-events-none');
+    const bs = bubbles(tileFor('Normal'));
+    expect(bs.length).toBeGreaterThan(0);
+    bs.forEach((b) => expect(b.className).toContain('bg-surface'));
+  });
+
+  it('convive con secret rare: desglose abajo, etiqueta arriba, ambos dentro del contenedor del arte', async () => {
+    const c = cell({
+      counts: { normal: 1 },
+      versions: { normal: { total: 2, league: 1, pattern: 0, byLanguage: {} } },
+    });
+    respond({ ...c, isSecretRare: true });
+    await open();
+    const tile = tileFor('Normal');
+    const group = within(tile).getByTestId('version-bubbles');
+    const secret = within(tile).getByText('Secret rare');
+    expect(group.className).toMatch(/\bbottom-1\b/);
+    expect(secret.className).toMatch(/\btop-1\b/);
+    expect(group.className).not.toMatch(/\btop-/);
+    expect(secret.className).not.toMatch(/\bbottom-/);
+    expect(group.parentElement).toBe(secret.parentElement);
+    expect(group.parentElement?.className).toContain('relative');
   });
 });

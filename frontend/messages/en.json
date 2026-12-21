@@ -947,8 +947,9 @@
       "league": "League {count}",
       "pattern": "Pattern {count}",
       "aria": "{total}: {parts}",
-      "missingDefault": "Missing unstamped English",
-      "priceOfDefault": "Price: unstamped English"
+      "missingDefault": "Missing English, non-league",
+      "priceOfDefault": "Prices for English, non-league",
+      "marketOfDefault": "Market · English, non-league"
     },
     "emptyBinderTitle": "No cards",
     "emptyBinderBody": "No cards match the applied filters.",
