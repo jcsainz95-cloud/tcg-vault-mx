@@ -138,6 +138,8 @@ describe('⭐⭐ Candado — ninguna transacción `SERIALIZABLE` fuera del helpe
     // y no sale hasta el commit, así que un reintento del 40001 no duplica ningún efecto.
     // §BOVEDA-LAK · UNO más — `ShipmentsService.createPickup` (anti-doble-retiro + CAS de custodia de accesorios). Cuerpo solo `tx.*`; el correo «Cómo recoger» sale
     // POST-commit y es idempotente por retiro, así que un reintento del 40001 no duplica ningún efecto.
-    expect(sitios).toHaveLength(36);
+    // §PROMO-NOMBRE · UNO más — `PromoNameCorrectionService.correct` (kind `promo → set_base` + acabados de la carta). Cuerpo solo `tx.*`, reconciliador y
+    // auditoría con `tx`; el precio publicado se reencola POST-commit, así que un reintento no duplica nada.
+    expect(sitios).toHaveLength(37);
   });
 });

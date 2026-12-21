@@ -45,6 +45,7 @@ import { AutoLinkPriceGate } from './auto-link-price-gate.service';
 import { StampedIngestService } from './stamped-ingest.service';
 import { ManualVersionMergeService } from './manual-version-merge.service';
 import { PatternReclassifyService } from './pattern-reclassify.service';
+import { PromoNameCorrectionService } from './promo-name-correction.service';
 import { ListingPriceService } from './listing-price.service';
 import { PriceIngestJobService } from '../../jobs/price-ingest.service';
 // v1.19-sealed-tcgcsv (§4.19): referencia de mercado del SELLADO vía TCGCSV.
@@ -115,6 +116,8 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
     ManualVersionMergeService,
     // §PRICE-PATTERN: job `pattern-reclassify` (versiones alternas «Pattern/Ball» fuera del precio base).
     PatternReclassifyService,
+    // §PROMO-NOMBRE: productos `promo` por su propio nombre vuelven a la carta de set (corre con `pattern-reclassify`).
+    PromoNameCorrectionService,
     // v1.19-sealed-tcgcsv (§4.19): adapter + ingest + curación del mapeo + su job (mismo
     // patrón price-ingest: viven aquí para que JobsModule/Scheduler los inyecten sin ciclos).
     TcgcsvSealedBulkProvider,
@@ -151,6 +154,7 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
     AutoLinkPriceGate,
     ManualVersionMergeService,
     PatternReclassifyService,
+    PromoNameCorrectionService,
     SealedPriceIngestService,
     SealedPriceIngestJobService,
     // v1.36-sealed-alta (M-37, P-35): el proxy read-only de TCGCSV lo REUSA el alta dedicada de

@@ -92,10 +92,12 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-21 · §BURBUJAS (versionsByFinish en el binder) · local, sin push · pendiente gate qa + seguridad-lead
-- §BURBUJAS: `buildCells` (master-set.service.ts) añade `versionsByFinish` con UNA agrupación [cardId, finish, language, cardProductId] + `PricingService.versionProductIds()` (ids liga/patrón, una vez; `defaultVersionWhere(resolved?)` los reutiliza). Prioridad patrón > liga > idioma; solo el acabado con total > por defecto. Los 3 binders. `buildStampCells` no lleva el campo; las Black Star de «Promos de la colección» (usan `buildCells`) sí lo llevan, inocuo (`owned` sigue = totalCount>0).
-- Pruebas: `test/integration/binder-burbujas.e2e-spec.ts` 8/8 (BURB-1..10); rojo al quitar el campo 7/8, al quitar el filtro total>defecto 3/8. Unit 688/688 suites; los mocks de pricing ganaron `versionProductIds`.
-- SEGURO-DIN L1 (SD-1..15, SD-19..24, PS-161): sin cambios, sigue pendiente del gate qa + seguridad-lead (detalle en el commit de esa tanda).
+## Backend (backend) — 2026-12-21 · §PROMO-NOMBRE (palabra del nombre propio ya no es «promo») · local, sin push · pendiente gate qa + seguridad-lead
+- Regla (`tcgcsv-singles.provider.ts`): «promo/prerelease» marcan en cualquier posición; «staff/league/jumbo» solo entre `()`/`[]` (también sin cerrar) o tras « - ». Medido sobre 28,254 sueltas: cambian 5 (509784, 662172, 693501, 226507 y 499857 «League Staff» de Professor Program Promos, sin efecto: ningún set local lo recorre con este clasificador); 0 de los 924.
+- Lo guardado: `PromoNameCorrectionService` (kind `promo→set_base`, acabados, bitácora `catalog.product_kind_corrected`, idempotente) corre dentro del job `pattern-reclassify`: al desplegar y 02:10 UTC. No toca productos con `sourceGroupId`, sets `tcgcsv:`/promos viejas ni cartas con otro producto de set.
+- Pruebas: `test/integration/promo-nombre.e2e-spec.ts` 3/3 (rojo con la regla vieja 3/3, sin el paso en el job 2/3); 15 suites de integración relacionadas 131/131; unit 11983/11983; lint y tsc limpios.
+- NO MEDIDO: producción (si hay piezas con `cardProductId` 509784/662172/693501/226507; cuánto cambia el precio publicado de la pieza normal en venta). `docs/ARCHITECTURE.md` no menciona el paso nuevo (arquitecto).
+- §BURBUJAS y SEGURO-DIN L1: sin cambios; siguen pendientes del gate qa + seguridad-lead.
 
 ## Frontend (frontend) — 2026-12-21 · §BURBUJAS pasada 2 (desglose sobre el arte) · local, sin push
 - `contract.ts` `MasterSetCardCellDTO.versionsByFinish?`; `master-set/VersionBubbles.tsx`: pila abajo-derecha DENTRO del `span.relative` de `TileHeader`, solo desglose (Inglés/Español/De liga/Patrón, solo >0, fondo sólido, sin «Total»); `aria-label` del grupo = «Total N: partes». El conteo/total sigue en el globo oscuro arriba-izquierda (decisión del dueño). Sin otras versiones aparte de la inglesa ⇒ ninguna burbuja. Fila bajo la carta eliminada. `dimmed` no atenúa la pila.

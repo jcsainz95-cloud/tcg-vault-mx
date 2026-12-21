@@ -106,7 +106,7 @@ describe('classifyCardProductKind (§4.27d) — heurística de STRING (no de rar
   it('«Promo»/«Staff»/«League»/«Prerelease»/«Jumbo» ⇒ promo', () => {
     expect(classifyCardProductKind('Pikachu - Staff Prerelease Promo')).toBe('promo');
     expect(classifyCardProductKind('Mewtwo League Promo')).toBe('promo');
-    expect(classifyCardProductKind('Jumbo Charizard')).toBe('promo');
+    expect(classifyCardProductKind('Charizard (Jumbo)')).toBe('promo');
   });
   it('single de set normal ⇒ set_base; nombre vacío ⇒ other (fail-safe)', () => {
     expect(classifyCardProductKind('Pikachu ex - 057/191')).toBe('set_base');
@@ -196,3 +196,34 @@ function mapPrice(r: any): TcgcsvPriceRow {
     marketPrice: typeof r.marketPrice === 'number' ? r.marketPrice : null,
   };
 }
+
+describe('§PROMO-NOMBRE — la palabra clave solo marca FUERA del nombre propio de la carta', () => {
+  // Los 4 productos de sets normales que TCGCSV vende y que la regla vieja marcaba `promo` por su propio nombre.
+  it.each(['Jumbo Ice Cream', 'League Staff', 'Pokemon League Headquarters', 'Pokemon League Headquarters - 192/197'])('«%s» ⇒ set_base', (name) => {
+    expect(classifyCardProductKind(name)).toBe('set_base');
+  });
+
+  // De los grupos de promos con la palabra fuera de paréntesis o con paréntesis sin cerrar.
+  it.each(['Mabosstiff ex - Jumbo Card', 'Chesnaught - XY68 (Prerelease [Staff]'])('«%s» ⇒ promo', (name) => {
+    expect(classifyCardProductKind(name)).toBe('promo');
+  });
+
+  // Muestras reales de los 924 con la marca entre paréntesis/corchetes: no cambian.
+  it.each([
+    'Tropical Winds - DP05 (Worlds 07) [Staff]',
+    'Tropical Wind - DP25 (Worlds 08) [Staff]',
+    'Gabite - 48/124 (Prerelease)',
+    'Gabite - 48/123 (Prerelease) [Staff]',
+    'Lucario - 53/127 (Prerelease)',
+    'Pokemon League Headquarters (League Promo)',
+    'League Staff [Staff]',
+    'Jumbo Ice Cream (Jumbo)',
+  ])('«%s» ⇒ promo', (name) => {
+    expect(classifyCardProductKind(name)).toBe('promo');
+  });
+
+  // Fail-safe: «promo»/«prerelease» no son parte del nombre de ninguna carta ⇒ siguen marcando en cualquier posición.
+  it.each(['Mewtwo League Promo', 'Pikachu Prerelease', 'Pikachu Pre-Release'])('«%s» ⇒ promo', (name) => {
+    expect(classifyCardProductKind(name)).toBe('promo');
+  });
+});
