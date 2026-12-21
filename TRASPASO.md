@@ -8,13 +8,15 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **§PROMO-NOMBRE (dueño 2026-12-21, HECHOS:596): EN CONSTRUCCIÓN por `backend`.** En el binder una carta de set
-  salía «PROMO» y sin cantidad. Causa: `backend/src/modules/pricing/providers/tcgcsv-singles.provider.ts:200` toma
-  «league/staff/jumbo» del nombre PROPIO de la carta como marca de promo. Medido en todo el proveedor (222 grupos,
-  28,254 sueltas): 4 falsos positivos (509784 OBF 192, 226507 SWSH04 153, 662172 ME02 091, 693501 ME04 109); los
-  otros 924 llevan la palabra entre paréntesis o corchetes. **Sigue:** informe de `backend` → `git status` y
-  `git log` → `qa` ∥ `seguridad-lead` (toca `pricing` e `inventory`) → PR a `production` → vigilarla. Los datos
-  del proveedor están en el scratchpad (se borra): se vuelven a bajar de tcgcsv.com (`/tcgplayer/3/<grupo>/products`).
+- **§PROMO-NOMBRE (dueño 2026-12-21, HECHOS:596): CONSTRUIDO (`dbd7c73c`), EN COMPUERTAS (`qa` ∥ `seguridad-lead`
+  lanzadas el 21 dic sobre ese SHA).** En el binder una carta de set salía «PROMO» y sin cantidad: el clasificador
+  (`backend/src/modules/pricing/providers/tcgcsv-singles.provider.ts`) tomaba «league/staff/jumbo» del nombre PROPIO
+  como marca de promo. Ahora esas tres solo marcan entre paréntesis o corchetes o tras « - ». De 28,254 sueltas del
+  proveedor cambian 5 (509784 OBF 192, 226507 SWSH04 153, 662172 ME02 091, 693501 ME04 109 y 499857, sin efecto).
+  Lo ya guardado lo repara `promo-name-correction.service.ts` dentro del job `pattern-reclassify` (al desplegar y
+  02:10 UTC). **Sigue:** veredictos → `arquitecto` alinea `docs/ARCHITECTURE.md` §4.27d → PR a `production` →
+  vigilarla. Tras publicar, comprobar en la ficha pública de `sv3-192` que `availableFinishes` trae normal y reverse.
+  Datos del proveedor en el scratchpad (se borra): se vuelven a bajar de tcgcsv.com (`/tcgplayer/3/<grupo>/products`).
 - **§BOVEDA-DIRECCION (dueño 2026-12-21, HECHOS:597): CONTRATO LISTO, SIN CONSTRUIR.** Comprar a bóveda exigirá una
   dirección completa guardada: `docs/API_CONTRACT_BOVEDA_DIRECCION.md` (BD-1..10; `POST /checkout/session` ⇒ 422
   `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). Es el lote SIGUIENTE (una cosa por
