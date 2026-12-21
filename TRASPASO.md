@@ -19,8 +19,8 @@ que traer esta rama).
 - **Direcciones en Usuarios (HECHOS:594):** un cliente con pedido a bóveda sale «Sin direcciones»; es por diseño
   (la compra a bóveda no pide dirección). Explicado al dueño; si pide cambio: `PENDIENTES.md` USR-DIR-BOVEDA.
 - **§BURBUJAS PUBLICADO (HECHOS:591-592 y 595).** El dueño fusionó jcsainz95-cloud/tcg-vault-mx#206 el 2026-12-21
-  18:43:54 UTC (`production` = `045f2064`). Revisiones posteriores medidas 19:02 UTC: 61 = 51 verde + 7 omitidas
-  + 3 en curso (pruebas del servidor de punta a punta y DAST), 0 rojo; tienda y servidor responden 200. La casilla del binder
+  18:43:54 UTC (`production` = `045f2064`). Revisiones posteriores terminadas, medidas 19:29 UTC: 65 = 55 verde +
+  10 omitidas + 0 rojo; tienda y servidor respondían 200 a las 18:59 UTC. La casilla del binder
   dice el total (arriba a la izquierda) y el desglose por versión sobre la carta (abajo a la derecha). Contrato
   `docs/API_CONTRACT_BINDER_BURBUJAS.md`; abiertos bajos y lo NO MEDIDO: `PENDIENTES.md`, sección 2026-12-21. Si
   pide un ajuste visual: `frontend` → `qa`. Tras la fusión esta rama se igualó a `production` (avance rápido).
