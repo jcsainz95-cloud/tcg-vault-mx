@@ -13,6 +13,14 @@ que traer esta rama).
   Revisiones posteriores a la fusión sobre `d2b80cc3` (medido 2026-12-20 23:17 UTC, una sola vez): 67 en total,
   57 en verde, 10 omitidas (las mismas 10 que en `fe1e9446`: staging y promoción) y 0 en rojo; nada pendiente.
   La rama de sesión es `production` más las notas del orquestador posteriores.
+- **§BURBUJAS EN CONSTRUCCIÓN (orden del dueño 2026-12-21, HECHOS:591): la casilla del binder dice el TOTAL de
+  piezas y su desglose por versión.** Contrato `docs/API_CONTRACT_BINDER_BURBUJAS.md` @ `5c49ef71` (campo
+  opcional `versionsByFinish`; la cifra grande de la casilla es el total; «Falta Inglés sin liga» sustituye a
+  «HUECO» cuando solo hay otra versión; precio y avance del master set no cambian; sin migración ni dinero).
+  `backend` y `frontend` lanzados en paralelo el 2026-12-21 17:05 UTC, sin push (frontend deja una captura para
+  el dueño en el scratchpad de la sesión). **Sigue:** `git log` y revisar sus commits → `qa` ∥ `seguridad-lead`
+  (módulos inventory y vault) → PR de la rama a `production`, vigilarla y avisar al dueño en verde. Dudas del
+  arquitecto que valen por defecto: «Patrón» como burbuja propia; no se pinta «Inglés 0».
 - **SEGURO DE ENVÍO DINÁMICO (§SEGURO-DIN; orden del dueño 2026-12-20, dinero): L1 PUBLICADO, falta L2.** Su
   queja: «por un pedido de 2.5k me cotizas el de 10 elevando las guías». Antes: dos escalones (MX$2,500 ⇒ MX$25
   y MX$10,000 ⇒ MX$170). Ahora (`docs/API_CONTRACT_SEGURO_DINAMICO.md`, SD-1..24): valor declarado = valor real
@@ -98,7 +106,7 @@ que traer esta rama).
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
-pestañas (FRENO-10..14). 6. Burbujas del binder (`API_CONTRACT_BINDER_BURBUJAS.md`). 7. §DECKS-POKEMON.
+pestañas (FRENO-10..14). 6. (en curso, ver §1: burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
 
 ## 4 · Pendientes del dueño
