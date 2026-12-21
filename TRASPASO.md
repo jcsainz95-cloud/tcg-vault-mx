@@ -8,6 +8,17 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
+- **La PR #207 (§PROMO-NOMBRE) lleva además la actualización de seguridad de `parse5` (2026-12-21, noche).** Su CI
+  sobre `93826923` terminó 97 verde / 6 rojo: `npm-audit` ×2 y `sast-ok` ×2 por el aviso nuevo GHSA-wp8c-jm64-5g84
+  (parse5 7.0.0–8.1.0, alto; única corregida 8.1.1, solo ESM; la PR no tocaba dependencias) y `backend-e2e (1/2)` +
+  `e2e-ok` por la prueba de velocidad PC-37 en un corredor lento (no es de la PR: PENDIENTES CI-PC37; comentario
+  en la PR, 22:16 UTC). Arreglo: backend `bbc40707` (override `parse5 ^8.1.1`, jest transpila
+  `node_modules/parse5/`, prueba nueva `backend/test/parse5-solo-esm.spec.ts`) y frontend `7bbeac1b` (override
+  `parse5@^7 → ^8.1.1`; solo dev, vía jsdom 25). Medido por el orquestador antes de subir: `audit-npm.sh` high
+  rc=0, `audit-npm-dev.sh` rc=0, 3 suites de backend 50/50. **Falta:** veredicto de `qa` y `seguridad-lead` sobre
+  el delta `93826923..7bbeac1b` y CI verde en la cabeza nueva; entonces se avisa al dueño. Precedente del dueño:
+  HECHOS:305 («Arregla antes de publicar»). Si PC-37 vuelve a fallar en la cabeza nueva ya no es ruido: que
+  `backend` endurezca la estadística con veredicto de `qa`. Respaldo `send_later` a las 23:10 UTC.
 - **PR de §PROMO-NOMBRE ABIERTA a `production` el 2026-12-21, pendiente del botón del dueño (HECHOS:596).** Se
   abrió justo después de este commit: búscala con `gh api 'repos/jcsainz95-cloud/tcg-vault-mx/pulls?state=open'`
   (cabeza: esta rama) y vuelve a suscribirte con `subscribe_pr_activity` si no tienes sus reglas en contexto.
