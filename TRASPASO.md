@@ -8,17 +8,19 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **La PR #207 (§PROMO-NOMBRE) lleva además la actualización de seguridad de `parse5` (2026-12-21, noche).** Su CI
-  sobre `93826923` terminó 97 verde / 6 rojo: `npm-audit` ×2 y `sast-ok` ×2 por el aviso nuevo GHSA-wp8c-jm64-5g84
-  (parse5 7.0.0–8.1.0, alto; única corregida 8.1.1, solo ESM; la PR no tocaba dependencias) y `backend-e2e (1/2)` +
-  `e2e-ok` por la prueba de velocidad PC-37 en un corredor lento (no es de la PR: PENDIENTES CI-PC37; comentario
-  en la PR, 22:16 UTC). Arreglo: backend `bbc40707` (override `parse5 ^8.1.1`, jest transpila
-  `node_modules/parse5/`, prueba nueva `backend/test/parse5-solo-esm.spec.ts`) y frontend `7bbeac1b` (override
-  `parse5@^7 → ^8.1.1`; solo dev, vía jsdom 25). Medido por el orquestador antes de subir: `audit-npm.sh` high
-  rc=0, `audit-npm-dev.sh` rc=0, 3 suites de backend 50/50. **Falta:** veredicto de `qa` y `seguridad-lead` sobre
-  el delta `93826923..7bbeac1b` y CI verde en la cabeza nueva; entonces se avisa al dueño. Precedente del dueño:
-  HECHOS:305 («Arregla antes de publicar»). Si PC-37 vuelve a fallar en la cabeza nueva ya no es ruido: que
-  `backend` endurezca la estadística con veredicto de `qa`. Respaldo `send_later` a las 23:10 UTC.
+- **La PR #207 (§PROMO-NOMBRE) lleva además la actualización de seguridad de `parse5` (§PARSE5) y tiene las cuatro
+  compuertas aprobadas; pendiente del botón del dueño (HECHOS:598).** Aviso GHSA-wp8c-jm64-5g84 (parse5
+  7.0.0–8.1.0, alto), publicado el 2026-12-21 entre 18:44 y 21:48 UTC: puso rojo `npm-audit`/`sast-ok` sin que la
+  PR tocara dependencias. Arreglo: backend `bbc40707` (override `parse5 ^8.1.1`, jest transpila
+  `node_modules/parse5/`, prueba `backend/test/parse5-solo-esm.spec.ts`) y frontend `7bbeac1b` (override
+  `parse5@^7 → ^8.1.1`; solo dev, vía jsdom 25). Compuertas sobre el delta `93826923..7bbeac1b`:
+  `seguridad-lead` APROBADO / calidad CON OBSERVACIONES (`0ec1b4fc`) y `qa` APROBADO (`1aa9fc09`). CI de
+  `008c453d`: 103/103 a las 22:54 UTC. Después se subieron las dos actas y estas notas en un solo push (cabeza
+  nueva: mírala con `gh api`); **falta el verde de esa cabeza para avisar al dueño** (si ya se le avisó, consta
+  en el chat). El otro rojo de `93826923` fue la prueba de velocidad PC-37 en un corredor lento (PENDIENTES
+  CI-PC37; comentario en la PR, 22:16 UTC): si vuelve a fallar ya no es ruido y `backend` endurece la
+  estadística con veredicto de `qa`. Abiertos: PENDIENTES §PARSE5 (PS5-1, PS5-NODE, PS5-Q1, PS5-Q2, PS5-NM).
+  Tras la fusión: además de lo de §PROMO-NOMBRE, comprobar que el siguiente refresco de decks-meta termina bien.
 - **PR de §PROMO-NOMBRE ABIERTA a `production` el 2026-12-21, pendiente del botón del dueño (HECHOS:596).** Se
   abrió justo después de este commit: búscala con `gh api 'repos/jcsainz95-cloud/tcg-vault-mx/pulls?state=open'`
   (cabeza: esta rama) y vuelve a suscribirte con `subscribe_pr_activity` si no tienes sus reglas en contexto.
@@ -166,3 +168,9 @@ Antes de decirle al dueño qué verá en SU tienda, medir los interruptores de p
 Con una PR abierta, cada push cancela las corridas en curso y los resúmenes `ci-ok`/`e2e-ok` de la cabeza vieja
 llegan como «failure»: mirar `conclusion` de la corrida (cancelled) antes de diagnosticar, y juntar en UN push
 todo lo que haga falta (notas incluidas) para no reiniciar el CI dos veces.
+Dos compuertas en paralelo comparten contenedor y procesos: el 2026-12-21 `qa` copió por error el entorno
+(`/proc/<pid>/environ`) del contenedor de prueba de `seguridad-lead` para arrancar su backend (valores de relleno,
+ninguno real; lo borró y repitió la medición; nada llegó al repo ni al chat). En el encargo de cada compuerta:
+entorno PROPIO y prohibido copiar el de procesos ajenos. Ojo: el entorno de la sesión trae llaves reales (proveedor
+de precios, paquetería, almacenamiento, redes) y todo proceso local las hereda: una pila local se arranca con
+entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apagados.
