@@ -1,9 +1,9 @@
-# TRASPASO — estado para la sesión siguiente (2026-12-20)
+# TRASPASO — estado para la sesión siguiente (2026-12-21)
 
 > Lo mantiene el orquestador. Todo se comprueba con `git`. Versiones anteriores: `git show <sha>:TRASPASO.md`.
 
 Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git status`, `git log --oneline -5`,
-`HECHOS.md` (las últimas ~8 filas son del 2026-12-20) e índice de `PENDIENTES.md`. Rama de trabajo:
+`HECHOS.md` (las últimas ~9 filas son del 2026-12-20 y 21) e índice de `PENDIENTES.md`. Rama de trabajo:
 `claude/exciting-mayer-kcarzm` (**ojo**: una sesión nueva arranca desde `production` y ve un TRASPASO viejo; hay
 que traer esta rama).
 
@@ -39,34 +39,33 @@ que traer esta rama).
     vendedor; (2) el vendedor pone su precio libremente, **«precio libre total»: puede anunciar más barato que
     la propia tienda**. Contrato reescrito (`d300d7b8` + `ef7efad6`): `docs/API_CONTRACT_MARKETPLACE.md` §1b
     (`priceCents`; el motor ya no fija el precio del vendedor, solo da la referencia de mercado) y catálogo
-    `docs/API_CONTRACT_MARKETPLACE_PANEL.md` (**24 pantallas P00-P60 y 39 correos E00-E38**, cada uno marcado
+    `docs/API_CONTRACT_MARKETPLACE_PANEL.md` (**25 pantallas P00-P60 y 40 avisos E00-E39**, cada uno marcado
     decidido o propuesta). Propuestas mías sin confirmar (valen por defecto): mínimos MX$1,500 gradeada /
     MX$150 suelta NM, sin máximo; fuera de la mitad o el doble del mercado solo se pide confirmar, sin
     bloquear; misma carta en tienda y vendedor ⇒ primero la más barata, empate la tienda; máx. 3 cambios de
     precio por pieza al día.
-  - **Lado del vendedor en el prototipo (`f042f53c`, compactado en `4221ae26` a 1,355 líneas):** entrando por
-    «Soy vendedor»: mapa en 7 etapas, 24 pantallas con 94 estados, 39 correos como correo real y la marca
-    «Decidido por ti» / «Propuesta»; P11/P12/P14 enseñan el precio libre. Medido a 390 y 1280 px: 0 desbordes,
-    0 errores de consola, 0 peticiones externas, asuntos 39/39 iguales al catálogo. **El dueño preguntó
-    (2026-12-20): «Todos son correos no tiene un pequeño panel ? Reducido de de nosotros para subir inventario
-    bajarlo, preparación de pedidos etc ?»** El panel existe y se navega (barra Inicio · Piezas · Ventas ·
-    Cobros · Todo), pero la entrada lo escondía: botón rojo «Abrir los 39 correos» y un bloque de andamiaje
-    encima de cada pantalla. **Corregido y entregado (`4e57ea96` + `78104816`, 1,359 líneas; página privada
-    actualizada):** tres tarjetas de entrada (panel / correos / etapa por etapa), modo «como lo ve el
-    vendedor» a pantalla completa (`#p-…`) con menú «Más», y subir, bajar y preparar un pedido se juegan de
-    corrido con la pieza o la venta que se tocó. Medido a 390 y 1280 px: 0 desbordes, 0 errores, 0 peticiones
-    externas, texto del modo ficha idéntico en 133/133 vistas. Rareza conocida: retirar el Charizard y volver
-    a publicar no lo regresa a la lista hasta recargar. **Falta su opinión** y la entrada (A, B, C o A + B).
-    **Re-medido 2026-12-20 23:08 UTC** (orquestador; el dueño pidió «Veamos cómo va lo del marketplace»): 12
-    rutas × 390 y 1280 px = 24 vistas con 0 desbordes, 0 errores de consola y 0 peticiones externas; publicar,
-    «Mis piezas» y confirmar una venta responden; la página privada es idéntica a la maqueta (5,472,401 B,
-    sha256 `8c6c2526…`, versión `1797794870-7fad`) y tiene 0 comentarios. Se le dio el estado y se le
-    preguntó: **«¿Arranco la primera publicación del marketplace (alta e invitación de vendedores, sin
-    dinero)?»** Un «sí» suyo a secas contesta ESO ⇒ anotar en HECHOS y encargar el lote 1 (LOTES §3).
-    **Dos preguntas abiertas al dueño (sin respuesta):** (1) carga por lista para cartas sueltas (hoy el
-    diseño es pieza por pieza; se la recomendé); (2) el correo E07 «Tu pieza ya está publicada» en un solo
-    resumen diario en vez de uno por pieza (se lo recomendé). Con su respuesta: `arquitecto` (catálogo) y
-    luego maqueta. Avisos: hay piezas BGS de ejemplo (BGS llega en F3); el evento de E35 es inventado.
+  - **Lado del vendedor en el prototipo (`f042f53c` → `78104816` → `b3cb1e9e`, 1,362 líneas):** entrando por
+    «Soy vendedor»: tres tarjetas (panel / avisos y correos / etapa por etapa), mapa en 7 etapas, 25 pantallas,
+    40 avisos y la marca «Decidido por ti» / «Propuesta»; modo «como lo ve el vendedor» (`#p-…`) con barra
+    Inicio · Piezas · Ventas · Cobros · Más; P11/P12/P14 enseñan el precio libre; subir, bajar y preparar un
+    pedido se juegan de corrido. Rareza conocida: retirar el Charizard y volver a publicar no lo regresa a la
+    lista hasta recargar. Avisos: hay piezas BGS de ejemplo (BGS llega en F3); el evento de E35 es inventado.
+  - **Bandeja de avisos del vendedor (dueño 2026-12-21, HECHOS:590: «…vi muchos más bien no tendrán un inbox
+    tipo ?»; mi lectura, a confirmar por él).** Catálogo `926182e6` (`…_MARKETPLACE_PANEL.md`): pantalla **P07
+    «Avisos»** (campana con contador, bloque en Inicio), columna **Canal** (correo al momento y bandeja 21 ·
+    solo bandeja 16 · solo correo 3: E00, E01 y el resumen diario nuevo **E39**, 9:00 de México); E21 ya no
+    duplica; E12, E17, E21, E31 y E35 pasaron de decididos a propuesta; nace en el lote 1 (`SupplierNotice`,
+    `GET /supplier/market/notices`). Maqueta `b3cb1e9e` (frontend). **Medido por el orquestador 2026-12-21
+    05:10 UTC:** 21 rutas × 390 y 1280 px con 0 desbordes, 0 errores y 0 peticiones externas; las 23 pantallas
+    no tocadas conservan su texto (salvo la campana); la campana baja de 5 a 4 al abrir un aviso y queda vacía
+    con «Marcar todo como leído»; página privada idéntica a la maqueta (5,483,182 B, sha256 `3626a97b…`,
+    versión `1797829729-2304`). NO MEDIDO: contraste AA. Menores (arquitecto/frontend, al retomar): E17 dice
+    «ventana hasta el 27 dic» y P21 «5 de 7 días»; el paso a «atendido» no se simula.
+  - **Preguntado al dueño y sin respuesta:** (a) **«¿Arranco la primera publicación del marketplace (alta e
+    invitación de vendedores, sin dinero)?»** (2026-12-20; un «sí» a secas contesta ESO ⇒ HECHOS y lote 1,
+    LOTES §3); (b) su opinión del panel y de la bandeja; (c) entrada A, B, C o A + B; (d) carga por lista
+    para cartas sueltas (se la recomendé); (e) las 3 de la bandeja (PANEL §4; valen por defecto: solo avisos
+    sin chat, no puede apagar los correos importantes y sí el resumen, resumen a las 9:00).
 - **Prueba intermitente en CI (no afecta a la tienda).** `frontend/e2e/measurement-on.spec.ts:768` (es) falla
   ~3 % (3 veces en ~101 corridas desde el 2026-12-16; un re-run la deja verde). `frontend` NO la reprodujo
   (0/150 aislada, 0/9 suite completa). Fila `E2E-MED-LOAD` de PENDIENTES reescrita (`c92bd3f4`) con hipótesis
@@ -104,7 +103,7 @@ pestañas (FRENO-10..14). 6. Burbujas del binder (`API_CONTRACT_BINDER_BURBUJAS.
 
 ## 4 · Pendientes del dueño
 Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
-`…_MARKETPLACE_INVENTARIO.md` §7; las tres del seguro (valen por defecto); confirmar que el interruptor de
+`…_MARKETPLACE_INVENTARIO.md` §7 y `…_PANEL.md` §4 (bandeja); las tres del seguro (valen por defecto); confirmar que el interruptor de
 «Precios con evidencia» dice «Vigilando»; `listado`/`alto`; contador, abogado y lista de ≥ 15 proveedores;
 revisar «Saldos a favor SPEI» y probar Recoger en Lak en producción; agrandar el disco de Postgres en Railway.
 Preguntado el 2026-12-20 y sin respuesta: ¿apagó él el cobro de envío por código postal? (si no fue él, investigar).
