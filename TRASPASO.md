@@ -3,24 +3,28 @@
 > Lo mantiene el orquestador. Todo se comprueba con `git`. Versiones anteriores: `git show <sha>:TRASPASO.md`.
 
 Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git status`, `git log --oneline -5`,
-`HECHOS.md` (las últimas ~12 filas son del 2026-12-20 y 21) e índice de `PENDIENTES.md`. Rama de trabajo:
+`HECHOS.md` (las últimas ~14 filas son del 2026-12-20 y 21) e índice de `PENDIENTES.md`. Rama de trabajo:
 `claude/exciting-mayer-kcarzm` (**ojo**: una sesión nueva arranca desde `production` y ve un TRASPASO viejo; hay
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **§PROMO-NOMBRE (dueño 2026-12-21, HECHOS:596): CONSTRUIDO (`dbd7c73c`), EN COMPUERTAS (`qa` ∥ `seguridad-lead`
-  lanzadas el 21 dic sobre ese SHA).** En el binder una carta de set salía «PROMO» y sin cantidad: el clasificador
+- **PR de §PROMO-NOMBRE ABIERTA a `production` el 2026-12-21, pendiente del botón del dueño (HECHOS:596).** Se
+  abrió justo después de este commit: búscala con `gh api 'repos/jcsainz95-cloud/tcg-vault-mx/pulls?state=open'`
+  (cabeza: esta rama) y vuelve a suscribirte con `subscribe_pr_activity` si no tienes sus reglas en contexto.
+  Qué es: en el binder una carta de set salía «PROMO» y sin cantidad porque el clasificador
   (`backend/src/modules/pricing/providers/tcgcsv-singles.provider.ts`) tomaba «league/staff/jumbo» del nombre PROPIO
-  como marca de promo. Ahora esas tres solo marcan entre paréntesis o corchetes o tras « - ». De 28,254 sueltas del
+  como marca de promo; ahora esas tres solo marcan entre paréntesis o corchetes o tras « - ». De 28,254 sueltas del
   proveedor cambian 5 (509784 OBF 192, 226507 SWSH04 153, 662172 ME02 091, 693501 ME04 109 y 499857, sin efecto).
-  Lo ya guardado lo repara `promo-name-correction.service.ts` dentro del job `pattern-reclassify` (al desplegar y
-  02:10 UTC). **Sigue:** veredictos → `arquitecto` alinea `docs/ARCHITECTURE.md` §4.27d → PR a `production` →
-  vigilarla. Tras publicar, comprobar en la ficha pública de `sv3-192` que `availableFinishes` trae normal y reverse.
-  Datos del proveedor en el scratchpad (se borra): se vuelven a bajar de tcgcsv.com (`/tcgplayer/3/<grupo>/products`).
+  Lo guardado lo repara `promo-name-correction.service.ts` dentro del job `pattern-reclassify` (al desplegar y 02:10
+  UTC). Backend `dbd7c73c`; `qa` APROBADO CON OBSERVACIONES (`b6eeb5ae`); `seguridad-lead` seguridad APROBADO y
+  calidad con observaciones (`3cb13a99`). Abiertos bajos y lo NO MEDIDO: `PENDIENTES.md`, sección 2026-12-21.
+  **Sigue:** vigilar sus revisiones, arreglar por el rol dueño lo rojo, avisar en verde; tras la fusión, medir una
+  vez las revisiones posteriores y comprobar en la ficha pública de `sv3-192` que `availableFinishes` trae normal y
+  reverse (si no, la carta tenía otro producto de set: PN-O1). La PR lleva también el contrato de §BOVEDA-DIRECCION.
 - **§BOVEDA-DIRECCION (dueño 2026-12-21, HECHOS:597): CONTRATO LISTO, SIN CONSTRUIR.** Comprar a bóveda exigirá una
   dirección completa guardada: `docs/API_CONTRACT_BOVEDA_DIRECCION.md` (BD-1..10; `POST /checkout/session` ⇒ 422
   `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). Es el lote SIGUIENTE (una cosa por
-  publicación, HECHOS:537): se construye cuando §PROMO-NOMBRE tenga sus veredictos. Dos preguntas al dueño en su
+  publicación, HECHOS:537): se construye cuando la PR de §PROMO-NOMBRE esté fusionada (no antes: lo que se empuja a esta rama entra en esa PR). Dos preguntas al dueño en su
   §9 (¿conservar la dirección si la borra?, ¿pedirla al entrar a quien ya compró?): por defecto «no» a las dos.
 - **PISO DE PRECIO Y PISO DE DECKS (dueño 2026-12-21, HECHOS:593): diagnóstico entregado, falta su decisión.**
   Recuerda haber puesto el piso en MX$20 y vio una venta a MX$16. Medido en la tienda pública: el piso que cobra

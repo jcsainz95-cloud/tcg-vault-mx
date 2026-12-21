@@ -8,6 +8,16 @@
 > sus cuerpos **verbatim**; la de abajo manda sobre ellas.
 
 
+## 2026-12-21 — Abiertos de §PROMO-NOMBRE (qa APROBADO CON OBSERVACIONES b6eeb5ae; seguridad-lead APROBADO 3cb13a99; ambos sobre dbd7c73c)
+
+| ID | Qué | Medido | Dueño | Comprobación |
+|---|---|---|---|---|
+| PN-1 | Las pruebas no se ponen rojas si al servicio de corrección se le quita la condición de que el producto siga siendo promo, la exclusión de productos de importadores (`sourceGroupId`), la de sets `tcgcsv:` y grupos de promos, el tipo `other`, el recálculo de precio, el intento por producto o la captura del job: 0 rojos en 3 de integración y 32 unitarias. Quitar «otro producto de set» sí enrojece 1 de 3. Caduca 2027-01-31. | 2026-12-21 (seguridad-lead) | backend | Mutar `backend/src/modules/pricing/promo-name-correction.service.ts` y correr `backend/test/integration/promo-nombre.e2e-spec.ts` |
+| PN-2 | El recálculo del precio publicado tras la corrección no se reintenta: si el reencolado falla, se cobra el precio viejo hasta el barrido diario (igual que antes del despliegue). Caduca 2027-01-31. | 2026-12-21 (seguridad-lead) | backend | `backend/src/modules/pricing/promo-name-correction.service.ts:91-104` |
+| PN-3 | Nombres de producto como «X -Staff», «{Staff}», «Jumbo X», «X Jumbo», «X – Staff» o «1st Place League Card X» se tomarían como carta de set (0 casos hoy en 28,254 sueltas del proveedor; es también el PN-O2 de qa). `docs/ARCHITECTURE.md` no describe la regla ni el paso nuevo del job y no cabe sin compactar (15,302 de 15,360 bytes; 102 de 102 líneas). Caduca 2027-01-31. | 2026-12-21 (seguridad-lead; qa) | backend + arquitecto | Re-medir con datos frescos de tcgcsv.com (`/tcgplayer/3/<grupo>/products`) |
+| PN-O1 | Si la carta ya tiene otro producto de set además del mal clasificado, el servicio la salta sin log ni bitácora. Ninguna de las 4 cartas reales está así según el proveedor. Caduca 2027-01-31. | 2026-12-21 (qa) | backend | `backend/src/modules/pricing/promo-name-correction.service.ts:65-66` |
+| PN-NM | NO MEDIDO en las compuertas: producción (si hay piezas, pedidos o cotizaciones ligadas a los productos 509784, 662172, 693501 o 226507; cuánto cambia el precio de la pieza normal hoy en venta a MX$16; la corrida real del job); pedidos abiertos y conversión de buylist a inventario con esos productos (solo lectura de código); carrera contra el resolver; el producto 499857 (solo tendría efecto si un set local resuelve al grupo 2332 del proveedor); una pieza sin precio antes de la corrección. | 2026-12-21 | orquestador, tras publicar | Ficha pública de `sv3-192`: `availableFinishes` debe traer normal y reverse; binder del dueño |
+
 ## 2026-12-21 — Piso de precio, piso para cartas de decks y direcciones en Usuarios (medición del orquestador; decide el dueño, HECHOS:593-594)
 
 | ID | Qué | Medido | Dueño | Comprobación |
