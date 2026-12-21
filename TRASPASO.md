@@ -1,48 +1,44 @@
-# TRASPASO — estado para la sesión siguiente (2026-12-20)
+# TRASPASO — estado para la sesión siguiente (2026-12-21)
 
 > Lo mantiene el orquestador. Todo se comprueba con `git`. Versiones anteriores: `git show <sha>:TRASPASO.md`.
 
 Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git status`, `git log --oneline -5`,
-`HECHOS.md` (las últimas ~8 filas son del 2026-12-20) e índice de `PENDIENTES.md`. Rama de trabajo:
+`HECHOS.md` (las últimas ~9 filas son del 2026-12-20 y 21) e índice de `PENDIENTES.md`. Rama de trabajo:
 `claude/exciting-mayer-kcarzm` (**ojo**: una sesión nueva arranca desde `production` y ve un TRASPASO viejo; hay
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **PR ABIERTA a `production` el 2026-12-20: jcsainz95-cloud/tcg-vault-mx#205 (§SEGURO-DIN L1, sin migración).**
-  Su texto se corrigió ese día 20:58 UTC (ver abajo: el ahorro es de la tienda). **Vigilarla** (la sesión de
-  origen está suscrita a sus eventos): si una revisión de CI falla, diagnosticar y arreglar por el rol dueño;
-  avisar al dueño cuando esté en verde. El botón es suyo. **CI:** sobre `2dba7586` quedó 98/100 en verde; el
-  rojo fue una prueba intermitente ajena al seguro (BCA-6; PENDIENTES `E2E-BCA6-IP`), endurecida en `1392b14d`
-  (solo la prueba, sin compuertas nuevas: no toca producto). Falta ver en verde la cabeza que lleva ese arreglo.
-  Última publicada: #204 (§PRECIO-EVIDENCIA L1, 2026-12-20 17:15 UTC).
-- **SEGURO DE ENVÍO DINÁMICO (§SEGURO-DIN; orden del dueño 2026-12-20, dinero).** Su queja: «por un pedido de
-  2.5k me cotizas el de 10 elevando las guías». Antes solo había dos escalones (MX$2,500 ⇒ MX$25 y MX$10,000 ⇒
-  MX$170): toda guía de MX$2,500.01 a MX$10,000 pagaba MX$170 de seguro. **Lo paga la tienda:** producción
-  cobra envío FIJO (MX$180, gratis ≥ MX$4,000; cobro por CP apagado, HECHOS 2026-12-20). **Contrato:** `docs/API_CONTRACT_SEGURO_DINAMICO.md` (`e4cc375e`; SD-1..24):
-  valor declarado = valor real de la caja subido a pasos de MX$500, **mínimo MX$500**, tope MX$10,000; costo =
-  el que cotiza la paquetería; respaldo = curva medida de 19 puntos ∪ tabla manual; reversión con un ajuste
-  («Por niveles, como antes» = `shipping_insurance_mode=tiers`). Sin migración. **Medido con la paquetería**
-  (devops `9420c367`, `docs/specs/SEGURO_DIN_CURVA_MEDIDA.md`; solo cotización, saldo intacto): 1 % del valor
-  hasta MX$5,000 y 1 % + MX$70 desde MX$5,500; sobre MX$10,000 también cotiza (tope real NO MEDIDO).
-  **L1 construido y en origin:** backend `faffb1ee` (18 ficheros; regla en
-  `backend/src/modules/shipments/insurance.ts`) y frontend `70ae724c` (bloque «Seguro de envío» en Ajustes →
-  Envíos y línea en «Capturar guía»). Comprobado por el orquestador: 3 suites / 87 pruebas del seguro en
-  verde, `check-doc-size` rc 0, gitleaks limpio. **Compuertas sobre `faffb1ee` (2026-12-20):** `seguridad-lead`
-  APROBADO CON OBSERVACIONES (`98280c6a`; 0 críticos/altos) y `qa` APROBADO CON CONDICIONES (`d36a24b8`; en la
-  pila LOCAL, con el cobro por CP encendido, un carrito de MX$2,600 pasa de MX$329 a MX$189: seguro 170 → 30).
-  **Hallazgos corregidos:** C1 (`51749e12`: la prueba `dyn-listing-price-dials` no conocía los ajustes
-  nuevos) y M1 (`1e9bb6d4`: el texto del 409 `insurance_tier` mandaba a «añadir un escalón»). La integración
-  completa (308/309) destapó PS-161: reenviar el formulario ENTERO de ajustes daba 422 por la curva de solo
-  lectura ⇒ contrato `27fc1ba6` (curva igual a la vigente se ignora; distinta ⇒ 422) ⇒ backend `5ff5eb9a`.
-  **Compuertas del delta `faffb1ee..5ff5eb9a`:** seguridad mantiene su veredicto (`46227687`) y qa APROBADO
-  con C1 levantada (`25fa1886`). NO MEDIDO en local tras el último cambio: las 309 de integración completas
-  y la suite Playwright del repo (las corre la PR). **Después del botón:** NO hay nada que medir por API
-  pública (con envío fijo el cliente no ve cambio; `POST /checkout/shipping-quote` ⇒ 404 en producción): el
-  ahorro (MX$140 en un paquete de MX$2,600) se ve en «Capturar guía» del siguiente pedido > MX$2,500 y lo
-  confirma el dueño. Luego arrancar **L2** (job diario de la curva, obligatorio por la regla
-  AUTO, más lo aplazado: fila `SEGURO-DIN-DEUDA` de PENDIENTES). Pendiente para el
-  dueño: un techo fijo para «Seguro máximo» (hoy no tiene), si quiere subir el tope de MX$10,000 (falta saber
-  cuánto paga la paquetería en un siniestro) y el dato del salto de +MX$70 al pasar de MX$5,000.
+- **PR de §BURBUJAS ABIERTA a `production` el 2026-12-21, pendiente del botón del dueño.** Se abrió justo después
+  de este commit: búscala con `gh api 'repos/jcsainz95-cloud/tcg-vault-mx/pulls?state=open'` (cabeza: esta rama) y
+  vuelve a suscribirte con `subscribe_pr_activity` si no tienes sus reglas en contexto. **Sigue:** vigilar sus
+  revisiones, arreglar por el rol dueño lo que salga en rojo, avisar al dueño en verde y, tras su fusión, medir
+  una vez las revisiones posteriores. Anterior: jcsainz95-cloud/tcg-vault-mx#205 (§SEGURO-DIN L1), fusionada el
+  2026-12-20 22:26:31 UTC (`production` = `d2b80cc3`; revisiones posteriores 67 = 57 verde + 10 omitidas + 0 rojo).
+- **§BURBUJAS CON LAS DOS COMPUERTAS APROBADAS (dueño 2026-12-21, HECHOS:591-592): la casilla del binder dice el
+  TOTAL de piezas y su desglose por versión.** El número de arriba a la izquierda es el total (no se movió); el
+  desglose va SOBRE la carta, abajo a la derecha, solo versiones con piezas; sin burbuja «Total» aparte (lectura
+  mía: **el dueño aún no contestó** «¿Dejo los globos como se ven en la captura?», enviada el 21 dic). Contrato
+  `docs/API_CONTRACT_BINDER_BURBUJAS.md` @ `1f911386`; backend `12d5dac2`; frontend `31d18a18` + `16ae9b3e` +
+  `9d35e78b` (textos «Mercado · inglés sin liga», «Precios de inglés sin liga», «Falta inglés sin liga»). Sin
+  migración ni dinero; precio y avance del master set no cambian. `qa` APROBADO sobre `9d35e78b` (`10d300fb`;
+  paridad real contra `production` con 0 diferencias fuera del campo nuevo); `seguridad-lead` seguridad APROBADO
+  y calidad APROBADO CON OBSERVACIONES sobre `973209fa` (`1c87233e`; backend sin cambios después). Abiertos bajos
+  y lo NO MEDIDO: `PENDIENTES.md`, sección 2026-12-21. Si el dueño pide un ajuste visual: `frontend` → `qa`.
+- **SEGURO DE ENVÍO DINÁMICO (§SEGURO-DIN; orden del dueño 2026-12-20, dinero): L1 PUBLICADO, falta L2.** Su
+  queja: «por un pedido de 2.5k me cotizas el de 10 elevando las guías». Antes: dos escalones (MX$2,500 ⇒ MX$25
+  y MX$10,000 ⇒ MX$170). Ahora (`docs/API_CONTRACT_SEGURO_DINAMICO.md`, SD-1..24): valor declarado = valor real
+  de la caja subido a pasos de MX$500, mínimo MX$500, tope MX$10,000; costo = el que cotiza la paquetería;
+  respaldo = curva medida de 19 puntos ∪ tabla manual; reversión con un ajuste («Por niveles, como antes» =
+  `shipping_insurance_mode=tiers`). Regla en `backend/src/modules/shipments/insurance.ts`. Curva medida
+  (`docs/specs/SEGURO_DIN_CURVA_MEDIDA.md`): 1 % hasta MX$5,000 y 1 % + MX$70 desde MX$5,500; cuánto paga la
+  paquetería en un siniestro, NO MEDIDO. **Quién ve el ahorro:** la tienda, en cada guía (producción cobra envío
+  FIJO de MX$180, gratis ≥ MX$4,000; cobro por CP apagado, HECHOS 2026-12-20): por API pública NO hay nada que
+  medir (`POST /checkout/shipping-quote` ⇒ 404). **Falta del dueño:** confirmar en «Capturar guía» del siguiente
+  pedido > MX$2,500 que el seguro ronda MX$30 y no MX$170. **Siguiente: L2** (job diario de la curva,
+  obligatorio por la regla AUTO, más lo aplazado: fila `SEGURO-DIN-DEUDA`). Pendiente para el dueño: techo fijo
+  de «Seguro máximo» (hoy no tiene), si quiere subir el tope de MX$10,000 y el dato del salto de +MX$70 al
+  pasar de MX$5,000. Historia de compuertas y arreglos (C1, M1, PS-161, BCA-6): `git log` y PENDIENTES
+  (`SEGURO-DIN`, `E2E-BCA6-IP`).
 - **MARKETPLACE, solo diseño (§MARKETPLACE-PROV).** **NO construir hasta su «sí» explícito** (rige «Todavía no
   arranques», HECHOS 2026-11-22); sin dinero real hasta contador y abogado. Estado:
   - Prototipo navegable `docs/mockups/marketplace/recorrido.html` (5.3 MB: nunca `Read` completo): home real,
@@ -54,28 +50,33 @@ que traer esta rama).
     vendedor; (2) el vendedor pone su precio libremente, **«precio libre total»: puede anunciar más barato que
     la propia tienda**. Contrato reescrito (`d300d7b8` + `ef7efad6`): `docs/API_CONTRACT_MARKETPLACE.md` §1b
     (`priceCents`; el motor ya no fija el precio del vendedor, solo da la referencia de mercado) y catálogo
-    `docs/API_CONTRACT_MARKETPLACE_PANEL.md` (**24 pantallas P00-P60 y 39 correos E00-E38**, cada uno marcado
+    `docs/API_CONTRACT_MARKETPLACE_PANEL.md` (**25 pantallas P00-P60 y 40 avisos E00-E39**, cada uno marcado
     decidido o propuesta). Propuestas mías sin confirmar (valen por defecto): mínimos MX$1,500 gradeada /
     MX$150 suelta NM, sin máximo; fuera de la mitad o el doble del mercado solo se pide confirmar, sin
     bloquear; misma carta en tienda y vendedor ⇒ primero la más barata, empate la tienda; máx. 3 cambios de
     precio por pieza al día.
-  - **Lado del vendedor en el prototipo (`f042f53c`, compactado en `4221ae26` a 1,355 líneas):** entrando por
-    «Soy vendedor»: mapa en 7 etapas, 24 pantallas con 94 estados, 39 correos como correo real y la marca
-    «Decidido por ti» / «Propuesta»; P11/P12/P14 enseñan el precio libre. Medido a 390 y 1280 px: 0 desbordes,
-    0 errores de consola, 0 peticiones externas, asuntos 39/39 iguales al catálogo. **El dueño preguntó
-    (2026-12-20): «Todos son correos no tiene un pequeño panel ? Reducido de de nosotros para subir inventario
-    bajarlo, preparación de pedidos etc ?»** El panel existe y se navega (barra Inicio · Piezas · Ventas ·
-    Cobros · Todo), pero la entrada lo escondía: botón rojo «Abrir los 39 correos» y un bloque de andamiaje
-    encima de cada pantalla. **Corregido y entregado (`4e57ea96` + `78104816`, 1,359 líneas; página privada
-    actualizada):** tres tarjetas de entrada (panel / correos / etapa por etapa), modo «como lo ve el
-    vendedor» a pantalla completa (`#p-…`) con menú «Más», y subir, bajar y preparar un pedido se juegan de
-    corrido con la pieza o la venta que se tocó. Medido a 390 y 1280 px: 0 desbordes, 0 errores, 0 peticiones
-    externas, texto del modo ficha idéntico en 133/133 vistas. Rareza conocida: retirar el Charizard y volver
-    a publicar no lo regresa a la lista hasta recargar. **Falta su opinión** y la entrada (A, B, C o A + B).
-    **Dos preguntas abiertas al dueño (sin respuesta):** (1) carga por lista para cartas sueltas (hoy el
-    diseño es pieza por pieza; se la recomendé); (2) el correo E07 «Tu pieza ya está publicada» en un solo
-    resumen diario en vez de uno por pieza (se lo recomendé). Con su respuesta: `arquitecto` (catálogo) y
-    luego maqueta. Avisos: hay piezas BGS de ejemplo (BGS llega en F3); el evento de E35 es inventado.
+  - **Lado del vendedor en el prototipo (`f042f53c` → `78104816` → `b3cb1e9e`, 1,362 líneas):** entrando por
+    «Soy vendedor»: tres tarjetas (panel / avisos y correos / etapa por etapa), mapa en 7 etapas, 25 pantallas,
+    40 avisos y la marca «Decidido por ti» / «Propuesta»; modo «como lo ve el vendedor» (`#p-…`) con barra
+    Inicio · Piezas · Ventas · Cobros · Más; P11/P12/P14 enseñan el precio libre; subir, bajar y preparar un
+    pedido se juegan de corrido. Rareza conocida: retirar el Charizard y volver a publicar no lo regresa a la
+    lista hasta recargar. Avisos: hay piezas BGS de ejemplo (BGS llega en F3); el evento de E35 es inventado.
+  - **Bandeja de avisos del vendedor (dueño 2026-12-21, HECHOS:590: «…vi muchos más bien no tendrán un inbox
+    tipo ?»; mi lectura, a confirmar por él).** Catálogo `926182e6` (`…_MARKETPLACE_PANEL.md`): pantalla **P07
+    «Avisos»** (campana con contador, bloque en Inicio), columna **Canal** (correo al momento y bandeja 21 ·
+    solo bandeja 16 · solo correo 3: E00, E01 y el resumen diario nuevo **E39**, 9:00 de México); E21 ya no
+    duplica; E12, E17, E21, E31 y E35 pasaron de decididos a propuesta; nace en el lote 1 (`SupplierNotice`,
+    `GET /supplier/market/notices`). Maqueta `b3cb1e9e` (frontend). **Medido por el orquestador 2026-12-21
+    05:10 UTC:** 21 rutas × 390 y 1280 px con 0 desbordes, 0 errores y 0 peticiones externas; las 23 pantallas
+    no tocadas conservan su texto (salvo la campana); la campana baja de 5 a 4 al abrir un aviso y queda vacía
+    con «Marcar todo como leído»; página privada idéntica a la maqueta (5,483,182 B, sha256 `3626a97b…`,
+    versión `1797829729-2304`). NO MEDIDO: contraste AA. Menores (arquitecto/frontend, al retomar): E17 dice
+    «ventana hasta el 27 dic» y P21 «5 de 7 días»; el paso a «atendido» no se simula.
+  - **Preguntado al dueño y sin respuesta:** (a) **«¿Arranco la primera publicación del marketplace (alta e
+    invitación de vendedores, sin dinero)?»** (2026-12-20; un «sí» a secas contesta ESO ⇒ HECHOS y lote 1,
+    LOTES §3); (b) su opinión del panel y de la bandeja; (c) entrada A, B, C o A + B; (d) carga por lista
+    para cartas sueltas (se la recomendé); (e) las 3 de la bandeja (PANEL §4; valen por defecto: solo avisos
+    sin chat, no puede apagar los correos importantes y sí el resumen, resumen a las 9:00).
 - **Prueba intermitente en CI (no afecta a la tienda).** `frontend/e2e/measurement-on.spec.ts:768` (es) falla
   ~3 % (3 veces en ~101 corridas desde el 2026-12-16; un re-run la deja verde). `frontend` NO la reprodujo
   (0/150 aislada, 0/9 suite completa). Fila `E2E-MED-LOAD` de PENDIENTES reescrita (`c92bd3f4`) con hipótesis
@@ -106,14 +107,14 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-1. §SEGURO-DIN L1 (compuertas ⇒ PR) y luego L2. 2. Prototipo: entrada directa al panel del vendedor. 3. §PRECIO-EVIDENCIA:
+1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
-pestañas (FRENO-10..14). 6. Burbujas del binder (`API_CONTRACT_BINDER_BURBUJAS.md`). 7. §DECKS-POKEMON.
+pestañas (FRENO-10..14). 6. (hecho, PR abierta: ver §1, burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
 
 ## 4 · Pendientes del dueño
 Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
-`…_MARKETPLACE_INVENTARIO.md` §7; las tres del seguro (valen por defecto); confirmar que el interruptor de
+`…_MARKETPLACE_INVENTARIO.md` §7 y `…_PANEL.md` §4 (bandeja); las tres del seguro (valen por defecto); confirmar que el interruptor de
 «Precios con evidencia» dice «Vigilando»; `listado`/`alto`; contador, abogado y lista de ≥ 15 proveedores;
 revisar «Saldos a favor SPEI» y probar Recoger en Lak en producción; agrandar el disco de Postgres en Railway.
 Preguntado el 2026-12-20 y sin respuesta: ¿apagó él el cobro de envío por código postal? (si no fue él, investigar).

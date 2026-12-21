@@ -225,6 +225,13 @@ export interface SetPartDTO {
   printedTotal: number | null;
 }
 
+export interface VersionBreakdownDTO {
+  total: number;
+  league: number;
+  pattern: number;
+  byLanguage: Partial<Record<'en' | 'es', number>>;
+}
+
 export interface MasterSetCardCellDTO {
   cardId: string;
   number: string;
@@ -244,6 +251,8 @@ export interface MasterSetCardCellDTO {
   displayFinishes: Finish[];
   countsByFinish: { finish: Finish; count: number }[];
   totalCount: number;
+  /** §BURBUJAS: total + desglose por versión, SOLO del acabado con otra versión (total > countsByFinish.count). Ausente si ninguna. */
+  versionsByFinish?: Partial<Record<Finish, VersionBreakdownDTO>>;
   isSecretRare: boolean;
   // v1.20 — completitud por variante de ESTA carta (universo = availableFinishes; drift fuera).
   expectedVariantCount: number;
@@ -1045,6 +1054,47 @@ export class MasterSetService implements OnModuleInit {
   }
 
   /**
+   * §BURBUJAS — UNA agrupación por [cardId, finish, language, cardProductId] (sin filtro de versión) y clasificación en memoria:
+   * patrón > liga > idioma (≠en); el resto es la versión por defecto. Solo viaja el acabado con `total > default`.
+   */
+  private async loadVersionsByFinish(
+    cardIds: string[],
+    scope: MasterSetQueryScope,
+    ids: { stamped: number[]; pattern: number[] },
+    defaults: Map<string, { finish: Finish; count: number }[]>,
+  ): Promise<Map<string, Partial<Record<Finish, VersionBreakdownDTO>>>> {
+    const out = new Map<string, Partial<Record<Finish, VersionBreakdownDTO>>>();
+    if (cardIds.length === 0) return out;
+    const rows = await this.prisma.inventoryItem.groupBy({
+      by: ['cardId', 'finish', 'language', 'cardProductId'],
+      where: { cardId: { in: cardIds }, productType: { not: 'sealed' }, ...this.scopeWhere(scope) },
+      _count: { _all: true },
+    });
+    const stamped = new Set(ids.stamped);
+    const pattern = new Set(ids.pattern);
+    const acc = new Map<string, VersionBreakdownDTO>();
+    for (const r of rows) {
+      const n = r._count._all;
+      const key = `${r.cardId}|${r.finish}`;
+      const b = acc.get(key) ?? { total: 0, league: 0, pattern: 0, byLanguage: {} };
+      b.total += n;
+      if (r.cardProductId != null && pattern.has(r.cardProductId)) b.pattern += n;
+      else if (r.cardProductId != null && stamped.has(r.cardProductId)) b.league += n;
+      else if (r.language !== 'en') b.byLanguage[r.language] = (b.byLanguage[r.language] ?? 0) + n;
+      acc.set(key, b);
+    }
+    for (const [key, b] of acc) {
+      const [cardId, finish] = key.split('|') as [string, Finish];
+      const def = defaults.get(cardId)?.find((x) => x.finish === finish)?.count ?? 0;
+      if (b.total <= def) continue;
+      const m = out.get(cardId) ?? {};
+      m[finish] = b;
+      out.set(cardId, m);
+    }
+    return out;
+  }
+
+  /**
    * Constructor ÚNICO de celdas del binder (refactor sin cambio de conducta: era el cuerpo de `binder()`). Lo usan el Master
    * Set y el apartado «Promos de la colección» (Black Star ligadas): mismo DTO, mismas variantes, `countsByFinish` y precio.
    * `printedTotal` solo decide `isSecretRare` (null en el apartado: una promo no es secret rare del set).
@@ -1057,6 +1107,8 @@ export class MasterSetService implements OnModuleInit {
     const { printedTotal, combined, partInfo } = ctx;
     const cardIds = cards.map((c) => c.id);
 
+    // §BURBUJAS: ids de liga/patrón resueltos UNA vez; los comparten el conteo «por defecto» y el desglose.
+    const versionIds = cardIds.length ? await this.pricing.versionProductIds() : { stamped: [], pattern: [] };
     const grouped = cardIds.length
       ? await this.prisma.inventoryItem.groupBy({
           by: ['cardId', 'finish'],
@@ -1064,7 +1116,7 @@ export class MasterSetService implements OnModuleInit {
           // a esta carta ya NO la infla como `finish=normal`. `graded` sigue contando. Sellado → pestaña
           // dedicada. El filtro va aquí (no en scopeWhere, usado por otras rutas) para no cambiar otros scopes.
           // v1.116⟨ids⟩ (§IDS.0 I-6, IDS-B13): el binder sigue solo con inglés sin liga.
-          where: { cardId: { in: cardIds }, productType: { not: 'sealed' }, ...this.scopeWhere(scope), AND: [await this.pricing.defaultVersionWhere()] },
+          where: { cardId: { in: cardIds }, productType: { not: 'sealed' }, ...this.scopeWhere(scope), AND: [await this.pricing.defaultVersionWhere(versionIds)] },
           _count: { _all: true },
         })
       : [];
@@ -1075,6 +1127,9 @@ export class MasterSetService implements OnModuleInit {
       list.push({ finish: g.finish, count: g._count._all });
       countsByCard.set(g.cardId, list);
     }
+
+    // §BURBUJAS: UNA agrupación más (todas las versiones en mano) → total + desglose por acabado, clasificado en memoria.
+    const versionsByCard = await this.loadVersionsByFinish(cardIds, scope, versionIds, countsByCard);
 
     // v1.22-2 / N-15 (§4.22a-6): acabados priceados por carta EN LOTE (sin N+1) para displayFinishes.
     const pricedByCard = await this.pricing.getPricedRawFinishesBatch(cardIds);
@@ -1182,6 +1237,7 @@ export class MasterSetService implements OnModuleInit {
           displayFinishes,
           countsByFinish: byFinish,
           totalCount,
+          ...(versionsByCard.has(c.id) ? { versionsByFinish: versionsByCard.get(c.id)! } : {}),
           // isSecretRare — heurística de DISPLAY (API_CONTRACT §M1 v1.16.1 / ARCHITECTURE §4.17a,
           // BE-36). Secret rare REAL = numeración PRINCIPAL (número puramente numérico, sin prefijo
           // alfabético) con entero > printedTotal. Los promos/subsets (TG/GG/SV, con prefijo) NO

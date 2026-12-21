@@ -1345,11 +1345,17 @@ export class PricingService {
     return rows.map((r) => r.tcgplayerProductId);
   }
 
-  /** v1.116⟨ids⟩ (§IDS.0 I-6) — `where` de «inglés sin liga» (binder/master set, buylist): idioma `en` y producto que no es de liga. */
-  async defaultVersionWhere(): Promise<Prisma.InventoryItemWhereInput> {
-    // §BALL (CB-22, BALL-33): una pieza con producto de PATRÓN tampoco es «inglés sin liga»: no cuenta en el binder ni en el master set.
+  /** §BURBUJAS — ids de producto de liga (`stamped`) y de patrón, resueltos UNA vez (los reutiliza `defaultVersionWhere`). */
+  async versionProductIds(): Promise<{ stamped: number[]; pattern: number[] }> {
+    // §BALL (CB-22, BALL-33): una pieza con producto de PATRÓN tampoco es «inglés sin liga».
     const patternRows = await this.prisma.cardProduct.findMany({ where: { kind: 'variant', pattern: { not: null } }, select: { tcgplayerProductId: true } });
-    const ids = [...(await this.stampedProductIds()), ...patternRows.map((r) => r.tcgplayerProductId)];
+    return { stamped: await this.stampedProductIds(), pattern: patternRows.map((r) => r.tcgplayerProductId) };
+  }
+
+  /** v1.116⟨ids⟩ (§IDS.0 I-6) — `where` de «inglés sin liga» (binder/master set, buylist): idioma `en` y producto que no es de liga ni de patrón. `resolved` evita repetir las consultas de ids. */
+  async defaultVersionWhere(resolved?: { stamped: number[]; pattern: number[] }): Promise<Prisma.InventoryItemWhereInput> {
+    const v = resolved ?? (await this.versionProductIds());
+    const ids = [...v.stamped, ...v.pattern];
     return ids.length === 0
       ? { language: 'en' }
       : { language: 'en', OR: [{ cardProductId: null }, { cardProductId: { notIn: ids } }] };

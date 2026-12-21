@@ -72,7 +72,7 @@ function buildPricing(over: any = {}) {
     // v1.22-2 / N-15: displayFinishes se deriva de este lote (default vacío = sin supresión).
     getPricedRawFinishesBatch: jest.fn().mockResolvedValue(new Map()),
     // v1.116⟨ids⟩ (I-6): el binder filtra «inglés sin liga»; ninguna liga en la fixture.
-    defaultVersionWhere: jest.fn().mockResolvedValue({ language: 'en' }),
+    versionProductIds: jest.fn(async () => ({ stamped: [], pattern: [] })), defaultVersionWhere: jest.fn().mockResolvedValue({ language: 'en' }),
     gradeKeyFor: jest.fn().mockReturnValue('raw_NM'),
     tryGradeKeyFor: jest.fn().mockReturnValue('raw_NM'),
     ...over,
@@ -177,11 +177,13 @@ describe('MasterSetService.binder — countsByFinish, orden natural, secret rare
       { id: 'ctg', number: 'TG12', numberSort: 1_000_012, numberPrefix: 'TG', name: 'Trainer', rarity: 'Trainer Gallery', imageSmallUrl: null, availableFinishes: ['holofoil'] },
     ]);
     // 2 normales + 1 reverse de c10; 3 normales de c2; c200/ctg sin inventario.
-    (prisma.inventoryItem.groupBy as jest.Mock).mockResolvedValue([
+    (prisma.inventoryItem.groupBy as jest.Mock).mockResolvedValueOnce([
       { cardId: 'c10', finish: 'normal', _count: { _all: 2 } },
       { cardId: 'c10', finish: 'reverse_holo', _count: { _all: 1 } },
       { cardId: 'c2', finish: 'normal', _count: { _all: 3 } },
     ]);
+    // §BURBUJAS: la 2.ª agrupación (todas las versiones) no trae otras versiones.
+    (prisma.inventoryItem.groupBy as jest.Mock).mockResolvedValue([]);
 
     const svc = new MasterSetService(prisma, buildPricing(), NO_LISTING_PRICES, NO_SETTINGS);
     const res = await svc.binder('s1');
@@ -223,9 +225,9 @@ describe('MasterSetService.binder — countsByFinish, orden natural, secret rare
     const ctg = res.cells.find((c) => c.cardId === 'ctg')!;
     expect(ctg.isSecretRare).toBe(false);
 
-    // Sin N+1: 1 findMany de cartas + 1 groupBy de agregación (no una query por carta).
+    // Sin N+1: 1 findMany de cartas + 2 groupBy (conteo por defecto + §BURBUJAS: todas las versiones) (no una query por carta).
     expect((prisma.card.findMany as jest.Mock).mock.calls).toHaveLength(1);
-    expect((prisma.inventoryItem.groupBy as jest.Mock).mock.calls).toHaveLength(1);
+    expect((prisma.inventoryItem.groupBy as jest.Mock).mock.calls).toHaveLength(2);
   });
 
   it('404 si el set no existe', async () => {

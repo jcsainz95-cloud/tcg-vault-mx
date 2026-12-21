@@ -52,6 +52,7 @@ import { HuntMarkMicro } from '@/components/domain/LogoTcgHunt';
 import { VariantPricingCompact } from './VariantPriceConsole';
 import { SetPlate } from './SetPlate';
 import { QuoterPickButtons, hasTwoPrices } from './QuoterPickButtons';
+import { VersionBubbles, versionsFor, defaultCountFor } from './VersionBubbles';
 import type { MasterSetViewMode } from './mode';
 
 type PieceFilter = 'all' | 'with' | 'gaps';
@@ -842,9 +843,11 @@ function TileHeader({
   // REVERSE HOLO pintaba «2» también sobre la teja REVERSE HOLO (0 piezas). Ahora se lee el conteo del
   // acabado propio de la teja; si es 0 la teja no lleva badge (ya se muestra como «HUECO»). Se conserva
   // la caída a 0 en vivo de IMP-2 (misma fuente `countsByFinish` de la respuesta), pero por acabado.
+  // §BURBUJAS: con `versionsByFinish[finish]` la cifra única es el TOTAL de todas las versiones.
   const finishCount = finish
-    ? (cell.countsByFinish ?? []).find((c) => c.finish === finish)?.count ?? 0
+    ? versionsFor(cell, finish)?.total ?? defaultCountFor(cell, finish)
     : 0;
+  const hasBubbles = !!showFinishCount && !!finish && versionsFor(cell, finish) != null;
   const hasCount = !!showFinishCount && finishCount > 0;
   const art = cell.imageSmallUrl ? (
     <CardImage
@@ -888,7 +891,8 @@ function TileHeader({
           </span>
         )}
         {/* INV-2: on-hand del ACABADO de ESTA teja ("tengo N de este acabado") — badge discreto
-            arriba-izquierda, en la esquina opuesta al de secret rare para que ambos convivan. */}
+            arriba-izquierda (decisión del dueño 2026-12-21: se queda donde estaba). El desglose por versión
+            va aparte, abajo-derecha (VersionBubbles). */}
         {hasCount && (
           <span
             className="absolute left-1 top-1 bg-[color:var(--color-ink)] px-1.5 py-0.5 font-mono tabular-nums text-[10px] uppercase tracking-wide text-[color:var(--color-on-ink)]"
@@ -897,6 +901,7 @@ function TileHeader({
             {t('finishOnHandCount', { count: finishCount })}
           </span>
         )}
+        {hasBubbles && finish && <VersionBubbles cell={cell} finish={finish} />}
       </span>
       <p lang="en" className="mt-2.5 line-clamp-2 font-serif text-[15px] leading-tight text-text">
         {cell.name}
@@ -945,6 +950,11 @@ function BinderTile({
   const locale = useLocale() as AppLocale;
   const finishLabel = tFinish(variant.finish);
   const isGap = !variant.covered;
+  // §BURBUJAS: con otra versión en mano la casilla enseña el TOTAL; «Falta inglés sin liga» sustituye a
+  // «HUECO» cuando no hay inglesa sin liga (el estilo de hueco y el filtro siguen por `covered`).
+  const versions = versionsFor(cell, variant.finish);
+  const shownCount = versions ? versions.total : variant.count;
+  const missingDefault = !!versions && defaultCountFor(cell, variant.finish) === 0;
   // P-15 (v1.27): precio de MERCADO POR VARIANTE — cada tarjeta lee la referencia de SU acabado
   // (`variant.marketReferenceMxnCents`), no la de la celda (el bug P-15: Normal y Reverse pintaban
   // el mismo precio del acabado base). Fallback TEMPORAL al campo de celda DEPRECADO solo cuando la
@@ -991,12 +1001,15 @@ function BinderTile({
           {cell.stampLabel ? <span lang="en"> · {cell.stampLabel}</span> : null}
         </span>
       )}
+      {versions && pricing && (
+        <span className="mt-2 font-mono text-[10px] uppercase tracking-wide text-muted">{t('versions.priceOfDefault')}</span>
+      )}
       {pricing ? (
         <VariantPricingCompact pricing={pricing} marketRefCents={marketRef} />
       ) : (
         /* P-15: precio de mercado de ESTA variante (subtitulado "Mercado"), o affordance de pendiente. */
         <span className="mt-2 flex items-baseline gap-1.5 font-mono text-[10px] uppercase tracking-wide text-muted">
-          <span>{t('marketLabel')}</span>
+          <span>{versions ? t('versions.marketOfDefault') : t('marketLabel')}</span>
           {marketPrice != null ? (
             <span className="tabular-nums normal-case tracking-normal text-text">{marketPrice}</span>
           ) : (
@@ -1007,13 +1020,16 @@ function BinderTile({
         </span>
       )}
       {showCost && <CostCellBadge costView={variant.costView} />}
-      <span className="mt-auto flex items-center gap-2 pt-2">
-        {isGap ? (
+      <span className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 pt-2">
+        {isGap && !versions ? (
           <span className="font-mono text-[10px] uppercase tracking-wide text-accent">{t('gap')}</span>
         ) : (
           <span className="font-mono tabular-nums text-xs text-text">
-            {t('totalCount', { count: variant.count })}
+            {t('totalCount', { count: shownCount })}
           </span>
+        )}
+        {isGap && missingDefault && (
+          <span className="font-mono text-[10px] uppercase tracking-wide text-accent">{t('versions.missingDefault')}</span>
         )}
         {/* Badge bounty (P-22, §16.7b + enmienda §21.9c-1): mono en accent + glifo micro oficial de
             la mira TCG HUNT (§17.1d). Rebasado ⇒ se RETIRA el glifo y cambia la palabra; en
