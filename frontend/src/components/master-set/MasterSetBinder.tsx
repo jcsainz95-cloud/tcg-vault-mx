@@ -847,6 +847,7 @@ function TileHeader({
   const finishCount = finish
     ? versionsFor(cell, finish)?.total ?? defaultCountFor(cell, finish)
     : 0;
+  const hasBubbles = !!showFinishCount && !!finish && versionsFor(cell, finish) != null;
   const hasCount = !!showFinishCount && finishCount > 0;
   const art = cell.imageSmallUrl ? (
     <CardImage
@@ -890,7 +891,8 @@ function TileHeader({
           </span>
         )}
         {/* INV-2: on-hand del ACABADO de ESTA teja ("tengo N de este acabado") — badge discreto
-            arriba-izquierda, en la esquina opuesta al de secret rare para que ambos convivan. */}
+            arriba-izquierda (decisión del dueño 2026-12-21: se queda donde estaba). El desglose por versión
+            va aparte, abajo-derecha (VersionBubbles). */}
         {hasCount && (
           <span
             className="absolute left-1 top-1 bg-[color:var(--color-ink)] px-1.5 py-0.5 font-mono tabular-nums text-[10px] uppercase tracking-wide text-[color:var(--color-on-ink)]"
@@ -899,6 +901,7 @@ function TileHeader({
             {t('finishOnHandCount', { count: finishCount })}
           </span>
         )}
+        {hasBubbles && finish && <VersionBubbles cell={cell} finish={finish} />}
       </span>
       <p lang="en" className="mt-2.5 line-clamp-2 font-serif text-[15px] leading-tight text-text">
         {cell.name}
@@ -998,7 +1001,6 @@ function BinderTile({
           {cell.stampLabel ? <span lang="en"> · {cell.stampLabel}</span> : null}
         </span>
       )}
-      {versions && <VersionBubbles cell={cell} finish={variant.finish} />}
       {versions && pricing && (
         <span className="mt-2 font-mono text-[10px] uppercase tracking-wide text-muted">{t('versions.priceOfDefault')}</span>
       )}

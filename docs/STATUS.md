@@ -96,11 +96,11 @@
 - Pruebas: `test/integration/binder-burbujas.e2e-spec.ts` 8/8 (BURB-1..10); rojo al quitar el campo 7/8, al quitar el filtro total>defecto 3/8. Unit 688/688 suites; los mocks de pricing ganaron `versionProductIds`.
 - SEGURO-DIN L1 (SD-1..15, SD-19..24, PS-161): sin cambios, sigue pendiente del gate qa + seguridad-lead (detalle en el commit de esa tanda).
 
-## Frontend (frontend) — 2026-12-21 · §BURBUJAS (total + desglose por versión en la casilla del binder) · local, sin push
-- `contract.ts` `MasterSetCardCellDTO.versionsByFinish?`; `master-set/VersionBubbles.tsx` (burbujas Total/Inglés/Español/De liga/Patrón, solo >0, grupo con nombre accesible «Total N: desglose»); `BinderTile` y la insignia de `TileHeader` usan el TOTAL si el campo existe; «Falta Inglés sin liga» sustituye a «Hueco» (caso c); precio rotulado «Precio: Inglés sin liga». Textos `masterSet.versions.*` es/en. Filtro con/sin huecos sigue por `covered`.
-- Las tres bóvedas/binders comparten `BinderTile` (un solo sitio). Pruebas: `MasterSetBinder.burbujas.test.tsx` 8/8 (rojo previo 7/8), master-set 211/211, i18n 6/6, tsc 0, lint 0 errores.
-- NO MEDIDO: servidor real (depende de backend), lector de pantalla, 390 px en navegador real, fuentes reales.
-
+## Frontend (frontend) — 2026-12-21 · §BURBUJAS pasada 2 (desglose sobre el arte) · local, sin push
+- `contract.ts` `MasterSetCardCellDTO.versionsByFinish?`; `master-set/VersionBubbles.tsx`: pila abajo-derecha DENTRO del `span.relative` de `TileHeader`, solo desglose (Inglés/Español/De liga/Patrón, solo >0, fondo sólido, sin «Total»); `aria-label` del grupo = «Total N: partes». El conteo/total sigue en el globo oscuro arriba-izquierda (decisión del dueño). Sin otras versiones aparte de la inglesa ⇒ ninguna burbuja. Fila bajo la carta eliminada. `dimmed` no atenúa la pila.
+- Medido a 390 px (teja 167x234 de arte): peor caso 4 burbujas = 14.4 % del arte; Total+2 (2 burbujas) = 7.0 %; a 1280 px 7.6 % / 3.7 %. Pila elegida frente a envolver (5 burbujas ≈ 326 px de ancho ⇒ 3 filas a todo lo ancho, ~26 %).
+- Renglón «Precio: Inglés sin liga» a 390 px: la etiqueta se parte en 2 líneas (30 px) dentro de su celda, sin desbordar (scrollWidth = clientWidth); a 1280 px una línea. Sin cambios.
+- Pruebas: `MasterSetBinder.burbujas.test.tsx` + master-set + i18n 221/221, tsc 0, lint 0. NO MEDIDO: servidor real, lector de pantalla, navegador real móvil, rojo previo de las pruebas nuevas.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

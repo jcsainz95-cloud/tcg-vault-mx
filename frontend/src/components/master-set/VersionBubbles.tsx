@@ -35,21 +35,33 @@ export function useVersionParts(cell: MasterSetCardCellDTO, finish: Finish): Par
   return parts;
 }
 
+/**
+ * Pila SOBRE el arte, esquina inferior derecha del `span.relative` de TileHeader: SOLO el desglose por
+ * versión (Inglés, Español, De liga, Patrón; únicamente cuenta > 0, ver `useVersionParts`), en burbujas
+ * claras de fondo sólido. NO lleva «Total N»: el total es el globo oscuro de arriba-izquierda. Sin
+ * otras versiones aparte de la inglesa sin liga (teja «normal») no se pinta nada. El `aria-label` del
+ * grupo sí dice el total y las partes. No se atenúa con `dimmed` (vive fuera del arte atenuado).
+ */
 export function VersionBubbles({ cell, finish }: { cell: MasterSetCardCellDTO; finish: Finish }) {
   const t = useTranslations('masterSet.versions');
   const parts = useVersionParts(cell, finish);
   if (!parts) return null;
-  const aria = t('aria', { total: parts[0].label, parts: parts.slice(1).map((p) => p.label).join(', ') });
+  const rest = parts.filter((p) => !p.total);
+  if (!rest.some((p) => p.key !== 'default')) return null;
+  const aria = t('aria', { total: parts[0].label, parts: rest.map((p) => p.label).join(', ') });
   return (
-    <span role="group" aria-label={aria} className="mt-2 flex flex-wrap gap-1" data-testid="version-bubbles">
-      {parts.map((p) => (
+    <span
+      role="group"
+      aria-label={aria}
+      className="pointer-events-none absolute bottom-1 right-1 flex max-w-[calc(100%-0.5rem)] flex-col items-end gap-0.5"
+      data-testid="version-bubbles"
+    >
+      {rest.map((p) => (
         <span
           key={p.key}
           data-testid="version-bubble"
           aria-hidden
-          className={`max-w-full whitespace-nowrap border px-1.5 py-0.5 font-mono text-[10px] uppercase leading-tight tracking-wide tabular-nums ${
-            p.total ? 'border-[color:var(--color-ink)] bg-[color:var(--color-ink)] text-[color:var(--color-on-ink)]' : 'border-border-strong text-muted'
-          }`}
+          className="max-w-full whitespace-nowrap border border-[color:var(--color-ink)] bg-surface px-1.5 py-0.5 font-mono text-[10px] uppercase leading-tight tracking-wide tabular-nums text-text"
         >
           {p.label}
         </span>

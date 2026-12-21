@@ -115,12 +115,13 @@ describe('§BURBUJAS · total + desglose por versión en la casilla', () => {
     await open();
     const tile = tileFor('Normal');
     expect(within(tile).getByTitle('Tengo 2 piezas de este acabado')).toBeInTheDocument();
-    expect(within(tile).getByText('2 piezas')).toBeInTheDocument();
-    expect(within(tile).getByText('Total 2')).toBeInTheDocument();
+    expect(within(tile).getAllByText('2 piezas')).toHaveLength(1); // renglón «N piezas» bajo la carta
+    expect(within(tile).queryByText(/^Total/)).toBeNull(); // el total es el globo de arriba-izquierda
+    expect(within(tile).getByTitle('Tengo 2 piezas de este acabado').textContent).toBe('2');
     expect(within(tile).getByText('De liga 1')).toBeInTheDocument();
     expect(within(tile).getByText('Inglés 1')).toBeInTheDocument();
     expect(within(tile).queryByText('1 pieza')).toBeNull();
-    expect(bubbles(tile)).toHaveLength(3);
+    expect(bubbles(tile)).toHaveLength(2);
   });
 
   it('BURB-3: sin el campo ⇒ 0 burbujas, como hoy', async () => {
@@ -147,7 +148,6 @@ describe('§BURBUJAS · total + desglose por versión en la casilla', () => {
     expect(within(tile).getByText('1 pieza')).toBeInTheDocument();
     expect(within(tile).getByText('Falta Inglés sin liga')).toBeInTheDocument();
     expect(within(tile).queryByText('Hueco')).toBeNull();
-    expect(within(tile).getByText('Total 1')).toBeInTheDocument();
     expect(within(tile).getByText('De liga 1')).toBeInTheDocument();
     expect(within(tile).queryByText(/^Inglés \d/)).toBeNull(); // «Inglés 0» no se pinta
   });
@@ -162,12 +162,12 @@ describe('§BURBUJAS · total + desglose por versión en la casilla', () => {
     await open();
     const tile = tileFor('Normal');
     expect(within(tile).getByText('5 piezas')).toBeInTheDocument();
-    expect(within(tile).getByText('Total 5')).toBeInTheDocument();
+    expect(within(tile).queryByText(/^Total/)).toBeNull();
     expect(within(tile).getByText('Inglés 2')).toBeInTheDocument();
     expect(within(tile).getByText('Español 2')).toBeInTheDocument();
     expect(within(tile).getByText('Patrón 1')).toBeInTheDocument();
     expect(within(tile).queryByText(/De liga/)).toBeNull();
-    expect(bubbles(tile)).toHaveLength(4);
+    expect(bubbles(tile)).toHaveLength(3);
   });
 
   it('BURB-7: por acabado ⇒ solo el acabado con campo lleva burbujas', async () => {
@@ -181,7 +181,7 @@ describe('§BURBUJAS · total + desglose por versión en la casilla', () => {
     await open();
     expect(bubbles(tileFor('Normal'))).toHaveLength(0);
     expect(within(tileFor('Normal')).getByText('3 piezas')).toBeInTheDocument();
-    expect(bubbles(tileFor('Holofoil')).length).toBeGreaterThan(0);
+    expect(bubbles(tileFor('Holofoil'))).toHaveLength(1); // solo «De liga 1»
   });
 
   it('rótulo del precio: con el campo dice «Precio: Inglés sin liga»; sin él, «Mercado»', async () => {
@@ -222,7 +222,72 @@ describe('§BURBUJAS · total + desglose por versión en la casilla', () => {
     expect(within(tileFor('Normal')).getByText('Falta Inglés sin liga')).toBeInTheDocument();
     expect(screen.queryByText('2 piezas')).toBeNull(); // holofoil cubierto queda fuera
     fireEvent.change(screen.getByLabelText('Piezas'), { target: { value: 'with' } });
-    expect(screen.getByText('2 piezas')).toBeInTheDocument();
+    expect(screen.getByText('2 piezas')).toBeInTheDocument(); // sin versiones: conteo oscuro abajo-derecha
     expect(screen.queryByText('Falta Inglés sin liga')).toBeNull();
+  });
+});
+
+describe('§BURBUJAS · pasada 2: el desglose va sobre el arte, abajo-derecha', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('BURB-11: el desglose vive dentro del contenedor del arte (span.relative), abajo-derecha', async () => {
+    respond(
+      cell({
+        counts: { normal: 1 },
+        versions: { normal: { total: 2, league: 1, pattern: 0, byLanguage: {} } },
+      }),
+    );
+    await open();
+    const group = within(tileFor('Normal')).getByTestId('version-bubbles');
+    const art = group.parentElement as HTMLElement;
+    expect(art.className).toContain('relative');
+    expect(art.querySelector('img, [data-testid="card-no-image"]')).not.toBeNull();
+    expect(group.className).toContain('bottom-1');
+    expect(group.className).toContain('right-1');
+    // el conteo oscuro sigue arriba-izquierda, en el mismo contenedor
+    expect(within(art).getByTitle('Tengo 2 piezas de este acabado').className).toContain('left-1');
+  });
+
+  it('BURB-12: nunca una burbuja con 0 ni «Total» (ni «Español 0», «De liga 0», «Patrón 0», «Inglés 0»)', async () => {
+    respond(
+      cell({
+        counts: { normal: 0 },
+        finishes: ['normal'],
+        versions: { normal: { total: 1, league: 0, pattern: 1, byLanguage: { es: 0 } } },
+      }),
+    );
+    await open();
+    const texts = Array.from(bubbles(tileFor('Normal'))).map((b) => b.textContent ?? '');
+    expect(texts).toEqual(['Patrón 1']);
+  });
+
+  it('BURB-14: solo inglesa sin otras versiones ⇒ ninguna burbuja (teja idéntica a hoy)', async () => {
+    respond(
+      cell({
+        counts: { normal: 2 },
+        versions: { normal: { total: 2, league: 0, pattern: 0, byLanguage: {} } },
+      }),
+    );
+    await open();
+    const tile = tileFor('Normal');
+    expect(bubbles(tile)).toHaveLength(0);
+    expect(within(tile).getByTitle('Tengo 2 piezas de este acabado')).toBeInTheDocument();
+  });
+
+  it('BURB-13: la teja de hueco atenuada NO atenúa las burbujas', async () => {
+    respond(
+      cell({
+        counts: { normal: 0 },
+        finishes: ['normal'],
+        versions: { normal: { total: 1, league: 1, pattern: 0, byLanguage: {} } },
+      }),
+    );
+    await open();
+    const group = within(tileFor('Normal')).getByTestId('version-bubbles');
+    let el: HTMLElement | null = group;
+    while (el && !el.matches('button')) {
+      expect(el.className).not.toContain('opacity-40');
+      el = el.parentElement;
+    }
   });
 });
