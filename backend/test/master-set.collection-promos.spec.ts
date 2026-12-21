@@ -58,7 +58,7 @@ function world(opts: { gate: boolean; stamps?: boolean; linked?: boolean; owned?
         : new Map(),
     ),
     getPricedRawFinishesBatch: jest.fn(async () => new Map()),
-    defaultVersionWhere: jest.fn(async () => ({ language: 'en' })),
+    versionProductIds: jest.fn(async () => ({ stamped: [], pattern: [] })), defaultVersionWhere: jest.fn(async () => ({ language: 'en' })),
     getVariantOverridesBatch: jest.fn(async () => new Map()),
     getVariantOverride: jest.fn(async () => null),
   };
