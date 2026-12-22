@@ -4446,6 +4446,7 @@
         "piezas_rechazadas": "Piezas rechazadas"
       },
       "searchLabel": "Buscar solicitud",
+      "listChanged": "La lista cambió mientras se cargaba. Actualiza la página.",
       "emptyTab": "No hay solicitudes en esta etapa.",
       "emptySearch": "Ninguna solicitud coincide con la búsqueda.",
       "seller": "Vendedor",
