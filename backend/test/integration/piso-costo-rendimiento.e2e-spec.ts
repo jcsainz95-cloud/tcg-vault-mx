@@ -1,7 +1,7 @@
 /**
  * piso-costo-rendimiento.e2e-spec.ts — §PISO-COSTO PC-37 (I5, rendimiento) contra la app REAL y Postgres real, con un fixture de 10 000 piezas.
  *
- *  - listado `GET /admin/cost-floor/skus` en `shadow` y en `on`: p95 < 800 ms (N=25 llamadas por modo, y N=15 con la caché de `shadow` vaciada en CADA llamada = el peor caso).
+ *  - listado `GET /admin/cost-floor/skus` en `shadow` y en `on`: p95 < 800 ms (N=40 llamadas por modo, y N=40 con la caché de `shadow` vaciada en CADA llamada = el peor caso).
  *  - `GET /admin/cost-floor/count` (super_admin): p95 < 150 ms; mismos números que `totals` del listado (shadow, on, off).
  *  - `shadow` agrega por `skuKey` en SQL: paridad con el recorrido viejo (`salesFor` + `ownerEntriesOf` pieza por pieza) sobre las 10 000 piezas.
  *  - caché 60 s por (modo, hash de diales): 1 cálculo en N=20 llamadas; otro dial ⇒ recalcula en el acto; vencida + cálculo roto ⇒ el último resultado, sin 500.
@@ -32,6 +32,8 @@ let prefix = '';
 const mode = (m: 'off' | 'shadow' | 'on') => w.setDial('cost_floor_mode', m);
 const get = (url: string, token = w.adminToken) => w.h.api('GET', url, { token });
 const cacheOf = () => (admin as unknown as { shadowCache: Map<string, { at: number; value: unknown[] }> }).shadowCache;
+/** Llamadas por medición de p95. Con 40 el p95 es la 38.ª muestra: descarta las 2 más lentas y ve 3 lentas. Con menos de 20 el «p95» sería el máximo. */
+const N_P95 = 40;
 const p95 = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.ceil(0.95 * xs.length) - 1];
 const fmt = (xs: number[]) => `N=${xs.length} p50=${[...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)].toFixed(0)}ms p95=${p95(xs).toFixed(0)}ms max=${Math.max(...xs).toFixed(0)}ms`;
 
@@ -172,32 +174,38 @@ describe('PC-37 — agregación SQL de shadow = el recorrido pieza por pieza (pa
 });
 
 describe('PC-37 — listado y /count: p95 con 10 000 piezas', () => {
-  it('shadow: listado p95 < 800 ms (N=25) y peor caso con la caché vaciada en cada llamada p95 < 800 ms (N=15); count p95 < 150 ms (N=25)', async () => {
+  it('la estadística: con N=40 el p95 descarta 2 muestras lentas y ve 3', () => {
+    const conLentas = (k: number) => Array.from({ length: N_P95 }, (_, i) => (i < k ? 999 : 1));
+    expect(p95(conLentas(2))).toBe(1);
+    expect(p95(conLentas(3))).toBe(999);
+  });
+
+  it('shadow: listado p95 < 800 ms (N=40) y peor caso con la caché vaciada en cada llamada p95 < 800 ms (N=40); count p95 < 150 ms (N=40 y N=40 en frío)', async () => {
     await mode('shadow');
     cacheOf().clear();
-    const warm = await timed(() => get('/admin/cost-floor/skus?status=all&kind=all&page=1'), 25);
+    const warm = await timed(() => get('/admin/cost-floor/skus?status=all&kind=all&page=1'), N_P95);
     // eslint-disable-next-line no-console
     console.log(`[PC-37] shadow listado (1.ª llamada en frío incluida): ${fmt(warm.ms)}; frío=${warm.ms[0].toFixed(0)}ms; items=${warm.last.items.length} total=${warm.last.total}`);
     expect(warm.last.mode).toBe('shadow');
     expect(warm.last.total).toBeGreaterThan(2000);
     expect(p95(warm.ms)).toBeLessThan(800);
-    const cold = await timed(() => get('/admin/cost-floor/skus?status=all&kind=all&page=3'), 15, () => cacheOf().clear());
+    const cold = await timed(() => get('/admin/cost-floor/skus?status=all&kind=all&page=3'), N_P95, () => cacheOf().clear());
     // eslint-disable-next-line no-console
     console.log(`[PC-37] shadow listado, caché vaciada en CADA llamada (peor caso): ${fmt(cold.ms)}`);
     expect(p95(cold.ms)).toBeLessThan(800);
     cacheOf().clear();
-    const cnt = await timed(() => get('/admin/cost-floor/count'), 25);
+    const cnt = await timed(() => get('/admin/cost-floor/count'), N_P95);
     // eslint-disable-next-line no-console
     console.log(`[PC-37] shadow /count (1.ª en frío incluida): ${fmt(cnt.ms)}; frío=${cnt.ms[0].toFixed(0)}ms`);
     expect(p95(cnt.ms)).toBeLessThan(150);
-    const cntCold = await timed(() => get('/admin/cost-floor/count'), 15, () => cacheOf().clear());
+    const cntCold = await timed(() => get('/admin/cost-floor/count'), N_P95, () => cacheOf().clear());
     // eslint-disable-next-line no-console
     console.log(`[PC-37] shadow /count con caché vaciada en CADA llamada (peor caso): ${fmt(cntCold.ms)}`);
     expect(p95(cntCold.ms)).toBeLessThan(150);
     expect(Object.keys(cnt.last).sort()).toEqual(['blocked', 'blockedPieces', 'mode', 'released', 'releasedPieces']);
   }, 300_000);
 
-  it('on: listado p95 < 800 ms (N=25) y count p95 < 150 ms (N=25) con 200 SKU y miles de piezas frenadas en filas', async () => {
+  it('on: listado p95 < 800 ms (N=40) y count p95 < 150 ms (N=40) con 200 SKU y miles de piezas frenadas en filas', async () => {
     const prisma = w.h.prisma;
     await mode('shadow');
     cacheOf().clear();
@@ -225,13 +233,13 @@ describe('PC-37 — listado y /count: p95 con 10 000 piezas', () => {
       })),
     });
     await mode('on');
-    const lst = await timed(() => get('/admin/cost-floor/skus?status=all&kind=all&page=1'), 25);
+    const lst = await timed(() => get('/admin/cost-floor/skus?status=all&kind=all&page=1'), N_P95);
     // eslint-disable-next-line no-console
     console.log(`[PC-37] on listado: ${fmt(lst.ms)}; filas piezas=${held.length}, SKU=200; total=${lst.last.total}`);
     expect(lst.last.mode).toBe('on');
     expect(lst.last.totals).toMatchObject({ blocked: 160, released: 40, blockedPieces: held.length, releasedPieces: 0 });
     expect(p95(lst.ms)).toBeLessThan(800);
-    const cnt = await timed(() => get('/admin/cost-floor/count'), 25);
+    const cnt = await timed(() => get('/admin/cost-floor/count'), N_P95);
     // eslint-disable-next-line no-console
     console.log(`[PC-37] on /count: ${fmt(cnt.ms)}`);
     expect(p95(cnt.ms)).toBeLessThan(150);
