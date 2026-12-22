@@ -11,6 +11,7 @@ import {
   MOVEMENT_LABEL,
   ORDER_STATUS_LABEL,
   OWNER_LABEL,
+  PRICE_TAX_SUFFIX,
   ROLE_LABEL,
   SEALED_CONDITION_LABEL,
   SELL_REQUEST_WHERE,
@@ -111,8 +112,10 @@ export function buildInventoryLogCsv(data: InventoryLogData): { body: string; ro
     [
       l.order.orderNumber ?? UNKNOWN,
       ORDER_STATUS_LABEL[l.order.status],
-      mxDateTime(l.order.createdAt).date,
-      formatMxn(l.unitPriceCents),
+      // Fecha de PAGO (como en ventas); sin pago, la de creación, dicho.
+      l.order.settledAt ? mxDateTime(l.order.settledAt).date : `creado ${mxDateTime(l.order.createdAt).date}`,
+      // Lo cobrado por la pieza (ya con descuento, sin envío): ⛔ no se recalcula.
+      `${formatMxn(l.unitPriceCents)}${PRICE_TAX_SUFFIX[l.order.priceConvention]}`,
       ...(wasReplaced ? ['sustituida'] : []),
     ].join(' · ');
 

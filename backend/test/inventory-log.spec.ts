@@ -166,7 +166,7 @@ describe('BI-11 / §3 — columnas y contenido', () => {
 
   it('todos los pedidos con estado, fecha y precio; la sustituida lo dice; y los envíos', () => {
     const line = (orderNumber: string | null, status: any, day: string, over = {}) => ({
-      inventoryItemId: 'i1', replacedInventoryItemId: null, unitPriceCents: 7900, order: { orderNumber, status, createdAt: new Date(`${day}T18:00:00Z`) }, ...over,
+      inventoryItemId: 'i1', replacedInventoryItemId: null, unitPriceCents: 7900, order: { orderNumber, status, createdAt: new Date(`${day}T18:00:00Z`), settledAt: null as Date | null, priceConvention: 'IVA_INCLUSIVE' as const }, ...over,
     });
     const [r] = rows(
       data({
@@ -180,11 +180,31 @@ describe('BI-11 / §3 — columnas y contenido', () => {
       }),
     );
     expect(r.Pedidos).toBe(
-      'TCG-000001 · no pagado · 2026-12-12 · MX$79.00; TCG-000002 · pagado · 2026-12-13 · MX$79.00; ' +
-        'TCG-000003 · reembolsado · 2026-12-14 · MX$1,234,567.05 · sustituida; Sin registro · contracargo · 2026-12-15 · MX$0.05',
+      'TCG-000001 · no pagado · creado 2026-12-12 · MX$79.00; TCG-000002 · pagado · creado 2026-12-13 · MX$79.00; ' +
+        'TCG-000003 · reembolsado · creado 2026-12-14 · MX$1,234,567.05 · sustituida; Sin registro · contracargo · creado 2026-12-15 · MX$0.05',
     );
     expect(r['Envíos']).toBe('ENV-000045 · En tránsito');
     expect(formatMxn(100000)).toBe('MX$1,000.00');
+  });
+
+  it('BI-4: fecha de PAGO en día de México; sin pago, «creado»; IVA aparte en pedidos IVA_EXCLUSIVE', () => {
+    const order = (orderNumber: string, over: Record<string, unknown>) => ({
+      inventoryItemId: 'i1', replacedInventoryItemId: null, unitPriceCents: 6810,
+      order: { orderNumber, status: 'settled' as const, createdAt: new Date('2026-12-10T18:00:00Z'), settledAt: null, priceConvention: 'IVA_INCLUSIVE' as const, ...over },
+    });
+    const [r] = rows(
+      data({
+        orderLines: [
+          // Pagado el 13 a las 23:30 de México (ya es 14 en UTC).
+          order('TCG-000001', { settledAt: new Date('2026-12-14T05:30:00Z') }),
+          order('TCG-000002', { status: 'pending' }),
+          order('TCG-000003', { settledAt: new Date('2026-12-11T18:00:00Z'), priceConvention: 'IVA_EXCLUSIVE' }),
+        ],
+      }),
+    );
+    expect(r.Pedidos).toBe(
+      'TCG-000001 · pagado · 2026-12-13 · MX$68.10; TCG-000002 · pendiente · creado 2026-12-10 · MX$68.10; TCG-000003 · pagado · 2026-12-11 · MX$68.10 + IVA',
+    );
   });
 
   it('pieza sin movimientos: una fila «Sin movimientos registrados» (con fechas cuenta su alta)', () => {

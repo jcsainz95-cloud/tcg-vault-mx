@@ -110,9 +110,9 @@
 
 ## Backend (backend) — 2026-12-22 · §BITACORA lote 1 (`API_CONTRACT_BITACORA.md`, `1fddabf3`), FASE 1 sin base de datos · sin push
 - `GET /api/v1/admin/reports/inventory-log.csv` en `backend/src/modules/admin/inventory-log/`; código nuevo `EXPORT_TOO_LARGE`; sin cambio de esquema ni migraciones.
-- Medido: unit `inventory-log.spec.ts` 35/35 (rojo previo 31/31 con esqueletos y 6/35 antes de las ubicaciones; 8/8 mutaciones en rojo); con 5 unit vecinas 79/79; `tsc` 0 (con `--max-old-space-size=4096`); eslint de lo tocado 0.
+- Medido: unit `inventory-log.spec.ts` 36/36 (rojo previo 31/31 con esqueletos, 6/35 sin ubicaciones, 2/36 sin fecha de pago ni IVA); `tsc` 0 (con `--max-old-space-size=4096`); eslint de lo tocado 0.
 - PENDIENTE fase 2: `test/integration/inventory-log.e2e-spec.ts` y `enum-query-axes.e2e-spec.ts` NO ejecutadas; suite completa NO MEDIDA.
-- A ratificar por `arquitecto`: (a) fecha del pedido = `createdAt`; precio = `unitPriceCents` (ya descontado); (b) «Dada de alta por» usa el mismo texto que «Quién»; (c) tope `NO_ENUM_POR_RUTA` 172→176 (`from/to/card/folio`).
+- Dudas resueltas por el arquitecto (`bf8390bd`): pedido con fecha de pago o `creado`, precio de línea (`+ IVA` si `IVA_EXCLUSIVE`), tope `NO_ENUM_POR_RUTA` 176.
 - §CONTACTO lote 1 (`9f38d9e4`): su detalle vive en la rama `claude/contacto-lote1` y en el historial de este archivo.
 
 ## Frontend (frontend) — 2026-12-22 · §CONTACTO lote 1 (`API_CONTRACT_CONTACTO.md` §3) · rama `claude/contacto-lote1`, sin push · pendiente qa + seguridad-lead

@@ -72,11 +72,11 @@ async function mkItem(k: string, cardId: string, over: Record<string, unknown> =
   }
   return item;
 }
-async function mkOrder(n: number, status: string, itemId: string, over: Record<string, unknown> = {}) {
+async function mkOrder(n: number, status: string, itemId: string, over: Record<string, unknown> = {}, orderOver: Record<string, unknown> = {}) {
   const o = await h.prisma.order.create({
     data: {
       userId: clientId, orderNumber: `TCG-BIT-${RUN}-${n}`, status, priceConvention: 'IVA_INCLUSIVE', feeConvention: 'FEE_ON_TOP',
-      subtotalCents: 7900, processingFeeCents: 0, ivaCents: 0, totalCents: 7900, createdAt: at(`2021-04-1${n}T18:00:00Z`),
+      subtotalCents: 7900, processingFeeCents: 0, ivaCents: 0, totalCents: 7900, createdAt: at(`2021-04-1${n}T18:00:00Z`), ...orderOver,
     } as never,
   });
   orderIds.push(o.id);
@@ -139,14 +139,14 @@ describe('§BITACORA — historial de piezas', () => {
       { reason: 'withdrawal', actorUserId: clientId, createdAt: at('2021-04-14T18:00:00Z') },
     ]);
     await mkOrder(1, 'failed', b.id);
-    await mkOrder(2, 'settled', b.id);
+    await mkOrder(2, 'settled', b.id, {}, { settledAt: at('2021-04-16T05:30:00Z') }); // 23:30 del 15 en México
     await h.prisma.shipmentRequest.create({
       data: { userId: clientId, status: 'enviado', addressSnapshot: { line1: PII.street, recipientName: PII.name, phone: PII.phone }, shippingFeeCents: 0, priceConvention: 'IVA_INCLUSIVE', feeConvention: 'FEE_ON_TOP', items: { create: { inventoryItemId: b.id } } } as never,
     });
     // C: sustituida en la línea por la copia D.
     const c = await mkItem('C', chespin, { status: 'lost' });
     const d = await mkItem('D', chespin, { status: 'in_custody' });
-    await mkOrder(3, 'settled', d.id, { replacedInventoryItemId: c.id });
+    await mkOrder(3, 'settled', d.id, { replacedInventoryItemId: c.id, unitPriceCents: 6810 }, { settledAt: at('2021-04-13T18:00:00Z'), priceConvention: 'IVA_EXCLUSIVE' });
     // E: acuerdo de tienda aliada, con un cambio de cajón. F: sin movimientos.
     const sup = await h.prisma.supplier.create({ data: { email: `bit-${RUN}@example.test`, businessName: 'Zz Aliada', status: 'active' } });
     const req = await h.prisma.supplyRequest.create({ data: { cardId: chespin, qtyWanted: 1, pctBps: 7000, expiresAt: new Date(Date.now() + 86400_000), createdById: 'x' } });
@@ -194,12 +194,12 @@ describe('§BITACORA — historial de piezas', () => {
     expect(found.body.data.map((x) => x.id)).toEqual([sellRequestId]);
   });
 
-  it('BI-4: dos pedidos con su estado; la sustituida lo dice; y el envío', async () => {
+  it('BI-4: dos pedidos con estado, fecha de pago o «creado»; IVA aparte; la sustituida lo dice; y el envío', async () => {
     const [b] = await rowsOf(`?folio=${folio('B')}`);
-    expect(b.Pedidos).toBe(`TCG-BIT-${RUN}-1 · no pagado · 2021-04-11 · MX$79.00; TCG-BIT-${RUN}-2 · pagado · 2021-04-12 · MX$79.00`);
+    expect(b.Pedidos).toBe(`TCG-BIT-${RUN}-1 · no pagado · creado 2021-04-11 · MX$79.00; TCG-BIT-${RUN}-2 · pagado · 2021-04-15 · MX$79.00`);
     expect(b['Envíos']).toMatch(/^ENV-\d{6,} · En tránsito$/);
-    expect((await rowsOf(`?folio=${folio('C')}`))[0].Pedidos).toBe(`TCG-BIT-${RUN}-3 · pagado · 2021-04-13 · MX$79.00 · sustituida`);
-    expect((await rowsOf(`?folio=${folio('D')}`))[0].Pedidos).toBe(`TCG-BIT-${RUN}-3 · pagado · 2021-04-13 · MX$79.00`);
+    expect((await rowsOf(`?folio=${folio('C')}`))[0].Pedidos).toBe(`TCG-BIT-${RUN}-3 · pagado · 2021-04-13 · MX$68.10 + IVA · sustituida`);
+    expect((await rowsOf(`?folio=${folio('D')}`))[0].Pedidos).toBe(`TCG-BIT-${RUN}-3 · pagado · 2021-04-13 · MX$68.10 + IVA`);
   });
 
   it('BI-5: ni nombre, correo, teléfono, dirección ni la nota salen en el archivo', async () => {

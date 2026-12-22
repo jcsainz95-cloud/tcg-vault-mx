@@ -118,7 +118,7 @@ export class InventoryLogService {
       inventoryItemId: true,
       replacedInventoryItemId: true,
       unitPriceCents: true,
-      order: { select: { orderNumber: true, status: true, createdAt: true } },
+      order: { select: { orderNumber: true, status: true, createdAt: true, settledAt: true, priceConvention: true } },
     } as const;
 
     const [locations, sellLines, purchases, ownLines, replacedLines, shipmentLines, users] = await Promise.all([
