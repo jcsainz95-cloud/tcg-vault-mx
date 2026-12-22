@@ -14,14 +14,16 @@ que traer esta rama).
   paralelo el 2026-12-22 06:12 UTC sobre `4ccc28e2`; al terminar: `git status`/`git log`, luego `qa` y
   `seguridad-lead` en paralelo (zona `orders`), y PR propia a `production`. Rigen por defecto las dos respuestas
   recomendadas de su §9 («no» a conservar la dirección borrada; «no» a pedirla al entrar): el dueño no contestó.
-- **§CONTACTO (dueño 2026-12-22, HECHOS:601-602): CONTRATO ENCARGADO a `arquitecto` (06:33 UTC).** Un invitado que
-  elige «Recoger en persona» solo deja su correo (así se diseñó §LAK) y el dueño no puede coordinar. Decidió:
-  **WhatsApp obligatorio siempre y cerrar TODOS los huecos donde el cliente no deja sus datos.** Encargo:
-  inventario de todos los caminos + `docs/API_CONTRACT_CONTACTO.md`; lote 1 = recoger en persona con nombre,
-  WhatsApp y dirección (rige pedir la dirección porque él la nombró; variante sin dirección descrita por si
-  contesta que no). **Al volver el informe:** `wc -c`, `bash scripts/check-doc-size.sh`, `git diff --word-diff`,
-  commitear y contarle al dueño el inventario. **Sigue:** `backend` + `frontend` cuando §BOVEDA-DIRECCION
-  libere el árbol → compuertas (zona `orders`). Causa medida y pedido afectado: PENDIENTES `LAK-CONTACTO`.
+- **§CONTACTO (dueño 2026-12-22, HECHOS:601-602): CONTRATO LISTO `7c1db03c`, sin construir.** Un invitado que elige
+  «Recoger en persona» solo deja su correo (así se diseñó §LAK) y el dueño no puede coordinar. Decidió: **WhatsApp
+  obligatorio siempre y cerrar TODOS los huecos donde el cliente no deja sus datos.** `docs/API_CONTRACT_CONTACTO.md`
+  (CT-1..9): inventario leído del código (no ejecutado) + **lote 1**: recoger en persona pide nombre, celular y
+  dirección (anidada, para que el pedido siga sin ser enviable); el reintento de invitado con datos distintos
+  sustituye el pedido; calle no vacía; la tarjeta del back-office deja de decir «hueco del registro». **Lote 2**:
+  guardas en los pasos posteriores de la venta a la tienda (PENDIENTES `CONTACTO-L2`). Sin hueco: cuentas (el
+  celular ya se pide al entrar, `PROJECT.md:13`). Preguntas con valor por defecto: PENDIENTES `CONTACTO-PREG`
+  (P1, dirección al recoger: preguntada, rige que sí; si dice que no, contrato §3.6). **Sigue:** `backend` +
+  `frontend` en el mismo turno cuando §BOVEDA-DIRECCION libere el árbol → `qa` + `seguridad-lead` (zona `orders`).
 - **§PISO-DECKS (dueño 2026-12-22, HECHOS:600): piso de MX$23 VISIBLES para las cartas de los decks publicados.**
   **Contrato listo `e80479c3`** (`docs/API_CONTRACT_PISO_DECKS.md`, PD-1..10): el dial guarda el precio que ve el
   cliente; pertenencia derivada sola de los decks publicados; fusible de 28 días; sin migración; dial solo de
