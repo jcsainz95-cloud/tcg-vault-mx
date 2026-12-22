@@ -393,7 +393,7 @@ import type {
   ShippingPackageDTO,
   ConsignmentNotesSearchDTO,
 } from '@/types/contract';
-import { mockGuestPickupQueue, mockGuestSessionReject } from './api/mock-contacto';
+import { mockGuestPickupQueue, mockGuestSessionReject, mockPickupGuiaRows, mockVoidPickupRowLabel } from './api/mock-contacto';
 import * as m4ship from './mock/m4-ship';
 import * as sdx from './mock/skydropx';
 import * as spendMock from './mock/spend-alerts';
@@ -2189,10 +2189,13 @@ export interface AdminShipmentsFilters {
  * pendiente). ⭐ Una fuente para la lista y para `workQueue.shipping` del tablero (§19.35.5: «el MISMO cuerpo»).
  */
 function mockLiveAdminShipments(): AdminShipmentDTO[] {
-  return fx.mockAdminShipments.map((s) => {
-    const live = m4ship.mockShipStatusOf(s.id);
-    return sdx.mockDecorateAdminShipment({ ...s, ...(m4ship.mockShipAdminAdditions(s.id) ?? {}), ...(live ? { status: live } : {}) });
-  });
+  return [
+    ...fx.mockAdminShipments.map((s) => {
+      const live = m4ship.mockShipStatusOf(s.id);
+      return sdx.mockDecorateAdminShipment({ ...s, ...(m4ship.mockShipAdminAdditions(s.id) ?? {}), ...(live ? { status: live } : {}) });
+    }),
+    ...mockPickupGuiaRows(), // §CONTACTO §3.3 (opt-in)
+  ];
 }
 
 export async function getAdminShipments(
@@ -2781,6 +2784,8 @@ export async function fetchShipmentLabelPdf(shipmentId: string): Promise<BlobRes
 /** `POST /admin/shipments/:id/label/cancel` (§19.8, operador+): cancelar y re-emitir (o reintentar la cancelación). */
 export async function cancelShipmentLabel(shipmentId: string, reason: string): Promise<CancelShipmentLabelRes> {
   if (!(MOCKS_BUILD && config.useMocks)) return apiRequest<CancelShipmentLabelRes>(`/admin/shipments/${shipmentId}/label/cancel`, { method: 'POST', body: { reason } });
+  const pickupRow = mockVoidPickupRowLabel(shipmentId); // §CONTACTO §3.3
+  if (pickupRow) return delay({ outcome: 'cancelled' as const, shipment: pickupRow });
   return mockSdx(() => {
     const res = sdx.mockCancelLabel(mockLiveAdminRow(shipmentId));
     m4ship.mockSetShipStatus(shipmentId, 'picking');

@@ -4,7 +4,8 @@ import { useTranslations } from 'next-intl';
 
 /** `mailto:` con el folio en el asunto (§CONTACTO §3.4). */
 export function pickupMailto(email: string, subject: string): string {
-  return `mailto:${email}?subject=${encodeURIComponent(subject)}`;
+  // El correo lo escribió el comprador: codificado, para que un `?bcc=` suyo no añada parámetros. La `@` se lee.
+  return `mailto:${encodeURIComponent(email).replace(/%40/g, '@')}?subject=${encodeURIComponent(subject)}`;
 }
 
 /**

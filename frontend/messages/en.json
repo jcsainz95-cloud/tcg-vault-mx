@@ -3658,6 +3658,8 @@
       "whatsappAria": "Message {name} on WhatsApp about order {folio}",
       "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
       "pickupContact": {
+        "guiaSkydropx": "Picked up in person. Press “Void label”, then “Delivered in person”.",
+        "guiaManual": "Picked up in person: the label recorded earlier isn't used. When you hand it over, press “Delivered in person”.",
         "stepPack": "Step 2 of 2 · Pack and hand over in person",
         "unprepareBody": "The marks stay as they are and become editable again. Cards already refunded or with a “To replace” case stay locked: that money or that debt is already out. No card moves. To hand it over you'll have to mark it as prepared again.",
         "here": "Picks up in person",
@@ -4350,6 +4352,9 @@
         "refreshOff": "Skydropx is turned off: tracking isn't refreshed.",
         "cancel": {
           "cta": "Cancel label and buy another",
+          "pickupCta": "Void label",
+          "pickupBody": "It's cancelled in Skydropx and the balance comes back; if Skydropx doesn't return all of it, the difference is recorded as an adjustment in “Finance”. The order isn't cancelled: it goes back to “prepared” so you can hand it over in person. No other label is bought and the customer gets no email for voiding it.",
+          "pickupDone": "Label voided. Hand the order over with “Delivered in person”.",
           "title": "Cancel label {number}?",
           "body": "It's cancelled in Skydropx and the balance comes back; if Skydropx doesn't return all of it, the difference is recorded as an adjustment in “Finance”. The shipment isn't cancelled: it goes back to “prepared” and you buy another label. The customer will get the email with the new label.",
           "reason": "Why you're cancelling it (required)",
@@ -11875,6 +11880,14 @@
     "mockPayAmount": "Pay {amount} (simulated)"
   },
   "addresses": {
+    "pickup": {
+      "phoneHint": "10 digits. We use it to arrange your pickup on WhatsApp.",
+      "manualHint": "Type it as it appears on an electricity or water bill.",
+      "cpNotInCatalog": "We don’t have the neighborhood list for postal code {cp}. If it’s correct, type your neighborhood, municipality and state.",
+      "manualAllIntro": "Type your neighborhood, municipality and state.",
+      "references": "References (optional)",
+      "referencesHint": "Up to {max} characters."
+    },
     "title": "Shipping addresses",
     "add": "Add",
     "emptyTitle": "No addresses",
