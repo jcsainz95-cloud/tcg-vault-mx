@@ -130,8 +130,9 @@ que traer esta rama).
   (`ba5d0cd3`). **SEGUNDA PASADA HECHA sobre `164e7428`: `seguridad-lead` `7d578730` SEGURIDAD APROBADO (0 críticos, altos o medios) y
   CALIDAD APROBADO; `qa` `4d22ef2b` APROBADO CON OBSERVACIONES, sin condiciones (su condición de mirar producción antes del botón quedó LEVANTADA).
   CI de `164e7428`: 51/51 en verde (17:51 UTC). Bajos nuevos al siguiente lote: CT-Q7…CT-Q11 (PENDIENTES).** **PR ABIERTA: jcsainz95-cloud/tcg-vault-mx#209 (2026-12-22 18:06:52 UTC, cabeza `6f8dddc3`, base `production`), con
-  `subscribe_pr_activity` hecho a las 18:07 UTC.** FALTA: vigilarla hasta verde (103 revisiones sobre `6f8dddc3`, ≈30 min), arreglar por el rol
-  dueño lo que salga rojo y avisar al dueño en verde; el botón es suyo. Cuerpo en `/tmp/claude-0/s/336600705582/scratchpad/pr/body_contacto.md`. CON LA PR
+  `subscribe_pr_activity` hecho a las 18:07 UTC.** **EN VERDE: 103/103 sobre `6f8dddc3` a las 18:43 UTC, `mergeable_state: clean`, 0 comentarios; AVISADO el dueño (18:44 UTC). ESPERA SU
+  BOTÓN.** Chequeo propio programado para las 19:21 UTC (`trig_01BY9csqNiNYGTERUeGR3aBL`: PR 209 y CI de las tres ramas subidas). CUANDO LA
+  FUSIONE: desuscribirse, y la siguiente PR es `M5-VIVAS` (urgencia de dinero) si ya pasó compuertas; si no, §LECTURA-2 A. Cuerpo en `/tmp/claude-0/s/336600705582/scratchpad/pr/body_contacto.md`. CON LA PR
   ABIERTA NO SE COMMITEA NADA MÁS EN `claude/contacto-lote1`: las notas siguientes van en una rama de notas propia de la copia principal
   (`claude/notas-…`, nacida con commit propio), que se fusiona en el lote siguiente antes de su PR.
   Residuo aceptado por el
@@ -281,7 +282,7 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-0. Orden vigente (dueño 2026-12-22 15:03 UTC, HECHOS:608; ramas aparte y apiladas, una publicación por lote): §BOVEDA-DIRECCION (PUBLICADO, #208) → §CONTACTO lote 1 (PR #209 abierta 2026-12-22 18:06 UTC; espera CI verde y el botón del dueño) → §LECTURA-2 lote A (`inventario` + tope de `mas_vendido`) → §BITACORA (descarga de la bitácora; dueño 2026-12-22, HECHOS:615; en diseño) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → SPEI-TTL-24 (lote chico, con migración; antes de encender SPEI) → §PISO-DECKS → §LECTURA-2 lotes B a F y resto de huecos de §CONTACTO, alternados; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
+0. Orden vigente (dueño 2026-12-22 15:03 UTC, HECHOS:608; ramas aparte y apiladas, una publicación por lote): §BOVEDA-DIRECCION (PUBLICADO, #208) → §CONTACTO lote 1 (PR #209 EN VERDE 103/103 desde las 18:43 UTC; espera el botón del dueño) → `M5-VIVAS` (urgencia de dinero; en construcción) → §LECTURA-2 lote A (`inventario` + tope de `mas_vendido`) → §BITACORA (descarga de la bitácora; dueño 2026-12-22, HECHOS:615; en diseño) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → SPEI-TTL-24 (lote chico, con migración; antes de encender SPEI) → §PISO-DECKS → §LECTURA-2 lotes B a F y resto de huecos de §CONTACTO, alternados; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
