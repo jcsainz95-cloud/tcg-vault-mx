@@ -35,6 +35,24 @@ que traer esta rama).
   contra Postgres propio: BI-1, 2, 4, 5, 8, 9, 10, 11, 12; aún sin ejecutar) cuando acaben las compuertas de LECTURA, con lo que ratifique el
   `arquitecto` sobre sus tres dudas (fecha y precio de la columna `Pedidos`, «Dada de alta por», tope `NO_ENUM_POR_RUTA` 172→176; pedido a
   las 18:40 UTC). **
+  **REPARTO A LAS 19:25 UTC (qué corre y dónde):**
+  **· §BITACORA: contrato enmendado `ddf10346` (8,157 B): una descarga a la vez (`429 EXPORT_BUSY` + `Retry-After: 10`), tope sobre todo lo
+  cargado, BI-13..BI-15, BI-8 con IP rotada; entran BI-S2, BI-Q1, BI-Q2; deuda BI-S3 y censo `IVA-12(b)`. Copia del lote = `5470780f`
+  (fusioné notas). `backend` a722f15d8fd106dfd CORRIGE con base propia (59000-59999) en la copia del lote; `frontend` a039210b7ce39a75f añade
+  el reintento ante `EXPORT_BUSY` en SU copia (`agent-a039210b7ce39a75f`, adelantada por mí a `5470780f`). AL VOLVER LOS DOS: fusionar la
+  copia del panel en la del lote, subir `claude/bitacora-lote1` (el CI de `21e39a41` iba 48 verdes y 2 en curso a las 19:24), y lanzar `qa`
+  (1.ª pasada) ∥ delta de `seguridad-lead` a0b003945dfde3634.**
+  **· `M5-VIVAS`: `seguridad-lead` a3be26a8b69ac61de = SEGURIDAD APROBADO, CALIDAD APROBADO CON OBSERVACIONES (`b84cc54f` en la copia, sin
+  subir). MV-S2 MEDIO «no bloquea» (frontend + arquitecto, 2027-01-31): un detalle por cada `aceptada` y se repiten en cada acción; pasadas
+  300/min hay 429 en las fichas (no en la lista ni en «Por pagar»). Bajos MV-S1 (empate de `createdAt`, backend), MV-S3 (alta+baja durante
+  la lectura, backend), MV-S4 y MV-S5 (frontend). `qa` a549550e036c18b3e EN CURSO con pila real (le pasé las dos mediciones que pide
+  seguridad). AL VOLVER `qa`: UNA pasada del `arquitecto` con MV-S2 y lo que salga; decidir con el dueño si se publica antes o después de
+  corregir MV-S2 (regla HECHOS:305: medios antes de publicar; pero el lote es urgencia de dinero y hoy producción está peor).**
+  **· §LECTURA-2 A: `qa` a669cf4433cc4870d = APROBADO CON OBSERVACIONES (`ca681481` en la copia; bajas L2-Q1, L2-Q2, L2-Q3 previa).
+  `arquitecto` aa7a3aad74e856c4a EN CURSO: una pasada con L2-S1 (turno también para `cursor`) y L2-Q1. Luego `backend` aa6395949b03c7f1a y
+  deltas. CI de `83aee691` terminó 49 verdes y 2 rojos AJENOS (`measurement-e2e (on)` y su agregado; fila `E2E-MED-LOAD`).**
+  **· SPEI-PANTALLA `5ae76eb4` y `M5-VIVAS` `7d1d16d9`: CI corriendo (≈19:45). PR #209 abierta, en verde, sin comentarios (19:24 UTC).
+  Chequeo propio programado ≈19:52 UTC.**
   **§BITACORA, 19:21 UTC: `seguridad-lead` a0b003945dfde3634 sobre `21e39a41` = SEGURIDAD APROBADO CON CONDICIONES, CALIDAD APROBADO CON
   OBSERVACIONES (commit `a9f1fc7c` en la copia, STATUS 135 líneas, SIN SUBIR para no cancelar el CI de `21e39a41`, que iba 47 verdes y 3 en
   curso a las 19:19). BI-S1 MEDIO (backend): sin tope de descargas a la vez (20,000 piezas: memoria 192 → 514/925/1,402/2,118 MB con
