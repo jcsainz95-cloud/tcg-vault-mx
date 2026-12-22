@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ReactNode } from 'react';
 import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { renderWithProviders } from '@/test/render';
-import { M5View } from './M5View';
+import { M5View, M5_STATUS_TAB } from './M5View';
 import es from '../../../../../../messages/es.json';
 import en from '../../../../../../messages/en.json';
 import * as api from '@/lib/api';
@@ -117,15 +117,15 @@ describe('§M5-VIVAS', () => {
   }, 20_000);
 
   it('MV-4: la suma de los cuatro contadores es el `total` de `live=true`', async () => {
-    const statuses: SellRequestStatus[] = [
-      'cotizada', 'ofertada', 'aceptada', 'en_transito', 'recibida', 'verificacion', 'aprobada',
-      'pagada', 'rechazada', 'abandonada', 'expirada',
-    ];
+    // Los 11 del contrato, derivados del mapa total (`Record<SellRequestStatus, …>`): aquí no se transcribe ninguna lista.
+    const statuses = Object.keys(M5_STATUS_TAB) as SellRequestStatus[];
+    expect(statuses).toHaveLength(11);
     const rows = Array.from({ length: 44 }, (_, i) => row(i, statuses[i % statuses.length]));
     server(() => rows);
     renderWithProviders(<M5View />, 'es');
     await loaded(28);
-    expect(counts()).toEqual([4, 12, 8, 4]);
+    const live = rows.filter((r) => !r.isTerminal);
+    expect(counts()).toEqual(OP.map((tab) => live.filter((r) => M5_STATUS_TAB[r.status] === tab).length));
   });
 
   it('MV-5: cerradas más nuevas que una viva no la desplazan', async () => {
