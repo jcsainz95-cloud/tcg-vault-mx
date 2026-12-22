@@ -84,6 +84,12 @@ que traer esta rama).
   `claude/contacto-lote1` (`ba5d0cd3`); PENDIENTE en la copia de SPEI (cuando termine su CI sobre `baba6ed0`) y en la de LECTURA (cuando
   `seguridad-lead` deje de medir ahí). `claude/exciting-mayer-kcarzm` queda fusionada: no se le empuja nada (no apuntar ramas a la cabeza de
   `production`). Las PR siguientes salen de sus ramas aparte, una por publicación.
+- **§LECTURA-2 lote A, 18:45 UTC: `seguridad-lead` `0cdf03f5` (local, sin subir) = SEGURIDAD APROBADO CON CONDICIONES por L2-S1 MEDIO (las
+  páginas con `cursor` no toman turno: 40 a la vez con 20,000 piezas agotan el pool y tumban peticiones ajenas). SE ARREGLA ANTES DE PUBLICAR
+  (HECHOS:305). ESPERAR a que `qa` a669cf4433cc4870d termine su primera pasada (nadie construye encima) → UNA pasada del `arquitecto`
+  aa7a3aad74e856c4a con todo lo que salga (contrato §6) → `backend` aa6395949b03c7f1a → delta de `seguridad-lead` + `qa`. CI de `83aee691`:
+  47 verdes, 1 roja AJENA (`measurement-e2e (on)`, intermitente conocido `E2E-MED-LOAD`, ahora también en inglés); sin re-run porque la rama
+  recibirá commits. Hueco pesado libre usado para la FASE 2 de `backend` §BITACORA (a722f15d8fd106dfd, puertos 59000-59999, desde 18:45 UTC).**
 - **§LECTURA-2 lote A, AL DÍA (18:23 UTC): ronda de corrección HECHA por `backend` (`cb567083`, `ac1dba85`, `83aee691`; sin migración) y rama
   `claude/lectura2-a` SUBIDA en `83aee691` a las 18:22 UTC (censo y tope de documentos verdes; contiene `164e7428`). FALTA: mirar su CI (≈18:55
   UTC) → `qa` a669cf4433cc4870d (primera pasada, puertos 56000-56999) + delta de `seguridad-lead` af23888c8dcbc8d79 (57000-57999), AMBOS EN CURSO desde las 18:24 UTC →
