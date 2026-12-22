@@ -54,8 +54,14 @@ que traer esta rama).
   `orders/guest-contact-snapshot.ts:6` + `guest-checkout.service.ts:1152-1176`; `frontend` (a5ab35803b46ffcfb): `lib/api/shipments-in-person.ts:14-16`,
   `admin/m4/ShipmentsQueue.tsx:332-378`, `checkout/GuestCheckoutForm.tsx:325-406`, `lib/person-name/validate.ts:34,52`,
   `components/domain/PhoneGateForm.tsx:64-68`, `admin/m4/PickupNoData.tsx:7`; `devops`: baseline del censo (`mockOnly` 192→194, justificado por `qa`).
-  DESPUÉS: segunda pasada de `qa` y `seguridad-lead` → PR cuando la 208 ya esté fusionada. CI completo de la rama sobre el código de `cfea7a01`: NO
-  MEDIDO todavía (la corrida anterior se canceló; corre con el push de las 17:1x UTC): mirar `sdx-d2d-orphans` e `ids-stamped-ingest` (CT-LOCAL).
+  **Ronda de corrección (17:07 UTC →): `frontend` `dc7537f0` LISTO (19 archivos; su informe: vitest 1678/1678 + 460/460, `e2e/contacto.spec.ts` 16/16, `tsc`
+  y lint 0; orquestador 89/89 de nombre, `mailto` y puerta) y rematando los textos de «Anular guía» en un retiro (contrato `712f0fa5`); `backend`
+  construyendo (archivos sin commitear en `backend/`; base propia en `/var/tmp/be-contacto-pg`, puertos 56000-56999), con el añadido `CI-AZAR-GA`
+  (solo prueba).** Contrato de la ronda: `9f38d9e4` + `da3561f3` + `712f0fa5` (106 líneas, 15,287 B). La rama ya trae `production` (`ba5d0cd3`).
+  DESPUÉS: `devops` regenera el baseline del censo (`mockOnly` 194 en 46 ficheros; esta ronda no añadió guardas) → segunda pasada de `qa` y
+  `seguridad-lead` → PR a `production` (la 208 ya está publicada: es la siguiente). **CI del código de §CONTACTO, medido en la rama apilada
+  `claude/lectura2-a` (`184119d7`, 17:23 UTC): integración 1/2 VERDE (157 suites, 2424/2424; pasan `contacto-recoger`, `lak-spei`, `sdx-d2d-orphans`
+  e `ids-stamped-ingest` ⇒ CT-LOCAL es del entorno local) y 2/2 con UN rojo por azar (`CI-AZAR-GA`, 3223/3224); `frontend-e2e` verde.**
 - **SPEI-PANTALLA: rama `claude/spei-pantalla`, cabeza subida `baba6ed0` = servidor y pantallas YA UNIDOS (copia del lote
   `.claude/worktrees/agent-a34133f5f450045e0`, rama local `worktree-agent-a34133f5f450045e0`; se sube con `git -C <copia> push origin
   HEAD:claude/spei-pantalla`).** Hallazgo comprobado en el código: «Reanudar pago» sobre un pedido SPEI pendiente lo CANCELA al pagar con tarjeta (la
