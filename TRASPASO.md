@@ -148,7 +148,7 @@ que traer esta rama).
   Duda para el `arquitecto` (no bloquea): sin movimientos omite `createdBy` también al súper-admin (coherente con `createdBy?`).
   Falta el panel (`frontend` a2c7904e8089a74c0, en curso); luego unir, subir `claude/folio-ficha`, CI y compuertas. El hueco pesado 2
   queda RESERVADO para esas compuertas (van antes que las de SPEI-PANTALLA).**
-  **· REPARTO A LAS 21:38 UTC (manda sobre lo anterior de este bloque).**
+  **· REPARTO A LAS 21:37 UTC (manda sobre lo anterior de este bloque).**
   **(1) `DEPS-DOMUTILS` = RUTA CRÍTICA (sin ella NINGUNA rama da verde). El alcance de 2 archivos fue RECHAZADO por `backend`
   a8002c000352d276f (medido por él): el `override` `domutils ^4.1.2` deja 0 altas pero ROMPE `cheerio` (`adapter.isTag is not a
   function`; 7 suites rojas); `cheerio` 1.2.0 y `css-select` 6/7 tampoco sirven; y subir versión NO cierra el hueco real (con 5,000
@@ -157,7 +157,7 @@ que traer esta rama).
   (`backend/src/jobs/scheduler.service.ts:337`) y a petición del admin; tope 3 MB y 10 s de descarga
   (`backend/src/modules/decks-meta/limitless.config.ts:59-60`); sin tope de profundidad ni de tiempo de análisis; para abusarlo hay que
   controlar la respuesta de Limitless. El correo NO usa la cadena afectada (el adaptador nunca manda `react`:
-  `resend-mail.adapter.ts:24-43`). PLAN AUTORIZADO POR MÍ 21:33 UTC (mismo agente, misma copia `deps-seguridad`): quitar `cheerio`;
+  `resend-mail.adapter.ts:24-43`). PLAN AUTORIZADO POR MÍ entre las 21:31 y las 21:35 UTC (mismo agente, misma copia `deps-seguridad`): quitar `cheerio`;
   `parse5` directa; reescribir `limitless-html.parser.ts` (380 líneas, 6 `load`) con tope de profundidad y de nodos; `resend` NO se sube
   (4.8.0 idéntica) y su cadena se cierra con `override domutils ^4.1.2`; `semver@^7` → `^7.8.6`; reescribir la guarda
   `backend/test/parse5-solo-esm.spec.ts` (su sujeto era cheerio). Criterios DD-1…DD-7 en mi mensaje (auditoría rc=0, equivalencia
@@ -178,7 +178,7 @@ que traer esta rama).
   máquina a carga 7-10; 5/5 con 1 proceso de CPU al lado; 0/5 con 3 `yes` + `pgbench` (lentitud sostenida del listado con caché: p95
   847-1484 ms; no es una muestra suelta y no se aflojó nada); mutación roja (p95 2200 ms). Falta: mirar su CI (dará rojo `npm-audit`
   hasta DEPS), revisión corta de `qa` y PR propia DESPUÉS de DEPS.**
-  **(4) SPEI-PANTALLA: compuerta `qa` acd1eba766d15228a EN CURSO desde 21:37 UTC (hueco pesado 1: `/var/tmp/qa-spei-pg`, puertos
+  **(4) SPEI-PANTALLA: compuerta `qa` acd1eba766d15228a EN CURSO desde ≈21:36 UTC (hueco pesado 1: `/var/tmp/qa-spei-pg`, puertos
   57000-57999; mide sobre su propio `git archive 5ae76eb4`). El contrato vive en la copia de SPEI
   (`docs/API_CONTRACT_SPEI_PANTALLA.md`, 8,100 B), NO en la rama de notas. El censo lo subió el commit `20f206d7` (un agente, 17:52
   UTC): le pedí a `qa` juzgar si está justificado. Su `seguridad-lead` va después de las compuertas de DEPS y FOLIO.**
