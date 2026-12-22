@@ -520,6 +520,26 @@ que traer esta rama).
   SPQ-8, SPQ-9 entran; SPS-4 y SPQ-7 a `SPEI-BAJOS`). DESPUÉS: commit mío del contrato en la copia de SPEI ⇒ `backend` en copia
   NUEVA creada por mí desde esa cabeza (`.claude/worktrees/spei-be`, rama `claude/spei-be`) ∥ `frontend` a34133f5f450045e0 en la
   copia de SPEI ⇒ unir ⇒ deltas de las dos compuertas. Prioridad de huecos pesados: primero los deltas de FOLIO-FICHA.**
+  **· 23:50 UTC, SPEI-PANTALLA EN RONDA DE CORRECCIÓN: contrato enmendado por el `arquitecto` a8659119a5c180d15 = commit mío
+  `7eec5b9a` en la copia de SPEI (78 líneas, 12,231 B; tope de ESE anexo 12,288 B; `check-doc-size` rc=0; leí el diff entero).
+  Decisiones: (A) SPS-1 ⇒ EL INVITADO YA NO CORRIGE DATOS: con SPEI vigente, si cambia nombre, celular, calle, colonia, referencia
+  o CP ⇒ `409 PAYMENT_IN_PROGRESS`, mismo cuerpo, 0 escrituras (SP-22); datos iguales ⇒ `200 reused`. Salen SP-12 y SP-15 y SP-14
+  se reduce (ya no hay corrección que compita con el pago): NO es recorte por espacio, es consecuencia de A (comprobado en el
+  diff; P-SP-1/2/3 siguen en las líneas 76-78). El arquitecto leyó que la CUENTA nunca tuvo corrección en este flujo
+  (`orders.service.ts:1937-1941`). (B) SP-23: `session` no llama a Stripe dentro de la transacción. (C) SPQ-6 ⇒ SP-24: `/pedido`
+  sin pagar nunca dice que está pagado; textos es/en para esperando, parcial, vencido, cancelado y pendiente con tarjeta;
+  «TOTAL PAGADO» solo con `paidAt`, si no «TOTAL DEL PEDIDO». (D) ENTRAN SPS-3 (SP-25), SPQ-8 (SP-26), SPQ-9 (SP-27) y SPS-5
+  (SP-28: `/pedido` con `Referrer-Policy: no-referrer` y `Cache-Control: no-store`). DEUDA antes de encender SPEI (máx.
+  2027-01-05): SPS-4 y SPQ-7 (backend, con `SPEI-TTL-24`), resto de `PEDIDO-SIN-PAGAR` (detalle con cuenta «EN TU BÓVEDA»,
+  frontend) y `SPEI-CORREO-REINTENTO`. Queda una mención vieja a «corregir datos» en el apartado «Invitado» (línea 16): inocua.
+  EN CURSO: `backend` NUEVO a8a9a99fa8fa0a580 en la copia creada por mí `/home/user/tcg-vault-mx/.claude/worktrees/spei-be` (rama
+  local `claude/spei-be` desde `7eec5b9a`; base `/var/tmp/be-spei-pg`, puertos 56000-56999): SP-22, 23, 25 y 27; además le pedí
+  MEDIR (sin cambiar) qué pasa con CUENTA + SPEI vigente + otra dirección de entrega (`isSameCheckout` no compara la entrega): si
+  reusa en silencio con la dirección vieja, va al `arquitecto`. FALTA LANZAR (cuando haya hueco pesado): `frontend`
+  a34133f5f450045e0 en la copia de SPEI con la instrucción literal «Haz SP-24 (`PublicOrderTracking.tsx:151,257`), SP-26 y SP-28
+  (`next.config.mjs:329`), es/en, con pruebas.» DESPUÉS: unir `claude/spei-be` en la copia de SPEI, subir, deltas (`qa`: SP-22,
+  24, 26 a 28 y SP-7, 14, 16, 19 sin regresión; `seguridad-lead`: SP-22, 23, 25 y 28). Pesados ahora: `frontend` FOLIO +
+  `backend` SPEI = 2 (tope).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
