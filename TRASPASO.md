@@ -23,7 +23,14 @@ que traer esta rama).
   unitarias 35/35 con rojo previo 31/31 y 8/8 mutaciones rojas; `tsc` necesitó `--max-old-space-size=4096`). FALTA su FASE 2 (integración
   contra Postgres propio: BI-1, 2, 4, 5, 8, 9, 10, 11, 12; aún sin ejecutar) cuando acaben las compuertas de LECTURA, con lo que ratifique el
   `arquitecto` sobre sus tres dudas (fecha y precio de la columna `Pedidos`, «Dada de alta por», tope `NO_ENUM_POR_RUTA` 172→176; pedido a
-  las 18:40 UTC). DESPUÉS: unir `0c8bc085`+fase 2 y `71f23348` sobre la rama de notas en `claude/bitacora-lote1` → CI → compuertas.**
+  las 18:40 UTC). **
+  **§BITACORA, AL DÍA (18:43 UTC): contrato cerrado (`bf8390bd` + línea de visibilidad; 8,123 B): fecha de PAGO y precio cobrado en la
+  columna `Pedidos`. `backend` `813f5f83` (unitarias 36/36). LOTE UNIDO por mí en la copia de `backend`
+  (`.claude/worktrees/agent-a722f15d8fd106dfd`): fusiones limpias `24cc7a67` (rama de notas) y `f3d2a664` (panel `71f23348`); censo y tope de
+  documentos verdes; 27 archivos frente a la rama de notas, 0 de `prisma/`. SUBIDO como `claude/bitacora-lote1` = `f3d2a664` a las 18:42 UTC:
+  su CI (≈19:15 UTC) es la PRIMERA ejecución de `inventory-log.e2e-spec.ts` contra Postgres. FALTA: mirar ese CI; fase 2 local de `backend`
+  a722f15d8fd106dfd (rojo previo de integración y suite completa) cuando haya hueco pesado; luego `qa` + `seguridad-lead` (zona
+  `inventory`); PR después de `M5-VIVAS` (BI-2 depende de él).**
 - **URGENTE, DOBLE VENTA DEL CHESPIN (dueño 2026-12-22 ≈17:57 UTC, HECHOS:614; PENDIENTES `INV-CHESPIN-2`):** el Chespin 058 (ME: Mega Evolution
   Promo, holo) se vendió el 13 y el 21 de diciembre; el dueño dice que solo tenía uno. La Nidorina 101 repite el patrón. Medido solo con ventas
   (conector de lectura) y la ficha pública (0 piezas hoy). El orquestador NO puede ver el historial de piezas (rol de operador o súper-admin).
