@@ -27,7 +27,7 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 
 **Precio (venta)**
 - Precio **puro por valor de mercado** (§N): una curva por eje de dinero; rareza y acabado ya no fijan precio.
-- **Piso MX$25**; publicar al piso cuando el mercado cae debajo aplica **solo a ex y Double Rare** (resto se retiene).
+- **Piso MX$25**; publicar al piso cuando el mercado cae debajo aplica **solo a ex y Double Rare** (resto se retiene). **§PISO-DECKS** (`API_CONTRACT_PISO_DECKS.md`; qa + seg.): decks publicados, mín. MX$23 visibles; precio a mano manda.
 - Precio exhibido **con IVA dentro** (dial de traslación, arranca 100 %); **ninguna pantalla apila IVA** encima y
   **no se rotula** «IVA incluido» junto al precio.
 - El precio exhibido se calcula **una vez al día**; **se cobra el precio que el cliente vio**.
