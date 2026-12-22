@@ -36,6 +36,8 @@ que traer esta rama).
   `arquitecto` sobre sus tres dudas (fecha y precio de la columna `Pedidos`, «Dada de alta por», tope `NO_ENUM_POR_RUTA` 172→176; pedido a
   las 18:40 UTC). **
   **REPARTO A LAS 19:25 UTC (qué corre y dónde):**
+  **· §BITACORA, panel LISTO: `frontend` `6422ed9f` en su copia (reintento ante `429 EXPORT_BUSY`, lee `error.code` y `Retry-After`; toca
+  `lib/api-client.ts`; rojo previo 8/9, 163/163). Falta `backend`; luego fusionar la copia del panel en la del lote.**
   **· §BITACORA: contrato enmendado `ddf10346` (8,157 B): una descarga a la vez (`429 EXPORT_BUSY` + `Retry-After: 10`), tope sobre todo lo
   cargado, BI-13..BI-15, BI-8 con IP rotada; entran BI-S2, BI-Q1, BI-Q2; deuda BI-S3 y censo `IVA-12(b)`. Copia del lote = `5470780f`
   (fusioné notas). `backend` a722f15d8fd106dfd CORRIGE con base propia (59000-59999) en la copia del lote; `frontend` a039210b7ce39a75f añade
@@ -46,8 +48,13 @@ que traer esta rama).
   subir). MV-S2 MEDIO «no bloquea» (frontend + arquitecto, 2027-01-31): un detalle por cada `aceptada` y se repiten en cada acción; pasadas
   300/min hay 429 en las fichas (no en la lista ni en «Por pagar»). Bajos MV-S1 (empate de `createdAt`, backend), MV-S3 (alta+baja durante
   la lectura, backend), MV-S4 y MV-S5 (frontend). `qa` a549550e036c18b3e EN CURSO con pila real (le pasé las dos mediciones que pide
-  seguridad). `arquitecto` NUEVO afa1ffedf4f68a871 (19:26 UTC) escribe YA la regla de MV-S2 en `docs/API_CONTRACT_M5_VIVAS.md` (copia
-  principal; medir ≤ 4,096 B y commitear; NO fusionar notas en la copia del lote hasta que acabe `qa`). AL VOLVER `qa`: `frontend`
+  seguridad). REGLA DE MV-S2 ESCRITA Y COMMITEADA (`arquitecto` afa1ffedf4f68a871; `docs/API_CONTRACT_M5_VIVAS.md` 3,600 B, regla 8, MV-10,
+  MV-11): pintar «Con el vendedor» NO pide detalles; botón «Opciones de guía» / «Label options» que lo pide, una ficha abierta a la vez; del
+  detalle solo `inboundLabelOptions` y `labelAlert.canRelease` (hoy `{...req, ...detail.data}` pisa la fila). CAMBIA EL FLUJO DEL DUEÑO (un
+  clic más por solicitud que necesita guía): PREGUNTADO al dueño a las 19:28 UTC si lo acepta («Acepto el clic» / «Que salgan solas»). SIN
+  RESPUESTA cuando acabe `qa` ⇒ se aplica la regla 8 (HECHOS:305) y se dice en la PR. Si responde «Que salgan solas»: `arquitecto` cambia la
+  regla a carga automática acotada (p. ej. solo fichas visibles y, tras una acción, solo la afectada). NO fusionar notas en la copia del lote
+  hasta que acabe `qa`. Instrucción lista para `frontend` en el informe del arquitecto (regla 8, MV-10, MV-11, dos pruebas de MV-S4). AL VOLVER `qa`: `frontend`
   ab6781cd8764b7b0b corrige MV-S2 y lo que salga, y deltas; decidir con el dueño si se publica antes o después de
   corregir MV-S2 (regla HECHOS:305: medios antes de publicar; pero el lote es urgencia de dinero y hoy producción está peor).**
   **· §LECTURA-2 A: `qa` a669cf4433cc4870d = APROBADO CON OBSERVACIONES (`ca681481` en la copia; bajas L2-Q1, L2-Q2, L2-Q3 previa).
