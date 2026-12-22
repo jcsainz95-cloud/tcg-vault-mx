@@ -286,9 +286,8 @@ export const NO_ENUM_POR_RUTA: readonly string[] = [
   'GET /lectura/mas-vendido::from',
   'GET /lectura/mas-vendido::to',
   'GET /lectura/mas-vendido::limit',
-  // §LECTURA-2 lote A (API_CONTRACT_LECTURA_2 §4; ⚠️ PENDIENTE de ratificar): texto libre, bandera, enteros acotados y cursor opaco.
+  // §LECTURA-2 lote A (API_CONTRACT_LECTURA_2 §4, ratificado): texto libre, enteros acotados y cursor opaco.
   'GET /lectura/inventario::texto',
-  'GET /lectura/inventario::sinCosto',
   'GET /lectura/inventario::diasMin',
   'GET /lectura/inventario::disponiblesMax',
   'GET /lectura/inventario::limit',

@@ -91,6 +91,7 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
     await h.prisma.order.deleteMany({ where: { orderNumber: { startsWith: 'L2-INV-' } } });
     await h.prisma.inventoryItem.deleteMany({ where: { id: { in: items } } });
     await h.prisma.priceReference.deleteMany({ where: { cardId: { in: cards } } });
+    await h.prisma.cardProduct.deleteMany({ where: { cardId: { in: cards } } });
     await h.prisma.costFloorSku.deleteMany({ where: { skuKey: { in: cards.map((c) => `${c}|raw|normal|en|`) } } });
     await h.prisma.card.deleteMany({ where: { id: { in: cards } } });
     await h.prisma.cardSet.deleteMany({ where: { externalId: { startsWith: PREFIX } } });
@@ -322,7 +323,8 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
       expect(sum((r) => r.costo.netoCents ?? 0)).toBe(t.costoNetoCents);
       expect(sum((r) => r.costo.piezasSinCosto)).toBe(t.piezasSinCosto);
       expect(sum((r) => r.venta.disponibleCents ?? 0)).toBe(t.ventaCents);
-      expect(sum((r) => (r.mercado.cents ?? 0) * r.disponibles)).toBe(t.mercadoCents);
+      expect(sum((r) => r.mercado.totalCents ?? 0)).toBe(t.mercadoCents);
+      expect(sum((r) => r.mercado.piezasSinMercado)).toBe(t.piezasSinMercado);
       if (orden === 'costo') expect(seen[seen.length - 1].costo.totalCents).toBeNull();
       if (orden === 'disponibles') expect(seen.map((r) => r.disponibles)).toEqual([...seen.map((r) => r.disponibles)].sort((a, b) => a - b));
       if (orden === 'dias') expect(seen.map((r) => r.dias.max)).toEqual([...seen.map((r) => r.dias.max)].sort((a, b) => b - a));
@@ -339,6 +341,29 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
       const res = await inv(bad);
       expect([bad, res.status, res.body.error?.code]).toEqual([bad, 400, 'VALIDATION_ERROR']);
     }
+    await cleanup();
+  });
+
+  it('§3/§5: `version` legible desde CardProduct real y sin filas gemelas; `sinCosto` fuera del conjunto ⇒ 400 con allowed', async () => {
+    const set = await mkSet('version');
+    const card = await mkCard(set.id, 'Versiones');
+    const base = 880_000_000 + (Date.now() % 1_000_000) * 10;
+    const product = async (n: number, kind: string, name: string, extra: Record<string, unknown> = {}) => {
+      await h.prisma.cardProduct.create({ data: { cardId: card.id, tcgplayerProductId: base + n, kind, name, ...extra } as never });
+      await mkPiece(card.id, { cardProductId: base + n });
+    };
+    await mkPiece(card.id);
+    await product(1, 'set_base', 'Versiones');
+    await product(2, 'stamped', 'Versiones (liga)', { stampType: 'league' });
+    await product(3, 'variant', 'Versiones (Master Ball)', { pattern: 'master_ball', patternLabel: 'Master Ball' });
+    await product(4, 'promo', 'Versiones - 001');
+    await product(5, 'deck_exclusive', 'Versiones (Deck)');
+    const body = await ok(bySet('INV-L2 version'));
+    expect(body.filas.map((f) => `${f.version}×${f.disponibles}`).sort()).toEqual(
+      ['null×2', 'LIGA · Promo de Liga — sello de la Liga×1', 'Master Ball×1', 'Promo · Versiones - 001×1', 'Deck Exclusive · Versiones (Deck)×1'].sort(),
+    );
+    const bad = await inv('sinCosto=si');
+    expect([bad.status, bad.body.error.details]).toEqual([400, { field: 'sinCosto', allowed: ['true', 'false'] }]);
     await cleanup();
   });
 

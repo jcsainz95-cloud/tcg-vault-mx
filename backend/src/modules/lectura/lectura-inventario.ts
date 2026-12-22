@@ -9,12 +9,14 @@ import type { CardLanguage, Finish, InventoryStatus, OwnershipStatus, OwnerType,
 import { toMexicoCityDateKey } from '../../common/business-days';
 import { BusinessException } from '../../common/business.exception';
 import { parseEnumFilter } from '../../common/enum-filter';
+import { versionInternalLineOf } from '../../common/card-version';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { daysBetween } from '../sales-analytics/sales-period';
 
 export const INVENTARIO_TIPOS = ['todo', 'cartas', 'sellado'] as const;
 export const INVENTARIO_ORDENES = ['dias', 'disponibles', 'costo', 'nombre'] as const;
 export type InventarioOrden = (typeof INVENTARIO_ORDENES)[number];
+export const INVENTARIO_SIN_COSTO = ['true', 'false'] as const;
 export const INVENTARIO_TEXTO_MAX = 80;
 export const INVENTARIO_CURSOR_MAX = 500;
 export const INVENTARIO_LIMIT_DEFAULT = 50;
@@ -22,6 +24,8 @@ export const INVENTARIO_LIMIT_MAX = 100;
 /** §6: precio y mercado se piden en lotes de a lo más estas piezas. */
 export const INVENTARIO_BATCH = 500;
 const NOMBRE_CURSOR_CHARS = 60;
+/** Tope del nombre YA escapado como JSON dentro del cursor: con él, ningún nombre lleva el cursor más allá de `INVENTARIO_CURSOR_MAX`. */
+const NOMBRE_CURSOR_BYTES = 200;
 
 // ── Universo (§2) ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -65,6 +69,7 @@ export const LIGHT_SELECT = {
   reservedByOrderId: true,
   card: { select: { name: true, number: true, set: { select: { name: true } } } },
   sealedProduct: { select: { name: true, set: { select: { name: true } } } },
+  cardProduct: { select: { kind: true, name: true, stampType: true, stampLabel: true, pattern: true, patternLabel: true } },
 } as const satisfies Prisma.InventoryItemSelect;
 
 export type LightPiece = Prisma.InventoryItemGetPayload<{ select: typeof LIGHT_SELECT }>;
@@ -113,11 +118,7 @@ export function parseInventarioQuery(q: InventarioRawQuery): InventarioQuery {
     if (typeof q.texto !== 'string' || [...q.texto].length > INVENTARIO_TEXTO_MAX) throw bad('texto', `texto must be at most ${INVENTARIO_TEXTO_MAX} characters`);
     texto = q.texto.trim();
   }
-  let sinCosto = false;
-  if (!blank(q.sinCosto)) {
-    if (q.sinCosto !== 'true' && q.sinCosto !== 'false') throw bad('sinCosto', 'sinCosto must be true or false');
-    sinCosto = q.sinCosto === 'true';
-  }
+  const sinCosto = parseEnumFilter('sinCosto', q.sinCosto, INVENTARIO_SIN_COSTO) === 'true';
   let cursor: string | null = null;
   if (!blank(q.cursor)) {
     if (typeof q.cursor !== 'string' || q.cursor.length > INVENTARIO_CURSOR_MAX) throw bad('cursor', 'invalid cursor');
@@ -137,13 +138,29 @@ export function parseInventarioQuery(q: InventarioRawQuery): InventarioQuery {
 
 // ── Grano (§3) ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * §3: el `cardProductId` distingue versión solo si es liga, patrón, promo o Deck Exclusive; otro (set base, «other», alterno sin
+ * patrón) es la MISMA carta que sin él. `version` es legible y nunca un código.
+ */
+function versionOf(p: LightPiece): { productId: number | null; label: string | null } {
+  const c = p.cardProduct;
+  if (c != null) {
+    const productId = p.cardProductId;
+    if (c.kind === 'stamped') return { productId, label: versionInternalLineOf({ language: 'en', stampType: c.stampType, stampLabel: c.stampLabel })!.replace(/^EN · /, '') };
+    if (c.kind === 'variant' && c.pattern != null) return { productId, label: c.patternLabel ?? c.name };
+    if (c.kind === 'promo') return { productId, label: `Promo · ${c.name}` };
+    if (c.kind === 'deck_exclusive') return { productId, label: `Deck Exclusive · ${c.name}` };
+  }
+  return { productId: null, label: null };
+}
+
 export function groupKeyOf(p: LightPiece): string {
   if (p.productType === 'sealed') {
     const product = p.sealedProductId != null ? `p:${p.sealedProductId}` : p.tcgplayerProductId != null ? `t:${p.tcgplayerProductId}` : JSON.stringify(['n', p.cardId, p.sealedProductName]);
     return JSON.stringify(['sealed', product, p.sealedCondition, p.language]);
   }
-  if (p.productType === 'graded') return JSON.stringify(['graded', p.cardId, p.finish, p.gradingCompany, p.gradeValue, p.language, p.cardProductId]);
-  return JSON.stringify(['raw', p.cardId, p.finish, p.rawCondition, p.language, p.cardProductId]);
+  if (p.productType === 'graded') return JSON.stringify(['graded', p.cardId, p.finish, p.gradingCompany, p.gradeValue, p.language, versionOf(p).productId]);
+  return JSON.stringify(['raw', p.cardId, p.finish, p.rawCondition, p.language, versionOf(p).productId]);
 }
 
 /** «Sin costo» (§5): `NULL`, o `0` que nadie confirmó. Un regalo (`0` con `costExplicit`) es costo conocido 0. */
@@ -189,6 +206,7 @@ export interface Group {
   nombre: string;
   numero: string | null;
   set: string;
+  version: string | null;
   disponibles: number;
   disponiblesPublicadas: number;
   apartadas: number;
@@ -235,6 +253,7 @@ export function buildGroups(pieces: readonly LightPiece[], today: string): Group
       nombre: pieceDisplayIdentityOf(rep).name,
       numero: sealed ? null : rep.card.number,
       set: (sealed ? rep.sealedProduct?.set.name : undefined) ?? rep.card.set.name,
+      version: sealed ? null : versionOf(rep).label,
       disponibles,
       disponiblesPublicadas: publicadas,
       apartadas,
@@ -271,9 +290,21 @@ export interface SortPos {
   k: string;
 }
 
+/** El nombre que ordena y viaja en el cursor: acotado en caracteres Y en bytes ya escapados (`\u0001` ocupa 6). */
+function cursorName(nombre: string): string {
+  let out = '';
+  let bytes = 0;
+  for (const ch of [...fold(nombre)].slice(0, NOMBRE_CURSOR_CHARS)) {
+    bytes += Buffer.byteLength(JSON.stringify(ch), 'utf8') - 2;
+    if (bytes > NOMBRE_CURSOR_BYTES) break;
+    out += ch;
+  }
+  return out;
+}
+
 export function sortPosOf(g: Group, orden: InventarioOrden): SortPos {
   const s: SortValue =
-    orden === 'dias' ? g.dias.altaMasAntigua : orden === 'disponibles' ? g.disponibles : orden === 'costo' ? g.costo.totalCents : [...fold(g.nombre)].slice(0, NOMBRE_CURSOR_CHARS).join('');
+    orden === 'dias' ? g.dias.altaMasAntigua : orden === 'disponibles' ? g.disponibles : orden === 'costo' ? g.costo.totalCents : cursorName(g.nombre);
   return { s, k: g.keyHash };
 }
 
@@ -375,12 +406,25 @@ export function ventaBlockOf(g: Group, facts: Facts) {
   };
 }
 
-export function rowOf(g: Group, facts: Facts, version: string | null) {
+/**
+ * §5 `mercado`: `totalCents` = Σ de las piezas CON referencia (Σ filas = `totales`); `cents` = unitario solo si todas ellas
+ * coinciden; `fecha` = la de la pieza más vieja con referencia. Ninguna con referencia ⇒ los tres `null`.
+ */
+export function marketBlockOf(g: Group, facts: Facts) {
+  const known = g.pieces.flatMap((p) => facts.get(p.id)?.market ?? []);
+  const same = known.every((m) => m.cents === known[0].cents);
+  return {
+    cents: known.length > 0 && same ? known[0].cents : null,
+    fecha: known[0]?.fecha ?? null,
+    totalCents: known.length > 0 ? known.reduce((a, m) => a + m.cents, 0) : null,
+    piezasSinMercado: g.pieces.length - known.length,
+  };
+}
+
+export function rowOf(g: Group, facts: Facts) {
   const rep = g.pieces[0];
   const tipo: ProductType = rep.productType;
   const sealed = tipo === 'sealed';
-  // El mercado es por PIEZA y las de una fila son el mismo artículo: el de la más vieja que tenga referencia.
-  const market = g.pieces.map((p) => facts.get(p.id)?.market).find((m) => m != null) ?? null;
   return {
     tipo,
     cardId: sealed ? null : rep.cardId,
@@ -392,14 +436,14 @@ export function rowOf(g: Group, facts: Facts, version: string | null) {
     gradeadora: tipo === 'graded' ? rep.gradingCompany : null,
     grado: tipo === 'graded' ? rep.gradeValue : null,
     idioma: rep.language as CardLanguage,
-    version,
+    version: g.version,
     disponibles: g.disponibles,
     disponiblesPublicadas: g.disponiblesPublicadas,
     apartadas: g.apartadas,
     apartadasPorPagarBoveda: g.apartadasPorPagarBoveda,
     costo: g.costo,
     venta: ventaBlockOf(g, facts),
-    mercado: { cents: market?.cents ?? null, fecha: market?.fecha ?? null },
+    mercado: marketBlockOf(g, facts),
     dias: g.dias,
   };
 }

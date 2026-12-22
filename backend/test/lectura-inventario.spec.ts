@@ -52,6 +52,7 @@ const piece = (over: Partial<Record<keyof LightPiece, unknown>> & { name?: strin
     reservedByOrderId: null,
     card: { name, number, set: { name: setName } },
     sealedProduct: null,
+    cardProduct: null,
     ...rest,
   } as LightPiece;
 };
@@ -85,7 +86,7 @@ describe('§LECTURA-2 · universo (L2-3)', () => {
 
   it('el grano separa acabado, condición, idioma, versión y grado; el sellado cae de producto a tcgplayer y a nombre', () => {
     const base = piece();
-    const variants = [{ finish: 'reverse_holo' }, { rawCondition: 'LP' }, { language: 'es' }, { cardProductId: 5 }, { productType: 'graded', gradingCompany: 'PSA', gradeValue: '10' }];
+    const variants = [{ finish: 'reverse_holo' }, { rawCondition: 'LP' }, { language: 'es' }, { cardProductId: 5, cardProduct: { kind: 'stamped', name: 'L', stampType: 'league', stampLabel: null, pattern: null, patternLabel: null } }, { productType: 'graded', gradingCompany: 'PSA', gradeValue: '10' }];
     expect(new Set([base, ...variants.map((v) => ({ ...base, ...v }))].map((p) => groupKeyOf(p as LightPiece))).size).toBe(6);
     const sealed = { productType: 'sealed', sealedCondition: 'mint', sealedProductName: 'Caja' };
     const k = (o: object) => groupKeyOf(piece({ ...sealed, ...o }));
@@ -125,14 +126,14 @@ describe('§LECTURA-2 · dinero, días y suma', () => {
       [list[4].id, { market: null }],
     ]);
     const groups = buildGroups(list, '2026-03-11');
-    const row = rowOf(groups[0], facts, null);
+    const row = rowOf(groups[0], facts);
     expect(row.venta).toEqual({ minCents: 500, maxCents: 500, precioListaMinCents: 400, precioListaMaxCents: 400, disponibleCents: 500, apartadoCents: 321, piezasPrecioPendiente: 2, piezasFrenadas: 1 });
     expect([row.disponibles, row.apartadas, row.apartadasPorPagarBoveda, row.mercado.cents]).toEqual([3, 2, 1, 900]);
     const t = totalsOf(groups, facts);
     expect(t.disponible).toMatchObject({ piezas: 3, ventaCents: 500, mercadoCents: 900, piezasSinPrecio: 2, piezasSinMercado: 2 });
     expect(t.apartado).toMatchObject({ piezas: 2, ventaCents: 321, piezasSinPrecio: 1, porPagarBoveda: { piezas: 1, costoCents: 100, mercadoCents: null } });
-    const empty = rowOf(buildGroups([list[2]], '2026-03-11')[0], new Map(), null);
-    expect([empty.venta.disponibleCents, empty.venta.apartadoCents, empty.mercado]).toEqual([null, 0, { cents: null, fecha: null }]);
+    const empty = rowOf(buildGroups([list[2]], '2026-03-11')[0], new Map());
+    expect([empty.venta.disponibleCents, empty.venta.apartadoCents, empty.mercado]).toEqual([null, 0, { cents: null, fecha: null, totalCents: null, piezasSinMercado: 1 }]);
   });
 
   it('texto es «contiene» sin mayúsculas sobre nombre, set y número; comodines y SQL son texto literal', () => {
@@ -151,7 +152,7 @@ describe('§LECTURA-2 · dinero, días y suma', () => {
 });
 
 /** El servicio con la base en memoria: mide lo que PIDE (readOnly, lotes) y la paginación de punta a punta. */
-function harness(pieces: LightPiece[]) {
+function harness(pieces: LightPiece[], market: (id: string) => number | null = () => 700) {
   const salesCalls: Array<{ ids: string[]; opts: unknown }> = [];
   const valueCalls: number[] = [];
   const findMany = jest.fn(async (a: { where: { id?: { in: string[] } } }) => (a.where.id ? pieces.filter((p) => a.where.id!.in.includes(p.id)) : pieces));
@@ -162,13 +163,12 @@ function harness(pieces: LightPiece[]) {
       return new Map(items.map((i) => [i.id, { kind: 'priced', decision: { unitPriceCents: 1000, listPriceCents: 800 } }]));
     }),
   };
-  const patrimony = { valuePieces: jest.fn(async (items: LightPiece[]) => (valueCalls.push(items.length), new Map(items.map((i) => [i.id, { status: 'priced', referenceMxnCents: 700, capturedDate: '2026-03-01' }])))) };
+  const patrimony = { valuePieces: jest.fn(async (items: LightPiece[]) => (valueCalls.push(items.length), new Map(items.map((i) => [i.id, market(i.id) == null ? { status: 'pending' } : { status: 'priced', referenceMxnCents: market(i.id), capturedDate: `2026-03-0${new Date(i.createdAt).getUTCDate()}` }])))) };
   const service = new LecturaInventarioService(
     prisma as never,
     { getIvaDials: async () => ({}) } as never,
     listingPrices as never,
     patrimony as never,
-    { findStampedProducts: async () => new Map() } as never,
     { get: () => 'unit-secret' } as never,
   );
   return { service, salesCalls, valueCalls, findMany };
@@ -252,6 +252,89 @@ describe('§LECTURA-2 · servicio', () => {
     expect(audit.log.mock.calls[0][0]).toMatchObject({ action: 'lectura.read', entityId: 't1', after: { route: 'inventario', period: '2026-03-10', rows: 2 } });
     await expect(s.inventario({ limit: '500' }, { tokenId: 't1' })).rejects.toBeDefined();
     expect(audit.log).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('§LECTURA-2 · contrato ratificado (version, mercado por fila, sinCosto, cursor por bytes)', () => {
+  const NOW = new Date('2026-03-11T18:00:00Z');
+  const product = (kind: string, over: Record<string, unknown> = {}) => ({ kind, name: 'Producto', stampType: null, stampLabel: null, pattern: null, patternLabel: null, ...over });
+
+  it('T1: `version` legible, nunca un código; un producto que no distingue versión no parte la fila', async () => {
+    const list = [
+      piece({ name: 'V' }),
+      piece({ name: 'V', cardProductId: 1, cardProduct: product('set_base') }),
+      piece({ name: 'V', cardProductId: 2, cardProduct: product('other') }),
+      piece({ name: 'V', cardProductId: 3, cardProduct: product('variant') }),
+      piece({ name: 'V', cardProductId: 4, cardProduct: product('stamped', { stampType: 'prize_pack', stampLabel: 'Cosmos Holo' }) }),
+      piece({ name: 'V', cardProductId: 5, cardProduct: product('stamped', { stampType: 'league' }) }),
+      piece({ name: 'V', cardProductId: 6, cardProduct: product('variant', { pattern: 'master_ball', patternLabel: 'Master Ball' }) }),
+      piece({ name: 'V', cardProductId: 7, cardProduct: product('promo', { name: 'V - 001 (Promo de feria)' }) }),
+      piece({ name: 'V', cardProductId: 8, cardProduct: product('deck_exclusive', { name: 'V (Deck)' }) }),
+    ];
+    const out = await harness(list).service.build(q(), NOW);
+    expect(out.filas.map((f) => `${f.version}×${f.disponibles}`).sort()).toEqual(
+      [
+        'null×4',
+        'LIGA · Prize Pack — sello Play! Pokémon, Cosmos Holo×1',
+        'LIGA · Promo de Liga — sello de la Liga×1',
+        'Master Ball×1',
+        'Promo · V - 001 (Promo de feria)×1',
+        'Deck Exclusive · V (Deck)×1',
+      ].sort(),
+    );
+  });
+
+  it('T2: `mercado` por fila; Σ `totalCents` de TODAS las páginas = `totales`; unitario solo si todas coinciden', async () => {
+    const day = (d: number) => new Date(Date.UTC(2026, 2, d, 18));
+    const list = [
+      piece({ name: 'A', createdAt: day(2) }), piece({ name: 'A', createdAt: day(1) }), // iguales
+      piece({ name: 'B', createdAt: day(3) }), piece({ name: 'B', createdAt: day(4), status: 'reserved' }), // distintas
+      piece({ name: 'C' }), piece({ name: 'C' }), // una sin referencia
+      piece({ name: 'D' }), // ninguna
+    ];
+    const cents: Record<string, number | null> = Object.fromEntries(list.map((p, i) => [p.id, [700, 700, 500, 900, 300, null, null][i]]));
+    const { service } = harness(list, (id) => cents[id]);
+    const rows: Array<{ nombre: string; mercado: Record<string, unknown> }> = [];
+    let cursor: string | undefined;
+    let totales: Awaited<ReturnType<typeof service.build>>['totales'] = null;
+    do {
+      const out = await service.build(q({ orden: 'nombre', limit: '1', ...(cursor ? { cursor } : {}) }), NOW);
+      totales ??= out.totales;
+      rows.push(...(out.filas as never[]));
+      cursor = out.siguienteCursor ?? undefined;
+    } while (cursor);
+    expect(rows.map((r) => [r.nombre, r.mercado])).toEqual([
+      ['A', { cents: 700, fecha: '2026-03-01', totalCents: 1400, piezasSinMercado: 0 }],
+      ['B', { cents: null, fecha: '2026-03-03', totalCents: 1400, piezasSinMercado: 0 }],
+      ['C', { cents: 300, fecha: '2026-03-01', totalCents: 300, piezasSinMercado: 1 }],
+      ['D', { cents: null, fecha: null, totalCents: null, piezasSinMercado: 1 }],
+    ]);
+    const sum = rows.reduce((a, r) => a + ((r.mercado.totalCents as number | null) ?? 0), 0);
+    expect(sum).toBe(totales!.disponible.mercadoCents! + totales!.apartado.mercadoCents!);
+  });
+
+  it('T3: `sinCosto` es un conjunto cerrado `true|false` ⇒ 400 con `field` y `allowed`', () => {
+    for (const sinCosto of ['1', 'TRUE', ' true', 'si']) {
+      let details: unknown;
+      try {
+        q({ sinCosto });
+      } catch (e) {
+        details = (e as { details?: unknown }).details;
+      }
+      expect([sinCosto, details]).toEqual([sinCosto, { field: 'sinCosto', allowed: ['true', 'false'] }]);
+    }
+    expect([q({ sinCosto: 'true' }).sinCosto, q({ sinCosto: 'false' }).sinCosto, q({ sinCosto: ' ' }).sinCosto]).toEqual([true, false, false]);
+  });
+
+  it('L2-S2: ningún nombre produce un cursor que el servidor rechace (se llega a la página 2)', async () => {
+    for (const ch of ['\u0001', '"', '\\', '\ud800', '𝔸', 'é']) {
+      const name = ch.repeat(70);
+      const { service } = harness([piece({ name, cardId: 'a' }), piece({ name, cardId: 'b' })]);
+      const one = await service.build(q({ orden: 'nombre', limit: '1' }), NOW);
+      expect([ch, one.siguienteCursor!.length <= 500]).toEqual([ch, true]);
+      const two = await service.build(q({ orden: 'nombre', limit: '1', cursor: one.siguienteCursor! }), NOW);
+      expect([two.filas.length, two.filas[0].cardId !== one.filas[0].cardId, two.siguienteCursor]).toEqual([1, true, null]);
+    }
   });
 });
 

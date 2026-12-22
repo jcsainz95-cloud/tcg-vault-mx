@@ -400,6 +400,8 @@
     ".filas[].mercado",
     ".filas[].mercado.cents",
     ".filas[].mercado.fecha",
+    ".filas[].mercado.piezasSinMercado",
+    ".filas[].mercado.totalCents",
     ".filas[].nombre",
     ".filas[].numero",
     ".filas[].set",

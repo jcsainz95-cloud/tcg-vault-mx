@@ -11,10 +11,8 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { ListingPriceService } from '../pricing/listing-price.service';
 import { PatrimonyValuationService } from '../pricing/patrimony-valuation.service';
-import { PricingService } from '../pricing/pricing.service';
 import type { SaleItem } from '../pricing/sale-decision.service';
 import { SEALED_SALE_PRICE_INCLUDE } from '../../common/money';
-import type { StampRef } from '../../common/card-version';
 import { todayMx } from '../sales-analytics/sales-period';
 import {
   bucketOf,
@@ -41,13 +39,6 @@ const chunks = <T>(items: readonly T[]): T[][] => {
   return out;
 };
 
-/** La etiqueta de la versión: el patrón de reverse o la liga de la pieza; `null` en la carta normal. */
-function versionLabelOf(stamp: StampRef | undefined): string | null {
-  if (!stamp) return null;
-  if (stamp.pattern) return stamp.pattern.label;
-  return stamp.label ?? stamp.type;
-}
-
 @Injectable()
 export class LecturaInventarioService {
   private readonly cursorKey: Buffer;
@@ -57,7 +48,6 @@ export class LecturaInventarioService {
     private readonly settings: SettingsService,
     private readonly listingPrices: ListingPriceService,
     private readonly patrimony: PatrimonyValuationService,
-    private readonly pricing: PricingService,
     config: ConfigService,
   ) {
     // Clave DERIVADA (no un secreto nuevo); sin secreto configurado, una por proceso (los cursores no sobreviven al reinicio).
@@ -80,17 +70,13 @@ export class LecturaInventarioService {
     const first = after == null;
     const priced: Group[] = (first ? filtered : page).map((x) => x.g);
     const facts = await this.factsOf(priced.flatMap((g) => g.pieces));
-    const stamps = await this.pricing.findStampedProducts(page.map((x) => x.g.pieces[0].cardProductId));
     return {
       calculadoEn: now.toISOString(),
       dia,
       orden: q.orden,
       totalFilas: filtered.length,
       siguienteCursor,
-      filas: page.map(({ g }) => {
-        const pid = g.pieces[0].cardProductId;
-        return rowOf(g, facts, versionLabelOf(pid == null ? undefined : stamps.get(pid)));
-      }),
+      filas: page.map(({ g }) => rowOf(g, facts)),
       totales: first ? totalsOf(priced, facts) : null,
     };
   }
