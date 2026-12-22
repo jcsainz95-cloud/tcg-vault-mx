@@ -14,7 +14,8 @@ que traer esta rama).
   Se le pidió al dueño la captura de «Detalle de pieza → Historial de movimientos» de la pieza vendida el 21, y que revise si tiene físicamente
   las cartas antes de empacar. CUANDO LLEGUE EL DATO: `backend` diagnostica (alta duplicada o fallo que revive/duplica piezas) en lote propio;
   reembolso o reposición los decide el dueño. También preguntó por descargar la bitácora: hoy no existe (PENDIENTES `BITACORA-DESCARGA`; lote
-  chico si dice que sí).
+  chico si dice que sí). **DIJO QUE SÍ («Preparar descarga», ≈18:12 UTC, HECHOS:615): lote §BITACORA, contrato encargado al `arquitecto` (escribe
+  `docs/API_CONTRACT_BITACORA.md` en la copia principal, rama de notas); después `backend` + `frontend` en copias aisladas, luego compuertas.**
   Medido además (18:07–18:08 UTC, API pública): las otras dos cartas del pedido del 13 (Raikou 50 y Maushold 146) tienen 0 piezas y NO se volvieron a
   vender ⇒ ese pedido sí sacó sus piezas de la venta; de las 13 promos de Mega Evolution a la venta, 8 tienen 1 pieza ⇒ sin señal de un alta por
   lote duplicada. Pista por descartar con el dueño: la lista «Pagadas sin asignar» del panel (§BOVEDA-REMEDIAR: líneas pagadas sin pieza; ahí
@@ -227,7 +228,7 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-0. Orden vigente (dueño 2026-12-22 15:03 UTC, HECHOS:608; ramas aparte y apiladas, una publicación por lote): §BOVEDA-DIRECCION (PUBLICADO, #208) → §CONTACTO lote 1 (PR #209 abierta 2026-12-22 18:06 UTC; espera CI verde y el botón del dueño) → §LECTURA-2 lote A (`inventario` + tope de `mas_vendido`) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → SPEI-TTL-24 (lote chico, con migración; antes de encender SPEI) → §PISO-DECKS → §LECTURA-2 lotes B a F y resto de huecos de §CONTACTO, alternados; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
+0. Orden vigente (dueño 2026-12-22 15:03 UTC, HECHOS:608; ramas aparte y apiladas, una publicación por lote): §BOVEDA-DIRECCION (PUBLICADO, #208) → §CONTACTO lote 1 (PR #209 abierta 2026-12-22 18:06 UTC; espera CI verde y el botón del dueño) → §LECTURA-2 lote A (`inventario` + tope de `mas_vendido`) → §BITACORA (descarga de la bitácora; dueño 2026-12-22, HECHOS:615; en diseño) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → SPEI-TTL-24 (lote chico, con migración; antes de encender SPEI) → §PISO-DECKS → §LECTURA-2 lotes B a F y resto de huecos de §CONTACTO, alternados; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
