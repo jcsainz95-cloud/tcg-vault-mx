@@ -486,6 +486,22 @@ que traer esta rama).
   SPS-1 + SPS-2 + pruebas de SPS-3; después deltas de las dos compuertas. SPS-4 y SPQ-CAL a PENDIENTES (`SPEI-BAJOS`).
   MÁQUINA: carga 6.4 a las 23:39 UTC con tres pesados a la vez (`qa` SPEI, `backend` y `frontend` de FOLIO): me pasé de mi regla
   de dos; no lanzar nada pesado hasta que entregue uno.**
+  **· 23:42 UTC, FOLIO-FICHA, `backend` a7b45f1adca940f07 ENTREGÓ la ronda de corrección en SU copia `agent-a7b45f1adca940f07`
+  (rama `worktree-agent-a7b45f1adca940f07`, sobre `d6a054eb`, limpia, sin push): `f3485bcd` (6 archivos, +160/−36:
+  `inventory-log.csv.ts`, `inventory-log.facts.ts`, `inventory-log.types.ts`, `piece-history.ts`,
+  `test/integration/folio-ficha.e2e-spec.ts`, `test/inventory-log.cost.spec.ts`) + `6f40b50c` (STATUS, 134 líneas). Medido por mí:
+  copia limpia, esos dos commits, `node_modules` y base borrados. DICHO POR ÉL: rojo previo 7/14 casos e2e (FF-15, `failureReason`,
+  topes y orden) y FF-S3 2/2 (10,200 y 1,002,000 lecturas contra topes 600 y 6,000); mutaciones 16/16 rojas (las 4 de FF-C1 +
+  topes, totales, `failureReason`, orden, `Map`); FF-8 = 12 consultas con 1 y con 60 movimientos, y con 60 + 60 + 60; e2e
+  `folio-ficha` + `inventory-log` + `enum-query-axes` 1208/1208 en serie (con 2 trabajadores sobre UNA base salió 1 rojo en
+  `enum-query-axes`, que solo pasa 1175/1175: interferencia de pruebas, no del producto); unit 48/48; `tsc` y eslint 0. `history`
+  = `{ total, ordersTotal, shipmentsTotal, movements[…], orders[{orderNumber,status,failureReason,date,paid,replaced}],
+  shipments[{folio,status}] }`, las tres listas máximo 50 y recientes primero. NO MEDIDO por él: tamaño/tiempo con 3,000 + 3,000,
+  tiempo de la descarga con 19,999 piezas, unit completa, panel contra esta API, CI.
+  `frontend` a2c7904e8089a74c0 SIGUE trabajando en la copia unificada (12 archivos sin commitear, entre ellos `Modal.tsx`,
+  `M1View.tsx`, `PieceByFolioDialog.tsx`, `PieceByFolioRecord.tsx`, `api.ts`, mensajes y `docs/DESIGN_SYSTEM.md`): NO fusionar la
+  rama del `backend` ahí hasta que entregue. Al unir chocará `docs/STATUS.md` (cada uno reescribió su sección): si git no lo
+  resuelve solo, seleccionar una versión tal cual y pedir al otro rol que reescriba la suya.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
