@@ -263,6 +263,33 @@ que traer esta rama).
   CI 22:11 UTC: `claude/deps-seguridad` `0501bc43` = 44 verdes, 4 en curso (`frontend`, `backend-e2e` 1/2 y 2/2, `frontend-e2e`), 0
   rojos; `claude/folio-ficha` `d44d5093` = 38 verdes, 8 en curso y los 2 rojos conocidos. PR #209: abierta, `clean`, 0 comentarios;
   `production` = `2c8fa0e1`. Máquina: carga 2.2, 13 GB libres, disco 27 GB.**
+  **· 22:15 UTC, ⛔ DEPS-DOMUTILS RECHAZADO POR SEGURIDAD (`seguridad-lead` ac967027b6ec0b612 sobre `0501bc43`; calidad «aprobado con
+  condiciones»; sin commits ni STATUS, su base borrada). H1 ALTO (backend, REGRESIÓN NUEVA, `backend/src/modules/decks-meta/
+  limitless-dom.ts:224-225`): `hasClass` hace y guarda un `Set` por cada clon que parse5 crea de una etiqueta de formato
+  (`<p><b class=enorme></p>` + `<p>x</p>`×N), sin cargar `MAX_WORK`: 0.28 MB ⇒ 46 s (viejo 0.5 s); 1.35 MB con N=2000 ⇒ 111 s (viejo
+  0.4 s); 1 MB con 150 mil clases y N=300 ⇒ Node muere por memoria (rc 134; 0.16 MB basta con heap de 512 MB). Corre en el proceso de
+  la API (cron y `preview`/disparo admin). Causa probada: con caché compartida por `el.attrs` baja a 30-230 ms. H2 MEDIO (backend, YA
+  EXISTÍA, `limitless-dom.ts:218-222` y `:120`): atributos sin tope de largo ni cargo; `href` de 2.5 MB clonado ⇒ 26 s (viejo 30 s).
+  H3 BAJO: sobreviven 3/10 mutaciones (`>=`→`>` en pila; quitar `depth > MAX_DEPTH` `:160`; quitar `MAX_TEXT` en `text()`). LO DEMÁS
+  CIERRA según él: viejo con 50 mil niveles ⇒ desborde de pila, nuevo 4 ms; resto de formas hostiles de hasta 3 MB ≤ 0.74 s y 257 MB;
+  topes holgados frente a los fixtures; al saltar, error tipado y el refresco conserva lo anterior; equivalencia 90 documentos × 6
+  funciones, 0 diferencias; jest decks-meta + mail + guarda 381/381 (Node 24); `nest build` y arranque en Node 24 con health 200;
+  `undici` a dev correcto; `resend` 4.8.0 + override aceptable (deuda: subir a 6 antes del 2027-01-31); moderadas: `@nestjs/core` y
+  `platform-express` (no explotable, 2027-02-28), `bullmq`/`cron-parser` (2027-02-28), `semver` del frontend vía `sharp`
+  (2027-01-15). NO MEDIDO por él: las 12019 unitarias, los 879 documentos y 4 páginas reales de `backend`, imagen Docker, CI remoto,
+  el dial de decks en producción. MI DECISIÓN (HECHOS:305): H1, H2 y H3 se cierran en esta ronda, sin tocar dependencias.
+  EN CURSO: `backend` NUEVO a6e97e3e309cecff8 en la copia que creé `/home/user/tcg-vault-mx/.claude/worktrees/deps-h1` (rama
+  `claude/deps-h1` desde `0501bc43`; criterios DD-8 a DD-13: reproducir antes, < 1 s o error tipado con ≤ 3 MB y heap de 512 MB,
+  cota por diseño, pruebas que midan trabajo y no reloj, 3 mutaciones muertas, equivalencia intacta). La copia del lote
+  `deps-seguridad` NO se toca mientras `qa` ae2de55f16e3f6252 mide `0501bc43` (le avisé: conserva su arnés para el delta).
+  AL VOLVER `backend`: medir, `git -C …/deps-seguridad merge --ff-only claude/deps-h1` cuando `qa` haya entregado, subir, delta de
+  `seguridad-lead` (reanudar ac967027b6ec0b612) + delta de `qa` (reanudar ae2de55f16e3f6252), CI, PR.**
+  **· 22:15 UTC, SPEI-PANTALLA: `backend` aa2b480283d8a9f4e LISTO: commit `645083e2` (2 archivos: `spei.templates.ts` + `backend/test/
+  lak-spei.units.spec.ts`; rojo previo 4/4, `payments/spei` + mail + refund-review 391/391, `tsc` 0, eslint 0) en la copia
+  `agent-aa2b480283d8a9f4e`, cuya rama trae además mis notas y una fusión de STATUS hecha por él: NO se fusiona esa rama; cuando
+  `frontend` termine en la copia de SPEI ⇒ `git -C <copia SPEI> cherry-pick 645083e2`. Mismo defecto fuera del lote (fila nueva
+  `CORREO-DOBLE-PUNTO`): `backend/src/modules/buylist/buylist-mail.templates.ts:569` y `backend/src/modules/shipments/mail/
+  shipment-notice.templates.ts:361` (visto en código, sin renderizar).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
