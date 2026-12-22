@@ -376,6 +376,20 @@ que traer esta rama).
   mencionan `cheerio`, medido por Grep); CI de `4abe4da2` a las 22:46 UTC = 44 verdes, 5 en curso, 0 rojos. AL APROBAR `qa` + CI
   VERDE ⇒ completar `/tmp/claude-0/s/336600705582/scratchpad/pr/body_deps.md`, abrir PR `claude/deps-seguridad` → `production`,
   suscribirse, avisar al dueño; borrar el arnés de `qa` y la copia `deps-h1` cuando la PR esté abierta.**
+  **· 22:54 UTC, SPEI-PANTALLA CORREGIDA Y SUBIDA: `frontend` a34133f5f450045e0 ⇒ `705a3a3a` (10 archivos, +203/−8: `GuestSpeiScreen.tsx`,
+  `GuestCheckoutView.tsx`, `CheckoutView.tsx`, `CheckoutRetryNotice.tsx`, mensajes es/en, `e2e/lak-spei.spec.ts` con 8 casos nuevos,
+  2 tests y STATUS). Dicho por él: SP-17 en 390 y 1366, es/en, clic y Enter 8/8 con rojo previo; vitest 25/25 de lo nuevo (9 rojas
+  antes); vitest completo 7968 (13 omitidos); `tsc` 0; lint 0; paridad 10296/10296; `next build` 0; Playwright mock SPEI + invitado
+  75/75; no halló e2e que reinyecte el token. NO MEDIDO: servidor real, Playwright completo, lector de pantalla. YO: traje el
+  arreglo del correo con `cherry-pick 645083e2` ⇒ cabeza `838b699a`; copia limpia; STATUS 141; tope y censo rc=0; contrato 10,236 B;
+  lote completo `git diff 6f8dddc3..HEAD -- backend frontend scripts` = 42 archivos, +2311/−134; SUBIDA a `claude/spei-pantalla` a
+  las 22:53 UTC (`5ae76eb4..838b699a`; CI ≈30 min, saldrán los 2 rojos conocidos hasta que entre DEPS). FALTA: `seguridad-lead`
+  COMPLETO (zona `payments`) y delta de `qa` (SP-17…21, SP-1 y SP-16) cuando haya hueco pesado. La copia aislada
+  `agent-aa2b480283d8a9f4e` ya no se usa. Temporales ajenos sin borrar en el scratchpad: `fe-e4/`, `fe-e5/`, `fe-e7-pw/`.
+  22:54 UTC, FOLIO-FICHA: `qa` a10c41fd7220ce0a8 EN CURSO (hueco pesado 2: `/var/tmp/qa-folio-pg`, puertos 58000-58999; mide sobre su
+  `git archive 59bb6b56`; escribe su sección de STATUS en la copia unificada). Hueco pesado 1: delta de `qa` de DEPS.
+  `docs/DECISIONES.md` tiene SIN COMMITEAR la sección `§DEPS-DOMUTILS` del `arquitecto` a63acf69b7782a07d (25 líneas, leída por mí,
+  `check-doc-size` rc=0): se commitea cuando `qa` confirme las 743 filas sobre `4abe4da2`.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
