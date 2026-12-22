@@ -2,7 +2,6 @@
  * §BITACORA lote 1 (API_CONTRACT_BITACORA §3) — arma el CSV a partir de lo ya leído. PURO.
  * ⛔ Lista blanca: solo las columnas de §3; nunca `note`, `before/after`, JSON ni datos de clientes.
  */
-import type { MovementReason } from '@prisma/client';
 import { ivaIsIncluded } from '../../../common/money';
 import { CSV_BOM, csvRow, csvTextCell } from '../../marketing/export/cell-safety';
 import {
@@ -18,6 +17,7 @@ import {
   SHIPMENT_STATUS_LABEL,
   SUPPLY_STATUS_LABEL,
 } from './inventory-log.labels';
+import { actorOf, byOrder, byShipment, compareText, originKind, purchaseOf, type OriginKind } from './inventory-log.facts';
 import type { InventoryLogData, LogItem, LogMovement, LogOrderLine } from './inventory-log.types';
 
 const UNKNOWN = 'Sin registro';
@@ -54,18 +54,19 @@ export function formatMxn(cents: number): string {
   return `${cents < 0 ? '-' : ''}MX$${pesos}.${String(rest).padStart(2, '0')}`;
 }
 
-/** «Cómo se dio de alta»: la primera regla que aplique. */
-export function howCreated(
-  item: Pick<LogItem, 'sourceSellRequestItemId' | 'supplyPurchaseId' | 'source'>,
-  firstReason: MovementReason | undefined,
-): string {
-  if (item.sourceSellRequestItemId) return 'Compra a cliente (buylist)';
-  if (item.supplyPurchaseId) return 'Compra a tienda aliada';
-  if (firstReason === 'adjustment') return 'Encontrada en el binder';
-  if (firstReason === 'settle') return 'Creada al asignar un pedido pagado sin pieza';
-  if (item.source === 'photo') return 'Alta por foto';
-  if (firstReason === 'alta') return 'Alta manual o por lote';
-  return UNKNOWN;
+/** `Record` exhaustivo: un origen nuevo sin etiqueta rompe el build. */
+const HOW_LABEL: Record<OriginKind, string> = {
+  buylist: 'Compra a cliente (buylist)',
+  supplier: 'Compra a tienda aliada',
+  found: 'Encontrada en el binder',
+  paid_order_no_piece: 'Creada al asignar un pedido pagado sin pieza',
+  photo: 'Alta por foto',
+  manual: 'Alta manual o por lote',
+  unknown: UNKNOWN,
+};
+
+export function howCreated(...args: Parameters<typeof originKind>): string {
+  return HOW_LABEL[originKind(...args)];
 }
 
 function groupBy<T>(rows: T[], key: (r: T) => string | null): Map<string, T[]> {
@@ -80,32 +81,24 @@ function groupBy<T>(rows: T[], key: (r: T) => string | null): Map<string, T[]> {
   return out;
 }
 
-const byOrder = (a: LogOrderLine, b: LogOrderLine) =>
-  a.order.createdAt.getTime() - b.order.createdAt.getTime() || compareText(a.order.orderNumber ?? '', b.order.orderNumber ?? '');
 const byTime = <T>(at: (r: T) => Date) => (a: T, b: T) => at(a).getTime() - at(b).getTime();
-const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export function buildInventoryLogCsv(data: InventoryLogData): { body: string; rows: number } {
   const users = new Map(data.users.map((u) => [u.id, u]));
   const locations = new Map(data.locations.map((l) => [l.id, l.label]));
   /** Etiqueta del cajón de un movimiento; ⛔ nunca el id. */
   const locationOf = (id: string | null) => (id === null ? '' : (locations.get(id) ?? UNKNOWN));
-  const sellLines = new Map(data.sellLines.map((l) => [l.id, l]));
-  const purchases = new Map(data.purchases.map((p) => [p.id, p]));
   const movements = groupBy([...data.movements].sort(byTime((m: LogMovement) => m.createdAt)), (m) => m.itemId);
   const sold = groupBy(data.orderLines, (l) => l.inventoryItemId);
   const replaced = groupBy(data.orderLines, (l) => l.replacedInventoryItemId);
-  const shipments = groupBy(
-    [...data.shipmentLines].sort((a, b) => a.shipmentRequest.requestedAt.getTime() - b.shipmentRequest.requestedAt.getTime() || compareText(a.shipmentRequest.folio, b.shipmentRequest.folio)),
-    (l) => l.inventoryItemId,
-  );
+  const shipments = groupBy([...data.shipmentLines].sort(byShipment), (l) => l.inventoryItemId);
 
   const actor = (id: string | null): { who: string; role: string } => {
-    if (id === null) return { who: 'Sistema', role: '' };
-    const u = users.get(id);
-    if (!u) return { who: UNKNOWN, role: '' };
-    const { role, showName } = ROLE_LABEL[u.role];
-    return { who: showName ? u.name : role, role };
+    const { role, name } = actorOf(id, users);
+    if (role === 'system') return { who: 'Sistema', role: '' };
+    if (role === 'unknown') return { who: UNKNOWN, role: '' };
+    const label = ROLE_LABEL[role].role;
+    return { who: name ?? label, role: label };
   };
 
   const orderText = (l: LogOrderLine, wasReplaced: boolean) =>
@@ -119,19 +112,13 @@ export function buildInventoryLogCsv(data: InventoryLogData): { body: string; ro
       ...(wasReplaced ? ['sustituida'] : []),
     ].join(' · ');
 
-  const purchaseOf = (item: LogItem): [string, string] => {
-    if (item.sourceSellRequestItemId) {
-      const line = sellLines.get(item.sourceSellRequestItemId);
-      if (!line) return [UNKNOWN, UNKNOWN];
-      const where = SELL_REQUEST_WHERE[line.sellRequest.status];
-      return [line.sellRequestId, `Pestaña «${where.tab}» (${where.status})`];
-    }
-    if (item.supplyPurchaseId) {
-      const p = purchases.get(item.supplyPurchaseId);
-      if (!p) return [UNKNOWN, UNKNOWN];
-      return [p.id, `Acuerdos (${SUPPLY_STATUS_LABEL[p.status]})`];
-    }
-    return ['', ''];
+  const purchaseCells = (item: LogItem): [string, string] => {
+    const p = purchaseOf(item, data);
+    if (!p) return ['', ''];
+    if (p.ref === null) return [UNKNOWN, UNKNOWN];
+    if (p.type === 'supplier') return [p.ref, `Acuerdos (${SUPPLY_STATUS_LABEL[p.status]})`];
+    const where = SELL_REQUEST_WHERE[p.status];
+    return [p.ref, `Pestaña «${where.tab}» (${where.status})`];
   };
 
   const inRange = (d: Date) => !data.range || (d >= data.range.gte && d < data.range.lt);
@@ -141,7 +128,7 @@ export function buildInventoryLogCsv(data: InventoryLogData): { body: string; ro
     const history = movements.get(item.id) ?? [];
     const first = history[0];
     const sealed = item.productType === 'sealed';
-    const [purchaseId, purchaseWhere] = purchaseOf(item);
+    const [purchaseId, purchaseWhere] = purchaseCells(item);
     const base = {
       'Folio de la pieza': item.folio,
       Carta: sealed ? (item.sealedProduct?.name ?? item.sealedProductName ?? item.card.name) : item.card.name,
