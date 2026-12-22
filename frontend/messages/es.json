@@ -1752,6 +1752,24 @@
     "backToLogin": "Volver a iniciar sesión"
   },
   "admin": {
+    "pieceHistory": {
+      "title": "Historial de piezas",
+      "help": "De cada pieza: cómo entró, quién la dio de alta, de qué compra viene y en qué pedido salió.",
+      "card": "Carta o número",
+      "folio": "Folio de la pieza",
+      "from": "Desde",
+      "to": "Hasta",
+      "download": "Descargar historial (CSV)",
+      "downloadPiece": "Descargar historial de esta pieza",
+      "errors": {
+        "needFilter": "Elige una carta, un folio o un rango de hasta 92 días.",
+        "tooMany": "Son demasiadas filas; acorta las fechas.",
+        "bothDates": "Pon las dos fechas o ninguna.",
+        "dateOrder": "«Desde» no puede ser posterior a «Hasta».",
+        "cardLength": "Escribe entre 2 y 80 caracteres.",
+        "busy": "Hay otra descarga en curso."
+      }
+    },
     "csx": {
       "sub": "Eventos, contactos y finanzas del Card Show.",
       "tabsLabel": "Secciones del Card Show",
