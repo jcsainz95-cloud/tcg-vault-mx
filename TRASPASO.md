@@ -19,35 +19,13 @@ que traer esta rama).
   UTC). CERRADO 17:05 UTC: 154 revisiones sobre `818c254f` = 153 verdes + 1 saltada; `mergeable_state: clean` (medido 17:06). REGLAS: (1) una rama
   nueva se sube YA con un commit propio, nunca apuntando a la cabeza de una PR abierta; (2) mientras importe una corrida en curso, no se empuja a su
   rama; (3) cada rama subida tiene CI propio (51 revisiones): se mira ANTES de abrir su PR; (4) comprobar la 208 (`mergeable_state: clean`) al terminar.**
-- **§BOVEDA-DIRECCION: PR 208 VERDE Y LIMPIA (103/103 propias; 153 verdes + 1 saltada sobre `818c254f` tras el incidente, 17:06 UTC); ESPERA EL BOTÓN DEL DUEÑO (HECHOS:597 y 605-607). No tocarla.** Comprar a bóveda exigirá una dirección
-  completa guardada: `docs/API_CONTRACT_BOVEDA_DIRECCION.md` (BD-1..10; `POST /checkout/session` ⇒ 422
-  `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). Construido sobre `4ccc28e2`: **`backend` `94413dc1`** (25 archivos;
-  unitaria 11995/11995, `boveda-direccion.e2e-spec.ts` 22/22; integración completa NO MEDIDA) y **`frontend`
-  `0720d1ae`** (17 archivos; vitest 7842 + 13 saltadas; NO MEDIDO contra servidor real). Orquestador: unitaria nueva
-  11/11 y pantalla nueva 18/18. **`seguridad-lead` `726bc1fb`: SEGURIDAD APROBADO, CALIDAD CON OBSERVACIONES. `qa`
-  `49406abb`: APROBADO CON OBSERVACIONES (BD-1..10 cumplen; 0 bloqueantes).** Corregido: `frontend` `d418e359` (BD-Q3 y
-  BD-Q4: el motivo junto a «Pagar» lleva a «Tu dirección»; el aviso del 422 queda a la vista con foco) y `backend`
-  `c730924c` (BD-Q1, solo prueba: siembra el sondeo de SPEI; sola con Redis vacío 22/22 ×3). **Segunda pasada sobre `c730924c`:
-  `qa` `b21a5a3d` APROBADO y `seguridad-lead` `40fbb1a8` APROBADO (calidad con observaciones, solo bajos).** **PR 208** abierta
-  el 2026-12-22 09:03 UTC. Primera pasada de CI (`910acd8e`): 99 verdes y 4 rojas por UNA suite,
-  `stripe-in-tx-pool.e2e-spec.ts` (clientes sin dirección ⇒ `422`); corregida por `backend` en `a63b55af` (solo
-  pruebas; código de tienda igual que en los veredictos) y subida ≈09:45 UTC. **CI VERDE en `e21c7725`: 103 de 103, `mergeable_state:
-  clean` (medido 2026-12-22 10:17 UTC); dueño avisado.** Después se subieron SOLO notas (`HECHOS.md`, `TRASPASO.md`:
-  el entorno no deja terminar un turno con commits sin subir), así que el CI volvió a correr sobre la cabeza nueva;
-  el código de tienda es el mismo de `e21c7725`. **Falta: confirmar ese verde con `gh api` y decírselo al dueño en
-  una línea.** Regla aprendida: con la PR en verde NO se commitea nada, ni notas (todo commit hay que subirlo y
-  cada push reinicia las 103 revisiones); lo que haya que anotar espera a la fusión. Tras la fusión: igualar la
-  rama (`git fetch origin production && git merge origin/production`, sin `rebase` ni `reset`). Vigilarla con `subscribe_pr_activity` (solo despiertan las rojas: el verde hay que medirlo;
-  la pasada completa tarda ≈28 min; cada push reinicia el CI). Lección (HECHOS:606): si un lote cambia una guarda
-  de `POST /checkout/session`, `backend` corre todas las suites que la llaman ANTES de abrir la PR. **Con la PR abierta NO se empuja nada más a esta rama** (entraría en la publicación). Tras la fusión:
-  medir producción (cuenta sin dirección ⇒ «Pagar» apagado) e igualar la rama con `production`.
-  Aplazados: BD-Q2, BD-S1, BD-S2 (PENDIENTES).
-  **Hallazgo previo aparte: SPEI-PANTALLA (HECHOS:604)**: con cuenta, SPEI no enseña la CLABE; SPEI apagado en
-  producción; lote propio antes de que el dueño habilite «Transferencias bancarias» en Stripe (avisado).
-  Al volver: `git status`/`git log`; hallazgos al rol dueño; con ambos aprobados, PR propia a `production` con las
-  cuatro secciones + `subscribe_pr_activity`. Para `arquitecto` (menor): el contrato §2 dice «400» para
-  `pickup_lak` con cuenta y el servidor responde 422 desde antes. Rigen por defecto las dos respuestas
-  recomendadas de su §9 («no» a conservar la dirección borrada; «no» a pedirla al entrar): el dueño no contestó.
+- **§BOVEDA-DIRECCION: PUBLICADO. #208 fusionada por el dueño el 2026-12-22 17:15:14 UTC (`production` = `2c8fa0e1`); Railway y Vercel `success`,
+  health 200 (reinicio ≈ 17:16:35 UTC), páginas 200, sin migración (HECHOS, última fila de publicación).** NO MEDIDO en producción: la compra a bóveda
+  con una cuenta sin dirección (lo confirma el dueño con los 4 pasos de la PR). Abiertos menores: PENDIENTES `BD-Q2`, `BD-S1`, `BD-S2`, `BD-NM`.
+  IGUALAR RAMAS con `git fetch origin production && git merge origin/production` (solo trae el commit de fusión, sin archivos): HECHO en
+  `claude/contacto-lote1` (`ba5d0cd3`); PENDIENTE en la copia de SPEI (cuando termine su CI sobre `baba6ed0`) y en la de LECTURA (cuando
+  `seguridad-lead` deje de medir ahí). `claude/exciting-mayer-kcarzm` queda fusionada: no se le empuja nada (no apuntar ramas a la cabeza de
+  `production`). Las PR siguientes salen de sus ramas aparte, una por publicación.
 - **§LECTURA-2 (conector de lectura; dueño 2026-12-22, HECHOS:608): LOTE A CONSTRUIDO, CON TRES CORRECCIONES DEL ARQUITECTO PENDIENTES; rama
   `claude/lectura2-a`** (copia aislada `.claude/worktrees/agent-aa6395949b03c7f1a`, rama local `worktree-agent-aa6395949b03c7f1a`; subida hasta `184119d7`;
   local además `4a47946f`, contrato ratificado, SIN SUBIR). `backend` `5ef7f0e8` + `7a259b8c` (17 archivos, solo `backend/`, sin migración; su informe:
@@ -211,7 +189,7 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-0. Orden vigente (dueño 2026-12-22 15:03 UTC, HECHOS:608; ramas aparte y apiladas, una publicación por lote): §BOVEDA-DIRECCION (PR 208, espera su botón) → §CONTACTO lote 1 (construido; compuertas) → §LECTURA-2 lote A (`inventario` + tope de `mas_vendido`) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → SPEI-TTL-24 (lote chico, con migración; antes de encender SPEI) → §PISO-DECKS → §LECTURA-2 lotes B a F y resto de huecos de §CONTACTO, alternados; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
+0. Orden vigente (dueño 2026-12-22 15:03 UTC, HECHOS:608; ramas aparte y apiladas, una publicación por lote): §BOVEDA-DIRECCION (PUBLICADO, #208) → §CONTACTO lote 1 (ronda de corrección; es la siguiente PR) → §LECTURA-2 lote A (`inventario` + tope de `mas_vendido`) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → SPEI-TTL-24 (lote chico, con migración; antes de encender SPEI) → §PISO-DECKS → §LECTURA-2 lotes B a F y resto de huecos de §CONTACTO, alternados; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
@@ -225,6 +203,10 @@ Preguntado el 2026-12-20 y sin respuesta: ¿apagó él el cobro de envío por c�
 Hallazgo aparte ya dicho al dueño: el freno de peticiones puede frenar a clientes legítimos (PENDIENTES `FRENO-MEM-RELOJES`).
 
 ## 5 · Mecánica aprendida
+- **PR abierta (lecciones de la 208, HECHOS:606-607 y 610):** con la PR en verde NO se commitea nada en su rama, ni notas (todo commit hay que
+  subirlo y cada push reinicia las 103 revisiones; lo que haya que anotar espera a la fusión). Solo despiertan las revisiones rojas: el verde hay
+  que medirlo (una pasada ≈28 min). Si un lote cambia una guarda de `POST /checkout/session`, `backend` corre TODAS las suites que la llaman
+  antes de abrir la PR. Tras la fusión: medir producción, decirle al dueño qué revisar e igualar ramas con `git merge origin/production`.
 El scratchpad se borra solo: lo que importe va al repo o a HECHOS. Reanudar a un agente terminado con
 `SendMessage` funciona (falló una vez con error vacío: entonces se lanza uno nuevo). `arquitecto` no tiene Bash:
 los tamaños (`wc -c`, `bash scripts/check-doc-size.sh`) los mide el orquestador antes de commitear, y hay que

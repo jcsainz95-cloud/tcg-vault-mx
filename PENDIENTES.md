@@ -34,7 +34,7 @@
 | LECTURA-2-BF | Lotes B a F del conector, uno por publicación y cada uno con su pasada de `arquitecto`: `ventas_detalle`, `demanda`, `compras`, `alertas`, `embudo` (ruta y dudas en el contrato §10). Ojo datos personales: en `demanda` los términos de búsqueda sin carta no se emiten; `compras` y `embudo` solo agregados. | Fuentes localizadas por `arquitecto`, no leídas a fondo. | arquitecto → backend → qa + seguridad-lead | Una fila de §10 por lote. |
 | CAT-COPIA-VIEJA | «La página 55 del catálogo mostró 1,558 cartas y Gogoat a MX$11»: NO se reproduce (HECHOS:609). La tienda genera esas páginas al momento y hoy no tiene ningún precio por debajo de MX$16. Nada que arreglar en la tienda; si vuelve a verse, pedir la dirección exacta y la hora, y con qué se leyó. | 2026-12-22 15:10–15:12 UTC (tienda y API públicas). NO MEDIDO: de dónde leyó el otro chat. | orquestador | `curl -sI 'https://tcghunt.mx/es/catalog?page=55'` ⇒ `no-store`, `x-vercel-cache: MISS`; API `catalog/cards?pageSize=100` ⇒ mínimo 1600. |
 
-## 2026-12-22 — Abiertos de §BOVEDA-DIRECCION (sobre `c730924c`: qa `b21a5a3d` APROBADO; seguridad-lead `40fbb1a8` seguridad APROBADO, calidad CON OBSERVACIONES, solo bajos; BD-Q1, BD-Q3 y BD-Q4 cerrados ⇒ HISTORIAL; PR a `production` abierta el 2026-12-22)
+## 2026-12-22 — Abiertos de §BOVEDA-DIRECCION (sobre `c730924c`: qa `b21a5a3d` APROBADO; seguridad-lead `40fbb1a8` seguridad APROBADO, calidad CON OBSERVACIONES, solo bajos; BD-Q1, BD-Q3 y BD-Q4 cerrados ⇒ HISTORIAL; **PUBLICADO: #208 fusionada 2026-12-22 17:15 UTC, `production` = `2c8fa0e1`, HECHOS**)
 
 | ID | Qué | Medido | Dueño | Comprobación |
 |---|---|---|---|---|
