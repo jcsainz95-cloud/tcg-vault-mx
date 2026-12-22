@@ -540,6 +540,11 @@ que traer esta rama).
   (`next.config.mjs:329`), es/en, con pruebas.» DESPUÉS: unir `claude/spei-be` en la copia de SPEI, subir, deltas (`qa`: SP-22,
   24, 26 a 28 y SP-7, 14, 16, 19 sin regresión; `seguridad-lead`: SP-22, 23, 25 y 28). Pesados ahora: `frontend` FOLIO +
   `backend` SPEI = 2 (tope).**
+  **· 23:50 UTC, chequeo programado de las 23:48 atendido: PR #210 y #209 abiertas, `clean`, 0 comentarios (medido 23:50 UTC);
+  `production` = `2c8fa0e1`. CI de `claude/spei-pantalla` `838b699a`: 49 verdes + SOLO `npm-audit` y `sast-ok` rojos (los
+  conocidos del aviso de dependencias, hasta que entre la #210). Chequeo de respaldo siguiente: `trig_01RrnNjoVAaZR6hFeytvkqjq` a
+  las 00:26 UTC del 23 (luego ≈ cada 4 h; parar tras 3 vacíos seguidos). Sigue el recordatorio `trig_011i6ptkZ8oUercFkWw7NoMJ`
+  (01:30 UTC, «Precios con evidencia», PR 204).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
