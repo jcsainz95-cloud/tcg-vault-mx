@@ -25,6 +25,7 @@ import { PriceTag } from '@/components/ui/PriceTag';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
 import { asApiError } from '@/lib/api-client';
 import { useRole } from '@/lib/role';
+import { PieceHistoryButton } from '@/components/reports/PieceHistoryButton';
 import { canEditSealedPiecePrice, canSetSealedPrice, sealedPieceLinkOf } from '@/lib/sealed-price-role';
 import { Link } from '@/i18n/navigation';
 import { SHEET_ANCHOR_HREF } from './SealedPriceSavedNotice';
@@ -55,7 +56,7 @@ export function ItemDetailModal({ itemId, onClose, locations, locationsReady = t
   const tsp = useTranslations('admin.sealedProductPrice');
   const tc = useTranslations('common');
   const tFin = useTranslations('finish');
-  const { role } = useRole();
+  const { role, isSuperAdmin } = useRole();
   // Etiquetas de estado de inventario ya existentes (catálogo global `status.inventory`).
   const tInv = useTranslations('status.inventory');
   const locale = useLocale() as AppLocale;
@@ -440,6 +441,7 @@ export function ItemDetailModal({ itemId, onClose, locations, locationsReady = t
             {/* Historial de movimientos */}
             <section className="flex flex-col gap-2">
               <h3 className="text-sm font-semibold">{t('detail.movements')}</h3>
+              {isSuperAdmin && <PieceHistoryButton key={item.id} folio={item.folio} />}
               {(item.auditEvents ?? []).filter((e) => e.action === 'inventory.finish_corrected').length > 0 && (
                 <ul className="flex flex-col gap-2" data-testid="item-audit-events">
                   {(item.auditEvents ?? [])

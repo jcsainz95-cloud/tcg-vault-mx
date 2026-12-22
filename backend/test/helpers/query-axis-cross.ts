@@ -118,6 +118,11 @@ export const NO_ENUM_TRANSVERSAL: readonly string[] = [
  * no hereda esta exención — hay que medir la ruta nueva y escribirla aquí a mano.
  */
 export const NO_ENUM_POR_RUTA: readonly string[] = [
+  // §BITACORA lote 1 (API_CONTRACT_BITACORA §2): días MX, texto libre y folio exacto; ninguno es un conjunto cerrado de tokens.
+  'GET /admin/reports/inventory-log.csv::from',
+  'GET /admin/reports/inventory-log.csv::to',
+  'GET /admin/reports/inventory-log.csv::card',
+  'GET /admin/reports/inventory-log.csv::folio',
   'GET /admin/audit-log::action',
   'GET /admin/audit-log::entityType',
   'GET /admin/buylist::awaitingGuide',

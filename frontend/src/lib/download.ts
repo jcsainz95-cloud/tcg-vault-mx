@@ -18,3 +18,16 @@ export function downloadTextFile(
   anchor.remove();
   URL.revokeObjectURL(url);
 }
+
+/** Igual que `downloadTextFile` pero con los bytes tal como llegaron (un CSV del servidor conserva su BOM). */
+export function downloadBlobFile(filename: string, blob: Blob): void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}

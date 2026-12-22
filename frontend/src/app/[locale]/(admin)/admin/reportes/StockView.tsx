@@ -22,6 +22,7 @@ import { SeriesTable } from '@/components/reports/SeriesTable';
 import { useReportHeadlineRange, useReportSettings } from '@/components/reports/hooks';
 import { HBars } from '@/components/reports/charts/Bars';
 import { Columns } from '@/components/reports/charts/Columns';
+import { PieceHistoryCard } from '@/components/reports/PieceHistoryCard';
 import { BuyListTab, type BuyListUrlState } from '../m9/BuyListTab';
 import { todayMx, type ReportPeriod } from '@/lib/reports/period';
 import { setCurrentPeriod } from '@/lib/reports/period-store';
@@ -116,6 +117,8 @@ export function StockView({ initialBuyList = { dir: 'desc' }, initialPeriod }: {
             </div>
             {exportCsv.isError && <Banner variant="danger" role="alert">{tc('errorGeneric')}</Banner>}
           </div>
+
+          <PieceHistoryCard />
 
           <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-2">
             <QuestionSection

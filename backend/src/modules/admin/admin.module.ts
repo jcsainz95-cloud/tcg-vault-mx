@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
 import { AdminService } from './admin.service';
+// §BITACORA lote 1: historial de piezas descargable (API_CONTRACT_BITACORA).
+import { InventoryLogController } from './inventory-log/inventory-log.controller';
+import { InventoryLogService } from './inventory-log/inventory-log.service';
 import { AdminReportsFinanceController } from './reports-finance.controller';
 import { ReportsFinanceService } from './reports-finance.service';
 import { AdminReportsAController } from './reports-a/reports-a.controller';
@@ -42,7 +45,7 @@ import { CatalogModule } from '../catalog/catalog.module';
   // proveedor (`ShippingProviderModule`, solo `import`); `SpendAlertsModule` da además la lectura de saldo cacheada del tablero.
   // 💰 §AN (API_CONTRACT §15): `SalesAnalyticsModule` para las rutas `admin/reports/sales*`.
   imports: [PricingModule, UploadsModule, AuthModule, ShipmentsModule, UsersModule, SpendAlertsModule, ShippingProviderModule, SalesAnalyticsModule, CatalogModule, MarketingModule],
-  providers: [AdminService, ReportsFinanceService, FixedCostsService, ReportSettingsService, ReportsAService, HeadlineService, ShippingConfigService, DashboardShippingService, CustomerNotesService, CustomerOverviewService],
+  providers: [AdminService, ReportsFinanceService, FixedCostsService, ReportSettingsService, ReportsAService, HeadlineService, ShippingConfigService, DashboardShippingService, CustomerNotesService, CustomerOverviewService, InventoryLogService],
   // §LECTURA: `LecturaModule` llama a los MISMOS servicios del panel (paridad por construcción).
   exports: [AdminService, FixedCostsService],
   controllers: [
@@ -55,6 +58,7 @@ import { CatalogModule } from '../catalog/catalog.module';
     AdminReportsController,
     AdminDashboardController,
     AdminShippingController,
+    InventoryLogController,
   ],
 })
 export class AdminModule {}
