@@ -15,6 +15,12 @@ que traer esta rama).
   las cartas antes de empacar. CUANDO LLEGUE EL DATO: `backend` diagnostica (alta duplicada o fallo que revive/duplica piezas) en lote propio;
   reembolso o reposición los decide el dueño. También preguntó por descargar la bitácora: hoy no existe (PENDIENTES `BITACORA-DESCARGA`; lote
   chico si dice que sí).
+  Medido además (18:07–18:08 UTC, API pública): las otras dos cartas del pedido del 13 (Raikou 50 y Maushold 146) tienen 0 piezas y NO se volvieron a
+  vender ⇒ ese pedido sí sacó sus piezas de la venta; de las 13 promos de Mega Evolution a la venta, 8 tienen 1 pieza ⇒ sin señal de un alta por
+  lote duplicada. Pista por descartar con el dueño: la lista «Pagadas sin asignar» del panel (§BOVEDA-REMEDIAR: líneas pagadas sin pieza; ahí
+  «Ya la tengo · agregar a bóveda» CREA una pieza, `vault-remedy.service.ts:389`). Aún NO se lanzó a `backend`: primero el dato del panel.
+- **RAMA DE NOTAS (desde las 18:08 UTC): la copia principal está en `claude/notas-…` (nacida de `6f8dddc3` con commit propio); ahí van HECHOS,
+  PENDIENTES y TRASPASO mientras la PR #209 espera. ⛔ Nada más a `claude/contacto-lote1`. Se fusiona en el lote siguiente antes de su PR.**
 - **RAMAS (dueño 2026-12-22 15:03 UTC, HECHOS:608): la PR 208 NO se toca (rama `claude/exciting-mayer-kcarzm`, cabeza `818c254f`, verde 103/103 a las
   10:51 UTC, espera su botón). Se trabaja en ramas APARTE y apiladas, una por lote: `claude/contacto-lote1` (desde `818c254f`) = §CONTACTO lote 1;
   la siguiente nace de la cabeza final de la anterior. Cada PR a `production` se abre cuando la anterior ya se fusionó (así enseña solo su lote).
@@ -73,9 +79,9 @@ que traer esta rama).
   costo de envío anotado a mano se CONSERVA y sigue contando en Finanzas; pregunta opcional al dueño, por defecto sí). La rama ya trae `production`
   (`ba5d0cd3`). **SEGUNDA PASADA HECHA sobre `164e7428`: `seguridad-lead` `7d578730` SEGURIDAD APROBADO (0 críticos, altos o medios) y
   CALIDAD APROBADO; `qa` `4d22ef2b` APROBADO CON OBSERVACIONES, sin condiciones (su condición de mirar producción antes del botón quedó LEVANTADA).
-  CI de `164e7428`: 51/51 en verde (17:51 UTC). Bajos nuevos al siguiente lote: CT-Q7…CT-Q11 (PENDIENTES).** SIGUIENTE PASO (en curso al escribir
-  esto, 18:10 UTC): subir la rama con estas notas → abrir la PR `claude/contacto-lote1 → production` (cuerpo en
-  `/tmp/claude-0/s/336600705582/scratchpad/pr/body_contacto.md`) → `subscribe_pr_activity` → vigilar hasta verde → avisar al dueño. CON LA PR
+  CI de `164e7428`: 51/51 en verde (17:51 UTC). Bajos nuevos al siguiente lote: CT-Q7…CT-Q11 (PENDIENTES).** **PR ABIERTA: jcsainz95-cloud/tcg-vault-mx#209 (2026-12-22 18:06:52 UTC, cabeza `6f8dddc3`, base `production`), con
+  `subscribe_pr_activity` hecho a las 18:07 UTC.** FALTA: vigilarla hasta verde (103 revisiones sobre `6f8dddc3`, ≈30 min), arreglar por el rol
+  dueño lo que salga rojo y avisar al dueño en verde; el botón es suyo. Cuerpo en `/tmp/claude-0/s/336600705582/scratchpad/pr/body_contacto.md`. CON LA PR
   ABIERTA NO SE COMMITEA NADA MÁS EN `claude/contacto-lote1`: las notas siguientes van en una rama de notas propia de la copia principal
   (`claude/notas-…`, nacida con commit propio), que se fusiona en el lote siguiente antes de su PR.
   Residuo aceptado por el
@@ -221,7 +227,7 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-0. Orden vigente (dueño 2026-12-22 15:03 UTC, HECHOS:608; ramas aparte y apiladas, una publicación por lote): §BOVEDA-DIRECCION (PUBLICADO, #208) → §CONTACTO lote 1 (compuertas aprobadas; PR abriéndose 2026-12-22 18:10 UTC) → §LECTURA-2 lote A (`inventario` + tope de `mas_vendido`) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → SPEI-TTL-24 (lote chico, con migración; antes de encender SPEI) → §PISO-DECKS → §LECTURA-2 lotes B a F y resto de huecos de §CONTACTO, alternados; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
+0. Orden vigente (dueño 2026-12-22 15:03 UTC, HECHOS:608; ramas aparte y apiladas, una publicación por lote): §BOVEDA-DIRECCION (PUBLICADO, #208) → §CONTACTO lote 1 (PR #209 abierta 2026-12-22 18:06 UTC; espera CI verde y el botón del dueño) → §LECTURA-2 lote A (`inventario` + tope de `mas_vendido`) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → SPEI-TTL-24 (lote chico, con migración; antes de encender SPEI) → §PISO-DECKS → §LECTURA-2 lotes B a F y resto de huecos de §CONTACTO, alternados; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
