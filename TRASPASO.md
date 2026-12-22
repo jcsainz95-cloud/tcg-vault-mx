@@ -13,8 +13,10 @@ que traer esta rama).
   `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). Construido sobre `4ccc28e2`: **`backend` `94413dc1`** (25 archivos;
   unitaria 11995/11995, `boveda-direccion.e2e-spec.ts` 22/22; integración completa NO MEDIDA) y **`frontend`
   `0720d1ae`** (17 archivos; vitest 7842 + 13 saltadas; NO MEDIDO contra servidor real). Orquestador: unitaria nueva
-  11/11 y pantalla nueva 18/18. **`qa` y `seguridad-lead` midiendo en paralelo desde el 2026-12-22 07:02 UTC**
-  (carpetas propias `qa-boveda/` y `seg-boveda/` del scratchpad): **nadie construye encima hasta sus veredictos.**
+  11/11 y pantalla nueva 18/18. **`seguridad-lead` `726bc1fb` (07:31 UTC): SEGURIDAD APROBADO, CALIDAD CON
+  OBSERVACIONES; BD-Q1 medio a cerrar ANTES de la PR** (una prueba de SPEI depende de Redis sucio; PENDIENTES,
+  sección §BOVEDA-DIRECCION). **`qa` sigue midiendo desde las 07:02 UTC** (`qa-boveda/` del scratchpad): **nadie
+  construye encima hasta su veredicto**; entonces `backend` cierra BD-Q1 (y lo que diga `qa`) y se re-mide el delta.
   Al volver: `git status`/`git log`; hallazgos al rol dueño; con ambos aprobados, PR propia a `production` con las
   cuatro secciones + `subscribe_pr_activity`. Para `arquitecto` (menor): el contrato §2 dice «400» para
   `pickup_lak` con cuenta y el servidor responde 422 desde antes. Rigen por defecto las dos respuestas
