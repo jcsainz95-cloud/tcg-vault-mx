@@ -18,13 +18,15 @@ export interface GuestSpeiScreenProps {
   trackToken?: string;
   /** Con cuenta no hay token: el enlace va a «Mis pedidos». */
   accountOrders?: boolean;
+  /** Con cuenta: el pedido recién creado; el enlace va a su detalle, donde se vuelven a leer las instrucciones. */
+  orderId?: string;
 }
 
 /**
  * §SPEI B.1.11 — pantalla de confirmación de un pedido SPEI recién creado: aún NO está pagado, así que no dice «gracias por tu
  * compra»; muestra las instrucciones y el estado «esperando transferencia». ⛔ Sin importes propios (todo del servidor).
  */
-export function GuestSpeiScreen({ orderNumber, email, payment, pickup, trackToken, accountOrders }: GuestSpeiScreenProps) {
+export function GuestSpeiScreen({ orderNumber, email, payment, pickup, trackToken, accountOrders, orderId }: GuestSpeiScreenProps) {
   const t = useTranslations('checkout.spei');
   const tc = useTranslations('checkout.confirmation');
   const [copied, setCopied] = useState(false);
@@ -62,7 +64,13 @@ export function GuestSpeiScreen({ orderNumber, email, payment, pickup, trackToke
         expiresAt={payment.expiresAt}
         hostedInstructionsUrl={payment.hostedInstructionsUrl}
         status="waiting"
+        focusOnMount={accountOrders}
       />
+      {accountOrders && (
+        <p data-testid="spei-account-kept" className="mt-6 max-w-[560px] text-sm leading-relaxed text-text">
+          {t('accountKept', { order: orderNumber })}
+        </p>
+      )}
       {email && <p className="mt-6 max-w-[560px] text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">{t('emailNote')} {email}</p>}
 
       {pickup && <LakAppointment className="mt-10 border-t border-border pt-8" folio={orderNumber} place={pickup} awaitingPayment />}
@@ -70,7 +78,7 @@ export function GuestSpeiScreen({ orderNumber, email, payment, pickup, trackToke
       {(trackToken || accountOrders) && (
         <div className="mt-10 border-t border-border pt-8">
           <Link
-            href={trackToken ? { pathname: '/pedido', query: { token: trackToken } } : '/orders'}
+            href={trackToken ? { pathname: '/pedido', query: { token: trackToken } } : orderId ? `/orders/${orderId}` : '/orders'}
             className="inline-flex min-h-[44px] items-center border border-text px-6 text-[11px] font-medium uppercase tracking-label text-text hover:bg-text hover:text-primary-fg"
           >
             {t('trackCta')}

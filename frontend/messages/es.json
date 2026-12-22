@@ -637,7 +637,12 @@
       "statusPaid": "Pagado",
       "partialBody": "Recibimos {received}; faltan {remaining}. Completa con otra transferencia a la misma CLABE y referencia.",
       "emailNote": "También te enviamos estas instrucciones por correo.",
-      "trackCta": "Ver mi pedido"
+      "trackCta": "Ver mi pedido",
+      "accountKept": "Si sales de esta página, encuentras estos datos en «Compras y ventas», en el pedido {order}.",
+      "pendingTitle": "Tienes un pedido esperando tu transferencia",
+      "pendingLink": "Ver datos de transferencia del pedido {order}",
+      "loadFailed": "No pudimos cargar los datos de la transferencia. Tu pedido sigue apartado; inténtalo de nuevo o revisa el correo que te enviamos.",
+      "retry": "Reintentar"
     },
     "vaultUpsell": {
       "eyebrow": "BÓVEDA",

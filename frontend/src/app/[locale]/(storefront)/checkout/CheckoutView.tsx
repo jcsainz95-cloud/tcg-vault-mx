@@ -7,6 +7,7 @@ import { createCheckoutSession, getCheckoutQuote, getPublicShippingRule } from '
 import { PUBLIC_SHIPPING_RULE_KEY } from '../_shared/ShippingFeeHint';
 import { PaymentMethodChoice } from './PaymentMethodChoice';
 import { GuestSpeiScreen } from './GuestSpeiScreen';
+import { PendingSpeiOrders } from './PendingSpeiOrders';
 import { ApiClientError } from '@/lib/api-client';
 import { config } from '@/lib/config';
 import { useCart } from '@/lib/cart';
@@ -216,6 +217,20 @@ export function CheckoutView() {
     [],
   );
 
+  // §SPEI (SPEI-PANTALLA): ANTES que «carrito vacío». Crear el pedido vacía el carrito y esa rama se comía las
+  // instrucciones (la CLABE no llegaba a verse).
+  if (speiOrder?.payment && isAuthenticated) {
+    return (
+      <GuestSpeiScreen
+        orderNumber={speiOrder.orderNumber ?? ''}
+        email={user?.email ?? undefined}
+        payment={speiOrder.payment}
+        accountOrders
+        orderId={speiOrder.orderId}
+      />
+    );
+  }
+
   // §AC (carrito v3): vacío ⇔ sin piezas, sin accesorios y sin paquete (un deck sin paquete no cuenta).
   if (cart.isEmpty && !paid && !guestPaid) {
     // Carrito vacío — incluido el caso "todo el carrito murió": EmptyState + aviso,
@@ -224,6 +239,8 @@ export function CheckoutView() {
       <div className="gutter py-14">
         <UnavailableItemsNotice className="mx-auto mb-10 max-w-[620px]" />
         <AccessoryCartNotices className="mx-auto mb-10 max-w-[620px]" />
+        {/* §SPEI: quien recargó tras pedir los datos tiene que poder volver a ellos. Sin SPEI, ni se consulta. */}
+        {speiOn && ready && isAuthenticated && <PendingSpeiOrders className="mx-auto mb-10 max-w-[620px]" />}
         <EmptyState
           title={t('empty')}
           action={
@@ -256,17 +273,6 @@ export function CheckoutView() {
       <GuestCheckoutView
         onPaid={() => setGuestPaid(true)}
         onAccountReady={({ fromVaultUpsell }) => setVaultUpsellDone(fromVaultUpsell)}
-      />
-    );
-  }
-
-  if (speiOrder?.payment) {
-    return (
-      <GuestSpeiScreen
-        orderNumber={speiOrder.orderNumber ?? ''}
-        email={user?.email ?? undefined}
-        payment={speiOrder.payment}
-        accountOrders
       />
     );
   }
@@ -325,8 +331,8 @@ export function CheckoutView() {
       setOutcome(res);
       if (res.payment?.kind === 'spei') {
         // §SPEI: sin `clientSecret` ⇒ pantalla de instrucciones; el pedido queda reservado esperando la transferencia.
-        cart.clear();
         setSpeiOrder(res);
+        cart.clear();
         return;
       }
       if (useSpei) {

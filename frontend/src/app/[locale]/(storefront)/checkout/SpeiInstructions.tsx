@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/Button';
 import { formatDateTimeMx, formatMoneyCents } from '@/lib/format';
@@ -20,6 +20,8 @@ export interface SpeiInstructionsProps {
   status: SpeiUiStatus;
   /** Recibido hasta ahora (centavos, del servidor); solo se pinta con `status='partial'`. */
   receivedCents?: number;
+  /** Pantalla recién creada con cuenta: el bloque recibe el foco (y la vista sube al inicio de la página). */
+  focusOnMount?: boolean;
 }
 
 /**
@@ -38,10 +40,18 @@ export function SpeiInstructions({
   hostedInstructionsUrl,
   status,
   receivedCents,
+  focusOnMount,
 }: SpeiInstructionsProps) {
   const t = useTranslations('checkout.spei');
   const locale = useLocale() as AppLocale;
   const [copied, setCopied] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!focusOnMount) return;
+    // El cliente venía del pie del checkout: se sube (sin animación) para que se lea desde «Tu pedido está reservado».
+    document.documentElement.scrollTop = 0;
+    sectionRef.current?.focus({ preventScroll: true });
+  }, [focusOnMount]);
 
   async function copyClabe() {
     try {
@@ -60,7 +70,13 @@ export function SpeiInstructions({
   const showAmounts = status !== 'paid';
 
   return (
-    <section data-testid="spei-instructions" aria-labelledby="spei-title" className="mt-8 border-t-2 border-border-strong pt-8">
+    <section
+      ref={sectionRef}
+      tabIndex={focusOnMount ? -1 : undefined}
+      data-testid="spei-instructions"
+      aria-labelledby="spei-title"
+      className="mt-8 border-t-2 border-border-strong pt-8 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4"
+    >
       <p className="eyebrow">{t('eyebrow')}</p>
       <h2 id="spei-title" className="mt-3 font-serif text-[24px] leading-tight text-text">
         {t('title')}

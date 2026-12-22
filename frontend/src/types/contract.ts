@@ -1624,6 +1624,11 @@ export interface OrderDetailDTO {
   settledAt?: string;
   /** v1.68 (§4-R.5): solo con `status: 'pending'` (ver `OrderSummaryDTO.reservedUntil`). */
   reservedUntil?: string;
+  /** §SPEI B.3 (`GET /orders/:id`, aditivos): `payment` solo mientras `pending` con `spei` (`OrderSummaryDTO.payment`). */
+  paymentMethod?: PaymentMethodKind;
+  payment?: SpeiPaymentDTO;
+  speiReceivedCents?: number;
+  paymentExpiresAt?: string;
   /**
    * v1.80.2 (§M4-SHIP.16) — `CustomerOrderDetailAdditions`, aditivo: la pantalla titula con
    * `publicStatus` (⛔ nunca con `status`: «LIQUIDADA» es un término interno de dinero) y pinta el

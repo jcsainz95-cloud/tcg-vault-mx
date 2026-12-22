@@ -18,6 +18,7 @@ import {
 import { setStoredUser, patchStoredUser, getStoredUser, markIntentionalLogout } from './session';
 import * as fx from './mock/fixtures';
 import * as mirrorMock from './mock/mirror';
+import { mockSpeiOrders, rememberMockSpeiOrder } from './api/lak-spei-mock';
 import { fetchVaultPhysicalInventory } from './api/vault-physical';
 import { MOCK_LEAGUE, mockApplyLeague } from './mock/buylist-league';
 import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm, mockSetAutoLink, mockFinishReview, mockFinishDecision, mockSetCards, mockCardConfirm, mockAutoLinkRuns } from './mock/link-repair';
@@ -1554,7 +1555,9 @@ export async function createCheckoutSession(
   if (options?.paymentMethod === 'spei') {
     if (!mockSpeiAvailable()) throw new ApiClientError(409, { code: 'SPEI_UNAVAILABLE', message: 'SPEI is not available' });
     const { stripe: _card, ...rest } = out;
-    return delay({ ...rest, payment: mockSpeiPayment(out.breakdown.totalCents, out.orderNumber ?? 'TCG-000123'), ...(dsc?.applied ? { discount: dsc.dto } : {}) });
+    const spei = { ...rest, payment: mockSpeiPayment(out.breakdown.totalCents, out.orderNumber ?? 'TCG-000123'), ...(dsc?.applied ? { discount: dsc.dto } : {}) };
+    if (caller.kind === 'customer') rememberMockSpeiOrder(caller.userId, spei);
+    return delay(spei);
   }
   return delay(dsc?.applied ? { ...out, discount: dsc.dto } : out);
 }
@@ -1644,7 +1647,7 @@ export async function getOrders(): Promise<Paginated<OrderSummaryDTO>> {
     settledAt: '2026-09-25T10:00:00Z',
     accessoryUnits: mirrorMock.MIRROR_ORDER_ACCESSORY_LINES.reduce((a, l) => a + l.quantity, 0), // §BOVEDA-WA-ACC_3 (BWA-75)
   };
-  const data = [directShip, ...fx.mockOrders].map((o) => mockPublicStatusOf(mockProjectOrder(o)));
+  const data = [...(mockSpeiOrders(getStoredUser()?.id ?? null) as unknown as OrderSummaryDTO[]), ...[directShip, ...fx.mockOrders].map((o) => mockPublicStatusOf(mockProjectOrder(o)))];
   return delay({ data, page: 1, pageSize: 20, total: data.length });
 }
 
@@ -1719,6 +1722,8 @@ function mockDiscountedOrderDetail(): OrderDetailDTO {
 
 export async function getOrder(orderId: string): Promise<OrderDetailDTO> {
   if (!(MOCKS_BUILD && config.useMocks)) return apiRequest<OrderDetailDTO>(`/orders/${orderId}`);
+  const speiMock = mockSpeiOrders(getStoredUser()?.id ?? null).find((o) => o.id === orderId);
+  if (speiMock) return delay(speiMock);
   // v1.51-c: `ord-9003` sirve el acta con `cardSnapshot` INCOMPLETO (§5.2.9). El simulador
   // tiene que poder producir lo que el backend puede producir de verdad; servir siempre el
   // blob completo es lo que dejó pasar la línea muda hasta que QA la sirvió a mano.

@@ -22,6 +22,7 @@ import { useSupportContact } from '@/hooks/useSupportContact';
 import { TRACKING_STATUS_KEY, TRACKING_STATUS_TONE } from '@/app/[locale]/pedido/tracking-status';
 import { OrderAccessoryLines } from '@/components/domain/OrderAccessoryLines';
 import { ResumePaymentAction } from '../ResumePaymentAction';
+import { OrderSpeiInstructions } from './OrderSpeiInstructions';
 
 /**
  * 6f (detalle) — Repite el desglose del pago y deja la factura como acción
@@ -104,6 +105,9 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
               {t('refundedPartial', { amount: formatMoneyCents(partialRefund, locale) })}
             </p>
           )}
+
+          {/* §SPEI: lo primero del pedido que espera transferencia. */}
+          <OrderSpeiInstructions order={query.data} onRetry={() => query.refetch()} retrying={query.isFetching} />
 
           <div className="grid border-t border-border lg:grid-cols-[1fr_400px]">
             <div className="gutter border-b border-border pb-12 pt-6 lg:border-b-0 lg:border-r">
