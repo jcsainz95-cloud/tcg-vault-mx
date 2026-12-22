@@ -32,8 +32,13 @@ const user: UserDTO = { id: 'u-1', email: 'cliente@example.com', name: 'Cliente'
 const rule = (spei: boolean) => ({ cardsOnlyFeeCents: 8900, sealedFeeCents: 12900, freeFromCents: 400_000, currency: 'MXN', ivaIncluded: true, v3Enabled: false, speiAvailable: spei, speiTtlHours: 24 }) as Awaited<ReturnType<typeof getPublicShippingRule>>;
 const list = (rows: object[]) => ({ data: rows, page: 1, pageSize: 20, total: rows.length }) as unknown as Awaited<ReturnType<typeof getOrders>>;
 const until = '2030-01-02T18:00:00.000Z';
-const conflict = () =>
-  new ApiClientError(409, { code: 'PAYMENT_IN_PROGRESS', message: 'x', details: { orderId: 'ord-spei', orderNumber: 'TCG-000123', paymentMethod: 'spei', paymentExpiresAt: until } });
+const conflict = (paymentExpiresAt: string = until) =>
+  new ApiClientError(409, { code: 'PAYMENT_IN_PROGRESS', message: 'x', details: { orderId: 'ord-spei', orderNumber: 'TCG-000123', paymentMethod: 'spei', paymentExpiresAt } });
+/** Contrato §2 «Aviso del 409», literal: uno solo y cierto aunque el dinero ya haya llegado. */
+const NOTICE = {
+  es: (end: string) => `Tu pedido TCG-000123 se paga por transferencia y no se cambió nada. Si ya transferiste el total, no pagues otra vez: te avisaremos por correo. Si no, hazlo antes ${end}.`,
+  en: (end: string) => `Order TCG-000123 is paid by bank transfer and nothing was changed. If you already sent the full amount, do not pay again: we will email you. If not, send it before ${end}.`,
+};
 
 const setCart = (ids: string[]) => window.localStorage.setItem('tcg.cart', JSON.stringify({ ids, updatedAt: Date.now() }));
 
@@ -73,8 +78,9 @@ describe.each(['es', 'en'] as const)('409 con transferencia vigente, con cuenta 
     await usr.click(await screen.findByRole('button', { name: pay }));
 
     const notice = await screen.findByTestId('payment-in-progress');
-    expect(notice).toHaveTextContent('TCG-000123');
-    expect(notice).toHaveTextContent(formatDateTimeMx(until, locale));
+    const date = formatDateTimeMx(until, locale);
+    expect(notice).toHaveTextContent(NOTICE[locale](locale === 'es' ? `del ${date}` : date));
+    expect(notice).not.toHaveTextContent(/No se cobró|weren't charged/);
     expect(within(notice).getByRole('link', { name: m.checkout.retry.speiSee })).toHaveAttribute('href', '/orders/ord-spei');
     expect(within(notice).queryByRole('button')).toBeNull();
     expect(screen.getByRole('button', { name: pay })).toBeDisabled();
@@ -107,6 +113,20 @@ describe('409 · cambiar el carrito y el 409 de tarjeta', () => {
     const notice = await screen.findByTestId('payment-in-progress');
     expect(notice).toHaveTextContent(es.error.PAYMENT_IN_PROGRESS);
     expect(within(notice).getByRole('button', { name: es.checkout.retry.retrySoon })).toBeInTheDocument();
+  });
+});
+
+describe.each(['es', 'en'] as const)('409 sin fecha (%s)', (locale) => {
+  it('acaba en «antes de que venza el plazo», sin decir que no se cobró', async () => {
+    vi.mocked(createCheckoutSession).mockRejectedValue(conflict(''));
+    const m = (locale === 'es' ? es : en) as typeof es;
+    const usr = userEvent.setup();
+    renderWithProviders(<CheckoutView />, locale);
+    await screen.findByTestId('vault-address-summary');
+    await usr.click(await screen.findByRole('button', { name: new RegExp(`^${m.checkout.pay.split('{')[0]}`) }));
+    const notice = await screen.findByTestId('payment-in-progress');
+    expect(notice).toHaveTextContent(NOTICE[locale](locale === 'es' ? 'de que venza el plazo' : 'the deadline'));
+    expect(notice).not.toHaveTextContent(/No se cobró|weren't charged/);
   });
 });
 

@@ -130,7 +130,8 @@
 - Desviación: el aviso de privacidad solo existe en español (§3.5 pide ES y EN).
 - NO MEDIDO: servidor real (forma exacta de los errores de dirección), lector de pantalla, Safari/Firefox.
 - Ronda de corrección (`9f38d9e4`): pickup en `guia` con salida y aviso (CT-10/11), ayudas al recoger sin envío (CT-15), invisibles se borran (CT-14), `mailto:` codificado (CT-16); privacidad ya estaba literal. Medido: vitest `checkout`+`m4`+`m3`+`person-name`+`PhoneGate`+`i18n`+`content/legal` 1678 + 12 saltadas, `src/test`+`lib/api` 460/460, tsc y lint 0, `e2e/contacto.spec.ts` 16/16. Censo `mockOnly` 194 en 46 ficheros (lo regenera devops). NO MEDIDO: `next build`, batería completa, servidor real.
-- §BOVEDA-DIRECCION (PR 208): pendiente re-medición de qa de BD-Q3/BD-Q4; abiertos SPEI-PANTALLA y BD-Q2. §BURBUJAS pasada 2: pendiente del gate.
+- §SPEI-PANTALLA (`API_CONTRACT_SPEI_PANTALLA.md`, rama `claude/spei-pantalla`): con cuenta se ven y releen los datos; vigente no se reanuda; vencido sin CLABE; aviso 409 veraz. Medido: vitest checkout+orders+pedido+i18n 1094/1094, tsc y lint 0, paridad ES/EN. NO MEDIDO: servidor real, Playwright y `next build` (CI). Abierto: tras el 409, cambiar solo datos (p. ej. CP) no reactiva «Pagar». Pendiente qa + seguridad-lead.
+- §BOVEDA-DIRECCION (PR 208): pendiente re-medición de qa de BD-Q3/BD-Q4; abierto BD-Q2. §BURBUJAS pasada 2: pendiente del gate.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

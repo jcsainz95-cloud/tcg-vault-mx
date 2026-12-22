@@ -693,8 +693,8 @@
       "retrySoon": "Reintentar en un momento",
       "ownActive": "Este carrito ya está reservado a tu nombre ({orderNumber}): al pagar recuperas ese mismo pedido, sin cobro doble.",
       "ownExpired": "Tu reserva anterior ({orderNumber}) venció: al pagar se renovará con un pedido nuevo y el intento anterior se cancela.",
-      "speiWaiting": "Tu pedido {orderNumber} espera tu transferencia hasta {date}. No se cobró nada.",
-      "speiWaitingNoDate": "Tu pedido {orderNumber} espera tu transferencia. No se cobró nada.",
+      "speiWaiting": "Tu pedido {orderNumber} se paga por transferencia y no se cambió nada. Si ya transferiste el total, no pagues otra vez: te avisaremos por correo. Si no, hazlo antes del {date}.",
+      "speiWaitingNoDate": "Tu pedido {orderNumber} se paga por transferencia y no se cambió nada. Si ya transferiste el total, no pagues otra vez: te avisaremos por correo. Si no, hazlo antes de que venza el plazo.",
       "speiSee": "Ver datos para transferir",
       "speiEmail": "Los datos están en el correo \"Transferencia pendiente\".",
       "speiOwn": "Estas piezas están en tu pedido {orderNumber}, que espera tu transferencia."

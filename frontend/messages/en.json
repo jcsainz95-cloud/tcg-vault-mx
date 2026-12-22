@@ -693,8 +693,8 @@
       "retrySoon": "Retry in a moment",
       "ownActive": "This cart is already reserved for you ({orderNumber}): paying resumes that same order, with no double charge.",
       "ownExpired": "Your previous reservation ({orderNumber}) expired: paying renews it with a new order and cancels the previous attempt.",
-      "speiWaiting": "Your order {orderNumber} is waiting for your transfer until {date}. You weren't charged.",
-      "speiWaitingNoDate": "Your order {orderNumber} is waiting for your transfer. You weren't charged.",
+      "speiWaiting": "Order {orderNumber} is paid by bank transfer and nothing was changed. If you already sent the full amount, do not pay again: we will email you. If not, send it before {date}.",
+      "speiWaitingNoDate": "Order {orderNumber} is paid by bank transfer and nothing was changed. If you already sent the full amount, do not pay again: we will email you. If not, send it before the deadline.",
       "speiSee": "See transfer details",
       "speiEmail": "The details are in the \"Pending transfer\" email.",
       "speiOwn": "These items are in your order {orderNumber}, which is waiting for your transfer."

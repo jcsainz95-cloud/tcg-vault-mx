@@ -71,7 +71,7 @@ test('con cuenta · con un SPEI vigente, pagar con tarjeta las mismas piezas no 
   await page.goto('/es/checkout');
   await page.getByRole('button', { name: /^Pagar MX/ }).click();
   const notice = page.getByTestId('payment-in-progress');
-  await expect(notice).toContainText('espera tu transferencia');
+  await expect(notice).toContainText('se paga por transferencia y no se cambió nada');
   await expect(notice.getByRole('button')).toHaveCount(0);
   await notice.getByRole('link', { name: t('es', 'checkout.retry.speiSee') }).click();
   await expectInstructions(page);
