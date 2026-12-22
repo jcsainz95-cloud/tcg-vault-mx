@@ -92,6 +92,35 @@ for (const locale of ['es', 'en'] as const) {
       });
     });
 
+    test.describe(`back-office · recoger en guía · ${locale} · ${vp.name}`, () => {
+      test.use({ viewport: vp.size });
+
+      test('CT-11: guía a mano se entrega; con Skydropx primero se anula', async ({ page }) => {
+        await loginAs(page, 'admin');
+        await page.addInitScript(() => window.localStorage.setItem('tcg.mock.guestPickup', '1'));
+        await page.goto(`/${locale}/admin/m4?tab=envios`);
+        const manual = page.getByTestId('shipment-row-shp-pickup-guia-1');
+        const sky = page.getByTestId('shipment-row-shp-pickup-guia-2');
+        const deliver = t(locale, 'admin.m4.statusActions.inPerson.button');
+        await expect(manual.getByTestId('pickup-guia-note-shp-pickup-guia-1')).toHaveText(t(locale, 'admin.m4.pickupContact.guiaManual'));
+        await expect(sky.getByTestId('pickup-guia-note-shp-pickup-guia-2')).toHaveText(t(locale, 'admin.m4.pickupContact.guiaSkydropx'));
+        await expect(sky.getByRole('button', { name: deliver })).toHaveCount(0);
+        await noOverflow(page);
+        await snap(page, `guia-${locale}-${vp.name}`);
+
+        await manual.getByRole('button', { name: deliver }).click();
+        await page.getByRole('dialog').getByRole('button', { name: t(locale, 'admin.m4.statusActions.inPerson.confirm') }).click();
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+        await expect(manual.getByRole('button', { name: deliver })).toHaveCount(0);
+
+        await sky.getByRole('button', { name: t(locale, 'admin.m4.label.cancel.cta') }).click();
+        const dialog = page.getByRole('dialog');
+        await dialog.getByRole('textbox').fill('El cliente recoge en persona');
+        await dialog.getByRole('button').last().click();
+        await expect(sky.getByRole('button', { name: deliver })).toBeVisible();
+      });
+    });
+
     test.describe(`back-office · tarjeta para recoger · ${locale} · ${vp.name}`, () => {
       test.use({ viewport: vp.size });
 

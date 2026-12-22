@@ -7,7 +7,7 @@ import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { PICKING_SUMMARY_KEY } from '@/hooks/usePickingSummary';
 import { getAdminShipments, updateAdminShipmentStatus } from '@/lib/api';
 import { ApiClientError } from '@/lib/api-client';
-import { canDeliverInPerson } from '@/lib/api/shipments-in-person';
+import { canDeliverInPerson, pickupGuiaNote } from '@/lib/api/shipments-in-person';
 import { canStaffCancelPickup, cancelAdminPickup } from '@/lib/api/shipments-cancel';
 import { InPersonDialog } from './InPersonDialog';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -358,6 +358,11 @@ export function ShipmentsQueue({
                     )}
                   </div>
                 </div>
+                {pickupGuiaNote(s) && (
+                  <p data-testid={`pickup-guia-note-${s.id}`} className="border-l-2 border-accent py-1 pl-3 text-sm text-text">
+                    {t(pickupGuiaNote(s) === 'skydropx' ? 'pickupContact.guiaSkydropx' : 'pickupContact.guiaManual')}
+                  </p>
+                )}
                 {/* §33.10d / D-CTA-6: a QUIÉN va el paquete y a DÓNDE (destinatario ≠ comprador). */}
                 <div className="flex flex-col gap-1 text-sm text-muted" data-testid={`shipment-parties-${s.id}`}>
                   {s.fulfillment === 'pickup_lak' ? (

@@ -129,6 +129,8 @@
 - Medido: vitest completo 7883 + 13 saltadas (checkout 293/293, admin/m4 384/384, i18n 671/671); Playwright en mocks `contacto`, `lak-spei`, `m4-*`, `guest-checkout` 59 + 2 saltadas (390 y 1280, ES/EN); tsc, lint y `next build` 0. Candado: pruebas nuevas contra el código anterior 33 rojas de 57.
 - Desviación: el aviso de privacidad solo existe en español (§3.5 pide ES y EN).
 - NO MEDIDO: servidor real (forma exacta de los errores de dirección), lector de pantalla, Safari/Firefox.
+- Ronda de corrección (`9f38d9e4`): pickup en `guia` con salida y aviso (CT-10/11), ayudas al recoger sin envío (CT-15), invisibles se borran (CT-14), `mailto:` codificado (CT-16); privacidad ya estaba literal. Medido: vitest `checkout`+`m4`+`m3`+`person-name`+`PhoneGate`+`i18n`+`content/legal` 1678 + 12 saltadas, `src/test`+`lib/api` 460/460, tsc y lint 0, `e2e/contacto.spec.ts` 16/16. Censo `mockOnly` 194 en 46 ficheros (lo regenera devops). NO MEDIDO: `next build`, batería completa, servidor real.
+- ABIERTO (arquitecto): en un pickup con guía Skydropx el botón que anula dice «Cancelar guía y comprar otra» y su ventana habla de comprar otra guía y de correo con guía nueva.
 - §BOVEDA-DIRECCION (PR 208): pendiente re-medición de qa de BD-Q3/BD-Q4; abiertos SPEI-PANTALLA y BD-Q2. §BURBUJAS pasada 2: pendiente del gate.
 
 ## Cierre de stream / release (devops)

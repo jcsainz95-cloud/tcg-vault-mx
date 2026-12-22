@@ -3644,6 +3644,8 @@
       "whatsappAria": "Escribir por WhatsApp a {name} sobre el pedido {folio}",
       "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
       "pickupContact": {
+        "guiaSkydropx": "Se recoge en persona. Anula la guía y después pulsa «Entregado en persona».",
+        "guiaManual": "Se recoge en persona: la guía anotada antes no se usa. Cuando lo entregues, pulsa «Entregado en persona».",
         "stepPack": "Paso 2 de 2 · Empaca y entrégalo en persona",
         "unprepareBody": "Las marcas se quedan como están y vuelven a poder corregirse. Las cartas ya reembolsadas o con caso «Por reponer» quedan fijas: ese dinero o esa deuda ya salió. No se mueve ninguna carta. Para entregarlo tendrás que darlo por preparado otra vez.",
         "here": "Recoge en persona",
@@ -11861,6 +11863,14 @@
     "mockPayAmount": "Pagar {amount} (simulado)"
   },
   "addresses": {
+    "pickup": {
+      "phoneHint": "10 dígitos. Lo usamos para coordinar contigo la entrega por WhatsApp.",
+      "manualHint": "Escríbela como aparece en un recibo de luz o de agua.",
+      "cpNotInCatalog": "No tenemos la lista de colonias del CP {cp}. Si está bien escrito, escribe tu colonia, municipio y estado.",
+      "manualAllIntro": "Escribe tu colonia, municipio y estado.",
+      "references": "Referencias (opcional)",
+      "referencesHint": "Hasta {max} caracteres."
+    },
     "title": "Direcciones de envío",
     "add": "Agregar",
     "emptyTitle": "Sin direcciones",
