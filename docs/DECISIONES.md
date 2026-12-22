@@ -1208,3 +1208,28 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **D8 (cierre).** Conciliación servidor↔pantalla cerrada (CB-1..CB-10 hechas): foto, buylist, `setCode`, pedido y correos coinciden con el contrato; el detalle de la tabla original vive en git.
 - **PA-1 · Códigos de la bandeja (2026-12-17).** `kind`/`reasonCode`/`evidence` fijados en `API_CONTRACT_PRECIOS_AUTO.md` §C (tabla); se adopta lo de backend, se quita G-4 «≤ 105 % de sueltos» (`g4_size`), `on` no se acepta hasta PA-2, la sombra puede leer TCGCSV público con tope y `shadow_pass` sí sale como fila (la regla no actúa en sombra).
 
+## §DEPS-DOMUTILS · Se cambió la pieza que lee las páginas de decks porque traía una falla de seguridad publicada (2026-12-22; lote urgente, cabeza `4abe4da2`; `decks-meta`/correo/dependencias; gates qa + seguridad-lead)
+
+**Qué pasó.** El 2026-12-22 se publicó un aviso externo ALTO en una pieza de terceros (`domutils` 3.2.2): una página muy anidada podía acaparar el procesador o tumbar el programa. La usábamos sin pedirla directamente, para leer las páginas de decks de Limitless y dentro de la librería de correo. La revisión de dependencias quedó en rojo en todas las ramas y no admite excepciones.
+
+**Qué se decidió y por qué.**
+- **Decks:** se quita `cheerio` y el lector de Limitless (`limitless-html.parser.ts`) se reescribe sobre un árbol propio, mínimo y de solo lectura (`limitless-dom.ts`), encima de `parse5`, que pasa a dependencia directa.
+- **Si una página es anormal**, el lector se detiene a media lectura: ese refresco no publica nada, se queda la última lista buena y se guarda el motivo.
+- **Correo:** `resend` se queda en 4.8.0 y su cadena se cierra forzando `domutils ^4.1.2`. Nuestro adaptador nunca manda `react`, así que esa parte no se ejecuta; una prueba lo vigila.
+- **Por qué no lo mínimo:** forzar solo `domutils` rompía `cheerio` (`adapter.isTag is not a function`) y `cheerio` 1.2.0 tampoco servía.
+
+**Datos técnicos.**
+- Topes, que cortan DURANTE el análisis y lanzan `LimitlessHtmlLimitError`: profundidad 256, nodos 100,000, atributos por etiqueta 128, caracteres de atributo sumados (clones incluidos) 4,000,000, texto 10,000 y trabajo 5,000,000.
+- Además: `overrides` `semver@^7 ^7.8.6`; `undici` pasa a dependencia de desarrollo.
+- Medido: revisión de dependencias en verde (0 altas); 743 filas de decks idénticas entre la pieza vieja y la nueva y correos idénticos byte a byte (qa); margen de los topes frente a las páginas guardadas: 113× en caracteres de atributo y ≈ 990× en trabajo (seguridad-lead).
+- La primera versión fue RECHAZADA por las dos compuertas: una etiqueta de formato con una clase enorme, que `parse5` clona en cada párrafo, tumbaba el proceso. Se cerró con el tope de caracteres de atributo.
+
+**Deuda con fecha.**
+- Antes del 2027-01-15: `semver` del `frontend` (vía `sharp`).
+- Antes del 2027-01-31: subir `resend` a 6; `DEPS-BAJOS` (`PENDIENTES.md`): el texto se cobra después de recortar espacios (hasta 7 s con 3 MB hostiles, `limitless-dom.ts:217-218`), pruebas que fijen el valor de los topes y motivo del tope en español e inglés.
+- Antes del 2027-02-28: avisos moderados de `@nestjs/core` / `platform-express` y de `bullmq` / `cron-parser` (piden versión mayor).
+
+**No medido:** producción (si el barrido de decks de los lunes está encendido), imagen Docker, envío real de correo.
+
+**Regla para quien venga después:** ninguna librería de análisis de HTML de terceros entra sin topes medidos contra páginas hostiles.
+

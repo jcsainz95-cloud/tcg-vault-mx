@@ -207,6 +207,233 @@ que traer esta rama).
   `git archive`; NO escribe STATUS: su veredicto va en el informe → PR y notas). `qa` de DEPS: en cuanto termine `qa` de SPEI (hueco 1).
   DESPUÉS: CI verde de `0501bc43`, entrada del `arquitecto` en `docs/DECISIONES.md` y PR propia a `production`
   (`/tmp/claude-0/s/336600705582/scratchpad/pr/body_deps.md`, por redactar). El `qa` de FOLIO-FICHA espera hueco.**
+  **· 22:00 UTC, `FOLIO-FICHA` VERIFICADA Y SUBIDA: `claude/folio-ficha` = `d44d5093` (subida 21:59 UTC; = `8ad3181a` STATUS de
+  `frontend` + fusión de notas con el contrato cerrado `6117f834`). Informe de `frontend` a2c7904e8089a74c0 sobre el árbol unido
+  `e94d93b4` (servidor + panel + M5-VIVAS): `tsc` 0; vitest completo 7995/7995 (13 saltadas); Playwright mock 7/7 y 18/18; `next
+  build` 178/178 páginas; DTO = servidor (el servidor manda además `version`, de antes del lote). Mis medidas: copia limpia, censo y
+  tope rc=0. INTERMITENTE NUEVO anotado como `VITEST-KYC-429` (falla con la máquina cargada: 1 de 2 corridas completas; 5/5 sola).
+  COLA DE HUECOS PESADOS (orden): `qa` DEPS (al volver `qa` SPEI) → `qa` FOLIO → `seguridad-lead` FOLIO → `seguridad-lead` SPEI →
+  `qa` corto de CI-PC37. La copia `agent-a2c7904e8089a74c0` conserva `frontend/node_modules` (por si hay ronda de corrección).
+  Cuerpo de la PR de DEPS redactado con huecos: `/tmp/claude-0/s/336600705582/scratchpad/pr/body_deps.md`. Dato para esa PR (medido
+  en código): el barrido semanal de decks es lunes 09:00 UTC = 03:00 CDMX y es un no-op si el interruptor `decks_meta_autofetch` está
+  apagado (`backend/src/jobs/scheduler.service.ts:333-338`); si en producción está encendido: NO MEDIDO. La pantalla del panel se
+  llama «Meta Battle Decks» (botones «Correr ensayo» y «Publicar ahora»; `admin/decks-meta` es de `vault_operator` y `super_admin`).**
+  **· 22:04 UTC, SPEI-PANTALLA VUELVE A CONSTRUCCIÓN (2 MEDIOS): `qa` acd1eba766d15228a = APROBADO CON OBSERVACIONES sobre `5ae76eb4`,
+  0 bloqueantes (STATUS `687ad8c3` en la copia de SPEI, 141 líneas, sin subir). Pila real con Stripe de pruebas: SP-1 cuenta 3/3 pero
+  invitado foco 0/5; SP-2 a 5, 11, 13 cumplen; SP-16 cuenta 20/20 e invitado 3/3; SP-14 14/14; SP-15 1/1; SP-6 a 10, 12 y P-SP-1
+  cumplen; integración 128/128, unitarias 295/295, vitest 755/755; dinero: pantalla = base = correo; SPEI vigente nunca duplicado ni
+  sustituido 10/10 y tarjeta + SPEI a la vez 10/10; tras vencer queda marcado, 0 devoluciones; mutaciones 8/8; censo 194→196
+  justificado. MEDIO 1 (arquitecto + frontend): el invitado NO llega a SP-13, al 409 ni a «corregir datos» porque al crear el SPEI se
+  borran su token y carrito (`frontend/src/app/[locale]/(storefront)/checkout/GuestCheckoutView.tsx:593`, anterior al lote). MEDIO 2
+  (frontend): invitado sin foco y a 390 px, título y número de pedido fuera de vista (`GuestSpeiScreen.tsx:67`). BAJOS: «p.m..»
+  (`messages/es.json:696`, `spei.templates.ts:75`), avisos SP-13 + 409 apilados con el enlace repetido, no se dice el beneficiario de la
+  CLABE ni que los datos corregidos se guardaron. FUERA DEL LOTE (previo, fila nueva `PEDIDO-TOTAL-PAGADO`): `/pedido` dice «TOTAL
+  PAGADO» sin pago (`PublicOrderTracking.tsx:257`) y el detalle con cuenta sin pagar dice «EN TU BÓVEDA». NO MEDIDO por `qa`: Stripe
+  y correo reales, cotización de envío en pantalla, parcial de invitado, Lak con SPEI, lector de pantalla, Safari/Firefox, producción.
+  EN CURSO: `arquitecto` a8659119a5c180d15 enmienda el contrato EN LA COPIA DE SPEI (tope de ese anexo subido por mí a 9,216 B);
+  después `frontend` (+ `backend` por el doble punto del correo), delta de `qa` y `seguridad-lead` completo.**
+  **· 22:04 UTC, compuertas de DEPS: `seguridad-lead` ac967027b6ec0b612 (hueco 2) y `qa` ae2de55f16e3f6252 (hueco 1:
+  `/var/tmp/qa-deps-pg`, puertos 57000-57999), los dos EN CURSO y sin escribir STATUS. CI 22:03 UTC: `claude/deps-seguridad`
+  `0501bc43` = 40 verdes, 8 en curso, 0 rojos (`npm-audit` ya en verde ahí); `claude/ci-pc37` `b7c558e6` = 48 verdes + los 2
+  conocidos (PC-37 con N=40 pasó en el corredor: `backend-e2e` 1/2 y 2/2 verdes); `claude/folio-ficha` `d44d5093` en curso con el
+  rojo conocido de `npm-audit`.**
+  **· 22:09 UTC, SPEI-PANTALLA, decisión del `arquitecto` a8659119a5c180d15 (enmienda SIN COMMIT en la copia de SPEI, 9,208 B; le
+  pedí restituir reglas que recortó al condensar —SP-6 cuenta e invitado, 3.er caso de SP-14, juicio de SP-15 en §5, «Te devolvemos»,
+  `session` responde sin existencias— con el tope de ESE anexo subido por mí a 10,240 B): (A) el invitado vuelve a su transferencia por
+  el correo «Transferencia pendiente» → «Ver mi pedido» → `/pedido` (vive plazo + 7 días) o por el botón de la pantalla; el navegador
+  SIGUE borrando token y carrito (equipo compartido); en la tienda el invitado NO llega a SP-13, al 409 ni a «corregir datos»: es
+  deliberado y §2 sigue rigiendo en el servidor. (B) SP-17: a 390×844 y 1366, es/en, título y número de pedido a la vista y foco en el
+  título (10/10). (C) entran el doble punto (SP-21) y los avisos apilados (SP-20); SP-18 = texto de ayuda bajo la nota del correo;
+  SP-19 = el enlace del correo muestra los mismos datos en un navegador vacío. Beneficiario: no se muestra (P-SP-3). TAREAS: `frontend`
+  SP-17, 18, 20, 21 (`GuestSpeiScreen.tsx:67`, `GuestCheckoutView.tsx`, `CheckoutView.tsx`, `messages/es.json:696`); `backend` SP-21
+  en `spei.templates.ts:75` + demás frases que acaban en fecha y hora; `qa` re-mide SP-17…21 + SP-1 y SP-16; `seguridad-lead`: sin
+  token, carrito ni datos guardados, y qué se ve con «atrás» o el historial de `/pedido?token=`. FUERA DEL LOTE Y ANTES DE ENCENDER
+  SPEI: `PEDIDO-TOTAL-PAGADO` (el arquitecto la llama `PEDIDO-SIN-PAGAR`: ahí aterriza ahora el invitado) y `SPEI-CORREO-REINTENTO`.
+  PREGUNTAS AL DUEÑO CON VALOR POR DEFECTO (no bloquean): P-SP-2 (invitado con un dato de entrega mal: por defecto le escribe a la
+  tienda y el dueño pone el correcto al generar la guía; alternativa: corregir en `/pedido`, lote propio) y P-SP-3 (beneficiario de la
+  CLABE: por defecto no se muestra; `backend` comprueba si Stripe lo entrega antes de encender SPEI, máx. 2027-01-05). AL VOLVER EL
+  ARQUITECTO: medir (`wc -c` ≤ 10,240), leer diff, commitear con `git -C` en la copia de SPEI, lanzar `frontend` (reanudar
+  a34133f5f450045e0 en su copia) y `backend` (copia aislada que primero fusione `worktree-agent-a34133f5f450045e0`).**
+  **· 22:11 UTC, SPEI-PANTALLA EN CORRECCIÓN: contrato enmendado y restituido = `3fc5caa7` en la copia de SPEI (10,236 B; tope de ESE
+  anexo 10,240 B; `check-doc-size` rc=0; comprobé por Grep que volvieron las 10 reglas recortadas). EN CURSO: `frontend`
+  a34133f5f450045e0 (SP-17, 18, 20, 21 en su copia) y `backend` aa2b480283d8a9f4e (SP-21 del correo, copia aislada
+  `agent-aa2b480283d8a9f4e` que primero fusiona `worktree-agent-a34133f5f450045e0`; NO escribe STATUS). AL VOLVER LOS DOS: unir la
+  rama del `backend` en la copia de SPEI con `git -C`, medir (copia limpia, STATUS ≤ 150, censo y tope rc=0), subir UNA vez a
+  `claude/spei-pantalla` (remoto hoy `5ae76eb4`), y lanzar delta de `qa` + `seguridad-lead` completo cuando haya hueco pesado.
+  CI 22:11 UTC: `claude/deps-seguridad` `0501bc43` = 44 verdes, 4 en curso (`frontend`, `backend-e2e` 1/2 y 2/2, `frontend-e2e`), 0
+  rojos; `claude/folio-ficha` `d44d5093` = 38 verdes, 8 en curso y los 2 rojos conocidos. PR #209: abierta, `clean`, 0 comentarios;
+  `production` = `2c8fa0e1`. Máquina: carga 2.2, 13 GB libres, disco 27 GB.**
+  **· 22:15 UTC, ⛔ DEPS-DOMUTILS RECHAZADO POR SEGURIDAD (`seguridad-lead` ac967027b6ec0b612 sobre `0501bc43`; calidad «aprobado con
+  condiciones»; sin commits ni STATUS, su base borrada). H1 ALTO (backend, REGRESIÓN NUEVA, `backend/src/modules/decks-meta/
+  limitless-dom.ts:224-225`): `hasClass` hace y guarda un `Set` por cada clon que parse5 crea de una etiqueta de formato
+  (`<p><b class=enorme></p>` + `<p>x</p>`×N), sin cargar `MAX_WORK`: 0.28 MB ⇒ 46 s (viejo 0.5 s); 1.35 MB con N=2000 ⇒ 111 s (viejo
+  0.4 s); 1 MB con 150 mil clases y N=300 ⇒ Node muere por memoria (rc 134; 0.16 MB basta con heap de 512 MB). Corre en el proceso de
+  la API (cron y `preview`/disparo admin). Causa probada: con caché compartida por `el.attrs` baja a 30-230 ms. H2 MEDIO (backend, YA
+  EXISTÍA, `limitless-dom.ts:218-222` y `:120`): atributos sin tope de largo ni cargo; `href` de 2.5 MB clonado ⇒ 26 s (viejo 30 s).
+  H3 BAJO: sobreviven 3/10 mutaciones (`>=`→`>` en pila; quitar `depth > MAX_DEPTH` `:160`; quitar `MAX_TEXT` en `text()`). LO DEMÁS
+  CIERRA según él: viejo con 50 mil niveles ⇒ desborde de pila, nuevo 4 ms; resto de formas hostiles de hasta 3 MB ≤ 0.74 s y 257 MB;
+  topes holgados frente a los fixtures; al saltar, error tipado y el refresco conserva lo anterior; equivalencia 90 documentos × 6
+  funciones, 0 diferencias; jest decks-meta + mail + guarda 381/381 (Node 24); `nest build` y arranque en Node 24 con health 200;
+  `undici` a dev correcto; `resend` 4.8.0 + override aceptable (deuda: subir a 6 antes del 2027-01-31); moderadas: `@nestjs/core` y
+  `platform-express` (no explotable, 2027-02-28), `bullmq`/`cron-parser` (2027-02-28), `semver` del frontend vía `sharp`
+  (2027-01-15). NO MEDIDO por él: las 12019 unitarias, los 879 documentos y 4 páginas reales de `backend`, imagen Docker, CI remoto,
+  el dial de decks en producción. MI DECISIÓN (HECHOS:305): H1, H2 y H3 se cierran en esta ronda, sin tocar dependencias.
+  EN CURSO: `backend` NUEVO a6e97e3e309cecff8 en la copia que creé `/home/user/tcg-vault-mx/.claude/worktrees/deps-h1` (rama
+  `claude/deps-h1` desde `0501bc43`; criterios DD-8 a DD-13: reproducir antes, < 1 s o error tipado con ≤ 3 MB y heap de 512 MB,
+  cota por diseño, pruebas que midan trabajo y no reloj, 3 mutaciones muertas, equivalencia intacta). La copia del lote
+  `deps-seguridad` NO se toca mientras `qa` ae2de55f16e3f6252 mide `0501bc43` (le avisé: conserva su arnés para el delta).
+  AL VOLVER `backend`: medir, `git -C …/deps-seguridad merge --ff-only claude/deps-h1` cuando `qa` haya entregado, subir, delta de
+  `seguridad-lead` (reanudar ac967027b6ec0b612) + delta de `qa` (reanudar ae2de55f16e3f6252), CI, PR.**
+  **· 22:15 UTC, SPEI-PANTALLA: `backend` aa2b480283d8a9f4e LISTO: commit `645083e2` (2 archivos: `spei.templates.ts` + `backend/test/
+  lak-spei.units.spec.ts`; rojo previo 4/4, `payments/spei` + mail + refund-review 391/391, `tsc` 0, eslint 0) en la copia
+  `agent-aa2b480283d8a9f4e`, cuya rama trae además mis notas y una fusión de STATUS hecha por él: NO se fusiona esa rama; cuando
+  `frontend` termine en la copia de SPEI ⇒ `git -C <copia SPEI> cherry-pick 645083e2`. Mismo defecto fuera del lote (fila nueva
+  `CORREO-DOBLE-PUNTO`): `backend/src/modules/buylist/buylist-mail.templates.ts:569` y `backend/src/modules/shipments/mail/
+  shipment-notice.templates.ts:361` (visto en código, sin renderizar).**
+  **· 22:17 UTC, FOLIO-FICHA A COMPUERTA: `seguridad-lead` aeb0c81cfc83e7223 EN CURSO (hueco pesado 2: `/var/tmp/seg-folio-pg`,
+  puertos 58000-58999; mide sobre su `git archive d44d5093`; alcance exacto `git diff d42c04d7..b4633738 -- backend frontend`, 20
+  archivos, +1133/−160; escribe su sección de STATUS en la copia `agent-a2c7904e8089a74c0`). Falta `qa` de FOLIO (hueco 1 cuando
+  `qa` de DEPS entregue su delta). CI 22:16 UTC: `claude/deps-seguridad` `0501bc43` = 47 verdes, 2 en curso (`backend-e2e` 1/2 y
+  2/2), 0 rojos; `claude/folio-ficha` `d44d5093` = 42 verdes, 4 en curso y los 2 rojos conocidos. Borrador nuevo de PR:
+  `/tmp/claude-0/s/336600705582/scratchpad/pr/body_lectura2_a.md` (completo; falta el verde de la cabeza final).**
+  **· 22:28 UTC, chequeo programado (`trig_011M8PiqeUZmkNtqF2KiLPGT`, ya disparado): CI de `claude/deps-seguridad` `0501bc43` = 51/51
+  VERDE (50 + 1 saltada): el cambio de dependencias pasa TODO el CI, `npm-audit` incluido; esa cabeza sigue RECHAZADA por seguridad
+  (H1), así que no se abre PR con ella. `claude/folio-ficha` `d44d5093` = 48 verdes + solo los 2 rojos conocidos; `claude/ci-pc37`
+  `b7c558e6` igual (48 + 2 conocidos). PR #209 abierta, `clean`, 0 comentarios; `production` = `2c8fa0e1`. Trabajando: `backend` en
+  `deps-h1` (2 archivos sin commitear), `frontend` en la copia de SPEI (9), `qa` de DEPS y `seguridad-lead` de FOLIO en sus
+  archivos. Carga 4.9; 13 GB; disco 25 GB.**
+  **· 22:34 UTC, FOLIO-FICHA, veredicto de `seguridad-lead` aeb0c81cfc83e7223 (STATUS `59bb6b56` en la copia unificada, 144 líneas, SIN
+  SUBIR; su base y temporales borrados): SEGURIDAD CON OBSERVACIONES (el lote: 0 críticos/altos/medios) · CALIDAD CON OBSERVACIONES.
+  Medido por él: anónimo 401; cliente y proveedor 403 sin distinguir folios; 0 datos personales, costos ni precios; operador sin
+  `createdBy`/`by`; solo lectura; consultas constantes con 1/60/5,000 movimientos (`total` por `COUNT`); CSV idéntico byte a byte
+  contra `d42c04d7`; `429` sin cambios; e2e 29/29, unit 42/42, vitest del lote 20/20. BAJOS (todos 2027-03-31): FF-S1 (backend +
+  arquitecto) faltan 2 índices (`ShipmentItem.inventoryItemId` `schema.prisma:2458`; `OrderItem.replacedInventoryItemId` junto a
+  `:1935`): con 300k/400k filas la ficha pasa de 4-9 a 48-57 ms y una ráfaga de 40 deja una petición ajena en 764 ms (106 con
+  índices); FF-S2 (arquitecto + backend) pedidos y envíos sin tope (`piece-history.ts:59-69`; 3,000 + 3,000 artificiales = 489 KB,
+  4.4 s para una petición ajena); FF-S3 (backend) `inventory-log.facts.ts:37,41` cambió `Map` por `.find` ⇒ la descarga se vuelve
+  cuadrática (19,999 piezas de buylist: 243 → 1,154 ms; solo `super_admin`); FF-S4 (frontend) `components/ui/Modal.tsx` sin trampa
+  de foco: con Shift+Tab desde la ficha se llega a «Baja rápida» y «Agregar gradeada…» del cajón tapado (4/4); FF-C1 (backend)
+  mutaciones 10/14: sobreviven `piece-history.ts:37` y `:67`, `inventory-log.facts.ts:99` y abrir `inventory.controller.ts:791` a
+  cliente (falta e2e 401/403). DEP-1 ALTO = el aviso externo ya conocido (lo cierra DEPS-DOMUTILS antes de la PR). NO MEDIDO:
+  producción y volumen real, CI, Playwright, navegador real, lector de pantalla, vitest completo, lint, Semgrep, trivy.
+  MI PLAN: UNA sola ronda de corrección DESPUÉS de `qa` (con los hallazgos de las dos compuertas): entran FF-S3 (regresión de este
+  lote), FF-S4, FF-C1 y FF-S2 si el `arquitecto` fija el tope en el contrato (4,901 de 5,120 B); FF-S1 (índices = migración) va a
+  lote propio `FOLIO-INDICES`. `qa` de FOLIO: ESPERA, la máquina está a carga 10 (4 CPU) con `frontend` de SPEI, `backend` y `qa` de
+  DEPS a la vez ⇒ contar el vitest completo + `next build` de `frontend` como agente pesado.**
+  **· 22:36 UTC, DEPS-DOMUTILS CORREGIDO Y EN DELTA: `backend` a6e97e3e309cecff8 ⇒ commit `4abe4da2` en `deps-h1` (rama
+  `claude/deps-h1`; 2 archivos: `limitless-dom.ts` +47 y `limitless-html.limits.spec.ts` +133; `package*.json` intactos; copia
+  limpia; temporales borrados). MEDIDO POR MÍ: diff de 2 archivos sin dependencias; `limitless-html.limits.spec.ts` + la guarda
+  `parse5-solo-esm` 48/48 con entorno limpio; SUBIDO a `claude/deps-seguridad` a las 22:36 UTC (`0501bc43..4abe4da2`, desde
+  `deps-h1`; la copia local `deps-seguridad` sigue en `0501bc43` hasta que `qa` entregue ⇒ luego `merge --ff-only claude/deps-h1`).
+  DICHO POR `backend` (lo verifica el delta): tope nuevo `MAX_ATTR_CHARS` = 4,000,000 (error `attribute-size`; suma de caracteres de
+  atributo de cada elemento que parse5 crea, clones incluidos, cortado en `createElement` `limitless-dom.ts:103-107`; sin tope por
+  valor; las páginas guardadas suman 35,300 como máximo = margen 113×, y gastan 5,040 de `MAX_WORK` 5,000,000); `hasClass` sin caché
+  por nodo, cada visita se cobra por bytes; con heap de 512 MB H1 (0.16/0.28/1.0/1.35 MB) moría por memoria ⇒ error tipado en
+  18-67 ms y 65-82 MB; H2 (`href` 2.5 MB) 2.6-4.6 s ⇒ ≤ 79 ms; formas de DD-9 × 6 funciones ≤ 400 ms y ≤ 154 MB; rojo previo 14;
+  mutaciones 15/15 (incluidas las 3 de H3); equivalencia 66 HTML × 6 = 396 pares contra `origin/production`, 0 diferencias;
+  decks-meta + mail + parse5 49 suites / 1550 pruebas; `tsc` y eslint 0. NO igualó los 46 s/111 s/26 s de seguridad (formas
+  distintas). NO MEDIDO: páginas reales en vivo, suite completa e integración (CI).
+  EN CURSO: delta de `seguridad-lead` (ac967027b6ec0b612 reanudado; sin STATUS ni commits; le pedí sus formas exactas, atacar la
+  defensa nueva por debajo de los topes, trabajo dentro de parse5, falsos positivos y mutaciones). `qa` de DEPS ae2de55f16e3f6252
+  sigue midiendo `0501bc43`; al entregar ⇒ reanudarlo para el delta sobre `4abe4da2`. CI de `4abe4da2`: arrancó 22:36 UTC (≈30 min).**
+  **· 22:40 UTC, `qa` de DEPS ae2de55f16e3f6252 entregó sobre `0501bc43`: RECHAZADO (confirma H1 por el flujo real: con 289 KB
+  —`<p><b class=20,000 clases></p>` + `<p>x</p>`×20,000— la API nueva muere por memoria en ≈25 s y ≈2.2 GB, deja de responder y el
+  panel sigue en «Trabajando…» a los 92 s; la vieja termina en 10.8 s con otra petición ≤ 1.7 s; decks conservados, 0 filas
+  cambiadas). LO DEMÁS, MEDIDO POR ÉL: decks antes = después por panel/API con un Limitless falso: 743 filas viejas y 743 nuevas (21
+  decks, 41 listas, 681 cartas, portadas), 0 diferencias salvo el id aleatorio `supersededById`; tienda `/decks-meta` + 2 decks,
+  es/en, 1366/390: 12/12 idénticas en texto y píxeles; demás páginas hostiles (profunda, nodos, atributos, texto, > 3 MB): la nueva
+  no publica, conserva los 21 y sigue viva (otra petición ≤ 0.4 s; texto masivo ≤ 2.9 s) y MEJORA a la vieja (profunda > 5 min sin
+  responder; nodos 78-83 s); el admin lee «No se publicó nada… Se conservó la última lista buena» + motivo real; correos con el
+  adaptador compilado contra un Resend falso (simple, adjunto + idempotencia, from/cc/cabeceras, error 422): byte a byte IDÉNTICOS;
+  unitarias decks-meta/mail/parse5/topes 1525/1525; integración decks + correo 86/86; mutaciones 6/10 (sobreviven: selector
+  `.leader`, tope de nodos, tope de atributos, salto de `script/style`). BAJOS (backend): los specs usan las propias constantes
+  (subir `MAX_NODES`/`MAX_ATTRS` ×100-1000 no pone nada rojo, `limitless-html.limits.spec.ts:66-76`) y falta prueba de
+  `script/style` (`limitless-html.parser.ts:242`); el motivo mezcla inglés («tope de depth/nodes/work») y sale en español en el
+  panel EN. NO MEDIDO: Node 24 (corrió en 22), imagen Docker, Resend y Limitless reales, barrido del lunes, e2e completo. ARNÉS
+  CONSERVADO: `/tmp/claude-0/s/336600705582/scratchpad/qa-deps/` (2.4 GB; `scripts/equiv.sh`, `hostile.sh` con modo `clone:list`,
+  `shop.js`, `mail.js`, `mut.py`) y `/var/tmp/qa-deps-pg` (PG 57432, Redis 57379) ⇒ BORRARLOS cuando DEPS cierre.
+  22:40 UTC: copia del lote `deps-seguridad` puesta en `4abe4da2` (`merge --ff-only claude/deps-h1`) = remoto. EN CURSO sobre
+  `4abe4da2`: delta de `seguridad-lead` ac967027b6ec0b612 y delta de `qa` ae2de55f16e3f6252 (reanudado). Los bajos de `qa` van a
+  deuda (`DEPS-BAJOS`) salvo que haga falta otro commit de `backend`: entonces entran en ese commit. `qa` de FOLIO sigue en espera
+  (hueco 2 libre, pero `frontend` de SPEI aún corre y los deltas de DEPS miden tiempos).**
+  **· 22:47 UTC, ✅ DEPS-DOMUTILS: `seguridad-lead` ac967027b6ec0b612 APRUEBA `4abe4da2` (SEGURIDAD: 0 críticos/altos/medios; CALIDAD:
+  con observaciones, no bloquea). H1 cerrado con SUS formas, `0501bc43` ⇒ `4abe4da2` en la misma corrida: 45 s/236 MB ⇒ 9 ms/62 MB;
+  109 s ⇒ 47 ms; muerte de Node (rc 134) ⇒ 29 ms/76 MB; 6.5 s/1.4 GB ⇒ 11 ms. H2 cerrado: 27 s ⇒ 55 ms. Todas acaban en
+  `attribute-size` y el refresco conserva lo anterior. Resto del ataque (≤ 3 MB: clases medianas visitadas, 127 atributos, Noah's
+  Ark, reconstrucción de formato, `body` repetido, atributos duplicados o enormes, entidades, tablas, `template`, `svg`/`math`):
+  ≤ 0.65 s y ≤ 180 MB. Falsos positivos: fixtures máx. 35,300 caracteres de atributo (margen 113×) y 5,043 de trabajo (≈ 990×);
+  una página ≤ 3 MB no llega a 4,000,000 sin clones de formato. Mutaciones 15/16 (las 3 de H3 muertas). Jest decks-meta + guarda
+  386/386 en Node 24. ÚNICO HALLAZGO: H4 BAJO (backend, ya estaba en `0501bc43`, `backend/src/modules/decks-meta/
+  limitless-dom.ts:217-218`): `text()` cobra el texto DESPUÉS de `trimEnd` ⇒ 10 mil espacios finales salen gratis; 3 MB hostiles ⇒
+  hasta 7.0 s (87 MB; termina en el tope `work`). Arreglo de una línea probado en su copia (≤ 1 s); falta spec; antes del
+  2027-01-31 o ya si se vuelve a tocar el archivo. NO MEDIDO por él: unitarias completas, las 15 mutaciones y los 66 HTML de
+  `backend`, CI remoto, imagen Docker, arranque de la app en esta cabeza.
+  MI DECISIÓN: H4 y los bajos de `qa` NO entran en esta publicación (HECHOS:305: los bajos que no bloquean van al siguiente lote;
+  otro commit costaría un ciclo de CI en la ruta crítica y `production` hoy está peor: desborde de pila y cuelgues de > 5 min) ⇒
+  fila `DEPS-BAJOS`. SI `qa` pidiera otro commit, entonces H4 y los bajos entran en ESE commit.
+  EN CURSO 22:47 UTC: delta de `qa` ae2de55f16e3f6252 sobre `4abe4da2`; `arquitecto` a63acf69b7782a07d añade la sección
+  `§DEPS-DOMUTILS` al final de `docs/DECISIONES.md` en la copia principal (lo commiteo yo; ARCHITECTURE/PROJECT/API_CONTRACT no
+  mencionan `cheerio`, medido por Grep); CI de `4abe4da2` a las 22:46 UTC = 44 verdes, 5 en curso, 0 rojos. AL APROBAR `qa` + CI
+  VERDE ⇒ completar `/tmp/claude-0/s/336600705582/scratchpad/pr/body_deps.md`, abrir PR `claude/deps-seguridad` → `production`,
+  suscribirse, avisar al dueño; borrar el arnés de `qa` y la copia `deps-h1` cuando la PR esté abierta.**
+  **· 22:54 UTC, SPEI-PANTALLA CORREGIDA Y SUBIDA: `frontend` a34133f5f450045e0 ⇒ `705a3a3a` (10 archivos, +203/−8: `GuestSpeiScreen.tsx`,
+  `GuestCheckoutView.tsx`, `CheckoutView.tsx`, `CheckoutRetryNotice.tsx`, mensajes es/en, `e2e/lak-spei.spec.ts` con 8 casos nuevos,
+  2 tests y STATUS). Dicho por él: SP-17 en 390 y 1366, es/en, clic y Enter 8/8 con rojo previo; vitest 25/25 de lo nuevo (9 rojas
+  antes); vitest completo 7968 (13 omitidos); `tsc` 0; lint 0; paridad 10296/10296; `next build` 0; Playwright mock SPEI + invitado
+  75/75; no halló e2e que reinyecte el token. NO MEDIDO: servidor real, Playwright completo, lector de pantalla. YO: traje el
+  arreglo del correo con `cherry-pick 645083e2` ⇒ cabeza `838b699a`; copia limpia; STATUS 141; tope y censo rc=0; contrato 10,236 B;
+  lote completo `git diff 6f8dddc3..HEAD -- backend frontend scripts` = 42 archivos, +2311/−134; SUBIDA a `claude/spei-pantalla` a
+  las 22:53 UTC (`5ae76eb4..838b699a`; CI ≈30 min, saldrán los 2 rojos conocidos hasta que entre DEPS). FALTA: `seguridad-lead`
+  COMPLETO (zona `payments`) y delta de `qa` (SP-17…21, SP-1 y SP-16) cuando haya hueco pesado. La copia aislada
+  `agent-aa2b480283d8a9f4e` ya no se usa. Temporales ajenos sin borrar en el scratchpad: `fe-e4/`, `fe-e5/`, `fe-e7-pw/`.
+  22:54 UTC, FOLIO-FICHA: `qa` a10c41fd7220ce0a8 EN CURSO (hueco pesado 2: `/var/tmp/qa-folio-pg`, puertos 58000-58999; mide sobre su
+  `git archive 59bb6b56`; escribe su sección de STATUS en la copia unificada). Hueco pesado 1: delta de `qa` de DEPS.
+  `docs/DECISIONES.md` tiene SIN COMMITEAR la sección `§DEPS-DOMUTILS` del `arquitecto` a63acf69b7782a07d (25 líneas, leída por mí,
+  `check-doc-size` rc=0): se commitea cuando `qa` confirme las 743 filas sobre `4abe4da2`.**
+  **· 23:07 UTC, ✅ PR #210 ABIERTA (DEPS-DOMUTILS, `claude/deps-seguridad` → `production`, cabeza `4abe4da2`, 7 archivos, +855/−324;
+  abierta 23:06 UTC; SUSCRITO). Antes de abrirla medí: CI de la rama sobre `4abe4da2` = 51/51 VERDE (23:05 UTC), rama con 0 commits
+  de `production` por detrás, única PR abierta la #209. LAS DOS COMPUERTAS APRUEBAN `4abe4da2`: `seguridad-lead` (0
+  críticos/altos/medios; H4 bajo) y `qa` ae2de55f16e3f6252 = APROBADO CON OBSERVACIONES (solo bajos): por el flujo real, `clone` y
+  `clone:list` de 289 KB y 3 MB, `href` de 2.2 MB, atributos medianos (961 KB) y una forma justo bajo el tope (80 KB): API viva (0
+  falta de memoria, máx. ≈515 MB), «ensayo» y «publicar» ≤ 1.3 s, otra petición ≤ 0.23 s, 21 decks conservados; el admin lee «No se
+  publicó nada… Se conservó la última lista buena» + «supera el tope de attribute-size»; árbol viejo en la misma sesión: 289 KB
+  10 s, `href` 20 s, atributos > 90 s, 3 MB dejó de responder. Resto hostil sin empeorar (texto masivo 9-10 s con otra petición
+  ≤ 1.6 s; las demás ≤ 1.7 s). `equiv.sh` completo: 743 = 743 filas, 0 diferencias salvo `supersededById`; tienda 12/12 idéntica.
+  Unitarias 1550/1550, integración 86/86, mutaciones de la defensa nueva 5/5. Bajos que siguen (en `DEPS-BAJOS`): 4 mutaciones
+  vivas (selector `.leader`, `MAX_NODES` ×100, `MAX_ATTRS` ×1000, salto de `script/style`) y el motivo en inglés. NO MEDIDO por
+  `qa`: Node 24 (usó 22), imagen Docker, Limitless y Resend reales, barrido del lunes, e2e completo. `docs/DECISIONES.md`
+  `§DEPS-DOMUTILS` commiteada en la rama de notas. Cuerpo de la PR: `/tmp/claude-0/s/336600705582/scratchpad/pr/body_deps.md`.
+  SIGUE: vigilar la #210 hasta el verde de su cabeza (≈30 min) y avisar al dueño; al fusionarse #210 ⇒ `unsubscribe`, cada rama
+  lista fusiona `production` (M5-VIVAS, §BITACORA, §LECTURA-2 A, FOLIO-FICHA, SPEI-PANTALLA, CI-PC37) y borrar arnés de `qa`
+  (`…/scratchpad/qa-deps/` 2.4 GB, `/var/tmp/qa-deps-pg`) y la copia `deps-h1`.
+  23:07 UTC, SPEI-PANTALLA: `seguridad-lead` aba880c0224a9cf1b EN CURSO, pasada COMPLETA sobre `838b699a` (hueco pesado 1:
+  `/var/tmp/seg-spei-pg`, puertos 57000-57999; alcance `git diff 6f8dddc3..838b699a -- backend frontend scripts`; escribe su sección
+  de STATUS en la copia de SPEI). Hueco 2: `qa` de FOLIO a10c41fd7220ce0a8. Falta después: delta de `qa` de SPEI.**
+  **· 23:22 UTC, FOLIO-FICHA, veredicto de `qa` a10c41fd7220ce0a8 (STATUS `0e258ea2` en la copia unificada, 135 líneas, SIN SUBIR; su
+  base y temporales borrados): APROBADO CON OBSERVACIONES, 0 bloqueantes, 1 MEDIO. Con pila real: FF-1 a FF-12 cumplen (`folio-ficha`
+  10/10; FF-11 8/8 en 2 roles; FF-12 11/11 estados); ficha = descarga (8/8 piezas, mismos hechos) y = detalle de pedido (4);
+  operador sin autor ni descarga; 1366/390 es/en 24/24 sin desborde; fechas CDMX; vitest 238/238; mock `inventory-stream-b` 5/5;
+  mutaciones del panel 8/8. El caso del dueño (cancelado, vencido + revendido, reembolsado + revendido) SE ENTIENDE por «Pedidos».
+  FF-Q1 MEDIO (frontend; sube FF-S4; el apilado es nuevo del lote, `M1View.tsx:455`): con la ficha sobre el cajón, Shift+Tab entra
+  al cajón tapado y Enter ACTÚA: «Publicar» (16 pulsaciones) pone la pieza a la venta sin confirmar y el siguiente Enter la
+  despublica; «Merma» abre su ventana debajo; «Baja rápida», «Alta rápida» y «Agregar gradeada…» abren formulario (no dan de baja
+  solos); `Modal.tsx` sin trampa de foco; candado: e2e «30 Shift+Tab/Tab no salen de la ficha». FF-Q2 BAJO (arquitecto → backend +
+  frontend): pedido no pagado dice solo «Fallida» (`piece-history.ts:61`); movimientos sin número de pedido y en orden inverso al
+  de pedidos y envíos. FF-Q3 BAJO (arquitecto): palabras distintas a la descarga, «sustituida» ambigua, `QA-1-1 → QA-1-1` es
+  ruido, el folio de compra de tienda aliada (UUID) no se ve ni se busca en «Acuerdos». Previos fuera del lote (frontend, bajos):
+  detalle de pedido reembolsado desde Stripe enseña la clave cruda `admin.m3.refunds.kind.stripe_dashboard` y el envío sale como id
+  interno; backend: «recuperada» de bóveda no escribe movimiento. NO MEDIDO: datos y proveedores reales, lector de pantalla,
+  contraste, Safari/Firefox, teléfono real, suites completas, CI, producción.
+  EN CURSO: `arquitecto` ae5055bbe16a0ea30 (reanudado) enmienda `docs/API_CONTRACT_FOLIO_FICHA.md` en la copia principal (tope de
+  ESE anexo subido por mí a 6,144 B): criterio de FF-Q1 y su alcance (cajón inerte vs trampa general en `Modal.tsx`), tope de
+  FF-S2, qué de FF-Q2/Q3 entra ahora y qué a deuda; FF-S3 y FF-C1 a tareas de `backend`. DESPUÉS: commit mío en notas ⇒ fusionar
+  notas en la copia unificada ⇒ `backend` (reanudar a7b45f1adca940f07 en su copia tras fusionar
+  `worktree-agent-a2c7904e8089a74c0`) ∥ `frontend` (reanudar a2c7904e8089a74c0) ⇒ deltas de las dos compuertas.**
+  **· 23:22 UTC, SPEI-PANTALLA: delta de `qa` NUEVO ac1bf5de2e1b24423 EN CURSO sobre `838b699a` (hueco pesado 2: `/var/tmp/qa-spei2-pg`,
+  puertos 58000-58999, carpeta `…/scratchpad/qa-spei2/`; no reanudé al `qa` anterior acd1eba766d15228a por sus ≈216k de contexto).
+  Mide SP-17 a SP-21, el camino completo del invitado por el correo → `/pedido`, y SP-1/SP-16 sin regresión. Las dos compuertas de
+  SPEI escriben STATUS en la misma copia: a `qa` le pedí mirar `git status` antes de editar y commitear de inmediato. PR #210 a las
+  23:07 UTC: 67 verdes, 33 sin terminar, 0 rojos, 0 comentarios (`mergeable_state` `unstable` = corriendo).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
