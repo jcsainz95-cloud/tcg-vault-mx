@@ -15,14 +15,14 @@ Extiende `API_CONTRACT_LECTURA.md` (LEC) y `API_CONTRACT_LECTURA_MCP.md` (LMCP);
 
 - **Las piezas de clientes NO son inventario**: se excluyen por `ownerType='customer'`. La única excepción es la compra a bóveda **aún sin pagar** (el apartado ya la marca `customer`+`pending`, `orders.service.ts:2023-2029`): sigue siendo de la tienda y se cuenta aparte en `apartadasPorPagarBoveda`.
 - Fuera: `in_custody`, `picking`, `shipped`, `delivered` (lo pagado pasa a `picking`/`in_custody`, `settle-line.ts:312`), `lost`, `damaged`, `withdrawn`. Accesorios fuera (no son carta ni sellado).
-- **Cuadre con el panel** (`admin.service.ts:1969-1996`, solo `platform`): `disponible + apartado − porPagarBoveda` = sus piezas, su costo y su valor a mercado.
+- **Cuadre con el panel** (solo `platform`): `disponible + apartado − porPagarBoveda` = sus piezas, su costo y su valor a mercado.
 
 ## 3. Grano: una fila por artículo idéntico
 - Carta sin gradear: `cardId, finish, rawCondition, language, cardProductId`.
 - Gradeada: `cardId, finish, gradingCompany, gradeValue, language, cardProductId`.
 - Sellado: `sealedProductId` (si falta: `tcgplayerProductId`; si falta: `cardId`+`sealedProductName`) + `sealedCondition, language`.
 
-Solo aparecen artículos con ≥ 1 pieza. **Límite honesto: lo agotado no sale aquí**; para reponer agotados sirven los lotes B (`ventas_detalle`) y C (`demanda`).
+`cardProductId` cuenta solo si es liga, patrón, promo o Deck Exclusive (otro = sin él). Solo artículos con ≥ 1 pieza: **lo agotado no sale**; para reponerlo, lotes B y C.
 
 ## 4. Entrada
 `inputSchema` cerrado (`additionalProperties:false`; el validador de `lectura-mcp.ts:101-113` gana el tipo `boolean`). En REST, los mismos nombres, un valor cada uno (LEC-S4).
@@ -38,17 +38,17 @@ Solo aparecen artículos con ≥ 1 pieza. **Límite honesto: lo agotado no sale 
 | `limit` | 1-100 (50) | filas por página |
 | `cursor` | opaco ≤ 500 | página siguiente; de otro orden o filtros, o alterado ⇒ `400 VALIDATION_ERROR` |
 
-Cursor por llave (último valor de orden + clave), no por posición. Si el inventario cambia entre páginas puede repetirse u omitirse una fila: cada respuesta trae `calculadoEn`.
+§0-Q: `tipo` y `sinCosto` (`true|false`) clase L, `orden` clase ORDEN; otro token ⇒ `400 {field, allowed}`. Cursor por llave, con HMAC de clave derivada de `JWT_ACCESS_SECRET` (rotarlo ⇒ `400`). Entre páginas, un cambio puede repetir u omitir una fila.
 
 ## 5. Salida
 `{ calculadoEn, dia, orden, totalFilas, siguienteCursor|null, filas[], totales|null }`
 
-Fila: `{ tipo, cardId (null en sellado), nombre, numero, set, acabado, condicion, gradeadora, grado, idioma, version (etiqueta de liga/patrón|null), disponibles, disponiblesPublicadas, apartadas, apartadasPorPagarBoveda, costo, venta, mercado, dias }`. Todo dinero en **centavos MXN enteros**; `null` = no se sabe, nunca `0` inventado.
+`version`: `null` = carta base; liga = su texto de `versionInternalLineOf` sin idioma; patrón = su rótulo; promo/Deck Exclusive = `Promo · `/`Deck Exclusive · ` + `CardProduct.name`; nunca un código. Fila: `{ tipo (raw|graded|sealed), cardId (null en sellado), nombre, numero, set, acabado, condicion, gradeadora, grado, idioma, version, disponibles, disponiblesPublicadas, apartadas, apartadasPorPagarBoveda, costo, venta, mercado, dias }`. Todo dinero en **centavos MXN enteros**; `null` = no se sabe, nunca `0` inventado.
 
 - `costo` = `{totalCents, netoCents, minCents, maxCents, promedioCents, piezasSinCosto}`, sobre disponibles + apartadas **con costo conocido**. `totalCents` = Σ `acquisitionCostCents` (lo pagado, IVA dentro); `netoCents` = Σ `acquisitionCostCents − acquisitionCostIvaCents` (`cost-capture.ts:62-64`); `promedioCents` = total ÷ piezas con costo, redondeo mitad arriba. Si ninguna tiene costo, los cinco son `null`.
 - **Sin costo** = costo `NULL`, o `0` con `costExplicit=false` (la regla de `cost-capture.ts:16-21`, aplicada aquí a todo tipo y también a apartadas; la lista del panel solo mira raw disponible). Un regalo (`0`, `costExplicit=true`) es costo conocido 0.
-- `venta` = `{minCents, maxCents, precioListaMinCents, precioListaMaxCents, disponibleCents, apartadoCents, piezasPrecioPendiente, piezasFrenadas}`. `min/max/disponibleCents` = el precio **que el cliente ve y paga** por las disponibles (IVA y comisión dentro, sin envío), de `ListingPriceService.salesFor` (la función de catálogo y carrito; `in_stock` = el que tendría al publicarse). `precioLista*` = `listPriceCents` de la misma decisión, antes de IVA trasladado y comisión (`money.ts:662-672`). Apartadas: `apartadoCents` = `OrderItem.unitPriceCents` del pedido `reservedByOrderId` (lo comprometido; sin renglón ⇒ cuenta como pendiente). `held` (freno de costo) ⇒ `piezasFrenadas`; `pending` ⇒ `piezasPrecioPendiente`; ninguna suma.
-- `mercado` = `{cents, fecha}` por pieza: `PatrimonyValuationService.valuePieces` (`patrimony-valuation.service.ts:52-96`), la valuación del panel; `fecha` = `capturedDate`. Sin referencia ⇒ `{null, null}`. Puede diferir del mercado que exhibe la ficha (éste no aplica la retención del candado de precios).
+- `venta` = `{minCents, maxCents, precioListaMinCents, precioListaMaxCents, disponibleCents, apartadoCents, piezasPrecioPendiente, piezasFrenadas}`. `min/max/disponibleCents` = el precio **que el cliente ve y paga** por las disponibles (IVA y comisión dentro, sin envío), de `ListingPriceService.salesFor` (la función de catálogo y carrito; `in_stock` = el que tendría al publicarse). `precioLista*` = `listPriceCents` de la misma decisión, antes de IVA trasladado y comisión (`money.ts:662-672`). Apartadas: `apartadoCents` = `OrderItem.unitPriceCents` del pedido `reservedByOrderId` (lo comprometido; sin renglón ⇒ cuenta como pendiente). `held` (freno de costo) ⇒ `piezasFrenadas`; `pending` ⇒ `piezasPrecioPendiente`; ninguna suma. `disponibleCents`/`apartadoCents`: cubeta sin piezas `0`; ninguna con precio `null`; si faltan algunas, suma las conocidas.
+- `mercado` = `{cents, fecha, totalCents, piezasSinMercado}`, con `valuePieces` (la valuación del panel): `totalCents` = Σ de las piezas con referencia (Σ filas = `totales`); `cents` = unitario si todas ellas coinciden, si no `null`; `fecha` = `capturedDate` de la más vieja. Ninguna con referencia ⇒ los tres primeros `null`. Puede diferir de la ficha (no aplica la retención del candado).
 - `dias` = `{max, min, altaMasAntigua, altaMasReciente}`: días de calendario de México desde `createdAt` (alta de la pieza) a hoy, igual que `inventory/aging` (`reports-a.service.ts:272`). No es desde la publicación.
 
 **`totales`** = `{disponible, apartado}`, cada uno `{piezas, costoCents, costoNetoCents, ventaCents, mercadoCents, piezasSinCosto, piezasSinPrecio, piezasSinMercado}`; `apartado` añade `porPagarBoveda {piezas, costoCents, mercadoCents}`. Cubren **todo lo que pasa los filtros**, no solo la página; sin filtros = toda la tienda. Viajan **solo en la primera página** (sin `cursor`); después `null`.
@@ -57,7 +57,7 @@ Fila: `{ tipo, cardId (null en sellado), nombre, numero, set, acabado, condicion
 Base de producción: se lee **solo** `status ∈ {in_stock, listed, reserved}` (índice `status`), nunca el histórico vendido; una lectura ligera para agrupar, filtrar y ordenar; precio y mercado en lotes de ≤ 500 piezas (todo en la 1.ª página, solo la página después). Sin N+1. Sin tope de piezas que obligue a alguien a actuar. Respuesta ≤ 200 KB (`MCP_MAX_RESULT_BYTES`); si se excediera, `isError` pidiendo `limit` menor.
 
 ## 7. (g) `mas_vendido` devuelve 10 aunque se pida 50
-**Medido** (orquestador, producción, 2026-12-22 15:10 UTC): periodo 2026-01-01..12-22, `limit:50`, `topSort:pieces` ⇒ 10 `cards`, 10 `sets`, 3 `sealed`. **Causa:** `TOP_LIMIT = 10` (`sales-analytics.service.ts:90`) recorta las tres listas dentro de `report()` (`:420-422`); `projectTop` (`lectura-projection.ts:32-39`) vuelve a recortar una lista que ya trae ≤ 10. **Arreglo:** `report()` acepta un tope interno opcional (def. 10, no expuesto como parámetro HTTP del panel) y `masVendido` le pasa su `limit`. Panel y `ventas` siguen en 10.
+**Medido** (producción, 2026-12-22): `limit:50` ⇒ 10/10/3. `report()` acepta un tope interno opcional (def. 10, sin parámetro HTTP) y `masVendido` le pasa su `limit`; panel y `ventas` siguen en 10.
 
 ## 8. Criterios de aceptación (L2-n)
 | # | Criterio |
@@ -73,15 +73,15 @@ Base de producción: se lee **solo** `status ∈ {in_stock, listed, reserved}` (
 | L2-9 | 0 datos personales con pedidos, invitado y bóveda sembrados (correo, nombre, dirección, teléfono, ids de pedido/cliente, `folio`, `certNumber`, ubicación): 0 apariciones; claves ≡ `lectura-keys.json` |
 | L2-10 | Con 5 000 piezas sembradas la 1.ª página responde en < 10 s y las consultas crecen por lote, no por pieza; 0 filas nuevas o cambiadas fuera de `lastUsedAt`/`AuditLog` |
 
-**Candados que se amplían a propósito:** entrada `"inventario"` en `fixtures/lectura-keys.json` (lista cerrada, revisada por `seguridad-lead`), 4.ª herramienta en `fixtures/lectura-mcp-tools.json` y la lista de nombres de `lectura-mcp.spec.ts:20`.
+**Candados ampliados a propósito:** `inventario` en `fixtures/lectura-keys.json` (revisa `seguridad-lead`; la compara L2-9, LEC-9 solo la conserva), 4.ª herramienta en `lectura-mcp-tools.json` y `lectura-mcp.spec.ts`, y los ejes de §4 en `enum-query-axes`/`query-axis-cross`.
 
-**Ataques (`seguridad-lead`):** colar piezas de clientes o vendidas; cursor forjado (no debe ampliar universo ni campos); `texto` con comodines/SQL/enorme; 120 primeras páginas por hora como carga; escrituras o encolados escondidos en `salesFor`/`valuePieces`; `texto`, cursor o resultados en logs; token `marketing-reader` y JWT ⇒ `401`.
+**Ataques (`seguridad-lead`):** colar piezas de clientes o vendidas; cursor forjado; `texto` hostil; 120 primeras páginas/hora; escrituras o encolados en `salesFor`/`valuePieces`; `texto`, cursor o resultados en logs; `marketing-reader` y JWT ⇒ `401`.
 
 ## 9. Tareas, dueño y regla AUTO
-- **backend:** `LecturaService.inventario`, ruta REST, herramienta MCP, tope de (g), L2-1..10. No toca `orders`/`payments`; `sales-analytics` solo el parámetro de tope.
+- **backend:** §1-§7 y L2-1..10; no toca `orders`/`payments`.
 - **frontend (mínimo):** `'inventario'` en `ROUTE_KEYS` (`LecturaAccessSection.tsx:26`) y su etiqueta es/en («Inventario»/«Inventory»); si el texto de la sección dice «ventas y finanzas», sumar inventario.
 - **devops:** nada.
-- **Dueño tras publicar:** abrir Claude y preguntar por el inventario; si no aparece la herramienta, desconectar y volver a conectar el conector (misma llave salvo que Claude la pida). Si Claude refresca solo la lista: NO MEDIDO.
+- **Dueño tras publicar:** preguntar a Claude por el inventario; si no aparece, reconectar el conector. Refresco solo: NO MEDIDO.
 - **AUTO:** (a) bajo demanda, sin job; (b) `GET` idempotente, ante `429` se espera `Retry-After`; (c) sin costo, sin precio o frenado se marca y no suma, sin lista de pendientes para nadie; (d) sets y cartas nuevos salen solos.
 - **No cambia:** precios, inventario, pedidos, panel, llaves, ni las cifras de `ventas`/`finanzas`.
 
@@ -95,7 +95,7 @@ Base de producción: se lee **solo** `status ∈ {in_stock, listed, reserved}` (
 | F `embudo` | `Order` (`schema.prisma:1712`: `status`, `failureReason`, `shippingFeeCents`) | iniciados, pagados, abandonados, motivo, envío mostrado | solo conteos y sumas por periodo; motivo del catálogo cerrado; rangos de envío si hay < 5 casos | pedidos viejos sin motivo (sin backfill); ¿se guarda el envío visto antes de crear el pedido? NO MEDIDO |
 
 ## 11. Preguntas al dueño (no frenan el lote A)
-1. ¿La misma llave puede ver el costo por carta? **Por defecto: sí.**
-2. «Precio de venta» = lo que paga el cliente, con el de antes de comisión al lado. **Por defecto: así.**
-3. «Días en stock» desde que la pieza se dio de alta, no desde que se publicó. **Por defecto: alta.**
-4. ¿Ver aquí las cartas agotadas? **Por defecto: no; llegan con `ventas_detalle` y `demanda`.**
+1. ¿La misma llave ve el costo por carta? **Por defecto: sí.**
+2. ¿Precio = lo que paga el cliente, con el de antes de comisión al lado? **Por defecto: sí.**
+3. ¿Días desde el alta o desde publicar? **Por defecto: alta.**
+4. ¿Agotadas aquí? **Por defecto: no; lotes B y C.**
