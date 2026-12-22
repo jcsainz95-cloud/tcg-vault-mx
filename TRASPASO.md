@@ -89,6 +89,25 @@ que traer esta rama).
   de `86f6426c` acabó 51/51 verde). EN CURSO: delta de `seguridad-lead` af23888c8dcbc8d79 (hueco pesado 1; `/var/tmp/seg-lectura-pg`,
   puertos 59000-59999). DESPUÉS: delta corto de `qa` a669cf4433cc4870d cuando se libere un hueco (lo ocupa `qa` de M5-VIVAS). Luego
   FOLIO-FICHA (construcción) y compuertas de SPEI-PANTALLA.**
+  **· 20:49 UTC, `M5-VIVAS` LISTA PARA PUBLICAR (falta solo que la #209 se fusione): delta de `qa` a549550e036c18b3e = APROBADO CON
+  OBSERVACIONES, 0 bloqueantes y 0 medios (`8edea56a`): con 130 y 310 `aceptada`, abrir la pestaña pide 0 `GET :id` (antes 130/310) y 4
+  acciones dan 0×429 (antes 89 y 310); MV-11 y MV-12 cumplen con pila real; 411 vivas = SQL. Bajo nuevo MV-Q5 (con teclado el foco cae al
+  `body` mientras carga). CI de `8328dca7` = 51/51 VERDE (20:47 UTC). Subido `claude/m5-vivas` = `8edea56a` (20:48 UTC; solo añade los
+  STATUS de las dos compuertas). Borré las `node_modules` de esa copia (504 + 840 MB). Ensayo de fusión con `origin/production` de hoy:
+  limpio. Cuerpo de la PR COMPLETO en `/tmp/claude-0/s/336600705582/scratchpad/pr/body_m5_vivas.md` (queda una línea marcada AL ABRIR).
+  CUANDO LA #209 SE FUSIONE: `unsubscribe_pr_activity` 209; en la copia `agent-ab6781cd8764b7b0b`: `git fetch origin production` +
+  `git merge --no-edit FETCH_HEAD`; subir; esperar CI verde de esa cabeza; abrir PR `claude/m5-vivas` → `production`; suscribirse.**
+  **· 20:49 UTC, `FOLIO-FICHA` EN CONSTRUCCIÓN: contrato enmendado `d9ca4267` (4,772 B; tope de ESTE anexo subido por mí a 5,120 B): la
+  ficha se abre en TODA búsqueda por folio (en piezas de la tienda, encima del drawer de siempre) y «Dónde está la compra» = pantalla ›
+  pestaña con claves existentes (cubre BI-Q4 en la ficha); FF-10 a FF-12; `arquitecto` ae5055bbe16a0ea30. Constructores en copias
+  aisladas NUEVAS, cada una fusiona primero `worktree-agent-a722f15d8fd106dfd` (= §BITACORA `c61ad759`; ensayo limpio): `backend`
+  a7b45f1adca940f07 (hueco pesado 2: `/var/tmp/be-folio-pg`, puertos 58000-58999) y `frontend` a2c7904e8089a74c0 (ligero). AL VOLVER:
+  verificar las dos copias, fusionar la del panel en la del servidor, subir `claude/folio-ficha` (rama nueva con commit propio), CI, y
+  compuertas `qa` + `seguridad-lead` (zona `inventory`).**
+  **· SPEI-PANTALLA: sus compuertas esperan el hueco pesado 1 (lo ocupa el delta de `qa` de §LECTURA-2 A). Medido 20:46 UTC: la copia de
+  SPEI ya trae TODO el código de la #209 (0 commits de `backend/`+`frontend/` le faltan; solo notas) y fusiona limpio con `6f8dddc3`; el
+  diff propio del lote es `git diff 6f8dddc3..HEAD -- backend frontend` (40 archivos; toca `orders` y `payments`, 0 `prisma/`; incluye
+  `scripts/e2e-skip-census.baseline`). La copia de §LECTURA-2 A NO contiene la #209 y al unirlas choca SOLO `docs/STATUS.md`.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
@@ -413,6 +432,10 @@ Preguntado el 2026-12-20 y sin respuesta: ¿apagó él el cobro de envío por c�
 Hallazgo aparte ya dicho al dueño: el freno de peticiones puede frenar a clientes legítimos (PENDIENTES `FRENO-MEM-RELOJES`).
 
 ## 5 · Mecánica aprendida
+- **Dos compuertas en la MISMA copia (2026-12-22):** una mutación de `seguridad-lead` a medio hacer le rompió un `next build` a `qa`. Desde
+  ahora, a cada compuerta se le pide medir y mutar sobre SU propio `git archive` de la cabeza (en su carpeta del scratchpad) y usar la copia
+  compartida solo para escribir su sección de `docs/STATUS.md`.
+- **`rm -rf` con variables lo bloquea el entorno** (aunque la variable esté definida): borrar con la ruta absoluta escrita entera.
 - **Nombre de la pantalla M5 (medido 2026-12-22, `frontend/messages/es.json:2477` y `:4426`):** en el menú del dueño se llama «Solicitudes
   de venta», NO «Compras a clientes» (así la llaman los contratos). Al dueño y en las PR se le dice «Solicitudes de venta».
 - **PR abierta (lecciones de la 208, HECHOS:606-607 y 610):** con la PR en verde NO se commitea nada en su rama, ni notas (todo commit hay que
