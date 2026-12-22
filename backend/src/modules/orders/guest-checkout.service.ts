@@ -29,7 +29,8 @@ import { shipCartOf } from '../shipping-quote/ship-cart';
 import { ShipCartInput, shipProfileOf } from '../shipping-quote/ship-profile';
 import { ShippingQuoteRequestDto, shippingQuoteCartDtoOf } from './dto/shipping-quote.dto';
 import { blankToNull } from '../users/address-rules';
-import { GuestAddressInput, GuestQuoteDto, GuestResendLinkDto, GuestSessionDto } from './dto/guest-checkout.dto';
+import { GuestQuoteDto, GuestResendLinkDto, GuestSessionDto } from './dto/guest-checkout.dto';
+import { pickupSnapshotOf, sameGuestContact } from './guest-contact-snapshot';
 import { maskEmail, maskPostalCode, maskRecipientName, normalizeEmail } from './guest-privacy';
 import {
   DAY_MS,
@@ -504,15 +505,17 @@ export class GuestCheckoutService {
         { upsell: true, reason: 'VAULT_REQUIRES_ACCOUNT' },
       );
     }
-    // §LAK A.2: «Recoger en persona (con cita)». Sin dirección, CP, teléfono de envío ni cotización; con el interruptor apagado ⇒ `409 PICKUP_DISABLED`.
+    // §LAK A.2: «Recoger en persona (con cita)». Envío 0 y sin cotización; con el interruptor apagado ⇒ `409 PICKUP_DISABLED`.
     const pickup = dto.fulfillment === 'pickup_lak';
     if (pickup && (await this.settings.get<boolean>(SettingKey.LAK_PICKUP_ENABLED)) === false) {
       throw BusinessException.conflict('PICKUP_DISABLED', 'In-person pickup is not available right now; ship it instead.');
     }
     // §SPEI: `409 SPEI_UNAVAILABLE` ANTES de reservar nada.
     const speiPrep = await this.orders.prepareSpei(dto.paymentMethod, requestIp);
-    if (!pickup && !dto.shippingAddress) {
-      throw BusinessException.validation('VALIDATION_ERROR', 'shippingAddress is required unless fulfillment is pickup_lak', { field: 'shippingAddress' });
+    // §CONTACTO §3.1: ningún pedido sin nombre, apellido, celular y dirección, sea a domicilio o para recoger. Todo se valida
+    // ANTES de reservar, cobrar o contar un intento de código. (El pipe ya lo exige; esto cubre a quien llame al servicio.)
+    if (!dto.shippingAddress) {
+      throw BusinessException.badRequest('VALIDATION_ERROR', 'shippingAddress is required', { field: 'shippingAddress' });
     }
     // Anti-enumeración (criterio 56): NO se consulta `User` por este correo. Que tenga cuenta o no
     // es indistinguible desde fuera (mismo status, mismo shape, mismos tiempos).
@@ -520,18 +523,16 @@ export class GuestCheckoutService {
     // ⭐ v1.80.12.5 (§M4-SHIP.19.25.1, `HECHOS.md:57`): `resolveAddressGeo` decide qué se guarda y ⛔ NUNCA rechaza
     // por geografía (con el catálogo vacío la tienda vende). Corre ANTES de reservar y antes del PaymentIntent; la
     // colonia sigue obligatoria como texto (pipe). `check` no se persiste.
-    // §LAK: sin dirección ⇒ `addressSnapshot = null` (el pedido no la guarda).
-    let addressSnapshot: GuestAddressSnapshot | null = null;
-    if (!pickup) {
-      const addr = dto.shippingAddress as GuestAddressInput;
-      this.assertMxAddress(addr.country);
-      // §NOMBRE-APELLIDO §6: dos casillas con §2 (1–4; sin regla 5, no hay cuenta); `recipientName` unido en el snapshot.
-      const { recipientName } = assertRecipientFirstLast(addr.recipientFirstName, addr.recipientLastName);
-      // §CELULAR-ALTA (v2 §6.6): celular del invitado con el helper estricto; se guarda el normalizado.
-      const guestPhone = assertValidPhone(addr.phone);
-      const { check: _check, ...geo } = await this.postalCodes.resolveAddressGeo(addr.postalCode, addr.neighborhood, addr.city, addr.state);
-      addressSnapshot = this.toAddressSnapshot({ ...addr, ...geo, phone: guestPhone, recipientName });
-    }
+    const addr = dto.shippingAddress;
+    this.assertMxAddress(addr.country);
+    // §NOMBRE-APELLIDO §6: dos casillas con §2 (1–4; sin regla 5, no hay cuenta); `recipientName` unido en el snapshot.
+    const { recipientName } = assertRecipientFirstLast(addr.recipientFirstName, addr.recipientLastName);
+    // §CELULAR-ALTA (v2 §6.6): celular del invitado con el helper estricto; se guarda el normalizado.
+    const guestPhone = assertValidPhone(addr.phone);
+    const { check: _check, ...geo } = await this.postalCodes.resolveAddressGeo(addr.postalCode, addr.neighborhood, addr.city, addr.state);
+    const contact = this.toAddressSnapshot({ ...addr, ...geo, phone: guestPhone, recipientName });
+    // §CONTACTO §3.2: al recoger, la dirección va anidada (el pedido sigue sin ser enviable).
+    const addressSnapshot: object = pickup ? pickupSnapshotOf(contact) : contact;
 
     // v1.68 (§4-R.3): la reserva PROPIA existe SOLO si el body trae `retryOfCheckoutToken` válido
     // que resuelve a una orden `pending` de ESTE correo. Sin reclamo ⇒ conducta de hoy, literal.
@@ -610,7 +611,7 @@ export class GuestCheckoutService {
           const cart = shipCartOf(items, part?.units ?? [], S);
           const g = this.shipQuotes.gate({
             token: dto.shippingQuoteId,
-            cp: (dto.shippingAddress as GuestAddressInput).postalCode,
+            cp: addr.postalCode,
             profile: shipProfileOf(cart, shipView),
             subtotalCents: S,
             freeFromCents: shipView.freeFromCents,
@@ -625,6 +626,8 @@ export class GuestCheckoutService {
           this.orders.isReusable(own[0], dto.inventoryItemIds) &&
           (await this.sameAccessoryCart(tx, own[0].order.id, part)) &&
           (await sameCodeAsOrder(tx, own[0].order.id, code)) &&
+          // §CONTACTO §3.1: el reuso exige el MISMO nombre, celular y dirección; si no, se sustituye (el PI viejo se cancela).
+          sameGuestContact(own[0].order.shippingAddressSnapshot, addressSnapshot) &&
           // §LAK/§SPEI: el reuso exige la MISMA forma de entrega y el MISMO método de pago (si no, se sustituye y se cancela su PI).
           own[0].order.fulfillment === (pickup ? 'pickup_lak' : 'ship') &&
           own[0].order.paymentMethod === (speiPrep ? 'spei' : 'card') &&
@@ -694,9 +697,8 @@ export class GuestCheckoutService {
             guestEmail,
             orderNumber,
             fulfillmentMode: 'direct_ship',
-            // §LAK: `pickup_lak` ⇒ SIN dirección. El CHECK `Order_direct_ship_has_address_chk` (M-25) exige un snapshot NO nulo en `direct_ship`; se guarda
-            // el marcador `{ pickup: 'lak' }` (sin un solo dato personal, ⛔ ni calle ni CP ni teléfono) y los lectores ya toleran un snapshot sin campos.
-            shippingAddressSnapshot: (addressSnapshot ?? { pickup: 'lak' }) as unknown as Prisma.InputJsonValue,
+            // §CONTACTO §3.2 (el CHECK `Order_direct_ship_has_address_chk`, M-25, exige un snapshot NO nulo en `direct_ship`).
+            shippingAddressSnapshot: addressSnapshot as Prisma.InputJsonValue,
             fulfillment: pickup ? ('pickup_lak' as const) : ('ship' as const),
             ...(speiPrep ? { paymentMethod: 'spei' as const, paymentExpiresAt: reservedUntil, speiRequestIpHash: speiPrep.ipHash } : {}),
             shippingFeeCents: breakdown.shippingFeeCents,
@@ -775,7 +777,7 @@ export class GuestCheckoutService {
     } catch (e) {
       if (e instanceof ShipQuoteStale && this.shipQuotes) {
         // La cotización nueva SALE de la tx (puede llamar a Skydropx): el cliente ve el precio nuevo y reconfirma.
-        const newQuote = await this.shipQuotes.quote({ cp: (dto.shippingAddress as GuestAddressInput).postalCode, cart: e.cart, subtotalCents: e.subtotalCents });
+        const newQuote = await this.shipQuotes.quote({ cp: addr.postalCode, cart: e.cart, subtotalCents: e.subtotalCents });
         throw BusinessException.conflict('SHIPPING_QUOTE_STALE', 'The shipping quote is no longer valid; confirm the new price', { newQuote });
       }
       throw e;

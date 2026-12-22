@@ -10,6 +10,7 @@ import { versionInternalLineOf } from '../../common/card-version';
  * 💰 El importe lo calcula el SERVIDOR (`common/money.ts`); `expectedRefundCents` es la CONFIRMACIÓN de lo
  * que el operador vio (CA #16): distinto ⇒ `409 REFUND_PREVIEW_STALE`, cero escrituras.
  */
+import { isPickupShipment, PICKUP_HAS_NO_LABEL } from './pickup-shipment';
 import type { OutboundAdminShipmentKind } from './label-subject';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { customerEmailOrBlank } from '../../common/customer-email';
@@ -1289,7 +1290,8 @@ export class ShipmentPrepService {
   async assertCanAdvance(tx: Tx, shipmentId: string, to: 'guia' | 'enviado'): Promise<void> {
     const row = (await this.loadRow(tx, shipmentId))!;
     // §BOVEDA-LAK: un retiro que se RECOGE no tiene guía (cotizar/comprar/capturar guía ⇒ `409`); la entrega es «Entregado en persona».
-    if (to === 'guia' && row.fulfillment === 'pickup_lak') throw BusinessException.conflict('CONFLICT', 'A pickup shipment has no label');
+    // §CONTACTO §3.3: también el pedido de invitado que recoge. «Entregado en persona» pide `enviado` y no pasa por aquí.
+    if (to === 'guia' && (await isPickupShipment(tx, row))) throw BusinessException.conflict('CONFLICT', PICKUP_HAS_NO_LABEL);
     const view = await this.buildView(tx, row);
     // Las guardas de DINERO van primero (§M4-SHIP.17.2 / SEC-SHIP-A5 (b)): un pedido cuya compra se está
     // devolviendo no avanza aunque le falte «preparado».

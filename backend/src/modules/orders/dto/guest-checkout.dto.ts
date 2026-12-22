@@ -80,6 +80,16 @@ export class GuestAddressInput {
 }
 
 /**
+ * §CONTACTO §3.1 — la dirección de `session` (a domicilio Y al recoger): la calle además va recortada y no vacía. Clase aparte
+ * porque `quote` no cambia (no persiste nada).
+ */
+export class GuestSessionAddressInput extends GuestAddressInput {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @MinLength(1)
+  declare line1: string;
+}
+
+/**
  * 💰 v1.86⟨accesorios⟩ (§AC.4): `inventoryItemIds` pasa a OPCIONAL (default `[]`; `@Expose` + `@Transform` lo vuelven
  * SIEMPRE un arreglo, así el validador de carrito vacío ve el objeto entero) y el carrito puede ser solo de accesorios.
  * Carrito vacío (sin piezas ni accesorios) ⇒ `400` AQUÍ, en el DTO (`CartNotEmpty`).
@@ -151,14 +161,13 @@ export class GuestSessionDto {
    * OBLIGATORIA. `@IsDefined()` es imprescindible: `@ValidateNested()` a solas NO falla cuando el
    * valor es `undefined` (class-validator lo omite), y el pedido llegaría al servicio sin dirección.
    */
-  // §LAK A.2: con `fulfillment:'pickup_lak'` NO se pide dirección, CP ni teléfono de envío (si viene, se ignora).
-  @ValidateIf((o: GuestSessionDto) => o.fulfillment !== 'pickup_lak')
+  // §CONTACTO §3.1: también al recoger en persona (nombre, celular y domicilio para coordinar; no se envía nada).
   @IsDefined()
   @ValidateNested()
-  @Type(() => GuestAddressInput)
-  shippingAddress?: GuestAddressInput;
+  @Type(() => GuestSessionAddressInput)
+  shippingAddress?: GuestSessionAddressInput;
 
-  /** §LAK A.2: `'pickup_lak'` ⇒ envío 0, sin dirección ni cotización. Ausente = `ship` (compatibilidad). */
+  /** §LAK A.2: `'pickup_lak'` ⇒ envío 0, sin cotización. Ausente = `ship` (compatibilidad). */
   @IsOptional() @IsIn(['ship', 'pickup_lak']) fulfillment?: 'ship' | 'pickup_lak';
 
   /** §SPEI B.3: `'spei'` solo si la sesión pública dijo `speiAvailable` (si no ⇒ `409 SPEI_UNAVAILABLE`). Ausente = `card`. */

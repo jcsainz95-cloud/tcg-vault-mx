@@ -8,6 +8,7 @@ import { OrderAccessTokenService } from './order-access-token.service';
 import { normalizeEmail } from './guest-privacy';
 import { UsersService } from '../users/users.service';
 import { customerAddressSnapshotOf } from './order-public-status';
+import { flatContactOf } from './guest-contact-snapshot';
 
 /** Motivo por el que un pedido no se pudo reclamar (§4-G.9). Parcial-tolerante: no tumba el lote. */
 export type ClaimFailureCode = 'ORDER_ALREADY_CLAIMED' | 'CLAIM_EMAIL_MISMATCH' | 'NOT_FOUND';
@@ -204,7 +205,8 @@ export class OrderClaimService {
     }
     let saved = 0;
     for (const o of orders) {
-      const snapshot = customerAddressSnapshotOf(o, o.shipmentRequests);
+      // §CONTACTO §3.2: un pedido para recoger guarda la dirección anidada; a la libreta va `{recipientName, phone, ...address}`.
+      const snapshot = flatContactOf(customerAddressSnapshotOf(o, o.shipmentRequests)) as Prisma.JsonValue;
       if (snapshot == null) continue; // pedido sin envío a domicilio ⇒ nada
       if (o.status !== 'settled') {
         this.skipped(o.id, 'unsettled'); // ⭐ v1.116.1 (PT-CHK-1): sin cobro no hay prueba del domicilio

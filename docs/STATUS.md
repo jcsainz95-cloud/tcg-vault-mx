@@ -109,14 +109,14 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-22 · §BOVEDA-DIRECCION (`API_CONTRACT_BOVEDA_DIRECCION.md`) · PR 208 abierta · BD-Q1 cerrado por qa · arreglo de CI sin push
-- `orders/vault-address.ts` en `createSession`, tras el rechazo de `pickup_lak` y antes de cualquier efecto: `422 ADDRESS_REQUIRED` (nuevo) / `RECIPIENT_NAME_REQUIRED` / `ADDRESS_INCOMPLETE`. Reglas compartidas con el retiro (`users/address-rules.ts`; `shipments` las llama). Sin migración, dial ni job; importes y `shippingAddressSnapshot` sin cambio.
-- **BD-Q1 (solo pruebas):** `boveda-direccion.e2e-spec.ts` escribe ella misma el sondeo SPEI en `beforeAll`. Redis vacío y suite sola: antes 21/22 (`409`), después 22/22 en 3/3. Ninguna otra suite tocada en `94413dc1` paga con `spei` contra la app.
-- Medido tras el arreglo: tanda de checkout 33 suites 608/608 (Redis vacío al empezar); unit 11995/11995; lint y typecheck limpios (ambos con `--max-old-space-size=8192`).
-- Contrato (arquitecto): el §2 llama «400» al rechazo de `pickup_lak`; el servidor responde `422 VALIDATION_ERROR` desde antes de este lote (no se tocó).
-- **CI PR 208 (solo pruebas):** `stripe-in-tx-pool.e2e-spec.ts` creaba clientes sin dirección (2 rojas, `422`); ahora la siembra: 3/3 en 3 corridas. Barrido de rechazos por dirección (registro temporal en copia, 61 suites de checkout, 1039/1039, + unitarias): solo los provocan las pruebas de la propia regla; 0 verdes falsos.
-- NO MEDIDO: integración completa en una sola corrida local; CI sobre este arreglo; carrera borrar↔pagar en el orden «borra antes de leer» (20/20 rondas leyeron antes).
-- §PROMO-NOMBRE: sin cambios; sigue pendiente del gate.
+## Backend (backend) — 2026-12-22 · §CONTACTO lote 1 (`API_CONTRACT_CONTACTO.md`) · rama `claude/contacto-lote1`, sin push · pendiente qa + seguridad-lead
+- `POST /checkout/guest/session` exige dirección, nombre, apellido y celular también con `pickup_lak`; `line1` recortada y no vacía; nombre sin caracteres invisibles (`users/person-name.ts`). Snapshot anidado (`orders/guest-contact-snapshot.ts`); reuso solo con los mismos datos; reclamo aplana a la libreta. Predicado único `shipments/pickup-shipment.ts` (envío o pedido) ⇒ `409` en cotizar, comprar, tracking, `guia|enviado`, «Salida de hoy» y corregir dirección. Sin migración; importes sin cambio.
+- Medido: suite nueva `contacto-recoger` 51/51 (sin la regla 43 rojas) y `contacto.units` 15/15 (6 rojas); unit 691 suites 12010/12010; lint y typecheck 0. Integración en dos partes con base limpia: 2413/2424 y 3195/3197; `lak-spei` adaptada (32/32) y `graded-estimate-inv-d-inverse` 6/6 sola.
+- **ABIERTO, ajeno al lote (igual con el código de `818c254f`):** solas, `sdx-d2d-orphans` 4/9 rojas e `ids-stamped-ingest` 1/2 rojas en este entorno local; causa NO MEDIDA.
+- Desviación: los errores del validador de forma (sin dirección, calle, CP) salen antes que `409 PICKUP_DISABLED`, como ya pasaba a domicilio; los del servicio (nombre, celular, país) salen después.
+- Por confirmar antes de publicar: un pedido de invitado para recoger al que ya se le hubiera capturado guía a mano (estado `guia`) queda sin poder avanzar (`409`). Cuántos hay en producción: NO MEDIDO.
+- NO MEDIDO: Stripe y Skydropx reales; cuántos pedidos o nombres existentes tocan estas reglas.
+- §BOVEDA-DIRECCION: sin cambios (PR 208 en su rama).
 
 ## Frontend (frontend) — 2026-12-22 · §CONTACTO lote 1 (`API_CONTRACT_CONTACTO.md` §3) · rama `claude/contacto-lote1`, sin push · pendiente qa + seguridad-lead
 - Tienda: recoger en persona pide el mismo formulario que a domicilio («Tus datos»), manda `shippingAddress` y no cotiza; cambiar de entrega no borra. Rechazos del servidor por `code` y campo (400/422 igual): bajo la casilla y en un aviso con foco «No se cobró nada», con salto al campo (`guest-server-errors.ts`; lee `details.field` y el `details.message[]` del pipe). Motivo de PAGAR por correo sin confirmar ⇒ «Ir a la casilla». Invisibles rechazados en el nombre.

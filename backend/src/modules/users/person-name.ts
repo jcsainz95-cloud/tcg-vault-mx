@@ -59,6 +59,9 @@ export const NAME_REJECT_LIST: ReadonlySet<string> = new Set([
 
 const NAME_PATTERN = /^[\p{L}\p{M}]+([ '-][\p{L}\p{M}]+)*$/u;
 
+/** §CONTACTO §2: caracteres que no se ven (p. ej. U+3164, U+115F) y que `\p{L}`/`\p{M}` dan por buenos. */
+const INVISIBLE_PATTERN = /\p{Default_Ignorable_Code_Point}/u;
+
 const REASON_MESSAGE: Record<NameReason, string> = {
   too_short: 'Escribe tu nombre completo: cada casilla necesita al menos 2 letras',
   too_long: 'Esta casilla admite máximo 60 caracteres',
@@ -100,7 +103,7 @@ export interface NameCheckFail { field: FirstLastField; reason: NameReason }
 function checkPart(value: string): NameReason | null {
   if (value.length < FIRST_LAST_MIN) return 'too_short';
   if (value.length > FIRST_LAST_MAX) return 'too_long';
-  if (!NAME_PATTERN.test(value)) return 'bad_chars';
+  if (!NAME_PATTERN.test(value) || INVISIBLE_PATTERN.test(value)) return 'bad_chars';
   // Regla 3: cuenta letras Unicode (`\p{L}`), no solo a-z («李明» es válido). La lista y la regla 5 usan a-z.
   const unicodeLetters = Array.from(value.replace(/[^\p{L}]/gu, '').toLowerCase());
   if (unicodeLetters.length < 2) return 'too_short';

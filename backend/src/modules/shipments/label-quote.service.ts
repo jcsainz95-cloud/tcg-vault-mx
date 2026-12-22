@@ -26,6 +26,7 @@ import { ProviderRate, QuoteInput } from '../shipping-provider/shipping-provider
 import { emptyExcluded, normalizeRates, pickRecommendedRateId } from '../shipping-provider/rate-normalization';
 import { isPromoPlan } from '../shipping-provider/promo-plan';
 import { ShipmentPrepService } from './shipment-prep.service';
+import { isPickupShipment, PICKUP_HAS_NO_LABEL } from './pickup-shipment';
 import { shipmentAddressMissing } from './shipment-address-missing';
 import { labelSourceOf } from './label-source';
 import { insuranceAnchorsOf, insuranceBackupCostFor, insuranceCoverageFor, insuranceCoverageForSettings, maxCoverageCentsOfSettings } from './insurance';
@@ -469,6 +470,8 @@ export class ShipmentQuoteService {
    * Las usa también `label` (D2c, paso 2).
    */
   async assertQuotable(tx: Prisma.TransactionClient, row: ShipmentRequest): Promise<void> {
+    // §CONTACTO §3.3: antes que estado o «preparado»: lo que se recoge no se cotiza.
+    if (await isPickupShipment(tx, row)) throw BusinessException.conflict('CONFLICT', PICKUP_HAS_NO_LABEL);
     if (row.status !== labelSubjectOf(row).openStatus) {
       throw BusinessException.conflict('SHIPMENT_NOT_IN_PREPARATION', 'Shipment is not in preparation', { status: row.status });
     }
