@@ -109,12 +109,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-22 · §BOVEDA-DIRECCION (`API_CONTRACT_BOVEDA_DIRECCION.md`) · local, sin push · BD-Q1 corregido, pendiente re-medición de qa
+## Backend (backend) — 2026-12-22 · §BOVEDA-DIRECCION (`API_CONTRACT_BOVEDA_DIRECCION.md`) · PR 208 abierta · BD-Q1 cerrado por qa · arreglo de CI sin push
 - `orders/vault-address.ts` en `createSession`, tras el rechazo de `pickup_lak` y antes de cualquier efecto: `422 ADDRESS_REQUIRED` (nuevo) / `RECIPIENT_NAME_REQUIRED` / `ADDRESS_INCOMPLETE`. Reglas compartidas con el retiro (`users/address-rules.ts`; `shipments` las llama). Sin migración, dial ni job; importes y `shippingAddressSnapshot` sin cambio.
 - **BD-Q1 (solo pruebas):** `boveda-direccion.e2e-spec.ts` escribe ella misma el sondeo SPEI en `beforeAll`. Redis vacío y suite sola: antes 21/22 (`409`), después 22/22 en 3/3. Ninguna otra suite tocada en `94413dc1` paga con `spei` contra la app.
 - Medido tras el arreglo: tanda de checkout 33 suites 608/608 (Redis vacío al empezar); unit 11995/11995; lint y typecheck limpios (ambos con `--max-old-space-size=8192`).
 - Contrato (arquitecto): el §2 llama «400» al rechazo de `pickup_lak`; el servidor responde `422 VALIDATION_ERROR` desde antes de este lote (no se tocó).
-- NO MEDIDO: integración completa; CI; carrera borrar↔pagar en el orden «borra antes de leer» (20/20 rondas leyeron antes).
+- **CI PR 208 (solo pruebas):** `stripe-in-tx-pool.e2e-spec.ts` creaba clientes sin dirección (2 rojas, `422`); ahora la siembra: 3/3 en 3 corridas. Barrido de rechazos por dirección (registro temporal en copia, 61 suites de checkout, 1039/1039, + unitarias): solo los provocan las pruebas de la propia regla; 0 verdes falsos.
+- NO MEDIDO: integración completa en una sola corrida local; CI sobre este arreglo; carrera borrar↔pagar en el orden «borra antes de leer» (20/20 rondas leyeron antes).
 - §PROMO-NOMBRE: sin cambios; sigue pendiente del gate.
 
 ## Frontend (frontend) — 2026-12-22 · §BOVEDA-DIRECCION (dirección al comprar a bóveda), con BD-Q3 y BD-Q4 corregidos · local, sin push · pendiente re-medición de qa
