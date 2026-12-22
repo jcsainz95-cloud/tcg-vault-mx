@@ -9,7 +9,7 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 ## 2. Roles
 | Rol | Puede | No puede |
 |---|---|---|
-| **Invitado** | Comprar con correo + dirección, **solo envío a domicilio**; seguir su pedido por enlace tokenizado; luego crear cuenta y reclamar el pedido | Bóveda, buylist, portafolio |
+| **Invitado** | Comprar con correo, nombre, celular y dirección (envío o recoger); seguir su pedido por enlace tokenizado; luego crear cuenta y reclamar el pedido | Bóveda, buylist, portafolio |
 | **Cliente** (`customer`) | Registro con correo/contraseña o Google; celular obligatorio para todos al entrar (10 dígitos MX, no se borra; §CELULAR); comprar solo a bóveda; bóveda y portafolio con gráfica; retiros; vender (buylist); lista de deseos | Back-office, dinero de la plataforma |
 | **Operador de bóveda** (`vault_operator`) | M1 inventario, M4 «Pedidos por preparar» (envíos, colocaciones, «Por reponer»), M5 buylist hasta verificación; ofertas de buylist **hasta su tope** (dial M10); comprar/cancelar guías Skydropx; reembolsar **solo** la carta faltante/dañada de un ENVÍO en preparación, **tope MX$5,000 por 24 h**; M6: clientes (totales y notas) | Diales, finanzas, SPEI, reembolso total, KYC, altas, staff, bloquear, editar celular |
 | **Súper-admin** (`super_admin`, el dueño; **una sola cuenta**, sin 2FA por ahora) | Todo M1–M11; único que saca dinero (SPEI buylist, reembolsos), edita diales, ve finanzas, verifica KYC, autoriza ofertas sobre tope | — |
@@ -27,7 +27,7 @@ Cartas y sellado de Pokémon en México con **precio derivado del mercado** y **
 
 **Precio (venta)**
 - Precio **puro por valor de mercado** (§N): una curva por eje de dinero; rareza y acabado ya no fijan precio.
-- **Piso MX$25**; publicar al piso cuando el mercado cae debajo aplica **solo a ex y Double Rare** (resto se retiene).
+- **Piso MX$25**; publicar al piso cuando el mercado cae debajo aplica **solo a ex y Double Rare** (resto se retiene). **§PISO-DECKS** (`API_CONTRACT_PISO_DECKS.md`; qa + seg.): decks publicados, mín. MX$23 visibles; precio a mano manda.
 - Precio exhibido **con IVA dentro** (dial de traslación, arranca 100 %); **ninguna pantalla apila IVA** encima y
   **no se rotula** «IVA incluido» junto al precio.
 - El precio exhibido se calcula **una vez al día**; **se cobra el precio que el cliente vio**.
@@ -94,7 +94,7 @@ Stack y estructura en `docs/ARCHITECTURE.md`; endpoints en `docs/API_CONTRACT.md
 15. **§CARDSHOW-EVENTOS** (HECHOS 2026-12-07/08; `…_CARDSHOW_EVENTOS.md` + `_CRITERIOS`; qa + seg.).
 16-17. **§NOMBRE-APELLIDO** NA-1..12, **§CS-RECUPERA** CSR-1..22, **§BOVEDA-REMEDIAR** BR-1..12, **§REPORTES-A** RA-1..13 (anexos `docs/API_CONTRACT_*.md`; qa + seg.).
 18. **§FOTO** (HECHOS 2026-12-09/10; `docs/API_CONTRACT_FOTO.md`, FT-1..41, FT-A1..A11; qa + seg.): alta por foto; sin guardar fotos.
-19. **§LAK + §SPEI** (HECHOS 2026-12-11; `API_CONTRACT_LAK_SPEI.md`, LAK-1..12, SPEI-1..22; qa + seg.): recoger en persona con cita; SPEI, reserva 72 h.
+19. **§LAK + §SPEI** (HECHOS 2026-12-11; `API_CONTRACT_LAK_SPEI.md`, LAK-1..12, SPEI-1..22; qa + seg.): recoger en persona con cita; SPEI, reserva 72 h. Sin nombre y celular no hay pedido ni trámite (`…_CONTACTO.md`).
 20. **§BALL** (HECHOS 2026-12-11; `API_CONTRACT_BALL.md`, BALL-1..33; qa + seg.): todo patrón = versión propia con SU precio de TCGCSV; el dueño reclasifica.
 21. **§LECTURA** (HECHOS 2026-12-12; `API_CONTRACT_LECTURA[_MCP].md`, LEC-1..18, LMCP-1..16; qa + seg.): API y MCP solo lectura, token `finance-reader`; agregados, 0 PII.
 22. **§PPT-MEMORIA-TECHO** (HECHOS 2026-12-16; `…_PPT_MEMORIA_TECHO.md`): PPT no cuenta como mercado aparte. **§PRECIO-EVIDENCIA** (HECHOS 2026-12-19; `API_CONTRACT_PRECIO_EVIDENCIA.md`; qa + seg.; L1 autorizado): el precio automático solo existe con evidencia; sin ella, referencia = lo listado y nada se libera solo por tiempo.

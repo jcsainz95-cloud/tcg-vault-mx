@@ -8,6 +8,7 @@ import { E2EHarness } from './helpers/e2e-app';
 import { VaultOrphansDb } from './helpers/vault-orphans-db';
 import { OrdersService } from '../../src/modules/orders/orders.service';
 import { E2E_FOLIOS, E2E_USERS } from '../../prisma/e2e-fixtures';
+import { seedUsableAddress } from './helpers/usable-address';
 
 const RUN = Date.now().toString(36);
 const N = 20;
@@ -42,6 +43,7 @@ describe('§BOVEDA-COBRADA-SIN-PIEZAS — criterio 8: la carrera real de checkou
   async function buyer(tag: string) {
     const u = await fx.user(tag);
     myUsers.push(u.id);
+    await seedUsableAddress(h.prisma, u.id);
     const token = await h.login(u.email as string, E2E_USERS.customer.password);
     return { u, token };
   }

@@ -29,6 +29,7 @@ import { E2EHarness } from './helpers/e2e-app';
 import { OrderReservationSweepJobService } from '../../src/jobs/order-reservation-sweep.service';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_FOLIOS, E2E_USERS } from '../../prisma/e2e-fixtures';
+import { seedUsableAddress } from './helpers/usable-address';
 
 const RUN = Date.now().toString(36);
 const PREFIX = 'E2E-LEG-';
@@ -160,6 +161,7 @@ describe('E2E — SEC-SB-1/C9: la reserva LEGADA que nadie puede reclamar vuelve
       update: { emailVerified: true, status: 'active' },
     });
     userId = own.id;
+    await seedUsableAddress(h.prisma, own.id);
     token = await h.login(email, E2E_USERS.customer.password);
     template = await h.prisma.inventoryItem.findUniqueOrThrow({
       where: { folio: E2E_FOLIOS.listedCharizard },

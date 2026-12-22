@@ -37,6 +37,7 @@ import {
   itemRefundComponents,
 } from '../../src/common/money';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
+import { seedUsableAddress } from './helpers/usable-address';
 
 const RUN = `dsc${Date.now().toString(36)}`;
 const TAG = RUN.slice(-6).toUpperCase();
@@ -75,6 +76,7 @@ describe('💰 §DSC — códigos de descuento, fase 1 (Postgres real)', () => {
   /** Cliente CON cuenta (correo verificado) y su sesión. */
   const customer = async (email?: string) => {
     const u = await prep.mkUser('Cliente DSC', email ? { email } : {});
+    await seedUsableAddress(h.prisma, u.id);
     return { user: u, token: await prep.loginCustomer(u.email as string) };
   };
 

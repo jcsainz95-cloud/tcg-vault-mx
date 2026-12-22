@@ -87,7 +87,7 @@ import { ManualRefundService } from '../payments/refunds/manual-refund.service';
 import { PaymentRefundDTO, RefundLedgerService } from '../payments/refunds/refund-ledger.service';
 import { customerDisplayName } from '../vault/customer-display-name';
 import { originsBeingRefunded } from '../payments/refunds/origin';
-import { addressMissing } from '../users/address-rules';
+import { assertAddressComplete, assertAddressRecipientName } from '../users/address-rules';
 import { ShipmentAddressMissingField, shipmentAddressMissing } from './shipment-address-missing';
 import { NeighborhoodCheck, PostalCodeService } from '../shipping-provider/geo/postal-code';
 import { DEFAULT_LABEL_VERIFY_CONFIG, LABEL_VERIFY_CONFIG, LabelVerifyConfig, ORPHAN_ALERT_TTL_MS } from './label-verify.constants';
@@ -542,15 +542,7 @@ export class ShipmentsService {
    * `PHONE_REQUIRED` / `PICKUP_ADDRESS_REQUIRED`.
    */
   private assertRecipientName(address: Address): string {
-    const name = address.recipientName?.trim() ?? '';
-    if (name.length === 0) {
-      throw BusinessException.validation(
-        'RECIPIENT_NAME_REQUIRED',
-        'The selected address has no recipient name; add one and retry',
-        { field: 'recipientName', addressId: address.id },
-      );
-    }
-    return name;
+    return assertAddressRecipientName(address);
   }
 
   /**
@@ -691,13 +683,7 @@ export class ShipmentsService {
     // para un retiro hasta completarla. ANTES de la tx y del PaymentIntent. Va DESPUÉS de
     // la elegibilidad de las piezas: «esa pieza ya no es tuya» (`NOT_FOUND`, `ITEM_ORIGIN_REFUNDED`…) manda sobre la dirección
     // (precedencia medida en `full-refund-vault.e2e-spec.ts`, PS-55/63/65).
-    const missing = addressMissing(address);
-    if (missing.length > 0) {
-      throw BusinessException.validation('ADDRESS_INCOMPLETE', 'The selected address is incomplete; complete it and retry', {
-        addressId: address.id,
-        missing,
-      });
-    }
+    assertAddressComplete(address);
 
     const breakdown = await this.breakdown();
     // 💰 v1.110⟨descuentos⟩ (§DSC.8): con código, la MISMA tx serializable de abajo crea el retiro gratis (rama `free`).

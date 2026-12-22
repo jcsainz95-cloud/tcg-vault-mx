@@ -40,6 +40,7 @@ export class BovedaAccDb {
   async customer(tag = 'c'): Promise<Cust> {
     const user = await this.vp.mkUser(`Cliente ${tag}`, 'user', `bwa${tag}`);
     const email = user.email as string;
+    await this.address(user.id); // §BOVEDA-DIRECCION: comprar a bóveda exige una dirección utilizable
     const token = await this.h.login(email, E2E_USERS.customer.password);
     return { user: { id: user.id, email }, token };
   }

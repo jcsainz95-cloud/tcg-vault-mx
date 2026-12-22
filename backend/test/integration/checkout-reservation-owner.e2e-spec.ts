@@ -16,6 +16,7 @@ import { OrderReservationSweepJobService } from '../../src/jobs/order-reservatio
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_FOLIOS, E2E_USERS } from '../../prisma/e2e-fixtures';
 import { P } from './helpers/iva-display';
+import { seedUsableAddress } from './helpers/usable-address';
 
 const RUN = Date.now().toString(36);
 const ADDRESS = {
@@ -145,6 +146,7 @@ describe('E2E — v1.68 §4-R: la reserva tiene DUEÑO (reintento del mismo clie
       update: { emailVerified: true, status: 'active' },
     });
     customerCId = own.id;
+    await seedUsableAddress(h.prisma, own.id);
     tokenC = await h.login(ownerEmail, E2E_USERS.customer.password);
     tokenD = await h.login(E2E_USERS.customer2.email, E2E_USERS.customer2.password);
     template = await h.prisma.inventoryItem.findUniqueOrThrow({ where: { folio: E2E_FOLIOS.listedCharizard } });

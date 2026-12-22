@@ -1,5 +1,5 @@
 # API_CONTRACT.md — TCG HUNT · API v1
-> **Estado vigente.** Índice del código (352 endpoints). Anterior: `docs/archive/API_CONTRACT.md` (`grep -n` antes de cambiar un endpoint). `PROJECT.md` > contrato > código.
+> **Estado vigente.** Índice del código (352 endpoints). Anterior: `docs/archive/API_CONTRACT.md` (`grep`). `PROJECT.md` > contrato > código.
 ## 0. Convenciones
 - **Base**: `/api/v1`, REST/JSON. Fechas ISO-8601 UTC.
 - **Auth**: `Authorization: Bearer <access>`. `JwtAuthGuard` es global: todo endpoint exige sesión salvo `@Public()`.
@@ -14,7 +14,7 @@
 - **Errores**: `{ "error": { "code": "…", "message": "…", "details": {} } }`. Códigos en `backend/src/common/error-codes.ts`.
   Fallo transitorio de BD ⇒ `503 BUSY_TRY_AGAIN`. Throttle ⇒ `429`. Card Show: `403 REGISTRO_CERRADO`, `401 MOSTRADOR_LINK_INVALID`.
 - **Webhooks Stripe**: `POST /webhooks/stripe` (público, firma obligatoria, idempotente por id de evento; eventos suscritos en `security/stripe-webhook-events.txt`).
-- **Enums/DTOs**: `backend/prisma/schema.prisma`, `backend/src/common/enum-values.ts` y `backend/src/modules/<módulo>/dto/`.
+- **Enums/DTOs**: `backend/prisma/schema.prisma`, `backend/src/common/enum-values.ts` y `…/modules/<módulo>/dto/`.
 - LAK/SPEI: `docs/API_CONTRACT_LAK_SPEI.md` · seguro de envío dinámico (sustituye §M4-SHIP.19.19.5): `docs/API_CONTRACT_SEGURO_DINAMICO.md`.
 ## 1. Endpoints por módulo
 ### accessories
@@ -308,7 +308,7 @@
 - DELETE `/admin/pricing/variant-controls/:cardId/:finish/bounty` · admin
 - GET `/admin/pricing/card/:cardId` · admin
 - GET `/admin/pricing/curve` · admin
-- PUT `/admin/pricing/curve` · admin
+- PUT `/admin/pricing/curve` · admin · GET·PUT `/admin/pricing/decks-floor` ⇒ `_PISO_DECKS`
 - POST `/admin/pricing/curve/preview` · admin
 - GET `/admin/pricing/rarities` · admin
 - GET `/admin/pricing/sealed-spreads` · admin
@@ -327,7 +327,7 @@
 - GET `/admin/settings/iva-transfer` · staff
 - GET `/admin/settings/iva-transfer/preview` · staff
 - PUT `/admin/settings/iva-transfer` · staff
-- GET `/admin/audit-log` · staff (query `action`). `PUT /admin/settings` con `pattern_correction_cap` ⇒ 422 (dial retirado).
+- GET `/admin/audit-log` · staff (query `action`). `PUT /admin/settings` con `pattern_correction_cap` ⇒ 422.
 
 ### shipments
 - GET `/admin/shipments` · staff · **§ENVIOS-ARCHIVO**: `?view=active|archived|all` (`active` = `solicitado,picking,guia,enviado`; `archived` = `entregado,cancelado`; ausente = `active`). `status` explícito manda; `q`/`folio`/`userId`/`alert=true`/`labelSource` ⇒ `all` salvo `view` explícito. Orden `requestedAt desc, id desc`
@@ -418,4 +418,4 @@
 
 ## 6. AUTO (`docs/specs/AUTO_CATALOGO.md`)
 **Aditivo:** `sync-status` suma `lastSuccessAt`, `lastTrigger`, `attempt`; `summary.promos` suma `links`, `discovery`; `promos.tcgcsv[]` suma `source` y `status:'quarantined'`; `graded-estimates/review` suma `quarantined`/`quarantinedCount` (ARCH §5.17). **Cambio:** grupo TCGCSV desconocido ⇒ 404 `TCGCSV_GROUP_UNKNOWN`.
-Contratos aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular `_CELULAR`; ficha cliente `_FICHA_CLIENTE`; flujo buylist `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `_REPORTES_A` (`/admin/reports/*`); `_FOTO` (`/admin/photo/*`); `_FOTO_STOCK` (existencias, topes, `BUYLIST_CARD_CAP`); `visitOrigin` `_ORIGEN` (prefijo `API_CONTRACT`).
+Contratos aparte: mesa `API_CONTRACT_BUYLIST_MESA.md`; celular `_CELULAR`, `_CONTACTO`; ficha cliente `_FICHA_CLIENTE`; flujo `_BUYLIST_FLUJO`; `_MARKETPLACE`; `_REPORTES`; `_REPORTES_A` (`/admin/reports/*`); `_FOTO` (`/admin/photo/*`); `_FOTO_STOCK` (existencias, topes, `BUYLIST_CARD_CAP`); `visitOrigin` `_ORIGEN` (prefijo `API_CONTRACT`).

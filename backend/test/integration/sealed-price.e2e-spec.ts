@@ -38,6 +38,7 @@ import { InventoryService } from '../../src/modules/inventory/inventory.service'
 import { PriceSyncJobService } from '../../src/jobs/price-sync.service';
 import { taxBaseCentsOf } from '../../src/common/money';
 import { D9_DIALS, pOfL } from '../helpers/d9-price';
+import { seedUsableAddress } from './helpers/usable-address';
 
 jest.setTimeout(240_000);
 
@@ -230,6 +231,7 @@ describe('E2E — §M11-SP: el precio del sellado es del producto, lo pone el du
         },
       })
     ).id;
+    await seedUsableAddress(h.prisma, buyerId);
     buyer = await h.login(buyerEmail, E2E_USERS.customer.password);
     customerId = buyerId; // las piezas «de cliente» de esta suite son del comprador PROPIO
     shelf = (await h.prisma.vaultLocation.findFirstOrThrow({ where: { zone: 'platform_stock', isActive: true } })).id;

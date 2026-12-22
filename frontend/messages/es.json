@@ -491,6 +491,17 @@
     "capturedOn": "actualizado {date}"
   },
   "checkout": {
+    "address": {
+      "required": "Agrega tu dirección para continuar; no se cobró nada.",
+      "title": "Tu dirección",
+      "why": "La pedimos para verificar tu cuenta y poder enviarte tus cartas cuando las retires. Hoy no se envía nada ni se cobra envío.",
+      "missing": "Agrega tu dirección para pagar.",
+      "incomplete": "Completa tu dirección para pagar.",
+      "add": "Agregar dirección",
+      "saved": "Dirección guardada. Ya puedes pagar.",
+      "account": "Administrar en mi cuenta",
+      "loadFailed": "No pudimos leer tu dirección. Reintenta para pagar."
+    },
     "title": "Tu carrito",
     "subtitle": "Tus piezas entran a tu bóveda al pagar. Pides el envío cuando tú quieras, todo junto.",
     "summary": "Resumen",
@@ -11815,7 +11826,7 @@
     "OFFER_NOT_CANCELLABLE": "Esta oferta ya no se puede cancelar: no hay una oferta viva o la solicitud ya avanzó (una aceptada no se cancela por aquí). Vuelve a cargarla para ver su estado. No se guardó nada.",
     "CONFLICT_ITEM_FINAL": "Esta carta ya no admite decisiones: ya entró al inventario o ya se le pagó al vendedor, así que no se aprueba, ajusta ni rechaza. No se guardó nada y reintentar no lo cambia: actualizamos la solicitud para que veas su estado real.",
     "CONFLICT_ITEM_FINAL_WITH_DETAILS": "{itemStatus, select, convertida_inventario {Esta carta ya entró al inventario, así que aquí ya no se aprueba, ajusta ni rechaza; si hay algo que corregir en la pieza, se hace desde «Inventario».} pagada {Esta carta ya se le pagó al vendedor, así que ya no se aprueba, ajusta ni rechaza.} other {Esta carta ya no admite decisiones: no se aprueba, ajusta ni rechaza.}} No se guardó nada y reintentar no lo cambia: actualizamos la solicitud para que veas su estado real.",
-    "ADDRESS_INCOMPLETE": "A la dirección elegida le faltan datos para la guía (colonia, CP o teléfono). Complétala para continuar; no se cobró nada.",
+    "ADDRESS_INCOMPLETE": "A tu dirección le faltan datos para la guía (colonia, CP o teléfono). Complétala para continuar; no se cobró nada.",
     "DISPUTES_DISCONTINUED": "Ya no se abren aclaraciones desde la tienda. Si tienes un problema con tu pedido, escríbenos con tu número de pedido.",
     "DISPUTES_DISCONTINUED_WITH_DETAILS": "Ya no se abren aclaraciones desde la tienda. Si tienes un problema con tu pedido, escríbenos a {contact} con tu número de pedido.",
     "ITEM_NOT_OFFERED": "Esta carta no entró en la compra: al emitir la oferta se marcó como no comprada, así que no se puede aprobar. Déjala como está —no la apruebes con otro monto ni la rechaces— y sigue con las cartas que sí compramos. No se guardó nada."

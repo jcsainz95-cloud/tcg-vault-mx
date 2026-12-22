@@ -48,6 +48,35 @@ export function isAddressComplete(a: CompletenessInput): boolean {
   return addressMissing(a).length === 0;
 }
 
+/** Nombre de quien recibe, recortado; `""` si la fila no lo tiene (filas anteriores a M-52) o es solo espacios. */
+export function recipientNameOf(a: { recipientName?: string | null }): string {
+  return a.recipientName?.trim() ?? '';
+}
+
+/** ⇒ `422 RECIPIENT_NAME_REQUIRED {field, addressId}`. ⛔ Sin fallback a `User.name`. Lo usan el retiro y la compra a bóveda. */
+export function assertAddressRecipientName(a: { id: string; recipientName?: string | null }): string {
+  const name = recipientNameOf(a);
+  if (name.length === 0) {
+    throw BusinessException.validation(
+      'RECIPIENT_NAME_REQUIRED',
+      'The selected address has no recipient name; add one and retry',
+      { field: 'recipientName', addressId: a.id },
+    );
+  }
+  return name;
+}
+
+/** ⇒ `422 ADDRESS_INCOMPLETE {addressId, missing[]}`. Lo usan el retiro y la compra a bóveda. */
+export function assertAddressComplete(a: CompletenessInput & { id: string }): void {
+  const missing = addressMissing(a);
+  if (missing.length > 0) {
+    throw BusinessException.validation('ADDRESS_INCOMPLETE', 'The selected address is incomplete; complete it and retry', {
+      addressId: a.id,
+      missing,
+    });
+  }
+}
+
 /** `""`/solo espacios/ausente ⇒ `null`; si no, el valor recortado. Para los opcionales (`line2`, `references`). */
 export function blankToNull(v: unknown): string | null {
   if (typeof v !== 'string') return null;

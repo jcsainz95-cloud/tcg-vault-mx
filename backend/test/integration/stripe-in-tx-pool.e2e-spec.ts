@@ -32,6 +32,7 @@ import { Logger } from '@nestjs/common';
 import { E2EHarness } from './helpers/e2e-app';
 import { E2E_FOLIOS, E2E_USERS } from '../../prisma/e2e-fixtures';
 import { RESERVATION_TX_OPTIONS } from '../../src/modules/orders/reservation';
+import { seedUsableAddress } from './helpers/usable-address';
 
 const RUN = Date.now().toString(36);
 /** N de la medición que pidió QA. */
@@ -85,7 +86,7 @@ describe('H-3 / I3 — Stripe DENTRO de la transacción: presión sobre el pool 
     ).passwordHash;
     for (let i = 0; i < N; i += 1) {
       const email = `i3.${RUN}.${i}@e2e.local`;
-      await h.prisma.user.create({
+      const u = await h.prisma.user.create({
         data: {
           email,
           passwordHash,
@@ -96,6 +97,7 @@ describe('H-3 / I3 — Stripe DENTRO de la transacción: presión sobre el pool 
           phone: '5511110000',
         },
       });
+      await seedUsableAddress(h.prisma, u.id); // §BOVEDA-DIRECCION: comprar a bóveda exige una dirección utilizable
       clientes.push({ email, token: await h.login(email, E2E_USERS.customer.password) });
     }
   }, 120_000);

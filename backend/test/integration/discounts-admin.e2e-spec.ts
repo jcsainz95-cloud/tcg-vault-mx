@@ -20,6 +20,7 @@ import { ShipPrepDb } from './helpers/ship-prep-db';
 import { lForAtLeastP, pOfL } from '../helpers/d9-price';
 import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { centsToPesosCell } from '../../src/modules/sales-analytics/sales-figures';
+import { seedUsableAddress } from './helpers/usable-address';
 
 const RUN = `dsa${Date.now().toString(36)}`;
 const TAG = RUN.slice(-6).toUpperCase().replace(/[^A-Z0-9]/g, 'X');
@@ -401,6 +402,7 @@ describe('💰 §DSC.7 — códigos de descuento, fase 2: rutas del dueño (Post
       expect(csv.text.trim().split('\n')).toHaveLength(3);
       // AV-2: cliente con cuenta, bóveda, con el otro código del lote.
       const u = await prep.mkUser('Cliente DSA', {});
+      await seedUsableAddress(h.prisma, u.id);
       const token = await prep.loginCustomer(u.email as string);
       const a = await piece(50000);
       const vs = await h.api('POST', '/checkout/session', { token, json: { inventoryItemIds: [a.id], discountCode: codes[1].code } });

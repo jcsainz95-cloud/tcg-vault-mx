@@ -24,6 +24,7 @@ import { ListingPriceService } from '../../src/modules/pricing/listing-price.ser
 import { SaleDecisionService, SaleItem, isPricePending } from '../../src/modules/pricing/sale-decision.service';
 import { SettingsService } from '../../src/modules/settings/settings.service';
 import { SEALED_SALE_PRICE_INCLUDE } from '../../src/common/money';
+import { seedUsableAddress } from './helpers/usable-address';
 
 jest.setTimeout(600_000);
 
@@ -127,11 +128,12 @@ describe('E2E — IDS-B28 💰 fila vigente: una fila de otra versión no se cob
     await seedE2E(h.prisma);
     const seed = await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email } });
     const ownEmail = `ifv.owner.${run}@e2e.local`;
-    await h.prisma.user.upsert({
+    const own = await h.prisma.user.upsert({
       where: { email: ownEmail },
       create: { email: ownEmail, passwordHash: seed.passwordHash, name: 'E2E Fila Vigente', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', locale: 'es', phone: seed.phone, emailVerified: true },
       update: { emailVerified: true, status: 'active' },
     });
+    await seedUsableAddress(h.prisma, own.id);
     customer = await h.login(ownEmail, E2E_USERS.customer.password);
     admin = await h.login(E2E_USERS.admin.email, E2E_USERS.admin.password);
     lp = h.app.get(ListingPriceService);

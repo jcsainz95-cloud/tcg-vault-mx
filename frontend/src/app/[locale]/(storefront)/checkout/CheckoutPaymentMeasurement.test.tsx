@@ -110,6 +110,7 @@ describe('C-F11 · checkout con cuenta', () => {
     vi.mocked(createCheckoutSession).mockImplementation(() => new Promise((r) => (release = r)));
     const usr = userEvent.setup();
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     const pay = await screen.findByRole('button', { name: /Pagar/ });
     const quoteValue = await quoteTotal(vi.mocked(getCheckoutQuote));
     expect(ga('begin_checkout'), 'la cotización sola no es «empezar a pagar»').toHaveLength(0);
@@ -141,10 +142,12 @@ describe('C-F11 · checkout con cuenta', () => {
     vi.mocked(createCheckoutSession).mockResolvedValue(customerSession('pi_same'));
     const usr = userEvent.setup();
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     const dialog = await screen.findByRole('dialog');
     await usr.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(screen.getByRole('button', { name: /Pagar/ }));
     await screen.findByRole('dialog');
     expect(createCheckoutSession).toHaveBeenCalledTimes(2);
@@ -156,6 +159,7 @@ describe('C-F11 · checkout con cuenta', () => {
     vi.mocked(createCheckoutSession).mockRejectedValue(new Error('boom'));
     const usr = userEvent.setup();
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     await waitFor(() => expect(createCheckoutSession).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(0));
