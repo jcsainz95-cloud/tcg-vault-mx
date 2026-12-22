@@ -189,6 +189,24 @@ que traer esta rama).
   `claude/m5-vivas` `8edea56a` = 49 verdes + SOLO los 2 rojos conocidos (`npm-audit`, `sast-ok`); `claude/lectura2-a` `4349a222` =
   igual, 49 + 2 (el intermitente CI-PC37 no reapareció); `claude/ci-pc37` `b7c558e6` = 43 verdes, los 2 conocidos y 4 en curso
   (`backend-e2e` 1/2 y 2/2, `frontend-e2e`, `home-perf`). Siguen en curso: `backend` DEPS, `frontend` FOLIO, `qa` SPEI.**
+  **· 21:58 UTC, `DEPS-DOMUTILS` CONSTRUIDA Y SUBIDA: `claude/deps-seguridad` = `0501bc43` (subida 21:57 UTC; 7 archivos, +697/−324,
+  todos dentro de lo permitido: `backend/package.json` + candado, `decks-meta/limitless-dom.ts` (nuevo, 269 líneas; topes `MAX_DEPTH`
+  256, `MAX_NODES` 100,000, `MAX_ATTRS` 128, `MAX_TEXT` 10,000, `MAX_WORK` 5,000,000 ⇒ `LimitlessHtmlLimitError`),
+  `limitless-html.parser.ts`, `limitless-html.limits.spec.ts`, `mail/resend-mail.adapter.spec.ts`, `backend/test/parse5-solo-esm.spec.ts`).
+  MEDIDO POR MÍ 21:57 UTC con entorno limpio: `./security/scripts/audit-npm.sh` rc=0 (backend 0 altas y 4 moderadas; frontend 1
+  moderada); candado: salen 14 paquetes (`cheerio`, `cheerio-select`, `css-select`, `css-what`, `htmlparser2` 9, `boolbase`,
+  `nth-check`, `encoding-sniffer`, `whatwg-*`, `parse5-htmlparser2-tree-adapter`, `parse5-parser-stream`, 2 `iconv-lite` anidadas),
+  entran 4 anidados bajo `domutils` (`dom-serializer` 3.2.0, `domelementtype` 3.0.0, `domhandler` 6.0.1, `entities` 9.0.0), cambian 3
+  (`domutils` 3.2.2→4.1.2, `semver` 7.8.5→7.8.6, `undici` 6.29.1→6.29.2 que pasa a dev); todo del registro npm, 0 guiones de
+  instalación, `resend` 4.8.0 con el mismo `integrity`; ningún archivo no-spec de `backend/src` importa `undici` ni `cheerio`; los
+  specs nuevos no miden tiempo de reloj. DICHO POR `backend` (lo verifica la compuerta): equivalencia viejo/nuevo 879 documentos × 6
+  funciones y 4 páginas reales, 0 diferencias; formas hostiles de 3 MB ≤ 778 ms; unitarias 12019/12019; `tsc` con 6 GB; el refresco ya
+  capturaba el error. Moderadas que quedan: `@nestjs/core` + `platform-express` (NestJS mayor), `bullmq` + `cron-parser` (BullMQ 6).
+  Comentarios que aún citan cheerio fuera del lote: `backend/test/buylist.mail-shell.spec.ts:700`, `backend/test/setup/esm-deps.transform.js`.
+  COMPUERTAS: `seguridad-lead` ac967027b6ec0b612 EN CURSO (hueco 2: `/var/tmp/seg-deps-pg`, puertos 58000-58999; mide sobre su
+  `git archive`; NO escribe STATUS: su veredicto va en el informe → PR y notas). `qa` de DEPS: en cuanto termine `qa` de SPEI (hueco 1).
+  DESPUÉS: CI verde de `0501bc43`, entrada del `arquitecto` en `docs/DECISIONES.md` y PR propia a `production`
+  (`/tmp/claude-0/s/336600705582/scratchpad/pr/body_deps.md`, por redactar). El `qa` de FOLIO-FICHA espera hueco.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
