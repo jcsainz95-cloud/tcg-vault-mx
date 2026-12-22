@@ -32,7 +32,7 @@ Dueño: «Necesito que se capture su WhatsApp el correo está bien pero yo debo 
 - **Reuso (ambas formas):** el `200` reused exige además que nombre, celular y dirección guardados sean iguales a los enviados (campo a campo); si difieren o faltan ⇒ camino de sustitución que ya existe (`201`, cancela el PI viejo).
 
 ### 3.2 Qué se guarda (domicilio: sin cambio)
-`shippingAddressSnapshot` = `{ pickup:'lak', recipientName, phone, address:{ line1, line2, neighborhood, city, state, postalCode, country, references } }`.
+`shippingAddressSnapshot` = `{ pickup:'lak', recipientName, phone, address:{ line1, line2, neighborhood, city, state, postalCode, country, references } }`. Los campos de más dentro de `shippingAddress` se ignoran y no se guardan (no dan `400`), igual que a domicilio.
 - Nombre y celular **arriba**: los leen sin cambio la tarjeta, WhatsApp, búsquedas, reclamo y relleno de celular.
 - Dirección **anidada**: para guía y cotización el pedido sigue «sin dirección» (`shipmentAddressMissing`), falla cerrado. El CHECK `Order_direct_ship_has_address_chk` se cumple.
 - El `ShipmentRequest` copia el snapshot como hoy y conserva `fulfillment='ship'`. ⛔ No ponerle `pickup_lak`: ese campo es del retiro de bóveda (aviso de vencido, «Cancelar retiro», correos propios).
@@ -45,7 +45,7 @@ Dueño: «Necesito que se capture su WhatsApp el correo está bien pero yo debo 
 - Con guía Skydropx: `409 SHIPMENT_HAS_LABEL`; primero el «Anular guía» que ya existe y luego «Entregado en persona».
 - `GET …/departure` excluye lo que es `isPickup`, de los grupos y de `manualPending`.
 - Panel («Envíos», pickup en `guia`): botón «Entregado en persona» y aviso «Se recoge en persona: la guía anotada antes no se usa. Cuando lo entregues, pulsa «Entregado en persona».» / "Picked up in person: the label recorded earlier isn't used. When you hand it over, press “Delivered in person”." Con guía Skydropx, sin botón y «Se recoge en persona. Anula la guía y después pulsa «Entregado en persona».» / "Picked up in person. Void the label, then press “Delivered in person”."
-- Front M4: sin «Capturar guía», sin «dirección incompleta» ni «corregir»; tarjeta y **hoja de impresión** sin bloque «a dónde» (nombre, «Recoge en persona» y, en pantalla, celular).
+- Front M4: sin «Capturar guía», sin «dirección incompleta» ni «corregir»; tarjeta y **hoja de impresión** sin bloque «a dónde» (nombre, «Recoge en persona» y, en pantalla, celular); dicen «Para entregar» (no «Para enviar») y «Paso 2 de 2 · Empaca y entrégalo en persona», «Deshacer preparado» avisa que para entregar habrá que prepararlo otra vez, y en «Envíos» no hay «Marcar enviado».
 
 ### 3.4 Back-office
 - Tarjeta: nombre y botón de WhatsApp del cliente (salen de `recipientName`/`phone`).
@@ -54,7 +54,7 @@ Dueño: «Necesito que se capture su WhatsApp el correo está bien pero yo debo 
 - Pedidos `pending` creados antes del cambio aún se pueden pagar (tarjeta 60 min, SPEI ≤ 72 h): ⛔ el webhook nunca rechaza dinero por falta de datos; se ven como viejos.
 
 ### 3.5 Pantalla y textos
-- `GuestCheckoutView` / `validateGuestForm`: con recoger, **el mismo formulario y validaciones** que a domicilio; los `400/422` se pintan en su campo; no se pide cotización. Título «Tus datos» / «Your details»; falta: «Para pagar, completa tus datos.» / «To pay, complete your details.»
+- `GuestCheckoutView` / `validateGuestForm`: con recoger, **el mismo formulario y validaciones** que a domicilio; los `400/422` se pintan en su campo; no se pide cotización. Título «Tus datos» / «Your details»; falta: «Para pagar, completa tus datos.» / «To pay, complete your details.» Si lo que frena PAGAR es el correo sin confirmar, el motivo ofrece «Ir a la casilla», que lleva a ella.
 - `checkout…pickupLak.hint` ES: «Agendas tu cita por WhatsApp después de pagar. Sin cita no podemos entregarte. Te pedimos nombre, celular y domicilio para coordinar contigo; no se envía nada.» EN: "You schedule your appointment on WhatsApp after paying. Without an appointment we can't hand it over. We ask for your name, mobile number and address so we can reach you; nothing is shipped."
 - Al recoger, ninguna ayuda habla de envío ni paquetería (a domicilio no cambian):
   - Celular: «10 dígitos. Lo usamos para coordinar contigo la entrega por WhatsApp.» / "10 digits. We use it to arrange your pickup on WhatsApp."
