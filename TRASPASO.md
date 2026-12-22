@@ -8,6 +8,14 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
+- **URGENTE DE DINERO, `M5-VIVAS` (18:35 UTC; PENDIENTES): «Compras a clientes» solo carga las 20 solicitudes más recientes de todos los
+  estados y las pestañas operativas trabajan sobre esas 20 ⇒ una compra viva antigua (aprobada sin pagar) puede ser INVISIBLE. Verificado en
+  código, no en producción. DICHO al dueño y a su otro chat (con el camino que sí sirve: Usuarios → ficha del vendedor → sus solicitudes).
+  `arquitecto` a358bd5ea69cfe9c7 escribe `docs/API_CONTRACT_M5_VIVAS.md` (≤ 4,096 B) y ratifica dudas de §BITACORA; AL VOLVER: medir,
+  commitear, lanzar `frontend` (copia aislada nueva, nacida de la rama de notas) → compuertas (zona `buylist`) → PR propia ANTES que §BITACORA.
+  §BITACORA: `frontend` `bc3fa3cf` HECHO en fase 1 (copia `.claude/worktrees/agent-a039210b7ce39a75f`; 13 archivos; rojo previo 24/26;
+  BI-2 no cumple hasta `M5-VIVAS`; añadió tres avisos de validación y cuenta 92 días con ambos extremos: lo ratifica el `arquitecto`);
+  `backend` a722f15d8fd106dfd sigue en fase 1.**
 - **URGENTE, DOBLE VENTA DEL CHESPIN (dueño 2026-12-22 ≈17:57 UTC, HECHOS:614; PENDIENTES `INV-CHESPIN-2`):** el Chespin 058 (ME: Mega Evolution
   Promo, holo) se vendió el 13 y el 21 de diciembre; el dueño dice que solo tenía uno. La Nidorina 101 repite el patrón. Medido solo con ventas
   (conector de lectura) y la ficha pública (0 piezas hoy). El orquestador NO puede ver el historial de piezas (rol de operador o súper-admin).
