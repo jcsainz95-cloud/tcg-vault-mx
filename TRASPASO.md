@@ -434,6 +434,19 @@ que traer esta rama).
   Mide SP-17 a SP-21, el camino completo del invitado por el correo → `/pedido`, y SP-1/SP-16 sin regresión. Las dos compuertas de
   SPEI escriben STATUS en la misma copia: a `qa` le pedí mirar `git status` antes de editar y commitear de inmediato. PR #210 a las
   23:07 UTC: 67 verdes, 33 sin terminar, 0 rojos, 0 comentarios (`mergeable_state` `unstable` = corriendo).**
+  **· 23:24 UTC, FOLIO-FICHA EN RONDA DE CORRECCIÓN: contrato enmendado por el `arquitecto` ae5055bbe16a0ea30 = `5b1d2d72` en notas
+  (8,042 B; tope de ESE anexo subido por mí a 8,192 B; `check-doc-size` rc=0; leí el diff: no se pierden reglas, las tareas viejas
+  se sustituyen por las de la ronda). Decisiones: FF-Q1 ⇒ «ficha aislada» como opción de `Modal` apagada por defecto (cajón y fondo
+  `inert`, foco encerrado; FF-13 e2e de 30 Tab + 30 Shift+Tab, FF-14); FF-S2 ⇒ `orders` y `shipments` máximo 50, recientes primero,
+  con `ordersTotal`/`shipmentsTotal` y aviso (FF-15); FF-Q2/Q3 ⇒ entran `failureReason` del pedido no pagado, bloques Origen,
+  Pedidos, Envíos, Movimientos, palabras iguales a la descarga (`pieceDetail.reason.*`, `pieceDetail.orderStatus.*`), cajón repetido
+  una vez y «esta pieza fue sustituida» (FF-16); FF-S3 y FF-C1 a `backend`. DEUDA 2027-03-31: trampa de foco general, número de
+  pedido por movimiento y línea de tiempo única, buscar folio de aliada y enlazar pedidos, lectura sin tope (con `FOLIO-INDICES`).
+  Notas fusionadas en la copia unificada ⇒ `d6a054eb` (limpia; STATUS 135; tope y censo rc=0). EN CURSO: `backend`
+  a7b45f1adca940f07 (su copia `agent-a7b45f1adca940f07`, primero fusiona `worktree-agent-a2c7904e8089a74c0`; base
+  `/var/tmp/be-folio-pg`, puertos 56000-56999) ∥ `frontend` a2c7904e8089a74c0 (copia unificada). AL VOLVER LOS DOS: fusionar la
+  rama del `backend` en la copia unificada (`git -C … merge --no-edit worktree-agent-a7b45f1adca940f07`), medir, subir a
+  `claude/folio-ficha`, deltas de `qa` y `seguridad-lead` (qué re-miden está en §5 del contrato).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
