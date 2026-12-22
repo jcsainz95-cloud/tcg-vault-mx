@@ -429,6 +429,11 @@ que traer esta rama).
   FF-S2, qué de FF-Q2/Q3 entra ahora y qué a deuda; FF-S3 y FF-C1 a tareas de `backend`. DESPUÉS: commit mío en notas ⇒ fusionar
   notas en la copia unificada ⇒ `backend` (reanudar a7b45f1adca940f07 en su copia tras fusionar
   `worktree-agent-a2c7904e8089a74c0`) ∥ `frontend` (reanudar a2c7904e8089a74c0) ⇒ deltas de las dos compuertas.**
+  **· 23:22 UTC, SPEI-PANTALLA: delta de `qa` NUEVO ac1bf5de2e1b24423 EN CURSO sobre `838b699a` (hueco pesado 2: `/var/tmp/qa-spei2-pg`,
+  puertos 58000-58999, carpeta `…/scratchpad/qa-spei2/`; no reanudé al `qa` anterior acd1eba766d15228a por sus ≈216k de contexto).
+  Mide SP-17 a SP-21, el camino completo del invitado por el correo → `/pedido`, y SP-1/SP-16 sin regresión. Las dos compuertas de
+  SPEI escriben STATUS en la misma copia: a `qa` le pedí mirar `git status` antes de editar y commitear de inmediato. PR #210 a las
+  23:07 UTC: 67 verdes, 33 sin terminar, 0 rojos, 0 comentarios (`mergeable_state` `unstable` = corriendo).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
