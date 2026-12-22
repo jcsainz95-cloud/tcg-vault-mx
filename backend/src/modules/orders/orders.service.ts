@@ -24,7 +24,7 @@ import { CustomerTransferView, ManualRefundService } from '../payments/refunds/m
 import { activeShipment, clientRefundOf, customerShipmentStatusOf, orderRemainingPendingOf, publicStatus, customerRefundedCentsOf, refundedCentsOf } from './order-public-status';
 import { CUSTOMER_TIMELINE_EVENTS_SELECT, TimelineEventRow, providerTrackingUrlOf, toCustomerTimeline } from '../shipments/customer-timeline';
 import { BusinessException } from '../../common/business.exception';
-import { CardLanguage, GradingCompany, StampType } from '@prisma/client';
+import { CardLanguage, GradingCompany, PaymentMethodKind, StampType } from '@prisma/client';
 import { FinishLabel, frozenVersionColumnsOf, orderLineVersionOf, pieceVersionOf, StampRef, VersionDTO } from '../../common/card-version';
 import { PricingService } from '../pricing/pricing.service';
 import { SaleDecision, SaleDecisionService, SaleItem } from '../pricing/sale-decision.service';
@@ -127,6 +127,8 @@ export interface OwnReservationDTO {
   reservedUntil: Date | null;
   expired: boolean;
   coversCart: boolean;
+  /** §SPEI-PANTALLA SP-13: con `spei` sin vencer la pantalla dice que las piezas esperan su transferencia. */
+  paymentMethod: PaymentMethodKind;
 }
 
 /** Identidad del cliente para el quote (§4-R.5): `userId` (cuenta) o la orden que el token resolvió (invitado). */
@@ -627,7 +629,7 @@ export class OrdersService {
         ownOrders.length === 1 &&
         orderSet.size === uniqueIds.length &&
         uniqueIds.every((id) => orderSet.has(id) && held.has(id));
-      ownReservation = { orderId: order.id, orderNumber: order.orderNumber, reservedUntil, expired, coversCart };
+      ownReservation = { orderId: order.id, orderNumber: order.orderNumber, reservedUntil, expired, coversCart, paymentMethod: order.paymentMethod };
       if (coversCart && !expired && (await sameCodeAsOrder(this.prisma, order.id, discountCode))) frozenOrder = order;
     }
     const frozenLineByItem = new Map(

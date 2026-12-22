@@ -4,6 +4,7 @@
  */
 import { PI_ATTACH_WINDOW_MS, SpeiLiveOrder, isProtectedSpei, splitLiveSpei } from '../src/modules/orders/spei-live';
 import { OrdersService, OwnReservation } from '../src/modules/orders/orders.service';
+import { GuestCheckoutService, sameShipTarget } from '../src/modules/orders/guest-checkout.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { SettingsService } from '../src/modules/settings/settings.service';
 import { StripeService } from '../src/modules/payments/stripe.service';
@@ -117,5 +118,40 @@ describe('supersedeOwnOrder — guarda §2.4: un SPEI vigente no se cancela veng
     await svc.supersedeOwnOrder(prisma as never, { order: { ...o, items: [] } as never, heldItemIds: [], heldAlive: false });
     expect(stripe.cancelPaymentIntent).toHaveBeenCalledWith('pi_1');
     expect(prisma.order.updateMany).toHaveBeenCalled();
+  });
+});
+
+describe('§2.2 — corregir datos a domicilio exige mismo CP y mismo costo de envío', () => {
+  const at = (postalCode: string) => ({ recipientName: 'N', phone: '5500000000', line1: 'x', postalCode });
+  const frozen = (over: Record<string, unknown> = {}) => ({ shippingAddressSnapshot: at('06600'), shippingQuoteSnapshot: null, shippingFeeCents: 17_500, ...over }) as never;
+  it.each([
+    ['mismo CP, sin cotización por CP', {}, '06600', null, true],
+    ['otro CP', {}, '64000', null, false],
+    ['mismo CP, misma tarifa', {}, '06600', { feeCents: 17_500 }, true],
+    ['mismo CP, otra tarifa', {}, '06600', { feeCents: 19_900 }, false],
+    ['envío gratis congelado: sigue en 0', { shippingFeeCents: 0, shippingQuoteSnapshot: { free: 'threshold' } }, '06600', { feeCents: 0 }, true],
+    ['envío gratis por código, la tarifa de referencia no se cobra', { shippingFeeCents: 0, shippingQuoteSnapshot: { free: 'code' } }, '06600', { feeCents: 19_900 }, true],
+  ] as [string, Record<string, unknown>, string, { feeCents: number } | null, boolean][])('%s ⇒ %s', (_n, over, cp, quote, expected) => {
+    expect(sameShipTarget(frozen(over), at(cp), quote)).toBe(expected);
+  });
+});
+
+describe('§2.2 — la escritura de los datos corregidos', () => {
+  const run = async (count: number) => {
+    const tx = { order: { updateMany: jest.fn(async () => ({ count })) }, auditLog: { create: jest.fn(async () => ({})) } };
+    const svc = Object.create(GuestCheckoutService.prototype) as { updateLiveContact: (t: unknown, o: unknown, a: object) => Promise<void> };
+    const result = svc.updateLiveContact(tx, order(), { phone: '5587654321' });
+    return { tx, result };
+  };
+  it('condicionada a `pending`, solo los datos, y auditoría sin valores', async () => {
+    const { tx, result } = await run(1);
+    await result;
+    expect(tx.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', status: 'pending' }, data: { shippingAddressSnapshot: { phone: '5587654321' } } });
+    expect(tx.auditLog.create).toHaveBeenCalledWith({ data: { actorUserId: null, actorRole: null, action: 'order.contact_updated', entityType: 'Order', entityId: 'o1' } });
+  });
+  it('el pedido dejó de estar `pending` (pago en paralelo) ⇒ 409 y sin auditoría', async () => {
+    const { tx, result } = await run(0);
+    await expect(result).rejects.toMatchObject({ code: 'PAYMENT_IN_PROGRESS' });
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
 });

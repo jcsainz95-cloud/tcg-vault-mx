@@ -218,7 +218,7 @@ describe('textos de México (correos)', () => {
       expect(r.text).toContain('$73.00');
       expect(r.text).toContain('5 días hábiles');
     }
-    expect(speiExpiredTemplate({ orderNumber: 'TCG-1', returningCents: 7300 }, 'es').text).toContain('Devolvemos tu transferencia');
+    expect(speiExpiredTemplate({ orderNumber: 'TCG-1' }, 'es').text).not.toContain('Devolvemos');
   });
   it('SPEI-18: el reembolso de un pedido pagado por SPEI dice «cuenta desde la que pagaste; hasta 5 días hábiles» y el de tarjeta sigue igual', () => {
     const spei = orderRefundedTemplate({ orderId: 'o1', orderNumber: 'TCG-1', totalCents: 12300, viaSpei: true }, 'es');
