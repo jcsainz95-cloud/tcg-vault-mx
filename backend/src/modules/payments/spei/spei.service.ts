@@ -794,7 +794,7 @@ export class SpeiService {
     if (!order || order.paymentMethod !== 'spei' || order.status !== 'failed') return;
     // (El correo genérico de recuperación §PEDIDOS-FALLIDOS no corre para pedidos SPEI: este ya dice «venció».)
     // §SPEI-NADA-SALE-SOLO: ya no se promete una devolución automática; el dinero espera a que el dueño pulse «Devolver» (el cliente recibe «Te devolvemos» al confirmar Stripe).
-    await this.mail.sendExpired(order, 0);
+    await this.mail.sendExpired(order);
     if (order.stripeCustomerId) await this.markBalance(order.stripeCustomerId, `exp:${order.id}`).catch((e: unknown) => this.logger.error(`spei: marca tras vencer falló (${e instanceof Error ? e.name : 'error'})`));
   }
 

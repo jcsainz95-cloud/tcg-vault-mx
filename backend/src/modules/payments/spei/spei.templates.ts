@@ -151,15 +151,14 @@ export function speiPartialTemplate(p: SpeiInstructionsMailParams & { receivedCe
 
 // ------------------------------------------------------------------ vencido / devolución
 
-/** Pedido vencido sin pago (o con pago que se devuelve): un solo correo, «reintenta». */
-export function speiExpiredTemplate(p: { orderNumber: string; retryUrl?: string | null; returningCents?: number }, locale?: string | null): Omit<MailMessage, 'to'> {
+/** Pedido vencido sin pago completo: un solo correo, «reintenta». No promete devolución (§SPEI-NADA-SALE-SOLO). */
+export function speiExpiredTemplate(p: { orderNumber: string; retryUrl?: string | null }, locale?: string | null): Omit<MailMessage, 'to'> {
   const l = norm(locale);
   const es = l === 'es';
   const title = es ? 'Tu pedido venció' : 'Your order expired';
   const intro = es
     ? `No recibimos la transferencia completa de tu pedido ${p.orderNumber} a tiempo, así que liberamos las piezas.`
     : `We did not receive the full transfer for your order ${p.orderNumber} in time, so we released the items.`;
-  const ret = p.returningCents && p.returningCents > 0 ? (es ? `Devolvemos tu transferencia (${mxn(p.returningCents, l)}). ${speiReturnNote(l)}` : `We are returning your transfer (${mxn(p.returningCents, l)}). ${speiReturnNote(l)}`) : '';
   const again = es ? 'Si todavía las quieres, puedes intentarlo de nuevo.' : 'If you still want them, you can try again.';
   return {
     subject: es ? `${BRAND} — Tu pedido ${p.orderNumber} venció` : `${BRAND} — Your order ${p.orderNumber} expired`,
@@ -168,12 +167,11 @@ export function speiExpiredTemplate(p: { orderNumber: string; retryUrl?: string 
       headingRow(title, 22),
       spacerRow(24),
       proseRow(intro),
-      ...(ret ? [spacerRow(16), proseRow(ret)] : []),
       spacerRow(16),
       proseRow(again),
       ...(p.retryUrl ? [spacerRow(24), ctaRows(p.retryUrl, es ? 'INTENTAR DE NUEVO' : 'TRY AGAIN', 'ink')] : []),
     ]),
-    text: [title, '', intro, ...(ret ? ['', ret] : []), '', again, ...(p.retryUrl ? ['', p.retryUrl] : []), '', BRAND].join('\n'),
+    text: [title, '', intro, '', again, ...(p.retryUrl ? ['', p.retryUrl] : []), '', BRAND].join('\n'),
   };
 }
 

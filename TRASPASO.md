@@ -47,8 +47,15 @@ que traer esta rama).
   `backend` (+ una etiqueta de `frontend`) → `qa` + `seguridad-lead`. Rigen por defecto sus 4 respuestas (§11).
 - **Dos precios que pidió comprobar (HECHOS:609): la «copia vieja» del catálogo NO se reproduce (nada que arreglar); el Mewtwo
   VSTAR PGO 31 sigue a MX$2,062 contra ≈MX$160 de mercado (PENDIENTES `PRECIO-MEWTWO-PGO31`): se le dijo, no se tocó el precio.**
-- **§CONTACTO (dueño 2026-12-22, HECHOS:601-602): LOTE 1 EN CONSTRUCCIÓN en `claude/contacto-lote1` desde las 15:09 UTC (`backend` ∥ `frontend`);
-  al volver: `git status`/`git log`, comprobar, empujar, y `qa` ∥ `seguridad-lead` (zona `orders`). Contrato `7c1db03c`.** Un invitado que elige
+- **§CONTACTO (dueño 2026-12-22, HECHOS:601-602): LOTE 1 EN CONSTRUCCIÓN en `claude/contacto-lote1`. `frontend` ENTREGÓ `a1a751dd` (28 archivos; su informe:
+  vitest 7883/7883, Playwright en mocks 59/59; orquestador: pruebas nuevas 36/36, subido 15:55 UTC); `backend` sigue construyendo (lanzado 15:09 UTC).
+  Al volver `backend`: `git status`/`git log`, comprobar, empujar, y `qa` ∥ `seguridad-lead` (zona `orders`). Contrato `7c1db03c`. La rama tiene CI
+  propio en cada push (51 revisiones, con la integración completa): mirarlo ANTES de abrir la PR (lección HECHOS:606). Desviaciones de `frontend` a
+  revisar en compuertas: aviso de privacidad solo en español (no existe en inglés); interruptores solo de maqueta `tcg.mock.guestPickup` y
+  `tcg.mock.guestReject` (`frontend/src/lib/api/mock-contacto.ts`); textos y botones extra del back-office para pedidos que se recogen.**
+- **SPEI-PANTALLA: EN CONSTRUCCIÓN desde las 15:56 UTC por `frontend` en una copia aislada (`.claude/worktrees/agent-a34133f5f450045e0`, rama
+  `worktree-agent-a34133f5f450045e0`, desde `a1a751dd`).** Al volver: revisar su diff, nombrar la rama `claude/spei-pantalla` y subirla; sus
+  compuertas (zona `payments`) van cuando haya hueco (máximo dos agentes pesados). No tocó `docs/STATUS.md` (se actualiza al integrar). Un invitado que elige
   «Recoger en persona» solo deja su correo (así se diseñó §LAK) y el dueño no puede coordinar. Decidió: **WhatsApp
   obligatorio siempre y cerrar TODOS los huecos donde el cliente no deja sus datos.** `docs/API_CONTRACT_CONTACTO.md`
   (CT-1..9): inventario leído del código (no ejecutado) + **lote 1**: recoger en persona pide nombre, celular y

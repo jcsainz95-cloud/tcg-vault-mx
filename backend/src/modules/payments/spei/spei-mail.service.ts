@@ -139,13 +139,13 @@ export class SpeiMailService {
     });
   }
 
-  async sendExpired(order: NoticeOrder, returningCents: number): Promise<void> {
+  async sendExpired(order: NoticeOrder): Promise<void> {
     await this.sendOnce(order.id, 'spei_expired', '', async () => {
       const to = await this.recipientOf(order);
       if (!to) return null;
       const l = to.locale === 'en' ? 'en' : 'es';
       const retryUrl = `${this.origin()}/${l}/checkout`;
-      return { ...speiExpiredTemplate({ orderNumber: order.orderNumber ?? '', retryUrl, returningCents }, to.locale), to: to.email };
+      return { ...speiExpiredTemplate({ orderNumber: order.orderNumber ?? '', retryUrl }, to.locale), to: to.email };
     });
   }
 

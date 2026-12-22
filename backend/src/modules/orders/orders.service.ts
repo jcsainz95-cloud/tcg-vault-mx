@@ -24,7 +24,7 @@ import { CustomerTransferView, ManualRefundService } from '../payments/refunds/m
 import { activeShipment, clientRefundOf, customerShipmentStatusOf, orderRemainingPendingOf, publicStatus, customerRefundedCentsOf, refundedCentsOf } from './order-public-status';
 import { CUSTOMER_TIMELINE_EVENTS_SELECT, TimelineEventRow, providerTrackingUrlOf, toCustomerTimeline } from '../shipments/customer-timeline';
 import { BusinessException } from '../../common/business.exception';
-import { CardLanguage, GradingCompany, StampType } from '@prisma/client';
+import { CardLanguage, GradingCompany, PaymentMethodKind, StampType } from '@prisma/client';
 import { FinishLabel, frozenVersionColumnsOf, orderLineVersionOf, pieceVersionOf, StampRef, VersionDTO } from '../../common/card-version';
 import { PricingService } from '../pricing/pricing.service';
 import { SaleDecision, SaleDecisionService, SaleItem } from '../pricing/sale-decision.service';
@@ -64,6 +64,7 @@ import {
 } from './guest-accessory-cart';
 import { reserveAccessories } from './accessory-stock';
 import { accountAccessoryResponse, hasAccessoryCart, ownAccessoryOrderIds, ownAccessoryReservations, sameAccessoryCartOf } from './account-accessory-cart';
+import { PI_ATTACH_WINDOW_MS, isProtectedSpei, speiInProgress, splitLiveSpei } from './spei-live';
 import { frozenPieceDiscountsOf, orderDiscountOf, sameCodeAsOrder } from '../discounts/redemption';
 import { representableOrThrow as representableOrThrowPure } from './representable';
 import { normalizeEmail } from './guest-privacy';
@@ -126,6 +127,8 @@ export interface OwnReservationDTO {
   reservedUntil: Date | null;
   expired: boolean;
   coversCart: boolean;
+  /** §SPEI-PANTALLA SP-13: con `spei` sin vencer la pantalla dice que las piezas esperan su transferencia. */
+  paymentMethod: PaymentMethodKind;
 }
 
 /** Identidad del cliente para el quote (§4-R.5): `userId` (cuenta) o la orden que el token resolvió (invitado). */
@@ -262,7 +265,7 @@ function isPricePending(e: unknown): e is BusinessException {
 }
 
 /** R1(b) §BOVEDA-COBRADA-SIN-PIEZAS: edad bajo la cual una orden `pending` sin PI se considera «aún creando su PaymentIntent». */
-const SUPERSEDE_WAIT_AGE_MS = 2 * 60 * 1000;
+const SUPERSEDE_WAIT_AGE_MS = PI_ATTACH_WINDOW_MS;
 /** Espera máxima (tope duro) a que la petición lenta adjunte su PI antes de sustituir igual. */
 const SUPERSEDE_WAIT_MAX_MS = 5_000;
 
@@ -626,7 +629,7 @@ export class OrdersService {
         ownOrders.length === 1 &&
         orderSet.size === uniqueIds.length &&
         uniqueIds.every((id) => orderSet.has(id) && held.has(id));
-      ownReservation = { orderId: order.id, orderNumber: order.orderNumber, reservedUntil, expired, coversCart };
+      ownReservation = { orderId: order.id, orderNumber: order.orderNumber, reservedUntil, expired, coversCart, paymentMethod: order.paymentMethod };
       if (coversCart && !expired && (await sameCodeAsOrder(this.prisma, order.id, discountCode))) frozenOrder = order;
     }
     const frozenLineByItem = new Map(
@@ -1242,6 +1245,16 @@ export class OrdersService {
 
   async supersedeOwnOrder(tx: Prisma.TransactionClient, own: OwnReservation): Promise<void> {
     let { order } = own;
+    // 💰 §SPEI-PANTALLA §2.4 — última guarda: un SPEI vigente no se sustituye, venga de donde venga la llamada. Se relee por el
+    // `tx`: el PI pudo adjuntarse después de la lectura de `own`.
+    if (order.paymentMethod === 'spei') {
+      const fresh = await tx.order.findUnique({
+        where: { id: order.id },
+        select: { id: true, orderNumber: true, status: true, paymentMethod: true, paymentExpiresAt: true, stripePaymentIntentId: true, createdAt: true },
+      });
+      if (fresh && isProtectedSpei(fresh, Date.now())) throw speiInProgress(fresh);
+      if (fresh?.stripePaymentIntentId) order = { ...order, stripePaymentIntentId: fresh.stripePaymentIntentId };
+    }
     // §BOVEDA-COBRADA-SIN-PIEZAS R1(b): una orden `pending` SIN PI adjunto y de menos de 2 min es la de una petición que aún está
     // hablando con Stripe: se ESPERA (máx. 5 s) a que lo adjunte para cancelarlo con el flujo normal. Pasado el plazo se sustituye
     // igual: el CAS de `attachPaymentIntent` (R1a) hace perder a la petición lenta (cancela su PI y responde 409).
@@ -1909,26 +1922,38 @@ export class OrdersService {
       const ownByItems = await this.findOwnLiveReservations(tx, inventoryItemIds, { userId }, now);
       // Un carrito de SOLO accesorios no tiene piezas que lo delaten: las órdenes propias que apartan accesorios entran también
       // (se reusan si son el MISMO carrito, o se sustituyen). Sin accesorios en la petición, solo las de por piezas (hoy).
-      const own = withAccessories ? [...ownByItems, ...(await ownAccessoryReservations(tx, userId, now, new Set(ownByItems.map((o) => o.order.id))))] : ownByItems;
+      const ownAll = withAccessories ? [...ownByItems, ...(await ownAccessoryReservations(tx, userId, now, new Set(ownByItems.map((o) => o.order.id))))] : ownByItems;
       // 💰 §AC.19.4 pasos 2–3 — accesorio inexistente/inactivo ⇒ 409; paquete inválido ⇒ 422, ANTES de crear nada.
-      const part = withAccessories
-        ? await sessionAccessoryPart(tx, this.decksMeta, {
-            lines: accLines,
-            pulls,
-            requestInventoryItemIds: inventoryItemIds,
-            extra: own.length > 0 ? await ownAccessoryReservedOf(tx, own.map((o) => o.order.id)) : undefined,
-          })
-        : null;
-      if (
-        own.length === 1 &&
-        this.isReusable(own[0], inventoryItemIds) &&
-        (await sameAccessoryCartOf(tx, own[0].order.id, part)) &&
-        (await sameCodeAsOrder(tx, own[0].order.id, code)) &&
-        own[0].order.paymentMethod === (speiPrep ? 'spei' : 'card')
-      ) {
-        const reservedUntil = await this.renewReservation(tx, own[0].order.id, now);
-        return { kind: 'reused', order: own[0].order, reservedUntil, part };
+      const partWith = async (reservations: OwnReservation[]) =>
+        withAccessories
+          ? sessionAccessoryPart(tx, this.decksMeta, {
+              lines: accLines,
+              pulls,
+              requestInventoryItemIds: inventoryItemIds,
+              extra: reservations.length > 0 ? await ownAccessoryReservedOf(tx, reservations.map((o) => o.order.id)) : undefined,
+            })
+          : null;
+      let part = await partWith(ownAll);
+      const isSameCheckout = async (o: OwnReservation) =>
+        this.isReusable(o, inventoryItemIds) &&
+        (await sameAccessoryCartOf(tx, o.order.id, part)) &&
+        (await sameCodeAsOrder(tx, o.order.id, code)) &&
+        o.order.paymentMethod === (speiPrep ? 'spei' : 'card');
+      // 💰 §SPEI-PANTALLA §2: ANTES del bucle de sustitución — un SPEI vigente se reusa, da 409 o queda intacto.
+      const spei = await splitLiveSpei(ownAll, {
+        cartIds: inventoryItemIds,
+        now,
+        isSameCheckout,
+        hasSameAccessories: (o) => sameAccessoryCartOf(tx, o.order.id, part),
+      });
+      const own = spei.replaceable;
+      const reuse = spei.reuse ?? (own.length === 1 && (await isSameCheckout(own[0])) ? own[0] : null);
+      if (reuse) {
+        const reservedUntil = await this.renewReservation(tx, reuse.order.id, now);
+        return { kind: 'reused', order: reuse.order, reservedUntil, part };
       }
+      // §2.3: lo apartado por un SPEI que se queda NO cuenta como disponible.
+      if (own.length < ownAll.length) part = await partWith(own);
       const supersededOrderIds: string[] = [];
       for (const o of own) {
         await this.supersedeOwnOrder(tx, o);

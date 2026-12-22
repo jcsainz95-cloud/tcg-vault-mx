@@ -64,7 +64,7 @@ const RENDERS: Record<string, Render> = {
   speiInstructionsTemplate: (l) => speiTpl.speiInstructionsTemplate({ orderNumber: 'TH-1', clabe: '646180110400000007', bankName: 'STP', reference: 'REF1', amountRemainingCents: 12300, expiresAt: AT, hostedInstructionsUrl: 'https://payments.stripe.test/i/1', orderUrl: 'https://x.test/p?token=t' }, l),
   speiReminderTemplate: (l) => speiTpl.speiReminderTemplate({ orderNumber: 'TH-1', clabe: '646180110400000007', bankName: 'STP', reference: 'REF1', amountRemainingCents: 12300, expiresAt: AT, orderUrl: 'https://x.test/p?token=t', hoursLeft: 24 }, l),
   speiPartialTemplate: (l) => speiTpl.speiPartialTemplate({ orderNumber: 'TH-1', clabe: '646180110400000007', bankName: 'STP', reference: 'REF1', amountRemainingCents: 5000, expiresAt: AT, orderUrl: 'https://x.test/p?token=t', receivedCents: 7300 }, l),
-  speiExpiredTemplate: (l) => speiTpl.speiExpiredTemplate({ orderNumber: 'TH-1', retryUrl: 'https://x.test/checkout', returningCents: 7300 }, l),
+  speiExpiredTemplate: (l) => speiTpl.speiExpiredTemplate({ orderNumber: 'TH-1', retryUrl: 'https://x.test/checkout' }, l),
   speiReturnTemplate: (l) => speiTpl.speiReturnTemplate({ orderNumber: 'TH-1', amountCents: 7300, reason: 'late' }, l),
   // §BOVEDA-LAK: retiro de bóveda que se recoge en Lak.
   vaultPickupTemplate: (l) => speiTpl.vaultPickupTemplate({ folio: 'ENV-000001', address: 'Lak', whatsappUrl: 'https://wa.me/525564893921', kind: 'how' }, l),
