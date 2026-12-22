@@ -21,6 +21,13 @@ que traer esta rama).
   abandonada o expirada; convertida sin pagar ⇒ «Por pagar». Finanzas: diciembre con MX$214.31 de guías de entrada y MX$0 retenidos ⇒ indicio de
   compras de diciembre sin marcar como pagadas. Se le pidió mirar «Por pagar» y «Verificando», decir si esas cartas se dieron de alta también a
   mano, y la captura de la pieza del 13. **
+- **CHESPIN, 18:21–18:33 UTC (HECHOS:617): el otro chat del dueño (`session_01S6V7FyekCda6RKDvghdmW8`) mandó folios: INV-002497 (buylist, 1 dic,
+  sin ubicación, pedido TCG-000046) e INV-002719 (folio posterior, cajón C01-F01-S01, pedido TCG-000033, retirada). Hipótesis principal: misma
+  carta física registrada dos veces. Le RESPONDÍ a ese chat (18:32 UTC) qué captura hace falta (historial de INV-002719 desde la lista) y que
+  «Exportar inventario» no trae piezas de clientes. Su «si pásalo tabien» vino sin el mensaje al que respondía: PREGUNTADO al dueño aquí si
+  quiere que «Buscar por folio» muestre origen e historial (PENDIENTES `FOLIO-FICHA`); NO construir sin su sí. Pedida al `arquitecto`
+  a358bd5ea69cfe9c7 (18:32 UTC) una enmienda del contrato §BITACORA: columnas de ubicación; AL VOLVER: medir, commitear y avisar a `backend`
+  a722f15d8fd106dfd y `frontend` a039210b7ce39a75f de lo que cambie.**
 - **§BITACORA lote 1 (dueño «Preparar descarga», HECHOS:615), EN CONSTRUCCIÓN: contrato `6013d6d1` en la rama de notas
   (`docs/API_CONTRACT_BITACORA.md`, 95 líneas, 8,017 B; criterios BI-1…BI-11). El `arquitecto` lo PARTIÓ en dos: lote 1 = «Historial de piezas»
   (CSV por carta, folio o fechas: cómo entró cada pieza, quién la dio de alta, de qué compra viene y en qué pestaña está, y en qué pedidos
