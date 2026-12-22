@@ -82,7 +82,7 @@ que traer esta rama).
   cerrar la ficha al cambiar de pestaña). Falta el delta de `qa` (en curso) y el CI de `8328dca7` (14 verdes a las 20:22). La rama de M5
   CONTIENE la cabeza de la #209 (`6f8dddc3`): su PR no puede abrirse antes de que la #209 se fusione (traería las dos cosas); su código
   propio son 11 archivos de `frontend/`.**
-  **· 20:28 UTC, §LECTURA-2 A: `backend` FASE 2 HECHA (`c5d6cf4d`, solo STATUS; código `0ff1de18`): e2e `lectura*` + ejes 1249/1249;
+  **· 20:27 UTC, §LECTURA-2 A: `backend` FASE 2 HECHA (`c5d6cf4d`, solo STATUS; código `0ff1de18`): e2e `lectura*` + ejes 1249/1249;
   mutaciones 2/16 rojas con el atajo (L2-13 y L2-11) y L2-Q2 deja 0 residuos; ráfaga de 40 con el mismo `cursor`, 3 rondas: a 5,000
   piezas 113×200 + 7×429 (`GET /orders` ajeno 61/61 en 200, máx. 69 ms; antes 3.9 s); a 20,000 piezas 32×200 + 88×429 y 0 `5xx` (antes
   39×500; `GET /orders` 63/63 en 200, máx. 144 ms; antes 4/81 en 500 y 12 s). Subido `claude/lectura2-a` = `c5d6cf4d` (20:27 UTC; el CI
