@@ -320,6 +320,22 @@ que traer esta rama).
   lote), FF-S4, FF-C1 y FF-S2 si el `arquitecto` fija el tope en el contrato (4,901 de 5,120 B); FF-S1 (índices = migración) va a
   lote propio `FOLIO-INDICES`. `qa` de FOLIO: ESPERA, la máquina está a carga 10 (4 CPU) con `frontend` de SPEI, `backend` y `qa` de
   DEPS a la vez ⇒ contar el vitest completo + `next build` de `frontend` como agente pesado.**
+  **· 22:36 UTC, DEPS-DOMUTILS CORREGIDO Y EN DELTA: `backend` a6e97e3e309cecff8 ⇒ commit `4abe4da2` en `deps-h1` (rama
+  `claude/deps-h1`; 2 archivos: `limitless-dom.ts` +47 y `limitless-html.limits.spec.ts` +133; `package*.json` intactos; copia
+  limpia; temporales borrados). MEDIDO POR MÍ: diff de 2 archivos sin dependencias; `limitless-html.limits.spec.ts` + la guarda
+  `parse5-solo-esm` 48/48 con entorno limpio; SUBIDO a `claude/deps-seguridad` a las 22:36 UTC (`0501bc43..4abe4da2`, desde
+  `deps-h1`; la copia local `deps-seguridad` sigue en `0501bc43` hasta que `qa` entregue ⇒ luego `merge --ff-only claude/deps-h1`).
+  DICHO POR `backend` (lo verifica el delta): tope nuevo `MAX_ATTR_CHARS` = 4,000,000 (error `attribute-size`; suma de caracteres de
+  atributo de cada elemento que parse5 crea, clones incluidos, cortado en `createElement` `limitless-dom.ts:103-107`; sin tope por
+  valor; las páginas guardadas suman 35,300 como máximo = margen 113×, y gastan 5,040 de `MAX_WORK` 5,000,000); `hasClass` sin caché
+  por nodo, cada visita se cobra por bytes; con heap de 512 MB H1 (0.16/0.28/1.0/1.35 MB) moría por memoria ⇒ error tipado en
+  18-67 ms y 65-82 MB; H2 (`href` 2.5 MB) 2.6-4.6 s ⇒ ≤ 79 ms; formas de DD-9 × 6 funciones ≤ 400 ms y ≤ 154 MB; rojo previo 14;
+  mutaciones 15/15 (incluidas las 3 de H3); equivalencia 66 HTML × 6 = 396 pares contra `origin/production`, 0 diferencias;
+  decks-meta + mail + parse5 49 suites / 1550 pruebas; `tsc` y eslint 0. NO igualó los 46 s/111 s/26 s de seguridad (formas
+  distintas). NO MEDIDO: páginas reales en vivo, suite completa e integración (CI).
+  EN CURSO: delta de `seguridad-lead` (ac967027b6ec0b612 reanudado; sin STATUS ni commits; le pedí sus formas exactas, atacar la
+  defensa nueva por debajo de los topes, trabajo dentro de parse5, falsos positivos y mutaciones). `qa` de DEPS ae2de55f16e3f6252
+  sigue midiendo `0501bc43`; al entregar ⇒ reanudarlo para el delta sobre `4abe4da2`. CI de `4abe4da2`: arrancó 22:36 UTC (≈30 min).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
