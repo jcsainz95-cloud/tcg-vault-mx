@@ -44,7 +44,7 @@ Cuántos pedidos reales toca cada hueco: **NO MEDIDO**.
 | País distinto de MX | `422 ADDRESS_NOT_MX` |
 
 - Orden: `PICKUP_DISABLED` ⇒ `SPEI_UNAVAILABLE` ⇒ estos ⇒ lo demás. Un fallo deja 0 órdenes, reservas, PaymentIntent, intentos de código y sustituciones.
-- **Reuso (ambas formas):** el `200` reused exige además que nombre, celular y dirección guardados sean iguales a los enviados (campo a campo); si difieren o faltan ⇒ camino de sustitución que ya existe (`201`, cancela el PI viejo).
+- **Reuso (ambas formas):** el `200` reused exige además que nombre, celular y dirección guardados sean iguales a los enviados (campo a campo); si difieren o faltan ⇒ camino de sustitución que ya existe (`201`, cancela el PI viejo). Excepción: SPEI vigente, manda `API_CONTRACT_SPEI_PANTALLA.md` §2 (los datos se corrigen sin cancelar el cobro).
 
 ### 3.2 Qué se guarda (domicilio: sin cambio)
 `shippingAddressSnapshot` = `{ pickup:'lak', recipientName, phone, address:{ line1, line2, neighborhood, city, state, postalCode, country, references } }`.
@@ -87,7 +87,7 @@ Lo dispara la compra; sin proveedor nuevo ni captura del equipo; lo inválido se
 - **CT-1** Recoger sin `shippingAddress` por API ⇒ `400`; con cada dato mal, la tabla de §3.1; siempre con los ceros de §3.1 (tarjeta y SPEI; piezas, solo accesorios, `deckPulls`, con código).
 - **CT-2** Recoger con datos válidos ⇒ envío 0, mismo total que antes, 0 llamadas a Skydropx, snapshot de §3.2, celular normalizado.
 - **CT-3** `line1` vacío o solo espacios ⇒ `400` en ambas formas de entrega.
-- **CT-4** Reintento con los mismos datos ⇒ `200` reused; con otro celular, nombre o calle, o sobre un pendiente sin datos ⇒ `201` con los nuevos y el PI viejo cancelado.
+- **CT-4** Reintento con los mismos datos ⇒ `200` reused; con otro celular, nombre o calle, o sobre un pendiente sin datos ⇒ `201` con los nuevos y el PI viejo cancelado. SPEI vigente: SP-12.
 - **CT-5** Pagado: tarjeta M4 con nombre y WhatsApp, sin «Sin nombre registrado», sin «Capturar guía»; búsqueda por nombre lo halla; la hoja impresa no trae dirección.
 - **CT-6** En un pickup de invitado: cotizar, comprar guía, `tracking`, `guia`, `enviado` y corregir dirección ⇒ `409`; «Entregado en persona» sigue funcionando y «cancelar» desde `picking` sigue negado.
 - **CT-7** Pickup viejo sin datos: texto de §3.4 con enlace de correo; no rompe tarjeta, detalle, lista ni impresión; se puede entregar.
