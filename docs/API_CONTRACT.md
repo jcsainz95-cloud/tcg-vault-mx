@@ -274,7 +274,7 @@
 - POST `/orders/guest/track` · público
 - POST `/orders/guest/resend-link` · público
 - POST `/checkout/quote` · cuenta
-- POST `/checkout/session` · cuenta
+- POST `/checkout/session` · cuenta · 422 sin dirección (`_BOVEDA_DIRECCION`)
 - GET `/orders` · cuenta
 - GET `/orders/claimable` · cuenta
 - POST `/orders/claim` · cuenta
@@ -403,16 +403,16 @@
 - GET `/admin/reports/wishlist-demand` · GET `/admin/reports/wishlist-demand/export.csv` — admin ⇒ API_CONTRACT_DEMANDA.md
 - **Siempre activa (ARCH §5.14).** Sin `wishlistEnabled` (PUT con ella ⇒ 422) ni `404 FEATURE_DISABLED`.
 
-## 2. Reglas vigentes: alta rápida y cajón del binder (UX-ALTA-LIGA, opción A + A2; HECHOS 2026-11-05)
+## 2. Reglas vigentes: alta rápida y cajón del binder (UX-ALTA-LIGA, HECHOS 2026-11-05)
 - **Alta y cajón:** `items/batch` suma `language?`, `cardProductId?` y el `finish` de la liga; el cajón lee `GET /admin/inventory/items` (tope 100). `…/cards/:cardId/versions` suma por combo `buySuggestedCents: number | null`. Spec: `docs/specs/IDS_COMPRA_SUGERIDA.md`.
 - **P-PROMOS (ARCH §5.12/§5.13):** `StampType` suma `event_promo`; `GroupedListingDetailResponse.pricePending`; `sync`/`refresh-variants` suman `promoSkipped?`, `pendingCards?` (`docs/specs/P_PROMOS.md`).
-- **TL-A2-5 (decidido):** `removableCount` cuenta SIN filtros de Idioma/Liga (`bulk-remove` opera sobre toda la casilla).
+- **TL-A2-5:** `removableCount` cuenta SIN filtros de Idioma/Liga (`bulk-remove` opera sobre toda la casilla).
 
 ## 3. D9 — comisión dentro del precio (HECHOS:201, :272; `docs/specs/D9_COMISION.md`)
 `displayPriceCents` incluye la comisión; filas nuevas `totalCents = subtotalCents + shippingFeeCents`, `processingFeeCents = 0`, `feeConvention = FEE_INCLUDED` (viejas `FEE_ON_TOP`).
 
 ## 4. PSA-ACABADO (`docs/specs/PSA_ACABADO.md`; detalle en `docs/archive/API_CONTRACT_PSA_PROMOS.md`)
-Sin rutas nuevas. **Rompiente:** `POST /admin/pricing/override` (`intent:'graded_estimate'`) y `DELETE …/graded-estimates/:cardId/:gradeValue` exigen `finish` (si falta ⇒ 400 `VALIDATION_ERROR`).
+**Rompiente:** `POST /admin/pricing/override` (`intent:'graded_estimate'`) y `DELETE …/graded-estimates/:cardId/:gradeValue` exigen `finish` (si falta ⇒ 400 `VALIDATION_ERROR`).
 ## 5. PROMOS-MASTERSET (`docs/specs/PROMOS_MASTERSET.md`)
 `sync-all` incluye las 6 promos de `PTCG_PROMO_GROUPS` y grupos TCGCSV (HTTP solo `super_admin`, si no `skipped_needs_super_admin`); `202` y `sync-status.summary` suman `promos:{sets,tcgcsv:[{groupId,status,created,updated,errorCode?}]}`; pokemontcg.io caído ⇒ ni promos ni TCGCSV. Master Set suma `collectionPromos?:{items,owned,total}`.
 

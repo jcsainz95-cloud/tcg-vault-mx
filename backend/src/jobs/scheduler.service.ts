@@ -45,6 +45,7 @@ import { IndexInspectionService } from '../modules/marketing/index-inspection.se
 import { SpendDigestService } from '../modules/spend-alerts/spend-digest.service';
 import { ManualVersionMergeService } from '../modules/pricing/manual-version-merge.service';
 import { PatternReclassifyService } from '../modules/pricing/pattern-reclassify.service';
+import { PromoNameCorrectionService } from '../modules/pricing/promo-name-correction.service';
 import { SupplyExpiryService } from '../modules/supply/supply-expiry.service';
 import { SupplySuggestService } from '../modules/supply/supply-suggest.service';
 import { ShipQuoteCalibrationService } from '../modules/shipping-quote/ship-quote-calibration.service';
@@ -216,6 +217,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly speiJobs?: SpeiJobsService,
     // §BOVEDA-WA-ACC 2.6j (BWA-66): reintento horario de obligaciones de faltante tras el reembolso total. Al final y `@Optional()`.
     @Optional() private readonly shipmentPrep?: ShipmentPrepService,
+    // §PROMO-NOMBRE: corrige productos `promo` por su propio nombre; corre dentro de `pattern-reclassify`. Al final y `@Optional()`.
+    @Optional() private readonly promoNameCorrection?: PromoNameCorrectionService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -726,6 +729,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       case 'stripe-fee-reconcile':
         return this.payments?.reconcileStripeFees() ?? null;
       case 'pattern-reclassify':
+        // §PROMO-NOMBRE: primero, y aislado (un fallo aquí no tumba la reclasificación de patrones).
+        await this.promoNameCorrection?.run().catch((e: Error) => this.logger.warn(`promo-name-correction falló: ${e.message}`));
         return this.patternReclassify?.run() ?? null;
       case 'demand-match':
         return this.demandMatch?.run() ?? null;

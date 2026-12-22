@@ -183,10 +183,36 @@ export interface DerivedCardProduct {
 }
 
 /**
+ * §PROMO-NOMBRE — el texto del nombre de producto que NO es nombre propio de la carta: lo que va dentro de `(…)`/`[…]` (un grupo sin
+ * cerrar llega hasta el final) y todo lo que sigue al primer « - ». Recorrido lineal (sin regex con retroceso).
+ */
+function productNameMarks(name: string): string {
+  let depth = 0;
+  let dashed = false;
+  let out = '';
+  for (let i = 0; i < name.length; i += 1) {
+    const c = name[i];
+    if (c === '(' || c === '[') {
+      depth += 1;
+      out += ' ';
+    } else if (c === ')' || c === ']') {
+      depth = Math.max(0, depth - 1);
+      out += ' ';
+    } else {
+      if (c === '-' && name[i - 1] === ' ' && name[i + 1] === ' ') dashed = true;
+      if (depth > 0 || dashed) out += c;
+    }
+  }
+  return out;
+}
+
+/**
  * v1.29 (§4.27d) — clasifica el `kind` del producto por su NOMBRE (heurística de STRING, no de
  * rareza), testeable con fixtures:
  *  - contiene «Deck Exclusive(s)» ⇒ `deck_exclusive` (VENDIBLE/COTIZABLE aparte, precio propio);
- *  - contiene «Promo»/«Staff»/«League»/«Prerelease»/«Jumbo» ⇒ `promo`;
+ *  - «Promo»/«Prerelease» en cualquier posición, o «Staff»/«League»/«Jumbo» como MARCA (fuera del nombre propio: entre paréntesis o
+ *    corchetes, también sin cerrar, o tras « - ») ⇒ `promo`. §PROMO-NOMBRE: «Pokemon League Headquarters», «Jumbo Ice Cream» y
+ *    «League Staff» son cartas de set, no promos;
  *  - «X (… Pattern/Ball/Energy Symbol)» (paréntesis FINAL; §PRICE-PATTERN) ⇒ `variant` (versión alterna: precio propio, fuera del precio base);
  *  - nombre vacío/degenerado ⇒ `other` (fail-safe conservador: se compone como set_base en el binder);
  *  - en cualquier otro caso ⇒ `set_base` (el caso común de un single de set; §4.27d).
@@ -197,7 +223,8 @@ export function classifyCardProductKind(name: string | null | undefined, opts: {
   // §PRICE-PATTERN: un nombre desmedido no se analiza (sin ReDoS) ⇒ `other`, que compone como `set_base` en lectura.
   if (s.length > MAX_PRODUCT_NAME_LENGTH) return 'other';
   if (s.includes('deck exclusive')) return 'deck_exclusive';
-  if (/\b(promo|staff|league|prerelease|pre-release|jumbo)\b/.test(s)) return 'promo';
+  if (/\b(promo|prerelease|pre-release)\b/.test(s)) return 'promo';
+  if (/\b(staff|league|jumbo)\b/.test(productNameMarks(s))) return 'promo';
   // §PRICE-PATTERN: «X (… Pattern|Ball|Energy Symbol)» es una versión alterna con precio propio: NO es el producto base de la carta.
   if (opts.variantEnabled !== false && isVariantProductName(name)) return 'variant';
   return 'set_base';
