@@ -302,6 +302,24 @@ que traer esta rama).
   `b7c558e6` igual (48 + 2 conocidos). PR #209 abierta, `clean`, 0 comentarios; `production` = `2c8fa0e1`. Trabajando: `backend` en
   `deps-h1` (2 archivos sin commitear), `frontend` en la copia de SPEI (9), `qa` de DEPS y `seguridad-lead` de FOLIO en sus
   archivos. Carga 4.9; 13 GB; disco 25 GB.**
+  **· 22:34 UTC, FOLIO-FICHA, veredicto de `seguridad-lead` aeb0c81cfc83e7223 (STATUS `59bb6b56` en la copia unificada, 144 líneas, SIN
+  SUBIR; su base y temporales borrados): SEGURIDAD CON OBSERVACIONES (el lote: 0 críticos/altos/medios) · CALIDAD CON OBSERVACIONES.
+  Medido por él: anónimo 401; cliente y proveedor 403 sin distinguir folios; 0 datos personales, costos ni precios; operador sin
+  `createdBy`/`by`; solo lectura; consultas constantes con 1/60/5,000 movimientos (`total` por `COUNT`); CSV idéntico byte a byte
+  contra `d42c04d7`; `429` sin cambios; e2e 29/29, unit 42/42, vitest del lote 20/20. BAJOS (todos 2027-03-31): FF-S1 (backend +
+  arquitecto) faltan 2 índices (`ShipmentItem.inventoryItemId` `schema.prisma:2458`; `OrderItem.replacedInventoryItemId` junto a
+  `:1935`): con 300k/400k filas la ficha pasa de 4-9 a 48-57 ms y una ráfaga de 40 deja una petición ajena en 764 ms (106 con
+  índices); FF-S2 (arquitecto + backend) pedidos y envíos sin tope (`piece-history.ts:59-69`; 3,000 + 3,000 artificiales = 489 KB,
+  4.4 s para una petición ajena); FF-S3 (backend) `inventory-log.facts.ts:37,41` cambió `Map` por `.find` ⇒ la descarga se vuelve
+  cuadrática (19,999 piezas de buylist: 243 → 1,154 ms; solo `super_admin`); FF-S4 (frontend) `components/ui/Modal.tsx` sin trampa
+  de foco: con Shift+Tab desde la ficha se llega a «Baja rápida» y «Agregar gradeada…» del cajón tapado (4/4); FF-C1 (backend)
+  mutaciones 10/14: sobreviven `piece-history.ts:37` y `:67`, `inventory-log.facts.ts:99` y abrir `inventory.controller.ts:791` a
+  cliente (falta e2e 401/403). DEP-1 ALTO = el aviso externo ya conocido (lo cierra DEPS-DOMUTILS antes de la PR). NO MEDIDO:
+  producción y volumen real, CI, Playwright, navegador real, lector de pantalla, vitest completo, lint, Semgrep, trivy.
+  MI PLAN: UNA sola ronda de corrección DESPUÉS de `qa` (con los hallazgos de las dos compuertas): entran FF-S3 (regresión de este
+  lote), FF-S4, FF-C1 y FF-S2 si el `arquitecto` fija el tope en el contrato (4,901 de 5,120 B); FF-S1 (índices = migración) va a
+  lote propio `FOLIO-INDICES`. `qa` de FOLIO: ESPERA, la máquina está a carga 10 (4 CPU) con `frontend` de SPEI, `backend` y `qa` de
+  DEPS a la vez ⇒ contar el vitest completo + `next build` de `frontend` como agente pesado.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
