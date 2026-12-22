@@ -8,6 +8,17 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
+- **`M5-VIVAS`, 19:14 UTC: CONSTRUIDO por `frontend` (`14db568b` + `7d1d16d9` sobre `1fddabf3`; copia `.claude/worktrees/agent-ab6781cd8764b7b0b`):
+  6 archivos de `frontend/` + STATUS; rojo previo 12/14, ahora `vivas` 16/16, vitest `admin/m5`+`buylist-flujo`+`i18n` 1052/1052, tsc 0, paridad
+  10282/10282; censo y tope de documentos rc=0 (medidos por mí). SUBIDO `claude/m5-vivas` = `7d1d16d9` a las 19:12 UTC (CI ≈19:45: MIRARLO).
+  COMPUERTA EN CURSO: `seguridad-lead` a3be26a8b69ac61de (19:13 UTC; fase SIN base ni servidor: si necesita pila real lo dirá). FALTA `qa`
+  (pesado: pila real con ≥ 130 solicitudes sembradas; MV-1, MV-2, MV-4) EN CUANTO SE LIBERE UN HUECO: es el primero de la fila. Dudas del
+  propio `frontend`: M5-V1 (un detalle por cada `aceptada`, antes ≤ 20: ¿aguanta el límite de peticiones?) y M5-V2 (el servidor ordena solo
+  por `createdAt`; un empate entre páginas acaba en el aviso). PR propia cuando se fusione la #209 (fusionar antes `origin/production`).**
+  **SPEI-PANTALLA, 19:14 UTC: el rojo era de la PRUEBA (a 390 px `.first()` caía en la tabla oculta de `DataTable`; el enlace sí se ve en
+  celular). `frontend` `5ae76eb4` (solo la spec + STATUS; reproducido 1/1 y después 5/5). SUBIDO `claude/spei-pantalla` = `5ae76eb4` a las
+  19:13 UTC (CI ≈19:45: MIRARLO). Observaciones de `frontend` para `qa`/`arquitecto` (PENDIENTES `SPEI-PANTALLA`): «1:12 p.m..» con doble
+  punto y avisos SP-13 + 409 apilados con el mismo enlace dos veces. Compuertas (zona `payments`) cuando haya hueco, tras M5-VIVAS.**
 - **URGENTE DE DINERO, `M5-VIVAS` (18:35 UTC; PENDIENTES): «Compras a clientes» solo carga las 20 solicitudes más recientes de todos los
   estados y las pestañas operativas trabajan sobre esas 20 ⇒ una compra viva antigua (aprobada sin pagar) puede ser INVISIBLE. Verificado en
   código, no en producción. DICHO al dueño y a su otro chat (con el camino que sí sirve: Usuarios → ficha del vendedor → sus solicitudes).
