@@ -461,6 +461,31 @@ que traer esta rama).
   UTC: 103/103 `success`, `mergeable_state` `clean`, 0 comentarios, 0 revisiones; base `2c8fa0e1`. La #209 sigue igual (`clean`,
   103/103). Avisado el dueño: las DOS esperan su botón, en cualquier orden. Sigue armado el chequeo de las 23:48 UTC
   (`trig_01WqyzMHwZ46fmHwqmd7xifc`); al dispararse: re-medir 209 y 210 y rearmar a ≈ +50 min de la última actividad y luego ≈ 4 h.**
+  **· 23:40 UTC, SPEI-PANTALLA, veredicto de `seguridad-lead` aba880c0224a9cf1b sobre `838b699a` (STATUS `1780ce29` en la copia de
+  SPEI, 147 líneas, SIN SUBIR; tope y censo rc=0; su base borrada): SEGURIDAD APROBADO CON CONDICIONES (0 críticos/altos; «puede
+  publicarse con SPEI apagado») · CALIDAD CON OBSERVACIONES. SPS-1 MEDIO (backend + arquitecto): el token del correo
+  «Transferencia pendiente» (`/pedido?token=`, plazo + 7 d) sirve de `retryOfCheckoutToken`: con ese enlace y el correo completo
+  (p. ej. un correo reenviado) se cambian nombre, celular, calle y colonia (mismo CP) ⇒ `200`, sin aviso al comprador y
+  `order.contact_updated` sin valores anteriores (1/1); al recoger en persona cambia quién figura.
+  `backend/src/modules/orders/guest-checkout.service.ts:669,910-920,995`. Candado que pide: e2e «con el enlace del correo no se
+  cambian datos», o aviso al comprador + valores anteriores recuperables. SPS-2 MEDIO (backend): corregir datos lee Stripe DENTRO de
+  la transacción (`guest-checkout.service.ts:911`); 5 correcciones a la vez con Stripe fallando a 12 o 24 s ⇒ `500` a un cliente
+  ajeno (conexiones agotadas) y `503` a 2-3 correcciones (2/2); a 9 s no; con Stripe sano 5/5 `200`; 0 escrituras en los fallos.
+  Candado: e2e con `connection_limit=5` sin `500`. BAJOS: SPS-3 (2 mutantes vivos, `guest-checkout.service.ts:995` y `:675` /
+  `orders.service.ts:1956`), SPS-4 (`spei.service.ts:225` entrega la CLABE de un `pending` ya vencido hasta el barrido, ≤ 15 min),
+  SPS-5 (frontend, previo: `/pedido?token=` solo lleva `no-referrer` por meta, sin cabecera ni `no-store`,
+  `frontend/next.config.mjs:329`), SPQ-CAL (decisión reusar/409 duplicada cuenta/invitado, `orders.service.ts:1927-1958` y
+  `guest-checkout.service.ts:613-675`; 2027-03-31). Medido: e2e del lote 128/128, vitest del lote 77/77, `tsc` 0, unit
+  12047/12053 (6 rojos por SU entorno, `PiiCryptoService`), mutaciones 10/12, carreras sin segundo cobro 10/10 (N=10), nada del
+  invitado guardado en el navegador (en maqueta). NO MEDIDO: Stripe y correo reales, navegador contra servidor real, registros con
+  el token, XFF, Semgrep/gitleaks/trivy, CI, producción.
+  MI DECISIÓN (HECHOS:305, los medios se arreglan antes de publicar aunque el lote salga apagado): UNA ronda de corrección cuando
+  entregue el delta de `qa` ac1bf5de2e1b24423 (sigue midiendo; no se toca la copia ni el contrato mientras tanto): `arquitecto`
+  decide SPS-1 (mi inclinación: el servidor NO cambia datos de un SPEI vigente con el token del correo, coherente con P-SP-2; la
+  alternativa es avisar + guardar lo anterior) y si SPS-5 entra (una línea en `next.config.mjs`, como `/reintentar`); `backend`
+  SPS-1 + SPS-2 + pruebas de SPS-3; después deltas de las dos compuertas. SPS-4 y SPQ-CAL a PENDIENTES (`SPEI-BAJOS`).
+  MÁQUINA: carga 6.4 a las 23:39 UTC con tres pesados a la vez (`qa` SPEI, `backend` y `frontend` de FOLIO): me pasé de mi regla
+  de dos; no lanzar nada pesado hasta que entregue uno.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
