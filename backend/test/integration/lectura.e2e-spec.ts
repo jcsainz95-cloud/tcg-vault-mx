@@ -231,9 +231,12 @@ describe('E2E — §LECTURA API de solo lectura (token finance-reader)', () => {
       finanzas: keysOf((await lec(`finanzas?from=${SPAN.from}&to=${SPAN.to}`, reader.token)).body),
       masVendido: keysOf((await lec(`mas-vendido?from=${SPAN.from}&to=${SPAN.to}`, reader.token)).body),
     };
-    if (process.env.LECTURA_KEYS_WRITE === '1' && !process.env.CI) writeFileSync(KEYS_FIXTURE, JSON.stringify(got, null, 2) + '\n');
+    // La entrada `inventario` (§LECTURA-2) la escribe y la compara `lectura-inventario`: aquí se conserva tal cual.
+    if (process.env.LECTURA_KEYS_WRITE === '1' && !process.env.CI) writeFileSync(KEYS_FIXTURE, JSON.stringify({ ...JSON.parse(readFileSync(KEYS_FIXTURE, 'utf8')), ...got }, null, 2) + '\n');
     expect(existsSync(KEYS_FIXTURE)).toBe(true);
-    expect(got).toEqual(JSON.parse(readFileSync(KEYS_FIXTURE, 'utf8')));
+    const { inventario, ...panel } = JSON.parse(readFileSync(KEYS_FIXTURE, 'utf8'));
+    expect(inventario.length).toBeGreaterThan(0);
+    expect(got).toEqual(panel);
   });
 
   it('LEC-10: paridad con el panel en 6 rangos — ventas ≡ /admin/reports/sales; finanzas.pnl ≡ /admin/finance/pnl; fixedCosts ≡ breakdown; mas-vendido ≡ top', async () => {

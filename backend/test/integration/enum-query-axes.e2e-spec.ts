@@ -153,6 +153,7 @@ import { SERIES_GROUP_BY_VALUES, SERIES_LINE_VALUES } from '../../src/modules/ad
 import { HEADLINE_AREAS } from '../../src/modules/admin/reports-a/headline';
 import { BUYLIST_SERIES_GROUP_BY_VALUES } from '../../src/modules/admin/reports-a/reports-a.controller';
 import { PERIOD_KIND_VALUES, SALES_GROUP_BY_VALUES, SALES_PRESET_VALUES, SALES_TOP_SORT_VALUES } from '../../src/modules/sales-analytics/sales-period';
+import { INVENTARIO_ORDENES, INVENTARIO_TIPOS } from '../../src/modules/lectura/lectura-inventario';
 // 💰 v1.86.5⟨accesorios⟩ (§AC.11): dominio L `true | false` de `?active=`/`?soldOut=` del panel de accesorios.
 import { ACCESSORY_BOOLEAN_FILTER_VALUES } from '../../src/modules/accessories/accessory-input';
 // 💰 rev v1.87⟨wishlist⟩ (§WSH.8): `?sort=`/`?dir=` de la lista de compra del dueño (y su CSV).
@@ -401,6 +402,11 @@ const OBS_LEC_FIN: Obs = {
 const OBS_TOP: Obs = {
   huella: (res) => JSON.stringify(res.body),
   hayDatos: (res) => ((res.body as unknown as { period?: unknown })?.period ?? null) !== null,
+};
+/** 💰 §LECTURA-2 — `GET /lectura/inventario`: filas y conteo (⛔ sin `calculadoEn` ni el eco de `orden`, que cambiarían solos). */
+const OBS_INV: Obs = {
+  huella: (res) => JSON.stringify([(res.body as unknown as { filas?: unknown }).filas, (res.body as unknown as { totalFilas?: number }).totalFilas]),
+  hayDatos: (res) => ((res.body as unknown as { filas?: unknown[] })?.filas?.length ?? 0) > 0,
 };
 /** 💰 §REPORTES-CEO F2b — `GET /admin/reports/finance/pnl` y `/pnl/series`: el cuerpo entero (`kind`, `groupBy` y `line` lo cambian). */
 /** ⭐ §PISO-COSTO F3 — `GET /admin/cost-floor/skus`: la lista mezclada `{items, total}`; se observa QUIÉN sale (kind:id) y el total del filtro, no los campos vivos. */
@@ -984,6 +990,9 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /lectura/finanzas', param: 'kind', clazz: 'L', allowed: PERIOD_KIND_VALUES, valid: 'month', alterno: 'span', obs: OBS_LEC_FIN, auth: 'lectura', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-07', filaEn0Q: 'PENDIENTE-ARQUITECTO' },
   { route: 'GET /lectura/mas-vendido', param: 'preset', clazz: 'L', allowed: SALES_PRESET_VALUES, valid: 'last30', alterno: 'today', obs: OBS_TOP, auth: 'lectura', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
   { route: 'GET /lectura/mas-vendido', param: 'topSort', clazz: 'L', allowed: SALES_TOP_SORT_VALUES, valid: 'pieces', alterno: 'net', obs: OBS_TOP, auth: 'lectura', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
+  // §LECTURA-2 lote A: dominios cerrados de `inventario` (API_CONTRACT_LECTURA_2 §4); fila de §0-Q punto 4 pendiente del arquitecto.
+  { route: 'GET /lectura/inventario', param: 'tipo', clazz: 'L', allowed: INVENTARIO_TIPOS, valid: 'sellado', alterno: 'cartas', obs: OBS_INV, auth: 'lectura', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
+  { route: 'GET /lectura/inventario', param: 'orden', clazz: 'ORDEN', allowed: INVENTARIO_ORDENES, valid: 'nombre', alterno: 'disponibles', obs: OBS_INV, auth: 'lectura', echoValue: false, filaEn0Q: 'PENDIENTE-ARQUITECTO' },
   // 💰 §REPORTES-CEO F2b (API_CONTRACT_REPORTES §3): clase L como sus hermanas de ventas y del P&L plano; `from`/`to`/`count`/`asOf` son fechas y un entero (no enums).
   { route: 'GET /admin/reports/finance/pnl', param: 'kind', clazz: 'L', allowed: PERIOD_KIND_VALUES, valid: 'month', alterno: 'span', obs: OBS_FIN_PNL, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-07' },
   { route: 'GET /admin/reports/finance/pnl/series', param: 'groupBy', clazz: 'L', allowed: SERIES_GROUP_BY_VALUES, valid: 'week', alterno: 'day', obs: OBS_FIN_SERIES, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-14' },
@@ -1795,6 +1804,8 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
       lecturaTokens[route] = lt.body.token;
       lecturaTokenIds.push(lt.body.id);
     }
+    // Máximo 3 tokens activos (LEC-15): `inventario` comparte el de `mas-vendido`.
+    lecturaTokens['GET /lectura/inventario'] = lecturaTokens['GET /lectura/mas-vendido'];
     const ml = await h.api<{ token: string }>('POST', '/admin/card-show/mostrador/link', { token: adminToken, json: {} });
     expect(ml.status).toBe(201);
     mostradorToken = ml.body.token;
@@ -2059,6 +2070,8 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
       // ⭐ §LECTURA (API_CONTRACT_LECTURA §2): los SIETE ejes de dominio cerrado de las tres rutas del asistente (los mismos literales que el panel de ventas/P&L);
       // conducta medida aquí con el token `finance-reader`, fila de §0-Q punto 4 pendiente del arquitecto (regla 9).
       'GET /lectura/finanzas?kind=',
+      'GET /lectura/inventario?orden=',
+      'GET /lectura/inventario?tipo=',
       'GET /lectura/mas-vendido?preset=',
       'GET /lectura/mas-vendido?topSort=',
       'GET /lectura/ventas?groupBy=',
@@ -2367,8 +2380,9 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // §BOVEDA-WA-ACC 2.6f BWA-42 — 136 → **137** y 26 fijo: `state` de `GET /admin/vault-accessory-missing` (clase L, `transcrita`: contrato §2.6f).
     // §CS-CONTACTOS-ORDEN CSC-5 — 134 → **136** y 26 fijo: `sort` de `GET /admin/card-show/contacts` y de su `export.csv` (clase ORDEN, anexo ⇒ `transcrita`).
     // ⭐ C-EQ-1 §SPEI-NADA-SALE-SOLO — 137 → **139** y 26 fijo: `status` y `reason` de `GET /admin/spei-excesses` (clase E, `transcrita`: API_CONTRACT_SPEI_EXCEDENTE §3, 9a7a249e).
-    expect(REGISTRO.length).toBe(139);
-    expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(26);
+    // ⭐ §LECTURA-2 — 139 → **141** y 26 → **28**: `tipo` y `orden` de `GET /lectura/inventario` (PENDIENTE-ARQUITECTO).
+    expect(REGISTRO.length).toBe(141);
+    expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(28);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
     // `@Query()` sin nombre. Estos números son el techo, y el techo solo baja.
@@ -2468,7 +2482,9 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // cerrado de tokens ⇒ `NO_ENUM_POR_RUTA`, sin fila en `REGISTRO` (se queda en 127) y los pendientes en 19.
     // ⭐ §LECTURA — 164 → **172** (⚠️ PENDIENTE de ratificar por el arquitecto): `from`/`to` de `GET /lectura/{ventas,finanzas,mas-vendido}` (6), `limit` de `mas-vendido` (1-50) y `limit` de
     // `GET /admin/lectura/accesos` (1-200): días MX y enteros acotados, no conjuntos de tokens. Los SIETE ejes de dominio cerrado (`preset`/`groupBy`/`topSort`/`kind`) van al `REGISTRO`.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(172);
+    // ⭐ §LECTURA-2 — 172 → **178** (⚠️ PENDIENTE de ratificar por el arquitecto): `texto`, `sinCosto`, `diasMin`, `disponiblesMax`, `limit` y `cursor` de
+    // `GET /lectura/inventario`: texto libre, bandera booleana, enteros acotados y cursor opaco; ninguno es un conjunto de tokens.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(178);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

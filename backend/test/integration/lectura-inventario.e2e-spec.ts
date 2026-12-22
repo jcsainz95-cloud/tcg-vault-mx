@@ -251,7 +251,13 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
       await h.prisma.costFloorSku.create({
         data: { skuKey: `${frenada.card.id}|raw|normal|en|`, status: 'blocked', avgCostNetCents: 900_000, minCostCents: 900_000, maxCostCents: 900_000, marketPriceCents: 1, marketNetCents: 1, estLossPerPieceCents: 1, piecesCount: 1, blockedSince: now, evaluatedAt: now, lastStockAt: now },
       });
+      // Con el freno en `on` (camino `held`) tampoco se escribe ni se encola nada.
+      const prices = h.app.get(ListingPriceService);
+      await prices.idle();
+      const before = await fingerprint();
       const body = await ok(bySet('INV-L2 venta'));
+      await prices.idle();
+      expect(await fingerprint()).toEqual(before);
       const row = (name: string) => body.filas.find((f) => f.nombre === name)!;
       for (const x of [curva, dueno]) {
         const ficha = await h.api('GET', `/catalog/listings/${x.piece.id}`);
@@ -350,7 +356,7 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
     const set = await mkSet('pii');
     const card = await mkCard(set.id, 'Privada');
     await mkReference(card.id, 40_000);
-    const location = await h.prisma.vaultLocation.create({ data: { zone: 'platform_inventory' as never, box: 'L2BOX', row: 'L2ROW', slot: randomUUID().slice(0, 8), label: 'UBIC-L2-SECRETA' } });
+    const location = await h.prisma.vaultLocation.create({ data: { zone: 'platform_stock', box: 'L2BOX', row: 'L2ROW', slot: randomUUID().slice(0, 8), label: 'UBIC-L2-SECRETA' } });
     const graded = await mkPiece(card.id, { productType: 'graded', rawCondition: null, gradingCompany: 'PSA', gradeValue: '10', certNumber: 'CERT-L2-998877', locationId: location.id });
     const vault = await mkPiece(card.id, { ownerType: 'customer', status: 'reserved', ownershipStatus: 'pending', ownerUserId: customerId });
     const order = await h.prisma.order.create({
@@ -404,8 +410,13 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
     const enqueue = jest.spyOn(prices, 'enqueue');
     let counting = false;
     let queries = 0;
+    const byOp: Record<string, number> = {};
     h.prisma.$use(async (params, next) => {
-      if (counting) queries += 1;
+      if (counting) {
+        queries += 1;
+        const k = `${params.model ?? 'raw'}.${params.action}`;
+        byOp[k] = (byOp[k] ?? 0) + 1;
+      }
       return next(params);
     });
     const before = await fingerprint();
@@ -419,12 +430,15 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
     expect(enqueue).not.toHaveBeenCalled();
     enqueue.mockRestore();
     // eslint-disable-next-line no-console
-    console.log(`L2-10: 1.ª página ${ms} ms, ${queries} operaciones Prisma, ${body.totalFilas} filas`);
+    console.log(`L2-10: 1.ª página ${ms} ms, ${queries} operaciones Prisma, ${body.totalFilas} filas ${JSON.stringify(byOp)}`);
     expect(body.totales.disponible.piezas + body.totales.apartado.piezas).toBeGreaterThanOrEqual(5000);
     expect(ms).toBeLessThan(10_000);
-    // Por lote de 500: ~10 lotes × un puñado de lecturas. Una consulta por pieza daría ≥ 5 000.
-    expect(queries).toBeGreaterThan(10);
-    expect(queries).toBeLessThan(250);
+    // Por lote de 500: MEDIDO ~29 lecturas por lote (diales, curva, FX, filas de precio…). Una consulta por pieza daría ≥ 5 000.
+    const pieces = body.totales.disponible.piezas + body.totales.apartado.piezas;
+    const lots = Math.ceil(pieces / 500);
+    expect(queries).toBeGreaterThan(lots);
+    expect(queries).toBeLessThanOrEqual(40 * lots);
+    expect(byOp['InventoryItem.findMany']).toBe(1 + lots);
   });
 
   it('huella de control: la comparación de L2-10 SÍ ve una fila cambiada', async () => {
