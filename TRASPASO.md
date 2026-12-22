@@ -108,6 +108,21 @@ que traer esta rama).
   SPEI ya trae TODO el código de la #209 (0 commits de `backend/`+`frontend/` le faltan; solo notas) y fusiona limpio con `6f8dddc3`; el
   diff propio del lote es `git diff 6f8dddc3..HEAD -- backend frontend` (40 archivos; toca `orders` y `payments`, 0 `prisma/`; incluye
   `scripts/e2e-skip-census.baseline`). La copia de §LECTURA-2 A NO contiene la #209 y al unirlas choca SOLO `docs/STATUS.md`.**
+  **· 21:02 UTC, §LECTURA-2 A APROBADA POR LAS DOS COMPUERTAS: delta de `seguridad-lead` af23888c8dcbc8d79 (`4996302c`): SEGURIDAD
+  APROBADO (0 críticos/altos/medios; L2-S1 cerrado: 40 con el mismo cursor a 20,000 piezas ⇒ 11/11/10 en 200 y el resto 429, 0 `5xx`;
+  `GET /orders` ajeno 244/244 en 200, máx. 238 ms), CALIDAD APROBADO CON OBSERVACIONES; bajo nuevo L2-S5 a deuda (arquitecto + backend,
+  2027-03-31: quien tenga la llave frena al conector con sus 120/h; 4 páginas pasan de 1.7 a 36 s y de 8.2 a 170 s, pero llegan; no toca
+  la tienda). Delta de `qa` a669cf4433cc4870d (`4349a222`): APROBADO, sin hallazgos nuevos; L2-Q1 y L2-Q2 cerrados; paginación completa
+  REST y MCP 8/8 con totales = SQL. Subido `claude/lectura2-a` = `4349a222` (21:01 UTC). El CI de `c5d6cf4d` tuvo rojo AJENO `CI-PC37`
+  (corrida 51161650443); el de `4349a222` está en curso. QUEDA: cuando le toque publicar (tras §BITACORA), fusionar `origin/production`
+  (chocará `docs/STATUS.md`: lo resuelven los roles dueños de cada sección o `devops`), CI, redactar el cuerpo y abrir su PR.**
+  **· 21:02 UTC, `CI-PC37` EN CORRECCIÓN (se adelanta: hoy puso en rojo 2 de ~8 corridas de E2E, las dos en `:196`): copia limpia creada
+  por mí `/home/user/tcg-vault-mx/.claude/worktrees/ci-pc37` (rama local `claude/ci-pc37` desde `origin/production` `2c8fa0e1`); `backend`
+  aec49505686db9c39 (hueco pesado 1: `/var/tmp/be-pc37-pg`, puertos 57000-57999) sube N de 15 a ≥ 40 en las mediciones en frío SIN tocar
+  los topes; aceptación: 20 corridas seguidas verdes, 5 con carga, y mutación en rojo. Solo toca
+  `backend/test/integration/piso-costo-rendimiento.e2e-spec.ts`; NO edita STATUS. DESPUÉS: revisión corta de `qa` (criterio), subir la
+  rama (commit propio), CI y PR PROPIA a `production` (no depende de la #209). Luego el hueco pasa a las compuertas de SPEI-PANTALLA.**
+  **· CI a las 21:00 UTC: `claude/bitacora-lote1` `c61ad759` = 51/51 VERDE; `claude/m5-vivas` `8edea56a` en curso.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
