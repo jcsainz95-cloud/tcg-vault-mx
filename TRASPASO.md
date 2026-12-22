@@ -11,8 +11,11 @@ que traer esta rama).
 - **§BOVEDA-DIRECCION EN CONSTRUCCIÓN (dueño 2026-12-21, HECHOS:597).** Comprar a bóveda exigirá una dirección
   completa guardada: `docs/API_CONTRACT_BOVEDA_DIRECCION.md` (BD-1..10; `POST /checkout/session` ⇒ 422
   `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). `backend` y `frontend` lanzados en
-  paralelo el 2026-12-22 06:12 UTC sobre `4ccc28e2`; al terminar: `git status`/`git log`, luego `qa` y
-  `seguridad-lead` en paralelo (zona `orders`), y PR propia a `production`. Rigen por defecto las dos respuestas
+  paralelo el 2026-12-22 06:12 UTC sobre `4ccc28e2`. **`frontend` terminó: `0720d1ae`** (17 archivos; vitest 7842 +
+  13 saltadas, 18 pruebas nuevas; NO MEDIDO contra servidor real). **`backend` sigue** (cambios sin commitear en
+  `backend/`). Al terminar: `git status`/`git log`, luego `qa` y `seguridad-lead` en paralelo (zona `orders`), y
+  PR propia a `production`. Para las compuertas: la libreta no trae fecha, así que la pantalla toma «la última de
+  la lista» como candidata (el contrato dice «la más reciente»): comprobar que coincide con el servidor. Rigen por defecto las dos respuestas
   recomendadas de su §9 («no» a conservar la dirección borrada; «no» a pedirla al entrar): el dueño no contestó.
 - **§CONTACTO (dueño 2026-12-22, HECHOS:601-602): CONTRATO LISTO `7c1db03c`, sin construir.** Un invitado que elige
   «Recoger en persona» solo deja su correo (así se diseñó §LAK) y el dueño no puede coordinar. Decidió: **WhatsApp
@@ -36,9 +39,9 @@ que traer esta rama).
   del nombre propio como marca de promo; lo guardado lo repara `promo-name-correction.service.ts` dentro del job
   `pattern-reclassify` (al desplegar y 02:10 UTC); (2) `parse5` a 8.1.1 por el aviso GHSA-wp8c-jm64-5g84 (backend
   `bbc40707`, frontend `7bbeac1b`). **Comprobado en producción el 2026-12-22 06:24 UTC (HECHOS:603):** `uptime` 703 s, la ficha
-  pública de `sv3-192` ya trae normal y reverse, 21 decks. **Falta:** las 4 revisiones posteriores que seguían
-  en curso sobre `4ccc28e2` (DAST y los tres E2E; había 50 verdes y 7 omitidas), que el dueño confirme el binder
-  y el siguiente refresco semanal de decks (PS5-NM). Abiertos bajos: PENDIENTES, secciones del 2026-12-21.
+  pública de `sv3-192` ya trae normal y reverse, 21 decks. Revisiones posteriores sobre `4ccc28e2`, medidas 06:53 UTC: 65 = 55 verdes +
+  10 omitidas, 0 rojas. **Falta:** que el dueño confirme el binder y el siguiente refresco semanal de decks
+  (PS5-NM). Abiertos bajos: PENDIENTES, secciones del 2026-12-21.
 - **PISO GENERAL DE PRECIO (dueño 2026-12-21, HECHOS:593): diagnóstico entregado, falta su decisión** (el de decks
   ya lo decidió: bloque §PISO-DECKS de arriba).
   Recuerda haber puesto el piso en MX$20 y vio una venta a MX$16. Medido en la tienda pública: el piso que cobra
