@@ -65,6 +65,16 @@ que traer esta rama).
   `BITACORA-DESCARGA`). Dejó `frontend/node_modules` en la copia del lote (las borro yo al cerrar). Sigue midiendo el delta de
   `seguridad-lead` a0b003945dfde3634 (hueco pesado 2). HUECO PESADO 1: `backend` aa6395949b03c7f1a, FASE 2 de §LECTURA-2 A desde las 20:15
   (`/var/tmp/be-lectura-pg`, puertos 57000-57999).**
+  **· 20:21 UTC, §BITACORA lote 1 APROBADO POR LAS DOS COMPUERTAS sobre `306a6a76`: `seguridad-lead` a0b003945dfde3634 (delta, `c61ad759`):
+  SEGURIDAD APROBADO, CALIDAD APROBADO; bajos nuevos BI-S4 y BI-S5 a deuda. Subido `claude/bitacora-lote1` = `c61ad759` (20:20 UTC; CI
+  nuevo en curso). El CI de `306a6a76` acabó 49 verdes + rojo AJENO `backend-e2e (1/2)` = `CI-PC37` (`:196`, p95 = max de N=15 = 421 ms).
+  Borré `frontend/node_modules` de la copia del lote (840 MB). QUEDA: esperar a que M5-VIVAS se publique, fusionar `origin/production` en
+  la copia del lote, CI, y abrir su PR con `/tmp/claude-0/s/336600705582/scratchpad/pr/body_bitacora.md` (completar los PENDIENTE).**
+  **· 20:21 UTC, `M5-VIVAS`: `frontend` RONDA 3 hecha (`a2efc7f6` MV-12 con prop `releaseNotice` en `LabelAlertBlock`; `8328dca7` STATUS
+  137 líneas; rojo previo 5/5; vitest completo 7937 + 13 saltadas). SUBIDO `claude/m5-vivas` = `8328dca7` a las 20:18 UTC (CI ≈20:50).
+  DELTAS EN CURSO en la copia del lote: `seguridad-lead` a3be26a8b69ac61de (sin servidor) y `qa` a549550e036c18b3e (pila real, puertos
+  58000-58999, `/var/tmp/qa-m5-pg`; hueco pesado 2). AL VOLVER LOS DOS con aprobado y CI verde: M5-VIVAS queda lista; su PR se abre cuando
+  la #209 se fusione (fusionar antes `origin/production` en la copia y esperar su CI).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
