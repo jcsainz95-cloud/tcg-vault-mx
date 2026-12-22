@@ -1,8 +1,4 @@
-# §BITACORA — Historial de piezas descargable (HECHOS 614-615)
-
-## 0. Partición
-- **Lote 1 (este anexo):** movimientos de inventario con el origen resuelto. Responde el caso Chespin.
-- **Lote 2 (sin diseñar):** bitácora de acciones (`AuditLog`). Su JSON libre exige lista blanca propia.
+# §BITACORA lote 1 — Historial de piezas descargable (HECHOS 614-615)
 
 ## 1. Reglas
 1. Solo lectura de datos; solo `super_admin`. Sin cambio de `schema.prisma`, sin índices nuevos, sin jobs ni proveedores: se genera al pedirla.
@@ -20,11 +16,11 @@
 | `card` | 2–80 caracteres. Cada palabra debe estar en el nombre (carta o sellado, sin distinguir mayúsculas); una palabra solo de dígitos puede ser el número, ignorando ceros a la izquierda. `chespin 058`. |
 | `folio` | folio exacto de la pieza (sin distinguir mayúsculas). |
 
-- Sin `card` ni `folio`: `from`/`to` obligatorios, máximo 92 días.
+- Sin `card` ni `folio`: `from`/`to` obligatorios, máximo 92 días contando ambos extremos (93 se rechaza).
 - Con `card` o `folio`: fechas opcionales; sin ellas, toda la historia.
 - Varios filtros se combinan con Y. Incluye piezas de la tienda y de clientes.
 
-**200:** `text/csv; charset=utf-8`, UTF-8 con BOM, CRLF, `Content-Disposition: attachment; filename="historial-piezas_<from|inicio>_<to|hoy>.csv"`, `Cache-Control: no-store`. Celdas de texto con `csvTextCell` (`marketing/export/cell-safety.ts`: neutraliza `= + - @`, tab y CR, y entrecomilla). Sin resultados: solo encabezados.
+**200:** `text/csv; charset=utf-8`, UTF-8 con BOM, CRLF, `Content-Disposition: attachment; filename="historial-piezas_<from|inicio>_<to|hoy>.csv"`, `Cache-Control: no-store`. Celdas de texto con `csvTextCell` (`marketing/export/cell-safety.ts`). Sin resultados: solo encabezados.
 
 **Errores:** 400 `VALIDATION_ERROR {field}` · 401 · 403 · 422 `EXPORT_TOO_LARGE {limit:20000}` (más de 20,000 filas) · 429 (5 por minuto por usuario, `ActorThrottlerGuard`).
 
@@ -65,12 +61,12 @@ Enums con `Record` exhaustivo: sin etiqueta, no compila.
 ## 4. Panel
 Solo lo ve `super_admin`.
 - **Reportes → Inventario**, tarjeta `Historial de piezas` / `Item history`. Ayuda: `De cada pieza: cómo entró, quién la dio de alta, de qué compra viene y en qué pedido salió.` / `For each item: how it came in, who added it, which purchase it came from and which order it left in.` Campos `Carta o número` / `Card or number`, `Folio de la pieza` / `Item ID`, `Desde` / `From`, `Hasta` / `To`. Botón `Descargar historial (CSV)` / `Download history (CSV)`.
-- **Detalle de pieza** (Inventario), junto a «Historial de movimientos»: `Descargar historial de esta pieza` / `Download this item's history` (`folio`).
-- Errores: `Elige una carta, un folio o un rango de hasta 92 días.` / `Choose a card, an item ID or a range of up to 92 days.` · `Son demasiadas filas; acorta las fechas.` / `Too many rows; shorten the dates.`
+- **Detalle de pieza** (junto a «Historial de movimientos») y ficha de «Buscar por folio»: `Descargar historial de esta pieza` / `Download this item's history` (`folio`).
+- Errores: `Elige una carta, un folio o un rango de hasta 92 días.` / `Choose a card, an item ID or a range of up to 92 days.` · `Son demasiadas filas; acorta las fechas.` / `Too many rows; shorten the dates.` · `Pon las dos fechas o ninguna.` / `Enter both dates or neither.` · `«Desde» no puede ser posterior a «Hasta».` / `“From” can't be after “To”.` · `Escribe entre 2 y 80 caracteres.` / `Type 2 to 80 characters.`
 
 ## 5. Criterios de aceptación
 - **BI-1** `card=chespin 058` sin fechas trae todas las piezas de esa carta (también vendidas y de clientes), cada una con su alta, autor y pedidos.
-- **BI-2** Una pieza convertida de buylist sin pagar muestra el id completo, `Pestaña «Por pagar» (aprobada)`, y ese id encuentra la solicitud en el panel.
+- **BI-2** Una pieza convertida de buylist sin pagar muestra el id completo, `Pestaña «Por pagar» (aprobada)`, y ese id encuentra la solicitud en el panel (requiere `M5-VIVAS`).
 - **BI-3** Los casos (1)–(7) del alta tienen cada uno su prueba.
 - **BI-4** Una pieza en dos pedidos (uno no pagado y uno pagado) muestra ambos con su estado; una sustituida dice `sustituida`.
 - **BI-5** Con clientes sembrados con nombre, correo, teléfono, dirección y una nota con esos datos, el archivo no contiene ninguno.
@@ -84,11 +80,10 @@ Solo lo ve `super_admin`.
 
 ## 6. Tareas
 - **backend:** endpoint, consultas en bloque, etiquetas, `EXPORT_TOO_LARGE`, BI-1 a BI-12.
-- **frontend:** tarjeta, botón del detalle, i18n ES/EN, errores; comprobar que Compras a clientes encuentra por id completo en la pestaña indicada.
-- **devops:** nada.
+- **frontend:** tarjeta, botón del detalle, i18n ES/EN, errores.
 
 ## 7. Fuera
-Lote 2 (`AuditLog`); arreglar la doble venta (`INV-CHESPIN-2`); §LECTURA-2; SPEI; accesorios; costos.
+Lote 2 (acciones de `AuditLog`: su JSON libre exige lista blanca propia); arreglar la doble venta (`INV-CHESPIN-2`); §LECTURA-2; SPEI; accesorios; costos.
 
 ## 8. Preguntas al dueño (no bloquean)
 Si no contesta: ¿primero piezas y después acciones? sí · ¿sale el nombre del personal? sí, con su rol · ¿descarga el operador? no.
