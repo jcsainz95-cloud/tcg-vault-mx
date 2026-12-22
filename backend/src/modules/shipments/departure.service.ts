@@ -13,6 +13,7 @@
  *    `already_shipped` ⇔ CAS 0 y `status ∈ {enviado, entregado}` (sin segundo AV-5); `rejected` con el código de la guarda.
  *    Bitácora `shipment.departed {batchId}` por envío movido. Idempotente por construcción (PS-77).
  */
+import { NOT_PICKUP } from './pickup-shipment';
 import { randomUUID } from 'crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Role } from '@prisma/client';
@@ -121,7 +122,8 @@ export class ShipmentDepartureService {
     const [rows, manualPending, preferred, dropoffs] = await Promise.all([
       this.prisma.shipmentRequest.findMany({
         // rev BSD-1 (censo BSD-B23): la salida de hoy es de envíos; la guía de ENTRADA la lleva el vendedor a la sucursal.
-        where: { ...OUTBOUND_ONLY, status: 'guia', labelSource: 'skydropx', providerShipmentId: { not: null }, trackingNumber: { not: null }, labelPurchasedAt: { lt: end } },
+        // §CONTACTO §3.3 (CT-11): lo que se recoge no sale con nadie: ni grupos ni `manualPending`.
+        where: { ...OUTBOUND_ONLY, AND: [NOT_PICKUP], status: 'guia', labelSource: 'skydropx', providerShipmentId: { not: null }, trackingNumber: { not: null }, labelPurchasedAt: { lt: end } },
         orderBy: [{ labelPurchasedAt: 'asc' }, { id: 'asc' }],
         select: {
           id: true,
@@ -138,7 +140,7 @@ export class ShipmentDepartureService {
       }),
       // T.10: la guía manual no entra a los grupos; se cuenta (incluye la heredada con número y `labelSource` nulo).
       this.prisma.shipmentRequest.count({
-        where: { ...OUTBOUND_ONLY, status: 'guia', OR: [{ labelSource: 'manual' }, { labelSource: null, trackingNumber: { not: null } }] },
+        where: { ...OUTBOUND_ONLY, AND: [NOT_PICKUP], status: 'guia', OR: [{ labelSource: 'manual' }, { labelSource: null, trackingNumber: { not: null } }] },
       }),
       this.settings.get<string[]>(SettingKey.SHIPPING_PREFERRED_CARRIERS),
       this.settings.get<Record<string, { name: string; address: string }> | null>(SettingKey.SHIPPING_DROPOFF_POINTS),

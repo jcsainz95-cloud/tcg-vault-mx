@@ -3,7 +3,8 @@
  * el celular van ARRIBA (los leen tarjeta, WhatsApp, búsquedas, reclamo y relleno de celular) y la dirección va ANIDADA: para
  * guía y cotización el pedido sigue «sin dirección» (falla cerrado). Fichero propio, sin dependencias de servicios.
  */
-const ADDRESS_KEYS = ['line1', 'line2', 'neighborhood', 'city', 'state', 'postalCode', 'country', 'references'] as const;
+/** LA lista de claves de dirección de un pedido de invitado (CT-16): la usan las dos formas del snapshot y el reuso. */
+export const ADDRESS_KEYS = ['line1', 'line2', 'neighborhood', 'city', 'state', 'postalCode', 'country', 'references'] as const;
 const CONTACT_KEYS = ['recipientName', 'phone', ...ADDRESS_KEYS] as const;
 
 const asObject = (v: unknown): Record<string, unknown> | null =>

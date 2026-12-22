@@ -30,7 +30,7 @@ import { ShipCartInput, shipProfileOf } from '../shipping-quote/ship-profile';
 import { ShippingQuoteRequestDto, shippingQuoteCartDtoOf } from './dto/shipping-quote.dto';
 import { blankToNull } from '../users/address-rules';
 import { GuestQuoteDto, GuestResendLinkDto, GuestSessionDto } from './dto/guest-checkout.dto';
-import { pickupSnapshotOf, sameGuestContact } from './guest-contact-snapshot';
+import { ADDRESS_KEYS, pickupSnapshotOf, sameGuestContact } from './guest-contact-snapshot';
 import { maskEmail, maskPostalCode, maskRecipientName, normalizeEmail } from './guest-privacy';
 import {
   DAY_MS,
@@ -1161,19 +1161,10 @@ export class GuestCheckoutService {
     recipientName: string;
     references?: string;
   }): GuestAddressSnapshot {
-    return {
-      line1: a.line1,
-      line2: a.line2 ?? null,
-      neighborhood: a.neighborhood ?? null,
-      city: a.city,
-      state: a.state,
-      postalCode: a.postalCode,
-      country: a.country,
-      phone: a.phone,
-      recipientName: a.recipientName,
-      // ⭐ v1.81: décimo campo; vacío ⇒ `null`.
-      references: blankToNull(a.references),
-    };
+    const src = a as Record<string, unknown>;
+    // CT-16: las claves salen de `ADDRESS_KEYS` (una sola lista con el snapshot de recoger). ⭐ v1.81: `references` vacía ⇒ `null`.
+    const address = Object.fromEntries(ADDRESS_KEYS.map((k) => [k, k === 'references' ? blankToNull(src[k]) : (src[k] ?? null)]));
+    return { ...address, phone: a.phone, recipientName: a.recipientName } as GuestAddressSnapshot;
   }
 
   /**
