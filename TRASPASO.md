@@ -123,6 +123,31 @@ que traer esta rama).
   `backend/test/integration/piso-costo-rendimiento.e2e-spec.ts`; NO edita STATUS. DESPUÉS: revisión corta de `qa` (criterio), subir la
   rama (commit propio), CI y PR PROPIA a `production` (no depende de la #209). Luego el hueco pasa a las compuertas de SPEI-PANTALLA.**
   **· CI a las 21:00 UTC: `claude/bitacora-lote1` `c61ad759` = 51/51 VERDE; `claude/m5-vivas` `8edea56a` en curso.**
+  **· 21:08 UTC, URGENCIA DE SEGURIDAD `DEPS-DOMUTILS` (excepción de HECHOS:537: se le dice al dueño): el candado `npm-audit` (runtime,
+  nivel `high`, `security/scripts/audit-npm.sh`) está ROJO en TODA corrida nueva por un aviso externo publicado entre las 20:29 UTC
+  (verde en `c5d6cf4d`) y las 20:50 UTC (rojo en `8edea56a`; también `4349a222`), con el MISMO candado. `backend/`: 14 avisos (8 altos,
+  6 moderados); lo alto es `domutils` 3.2.2 (documentos muy anidados ⇒ CPU o desborde de pila) y su cadena: `cheerio` 1.0.0 (fijada
+  exacta; uso real: `backend/src/modules/decks-meta/limitless-html.parser.ts`, 6 `load(html)` sobre HTML de un sitio externo) y
+  `resend` 4.8.0 → `@react-email/render` → `html-to-text` → `htmlparser2` (texto de los correos). `sast-ok` cae con él (lo agrupa).
+  `frontend/`: 1 moderado (`semver` vía `sharp`), no bloquea. `security/README.md:118`: el umbral de runtime no admite fichas ⇒ solo
+  se corrige subiendo versión. EFECTOS: (1) la #209 NO cambia (su 103/103 es de las 18:08 UTC, anterior al aviso; nada la vuelve a
+  correr mientras no se le empuje); (2) publicar NO se frena: Railway y Vercel despliegan sin esperar al CI (en `2c8fa0e1` crearon el
+  despliegue 17:15-17:17 UTC y `npm-audit` acabó 17:19 UTC); el commit de fusión quedará con esa marca roja hasta que entre la
+  corrección; (3) NINGUNA rama nueva dará verde hasta que la corrección esté en `production`. CORRECCIÓN: copia limpia creada por mí
+  `/home/user/tcg-vault-mx/.claude/worktrees/deps-seguridad` (rama local `claude/deps-seguridad` desde `origin/production`
+  `2c8fa0e1`); `backend` a8002c000352d276f (sin base; npm SOLO con entorno limpio + variables de proxy por nombre + `--ignore-scripts`)
+  toca solo `backend/package.json` y `backend/package-lock.json`; ⛔ `npm audit fix --force`, ⛔ subir mayores ajenas. AL VOLVER:
+  verificar diff (solo esos 2 archivos), subir `claude/deps-seguridad` (commit propio), CI, `seguridad-lead` corto (candado, diff,
+  reproducción antes/después, exposición real de `decks-meta`) + `qa` corto (correos y decks iguales), y PR PROPIA a `production`: va
+  ANTES que M5-VIVAS. Después cada rama lista fusiona `production`. Exposición real en producción: NO MEDIDA todavía.**
+  **· 21:08 UTC, `FOLIO-FICHA` servidor ENTREGADO: `backend` a7b45f1adca940f07, copia `.claude/worktrees/agent-a7b45f1adca940f07`
+  limpia, cabeza `cdb42af8` (`edf10c4d` fusión de §BITACORA, `66c857f4` funciones compartidas `inventory-log.facts.ts`, `46b27c3a`
+  ficha `piece-history.ts` + e2e `folio-ficha` de 10 casos). 6 archivos de `backend/` (+550/−70), 0 `prisma/`, 0 `scripts/`, 0
+  `frontend/`. Su informe: rojo previo 8/10, mutaciones 13/13, FF-8 = 12 consultas con 1 y con 60 movimientos, unit 12065/12065, e2e
+  `inventory-log` + `folio-ficha` + `enum-query-axes` 1204/1204, pruebas de `inventory-log` verdes sin tocarlas (42/42 y 19/19).
+  Duda para el `arquitecto` (no bloquea): sin movimientos omite `createdBy` también al súper-admin (coherente con `createdBy?`).
+  Falta el panel (`frontend` a2c7904e8089a74c0, en curso); luego unir, subir `claude/folio-ficha`, CI y compuertas. El hueco pesado 2
+  queda RESERVADO para esas compuertas (van antes que las de SPEI-PANTALLA).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
