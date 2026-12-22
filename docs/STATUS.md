@@ -125,12 +125,13 @@
 - De §BITACORA lote 1 sigue abierto: BI-S3 (`csvTextCell`) y ampliar el censo `IVA-12(b)`; cada `429 EXPORT_BUSY` cuenta en el límite de 5/min.
 - NO MEDIDO: pantalla contra esta API (FF-10 a FF-12 son de frontend), CI, datos de producción.
 
-## Frontend (frontend) — 2026-12-22 · §FOLIO-FICHA §3 (`API_CONTRACT_FOLIO_FICHA.md`) sobre §BITACORA lote 1 · copia aislada, sin push · pendiente backend + qa + seguridad-lead
+## Frontend (frontend) — 2026-12-22 · §FOLIO-FICHA §3 (`API_CONTRACT_FOLIO_FICHA.md`) sobre §BITACORA lote 1 · árbol unido `e94d93b4` (servidor + M5-VIVAS), sin push · pendiente qa + seguridad-lead
 - «Buscar por folio» abre siempre la ficha, con «Origen» e «Historial» (`PieceByFolioRecord.tsx`); pieza de la tienda con fila: ficha encima del cajón, que no atiende Escape mientras está tapado (`VariantDrawer` `covered`). `M5_STATUS_TAB` pasó a `m5/statusTab.ts`.
-- Rojo previo: 16/16 pruebas nuevas vitest y 1/1 e2e de la ficha; suite completa (699 archivos) con 3 pruebas en rojo (2 de `M1View.test`, adaptados y en verde; 1 de KYC 429, pasa solo); e2e mock `inventory-stream-b`+`admin` 24/24 antes de fundir el caso de 390 px, luego folio 2/2; tsc 0; lint de lo tocado 0; paridad ES/EN 10316=10316; censo e2e = baseline.
+- Rojo previo: 16/16 pruebas nuevas vitest y 1/1 e2e de la ficha. Sobre `e94d93b4`: tsc 0; lint de lo unido 0; vitest completo 699/699 archivos (7995 pruebas, 13 saltadas); e2e mock folio+M5 (`inventory-stream-b`, `m5-transitions`) 7/7 y `admin` 18/18; `next build` 0; censo e2e = baseline; paridad ES/EN medida antes de la unión 10316=10316.
+- Intermitente: `m6/kyc/[userId]/KycReviewView.test.tsx` «`429`: lo dice contando por REVISOR…» falló en 1 de 2 corridas completas (antes de la unión) y pasa 5/5 sola.
 - Desvíos: sin movimientos dice «Sin movimientos registrados.» (clave reusada; FF-5 cita «No hay movimientos»); clave extra `pieceDetail.supplierRole` (no había nombre del rol aliada).
 - **BI-2 abierto** (lote `M5-VIVAS`): las pestañas operativas de Compras a clientes buscan solo en las 20 solicitudes más recientes (`admin/m5/M5View.tsx`; leído, no reproducido).
-- NO MEDIDO: contra el servidor de FOLIO-FICHA, `next build`, lector de pantalla, foto a 1280 px.
+- NO MEDIDO: ficha contra el servidor real (DTO y mock cotejados a ojo con `piece-history.ts`), lector de pantalla, foto a 1280 px.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
