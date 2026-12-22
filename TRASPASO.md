@@ -46,12 +46,17 @@ que traer esta rama).
   mano, y la captura de la pieza del 13. **
 - **CHESPIN, 18:21–18:31 UTC (HECHOS:617): el otro chat del dueño (`session_01S6V7FyekCda6RKDvghdmW8`) mandó folios: INV-002497 (buylist, 1 dic,
   sin ubicación, pedido TCG-000046) e INV-002719 (folio posterior, cajón C01-F01-S01, pedido TCG-000033, retirada). Hipótesis principal: misma
+  [19:03 UTC: EL DUEÑO RESPONDIÓ «No las subo» ⇒ NO fue un alta a mano; quedan sin medir: subir cantidad en el binder (`adjustment`), foto,
+  lote, tienda aliada u otra línea de compra. No volver a preguntárselo; esperar el historial de INV-002719 o la descarga de §BITACORA.]
   carta física registrada dos veces. Le RESPONDÍ a ese chat (≈18:30 UTC) qué captura hace falta (historial de INV-002719 desde la lista) y que
   «Exportar inventario» no trae piezas de clientes. Su «si pásalo tabien» vino sin el mensaje al que respondía: PREGUNTADO al dueño aquí si
   quiere que «Buscar por folio» muestre origen e historial (PENDIENTES `FOLIO-FICHA`). **RESPONDIÓ ≈18:56 UTC, literal: «Agregar historial»
   (HECHOS, última fila) ⇒ LOTE PROPIO `FOLIO-FICHA`, después de §BITACORA lote 1: contrato encargado al `arquitecto` a358bd5ea69cfe9c7
-  (anexo nuevo `docs/API_CONTRACT_FOLIO_FICHA.md`, ≤ 4,096 B; índice en `API_CONTRACT.md`, que tiene 11 B libres). AL VOLVER: medir, revisar
-  el diff, commitear; construir sobre `claude/bitacora-lote1` cuando haya hueco (máquina con carga 7.9 a las 18:59 UTC: no lanzar más).**
+  (anexo nuevo `docs/API_CONTRACT_FOLIO_FICHA.md`). **CONTRATO LISTO Y COMMITEADO: `17cffb0a` (4,038 B; `API_CONTRACT.md` 25,591 B; tope de
+  documentos rc=0): `by-folio` añade `origin` e `history` (50 movimientos y total, pedidos sin precio, envíos); operador y súper-admin lo ven,
+  nombre del personal solo al súper-admin; FF-1…FF-9. FALTA CONSTRUIR (backend ∥ frontend) en copia nueva que fusione
+  `origin/claude/bitacora-lote1`, cuando haya hueco; luego `qa` + `seguridad-lead` (zona `inventory`). Dos preguntas al dueño que NO bloquean
+  (valen por defecto): el operador ve origen e historial sin nombres (sí); ahí no salen precios (están en la descarga).**
   Antes: pedida al `arquitecto`
   a358bd5ea69cfe9c7 (≈18:30 UTC) una enmienda del contrato §BITACORA: columnas de ubicación; AL VOLVER: medir, commitear y avisar a `backend`
   a722f15d8fd106dfd y `frontend` a039210b7ce39a75f de lo que cambie.**
