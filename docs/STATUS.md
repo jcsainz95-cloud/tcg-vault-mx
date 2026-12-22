@@ -108,14 +108,12 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-22 · §CONTACTO lote 1 + ronda de corrección (`9f38d9e4`) · rama `claude/contacto-lote1`, sin push · pendiente re-medición de qa + seguridad-lead
-- Lote (`cfea7a01`): `session` de invitado exige dirección, nombre, apellido y celular también con `pickup_lak`; snapshot anidado; reuso solo con los mismos datos; `409` en guía, rastreo, `guia|enviado` y corregir dirección de lo que se recoge. Sin migración; importes sin cambio.
-- Corrección: CT-S1 (`line1` 1..200 de nuevo), CT-S3/CT-14 (invisibles se BORRAN en nombre, calle, colonia, ciudad y estado), CT-S2 (`delivered-in-person` entrega un pickup en `guia` manual o sin origen; la guía queda en `before` de la bitácora), CT-11 («Salida de hoy» excluye pickups), CT-16 (una lista `ADDRESS_KEYS`). `supply-f1-gate`: aserción exacta.
-- Medido: unit 691 suites 12023/12023; 22 suites de integración afectadas 1670/1670 con base limpia; `supply-f1-gate` 6/6 (antes 1 roja con el cliente sembrado); lint y typecheck 0. La batería completa la corre CI.
-- Ajeno al lote (igual con `818c254f`): en este entorno, solas, `sdx-d2d-orphans` 4/9 e `ids-stamped-ingest` 1/2 rojas; causa NO MEDIDA.
-- Los errores de forma (sin dirección, calle, CP) salen antes que `409 PICKUP_DISABLED`, como dice §3.7.
-- NO MEDIDO: Stripe y Skydropx reales; cuántos pickups en `guia` o nombres con invisibles hay en producción. Un costo de envío anotado a mano en esa guía sin usar se conserva en la fila.
-- Fuera de esta ronda: CT-S4, CT-Q3, CT-Q4, CT-Q5. §BOVEDA-DIRECCION: publicada (PR 208).
+## Backend (backend) — 2026-12-22 · §BITACORA lote 1 (`API_CONTRACT_BITACORA.md`, `1fddabf3`), FASE 1 sin base de datos · sin push
+- `GET /api/v1/admin/reports/inventory-log.csv` en `backend/src/modules/admin/inventory-log/`; código nuevo `EXPORT_TOO_LARGE`; sin cambio de esquema ni migraciones.
+- Medido: unit `inventory-log.spec.ts` 35/35 (rojo previo 31/31 con esqueletos y 6/35 antes de las ubicaciones; 8/8 mutaciones en rojo); con 5 unit vecinas 79/79; `tsc` 0 (con `--max-old-space-size=4096`); eslint de lo tocado 0.
+- PENDIENTE fase 2: `test/integration/inventory-log.e2e-spec.ts` y `enum-query-axes.e2e-spec.ts` NO ejecutadas; suite completa NO MEDIDA.
+- A ratificar por `arquitecto`: (a) fecha del pedido = `createdAt`; precio = `unitPriceCents` (ya descontado); (b) «Dada de alta por» usa el mismo texto que «Quién»; (c) tope `NO_ENUM_POR_RUTA` 172→176 (`from/to/card/folio`).
+- §CONTACTO lote 1 (`9f38d9e4`): su detalle vive en la rama `claude/contacto-lote1` y en el historial de este archivo.
 
 ## Frontend (frontend) — 2026-12-22 · §CONTACTO lote 1 (`API_CONTRACT_CONTACTO.md` §3) · rama `claude/contacto-lote1`, sin push · pendiente qa + seguridad-lead
 - Tienda: recoger en persona pide el mismo formulario que a domicilio («Tus datos»), manda `shippingAddress` y no cotiza; cambiar de entrega no borra. Rechazos del servidor por `code` y campo (400/422 igual): bajo la casilla y en un aviso con foco «No se cobró nada», con salto al campo (`guest-server-errors.ts`; lee `details.field` y el `details.message[]` del pipe). Motivo de PAGAR por correo sin confirmar ⇒ «Ir a la casilla». Invisibles rechazados en el nombre.

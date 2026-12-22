@@ -2468,7 +2468,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // cerrado de tokens ⇒ `NO_ENUM_POR_RUTA`, sin fila en `REGISTRO` (se queda en 127) y los pendientes en 19.
     // ⭐ §LECTURA — 164 → **172** (⚠️ PENDIENTE de ratificar por el arquitecto): `from`/`to` de `GET /lectura/{ventas,finanzas,mas-vendido}` (6), `limit` de `mas-vendido` (1-50) y `limit` de
     // `GET /admin/lectura/accesos` (1-200): días MX y enteros acotados, no conjuntos de tokens. Los SIETE ejes de dominio cerrado (`preset`/`groupBy`/`topSort`/`kind`) van al `REGISTRO`.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(172);
+    // ⭐ §BITACORA — 172 → **176** (⚠️ PENDIENTE de ratificar por el arquitecto): `from`/`to`/`card`/`folio` de `GET /admin/reports/inventory-log.csv`.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(176);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`
