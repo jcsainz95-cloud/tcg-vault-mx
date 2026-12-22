@@ -121,13 +121,13 @@
 - De §BITACORA lote 1 sigue abierto: BI-S3 (`csvTextCell`) y ampliar el censo `IVA-12(b)`; cada `429 EXPORT_BUSY` cuenta en el límite de 5/min.
 - NO MEDIDO: pantalla contra esta API (FF-10 a FF-12 son de frontend), CI, datos de producción.
 
-## Frontend (frontend) — 2026-12-22 · §FOLIO-FICHA §3 (`API_CONTRACT_FOLIO_FICHA.md`) sobre §BITACORA lote 1 · árbol unido `e94d93b4` (servidor + M5-VIVAS), sin push · pendiente qa + seguridad-lead
-- «Buscar por folio» abre siempre la ficha, con «Origen» e «Historial» (`PieceByFolioRecord.tsx`); pieza de la tienda con fila: ficha encima del cajón, que no atiende Escape mientras está tapado (`VariantDrawer` `covered`). `M5_STATUS_TAB` pasó a `m5/statusTab.ts`.
-- Rojo previo: 16/16 pruebas nuevas vitest y 1/1 e2e de la ficha. Sobre `e94d93b4`: tsc 0; lint de lo unido 0; vitest completo 699/699 archivos (7995 pruebas, 13 saltadas); e2e mock folio+M5 (`inventory-stream-b`, `m5-transitions`) 7/7 y `admin` 18/18; `next build` 0; censo e2e = baseline; paridad ES/EN medida antes de la unión 10316=10316.
-- Intermitente: `m6/kyc/[userId]/KycReviewView.test.tsx` «`429`: lo dice contando por REVISOR…» falló en 1 de 2 corridas completas (antes de la unión) y pasa 5/5 sola.
-- Desvíos: sin movimientos dice «Sin movimientos registrados.» (clave reusada; FF-5 cita «No hay movimientos»); clave extra `pieceDetail.supplierRole` (no había nombre del rol aliada).
-- **BI-2 abierto** (lote `M5-VIVAS`): las pestañas operativas de Compras a clientes buscan solo en las 20 solicitudes más recientes (`admin/m5/M5View.tsx`; leído, no reproducido).
-- NO MEDIDO: ficha contra el servidor real (DTO y mock cotejados a ojo con `piece-history.ts`), lector de pantalla, foto a 1280 px.
+## Frontend (frontend) — 2026-12-22 · §FOLIO-FICHA ronda de corrección (FF-13 a FF-16) sobre `d6a054eb`, sin push · pendiente delta de qa + seguridad-lead
+- **FF-Q1 y FF-S4 (ficha) corregidos:** `Modal` gana `isolated` (apagado por defecto; solo lo usa la ficha): fondo y cajón `inert`, Tab/Shift+Tab dan la vuelta dentro; el foco vuelve al cajón o al campo de folio. La trampa general en las demás ventanas sigue como deuda.
+- Pantalla (FF-Q2/Q3): Pedidos, Envíos, Movimientos (recientes primero, 50 y aviso por lista), motivo del no pagado, palabras de la descarga (`pieceDetail.reason.*`/`orderStatus.*`, una prueba las compara con `inventory-log.labels.ts`), cajón repetido sin flecha.
+- Rojo previo: 9/9 vitest nuevas o cambiadas sobre la cabeza; e2e FF-13 con y sin cajón falla en `Tab #5` sin `isolated`.
+- Intermitente: `m6/kyc/[userId]/KycReviewView.test.tsx` «`429`: lo dice contando por REVISOR…» falló en 1 de 2 corridas completas (ronda anterior) y pasa 5/5 sola.
+- **BI-2** se cierra con `M5-VIVAS` (ya en este árbol).
+- NO MEDIDO: ficha contra el servidor corregido (mock), lector de pantalla, Firefox/Safari, foto a 1280 px.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

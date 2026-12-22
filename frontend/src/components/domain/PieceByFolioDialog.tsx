@@ -35,7 +35,7 @@ export function PieceByFolioDialog({ piece, onClose }: { piece: PieceByFolioDTO 
     [t('location'), piece.location ? piece.location.label : t('noLocation')],
   ];
   return (
-    <Modal open onClose={onClose} title={t('title')} footer={<Button variant="secondary" onClick={onClose}>{t('close')}</Button>}>
+    <Modal open isolated onClose={onClose} title={t('title')} footer={<Button variant="secondary" onClick={onClose}>{t('close')}</Button>}>
       <div className="flex items-start gap-4" data-testid="piece-by-folio">
         <CardImage src={c.imageSmallUrl ?? c.imageUrl} alt="" className="w-20 shrink-0" />
         <div className="flex min-w-0 flex-col gap-1">

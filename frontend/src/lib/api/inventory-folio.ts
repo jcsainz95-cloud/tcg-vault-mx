@@ -3,7 +3,7 @@
  * folio, `404` si no existe. Un solo punto de mapeo; el servidor decide (el front solo normaliza el texto tecleado).
  */
 import { apiRequest } from '../api-client';
-import type { Finish, ProductType, Role } from '@/types/contract';
+import type { Finish, OrderFailureReason, ProductType, Role } from '@/types/contract';
 
 /** §FOLIO-FICHA §1 (`docs/API_CONTRACT_FOLIO_FICHA.md`): quién hizo algo. `name` solo viene para personal. */
 export interface PieceActorDTO {
@@ -34,10 +34,20 @@ export interface PieceMovementDTO {
 }
 
 export interface PieceHistoryDTO {
-  /** Cuenta TODOS los movimientos; `movements` trae los 50 más recientes. */
+  /** Las tres listas vienen recientes primero y cortadas a 50; los totales cuentan todo (envíos: folios distintos). */
   total: number;
+  ordersTotal: number;
+  shipmentsTotal: number;
   movements: PieceMovementDTO[];
-  orders: { orderNumber: string | null; status: string; date: string; paid: boolean; replaced: boolean }[];
+  orders: {
+    orderNumber: string | null;
+    status: string;
+    /** Solo con `status: 'failed'`. */
+    failureReason: OrderFailureReason | null;
+    date: string;
+    paid: boolean;
+    replaced: boolean;
+  }[];
   shipments: { folio: string; status: string }[];
 }
 
@@ -81,12 +91,17 @@ export const MOCK_CUSTOMER_PIECE: PieceByFolioDTO = {
   },
   history: {
     total: 3,
+    ordersTotal: 2,
+    shipmentsTotal: 0,
     movements: [
       { at: '2026-11-12T17:05:00.000Z', reason: 'settle', fromStatus: 'listed', toStatus: 'in_custody', fromLocation: 'C03-F02-S16', toLocation: 'C-04', by: { role: 'system', name: null } },
       { at: '2026-11-05T16:40:00.000Z', reason: 'move', fromStatus: 'in_stock', toStatus: 'listed', fromLocation: null, toLocation: 'C03-F02-S16', by: { role: 'super_admin', name: 'Admin de prueba' } },
       { at: '2026-11-03T18:20:00.000Z', reason: 'buylist_convert', fromStatus: null, toStatus: 'in_stock', fromLocation: null, toLocation: null, by: { role: 'vault_operator', name: 'Operador de prueba' } },
     ],
-    orders: [{ orderNumber: 'TCG-000214', status: 'settled', date: '2026-11-12T17:05:00.000Z', paid: true, replaced: false }],
+    orders: [
+      { orderNumber: 'TCG-000214', status: 'settled', failureReason: null, date: '2026-11-12T17:05:00.000Z', paid: true, replaced: false },
+      { orderNumber: 'TCG-000198', status: 'failed', failureReason: 'canceled', date: '2026-11-09T15:30:00.000Z', paid: false, replaced: false },
+    ],
     shipments: [],
   },
 };

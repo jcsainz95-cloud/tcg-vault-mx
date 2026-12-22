@@ -1,6 +1,17 @@
 import { test, expect } from '@playwright/test';
 import { t } from './utils/i18n';
 import { loginAs, mockOnly } from './utils/auth';
+import type { Locator, Page } from '@playwright/test';
+
+/** §FOLIO-FICHA FF-13: tras cada uno de 30 Tab y 30 Shift+Tab el foco sigue dentro de la ficha. */
+async function expectFocusTrapped(page: Page, card: Locator) {
+  for (const key of ['Tab', 'Shift+Tab']) {
+    for (let i = 1; i <= 30; i += 1) {
+      await page.keyboard.press(key);
+      expect(await card.evaluate((el) => el.contains(document.activeElement)), `${key} #${i}`).toBe(true);
+    }
+  }
+}
 
 /**
  * Flujos Stream B «Inventario Master Set operable» (ARCHITECTURE §4.26, DESIGN §16):
@@ -27,8 +38,32 @@ test.describe('M1 · buscador por folio → drill-down (P-17)', () => {
     const card = page.getByRole('dialog', { name: t('es', 'admin.inventory.pieceDetail.title') });
     await expect(card.getByRole('heading', { name: t('es', 'admin.inventory.pieceDetail.origin') })).toBeVisible();
     await expect(card).toBeFocused();
+
+    // FF-13 y FF-14 con el cajón debajo (ya con sus piezas, para que haya a dónde escaparse).
+    const behind = page.getByTestId('variant-drawer-overlay');
+    await expect(behind.locator('li', { hasText: 'INV-000110' })).toBeVisible();
+    await expect(behind).toHaveAttribute('inert', '');
+    await expectFocusTrapped(page, card);
+    // Ningún control del cajón ni del fondo admite foco, así que ninguna tecla puede accionarlo.
+    const reachable = await page.evaluate(() => {
+      const dialog = document.querySelector('[data-testid="piece-by-folio"]')!.closest('[role="dialog"]')!;
+      const all = Array.from(document.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]'));
+      // Los ancestros de la ficha (`<main tabindex=-1>`) la contienen: no son «lo de atrás».
+      return all.filter((el) => !dialog.contains(el) && !el.contains(dialog)).filter((el) => {
+        el.focus();
+        return document.activeElement === el;
+      }).length;
+    });
+    expect(reachable).toBe(0);
+    // Y las teclas sueltas sobre la ficha no abren ni accionan nada de atrás.
+    await card.evaluate((el: HTMLElement) => el.focus());
+    for (const key of ['Enter', 'Space', 'ArrowDown', 'ArrowUp', 'Delete', 'Backspace']) await page.keyboard.press(key);
+    await expect(page.locator('[role="dialog"]')).toHaveCount(2);
+    await expect(card).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(card).toHaveCount(0);
+    await expect(behind).not.toHaveAttribute('inert', '');
+    await expect(page.getByRole('dialog', { name: /Zapdos/ })).toBeFocused();
 
     // INV-000110 (fixtures) = Zapdos raw holofoil.
     const drawer = page.getByRole('dialog', { name: /Zapdos/ });
@@ -45,6 +80,7 @@ test.describe('M1 · buscador por folio → drill-down (P-17)', () => {
     await input.press('Enter');
     await expect(card).toBeFocused();
     await expect(card.getByText('3f2a9c41-7b1e-4a55-9d0c-5e8b2a7c1d90')).toBeVisible();
+    await expectFocusTrapped(page, card); // FF-13 sin cajón
     const size = await card
       .getByTestId('piece-history')
       .locator('..')

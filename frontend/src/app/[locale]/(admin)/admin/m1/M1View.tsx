@@ -168,11 +168,16 @@ export function M1View() {
   const [folioPiece, setFolioPiece] = useState<PieceByFolioDTO | null>(null);
   const [folioError, setFolioError] = useState<'notFound' | 'invalid' | 'failed' | null>(null);
   const folioInputRef = useRef<HTMLInputElement>(null);
-  /** Al cerrar la ficha el foco vuelve al cajón (lo toma él al destaparse) o, sin cajón, al buscador. */
-  function closeFolioPiece() {
-    setFolioPiece(null);
-    if (!drawer) folioInputRef.current?.focus();
-  }
+  // Al cerrar la ficha el foco vuelve al cajón (lo toma él al destaparse) o, sin cajón, al buscador. En un efecto y no en
+  // `onClose`: hasta que la ficha se desmonta, el buscador sigue `inert` y no admite foco.
+  const folioWasOpen = useRef(false);
+  useEffect(() => {
+    if (folioPiece) folioWasOpen.current = true;
+    else if (folioWasOpen.current) {
+      folioWasOpen.current = false;
+      if (!drawer) folioInputRef.current?.focus();
+    }
+  }, [folioPiece, drawer]);
   const folioSearch = useMutation({
     mutationFn: async (folio: string) => {
       const piece = await getInventoryByFolio(folio);
@@ -473,7 +478,7 @@ export function M1View() {
       />
 
       {/* Ficha por folio: DESPUÉS del cajón en el DOM (mismo `z-50`) para quedar encima de él. */}
-      <PieceByFolioDialog piece={folioPiece} onClose={closeFolioPiece} />
+      <PieceByFolioDialog piece={folioPiece} onClose={() => setFolioPiece(null)} />
 
       {/* «Alta por lote» — modal de alta masiva existente (P-5), sin cambios. */}
       {addOpen && <AddItemModal initialQuery={addQuery} onClose={() => { setAddOpen(false); setAddQuery(undefined); }} onToast={pushToast} />}

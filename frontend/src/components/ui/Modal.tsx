@@ -13,10 +13,32 @@ export interface ModalProps {
   footer?: React.ReactNode;
   /** `xl` = ficha a página casi completa (M6 §FICHA-CLIENTE). Por defecto `md`. */
   size?: 'md' | 'xl';
+  /**
+   * Ventana AISLADA (apagado por defecto): mientras está abierta, todo lo que no es ella queda `inert` (fuera del teclado y
+   * del lector) y Tab / Shift+Tab dan la vuelta dentro. La pide quien se apila sobre otra capa que sigue viva debajo
+   * (§FOLIO-FICHA: la ficha por folio sobre el cajón). Quien devuelve el foco al cerrar es el llamador, y en un efecto:
+   * antes de que se desmonte, el destino todavía está `inert`.
+   */
+  isolated?: boolean;
+}
+
+const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Pone `inert` a los hermanos de `node` y de cada ancestro hasta `<body>`; devuelve cómo deshacerlo. */
+function inertOutside(node: HTMLElement): () => void {
+  const touched: Element[] = [];
+  for (let el: HTMLElement = node; el !== document.body && el.parentElement; el = el.parentElement) {
+    for (const sibling of Array.from(el.parentElement.children)) {
+      if (sibling === el || sibling.hasAttribute('inert')) continue;
+      sibling.setAttribute('inert', '');
+      touched.push(sibling);
+    }
+  }
+  return () => touched.forEach((el) => el.removeAttribute('inert'));
 }
 
 /** Modal / bottom-sheet (DESIGN_SYSTEM §7.6) con foco y Esc. */
-export function Modal({ open, onClose, title, titleLang, children, footer, size = 'md' }: ModalProps) {
+export function Modal({ open, onClose, title, titleLang, children, footer, size = 'md', isolated = false }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null);
 
   // Foco inicial: SOLO cuando el modal pasa a abierto (dep únicamente `open`). `onClose` es una
@@ -37,6 +59,30 @@ export function Modal({ open, onClose, title, titleLang, children, footer, size 
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open, onClose]);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!open || !isolated || !dialog?.parentElement) return;
+    const restore = inertOutside(dialog.parentElement);
+    function onTab(e: KeyboardEvent) {
+      if (e.key !== 'Tab' || !dialog) return;
+      const items = Array.from(dialog.querySelectorAll<HTMLElement>(TABBABLE));
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      const outside = !dialog.contains(active);
+      if (e.shiftKey ? outside || active === first || active === dialog : outside || active === last) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    }
+    document.addEventListener('keydown', onTab);
+    return () => {
+      document.removeEventListener('keydown', onTab);
+      restore();
+    };
+  }, [open, isolated]);
 
   if (!open) return null;
 

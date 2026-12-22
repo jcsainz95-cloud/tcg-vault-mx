@@ -32,9 +32,8 @@ export function Rows({ rows }: { rows: [string, React.ReactNode][] }) {
 export function PieceByFolioRecord({ piece }: { piece: PieceByFolioDTO }) {
   const t = useTranslations('admin.inventory.pieceDetail');
   const td = useTranslations('admin.m1.detail');
-  const tReason = useTranslations('admin.m1.movementReason');
   const tInv = useTranslations('status.inventory');
-  const tOrder = useTranslations('status.order');
+  const tFailure = useTranslations('admin.m3.failure.reason');
   const tShip = useTranslations('status.shipment');
   const tPurchase = useTranslations('supplier.purchaseStatus');
   const tModules = useTranslations('admin.modules');
@@ -66,9 +65,16 @@ export function PieceByFolioRecord({ piece }: { piece: PieceByFolioDTO }) {
     return tab ? `${tModules('m5')} › ${tM5(tab)}` : null;
   }
 
-  const drawers = (from: string | null, to: string | null) => (from || to ? `${from ?? t('noLocation')} → ${to ?? t('noLocation')}` : null);
+  /** Mismo cajón antes y después: se escribe una vez, sin flecha. */
+  const drawers = (from: string | null, to: string | null) => {
+    if (!from && !to) return null;
+    return from === to ? from : `${from ?? t('noLocation')} → ${to ?? t('noLocation')}`;
+  };
   const sub = 'mt-3 text-xs font-medium text-muted';
   const row = 'flex flex-col gap-0.5 border-t border-border py-2 [overflow-wrap:anywhere]';
+  /** La lista llega cortada a 50: el aviso va debajo, con su total. */
+  const truncated = (total: number, shown: number) =>
+    total > shown && shown > 0 ? <p className="mt-1 text-xs text-muted">{t('truncated', { total })}</p> : null;
 
   return (
     <>
@@ -93,53 +99,27 @@ export function PieceByFolioRecord({ piece }: { piece: PieceByFolioDTO }) {
         data-testid="piece-history"
       >
         <h3 id={`${id}-h`} className="eyebrow">{t('history')}</h3>
-        <h4 className={sub}>{td('movements')}</h4>
-        {history.total > history.movements.length && history.movements.length > 0 && (
-          <p className="text-xs text-muted">{t('truncated', { total: history.total })}</p>
-        )}
-        {history.movements.length === 0 ? (
-          <p className="text-sm text-muted">{td('noMovements')}</p>
-        ) : (
-          <ul className="mt-1 flex flex-col">
-            {history.movements.map((m, i) => {
-              const from = m.fromStatus ? label(tInv, m.fromStatus) : null;
-              const to = m.toStatus ? label(tInv, m.toStatus) : null;
-              const who = actor(m.by);
-              const places = drawers(m.fromLocation, m.toLocation);
-              return (
-                <li key={`${m.at}-${i}`} className={row}>
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <span className="font-medium">{label(tReason, m.reason) ?? m.reason}</span>
-                    <span className="tabular text-xs text-muted">{date(m.at)}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-x-4 text-xs text-muted">
-                    {places && <span className="tabular">{places}</span>}
-                    {from && to && from !== to && <span>{from} → {to}</span>}
-                    {who && <span>{who}</span>}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-
         {history.orders.length > 0 && (
           <>
             <h4 className={sub}>{t('orders')}</h4>
             <ul className="mt-1 flex flex-col">
-              {history.orders.map((o, i) => (
-                <li key={`${o.orderNumber ?? ''}-${i}`} className={row}>
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    {o.orderNumber && <span className="font-mono text-xs">{o.orderNumber}</span>}
-                    <span className="tabular text-xs text-muted">{o.paid ? date(o.date) : t('orderCreated', { date: date(o.date) })}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-x-4 text-xs text-muted">
-                    <span>{label(tOrder, o.status) ?? o.status}</span>
-                    {o.replaced && <span className="text-accent">{t('orderReplaced')}</span>}
-                  </div>
-                </li>
-              ))}
+              {history.orders.map((o, i) => {
+                const why = o.status === 'failed' && o.failureReason ? label(tFailure, o.failureReason) : null;
+                return (
+                  <li key={`${o.orderNumber ?? ''}-${i}`} className={row}>
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                      {o.orderNumber && <span className="font-mono text-xs">{o.orderNumber}</span>}
+                      <span className="tabular text-xs text-muted">{o.paid ? date(o.date) : t('orderCreated', { date: date(o.date) })}</span>
+                    </div>
+                    <div className="flex flex-wrap gap-x-4 text-xs text-muted">
+                      <span>{[label(t, `orderStatus.${o.status}`) ?? o.status, why].filter(Boolean).join(' · ')}</span>
+                      {o.replaced && <span className="text-accent">{t('orderReplaced')}</span>}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
+            {truncated(history.ordersTotal, history.orders.length)}
           </>
         )}
 
@@ -156,8 +136,37 @@ export function PieceByFolioRecord({ piece }: { piece: PieceByFolioDTO }) {
                 </li>
               ))}
             </ul>
+            {truncated(history.shipmentsTotal, history.shipments.length)}
           </>
         )}
+
+        <h4 className={sub}>{td('movements')}</h4>
+        {history.movements.length === 0 ? (
+          <p className="text-sm text-muted">{td('noMovements')}</p>
+        ) : (
+          <ul className="mt-1 flex flex-col">
+            {history.movements.map((m, i) => {
+              const from = m.fromStatus ? label(tInv, m.fromStatus) : null;
+              const to = m.toStatus ? label(tInv, m.toStatus) : null;
+              const who = actor(m.by);
+              const places = drawers(m.fromLocation, m.toLocation);
+              return (
+                <li key={`${m.at}-${i}`} className={row}>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                    <span className="font-medium">{label(t, `reason.${m.reason}`) ?? m.reason}</span>
+                    <span className="tabular text-xs text-muted">{date(m.at)}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 text-xs text-muted">
+                    {places && <span className="tabular">{places}</span>}
+                    {from && to && from !== to && <span>{from} → {to}</span>}
+                    {who && <span>{who}</span>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {truncated(history.total, history.movements.length)}
       </section>
     </>
   );

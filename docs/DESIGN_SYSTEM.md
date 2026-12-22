@@ -58,7 +58,7 @@ Tracking: `label` 0.14em · `eyebrow` 0.18em · `wordmark` 0.2em.
 ## 5. Componentes base (`frontend/src/components/ui/`)
 `Button` (primario tinta, acento bermellón, secundario con borde, fantasma; estados hover/foco/deshabilitado/cargando;
 clases en `button-classes.ts`) · `Input`, `Select`, `Textarea` (borde `border-control`, anillo de foco visible siempre) ·
-`Modal`, `BodyPortal` · `Banner`, `Toast`, `VerdictNotice` · `Badge`, `StatusBadge` (estado → texto + color, nunca solo color) ·
+`Modal` (`isolated`: fondo `inert`), `BodyPortal` · `Banner`, `Toast`, `VerdictNotice` · `Badge`, `StatusBadge` (estado → texto + color, nunca solo color) ·
 `PriceTag`, `AmountBreakdown`, `IvaLabel` (desgloses de dinero; el frontend no multiplica) · `CardImage` (imagen de catálogo
 optimizada; hosts permitidos en `lib/image-optimizer-hosts.mjs`) · `GradedCertChip`, `CertNumberField` · `DataTable`,
 `StatCard`, `PipelineStepper`, `Skeleton`, `EmptyState`, `QueryState` (carga/error/vacío uniformes) · `PhotoUploader`

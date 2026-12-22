@@ -9370,6 +9370,8 @@ export async function getInventoryByFolio(raw: string): Promise<PieceByFolioDTO>
     origin: { how: moves.length ? 'manual' : 'unknown', createdAt: moves[moves.length - 1]?.createdAt ?? '2026-11-01T18:00:00.000Z', purchase: null },
     history: {
       total: moves.length,
+      ordersTotal: 0,
+      shipmentsTotal: 0,
       movements: moves.slice(0, 50).map((m) => ({ at: m.createdAt, reason: m.reason, fromStatus: m.fromStatus ?? null, toStatus: m.toStatus ?? null, fromLocation: drawer(m.fromLocationId), toLocation: drawer(m.toLocationId) })),
       orders: [],
       shipments: [],

@@ -70,4 +70,15 @@ describe('M1 · folio de una pieza de la tienda', () => {
     expect(card()).toBeNull();
     expect(input()).toHaveFocus();
   });
+
+  it('FF-14: con la ficha abierta, cajón y fondo quedan `inert`; al cerrarla se reactivan', async () => {
+    const dlg = await search('INV-000110');
+    const overlay = screen.getByTestId('variant-drawer-overlay');
+    expect(overlay).toHaveAttribute('inert');
+    expect(input().closest('[inert]')).not.toBeNull();
+    expect(dlg.closest('[inert]')).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(card()).toBeNull();
+    expect(document.querySelector('[inert]')).toBeNull();
+  });
 });
