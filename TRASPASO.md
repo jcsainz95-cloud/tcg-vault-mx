@@ -14,10 +14,13 @@ que traer esta rama).
   unitaria 11995/11995, `boveda-direccion.e2e-spec.ts` 22/22; integración completa NO MEDIDA) y **`frontend`
   `0720d1ae`** (17 archivos; vitest 7842 + 13 saltadas; NO MEDIDO contra servidor real). Orquestador: unitaria nueva
   11/11 y pantalla nueva 18/18. **`seguridad-lead` `726bc1fb`: SEGURIDAD APROBADO, CALIDAD CON OBSERVACIONES. `qa`
-  `49406abb`: APROBADO CON OBSERVACIONES (BD-1..10 cumplen; 0 bloqueantes).** En corrección desde las ≈07:47 UTC, en
-  paralelo: `backend` BD-Q1 (prueba de SPEI que depende de Redis sucio) y `frontend` BD-Q3 + BD-Q4 (foco y enlace
-  al bloque de dirección; texto del 422). **Al volver:** `git status`/`git log`, y `qa` + `seguridad-lead` sobre el
-  DELTA (`49406abb..HEAD`, solo `backend/` y `frontend/`). Aplazados: BD-Q2, BD-S1, BD-S2 (PENDIENTES).
+  `49406abb`: APROBADO CON OBSERVACIONES (BD-1..10 cumplen; 0 bloqueantes).** Corregido: `frontend` `d418e359` (BD-Q3 y
+  BD-Q4: el motivo junto a «Pagar» lleva a «Tu dirección»; el aviso del 422 queda a la vista con foco) y `backend`
+  `c730924c` (BD-Q1, solo prueba: siembra el sondeo de SPEI; sola con Redis vacío 22/22 ×3). **`qa` y
+  `seguridad-lead` re-miden el DELTA (`49406abb..c730924c`, 6 archivos) desde ≈08:21 UTC: nadie construye encima.**
+  Al volver ambos aprobados: PR de la rama a `production` (borrador del cuerpo, fuera del repo:
+  `scratchpad/pr/body_boveda.md`, falta la sección «Revisiones») + `subscribe_pr_activity` + vigilar CI.
+  Aplazados: BD-Q2, BD-S1, BD-S2 (PENDIENTES).
   **Hallazgo previo aparte: SPEI-PANTALLA (HECHOS:604)**: con cuenta, SPEI no enseña la CLABE; SPEI apagado en
   producción; lote propio antes de que el dueño habilite «Transferencias bancarias» en Stripe (avisado).
   Al volver: `git status`/`git log`; hallazgos al rol dueño; con ambos aprobados, PR propia a `production` con las
