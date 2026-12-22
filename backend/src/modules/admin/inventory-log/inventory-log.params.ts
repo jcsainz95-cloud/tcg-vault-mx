@@ -9,6 +9,10 @@ export const INVENTORY_LOG_MAX_DAYS = 92;
 export const CARD_MIN = 2;
 export const CARD_MAX = 80;
 export const FOLIO_MAX = 64;
+export const YEAR_MIN = '2000';
+export const YEAR_MAX = '2099';
+/** `%00` y demás caracteres de control: Postgres los rechaza (500) y en un nombre no existen. */
+const CONTROL_CHARS = /\p{Cc}/u;
 
 export interface InventoryLogFilters {
   from?: string;
@@ -25,12 +29,14 @@ function readText(raw: unknown, field: string): string | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== 'string') bad(field, `${field} must be a single value`);
   const v = (raw as string).trim();
+  if (CONTROL_CHARS.test(v)) bad(field, `${field} must not contain control characters`);
   return v === '' ? undefined : v;
 }
 
 function readDay(raw: unknown, field: 'from' | 'to'): string | undefined {
   const v = readText(raw, field);
   if (v !== undefined && !isYmd(v)) bad(field, `${field} must be YYYY-MM-DD`);
+  if (v !== undefined && (v.slice(0, 4) < YEAR_MIN || v.slice(0, 4) > YEAR_MAX)) bad(field, `${field} year must be ${YEAR_MIN}-${YEAR_MAX}`);
   return v;
 }
 

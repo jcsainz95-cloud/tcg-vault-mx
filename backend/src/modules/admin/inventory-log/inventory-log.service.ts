@@ -1,8 +1,8 @@
 /**
- * §BITACORA lote 1 (API_CONTRACT_BITACORA) — `GET /admin/reports/inventory-log.csv`: lecturas EN BLOQUE (número de consultas
- * constante), tope de filas ANTES de leer, y rastro `inventory.log_exported` antes de entregar.
+ * §BITACORA lote 1 (API_CONTRACT_BITACORA) — `GET /admin/reports/inventory-log.csv`: un turno por proceso, tope de filas y de
+ * líneas ANTES de leer, lecturas EN BLOQUE (número de consultas constante) y rastro `inventory.log_exported` antes de entregar.
  */
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma, type Role } from '@prisma/client';
 import { BusinessException } from '../../../common/business.exception';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -13,6 +13,19 @@ import { parseInventoryLogQuery, type InventoryLogFilters } from './inventory-lo
 import type { InventoryLogData, LogMovement } from './inventory-log.types';
 
 export const INVENTORY_LOG_MAX_ROWS = 20_000;
+export const EXPORT_BUSY_RETRY_AFTER_S = 10;
+
+export function exportBusy(): BusinessException {
+  return new BusinessException('EXPORT_BUSY', HttpStatus.TOO_MANY_REQUESTS, 'another download is in progress', {
+    retryAfterSeconds: EXPORT_BUSY_RETRY_AFTER_S,
+  });
+}
+
+function assertWithinCap(...counts: number[]): void {
+  if (counts.some((n) => n > INVENTORY_LOG_MAX_ROWS)) {
+    throw BusinessException.validation('EXPORT_TOO_LARGE', 'too many rows to export', { limit: INVENTORY_LOG_MAX_ROWS });
+  }
+}
 
 /** `%`, `_` y `\` literales: el filtro insensible de Prisma es un `ILIKE`. */
 const likeLiteral = (s: string) => s.replace(/[\\%_]/g, '\\$&');
@@ -54,10 +67,25 @@ const MOVEMENT_SELECT = { itemId: true, createdAt: true, reason: true, fromStatu
 
 @Injectable()
 export class InventoryLogService {
+  /** El turno: la memoria de UNA descarga es lo que el proceso aguanta. El servicio es único por proceso. */
+  private busy = false;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
   ) {}
+
+  /** Toma el turno y devuelve cómo soltarlo (una sola vez), o `null` si está ocupado. */
+  acquireTurn(): (() => void) | null {
+    if (this.busy) return null;
+    this.busy = true;
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      this.busy = false;
+    };
+  }
 
   async export(raw: Record<string, unknown>, actor: { id: string; role: Role }): Promise<{ filename: string; body: string }> {
     const filters = parseInventoryLogQuery(raw);
@@ -73,6 +101,20 @@ export class InventoryLogService {
     return { filename: `historial-piezas_${filters.from ?? 'inicio'}_${filters.to ?? 'hoy'}.csv`, body };
   }
 
+  /**
+   * El alta y su autor salen del PRIMER movimiento, que puede caer fuera del rango: se lee SOLO ése por pieza (`DISTINCT ON` en la
+   * base; el `distinct` de Prisma trae todo y filtra en memoria). El que cae dentro del rango ya viene en `inRange`.
+   */
+  private async firstMovementsOutside(ids: string[], range: { gte: Date; lt: Date }): Promise<LogMovement[]> {
+    const firsts = await this.prisma.$queryRaw<LogMovement[]>`
+      SELECT DISTINCT ON ("itemId") "itemId", "createdAt", "reason"::text AS "reason", "fromStatus"::text AS "fromStatus",
+             "toStatus"::text AS "toStatus", "fromLocationId", "toLocationId", "actorUserId"
+      FROM "InventoryMovement"
+      WHERE "itemId" = ANY(${ids}::text[])
+      ORDER BY "itemId", "createdAt", "id"`;
+    return firsts.filter((m) => m.createdAt < range.gte || m.createdAt >= range.lt);
+  }
+
   private async load(filters: InventoryLogFilters): Promise<InventoryLogData> {
     const range = filters.from && filters.to ? mxDaysRange(filters.from, filters.to) : undefined;
     const item = itemWhere(filters);
@@ -83,20 +125,23 @@ export class InventoryLogService {
       this.prisma.inventoryMovement.count({ where: movementWhere }),
       this.prisma.inventoryItem.count({ where: orphanWhere }),
     ]);
-    if (movementCount + orphanCount > INVENTORY_LOG_MAX_ROWS) {
-      throw BusinessException.validation('EXPORT_TOO_LARGE', 'too many rows to export', { limit: INVENTORY_LOG_MAX_ROWS });
-    }
+    assertWithinCap(movementCount + orphanCount);
 
-    const [inRange, orphans] = await Promise.all([
-      this.prisma.inventoryMovement.findMany({ where: movementWhere, select: MOVEMENT_SELECT, orderBy: MOVEMENT_ORDER }),
+    // Ya acotado a 20,000: las piezas, por `GROUP BY` en la base, para contar sus líneas ANTES de cargar nada.
+    const [withMovements, orphans] = await Promise.all([
+      this.prisma.inventoryMovement.groupBy({ by: ['itemId'], where: movementWhere }),
       this.prisma.inventoryItem.findMany({ where: orphanWhere, select: { id: true } }),
     ]);
-    const ids = [...new Set([...inRange.map((m) => m.itemId), ...orphans.map((o) => o.id)])];
+    const ids = [...withMovements.map((m) => m.itemId), ...orphans.map((o) => o.id)];
+    const [ownCount, replacedCount, shipmentCount] = await Promise.all([
+      this.prisma.orderItem.count({ where: { inventoryItemId: { in: ids } } }),
+      this.prisma.orderItem.count({ where: { replacedInventoryItemId: { in: ids } } }),
+      this.prisma.shipmentItem.count({ where: { inventoryItemId: { in: ids } } }),
+    ]);
+    assertWithinCap(ownCount + replacedCount, shipmentCount);
 
-    // El alta y su autor salen del PRIMER movimiento, que puede caer fuera del rango.
-    const movements: LogMovement[] = range
-      ? await this.prisma.inventoryMovement.findMany({ where: { itemId: { in: ids } }, select: MOVEMENT_SELECT, orderBy: MOVEMENT_ORDER })
-      : inRange;
+    const inRange = await this.prisma.inventoryMovement.findMany({ where: movementWhere, select: MOVEMENT_SELECT, orderBy: MOVEMENT_ORDER });
+    const movements: LogMovement[] = range ? [...(await this.firstMovementsOutside(ids, range)), ...inRange] : inRange;
 
     const items = await this.prisma.inventoryItem.findMany({
       where: { id: { in: ids } },

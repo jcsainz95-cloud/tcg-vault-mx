@@ -1,10 +1,12 @@
 /**
  * inventory-log.e2e-spec.ts — §BITACORA lote 1 (API_CONTRACT_BITACORA) contra la app REAL y Postgres real.
- * `GET /admin/reports/inventory-log.csv`: BI-1, 2, 4, 5, 8, 9, 10, 11 y 12 (BI-3/6/7 tienen sus unitarias en `test/inventory-log.spec.ts`).
+ * `GET /admin/reports/inventory-log.csv`: BI-1, 2, 4, 5 y 8 a 15 (BI-3/6/7 tienen sus unitarias en `test/inventory-log.spec.ts`).
  * Mutaciones que deben ponerlo rojo: filtrar por dueño o estado; no leer las líneas sustituidas; seleccionar `note` o el correo;
- * quitar `@Roles`/`@Throttle`; contar después de leer; tragar el error de la bitácora; una consulta por pieza o por cajón.
+ * quitar `@Roles`/`@Throttle`/`ActorThrottlerGuard`; quitar el turno o no soltarlo; no contar líneas; releer toda la historia con fechas;
+ * tragar el error de la bitácora; una consulta por pieza o por cajón. (Contar DESPUÉS de leer solo lo caza la unitaria.)
  */
 import { randomBytes } from 'crypto';
+import * as http from 'http';
 import * as argon2 from 'argon2';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { AuditService } from '../../src/modules/audit/audit.service';
@@ -307,12 +309,173 @@ describe('§BITACORA — historial de piezas', () => {
     }
   });
 
-  it('BI-8: la sexta descarga en un minuto ⇒ 429', async () => {
+  /** Cuenta lo que se lee de piezas, movimientos y líneas (modelo o SQL crudo) mientras `on` esté encendido. */
+  const probe = { on: false, queries: 0, movementRows: 0, raw: [] as number[] };
+  let probed = false;
+  const startProbe = () => {
+    if (!probed) {
+      probed = true;
+      const prisma = h.app.get(PrismaService) as unknown as {
+        $use: (f: (p: { model?: string; action: string }, next: (p: unknown) => Promise<unknown>) => Promise<unknown>) => void;
+      };
+      prisma.$use(async (p, next) => {
+        const out = await next(p);
+        if (probe.on) {
+          if (p.model === 'InventoryMovement' || p.model === 'InventoryItem') probe.queries++;
+          if (p.model === 'InventoryMovement' && p.action === 'findMany') probe.movementRows += (out as unknown[]).length;
+          if (p.action === 'queryRaw') probe.raw.push((out as unknown[]).length);
+        }
+        return out;
+      });
+    }
+    Object.assign(probe, { on: true, queries: 0, movementRows: 0, raw: [] });
+  };
+
+  /** Detiene la próxima escritura del rastro (la descarga se queda «en curso») hasta llamar a `release`. */
+  const holdNextAudit = (fail = false) => {
+    const audit = h.app.get(AuditService);
+    const real = audit.log.bind(audit);
+    let release!: () => void;
+    let arrived!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const inside = new Promise<void>((r) => (arrived = r));
+    const spy = jest.spyOn(audit, 'log').mockImplementationOnce(async (entry) => {
+      arrived();
+      await gate;
+      if (fail) throw new Error('sin bitácora');
+      return real(entry);
+    });
+    return { release, inside, spy };
+  };
+  const q = () => `?folio=${folio('A')}`;
+
+  it('BI-13: la 2.ª simultánea ⇒ 429 EXPORT_BUSY sin leer ni dejar rastro; terminada la 1.ª ⇒ 200', async () => {
+    const hold = holdNextAudit();
+    try {
+      const first = download(q());
+      await hold.inside;
+      const before = await exportsLogged();
+      startProbe();
+      const second = await download(q());
+      probe.on = false;
+      expect(second.status).toBe(429);
+      expect(second.body).toEqual({ error: { code: 'EXPORT_BUSY', message: expect.any(String), details: { retryAfterSeconds: 10 } } });
+      expect(second.headers['retry-after']).toBe('10');
+      expect(second.headers['content-disposition']).toBeUndefined();
+      expect(probe.queries).toBe(0);
+      expect(hold.spy).toHaveBeenCalledTimes(1);
+      expect(await exportsLogged()).toBe(before);
+      // Lo inválido sigue siendo 400 aun con el turno tomado.
+      expect((await download('')).status).toBe(400);
+      hold.release();
+      expect((await first).status).toBe(200);
+      expect((await download(q())).status).toBe(200);
+    } finally {
+      hold.release();
+      hold.spy.mockRestore();
+    }
+  });
+
+  it('BI-13: si la 1.ª falla (500 o 422) el turno se suelta', async () => {
+    const hold = holdNextAudit(true);
+    try {
+      const first = download(q());
+      await hold.inside;
+      expect((await download(q())).status).toBe(429);
+      hold.release();
+      expect((await first).status).toBe(500);
+      expect((await download(q())).status).toBe(200);
+    } finally {
+      hold.release();
+      hold.spy.mockRestore();
+    }
+  });
+
+  it('BI-13: cortar la conexión no abre otro turno mientras la 1.ª sigue trabajando, y luego no queda tomado', async () => {
+    const hold = holdNextAudit();
+    try {
+      const base = (h as unknown as { baseUrl: string }).baseUrl;
+      const req = http.get(`${base}/admin/reports/inventory-log.csv${q()}`, { headers: { authorization: `Bearer ${admin}` } });
+      req.on('error', () => undefined);
+      await hold.inside;
+      req.destroy();
+      await new Promise((r) => setTimeout(r, 100));
+      expect((await download(q())).status).toBe(429);
+      hold.release();
+      await new Promise((r) => setTimeout(r, 100));
+      expect((await download(q())).status).toBe(200);
+    } finally {
+      hold.release();
+      hold.spy.mockRestore();
+    }
+  });
+
+  it('BI-14: de 100 movimientos fuera del rango se lee 1', async () => {
+    const old = await mkItem('OLD', await mkCard(`Zzvieja${L}`, '1'), {}, []);
+    await h.prisma.inventoryMovement.createMany({
+      data: Array.from({ length: 100 }, (_, i) => ({ itemId: old.id, reason: i ? ('move' as const) : ('alta' as const), createdAt: new Date(Date.UTC(2020, 0, 1, 12, i)) })),
+    });
+    await h.prisma.inventoryMovement.create({ data: { itemId: old.id, reason: 'move', createdAt: at('2022-06-15T18:00:00Z') } });
+    startProbe();
+    const rows = await rowsOf(`?folio=${folio('OLD')}&from=2022-06-15&to=2022-06-15`);
+    probe.on = false;
+    expect(rows.map((r) => [r.Movimiento, r['Cómo se dio de alta']])).toEqual([['Cambio de lugar', 'Alta manual o por lote']]);
+    expect(probe.movementRows).toBe(1); // el del rango
+    expect(probe.raw).toEqual([1]); // y SOLO el primero de la historia
+  });
+
+  it('BI-14: 20,001 líneas de pedido (propias y sustituidas) o de envío ⇒ 422 sin archivo ni rastro', async () => {
+    const card = await mkCard(`Zzlineas${L}`, '1');
+    const item = await mkItem('LIN', card);
+    const other = await mkItem('LIN2', card);
+    const order = await h.prisma.order.create({
+      data: { userId: clientId, orderNumber: `TCG-BIT-${RUN}-L`, status: 'pending', priceConvention: 'IVA_INCLUSIVE', feeConvention: 'FEE_ON_TOP', subtotalCents: 1, processingFeeCents: 0, ivaCents: 0, totalCents: 1 } as never,
+    });
+    orderIds.push(order.id);
+    const lines = (n: number, over: Record<string, unknown>) =>
+      h.prisma.orderItem.createMany({ data: Array.from({ length: n }, () => ({ orderId: order.id, inventoryItemId: item.id, cardSnapshot: {}, unitPriceCents: 1, ...over })) });
+    await lines(10_000, {});
+    await lines(10_001, { inventoryItemId: other.id, replacedInventoryItemId: item.id });
+    const tooLarge = async () => {
+      const before = await exportsLogged();
+      startProbe();
+      const r = await download(`?folio=${folio('LIN')}`);
+      probe.on = false;
+      expect(r.status).toBe(422);
+      expect((r.body as any).error).toMatchObject({ code: 'EXPORT_TOO_LARGE', details: { limit: 20000 } });
+      expect(r.headers['content-disposition']).toBeUndefined();
+      expect(probe.movementRows).toBe(0);
+      expect(await exportsLogged()).toBe(before);
+    };
+    await tooLarge();
+    await h.prisma.orderItem.deleteMany({ where: { orderId: order.id } });
+    const shipment = await h.prisma.shipmentRequest.create({
+      data: { userId: clientId, status: 'cancelado', addressSnapshot: {}, shippingFeeCents: 0, priceConvention: 'IVA_INCLUSIVE', feeConvention: 'FEE_ON_TOP' } as never,
+    });
+    await h.prisma.shipmentItem.createMany({ data: Array.from({ length: 20_001 }, () => ({ shipmentRequestId: shipment.id, inventoryItemId: item.id })) });
+    await tooLarge();
+    await h.prisma.shipmentRequest.delete({ where: { id: shipment.id } });
+    expect((await download(`?folio=${folio('LIN')}`)).status).toBe(200);
+  }, 120_000);
+
+  it('BI-15: caracteres de control en card/folio y años fuera de 2000–2099 ⇒ 400, nunca 500', async () => {
+    for (const query of ['?card=ab%00', '?card=%00%00', '?folio=%00', '?folio=INV%001', '?card=chespin&from=2026-01-01&to=9999-12-31', '?card=chespin&from=0001-01-01&to=2026-01-01', '?from=9999-12-31&to=9999-12-31', '?folio=x&from=1999-12-31&to=2000-01-01']) {
+      const r = await download(query);
+      expect([query, r.status, (r.body as any)?.error?.code]).toEqual([query, 400, 'VALIDATION_ERROR']);
+    }
+  });
+
+  it('BI-8: la sexta descarga en un minuto ⇒ 429, aun rotando X-Forwarded-For', async () => {
     const prev = process.env.E2E_ENABLE_THROTTLER;
     process.env.E2E_ENABLE_THROTTLER = 'true';
     try {
       const statuses: number[] = [];
-      for (let i = 0; i < 6; i++) statuses.push((await download(`?folio=${folio('A')}`)).status);
+      for (let i = 0; i < 6; i++) {
+        const r = await h.api('GET', `/admin/reports/inventory-log.csv?folio=${folio('A')}`, { token: admin, headers: { 'x-forwarded-for': `203.0.113.${i + 1}` } });
+        statuses.push(r.status);
+        // El 429 del límite por minuto NO es `EXPORT_BUSY`: el panel solo reintenta ése.
+        if (r.status === 429) expect((r.body as any).error.code).toBe('RATE_LIMITED');
+      }
       expect(statuses).toEqual([200, 200, 200, 200, 200, 429]);
     } finally {
       if (prev === undefined) delete process.env.E2E_ENABLE_THROTTLER;

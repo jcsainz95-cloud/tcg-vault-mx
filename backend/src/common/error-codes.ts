@@ -6,6 +6,8 @@ export const ErrorCode = {
   VALIDATION_ERROR: 'VALIDATION_ERROR',
   // §BITACORA (API_CONTRACT_BITACORA §2): la descarga pasa de 20,000 filas. 422; nunca se recorta.
   EXPORT_TOO_LARGE: 'EXPORT_TOO_LARGE',
+  // §BITACORA «Un turno»: ya hay una descarga del historial en curso en el proceso. 429 + `Retry-After: 10`.
+  EXPORT_BUSY: 'EXPORT_BUSY',
   UNAUTHENTICATED: 'UNAUTHENTICATED',
   FORBIDDEN: 'FORBIDDEN',
   NOT_FOUND: 'NOT_FOUND',

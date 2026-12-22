@@ -77,6 +77,19 @@ describe('BI-9 — validación de parámetros', () => {
     bad({ card: ['ab', 'cd'] }, 'card');
     bad({ folio: 'x'.repeat(65) }, 'folio');
   });
+  it('BI-15: caracteres de control en card o folio ⇒ 400 con su campo', () => {
+    for (const ch of ['\u0000', '\u0007', '\n', '\u007f', '\u0085']) {
+      bad({ card: `ab${ch}cd` }, 'card');
+      bad({ folio: `INV${ch}1` }, 'folio');
+    }
+    bad({ folio: '\u0000' }, 'folio');
+  });
+  it('BI-15: años fuera de 2000–2099 ⇒ 400', () => {
+    bad({ from: '1999-12-31', to: '2026-01-01', card: 'ab' }, 'from');
+    bad({ from: '2026-01-01', to: '2100-01-01', card: 'ab' }, 'to');
+    bad({ from: '9999-12-31', to: '9999-12-31' }, 'from');
+    expect(parseInventoryLogQuery({ from: '2000-01-01', to: '2099-12-31', card: 'ab' })).toEqual({ from: '2000-01-01', to: '2099-12-31', card: 'ab' });
+  });
 });
 
 describe('BI-3 — «Cómo se dio de alta», primera regla que aplique', () => {
@@ -281,18 +294,22 @@ describe('BI-7 — fórmulas neutralizadas', () => {
 });
 
 describe('servicio — 422, rastro obligatorio y nombre del archivo', () => {
-  const prismaStub = (movements: number, orphans = 0) => {
+  const prismaStub = (movements: number, orphans = 0, orderLines = 0, shipmentLines = 0) => {
     const findMany = jest.fn(async () => []);
+    const groupBy = jest.fn(async () => []);
+    const queryRaw = jest.fn(async () => []);
     return {
-      inventoryMovement: { count: jest.fn(async () => movements), findMany },
+      inventoryMovement: { count: jest.fn(async () => movements), findMany, groupBy },
       inventoryItem: { count: jest.fn(async () => orphans), findMany },
       vaultLocation: { findMany },
       sellRequestItem: { findMany },
       supplyPurchase: { findMany },
-      orderItem: { findMany },
-      shipmentItem: { findMany },
+      orderItem: { count: jest.fn(async () => orderLines), findMany },
+      shipmentItem: { count: jest.fn(async () => shipmentLines), findMany },
       user: { findMany },
+      $queryRaw: queryRaw,
       _findMany: findMany,
+      _queryRaw: queryRaw,
     };
   };
   const actor = { id: 'adm', role: Role.super_admin };
@@ -307,6 +324,45 @@ describe('servicio — 422, rastro obligatorio y nombre del archivo', () => {
     expect(INVENTORY_LOG_MAX_ROWS).toBe(20_000);
     const ok = new InventoryLogService(prismaStub(20_000) as never, audit as never);
     await expect(ok.export({ card: 'chespin' }, actor)).resolves.toBeDefined();
+  });
+
+  it.each([
+    ['líneas de pedido', 10_001, 0], // propias + sustituidas = 20,002
+    ['líneas de envío', 0, 20_001],
+  ])('BI-14: más de 20,000 %s ⇒ 422 sin leer ni dejar rastro', async (_n, orderLines, shipmentLines) => {
+    const prisma = prismaStub(1, 0, orderLines, shipmentLines);
+    const audit = { log: jest.fn(async () => undefined) };
+    const svc = new InventoryLogService(prisma as never, audit as never);
+    await expect(svc.export({ card: 'chespin' }, actor)).rejects.toMatchObject({ code: 'EXPORT_TOO_LARGE', status: 422 });
+    expect(prisma._findMany).toHaveBeenCalledTimes(1); // solo los ids de las piezas sin movimientos
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('BI-14: con fechas el primer movimiento se pide con DISTINCT ON parametrizado; sin fechas no se relee', async () => {
+    const prisma = prismaStub(1);
+    const svc = new InventoryLogService(prisma as never, { log: jest.fn() } as never);
+    await svc.export({ card: 'chespin' }, actor);
+    expect(prisma._queryRaw).not.toHaveBeenCalled();
+    await svc.export({ card: 'chespin', from: '2026-12-01', to: '2026-12-02' }, actor);
+    expect(prisma._queryRaw).toHaveBeenCalledTimes(1);
+    const [strings, ids] = prisma._queryRaw.mock.calls[0] as unknown as [readonly string[], string[]];
+    expect(strings.join('?')).toContain('DISTINCT ON ("itemId")');
+    expect(strings.join('?')).toContain('ANY(?::text[])');
+    expect(Array.isArray(ids)).toBe(true);
+  });
+
+  it('BI-13: un solo turno; soltar es idempotente y un turno viejo no libera al nuevo', () => {
+    const svc = new InventoryLogService(prismaStub(0) as never, { log: jest.fn() } as never);
+    const first = svc.acquireTurn();
+    expect(first).toEqual(expect.any(Function));
+    expect(svc.acquireTurn()).toBeNull();
+    first!();
+    const second = svc.acquireTurn();
+    expect(second).toEqual(expect.any(Function));
+    first!();
+    expect(svc.acquireTurn()).toBeNull();
+    second!();
+    expect(svc.acquireTurn()).not.toBeNull();
   });
 
   it('BI-10: deja inventory.log_exported; si la escritura falla no hay archivo', async () => {
