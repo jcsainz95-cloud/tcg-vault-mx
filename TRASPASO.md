@@ -57,7 +57,10 @@ que traer esta rama).
 - **CHESPIN, 18:21–18:31 UTC (HECHOS:617): el otro chat del dueño (`session_01S6V7FyekCda6RKDvghdmW8`) mandó folios: INV-002497 (buylist, 1 dic,
   sin ubicación, pedido TCG-000046) e INV-002719 (folio posterior, cajón C01-F01-S01, pedido TCG-000033, retirada). Hipótesis principal: misma
   [19:03 UTC: EL DUEÑO RESPONDIÓ «No las subo» ⇒ NO fue un alta a mano; quedan sin medir: subir cantidad en el binder (`adjustment`), foto,
-  lote, tienda aliada u otra línea de compra. No volver a preguntárselo; esperar el historial de INV-002719 o la descarga de §BITACORA.]
+  lote, tienda aliada u otra línea de compra. No volver a preguntárselo. CORRECCIÓN 19:10 UTC: el panel de hoy NO enseña el historial de una
+  pieza de cliente (`M1View.tsx:165-183`: «Buscar por folio» le abre la ficha corta; `ItemDetailModal` solo sale de listas de la tienda) ⇒ la
+  captura de INV-002719 que pedí al otro chat NO existe; avisado ese chat. El dato saldrá con la descarga de §BITACORA lote 1 (incluye piezas
+  de clientes) o con `FOLIO-FICHA`. Por eso §BITACORA lote 1 va ANTES que §LECTURA-2 A en la cola (LECTURA además está en corrección).]
   carta física registrada dos veces. Le RESPONDÍ a ese chat (≈18:30 UTC) qué captura hace falta (historial de INV-002719 desde la lista) y que
   «Exportar inventario» no trae piezas de clientes. Su «si pásalo tabien» vino sin el mensaje al que respondía: PREGUNTADO al dueño aquí si
   quiere que «Buscar por folio» muestre origen e historial (PENDIENTES `FOLIO-FICHA`). **RESPONDIÓ ≈18:56 UTC, literal: «Agregar historial»
@@ -313,7 +316,7 @@ pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
 
 ## 4 · Pendientes del dueño
-**Doble venta del Chespin: captura del historial de la pieza vendida el 21 y decir si tiene las cartas (Chespin 058, Nidorina 101, Alolan Exeggutor 094); si sube también a mano al binder las cartas que llegan de una compra a cliente (preguntado dos veces, sin respuesta).** **Botón de la PR #209 (en verde 103/103 desde las 18:43 UTC).** Ya decididos hoy: descarga de la bitácora («Preparar descarga») y «Buscar por folio» con historial («Agregar historial»). Piso general de precio (el de decks ya lo fijó en MX$23; sus tres preguntas valen por defecto, §1); las dos preguntas de §BOVEDA-DIRECCION (§1); si a quien recoge en persona se le pide también dirección (rige que sí, §1); confirmar en el binder la carta 192 de Obsidian Flames. Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
+**Doble venta del Chespin: decir si tiene las cartas (Chespin 058, Nidorina 101, Alolan Exeggutor 094); el historial de INV-002719 NO se puede ver hoy en el panel (saldrá con la descarga); si sube también a mano al binder las cartas que llegan de una compra a cliente (preguntado dos veces, sin respuesta).** **Botón de la PR #209 (en verde 103/103 desde las 18:43 UTC).** Ya decididos hoy: descarga de la bitácora («Preparar descarga») y «Buscar por folio» con historial («Agregar historial»). Piso general de precio (el de decks ya lo fijó en MX$23; sus tres preguntas valen por defecto, §1); las dos preguntas de §BOVEDA-DIRECCION (§1); si a quien recoge en persona se le pide también dirección (rige que sí, §1); confirmar en el binder la carta 192 de Obsidian Flames. Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
 `…_MARKETPLACE_INVENTARIO.md` §7 y `…_PANEL.md` §4 (bandeja); las tres del seguro (valen por defecto); confirmar que el interruptor de
 «Precios con evidencia» dice «Vigilando»; `listado`/`alto`; contador, abogado y lista de ≥ 15 proveedores;
 revisar «Saldos a favor SPEI» y probar Recoger en Lak en producción; agrandar el disco de Postgres en Railway.
