@@ -20,6 +20,7 @@ import { MarketingAccessLogService } from '../../src/modules/marketing/marketing
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { ConfigService } from '@nestjs/config';
 import { CAPI_TOKEN, GA4_SECRET, SECRET_ENV_NAMES } from '../helpers/measurement-fixtures';
+import { seedUsableAddress } from './helpers/usable-address';
 
 const RUN = Date.now().toString(36);
 const PREFIX = `E2E-MKT2-${RUN}-`;
@@ -66,6 +67,7 @@ async function boot(env: Record<string, string | undefined>): Promise<World> {
     create: { email, passwordHash: seed.passwordHash, name: 'E2E MKT2', firstName: 'Carla', lastName: 'Fuentes', role: 'customer', locale: 'es', phone: seed.phone, emailVerified: true },
     update: { emailVerified: true, status: 'active' },
   });
+  await seedUsableAddress(h.prisma, u.id);
   const token = await h.login(email, E2E_USERS.customer.password);
   const template = await h.prisma.inventoryItem.findUniqueOrThrow({ where: { folio: E2E_FOLIOS.listedCharizard } });
   return { h, http, token, userId: u.id, template };

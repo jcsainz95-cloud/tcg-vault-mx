@@ -67,6 +67,7 @@ import { accountAccessoryResponse, hasAccessoryCart, ownAccessoryOrderIds, ownAc
 import { frozenPieceDiscountsOf, orderDiscountOf, sameCodeAsOrder } from '../discounts/redemption';
 import { representableOrThrow as representableOrThrowPure } from './representable';
 import { normalizeEmail } from './guest-privacy';
+import { assertVaultPurchaseAddress } from './vault-address';
 import { accessoryReservedDrift, expiredAccessoryOrderIds, releaseAccessoryReservations, renewAccessoryReservations } from './accessory-stock';
 import {
   computeCartBreakdown,
@@ -1877,6 +1878,8 @@ export class OrdersService {
     if (opts.fulfillment === 'pickup_lak') {
       throw BusinessException.validation('VALIDATION_ERROR', 'In-person pickup is only available for home purchases, not for the vault', { field: 'fulfillment' });
     }
+    // 💰 §BOVEDA-DIRECCION (§2): antes de CUALQUIER efecto (intento de código, reserva, sustitución, `nextval`, PaymentIntent).
+    await assertVaultPurchaseAddress(this.prisma, userId);
     // §SPEI: `409 SPEI_UNAVAILABLE` ANTES de tocar nada; plazo e IP-hash para la reserva extendida y el límite anti-abuso.
     const speiPrep = await this.prepareSpei(opts.paymentMethod, opts.ip);
     const speiEmail = speiPrep ? ((await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } }))?.email ?? null) : null;

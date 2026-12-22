@@ -18,6 +18,7 @@ import { CaptureMail, ManualSpendClock } from './spend-db';
 import { AuthService } from '../../../src/modules/auth/auth.service';
 import { MAIL_PORT } from '../../../src/modules/mail/mail.port';
 import { E2E_USERS } from '../../../prisma/e2e-fixtures';
+import { seedUsableAddress } from './usable-address';
 
 export { CaptureMail, ManualSpendClock };
 
@@ -124,6 +125,7 @@ export async function createWshWorld(): Promise<WshWorld> {
           locale: opts.locale ?? 'es',
         },
       });
+      await seedUsableAddress(h.prisma, u.id); // §BOVEDA-DIRECCION: comprar a bóveda la exige
       const { accessToken } = await auth.issueTokens(u);
       return { id: u.id, email, token: accessToken };
     },

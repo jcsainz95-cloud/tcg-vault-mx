@@ -34,6 +34,7 @@ import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.po
 import { GoogleTokenVerifier, GoogleIdentity } from '../../src/modules/auth/google-token-verifier';
 import { authBackgroundIdle, issueAuthToken } from './helpers/auth-tokens';
 import { AuthService } from '../../src/modules/auth/auth.service';
+import { seedUsableAddress } from './helpers/usable-address';
 
 const RUN = `${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
 const PASSWORD = 'Termina123!';
@@ -301,6 +302,7 @@ describe('CTA · cuenta con solo el correo y «Termina tu cuenta» (§CTA.9)', (
     });
     pieces.push(piece.id);
     const pi0 = h.stripe.createdIntents.length;
+    await seedUsableAddress(h.prisma, p.id); // §BOVEDA-DIRECCION
     const s = await h.api('POST', '/checkout/session', { token: p.access, json: { inventoryItemIds: [piece.id] } });
     expect([s.status, s.text]).toEqual([201, s.text]);
     expect(h.stripe.createdIntents.length).toBe(pi0 + 1);

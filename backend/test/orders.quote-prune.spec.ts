@@ -5,6 +5,7 @@ import { PricingService } from '../src/modules/pricing/pricing.service';
 import { computeCartBreakdown } from '../src/common/money';
 import { DEFAULT_PRICING_CURVE, DEFAULT_SALE_PREMIUM_FLOOR_POLICY } from '../src/common/pricing-curve';
 import { ivaDialsStub } from './helpers/iva-dials';
+import { usableAddressDelegate } from './helpers/usable-address';
 
 const FEE = { stripePct: 0.036, stripeFixedCents: 300, stripeFeeIvaPct: 0.16 };
 const IVA = 16;
@@ -42,6 +43,8 @@ describe('OrdersService — quote con poda por ítem (v1.21.3-quote-prune)', () 
       // v1.68 (§4-R.2): puerta por cliente (advisory lock); el pre-scan de reservas propias
       // (`status:'reserved'`) no encuentra nada en este fixture.
       $executeRaw: jest.fn(async () => 1),
+      // §BOVEDA-DIRECCION: comprar a bóveda exige una dirección utilizable.
+      address: usableAddressDelegate(),
       inventoryItem: {
         findMany: jest.fn(async ({ where }: any) =>
           where.status === 'reserved'

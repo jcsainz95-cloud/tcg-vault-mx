@@ -6,6 +6,7 @@ import { StripeService } from '../src/modules/payments/stripe.service';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
 import { BusinessException } from '../src/common/business.exception';
 import { ivaDialsStub } from './helpers/iva-dials';
+import { usableAddressDelegate } from './helpers/usable-address';
 
 /**
  * Fix correctness #1: la reserva de checkout debe ser ATÓMICA (pieza única). Dos
@@ -27,6 +28,8 @@ describe('OrdersService.createSession — reserva atómica (fix #1)', () => {
     const prisma: any = {
       // v1.68 (§4-R.2): puerta por cliente (advisory lock) + pre-scan de reservas propias (vacío).
       $executeRaw: jest.fn(async () => 1),
+      // §BOVEDA-DIRECCION: comprar a bóveda exige una dirección utilizable.
+      address: usableAddressDelegate(),
       inventoryItem: {
         findMany: jest.fn(async ({ where }: any) => (where?.status === 'reserved' ? [] : [item])),
         // updateMany atómico: solo "gana" si el item sigue disponible; luego lo marca tomado.
@@ -118,6 +121,8 @@ describe('OrdersService.createSession — rollback del PaymentIntent (A2 / BE-7)
     const prisma: any = {
       // v1.68 (§4-R.2): puerta por cliente (advisory lock) + pre-scan de reservas propias (vacío).
       $executeRaw: jest.fn(async () => 1),
+      // §BOVEDA-DIRECCION: comprar a bóveda exige una dirección utilizable.
+      address: usableAddressDelegate(),
       inventoryItem: {
         findMany: jest.fn(async ({ where }: any) => (where?.status === 'reserved' ? [] : [item])),
         updateMany: jest.fn(async ({ where, data }: any) => {

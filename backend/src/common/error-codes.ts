@@ -906,7 +906,9 @@ export const ErrorCode = {
   // mano se acepta). `POSTAL_CODE_UNKNOWN` queda SOLO como el `404` de `GET /geo/postal-codes/:cp` (ningún verbo de
   // escritura lo emite). `details: { postalCode }`.
   POSTAL_CODE_UNKNOWN: 'POSTAL_CODE_UNKNOWN',
-  // 422 — retiro con una dirección de la libreta `complete=false`. `details: { addressId, missing }`.
+  // 422 — §BOVEDA-DIRECCION: comprar a bóveda sin ninguna dirección MX en la libreta. `details: { field: 'address' }`.
+  ADDRESS_REQUIRED: 'ADDRESS_REQUIRED',
+  // 422 — retiro (y compra a bóveda, §BOVEDA-DIRECCION) con una dirección de la libreta `complete=false`. `details: { addressId, missing }`.
   ADDRESS_INCOMPLETE: 'ADDRESS_INCOMPLETE',
   // 409 — corregir la dirección (u otro verbo de guía) de un envío que ya tiene guía. `details: { labelSource }`.
   SHIPMENT_ALREADY_LABELED: 'SHIPMENT_ALREADY_LABELED',

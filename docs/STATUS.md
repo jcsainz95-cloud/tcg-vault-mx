@@ -112,12 +112,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-21 · §PROMO-NOMBRE (palabra del nombre propio ya no es «promo») · local, sin push · pendiente gate qa + seguridad-lead
-- Regla (`tcgcsv-singles.provider.ts`): «promo/prerelease» marcan en cualquier posición; «staff/league/jumbo» solo entre `()`/`[]` (también sin cerrar) o tras « - ». Medido sobre 28,254 sueltas: cambian 5 (509784, 662172, 693501, 226507 y 499857 «League Staff» de Professor Program Promos, sin efecto: ningún set local lo recorre con este clasificador); 0 de los 924.
-- Lo guardado: `PromoNameCorrectionService` (kind `promo→set_base`, acabados, bitácora `catalog.product_kind_corrected`, idempotente) corre dentro del job `pattern-reclassify`: al desplegar y 02:10 UTC. No toca productos con `sourceGroupId`, sets `tcgcsv:`/promos viejas ni cartas con otro producto de set.
-- Pruebas: `test/integration/promo-nombre.e2e-spec.ts` 3/3 (rojo con la regla vieja 3/3, sin el paso en el job 2/3); 15 suites de integración relacionadas 131/131; unit 11983/11983; lint y tsc limpios.
-- NO MEDIDO: producción (si hay piezas con `cardProductId` 509784/662172/693501/226507; cuánto cambia el precio publicado de la pieza normal en venta). `docs/ARCHITECTURE.md` no menciona el paso nuevo (arquitecto).
-- §BURBUJAS y SEGURO-DIN L1: sin cambios; siguen pendientes del gate qa + seguridad-lead.
+## Backend (backend) — 2026-12-22 · §BOVEDA-DIRECCION (`API_CONTRACT_BOVEDA_DIRECCION.md`) · local, sin push · pendiente gate qa + seguridad-lead
+- `orders/vault-address.ts` en `createSession`, tras el rechazo de `pickup_lak` y antes de cualquier efecto: `422 ADDRESS_REQUIRED` (nuevo) / `RECIPIENT_NAME_REQUIRED` / `ADDRESS_INCOMPLETE`. Reglas compartidas con el retiro (`users/address-rules.ts`; `shipments` las llama). Sin migración, dial ni job; importes y `shippingAddressSnapshot` sin cambio.
+- Medido: unit 11995/11995; `boveda-direccion.e2e-spec.ts` 22/22 (sin la regla: rojas 15/22, las 7 verdes son caminos que no la exigen); `orders.vault-address.spec.ts` 11/11 (sin la llamada 3 rojas); 38 suites de checkout 693 + 2 saltadas de 695 (antes de sembrar: 206 rojas en 23); envíos (3 suites) 67/67; lint, tsc y build limpios.
+- Pruebas existentes: dirección sembrada en 11 suites + 2 mundos compartidos (`boveda-acc-db`, `wishlist-db`) con `test/integration/helpers/usable-address.ts`, y 2 unitarias.
+- Contrato (arquitecto): el §2 llama «400» al rechazo de `pickup_lak`; el servidor responde `422 VALIDATION_ERROR` desde antes de este lote (no se tocó).
+- NO MEDIDO: integración completa; carrera borrar↔pagar en el orden «borra antes de leer» (20/20 rondas leyeron antes).
+- §PROMO-NOMBRE: sin cambios; sigue pendiente del gate.
 
 ## Frontend (frontend) — 2026-12-22 · §BOVEDA-DIRECCION (dirección al comprar a bóveda) · local, sin push · pendiente gate qa + seguridad-lead
 - `checkout/VaultAddressSection.tsx` («Tu dirección» en `CheckoutView` con cuenta): sin dirección MX alta en la página; incompleta o sin destinatario «Completar dirección»; utilizable resumen + enlace a `/account#addresses`. «Pagar» apagado con motivo (`aria-describedby`; en móvil, en la barra con salida al formulario). Los tres `422` se pintan ahí y releen la libreta. Invitado sin cambio. Claves `checkout.address.*` (10, ES/EN).
