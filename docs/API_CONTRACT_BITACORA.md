@@ -2,7 +2,7 @@
 
 ## 0. Partición
 - **Lote 1 (este anexo):** movimientos de inventario con el origen resuelto. Responde el caso Chespin.
-- **Lote 2 (sin diseñar):** bitácora de acciones (`AuditLog`). Va aparte: cientos de puntos la escriben con JSON libre y su lista blanca de datos se diseña por sí sola.
+- **Lote 2 (sin diseñar):** bitácora de acciones (`AuditLog`). Su JSON libre exige lista blanca propia.
 
 ## 1. Reglas
 1. Solo lectura de datos; solo `super_admin`. Sin cambio de `schema.prisma`, sin índices nuevos, sin jobs ni proveedores: se genera al pedirla.
@@ -40,6 +40,7 @@ Una fila por movimiento, por fecha ascendente y luego folio. Una pieza que cumpl
 | `Acabado` · `Idioma` · `Condición` | etiquetas del panel; gradeada: `PSA 10`; sellado: su condición |
 | `Dueño` | `Tienda` / `Cliente` |
 | `Estado actual` | etiqueta del panel |
+| `Ubicación actual` | etiqueta del cajón o `Sin ubicación` |
 | `Fecha de alta` | `YYYY-MM-DD HH:mm:ss` CDMX |
 | `Cómo se dio de alta` | primera regla que aplique, abajo |
 | `Dada de alta por` | actor del primer movimiento |
@@ -50,6 +51,7 @@ Una fila por movimiento, por fecha ascendente y luego folio. Una pieza que cumpl
 | `Fecha` · `Hora (CDMX)` | del movimiento |
 | `Movimiento` | tabla abajo |
 | `Estado anterior` · `Estado nuevo` | etiqueta del panel; vacío si no consta |
+| `Ubicación anterior` · `Ubicación nueva` | etiqueta del cajón (`from/toLocationId`); vacío si no consta |
 | `Quién` · `Rol` | personal: nombre y `Súper-admin`/`Operador`; cliente: `Cliente`; tienda aliada: `Tienda aliada`; sin actor: `Sistema` |
 
 **Cómo se dio de alta:** (1) tiene `sourceSellRequestItemId` → `Compra a cliente (buylist)`; (2) `supplyPurchaseId` → `Compra a tienda aliada`; primer movimiento (3) `adjustment` → `Encontrada en el binder`; (4) `settle` → `Creada al asignar un pedido pagado sin pieza`; (5) `source='photo'` → `Alta por foto`; (6) `alta` → `Alta manual o por lote`; (7) `Sin registro`.
@@ -58,7 +60,7 @@ Una fila por movimiento, por fecha ascendente y luego folio. Una pieza que cumpl
 
 **Movimiento:** alta Alta · move Cambio de lugar · sale Venta (salida de envío) · settle Venta cobrada · chargeback_return Regresó por contracargo · withdrawal Retiro de bóveda · lost Perdida · damaged Dañada · buylist_convert Entró por compra a cliente · adjustment Ajuste de inventario · replacement Reposición · refund_return Regresó por reembolso · refund_release Liberada por reembolso.
 
-Los enums se traducen con `Record` exhaustivo: un valor nuevo sin etiqueta rompe el build.
+Enums con `Record` exhaustivo: sin etiqueta, no compila.
 
 ## 4. Panel
 Solo lo ve `super_admin`.
@@ -78,18 +80,15 @@ Solo lo ve `super_admin`.
 - **BI-9** Sin filtros, 93 días o `from`>`to`: 400. 20,001 filas: 422 y ningún archivo.
 - **BI-10** Cada descarga deja una fila `inventory.log_exported`; si esa escritura falla no se entrega archivo.
 - **BI-11** Columnas y orden exactos de §3; ninguna consulta por fila (número de consultas constante).
+- **BI-12** Una pieza de buylist sin cajón sale `Sin ubicación`; un cambio de lugar muestra ambas etiquetas.
 
 ## 6. Tareas
-- **backend:** endpoint, consultas en bloque, etiquetas, `EXPORT_TOO_LARGE`, BI-1 a BI-11.
+- **backend:** endpoint, consultas en bloque, etiquetas, `EXPORT_TOO_LARGE`, BI-1 a BI-12.
 - **frontend:** tarjeta, botón del detalle, i18n ES/EN, errores; comprobar que Compras a clientes encuentra por id completo en la pestaña indicada.
-- **devops:** nada (el tope por líneas de `check-doc-size.sh` ya cubre este anexo).
+- **devops:** nada.
 
 ## 7. Fuera
 Lote 2 (`AuditLog`); arreglar la doble venta (`INV-CHESPIN-2`); §LECTURA-2; SPEI; accesorios; costos.
 
 ## 8. Preguntas al dueño (no bloquean)
-| Pregunta | Si no contesta |
-|---|---|
-| ¿Primero el historial de piezas y después la bitácora de acciones? | Sí |
-| ¿Sale el nombre de tu personal? | Sí, con su rol |
-| ¿El operador también puede descargarlo? | No |
+Si no contesta: ¿primero piezas y después acciones? sí · ¿sale el nombre del personal? sí, con su rol · ¿descarga el operador? no.
