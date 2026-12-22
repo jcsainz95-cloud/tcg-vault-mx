@@ -8,7 +8,11 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **§BOVEDA-DIRECCION: PR 208 VERDE EN `e21c7725` (103/103); SE SUBIERON NOTAS Y EL CI CORRE OTRA VEZ; ESPERA EL BOTÓN DEL DUEÑO (HECHOS:597 y 605-607).** Comprar a bóveda exigirá una dirección
+- **RAMAS (dueño 2026-12-22 15:03 UTC, HECHOS:608): la PR 208 NO se toca (rama `claude/exciting-mayer-kcarzm`, cabeza `818c254f`, verde 103/103 a las
+  10:51 UTC, espera su botón). Se trabaja en ramas APARTE y apiladas, una por lote: `claude/contacto-lote1` (desde `818c254f`) = §CONTACTO lote 1;
+  la siguiente nace de la cabeza final de la anterior. Cada PR a `production` se abre cuando la anterior ya se fusionó (así enseña solo su lote).
+  Publicar, interruptores, precios y dinero: del dueño.** Máximo dos agentes pesados a la vez (4 CPU, 15 GB).
+- **§BOVEDA-DIRECCION: PR 208 VERDE (103/103 sobre `818c254f`, 10:51 UTC); ESPERA EL BOTÓN DEL DUEÑO (HECHOS:597 y 605-607).** Comprar a bóveda exigirá una dirección
   completa guardada: `docs/API_CONTRACT_BOVEDA_DIRECCION.md` (BD-1..10; `POST /checkout/session` ⇒ 422
   `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). Construido sobre `4ccc28e2`: **`backend` `94413dc1`** (25 archivos;
   unitaria 11995/11995, `boveda-direccion.e2e-spec.ts` 22/22; integración completa NO MEDIDA) y **`frontend`
