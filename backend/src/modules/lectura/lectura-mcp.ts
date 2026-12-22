@@ -5,6 +5,7 @@
  * propiedad extra o tipo erróneo ⇒ -32602. ⛔ Cero escritura, cero datos personales (las proyecciones son las de §LECTURA).
  */
 import { BusinessException } from '../../common/business.exception';
+import { INVENTARIO_CURSOR_MAX, INVENTARIO_ORDENES, INVENTARIO_TEXTO_MAX, INVENTARIO_TIPOS } from './lectura-inventario';
 import { PERIOD_KIND_VALUES, SALES_GROUP_BY_VALUES, SALES_PRESET_VALUES, SALES_TOP_SORT_VALUES } from '../sales-analytics/sales-period';
 
 export const MCP_SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
@@ -13,13 +14,13 @@ export const MCP_MAX_BODY_BYTES = 16 * 1024;
 /** Respuesta ≤ ~200 KB: si un rango la superara ⇒ `isError:true` pidiendo uno menor. */
 export const MCP_MAX_RESULT_BYTES = 200 * 1024;
 export const MCP_SERVER_NAME = 'tcg-hunt-lectura';
-export const MCP_SERVER_VERSION = '1.0.0';
-export const MCP_INSTRUCTIONS = 'Solo lectura de ventas y finanzas de TCG HUNT; dinero en centavos MXN; días de México; sin datos personales.';
+export const MCP_SERVER_VERSION = '1.1.0';
+export const MCP_INSTRUCTIONS = 'Solo lectura de ventas, finanzas e inventario de TCG HUNT; dinero en centavos MXN; días de México; sin datos personales.';
 
 export const JSONRPC = { PARSE: -32700, INVALID_REQUEST: -32600, METHOD_NOT_FOUND: -32601, INVALID_PARAMS: -32602, INTERNAL: -32603 } as const;
 
-export type ToolName = 'ventas' | 'finanzas' | 'mas_vendido';
-type ParamKind = 'string' | 'integer';
+export type ToolName = 'ventas' | 'finanzas' | 'mas_vendido' | 'inventario';
+type ParamKind = 'string' | 'integer' | 'boolean';
 interface ParamSpec {
   type: ParamKind;
   description: string;
@@ -27,6 +28,7 @@ interface ParamSpec {
   pattern?: string;
   minimum?: number;
   maximum?: number;
+  maxLength?: number;
 }
 interface ToolSpec {
   name: ToolName;
@@ -42,7 +44,7 @@ const PRESET: ParamSpec = { type: 'string', enum: SALES_PRESET_VALUES, descripti
 const TOP_SORT: ParamSpec = { type: 'string', enum: SALES_TOP_SORT_VALUES, description: 'Orden del más vendido: venta neta o piezas.' };
 const KIND: ParamSpec = { type: 'string', enum: PERIOD_KIND_VALUES, description: 'Tipo de periodo (para la comparación con el periodo anterior).' };
 
-/** Las 3 herramientas (LMCP-2). `description` es textual del contrato §4. */
+/** Las 4 herramientas (LMCP-2, §LECTURA-2 L2-2). Las tres primeras `description` son textuales del contrato §LECTURA-MCP §4. */
 export const TOOLS: readonly ToolSpec[] = [
   {
     name: 'ventas',
@@ -78,6 +80,22 @@ export const TOOLS: readonly ToolSpec[] = [
     },
     required: [],
   },
+  {
+    name: 'inventario',
+    description:
+      'Inventario de la tienda hoy, una fila por artículo idéntico: disponibles y apartadas, costo, precio de venta al cliente, valor a mercado y días en stock, con totales en la primera página. Montos en centavos MXN; null = no se sabe. Lo agotado no aparece y las piezas de clientes no son inventario. Sin datos de clientes.',
+    params: {
+      tipo: { type: 'string', enum: INVENTARIO_TIPOS, description: 'Todo, solo cartas (sin gradear y gradeadas) o solo sellado.' },
+      texto: { type: 'string', maxLength: INVENTARIO_TEXTO_MAX, description: 'Parte del nombre, del set o del número.' },
+      sinCosto: { type: 'boolean', description: 'Solo artículos con alguna pieza sin costo capturado.' },
+      diasMin: { type: 'integer', minimum: 0, maximum: 3650, description: 'Solo artículos cuya pieza más vieja lleva al menos estos días.' },
+      disponiblesMax: { type: 'integer', minimum: 0, maximum: 10000, description: 'Solo artículos con a lo más estas piezas disponibles (por reponer).' },
+      orden: { type: 'string', enum: INVENTARIO_ORDENES, description: 'dias (más viejo primero, por omisión), disponibles (menos primero), costo (mayor primero) o nombre.' },
+      limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Filas por página (1-100; por omisión 50).' },
+      cursor: { type: 'string', maxLength: INVENTARIO_CURSOR_MAX, description: 'El `siguienteCursor` de la página anterior, con el mismo orden y filtros.' },
+    },
+    required: [],
+  },
 ];
 
 const ANNOTATIONS = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -108,6 +126,7 @@ export function validateToolArgs(tool: ToolSpec, args: unknown): { ok: true; arg
     const v = a[k];
     if (v === undefined) continue;
     if (spec.type === 'string' && typeof v !== 'string') return { ok: false, message: `${k} must be a string` };
+    if (spec.type === 'boolean' && typeof v !== 'boolean') return { ok: false, message: `${k} must be a boolean` };
     if (spec.type === 'integer' && !(typeof v === 'number' && Number.isInteger(v))) return { ok: false, message: `${k} must be an integer` };
   }
   return { ok: true, args: a };
@@ -186,7 +205,8 @@ export async function handleMcpMessage(msg: unknown, deps: McpDeps, onInternal?:
           const out = await deps.callTool(tool.name, v.args);
           const text = JSON.stringify(out);
           if (Buffer.byteLength(text, 'utf8') > MCP_MAX_RESULT_BYTES) {
-            return { ...toolError(id, JSON.stringify({ code: 'VALIDATION_ERROR', message: 'result too large; ask for a shorter period' })), method, tool: tool.name };
+            const ask = tool.name === 'inventario' ? 'ask for a smaller limit' : 'ask for a shorter period';
+            return { ...toolError(id, JSON.stringify({ code: 'VALIDATION_ERROR', message: `result too large; ${ask}` })), method, tool: tool.name };
           }
           return { ...rpcResult(id, { content: [{ type: 'text', text }], isError: false }), method, tool: tool.name };
         } catch (e) {

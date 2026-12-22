@@ -13,6 +13,8 @@ import { setMcpHeaders, type McpHttpRequest } from './lectura-mcp.http';
 
 type Req = LecturaTokenRequest & McpHttpRequest;
 const str = (v: unknown) => v as string | undefined;
+/** `boolean`/`integer` ya validados en forma ⇒ el mismo texto que llegaría por REST (la validación de negocio es una sola). */
+const text = (v: unknown) => (v === undefined ? undefined : String(v));
 
 @Controller('lectura/mcp')
 @Public()
@@ -60,7 +62,12 @@ export class LecturaMcpController {
         return this.lectura.finanzas({ from: str(a.from), to: str(a.to), kind: str(a.kind) }, ctx);
       case 'mas_vendido':
         return this.lectura.masVendido(
-          { preset: str(a.preset), from: str(a.from), to: str(a.to), topSort: str(a.topSort), limit: a.limit === undefined ? undefined : String(a.limit) },
+          { preset: str(a.preset), from: str(a.from), to: str(a.to), topSort: str(a.topSort), limit: text(a.limit) },
+          ctx,
+        );
+      case 'inventario':
+        return this.lectura.inventario(
+          { tipo: str(a.tipo), texto: str(a.texto), sinCosto: text(a.sinCosto), diasMin: text(a.diasMin), disponiblesMax: text(a.disponiblesMax), orden: str(a.orden), limit: text(a.limit), cursor: str(a.cursor) },
           ctx,
         );
     }

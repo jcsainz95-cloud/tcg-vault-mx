@@ -4,6 +4,7 @@
  *   GET /lectura/ventas       → `SalesReportDTO` (el de `GET /admin/reports/sales`)
  *   GET /lectura/finanzas     → `{ pnl, fixedCosts }` (`GET /admin/finance/pnl` + desglose de gastos fijos, sin notas ni ids)
  *   GET /lectura/mas-vendido  → `{ period, sort, cards, sets, sealed }` (el bloque `top` de ventas, recortado a `limit`)
+ *   GET /lectura/inventario   → §LECTURA-2 lote A: solo inventario de la tienda (filas agrupadas y totales)
  *
  * `@Public()` (salta `JwtAuthGuard`) + `FinanceReaderTokenGuard` (token `finance-reader`; ni JWT ni marketing). ⛔ Ningún verbo de
  * escritura. Cada query se declara con `@Query('<nombre>')` (candado `C-EQ-1`). `no-store` + `noindex`.
@@ -59,5 +60,23 @@ export class LecturaController {
   ) {
     singleQuery(req.query);
     return this.lectura.masVendido({ preset, from, to, topSort, limit }, ctxOf(req));
+  }
+
+  @Get('inventario')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex')
+  inventario(
+    @Req() req: LecturaTokenRequest,
+    @Query('tipo') tipo?: string,
+    @Query('texto') texto?: string,
+    @Query('sinCosto') sinCosto?: string,
+    @Query('diasMin') diasMin?: string,
+    @Query('disponiblesMax') disponiblesMax?: string,
+    @Query('orden') orden?: string,
+    @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
+  ) {
+    singleQuery(req.query);
+    return this.lectura.inventario({ tipo, texto, sinCosto, diasMin, disponiblesMax, orden, limit, cursor }, ctxOf(req));
   }
 }

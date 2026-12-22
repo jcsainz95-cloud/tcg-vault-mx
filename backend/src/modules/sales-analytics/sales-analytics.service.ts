@@ -203,7 +203,8 @@ export class SalesAnalyticsService {
     return figures;
   }
 
-  async report(q: SalesQuery, now: Date): Promise<SalesReportDTO> {
+  /** `opts.topLimit` (§LECTURA-2 §7): tope interno de las tres listas de `top`; ⛔ no es parámetro HTTP del panel (def. 10). */
+  async report(q: SalesQuery, now: Date, opts: { topLimit?: number } = {}): Promise<SalesReportDTO> {
     const period = resolvePeriod(q, now);
     const [cur, prev, firstDay] = await Promise.all([
       this.bucketFigures(period.from, period.to, period.groupBy),
@@ -214,7 +215,7 @@ export class SalesAnalyticsService {
     const t = cur.totals;
     const p = prev.totals;
     const [items, customers] = await Promise.all([this.itemsOf(cur.orders), this.customers(cur.orders, period.from)]);
-    const top = this.top(cur.orders, items, period.topSort);
+    const top = this.top(cur.orders, items, period.topSort, opts.topLimit ?? TOP_LIMIT);
     const ppoDelta = delta(t.piecesPerOrder, p.piecesPerOrder);
     return {
       period: { preset: period.preset, kind: period.kind, from: period.from, to: period.to, days: period.days, timezone: 'America/Mexico_City', toDate: isToDate(period.kind, period.from, period.to) },
@@ -373,8 +374,8 @@ export class SalesAnalyticsService {
     return this.prisma.orderItem.findMany({ where: { orderId: { in: ids } }, select: ITEM_SELECT });
   }
 
-  /** 607 — lo más vendido (renglones de pedidos R-2 salvo los `refunded` de hoy), hasta 10 por lista. */
-  private top(orders: OrderRow[], all: ItemRow[], sort: SalesTopSort): SalesReportDTO['top'] {
+  /** 607 — lo más vendido (renglones de pedidos R-2 salvo los `refunded` de hoy), hasta `limit` por lista (10). */
+  private top(orders: OrderRow[], all: ItemRow[], sort: SalesTopSort, limit: number): SalesReportDTO['top'] {
     const refunded = new Set(orders.filter((o) => o.status === 'refunded').map((o) => o.id));
     const items = all.filter((it) => !refunded.has(it.orderId));
     const cards = new Map<string, TopCard>();
@@ -417,9 +418,9 @@ export class SalesAnalyticsService {
     };
     return {
       sort,
-      cards: [...cards.values()].sort(order<TopCard>((x) => `${x.name}|${x.finish}|${x.productType}`)).slice(0, TOP_LIMIT),
-      sets: [...sets.values()].sort(order<TopSet>((x) => x.setName)).slice(0, TOP_LIMIT),
-      sealed: [...sealed.values()].sort(order<TopSealed>((x) => x.name)).slice(0, TOP_LIMIT),
+      cards: [...cards.values()].sort(order<TopCard>((x) => `${x.name}|${x.finish}|${x.productType}`)).slice(0, limit),
+      sets: [...sets.values()].sort(order<TopSet>((x) => x.setName)).slice(0, limit),
+      sealed: [...sealed.values()].sort(order<TopSealed>((x) => x.name)).slice(0, limit),
     };
   }
 }
