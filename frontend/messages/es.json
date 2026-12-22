@@ -5084,7 +5084,8 @@
         "alertFilter": "Solo solicitudes con alerta en su guía",
         "openLabel": "Abrir la ventana de la guía",
         "options": "Opciones de guía",
-        "noOptions": "Sin compra de guía en línea para esta solicitud: captúrala a mano."
+        "noOptions": "Sin compra de guía en línea para esta solicitud: captúrala a mano.",
+        "releaseCheck": "Abre «Opciones de guía» para ver si puedes liberarla."
       },
       "declineAccepted": {
         "action": "Declinar",

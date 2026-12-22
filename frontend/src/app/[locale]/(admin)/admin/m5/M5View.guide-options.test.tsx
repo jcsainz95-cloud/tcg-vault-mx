@@ -160,6 +160,54 @@ describe('§M5-VIVAS regla 8 · detalle bajo demanda', () => {
     expect(await screen.findByText((m as Record<string, string>).noOptions)).toBeInTheDocument();
   });
 
+  it.each([
+    ['es', es, true],
+    ['es', es, false],
+    ['en', en, true],
+    ['en', en, false],
+  ] as const)('MV-12 (%s): `label_unknown` no dice quién libera hasta cargar el detalle (caso %#)', async (locale, m, canRelease) => {
+    const rows = [row(0, { inboundShipment: guide('LISTA-1', false) })]; // la lista SIEMPRE manda `canRelease:false`
+    list(() => rows);
+    let answer!: (r: AdminBuylistDTO) => void;
+    vi.spyOn(api, 'getAdminBuylistRequest').mockImplementation(() => new Promise((res) => (answer = res)));
+    renderWithProviders(<M5View />, locale);
+    await screen.findByText('sr-0000');
+    const check = (m.admin.m5.inbound as Record<string, string>).releaseCheck;
+    const superOnly = m.admin.m4.labelAlert.unknown.superAdminOnly;
+    const releaseCta = m.admin.m4.label.release.cta;
+    const name = locale === 'es' ? OPTIONS : 'Label options';
+    const text = () => card('sr-0000').textContent;
+    const nothingYet = () => {
+      expect(text()).toContain(check);
+      expect(text()).not.toContain(superOnly);
+      expect(button('sr-0000', releaseCta)).toBeNull();
+    };
+    expect(check).toBe(locale === 'es' ? 'Abre «Opciones de guía» para ver si puedes liberarla.' : 'Open “Label options” to see if you can release it.');
+    nothingYet(); // antes del clic
+    fireEvent.click(button('sr-0000', name)!);
+    nothingYet(); // cargando
+    answer({ ...rows[0], inboundShipment: guide('LISTA-1', canRelease), inboundLabelOptions: SDX });
+    await waitFor(() => expect(text()).not.toContain(check));
+    if (canRelease) {
+      expect(button('sr-0000', releaseCta)).not.toBeNull();
+      expect(text()).not.toContain(superOnly);
+    } else {
+      expect(button('sr-0000', releaseCta)).toBeNull();
+      expect(text()).toContain(superOnly);
+    }
+  });
+
+  it('MV-12: con el detalle en error sigue sin decir quién libera', async () => {
+    list(() => [row(0, { inboundShipment: guide('LISTA-1', false) })]);
+    vi.spyOn(api, 'getAdminBuylistRequest').mockRejectedValue(new Error('boom'));
+    renderWithProviders(<M5View />, 'es');
+    await screen.findByText('sr-0000');
+    fireEvent.click(optionsButton('sr-0000'));
+    await screen.findByTestId('m5-accepted-detail-error-sr-0000');
+    expect(card('sr-0000').textContent).toContain('para ver si puedes liberarla');
+    expect(card('sr-0000').textContent).not.toContain(es.admin.m4.labelAlert.unknown.superAdminOnly);
+  });
+
   it('sin botón si ya hay guía sin alerta, compra en curso o envío declarado', async () => {
     list(() => [
       row(0, { inboundShipment: guide('G-1', false, false) }),

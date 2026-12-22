@@ -5084,7 +5084,8 @@
         "alertFilter": "Only requests with a label alert",
         "openLabel": "Open the label window",
         "options": "Label options",
-        "noOptions": "No online label purchase for this request: enter it by hand."
+        "noOptions": "No online label purchase for this request: enter it by hand.",
+        "releaseCheck": "Open “Label options” to see if you can release it."
       },
       "declineAccepted": {
         "action": "Decline",

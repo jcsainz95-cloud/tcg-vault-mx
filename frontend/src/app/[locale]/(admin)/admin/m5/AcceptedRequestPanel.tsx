@@ -212,6 +212,7 @@ export function AcceptedRequestPanel({
             alert={inbound.labelAlert}
             trackingNumber={inbound.trackingNumber}
             testId={`m5-inbound-alert-${r.id}`}
+            releaseNotice={loaded ? undefined : t('releaseCheck')}
           />
           <Button size="sm" variant="ghost" className="self-start" onClick={openExisting}>
             {t('openLabel')}
