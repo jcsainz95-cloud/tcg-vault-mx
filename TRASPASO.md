@@ -16,6 +16,12 @@ que traer esta rama).
   reembolso o reposición los decide el dueño. También preguntó por descargar la bitácora: hoy no existe (PENDIENTES `BITACORA-DESCARGA`; lote
   chico si dice que sí). **DIJO QUE SÍ («Preparar descarga», ≈18:12 UTC, HECHOS:615): lote §BITACORA, contrato encargado al `arquitecto` (escribe
   `docs/API_CONTRACT_BITACORA.md` en la copia principal, rama de notas); después `backend` + `frontend` en copias aisladas, luego compuertas.**
+  **NUEVO 18:17 UTC (HECHOS:616): el dueño leyó en la pieza vendida el 21 que «entró por buylist» y no ve la solicitud en «Cerradas». Medido en
+  código: ese origen solo lo escribe la conversión de una compra a cliente (`buylist.service.ts:10079`); «Cerradas» = pagada, rechazada,
+  abandonada o expirada; convertida sin pagar ⇒ «Por pagar». Finanzas: diciembre con MX$214.31 de guías de entrada y MX$0 retenidos ⇒ indicio de
+  compras de diciembre sin marcar como pagadas. Se le pidió mirar «Por pagar» y «Verificando», decir si esas cartas se dieron de alta también a
+  mano, y la captura de la pieza del 13. Lote §BITACORA en diseño: `arquitecto` a358bd5ea69cfe9c7 lanzado a las 18:22 UTC (escribe
+  `docs/API_CONTRACT_BITACORA.md` en la copia principal; al volver: medir tamaño, `check-doc-size`, revisar diff y commitear yo).**
   Medido además (18:07–18:08 UTC, API pública): las otras dos cartas del pedido del 13 (Raikou 50 y Maushold 146) tienen 0 piezas y NO se volvieron a
   vender ⇒ ese pedido sí sacó sus piezas de la venta; de las 13 promos de Mega Evolution a la venta, 8 tienen 1 pieza ⇒ sin señal de un alta por
   lote duplicada. Pista por descartar con el dueño: la lista «Pagadas sin asignar» del panel (§BOVEDA-REMEDIAR: líneas pagadas sin pieza; ahí
@@ -40,6 +46,11 @@ que traer esta rama).
   `claude/contacto-lote1` (`ba5d0cd3`); PENDIENTE en la copia de SPEI (cuando termine su CI sobre `baba6ed0`) y en la de LECTURA (cuando
   `seguridad-lead` deje de medir ahí). `claude/exciting-mayer-kcarzm` queda fusionada: no se le empuja nada (no apuntar ramas a la cabeza de
   `production`). Las PR siguientes salen de sus ramas aparte, una por publicación.
+- **§LECTURA-2 lote A, AL DÍA (18:23 UTC): ronda de corrección HECHA por `backend` (`cb567083`, `ac1dba85`, `83aee691`; sin migración) y rama
+  `claude/lectura2-a` SUBIDA en `83aee691` a las 18:22 UTC (censo y tope de documentos verdes; contiene `164e7428`). FALTA: mirar su CI (≈18:55
+  UTC) → `qa` (primera pasada) + delta de `seguridad-lead` af23888c8dcbc8d79 (lanzados a las 18:25 UTC si no dice otra cosa la línea siguiente) →
+  PR cuando el dueño publique la #209 (antes fusionar `origin/production`; `docs/STATUS.md` chocará: unión mecánica). Lo de abajo es el detalle
+  previo a la corrección.**
 - **§LECTURA-2 (conector de lectura; dueño 2026-12-22, HECHOS:608): LOTE A EN RONDA DE CORRECCIÓN; rama `claude/lectura2-a`** (copia aislada
   `.claude/worktrees/agent-aa6395949b03c7f1a`, rama local `worktree-agent-aa6395949b03c7f1a`; subida hasta `184119d7`; local SIN SUBIR: `4a47946f`
   contrato ratificado, `f3b76803` STATUS de seguridad, `7ed67c1f` fusión de §CONTACTO corregido `164e7428` (trae baseline del censo y arreglo de
@@ -106,9 +117,11 @@ que traer esta rama).
   la prueba —token sin `email`— y la de `:352` era de CÓDIGO —la corrección se escribía y luego respondía 503—; su informe: `tsc` y eslint 0,
   unitarias 660/660 tras la fusión y 479/479 focalizadas tras el arreglo; INTEGRACIÓN SIN EJECUTAR: la mide el CI de la rama). La lectura a Stripe
   de SP-15 va DENTRO de la transacción del checkout: aceptado por el `arquitecto`, lo juzga `seguridad-lead` (precedente medido:
-  `stripe-in-tx-pool.e2e-spec.ts`). **EN CURSO desde las 17:54 UTC: `frontend` a34133f5f450045e0, texto nuevo del aviso del 409
-  (`messages/es.json:696-697`, `en.json:696-697`) y repaso de la unión (fase ligera).** AL VOLVER: subir la rama → mirar su CI (ahí se miden la
-  integración, Playwright y `next build`) → rojos al rol dueño → `qa` + `seguridad-lead` (zona `payments`) → PR después de §LECTURA-2 A. Los
+  `stripe-in-tx-pool.e2e-spec.ts`). **HECHO: `frontend` `73a7fdf9` (aviso nuevo del 409; vitest 1094/1094) y rama `claude/spei-pantalla` SUBIDA en `73a7fdf9` a las 17:59 UTC; su
+  CI a las 18:21 UTC: 49 verdes, 1 en curso, 0 rojas.** FALTA: (1) confirmar el 50/50; (2) pasar al `arquitecto` aa0268567567b62dc las dos dudas
+  de diseño de `frontend`: (a) `GuestCheckoutView.tsx:261`, si el 409 sale por los datos, corregirlos no quita el aviso ni reactiva «Pagar»;
+  (b) `:661` y `:890`, el aviso del 409 queda fuera de la caja con foco y no mueve foco ni vista; (3) `frontend` aplica lo que decida;
+  (4) `qa` + `seguridad-lead` (zona `payments`; juzgar la lectura a Stripe dentro de la transacción) → PR después de §LECTURA-2 A. Los
   agentes aislados solo pueden usar git en SU copia (a `backend` a5f32144c056f6cb1 se le negó en la del lote; la suya quedó en `86994a9c`): las
   uniones entre copias las hace el orquestador con `git -C`. Fuera del lote: PENDIENTES `SPEI-REANUDAR-ACC`, `SPEI-REUSO-503` (recargar con los
   mismos datos cuando el dinero ya llegó sigue dando 503) y **`SPEI-TTL-24` (el apartado de 24 h que decidió el dueño NO está construido: sigue en
