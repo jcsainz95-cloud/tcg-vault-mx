@@ -29,6 +29,7 @@ import type { AdminShipmentDTO, ShipmentStatus, WithdrawalLineOriginRefundedDeta
 import { LABEL, TAG } from './prep-shared';
 import { LabelAlertBlock } from './LabelActions';
 import { SkydropxLabelBlock } from './SkydropxLabelBlock';
+import { PickupNoData } from './PickupNoData';
 
 /**
  * Campo string del `addressSnapshot` (contrato §M4 v1.67.1). Vacío/ausente ⇒ `undefined`.
@@ -338,7 +339,8 @@ export function ShipmentsQueue({
                         {t('statusActions.cancelPickup')}
                       </Button>
                     )}
-                    {(MANUAL_TRANSITIONS[s.status] ?? []).map((to) =>
+                    {/* §CONTACTO §3.3: lo que se recoge en persona nunca se marca «enviado». */}
+                    {(MANUAL_TRANSITIONS[s.status] ?? []).filter((to) => !(to === 'enviado' && s.fulfillment === 'pickup_lak')).map((to) =>
                       to === 'cancelado' ? (
                         <Button key={to} size="sm" variant="ghost" className="text-accent" onClick={() => requestChange(s, to)}>
                           {t('statusActions.cancelado')}
@@ -358,21 +360,41 @@ export function ShipmentsQueue({
                 </div>
                 {/* §33.10d / D-CTA-6: a QUIÉN va el paquete y a DÓNDE (destinatario ≠ comprador). */}
                 <div className="flex flex-col gap-1 text-sm text-muted" data-testid={`shipment-parties-${s.id}`}>
-                  <p>
-                    <span className="font-medium text-text">{t('recipient')}</span>{' '}
-                    {recipientOf(s) ? <span className="text-text">{recipientOf(s)}</span> : <span className="font-mono text-xs uppercase text-accent">{t('recipientMissing')}</span>}
-                    {' · '}
-                    {snap(s, 'city') ?? DASH}, {snap(s, 'state') ?? DASH}
-                    {' · '}
-                    {t('postalCode')} <span className="tabular">{snap(s, 'postalCode') ?? DASH}</span>
-                    {' · '}
-                    {t('phone')} <span className="tabular">{snap(s, 'phone') ?? DASH}</span>
-                  </p>
-                  <p>
-                    {/* Hueco 12 (2026-09-29): el rótulo era «Calle» y la calle capturada suele empezar
-                        por «Calle …» ⇒ «Calle Calle Río Lerma». El rótulo pasa a «Dirección». */}
-                    <span className="font-medium text-text">{t('street')}</span> <span className="text-text">{streetOf(s) ?? DASH}</span>
-                  </p>
+                  {s.fulfillment === 'pickup_lak' ? (
+                    // §CONTACTO §3.3: sin «a dónde»; quién recoge y su celular.
+                    s.orderId && !recipientOf(s) && !snap(s, 'phone') ? (
+                      <PickupNoData email={s.guestEmail ?? s.customer?.email} folio={refOf(s)} testId={`shipment-pickup-nodata-${s.id}`} />
+                    ) : (
+                      <p data-testid={`shipment-pickup-${s.id}`}>
+                        <span className="font-medium text-text">{t('pickupContact.here')}</span>
+                        {recipientOf(s) && <span className="text-text"> · {recipientOf(s)}</span>}
+                        {snap(s, 'phone') && (
+                          <>
+                            {' · '}
+                            {t('phone')} <span className="tabular">{snap(s, 'phone')}</span>
+                          </>
+                        )}
+                      </p>
+                    )
+                  ) : (
+                    <>
+                    <p>
+                      <span className="font-medium text-text">{t('recipient')}</span>{' '}
+                      {recipientOf(s) ? <span className="text-text">{recipientOf(s)}</span> : <span className="font-mono text-xs uppercase text-accent">{t('recipientMissing')}</span>}
+                      {' · '}
+                      {snap(s, 'city') ?? DASH}, {snap(s, 'state') ?? DASH}
+                      {' · '}
+                      {t('postalCode')} <span className="tabular">{snap(s, 'postalCode') ?? DASH}</span>
+                      {' · '}
+                      {t('phone')} <span className="tabular">{snap(s, 'phone') ?? DASH}</span>
+                    </p>
+                    <p>
+                      {/* Hueco 12 (2026-09-29): el rótulo era «Calle» y la calle capturada suele empezar
+                          por «Calle …» ⇒ «Calle Calle Río Lerma». El rótulo pasa a «Dirección». */}
+                      <span className="font-medium text-text">{t('street')}</span> <span className="text-text">{streetOf(s) ?? DASH}</span>
+                    </p>
+                    </>
+                  )}
                   {/* §37.11a: EL COMPRADOR (nombre + correo; «Invitado» sin cuenta) y el enlace a la ficha por id
                       (⛔ nunca el `userId` crudo en pantalla). Ausente ⇒ «—», nunca omitido en silencio. */}
                   <p className="flex flex-wrap items-baseline gap-x-2" data-testid={`shipment-customer-${s.id}`}>

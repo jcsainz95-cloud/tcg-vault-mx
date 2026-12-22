@@ -31,6 +31,7 @@ import type {
 import { AgeStamp, CardInfo, DASH, LABEL, SetGroupedList, TAG } from './prep-shared';
 import type { QueueNotice } from './VaultPlacementCard';
 import { WhatsappButton } from './WhatsappButton';
+import { PickupNoData } from './PickupNoData';
 import { LocateItemControl } from './LocateItemControl';
 import { LabelAlertBlock, useSince } from './LabelActions';
 import { InPersonDialog, type InPersonTarget } from './InPersonDialog';
@@ -633,6 +634,8 @@ export function ShipPreparationCard({
   const fullName = order.customer.fullName?.trim() ?? '';
   const lastName = order.customer.lastName?.trim();
   const shipTo = order.shipTo;
+  // §CONTACTO §3.4: compra para recoger hecha antes de pedir nombre y celular (un retiro de bóveda trae su cuenta).
+  const oldPickup = isLak && !isWithdrawal && fullNameMissing && !shipTo.phone?.trim();
   const openCaseIds = order.items
     .map((i) => (i.refund.kind === 'replacement' && i.refund.case.status === 'open' ? i.refund.case.id : null))
     .filter((x): x is string => x !== null);
@@ -648,7 +651,7 @@ export function ShipPreparationCard({
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex flex-col items-start gap-1.5">
           <Badge tone="primary" shape="outline">
-            {t('destination.ship')}
+            {isLak ? tm4('pickupContact.toHandOver') : t('destination.ship')}
           </Badge>
           <div className="flex flex-wrap items-baseline gap-2">
             {order.orderNumber ? (
@@ -708,7 +711,9 @@ export function ShipPreparationCard({
         ) : (
           !fullNameMissing && <p className={cn(TAG, 'text-muted')}>{t('lastNameUnknown')}</p>
         )}
-        {fullNameMissing ? (
+        {oldPickup ? (
+          <PickupNoData email={order.customer.email} folio={ref} testId={`prep-pickup-nodata-${shipmentId}`} />
+        ) : fullNameMissing ? (
           <div data-testid={`prep-fullname-missing-${shipmentId}`} className="flex flex-col gap-0.5">
             <p className={cn(TAG, 'text-accent')}>{t('nameMissing.tag')}</p>{' '}
             <p className="text-sm text-text">{t('nameMissing.body')}</p>
@@ -716,54 +721,69 @@ export function ShipPreparationCard({
         ) : (
           <p className="text-sm text-text">{fullName}</p>
         )}
-        {order.customer.email && <p className="text-sm text-muted print:hidden">{order.customer.email}</p>}
+        {!oldPickup && order.customer.email && <p className="text-sm text-muted print:hidden">{order.customer.email}</p>}
       </div>
 
-      {/* Plano 2 · a dónde (§35.5): la dirección se transcribe a mano ⇒ nunca en `muted`.
-          §60.9 b: en `< sm` y en el paso 1 va PLEGADA (se transcribe en el paso 2, no en el estante). El
-          contenedor lo decide el CSS (`hidden sm:flex`), ⛔ no un media query en JS (§37.1a). */}
-      {step === 'collect' && (
-        <button
-          type="button"
-          aria-expanded={addressOpen}
-          aria-controls={`${uid}-address`}
-          onClick={() => setAddressOpen((v) => !v)}
-          className="inline-flex min-h-[44px] items-center gap-2 self-start text-sm text-text underline underline-offset-4 sm:hidden print:hidden"
-          data-testid={`prep-address-toggle-${shipmentId}`}
+      {/* §CONTACTO §3.3: para recoger no hay «a dónde» (ni en la hoja): quién, «Recoge en persona» y, en pantalla, el celular. */}
+      {isLak ? (
+        <div data-testid={`prep-pickup-${shipmentId}`} className="flex flex-col gap-1 text-sm text-text">
+          <p className={cn(TAG, 'text-text')}>{tm4('pickupContact.here')}</p>
+          {shipTo.recipientName && <p>{shipTo.recipientName}</p>}
+          {shipTo.phone?.trim() && (
+            <p className="print:hidden">
+              <span className={LABEL}>{tm4('phone')}</span> <span className="tabular">{shipTo.phone}</span>
+            </p>
+          )}
+        </div>
+      ) : (
+        <>
+        {/* Plano 2 · a dónde (§35.5): la dirección se transcribe a mano ⇒ nunca en `muted`.
+            §60.9 b: en `< sm` y en el paso 1 va PLEGADA (se transcribe en el paso 2, no en el estante). El
+            contenedor lo decide el CSS (`hidden sm:flex`), ⛔ no un media query en JS (§37.1a). */}
+        {step === 'collect' && (
+          <button
+            type="button"
+            aria-expanded={addressOpen}
+            aria-controls={`${uid}-address`}
+            onClick={() => setAddressOpen((v) => !v)}
+            className="inline-flex min-h-[44px] items-center gap-2 self-start text-sm text-text underline underline-offset-4 sm:hidden print:hidden"
+            data-testid={`prep-address-toggle-${shipmentId}`}
+          >
+            {t('addressToggle')}
+          </button>
+        )}
+        <div
+          id={`${uid}-address`}
+          data-testid={`prep-address-${shipmentId}`}
+          className={cn('flex-col gap-1 text-sm text-text', step === 'collect' && !addressOpen ? 'hidden sm:flex print:flex' : 'flex')}
         >
-          {t('addressToggle')}
-        </button>
-      )}
-      <div
-        id={`${uid}-address`}
-        data-testid={`prep-address-${shipmentId}`}
-        className={cn('flex-col gap-1 text-sm text-text', step === 'collect' && !addressOpen ? 'hidden sm:flex print:flex' : 'flex')}
-      >
-        {shipTo.recipientName && (
+          {shipTo.recipientName && (
+            <p>
+              <span className={LABEL}>{tm4('recipient')}</span> <span>{shipTo.recipientName}</span>
+            </p>
+          )}
           <p>
-            <span className={LABEL}>{tm4('recipient')}</span> <span>{shipTo.recipientName}</span>
+            {[shipTo.line1, shipTo.line2, shipTo.neighborhood]
+              .map((p) => p?.trim())
+              .filter((p): p is string => Boolean(p))
+              .join(', ') || DASH}
           </p>
-        )}
-        <p>
-          {[shipTo.line1, shipTo.line2, shipTo.neighborhood]
-            .map((p) => p?.trim())
-            .filter((p): p is string => Boolean(p))
-            .join(', ') || DASH}
-        </p>
-        <p>
-          {shipTo.city}, {shipTo.state} · <span className={LABEL}>{tm4('postalCode')}</span>{' '}
-          <span className="tabular">{shipTo.postalCode}</span> · {shipTo.country}
-        </p>
-        <p className="print:hidden">
-          <span className={LABEL}>{tm4('phone')}</span> <span className="tabular">{shipTo.phone}</span>
-        </p>
-        {/* ⭐ §43.8a (FS-20): la dirección del ENVÍO se corrigió en «Capturar guía»; sin `print:hidden` (sirve en la hoja). */}
-        {shipTo.addressCorrected && (
-          <p data-testid={`prep-address-corrected-${shipmentId}`} className={cn(TAG, 'text-muted')}>
-            {ts('addressCorrected')}
+          <p>
+            {shipTo.city}, {shipTo.state} · <span className={LABEL}>{tm4('postalCode')}</span>{' '}
+            <span className="tabular">{shipTo.postalCode}</span> · {shipTo.country}
           </p>
-        )}
-      </div>
+          <p className="print:hidden">
+            <span className={LABEL}>{tm4('phone')}</span> <span className="tabular">{shipTo.phone}</span>
+          </p>
+          {/* ⭐ §43.8a (FS-20): la dirección del ENVÍO se corrigió en «Capturar guía»; sin `print:hidden` (sirve en la hoja). */}
+          {shipTo.addressCorrected && (
+            <p data-testid={`prep-address-corrected-${shipmentId}`} className={cn(TAG, 'text-muted')}>
+              {ts('addressCorrected')}
+            </p>
+          )}
+        </div>
+        </>
+      )}
 
       {/* 💰 §AC-UX.12: la caja congelada en la sesión (solo con accesorios con medidas y cajas con tarifa). */}
       {order.box && <ShipBoxBlock box={order.box} shipmentId={shipmentId} />}
@@ -786,7 +806,9 @@ export function ShipPreparationCard({
               : ts('step.collect')
             : openReplacements > 0
               ? ts('step.waiting', { count: openReplacements })
-              : ts('step.pack')}
+              : isLak
+                ? tm4('pickupContact.stepPack')
+                : ts('step.pack')}
         </p>
         <div role="status" aria-live="polite" data-testid={`ship-live-${shipmentId}`} className="flex flex-col gap-1">
           <p className="tabular text-sm text-text">
@@ -1071,6 +1093,7 @@ export function ShipPreparationCard({
         onCancel={() => setUnprepareOpen(false)}
         onConfirm={() => unprepare.mutate()}
         ts={ts}
+        body={isLak ? tm4('pickupContact.unprepareBody') : ts('unprepare.body')}
       />
     </article>
   );
@@ -1528,7 +1551,9 @@ function UnprepareDialog({
   onCancel,
   onConfirm,
   ts,
+  body,
 }: {
+  body: string;
   open: boolean;
   pending: boolean;
   onCancel: () => void;
@@ -1555,7 +1580,7 @@ function UnprepareDialog({
         </div>
       }
     >
-      <p>{ts('unprepare.body')}</p>
+      <p>{body}</p>
     </Modal>
   );
 }

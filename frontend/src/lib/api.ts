@@ -392,6 +392,7 @@ import type {
   ShippingPackageDTO,
   ConsignmentNotesSearchDTO,
 } from '@/types/contract';
+import { mockGuestPickupQueue, mockGuestSessionReject } from './api/mock-contacto';
 import * as m4ship from './mock/m4-ship';
 import * as sdx from './mock/skydropx';
 import * as spendMock from './mock/spend-alerts';
@@ -2312,6 +2313,7 @@ export async function getAdminPreparationQueue(
     // MOCK §M4-SHIP.19.20: dirección corregida, `labelPending` y `labelAlert` del servidor falso de Skydropx.
     ...m4ship.mockShipPreparationQueue().map(sdx.mockDecoratePrep),
     ...fx.mockVaultPreparationQueue(),
+    ...mockGuestPickupQueue(), // §CONTACTO (opt-in)
   ];
   return delay(
     sortPreparationOrders(all.filter((o) => !filters.destination || o.destination === filters.destination)),
@@ -8614,8 +8616,11 @@ export async function createGuestCheckoutSession(
       details: { upsell: true, reason: 'VAULT_REQUIRES_ACCOUNT' },
     });
   }
+  const reject = mockGuestSessionReject();
+  if (reject) throw new ApiClientError(400, { ...reject, message: reject.code });
   const pickupLak = input.fulfillment === 'pickup_lak';
-  if (!pickupLak && input.shippingAddress?.country !== 'MX') {
+  // §CONTACTO §3.1: la dirección es obligatoria también para recoger en persona.
+  if (input.shippingAddress?.country !== 'MX') {
     throw new ApiClientError(422, { code: 'ADDRESS_NOT_MX', message: 'Address must be in Mexico' });
   }
   if (input.paymentMethod === 'spei' && !mockSpeiAvailable()) {

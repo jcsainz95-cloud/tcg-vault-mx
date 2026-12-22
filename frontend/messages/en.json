@@ -565,12 +565,16 @@
         "confirmReset": "You changed the email: confirm it again before paying."
       },
       "payBlocked": {
+        "emailAction": "Go to checkbox",
         "email": "To pay, confirm that your email is correct.",
         "vault": "To pay, create your account or choose home delivery.",
         "vaultAction": "Choose home delivery",
         "address": "To pay, complete your shipping address in Mexico.",
         "terms": "To pay, accept the terms."
       },
+      "rejected": "Nothing was charged. Check:",
+      "rejectedGeneric": "Nothing was charged. {message}",
+      "serverFieldInvalid": "Check this field.",
       "optionalFold": "Unit and references (optional)",
       "shippingGroupMx": "SHIPPING TO MEXICO"
     },
@@ -585,7 +589,9 @@
       "option": "Pick up in person (by appointment)",
       "free": "Free",
       "place": "{name} · {address}",
-      "hint": "You schedule your appointment on WhatsApp after paying. Without an appointment we can't hand it over. We don't ask for a shipping address.",
+      "hint": "You schedule your appointment on WhatsApp after paying. Without an appointment we can't hand it over. We ask for your name, mobile number and address so we can reach you; nothing is shipped.",
+      "detailsTitle": "Your details",
+      "formIncomplete": "To pay, complete your details.",
       "breakdownLabel": "Pick up in person (by appointment)",
       "breakdownFree": "Free",
       "bar": "Pick up in person · free",
@@ -3637,6 +3643,17 @@
       "whatsappNone": "No WhatsApp",
       "whatsappAria": "Message {name} on WhatsApp about order {folio}",
       "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
+      "pickupContact": {
+        "stepPack": "Step 2 of 2 · Pack and hand over in person",
+        "unprepareBody": "The marks stay as they are and become editable again. Cards already refunded or with a “To replace” case stay locked: that money or that debt is already out. No card moves. To hand it over you'll have to mark it as prepared again.",
+        "here": "Picks up in person",
+        "toHandOver": "To hand over",
+        "delivery": "Delivery",
+        "noData": "Order placed before we asked for name and mobile. The customer books by WhatsApp; if they haven't written, email them.",
+        "mailSubject": "Tu pedido {folio} en TCG HUNT",
+        "printNoName": "No name (earlier order)",
+        "addressTitle": "Customer address (picks up in person: nothing is shipped)"
+      },
       "whatsappMsgLak": "Hola {name}, te escribimos de TCG HUNT para agendar la entrega de tu pedido {folio} en Lak Rincón Deli.",
       "whatsappMsgVault": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda (pedido {folio}).",
       "whatsappMsgVaultNoOrder": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda.",

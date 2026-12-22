@@ -104,19 +104,14 @@ export const EMPTY_GUEST_ADDRESS: GuestAddressInput = {
  * mano; el texto del error depende del modo (`geoMode`). En «todo a mano» (CP fuera del catálogo, catálogo
  * vacío o consulta fallida) municipio y estado son campos y también se exigen. `references` ≤ 70.
  */
-export function validateGuestForm(state: GuestFormState, geoMode: NeighborhoodMode = 'list', pickupLak = false): GuestErrors {
+export function validateGuestForm(state: GuestFormState, geoMode: NeighborhoodMode = 'list'): GuestErrors {
   const errors: GuestErrors = {};
   const email = state.email.trim();
   if (!email) errors.email = 'required';
   else if (!isValidEmail(email)) errors.email = 'invalid';
   else if (!state.emailConfirmed) errors.emailConfirmed = 'unconfirmed';
 
-  // §LAK A.1.3: recoger en Lak no pide dirección, CP, teléfono ni nombre de quien recibe; solo correo y términos.
-  if (pickupLak) {
-    if (!state.acceptedTerms) errors.terms = 'required';
-    return errors;
-  }
-
+  // §CONTACTO §3.5: quien recoge en persona llena el MISMO formulario que a domicilio (ningún pedido sin nombre y celular).
   const a = state.address;
   // §NOMBRE-APELLIDO NA-9: casillas separadas con las reglas 1–4 del servidor (sin regla 5: no hay cuenta).
   const firstErr = validateNamePart(a.recipientFirstName);

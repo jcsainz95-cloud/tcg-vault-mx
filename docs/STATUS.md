@@ -118,12 +118,13 @@
 - NO MEDIDO: integración completa en una sola corrida local; CI sobre este arreglo; carrera borrar↔pagar en el orden «borra antes de leer» (20/20 rondas leyeron antes).
 - §PROMO-NOMBRE: sin cambios; sigue pendiente del gate.
 
-## Frontend (frontend) — 2026-12-22 · §BOVEDA-DIRECCION (dirección al comprar a bóveda), con BD-Q3 y BD-Q4 corregidos · local, sin push · pendiente re-medición de qa
-- `checkout/VaultAddressSection.tsx` («Tu dirección» en `CheckoutView` con cuenta): sin dirección MX alta en la página; incompleta o sin destinatario «Completar dirección»; utilizable resumen + enlace a `/account#addresses`. «Pagar» apagado con motivo (`aria-describedby`; en móvil, en la barra con salida al formulario). Los tres `422` se pintan ahí y releen la libreta. Invitado sin cambio. Claves `checkout.address.*` (9, ES/EN). **BD-Q4:** el motivo junto a «Pagar» (escritorio) es un botón que desplaza a «Tu dirección» y le da el foco (sin animación con `prefers-reduced-motion`). **BD-Q3:** tras el `422` el aviso se centra en la ventana y recibe el foco. `error.ADDRESS_INCOMPLETE` dice «tu dirección» (no hay selector).
-- Medido (correcciones): `CheckoutVaultAddress.test.tsx` 22/22 (con componentes y textos de `49406abb`: 6 rojas de 22); vitest `checkout`+`i18n` 59 archivos 944/944; tsc, lint y `next build` 0. Navegador (copia en mocks con libreta y `422` forzados por `localStorage`), ES/EN a 1280×800 y 390×844: motivo ⇒ bloque visible y con foco 32/32 (ratón y teclado, con y sin movimiento reducido); tres `422` ⇒ aviso dentro de la ventana y con foco 24/24; desborde 0. Del lote base (`0720d1ae`, no repetido): vitest completo 7842 + 13 saltadas; Playwright en mocks 93 + 6 saltadas.
-- Contrato: el DTO no trae fecha, así que sin predeterminada la «candidata» a completar antes del `422` es la última de la lista (después manda `details.addressId`).
-- NO MEDIDO: servidor real, lector de pantalla (incl. si anuncia dos veces el aviso: `role="alert"` + foco), Safari/Firefox, Playwright de la suite tras la corrección. Abierto fuera de lote: SPEI-PANTALLA y BD-Q2.
-- §BURBUJAS pasada 2: sin cambios; pendiente del gate qa + seguridad-lead.
+## Frontend (frontend) — 2026-12-22 · §CONTACTO lote 1 (`API_CONTRACT_CONTACTO.md` §3) · rama `claude/contacto-lote1`, sin push · pendiente qa + seguridad-lead
+- Tienda: recoger en persona pide el mismo formulario que a domicilio («Tus datos»), manda `shippingAddress` y no cotiza; cambiar de entrega no borra. Rechazos del servidor por `code` y campo (400/422 igual): bajo la casilla y en un aviso con foco «No se cobró nada», con salto al campo (`guest-server-errors.ts`; lee `details.field` y el `details.message[]` del pipe). Motivo de PAGAR por correo sin confirmar ⇒ «Ir a la casilla». Invisibles rechazados en el nombre.
+- Back-office (tarjeta, lista, hoja, detalle M3): pickup sin guía, sin «a dónde» ni «Para enviar»; pedido viejo sin datos con texto de §3.4 y `mailto:` (`PickupNoData.tsx`). Mock opt-in: `tcg.mock.guestPickup`, `tcg.mock.guestReject`.
+- Medido: vitest completo 7883 + 13 saltadas (checkout 293/293, admin/m4 384/384, i18n 671/671); Playwright en mocks `contacto`, `lak-spei`, `m4-*`, `guest-checkout` 59 + 2 saltadas (390 y 1280, ES/EN); tsc, lint y `next build` 0. Candado: pruebas nuevas contra el código anterior 33 rojas de 57.
+- Desviación: el aviso de privacidad solo existe en español (§3.5 pide ES y EN).
+- NO MEDIDO: servidor real (forma exacta de los errores de dirección), lector de pantalla, Safari/Firefox.
+- §BOVEDA-DIRECCION (PR 208): pendiente re-medición de qa de BD-Q3/BD-Q4; abiertos SPEI-PANTALLA y BD-Q2. §BURBUJAS pasada 2: pendiente del gate.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

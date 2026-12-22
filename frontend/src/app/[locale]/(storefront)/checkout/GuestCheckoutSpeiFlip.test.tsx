@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import * as api from '@/lib/api';
+import { fillGuestDetails } from '@/test/guest-details';
 import { guestQuote } from '@/test/accessories.testkit';
 import { CONTACT_PHONE } from '@/lib/about';
 import type { GuestCheckoutQuoteResponse, GuestCheckoutSessionResponse, PublicShippingRuleDTO } from '@/types/contract';
@@ -75,6 +76,7 @@ beforeEach(() => {
 async function fillEmailAndTerms(user: ReturnType<typeof userEvent.setup>) {
   await user.type(await screen.findByLabelText('Correo electrónico'), 'juan@dominio.com');
   await user.click(screen.getByRole('checkbox', { name: /Confirmo que/ }));
+  await fillGuestDetails(user);
   await user.click(screen.getByRole('checkbox', { name: /Acepto los términos/ }));
 }
 import { render, act } from '@testing-library/react';
