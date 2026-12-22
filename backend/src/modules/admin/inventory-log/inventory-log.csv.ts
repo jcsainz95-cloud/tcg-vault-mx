@@ -2,7 +2,7 @@
  * §BITACORA lote 1 (API_CONTRACT_BITACORA §3) — arma el CSV a partir de lo ya leído. PURO.
  * ⛔ Lista blanca: solo las columnas de §3; nunca `note`, `before/after`, JSON ni datos de clientes.
  */
-import type { MovementReason } from '@prisma/client';
+import { PriceConvention, type MovementReason } from '@prisma/client';
 import { CSV_BOM, csvRow, csvTextCell } from '../../marketing/export/cell-safety';
 import {
   FINISH_LABEL,
@@ -11,7 +11,6 @@ import {
   MOVEMENT_LABEL,
   ORDER_STATUS_LABEL,
   OWNER_LABEL,
-  PRICE_TAX_SUFFIX,
   ROLE_LABEL,
   SEALED_CONDITION_LABEL,
   SELL_REQUEST_WHERE,
@@ -115,7 +114,7 @@ export function buildInventoryLogCsv(data: InventoryLogData): { body: string; ro
       // Fecha de PAGO (como en ventas); sin pago, la de creación, dicho.
       l.order.settledAt ? mxDateTime(l.order.settledAt).date : `creado ${mxDateTime(l.order.createdAt).date}`,
       // Lo cobrado por la pieza (ya con descuento, sin envío): ⛔ no se recalcula.
-      `${formatMxn(l.unitPriceCents)}${PRICE_TAX_SUFFIX[l.order.priceConvention]}`,
+      `${formatMxn(l.unitPriceCents)}${l.order.priceConvention === PriceConvention.IVA_INCLUSIVE ? '' : ' + IVA'}`,
       ...(wasReplaced ? ['sustituida'] : []),
     ].join(' · ');
 

@@ -108,12 +108,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-22 · §BITACORA lote 1 (`API_CONTRACT_BITACORA.md`, `1fddabf3`), FASE 1 sin base de datos · sin push
+## Backend (backend) — 2026-12-22 · §BITACORA lote 1 (`API_CONTRACT_BITACORA.md`), FASE 2 con base propia · rama `claude/bitacora-lote1`, commits sin push · pendiente qa + seguridad-lead
 - `GET /api/v1/admin/reports/inventory-log.csv` en `backend/src/modules/admin/inventory-log/`; código nuevo `EXPORT_TOO_LARGE`; sin cambio de esquema ni migraciones.
-- Medido: unit `inventory-log.spec.ts` 36/36 (rojo previo 31/31 con esqueletos, 6/35 sin ubicaciones, 2/36 sin fecha de pago ni IVA); `tsc` 0 (con `--max-old-space-size=4096`); eslint de lo tocado 0.
-- PENDIENTE fase 2: `test/integration/inventory-log.e2e-spec.ts` y `enum-query-axes.e2e-spec.ts` NO ejecutadas; suite completa NO MEDIDA.
-- Dudas resueltas por el arquitecto (`bf8390bd`): pedido con fecha de pago o `creado`, precio de línea (`+ IVA` si `IVA_EXCLUSIVE`), tope `NO_ENUM_POR_RUTA` 176.
-- §CONTACTO lote 1 (`9f38d9e4`): su detalle vive en la rama `claude/contacto-lote1` y en el historial de este archivo.
+- Medido: unit completa 692 suites 12059/12059; integración `inventory-log` 13/13 y `enum-query-axes` (1188/1188 juntas); `tsc` 0; eslint de lo tocado 0.
+- Ablaciones de integración en rojo 11/11 (BI-1, 2, 4, 5 x2, 8 x2, 9, 10, 11, 12) más la del censo de `@Query`.
+- BI-9 con 20,000 piezas distintas (servidor compilado, carga ~6 en 4 CPU): 1.8 a 2.2 s, 6.1 MB de archivo, memoria 206 MB en reposo ⇒ pico 667 MB (3 descargas). NO MEDIDO: memoria disponible en Railway.
+- Para `seguridad-lead`: el censo `IVA-12(b)` marcó la etiqueta `+ IVA`; ahora compara contra `IVA_INCLUSIVE` (solo presentación; el censo no se tocó).
+- NO MEDIDO: Excel real, Stripe, volumen real de producción.
 
 ## Frontend (frontend) — 2026-12-22 · §BITACORA lote 1, fase 1 (`API_CONTRACT_BITACORA.md` §4) · copia aislada sobre `6013d6d1`, sin push · pendiente backend + qa + seguridad-lead
 - Reportes › Inventario: tarjeta «Historial de piezas» (`PieceHistoryCard`); detalle de pieza: «Descargar historial de esta pieza»; ambos solo súper-admin. Cliente `lib/api/inventory-log.ts` (blob, conserva el BOM; nombre del servidor o `historial-piezas_<from|inicio>_<to|hoy>.csv`). El mock entrega solo encabezados.

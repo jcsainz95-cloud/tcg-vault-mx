@@ -9,7 +9,6 @@ import type {
   MovementReason,
   OrderStatus,
   OwnerType,
-  PriceConvention,
   Role,
   SealedCondition,
   SellRequestStatus,
@@ -67,9 +66,6 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   refunded: 'reembolsado',
   chargeback: 'contracargo',
 };
-
-/** Lo que acompaña al precio de la línea: en `IVA_EXCLUSIVE` el importe no lleva el IVA dentro. */
-export const PRICE_TAX_SUFFIX: Record<PriceConvention, string> = { IVA_INCLUSIVE: '', IVA_EXCLUSIVE: ' + IVA' };
 
 export const SHIPMENT_STATUS_LABEL: Record<ShipmentStatus, string> = {
   solicitado: 'Solicitado',
