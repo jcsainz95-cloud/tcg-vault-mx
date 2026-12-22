@@ -257,8 +257,18 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   useEffect(() => {
     setCodeForQuote(dsc.code);
   }, [dsc.code]);
-  // §SPEI-PANTALLA §2: el bloqueo por transferencia vigente se quita al cambiar método, carrito, entrega o código.
-  const speiBlockKey = JSON.stringify([paymentMethod, cart.ids, accessoryLines, quotePulls, destination, codeForQuote]);
+  // §SPEI-PANTALLA §2: el bloqueo por transferencia vigente se quita cuando el cliente cambia cualquier dato que viaja al
+  // pagar. ⛔ Fuera `shippingQuoteId`: la cotización se renueva sola y eso no es un cambio suyo.
+  const speiBlockKey = JSON.stringify([
+    paymentMethod,
+    cart.ids,
+    accessoryLines,
+    quotePulls,
+    destination,
+    codeForQuote,
+    form.email.trim(),
+    toAddressPayload(form.address),
+  ]);
   useEffect(() => {
     setPaymentInProgress((p) => (p?.spei ? null : p));
   }, [speiBlockKey]);

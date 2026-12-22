@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { Link } from '@/i18n/navigation';
@@ -8,6 +9,7 @@ import { formatDateTimeMx } from '@/lib/format';
 import { formatRemaining, formatReservationTime, remainingMs } from './reservation-clock';
 import { useRemainingMs } from './use-reservation-clock';
 import { useSpeiLapsed } from './spei-lapsed';
+import { revealAndFocus } from './VaultAddressSection';
 
 /**
  * Contrato v1.68 (§4-R) — lo que el cliente tiene que saber tras `POST /checkout[/guest]/session`:
@@ -175,6 +177,11 @@ export function PaymentInProgressNotice({
 }) {
   const t = useTranslations('checkout.retry');
   const locale = useLocale() as AppLocale;
+  // SP-16: cada 409 de transferencia (`spei` es un objeto nuevo en cada uno) lleva el foco y la vista a su aviso.
+  const speiRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (spei) revealAndFocus(speiRef.current, 'center');
+  }, [spei]);
   // ⚠️ El MENSAJE del `409` sale del catálogo de errores (`error.PAYMENT_IN_PROGRESS[_GUEST]`), no
   // de `checkout.retry`: §26 — el copy de un código del contrato vive en un solo sitio, por código,
   // y no en la pantalla que lo recibe (SB-D5/I3). Lo que sí es de esta pantalla son las AFORDANCIAS
@@ -183,7 +190,13 @@ export function PaymentInProgressNotice({
   if (spei) {
     const folio = orderNumber ?? orderId ?? '';
     return (
-      <div role="alert" className={className} data-testid="payment-in-progress">
+      <div
+        ref={speiRef}
+        tabIndex={-1}
+        role="alert"
+        className={`outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${className ?? ''}`}
+        data-testid="payment-in-progress"
+      >
         <p className="text-sm leading-relaxed text-text">
           {spei.expiresAt
             ? t('speiWaiting', { orderNumber: folio, date: formatDateTimeMx(spei.expiresAt, locale) })

@@ -175,7 +175,7 @@ export function CheckoutView() {
 
   // §MKT.H.4 v1.116 (C-F11): `begin_checkout` sale de `pay()` (una vez por cotización: ids + total) y
   // `add_payment_info` al resolver la sesión (una vez por `paymentIntentId`). Con el modo `off`, no hacen nada.
-  // §SPEI-PANTALLA §2: el bloqueo por transferencia vigente se quita al cambiar método o carrito (también código).
+  // §SPEI-PANTALLA §2: el bloqueo se quita al cambiar lo que aquí viaja al pagar: método, carrito y código.
   const speiBlockKey = JSON.stringify([paymentMethod, cart.ids, accessoryLines, quotePulls, codeForQuote]);
   useEffect(() => {
     setPaymentInProgress((p) => (p?.spei ? null : p));

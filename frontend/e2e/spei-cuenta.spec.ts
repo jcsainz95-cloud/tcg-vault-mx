@@ -51,6 +51,7 @@ for (const viewport of [
 }
 
 test('con cuenta · con un SPEI vigente, pagar con tarjeta las mismas piezas no lo pisa', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await loginAs(page, 'customer');
   await page.goto('/es/catalog');
   await page.getByRole('button', { name: t('es', 'catalog.addToCart') }).first().click();
@@ -72,6 +73,9 @@ test('con cuenta · con un SPEI vigente, pagar con tarjeta las mismas piezas no 
   await page.getByRole('button', { name: /^Pagar MX/ }).click();
   const notice = page.getByTestId('payment-in-progress');
   await expect(notice).toContainText('se paga por transferencia y no se cambió nada');
+  // SP-16: a 390 px el foco queda en el aviso y el aviso se ve entero.
+  await expect(notice).toBeFocused();
+  await expect(notice).toBeInViewport({ ratio: 1 });
   await expect(notice.getByRole('button')).toHaveCount(0);
   await notice.getByRole('link', { name: t('es', 'checkout.retry.speiSee') }).click();
   await expectInstructions(page);
