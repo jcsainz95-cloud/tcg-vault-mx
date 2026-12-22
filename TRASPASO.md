@@ -336,6 +336,26 @@ que traer esta rama).
   EN CURSO: delta de `seguridad-lead` (ac967027b6ec0b612 reanudado; sin STATUS ni commits; le pedí sus formas exactas, atacar la
   defensa nueva por debajo de los topes, trabajo dentro de parse5, falsos positivos y mutaciones). `qa` de DEPS ae2de55f16e3f6252
   sigue midiendo `0501bc43`; al entregar ⇒ reanudarlo para el delta sobre `4abe4da2`. CI de `4abe4da2`: arrancó 22:36 UTC (≈30 min).**
+  **· 22:40 UTC, `qa` de DEPS ae2de55f16e3f6252 entregó sobre `0501bc43`: RECHAZADO (confirma H1 por el flujo real: con 289 KB
+  —`<p><b class=20,000 clases></p>` + `<p>x</p>`×20,000— la API nueva muere por memoria en ≈25 s y ≈2.2 GB, deja de responder y el
+  panel sigue en «Trabajando…» a los 92 s; la vieja termina en 10.8 s con otra petición ≤ 1.7 s; decks conservados, 0 filas
+  cambiadas). LO DEMÁS, MEDIDO POR ÉL: decks antes = después por panel/API con un Limitless falso: 743 filas viejas y 743 nuevas (21
+  decks, 41 listas, 681 cartas, portadas), 0 diferencias salvo el id aleatorio `supersededById`; tienda `/decks-meta` + 2 decks,
+  es/en, 1366/390: 12/12 idénticas en texto y píxeles; demás páginas hostiles (profunda, nodos, atributos, texto, > 3 MB): la nueva
+  no publica, conserva los 21 y sigue viva (otra petición ≤ 0.4 s; texto masivo ≤ 2.9 s) y MEJORA a la vieja (profunda > 5 min sin
+  responder; nodos 78-83 s); el admin lee «No se publicó nada… Se conservó la última lista buena» + motivo real; correos con el
+  adaptador compilado contra un Resend falso (simple, adjunto + idempotencia, from/cc/cabeceras, error 422): byte a byte IDÉNTICOS;
+  unitarias decks-meta/mail/parse5/topes 1525/1525; integración decks + correo 86/86; mutaciones 6/10 (sobreviven: selector
+  `.leader`, tope de nodos, tope de atributos, salto de `script/style`). BAJOS (backend): los specs usan las propias constantes
+  (subir `MAX_NODES`/`MAX_ATTRS` ×100-1000 no pone nada rojo, `limitless-html.limits.spec.ts:66-76`) y falta prueba de
+  `script/style` (`limitless-html.parser.ts:242`); el motivo mezcla inglés («tope de depth/nodes/work») y sale en español en el
+  panel EN. NO MEDIDO: Node 24 (corrió en 22), imagen Docker, Resend y Limitless reales, barrido del lunes, e2e completo. ARNÉS
+  CONSERVADO: `/tmp/claude-0/s/336600705582/scratchpad/qa-deps/` (2.4 GB; `scripts/equiv.sh`, `hostile.sh` con modo `clone:list`,
+  `shop.js`, `mail.js`, `mut.py`) y `/var/tmp/qa-deps-pg` (PG 57432, Redis 57379) ⇒ BORRARLOS cuando DEPS cierre.
+  22:40 UTC: copia del lote `deps-seguridad` puesta en `4abe4da2` (`merge --ff-only claude/deps-h1`) = remoto. EN CURSO sobre
+  `4abe4da2`: delta de `seguridad-lead` ac967027b6ec0b612 y delta de `qa` ae2de55f16e3f6252 (reanudado). Los bajos de `qa` van a
+  deuda (`DEPS-BAJOS`) salvo que haga falta otro commit de `backend`: entonces entran en ese commit. `qa` de FOLIO sigue en espera
+  (hueco 2 libre, pero `frontend` de SPEI aún corre y los deltas de DEPS miden tiempos).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
