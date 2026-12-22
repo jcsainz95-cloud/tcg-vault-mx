@@ -48,6 +48,18 @@ que traer esta rama).
   aplica la regla 8 como se le avisó; decirlo en la PR y que se puede cambiar en un lote siguiente. AL VOLVER: mis medidas, delta de `qa`
   (pila real: MV-10 con 130 `aceptada`) y de `seguridad-lead`, subir, CI, y PR cuando la #209 se fusione. Borrar al final las
   `node_modules` (backend y frontend) de esa copia.**
+  **· `M5-VIVAS`, 20:07 UTC: RONDA 2 de `frontend` HECHA (`5423a1a5` censo: la lista sale de `M5_STATUS_TAB`; `8c5e24e9` regla 8; `636b59f6`
+  STATUS 138 líneas): rojo previo 1/6 y 5/5, vitest completo 7932 + 13 saltadas, `tsc` 0, paridad 10284/10284, Playwright mocks 25/25; mis
+  medidas: censo rc=0, tope rc=0, 0 archivos fuera de `frontend/` + STATUS. Salió un efecto de la regla 8: antes del clic, una alerta
+  `label_unknown` le decía «avísale a un súper-admin» al propio súper-admin (la lista manda `canRelease:false`, `buylist.service.ts:3715`,
+  BL-17). `arquitecto` afa1ffedf4f68a871 lo hizo regla (`5c666ea7`, contrato 4,048 B de 4,096: clave `admin.m5.inbound.releaseCheck`, MV-12,
+  acepta `noOptions`). Copia = `cd2853ac` (fusioné notas). `frontend` en RONDA 3 (solo MV-12) desde las 20:07. DESPUÉS: subir
+  `claude/m5-vivas`, delta de `seguridad-lead` a3be26a8b69ac61de (ligero) y delta de `qa` con pila real cuando haya hueco pesado (MV-10 con
+  130 `aceptada`, MV-11, MV-12). Borrador del cuerpo de la PR: `/tmp/claude-0/s/336600705582/scratchpad/pr/body_m5_vivas.md` (con huecos
+  marcados PENDIENTE).**
+  **· CI a las 20:05 UTC: `claude/lectura2-a` `86f6426c` = 51/51 VERDE (primera ejecución de L2-13 incluida); `claude/spei-pantalla`
+  `5ae76eb4` = 51/51 VERDE; `claude/bitacora-lote1` `306a6a76` = 47 verdes y 3 en curso. PR #209 abierta, limpia, 0 comentarios (19:53).
+  Chequeo propio `trig_0153apcRxdyj8tzdUCohncfX` a las 20:27 UTC.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
