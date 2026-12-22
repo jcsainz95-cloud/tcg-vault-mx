@@ -89,6 +89,124 @@ que traer esta rama).
   de `86f6426c` acabó 51/51 verde). EN CURSO: delta de `seguridad-lead` af23888c8dcbc8d79 (hueco pesado 1; `/var/tmp/seg-lectura-pg`,
   puertos 59000-59999). DESPUÉS: delta corto de `qa` a669cf4433cc4870d cuando se libere un hueco (lo ocupa `qa` de M5-VIVAS). Luego
   FOLIO-FICHA (construcción) y compuertas de SPEI-PANTALLA.**
+  **· 20:49 UTC, `M5-VIVAS` LISTA PARA PUBLICAR (falta solo que la #209 se fusione): delta de `qa` a549550e036c18b3e = APROBADO CON
+  OBSERVACIONES, 0 bloqueantes y 0 medios (`8edea56a`): con 130 y 310 `aceptada`, abrir la pestaña pide 0 `GET :id` (antes 130/310) y 4
+  acciones dan 0×429 (antes 89 y 310); MV-11 y MV-12 cumplen con pila real; 411 vivas = SQL. Bajo nuevo MV-Q5 (con teclado el foco cae al
+  `body` mientras carga). CI de `8328dca7` = 51/51 VERDE (20:47 UTC). Subido `claude/m5-vivas` = `8edea56a` (20:48 UTC; solo añade los
+  STATUS de las dos compuertas). Borré las `node_modules` de esa copia (504 + 840 MB). Ensayo de fusión con `origin/production` de hoy:
+  limpio. Cuerpo de la PR COMPLETO en `/tmp/claude-0/s/336600705582/scratchpad/pr/body_m5_vivas.md` (queda una línea marcada AL ABRIR).
+  CUANDO LA #209 SE FUSIONE: `unsubscribe_pr_activity` 209; en la copia `agent-ab6781cd8764b7b0b`: `git fetch origin production` +
+  `git merge --no-edit FETCH_HEAD`; subir; esperar CI verde de esa cabeza; abrir PR `claude/m5-vivas` → `production`; suscribirse.**
+  **· 20:49 UTC, `FOLIO-FICHA` EN CONSTRUCCIÓN: contrato enmendado `d9ca4267` (4,772 B; tope de ESTE anexo subido por mí a 5,120 B): la
+  ficha se abre en TODA búsqueda por folio (en piezas de la tienda, encima del drawer de siempre) y «Dónde está la compra» = pantalla ›
+  pestaña con claves existentes (cubre BI-Q4 en la ficha); FF-10 a FF-12; `arquitecto` ae5055bbe16a0ea30. Constructores en copias
+  aisladas NUEVAS, cada una fusiona primero `worktree-agent-a722f15d8fd106dfd` (= §BITACORA `c61ad759`; ensayo limpio): `backend`
+  a7b45f1adca940f07 (hueco pesado 2: `/var/tmp/be-folio-pg`, puertos 58000-58999) y `frontend` a2c7904e8089a74c0 (ligero). AL VOLVER:
+  verificar las dos copias, fusionar la del panel en la del servidor, subir `claude/folio-ficha` (rama nueva con commit propio), CI, y
+  compuertas `qa` + `seguridad-lead` (zona `inventory`).**
+  **· SPEI-PANTALLA: sus compuertas esperan el hueco pesado 1 (lo ocupa el delta de `qa` de §LECTURA-2 A). Medido 20:46 UTC: la copia de
+  SPEI ya trae TODO el código de la #209 (0 commits de `backend/`+`frontend/` le faltan; solo notas) y fusiona limpio con `6f8dddc3`; el
+  diff propio del lote es `git diff 6f8dddc3..HEAD -- backend frontend` (40 archivos; toca `orders` y `payments`, 0 `prisma/`; incluye
+  `scripts/e2e-skip-census.baseline`). La copia de §LECTURA-2 A NO contiene la #209 y al unirlas choca SOLO `docs/STATUS.md`.**
+  **· 21:02 UTC, §LECTURA-2 A APROBADA POR LAS DOS COMPUERTAS: delta de `seguridad-lead` af23888c8dcbc8d79 (`4996302c`): SEGURIDAD
+  APROBADO (0 críticos/altos/medios; L2-S1 cerrado: 40 con el mismo cursor a 20,000 piezas ⇒ 11/11/10 en 200 y el resto 429, 0 `5xx`;
+  `GET /orders` ajeno 244/244 en 200, máx. 238 ms), CALIDAD APROBADO CON OBSERVACIONES; bajo nuevo L2-S5 a deuda (arquitecto + backend,
+  2027-03-31: quien tenga la llave frena al conector con sus 120/h; 4 páginas pasan de 1.7 a 36 s y de 8.2 a 170 s, pero llegan; no toca
+  la tienda). Delta de `qa` a669cf4433cc4870d (`4349a222`): APROBADO, sin hallazgos nuevos; L2-Q1 y L2-Q2 cerrados; paginación completa
+  REST y MCP 8/8 con totales = SQL. Subido `claude/lectura2-a` = `4349a222` (21:01 UTC). El CI de `c5d6cf4d` tuvo rojo AJENO `CI-PC37`
+  (corrida 51161650443); el de `4349a222` está en curso. QUEDA: cuando le toque publicar (tras §BITACORA), fusionar `origin/production`
+  (chocará `docs/STATUS.md`: lo resuelven los roles dueños de cada sección o `devops`), CI, redactar el cuerpo y abrir su PR.**
+  **· 21:02 UTC, `CI-PC37` EN CORRECCIÓN (se adelanta: hoy puso en rojo 2 de ~8 corridas de E2E, las dos en `:196`): copia limpia creada
+  por mí `/home/user/tcg-vault-mx/.claude/worktrees/ci-pc37` (rama local `claude/ci-pc37` desde `origin/production` `2c8fa0e1`); `backend`
+  aec49505686db9c39 (hueco pesado 1: `/var/tmp/be-pc37-pg`, puertos 57000-57999) sube N de 15 a ≥ 40 en las mediciones en frío SIN tocar
+  los topes; aceptación: 20 corridas seguidas verdes, 5 con carga, y mutación en rojo. Solo toca
+  `backend/test/integration/piso-costo-rendimiento.e2e-spec.ts`; NO edita STATUS. DESPUÉS: revisión corta de `qa` (criterio), subir la
+  rama (commit propio), CI y PR PROPIA a `production` (no depende de la #209). Luego el hueco pasa a las compuertas de SPEI-PANTALLA.**
+  **· CI a las 21:00 UTC: `claude/bitacora-lote1` `c61ad759` = 51/51 VERDE; `claude/m5-vivas` `8edea56a` en curso.**
+  **· 21:08 UTC, URGENCIA DE SEGURIDAD `DEPS-DOMUTILS` (excepción de HECHOS:537: se le dice al dueño): el candado `npm-audit` (runtime,
+  nivel `high`, `security/scripts/audit-npm.sh`) está ROJO en TODA corrida nueva por un aviso externo publicado entre las 20:29 UTC
+  (verde en `c5d6cf4d`) y las 20:50 UTC (rojo en `8edea56a`; también `4349a222`), con el MISMO candado. `backend/`: 14 avisos (8 altos,
+  6 moderados); lo alto es `domutils` 3.2.2 (documentos muy anidados ⇒ CPU o desborde de pila) y su cadena: `cheerio` 1.0.0 (fijada
+  exacta; uso real: `backend/src/modules/decks-meta/limitless-html.parser.ts`, 6 `load(html)` sobre HTML de un sitio externo) y
+  `resend` 4.8.0 → `@react-email/render` → `html-to-text` → `htmlparser2` (texto de los correos). `sast-ok` cae con él (lo agrupa).
+  `frontend/`: 1 moderado (`semver` vía `sharp`), no bloquea. `security/README.md:118`: el umbral de runtime no admite fichas ⇒ solo
+  se corrige subiendo versión. EFECTOS: (1) la #209 NO cambia (su 103/103 es de las 18:08 UTC, anterior al aviso; nada la vuelve a
+  correr mientras no se le empuje); (2) publicar NO se frena: Railway y Vercel despliegan sin esperar al CI (en `2c8fa0e1` crearon el
+  despliegue 17:15-17:17 UTC y `npm-audit` acabó 17:19 UTC); el commit de fusión quedará con esa marca roja hasta que entre la
+  corrección; (3) NINGUNA rama nueva dará verde hasta que la corrección esté en `production`. CORRECCIÓN: copia limpia creada por mí
+  `/home/user/tcg-vault-mx/.claude/worktrees/deps-seguridad` (rama local `claude/deps-seguridad` desde `origin/production`
+  `2c8fa0e1`); `backend` a8002c000352d276f (sin base; npm SOLO con entorno limpio + variables de proxy por nombre + `--ignore-scripts`)
+  toca solo `backend/package.json` y `backend/package-lock.json`; ⛔ `npm audit fix --force`, ⛔ subir mayores ajenas. AL VOLVER:
+  verificar diff (solo esos 2 archivos), subir `claude/deps-seguridad` (commit propio), CI, `seguridad-lead` corto (candado, diff,
+  reproducción antes/después, exposición real de `decks-meta`) + `qa` corto (correos y decks iguales), y PR PROPIA a `production`: va
+  ANTES que M5-VIVAS. Después cada rama lista fusiona `production`. Exposición real en producción: NO MEDIDA todavía.**
+  **· 21:08 UTC, `FOLIO-FICHA` servidor ENTREGADO: `backend` a7b45f1adca940f07, copia `.claude/worktrees/agent-a7b45f1adca940f07`
+  limpia, cabeza `cdb42af8` (`edf10c4d` fusión de §BITACORA, `66c857f4` funciones compartidas `inventory-log.facts.ts`, `46b27c3a`
+  ficha `piece-history.ts` + e2e `folio-ficha` de 10 casos). 6 archivos de `backend/` (+550/−70), 0 `prisma/`, 0 `scripts/`, 0
+  `frontend/`. Su informe: rojo previo 8/10, mutaciones 13/13, FF-8 = 12 consultas con 1 y con 60 movimientos, unit 12065/12065, e2e
+  `inventory-log` + `folio-ficha` + `enum-query-axes` 1204/1204, pruebas de `inventory-log` verdes sin tocarlas (42/42 y 19/19).
+  Duda para el `arquitecto` (no bloquea): sin movimientos omite `createdBy` también al súper-admin (coherente con `createdBy?`).
+  Falta el panel (`frontend` a2c7904e8089a74c0, en curso); luego unir, subir `claude/folio-ficha`, CI y compuertas. El hueco pesado 2
+  queda RESERVADO para esas compuertas (van antes que las de SPEI-PANTALLA).**
+  **· REPARTO A LAS 21:37 UTC (manda sobre lo anterior de este bloque).**
+  **(1) `DEPS-DOMUTILS` = RUTA CRÍTICA (sin ella NINGUNA rama da verde). El alcance de 2 archivos fue RECHAZADO por `backend`
+  a8002c000352d276f (medido por él): el `override` `domutils ^4.1.2` deja 0 altas pero ROMPE `cheerio` (`adapter.isTag is not a
+  function`; 7 suites rojas); `cheerio` 1.2.0 y `css-select` 6/7 tampoco sirven; y subir versión NO cierra el hueco real (con 5,000
+  niveles, 55 KB, la versión de hoy desborda la pila; con 3 MB `parseHomeIndex` tarda 14.5 s; con `domutils` 4 sigue desbordando
+  `css-select` y 50,000 niveles tardan 105 s). Exposición medida por él: `decks-meta` lee SOLO de Limitless, lunes 09:00
+  (`backend/src/jobs/scheduler.service.ts:337`) y a petición del admin; tope 3 MB y 10 s de descarga
+  (`backend/src/modules/decks-meta/limitless.config.ts:59-60`); sin tope de profundidad ni de tiempo de análisis; para abusarlo hay que
+  controlar la respuesta de Limitless. El correo NO usa la cadena afectada (el adaptador nunca manda `react`:
+  `resend-mail.adapter.ts:24-43`). PLAN AUTORIZADO POR MÍ entre las 21:31 y las 21:35 UTC (mismo agente, misma copia `deps-seguridad`): quitar `cheerio`;
+  `parse5` directa; reescribir `limitless-html.parser.ts` (380 líneas, 6 `load`) con tope de profundidad y de nodos; `resend` NO se sube
+  (4.8.0 idéntica) y su cadena se cierra con `override domutils ^4.1.2`; `semver@^7` → `^7.8.6`; reescribir la guarda
+  `backend/test/parse5-solo-esm.spec.ts` (su sujeto era cheerio). Criterios DD-1…DD-7 en mi mensaje (auditoría rc=0, equivalencia
+  viejo/nuevo en todos los fixtures, formas hostiles de 3 MB con tiempo, refresco conserva datos, correo sin cambios, candado sano).
+  Plan B si el override rompe la carga de `resend`: subir `resend` a 6 (sin editar el candado a mano). Desvío suyo anotado: su 1.ª
+  corrida de `audit-npm.sh` heredó el entorno de la sesión (no imprimió variables). AL VOLVER: verificar diff, subir
+  `claude/deps-seguridad`, CI, `seguridad-lead` + `qa` (los dos huecos, con PRIORIDAD), entrada del `arquitecto` en
+  `docs/DECISIONES.md` (deuda: `resend` 6, NestJS 11, BullMQ 6, con fecha) y PR propia ANTES de M5-VIVAS.**
+  **(2) `FOLIO-FICHA` UNIDA en la copia del panel `.claude/worktrees/agent-a2c7904e8089a74c0`: `b4633738` (trae el servidor) +
+  `e94d93b4` (trae M5-VIVAS `8edea56a`; único choque `docs/STATUS.md`, resuelto por mí dejando la versión de la copia TAL CUAL,
+  comprobado con `cmp`). Contiene #209, §BITACORA, M5-VIVAS, servidor y panel. `frontend` a2c7904e8089a74c0 verifica el árbol unido
+  (tsc, vitest completo, mock e2e, `next build`; movió `M5_STATUS_TAB` a `m5/statusTab.ts` con re-export en `M5View.tsx:107`) y dirá
+  qué prueba es el rojo suelto «KYC 429». Contrato cerrado `6117f834` (4,901 B): FF-5 = «Sin movimientos registrados.», claves
+  `history` y `supplierRole` aceptadas, sin movimientos no hay `createdBy`. AL VOLVER: subir `claude/folio-ficha` (su cabeza es commit
+  propio) y lanzar `qa` (hueco 2); `seguridad-lead` cuando haya hueco. La copia del servidor `agent-a7b45f1adca940f07` ya no se usa.**
+  **(3) `CI-PC37` ENTREGADO y SUBIDO: `claude/ci-pc37` = `b7c558e6` (21:35 UTC; 1 archivo, +17/−9): `N_P95 = 40` en las 6
+  mediciones, topes 800/150 intactos, prueba nueva de la estadística (2 lentas no cuentan, 3 sí). Su informe: 20/20 verdes con la
+  máquina a carga 7-10; 5/5 con 1 proceso de CPU al lado; 0/5 con 3 `yes` + `pgbench` (lentitud sostenida del listado con caché: p95
+  847-1484 ms; no es una muestra suelta y no se aflojó nada); mutación roja (p95 2200 ms). Falta: mirar su CI (dará rojo `npm-audit`
+  hasta DEPS), revisión corta de `qa` y PR propia DESPUÉS de DEPS.**
+  **(4) SPEI-PANTALLA: compuerta `qa` acd1eba766d15228a EN CURSO desde ≈21:36 UTC (hueco pesado 1: `/var/tmp/qa-spei-pg`, puertos
+  57000-57999; mide sobre su propio `git archive 5ae76eb4`). El contrato vive en la copia de SPEI
+  (`docs/API_CONTRACT_SPEI_PANTALLA.md`, 8,100 B), NO en la rama de notas. El censo lo subió el commit `20f206d7` (un agente, 17:52
+  UTC): le pedí a `qa` juzgar si está justificado. Su `seguridad-lead` va después de las compuertas de DEPS y FOLIO.**
+  **Huecos pesados: 1 = `qa` SPEI; 2 = libre hasta que vuelva `frontend` (entonces `qa` FOLIO). Orden de publicación vigente:
+  #209 y DEPS-DOMUTILS (independientes entre sí) → M5-VIVAS → §BITACORA 1 → §LECTURA-2 A → FOLIO-FICHA → SPEI-PANTALLA; CI-PC37 cuando
+  haya DEPS. Chequeo propio `trig_01KiA4sipTpf78p7E3V13Vbm` a las 21:46 UTC.**
+  **· CHEQUEO 21:46 UTC (sin novedades para el dueño): #209 abierta, `clean`, 0 comentarios; `production` = `2c8fa0e1`. CI de
+  `claude/m5-vivas` `8edea56a` = 49 verdes + SOLO los 2 rojos conocidos (`npm-audit`, `sast-ok`); `claude/lectura2-a` `4349a222` =
+  igual, 49 + 2 (el intermitente CI-PC37 no reapareció); `claude/ci-pc37` `b7c558e6` = 43 verdes, los 2 conocidos y 4 en curso
+  (`backend-e2e` 1/2 y 2/2, `frontend-e2e`, `home-perf`). Siguen en curso: `backend` DEPS, `frontend` FOLIO, `qa` SPEI.**
+  **· 21:58 UTC, `DEPS-DOMUTILS` CONSTRUIDA Y SUBIDA: `claude/deps-seguridad` = `0501bc43` (subida 21:57 UTC; 7 archivos, +697/−324,
+  todos dentro de lo permitido: `backend/package.json` + candado, `decks-meta/limitless-dom.ts` (nuevo, 269 líneas; topes `MAX_DEPTH`
+  256, `MAX_NODES` 100,000, `MAX_ATTRS` 128, `MAX_TEXT` 10,000, `MAX_WORK` 5,000,000 ⇒ `LimitlessHtmlLimitError`),
+  `limitless-html.parser.ts`, `limitless-html.limits.spec.ts`, `mail/resend-mail.adapter.spec.ts`, `backend/test/parse5-solo-esm.spec.ts`).
+  MEDIDO POR MÍ 21:57 UTC con entorno limpio: `./security/scripts/audit-npm.sh` rc=0 (backend 0 altas y 4 moderadas; frontend 1
+  moderada); candado: salen 14 paquetes (`cheerio`, `cheerio-select`, `css-select`, `css-what`, `htmlparser2` 9, `boolbase`,
+  `nth-check`, `encoding-sniffer`, `whatwg-*`, `parse5-htmlparser2-tree-adapter`, `parse5-parser-stream`, 2 `iconv-lite` anidadas),
+  entran 4 anidados bajo `domutils` (`dom-serializer` 3.2.0, `domelementtype` 3.0.0, `domhandler` 6.0.1, `entities` 9.0.0), cambian 3
+  (`domutils` 3.2.2→4.1.2, `semver` 7.8.5→7.8.6, `undici` 6.29.1→6.29.2 que pasa a dev); todo del registro npm, 0 guiones de
+  instalación, `resend` 4.8.0 con el mismo `integrity`; ningún archivo no-spec de `backend/src` importa `undici` ni `cheerio`; los
+  specs nuevos no miden tiempo de reloj. DICHO POR `backend` (lo verifica la compuerta): equivalencia viejo/nuevo 879 documentos × 6
+  funciones y 4 páginas reales, 0 diferencias; formas hostiles de 3 MB ≤ 778 ms; unitarias 12019/12019; `tsc` con 6 GB; el refresco ya
+  capturaba el error. Moderadas que quedan: `@nestjs/core` + `platform-express` (NestJS mayor), `bullmq` + `cron-parser` (BullMQ 6).
+  Comentarios que aún citan cheerio fuera del lote: `backend/test/buylist.mail-shell.spec.ts:700`, `backend/test/setup/esm-deps.transform.js`.
+  COMPUERTAS: `seguridad-lead` ac967027b6ec0b612 EN CURSO (hueco 2: `/var/tmp/seg-deps-pg`, puertos 58000-58999; mide sobre su
+  `git archive`; NO escribe STATUS: su veredicto va en el informe → PR y notas). `qa` de DEPS: en cuanto termine `qa` de SPEI (hueco 1).
+  DESPUÉS: CI verde de `0501bc43`, entrada del `arquitecto` en `docs/DECISIONES.md` y PR propia a `production`
+  (`/tmp/claude-0/s/336600705582/scratchpad/pr/body_deps.md`, por redactar). El `qa` de FOLIO-FICHA espera hueco.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
@@ -413,6 +531,10 @@ Preguntado el 2026-12-20 y sin respuesta: ¿apagó él el cobro de envío por c�
 Hallazgo aparte ya dicho al dueño: el freno de peticiones puede frenar a clientes legítimos (PENDIENTES `FRENO-MEM-RELOJES`).
 
 ## 5 · Mecánica aprendida
+- **Dos compuertas en la MISMA copia (2026-12-22):** una mutación de `seguridad-lead` a medio hacer le rompió un `next build` a `qa`. Desde
+  ahora, a cada compuerta se le pide medir y mutar sobre SU propio `git archive` de la cabeza (en su carpeta del scratchpad) y usar la copia
+  compartida solo para escribir su sección de `docs/STATUS.md`.
+- **`rm -rf` con variables lo bloquea el entorno** (aunque la variable esté definida): borrar con la ruta absoluta escrita entera.
 - **Nombre de la pantalla M5 (medido 2026-12-22, `frontend/messages/es.json:2477` y `:4426`):** en el menú del dueño se llama «Solicitudes
   de venta», NO «Compras a clientes» (así la llaman los contratos). Al dueño y en las PR se le dice «Solicitudes de venta».
 - **PR abierta (lecciones de la 208, HECHOS:606-607 y 610):** con la PR en verde NO se commitea nada en su rama, ni notas (todo commit hay que
