@@ -90,13 +90,19 @@ beforeAll(async () => {
   customer = await h.login(E2E_USERS.customer.email, E2E_USERS.customer.password);
   adminId = (await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.admin.email } })).id;
   const passwordHash = await argon2.hash(PASSWORD);
-  await h.prisma.user.create({ data: { email: `bit-sup-${RUN}@e2e.local`, name: 'Zz Aliada', role: 'supplier', emailVerified: true, passwordHash } });
+  // La tienda aliada solo inicia sesión si tiene su ficha ACTIVA (`SUPPLIER_SUSPENDED` si no).
+  await h.prisma.user.create({
+    data: {
+      email: `bit-sup-${RUN}@e2e.local`, name: 'Zz Aliada', role: 'supplier', emailVerified: true, passwordHash,
+      supplier: { create: { email: `bit-sup-${RUN}@e2e.local`, businessName: 'Zz Aliada', status: 'active' } },
+    } as never,
+  });
   supplier = await h.login(`bit-sup-${RUN}@e2e.local`, PASSWORD);
   clientId = (
     await h.prisma.user.create({
       data: {
         email: PII.email, name: PII.name, phone: PII.phone, role: 'customer', emailVerified: true,
-        addresses: { create: { recipientName: PII.name, line1: PII.street, city: 'CDMX', state: 'CDMX', postalCode: '01000' } },
+        addresses: { create: { recipientName: PII.name, line1: PII.street, city: 'CDMX', state: 'CDMX', postalCode: '01000', phone: PII.phone } },
       } as never,
     })
   ).id;
@@ -116,6 +122,8 @@ afterAll(async () => {
   await h.prisma.supplyOffer.deleteMany({ where: { request: { cardId: { in: cardIds } } } });
   await h.prisma.supplyRequest.deleteMany({ where: { cardId: { in: cardIds } } });
   await h.prisma.card.deleteMany({ where: { id: { in: cardIds } } });
+  await h.prisma.supplier.deleteMany({ where: { email: { in: [`bit-${RUN}@example.test`, `bit-sup-${RUN}@e2e.local`] } } });
+  await h.prisma.user.deleteMany({ where: { email: `bit-sup-${RUN}@e2e.local` } });
   await h.prisma.cardSet.deleteMany({ where: { id: setId } });
   await h.prisma.vaultLocation.deleteMany({ where: { box: `BIT-${RUN}` } });
   await h.prisma.user.deleteMany({ where: { id: clientId } });
@@ -139,7 +147,7 @@ describe('§BITACORA — historial de piezas', () => {
       { reason: 'withdrawal', actorUserId: clientId, createdAt: at('2021-04-14T18:00:00Z') },
     ]);
     await mkOrder(1, 'failed', b.id);
-    await mkOrder(2, 'settled', b.id, {}, { settledAt: at('2021-04-16T05:30:00Z') }); // 23:30 del 15 en México
+    await mkOrder(2, 'settled', b.id, {}, { settledAt: at('2021-04-16T04:30:00Z') }); // 23:30 del 15 en México (abril de 2021 aún tenía horario de verano)
     await h.prisma.shipmentRequest.create({
       data: { userId: clientId, status: 'enviado', addressSnapshot: { line1: PII.street, recipientName: PII.name, phone: PII.phone }, shippingFeeCents: 0, priceConvention: 'IVA_INCLUSIVE', feeConvention: 'FEE_ON_TOP', items: { create: { inventoryItemId: b.id } } } as never,
     });
@@ -244,9 +252,11 @@ describe('§BITACORA — historial de piezas', () => {
     }
   });
 
-  it('BI-9: 20,001 filas ⇒ 422, sin archivo y sin rastro', async () => {
+  it('BI-9: 20,000 filas pasan; 20,001 ⇒ 422, sin archivo y sin rastro', async () => {
     const big = await mkItem('BIG', await mkCard(`Zzgrande${L}`, '1'), {}, []);
-    await h.prisma.inventoryMovement.createMany({ data: Array.from({ length: 20_001 }, () => ({ itemId: big.id, reason: 'move' as const })) });
+    await h.prisma.inventoryMovement.createMany({ data: Array.from({ length: 20_000 }, () => ({ itemId: big.id, reason: 'move' as const })) });
+    expect(await rowsOf(`?folio=${folio('BIG')}`)).toHaveLength(20_000);
+    await h.prisma.inventoryMovement.create({ data: { itemId: big.id, reason: 'move' } });
     const before = await exportsLogged();
     const r = await download(`?folio=${folio('BIG')}`);
     expect(r.status).toBe(422);
