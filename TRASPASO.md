@@ -14,37 +14,38 @@ que traer esta rama).
   paralelo el 2026-12-22 06:12 UTC sobre `4ccc28e2`; al terminar: `git status`/`git log`, luego `qa` y
   `seguridad-lead` en paralelo (zona `orders`), y PR propia a `production`. Rigen por defecto las dos respuestas
   recomendadas de su §9 («no» a conservar la dirección borrada; «no» a pedirla al entrar): el dueño no contestó.
-- **§LAK-CONTACTO (dueño 2026-12-22, HECHOS:601): SIN CONTRATO TODAVÍA.** Un invitado que elige «Recoger en
-  persona» solo deja su correo (así se diseñó §LAK: la cita la pide el cliente por WhatsApp) y el dueño no puede
-  coordinar: quiere nombre y WhatsApp obligatorios. PENDIENTES `LAK-CONTACTO` (causa con `fichero:línea`).
-  **Sigue:** `arquitecto` (cuando termine §PISO-DECKS: no lanzar dos a la vez, comparten `PROJECT.md` y
-  `API_CONTRACT.md`, ambos al tope) → `backend` + `frontend` → compuertas. Orden: después de §BOVEDA-DIRECCION y
-  antes de §PISO-DECKS. Pregunta abierta al dueño: ¿también dirección? (recomendado: no).
+- **§CONTACTO (dueño 2026-12-22, HECHOS:601-602): CONTRATO ENCARGADO a `arquitecto` (06:33 UTC).** Un invitado que
+  elige «Recoger en persona» solo deja su correo (así se diseñó §LAK) y el dueño no puede coordinar. Decidió:
+  **WhatsApp obligatorio siempre y cerrar TODOS los huecos donde el cliente no deja sus datos.** Encargo:
+  inventario de todos los caminos + `docs/API_CONTRACT_CONTACTO.md`; lote 1 = recoger en persona con nombre,
+  WhatsApp y dirección (rige pedir la dirección porque él la nombró; variante sin dirección descrita por si
+  contesta que no). **Al volver el informe:** `wc -c`, `bash scripts/check-doc-size.sh`, `git diff --word-diff`,
+  commitear y contarle al dueño el inventario. **Sigue:** `backend` + `frontend` cuando §BOVEDA-DIRECCION
+  libere el árbol → compuertas (zona `orders`). Causa medida y pedido afectado: PENDIENTES `LAK-CONTACTO`.
 - **§PISO-DECKS (dueño 2026-12-22, HECHOS:600): piso de MX$23 VISIBLES para las cartas de los decks publicados.**
-  Contrato encargado a `arquitecto` el 2026-12-22 06:18 UTC (`docs/API_CONTRACT_PISO_DECKS.md`): al terminar,
-  medir topes (`wc -c`, `bash scripts/check-doc-size.sh`), revisar su diff con `git diff --word-diff` y
-  commitear. Pregunta hecha al dueño y sin respuesta: «¿El cliente debe ver esas cartas a 23 pesos exactos?»
-  (rige que sí). Se construye después de §LAK-CONTACTO. Cifras: PENDIENTES `PISO-DECKS`.
+  **Contrato listo `e80479c3`** (`docs/API_CONTRACT_PISO_DECKS.md`, PD-1..10): el dial guarda el precio que ve el
+  cliente; pertenencia derivada sola de los decks publicados; fusible de 28 días; sin migración; dial solo de
+  súper-admin. Valen por defecto (dichas al dueño): precio a mano menor a 23 se respeta; un código de descuento
+  puede bajar de 23; otras versiones del mismo Pokémon no llevan piso. Sin construir: va después del lote 1 de
+  §CONTACTO. Hallazgos del arquitecto sin medir: PENDIENTES `PISO-DECKS` y `PISO-16` (PROJECT dice «Piso MX$25»).
 - **§PROMO-NOMBRE y §PARSE5 PUBLICADOS: el dueño fusionó la PR #207 el 2026-12-22 06:10:33 UTC (`production` =
   `4ccc28e2`; HECHOS:598-599).** Qué fue: (1) en el binder una carta de set salía «PROMO» y sin cantidad porque el
   clasificador (`backend/src/modules/pricing/providers/tcgcsv-singles.provider.ts`) tomaba «league/staff/jumbo»
   del nombre propio como marca de promo; lo guardado lo repara `promo-name-correction.service.ts` dentro del job
   `pattern-reclassify` (al desplegar y 02:10 UTC); (2) `parse5` a 8.1.1 por el aviso GHSA-wp8c-jm64-5g84 (backend
-  `bbc40707`, frontend `7bbeac1b`). **FALTA COMPROBAR EN PRODUCCIÓN** (a las 06:12 UTC el despliegue nuevo aún no
-  estaba activo: `/health` con `uptime` de 11 h y la ficha de `sv3-192` seguía con `availableFinishes: ['normal']`):
-  (a) que `/health` reinicie su `uptime`; (b) que la ficha pública de `sv3-192` (id
-  `ad4f8b7c-b3e0-469f-9e24-582ef8dd74bb`) traiga normal y reverse (si no, PN-O1); (c) que `GET /decks-meta` siga
-  devolviendo decks (21 a las 06:11 UTC) y que el siguiente refresco semanal termine bien (PS5-NM); (d) las
-  revisiones posteriores sobre `4ccc28e2` (06:12 UTC: 36 verdes, 7 omitidas, 15 en curso). Abiertos bajos:
-  PENDIENTES, secciones §PARSE5 y §PROMO-NOMBRE (incluye CI-PC37, la prueba de velocidad frágil).
-- **PISO DE PRECIO Y PISO DE DECKS (dueño 2026-12-21, HECHOS:593): diagnóstico entregado, falta su decisión.**
+  `bbc40707`, frontend `7bbeac1b`). **Comprobado en producción el 2026-12-22 06:24 UTC (HECHOS:603):** `uptime` 703 s, la ficha
+  pública de `sv3-192` ya trae normal y reverse, 21 decks. **Falta:** las 4 revisiones posteriores que seguían
+  en curso sobre `4ccc28e2` (DAST y los tres E2E; había 50 verdes y 7 omitidas), que el dueño confirme el binder
+  y el siguiente refresco semanal de decks (PS5-NM). Abiertos bajos: PENDIENTES, secciones del 2026-12-21.
+- **PISO GENERAL DE PRECIO (dueño 2026-12-21, HECHOS:593): diagnóstico entregado, falta su decisión** (el de decks
+  ya lo decidió: bloque §PISO-DECKS de arriba).
   Recuerda haber puesto el piso en MX$20 y vio una venta a MX$16. Medido en la tienda pública: el piso que cobra
   producción es MX$15 de curva, que con la comisión dentro del precio (D-9) se ve a MX$16 (20 ⇒ 21, 25 ⇒ 27);
   2,134 de 2,349 publicaciones están a MX$16. La curva solo la guarda el súper-administrador en Precios → Curva
   («Piso de venta»), con confirmación en dos pasos. Pidió además un piso propio para cartas de decks de juego
   (120 de las 140 cartas de deck con existencia se venden a MX$16). Cifras y preguntas: `PENDIENTES.md`, sección
-  2026-12-21 (PISO-16, PISO-DECKS, PISO-TEXTO). **Sigue:** con su respuesta, `arquitecto` (contrato; zona de
-  dinero) → `backend` + `frontend` → `qa` + `seguridad-lead`. Nada construido.
+  2026-12-21 (PISO-16, PISO-DECKS, PISO-TEXTO). **Sigue (piso general):** lo cambia él en el panel; `PROJECT.md:30`
+  dice «Piso MX$25» (tres cifras: 25 escrito, 20 recordado, 15 real): al decidir, `arquitecto` alinea PROJECT.
 - **Direcciones en Usuarios (HECHOS:594):** un cliente con pedido a bóveda sale «Sin direcciones»; es por diseño
   (la compra a bóveda no pide dirección). Explicado al dueño; si pide cambio: `PENDIENTES.md` USR-DIR-BOVEDA.
 - **§BURBUJAS PUBLICADO (HECHOS:591-592 y 595).** El dueño fusionó jcsainz95-cloud/tcg-vault-mx#206 el 2026-12-21
@@ -136,13 +137,13 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-0. §BOVEDA-DIRECCION, en construcción (§1) → §LAK-CONTACTO → §PISO-DECKS; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
+0. §BOVEDA-DIRECCION, en construcción (§1) → §CONTACTO lote 1 (recoger en persona) → §PISO-DECKS → resto de huecos de §CONTACTO (se ordenan con el inventario); §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
 
 ## 4 · Pendientes del dueño
-Piso general de precio y piso de decks (monto y alcance; §1); las dos preguntas de §BOVEDA-DIRECCION (§1). Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
+Piso general de precio (el de decks ya lo fijó en MX$23; sus tres preguntas valen por defecto, §1); las dos preguntas de §BOVEDA-DIRECCION (§1); si a quien recoge en persona se le pide también dirección (rige que sí, §1); confirmar en el binder la carta 192 de Obsidian Flames. Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
 `…_MARKETPLACE_INVENTARIO.md` §7 y `…_PANEL.md` §4 (bandeja); las tres del seguro (valen por defecto); confirmar que el interruptor de
 «Precios con evidencia» dice «Vigilando»; `listado`/`alto`; contador, abogado y lista de ≥ 15 proveedores;
 revisar «Saldos a favor SPEI» y probar Recoger en Lak en producción; agrandar el disco de Postgres en Railway.
