@@ -207,6 +207,17 @@ que traer esta rama).
   `git archive`; NO escribe STATUS: su veredicto va en el informe → PR y notas). `qa` de DEPS: en cuanto termine `qa` de SPEI (hueco 1).
   DESPUÉS: CI verde de `0501bc43`, entrada del `arquitecto` en `docs/DECISIONES.md` y PR propia a `production`
   (`/tmp/claude-0/s/336600705582/scratchpad/pr/body_deps.md`, por redactar). El `qa` de FOLIO-FICHA espera hueco.**
+  **· 22:00 UTC, `FOLIO-FICHA` VERIFICADA Y SUBIDA: `claude/folio-ficha` = `d44d5093` (subida 21:59 UTC; = `8ad3181a` STATUS de
+  `frontend` + fusión de notas con el contrato cerrado `6117f834`). Informe de `frontend` a2c7904e8089a74c0 sobre el árbol unido
+  `e94d93b4` (servidor + panel + M5-VIVAS): `tsc` 0; vitest completo 7995/7995 (13 saltadas); Playwright mock 7/7 y 18/18; `next
+  build` 178/178 páginas; DTO = servidor (el servidor manda además `version`, de antes del lote). Mis medidas: copia limpia, censo y
+  tope rc=0. INTERMITENTE NUEVO anotado como `VITEST-KYC-429` (falla con la máquina cargada: 1 de 2 corridas completas; 5/5 sola).
+  COLA DE HUECOS PESADOS (orden): `qa` DEPS (al volver `qa` SPEI) → `qa` FOLIO → `seguridad-lead` FOLIO → `seguridad-lead` SPEI →
+  `qa` corto de CI-PC37. La copia `agent-a2c7904e8089a74c0` conserva `frontend/node_modules` (por si hay ronda de corrección).
+  Cuerpo de la PR de DEPS redactado con huecos: `/tmp/claude-0/s/336600705582/scratchpad/pr/body_deps.md`. Dato para esa PR (medido
+  en código): el barrido semanal de decks es lunes 09:00 UTC = 03:00 CDMX y es un no-op si el interruptor `decks_meta_autofetch` está
+  apagado (`backend/src/jobs/scheduler.service.ts:333-338`); si en producción está encendido: NO MEDIDO. La pantalla del panel se
+  llama «Meta Battle Decks» (botones «Correr ensayo» y «Publicar ahora»; `admin/decks-meta` es de `vault_operator` y `super_admin`).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
