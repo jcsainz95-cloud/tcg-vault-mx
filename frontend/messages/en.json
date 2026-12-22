@@ -1752,6 +1752,23 @@
     "backToLogin": "Back to sign in"
   },
   "admin": {
+    "pieceHistory": {
+      "title": "Item history",
+      "help": "For each item: how it came in, who added it, which purchase it came from and which order it left in.",
+      "card": "Card or number",
+      "folio": "Item ID",
+      "from": "From",
+      "to": "To",
+      "download": "Download history (CSV)",
+      "downloadPiece": "Download this item's history",
+      "errors": {
+        "needFilter": "Choose a card, an item ID or a range of up to 92 days.",
+        "tooMany": "Too many rows; shorten the dates.",
+        "bothDates": "Enter both dates or neither.",
+        "dateOrder": "“From” can't be after “To”.",
+        "cardLength": "Type 2 to 80 characters."
+      }
+    },
     "csx": {
       "sub": "Card Show events, contacts and finances.",
       "tabsLabel": "Card Show sections",

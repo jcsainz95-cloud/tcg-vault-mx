@@ -115,14 +115,12 @@
 - Dudas resueltas por el arquitecto (`bf8390bd`): pedido con fecha de pago o `creado`, precio de línea (`+ IVA` si `IVA_EXCLUSIVE`), tope `NO_ENUM_POR_RUTA` 176.
 - §CONTACTO lote 1 (`9f38d9e4`): su detalle vive en la rama `claude/contacto-lote1` y en el historial de este archivo.
 
-## Frontend (frontend) — 2026-12-22 · §CONTACTO lote 1 (`API_CONTRACT_CONTACTO.md` §3) · rama `claude/contacto-lote1`, sin push · pendiente qa + seguridad-lead
-- Tienda: recoger en persona pide el mismo formulario que a domicilio («Tus datos»), manda `shippingAddress` y no cotiza; cambiar de entrega no borra. Rechazos del servidor por `code` y campo (400/422 igual): bajo la casilla y en un aviso con foco «No se cobró nada», con salto al campo (`guest-server-errors.ts`; lee `details.field` y el `details.message[]` del pipe). Motivo de PAGAR por correo sin confirmar ⇒ «Ir a la casilla». Invisibles rechazados en el nombre.
-- Back-office (tarjeta, lista, hoja, detalle M3): pickup sin guía, sin «a dónde» ni «Para enviar»; pedido viejo sin datos con texto de §3.4 y `mailto:` (`PickupNoData.tsx`). Mock opt-in: `tcg.mock.guestPickup`, `tcg.mock.guestReject`.
-- Medido: vitest completo 7883 + 13 saltadas (checkout 293/293, admin/m4 384/384, i18n 671/671); Playwright en mocks `contacto`, `lak-spei`, `m4-*`, `guest-checkout` 59 + 2 saltadas (390 y 1280, ES/EN); tsc, lint y `next build` 0. Candado: pruebas nuevas contra el código anterior 33 rojas de 57.
-- Desviación: el aviso de privacidad solo existe en español (§3.5 pide ES y EN).
-- NO MEDIDO: servidor real (forma exacta de los errores de dirección), lector de pantalla, Safari/Firefox.
-- Ronda de corrección (`9f38d9e4`): pickup en `guia` con salida y aviso (CT-10/11), ayudas al recoger sin envío (CT-15), invisibles se borran (CT-14), `mailto:` codificado (CT-16); privacidad ya estaba literal. Medido: vitest `checkout`+`m4`+`m3`+`person-name`+`PhoneGate`+`i18n`+`content/legal` 1678 + 12 saltadas, `src/test`+`lib/api` 460/460, tsc y lint 0, `e2e/contacto.spec.ts` 16/16. Censo `mockOnly` 194 en 46 ficheros (lo regenera devops). NO MEDIDO: `next build`, batería completa, servidor real.
-- §BOVEDA-DIRECCION (PR 208): pendiente re-medición de qa de BD-Q3/BD-Q4; abiertos SPEI-PANTALLA y BD-Q2. §BURBUJAS pasada 2: pendiente del gate.
+## Frontend (frontend) — 2026-12-22 · §BITACORA lote 1, fase 1 (`API_CONTRACT_BITACORA.md` §4) · copia aislada sobre `6013d6d1`, sin push · pendiente backend + qa + seguridad-lead
+- Reportes › Inventario: tarjeta «Historial de piezas» (`PieceHistoryCard`); detalle de pieza: «Descargar historial de esta pieza»; ambos solo súper-admin. Cliente `lib/api/inventory-log.ts` (blob, conserva el BOM; nombre del servidor o `historial-piezas_<from|inicio>_<to|hoy>.csv`). El mock entrega solo encabezados.
+- Medido: rojo previo 24/26 (verdes los 2 negativos de operador); verde `admin/m1`+`admin/reportes`+`source-text` 433/433, tarjeta+detalle+i18n+`error-audience` 101/101; tsc 0; lint de lo tocado 0; paridad ES/EN 10294=10294.
+- **BI-2 NO cumple (fuera del lote, sin tocar):** las pestañas operativas de Compras a clientes buscan solo en las 20 solicitudes más recientes de todos los estados (`admin/m5/M5View.tsx:277-283,677-690`; `backend/.../buylist/admin-buylist.controller.ts:68`, `buylist.service.ts:3687-3689`). Con más de 20, pegar el id de una antigua «Por pagar»/«Verificando» no la encuentra y los contadores de pestaña se quedan cortos. «Cerradas» sí busca en el servidor. Leído en código, no reproducido.
+- Remate (contrato `1fddabf3`): el botón también va en la ficha de «Buscar por folio» (`PieceByFolioDialog.tsx`, solo súper-admin); avisos con el texto ratificado. BI-2 lo cubre el lote `M5-VIVAS`.
+- NO MEDIDO: servidor real, `next build`, suite completa, Playwright, 390/1280 px en navegador, lector de pantalla.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
