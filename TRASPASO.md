@@ -8,7 +8,7 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **§BOVEDA-DIRECCION: COMPUERTAS APROBADAS CON OBSERVACIONES, CORRIGIENDO (dueño 2026-12-21, HECHOS:597).** Comprar a bóveda exigirá una dirección
+- **§BOVEDA-DIRECCION: PR ABIERTA A `production`, ESPERA CI Y EL BOTÓN DEL DUEÑO (HECHOS:597 y 605).** Comprar a bóveda exigirá una dirección
   completa guardada: `docs/API_CONTRACT_BOVEDA_DIRECCION.md` (BD-1..10; `POST /checkout/session` ⇒ 422
   `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). Construido sobre `4ccc28e2`: **`backend` `94413dc1`** (25 archivos;
   unitaria 11995/11995, `boveda-direccion.e2e-spec.ts` 22/22; integración completa NO MEDIDA) y **`frontend`
@@ -16,10 +16,12 @@ que traer esta rama).
   11/11 y pantalla nueva 18/18. **`seguridad-lead` `726bc1fb`: SEGURIDAD APROBADO, CALIDAD CON OBSERVACIONES. `qa`
   `49406abb`: APROBADO CON OBSERVACIONES (BD-1..10 cumplen; 0 bloqueantes).** Corregido: `frontend` `d418e359` (BD-Q3 y
   BD-Q4: el motivo junto a «Pagar» lleva a «Tu dirección»; el aviso del 422 queda a la vista con foco) y `backend`
-  `c730924c` (BD-Q1, solo prueba: siembra el sondeo de SPEI; sola con Redis vacío 22/22 ×3). **`qa` y
-  `seguridad-lead` re-miden el DELTA (`49406abb..c730924c`, 6 archivos) desde ≈08:21 UTC: nadie construye encima.**
-  Al volver ambos aprobados: PR de la rama a `production` (borrador del cuerpo, fuera del repo:
-  `scratchpad/pr/body_boveda.md`, falta la sección «Revisiones») + `subscribe_pr_activity` + vigilar CI.
+  `c730924c` (BD-Q1, solo prueba: siembra el sondeo de SPEI; sola con Redis vacío 22/22 ×3). **Segunda pasada sobre `c730924c`:
+  `qa` `b21a5a3d` APROBADO y `seguridad-lead` `40fbb1a8` APROBADO (calidad con observaciones, solo bajos).** PR de la
+  rama a `production` abierta el 2026-12-22 (número: `gh api repos/jcsainz95-cloud/tcg-vault-mx/pulls?state=open`);
+  vigilarla con `subscribe_pr_activity` (CI roja ⇒ causa raíz y arreglo por el rol dueño; cada push reinicia el
+  CI). **Con la PR abierta NO se empuja nada más a esta rama** (entraría en la publicación). Tras la fusión:
+  medir producción (cuenta sin dirección ⇒ «Pagar» apagado) e igualar la rama con `production`.
   Aplazados: BD-Q2, BD-S1, BD-S2 (PENDIENTES).
   **Hallazgo previo aparte: SPEI-PANTALLA (HECHOS:604)**: con cuenta, SPEI no enseña la CLABE; SPEI apagado en
   producción; lote propio antes de que el dueño habilite «Transferencias bancarias» en Stripe (avisado).

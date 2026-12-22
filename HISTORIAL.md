@@ -1904,3 +1904,12 @@ P-PROMOS-VIEJAS: 6 familias por tabla fija (el empate por nombre fallaba 20/20);
 - IMPORTANTE (backend): sealed-price.e2e-spec.ts:540 SP-6 SUELTA, 1/10 rondas KO en la suite completa (PUT 200 a 2000 pero tras liberar cotiza 1000); sola 3/3 verde. Falló 1/4 corridas; ajeno al diff (solo supply), pero es módulo de dinero.
 - IMPORTANTE (devops/backend): heap de la integración con pico 5799/6144 MB (94 %), +18,1 MB/spec, unos 24 specs de margen. MENOR (backend): isInt sin uso en supply-suggest.logic.ts:33.
 - Rutas: cada rol escribió solo en la suya. NO MEDIDO: UI en navegador real; filas viejas en producción.
+
+## 2026-12-22 — cerrados de §BOVEDA-DIRECCION (filas de PENDIENTES, verbatim; cerradas por qa `b21a5a3d` y seguridad-lead `40fbb1a8` sobre `c730924c`)
+
+| ID | Qué | Medido | Dueño | Comprobación |
+|---|---|---|---|---|
+| BD-Q1 | **CORREGIDO `c730924c` (la suite siembra el sondeo; sola con Redis vacío 22/22 ×3 según backend); re-midiendo qa y seguridad-lead.** **MEDIO: cerrar ANTES de abrir la PR.** La prueba «SPEI con dirección utilizable ⇒ 201» (`backend/test/integration/boveda-direccion.e2e-spec.ts:235-240`) depende de la clave `spei:lastProbe` que deje otra suite en Redis: con Redis limpio responde 409 (roja sola y en una tanda de 44 suites: 814 verdes + 1 roja); sembrando la clave, 22/22. En CI puede salir roja (CI NO MEDIDO). No es un fallo de la tienda: es la prueba. | 2026-12-22, seguridad-lead (`docs/STATUS.md:59`) | backend (cuando `qa` termine de medir: nadie construye encima) | La suite sola, con Redis vacío, 22/22. |
+| BD-Q3 | **CORREGIDO `d418e359`; re-midiendo qa.** BAJA: a 390 px, tras un 422 el aviso «no se cobró nada» queda fuera de pantalla y el foco en `body`, 6/6 (a 1280 se ve). | 2026-12-22, qa (`docs/STATUS.md:95`) | frontend → qa | Tras un 422 forzado a 390 px, el aviso está dentro de la ventana y con foco. |
+| BD-Q4 | **CORREGIDO `d418e359` (el motivo es un botón que lleva a «Tu dirección»; texto «tu dirección»); re-midiendo qa.** BAJA: a 1280 px el motivo junto a «Pagar» no lleva al formulario de dirección, que queda bajo el pliegue; el texto del 422 dice «la dirección elegida» y no hay selector. | 2026-12-22, qa (`docs/STATUS.md:97`) | frontend → qa | Activar el motivo deja el bloque de dirección visible y con foco, a 1280 y a 390. |
+- Cierre medido: BD-Q1 suite sola con Redis vacío 22/22 en 3/3 (qa y seguridad-lead; sin la siembra 21/22); BD-Q4 16/16 y BD-Q3 24/24 en navegador contra el stack real, ES/EN, 390 y 1280 (qa); carga normal sin robo de foco 12/12.
