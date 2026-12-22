@@ -9,6 +9,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { AuditService } from '../../audit/audit.service';
 import { mxDaysRange } from '../../spend-alerts/mx-day';
 import { buildInventoryLogCsv } from './inventory-log.csv';
+import { readPieceRecords } from './inventory-log.facts';
 import { parseInventoryLogQuery, type InventoryLogFilters } from './inventory-log.params';
 import type { InventoryLogData, LogMovement } from './inventory-log.types';
 
@@ -155,33 +156,7 @@ export class InventoryLogService {
       },
     });
 
-    const sellLineIds = items.map((i) => i.sourceSellRequestItemId).filter((x): x is string => !!x);
-    const purchaseIds = [...new Set(items.map((i) => i.supplyPurchaseId).filter((x): x is string => !!x))];
-    const actorIds = [...new Set(movements.map((m) => m.actorUserId).filter((x): x is string => !!x))];
-    const locationIds = [...new Set(movements.flatMap((m) => [m.fromLocationId, m.toLocationId]).filter((x): x is string => !!x))];
-    const lineSelect = {
-      inventoryItemId: true,
-      replacedInventoryItemId: true,
-      unitPriceCents: true,
-      order: { select: { orderNumber: true, status: true, createdAt: true, settledAt: true, priceConvention: true } },
-    } as const;
-
-    const [locations, sellLines, purchases, ownLines, replacedLines, shipmentLines, users] = await Promise.all([
-      this.prisma.vaultLocation.findMany({ where: { id: { in: locationIds } }, select: { id: true, label: true } }),
-      this.prisma.sellRequestItem.findMany({ where: { id: { in: sellLineIds } }, select: { id: true, sellRequestId: true, sellRequest: { select: { status: true } } } }),
-      this.prisma.supplyPurchase.findMany({ where: { id: { in: purchaseIds } }, select: { id: true, status: true } }),
-      this.prisma.orderItem.findMany({ where: { inventoryItemId: { in: ids } }, select: lineSelect }),
-      this.prisma.orderItem.findMany({ where: { replacedInventoryItemId: { in: ids } }, select: lineSelect }),
-      this.prisma.shipmentItem.findMany({
-        where: { inventoryItemId: { in: ids } },
-        select: { inventoryItemId: true, shipmentRequest: { select: { folio: true, status: true, requestedAt: true } } },
-      }),
-      this.prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true, role: true } }),
-    ]);
-
-    // Una línea cuya copia y cuya pieza original salen en el mismo archivo viene en las DOS consultas: entra una sola vez.
-    const exported = new Set(ids);
-    const orderLines = [...ownLines, ...replacedLines.filter((r) => !exported.has(r.inventoryItemId))];
-    return { items, movements, locations, range, sellLines, purchases, orderLines, shipmentLines, users };
+    const records = await readPieceRecords(this.prisma, { ids, items, movements });
+    return { items, movements, range, ...records };
   }
 }
