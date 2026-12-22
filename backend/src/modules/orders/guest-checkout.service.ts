@@ -588,7 +588,8 @@ export class GuestCheckoutService {
       async (
         tx,
       ): Promise<
-        | { kind: 'reused'; order: Order; reservedUntil: Date; part: SessionAccessoryPart | null }
+        // `speiBlock`: las instrucciones leídas ANTES de corregir datos (§2.2); la respuesta no las vuelve a pedir.
+        | { kind: 'reused'; order: Order; reservedUntil: Date; part: SessionAccessoryPart | null; speiBlock?: SpeiPaymentBlock }
         | {
             kind: 'created';
             order: Order;
@@ -665,10 +666,10 @@ export class GuestCheckoutService {
         if (reuse) {
           // §2.2 «Corregir datos»: solo el SPEI vigente llega aquí con datos distintos. ⛔ El pedido ANTES que las piezas: es el
           // orden de candados del settle (webhook de pago), así la corrección en paralelo no produce un abrazo mortal.
-          if (spei.reuse && !sameContact(spei.reuse)) await this.updateLiveContact(tx, spei.reuse.order, addressSnapshot);
+          const speiBlock = spei.reuse && !sameContact(spei.reuse) ? await this.updateLiveContact(tx, spei.reuse.order, addressSnapshot) : undefined;
           // `renewReservation` renueva piezas y renglones de accesorio (§AC.6 (3)).
           const reservedUntil = await this.orders.renewReservation(tx, reuse.order.id, now);
-          return { kind: 'reused', order: reuse.order, reservedUntil, part };
+          return { kind: 'reused', order: reuse.order, reservedUntil, part, speiBlock };
         }
         // §2.3: lo apartado por un SPEI que se queda NO cuenta como disponible.
         if (own.length < ownAll.length) part = await partWith(own);
@@ -829,7 +830,7 @@ export class GuestCheckoutService {
     let stripe: { paymentIntentId: string; clientSecret: string } | undefined;
     if (speiPrep) {
       if (outcome.kind === 'reused') {
-        speiPayment = await this.orders.requireSpeiPayment(order);
+        speiPayment = outcome.speiBlock ?? (await this.orders.requireSpeiPayment(order));
       } else {
         const attached = await this.orders.attachSpeiPaymentIntent({
           orderId: order.id,
@@ -902,15 +903,20 @@ export class GuestCheckoutService {
   /**
    * 💰 §SPEI-PANTALLA §2.2 — corrige nombre, celular y dirección de un pedido que espera transferencia, sin tocar cobro, importe ni
    * plazo. Escritura condicionada a `pending`: si el pago (o el barrido) lo movió entretanto ⇒ `409`, y no se cambia nada.
+   * SP-14: ANTES de escribir se leen las instrucciones que la respuesta tiene que llevar. Si ya no se leen (el dinero llegó a
+   * Stripe y el webhook aún no liquida, o Stripe no contesta) ⇒ el mismo `409`: ⛔ nunca escribir y luego responder error.
    * La auditoría NO guarda valores (datos personales).
    */
-  private async updateLiveContact(tx: Prisma.TransactionClient, order: Order, addressSnapshot: object): Promise<void> {
+  private async updateLiveContact(tx: Prisma.TransactionClient, order: Order, addressSnapshot: object): Promise<SpeiPaymentBlock> {
+    const block = await this.orders.speiPaymentOf(order);
+    if (!block) throw speiInProgress(order);
     const { count } = await tx.order.updateMany({
       where: { id: order.id, status: 'pending' },
       data: { shippingAddressSnapshot: addressSnapshot as Prisma.InputJsonValue },
     });
     if (count !== 1) throw speiInProgress(order);
     await tx.auditLog.create({ data: { actorUserId: null, actorRole: null, action: 'order.contact_updated', entityType: 'Order', entityId: order.id } });
+    return block;
   }
 
   /**
