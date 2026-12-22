@@ -8,15 +8,18 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **§BOVEDA-DIRECCION CONSTRUIDO, EN COMPUERTAS (dueño 2026-12-21, HECHOS:597).** Comprar a bóveda exigirá una dirección
+- **§BOVEDA-DIRECCION: COMPUERTAS APROBADAS CON OBSERVACIONES, CORRIGIENDO (dueño 2026-12-21, HECHOS:597).** Comprar a bóveda exigirá una dirección
   completa guardada: `docs/API_CONTRACT_BOVEDA_DIRECCION.md` (BD-1..10; `POST /checkout/session` ⇒ 422
   `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). Construido sobre `4ccc28e2`: **`backend` `94413dc1`** (25 archivos;
   unitaria 11995/11995, `boveda-direccion.e2e-spec.ts` 22/22; integración completa NO MEDIDA) y **`frontend`
   `0720d1ae`** (17 archivos; vitest 7842 + 13 saltadas; NO MEDIDO contra servidor real). Orquestador: unitaria nueva
-  11/11 y pantalla nueva 18/18. **`seguridad-lead` `726bc1fb` (07:31 UTC): SEGURIDAD APROBADO, CALIDAD CON
-  OBSERVACIONES; BD-Q1 medio a cerrar ANTES de la PR** (una prueba de SPEI depende de Redis sucio; PENDIENTES,
-  sección §BOVEDA-DIRECCION). **`qa` sigue midiendo desde las 07:02 UTC** (`qa-boveda/` del scratchpad): **nadie
-  construye encima hasta su veredicto**; entonces `backend` cierra BD-Q1 (y lo que diga `qa`) y se re-mide el delta.
+  11/11 y pantalla nueva 18/18. **`seguridad-lead` `726bc1fb`: SEGURIDAD APROBADO, CALIDAD CON OBSERVACIONES. `qa`
+  `49406abb`: APROBADO CON OBSERVACIONES (BD-1..10 cumplen; 0 bloqueantes).** En corrección desde las 07:55 UTC, en
+  paralelo: `backend` BD-Q1 (prueba de SPEI que depende de Redis sucio) y `frontend` BD-Q3 + BD-Q4 (foco y enlace
+  al bloque de dirección; texto del 422). **Al volver:** `git status`/`git log`, y `qa` + `seguridad-lead` sobre el
+  DELTA (`49406abb..HEAD`, solo `backend/` y `frontend/`). Aplazados: BD-Q2, BD-S1, BD-S2 (PENDIENTES).
+  **Hallazgo previo aparte: SPEI-PANTALLA (HECHOS:604)**: con cuenta, SPEI no enseña la CLABE; SPEI apagado en
+  producción; lote propio antes de que el dueño habilite «Transferencias bancarias» en Stripe (avisado).
   Al volver: `git status`/`git log`; hallazgos al rol dueño; con ambos aprobados, PR propia a `production` con las
   cuatro secciones + `subscribe_pr_activity`. Para `arquitecto` (menor): el contrato §2 dice «400» para
   `pickup_lak` con cuenta y el servidor responde 422 desde antes. Rigen por defecto las dos respuestas
@@ -146,7 +149,7 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-0. §BOVEDA-DIRECCION, en construcción (§1) → §CONTACTO lote 1 (recoger en persona) → §PISO-DECKS → resto de huecos de §CONTACTO (se ordenan con el inventario); §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
+0. §BOVEDA-DIRECCION, corrigiendo observaciones (§1) → §CONTACTO lote 1 (recoger en persona) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → §PISO-DECKS → resto de huecos de §CONTACTO; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
