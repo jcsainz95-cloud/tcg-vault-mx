@@ -22,12 +22,10 @@ Vuelve a sus datos por el correo «Transferencia pendiente» (botón «Ver mi pe
 - SP-20 Con el aviso 409 visible no se pinta SP-13; al quitarse, vuelve.
 - SP-21 Sin «..» tras la fecha en el aviso 409 ni en el correo.
 
-Beneficiario: no se muestra (P-SP-3). «Datos guardados»: descartado, el invitado no llega.
-
 ## 2. Un SPEI vigente **no se sustituye**
 Sustituirlo cancela una CLABE ya entregada: podría pagar dos veces.
-1. Mismo carrito, `spei`, misma entrega y código ⇒ `200 reused`, mismo cobro.
-2. **Corregir datos (invitado):** en el caso 1, si cambian nombre, celular o dirección, se actualizan en el pedido sin tocar cobro, importe ni plazo (`200 reused`; escritura condicionada a `pending`; auditada `order.contact_updated` sin valores). A domicilio exige mismo CP y costo de envío (sin cotización por CP, solo el CP; envío gratis congelado = mismo costo); si no, caso 3. Ya no `pending` al escribir ⇒ ese 409, sin cambios. Sin cambiar datos, una cotización más cara da `200 reused` al importe congelado. Cotización vencida ⇒ antes `SHIPPING_QUOTE_STALE`, sin escribir. El correo no se actualiza.
+1. Mismo carrito, `spei`, misma entrega y código (invitado: además mismos nombre, celular y dirección) ⇒ `200 reused`, mismo cobro. Una cotización más cara no cambia el importe congelado; vencida ⇒ antes `SHIPPING_QUOTE_STALE`, sin escribir.
+2. **El invitado no corrige datos** (SPS-1: el token viaja en el correo). Si cambia alguno ⇒ el 409 del caso 3, mismo cuerpo (no dice qué difiere). La cuenta no corrige aquí.
 3. Si no, y el carrito comparte alguna pieza con el vigente, o (pedido sin piezas) lleva **exactamente sus mismos accesorios sueltos (artículo y cantidad) y paquetes de energías, lleve o no cartas** ⇒ `409 PAYMENT_IN_PROGRESS`, `details {orderId, orderNumber, paymentMethod:'spei', paymentExpiresAt}`. Cero escrituras y cancelaciones, tampoco de otros pedidos propios: se evalúa antes de sustituir.
 4. Otro carrito ⇒ pedido nuevo; SPEI intacto y sus accesorios no cuentan como disponibles en `session`. La cotización aún puede contarlos (**aceptado**: `session` manda y responde sin existencias).
 5. Rige en cuenta e invitado y como guarda en `supersedeOwnOrder`. Sin PI y creado hace ≥ 2 min (nunca hubo CLABE), o vencido ⇒ sustituible.
@@ -45,19 +43,32 @@ El pedido no revive (regla 10). El dinero queda en el saldo del Customer y se **
 - SP-8 Sin piezas en común ⇒ pedido nuevo, SPEI intacto; última unidad de accesorio apartada ⇒ sin existencias.
 - SP-9 Tarjeta ⇒ sustitución y «Reanudar pago» como hoy.
 - SP-10 Vencido: el barrido libera; transferencia posterior ⇒ 1 marca `late`, 0 devoluciones.
-- SP-12 (`contacto-recoger.e2e-spec.ts`) Otro celular, nombre, calle o referencia ⇒ `200`, mismo PI no cancelado, datos nuevos; otro CP con otro costo, entrega o código ⇒ 409, datos intactos.
-- SP-14 💰 Al liquidar un `spei` a domicilio o recoger, dentro de la transacción y ya ganado el paso a `settled`, se **relee** `shippingAddressSnapshot` y con eso nace el envío (`payments.service.ts:693-745`). Corrección confirmada antes ⇒ datos nuevos en el envío. Llegada tras ganar el pago ⇒ 409, nada cambia. Enviada ya liquidado ⇒ compra nueva (piezas vendidas ⇒ `ITEM_UNAVAILABLE`), pedido y envío intactos. N ≥ 10 en paralelo: envío = pedido siempre.
-- SP-15 💰 Corregir datos lee las instrucciones **antes** de escribir (`guest-checkout.service.ts:910-919`). Ilegibles (dinero ya en Stripe sin liquidar, o Stripe no contesta) ⇒ 409 de §2, 0 escrituras. Con la copia de ≤ 30 s (`spei.service.ts:227-235`) puede dar `200`: vale SP-14.
+- SP-14 💰 El envío sigue naciendo del `shippingAddressSnapshot` releído al liquidar (`payments.service.ts:693-745`). Con token y pedido ya liquidado ⇒ compra nueva (piezas vendidas ⇒ `ITEM_UNAVAILABLE`), pedido y envío intactos.
+- SP-22 e2e, a domicilio y recoger, con el token del correo y con el de checkout: cambiar nombre, celular, calle, colonia, referencia o CP ⇒ 409; snapshot idéntico, PI vivo, plazo y reserva iguales, 0 escrituras. Datos iguales ⇒ `200 reused`, misma CLABE.
+- SP-23 Con SPEI vigente, `session` no llama a Stripe **dentro** de la transacción (cuenta e invitado). e2e `connection_limit=5`, Stripe a 24 s y fallando, 5 peticiones a la vez: con datos cambiados ⇒ 5 × 409 sin leer Stripe; con datos iguales puede haber `503`; en ambos, un cliente ajeno nunca recibe `500`.
+- SP-25 Pruebas que cacen: token vencido o revocado aceptado como reclamo; reuso/sustitución sin recalcular existencias (cuenta e invitado).
+
+### `/pedido` sin pagar (SP-24)
+Nunca dice que está pagado ni deja `track.supportNote`. Nota, es / en:
+- Esperando (`spei`): «Tu pago aún no está registrado. Si ya transferiste el total, no pagues otra vez: te avisaremos por correo. Si no, usa los datos de abajo antes de que venza el plazo.» / «Your payment has not been recorded yet. If you already sent the full amount, do not pay again: we will email you. If not, use the details below before the deadline.» Sin bloque de datos, la última frase: «Si no, los datos están en el correo "Transferencia pendiente".» / «If not, the details are in the "Pending transfer" email.»
+- Parcial: «Recibimos solo una parte: tu pedido aún no está pagado. Transfiere solo lo que falta antes de que venza el plazo.» / «We received only part of it: your order is not paid yet. Send only the remaining amount before the deadline.» Sin bloque, la última frase: «Abre de nuevo el enlace de tu correo en unos minutos para ver cuánto falta.» / «Open the link in your email again in a few minutes to see the remaining amount.»
+- Vencido aún pendiente (además del aviso SP-4): «Si ya transferiste, revisaremos tu pago; para dudas, escríbenos con tu número de pedido.» / «If you already sent it, we will review your payment; for questions, contact us with your order number.»
+- Cancelado por plazo: SP-11. Pendiente sin `spei`: «Tu pago aún no está registrado. Para dudas, escríbenos con tu número de pedido.» / «Your payment has not been recorded yet. For questions, contact us with your order number.»
+- Total: sin `paidAt`, título «TOTAL DEL PEDIDO» / «ORDER TOTAL»; en vencido y cancelado por plazo el renglón dice «Total», no «Total a pagar». Con `paidAt`, sin cambio.
+- Criterio: esperando, parcial, vencido, cancelado y pagado, es/en, 390 y 1366.
+- SP-26 La pantalla neutra de `/pedido` (igual para todo rechazo) añade: «Si tienes el correo de tu pedido, abre de nuevo su enlace.» / «If you have your order email, open its link again.»
+- SP-27 Texto plano del correo «Transferencia pendiente»: cada enlace con rótulo, «Ver mi pedido: …» / «See my order: …» y «Instrucciones de Stripe: …» / «Stripe instructions: …».
+- SP-28 `/pedido` (es, en y sin prefijo) responde `Referrer-Policy: no-referrer` y `Cache-Control: no-store`, como `/reintentar`.
 
 ## 5. Ataques (`seguridad-lead`)
-SPEI y tarjeta en paralelo (N ≥ 10): no se cancela una CLABE entregada; carrito mixto: ningún PI cancelado. Sin token o con token ajeno no se leen ni cambian datos de otro. Corrección contra webhook en paralelo (SP-14). No se pasan los topes de pendientes. SP-15 lee Stripe **dentro** de la transacción (juzgarlo): con Stripe lento y repeticiones no debe agotar el pool; su límite de espera < el de la transacción.
+SPEI y tarjeta en paralelo (N ≥ 10): no se cancela una CLABE entregada; carrito mixto: ningún PI cancelado. Sin token o con token ajeno no se leen ni cambian datos de otro. No se pasan los topes de pendientes.
 
 ## 6. Esta ronda
-- **frontend**: SP-17 (`GuestSpeiScreen.tsx:67`), 18, 20 y 21 (`es.json:696`), con pruebas; sin conservar token ni carrito.
-- **backend**: SP-21 (`spei.templates.ts:75` y demás frases que acaban en fecha y hora).
-- **qa**: SP-17…21; SP-1 y 16 sin regresión.
-- **seguridad-lead**: nada guardado tras las instrucciones; «atrás»/historial (`/pedido?token=`).
-- Antes de encender SPEI: `PEDIDO-SIN-PAGAR` (frontend) y `SPEI-CORREO-REINTENTO` (backend; el envío fallido no se repite).
+- **backend**: «Haz SP-22, 23, 25 y 27: quita `updateLiveContact` y `order.contact_updated` (`guest-checkout.service.ts:669,910-920`), exige `sameContact` al reusar un SPEI vigente y cambia las pruebas de SP-12/15. No toques `spei.service.ts`.»
+- **frontend**: «Haz SP-24 (`PublicOrderTracking.tsx:151,257`), SP-26 y SP-28 (`next.config.mjs:329`), es/en, con pruebas.»
+- **qa**: SP-22, 24, 26…28; SP-7, 14, 16 y 19 sin regresión.
+- **seguridad-lead**: SP-22, 23, 25 y 28.
+- Deuda antes de encender SPEI (máx. 2027-01-05): SPS-4 y SPQ-7 (backend; lote con `SPEI-TTL-24`); resto de `PEDIDO-SIN-PAGAR`, el detalle con cuenta que dice «EN TU BÓVEDA» (frontend); `SPEI-CORREO-REINTENTO` (backend).
 
 **AUTO**: `order-reservation-sweep` (15 min) vence y libera; lo demás ocurre en la petición; ante la duda no se cancela. Excepción: P-SP-2.
 
