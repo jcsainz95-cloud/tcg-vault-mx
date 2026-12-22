@@ -59,6 +59,7 @@ Una fila por movimiento, por fecha ascendente y luego folio. Una pieza que cumpl
 Enums con `Record` exhaustivo: sin etiqueta, no compila.
 
 ## 4. Panel
+Solo lo ve `super_admin`.
 - **Reportes → Inventario**, tarjeta `Historial de piezas` / `Item history`. Ayuda: `De cada pieza: cómo entró, quién la dio de alta, de qué compra viene y en qué pedido salió.` / `For each item: how it came in, who added it, which purchase it came from and which order it left in.` Campos `Carta o número` / `Card or number`, `Folio de la pieza` / `Item ID`, `Desde` / `From`, `Hasta` / `To`. Botón `Descargar historial (CSV)` / `Download history (CSV)`.
 - **Detalle de pieza** (junto a «Historial de movimientos») y ficha de «Buscar por folio»: `Descargar historial de esta pieza` / `Download this item's history` (`folio`).
 - Errores: `Elige una carta, un folio o un rango de hasta 92 días.` / `Choose a card, an item ID or a range of up to 92 days.` · `Son demasiadas filas; acorta las fechas.` / `Too many rows; shorten the dates.` · `Pon las dos fechas o ninguna.` / `Enter both dates or neither.` · `«Desde» no puede ser posterior a «Hasta».` / `“From” can't be after “To”.` · `Escribe entre 2 y 80 caracteres.` / `Type 2 to 80 characters.`
