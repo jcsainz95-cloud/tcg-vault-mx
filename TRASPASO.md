@@ -82,6 +82,13 @@ que traer esta rama).
   cerrar la ficha al cambiar de pestaña). Falta el delta de `qa` (en curso) y el CI de `8328dca7` (14 verdes a las 20:22). La rama de M5
   CONTIENE la cabeza de la #209 (`6f8dddc3`): su PR no puede abrirse antes de que la #209 se fusione (traería las dos cosas); su código
   propio son 11 archivos de `frontend/`.**
+  **· 20:28 UTC, §LECTURA-2 A: `backend` FASE 2 HECHA (`c5d6cf4d`, solo STATUS; código `0ff1de18`): e2e `lectura*` + ejes 1249/1249;
+  mutaciones 2/16 rojas con el atajo (L2-13 y L2-11) y L2-Q2 deja 0 residuos; ráfaga de 40 con el mismo `cursor`, 3 rondas: a 5,000
+  piezas 113×200 + 7×429 (`GET /orders` ajeno 61/61 en 200, máx. 69 ms; antes 3.9 s); a 20,000 piezas 32×200 + 88×429 y 0 `5xx` (antes
+  39×500; `GET /orders` 63/63 en 200, máx. 144 ms; antes 4/81 en 500 y 12 s). Subido `claude/lectura2-a` = `c5d6cf4d` (20:27 UTC; el CI
+  de `86f6426c` acabó 51/51 verde). EN CURSO: delta de `seguridad-lead` af23888c8dcbc8d79 (hueco pesado 1; `/var/tmp/seg-lectura-pg`,
+  puertos 59000-59999). DESPUÉS: delta corto de `qa` a669cf4433cc4870d cuando se libere un hueco (lo ocupa `qa` de M5-VIVAS). Luego
+  FOLIO-FICHA (construcción) y compuertas de SPEI-PANTALLA.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
