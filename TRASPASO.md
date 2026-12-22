@@ -356,6 +356,26 @@ que traer esta rama).
   `4abe4da2`: delta de `seguridad-lead` ac967027b6ec0b612 y delta de `qa` ae2de55f16e3f6252 (reanudado). Los bajos de `qa` van a
   deuda (`DEPS-BAJOS`) salvo que haga falta otro commit de `backend`: entonces entran en ese commit. `qa` de FOLIO sigue en espera
   (hueco 2 libre, pero `frontend` de SPEI aún corre y los deltas de DEPS miden tiempos).**
+  **· 22:47 UTC, ✅ DEPS-DOMUTILS: `seguridad-lead` ac967027b6ec0b612 APRUEBA `4abe4da2` (SEGURIDAD: 0 críticos/altos/medios; CALIDAD:
+  con observaciones, no bloquea). H1 cerrado con SUS formas, `0501bc43` ⇒ `4abe4da2` en la misma corrida: 45 s/236 MB ⇒ 9 ms/62 MB;
+  109 s ⇒ 47 ms; muerte de Node (rc 134) ⇒ 29 ms/76 MB; 6.5 s/1.4 GB ⇒ 11 ms. H2 cerrado: 27 s ⇒ 55 ms. Todas acaban en
+  `attribute-size` y el refresco conserva lo anterior. Resto del ataque (≤ 3 MB: clases medianas visitadas, 127 atributos, Noah's
+  Ark, reconstrucción de formato, `body` repetido, atributos duplicados o enormes, entidades, tablas, `template`, `svg`/`math`):
+  ≤ 0.65 s y ≤ 180 MB. Falsos positivos: fixtures máx. 35,300 caracteres de atributo (margen 113×) y 5,043 de trabajo (≈ 990×);
+  una página ≤ 3 MB no llega a 4,000,000 sin clones de formato. Mutaciones 15/16 (las 3 de H3 muertas). Jest decks-meta + guarda
+  386/386 en Node 24. ÚNICO HALLAZGO: H4 BAJO (backend, ya estaba en `0501bc43`, `backend/src/modules/decks-meta/
+  limitless-dom.ts:217-218`): `text()` cobra el texto DESPUÉS de `trimEnd` ⇒ 10 mil espacios finales salen gratis; 3 MB hostiles ⇒
+  hasta 7.0 s (87 MB; termina en el tope `work`). Arreglo de una línea probado en su copia (≤ 1 s); falta spec; antes del
+  2027-01-31 o ya si se vuelve a tocar el archivo. NO MEDIDO por él: unitarias completas, las 15 mutaciones y los 66 HTML de
+  `backend`, CI remoto, imagen Docker, arranque de la app en esta cabeza.
+  MI DECISIÓN: H4 y los bajos de `qa` NO entran en esta publicación (HECHOS:305: los bajos que no bloquean van al siguiente lote;
+  otro commit costaría un ciclo de CI en la ruta crítica y `production` hoy está peor: desborde de pila y cuelgues de > 5 min) ⇒
+  fila `DEPS-BAJOS`. SI `qa` pidiera otro commit, entonces H4 y los bajos entran en ESE commit.
+  EN CURSO 22:47 UTC: delta de `qa` ae2de55f16e3f6252 sobre `4abe4da2`; `arquitecto` a63acf69b7782a07d añade la sección
+  `§DEPS-DOMUTILS` al final de `docs/DECISIONES.md` en la copia principal (lo commiteo yo; ARCHITECTURE/PROJECT/API_CONTRACT no
+  mencionan `cheerio`, medido por Grep); CI de `4abe4da2` a las 22:46 UTC = 44 verdes, 5 en curso, 0 rojos. AL APROBAR `qa` + CI
+  VERDE ⇒ completar `/tmp/claude-0/s/336600705582/scratchpad/pr/body_deps.md`, abrir PR `claude/deps-seguridad` → `production`,
+  suscribirse, avisar al dueño; borrar el arnés de `qa` y la copia `deps-h1` cuando la PR esté abierta.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
