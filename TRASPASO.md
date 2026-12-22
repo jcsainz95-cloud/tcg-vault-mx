@@ -447,6 +447,16 @@ que traer esta rama).
   `/var/tmp/be-folio-pg`, puertos 56000-56999) ∥ `frontend` a2c7904e8089a74c0 (copia unificada). AL VOLVER LOS DOS: fusionar la
   rama del `backend` en la copia unificada (`git -C … merge --no-edit worktree-agent-a7b45f1adca940f07`), medir, subir a
   `claude/folio-ficha`, deltas de `qa` y `seguridad-lead` (qué re-miden está en §5 del contrato).**
+  **· 23:35 UTC, EL DUEÑO ESCRIBIÓ (≈23:33 UTC), literal: «Pásame la 209». Es una petición de la liga, NO una decisión (no va a
+  HECHOS) y no responde con palabras a la pregunta abierta, aunque apunta a que la publicará él. Medido 23:34 UTC: PR #209 abierta,
+  `clean`, 103/103 verdes, 0 comentarios, cabeza `6f8dddc3`. La #209 (62 archivos) y la #210 (7 archivos) NO comparten ningún
+  archivo (`comm -12` de sus listas = vacío) ⇒ el orden de publicación no crea conflicto. `production` no figura como rama
+  protegida (`branches/production` ⇒ `protected:false`; el detalle de protección da 403 a esta integración). `deploy.yml` corre
+  con `push` a `production` (`.github/workflows/deploy.yml:109-110`). Última corrida sobre `production` `2c8fa0e1`: 61 verdes +
+  10 omitidas (anterior al aviso externo). ESPERADO, NO MEDIDO en `production`: si la 209 entra antes que la 210, el CI de
+  `production` mostrará en rojo `npm-audit` y `sast-ok` (como en las ramas subidas tras el aviso) hasta que entre la 210.
+  PR #210 a las 23:33 UTC: 100 verdes de 102, faltan `backend-e2e (1/2)` y `(2/2)`, 0 rojos. Se me colgó un comando con `rev`
+  (otra vez: NO usar `rev`); lo detuve con TaskStop.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
