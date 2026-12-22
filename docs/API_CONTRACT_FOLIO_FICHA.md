@@ -27,10 +27,16 @@ De `modules/admin/inventory-log/`, a funciones sin estado para CSV y ficha:
 - `originKind(item, firstReason)`: reglas 1–7, devuelve `how`; el CSV lo traduce con `Record` exhaustivo.
 - la lectura en bloque por ids de pieza (cajones, compra, pedidos, envíos, actores).
 
-El CSV no cambia. La pestaña de la compra sale de `M5_STATUS_TAB` (front).
+El CSV no cambia.
 
 ## 3. Pantalla (`PieceByFolioDialog`)
 Bajo lo actual, «Origen» e «Historial», con desplazamiento. Se conserva el botón de descarga; ninguno nuevo. Filas sin dato se omiten.
+
+**Toda búsqueda por folio la abre** (`M1View`). Pieza de la tienda con fila en la lista: además abre el drawer de la variante como hoy, con la ficha **encima**. `ItemDetailModal` e `items/:id` no cambian.
+
+**Dónde está la compra** = pantalla › pestaña (claves existentes):
+- buylist: `admin.modules.m5` › `admin.m5.tabs[M5_STATUS_TAB[status]]` («Solicitudes de venta › Cerradas»);
+- aliada: `admin.modules.suppliers` › `admin.suppliers.tabs.purchases` (`supplier.purchaseStatus.*`).
 
 Reusa `admin.m1.detail.{movements,noMovements}`, `admin.m1.movementReason.*`, `status.{inventory,order,shipment}.*`, `supplier.purchaseStatus.*`, pestañas de M5 y nombres de rol existentes. Nuevas, en `admin.inventory.pieceDetail` (es / en):
 
@@ -51,10 +57,13 @@ Reusa `admin.m1.detail.{movements,noMovements}`, `admin.m1.movementReason.*`, `s
 - **FF-7** Inexistente 404 y mal formado 400, como hoy.
 - **FF-8** Mismas consultas con 1 y 60 movimientos.
 - **FF-9** Mismo `how` y folio de compra que el CSV.
+- **FF-10** Pieza de la tienda con fila en la lista: súper-admin y operador ven la ficha sobre el drawer.
+- **FF-11** Cerrar la ficha (botón, fondo o Escape) deja el drawer abierto y la fila resaltada.
+- **FF-12** En es y en, buylist y aliada se leen como pantalla › pestaña.
 
 ## 5. Tareas y compuertas
 - **backend:** §1, §2, FF-1 a FF-9.
-- **frontend:** DTO, mock, §3 ES/EN, pruebas FF-1, 3, 5, 6.
+- **frontend:** DTO, mock, §3 ES/EN, pruebas FF-1, 3, 5, 6, 10, 11, 12.
 - **qa + seguridad-lead:** obligatorios (zona `inventory`).
 
 **Fuera:** editar la pieza; arreglar `INV-CHESPIN-2`; lote 2 (`AuditLog`).
