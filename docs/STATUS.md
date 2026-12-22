@@ -120,11 +120,11 @@
 - NO MEDIDO: integración completa; carrera borrar↔pagar en el orden «borra antes de leer» (20/20 rondas leyeron antes).
 - §PROMO-NOMBRE: sin cambios; sigue pendiente del gate.
 
-## Frontend (frontend) — 2026-12-22 · §BOVEDA-DIRECCION (dirección al comprar a bóveda) · local, sin push · pendiente gate qa + seguridad-lead
-- `checkout/VaultAddressSection.tsx` («Tu dirección» en `CheckoutView` con cuenta): sin dirección MX alta en la página; incompleta o sin destinatario «Completar dirección»; utilizable resumen + enlace a `/account#addresses`. «Pagar» apagado con motivo (`aria-describedby`; en móvil, en la barra con salida al formulario). Los tres `422` se pintan ahí y releen la libreta. Invitado sin cambio. Claves `checkout.address.*` (10, ES/EN).
-- Medido: vitest 681 archivos + 2 saltados, 7842 + 13 saltadas; `CheckoutVaultAddress.test.tsx` 18/18 (rojo sin el cambio 18/18); tsc, lint y `next build` 0; Playwright en mocks de 12 specs de compra 93 + 6 saltadas; a 390 px desborde 0, barra 119.5 px.
+## Frontend (frontend) — 2026-12-22 · §BOVEDA-DIRECCION (dirección al comprar a bóveda), con BD-Q3 y BD-Q4 corregidos · local, sin push · pendiente re-medición de qa
+- `checkout/VaultAddressSection.tsx` («Tu dirección» en `CheckoutView` con cuenta): sin dirección MX alta en la página; incompleta o sin destinatario «Completar dirección»; utilizable resumen + enlace a `/account#addresses`. «Pagar» apagado con motivo (`aria-describedby`; en móvil, en la barra con salida al formulario). Los tres `422` se pintan ahí y releen la libreta. Invitado sin cambio. Claves `checkout.address.*` (9, ES/EN). **BD-Q4:** el motivo junto a «Pagar» (escritorio) es un botón que desplaza a «Tu dirección» y le da el foco (sin animación con `prefers-reduced-motion`). **BD-Q3:** tras el `422` el aviso se centra en la ventana y recibe el foco. `error.ADDRESS_INCOMPLETE` dice «tu dirección» (no hay selector).
+- Medido (correcciones): `CheckoutVaultAddress.test.tsx` 22/22 (con componentes y textos de `49406abb`: 6 rojas de 22); vitest `checkout`+`i18n` 59 archivos 944/944; tsc, lint y `next build` 0. Navegador (copia en mocks con libreta y `422` forzados por `localStorage`), ES/EN a 1280×800 y 390×844: motivo ⇒ bloque visible y con foco 32/32 (ratón y teclado, con y sin movimiento reducido); tres `422` ⇒ aviso dentro de la ventana y con foco 24/24; desborde 0. Del lote base (`0720d1ae`, no repetido): vitest completo 7842 + 13 saltadas; Playwright en mocks 93 + 6 saltadas.
 - Contrato: el DTO no trae fecha, así que sin predeterminada la «candidata» a completar antes del `422` es la última de la lista (después manda `details.addressId`).
-- NO MEDIDO: servidor real (incl. paso nuevo de CTA-E1 en `cuenta-correo.spec.ts`), lector de pantalla.
+- NO MEDIDO: servidor real, lector de pantalla (incl. si anuncia dos veces el aviso: `role="alert"` + foco), Safari/Firefox, Playwright de la suite tras la corrección. Abierto fuera de lote: SPEI-PANTALLA y BD-Q2.
 - §BURBUJAS pasada 2: sin cambios; pendiente del gate qa + seguridad-lead.
 
 ## Cierre de stream / release (devops)

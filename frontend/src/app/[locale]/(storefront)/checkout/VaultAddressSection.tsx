@@ -38,6 +38,14 @@ interface ServerRejection {
   missing: AddressIncompleteField[];
 }
 
+/** Desplaza y deja el foco en `el` (ya enfocable); con `prefers-reduced-motion`, sin animación. */
+export function revealAndFocus(el: HTMLElement | null, block: ScrollLogicalPosition) {
+  if (!el) return;
+  const reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView?.({ block, behavior: reduced ? 'auto' : 'smooth' });
+  el.focus({ preventScroll: true });
+}
+
 export type VaultAddressStatus = 'loading' | 'error' | 'missing' | 'incomplete' | 'ready';
 
 /**
@@ -126,7 +134,7 @@ export function VaultAddressSection({
 }: {
   state: VaultAddress;
   user: UserDTO | null | undefined;
-  /** Destino del foco: la salida de la barra móvil y el «ya guardé» (el formulario se desmonta). */
+  /** Destino del foco: el motivo junto a «Pagar» (o la salida de la barra móvil) y el «ya guardé» (el formulario se desmonta). */
   headingRef: React.RefObject<HTMLHeadingElement>;
 }) {
   const t = useTranslations('checkout.address');
@@ -144,6 +152,12 @@ export function VaultAddressSection({
     savedOnce.current = justSaved;
   }, [justSaved, headingRef]);
 
+  // Tras un `422` («no se cobró nada») el aviso queda a la vista y con el foco; en la carga normal no hay rechazo.
+  const alertRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (rejection) revealAndFocus(alertRef.current, 'center');
+  }, [rejection]);
+
   return (
     <section aria-labelledby="vault-address-title" data-testid="vault-address" className="mt-8 max-w-[620px] border-t border-border-strong pt-5">
       <h2 id="vault-address-title" ref={headingRef} tabIndex={-1} className="eyebrow scroll-mt-24 text-text">
@@ -153,7 +167,7 @@ export function VaultAddressSection({
         {justSaved && status === 'ready' ? t('saved') : ''}
       </p>
       {rejection && (
-        <p role="alert" className="mt-3 font-mono text-[11px] leading-[1.6] text-accent">
+        <p ref={alertRef} tabIndex={-1} role="alert" className="mt-3 font-mono text-[11px] leading-[1.6] text-accent">
           {/* `ADDRESS_REQUIRED` solo ocurre aquí: su texto vive en `checkout` para no pesar en el `error` de la portada. */}
           {rejection.error.code === 'ADDRESS_REQUIRED' ? t('required') : getMessage(rejection.error)}
         </p>

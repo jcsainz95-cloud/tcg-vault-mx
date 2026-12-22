@@ -36,7 +36,7 @@ import { PrivacySiteNote } from '@/components/legal/PrivacyNoticeLink';
 import { CheckoutLines } from './CheckoutLines';
 import { CheckoutPayBar } from './CheckoutPayBar';
 import { useIsDesktop } from './use-is-desktop';
-import { VaultAddressSection, isVaultAddressError, useVaultAddress } from './VaultAddressSection';
+import { VaultAddressSection, isVaultAddressError, revealAndFocus, useVaultAddress } from './VaultAddressSection';
 import { CodeRow } from '@/components/domain/CodeRow';
 import { DISCOUNT_QUOTE_GC_MS, useDiscountCode } from '@/components/domain/useDiscountCode';
 import { TrustStrip } from '../_shared/TrustStrip';
@@ -434,8 +434,7 @@ export function CheckoutView() {
     incomplete: t('address.incomplete'),
   }[vaultAddress.status];
   function goToAddress() {
-    addressHeadingRef.current?.scrollIntoView?.({ block: 'start' });
-    addressHeadingRef.current?.focus({ preventScroll: true });
+    revealAndFocus(addressHeadingRef.current, 'start');
   }
 
   // Desenlaces (verificación de correo, error, reintento, pago en curso): `aside` en lg+, en flujo en <lg.
@@ -584,11 +583,22 @@ export function CheckoutView() {
                     mismos avisos que el checkout de invitado, que pinta una sola. */}
                 {notices}
 
-                {addressReason && (
-                  <p id={addressReasonId} className="mt-6 font-mono text-[11px] leading-[1.6] text-muted">
-                    {addressReason}
-                  </p>
-                )}
+                {/* El motivo lleva a «Tu dirección», que puede quedar bajo el pliegue; leyendo la libreta no hay a qué ir. */}
+                {addressReason &&
+                  (vaultAddress.status === 'loading' ? (
+                    <p id={addressReasonId} className="mt-6 font-mono text-[11px] leading-[1.6] text-muted">
+                      {addressReason}
+                    </p>
+                  ) : (
+                    <button
+                      id={addressReasonId}
+                      type="button"
+                      onClick={goToAddress}
+                      className="mt-6 block min-h-[44px] text-left font-mono text-[11px] leading-[1.6] text-text underline underline-offset-4 hover:text-accent"
+                    >
+                      {addressReason}
+                    </button>
+                  ))}
 
                 {/* Compromiso final en rojo TCG HUNT, bloque de 54px (artboard). */}
                 <Button

@@ -185,6 +185,58 @@ describe('checkout con cuenta · dirección para la bóveda (escritorio)', () =>
     await waitFor(() => expect(payButton()).toBeEnabled());
   });
 
+  describe('BD-Q4: el motivo junto a «Pagar» lleva a «Tu dirección»', () => {
+    let scrolled: { el: Element; opts: unknown }[];
+    beforeEach(() => {
+      scrolled = [];
+      Element.prototype.scrollIntoView = function (this: Element, opts?: boolean | ScrollIntoViewOptions) {
+        scrolled.push({ el: this, opts });
+      };
+    });
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+    const heading = () => within(section()).getByRole('heading', { name: 'Tu dirección' });
+
+    it('sin dirección, con ratón: desplaza al bloque y le pone el foco, sin robarlo al cargar', async () => {
+      const user = userEvent.setup();
+      await renderCheckout();
+      await within(section()).findByLabelText('Calle y número');
+      expect(document.body).toHaveFocus();
+      expect(scrolled).toHaveLength(0);
+      await user.click(within(aside()).getByRole('button', { name: 'Agrega tu dirección para pagar.' }));
+      expect(heading()).toHaveFocus();
+      expect(scrolled).toEqual([{ el: heading(), opts: { block: 'start', behavior: 'smooth' } }]);
+    });
+
+    it('incompleta, con teclado y movimiento reducido: mismo destino, sin animación', async () => {
+      const user = userEvent.setup();
+      const real = window.matchMedia;
+      vi.spyOn(window, 'matchMedia').mockImplementation((q) =>
+        q === '(prefers-reduced-motion: reduce)' ? ({ ...real(q), matches: true } as MediaQueryList) : real(q),
+      );
+      book({ ...ROW, neighborhood: null, complete: false });
+      await renderCheckout();
+      const reason = await within(aside()).findByRole('button', { name: 'Completa tu dirección para pagar.' });
+      reason.focus();
+      await user.keyboard('{Enter}');
+      expect(heading()).toHaveFocus();
+      expect(scrolled).toEqual([{ el: heading(), opts: { block: 'start', behavior: 'auto' } }]);
+    });
+
+    it('BD-Q3: tras un `422` el aviso se trae a la vista y recibe el foco', async () => {
+      book(ROW);
+      vi.spyOn(api, 'createCheckoutSession').mockRejectedValueOnce(rejection('ADDRESS_INCOMPLETE', { addressId: 'bd-1', missing: ['phone'] }));
+      await renderCheckout();
+      await waitFor(() => expect(payButton()).toBeEnabled());
+      expect(scrolled).toHaveLength(0);
+      fireEvent.click(payButton());
+      const alert = await within(section()).findByRole('alert');
+      await waitFor(() => expect(alert).toHaveFocus());
+      expect(scrolled).toEqual([{ el: alert, opts: { block: 'center', behavior: 'smooth' } }]);
+    });
+  });
+
   /** Los tres `422` del §2: la libreta local decía «utilizable», el servidor dice que no. */
   const CASES = [
     {
@@ -208,8 +260,8 @@ describe('checkout con cuenta · dirección para la bóveda (escritorio)', () =>
       code: 'ADDRESS_INCOMPLETE',
       details: { addressId: 'bd-1', missing: ['phone'] },
       server: () => {},
-      es: 'A la dirección elegida le faltan datos para la guía (colonia, CP o teléfono). Complétala para continuar; no se cobró nada.',
-      en: 'The selected address is missing data for the label (neighborhood, postal code or phone). Complete it to continue; nothing was charged.',
+      es: 'A tu dirección le faltan datos para la guía (colonia, CP o teléfono). Complétala para continuar; no se cobró nada.',
+      en: 'Your address is missing data for the label (neighborhood, postal code or phone). Complete it to continue; nothing was charged.',
       then: () => {
         expect(within(section()).getByRole('button', { name: /Completar dirección|Complete address/ })).toBeInTheDocument();
         expect(section()).toHaveTextContent(/falta un teléfono de 10 dígitos|missing a 10-digit phone/);
@@ -272,5 +324,16 @@ describe('checkout con cuenta · dirección para la bóveda (móvil, barra fija)
     fireEvent.click(within(section()).getByRole('button', { name: 'Guardar' }));
     await waitFor(() => expect(pay()).toBeEnabled());
     expect(pay()).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('BD-Q3: tras un `422` desde la barra, el foco queda en el aviso y no en `body`', async () => {
+    book(ROW);
+    vi.spyOn(api, 'createCheckoutSession').mockRejectedValueOnce(rejection('ADDRESS_INCOMPLETE', { addressId: 'bd-1', missing: ['phone'] }));
+    await renderCheckout();
+    const pay = () => within(screen.getByTestId('checkout-pay-bar')).getByRole('button', { name: /^Pagar/ });
+    await waitFor(() => expect(pay()).toBeEnabled());
+    fireEvent.click(pay());
+    const alert = await within(section()).findByRole('alert');
+    await waitFor(() => expect(alert).toHaveFocus());
   });
 });
