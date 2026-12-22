@@ -121,7 +121,7 @@
 - Reportes › Inventario: tarjeta «Historial de piezas» (`PieceHistoryCard`); detalle de pieza: «Descargar historial de esta pieza»; ambos solo súper-admin. Cliente `lib/api/inventory-log.ts` (blob, conserva el BOM; nombre del servidor o `historial-piezas_<from|inicio>_<to|hoy>.csv`). El mock entrega solo encabezados.
 - Medido: rojo previo 24/26 (verdes los 2 negativos de operador); verde `admin/m1`+`admin/reportes`+`source-text` 433/433, tarjeta+detalle+i18n+`error-audience` 101/101; tsc 0; lint de lo tocado 0; paridad ES/EN 10294=10294.
 - **BI-2 NO cumple (fuera del lote, sin tocar):** las pestañas operativas de Compras a clientes buscan solo en las 20 solicitudes más recientes de todos los estados (`admin/m5/M5View.tsx:277-283,677-690`; `backend/.../buylist/admin-buylist.controller.ts:68`, `buylist.service.ts:3687-3689`). Con más de 20, pegar el id de una antigua «Por pagar»/«Verificando» no la encuentra y los contadores de pestaña se quedan cortos. «Cerradas» sí busca en el servidor. Leído en código, no reproducido.
-- Por decidir: botón de historial también en la ficha corta de «Buscar por folio» (`PieceByFolioDialog.tsx`; cabe con una línea).
+- Remate (contrato `1fddabf3`): el botón también va en la ficha de «Buscar por folio» (`PieceByFolioDialog.tsx`, solo súper-admin); avisos con el texto ratificado. BI-2 lo cubre el lote `M5-VIVAS`.
 - NO MEDIDO: servidor real, `next build`, suite completa, Playwright, 390/1280 px en navegador, lector de pantalla.
 
 ## Cierre de stream / release (devops)

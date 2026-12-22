@@ -4,18 +4,22 @@ import { useTranslations } from 'next-intl';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { CardImage } from '@/components/ui/CardImage';
+import { PieceHistoryButton } from '@/components/reports/PieceHistoryButton';
 import { useFinishLabel } from '@/lib/finish-label';
+import { useRole } from '@/lib/role';
 import type { PieceByFolioDTO } from '@/lib/api/inventory-folio';
 
 /**
  * «Detalle de pieza» de SOLO LECTURA por folio (`GET /admin/inventory/by-folio/:folio`): carta, foto, set y clave, número,
- * acabado (etiqueta traducida), idioma, condición, estado, «de la tienda / de un cliente» y ubicación. Sin precios ni acciones.
+ * acabado (etiqueta traducida), idioma, condición, estado, «de la tienda / de un cliente» y ubicación. Sin precios ni acciones
+ * sobre la pieza; el súper-admin puede descargar su historial (§BITACORA §4).
  */
 export function PieceByFolioDialog({ piece, onClose }: { piece: PieceByFolioDTO | null; onClose: () => void }) {
   const t = useTranslations('admin.inventory.pieceDetail');
   const ts = useTranslations('status.inventory');
   const tv = useTranslations('version');
   const finishLabel = useFinishLabel();
+  const { isSuperAdmin } = useRole();
   if (!piece) return null;
   const c = piece.card;
   const condition = piece.rawCondition ?? ([piece.gradingCompany, piece.gradeValue].filter(Boolean).join(' ') || null);
@@ -46,6 +50,11 @@ export function PieceByFolioDialog({ piece, onClose }: { piece: PieceByFolioDTO 
           </dl>
         </div>
       </div>
+      {isSuperAdmin && (
+        <div className="mt-4 flex flex-col gap-2">
+          <PieceHistoryButton key={piece.id} folio={piece.folio} />
+        </div>
+      )}
     </Modal>
   );
 }

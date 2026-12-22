@@ -119,6 +119,17 @@ describe('PieceHistoryCard', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['fechas sueltas', { 'Card or number': 'chespin', To: '2026-02-02' }, 'Enter both dates or neither.'],
+    ['orden', { 'Item ID': 'INV-1', From: '2026-02-02', To: '2026-02-01' }, '“From” can\'t be after “To”.'],
+    ['largo de carta', { 'Card or number': 'c' }, 'Type 2 to 80 characters.'],
+  ])('aviso en inglés ratificado: %s', (_name, fields, message) => {
+    renderWithProviders(<PieceHistoryCard />, 'en');
+    for (const [l, v] of Object.entries(fields)) type(l, v as string);
+    press('Download history (CSV)');
+    expect(screen.getByRole('alert')).toHaveTextContent(message);
+  });
+
   it('al corregir un campo se retira el aviso anterior', () => {
     renderWithProviders(<PieceHistoryCard />);
     press();
