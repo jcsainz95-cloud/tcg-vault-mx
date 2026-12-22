@@ -218,6 +218,25 @@ que traer esta rama).
   en código): el barrido semanal de decks es lunes 09:00 UTC = 03:00 CDMX y es un no-op si el interruptor `decks_meta_autofetch` está
   apagado (`backend/src/jobs/scheduler.service.ts:333-338`); si en producción está encendido: NO MEDIDO. La pantalla del panel se
   llama «Meta Battle Decks» (botones «Correr ensayo» y «Publicar ahora»; `admin/decks-meta` es de `vault_operator` y `super_admin`).**
+  **· 22:04 UTC, SPEI-PANTALLA VUELVE A CONSTRUCCIÓN (2 MEDIOS): `qa` acd1eba766d15228a = APROBADO CON OBSERVACIONES sobre `5ae76eb4`,
+  0 bloqueantes (STATUS `687ad8c3` en la copia de SPEI, 141 líneas, sin subir). Pila real con Stripe de pruebas: SP-1 cuenta 3/3 pero
+  invitado foco 0/5; SP-2 a 5, 11, 13 cumplen; SP-16 cuenta 20/20 e invitado 3/3; SP-14 14/14; SP-15 1/1; SP-6 a 10, 12 y P-SP-1
+  cumplen; integración 128/128, unitarias 295/295, vitest 755/755; dinero: pantalla = base = correo; SPEI vigente nunca duplicado ni
+  sustituido 10/10 y tarjeta + SPEI a la vez 10/10; tras vencer queda marcado, 0 devoluciones; mutaciones 8/8; censo 194→196
+  justificado. MEDIO 1 (arquitecto + frontend): el invitado NO llega a SP-13, al 409 ni a «corregir datos» porque al crear el SPEI se
+  borran su token y carrito (`frontend/src/app/[locale]/(storefront)/checkout/GuestCheckoutView.tsx:593`, anterior al lote). MEDIO 2
+  (frontend): invitado sin foco y a 390 px, título y número de pedido fuera de vista (`GuestSpeiScreen.tsx:67`). BAJOS: «p.m..»
+  (`messages/es.json:696`, `spei.templates.ts:75`), avisos SP-13 + 409 apilados con el enlace repetido, no se dice el beneficiario de la
+  CLABE ni que los datos corregidos se guardaron. FUERA DEL LOTE (previo, fila nueva `PEDIDO-TOTAL-PAGADO`): `/pedido` dice «TOTAL
+  PAGADO» sin pago (`PublicOrderTracking.tsx:257`) y el detalle con cuenta sin pagar dice «EN TU BÓVEDA». NO MEDIDO por `qa`: Stripe
+  y correo reales, cotización de envío en pantalla, parcial de invitado, Lak con SPEI, lector de pantalla, Safari/Firefox, producción.
+  EN CURSO: `arquitecto` a8659119a5c180d15 enmienda el contrato EN LA COPIA DE SPEI (tope de ese anexo subido por mí a 9,216 B);
+  después `frontend` (+ `backend` por el doble punto del correo), delta de `qa` y `seguridad-lead` completo.**
+  **· 22:04 UTC, compuertas de DEPS: `seguridad-lead` ac967027b6ec0b612 (hueco 2) y `qa` ae2de55f16e3f6252 (hueco 1:
+  `/var/tmp/qa-deps-pg`, puertos 57000-57999), los dos EN CURSO y sin escribir STATUS. CI 22:03 UTC: `claude/deps-seguridad`
+  `0501bc43` = 40 verdes, 8 en curso, 0 rojos (`npm-audit` ya en verde ahí); `claude/ci-pc37` `b7c558e6` = 48 verdes + los 2
+  conocidos (PC-37 con N=40 pasó en el corredor: `backend-e2e` 1/2 y 2/2 verdes); `claude/folio-ficha` `d44d5093` en curso con el
+  rojo conocido de `npm-audit`.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
