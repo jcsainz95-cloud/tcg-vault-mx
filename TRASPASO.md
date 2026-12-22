@@ -290,6 +290,12 @@ que traer esta rama).
   `frontend` termine en la copia de SPEI ⇒ `git -C <copia SPEI> cherry-pick 645083e2`. Mismo defecto fuera del lote (fila nueva
   `CORREO-DOBLE-PUNTO`): `backend/src/modules/buylist/buylist-mail.templates.ts:569` y `backend/src/modules/shipments/mail/
   shipment-notice.templates.ts:361` (visto en código, sin renderizar).**
+  **· 22:17 UTC, FOLIO-FICHA A COMPUERTA: `seguridad-lead` aeb0c81cfc83e7223 EN CURSO (hueco pesado 2: `/var/tmp/seg-folio-pg`,
+  puertos 58000-58999; mide sobre su `git archive d44d5093`; alcance exacto `git diff d42c04d7..b4633738 -- backend frontend`, 20
+  archivos, +1133/−160; escribe su sección de STATUS en la copia `agent-a2c7904e8089a74c0`). Falta `qa` de FOLIO (hueco 1 cuando
+  `qa` de DEPS entregue su delta). CI 22:16 UTC: `claude/deps-seguridad` `0501bc43` = 47 verdes, 2 en curso (`backend-e2e` 1/2 y
+  2/2), 0 rojos; `claude/folio-ficha` `d44d5093` = 42 verdes, 4 en curso y los 2 rojos conocidos. Borrador nuevo de PR:
+  `/tmp/claude-0/s/336600705582/scratchpad/pr/body_lectura2_a.md` (completo; falta el verde de la cabeza final).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
