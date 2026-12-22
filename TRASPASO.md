@@ -48,7 +48,11 @@ que traer esta rama).
   sin ubicación, pedido TCG-000046) e INV-002719 (folio posterior, cajón C01-F01-S01, pedido TCG-000033, retirada). Hipótesis principal: misma
   carta física registrada dos veces. Le RESPONDÍ a ese chat (≈18:30 UTC) qué captura hace falta (historial de INV-002719 desde la lista) y que
   «Exportar inventario» no trae piezas de clientes. Su «si pásalo tabien» vino sin el mensaje al que respondía: PREGUNTADO al dueño aquí si
-  quiere que «Buscar por folio» muestre origen e historial (PENDIENTES `FOLIO-FICHA`); NO construir sin su sí. Pedida al `arquitecto`
+  quiere que «Buscar por folio» muestre origen e historial (PENDIENTES `FOLIO-FICHA`). **RESPONDIÓ ≈18:56 UTC, literal: «Agregar historial»
+  (HECHOS, última fila) ⇒ LOTE PROPIO `FOLIO-FICHA`, después de §BITACORA lote 1: contrato encargado al `arquitecto` a358bd5ea69cfe9c7
+  (anexo nuevo `docs/API_CONTRACT_FOLIO_FICHA.md`, ≤ 4,096 B; índice en `API_CONTRACT.md`, que tiene 11 B libres). AL VOLVER: medir, revisar
+  el diff, commitear; construir sobre `claude/bitacora-lote1` cuando haya hueco (máquina con carga 7.9 a las 18:59 UTC: no lanzar más).**
+  Antes: pedida al `arquitecto`
   a358bd5ea69cfe9c7 (≈18:30 UTC) una enmienda del contrato §BITACORA: columnas de ubicación; AL VOLVER: medir, commitear y avisar a `backend`
   a722f15d8fd106dfd y `frontend` a039210b7ce39a75f de lo que cambie.**
 - **§BITACORA lote 1 (dueño «Preparar descarga», HECHOS:615), EN CONSTRUCCIÓN: contrato `6013d6d1` en la rama de notas
@@ -294,7 +298,7 @@ pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
 
 ## 4 · Pendientes del dueño
-**Doble venta del Chespin: captura del historial de la pieza vendida el 21 y decir si tiene las cartas (Chespin 058, Nidorina 101, Alolan Exeggutor 094); si quiere la descarga de la bitácora.** Botón de la PR de §CONTACTO lote 1 cuando esté en verde. Piso general de precio (el de decks ya lo fijó en MX$23; sus tres preguntas valen por defecto, §1); las dos preguntas de §BOVEDA-DIRECCION (§1); si a quien recoge en persona se le pide también dirección (rige que sí, §1); confirmar en el binder la carta 192 de Obsidian Flames. Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
+**Doble venta del Chespin: captura del historial de la pieza vendida el 21 y decir si tiene las cartas (Chespin 058, Nidorina 101, Alolan Exeggutor 094); si sube también a mano al binder las cartas que llegan de una compra a cliente (preguntado dos veces, sin respuesta).** **Botón de la PR #209 (en verde 103/103 desde las 18:43 UTC).** Ya decididos hoy: descarga de la bitácora («Preparar descarga») y «Buscar por folio» con historial («Agregar historial»). Piso general de precio (el de decks ya lo fijó en MX$23; sus tres preguntas valen por defecto, §1); las dos preguntas de §BOVEDA-DIRECCION (§1); si a quien recoge en persona se le pide también dirección (rige que sí, §1); confirmar en el binder la carta 192 de Obsidian Flames. Entrada del marketplace (A, B, C o A + B); las propuestas de precio libre de arriba y las preguntas de
 `…_MARKETPLACE_INVENTARIO.md` §7 y `…_PANEL.md` §4 (bandeja); las tres del seguro (valen por defecto); confirmar que el interruptor de
 «Precios con evidencia» dice «Vigilando»; `listado`/`alto`; contador, abogado y lista de ≥ 15 proveedores;
 revisar «Saldos a favor SPEI» y probar Recoger en Lak en producción; agrandar el disco de Postgres en Railway.
