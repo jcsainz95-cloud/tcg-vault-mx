@@ -30,12 +30,12 @@ export const NAME_REJECT_LIST: readonly string[] = [
 
 const PATTERN = /^[\p{L}\p{M}]+(?:[ '-][\p{L}\p{M}]+)*$/u;
 
-/** §CONTACTO §2: caracteres invisibles que `\p{L}` daría por letra (U+3164, U+115F…). Se mira lo tecleado, sin normalizar. */
-const INVISIBLE = /\p{Default_Ignorable_Code_Point}/u;
+/** §CONTACTO §2: caracteres invisibles (U+200B, U+3164, U+115F, selectores de variación…): se BORRAN, no se rechazan. */
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
 
-/** trim + espacios colapsados + `’`→`'`. Es lo que se guarda y lo que se envía. */
+/** sin invisibles + trim + espacios colapsados + `’`→`'`. Es lo que se guarda y lo que se envía. */
 export function normalizeNamePart(raw: string): string {
-  return raw.normalize('NFC').replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim();
+  return raw.replace(INVISIBLE, '').normalize('NFC').replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 /** minúsculas, sin acentos, solo letras a–z (para comparar). */
@@ -49,7 +49,7 @@ export function validateNamePart(raw: string): NameReason | null {
   if (v === '') return 'empty';
   if (v.length > NAME_PART_MAX) return 'too_long';
   if (v.length < NAME_PART_MIN) return 'too_short';
-  if (INVISIBLE.test(raw) || !PATTERN.test(v)) return 'bad_chars';
+  if (!PATTERN.test(v)) return 'bad_chars';
   const letters = Array.from(v.replace(/[^\p{L}]/gu, '').toLowerCase());
   if (letters.length < 2) return 'too_short';
   if (new Set(letters).size === 1) return 'repeated';

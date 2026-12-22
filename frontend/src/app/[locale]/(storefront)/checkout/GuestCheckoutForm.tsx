@@ -184,7 +184,7 @@ export function GuestCheckoutForm({
         // (⛔ nunca una segunda copia de una frase legal).
         return tp.markup('guestCheckout', privacyPlainTags);
       case 'references':
-        return ta('references');
+        return ta(pickup ? 'pickup.references' : 'references');
       default:
         return ta(field);
     }
@@ -335,6 +335,7 @@ export function GuestCheckoutForm({
             onNeighborhood={(neighborhood) => onAddressChange({ neighborhood })}
             onCity={(city) => onAddressChange({ city })}
             onState={(st) => onAddressChange({ state: st })}
+            pickup={pickup}
             onModeChange={onGeoModeChange}
             onBlurPostalCode={() => onBlurField('postalCode')}
             onBlurNeighborhood={() => onBlurField('neighborhood')}
@@ -364,7 +365,7 @@ export function GuestCheckoutForm({
             onChange={(e) => onAddressChange({ phone: e.target.value })}
             onBlur={() => onBlurField('phone')}
             error={serverErrors.phone ?? (visible('phone') ? messageFor('phone') : undefined)}
-            hint={ta('phoneHint')}
+            hint={ta(pickup ? 'pickup.phoneHint' : 'phoneHint')}
           />
 
           {/* T5: interior y referencias, plegados (no se quitan: son del contrato). */}
@@ -395,8 +396,8 @@ export function GuestCheckoutForm({
                   />
                   <Textarea
                     id={FIELD_ID.references}
-                    label={ta('references')}
-                    hint={ta('referencesHint', { max: String(REFERENCES_MAX) })}
+                    label={ta(pickup ? 'pickup.references' : 'references')}
+                    hint={ta(pickup ? 'pickup.referencesHint' : 'referencesHint', { max: String(REFERENCES_MAX) })}
                     rows={2}
                     counter={{ max: REFERENCES_MAX }}
                     value={state.address.references ?? ''}

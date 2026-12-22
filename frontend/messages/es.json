@@ -3658,6 +3658,8 @@
       "whatsappAria": "Escribir por WhatsApp a {name} sobre el pedido {folio}",
       "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
       "pickupContact": {
+        "guiaSkydropx": "Se recoge en persona. Pulsa «Anular guía» y después «Entregado en persona».",
+        "guiaManual": "Se recoge en persona: la guía anotada antes no se usa. Cuando lo entregues, pulsa «Entregado en persona».",
         "stepPack": "Paso 2 de 2 · Empaca y entrégalo en persona",
         "unprepareBody": "Las marcas se quedan como están y vuelven a poder corregirse. Las cartas ya reembolsadas o con caso «Por reponer» quedan fijas: ese dinero o esa deuda ya salió. No se mueve ninguna carta. Para entregarlo tendrás que darlo por preparado otra vez.",
         "here": "Recoge en persona",
@@ -4350,6 +4352,9 @@
         "refreshOff": "Skydropx está apagado: el rastreo no se actualiza.",
         "cancel": {
           "cta": "Cancelar guía y comprar otra",
+          "pickupCta": "Anular guía",
+          "pickupBody": "Se cancela en Skydropx y el saldo regresa; si Skydropx no devuelve todo, la diferencia queda como ajuste en «Finanzas». El pedido no se cancela: vuelve a «preparado» para que lo entregues en persona. No se compra otra guía y el cliente no recibe correo por anularla.",
+          "pickupDone": "Guía anulada. Entrega el pedido con «Entregado en persona».",
           "title": "¿Cancelar la guía {number}?",
           "body": "Se cancela en Skydropx y el saldo regresa; si Skydropx no devuelve todo, la diferencia queda como ajuste en «Finanzas». El envío no se cancela: vuelve a «preparado» y compras otra guía. El cliente recibirá el correo con la guía nueva.",
           "reason": "Por qué la cancelas (obligatorio)",
@@ -11875,6 +11880,14 @@
     "mockPayAmount": "Pagar {amount} (simulado)"
   },
   "addresses": {
+    "pickup": {
+      "phoneHint": "10 dígitos. Lo usamos para coordinar contigo la entrega por WhatsApp.",
+      "manualHint": "Escríbela como aparece en un recibo de luz o de agua.",
+      "cpNotInCatalog": "No tenemos la lista de colonias del CP {cp}. Si está bien escrito, escribe tu colonia, municipio y estado.",
+      "manualAllIntro": "Escribe tu colonia, municipio y estado.",
+      "references": "Referencias (opcional)",
+      "referencesHint": "Hasta {max} caracteres."
+    },
     "title": "Direcciones de envío",
     "add": "Agregar",
     "emptyTitle": "Sin direcciones",

@@ -2178,7 +2178,7 @@ export class ShipmentsService {
 
   /**
    * ⭐💰 §PERSONA (DECISIONES §PERSONA) — «Entregado en persona»: `picking` (preparado, SIN guía) ⇒ `entregado` con
-   * `labelSource='in_person'`. ⛔ `TRANSITIONS` y `PATCH …/status` no cambian: un cuerpo aparte. Candado de la fila primero;
+   * `labelSource='in_person'`. §CONTACTO (CT-10): también `guia` si se recoge y la guía es a mano o sin origen. ⛔ `TRANSITIONS` y `PATCH …/status` no cambian: un cuerpo aparte. Candado de la fila primero;
    * guardas de `assertCanAdvance(…,'enviado')` bajo el candado; CAS con TODA la precondición en el `WHERE`; piezas en la MISMA tx
    * (directo: `picking→shipped` y `shipped→delivered`, `shippedAt` queda NULL; retiro: `in_custody→withdrawn`, una sola vez, §RETIRO-SALIDA).
    * Repetición sobre un envío ya `entregado`+`in_person` ⇒ 200 idempotente (`won:false`, sin correo). El aviso `AV-20` sale
@@ -2193,13 +2193,16 @@ export class ShipmentsService {
         await tx.$queryRaw`SELECT id FROM "ShipmentRequest" WHERE id = ${id} FOR UPDATE`;
         const cur = await tx.shipmentRequest.findUniqueOrThrow({ where: { id } });
         if (cur.status === 'entregado' && cur.labelSource === 'in_person') return { won: false, row: toAdminShipmentRow(cur), feeChargedCents: 0, folio: null, deliveredAt: null };
+        // §CONTACTO §3.3 (CT-10): lo que se recoge y ya quedó en `guia` (guía anotada a mano) SÍ se entrega; esa guía no se usa.
+        const unusedGuide = cur.status === 'guia' && (await isPickupShipment(tx, cur));
         // `guia` ya es «tiene guía» (compra o captura a mano): el código con nombre, no un CONFLICT genérico.
-        if (cur.status === 'guia') throw BusinessException.conflict('SHIPMENT_HAS_LABEL', 'Shipment already has a label or a label purchase in progress');
-        if (cur.status !== 'picking') {
+        if (cur.status === 'guia' && !unusedGuide) throw BusinessException.conflict('SHIPMENT_HAS_LABEL', 'Shipment already has a label or a label purchase in progress');
+        if (cur.status !== 'picking' && !unusedGuide) {
           throw BusinessException.conflict('CONFLICT', `Invalid transition ${cur.status} -> entregado`);
         }
         if (cur.preparedAt === null) throw BusinessException.conflict('SHIPMENT_NOT_PREPARED', 'Shipment is not prepared');
-        if (cur.labelSource !== null || cur.providerShipmentId !== null || cur.trackingNumber !== null || cur.labelProcessingSince !== null) {
+        const labelled = unusedGuide ? cur.labelSource !== null && cur.labelSource !== 'manual' : cur.labelSource !== null || cur.trackingNumber !== null;
+        if (labelled || cur.providerShipmentId !== null || cur.labelProcessingSince !== null) {
           throw BusinessException.conflict('SHIPMENT_HAS_LABEL', 'Shipment already has a label or a label purchase in progress');
         }
         await this.requirePrep().assertCanAdvance(tx, id, 'enviado');
@@ -2207,15 +2210,15 @@ export class ShipmentsService {
         const claimed = await tx.shipmentRequest.updateMany({
           where: {
             id,
-            status: 'picking',
+            status: cur.status,
             preparedAt: { not: null },
-            labelSource: null,
             providerShipmentId: null,
-            trackingNumber: null,
             labelProcessingSince: null,
+            ...(unusedGuide ? { OR: [{ labelSource: null }, { labelSource: 'manual' }] } : { labelSource: null, trackingNumber: null }),
           },
           data: {
             status: 'entregado',
+            ...(unusedGuide ? { carrier: null, trackingNumber: null } : {}),
             deliveredAt: now,
             labelSource: 'in_person',
             // §BOVEDA-LAK (4.3): el sello del comprobante lo pone el servidor, en la MISMA escritura que gana la entrega.
@@ -2230,7 +2233,16 @@ export class ShipmentsService {
         const updated = await tx.shipmentRequest.findUniqueOrThrow({ where: { id } });
         // «Quién» (QA-PER-AUDIT): la bitácora va en la MISMA tx; si no se puede escribir, no hay entrega a medias y el reintento la hace.
         await tx.auditLog.create({
-          data: { actorUserId: actor.id, actorRole: actor.role, action: 'shipment.delivered_in_person', entityType: 'ShipmentRequest', entityId: id, after: { to: 'entregado', labelSource: 'in_person' } },
+          data: {
+            actorUserId: actor.id,
+            actorRole: actor.role,
+            action: 'shipment.delivered_in_person',
+            entityType: 'ShipmentRequest',
+            entityId: id,
+            // La guía que no se usó queda SOLO aquí (la fila la pierde).
+            ...(unusedGuide ? { before: { status: cur.status, labelSource: cur.labelSource, carrier: cur.carrier, trackingNumber: cur.trackingNumber } } : {}),
+            after: { to: 'entregado', labelSource: 'in_person' },
+          },
         });
         // Flete COBRADO (lectura para AG-25): retiro ⇒ la fila del envío; directo ⇒ la `Order` (la fila lleva 0 a propósito).
         const fee =
