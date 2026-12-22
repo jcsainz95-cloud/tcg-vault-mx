@@ -193,6 +193,39 @@ describe('textos de México (correos)', () => {
     expect(m.html).toContain('646180110400000007');
     expect(m.text).toMatch(/antes del .*2026/);
   });
+  describe('SP-21: la fecha límite con hora no deja «..»', () => {
+    // Fechas FIJAS (CDMX): 1:12 p.m. y 9:05 a.m. En es-MX la hora ya termina en punto; en en-US no.
+    const at = [new Date('2026-03-05T19:12:00Z'), new Date('2026-03-05T15:05:00Z')];
+    const mails = {
+      instrucciones: (expiresAt: Date, l: 'es' | 'en') => speiInstructionsTemplate({ ...instr, expiresAt }, l),
+      recordatorio: (expiresAt: Date, l: 'es' | 'en') => speiReminderTemplate({ ...instr, expiresAt, hoursLeft: 6 }, l),
+      parcial: (expiresAt: Date, l: 'es' | 'en') => speiPartialTemplate({ ...instr, expiresAt, receivedCents: 100 }, l),
+    };
+    const deadline = { es: String.raw`5 de marzo de 2026 a las (1:12\s[p]\.\s?m\.|9:05\s[a]\.\s?m\.)`, en: String.raw`March 5, 2026 at (1:12\sPM|9:05\sAM)\.` };
+    const next = { es: ' Reservamos tus piezas', en: ' We hold your items' };
+
+    it.each(Object.keys(mails) as (keyof typeof mails)[])('%s (texto y HTML, es y en)', (kind) => {
+      for (const d of at) {
+        for (const l of ['es', 'en'] as const) {
+          const m = mails[kind](d, l);
+          for (const body of [m.text, m.html!]) {
+            expect(body).toMatch(new RegExp(deadline[l] + next[l]));
+            expect(body).not.toMatch(/[ap]\.\s?m\.\./i);
+          }
+        }
+      }
+    });
+
+    it('preencabezado del correo de instrucciones: un solo punto tras la hora', () => {
+      for (const d of at) {
+        for (const l of ['es', 'en'] as const) {
+          const html = mails.instrucciones(d, l).html!;
+          const before = l === 'es' ? 'por SPEI antes del ' : 'by SPEI before ';
+          expect(html).toMatch(new RegExp(before + deadline[l] + '&zwnj;'));
+        }
+      }
+    });
+  });
   it('SPEI-21: con pickup el correo de instrucciones NO lleva botón de cita (llega al confirmar el pago)', () => {
     const m = speiInstructionsTemplate({ ...instr, pickup: true }, 'es');
     expect(m.html).not.toContain('wa.me');

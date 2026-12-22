@@ -30,6 +30,9 @@ function when(d: Date, l: Locale): string {
   return new Intl.DateTimeFormat(l === 'en' ? 'en-US' : 'es-MX', { dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Mexico_City' }).format(d);
 }
 
+/** SP-21: cierra una frase que acaba en fecha y hora; es-MX ya termina en «p.m.» y no lleva un segundo punto. */
+const closed = (s: string): string => (s.endsWith('.') ? s : `${s}.`);
+
 const WHY = {
   es: 'Recibes este correo porque hiciste un pedido con nosotros.',
   en: 'You are receiving this email because you placed an order with us.',
@@ -72,8 +75,8 @@ function instructionsBlocks(p: SpeiInstructionsMailParams, l: Locale): { blocks:
     `${es ? 'Monto exacto' : 'Exact amount'}: ${amount}`,
   ];
   const note = es
-    ? `Haz la transferencia por el monto exacto antes del ${deadline}. Reservamos tus piezas hasta entonces.`
-    : `Make the transfer for the exact amount before ${deadline}. We hold your items until then.`;
+    ? `Haz la transferencia por el monto exacto antes del ${closed(deadline)} Reservamos tus piezas hasta entonces.`
+    : `Make the transfer for the exact amount before ${closed(deadline)} We hold your items until then.`;
   const pickupNote = p.pickup
     ? es
       ? 'Cuando confirmemos tu pago te mandamos el botón para agendar tu cita de recogida.'
@@ -103,7 +106,7 @@ export function speiInstructionsTemplate(p: SpeiInstructionsMailParams, locale?:
   const { blocks, text } = instructionsBlocks(p, l);
   return {
     subject: es ? `${BRAND} — Transferencia pendiente de tu pedido ${p.orderNumber}` : `${BRAND} — Pending transfer for your order ${p.orderNumber}`,
-    html: wrap(l, title, es ? `Paga tu pedido ${p.orderNumber} por SPEI antes del ${when(p.expiresAt, l)}.` : `Pay order ${p.orderNumber} by SPEI before ${when(p.expiresAt, l)}.`, [
+    html: wrap(l, title, closed(es ? `Paga tu pedido ${p.orderNumber} por SPEI antes del ${when(p.expiresAt, l)}` : `Pay order ${p.orderNumber} by SPEI before ${when(p.expiresAt, l)}`), [
       eyebrowRow(es ? 'TU PEDIDO' : 'YOUR ORDER', p.orderNumber),
       headingRow(title, 22),
       spacerRow(24),
