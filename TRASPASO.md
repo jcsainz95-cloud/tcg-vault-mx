@@ -14,7 +14,7 @@ que traer esta rama).
   unitaria 11995/11995, `boveda-direccion.e2e-spec.ts` 22/22; integración completa NO MEDIDA) y **`frontend`
   `0720d1ae`** (17 archivos; vitest 7842 + 13 saltadas; NO MEDIDO contra servidor real). Orquestador: unitaria nueva
   11/11 y pantalla nueva 18/18. **`seguridad-lead` `726bc1fb`: SEGURIDAD APROBADO, CALIDAD CON OBSERVACIONES. `qa`
-  `49406abb`: APROBADO CON OBSERVACIONES (BD-1..10 cumplen; 0 bloqueantes).** En corrección desde las 07:55 UTC, en
+  `49406abb`: APROBADO CON OBSERVACIONES (BD-1..10 cumplen; 0 bloqueantes).** En corrección desde las ≈07:47 UTC, en
   paralelo: `backend` BD-Q1 (prueba de SPEI que depende de Redis sucio) y `frontend` BD-Q3 + BD-Q4 (foco y enlace
   al bloque de dirección; texto del 422). **Al volver:** `git status`/`git log`, y `qa` + `seguridad-lead` sobre el
   DELTA (`49406abb..HEAD`, solo `backend/` y `frontend/`). Aplazados: BD-Q2, BD-S1, BD-S2 (PENDIENTES).
