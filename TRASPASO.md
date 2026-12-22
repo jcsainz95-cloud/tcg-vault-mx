@@ -185,6 +185,10 @@ que traer esta rama).
   **Huecos pesados: 1 = `qa` SPEI; 2 = libre hasta que vuelva `frontend` (entonces `qa` FOLIO). Orden de publicación vigente:
   #209 y DEPS-DOMUTILS (independientes entre sí) → M5-VIVAS → §BITACORA 1 → §LECTURA-2 A → FOLIO-FICHA → SPEI-PANTALLA; CI-PC37 cuando
   haya DEPS. Chequeo propio `trig_01KiA4sipTpf78p7E3V13Vbm` a las 21:46 UTC.**
+  **· CHEQUEO 21:46 UTC (sin novedades para el dueño): #209 abierta, `clean`, 0 comentarios; `production` = `2c8fa0e1`. CI de
+  `claude/m5-vivas` `8edea56a` = 49 verdes + SOLO los 2 rojos conocidos (`npm-audit`, `sast-ok`); `claude/lectura2-a` `4349a222` =
+  igual, 49 + 2 (el intermitente CI-PC37 no reapareció); `claude/ci-pc37` `b7c558e6` = 43 verdes, los 2 conocidos y 4 en curso
+  (`backend-e2e` 1/2 y 2/2, `frontend-e2e`, `home-perf`). Siguen en curso: `backend` DEPS, `frontend` FOLIO, `qa` SPEI.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
