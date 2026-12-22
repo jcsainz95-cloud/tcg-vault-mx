@@ -78,6 +78,8 @@ export interface VariantDrawerProps {
   gradeInfo?: { gradingCompany: string; gradeValue: string };
   /** Pieza a resaltar/enfocar (buscador por folio §16.1.1). */
   highlightFolio?: string;
+  /** Hay otra capa encima (ficha por folio): Escape y el foco son suyos. */
+  covered?: boolean;
   locations?: VaultLocationDTO[];
   /**
    * §SU-UX.3 (b): ¿`locations` ya llegó del servidor? Se reenvía a la ficha (`ItemDetailModal`), que solo dice
@@ -114,6 +116,7 @@ export function VariantDrawer(props: VariantDrawerProps) {
     marketRefCents,
     marketCapturedDate,
     highlightFolio,
+    covered = false,
     locations = [],
     locationsReady = false,
     onClose,
@@ -127,16 +130,19 @@ export function VariantDrawer(props: VariantDrawerProps) {
   const { isSuperAdmin } = useRole();
   const ref = useRef<HTMLDivElement>(null);
 
+  // §FOLIO-FICHA: con la ficha por folio ENCIMA (`covered`) el cajón ni toma el foco ni atiende Escape; al destaparse
+  // recupera el foco.
   useEffect(() => {
-    ref.current?.focus();
-  }, []);
+    if (!covered) ref.current?.focus();
+  }, [covered]);
   useEffect(() => {
+    if (covered) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose();
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, covered]);
 
   // §IDS-UX.3: filtros de un toque Idioma / Liga en burbujas (solo raw: la versión es solo de raw NM, D-IDS-K).
   const [langFilter, setLangFilter] = useState<LanguageFilter>('all');

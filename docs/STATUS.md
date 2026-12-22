@@ -125,13 +125,12 @@
 - Observación: cada `429 EXPORT_BUSY` cuenta en el límite de 5/min (un clic con 3 reintentos gasta 4). Un cliente que no termina de recibir retiene el turno hasta cerrar (NO MEDIDO).
 - Deuda que no entró: BI-S3 (`csvTextCell`) y ampliar el censo `IVA-12(b)`. NO MEDIDO: memoria disponible en Railway, Excel real, navegador, CI.
 
-## Frontend (frontend) — 2026-12-22 · §BITACORA lote 1, fase 1 (`API_CONTRACT_BITACORA.md` §4) · copia aislada sobre `6013d6d1`, sin push · pendiente backend + qa + seguridad-lead
-- Reportes › Inventario: tarjeta «Historial de piezas» (`PieceHistoryCard`); detalle de pieza: «Descargar historial de esta pieza»; ambos solo súper-admin. Cliente `lib/api/inventory-log.ts` (blob, conserva el BOM; nombre del servidor o `historial-piezas_<from|inicio>_<to|hoy>.csv`). El mock entrega solo encabezados.
-- Medido: rojo previo 24/26 (verdes los 2 negativos de operador); verde `admin/m1`+`admin/reportes`+`source-text` 433/433, tarjeta+detalle+i18n+`error-audience` 101/101; tsc 0; lint de lo tocado 0; paridad ES/EN 10294=10294.
-- **BI-2 NO cumple (fuera del lote, sin tocar):** las pestañas operativas de Compras a clientes buscan solo en las 20 solicitudes más recientes de todos los estados (`admin/m5/M5View.tsx:277-283,677-690`; `backend/.../buylist/admin-buylist.controller.ts:68`, `buylist.service.ts:3687-3689`). Con más de 20, pegar el id de una antigua «Por pagar»/«Verificando» no la encuentra y los contadores de pestaña se quedan cortos. «Cerradas» sí busca en el servidor. Leído en código, no reproducido.
-- Remate (contrato `1fddabf3`): el botón también va en la ficha de «Buscar por folio» (`PieceByFolioDialog.tsx`, solo súper-admin); avisos con el texto ratificado. BI-2 lo cubre el lote `M5-VIVAS`.
-- NO MEDIDO: servidor real, `next build`, suite completa, Playwright, 390/1280 px en navegador, lector de pantalla.
-- «Un turno» (`ddf10346`): `429 EXPORT_BUSY` (lee `error.code`) se reintenta solo 3 veces según `Retry-After` (10 s si falta) y avisa; el 429 por minuto no. Un botón de descarga a la vez en la pantalla; `requestBlob` ahora conserva `Retry-After`. Medido: rojo previo 8/9, focalizado 163/163, tsc y lint 0, paridad 10295=10295. NO MEDIDO contra servidor real.
+## Frontend (frontend) — 2026-12-22 · §FOLIO-FICHA §3 (`API_CONTRACT_FOLIO_FICHA.md`) sobre §BITACORA lote 1 · copia aislada, sin push · pendiente backend + qa + seguridad-lead
+- «Buscar por folio» abre siempre la ficha, con «Origen» e «Historial» (`PieceByFolioRecord.tsx`); pieza de la tienda con fila: ficha encima del cajón, que no atiende Escape mientras está tapado (`VariantDrawer` `covered`). `M5_STATUS_TAB` pasó a `m5/statusTab.ts`.
+- Rojo previo: 16/16 pruebas nuevas vitest y 1/1 e2e de la ficha; suite completa (699 archivos) con 3 pruebas en rojo (2 de `M1View.test`, adaptados y en verde; 1 de KYC 429, pasa solo); e2e mock `inventory-stream-b`+`admin` 24/24 antes de fundir el caso de 390 px, luego folio 2/2; tsc 0; lint de lo tocado 0; paridad ES/EN 10316=10316; censo e2e = baseline.
+- Desvíos: sin movimientos dice «Sin movimientos registrados.» (clave reusada; FF-5 cita «No hay movimientos»); clave extra `pieceDetail.supplierRole` (no había nombre del rol aliada).
+- **BI-2 abierto** (lote `M5-VIVAS`): las pestañas operativas de Compras a clientes buscan solo en las 20 solicitudes más recientes (`admin/m5/M5View.tsx`; leído, no reproducido).
+- NO MEDIDO: contra el servidor de FOLIO-FICHA, `next build`, lector de pantalla, foto a 1280 px.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

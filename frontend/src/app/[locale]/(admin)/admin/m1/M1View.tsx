@@ -163,16 +163,23 @@ export function M1View() {
   const [folioInput, setFolioInput] = useState('');
   const [folioNotFound, setFolioNotFound] = useState(false);
   // B-4 (qa): el folio se resuelve con `GET /admin/inventory/by-folio/:folio`. 404 ⇒ «No existe ese folio»; 400 ⇒ «Escribe un
-  // folio como INV-000123». Pieza de la tienda con variante en la lista ⇒ el detalle editable de siempre; de un CLIENTE (o
-  // fuera de la variante) ⇒ «Detalle de pieza» de SOLO lectura.
+  // folio como INV-000123». §FOLIO-FICHA §3: TODA búsqueda abre la ficha de solo lectura; si además es de la tienda y tiene
+  // fila en la lista, debajo queda abierto el detalle editable de su variante, con la fila resaltada.
   const [folioPiece, setFolioPiece] = useState<PieceByFolioDTO | null>(null);
   const [folioError, setFolioError] = useState<'notFound' | 'invalid' | 'failed' | null>(null);
+  const folioInputRef = useRef<HTMLInputElement>(null);
+  /** Al cerrar la ficha el foco vuelve al cajón (lo toma él al destaparse) o, sin cajón, al buscador. */
+  function closeFolioPiece() {
+    setFolioPiece(null);
+    if (!drawer) folioInputRef.current?.focus();
+  }
   const folioSearch = useMutation({
     mutationFn: async (folio: string) => {
       const piece = await getInventoryByFolio(folio);
       if (piece.owner.type === 'platform') {
-        const list = await getAdminInventory({ q: piece.folio, pageSize: 5 });
-        const item = list.data.find((i) => i.folio.toLowerCase() === piece.folio.toLowerCase());
+        // La ficha es lo pedido: si la lista falla, se abre igual (sin cajón debajo).
+        const list = await getAdminInventory({ q: piece.folio, pageSize: 5 }).catch(() => null);
+        const item = list?.data.find((i) => i.folio.toLowerCase() === piece.folio.toLowerCase());
         if (item) return { piece, item };
       }
       return { piece, item: null };
@@ -181,7 +188,7 @@ export function M1View() {
     onSuccess: ({ piece, item }) => {
       setFolioNotFound(false);
       if (item) setDrawer(drawerFromItem(item));
-      else setFolioPiece(piece);
+      setFolioPiece(piece);
     },
     onError: (e) => {
       setFolioNotFound(false);
@@ -327,6 +334,7 @@ export function M1View() {
         <div className="flex w-full flex-col md:w-auto">
           <div className="flex items-end gap-2">
             <Input
+              ref={folioInputRef}
               label={tInv('folioSearch.label')}
               className="w-full font-mono md:w-[260px]"
               placeholder={tInv('folioSearch.placeholder')}
@@ -444,6 +452,7 @@ export function M1View() {
       {drawer && (
         <VariantDrawer
           {...drawer}
+          covered={folioPiece != null}
           locations={locations.data ?? []}
           locationsReady={locations.isSuccess}
           onClose={() => setDrawer(null)}
@@ -463,8 +472,10 @@ export function M1View() {
         onDone={invalidateAggregates}
       />
 
+      {/* Ficha por folio: DESPUÉS del cajón en el DOM (mismo `z-50`) para quedar encima de él. */}
+      <PieceByFolioDialog piece={folioPiece} onClose={closeFolioPiece} />
+
       {/* «Alta por lote» — modal de alta masiva existente (P-5), sin cambios. */}
-      <PieceByFolioDialog piece={folioPiece} onClose={() => setFolioPiece(null)} />
       {addOpen && <AddItemModal initialQuery={addQuery} onClose={() => { setAddOpen(false); setAddQuery(undefined); }} onToast={pushToast} />}
 
       {/* «Agregar gradeada» (P-20). */}

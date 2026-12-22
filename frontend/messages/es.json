@@ -9433,7 +9433,30 @@
         "ownerStore": "De la tienda",
         "location": "Ubicación",
         "noLocation": "Sin ubicación",
-        "close": "Cerrar"
+        "close": "Cerrar",
+        "origin": "Origen",
+        "howAdded": "Cómo se dio de alta",
+        "how": {
+          "buylist": "Compra a cliente (buylist)",
+          "supplier": "Compra a tienda aliada",
+          "found": "Encontrada en el binder",
+          "paid_order_no_piece": "Creada al asignar un pedido pagado sin pieza",
+          "photo": "Alta por foto",
+          "manual": "Alta manual o por lote",
+          "unknown": "Sin registro"
+        },
+        "addedOn": "Fecha de alta",
+        "addedBy": "Dada de alta por",
+        "purchaseRef": "Folio de la compra",
+        "purchaseWhere": "Dónde está la compra",
+        "orders": "Pedidos",
+        "shipments": "Envíos",
+        "orderCreated": "creado {date}",
+        "orderReplaced": "sustituida",
+        "system": "Sistema",
+        "supplierRole": "Tienda aliada",
+        "history": "Historial",
+        "truncated": "Se muestran los 50 más recientes de {total}."
       },
       "folioSearch": {
         "label": "Buscar por folio",

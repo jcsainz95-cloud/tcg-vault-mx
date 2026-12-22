@@ -9433,7 +9433,30 @@
         "ownerStore": "The store's",
         "location": "Location",
         "noLocation": "No location",
-        "close": "Close"
+        "close": "Close",
+        "origin": "Origin",
+        "howAdded": "How it was added",
+        "how": {
+          "buylist": "Bought from a customer (buylist)",
+          "supplier": "Bought from a partner store",
+          "found": "Found in the binder",
+          "paid_order_no_piece": "Created to fill a paid order with no item",
+          "photo": "Added by photo",
+          "manual": "Added manually or in bulk",
+          "unknown": "No record"
+        },
+        "addedOn": "Added on",
+        "addedBy": "Added by",
+        "purchaseRef": "Purchase reference",
+        "purchaseWhere": "Where the purchase is",
+        "orders": "Orders",
+        "shipments": "Shipments",
+        "orderCreated": "created {date}",
+        "orderReplaced": "replaced",
+        "system": "System",
+        "supplierRole": "Partner store",
+        "history": "History",
+        "truncated": "Showing the latest 50 of {total}."
       },
       "folioSearch": {
         "label": "Search by folio",

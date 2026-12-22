@@ -404,7 +404,7 @@ import * as repAMock from './mock/reports-a';
 import * as fixedMock from './mock/fixed-costs-store';
 import { fetchPnlCalendar, fetchPnlReport, type PnlCalendarParams, type PnlReportRange } from './api/reports-pnl';
 import { orderUnassignedCount, mockRemediedLines } from './api/vault-unassigned';
-import { MOCK_CUSTOMER_PIECE, normalizeFolioInput, realGetInventoryByFolio, type PieceByFolioDTO } from './api/inventory-folio';
+import { MOCK_CUSTOMER_PIECE, normalizeFolioInput, realGetInventoryByFolio, withoutActors, type PieceByFolioDTO } from './api/inventory-folio';
 import type { PnlCalendarDTO, PnlReportDTO } from '@/types/reports-pnl';
 import * as salesMock from './mock/sales';
 import type { PeriodKind, SalesReportDTO, SalesReportParams, SalesTodayDTO } from '@/types/contract';
@@ -9356,15 +9356,25 @@ export async function getInventoryByFolio(raw: string): Promise<PieceByFolioDTO>
   const folio = normalizeFolioInput(raw);
   if (!/^INV-\d{1,12}$/i.test(folio)) throw new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'folio must look like INV-000123', details: { field: 'folio' } });
   await delay(undefined, 150);
-  if (folio.toUpperCase() === MOCK_CUSTOMER_PIECE.folio) return { ...MOCK_CUSTOMER_PIECE };
+  const asRole = (p: PieceByFolioDTO) => (getStoredUser()?.role === 'vault_operator' || mockRoleIsOperator() ? withoutActors(p) : p);
+  if (folio.toUpperCase() === MOCK_CUSTOMER_PIECE.folio) return asRole({ ...MOCK_CUSTOMER_PIECE });
   const it = fx.mockInventory.find((i) => i.folio.toLowerCase() === folio.toLowerCase());
   if (!it) throw new ApiClientError(404, { code: 'NOT_FOUND', message: 'Not found' });
-  return {
+  const drawer = (id?: string | null) => fx.mockLocations.find((l) => l.id === id)?.label ?? null;
+  const moves = fx.mockInventoryMovements[it.id] ?? [];
+  return asRole({
     id: it.id, folio: it.folio, status: it.status, productType: it.productType, finish: (it.finish ?? null) as PieceByFolioDTO['finish'], language: null,
     rawCondition: it.rawCondition ?? null, gradingCompany: it.gradingCompany ?? null, gradeValue: it.gradeValue ?? null,
     owner: { type: 'platform' }, location: null,
     card: { id: it.card.id, name: it.card.name, number: it.card.number ?? null, setName: it.card.setName ?? null, setKey: it.card.setPtcgoCode ?? null, imageSmallUrl: it.card.imageSmallUrl ?? null, imageUrl: it.card.imageLargeUrl ?? null },
-  };
+    origin: { how: moves.length ? 'manual' : 'unknown', createdAt: moves[moves.length - 1]?.createdAt ?? '2026-11-01T18:00:00.000Z', purchase: null },
+    history: {
+      total: moves.length,
+      movements: moves.slice(0, 50).map((m) => ({ at: m.createdAt, reason: m.reason, fromStatus: m.fromStatus ?? null, toStatus: m.toStatus ?? null, fromLocation: drawer(m.fromLocationId), toLocation: drawer(m.toLocationId) })),
+      orders: [],
+      shipments: [],
+    },
+  });
 }
 
 // ---------- §REPORTES-A · «Informe de una página» (`docs/API_CONTRACT_REPORTES_A.md`; cliente real en `lib/api/reports-a.ts`) ----------

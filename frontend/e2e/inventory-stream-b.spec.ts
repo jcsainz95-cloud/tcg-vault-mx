@@ -15,7 +15,7 @@ import { loginAs, mockOnly } from './utils/auth';
  */
 
 test.describe('M1 · buscador por folio → drill-down (P-17)', () => {
-  test('un folio válido abre el panel de la variante dueña con sus piezas', async ({ page }) => {
+  test('un folio válido abre la ficha (encima del panel si la pieza es de la tienda); a 390 px no se desborda', async ({ page }) => {
     mockOnly('folio literal INV-000110 = Zapdos raw holofoil (fixture)');
     await loginAs(page, 'admin');
     await page.goto('/es/admin/m1');
@@ -23,11 +23,42 @@ test.describe('M1 · buscador por folio → drill-down (P-17)', () => {
     await page.getByLabel(t('es', 'admin.inventory.folioSearch.label')).fill('INV-000110');
     await page.getByRole('button', { name: t('es', 'admin.inventory.folioSearch.cta') }).click();
 
+    // §FOLIO-FICHA: la ficha se abre siempre, con «Origen» e «Historial».
+    const card = page.getByRole('dialog', { name: t('es', 'admin.inventory.pieceDetail.title') });
+    await expect(card.getByRole('heading', { name: t('es', 'admin.inventory.pieceDetail.origin') })).toBeVisible();
+    await expect(card).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+
     // INV-000110 (fixtures) = Zapdos raw holofoil.
     const drawer = page.getByRole('dialog', { name: /Zapdos/ });
     await expect(drawer).toBeVisible();
     await expect(drawer.getByText(/RAW · NM · HOLOFOIL/)).toBeVisible();
     await expect(drawer.getByText(/INV-000110/).first()).toBeVisible();
+
+    // A 390 px, pieza de un cliente (sin panel): la ficha se desplaza por dentro, sin desborde, y el foco vuelve al buscador.
+    await page.keyboard.press('Escape');
+    await expect(drawer).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 640 });
+    const input = page.getByLabel(t('es', 'admin.inventory.folioSearch.label'));
+    await input.fill('INV-001306');
+    await input.press('Enter');
+    await expect(card).toBeFocused();
+    await expect(card.getByText('3f2a9c41-7b1e-4a55-9d0c-5e8b2a7c1d90')).toBeVisible();
+    const size = await card
+      .getByTestId('piece-history')
+      .locator('..')
+      .evaluate((el) => ({ x: el.scrollWidth - el.clientWidth, y: el.scrollHeight - el.clientHeight }));
+    expect(size.x).toBeLessThanOrEqual(0);
+    expect(size.y).toBeGreaterThan(0);
+    const box = (await card.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    await card.getByTestId('piece-history').getByText('TCG-000214').scrollIntoViewIfNeeded();
+    await expect(card.getByTestId('piece-history').getByText('TCG-000214')).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+    await expect(input).toBeFocused();
   });
 
   test('folio inexistente → mensaje inline honesto, sin panel', async ({ page }) => {

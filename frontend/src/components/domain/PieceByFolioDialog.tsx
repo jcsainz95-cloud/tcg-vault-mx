@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { CardImage } from '@/components/ui/CardImage';
+import { PieceByFolioRecord, Rows } from '@/components/domain/PieceByFolioRecord';
 import { PieceHistoryButton } from '@/components/reports/PieceHistoryButton';
 import { useFinishLabel } from '@/lib/finish-label';
 import { useRole } from '@/lib/role';
@@ -11,8 +12,8 @@ import type { PieceByFolioDTO } from '@/lib/api/inventory-folio';
 
 /**
  * «Detalle de pieza» de SOLO LECTURA por folio (`GET /admin/inventory/by-folio/:folio`): carta, foto, set y clave, número,
- * acabado (etiqueta traducida), idioma, condición, estado, «de la tienda / de un cliente» y ubicación. Sin precios ni acciones
- * sobre la pieza; el súper-admin puede descargar su historial (§BITACORA §4).
+ * acabado (etiqueta traducida), idioma, condición, estado, «de la tienda / de un cliente», ubicación y, debajo, «Origen» e
+ * «Historial» (§FOLIO-FICHA). Sin precios ni acciones sobre la pieza; el súper-admin puede descargar su historial (§BITACORA §4).
  */
 export function PieceByFolioDialog({ piece, onClose }: { piece: PieceByFolioDTO | null; onClose: () => void }) {
   const t = useTranslations('admin.inventory.pieceDetail');
@@ -40,14 +41,9 @@ export function PieceByFolioDialog({ piece, onClose }: { piece: PieceByFolioDTO 
         <div className="flex min-w-0 flex-col gap-1">
           <span lang="en" className="font-medium text-text">{c.name}</span>
           <span className="font-mono text-xs text-muted">{piece.folio}</span>
-          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            {rows.filter(([, v]) => v).map(([k, v]) => (
-              <div key={k} className="contents">
-                <dt className="text-muted">{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
+          <div className="mt-2">
+            <Rows rows={rows} />
+          </div>
         </div>
       </div>
       {isSuperAdmin && (
@@ -55,6 +51,7 @@ export function PieceByFolioDialog({ piece, onClose }: { piece: PieceByFolioDTO 
           <PieceHistoryButton key={piece.id} folio={piece.folio} />
         </div>
       )}
+      <PieceByFolioRecord piece={piece} />
     </Modal>
   );
 }

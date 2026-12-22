@@ -354,6 +354,9 @@ describe('M1View · Drill-down: detalle por pieza (capacidades de la ex-pestaña
     renderWithProviders(<M1View />, 'es');
     fireEvent.change(screen.getByLabelText('Buscar por folio'), { target: { value: folio } });
     fireEvent.click(screen.getByRole('button', { name: 'Buscar folio' }));
+    // §FOLIO-FICHA: la ficha se abre encima del cajón; se cierra para operar en él.
+    const card = await screen.findByRole('dialog', { name: 'Detalle de pieza' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Cerrar' }));
     return screen.findByRole('dialog');
   }
 
