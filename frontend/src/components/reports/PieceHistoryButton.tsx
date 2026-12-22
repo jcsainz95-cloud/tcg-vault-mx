@@ -9,11 +9,11 @@ import { usePieceHistoryDownload } from './usePieceHistoryDownload';
 /** Detalle de pieza: «Descargar historial de esta pieza» (§BITACORA §4, solo súper-admin: lo decide quien lo monta). */
 export function PieceHistoryButton({ folio }: { folio: string }) {
   const t = useTranslations('admin.pieceHistory');
-  const { download, isPending, errorText } = usePieceHistoryDownload();
+  const { download, isPending, busy, errorText } = usePieceHistoryDownload();
   return (
     <>
       <div>
-        <Button variant="secondary" size="sm" loading={isPending} disabled={isPending} onClick={() => download({ folio })}>
+        <Button variant="secondary" size="sm" loading={isPending} disabled={busy} onClick={() => download({ folio })}>
           <DownloadCloud size={16} aria-hidden /> {t('downloadPiece')}
         </Button>
       </div>

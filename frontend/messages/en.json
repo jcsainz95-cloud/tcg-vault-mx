@@ -1766,7 +1766,8 @@
         "tooMany": "Too many rows; shorten the dates.",
         "bothDates": "Enter both dates or neither.",
         "dateOrder": "“From” can't be after “To”.",
-        "cardLength": "Type 2 to 80 characters."
+        "cardLength": "Type 2 to 80 characters.",
+        "busy": "Another download is in progress."
       }
     },
     "csx": {
