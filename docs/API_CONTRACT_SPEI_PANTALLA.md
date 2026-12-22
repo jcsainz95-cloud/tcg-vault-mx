@@ -1,54 +1,50 @@
 # API_CONTRACT_SPEI_PANTALLA — Ver los datos de transferencia y no pisar un SPEI vigente 💰
 
-Anexo de `API_CONTRACT_LAK_SPEI.md` §B. Fuentes: HECHOS 2026-12-22 (SPEI no enseña los datos; no habilitarlo hasta arreglarlo), 2026-12-11 (reserva SPEI), 2026-12-13 (24 h; «nada sale solo»). Lote `SPEI-PANTALLA`, base `ac1633f1`. Sin `schema.prisma`, sin endpoints ni jobs nuevos. Gates: qa + seguridad-lead. Código citado: leído, no ejecutado.
-**Vigente** = `pending` + `spei` + `paymentExpiresAt > ahora`.
+Anexo de `API_CONTRACT_LAK_SPEI.md` §B. HECHOS: 2026-12-22 (no se veían los datos), 2026-12-11 (reserva), 2026-12-13 (24 h; «nada sale solo»). Sin `schema.prisma`, endpoints ni jobs nuevos. Gates: qa + seguridad-lead. Código citado: leído, no ejecutado.
+**Vigente** = `pending` + `spei` + `paymentExpiresAt > ahora`. **Vencido** = plazo cumplido.
 
-## 1. Lo que ve el cliente con cuenta
-- SP-1 Tras «Obtener datos de transferencia»: CLABE, banco, referencia, monto, plazo, «Copiar CLABE», enlace de Stripe y «Ver mi pedido» (al detalle); foco en las instrucciones; nunca «Tu carrito está vacío» (10/10). Construido.
-- SP-2 Al recargar o volver con carrito vacío: enlace a cada pedido vigente. **Cambia**: no depende de `speiAvailable` (`CheckoutView.tsx:243`); apagar SPEI no oculta pedidos ya creados.
-- SP-3 Detalle del pedido vigente: los mismos datos (con parcial: recibido y faltante); si no se leen, aviso y «Reintentar». Construido (`OrderSpeiInstructions.tsx`).
-- SP-4 **Cambia**: con `paymentExpiresAt ≤ ahora` y aún `pending` (hasta 15 min antes del barrido) no se muestra CLABE ni «Copiar»; se lee «El plazo venció: no transfieras». Hoy `speiUiStatus(false, …)` nunca da vencido. Rige en detalle y `/pedido`.
-- SP-5 **Cambia**: lista y detalle de un `spei` `pending`: sin «Reanudar pago»; en su lugar «Esperando tu transferencia · antes del {fecha y hora}» (o el texto de vencido) y «Ver datos para transferir» (al detalle). Tarjeta: sin cambio.
+## 1. Lo que ve el cliente
+- SP-1 Tras «Obtener datos de transferencia»: CLABE, banco, referencia, monto, plazo, «Copiar CLABE», enlace de Stripe y «Ver mi pedido»; foco en las instrucciones; nunca «Tu carrito está vacío» (10/10).
+- SP-2 Cuenta con carrito vacío: enlace a cada pedido vigente (no a vencidos), aunque SPEI esté apagado.
+- SP-3 Detalle del vigente: los mismos datos (con parcial: recibido y faltante); si no se leen, aviso y «Reintentar».
+- SP-4 Vencido aún `pending`: en detalle y `/pedido`, sin CLABE ni «Copiar»; «El plazo venció: no transfieras».
+- SP-5 Lista y detalle de un `spei` `pending`, sin «Reanudar pago». Vigente: «Esperando tu transferencia · antes del {fecha y hora}»; en la lista además «Ver datos para transferir». **Vencido: solo «El plazo venció: no transfieras», sin ese enlace.** Tarjeta: sin cambio.
+- SP-11 `/pedido` cancelado por plazo (`track.speiExpiredNote`), literal. es: «El plazo venció y liberamos las piezas. No transfieras. Si ya transferiste, revisaremos tu pago y te devolveremos el dinero; para dudas, escríbenos con tu número de pedido.» en: «The deadline passed and we released the items. Do not send the transfer. If you already did, we will review your payment and return your money; for questions, contact us with your order number.»
+- SP-13 `ownReservation` (cotización de cuenta e invitado) suma `paymentMethod`. Si es `spei` sin vencer, en vez de «al pagar recuperas…»: «Estas piezas están en tu pedido {folio}, que espera tu transferencia.» / «These items are in your order {folio}, which is waiting for your transfer.», con el enlace o la línea del correo de §2; «Pagar» sigue activo.
 
-## 2. Regla: un SPEI vigente **no se sustituye**
-Hoy pagar con tarjeta las mismas piezas cancela el cobro SPEI (`orders.service.ts:1922-1935` → `:1243-1284`); la guarda de «voucher» no lo alcanza porque `display_bank_transfer_instructions.expires_at` no existe en Stripe (`stripe.service.ts:299`). Si ya transfirió, paga dos veces.
+## 2. Un SPEI vigente **no se sustituye**
+Sustituirlo cancela el cobro de una CLABE ya entregada: si el cliente ya transfirió, pagaría dos veces.
+1. Mismo carrito, `spei`, misma entrega y código ⇒ `200 reused`, mismo cobro.
+2. **Corregir datos (invitado):** en el caso 1, si cambian nombre, celular o dirección, se actualizan en el pedido sin tocar cobro, importe ni plazo (`200 reused`; escritura condicionada a `pending`, auditada `order.contact_updated` sin valores). A domicilio exige además mismo CP y mismo costo de envío; si no, es el caso 3. El correo no se actualiza.
+3. Si no, y el carrito comparte alguna pieza con el vigente, o (pedido sin piezas) lleva **exactamente sus mismos accesorios sueltos (artículo y cantidad) y paquetes de energías, lleve o no cartas** ⇒ `409 PAYMENT_IN_PROGRESS`, `details {orderId, orderNumber, paymentMethod:'spei', paymentExpiresAt}`. Cero escrituras y cancelaciones, tampoco de otros pedidos propios: se evalúa antes de sustituir.
+4. Otro carrito ⇒ pedido nuevo; el SPEI queda intacto y sus accesorios no cuentan como disponibles en `session`. La cotización aún puede contarlos (**aceptado**: `session` manda y responde sin existencias).
+5. Rige en cuenta e invitado y como guarda en `supersedeOwnOrder`. Sin PI y creado hace ≥ 2 min (nunca hubo CLABE), o vencido ⇒ sustituible. Que el invitado solo recupere el pedido reclamado si hay piezas o accesorios en común es correcto.
 
-1. Mismo carrito, `spei`, misma entrega y código ⇒ `200 reused` (como hoy).
-2. Si no, y el carrito nuevo comparte alguna pieza con un SPEI vigente propio, o (pedido sin piezas) es el mismo carrito de accesorios ⇒ `409 PAYMENT_IN_PROGRESS`, `details {orderId, orderNumber, paymentMethod:'spei', paymentExpiresAt}`. **Cero escrituras y cero cancelaciones en Stripe**, tampoco de otros pedidos propios: se evalúa antes del bucle de sustitución.
-3. Cualquier otro carrito ⇒ pedido nuevo; el SPEI queda intacto y sus accesorios apartados **no** cuentan como disponibles (fuera de `ownAccessoryReservedOf`). Hoy una compra de accesorios con cuenta sustituye todo pendiente que aparte accesorios (`account-accessory-cart.ts:25-31`).
-4. Rige en cuenta (`createSession`) e invitado (`guest-checkout.service.ts:639`), y además como guarda dentro de `supersedeOwnOrder`.
-5. Excepción: sin `stripePaymentIntentId` y creado hace ≥ 2 min (nunca hubo CLABE) ⇒ sustituible como hoy. Vencido ⇒ sustituible como hoy.
+**Aviso del 409**: «Tu pedido {folio} espera tu transferencia hasta {fecha}. No se cobró nada.» Cuenta: «Ver datos para transferir»; invitado: «Los datos están en el correo "Transferencia pendiente"». Sin «Reintentar en un momento». Se quita y reactiva «Pagar» al cambiar carrito, método, código o entrega.
 
-**Pantalla ante ese 409** (cuenta e invitado): «Tu pedido {folio} espera tu transferencia hasta {fecha}. No se cobró nada.» Cuenta: «Ver datos para transferir»; invitado: «Los datos están en el correo "Transferencia pendiente"». Sin «Reintentar en un momento»; cambiar método o carrito quita el aviso y reactiva «Pagar».
+**Frente a §CONTACTO §3.1:** para SPEI vigente manda este §2; tarjeta, SPEI vencido y lo demás siguen §CONTACTO.
+**Regla 6** (máx. 3): el vigente sigue contando. Quien quiera pasarse a tarjeta con las mismas piezas espera al vencimiento (P-SP-1).
 
-**Regla 6** (máx. 3): sin cambio de cifra; el SPEI ya no sustituido sigue contando hasta pagarse o vencer. **Regla 9**: la sustitución deja de ser fuente de dinero huérfano de un SPEI vigente.
-**Costo**: quien quiera pasarse a tarjeta con las mismas piezas espera al vencimiento (≤ plazo, hoy 24 h) con la pieza apartada (P-SP-1).
+## 3. Dinero tras vencer o sustituir
+El pedido no revive (regla 10). El dinero queda en el saldo del Customer y se **marca** (`late`, `partial_expired` o `excess`; `API_CONTRACT_SPEI_EXCEDENTE.md` §2). **Nada se devuelve solo**: el dueño pulsa «Devolver» (avisos 30/60/75 días); el cliente recibe «Te devolvemos» al confirmar Stripe. `spei-reconcile` solo recupera cobros `succeeded`.
 
-## 3. Dinero tras sustituir o vencer (sin cambio)
-- El pedido queda fallido o vencido y **no revive** (regla 10). El dinero queda en el saldo del Customer en Stripe; `spei-balance-return` lo **marca** (`late` o `partial_expired`, o `excess` si ya estaba pagado: regla 14 y `API_CONTRACT_SPEI_EXCEDENTE.md` §2). **Nada se devuelve solo**: el dueño pulsa «Devolver»; avisos a 30/60/75 días. El cliente no recibe aviso hasta que Stripe confirma la devolución.
-- Regla 13 (`spei-reconcile`): solo recupera pagos que entraron al cobro (`succeeded`), no dinero sobre un cobro cancelado.
-- La frase «devolución automática» de la regla 9 y SPEI-11/13 está superada por el anexo de excedente.
-
-## 4. Criterios para `qa` (SPEI local; 10/10 en los de pantalla)
-SP-1…5 y:
-- SP-6 SPEI vigente + mismas piezas con tarjeta (cuenta e invitado con token) ⇒ 409; pedido `pending`, PI sin cancelar, piezas `reserved`, 0 PI nuevos. Igual al agregar o quitar una pieza.
+## 4. `qa` (SPEI local): SP-1…5, 11, 13 y
+- SP-6 Vigente + mismas piezas con tarjeta (cuenta; invitado con token), o una pieza más o menos ⇒ 409; `pending`, PI vivo, piezas `reserved`, 0 PI nuevos.
 - SP-7 Mismo carrito con SPEI ⇒ `200 reused`, misma CLABE, 1 pedido.
-- SP-8 Carrito sin piezas en común (cartas, accesorios) ⇒ pedido nuevo, SPEI intacto; con la última unidad de un accesorio apartada por él ⇒ sin existencias.
-- SP-9 Tarjeta vigente ⇒ sustitución y «Reanudar pago» como hoy (regresión §4-R.2 verde).
-- SP-10 Vencido: el barrido cancela y libera; transferencia posterior ⇒ 1 marca `late`, 0 devoluciones.
+- SP-8 Sin piezas en común ⇒ pedido nuevo, SPEI intacto; última unidad de accesorio apartada ⇒ mensaje de sin existencias.
+- SP-9 Tarjeta ⇒ sustitución y «Reanudar pago» como hoy.
+- SP-10 Vencido: el barrido libera; transferencia posterior ⇒ 1 marca `late`, 0 devoluciones.
+- SP-12 En `contacto-recoger.e2e-spec.ts` (sustituye la prueba «datos distintos ⇒ 409»): otro celular, nombre, calle o referencia ⇒ `200`, mismo PI no cancelado, datos nuevos; otro CP con otro costo, entrega o código ⇒ 409, datos intactos.
 
-## 5. Ataques para `seguridad-lead`
-- Carrera: SPEI y tarjeta en paralelo (dos pestañas), N ≥ 10 ⇒ nunca un SPEI con CLABE entregada queda cancelado.
-- Carrito mixto (una pieza del SPEI + otras) y pedido de tarjeta propio a la vez: el 409 no cancela ningún PI.
-- `details` del 409 y la lista no revelan pedidos ajenos; invitado sin token o con token de otro ⇒ `ITEM_UNAVAILABLE`.
-- Acaparar: el cambio no permite pasar de 3 pendientes por cuenta/correo/IP ni del tope global.
+## 5. Ataques (`seguridad-lead`)
+SPEI y tarjeta en paralelo (N ≥ 10): nunca se cancela una CLABE entregada. Carrito mixto: ningún PI cancelado. Sin token o con token ajeno no se leen ni cambian datos de otro. Corrección contra webhook en paralelo. No se pasan los topes de pendientes.
 
 ## 6. Tareas
-- **backend**: §2 (puntos 1-5) en cuenta e invitado; quitar la rama muerta de `stripe.service.ts:299`; pruebas SP-6…10.
-- **frontend**: SP-2, SP-4, SP-5 y aviso del 409 (es/en); pruebas. `ResumePaymentAction` recibe `paymentMethod` y `paymentExpiresAt` (la lista ya los manda, `orders.service.ts:2503-2504`).
+- **backend**: §2.2 con SP-12; `paymentMethod` en `ownReservation`; quitar la rama muerta de `stripe.service.ts:299` y la de `returningCents` en `spei.templates.ts:162` (siempre llega 0, `spei.service.ts:797`).
+- **frontend**: SP-5 (sin enlace vencido), SP-11, SP-13; es/en y pruebas.
 - **devops**: nada.
 
-**AUTO**: (a) `order-reservation-sweep` cada 15 min vence y libera; el 409 es inmediato. (b) Sin llamadas nuevas a Stripe; los reintentos de §B.4 no cambian. (c) Dudoso ⇒ no se cancela. (d) No depende de sets ni cartas. Sin pasos nuevos para el dueño («Devolver» ya era la excepción declarada).
+**AUTO**: `order-reservation-sweep` (15 min) vence y libera; lo demás ocurre en la petición; sin llamadas nuevas a Stripe; ante la duda no se cancela; nada por set o carta ni paso nuevo del dueño.
 
 ## Preguntas abiertas
-- **P-SP-1** Si el cliente pidió transferencia y prefiere tarjeta, ¿puede cancelarla él? **Por defecto: no**; espera a que venza (24 h). Alternativa: botón «Ya no voy a transferir» con confirmación; si aun así transfiere, el dinero queda en «Saldos a favor SPEI» y lo devuelves tú.
+- **P-SP-1** Si pidió transferencia y prefiere tarjeta, ¿puede cancelarla él? **Por defecto: no**; espera a que venza (24 h). Alternativa: botón «Ya no voy a transferir»; si aun así transfiere, el dinero queda en «Saldos a favor SPEI» y lo devuelves tú.
