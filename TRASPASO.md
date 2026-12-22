@@ -8,7 +8,7 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **§BOVEDA-DIRECCION: PR 208 EN VERDE (103/103), ESPERA SOLO EL BOTÓN DEL DUEÑO (HECHOS:597 y 605-607).** Comprar a bóveda exigirá una dirección
+- **§BOVEDA-DIRECCION: PR 208 VERDE EN `e21c7725` (103/103); SE SUBIERON NOTAS Y EL CI CORRE OTRA VEZ; ESPERA EL BOTÓN DEL DUEÑO (HECHOS:597 y 605-607).** Comprar a bóveda exigirá una dirección
   completa guardada: `docs/API_CONTRACT_BOVEDA_DIRECCION.md` (BD-1..10; `POST /checkout/session` ⇒ 422
   `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). Construido sobre `4ccc28e2`: **`backend` `94413dc1`** (25 archivos;
   unitaria 11995/11995, `boveda-direccion.e2e-spec.ts` 22/22; integración completa NO MEDIDA) y **`frontend`
@@ -21,9 +21,12 @@ que traer esta rama).
   el 2026-12-22 09:03 UTC. Primera pasada de CI (`910acd8e`): 99 verdes y 4 rojas por UNA suite,
   `stripe-in-tx-pool.e2e-spec.ts` (clientes sin dirección ⇒ `422`); corregida por `backend` en `a63b55af` (solo
   pruebas; código de tienda igual que en los veredictos) y subida ≈09:45 UTC. **CI VERDE en `e21c7725`: 103 de 103, `mergeable_state:
-  clean` (medido 2026-12-22 10:17 UTC); dueño avisado.** ⛔ NO empujar a la rama hasta la fusión (reiniciaría el CI y
-  movería la cabeza): las notas posteriores a `e21c7725` viven en un commit LOCAL y se suben al igualar la rama
-  (`git fetch origin production && git merge origin/production`, sin `rebase` ni `reset`). Vigilarla con `subscribe_pr_activity` (solo despiertan las rojas: el verde hay que medirlo;
+  clean` (medido 2026-12-22 10:17 UTC); dueño avisado.** Después se subieron SOLO notas (`HECHOS.md`, `TRASPASO.md`:
+  el entorno no deja terminar un turno con commits sin subir), así que el CI volvió a correr sobre la cabeza nueva;
+  el código de tienda es el mismo de `e21c7725`. **Falta: confirmar ese verde con `gh api` y decírselo al dueño en
+  una línea.** Regla aprendida: con la PR en verde NO se commitea nada, ni notas (todo commit hay que subirlo y
+  cada push reinicia las 103 revisiones); lo que haya que anotar espera a la fusión. Tras la fusión: igualar la
+  rama (`git fetch origin production && git merge origin/production`, sin `rebase` ni `reset`). Vigilarla con `subscribe_pr_activity` (solo despiertan las rojas: el verde hay que medirlo;
   la pasada completa tarda ≈28 min; cada push reinicia el CI). Lección (HECHOS:606): si un lote cambia una guarda
   de `POST /checkout/session`, `backend` corre todas las suites que la llaman ANTES de abrir la PR. **Con la PR abierta NO se empuja nada más a esta rama** (entraría en la publicación). Tras la fusión:
   medir producción (cuenta sin dirección ⇒ «Pagar» apagado) e igualar la rama con `production`.
