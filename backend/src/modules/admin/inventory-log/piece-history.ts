@@ -5,10 +5,16 @@
  */
 import { Role } from '@prisma/client';
 import type { PrismaService } from '../../../prisma/prisma.service';
-import { actorOf, byOrder, byShipment, originKind, purchaseOf, readPieceRecords } from './inventory-log.facts';
-import type { LogMovement } from './inventory-log.types';
+import { actorOf, byOrder, byShipment, originKind, purchaseIndex, purchaseOf, readPieceRecords } from './inventory-log.facts';
+import type { LogMovement, LogOrderLine } from './inventory-log.types';
 
 export const PIECE_HISTORY_MAX_MOVEMENTS = 50;
+/** Topes de la RESPUESTA (los totales se cuentan antes del corte); el CSV sigue completo. */
+export const PIECE_HISTORY_MAX_ORDERS = 50;
+export const PIECE_HISTORY_MAX_SHIPMENTS = 50;
+
+/** `date` del pedido: la de PAGO; sin pago, la de creación. */
+const orderDate = (l: LogOrderLine) => l.order.settledAt ?? l.order.createdAt;
 
 const SELECT = { itemId: true, createdAt: true, reason: true, fromStatus: true, toStatus: true, fromLocationId: true, toLocationId: true, actorUserId: true } as const;
 
@@ -36,7 +42,10 @@ export async function readPieceHistory(prisma: PrismaService, item: PieceHistory
   /** Etiqueta del cajón o `null`; ⛔ nunca el id. */
   const labelOf = (id: string | null) => (id === null ? null : (locations.get(id) ?? null));
   const seesActors = role === Role.super_admin;
-  const purchase = purchaseOf(item, records);
+  const purchase = purchaseOf(item, purchaseIndex(records));
+  const orders = [...records.orderLines].sort((a, b) => orderDate(b).getTime() - orderDate(a).getTime() || byOrder(b, a));
+  // Un envío sale una vez aunque cite la pieza en varias líneas; recientes primero.
+  const shipments = [...new Map([...records.shipmentLines].sort((a, b) => byShipment(b, a)).map((l) => [l.shipmentRequest.folio, l.shipmentRequest.status]))];
 
   return {
     origin: {
@@ -47,6 +56,8 @@ export async function readPieceHistory(prisma: PrismaService, item: PieceHistory
     },
     history: {
       total,
+      ordersTotal: orders.length,
+      shipmentsTotal: shipments.length,
       movements: recent.map((m) => ({
         at: m.createdAt,
         reason: m.reason,
@@ -56,17 +67,16 @@ export async function readPieceHistory(prisma: PrismaService, item: PieceHistory
         toLocation: labelOf(m.toLocationId),
         ...(seesActors ? { by: actorOf(m.actorUserId, users) } : {}),
       })),
-      orders: [...records.orderLines].sort(byOrder).map((l) => ({
+      orders: orders.slice(0, PIECE_HISTORY_MAX_ORDERS).map((l) => ({
         orderNumber: l.order.orderNumber,
         status: l.order.status,
-        date: l.order.settledAt ?? l.order.createdAt,
+        // ⛔ Nunca `failureDetail`; el motivo, solo de un pedido no pagado.
+        failureReason: l.order.status === 'failed' ? (l.order.failureReason ?? null) : null,
+        date: orderDate(l),
         paid: l.order.settledAt !== null,
         replaced: l.replacedInventoryItemId === item.id,
       })),
-      // Un envío sale una vez aunque cite la pieza en varias líneas.
-      shipments: [...new Map([...records.shipmentLines].sort(byShipment).map((l) => [l.shipmentRequest.folio, l.shipmentRequest.status]))].map(
-        ([folio, status]) => ({ folio, status }),
-      ),
+      shipments: shipments.slice(0, PIECE_HISTORY_MAX_SHIPMENTS).map(([folio, status]) => ({ folio, status })),
     },
   };
 }

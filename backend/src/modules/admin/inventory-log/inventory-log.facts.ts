@@ -28,17 +28,22 @@ export type PurchaseRef =
   | { type: 'supplier'; ref: string; status: PieceRecords['purchases'][number]['status'] }
   | { type: 'buylist' | 'supplier'; ref: null; status: null };
 
+/** Los registros de compra por id: se arma UNA vez para muchas piezas (buscar en la lista por cada una es cuadrático). */
+export function purchaseIndex({ sellLines, purchases }: Pick<PieceRecords, 'sellLines' | 'purchases'>) {
+  return { sellLines: new Map(sellLines.map((l) => [l.id, l])), purchases: new Map(purchases.map((p) => [p.id, p])) };
+}
+
 /** La compra de la que viene la pieza; `ref: null` si su registro no consta; `null` si no viene de una compra. */
 export function purchaseOf(
   item: Pick<LogItem, 'sourceSellRequestItemId' | 'supplyPurchaseId'>,
-  records: Pick<PieceRecords, 'sellLines' | 'purchases'>,
+  index: ReturnType<typeof purchaseIndex>,
 ): PurchaseRef | null {
   if (item.sourceSellRequestItemId) {
-    const line = records.sellLines.find((l) => l.id === item.sourceSellRequestItemId);
+    const line = index.sellLines.get(item.sourceSellRequestItemId);
     return line ? { type: 'buylist', ref: line.sellRequestId, status: line.sellRequest.status } : { type: 'buylist', ref: null, status: null };
   }
   if (item.supplyPurchaseId) {
-    const p = records.purchases.find((x) => x.id === item.supplyPurchaseId);
+    const p = index.purchases.get(item.supplyPurchaseId);
     return p ? { type: 'supplier', ref: p.id, status: p.status } : { type: 'supplier', ref: null, status: null };
   }
   return null;
@@ -78,7 +83,7 @@ export async function readPieceRecords(
     inventoryItemId: true,
     replacedInventoryItemId: true,
     unitPriceCents: true,
-    order: { select: { orderNumber: true, status: true, createdAt: true, settledAt: true, priceConvention: true } },
+    order: { select: { orderNumber: true, status: true, failureReason: true, createdAt: true, settledAt: true, priceConvention: true } },
   } as const;
 
   const [locations, sellLines, purchases, ownLines, replacedLines, shipmentLines, users] = await Promise.all([

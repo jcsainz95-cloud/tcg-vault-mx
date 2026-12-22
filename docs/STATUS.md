@@ -114,12 +114,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-22 · §FOLIO-FICHA (`API_CONTRACT_FOLIO_FICHA.md` §1-§2) `46b27c3a` · copia aislada, sin push · pendiente qa + seguridad-lead
-- `GET /admin/inventory/by-folio/:folio` suma `origin` e `history`. Lo común con el CSV vive en `inventory-log.facts.ts`; el CSV no cambia (`inventory-log` unit 42/42 y e2e 19/19 sin editar). Sin `schema.prisma`.
-- Medido: unit 692 suites 12065/12065; e2e `inventory-log` + `folio-ficha` + `enum-query-axes` 1204/1204; `tsc`, eslint de lo tocado y censo en verde. FF-8: 12 consultas con 1 y con 60 movimientos.
-- Decisión a confirmar: sin movimientos, `createdBy` se omite también para súper-admin.
-- De §BITACORA lote 1 sigue abierto: BI-S3 (`csvTextCell`) y ampliar el censo `IVA-12(b)`; cada `429 EXPORT_BUSY` cuenta en el límite de 5/min.
-- NO MEDIDO: pantalla contra esta API (FF-10 a FF-12 son de frontend), CI, datos de producción.
+## Backend (backend) — 2026-12-22 · §FOLIO-FICHA, ronda de corrección `f3485bcd` sobre `d6a054eb` · copia aislada, sin push · pendiente delta de qa + seguridad-lead
+- `history` suma `ordersTotal`, `shipmentsTotal` y `orders[].failureReason` (solo `failed`); pedidos y envíos: 50, recientes primero. La compra vuelve a `Map` (FF-S3, unit de coste); FF-C1 con sus 4 mutaciones muertas. CSV igual (`inventory-log` sin editar).
+- Medido: e2e `folio-ficha` + `inventory-log` + `enum-query-axes` 1208/1208 (`--runInBand`; con 2 workers sobre una base, 1 rojo en `enum-query-axes`); unit `inventory-log` + `cors` 48/48; `tsc` 0; eslint 0. Mutaciones 16/16 rojas. FF-8: 12 consultas en 1/60 movimientos y en 1+1+1 / 60+60+60.
+- Siguen abiertos: FF-S1 (índices, `FOLIO-INDICES`), lectura de `orders`/`shipments` sin tope en base (deuda §5); BI-S3 y censo `IVA-12(b)`.
+- NO MEDIDO: tamaño y tiempo con 3,000 + 3,000, tiempo de la descarga con 19,999 piezas, unit completa, panel contra esta API, CI.
 
 ## Frontend (frontend) — 2026-12-22 · §FOLIO-FICHA ronda de corrección (FF-13 a FF-16) sobre `d6a054eb`, sin push · pendiente delta de qa + seguridad-lead
 - **FF-Q1 y FF-S4 (ficha) corregidos:** `Modal` gana `isolated` (apagado por defecto; solo lo usa la ficha): fondo y cajón `inert`, Tab/Shift+Tab dan la vuelta dentro; el foco vuelve al cajón o al campo de folio. La trampa general en las demás ventanas sigue como deuda.
