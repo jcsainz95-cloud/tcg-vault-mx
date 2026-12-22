@@ -75,6 +75,13 @@ que traer esta rama).
   DELTAS EN CURSO en la copia del lote: `seguridad-lead` a3be26a8b69ac61de (sin servidor) y `qa` a549550e036c18b3e (pila real, puertos
   58000-58999, `/var/tmp/qa-m5-pg`; hueco pesado 2). AL VOLVER LOS DOS con aprobado y CI verde: M5-VIVAS queda lista; su PR se abre cuando
   la #209 se fusione (fusionar antes `origin/production` en la copia y esperar su CI).**
+  **· 20:23 UTC, `M5-VIVAS`: delta de `seguridad-lead` = SEGURIDAD APROBADO (0 críticos/altos/medios), CALIDAD APROBADO CON OBSERVACIONES
+  (`eaac50fe` en la copia, STATUS 136 líneas, SIN SUBIR para no cancelar el CI de `8328dca7`). MV-S2 y MV-S4 cerrados (787/787; 8/10
+  ablaciones; 21 clics = 1 petición). Bajos nuevos a deuda (frontend, 2027-01-31): MV-S6 (si detalle y lista traen guía distinta, el
+  súper-admin lee «un súper-admin» sin botón hasta recargar; falla cerrado) y MV-S7 (sin prueba para la comparación del id de guía ni para
+  cerrar la ficha al cambiar de pestaña). Falta el delta de `qa` (en curso) y el CI de `8328dca7` (14 verdes a las 20:22). La rama de M5
+  CONTIENE la cabeza de la #209 (`6f8dddc3`): su PR no puede abrirse antes de que la #209 se fusione (traería las dos cosas); su código
+  propio son 11 archivos de `frontend/`.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
