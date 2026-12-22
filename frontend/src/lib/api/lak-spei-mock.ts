@@ -7,18 +7,21 @@ import type { CheckoutSessionResponse, OrderDetailDTO } from '@/types/contract';
 
 const KEY = 'tcg.mock.spei-orders';
 
-function read(): OrderDetailDTO[] {
+type MockSpeiOrder = OrderDetailDTO & { mockUserId: string; mockItemIds: string[] };
+
+function read(): MockSpeiOrder[] {
   try {
-    return JSON.parse(window.localStorage.getItem(KEY) ?? '[]') as OrderDetailDTO[];
+    return JSON.parse(window.localStorage.getItem(KEY) ?? '[]') as MockSpeiOrder[];
   } catch {
     return [];
   }
 }
 
-export function rememberMockSpeiOrder(userId: string, s: CheckoutSessionResponse): void {
+export function rememberMockSpeiOrder(userId: string, s: CheckoutSessionResponse, inventoryItemIds: string[]): void {
   if (!s.payment) return;
-  const order: OrderDetailDTO & { mockUserId: string } = {
+  const order: MockSpeiOrder = {
     mockUserId: userId,
+    mockItemIds: inventoryItemIds,
     id: s.orderId,
     orderNumber: s.orderNumber,
     status: 'pending',
@@ -32,7 +35,7 @@ export function rememberMockSpeiOrder(userId: string, s: CheckoutSessionResponse
     breakdown: s.breakdown,
     cfdiStatus: 'none',
     items: [],
-  } as unknown as OrderDetailDTO & { mockUserId: string };
+  } as unknown as MockSpeiOrder;
   try {
     window.localStorage.setItem(KEY, JSON.stringify([order, ...read().filter((o) => o.id !== order.id)]));
   } catch {
@@ -41,5 +44,20 @@ export function rememberMockSpeiOrder(userId: string, s: CheckoutSessionResponse
 }
 
 export function mockSpeiOrders(userId: string | null): OrderDetailDTO[] {
-  return (read() as (OrderDetailDTO & { mockUserId?: string })[]).filter((o) => o.mockUserId === userId);
+  return read().filter((o) => o.mockUserId === userId);
+}
+
+/**
+ * §SPEI-PANTALLA §2: un SPEI vigente no se sustituye. Devuelve los `details` del `409` si el carrito comparte piezas
+ * con uno propio y no es la misma petición (mismas piezas con `spei`, que el servidor reusa).
+ */
+export function mockSpeiConflict(userId: string, inventoryItemIds: string[], spei: boolean): Record<string, unknown> | null {
+  for (const o of read()) {
+    if (o.mockUserId !== userId || !(Date.parse(o.paymentExpiresAt ?? '') > Date.now())) continue;
+    if (!inventoryItemIds.some((id) => o.mockItemIds.includes(id))) continue;
+    const same = inventoryItemIds.length === o.mockItemIds.length && inventoryItemIds.every((id) => o.mockItemIds.includes(id));
+    if (same && spei) continue;
+    return { orderId: o.id, orderNumber: o.orderNumber, paymentMethod: 'spei', paymentExpiresAt: o.paymentExpiresAt };
+  }
+  return null;
 }

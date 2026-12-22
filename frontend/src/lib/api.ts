@@ -18,7 +18,7 @@ import {
 import { setStoredUser, patchStoredUser, getStoredUser, markIntentionalLogout } from './session';
 import * as fx from './mock/fixtures';
 import * as mirrorMock from './mock/mirror';
-import { mockSpeiOrders, rememberMockSpeiOrder } from './api/lak-spei-mock';
+import { mockSpeiConflict, mockSpeiOrders, rememberMockSpeiOrder } from './api/lak-spei-mock';
 import { fetchVaultPhysicalInventory } from './api/vault-physical';
 import { MOCK_LEAGUE, mockApplyLeague } from './mock/buylist-league';
 import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm, mockSetAutoLink, mockFinishReview, mockFinishDecision, mockSetCards, mockCardConfirm, mockAutoLinkRuns } from './mock/link-repair';
@@ -1539,6 +1539,9 @@ export async function createCheckoutSession(
   const customer = `user:${caller.kind === 'customer' ? caller.userId : 'anon'}`;
   const dsc = mockVaultDiscount(items, discountCode, customer);
   if (dsc && !dsc.applied) throw mockDiscountSessionError(dsc.dto);
+  // §SPEI-PANTALLA §2: antes que la sustitución; cero escrituras.
+  const speiConflict = caller.kind === 'customer' ? mockSpeiConflict(caller.userId, inventoryItemIds, options?.paymentMethod === 'spei') : null;
+  if (speiConflict) throw new ApiClientError(409, { code: 'PAYMENT_IN_PROGRESS', message: 'SPEI transfer pending', details: speiConflict });
   // v1.68 (§4-R.2): la tabla de decisión del reintento del MISMO cliente (`lib/mock/reservation`).
   const out = mockCheckoutSessionOutcome(inventoryItemIds, caller, subtotal - (dsc?.applied?.discountCents ?? 0), null);
   if (dsc?.applied) {
@@ -1556,7 +1559,7 @@ export async function createCheckoutSession(
     if (!mockSpeiAvailable()) throw new ApiClientError(409, { code: 'SPEI_UNAVAILABLE', message: 'SPEI is not available' });
     const { stripe: _card, ...rest } = out;
     const spei = { ...rest, payment: mockSpeiPayment(out.breakdown.totalCents, out.orderNumber ?? 'TCG-000123'), ...(dsc?.applied ? { discount: dsc.dto } : {}) };
-    if (caller.kind === 'customer') rememberMockSpeiOrder(caller.userId, spei);
+    if (caller.kind === 'customer') rememberMockSpeiOrder(caller.userId, spei, inventoryItemIds);
     return delay(spei);
   }
   return delay(dsc?.applied ? { ...out, discount: dsc.dto } : out);

@@ -6,14 +6,18 @@ import { getOrders } from '@/lib/api';
 import { Link } from '@/i18n/navigation';
 
 /**
- * §SPEI — con cuenta y el carrito vacío (recargó, o volvió más tarde): los pedidos que esperan transferencia, con el
+ * §SPEI — con cuenta y el carrito vacío (recargó, o volvió más tarde): los pedidos vigentes que esperan transferencia, con el
  * camino a sus datos (`/orders/:id`, donde el servidor vuelve a mandar la CLABE mientras sigan `pending`).
  * Sin pedidos o si la lectura falla, no se pinta nada.
  */
 export function PendingSpeiOrders({ className = '' }: { className?: string }) {
   const t = useTranslations('checkout.spei');
-  const query = useQuery({ queryKey: ['orders'], queryFn: getOrders, retry: false });
-  const pending = query.data?.data.filter((o) => o.status === 'pending' && o.paymentMethod === 'spei') ?? [];
+  const query = useQuery({ queryKey: ['orders'], queryFn: getOrders, retry: false, refetchOnMount: 'always' });
+  // SP-2: «vigente» = `pending` + `spei` + plazo sin vencer. ⛔ No depende de `speiAvailable`.
+  const pending =
+    query.data?.data.filter(
+      (o) => o.status === 'pending' && o.paymentMethod === 'spei' && !(Date.parse(o.paymentExpiresAt ?? '') <= Date.now()),
+    ) ?? [];
   if (pending.length === 0) return null;
 
   return (

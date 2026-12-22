@@ -49,3 +49,30 @@ for (const viewport of [
     });
   }
 }
+
+test('con cuenta · con un SPEI vigente, pagar con tarjeta las mismas piezas no lo pisa', async ({ page }) => {
+  await loginAs(page, 'customer');
+  await page.goto('/es/catalog');
+  await page.getByRole('button', { name: t('es', 'catalog.addToCart') }).first().click();
+  await page.goto('/es/checkout');
+  const cart = await page.evaluate(() => window.localStorage.getItem('tcg.cart'));
+  await page.getByTestId('payment-method-spei').click();
+  await page.getByRole('button', { name: t('es', 'checkout.paymentMethod.speiPay') }).last().click();
+  await expectInstructions(page);
+
+  // Lista de pedidos: sin «Reanudar pago» en la fila de la transferencia; sus datos a un clic.
+  await page.goto('/es/orders');
+  const waiting = page.getByTestId('spei-waiting').first();
+  await expect(waiting).toContainText('Esperando tu transferencia');
+  await expect(waiting.getByRole('link', { name: t('es', 'orders.resume.speiSee') })).toBeVisible();
+
+  // Las mismas piezas, ahora con tarjeta.
+  await page.evaluate((c) => window.localStorage.setItem('tcg.cart', c!), cart);
+  await page.goto('/es/checkout');
+  await page.getByRole('button', { name: /^Pagar MX/ }).click();
+  const notice = page.getByTestId('payment-in-progress');
+  await expect(notice).toContainText('espera tu transferencia');
+  await expect(notice.getByRole('button')).toHaveCount(0);
+  await notice.getByRole('link', { name: t('es', 'checkout.retry.speiSee') }).click();
+  await expectInstructions(page);
+});

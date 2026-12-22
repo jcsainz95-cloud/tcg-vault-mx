@@ -642,7 +642,8 @@
       "pendingTitle": "Tienes un pedido esperando tu transferencia",
       "pendingLink": "Ver datos de transferencia del pedido {order}",
       "loadFailed": "No pudimos cargar los datos de la transferencia. Tu pedido sigue apartado; inténtalo de nuevo o revisa el correo que te enviamos.",
-      "retry": "Reintentar"
+      "retry": "Reintentar",
+      "lapsed": "El plazo venció: no transfieras"
     },
     "vaultUpsell": {
       "eyebrow": "BÓVEDA",
@@ -691,7 +692,11 @@
       "viewOrder": "Ver pedido {orderNumber}",
       "retrySoon": "Reintentar en un momento",
       "ownActive": "Este carrito ya está reservado a tu nombre ({orderNumber}): al pagar recuperas ese mismo pedido, sin cobro doble.",
-      "ownExpired": "Tu reserva anterior ({orderNumber}) venció: al pagar se renovará con un pedido nuevo y el intento anterior se cancela."
+      "ownExpired": "Tu reserva anterior ({orderNumber}) venció: al pagar se renovará con un pedido nuevo y el intento anterior se cancela.",
+      "speiWaiting": "Tu pedido {orderNumber} espera tu transferencia hasta {date}. No se cobró nada.",
+      "speiWaitingNoDate": "Tu pedido {orderNumber} espera tu transferencia. No se cobró nada.",
+      "speiSee": "Ver datos para transferir",
+      "speiEmail": "Los datos están en el correo \"Transferencia pendiente\"."
     },
     "subtotalHintProducts": "Precio de venta de tus productos.",
     "payNoAmount": "Pagar",
@@ -1580,7 +1585,10 @@
       "expired": "La reserva venció: al reanudar se renovará con un pedido nuevo.",
       "cartReplaced": "Tu carrito se sustituye por las piezas de este pedido.",
       "loading": "Recuperando…",
-      "error": "No pudimos recuperar las piezas de este pedido. Inténtalo de nuevo."
+      "error": "No pudimos recuperar las piezas de este pedido. Inténtalo de nuevo.",
+      "speiWaiting": "Esperando tu transferencia · antes del {date}",
+      "speiWaitingNoDate": "Esperando tu transferencia",
+      "speiSee": "Ver datos para transferir"
     },
     "refundedPartial": "Te devolvimos {amount} de este pedido.",
     "shipment": {

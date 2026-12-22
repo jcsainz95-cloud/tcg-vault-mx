@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { Link } from '@/i18n/navigation';
 import { Button } from '@/components/ui/Button';
+import { formatDateTimeMx } from '@/lib/format';
 import { formatRemaining, formatReservationTime, remainingMs } from './reservation-clock';
 import { useRemainingMs } from './use-reservation-clock';
 
@@ -102,7 +103,27 @@ export function ReservationCountdown({ reservedUntil, className }: { reservedUnt
   );
 }
 
+/** Lo que se lee de `details` del `409 PAYMENT_IN_PROGRESS` (a la defensiva). `spei` ⇒ transferencia vigente. */
+export interface PaymentInProgress {
+  orderId?: string;
+  orderNumber?: string;
+  spei?: { expiresAt?: string };
+}
+
+export function paymentInProgressOf(details: Record<string, unknown> | null | undefined): PaymentInProgress {
+  const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
+  const d = details ?? {};
+  return {
+    orderId: text(d.orderId),
+    orderNumber: text(d.orderNumber),
+    ...(d.paymentMethod === 'spei' ? { spei: { expiresAt: text(d.paymentExpiresAt) } } : {}),
+  };
+}
+
 /**
+ * §SPEI-PANTALLA §2: con `spei` es otro bloqueo — un SPEI vigente no se sustituye. Folio y plazo, sin «Reintentar»
+ * (no se resuelve en segundos); con cuenta lleva a los datos, al invitado se le dice en qué correo están.
+ *
  * `409 PAYMENT_IN_PROGRESS` (§4-R.2): el PI del intento anterior ya está `processing`/`succeeded`,
  * así que el servidor NO crea otro (cero escritura). Es un BLOQUEO con explicación, no un error
  * genérico: dice por qué («no se cobra dos veces»), lleva al pedido cuando hay cuenta
@@ -116,6 +137,7 @@ export function PaymentInProgressNotice({
   retrying,
   onRetry,
   className,
+  spei,
 }: {
   orderId?: string;
   orderNumber?: string;
@@ -123,13 +145,36 @@ export function PaymentInProgressNotice({
   retrying: boolean;
   onRetry: () => void;
   className?: string;
+  spei?: PaymentInProgress['spei'];
 }) {
   const t = useTranslations('checkout.retry');
+  const locale = useLocale() as AppLocale;
   // ⚠️ El MENSAJE del `409` sale del catálogo de errores (`error.PAYMENT_IN_PROGRESS[_GUEST]`), no
   // de `checkout.retry`: §26 — el copy de un código del contrato vive en un solo sitio, por código,
   // y no en la pantalla que lo recibe (SB-D5/I3). Lo que sí es de esta pantalla son las AFORDANCIAS
   // (ver el pedido, reintentar), que no son copy de error sino salidas.
   const tError = useTranslations('error');
+  if (spei) {
+    const folio = orderNumber ?? orderId ?? '';
+    return (
+      <div role="alert" className={className} data-testid="payment-in-progress">
+        <p className="text-sm leading-relaxed text-text">
+          {spei.expiresAt
+            ? t('speiWaiting', { orderNumber: folio, date: formatDateTimeMx(spei.expiresAt, locale) })
+            : t('speiWaitingNoDate', { orderNumber: folio })}
+        </p>
+        {guest ? (
+          <p className="mt-2 text-sm leading-relaxed text-muted">{t('speiEmail')}</p>
+        ) : (
+          orderId && (
+            <Link href={`/orders/${orderId}`} className="mt-2 inline-flex min-h-[44px] items-center text-sm text-accent underline underline-offset-4 hover:text-text">
+              {t('speiSee')}
+            </Link>
+          )
+        )}
+      </div>
+    );
+  }
   return (
     <div role="alert" className={className} data-testid="payment-in-progress">
       <p className="text-sm leading-relaxed text-text">

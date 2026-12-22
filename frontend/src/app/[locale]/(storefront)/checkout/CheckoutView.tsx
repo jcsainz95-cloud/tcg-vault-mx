@@ -32,7 +32,13 @@ import { clearUnavailableNotice, pruneCandidates, pushUnavailableNotice } from '
 import { clearAccessoryNotices } from './accessory-notice';
 import { AccessoryCartNotices } from './AccessoryCartNotices';
 import { AccessoryCartLines } from './AccessoryCartLines';
-import { CheckoutRetryNotice, PaymentInProgressNotice, type CheckoutRetryOutcome } from './CheckoutRetryNotice';
+import {
+  CheckoutRetryNotice,
+  PaymentInProgressNotice,
+  paymentInProgressOf,
+  type CheckoutRetryOutcome,
+  type PaymentInProgress,
+} from './CheckoutRetryNotice';
 import { PrivacySiteNote } from '@/components/legal/PrivacyNoticeLink';
 import { CheckoutLines } from './CheckoutLines';
 import { CheckoutPayBar } from './CheckoutPayBar';
@@ -112,7 +118,7 @@ export function CheckoutView() {
    * seguir a la vista — es lo que le dice que al volver a pulsar «Pagar» recupera, no duplica.
    */
   const [outcome, setOutcome] = useState<CheckoutSessionResponse | null>(null);
-  const [paymentInProgress, setPaymentInProgress] = useState<{ orderId?: string; orderNumber?: string } | null>(null);
+  const [paymentInProgress, setPaymentInProgress] = useState<PaymentInProgress | null>(null);
   const [emailNotVerified, setEmailNotVerified] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
   // §LAK / §SPEI: opciones nuevas, solo con lo que diga la sesión pública (misma consulta y clave que el invitado).
@@ -169,6 +175,12 @@ export function CheckoutView() {
 
   // §MKT.H.4 v1.116 (C-F11): `begin_checkout` sale de `pay()` (una vez por cotización: ids + total) y
   // `add_payment_info` al resolver la sesión (una vez por `paymentIntentId`). Con el modo `off`, no hacen nada.
+  // §SPEI-PANTALLA §2: el bloqueo por transferencia vigente se quita al cambiar método o carrito (también código).
+  const speiBlockKey = JSON.stringify([paymentMethod, cart.ids, accessoryLines, quotePulls, codeForQuote]);
+  useEffect(() => {
+    setPaymentInProgress((p) => (p?.spei ? null : p));
+  }, [speiBlockKey]);
+
   const beginCheckoutKey = useRef('');
   const paymentInfoPi = useRef('');
 
@@ -239,8 +251,8 @@ export function CheckoutView() {
       <div className="gutter py-14">
         <UnavailableItemsNotice className="mx-auto mb-10 max-w-[620px]" />
         <AccessoryCartNotices className="mx-auto mb-10 max-w-[620px]" />
-        {/* §SPEI: quien recargó tras pedir los datos tiene que poder volver a ellos. Sin SPEI, ni se consulta. */}
-        {speiOn && ready && isAuthenticated && <PendingSpeiOrders className="mx-auto mb-10 max-w-[620px]" />}
+        {/* §SPEI SP-2: quien recargó tras pedir los datos vuelve a ellos, aunque SPEI ya esté apagado. */}
+        {ready && isAuthenticated && <PendingSpeiOrders className="mx-auto mb-10 max-w-[620px]" />}
         <EmptyState
           title={t('empty')}
           action={
@@ -360,10 +372,7 @@ export function CheckoutView() {
         // §4-R.2: el PI del intento anterior ya no se puede cancelar ⇒ el servidor no crea
         // otro. `details: { orderId, orderNumber }` — se leen defensivos (sin cifra inventada).
         const d = e.details ?? {};
-        setPaymentInProgress({
-          orderId: typeof d.orderId === 'string' ? d.orderId : undefined,
-          orderNumber: typeof d.orderNumber === 'string' ? d.orderNumber : undefined,
-        });
+        setPaymentInProgress(paymentInProgressOf(d));
       } else if (e instanceof ApiClientError && (e.code === 'SPEI_UNAVAILABLE' || e.code === 'SPEI_PENDING_LIMIT' || e.code === 'AMOUNT_TOO_LOW')) {
         // §LAK/§SPEI: 409/400 sin cobro; se refresca la sesión pública y se explica.
         void ruleQuery.refetch();
@@ -482,6 +491,7 @@ export function CheckoutView() {
         <PaymentInProgressNotice
           orderId={paymentInProgress.orderId}
           orderNumber={paymentInProgress.orderNumber}
+          spei={paymentInProgress.spei}
           guest={false}
           retrying={creating}
           onRetry={pay}

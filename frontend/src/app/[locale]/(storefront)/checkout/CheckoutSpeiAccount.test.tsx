@@ -97,13 +97,12 @@ describe('SPEI con cuenta: recargar o volver más tarde', () => {
     expect(links[0]).toHaveTextContent('TCG-000123');
   });
 
-  it('con SPEI apagado (producción hoy) el carrito vacío no consulta pedidos ni cambia', async () => {
+  it('sin pedidos por transferencia, el carrito vacío no cambia', async () => {
     emptyCart();
     vi.mocked(getPublicShippingRule).mockResolvedValue(rule(false));
     mount();
     await screen.findByText(es.checkout.empty);
-    await vi.waitFor(() => expect(getPublicShippingRule).toHaveBeenCalled());
-    expect(getOrders).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(getOrders).toHaveBeenCalled());
     expect(screen.queryByTestId('pending-spei-orders')).toBeNull();
   });
 

@@ -65,9 +65,8 @@ optimizada; hosts permitidos en `lib/image-optimizer-hosts.mjs`) · `GradedCertC
 (solo INE y accesorios) · `LocaleToggle`.
 
 ## 6. Patrones de UX
-- Toda acción que toca dinero muestra el importe final antes de confirmar y un resultado visible después (toast o banner). M5: una lista de cartas por solicitud, no compradas plegadas.
-- SPEI: los datos de transferencia mandan sobre «carrito vacío» y se releen en `/orders/:id`.
-- Errores: mensaje humano por código (`lib/error-audience.ts`), nunca el código crudo. Vacíos con siguiente paso; carga con `Skeleton`. Textos: todo en `frontend/messages/{es,en}.json` (paridad vigilada).
+- Toda acción que toca dinero muestra el importe final antes de confirmar y un resultado visible después (toast o banner). M5: una lista de cartas por solicitud, no compradas plegadas. SPEI: CLABE antes que «carrito vacío»; se relee en `/orders/:id`; vencida no se muestra; sin «Reanudar pago».
+- Errores: mensaje humano por código (`lib/error-audience.ts`), nunca el código crudo. Vacíos con siguiente paso; carga con `Skeleton`. Textos: todo en `frontend/messages/{es,en}.json`.
 - Formularios: etiqueta siempre visible, error bajo el campo, teléfono MX `+52`, colonia sugerida por CP. Puerta del celular (§CELULAR B; `PhoneGateForm.tsx`): modal `role=dialog` `aria-modal` si `phoneRequired`; único escape «Cerrar sesión»; no en `/login` ni `/register`.
 - Panel: filtros en la URL; tablas con orden y paginación del servidor. Menú: Inicio · Pedidos, Día a día, Reportes (Junta, Finanzas, Ventas, Compras, Inventario, Operación, Marketing), Existencias.
 - **Reportes = «Informe de una página»** (§REPORTES-A; `components/reports/`). Esqueleto de las 7 áreas: (1) **titular** serif 26/34 px que ELIGE el servidor (`GET reports/headline`: `ruleId` + variables; sin IA); (2) **4-5 cifras** (`KeyFigure`: rótulo mono, cifra mincho 22/28 px, ▲▼ + % con UN decimal (`fmtPct`) y «antes $X», «—» sin base, nunca 0 %; **etiqueta en texto** del servidor: Va bien · Parejo · Atención · Sobre/Bajo la meta · Foto de hoy · Informativo; 2×2 en móvil); (3) **secciones-pregunta** (`QuestionSection`: regla superior 2 px, `h2` serif = pregunta, frase-respuesta con regla izquierda, UNA gráfica, tabla en `<details>` «Ver tabla» con CSV; una lectura que falla solo marca ESA sección). Celular: una columna.

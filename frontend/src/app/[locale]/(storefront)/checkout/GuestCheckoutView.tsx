@@ -45,7 +45,13 @@ import { PricePendingNotice } from './PricePendingNotice';
 import { usePricePendingFocus } from './use-price-pending-focus';
 import { pricePendingIds, rememberQuotedNames } from './price-pending';
 import { pruneCandidates, pushUnavailableNotice } from './unavailable-notice';
-import { CheckoutRetryNotice, PaymentInProgressNotice, type CheckoutRetryOutcome } from './CheckoutRetryNotice';
+import {
+  CheckoutRetryNotice,
+  PaymentInProgressNotice,
+  paymentInProgressOf,
+  type CheckoutRetryOutcome,
+  type PaymentInProgress,
+} from './CheckoutRetryNotice';
 import { clearGuestRetryToken, readGuestRetry, readGuestRetryToken, saveGuestRetryToken, type GuestRetry } from './guest-retry-token';
 import {
   EMPTY_GUEST_ADDRESS,
@@ -128,7 +134,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   const [session, setSession] = useState<GuestCheckoutSessionResponse | null>(null);
   /** v1.68: último desenlace de la session, separado del modal (ver `CheckoutView`). */
   const [outcome, setOutcome] = useState<GuestCheckoutSessionResponse | null>(null);
-  const [paymentInProgress, setPaymentInProgress] = useState(false);
+  const [paymentInProgress, setPaymentInProgress] = useState<PaymentInProgress | null>(null);
   /** §AC-UX.5: error de pago por accesorios/paquete (Banner danger junto al botón). */
   const [accessoryPayError, setAccessoryPayError] = useState<string | null>(null);
   const tp = useTranslations('checkout.accessoryPayError');
@@ -251,6 +257,11 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   useEffect(() => {
     setCodeForQuote(dsc.code);
   }, [dsc.code]);
+  // §SPEI-PANTALLA §2: el bloqueo por transferencia vigente se quita al cambiar método, carrito, entrega o código.
+  const speiBlockKey = JSON.stringify([paymentMethod, cart.ids, accessoryLines, quotePulls, destination, codeForQuote]);
+  useEffect(() => {
+    setPaymentInProgress((p) => (p?.spei ? null : p));
+  }, [speiBlockKey]);
 
   // §MKT.H.4 v1.116 (C-F11): `begin_checkout` sale de `pay()` tras sus guardas (una vez por cotización: ids + total)
   // y `add_payment_info` al resolver la sesión (una vez por `paymentIntentId`). Con el modo `off`, no hacen nada.
@@ -532,7 +543,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
 
     payInFlight.current = true;
     setCreating(true);
-    setPaymentInProgress(false);
+    setPaymentInProgress(null);
     setAccessoryPayError(null);
     let sentBundlePulls: typeof cart.deckPulls = [];
     try {
@@ -646,7 +657,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       } else if (e instanceof ApiClientError && e.code === 'PAYMENT_IN_PROGRESS') {
         // §4-R.2/.3: el PI del intento anterior ya está en curso o cobrado ⇒ no se abre otro. El
         // invitado no tiene `/orders/:id`: el bloqueo explica y ofrece reintentar en un momento.
-        setPaymentInProgress(true);
+        setPaymentInProgress(paymentInProgressOf(e.details));
       } else if (
         e instanceof ApiClientError &&
         (e.code === 'ACCESSORY_UNAVAILABLE' || e.code === 'ACCESSORY_INSUFFICIENT_STOCK' || e.code === 'ENERGY_BUNDLE_INVALID')
@@ -766,7 +777,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   // formulario incompleto no se deshabilita: el botón sigue explicando qué falta (N-3).
   const shipPending =
     destination === 'ship' && !formHasErrors && (!ruleKnown || (v3On && shipQuote.status !== 'ready') || (shippingQuoteId != null && query.isPlaceholderData));
-  const payDisabled = !!payBlockedReason || paymentInProgress || shipPending;
+  const payDisabled = !!payBlockedReason || !!paymentInProgress || shipPending;
 
   // §DSC-UX.2: el descuento solo se pinta con envío a domicilio (el desglose de bóveda es el de hoy).
   const shownDiscount = destination !== 'vault' ? dsc.applied : null;
@@ -875,7 +886,16 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       )}
       {/* v1.68: reuso / sustitución / cuenta atrás de la reserva (§4-R.3). */}
       <CheckoutRetryNotice outcome={notice} className="mt-6" />
-      {paymentInProgress && <PaymentInProgressNotice guest retrying={creating} onRetry={pay} className="mt-6" />}
+      {paymentInProgress && (
+        <PaymentInProgressNotice
+          guest
+          orderNumber={paymentInProgress.orderNumber}
+          spei={paymentInProgress.spei}
+          retrying={creating}
+          onRetry={pay}
+          className="mt-6"
+        />
+      )}
     </>
   );
 

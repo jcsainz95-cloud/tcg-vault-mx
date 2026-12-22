@@ -642,7 +642,8 @@
       "pendingTitle": "You have an order waiting for your transfer",
       "pendingLink": "See transfer details for order {order}",
       "loadFailed": "We couldn't load the transfer details. Your order is still on hold; try again or check the email we sent you.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "lapsed": "The deadline has passed: do not transfer"
     },
     "vaultUpsell": {
       "eyebrow": "VAULT",
@@ -691,7 +692,11 @@
       "viewOrder": "View order {orderNumber}",
       "retrySoon": "Retry in a moment",
       "ownActive": "This cart is already reserved for you ({orderNumber}): paying resumes that same order, with no double charge.",
-      "ownExpired": "Your previous reservation ({orderNumber}) expired: paying renews it with a new order and cancels the previous attempt."
+      "ownExpired": "Your previous reservation ({orderNumber}) expired: paying renews it with a new order and cancels the previous attempt.",
+      "speiWaiting": "Your order {orderNumber} is waiting for your transfer until {date}. You weren't charged.",
+      "speiWaitingNoDate": "Your order {orderNumber} is waiting for your transfer. You weren't charged.",
+      "speiSee": "See transfer details",
+      "speiEmail": "The details are in the \"Pending transfer\" email."
     },
     "subtotalHintProducts": "Sale price of your products.",
     "payNoAmount": "Pay",
@@ -1580,7 +1585,10 @@
       "expired": "The reservation expired: resuming renews it with a new order.",
       "cartReplaced": "Your cart is replaced with the pieces of this order.",
       "loading": "Recovering…",
-      "error": "We could not recover the pieces of this order. Please try again."
+      "error": "We could not recover the pieces of this order. Please try again.",
+      "speiWaiting": "Waiting for your transfer · by {date}",
+      "speiWaitingNoDate": "Waiting for your transfer",
+      "speiSee": "See transfer details"
     },
     "refundedPartial": "We refunded {amount} from this order.",
     "shipment": {

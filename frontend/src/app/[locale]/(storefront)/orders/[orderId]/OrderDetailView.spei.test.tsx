@@ -61,6 +61,21 @@ describe('detalle del pedido · transferencia SPEI', () => {
     expect(spy.mock.calls.length).toBeGreaterThan(before);
   });
 
+  it('SP-4: plazo vencido y aún pendiente ⇒ «no transfieras», sin CLABE ni «Copiar»', async () => {
+    await orderWith({ status: 'pending', paymentMethod: 'spei', payment, paymentExpiresAt: '2020-01-01T00:00:00Z' });
+    expect(screen.getByTestId('spei-lapsed')).toHaveTextContent(es.checkout.spei.lapsed);
+    expect(screen.queryByTestId('spei-clabe')).toBeNull();
+    expect(screen.queryByText(payment.clabe)).toBeNull();
+    expect(screen.queryByRole('button', { name: es.checkout.spei.copy })).toBeNull();
+  });
+
+  it('SP-5: sin «Reanudar pago»; «Ver datos para transferir» lleva al bloque', async () => {
+    await orderWith({ status: 'pending', paymentMethod: 'spei', payment, reservedUntil: payment.expiresAt, paymentExpiresAt: payment.expiresAt });
+    expect(screen.queryByRole('button', { name: es.orders.resume.cta })).toBeNull();
+    expect(screen.getByRole('link', { name: es.orders.resume.speiSee })).toHaveAttribute('href', '#spei-transfer');
+    expect(document.getElementById('spei-transfer')).not.toBeNull();
+  });
+
   it('pagado, o pendiente con tarjeta ⇒ sin bloque', async () => {
     await orderWith({ status: 'settled', paymentMethod: 'spei' });
     expect(screen.queryByTestId('order-spei')).toBeNull();

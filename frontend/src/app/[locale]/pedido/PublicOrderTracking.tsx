@@ -18,6 +18,7 @@ import { useVersionText } from '@/components/domain/VersionText';
 import { SupportContact } from '@/components/domain/SupportContact';
 import { LakAppointment } from '../(storefront)/checkout/LakAppointment';
 import { SpeiInstructions } from '../(storefront)/checkout/SpeiInstructions';
+import { SpeiLapsedNotice, useSpeiLapsed } from '../(storefront)/checkout/spei-lapsed';
 import { speiUiStatus } from '@/lib/api/lak-spei';
 import {
   TRACKING_STATUS_KEY,
@@ -70,10 +71,12 @@ export function PublicOrderTracking({
   const isSpei = data.paymentMethod === 'spei';
   const speiPending = isSpei && data.status === 'pendiente_pago';
   const speiStatus = speiUiStatus(!speiPending, data.speiReceivedCents);
+  // §SPEI-PANTALLA SP-4: plazo vencido y aún pendiente (antes del barrido): sin CLABE, «no transfieras».
+  const speiLapsed = useSpeiLapsed(data.paymentExpiresAt ?? data.payment?.expiresAt) && speiPending;
   // «Venció»: cancelado + SPEI + `paymentExpiresAt` pasado (sin estado nuevo en el servidor). Sin CLABE.
   const speiExpired =
     isSpei && data.status === 'cancelado' && !!data.paymentExpiresAt && Date.parse(data.paymentExpiresAt) <= Date.now();
-  const statusLabel = speiExpired
+  const statusLabel = speiExpired || speiLapsed
     ? tRoot('status.tracking.expired')
     : speiPending
     ? tRoot(speiStatus === 'partial' ? 'status.tracking.partialPayment' : 'status.tracking.waitingTransfer')
@@ -151,7 +154,8 @@ export function PublicOrderTracking({
       </section>
 
       {/* §SPEI B.1.11: con el pedido pendiente y SPEI, el bloque de instrucciones SOLO si `payment.kind==='spei'` (pagado con tarjeta es {brand,last4}). */}
-      {speiPending && data.payment?.kind === 'spei' && data.payment.clabe && data.payment.bankName && data.payment.reference && data.payment.expiresAt && (
+      {speiLapsed && <SpeiLapsedNotice className="mt-10" />}
+      {speiPending && !speiLapsed && data.payment?.kind === 'spei' && data.payment.clabe && data.payment.bankName && data.payment.reference && data.payment.expiresAt && (
         <SpeiInstructions
           clabe={data.payment.clabe}
           bankName={data.payment.bankName}
