@@ -35,6 +35,16 @@ que traer esta rama).
   contra Postgres propio: BI-1, 2, 4, 5, 8, 9, 10, 11, 12; aún sin ejecutar) cuando acaben las compuertas de LECTURA, con lo que ratifique el
   `arquitecto` sobre sus tres dudas (fecha y precio de la columna `Pedidos`, «Dada de alta por», tope `NO_ENUM_POR_RUTA` 172→176; pedido a
   las 18:40 UTC). **
+  **§BITACORA, 19:21 UTC: `seguridad-lead` a0b003945dfde3634 sobre `21e39a41` = SEGURIDAD APROBADO CON CONDICIONES, CALIDAD APROBADO CON
+  OBSERVACIONES (commit `a9f1fc7c` en la copia, STATUS 135 líneas, SIN SUBIR para no cancelar el CI de `21e39a41`, que iba 47 verdes y 3 en
+  curso a las 19:19). BI-S1 MEDIO (backend): sin tope de descargas a la vez (20,000 piezas: memoria 192 → 514/925/1,402/2,118 MB con
+  1/5/10/20; consulta pública de 13 ms a 12 s) y el tope de 20,000 no acota el historial cargado (861 MB con 1). SE ARREGLA ANTES DE
+  PUBLICAR (HECHOS:305). Bajos: BI-S2 (500 con `%00` y año 9999), BI-S3 (`csvTextCell`, previo), BI-Q1 (sin candado del límite por
+  usuario), BI-Q2 (`ivaIsIncluded`). Pedida ENMIENDA al `arquitecto` a358bd5ea69cfe9c7 (19:20 UTC). AL VOLVER: medir (≤ 8,192 B),
+  commitear, fusionar notas en la copia del lote y reanudar `backend` a722f15d8fd106dfd; después `qa` (1.ª pasada) ∥ delta de
+  `seguridad-lead`. Privacidad y acceso: 0 datos de cliente en 38 filas, 48/48 rechazos, rastro obligatorio 30/30.**
+  **`M5-VIVAS`, 19:21 UTC: `qa` a549550e036c18b3e EN CURSO (pila real, puertos 58000-58999, `/var/tmp/qa-m5-pg`) junto a `seguridad-lead`
+  a3be26a8b69ac61de en la misma copia. Las `node_modules` de esa copia las borro YO al final (les dije que no las borren).**
   **§BITACORA, 19:07 UTC: FASE 2 de `backend` HECHA (`9c5b4ed9` + `21e39a41` sobre `f3d2a664`): con Postgres y Redis propios, unit 12059/12059,
   `inventory-log.e2e` 13/13, ablaciones 11/11 rojas, 20,000 piezas en 1.8–2.2 s (pico de memoria 499–667 MB), 20,001 ⇒ 422. SUBIDO
   `claude/bitacora-lote1` = `21e39a41` a las 19:04 UTC (el CI de `f3d2a664` iba 44 verdes y 1 rojo esperado, `backend`, ya corregido; se
