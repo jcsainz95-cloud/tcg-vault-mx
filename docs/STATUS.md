@@ -114,14 +114,14 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-22 · §CONTACTO lote 1 (`API_CONTRACT_CONTACTO.md`) · rama `claude/contacto-lote1`, sin push · pendiente qa + seguridad-lead
-- `POST /checkout/guest/session` exige dirección, nombre, apellido y celular también con `pickup_lak`; `line1` recortada y no vacía; nombre sin caracteres invisibles (`users/person-name.ts`). Snapshot anidado (`orders/guest-contact-snapshot.ts`); reuso solo con los mismos datos; reclamo aplana a la libreta. Predicado único `shipments/pickup-shipment.ts` (envío o pedido) ⇒ `409` en cotizar, comprar, tracking, `guia|enviado`, «Salida de hoy» y corregir dirección. Sin migración; importes sin cambio.
-- Medido: suite nueva `contacto-recoger` 51/51 (sin la regla 43 rojas) y `contacto.units` 15/15 (6 rojas); unit 691 suites 12010/12010; lint y typecheck 0. Integración en dos partes con base limpia: 2413/2424 y 3195/3197; `lak-spei` adaptada (32/32) y `graded-estimate-inv-d-inverse` 6/6 sola.
-- **ABIERTO, ajeno al lote (igual con el código de `818c254f`):** solas, `sdx-d2d-orphans` 4/9 rojas e `ids-stamped-ingest` 1/2 rojas en este entorno local; causa NO MEDIDA.
-- Desviación: los errores del validador de forma (sin dirección, calle, CP) salen antes que `409 PICKUP_DISABLED`, como ya pasaba a domicilio; los del servicio (nombre, celular, país) salen después.
-- Por confirmar antes de publicar: un pedido de invitado para recoger al que ya se le hubiera capturado guía a mano (estado `guia`) queda sin poder avanzar (`409`). Cuántos hay en producción: NO MEDIDO.
-- NO MEDIDO: Stripe y Skydropx reales; cuántos pedidos o nombres existentes tocan estas reglas.
-- §BOVEDA-DIRECCION: sin cambios (PR 208 en su rama).
+## Backend (backend) — 2026-12-22 · §CONTACTO lote 1 + ronda de corrección (`9f38d9e4`) · rama `claude/contacto-lote1`, sin push · pendiente re-medición de qa + seguridad-lead
+- Lote (`cfea7a01`): `session` de invitado exige dirección, nombre, apellido y celular también con `pickup_lak`; snapshot anidado; reuso solo con los mismos datos; `409` en guía, rastreo, `guia|enviado` y corregir dirección de lo que se recoge. Sin migración; importes sin cambio.
+- Corrección: CT-S1 (`line1` 1..200 de nuevo), CT-S3/CT-14 (invisibles se BORRAN en nombre, calle, colonia, ciudad y estado), CT-S2 (`delivered-in-person` entrega un pickup en `guia` manual o sin origen; la guía queda en `before` de la bitácora), CT-11 («Salida de hoy» excluye pickups), CT-16 (una lista `ADDRESS_KEYS`). `supply-f1-gate`: aserción exacta.
+- Medido: unit 691 suites 12023/12023; 22 suites de integración afectadas 1670/1670 con base limpia; `supply-f1-gate` 6/6 (antes 1 roja con el cliente sembrado); lint y typecheck 0. La batería completa la corre CI.
+- Ajeno al lote (igual con `818c254f`): en este entorno, solas, `sdx-d2d-orphans` 4/9 e `ids-stamped-ingest` 1/2 rojas; causa NO MEDIDA.
+- Los errores de forma (sin dirección, calle, CP) salen antes que `409 PICKUP_DISABLED`, como dice §3.7.
+- NO MEDIDO: Stripe y Skydropx reales; cuántos pickups en `guia` o nombres con invisibles hay en producción. Un costo de envío anotado a mano en esa guía sin usar se conserva en la fila.
+- Fuera de esta ronda: CT-S4, CT-Q3, CT-Q4, CT-Q5. §BOVEDA-DIRECCION: publicada (PR 208).
 
 ## Frontend (frontend) — 2026-12-22 · §CONTACTO lote 1 (`API_CONTRACT_CONTACTO.md` §3) · rama `claude/contacto-lote1`, sin push · pendiente qa + seguridad-lead
 - Tienda: recoger en persona pide el mismo formulario que a domicilio («Tus datos»), manda `shippingAddress` y no cotiza; cambiar de entrega no borra. Rechazos del servidor por `code` y campo (400/422 igual): bajo la casilla y en un aviso con foco «No se cobró nada», con salto al campo (`guest-server-errors.ts`; lee `details.field` y el `details.message[]` del pipe). Motivo de PAGAR por correo sin confirmar ⇒ «Ir a la casilla». Invisibles rechazados en el nombre.
@@ -130,7 +130,6 @@
 - Desviación: el aviso de privacidad solo existe en español (§3.5 pide ES y EN).
 - NO MEDIDO: servidor real (forma exacta de los errores de dirección), lector de pantalla, Safari/Firefox.
 - Ronda de corrección (`9f38d9e4`): pickup en `guia` con salida y aviso (CT-10/11), ayudas al recoger sin envío (CT-15), invisibles se borran (CT-14), `mailto:` codificado (CT-16); privacidad ya estaba literal. Medido: vitest `checkout`+`m4`+`m3`+`person-name`+`PhoneGate`+`i18n`+`content/legal` 1678 + 12 saltadas, `src/test`+`lib/api` 460/460, tsc y lint 0, `e2e/contacto.spec.ts` 16/16. Censo `mockOnly` 194 en 46 ficheros (lo regenera devops). NO MEDIDO: `next build`, batería completa, servidor real.
-- ABIERTO (arquitecto): en un pickup con guía Skydropx el botón que anula dice «Cancelar guía y comprar otra» y su ventana habla de comprar otra guía y de correo con guía nueva.
 - §BOVEDA-DIRECCION (PR 208): pendiente re-medición de qa de BD-Q3/BD-Q4; abiertos SPEI-PANTALLA y BD-Q2. §BURBUJAS pasada 2: pendiente del gate.
 
 ## Cierre de stream / release (devops)

@@ -113,11 +113,18 @@ for (const locale of ['es', 'en'] as const) {
         await expect(page.getByRole('dialog')).toHaveCount(0);
         await expect(manual.getByRole('button', { name: deliver })).toHaveCount(0);
 
-        await sky.getByRole('button', { name: t(locale, 'admin.m4.label.cancel.cta') }).click();
+        await sky.getByRole('button', { name: t(locale, 'admin.m4.label.cancel.pickupCta') }).click();
         const dialog = page.getByRole('dialog');
+        await expect(dialog).toContainText(t(locale, 'admin.m4.label.cancel.pickupBody'));
+        await expect(dialog).not.toContainText(locale === 'es' ? /comprar otra|compras otra|guía nueva/ : /buy another|new label/);
         await dialog.getByRole('textbox').fill('El cliente recoge en persona');
         await dialog.getByRole('button').last().click();
         await expect(sky.getByRole('button', { name: deliver })).toBeVisible();
+        // Al quitarse la guía el bloque desaparece (y con él su mensaje final): queda la fila lista para entregar.
+        await expect(sky.getByTestId('sdx-label-block-shp-pickup-guia-2')).toHaveCount(0);
+        await expect(sky.getByTestId('pickup-guia-note-shp-pickup-guia-2')).toHaveCount(0);
+        await expect(page.getByText(t(locale, 'admin.m4.label.cancel.pickupDone'))).toHaveCount(0);
+        await snap(page, `anulada-${locale}-${vp.name}`);
       });
     });
 

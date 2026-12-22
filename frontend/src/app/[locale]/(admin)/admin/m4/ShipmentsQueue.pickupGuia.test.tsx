@@ -7,6 +7,7 @@ import es from '../../../../../../messages/es.json';
 import en from '../../../../../../messages/en.json';
 import type { AdminShipmentDTO } from '@/types/contract';
 import { ShipmentsQueue } from './ShipmentsQueue';
+import { MOCK_GUEST_PICKUP_FLAG, mockPickupGuiaRows } from '@/lib/api/mock-contacto';
 
 /** §CONTACTO §3.3 (CT-10, CT-11): la salida de un «Recoger en persona» que ya quedó en `guia`. */
 vi.mock('@/i18n/navigation', () => ({
@@ -50,8 +51,8 @@ const MANUAL = {
   en: "Picked up in person: the label recorded earlier isn't used. When you hand it over, press “Delivered in person”.",
 };
 const SKY = {
-  es: 'Se recoge en persona. Anula la guía y después pulsa «Entregado en persona».',
-  en: 'Picked up in person. Void the label, then press “Delivered in person”.',
+  es: 'Se recoge en persona. Pulsa «Anular guía» y después «Entregado en persona».',
+  en: 'Picked up in person. Press “Void label”, then “Delivered in person”.',
 };
 
 describe('pickup en `guia`', () => {
@@ -64,7 +65,7 @@ describe('pickup en `guia`', () => {
       expect(button()).toBeEnabled();
     });
 
-    it(`${locale}: con guía Skydropx ⇒ sin botón y «anula la guía»`, async () => {
+    it(`${locale}: con guía Skydropx ⇒ sin botón y «Anular guía»`, async () => {
       const el = await show({ labelSource: 'skydropx' }, locale);
       expect(within(el).getByTestId('pickup-guia-note-shp-1')).toHaveTextContent(SKY[locale]);
       expect(button()).toBeNull();
@@ -86,5 +87,57 @@ describe('pickup en `guia`', () => {
   it('con compra de guía en curso no se ofrece', async () => {
     await show({ labelSource: null, trackingNumber: null, labelPending: { state: 'in_flight', since: '2026-12-20T10:00:00Z', carrierLabel: null } as never });
     expect(screen.queryByRole('button', { name: 'Entregado en persona' })).toBeNull();
+  });
+});
+
+/** CT-11: la guía Skydropx de un retiro se ANULA (no se compra otra ni hay correo); un envío conserva sus textos. */
+const VOID = {
+  es: {
+    m: es, cta: 'Anular guía', never: /comprar otra|compras otra|guía nueva|capturar otra/i,
+    body: 'Se cancela en Skydropx y el saldo regresa; si Skydropx no devuelve todo, la diferencia queda como ajuste en «Finanzas». El pedido no se cancela: vuelve a «preparado» para que lo entregues en persona. No se compra otra guía y el cliente no recibe correo por anularla.',
+    done: 'Guía anulada. Entrega el pedido con «Entregado en persona».',
+  },
+  en: {
+    m: en, cta: 'Void label', never: /buy another|you buy|new label|enter another/i,
+    body: "It's cancelled in Skydropx and the balance comes back; if Skydropx doesn't return all of it, the difference is recorded as an adjustment in “Finance”. The order isn't cancelled: it goes back to “prepared” so you can hand it over in person. No other label is bought and the customer gets no email for voiding it.",
+    done: 'Label voided. Hand the order over with “Delivered in person”.',
+  },
+} as const;
+
+describe.each(['es', 'en'] as const)('anular la guía (%s)', (locale) => {
+  const c = VOID[locale];
+  const skyRow = (fulfillment: 'pickup_lak' | 'ship') => {
+    window.localStorage.setItem(MOCK_GUEST_PICKUP_FLAG, '1');
+    const base = mockPickupGuiaRows().find((r) => r.labelSource === 'skydropx')!;
+    window.localStorage.removeItem(MOCK_GUEST_PICKUP_FLAG);
+    return { ...base, id: 'shp-1', fulfillment };
+  };
+  async function open(fulfillment: 'pickup_lak' | 'ship', cta: string) {
+    vi.spyOn(api, 'getAdminShipments').mockResolvedValue({ data: [skyRow(fulfillment)], page: 1, pageSize: 20, total: 1 });
+    const user = userEvent.setup();
+    renderWithProviders(<ShipmentsQueue onCaptureGuide={() => {}} />, locale);
+    const block = await screen.findByTestId('sdx-label-block-shp-1');
+    await user.click(within(block).getByRole('button', { name: cta }));
+    return { user, block, dialog: await screen.findByRole('dialog') };
+  }
+
+  it('retiro: botón, cuerpo y mensaje final propios; título y botones de siempre', async () => {
+    const cancel = vi.spyOn(api, 'cancelShipmentLabel').mockResolvedValue({ outcome: 'cancelled', shipment: skyRow('pickup_lak') });
+    const { user, block, dialog } = await open('pickup_lak', c.cta);
+    expect(within(dialog).getByText(c.body)).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(c.m.admin.m4.label.cancel.title.replace('{number}', 'PRUEBA-002'));
+    expect(within(dialog).getByRole('button', { name: c.m.admin.m4.label.cancel.back })).toBeInTheDocument();
+    expect(dialog.textContent).not.toMatch(c.never);
+    expect(block.textContent).not.toMatch(c.never);
+    await user.type(within(dialog).getByRole('textbox'), 'Recoge en persona');
+    await user.click(within(dialog).getByRole('button', { name: c.m.admin.m4.label.cancel.confirm }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(c.done)).toBeInTheDocument();
+  });
+
+  it('un envío a domicilio conserva sus textos', async () => {
+    const { dialog } = await open('ship', c.m.admin.m4.label.cancel.cta);
+    expect(within(dialog).getByText(c.m.admin.m4.label.cancel.body)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: c.cta })).toBeNull();
   });
 });
