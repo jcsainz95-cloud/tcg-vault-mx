@@ -58,6 +58,18 @@ describe('Acceso de lectura (LEC-18)', () => {
     expect(list.textContent).not.toMatch(/null|undefined/);
   });
 
+  it.each([['es', 'Inventario', 'ventas, finanzas e inventario'], ['en', 'Inventory', 'sales, finances and inventory']] as const)(
+    '§LECTURA-2 (%s): un acceso al inventario se pinta con su etiqueta, no con la clave cruda, y la entradilla lo nombra',
+    async (locale, label, lede) => {
+      api.listLecturaAccesses.mockResolvedValue({ items: [{ tokenId: 'a', label: 'Asistente', route: 'inventario', period: '2026-12-22', ip: '203.0.113.x', createdAt: '2026-12-22T18:00:00Z' }] });
+      renderWithProviders(<LecturaAccessSection />, locale);
+      const list = await screen.findByTestId('lectura-recent');
+      expect(within(list).getByText(label)).toBeInTheDocument();
+      expect(within(list).queryByText('inventario')).toBeNull();
+      expect(screen.getByText((text) => text.includes(lede))).toBeInTheDocument();
+    },
+  );
+
   it('lista con estado, fechas y último uso; muestra accesos recientes; sin aviso si faltan >30 días', async () => {
     renderWithProviders(<LecturaAccessSection />, 'es');
     const rows = await screen.findAllByTestId('lectura-row');
