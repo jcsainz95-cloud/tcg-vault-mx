@@ -390,6 +390,25 @@ que traer esta rama).
   `git archive 59bb6b56`; escribe su sección de STATUS en la copia unificada). Hueco pesado 1: delta de `qa` de DEPS.
   `docs/DECISIONES.md` tiene SIN COMMITEAR la sección `§DEPS-DOMUTILS` del `arquitecto` a63acf69b7782a07d (25 líneas, leída por mí,
   `check-doc-size` rc=0): se commitea cuando `qa` confirme las 743 filas sobre `4abe4da2`.**
+  **· 23:07 UTC, ✅ PR #210 ABIERTA (DEPS-DOMUTILS, `claude/deps-seguridad` → `production`, cabeza `4abe4da2`, 7 archivos, +855/−324;
+  abierta 23:06 UTC; SUSCRITO). Antes de abrirla medí: CI de la rama sobre `4abe4da2` = 51/51 VERDE (23:05 UTC), rama con 0 commits
+  de `production` por detrás, única PR abierta la #209. LAS DOS COMPUERTAS APRUEBAN `4abe4da2`: `seguridad-lead` (0
+  críticos/altos/medios; H4 bajo) y `qa` ae2de55f16e3f6252 = APROBADO CON OBSERVACIONES (solo bajos): por el flujo real, `clone` y
+  `clone:list` de 289 KB y 3 MB, `href` de 2.2 MB, atributos medianos (961 KB) y una forma justo bajo el tope (80 KB): API viva (0
+  falta de memoria, máx. ≈515 MB), «ensayo» y «publicar» ≤ 1.3 s, otra petición ≤ 0.23 s, 21 decks conservados; el admin lee «No se
+  publicó nada… Se conservó la última lista buena» + «supera el tope de attribute-size»; árbol viejo en la misma sesión: 289 KB
+  10 s, `href` 20 s, atributos > 90 s, 3 MB dejó de responder. Resto hostil sin empeorar (texto masivo 9-10 s con otra petición
+  ≤ 1.6 s; las demás ≤ 1.7 s). `equiv.sh` completo: 743 = 743 filas, 0 diferencias salvo `supersededById`; tienda 12/12 idéntica.
+  Unitarias 1550/1550, integración 86/86, mutaciones de la defensa nueva 5/5. Bajos que siguen (en `DEPS-BAJOS`): 4 mutaciones
+  vivas (selector `.leader`, `MAX_NODES` ×100, `MAX_ATTRS` ×1000, salto de `script/style`) y el motivo en inglés. NO MEDIDO por
+  `qa`: Node 24 (usó 22), imagen Docker, Limitless y Resend reales, barrido del lunes, e2e completo. `docs/DECISIONES.md`
+  `§DEPS-DOMUTILS` commiteada en la rama de notas. Cuerpo de la PR: `/tmp/claude-0/s/336600705582/scratchpad/pr/body_deps.md`.
+  SIGUE: vigilar la #210 hasta el verde de su cabeza (≈30 min) y avisar al dueño; al fusionarse #210 ⇒ `unsubscribe`, cada rama
+  lista fusiona `production` (M5-VIVAS, §BITACORA, §LECTURA-2 A, FOLIO-FICHA, SPEI-PANTALLA, CI-PC37) y borrar arnés de `qa`
+  (`…/scratchpad/qa-deps/` 2.4 GB, `/var/tmp/qa-deps-pg`) y la copia `deps-h1`.
+  23:07 UTC, SPEI-PANTALLA: `seguridad-lead` aba880c0224a9cf1b EN CURSO, pasada COMPLETA sobre `838b699a` (hueco pesado 1:
+  `/var/tmp/seg-spei-pg`, puertos 57000-57999; alcance `git diff 6f8dddc3..838b699a -- backend frontend scripts`; escribe su sección
+  de STATUS en la copia de SPEI). Hueco 2: `qa` de FOLIO a10c41fd7220ce0a8. Falta después: delta de `qa` de SPEI.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
