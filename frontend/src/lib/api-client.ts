@@ -324,7 +324,10 @@ export async function requestBlob(path: string, opts: RequestOptions = {}): Prom
   const res = await fetchWithSession(path, opts, true, false);
   if (!res.ok) {
     const payload = await res.json().catch(() => ({}));
-    throw toApiError(res.status, payload);
+    const err = toApiError(res.status, payload);
+    const ra = res.headers.get('Retry-After');
+    if (ra) err.retryAfter = ra;
+    throw err;
   }
   return {
     blob: await res.blob(),

@@ -128,6 +128,7 @@
 - **BI-2 NO cumple (fuera del lote, sin tocar):** las pestañas operativas de Compras a clientes buscan solo en las 20 solicitudes más recientes de todos los estados (`admin/m5/M5View.tsx:277-283,677-690`; `backend/.../buylist/admin-buylist.controller.ts:68`, `buylist.service.ts:3687-3689`). Con más de 20, pegar el id de una antigua «Por pagar»/«Verificando» no la encuentra y los contadores de pestaña se quedan cortos. «Cerradas» sí busca en el servidor. Leído en código, no reproducido.
 - Remate (contrato `1fddabf3`): el botón también va en la ficha de «Buscar por folio» (`PieceByFolioDialog.tsx`, solo súper-admin); avisos con el texto ratificado. BI-2 lo cubre el lote `M5-VIVAS`.
 - NO MEDIDO: servidor real, `next build`, suite completa, Playwright, 390/1280 px en navegador, lector de pantalla.
+- «Un turno» (`ddf10346`): `429 EXPORT_BUSY` (lee `error.code`) se reintenta solo 3 veces según `Retry-After` (10 s si falta) y avisa; el 429 por minuto no. Un botón de descarga a la vez en la pantalla; `requestBlob` ahora conserva `Retry-After`. Medido: rojo previo 8/9, focalizado 163/163, tsc y lint 0, paridad 10295=10295. NO MEDIDO contra servidor real.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

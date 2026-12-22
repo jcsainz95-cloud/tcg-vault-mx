@@ -31,19 +31,21 @@ export function PieceHistoryCard() {
   const headingId = useId();
   const [fields, setFields] = useState<Fields>({ card: '', folio: '', from: '', to: '' });
   const [formError, setFormError] = useState<FormError | null>(null);
-  const { download, isPending, reset, errorText } = usePieceHistoryDownload();
+  const { download, isPending, busy, reset, errorText } = usePieceHistoryDownload();
 
   const bind = (key: keyof Fields) => ({
     value: fields[key],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
       setFields((f) => ({ ...f, [key]: e.target.value }));
       setFormError(null);
-      reset();
+      // Con una descarga en vuelo no se suelta: se perdería su aviso final.
+      if (!busy) reset();
     },
   });
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     const v = { card: fields.card.trim(), folio: fields.folio.trim(), from: fields.from, to: fields.to };
     const invalid = validate(v);
     setFormError(invalid);
@@ -67,7 +69,7 @@ export function PieceHistoryCard() {
           <Input label={t('to')} type="date" {...bind('to')} />
         </div>
         <div>
-          <Button type="submit" variant="secondary" size="sm" loading={isPending} disabled={isPending}>
+          <Button type="submit" variant="secondary" size="sm" loading={isPending} disabled={busy}>
             <DownloadCloud size={16} aria-hidden /> {t('download')}
           </Button>
         </div>

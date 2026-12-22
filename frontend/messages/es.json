@@ -1766,7 +1766,8 @@
         "tooMany": "Son demasiadas filas; acorta las fechas.",
         "bothDates": "Pon las dos fechas o ninguna.",
         "dateOrder": "«Desde» no puede ser posterior a «Hasta».",
-        "cardLength": "Escribe entre 2 y 80 caracteres."
+        "cardLength": "Escribe entre 2 y 80 caracteres.",
+        "busy": "Hay otra descarga en curso."
       }
     },
     "csx": {
