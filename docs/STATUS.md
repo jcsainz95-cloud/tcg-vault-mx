@@ -126,12 +126,11 @@
 - NO MEDIDO: Stripe y Skydropx reales; cuántos pickups en `guia` o nombres con invisibles hay en producción. Un costo de envío anotado a mano en esa guía sin usar se conserva en la fila.
 - Fuera de esta ronda: CT-S4, CT-Q3, CT-Q4, CT-Q5. §BOVEDA-DIRECCION: publicada (PR 208).
 
-## Frontend (frontend) — 2026-12-22 · §M5-VIVAS (`API_CONTRACT_M5_VIVAS.md`, solo pantalla) · sin push · pendiente qa + seguridad-lead
-- Compras a clientes: pestañas, contadores y buscador sobre TODAS las vivas (`m5/live-requests.ts`: `live=true`, páginas de 100, repetidos fuera, una relectura; aviso `admin.m5.listChanged`). Si falla una página: error sin contadores. Cierre: `requestClosed` o ausencia en lista recargada entera.
-- Medido: `M5View.vivas.test.tsx` 16 pruebas (antes del cambio 12 rojas de las 14 de entonces; MV-9 y mock verdes, son de no regresión; las 2 del cierre se añadieron después, sin rojo previo); vitest `admin/m5`+`buylist-flujo`+`i18n` 1052/1052, tsc 0, lint de m5 0, i18n 10282/10282. Sin specs Playwright tocadas. NO MEDIDO: servidor real, navegador, `next build`, suite completa.
-- M5-V1 (frontend + arquitecto): «Con el vendedor» pide el detalle de CADA `aceptada` (`AcceptedRequestPanel.tsx:57`); antes tope de 20, ahora todas, y cada acción las repide. 130 fichas pintan en <1 s en jsdom; límite de peticiones del servidor NO MEDIDO.
-- M5-V2 (backend): `GET /admin/buylist` ordena solo por `createdAt` (`buylist.service.ts:3256`); un empate entre páginas saldría como aviso de lista cambiada.
-- §CONTACTO lote 1: aviso de privacidad solo en español (§3.5 pide ES y EN); NO MEDIDO lector de pantalla y Safari/Firefox. Abiertos previos: SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 pendiente del gate.
+## Frontend (frontend) — 2026-12-22 · §M5-VIVAS ronda 2 (reglas 1-8, solo pantalla) · sin push · pendiente re-medición qa + seguridad-lead
+- Todas las vivas (`m5/live-requests.ts`, `live=true`, páginas de 100). MV-S2/MV-Q1 cerrado en pantalla: el detalle de una `aceptada` se pide solo con «Opciones de guía», una ficha a la vez, y de él solo `inboundLabelOptions` y `labelAlert.canRelease`.
+- Medido: vitest completo 7932 + 13 saltadas (antes de tocar `InboundCarrierStatus.test.tsx`, repetido aparte verde), tsc 0, lint m5 0, i18n 10284/10284, censo E2E en baseline, Playwright mocks `admin`+`m5-transitions`+`ficha-cliente`+`buylist-bsd` 25/25 (servidor dev). Rojo previo MV-10/11 y botón: 5/5; MV-S4 por mutación 2/3 (el caso de recarga fallida no es mutable). NO MEDIDO: servidor real, `next build`, CI.
+- Antes del clic, una alerta `label_unknown` dice «un súper-admin» aun al súper (la lista manda `canRelease:false`, `buylist.service.ts:3715`); el clic trae el botón «Liberar».
+- Deuda 2027-01-31: MV-S5 (`signal`), MV-Q3 (alto de la pestaña), MV-Q4 (botón en el aviso). §CONTACTO lote 1: aviso de privacidad solo en español; abiertos previos SPEI-PANTALLA, BD-Q2.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
