@@ -338,7 +338,7 @@ describe('§LECTURA-2 · contrato ratificado (version, mercado por fila, sinCost
   });
 });
 
-describe('§LECTURA-2 · turno de la 1.ª página (L2-11) y texto sin acentos (L2-12)', () => {
+describe('§LECTURA-2 · turno de `inventario` (L2-11, L2-13) y texto sin acentos (L2-12)', () => {
   const NOW = new Date('2026-03-11T18:00:00Z');
   const two = () => [piece({ name: 'Uno', cardId: 'a' }), piece({ name: 'Dos', cardId: 'b' })];
   /** La 1.ª página se queda «preciando» hasta `open()`. */
@@ -361,7 +361,7 @@ describe('§LECTURA-2 · turno de la 1.ª página (L2-11) y texto sin acentos (L
   }
   const tick = () => new Promise((r) => setImmediate(r));
 
-  it('una a la vez: la 2.ª espera SIN leer nada y luego responde; con `cursor` no hay turno', async () => {
+  it('una a la vez: la 2.ª espera SIN leer nada y luego responde', async () => {
     const h = gated();
     const a = h.service.build(q({ limit: '1' }), NOW);
     const b = h.service.build(q({ limit: '1' }), NOW);
@@ -370,8 +370,7 @@ describe('§LECTURA-2 · turno de la 1.ª página (L2-11) y texto sin acentos (L
     h.open();
     const [ra, rb] = await Promise.all([a, b]);
     expect([h.peak(), ra.totalFilas, rb.totalFilas]).toEqual([1, 2, 2]);
-    const c = h.service.build(q({ limit: '1' }), NOW);
-    await expect(c).resolves.toBeDefined();
+    await expect(h.service.build(q({ limit: '1' }), NOW)).resolves.toBeDefined();
   });
 
   it('sin turno en el plazo ⇒ 429 RATE_LIMITED con retryAfterSeconds 5; liberado ⇒ 200', async () => {
@@ -384,27 +383,46 @@ describe('§LECTURA-2 · turno de la 1.ª página (L2-11) y texto sin acentos (L
     await expect(g.service.build(q({ limit: '1' }), NOW)).resolves.toBeDefined();
   });
 
-  it('con `cursor` no espera el turno ocupado', async () => {
+  it('L2-S1/L2-13: el `cursor` también toma turno — 40 a la vez, nunca más de una leyendo', async () => {
     const h = harness(two());
+    const cursor = (await h.service.build(q({ limit: '1' }), NOW)).siguienteCursor!;
+    let running = 0;
+    let peak = 0;
+    h.findMany.mockImplementation(async (a) => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await tick();
+      running -= 1;
+      const all = two();
+      return a.where.id ? all.filter((p) => a.where.id!.in.includes(p.id)) : all;
+    });
+    const out = await Promise.all(Array.from({ length: 40 }, () => h.service.build(q({ limit: '1', cursor }), NOW)));
+    expect([out.length, peak]).toEqual([40, 1]);
+  });
+
+  it('con el turno ocupado: `cursor` válido ⇒ 429 sin leer; cursor inválido ⇒ 400 sin esperar turno; liberado ⇒ 200', async () => {
+    const h = gated();
+    h.open();
     const cursor = (await h.service.build(q({ limit: '1' }), NOW)).siguienteCursor!;
     let open!: () => void;
     const gate = new Promise<void>((r) => (open = r));
-    const prisma = (h.service as unknown as { listingPrices: { salesFor: (...a: unknown[]) => Promise<unknown> } }).listingPrices;
-    const real = prisma.salesFor;
-    let first = true;
-    prisma.salesFor = async (...args: unknown[]) => {
-      if (first) {
-        first = false;
-        await gate;
-      }
-      return real(...args);
-    };
+    h.findMany.mockImplementationOnce(async () => {
+      await gate;
+      return [];
+    });
     h.service.turnWaitMs = 0;
-    const a = h.service.build(q({ limit: '1' }), NOW);
+    const held = h.service.build(q(), NOW);
     await tick();
+    const reads = h.findMany.mock.calls.length;
+    try {
+      await expect(h.service.build(q({ limit: '1', cursor }), NOW)).rejects.toMatchObject({ code: 'RATE_LIMITED', details: { retryAfterSeconds: 5 } });
+      await expect(h.service.build(q({ limit: '1', cursor: 'a.b' }), NOW)).rejects.toMatchObject({ code: 'VALIDATION_ERROR' });
+      expect(h.findMany.mock.calls.length).toBe(reads);
+    } finally {
+      open();
+    }
+    await held;
     await expect(h.service.build(q({ limit: '1', cursor }), NOW)).resolves.toMatchObject({ totales: null });
-    open();
-    await a;
   });
 
   it('el turno se libera también si la 1.ª falla', async () => {

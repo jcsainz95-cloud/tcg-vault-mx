@@ -1,5 +1,5 @@
 /**
- * first-page-turn.ts — §LECTURA-2 §6: un turno (uno a la vez, por orden de llegada) para la 1.ª página de `inventario`.
+ * first-page-turn.ts — §LECTURA-2 §6: un turno (uno a la vez, por orden de llegada) para `inventario`, con o sin cursor (L2-S1).
  * En memoria y por proceso: quien espera no ha leído nada.
  */
 export class FirstPageTurn {

@@ -123,11 +123,11 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
     await seedSales(h.prisma);
     const setIds: string[] = [];
     const items: { card: string; productType: 'raw'; unit: number; acq: number }[] = [];
+    const orderId = randomUUID();
     try {
       // 51 cartas en 11 sets (además de lo de la fixture), un pedido liquidado dentro de la ventana 2021.
       for (let s = 0; s < 11; s++) setIds.push((await mkSet(`top-${s}`)).id);
       for (let i = 0; i < 51; i++) items.push({ card: (await mkCard(setIds[i % 11], `Top ${String(i).padStart(2, '0')}`)).id, productType: 'raw', unit: 1000 + i, acq: 500 });
-      const orderId = randomUUID();
       await mkOrder(h.prisma, { id: orderId, userId: SID.userA, status: 'settled', settledAt: mx('2021-03-04', 12), conv: 'IVA_INCLUSIVE', subtotal: 52275, iva: 7210, fee: 0, total: 52275, items });
       const q = 'from=2021-03-01&to=2021-03-07';
       const top = async (limit?: number) =>
@@ -143,9 +143,10 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
       expect(n50.sealed.length).toBe(panel.top.sealed.length);
       expect(n50.cards.slice(0, 10)).toEqual(panel.top.cards);
       expect(n50.sets.slice(0, 10)).toEqual(panel.top.sets);
-      await h.prisma.orderItem.deleteMany({ where: { orderId } });
-      await h.prisma.order.delete({ where: { id: orderId } });
     } finally {
+      // Aquí y no en el `try`: si una aserción falla, la siembra no puede quedarse para las demás pruebas.
+      await h.prisma.orderItem.deleteMany({ where: { orderId } });
+      await h.prisma.order.deleteMany({ where: { id: orderId } });
       await h.prisma.orderItem.deleteMany({ where: { inventoryItem: { card: { setId: { in: setIds } } } } });
       await h.prisma.inventoryItem.deleteMany({ where: { card: { setId: { in: setIds } } } });
       await cleanupSales(h.prisma);
@@ -507,7 +508,7 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
     }
   });
 
-  it('L2-11: espera 0 ⇒ la 2.ª da 429 (MCP: isError); `cursor` no espera; liberado el turno, también si la 1.ª falló, ⇒ 200', async () => {
+  it('L2-11: espera 0 ⇒ la 2.ª da 429 (MCP: isError); el `cursor` también; liberado el turno, también si la 1.ª falló, ⇒ 200', async () => {
     const service = h.app.get(LecturaInventarioService);
     const inner = service as unknown as Facts;
     const real = inner.factsOf.bind(service);
@@ -529,7 +530,8 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
       expect([second.status, second.headers['retry-after'], second.headers['cache-control'], second.body.error.details]).toEqual([429, '5', 'no-store', { retryAfterSeconds: 5 }]);
       const mcp = await h.api('POST', '/lectura/mcp', { token: reader, headers: { 'x-forwarded-for': freshIp() }, json: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'inventario', arguments: { limit: 5 } } } });
       expect([mcp.status, mcp.body.result.isError, JSON.parse(mcp.body.result.content[0].text).details]).toEqual([200, true, { retryAfterSeconds: 5 }]);
-      expect((await inv(`limit=5&cursor=${encodeURIComponent(cursor)}`)).status).toBe(200);
+      const paged = await inv(`limit=5&cursor=${encodeURIComponent(cursor)}`);
+      expect([paged.status, paged.headers['retry-after'], paged.body.error?.details]).toEqual([429, '5', { retryAfterSeconds: 5 }]);
       open();
       expect((await first).status).toBe(200);
       expect((await firstPage()).status).toBe(200);
@@ -538,6 +540,69 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
       });
       expect((await firstPage()).status).toBe(500);
       expect((await firstPage()).status).toBe(200);
+    } finally {
+      open();
+      service.turnWaitMs = 10_000;
+      spy.mockRestore();
+    }
+  });
+
+  it('L2-13: el mismo `cursor` 40 veces a la vez (5 000 piezas) — nunca más de 1 leyendo; 200 o 429, 0 5xx; inválido ⇒ 400 sin turno', async () => {
+    const service = h.app.get(LecturaInventarioService);
+    const inner = service as unknown as { compute: (...a: unknown[]) => Promise<unknown> };
+    const real = inner.compute.bind(service);
+    // Token propio: las 40 no gastan el cupo por hora del token de las demás pruebas.
+    const issued = await h.api('POST', '/admin/lectura/tokens', { token: adminJwt, json: { label: 'e2e inventario L2-13' } });
+    expect(issued.status).toBe(201);
+    tokenIds.push(issued.body.id);
+    const call = (qs: string) => h.api('GET', `/lectura/inventario?${qs}`, { token: issued.body.token, headers: { 'x-forwarded-for': freshIp() } });
+    const first = await call('limit=5');
+    expect([first.status, first.body.totalFilas > 5]).toEqual([200, true]);
+    const page = `limit=5&cursor=${encodeURIComponent(first.body.siguienteCursor)}`;
+
+    let running = 0;
+    let peak = 0;
+    let gate: Promise<void> | null = null;
+    let entered: () => void = () => undefined;
+    let open: () => void = () => undefined;
+    const spy = jest.spyOn(inner, 'compute').mockImplementation(async (...a) => {
+      running += 1;
+      peak = Math.max(peak, running);
+      try {
+        if (gate) {
+          entered();
+          await gate;
+        }
+        return await real(...a);
+      } finally {
+        running -= 1;
+      }
+    });
+    try {
+      const t0 = Date.now();
+      const all = await Promise.all(Array.from({ length: 40 }, () => call(page)));
+      const codes = all.map((r) => r.status);
+      // eslint-disable-next-line no-console
+      console.log(`L2-13: 40 con el mismo cursor en ${Date.now() - t0} ms, 200×${codes.filter((c) => c === 200).length}, 429×${codes.filter((c) => c === 429).length}, pico leyendo ${peak}`);
+      expect(peak).toBe(1);
+      expect(codes.filter((c) => c !== 200 && c !== 429)).toEqual([]);
+      expect(codes).toContain(200);
+      for (const r of all.filter((x) => x.status === 429)) expect([r.headers['retry-after'], r.body.error.code, r.body.error.details]).toEqual(['5', 'RATE_LIMITED', { retryAfterSeconds: 5 }]);
+
+      gate = new Promise<void>((r) => (open = r));
+      const inside = new Promise<void>((r) => (entered = r));
+      service.turnWaitMs = 0;
+      const held = call(page).then((r) => r);
+      await inside;
+      gate = null;
+      const second = await call(page);
+      expect([second.status, second.headers['retry-after']]).toEqual([429, '5']);
+      // Con el turno ocupado y espera 0, el inválido responde 400 (no 429): se valida antes de pedir turno.
+      const bad = await call('limit=5&cursor=basura');
+      expect([bad.status, bad.body.error.code]).toEqual([400, 'VALIDATION_ERROR']);
+      open();
+      expect((await held).status).toBe(200);
+      expect((await call(page)).status).toBe(200);
     } finally {
       open();
       service.turnWaitMs = 10_000;

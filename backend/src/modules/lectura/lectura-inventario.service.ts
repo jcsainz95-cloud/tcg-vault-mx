@@ -42,14 +42,14 @@ const chunks = <T>(items: readonly T[]): T[][] => {
   return out;
 };
 
-/** §6: cuánto espera su turno una 1.ª página, y lo que se le pide esperar si no llega. */
+/** §6: cuánto espera su turno una petición de `inventario`, y lo que se le pide esperar si no llega. */
 export const INVENTARIO_TURN_WAIT_MS = 10_000;
 export const INVENTARIO_RETRY_AFTER_SECONDS = 5;
 
 @Injectable()
 export class LecturaInventarioService {
   private readonly cursorKey: Buffer;
-  /** Una sola 1.ª página calculándose a la vez (por proceso): precia TODA la tienda y comparte proceso con el checkout. */
+  /** Un solo `inventario` calculándose a la vez (por proceso), con o sin cursor: lee TODO el inventario y comparte proceso con el checkout. */
   private readonly turn = new FirstPageTurn();
   /** Solo las pruebas lo cambian. */
   turnWaitMs = INVENTARIO_TURN_WAIT_MS;
@@ -67,15 +67,14 @@ export class LecturaInventarioService {
   }
 
   async build(q: InventarioQuery, now: Date) {
-    // El cursor se verifica ANTES de leer nada.
+    // El cursor se verifica ANTES de leer nada y sin esperar turno (inválido ⇒ 400).
     const after = q.cursor == null ? null : decodeCursor(this.cursorKey, q, q.cursor);
-    if (after != null) return this.compute(q, after, now);
-    // 1.ª página: turno ANTES de la primera lectura; se libera también si falla.
+    // Toda página, con o sin cursor, lee el inventario completo: turno ANTES de la primera lectura; se libera también si falla.
     if (!(await this.turn.acquire(this.turnWaitMs))) {
       throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'inventory is busy; retry shortly', { retryAfterSeconds: INVENTARIO_RETRY_AFTER_SECONDS });
     }
     try {
-      return await this.compute(q, null, now);
+      return await this.compute(q, after, now);
     } finally {
       this.turn.release();
     }

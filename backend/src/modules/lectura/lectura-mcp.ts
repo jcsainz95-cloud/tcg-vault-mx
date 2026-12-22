@@ -83,7 +83,7 @@ export const TOOLS: readonly ToolSpec[] = [
   {
     name: 'inventario',
     description:
-      'Inventario de la tienda hoy, una fila por artículo idéntico: disponibles y apartadas, costo, precio de venta al cliente, valor a mercado y días en stock, con totales en la primera página. Montos en centavos MXN; null = no se sabe. Lo agotado no aparece y las piezas de clientes no son inventario. Sin datos de clientes.',
+      'Inventario de la tienda hoy, una fila por artículo idéntico: disponibles y apartadas, costo, precio de venta al cliente, valor a mercado y días en stock, con totales en la primera página. Montos en centavos MXN; null = no se sabe. `costo.totalCents` y `costoCents` llevan IVA; `netoCents` y `costoNetoCents`, no. `porPagarBoveda` ya va dentro de `apartado` (y `apartadasPorPagarBoveda` dentro de `apartadas`): no lo sumes otra vez. Lo agotado no aparece y las piezas de clientes no son inventario. Sin datos de clientes.',
     params: {
       tipo: { type: 'string', enum: INVENTARIO_TIPOS, description: 'Todo, solo cartas (sin gradear y gradeadas) o solo sellado.' },
       texto: { type: 'string', maxLength: INVENTARIO_TEXTO_MAX, description: 'Parte del nombre, del set o del número.' },
