@@ -65,6 +65,9 @@ async function render(r: AdminBuylistDTO, options: LabelOptionsDTO = SDX) {
   renderWithProviders(<M5View />, 'es');
   fireEvent.click(await screen.findByRole('tab', { name: new RegExp(`^${TAB_LABELS.con_vendedor}`) }));
   await screen.findByText(ID);
+  // §M5-VIVAS regla 8: el detalle ya no se pide solo; donde la ficha lo ofrece, «Opciones de guía» (un clic).
+  const openOptions = screen.queryByTestId(`m5-guide-options-${ID}`);
+  if (openOptions) fireEvent.click(openOptions);
   return { list, detail };
 }
 const card = () => screen.getByTestId(`m5-request-${ID}`);

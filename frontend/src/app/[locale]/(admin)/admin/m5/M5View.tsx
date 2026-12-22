@@ -302,6 +302,8 @@ export function M5View() {
    * la cola en el «tablero de aeropuerto» que §23.6 existe para evitar.
    */
   const [deskFor, setDeskFor] = useState<string | null>(null);
+  /** §M5-VIVAS regla 8: la ÚNICA ficha `aceptada` con «Opciones de guía» abiertas (su detalle es el único que se pide). */
+  const [guideOptionsFor, setGuideOptionsFor] = useState<string | null>(null);
   const [revealed, setRevealed] = useState<{ requestId: string; clabe: string } | null>(null);
 
   function refresh() {
@@ -699,6 +701,8 @@ export function M5View() {
   const activeTab: M5TabAll = tab ?? firstNonEmpty;
   const activeStatuses = M5_OP_TABS.find((tb) => tb.key === activeTab)?.statuses ?? [];
   const visible = filtered.filter((r) => activeStatuses.includes(r.status));
+  // Cambiar de pestaña cierra la ficha abierta: volver a pintar «Con el vendedor» no pide ningún detalle.
+  useEffect(() => setGuideOptionsFor(null), [activeTab]);
 
   // --- Pestaña «Cerradas» (v1.25-buylist-orders-pagination · GET /admin/buylist server-side) ---
   // Query dedicada y paginada (mismo patrón que «Piezas rechazadas»): pide `status` CSV + filtros
@@ -1457,6 +1461,8 @@ export function M5View() {
                 <AcceptedRequestPanel
                   req={req}
                   confirmTick={confirmTicks[req.id] ?? 0}
+                  optionsOpen={guideOptionsFor === req.id}
+                  onToggleOptions={() => setGuideOptionsFor((cur) => (cur === req.id ? null : req.id))}
                   onNotice={(n) => {
                     // `409` de «Declinar» ⇒ `warning` sobre la ficha releída; éxito ⇒ aviso de página (tras declinar, la
                     // solicitud SALE de su pestaña y su ficha ya no está para anclarlo).

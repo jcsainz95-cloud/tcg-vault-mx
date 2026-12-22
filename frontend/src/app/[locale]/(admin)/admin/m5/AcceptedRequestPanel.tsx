@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { getAdminBuylistRequest, openBuylistInboundShipment } from '@/lib/api';
@@ -36,12 +36,17 @@ export function AcceptedRequestPanel({
   req,
   onNotice,
   confirmTick = 0,
+  optionsOpen,
+  onToggleOptions,
 }: {
   req: AdminBuylistDTO;
   /** Aviso a nivel de página (éxito) o sobre la ficha (`warning` tras un `409` de «Declinar»). */
   onNotice: (n: { variant: 'success' | 'warning'; text: string; requestId: string }) => void;
   /** Sube cuando el aviso de plazo vencido (en M5View, bajo el encabezado) pide abrir «Confirmar envío». */
   confirmTick?: number;
+  /** §M5-VIVAS regla 8: ¿es ESTA la ficha con las opciones de guía abiertas? (una sola a la vez, lo decide M5View). */
+  optionsOpen: boolean;
+  onToggleOptions: () => void;
 }) {
   const t = useTranslations('admin.m5.inbound');
   const tm5 = useTranslations('admin.m5');
@@ -53,13 +58,38 @@ export function AcceptedRequestPanel({
   const qc = useQueryClient();
   const getError = useErrorMessage('operator');
 
-  // El DETALLE trae `inboundLabelOptions` (por actor); la lista no. Mismo prefijo de clave ⇒ se invalida con la lista.
+  // §M5-VIVAS regla 8: con TODAS las vivas en pantalla, un detalle por ficha agotaba el límite de peticiones. Se pide solo al
+  // abrir «Opciones de guía», y solo donde sirve: con alerta (quién puede liberar) o sin guía, compra ni envío declarado.
+  const listed = req.inboundShipment ?? null;
+  const offersOptions =
+    !!listed?.labelAlert ||
+    (!liveSkydropxGuide(req) && !listed?.labelProcessing && !req.shipmentTrackingNumber && !req.sellerShippedDeclaredAt);
+  const open = optionsOpen && offersOptions;
+  // Mismo prefijo de clave ⇒ se invalida con la lista (solo la ficha abierta se repide). Al cerrar no se guarda nada.
+  const detailKey = ['admin-buylist', 'detail', req.id];
   const detail = useQuery({
-    queryKey: ['admin-buylist', 'detail', req.id],
+    queryKey: detailKey,
     queryFn: () => getAdminBuylistRequest(req.id),
+    enabled: open,
     retry: false,
+    gcTime: 0,
+    staleTime: 0,
   });
-  const r: AdminBuylistDTO = detail.data ? { ...req, ...detail.data } : req;
+  useEffect(() => {
+    if (!open) qc.removeQueries({ queryKey: ['admin-buylist', 'detail', req.id], exact: true });
+  }, [open, qc, req.id]);
+  const loaded = open ? detail.data : undefined;
+  // Del detalle SOLO `inboundLabelOptions` (por actor) y `labelAlert.canRelease` (la lista lo manda en `false`); todo lo
+  // demás es de la fila de la lista, que es la que se recarga entera.
+  const canRelease = loaded?.inboundShipment?.labelAlert?.canRelease;
+  const r: AdminBuylistDTO = {
+    ...req,
+    inboundLabelOptions: loaded?.inboundLabelOptions,
+    inboundShipment:
+      listed?.labelAlert && canRelease !== undefined && loaded?.inboundShipment?.id === listed.id
+        ? { ...listed, labelAlert: { ...listed.labelAlert, canRelease } }
+        : listed,
+  };
 
   const [target, setTarget] = useState<CaptureTarget | null>(null);
   const [opening, setOpening] = useState(false);
@@ -130,7 +160,7 @@ export function AcceptedRequestPanel({
 
       {/* M-4 (gate QA): sin el DETALLE no sabemos `inboundLabelOptions` y «Generar guía» no puede ofrecerse. ⛔ Que desaparezca
           mudo: se dice con el error de siempre (`QueryState`: el texto del código o `common.errorGeneric`) y «Reintentar». */}
-      {detail.isError && (
+      {open && detail.isError && (
         <div data-testid={`m5-accepted-detail-error-${r.id}`}>
           <QueryState isLoading={false} isError error={detail.error} onRetry={() => void detail.refetch()}>
             {null}
@@ -190,6 +220,18 @@ export function AcceptedRequestPanel({
       )}
 
       <div className="flex flex-wrap items-center gap-2">
+        {offersOptions && (
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-expanded={open}
+            loading={open && detail.isFetching && !detail.data}
+            onClick={onToggleOptions}
+            data-testid={`m5-guide-options-${r.id}`}
+          >
+            {t('options')}
+          </Button>
+        )}
         {canGenerate && (
           <Button size="sm" variant="primary" loading={opening} onClick={generate} data-testid={`m5-inbound-generate-${r.id}`}>
             {t('generate')}
@@ -204,6 +246,7 @@ export function AcceptedRequestPanel({
       </div>
       <div role="status" aria-live="polite" className="text-sm text-text">
         {opening ? t('preparing') : null}
+        {loaded && !sdxEnabled && !inbound?.labelAlert ? t('noOptions') : null}
       </div>
       {openError && (
         <Banner variant="danger" role="alert">

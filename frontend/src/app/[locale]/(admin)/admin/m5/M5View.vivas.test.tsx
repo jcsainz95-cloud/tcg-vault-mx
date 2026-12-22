@@ -247,6 +247,38 @@ describe('§M5-VIVAS', () => {
     expect(screen.queryByText('sr-0000')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['el servidor dice `requestClosed: false` aunque ya no esté', false, 'ok'],
+    ['falta `requestClosed` y la recarga quedó incompleta (lista que se movió)', undefined, 'changed'],
+    ['falta `requestClosed` y la recarga falló', undefined, 'error'],
+  ] as const)('regla 6: NO se anuncia el cierre si %s', async (_name, requestClosed, reload) => {
+    const line = {
+      id: 'it-a', productType: 'raw', finish: 'normal', quotedPriceCents: 10_000, offeredPriceCents: 8_000, offerDecision: 'buy',
+      itemStatus: 'recibida',
+      card: { id: 'c', externalId: 'c', name: 'Alakazam', number: '1', rarity: 'Rare', supertype: 'Pokémon', subtypes: [], setId: 's', setName: 'S', imageSmallUrl: '', imageLargeUrl: '', availableFinishes: ['normal'] },
+    } as unknown as AdminBuylistDTO['items'][number];
+    const rows = [row(0, 'verificacion', { items: [line] })];
+    let after = false;
+    vi.spyOn(api, 'getAdminBuylist').mockImplementation(async (f: Filters = {}) => {
+      if (after && reload === 'error') throw new Error('boom');
+      const data = after ? [] : rows;
+      return { data, page: f.page ?? 1, pageSize: 100, total: after && reload === 'changed' ? 1 : data.length };
+    });
+    vi.spyOn(api, 'rejectBuylistItems').mockImplementation(async () => {
+      after = true;
+      return { requestClosed } as Awaited<ReturnType<typeof api.rejectBuylistItems>>;
+    });
+    renderWithProviders(<M5View />, 'es');
+    await loaded(1);
+    fireEvent.click(await screen.findByRole('button', { name: 'Rechazar todas (1)' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByTestId('m5-bulk-cause-condition_mismatch'));
+    fireEvent.click(within(dialog).getByTestId('m5-bulk-confirm'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await new Promise((r) => setTimeout(r, 80));
+    expect(screen.queryByTestId('m5-page-notice')).not.toBeInTheDocument();
+  });
+
   it('MV-9: «Cerradas» pide y muestra lo mismo que hoy (paginada de 25, live=false)', async () => {
     const rows = [...Array.from({ length: 30 }, (_, i) => row(i, 'pagada')), row(30, 'aprobada')];
     const spy = server(() => rows);

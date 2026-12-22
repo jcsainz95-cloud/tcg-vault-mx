@@ -5082,7 +5082,9 @@
         "inProgress": "A label purchase is in progress for this request. Nothing was saved; wait for it to finish.",
         "preparing": "Preparing the label…",
         "alertFilter": "Only requests with a label alert",
-        "openLabel": "Open the label window"
+        "openLabel": "Open the label window",
+        "options": "Label options",
+        "noOptions": "No online label purchase for this request: enter it by hand."
       },
       "declineAccepted": {
         "action": "Decline",

@@ -5082,7 +5082,9 @@
         "inProgress": "Hay una compra de guía en curso para esta solicitud. No se guardó nada; espera a que termine.",
         "preparing": "Preparando la guía…",
         "alertFilter": "Solo solicitudes con alerta en su guía",
-        "openLabel": "Abrir la ventana de la guía"
+        "openLabel": "Abrir la ventana de la guía",
+        "options": "Opciones de guía",
+        "noOptions": "Sin compra de guía en línea para esta solicitud: captúrala a mano."
       },
       "declineAccepted": {
         "action": "Declinar",
