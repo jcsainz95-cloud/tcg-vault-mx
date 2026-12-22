@@ -28,7 +28,8 @@
 # 2026-12-16 · frontend PPT-28 (aacef1c, a15e77c): spec nueva de solo mocks checkout-price-pending.spec.ts (aviso del carrito con pieza en precio pendiente); +2 mockOnly en 1 fichero; ninguna otra categoria cambio
 # 2026-12-18 · frontend/e2e/buylist-row-add.spec.ts (lote §BUYLIST-AGREGAR-DESDE-FILA): 1 import + 1 mockOnly en beforeEach; busca cartas literales del fixture (Pikachu ex) como sus hermanos buylist-bsd y sell-cart-persist; la medición real contra stack la hizo qa a mano (fila = binder 10/10, importe guardado = mostrado 2/2, HECHOS)
 # 2026-12-22 · frontend/e2e/contacto.spec.ts (§CONTACTO lote 1, fichero nuevo): mockOnly 192→194 (45→46) = import (L3) + beforeEach (L10) que marca todo el spec como solo-mock; según qa (2026-12-22) 8 de sus 12 casos dependen de interruptores tcg.mock.* e ids shp-pickup-* del servidor falso, y sus flujos los recorrió contra pila real propia (CT-1..CT-9); los 4 del formulario podrían correr en real (deuda BAJA de frontend, PENDIENTES CT-CENSO). Ninguna otra clave cambia (devops, medido sobre 71e25899).
-mockOnly 194 46
+# 2026-12-22 · frontend/e2e/spei-cuenta.spec.ts (§SPEI-PANTALLA, fichero nuevo): mockOnly 194→196 (46→47) = import (L3) + beforeEach (L9) que marca todo el spec como solo-mock («el servidor falso responde SPEI y recuerda el pedido»); según frontend, obtener una CLABE real requiere SPEI activo en Stripe (cuenta real y sondeo) y el stack de CI no lo tiene. Ninguna otra clave cambia (devops, medido sobre d6c2d7f3).
+mockOnly 196 47
 needsSeed 33 9
 harnessLimit 5 3
 skipIfSeedMissing 15 7
