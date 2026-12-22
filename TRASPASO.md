@@ -57,7 +57,7 @@ que traer esta rama).
 - **CHESPIN, 18:21–18:31 UTC (HECHOS:617): el otro chat del dueño (`session_01S6V7FyekCda6RKDvghdmW8`) mandó folios: INV-002497 (buylist, 1 dic,
   sin ubicación, pedido TCG-000046) e INV-002719 (folio posterior, cajón C01-F01-S01, pedido TCG-000033, retirada). Hipótesis principal: misma
   [19:03 UTC: EL DUEÑO RESPONDIÓ «No las subo» ⇒ NO fue un alta a mano; quedan sin medir: subir cantidad en el binder (`adjustment`), foto,
-  lote, tienda aliada u otra línea de compra. No volver a preguntárselo. CORRECCIÓN 19:10 UTC: el panel de hoy NO enseña el historial de una
+  lote, tienda aliada u otra línea de compra. No volver a preguntárselo. CORRECCIÓN 19:08 UTC: el panel de hoy NO enseña el historial de una
   pieza de cliente (`M1View.tsx:165-183`: «Buscar por folio» le abre la ficha corta; `ItemDetailModal` solo sale de listas de la tienda) ⇒ la
   captura de INV-002719 que pedí al otro chat NO existe; avisado ese chat. El dato saldrá con la descarga de §BITACORA lote 1 (incluye piezas
   de clientes) o con `FOLIO-FICHA`. Por eso §BITACORA lote 1 va ANTES que §LECTURA-2 A en la cola (LECTURA además está en corrección).]
