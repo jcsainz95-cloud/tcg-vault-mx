@@ -46,11 +46,15 @@ que traer esta rama).
   subir). MV-S2 MEDIO «no bloquea» (frontend + arquitecto, 2027-01-31): un detalle por cada `aceptada` y se repiten en cada acción; pasadas
   300/min hay 429 en las fichas (no en la lista ni en «Por pagar»). Bajos MV-S1 (empate de `createdAt`, backend), MV-S3 (alta+baja durante
   la lectura, backend), MV-S4 y MV-S5 (frontend). `qa` a549550e036c18b3e EN CURSO con pila real (le pasé las dos mediciones que pide
-  seguridad). AL VOLVER `qa`: UNA pasada del `arquitecto` con MV-S2 y lo que salga; decidir con el dueño si se publica antes o después de
+  seguridad). `arquitecto` NUEVO afa1ffedf4f68a871 (19:26 UTC) escribe YA la regla de MV-S2 en `docs/API_CONTRACT_M5_VIVAS.md` (copia
+  principal; medir ≤ 4,096 B y commitear; NO fusionar notas en la copia del lote hasta que acabe `qa`). AL VOLVER `qa`: `frontend`
+  ab6781cd8764b7b0b corrige MV-S2 y lo que salga, y deltas; decidir con el dueño si se publica antes o después de
   corregir MV-S2 (regla HECHOS:305: medios antes de publicar; pero el lote es urgencia de dinero y hoy producción está peor).**
   **· §LECTURA-2 A: `qa` a669cf4433cc4870d = APROBADO CON OBSERVACIONES (`ca681481` en la copia; bajas L2-Q1, L2-Q2, L2-Q3 previa).
-  `arquitecto` aa7a3aad74e856c4a EN CURSO: una pasada con L2-S1 (turno también para `cursor`) y L2-Q1. Luego `backend` aa6395949b03c7f1a y
-  deltas. CI de `83aee691` terminó 49 verdes y 2 rojos AJENOS (`measurement-e2e (on)` y su agregado; fila `E2E-MED-LOAD`).**
+  CONTRATO ENMENDADO `3ff2ff49` en la copia del lote (13,486 B): un solo `inventario` calculándose a la vez, con o sin `cursor`; L2-13;
+  L2-Q1 y L2-Q2 entran; L2-S4 y L2-Q3 a deuda (2027-03-31). `backend` aa6395949b03c7f1a CORRIGE en FASE 1 sin base (19:27 UTC); FASE 2 con
+  Postgres cuando haya hueco (repetir la ráfaga de 40 cursores a 5,000 y 20,000 piezas); luego delta de `seguridad-lead`
+  af23888c8dcbc8d79 y delta corto de `qa`. CI de `83aee691` terminó 49 verdes y 2 rojos AJENOS (`measurement-e2e (on)` y su agregado; fila `E2E-MED-LOAD`).**
   **· SPEI-PANTALLA `5ae76eb4` y `M5-VIVAS` `7d1d16d9`: CI corriendo (≈19:45). PR #209 abierta, en verde, sin comentarios (19:24 UTC).
   Chequeo propio programado ≈19:52 UTC.**
   **§BITACORA, 19:21 UTC: `seguridad-lead` a0b003945dfde3634 sobre `21e39a41` = SEGURIDAD APROBADO CON CONDICIONES, CALIDAD APROBADO CON
