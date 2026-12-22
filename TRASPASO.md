@@ -19,7 +19,11 @@ que traer esta rama).
   §BITACORA: `frontend` `bc3fa3cf` + `71f23348` (botón también en la ficha de «Buscar por folio»; rojo previo 4/7; focalizado 104/104)
   HECHO en fase 1 (copia `.claude/worktrees/agent-a039210b7ce39a75f`; rojo previo 24/26 en el primer commit;
   BI-2 no cumple hasta `M5-VIVAS`; añadió tres avisos de validación y cuenta 92 días con ambos extremos: lo ratifica el `arquitecto`);
-  `backend` a722f15d8fd106dfd sigue en fase 1.**
+  `backend` a722f15d8fd106dfd HECHO en fase 1: `0c8bc085` (copia `.claude/worktrees/agent-a722f15d8fd106dfd`; 13 archivos, sin esquema;
+  unitarias 35/35 con rojo previo 31/31 y 8/8 mutaciones rojas; `tsc` necesitó `--max-old-space-size=4096`). FALTA su FASE 2 (integración
+  contra Postgres propio: BI-1, 2, 4, 5, 8, 9, 10, 11, 12; aún sin ejecutar) cuando acaben las compuertas de LECTURA, con lo que ratifique el
+  `arquitecto` sobre sus tres dudas (fecha y precio de la columna `Pedidos`, «Dada de alta por», tope `NO_ENUM_POR_RUTA` 172→176; pedido a
+  las 18:40 UTC). DESPUÉS: unir `0c8bc085`+fase 2 y `71f23348` sobre la rama de notas en `claude/bitacora-lote1` → CI → compuertas.**
 - **URGENTE, DOBLE VENTA DEL CHESPIN (dueño 2026-12-22 ≈17:57 UTC, HECHOS:614; PENDIENTES `INV-CHESPIN-2`):** el Chespin 058 (ME: Mega Evolution
   Promo, holo) se vendió el 13 y el 21 de diciembre; el dueño dice que solo tenía uno. La Nidorina 101 repite el patrón. Medido solo con ventas
   (conector de lectura) y la ficha pública (0 piezas hoy). El orquestador NO puede ver el historial de piezas (rol de operador o súper-admin).
