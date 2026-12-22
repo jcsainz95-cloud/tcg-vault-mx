@@ -78,8 +78,10 @@ describe.each(['es', 'en'] as const)('409 con transferencia vigente, con cuenta 
     await usr.click(await screen.findByRole('button', { name: pay }));
 
     const notice = await screen.findByTestId('payment-in-progress');
-    const date = formatDateTimeMx(until, locale);
+    // SP-21: la fecha en español acaba en «p.m.»; la frase no le suma otro punto.
+    const date = formatDateTimeMx(until, locale).replace(/\.$/, '');
     expect(notice).toHaveTextContent(NOTICE[locale](locale === 'es' ? `del ${date}` : date));
+    expect(notice.textContent).not.toContain('..');
     expect(notice).not.toHaveTextContent(/No se cobró|weren't charged/);
     expect(within(notice).getByRole('link', { name: m.checkout.retry.speiSee })).toHaveAttribute('href', '/orders/ord-spei');
     expect(within(notice).queryByRole('button')).toBeNull();
@@ -188,6 +190,37 @@ describe('SP-13 · la reserva propia es una transferencia vigente', () => {
   });
 });
 
+describe.each(['cuenta', 'invitado'] as const)('SP-20 · con el aviso 409 no se apila el de la reserva propia (%s)', (who) => {
+  it('se quita SP-13 y vuelve al quitarse el 409', async () => {
+    const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
+    const value = { orderId: 'ord-spei', orderNumber: 'TCG-000123', reservedUntil: until, expired: false, coversCart: true, paymentMethod: 'spei' };
+    vi.mocked(getCheckoutQuote).mockImplementation(async (ids) => ({ ...(await actual.getCheckoutQuote(ids)), ownReservation: value as never }));
+    vi.mocked(getGuestCheckoutQuote).mockImplementation(async (...args) => ({ ...(await actual.getGuestCheckoutQuote(...args)), ownReservation: value as never }));
+    vi.mocked(createGuestCheckoutSession).mockReset().mockRejectedValue(conflict());
+    if (who === 'invitado') setStoredUser(null);
+    const usr = userEvent.setup();
+    renderWithProviders(<CheckoutView />, 'es');
+    if (who === 'invitado') {
+      await usr.type(await screen.findByLabelText('Correo electrónico'), 'juan@dominio.com');
+      await usr.click(screen.getByRole('checkbox', { name: /Confirmo que/ }));
+      await fillGuestDetails(usr);
+      await usr.click(screen.getByRole('checkbox', { name: /Acepto los términos/ }));
+    } else {
+      await screen.findByTestId('vault-address-summary');
+    }
+    await screen.findByTestId('own-reservation-spei');
+    const payButton = () => screen.getAllByRole('button', { name: /^Pagar/ }).at(-1)!;
+    await vi.waitFor(() => expect(payButton()).toBeEnabled());
+    await usr.click(payButton());
+    await screen.findByTestId('payment-in-progress');
+    expect(screen.queryByTestId('own-reservation-spei')).toBeNull();
+
+    await usr.click(screen.getByTestId('payment-method-spei'));
+    expect(screen.queryByTestId('payment-in-progress')).toBeNull();
+    expect(await screen.findByTestId('own-reservation-spei')).toBeInTheDocument();
+  });
+});
+
 describe('409 con transferencia vigente, invitado', () => {
   it.each(['payment-method-spei', 'destination-pickup'])('folio, fecha y dónde están los datos; cambiar (%s) quita el aviso', async (control) => {
     setStoredUser(null);
@@ -205,7 +238,7 @@ describe('409 con transferencia vigente, invitado', () => {
 
     const notice = await screen.findByTestId('payment-in-progress');
     expect(notice).toHaveTextContent('TCG-000123');
-    expect(notice).toHaveTextContent(formatDateTimeMx(until, 'es'));
+    expect(notice).toHaveTextContent(formatDateTimeMx(until, 'es').replace(/\.$/, ''));
     expect(notice).toHaveTextContent(es.checkout.retry.speiEmail);
     expect(within(notice).queryByRole('link')).toBeNull();
     expect(within(notice).queryByRole('button')).toBeNull();

@@ -199,7 +199,8 @@ export function PaymentInProgressNotice({
       >
         <p className="text-sm leading-relaxed text-text">
           {spei.expiresAt
-            ? t('speiWaiting', { orderNumber: folio, date: formatDateTimeMx(spei.expiresAt, locale) })
+            ? // SP-21: en español la fecha ya acaba en punto («p.m.») y la frase pone el suyo.
+              t('speiWaiting', { orderNumber: folio, date: formatDateTimeMx(spei.expiresAt, locale).replace(/\.$/, '') })
             : t('speiWaitingNoDate', { orderNumber: folio })}
         </p>
         <SpeiWayToData guest={guest} orderId={orderId} />

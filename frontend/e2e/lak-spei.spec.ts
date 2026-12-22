@@ -73,3 +73,51 @@ test.describe('§SPEI · transferencia', () => {
     await snap(page, 'spei');
   });
 });
+
+/**
+ * SPEI-PANTALLA SP-17/18/19 — invitado: al salir las instrucciones, título y número enteros bajo el encabezado, foco en el
+ * título y el primer Tab en «Copiar» el número; no queda token ni carrito. A 390×844 y 1366, ES/EN, con clic y con Enter.
+ */
+test.describe('§SPEI · pantalla del invitado', () => {
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1366, height: 768 },
+  ]) {
+    for (const locale of ['es', 'en'] as const) {
+      for (const how of ['clic', 'Enter'] as const) {
+        test(`${viewport.width}px · ${locale} · ${how}`, async ({ page }) => {
+          await page.setViewportSize(viewport);
+          await page.goto(`/${locale}/catalog`);
+          await page.getByRole('button', { name: t(locale, 'catalog.addToCart') }).first().click();
+          await page.goto(`/${locale}/checkout`);
+          await page.getByLabel(t(locale, 'checkout.guest.email.label'), { exact: true }).fill('invitado@dominio.com');
+          await page.getByRole('checkbox', { name: locale === 'es' ? /Confirmo que/ : /I confirm/ }).check();
+          await fillGuestDetails(page, locale);
+          await page.getByRole('checkbox', { name: locale === 'es' ? /Acepto los términos/ : /I accept the/i }).check();
+          await page.getByTestId('payment-method-spei').click();
+          const pay = page.getByRole('button', { name: t(locale, 'checkout.paymentMethod.speiPay') }).last();
+          await expect(pay).toBeEnabled(); // `press` no espera (la cotización puede seguir llegando); `click` sí.
+          if (how === 'clic') await pay.click();
+          else await pay.press('Enter');
+
+          const title = page.getByRole('heading', { level: 1, name: t(locale, 'checkout.spei.screenTitle') });
+          await expect(title).toBeFocused();
+          const header = await page.locator('header').first().boundingBox();
+          for (const el of [title, page.getByTestId('guest-order-number')]) {
+            await expect(el).toBeInViewport({ ratio: 1 });
+            const box = await el.boundingBox();
+            expect(box!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+          }
+          await page.keyboard.press('Tab');
+          await expect(page.getByRole('button', { name: t(locale, 'checkout.confirmation.copyOrderNumber'), exact: true })).toBeFocused();
+          await expect(page.getByTestId('spei-guest-return')).toBeVisible();
+          const stored = await page.evaluate(() => ({
+            token: window.sessionStorage.getItem('tcg.guestCheckoutRetry'),
+            cart: JSON.parse(window.localStorage.getItem('tcg.cart') ?? '{"ids":[]}').ids.length,
+          }));
+          expect(stored).toEqual({ token: null, cart: 0 });
+        });
+      }
+    }
+  }
+});

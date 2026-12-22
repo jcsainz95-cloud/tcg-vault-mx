@@ -486,7 +486,8 @@ export function CheckoutView() {
         </button>
       )}
       {/* v1.68: reuso / sustitución / cuenta atrás de la reserva (§4-R). */}
-      <CheckoutRetryNotice outcome={notice} className="mt-6" />
+      {/* SP-20: con el aviso del 409 de transferencia visible no se apila el de la reserva propia (mismo enlace). */}
+      <CheckoutRetryNotice outcome={paymentInProgress?.spei && notice?.own?.spei ? null : notice} className="mt-6" />
       {paymentInProgress && (
         <PaymentInProgressNotice
           orderId={paymentInProgress.orderId}

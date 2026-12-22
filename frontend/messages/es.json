@@ -637,6 +637,7 @@
       "statusPaid": "Pagado",
       "partialBody": "Recibimos {received}; faltan {remaining}. Completa con otra transferencia a la misma CLABE y referencia.",
       "emailNote": "También te enviamos estas instrucciones por correo.",
+      "guestReturn": "Para volver a estos datos, abre el correo \"Transferencia pendiente\" y toca \"Ver mi pedido\". No hagas otro pedido. Si un dato de entrega está mal, escríbenos con tu número de pedido.",
       "trackCta": "Ver mi pedido",
       "accountKept": "Si sales de esta página, encuentras estos datos en «Compras y ventas», en el pedido {order}.",
       "pendingTitle": "Tienes un pedido esperando tu transferencia",

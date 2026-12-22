@@ -896,7 +896,8 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         </button>
       )}
       {/* v1.68: reuso / sustitución / cuenta atrás de la reserva (§4-R.3). */}
-      <CheckoutRetryNotice guest outcome={notice} className="mt-6" />
+      {/* SP-20: con el aviso del 409 de transferencia visible no se apila el de la reserva propia (mismo enlace). */}
+      <CheckoutRetryNotice guest outcome={paymentInProgress?.spei && notice?.own?.spei ? null : notice} className="mt-6" />
       {paymentInProgress && (
         <PaymentInProgressNotice
           guest
