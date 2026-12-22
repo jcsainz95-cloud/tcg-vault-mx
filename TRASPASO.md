@@ -14,6 +14,17 @@ que traer esta rama).
   paralelo el 2026-12-22 06:12 UTC sobre `4ccc28e2`; al terminar: `git status`/`git log`, luego `qa` y
   `seguridad-lead` en paralelo (zona `orders`), y PR propia a `production`. Rigen por defecto las dos respuestas
   recomendadas de su §9 («no» a conservar la dirección borrada; «no» a pedirla al entrar): el dueño no contestó.
+- **§LAK-CONTACTO (dueño 2026-12-22, HECHOS:601): SIN CONTRATO TODAVÍA.** Un invitado que elige «Recoger en
+  persona» solo deja su correo (así se diseñó §LAK: la cita la pide el cliente por WhatsApp) y el dueño no puede
+  coordinar: quiere nombre y WhatsApp obligatorios. PENDIENTES `LAK-CONTACTO` (causa con `fichero:línea`).
+  **Sigue:** `arquitecto` (cuando termine §PISO-DECKS: no lanzar dos a la vez, comparten `PROJECT.md` y
+  `API_CONTRACT.md`, ambos al tope) → `backend` + `frontend` → compuertas. Orden: después de §BOVEDA-DIRECCION y
+  antes de §PISO-DECKS. Pregunta abierta al dueño: ¿también dirección? (recomendado: no).
+- **§PISO-DECKS (dueño 2026-12-22, HECHOS:600): piso de MX$23 VISIBLES para las cartas de los decks publicados.**
+  Contrato encargado a `arquitecto` el 2026-12-22 06:18 UTC (`docs/API_CONTRACT_PISO_DECKS.md`): al terminar,
+  medir topes (`wc -c`, `bash scripts/check-doc-size.sh`), revisar su diff con `git diff --word-diff` y
+  commitear. Pregunta hecha al dueño y sin respuesta: «¿El cliente debe ver esas cartas a 23 pesos exactos?»
+  (rige que sí). Se construye después de §LAK-CONTACTO. Cifras: PENDIENTES `PISO-DECKS`.
 - **§PROMO-NOMBRE y §PARSE5 PUBLICADOS: el dueño fusionó la PR #207 el 2026-12-22 06:10:33 UTC (`production` =
   `4ccc28e2`; HECHOS:598-599).** Qué fue: (1) en el binder una carta de set salía «PROMO» y sin cantidad porque el
   clasificador (`backend/src/modules/pricing/providers/tcgcsv-singles.provider.ts`) tomaba «league/staff/jumbo»
@@ -125,7 +136,7 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-0. §BOVEDA-DIRECCION, en construcción (§1); §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
+0. §BOVEDA-DIRECCION, en construcción (§1) → §LAK-CONTACTO → §PISO-DECKS; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».

@@ -8,6 +8,12 @@
 > sus cuerpos **verbatim**; la de abajo manda sobre ellas.
 
 
+## 2026-12-22 — Recoger en persona sin datos de contacto (§LAK-CONTACTO; pedido del dueño, HECHOS:601)
+
+| ID | Qué | Medido | Dueño | Comprobación |
+|---|---|---|---|---|
+| LAK-CONTACTO | Un invitado que elige «Recoger en persona» solo deja su correo: el pedido llega al back-office «Sin WhatsApp» y «Sin nombre registrado» y el dueño no puede coordinar la entrega. Pedido: exigir nombre y WhatsApp (celular válido) también con `pickup_lak`; mostrar en la tarjeta de armado el nombre y el botón de WhatsApp; quitar de esa tarjeta el texto «hueco del registro» y el enlace «Dirección de envío» cuando el pedido es para recoger. Sin decidir por el dueño: pedir además dirección (recomendado: no). No retroactivo: los pedidos ya hechos solo tienen correo. Va DESPUÉS de §BOVEDA-DIRECCION y antes de §PISO-DECKS (afecta pedidos reales hoy). | 2026-12-22, código: `backend/src/modules/orders/guest-checkout.service.ts:514,525-533,697-699`; contrato `docs/API_CONTRACT_LAK_SPEI.md` §A.5 (la cita la pide el cliente por WhatsApp). Captura del dueño: pedido TCG-000046. NO MEDIDO: cuántos pedidos `pickup_lak` hay en producción y si ese cliente ya escribió. | arquitecto (contrato) → backend + frontend → qa + seguridad-lead (zona `orders`) | Compra de invitado con «Recoger en persona» sin nombre o sin celular ⇒ no deja pagar; con ambos ⇒ la tarjeta del pedido los muestra con botón de WhatsApp. |
+
 ## 2026-12-21 — Abiertos de §PARSE5, actualización de seguridad dentro de la PR #207 (qa APROBADO 1aa9fc09; seguridad-lead APROBADO / calidad CON OBSERVACIONES 0ec1b4fc; ambos sobre 7bbeac1b)
 
 | ID | Qué | Medido | Dueño | Comprobación |
