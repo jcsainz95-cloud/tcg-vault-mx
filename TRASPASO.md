@@ -545,6 +545,21 @@ que traer esta rama).
   conocidos del aviso de dependencias, hasta que entre la #210). Chequeo de respaldo siguiente: `trig_01RrnNjoVAaZR6hFeytvkqjq` a
   las 00:26 UTC del 23 (luego ≈ cada 4 h; parar tras 3 vacíos seguidos). Sigue el recordatorio `trig_011i6ptkZ8oUercFkWw7NoMJ`
   (01:30 UTC, «Precios con evidencia», PR 204).**
+  **· 23:54 UTC, FOLIO-FICHA, ronda de corrección UNIDA Y SUBIDA: `frontend` a2c7904e8089a74c0 entregó `9d40b420` (14 archivos,
+  +353/−73: `Modal.tsx` con opción `isolated` apagada por defecto, `Modal.isolated.test.tsx`, `M1View.tsx`,
+  `PieceByFolioDialog.tsx`, `PieceByFolioRecord.tsx`, `lib/api/inventory-folio.ts`, mensajes, e2e `inventory-stream-b`, STATUS,
+  `docs/DESIGN_SYSTEM.md` 10,208 B). DICHO POR ÉL: FF-13 e2e con rojo previo (falla en `Tab #5` sin aislar; con y sin cajón),
+  FF-14 rojo previo 1/1 (Tab, Shift+Tab, Escape, Enter, Espacio, flechas, Supr, Retroceso), 9/9 vitest nuevas en rojo sobre la
+  cabeza; `Modal` lo usan 74 archivos y corrió la suite entera: vitest 8004 + 13 saltadas, 0 rojos; `tsc` 0; lint 0; paridad
+  10338 = 10338; censo en baseline; Playwright mock 7/7; `next build` 0. NO MEDIDO por él: la ficha contra el servidor
+  corregido (solo mock), lector de pantalla, Firefox/Safari. Fusioné yo la rama del `backend`
+  (`worktree-agent-a7b45f1adca940f07`) en la copia unificada SIN conflicto ⇒ `78584241` (limpia; STATUS 134; tope y censo rc=0;
+  las formas de `history` coinciden en panel y servidor por Grep) y la subí a `claude/folio-ficha` (23:53 UTC; CI ≈30 min, con
+  los 2 rojos conocidos de dependencias). Ronda de corrección = `git diff d6a054eb..78584241 -- backend frontend` (18 archivos,
+  +505/−101); alcance propio del lote = eso + `d42c04d7..b4633738` (20 archivos). EN CURSO: delta de `qa` NUEVO
+  a6b1e047b8d35c4fa sobre `78584241` (`/var/tmp/qa-folio2-pg`, puertos 58000-58999, carpeta `…/scratchpad/qa-folio2/`).
+  FALTA LANZAR cuando haya hueco pesado: delta de `seguridad-lead` de FOLIO (tamaño y tiempo con 3,000 + 3,000, coste de la
+  descarga, mutaciones FF-C1, 401/403, sin datos personales) y `frontend` de SPEI. Pesados ahora: `backend` SPEI + `qa` FOLIO.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
