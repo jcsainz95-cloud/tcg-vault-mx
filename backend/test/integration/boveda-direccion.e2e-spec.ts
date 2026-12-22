@@ -9,6 +9,8 @@ import { BovedaAccDb, Cust } from './helpers/boveda-acc-db';
 import { USABLE_ADDRESS_FIELDS } from '../helpers/usable-address';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { DiscountsService } from '../../src/modules/discounts/discounts.service';
+import { SpeiJobsService } from '../../src/modules/payments/spei/spei-jobs.service';
+import { SpeiService } from '../../src/modules/payments/spei/spei.service';
 
 const RUN = `bd${Date.now().toString(36)}`;
 
@@ -22,6 +24,11 @@ describe('E2E — §BOVEDA-DIRECCION: dirección obligatoria al comprar a bóved
     h = await E2EHarness.create();
     fx = new BovedaAccDb(h, RUN);
     await fx.init();
+    // El checkout solo ofrece SPEI si el último sondeo guardado en Redis (`spei:lastProbe`) dice que sí: la suite lo escribe
+    // ella misma (sin esto, sola y con Redis limpio, la compra SPEI responde `409`). La fecha adelantada obliga a medir de nuevo.
+    h.stripe.speiCapabilityValue = true;
+    await h.app.get(SpeiJobsService).runProbe(new Date(Date.now() + 7 * 86_400_000));
+    h.app.get(SpeiService).resetPublicMemo();
   });
   afterAll(async () => {
     if (h) {
