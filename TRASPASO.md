@@ -41,7 +41,14 @@ que traer esta rama).
   cuatro secciones + `subscribe_pr_activity`. Para `arquitecto` (menor): el contrato §2 dice «400» para
   `pickup_lak` con cuenta y el servidor responde 422 desde antes. Rigen por defecto las dos respuestas
   recomendadas de su §9 («no» a conservar la dirección borrada; «no» a pedirla al entrar): el dueño no contestó.
-- **§CONTACTO (dueño 2026-12-22, HECHOS:601-602): CONTRATO LISTO `7c1db03c`, sin construir.** Un invitado que elige
+- **§LECTURA-2 (conector de lectura; dueño 2026-12-22, HECHOS:608): CONTRATO DEL LOTE A LISTO `b3404b2d`, sin construir.**
+  `docs/API_CONTRACT_LECTURA_2.md`: herramienta `inventario` + arreglo del tope de `mas_vendido` (`TOP_LIMIT = 10`,
+  `sales-analytics.service.ts:90`); lotes B a F solo como ruta (§10). Va en rama propia apilada tras §CONTACTO lote 1:
+  `backend` (+ una etiqueta de `frontend`) → `qa` + `seguridad-lead`. Rigen por defecto sus 4 respuestas (§11).
+- **Dos precios que pidió comprobar (HECHOS:609): la «copia vieja» del catálogo NO se reproduce (nada que arreglar); el Mewtwo
+  VSTAR PGO 31 sigue a MX$2,062 contra ≈MX$160 de mercado (PENDIENTES `PRECIO-MEWTWO-PGO31`): se le dijo, no se tocó el precio.**
+- **§CONTACTO (dueño 2026-12-22, HECHOS:601-602): LOTE 1 EN CONSTRUCCIÓN en `claude/contacto-lote1` desde las 15:09 UTC (`backend` ∥ `frontend`);
+  al volver: `git status`/`git log`, comprobar, empujar, y `qa` ∥ `seguridad-lead` (zona `orders`). Contrato `7c1db03c`.** Un invitado que elige
   «Recoger en persona» solo deja su correo (así se diseñó §LAK) y el dueño no puede coordinar. Decidió: **WhatsApp
   obligatorio siempre y cerrar TODOS los huecos donde el cliente no deja sus datos.** `docs/API_CONTRACT_CONTACTO.md`
   (CT-1..9): inventario leído del código (no ejecutado) + **lote 1**: recoger en persona pide nombre, celular y
@@ -166,7 +173,7 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-0. §BOVEDA-DIRECCION, corrigiendo observaciones (§1) → §CONTACTO lote 1 (recoger en persona) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → §PISO-DECKS → resto de huecos de §CONTACTO; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
+0. Orden vigente (dueño 2026-12-22 15:03 UTC, HECHOS:608; ramas aparte y apiladas, una publicación por lote): §BOVEDA-DIRECCION (PR 208, espera su botón) → §CONTACTO lote 1 (en construcción) → §LECTURA-2 lote A (`inventario` + tope de `mas_vendido`) → SPEI-PANTALLA (antes si el dueño va a encender SPEI) → §PISO-DECKS → §LECTURA-2 lotes B a F y resto de huecos de §CONTACTO, alternados; §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
