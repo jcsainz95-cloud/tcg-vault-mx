@@ -4,6 +4,7 @@ import type {
   GradingCompany,
   InventoryStatus,
   MovementReason,
+  OrderFailureReason,
   OrderStatus,
   OwnerType,
   PriceConvention,
@@ -53,7 +54,7 @@ export interface LogOrderLine {
   inventoryItemId: string;
   replacedInventoryItemId: string | null;
   unitPriceCents: number;
-  order: { orderNumber: string | null; status: OrderStatus; createdAt: Date; settledAt: Date | null; priceConvention: PriceConvention };
+  order: { orderNumber: string | null; status: OrderStatus; failureReason?: OrderFailureReason | null; createdAt: Date; settledAt: Date | null; priceConvention: PriceConvention };
 }
 
 export interface InventoryLogData {

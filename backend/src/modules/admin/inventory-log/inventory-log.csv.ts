@@ -17,7 +17,7 @@ import {
   SHIPMENT_STATUS_LABEL,
   SUPPLY_STATUS_LABEL,
 } from './inventory-log.labels';
-import { actorOf, byOrder, byShipment, compareText, originKind, purchaseOf, type OriginKind } from './inventory-log.facts';
+import { actorOf, byOrder, byShipment, compareText, originKind, purchaseIndex, purchaseOf, type OriginKind } from './inventory-log.facts';
 import type { InventoryLogData, LogItem, LogMovement, LogOrderLine } from './inventory-log.types';
 
 const UNKNOWN = 'Sin registro';
@@ -112,8 +112,9 @@ export function buildInventoryLogCsv(data: InventoryLogData): { body: string; ro
       ...(wasReplaced ? ['sustituida'] : []),
     ].join(' · ');
 
+  const bought = purchaseIndex(data);
   const purchaseCells = (item: LogItem): [string, string] => {
-    const p = purchaseOf(item, data);
+    const p = purchaseOf(item, bought);
     if (!p) return ['', ''];
     if (p.ref === null) return [UNKNOWN, UNKNOWN];
     if (p.type === 'supplier') return [p.ref, `Acuerdos (${SUPPLY_STATUS_LABEL[p.status]})`];
