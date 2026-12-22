@@ -457,6 +457,10 @@ que traer esta rama).
   `production` mostrará en rojo `npm-audit` y `sast-ok` (como en las ramas subidas tras el aviso) hasta que entre la 210.
   PR #210 a las 23:33 UTC: 100 verdes de 102, faltan `backend-e2e (1/2)` y `(2/2)`, 0 rojos. Se me colgó un comando con `rev`
   (otra vez: NO usar `rev`); lo detuve con TaskStop.**
+  **· 23:36 UTC, PR #210 EN VERDE: evento `check_suite.completed` de la cabeza `4abe4da2` (23:35 UTC) y medido por mí a las 23:35:58
+  UTC: 103/103 `success`, `mergeable_state` `clean`, 0 comentarios, 0 revisiones; base `2c8fa0e1`. La #209 sigue igual (`clean`,
+  103/103). Avisado el dueño: las DOS esperan su botón, en cualquier orden. Sigue armado el chequeo de las 23:48 UTC
+  (`trig_01WqyzMHwZ46fmHwqmd7xifc`); al dispararse: re-medir 209 y 210 y rearmar a ≈ +50 min de la última actividad y luego ≈ 4 h.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
