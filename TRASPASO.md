@@ -296,6 +296,12 @@ que traer esta rama).
   `qa` de DEPS entregue su delta). CI 22:16 UTC: `claude/deps-seguridad` `0501bc43` = 47 verdes, 2 en curso (`backend-e2e` 1/2 y
   2/2), 0 rojos; `claude/folio-ficha` `d44d5093` = 42 verdes, 4 en curso y los 2 rojos conocidos. Borrador nuevo de PR:
   `/tmp/claude-0/s/336600705582/scratchpad/pr/body_lectura2_a.md` (completo; falta el verde de la cabeza final).**
+  **· 22:28 UTC, chequeo programado (`trig_011M8PiqeUZmkNtqF2KiLPGT`, ya disparado): CI de `claude/deps-seguridad` `0501bc43` = 51/51
+  VERDE (50 + 1 saltada): el cambio de dependencias pasa TODO el CI, `npm-audit` incluido; esa cabeza sigue RECHAZADA por seguridad
+  (H1), así que no se abre PR con ella. `claude/folio-ficha` `d44d5093` = 48 verdes + solo los 2 rojos conocidos; `claude/ci-pc37`
+  `b7c558e6` igual (48 + 2 conocidos). PR #209 abierta, `clean`, 0 comentarios; `production` = `2c8fa0e1`. Trabajando: `backend` en
+  `deps-h1` (2 archivos sin commitear), `frontend` en la copia de SPEI (9), `qa` de DEPS y `seguridad-lead` de FOLIO en sus
+  archivos. Carga 4.9; 13 GB; disco 25 GB.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
