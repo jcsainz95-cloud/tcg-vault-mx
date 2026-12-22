@@ -1,4 +1,4 @@
-# TRASPASO — estado para la sesión siguiente (2026-12-21)
+# TRASPASO — estado para la sesión siguiente (2026-12-22)
 
 > Lo mantiene el orquestador. Todo se comprueba con `git`. Versiones anteriores: `git show <sha>:TRASPASO.md`.
 
@@ -8,37 +8,24 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **La PR #207 (§PROMO-NOMBRE) lleva además la actualización de seguridad de `parse5` (§PARSE5) y tiene las cuatro
-  compuertas aprobadas; pendiente del botón del dueño (HECHOS:598).** Aviso GHSA-wp8c-jm64-5g84 (parse5
-  7.0.0–8.1.0, alto), publicado el 2026-12-21 entre 18:44 y 21:48 UTC: puso rojo `npm-audit`/`sast-ok` sin que la
-  PR tocara dependencias. Arreglo: backend `bbc40707` (override `parse5 ^8.1.1`, jest transpila
-  `node_modules/parse5/`, prueba `backend/test/parse5-solo-esm.spec.ts`) y frontend `7bbeac1b` (override
-  `parse5@^7 → ^8.1.1`; solo dev, vía jsdom 25). Compuertas sobre el delta `93826923..7bbeac1b`:
-  `seguridad-lead` APROBADO / calidad CON OBSERVACIONES (`0ec1b4fc`) y `qa` APROBADO (`1aa9fc09`). CI de
-  `008c453d`: 103/103 a las 22:54 UTC. Después se subieron las dos actas y estas notas en un solo push (cabeza
-  nueva: mírala con `gh api`); **falta el verde de esa cabeza para avisar al dueño** (si ya se le avisó, consta
-  en el chat). El otro rojo de `93826923` fue la prueba de velocidad PC-37 en un corredor lento (PENDIENTES
-  CI-PC37; comentario en la PR, 22:16 UTC): si vuelve a fallar ya no es ruido y `backend` endurece la
-  estadística con veredicto de `qa`. Abiertos: PENDIENTES §PARSE5 (PS5-1, PS5-NODE, PS5-Q1, PS5-Q2, PS5-NM).
-  Tras la fusión: además de lo de §PROMO-NOMBRE, comprobar que el siguiente refresco de decks-meta termina bien.
-- **PR de §PROMO-NOMBRE ABIERTA a `production` el 2026-12-21, pendiente del botón del dueño (HECHOS:596).** Se
-  abrió justo después de este commit: búscala con `gh api 'repos/jcsainz95-cloud/tcg-vault-mx/pulls?state=open'`
-  (cabeza: esta rama) y vuelve a suscribirte con `subscribe_pr_activity` si no tienes sus reglas en contexto.
-  Qué es: en el binder una carta de set salía «PROMO» y sin cantidad porque el clasificador
-  (`backend/src/modules/pricing/providers/tcgcsv-singles.provider.ts`) tomaba «league/staff/jumbo» del nombre PROPIO
-  como marca de promo; ahora esas tres solo marcan entre paréntesis o corchetes o tras « - ». De 28,254 sueltas del
-  proveedor cambian 5 (509784 OBF 192, 226507 SWSH04 153, 662172 ME02 091, 693501 ME04 109 y 499857, sin efecto).
-  Lo guardado lo repara `promo-name-correction.service.ts` dentro del job `pattern-reclassify` (al desplegar y 02:10
-  UTC). Backend `dbd7c73c`; `qa` APROBADO CON OBSERVACIONES (`b6eeb5ae`); `seguridad-lead` seguridad APROBADO y
-  calidad con observaciones (`3cb13a99`). Abiertos bajos y lo NO MEDIDO: `PENDIENTES.md`, sección 2026-12-21.
-  **Sigue:** vigilar sus revisiones, arreglar por el rol dueño lo rojo, avisar en verde; tras la fusión, medir una
-  vez las revisiones posteriores y comprobar en la ficha pública de `sv3-192` que `availableFinishes` trae normal y
-  reverse (si no, la carta tenía otro producto de set: PN-O1). La PR lleva también el contrato de §BOVEDA-DIRECCION.
-- **§BOVEDA-DIRECCION (dueño 2026-12-21, HECHOS:597): CONTRATO LISTO, SIN CONSTRUIR.** Comprar a bóveda exigirá una
-  dirección completa guardada: `docs/API_CONTRACT_BOVEDA_DIRECCION.md` (BD-1..10; `POST /checkout/session` ⇒ 422
-  `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). Es el lote SIGUIENTE (una cosa por
-  publicación, HECHOS:537): se construye cuando la PR de §PROMO-NOMBRE esté fusionada (no antes: lo que se empuja a esta rama entra en esa PR). Dos preguntas al dueño en su
-  §9 (¿conservar la dirección si la borra?, ¿pedirla al entrar a quien ya compró?): por defecto «no» a las dos.
+- **§BOVEDA-DIRECCION EN CONSTRUCCIÓN (dueño 2026-12-21, HECHOS:597).** Comprar a bóveda exigirá una dirección
+  completa guardada: `docs/API_CONTRACT_BOVEDA_DIRECCION.md` (BD-1..10; `POST /checkout/session` ⇒ 422
+  `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). `backend` y `frontend` lanzados en
+  paralelo el 2026-12-22 06:12 UTC sobre `4ccc28e2`; al terminar: `git status`/`git log`, luego `qa` y
+  `seguridad-lead` en paralelo (zona `orders`), y PR propia a `production`. Rigen por defecto las dos respuestas
+  recomendadas de su §9 («no» a conservar la dirección borrada; «no» a pedirla al entrar): el dueño no contestó.
+- **§PROMO-NOMBRE y §PARSE5 PUBLICADOS: el dueño fusionó la PR #207 el 2026-12-22 06:10:33 UTC (`production` =
+  `4ccc28e2`; HECHOS:598-599).** Qué fue: (1) en el binder una carta de set salía «PROMO» y sin cantidad porque el
+  clasificador (`backend/src/modules/pricing/providers/tcgcsv-singles.provider.ts`) tomaba «league/staff/jumbo»
+  del nombre propio como marca de promo; lo guardado lo repara `promo-name-correction.service.ts` dentro del job
+  `pattern-reclassify` (al desplegar y 02:10 UTC); (2) `parse5` a 8.1.1 por el aviso GHSA-wp8c-jm64-5g84 (backend
+  `bbc40707`, frontend `7bbeac1b`). **FALTA COMPROBAR EN PRODUCCIÓN** (a las 06:12 UTC el despliegue nuevo aún no
+  estaba activo: `/health` con `uptime` de 11 h y la ficha de `sv3-192` seguía con `availableFinishes: ['normal']`):
+  (a) que `/health` reinicie su `uptime`; (b) que la ficha pública de `sv3-192` (id
+  `ad4f8b7c-b3e0-469f-9e24-582ef8dd74bb`) traiga normal y reverse (si no, PN-O1); (c) que `GET /decks-meta` siga
+  devolviendo decks (21 a las 06:11 UTC) y que el siguiente refresco semanal termine bien (PS5-NM); (d) las
+  revisiones posteriores sobre `4ccc28e2` (06:12 UTC: 36 verdes, 7 omitidas, 15 en curso). Abiertos bajos:
+  PENDIENTES, secciones §PARSE5 y §PROMO-NOMBRE (incluye CI-PC37, la prueba de velocidad frágil).
 - **PISO DE PRECIO Y PISO DE DECKS (dueño 2026-12-21, HECHOS:593): diagnóstico entregado, falta su decisión.**
   Recuerda haber puesto el piso en MX$20 y vio una venta a MX$16. Medido en la tienda pública: el piso que cobra
   producción es MX$15 de curva, que con la comisión dentro del precio (D-9) se ve a MX$16 (20 ⇒ 21, 25 ⇒ 27);
@@ -138,7 +125,7 @@ que traer esta rama).
   PRECIO-SIN-TOPE-EDAD.
 
 ## 3 · Cola (un lote por publicación; HECHOS «Forma de trabajo»)
-0. §PROMO-NOMBRE y luego §BOVEDA-DIRECCION (§1). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
+0. §BOVEDA-DIRECCION, en construcción (§1); §PROMO-NOMBRE y §PARSE5 ya publicados (#207). 1. §SEGURO-DIN L2 (L1 publicado, #205). 2. (hecho, `78104816`: entrada directa al panel del vendedor.) 3. §PRECIO-EVIDENCIA:
 comprobar el encendido; L2 con el sí del dueño. 4. §PRECIOS-AUTO PA-1a → PA-2. 5. «Precios por revisar» en dos
 pestañas (FRENO-10..14). 6. (hecho, publicado en #206: burbujas del binder.) 7. §DECKS-POKEMON.
 8. SPEI-L6-i, FRENO-S4-IMPUTA, LOTE5-MENORES. Marketplace (construcción): fuera de la cola hasta su «sí».
