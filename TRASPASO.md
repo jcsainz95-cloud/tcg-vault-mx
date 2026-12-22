@@ -502,6 +502,24 @@ que traer esta rama).
   `M1View.tsx`, `PieceByFolioDialog.tsx`, `PieceByFolioRecord.tsx`, `api.ts`, mensajes y `docs/DESIGN_SYSTEM.md`): NO fusionar la
   rama del `backend` ahí hasta que entregue. Al unir chocará `docs/STATUS.md` (cada uno reescribió su sección): si git no lo
   resuelve solo, seleccionar una versión tal cual y pedir al otro rol que reescriba la suya.**
+  **· 23:45 UTC, SPEI-PANTALLA, delta de `qa` ac1bf5de2e1b24423 sobre `838b699a` (STATUS `e4051a3b` en la copia de SPEI, 144
+  líneas, SIN SUBIR; copia limpia; tope y censo rc=0; su base borrada): APROBADO CON OBSERVACIONES, 0 bloqueantes; CERRADOS los 2
+  medios y los 2 bajos anteriores (SPQ-1 a SPQ-4). Con pila real: SP-17 16/16, SP-18 16/16, SP-19 16/16, SP-20 41/41, SP-21 aviso
+  23/23 y correo 16/16; SP-1 cuenta 3/3 e invitado 16/16; SP-16 cuenta 20/20 e invitado 3/3 (token reinyectado); pantalla = base
+  = correo 19/19; camino completo del invitado hasta pagado 2/2; vitest 25/25, unitarias 28/28, mutaciones 7/7. NUEVO SPQ-6
+  MEDIO (frontend; previo al delta; es `PEDIDO-TOTAL-PAGADO`/`PEDIDO-SIN-PAGAR`): `/pedido` sin pagar dice «Consulta con soporte
+  citando tu número de pedido» (`PublicOrderTracking.tsx:151`) y «TOTAL PAGADO» sobre «Total a pagar» (`:257`); ahora que es el
+  camino de vuelta, da pie a dudar si ya se pagó, sobre todo con pago parcial. BAJOS (previos): SPQ-7 (backend: hasta 30 s tras
+  un abono parcial dice «Recibimos MX$500; faltan MX$1,493» y faltan 993; `spei.service.ts:227-235`, `:275`), SPQ-8 (frontend:
+  recargar `/pedido` dice «Este enlace ya no funciona», `TrackingPageClient.tsx:39-40`), SPQ-9 (backend: el correo en texto trae
+  dos enlaces sin rótulo), SPQ-5 (beneficiario, P-SP-3). NO MEDIDO: Stripe y correo reales, teléfono real, Safari/Firefox, lector
+  de pantalla, contraste, SP-2 a SP-15, envío por cotización, Playwright completo, producción.
+  EN CURSO: `arquitecto` a8659119a5c180d15 (reanudado) enmienda `docs/API_CONTRACT_SPEI_PANTALLA.md` en la copia de SPEI (tope de
+  ESE anexo subido por mí a 12,288 B): decide SPS-1 (mi inclinación: con SPEI vigente el servidor no cambia datos a quien solo
+  trae el token), criterio de SPS-2, qué dice `/pedido` sin pagar (SPQ-6) y qué bajos entran (mi inclinación: SPS-3, SPS-5,
+  SPQ-8, SPQ-9 entran; SPS-4 y SPQ-7 a `SPEI-BAJOS`). DESPUÉS: commit mío del contrato en la copia de SPEI ⇒ `backend` en copia
+  NUEVA creada por mí desde esa cabeza (`.claude/worktrees/spei-be`, rama `claude/spei-be`) ∥ `frontend` a34133f5f450045e0 en la
+  copia de SPEI ⇒ unir ⇒ deltas de las dos compuertas. Prioridad de huecos pesados: primero los deltas de FOLIO-FICHA.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
