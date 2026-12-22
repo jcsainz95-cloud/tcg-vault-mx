@@ -1,19 +1,19 @@
 # §BITACORA lote 1 — Historial de piezas descargable (HECHOS 614-615)
 
 ## 1. Reglas
-1. Solo lectura de datos; solo `super_admin`. Sin cambio de `schema.prisma`, sin índices nuevos, sin jobs ni proveedores: se genera al pedirla.
+1. Solo lectura de datos; solo `super_admin`. Sin cambio de esquema, jobs ni proveedores.
 2. **Sin datos de clientes:** ni nombre, correo, teléfono, dirección, CLABE ni IP. Tampoco la nota libre del movimiento. El personal sale con nombre y rol.
-3. Columnas por lista blanca (§3); nunca `note`, `before/after` ni JSON.
+3. Columnas por lista blanca (§3), nunca JSON.
 4. El origen se **deriva** de la pieza y sus registros, sin tablas a mano. Lo que no conste sale «Sin registro»; nunca tumba la descarga.
 5. Nunca se recorta en silencio.
 
 ## 2. Ruta
-`GET /api/v1/admin/reports/inventory-log.csv` · `super_admin`
+`GET /admin/reports/inventory-log.csv`
 
 | Parámetro | Regla |
 |---|---|
 | `from`, `to` | `YYYY-MM-DD`, días de México, inclusivos; filtran la fecha del movimiento. Van juntos. |
-| `card` | 2–80 caracteres. Cada palabra debe estar en el nombre (carta o sellado, sin distinguir mayúsculas); una palabra solo de dígitos puede ser el número, ignorando ceros a la izquierda. `chespin 058`. |
+| `card` | 2–80 caracteres. Cada palabra debe estar en el nombre (carta o sellado, sin distinguir mayúsculas); una palabra solo de dígitos puede ser el número, ignorando ceros a la izquierda. |
 | `folio` | folio exacto de la pieza (sin distinguir mayúsculas). |
 
 - Sin `card` ni `folio`: `from`/`to` obligatorios, máximo 92 días contando ambos extremos (93 se rechaza).
@@ -22,7 +22,11 @@
 
 **200:** `text/csv; charset=utf-8`, UTF-8 con BOM, CRLF, `Content-Disposition: attachment; filename="historial-piezas_<from|inicio>_<to|hoy>.csv"`, `Cache-Control: no-store`. Celdas de texto con `csvTextCell` (`marketing/export/cell-safety.ts`). Sin resultados: solo encabezados.
 
-**Errores:** 400 `VALIDATION_ERROR {field}` · 401 · 403 · 422 `EXPORT_TOO_LARGE {limit:20000}` (más de 20,000 filas) · 429 (5 por minuto por usuario, `ActorThrottlerGuard`).
+**Errores:** 400 `VALIDATION_ERROR {field}` · 401 · 403 · 422 `EXPORT_TOO_LARGE {limit:20000}` · 429 (5 por minuto por usuario, `ActorThrottlerGuard`).
+
+**Un turno:** una descarga a la vez en el proceso; otra: `429 EXPORT_BUSY` + `Retry-After: 10`, sin leer ni dejar rastro. Se libera al cerrar la respuesta o fallar. La pantalla reintenta 3 veces sola y avisa `Hay otra descarga en curso.` / `Another download is in progress.`
+
+**Tope de lo cargado:** antes de leer se cuentan filas, líneas de pedido y de envío; cualquiera sobre 20,000 ⇒ 422. Fuera del rango solo se lee el primer movimiento de cada pieza (`DISTINCT ON`).
 
 **Rastro:** antes de entregar el archivo escribe `AuditLog` `inventory.log_exported` (`entityType 'InventoryReport'`, `after {from,to,card,folio,rows}`). Si no se puede escribir, no hay archivo.
 
@@ -39,10 +43,10 @@ Una fila por movimiento, por fecha ascendente y luego folio. Una pieza que cumpl
 | `Ubicación actual` | etiqueta del cajón o `Sin ubicación` |
 | `Fecha de alta` | `YYYY-MM-DD HH:mm:ss` CDMX |
 | `Cómo se dio de alta` | primera regla que aplique, abajo |
-| `Dada de alta por` | actor del primer movimiento |
+| `Dada de alta por` | `Quién` del primer movimiento |
 | `Folio de la compra` | buylist: id **completo** de la solicitud (el que se pega en el buscador de Compras a clientes); tienda aliada: id del acuerdo; si no, vacío |
-| `Dónde está la compra` | buylist: `Pestaña «Por pagar» (aprobada)`; aliada: `Acuerdos (<estado>)` |
-| `Pedidos` | **todos** los que han incluido la pieza, separados por `; `: `TCG-… · pagado · 2026-12-13 · MX$79.00`. Estados: pendiente, pagado, no pagado, reembolsado, contracargo. Si fue sustituida en la línea: `· sustituida` |
+| `Dónde está la compra` | buylist: `Pestaña «Por pagar» (aprobada)`; aliada: `Acuerdos (<supplier.purchaseStatus>)` |
+| `Pedidos` | **todos** los que han incluido la pieza, separados por `; `: `TCG-… · pagado · 2026-12-13 · MX$79.00`. Fecha de pago (`settledAt`); sin pago, `creado <fecha>` (`createdAt`). Precio: `unitPriceCents`, lo cobrado por la pieza, ya con descuento e IVA, sin envío; en pedidos `IVA_EXCLUSIVE`, `MX$… + IVA`. Estados: pendiente, pagado, no pagado, reembolsado, contracargo. Si fue sustituida en la línea: `· sustituida` |
 | `Envíos` | folios `ENV-…` que la incluyen, con estado |
 | `Fecha` · `Hora (CDMX)` | del movimiento |
 | `Movimiento` | tabla abajo |
@@ -52,11 +56,11 @@ Una fila por movimiento, por fecha ascendente y luego folio. Una pieza que cumpl
 
 **Cómo se dio de alta:** (1) tiene `sourceSellRequestItemId` → `Compra a cliente (buylist)`; (2) `supplyPurchaseId` → `Compra a tienda aliada`; primer movimiento (3) `adjustment` → `Encontrada en el binder`; (4) `settle` → `Creada al asignar un pedido pagado sin pieza`; (5) `source='photo'` → `Alta por foto`; (6) `alta` → `Alta manual o por lote`; (7) `Sin registro`.
 
-**Pestaña buylist según estado:** cotizada → Por ofertar; ofertada, aceptada, en_transito → Con el vendedor; recibida, verificacion → Verificando; aprobada → Por pagar; pagada, rechazada, abandonada, expirada → Cerradas.
+**Pestaña buylist:** la de `M5_STATUS_TAB`.
 
 **Movimiento:** alta Alta · move Cambio de lugar · sale Venta (salida de envío) · settle Venta cobrada · chargeback_return Regresó por contracargo · withdrawal Retiro de bóveda · lost Perdida · damaged Dañada · buylist_convert Entró por compra a cliente · adjustment Ajuste de inventario · replacement Reposición · refund_return Regresó por reembolso · refund_release Liberada por reembolso.
 
-Enums con `Record` exhaustivo: sin etiqueta, no compila.
+Enums: `Record` exhaustivo.
 
 ## 4. Panel
 Solo lo ve `super_admin`.
@@ -69,21 +73,17 @@ Solo lo ve `super_admin`.
 - **BI-2** Una pieza convertida de buylist sin pagar muestra el id completo, `Pestaña «Por pagar» (aprobada)`, y ese id encuentra la solicitud en el panel (requiere `M5-VIVAS`).
 - **BI-3** Los casos (1)–(7) del alta tienen cada uno su prueba.
 - **BI-4** Una pieza en dos pedidos (uno no pagado y uno pagado) muestra ambos con su estado; una sustituida dice `sustituida`.
-- **BI-5** Con clientes sembrados con nombre, correo, teléfono, dirección y una nota con esos datos, el archivo no contiene ninguno.
+- **BI-5** Ningún dato de cliente sembrado (tampoco en notas) aparece.
 - **BI-6** Un movimiento a las 23:30 de México cae en ese día, no en el siguiente.
 - **BI-7** Un nombre o carta que empiece por `=`, `+`, `-`, `@` sale neutralizado; acentos correctos en Excel (BOM).
-- **BI-8** `operator`, cliente y tienda aliada: 403; sin sesión: 401; la sexta descarga en un minuto: 429.
+- **BI-8** `operator`, cliente y tienda aliada: 403; sin sesión: 401; la sexta en un minuto, aun rotando `X-Forwarded-For`: 429.
 - **BI-9** Sin filtros, 93 días o `from`>`to`: 400. 20,001 filas: 422 y ningún archivo.
 - **BI-10** Cada descarga deja una fila `inventory.log_exported`; si esa escritura falla no se entrega archivo.
-- **BI-11** Columnas y orden exactos de §3; ninguna consulta por fila (número de consultas constante).
+- **BI-11** Columnas y orden exactos de §3; ninguna consulta por fila.
 - **BI-12** Una pieza de buylist sin cajón sale `Sin ubicación`; un cambio de lugar muestra ambas etiquetas.
+- **BI-13** 2.ª simultánea: `429 EXPORT_BUSY`; terminada o fallida la 1.ª: 200.
+- **BI-14** De 100 movimientos fuera del rango se lee 1; 20,001 líneas de pedido: 422.
+- **BI-15** `%00` en `card`/`folio`, o años fuera de 2000–2099: 400, nunca 500.
 
-## 6. Tareas
-- **backend:** endpoint, consultas en bloque, etiquetas, `EXPORT_TOO_LARGE`, BI-1 a BI-12.
-- **frontend:** tarjeta, botón del detalle, i18n ES/EN, errores.
-
-## 7. Fuera
-Lote 2 (acciones de `AuditLog`: su JSON libre exige lista blanca propia); arreglar la doble venta (`INV-CHESPIN-2`); §LECTURA-2; SPEI; accesorios; costos.
-
-## 8. Preguntas al dueño (no bloquean)
-Si no contesta: ¿primero piezas y después acciones? sí · ¿sale el nombre del personal? sí, con su rol · ¿descarga el operador? no.
+## 6. Fuera
+Lote 2 (`AuditLog`); arreglar la doble venta (`INV-CHESPIN-2`); §LECTURA-2; SPEI; accesorios; costos.
