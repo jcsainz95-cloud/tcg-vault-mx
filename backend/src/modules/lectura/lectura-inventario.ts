@@ -10,6 +10,7 @@ import { toMexicoCityDateKey } from '../../common/business-days';
 import { BusinessException } from '../../common/business.exception';
 import { parseEnumFilter } from '../../common/enum-filter';
 import { versionInternalLineOf } from '../../common/card-version';
+import { tcgFold } from '../../common/card-fuzzy';
 import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { daysBetween } from '../sales-analytics/sales-period';
 
@@ -268,13 +269,14 @@ export function buildGroups(pieces: readonly LightPiece[], today: string): Group
 const fold = (s: string) => s.normalize('NFC').toLocaleLowerCase('es');
 
 export function filterGroups(groups: readonly Group[], q: InventarioQuery): Group[] {
-  const needle = q.texto == null ? null : fold(q.texto);
+  // `texto` ignora mayúsculas y acentos (`tcgFold`, la misma del buscador); el orden por nombre no cambia.
+  const needle = q.texto == null ? null : tcgFold(q.texto);
   return groups.filter((g) => {
     const sealed = g.pieces[0].productType === 'sealed';
     if (q.tipo === 'cartas' && sealed) return false;
     if (q.tipo === 'sellado' && !sealed) return false;
     // `contiene` en memoria: ni SQL ni expresión regular, así que no hay comodines que escapar.
-    if (needle != null && !fold(g.nombre).includes(needle) && !fold(g.set).includes(needle) && !(g.numero != null && fold(g.numero).includes(needle))) return false;
+    if (needle != null && !tcgFold(g.nombre).includes(needle) && !tcgFold(g.set).includes(needle) && !(g.numero != null && tcgFold(g.numero).includes(needle))) return false;
     if (q.sinCosto && g.costo.piezasSinCosto < 1) return false;
     if (q.diasMin != null && g.dias.max < q.diasMin) return false;
     if (q.disponiblesMax != null && g.disponibles > q.disponiblesMax) return false;

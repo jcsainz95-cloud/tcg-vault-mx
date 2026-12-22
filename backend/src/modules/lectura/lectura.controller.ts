@@ -9,7 +9,9 @@
  * `@Public()` (salta `JwtAuthGuard`) + `FinanceReaderTokenGuard` (token `finance-reader`; ni JWT ni marketing). ⛔ Ningún verbo de
  * escritura. Cada query se declara con `@Query('<nombre>')` (candado `C-EQ-1`). `no-store` + `noindex`.
  */
-import { Controller, Get, Header, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Query, Req, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
+import { BusinessException } from '../../common/business.exception';
 import { Public } from '../../common/decorators/public.decorator';
 import { FinanceReaderTokenGuard, type LecturaTokenRequest } from './finance-reader-token.guard';
 import { LecturaService, type LecturaReadCtx } from './lectura.service';
@@ -65,8 +67,9 @@ export class LecturaController {
   @Get('inventario')
   @Header('Cache-Control', 'no-store')
   @Header('X-Robots-Tag', 'noindex')
-  inventario(
+  async inventario(
     @Req() req: LecturaTokenRequest,
+    @Res({ passthrough: true }) res: Response,
     @Query('tipo') tipo?: string,
     @Query('texto') texto?: string,
     @Query('sinCosto') sinCosto?: string,
@@ -77,6 +80,12 @@ export class LecturaController {
     @Query('cursor') cursor?: string,
   ) {
     singleQuery(req.query);
-    return this.lectura.inventario({ tipo, texto, sinCosto, diasMin, disponiblesMax, orden, limit, cursor }, ctxOf(req));
+    try {
+      return await this.lectura.inventario({ tipo, texto, sinCosto, diasMin, disponiblesMax, orden, limit, cursor }, ctxOf(req));
+    } catch (e) {
+      // §6: el `429` del turno lleva `Retry-After`, igual que el del guard.
+      if (e instanceof BusinessException && e.code === 'RATE_LIMITED') res.setHeader('Retry-After', String(e.details.retryAfterSeconds));
+      throw e;
+    }
   }
 }

@@ -338,6 +338,94 @@ describe('§LECTURA-2 · contrato ratificado (version, mercado por fila, sinCost
   });
 });
 
+describe('§LECTURA-2 · turno de la 1.ª página (L2-11) y texto sin acentos (L2-12)', () => {
+  const NOW = new Date('2026-03-11T18:00:00Z');
+  const two = () => [piece({ name: 'Uno', cardId: 'a' }), piece({ name: 'Dos', cardId: 'b' })];
+  /** La 1.ª página se queda «preciando» hasta `open()`. */
+  function gated() {
+    const h = harness(two());
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    let running = 0;
+    let peak = 0;
+    const patrimony = (h.service as unknown as { patrimony: { valuePieces: (i: LightPiece[]) => Promise<unknown> } }).patrimony;
+    const real = patrimony.valuePieces;
+    patrimony.valuePieces = async (items) => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await gate;
+      running -= 1;
+      return real(items);
+    };
+    return { ...h, open, peak: () => peak };
+  }
+  const tick = () => new Promise((r) => setImmediate(r));
+
+  it('una a la vez: la 2.ª espera SIN leer nada y luego responde; con `cursor` no hay turno', async () => {
+    const h = gated();
+    const a = h.service.build(q({ limit: '1' }), NOW);
+    const b = h.service.build(q({ limit: '1' }), NOW);
+    await tick();
+    expect(h.findMany).toHaveBeenCalledTimes(2); // la ligera y el lote de la 1.ª; la 2.ª no ha leído
+    h.open();
+    const [ra, rb] = await Promise.all([a, b]);
+    expect([h.peak(), ra.totalFilas, rb.totalFilas]).toEqual([1, 2, 2]);
+    const c = h.service.build(q({ limit: '1' }), NOW);
+    await expect(c).resolves.toBeDefined();
+  });
+
+  it('sin turno en el plazo ⇒ 429 RATE_LIMITED con retryAfterSeconds 5; liberado ⇒ 200', async () => {
+    const g = gated();
+    g.service.turnWaitMs = 0;
+    const a = g.service.build(q({ limit: '1' }), NOW);
+    await expect(g.service.build(q({ limit: '1' }), NOW)).rejects.toMatchObject({ code: 'RATE_LIMITED', status: 429, details: { retryAfterSeconds: 5 } });
+    g.open();
+    await a;
+    await expect(g.service.build(q({ limit: '1' }), NOW)).resolves.toBeDefined();
+  });
+
+  it('con `cursor` no espera el turno ocupado', async () => {
+    const h = harness(two());
+    const cursor = (await h.service.build(q({ limit: '1' }), NOW)).siguienteCursor!;
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const prisma = (h.service as unknown as { listingPrices: { salesFor: (...a: unknown[]) => Promise<unknown> } }).listingPrices;
+    const real = prisma.salesFor;
+    let first = true;
+    prisma.salesFor = async (...args: unknown[]) => {
+      if (first) {
+        first = false;
+        await gate;
+      }
+      return real(...args);
+    };
+    h.service.turnWaitMs = 0;
+    const a = h.service.build(q({ limit: '1' }), NOW);
+    await tick();
+    await expect(h.service.build(q({ limit: '1', cursor }), NOW)).resolves.toMatchObject({ totales: null });
+    open();
+    await a;
+  });
+
+  it('el turno se libera también si la 1.ª falla', async () => {
+    const h = harness(two());
+    h.findMany.mockImplementationOnce(async () => {
+      throw new Error('boom');
+    });
+    h.service.turnWaitMs = 0;
+    await expect(h.service.build(q(), NOW)).rejects.toThrow('boom');
+    await expect(h.service.build(q(), NOW)).resolves.toBeDefined();
+  });
+
+  it('L2-12: `texto` ignora acentos y mayúsculas, por nombre y por set; el orden no cambia', () => {
+    const groups = buildGroups([piece({ name: 'Pokémon Center', setName: 'Base' }), piece({ name: 'Mew', setName: 'Pokémon GO' }), piece({ name: 'Otra', setName: 'Base' })], '2026-03-11');
+    for (const texto of ['pokemon', 'POKÉMON', 'Pokémon', 'poke\u0301mon']) {
+      expect([texto, filterGroups(groups, q({ texto })).map((g) => g.nombre).sort()]).toEqual([texto, ['Mew', 'Pokémon Center']]);
+    }
+    expect(filterGroups(groups, q({ texto: 'pokémon go' })).map((g) => g.nombre)).toEqual(['Mew']);
+  });
+});
+
 describe('§LECTURA-2 §7 · tope de mas_vendido', () => {
   const item = (i: number) => ({
     orderId: 'o',

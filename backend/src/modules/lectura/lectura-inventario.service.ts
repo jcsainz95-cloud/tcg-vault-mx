@@ -4,7 +4,7 @@
  * exhibe y cobra la tienda), `PatrimonyValuationService.valuePieces` (la valuación del panel) y el renglón del pedido.
  * Consultas por LOTE (≤ 500 piezas), nunca por pieza. Lo puro vive en `lectura-inventario.ts`.
  */
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { hkdfSync, randomBytes } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -13,7 +13,9 @@ import { ListingPriceService } from '../pricing/listing-price.service';
 import { PatrimonyValuationService } from '../pricing/patrimony-valuation.service';
 import type { SaleItem } from '../pricing/sale-decision.service';
 import { SEALED_SALE_PRICE_INCLUDE } from '../../common/money';
+import { BusinessException } from '../../common/business.exception';
 import { todayMx } from '../sales-analytics/sales-period';
+import { FirstPageTurn } from './first-page-turn';
 import {
   bucketOf,
   buildGroups,
@@ -29,6 +31,7 @@ import {
   LightPiece,
   PieceFacts,
   rowOf,
+  SortPos,
   sortPosOf,
   totalsOf,
 } from './lectura-inventario';
@@ -39,9 +42,17 @@ const chunks = <T>(items: readonly T[]): T[][] => {
   return out;
 };
 
+/** §6: cuánto espera su turno una 1.ª página, y lo que se le pide esperar si no llega. */
+export const INVENTARIO_TURN_WAIT_MS = 10_000;
+export const INVENTARIO_RETRY_AFTER_SECONDS = 5;
+
 @Injectable()
 export class LecturaInventarioService {
   private readonly cursorKey: Buffer;
+  /** Una sola 1.ª página calculándose a la vez (por proceso): precia TODA la tienda y comparte proceso con el checkout. */
+  private readonly turn = new FirstPageTurn();
+  /** Solo las pruebas lo cambian. */
+  turnWaitMs = INVENTARIO_TURN_WAIT_MS;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -56,9 +67,22 @@ export class LecturaInventarioService {
   }
 
   async build(q: InventarioQuery, now: Date) {
-    const dia = todayMx(now);
     // El cursor se verifica ANTES de leer nada.
     const after = q.cursor == null ? null : decodeCursor(this.cursorKey, q, q.cursor);
+    if (after != null) return this.compute(q, after, now);
+    // 1.ª página: turno ANTES de la primera lectura; se libera también si falla.
+    if (!(await this.turn.acquire(this.turnWaitMs))) {
+      throw new BusinessException('RATE_LIMITED', HttpStatus.TOO_MANY_REQUESTS, 'inventory is busy; retry shortly', { retryAfterSeconds: INVENTARIO_RETRY_AFTER_SECONDS });
+    }
+    try {
+      return await this.compute(q, null, now);
+    } finally {
+      this.turn.release();
+    }
+  }
+
+  private async compute(q: InventarioQuery, after: SortPos | null, now: Date) {
+    const dia = todayMx(now);
     const light = await this.prisma.inventoryItem.findMany({ where: INVENTARIO_WHERE, select: LIGHT_SELECT });
     const filtered = filterGroups(buildGroups(light, dia), q)
       .map((g) => ({ g, pos: sortPosOf(g, q.orden) }))

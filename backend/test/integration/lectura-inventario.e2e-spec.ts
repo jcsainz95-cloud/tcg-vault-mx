@@ -5,11 +5,13 @@
  */
 import { randomUUID } from 'crypto';
 import { readFileSync, writeFileSync } from 'fs';
+import { monitorEventLoopDelay } from 'perf_hooks';
 import { join } from 'path';
 import { E2EHarness } from './helpers/e2e-app';
 import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { cleanupSales, mkOrder, mx, seedSales, SID } from './helpers/sales-db';
 import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
+import { LecturaInventarioService } from '../../src/modules/lectura/lectura-inventario.service';
 import { todayMx } from '../../src/modules/sales-analytics/sales-period';
 import { mxDayStart } from '../../src/modules/spend-alerts/mx-day';
 
@@ -446,10 +448,16 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
     });
     const before = await fingerprint();
     counting = true;
+    // Cuánto se para el proceso con UNA 1.ª página (medición, sin umbral: depende de la máquina).
+    const loop = monitorEventLoopDelay({ resolution: 10 });
+    loop.enable();
     const t0 = Date.now();
     const body = await ok('limit=100');
     const ms = Date.now() - t0;
+    loop.disable();
     counting = false;
+    // eslint-disable-next-line no-console
+    console.log(`L2-10: bucle de eventos parado máx ${(loop.max / 1e6).toFixed(0)} ms, p99 ${(loop.percentile(99) / 1e6).toFixed(0)} ms`);
     await prices.idle();
     expect(await fingerprint()).toEqual(before);
     expect(enqueue).not.toHaveBeenCalled();
@@ -464,6 +472,88 @@ describe('E2E — §LECTURA-2 lote A: inventario', () => {
     expect(queries).toBeGreaterThan(lots);
     expect(queries).toBeLessThanOrEqual(40 * lots);
     expect(byOp['InventoryItem.findMany']).toBe(1 + lots);
+  });
+
+  type Facts = { factsOf: (p: unknown[]) => Promise<unknown> };
+  const firstPage = () => inv('limit=5');
+
+  it('L2-11: 5 000 piezas, 8 primeras páginas a la vez — nunca más de una preciando; 200 o 429 con Retry-After, 0 errores 500', async () => {
+    const service = h.app.get(LecturaInventarioService);
+    const inner = service as unknown as Facts;
+    const real = inner.factsOf.bind(service);
+    let running = 0;
+    let peak = 0;
+    const spy = jest.spyOn(inner, 'factsOf').mockImplementation(async (p) => {
+      running += 1;
+      peak = Math.max(peak, running);
+      try {
+        return await real(p);
+      } finally {
+        running -= 1;
+      }
+    });
+    try {
+      const t0 = Date.now();
+      const all = await Promise.all(Array.from({ length: 8 }, firstPage));
+      const codes = all.map((r) => r.status);
+      // eslint-disable-next-line no-console
+      console.log(`L2-11: 8 simultáneas en ${Date.now() - t0} ms, estados ${codes.join(',')}, pico preciando ${peak}`);
+      expect(peak).toBe(1);
+      expect(codes.filter((c) => c !== 200 && c !== 429)).toEqual([]);
+      expect(codes).toContain(200);
+      for (const r of all.filter((x) => x.status === 429)) expect([r.headers['retry-after'], r.body.error.code, r.body.error.details]).toEqual(['5', 'RATE_LIMITED', { retryAfterSeconds: 5 }]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('L2-11: espera 0 ⇒ la 2.ª da 429 (MCP: isError); `cursor` no espera; liberado el turno, también si la 1.ª falló, ⇒ 200', async () => {
+    const service = h.app.get(LecturaInventarioService);
+    const inner = service as unknown as Facts;
+    const real = inner.factsOf.bind(service);
+    const cursor = (await ok('limit=5')).siguienteCursor!;
+    let open!: () => void;
+    let entered!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const inside = new Promise<void>((r) => (entered = r));
+    const spy = jest.spyOn(inner, 'factsOf').mockImplementationOnce(async (p) => {
+      entered();
+      await gate;
+      return real(p);
+    });
+    service.turnWaitMs = 0;
+    try {
+      const first = firstPage().then((r) => r);
+      await inside;
+      const second = await firstPage();
+      expect([second.status, second.headers['retry-after'], second.headers['cache-control'], second.body.error.details]).toEqual([429, '5', 'no-store', { retryAfterSeconds: 5 }]);
+      const mcp = await h.api('POST', '/lectura/mcp', { token: reader, headers: { 'x-forwarded-for': freshIp() }, json: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'inventario', arguments: { limit: 5 } } } });
+      expect([mcp.status, mcp.body.result.isError, JSON.parse(mcp.body.result.content[0].text).details]).toEqual([200, true, { retryAfterSeconds: 5 }]);
+      expect((await inv(`limit=5&cursor=${encodeURIComponent(cursor)}`)).status).toBe(200);
+      open();
+      expect((await first).status).toBe(200);
+      expect((await firstPage()).status).toBe(200);
+      spy.mockImplementationOnce(async () => {
+        throw new Error('fallo forzado L2-11');
+      });
+      expect((await firstPage()).status).toBe(500);
+      expect((await firstPage()).status).toBe(200);
+    } finally {
+      open();
+      service.turnWaitMs = 10_000;
+      spy.mockRestore();
+    }
+  });
+
+  it('L2-12: `texto` = pokemon, POKÉMON o Pokémon ⇒ las mismas filas, por nombre y por set', async () => {
+    const byName = await mkSet('acentos');
+    await mkPiece((await mkCard(byName.id, 'Pokémon Center L2')).id);
+    const bySetName = await mkSet('Pokémon L2');
+    await mkPiece((await mkCard(bySetName.id, 'Mew L2')).id);
+    const got: string[][] = [];
+    for (const texto of ['pokemon', 'POKÉMON', 'Pokémon']) got.push((await ok(`limit=100&texto=${encodeURIComponent(texto)}`)).filas.map((f) => f.nombre).sort());
+    expect(got[0]).toEqual(expect.arrayContaining(['Mew L2', 'Pokémon Center L2']));
+    expect([got[1], got[2]]).toEqual([got[0], got[0]]);
   });
 
   it('huella de control: la comparación de L2-10 SÍ ve una fila cambiada', async () => {
