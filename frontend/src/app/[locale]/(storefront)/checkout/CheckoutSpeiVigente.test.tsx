@@ -19,9 +19,10 @@ vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams('
 vi.mock('@/components/domain/StripePaymentModal', () => ({ StripePaymentModal: () => null }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
-  return { ...actual, createCheckoutSession: vi.fn(), createGuestCheckoutSession: vi.fn(), getPublicShippingRule: vi.fn(), getOrders: vi.fn() };
+  return { ...actual, createCheckoutSession: vi.fn(), createGuestCheckoutSession: vi.fn(), getCheckoutQuote: vi.fn(actual.getCheckoutQuote), getGuestCheckoutQuote: vi.fn(actual.getGuestCheckoutQuote), getPublicShippingRule: vi.fn(), getOrders: vi.fn() };
 });
-import { createCheckoutSession, createGuestCheckoutSession, getOrders, getPublicShippingRule } from '@/lib/api';
+import * as api from '@/lib/api';
+import { createCheckoutSession, createGuestCheckoutSession, getCheckoutQuote, getGuestCheckoutQuote, getOrders, getPublicShippingRule } from '@/lib/api';
 import { fillGuestDetails } from '@/test/guest-details';
 import { CheckoutView } from './CheckoutView';
 import { setCheckoutViewport } from './test-viewport';
@@ -109,9 +110,68 @@ describe('409 · cambiar el carrito y el 409 de tarjeta', () => {
   });
 });
 
-describe('409 con transferencia vigente, invitado', () => {
-  it('folio, fecha y dónde están los datos; sin enlace ni «Reintentar»; cambiar de método reactiva «Pagar»', async () => {
+describe('409 · cambiar el código o la entrega también quita el aviso', () => {
+  it('cuenta: aplicar un código', async () => {
+    const usr = userEvent.setup();
+    renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary');
+    await usr.click(await screen.findByRole('button', { name: /^Pagar/ }));
+    await screen.findByTestId('payment-in-progress');
+    await usr.click(screen.getByRole('button', { name: '¿Tienes un código?' }));
+    await usr.type(screen.getByLabelText('Código de descuento'), 'SEPT10');
+    await usr.click(screen.getByRole('button', { name: 'Aplicar' }));
+    await vi.waitFor(() => expect(screen.queryByTestId('payment-in-progress')).toBeNull());
+    expect(await screen.findByRole('button', { name: /^Pagar/ })).toBeEnabled();
+  });
+});
+
+describe('SP-13 · la reserva propia es una transferencia vigente', () => {
+  const own = (over: object) => ({ orderId: 'ord-spei', orderNumber: 'TCG-000123', reservedUntil: until, expired: false, coversCart: true, ...over });
+  let actual: typeof api;
+  beforeEach(async () => {
+    actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api');
+  });
+  const withOwn = (value: object) =>
+    vi.mocked(getCheckoutQuote).mockImplementation(async (ids) => ({ ...(await actual.getCheckoutQuote(ids)), ownReservation: value as never }));
+
+  it.each(['es', 'en'] as const)('cuenta (%s): texto, enlace a los datos, sin «al pagar recuperas» y «Pagar» activo', async (locale) => {
+    const m = (locale === 'es' ? es : en) as typeof es;
+    withOwn(own({ paymentMethod: 'spei' }));
+    renderWithProviders(<CheckoutView />, locale);
+    const line = await screen.findByTestId('own-reservation-spei');
+    expect(line).toHaveTextContent(m.checkout.retry.speiOwn.replace('{orderNumber}', 'TCG-000123'));
+    expect(screen.getByRole('link', { name: m.checkout.retry.speiSee })).toHaveAttribute('href', '/orders/ord-spei');
+    expect(screen.queryByTestId('own-reservation-active')).toBeNull();
+    expect(screen.queryByTestId('reservation-countdown')).toBeNull();
+    await screen.findByTestId('vault-address-summary');
+    expect(screen.getByRole('button', { name: new RegExp(`^${m.checkout.pay.split('{')[0]}`) })).toBeEnabled();
+  });
+
+  it.each([
+    ['tarjeta', own({ paymentMethod: 'card' }), 'own-reservation-active'],
+    ['SPEI vencido', own({ paymentMethod: 'spei', expired: true, reservedUntil: '2020-01-01T00:00:00Z' }), 'own-reservation-expired'],
+  ])('%s: el aviso de siempre', async (_name, value, testid) => {
+    withOwn(value);
+    renderWithProviders(<CheckoutView />, 'es');
+    expect(await screen.findByTestId(testid)).toBeInTheDocument();
+    expect(screen.queryByTestId('own-reservation-spei')).toBeNull();
+  });
+
+  it('invitado: texto y la línea del correo, sin enlace', async () => {
     setStoredUser(null);
+    vi.mocked(getGuestCheckoutQuote).mockImplementation(async (...args) => ({ ...(await actual.getGuestCheckoutQuote(...args)), ownReservation: own({ paymentMethod: 'spei' }) as never }));
+    renderWithProviders(<CheckoutView />, 'es');
+    const notice = await screen.findByTestId('checkout-retry-notice');
+    expect(notice).toHaveTextContent('Estas piezas están en tu pedido TCG-000123, que espera tu transferencia.');
+    expect(notice).toHaveTextContent(es.checkout.retry.speiEmail);
+    expect(within(notice).queryByRole('link')).toBeNull();
+  });
+});
+
+describe('409 con transferencia vigente, invitado', () => {
+  it.each(['payment-method-spei', 'destination-pickup'])('folio, fecha y dónde están los datos; cambiar (%s) quita el aviso', async (control) => {
+    setStoredUser(null);
+    vi.mocked(getPublicShippingRule).mockResolvedValue({ ...rule(true), pickupLak: { enabled: true, name: 'Punto', address: 'Calle Inventada 1' } });
     vi.mocked(createGuestCheckoutSession).mockReset().mockRejectedValue(conflict());
     const usr = userEvent.setup();
     renderWithProviders(<CheckoutView />, 'es');
@@ -131,7 +191,7 @@ describe('409 con transferencia vigente, invitado', () => {
     expect(within(notice).queryByRole('button')).toBeNull();
     expect(payButton()).toBeDisabled();
 
-    await usr.click(screen.getByTestId('payment-method-spei'));
+    await usr.click(screen.getByTestId(control));
     expect(screen.queryByTestId('payment-in-progress')).toBeNull();
   });
 });

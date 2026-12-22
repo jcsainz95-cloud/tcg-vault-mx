@@ -28,6 +28,7 @@ describe('SP-5 · SPEI pendiente', () => {
     renderWithProviders(<ResumePaymentAction order={{ ...spei, paymentExpiresAt: '2020-01-01T00:00:00Z' }} />, 'es');
     expect(screen.getByTestId('spei-waiting')).toHaveTextContent('El plazo venció: no transfieras');
     expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
   });
 
   it('tarjeta: «Reanudar pago» como siempre', () => {

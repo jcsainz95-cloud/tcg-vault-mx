@@ -3,7 +3,7 @@
  * `getOrders`/`getOrder` los devuelven `pending` con su bloque `payment`, como `GET /orders/:id` (§SPEI B.3).
  * ⛔ Solo se usa en las ramas mock de `lib/api.ts`.
  */
-import type { CheckoutSessionResponse, OrderDetailDTO } from '@/types/contract';
+import type { CheckoutSessionResponse, OrderDetailDTO, OwnReservationDTO } from '@/types/contract';
 
 const KEY = 'tcg.mock.spei-orders';
 
@@ -60,4 +60,11 @@ export function mockSpeiConflict(userId: string, inventoryItemIds: string[], spe
     return { orderId: o.id, orderNumber: o.orderNumber, paymentMethod: 'spei', paymentExpiresAt: o.paymentExpiresAt };
   }
   return null;
+}
+
+/** SP-13: `ownReservation` suma `paymentMethod` (y el plazo del SPEI) si el pedido reservado es una transferencia. */
+export function mockSpeiOwn(own: OwnReservationDTO | null): OwnReservationDTO | null {
+  const spei = own ? read().find((o) => o.id === own.orderId) : undefined;
+  if (!own || !spei) return own;
+  return { ...own, paymentMethod: 'spei', reservedUntil: spei.paymentExpiresAt ?? own.reservedUntil };
 }

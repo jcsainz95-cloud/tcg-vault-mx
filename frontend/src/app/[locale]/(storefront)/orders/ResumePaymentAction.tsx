@@ -36,7 +36,7 @@ export interface ResumableOrder {
   paymentExpiresAt?: string;
 }
 
-export function ResumePaymentAction({ order, className, speiHref }: { order: ResumableOrder; className?: string; speiHref?: string }) {
+export function ResumePaymentAction({ order, className, onDetail }: { order: ResumableOrder; className?: string; onDetail?: boolean }) {
   const t = useTranslations('orders.resume');
   const locale = useLocale() as AppLocale;
   const router = useRouter();
@@ -49,9 +49,9 @@ export function ResumePaymentAction({ order, className, speiHref }: { order: Res
   const left = useRemainingMs(order.reservedUntil);
 
   if (order.status !== 'pending') return null;
-  // §SPEI-PANTALLA SP-5: una transferencia no se «reanuda» (pagar con tarjeta la pisaría): se llevan sus datos.
+  // §SPEI-PANTALLA SP-5: una transferencia no se «reanuda» (pagar con tarjeta la pisaría).
   if (order.paymentMethod === 'spei') {
-    return <SpeiWaiting expiresAt={order.paymentExpiresAt} href={speiHref ?? `/orders/${order.id}`} className={className} />;
+    return <SpeiWaiting expiresAt={order.paymentExpiresAt} href={onDetail ? null : `/orders/${order.id}`} className={className} />;
   }
   if (left === null) return null;
 
@@ -96,12 +96,12 @@ export function ResumePaymentAction({ order, className, speiHref }: { order: Res
   );
 }
 
-function SpeiWaiting({ expiresAt, href, className }: { expiresAt?: string; href: string; className?: string }) {
+/** SP-5: el plazo; el enlace solo en la lista (el detalle ya enseña los datos) y solo mientras esté vigente. */
+function SpeiWaiting({ expiresAt, href, className }: { expiresAt?: string; href: string | null; className?: string }) {
   const t = useTranslations('orders.resume');
   const tSpei = useTranslations('checkout.spei');
   const locale = useLocale() as AppLocale;
   const lapsed = useSpeiLapsed(expiresAt);
-  const link = 'inline-flex min-h-[44px] items-center text-sm text-accent underline underline-offset-4 hover:text-text';
   return (
     <div className={className} data-testid="spei-waiting">
       <p className="text-[12px] leading-relaxed text-text">
@@ -111,13 +111,8 @@ function SpeiWaiting({ expiresAt, href, className }: { expiresAt?: string; href:
             ? t('speiWaiting', { date: formatDateTimeMx(expiresAt, locale) })
             : t('speiWaitingNoDate')}
       </p>
-      {/* En el propio detalle es un ancla al bloque de arriba; desde la lista, al detalle. */}
-      {href.startsWith('#') ? (
-        <a href={href} className={link}>
-          {t('speiSee')}
-        </a>
-      ) : (
-        <Link href={href} className={link}>
+      {!lapsed && href && (
+        <Link href={href} className="inline-flex min-h-[44px] items-center text-sm text-accent underline underline-offset-4 hover:text-text">
           {t('speiSee')}
         </Link>
       )}

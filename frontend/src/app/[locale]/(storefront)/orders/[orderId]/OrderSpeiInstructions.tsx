@@ -19,12 +19,7 @@ export function OrderSpeiInstructions({ order, onRetry, retrying }: { order: Ord
   const p = order.payment;
 
   return (
-    <div
-      id="spei-transfer"
-      tabIndex={-1}
-      className="gutter scroll-mt-[calc(var(--app-header-h,0px)+16px)] pb-10 focus-visible:outline focus-visible:outline-2"
-      data-testid="order-spei"
-    >
+    <div className="gutter pb-10" data-testid="order-spei">
       <div className="max-w-2xl">
         {lapsed ? (
           <SpeiLapsedNotice />

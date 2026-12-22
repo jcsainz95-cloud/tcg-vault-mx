@@ -18,7 +18,7 @@ import {
 import { setStoredUser, patchStoredUser, getStoredUser, markIntentionalLogout } from './session';
 import * as fx from './mock/fixtures';
 import * as mirrorMock from './mock/mirror';
-import { mockSpeiConflict, mockSpeiOrders, rememberMockSpeiOrder } from './api/lak-spei-mock';
+import { mockSpeiConflict, mockSpeiOrders, mockSpeiOwn, rememberMockSpeiOrder } from './api/lak-spei-mock';
 import { fetchVaultPhysicalInventory } from './api/vault-physical';
 import { MOCK_LEAGUE, mockApplyLeague } from './mock/buylist-league';
 import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm, mockSetAutoLink, mockFinishReview, mockFinishDecision, mockSetCards, mockCardConfirm, mockAutoLinkRuns } from './mock/link-repair';
@@ -1432,7 +1432,7 @@ export async function getCheckoutQuote(
     // devuelve los precios de la orden (§4-R.5), aquí salen los del catálogo (misma cifra en fixtures).
     breakdown: items.length === 0 ? zeroBreakdown() : computeBreakdown(subtotal - (applied?.discountCents ?? 0)),
     unavailableItems,
-    ownReservation: mockReservation.mockOwnReservation(inventoryItemIds, caller),
+    ownReservation: mockSpeiOwn(mockReservation.mockOwnReservation(inventoryItemIds, caller)),
     // §DSC.6 / I-1: la llave solo existe si el request trajo código.
     ...(dsc ? { discount: dsc.dto } : {}),
   });

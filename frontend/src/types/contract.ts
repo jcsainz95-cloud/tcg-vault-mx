@@ -1480,6 +1480,8 @@ export interface OwnReservationDTO {
   reservedUntil: string;
   expired: boolean;
   coversCart: boolean;
+  /** §SPEI-PANTALLA SP-13: con `spei` sin vencer, el aviso es «espera tu transferencia». Ausente = `card`. */
+  paymentMethod?: PaymentMethodKind;
 }
 
 /**

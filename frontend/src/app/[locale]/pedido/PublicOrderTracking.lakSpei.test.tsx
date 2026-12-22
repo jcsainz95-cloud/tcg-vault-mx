@@ -101,7 +101,10 @@ describe('PublicOrderTracking · SPEI y Lak', () => {
   it('SPEI vencido: «Venció», explicación de devolución y sin CLABE', () => {
     renderTracking({ status: 'cancelado', paymentExpiresAt: '2026-12-10T18:00:00.000Z' });
     expect(screen.getByTestId('tracking-status-label')).toHaveTextContent('VENCIÓ');
-    expect(screen.getByTestId('tracking-spei-expired')).toHaveTextContent('No recibimos tu transferencia a tiempo');
+    expect(screen.getByTestId('tracking-spei-expired')).toHaveTextContent(
+      'El plazo venció y liberamos las piezas. No transfieras. Si ya transferiste, revisaremos tu pago y te devolveremos el dinero; para dudas, escríbenos con tu número de pedido.',
+    );
+    expect(screen.getByTestId('tracking-spei-expired')).not.toHaveTextContent('automáticamente');
     expect(screen.queryByTestId('spei-clabe')).not.toBeInTheDocument();
   });
 

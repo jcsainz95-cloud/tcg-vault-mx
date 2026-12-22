@@ -696,7 +696,8 @@
       "speiWaiting": "Tu pedido {orderNumber} espera tu transferencia hasta {date}. No se cobró nada.",
       "speiWaitingNoDate": "Tu pedido {orderNumber} espera tu transferencia. No se cobró nada.",
       "speiSee": "Ver datos para transferir",
-      "speiEmail": "Los datos están en el correo \"Transferencia pendiente\"."
+      "speiEmail": "Los datos están en el correo \"Transferencia pendiente\".",
+      "speiOwn": "Estas piezas están en tu pedido {orderNumber}, que espera tu transferencia."
     },
     "subtotalHintProducts": "Precio de venta de tus productos.",
     "payNoAmount": "Pagar",
@@ -11967,7 +11968,7 @@
     "copied": "Copiado",
     "copyTracking": "Copiar guía",
     "supportNote": "Consulta con soporte citando tu número de pedido.",
-    "speiExpiredNote": "No recibimos tu transferencia a tiempo y liberamos las piezas. Si transferiste después, te devolvemos el dinero automáticamente a tu cuenta de origen.",
+    "speiExpiredNote": "El plazo venció y liberamos las piezas. No transfieras. Si ya transferiste, revisaremos tu pago y te devolveremos el dinero; para dudas, escríbenos con tu número de pedido.",
     "resendCta": "Reenviar el enlace a mi correo",
     "createAccountCta": "Crear cuenta y guardar este pedido",
     "createAccountHint": "Usa el mismo correo donde recibiste este enlace.",

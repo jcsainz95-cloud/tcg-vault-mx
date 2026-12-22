@@ -378,7 +378,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   const notice: CheckoutRetryOutcome | null =
     outcome ??
     (own
-      ? { orderId: own.orderId, orderNumber: own.orderNumber, reservedUntil: own.reservedUntil, own: { expired: own.expired } }
+      ? { orderId: own.orderId, orderNumber: own.orderNumber, reservedUntil: own.reservedUntil, own: { expired: own.expired, spei: own.paymentMethod === 'spei' } }
       : null);
 
   const errors: GuestErrors = useMemo(() => validateGuestForm(form, geoMode), [form, geoMode]);
@@ -885,7 +885,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         </button>
       )}
       {/* v1.68: reuso / sustitución / cuenta atrás de la reserva (§4-R.3). */}
-      <CheckoutRetryNotice outcome={notice} className="mt-6" />
+      <CheckoutRetryNotice guest outcome={notice} className="mt-6" />
       {paymentInProgress && (
         <PaymentInProgressNotice
           guest

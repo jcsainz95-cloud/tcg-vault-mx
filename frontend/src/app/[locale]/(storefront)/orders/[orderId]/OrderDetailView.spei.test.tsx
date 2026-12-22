@@ -69,11 +69,11 @@ describe('detalle del pedido · transferencia SPEI', () => {
     expect(screen.queryByRole('button', { name: es.checkout.spei.copy })).toBeNull();
   });
 
-  it('SP-5: sin «Reanudar pago»; «Ver datos para transferir» lleva al bloque', async () => {
+  it('SP-5: sin «Reanudar pago»; el plazo, sin enlace (los datos ya están arriba)', async () => {
     await orderWith({ status: 'pending', paymentMethod: 'spei', payment, reservedUntil: payment.expiresAt, paymentExpiresAt: payment.expiresAt });
     expect(screen.queryByRole('button', { name: es.orders.resume.cta })).toBeNull();
-    expect(screen.getByRole('link', { name: es.orders.resume.speiSee })).toHaveAttribute('href', '#spei-transfer');
-    expect(document.getElementById('spei-transfer')).not.toBeNull();
+    expect(screen.getByTestId('spei-waiting')).toHaveTextContent('Esperando tu transferencia');
+    expect(screen.queryByRole('link', { name: es.orders.resume.speiSee })).toBeNull();
   });
 
   it('pagado, o pendiente con tarjeta ⇒ sin bloque', async () => {

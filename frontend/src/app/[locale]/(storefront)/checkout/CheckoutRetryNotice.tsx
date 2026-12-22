@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { formatDateTimeMx } from '@/lib/format';
 import { formatRemaining, formatReservationTime, remainingMs } from './reservation-clock';
 import { useRemainingMs } from './use-reservation-clock';
+import { useSpeiLapsed } from './spei-lapsed';
 
 /**
  * Contrato v1.68 (§4-R) — lo que el cliente tiene que saber tras `POST /checkout[/guest]/session`:
@@ -31,12 +32,25 @@ export interface CheckoutRetryOutcome {
    * ya está reservado a tu nombre» (viva) o «tu reserva venció: al pagar se renovará» (vencida sin
    * barrer ⇒ la sesión SUSTITUYE, nunca la trata como ajena).
    */
-  own?: { expired: boolean };
+  own?: { expired: boolean; spei?: boolean };
 }
 
-export function CheckoutRetryNotice({ outcome, className }: { outcome: CheckoutRetryOutcome | null; className?: string }) {
+export function CheckoutRetryNotice({ outcome, className, guest = false }: { outcome: CheckoutRetryOutcome | null; className?: string; guest?: boolean }) {
   const t = useTranslations('checkout.retry');
+  const lapsed = useSpeiLapsed(outcome?.own?.spei ? outcome.reservedUntil : undefined);
   if (!outcome) return null;
+  // §SPEI-PANTALLA SP-13: la reserva propia es una transferencia vigente ⇒ ni «al pagar recuperas…» ni cuenta atrás.
+  // «Pagar» sigue activo (el servidor decide). Vencida, los textos de siempre.
+  if (outcome.own?.spei && !outcome.own.expired && !lapsed) {
+    return (
+      <div className={className} data-testid="checkout-retry-notice">
+        <p role="status" className="text-sm leading-relaxed text-text" data-testid="own-reservation-spei">
+          {t('speiOwn', { orderNumber: outcome.orderNumber ?? outcome.orderId })}
+        </p>
+        <SpeiWayToData guest={guest} orderId={outcome.orderId} />
+      </div>
+    );
+  }
   const superseded = outcome.supersededOrderIds?.length ?? 0;
   const showReused = outcome.reused === true;
   const showOwn = !!outcome.own;
@@ -103,6 +117,18 @@ export function ReservationCountdown({ reservedUntil, className }: { reservedUnt
   );
 }
 
+/** Dónde están los datos de la transferencia: con cuenta, el pedido; al invitado, su correo. */
+function SpeiWayToData({ guest, orderId }: { guest: boolean; orderId?: string }) {
+  const t = useTranslations('checkout.retry');
+  if (guest) return <p className="mt-2 text-sm leading-relaxed text-muted">{t('speiEmail')}</p>;
+  if (!orderId) return null;
+  return (
+    <Link href={`/orders/${orderId}`} className="mt-2 inline-flex min-h-[44px] items-center text-sm text-accent underline underline-offset-4 hover:text-text">
+      {t('speiSee')}
+    </Link>
+  );
+}
+
 /** Lo que se lee de `details` del `409 PAYMENT_IN_PROGRESS` (a la defensiva). `spei` ⇒ transferencia vigente. */
 export interface PaymentInProgress {
   orderId?: string;
@@ -163,15 +189,7 @@ export function PaymentInProgressNotice({
             ? t('speiWaiting', { orderNumber: folio, date: formatDateTimeMx(spei.expiresAt, locale) })
             : t('speiWaitingNoDate', { orderNumber: folio })}
         </p>
-        {guest ? (
-          <p className="mt-2 text-sm leading-relaxed text-muted">{t('speiEmail')}</p>
-        ) : (
-          orderId && (
-            <Link href={`/orders/${orderId}`} className="mt-2 inline-flex min-h-[44px] items-center text-sm text-accent underline underline-offset-4 hover:text-text">
-              {t('speiSee')}
-            </Link>
-          )
-        )}
+        <SpeiWayToData guest={guest} orderId={orderId} />
       </div>
     );
   }

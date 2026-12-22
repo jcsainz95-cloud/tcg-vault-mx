@@ -292,7 +292,7 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
                 </section>
               )}
               {/* v1.68 §4-R.5: `pending` con reserva viva ⇒ «Reanudar pago» (vuelve a /checkout). */}
-              <ResumePaymentAction order={query.data} speiHref="#spei-transfer" className="mt-6" />
+              <ResumePaymentAction order={query.data} onDetail className="mt-6" />
 
               <div className="mt-7 flex items-center justify-between border-t border-border pt-4 text-[13px] text-muted">
                 <span>{t('cfdiStatusLabel')}</span>

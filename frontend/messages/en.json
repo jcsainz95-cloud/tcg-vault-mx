@@ -696,7 +696,8 @@
       "speiWaiting": "Your order {orderNumber} is waiting for your transfer until {date}. You weren't charged.",
       "speiWaitingNoDate": "Your order {orderNumber} is waiting for your transfer. You weren't charged.",
       "speiSee": "See transfer details",
-      "speiEmail": "The details are in the \"Pending transfer\" email."
+      "speiEmail": "The details are in the \"Pending transfer\" email.",
+      "speiOwn": "These items are in your order {orderNumber}, which is waiting for your transfer."
     },
     "subtotalHintProducts": "Sale price of your products.",
     "payNoAmount": "Pay",
@@ -11967,7 +11968,7 @@
     "copied": "Copied",
     "copyTracking": "Copy tracking number",
     "supportNote": "Check with support quoting your order number.",
-    "speiExpiredNote": "We did not receive your transfer in time and released the items. If you transferred afterwards, we will refund the money automatically to your originating account.",
+    "speiExpiredNote": "The deadline passed and we released the items. Do not send the transfer. If you already did, we will review your payment and return your money; for questions, contact us with your order number.",
     "resendCta": "Email the link to me again",
     "createAccountCta": "Create an account and save this order",
     "createAccountHint": "Use the same email where you received this link.",

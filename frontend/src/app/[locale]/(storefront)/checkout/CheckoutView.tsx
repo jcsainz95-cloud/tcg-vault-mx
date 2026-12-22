@@ -217,7 +217,7 @@ export function CheckoutView() {
   const notice: CheckoutRetryOutcome | null =
     outcome ??
     (own
-      ? { orderId: own.orderId, orderNumber: own.orderNumber, reservedUntil: own.reservedUntil, own: { expired: own.expired } }
+      ? { orderId: own.orderId, orderNumber: own.orderNumber, reservedUntil: own.reservedUntil, own: { expired: own.expired, spei: own.paymentMethod === 'spei' } }
       : null);
 
   // Al salir del checkout el aviso caduca: solo lo conserva la sesión de compra actual.
