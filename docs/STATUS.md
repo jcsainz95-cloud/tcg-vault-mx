@@ -117,14 +117,12 @@
 - NO MEDIDO: Stripe y Skydropx reales; cuántos pickups en `guia` o nombres con invisibles hay en producción. Un costo de envío anotado a mano en esa guía sin usar se conserva en la fila.
 - Fuera de esta ronda: CT-S4, CT-Q3, CT-Q4, CT-Q5. §BOVEDA-DIRECCION: publicada (PR 208).
 
-## Frontend (frontend) — 2026-12-22 · §CONTACTO lote 1 (`API_CONTRACT_CONTACTO.md` §3) · rama `claude/contacto-lote1`, sin push · pendiente qa + seguridad-lead
-- Tienda: recoger en persona pide el mismo formulario que a domicilio («Tus datos»), manda `shippingAddress` y no cotiza; cambiar de entrega no borra. Rechazos del servidor por `code` y campo (400/422 igual): bajo la casilla y en un aviso con foco «No se cobró nada», con salto al campo (`guest-server-errors.ts`; lee `details.field` y el `details.message[]` del pipe). Motivo de PAGAR por correo sin confirmar ⇒ «Ir a la casilla». Invisibles rechazados en el nombre.
-- Back-office (tarjeta, lista, hoja, detalle M3): pickup sin guía, sin «a dónde» ni «Para enviar»; pedido viejo sin datos con texto de §3.4 y `mailto:` (`PickupNoData.tsx`). Mock opt-in: `tcg.mock.guestPickup`, `tcg.mock.guestReject`.
-- Medido: vitest completo 7883 + 13 saltadas (checkout 293/293, admin/m4 384/384, i18n 671/671); Playwright en mocks `contacto`, `lak-spei`, `m4-*`, `guest-checkout` 59 + 2 saltadas (390 y 1280, ES/EN); tsc, lint y `next build` 0. Candado: pruebas nuevas contra el código anterior 33 rojas de 57.
-- Desviación: el aviso de privacidad solo existe en español (§3.5 pide ES y EN).
-- NO MEDIDO: servidor real (forma exacta de los errores de dirección), lector de pantalla, Safari/Firefox.
-- Ronda de corrección (`9f38d9e4`): pickup en `guia` con salida y aviso (CT-10/11), ayudas al recoger sin envío (CT-15), invisibles se borran (CT-14), `mailto:` codificado (CT-16); privacidad ya estaba literal. Medido: vitest `checkout`+`m4`+`m3`+`person-name`+`PhoneGate`+`i18n`+`content/legal` 1678 + 12 saltadas, `src/test`+`lib/api` 460/460, tsc y lint 0, `e2e/contacto.spec.ts` 16/16. Censo `mockOnly` 194 en 46 ficheros (lo regenera devops). NO MEDIDO: `next build`, batería completa, servidor real.
-- §BOVEDA-DIRECCION (PR 208): pendiente re-medición de qa de BD-Q3/BD-Q4; abiertos SPEI-PANTALLA y BD-Q2. §BURBUJAS pasada 2: pendiente del gate.
+## Frontend (frontend) — 2026-12-22 · §M5-VIVAS (`API_CONTRACT_M5_VIVAS.md`, solo pantalla) · sin push · pendiente qa + seguridad-lead
+- Compras a clientes: pestañas, contadores y buscador sobre TODAS las vivas (`m5/live-requests.ts`: `live=true`, páginas de 100, repetidos fuera, una relectura; aviso `admin.m5.listChanged`). Si falla una página: error sin contadores. Cierre: `requestClosed` o ausencia en lista recargada entera.
+- Medido: `M5View.vivas.test.tsx` 16 pruebas (antes del cambio 12 rojas de las 14 de entonces; MV-9 y mock verdes, son de no regresión; las 2 del cierre se añadieron después, sin rojo previo); vitest `admin/m5`+`buylist-flujo`+`i18n` 1052/1052, tsc 0, lint de m5 0, i18n 10282/10282. Sin specs Playwright tocadas. NO MEDIDO: servidor real, navegador, `next build`, suite completa.
+- M5-V1 (frontend + arquitecto): «Con el vendedor» pide el detalle de CADA `aceptada` (`AcceptedRequestPanel.tsx:57`); antes tope de 20, ahora todas, y cada acción las repide. 130 fichas pintan en <1 s en jsdom; límite de peticiones del servidor NO MEDIDO.
+- M5-V2 (backend): `GET /admin/buylist` ordena solo por `createdAt` (`buylist.service.ts:3256`); un empate entre páginas saldría como aviso de lista cambiada.
+- §CONTACTO lote 1: aviso de privacidad solo en español (§3.5 pide ES y EN); NO MEDIDO lector de pantalla y Safari/Firefox. Abiertos previos: SPEI-PANTALLA, BD-Q2; §BURBUJAS pasada 2 pendiente del gate.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
