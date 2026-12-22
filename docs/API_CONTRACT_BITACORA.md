@@ -8,7 +8,7 @@
 5. Nunca se recorta en silencio.
 
 ## 2. Ruta
-`GET /api/v1/admin/reports/inventory-log.csv` · `super_admin`
+`GET /api/v1/admin/reports/inventory-log.csv`
 
 | Parámetro | Regla |
 |---|---|
@@ -39,10 +39,10 @@ Una fila por movimiento, por fecha ascendente y luego folio. Una pieza que cumpl
 | `Ubicación actual` | etiqueta del cajón o `Sin ubicación` |
 | `Fecha de alta` | `YYYY-MM-DD HH:mm:ss` CDMX |
 | `Cómo se dio de alta` | primera regla que aplique, abajo |
-| `Dada de alta por` | actor del primer movimiento |
+| `Dada de alta por` | `Quién` del primer movimiento |
 | `Folio de la compra` | buylist: id **completo** de la solicitud (el que se pega en el buscador de Compras a clientes); tienda aliada: id del acuerdo; si no, vacío |
-| `Dónde está la compra` | buylist: `Pestaña «Por pagar» (aprobada)`; aliada: `Acuerdos (<estado>)` |
-| `Pedidos` | **todos** los que han incluido la pieza, separados por `; `: `TCG-… · pagado · 2026-12-13 · MX$79.00`. Estados: pendiente, pagado, no pagado, reembolsado, contracargo. Si fue sustituida en la línea: `· sustituida` |
+| `Dónde está la compra` | buylist: `Pestaña «Por pagar» (aprobada)`; aliada: `Acuerdos (<supplier.purchaseStatus>)` |
+| `Pedidos` | **todos** los que han incluido la pieza, separados por `; `: `TCG-… · pagado · 2026-12-13 · MX$79.00`. Fecha de pago (`settledAt`, como en ventas); sin pago, `creado <fecha>` (`createdAt`). Precio: `unitPriceCents`, lo cobrado por la pieza, ya con descuento e IVA, sin envío; en pedidos `IVA_EXCLUSIVE`, `MX$… + IVA`. Estados: pendiente, pagado, no pagado, reembolsado, contracargo. Si fue sustituida en la línea: `· sustituida` |
 | `Envíos` | folios `ENV-…` que la incluyen, con estado |
 | `Fecha` · `Hora (CDMX)` | del movimiento |
 | `Movimiento` | tabla abajo |
@@ -59,7 +59,6 @@ Una fila por movimiento, por fecha ascendente y luego folio. Una pieza que cumpl
 Enums con `Record` exhaustivo: sin etiqueta, no compila.
 
 ## 4. Panel
-Solo lo ve `super_admin`.
 - **Reportes → Inventario**, tarjeta `Historial de piezas` / `Item history`. Ayuda: `De cada pieza: cómo entró, quién la dio de alta, de qué compra viene y en qué pedido salió.` / `For each item: how it came in, who added it, which purchase it came from and which order it left in.` Campos `Carta o número` / `Card or number`, `Folio de la pieza` / `Item ID`, `Desde` / `From`, `Hasta` / `To`. Botón `Descargar historial (CSV)` / `Download history (CSV)`.
 - **Detalle de pieza** (junto a «Historial de movimientos») y ficha de «Buscar por folio»: `Descargar historial de esta pieza` / `Download this item's history` (`folio`).
 - Errores: `Elige una carta, un folio o un rango de hasta 92 días.` / `Choose a card, an item ID or a range of up to 92 days.` · `Son demasiadas filas; acorta las fechas.` / `Too many rows; shorten the dates.` · `Pon las dos fechas o ninguna.` / `Enter both dates or neither.` · `«Desde» no puede ser posterior a «Hasta».` / `“From” can't be after “To”.` · `Escribe entre 2 y 80 caracteres.` / `Type 2 to 80 characters.`
@@ -69,21 +68,21 @@ Solo lo ve `super_admin`.
 - **BI-2** Una pieza convertida de buylist sin pagar muestra el id completo, `Pestaña «Por pagar» (aprobada)`, y ese id encuentra la solicitud en el panel (requiere `M5-VIVAS`).
 - **BI-3** Los casos (1)–(7) del alta tienen cada uno su prueba.
 - **BI-4** Una pieza en dos pedidos (uno no pagado y uno pagado) muestra ambos con su estado; una sustituida dice `sustituida`.
-- **BI-5** Con clientes sembrados con nombre, correo, teléfono, dirección y una nota con esos datos, el archivo no contiene ninguno.
+- **BI-5** Ningún dato de cliente sembrado (tampoco en notas) aparece.
 - **BI-6** Un movimiento a las 23:30 de México cae en ese día, no en el siguiente.
 - **BI-7** Un nombre o carta que empiece por `=`, `+`, `-`, `@` sale neutralizado; acentos correctos en Excel (BOM).
 - **BI-8** `operator`, cliente y tienda aliada: 403; sin sesión: 401; la sexta descarga en un minuto: 429.
 - **BI-9** Sin filtros, 93 días o `from`>`to`: 400. 20,001 filas: 422 y ningún archivo.
 - **BI-10** Cada descarga deja una fila `inventory.log_exported`; si esa escritura falla no se entrega archivo.
-- **BI-11** Columnas y orden exactos de §3; ninguna consulta por fila (número de consultas constante).
+- **BI-11** Columnas y orden exactos de §3; ninguna consulta por fila.
 - **BI-12** Una pieza de buylist sin cajón sale `Sin ubicación`; un cambio de lugar muestra ambas etiquetas.
 
 ## 6. Tareas
-- **backend:** endpoint, consultas en bloque, etiquetas, `EXPORT_TOO_LARGE`, BI-1 a BI-12.
+- **backend:** BI-1 a BI-12. `from/to/card/folio` no son enums: `NO_ENUM_POR_RUTA` 176, ratificado.
 - **frontend:** tarjeta, botón del detalle, i18n ES/EN, errores.
 
 ## 7. Fuera
-Lote 2 (acciones de `AuditLog`: su JSON libre exige lista blanca propia); arreglar la doble venta (`INV-CHESPIN-2`); §LECTURA-2; SPEI; accesorios; costos.
+Lote 2 (`AuditLog`); arreglar la doble venta (`INV-CHESPIN-2`); §LECTURA-2; SPEI; accesorios; costos.
 
 ## 8. Preguntas al dueño (no bloquean)
 Si no contesta: ¿primero piezas y después acciones? sí · ¿sale el nombre del personal? sí, con su rol · ¿descarga el operador? no.
