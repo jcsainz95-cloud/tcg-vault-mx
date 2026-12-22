@@ -334,24 +334,47 @@ describe('E2E — §SPEI-PANTALLA: un SPEI vigente no se sustituye', () => {
       }
     });
 
-    it('§5: el pago llega entre la lectura del webhook y su transacción ⇒ la guía sale con los datos CORREGIDOS', async () => {
-      const g = await speiGuest();
+    /** Ejecuta `during` entre la lectura del pedido que hace el webhook (fuera de la tx) y su transacción. */
+    const payWithInterleave = async (event: () => Promise<{ status: number }>, during: () => Promise<{ status: number; body: any }>) => {
       const payments = h.app.get(PaymentsService) as unknown as { settleTx: (fn: unknown) => Promise<unknown> };
       const real = payments.settleTx.bind(payments);
-      let corrected: { status: number } | null = null;
+      let answer: { status: number; body: any } | null = null;
       const spy = jest.spyOn(payments, 'settleTx').mockImplementationOnce(async (fn: unknown) => {
-        corrected = await guest(g.em, { ...g.body, shippingAddress: address({ phone: '5587654321' }) });
+        answer = await during();
         return real(fn);
       });
       try {
-        h.stripe.fundSpei(g.row.stripeCustomerId as string, g.row.totalCents);
-        expect((await succeeded(g.row.stripePaymentIntentId as string)).status).toBe(200);
+        expect((await event()).status).toBe(200);
       } finally {
         spy.mockRestore();
       }
-      expect(corrected!.status).toBe(200);
-      const shipment = await h.prisma.shipmentRequest.findFirstOrThrow({ where: { orderId: g.row.id } });
-      expect((shipment.addressSnapshot as any).phone).toBe('5587654321');
+      return answer as unknown as { status: number; body: any };
+    };
+    const shipmentPhone = async (orderId: string) => ((await h.prisma.shipmentRequest.findFirstOrThrow({ where: { orderId } })).addressSnapshot as any).phone as string;
+
+    it('SP-14: corrección confirmada antes de ganar el pago (el webhook ya había leído el pedido) ⇒ la guía sale con los datos CORREGIDOS', async () => {
+      const g = await speiGuest();
+      const pi = g.row.stripePaymentIntentId as string;
+      // El evento llega como cobrado, pero el doble aún entrega las instrucciones: la corrección alcanza a confirmarse.
+      const paid = { ...h.stripe.rawSpeiPi(pi), status: 'succeeded', amount_received: g.row.totalCents, next_action: null };
+      const fix = await payWithInterleave(
+        () => h.sendStripeWebhook({ type: 'payment_intent.succeeded', data: { object: paid } }),
+        () => guest(g.em, { ...g.body, shippingAddress: address({ phone: '5587654321' }) }),
+      );
+      expect(fix.status).toBe(200);
+      expect([await phoneOf(g.row.id), await shipmentPhone(g.row.id)]).toEqual(['5587654321', '5587654321']);
+    });
+
+    it('SP-14: con el dinero ya en Stripe (instrucciones ilegibles) ⇒ 409 y NADA cambia: pedido y guía con los datos de antes', async () => {
+      const g = await speiGuest();
+      h.stripe.fundSpei(g.row.stripeCustomerId as string, g.row.totalCents);
+      const fix = await payWithInterleave(
+        () => succeeded(g.row.stripePaymentIntentId as string),
+        () => guest(g.em, { ...g.body, shippingAddress: address({ phone: '5587654321' }) }),
+      );
+      expect(code(fix)).toBe('409:PAYMENT_IN_PROGRESS');
+      expect([await phoneOf(g.row.id), await shipmentPhone(g.row.id)]).toEqual([ADDRESS.phone, ADDRESS.phone]);
+      expect(await h.prisma.auditLog.count({ where: { action: 'order.contact_updated', entityId: g.row.id } })).toBe(0);
     });
 
     it(`§5: corrección ∥ webhook de pago, ${N} veces ⇒ si la corrección dijo 200, el pedido y la guía llevan el dato nuevo; si no, ninguno`, async () => {
@@ -390,7 +413,7 @@ describe('E2E — §SPEI-PANTALLA: un SPEI vigente no se sustituye', () => {
 
     it('SP-13: `ownReservation` de la cotización (cuenta e invitado) dice el método de pago', async () => {
       const g = await speiGuest();
-      const q = await h.api('POST', '/checkout/guest/quote', { json: { inventoryItemIds: [g.a], retryOfCheckoutToken: g.first.body.checkoutToken } });
+      const q = await h.api('POST', '/checkout/guest/quote', { json: { inventoryItemIds: [g.a], retryOfCheckoutToken: g.first.body.checkoutToken, email: g.em } });
       expect(q.body.ownReservation).toMatchObject({ orderId: g.row.id, paymentMethod: 'spei' });
       const c = await fx.customer('13');
       const b = await mkItem();

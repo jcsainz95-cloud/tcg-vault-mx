@@ -137,21 +137,28 @@ describe('§2.2 — corregir datos a domicilio exige mismo CP y mismo costo de e
 });
 
 describe('§2.2 — la escritura de los datos corregidos', () => {
-  const run = async (count: number) => {
+  const block = { kind: 'spei' };
+  const run = (count: number, readable = true) => {
     const tx = { order: { updateMany: jest.fn(async () => ({ count })) }, auditLog: { create: jest.fn(async () => ({})) } };
-    const svc = Object.create(GuestCheckoutService.prototype) as { updateLiveContact: (t: unknown, o: unknown, a: object) => Promise<void> };
-    const result = svc.updateLiveContact(tx, order(), { phone: '5587654321' });
-    return { tx, result };
+    const svc = Object.create(GuestCheckoutService.prototype) as { orders: unknown; updateLiveContact: (t: unknown, o: unknown, a: object) => Promise<unknown> };
+    svc.orders = { speiPaymentOf: jest.fn(async () => (readable ? block : null)) };
+    return { tx, result: svc.updateLiveContact(tx, order(), { phone: '5587654321' }) };
   };
-  it('condicionada a `pending`, solo los datos, y auditoría sin valores', async () => {
-    const { tx, result } = await run(1);
-    await result;
+  it('condicionada a `pending`, solo los datos, auditoría sin valores, y devuelve las instrucciones ya leídas', async () => {
+    const { tx, result } = run(1);
+    await expect(result).resolves.toBe(block);
     expect(tx.order.updateMany).toHaveBeenCalledWith({ where: { id: 'o1', status: 'pending' }, data: { shippingAddressSnapshot: { phone: '5587654321' } } });
     expect(tx.auditLog.create).toHaveBeenCalledWith({ data: { actorUserId: null, actorRole: null, action: 'order.contact_updated', entityType: 'Order', entityId: 'o1' } });
   });
   it('el pedido dejó de estar `pending` (pago en paralelo) ⇒ 409 y sin auditoría', async () => {
-    const { tx, result } = await run(0);
+    const { tx, result } = run(0);
     await expect(result).rejects.toMatchObject({ code: 'PAYMENT_IN_PROGRESS' });
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+  it('SP-14: las instrucciones ya no se leen (el dinero llegó a Stripe) ⇒ 409 ANTES de escribir: nunca escribir y luego fallar', async () => {
+    const { tx, result } = run(1, false);
+    await expect(result).rejects.toMatchObject({ code: 'PAYMENT_IN_PROGRESS' });
+    expect(tx.order.updateMany).not.toHaveBeenCalled();
     expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
 });
