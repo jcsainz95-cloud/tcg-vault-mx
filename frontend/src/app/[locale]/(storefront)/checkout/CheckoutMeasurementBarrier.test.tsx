@@ -134,6 +134,7 @@ describe('TL R1 · checkout con cuenta: gtag/fbq lanzando no cuelgan el pago', (
     const usr = userEvent.setup();
     vi.mocked(createCheckoutSession).mockResolvedValue(customerSession());
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     const dialog = await screen.findByRole('dialog');
     await usr.click(within(dialog).getByRole('button', { name: /\(simulado\)/ }));
@@ -151,6 +152,7 @@ describe('TL R1 · checkout con cuenta: gtag/fbq lanzando no cuelgan el pago', (
     const usr = userEvent.setup();
     vi.mocked(createCheckoutSession).mockResolvedValue(customerSession());
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     const dialog = await screen.findByRole('dialog');
     await usr.click(within(dialog).getByRole('button', { name: /\(simulado\)/ }));
@@ -167,6 +169,7 @@ describe('TL R1 · checkout con cuenta: gtag/fbq lanzando no cuelgan el pago', (
     });
     vi.mocked(createCheckoutSession).mockResolvedValue(customerSession());
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     const dialog = await screen.findByRole('dialog');
     await usr.click(within(dialog).getByRole('button', { name: /\(simulado\)/ }));
@@ -252,6 +255,7 @@ describe('TL-MKT2b-a · `card: null` en la medición no deja un rechazo sin capt
     const usr = userEvent.setup();
     vi.mocked(createCheckoutSession).mockResolvedValue(customerSession());
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     const dialog = await screen.findByRole('dialog');
     await usr.click(within(dialog).getByRole('button', { name: /\(simulado\)/ }));

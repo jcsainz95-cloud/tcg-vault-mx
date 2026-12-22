@@ -491,6 +491,17 @@
     "capturedOn": "actualizado {date}"
   },
   "checkout": {
+    "address": {
+      "required": "Agrega tu dirección para continuar; no se cobró nada.",
+      "title": "Tu dirección",
+      "why": "La pedimos para verificar tu cuenta y poder enviarte tus cartas cuando las retires. Hoy no se envía nada ni se cobra envío.",
+      "missing": "Agrega tu dirección para pagar.",
+      "incomplete": "Completa tu dirección para pagar.",
+      "add": "Agregar dirección",
+      "saved": "Dirección guardada. Ya puedes pagar.",
+      "account": "Administrar en mi cuenta",
+      "loadFailed": "No pudimos leer tu dirección. Reintenta para pagar."
+    },
     "title": "Tu carrito",
     "subtitle": "Tus piezas entran a tu bóveda al pagar. Pides el envío cuando tú quieras, todo junto.",
     "summary": "Resumen",

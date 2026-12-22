@@ -71,6 +71,7 @@ describe('billingDetails · checkout con cuenta', () => {
     vi.mocked(createCheckoutSession).mockResolvedValue(session());
     const usr = userEvent.setup();
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     await waitFor(() => expect(lastOpenProps()).toBeDefined());
     expect(lastOpenProps()!.billingDetails).toEqual({ email: 'cliente@example.com', name: 'Ana López' });
@@ -81,6 +82,7 @@ describe('billingDetails · checkout con cuenta', () => {
     vi.mocked(createCheckoutSession).mockResolvedValue(session());
     const usr = userEvent.setup();
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     await waitFor(() => expect(lastOpenProps()).toBeDefined());
     expect(lastOpenProps()!.billingDetails).toEqual({ email: 'cliente@example.com', name: undefined });

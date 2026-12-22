@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { createCheckoutSession, getCheckoutQuote, getPublicShippingRule } from '@/lib/api';
@@ -36,6 +36,7 @@ import { PrivacySiteNote } from '@/components/legal/PrivacyNoticeLink';
 import { CheckoutLines } from './CheckoutLines';
 import { CheckoutPayBar } from './CheckoutPayBar';
 import { useIsDesktop } from './use-is-desktop';
+import { VaultAddressSection, isVaultAddressError, useVaultAddress } from './VaultAddressSection';
 import { CodeRow } from '@/components/domain/CodeRow';
 import { DISCOUNT_QUOTE_GC_MS, useDiscountCode } from '@/components/domain/useDiscountCode';
 import { TrustStrip } from '../_shared/TrustStrip';
@@ -86,10 +87,15 @@ export function CheckoutView() {
   const t = useTranslations('checkout');
   const tn = useTranslations('nav');
   const tc = useTranslations('common');
+  const ta = useTranslations('addresses');
   const locale = useLocale() as AppLocale;
   const getMessage = useErrorMessage();
   const cart = useCart();
   const { isAuthenticated, ready, user } = useSession();
+  // §BOVEDA-DIRECCION §4: con cuenta se compra a bóveda y eso pide una dirección utilizable en la libreta.
+  const vaultAddress = useVaultAddress(ready && isAuthenticated);
+  const addressHeadingRef = useRef<HTMLHeadingElement>(null);
+  const addressReasonId = useId();
   // true si la sesión nació del upsell de bóveda: el desglose se re-cotizó sin envío y hay
   // que anunciarlo (§15.4, estado "éxito" del panel).
   const [vaultUpsellDone, setVaultUpsellDone] = useState(false);
@@ -296,6 +302,7 @@ export function CheckoutView() {
     setSpeiFailed(false);
     setEmailNotVerified(false);
     setPaymentInProgress(null);
+    vaultAddress.clearRejection();
     // C-F11: pasó las guardas locales ⇒ `begin_checkout` ANTES de pedir la sesión, con la cotización en pantalla.
     const quote = query.data;
     if (quote) {
@@ -338,6 +345,9 @@ export function CheckoutView() {
     } catch (e) {
       if (dsc.handleSessionError(e)) {
         // C12 (§DSC-UX.4): no se cobró; el código se quita y la cotización nueva pinta el total sin él.
+      } else if (isVaultAddressError(e)) {
+        // §BOVEDA-DIRECCION §2: sin cobro ni reserva; se pinta en «Tu dirección» y se relee la libreta.
+        await vaultAddress.reject(e);
       } else if (e instanceof ApiClientError && e.code === 'EMAIL_NOT_VERIFIED') {
         setEmailNotVerified(true);
       } else if (e instanceof ApiClientError && e.code === 'PAYMENT_IN_PROGRESS') {
@@ -413,6 +423,20 @@ export function CheckoutView() {
       : data
         ? t('pay', { amount: formatMoneyCents(data.breakdown.totalCents, locale) })
         : t('payNoAmount');
+
+  // §15.9: «Pagar» apagado hasta tener dirección, y nunca mudo (mientras se lee la libreta, lo dice).
+  const addressBlocked = vaultAddress.status !== 'ready';
+  const addressReason = {
+    ready: null,
+    loading: tc('loading'),
+    error: t('address.loadFailed'),
+    missing: t('address.missing'),
+    incomplete: t('address.incomplete'),
+  }[vaultAddress.status];
+  function goToAddress() {
+    addressHeadingRef.current?.scrollIntoView?.({ block: 'start' });
+    addressHeadingRef.current?.focus({ preventScroll: true });
+  }
 
   // Desenlaces (verificación de correo, error, reintento, pago en curso): `aside` en lg+, en flujo en <lg.
   const notices = (
@@ -518,6 +542,8 @@ export function CheckoutView() {
                 </p>
               )}
 
+              <VaultAddressSection state={vaultAddress} user={user} headingRef={addressHeadingRef} />
+
               {!isDesktop && <div className="mt-6">{notices}</div>}
 
               {/* Los tres avisos del contrato, como notas al margen (criterio 48b). T8 junto a «ventas finales». */}
@@ -558,11 +584,18 @@ export function CheckoutView() {
                     mismos avisos que el checkout de invitado, que pinta una sola. */}
                 {notices}
 
+                {addressReason && (
+                  <p id={addressReasonId} className="mt-6 font-mono text-[11px] leading-[1.6] text-muted">
+                    {addressReason}
+                  </p>
+                )}
+
                 {/* Compromiso final en rojo TCG HUNT, bloque de 54px (artboard). */}
                 <Button
                   variant="accent"
                   loading={creating}
-                  disabled={!!paymentInProgress}
+                  disabled={!!paymentInProgress || addressBlocked}
+                  aria-describedby={addressReason ? addressReasonId : undefined}
                   onClick={pay}
                   className="mt-7 min-h-[54px] w-full tracking-eyebrow"
                 >
@@ -589,7 +622,14 @@ export function CheckoutView() {
           totalLabel={formatMoneyCents(data.breakdown.totalCents, locale)}
           payLabel={creating ? t('preparing') : useSpei ? t('paymentMethod.speiPay') : t('payNoAmount')}
           loading={creating}
-          disabled={!!paymentInProgress}
+          disabled={!!paymentInProgress || addressBlocked}
+          // La lectura de la libreta no cambia la barra: solo un bloqueo que el cliente puede resolver.
+          blockedReason={vaultAddress.status === 'loading' ? null : addressReason}
+          blockedAction={
+            vaultAddress.status === 'missing' || vaultAddress.status === 'incomplete'
+              ? { label: vaultAddress.status === 'missing' ? t('address.add') : ta('incomplete.cta'), onClick: goToAddress }
+              : undefined
+          }
           onPay={pay}
           breakdown={<AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={dsc.applied} />}
         />

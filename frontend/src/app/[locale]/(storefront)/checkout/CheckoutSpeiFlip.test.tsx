@@ -45,6 +45,7 @@ describe('§SPEI F1: SPEI desaparece tras elegirlo (cuenta)', () => {
     vi.mocked(getPublicShippingRule).mockResolvedValue(rule(true));
     const usr = userEvent.setup();
     mount();
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /^Pagar/ }));
     expect(await screen.findByTestId('qa-card-modal')).toBeInTheDocument();
   });
@@ -57,6 +58,7 @@ describe('§SPEI F1: SPEI desaparece tras elegirlo (cuenta)', () => {
     await act(async () => { await client.refetchQueries(); });
     expect(screen.queryByTestId('payment-method-spei')).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent('La transferencia SPEI no está disponible por ahora; puedes pagar con tarjeta.');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /^Pagar/ }));
     const call = vi.mocked(createCheckoutSession).mock.calls[0];
     expect(call?.length).toBe(1); // sin opciones SPEI: la llamada de hoy

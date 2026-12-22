@@ -52,6 +52,7 @@ describe('checkout con cuenta · códigos de descuento', () => {
     await within(await screen.findByRole('complementary')).findByTestId('amount-breakdown');
     expect(quote.mock.calls.every((c) => c.length === 1)).toBe(true);
     expect(within(aside()).queryByTestId('amount-breakdown-discount')).toBeNull();
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await userEvent.setup().click(within(aside()).getByRole('button', { name: /Pagar/ }));
     await waitFor(() => expect(session).toHaveBeenCalledWith(['inv-1002']));
   });
@@ -74,6 +75,7 @@ describe('checkout con cuenta · códigos de descuento', () => {
     );
     // La línea del carrito sigue en el precio exhibido (`unitPriceCents + unitDiscountCents`, I-3), igual que «Subtotal».
     expect(screen.getAllByText('MX$1,705.00').length).toBeGreaterThanOrEqual(2);
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await user.click(within(aside()).getByRole('button', { name: /Pagar/ }));
     await waitFor(() => expect(session).toHaveBeenCalledWith(['inv-1002'], undefined, 'SEPT10'));
   });
@@ -87,6 +89,7 @@ describe('checkout con cuenta · códigos de descuento', () => {
     await user.type(screen.getByLabelText('Código de descuento'), 'SEPT10');
     await user.click(screen.getByRole('button', { name: 'Aplicar' }));
     await within(aside()).findByTestId('amount-breakdown-discount');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await user.click(within(aside()).getByRole('button', { name: /Pagar/ }));
     expect(await screen.findByText('SEPT10 ya no aplica a tu carrito y lo quitamos. Revisa el total antes de pagar.')).toBeInTheDocument();
     await waitFor(() => expect(within(aside()).queryByTestId('amount-breakdown-discount')).toBeNull());

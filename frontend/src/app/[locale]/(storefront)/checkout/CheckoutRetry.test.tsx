@@ -131,6 +131,7 @@ describe('checkout con cuenta · reintento sobre la propia reserva (§4-R.2)', (
     vi.mocked(createCheckoutSession).mockResolvedValue(customerSession());
     renderWithProviders(<CheckoutView />, 'es');
 
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     await screen.findByRole('dialog');
 
@@ -146,6 +147,7 @@ describe('checkout con cuenta · reintento sobre la propia reserva (§4-R.2)', (
     vi.mocked(createCheckoutSession).mockResolvedValue(customerSession({ reused: true }));
     renderWithProviders(<CheckoutView />, 'es');
 
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     const dialog = await screen.findByRole('dialog');
     expect(await screen.findByText('Recuperamos tu reserva anterior (TCG-000001): es el mismo pedido y el mismo cobro, no se duplica nada.')).toBeInTheDocument();
@@ -162,6 +164,7 @@ describe('checkout con cuenta · reintento sobre la propia reserva (§4-R.2)', (
     vi.mocked(createCheckoutSession).mockResolvedValue(customerSession({ supersededOrderIds: ['ord-0'] }));
     renderWithProviders(<CheckoutView />, 'es');
 
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     expect(await screen.findByText('Tu intento anterior se canceló: este pedido lo sustituye y solo se cobra este.')).toBeInTheDocument();
     // Es información (`status`), no un error: ningún `alert` en pantalla.
@@ -172,6 +175,7 @@ describe('checkout con cuenta · reintento sobre la propia reserva (§4-R.2)', (
     const usr = userEvent.setup();
     vi.mocked(createCheckoutSession).mockResolvedValue(customerSession({ supersededOrderIds: ['ord-0', 'ord-00'] }));
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     expect(await screen.findByText(/Tus 2 intentos anteriores se cancelaron/)).toBeInTheDocument();
   });
@@ -180,6 +184,7 @@ describe('checkout con cuenta · reintento sobre la propia reserva (§4-R.2)', (
     const usr = userEvent.setup();
     vi.mocked(createCheckoutSession).mockRejectedValueOnce(new ApiClientError(409, { code: 'ORDER_SUPERSEDED', message: 'superseded' }));
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     expect(await screen.findByText('Tu carrito cambió; revisa tu pedido y vuelve a intentar')).toBeInTheDocument();
     expect(storedIds()).toEqual(['inv-1002']);
@@ -199,6 +204,7 @@ describe('checkout con cuenta · reintento sobre la propia reserva (§4-R.2)', (
       .mockResolvedValueOnce(customerSession({ reused: true, orderId: 'ord-prev', orderNumber: 'TCG-000009' }));
     renderWithProviders(<CheckoutView />, 'es');
 
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     const pay = await screen.findByRole('button', { name: /Pagar/ });
     await usr.click(pay);
 
@@ -228,6 +234,7 @@ describe('checkout con cuenta · reintento sobre la propia reserva (§4-R.2)', (
       stripe: { paymentIntentId: 'pi_old', clientSecret: 'pi_old_secret' },
     });
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     await screen.findByRole('dialog');
     expect(screen.queryByTestId('checkout-retry-notice')).toBeNull();
@@ -240,6 +247,7 @@ describe('checkout con cuenta · reintento sobre la propia reserva (§4-R.2)', (
       customerSession({ reservedUntil: new Date(Date.now() - 60_000).toISOString() }),
     );
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     expect(await screen.findByTestId('reservation-expired')).toHaveTextContent('La reserva venció');
     expect(screen.queryByTestId('reservation-remaining')).toBeNull();
@@ -314,6 +322,7 @@ describe('checkout con cuenta · el QUOTE conoce la reserva propia (v1.68.1 §4-
     vi.mocked(createCheckoutSession).mockResolvedValue(customerSession({ reused: true, orderId: 'ord-own', orderNumber: 'TCG-000777' }));
     renderWithProviders(<CheckoutView />, 'es');
     await screen.findByTestId('own-reservation-active');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(screen.getByRole('button', { name: /Pagar/ }));
     expect(await screen.findByText(/Recuperamos tu reserva anterior \(TCG-000777\)/)).toBeInTheDocument();
     expect(screen.queryByTestId('own-reservation-active')).toBeNull();

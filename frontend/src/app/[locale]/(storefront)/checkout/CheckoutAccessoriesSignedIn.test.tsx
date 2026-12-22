@@ -58,6 +58,7 @@ describe('BWA-5 · checkout con cuenta con accesorios a bóveda', () => {
     await waitFor(() => expect(quote).toHaveBeenCalled());
     expect(quote.mock.calls[0][2]).toEqual({ accessoryLines: [{ accessoryId: 'acc-1', quantity: 2 }], deckPulls: [] });
 
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(within(screen.getByRole('complementary')).getByRole('button', { name: /Pagar/ }));
     await waitFor(() => expect(session).toHaveBeenCalled());
     const args = session.mock.calls[0];

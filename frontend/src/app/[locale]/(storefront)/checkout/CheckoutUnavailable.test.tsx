@@ -304,6 +304,7 @@ describe('checkout · poda amable de piezas muertas (v1.21.3-quote-prune)', () =
     expect(await screen.findByText('Blastoise')).toBeInTheDocument();
     expect(screen.queryByTestId('unavailable-notice')).not.toBeInTheDocument();
 
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(screen.getByRole('button', { name: /Pagar/ }));
 
     // El re-quote trae la pieza muerta ⇒ banner con su nombre y renglón podado.
@@ -378,6 +379,7 @@ describe('checkout · poda amable de piezas muertas (v1.21.3-quote-prune)', () =
     renderWithProviders(<CheckoutView />, 'es');
     expect(await screen.findByText('Blastoise')).toBeInTheDocument();
 
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(screen.getByRole('button', { name: /Pagar/ }));
 
     // Sin banner de poda (no hubo re-quote exitoso), pero NUNCA un callejón mudo: el

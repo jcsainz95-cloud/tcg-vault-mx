@@ -119,11 +119,12 @@
 - NO MEDIDO: producción (si hay piezas con `cardProductId` 509784/662172/693501/226507; cuánto cambia el precio publicado de la pieza normal en venta). `docs/ARCHITECTURE.md` no menciona el paso nuevo (arquitecto).
 - §BURBUJAS y SEGURO-DIN L1: sin cambios; siguen pendientes del gate qa + seguridad-lead.
 
-## Frontend (frontend) — 2026-12-21 · §BURBUJAS pasada 2 (desglose sobre el arte) · local, sin push
-- `contract.ts` `MasterSetCardCellDTO.versionsByFinish?`; `master-set/VersionBubbles.tsx`: pila abajo-derecha DENTRO del `span.relative` de `TileHeader`, solo desglose (Inglés/Español/De liga/Patrón, solo >0, fondo sólido, sin «Total»); `aria-label` del grupo = «Total N: partes». El conteo/total sigue en el globo oscuro arriba-izquierda (decisión del dueño). Sin otras versiones aparte de la inglesa ⇒ ninguna burbuja. Fila bajo la carta eliminada. `dimmed` no atenúa la pila.
-- Medido a 390 px (teja 167x234 de arte): peor caso 4 burbujas = 14.4 % del arte; Total+2 (2 burbujas) = 7.0 %; a 1280 px 7.6 % / 3.7 %. Pila elegida frente a envolver (5 burbujas ≈ 326 px de ancho ⇒ 3 filas a todo lo ancho, ~26 %).
-- Q2: teja sin consola dice «Mercado · inglés sin liga» (`versions.marketOfDefault`); sobre la consola de tres precios «Precios de inglés sin liga» (`priceOfDefault`). Q3: ES «Falta inglés sin liga»; EN «Missing English, non-league», «Market · English, non-league», «Prices for English, non-league»; burbujas EN sin cambio (English/Spanish/League/Pattern, igual que `version.chip.league`). Q4 sin cambio (misma convención que insignia y secret rare).
-- Pruebas: burbujas 14/14 (2 nuevas: pointer-events-none+bg-surface; convivencia con secret rare; rojo al mutar 1/1, 1/1 y 2/2), master-set+i18n 223/223, tsc 0, lint 0. NO MEDIDO: ancho de «Mercado · inglés sin liga MX$» a 390 px en navegador (estimado 2 líneas), servidor real, lector de pantalla.
+## Frontend (frontend) — 2026-12-22 · §BOVEDA-DIRECCION (dirección al comprar a bóveda) · local, sin push · pendiente gate qa + seguridad-lead
+- `checkout/VaultAddressSection.tsx` («Tu dirección» en `CheckoutView` con cuenta): sin dirección MX alta en la página; incompleta o sin destinatario «Completar dirección»; utilizable resumen + enlace a `/account#addresses`. «Pagar» apagado con motivo (`aria-describedby`; en móvil, en la barra con salida al formulario). Los tres `422` se pintan ahí y releen la libreta. Invitado sin cambio. Claves `checkout.address.*` (10, ES/EN).
+- Medido: vitest 681 archivos + 2 saltados, 7842 + 13 saltadas; `CheckoutVaultAddress.test.tsx` 18/18 (rojo sin el cambio 18/18); tsc, lint y `next build` 0; Playwright en mocks de 12 specs de compra 93 + 6 saltadas; a 390 px desborde 0, barra 119.5 px.
+- Contrato: el DTO no trae fecha, así que sin predeterminada la «candidata» a completar antes del `422` es la última de la lista (después manda `details.addressId`).
+- NO MEDIDO: servidor real (incl. paso nuevo de CTA-E1 en `cuenta-correo.spec.ts`), lector de pantalla.
+- §BURBUJAS pasada 2: sin cambios; pendiente del gate qa + seguridad-lead.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`

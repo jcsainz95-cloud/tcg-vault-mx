@@ -491,6 +491,17 @@
     "capturedOn": "updated {date}"
   },
   "checkout": {
+    "address": {
+      "required": "Add your address to continue; nothing was charged.",
+      "title": "Your address",
+      "why": "We ask for it to verify your account and to ship your cards when you withdraw them. Nothing ships today and there is no shipping charge.",
+      "missing": "Add your address to pay.",
+      "incomplete": "Complete your address to pay.",
+      "add": "Add address",
+      "saved": "Address saved. You can pay now.",
+      "account": "Manage in my account",
+      "loadFailed": "We couldn’t load your address. Try again to pay."
+    },
     "title": "Your cart",
     "subtitle": "Your pieces go into your vault when you pay. Request shipping whenever you want, all at once.",
     "summary": "Summary",

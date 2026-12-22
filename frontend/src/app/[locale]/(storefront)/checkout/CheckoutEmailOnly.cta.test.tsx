@@ -119,6 +119,7 @@ describe('CTA-F3 · alta en el upsell y pago sin aviso de verificación', () => 
       'es',
     );
     expect(screen.queryByText('Verifica tu correo')).not.toBeInTheDocument();
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
     await waitFor(() => expect(vi.mocked(createCheckoutSession)).toHaveBeenCalledTimes(1));
     expect(screen.queryByText('Verifica tu correo')).not.toBeInTheDocument();

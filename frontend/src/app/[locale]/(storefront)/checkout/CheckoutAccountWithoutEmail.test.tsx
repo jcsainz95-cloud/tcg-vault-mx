@@ -119,6 +119,7 @@ describe('UX-14 · `403 ACCOUNT_WITHOUT_EMAIL` en el pago', () => {
     );
 
     renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('vault-address-summary'); // §BOVEDA-DIRECCION: libreta leída ⇒ PAGAR encendido
     await usr.click(await screen.findByRole('button', { name: /Pagar/ }));
 
     expect(

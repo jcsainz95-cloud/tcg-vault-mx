@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { t } from './utils/i18n';
+import { chooseNeighborhood } from './utils/address';
 import { credentialsFor, IS_REAL, reserveLoginSlot } from './utils/auth';
 import { resolveApiBaseUrl } from './utils/env';
 
@@ -121,6 +122,19 @@ test.describe('§CTA · cuenta con solo el correo', () => {
           timeout: 15_000,
         })
       : null;
+    // §BOVEDA-DIRECCION: la cuenta recién nacida no tiene libreta ⇒ se captura en la página y «Pagar» se enciende.
+    // En mocks la libreta del simulador ya trae una dirección utilizable.
+    if (IS_REAL) {
+      const address = page.getByTestId('vault-address');
+      await address.getByLabel(NAME_FIRST, { exact: true }).fill('Ana');
+      await address.getByLabel(NAME_LAST, { exact: true }).fill('López Ruiz');
+      await address.getByLabel(t('es', 'addresses.line1'), { exact: true }).fill('Av. E2E 123');
+      await address.getByLabel(t('es', 'addresses.postalCode'), { exact: true }).fill('01000');
+      await chooseNeighborhood(address, 'Centro');
+      await address.getByLabel(t('es', 'addresses.phone'), { exact: true }).fill('55 1234 5678');
+      await address.getByRole('button', { name: t('es', 'addresses.save'), exact: true }).click();
+    }
+    await expect(page.getByTestId('vault-address-summary')).toBeVisible();
     await page.getByRole('button', { name: /Pagar/ }).click();
     if (session) {
       // Sin la llave de prueba de Stripe el stack responde 503 PAYMENT_PROVIDER_UNAVAILABLE; lo que se mide aquí es que
