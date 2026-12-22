@@ -134,9 +134,11 @@ que traer esta rama).
   de SP-15 va DENTRO de la transacción del checkout: aceptado por el `arquitecto`, lo juzga `seguridad-lead` (precedente medido:
   `stripe-in-tx-pool.e2e-spec.ts`). **HECHO: `frontend` `73a7fdf9` (aviso nuevo del 409; vitest 1094/1094) y rama `claude/spei-pantalla` SUBIDA en `73a7fdf9` a las 17:59 UTC; su
   CI a las 18:21 UTC: 49 verdes, 1 en curso, 0 rojas.** **Contrato 5.ª pasada `e53f2e63` (local, SIN subir; 51 líneas, 8,100 B): el aviso se quita al cambiar cualquier dato que viaja al pagar y
-  SP-16 (cada 409 lleva foco y vista al aviso). `frontend` a34133f5f450045e0 EN CURSO desde las 18:27 UTC con esos dos ajustes.** FALTA:
-  (1) confirmar el 50/50 de `73a7fdf9` (a las 18:25 UTC: 49 verdes, 1 en curso; NO subir antes); (2) al volver `frontend`: subir la rama y
-  mirar su CI; (3) `qa` + `seguridad-lead` (zona `payments`; juzgar la lectura a Stripe dentro de la transacción) → PR después de §LECTURA-2 A. Los
+  SP-16 (cada 409 lleva foco y vista al aviso). `frontend` `0cb248da` HECHO (prueba nueva `CheckoutSpeiAviso.test.tsx`: 11/17 rojas antes, 17/17 después;
+  vitest focalizado 77/77; en la compra con cuenta la llave no cambió porque ahí solo viajan carrito, método y código). CI de `73a7fdf9`:
+  51/51 EN VERDE (18:32 UTC; con eso `SPEI-INTEG-ROJA` queda cerrada). Rama SUBIDA en `0cb248da` a las 18:33 UTC.** FALTA: (1) mirar el CI
+  de `0cb248da` (≈19:05 UTC; ahí se miden Playwright a 390 px y `next build`); (2) cuando acaben las compuertas de LECTURA (máximo dos
+  pesadas): `qa` + `seguridad-lead` (zona `payments`; juzgar la lectura a Stripe dentro de la transacción) → PR después de §LECTURA-2 A. Los
   agentes aislados solo pueden usar git en SU copia (a `backend` a5f32144c056f6cb1 se le negó en la del lote; la suya quedó en `86994a9c`): las
   uniones entre copias las hace el orquestador con `git -C`. Fuera del lote: PENDIENTES `SPEI-REANUDAR-ACC`, `SPEI-REUSO-503` (recargar con los
   mismos datos cuando el dinero ya llegó sigue dando 503) y **`SPEI-TTL-24` (el apartado de 24 h que decidió el dueño NO está construido: sigue en
