@@ -11,8 +11,11 @@ que traer esta rama).
 - **URGENTE DE DINERO, `M5-VIVAS` (18:35 UTC; PENDIENTES): «Compras a clientes» solo carga las 20 solicitudes más recientes de todos los
   estados y las pestañas operativas trabajan sobre esas 20 ⇒ una compra viva antigua (aprobada sin pagar) puede ser INVISIBLE. Verificado en
   código, no en producción. DICHO al dueño y a su otro chat (con el camino que sí sirve: Usuarios → ficha del vendedor → sus solicitudes).
-  `arquitecto` a358bd5ea69cfe9c7 escribe `docs/API_CONTRACT_M5_VIVAS.md` (≤ 4,096 B) y ratifica dudas de §BITACORA; AL VOLVER: medir,
-  commitear, lanzar `frontend` (copia aislada nueva, nacida de la rama de notas) → compuertas (zona `buylist`) → PR propia ANTES que §BITACORA.
+  Contrato `1fddabf3` (`docs/API_CONTRACT_M5_VIVAS.md`, 31 líneas, 2,710 B; solo pantalla: `live=true&pageSize=100`, todas las páginas;
+  MV-1…MV-9). `frontend` ab6781cd8764b7b0b lanzado a las 18:37 UTC en copia aislada nacida de `1fddabf3`. AL VOLVER: `git status`/`git log`
+  en su copia → subir como `claude/m5-vivas` → CI → `qa` + `seguridad-lead` (zona `buylist`; cuando haya hueco pesado) → PR propia ANTES
+  que §BITACORA. El mismo commit ajustó §BITACORA: BI-2 depende de M5-VIVAS, el botón de descarga entra también en la ficha de «Buscar por
+  folio», tres avisos ratificados y 92 días con ambos extremos (avisados `frontend` a039210b7ce39a75f, reanudado, y `backend`).
   §BITACORA: `frontend` `bc3fa3cf` HECHO en fase 1 (copia `.claude/worktrees/agent-a039210b7ce39a75f`; 13 archivos; rojo previo 24/26;
   BI-2 no cumple hasta `M5-VIVAS`; añadió tres avisos de validación y cuenta 92 días con ambos extremos: lo ratifica el `arquitecto`);
   `backend` a722f15d8fd106dfd sigue en fase 1.**
