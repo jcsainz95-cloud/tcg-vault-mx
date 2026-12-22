@@ -254,6 +254,15 @@ que traer esta rama).
   CLABE: por defecto no se muestra; `backend` comprueba si Stripe lo entrega antes de encender SPEI, máx. 2027-01-05). AL VOLVER EL
   ARQUITECTO: medir (`wc -c` ≤ 10,240), leer diff, commitear con `git -C` en la copia de SPEI, lanzar `frontend` (reanudar
   a34133f5f450045e0 en su copia) y `backend` (copia aislada que primero fusione `worktree-agent-a34133f5f450045e0`).**
+  **· 22:11 UTC, SPEI-PANTALLA EN CORRECCIÓN: contrato enmendado y restituido = `3fc5caa7` en la copia de SPEI (10,236 B; tope de ESE
+  anexo 10,240 B; `check-doc-size` rc=0; comprobé por Grep que volvieron las 10 reglas recortadas). EN CURSO: `frontend`
+  a34133f5f450045e0 (SP-17, 18, 20, 21 en su copia) y `backend` aa2b480283d8a9f4e (SP-21 del correo, copia aislada
+  `agent-aa2b480283d8a9f4e` que primero fusiona `worktree-agent-a34133f5f450045e0`; NO escribe STATUS). AL VOLVER LOS DOS: unir la
+  rama del `backend` en la copia de SPEI con `git -C`, medir (copia limpia, STATUS ≤ 150, censo y tope rc=0), subir UNA vez a
+  `claude/spei-pantalla` (remoto hoy `5ae76eb4`), y lanzar delta de `qa` + `seguridad-lead` completo cuando haya hueco pesado.
+  CI 22:11 UTC: `claude/deps-seguridad` `0501bc43` = 44 verdes, 4 en curso (`frontend`, `backend-e2e` 1/2 y 2/2, `frontend-e2e`), 0
+  rojos; `claude/folio-ficha` `d44d5093` = 38 verdes, 8 en curso y los 2 rojos conocidos. PR #209: abierta, `clean`, 0 comentarios;
+  `production` = `2c8fa0e1`. Máquina: carga 2.2, 13 GB libres, disco 27 GB.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
