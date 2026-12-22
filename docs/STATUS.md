@@ -126,10 +126,9 @@
 - NO MEDIDO: Stripe y Skydropx reales; cuántos pickups en `guia` o nombres con invisibles hay en producción. Un costo de envío anotado a mano en esa guía sin usar se conserva en la fila.
 - Fuera de esta ronda: CT-S4, CT-Q3, CT-Q4, CT-Q5. §BOVEDA-DIRECCION: publicada (PR 208).
 
-## Frontend (frontend) — 2026-12-22 · §M5-VIVAS ronda 2 (reglas 1-8, solo pantalla) · sin push · pendiente re-medición qa + seguridad-lead
-- Todas las vivas (`m5/live-requests.ts`, `live=true`, páginas de 100). MV-S2/MV-Q1 cerrado en pantalla: el detalle de una `aceptada` se pide solo con «Opciones de guía», una ficha a la vez, y de él solo `inboundLabelOptions` y `labelAlert.canRelease`.
-- Medido: vitest completo 7932 + 13 saltadas (antes de tocar `InboundCarrierStatus.test.tsx`, repetido aparte verde), tsc 0, lint m5 0, i18n 10284/10284, censo E2E en baseline, Playwright mocks `admin`+`m5-transitions`+`ficha-cliente`+`buylist-bsd` 25/25 (servidor dev). Rojo previo MV-10/11 y botón: 5/5; MV-S4 por mutación 2/3 (el caso de recarga fallida no es mutable). NO MEDIDO: servidor real, `next build`, CI.
-- Antes del clic, una alerta `label_unknown` dice «un súper-admin» aun al súper (la lista manda `canRelease:false`, `buylist.service.ts:3715`); el clic trae el botón «Liberar».
+## Frontend (frontend) — 2026-12-22 · §M5-VIVAS ronda 3 (reglas 1-8, MV-12; solo pantalla) · sin push · pendiente re-medición qa + seguridad-lead
+- Todas las vivas (`m5/live-requests.ts`). Detalle de una `aceptada` solo con «Opciones de guía», una ficha a la vez; en `label_unknown` sin detalle sale `releaseCheck` (prop `releaseNotice` de `LabelAlertBlock`; M4 no la pasa).
+- Medido: vitest completo en 2 mitades 7937 + 13 saltadas, tsc 0, lint m4/m5 sin errores (1 aviso previo `InPersonDialog.tsx:53`), i18n 10285/10285, censo E2E en baseline. MV-12 rojo previo 5/5. Playwright mocks 25/25 medido en ronda 2, no repetido. NO MEDIDO: servidor real, `next build`, CI.
 - Deuda 2027-01-31: MV-S5 (`signal`), MV-Q3 (alto de la pestaña), MV-Q4 (botón en el aviso). §CONTACTO lote 1: aviso de privacidad solo en español; abiertos previos SPEI-PANTALLA, BD-Q2.
 
 ## Cierre de stream / release (devops)
