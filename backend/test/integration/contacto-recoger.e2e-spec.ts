@@ -4,6 +4,7 @@
  * contra la app REAL y Postgres real (proveedor de guías = doble). Datos propios e inventados de la corrida.
  */
 import { E2EHarness, ApiResponse } from './helpers/e2e-app';
+import { MAIL_PORT, MailMessage, MailPort } from '../../src/modules/mail/mail.port';
 import { BovedaAccDb } from './helpers/boveda-acc-db';
 import { ShipPrepDb } from './helpers/ship-prep-db';
 import { buyBody, createLabelWorld, dial, providerOn, purchaseOn, ready, restoreDials } from './helpers/label-db';
@@ -116,20 +117,19 @@ describe('E2E — §CONTACTO: recoger en persona con nombre, celular y direcció
   });
   afterAll(async () => {
     if (!h) return;
+    // Todo lo propio se entrega al limpiador del arnés (borra también los libros de guía, que son RESTRICT): una fila que quede
+    // de un pedido `@example.com` rompe la siembra de las suites siguientes.
     const ids = (await h.prisma.order.findMany({ where: { guestEmail: { contains: RUN } }, select: { id: true } })).map((o) => o.id);
+    db.orders.push(...ids);
+    db.items.push(...(await h.prisma.inventoryItem.findMany({ where: { folio: { startsWith: `E2E-CT-${RUN}-` } }, select: { id: true } })).map((i) => i.id));
     await h.prisma.discountRedemption.deleteMany({ where: { codeId: { in: codeIds } } });
     await h.prisma.discountCodeThrottle.deleteMany({});
     await h.prisma.orderNotice.deleteMany({ where: { orderId: { in: ids } } });
-    await h.prisma.shipmentRequest.deleteMany({ where: { orderId: { in: ids } } });
     await h.prisma.orderAccessoryLine.deleteMany({ where: { orderId: { in: ids } } });
-    await h.prisma.order.updateMany({ where: { id: { in: ids }, status: 'pending' }, data: { status: 'failed', failureReason: 'canceled', failedAt: new Date() } });
     await restoreDials(h);
-    await h.prisma.order.updateMany({ where: { id: { in: ids } }, data: { userId: null, claimedAt: null } }); // el reclamado suelta a su cuenta
-    await fx.cleanup();
     await db.cleanup();
-    await h.prisma.order.deleteMany({ where: { id: { in: ids } } }).catch(() => undefined);
+    await fx.cleanup();
     await h.prisma.discountCode.deleteMany({ where: { id: { in: codeIds } } });
-    await h.prisma.inventoryItem.deleteMany({ where: { folio: { startsWith: `E2E-CT-${RUN}-` } } }).catch(() => undefined);
     await h.close();
   });
 
@@ -144,8 +144,8 @@ describe('E2E — §CONTACTO: recoger en persona con nombre, celular y direcció
       ['sin nombre', { ...ADDRESS, recipientFirstName: undefined }, 400, 'VALIDATION_ERROR', { field: 'recipientFirstName', reason: 'too_short' }],
       ['sin apellido', { ...ADDRESS, recipientLastName: undefined }, 400, 'VALIDATION_ERROR', { field: 'recipientLastName', reason: 'too_short' }],
       ['nombre de un carácter', { ...ADDRESS, recipientFirstName: 'A' }, 400, 'VALIDATION_ERROR', { field: 'recipientFirstName', reason: 'too_short' }],
-      ['nombre invisible (U+3164 U+115F)', { ...ADDRESS, recipientFirstName: '\u3164\u115F' }, 400, 'VALIDATION_ERROR', { field: 'recipientFirstName', reason: 'bad_chars' }],
-      ['apellido con invisible intercalado', { ...ADDRESS, recipientLastName: 'Pe\u3164rez' }, 400, 'VALIDATION_ERROR', { field: 'recipientLastName', reason: 'bad_chars' }],
+      ['nombre solo invisibles (U+3164 U+115F)', { ...ADDRESS, recipientFirstName: '\u3164\u115F' }, 400, 'VALIDATION_ERROR', { field: 'recipientFirstName', reason: 'too_short' }],
+      ['apellido solo invisibles (U+200B)', { ...ADDRESS, recipientLastName: '\u200B\u200B' }, 400, 'VALIDATION_ERROR', { field: 'recipientLastName', reason: 'too_short' }],
       ['nombre HTML', { ...ADDRESS, recipientFirstName: '<b>x</b>' }, 400, 'VALIDATION_ERROR', { field: 'recipientFirstName', reason: 'bad_chars' }],
       ['sin calle', { ...ADDRESS, line1: undefined }, 400, 'VALIDATION_ERROR', undefined],
       ['calle vacía', { ...ADDRESS, line1: '' }, 400, 'VALIDATION_ERROR', undefined],
@@ -242,6 +242,45 @@ describe('E2E — §CONTACTO: recoger en persona con nombre, celular y direcció
     for (const line1 of ['', '     ', '\t\n']) {
       await rejectedWithoutEffects({ inventoryItemIds: [id], fulfillment, shippingAddress: { ...ADDRESS, line1 } }, { status: 400, code: 'VALIDATION_ERROR' }, [id]);
     }
+  });
+
+  describe.each(['ship', 'pickup_lak'])('CT-12 / CT-13 / CT-14 — %s', (fulfillment) => {
+    const body = (id: string, extra: Record<string, unknown>) => ({ inventoryItemIds: [id], fulfillment, shippingAddress: { ...ADDRESS, ...extra } });
+    const invalid = { status: 400, code: 'VALIDATION_ERROR' };
+
+    it('CT-12 — line1 de 201, 5,000 y 95,000 ⇒ 400 sin efectos; de 200 pasa', async () => {
+      const id = await mkItem();
+      for (const n of [201, 5000, 95_000]) await rejectedWithoutEffects(body(id, { line1: 'a'.repeat(n) }), invalid, [id]);
+      const ok = await session(body(id, { line1: 'a'.repeat(200) }));
+      expect(ok.status).toBe(201);
+    });
+
+    it('CT-13 — calle, colonia, ciudad o estado solo invisibles ⇒ 400 sin efectos; mezclados se guardan limpios', async () => {
+      const id = await mkItem();
+      for (const field of ['line1', 'neighborhood', 'city', 'state']) await rejectedWithoutEffects(body(id, { [field]: '\u200B\u3164' }), invalid, [id]);
+      const r = await session(body(id, { line1: 'Calle\u200B Inventada\uFE0F 100', neighborhood: 'Colonia \u3164Ficticia', recipientFirstName: 'Ana\uFE0F' }));
+      expect(r.status).toBe(201);
+      const snap = (await orderRow(r.body.orderId)).shippingAddressSnapshot as any;
+      expect(snap.address ?? snap).toMatchObject({ line1: 'Calle Inventada 100', neighborhood: 'Colonia Ficticia' });
+      expect(snap.recipientName).toBe(`Ana ${ADDRESS.recipientLastName}`); // CT-14
+    });
+  });
+
+  it('CT-12 — `quote` a domicilio conserva su tope de 200', async () => {
+    const q = (line1: string) => h.api('POST', '/checkout/guest/quote', { json: { inventoryItemIds: [], accessoryLines: [], shippingAddress: { ...ADDRESS, line1 } } });
+    expect(errorOf(await q('a'.repeat(201)))).toEqual({ status: 400, code: 'VALIDATION_ERROR' });
+  });
+
+  it('CT-14 — una cuenta que ya tenía un invisible en el nombre no vuelve a ver la puerta; al guardar queda limpio', async () => {
+    const em = `contacto.${RUN}.nombre@example.com`;
+    const user = await db.mkUser('Cliente Invisible', { email: em });
+    await h.prisma.user.update({ where: { id: user.id }, data: { firstName: 'Ana\uFE0F', lastName: 'Ficticia' } });
+    const token = await db.loginCustomer(em);
+    const me = await h.api('GET', '/users/me', { token });
+    expect(me.body.nameRequired).toBe(false);
+    const saved = await h.api('PATCH', '/users/me', { token, json: { firstName: 'Ana\uFE0F', lastName: 'Fic\u200Bticia' } });
+    expect(saved.status).toBe(200);
+    expect(await h.prisma.user.findUniqueOrThrow({ where: { id: user.id } })).toMatchObject({ firstName: 'Ana', lastName: 'Ficticia' });
   });
 
   // ───────────────────────────────────────────── CT-4 ─────────────────────────────────────────────
@@ -410,6 +449,124 @@ describe('E2E — §CONTACTO: recoger en persona con nombre, celular y direcció
       expect((await h.api('POST', `/admin/shipments/${shipment.id}/quote`, { token: db.opToken, json: {} })).status).toBeLessThan(300);
       expect((await db.tracking(shipment.id)).status).toBeLessThan(300);
       expect((await db.status(shipment.id, 'enviado')).status).toBe(200);
+    });
+  });
+
+  // ───────────────────────────────────────────── CT-10 / CT-11 ─────────────────────────────────────────────
+
+  describe('CT-10 / CT-11 — salida de lo que ya quedó en `guia`', () => {
+    let sent: MailMessage[] = [];
+    let spy: jest.SpyInstance;
+    const deliveredMails = () => sent.filter((m) => /Tu pedido fue entregado/.test(m.subject));
+    const deliver = (id: string, token: string | undefined = db.opToken) => h.api('POST', `/admin/shipments/${id}/delivered-in-person`, { token, json: {} });
+    const rowOf = (id: string) => h.prisma.shipmentRequest.findUniqueOrThrow({ where: { id } });
+    const movesOf = async (itemId: string) => (await h.prisma.inventoryMovement.findMany({ where: { itemId, toStatus: { in: ['shipped', 'delivered'] } } })).map((m) => m.toStatus).sort();
+    /** Como lo dejaba el código anterior: pedido para recoger con guía capturada a mano. */
+    const toLegacyGuide = (id: string, labelSource: 'manual' | null, trackingNumber: string | null) =>
+      h.prisma.shipmentRequest.update({ where: { id }, data: { status: 'guia', labelSource, carrier: trackingNumber ? 'DHL' : null, trackingNumber } });
+    async function legacyInGuide(labelSource: 'manual' | null = 'manual', trackingNumber: string | null = `T-${RUN}-${++seq}`) {
+      const o = await paidPickup();
+      await ready(db, o.shipmentId);
+      await toLegacyGuide(o.shipmentId, labelSource, trackingNumber);
+      return { ...o, trackingNumber };
+    }
+    const departure = async () => (await h.api('GET', '/admin/shipments/departure', { token: db.opToken })).body;
+    const idsOnBoard = (b: any) => b.groups.flatMap((g: any) => g.shipments.map((s: any) => s.shipmentId));
+
+    beforeAll(() => {
+      spy = jest.spyOn(h.app.get<MailPort>(MAIL_PORT), 'send').mockImplementation(async (m: MailMessage) => {
+        sent.push(m);
+        return {};
+      });
+    });
+    afterAll(() => spy?.mockRestore());
+    beforeEach(() => {
+      sent = [];
+    });
+
+    it.each([
+      ['guía a mano', 'manual' as const, true],
+      ['número sin origen (fila antigua)', null, true],
+      ['sin origen ni número', null, false],
+    ])('%s ⇒ 200, `in_person`, sin guía, piezas una vez, lo anterior en la bitácora; repetir ⇒ 200 sin correo', async (_n, source, withNumber) => {
+      const o = await legacyInGuide(source, withNumber ? `T-${RUN}-${++seq}` : null);
+      const res = await deliver(o.shipmentId);
+      expect([res.status, res.body.status, res.body.labelSource]).toEqual([200, 'entregado', 'in_person']);
+      expect(await rowOf(o.shipmentId)).toMatchObject({ status: 'entregado', labelSource: 'in_person', carrier: null, trackingNumber: null });
+      expect((await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: o.itemId } })).status).toBe('delivered');
+      expect(await movesOf(o.itemId)).toEqual(['delivered', 'shipped']);
+      const audit = await h.prisma.auditLog.findMany({ where: { action: 'shipment.delivered_in_person', entityId: o.shipmentId } });
+      expect(audit).toHaveLength(1);
+      expect(audit[0].before).toEqual({ status: 'guia', labelSource: source, carrier: withNumber ? 'DHL' : null, trackingNumber: o.trackingNumber });
+      expect(deliveredMails()).toHaveLength(1);
+      expect((await deliver(o.shipmentId)).status).toBe(200);
+      expect(deliveredMails()).toHaveLength(1);
+      expect(await movesOf(o.itemId)).toEqual(['delivered', 'shipped']);
+    });
+
+    it('carrera: 12 «Entregado en persona» a la vez ⇒ todos 200, una sola salida de piezas, una bitácora y un correo', async () => {
+      const o = await legacyInGuide();
+      const rs = await Promise.all(Array.from({ length: 12 }, () => deliver(o.shipmentId)));
+      expect(rs.map((r) => r.status)).toEqual(Array(12).fill(200));
+      expect(await movesOf(o.itemId)).toEqual(['delivered', 'shipped']);
+      expect(await h.prisma.auditLog.count({ where: { action: 'shipment.delivered_in_person', entityId: o.shipmentId } })).toBe(1);
+      expect(deliveredMails()).toHaveLength(1);
+    });
+
+    it('sin sesión ⇒ 401; un cliente ⇒ 403; sin preparar ⇒ 409; nada cambia', async () => {
+      const o = await legacyInGuide();
+      const em = `contacto.${RUN}.intruso.${++seq}@example.com`;
+      await db.mkUser('Cliente Intruso', { email: em });
+      expect((await h.api('POST', `/admin/shipments/${o.shipmentId}/delivered-in-person`, { json: {} })).status).toBe(401);
+      expect((await deliver(o.shipmentId, await db.loginCustomer(em))).status).toBe(403);
+      await h.prisma.shipmentRequest.update({ where: { id: o.shipmentId }, data: { preparedAt: null, preparedByUserId: null } });
+      expect(errorOf(await deliver(o.shipmentId))).toEqual({ status: 409, code: 'SHIPMENT_NOT_PREPARED' });
+      expect((await rowOf(o.shipmentId)).status).toBe('guia');
+      expect(await movesOf(o.itemId)).toEqual([]);
+    });
+
+    it('a domicilio en `guia` sigue `409 SHIPMENT_HAS_LABEL`', async () => {
+      const r = await session({ inventoryItemIds: [await mkItem()], shippingAddress: ADDRESS });
+      await pay(r);
+      const shipment = await h.prisma.shipmentRequest.findFirstOrThrow({ where: { orderId: r.body.orderId } });
+      await ready(db, shipment.id);
+      expect((await db.tracking(shipment.id)).status).toBeLessThan(300);
+      expect(errorOf(await deliver(shipment.id))).toEqual({ status: 409, code: 'SHIPMENT_HAS_LABEL' });
+      expect((await rowOf(shipment.id)).status).toBe('guia');
+    });
+
+    it('con guía Skydropx ⇒ 409; tras «Anular guía» ⇒ 200', async () => {
+      await purchaseOn(h);
+      // La guía se compra mientras el pedido aún cuenta como envío (como antes del cambio) y luego se marca «para recoger».
+      const r = await session({ inventoryItemIds: [await mkItem()], shippingAddress: ADDRESS });
+      await pay(r);
+      const shipment = await h.prisma.shipmentRequest.findFirstOrThrow({ where: { orderId: r.body.orderId } });
+      await ready(db, shipment.id);
+      const q = await h.api('POST', `/admin/shipments/${shipment.id}/quote`, { token: db.opToken, json: {} });
+      const rate = q.body.rates.find((x: any) => x.deliveryKind !== 'branch' && x.marginCents >= 0 && !x.hidden) ?? q.body.rates[0];
+      const bought = await h.api('POST', `/admin/shipments/${shipment.id}/label`, { token: db.adminToken, json: buyBody(q.body, rate) });
+      expect([bought.status, (await rowOf(shipment.id)).labelSource]).toEqual([200, 'skydropx']);
+      expect(idsOnBoard(await departure())).toContain(shipment.id); // control: como envío SÍ está en «Salida de hoy»
+      await h.prisma.order.update({ where: { id: r.body.orderId }, data: { fulfillment: 'pickup_lak' } });
+      expect(idsOnBoard(await departure())).not.toContain(shipment.id); // CT-11
+      expect(errorOf(await deliver(shipment.id))).toEqual({ status: 409, code: 'SHIPMENT_HAS_LABEL' });
+      const voided = await h.api('POST', `/admin/shipments/${shipment.id}/label/cancel`, { token: db.opToken, json: { reason: 'Se recoge en persona' } });
+      expect(voided.status).toBe(200);
+      const done = await deliver(shipment.id);
+      expect([done.status, done.body.status, done.body.labelSource]).toEqual([200, 'entregado', 'in_person']);
+    });
+
+    it('CT-11 — «Salida de hoy» no lo cuenta ni lo agrupa (a domicilio sí)', async () => {
+      const before = await departure();
+      const pickup = await legacyInGuide();
+      expect((await departure()).manualPending).toBe(before.manualPending);
+      const r = await session({ inventoryItemIds: [await mkItem()], shippingAddress: ADDRESS });
+      await pay(r);
+      const home = await h.prisma.shipmentRequest.findFirstOrThrow({ where: { orderId: r.body.orderId } });
+      await ready(db, home.id);
+      await toLegacyGuide(home.id, 'manual', `T-${RUN}-${++seq}`);
+      expect((await departure()).manualPending).toBe(before.manualPending + 1);
+      await h.prisma.shipmentRequest.updateMany({ where: { id: { in: [home.id, pickup.shipmentId] } }, data: { status: 'cancelado' } });
     });
   });
 

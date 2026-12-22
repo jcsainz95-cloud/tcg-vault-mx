@@ -14,5 +14,11 @@ export async function isPickupShipment(
   return order?.fulfillment === 'pickup_lak';
 }
 
+/** El mismo predicado, negado, como `where`: lo que NO se recoge (envío y, si lo tiene, pedido). */
+export const NOT_PICKUP = {
+  fulfillment: 'ship',
+  OR: [{ orderId: null }, { order: { is: { fulfillment: 'ship' } } }],
+} satisfies Prisma.ShipmentRequestWhereInput;
+
 /** `409 CONFLICT` de cotizar, comprar o capturar guía y de corregir la dirección de algo que se recoge. */
 export const PICKUP_HAS_NO_LABEL = 'A pickup shipment has no label';

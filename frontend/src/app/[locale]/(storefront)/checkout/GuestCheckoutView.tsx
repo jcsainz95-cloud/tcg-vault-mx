@@ -455,6 +455,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   function fieldLabel(field: ServerField): string {
     if (field === 'recipientFirstName') return nameCopy.firstName;
     if (field === 'recipientLastName') return nameCopy.lastName;
+    if (field === 'references' && isPickup) return ta('pickup.references');
     return ta(field);
   }
 

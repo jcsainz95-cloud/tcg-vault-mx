@@ -59,9 +59,6 @@ export const NAME_REJECT_LIST: ReadonlySet<string> = new Set([
 
 const NAME_PATTERN = /^[\p{L}\p{M}]+([ '-][\p{L}\p{M}]+)*$/u;
 
-/** §CONTACTO §2: caracteres que no se ven (p. ej. U+3164, U+115F) y que `\p{L}`/`\p{M}` dan por buenos. */
-const INVISIBLE_PATTERN = /\p{Default_Ignorable_Code_Point}/u;
-
 const REASON_MESSAGE: Record<NameReason, string> = {
   too_short: 'Escribe tu nombre completo: cada casilla necesita al menos 2 letras',
   too_long: 'Esta casilla admite máximo 60 caracteres',
@@ -71,10 +68,18 @@ const REASON_MESSAGE: Record<NameReason, string> = {
   repeated: 'Escribe tu nombre real, no letras repetidas',
 };
 
-/** Colapsa espacios, recorta y normaliza `’`→`'`. No-string ⇒ `''`. */
+/**
+ * §CONTACTO §2: BORRA (no rechaza) lo que no se ve (U+200B, U+3164, U+115F, U+180x, selectores de variación…), que
+ * `\p{L}`/`\p{M}` dan por bueno. Lo usan el nombre (aquí) y la dirección de `session`.
+ */
+export function stripInvisibles(s: string): string {
+  return s.replace(/\p{Default_Ignorable_Code_Point}/gu, '');
+}
+
+/** Borra invisibles, colapsa espacios, recorta y normaliza `’`→`'`. No-string ⇒ `''`. */
 export function normalizeNamePart(raw: unknown): string {
   if (typeof raw !== 'string') return '';
-  return raw.normalize('NFC').replace(/[‘’ʼ]/g, "'").replace(/\s+/g, ' ').trim();
+  return stripInvisibles(raw).normalize('NFC').replace(/[‘’ʼ]/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 /** minúsculas, sin acentos, solo letras a-z (quita dígitos y no-letras). */
@@ -103,7 +108,7 @@ export interface NameCheckFail { field: FirstLastField; reason: NameReason }
 function checkPart(value: string): NameReason | null {
   if (value.length < FIRST_LAST_MIN) return 'too_short';
   if (value.length > FIRST_LAST_MAX) return 'too_long';
-  if (!NAME_PATTERN.test(value) || INVISIBLE_PATTERN.test(value)) return 'bad_chars';
+  if (!NAME_PATTERN.test(value)) return 'bad_chars';
   // Regla 3: cuenta letras Unicode (`\p{L}`), no solo a-z («李明» es válido). La lista y la regla 5 usan a-z.
   const unicodeLetters = Array.from(value.replace(/[^\p{L}]/gu, '').toLowerCase());
   if (unicodeLetters.length < 2) return 'too_short';

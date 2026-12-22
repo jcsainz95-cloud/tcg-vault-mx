@@ -19,6 +19,7 @@ import {
 } from 'class-validator';
 import { GUEST_MAX_ITEMS } from '../guest-checkout.constants';
 import { DISCOUNT_CODE_MAX } from './orders.dto';
+import { stripInvisibles } from '../../users/person-name';
 import { ADDRESS_LIMITS, POSTAL_CODE_PATTERN } from '../../users/address-rules';
 import { AccessoryLineInput, AccessoryLinesField, CartNotEmpty, DeckPullInput, DeckPullsField } from './accessory-cart.dto';
 
@@ -79,14 +80,25 @@ export class GuestAddressInput {
   @IsOptional() @IsString() @MaxLength(ADDRESS_LIMITS.references) references?: string;
 }
 
+/** §CONTACTO §2: borra los invisibles y recorta ANTES de validar y de guardar; lo que quede vacío falla como vacío. */
+const CleanText = () => Transform(({ value }) => (typeof value === 'string' ? stripInvisibles(value).trim() : value));
+
 /**
- * §CONTACTO §3.1 — la dirección de `session` (a domicilio Y al recoger): la calle además va recortada y no vacía. Clase aparte
- * porque `quote` no cambia (no persiste nada).
+ * §CONTACTO §3.1 — la dirección de `session` (a domicilio Y al recoger): calle, colonia, ciudad y estado van limpios, y la calle
+ * es 1..200. Clase aparte porque `quote` no cambia (no persiste nada).
+ * ⚠️ Un validador declarado aquí ANULA los heredados de esa propiedad (class-validator): `line1` repite los suyos completos.
+ * Colonia, ciudad y estado solo añaden la limpieza y conservan los de `GuestAddressInput`.
  */
 export class GuestSessionAddressInput extends GuestAddressInput {
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @CleanText()
+  @IsString()
   @MinLength(1)
+  @MaxLength(ADDRESS_LIMITS.line1)
   declare line1: string;
+
+  @CleanText() declare neighborhood: string;
+  @CleanText() declare city: string;
+  @CleanText() declare state: string;
 }
 
 /**
