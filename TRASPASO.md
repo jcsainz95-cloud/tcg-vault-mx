@@ -59,8 +59,9 @@ que traer esta rama).
   corregir MV-S2 (regla HECHOS:305: medios antes de publicar; pero el lote es urgencia de dinero y hoy producción está peor).**
   **· §LECTURA-2 A: `qa` a669cf4433cc4870d = APROBADO CON OBSERVACIONES (`ca681481` en la copia; bajas L2-Q1, L2-Q2, L2-Q3 previa).
   CONTRATO ENMENDADO `3ff2ff49` en la copia del lote (13,486 B): un solo `inventario` calculándose a la vez, con o sin `cursor`; L2-13;
-  L2-Q1 y L2-Q2 entran; L2-S4 y L2-Q3 a deuda (2027-03-31). `backend` aa6395949b03c7f1a CORRIGE en FASE 1 sin base (19:27 UTC); FASE 2 con
-  Postgres cuando haya hueco (repetir la ráfaga de 40 cursores a 5,000 y 20,000 piezas); luego delta de `seguridad-lead`
+  L2-Q1 y L2-Q2 entran; L2-S4 y L2-Q3 a deuda (2027-03-31). `backend` aa6395949b03c7f1a: FASE 1 HECHA (`0ff1de18` + `86f6426c`; rojo previo
+  3/3, unitarias `lectura*`+MCP 51/51, `tsc` 0; e2e L2-13 escrito SIN ejecutar). SUBIDO `claude/lectura2-a` = `86f6426c` a las 19:28 UTC:
+  su CI (≈20:00) es la primera ejecución de L2-13. FALTA FASE 2 con Postgres cuando haya hueco (repetir la ráfaga de 40 cursores a 5,000 y 20,000 piezas); luego delta de `seguridad-lead`
   af23888c8dcbc8d79 y delta corto de `qa`. CI de `83aee691` terminó 49 verdes y 2 rojos AJENOS (`measurement-e2e (on)` y su agregado; fila `E2E-MED-LOAD`).**
   **· SPEI-PANTALLA `5ae76eb4` y `M5-VIVAS` `7d1d16d9`: CI corriendo (≈19:45). PR #209 abierta, en verde, sin comentarios (19:24 UTC).
   Chequeo propio programado ≈19:52 UTC.**
