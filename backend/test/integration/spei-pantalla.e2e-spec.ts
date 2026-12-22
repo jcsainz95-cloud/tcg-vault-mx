@@ -1,0 +1,310 @@
+/**
+ * §SPEI-PANTALLA (docs/API_CONTRACT_SPEI_PANTALLA.md §2, §4 SP-6…10, §5) — un pedido que espera transferencia NO se sustituye.
+ * Postgres REAL + app Nest REAL + Stripe SIMULADO (`TestStripeService`); nunca llaves ni cuenta reales.
+ */
+import { E2EHarness } from './helpers/e2e-app';
+import { seedE2E } from '../../prisma/seed-e2e';
+import { BovedaAccDb, Cust } from './helpers/boveda-acc-db';
+import { OrderReservationSweepJobService } from '../../src/jobs/order-reservation-sweep.service';
+import { SpeiJobsService } from '../../src/modules/payments/spei/spei-jobs.service';
+import { SpeiService } from '../../src/modules/payments/spei/spei.service';
+
+const RUN = `sp${Date.now().toString(36)}`;
+const N = Number(process.env.SPEI_RACE_N ?? 10);
+const DAY = 86_400_000;
+
+describe('E2E — §SPEI-PANTALLA: un SPEI vigente no se sustituye', () => {
+  let h: E2EHarness;
+  let fx: BovedaAccDb;
+  let seq = 0;
+
+  const code = (r: { status: number; body: any }) => `${r.status}:${r.body?.error?.code ?? ''}`;
+  const mkItem = async () => (await fx.acc.mkItem()).id;
+  const mkAcc = (stockQty = 10) => fx.acc.mkAccessory({ priceCents: 8900, stockQty });
+  const orderRow = (id: string) => h.prisma.order.findUniqueOrThrow({ where: { id } });
+  const itemStatus = async (ids: string[]) => (await h.prisma.inventoryItem.findMany({ where: { id: { in: ids } }, orderBy: { id: 'asc' } })).map((i) => i.status);
+  const pendingOf = (userId: string) => h.prisma.order.count({ where: { userId, status: 'pending' } });
+  const canceled = (pi: string | null) => h.stripe.canceledIntents.includes(pi as string);
+
+  const card = (c: Cust, items: string[], extra: Record<string, unknown> = {}) => fx.session(c.token, { inventoryItemIds: items, ...extra });
+  const spei = (c: Cust, items: string[], extra: Record<string, unknown> = {}) => card(c, items, { paymentMethod: 'spei', ...extra });
+  /** Pedido SPEI vigente de cuenta, con su fila. */
+  const speiOrder = async (c: Cust, items: string[], extra: Record<string, unknown> = {}) => {
+    const res = await spei(c, items, extra);
+    expect(res.status).toBe(201);
+    return { res, order: await orderRow(res.body.orderId) };
+  };
+
+  const guestMail = () => `speipantalla.${RUN}.${++seq}@example.com`;
+  const guest = (email: string, json: Record<string, unknown>) => fx.acc.session(json, { email });
+
+  /** «Cero escrituras y cero cancelaciones»: foto de todo lo que una sustitución tocaría. */
+  const snapshot = async () => ({
+    orders: (await h.prisma.order.findMany({ where: { id: { in: [...fx.orders, ...fx.acc.orders] } }, orderBy: { id: 'asc' }, select: { id: true, status: true, stripePaymentIntentId: true, paymentExpiresAt: true } })),
+    canceled: h.stripe.canceledIntents.length,
+    created: h.stripe.createdIntents.length,
+  });
+  const expect409 = async (res: { status: number; body: any }, order: { id: string; orderNumber: string | null; paymentExpiresAt: Date | null }) => {
+    expect(code(res)).toBe('409:PAYMENT_IN_PROGRESS');
+    expect(res.body.error.details).toEqual({ orderId: order.id, orderNumber: order.orderNumber, paymentMethod: 'spei', paymentExpiresAt: order.paymentExpiresAt!.toISOString() });
+  };
+
+  beforeAll(async () => {
+    h = await E2EHarness.create();
+    await seedE2E(h.prisma);
+    fx = new BovedaAccDb(h, RUN);
+    await fx.init();
+  });
+  beforeEach(async () => {
+    // El límite anti-abuso cuenta pendientes por IP (todas salen de 127.0.0.1): lo de la prueba anterior no cuenta.
+    await h.prisma.order.updateMany({ where: { paymentMethod: 'spei', status: 'pending' }, data: { status: 'failed', failureReason: 'canceled', failedAt: new Date() } });
+    h.stripe.speiCapabilityValue = true;
+    h.stripe.speiCreateFails = false;
+    h.stripe.cancelOutcome = 'canceled';
+    await h.prisma.configSetting.deleteMany({ where: { key: { in: ['spei_mode', 'spei_reservation_ttl_hours', 'ship_v3_enabled'] } } });
+    await h.app.get(SpeiJobsService).runProbe(new Date(Date.now() + 7 * DAY));
+    h.app.get(SpeiService).resetPublicMemo();
+  });
+  afterAll(async () => {
+    if (h) {
+      await h.prisma.speiBalanceReturn.deleteMany({});
+      await h.prisma.speiExcess.deleteMany({});
+      await h.prisma.orderNotice.deleteMany({});
+      for (const id of fx?.orders ?? []) fx.acc.orders.add(id);
+    }
+    await fx?.cleanup().catch(() => undefined);
+    await h?.close();
+  });
+
+  // ------------------------------------------------------------------------------------------------ SP-6
+  describe('SP-6 — mismas piezas (o una más, o una menos) con tarjeta ⇒ 409, nada se toca', () => {
+    it.each([
+      ['las mismas piezas', (a: string, b: string, _c: string) => [a, b]],
+      ['una pieza más', (a: string, b: string, c: string) => [a, b, c]],
+      ['una pieza menos', (a: string, _b: string, _c: string) => [a]],
+    ])('cuenta: %s', async (_n, cart) => {
+      const c = await fx.customer('6');
+      const [a, b, x] = [await mkItem(), await mkItem(), await mkItem()];
+      const { order } = await speiOrder(c, [a, b]);
+      const before = await snapshot();
+      await expect409(await card(c, cart(a, b, x)), order);
+      expect(await snapshot()).toEqual(before);
+      expect(await itemStatus([a, b])).toEqual(['reserved', 'reserved']);
+      expect(await itemStatus([x])).toEqual(['listed']);
+    });
+
+    it('invitado con token: mismas piezas con tarjeta, una más, o SPEI con otro celular ⇒ 409', async () => {
+      const em = guestMail();
+      const [a, b] = [await mkItem(), await mkItem()];
+      const first = await guest(em, { inventoryItemIds: [a], paymentMethod: 'spei' });
+      expect(first.status).toBe(201);
+      const order = await orderRow(first.body.orderId);
+      const before = await snapshot();
+      const claim = { retryOfCheckoutToken: first.body.checkoutToken };
+      await expect409(await guest(em, { inventoryItemIds: [a], ...claim }), order);
+      await expect409(await guest(em, { inventoryItemIds: [a, b], ...claim }), order);
+      const address = order.shippingAddressSnapshot as Record<string, string>;
+      await expect409(
+        await guest(em, { inventoryItemIds: [a], paymentMethod: 'spei', ...claim, shippingAddress: { line1: address.line1, neighborhood: address.neighborhood, city: address.city, state: address.state, postalCode: address.postalCode, country: 'MX', phone: '5587654321', recipientFirstName: 'Otra', recipientLastName: 'Persona' } }),
+        order,
+      );
+      expect(await snapshot()).toEqual(before);
+      expect(await itemStatus([a])).toEqual(['reserved']);
+      expect(await itemStatus([b])).toEqual(['listed']);
+    });
+
+    it('accesorios sin piezas: el mismo carrito con tarjeta (cuenta e invitado) ⇒ 409', async () => {
+      const a = await mkAcc();
+      const cart = { accessoryLines: [{ accessoryId: a.id, quantity: 2 }] };
+      const c = await fx.customer('6a');
+      const mine = await speiOrder(c, [], cart);
+      const em = guestMail();
+      const g = await guest(em, { ...cart, paymentMethod: 'spei' });
+      expect(g.status).toBe(201);
+      const before = await snapshot();
+      await expect409(await card(c, [], cart), mine.order);
+      await expect409(await guest(em, { ...cart, retryOfCheckoutToken: g.body.checkoutToken }), await orderRow(g.body.orderId));
+      expect(await snapshot()).toEqual(before);
+      expect(await fx.acc.stockOf(a.id)).toEqual({ stockQty: 10, reservedQty: 4 });
+    });
+  });
+
+  // ------------------------------------------------------------------------------------------------ SP-7
+  it('SP-7: mismo carrito con SPEI ⇒ 200 reused, misma CLABE, un solo pedido (cuenta e invitado)', async () => {
+    const c = await fx.customer('7');
+    const a = await mkItem();
+    const mine = await speiOrder(c, [a]);
+    const again = await spei(c, [a]);
+    expect([again.status, again.body.reused, again.body.orderId]).toEqual([200, true, mine.order.id]);
+    expect(again.body.payment.clabe).toBe(mine.res.body.payment.clabe);
+    expect(await pendingOf(c.user.id)).toBe(1);
+
+    const em = guestMail();
+    const b = await mkItem();
+    const g = await guest(em, { inventoryItemIds: [b], paymentMethod: 'spei' });
+    const g2 = await guest(em, { inventoryItemIds: [b], paymentMethod: 'spei', retryOfCheckoutToken: g.body.checkoutToken });
+    expect([g2.status, g2.body.reused, g2.body.orderId]).toEqual([200, true, g.body.orderId]);
+    expect(g2.body.payment.clabe).toBe(g.body.payment.clabe);
+    expect(await h.prisma.order.count({ where: { guestEmail: em } })).toBe(1);
+  });
+
+  // ------------------------------------------------------------------------------------------------ SP-8
+  describe('SP-8 — nada en común ⇒ pedido nuevo y el SPEI intacto', () => {
+    it('cartas y accesorios distintos (cuenta): 201, sin sustituidos, PI del SPEI sin cancelar', async () => {
+      const c = await fx.customer('8');
+      const [a, b] = [await mkItem(), await mkItem()];
+      const acc = await mkAcc();
+      const other = await mkAcc();
+      const mine = await speiOrder(c, [a], { accessoryLines: [{ accessoryId: acc.id, quantity: 1 }] });
+      const next = await card(c, [b], { accessoryLines: [{ accessoryId: other.id, quantity: 1 }] });
+      expect([next.status, next.body.supersededOrderIds]).toEqual([201, []]);
+      expect((await orderRow(mine.order.id)).status).toBe('pending');
+      expect(canceled(mine.order.stripePaymentIntentId)).toBe(false);
+      expect(await itemStatus([a])).toEqual(['reserved']);
+    });
+
+    it('la última unidad de un accesorio apartada por el SPEI ⇒ sin existencias, y el SPEI intacto (cuenta)', async () => {
+      const c = await fx.customer('8b');
+      const acc = await mkAcc(2);
+      const mine = await speiOrder(c, [], { accessoryLines: [{ accessoryId: acc.id, quantity: 2 }] });
+      const before = await snapshot();
+      const next = await card(c, [await mkItem()], { accessoryLines: [{ accessoryId: acc.id, quantity: 1 }] });
+      expect(next.status).toBe(409);
+      expect(next.body.error.code).toMatch(/^ACCESSORY_/);
+      expect(await snapshot()).toEqual(before);
+      expect((await orderRow(mine.order.id)).status).toBe('pending');
+      expect(await fx.acc.stockOf(acc.id)).toEqual({ stockQty: 2, reservedQty: 2 });
+    });
+
+    it('invitado con token: carrito sin nada en común (con el SPEI de piezas + accesorios) ⇒ pedido nuevo, SPEI intacto', async () => {
+      const em = guestMail();
+      const acc = await mkAcc();
+      const [a, b] = [await mkItem(), await mkItem()];
+      const g = await guest(em, { inventoryItemIds: [a], accessoryLines: [{ accessoryId: acc.id, quantity: 1 }], paymentMethod: 'spei' });
+      expect(g.status).toBe(201);
+      const next = await guest(em, { inventoryItemIds: [b], retryOfCheckoutToken: g.body.checkoutToken });
+      expect([next.status, next.body.supersededOrderIds]).toEqual([201, []]);
+      const order = await orderRow(g.body.orderId);
+      expect(order.status).toBe('pending');
+      expect(canceled(order.stripePaymentIntentId)).toBe(false);
+      expect(await fx.acc.stockOf(acc.id)).toEqual({ stockQty: 10, reservedQty: 1 });
+    });
+  });
+
+  // ------------------------------------------------------------------------------------------------ SP-9
+  it('SP-9: la tarjeta vigente se sigue sustituyendo (y con SPEI sobre ella también)', async () => {
+    const c = await fx.customer('9');
+    const [a, b] = [await mkItem(), await mkItem()];
+    const first = await card(c, [a]);
+    const second = await card(c, [a, b]);
+    expect([second.status, second.body.supersededOrderIds]).toEqual([201, [first.body.orderId]]);
+    expect(canceled(first.body.stripe.paymentIntentId)).toBe(true);
+    const third = await spei(c, [a, b]);
+    expect([third.status, third.body.supersededOrderIds]).toEqual([201, [second.body.orderId]]);
+    expect(canceled(second.body.stripe.paymentIntentId)).toBe(true);
+  });
+
+  // ------------------------------------------------------------------------------------------------ SP-10 y excepciones
+  it('SP-10: vencido ⇒ el barrido cancela y libera; la transferencia posterior deja 1 marca `late` y 0 devoluciones', async () => {
+    const c = await fx.customer('10');
+    const a = await mkItem();
+    const { order } = await speiOrder(c, [a]);
+    const past = new Date(Date.now() - 5 * 60_000);
+    await h.prisma.order.update({ where: { id: order.id }, data: { paymentExpiresAt: past } });
+    await h.prisma.inventoryItem.updateMany({ where: { reservedByOrderId: order.id }, data: { reservedUntil: past } });
+    await h.app.get(OrderReservationSweepJobService).run();
+    expect((await orderRow(order.id)).status).toBe('failed');
+    expect(canceled(order.stripePaymentIntentId)).toBe(true);
+    expect(await itemStatus([a])).toEqual(['listed']);
+    h.stripe.fundSpei(order.stripeCustomerId as string, order.totalCents);
+    await h.sendStripeWebhook({ type: 'customer_cash_balance_transaction.created', data: { object: { id: `cbt_${RUN}_${order.id}`, object: 'customer_cash_balance_transaction', type: 'funded', customer: order.stripeCustomerId, net_amount: 1 } } });
+    const where = { where: { stripeCustomerId: order.stripeCustomerId as string } };
+    expect(await h.prisma.speiExcess.findMany(where)).toMatchObject([{ reason: 'late', status: 'open', amountCents: order.totalCents }]);
+    expect(await h.prisma.speiBalanceReturn.findMany(where)).toHaveLength(0);
+  });
+
+  it('vencido y AÚN sin barrer ⇒ sustituible como hoy', async () => {
+    const c = await fx.customer('10b');
+    const a = await mkItem();
+    const { order } = await speiOrder(c, [a]);
+    const past = new Date(Date.now() - 60_000);
+    await h.prisma.order.update({ where: { id: order.id }, data: { paymentExpiresAt: past } });
+    await h.prisma.inventoryItem.updateMany({ where: { reservedByOrderId: order.id }, data: { reservedUntil: past } });
+    const next = await card(c, [a]);
+    expect([next.status, next.body.supersededOrderIds]).toEqual([201, [order.id]]);
+  });
+
+  it('§2.5: sin PI — recién creado ⇒ 409; creado hace ≥ 2 min (nunca hubo CLABE) ⇒ sustituible', async () => {
+    const c = await fx.customer('25');
+    const a = await mkItem();
+    const { order } = await speiOrder(c, [a]);
+    await h.prisma.order.update({ where: { id: order.id }, data: { stripePaymentIntentId: null } });
+    expect(code(await card(c, [a]))).toBe('409:PAYMENT_IN_PROGRESS');
+    await h.prisma.order.update({ where: { id: order.id }, data: { createdAt: new Date(Date.now() - 3 * 60_000) } });
+    const next = await card(c, [a]);
+    expect([next.status, next.body.supersededOrderIds]).toEqual([201, [order.id]]);
+  });
+
+  // ------------------------------------------------------------------------------------------------ §5 ataques
+  it(`§5 carrera: SPEI ∥ tarjeta, ${N} veces ⇒ nunca queda cancelado un SPEI con CLABE entregada`, async () => {
+    const outcomes: string[] = [];
+    let ok = 0;
+    for (let i = 0; i < N; i++) {
+      await h.prisma.order.updateMany({ where: { paymentMethod: 'spei', status: 'pending' }, data: { status: 'failed', failureReason: 'canceled', failedAt: new Date() } });
+      const c = await fx.customer('race');
+      const a = await mkItem();
+      const [s, k] = await Promise.all([spei(c, [a]), card(c, [a])]);
+      outcomes.push(`${code(s)}|${code(k)}`);
+      if (!s.body?.payment?.clabe) {
+        ok++; // no se entregó CLABE: no hay nada que proteger
+        continue;
+      }
+      const order = await orderRow(s.body.orderId);
+      if (order.status === 'pending' && !canceled(order.stripePaymentIntentId)) ok++;
+    }
+    // eslint-disable-next-line no-console
+    console.log(`[SPEI-PANTALLA RACE] ${ok}/${N} · ${outcomes.join(' · ')}`);
+    expect(ok).toBe(N);
+  });
+
+  it('§5 carrito mixto con un pedido de tarjeta propio: el 409 no cancela ningún cobro', async () => {
+    const c = await fx.customer('mix');
+    const [a, b, x] = [await mkItem(), await mkItem(), await mkItem()];
+    const mine = await speiOrder(c, [a]);
+    const other = await card(c, [b]);
+    expect([other.status, other.body.supersededOrderIds]).toEqual([201, []]);
+    const before = await snapshot();
+    await expect409(await card(c, [a, b, x]), mine.order);
+    await expect409(await spei(c, [a, b]), mine.order);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it('§5 ajenos: otro cliente, invitado sin token o con token ajeno ⇒ ITEM_UNAVAILABLE, sin datos del pedido', async () => {
+    const em = guestMail();
+    const a = await mkItem();
+    const owner = await guest(em, { inventoryItemIds: [a], paymentMethod: 'spei' });
+    const otherEmail = guestMail();
+    const foreign = await guest(otherEmail, { inventoryItemIds: [await mkItem()], paymentMethod: 'spei' });
+    const stranger = await fx.customer('aj');
+    const before = await snapshot();
+    for (const res of [
+      await card(stranger, [a]),
+      await guest(em, { inventoryItemIds: [a] }),
+      await guest(otherEmail, { inventoryItemIds: [a], retryOfCheckoutToken: foreign.body.checkoutToken }),
+      await guest(em, { inventoryItemIds: [a], retryOfCheckoutToken: foreign.body.checkoutToken }),
+    ]) {
+      expect(code(res)).toBe('409:ITEM_UNAVAILABLE');
+      expect(JSON.stringify(res.body)).not.toContain(owner.body.orderId);
+      expect(JSON.stringify(res.body)).not.toContain(owner.body.orderNumber);
+    }
+    const after = await snapshot();
+    expect([after.orders, after.canceled]).toEqual([before.orders, before.canceled]);
+  });
+
+  it('§5 acaparar: el SPEI que no se sustituye sigue contando para el tope de 3', async () => {
+    const c = await fx.customer('max');
+    for (let i = 0; i < 3; i++) await speiOrder(c, [await mkItem()]);
+    expect(code(await spei(c, [await mkItem()]))).toBe('409:SPEI_PENDING_LIMIT');
+    expect(await pendingOf(c.user.id)).toBe(3);
+  });
+});

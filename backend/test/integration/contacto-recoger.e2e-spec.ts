@@ -290,14 +290,15 @@ describe('E2E — §CONTACTO: recoger en persona con nombre, celular y direcció
       expect((await orderRow(next.body.orderId)).shippingAddressSnapshot).toMatchObject({ recipientName: NAME, phone: PHONE });
     });
 
-    it('SPEI: datos distintos ⇒ sustituye el pedido y cancela su PI', async () => {
+    it('SPEI vigente: datos distintos ⇒ 409 y el pedido queda intacto (§SPEI-PANTALLA §2 manda sobre la sustitución)', async () => {
       const body = pickupBody([await mkItem()], { email: email(), paymentMethod: 'spei' });
       const first = await session(body);
       expect(first.status).toBe(201);
       const pi = (await orderRow(first.body.orderId)).stripePaymentIntentId as string;
       const next = await session({ ...body, shippingAddress: { ...ADDRESS, phone: '5587654321' }, retryOfCheckoutToken: first.body.checkoutToken });
-      expect([next.status, next.body.supersededOrderIds]).toEqual([201, [first.body.orderId]]);
-      expect(h.stripe.canceledIntents).toContain(pi);
+      expect([next.status, next.body.error.code, next.body.error.details.orderId]).toEqual([409, 'PAYMENT_IN_PROGRESS', first.body.orderId]);
+      expect(h.stripe.canceledIntents).not.toContain(pi);
+      expect((await orderRow(first.body.orderId)).status).toBe('pending');
     });
 
     it('un reintento SIN datos no toca el pendiente', async () => {

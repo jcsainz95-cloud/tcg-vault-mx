@@ -438,17 +438,21 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       expect([...h.stripe.speiCustomers.keys()].filter((k) => k === `cus-order-${order.id}`)).toHaveLength(1);
     });
 
-    it('SPEI-4 (sustitución): cambiar de método sobre la misma reserva cancela el PI anterior y crea el nuevo', async () => {
+    it('SPEI-4 (sustitución, §SPEI-PANTALLA §2): de tarjeta a SPEI cancela el PI de tarjeta; de SPEI vigente a tarjeta ⇒ 409 y nada se toca', async () => {
       const em = email();
       const itemId = await mkItem();
-      const first = await session({ inventoryItemIds: [itemId], email: em, shippingAddress: ADDRESS, paymentMethod: 'spei' });
+      const first = await session({ inventoryItemIds: [itemId], email: em, shippingAddress: ADDRESS });
       expect(first.status).toBe(201);
-      const second = await session({ inventoryItemIds: [itemId], email: em, shippingAddress: ADDRESS, retryOfCheckoutToken: first.body.checkoutToken });
+      const second = await session({ inventoryItemIds: [itemId], email: em, shippingAddress: ADDRESS, paymentMethod: 'spei', retryOfCheckoutToken: first.body.checkoutToken });
       expect(second.status).toBe(201);
       expect(second.body.supersededOrderIds).toContain(first.body.orderId);
       expect((await orderRow(first.body.orderId)).status).toBe('failed');
-      expect(h.stripe.canceledIntents).toContain((await orderRow(first.body.orderId)).stripePaymentIntentId);
-      expect(second.body.stripe.clientSecret).toBeTruthy();
+      expect(h.stripe.canceledIntents).toContain(first.body.stripe.paymentIntentId);
+      const third = await session({ inventoryItemIds: [itemId], email: em, shippingAddress: ADDRESS, retryOfCheckoutToken: second.body.checkoutToken });
+      expect([third.status, third.body.error.code]).toEqual([409, 'PAYMENT_IN_PROGRESS']);
+      const kept = await orderRow(second.body.orderId);
+      expect(kept.status).toBe('pending');
+      expect(h.stripe.canceledIntents).not.toContain(kept.stripePaymentIntentId);
     });
 
     it('SPEI-20: el 4.º pedido SPEI pendiente del mismo correo ⇒ 409 SPEI_PENDING_LIMIT (y por IP)', async () => {

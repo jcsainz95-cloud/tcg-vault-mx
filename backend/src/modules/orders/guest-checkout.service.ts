@@ -43,6 +43,7 @@ import {
 import { supportContact } from '../mail/support-contact';
 import { DecksMetaService } from '../decks-meta/decks-meta.service';
 import { sameLooseCart } from './accessory-cart';
+import { splitLiveSpei } from './spei-live';
 import { reserveAccessories } from './accessory-stock';
 import { BoxChoice, boxSnapshotOf } from './box-fit';
 import {
@@ -592,18 +593,20 @@ export class GuestCheckoutService {
         // prueba el token) → releer por el mismo tx → decidir → escribir.
         await lockReservationGate(tx, { guestEmail });
         const now = new Date();
-        const own: OwnReservation[] = claimedOrderId
+        const ownAll: OwnReservation[] = claimedOrderId
           ? await this.ownGuestReservations(tx, dto.inventoryItemIds, claimedOrderId, now)
           : [];
         // 💰 §AC.19.4 pasos 2–3 — validaciones de accesorios y paquetes, ANTES de crear nada (409 / 422 ⇒ rollback).
-        const part = withAccessories
-          ? await sessionAccessoryPart(tx, this.decksMeta, {
-              lines: accLines,
-              pulls,
-              requestInventoryItemIds: dto.inventoryItemIds,
-              extra: own.length > 0 ? await ownAccessoryReservedOf(tx, own.map((o) => o.order.id)) : undefined,
-            })
-          : null;
+        const partWith = async (reservations: OwnReservation[]) =>
+          withAccessories
+            ? sessionAccessoryPart(tx, this.decksMeta, {
+                lines: accLines,
+                pulls,
+                requestInventoryItemIds: dto.inventoryItemIds,
+                extra: reservations.length > 0 ? await ownAccessoryReservedOf(tx, reservations.map((o) => o.order.id)) : undefined,
+              })
+            : null;
+        let part = await partWith(ownAll);
         // 💰 §ENV3: ¿rige este `shippingQuoteId` para ESTE CP, ESTE perfil de carrito y ESTE subtotal? Si no ⇒ 409 con cotización nueva.
         let sq: { feeCents: number; snapshot: object } | null = null;
         if (shipView && this.shipQuotes) {
@@ -621,22 +624,33 @@ export class GuestCheckoutService {
           sq = { feeCents: g.feeCents, snapshot: g.snapshot };
         }
         const dialsT = sq ? dialsWithQuotedFee(shipDials, sq.feeCents) : shipDials;
-        if (
-          own.length === 1 &&
-          this.orders.isReusable(own[0], dto.inventoryItemIds) &&
-          (await this.sameAccessoryCart(tx, own[0].order.id, part)) &&
-          (await sameCodeAsOrder(tx, own[0].order.id, code)) &&
+        const isSameCheckout = async (o: OwnReservation) =>
+          this.orders.isReusable(o, dto.inventoryItemIds) &&
+          (await this.sameAccessoryCart(tx, o.order.id, part)) &&
+          (await sameCodeAsOrder(tx, o.order.id, code)) &&
           // §CONTACTO §3.1: el reuso exige el MISMO nombre, celular y dirección; si no, se sustituye (el PI viejo se cancela).
-          sameGuestContact(own[0].order.shippingAddressSnapshot, addressSnapshot) &&
+          sameGuestContact(o.order.shippingAddressSnapshot, addressSnapshot) &&
           // §LAK/§SPEI: el reuso exige la MISMA forma de entrega y el MISMO método de pago (si no, se sustituye y se cancela su PI).
-          own[0].order.fulfillment === (pickup ? 'pickup_lak' : 'ship') &&
-          own[0].order.paymentMethod === (speiPrep ? 'spei' : 'card') &&
-          (pickup || sameShipQuote(own[0].order.shippingQuoteSnapshot, sq))
-        ) {
+          o.order.fulfillment === (pickup ? 'pickup_lak' : 'ship') &&
+          o.order.paymentMethod === (speiPrep ? 'spei' : 'card') &&
+          (pickup || sameShipQuote(o.order.shippingQuoteSnapshot, sq));
+        // 💰 §SPEI-PANTALLA §2: ANTES del bucle de sustitución — un SPEI vigente se reusa, da 409 (aunque cambien la entrega, el
+        // contacto o el código) o queda intacto.
+        const spei = await splitLiveSpei(ownAll, {
+          cartIds: dto.inventoryItemIds,
+          now,
+          isSameCheckout,
+          hasSameAccessories: (o) => this.sameAccessoryCart(tx, o.order.id, part),
+        });
+        const own = spei.replaceable;
+        const reuse = spei.reuse ?? (own.length === 1 && (await isSameCheckout(own[0])) ? own[0] : null);
+        if (reuse) {
           // `renewReservation` renueva piezas y renglones de accesorio (§AC.6 (3)).
-          const reservedUntil = await this.orders.renewReservation(tx, own[0].order.id, now);
-          return { kind: 'reused', order: own[0].order, reservedUntil, part };
+          const reservedUntil = await this.orders.renewReservation(tx, reuse.order.id, now);
+          return { kind: 'reused', order: reuse.order, reservedUntil, part };
         }
+        // §2.3: lo apartado por un SPEI que se queda NO cuenta como disponible.
+        if (own.length < ownAll.length) part = await partWith(own);
         const supersededOrderIds: string[] = [];
         for (const o of own) {
           await this.orders.supersedeOwnOrder(tx, o);
