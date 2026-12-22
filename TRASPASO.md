@@ -8,14 +8,16 @@ Eres el **orquestador** de TCG HUNT. Manual: `CLAUDE.md`. Al arrancar: `git stat
 que traer esta rama).
 
 ## 1 · Abierto ahora
-- **§BOVEDA-DIRECCION EN CONSTRUCCIÓN (dueño 2026-12-21, HECHOS:597).** Comprar a bóveda exigirá una dirección
+- **§BOVEDA-DIRECCION CONSTRUIDO, EN COMPUERTAS (dueño 2026-12-21, HECHOS:597).** Comprar a bóveda exigirá una dirección
   completa guardada: `docs/API_CONTRACT_BOVEDA_DIRECCION.md` (BD-1..10; `POST /checkout/session` ⇒ 422
-  `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). `backend` y `frontend` lanzados en
-  paralelo el 2026-12-22 06:12 UTC sobre `4ccc28e2`. **`frontend` terminó: `0720d1ae`** (17 archivos; vitest 7842 +
-  13 saltadas, 18 pruebas nuevas; NO MEDIDO contra servidor real). **`backend` sigue** (cambios sin commitear en
-  `backend/`). Al terminar: `git status`/`git log`, luego `qa` y `seguridad-lead` en paralelo (zona `orders`), y
-  PR propia a `production`. Para las compuertas: la libreta no trae fecha, así que la pantalla toma «la última de
-  la lista» como candidata (el contrato dice «la más reciente»): comprobar que coincide con el servidor. Rigen por defecto las dos respuestas
+  `ADDRESS_REQUIRED`, sin migración; back y front en la misma publicación). Construido sobre `4ccc28e2`: **`backend` `94413dc1`** (25 archivos;
+  unitaria 11995/11995, `boveda-direccion.e2e-spec.ts` 22/22; integración completa NO MEDIDA) y **`frontend`
+  `0720d1ae`** (17 archivos; vitest 7842 + 13 saltadas; NO MEDIDO contra servidor real). Orquestador: unitaria nueva
+  11/11 y pantalla nueva 18/18. **`qa` y `seguridad-lead` midiendo en paralelo desde el 2026-12-22 07:02 UTC**
+  (carpetas propias `qa-boveda/` y `seg-boveda/` del scratchpad): **nadie construye encima hasta sus veredictos.**
+  Al volver: `git status`/`git log`; hallazgos al rol dueño; con ambos aprobados, PR propia a `production` con las
+  cuatro secciones + `subscribe_pr_activity`. Para `arquitecto` (menor): el contrato §2 dice «400» para
+  `pickup_lak` con cuenta y el servidor responde 422 desde antes. Rigen por defecto las dos respuestas
   recomendadas de su §9 («no» a conservar la dirección borrada; «no» a pedirla al entrar): el dueño no contestó.
 - **§CONTACTO (dueño 2026-12-22, HECHOS:601-602): CONTRATO LISTO `7c1db03c`, sin construir.** Un invitado que elige
   «Recoger en persona» solo deja su correo (así se diseñó §LAK) y el dueño no puede coordinar. Decidió: **WhatsApp
