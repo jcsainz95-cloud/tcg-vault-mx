@@ -35,36 +35,33 @@ que traer esta rama).
   contra Postgres propio: BI-1, 2, 4, 5, 8, 9, 10, 11, 12; aún sin ejecutar) cuando acaben las compuertas de LECTURA, con lo que ratifique el
   `arquitecto` sobre sus tres dudas (fecha y precio de la columna `Pedidos`, «Dada de alta por», tope `NO_ENUM_POR_RUTA` 172→176; pedido a
   las 18:40 UTC). **
-  **REPARTO A LAS 19:25 UTC (qué corre y dónde):**
-  **· §BITACORA, panel LISTO: `frontend` `6422ed9f` en su copia (reintento ante `429 EXPORT_BUSY`, lee `error.code` y `Retry-After`; toca
-  `lib/api-client.ts`; rojo previo 8/9, 163/163). Falta `backend`; luego fusionar la copia del panel en la del lote.**
-  **· §BITACORA: contrato enmendado `ddf10346` (8,157 B): una descarga a la vez (`429 EXPORT_BUSY` + `Retry-After: 10`), tope sobre todo lo
-  cargado, BI-13..BI-15, BI-8 con IP rotada; entran BI-S2, BI-Q1, BI-Q2; deuda BI-S3 y censo `IVA-12(b)`. Copia del lote = `5470780f`
-  (fusioné notas). `backend` a722f15d8fd106dfd CORRIGE con base propia (59000-59999) en la copia del lote; `frontend` a039210b7ce39a75f añade
-  el reintento ante `EXPORT_BUSY` en SU copia (`agent-a039210b7ce39a75f`, adelantada por mí a `5470780f`). AL VOLVER LOS DOS: fusionar la
-  copia del panel en la del lote, subir `claude/bitacora-lote1` (el CI de `21e39a41` iba 48 verdes y 2 en curso a las 19:24), y lanzar `qa`
-  (1.ª pasada) ∥ delta de `seguridad-lead` a0b003945dfde3634.**
-  **· `M5-VIVAS`: `seguridad-lead` a3be26a8b69ac61de = SEGURIDAD APROBADO, CALIDAD APROBADO CON OBSERVACIONES (`b84cc54f` en la copia, sin
-  subir). MV-S2 MEDIO «no bloquea» (frontend + arquitecto, 2027-01-31): un detalle por cada `aceptada` y se repiten en cada acción; pasadas
-  300/min hay 429 en las fichas (no en la lista ni en «Por pagar»). Bajos MV-S1 (empate de `createdAt`, backend), MV-S3 (alta+baja durante
-  la lectura, backend), MV-S4 y MV-S5 (frontend). `qa` a549550e036c18b3e EN CURSO con pila real (le pasé las dos mediciones que pide
-  seguridad). REGLA DE MV-S2 ESCRITA Y COMMITEADA (`arquitecto` afa1ffedf4f68a871; `docs/API_CONTRACT_M5_VIVAS.md` 3,600 B, regla 8, MV-10,
-  MV-11): pintar «Con el vendedor» NO pide detalles; botón «Opciones de guía» / «Label options» que lo pide, una ficha abierta a la vez; del
-  detalle solo `inboundLabelOptions` y `labelAlert.canRelease` (hoy `{...req, ...detail.data}` pisa la fila). CAMBIA EL FLUJO DEL DUEÑO (un
-  clic más por solicitud que necesita guía): PREGUNTADO al dueño a las 19:28 UTC si lo acepta («Acepto el clic» / «Que salgan solas»). SIN
-  RESPUESTA cuando acabe `qa` ⇒ se aplica la regla 8 (HECHOS:305) y se dice en la PR. Si responde «Que salgan solas»: `arquitecto` cambia la
-  regla a carga automática acotada (p. ej. solo fichas visibles y, tras una acción, solo la afectada). NO fusionar notas en la copia del lote
-  hasta que acabe `qa`. Instrucción lista para `frontend` en el informe del arquitecto (regla 8, MV-10, MV-11, dos pruebas de MV-S4). AL VOLVER `qa`: `frontend`
-  ab6781cd8764b7b0b corrige MV-S2 y lo que salga, y deltas; decidir con el dueño si se publica antes o después de
-  corregir MV-S2 (regla HECHOS:305: medios antes de publicar; pero el lote es urgencia de dinero y hoy producción está peor).**
-  **· §LECTURA-2 A: `qa` a669cf4433cc4870d = APROBADO CON OBSERVACIONES (`ca681481` en la copia; bajas L2-Q1, L2-Q2, L2-Q3 previa).
-  CONTRATO ENMENDADO `3ff2ff49` en la copia del lote (13,486 B): un solo `inventario` calculándose a la vez, con o sin `cursor`; L2-13;
-  L2-Q1 y L2-Q2 entran; L2-S4 y L2-Q3 a deuda (2027-03-31). `backend` aa6395949b03c7f1a: FASE 1 HECHA (`0ff1de18` + `86f6426c`; rojo previo
-  3/3, unitarias `lectura*`+MCP 51/51, `tsc` 0; e2e L2-13 escrito SIN ejecutar). SUBIDO `claude/lectura2-a` = `86f6426c` a las 19:28 UTC:
-  su CI (≈20:00) es la primera ejecución de L2-13. FALTA FASE 2 con Postgres cuando haya hueco (repetir la ráfaga de 40 cursores a 5,000 y 20,000 piezas); luego delta de `seguridad-lead`
-  af23888c8dcbc8d79 y delta corto de `qa`. CI de `83aee691` terminó 49 verdes y 2 rojos AJENOS (`measurement-e2e (on)` y su agregado; fila `E2E-MED-LOAD`).**
-  **· SPEI-PANTALLA `5ae76eb4` y `M5-VIVAS` `7d1d16d9`: CI corriendo (≈19:45). PR #209 abierta, en verde, sin comentarios (19:24 UTC).
-  Chequeo propio programado ≈19:52 UTC.**
+  **REPARTO A LAS 19:46 UTC (qué corre y dónde; sustituye al de las 19:25):**
+  **· `M5-VIVAS` (urgencia de dinero): las DOS compuertas aprobaron `7d1d16d9`: `seguridad-lead` a3be26a8b69ac61de (`b84cc54f`) y `qa`
+  a549550e036c18b3e (`562e75ec`, APROBADO CON OBSERVACIONES, pila real: MV-1…6, 8, 9 cumplen; 230 vivas en 3 páginas = SQL; 34/34
+  importes). MV-Q1 MEDIA = MV-S2 (130 `aceptada` = 130 `GET :id`; tras 2 acciones 89 fichas en 429; con 310, 10 al abrir). Bajos a deuda:
+  MV-Q2 = MV-S3 (alta + cierre entre páginas, 2/2 sin aviso: incumple la letra de MV-7; backend, 2027-01-31), MV-Q3 (129 fichas = 56k px
+  de alto), MV-Q4 (el aviso de lista cambiada no trae botón; el contrato solo pide el texto), MV-S5. MV-S1 no reproducido (0/30). CI de
+  `7d1d16d9` ROJO (48 verdes; `frontend` y su agregado): `src/types/sell-request-status.test.ts` marca la lista literal de estados de
+  `M5View.vivas.test.tsx:121-122` (defecto de la entrega: nadie corrió la suite completa; desde ahora se exige antes de entregar). Copia =
+  `b1aa697d` (fusioné notas: trae la regla 8 de `22f92f76`). `frontend` ab6781cd8764b7b0b CORRIGE desde las 19:45: (A) el censo, (B) regla
+  8 + MV-10 + MV-11 + dos pruebas de MV-S4, adaptar e2e, vitest COMPLETO. El dueño NO respondió al clic extra (preguntado 19:28): se
+  aplica la regla 8 como se le avisó; decirlo en la PR y que se puede cambiar en un lote siguiente. AL VOLVER: mis medidas, delta de `qa`
+  (pila real: MV-10 con 130 `aceptada`) y de `seguridad-lead`, subir, CI, y PR cuando la #209 se fusione. Borrar al final las
+  `node_modules` (backend y frontend) de esa copia.**
+  **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
+  19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
+  `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
+  `6422ed9f`). Uní el panel en la copia del lote: `306a6a76`, SUBIDO a `claude/bitacora-lote1` a las 19:44 UTC (el CI de `21e39a41` acabó
+  51/51 verde). COMPUERTAS EN CURSO desde las 19:45 sobre `306a6a76`, las dos en la copia del lote: `qa` a0d93fcd67d0e08f1 (1.ª pasada,
+  pila real, puertos 58000-58999, `/var/tmp/qa-bitacora-pg`; copia `frontend/node_modules`, las borro yo al final) y delta de
+  `seguridad-lead` a0b003945dfde3634 (59000-59999, `/var/tmp/seg-bitacora-pg`; le pedí medir si el turno se puede retener con un cliente
+  que no lee, y juzgar que cada `EXPORT_BUSY` cuenta en el 5/min). PR después de M5-VIVAS.**
+  **· §LECTURA-2 A: contrato enmendado `3ff2ff49`; `backend` aa6395949b03c7f1a FASE 1 hecha (`0ff1de18` + `86f6426c`; e2e L2-13 escrito
+  SIN ejecutar); `claude/lectura2-a` = `86f6426c` subida 19:28 UTC (su CI es la primera ejecución de L2-13). FALTA FASE 2 con Postgres
+  (57000-57999) cuando se libere un hueco pesado: ráfaga de 40 cursores a 5,000 y 20,000 piezas; luego delta de `seguridad-lead`
+  af23888c8dcbc8d79 y delta corto de `qa` a669cf4433cc4870d. El CI de `83aee691` acabó 49 verdes y 2 rojos AJENOS (`E2E-MED-LOAD`).**
+  **· SPEI-PANTALLA `5ae76eb4`: CI por mirar; compuertas (`payments`) cuando haya hueco. PR #209: abierta, limpia, 0 comentarios (19:43
+  UTC). Huecos pesados: los dos ocupados por las compuertas de §BITACORA.**
   **§BITACORA, 19:21 UTC: `seguridad-lead` a0b003945dfde3634 sobre `21e39a41` = SEGURIDAD APROBADO CON CONDICIONES, CALIDAD APROBADO CON
   OBSERVACIONES (commit `a9f1fc7c` en la copia, STATUS 135 líneas, SIN SUBIR para no cancelar el CI de `21e39a41`, que iba 47 verdes y 3 en
   curso a las 19:19). BI-S1 MEDIO (backend): sin tope de descargas a la vez (20,000 piezas: memoria 192 → 514/925/1,402/2,118 MB con
