@@ -114,13 +114,12 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-22 · §BITACORA lote 1 (`API_CONTRACT_BITACORA.md`), FASE 2 con base propia · rama `claude/bitacora-lote1`, commits sin push · pendiente qa + seguridad-lead
-- `GET /api/v1/admin/reports/inventory-log.csv` en `backend/src/modules/admin/inventory-log/`; código nuevo `EXPORT_TOO_LARGE`; sin cambio de esquema ni migraciones.
-- Medido: unit completa 692 suites 12059/12059; integración `inventory-log` 13/13 y `enum-query-axes` (1188/1188 juntas); `tsc` 0; eslint de lo tocado 0.
-- Ablaciones de integración en rojo 11/11 (BI-1, 2, 4, 5 x2, 8 x2, 9, 10, 11, 12) más la del censo de `@Query`.
-- BI-9 con 20,000 piezas distintas (servidor compilado, carga ~6 en 4 CPU): 1.8 a 2.2 s, 6.1 MB de archivo, memoria 206 MB en reposo ⇒ pico 667 MB (3 descargas). NO MEDIDO: memoria disponible en Railway.
-- Para `seguridad-lead`: el censo `IVA-12(b)` marcó la etiqueta `+ IVA`; ahora compara contra `IVA_INCLUSIVE` (solo presentación; el censo no se tocó).
-- NO MEDIDO: Excel real, Stripe, volumen real de producción.
+## Backend (backend) — 2026-12-22 · §BITACORA lote 1, corrección de BI-S1/S2/Q1/Q2 (`32785373`) · rama `claude/bitacora-lote1`, sin push · pendiente re-medición de qa + seguridad-lead
+- Una descarga a la vez por proceso (`429 EXPORT_BUSY`, `Retry-After: 10`); tope de 20,000 en filas, líneas de pedido y de envío antes de leer; con fechas solo el primer movimiento por pieza (`DISTINCT ON`); control y años fuera de 2000–2099 ⇒ 400; IVA por `ivaIsIncluded`. CORS ya exponía `Retry-After` (atado en `cors.spec.ts`).
+- Medido: unit 692 suites 12065/12065; `inventory-log.e2e` 19/19, con `enum-query-axes` 1194/1194; `tsc` 0; eslint 0. Rojo previo unit 6/42, e2e 6/19 (BI-8 y el resto, por ablación).
+- 20,000 piezas, 5.8–6.1 MB (antes ⇒ después): pico 1 descarga 509 ⇒ 495 MB; 5 a la vez 1009 ⇒ 524; 20 a la vez 1881 ⇒ 484; `GET` público máx 0.51/5.23/17.66 s ⇒ 0.44/0.47/0.67 s; con 200,000 movimientos fuera del rango 839 MB, 4.7 s ⇒ 511 MB, 2.1 s.
+- Observación: cada `429 EXPORT_BUSY` cuenta en el límite de 5/min (un clic con 3 reintentos gasta 4). Un cliente que no termina de recibir retiene el turno hasta cerrar (NO MEDIDO).
+- Deuda que no entró: BI-S3 (`csvTextCell`) y ampliar el censo `IVA-12(b)`. NO MEDIDO: memoria disponible en Railway, Excel real, navegador, CI.
 
 ## Frontend (frontend) — 2026-12-22 · §BITACORA lote 1, fase 1 (`API_CONTRACT_BITACORA.md` §4) · copia aislada sobre `6013d6d1`, sin push · pendiente backend + qa + seguridad-lead
 - Reportes › Inventario: tarjeta «Historial de piezas» (`PieceHistoryCard`); detalle de pieza: «Descargar historial de esta pieza»; ambos solo súper-admin. Cliente `lib/api/inventory-log.ts` (blob, conserva el BOM; nombre del servidor o `historial-piezas_<from|inicio>_<to|hoy>.csv`). El mock entrega solo encabezados.
