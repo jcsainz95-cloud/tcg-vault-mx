@@ -60,6 +60,11 @@ que traer esta rama).
   **· CI a las 20:05 UTC: `claude/lectura2-a` `86f6426c` = 51/51 VERDE (primera ejecución de L2-13 incluida); `claude/spei-pantalla`
   `5ae76eb4` = 51/51 VERDE; `claude/bitacora-lote1` `306a6a76` = 47 verdes y 3 en curso. PR #209 abierta, limpia, 0 comentarios (19:53).
   Chequeo propio `trig_0153apcRxdyj8tzdUCohncfX` a las 20:27 UTC.**
+  **· §BITACORA, 20:15 UTC: `qa` a0d93fcd67d0e08f1 = APROBADO CON OBSERVACIONES sobre `306a6a76` (`3698fb80` en la copia del lote, STATUS
+  141 líneas, sin subir). Única condición BI-Q3 = publicar M5-VIVAS antes (ya era el orden). Bajos BI-Q4…BI-Q7 a deuda (fila
+  `BITACORA-DESCARGA`). Dejó `frontend/node_modules` en la copia del lote (las borro yo al cerrar). Sigue midiendo el delta de
+  `seguridad-lead` a0b003945dfde3634 (hueco pesado 2). HUECO PESADO 1: `backend` aa6395949b03c7f1a, FASE 2 de §LECTURA-2 A desde las 20:15
+  (`/var/tmp/be-lectura-pg`, puertos 57000-57999).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
@@ -384,6 +389,8 @@ Preguntado el 2026-12-20 y sin respuesta: ¿apagó él el cobro de envío por c�
 Hallazgo aparte ya dicho al dueño: el freno de peticiones puede frenar a clientes legítimos (PENDIENTES `FRENO-MEM-RELOJES`).
 
 ## 5 · Mecánica aprendida
+- **Nombre de la pantalla M5 (medido 2026-12-22, `frontend/messages/es.json:2477` y `:4426`):** en el menú del dueño se llama «Solicitudes
+  de venta», NO «Compras a clientes» (así la llaman los contratos). Al dueño y en las PR se le dice «Solicitudes de venta».
 - **PR abierta (lecciones de la 208, HECHOS:606-607 y 610):** con la PR en verde NO se commitea nada en su rama, ni notas (todo commit hay que
   subirlo y cada push reinicia las 103 revisiones; lo que haya que anotar espera a la fusión). Solo despiertan las revisiones rojas: el verde hay
   que medirlo (una pasada ≈28 min). Si un lote cambia una guarda de `POST /checkout/session`, `backend` corre TODAS las suites que la llaman
