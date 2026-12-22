@@ -127,6 +127,7 @@ import {
   GuardedItem,
   inActiveWithdrawalError,
 } from './item-location.rules';
+import { readPieceHistory } from '../admin/inventory-log/piece-history';
 
 /** `P-84` · clase **E** (§4.37): los tres ejes de enum de `GET /admin/inventory/items`, DERIVADOS
  * del schema — ni una lista escrita a mano. */
@@ -3499,7 +3500,8 @@ export class InventoryService {
 
   /**
    * §BUSCADOR-CARTAS (folio): `GET /admin/inventory/by-folio/:folio` — pieza por FOLIO exacto (`INV-000123`, sin distinguir
-   * mayúsculas). Lectura, sin precios. Dueño = `ownerType` (+ `ownerUserId` solo súper-admin: es id, no dato personal); la
+   * mayúsculas). Lectura, sin precios; suma origen e historial (§FOLIO-FICHA).
+   * Dueño = `ownerType` (+ `ownerUserId` solo súper-admin: es id, no dato personal); la
    * ubicación y la carta (con set y clave) viajan para identificarla. 400 si no tiene forma de folio; 404 si no existe.
    */
   async getItemByFolio(raw: string, role: Role) {
@@ -3534,6 +3536,8 @@ export class InventoryService {
         imageSmallUrl: display.imageSmallUrl ?? null,
         imageUrl: display.isSealed ? (display.imageSmallUrl ?? null) : (item.card.imageLargeUrl ?? display.imageSmallUrl ?? null),
       },
+      // §FOLIO-FICHA: `origin` e `history` (lista blanca; `createdBy`/`by` solo súper-admin).
+      ...(await readPieceHistory(this.prisma, item, role)),
     };
   }
 
