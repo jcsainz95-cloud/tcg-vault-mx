@@ -16,7 +16,8 @@ que traer esta rama).
   en su copia → subir como `claude/m5-vivas` → CI → `qa` + `seguridad-lead` (zona `buylist`; cuando haya hueco pesado) → PR propia ANTES
   que §BITACORA. El mismo commit ajustó §BITACORA: BI-2 depende de M5-VIVAS, el botón de descarga entra también en la ficha de «Buscar por
   folio», tres avisos ratificados y 92 días con ambos extremos (avisados `frontend` a039210b7ce39a75f, reanudado, y `backend`).
-  §BITACORA: `frontend` `bc3fa3cf` HECHO en fase 1 (copia `.claude/worktrees/agent-a039210b7ce39a75f`; 13 archivos; rojo previo 24/26;
+  §BITACORA: `frontend` `bc3fa3cf` + `71f23348` (botón también en la ficha de «Buscar por folio»; rojo previo 4/7; focalizado 104/104)
+  HECHO en fase 1 (copia `.claude/worktrees/agent-a039210b7ce39a75f`; rojo previo 24/26 en el primer commit;
   BI-2 no cumple hasta `M5-VIVAS`; añadió tres avisos de validación y cuenta 92 días con ambos extremos: lo ratifica el `arquitecto`);
   `backend` a722f15d8fd106dfd sigue en fase 1.**
 - **URGENTE, DOBLE VENTA DEL CHESPIN (dueño 2026-12-22 ≈17:57 UTC, HECHOS:614; PENDIENTES `INV-CHESPIN-2`):** el Chespin 058 (ME: Mega Evolution
