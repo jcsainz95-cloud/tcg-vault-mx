@@ -24,6 +24,16 @@ que traer esta rama).
   contra Postgres propio: BI-1, 2, 4, 5, 8, 9, 10, 11, 12; aún sin ejecutar) cuando acaben las compuertas de LECTURA, con lo que ratifique el
   `arquitecto` sobre sus tres dudas (fecha y precio de la columna `Pedidos`, «Dada de alta por», tope `NO_ENUM_POR_RUTA` 172→176; pedido a
   las 18:40 UTC). **
+  **§BITACORA, 19:07 UTC: FASE 2 de `backend` HECHA (`9c5b4ed9` + `21e39a41` sobre `f3d2a664`): con Postgres y Redis propios, unit 12059/12059,
+  `inventory-log.e2e` 13/13, ablaciones 11/11 rojas, 20,000 piezas en 1.8–2.2 s (pico de memoria 499–667 MB), 20,001 ⇒ 422. SUBIDO
+  `claude/bitacora-lote1` = `21e39a41` a las 19:04 UTC (el CI de `f3d2a664` iba 44 verdes y 1 rojo esperado, `backend`, ya corregido; se
+  canceló con el push). CI de `21e39a41` ≈19:35 UTC: MIRARLO. COMPUERTA EN CURSO: `seguridad-lead` a0b003945dfde3634 (desde 19:06 UTC, en la
+  copia del lote, puertos 57000-57999, `/var/tmp/seg-bitacora-pg`); debe juzgar la desviación del censo `IVA-12(b)`. FALTA `qa` (cuando acabe
+  `qa` de LECTURA; la copia NO tiene `frontend/node_modules`: copiarlos con `cp -a`). Nadie construye encima de esa copia mientras miden.**
+  **SPEI-PANTALLA, 19:07 UTC: CI de `0cb248da` ROJO por 1 prueba (49 verdes; `frontend-e2e` y su agregado `e2e-ok`): `e2e/spei-cuenta.spec.ts:53`
+  falla 3/3 en `:68` (a 390 px no encuentra el enlace «Ver datos para transferir» en la lista de pedidos). DEVUELTO a `frontend`
+  a34133f5f450045e0 (19:06 UTC): decidir si es defecto de pantalla en celular o selector de la prueba. AL VOLVER: verificar, subir, CI, y
+  entonces compuertas (zona `payments`).**
   **§BITACORA, AL DÍA (18:43 UTC): contrato cerrado (`bf8390bd` + línea de visibilidad; 8,123 B): fecha de PAGO y precio cobrado en la
   columna `Pedidos`. `backend` `813f5f83` (unitarias 36/36). LOTE UNIDO por mí en la copia de `backend`
   (`.claude/worktrees/agent-a722f15d8fd106dfd`): fusiones limpias `24cc7a67` (rama de notas) y `f3d2a664` (panel `71f23348`); censo y tope de
