@@ -88,4 +88,4 @@ Excepción a la regla AUTO (costo para el dueño): al año el token caduca y hay
 - **seguridad-lead / qa**: LEC-4, 5, 7, 8, 9, 13 y la paridad LEC-10 con datos reales de producción en solo lectura.
 
 ## 10. Preguntas abiertas
-Ninguna bloquea. Por defecto se construye lo escrito. (1) ¿El dueño quiere después más lecturas (inventario, buylist)? Cada una sería otra ruta con su propia paridad y su propio alcance de datos; no entra aquí.
+Ninguna bloquea. Las lecturas nuevas (inventario, compras y demás) viven en `API_CONTRACT_LECTURA_2.md`, cada una con su paridad y su alcance de datos.
