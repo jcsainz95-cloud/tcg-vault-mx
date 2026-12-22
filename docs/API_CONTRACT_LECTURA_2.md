@@ -25,7 +25,7 @@ Extiende `API_CONTRACT_LECTURA.md` (LEC) y `API_CONTRACT_LECTURA_MCP.md` (LMCP);
 `cardProductId` cuenta solo si es liga, patrón, promo o Deck Exclusive (otro = sin él). Solo artículos con ≥ 1 pieza: **lo agotado no sale**; para reponerlo, lotes B y C.
 
 ## 4. Entrada
-`inputSchema` cerrado (`additionalProperties:false`; el validador gana `boolean`). En REST, los mismos nombres, un valor cada uno (LEC-S4).
+`inputSchema` cerrado (`additionalProperties:false`; el validador gana `boolean`). En REST, los mismos nombres, un valor cada uno (LEC-S4). En la `description` de `inventario`, tras «null = no se sabe.», textual: «`costo.totalCents` y `costoCents` llevan IVA; `netoCents` y `costoNetoCents`, no. `porPagarBoveda` ya va dentro de `apartado` (y `apartadasPorPagarBoveda` dentro de `apartadas`): no lo sumes otra vez.»
 
 | Parámetro | Valores (omisión) | Efecto |
 |---|---|---|
@@ -54,7 +54,7 @@ Extiende `API_CONTRACT_LECTURA.md` (LEC) y `API_CONTRACT_LECTURA_MCP.md` (LMCP);
 **`totales`** = `{disponible, apartado}`, cada uno `{piezas, costoCents, costoNetoCents, ventaCents, mercadoCents, piezasSinCosto, piezasSinPrecio, piezasSinMercado}`; `apartado` añade `porPagarBoveda {piezas, costoCents, mercadoCents}`. Cubren **todo lo que pasa los filtros**, no solo la página; sin filtros = toda la tienda. Viajan **solo en la primera página** (sin `cursor`); después `null`.
 
 ## 6. Rendimiento y tamaño
-Base de producción: se lee **solo** `status ∈ {in_stock, listed, reserved}` (índice `status`), nunca el histórico vendido; una lectura ligera para agrupar, filtrar y ordenar; precio y mercado en lotes de ≤ 500 piezas (todo en la 1.ª página, solo la página después). Sin N+1 ni tope de piezas. **Una sola 1.ª página calculándose a la vez** (protege el checkout): las demás esperan su turno ≤ 10 s sin leer nada; si no llega, `429 RATE_LIMITED` + `Retry-After: 5`, `details.retryAfterSeconds:5` (MCP: `isError`). Con `cursor` no hay turno. MCP ≤ 200 KB (`MCP_MAX_RESULT_BYTES`), si no `isError` pidiendo `limit` menor; REST sin tope de bytes (`limit` ≤ 100): aceptado.
+Base de producción: se lee **solo** `status ∈ {in_stock, listed, reserved}` (índice `status`), nunca el histórico vendido; una lectura ligera para agrupar, filtrar y ordenar; precio y mercado en lotes de ≤ 500 piezas (todo en la 1.ª página, solo la página después). Sin N+1 ni tope de piezas. **Un solo `inventario` calculándose a la vez por proceso, con o sin `cursor`** (protege el checkout): los demás esperan su turno ≤ 10 s sin leer inventario; si no llega, `429 RATE_LIMITED` + `Retry-After: 5`, `details.retryAfterSeconds:5` (MCP: `isError`). Un cursor inválido da `400` sin esperar turno. MCP ≤ 200 KB (`MCP_MAX_RESULT_BYTES`), si no `isError` pidiendo `limit` menor; REST sin tope de bytes (`limit` ≤ 100): aceptado.
 
 ## 7. (g) `mas_vendido` devuelve 10 aunque se pida 50
 `report()` acepta un tope interno opcional (def. 10, sin parámetro HTTP) y `masVendido` le pasa su `limit`; panel y `ventas` siguen en 10.
@@ -72,18 +72,19 @@ Base de producción: se lee **solo** `status ∈ {in_stock, listed, reserved}` (
 | L2-8 | Días: pieza creada 23:30 (CDMX) cuenta desde ese día; `diasMin` incluye el borde |
 | L2-9 | 0 datos personales con pedidos, invitado y bóveda sembrados (correo, nombre, dirección, teléfono, ids de pedido/cliente, `folio`, `certNumber`, ubicación): 0 apariciones; claves ≡ `lectura-keys.json` |
 | L2-10 | Con 5 000 piezas sembradas la 1.ª página responde en < 10 s y las consultas crecen por lote, no por pieza; 0 filas nuevas o cambiadas fuera de `lastUsedAt`/`AuditLog` |
-| L2-11 | 5 000 piezas, 8 primeras páginas simultáneas: nunca > 1 preciando; cada una `200` o el `429` de §6, 0 errores 500. Espera forzada a 0 ⇒ la 2.ª `429`; liberado el turno (también si la 1.ª falló) ⇒ `200`; con `cursor` no espera |
+| L2-11 | 5 000 piezas, 8 primeras páginas simultáneas: nunca > 1 preciando; cada una `200` o el `429` de §6, 0 errores 500. Espera forzada a 0 ⇒ la 2.ª `429`; liberado el turno (también si la 1.ª falló) ⇒ `200` |
 | L2-12 | `texto` = `pokemon`, `POKÉMON` o `Pokémon` ⇒ las mismas filas, por nombre y por set |
+| L2-13 | e2e: el mismo `cursor` 40 veces a la vez (5 000 piezas) ⇒ nunca > 1 leyendo inventario; cada una `200` o el `429` de §6, 0 `5xx`. Espera 0 ⇒ la 2.ª `429`; cursor inválido ⇒ `400` sin turno |
 
-**Candados ampliados a propósito:** `inventario` en `fixtures/lectura-keys.json` (revisa `seguridad-lead`; la compara L2-9, LEC-9 solo la conserva), 4.ª herramienta en `lectura-mcp-tools.json` y `lectura-mcp.spec.ts`, y los ejes de §4 en `enum-query-axes`/`query-axis-cross`.
-
-**Ataques (`seguridad-lead`):** colar piezas de clientes o vendidas; cursor forjado; `texto` hostil; 120 primeras páginas/hora; escrituras o encolados en `salesFor`/`valuePieces`; `texto`, cursor o resultados en logs; `marketing-reader` y JWT ⇒ `401`.
+**Candados ampliados:** `lectura-keys.json` (lo revisa `seguridad-lead`), `lectura-mcp-tools.json`, `lectura-mcp.spec.ts`, `enum-query-axes`/`query-axis-cross`.
 
 ## 9. Tareas, dueño y regla AUTO
-- **backend:** §1-§7, L2-1..12; turno en `lectura-inventario.service.ts:68-82`; `texto` con `tcgFold` (`card-fuzzy.ts:8`) solo en el filtro, no en el orden. No toca `orders`/`payments`.
-- **frontend (mínimo):** `'inventario'` en `ROUTE_KEYS` (`LecturaAccessSection.tsx:26`), etiqueta es/en y, en el texto de la sección, sumar inventario.
+- **backend:** §1-§7, L2-1..13 (L2-1 limpia su siembra aunque falle); no toca `orders`/`payments`.
+- **frontend:** `'inventario'` en `ROUTE_KEYS`, etiqueta es/en y texto de la sección.
+- **Deuda (caduca 2027-03-31):** L2-S4, dos productos con el mismo texto dan filas gemelas (los totales cuadran; arreglo: sufijo `#productId` solo si chocan); L2-Q3, `LecturaAccessSection.tsx:83-84` desborda a 390 px.
 - **devops:** nada.
-- **Dueño tras publicar:** preguntar a Claude por el inventario; si no aparece, reconectar el conector.- **AUTO:** (a) bajo demanda, sin job; (b) `GET` idempotente, ante `429` se espera `Retry-After`; (c) sin costo, sin precio o frenado se marca y no suma, sin lista de pendientes para nadie; (d) sets y cartas nuevos salen solos.
+- **Dueño tras publicar:** preguntar a Claude por el inventario; si no aparece, reconectar el conector.
+- **AUTO:** (a) bajo demanda, sin job; (b) `GET` idempotente, ante `429` se espera `Retry-After`; (c) sin costo, sin precio o frenado se marca y no suma, sin lista de pendientes para nadie; (d) sets y cartas nuevos salen solos.
 - **No cambia:** precios, inventario, pedidos, panel, llaves, ni las cifras de `ventas`/`finanzas`.
 
 ## 10. Lotes B a F (solo ruta; cada uno se diseña en su pasada)
