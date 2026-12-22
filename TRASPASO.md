@@ -409,6 +409,26 @@ que traer esta rama).
   23:07 UTC, SPEI-PANTALLA: `seguridad-lead` aba880c0224a9cf1b EN CURSO, pasada COMPLETA sobre `838b699a` (hueco pesado 1:
   `/var/tmp/seg-spei-pg`, puertos 57000-57999; alcance `git diff 6f8dddc3..838b699a -- backend frontend scripts`; escribe su sección
   de STATUS en la copia de SPEI). Hueco 2: `qa` de FOLIO a10c41fd7220ce0a8. Falta después: delta de `qa` de SPEI.**
+  **· 23:22 UTC, FOLIO-FICHA, veredicto de `qa` a10c41fd7220ce0a8 (STATUS `0e258ea2` en la copia unificada, 135 líneas, SIN SUBIR; su
+  base y temporales borrados): APROBADO CON OBSERVACIONES, 0 bloqueantes, 1 MEDIO. Con pila real: FF-1 a FF-12 cumplen (`folio-ficha`
+  10/10; FF-11 8/8 en 2 roles; FF-12 11/11 estados); ficha = descarga (8/8 piezas, mismos hechos) y = detalle de pedido (4);
+  operador sin autor ni descarga; 1366/390 es/en 24/24 sin desborde; fechas CDMX; vitest 238/238; mock `inventory-stream-b` 5/5;
+  mutaciones del panel 8/8. El caso del dueño (cancelado, vencido + revendido, reembolsado + revendido) SE ENTIENDE por «Pedidos».
+  FF-Q1 MEDIO (frontend; sube FF-S4; el apilado es nuevo del lote, `M1View.tsx:455`): con la ficha sobre el cajón, Shift+Tab entra
+  al cajón tapado y Enter ACTÚA: «Publicar» (16 pulsaciones) pone la pieza a la venta sin confirmar y el siguiente Enter la
+  despublica; «Merma» abre su ventana debajo; «Baja rápida», «Alta rápida» y «Agregar gradeada…» abren formulario (no dan de baja
+  solos); `Modal.tsx` sin trampa de foco; candado: e2e «30 Shift+Tab/Tab no salen de la ficha». FF-Q2 BAJO (arquitecto → backend +
+  frontend): pedido no pagado dice solo «Fallida» (`piece-history.ts:61`); movimientos sin número de pedido y en orden inverso al
+  de pedidos y envíos. FF-Q3 BAJO (arquitecto): palabras distintas a la descarga, «sustituida» ambigua, `QA-1-1 → QA-1-1` es
+  ruido, el folio de compra de tienda aliada (UUID) no se ve ni se busca en «Acuerdos». Previos fuera del lote (frontend, bajos):
+  detalle de pedido reembolsado desde Stripe enseña la clave cruda `admin.m3.refunds.kind.stripe_dashboard` y el envío sale como id
+  interno; backend: «recuperada» de bóveda no escribe movimiento. NO MEDIDO: datos y proveedores reales, lector de pantalla,
+  contraste, Safari/Firefox, teléfono real, suites completas, CI, producción.
+  EN CURSO: `arquitecto` ae5055bbe16a0ea30 (reanudado) enmienda `docs/API_CONTRACT_FOLIO_FICHA.md` en la copia principal (tope de
+  ESE anexo subido por mí a 6,144 B): criterio de FF-Q1 y su alcance (cajón inerte vs trampa general en `Modal.tsx`), tope de
+  FF-S2, qué de FF-Q2/Q3 entra ahora y qué a deuda; FF-S3 y FF-C1 a tareas de `backend`. DESPUÉS: commit mío en notas ⇒ fusionar
+  notas en la copia unificada ⇒ `backend` (reanudar a7b45f1adca940f07 en su copia tras fusionar
+  `worktree-agent-a2c7904e8089a74c0`) ∥ `frontend` (reanudar a2c7904e8089a74c0) ⇒ deltas de las dos compuertas.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
