@@ -237,6 +237,23 @@ que traer esta rama).
   `0501bc43` = 40 verdes, 8 en curso, 0 rojos (`npm-audit` ya en verde ahí); `claude/ci-pc37` `b7c558e6` = 48 verdes + los 2
   conocidos (PC-37 con N=40 pasó en el corredor: `backend-e2e` 1/2 y 2/2 verdes); `claude/folio-ficha` `d44d5093` en curso con el
   rojo conocido de `npm-audit`.**
+  **· 22:09 UTC, SPEI-PANTALLA, decisión del `arquitecto` a8659119a5c180d15 (enmienda SIN COMMIT en la copia de SPEI, 9,208 B; le
+  pedí restituir reglas que recortó al condensar —SP-6 cuenta e invitado, 3.er caso de SP-14, juicio de SP-15 en §5, «Te devolvemos»,
+  `session` responde sin existencias— con el tope de ESE anexo subido por mí a 10,240 B): (A) el invitado vuelve a su transferencia por
+  el correo «Transferencia pendiente» → «Ver mi pedido» → `/pedido` (vive plazo + 7 días) o por el botón de la pantalla; el navegador
+  SIGUE borrando token y carrito (equipo compartido); en la tienda el invitado NO llega a SP-13, al 409 ni a «corregir datos»: es
+  deliberado y §2 sigue rigiendo en el servidor. (B) SP-17: a 390×844 y 1366, es/en, título y número de pedido a la vista y foco en el
+  título (10/10). (C) entran el doble punto (SP-21) y los avisos apilados (SP-20); SP-18 = texto de ayuda bajo la nota del correo;
+  SP-19 = el enlace del correo muestra los mismos datos en un navegador vacío. Beneficiario: no se muestra (P-SP-3). TAREAS: `frontend`
+  SP-17, 18, 20, 21 (`GuestSpeiScreen.tsx:67`, `GuestCheckoutView.tsx`, `CheckoutView.tsx`, `messages/es.json:696`); `backend` SP-21
+  en `spei.templates.ts:75` + demás frases que acaban en fecha y hora; `qa` re-mide SP-17…21 + SP-1 y SP-16; `seguridad-lead`: sin
+  token, carrito ni datos guardados, y qué se ve con «atrás» o el historial de `/pedido?token=`. FUERA DEL LOTE Y ANTES DE ENCENDER
+  SPEI: `PEDIDO-TOTAL-PAGADO` (el arquitecto la llama `PEDIDO-SIN-PAGAR`: ahí aterriza ahora el invitado) y `SPEI-CORREO-REINTENTO`.
+  PREGUNTAS AL DUEÑO CON VALOR POR DEFECTO (no bloquean): P-SP-2 (invitado con un dato de entrega mal: por defecto le escribe a la
+  tienda y el dueño pone el correcto al generar la guía; alternativa: corregir en `/pedido`, lote propio) y P-SP-3 (beneficiario de la
+  CLABE: por defecto no se muestra; `backend` comprueba si Stripe lo entrega antes de encender SPEI, máx. 2027-01-05). AL VOLVER EL
+  ARQUITECTO: medir (`wc -c` ≤ 10,240), leer diff, commitear con `git -C` en la copia de SPEI, lanzar `frontend` (reanudar
+  a34133f5f450045e0 en su copia) y `backend` (copia aislada que primero fusione `worktree-agent-a34133f5f450045e0`).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
