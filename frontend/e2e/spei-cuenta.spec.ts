@@ -63,14 +63,18 @@ test('con cuenta · con un SPEI vigente, pagar con tarjeta las mismas piezas no 
 
   // Lista de pedidos: sin «Reanudar pago» en la fila de la transferencia; sus datos a un clic.
   await page.goto('/es/orders');
-  const waiting = page.getByTestId('spei-waiting').first();
+  // `DataTable` pinta tabla (md+) y bloques (<md) a la vez: a 390 px se mide el bloque que el cliente VE.
+  const waiting = page.getByTestId('spei-waiting').filter({ visible: true }).first();
   await expect(waiting).toContainText('Esperando tu transferencia');
-  await expect(waiting.getByRole('link', { name: t('es', 'orders.resume.speiSee') })).toBeVisible();
+  await noOverflow(page);
+  await waiting.getByRole('link', { name: t('es', 'orders.resume.speiSee') }).click();
+  await expectInstructions(page);
 
   // Las mismas piezas, ahora con tarjeta.
   await page.evaluate((c) => window.localStorage.setItem('tcg.cart', c!), cart);
   await page.goto('/es/checkout');
-  await page.getByRole('button', { name: /^Pagar MX/ }).click();
+  // En celular el botón es el de la barra fija («Pagar», sin importe).
+  await page.getByRole('button', { name: /^Pagar/ }).click();
   const notice = page.getByTestId('payment-in-progress');
   await expect(notice).toContainText('se paga por transferencia y no se cambió nada');
   // SP-16: a 390 px el foco queda en el aviso y el aviso se ve entero.
