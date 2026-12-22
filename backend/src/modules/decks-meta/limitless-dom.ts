@@ -5,8 +5,12 @@
  * El HTML es de un TERCERO, así que el análisis está acotado y ⛔ no hay recursión:
  *  - `MAX_DEPTH`, `MAX_NODES`, `MAX_ATTRS` cortan DURANTE el análisis de parse5 (no después), porque el coste
  *    cuadrático ocurre dentro de parse5. Pasarlos lanza `LimitlessHtmlLimitError`.
- *  - `MAX_WORK` acota las búsquedas posteriores (elementos visitados + antecesores subidos + texto leído):
- *    sin él, bloques anidados dentro del tope de profundidad cuestan profundidad × nodos (segundos de CPU).
+ *  - `MAX_ATTR_CHARS` acota los BYTES de atributo de todos los elementos CREADOS, clones incluidos: parse5
+ *    clona las etiquetas de formato abiertas (`<b>`, `<a>`, `<font>`…) en cada bloque siguiente, y un
+ *    atributo enorme se multiplica por el número de clones. Se corta al crear el clon, antes de usarlo.
+ *  - `MAX_WORK` acota las búsquedas posteriores (elementos visitados + antecesores subidos, cada visita
+ *    según el tamaño de sus atributos, + texto leído). Ningún nodo retiene cachés.
+ *    Sin él, bloques anidados dentro del tope de profundidad cuestan profundidad × nodos (segundos de CPU).
  *  - `text()` devuelve como mucho `MAX_TEXT` caracteres desde el primer no-blanco (las regex no ven más).
  */
 import { Parser, defaultTreeAdapter, type DefaultTreeAdapterMap, type DefaultTreeAdapterTypes as T } from 'parse5';
@@ -15,11 +19,16 @@ import { Parser, defaultTreeAdapter, type DefaultTreeAdapterMap, type DefaultTre
 export const MAX_DEPTH = 256;
 export const MAX_NODES = 100_000;
 export const MAX_ATTRS = 128;
+/**
+ * Caracteres de nombres y valores de atributo, sumados sobre los elementos creados. Las páginas guardadas
+ * suman menos de 100 000 (etiqueta mayor: menos de 1 000).
+ */
+export const MAX_ATTR_CHARS = 4_000_000;
 export const MAX_TEXT = 10_000;
 /** Las páginas reales gastan menos de 50 000. */
 export const MAX_WORK = 5_000_000;
 
-export type HtmlLimit = 'depth' | 'nodes' | 'attributes' | 'work';
+export type HtmlLimit = 'depth' | 'nodes' | 'attributes' | 'attribute-size' | 'work';
 
 export class LimitlessHtmlLimitError extends Error {
   constructor(readonly limit: HtmlLimit) {
@@ -45,8 +54,8 @@ export interface El {
   end: number;
   textStart: number;
   textEnd: number;
-  /** Caché de `hasClass` (un `class` enorme no se trocea en cada visita). */
-  classes?: Set<string>;
+  /** Lo que cuesta visitarlo (`MAX_WORK`): 1 + una unidad por cada 64 caracteres de atributo. */
+  cost: number;
 }
 
 export type Match = (el: El) => boolean;
@@ -68,9 +77,16 @@ function charge(dom: Dom, units: number): void {
   if (dom.work > MAX_WORK) throw new LimitlessHtmlLimitError('work');
 }
 
+function attrChars(attrs: T.Element['attrs']): number {
+  let chars = 0;
+  for (const a of attrs) chars += a.name.length + a.value.length;
+  return chars;
+}
+
 /** parse5 con los topes puestos en sus propios puntos de inserción. */
 function parseCapped(html: string): T.Document {
   let nodes = 0;
+  let attributeChars = 0;
   const count = (): void => {
     if (++nodes > MAX_NODES) throw new LimitlessHtmlLimitError('nodes');
   };
@@ -83,8 +99,11 @@ function parseCapped(html: string): T.Document {
   const parser = new Parser<DefaultTreeAdapterMap>({
     treeAdapter: {
       ...defaultTreeAdapter,
+      // Por aquí pasan los elementos de la fuente Y los clones de formato (que comparten `attrs`).
       createElement: (tag, ns, attrs) => {
         count();
+        attributeChars += attrChars(attrs);
+        if (attributeChars > MAX_ATTR_CHARS) throw new LimitlessHtmlLimitError('attribute-size');
         return defaultTreeAdapter.createElement(tag, ns, attrs);
       },
       createCommentNode: (data) => {
@@ -169,6 +188,7 @@ export function parseDom(html: string): Dom {
       end: 0,
       textStart: length,
       textEnd: 0,
+      cost: 1 + (attrChars(node.attrs) >> 6),
     };
     all.push(el);
     if (parent) {
@@ -205,7 +225,7 @@ export function textWithout(dom: Dom, el: El, skip: Match): string {
   let from = el.textStart;
   for (let i = el.index + 1; i < el.end && out.length < MAX_TEXT; i++) {
     const d = dom.all[i];
-    charge(dom, 1);
+    charge(dom, d.cost);
     if (!skip(d)) continue;
     out += dom.source.slice(from, Math.min(d.textStart, from + MAX_TEXT));
     from = d.textEnd;
@@ -221,9 +241,16 @@ export function attr(el: El | undefined, name: string): string | undefined {
   return undefined;
 }
 
+const SPACE = /\s/;
+
+/** Como `classList.contains`, sin trocear `class` ni retener nada por nodo. */
 export function hasClass(el: El, name: string): boolean {
-  el.classes ??= new Set((attr(el, 'class') ?? '').split(/\s+/).filter(Boolean));
-  return el.classes.has(name);
+  const value = attr(el, 'class') ?? '';
+  for (let at = value.indexOf(name); at !== -1; at = value.indexOf(name, at + 1)) {
+    const end = at + name.length;
+    if ((at === 0 || SPACE.test(value[at - 1])) && (end === value.length || SPACE.test(value[end]))) return true;
+  }
+  return false;
 }
 
 /** `tag.c1.c2` (`tag` vacío = cualquiera). */
@@ -236,11 +263,11 @@ export function is(tag: string, ...classes: string[]): Match {
  * `scope`, los antecesores solo se buscan DENTRO de él (como `find()`).
  */
 function matches(dom: Dom, el: El, chain: Match[], scope: El | null): boolean {
-  charge(dom, 1);
+  charge(dom, el.cost);
   if (!chain[chain.length - 1](el)) return false;
   let i = chain.length - 2;
   for (let p = el.parent; i >= 0 && p && p !== scope; p = p.parent) {
-    charge(dom, 1);
+    charge(dom, p.cost);
     if (chain[i](p)) i--;
   }
   return i < 0;

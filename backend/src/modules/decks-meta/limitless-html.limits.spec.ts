@@ -3,7 +3,21 @@ import type { PrismaService } from '../../prisma/prisma.service';
 import type { DeckMatcherService } from './deck-matcher.service';
 import type { LimitlessFetchClient } from './limitless-fetch.client';
 import { DecksMetaRefreshService } from './decks-meta-refresh.service';
-import { MAX_ATTRS, MAX_DEPTH, MAX_NODES, parseDom, type HtmlLimit } from './limitless-dom';
+import {
+  findAll,
+  findFirst,
+  hasClass,
+  is,
+  MAX_ATTR_CHARS,
+  MAX_ATTRS,
+  MAX_DEPTH,
+  MAX_NODES,
+  MAX_TEXT,
+  parseDom,
+  text,
+  textWithout,
+  type HtmlLimit,
+} from './limitless-dom';
 import {
   LimitlessHtmlLimitError,
   parseArchetypeCover,
@@ -90,6 +104,110 @@ describe('topes del HTML de Limitless', () => {
   });
 });
 
+describe('profundidad: cada una de las dos defensas, sola', () => {
+  // Reubicado fuera de la tabla: la pila de parse5 queda un nivel más honda que el árbol.
+  const fostered = (divs: number) => `${'<div>'.repeat(divs)}<table><div>`;
+  // `</form>` saca el formulario de la pila, no del árbol: el árbol crece el doble que la pila.
+  const forms = (n: number) => '<form><div></form>'.repeat(n);
+
+  it('la pila corta durante el análisis aunque el árbol final no pase del tope', () => {
+    expect(limitOf(() => parseDom(fostered(MAX_DEPTH - 4)))).toBe('none');
+    expect(limitOf(() => parseDom(fostered(MAX_DEPTH - 3)))).toBe('depth');
+  });
+
+  it('el árbol se corta aunque la pila no pase del tope', () => {
+    const units = MAX_DEPTH / 2 - 1; // html + body + 2 por unidad
+    expect(limitOf(() => parseDom(forms(units)))).toBe('none');
+    expect(limitOf(() => parseDom(forms(units + 1)))).toBe('depth');
+  });
+});
+
+it('text() entrega como mucho MAX_TEXT caracteres', () => {
+  const dom = parseDom(`<div>  ${'a'.repeat(MAX_TEXT + 500)}</div>`);
+  expect(text(dom, findFirst(dom, null, is('div')))).toHaveLength(MAX_TEXT);
+});
+
+describe('bytes de atributo: los clones de las etiquetas de formato no multiplican sin fin', () => {
+  const huge = 'x'.repeat(100_000);
+  const manyClasses = Array.from({ length: 20_000 }, (_, i) => `c${i}`).join(' ');
+  const blocks = '<p>x</p>'.repeat(100);
+
+  it('en el tope pasa, un carácter más no', () => {
+    const tag = (chars: number) => `<div id="${'x'.repeat(chars - 'id'.length)}">`;
+    expect(limitOf(() => parseDom(tag(MAX_ATTR_CHARS)))).toBe('none');
+    expect(limitOf(() => parseDom(tag(MAX_ATTR_CHARS + 1)))).toBe('attribute-size');
+  });
+
+  it.each([
+    ['class enorme', `<p><b class="${manyClasses}"></p>${blocks}`],
+    ['href enorme', `<p><a href="/${huge}"></p>${blocks}`],
+    ['src enorme', `<p><i src="${huge}"></p>${blocks}`],
+    ['data-* enorme', `<p><font data-x="${huge}"></p>${blocks}`],
+    ['nombre de atributo enorme', `<p><em ${huge}></p>${blocks}`],
+    ['muchos atributos medianos', `<p><strong ${attrs(100).replace(/a(\d+)/g, `a$1="${'v'.repeat(1_000)}"`)}></p>${blocks}`],
+    ['etiquetas anidadas', `<p><b id="${huge}"><i id="${huge}"><u id="${huge}"></p>${blocks}`],
+    // La reparación de `</b>` clona hasta 8 veces sin reconstrucción de por medio.
+    ['agencia de adopción', `<b id="${'x'.repeat(600_000)}">${'<div>'.repeat(8)}</b>`],
+  ])('%s: las seis funciones cortan con error tipado', (_name, html) => {
+    for (const parse of Object.values(PARSERS)) expect(limitOf(() => parse(html))).toBe('attribute-size');
+  });
+
+  it('un atributo enorme SIN clones se analiza', () => {
+    expect(limitOf(() => parseHomeIndex(`<a href="/${'x'.repeat(2_500_000)}"></a>${blocks}`))).toBe('none');
+  });
+});
+
+describe('trabajo: cada visita cuesta según los atributos del elemento', () => {
+  const heavy = `class="y ${'x'.repeat(64_000)}"`;
+
+  it('como candidato de una búsqueda', () => {
+    const dom = parseDom(`<div ${heavy}></div>`);
+    findAll(dom, null, is('', 'nada'));
+    expect(dom.work).toBeGreaterThanOrEqual(1_000);
+  });
+
+  it('como antecesor', () => {
+    const dom = parseDom(`<div ${heavy}><i></i></div>`);
+    const before = dom.work;
+    findAll(dom, null, is('', 'nada'), is('i'));
+    expect(dom.work - before).toBeGreaterThanOrEqual(2_000); // candidato y antecesor
+  });
+
+  it('al saltar subárboles en textWithout', () => {
+    const dom = parseDom(`<a><div ${heavy}></div></a>`);
+    const a = findFirst(dom, null, is('a'))!;
+    const before = dom.work;
+    textWithout(dom, a, is('', 'nada'));
+    expect(dom.work - before).toBeGreaterThanOrEqual(1_000);
+  });
+
+  it('visitar muchas veces un atributo grande agota el tope', () => {
+    const html = `<div class="leader" id="${'x'.repeat(1_000_000)}">${'<div class="leader"></div>'.repeat(2_000)}`;
+    const dom = () => parseDom(html);
+    expect(
+      limitOf(() => {
+        const d = dom();
+        for (let i = 0; i < 1_000; i++) findFirst(d, null, is('div'));
+      }),
+    ).toBe('work');
+  });
+});
+
+describe('hasClass: palabra entera entre blancos', () => {
+  it.each([
+    ['leader', true],
+    ['a leader b', true],
+    ['\tleader\n', true],
+    ['leader-x xleader leaders', false],
+    ['xleader leader', true],
+    ['leade r', false],
+    ['', false],
+  ])('%j', (value, expected) => {
+    const dom = parseDom(`<div class="${value}">`);
+    expect(hasClass(findFirst(dom, null, is('div'))!, 'leader')).toBe(expected);
+  });
+});
+
 describe('<template>: fragmento aparte', () => {
   const card =
     '<div class="decklist-card" data-set="A" data-number="1"><span class="card-count">2</span><span class="card-name">x</span></div>';
@@ -146,6 +264,19 @@ describe('el refresco sobrevive a un HTML que pasa los topes', () => {
     );
     return { service, prisma };
   }
+
+  it('clones con atributo enorme: resuelve, no publica y deja rastro', async () => {
+    const hostile = `<p><a href="/${'x'.repeat(100_000)}"></p>${'<p>x</p>'.repeat(100)}`;
+    const { service, prisma } = harness(hostile);
+
+    const result = await service.run({});
+
+    expect(result.skipped).toBe(false);
+    if (result.skipped) return;
+    expect(result.report.applied).toBe(false);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(result.report.errors.join(' | ')).toContain('supera el tope de attribute-size');
+  });
 
   it.each([
     ['índice, portada y listas', HOME],
