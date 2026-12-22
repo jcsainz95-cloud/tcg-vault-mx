@@ -19,7 +19,7 @@ Actor = { role: 'super_admin'|'vault_operator'|'customer'|'supplier'|'system'|'u
 - `purchase.ref`: id completo de la solicitud (buylist) o del acuerdo; `status`: el de ese registro.
 - `movements`: recientes primero, **máximo 50**; `total` cuenta todos. `origin` usa el primer movimiento aunque quede fuera. Ubicaciones: etiqueta del cajón o `null`, nunca id.
 - `orders`: todos los que la incluyen o sustituyeron, sin precios; `date` = `settledAt`, o `createdAt` con `paid:false`. `orders` y `shipments`: completos, antiguos primero.
-- **Roles:** ambos ven todo, como ya ven `movements` en `items/:id`; `createdBy` y `by` solo viajan a `super_admin`. `name` solo para personal.
+- **Roles:** ambos ven todo, como ya ven `movements` en `items/:id`; `createdBy` y `by` solo viajan a `super_admin`; sin movimientos no hay `createdBy`. `name` solo para personal.
 - **Nunca** en estos bloques: datos o id de clientes y vendedores, notas libres, precios, costos, `AuditLog`. `owner` queda igual.
 
 ## 2. Compartido con §BITACORA (no duplicar)
@@ -40,7 +40,7 @@ Bajo lo actual, «Origen» e «Historial», con desplazamiento. Se conserva el b
 
 Reusa `admin.m1.detail.{movements,noMovements}`, `admin.m1.movementReason.*`, `status.{inventory,order,shipment}.*`, `supplier.purchaseStatus.*`, pestañas de M5 y nombres de rol existentes. Nuevas, en `admin.inventory.pieceDetail` (es / en):
 
-- Origen / Origin · Cómo se dio de alta / How it was added
+- Origen / Origin · `history`: Historial / History · `supplierRole`: Tienda aliada / Partner store · Cómo se dio de alta / How it was added
 - `how.*`: es como en §BITACORA; en: Bought from a customer (buylist) · Bought from a partner store · Found in the binder · Created to fill a paid order with no item · Added by photo · Added manually or in bulk · No record
 - Fecha de alta / Added on · Dada de alta por / Added by
 - Folio de la compra / Purchase reference · Dónde está la compra / Where the purchase is
@@ -52,7 +52,7 @@ Reusa `admin.m1.detail.{movements,noMovements}`, `admin.m1.movementReason.*`, `s
 - **FF-2** Vendida, entregada y en tienda: 200 con ambos bloques.
 - **FF-3** Operador: sin `createdBy` ni `by`; súper-admin: con nombre del personal.
 - **FF-4** Con datos personales sembrados (también en notas), ningún rol los recibe en la respuesta.
-- **FF-5** Sin movimientos: `total:0`, «No hay movimientos», `how` por la pieza o `unknown`.
+- **FF-5** Sin movimientos: `total:0`, «Sin movimientos registrados.», `how` por la pieza o `unknown`.
 - **FF-6** Con 60: 50 filas, `total:60`, aviso; `how` del primero.
 - **FF-7** Inexistente 404 y mal formado 400, como hoy.
 - **FF-8** Mismas consultas con 1 y 60 movimientos.
