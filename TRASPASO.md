@@ -979,6 +979,27 @@ que traer esta rama).
   SIGUE SIN ENCENDERSE (igual que a la 01:30 UTC). Siguiente oportunidad automática: corrida del 2026-12-24 00:00 UTC (horario
   de producción NO MEDIDO). Pedirle al dueño que mire su correo («Precios: mañana cambian N precios» o «Precios: la revisión
   nueva no se encendió sola») y Configuración → «Precios con evidencia». No toqué producción ni leí su correo.**
+  **· 04:30 UTC del 23, §PISO-DECKS: `qa` APRUEBA CON OBSERVACIONES `af418a32` (a4ddd43ee9e8c782f, ≈242k; STATUS `caf2258a` en
+  `piso-decks`, 136 líneas, copia limpia, tope y censo rc=0, base y carpeta borradas: medido; SUBIDO: remoto
+  `claude/piso-decks` = `caf2258a`). 0 bloqueantes, 0 medios, 4 bajos. Dicho por él (stack real, Stripe doble, 3,000 cartas /
+  3,716 piezas / 31 decks): PD-1 en 217 cartas (con fila, sin fila y con fila vieja): ficha, búsqueda, listado y cotizaciones a
+  MX$23.00; 609/609 líneas de deck; LO VISTO = LO COBRADO. PD-2 a PD-9 y PD-12 cumplen (listado y búsqueda con fila congelada
+  4/4; pago confirmado 2/2). PD-10/11 E2E 9/9 real y 9/9 mock. Primer arranque sin pulsar nada: ≈12 s sin filas y 22 s sobre
+  filas existentes (670 piezas de deck). Cliente con curva en MX$16: líneas de deck a MX$23.00, energía básica a MX$16.00; suma
+  «desde» de 30 decks sintéticos +24.7 % (un deck: MX$1,571 → MX$1,886). jest 62/62, integración 22/22, vitest 21/21;
+  mutaciones backend 8/8 rojas, front 3/4 (la viva, inocua); los candados editados siguen poniéndose rojos. En su entorno
+  `ids-stamped-ingest`, `seo-raw-html` C2/C3 y `guest-checkout:146` salen rojos IGUAL con la base (no son del lote; en el CI
+  pasan). Observación: 1 vez, 7 s tras apagar el piso, 3/6 piezas seguían en MX$23 (0/20 al repetir; siempre visto = cobrado;
+  cabe en la caché de ≤ 60 s del contrato). BAJOS (fila nueva `PISO-BAJOS`, 2027-01-15): PD-Q1 «1 cartas de 1 decks» sin plural;
+  PD-Q2 desborde de 19 px a 390 en el editor de la curva, PREVIO (`PricingCurveSection.tsx:484`, igual en `2c8fa0e1`); PD-Q3 la
+  prueba E2E nueva no está entre las de humo de `e2e-real.yml:101` y si se añade fallaría en `:85` (CI arranca antes de
+  sembrar; leído, no medido); PD-Q4 PREVIO y de negocio (fila propia `INVITADO-TOPE-20`): un invitado que agrega un deck «de
+  jalón» con más de 20 piezas lee «Revisa los datos ingresados» sin que se le diga el tope (`guest-checkout.constants.ts:40`).
+  NO MEDIDO por `qa`: refresco real de Limitless, tic horario, `ORDEN-L`, pedido pendiente reusado, dos instancias, Stripe y
+  producción, Safari/teléfono real, suite E2E real completa. CI de `af418a32` (04:28 UTC): 47 verdes + SOLO los 4 del aviso.
+  FALTA `seguridad-lead` de PISO-DECKS (cuando termine el de POOL-T1). · 04:30 UTC: `qa` de POOL-T1 a763c5524661ebc94 LANZADO
+  sobre `223aa5e1` (`scratchpad/qa-pool`, `/var/tmp/qa-pool-pg`, puertos 59000-59999; única `next build`); `seguridad-lead` de
+  POOL-T1 a738f3529e8577caf sigue midiendo. CI de `223aa5e1`: 48 verdes + `sast-ok`, `trivy-fs`, `npm-audit` (el aviso).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
