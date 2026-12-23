@@ -1275,10 +1275,11 @@ export class OrdersService {
     // hablando con Stripe: se ESPERA (máx. 5 s, FUERA de la tx) a que lo adjunte para cancelarlo con el flujo normal. Pasado el plazo se
     // sustituye igual: la relectura de abajo y el CAS de `attachPaymentIntent` (R1a) hacen perder a la petición lenta.
     const pi = order.stripePaymentIntentId;
+    const expiredSpei = order.paymentMethod === 'spei' && speiDeadlinePassed(order);
     if (!pi && Date.now() - order.createdAt.getTime() < SUPERSEDE_WAIT_AGE_MS && !state.waivedOrderIds.has(order.id)) {
-      throw new NeedsPiClose(order.id, order.orderNumber, null);
+      throw new NeedsPiClose(order.id, order.orderNumber, null, false, expiredSpei);
     }
-    if (pi && !state.closedPaymentIntentIds.has(pi)) throw new NeedsPiClose(order.id, order.orderNumber, pi);
+    if (pi && !state.closedPaymentIntentIds.has(pi)) throw new NeedsPiClose(order.id, order.orderNumber, pi, false, expiredSpei);
     // 💰 v1.84 LIVE-4 (TD-4, §14.4): CAS `pending → failed` PRIMERO. La lectura de la vieja fue SIN candado de fila y
     // B3 (arriba) habla con Stripe entre medias: si otro escritor la movió, ⛔ no se suelta nada y no se lanza (la
     // reserva nueva choca después con `ITEM_UNAVAILABLE` si las piezas ya no están libres).
@@ -1288,7 +1289,7 @@ export class OrdersService {
     if (!pi) {
       const fresh = await tx.order.findUnique({ where: { id: order.id }, select: { stripePaymentIntentId: true } });
       const late = fresh?.stripePaymentIntentId;
-      if (late && !state.closedPaymentIntentIds.has(late)) throw new NeedsPiClose(order.id, order.orderNumber, late);
+      if (late && !state.closedPaymentIntentIds.has(late)) throw new NeedsPiClose(order.id, order.orderNumber, late, false, expiredSpei);
     }
     await tx.inventoryItem.updateMany({
       where: {

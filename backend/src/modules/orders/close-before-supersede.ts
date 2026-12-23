@@ -21,6 +21,8 @@ export class NeedsPiClose extends Error {
     readonly paymentIntentId: string | null,
     /** Stripe ya lo reportó `canceled` (reuso, I-8): no hace falta cancelarlo. */
     readonly alreadyCanceled = false,
+    /** §SPEI-ANTES V-2: la orden es una transferencia con el plazo cumplido (cambia el error si su PI no se deja cancelar). */
+    readonly expiredSpei = false,
   ) {
     super('NEEDS_PI_CLOSE');
     this.name = 'NeedsPiClose';
@@ -52,6 +54,8 @@ export interface PiCloseDeps {
 
 /** El PI no quedó `canceled` ⇒ los mismos `409` / `503` de siempre (§1.2, I-2). */
 function notClosed(signal: NeedsPiClose, status: string | null): BusinessException {
+  // §SPEI-ANTES V-2: vencida y aún `requires_action` ⇒ no hay nada «en curso o cobrado»: se reintenta.
+  if (signal.expiredSpei && status === 'requires_action') return providerUnavailable();
   if (
     status === 'processing' ||
     status === 'succeeded' ||

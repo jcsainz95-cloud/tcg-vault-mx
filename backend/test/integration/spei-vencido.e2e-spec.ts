@@ -56,6 +56,15 @@ describe('E2E — §SPEI-ANTES L1: transferencia vencida y sin barrer', () => {
   /** Solo los correos AL COMPRADOR: en una BD compartida el aviso de saldo a favor va además al dueño. */
   const mailsTo = (to: string) => mail.sent.filter((m) => m.to === to).length;
 
+  /** Foto de lo que una sustitución tocaría: «cero escrituras» = no cambia. */
+  const snapshot = async (orderId: string) => ({
+    order: await orderRow(orderId),
+    pieces: await h.prisma.inventoryItem.findMany({ where: { reservedByOrderId: orderId }, orderBy: { id: 'asc' }, select: { id: true, status: true, reservedUntil: true } }),
+    orders: await h.prisma.order.count(),
+    notices: await h.prisma.orderNotice.count(),
+    intents: h.stripe.createdIntents.length,
+  });
+
   /** Deja el plazo cumplido. `reservedFuture`: la reserva sigue viva (lo que deja `extendBlockedReservation`). */
   const expire = async (orderId: string, reservedFuture: boolean) => {
     const past = new Date(Date.now() - 60_000);
@@ -171,19 +180,60 @@ describe('E2E — §SPEI-ANTES L1: transferencia vencida y sin barrer', () => {
       expect((await orderRow(old.id)).speiReceivedCents).toBe(PAID);
     });
 
-    it.each([
-      ['Stripe no deja cancelar y el cobro sigue abierto', false, '409:PAYMENT_IN_PROGRESS'],
-      ['Stripe caído', true, '503:PAYMENT_PROVIDER_UNAVAILABLE'],
-    ])('%s ⇒ POOL_T1, nada se toca', async (_n, down, expected) => {
+    it('Stripe caído ⇒ POOL_T1, nada se toca', async () => {
       const b = await buyer('cuenta', 'piezas');
       const first = await b.checkout();
       await expire(first.body.orderId, true);
-      const orders = await h.prisma.order.count();
-      if (down) h.stripe.stripeDown = true;
-      else jest.spyOn(h.stripe, 'cancelPaymentIntent').mockRejectedValue(new Error('e2e: cannot cancel'));
-      expect(code(await b.checkout())).toBe(expected);
-      expect((await orderRow(first.body.orderId)).status).toBe('pending');
-      expect(await h.prisma.order.count()).toBe(orders);
+      const before = await snapshot(first.body.orderId);
+      h.stripe.stripeDown = true;
+      expect(code(await b.checkout())).toBe('503:PAYMENT_PROVIDER_UNAVAILABLE');
+      expect(await snapshot(first.body.orderId)).toEqual(before);
+    });
+  });
+
+  describe.each(['cuenta', 'invitado'] as const)('A5 — vencido que Stripe no deja cancelar (%s)', (channel) => {
+    const cannotCancel = () => jest.spyOn(h.stripe, 'cancelPaymentIntent').mockRejectedValue(new Error('e2e: cannot cancel'));
+
+    it.each([
+      ['reserva viva', true],
+      ['reserva vencida', false],
+    ])('el cobro sigue `requires_action` (%s) ⇒ 503 reintentable y cero escrituras', async (_n, reservedFuture) => {
+      const b = await buyer(channel, 'piezas');
+      const first = await b.checkout();
+      await expire(first.body.orderId, reservedFuture);
+      const before = await snapshot(first.body.orderId);
+      const cancel = cannotCancel();
+      expect(code(await b.checkout())).toBe('503:PAYMENT_PROVIDER_UNAVAILABLE');
+      expect(cancel).toHaveBeenCalled();
+      expect(await snapshot(first.body.orderId)).toEqual(before);
+    });
+
+    it('el cobro ya es `succeeded` ⇒ 409 PAYMENT_IN_PROGRESS, sin método ni plazo, y cero escrituras', async () => {
+      const b = await buyer(channel, 'piezas');
+      const first = await b.checkout();
+      const order = await orderRow(first.body.orderId);
+      // El dinero entra y el webhook aún no llega.
+      h.stripe.fundSpei(order.stripeCustomerId as string, order.totalCents);
+      expect(await h.stripe.getPaymentIntentStatus(order.stripePaymentIntentId!)).toBe('succeeded');
+      await expire(order.id, true);
+      const before = await snapshot(order.id);
+      const next = await b.checkout();
+      expect(code(next)).toBe('409:PAYMENT_IN_PROGRESS');
+      expect(next.body.error.details).toEqual({ orderId: order.id, orderNumber: order.orderNumber });
+      expect(await snapshot(order.id)).toEqual(before);
+    });
+
+    it('VIGENTE con el cobro `requires_action` ⇒ 409 como siempre', async () => {
+      const b = await buyer(channel, 'piezas');
+      const first = await b.checkout();
+      const before = await snapshot(first.body.orderId);
+      const cancel = cannotCancel();
+      b.body.paymentMethod = 'card';
+      const next = await b.checkout();
+      expect(code(next)).toBe('409:PAYMENT_IN_PROGRESS');
+      expect(next.body.error.details.paymentMethod).toBe('spei');
+      expect(cancel).not.toHaveBeenCalled();
+      expect(await snapshot(first.body.orderId)).toEqual(before);
     });
   });
 
