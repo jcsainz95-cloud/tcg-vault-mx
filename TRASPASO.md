@@ -1507,7 +1507,7 @@ que traer esta rama).
   BORRADORES: `scratchpad/pr/body_lectura2_b.md` (NUEVO, esqueleto con [PENDIENTE]) y `body_gemelas.md` (actualizado con
   «Siempre hay salida», cierre de sesión y vuelta del banco; faltan las cifras finales).
   CORRIENDO AHORA: `frontend` GEMELAS (ada530fd0e702fee1; pesado) y el `arquitecto` de «ventas detalle» (ligero).**
-  **· 08:50 UTC del 23, §LECTURA-2 B, ENMIENDA DEL CONTRATO: `arquitecto` a53bc3f5504634c58 (≈63k; reanudable) decidió las 4
+  **· 08:48 UTC del 23 (medido al verificar), §LECTURA-2 B, ENMIENDA DEL CONTRATO: `arquitecto` a53bc3f5504634c58 (≈63k; reanudable) decidió las 4
   dudas. Verificado por mí: anexo 8,990 B de 9,216 (96 líneas; `check-doc-size` rc=0); diff leído entero (+10/−5); una línea
   en DECISIONES; nombres comprobados en `lectura-ventas-detalle.ts` (`Cell` :121, `ArticleDay` :142, `moneyOf` :157,
   `buildVentasDetalle` :165, `hasKnownCost` :208, `totalsOfRows` :263, `detailRowOf` :341) y en la prueba (:413 y el bucle Σ
