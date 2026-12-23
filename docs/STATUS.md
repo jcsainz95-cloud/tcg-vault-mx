@@ -124,13 +124,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · §PISO-DECKS + «Desplome» (PD-S1) (`API_CONTRACT_PISO_DECKS.md`) · `claude/piso-decks` · local, sin push · pendiente qa + seguridad-lead
-- `applyDecksFloor` al final de `decideBody` y tras cada `applyCostFloor`; job `decks-floor-sync`; `GET/PUT /admin/pricing/decks-floor`; sin migración. Desplome: retención/ancla en `decks_floor_membership` (`ref`, `hold`, `notice`), correo al dueño aparte del sync.
-- Medido: `piso-decks*` e2e 33/33 (PD-6, PD-13..15; rojo previo 13/32) + unit 19/19; integración pricing/decks/settings 388/388 (31 suites); unit del área 3249/3249 (154); tsc y eslint de lo tocado limpios. Mutaciones: sin umbral 13 rojas, contra la anterior 5, ancla antes 3, sin correo 7, sin marca al poner 0 1, fusible vaciando retenida 1.
-- Aceptan solo `super_admin`: piso en `0` o `decks_name_equiv_enabled` (operador `403` por ambas puertas, con prueba). En retención el `GET` da `cardCount` = cartas con piso y `deckCount` = decks publicados y sin pausa hoy.
-- Límites: el ancla tarda ≥ 28 días en crecer (cartas nuevas sin protección antes); con varios dueños, un fallo a medias repite el correo a todos. Siguen PD-S2..S4.
+## Backend (backend) — 2026-12-23 · §PISO-DECKS + «Desplome» (PD-S1, PD-S6, PD-S8) (`API_CONTRACT_PISO_DECKS.md`) · `claude/piso-decks` · local, sin push · pendiente qa + seguridad-lead
+- `applyDecksFloor` al final de `decideBody` y tras cada `applyCostFloor`; job `decks-floor-sync`; `GET/PUT /admin/pricing/decks-floor`; sin migración. Desplome: retención/ancla en `decks_floor_membership` (`ref`, `hold`, `notice`), correo al dueño aparte del sync. Aceptan solo `super_admin`: piso en `0` o `decks_name_equiv_enabled` (operador `403` por ambas puertas, con prueba). En retención el `GET` da `cardCount` = cartas con piso y `deckCount` = decks publicados y sin pausa hoy.
+- Medido 2026-12-23: `piso-decks*` e2e 41/41 (5/5 corridas; rojo previo de PD-16: 5 e2e + 2 unit) + unit 21/21; integración `*pric|decks|settings*` 327/327 (24 suites); unit ídem 1851/1851 (106); tsc y `npm run lint` 0. Mutaciones (rojas e2e+unit): sin tope 2+0, marca borrada al cerrar 2+1, sin disparo al editar 4, al dar de alta 1, sin candado del correo 1, `notice` perdido al retener 2+1, avisos sin sumar 1+1, marca solo con retención abierta 1+0.
+- Límites: el ancla tarda ≥ 28 días en crecer (cartas nuevas sin protección antes); con varios dueños, un fallo a medias repite el correo a todos. Si el envío sale y falla la marca, se repite en el siguiente tic.
+- PD-S6 y PD-S8 corregidos (falta verificación de seguridad-lead): un correo de retención/recordatorio cada 24 h (`lastHeldMailAt`); el «aplicado» pendiente sobrevive a otra retención y se suma. Siguen PD-S2..S4 y PD-S7.
 - Abierto: (1) fila congelada por §PRECIO-EVIDENCIA escrita con piso no baja con dial `0` hasta descongelarse; (2) orden por precio y «desde» usan `L`; (3) cotizar→pagar cobra el precio vigente; pedido pendiente reusado, el congelado.
-- NO MEDIDO: integración completa, navegador, correo real, dos instancias a la vez, coste con datos reales.
+- NO MEDIDO: integración completa, navegador, correo real, dos procesos separados (el candado se probó con dos instancias del servicio en uno), coste con datos reales.
 
 ## Frontend (frontend) — 2026-12-23 · §PISO-DECKS completo (PD-10, PD-11, fase pesada) · local, sin push
 - Editor de la curva: bloque «Piso para cartas de decks» (solo `super_admin`; con piso 0 no sale «Aplica a…») y «El guardado se ve en la tienda a {amount}» bajo «Piso de venta».
