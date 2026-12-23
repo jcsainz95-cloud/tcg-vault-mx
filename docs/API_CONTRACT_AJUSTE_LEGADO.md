@@ -22,7 +22,7 @@ Sobre §M5-POR-PAGAR. **Solo backend (`buylist`); sin pantalla, esquema ni migra
 - **AL-3** Viejo con sello y línea ya aprobada: paga `200`. Rojo: bloquear por el sello.
 - **AL-4** Esa, a los 8 días: intacta. Rojo: barrido sin `ajustada`.
 - **AL-5** Viejo sin responder: 8 días `rechazada`; 6, no. Rojo: exigir que no haya `ajustada`.
-- **AL-6** Dos pagos a la vez sobre AL-3: un pago y un correo. Rojo: sin estado y `paidAt` en el `where`.
+- **AL-6** Dos pagos a la vez sobre AL-3: un pago y un correo. Rojo: sin estado, `paidAt` ni `closedAt` en el `where`.
 - **AL-7** `respond` sobre AL-3: `409`. Rojo: sin regla 6.
 - **AL-8** `adjust` en `cotizada`, `aceptada`, `en_transito`: 3/3 `422`, nada cambia. Rojo: regla 2 solo en `approve`.
 - **AL-9** Con oferta, `verificacion`, sello de 8 días: rechazadas 0/2; resuelta paga `200`, sin resolver `422 ITEMS_NOT_DECIDED`. Rojo: barrido sin `offerSentAt: null`.
