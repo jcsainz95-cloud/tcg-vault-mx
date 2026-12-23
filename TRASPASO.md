@@ -2806,3 +2806,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   que el arquitecto a062b7a75a1bfaf37 ratifique: 7 puntos, uno de dinero en el freno de costo). SPEI: A6 con tarjeta (`98d07691`,
   subida, 0 corridas); `backend` a8372038a80357a38 construye V-7/A6. Corriendo (3): `qa` y `seguridad-lead` de M5-POR-PAGAR,
   `backend` SPEI. PR 213: 101/102 verdes, falta `backend-e2e (2/2)`. 210 y 211 siguen sin publicar; `production` = `8151cd05`.
+- 18:03 UTC: **PR 213 en verde (103/103, `clean`) y avisada** (cuerpo actualizado). L3: contrato ratificado `e2d09612` (subido, 0
+  corridas); `backend` nuevo afd6bce3e351d725b construye R9/A41 (mide S6 antes), R1/A42 y A40. «Por pagar»: seguridad APROBÓ
+  (`46250e9d`, local); falta `qa` (ae06929ff4b79b07d). Corriendo (3): `qa` M5PP, `backend` SPEI a8372038a80357a38, `backend` L3.
+  Al entregar `qa` M5PP: arquitecto de §AJUSTE-LEGADO (MP-S3: no son solo filas viejas) + `devops` (línea base del censo).
