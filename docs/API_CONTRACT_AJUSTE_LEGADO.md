@@ -1,19 +1,19 @@
-# §AJUSTE-LEGADO — No se paga de más ni sin respuesta; no se cierra solo lo debido
+# §AJUSTE-LEGADO — No pagar de más ni sin respuesta; no cerrar solo lo debido
 Sobre §M5-POR-PAGAR. **Solo backend (`buylist`); sin pantalla, esquema ni migración.** Cambia §M5-R R.3: `adjust` exige recepción.
 
 ## 1. Reglas (la 0 va primero; ⛔ ningún commit trae la 1 sin ella)
-0. **Línea que cuenta** = `approvedPriceCents != null`, no `rechazada` y `offerDecision` nulo o distinto de `skip` (con `OR`, como `buylist-card-cap.ts:26`; `not: 'skip'` borra los nulos).
+0. **Línea que cuenta** = `approvedPriceCents != null`, no `rechazada`, `offerDecision` nulo o distinto de `skip` (con `OR`: `not: 'skip'` borra los nulos).
    - `recomputeApprovedTotal` suma solo esas.
-   - `pay-spei` **deriva el bruto de las líneas** dentro de su transacción, también en filas ya infladas; al pagar sella ese total en `approvedTotalCents` junto con `payoutNetCents`, y el tope mensual usa esa cifra. El CAS sigue sobre lo guardado.
-   - `isPayable` (y su `where`) exige además alguna línea que cuente; `pay-spei` sin ella: `422 VALIDATION_ERROR`, sin escribir ni caer a `offerGrossCents`.
-   - `OFFER_LINE_NULL` (`:5059`; emitir y cancelar oferta) pone también `approvedPriceCents: null`.
-1. **Ajuste sin responder** = `offerSentAt == null`, `adjustmentSentAt != null` y alguna línea `ajustada`. Una definición en `sell-request-states.ts` (`:301`, más su `where`). Con oferta, el sello no cuenta: mandan `ITEMS_NOT_DECIDED` y `REVISION_PENDING`.
-2. **`adjust` exige `receivedAt`:** si no, `422 REQUEST_NOT_RECEIVED {sellRequestId,status}`, sin escribir (`:9053`). Con `offerSentAt` va antes `409 ADJUST_NOT_ALLOWED_IN_OFFER_CYCLE`.
-3. **`pay-spei`** con ajuste sin responder: `409 REVISION_PENDING {itemIds}` (las `ajustada`), sin escribir; junto a `:11276` y en el `AND` del `updateMany` (`:11447`), no en `payableWhere()`.
+   - `pay-spei` **deriva el bruto de las líneas** en su transacción, también en filas ya infladas; sella ese total en `approvedTotalCents` junto con `payoutNetCents`; el tope mensual usa esa cifra. El CAS sigue sobre lo guardado.
+   - `isPayable` exige alguna línea que cuente; sin ella `pay-spei`: `422 VALIDATION_ERROR`, sin escribir ni caer a `offerGrossCents` ni a lo guardado.
+   - `OFFER_LINE_NULL` (emitir y cancelar oferta) anula también `approvedPriceCents`.
+1. **Ajuste sin responder** = `offerSentAt == null`, `adjustmentSentAt != null` y alguna línea `ajustada`. Una definición en `sell-request-states.ts` (y su `where`). Con oferta mandan `ITEMS_NOT_DECIDED` y `REVISION_PENDING`.
+2. **`adjust` exige `receivedAt`:** si no, `422 REQUEST_NOT_RECEIVED {sellRequestId,status}`, sin escribir. Con `offerSentAt` va antes `409 ADJUST_NOT_ALLOWED_IN_OFFER_CYCLE`.
+3. **`pay-spei`** con ajuste sin responder: `409 REVISION_PENDING {itemIds}` (las `ajustada`), sin escribir; junto a `:11276` y en el `AND` del `updateMany`, no en `payableWhere()`.
 4. **Segunda guarda (`:11538`):** la misma `409`, antes de «el monto cambió».
 5. **Barrido (`buylist-sweep.service.ts:411-416`):** vence a 7 días solo lo de la regla 1; lectura y escritura comparten `where`.
 6. **`respond` (`:3449`):** exige lo mismo; si no, `409 NO_LIVE_ADJUSTMENT`.
-7. **Abandono a 30 días (`:441-452`):** `NOT` el `where` de «pagable sin pagar» (reglas 0 y 1), junto a `isPayableSellRequestWithItems`; lectura y escritura lo comparten.
+7. **Abandono a 30 días (`:441-452`):** `NOT` el `where` de «pagable sin pagar» (con la regla 1 y **sin** el término de líneas que cuentan: con total guardado no se cierra solo); lectura y escritura lo comparten.
 8. Pantalla: ya trata `REVISION_PENDING` (`revisionPendingPay`).
 
 ## 2. Criterios (prueba roja primero; «viejo» = `offerSentAt` nulo)
@@ -26,20 +26,21 @@ Sobre §M5-POR-PAGAR. **Solo backend (`buylist`); sin pantalla, esquema ni migra
 - **AL-7** `respond` sobre AL-3: `409`. Rojo: sin regla 6.
 - **AL-8** `adjust` en `cotizada`, `aceptada`, `en_transito`: 3/3 `422`, nada cambia. Rojo: regla 2 solo en `approve`.
 - **AL-9** Con oferta, `verificacion`, sello de 8 días: rechazadas 0/2; resuelta paga `200`, sin resolver `422 ITEMS_NOT_DECIDED`. Rojo: barrido sin `offerSentAt: null`.
-- **AL-10** S2 (ajuste 50000 y 80000), total inflado ya guardado: `isPayable` `true` y `payout.netCents` 32000. Con 82000/112000: `409 PAYOUT_CHANGED {currentNetCents:32000}`, sin escribir. Con 32000 o sin monto: `200`, sella 32000 y total 50000. Nunca 82000 ni 112000. Rojo: sumar la `skip` al pagar.
-- **AL-11** Hace 31 días: `verificacion` y `aprobada` pagables siguen 2/2; `recibida`, sin decidir y sin aprobado, `abandonada` 3/3; `where` = función. Rojo: sin `NOT`, o excluir toda `verificacion`.
+- **AL-10** S2 (ajuste 50000 y 80000), total inflado guardado: `isPayable` `true`, neto 32000. Con 82000/112000: `409 PAYOUT_CHANGED {currentNetCents:32000}`, sin escribir. Con 32000: `200`, sella 32000 y total 50000. Sin monto: la API da `400` (es obligatorio); solo llamando al servicio sella 32000. Rojo: sumar la `skip` al pagar.
+- **AL-11** Hace 31 días: `verificacion` y `aprobada` pagables siguen 2/2; `recibida`, sin decidir ni aprobado, `abandonada` 3/3; con total y sin precios, sigue. Rojo: sin `NOT`, excluir toda `verificacion`, o exigir línea que cuente.
 - **AL-12** Compradas rechazadas y `skip` con precio: `isPayable` `false`, `422`. Rojo: sumar la `skip`.
-- **AL-13** Decidir en S2 guarda total 50000; sin oferta (`offerDecision` nulo) paga igual que hoy. Rojo: `recompute` sin filtro; `not: 'skip'` sin `OR`.
+- **AL-13** Decidir en S2 guarda 50000; `offerDecision` nulo paga como hoy. Rojo: `recompute` sin filtro; `not: 'skip'` sin `OR`.
 
-## 3. Antes de construir (local)
-- Medidos (ver rojos): pagar sin responder; barrido sobre resuelta y `respond` 200; `adjust` en `cotizada`; S1 (abandona lo pagable); S2 por API (82000 y 112000).
-- **S3** Ninguna pagable legítima tiene total guardado sin líneas que cuenten (suite y siembras). Si alguna, PARAR.
-- **S4** S2 cancelando y reemitiendo la oferta (línea vieja `skip`, luego `buy`): nunca sale más que compradas menos envío. Si sale más, PARAR.
-- qa: S2 por pantalla muestra y paga 32000.
+## 3. Pruebas que ya estaban
+La aplicación no produce total guardado sin precios por línea: esos dobles son artificiales. **Se permite solo:**
+- En dobles y en la fila sembrada de `buylist-cycle`: `approvedPriceCents` (`aprobada`) en líneas que sumen **exactamente** el total ya puesto (el releído al pagar), y el doble de `sellRequestItem.aggregate` que lo sume.
+- En BL-1 (`buylist.reject.spec.ts`): añadir al `where` esperado el `OR` de `offerDecision`.
+- ⛔ Tocar importes, códigos u otras aserciones; borrar o saltar pruebas. Si algo sigue rojo, PARAR.
+- En compuerta: `qa` mide S2 por pantalla (paga 32000, nunca 82000 ni 112000); `seguridad-lead`, la carrera de `pay-spei` contra rechazo o aprobación de línea (nunca se paga una rechazada).
 
 ## 4. AUTO, reversa, límites, fuera
-- Se corrige al pagar, sin saneo ni mano; barrido ya programado. Reversa: revertir el commit; lo sellado queda bien.
-- Límites: en filas viejas «Total aprobado» sigue inflado hasta pagar; lo ya pagado o rechazado no se toca. Cuántas hay: NO MEDIDO.
+- Se corrige al pagar, sin saneo ni mano. Reversa: revertir el commit.
+- Límites: en filas viejas «Total aprobado» se ve inflado hasta pagar; lo ya pagado o rechazado no se toca; cuántas hay: NO MEDIDO. Una fila escrita a mano en la base (total sin precios) no sale en «Por pagar» y queda abierta, sin alerta; reaprobar sus cartas le pondría precio (NO MEDIDO).
 - Fuera: MP-S4 (antes 2027-01-31); MP-Q4 (`frontend`, 2027-01-31); lo no pagable se abandona a 30 días.
 - **Pregunta 1:** si las cartas llegaron y en 30 días no acabamos de revisarlas, ¿se cierra sola como «abandonada»? Por defecto: sí, como hoy.
 - **Pregunta 2:** ¿revisar si alguna venta ya pagada salió de más? Por defecto: no.
