@@ -914,6 +914,15 @@ que traer esta rama).
   (03:04 UTC: 44 verdes + los 4 del aviso + 1 en curso). AL VOLVER LOS DOS: verificar, unir `claude/piso-be` en `piso-decks`,
   subir, y compuertas `qa` ∥ `seguridad-lead` sobre la cabeza unida (diff `2c8fa0e1..HEAD`; zona `pricing`). Pesados ahora:
   `backend` POOL-T1 (sigue; 12 archivos sin commitear a las 03:03) + `frontend` PISO; el de PD-12 es mediano.**
+  **· 03:08 UTC del 23, PRUEBA DE PD-12 ENTREGADA Y VERIFICADA (`backend` a69d30c54991b9eb8, ≈87k): copia `piso-be` limpia,
+  `e34954c1` (solo `backend/test/integration/piso-decks.e2e-spec.ts` +91, prueba en `:558`) + `9aae4c43` (STATUS 129); tope y
+  censo rc=0; ningún archivo de `backend/src` tocado; base borrada (medido). Dicho por él: mutación «la corrida reescribe la
+  congelada» roja 3/3 (2300→700), «el cobro ignora la fila» roja 1/1; PD-12 verde 3/3; PD-5 ya medía la ventana de 1 h (sin
+  ella, rojo 1/1); e2e del lote 19/19, unit 15/15, `tsc` 0, eslint 0. «Exhibido = cobrado» SIN HALLAZGOS: ficha de pieza, ficha
+  de carta y cotización dan 2300 y la sesión cobra 2300, con cuenta e invitado; descongelada, la siguiente corrida la baja. NO
+  MEDIDO: listado/búsqueda agrupados con la fila congelada, SPEI/pago confirmado, e2e completa, navegador. FALTA: que vuelva
+  `frontend` (fase pesada en `piso-decks`) ⇒ entonces `git -C piso-decks merge --no-edit claude/piso-be`, subir y compuertas.
+  ⛔ No unir en `piso-decks` mientras `frontend` trabaja ahí.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
