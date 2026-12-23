@@ -2884,3 +2884,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 21:24 UTC: EL DUEÑO PUBLICÓ LA 210 (21:18:35 UTC, `0980debd`). PR abiertas: 211 `clean` (`4cb4bc97`), 213 `clean` (`940574cc`), 212 (`162b65be`) y 214 (`40bb6f77`)
   recién unidas con `production`, CI en curso: al llegar sus eventos, medir en la cabeza y AVISAR EN VERDE. Falta volver a medir las revisiones y el despliegue
   sobre `0980debd`. Siguen suscritas 211, 212, 213 y 214. Pregunta abierta sin contestar: si ya guardó «Apagada» (avisos de las 22:15 y 00:10 UTC vigentes).
+- 21:29 UTC: el dueño confirmó la 210 en su tienda (HECHOS, última fila). 21:29 UTC: revisiones sobre `0980debd` 45 verdes, 7 saltadas, 8 sin terminar, 0 rojas;
+  salud 200. CI de la 212 (`162b65be`: 20 verdes, 73 sin terminar) y de la 214 (`40bb6f77`: 2 verdes, 85 sin terminar) EN COLA de corredores: tardará más de 40 min.
+  211 y 213 `clean`. Sin respuesta aún a «¿Ya guardaste «Apagada»?».
