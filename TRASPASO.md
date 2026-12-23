@@ -2129,6 +2129,13 @@ que traer esta rama).
   CORRIENDO AHORA (3): `qa` EVIDENCIA-MEMORIA (ab62533137b94fedb, con freno, desde 12:07), `seguridad-lead` pasada ligera
   E2E-MED-LOAD (a609e40027b48f73e; `scratchpad/sec-medload`, 57500-57999; escribe su STATUS en la copia `e2e-med-load`) y
   `arquitecto` EVIDENCIA-L2 (aea18010b69dbc1d4; sin Bash: su trabajo lo mido y commiteo yo).**
+  **· 13:15 UTC del 23: además LANCÉ `arquitecto` para el LOTE D `compras` del conector (a900ac045606285bc; copia nueva
+  `.claude/worktrees/lectura2-d`, rama `claude/lectura2-d` desde `1e057210`; anexo `docs/API_CONTRACT_LECTURA_2D.md`,
+  tope 9,216 B y 90 líneas). Borrador nuevo `scratchpad/pr/body_e2e_med_load.md` (2 [PENDIENTE]: seguridad; y el verde al
+  abrir). PR 210 y 209 medidas 13:14 UTC: abiertas, sin fusionar, `clean`; `production` = `2c8fa0e1`.
+  CORRIENDO AHORA (4; solo `qa` es pesado): `qa` EVIDENCIA-MEMORIA, `seguridad-lead` ligera E2E-MED-LOAD, `arquitecto`
+  EVIDENCIA-L2 y `arquitecto` LECTURA lote D. La máquina queda reservada para `backend` de EVIDENCIA-L2 en cuanto haya
+  contrato commiteado y `qa` termine.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
