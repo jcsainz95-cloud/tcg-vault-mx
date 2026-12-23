@@ -1741,6 +1741,13 @@ que traer esta rama).
   (respetando 2 pesados).
   CORRIENDO AHORA: `seguridad-lead` delta GEMELAS (af564ce541d59fd50, pesado, desde 09:48), `backend` SPEI-TTL-24
   (a6fc25f4d02720167, pesado, desde 10:33) y `arquitecto` lote C (ligero).**
+  **· 10:39 UTC del 23, CORRECCIÓN MÍA SOBRE GEM-Q6 (`PAGO-BARRA-360-SPEI`): le dije al dueño (10:25) que el botón de
+  transferencia que tapa el total «ya está hoy en tu tienda». MEDIDO DESPUÉS: producción responde `speiAvailable: false`
+  (10:39 UTC) y la tienda solo pinta ese botón al elegir transferencia (`CheckoutView.tsx:119`,
+  `GuestCheckoutView.tsx:187` en `origin/production`) ⇒ el defecto está en el código publicado pero HOY NADIE LO VE; es
+  una condición más ANTES DE ENCENDER TRANSFERENCIAS. HAY QUE DECÍRSELO AL DUEÑO en el siguiente mensaje (corrección).
+  Lista de «antes de encender transferencias»: SPEI-TTL-24 (en construcción), SPS-6 + SPS-8 + SPQ-12,
+  `SPEI-SALDO-EN-TX`, resto de `PEDIDO-TOTAL-PAGADO`, y `PAGO-BARRA-360-SPEI`.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
