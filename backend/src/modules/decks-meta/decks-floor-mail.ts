@@ -30,7 +30,7 @@ export function decksFloorMail(input: DecksFloorMailInput): { subject: string; t
     lines = [
       `Desde el ${day(Date.parse(input.since))}, ${cards} con el precio mínimo de decks (${pesos(floorCents)}) ya no ${one ? 'aparece' : 'aparecen'} en tus decks publicados.`,
       examples,
-      `Como tus decks cambiaron mucho de golpe, no ${one ? 'la' : 'las'} bajé: en tu tienda ${one ? 'sigue' : 'siguen'} a no menos de ${pesos(floorCents)}. Las cartas nuevas de tus decks sí entran.`,
+      `Como tus decks ya cambiaron mucho, de una vez o poco a poco, no ${one ? 'la' : 'las'} bajé: en tu tienda ${one ? 'sigue' : 'siguen'} a no menos de ${pesos(floorCents)}. Las cartas nuevas de tus decks sí entran.`,
       input.readySince
         ? `Si tus decks siguen así, el cambio entra solo el ${day(Date.parse(input.readySince) + DECKS_FLOOR_HOLD_APPLY_MS)}.`
         : `No entra solo: ${one ? 'esa carta seguirá' : 'esas cartas seguirán'} con el precio mínimo hasta que tú lo confirmes o vuelvan a tus decks.`,
@@ -45,7 +45,10 @@ export function decksFloorMail(input: DecksFloorMailInput): { subject: string; t
       input.byOwner
         ? 'El cambio se aplicó porque lo confirmaste desde el panel.'
         : 'Tus decks llevaban 14 días seguidos con otras cartas en lugar de las anteriores, así que apliqué el cambio.',
-      floorCents === 0 ? `Tu piso de decks está en 0 (apagado). Para volver a ponerlo entra a ${PANEL}.` : '',
+      // En pasado y condicional (PD-Q5): el dueño confirma con 0 y repone enseguida; al leerlo, el piso ya puede ser otro.
+      floorCents === 0
+        ? `Cuando preparé este aviso, tu piso de decks estaba en 0 (apagado). Si ya volviste a escribir tu precio mínimo, no tienes que hacer nada más; si no, entra a ${PANEL} y vuelve a ponerlo.`
+        : '',
     ];
   }
   lines = lines.filter(Boolean);

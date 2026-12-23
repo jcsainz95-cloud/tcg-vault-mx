@@ -173,6 +173,15 @@ describe('§PISO-DECKS §4 — desplome (regla pura) y la fila guardada', () => 
     expect(done.notice).toEqual({ at: later(15).toISOString(), removedIds: [...ids(2, 10), 'z1'].sort(), byOwner: false });
   });
 
+  it('PD-Q5/PD-Q6: el «aplicado» no afirma en presente el estado del piso y la retención no dice «de golpe»', () => {
+    const off = decksFloorMail({ kind: 'applied', floorCents: 0, count: 2, sample: ['A'], at: t0.toISOString(), byOwner: true });
+    expect(off.text).not.toMatch(/piso de decks está/);
+    expect(off.text).toContain('tu piso de decks estaba en 0 (apagado)');
+    const held = decksFloorMail({ kind: 'held', floorCents: 2300, count: 2, sample: ['A'], since: t0.toISOString(), readySince: null });
+    expect(held.text).not.toContain('de golpe');
+    expect(held.text).toContain('Como tus decks ya cambiaron mucho, de una vez o poco a poco, no las bajé');
+  });
+
   it('el correo: singular y plural; muchas ⇒ el número y unos ejemplos; dice si entra solo y cuándo', () => {
     const held = decksFloorMail({ kind: 'held', floorCents: 2300, count: 1234, sample: ['A', 'B'], since: t0.toISOString(), readySince: t0.toISOString() });
     expect(held.subject).toBe('TCG HUNT: detuve la salida de 1,234 cartas del piso de decks');
@@ -182,5 +191,6 @@ describe('§PISO-DECKS §4 — desplome (regla pura) y la fila guardada', () => 
     const one = decksFloorMail({ kind: 'applied', floorCents: 2300, count: 1, sample: ['A'], at: t0.toISOString(), byOwner: true });
     expect(one.subject).toBe('TCG HUNT: 1 carta salió del piso de decks');
     expect(one.text).toContain('lo confirmaste desde el panel');
+    expect(one.text).not.toContain('en 0');
   });
 });

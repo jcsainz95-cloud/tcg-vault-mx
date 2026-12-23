@@ -252,6 +252,7 @@ describe('§PISO-DECKS §4 — desplome de la pertenencia (PD-S1)', () => {
     expect(r.hold).toBeDefined();
     expect(r.cardIds).toHaveLength(70); // la guardada (70): nada más sale
     expect(mails()).toHaveLength(1);
+    expect(mails()[0].text).not.toContain('de golpe'); // PD-Q6: aquí el cambio fue en pasos chicos
   });
 
   it('PD-14: el ancla solo se mueve con ≥ 28 días Y ≥ 80 % de ella', async () => {
@@ -298,6 +299,7 @@ describe('§PISO-DECKS §4 — desplome de la pertenencia (PD-S1)', () => {
     expect(await piecesAtFloor()).toBe(50);
     expect(mails()).toHaveLength(1);
     expect(mails()[0].subject).toContain('salieron');
+    expect(mails()[0].text).not.toContain('en 0'); // entró solo, con el piso puesto
     expect(mails()[0].text).toContain('50 cartas');
 
     await tick(at(14 * DAY + 2 * HOUR));
@@ -577,4 +579,23 @@ describe('§PISO-DECKS §4 — desplome de la pertenencia (PD-S1)', () => {
       send.mockRestore();
     }
   }, 30_000);
+
+  it('PD-Q5: 0, sync, 2300 ⇒ el correo no dice que el piso está apagado; si se deja en 0, dice cómo reponerlo', async () => {
+    await reset();
+    await big(range(1, 40));
+    await tick(at(0));
+    w.mail.sent.length = 0;
+    await putFloor(0);
+    await tick(at(HOUR)); // el «aplicado» se arma con el piso todavía en 0
+    await putFloor(F); // y el dueño lo lee con el piso ya repuesto
+    await sync.mailsSettled();
+    expect(applied()).toHaveLength(1);
+    const { text, html } = applied()[0];
+    for (const body of [text, html!]) {
+      expect(body).not.toMatch(/piso de decks está/);
+      expect(body).toContain('Cuando preparé este aviso, tu piso de decks estaba en 0 (apagado).');
+      expect(body).toContain('Si ya volviste a escribir tu precio mínimo, no tienes que hacer nada más');
+      expect(body).toContain('«Catálogo y precios» › «Curva de precio» › «Piso para cartas de decks» y vuelve a ponerlo.');
+    }
+  });
 });
