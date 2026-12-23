@@ -1457,6 +1457,33 @@ que traer esta rama).
   GEM-Q3/Q4. AL VOLVER: medir, leer diff, `git grep`, commitear yo ⇒ `frontend` (agente nuevo; hueco pesado cuando haya)
   ⇒ deltas de `qa` (reanudar ab499380c9689f3ba es caro, ≈211k: mejor agente nuevo con encargo estrecho) y `seguridad-lead`.
   CORRIENDO AHORA (1 pesado): `backend` LECTURA-2B (a319c3449beff2a57, desde 08:25 UTC); el arquitecto es ligero.**
+  **· 08:41 UTC del 23, GEMELAS, SEGUNDA ENMIENDA DEL CONTRATO: `arquitecto` (a719bfc43690a5127, ya ≈173k) en dos pasadas;
+  la 1.ª compactó el anexo y perdió cinco frases ya aprobadas (PI `canceled`, «ventana vieja tras sustituir»,
+  `deck_incomplete` ajeno, etiquetas POOL-Q3/POOL-Q2, «Sobre `a0a22916`»): se las hice reponer y precisar dos (en qué página
+  ocurre la vuelta de 3DS; ataque de URL de vuelta forjada). TOPE DEL ANEXO SUBIDO POR MÍ DOS VECES: 7,168 y luego 7,680 B.
+  Verificado por mí: 7,549 B, 65 líneas; `check-doc-size` rc=0; diff leído entero; una sola línea nueva en DECISIONES; nombres
+  comprobados en el código: el `returnUrl` del invitado va a `/${locale}/pedido?token=…` (`GuestCheckoutView.tsx:1335`), la
+  página es `frontend/src/app/[locale]/pedido/TrackingPageClient.tsx:36-40`, el token de reintento es por pestaña
+  (`guest-retry-token.ts:10,38`, `sessionStorage`) y el `returnUrl` de la cuenta va a `/orders` (`CheckoutView.tsx:673`)
+  ⇒ commit MÍO `f8cf6a26`, SUBIDO (remoto `claude/gemelas-invitado` = `f8cf6a26`). LA REGLA: (GEM-Q1) «Salida siempre»: el
+  aviso lista cada retenida con «Quitar» y, sin retenidas en el carrito, PAGAR cobra el resto (se descartó pagar dejándolas
+  dentro: obligaba a filtrar sesión y envío); textos nuevos `checkout.twin.remove`, `.unnamed`, `.removeHint`; `held` y
+  `heldNoTime` ahora dicen «Si abriste el pago en otra pestaña, termínalo ahí; si no, podrás intentar de nuevo…» (con eso
+  GEM-Q3 sale gratis); el registro guarda `paymentIntentId` y un `201`/`200` solo borra las entradas que comparten algún
+  id; vuelta de 3DS pagado ⇒ se quitan esas piezas, la entrada y el token de reintento; (GEM-S1) si la cuenta que abrió la
+  ventana cierra sesión o cambia de usuario, la ventana se cierra y la vista se rehace sin datos del anterior; (GEM-Q2) el
+  aviso se anuncia al aparecer y toma el foco solo tras pulsar PAGAR; GEM-Q4 = límite aceptado; criterios GI-8, GI-9,
+  GI-10. HALLADO POR MÍ AL COMPROBAR (ya existía, no es del lote): `TrackingPageClient.tsx:39` solo borra `token` de la
+  URL; tras volver de 3DS quedan en la barra `payment_intent`, `payment_intent_client_secret` y `redirect_status`: se lo
+  encargué al `frontend` dentro de este arreglo y `seguridad-lead` debe comprobarlo en su delta.
+  · 08:42 UTC: `frontend` ada530fd0e702fee1 REANUDADO sobre `f8cf6a26` (carpeta `scratchpad/fe-gem2`, base
+  `/var/tmp/fe-gem2-pg`, puertos 58000-58999): los 7 puntos, candados en rojo primero («retenida + pieza nueva: hay salida»,
+  «cerrar sesión con la ventana abierta»), 5 mutaciones, GI-8/9/10 y regresión corta contra servidor real con el doble de
+  Stripe. AL VOLVER: verificar (limpio; solo `frontend/` + su STATUS; STATUS ≤ 150 —hoy 141—; tope y censo rc=0; temporales
+  borrados), subir ⇒ deltas en paralelo de `qa` (agente NUEVO con encargo estrecho: GI-8/9/10, la lista, los textos, 360 px
+  y regresión) y `seguridad-lead` (reanudar a1da0b4fda2e2ed49, ≈189k, o nuevo: URL de vuelta forjada, secreto en la URL,
+  cambio de sesión, el borrado por ids compartidos) ⇒ terminar `scratchpad/pr/body_gemelas.md`.
+  CORRIENDO AHORA (2 pesados): `backend` LECTURA-2B (a319c3449beff2a57, desde 08:25 UTC) y `frontend` GEMELAS.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
