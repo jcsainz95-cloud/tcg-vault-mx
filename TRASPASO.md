@@ -2745,3 +2745,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   (3) No se sondea «recoger sin datos» contra producción: si el despliegue no hubiera terminado, crearía un pedido real.
 - **Agentes reanudables nuevos:** arquitecto L2 a2759098f1e704f8b (≈120k); arquitecto L5 a57459f53c7370256 (≈104k);
   `backend` SPEI a8c5dc77501ac0368 (≈184k); `backend` L2 2.ª vuelta ad88d34536c31a790 (≈153k); `backend` L5 a3ca530c5599ef549 (≈103k).
+- 16:52 UTC: en la PR 212 `home-perf` (push) cayó por 13 ms de LCP contra el trinquete (fila `HOME-PERF-MARGEN`); la corrida de
+  pull_request del mismo sha salió verde. Repetición única lanzada (corrida 51383075428). Sonda de producción 16:51:58 UTC: NO ACTIVA
+  (cotiza 5,380,298; referencia 7,686,140; `market`) tras el redespliegue de la 209; salud 200.
