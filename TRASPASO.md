@@ -2854,3 +2854,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   seguridad L3 (`0408961a`), seguridad delta SPEI (`e06652fd`), `backend` ajustes viejo (`257255dd`, `91d4eb22`). SIN SUBIR: `0408961a` en
   `evidencia-l3` (más el anexo L3 del arquitecto sin commitear) y `e06652fd` en `spei-antes` (su CI aún con 1 en curso a las 19:36 UTC).
   EN COLA: `backend` L3 (R10, A44, huecos) al terminar `qa` L3; `qa` delta SPEI al terminar `qa` L3; `devops` CANDADO-G; lote E (`cfbd38d2`).
+- 19:43 UTC: TRES AGENTES: `qa` L3 a96007be20a886d34, `backend` ajustes a1dc13d17aab2ecd1 (puertos 62000-62499), `backend` lote E ace885dc08d163d55
+  (62500-62999). `evidencia-l3` = `abf6e78d` SUBIDA (contrato R10; 0 corridas). `spei-antes`: `e06652fd` SIN SUBIR (esperar a que termine el CI de
+  `fbd55ad4`; a `qa` del delta pedirle `[skip ci]` en su STATUS para subir ambos sin corrida nueva). EN COLA al terminar `qa` L3: `backend` L3
+  (S7, R10/A43, A44, huecos L3-S-4) y `qa` delta SPEI (63000-63249); luego `devops` CANDADO-G (rama propia desde `4abe4da2`).
