@@ -2217,6 +2217,12 @@ que traer esta rama).
   precio pendiente», «Frenadas por costo», «Piezas sin costo», «Descuentos que bajaron una venta de costo (30 días)».
   CORRIENDO AHORA (4): `backend` EVIDENCIA-L2 (pesado, prioridad), `backend` lote D (pesado), `devops` E2E-MED-LOAD (con
   freno) y `arquitecto` lote E (ligero, corrección de una línea). MÁQUINA LLENA.**
+  **· 13:49 UTC del 23: lote E contrato `4e91ae18` commiteado y SUBIDO (`claude/lectura2-e`; saldrán las 4 rojas de DEP-1
+  en su CI). Lote F `embudo`: copia nueva `.claude/worktrees/lectura2-f` (rama `claude/lectura2-f` desde `4e91ae18`) con
+  `arquitecto` aa2c32a002d2b0184. Pila del conector: A `4349a222` → B `2a667401` → C `1e057210` → D (local `6d5f25cb`+,
+  remoto `ae00a14c`) → E `4e91ae18` (parte de `ae00a14c`: al cerrar D se le fusiona) → F (en diseño).
+  CORRIENDO AHORA (4): `backend` EVIDENCIA-L2 (pesado, prioridad), `backend` lote D (pesado), `devops` E2E-MED-LOAD (con
+  freno) y `arquitecto` lote F (ligero). MÁQUINA LLENA.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
