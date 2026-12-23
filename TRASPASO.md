@@ -2842,3 +2842,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 19:03 UTC: EVIDENCIA-L3 segunda vuelta ENTREGADA (`127e7ee6` + `cca039c0`, sin subir) y verificada; arquitecto NUEVO
   a073abc9283f4c186 ratificando (R9 con lectura fallida; reponer S3-S5). Al volver: commit SIN `[skip ci]`, push (CI) y compuertas
   `qa` + `seguridad-lead` sobre `git archive` de la cabeza (puertos 61000-61499). Corriendo: `backend` SPEI, `backend` ajustes.
+- 19:08 UTC: TRES FRENTES. (1) EVIDENCIA-L3: `dd61a090` subida, CI en curso, compuertas corriendo (`qa` a96007be20a886d34,
+  `seguridad-lead` a4af0e3b79fe764f5). (2) SPEI L1: entregado (`8c2b94c1`, `37071cf8`, `d8024e39`, sin subir), arquitecto
+  a62809f141cb5e2d4 ratificando. (3) §AJUSTE-LEGADO: regla 0 construida (`8b34e816`, `07e9dd6c`, sin subir) y parado por pruebas
+  existentes en rojo; arquitecto acaecce7cbda71208 decidiendo. No empujar a `claude/evidencia-l3` hasta que termine su CI.
