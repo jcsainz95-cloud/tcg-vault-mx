@@ -1230,6 +1230,33 @@ que traer esta rama).
   `/var/tmp/seg3-pg`, puertos 58000-58999): ¿PD-S6 y PD-S8 cerrados?, ¿el tope sirve para callar un incidente? DESPUÉS, con
   hueco pesado: DELTA de `qa` sobre la cabeza final. Mientras miden, NADIE construye en `piso-decks`.
   PESADOS AHORA (2 de 2): `frontend` GEMELAS (a9ee916f50ece193c, desde 05:44 UTC) + micro-delta de seguridad de PISO.**
+  **· 07:13 UTC del 23, §PISO-DECKS: MICRO-DELTA de `seguridad-lead` (a8531a09e43863567, ≈115k) sobre `fb0418f8`: **SEGURIDAD
+  APROBADO (0 críticos/altos/medios; aparte solo DEP-1 = PR #210)**, CALIDAD APROBADO CON OBSERVACIONES; **PD-S6 y PD-S8
+  CERRADOS**. STATUS `fbbe6e0a` (144 líneas; copia limpia; tope y censo rc=0; base y carpeta borradas: medido; SUBIDO: remoto
+  `claude/piso-decks` = `fbbe6e0a`). Dicho por él: 30 ciclos = 1 correo (pausa, ráfaga, publicar, curar, alta + baja y
+  fuente); 72 h alternando = correos en las horas 1, 25 y 49; reinicios 30 ciclos = 0 nuevos; dos instancias 30/30 un
+  correo; sin el tope = 30. NO calla un incidente: retención tonta + desplome real dentro de 24 h ⇒ el correo sale en el
+  primer tic pasadas 24 h (30/30; como mucho ≈25 h); no halló aplicación de un desplome sin correo (30 corridas al azar); el
+  «aplicado» llega y se suma con otra retención (30/30). 8/8 mutaciones rojas. PD-S1 sigue retenido 1/1 por operador y por
+  fuente; el operador no acepta (403). e2e 41/41, unit 21/21 (+242 de `decks-meta`/`jobs`), `tsc`/eslint 0. BAJO NUEVO PD-S9
+  (arquitecto, 2027-02-28; STATUS línea 62): una retención ya avisada que se transforma sin cerrarse (pausa ⇒ rotación) no
+  se re-avisa hasta el día 7 y el primer correo («No entra solo») queda falso; entra el día 14 (30/30). PD-S7 = límite
+  aceptado; PD-S2/S3/S4 siguen bajos. NO MEDIDO: producción, correo real, que exista cuenta dueña, fuente real, tic horario,
+  dos procesos separados, tienda.
+  · 07:15 UTC: DELTA de `qa` a871ebaf5b223468c LANZADO sobre `fbbe6e0a` (solo servidor, sin compilar; `scratchpad/qa2`,
+  `/var/tmp/qa2-pg`, puertos 59000-59999): PD-4, PD-5, PD-6, PD-13…PD-16, el camino del dueño siguiendo el correo al pie de la
+  letra, los textos de los dos correos, si el cambio semanal normal dispara retenciones, qué lee el dueño en el panel durante
+  una retención, y regresión corta de PD-1. SI APRUEBA ⇒ §PISO-DECKS LISTA: rehacer en `scratchpad/pr/body_piso_decks.md` la
+  sección de calidad (la de seguridad YA está puesta; quedan las marcas [CONFIRMAR CON LO MEDIDO] y «[AL ABRIR: …]»).
+  · MEDIDO POR MÍ 07:15 UTC CON DATOS REALES (API pública `…/api/v1/decks-meta` y sus 21 detalles; sin datos personales;
+  copia en `scratchpad/decks-pub/`): 21 decks publicados, `updatedAt` 2026-12-21T09:01:13Z «Datos de Limitless TCG» (INDICIO
+  de que el refresco automático corre en producción; el estado de `autofetch`/`autopublish` sigue NO MEDIDO). Aproximación de
+  la lista: 222 claves (121 Pokémon por impresión + 101 entrenadores o energías especiales por nombre; 26 filas de energía
+  básica excluidas). Pausar UN deck saca como mucho 13 claves (5.9 %; mediana 6 = 2.7 %). Peor caso, pausando siempre el deck
+  con más cartas propias: 6 decks en pausa ⇒ sobrevive 72.1 % (no retiene); 7 decks ⇒ 68.0 % ⇒ SE RETIENE. Es aproximación:
+  en `cardId` reales los entrenadores pesan más (varias impresiones por nombre) y casi todos son compartidos, así que el
+  seguro saltaría aún más tarde.
+  PESADOS AHORA (2 de 2): `frontend` GEMELAS (a9ee916f50ece193c, desde 05:44 UTC, única `next build`) + delta de `qa` de PISO.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
