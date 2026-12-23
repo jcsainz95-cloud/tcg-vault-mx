@@ -126,9 +126,9 @@
 - ⛔ HALLAZGO previo, en `production` (no repetido): con `price_evidence_mode=on`, `price-evidence.service.ts:941` (500 pares = 1.4 GB por sesión de Postgres; lo alcanza `GET /catalog/cards`). Decide el orquestador.
 - NO MEDIDO: producción y supuestos §11.1-5, conector real en Claude, volumen real, réplicas, batería e2e entera, E-10 (frontend).
 
-## Frontend (frontend) — 2026-12-23 · §LECTURA-2 lote D (`API_CONTRACT_LECTURA_2D.md` §7 y D-9, `a0bafaab`) · rama `claude/lectura2-d`, sin push · fase ligera
-- «Acceso de lectura»: `compras` se pinta como «Compras a clientes» / «Customer buy-ins» y la entradilla dice qué ve (solicitudes por estado, montos, porcentaje contra mercado y antigüedad; sin datos de clientes ni cartas).
-- Medido: `LecturaAccessSection.test` + `lectura.contract` + `i18n-parity` 69/69 (sin `compras` en `ROUTE_KEYS`: 2 rojas de 16), tsc 0, `npm run lint` 0 errores (avisos ajenos), tope de documentos verde. NO MEDIDO: `next build`, navegador, ancho de 390 px, Playwright, vitest completo, servidor del lote.
+## Frontend (frontend) — 2026-12-23 · §LECTURA-2 lote E (`API_CONTRACT_LECTURA_2E.md` E-10 y §9, sobre `e520f9da`) · rama `claude/lectura2-e`, sin push · fase ligera
+- «Acceso de lectura»: `alertas` se pinta como «Alertas» / «Alerts» y la entradilla dice qué ve (precios detenidos, ventas bajo costo de los últimos 30 días y «Frenadas por costo» / «Held for cost»; sin datos de clientes).
+- Medido: `LecturaAccessSection.test` + `lectura.contract` + `i18n-parity` 71/71 (sin `alertas` en `ROUTE_KEYS`: 2 rojas de 18), tsc 0, `npm run lint` 0 errores (avisos ajenos), tope de documentos verde. NO MEDIDO: `next build`, navegador, ancho de 390 px, Playwright, vitest completo, servidor del lote.
 - Heredado abierto: §CONTACTO lote 1 (privacidad solo en español; NO MEDIDO servidor real, lector de pantalla, Safari/Firefox); BD-Q2, BD-Q3, BD-Q4, SPEI-PANTALLA; §BURBUJAS pasada 2 pendiente del gate; L2-Q3 (tabla de accesos desborda a 390 px).
 
 ## Cierre de stream / release (devops)
