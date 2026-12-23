@@ -10,7 +10,7 @@ import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { PriceIngestService } from '../../src/modules/pricing/price-ingest.service';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { PriceEvidenceService } from '../../src/modules/pricing/price-evidence.service';
-import { LISTING_PRICE_FORMULA_VERSION_KEY, ListingPriceService, formulaVersionOf } from '../../src/modules/pricing/listing-price.service';
+import { LISTING_PRICE_FORMULA_VERSION_KEY, ListingPriceService } from '../../src/modules/pricing/listing-price.service';
 import { SettingsService } from '../../src/modules/settings/settings.service';
 import { SEALED_SALE_PRICE_INCLUDE, usdToMxnCents } from '../../src/common/money';
 import { CardProductResolverService } from '../../src/modules/catalog/card-product-resolver.service';
@@ -349,18 +349,25 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
     expect(typeof got[2]).toBe('number');
   });
 
-  it('A24 con fila NO vigente (fórmula desactualizada): 200 y en vivo con la referencia guardada', async () => {
+  it('A24 fórmula desactualizada: 200; con fila, su precio base (§EVIDENCIA-L3 R5: conservada); sin fila, en vivo con la referencia guardada', async () => {
     const a = await world('sin_respaldo');
     const id = await ownItem(a.cardId);
     await runFor([id]);
+    const conserved = await rowPrice(id);
+    const b = await world('sin_respaldo');
+    const sinFila = await ownItem(b.cardId);
+    await dropRows([sinFila]);
     const control = await world(null);
     const expected = await listing(await ownItem(control.cardId));
+    expect(conserved).not.toBe(expected);
     const spy = jest.spyOn(lp, 'isFormulaStale').mockResolvedValue(true);
     try {
-      const got = await broken(async () => [await listing(id), await sheet(a.cardId, id), await cart(id)]);
-      expect(got[0]).toBe(expected);
-      expect(got[1]).toBe(expected);
-      expect(typeof got[2]).toBe('number');
+      const got = await broken(async () => ({
+        conFila: [await listing(id), await sheet(a.cardId, id), await cart(id)],
+        sinFila: [await listing(sinFila), await sheet(b.cardId, sinFila), await cart(sinFila)],
+      }));
+      expect(got.conFila).toEqual([conserved, conserved, conserved]);
+      expect(got.sinFila).toEqual([expected, expected, expected]);
     } finally {
       spy.mockRestore();
     }
@@ -464,10 +471,9 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
     }
   });
 
-  /** Versión de la fórmula vigente: sin ella las filas se ignoran y `missing_row` no se encola. */
+  /** Versión de la fórmula vigente, por el tic de siempre (§EVIDENCIA-L3: una congelada ya no lo deja `partial`). */
   async function pinFormula(): Promise<void> {
-    const v = formulaVersionOf(await h.app.get(SettingsService).getIvaDials());
-    await h.prisma.configSetting.upsert({ where: { key: LISTING_PRICE_FORMULA_VERSION_KEY }, create: { key: LISTING_PRICE_FORMULA_VERSION_KEY, valueJson: { v } }, update: { valueJson: { v } } });
+    expect(['ran', 'current']).toContain((await lp.formulaTick()).status);
     lp.resetFormulaStaleCache();
   }
   const ageUnreadableRuns = (minutes: number) =>

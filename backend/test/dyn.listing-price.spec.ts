@@ -122,6 +122,7 @@ function orders(pricing: PricingService, lp?: ReturnType<typeof lpDouble>) {
       chargeDecisionsFor: ListingPriceService.prototype.chargeDecisionsFor,
       // v1.116.5 (§DYN.5.7 «fila vigente»): el cobro lee la fila por la MISMA función que la tienda (real, sobre `rowsFor`).
       currentRowsFor: ListingPriceService.prototype.currentRowsFor,
+      ownRowsFor: (ListingPriceService.prototype as unknown as { ownRowsFor: unknown }).ownRowsFor,
     });
   }
   return new OrdersService(
