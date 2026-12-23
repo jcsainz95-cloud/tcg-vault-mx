@@ -2823,3 +2823,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 18:21 UTC: §AJUSTE-LEGADO: el `backend` (ac4d2af2ea661a7ce, reanudable) PARÓ en la medición previa: abandono de lo pagable
   reproducido 1/1 y PAGO DE MÁS 4/4 por API (fila nueva `AJUSTE-PAGO-DE-MAS`); STATUS `bceb1d50` subido (0 corridas).
   Arquitecto NUEVO acaecce7cbda71208 rediseñando (topes del anexo 46 / 5,632). Corriendo: `backend` SPEI, `backend` L3, ese arquitecto.
+- 18:25 UTC: §AJUSTE-LEGADO: contrato con REGLA 0 (pago de más) guardado `8a03cac5` (subido, 0 corridas) y `backend`
+  ac4d2af2ea661a7ce REANUDADO (mide S3 y S4; regla 0 primero). Corriendo (3): `backend` SPEI, `backend` L3, `backend` ajustes.
+  PR 214: 7 revisiones en curso. `frontend` de L5 en espera de hueco (prioridad a los lotes de dinero).
