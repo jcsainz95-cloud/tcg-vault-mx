@@ -114,6 +114,21 @@ describe('Acceso de lectura (LEC-18)', () => {
     },
   );
 
+  it.each([
+    ['es', 'Compras a clientes', 'compras a clientes: solicitudes de compra por estado, montos ofrecidos y pagados, porcentaje contra mercado y antigüedad de las abiertas, sin datos de clientes ni cartas'],
+    ['en', 'Customer buy-ins', 'customer buy-ins: buy requests by status, amounts offered and paid, percentage against market and age of the open ones, with no customer or card data'],
+  ] as const)(
+    '§LECTURA-2D (%s): un acceso a las compras se pinta con su etiqueta, no con la clave cruda, y la entradilla dice qué ve',
+    async (locale, label, lede) => {
+      api.listLecturaAccesses.mockResolvedValue({ items: [{ tokenId: 'a', label: 'Asistente', route: 'compras', period: '2026-12-22', ip: '203.0.113.x', createdAt: '2026-12-22T18:00:00Z' }] });
+      renderWithProviders(<LecturaAccessSection />, locale);
+      const list = await screen.findByTestId('lectura-recent');
+      expect(within(list).getByText(label)).toBeInTheDocument();
+      expect(within(list).queryByText('compras')).toBeNull();
+      expect(screen.getByText((text) => text.includes(lede))).toBeInTheDocument();
+    },
+  );
+
   it('lista con estado, fechas y último uso; muestra accesos recientes; sin aviso si faltan >30 días', async () => {
     renderWithProviders(<LecturaAccessSection />, 'es');
     const rows = await screen.findAllByTestId('lectura-row');

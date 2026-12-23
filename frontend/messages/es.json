@@ -8997,7 +8997,7 @@
         "title": "Ajustes de reportes",
         "lectura": {
           "title": "Acceso de lectura",
-          "lede": "Deja que tu asistente de IA consulte tus ventas, finanzas e inventario, solo para leer. Incluye las ventas por carta: por cada carta o producto sellado vendido y por día, las piezas, la venta, el costo y el margen. También la demanda sin stock: cartas agotadas que tus clientes guardan en su lista de deseos o buscan; de las guardadas, además, el precio de mercado y el precio de compra de hoy. No ve datos personales de clientes ni puede cambiar nada: de las búsquedas solo recibe cartas del catálogo y conteos; lo que alguien escribió y no es una carta no se muestra, solo se cuenta. Puedes cortarlo cuando quieras.",
+          "lede": "Deja que tu asistente de IA consulte tus ventas, finanzas e inventario, solo para leer. Incluye las ventas por carta: por cada carta o producto sellado vendido y por día, las piezas, la venta, el costo y el margen. También la demanda sin stock: cartas agotadas que tus clientes guardan en su lista de deseos o buscan; de las guardadas, además, el precio de mercado y el precio de compra de hoy. Y las compras a clientes: solicitudes de compra por estado, montos ofrecidos y pagados, porcentaje contra mercado y antigüedad de las abiertas, sin datos de clientes ni cartas. No ve datos personales de clientes ni puede cambiar nada: de las búsquedas solo recibe cartas del catálogo y conteos; lo que alguien escribió y no es una carta no se muestra, solo se cuenta. Puedes cortarlo cuando quieras.",
           "connector": {
             "title": "Dirección para conectar tu asistente (Claude)",
             "copy": "Copiar",
@@ -9059,7 +9059,7 @@
             "empty": "Todavía nadie ha leído datos con estos accesos.",
             "error": "No se pudieron cargar los accesos recientes.",
             "noName": "Sin nombre",
-            "route": { "ventas": "Ventas", "finanzas": "Finanzas", "mas-vendido": "Más vendido", "inventario": "Inventario", "ventas-detalle": "Ventas por carta", "demanda": "Demanda sin stock" }
+            "route": { "ventas": "Ventas", "finanzas": "Finanzas", "mas-vendido": "Más vendido", "inventario": "Inventario", "ventas-detalle": "Ventas por carta", "demanda": "Demanda sin stock", "compras": "Compras a clientes" }
           }
         },
         "intro": "Aquí decides cuándo un número pide atención, cuál es tu meta y qué ves en la Junta. Se aplica de inmediato a todos los periodos.",
