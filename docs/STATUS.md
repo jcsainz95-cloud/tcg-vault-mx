@@ -116,14 +116,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-22 · §CONTACTO lote 1 + ronda de corrección (`9f38d9e4`) · rama `claude/contacto-lote1`, sin push · pendiente re-medición de qa + seguridad-lead
-- Lote (`cfea7a01`): `session` de invitado exige dirección, nombre, apellido y celular también con `pickup_lak`; snapshot anidado; reuso solo con los mismos datos; `409` en guía, rastreo, `guia|enviado` y corregir dirección de lo que se recoge. Sin migración; importes sin cambio.
-- Corrección: CT-S1 (`line1` 1..200 de nuevo), CT-S3/CT-14 (invisibles se BORRAN en nombre, calle, colonia, ciudad y estado), CT-S2 (`delivered-in-person` entrega un pickup en `guia` manual o sin origen; la guía queda en `before` de la bitácora), CT-11 («Salida de hoy» excluye pickups), CT-16 (una lista `ADDRESS_KEYS`). `supply-f1-gate`: aserción exacta.
-- Medido: unit 691 suites 12023/12023; 22 suites de integración afectadas 1670/1670 con base limpia; `supply-f1-gate` 6/6 (antes 1 roja con el cliente sembrado); lint y typecheck 0. La batería completa la corre CI.
-- Ajeno al lote (igual con `818c254f`): en este entorno, solas, `sdx-d2d-orphans` 4/9 e `ids-stamped-ingest` 1/2 rojas; causa NO MEDIDA.
-- Los errores de forma (sin dirección, calle, CP) salen antes que `409 PICKUP_DISABLED`, como dice §3.7.
-- NO MEDIDO: Stripe y Skydropx reales; cuántos pickups en `guia` o nombres con invisibles hay en producción. Un costo de envío anotado a mano en esa guía sin usar se conserva en la fila.
-- Fuera de esta ronda: CT-S4, CT-Q3, CT-Q4, CT-Q5. §BOVEDA-DIRECCION: publicada (PR 208).
+## Backend (backend) — 2026-12-23 · §M5-POR-PAGAR regla 4, MP-8 (`3de552a1`) · rama `claude/m5-por-pagar`, sin push · pendiente qa + seguridad-lead
+- `isPayable` del panel es `false` además con `paidAt`, con `closedAt` o con ajuste sin responder (`adjustmentSentAt` y alguna línea `ajustada`): `sell-request-states.ts`, `isPayableSellRequestWithItems`. `pay-spei` y `isPayableSellRequest` sin cambio; sin migración.
+- Medido: MP-8 `buylist-por-pagar.e2e-spec.ts` 4/4 (antes 3/4 rojas; 5/5 mutaciones en rojo); 31 suites de integración de lista y pago 1699/1699; unit 691 suites 12023/12023; tsc 0; eslint de los 3 archivos 0. S1 se cumple.
+- ABIERTO (dinero, para arquitecto y seguridad-lead): `pay-spei` SÍ paga una solicitud con ajuste sin responder fuera del ciclo (`offerSentAt` nulo): medido 200, `pagada`, con el precio ajustado sin el «sí» del vendedor. Cuántas hay en producción: NO MEDIDO.
+- NO MEDIDO: datos de producción, CI. Previos de §CONTACTO (publicado, PR 209): CT-S4, CT-Q3, CT-Q4, CT-Q5; `sdx-d2d-orphans` e `ids-stamped-ingest` rojas solas en este entorno.
 
 ## Frontend (frontend) — 2026-12-22 · §M5-VIVAS ronda 3 (reglas 1-8, MV-12; solo pantalla) · sin push · pendiente re-medición qa + seguridad-lead
 - Todas las vivas (`m5/live-requests.ts`). Detalle de una `aceptada` solo con «Opciones de guía», una ficha a la vez; en `label_unknown` sin detalle sale `releaseCheck` (prop `releaseNotice` de `LabelAlertBlock`; M4 no la pasa).
