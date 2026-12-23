@@ -26,6 +26,7 @@ import {
   ThinMarketSellPolicy,
 } from '../settings/settings.constants';
 import { AuditService } from '../audit/audit.service';
+import { AUDIT_ALARM, EvidenceConsumer, signalEvidenceUnreadable } from './price-evidence-signal';
 import { MAIL_PORT, MailPort } from '../mail/mail.port';
 import { appUrl, ctaRows, eyebrowRow, headingRow, mailShell, proseRow, spacerRow } from '../buylist/mail-shell';
 import { OWNER_SELECT, isOwnerAccount } from '../spend-alerts/owner';
@@ -66,6 +67,8 @@ export const FUSE_MIN_SAMPLE = 20;
 export const TOP_CHANGES = 10;
 const CACHE_TTL_MS = 30_000;
 const UPSERT_CHUNK = 500;
+/** Ids por sentencia en las lecturas de `infoFor`: el tamaño del SQL no depende del número de pares pedidos. */
+const INFO_CHUNK = 500;
 
 /** Candados consultivos de Postgres (censo PS-132: constante con nombre, valores distintos entre sí). */
 export const PRICE_EVIDENCE_PERSIST_LOCK_KEY = 91_140_001;
@@ -80,7 +83,7 @@ export const AUDIT_FUSE = 'pricing.evidence_fuse';
 export const AUDIT_PREVIEW = 'pricing.evidence_preview';
 export const AUDIT_CUT_MAIL = 'pricing.evidence_cut_mail';
 export const AUDIT_PROMOTED = 'pricing.evidence_promoted';
-export const AUDIT_ALARM = 'pricing.evidence_alarm';
+export { AUDIT_ALARM };
 const REASON_TEXT: Record<string, string> = {
   suspects_over_cap: 'más cartas con precio fuera de lo normal que el tope permitido',
   non_suspect_change: 'una carta normal habría cambiado de precio',
@@ -103,9 +106,31 @@ export interface EvidenceInfo {
   marketUsdCents: number;
   buyAnchorUsdCents: number | null;
   sellOwnAnchorUsdCents: number | null;
-  /** C1: sospechosa sin veredicto vigente en `on`: congelada (el freno no libera ningún candidato suyo). */
+  /** C1: sospechosa sin veredicto vigente en `on`: congelada (el freno no libera ningún candidato suyo). PE-22: basta con que ALGUNA fila del par lo sea. */
   frozen?: boolean;
+  /** PE-22: ALGUNA fila del par es `sin_verificar` o no tiene ancla de venta ⇒ la pieza propia conserva su precio. */
+  ownFrozen?: boolean;
 }
+
+const VERDICT_RANK: Record<string, number> = { sospechosa: 0, sin_verificar: 1, sin_respaldo: 2 };
+/** `null` primero; luego menor. */
+const nullFirst = (a: number | null, b: number | null): number => (a === b ? 0 : a == null ? -1 : b == null ? 1 : a - b);
+
+/**
+ * §EVIDENCIA-FALLA PE-22 — entre productos del mismo (carta, acabado) manda la fila que ordena primero. Orden TOTAL sobre lo que se emite: un empate en
+ * los cinco criterios son filas idénticas, así que nada depende del orden de lectura, de la tanda ni de la caché.
+ */
+function compareEvidence(a: EvidenceInfo, b: EvidenceInfo): number {
+  return (
+    nullFirst(a.buyAnchorUsdCents, b.buyAnchorUsdCents) ||
+    VERDICT_RANK[a.verdict] - VERDICT_RANK[b.verdict] ||
+    nullFirst(a.sellOwnAnchorUsdCents, b.sellOwnAnchorUsdCents) ||
+    nullFirst(a.midUsdCents, b.midUsdCents) ||
+    a.marketUsdCents - b.marketUsdCents
+  );
+}
+
+const ownFrozenRow = (r: { verdict: string; sellOwnAnchorUsdCents: number | null }): boolean => r.verdict === 'sin_verificar' || r.sellOwnAnchorUsdCents == null;
 
 /** `GET /admin/pricing/evidence/status` (PE-15, DTO EXACTO). */
 export interface PriceEvidenceStatusDto {
@@ -937,24 +962,44 @@ export class PriceEvidenceService {
       } else if (!need.some((n) => n.cardId === p.cardId && n.finish === p.finish)) need.push(p);
     }
     if (need.length > 0) {
-      const rows = await this.prisma.priceEvidence.findMany({
-        where: { OR: need.map((n) => ({ finish: n.finish, cardProduct: { cardId: n.cardId, kind: { not: 'variant' as const } } })), verdict: { in: ['sin_respaldo', 'sin_verificar', 'sospechosa'] } },
-        select: { finish: true, verdict: true, midUsdCents: true, marketUsdCents: true, buyAnchorUsdCents: true, sellOwnAnchorUsdCents: true, cardProduct: { select: { cardId: true } } },
-      });
+      // ⚠️ Nada de `OR` por par filtrando por la relación: Prisma emite un `JOIN "CardProduct"` POR RAMA y la planificación agota la memoria de
+      // Postgres (600 pares ≈ 2 GB por sesión). Primero los productos (sin `variant`) y después su evidencia, por tandas y solo con columnas propias.
+      const cardIds = [...new Set(need.map((n) => n.cardId))];
+      const cardOf = new Map<string, string>(); // cardProductId → cardId
+      for (let i = 0; i < cardIds.length; i += INFO_CHUNK) {
+        const products = await this.prisma.cardProduct.findMany({
+          where: { cardId: { in: cardIds.slice(i, i + INFO_CHUNK) }, kind: { not: 'variant' } },
+          select: { id: true, cardId: true },
+        });
+        for (const p of products) cardOf.set(p.id, p.cardId);
+      }
+      const productIds = [...cardOf.keys()];
+      const finishes = [...new Set(need.map((n) => n.finish))];
       const found = new Map<string, EvidenceInfo>();
-      for (const r of rows) {
-        const k = `${r.cardProduct.cardId}|${r.finish}`;
-        const cur = found.get(k);
-        const info: EvidenceInfo = {
-          verdict: r.verdict as EvidenceVerdict,
-          midUsdCents: r.midUsdCents,
-          marketUsdCents: r.marketUsdCents,
-          buyAnchorUsdCents: r.buyAnchorUsdCents,
-          sellOwnAnchorUsdCents: r.sellOwnAnchorUsdCents,
-          frozen: r.verdict === 'sospechosa',
-        };
-        // Lado seguro entre productos del mismo acabado: el ancla de compra menor (null = sin oferta gana).
-        if (!cur || info.buyAnchorUsdCents == null || (cur.buyAnchorUsdCents != null && info.buyAnchorUsdCents < cur.buyAnchorUsdCents)) found.set(k, info);
+      for (let i = 0; i < productIds.length; i += INFO_CHUNK) {
+        const rows = await this.prisma.priceEvidence.findMany({
+          where: { cardProductId: { in: productIds.slice(i, i + INFO_CHUNK) }, finish: { in: finishes }, verdict: { in: ['sin_respaldo', 'sin_verificar', 'sospechosa'] } },
+          select: { cardProductId: true, finish: true, verdict: true, midUsdCents: true, marketUsdCents: true, buyAnchorUsdCents: true, sellOwnAnchorUsdCents: true },
+        });
+        // La lectura trae el cruce cartas × acabados pedidos; los pares que nadie pidió se quedan fuera abajo (la llave es carta|acabado).
+        for (const r of rows) {
+          const k = `${cardOf.get(r.cardProductId)}|${r.finish}`;
+          const cur = found.get(k);
+          const info: EvidenceInfo = {
+            verdict: r.verdict as EvidenceVerdict,
+            midUsdCents: r.midUsdCents,
+            marketUsdCents: r.marketUsdCents,
+            buyAnchorUsdCents: r.buyAnchorUsdCents,
+            sellOwnAnchorUsdCents: r.sellOwnAnchorUsdCents,
+          };
+          // PE-22: la fila que manda (lado seguro, orden total); `frozen` y `ownFrozen` miran TODAS las filas del par.
+          const winner = !cur || compareEvidence(info, cur) < 0 ? info : cur;
+          found.set(k, {
+            ...winner,
+            frozen: (cur?.frozen ?? false) || r.verdict === 'sospechosa',
+            ownFrozen: (cur?.ownFrozen ?? false) || ownFrozenRow(r),
+          });
+        }
       }
       for (const n of need) {
         const k = `${n.cardId}|${n.finish}`;
@@ -964,6 +1009,11 @@ export class PriceEvidenceService {
       }
     }
     return out;
+  }
+
+  /** §EVIDENCIA-FALLA PE-21: la señal de «evidencia ilegible» de un consumidor, con la alarma del día. No lanza. */
+  async signalUnreadable(consumer: EvidenceConsumer, error: unknown): Promise<void> {
+    await signalEvidenceUnreadable(consumer, error, { warn: (m) => this.logger.warn(m), prisma: this.prisma });
   }
 
   /** La evidencia de (carta, acabado) en `on` (o `null`): la llave del mapa de `infoFor` queda DENTRO de este servicio. */
@@ -978,6 +1028,7 @@ export class PriceEvidenceService {
     if (!r || (!isCutVerdict(r.verdict) && r.verdict !== 'sospechosa')) return null;
     return {
       frozen: r.verdict === 'sospechosa',
+      ownFrozen: ownFrozenRow(r),
       verdict: r.verdict as EvidenceVerdict,
       midUsdCents: r.midUsdCents,
       marketUsdCents: r.marketUsdCents,
@@ -990,7 +1041,7 @@ export class PriceEvidenceService {
   async frozenOwnKeys(pairs: readonly { cardId: string; finish: Finish }[]): Promise<Set<string>> {
     const frozen = new Set<string>();
     for (const [k, i] of await this.infoFor(pairs)) {
-      if (i.verdict === 'sin_verificar' || i.sellOwnAnchorUsdCents == null) frozen.add(k);
+      if (i.ownFrozen) frozen.add(k);
     }
     return frozen;
   }
