@@ -2788,3 +2788,9 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 17:27 UTC: **PR 213 abierta y suscrita** (L2, `940574cc`). PRs abiertas: 210 (lista), 211 (CI en curso), 212 (CI; queda verde tras
   la 210), 213 (CI en curso). Reglas de vigilancia: las mismas de 210-212. L3 en construcción encima de L2 (`evidencia-l3`):
   cuando entregue, unir ahí la cabeza de L2 (`940574cc`) antes de subir.
+- 17:38 UTC: **Corriendo (4, tope):** `backend` L3 a521d067e1460432d (pesado, 60000-60499); `qa` M5-POR-PAGAR ae06929ff4b79b07d
+  (freno, 62000-62499, única con `next build`); `seguridad-lead` M5-POR-PAGAR a83ef8f8309105828 (freno, 62500-62999);
+  `seguridad-lead` SPEI L1 a4d2ff868b7e7c293 (63000-63499). Arquitecto a62809f141cb5e2d4 diseña SA-Q1 (SPEI L1).
+  `claude/m5-por-pagar` subida (`78456393`, CI). `spei-antes` local `b828cbda` (STATUS de qa) SIN SUBIR: subir junto con el
+  STATUS de seguridad cuando acabe el CI de `fa68bc0c` y cancelar las corridas de ese push de solo STATUS.
+  Cola: `frontend` L5 (ac733493742c67b81) → `backend` §AJUSTE-LEGADO (tras compuertas de M5-POR-PAGAR) → lote E → `devops` candado.
