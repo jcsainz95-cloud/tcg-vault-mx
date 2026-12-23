@@ -1293,6 +1293,23 @@ que traer esta rama).
   ⇒ `qa` GEMELAS (navegador, dos pestañas; con la ÚNICA `next build`) en el hueco libre; `seguridad-lead` GEMELAS cuando
   termine el delta de `qa` de PISO. Después: `backend` de §LECTURA-2 B.
   PESADOS AHORA (1 de 2): delta de `qa` de PISO (a871ebaf5b223468c, desde 07:15 UTC).**
+  **· 07:27 UTC del 23, GEMELAS-INVITADO: enmienda del `arquitecto` (a719bfc43690a5127, ≈133k) VERIFICADA Y COMMITEADA POR MÍ:
+  `d8ae4566` (anexo 6,112 B de 6,144: ⛔ casi sin margen; 57 líneas; `check-doc-size` rc=0; diff leído entero; `git grep` de
+  `deck_incomplete` (`backend/src/modules/decks-meta/energy-bundle.ts:43`), `tcg.guestPruned` (`unavailable-notice.ts:75`) y
+  el oyente `storage`). ACEPTA 6 de 7 tal cual: `deck_incomplete` de un intento propio también se retiene; el aviso va
+  ARRIBA (no en la barra móvil ≤ 120 px), con foco y referido por PAGAR; `heldNoTime` si la entrada que más tarda no tiene
+  `reservedUntil`; GI-1 ahora tiene DOS casos, ambos con UN PI vivo, 10/10 cada uno: (a) mismo carrito ⇒ `200` + `200` del
+  mismo PI y «pagado en una la otra no cobra», (b) carrito cambiado antes ⇒ `201` + `409`; «retenida» prevalece sobre «sin
+  token ⇒ se poda» (§4-R.3); la vista con cuenta no consulta el registro. REGLA NUEVA: con algo retenido no se anuncia «El
+  envío cambió a…» ni se pintan importes de envío si no queda nada cobrable. GI-3 pide medir a 360 px. EL PUNTO 2 VOLVIÓ A
+  `frontend`: `tcg.guestPruned` se acepta con condiciones (`{at, items:[{inventoryItemId, cardName}]}`; se borra tras
+  escribirla; solo se atiende el evento `storage`; máx. 100 piezas, sin ids repetidos, nombre ≤ 200; lo demás se ignora) y
+  el código aún no las cumple (`unavailable-notice.ts:75-102`). Ojo: la enmienda quitó de §6 la frase «a lo sumo retrasa la
+  poda» (efecto residual conocido de un registro manipulado): decírselo a `seguridad-lead` en su encargo.
+  · 07:27 UTC: `frontend` ada530fd0e702fee1 LANZADO sobre `d8ae4566` (arreglo corto: borrar la clave, topes, pruebas rojo →
+  verde, 360 px, GI-5 en dos pestañas; `/var/tmp/fe2-gemelas-pg`, puertos 56000-56999; una `next build` como mucho). AL
+  VOLVER: verificar, subir ⇒ `qa` GEMELAS + `seguridad-lead` GEMELAS (cada una en su hueco, una sola `next build` a la vez).
+  PESADOS AHORA (2 de 2): delta de `qa` de PISO (a871ebaf5b223468c, desde 07:15 UTC) + `frontend` GEMELAS (arreglo corto).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
