@@ -2693,3 +2693,12 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   (3) EVIDENCIA-L5 (QA-EF3): contrato `2dda5d33` en `claude/evidencia-l5` (copia `.claude/worktrees/evidencia-l5`, desde `896da4a1`),
   arquitecto a57459f53c7370256 (≈91k). Sin construir.
   CORRIENDO AHORA: `backend` SPEI-ANTES L1 a8c5dc77501ac0368 y `backend` L2 segunda vuelta ad88d34536c31a790 (los dos pesados).
+
+- **16:15 UTC 12-23 — LANZADOS DOS MÁS Y UNA UNIÓN.** (1) `arquitecto` M5-POR-PAGAR a702986ffe9f7decf (copia nueva `m5-por-pagar` desde
+  `8edea56a`). (2) `backend` EVIDENCIA-L5 a3ca530c5599ef549, con freno (tercer agente). (3) Lote D fusionado en la copia `lectura2-e`:
+  `26a0159d` (fusión; choque solo en `docs/DECISIONES.md`, las dos entradas íntegras) + `cfbd38d2` (orden de la entrada de E), los dos
+  [skip ci] y subidos; `lectura2-f` (`e2f2ea2d`) se une cuando cierre E. (4) Producción 16:13:53 UTC: salud 200, sonda `priceBasis` market
+  (cotiza 5,380,298 con referencia 7,686,140) ⇒ «Precios con evidencia» NO activa; las PR 210, 211 y 209 abiertas y `clean`.
+  CORRIENDO AHORA: `backend` SPEI-ANTES L1 a8c5dc77501ac0368 y `backend` L2 segunda vuelta ad88d34536c31a790 (pesados), `backend` L5
+  a3ca530c5599ef549 (con freno), `arquitecto` M5-POR-PAGAR a702986ffe9f7decf (no cuenta). SIGUIENTE HUECO PESADO: compuertas de SPEI L1
+  (una pesada y otra con freno) y, al cerrar la segunda vuelta de L2, sus dos compuertas ANTES que nada.
