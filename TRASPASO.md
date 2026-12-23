@@ -832,6 +832,20 @@ que traer esta rama).
   Pesados ahora: `backend` POOL-T1 + `backend` PISO-DECKS (tope); `frontend` va en ligero. DESPUÉS: unir `claude/piso-be` en
   `piso-decks`, fase pesada de `frontend`, y compuertas `qa` ∥ `seguridad-lead` (zona `pricing`). Al publicarse suben 662 de 727
   piezas de decks (HECHOS:600 y fila PISO-DECKS): decírselo al dueño en la PR.**
+  **· 02:32 UTC del 23, §PISO-DECKS `frontend` FASE 1 ENTREGADA Y VERIFICADA (a186fab643a9d6e74, reanudable): copia `piso-decks`
+  limpia, `6650d7ef` (código) + `52ea1451` (STATUS, 130 líneas), tope y censo rc=0, 7 archivos +477/−9: `curve/
+  DecksFloorSection.tsx` (+ `.test.tsx`), `PricingCurveSection.tsx` (monta el bloque `:524`; texto del piso general `:81`),
+  `frontend/src/lib/api/decks-floor.ts` (con mock), mensajes es/en. Dicho por él: rojo previo 12/13, verde 151/151, `tsc` 0, lint
+  0 errores, paridad 10266/10266. FALTA SU FASE PESADA (vitest completo, `next build`, Playwright) cuando haya hueco y con el
+  servidor ya unido. HUECOS DE CONTRATO PARA `arquitecto` (una sola pasada, junto con lo que traiga `backend`): §5 no trae
+  texto para `lastGoodAt` `null` (puso «Aún no se ha calculado a qué cartas aplica.»), ni «Guardar», «Piso de decks guardado.»,
+  campo inválido ni 422 («…Escribe 0 o un monto en pesos sin centavos, de MX$1 a MX$200.»; claves `admin.m2.curve.
+  decksFloor.*`); y no dice si «Aplica a…» se oculta con el piso en 0 (hoy se muestra).
+  · 02:32 UTC, §LECTURA-2 LOTE B (`ventas_detalle`; pedido del dueño HECHOS:608 punto 2b) EN DISEÑO: copia nueva
+  `.claude/worktrees/lectura2-b` (rama local `claude/lectura2-b` desde `4349a222` = `production` + lote A; SIN SUBIR) con
+  `arquitecto` a3421f748881ac36b: anexo NUEVO `docs/API_CONTRACT_LECTURA_2B.md` (tope mío 8,192 B) + fila B de
+  `API_CONTRACT_LECTURA_2.md` §10 como puntero sin crecer (13,486 B). AL VOLVER: `wc -c`, `check-doc-size`, leer su diff
+  entero y commitearlo yo. Se construye cuando haya hueco pesado; se publica después del lote A.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
