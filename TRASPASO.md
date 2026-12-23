@@ -2184,7 +2184,7 @@ que traer esta rama).
   lote D `backend` ∥ `frontend`.**
   **· 13:38 UTC del 23: LANZADO el lote D (`backend` a7cfee26bc36ac7f4 pesado + `frontend` a977a6e669b0dd79c ligero, misma
   copia `lectura2-d`). `body_evidencia_l2.md` ajustado a la enmienda (Bounties se pausan, precio a mano sigue, reintento
-  por hora, residual según «Cartas raras tuyas sin mercado claro», 4 preguntas; quedan 6 [PENDIENTE]). Nombres de pantalla
+  por hora, residual según «Cartas raras tuyas sin mercado claro», 4 preguntas; quedan 7 [PENDIENTE], medido). Nombres de pantalla
   medidos hoy: «Bounties» (`es.json:6174`); en «Precios con evidencia», leyenda «Cartas raras tuyas sin mercado claro» con
   «Precio anunciado (como en las apps de mercado)» (= `listado`, el valor de fábrica) y «Venta más alta de los últimos 90
   días» (= `alto`).
