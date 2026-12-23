@@ -120,9 +120,9 @@
 - NO MEDIDO: producción, conector real en Claude, volumen real, > 300 Pokémon buscados (tope del panel), réplicas (turno por proceso), batería de integración entera.
 - Vigente de antes: §LECTURA-2 lote A (L2-S1..S3 cerrados; `0ff1de18`). §CONTACTO lote 1 (`164e7428`): NO MEDIDO Stripe/Skydropx reales; fuera CT-S4, CT-Q3..Q5. Solas, `sdx-d2d-orphans` 4/9 e `ids-stamped-ingest` 1/2 rojas (ajeno, causa NO MEDIDA).
 
-## Frontend (frontend) — 2026-12-23 · §LECTURA-2 lote C (`API_CONTRACT_LECTURA_2C.md` §7, `498e27f2`) · rama `claude/lectura2-c`, sin push · fase ligera
-- «Acceso de lectura»: `demanda` se pinta como «Demanda sin stock» / «Demand without stock» y la entradilla dice qué ve (cartas del catálogo y conteos; el texto libre solo se cuenta). La etiqueta de `ventas-detalle` (lote B) la midió `qa`.
-- Medido: `LecturaAccessSection.test` + `i18n-parity` 65/65 (rojo previo 2/65), tsc 0, eslint de lo tocado 0; `npm run lint` con 1 aviso ajeno (`NotifyForm.tsx:121`). NO MEDIDO: `next build`, Playwright, vitest completo, servidor del lote, ancho de 390 px con la entradilla nueva.
+## Frontend (frontend) — 2026-12-23 · §LECTURA-2 lote D (`API_CONTRACT_LECTURA_2D.md` §7 y D-9, `a0bafaab`) · rama `claude/lectura2-d`, sin push · fase ligera
+- «Acceso de lectura»: `compras` se pinta como «Compras a clientes» / «Customer buy-ins» y la entradilla dice qué ve (solicitudes por estado, montos, porcentaje contra mercado y antigüedad; sin datos de clientes ni cartas).
+- Medido: `LecturaAccessSection.test` + `lectura.contract` + `i18n-parity` 69/69 (sin `compras` en `ROUTE_KEYS`: 2 rojas de 16), tsc 0, `npm run lint` 0 errores (avisos ajenos), tope de documentos verde. NO MEDIDO: `next build`, navegador, ancho de 390 px, Playwright, vitest completo, servidor del lote.
 - Heredado abierto: §CONTACTO lote 1 (privacidad solo en español; NO MEDIDO servidor real, lector de pantalla, Safari/Firefox); BD-Q2, BD-Q3, BD-Q4, SPEI-PANTALLA; §BURBUJAS pasada 2 pendiente del gate; L2-Q3 (tabla de accesos desborda a 390 px).
 
 ## Cierre de stream / release (devops)
