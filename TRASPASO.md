@@ -1630,6 +1630,41 @@ que traer esta rama).
   `scratchpad/sec-gem2`, base `/var/tmp/sec-gem2-pg`, puertos 59000-59999): URL de vuelta forjada, secreto en la URL,
   `paymentIntentId` en el registro, «Quitar» y pago, cambio de sesión, nombres hostiles, regresión y calidad.
   CORRIENDO AHORA (2 pesados): `qa` delta GEMELAS (aeff35bb8201fa7a0, desde 09:31) y `seguridad-lead` delta GEMELAS.**
+  **· 10:23 UTC del 23, GEMELAS, DELTA DE `qa` (aeff35bb8201fa7a0, ≈194k; 52 min) sobre `7801321c`: **APROBADO CON
+  OBSERVACIONES, 0 bloqueantes; GEM-Q1, GEM-Q2 y GEM-Q3 CERRADOS; GEM-Q4 aceptado (§6); GEM-S1 no reproduce.** STATUS
+  `3a76129a` (141 líneas en el commit; solo STATUS; tope y censo rc=0; sin procesos en sus puertos; temporales borrados:
+  medido; SUBIDO: remoto `claude/gemelas-invitado` = `3a76129a`). Dicho por él (servidor real, doble de Stripe, ≈110
+  recorridos): GI-8 6/6 (3 a 1366 y 3 a 360 px): se paga solo la nueva, cobro = total visto, 0 sesiones al forzar PAGAR;
+  deck con más cosas en el carrito 2/2 (avisa «El paquete de energías de … salió del carrito: ya no están todas las
+  cartas del deck.» y paga el resto); GI-9 2/2, inventado 2/2, `failed` 2/2, `processing` 2/2, barra de direcciones
+  limpia; GI-10 salir 3/3, otra cuenta 3/3, con la pantalla SPEI 3/3 + 3/3; GI-6 3/3 en los tres casos; «Reanudar pago»
+  tras cerrar sesión 2/2; textos es/en iguales al contrato y hora de CDMX; lista con 1/3/10 apartadas sin desborde, barra
+  ≤ 119.5 px, teclado, nombre accesible «Quitar <carta>», contraste 4.84; regresión GI-1a 5/5, GI-1b 5/5, GI-2/3/4/5
+  3/3, GI-7 2/2, compra de invitado y con cuenta 3/3; vitest 597/597, Playwright simulado 6/6; mutaciones 1, 3 y 0 rojas.
+  HALLAZGOS: **GEM-Q5 MEDIO, DEL LOTE** (frontend, 2027-01-15; STATUS línea 104; candado e2e «deck solo retenido: quitar
+  sus cartas deja carrito vacío»): deck + paquete apartados y NADA más en el carrito: al «Quitar» las cartas queda el
+  paquete huérfano, la cotización responde `400 the cart is empty` y solo se ve «Algo salió mal · REINTENTAR», carrito
+  «1» sin cómo vaciarlo (también al recargar), 3/3; sin cobro; se sale agregando otra carta (1/1); `GuestCheckoutView.tsx
+  :235,263`, `twin-hold.ts`. Choca con lo ratificado en §2 («su paquete… sale como hoy, con aviso»): es un defecto contra
+  la regla, NO pide enmienda. **GEM-Q6 MEDIO, AJENO AL LOTE** (frontend, 2027-01-31; línea 105): a 360 px y en español el
+  botón «OBTENER DATOS DE TRANSFERENCIA» aplasta el total de la barra de pago (caja de 15 px), invitado y cuenta 2/2; en
+  inglés no; `CheckoutPayBar.tsx:175-231`. COMPROBADO POR MÍ: el texto `speiPay` ya está en `origin/production`
+  (`messages/es.json:606`) y este lote solo cambió en esa barra `totalLabel === null` y `describedBy` (`git diff
+  origin/production origin/claude/gemelas-invitado -- …/CheckoutPayBar.tsx`: +10/−5, único commit `241ec13a`): por
+  lectura, YA ESTÁ EN PRODUCCIÓN; NO MEDIDO sobre un armado de `production`. **GEM-Q7 BAJO** (frontend, 2027-01-31):
+  ninguna prueba sostiene «no soltar con la cotización vieja» de `use-twin-hold.ts`.
+  MIS DECISIONES: (1) GEM-Q5 se arregla antes de publicar (HECHOS:305), con GEM-Q7 en la misma pasada (es una prueba del
+  propio código del lote); `frontend` NUEVO (el anterior va en ≈246k) CUANDO TERMINE el delta de `seguridad-lead`, que
+  sigue midiendo en esa copia (⛔ no construir antes) y cuyos hallazgos irán en la misma pasada; después, micro-deltas.
+  (2) GEM-Q6 NO entra a GEMELAS (HECHOS:537: no se agrega alcance; no es urgencia de dinero: el total se cobra bien y se
+  ve en el resumen): fila propia `PAGO-BARRA-360-SPEI`, lote aparte que nace de `production`; decírselo al dueño.
+  · 10:25 UTC: `backend` de «ventas detalle» REANUDADO (a1043de8332c745d0) sobre `8e28894c` para L2B-Q1 (tres frases en la
+  descripción de la herramienta + candado en `lectura-mcp.spec.ts` y el fixture; carpeta `scratchpad/be-l2b3`, base
+  `/var/tmp/be-l2b3-pg`, puertos 57000-57999). AL VOLVER: verificar, subir ⇒ micro-deltas de `qa` (reanudar
+  ae47181a95d495cf2, ≈205k, o NUEVO con encargo mínimo) y `seguridad-lead` (solo texto: reanudar ad1f00241752d30a1,
+  ≈183k, o NUEVO) ⇒ quitar los [PENDIENTE] de `scratchpad/pr/body_lectura2_b.md` (ya lleva las cifras de las dos
+  revisiones).
+  CORRIENDO AHORA (2 pesados): `seguridad-lead` delta GEMELAS (af564ce541d59fd50, desde 09:48) y `backend` L2B-Q1.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
