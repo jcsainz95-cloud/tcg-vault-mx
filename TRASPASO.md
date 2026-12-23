@@ -818,6 +818,20 @@ que traer esta rama).
   **· 02:22 UTC del 23: CI de `9131b217` TERMINADO = 49 verdes + SOLO `npm-audit` y `sast-ok` (el aviso externo; se quitan con
   la #210 en `production`). Subidos los dos commits de STATUS: `claude/spei-pantalla` = `a2233706` (solo `docs/STATUS.md`
   respecto a `9131b217`). Recordatorio `trig_01EnCJNHW6Aqz1DzitRZ7iZb` atendido. Sigue en curso solo el `backend` de POOL-T1.**
+  **· 02:25 UTC del 23, §PISO-DECKS EN CONSTRUCCIÓN (siguiente de la cola del dueño, TRASPASO §3 punto 0; se adelanta a
+  `SPEI-TTL-24` SOLO en construcción porque ese lote toca `guest-checkout.service.ts` y conviene montarlo sobre POOL-T1 cuando
+  entregue; el ORDEN DE PUBLICACIÓN no cambia). Medido 02:24 UTC: `production` sigue en `2c8fa0e1`; PR #209 y #210 abiertas,
+  `clean`, 0 comentarios. Contrato ya en `production` (`docs/API_CONTRACT_PISO_DECKS.md`, 88 líneas, 9,878 B; lo leí entero;
+  sin migración; dial `decks_floor_cents` 2300 de fábrica; job `decks-floor-sync`; `GET`/`PUT /admin/pricing/decks-floor` solo
+  `super_admin`; PD-1…PD-10). Copias nuevas desde `2c8fa0e1`, ramas locales SIN SUBIR: `.claude/worktrees/piso-be`
+  (`claude/piso-be`) con `backend` a8f6d90bd516f015c (`/var/tmp/be-piso-pg`, puertos 54000-54999) y
+  `.claude/worktrees/piso-decks` (`claude/piso-decks`, será la copia unificada) con `frontend` a186fab643a9d6e74 SOLO FASE 1
+  (código, `tsc`, lint, pruebas sueltas; se le REANUDA con `SendMessage` para la fase pesada cuando haya hueco). Puntos de
+  entrada medidos: `pricing/cost-floor.ts:80,114`, `sale-decision.service.ts:528-534,564`, `listing-price.service.ts:198,749,
+  947,993`, `settings.constants.ts:875`; panel `frontend/src/app/[locale]/(admin)/admin/m2/curve/PricingCurveSection.tsx`.
+  Pesados ahora: `backend` POOL-T1 + `backend` PISO-DECKS (tope); `frontend` va en ligero. DESPUÉS: unir `claude/piso-be` en
+  `piso-decks`, fase pesada de `frontend`, y compuertas `qa` ∥ `seguridad-lead` (zona `pricing`). Al publicarse suben 662 de 727
+  piezas de decks (HECHOS:600 y fila PISO-DECKS): decírselo al dueño en la PR.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
