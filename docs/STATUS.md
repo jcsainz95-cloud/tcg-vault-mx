@@ -115,14 +115,10 @@
 - Ajeno (igual con `818c254f`): solas, `sdx-d2d-orphans` 4/9 e `ids-stamped-ingest` 1/2 rojas; causa NO MEDIDA. Errores de forma salen antes que `409 PICKUP_DISABLED` (§3.7).
 - NO MEDIDO (CONTACTO): Stripe/Skydropx reales; pickups en `guia` o nombres con invisibles en producción. Fuera de esa ronda: CT-S4, CT-Q3..Q5. §BOVEDA-DIRECCION: publicada (PR 208).
 
-## Frontend (frontend) — 2026-12-22 · §CONTACTO lote 1 (`API_CONTRACT_CONTACTO.md` §3) · rama `claude/contacto-lote1`, sin push · pendiente qa + seguridad-lead
-- Tienda: recoger en persona pide el mismo formulario que a domicilio («Tus datos»), manda `shippingAddress` y no cotiza; cambiar de entrega no borra. Rechazos del servidor por `code` y campo (400/422 igual): bajo la casilla y en un aviso con foco «No se cobró nada», con salto al campo (`guest-server-errors.ts`; lee `details.field` y el `details.message[]` del pipe). Motivo de PAGAR por correo sin confirmar ⇒ «Ir a la casilla». Invisibles rechazados en el nombre.
-- Back-office (tarjeta, lista, hoja, detalle M3): pickup sin guía, sin «a dónde» ni «Para enviar»; pedido viejo sin datos con texto de §3.4 y `mailto:` (`PickupNoData.tsx`). Mock opt-in: `tcg.mock.guestPickup`, `tcg.mock.guestReject`.
-- Medido: vitest completo 7883 + 13 saltadas (checkout 293/293, admin/m4 384/384, i18n 671/671); Playwright en mocks `contacto`, `lak-spei`, `m4-*`, `guest-checkout` 59 + 2 saltadas (390 y 1280, ES/EN); tsc, lint y `next build` 0. Candado: pruebas nuevas contra el código anterior 33 rojas de 57.
-- Desviación: el aviso de privacidad solo existe en español (§3.5 pide ES y EN).
-- NO MEDIDO: servidor real (forma exacta de los errores de dirección), lector de pantalla, Safari/Firefox.
-- Ronda de corrección (`9f38d9e4`): pickup en `guia` con salida y aviso (CT-10/11), ayudas al recoger sin envío (CT-15), invisibles se borran (CT-14), `mailto:` codificado (CT-16); privacidad ya estaba literal. Medido: vitest `checkout`+`m4`+`m3`+`person-name`+`PhoneGate`+`i18n`+`content/legal` 1678 + 12 saltadas, `src/test`+`lib/api` 460/460, tsc y lint 0, `e2e/contacto.spec.ts` 16/16. Censo `mockOnly` 194 en 46 ficheros (lo regenera devops). NO MEDIDO: `next build`, batería completa, servidor real.
-- §BOVEDA-DIRECCION (PR 208): pendiente re-medición de qa de BD-Q3/BD-Q4; abiertos SPEI-PANTALLA y BD-Q2. §BURBUJAS pasada 2: pendiente del gate.
+## Frontend (frontend) — 2026-12-23 · §LECTURA-2 lote B (`API_CONTRACT_LECTURA_2B.md` §9) · rama `claude/lectura2-b`, sin push · fase ligera, falta fase pesada
+- «Acceso de lectura»: `ventas-detalle` se pinta como «Ventas por carta» / «Sales by card» y la entradilla dice qué ve. No hay permiso por consulta: la llave cubre todas y el alta solo manda `label`.
+- Medido: `LecturaAccessSection.test` + `i18n-parity` 63/63 (rojo previo 2/12), tsc 0, eslint de lo tocado 0. NO MEDIDO: `next build`, Playwright, vitest completo, servidor del lote (sin construir).
+- Heredado abierto: §CONTACTO lote 1 (privacidad solo en español; NO MEDIDO servidor real, lector de pantalla, Safari/Firefox); BD-Q2, BD-Q3, BD-Q4, SPEI-PANTALLA; §BURBUJAS pasada 2 pendiente del gate.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
