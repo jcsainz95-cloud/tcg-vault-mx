@@ -114,14 +114,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · EVIDENCIA-MEMORIA (urgente, `pricing`) · rama `claude/evidencia-memoria`, sin push · pendiente qa + seguridad-lead
-- `PriceEvidenceService.infoFor`: el `OR` por par sobre la relación (un JOIN por rama) pasa a dos lecturas por tandas de 500 (`CardProduct` sin `variant`, luego `PriceEvidence`). Misma regla, caché y orden; sin esquema ni contrato.
-- Sesión de Postgres (`ulimit -v 3000000`), memoria extra y tiempo con 100 / 500 / 1,300 pares: antes 76 MB 358 ms / 1417 MB 7.0 s / sin memoria; después 0 MB 7 ms / 1 MB 16 ms / 1 MB 46 ms.
-- Medido: `price-evidence-infofor` 4/4 (antes 2 rojas de 4); integración evidencia+buylist+dyn+photo-stock+pdb 40 suites 661/661; unit 692 suites, 12044 (9 rojas por mi entorno; sus 2 suites 35/35 sin él); tsc y eslint 0; 6 mutaciones, todas rojas.
-- **Para seguridad-lead (sin cambiar):** si `infoFor` falla, venta (`sale-decision`), pieza propia (`listing-price`) y cotizador (`buylist`) siguen SIN evidencia y sin log; el candado de ingesta se salta el set con solo un `warn`.
-- Previo, sin cambiar: entre productos empatados en ancla de compra gana el orden de lectura de la base (no fijado).
-- Mismo patrón en el resto de `src` (`OR` armado con `.map`): 0 casos que filtren por relación dentro de la rama.
-- NO MEDIDO: integración completa; producción; memoria de los `OR` por columnas propias con miles de ramas; PR 208 y §PROMO-NOMBRE (sin cambios aquí).
+## Backend (backend) — 2026-12-23 · EVIDENCIA-L2 (§EVIDENCIA-FALLA) · rama `claude/evidencia-l2`, sin push · DETENIDO antes de construir: decide arquitecto
+- Sin código de producto. `test/integration/price-evidence-falla.e2e-spec.ts`: 10 rojas de 18 con el código de hoy (A23, A25, A26, A27 salto, A28, A29); 8 verdes (A24, A27 no cierra, A30, PE-23, 3 medidas). La rama NO se fusiona así.
+- **2.b (bloquea A23/PE-16):** referencia `null` + bounty 60000 ⇒ oferta 60000; + compra a mano 55000 ⇒ 55000; la solicitud congela 60000 (`201`). Sin ellos: sin monto (`money.ts` `quoteAcquisitionFromCurve`). Sin medir: las filas `versions[]` de liga/patrón no pasan por `evidenceBuyRef` (`buylist.service.ts`, `collectLeagueVersions`).
+- **2.a:** pieza CON fila vigente: ficha, listado, catálogo y carrito sin cambio (20600); SIN fila 20600→36400 (PE-17). Excepción medida: fórmula desactualizada ⇒ con fila cobra/exhibe en vivo, 20600→36400 (`listing-price.service.ts` `currentRowsFor`).
+- **2.c:** 2,020 piezas: 1.4-1.9 s por corrida; cada una inserta 1 `ListingPriceRun` y reescribe 2,020 filas; ninguna otra tabla crece. Cada 15 min ⇒ 96 corridas/día si falla; la poda solo corre tras un `daily` ok y la Destacada espera hasta H−15.
+- **A25/PE-18:** con la tabla ilegible de verdad el escritor va en transacción: queda abortada (`25P02`) y no escribe en ningún modo (`off`/`shadow` incluidos). «`off`/`shadow` escribe» solo vale con fallo inyectado; el `catch` no puede leer el modo por ese `tx`.
+- EVIDENCIA-MEMORIA (`fd107198`) va en esta rama; sus dos hallazgos (falla muda y empate) son este lote.
 
 ## Frontend (frontend) — 2026-12-22 · §BOVEDA-DIRECCION (dirección al comprar a bóveda), con BD-Q3 y BD-Q4 corregidos · local, sin push · pendiente re-medición de qa
 - `checkout/VaultAddressSection.tsx` («Tu dirección» en `CheckoutView` con cuenta): sin dirección MX alta en la página; incompleta o sin destinatario «Completar dirección»; utilizable resumen + enlace a `/account#addresses`. «Pagar» apagado con motivo (`aria-describedby`; en móvil, en la barra con salida al formulario). Los tres `422` se pintan ahí y releen la libreta. Invitado sin cambio. Claves `checkout.address.*` (9, ES/EN). **BD-Q4:** el motivo junto a «Pagar» (escritorio) es un botón que desplaza a «Tu dirección» y le da el foco (sin animación con `prefers-reduced-motion`). **BD-Q3:** tras el `422` el aviso se centra en la ventana y recibe el foco. `error.ADDRESS_INCOMPLETE` dice «tu dirección» (no hay selector).
