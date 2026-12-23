@@ -18,6 +18,7 @@
  * Hoy una guía manual siempre lleva el envío a `guia` en la misma tx (`setTracking`, `REL-C`), así que la rama legada es
  * defensa en profundidad (BACKEND_NOTES §58); las de Skydropx las escribirá D2c (`label`), y PS-104 las siembra.
  */
+import { isPickupShipment, PICKUP_HAS_NO_LABEL } from './pickup-shipment';
 import { Injectable } from '@nestjs/common';
 import { Prisma, Role, ShipmentRequest } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -209,6 +210,9 @@ export class ShipmentAddressService {
     if (subject.sellRequestId) {
       const sr = await tx.sellRequest.findUniqueOrThrow({ where: { id: subject.sellRequestId }, select: INBOUND_SELL_REQUEST_GUARD_SELECT });
       assertInboundOpenForLabel(row, sr, subject.openStatus);
+    } else if (await isPickupShipment(tx, row)) {
+      // §CONTACTO §3.3: lo que se recoge no tiene dirección de envío que corregir.
+      throw BusinessException.conflict('CONFLICT', PICKUP_HAS_NO_LABEL);
     } else if (row.status !== subject.openStatus) {
       throw BusinessException.conflict('SHIPMENT_NOT_IN_PREPARATION', 'Shipment is not in preparation', { status: row.status });
     }

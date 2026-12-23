@@ -100,7 +100,10 @@ describe('E2E §PROV F1 — correcciones de gate', () => {
   it('/admin/users* no lista ni abre cuentas supplier (por id ⇒ 404)', async () => {
     const list = await A('GET', '/admin/users?q=ga@e2e.local', admin);
     expect(list.status).toBe(200);
-    expect(JSON.stringify(list.body)).not.toContain('ga@e2e.local');
+    // Exacto, no por subcadena del JSON: la base es compartida y un cliente al azar puede llamarse «…ga@e2e.local».
+    const rows = (list.body as any).data as { email: string; role: string }[];
+    expect(Array.isArray(rows)).toBe(true);
+    expect(rows.filter((u) => u.email === 'ga@e2e.local' || u.role === 'supplier')).toEqual([]);
     for (const [m, path, body] of [
       ['GET', `/admin/users/${sA.userId}`, undefined],
       ['POST', `/admin/users/${sA.userId}/reset-password`, {}],
