@@ -2850,3 +2850,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   `seguridad-lead` delta SPEI abb310d4348e717b0, `backend` ajustes ac4d2af2ea661a7ce (cierra regla 0). CI en curso en
   `claude/evidencia-l3` (`dd61a090`) y `claude/spei-antes` (`fbd55ad4`): no empujar a esas ramas hasta que terminen.
   En cola: `qa` delta SPEI (tras `qa` L3), `backend` NUEVO reglas 1-7 de ajustes (tras el cierre de la regla 0), `frontend` L5.
+- 19:41 UTC: AGENTES: `qa` L3 a96007be20a886d34 (midiendo `dd61a090`), `backend` ajustes NUEVO a1dc13d17aab2ecd1. Terminados y verificados:
+  seguridad L3 (`0408961a`), seguridad delta SPEI (`e06652fd`), `backend` ajustes viejo (`257255dd`, `91d4eb22`). SIN SUBIR: `0408961a` en
+  `evidencia-l3` (más el anexo L3 del arquitecto sin commitear) y `e06652fd` en `spei-antes` (su CI aún con 1 en curso a las 19:36 UTC).
+  EN COLA: `backend` L3 (R10, A44, huecos) al terminar `qa` L3; `qa` delta SPEI al terminar `qa` L3; `devops` CANDADO-G; lote E (`cfbd38d2`).
