@@ -328,9 +328,9 @@ describe('E2E — §LECTURA-2 lote E: alertas', () => {
       seen.push((await ok()).preciosDetenidos.porEvidencia);
     }
     expect(seen).toEqual([
-      { modo: 'off', detenidos: null },
-      { modo: 'shadow', detenidos: null },
-      { modo: 'on', detenidos: before + 1 },
+      { modo: 'apagada', detenidos: null },
+      { modo: 'vigilando', detenidos: null },
+      { modo: 'activa', detenidos: before + 1 },
     ]);
   });
 

@@ -27,6 +27,7 @@ import {
   ALERTAS_VENTAS_PRESET,
   brakeRowOf,
   cartaOf,
+  EVIDENCIA_MODOS,
   FRENO_MODOS,
   Identity,
   salesBelowCost,
@@ -175,7 +176,7 @@ export class LecturaAlertasService {
   private async byEvidence() {
     const raw = await this.settings.getRaw(SettingKey.PRICE_EVIDENCE_MODE);
     const modo: PriceEvidenceMode = (PRICE_EVIDENCE_MODE_VALUES as readonly unknown[]).includes(raw) ? (raw as PriceEvidenceMode) : 'shadow';
-    return { modo, detenidos: modo === 'on' ? await this.prisma.priceEvidence.count({ where: { verdict: 'sospechosa' } }) : null };
+    return { modo: EVIDENCIA_MODOS[modo], detenidos: modo === 'on' ? await this.prisma.priceEvidence.count({ where: { verdict: 'sospechosa' } }) : null };
   }
 
   // ── §3 ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────

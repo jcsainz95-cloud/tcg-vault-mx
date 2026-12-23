@@ -153,6 +153,9 @@ export function salesBelowCost(orders: readonly SoldOrder[]) {
 
 // ── Freno por costo (§4) ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** `price_evidence_mode` guardado → como viaja en `porEvidencia.modo` (§2). */
+export const EVIDENCIA_MODOS = { off: 'apagada', shadow: 'vigilando', on: 'activa' } as const;
+
 export const FRENO_MODOS = { off: 'apagado', shadow: 'prueba', on: 'encendido' } as const;
 
 /** Una tarjeta de la pantalla «Frenadas por costo» con los nombres de §4. */
