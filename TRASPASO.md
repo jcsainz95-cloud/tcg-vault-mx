@@ -1180,6 +1180,29 @@ que traer esta rama).
   puede decir «Aplica a 100 cartas de 0 decks»), cuando haya hueco pesado.
   PESADOS AHORA (2 de 2): `frontend` GEMELAS (a9ee916f50ece193c, desde 05:44 UTC, con la única `next build`) + delta
   `seguridad-lead` de PISO.**
+  **· 06:22 UTC del 23, §PISO-DECKS: DELTA de `seguridad-lead` (a8d16bf9fee2f8296, ≈159k) sobre `6916e828`: **PD-S1 CERRADO**;
+  SEGURIDAD APROBADO CON CONDICIONES (0 críticos/altos; **1 MEDIO NUEVO PD-S6**; DEP-1), CALIDAD APROBADO CON OBSERVACIONES.
+  STATUS `fb3a2036` (145 líneas; copia limpia; tope y censo rc=0; base y carpeta borradas: medido; SUBIDO: remoto
+  `claude/piso-decks` = `fb3a2036`). Dicho por él: deck de 1 carta y resto en pausa ⇒ retenida 30/30 y precios en el piso;
+  fuente `on` + `autopublish` ⇒ 30/30, 1 correo, 100 piezas en MX$23; el relleno no entra antes de 14 días y salen los correos
+  (día 0, 7 y al aplicar); aceptar sin súper-admin o inyectar `ref`/`hold`/`notice` no entra (4 perfiles × 9 puertas); `0` y
+  reponer 30/30; caída a medias 30/30; 3 syncs a la vez 30/30; excepción 90 días 30/30; correo solo al dueño, HTML escapado,
+  sin datos de clientes; e2e 33/33, unit 19/19, `tsc`/eslint 0; sin el desplome el ataque entra 30/30; 9/10 mutaciones rojas;
+  PD-4 y PD-6 guardan lo mismo. PD-S6 MEDIO (backend, 2027-01-31; STATUS línea 62): un operador pausa y reanuda un deck y
+  manda UN CORREO AL DUEÑO POR CICLO, 30/30 en 1.3 s (`pricing/decks-floor.ts:88-91`: cerrar la retención borra `mailedAt`;
+  `decks-meta/decks-floor-sync.service.ts:221`); entierra el aviso real y gasta la cuota del remitente de pedidos y
+  contraseñas (cuota real NO MEDIDA); la fuente externa no puede a ese ritmo; anónimo y cliente no disparan syncs. BAJOS:
+  PD-S7 (arquitecto, 2027-02-28): el ancla no crece con la lista (ancla 100, lista 200, cae a 70 ⇒ salen 130 sin correo, 1/1;
+  día 28: 44 % sin correo, 1/1; cumple la letra de §4); PD-S8 (backend, 2027-02-28): PD-5 ya no guarda que editar un deck
+  dispare el sync (`piso-decks.e2e-spec.ts:436-452`), el candado del correo no tiene prueba (`decks-floor-sync.service.ts:215`)
+  y un aviso de «aplicado» sin enviar se pierde si llega otra retención (`decks-floor.ts:128-133`, por lectura). PD-S2..S4
+  siguen; PD-S5 cerrado. NO MEDIDO: producción (⚠ SIN CUENTA MARCADA COMO DUEÑA NO SALE EL CORREO: `ownerRecipients` lee
+  `user.isOwner`, `spend-alerts/spend-mail.service.ts:53`), correo y fuente reales, tic horario, coste con catálogo real.
+  · 06:22 UTC, MI DECISIÓN: PD-S6 (medio) se arregla YA y, con él, PD-S8 entero (es regresión de las pruebas que tocó este
+  mismo arreglo). `arquitecto` aa84600edaf24febd REANUDADO para la micro-enmienda (tope de correos; criterio PD-16; decidir
+  PD-S7). TOPE DEL ANEXO SUBIDO POR MÍ A 12,800 B (mide 12,234). AL VOLVER: medir, leer diff, commitear ⇒ `backend` (agente
+  nuevo, encargo corto: PD-S6 + PD-S8) ⇒ micro-delta de `seguridad-lead` (PD-S6 cerrado) + DELTA de `qa` sobre la cabeza
+  final. PESADOS AHORA: solo `frontend` GEMELAS (a9ee916f50ece193c, desde 05:44 UTC).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
