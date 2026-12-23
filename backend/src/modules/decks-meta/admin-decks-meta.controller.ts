@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Put } from '@nestjs/common';
+import { Body, Controller, Get, Optional, Param, Post, Put } from '@nestjs/common';
 import {
   IsBoolean,
   IsIn,
@@ -14,6 +14,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { AuditService } from '../audit/audit.service';
 import { DecksMetaService } from './decks-meta.service';
 import { DecksMetaRefreshService } from './decks-meta-refresh.service';
+import { DecksFloorSyncService } from './decks-floor-sync.service';
 import { AUTOFETCH_DIAL_VALUES, AutofetchDial } from './limitless.config';
 
 /**
@@ -58,6 +59,8 @@ export class AdminDecksMetaController {
     private readonly service: DecksMetaService,
     private readonly refresh: DecksMetaRefreshService,
     private readonly audit: AuditService,
+    // §PISO-DECKS §4: alta, edición, pausa o dial de decks recalculan la pertenencia. `@Optional`: los unitarios construyen a mano.
+    @Optional() private readonly decksFloorSync?: DecksFloorSyncService,
   ) {}
 
   /** Lista con estado (published, pausedByOperator, source, rank, fetchedAt, no-mapeadas). */
@@ -102,8 +105,19 @@ export class AdminDecksMetaController {
 
   /** Curaduría/fallback: pega un top-N (20) MANUAL (mismo formato/motor, `source=manual`). */
   @Post()
-  curate(@Body() dto: CurateDeckDto) {
-    return this.service.adminCreateOrCurate(dto);
+  async curate(@Body() dto: CurateDeckDto, @CurrentUser() user: { id: string; role: Role }) {
+    const result = await this.service.adminCreateOrCurate(dto);
+    // §PISO-DECKS §8: un deck creado o curado puede subir precios: queda en bitácora con quién.
+    await this.audit.log({
+      actorUserId: user.id,
+      actorRole: user.role,
+      action: 'decks_meta.deck.curate',
+      entityType: 'MetaDeck',
+      entityId: result.id,
+      after: { slug: dto.slug, published: dto.published ?? null },
+    });
+    await this.decksFloorSync?.sync();
+    return result;
   }
 
   /**
@@ -134,12 +148,23 @@ export class AdminDecksMetaController {
       before,
       after,
     });
+    await this.decksFloorSync?.sync();
     return after;
   }
 
   /** Fija rank/published/pausedByOperator (curaduría ligera). */
   @Put(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateDeckDto) {
-    return this.service.adminUpdate(id, dto);
+  async update(@Param('id') id: string, @Body() dto: UpdateDeckDto, @CurrentUser() user: { id: string; role: Role }) {
+    const result = await this.service.adminUpdate(id, dto);
+    await this.audit.log({
+      actorUserId: user.id,
+      actorRole: user.role,
+      action: 'decks_meta.deck.update',
+      entityType: 'MetaDeck',
+      entityId: id,
+      after: { ...dto },
+    });
+    await this.decksFloorSync?.sync();
+    return result;
   }
 }

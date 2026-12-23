@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MetaDeckSource, MetaMatchStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -20,6 +20,7 @@ import {
   resolveFetchConfig,
   deckSlugFor,
 } from './limitless.config';
+import { DecksFloorSyncService } from './decks-floor-sync.service';
 
 /**
  * DECKS-META Fase 2 — ORQUESTADOR del auto-fetch semanal. Norma: spec §1, §4, §5, §6, §8.
@@ -45,6 +46,8 @@ export class DecksMetaRefreshService implements OnModuleInit {
     private readonly config: ConfigService,
     private readonly matcher: DeckMatcherService,
     private readonly client: LimitlessFetchClient,
+    // §PISO-DECKS §4: un refresco APLICADO recalcula la pertenencia. `@Optional`: los unitarios construyen a mano.
+    @Optional() private readonly decksFloorSync?: DecksFloorSyncService,
   ) {}
 
   /**
@@ -165,6 +168,7 @@ export class DecksMetaRefreshService implements OnModuleInit {
       const live = !opts.dryRun && dials.mode === 'on';
       const mode: RefreshMode = live ? 'live' : 'dryrun';
       const report = await this.pipeline(mode, dials.autopublish);
+      if (report.applied) await this.decksFloorSync?.sync();
       return { skipped: false, report, mode };
     } finally {
       this.running = false;

@@ -55,6 +55,8 @@ describe('⭐⭐ la pieza 7 — `displayPriceCents` SALIÓ del módulo del dial 
       // Proyecciones ADMIN de `P` (`resolvedDisplayPriceCents` de M1/M11 y la hoja de precios del sellado).
       'modules/inventory/inventory.service.ts',
       'modules/inventory/sealed-price.service.ts',
+      // §PISO-DECKS §5: el panel del dueño muestra el `P` del piso general guardado, calculado en servidor (solo lectura).
+      'modules/pricing/decks-floor.service.ts',
       // 💰 v1.113⟨portada⟩ (§DYN.5.1): EL cuerpo único del precio de venta (escritor del precio del día, checkout y piezas
       // sin fila). Catálogo, rejilla de sellado y checkout ya NO derivan: leen el `P` resuelto (fila del día o este cuerpo).
       'modules/pricing/sale-decision.service.ts',
@@ -81,7 +83,8 @@ describe('⭐⭐ la pieza 7 — `displayPriceCents` SALIÓ del módulo del dial 
     expect(body).not.toMatch(/[^e]displayPriceCentsOf\(/);
     expect(body).toContain('private derive(');
     // Y `decide` —lo que llaman el escritor, el checkout y los lectores sin fila— pasa por él.
-    expect(body).toContain('return this.derive(await this.resolve(item, dials, batch), dials);');
+    // §PISO-DECKS §1: sobre ese `P` ya derivado, el piso de decks (único paso posterior).
+    expect(body).toContain('return this.withDecksFloor(this.derive(await this.resolve(item, dials, batch), dials), item, dials, batch);');
   });
 
   it('⭐⭐ el CHECKOUT y el CATÁLOGO ya NO derivan: cobran y exhiben el `P` resuelto (fila del día o cuerpo único)', () => {

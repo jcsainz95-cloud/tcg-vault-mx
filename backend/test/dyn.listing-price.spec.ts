@@ -396,6 +396,10 @@ describe('Puertas de `ConfigSetting`: todas avisan o escriben solo claves que no
       ],
       why: 'M2 «gancho de grading»: deciden qué se DESTACA, nunca el precio de venta (criterio 104; medido por DYN-B17).',
     },
+    'modules/decks-meta/decks-floor-sync.service.ts': {
+      keys: ['decks_floor_membership'],
+      why: '§PISO-DECKS §4: pertenencia calculada por el job. SÍ mueve precios, pero no es `SettingKey`: tras el commit el propio job encola el `dial_change` ACOTADO a las cartas que entraron o salieron (PD-5), no el recálculo completo.',
+    },
     'modules/decks-meta/decks-meta.service.ts': {
       keys: [DIAL_AUTOFETCH, DIAL_AUTOPUBLISH],
       why: 'Diales de decks meta (autofetch/autopublish): no son `SettingKey` y no entran al precio.',
@@ -476,6 +480,7 @@ describe('Puertas de `ConfigSetting`: todas avisan o escriben solo claves que no
     }
     // Control: el corte por método encuentra las puertas conocidas (si no, el candado no mide lo que dice).
     expect([...avisan].sort()).toEqual([
+      'modules/pricing/decks-floor.service.ts#setFloor',
       'modules/pricing/fx.service.ts#setMode',
       'modules/pricing/pricing.controller.ts#putCurve',
       'modules/pricing/pricing.controller.ts#putSealedSpreads',

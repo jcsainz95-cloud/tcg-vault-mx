@@ -8,6 +8,8 @@ import { AdminDecksMetaController } from './admin-decks-meta.controller';
 // se EXPORTA para que el scheduler BullMQ y el disparo admin (`AdminJobsController`) lo usen (§7).
 import { LimitlessFetchClient } from './limitless-fetch.client';
 import { DecksMetaRefreshService } from './decks-meta-refresh.service';
+import { PricingModule } from '../pricing/pricing.module';
+import { DecksFloorSyncService } from './decks-floor-sync.service';
 
 /**
  * DECKS-META §12.2 (Fase 1) — módulo NUEVO y disjunto del mapa de streams. LEE `catalog` (precio/
@@ -19,10 +21,10 @@ import { DecksMetaRefreshService } from './decks-meta-refresh.service';
  * (ConfigModule/AuditModule son @Global). El refresh se exporta para el scheduler y el disparo admin.
  */
 @Module({
-  imports: [CatalogModule], // exporta CatalogService (precio + disponibilidad reusados, §3.4)
-  providers: [DecksMetaService, DeckMatcherService, LimitlessFetchClient, DecksMetaRefreshService],
+  imports: [CatalogModule, PricingModule], // exporta CatalogService (precio + disponibilidad reusados, §3.4)
+  providers: [DecksMetaService, DeckMatcherService, LimitlessFetchClient, DecksMetaRefreshService, DecksFloorSyncService],
   controllers: [DecksMetaController, AdminDecksMetaController],
   // §AC.8: `DecksMetaService.evaluateDeckPulls` es el validador de `deckPulls` que llama el checkout de invitado (B).
-  exports: [DecksMetaRefreshService, DecksMetaService],
+  exports: [DecksMetaRefreshService, DecksMetaService, DecksFloorSyncService],
 })
 export class DecksMetaModule {}

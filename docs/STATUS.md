@@ -109,14 +109,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-22 · §BOVEDA-DIRECCION (`API_CONTRACT_BOVEDA_DIRECCION.md`) · PR 208 abierta · BD-Q1 cerrado por qa · arreglo de CI sin push
-- `orders/vault-address.ts` en `createSession`, tras el rechazo de `pickup_lak` y antes de cualquier efecto: `422 ADDRESS_REQUIRED` (nuevo) / `RECIPIENT_NAME_REQUIRED` / `ADDRESS_INCOMPLETE`. Reglas compartidas con el retiro (`users/address-rules.ts`; `shipments` las llama). Sin migración, dial ni job; importes y `shippingAddressSnapshot` sin cambio.
-- **BD-Q1 (solo pruebas):** `boveda-direccion.e2e-spec.ts` escribe ella misma el sondeo SPEI en `beforeAll`. Redis vacío y suite sola: antes 21/22 (`409`), después 22/22 en 3/3. Ninguna otra suite tocada en `94413dc1` paga con `spei` contra la app.
-- Medido tras el arreglo: tanda de checkout 33 suites 608/608 (Redis vacío al empezar); unit 11995/11995; lint y typecheck limpios (ambos con `--max-old-space-size=8192`).
-- Contrato (arquitecto): el §2 llama «400» al rechazo de `pickup_lak`; el servidor responde `422 VALIDATION_ERROR` desde antes de este lote (no se tocó).
-- **CI PR 208 (solo pruebas):** `stripe-in-tx-pool.e2e-spec.ts` creaba clientes sin dirección (2 rojas, `422`); ahora la siembra: 3/3 en 3 corridas. Barrido de rechazos por dirección (registro temporal en copia, 61 suites de checkout, 1039/1039, + unitarias): solo los provocan las pruebas de la propia regla; 0 verdes falsos.
-- NO MEDIDO: integración completa en una sola corrida local; CI sobre este arreglo; carrera borrar↔pagar en el orden «borra antes de leer» (20/20 rondas leyeron antes).
-- §PROMO-NOMBRE: sin cambios; sigue pendiente del gate.
+## Backend (backend) — 2026-12-23 · §PISO-DECKS (`API_CONTRACT_PISO_DECKS.md`) · `claude/piso-be` `c5c92530` · local, sin push · pendiente qa + seguridad-lead
+- `applyDecksFloor` (`pricing/decks-floor.ts`) al final de `decideBody` y tras cada `applyCostFloor`; job `decks-floor-sync`; `GET/PUT /admin/pricing/decks-floor`; sin migración.
+- Medido: `piso-decks` e2e 18/18 + unit 15/15 (rojo con el piso anulado: 10/18 y 3/15); integración del área 598/599 en 55 suites (la roja, `ids-stamped-ingest`, igual en la base `2c8fa0e1`); unit 12007/12010, las 3 eran censos, ya actualizados (3 suites 62/62); tsc y eslint de lo tocado limpios.
+- Abierto: (1) una fila congelada por §PRECIO-EVIDENCIA escrita con piso no baja con dial `0` hasta descongelarse; (2) `lastGoodAt` se refresca como mucho cada hora (para que el 2.º sync no escriba); (3) orden por precio y «desde» usan `L`: una pieza hasta ~4 % sobre MX$23 puede salir antes que una al piso; (4) alta/edición de decks ahora deja bitácora `decks_meta.deck.curate|update`.
+- Cotizar→pagar: se cobra el precio vigente al crear la sesión (sin comparar con lo cotizado); reusar un pedido pendiente conserva el congelado.
+- NO MEDIDO: e2e completa, navegador, dos instancias a la vez, coste del primer reprecio con datos reales.
+- §BOVEDA-DIRECCION y §PROMO-NOMBRE: sin cambios.
 
 ## Frontend (frontend) — 2026-12-23 · §PISO-DECKS fase 1 (`6650d7ef`) · local, sin push · FALTA la fase pesada
 - Editor de la curva: bloque «Piso para cartas de decks» (`m2/curve/DecksFloorSection.tsx`, `lib/api/decks-floor.ts` con mock) y «El guardado se ve en la tienda a {amount}» bajo «Piso de venta». Solo `super_admin` (sin el rol no se pinta ni se pide). `lastGoodAt` `null` ⇒ «Aún no se ha calculado a qué cartas aplica.».

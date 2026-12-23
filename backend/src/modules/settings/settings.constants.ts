@@ -96,6 +96,7 @@ import {
   validateNonNegIntCents,
   validateSpendAlertsDisabled,
 } from './shipping-dials';
+import { DECKS_FLOOR_DEFAULT_CENTS, isValidDecksFloorCents } from '../pricing/decks-floor';
 export const SettingKey = {
   SHIPPING_FEE_CENTS: 'shipping_fee_cents',
   APORTACION_PCT: 'aportacion_pct',
@@ -520,6 +521,9 @@ export const SettingKey = {
   BUYLIST_LEAGUE_ENABLED: 'buylist_league_enabled',
   // §DECKS-NOMBRE / §ACABADO-CORRIGE: diales booleanos (fail-open a `true`); los lee su servicio, aquí solo se hacen editables.
   DECKS_NAME_EQUIV_ENABLED: 'decks_name_equiv_enabled',
+  // §PISO-DECKS (API_CONTRACT_PISO_DECKS §5): piso de venta (`P`, centavos) de las cartas de decks. ⛔ NO está en `SETTING_DTO_MAP`:
+  // su única puerta es `PUT /admin/pricing/decks-floor` (super_admin), así que `PUT /admin/settings` la rechaza con 422.
+  DECKS_FLOOR_CENTS: 'decks_floor_cents',
   FINISH_SWEEP_ENABLED: 'finish_sweep_enabled',
   // §IMAGENES-REPARA: `true|false` (default `true`, fail-open); `false` ⇒ el job `image-repair` no corre (reversa).
   IMAGE_REPAIR_ENABLED: 'image_repair_enabled',
@@ -825,6 +829,7 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.BUYLIST_SPANISH_ENABLED]: false,
   [SettingKey.BUYLIST_LEAGUE_ENABLED]: false,
   [SettingKey.DECKS_NAME_EQUIV_ENABLED]: true,
+  [SettingKey.DECKS_FLOOR_CENTS]: DECKS_FLOOR_DEFAULT_CENTS,
   [SettingKey.FINISH_SWEEP_ENABLED]: true,
   [SettingKey.IMAGE_REPAIR_ENABLED]: true,
   [SettingKey.ORDER_RECOVERY_EMAIL_ENABLED]: true,
@@ -903,6 +908,8 @@ export const PRICE_AFFECTING_SETTING_KEYS: readonly SettingKeyType[] = [
   SettingKey.PRICE_ARBITER_SOURCES,
   // v1.116⟨ids⟩ (§IDS.2/.7): X del español ⇒ mueve `P` de toda pieza `es` (con y sin liga).
   SettingKey.SPANISH_MARKET_PCT,
+  // §PISO-DECKS §5: el piso de las cartas de decks.
+  SettingKey.DECKS_FLOOR_CENTS,
 ];
 
 const PROVIDER_VALUES = ['pokemontcg_io', 'pokemonpricetracker', 'poketrace', 'manual'];
@@ -1619,6 +1626,7 @@ export const SETTING_VALIDATORS: Record<SettingKeyType, (v: unknown) => string |
   [SettingKey.BUYLIST_SPANISH_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.BUYLIST_LEAGUE_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.DECKS_NAME_EQUIV_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
+  [SettingKey.DECKS_FLOOR_CENTS]: (v) => (isValidDecksFloorCents(v) ? null : 'must be 0 or a multiple of 100 between 100 and 20000'),
   [SettingKey.FINISH_SWEEP_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.IMAGE_REPAIR_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
   [SettingKey.ORDER_RECOVERY_EMAIL_ENABLED]: (v) => (typeof v === 'boolean' ? null : 'must be a boolean'),
