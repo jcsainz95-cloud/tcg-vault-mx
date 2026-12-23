@@ -943,6 +943,27 @@ que traer esta rama).
   `claude/pool-t1`, y compuertas: `seguridad-lead` en cuanto haya hueco y `qa` al liberarse el de `frontend` PISO (POOL-T1 va
   ANTES que las compuertas de PISO-DECKS: es hallazgo de seguridad vivo en producción). Diff de las compuertas:
   `git diff f7245b83..HEAD -- backend` (la base trae SPEI-PANTALLA).**
+  **· 03:23 UTC del 23, DOS COMPUERTAS MIDIENDO (tope de la máquina: 2 pesados; UNA sola `next build`, la de `qa` PISO).
+  (A) §PISO-DECKS: `frontend` a186fab643a9d6e74 entregó la fase pesada (`7cb0540c` PD-11 + E2E `frontend/e2e/decks-floor.spec.ts`,
+  `f84d05be` STATUS); dicho por él: PD-11 rojo previo 3/3 y verde 16/16; vitest completo 7862 + 13 saltadas, 0 rojas; `tsc` 0;
+  lint 0 errores; paridad 10266/10266; censo E2E en línea base; una `next build`; Playwright contra el servidor real 9/9 (es/en ×
+  390/1366, operador 403, 422). UNIÓN MÍA de la prueba PD-12: copia `piso-decks` = `af418a32` = remoto `claude/piso-decks`
+  (subido 03:21 UTC; STATUS 130; tope y censo rc=0; 29 archivos +2009/−67 frente a `2c8fa0e1`). `qa` a4ddd43ee9e8c782f MIDIENDO
+  `af418a32` (`scratchpad/qa-piso`, `/var/tmp/qa-piso-pg`, puertos 57000-57999). Avisos de `frontend` pasados a `qa`: a 390 px
+  el editor de la curva desborda 19 px (dice que ya pasaba sin el bloque); «Aplica a 1 cartas de 1 decks» sin plural; el E2E
+  nuevo mueve el dial global (un momento en 0) y podría cruzarse con otra prueba en el CI. FALTA: `seguridad-lead` de PISO
+  (cuando haya hueco).
+  (B) POOL-T1: enmienda del contrato COMMITEADA POR MÍ (`223aa5e1` = remoto `claude/pool-t1`, subido; anexo 6,784 B / 48
+  líneas, tope 7,168; `check-doc-size` rc=0; diff leído entero; + línea en `docs/DECISIONES.md`). `arquitecto`
+  aed43c6ed07429796 RESOLVIÓ: PT-2 por tipo de comprador (cuenta ×5 = 1×`201` + 4×`200` con un cobro; cinco compradores =
+  5×`201`; invitado ×5 con el token viejo = 1×`201` + 4×`409 ITEM_UNAVAILABLE`, aceptado: el token no prueba que el pedido
+  nuevo sea suyo); 9 + 9 s ⇒ `503` esperado (PT-8); `200 reused` siempre `supersededOrderIds: []`; sin cambios de código.
+  LÍMITES CONOCIDOS (filas nuevas en PENDIENTES): `SPEI-SALDO-EN-TX` (antes de encender transferencias) y
+  `POOL-T1-GEMELAS-INVITADO`. `seguridad-lead` a738f3529e8577caf MIDIENDO `223aa5e1` SOLO SERVIDOR (`scratchpad/seg-pool`,
+  `/var/tmp/seg-pool-pg`, puertos 58000-58999; diff `f7245b83..223aa5e1 -- backend`, 12 archivos +732/−114). FALTA: `qa` de
+  POOL-T1 (cuando `qa` PISO libere la compilación). ⛔ Nada se commitea en `piso-decks` ni `pool-t1` salvo los STATUS de las
+  compuertas. SIGUIENTE RONDA: `qa` POOL-T1 + `seguridad-lead` PISO. Después, en cola de constructor: SPEI-TTL-24 (contrato
+  listo: `API_CONTRACT_SPEI_EXCEDENTE.md` §1 y SPEI-23/24; base = cabeza de POOL-T1) y §LECTURA-2 B (`fddd1b40`).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
