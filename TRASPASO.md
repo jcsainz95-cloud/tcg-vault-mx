@@ -2109,6 +2109,17 @@ que traer esta rama).
   (los artefactos de un repo público no deben llevar entorno), subir y PR propia en su turno.
   CORRIENDO AHORA (3): `seguridad-lead` EVIDENCIA (ac282eab099ce40b8), `qa` EVIDENCIA (ab62533137b94fedb, con freno) y
   `devops` E2E-MED-LOAD.**
+  **· 12:41 UTC del 23, EVIDENCIA-MEMORIA: `seguridad-lead` (ac282eab099ce40b8, ≈178k) APROBÓ `b0dfd9bd`: «nada bloquea
+  publicar»; STATUS `370b9644` verificado, sin subir (espera a `qa`). Cifras en la fila `EVIDENCIA-MEMORIA`. DOS MEDIOS
+  DE DINERO PREVIOS (solo con el modo en `on`): EVM-S1 falla muda (fila `EVIDENCIA-FALLA-MUDA`) y EVM-S2 empates
+  (`EVIDENCIA-EMPATE`); bajos en `EVIDENCIA-BAJOS`. DECISIÓN MÍA: el arreglo urgente se publica tal cual (mínimo); los
+  dos medios van al lote SIGUIENTE («EVIDENCIA-L2»: `arquitecto` primero, anexo NUEVO y corto
+  `docs/API_CONTRACT_EVIDENCIA_FALLA.md`, tope que fijo en 6,144 B, porque `API_CONTRACT_PRECIO_EVIDENCIA.md` ya pesa
+  25,333 B), en rama nueva creada desde la cabeza FINAL de `claude/evidencia-memoria` (cuando `qa` termine). AL DUEÑO:
+  recomendarle que «Precios con evidencia» NO pase a «Activa» hasta publicar también L2; cómo: guardar «Apagada» (marca
+  `price_evidence_owner_set` y frena la autopromoción) y, si quiere seguir con el reporte diario, volver a «Vigilando»
+  y guardar (con la marca puesta ya no se promueve sola: `promotionCalendar` sale en `ownerSet()`).
+  `body_evidencia_memoria.md` ya trae lo de seguridad (51 líneas, medido; quedan 3 [PENDIENTE] de calidad).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
