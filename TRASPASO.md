@@ -2814,3 +2814,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   aprobaron sobre `78456393`. §AJUSTE-LEGADO: diseño revisado (MP-S3) y DEVUELTO al arquitecto a702986ffe9f7decf con el abandono a
   30 días de lo pagable (fila nueva `BARRIDO-ABANDONA-PAGABLE`) y el supuesto de la `skip`; al volver: medir (topes 42 / 5,120),
   commit `[skip ci]`, unir `41265c53` en `claude/ajuste-legado`, lanzar `backend`. Corriendo (2): `backend` SPEI y `backend` L3.
+- 18:16 UTC: §AJUSTE-LEGADO rediseñado (`3a310caa`) + unión `c6bd2d87` (subida, 0 corridas) y `backend` ac4d2af2ea661a7ce lanzado:
+  mide S1 (abandono de lo pagable) y S2 (pago de más con `skip` ajustada; se espera que SÍ) antes de construir. Corriendo (3):
+  `backend` SPEI a8372038a80357a38, `backend` L3 afd6bce3e351d725b, `backend` ajustes. PR 214: CI en curso (cabeza `41265c53`).
+  Al dueño se le dijo: PR 214 abierta; el cierre a 30 días (leído, no medido) y su pregunta con valor por defecto.
