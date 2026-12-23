@@ -2208,6 +2208,15 @@ que traer esta rama).
   = `7d47d2fb` (remoto `ae00a14c`; no se sube hasta construir).
   CORRIENDO AHORA (4): `backend` EVIDENCIA-L2 (pesado, prioridad), `devops` E2E-MED-LOAD (con freno), `arquitecto` lote D
   (ligero) y `arquitecto` lote E (ligero). Hay hueco para UN pesado, que será `backend` lote D al volver su contrato.**
+  **· 13:47 UTC del 23: lote D contrato enmendado `6d5f25cb` (con `porPagarCents`; decisión mía anotada en la fila
+  `LECTURA-2-BF`) y `backend` a7cfee26bc36ac7f4 REANUDADO para construir. Lote E: anexo recibido y comprobado, devuelto
+  por un nombre de pantalla mal citado; al volver: medir, commitear yo en la copia `lectura2-e` y subir la rama
+  `claude/lectura2-e` con ese commit propio. PR 211: recordatorio de respaldo armado para las 14:27 UTC
+  (`trig_013edFqDnq2kmWGkdraFRDVn`); medido 13:44 UTC: abierta, sin conflicto, 0 comentarios, 17 verdes / 6 en curso /
+  23 en cola, 0 rojas. Nombres de pantalla medidos hoy: «Precios por revisar», «Por revisar», «Conservados», «Cola de
+  precio pendiente», «Frenadas por costo», «Piezas sin costo», «Descuentos que bajaron una venta de costo (30 días)».
+  CORRIENDO AHORA (4): `backend` EVIDENCIA-L2 (pesado, prioridad), `backend` lote D (pesado), `devops` E2E-MED-LOAD (con
+  freno) y `arquitecto` lote E (ligero, corrección de una línea). MÁQUINA LLENA.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
