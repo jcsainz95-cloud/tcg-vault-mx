@@ -1434,6 +1434,29 @@ que traer esta rama).
   sigo el plan (tras la 210: `unsubscribe`, cada rama lista fusiona `production`, abrir la PR de CI-PC37, borrar
   `scratchpad/qa-deps` + `/var/tmp/qa-deps-pg` y la copia `deps-h1`; tras la 209: `unsubscribe` y M5-VIVAS). YA SE LE DIJO AL
   DUEÑO UNA VEZ (no repetirlo).**
+  **· 08:34 UTC del 23, GEMELAS-INVITADO: `qa` (ab499380c9689f3ba, ≈211k; 55 min) sobre `2bc78296`: **APROBADO CON
+  OBSERVACIONES; POOL-Q1 y POOL-Q3 CERRADOS; 0 bloqueantes, 1 MEDIO (GEM-Q1, el mismo de seguridad, confirmado 2/2), 3
+  bajos.** STATUS `0d413a30` + `5432ea55` (141 líneas; copia limpia; sección de seguridad intacta; tope y censo rc=0; base y
+  carpeta borradas: medido; SUBIDO: remoto `claude/gemelas-invitado` = `5432ea55`). Dicho por él (servidor real propio, doble
+  de Stripe con Stripe.js suplantado, ≈110 recorridos): GI-1a 10/10 y a 9 s 10/10; GI-1b 10/10 y a 9 s 10/10 (un solo cobro
+  vivo, carrito intacto); GI-2 20/20; GI-3 20/20; GI-4 3/3 y 3/3; GI-5 una pestaña 5/5, dos 5/5, pulsando ambas 10/10
+  (`tcg.guestPruned` nunca guardada); GI-6 invitado 3/3, cuenta 3/3, sesión iniciada en otra pestaña 3/3; GI-7 2/2. Avisos
+  es/en se entienden; la hora es la de CDMX y correcta (reserva + 16 min, también con el navegador en Tokio). 360 y 1366 px:
+  aviso arriba, barra 76 px, sin «El envío cambió», sin «MX$0.00», contraste AA. Registro: se borra al pagar; a 60 min
+  retiene, a 77 no (2/2). Regresión: una pestaña 3/3, con cuenta 3/3, «Reanudar pago» 2/2, proveedor caído 15.2 s con el
+  mensaje de siempre 2/2, pieza ajena 5/5. Candado: vitest 31/31 (`checkout` 378/378); rojas: registro tras la respuesta
+  3, podar sin mirarlo 8, no borrar `guestPruned` 1, entrada tras 409 3, vista vacía con ventana 2; Playwright 4/4 (rojas
+  1, 2, 1). BAJOS: GEM-Q2 (frontend, 2027-01-31; STATUS línea 105): el aviso solo toma el foco tras pulsar PAGAR, no al
+  aparecer (el contrato §2 dice «al aparecer»; foco en `body` 3/3); GEM-Q3 (arquitecto + frontend, 2027-01-31): petición
+  sin respuesta y reintento en la MISMA pestaña ⇒ manda a «la pestaña donde abriste el pago», que no existe (1/1); GEM-Q4
+  (arquitecto, 2027-03-31): si la ganadora paga, la otra solo lee «Tu carrito está vacío» (2/2; sin doble pago). NO MEDIDO:
+  Stripe real, 3DS con redirección, SPEI en navegador, teléfono real, Safari/Firefox, lector de pantalla, batería completa.
+  · 08:35 UTC: `arquitecto` a719bfc43690a5127 REANUDADO sobre `5432ea55` (TOPE DEL ANEXO SUBIDO POR MÍ A 7,168 B; mide
+  6,112): regla de GEM-Q1 (salida siempre: (A) listar y poder quitar las retenidas, o (B) pagar lo cobrable), qué pasa al
+  volver de 3DS con redirección, GEM-S1 (la sesión termina o cambia con la ventana abierta), GEM-Q2 (foco) y decidir
+  GEM-Q3/Q4. AL VOLVER: medir, leer diff, `git grep`, commitear yo ⇒ `frontend` (agente nuevo; hueco pesado cuando haya)
+  ⇒ deltas de `qa` (reanudar ab499380c9689f3ba es caro, ≈211k: mejor agente nuevo con encargo estrecho) y `seguridad-lead`.
+  CORRIENDO AHORA (1 pesado): `backend` LECTURA-2B (a319c3449beff2a57, desde 08:25 UTC); el arquitecto es ligero.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
