@@ -2120,6 +2120,15 @@ que traer esta rama).
   `price_evidence_owner_set` y frena la autopromoción) y, si quiere seguir con el reporte diario, volver a «Vigilando»
   y guardar (con la marca puesta ya no se promueve sola: `promotionCalendar` sale en `ownerSet()`).
   `body_evidencia_memoria.md` ya trae lo de seguridad (51 líneas, medido; quedan 3 [PENDIENTE] de calidad).**
+  **· 13:13 UTC del 23: (1) `devops` terminó la instrumentación de `E2E-MED-LOAD` (`2b7b17f3` + STATUS `d039c3ae`), verificada
+  y SUBIDA 13:10 UTC a `claude/e2e-med-load` (CI en curso: ⛔ no empujar hasta que acabe); detalle en su fila. (2) CI medido
+  13:12 UTC: SPEI-TTL-24 `048fce6f` y GEMELAS `93e4bbf6` = 47 verdes + 4 de DEP-1 cada una (LISTAS); EVIDENCIA-MEMORIA
+  `b0dfd9bd` = 48 verdes + `measurement-e2e (on)` (intermitente) y su agregador `e2e-ok` (esa cabeza recibirá los STATUS).
+  (3) Copia nueva `.claude/worktrees/evidencia-l2` (rama `claude/evidencia-l2` desde `370b9644`) para el lote
+  «EVIDENCIA-L2» (falla muda + empates).
+  CORRIENDO AHORA (3): `qa` EVIDENCIA-MEMORIA (ab62533137b94fedb, con freno, desde 12:07), `seguridad-lead` pasada ligera
+  E2E-MED-LOAD (a609e40027b48f73e; `scratchpad/sec-medload`, 57500-57999; escribe su STATUS en la copia `e2e-med-load`) y
+  `arquitecto` EVIDENCIA-L2 (aea18010b69dbc1d4; sin Bash: su trabajo lo mido y commiteo yo).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
