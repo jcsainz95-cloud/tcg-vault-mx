@@ -2091,6 +2091,15 @@ que traer esta rama).
   del intermitente cuando la máquina quede libre.
   CORRIENDO AHORA (4, dos de ellos ligeros): `seguridad-lead` EVIDENCIA, `qa` EVIDENCIA (con freno), `qa` y
   `seguridad-lead` micro-delta SPEI-TTL-24.**
+  **· 12:37 UTC del 23, SPEI-TTL-24 LISTA: `qa` micro-delta APROBADO sobre `f0ce7470` (STATUS `49f7af5c`) y `seguridad-lead`
+  extiende sus dos veredictos (STATUS `048fce6f`); TTL-Q1 y TTL-1 CERRADOS; ambos verificados y subidos 12:36 UTC (remoto
+  `claude/spei-ttl-24` = `048fce6f`; CI nuevo en curso; `npm-audit` saldrá rojo por DEP-1 hasta que la rama fusione
+  `production` con la 210). `body_spei_ttl_24.md` SIN [PENDIENTE] (49 líneas). Pasa a la cola de publicación en su turno
+  (después de GEMELAS-INVITADO). Reanudables: `backend` a6fc25f4d02720167 (≈149k), `qa` a44bad95bab3fd315 (≈179k),
+  `seguridad-lead` ac9d68b0ed87c5869 (≈149k).
+  CORRIENDO AHORA (2): `seguridad-lead` EVIDENCIA (ac282eab099ce40b8) y `qa` EVIDENCIA (ab62533137b94fedb, con freno).
+  HAY UN HUECO: se puede lanzar `frontend` para la causa raíz de `E2E-MED-LOAD` (pesado: compila la tienda) SOLO si la
+  carga lo permite y ningún otro `next build` corre.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
