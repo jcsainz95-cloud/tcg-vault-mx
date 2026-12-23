@@ -2136,6 +2136,13 @@ que traer esta rama).
   CORRIENDO AHORA (4; solo `qa` es pesado): `qa` EVIDENCIA-MEMORIA, `seguridad-lead` ligera E2E-MED-LOAD, `arquitecto`
   EVIDENCIA-L2 y `arquitecto` LECTURA lote D. La máquina queda reservada para `backend` de EVIDENCIA-L2 en cuanto haya
   contrato commiteado y `qa` termine.**
+  **· 13:18 UTC del 23, EVIDENCIA-L2: contrato `870a29c3` commiteado por mí (anexo 4,523 B / 31 líneas; PE-16…23, A23…30;
+  resumen y preguntas al dueño en la fila `EVIDENCIA-FALLA-MUDA`). LANCÉ `backend` (a749092568ad3e669) SIN esperar a `qa`
+  del arreglo urgente, por la hora límite de hoy 18:00 CDMX (decisión mía: copia y rama aparte; si `qa` rechaza el urgente,
+  L2 fusiona después la cabeza corregida; ojo: ambos tocan `price-evidence.service.ts` `infoFor`).
+  CORRIENDO AHORA (4; dos pesados): `qa` EVIDENCIA-MEMORIA (con freno), `backend` EVIDENCIA-L2, `seguridad-lead` ligera
+  E2E-MED-LOAD y `arquitecto` LECTURA lote D. AL TERMINAR `backend` L2: verificar, y los puntos de contrato que deje
+  abiertos van al `arquitecto` (aea18010b69dbc1d4) ANTES de `qa` ∥ `seguridad-lead`.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
