@@ -1213,3 +1213,8 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Ajuste en servidor.** El `isPayable` publicado suma `paidAt`/`closedAt` nulos (ya los exige `pay-spei`) y «sin ajuste sin responder» (`adjustmentSentAt` con alguna línea `ajustada`): el dueño deposita antes de registrar, así que la pestaña no puede esperar al rechazo del servidor, ni este lo da para el ajuste. Se descartó exigir solo `adjustmentSentAt == null`: queda puesto si el personal aprueba o rechaza la línea y escondería una pagable. El reporte de lectura usa la función sin estos términos.
 - **Deuda.** El tope mensual y `PAYOUT_CHANGED` no se anticipan en la pestaña.
 
+## §AJUSTE-LEGADO · Una sola definición de «ajuste sin responder» para pestaña, pago, barrido y respuesta (2026-12-23; contrato `API_CONTRACT_AJUSTE_LEGADO.md`; `buylist` ⇒ gates qa + seguridad-lead; sin migración ni pantalla)
+- **Elegido.** Sello **y** línea `ajustada`. Pagar responde `409 REVISION_PENDING` (la pantalla ya lo explica); el barrido y `respond` exigen lo mismo. Un solo lote: es la misma definición en el mismo módulo.
+- **Descartado.** Solo el sello (queda puesto cuando el personal resuelve la línea y rechazaría una pagable); limpiar el sello en cada vía que resuelve la línea y sanear filas (más escrituras, y una vía olvidada repite el defecto); código y texto nuevos (alarga el lote a pantalla por un caso que el botón ya apaga); publicar antes que M5 desde `production` (ningún alta nueva llega a este camino y la definición vive en `3de552a1`).
+- **Deuda.** El texto reusado habla de «baja de precio» aunque un ajuste antiguo pudiera subirlo. Lo que el barrido haya rechazado así no se reabre solo: revivir un terminal es más riesgo que el caso (cantidad NO MEDIDO).
+
