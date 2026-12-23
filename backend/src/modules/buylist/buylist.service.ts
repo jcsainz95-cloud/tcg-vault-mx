@@ -121,6 +121,7 @@ import {
 import {
   isPayableSellRequest,
   isPayableSellRequestWithItems,
+  countingLineWhere,
   pendingBuyDecisionItemIds,
   isTerminalSellRequestStatus,
   SELL_REQUEST_COMMITTED_STATES,
@@ -5064,6 +5065,8 @@ export class BuylistService implements OnModuleInit {
     offerPriceBasis: null,
     offerMarketMxnCents: null,
     offerMarketBracket: null,
+    // §AJUSTE-LEGADO regla 0: una línea sin oferta viva (o `skip`) no conserva precio aprobado.
+    approvedPriceCents: null,
   } as const;
 
   /**
@@ -9343,6 +9346,22 @@ export class BuylistService implements OnModuleInit {
   }
 
   /**
+   * §AJUSTE-LEGADO regla 0 — el total aprobado que dicen las LÍNEAS (`countingLineWhere`). `null` = ninguna cuenta
+   * (distinto de `0`, que es «aprobado en cero» y se paga). UN cuerpo para el recálculo y para `pay-spei`.
+   */
+  private async countingLinesTotalCents(
+    db: Pick<Prisma.TransactionClient, 'sellRequestItem'>,
+    sellRequestId: string,
+  ): Promise<number | null> {
+    const agg = await db.sellRequestItem.aggregate({
+      where: { sellRequestId, ...countingLineWhere() },
+      _sum: { approvedPriceCents: true },
+      _count: { approvedPriceCents: true },
+    });
+    return agg._count.approvedPriceCents > 0 ? (agg._sum.approvedPriceCents ?? 0) : null;
+  }
+
+  /**
    * RB-6 / SEC-D3: recalcula `SellRequest.approvedTotalCents` como la SUMA de `approvedPriceCents`
    * de sus ítems (derivación server-side, SEC-A1 — nunca de input del cliente). Se invoca cada vez
    * que una decisión de ítem fija/ajusta el monto aprobado. Si ningún ítem tiene monto aprobado,
@@ -9372,16 +9391,7 @@ export class BuylistService implements OnModuleInit {
       });
       return;
     }
-    const agg = await db.sellRequestItem.aggregate({
-      where: {
-        sellRequestId,
-        approvedPriceCents: { not: null },
-        itemStatus: { not: 'rechazada' },
-      },
-      _sum: { approvedPriceCents: true },
-      _count: { approvedPriceCents: true },
-    });
-    const approvedTotalCents = agg._count.approvedPriceCents > 0 ? (agg._sum.approvedPriceCents ?? 0) : null;
+    const approvedTotalCents = await this.countingLinesTotalCents(db, sellRequestId);
     // ⚠⚠ v1.56 · **§M5-T / BL-35 (P1) — EL TERCER `update({where:{id}})`, Y SÍ ESCRIBE DINERO.**
     //
     // No es un verbo de transición (no mueve `status`), y su ÚNICA entrada —`itemDecision`— ya está
@@ -11352,7 +11362,16 @@ export class BuylistService implements OnModuleInit {
         // comparar dos cosas. Lo aprobado manda; sin decisiones por-ítem, **lo OFERTADO** (que es lo
         // vinculante, D2); y solo en filas pre-M-46, lo cotizado.
         // §BUYLIST-FLUJO F1a — UNA sola funcion para el neto (la misma que proyecta `payout` en la lectura).
-        const payout = computePayoutNetCents(fresh);
+        // §AJUSTE-LEGADO regla 0: el bruto sale de las LÍNEAS, leídas en esta transacción — el total guardado puede
+        // venir inflado (una `skip` con precio viejo). Sin ninguna línea que cuente no se paga ni se cae a `offerGrossCents`.
+        const linesTotalCents = await this.countingLinesTotalCents(tx, id);
+        if (linesTotalCents == null) {
+          throw BusinessException.validation(
+            'VALIDATION_ERROR',
+            'Payment allowed only after receipt/verification and approval',
+          );
+        }
+        const payout = computePayoutNetCents({ ...fresh, approvedTotalCents: linesTotalCents });
         const payoutCents = payout.grossCents;
         // `expectedNetCents` = el neto que la pantalla le mostro al super-admin. Difiere del que se sellaria => 409 sin
         // efectos (esta transaccion no ha escrito nada todavia; el throw la revierte entera).
@@ -11484,6 +11503,8 @@ export class BuylistService implements OnModuleInit {
             // términos de esta resta tienen que venir de la MISMA lectura: mezclar un bruto releído
             // con un envío viejo produciría un neto que no corresponde a ninguna versión de la fila.
             payoutNetCents: payout.netCents,
+            // §AJUSTE-LEGADO regla 0: se sella el total con el que se pagó (el CAS de arriba es sobre lo guardado).
+            approvedTotalCents: linesTotalCents,
           },
         });
         if (res.count !== 1) return null;

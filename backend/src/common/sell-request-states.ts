@@ -1,4 +1,4 @@
-import { BuyDecision, SellItemStatus, SellRequestStatus } from '@prisma/client';
+import { BuyDecision, Prisma, SellItemStatus, SellRequestStatus } from '@prisma/client';
 
 /**
  * sell-request-states.ts (M-46, ARCHITECTURE §4.39c — **ZONA COMPARTIDA**) — **la ÚNICA fuente de los
@@ -268,6 +268,28 @@ export function pendingBuyDecisionItemIds(
 }
 
 /**
+ * **§AJUSTE-LEGADO regla 0 — LÍNEA QUE CUENTA:** la que suma al total aprobado y al pago. Con precio aprobado, no
+ * `rechazada` y no descartada en la oferta. `offerDecision` nulo (sin oferta) SÍ cuenta: va con `OR` explícito, porque
+ * un `not: 'skip'` en SQL borra también los nulos.
+ */
+export function countingLineWhere(): Prisma.SellRequestItemWhereInput {
+  return {
+    approvedPriceCents: { not: null },
+    itemStatus: { not: 'rechazada' },
+    OR: [{ offerDecision: null }, { offerDecision: { not: 'skip' } }],
+  };
+}
+
+/** La forma en memoria de `countingLineWhere()`. `!= null`, jamás `> 0`: el depósito de cero se paga. */
+export function isCountingLine(i: {
+  approvedPriceCents?: number | null;
+  offerDecision?: BuyDecision | null;
+  itemStatus: SellItemStatus;
+}): boolean {
+  return i.approvedPriceCents != null && i.itemStatus !== 'rechazada' && i.offerDecision !== 'skip';
+}
+
+/**
  * ⚠️⚠️ v1.61 · **§M5-V.5 — EL `isPayable` QUE PUBLICA EL DTO: LOS DOS TÉRMINOS, UN SOLO CUERPO.**
  *
  * `isPayableSellRequest` (escalar) **∧** V-b. Es el **hermano** que anuncia §M5-V.5: la forma la
@@ -296,7 +318,12 @@ export function isPayableSellRequestWithItems(
     closedAt: Date | null;
     adjustmentSentAt: Date | null;
   },
-  items: readonly { id: string; offerDecision?: BuyDecision | null; itemStatus: SellItemStatus }[],
+  items: readonly {
+    id: string;
+    offerDecision?: BuyDecision | null;
+    itemStatus: SellItemStatus;
+    approvedPriceCents?: number | null;
+  }[],
 ): boolean {
   const unansweredAdjustment = sr.adjustmentSentAt != null && items.some((i) => i.itemStatus === 'ajustada');
   return (
@@ -304,6 +331,8 @@ export function isPayableSellRequestWithItems(
     sr.paidAt == null &&
     sr.closedAt == null &&
     !unansweredAdjustment &&
+    // §AJUSTE-LEGADO regla 0: sin ninguna línea que cuente no hay nada que pagar (`pay-spei` responde 422).
+    items.some(isCountingLine) &&
     pendingBuyDecisionItemIds(sr, items).length === 0
   );
 }
