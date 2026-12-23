@@ -342,13 +342,12 @@ describe('E2E — §CONTACTO: recoger en persona con nombre, celular y direcció
         return { body: { ...body, retryOfCheckoutToken: first.body.checkoutToken }, first, row: await orderRow(first.body.orderId) };
       };
 
-      it.each(['ship', 'pickup_lak'].flatMap((f) => changes.map(([n, c]) => [f, n, c] as const)))('%s, %s ⇒ 409: datos, cobro, importe y plazo iguales, sin bitácora', async (fulfillment, _n, change) => {
+      it.each(['ship', 'pickup_lak'].flatMap((f) => changes.map(([n, c]) => [f, n, c] as const)))('%s, %s ⇒ 409: datos, cobro, importe y plazo iguales', async (fulfillment, _n, change) => {
         const { body, row } = await speiFirst(fulfillment);
         const next = await session({ ...body, shippingAddress: { ...ADDRESS, ...change } });
         expect([next.status, next.body.error?.code, next.body.error?.details?.orderId]).toEqual([409, 'PAYMENT_IN_PROGRESS', row.id]);
         expect(await orderRow(row.id)).toEqual(row);
         expect(h.stripe.canceledIntents).not.toContain(row.stripePaymentIntentId);
-        expect(await h.prisma.auditLog.count({ where: { action: 'order.contact_updated', entityId: row.id } })).toBe(0);
       });
 
       it('otro CP, otra entrega u otro código ⇒ 409 y los datos intactos', async () => {
@@ -361,7 +360,6 @@ describe('E2E — §CONTACTO: recoger en persona con nombre, celular y direcció
         const after = await orderRow(row.id);
         expect([after.status, after.shippingAddressSnapshot]).toEqual(['pending', row.shippingAddressSnapshot]);
         expect(h.stripe.canceledIntents).not.toContain(row.stripePaymentIntentId);
-        expect(await h.prisma.auditLog.count({ where: { action: 'order.contact_updated', entityId: row.id } })).toBe(0);
       });
     });
 

@@ -1766,7 +1766,10 @@ export class OrdersService {
 
   /** El bloque `payment` de un pedido SPEI recién creado o reusado (instrucciones de Stripe + el vencimiento propio). `null` si no se pudieron leer. */
   async speiPaymentOf(order: { id: string; status: string; paymentMethod: string; stripePaymentIntentId: string | null; totalCents: number; paymentExpiresAt: Date | null }, fresh?: SpeiInstructions | null): Promise<SpeiPaymentBlock | null> {
-    if (fresh) return speiBlockOf(order, fresh);
+    if (fresh) {
+      const block = speiBlockOf(order, fresh);
+      return this.spei ? this.spei.blockForResponse(order.id, block) : block;
+    }
     return this.spei ? this.spei.paymentBlockOf(order) : null;
   }
 
