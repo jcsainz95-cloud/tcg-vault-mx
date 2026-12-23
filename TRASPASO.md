@@ -2290,6 +2290,19 @@ que traer esta rama).
   fallan; copia `evidencia-l3`; si L2 cambia por un rechazo, fusionarle la cabeza nueva de L2), 2.º `seguridad-lead`
   lote D, 3.º `backend` SPEI-ANTES L1 / `frontend` L4-L5, 4.º `backend` lote E.
   CORRIENDO AHORA (3 pesados): `qa` L2 + `seguridad-lead` L2 (prioridad) y `qa` lote D (con freno).**
+  **· 15:06 UTC del 23: `seguridad-lead` de L2 = APROBADO CON CONDICIONES (STATUS `0250ddb7`): no «Activa» hasta cerrar
+  L3 (fórmula, ALTO, reproducido: toda la tienda en vivo, 55,700→20,600 en carrito) y L4 (compra: liga y «Bounties»
+  anuncian más de lo que paga la cotización, 30/30, MEDIO). Condición en HECHOS (última fila) y PENDIENTES
+  (`EVIDENCIA-ACTIVA-CONDICION`). EVF-S1 MEDIO → fila `EVIDENCIA-ALTO-RESIDUAL` (lote propio tras L4; `arquitecto` sin
+  lanzar). Producción sigue sin activar (sonda 15:01 UTC). Aviso al teléfono del dueño ≈15:02 UTC con el consejo
+  corregido (publicar 210 + 211 ya no basta). CI: L2 `915408da` 48 verdes + 2 en curso, 0 rojas; `e2e-med-load`
+  `ad67c7c1` 51/51; lote D `9b097e42` 47 verdes + 4 rojas DEP-1 conocidas.
+  CORRIENDO AHORA: `qa` L2 af76975776e0798cd (pesado), `backend` SPEI-ANTES L1 a8c5dc77501ac0368 (pesado; carpeta
+  `be-spei1`, puertos 62000-62499), `qa` lote D af7116ea6abcb4cdd (con freno), `arquitecto` L4 ab63a1deeb71d0353
+  (ligero; copia `evidencia-l4` desde `880df47f`).
+  COLA: al cerrar `qa` L2 → `backend` EVIDENCIA-L3 (copia `evidencia-l3`); al liberarse otro hueco → `seguridad-lead`
+  lote D (puertos 60000-60499); luego `backend` L4, `arquitecto` de `EVIDENCIA-ALTO-RESIDUAL`, `frontend` SPEI-ANTES
+  L4/L5, `backend` lote E.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
