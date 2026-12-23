@@ -1681,6 +1681,36 @@ que traer esta rama).
   `scratchpad/pr/body_lectura2_b.md` ⇒ lote B LISTO (fila `LECTURA-2-BF`).
   CORRIENDO AHORA: `seguridad-lead` delta GEMELAS (af564ce541d59fd50, pesado, desde 09:48), `qa` micro-delta L2B
   (medio) y `seguridad-lead` micro-delta L2B (ligero).**
+  **· 10:29 UTC del 23, §LECTURA-2 B, MICRO-DELTA DE `seguridad-lead` (aec062ab923c6e248, ≈36k; 1 min): SEGURIDAD
+  APROBADO y CALIDAD APROBADO CON OBSERVACIONES SE EXTIENDEN a `46e80939` (cabeza medida `f5e50cbc`); sin hallazgos
+  nuevos; siguen DEP-1 (PR #210) como condición y los bajos L2B-S1 y L2B-S2. STATUS `e2dfb620` (130 líneas; un solo
+  renglón; carpeta borrada: medido; SUBIDO: remoto `claude/lectura2-b` = `e2dfb620`). Dicho por él: 3 archivos, solo
+  texto y pruebas; 0 cambios en `package*.json` y `prisma/`; mismo esquema; versión `1.2.0`; `lectura-mcp.spec` 10/10;
+  la descripción no expone nada prohibido por §6 y coincide con §3-§5; no repitió ataques ni levantó servidor.
+  FALTA SOLO el micro-delta de `qa` (aad9f999beb0399c1) para que el lote B quede LISTO.
+  · 10:31 UTC, ESTRUCTURA DE RAMAS MEDIDA (`git merge-base --is-ancestor`): NO es una sola pila. Desde `production`
+  (`2c8fa0e1`) nacen pilas hermanas: [SPEI-PANTALLA `a2233706` → POOL-T1 `a0a22916` → GEMELAS]; [LECTURA-2 A `4349a222`
+  → lote B]; y sueltas PISO-DECKS, #210, #209 (→ M5-VIVAS), BITACORA, FOLIO-FICHA, CI-PC37. Ninguna rama trae
+  migraciones posteriores a `20270115000000_price_evidence_budget`.
+  · 10:33 UTC, SPEI-TTL-24 LANZADO: `backend` NUEVO (a6fc25f4d02720167) en la copia NUEVA `.claude/worktrees/spei-ttl-24`
+  (rama `claude/spei-ttl-24`, base `a0a22916` = POOL-T1 ya aprobado; carpeta `scratchpad/be-ttl24`, base
+  `/var/tmp/be-ttl24-pg`, puertos 57000-57999). CAMBIO DE PLAN MÍO: la base ya NO es «la cabeza final de GEMELAS» sino
+  POOL-T1, porque GEMELAS aún no es final (falta GEM-Q5) y este lote es solo servidor: es hermana de GEMELAS (que es solo
+  tienda) y, como toda rama, fusionará `production` al llegar su turno (choque esperable solo en `docs/STATUS.md`).
+  Encargo: contrato `docs/API_CONTRACT_SPEI_EXCEDENTE.md` §1 + SPEI-23 y SPEI-24 (valor 24 en `settings.constants.ts:833`
+  y respaldo `guest-checkout.service.ts:451`; migración de datos `20270116000000_spei_ttl_24h` solo si vale 72 sin autor,
+  idempotente, con rastro `settings.spei_ttl_migrated` (precedente `20270112000000_spei_excess_manual_return`; la
+  bitácora NO está encadenada: `schema.prisma:2995`); recordatorio de 24 h solo si el plazo pasa de 24 h). Rojo primero;
+  3 mutaciones. Después: `qa` + `seguridad-lead` (zona de dinero). MEDIDO POR MÍ en la base: el simulador de la tienda
+  aún arma el vencimiento con 72 h (`frontend/src/lib/api.ts:8326`, solo datos de demostración: `frontend`, bajo, fuera
+  de este lote); los textos de la tienda no dicen «72 horas» de transferencia (los únicos 72 son de invitaciones).
+  DESPUÉS DE ESTE LOTE, las otras deudas «antes de encender transferencias» (máx. 2027-01-05), cada una en lote propio:
+  SPS-6 + SPS-8 + SPQ-12 (vencido sin barrer: `503`, correo con CLABE), `SPEI-SALDO-EN-TX`, y lo que queda de
+  `PEDIDO-TOTAL-PAGADO` (detalle con cuenta dice «EN TU BÓVEDA»).
+  SIGUIENTE LIGERO: `arquitecto` del lote C del conector (`demanda`; ruta en `docs/API_CONTRACT_LECTURA_2.md` §10: sale
+  de `demand/demand-gaps.service.ts`; duda: mínimo 2 o 3 personas) EN CUANTO el lote B tenga cabeza final.
+  CORRIENDO AHORA: `seguridad-lead` delta GEMELAS (af564ce541d59fd50, pesado, desde 09:48), `backend` SPEI-TTL-24
+  (pesado) y `qa` micro-delta L2B (medio, corto).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
