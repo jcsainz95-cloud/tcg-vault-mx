@@ -249,7 +249,7 @@ describe('§LECTURA-2 · servicio', () => {
 
   it('LecturaService.inventario audita route `inventario`, period = día de México y rows = filas devueltas; un 400 no audita', async () => {
     const audit = { log: jest.fn() };
-    const s = new LecturaService({} as never, {} as never, {} as never, audit as never, harness(catalog()).service, {} as never);
+    const s = new LecturaService({} as never, {} as never, {} as never, audit as never, harness(catalog()).service, {} as never, {} as never);
     await s.inventario({ limit: '2' }, { tokenId: 't1' }, new Date('2026-03-11T05:00:00Z'));
     expect(audit.log.mock.calls[0][0]).toMatchObject({ action: 'lectura.read', entityId: 't1', after: { route: 'inventario', period: '2026-03-10', rows: 2 } });
     await expect(s.inventario({ limit: '500' }, { tokenId: 't1' })).rejects.toBeDefined();
@@ -465,7 +465,7 @@ describe('§LECTURA-2 §7 · tope de mas_vendido', () => {
 
   it('masVendido pide a report() su `limit` (10 por omisión) y ventas no pide ninguno', async () => {
     const report = jest.fn(async () => ({ period: { from: 'a', to: 'b' }, rows: [], top: { sort: 'net', cards: [], sets: [], sealed: [] } }));
-    const s = new LecturaService({ report } as never, {} as never, {} as never, { log: jest.fn() } as never, {} as never, {} as never);
+    const s = new LecturaService({ report } as never, {} as never, {} as never, { log: jest.fn() } as never, {} as never, {} as never, {} as never);
     await s.masVendido({ limit: '50' }, { tokenId: 't' });
     await s.masVendido({}, { tokenId: 't' });
     await s.ventas({}, { tokenId: 't' });

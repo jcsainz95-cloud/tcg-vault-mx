@@ -12,7 +12,7 @@ import { Injectable } from '@nestjs/common';
 import { Finish, SealedCondition, SealedSubtype } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
-import { CatalogService } from '../catalog/catalog.service';
+import { CatalogService, type SellableReadOpts } from '../catalog/catalog.service';
 import { BuylistService } from '../buylist/buylist.service';
 import { parseEnumFilter } from '../../common/enum-filter';
 import { demandRowMath, WishlistIvaMode, WishlistMarginBasis, WishlistPct } from '../../common/wishlist-math';
@@ -72,7 +72,8 @@ export class WishlistDemandService {
     return { sort, dir };
   }
 
-  async report(q: { sort?: unknown; dir?: unknown }, now: Date): Promise<WishlistDemandResponse> {
+  /** `opts.readOnly` (§LECTURA-2 lote C): el precio de las piezas sin fila no se encola. Sin él, igual que siempre. */
+  async report(q: { sort?: unknown; dir?: unknown }, now: Date, opts: SellableReadOpts = {}): Promise<WishlistDemandResponse> {
     const { sort, dir } = this.parseQuery(q);
     const dials = await readWishlistDials(this.settings);
     const iva = await this.market.ivaDials();
@@ -93,7 +94,7 @@ export class WishlistDemandService {
     // Fuera las que tienen piezas vendibles hoy (819).
     const keys = [...byKey.values()].map((v) => ({ cardId: v.cardId, finish: v.finish }));
     const pieces = await listedPiecesForKeys(this.prisma, keys);
-    const sellable = new Set((await this.catalog.sellableByIds(pieces.map((p) => p.id))).map((s) => s.inventoryItemId));
+    const sellable = new Set((await this.catalog.sellableByIds(pieces.map((p) => p.id), opts)).map((s) => s.inventoryItemId));
     for (const p of pieces) if (sellable.has(p.id)) byKey.delete(keyOf(p));
 
     const entries = [...byKey.values()];

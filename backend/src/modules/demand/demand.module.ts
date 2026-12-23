@@ -1,7 +1,7 @@
 /**
  * DemandModule — §DEMANDA F1+F2 (API_CONTRACT_DEMANDA). «Demanda sin stock»: lectura de wishlist, búsquedas sin resultado y
  * búsquedas de cartas agotadas; job `demand-match`. Módulo NO financiero: no mueve dinero ni inventario. Sin ciclo: ni Wishlist,
- * ni Catalog, ni Marketing importan éste; lo importa `JobsModule` (el planificador).
+ * ni Catalog, ni Marketing importan éste; lo importan `JobsModule` (el planificador) y `LecturaModule`.
  */
 import { Module } from '@nestjs/common';
 import { CatalogModule } from '../catalog/catalog.module';
@@ -16,6 +16,7 @@ import { DemandMatchService } from './demand-match.service';
   imports: [CatalogModule, WishlistModule, MarketingModule, DemandCoreModule],
   providers: [DemandGapsService, DemandMatchService],
   controllers: [DemandController],
-  exports: [DemandMatchService],
+  // §LECTURA-2 lote C: el conector de lectura usa el reporte del panel (en modo solo lectura).
+  exports: [DemandMatchService, DemandGapsService],
 })
 export class DemandModule {}

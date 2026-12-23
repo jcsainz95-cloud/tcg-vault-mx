@@ -15,13 +15,15 @@ import { LecturaInventarioService } from './lectura-inventario.service';
 import { LecturaVentasDetalleService } from './lectura-ventas-detalle.service';
 import { FirstPageTurn } from './first-page-turn';
 import { PricingModule } from '../pricing/pricing.module';
+import { DemandModule } from '../demand/demand.module';
+import { LecturaDemandaService } from './lectura-demanda.service';
 import { SettingsModule } from '../settings/settings.module';
 import { LecturaTokenAdminService } from './lectura-token-admin.service';
 import { FinanceReaderTokenGuard } from './finance-reader-token.guard';
 
 @Module({
-  imports: [SalesAnalyticsModule, AdminModule, MarketingModule, PricingModule, SettingsModule],
+  imports: [SalesAnalyticsModule, AdminModule, MarketingModule, PricingModule, SettingsModule, DemandModule],
   controllers: [LecturaController, LecturaMcpController, LecturaAdminController],
-  providers: [LecturaService, FirstPageTurn, LecturaInventarioService, LecturaVentasDetalleService, LecturaTokenAdminService, FinanceReaderTokenGuard],
+  providers: [LecturaService, FirstPageTurn, LecturaInventarioService, LecturaVentasDetalleService, LecturaDemandaService, LecturaTokenAdminService, FinanceReaderTokenGuard],
 })
 export class LecturaModule {}

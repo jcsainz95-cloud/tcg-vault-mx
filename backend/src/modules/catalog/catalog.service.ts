@@ -156,6 +156,14 @@ export interface CardDTO {
 }
 
 /**
+ * §LECTURA-2 lote C — `readOnly`: el precio de las piezas sin fila se calcula en vivo y ⛔ no se encola (`salesFor`). Opcional y
+ * apagado por omisión: la tienda y el panel siguen encolando `missing_row`.
+ */
+export interface SellableReadOpts {
+  readOnly?: boolean;
+}
+
+/**
  * ⭐ **Una pieza vendible: su DTO público (`P`) + su `L`.**
  *
  * `L` viaja **en el sobre y no en el DTO** (`ARCHITECTURE §4.44.i`: el cliente recibe la cifra ya
@@ -805,9 +813,9 @@ export class CatalogService {
    * el módulo `wishlist` no recalcula precios. `displayPriceCents` es el `ListingDTO.displayPriceCents` público (P, con IVA)
    * (API_CONTRACT §WSH.1 y §WSH.11 (2): `{ inventoryItemId, displayPriceCents }`, alineado en v1.87.2).
    */
-  async sellableByIds(ids: string[]): Promise<{ inventoryItemId: string; displayPriceCents: number }[]> {
+  async sellableByIds(ids: string[], opts: SellableReadOpts = {}): Promise<{ inventoryItemId: string; displayPriceCents: number }[]> {
     if (ids.length === 0) return [];
-    const rows = await this.fetchSellable(this.publishedWhere({ id: { in: [...new Set(ids)] } }));
+    const rows = await this.fetchSellable(this.publishedWhere({ id: { in: [...new Set(ids)] } }), undefined, opts);
     return rows
       .filter((r) => r.dto.displayPriceCents != null)
       .map((r) => ({ inventoryItemId: r.item.id, displayPriceCents: r.dto.displayPriceCents as number }));
@@ -817,9 +825,9 @@ export class CatalogService {
    * §DEMANDA (API_CONTRACT_DEMANDA §3 y §1) — ¿cuáles de estas cartas tienen HOY ≥ 1 pieza vendible? El MISMO predicado que
    * `GET /catalog/cards` (`singlesPublishedWhere` ∧ `fetchSellable`: publicada y con precio resoluble). ⛔ Solo lectura.
    */
-  async cardIdsWithSellable(cardIds: string[]): Promise<Set<string>> {
+  async cardIdsWithSellable(cardIds: string[], opts: SellableReadOpts = {}): Promise<Set<string>> {
     if (cardIds.length === 0) return new Set();
-    const rows = await this.fetchSellable(this.singlesPublishedWhere({ cardId: { in: [...new Set(cardIds)] } }));
+    const rows = await this.fetchSellable(this.singlesPublishedWhere({ cardId: { in: [...new Set(cardIds)] } }), undefined, opts);
     return new Set(rows.map((r) => r.item.cardId));
   }
 
@@ -832,7 +840,7 @@ export class CatalogService {
    * de mercado» (`referenceValue`, con su `capturedDate`) también es el de la fila — la comparación «mercado con IVA ·
    * nuestro precio» sale de la misma foto. Las formas de respuesta no cambian.
    */
-  private async fetchSellable(where: Prisma.InventoryItemWhereInput, pending?: { count: number }): Promise<SellableRow[]> {
+  private async fetchSellable(where: Prisma.InventoryItemWhereInput, pending?: { count: number }, opts: SellableReadOpts = {}): Promise<SellableRow[]> {
     const items = await this.prisma.inventoryItem.findMany({
       where,
       include: { card: { include: { set: true } }, ...SEALED_SALE_PRICE_INCLUDE },
@@ -845,7 +853,7 @@ export class CatalogService {
     // ⭐ BE-25 + §4.44.b: los dos diales, **una lectura por petición** (solo el cálculo en vivo y el rótulo de la tasa).
     const ivaDials = await this.ivaDialsOf();
     const sales = this.listingPrices
-      ? await this.listingPrices.salesFor(items, ivaDials)
+      ? await this.listingPrices.salesFor(items, ivaDials, opts)
       : await liveSalesFor(this.decider, items, ivaDials, await this.decider.loadBatch(items));
     // v1.116⟨ids⟩ (§IDS.5): la versión de cada pieza (una lectura de productos de liga, solo si alguna trae `cardProductId`).
     const stamps = await this.decider.stampsOf(items);

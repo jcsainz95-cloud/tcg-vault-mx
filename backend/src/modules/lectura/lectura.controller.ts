@@ -6,6 +6,7 @@
  *   GET /lectura/mas-vendido  → `{ period, sort, cards, sets, sealed }` (el bloque `top` de ventas, recortado a `limit`)
  *   GET /lectura/inventario   → §LECTURA-2 lote A: solo inventario de la tienda (filas agrupadas y totales)
  *   GET /lectura/ventas-detalle → §LECTURA-2 lote B: ventas por día y artículo (venta neta, costo, margen, lo que queda)
+ *   GET /lectura/demanda      → §LECTURA-2 lote C: «Demanda sin stock» (sin el texto de lo buscado)
  *
  * `@Public()` (salta `JwtAuthGuard`) + `FinanceReaderTokenGuard` (token `finance-reader`; ni JWT ni marketing). ⛔ Ningún verbo de
  * escritura. Cada query se declara con `@Query('<nombre>')` (candado `C-EQ-1`). `no-store` + `noindex`.
@@ -112,5 +113,19 @@ export class LecturaController {
   ) {
     singleQuery(req.query);
     return withRetryAfter(res, () => this.lectura.ventasDetalle({ preset, from, to, tipo, texto, sinCosto, orden, limit, cursor }, ctxOf(req)));
+  }
+
+  @Get('demanda')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex')
+  async demanda(
+    @Req() req: LecturaTokenRequest,
+    @Res({ passthrough: true }) res: Response,
+    @Query('orden') orden?: string,
+    @Query('direccion') direccion?: string,
+    @Query('limit') limit?: string,
+  ) {
+    singleQuery(req.query);
+    return withRetryAfter(res, () => this.lectura.demanda({ orden, direccion, limit }, ctxOf(req)));
   }
 }

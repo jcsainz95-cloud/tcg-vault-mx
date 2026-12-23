@@ -1,7 +1,8 @@
 /**
  * lectura.service.ts — 🔒 §LECTURA (API_CONTRACT_LECTURA §2). Solo LLAMA a los servicios del panel (⛔ ninguna fórmula nueva):
  * `SalesAnalyticsService.report` (ventas y más vendido), `AdminService.pnlReport` + `FixedCostsService.breakdown` (finanzas),
- * `LecturaInventarioService` (inventario, §LECTURA-2) y `LecturaVentasDetalleService` (ventas por carta, §LECTURA-2 lote B).
+ * `LecturaInventarioService` (inventario, §LECTURA-2), `LecturaVentasDetalleService` (ventas por carta, §LECTURA-2 lote B)
+ * y `LecturaDemandaService` (demanda sin stock, §LECTURA-2 lote C).
  * Cada lectura exitosa deja `lectura.read` en `AuditLog` (tokenId, ruta, periodo, filas, ip); ⛔ nunca el claro, el hash ni la cabecera.
  */
 import { Injectable } from '@nestjs/common';
@@ -18,6 +19,9 @@ import { LecturaInventarioService } from './lectura-inventario.service';
 import { parseInventarioQuery, type InventarioRawQuery } from './lectura-inventario';
 import { LecturaVentasDetalleService } from './lectura-ventas-detalle.service';
 import { parseVentasDetalleQuery, type VentasDetalleRawQuery } from './lectura-ventas-detalle';
+import { LecturaDemandaService } from './lectura-demanda.service';
+import type { DemandaRawQuery } from './lectura-demanda';
+import { toMexicoCityDateKey } from '../../common/business-days';
 
 export interface LecturaReadCtx {
   tokenId: string;
@@ -35,6 +39,7 @@ export class LecturaService {
     private readonly audit: AuditService,
     private readonly stock: LecturaInventarioService,
     private readonly detail: LecturaVentasDetalleService,
+    private readonly demand: LecturaDemandaService,
   ) {}
 
   private async record(ctx: LecturaReadCtx, route: string, period: string, rows: number): Promise<void> {
@@ -89,6 +94,13 @@ export class LecturaService {
   async ventasDetalle(q: VentasDetalleRawQuery, ctx: LecturaReadCtx, now = new Date()) {
     const out = await this.detail.build(parseVentasDetalleQuery(q, now), now);
     await this.record(ctx, 'ventas-detalle', `${out.desde}..${out.hasta}`, out.filas.length);
+    return out;
+  }
+
+  /** `GET /lectura/demanda` (§LECTURA-2 lote C): «Demanda sin stock» sin términos; `period` = día de México, `rows` = filas devueltas. */
+  async demanda(q: DemandaRawQuery, ctx: LecturaReadCtx, now = new Date()) {
+    const out = await this.demand.build(q, now);
+    await this.record(ctx, 'demanda', toMexicoCityDateKey(now), out.filas.length);
     return out;
   }
 }

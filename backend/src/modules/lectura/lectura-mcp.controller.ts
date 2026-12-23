@@ -75,6 +75,8 @@ export class LecturaMcpController {
           { preset: str(a.preset), from: str(a.from), to: str(a.to), tipo: str(a.tipo), texto: str(a.texto), sinCosto: text(a.sinCosto), orden: str(a.orden), limit: text(a.limit), cursor: str(a.cursor) },
           ctx,
         );
+      case 'demanda':
+        return this.lectura.demanda({ orden: str(a.orden), direccion: str(a.direccion), limit: text(a.limit) }, ctx);
     }
   }
 }

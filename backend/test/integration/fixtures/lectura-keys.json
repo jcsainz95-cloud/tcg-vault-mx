@@ -492,5 +492,33 @@
     ".totales.reembolsoSinCostoCents",
     ".totales.ventaNetaCents",
     ".totales.ventaNetaSinCostoCents"
+  ],
+  "demanda": [
+    ".calculadoEn",
+    ".direccion",
+    ".filas",
+    ".filas[].acabado",
+    ".filas[].cardId",
+    ".filas[].cartasEnCatalogo",
+    ".filas[].compraHoyCents",
+    ".filas[].deseos",
+    ".filas[].diasConDosOMas",
+    ".filas[].mercadoCents",
+    ".filas[].nombre",
+    ".filas[].numero",
+    ".filas[].personas",
+    ".filas[].preciosCalculados",
+    ".filas[].puntaje",
+    ".filas[].senalBaja",
+    ".filas[].set",
+    ".filas[].tipo",
+    ".fuentes",
+    ".fuentes.busquedas",
+    ".fuentes.deseos",
+    ".fuentes.ultimoCruce",
+    ".orden",
+    ".terminosSinCarta",
+    ".totalFilas",
+    ".ventanaDias"
   ]
 }

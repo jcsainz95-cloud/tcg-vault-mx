@@ -10,7 +10,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Finish, Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
-import { CatalogService } from '../catalog/catalog.service';
+import { CatalogService, type SellableReadOpts } from '../catalog/catalog.service';
 import { CardNameMatcherService } from '../catalog/card-name-matcher.service';
 import { WishlistDemandService, WishlistDemandRowDTO } from '../wishlist/wishlist-demand.service';
 import { MarketingSearchMissService } from '../marketing/marketing-search-miss.service';
@@ -132,6 +132,14 @@ export class DemandGapsService {
     return this.build(this.parseQuery(q), now);
   }
 
+  /**
+   * §LECTURA-2 lote C (conector de lectura): TODAS las filas ya ordenadas (sin `limit` ni el tope del CSV) y en modo SOLO
+   * LECTURA: las piezas sin fila de precio se calculan en vivo y ⛔ no se encolan. El panel sigue igual.
+   */
+  async allRowsReadOnly(q: { sort: DemandSort; dir: 'asc' | 'desc' }, now: Date): Promise<DemandGapsResponse> {
+    return this.build({ ...q, limit: Number.MAX_SAFE_INTEGER }, now, { readOnly: true });
+  }
+
   /** CSV: mismos `sort`/`dir`; TODAS las filas (tope 1000). El CSV IGNORA `limit` (ni siquiera lo lee: el controller no lo declara). */
   async csv(q: { sort?: unknown; dir?: unknown }, now: Date): Promise<{ filename: string; body: string }> {
     const parsed = this.parseQuery(q);
@@ -162,7 +170,7 @@ export class DemandGapsService {
     return { filename: `demanda-sin-stock-${toMexicoCityDateKey(new Date(r.generatedAt))}.csv`, body: `${lines.join('\n')}\n` };
   }
 
-  private async build(q: DemandQuery, now: Date): Promise<DemandGapsResponse> {
+  private async build(q: DemandQuery, now: Date, opts: SellableReadOpts = {}): Promise<DemandGapsResponse> {
     const dials = await readDemandDials(this.settings);
     const sources: DemandGapsResponse['sources'] = { wishlist: 'ok', search: 'ok', matchedAt: null };
     const acc = new Map<string, Acc>();
@@ -176,7 +184,7 @@ export class DemandGapsService {
     };
 
     try {
-      await this.readWishlist(slot);
+      await this.readWishlist(slot, opts);
     } catch (e) {
       sources.wishlist = 'error';
       this.logger.warn(`demand-gaps: fuente wishlist falló (${e instanceof Error ? e.constructor.name : 'error'})`);
@@ -192,7 +200,7 @@ export class DemandGapsService {
     if (sources.wishlist === 'error' && sources.search === 'error') throw new Error('demand-gaps: ambas fuentes fallaron');
 
     sources.matchedAt = await this.matchedAt();
-    const { rows, covered } = await this.finish([...acc.values()], dials);
+    const { rows, covered } = await this.finish([...acc.values()], dials, opts);
     sortRows(rows, q.sort, q.dir);
     partitionLowSignal(rows);
     return {
@@ -206,8 +214,8 @@ export class DemandGapsService {
   }
 
   /** Wishlist: filas (carta, acabado) SIN pieza vendible del reporte existente; clientes = cuentas DISTINTAS por carta (sin doble conteo entre acabados). */
-  private async readWishlist(slot: (k: string, kind: 'card' | 'term' | 'pokemon', c: string | null, t: string | null) => Acc): Promise<void> {
-    const report = await this.wishlist.report({}, new Date());
+  private async readWishlist(slot: (k: string, kind: 'card' | 'term' | 'pokemon', c: string | null, t: string | null) => Acc, opts: SellableReadOpts): Promise<void> {
+    const report = await this.wishlist.report({}, new Date(), opts);
     if (report.rows.length === 0) return;
     const byCard = new Map<string, WishlistDemandRowDTO[]>();
     for (const r of report.rows) byCard.set(r.cardId, [...(byCard.get(r.cardId) ?? []), r]);
@@ -300,9 +308,9 @@ export class DemandGapsService {
    * Quita lo que ya tiene ≥ 1 pieza vendible hoy (cartas y Pokémon), completa nombre/set/imagen y arma la fila (LISTA BLANCA).
    * §BUSCADOR §4 (A): los TÉRMINOS de búsqueda ligados a lo ya a la venta salen de huecos y CSV y van a `covered` (diagnóstico).
    */
-  private async finish(list: Acc[], dials: DemandDials): Promise<{ rows: DemandRowDTO[]; covered: DemandCoveredDTO[] }> {
+  private async finish(list: Acc[], dials: DemandDials, opts: SellableReadOpts): Promise<{ rows: DemandRowDTO[]; covered: DemandCoveredDTO[] }> {
     const cardIds = list.filter((a) => a.kind === 'card' && a.cardId).map((a) => a.cardId as string);
-    const stocked = await this.catalog.cardIdsWithSellable(cardIds);
+    const stocked = await this.catalog.cardIdsWithSellable(cardIds, opts);
     const covered: DemandCoveredDTO[] = [];
     const keptCards = list.filter((a) => a.kind === 'card' && !stocked.has(a.cardId as string));
     const coveredCardAccs = list.filter((a) => a.kind === 'card' && stocked.has(a.cardId as string) && a.terms.size > 0);
@@ -330,7 +338,7 @@ export class DemandGapsService {
       const byName = await this.matcher.cardsByNames(pokemon.map((a) => a.matchedName as string));
       const allIds = [...new Set([...byName.values()].flat())];
       const stockedP = new Set<string>();
-      for (let i = 0; i < allIds.length; i += 1000) for (const id of await this.catalog.cardIdsWithSellable(allIds.slice(i, i + 1000))) stockedP.add(id);
+      for (let i = 0; i < allIds.length; i += 1000) for (const id of await this.catalog.cardIdsWithSellable(allIds.slice(i, i + 1000), opts)) stockedP.add(id);
       for (const a of pokemon) {
         const ids = byName.get(a.matchedName as string) ?? [];
         if (ids.length === 0) continue; // el nombre ya no existe en el catálogo

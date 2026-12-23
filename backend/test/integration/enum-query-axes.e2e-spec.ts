@@ -155,6 +155,7 @@ import { BUYLIST_SERIES_GROUP_BY_VALUES } from '../../src/modules/admin/reports-
 import { PERIOD_KIND_VALUES, SALES_GROUP_BY_VALUES, SALES_PRESET_VALUES, SALES_TOP_SORT_VALUES } from '../../src/modules/sales-analytics/sales-period';
 import { INVENTARIO_ORDENES, INVENTARIO_SIN_COSTO, INVENTARIO_TIPOS } from '../../src/modules/lectura/lectura-inventario';
 import { VENTAS_DETALLE_ORDENES } from '../../src/modules/lectura/lectura-ventas-detalle';
+import { DEMANDA_DIRECCIONES, DEMANDA_ORDENES } from '../../src/modules/lectura/lectura-demanda';
 // 💰 v1.86.5⟨accesorios⟩ (§AC.11): dominio L `true | false` de `?active=`/`?soldOut=` del panel de accesorios.
 import { ACCESSORY_BOOLEAN_FILTER_VALUES } from '../../src/modules/accessories/accessory-input';
 // 💰 rev v1.87⟨wishlist⟩ (§WSH.8): `?sort=`/`?dir=` de la lista de compra del dueño (y su CSV).
@@ -416,6 +417,11 @@ const OBS_DETALLE: Obs = {
     return JSON.stringify([b.desde, b.hasta, b.filas, b.totalFilas]);
   },
   hayDatos: (res) => (res.body as unknown as { desde?: string })?.desde != null,
+};
+/** §LECTURA-2 lote C — `GET /lectura/demanda`: filas y conteos (⛔ sin `calculadoEn` ni el eco de `orden`/`direccion`). */
+const OBS_DEMANDA_LECTURA: Obs = {
+  huella: (res) => JSON.stringify([(res.body as unknown as { filas?: unknown }).filas, (res.body as unknown as { totalFilas?: number }).totalFilas]),
+  hayDatos: (res) => ((res.body as unknown as { filas?: unknown[] })?.filas?.length ?? 0) > 0,
 };
 /** 💰 §REPORTES-CEO F2b — `GET /admin/reports/finance/pnl` y `/pnl/series`: el cuerpo entero (`kind`, `groupBy` y `line` lo cambian). */
 /** ⭐ §PISO-COSTO F3 — `GET /admin/cost-floor/skus`: la lista mezclada `{items, total}`; se observa QUIÉN sale (kind:id) y el total del filtro, no los campos vivos. */
@@ -1008,6 +1014,10 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /lectura/ventas-detalle', param: 'tipo', clazz: 'L', allowed: INVENTARIO_TIPOS, valid: 'sellado', alterno: 'cartas', obs: OBS_DETALLE, auth: 'lectura', echoValue: false, extra: () => CEQ1_DETALLE_RANGE },
   { route: 'GET /lectura/ventas-detalle', param: 'sinCosto', clazz: 'L', allowed: INVENTARIO_SIN_COSTO, valid: 'true', alterno: 'false', obs: OBS_DETALLE, auth: 'lectura', echoValue: false, extra: () => CEQ1_DETALLE_RANGE },
   { route: 'GET /lectura/ventas-detalle', param: 'orden', clazz: 'ORDEN', allowed: VENTAS_DETALLE_ORDENES, valid: 'venta', alterno: 'dia', obs: OBS_DETALLE, auth: 'lectura', echoValue: false, extra: () => CEQ1_DETALLE_RANGE },
+  // §LECTURA-2 lote C: `demanda` (API_CONTRACT_LECTURA_2C §1, los tres clase ORDEN), sobre la MISMA siembra de §DEMANDA.
+  { route: 'GET /lectura/demanda', param: 'orden', clazz: 'ORDEN', allowed: DEMANDA_ORDENES, valid: 'mercado', alterno: 'deseos', obs: OBS_DEMANDA_LECTURA, auth: 'lectura', echoValue: false },
+  { route: 'GET /lectura/demanda', param: 'direccion', clazz: 'ORDEN', allowed: DEMANDA_DIRECCIONES, valid: 'asc', alterno: 'desc', obs: OBS_DEMANDA_LECTURA, auth: 'lectura', echoValue: false },
+  { route: 'GET /lectura/demanda', param: 'limit', clazz: 'ORDEN', allowed: DEMAND_LIMIT_VALUES, valid: '1', alterno: '2', obs: OBS_DEMANDA_LECTURA, auth: 'lectura', echoValue: false },
   // 💰 §REPORTES-CEO F2b (API_CONTRACT_REPORTES §3): clase L como sus hermanas de ventas y del P&L plano; `from`/`to`/`count`/`asOf` son fechas y un entero (no enums).
   { route: 'GET /admin/reports/finance/pnl', param: 'kind', clazz: 'L', allowed: PERIOD_KIND_VALUES, valid: 'month', alterno: 'span', obs: OBS_FIN_PNL, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-07' },
   { route: 'GET /admin/reports/finance/pnl/series', param: 'groupBy', clazz: 'L', allowed: SERIES_GROUP_BY_VALUES, valid: 'week', alterno: 'day', obs: OBS_FIN_SERIES, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-14' },
@@ -1844,6 +1854,7 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
     // Máximo 3 tokens activos (LEC-15): `inventario` comparte el de `mas-vendido`.
     lecturaTokens['GET /lectura/inventario'] = lecturaTokens['GET /lectura/mas-vendido'];
     lecturaTokens['GET /lectura/ventas-detalle'] = lecturaTokens['GET /lectura/finanzas'];
+    lecturaTokens['GET /lectura/demanda'] = lecturaTokens['GET /lectura/ventas'];
     const ml = await h.api<{ token: string }>('POST', '/admin/card-show/mostrador/link', { token: adminToken, json: {} });
     expect(ml.status).toBe(201);
     mostradorToken = ml.body.token;
@@ -2418,7 +2429,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // ⭐ C-EQ-1 §SPEI-NADA-SALE-SOLO — 137 → **139** y 26 fijo: `status` y `reason` de `GET /admin/spei-excesses` (clase E, `transcrita`: API_CONTRACT_SPEI_EXCEDENTE §3, 9a7a249e).
     // ⭐ §LECTURA-2 — 139 → **142** y 26 fijo: `tipo`, `sinCosto` (clase L) y `orden` (clase ORDEN) de `GET /lectura/inventario`, `transcrita` (API_CONTRACT_LECTURA_2 §4).
     // ⭐ §LECTURA-2 lote B — 142 → **146** y 26 fijo: `preset`, `tipo`, `sinCosto` (clase L) y `orden` (ORDEN) de `GET /lectura/ventas-detalle`, `transcrita` (API_CONTRACT_LECTURA_2B §2).
-    expect(REGISTRO.length).toBe(146);
+    // ⭐ §LECTURA-2 lote C — 146 → **149** y 26 fijo: `orden`, `direccion` y `limit` de `GET /lectura/demanda`, `transcrita` (API_CONTRACT_LECTURA_2C §1).
+    expect(REGISTRO.length).toBe(149);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(26);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con

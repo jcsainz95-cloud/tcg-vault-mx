@@ -237,7 +237,7 @@
     },
     {
       "name": "ventas_detalle",
-      "description": "Ventas por carta (o producto sellado): una fila por día de México y artículo idéntico, con piezas, venta neta, costo, margen, reembolsos de ese día y cuántas quedan hoy. Montos en centavos MXN enteros, sin IVA. Las piezas sin costo se cuentan aparte (`piezasSinCosto`, `ventaNetaSinCostoCents`) y no entran al margen; null = no se sabe. Piezas, venta y margen de las filas incluyen los pedidos luego reembolsados y los contracargos. Un reembolso resta aparte, el día en que se devuelve, no el de la venta (`reembolsoCents`, `margenTrasReembolsoCents`); los contracargos no se restan en ninguna fila: su total va en `periodo.ventaNetaContracargoCents`. Lo devuelto EN TOTAL es `periodo.reembolsoMercanciaCents + periodo.reembolsoEnvioCents`; `totales.reembolsoCents` solo cuenta la mercancía de las filas (sin accesorios ni lo que no tiene artículo). `reembolsoSinCostoCents` es lo devuelto de piezas sin costo: no baja `margenTrasReembolsoCents`. `quedan` y `apartadas` son de hoy y se repiten en cada día: no los sumes. Los accesorios no tienen fila: solo suman en `periodo`, que ignora los filtros. `totales` y `periodo` viajan en la primera página. Sin datos de clientes. Sin fechas, son los últimos 7 días. Máx. 366 días.",
+      "description": "Ventas por carta (o producto sellado): una fila por día de México y artículo idéntico, con piezas, venta neta, costo, margen, reembolsos de ese día y cuántas quedan hoy. Montos en centavos MXN enteros, sin IVA. Las piezas sin costo se cuentan aparte (`piezasSinCosto`, `ventaNetaSinCostoCents`) y no entran al margen; null = no se sabe. Piezas, venta y margen de las filas incluyen los pedidos luego reembolsados y los contracargos. Un reembolso resta aparte, el día en que se devuelve, no el de la venta (`reembolsoCents`, `margenTrasReembolsoCents`); los contracargos no se restan en ninguna fila: su total va en `periodo.ventaNetaContracargoCents`. Lo devuelto EN TOTAL es `periodo.reembolsoMercanciaCents + periodo.reembolsoEnvioCents`; `totales.reembolsoCents` solo cuenta la mercancía de las filas (sin accesorios ni lo que no tiene artículo). `reembolsoSinCostoCents` es lo devuelto de piezas sin costo: no baja `margenTrasReembolsoCents`. `quedan` y `apartadas` son de hoy y se repiten en cada día: no los sumes. Los accesorios no tienen fila: solo suman en `periodo`, que ignora los filtros. La venta TOTAL del periodo es `periodo.ventaNetaCents` (incluye accesorios e ignora los filtros); `totales.ventaNetaCents` solo suma las filas que pasan los filtros (todas las páginas), sin accesorios ni venta sin artículo. `totales` y `periodo` viajan en la primera página. Sin datos de clientes. Sin fechas, son los últimos 7 días. Máx. 366 días.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -302,6 +302,47 @@
             "type": "string",
             "maxLength": 500,
             "description": "El `siguienteCursor` de la página anterior, con las mismas fechas, orden y filtros."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "demanda",
+      "description": "Demanda sin stock hoy: solo lo agotado (cartas y Pokémon que los clientes guardan en su lista de deseos o buscan y que no tenemos a la venta). `deseos` = cuentas distintas que la guardaron; `personas` = suma de las personas que la buscaron cada día dentro de `ventanaDias` (quien vuelve otro día cuenta otra vez); `senalBaja` = pocas señales, va al final. Montos en centavos MXN; `compraHoyCents` es lo que el cotizador pagaría hoy por una copia NM de ese acabado. `null` no es 0: es no calculado o no se sabe; los precios solo se calculan si `preciosCalculados` (cartas con deseos). Si una fuente de `fuentes` no está en `ok`, la lista está incompleta: una fuente caída no es cero. `terminosSinCarta` = búsquedas que no son una carta (solo se cuentan). `totalFilas` es antes de `limit`. Sin datos de clientes.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "orden": {
+            "type": "string",
+            "enum": [
+              "puntaje",
+              "deseos",
+              "busquedas",
+              "mercado"
+            ],
+            "description": "puntaje (por omisión), deseos, busquedas o mercado (precio de referencia)."
+          },
+          "direccion": {
+            "type": "string",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "description": "desc (mayor primero, por omisión) o asc."
+          },
+          "limit": {
+            "type": "integer",
+            "description": "Cuántas filas (1-200; por omisión 100).",
+            "minimum": 1,
+            "maximum": 200
           }
         },
         "required": [],
