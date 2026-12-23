@@ -595,6 +595,11 @@ que traer esta rama).
   EN CURSO: delta de `seguridad-lead` NUEVO a52f5fd63d556e301 sobre `78584241` (`/var/tmp/seg-folio2-pg`, puertos 57000-57999,
   carpeta `…/scratchpad/seg-folio2/`). Si aprueba: FOLIO-FICHA queda LISTA (subir la cabeza local con los STATUS cuando acabe su
   CI; PR en su turno de la cola, tras §LECTURA-2 A). Pesados ahora: `frontend` SPEI + `seguridad-lead` FOLIO.**
+  **· 00:26 UTC del 23, chequeo de respaldo de las 00:26 atendido = VACÍO n.º 1: PR #210 y #209 abiertas, `clean`, 0 comentarios,
+  0 revisiones; `production` = `2c8fa0e1`. No se avisa al dueño. Siguiente: `trig_013ZbhuimN6KBU49C7HdnWyW` a las 04:26 UTC
+  (vacío n.º 2 si no hay novedad; parar tras el n.º 3 y decirlo una vez). CI de `claude/folio-ficha` `78584241` TERMINÓ: 49
+  verdes + SOLO `npm-audit` y `sast-ok` rojos (los conocidos) ⇒ ya se puede subir la cabeza local con los STATUS cuando entregue
+  el delta de seguridad (un solo push).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
