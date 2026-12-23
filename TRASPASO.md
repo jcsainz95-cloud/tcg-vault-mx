@@ -2818,3 +2818,5 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   mide S1 (abandono de lo pagable) y S2 (pago de más con `skip` ajustada; se espera que SÍ) antes de construir. Corriendo (3):
   `backend` SPEI a8372038a80357a38, `backend` L3 afd6bce3e351d725b, `backend` ajustes. PR 214: CI en curso (cabeza `41265c53`).
   Al dueño se le dijo: PR 214 abierta; el cierre a 30 días (leído, no medido) y su pregunta con valor por defecto.
+- 18:18 UTC: PR 214: comentario único de DEP-1 (8003704230) y respuesta al aviso de Semgrep (5036757775; queda abierto para el
+  dueño). CI de la 214 sigue (19 en curso a las 18:17). Reglas de vigilancia recibidas otra vez en `subscription.created`.
