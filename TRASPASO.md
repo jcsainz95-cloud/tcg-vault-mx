@@ -1268,6 +1268,31 @@ que traer esta rama).
   cuenta de dueño: …» (`frontend/src/app/[locale]/(admin)/admin/m6/M6View.tsx:612`, clave `ownerAccountSelf`). Ya está dicho
   así en `scratchpad/pr/body_piso_decks.md`. (3) Borrador NUEVO `scratchpad/pr/body_gemelas.md` (título propuesto «Un invitado
   que paga en dos pestañas ya no pierde su carrito ni su pago»; faltan las cifras de las dos revisiones y los bajos).**
+  **· 07:24 UTC del 23, GEMELAS-INVITADO: `frontend` (a9ee916f50ece193c, ≈317k: NO reanudar; 100 min) ENTREGÓ `241ec13a`
+  (12 archivos de `frontend/`, +1087/−46: nuevos `checkout/guest-attempts.ts`, `twin-hold.ts`, `use-twin-hold.ts`,
+  `CheckoutTwins.test.tsx`, `e2e/checkout-twins.spec.ts`; cambian `GuestCheckoutView`, `CheckoutView`, `CheckoutPayBar`,
+  `unavailable-notice`, `e2e/checkout-retry.spec.ts`, mensajes es/en) + `37fab186` (STATUS, 141 líneas). VERIFICADO POR MÍ:
+  copia limpia; nada fuera de `frontend/` y `docs/STATUS.md`; `backend/` y `DESIGN_SYSTEM.md` intactos; tope y censo rc=0;
+  base borrada; SUBIDO: remoto `claude/gemelas-invitado` = `37fab186`. (Quedan en la copia `frontend/node_modules` 840 MB y
+  `backend/node_modules` 504 MB, ignorados por git.) Dicho por él: candado rojo contra el código anterior (vitest 14/16;
+  Playwright 1/2), ahora verde vitest 19/19 y Playwright 3/3 (incluye 390 px); las 4 roturas del contrato rojas 4/4 y 4/4;
+  stack real (Nest + PG + Redis propios, doble de Stripe, Chromium 1366): GI-1/2/3 20/20 (10 con Stripe a 9 s); GI-4 3/3 y
+  3/3; GI-5 5/5 (una pestaña) y 15/15 (dos); GI-6 3/3 invitado y 3/3 cuenta; GI-7 2/2; simultáneo con accesorio y paquete
+  5/5; vitest completo 8027 + 13 omitidas; `tsc` 0; eslint 0 errores; `next build` + `HOME_BUNDLE_OK` (compiló 3 veces);
+  Playwright de checkout 147 verdes + 6 omitidas (1 roja afirmaba la conducta vieja «sin token se poda»: actualizada).
+  «Paga» = ventana con Stripe.js simulado. NO MEDIDO: Stripe real (incl. que rechace un PI cancelado en la ventana vieja),
+  3DS con redirección, Safari/Firefox, teléfono real, lector de pantalla, Playwright completo, CI. Corrigió de paso un «El
+  envío cambió a MX$0.00» que veía la perdedora. DEJÓ 7 PUNTOS PARA EL ARQUITECTO (STATUS línea 134): (1) paquete cuyas
+  cartas apartó el intento propio llega como `deck_incomplete` y también se retiene; (2) clave NUEVA de `localStorage`
+  `tcg.guestPruned` (id y nombre de carta) para que la otra pestaña también avise de la poda; (3) el aviso no cabe en la
+  barra móvil (120 px): va arriba con foco; (4) `heldNoTime` = entrada sin `reservedUntil`; (5) mismo token y mismo carrito
+  ⇒ `200` + `200` del mismo PI, no `201` + `409`; (6) POOL-T1 §4-R.3 «sin token ⇒ poda» ahora retiene si hay intento
+  anotado; (7) la vista con cuenta no consulta el registro.
+  · 07:25 UTC: `arquitecto` a719bfc43690a5127 REANUDADO para escribir esos 7 puntos en `docs/API_CONTRACT_GEMELAS.md` (TOPE
+  SUBIDO POR MÍ A 6,144 B; mide 5,039) ANTES de las compuertas. AL VOLVER: medir, leer diff, `git grep`, commitear yo, subir
+  ⇒ `qa` GEMELAS (navegador, dos pestañas; con la ÚNICA `next build`) en el hueco libre; `seguridad-lead` GEMELAS cuando
+  termine el delta de `qa` de PISO. Después: `backend` de §LECTURA-2 B.
+  PESADOS AHORA (1 de 2): delta de `qa` de PISO (a871ebaf5b223468c, desde 07:15 UTC).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
