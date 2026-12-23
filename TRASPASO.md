@@ -737,6 +737,13 @@ que traer esta rama).
   trae los 2 rojos del aviso): fusionar `production` en la copia `ci-pc37`, CI verde, abrir, suscribirse.
   · 01:23 UTC: carga 7.4 con `backend` + `frontend` de la 3.ª ronda de SPEI construyendo (13 GB libres); ambos tienen orden de
   esperar con carga alta. No lanzar nada pesado más hasta que entreguen.**
+  **· 01:31 UTC del 23, «PRECIOS CON EVIDENCIA» (PR 204), recordatorio propio atendido: medido a las 01:30:35 UTC por la API
+  pública (`POST /api/v1/buylist/quote/batch`, Umbreon `2dfd4542-…`, raw NM holofoil): `quotedPriceCents` 5,375,231 y
+  referencia 7,678,902 (el 12-20 la oferta era 5,414,983) ⇒ TODAVÍA NO SE VE ENCENDIDA. Regla (contrato, L1): 1.ª corrida válida
+  ⇒ correo de vista previa; tras 2 válidas, la SIGUIENTE corrida pasa a encendido; máx. una corrida por día UTC. El barrido
+  masivo corre a las 00:00 y 12:00 UTC por defecto (`backend/src/jobs/scheduler.service.ts:320-321`; el horario real de
+  producción NO está medido) ⇒ la corrida del 12-23 00:00 UTC podía no haber terminado. Segunda comprobación programada:
+  `trig_01U4ca39S1eE4Q8MxW7eoqEP` a las 04:35 UTC del 23. Dicho al dueño en este cierre. No se tocó nada en producción.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
