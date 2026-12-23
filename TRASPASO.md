@@ -2839,3 +2839,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   la carpeta de datos borrada (`ls -d /var/tmp/<nombre>-pg`). Desde ahora los puertos se miden con `python3` leyendo
   `/proc/net/tcp` (estado `0A`), y los Postgres vivos con `ps -eo args` buscando `-D /var/tmp/…`. Medido 18:58 UTC: en escucha
   60010 y 60020 (L3), 62111 y 62222 (ajustes), 63110 y 63111 (SPEI); 61000-61499 libre.
+- 19:03 UTC: EVIDENCIA-L3 segunda vuelta ENTREGADA (`127e7ee6` + `cca039c0`, sin subir) y verificada; arquitecto NUEVO
+  a073abc9283f4c186 ratificando (R9 con lectura fallida; reponer S3-S5). Al volver: commit SIN `[skip ci]`, push (CI) y compuertas
+  `qa` + `seguridad-lead` sobre `git archive` de la cabeza (puertos 61000-61499). Corriendo: `backend` SPEI, `backend` ajustes.
