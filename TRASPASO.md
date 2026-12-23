@@ -1842,6 +1842,23 @@ que traer esta rama).
   por `catalog` → `pricing`; carpeta `scratchpad/be-l2c`, base `/var/tmp/be-l2c-pg`, puertos 55000-55999.
   CORRIENDO AHORA (2 pesados): `frontend` GEMELAS 3.ª ronda (a5ce5a69ef12d1990, desde 10:45) y `backend` lote C; más el
   `arquitecto` de SPEI-TTL-24 (ligero).**
+  **· 10:52 UTC del 23, SPEI-TTL-24, ENMIENDA DEL CONTRATO: `arquitecto` (a9a5e16c78e06ab9f, ≈80k; 1 min). VERIFICADO
+  POR MÍ: `API_CONTRACT_SPEI_EXCEDENTE.md` 12,710 B ≤ 12,800; `check-doc-size` rc=0; diff leído palabra por palabra
+  (solo §1 y SPEI-23); una línea en DECISIONES; nombres comprobados: `prisma/seed.ts:47`, `settings.service.ts
+  :729-733`, `settings.controller.ts:94`, `M10View.tsx:256-262` (`buildPatch` solo envía las claves tocadas de `DIALS`),
+  `guest-checkout.service.ts:443,451`, `spei.service.ts:164-166` (`publicInfo` lee siempre `ttlHours()`). COMMIT MÍO
+  `f88d7210`, SUBIDO (remoto `claude/spei-ttl-24` = `f88d7210`). REGLA FINAL: 72 con `updatedBy` nulo o `'seed'` ⇒ 24;
+  otro valor u otro autor se respeta; sin fila no se crea nada. MEDIDO POR MÍ: el panel NO muestra ni edita este
+  ajuste (`git grep speiReservationTtlHours -- frontend/src` = 0; tampoco en `messages/es.json`) ⇒ un 72 con autor de
+  persona solo puede venir de una llamada directa a la API; al dueño no se le pide revisar nada: tras publicar mido yo
+  `GET /api/v1/checkout/shipping-rule` ⇒ `speiTtlHours: 24` (salvedad: si `publicInfo` fallara, responde el respaldo).
+  DEUDA APARTE (sin fila aún; añadirla al cerrar el lote): el panel no tiene control para el plazo de apartado.
+  · 10:52 UTC: `backend` REANUDADO (a6fc25f4d02720167) para editar la migración en su sitio (`OR "updatedBy" = 'seed'`),
+  sus pruebas y 2 mutaciones; ajuste corto, tercer trabajo a la vez con carga medida 1.24. AL VOLVER: verificar, subir
+  ⇒ `qa` + `seguridad-lead` de SPEI-TTL-24 (cuando haya hueco pesado). Texto de la PR en borrador:
+  `scratchpad/pr/body_spei_ttl_24.md` (faltan bajos, «No medido» y las dos revisiones).
+  CORRIENDO AHORA: `frontend` GEMELAS 3.ª ronda (a5ce5a69ef12d1990, pesado, desde 10:45), `backend` lote C
+  (af5bde1a13427a99a, pesado, desde 10:50) y `backend` SPEI-TTL-24 (ajuste corto).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
