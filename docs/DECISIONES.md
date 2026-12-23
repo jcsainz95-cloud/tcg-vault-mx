@@ -1252,3 +1252,7 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Ratificado:** falla cerrada si no se puede saber si un precio se retiró (R8; el cliente ve «no disponible», no un error); la conservada con fórmula vieja sale a su precio base aun con evidencia ilegible (PE-17/A24 enmendados); cuenta en `pricedCount`.
 - **R9, dentro de L3:** el apartado con freno `on` lee la fila cruda y, con R7, una retirada se saltaría las guardas de costo (vender bajo costo) o se rechazaría sin motivo. La ventana la abre L3 (antes se cobraba el precio viejo y el guardado coincidía): se arregla antes de publicar (HECHOS:305) y es dinero (excepción de HECHOS:537). **Fuera:** la etiqueta del panel (`inventory.service.ts`), solo vista y se corrige al reescribir.
 - **R1:** una fila de otra llave no se conserva: por lectura, se reescribía sin quedar vigente y cada visita volvería a encolar `missing_row` (NO MEDIDO; lo mide A42).
+
+## §EVIDENCIA-L3 · Falla de lectura en el apartado (2026-12-23; R9; ratifica lo construido)
+- **Elegido:** si no se puede leer el precio fijo dentro del apartado, `409 ITEM_UNAVAILABLE` sin `cost_floor_held` y cae la compra entera.
+- **Descartado:** marcarlo como `cost_floor_held` (afirmaría un veredicto del freno que no hubo y esa marca activa rutas de «pieza frenada»: omitir la línea o reusar el precio congelado); omitir solo la pieza (cambiaría el total dentro de la reserva); `500`.

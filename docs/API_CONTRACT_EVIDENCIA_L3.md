@@ -1,7 +1,7 @@
 # EVIDENCIA-L3 · Piezas congeladas: cambio de fórmula y precio fijo retirado (`pricing`; qa + seguridad-lead; prueba roja primero)
 
 **Sin migración ni cambio de `schema.prisma`, contrato HTTP, pantallas o ajustes.** Solo `backend/`. `P/` = `backend/src/modules/pricing/`.
-Completa PE-4/PE-6 (`API_CONTRACT_PRECIO_EVIDENCIA.md`): «conserva su último precio» = su **precio base** (`listPriceCents`, antes de IVA y comisión). Enmienda PE-17/PE-19 (`API_CONTRACT_EVIDENCIA_FALLA.md`).
+Completa PE-4/PE-6 (`API_CONTRACT_PRECIO_EVIDENCIA.md`): «conserva su último precio» = su **precio base** (`listPriceCents`, antes de IVA y comisión). Enmienda PE-17, PE-19 y A24 (`API_CONTRACT_EVIDENCIA_FALLA.md`).
 
 ## Defectos
 - Las congeladas contaban como saltadas ⇒ `partial` para siempre ⇒ **toda la tienda** en vivo (fila 40000, exhibida 22400).
@@ -16,7 +16,7 @@ Completa PE-4/PE-6 (`API_CONTRACT_PRECIO_EVIDENCIA.md`): «conserva su último p
 6. **R6** `off`/`shadow`: nada congelado; rigen R7-R9.
 7. **R7 Retirada:** raw `priced`, `priceBasis='override'`, `fixedDisplayCents` null y hoy sin precio fijo. No es vigente: se precia en vivo (PE-4 «sin fila») + `missing_row`; exhibido = cobrado sin esperar corrida. El pedido abierto conserva su `OrderItem`.
 8. **R8 Falla cerrada:** si falla leer lo que decide «retirada», o las filas de las conservadas (R4), esas piezas no se ofrecen (`held`: ficha 404, carrito las omite, cobro 409); nunca 500, nada se escribe.
-9. **R9 Apartado** (`assertReservable`, freno `on`): una retirada cuenta **como sin fila** y sin caché de pieza ⇒ rigen las guardas del SKU. La misma `isRetiredRow` y la misma noción de precio fijo, leídas por su `tx`.
+9. **R9 Apartado** (`assertReservable`, freno `on`): una retirada cuenta **como sin fila** y sin caché de pieza ⇒ rigen las guardas del SKU. La misma `isRetiredRow` y la misma noción de precio fijo, leídas por su `tx`. Si ahí falla leer el precio fijo (R8 en el apartado): `409 ITEM_UNAVAILABLE` **sin** `cost_floor_held` (el freno no dio veredicto), cae la compra entera (nada se aparta ni se omite) y nunca `500`.
 
 ## Qué lo dispara
 - Fórmula = **Comisión Stripe** e **IVA** («Configuración»). «Fracción trasladada» solo lanza `dial_change`; R2 la aplica. Un despliegue, solo si cambia la fórmula, esos ajustes o su valor por defecto sin fila.
@@ -32,7 +32,7 @@ Completa PE-4/PE-6 (`API_CONTRACT_PRECIO_EVIDENCIA.md`): «conserva su último p
 - **A38** Retirar a mano, `sellOverrideCents` y uno bajo costo (fila `held`): ficha, cobro y fila = vivo. Rojo: conservar toda fila.
 - **A39** Retirar durante la falla: vivo al instante; reparada, la fila también. Rojo: R7 solo en el escritor.
 - **A40** Cada lectura de R8 falla: 404/omitida/409. Rojo: sin su `catch`.
-- **A41** Freno `on`, retirada sin reescribir: (a) caché `held` del precio viejo ⇒ aparta al precio vivo; (b) SKU frenado o mínimo subido tras cotizar ⇒ `cost_floor_held`. Con precio fijo vigente, como hoy. Rojo: leer la fila cruda (a y b); usar la caché (a).
+- **A41** Freno `on`, retirada sin reescribir: (a) caché `held` del precio viejo ⇒ aparta al precio vivo; (b) SKU frenado o mínimo subido tras cotizar ⇒ `cost_floor_held`. Con precio fijo vigente, como hoy; (c) falla esa lectura ⇒ `ITEM_UNAVAILABLE`. Rojo: leer la fila cruda (a y b); usar la caché (a); sin su `catch` (c).
 - **A42** Congelada con fila de otra llave: la corrida escribe llave vigente = vivo. Rojo: conservar sin mirar llave.
 
 ## AUTO, base de datos y reversa
@@ -40,7 +40,8 @@ Cron `listing-price-formula`, arranque y tras `daily`; reintento solo. Sin tabla
 
 ## Antes de construir y para compuertas
 - **S6** (backend) Con freno `on`, reproducir A41 (a) y (b) en la base de pruebas **antes** de tocar el apartado; si alguno no se reproduce, PARAR y reportar.
-- **qa:** checkout de sesión (Stripe doble) de una retirada y de una conservada con fórmula vieja (cobrado = exhibido); con fórmula vieja, mismas consultas con 1 y con 101 conservadas (no crecen por pieza). S4 y S5 bastan por lectura.
+- **S3-S5** (si uno falla, PARAR): **S3** ningún precio cobrado o exhibido sale de `ListingPrice` sin `currentRowsFor`, ni se relee tras crear el pedido. **S4** `off`/`shadow`: sin candado duradero sobre `InventoryItem`. **S5** en raw, `override` con `fixedDisplayCents` null nace solo de precio a mano o `sellOverrideCents`.
+- **qa:** checkout **con cuenta** (Stripe doble), no solo el de invitado, de una retirada y de una conservada con fórmula vieja (cobrado = exhibido); con fórmula vieja, mismas consultas con 1 y con 101 conservadas (no crecen por pieza). S3-S5 bastan por lectura.
 
 **NO MEDIDO:** modo de evidencia y de freno en producción. **Fuera:** liga/patrón, bounties sin evidencia, freno sin ancla, bajar un mínimo en una conservada (queda el anterior) y la etiqueta del freno en el listado del panel (solo vista; se corrige al reescribir la fila).
 
