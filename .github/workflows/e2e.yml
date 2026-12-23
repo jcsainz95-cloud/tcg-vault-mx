@@ -744,6 +744,9 @@ jobs:
       - name: E2E de medición (${{ matrix.mode }})
         id: mkt_e2e
         if: steps.specs.outputs.run == 'true'
+        env:
+          # E2E-MED-LOAD: registro del servidor y fotos de atasco (solo `on`). Evidencia, no arreglo.
+          MKT_SERVER_DIAG_DIR: ${{ runner.temp }}/mkt-server-diag
         run: |
           # Corre `npx playwright test -c <config del modo>` dentro del script; esta línea deja que
           # check-e2e-provider-incapacitation.sh siga descubriendo el job como E2E.
@@ -760,6 +763,15 @@ jobs:
             frontend/playwright-report
             frontend/test-results
           if-no-files-found: ignore
+          retention-days: 14
+      # Carpeta aparte y ya filtrada (scripts/check-mkt-diag-artifact.sh): sin entorno ni cmdline.
+      - name: Subir diagnóstico del servidor (solo si el E2E `on` falla)
+        if: ${{ !cancelled() && matrix.mode == 'on' && steps.mkt_e2e.outcome == 'failure' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: server-diag-measurement-on
+          path: ${{ runner.temp }}/mkt-server-diag
+          if-no-files-found: warn
           retention-days: 14
 
   # ---------------------------------------------------------------------------
