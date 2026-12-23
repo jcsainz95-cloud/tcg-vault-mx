@@ -1748,6 +1748,57 @@ que traer esta rama).
   una condición más ANTES DE ENCENDER TRANSFERENCIAS. HAY QUE DECÍRSELO AL DUEÑO en el siguiente mensaje (corrección).
   Lista de «antes de encender transferencias»: SPEI-TTL-24 (en construcción), SPS-6 + SPS-8 + SPQ-12,
   `SPEI-SALDO-EN-TX`, resto de `PEDIDO-TOTAL-PAGADO`, y `PAGO-BARRA-360-SPEI`.**
+  **· 10:41 UTC del 23, LOTE C (`demanda`), CONTRATO: `arquitecto` (a0cf9273453727e36, ≈139k; 3 min) escribió
+  `docs/API_CONTRACT_LECTURA_2C.md` (8,030 B ≤ 8,192; 83 líneas), cambió la fila C de `API_CONTRACT_LECTURA_2.md` §10
+  (13,289 ⇒ 13,052 B) y añadió una línea a DECISIONES. VERIFICADO POR MÍ: `check-doc-size` rc=0; anexo leído entero;
+  nombres comprobados con `git grep`/`sed`: `listing-price.service.ts:935` (`salesFor(…, opts: { readOnly? })`) y `:954`
+  (sin `readOnly` ENCOLA `missing_row`), `catalog.service.ts:847-848` (llama a `salesFor` sin `readOnly`), `:808`,
+  `:820`, `:835`; `demand-gaps.service.ts:116`, `:209`, `:213-231`, `:303`, `:353-380`; `wishlist-demand.service.ts
+  :165-169`; `wishlist-market.service.ts:45`; `first-page-turn.ts:9`; `LecturaAccessSection.tsx:26`; `en.json:8450`
+  «Demand without stock». COMMIT MÍO `b0091012`, rama NUEVA `claude/lectura2-c` SUBIDA (remoto = `b0091012`).
+  DECISIONES DEL CONTRATO: herramienta `demanda` + `GET /api/v1/lectura/demanda` (`orden`, `direccion`, `limit` 1-200);
+  conector `1.3.0`, 6 herramientas; SIN cursor; SÍ toma el turno compartido; mínimo 1 persona como el panel
+  (HECHOS:432, opción B: ya decidido por el dueño ⇒ la P1 del anexo NO se le vuelve a preguntar); los términos sin
+  carta (texto de clientes) solo se CUENTAN (`terminosSinCarta`); fuera `term`, `key`, `covered`, imagen; «compra de
+  hoy» = `buylistTodayCents` (cotizador público, NM del acabado más deseado); las cartas solo buscadas salen sin precio
+  y con `preciosCalculados:false` (así las calcula hoy el panel). HALLAZGO DEL ARQUITECTO que el lote corrige para el
+  conector: el reporte del panel puede ENCOLAR cálculo de precios ⇒ el conector pasa `{readOnly:true}` por toda la
+  cadena (`catalog` → `pricing`: zona de dinero, las dos compuertas). C-10 = la frase de L2B-Q2 (el arquitecto corrigió
+  mi redacción: `totales` suma TODAS las filas filtradas, no «las listadas»). Preguntas por defecto al dueño: P2 (¿dar
+  precio a lo solo buscado?: no, después y para panel y conector) y P3 (búsquedas que no son carta, solo contadas: sí).
+  Deuda de documento (arquitecto, sin fecha): `API_CONTRACT_DEMANDA.md` no documenta las filas `pokemon` ni `covered`
+  que el código ya emite. NO MEDIDO: volumen real, tamaño de 200 filas, tiempo de C-8 (cotiza en serie).
+  · 10:42 UTC, GEMELAS, DELTA DE `seguridad-lead` (af564ce541d59fd50, ≈182k; 54 min) sobre `7801321c`: **SEGURIDAD
+  APROBADO CON CONDICIONES (0 críticos/altos/medios; condición DEP-1, PR #210) · CALIDAD APROBADO CON OBSERVACIONES;
+  GEM-S1 y GEM-Q1 CERRADOS.** STATUS `d11c9cc2` (140 líneas; solo STATUS; tope y censo rc=0; sin procesos en sus
+  puertos; temporales borrados: medido; SUBIDO: remoto `claude/gemelas-invitado` = `d11c9cc2`). Dicho por él (servidor
+  propio, dobles de Stripe, `next build`, Chromium): URL de vuelta forjada con `payment_intent` inventado 30/30 y ajeno
+  30/30 sin cambio; con el de la víctima solo vacía esas cartas y la anotación (0 llamadas a Stripe, pedido igual);
+  tras 3DS simulado, barra e `history.state` limpios y 0 peticiones con secreto; «Quitar» + PAGAR en dos pestañas 30/30
+  (0 sesiones al forzar, importe = mostrado, un cobro por pieza); salir 5/5, reentrar con otra cuenta 5/5, cambio
+  directo 10/10 sin ventana ni datos en DOM, estado ni caché; GI-6 5/5; dos pestañas 10/10 un cobro; ventana sustituida
+  10/10 rechazada; nombres y registro hostiles como texto; el registro no viaja (168 peticiones). Mutaciones (vitest /
+  Playwright rojas): cuenta 3/1, ids compartidos 1/NO MEDIDO, `redirect_status` 1/—, secreto 4/0, cotización vieja 0/0.
+  NUEVO GEM-S3 BAJO (frontend, 2027-03-31; previo al lote; leído, NO MEDIDO): con cuenta, la vuelta del banco va a
+  `/orders` (`CheckoutView.tsx:686`) y nadie borra `payment_intent_client_secret` de la barra. Aceptado en invitado: el
+  historial del navegador (medido) y el registro del servidor web (NO MEDIDO) conservan la URL de vuelta. Suscribe
+  GEM-Q5 y GEM-Q7. LE PEDÍ ACLARAR su «vi restos en estado interno, no explicado»: escribió el almacén de sesión A MANO
+  con la otra pestaña aún cargando, y `tcg.user` volvió al usuario uno (peticiones en vuelo: inferencia suya); quedaron
+  correo y nombre en estado de React en 2/5 y 3/8 corridas, nada visible ni que confirmar; por la interfaz (salir y
+  entrar otra) 5/5 limpio. SU JUICIO: artefacto de la prueba, no abre hallazgo, no frena. Duda sin severidad que queda
+  anotada: «entrar otra cuenta sin salir / refresco de sesión con otra pestaña cargando» NO MEDIDO (`session.ts:26-40`).
+  MIS DECISIONES: GEM-S3 NO entra a esta ronda (previo, bajo, otra página y fuera del contrato del lote; irá con el
+  resto de `PEDIDO-TOTAL-PAGADO`, que toca esa misma página de pedidos con cuenta); fila `GEMELAS-BAJOS`.
+  · 10:45 UTC, LANZADOS: (1) GEMELAS 3.ª RONDA: `frontend` NUEVO (a5ce5a69ef12d1990) sobre `d11c9cc2`: GEM-Q5 (paquete de
+  energías huérfano ⇒ sale con su aviso y termina en carrito vacío, también al recargar) + GEM-Q7 (prueba de «no soltar
+  con la cotización vieja», `use-twin-hold.ts:37-40`); rojo primero; servidor real; carpeta `scratchpad/fe-gem3`, base
+  `/var/tmp/fe-gem3-pg`, puertos 56000-56999; deja los `node_modules` de la copia. DESPUÉS: micro-deltas de `qa`
+  (reanudar aeff35bb8201fa7a0, ≈194k, o NUEVO) y `seguridad-lead` (reanudar af564ce541d59fd50, ≈182k, o NUEVO).
+  (2) LOTE C, fase ligera de tienda: `frontend` NUEVO (a87eeeb9b61804ffc) en `lectura2-c` sobre `b0091012`: `'demanda'`
+  en `ROUTE_KEYS`, etiqueta «Demanda sin stock» / «Demand without stock» y entradilla (C-9); sin compilar.
+  FALTA LANZAR: `backend` del lote C (cuando termine el de SPEI-TTL-24: máximo 2 pesados).
+  CORRIENDO AHORA: `backend` SPEI-TTL-24 (a6fc25f4d02720167, pesado, desde 10:33), `frontend` GEMELAS 3.ª ronda
+  (pesado) y `frontend` lote C (ligero).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
