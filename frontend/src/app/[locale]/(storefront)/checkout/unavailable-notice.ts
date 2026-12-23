@@ -70,29 +70,43 @@ export function useUnavailableNotice(): UnavailableCartItemDTO[] {
 /**
  * La poda la ve el carrito COMPARTIDO, pero el aviso vive en cada pestaña. Quien poda lo anuncia ANTES de podar, para
  * que la otra pestaña con esas piezas también lo diga (`API_CONTRACT_GEMELAS.md` GI-5: medido, 2 de 5 quedaban con el
- * carrito vacío y sin explicación). Solo viajan id y nombre de carta.
+ * carrito vacío y sin explicación). Solo viajan id y nombre de carta, y la clave no se queda guardada (§2).
  */
 const PRUNED_KEY = 'tcg.guestPruned';
+const MAX_PRUNED = 100;
+const MAX_PRUNED_NAME = 200;
+
+/** El mismo filtro al escribir y al leer (§2): máx. 100, sin ids repetidos, nombre ≤ 200; lo demás se ignora. */
+function cleanPruned(raw: unknown): UnavailableCartItemDTO[] {
+  const clean = new Map<string, UnavailableCartItemDTO>();
+  for (const item of Array.isArray(raw) ? raw : []) {
+    if (clean.size === MAX_PRUNED) break;
+    const { inventoryItemId, cardName } = (item ?? {}) as Partial<Record<keyof UnavailableCartItemDTO, unknown>>;
+    if (typeof inventoryItemId !== 'string' || clean.has(inventoryItemId)) continue;
+    if (cardName !== null && (typeof cardName !== 'string' || cardName.length > MAX_PRUNED_NAME)) continue;
+    clean.set(inventoryItemId, { inventoryItemId, cardName });
+  }
+  return [...clean.values()];
+}
 
 export function announcePruned(items: UnavailableCartItemDTO[]) {
   try {
-    const payload = items.map(({ inventoryItemId, cardName }) => ({ inventoryItemId, cardName }));
-    window.localStorage.setItem(PRUNED_KEY, JSON.stringify({ at: `${Date.now()}-${Math.random()}`, items: payload }));
+    const payload = { at: `${Date.now()}-${Math.random()}`, items: cleanPruned(items) };
+    window.localStorage.setItem(PRUNED_KEY, JSON.stringify(payload));
+    // Solo sirve como evento `storage`, que la otra pestaña recibe con el valor aunque aquí ya no esté.
+    window.localStorage.removeItem(PRUNED_KEY);
   } catch {
     /* sin almacenamiento: cada pestaña avisa solo de lo que ella poda */
   }
 }
 
-/** Lo que otra pestaña acaba de podar. Mal formado ⇒ se ignora. */
+/** Lo que otra pestaña acaba de podar. Mal formado ⇒ se ignora; el borrado de la clave llega sin valor. */
 export function subscribePruned(listener: (items: UnavailableCartItemDTO[]) => void): () => void {
   const onStorage = (e: StorageEvent) => {
     if (e.key !== PRUNED_KEY || !e.newValue) return;
     try {
-      const items = (JSON.parse(e.newValue) as { items?: unknown }).items;
-      if (!Array.isArray(items)) return;
-      listener(
-        items.filter((i): i is UnavailableCartItemDTO => typeof i?.inventoryItemId === 'string' && (i.cardName === null || typeof i.cardName === 'string')),
-      );
+      const items = cleanPruned((JSON.parse(e.newValue) as { items?: unknown }).items);
+      if (items.length > 0) listener(items);
     } catch {
       /* ignorar */
     }

@@ -96,15 +96,36 @@ test.describe('dos pestañas de invitado (GEMELAS)', () => {
     expect(await cartIds(b)).toEqual([]);
     expect(await attempts(b)).toBe(0);
   });
+
+  test('GI-5: otro navegador se lleva la pieza: avisan LAS DOS pestañas y el anuncio no queda guardado', async ({ page: a, browser }) => {
+    const b = await twoTabs(a);
+    const other = await browser.newContext();
+    const c = await other.newPage();
+    await c.goto('/es/catalog');
+    await c.getByRole('button', { name: t('es', 'catalog.addToCart') }).first().click();
+    await c.goto('/es/checkout');
+    await fill(c);
+    await payButton(c).click();
+    await expect(modal(c)).toBeVisible();
+    await shareServer(c, b); // solo B sabrá por el servidor; a A solo le llega el anuncio de B
+    await other.close();
+
+    await payButton(b).click();
+    for (const page of [b, a]) {
+      await expect(page.getByTestId('unavailable-notice')).toBeVisible();
+      expect(await cartIds(page)).toEqual([]);
+      expect(await page.evaluate(() => localStorage.getItem('tcg.guestPruned'))).toBeNull();
+    }
+  });
 });
 
-test.describe('dos pestañas de invitado · teléfono (390)', () => {
+test.describe('dos pestañas de invitado · teléfono (360)', () => {
   test('la perdedora: aviso a la vista, PAGAR apagado y descrito por él, sin total ni MX$0.00, barra de 120 px como mucho', async ({ page: a }) => {
     await a.goto('/es/catalog');
     await a.getByRole('button', { name: t('es', 'catalog.addToCart') }).first().click();
     await a.goto('/es/checkout');
     const b = await a.context().newPage();
-    await b.setViewportSize({ width: 390, height: 844 });
+    await b.setViewportSize({ width: 360, height: 780 });
     await b.goto('/es/checkout');
     await fill(a);
     const bar = b.getByTestId('checkout-pay-bar');
@@ -128,12 +149,17 @@ test.describe('dos pestañas de invitado · teléfono (390)', () => {
 
     await expect(held(b)).toBeInViewport();
     await expect(held(b)).toBeFocused();
+    // Arriba: antes del primer campo del formulario, no en la barra móvil.
+    const email = b.getByLabel(t('es', 'checkout.guest.email.label'), { exact: true });
+    expect((await held(b).boundingBox())!.y).toBeLessThan((await email.boundingBox())!.y);
+    await expect(bar.getByTestId('twin-held')).toHaveCount(0);
     await expect(barPay).toBeDisabled();
     await expect(barPay).toHaveAttribute('aria-describedby', 'checkout-twin-held');
     await expect(b.getByTestId('checkout-pay-bar-total')).toHaveCount(0);
     await expect(b.locator('main')).not.toContainText('$0.00');
+    await expect(b.locator('body')).not.toContainText('El envío cambió');
     expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(120);
     expect(await b.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-    await b.screenshot({ path: 'test-results/twin-390.png' });
+    await b.screenshot({ path: 'test-results/twin-360.png' });
   });
 });

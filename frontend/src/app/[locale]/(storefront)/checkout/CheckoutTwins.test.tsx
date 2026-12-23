@@ -24,7 +24,7 @@ import { createCheckoutSession, createGuestCheckoutSession, getGuestCheckoutQuot
 import { mockListings, orderItemCard } from '@/lib/mock/fixtures';
 import { ApiClientError } from '@/lib/api-client';
 import { CheckoutView } from './CheckoutView';
-import { clearUnavailableNotice } from './unavailable-notice';
+import { announcePruned, clearUnavailableNotice, subscribePruned } from './unavailable-notice';
 import { clearAccessoryNotices } from './accessory-notice';
 import { setCheckoutViewport } from './test-viewport';
 import { IDS_EN } from '@/test/ids-defaults';
@@ -401,5 +401,82 @@ describe('GEMELAS §3 · la ventana de tarjeta no se desmonta', () => {
     act(() => otherTabCart({ ids: [], accessories: [], deckPulls: [] }));
     await settle();
     expect(screen.getByRole('dialog')).toHaveTextContent('7,777.00');
+  });
+});
+
+describe('GEMELAS §2 · el anuncio de poda (`tcg.guestPruned`)', () => {
+  const KEY = 'tcg.guestPruned';
+  const item = (i: number, cardName: string | null = `Carta ${i}`) => ({ inventoryItemId: `inv-${i}`, cardName });
+  const emit = (newValue: string | null) => window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue }));
+  /** 1 repetida por cada pieza y 130 piezas distintas, con un nombre de 201 caracteres al principio. */
+  const excess = () => [item(999, 'x'.repeat(201)), ...Array.from({ length: 130 }, (_, i) => [item(i), item(i, 'otra vez')]).flat()];
+  const first100 = () => Array.from({ length: 100 }, (_, i) => item(i));
+
+  /** Lo que `announcePruned` manda: el valor que escribe, que es el que ve la otra pestaña. */
+  function announced(items: ReturnType<typeof item>[]) {
+    const set = vi.spyOn(Storage.prototype, 'setItem');
+    announcePruned(items);
+    const calls = set.mock.calls.filter(([k]) => k === KEY);
+    set.mockRestore();
+    expect(calls).toHaveLength(1);
+    return (JSON.parse(calls[0][1]) as { items: unknown[] }).items;
+  }
+  function heard(newValue: string | null) {
+    const listener = vi.fn();
+    const stop = subscribePruned(listener);
+    emit(newValue);
+    stop();
+    return listener;
+  }
+
+  it('se escribe y se BORRA enseguida: no queda guardado', () => {
+    expect(announced([item(1)])).toEqual([item(1)]);
+    expect(window.localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('al escribir: máximo 100 piezas, sin ids repetidos y sin nombres de más de 200', () => {
+    expect(announced(excess())).toEqual(first100());
+  });
+
+  it('al escribir: un nombre de 200 (o sin nombre) sí viaja, y solo van id y nombre', () => {
+    const extra = { ...item(1, 'n'.repeat(200)), token: 'secreto' };
+    expect(announced([extra, item(2, null)])).toEqual([item(1, 'n'.repeat(200)), item(2, null)]);
+  });
+
+  it('al leer: máximo 100, sin repetidos ni nombres de más de 200', () => {
+    expect(heard(JSON.stringify({ items: excess() })).mock.calls).toEqual([[first100()]]);
+  });
+
+  it('al leer: descarta lo de otro tipo y lo que sobra de cada pieza', () => {
+    const items = [null, 7, 'inv-1', [], { cardName: 'sin id' }, { inventoryItemId: 5, cardName: 'a' }, { inventoryItemId: 'inv-3', cardName: 4 }, { inventoryItemId: 'inv-4' }, { ...item(5), token: 'secreto' }];
+    expect(heard(JSON.stringify({ items })).mock.calls).toEqual([[[item(5)]]]);
+  });
+
+  it.each([
+    ['roto', '{"items":['],
+    ['null', 'null'],
+    ['sin lista', '{"items":{"length":3}}'],
+    ['gigante y roto', '['.repeat(2_000_000)],
+    ['nombre gigante', JSON.stringify({ items: [item(1, 'x'.repeat(2_000_000))] })],
+    ['borrado de la clave', null],
+  ])('al leer: valor %s ⇒ no avisa ni rompe', (_label, value) => {
+    expect(heard(value)).not.toHaveBeenCalled();
+  });
+
+  it('en la tienda: un anuncio gigante o roto no vacía el carrito ni pinta nada; el nombre con HTML sale como texto', async () => {
+    renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByLabelText('Correo electrónico');
+    act(() => {
+      emit('['.repeat(2_000_000));
+      emit(JSON.stringify({ items: [{ inventoryItemId: PIECE, cardName: 'x'.repeat(2_000_000) }] }));
+      emit(null);
+    });
+    expect(screen.queryByTestId('unavailable-notice')).toBeNull();
+    expect(storedCart().ids).toEqual([PIECE]);
+    act(() => void emit(JSON.stringify({ items: [{ inventoryItemId: PIECE, cardName: '<img src=x onerror=alert(1)>' }] })));
+    const notice = await screen.findByTestId('unavailable-notice');
+    expect(notice).toHaveTextContent('<img src=x onerror=alert(1)>');
+    expect(notice.querySelector('img')).toBeNull();
+    expect(storedCart().ids).toEqual([PIECE]);
   });
 });
