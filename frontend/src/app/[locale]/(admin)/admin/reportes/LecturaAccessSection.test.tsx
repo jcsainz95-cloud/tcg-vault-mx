@@ -85,6 +85,35 @@ describe('Acceso de lectura (LEC-18)', () => {
     },
   );
 
+  it.each([
+    [
+      'es',
+      'Demanda sin stock',
+      [
+        'demanda sin stock: cartas agotadas que tus clientes guardan en su lista de deseos o buscan; de las guardadas, además, el precio de mercado y el precio de compra de hoy',
+        'de las búsquedas solo recibe cartas del catálogo y conteos; lo que alguien escribió y no es una carta no se muestra, solo se cuenta',
+      ],
+    ],
+    [
+      'en',
+      'Demand without stock',
+      [
+        "demand without stock: sold-out cards your customers save to their wishlist or search for; saved ones also come with the market price and today's buy price",
+        'from searches it only gets catalog cards and counts; anything typed that is not a card is not shown, only counted',
+      ],
+    ],
+  ] as const)(
+    '§LECTURA-2C (%s): un acceso a la demanda se pinta con su etiqueta, no con la clave cruda, y la entradilla dice qué ve',
+    async (locale, label, phrases) => {
+      api.listLecturaAccesses.mockResolvedValue({ items: [{ tokenId: 'a', label: 'Asistente', route: 'demanda', period: '2026-12-22', ip: '203.0.113.x', createdAt: '2026-12-22T18:00:00Z' }] });
+      renderWithProviders(<LecturaAccessSection />, locale);
+      const list = await screen.findByTestId('lectura-recent');
+      expect(within(list).getByText(label)).toBeInTheDocument();
+      expect(within(list).queryByText('demanda')).toBeNull();
+      for (const phrase of phrases) expect(screen.getByText((text) => text.includes(phrase))).toBeInTheDocument();
+    },
+  );
+
   it('lista con estado, fechas y último uso; muestra accesos recientes; sin aviso si faltan >30 días', async () => {
     renderWithProviders(<LecturaAccessSection />, 'es');
     const rows = await screen.findAllByTestId('lectura-row');
