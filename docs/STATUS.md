@@ -118,12 +118,11 @@
 - NO MEDIDO: integración completa en una sola corrida local; CI sobre este arreglo; carrera borrar↔pagar en el orden «borra antes de leer» (20/20 rondas leyeron antes).
 - §PROMO-NOMBRE: sin cambios; sigue pendiente del gate.
 
-## Frontend (frontend) — 2026-12-22 · §BOVEDA-DIRECCION (dirección al comprar a bóveda), con BD-Q3 y BD-Q4 corregidos · local, sin push · pendiente re-medición de qa
-- `checkout/VaultAddressSection.tsx` («Tu dirección» en `CheckoutView` con cuenta): sin dirección MX alta en la página; incompleta o sin destinatario «Completar dirección»; utilizable resumen + enlace a `/account#addresses`. «Pagar» apagado con motivo (`aria-describedby`; en móvil, en la barra con salida al formulario). Los tres `422` se pintan ahí y releen la libreta. Invitado sin cambio. Claves `checkout.address.*` (9, ES/EN). **BD-Q4:** el motivo junto a «Pagar» (escritorio) es un botón que desplaza a «Tu dirección» y le da el foco (sin animación con `prefers-reduced-motion`). **BD-Q3:** tras el `422` el aviso se centra en la ventana y recibe el foco. `error.ADDRESS_INCOMPLETE` dice «tu dirección» (no hay selector).
-- Medido (correcciones): `CheckoutVaultAddress.test.tsx` 22/22 (con componentes y textos de `49406abb`: 6 rojas de 22); vitest `checkout`+`i18n` 59 archivos 944/944; tsc, lint y `next build` 0. Navegador (copia en mocks con libreta y `422` forzados por `localStorage`), ES/EN a 1280×800 y 390×844: motivo ⇒ bloque visible y con foco 32/32 (ratón y teclado, con y sin movimiento reducido); tres `422` ⇒ aviso dentro de la ventana y con foco 24/24; desborde 0. Del lote base (`0720d1ae`, no repetido): vitest completo 7842 + 13 saltadas; Playwright en mocks 93 + 6 saltadas.
-- Contrato: el DTO no trae fecha, así que sin predeterminada la «candidata» a completar antes del `422` es la última de la lista (después manda `details.addressId`).
-- NO MEDIDO: servidor real, lector de pantalla (incl. si anuncia dos veces el aviso: `role="alert"` + foco), Safari/Firefox, Playwright de la suite tras la corrección. Abierto fuera de lote: SPEI-PANTALLA y BD-Q2.
-- §BURBUJAS pasada 2: sin cambios; pendiente del gate qa + seguridad-lead.
+## Frontend (frontend) — 2026-12-23 · §PISO-DECKS fase 1 (`6650d7ef`) · local, sin push · FALTA la fase pesada
+- Editor de la curva: bloque «Piso para cartas de decks» (`m2/curve/DecksFloorSection.tsx`, `lib/api/decks-floor.ts` con mock) y «El guardado se ve en la tienda a {amount}» bajo «Piso de venta». Solo `super_admin` (sin el rol no se pinta ni se pide). `lastGoodAt` `null` ⇒ «Aún no se ha calculado a qué cartas aplica.».
+- Medido: vitest `m2/curve` + `M2View` + `i18n-parity` + `error-audience` 151/151; sin el arreglo 12 rojas de 13; tsc y lint 0; paridad es/en 10266/10266.
+- NO MEDIDO (fase pesada): vitest completo, `next build`, Playwright/navegador (ES/EN, móvil), servidor real.
+- §BOVEDA-DIRECCION: pendiente re-medición de qa; abierto SPEI-PANTALLA y BD-Q2. §BURBUJAS pasada 2: pendiente del gate qa + seguridad-lead.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
