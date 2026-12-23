@@ -2754,3 +2754,16 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   comentar esos fallos; solo si `home-perf` cae otra vez. No se porta la #210 dentro de la 212 (HECHOS:537, una cosa por publicación).
   Comprobación programada `trig_01SF2YkbPNmNytmMkb5FVKQ4` a las 17:35 UTC (CI de 211, 212, L2 y SPEI; si la 211 queda verde:
   actualizar su cuerpo y avisar al dueño). Siguen los dos avisos de «Precios con evidencia» (22:15 y 00:10 UTC).
+
+## 17:01 UTC 12-23 — Seguridad aprueba con condiciones la segunda vuelta de L2; EVF-S6 a diseño; calidad de SPEI L1 lanzada
+- `seguridad-lead` L2 (a1b37ce87dc32ec3f): SEGURIDAD APROBADO CON CONDICIONES · CALIDAD APROBADO CON OBSERVACIONES sobre `ced747b5`;
+  STATUS `87674f8e` LOCAL (no subir hasta que termine el CI de `ced747b5` y entregue `qa`; luego subir los dos STATUS y cancelar
+  las corridas de ese push de solo STATUS). EVF-S1 CERRADO. Nuevo EVF-S6 MEDIO (dinero, impide «Activa», previo y dormido):
+  fila `EVIDENCIA-PRECIO-RETIRADO`; HECHOS última fila (condición ampliada: L3, L4 y EVF-S6).
+- EVF-S6 enviado al arquitecto de L3 (a062b7a75a1bfaf37) ANTES de construir L3: decide regla y si va en L3 o en lote propio.
+  El `backend` de L3 espera a: veredicto de `qa` de L2 + esa decisión.
+- **Corriendo (4):** `qa` L2 ad211580265eb5cdd (pesada); `qa` SPEI L1 a6de8ed31feef13f8 (pesada, única con `next build`);
+  `backend` M5-POR-PAGAR a55e1faf7ef870fc5 y `frontend` M5-POR-PAGAR a144dbec16c2eb9ca (con freno).
+- **Cola por hueco:** `backend` L3 (pesado, tras `qa` L2 y el diseño de EVF-S6) → compuertas de M5-POR-PAGAR al entregar sus
+  constructores → `seguridad-lead` SPEI L1 → `frontend` L5 (ac733493742c67b81, contrato `7e9c676d`) → lote E → `devops` candado.
+- Al dueño se le dijo EVF-S6 en llano. Pregunta de cierre vigente: «¿Ya guardaste «Apagada» en «Precios con evidencia»?»
