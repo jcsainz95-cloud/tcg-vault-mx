@@ -1815,6 +1815,33 @@ que traer esta rama).
   `catalog.service.ts:808,820,835,847` → `listing-price.service.ts:935,954` sin cambiar a los demás llamadores).
   CORRIENDO AHORA (2 pesados): `backend` SPEI-TTL-24 (a6fc25f4d02720167, desde 10:33) y `frontend` GEMELAS 3.ª ronda
   (a5ce5a69ef12d1990, desde 10:45).**
+  **· 10:48 UTC del 23, SPEI-TTL-24 CONSTRUIDO: `backend` (a6fc25f4d02720167, ≈126k; 14 min): `456ec7fd` (9 archivos
+  +246/−17: migración de datos `20270116000000_spei_ttl_24h`, `settings.constants.ts`, `guest-checkout.service.ts`,
+  `orders.service.ts`, `spei.service.ts`, e2e NUEVO `spei-ttl-24.e2e-spec.ts` (208 líneas) y 3 pruebas ajustadas) +
+  `68ccfb34` (STATUS, 144 líneas). VERIFICADO POR MÍ: copia limpia; nada fuera de `backend/` + STATUS; `schema.prisma`
+  sin tocar; tope y censo rc=0; temporales y `node_modules` borrados; migración leída (12 líneas: UPDATE de
+  `ConfigSetting` solo si vale 72 y `updatedBy IS NULL`, e INSERT en `AuditLog`). Rama NUEVA `claude/spei-ttl-24`
+  SUBIDA (remoto = `68ccfb34`). Dicho por él: rojas previas 10/13; verde 8 suites e2e 248/248; unit 12,047/12,055 (las
+  8 de `pii-crypto` verdes sin las llaves de su entorno inventado); censo de lectores verde; `tsc` y eslint 0;
+  migración en su base con 72 sin autor: 1 fila + 1 bitácora, 2.ª corrida 0; mutaciones: valor 72 ⇒ 7 rojas, sin
+  `updatedBy IS NULL` ⇒ 1, sin la condición del aviso ⇒ 1. Cambió pruebas que daban 72 por hecho (`lak-spei`,
+  `envio-v2`, `lak-spei.units`; SPEI-8 fija 72 a propósito). También dependía del plazo: el enlace del invitado (plazo
+  + 7 días: ahora 8 días). Ningún correo ni respuesta dice «72 horas» fijo. Tienda aún en 72 (solo demostración):
+  `frontend/src/lib/api.ts:8348` y `frontend/src/lib/mock/shipping-rule.parity.test.ts:211` (bajo de `frontend`).
+  PUNTO DE CONTRATO ABIERTO (real): el contrato decía «fila sembrada = `updatedBy IS NULL`», pero `prisma/seed.ts:44-49`
+  siembra con `updatedBy: 'seed'` ⇒ una fila sembrada en 72 NO se convertiría. MEDIDO POR MÍ ADEMÁS: ninguna migración
+  anterior insertó la clave; sin fila manda el valor del código (`settings.service.ts:263`); y un guardado del panel
+  MATERIALIZA con el id del dueño toda clave sin fila aunque no la cambie (`settings.service.ts:717-733`) ⇒ en
+  producción puede haber un 72 «con autor» que nadie eligió. Qué hay en producción: NO MEDIDO (API pública 10:39 UTC:
+  `speiTtlHours: 72`, `speiAvailable: false`).
+  · 10:50 UTC, LANZADOS: (1) `arquitecto` NUEVO (a9a5e16c78e06ab9f, ligero) en `spei-ttl-24`: regla exacta de «fila
+  sembrada», qué hacer con un 72 con autor de persona, comprobación tras publicar por la API pública, texto de SPEI-23
+  (anexo 12,572 B, tope 12,800). AL VOLVER: medir, leer diff, commitear yo ⇒ `backend` (reanudar a6fc25f4d02720167)
+  edita la migración en su sitio (no se ha publicado en ningún entorno) y sus pruebas ⇒ `qa` + `seguridad-lead`.
+  (2) LOTE C: `backend` NUEVO (af5bde1a13427a99a, pesado) en `lectura2-c` sobre `5335769c`: C-1…C-8 y C-10; `readOnly`
+  por `catalog` → `pricing`; carpeta `scratchpad/be-l2c`, base `/var/tmp/be-l2c-pg`, puertos 55000-55999.
+  CORRIENDO AHORA (2 pesados): `frontend` GEMELAS 3.ª ronda (a5ce5a69ef12d1990, desde 10:45) y `backend` lote C; más el
+  `arquitecto` de SPEI-TTL-24 (ligero).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
