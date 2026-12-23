@@ -1582,6 +1582,28 @@ que traer esta rama).
   dos pesados los ocupan las compuertas de «ventas detalle»). En cuanto termine una: lanzar primero el delta de `qa` de
   GEMELAS y luego el de `seguridad-lead` (agentes NUEVOS; puertos 58000-58999 y 59000-59999; carpetas `qa-gem2` y
   `sec-gem2`). ⛔ Nadie construye en `gemelas` ni en `lectura2-b` mientras miden.**
+  **· 09:30 UTC del 23, §LECTURA-2 B: `seguridad-lead` (ad1f00241752d30a1, ≈183k; 27 min) sobre `807fe632`: **SEGURIDAD
+  APROBADO (0 críticos/altos/medios del lote); CALIDAD APROBADO CON OBSERVACIONES; condición DEP-1 (PR #210).** STATUS
+  `e8f8368f` (130 líneas; solo STATUS; tope y censo rc=0; temporales borrados: medido; SUBIDO: remoto `claude/lectura2-b` =
+  `e8f8368f`). Dicho por él: acceso REST/MCP 35/35 por vector ⇒ 401; cursor forjado 42/42, cruzado 35/35, hacia inventario
+  30/30 ⇒ 400; entrada inválida 56/56 (REST) y 34/34 (MCP) rechazada; 0 de 7,655 ids/folios/correos en salida, cursor o
+  auditoría; no se fuga más que el riesgo P3 aceptado; solo escribe `AuditLog` y `lastUsedAt`; 5 herramientas de solo
+  lectura. Dinero (700 pedidos adversos, 214 reembolsos): 5 cuadres 51/51 periodos, Σ filas = totales en 9/9 campos
+  51/51, paginación 20/20. Volumen: 20,000 renglones 1.5-2.2 s por página (60,000: 4.6-5.8 s); ráfaga 40/40 `200`;
+  acaparando 28 `200` + 9 `429`, 0 `5xx`; turno libre tras corte 30/30; `GET` público ajeno p95 122-159 ms (reposo 31);
+  memoria ≈640 MB en serie, pico 1.7 GB en ráfaga mezclada, aguanta con heap de 512. Sin el turno (ablación): el `GET`
+  ajeno sube a p95 1.4-1.9 s y la memoria a 1.9 GB. Checks: e2e `lectura*` + `enum-query-axes` 1293/1293; unit 692/692
+  suites; `tsc`/eslint 0; el censo `bsd.reader-census` bien clasificado (K). Mutaciones rojas de 12 e2e: cursor 2,
+  devolución sin costo 2, turno 1, contracargo 1 (las 51 unit no ven ninguna). BAJOS (backend, 2027-03-31 ⇒ fila
+  `LECTURA-2B-BAJOS`): L2B-S1 reglas de dinero copiadas, no reusadas (`lectura-ventas-detalle.ts:204-207,215,223,229-247`);
+  L2B-S2 cada página recalcula el periodo entero (`lectura-ventas-detalle.service.ts:73-96`; recorrer 20,000 filas pide
+  200 páginas y el cupo es 120/h). NO MEDIDO: producción, memoria del contenedor de Railway, conector real, réplicas, CI,
+  la etiqueta de la tienda (`aec85b04`).
+  · 09:31 UTC: delta de `qa` de GEMELAS LANZADO (NUEVO aeff35bb8201fa7a0) sobre `7801321c` (carpeta `scratchpad/qa-gem2`,
+  base `/var/tmp/qa-gem2-pg`, puertos 58000-58999): GI-8 (y el paquete del deck), GI-9, GI-10, el límite de «Reanudar
+  pago» tras cerrar sesión, textos, 360/1366 px y regresión corta. FALTA LANZAR el delta de `seguridad-lead` de GEMELAS
+  (cuando termine `qa` de «ventas detalle»; puertos 59000-59999, carpeta `sec-gem2`).
+  CORRIENDO AHORA (2 pesados): `qa` «ventas detalle» (ae47181a95d495cf2, desde 09:20) y `qa` delta GEMELAS.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
