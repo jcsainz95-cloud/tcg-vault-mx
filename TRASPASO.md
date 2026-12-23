@@ -2904,3 +2904,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   `frontend` E-10 a7a800dd0a05b36d1. Arquitecto de ajustes aaeaf997d1912c6f9 ≈213k: NO reanudar. `claude/ajuste-legado` = `b86536cb` (subida, sin CI: cabezas con `[skip ci]`).
   213 sigue abierta y `clean` (22:12). Al terminar el `backend` de L3: compuertas de L3 (prioridad) aunque haya que esperar a que cierre E-10 o el candado.
 - 22:13 UTC: 212 y 214 con CI 103/103 en sus cabezas pero `dirty` por `docs/STATUS.md`; se unen tras la 213 (fila M5-VIVAS). 213 abierta y `clean` (22:12).
+- 22:15 UTC: chequeo de las 22:15 hecho; sonda NO activa (5,380,298); aviso único al teléfono ENVIADO (no repetir). Pregunta abierta sigue sin respuesta.
