@@ -2022,6 +2022,20 @@ que traer esta rama).
   texto en `scratchpad/pr/body_evidencia_memoria.md` (por crear). El lote C y `demanda` van encima.
   CORRIENDO AHORA (2 pesados): `backend` EVIDENCIA-MEMORIA y `qa` GEMELAS (aeff35bb8201fa7a0); más `seguridad-lead`
   SPEI-TTL-24 (ac9d68b0ed87c5869, tercero con freno). EN COLA: `qa` SPEI-TTL-24; lote C (c) y sus compuertas.**
+  **· 11:56 UTC del 23, GEMELAS-INVITADO LISTA: `qa` micro-delta (aeff35bb8201fa7a0, ≈235k) APROBADO CON OBSERVACIONES sobre
+  `a3c7d03f`; GEM-Q5 y GEM-Q7 cerrados; 0 hallazgos nuevos; abierto y ajeno GEM-Q6. STATUS `93e4bbf6` VERIFICADO por mí
+  (solo STATUS +6/−6; 140 líneas; tope y censo rc=0; `scratchpad/qa-gem3` y `/var/tmp/qa-gem3-pg` borrados; nada
+  escuchando en 58000-58999). Dicho por él: ninguna tanda falló por memoria. Copia `gemelas` = `93e4bbf6` (encima de
+  `b50d5c12` seguridad); SE SUBEN LAS DOS cuando acabe la corrida de `a3c7d03f` (11:56 UTC: 45 verdes, 1 en curso
+  `backend-e2e (2/2)`, 4 rojas conocidas de DEP-1). `body_gemelas.md` SIN [PENDIENTE] (60 líneas). Las dos notas «Para
+  arquitecto» ya están en el contrato (`:28`, `:62`).
+  · 11:53 UTC, LANZADA `qa` SPEI-TTL-24 (a44bad95bab3fd315, pesado) sobre `3c82cbe6`: paso de datos caso por caso,
+  comportamiento a 24 h, pedidos en vuelo de 72 h, lo que ve el cliente (1366/360, ES/EN), regresión (lo que `backend`
+  no repitió tras `04a434b6`), 3 mutaciones. Carpeta `scratchpad/qa-ttl24`, base `/var/tmp/qa-ttl24-pg`, puertos
+  58000-58999.
+  CORRIENDO AHORA (2 pesados): `backend` EVIDENCIA-MEMORIA (a10a30e2665eda49b, 55000-55999) y `qa` SPEI-TTL-24; más
+  `seguridad-lead` SPEI-TTL-24 (ac9d68b0ed87c5869, tercero con freno, 57500-57999). AL TERMINAR `backend` URGENTE:
+  sus dos compuertas ANTES que cualquier otra cosa.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
