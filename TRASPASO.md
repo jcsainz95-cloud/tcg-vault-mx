@@ -923,6 +923,26 @@ que traer esta rama).
   MEDIDO: listado/búsqueda agrupados con la fila congelada, SPEI/pago confirmado, e2e completa, navegador. FALTA: que vuelva
   `frontend` (fase pesada en `piso-decks`) ⇒ entonces `git -C piso-decks merge --no-edit claude/piso-be`, subir y compuertas.
   ⛔ No unir en `piso-decks` mientras `frontend` trabaja ahí.**
+  **· 03:20 UTC del 23, POOL-T1 SERVIDOR ENTREGADO Y VERIFICADO (`backend` a2a76ac7833f942ce, ≈210k). Copia `pool-t1` limpia:
+  `02b190d2` (código y pruebas) + `4fc90e51` (STATUS) + `fa849926` (FUSIÓN MÍA sin conflicto de `a2233706`, el STATUS de `qa`
+  de SPEI; STATUS 140; tope y censo rc=0); SIN SUBIR. 13 archivos +737/−118, sin `prisma` ni `frontend`: nuevo
+  `orders/close-before-supersede.ts` (145), `orders.service.ts` (117), `guest-checkout.service.ts` (38), `reservation.ts`,
+  `payments/stripe.service.ts` (34), prueba nueva `test/integration/pool-t1-supersede.e2e-spec.ts` (420) y 6 pruebas ADAPTADAS
+  (`stripe-in-tx-pool`, `td4-failed-cas` e2e y unit, `orders.reservation-owner`, `orders.spei-live`, arnés `e2e-app.ts`): que las
+  compuertas juzguen si siguen guardando lo de antes. `/var/tmp/be-pool-pg` borrado (medido); quedó su `backend/node_modules`
+  copiado en la copia (ignorado por git). Dicho por él: rojo sin el arreglo 14/24 (PT-1 6/6, PT-2 3/3, PT-3 0/4, PT-4 2/3,
+  PT-5 0/2, PT-6 0/2, PT-7 2/3, PT-8 1/1; las 10 que ya pasaban son conducta previa y caen con mutantes), con él 24/24 en 2/2
+  corridas; PT-9 mutantes 11/11 muertos; 59 suites e2e del área 1116/1116; unit completa 12055/12055; `tsc` 0; eslint 0. CLIENTE
+  AJENO: PT-1 `201` en 49-87 ms (antes `500` a los 10.0 s, 6/6), los propios `503` a ≈15.1 s; PT-2 48-53 ms (antes ≈8.2 s).
+  NO MEDIDO: Stripe real (cancelar dos veces el mismo cobro, confirmar uno cancelado), `connection_limit` de producción, CI,
+  e2e completa. PENDIENTE DE `arquitecto` aed43c6ed07429796 (en `pool-t1`; tope del anexo subido por mí a 7,168 B): (1) CHOQUE
+  PT-2: un invitado ×5 a la vez da 1×`201` + 4×`409 ITEM_UNAVAILABLE` (conducta previa; la prueba la fija), no `200/201`;
+  (2) si la lectura previa también tarda 9 s, 9+9 > 15 s ⇒ `503`; (3) `200 reused` con `supersededOrderIds: []`; (4) Stripe
+  sigue dentro de transacción en `payments/spei/spei.service.ts:413` (job del saldo, con candado) y `:553` («Devolver»), solo
+  transferencias (apagadas); (5) la línea debida en `docs/DECISIONES.md`. AL VOLVER: `wc -c`, leer el diff, commitear, SUBIR
+  `claude/pool-t1`, y compuertas: `seguridad-lead` en cuanto haya hueco y `qa` al liberarse el de `frontend` PISO (POOL-T1 va
+  ANTES que las compuertas de PISO-DECKS: es hallazgo de seguridad vivo en producción). Diff de las compuertas:
+  `git diff f7245b83..HEAD -- backend` (la base trae SPEI-PANTALLA).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
