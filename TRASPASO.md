@@ -2202,6 +2202,12 @@ que traer esta rama).
   compra»).
   CORRIENDO AHORA (4): `backend` EVIDENCIA-L2 (pesado, prioridad), `backend` lote D (pesado), `devops` E2E-MED-LOAD (con
   freno) y `arquitecto` lote E (ligero).**
+  **· 13:43 UTC del 23: lote D `backend` SE DETUVO antes de construir (`7d47d2fb`, solo STATUS) por dos puntos de contrato
+  (`por_pagar` casi nunca es `aprobada`; razón de cotizado con líneas sin precio); devueltos al `arquitecto` del lote D
+  (a900ac045606285bc, reanudado; edita el anexo en la copia `lectura2-d`, sin commit). Cabeza local de `claude/lectura2-d`
+  = `7d47d2fb` (remoto `ae00a14c`; no se sube hasta construir).
+  CORRIENDO AHORA (4): `backend` EVIDENCIA-L2 (pesado, prioridad), `devops` E2E-MED-LOAD (con freno), `arquitecto` lote D
+  (ligero) y `arquitecto` lote E (ligero). Hay hueco para UN pesado, que será `backend` lote D al volver su contrato.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
