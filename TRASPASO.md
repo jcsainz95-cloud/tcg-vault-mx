@@ -2223,6 +2223,11 @@ que traer esta rama).
   remoto `ae00a14c`) → E `4e91ae18` (parte de `ae00a14c`: al cerrar D se le fusiona) → F (en diseño).
   CORRIENDO AHORA (4): `backend` EVIDENCIA-L2 (pesado, prioridad), `backend` lote D (pesado), `devops` E2E-MED-LOAD (con
   freno) y `arquitecto` lote F (ligero). MÁQUINA LLENA.**
+  **· 13:53 UTC del 23: lote F contrato `e2f2ea2d` commiteado y SUBIDO (`claude/lectura2-f`). LOS SEIS CONTRATOS DEL
+  CONECTOR (A-F) YA ESTÁN DISEÑADOS; construidos A y B, C a medias, D en construcción; E y F esperan turno (cada uno:
+  `backend` mide los «supuestos» y para si no se cumplen → construye → `frontend` ligero → `qa` ∥ `seguridad-lead`).
+  CORRIENDO AHORA (3): `backend` EVIDENCIA-L2 (pesado, prioridad), `backend` lote D (pesado) y `devops` E2E-MED-LOAD (con
+  freno).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
