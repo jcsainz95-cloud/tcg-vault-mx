@@ -1375,6 +1375,24 @@ que traer esta rama).
   comprueba con `pgrep` que no haya otra `next build` antes de compilar. Mientras miden, NADIE construye en `gemelas`.
   CORRIENDO AHORA (3): las dos compuertas de GEMELAS + micro-delta de `qa` de PISO (a871ebaf5b223468c, por terminar).
   SIGUIENTE CONSTRUCTOR, cuando quede un hueco pesado: `backend` de §LECTURA-2 B (copia `lectura2-b`).**
+  **· 07:41 UTC del 23: ✅ §PISO-DECKS QUEDA LISTA. Micro-delta de `qa` (a871ebaf5b223468c, ≈162k) sobre `e4a84d91`:
+  **APROBADO CON OBSERVACIONES, 0 bloqueantes, 0 medios; PD-Q5 y PD-Q6 CERRADOS.** STATUS `5706ba79` + `9e03e58a` (144
+  líneas; copia limpia; tope y censo rc=0; base y carpeta borradas: medido; encima de `dc038ac0` SOLO hay STATUS; SUBIDO:
+  remoto `claude/piso-decks` = `9e03e58a`; 27 commits delante de `production` y 0 detrás). CABEZA DE CÓDIGO: `dc038ac0`.
+  VEREDICTOS FINALES: `seguridad-lead` APROBADO (0 críticos/altos/medios; condición DEP-1 = PR #210; STATUS `99c8ff92`) y
+  `qa` APROBADO CON OBSERVACIONES (solo bajos). Dicho por `qa`: camino del correo al pie de la letra 10/10 sin afirmación
+  falsa (sin pausa no sale la frase 5/5; con 3-15 s sale en pasado 5/5); la frase de PD-Q6 es cierta y se entiende en los
+  dos casos; candado: la frase vieja enrojece 1 unit + 1 e2e; `piso-decks.spec` 22/22, integración `piso-decks*` 42/42;
+  PD-13 (100/100 a MX$23, también a 29 días; 70 aplica, 69 retiene) y PD-16 (10 ciclos = 1 correo; a las 24 h otro)
+  cumplen. BAJO NUEVO PD-Q9 (backend, 2027-01-31; `backend/src/modules/decks-meta/decks-floor-mail.ts:58`): la vista previa
+  «Tus precios no bajaron…» no es cierta del todo en el caso acumulado (30 de 100 cartas ya habían bajado). ABIERTOS SOLO
+  BAJOS: PD-Q1..Q4, Q7, Q8, Q9 y PD-S2, S3, S4, S7 (límite aceptado), S9 ⇒ fila `PISO-BAJOS`.
+  · 07:41 UTC: `scratchpad/pr/body_piso_decks.md` TERMINADO (queda solo «[AL ABRIR: …]»). AL TOCARLE EL TURNO (después de
+  SPEI-TTL-24): fusionar `production` en la rama, CI verde, abrir la PR con ese cuerpo, suscribirse. Ojo: las secciones
+  Backend y Frontend del STATUS de esa rama aún dicen «local, sin push · pendiente qa + seguridad-lead» (viejo; es de cada
+  rol: se corrige en su próxima pasada).
+  CORRIENDO AHORA (2 pesados): `qa` GEMELAS (ab499380c9689f3ba) + `seguridad-lead` GEMELAS (a1da0b4fda2e2ed49), desde
+  07:39 UTC. SIGUIENTE CONSTRUCTOR al liberarse un hueco: `backend` de §LECTURA-2 B.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
