@@ -1203,6 +1203,19 @@ que traer esta rama).
   PD-S7). TOPE DEL ANEXO SUBIDO POR MÍ A 12,800 B (mide 12,234). AL VOLVER: medir, leer diff, commitear ⇒ `backend` (agente
   nuevo, encargo corto: PD-S6 + PD-S8) ⇒ micro-delta de `seguridad-lead` (PD-S6 cerrado) + DELTA de `qa` sobre la cabeza
   final. PESADOS AHORA: solo `frontend` GEMELAS (a9ee916f50ece193c, desde 05:44 UTC).**
+  **· 06:23 UTC del 23, §PISO-DECKS: micro-enmienda del `arquitecto` VERIFICADA Y COMMITEADA POR MÍ: `a587eb0d` (anexo
+  12,696 B de 12,800: ⛔ ya casi sin margen; 104 líneas; `check-doc-size` rc=0; diff leído entero; `lastHeldMailAt` es nombre
+  NUEVO; `decks-floor-sync.service.ts:254` y `decks-floor.ts:127-132` comprobados). REGLA: como mucho UN correo de retención
+  o recordatorio cada 24 h (marca `lastHeldMailAt` arriba del todo en la clave; sobrevive al cierre; si al vencer sigue
+  retenida sin aviso, sale); el «aplicado» pendiente no se pierde con otra retención. Criterio PD-16 con su candado e2e
+  «N ciclos retener/cerrar ⇒ 1 correo al día». PD-S7 queda ESCRITO COMO LÍMITE ACEPTADO («lo que no está en el ancla puede
+  salir sin retención ni correo»; decisión del arquitecto; fila en `PISO-BAJOS` para revisarlo, 2027-02-28).
+  · 06:24 UTC: `backend` a5eafe67909db9de2 LANZADO sobre `a587eb0d` (PD-S6 + PD-S8 entero; `/var/tmp/be-piso-pg`, puertos
+  57000-57999). AL VOLVER: verificar, subir ⇒ micro-delta de `seguridad-lead` (¿PD-S6 cerrado?; inundación por operador y
+  por fuente; que el tope no silencie un incidente más de 24 h) + DELTA de `qa` (PD-4, PD-5, PD-6, PD-13…PD-16, textos de los
+  dos correos, y qué dice el bloque del panel durante una retención). Para la PR: decir que el correo va a la cuenta marcada
+  como dueña (`user.isOwner`) y que en producción eso está NO MEDIDO.
+  PESADOS AHORA (2 de 2): `frontend` GEMELAS (a9ee916f50ece193c, desde 05:44 UTC, única `next build`) + `backend` PD-S6.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
