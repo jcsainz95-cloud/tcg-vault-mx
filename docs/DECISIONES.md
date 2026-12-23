@@ -1209,4 +1209,5 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **PA-1 · Códigos de la bandeja (2026-12-17).** `kind`/`reasonCode`/`evidence` fijados en `API_CONTRACT_PRECIOS_AUTO.md` §C (tabla); se adopta lo de backend, se quita G-4 «≤ 105 % de sueltos» (`g4_size`), `on` no se acepta hasta PA-2, la sombra puede leer TCGCSV público con tope y `shadow_pass` sí sale como fila (la regla no actúa en sombra).
 - **PISO-DECKS · enmienda (2026-12-23).** La fila congelada por §PRECIO-EVIDENCIA manda sobre la reversa del piso (se queda en `F`), y el orden por precio sigue por `L` (límite `ORDEN-L`). Detalle en `API_CONTRACT_PISO_DECKS.md` §3.
 - **PISO-DECKS · desplome (2026-12-23, PD-S1).** Perder > 30 % de las cartas del ancla retiene la salida; entra solo a los 14 días únicamente si otras las reemplazan, y correo al dueño. Detalle en `API_CONTRACT_PISO_DECKS.md` §4.
+- **PISO-DECKS · tope de aviso (2026-12-23, PD-S6/S7).** Un correo de retención cada 24 h; se acepta que lo que no está en el ancla pueda salir sin aviso.
 

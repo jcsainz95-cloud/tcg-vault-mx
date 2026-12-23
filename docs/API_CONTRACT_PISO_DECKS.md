@@ -1,5 +1,5 @@
 # §PISO-DECKS — piso de venta para cartas de los decks publicados
-> Decisión: HECHOS 2026-12-21 y 2026-12-22. Construido (salvo «Desplome», §4), **sin publicar**. Zona `pricing`: `qa` + `seguridad-lead`. `PROJECT.md` > contrato > código.
+> Decisión: HECHOS 2026-12-21 y 2026-12-22. Construido (salvo PD-16), **sin publicar**. Zona `pricing`: `qa` + `seguridad-lead`. `PROJECT.md` > contrato > código.
 
 ## 1. Regla
 - Dial `decks_floor_cents` = **precio visible** (`P`, con IVA y comisión), entero en centavos. De fábrica **2300**; `0` = apagado.
@@ -48,6 +48,8 @@
   - `C` se aplica solo tras **14 días** seguidos retenido con `|C| ≥ 70 % de |R|` (rotación: reemplaza). Si encoge (pausas, fuente rota), nunca solo.
   - Aceptan al instante (`R := C`): guardar el dial en `0` (luego se repone) o cambiar `decks_name_equiv_enabled`. Volver a ≥ 70 % cierra la retención. Igual para fuente y panel; pausar y editar responden como siempre.
   - Aviso: correo al dueño (`ownerRecipients` + `MAIL_PORT`, como `CatalogStaleAlertService`) al retener, cada 7 días y al aplicarse: cartas que saldrían, desde cuándo, si entra solo y cómo confirmar. Si falla, va en el siguiente tic. Sin pantalla nueva.
+  - Tope: **un** correo de retención o recordatorio cada 24 h (`lastHeldMailAt`, sobrevive al cierre); si al vencer sigue retenida sin aviso, sale. El «aplicado» pendiente no se pierde con otra retención.
+  - Límite aceptado (PD-S7): lo que no está en el ancla puede salir sin retención ni correo.
   - En la misma clave: `ref:{cardIds,at}` y `hold:{since,readySince,mailedAt}`.
 - (d) Crece solo: deriva de decks y catálogo; ninguna lista a mano.
 - Lectura de dial y pertenencia con caché de ≤ 60 s. Si la lectura falla: último valor en memoria; sin él, el error se propaga (nunca se precia sin piso en silencio).
@@ -83,6 +85,7 @@
 - **PD-13** e2e «una pertenencia que se desploma se conserva y alerta»: ancla de 100; quedan 1 o 0 (panel o fuente) ⇒ las 100 siguen en 2300 y hay un correo, también a los 29 días. Quedan 70 ⇒ se aplica; 69 ⇒ retiene.
 - **PD-14** Recortes en pasos chicos retienen al bajar de 70 del ancla, no de la anterior.
 - **PD-15** Rotación (≥ 70 cartas, < 70 comunes): a los 14 días salen las viejas, con correo; antes, todas en 2300. Dial `0` la aplica ya.
+- **PD-16** e2e «N ciclos retener/cerrar ⇒ 1 correo al día»; a las 24 h, retenida sin aviso ⇒ otro. Un «aplicado» sin enviar llega aunque haya otra retención.
 
 ## 8. Ataques (`seguridad-lead`)
 - Cambiar el dial sin ser súper-admin, por `PUT /admin/settings` o escribiendo `decks_floor_membership`.
