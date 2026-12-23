@@ -646,7 +646,12 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     this.queued.clear();
     for (const [trigger, ids] of work) {
       if (this.destroyed) return;
-      await this.runNow(trigger, ids ? [...ids] : undefined).catch(() => undefined);
+      let scope = ids ? [...ids] : undefined;
+      if (scope && trigger === 'missing_row') {
+        scope = await this.withoutBrakedRaw(scope);
+        if (scope.length === 0) continue;
+      }
+      await this.runNow(trigger, scope).catch(() => undefined);
     }
   }
 
@@ -660,18 +665,14 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   // ───────────────────────────────────────────── escritor ─────────────────────────────────────────────
 
   /**
-   * §PRECIO-EVIDENCIA PE-4/PE-6: ids de las piezas propias del lote con fila vigente cuyo acabado quedó congelado por la evidencia.
-   * §EVIDENCIA-FALLA PE-19: si la evidencia no se pudo leer (en `loadBatch` o aquí), TODA raw con fila y sin precio a mano ni override la conserva.
+   * §PRECIO-EVIDENCIA PE-4/PE-6 + §EVIDENCIA-FALLA PE-19: ids de las piezas del lote que la corrida NO escribe. Solo raw sin precio fijo.
+   * Evidencia legible: las de acabado congelado CON fila (la conservan). Ilegible (en `loadBatch` o aquí): TODAS, con fila o sin ella
+   * (sin fila sigue sin fila: se precia en vivo, PE-17).
    */
   private async frozenWithRow(chunk: readonly SaleItem[], batch: SaleDecisionBatch): Promise<{ ids: Set<string>; unreadable: boolean }> {
     let unreadable = batch.evidenceUnreadable === true;
     if (!this.evidence) return { ids: new Set(), unreadable };
-    // El precio a mano gana: una pieza con precio propio o con override de variante (M-30) se reprecia siempre.
-    const raw = chunk.filter((c) => {
-      if (c.productType !== 'raw' || manualSaleOf(c) != null) return false;
-      const k = this.decider.refKeyOf(c);
-      return k == null || !batch.variantOverrides.has(variantKey(k));
-    });
+    const raw = chunk.filter((c) => c.productType === 'raw' && !this.hasFixedSalePrice(c, batch));
     if (raw.length === 0) return { ids: new Set(), unreadable };
     let cand = raw;
     let cause: unknown;
@@ -684,11 +685,25 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
         cause = e;
       }
     }
-    // `loadBatch` ya dio la señal de `venta`; esta es la del reprecio (las filas que se conservan).
-    if (unreadable) await this.evidence.signalUnreadable('reprecio', cause ?? new Error('loadBatch'));
+    if (unreadable) {
+      // `loadBatch` ya dio la señal de `venta`; esta es la del reprecio.
+      await this.evidence.signalUnreadable('reprecio', cause ?? new Error('loadBatch'));
+      return { ids: new Set(raw.map((c) => c.id)), unreadable };
+    }
     if (cand.length === 0) return { ids: new Set(), unreadable };
     const rows = await this.prisma.listingPrice.findMany({ where: { inventoryItemId: { in: cand.map((c) => c.id) } }, select: { inventoryItemId: true } });
     return { ids: new Set(rows.map((r) => r.inventoryItemId)), unreadable };
+  }
+
+  /**
+   * PE-19 «precio fijo» de VENTA: precio a mano de la pieza o `sellOverrideCents` (> 0, como lo lee el cuerpo único) de su variante.
+   * Bounty y precio de compra no cuentan. El override de variante es de la versión (en, sin liga), D-IDS-L.
+   */
+  private hasFixedSalePrice(item: SaleItem, batch: SaleDecisionBatch): boolean {
+    if (manualSaleOf(item) != null) return true;
+    if (!isDefaultVersion(this.decider.versionOf(item, batch))) return false;
+    const k = this.decider.refKeyOf(item);
+    return k != null && (batch.variantOverrides.get(variantKey(k))?.sellOverrideCents ?? 0) > 0;
   }
 
   /** §EVIDENCIA-FALLA PE-19: ¿la última corrida que falló por evidencia ilegible empezó hace menos de 60 min? (reloj de la BD, el de `startedAt`). */
@@ -697,6 +712,22 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     if (!last) return false;
     const [{ now }] = await this.prisma.$queryRaw<{ now: Date }[]>`SELECT statement_timestamp() AS now`;
     return now.getTime() - last.startedAt.getTime() < EVIDENCE_UNREADABLE_RETRY_MS;
+  }
+
+  /**
+   * §EVIDENCIA-FALLA PE-19, freno de `missing_row`: con una corrida ilegible reciente, las raw sin precio a mano no se calculan (cada
+   * visita crearía otra corrida `failed`). Se consulta aquí, en la cadena: la petición ni espera ni falla. Si consultar falla, pasan todas.
+   */
+  private async withoutBrakedRaw(ids: string[]): Promise<string[]> {
+    try {
+      if (!(await this.unreadableRunRecently())) return ids;
+      const rows = await this.prisma.inventoryItem.findMany({ where: { id: { in: ids } }, select: { id: true, productType: true, listPriceCents: true } });
+      const braked = new Set(rows.filter((r) => r.productType === 'raw' && manualSaleOf({ ...r, sealedProduct: null }) == null).map((r) => r.id));
+      return ids.filter((id) => !braked.has(id));
+    } catch (e) {
+      this.logger.warn(`listing-price missing_row: no se pudo consultar el freno: ${(e as Error).name}`);
+      return ids;
+    }
   }
 
   private async runNow(

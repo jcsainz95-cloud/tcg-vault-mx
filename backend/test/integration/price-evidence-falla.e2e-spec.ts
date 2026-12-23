@@ -10,8 +10,9 @@ import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { PriceIngestService } from '../../src/modules/pricing/price-ingest.service';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { PriceEvidenceService } from '../../src/modules/pricing/price-evidence.service';
-import { LISTING_PRICE_FORMULA_VERSION_KEY, ListingPriceService } from '../../src/modules/pricing/listing-price.service';
-import { usdToMxnCents } from '../../src/common/money';
+import { LISTING_PRICE_FORMULA_VERSION_KEY, ListingPriceService, formulaVersionOf } from '../../src/modules/pricing/listing-price.service';
+import { SettingsService } from '../../src/modules/settings/settings.service';
+import { SEALED_SALE_PRICE_INCLUDE, usdToMxnCents } from '../../src/common/money';
 import { CardProductResolverService } from '../../src/modules/catalog/card-product-resolver.service';
 import { resetEvidenceSignal } from '../../src/modules/pricing/price-evidence-signal';
 import { evidenceEmittedUsd } from '../../src/modules/pricing/price-evidence-writer';
@@ -219,6 +220,8 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
       await repairTable();
       await h.prisma.priceEvidence.deleteMany({});
       await h.prisma.auditLog.deleteMany({ where: { action: AUDIT_ALARM } });
+      // El freno de PE-19 es global (última corrida con ese error): sin esto, las demás suites no escribirían `missing_row` durante 60 min.
+      await h.prisma.listingPriceRun.updateMany({ where: { error: RUN_ERROR }, data: { error: null } });
       await cleanup(h.prisma, fixtures);
       // Los ajustes son GLOBALES para las demás suites: se dejan como estaban.
       await h.prisma.configSetting.deleteMany({ where: { key: { in: TOUCHED_SETTINGS } } });
@@ -437,10 +440,11 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
     console.log('[medida A26] antes', w.before, 'ilegible', got);
     expect(got.rows).toEqual([w.before[0], w.before[1]]);
     expect(got.manual).not.toBe(w.before[2]);
-    expect(typeof got.nueva).toBe('number');
+    expect(got.nueva).toBeNull(); // PE-19: sin fila y sin precio fijo, sigue sin ella
     expect(got.run).toEqual({ status: 'failed', error: RUN_ERROR });
     const ok = await runFor(w.ids, 'daily');
     expect(ok.status).toBe('ok');
+    expect(typeof (await rowPrice(w.nuevaId))).toBe('number'); // reparada, la escribe
     expect(await rowPrice(w.id)).toBe(w.before[0]); // `sin_verificar` sigue congelada
     expect(await rowPrice(w.cohId)).not.toBe(w.before[1]);
   });
@@ -460,6 +464,12 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
     }
   });
 
+  /** Versión de la fórmula vigente: sin ella las filas se ignoran y `missing_row` no se encola. */
+  async function pinFormula(): Promise<void> {
+    const v = formulaVersionOf(await h.app.get(SettingsService).getIvaDials());
+    await h.prisma.configSetting.upsert({ where: { key: LISTING_PRICE_FORMULA_VERSION_KEY }, create: { key: LISTING_PRICE_FORMULA_VERSION_KEY, valueJson: { v } }, update: { valueJson: { v } } });
+    lp.resetFormulaStaleCache();
+  }
   const ageUnreadableRuns = (minutes: number) =>
     h.prisma.listingPriceRun.updateMany({ where: { error: RUN_ERROR }, data: { startedAt: new Date(Date.now() - minutes * 60_000) } });
   const unreadableRuns = () => h.prisma.listingPriceRun.count({ where: { error: RUN_ERROR } });
@@ -490,7 +500,148 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
     });
     expect(w.ids).toHaveLength(4);
     await h.prisma.listingPriceRun.updateMany({ where: { error: RUN_ERROR }, data: { error: null } });
-    await lp.formulaTick();
+    await pinFormula();
+  });
+
+  // ── A26b…A26d: qué se conserva y qué no se escribe (segunda ratificación: QA-EF1, QA-EF2/EVF-S1) ──
+  async function gradedItem(cardId: string): Promise<string> {
+    seq += 1;
+    return (
+      await h.prisma.inventoryItem.create({
+        data: {
+          folio: `PEF-${Date.now()}-${seq}`, cardId, productType: 'graded', gradingCompany: 'PSA', gradeValue: '10', certNumber: `PEF${Date.now()}${seq}`, finish: 'holofoil',
+          ownerType: 'platform', status: 'listed', acquisitionType: 'compra', acquisitionCostCents: 1000, firstListedAt: new Date(),
+        },
+      })
+    ).id;
+  }
+  const sellOverride = (cardId: string, sellOverrideCents: number) =>
+    h.prisma.variantPriceOverride.create({ data: { cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', sellOverrideCents } });
+
+  /** Piezas CON fila, con override de solo bounty, solo compra, solo venta, y una `es` que comparte carta con la de venta. */
+  async function overrideWorld() {
+    const mk = async () => {
+      const w = await world(null);
+      return { ...w, id: await ownItem(w.cardId) };
+    };
+    const bounty = await mk();
+    const compra = await mk();
+    const venta = await mk();
+    seq += 1;
+    const esId = (
+      await h.prisma.inventoryItem.create({
+        data: {
+          folio: `PEF-${Date.now()}-${seq}`, cardId: venta.cardId, productType: 'raw', rawCondition: 'NM', finish: 'holofoil', language: 'es', ownerType: 'platform', status: 'listed',
+          acquisitionType: 'compra', acquisitionCostCents: 1000, firstListedAt: new Date(),
+        },
+      })
+    ).id;
+    const control = await mk();
+    await sellOverride(control.cardId, 88_800);
+    const ids = [bounty.id, compra.id, venta.id, esId];
+    await runFor([...ids, control.id]);
+    const ventaEsperada = await rowPrice(control.id);
+    const before = [await rowPrice(bounty.id), await rowPrice(compra.id)];
+    const esBefore = await rowPrice(esId);
+    await setOverride(bounty.cardId, { bountyEnabled: true, bountyPriceCents: 60_000 });
+    await setOverride(compra.cardId, { buyOverrideCents: 55_000 });
+    await sellOverride(venta.cardId, 88_800);
+    for (const w of [bounty, compra, venta]) await quoteRow(w.cardId, MID_MXN);
+    const read = async () => ({ bountyYCompra: [await rowPrice(bounty.id), await rowPrice(compra.id)], venta: await rowPrice(venta.id), es: await rowPrice(esId) });
+    return { ids, bounty, compra, venta, esId, before, esBefore, ventaEsperada, read };
+  }
+
+  it('A26b ilegible: override de solo bounty o solo compra conserva la fila; con `sellOverrideCents` se reprecia a él', async () => {
+    await pinFormula();
+    const w = await overrideWorld();
+    expect(w.before.every((p) => typeof p === 'number')).toBe(true);
+    const got = await broken(async () => ({ run: await runFor(w.ids, 'daily'), ...(await w.read()) }));
+    expect(got.bountyYCompra).toEqual(w.before);
+    expect(got.venta).toBe(w.ventaEsperada);
+    // La `es` no hereda el override de la inglesa (D-IDS-L): sin precio fijo ⇒ conserva su fila.
+    expect(got.es).toBe(w.esBefore);
+    expect(got.run.status).toBe('failed');
+  });
+
+  it('A26b legible `sin_verificar`: override de solo bounty o solo compra conserva la fila; con `sellOverrideCents` se reprecia', async () => {
+    const w = await overrideWorld();
+    for (const x of [w.bounty, w.compra, w.venta]) await seedEvidence(x.cardProductId, 'sin_verificar');
+    expect((await runFor(w.ids, 'daily')).status).toBe('ok');
+    const got = await w.read();
+    expect(got.bountyYCompra).toEqual(w.before);
+    expect(got.venta).toBe(w.ventaEsperada);
+  });
+
+  it.each(['listado', 'alto'] as const)('A26c (%s) raw sin fila ni precio fijo en corrida ilegible: 0 filas; graded y precio fijo sí; reparada, = control', async (policy) => {
+    await setting('thin_market_sell_policy', policy);
+    await pinFormula();
+    const raw = await world('sin_respaldo');
+    const rawId = await ownItem(raw.cardId);
+    const control = await world('sin_respaldo');
+    const controlId = await ownItem(control.cardId);
+    const manual = await world('sin_respaldo');
+    const manualId = await ownItem(manual.cardId, { listPriceCents: 77_700 });
+    const fixed = await world('sin_respaldo');
+    const fixedId = await ownItem(fixed.cardId);
+    await sellOverride(fixed.cardId, 88_800);
+    const graded = await world('sin_respaldo');
+    const gradedId = await gradedItem(graded.cardId);
+    const ids = [rawId, manualId, fixedId, gradedId];
+    await dropRows([...ids, controlId]);
+    const run = await broken(() => runFor(ids));
+    expect(run.status).toBe('failed');
+    expect(await row(rawId)).toBeNull();
+    for (const id of [manualId, fixedId, gradedId]) expect(await row(id)).not.toBeNull();
+    // Sin `daily` ni tic: tienda y cobro = una pieza idéntica que nunca vio la falla.
+    const got = { listing: await listing(rawId), cart: await cart(rawId) };
+    expect(typeof got.listing).toBe('number');
+    expect(got).toEqual({ listing: await listing(controlId), cart: await cart(controlId) });
+    await lp.idle();
+  });
+
+  const missingRuns = (since: Date) => h.prisma.listingPriceRun.count({ where: { trigger: 'missing_row', startedAt: { gte: since } } });
+  const dbNow = async () => (await h.prisma.$queryRaw<{ now: Date }[]>`SELECT statement_timestamp() AS now`)[0].now;
+  async function visit(read: () => Promise<unknown>) {
+    expect(await read()).toEqual(expect.any(Number));
+    await lp.idle();
+  }
+
+  it('A26d 20 visitas a una raw sin fila ⇒ 1 corrida `missing_row`; la graded sí obtiene la suya; reparada y pasados 60 min, se escribe', async () => {
+    await pinFormula();
+    const raw = await world('sin_respaldo');
+    const rawId = await ownItem(raw.cardId);
+    const graded = await world('sin_respaldo');
+    const gradedId = await gradedItem(graded.cardId);
+    await dropRows([rawId, gradedId]);
+    const t0 = await dbNow();
+    await broken(async () => {
+      for (let n = 0; n < 20; n += 1) await visit(() => (n % 2 ? cart(rawId) : listing(rawId)));
+      expect(await missingRuns(t0)).toBe(1);
+      // La graded no tiene referencia (la ficha no la exhibe): se le pide el precio por el mismo lector de la tienda, `salesFor`.
+      const item = await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: gradedId }, include: { card: { include: { set: true } }, ...SEALED_SALE_PRICE_INCLUDE } });
+      await lp.salesFor([item], await h.app.get(SettingsService).getIvaDials());
+      await lp.idle();
+      expect(await row(gradedId)).not.toBeNull();
+      expect(await row(rawId)).toBeNull();
+    });
+    await ageUnreadableRuns(61);
+    await visit(() => listing(rawId));
+    expect(await row(rawId)).not.toBeNull();
+  });
+
+  it('A26d si consultar el freno falla, se encola y la petición sigue', async () => {
+    await pinFormula();
+    const raw = await world('sin_respaldo');
+    const rawId = await ownItem(raw.cardId);
+    await dropRows([rawId]);
+    const spy = jest.spyOn(lp as unknown as { unreadableRunRecently(): Promise<boolean> }, 'unreadableRunRecently').mockRejectedValue(new Error('boom'));
+    try {
+      await visit(() => listing(rawId));
+      expect(spy).toHaveBeenCalled();
+      expect(await row(rawId)).not.toBeNull();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   // ───────────────────────────── A27 candado del set ─────────────────────────────
