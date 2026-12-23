@@ -661,6 +661,33 @@ que traer esta rama).
   · 00:57 UTC, CI-PC37: revisión corta de `qa` a404d84fd8aa8ef67 EN CURSO sobre `b7c558e6` (`/var/tmp/qa-pc37-pg`, puertos
   56000-56999; sin navegador ni compilación): ¿debilita la prueba?, mutaciones sobre el producto, 10 corridas, margen. Escribe
   STATUS en la copia `ci-pc37`. Pesados ahora: `seguridad-lead` SPEI + `qa` CI-PC37 (este, ligero).**
+  **· 01:09 UTC del 23, SPEI-PANTALLA, 2.º delta de `seguridad-lead` af2f309672344fcdc sobre `4589e2cc` (STATUS `41a9c817`):
+  SEGURIDAD APROBADO CON CONDICIONES (0 críticos/altos; la condición es DEP-1 = la PR #210 antes de fusionar), CALIDAD APROBADO
+  CON OBSERVACIONES. CERRADOS SPS-1, SPS-2, SPS-3 y SPS-5. Dicho por él: 34 variantes de datos (domicilio y recoger): distintas ⇒
+  `409` sin escribir y sin decir qué difiere; iguales ⇒ `200` sin escribir contacto; SP-23: 5 a la vez a 12 y 24 s sin `500`
+  ajeno; e2e 111 (2 omitidas), unit del área 151/151, `tsc` 0, carreras 30/30, mutantes 7/7, `lak-spei` 35/35; cabeceras de
+  `/pedido` bien también con `?_rsc=` y token. Abiertos del lote, BAJOS: SPS-4 (`spei.service.ts:225`), SPQ-CAL, SPQ-CAL2
+  (`backend/test/integration/contacto-recoger.e2e-spec.ts:351,364`). NO MEDIDO: Stripe/correo reales, `connection_limit` de
+  producción, navegador contra servidor real, CI. Borró base y carpeta (medido: `/var/tmp/seg-spei3-pg` no existe).
+  MIS MEDIDAS: copia de SPEI limpia, STATUS 139 líneas, tope y censo rc=0; CI de `4589e2cc` TERMINADO = 49 verdes + SOLO
+  `npm-audit` y `sast-ok` (el aviso externo); subido `claude/spei-pantalla` = `41a9c817` a las 01:08 UTC (ya sin corrida en
+  curso). CI de FOLIO-FICHA `eecf1402` TERMINADO = 49 verdes + los mismos 2 rojos.
+  · 01:09 UTC, HALLAZGO APARTE Y VIVO EN PRODUCCIÓN: POOL-T1 MEDIO (fila nueva en PENDIENTES; reabre P-80). Tarjeta (encendida):
+  al volver a pagar, la sustitución cancela el cobro viejo en Stripe DENTRO de la transacción (en `production` `2c8fa0e1`:
+  `backend/src/modules/orders/orders.service.ts:1243` → `:1261` → `:1128-1134`; cuenta `:1934`, invitado
+  `guest-checkout.service.ts:639`). Dicho por `seguridad-lead` (medido en la copia de SPEI): con `connection_limit=5` y Stripe
+  FALLANDO a 12 s y 24 s, 5 reintentos a la vez de UN comprador (dentro del tope 5/h) ⇒ un cliente ajeno recibe `500` a los 10 s
+  en 5/5 escenarios (1 corrida cada uno); con Stripe lento sin fallar (9 s) no hay `500`, el ajeno espera 8 s. No hay cobro doble
+  ni dinero perdido en lo medido; nadie puede provocar la caída de Stripe. `connection_limit` real NO MEDIDO. DECISIÓN MÍA: lote
+  PROPIO desde `production` (copia `.claude/worktrees/pool-t1`, rama local `claude/pool-t1`, SIN SUBIR: se sube con su primer
+  commit), `arquitecto` ad590e214509559c2 EN CURSO (escribe `docs/API_CONTRACT_POOL_T1.md`, tope 6,144 B); luego `backend`, `qa`
+  y `seguridad-lead` (módulos `orders`/`payments`). SE LE DICE AL DUEÑO en este cierre.
+  · 01:09 UTC, SPEI-PANTALLA 3.ª RONDA: `arquitecto` a74a3954b9857865d EN CURSO sobre la copia de SPEI (`41a9c817`): SPQ-7 (regla
+  de «lo que falta»), SPS-4 (misma función: no entregar la CLABE de un vencido), SPQ-10 (canal en pantalla, correo y `/pedido`;
+  si `PROJECT.md:44` cubre la excepción manual; `PROJECT.md` NO se toca: está a 15 B de su tope), SPQ-11, SPQ-CAL2 como tarea, y
+  §6 reescrito. Tope del anexo SUBIDO por mí a 13,312 B para esta enmienda. Después: `backend` en la copia `spei-be` (existe,
+  limpia, SIN `node_modules`: llevarla antes con `merge --ff-only` a la cabeza de la copia de SPEI) ∥ `frontend` en la copia de
+  SPEI; luego deltas cortos, con UNA sola compilación de la tienda a la vez.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
