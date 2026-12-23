@@ -1242,3 +1242,8 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Elegido:** la congelada conserva su precio base (`listPriceCents`) y se le vuelven a aplicar IVA y comisión vigentes, en el escritor y en el lector mientras la fórmula esté desactualizada. Deja de contar como saltada.
 - **Descartado:** dejar la fila intacta y no contarla (con la versión escrita se cobraría con la fórmula vieja, contra D9-6); arreglar solo el escritor (entre el cambio y el tic la pieza se vendería en vivo al mid: 22,400 en vez de su precio conservado); escribir la versión con `partial` (haría vigentes filas viejas de piezas bloqueadas).
 - **Defecto a confirmar por el dueño:** al cambiar IVA o comisión, las piezas que conservan precio también se actualizan.
+
+## §EVIDENCIA-L3 · Precio fijo retirado en una conservada (2026-12-23; EVF-S6; dentro de L3, R7)
+- **Elegido:** una fila raw `priced` con `priceBasis='override'`, sin `fixedDisplayCents` y sin precio fijo vigente no es vigente: ni se sirve ni se conserva. Sin esquema; la carta toma el precio de «sin fila» (PE-4).
+- **Descartado:** borrar la fila al retirar el precio (obliga a cada ruta a acordarse y no cubre la corrida en vuelo); arreglar solo el escritor (durante la falla seguiría el precio retirado); columna nueva o guardar el precio anterior (esquema, sin necesidad).
+- **En L3 y no aparte:** misma función y misma definición de «conservada» que L3 aún no construye; separarlo tocaría las mismas líneas dos veces con dos rondas de compuertas, y las dos cosas bloquean «Activa» (HECHOS:537: una sola cosa, «lo que hace una carta congelada»).
