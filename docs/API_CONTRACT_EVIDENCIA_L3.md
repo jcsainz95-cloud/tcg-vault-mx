@@ -3,10 +3,6 @@
 **Sin migración ni cambio de `schema.prisma`, contrato HTTP, pantallas o ajustes.** Solo `backend/`. `P/` = `backend/src/modules/pricing/`.
 Completa PE-4/PE-6 (`API_CONTRACT_PRECIO_EVIDENCIA.md`): «conserva su último precio» = su **precio base** (`listPriceCents`, antes de IVA y comisión). Enmienda PE-17, PE-19 y A24 (`API_CONTRACT_EVIDENCIA_FALLA.md`).
 
-## Defectos
-- Congeladas contadas como saltadas ⇒ `partial` sin fin ⇒ **toda la tienda** en vivo.
-- EVF-S6: la conservada seguía vendiéndose al precio fijo retirado.
-
 ## Reglas
 1. **R1 Conservada:** raw sin precio fijo de venta (`hasFixedSalePrice`), con fila `priced` **de su llave vigente** (`isCurrentRow`) y **no retirada** (R7), congelada por `frozenOwnKeys` o con evidencia ilegible. **Una sola función** la decide para escritor y lector.
 2. **R2 Recalcular, no saltar:** `unitPriceCents = saleDisplayCentsOf(fila, diales vigentes)`, sin leer la referencia. No cambian precio base, `fixedDisplayCents` (mínimo del freno), base, mercado, referencia, fecha ni llave. Se lee y escribe en la tx del lote, bajo su candado. En toda corrida, también reservadas (salvo el freno). Cuenta en `pricedCount`.
@@ -15,7 +11,7 @@ Completa PE-4/PE-6 (`API_CONTRACT_PRECIO_EVIDENCIA.md`): «conserva su último p
 5. **R5** Ilegible: R2 y R4 igual; lo demás del conjunto de PE-19 no se escribe. Corrida `failed`, sin versión, freno de 60 min.
 6. **R6** `off`/`shadow`: nada congelado; rigen R7-R9.
 7. **R7 Retirada:** raw `priced`, `priceBasis='override'`, `fixedDisplayCents` null y hoy sin precio fijo. No es vigente: se precia en vivo (PE-4 «sin fila») + `missing_row`; exhibido = cobrado sin esperar corrida. El pedido abierto conserva su `OrderItem`.
-8. **R8 Falla cerrada:** si falla leer lo que decide «retirada», o las filas de las conservadas (R4), esas piezas no se ofrecen (`held`: ficha 404, carrito las omite, cobro 409); nunca 500, nada se escribe.
+8. **R8 Falla cerrada:** si falla leer lo que decide «retirada», o las filas de las conservadas (R4), esas piezas no se ofrecen (`held`: ficha 404, carrito las omite, cobro 409); nunca 500, nada se escribe. La página de la carta (`GET /catalog/cards/:id`) da `200` sin ellas (nada suyo en `listings`, `units`, `versions` ni en un «desde»; `pricePending` incalculable = `false`) y el listado las omite.
 9. **R9 Apartado** (`assertReservable`, freno `on`): una retirada cuenta **como sin fila** y sin caché de pieza ⇒ rigen las guardas del SKU. La misma `isRetiredRow` y la misma noción de precio fijo, leídas por su `tx`. Si ahí falla leer el precio fijo (R8 en el apartado): `409 ITEM_UNAVAILABLE` **sin** `cost_floor_held` (el freno no dio veredicto), cae la compra entera (nada se aparta ni se omite) y nunca `500`.
 10. **R10 Apartar no borra la fila:** `ownerType='platform'` filtra solo `listed|in_stock`; toda `reserved` con fila entra en la corrida, también la apartada a bóveda (ya `customer`). Se trata como las demás reservadas y al soltarse vuelve con su `P` (o el de R2 si cambió la fórmula).
 
@@ -37,17 +33,17 @@ Completa PE-4/PE-6 (`API_CONTRACT_PRECIO_EVIDENCIA.md`): «conserva su último p
 - **A42** Congelada con fila de otra llave: la corrida escribe llave vigente = vivo. Rojo: conservar sin mirar llave.
 - **A43** Con cuenta: apartar **a bóveda** una `sin_verificar` (ya `customer`), `daily` (aparte, `formulaTick` con otra comisión), soltar ⇒ ficha y cobro = `P` de R2. Hoy rojo: 48500→36400 y 37000. Rojo: `ownerType` en todo el `where`. Control: apartada para envío, también `P`.
 - **A44** `writeConserved` exige en su `where` la base y el mínimo leídos; si cambiaron, 0 filas. Rojo: base 80000 con `P` 49300.
+- **A45** Falla la lectura de «retirada» y esa es la única pieza de la carta: página `200` sin ella, listado sin ella. Hoy rojo: `500`. Rojo: sin `catch` en `baseVersionPending`.
 
 ## AUTO, base de datos y reversa
 Cron `listing-price-formula`, arranque y tras `daily`; reintento solo. Sin tablas ni listas. **BD:** solo filas de `ListingPrice`. **Reversa:** revertir el commit; vuelven los defectos.
 
 ## Antes de construir y para compuertas
-- **S6** (backend) A41 (a) y (b) se reproducen **antes** de tocar el apartado; si no, PARAR.
 - **S7** (backend, antes de R10; si falla, PARAR) A43 sale rojo hoy; con R10 el pedido apartado no cambia y ninguna vista, existencia ni costo toma por de la tienda una `customer` por tener fila.
 - **S3-S5** (si uno falla, PARAR): **S3** ningún precio cobrado o exhibido sale de `ListingPrice` sin `currentRowsFor`, ni se relee tras crear el pedido. **S4** `off`/`shadow`: sin candado duradero sobre `InventoryItem`. **S5** en raw, `override` con `fixedDisplayCents` null nace solo de precio a mano o `sellOverrideCents`.
-- **qa:** checkout **con cuenta** (Stripe doble) de una retirada y de una conservada con fórmula vieja (cobrado = exhibido); con fórmula vieja, mismas consultas con 1 y con 101 conservadas (no crecen por pieza). S3-S5 bastan por lectura.
+- **qa:** checkout **con cuenta** (Stripe doble) de una retirada y de una conservada con fórmula vieja (cobrado = exhibido); con fórmula vieja, lector, catálogo y ficha hacen las mismas consultas con 1 y con 101 conservadas (el carrito no: deuda). S3-S5 bastan por lectura.
 
-**NO MEDIDO:** modo de evidencia y de freno en producción. **Fuera:** liga/patrón, bounties sin evidencia, freno sin ancla, bajar un mínimo en una conservada (queda el anterior) y la etiqueta del freno en el listado del panel (solo vista). Deuda 2027-01-31: reversa de venta liquidada o `lost|damaged` recuperada (sin fila: vuelve en vivo) y L3-S-2 (quitar el precio a mano habiendo `sellOverrideCents`: sin corrida se cobra el retirado).
+**NO MEDIDO:** modo de evidencia y de freno en producción. **Fuera:** liga/patrón, bounties sin evidencia, freno sin ancla, bajar un mínimo en una conservada (queda el anterior) y la etiqueta del freno en el listado del panel (solo vista). Deuda 2027-01-31: reversa de venta liquidada o `lost|damaged` recuperada (sin fila: vuelve en vivo) y L3-S-2 (quitar el precio a mano habiendo `sellOverrideCents`: sin corrida se cobra el retirado); consultas por línea del carrito.
 
 ## Pregunta al dueño (rige el valor por defecto)
 1. Si cambias IVA o comisión, ¿las cartas que guardan su precio por falta de pruebas se actualizan también? **Sí**.

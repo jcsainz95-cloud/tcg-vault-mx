@@ -1262,3 +1262,7 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Descartado:** no borrar filas fuera de alcance (una pieza normal volvería con un precio viejo); guardar el precio en el pedido y restaurarlo al soltar (cada ruta de liberación tendría que acordarse).
 - **Fuera, deuda 2027-01-31:** reversa de venta liquidada y `lost|damaged` recuperada (exigen dinero movido o personal; conservar su fila obligaría a recalcular piezas vendidas). L3-S-2: saber CUÁL precio fijo pide comparar importes en lector, escritor y apartado; es previo y la siguiente corrida lo corrige sola.
 - **L3-S-3, dentro:** criterio A44 (una línea en `writeConserved`, la función que ya se toca); sin regla nueva.
+
+## §EVIDENCIA-L3 · Hallazgos bajos de qa (2026-12-23; QA-L3-1 y QA-L3-2)
+- **QA-L3-1, dentro (R8, A45):** la página de la carta responde `200` sin la pieza. El `500` sale de la sonda `pricePending` (`baseVersionPending`), que repite la lectura que falló. Descartado: `404` de la carta (la carta existe) y `pricePending:true` (afirmaría «sin precio de mercado» sin saberlo).
+- **QA-L3-2, todo a deuda 2027-01-31:** el carrito precia línea por línea (`orders.service.ts`, `buildLines([item])`), así que leer en tanda no es local a `pricing`: cambia la ruta de cobro y reabre compuertas. No altera importes.
