@@ -2149,6 +2149,11 @@ que traer esta rama).
   pagadas en 90 días; precedente `HECHOS.md:432`); SIN commitear todavía (en la copia `lectura2-d` hay 2 modificados + 1 nuevo).
   CORRIENDO AHORA (4): `qa` EVIDENCIA-MEMORIA (pesado, con freno, desde 12:07), `backend` EVIDENCIA-L2 (pesado, desde
   13:17), `devops` E2E-MED-LOAD (con freno) y `arquitecto` lote D (ligero).**
+  **· 13:23 UTC del 23: LECTURA lote D: contrato corregido y commiteado `ae00a14c` (8,975 B / 84 líneas), subido a
+  `claude/lectura2-d`; también subí el contrato de EVIDENCIA-L2 (`claude/evidencia-l2` = `870a29c3`) para no perderlo.
+  Lote D espera máquina para `backend` ∥ `frontend`. `arquitecto` lote D reanudable: a900ac045606285bc (≈177k).
+  CORRIENDO AHORA (3): `qa` EVIDENCIA-MEMORIA (pesado, con freno), `backend` EVIDENCIA-L2 (pesado), `devops` E2E-MED-LOAD
+  (con freno).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
