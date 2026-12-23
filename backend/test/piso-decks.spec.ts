@@ -153,6 +153,26 @@ describe('§PISO-DECKS §4 — desplome (regla pura) y la fila guardada', () => 
     expect(decideDecksFloorMembership(old, calc([]), t0, false)!.cardIds).toEqual(ids(0, 10));
   });
 
+  it('PD-16: `lastHeldMailAt` se lee y sobrevive a retener, cerrar y aplicar; deforme se ignora', () => {
+    const lastHeldMailAt = t0.toISOString();
+    const marked = { ...old, lastHeldMailAt };
+    expect(parseDecksFloorMembership(marked)).toEqual(marked);
+    expect(parseDecksFloorMembership({ ...old, lastHeldMailAt: 'ayer' })).toEqual(old);
+    const held = decideDecksFloorMembership(marked, calc(ids(0, 5)), later(0), false)!;
+    expect(held.lastHeldMailAt).toBe(lastHeldMailAt);
+    expect(decideDecksFloorMembership(held, calc(ids(0, 10)), later(1), false)!.lastHeldMailAt).toBe(lastHeldMailAt);
+    expect(decideDecksFloorMembership(held, calc(ids(0, 5)), later(1), true)!.lastHeldMailAt).toBe(lastHeldMailAt);
+  });
+
+  it('PD-16: el «aplicado» pendiente pasa a la retención nueva y se suma con el del cambio que entra solo', () => {
+    const notice = { at: t0.toISOString(), removedIds: ['z1', 'c009'], byOwner: true };
+    const held = decideDecksFloorMembership({ ...old, notice }, calc([...ids(0, 2), ...ids(100, 108)]), later(1), false)!;
+    expect([held.hold !== undefined, held.notice]).toEqual([true, notice]);
+    const done = decideDecksFloorMembership(held, calc([...ids(0, 2), ...ids(100, 108)]), later(15), false)!;
+    expect(done.hold).toBeUndefined();
+    expect(done.notice).toEqual({ at: later(15).toISOString(), removedIds: [...ids(2, 10), 'z1'].sort(), byOwner: false });
+  });
+
   it('el correo: singular y plural; muchas ⇒ el número y unos ejemplos; dice si entra solo y cuándo', () => {
     const held = decksFloorMail({ kind: 'held', floorCents: 2300, count: 1234, sample: ['A', 'B'], since: t0.toISOString(), readySince: t0.toISOString() });
     expect(held.subject).toBe('TCG HUNT: detuve la salida de 1,234 cartas del piso de decks');

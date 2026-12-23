@@ -42,8 +42,10 @@ export interface DecksFloorMembership {
   ref?: { cardIds: string[]; at: string } | null;
   /** Retención abierta: nada sale de `cardIds`. `readySince` = desde cuándo el cálculo conserva el tamaño (`null` = encogido). */
   hold?: { since: string; readySince: string | null; mailedAt: string | null };
-  /** Aviso de «ya se aplicó» pendiente de salir (se borra al enviarse). */
+  /** Aviso de «ya se aplicó» pendiente de salir (se borra al enviarse). Dos sin salir se suman. */
   notice?: { at: string; removedIds: string[]; byOwner: boolean };
+  /** Último correo de retención o recordatorio enviado (tope de uno cada 24 h). Sobrevive al cierre de la retención. */
+  lastHeldMailAt?: string;
 }
 
 /** La fuente que `SaleDecisionService` consulta (la registra `DecksFloorService`; sin fuente = piso inexistente). */
@@ -60,7 +62,7 @@ const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.every((c) 
 const isStamp = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 const isStampOrNull = (v: unknown): v is string | null => v === null || isStamp(v);
 
-/** La fila guardada de la pertenencia, o `null` si no tiene la forma esperada. Un `ref`/`hold`/`notice` deforme se ignora. */
+/** La fila guardada de la pertenencia, o `null` si no tiene la forma esperada. Un `ref`/`hold`/`notice`/`lastHeldMailAt` deforme se ignora. */
 export function parseDecksFloorMembership(v: unknown): DecksFloorMembership | null {
   if (v == null || typeof v !== 'object') return null;
   const m = v as Partial<DecksFloorMembership>;
@@ -75,6 +77,7 @@ export function parseDecksFloorMembership(v: unknown): DecksFloorMembership | nu
   if (notice && isStamp(notice.at) && isIdList(notice.removedIds) && typeof notice.byOwner === 'boolean') {
     out.notice = { at: notice.at, removedIds: notice.removedIds, byOwner: notice.byOwner };
   }
+  if (isStamp(m.lastHeldMailAt)) out.lastHeldMailAt = m.lastHeldMailAt;
   return out;
 }
 
@@ -100,7 +103,13 @@ export function decideDecksFloorMembership(
   const R = anchor?.cardIds.length ?? 0;
   const common = anchor ? anchor.cardIds.filter((c) => inC.has(c)).length : 0;
   const collapsed = !accepted && common * 10 < R * 7;
-  const base = { deckCount: computed.deckCount, lastGoodAt: nowIso };
+  // La marca del tope y el aviso pendiente pasan a lo que se guarde, haya retención o no.
+  const base = {
+    deckCount: computed.deckCount,
+    lastGoodAt: nowIso,
+    ...(stored?.lastHeldMailAt ? { lastHeldMailAt: stored.lastHeldMailAt } : {}),
+  };
+  const pending = stored?.notice;
   const own = C.length > 0 ? { cardIds: C, at: nowIso } : undefined;
   const applied = (ref: { cardIds: string[]; at: string } | undefined, notice?: DecksFloorMembership['notice']): DecksFloorMembership => ({
     cardIds: C,
@@ -110,13 +119,14 @@ export function decideDecksFloorMembership(
   });
   const noticeFor = (from: string[], byOwner: boolean): DecksFloorMembership['notice'] => {
     const removedIds = from.filter((c) => !inC.has(c));
-    return removedIds.length ? { at: nowIso, removedIds, byOwner } : undefined;
+    if (!removedIds.length) return pending;
+    return { at: nowIso, removedIds: pending ? [...new Set([...pending.removedIds, ...removedIds])].sort() : removedIds, byOwner };
   };
 
   if (!collapsed) {
     const move = accepted || !anchor || (now.getTime() - Date.parse(anchor.at) >= DECKS_FLOOR_ANCHOR_MIN_AGE_MS && common * 10 >= R * 8);
     // Solo se avisa «ya se aplicó» si había una retención y la cerró el dueño (volver sola a ≥ 70 % no aplica ningún desplome).
-    const notice = stored?.hold && accepted ? noticeFor(guarded, true) : stored?.notice;
+    const notice = stored?.hold && accepted ? noticeFor(guarded, true) : pending;
     return applied(move ? own : (anchor ?? undefined), notice);
   }
 
@@ -129,6 +139,7 @@ export function decideDecksFloorMembership(
     ...base,
     ref: anchor!,
     hold: { since: stored?.hold?.since ?? nowIso, readySince, mailedAt: stored?.hold?.mailedAt ?? null },
+    ...(pending ? { notice: pending } : {}),
   };
 }
 

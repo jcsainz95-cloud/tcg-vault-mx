@@ -475,6 +475,52 @@ describe('§PISO-DECKS', () => {
     }
   });
 
+  it('PD-5: editar un deck dispara el sync por sí solo (sin `sync()` a mano)', async () => {
+    const edited = await mkDeck(`pd-edit-${w.run}`, [card.outside.id]);
+    await sync.sync();
+    expect((await membership())!.cardIds).toContain(card.outside.id);
+    try {
+      expect((await api('PUT', `/admin/decks-meta/${edited}`, w.operatorToken, { pausedByOperator: true })).status).toBe(200);
+      expect((await membership())!.cardIds).not.toContain(card.outside.id);
+    } finally {
+      await w.h.prisma.metaDeck.update({ where: { id: edited }, data: { pausedByOperator: true } });
+      await sync.sync();
+      await settle();
+    }
+  });
+
+  it('PD-5: dar de alta un deck (`POST`) dispara el sync por sí solo', async () => {
+    // La lista pegada identifica por código de set de 2–4 LETRAS: set propio.
+    const set = await w.h.prisma.cardSet.create({ data: { externalId: `pd-new-${w.run}`, name: `Set alta ${w.run}`, ptcgoCode: 'PDQZ' } });
+    const fresh = await w.h.prisma.card.create({
+      data: { externalId: `pd-new-${w.run}-1`, setId: set.id, name: `Alta PD ${w.run}`, number: '001', rarity: 'Common', rarityCanonical: 'Common', availableFinishes: ['normal'] },
+    });
+    await sync.sync();
+    expect((await membership())!.cardIds).not.toContain(fresh.id);
+    let created: string | undefined;
+    try {
+      const res = await api('POST', '/admin/decks-meta', w.operatorToken, {
+        slug: `pd-new-${w.run}`,
+        name: `pd-new-${w.run}`,
+        listText: '1 Alta PDQZ 001',
+        published: true,
+      });
+      expect(res.status).toBe(201);
+      created = res.body.id;
+      expect((await membership())!.cardIds).toContain(fresh.id);
+    } finally {
+      if (created) {
+        deckIds.push(created);
+        await w.h.prisma.metaDeck.update({ where: { id: created }, data: { published: false } });
+        await w.h.prisma.metaDeckCard.deleteMany({ where: { list: { deckId: created } } });
+      }
+      await w.h.prisma.card.delete({ where: { id: fresh.id } });
+      await w.h.prisma.cardSet.delete({ where: { id: set.id } });
+      await sync.sync();
+      await settle();
+    }
+  });
+
   it('PD-6: fusible — una excepción conserva la pertenencia y a los 28 días y un instante se vacía; 0 decks retiene sin caducar', async () => {
     await sync.sync();
     const good = (await membership())!;

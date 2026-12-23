@@ -7,6 +7,8 @@ import { ListingPriceService } from '../../src/modules/pricing/listing-price.ser
 import { DecksFloorService } from '../../src/modules/pricing/decks-floor.service';
 import { DecksFloorSyncService } from '../../src/modules/decks-meta/decks-floor-sync.service';
 import { DecksMetaService } from '../../src/modules/decks-meta/decks-meta.service';
+import { PrismaService } from '../../src/prisma/prisma.service';
+import { SettingsService } from '../../src/modules/settings/settings.service';
 import { Prisma } from '@prisma/client';
 
 let w: WshWorld;
@@ -37,7 +39,8 @@ interface Row {
   lastGoodAt: string;
   ref?: { cardIds: string[]; at: string } | null;
   hold?: { since: string; readySince: string | null; mailedAt: string | null };
-  notice?: unknown;
+  notice?: { at: string; removedIds: string[]; byOwner: boolean };
+  lastHeldMailAt?: string;
 }
 
 const stored = async () =>
@@ -53,6 +56,22 @@ const api = (method: 'GET' | 'PUT', url: string, token?: string, json?: unknown)
 const putFloor = (floorCents: number, token = w.adminToken) => api('PUT', '/admin/pricing/decks-floor', token, { floorCents });
 const mails = () => w.mailsTo(OWNER).filter((m) => /piso/i.test(m.subject));
 const range = (a: number, b: number) => cards.slice(a, b);
+const applied = () => mails().filter((m) => m.subject.includes('salieron'));
+const held = () => mails().filter((m) => m.subject.includes('detuve'));
+const pauseBig = async (pausedByOperator: boolean) =>
+  expect((await api('PUT', `/admin/decks-meta/${bigDeck}`, w.operatorToken, { pausedByOperator })).status).toBe(200);
+
+/** El PRIMER envío queda colgado hasta `release()`; los siguientes salen normal. */
+function hangFirstSend() {
+  let release!: () => void;
+  const hang = new Promise<{ id?: string }>((ok) => (release = () => ok({})));
+  const send = jest.spyOn(w.mail, 'send').mockImplementationOnce(() => hang);
+  const started = async () => {
+    for (let i = 0; i < 250 && send.mock.calls.length === 0; i += 1) await new Promise((ok) => setTimeout(ok, 20));
+    expect(send).toHaveBeenCalledTimes(1);
+  };
+  return { send, release: () => release(), started };
+}
 const sorted = (x: string[]) => [...x].sort();
 
 async function setList(deckId: string, cardIds: string[]) {
@@ -421,4 +440,141 @@ describe('§PISO-DECKS §4 — desplome de la pertenencia (PD-S1)', () => {
       await putFloor(F);
     }
   });
+
+  it('PD-16: N ciclos retener/cerrar ⇒ 1 correo al día; a las 24 h, retenida sin aviso ⇒ otro', async () => {
+    await reset();
+    for (let i = 0; i < 10; i += 1) {
+      await pauseBig(true);
+      await sync.mailsSettled();
+      await pauseBig(false);
+      await sync.mailsSettled();
+    }
+    expect(mails()).toHaveLength(1);
+    const closed = await stored();
+    expect(closed.hold).toBeUndefined();
+    const last = Date.parse(closed.lastHeldMailAt!); // la marca sobrevive al cierre
+
+    await pauseBig(true);
+    await sync.mailsSettled();
+    await tick(new Date(last + DAY - 1000));
+    expect((await stored()).hold!.mailedAt).toBeNull();
+    expect(mails()).toHaveLength(1);
+    await tick(new Date(last + DAY));
+    expect(mails()).toHaveLength(2);
+    const r = await stored();
+    expect([r.hold!.mailedAt, r.lastHeldMailAt]).toEqual([new Date(last + DAY).toISOString(), new Date(last + DAY).toISOString()]);
+  });
+
+  it('PD-16: si la retención se cierra mientras sale el correo, la marca de las 24 h se escribe igual', async () => {
+    await reset();
+    const { send, release, started } = hangFirstSend();
+    try {
+      await pauseBig(true);
+      await started();
+      await pauseBig(false);
+      release();
+      await sync.mailsSettled();
+      expect((await stored()).hold).toBeUndefined();
+      expect((await stored()).lastHeldMailAt).toBeDefined();
+      await pauseBig(true);
+      await sync.mailsSettled();
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+      await sync.mailsSettled();
+      send.mockRestore();
+    }
+  }, 30_000);
+
+  it('PD-16: un «aplicado» sin enviar llega aunque haya otra retención, y no cuenta para el tope', async () => {
+    await reset();
+    await big(range(1, 40));
+    await tick(at(0));
+    expect(held()).toHaveLength(1);
+    const send = jest.spyOn(w.mail, 'send').mockRejectedValue(new Error('smtp caído'));
+    try {
+      await putFloor(0); // aceptado: salen 60; el aviso no puede salir
+      await tick(at(HOUR));
+      await putFloor(F);
+      await big(range(1, 10)); // otra retención antes de enviarlo
+      await tick(at(2 * HOUR));
+      const r = await stored();
+      expect(r.hold).toBeDefined();
+      expect(r.notice!.removedIds).toHaveLength(60);
+    } finally {
+      send.mockRestore();
+    }
+    await tick(at(3 * HOUR));
+    expect(applied()).toHaveLength(1);
+    expect(applied()[0].text).toContain('60 cartas');
+    expect(held()).toHaveLength(1); // la retención nueva espera a las 24 h
+    expect((await stored()).lastHeldMailAt).toBe(at(0).toISOString());
+    await tick(at(DAY));
+    expect(held()).toHaveLength(2);
+    expect(applied()).toHaveLength(1);
+  });
+
+  it('PD-16: dos avisos de «aplicado» que se juntan suman sus cartas', async () => {
+    await reset();
+    await big(range(1, 40));
+    await tick(at(0));
+    const send = jest.spyOn(w.mail, 'send').mockRejectedValue(new Error('smtp caído'));
+    try {
+      await putFloor(0); // salen 60
+      await tick(at(HOUR));
+      await putFloor(F);
+      await big(range(1, 10));
+      await tick(at(2 * HOUR));
+      await putFloor(0); // salen 30 más
+      await tick(at(3 * HOUR));
+      expect((await stored()).notice!.removedIds).toHaveLength(90);
+    } finally {
+      send.mockRestore();
+    }
+    await tick(at(4 * HOUR));
+    expect(applied()).toHaveLength(1);
+    expect(applied()[0].text).toContain('90 cartas');
+    expect((await stored()).notice).toBeUndefined();
+    await putFloor(F);
+  });
+
+  it('PD-16: al vaciar por el fusible no se pierden la marca ni el «aplicado» pendiente', async () => {
+    await reset();
+    const notice = { at: at(0).toISOString(), removedIds: [cards[150]], byOwner: true };
+    const lastHeldMailAt = at(0).toISOString();
+    await w.setDial('decks_floor_membership', { cardIds: sorted(range(0, 100)), deckCount: 2, lastGoodAt: at(0).toISOString(), notice, lastHeldMailAt });
+    const boom = jest.spyOn(w.h.app.get(DecksMetaService), 'equivalentsOf').mockRejectedValue(new Error('catálogo caído'));
+    try {
+      expect((await tick(at(29 * DAY))).status).toBe('expired');
+    } finally {
+      boom.mockRestore();
+    }
+    const r = await stored();
+    expect([r.cardIds, r.notice, r.lastHeldMailAt]).toEqual([[], notice, lastHeldMailAt]);
+  });
+
+  it('correo: dos instancias con el mismo aviso a la vez ⇒ un solo envío (candado)', async () => {
+    await reset();
+    await big(range(1, 40));
+    const other = new DecksFloorSyncService(
+      w.h.app.get(PrismaService),
+      w.h.app.get(DecksMetaService),
+      floor,
+      lp,
+      w.h.app.get(SettingsService),
+      w.mail,
+    );
+    const { send, release, started } = hangFirstSend();
+    try {
+      await sync.sync(at(0));
+      await started();
+      await other.sync(at(0));
+      await other.mailsSettled();
+      expect(send).toHaveBeenCalledTimes(1);
+    } finally {
+      release();
+      await sync.mailsSettled();
+      send.mockRestore();
+    }
+  }, 30_000);
 });

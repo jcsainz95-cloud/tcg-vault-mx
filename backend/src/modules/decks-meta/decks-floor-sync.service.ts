@@ -33,6 +33,8 @@ export { DECKS_FLOOR_SYNC_LOCK_KEY };
 const DECKS_FLOOR_MAIL_LOCK_KEY = 91_190_304;
 /** Con la retención abierta, el aviso se repite cada 7 días. */
 export const DECKS_FLOOR_REMINDER_MS = 7 * 24 * 3_600_000;
+/** §4 «Desplome», tope (PD-S6): como mucho un correo de retención o recordatorio cada 24 h. El de «aplicado» no cuenta. */
+export const DECKS_FLOOR_HELD_MAIL_MIN_GAP_MS = 24 * 3_600_000;
 /** `lastGoodAt` se refresca como mucho cada hora: dos syncs seguidos sin cambios no escriben. */
 export const DECKS_FLOOR_HEARTBEAT_MS = 3_600_000;
 
@@ -186,7 +188,14 @@ export class DecksFloorSyncService implements OnModuleInit, OnApplicationBootstr
         this.logger.warn(`decks-floor-sync: cálculo fallido; se conserva la pertenencia del ${stored.lastGoodAt}`);
         return { status: 'fused', changedCardIds: [] };
       }
-      await this.writeMembership(tx, { cardIds: [], deckCount: 0, lastGoodAt: stored.lastGoodAt });
+      const { notice, lastHeldMailAt } = stored;
+      await this.writeMembership(tx, {
+        cardIds: [],
+        deckCount: 0,
+        lastGoodAt: stored.lastGoodAt,
+        ...(notice ? { notice } : {}),
+        ...(lastHeldMailAt ? { lastHeldMailAt } : {}),
+      });
       this.logger.error(`decks-floor-sync: sin pertenencia buena desde ${stored.lastGoodAt} (más de 28 días); se VACÍA: el piso de decks deja de aplicar`);
       return { status: 'expired', changedCardIds: stored.cardIds };
     }
@@ -209,7 +218,7 @@ export class DecksFloorSyncService implements OnModuleInit, OnApplicationBootstr
 
   /**
    * §4 «Desplome»: correo al dueño al retener, cada 7 días y al aplicarse (patrón de `CatalogStaleAlertService`: se marca solo si
-   * salió). Nunca lanza.
+   * salió). Los de retención y recordatorio, además, como mucho uno cada 24 h. Nunca lanza.
    */
   private async notifyOwner(computed: Computed, now: Date): Promise<void> {
     try {
@@ -219,8 +228,9 @@ export class DecksFloorSyncService implements OnModuleInit, OnApplicationBootstr
           if (!ok) return;
           const m = await this.readMembership(tx);
           if (!m) return;
-          const { hold, notice } = m;
-          const due = hold && (hold.mailedAt === null || now.getTime() - Date.parse(hold.mailedAt) >= DECKS_FLOOR_REMINDER_MS);
+          const { hold, notice, lastHeldMailAt } = m;
+          const capped = lastHeldMailAt !== undefined && now.getTime() - Date.parse(lastHeldMailAt) < DECKS_FLOOR_HELD_MAIL_MIN_GAP_MS;
+          const due = !capped && hold && (hold.mailedAt === null || now.getTime() - Date.parse(hold.mailedAt) >= DECKS_FLOOR_REMINDER_MS);
           if (!notice && !due) return;
           const inComputed = new Set(computed.cardIds);
           const ids = notice ? notice.removedIds : m.cardIds.filter((c) => !inComputed.has(c));
@@ -251,8 +261,11 @@ export class DecksFloorSyncService implements OnModuleInit, OnApplicationBootstr
           if (notice && current.notice?.at === notice.at) {
             const { notice: _sent, ...rest } = current;
             await this.writeMembership(tx, rest);
-          } else if (!notice && current.hold?.since === hold!.since) {
-            await this.writeMembership(tx, { ...current, hold: { ...current.hold, mailedAt: now.toISOString() } });
+          } else if (!notice) {
+            // La marca del tope se escribe AUNQUE la retención ya se haya cerrado; la de ESTA retención, solo si sigue abierta.
+            const sentAt = now.toISOString();
+            const same = current.hold?.since === hold!.since;
+            await this.writeMembership(tx, { ...current, lastHeldMailAt: sentAt, ...(same ? { hold: { ...current.hold!, mailedAt: sentAt } } : {}) });
           }
         },
         { timeout: 60_000, maxWait: 10_000 },
