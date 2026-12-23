@@ -1393,6 +1393,39 @@ que traer esta rama).
   rol: se corrige en su próxima pasada).
   CORRIENDO AHORA (2 pesados): `qa` GEMELAS (ab499380c9689f3ba) + `seguridad-lead` GEMELAS (a1da0b4fda2e2ed49), desde
   07:39 UTC. SIGUIENTE CONSTRUCTOR al liberarse un hueco: `backend` de §LECTURA-2 B.**
+  **· 07:42 UTC del 23, MEDIDO POR MÍ: la rama `claude/piso-decks` NO contiene ningún otro lote sin publicar (ni
+  `contacto-lote1`, `deps-seguridad`, `pool-t1`, `m5-vivas`, `spei-pantalla`): nace de `production`; 31 archivos, +3087/−78.
+  Puede publicarse en cuanto salga la #210 (única condición de seguridad), sin esperar la fila: YA SE LE DIJO AL DUEÑO
+  («dímelo y lo paso al frente»); sin respuesta.
+  · 08:23 UTC del 23, GEMELAS-INVITADO: `seguridad-lead` (a1da0b4fda2e2ed49, ≈189k; 44 min) sobre `2bc78296`: **SEGURIDAD
+  APROBADO CON CONDICIONES (0 críticos/altos/medios; condición DEP-1 = PR #210); CALIDAD APROBADO CON OBSERVACIONES (1 MEDIO
+  GEM-Q1, 3 bajos)**. STATUS `761d24bc` + `913d1185` (141 líneas; tope rc=0; base y carpeta borradas: medido; SUBIDO: remoto
+  `claude/gemelas-invitado` = `913d1185`). Dicho por él (stack propio, doble de Stripe): dos pestañas 30/30 un solo cobro;
+  ventana vieja sustituida 30/30 rechazada; sin secretos ni datos personales en `localStorage` y el registro no viaja; PAGAR
+  forzado ⇒ 0 sesiones; registro plantado retiene ≤ 76 min, máx. 10 entradas; candado: vitest rojo 6/6 mutantes (sobreviven
+  otros 2), Playwright rojo 5/5 y verde 4/4. **GEM-Q1 MEDIO (arquitecto + frontend, 2027-01-15; STATUS línea 59; candado e2e
+  «retenida + pieza nueva: hay salida»): con algo retenido PAGAR se apaga para TODO el carrito, también lo añadido después,
+  hasta 76 min, y la pieza retenida no tiene «Quitar» (`GuestCheckoutView.tsx:581,884,1047`; 1/1); cumple el contrato §2,
+  pero antes del lote el resto sí se podía pagar. Además (leído, NO MEDIDO): tras un pago confirmado fuera de la pestaña
+  (3DS con redirección) saldría el mismo aviso «aquí no se cobró».** GEM-S1 BAJO (frontend + arquitecto, 2027-01-31; línea
+  60; candado e2e «cerrar sesión con la ventana abierta»): al cerrar sesión en otra pestaña la ventana sigue (6/6), la
+  dirección queda visible detrás (6/6), se puede pagar (3/3) y tras pagar sale un checkout en blanco sin confirmación
+  (`CheckoutView.tsx:286` gana a `if (paid)` de `:296`); si entra OTRA cuenta puede confirmar el pedido anterior (3/3; el
+  cambio de cuenta ya era así). GEM-S2 BAJO (frontend, 2027-03-31; línea 61): reloj del equipo adelantado > 76 min anula la
+  protección (`guest-attempts.ts:161-165`) y la entrada vencida queda hasta volver al checkout. GEM-CAL BAJO (frontend,
+  2027-03-31): faltan 2 candados («pago/SPEI borra la anotación», «vista de invitado con ventana de cuenta»);
+  `GuestCheckoutView.tsx` 1260 → 1378 líneas; la ventana sustituida muestra el mensaje crudo de Stripe con PAGAR activo.
+  NO MEDIDO: Stripe real, 3DS con redirección, SPEI en navegador, Safari/Firefox, teléfono, Playwright completo, CI.
+  MI DECISIÓN: GEM-Q1 (medio) se arregla antes de publicar (HECHOS:305) y, con él, GEM-S1, porque es una regresión que
+  mete este mismo lote (dirección visible tras cerrar sesión; pago sin confirmación) y pide regla del arquitecto en el mismo
+  párrafo §3. GEM-S2 y GEM-CAL ⇒ fila `GEMELAS-BAJOS`. ⛔ ESPERAR a que termine `qa` GEMELAS (mide sobre `2bc78296`) antes
+  de enmendar el contrato o construir; entonces: `arquitecto` (reanudar a719bfc43690a5127; el anexo mide 6,112 B de 6,144:
+  habrá que subir el tope) ⇒ `frontend` ⇒ deltas de las dos compuertas.
+  · 08:25 UTC: `backend` de §LECTURA-2 B LANZADO (a319c3449beff2a57) sobre `901a1f71`, copia `lectura2-b` (la rama contiene el
+  lote A; 44 commits delante de `production`): `ventas_detalle` §1-§6, B-1…B-10, candados de L2 §8, sin esquema ni
+  `frontend/`; `/var/tmp/be-l2b-pg`, puertos 57000-57999. AL VOLVER: verificar, subir ⇒ fase pesada del `frontend` (si la
+  hay; reanudar a7a3e8432be438c6c) ⇒ `qa` + `seguridad-lead`.
+  CORRIENDO AHORA (2 pesados): `qa` GEMELAS (ab499380c9689f3ba, desde 07:39 UTC) + `backend` LECTURA-2B.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
