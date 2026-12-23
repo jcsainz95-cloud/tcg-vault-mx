@@ -99,6 +99,10 @@ export const DAILY_RUN_LEAD_MS = 60 * 60_000;
 /** Estados en alcance: el `isSellable` del checkout (`ownerType = platform ∧ status ∈ {listed, in_stock}`, §DYN.5.2). */
 const SCOPE_STATUSES = ['listed', 'in_stock'] as const;
 
+/** R10 — el apartado a bóveda se trata como los demás apartados: el freno mira SU fila como la de una pieza de la tienda (⛔ no entra en mercado ni costo). */
+const asStorePiece = (item: SaleItem): SaleItem =>
+  item.status === 'reserved' && item.ownerType !== 'platform' ? { ...item, ownerType: 'platform' } : item;
+
 /**
  * Cómo resolvió un lector el precio de una pieza. `reference` = el «valor de mercado» exhibible (§DYN.5.5) de la MISMA foto
  * que `P`: el de la fila si la hay, el del lote en vivo si no. Ya trae el gate del sellado; las proyecciones públicas (sin
@@ -775,8 +779,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       // Alcance: el `isSellable` del checkout (§DYN.5.2) MÁS las piezas apartadas que YA tienen fila: el que las apartó las
       // sigue cotizando y pagando con ella (§4-R.2), y al liberarse vuelven con el precio vigente, no con el de antes.
       const where: Prisma.InventoryItemWhereInput = {
-        ownerType: 'platform',
-        OR: [{ status: { in: [...SCOPE_STATUSES] } }, { status: 'reserved', listingPrice: { isNot: null } }],
+        // §EVIDENCIA-L3 R10: `ownerType` filtra SOLO lo que está a la venta; una apartada con fila entra sea de quien sea (a bóveda ya es `customer`).
+        OR: [{ ownerType: 'platform', status: { in: [...SCOPE_STATUSES] } }, { status: 'reserved', listingPrice: { isNot: null } }],
         ...(ids ? { id: { in: ids } } : {}),
       };
       const items = (await this.prisma.inventoryItem.findMany({
@@ -809,8 +813,10 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
           deferred.push({ items: chunk, stale: ev.stale, keys: [...markets.keys()] });
           // Precio del dueño: `N(Po) < C` ⇒ fila `held` (caché del panel y del candado de la reserva); las demás filas del lote se limpian.
           await this.costFloor.evaluatePieces(ownerEntriesOf(chunk, sales), chunk.filter((c) => c.status !== 'reserved').map((c) => c.id), cfCfg);
-          cfCtx = await this.costFloor.contextFor([...markets.keys()], chunk.map((c) => c.id));
-          const byId = new Map(chunk.map((c) => [c.id, c]));
+          const storeChunk = chunk.map(asStorePiece);
+          const reservedKeys = storeChunk.filter((c) => c.status === 'reserved').flatMap((c) => skuKeyOfItem(c) ?? []);
+          cfCtx = await this.costFloor.contextFor([...markets.keys(), ...reservedKeys], chunk.map((c) => c.id));
+          const byId = new Map(storeChunk.map((c) => [c.id, c]));
           // B-1: una pieza liberada con precio del dueño vende a `max(Pm, mínimo)`: `Pm` se mide aquí igual que en `decide`.
           const next = new Map<string, PieceSale>();
           for (const [id, sv] of sales) {
@@ -851,7 +857,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
               }
               const s = sales.get(item.id)!;
               // A5: una pieza APARTADA bajo un SKU frenado/liberado no se reescribe (se paga al precio congelado en su reserva).
-              const sk = skuKeyOfItem(item);
+              const sk = skuKeyOfItem(asStorePiece(item));
               if (item.status === 'reserved' && cfCtx.mode === 'on' && sk != null && (cfCtx.skus.has(sk) || s.kind === 'held')) continue;
               if (frozenIds.has(item.id)) {
                 const row = prior.get(item.id);

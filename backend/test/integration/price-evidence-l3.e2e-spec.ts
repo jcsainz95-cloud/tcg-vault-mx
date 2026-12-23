@@ -694,4 +694,81 @@ describe('E2E — §EVIDENCIA-L3: piezas conservadas, cambio de fórmula y preci
     await lp.idle();
     expect(await snapshot()).toEqual(before);
   });
+
+  // ───────────────────────────── A43 apartar no borra la fila (R10) ─────────────────────────────
+
+  /** Aparta por la ruta real: `vault` = con cuenta (la pieza pasa a ser del cliente, `pending`); `ship` = invitado con envío. */
+  async function hold(id: string, to: 'vault' | 'ship'): Promise<{ orderId: string; line: number }> {
+    const r =
+      to === 'vault'
+        ? await h.api<{ orderId: string }>('POST', '/checkout/session', { token: await h.login(E2E_USERS.customer.email, E2E_USERS.customer.password), json: { inventoryItemIds: [id] } })
+        : await h.api<{ orderId: string }>('POST', '/checkout/guest/session', {
+            json: { inventoryItemIds: [id], email: `pl3v.${Date.now()}@example.com`, shippingAddress: ADDRESS, acceptedTerms: true, locale: 'es' },
+          });
+    expect([r.status, r.status === 201 ? null : r.body]).toEqual([201, null]);
+    const piece = await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id } });
+    expect([piece.status, piece.ownerType]).toEqual(['reserved', to === 'vault' ? 'customer' : 'platform']);
+    return { orderId: r.body.orderId, line: (await h.prisma.orderItem.findFirstOrThrow({ where: { orderId: r.body.orderId } })).unitPriceCents };
+  }
+  async function dropOrder(id: string, orderId: string) {
+    await h.prisma.orderItem.deleteMany({ where: { orderId } });
+    await h.prisma.inventoryItem.update({ where: { id }, data: { status: 'listed', ownerType: 'platform', ownerUserId: null, ownershipStatus: null, reservedByOrderId: null, reservedUntil: null } });
+    await h.prisma.order.delete({ where: { id: orderId } });
+  }
+
+  it.each([
+    ['vault', 'daily'],
+    ['vault', 'formulaTick'],
+    ['ship', 'daily'],
+    ['ship', 'formulaTick'],
+  ] as const)('A43 conservada apartada (%s) + `%s` + soltar ⇒ ficha y cobro = P de R2; el pedido no cambia', async (to, trigger) => {
+    const w = await pair();
+    const id = w.conserved;
+    const held = await hold(id, to);
+    expect(held.line).toBe(P_BASE);
+    try {
+      const orderBefore = await h.prisma.order.findUniqueOrThrow({ where: { id: held.orderId }, include: { items: true } });
+      const expected = trigger === 'daily' ? P_BASE : P_STRIPE_5;
+      if (trigger === 'daily') {
+        expect((await run(undefined, 'daily')).status).toBe('ok');
+      } else {
+        await setting('stripe_fee_pct', 0.05);
+        expect((await lp.formulaTick()).status).toBe('ran');
+        await lp.idle();
+      }
+      const during = await row(id);
+      expect(await h.prisma.order.findUniqueOrThrow({ where: { id: held.orderId }, include: { items: true } })).toEqual(orderBefore);
+      await h.app.get(OrdersService).releaseReservation(held.orderId, [id]);
+      await lp.idle();
+      const back = await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id } });
+      expect([back.status, back.ownerType]).toEqual(['listed', 'platform']);
+      expect([await sale(id), await charge(id), await listing(id), await cart(id)]).toEqual([expected, expected, expected, expected]);
+      // La fila estuvo ahí mientras la pieza estaba apartada, con su base: no la puso una corrida posterior al soltar.
+      expect([during?.unitPriceCents, during?.listPriceCents]).toEqual([expected, BASE]);
+    } finally {
+      await lp.idle();
+      await dropOrder(id, held.orderId);
+    }
+  });
+
+  // «sola» = sin otra pieza de la tienda del SKU (nadie más pide su estado de freno en el lote).
+  it.each([['vault', 'con otra del SKU'], ['vault', 'sola'], ['ship', 'con otra del SKU']] as const)('A43 R10: apartada (%s, %s) en un SKU que se frena después ⇒ su fila no se reescribe, como toda apartada', async (to, company) => {
+    await setting('cost_floor_mode', 'on');
+    const w = await pair();
+    const id = w.conserved;
+    // Otra pieza del mismo SKU, cara: la evaluación de la corrida lo MANTIENE frenado.
+    if (company !== 'sola') await ownItem(w.card.cardId, { acquisitionCostCents: MARKET_MXN * 3 });
+    const held = await hold(id, to);
+    try {
+      await skuState(w.card.cardId, 'blocked');
+      const before = await row(id);
+      await setting('stripe_fee_pct', 0.05);
+      expect((await run(undefined, 'daily')).status).toBe('ok');
+      expect((await h.prisma.costFloorSku.findFirstOrThrow()).status).toBe('blocked');
+      expect(await row(id)).toEqual(before);
+    } finally {
+      await lp.idle();
+      await dropOrder(id, held.orderId);
+    }
+  });
 });
