@@ -2794,3 +2794,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   `claude/m5-por-pagar` subida (`78456393`, CI). `spei-antes` local `b828cbda` (STATUS de qa) SIN SUBIR: subir junto con el
   STATUS de seguridad cuando acabe el CI de `fa68bc0c` y cancelar las corridas de ese push de solo STATUS.
   Cola: `frontend` L5 (ac733493742c67b81) → `backend` §AJUSTE-LEGADO (tras compuertas de M5-POR-PAGAR) → lote E → `devops` candado.
+- 17:41 UTC: **PR 211 en verde (103/103) y avisada al dueño** (cuerpo actualizado). Comprobación de las 17:35 atendida; nueva
+  comprobación programada ≈18:30 UTC (213 y M5-POR-PAGAR; si sale vacía, no reprogramar). SA-Q1 de SPEI diseñado (`930bf127` local
+  en `spei-antes`; subir con `[skip ci]` cuando termine `e2e-ok` de `fa68bc0c`). Pendiente al liberarse plaza: `devops` sube la
+  línea base del censo de pruebas saltadas en `m5-por-pagar`; `backend` arregla SA-Q1 cuando entregue seguridad de SPEI L1.
