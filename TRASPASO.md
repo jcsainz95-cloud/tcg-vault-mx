@@ -1920,6 +1920,51 @@ que traer esta rama).
   alguna corrida suya coincidió.
   CORRIENDO AHORA (2 pesados): `frontend` GEMELAS 3.ª ronda (a5ce5a69ef12d1990, desde 10:45) y `backend` lote C
   (diagnóstico); más el `arquitecto` del lote C (ligero). EN COLA: compuertas de SPEI-TTL-24 (`3c82cbe6`).**
+  **· 11:28 UTC del 23, LOTE C, CONTRATO ENMENDADO: `arquitecto` (ae8237a2d6ffecc5e, ≈74k; 100 s). VERIFICADO POR MÍ:
+  `API_CONTRACT_LECTURA_2C.md` 8,914 B ≤ 9,216 y 84 líneas ≤ 90; `check-doc-size` rc=0; diff leído palabra por palabra;
+  una línea en DECISIONES; nombres comprobados leyendo: `card-name-matcher.service.ts` (`resolve` devuelve
+  `representativeSpecies(…)` de filas de `Card.name` en sus tres salidas; `MATCHER_NAMES_CAP = 300` y el `slice` en
+  `cardsByNames`; `MATCHER_CARDS_PER_NAME = 500`; `statement_timeout` de 500 ms en `run`), `card-fuzzy.ts:133-154`
+  (`speciesName` solo recorta), `demand-match.service.ts:62-86` (único upsert), `demand-gaps.service.ts` («el nombre ya
+  no existe en el catálogo» ⇒ `continue`; `readAllForDemand` falla DESPUÉS de llenar los conteos por carta),
+  `DemandGapsSection.tsx:116-119` (aviso `sourceError`), `lectura-mcp.ts:122` (frase actual). COMMIT MÍO `dbde289d`,
+  SUBIDO (remoto `claude/lectura2-c` = `dbde289d`). DECISIONES: (a) el nombre de una fila `pokemon` es la especie que
+  el cruce diario deriva de `Card.name`, nunca lo tecleado; nada de código; prueba nueva en C-3 («gengarr» ⇒ «Gengar»,
+  0 veces lo tecleado). (b) Con una fuente que no está en `ok`, lo mayor que 0 se emite y se lee como MÍNIMO; la
+  `description` lo dice con una frase textual (cambio de texto + candado; caso nuevo en C-5). (c) El tope silencioso de
+  300 nombres de Pokémon SE QUITA llamando a `cardsByNames` en lotes de 300 desde `finish`: cambia panel y conector
+  por igual, solo con más de 300 nombres (caso nuevo en C-2: 301 ⇒ 301 filas). Razonado por mí: la cota real pasa a
+  ser el número de especies del catálogo (cada lote es la misma consulta acotada a 500 ms). Dudas que dejó:
+  `cartasEnCatalogo` topa en 500 por nombre; citas `DGS:` del anexo corridas unas 8 líneas respecto de `ddf76fdf`.
+  Se lo mandé al `backend` (mensaje a su sesión): PRIMERO el diagnóstico de memoria; DESPUÉS (a), (b) y (c) con rojo
+  primero; y si la consulta desbocada está en ese camino, que NO construya (c) y me lo diga.
+  · 11:28 UTC, GEMELAS 3.ª RONDA CONSTRUIDA: `frontend` (a5ce5a69ef12d1990, ≈230k; 42 min): `24f9f2ef` (7 archivos
+  +216/−22: `drop-bundles.ts` NUEVO con `dropBundles` —única función que saca un paquete— y `useOrphanBundles`;
+  `CheckoutView.tsx`, `GuestCheckoutView.tsx`, `guest-3ds-return.ts`, el doble de cotización en `lib/api.ts`,
+  `CheckoutTwins.test.tsx` y `e2e/checkout-twins.spec.ts`) + `a3c7d03f` (STATUS, 140 líneas). VERIFICADO POR MÍ: copia
+  limpia; nada fuera de `frontend/` + STATUS; tope y censo rc=0; temporales borrados; `node_modules` siguen; sin
+  procesos en 56000-56999; diff de lo que no es prueba leído. SUBIDO: remoto `claude/gemelas-invitado` = `a3c7d03f`.
+  CAUSA de GEM-Q5 (dicha por él): el paquete cuenta para `cart.isEmpty` (`frontend/src/lib/cart.ts:212`), así que se
+  cotizaba un carrito sin piezas ni accesorios y el servidor responde 400 antes de poder decir `deck_incomplete`.
+  Dicho por él: rojo previo 3 vitest + 2 e2e (antes corrigió el doble, que no rechazaba como el servidor); verde
+  `checkout/` + `lib/` + mensajes 2,548/2,548, `tsc` y eslint 0, Playwright simulado 8/8; mutaciones: sin el arreglo 3
+  vitest + 2 e2e, GEM-Q7 1 vitest; en navegador real (una tanda DESPUÉS de las 11:14:24; la primera coincidió con la
+  ventana de memoria y no la cuenta): GEM-Q5 3/3 a 1366 y 3/3 a 360, deck con pieza extra 2/2, GI-8 3/3, GI-1a 3/3,
+  GI-1b 3/3, compra invitado 3/3 y con cuenta 3/3. EXTRA que hizo: la vuelta de 3DS quita el paquete ANTES que las
+  piezas (su prueba NO la midió por mutación). Para arquitecto (anotó en STATUS): al salir la cuenta el invitado ve
+  «ya no disponible» la pieza de su pedido pendiente (ya está en límites de la PR); y «el rehacer aplica a la cuenta
+  también sin ventana abierta». NO MEDIDO: Stripe real, 3DS real, GI-1b con Stripe lento, Safari/Firefox, teléfono.
+  RIESGO QUE VI YO AL LEER EL DIFF y que pedí medir: `useOrphanBundles` es un efecto que BORRA del carrito; si `ids` y
+  `deckPulls` no se guardan o propagan a la vez (hidratación, otra pestaña agregando un deck con el checkout abierto y
+  vacío), podría quitar un paquete legítimo. NO MEDIDO aún.
+  · 11:31 UTC, MICRO-DELTAS DE GEMELAS LANZADOS sobre `a3c7d03f`: `seguridad-lead` REANUDADO (af564ce541d59fd50; pasada
+  LIGERA: lectura + vitest, sin navegador ni pila; carpeta `scratchpad/sec-gem3`) y `qa` REANUDADO (aeff35bb8201fa7a0;
+  PESADO, navegador real; `scratchpad/qa-gem3`, `/var/tmp/qa-gem3-pg`, puertos 58000-58999): GEM-Q5 3/3 por ancho,
+  deck + otra pieza, con cuenta, los tres estados transitorios, regresión corta y 3 mutaciones. ⛔ Mientras miden,
+  nadie construye en `gemelas`.
+  CORRIENDO AHORA (2 pesados): `backend` lote C (af5bde1a13427a99a: diagnóstico de memoria y luego a-b-c) y `qa`
+  GEMELAS; más `seguridad-lead` GEMELAS (ligero). EN COLA para el próximo hueco pesado: `qa` + `seguridad-lead` de
+  SPEI-TTL-24 (`3c82cbe6`); después las compuertas del lote C.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
