@@ -99,7 +99,7 @@ describe('E2E — §LECTURA-MCP conector de Claude (POST /lectura/mcp, token fin
       expect([res.status, res.body.id, res.body.jsonrpc]).toEqual([200, 7, '2.0']);
       expect(res.body.result.capabilities).toEqual({ tools: { listChanged: false } });
       expect(res.body.result.serverInfo).toEqual({ name: 'tcg-hunt-lectura', version: expect.any(String) });
-      expect(res.body.result.instructions).toBe('Solo lectura de ventas, ventas por carta (`ventas_detalle`), demanda sin stock (`demanda`), compras a clientes (`compras`), finanzas e inventario de TCG HUNT; dinero en centavos MXN; días de México; sin datos personales.');
+      expect(res.body.result.instructions).toBe('Solo lectura de ventas, ventas por carta (`ventas_detalle`), demanda sin stock (`demanda`), compras a clientes (`compras`), alertas de precios y costo (`alertas`), finanzas e inventario de TCG HUNT; dinero en centavos MXN; días de México; sin datos personales.');
       expect(res.headers['content-type']).toMatch(/^application\/json/);
       expect(res.headers['mcp-session-id']).toBeUndefined();
       got.push(res.body.result.protocolVersion);
@@ -113,11 +113,11 @@ describe('E2E — §LECTURA-MCP conector de Claude (POST /lectura/mcp, token fin
     expect([ping.status, ping.body]).toEqual([200, { jsonrpc: '2.0', id: 'p', result: {} }]);
   });
 
-  it('LMCP-2: tools/list devuelve EXACTAMENTE ventas, finanzas, mas_vendido, inventario, ventas_detalle, demanda y compras, todas de solo lectura, con esquema y descripción en español (snapshot)', async () => {
+  it('LMCP-2: tools/list devuelve EXACTAMENTE ventas, finanzas, mas_vendido, inventario, ventas_detalle, demanda, compras y alertas, todas de solo lectura, con esquema y descripción en español (snapshot)', async () => {
     const res = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     expect(res.status).toBe(200);
     const tools = res.body.result.tools as Array<{ name: string; description: string; inputSchema: any; annotations: any }>;
-    expect(tools.map((t) => t.name)).toEqual(['ventas', 'finanzas', 'mas_vendido', 'inventario', 'ventas_detalle', 'demanda', 'compras']);
+    expect(tools.map((t) => t.name)).toEqual(['ventas', 'finanzas', 'mas_vendido', 'inventario', 'ventas_detalle', 'demanda', 'compras', 'alertas']);
     for (const t of tools) {
       expect(t.annotations).toEqual({ readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false });
       expect(t.inputSchema.type).toBe('object');
@@ -418,7 +418,7 @@ describe('E2E — §LECTURA-MCP conector de Claude (POST /lectura/mcp, token fin
       expect(client.getServerVersion()?.name).toBe('tcg-hunt-lectura');
       expect(client.getServerCapabilities()?.tools).toBeDefined();
       const { tools } = await client.listTools();
-      expect(tools.map((x) => x.name)).toEqual(['ventas', 'finanzas', 'mas_vendido', 'inventario', 'ventas_detalle', 'demanda', 'compras']);
+      expect(tools.map((x) => x.name)).toEqual(['ventas', 'finanzas', 'mas_vendido', 'inventario', 'ventas_detalle', 'demanda', 'compras', 'alertas']);
       expect(tools.every((x) => x.annotations?.readOnlyHint === true)).toBe(true);
       const pairs: Array<[string, Record<string, unknown>, string]> = [
         ['ventas', { from: SPAN.from, to: SPAN.to, groupBy: 'month' }, `ventas?from=${SPAN.from}&to=${SPAN.to}&groupBy=month`],

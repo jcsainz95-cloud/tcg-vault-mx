@@ -231,11 +231,11 @@ describe('E2E — §LECTURA API de solo lectura (token finance-reader)', () => {
       finanzas: keysOf((await lec(`finanzas?from=${SPAN.from}&to=${SPAN.to}`, reader.token)).body),
       masVendido: keysOf((await lec(`mas-vendido?from=${SPAN.from}&to=${SPAN.to}`, reader.token)).body),
     };
-    // Las entradas `inventario`, `ventasDetalle`, `demanda` y `compras` (§LECTURA-2) las escriben y comparan sus propias suites: aquí se conservan.
+    // Las entradas `inventario`, `ventasDetalle`, `demanda`, `compras` y `alertas` (§LECTURA-2) las escriben y comparan sus propias suites: aquí se conservan.
     if (process.env.LECTURA_KEYS_WRITE === '1' && !process.env.CI) writeFileSync(KEYS_FIXTURE, JSON.stringify({ ...JSON.parse(readFileSync(KEYS_FIXTURE, 'utf8')), ...got }, null, 2) + '\n');
     expect(existsSync(KEYS_FIXTURE)).toBe(true);
-    const { inventario, ventasDetalle, demanda, compras, ...panel } = JSON.parse(readFileSync(KEYS_FIXTURE, 'utf8'));
-    expect([inventario.length > 0, ventasDetalle.length > 0, demanda.length > 0, compras.length > 0]).toEqual([true, true, true, true]);
+    const { inventario, ventasDetalle, demanda, compras, alertas, ...panel } = JSON.parse(readFileSync(KEYS_FIXTURE, 'utf8'));
+    expect([inventario.length > 0, ventasDetalle.length > 0, demanda.length > 0, compras.length > 0, alertas.length > 0]).toEqual([true, true, true, true, true]);
     expect(got).toEqual(panel);
   });
 

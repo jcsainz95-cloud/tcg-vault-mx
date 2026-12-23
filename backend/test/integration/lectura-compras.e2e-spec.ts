@@ -134,19 +134,19 @@ describe('E2E — §LECTURA-2 lote D: compras', () => {
     await w.close();
   });
 
-  it('D-1: tools/list = 7 solo lectura, 1.4.0; la description dice lo del contrato; MCP ≡ REST; sin parámetros; auditoría; 401', async () => {
+  it('D-1: tools/list = 8 solo lectura, 1.5.0; la description dice lo del contrato; MCP ≡ REST; sin parámetros; auditoría; 401', async () => {
     const who = await seller();
     await mk(who, payable(50_000, 18_000));
     const list = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     const tools = list.body.result.tools as any[];
-    expect(tools.map((t) => t.name)).toEqual(['ventas', 'finanzas', 'mas_vendido', 'inventario', 'ventas_detalle', 'demanda', 'compras']);
+    expect(tools.map((t) => t.name)).toEqual(['ventas', 'finanzas', 'mas_vendido', 'inventario', 'ventas_detalle', 'demanda', 'compras', 'alertas']);
     expect(tools.every((t) => t.annotations.readOnlyHint === true && t.inputSchema.additionalProperties === false)).toBe(true);
     expect(tools[6].inputSchema.properties).toEqual({});
     for (const say of ['creadas', '`ventas`', 'grupo `por_pagar`', 'no en el estado `aprobada`', '`porPagarCents`', 'antes de revisar', '`null`', '`pocosVendedores`']) {
       expect(tools[6].description).toContain(say);
     }
     const init = await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
-    expect(init.body.result.serverInfo.version).toBe('1.4.0');
+    expect(init.body.result.serverInfo.version).toBe('1.5.0');
     expect(init.body.result.instructions).toContain('`compras`');
 
     const rest = await ok();
