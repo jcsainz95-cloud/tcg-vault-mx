@@ -2241,6 +2241,11 @@ que traer esta rama).
   `claude/lectura2-f` que le quitaban máquinas a la PR 211 (fila nueva `CI-TODA-RAMA`). PR 211 medida 14:06 UTC: 45
   verdes, 1 en curso, 3 en cola (`backend`, `backend-e2e (2/2)`, `format-mix`, `frontend`), 0 rojas; 210 y 209 abiertas y
   `clean`.**
+  **· 14:18 UTC del 23, ⭐ PR 211 EN VERDE (103/103, `clean`) Y DUEÑO AVISADO (chat + notificación 14:18 UTC); cuerpo
+  actualizado; recordatorio de respaldo borrado. TRES BOTONES ESPERAN AL DUEÑO: 210 → 211 → 209. E2E-MED-LOAD: seguridad
+  aprobó la micro-pasada (STATUS `ad67c7c1`; EML-S3 bajo aceptado) y la rama quedó SUBIDA en `ad67c7c1`: medir su CI.
+  CORRIENDO AHORA (2): `backend` EVIDENCIA-L2 (pesado, prioridad) y `backend` lote D (pesado). Hay hueco para pasadas
+  ligeras; el siguiente pesado será `qa` ∥ `seguridad-lead` de EVIDENCIA-L2 cuando entregue su `backend`.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
