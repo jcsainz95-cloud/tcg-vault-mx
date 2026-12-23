@@ -2254,6 +2254,14 @@ que traer esta rama).
   de PR al día: `body_e2e_med_load.md` (0 pendientes, 1 «AL ABRIR») y `body_lectura2_d.md` (6 pendientes). (4) CI de
   `claude/e2e-med-load` @ `ad67c7c1` corriendo (14:20 UTC: 31 verdes, 17 en curso, 0 rojas): medir el final.
   CORRIENDO AHORA: `backend` EVIDENCIA-L2 (pesado, prioridad) + dos `arquitecto` ligeros (ratificación D y SPEI-ANTES).**
+  **· 14:31 UTC del 23: (1) LOTE D: ratificación commiteada (`9b097e42`), rama SUBIDA, `qa` af7116ea6abcb4cdd corriendo CON
+  FRENO; `seguridad-lead` de D SIN LANZAR (cuando haya hueco; pedirle medir `LECTURA-ERRORES-LOG`). (2) SPEI-ANTES:
+  contrato `54209669` commiteado y subido (`claude/spei-antes`, `[skip ci]`): cinco lotes sin migración; filas
+  `SPEI-ANTES` y `SPEI-RESUELTO-CON-DEVOLVER` (hallazgo de dinero sin medir). (3) ⚠ LECCIÓN: NO hacer `cd <copia>;`
+  suelto en un Bash (cambia el directorio de trabajo de la sesión): siempre `git -C` o subshell `( cd … )`.
+  CORRIENDO AHORA (2 pesados): `backend` EVIDENCIA-L2 (prioridad) y `qa` lote D (con freno). AL ENTREGAR EL `backend`
+  DE EVIDENCIA-L2: verificar → puntos abiertos al arquitecto → fusionar `3fb1140f` en su copia → `qa` ∥
+  `seguridad-lead` (puertos 61000-61999) → subir.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
