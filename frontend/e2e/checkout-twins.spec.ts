@@ -194,6 +194,61 @@ test.describe('dos pestañas (GEMELAS, segundo arreglo)', () => {
   });
 });
 
+test.describe('dos pestañas (GEMELAS, GEM-Q5)', () => {
+  test('deck solo retenido: quitar sus cartas deja carrito vacío', async ({ page: a }) => {
+    // Un deck del simulador cuyas «cartas» son dos piezas del catálogo (su `pullToken` es legible a propósito).
+    await a.goto('/es/catalog');
+    for (const n of [0, 1]) await a.getByRole('button', { name: t('es', 'catalog.addToCart') }).nth(n).click();
+    await expect.poll(async () => (await cartIds(a)).length).toBe(2);
+    await a.evaluate(() => {
+      const cart = JSON.parse(localStorage.getItem('tcg.cart')!);
+      const token = `mock-pull:dragapult-ex:${[...cart.ids].sort().join(',')}`;
+      cart.deckPulls = [{ token, slug: 'dragapult-ex', withEnergyBundle: true, deckName: 'Dragapult ex' }];
+      localStorage.setItem('tcg.cart', JSON.stringify(cart));
+    });
+    await a.goto('/es/checkout');
+    const b = await a.context().newPage();
+    await b.goto('/es/checkout');
+    await fill(a);
+    await fill(b);
+    const cards = (await cartIds(a)).length;
+    await payButton(a).click();
+    await expect(modal(a)).toBeVisible();
+    await shareServer(a, b);
+    await a.close();
+
+    await payButton(b).click();
+    await expect(held(b)).toBeVisible();
+    // Las cartas van antes que el paquete en la lista; se quitan una a una.
+    for (let left = cards; left > 0; left--) {
+      await held(b).getByRole('button', { name: /^Quitar / }).first().click();
+      await expect.poll(async () => (await cartIds(b)).length).toBe(left - 1);
+    }
+
+    const emptied = async () => {
+      await expect(b.getByText(t('es', 'checkout.empty'))).toBeVisible();
+      await expect(b.getByText(t('es', 'common.errorTitle'))).toHaveCount(0);
+      expect(await b.evaluate(() => JSON.parse(localStorage.getItem('tcg.cart')!).deckPulls)).toEqual([]);
+    };
+    await expect(b.getByTestId('accessory-notices')).toContainText('El paquete de energías de');
+    await emptied();
+    await b.reload();
+    await emptied();
+  });
+
+  test('llega con un paquete sin su deck en el carrito: sale con su aviso y queda vacío', async ({ page }) => {
+    await page.goto('/es/catalog');
+    await page.evaluate(() => {
+      const deckPulls = [{ token: 't', slug: 'deck-x', withEnergyBundle: true, deckName: 'Mazo X' }];
+      localStorage.setItem('tcg.cart', JSON.stringify({ ids: [], accessories: [], deckPulls, updatedAt: Date.now() }));
+    });
+    await page.goto('/es/checkout');
+    await expect(page.getByTestId('accessory-notices')).toContainText('El paquete de energías de Mazo X salió del carrito');
+    await expect(page.getByText(t('es', 'checkout.empty'))).toBeVisible();
+    await expect(page.getByText(t('es', 'common.errorTitle'))).toHaveCount(0);
+  });
+});
+
 test.describe('dos pestañas de invitado · teléfono (360)', () => {
   test('la perdedora: aviso a la vista, PAGAR apagado y descrito por él, sin total ni MX$0.00, barra de 120 px como mucho', async ({ page: a }) => {
     await a.goto('/es/catalog');

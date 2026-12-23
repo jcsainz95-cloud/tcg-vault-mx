@@ -24,6 +24,7 @@ import { trackAddPaymentInfo, trackBeginCheckout, trackPurchase } from '@/lib/me
 import { EmailNotVerifiedNotice } from '@/components/domain/EmailNotVerifiedNotice';
 import { useSession } from '@/lib/session';
 import { useAccountOwner } from './use-account-owner';
+import { useOrphanBundles } from './drop-bundles';
 import { GuestCheckoutView } from './GuestCheckoutView';
 import { UnavailableItemsNotice } from './UnavailableItemsNotice';
 import { PricePendingNotice } from './PricePendingNotice';
@@ -110,6 +111,7 @@ function CheckoutViewOfOwner({ onAccountGone }: { onAccountGone: () => void }) {
   const locale = useLocale() as AppLocale;
   const getMessage = useErrorMessage();
   const cart = useCart();
+  const orphaned = useOrphanBundles(cart);
   const { isAuthenticated, ready, user } = useSession();
   // §BOVEDA-DIRECCION §4: con cuenta se compra a bóveda y eso pide una dirección utilizable en la libreta.
   const vaultAddress = useVaultAddress(ready && isAuthenticated);
@@ -173,7 +175,7 @@ function CheckoutViewOfOwner({ onAccountGone }: { onAccountGone: () => void }) {
     queryFn: () => fetchQuote(codeForQuote ?? undefined),
     // Solo con sesión: `/checkout/quote` es `customer` y un invitado cotiza por
     // `/checkout/guest/quote` (contrato §4-G.0-3). Así no se dispara un 401 inútil.
-    enabled: (cart.ids.length > 0 || hasExtras) && ready && isAuthenticated,
+    enabled: !orphaned && (cart.ids.length > 0 || hasExtras) && ready && isAuthenticated,
     // §DSC: al aplicar/quitar un código (MISMO carrito) se conserva el desglose anterior mientras llega el nuevo, para no
     // desmontar el resumen. Si cambió el carrito, la conducta de hoy (sin placeholder: la poda lee datos frescos).
     placeholderData: (prev, prevQuery) => (prevQuery && sameCart(prevQuery.queryKey[1], cart.ids) ? prev : undefined),
@@ -258,9 +260,10 @@ function CheckoutViewOfOwner({ onAccountGone }: { onAccountGone: () => void }) {
     );
   }
 
-  // §AC (carrito v3): vacío ⇔ sin piezas, sin accesorios y sin paquete (un deck sin paquete no cuenta).
+  // §AC (carrito v3): vacío ⇔ sin piezas, sin accesorios y sin paquete (un deck sin paquete no cuenta). Un paquete
+  // sin piezas ni accesorios ya está saliendo (`useOrphanBundles`).
   const accountWindow = !!session?.stripe?.clientSecret && session.payment?.kind !== 'spei';
-  if (cart.isEmpty && !paid && !guestPaid && !guestWindow && !accountWindow) {
+  if ((cart.isEmpty || orphaned) && !paid && !guestPaid && !guestWindow && !accountWindow) {
     // Carrito vacío — incluido el caso "todo el carrito murió": EmptyState + aviso,
     // NUNCA la pantalla de error genérico ni un botón de reintentar (contrato §4).
     return (

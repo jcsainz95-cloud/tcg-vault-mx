@@ -21,9 +21,10 @@ export function consumeGuest3dsReturn(
     accessoryIds: paid.flatMap((a) => a.accessoryIds),
     deckSlugs: paid.flatMap((a) => a.deckSlugs),
   };
+  // Paquetes ANTES que piezas: otra pestaña en el checkout no debe ver un paquete sin su deck y avisar de que salió.
+  items.deckSlugs.forEach(cart.removeDeckPull);
   cart.prune(items.inventoryItemIds);
   items.accessoryIds.forEach(cart.removeAccessory);
-  items.deckSlugs.forEach(cart.removeDeckPull);
   dropGuestAttemptsFor(items); // después del carrito: otra pestaña no debe leer «se quitaron»
   clearGuestRetryToken();
 }

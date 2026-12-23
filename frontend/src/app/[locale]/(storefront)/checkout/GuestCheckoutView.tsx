@@ -15,7 +15,7 @@ import { useCart } from '@/lib/cart';
 import { formatMoneyCents } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import type { AppLocale } from '@/i18n/routing';
-import type { GuestAddressInput, GuestCheckoutQuoteResponse, GuestCheckoutSessionResponse, PaymentMethodKind, UnavailableBundleDTO } from '@/types/contract';
+import type { GuestAddressInput, GuestCheckoutQuoteResponse, GuestCheckoutSessionResponse, PaymentMethodKind } from '@/types/contract';
 import { Banner } from '@/components/ui/Banner';
 import { AccessoryCartLines } from './AccessoryCartLines';
 import { AccessoryCartNotices } from './AccessoryCartNotices';
@@ -63,6 +63,7 @@ import {
 } from './guest-validation';
 import { dropGuestAttempt, dropGuestAttemptsFor, readGuestAttempts, reserveGuestAttempt, startGuestAttempt, type GuestAttempt } from './guest-attempts';
 import { useTwinHold } from './use-twin-hold';
+import { dropBundles } from './drop-bundles';
 import { TwinHeldNotice } from './TwinHeldNotice';
 import { heldItemsOf } from './twin-hold';
 import { useHeldExit } from './use-held-exit';
@@ -368,24 +369,8 @@ export function GuestCheckoutView({ onPaid, onAccountReady, onPaymentWindow }: G
         out.push({ kind: 'removed', reason: u.reason === 'insufficient' ? 'sold_out' : u.reason, accessoryId: u.accessoryId, name: u.name });
       }
     }
-    // v1.86.3 (§AC.19.4, AC-F21): cada `unavailableBundles[i].index` es la posición en los `deckPulls` que se
-    // mandaron, y esos salen de `cart.deckPulls` en el mismo orden (`quotePulls`). ⛔ Sin emparejar por `deckSlug`
-    // (un `invalid_token` no lo trae) ni por «el que la respuesta no nombra». El aviso lo decide el
-    // `withEnergyBundle` de la respuesta: un `deckPull` sin paquete sale en silencio (no se perdió nada).
-    const targets = new Map<string, { pull: (typeof localPulls)[number]; bad: UnavailableBundleDTO }>();
-    for (const b of quoteData.unavailableBundles ?? []) {
-      if (b.reason === 'duplicate') continue; // el carrito ya es único por deck; quitar por slug borraría el bueno
-      const local = localPulls[b.index];
-      if (!local || targets.has(local.slug) || keep(`bundle:${local.slug}`)) continue;
-      targets.set(local.slug, { pull: local, bad: b });
-    }
-    for (const { pull, bad: b } of targets.values()) {
-      removeDeckPull(pull.slug);
-      if (b.withEnergyBundle && b.reason !== 'duplicate') {
-        out.push({ kind: 'bundle', reason: b.reason, slug: pull.slug, deckName: pull.deckName ?? null });
-      }
-    }
     pushAccessoryNotices(out);
+    dropBundles(quoteData.unavailableBundles ?? [], localPulls, removeDeckPull, (slug) => keep(`bundle:${slug}`));
     // `localPulls` se lee al llegar la respuesta; no debe re-disparar la corrección por sí solo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quoteData, quoteIsPlaceholder, removeAccessory, setAccessoryQty, removeDeckPull, attempts, quotedAt, keeper]);

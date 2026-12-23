@@ -28,6 +28,7 @@ import { TrackingPageClient } from '../../pedido/TrackingPageClient';
 import { announcePruned, clearUnavailableNotice, subscribePruned } from './unavailable-notice';
 import { clearAccessoryNotices } from './accessory-notice';
 import { setCheckoutViewport } from './test-viewport';
+import { consumeGuest3dsReturn } from './guest-3ds-return';
 import { IDS_EN } from '@/test/ids-defaults';
 
 /**
@@ -374,6 +375,94 @@ describe('GEMELAS §2/§4 · lo retenido por un pago de este navegador', () => {
     await settle();
     expect(storedCart().accessories).toEqual([{ id: 'acc-sleeves', qty: 1 }]);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('GEMELAS §2 · quitadas las cartas, el paquete sale (GEM-Q5) y lo retenido no se suelta antes (GEM-Q7)', () => {
+  const PULL = { token: 't', slug: 'deck-x', withEnergyBundle: true, deckName: 'Mazo X' };
+  const pulls = () => (JSON.parse(window.localStorage.getItem('tcg.cart')!) as { deckPulls: unknown[] }).deckPulls;
+  /** Como el servidor: sin piezas NI accesorios no cotiza, aunque viaje un paquete. */
+  const likeServer = () =>
+    vi.mocked(getGuestCheckoutQuote).mockImplementation(async (ids, _a, _r, extras) => {
+      if (ids.length === 0 && !extras?.accessoryLines?.length) throw new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'the cart is empty' });
+      return quote(ids, extras?.accessoryLines ?? [], extras?.deckPulls?.length ?? 0);
+    });
+  async function expectEmptied() {
+    expect(await screen.findByTestId('accessory-notices')).toHaveTextContent('El paquete de energías de Mazo X salió del carrito: ya no están todas las cartas del deck.');
+    expect(screen.getByTestId('accessory-notices').querySelector('[role="status"]')).not.toBeNull();
+    expect(screen.getByText('Tu carrito está vacío.')).toBeInTheDocument();
+    await settle();
+    expect(pulls()).toEqual([]);
+    expect(screen.queryByText('Algo salió mal')).toBeNull();
+  }
+
+  it('deck solo retenido: quitar sus cartas deja carrito vacío', async () => {
+    const usr = userEvent.setup();
+    likeServer();
+    gone = { pieces: true, accessory: false, bundle: 'deck_incomplete' };
+    otherTabCart({ ids: [PIECE], accessories: [], deckPulls: [PULL] });
+    otherTabWrites({ deckSlugs: ['deck-x'] });
+    renderWithProviders(<CheckoutView />, 'es');
+    await usr.click(await screen.findByRole('button', { name: /^Quitar Pikachu/ }));
+    await expectEmptied();
+  });
+
+  it('llega con un paquete sin su deck: no pide cotización, sale con aviso y queda vacío', async () => {
+    likeServer();
+    otherTabCart({ ids: [], accessories: [], deckPulls: [PULL] });
+    renderWithProviders(<CheckoutView />, 'es');
+    await expectEmptied();
+    expect(getGuestCheckoutQuote).not.toHaveBeenCalled();
+    expect(createGuestCheckoutSession).not.toHaveBeenCalled();
+  });
+
+  it('con cuenta, el paquete sin su deck tampoco deja callejón', async () => {
+    setStoredUser({ id: 'u1', email: 'ana@example.com', name: 'Ana', role: 'customer', locale: 'es', emailVerified: true } as UserDTO);
+    otherTabCart({ ids: [], accessories: [], deckPulls: [PULL] });
+    renderWithProviders(<CheckoutView />, 'es');
+    await expectEmptied();
+  });
+
+  it('un deck sin paquete en un carrito sin nada más no se toca (se conserva para ofrecerlo)', async () => {
+    otherTabCart({ ids: [], accessories: [], deckPulls: [{ ...PULL, withEnergyBundle: false }] });
+    renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByText('Tu carrito está vacío.');
+    await settle();
+    expect(pulls()).toHaveLength(1);
+    expect(screen.queryByTestId('accessory-notices')).toBeNull();
+  });
+
+  it('GEM-Q7: tras «Quitar», PAGAR sigue apagado hasta que llega la cotización NUEVA', async () => {
+    const usr = userEvent.setup();
+    gone = { pieces: false, accessory: false, bundle: 'insufficient_stock' };
+    otherTabCart({ ids: [PIECE], accessories: [], deckPulls: [PULL] });
+    otherTabWrites({ inventoryItemIds: [], deckSlugs: ['deck-x'] });
+    renderWithProviders(<CheckoutView />, 'es');
+    await screen.findByTestId('twin-held');
+    let arrive!: () => void;
+    const pending = new Promise<void>((r) => (arrive = r));
+    vi.mocked(getGuestCheckoutQuote).mockImplementation(async (ids, _a, _r, extras) => {
+      await pending;
+      return quote(ids, extras?.accessoryLines ?? [], extras?.deckPulls?.length ?? 0);
+    });
+    await usr.click(screen.getByRole('button', { name: /^Quitar Mazo X/ }));
+    await settle();
+    expect(screen.getByRole('button', { name: /^Pagar/ })).toBeDisabled();
+    act(() => arrive());
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Pagar/ })).toBeEnabled());
+  });
+});
+
+describe('GEMELAS §2 · vuelta de 3DS', () => {
+  it('saca el paquete ANTES que las piezas: otra pestaña no ve un paquete sin su deck', () => {
+    otherTabWrites({ deckSlugs: ['deck-x'], paymentIntentId: 'pi_g1' } as Partial<Entry>);
+    const order: string[] = [];
+    consumeGuest3dsReturn(new URLSearchParams({ redirect_status: 'succeeded', payment_intent: 'pi_g1' }), {
+      prune: () => order.push('piezas'),
+      removeAccessory: () => order.push('accesorio'),
+      removeDeckPull: () => order.push('paquete'),
+    });
+    expect(order).toEqual(['paquete', 'piezas']);
   });
 });
 
