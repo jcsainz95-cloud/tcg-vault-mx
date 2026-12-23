@@ -2234,6 +2234,13 @@ que traer esta rama).
   push de la rama `claude/e2e-med-load` y medir su CI (es la primera corrida real de la instrumentación nueva).
   CORRIENDO AHORA (3): `backend` EVIDENCIA-L2 (pesado, prioridad), `backend` lote D (pesado) y `seguridad-lead`
   E2E-MED-LOAD (micro-pasada con freno).**
+  **· 14:08 UTC del 23, ⚠ REGLA NUEVA «CI Y RAMAS» (5): TODO push a CUALQUIER rama arranca 4 flujos (`branches: ["**"]`),
+  también mis notas: los commits de NOTAS y los de SOLO DOCUMENTOS (contratos) llevan `[skip ci]` en el mensaje, y se
+  empuja la rama de notas UNA vez por cierre, no tras cada commit. La rama de una PR corre doble (push + pull_request).
+  Hoy cancelé por la API (`POST actions/runs/<id>/cancel`) 9 corridas de `claude/notas-…`, `claude/lectura2-e` y
+  `claude/lectura2-f` que le quitaban máquinas a la PR 211 (fila nueva `CI-TODA-RAMA`). PR 211 medida 14:06 UTC: 45
+  verdes, 1 en curso, 3 en cola (`backend`, `backend-e2e (2/2)`, `format-mix`, `frontend`), 0 rojas; 210 y 209 abiertas y
+  `clean`.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
