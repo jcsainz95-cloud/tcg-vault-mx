@@ -1665,6 +1665,22 @@ que traer esta rama).
   ≈183k, o NUEVO) ⇒ quitar los [PENDIENTE] de `scratchpad/pr/body_lectura2_b.md` (ya lleva las cifras de las dos
   revisiones).
   CORRIENDO AHORA (2 pesados): `seguridad-lead` delta GEMELAS (af564ce541d59fd50, desde 09:48) y `backend` L2B-Q1.**
+  **· 10:27 UTC del 23, §LECTURA-2 B, L2B-Q1 CONSTRUIDO: `backend` (a1043de8332c745d0, ≈121k; 2 min): `46e80939` (solo
+  texto: la descripción de `ventas_detalle` en `lectura-mcp.ts` (una línea), su fixture y 3 pruebas nuevas en
+  `lectura-mcp.spec.ts`; +19/−2) + `f5e50cbc` (STATUS, 130 líneas). VERIFICADO POR MÍ: copia limpia; nada fuera de
+  `backend/` + STATUS; tope y censo rc=0; temporales y `node_modules` borrados; los 7 campos que cita la descripción
+  existen en el contrato y en el código; «últimos 7 días, máx. `SALES_MAX_DAYS`» = contrato :15 y `sales-period.ts:28`
+  (366); versión `1.2.0` e `instructions` sin tocar (dicho por él). SUBIDO: remoto `claude/lectura2-b` = `f5e50cbc`.
+  Dicho por él: rojas previas 3/10 (una por frase); verde `lectura-mcp.spec` 10/10, `test/lectura` 54/54,
+  `test/integration/lectura` 62/62, `tsc` y eslint 0; mutaciones 3/3 (quitar cada frase enrojece 2 pruebas). NO MEDIDO:
+  cómo contesta el asistente real con el texto nuevo.
+  · 10:29 UTC: MICRO-DELTAS LANZADOS sobre `f5e50cbc`: `qa` (NUEVO aad9f999beb0399c1; carpeta `scratchpad/qa-l2b2`, base
+  `/var/tmp/qa-l2b2-pg`, puertos 55000-55999; servidor propio con siembra chica, sin compilar la tienda) y
+  `seguridad-lead` (NUEVO aec062ab923c6e248; carpeta `scratchpad/sec-l2b2`; solo lectura del diff + una unitaria).
+  AL VOLVER LOS DOS: verificar STATUS (≤ 150; solo STATUS), subir, quitar los 3 [PENDIENTE] de
+  `scratchpad/pr/body_lectura2_b.md` ⇒ lote B LISTO (fila `LECTURA-2-BF`).
+  CORRIENDO AHORA: `seguridad-lead` delta GEMELAS (af564ce541d59fd50, pesado, desde 09:48), `qa` micro-delta L2B
+  (medio) y `seguridad-lead` micro-delta L2B (ligero).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
