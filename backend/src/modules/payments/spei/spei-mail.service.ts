@@ -8,6 +8,7 @@ import { OrderAccessTokenService } from '../../orders/order-access-token.service
 import { SettingsService } from '../../settings/settings.service';
 import { SettingKey } from '../../settings/settings.constants';
 import { LAK_PICKUP, pickupWhatsappUrl } from '../../orders/lak-pickup';
+import { speiDeadlinePassed } from '../../orders/spei-live';
 import {
   SpeiInstructionsMailParams,
   SpeiReturnReason,
@@ -115,8 +116,17 @@ export class SpeiMailService {
     };
   }
 
+  /**
+   * §SPEI-ANTES V-5 — guarda ÚNICA de los correos que llevan CLABE (pendiente, recordatorio, parcial): con el plazo cumplido no sale
+   * ninguno y no se deja `OrderNotice`. Todo correo nuevo con CLABE pasa por aquí.
+   */
+  private async sendWithClabe(order: NoticeOrder, kind: string, ref: string, build: () => Promise<MailBody | null>): Promise<void> {
+    if (speiDeadlinePassed(order)) return;
+    await this.sendOnce(order.id, kind, ref, build);
+  }
+
   async sendInstructions(order: NoticeOrder, i: Parameters<SpeiMailService['paramsOf']>[2], pickup: boolean): Promise<void> {
-    await this.sendOnce(order.id, 'spei_instructions', '', async () => {
+    await this.sendWithClabe(order, 'spei_instructions', '', async () => {
       const to = await this.recipientOf(order);
       if (!to) return null;
       return { ...speiInstructionsTemplate(await this.paramsOf(order, to.locale, i, pickup), to.locale), to: to.email };
@@ -124,7 +134,7 @@ export class SpeiMailService {
   }
 
   async sendReminder(order: NoticeOrder, hoursLeft: 24 | 6, i: Parameters<SpeiMailService['paramsOf']>[2], pickup: boolean): Promise<void> {
-    await this.sendOnce(order.id, `spei_remind_${hoursLeft}h`, '', async () => {
+    await this.sendWithClabe(order, `spei_remind_${hoursLeft}h`, '', async () => {
       const to = await this.recipientOf(order);
       if (!to) return null;
       return { ...speiReminderTemplate({ ...(await this.paramsOf(order, to.locale, i, pickup)), hoursLeft }, to.locale), to: to.email };
@@ -132,7 +142,7 @@ export class SpeiMailService {
   }
 
   async sendPartial(order: NoticeOrder, receivedCents: number, i: Parameters<SpeiMailService['paramsOf']>[2], pickup: boolean): Promise<void> {
-    await this.sendOnce(order.id, 'spei_partial', String(receivedCents), async () => {
+    await this.sendWithClabe(order, 'spei_partial', String(receivedCents), async () => {
       const to = await this.recipientOf(order);
       if (!to) return null;
       return { ...speiPartialTemplate({ ...(await this.paramsOf(order, to.locale, i, pickup)), receivedCents }, to.locale), to: to.email };

@@ -64,7 +64,7 @@ import {
 } from './guest-accessory-cart';
 import { reserveAccessories } from './accessory-stock';
 import { accountAccessoryResponse, hasAccessoryCart, ownAccessoryOrderIds, ownAccessoryReservations, sameAccessoryCartOf } from './account-accessory-cart';
-import { PI_ATTACH_WINDOW_MS, isProtectedSpei, speiInProgress, splitLiveSpei } from './spei-live';
+import { PI_ATTACH_WINDOW_MS, isProtectedSpei, speiInProgress, splitLiveSpei, speiDeadlinePassed } from './spei-live';
 import { CLOSE_WAIT_TOTAL_MS, closingOutsideTx, NeedsPiClose, newPiCloseState, PiCloseState } from './close-before-supersede';
 import { frozenPieceDiscountsOf, orderDiscountOf, sameCodeAsOrder } from '../discounts/redemption';
 import { representableOrThrow as representableOrThrowPure } from './representable';
@@ -1204,8 +1204,10 @@ export class OrdersService {
    * v1.68 (§4-R.2 fila REUSO) — ¿la orden propia retiene EXACTAMENTE el carrito (como conjuntos) y
    * todas sus piezas siguen reservadas por ella y vivas? Un carrito con ids repetidos NO reusa: cae a
    * la conducta de hoy (`loadItems` ⇒ 404), igual que antes de v1.68.
+   * §SPEI-ANTES V-1: una transferencia con el plazo cumplido no se reusa, diga lo que diga `reservedUntil` (cuenta e invitado).
    */
   isReusable(own: OwnReservation, cartIds: string[]): boolean {
+    if (own.order.paymentMethod === 'spei' && speiDeadlinePassed(own.order)) return false;
     const cart = new Set(cartIds);
     if (cart.size !== cartIds.length) return false;
     const orderItems = new Set(own.order.items.map((i) => i.inventoryItemId));

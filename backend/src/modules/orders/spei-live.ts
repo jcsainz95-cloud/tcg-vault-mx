@@ -26,6 +26,11 @@ export interface SpeiLiveOrder {
   createdAt: Date;
 }
 
+/** §SPEI-ANTES: el plazo de la transferencia está cumplido (`paymentExpiresAt ≤ ahora`), lo haya barrido alguien o no. */
+export function speiDeadlinePassed(order: { paymentExpiresAt?: Date | null }, now = Date.now()): boolean {
+  return !!order.paymentExpiresAt && order.paymentExpiresAt.getTime() <= now;
+}
+
 /** «Vigente» = `pending` + `spei` + `paymentExpiresAt > ahora`, salvo la excepción de §2.5 (sin PI y creada hace ≥ 2 min). */
 export function isProtectedSpei(order: SpeiLiveOrder, now: number): boolean {
   if (order.status !== 'pending' || order.paymentMethod !== 'spei') return false;
