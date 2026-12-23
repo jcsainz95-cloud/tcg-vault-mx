@@ -129,6 +129,21 @@ describe('Acceso de lectura (LEC-18)', () => {
     },
   );
 
+  it.each([
+    ['es', 'Alertas', 'las alertas de precios y costo de hoy: precios detenidos, ventas por debajo del costo en los últimos 30 días y lo que hay en «Frenadas por costo», sin datos de clientes'],
+    ['en', 'Alerts', "today's price and cost alerts: stopped prices, sales below cost in the last 30 days and what is in “Held for cost”, with no customer data"],
+  ] as const)(
+    '§LECTURA-2E (%s): un acceso a las alertas se pinta con su etiqueta, no con la clave cruda, y la entradilla dice qué ve',
+    async (locale, label, lede) => {
+      api.listLecturaAccesses.mockResolvedValue({ items: [{ tokenId: 'a', label: 'Asistente', route: 'alertas', period: '2026-12-23', ip: '203.0.113.x', createdAt: '2026-12-23T18:00:00Z' }] });
+      renderWithProviders(<LecturaAccessSection />, locale);
+      const list = await screen.findByTestId('lectura-recent');
+      expect(within(list).getByText(label)).toBeInTheDocument();
+      expect(within(list).queryByText('alertas')).toBeNull();
+      expect(screen.getByText((text) => text.includes(lede))).toBeInTheDocument();
+    },
+  );
+
   it('lista con estado, fechas y último uso; muestra accesos recientes; sin aviso si faltan >30 días', async () => {
     renderWithProviders(<LecturaAccessSection />, 'es');
     const rows = await screen.findAllByTestId('lectura-row');
