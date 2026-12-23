@@ -2802,3 +2802,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   a62809f141cb5e2d4 ajusta A6. Al volver: medir, commit `[skip ci]`, subir `claude/spei-antes` (0 corridas), lanzar `backend`
   (V-7/A6 + SA-S2, SA-S3, SA-Q4; carpeta `be-spei1b`, puertos 63000-63499). Corriendo (3): `backend` L3, `qa` y `seguridad-lead`
   de M5-POR-PAGAR. `devops` del censo de «Por pagar»: cuando cierren sus compuertas.
+- 17:57 UTC: L3 construido (`6ae495de` + `7c4a7be9`) y unido con la cabeza de L2 (`87a9442f`, LOCAL en `evidencia-l3`, sin subir hasta
+  que el arquitecto a062b7a75a1bfaf37 ratifique: 7 puntos, uno de dinero en el freno de costo). SPEI: A6 con tarjeta (`98d07691`,
+  subida, 0 corridas); `backend` a8372038a80357a38 construye V-7/A6. Corriendo (3): `qa` y `seguridad-lead` de M5-POR-PAGAR,
+  `backend` SPEI. PR 213: 101/102 verdes, falta `backend-e2e (2/2)`. 210 y 211 siguen sin publicar; `production` = `8151cd05`.
