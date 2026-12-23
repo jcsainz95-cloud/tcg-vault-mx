@@ -1029,6 +1029,40 @@ que traer esta rama).
   «Reintentar el pago con tarjeta ya no puede dejar sin servicio a otros clientes»; hueco de `qa`). Ambos con el hueco «[AL
   ABRIR: …]». Nombres de pantalla medidos en `es.json`: `/admin/m2` = «Catálogo y precios» › «Curva de precio» ›
   «Constantes» › «Piso de venta».**
+  **· 04:59 UTC del 23, §PISO-DECKS: `seguridad-lead` (a2fa7884ed07fe864, ≈231k) midió `caf2258a`, solo servidor: SEGURIDAD
+  APROBADO CON CONDICIONES (0 críticos/altos; **1 MEDIO PD-S1**; DEP-1 = PR #210), CALIDAD APROBADO CON OBSERVACIONES. STATUS
+  `bb5ddcc1` en `piso-decks` (146 líneas, copia limpia, tope y censo rc=0, base y carpeta borradas: medido; SUBIDO: remoto
+  `claude/piso-decks` = `bb5ddcc1`). PD-S1 (STATUS línea 63): el fusible de la pertenencia solo cubre 0 decks / 0 cartas
+  (`backend/src/modules/decks-meta/decks-floor-sync.service.ts:130`, leído por mí: cualquier cálculo NO vacío se escribe tal
+  cual). Dicho por él: un operador publica un deck de 1 carta y pausa el resto ⇒ 1,506 cartas con piso → 1 (1/1; con actor en
+  bitácora); la fuente externa con `autofetch` `on` + `autopublish` y una página que pasa el canario ⇒ 1,200 → 1 (1/1); basura,
+  caída, vacío, todo desconocido o 5 decks ⇒ no mueve nada (5/5); al alza el tope es el piso (operador 1,500 cartas en 1
+  petición; fuente 20×60). Estado de `autofetch` en producción NO MEDIDO. POR HECHOS:305 EL MEDIO SE ARREGLA ANTES DE PUBLICAR
+  (aunque seguridad le puso fecha 2027-01-31). BAJOS: PD-S2 (bitácora de `curate`/`update` sin lista ni número de cartas),
+  PD-S3 (sin censo de llamadores de `applyDecksFloor`: quitarlo en la corrida o tras el freno deja 19/19 verdes), PD-S4 (`L` de
+  pieza con piso re-derivaría MX$25; latente) ⇒ fila `PISO-BAJOS`; PD-S5 (`ORDEN-L`: en empate de `L` sale antes una de MX$25,
+  +8.7 %; es del contrato) ⇒ va en la enmienda. Cifras: permisos 24/24 rechazados; `PUT /admin/settings` 5/5 y 36/36 valores
+  hostiles en `422`; bajo el piso tras `PUT` 0/40; corrida contra `PUT` 0/40; cotizado ≠ cobrado al salir del deck 39/40
+  (esperado, contrato §3); buylist y 50 pedidos ya creados idénticos; 3,000 piezas: `PUT` 10-19 ms y reprecio 3.1 s en fondo;
+  un visitante no lo dispara. LÍMITES ACEPTADOS, MEDIDOS: (a) pedido pendiente reusado conserva MX$7 con el piso en MX$200
+  (cuenta 30/30, invitado 30/30, 30 días simulados; los 90 días de antigüedad no lo barren; con otro carrito sí re-precia) ⇒
+  fila nueva `PEDIDO-PENDIENTE-SIN-TOPE` (es PREVIO y vale para cualquier cambio de precio); (b) con DOS instancias, al bajar
+  el piso una exhibe bajo y otra cobra alto hasta 53 s (25/33): `railway.json:12` declara `numReplicas: 1` (medido por mí en
+  el árbol; lo que diga el tablero de Railway NO MEDIDO). NO MEDIDO por él: producción, refresco real de la fuente, tic
+  horario, SPEI 72 h, reembolsos en vivo, volumen real, tienda.
+  · 05:05 UTC: PD-S1 VUELVE A SU DUEÑO: `arquitecto` aa84600edaf24febd lanzado 05:03 UTC en `piso-decks` (enmienda del anexo:
+  regla del desplome, aviso, criterios PD-13…, y la cifra de PD-S5). TOPE DEL ANEXO `API_CONTRACT_PISO_DECKS.md` SUBIDO POR MÍ
+  A 12,288 B (estaba en 11,264; hoy mide 10,955). AL VOLVER: `wc -c`, `check-doc-size`, leer su diff entero, `git grep` de los
+  nombres que cite, commitear yo (`git -C <copia> commit -- docs/API_CONTRACT_PISO_DECKS.md docs/DECISIONES.md`) ⇒ `backend`
+  en `piso-decks` (pesado) ⇒ delta de `seguridad-lead` con agente NUEVO y encargo estrecho (el anterior quedó en ≈231k), y
+  `qa` solo si cambia algo que se ve (panel o correo). El borrador `scratchpad/pr/body_piso_decks.md` ya trae MX$25 en «Orden
+  por precio»; falta rehacer su sección de seguridad y «Operadores» cuando cierre PD-S1.
+  · 05:05 UTC: `frontend` de §LECTURA-2 B a7a3e8432be438c6c lanzado 05:04 UTC en `lectura2-b` (SOLO FASE LIGERA: casilla
+  `ventas-detalle` en «Acceso de lectura», textos es/en, su prueba, `tsc`, paridad; sin `next build` ni Playwright). Falta su
+  fase pesada y TODO el `backend` del lote (siguiente hueco pesado después del arreglo de PD-S1).
+  PESADOS AHORA: solo `qa` de POOL-T1 (a763c5524661ebc94, desde 04:29 UTC, única `next build`). Copia `piso-be` BORRADA
+  (`git worktree remove`; limpia y contenida en `piso-decks`: medido). CI 05:03 UTC: `claude/pool-t1` `5e4b566d` 46 verdes +
+  3 rojos (el aviso) + 1 en curso; `claude/piso-decks` `bb5ddcc1` en curso (34 verdes, 3 rojos, 11 en curso).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
