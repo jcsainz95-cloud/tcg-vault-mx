@@ -11966,6 +11966,15 @@
     "statusLabel": "STATUS",
     "itemsLabel": "ITEMS",
     "totalPaidLabel": "TOTAL PAID",
+    "totalOrderLabel": "ORDER TOTAL",
+    "unpaid": {
+      "waiting": "Your payment has not been recorded yet. If you already sent the full amount, do not pay again: we will email you. If not, use the details below before the deadline.",
+      "waitingNoDetails": "Your payment has not been recorded yet. If you already sent the full amount, do not pay again: we will email you. If not, the details are in the \"Pending transfer\" email.",
+      "partial": "We received only part of it: your order is not paid yet. Send only the remaining amount before the deadline.",
+      "partialNoDetails": "We received only part of it: your order is not paid yet. Open the link in your email again in a few minutes to see the remaining amount.",
+      "lapsed": "If you already sent it, we will review your payment; for questions, contact us with your order number.",
+      "pending": "Your payment has not been recorded yet. For questions, contact us with your order number."
+    },
     "paymentLabel": "PAYMENT",
     "trackingLabel": "TRACKING",
     "trackingPending": "PENDING",
@@ -11990,6 +11999,7 @@
     "neutral": {
       "title": "This link no longer works",
       "body": "For security, tracking links expire. We can send you a new one to the email you used for the purchase.",
+      "reopenEmail": "If you have your order email, open its link again.",
       "submit": "Email me a new link",
       "noLinkCta": "I don't have the link",
       "manualIntro": "Enter the email you used at checkout and the order number from your confirmation.",

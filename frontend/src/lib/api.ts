@@ -18,7 +18,7 @@ import {
 import { setStoredUser, patchStoredUser, getStoredUser, markIntentionalLogout } from './session';
 import * as fx from './mock/fixtures';
 import * as mirrorMock from './mock/mirror';
-import { mockSpeiConflict, mockSpeiOrders, mockSpeiOwn, rememberMockSpeiOrder } from './api/lak-spei-mock';
+import { mockSpeiConflict, mockSpeiOrders, mockSpeiOwn, mockSpeiTracking, rememberMockSpeiOrder } from './api/lak-spei-mock';
 import { fetchVaultPhysicalInventory } from './api/vault-physical';
 import { MOCK_LEAGUE, mockApplyLeague } from './mock/buylist-league';
 import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm, mockSetAutoLink, mockFinishReview, mockFinishDecision, mockSetCards, mockCardConfirm, mockAutoLinkRuns } from './mock/link-repair';
@@ -8761,7 +8761,7 @@ export async function trackGuestOrder(token: string): Promise<GuestOrderTracking
   const discountCents = applied?.discountCents ?? 0;
   const subtotal = S - discountCents;
   const shipped = token.includes('shipped');
-  return delay<GuestOrderTrackingDTO>({
+  return delay<GuestOrderTrackingDTO>(mockSpeiTracking(token, {
     orderNumber: 'TCG-000123',
     status: shipped ? 'enviado' : 'preparando',
     placedAt: '2026-08-16T18:20:00.000Z',
@@ -8801,7 +8801,7 @@ export async function trackGuestOrder(token: string): Promise<GuestOrderTracking
     support: { evidenceContact: 'soporte@tcghunt.mx', disputeWindowDays: 7 },
     // Relativo al reloj (enlace de correo = 90 días): una fecha fija caducaba sola y encendía el aviso de enlace temporal.
     tokenExpiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
-  });
+  }));
 }
 
 /**

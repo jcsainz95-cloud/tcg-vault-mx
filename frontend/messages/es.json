@@ -11966,6 +11966,15 @@
     "statusLabel": "ESTADO",
     "itemsLabel": "ARTÍCULOS",
     "totalPaidLabel": "TOTAL PAGADO",
+    "totalOrderLabel": "TOTAL DEL PEDIDO",
+    "unpaid": {
+      "waiting": "Tu pago aún no está registrado. Si ya transferiste el total, no pagues otra vez: te avisaremos por correo. Si no, usa los datos de abajo antes de que venza el plazo.",
+      "waitingNoDetails": "Tu pago aún no está registrado. Si ya transferiste el total, no pagues otra vez: te avisaremos por correo. Si no, los datos están en el correo \"Transferencia pendiente\".",
+      "partial": "Recibimos solo una parte: tu pedido aún no está pagado. Transfiere solo lo que falta antes de que venza el plazo.",
+      "partialNoDetails": "Recibimos solo una parte: tu pedido aún no está pagado. Abre de nuevo el enlace de tu correo en unos minutos para ver cuánto falta.",
+      "lapsed": "Si ya transferiste, revisaremos tu pago; para dudas, escríbenos con tu número de pedido.",
+      "pending": "Tu pago aún no está registrado. Para dudas, escríbenos con tu número de pedido."
+    },
     "paymentLabel": "PAGO",
     "trackingLabel": "GUÍA",
     "trackingPending": "PENDIENTE",
@@ -11990,6 +11999,7 @@
     "neutral": {
       "title": "Este enlace ya no funciona",
       "body": "Por seguridad, los enlaces de seguimiento caducan. Podemos enviarte uno nuevo al correo con el que hiciste la compra.",
+      "reopenEmail": "Si tienes el correo de tu pedido, abre de nuevo su enlace.",
       "submit": "Enviarme un enlace nuevo",
       "noLinkCta": "No tengo el enlace",
       "manualIntro": "Escribe el correo con el que compraste y el número de pedido de tu confirmación.",

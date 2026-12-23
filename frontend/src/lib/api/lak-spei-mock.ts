@@ -3,7 +3,7 @@
  * `getOrders`/`getOrder` los devuelven `pending` con su bloque `payment`, como `GET /orders/:id` (§SPEI B.3).
  * ⛔ Solo se usa en las ramas mock de `lib/api.ts`.
  */
-import type { CheckoutSessionResponse, OrderDetailDTO, OwnReservationDTO } from '@/types/contract';
+import type { CheckoutSessionResponse, GuestOrderTrackingDTO, OrderDetailDTO, OwnReservationDTO } from '@/types/contract';
 
 const KEY = 'tcg.mock.spei-orders';
 
@@ -67,4 +67,28 @@ export function mockSpeiOwn(own: OwnReservationDTO | null): OwnReservationDTO | 
   const spei = own ? read().find((o) => o.id === own.orderId) : undefined;
   if (!own || !spei) return own;
   return { ...own, paymentMethod: 'spei', reservedUntil: spei.paymentExpiresAt ?? own.reservedUntil };
+}
+
+/**
+ * SPEI-PANTALLA SP-24: estados sin pagar de `/pedido` para demo y E2E (tokens `mock-spei-*`). Parte del pedido demo
+ * pagado que arma `trackGuestOrder` y le quita el pago; el backend es quien decide de verdad.
+ */
+export function mockSpeiTracking(token: string, paid: GuestOrderTrackingDTO): GuestOrderTrackingDTO {
+  const state = /^mock-spei-(waiting|partial|lapsed|cancel)/.exec(token)?.[1];
+  if (!state) return paid;
+  const expiresAt = new Date(Date.now() + (state === 'lapsed' || state === 'cancel' ? -1 : 24) * 3_600_000).toISOString();
+  const total = paid.breakdown.totalCents;
+  const received = state === 'partial' ? Math.floor(total / 2) : 0;
+  return {
+    ...paid,
+    paidAt: undefined,
+    status: state === 'cancel' ? 'cancelado' : 'pendiente_pago',
+    paymentMethod: 'spei',
+    paymentExpiresAt: expiresAt,
+    speiReceivedCents: received || undefined,
+    payment:
+      state === 'cancel'
+        ? undefined
+        : { kind: 'spei', clabe: '646180000000000008', bankName: 'STP (mock)', reference: '0000123', amountCents: total, amountRemainingCents: total - received, expiresAt },
+  };
 }

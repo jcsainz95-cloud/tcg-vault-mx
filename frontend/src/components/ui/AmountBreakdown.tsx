@@ -49,6 +49,8 @@ export interface AmountBreakdownProps {
   discount?: DiscountAppliedDTO | null;
   /** §LAK A.3 (aditivo): rótulo de la fila de envío («Recoger en persona (con cita)»). Sin la prop, «Envío». */
   shippingLabel?: string;
+  /** SPEI-PANTALLA SP-24: rótulo del renglón final cuando ya no hay nada «a pagar». */
+  totalLabel?: string;
 }
 
 /**
@@ -152,7 +154,7 @@ function Line({
  * llamándose `processingFeeCents` a propósito (§29.5): es nombre de API, no de rótulo.
  * El candado del copy vive en `src/lib/i18n-parity.test.ts`.
  */
-export function AmountBreakdown({ breakdown, variant = 'purchase', productsSubtotal, shippingNote, discount, shippingLabel }: AmountBreakdownProps) {
+export function AmountBreakdown({ breakdown, variant = 'purchase', productsSubtotal, shippingNote, discount, shippingLabel, totalLabel }: AmountBreakdownProps) {
   const t = useTranslations('checkout');
   const td = useTranslations('checkout.discount');
   // §DSC-UX.2: orden Subtotal → Descuento → Envío (→ Envío gratis) → comisión → Total. Con un código de mercancía la fila
@@ -274,7 +276,7 @@ export function AmountBreakdown({ breakdown, variant = 'purchase', productsSubto
         />
       )}
       <div className="mt-2 flex items-baseline justify-between border-t border-border-strong pt-5">
-        <span className="text-[15px] font-medium text-text">{t('total')}</span>
+        <span className="text-[15px] font-medium text-text">{totalLabel ?? t('total')}</span>
         <span className="tabular text-[28px] font-medium leading-none text-text">
           {formatMoneyCents(breakdown.totalCents, locale)}
         </span>

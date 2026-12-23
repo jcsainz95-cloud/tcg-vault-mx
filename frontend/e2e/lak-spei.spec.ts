@@ -121,3 +121,42 @@ test.describe('§SPEI · pantalla del invitado', () => {
     }
   }
 });
+
+/** SPEI-PANTALLA SP-24 · SP-26 — `/pedido` sin pagar en los cinco estados (servidor falso), ES/EN a 390 y 1366. */
+test.describe('§SPEI · /pedido sin pagar', () => {
+  const STATES = [
+    { name: 'esperando', token: 'mock-spei-waiting', note: { es: 'usa los datos de abajo', en: 'use the details below' }, unpaid: true },
+    { name: 'parcial', token: 'mock-spei-partial', note: { es: 'Recibimos solo una parte', en: 'We received only part of it' }, unpaid: true },
+    { name: 'vencido', token: 'mock-spei-lapsed', note: { es: 'Si ya transferiste, revisaremos tu pago', en: 'If you already sent it' }, unpaid: true },
+    { name: 'cancelado', token: 'mock-spei-cancel', note: { es: 'liberamos las piezas', en: 'we released the items' }, unpaid: true },
+    { name: 'pagado', token: 'mock-demo-token', note: null, unpaid: false },
+  ];
+  for (const width of [390, 1366]) {
+    for (const locale of ['es', 'en'] as const) {
+      for (const state of STATES) {
+        test(`${width}px · ${locale} · ${state.name}`, async ({ page }) => {
+          await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
+          await page.goto(`/${locale}/pedido?token=${state.token}`);
+          await expect(page.getByTestId('tracking-order-number')).toBeVisible();
+          const title = state.unpaid ? (locale === 'es' ? 'TOTAL DEL PEDIDO' : 'ORDER TOTAL') : t(locale, 'track.totalPaidLabel');
+          await expect(page.getByRole('heading', { level: 2, name: title, exact: true })).toBeVisible();
+          if (state.note) {
+            await expect(page.getByText(state.note[locale])).toBeVisible();
+            await expect(page.getByText(t(locale, 'track.supportNote'))).toHaveCount(0);
+            await expect(page.getByText(t(locale, 'track.totalPaidLabel'), { exact: true })).toHaveCount(0);
+          }
+          await noOverflow(page);
+        });
+      }
+      test(`${width}px · ${locale} · recargar: pantalla neutra con «abre de nuevo su enlace»`, async ({ page }) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 768 });
+        await page.goto(`/${locale}/pedido?token=mock-spei-waiting`);
+        await expect(page.getByTestId('tracking-order-number')).toBeVisible();
+        await page.reload();
+        await expect(page.getByTestId('tracking-neutral-state')).toContainText(
+          locale === 'es' ? 'Si tienes el correo de tu pedido, abre de nuevo su enlace.' : 'If you have your order email, open its link again.',
+        );
+      });
+    }
+  }
+});
