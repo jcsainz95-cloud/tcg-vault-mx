@@ -2284,6 +2284,12 @@ que traer esta rama).
   alguna pieza congelada; no con cualquier constante.
   CORRIENDO AHORA: `qa` L2 + `seguridad-lead` L2 (pesados, prioridad), `qa` lote D (pesado, con freno), `arquitecto` L3
   (ligero). PENDIENTE DE LANZAR: `seguridad-lead` lote D (cuando terminen las de L2).**
+  **· 14:47 UTC del 23: contrato EVIDENCIA-L3 `880df47f` commiteado y subido (`claude/evidencia-l3`, `[skip ci]`); sin
+  migración; regla: la congelada conserva precio base y se le reaplican IVA y comisión. COLA DE LANZAMIENTOS CUANDO
+  TERMINEN LAS COMPUERTAS DE L2 (máx. dos pesados con prioridad): 1.º `backend` EVIDENCIA-L3 (mide S1-S4 y para si
+  fallan; copia `evidencia-l3`; si L2 cambia por un rechazo, fusionarle la cabeza nueva de L2), 2.º `seguridad-lead`
+  lote D, 3.º `backend` SPEI-ANTES L1 / `frontend` L4-L5, 4.º `backend` lote E.
+  CORRIENDO AHORA (3 pesados): `qa` L2 + `seguridad-lead` L2 (prioridad) y `qa` lote D (con freno).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
