@@ -1360,6 +1360,21 @@ que traer esta rama).
   destinatario nuevo, escapado intacto, sin datos nuevos de clientes ni de la tienda; las frases son fijas y no inducen a
   dejar el piso en 0; unit `test/piso-decks.spec.ts` 22/22. NO MEDIDO por él: la e2e nueva ni el envío real. FALTA SOLO el
   micro-delta de `qa` (a871ebaf5b223468c, en curso; al volver, su commit de STATUS va ENCIMA de `99c8ff92`: verificar y subir).**
+  **· 07:38 UTC del 23, GEMELAS-INVITADO: `frontend` (ada530fd0e702fee1, ≈67k; 11 min) cerró el punto 2: `e1edeb14`
+  (`checkout/unavailable-notice.ts` + pruebas, +130/−13: `cleanPruned` al escribir Y al leer —máx. 100, sin ids repetidos,
+  nombre ≤ 200— y `removeItem` justo tras `setItem`; código leído por mí) + `2bc78296` (STATUS, 141 líneas). VERIFICADO:
+  copia limpia; nada fuera de `frontend/` y STATUS; tope y censo rc=0; SUBIDO: remoto `claude/gemelas-invitado` =
+  `2bc78296`. Dicho por él: rojo previo 6 de 12 pruebas nuevas; después `CheckoutTwins` 31/31 y `checkout/` + paridad
+  424/424; `tsc` 0; eslint 0 errores; mutaciones rojas: no borrar la clave 1, sin tope 2, sin quitar repetidos 2;
+  Playwright `checkout-twins` (respuestas simuladas, una `next build`) 4/4 y 12/12 con ×3; a 360 px: aviso arriba (y=286,
+  alto 144.5), con foco y referido por PAGAR, barra 75.5 px, sin «El envío cambió»; GI-5 en dos pestañas 15/15 (avisan
+  ambas; la clave no queda). NO MEDIDO: servidor real tras este ajuste, Safari/Firefox, teléfono real, baterías completas.
+  · 07:39 UTC: COMPUERTAS DE GEMELAS LANZADAS sobre `2bc78296` (agentes NUEVOS): `qa` ab499380c9689f3ba (navegador, dos
+  pestañas, servidor real; `scratchpad/qa-gem`, `/var/tmp/qa-gem-pg`, puertos 55000-55999) y `seguridad-lead`
+  a1da0b4fda2e2ed49 (`scratchpad/seg-gem`, `/var/tmp/seg-gem-pg`, puertos 54000-54999; empieza por lo ligero). Cada una
+  comprueba con `pgrep` que no haya otra `next build` antes de compilar. Mientras miden, NADIE construye en `gemelas`.
+  CORRIENDO AHORA (3): las dos compuertas de GEMELAS + micro-delta de `qa` de PISO (a871ebaf5b223468c, por terminar).
+  SIGUIENTE CONSTRUCTOR, cuando quede un hueco pesado: `backend` de §LECTURA-2 B (copia `lectura2-b`).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
