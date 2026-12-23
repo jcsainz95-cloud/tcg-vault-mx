@@ -1256,3 +1256,9 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 ## §EVIDENCIA-L3 · Falla de lectura en el apartado (2026-12-23; R9; ratifica lo construido)
 - **Elegido:** si no se puede leer el precio fijo dentro del apartado, `409 ITEM_UNAVAILABLE` sin `cost_floor_held` y cae la compra entera.
 - **Descartado:** marcarlo como `cost_floor_held` (afirmaría un veredicto del freno que no hubo y esa marca activa rutas de «pieza frenada»: omitir la línea o reusar el precio congelado); omitir solo la pieza (cambiaría el total dentro de la reserva); `500`.
+
+## §EVIDENCIA-L3 · Apartado a bóveda y fila de precio (2026-12-23; R10; L3-S-1 ALTO)
+- **Elegido:** la rama `reserved` con fila del alcance de la corrida deja de exigir `ownerType='platform'`; la apartada a bóveda se trata como la apartada para envío y no pierde su fila. Cubre toda salida de un apartado.
+- **Descartado:** no borrar filas fuera de alcance (una pieza normal volvería con un precio viejo); guardar el precio en el pedido y restaurarlo al soltar (cada ruta de liberación tendría que acordarse).
+- **Fuera, deuda 2027-01-31:** reversa de venta liquidada y `lost|damaged` recuperada (exigen dinero movido o personal; conservar su fila obligaría a recalcular piezas vendidas). L3-S-2: saber CUÁL precio fijo pide comparar importes en lector, escritor y apartado; es previo y la siguiente corrida lo corrige sola.
+- **L3-S-3, dentro:** criterio A44 (una línea en `writeConserved`, la función que ya se toca); sin regla nueva.
