@@ -38,4 +38,4 @@ Va sobre §M5-VIVAS. **Sin esquema ni migración.** Backend: una condición; fro
 - AUTO: se deriva en cada lectura; sin job ni captura; una carga fallida se reintenta como en §M5-VIVAS.
 - Reversa: revertir el commit; no escribe datos.
 - Fuera: salir de todas las vivas (es §M5-VIVAS), cálculo o ejecución del pago, reporte de lectura. Preguntas al dueño: ninguna.
-- Fuera, por medir: si `pay-spei` deja pagar una solicitud con ajuste vivo.
+- Medido: `pay-spei` sí paga con ajuste sin responder; va en el lote `API_CONTRACT_AJUSTE_LEGADO.md`.
