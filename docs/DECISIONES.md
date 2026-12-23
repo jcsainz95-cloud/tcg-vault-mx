@@ -1225,3 +1225,8 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Freno de PE-19 compartido por cualquier disparador: ratificado.** Es «la última corrida con ese error». Reparada la tabla no nacen más corridas con ese error, así que la espera de `dailyTick`/`formulaTick` no pasa de 60 min.
 - **Fuera de este lote, a lote aparte:** (a) `formulaTick` con piezas congeladas: medido por el constructor 4/4 `partial`, versión sin escribir y pieza con fila 40,000 exhibida a 22,400 centavos (sustituye el «NO MEDIDAS» de arriba para este punto; es dinero, va primero); (b) `versions[]` y `/buylist/bounties` sin evidencia ni PE-16; (c) freno de costo con mercado sin ancla durante la falla, **NO MEDIDO**.
 
+## §EVIDENCIA-L3 · Cambio de fórmula con piezas congeladas (2026-12-23; contrato `API_CONTRACT_EVIDENCIA_L3.md`; sin migración)
+- **Elegido:** la congelada conserva su precio base (`listPriceCents`) y se le vuelven a aplicar IVA y comisión vigentes, en el escritor y en el lector mientras la fórmula esté desactualizada. Deja de contar como saltada.
+- **Descartado:** dejar la fila intacta y no contarla (con la versión escrita se cobraría con la fórmula vieja, contra D9-6); arreglar solo el escritor (entre el cambio y el tic la pieza se vendería en vivo al mid: 22,400 en vez de su precio conservado); escribir la versión con `partial` (haría vigentes filas viejas de piezas bloqueadas).
+- **Defecto a confirmar por el dueño:** al cambiar IVA o comisión, las piezas que conservan precio también se actualizan.
+
