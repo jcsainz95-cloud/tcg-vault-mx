@@ -42,9 +42,9 @@ Sobre §M5-POR-PAGAR. **Solo backend (`buylist`); sin pantalla, esquema ni migra
 - `pay-spei-where-composition` (B1 ventana, mutación, assert 9): `aggregate` da 40000 con la fila ya en `null`. Caso nuevo: `aggregate` `null` ⇒ `422`, sin `updateMany`.
 - Añadir `offerSentAt: null, adjustmentSentAt: null` a: `baseRow` de `m5p` y `m5t`, `PAGABLE` de `amount-cas`, `fila` de la transición en `security`.
 - `respond-guard`: el `updateMany` del doble evalúa `items.some` contra `[{itemStatus:'ajustada'}]`, sin meter `items` en la fila.
-- **Código:** regla 5 plana (`...unansweredAdjustmentWhere()` + `adjustmentSentAt:{not,lte}`), sin `AND` (el doble del barrido lo salta).
-- `sweep.write-predicate`: `offerSentAt: null` en `VENCIDA_R5`.
-- `sweep.closedat`, literales sin importar el helper. R5: `{id, status:{in:['verificacion','aprobada']}, closedAt:null, offerSentAt:null, adjustmentSentAt:{not:null,lte:<la de hoy>}, items:{some:{itemStatus:'ajustada'}}}`. R6: el de hoy más `NOT:` y el objeto de `payableUnpaidWhere()` del parche, transcrito término por término.
+- **Código:** regla 5 plana (`...unansweredAdjustmentWhere()` + `adjustmentSentAt:{not,lte}`), sin `AND` (el doble lo salta).
+- `offerSentAt: null` en `VENCIDA_R5` (`write-predicate`) y en `base()` (`seven-rules`); su doble no evalúa `items.some`: lo cubre AL-4.
+- `sweep.closedat`, literales sin importar el helper. R5: `{id, status:{in:['verificacion','aprobada']}, closedAt:null, offerSentAt:null, adjustmentSentAt:{not:null,lte:<la de hoy>}, items:{some:{itemStatus:'ajustada'}}}`. R6: el de hoy más `NOT:` y el objeto de `payableUnpaidWhere()` del parche, transcrito.
 - `m5r`, «`adjust` fuera del ciclo NO lo gana»: su cuerpo pasa a `receivedAt: RECIBIDA`; caso nuevo sin recepción: `422 REQUEST_NOT_RECEIVED {sellRequestId:'sr-1',status:'ofertada'}`, sin escribir. La regla 2 se queda: la pantalla solo ofrece ajustar en `recibida`/`verificacion`.
 - BRJ-8 (a) y (b): solo la 2.ª barrera: espera local en `pg_stat_activity` (`Lock`, `ILIKE '%FROM "SellRequest" WHERE id%FOR UPDATE%'`); `esperarBloqueoDeFila(…,'SellRequest')` puede contar a la 1.ª. Respuestas sin cambio: (a) `409 CONFLICT {reason:'CONCURRENT_UPDATE'}` (pantalla: «Hubo un conflicto con el estado actual.»); (b) `200` y `[200,409]`. Si sale otra, PARAR.
 - En compuerta: `qa` mide S2 por pantalla (paga 32000, nunca 82000 ni 112000); `seguridad-lead`, la carrera de `pay-spei` contra rechazo o aprobación de línea (nunca se paga una rechazada).
