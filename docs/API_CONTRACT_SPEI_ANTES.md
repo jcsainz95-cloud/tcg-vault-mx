@@ -6,7 +6,7 @@ Tope 2027-01-05. Encender es del dueño. Completa `SPEI_PANTALLA` §2.5 y §6, `
 |---|---|---|---|
 | 1 | L1 vencido sin barrer | backend | Pone la guarda de correo que L3 usa |
 | 2 | L2 saldo fuera de la transacción | backend | El más delicado; no depende de L1 |
-| 3 | L3 reintento del correo | backend | Después de L1 |
+| 3 | L3 reintento del correo y SA-Q2 | backend | Después de L1 |
 | aparte | L4 bóveda sin pago | frontend | En paralelo |
 | aparte | L5 barra a 360 px | frontend | En paralelo; puede nacer de `production` |
 
@@ -19,12 +19,14 @@ L1–L3 tocan `spei.service.ts`: se construyen en serie. Se publica de uno en un
 - V-4 Abono parcial sobre vencido: se **guarda** `speiReceivedCents` (da el motivo `partial_expired`) y **no sale correo**.
 - V-5 Ningún correo con CLABE (pendiente, recordatorio, parcial) sale con el plazo cumplido: guarda única en `SpeiMailService`, sin dejar `OrderNotice`. El «venció» (`spei.templates.ts:186`) no cambia.
 - V-6 El dinero del pedido sustituido se marca como hoy y no sale solo (HECHOS:539). Sustituir no manda «venció» (**aceptado**).
+- V-7 (SA-Q1) Invitado, carrito **sin piezas**, token válido de su correo (pedido T, en cualquier estado): al crear, la misma `tx` anota en `AuditLog` (`order.guest_retry_claimed`, `entityId` T, `after.orderId` el nuevo, `createdAt` de la app). Bajo `lockReservationGate`, antes de decidir: anotación de T de menos de 2 min (`PI_ATTACH_WINDOW_MS`) con su pedido aún `pending` ⇒ `409 ORDER_SUPERSEDED` sin `details`, cero escrituras. Con piezas no se mira (ya dan `409 ITEM_UNAVAILABLE`, `POOL_T1` PT-2); la cuenta ya queda cubierta (puerta y búsqueda por `userId`).
 
 Criterios, cada uno con su mutación:
 - A1 Cuenta e invitado con token, plazo pasado y `reservedUntil` futuro, piezas y solo accesorios ⇒ `201`, otro `orderId`. Quitar V-1.
 - A2 Vigente, mismo carrito ⇒ `200 reused`, misma CLABE. Invertir la comparación de V-1.
 - A3 Parcial sobre vencido ⇒ recibido guardado, 0 correos `spei_partial`; tras barrer, 1 «venció» y marca `partial_expired`. Quitar V-5.
 - A4 Parcial sobre vigente ⇒ 1 correo. Invertir V-5.
+- A6 Dos a la vez, mismo token, solo accesorios, 10 por caso (reserva pasada, futura, ya barrido) ⇒ **30/30** un `201` y un `409 ORDER_SUPERSEDED`, 1 `pending`, apartado de 1 pedido. Piezas invitado **20/20** `201` + `409 ITEM_UNAVAILABLE`; cuenta, piezas y accesorios, **20/20** cada una con 1 `pending`. Anotación de > 2 min, o su pedido `failed` ⇒ `201`. Rojo: no leerla ⇒ `201`+`201`; anotar solo si T era `pending` ⇒ barrido; quitar los 2 min o el `pending` ⇒ el `201`; mirarla con piezas ⇒ PT-2.
 ## 2. L2 — Saldo de Stripe fuera de la transacción (`SPEI-SALDO-EN-TX`)
 Caminos: `markBalance` (`spei.service.ts:413`, candado bloqueante) y «Devolver» (`returnExcess`, `:553`). Indirectas, por lectura: en ambas `tx` solo hay `returnPlan` y auditoría (base de datos); `requestReturn` corre fuera; «resolver» y cuarentena ya leen fuera; el checkout solo llama `pendingCount`/`pendingTotal`. No hallé una tercera (S4).
 - D-1 Orden: **huella** → leer saldo (sin transacción ni candado) → `tx` con el candado de hoy → releer huella → escribir solo si es igual.
@@ -58,6 +60,7 @@ Hoy un fallo borra la marca (`spei-mail.service.ts:69-72`) y nadie vuelve a llam
 - C3 Pagado o cancelado sin marca ⇒ 0 correos. Quitar el filtro de estado.
 - C4 Stripe falla en el pedido A ⇒ B recibe el suyo. Quitar la captura por pedido.
 - C5 Correo que siempre falla ⇒ el barrido termina bien y el folio sale en el informe. Quitar la línea de C-4.
+- C6 (SA-Q2) `spei` vencido con reserva viva: antes de pagar no se dice «que espera tu transferencia» (es/en, cuenta e invitado). Decidir por `reservedUntil`.
 ## 4. L4 — Detalle con cuenta de un pedido sin pagar (`PEDIDO-TOTAL-PAGADO`)
 Hoy `OrderShipmentBlock.tsx:41-53` dice «En tu bóveda» (`es.json:1614`) con solo `fulfillmentMode='vault'`. Se decide con `status`, que ya viaja; vale para tarjeta y transferencia.
 | `status` | Bloque «Tu envío» |
@@ -83,6 +86,7 @@ L1: en la petición y el barrido. L2: webhooks y barrido diario reintentan solos
 - S6 (L3) El informe diario sale aunque su única novedad sea operativa; el barrido corre cada 15 min en producción.
 - S7 (L4) Qué mandan `vaultStatus`/`vaultPieces` en `pending` y `failed`.
 - S8 (L5) El defecto se reproduce en esta pila.
+- S9 (L1, V-7) El token de un pedido `failed` (sustituido o barrido) aún valida; ninguna prueba o flujo espera `201` repitiendo el token viejo en < 2 min.
 ## 8. Lo que no se puede saber
 Si un correo «enviado» llegó (rebote, spam, dirección mal escrita). Si el proceso muere entre reservar la marca y enviar, queda como enviado y no se reintenta (cerrarlo pide migración). Los fallos pasados solo dejan registro de servidor. SPEI con Stripe real no está medido.
 ## Preguntas al dueño
