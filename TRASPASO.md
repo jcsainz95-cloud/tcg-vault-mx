@@ -2036,6 +2036,21 @@ que traer esta rama).
   CORRIENDO AHORA (2 pesados): `backend` EVIDENCIA-MEMORIA (a10a30e2665eda49b, 55000-55999) y `qa` SPEI-TTL-24; más
   `seguridad-lead` SPEI-TTL-24 (ac9d68b0ed87c5869, tercero con freno, 57500-57999). AL TERMINAR `backend` URGENTE:
   sus dos compuertas ANTES que cualquier otra cosa.**
+  **· 12:09 UTC del 23, ARREGLO URGENTE CONSTRUIDO: `backend` (a10a30e2665eda49b, ≈111k) dejó `fd107198` (código) +
+  `b0dfd9bd` (STATUS) en `claude/evidencia-memoria`; VERIFICADO (ver fila `EVIDENCIA-MEMORIA`) y SUBIDO 12:06 UTC
+  (CI de `b0dfd9bd` en curso; la rama contiene la PR 210, así que DEP-1 no debe salir rojo). El cambio: `infoFor` lee
+  `CardProduct` (sin `variant`) por `cardId IN` y luego `PriceEvidence` por `cardProductId IN` + acabados + veredictos,
+  en tandas de 500 (`INFO_CHUNK`); en memoria se queda con los pares pedidos; caché y regla del lado seguro intactas.
+  LANZADAS 12:07 UTC SUS DOS COMPUERTAS sobre `b0dfd9bd`: `seguridad-lead` (ac282eab099ce40b8, pesado; carpeta
+  `scratchpad/sec-evmem`, base `/var/tmp/sec-evmem-pg`, puertos 55000-55999) y `qa` (ab62533137b94fedb, CUARTO, con
+  freno: jest 1 worker, solo con carga < 3 y ≥ 5 GB; `scratchpad/qa-evmem`, `/var/tmp/qa-evmem-pg`, 56000-56999).
+  Máquina al lanzar: carga 1.43, 13 GB libres. Son CUATRO agentes a la vez (excepción por la urgencia): `qa` SPEI-TTL-24
+  (a44bad95bab3fd315), `seguridad-lead` SPEI-TTL-24 (ac9d68b0ed87c5869) y las dos de EVIDENCIA. NO lanzar nada más.
+  AL APROBAR LAS DOS: subir sus STATUS, completar `body_evidencia_memoria.md`, ABRIR LA PR a `production` (decir que va
+  después de la 210 y que, si se publica sin ella, la 210 entra junto), `subscribe_pr_activity`, y avisar al dueño
+  cuando esté en verde. Los dos puntos abiertos (empate y errores mudos) van a lote propio con `arquitecto`.
+  GEMELAS: a las 12:08 UTC la corrida de `a3c7d03f` seguía con 1 en curso (`backend-e2e (2/2)`, arrancó 11:35:22; la
+  anterior tardó 26.5 min); `b50d5c12` + `93e4bbf6` SIGUEN SIN SUBIR hasta que termine.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
