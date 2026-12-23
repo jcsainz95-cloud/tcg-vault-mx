@@ -2782,3 +2782,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   (commitearla con `-- docs/API_CONTRACT_M5_POR_PAGAR.md` cuando entregue el `frontend`). Borrador de la PR de L2 REHECHO con la
   segunda vuelta (`scratchpad/pr/body_evidencia_l2.md`, 60 líneas; copia vieja `.v1.bak`; faltan 4 marcas: calidad ×2, CI y enlaces).
   Al dueño se le dijo en el chat el caso confirmado del pago con ajuste sin responder (regla de la fila).
+- 17:25 UTC: `qa` de L2 APROBÓ CON OBSERVACIONES (`2f4e46ef`). L2 con las dos compuertas cerradas. Unión local `940574cc` con la
+  cabeza de la 211 (trae `production`); SUBIR cuando termine el CI de `ced747b5` y ABRIR LA PR de L2 (cuerpo listo). `backend` de L3
+  lanzado (a521d067e1460432d). Corriendo (3): `qa` SPEI L1 (pesada), `backend` L3 (pesado), `frontend` M5-POR-PAGAR (freno).
