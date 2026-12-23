@@ -93,7 +93,7 @@ Base de producción: se lee **solo** `status ∈ {in_stock, listed, reserved}` (
 | B `ventas_detalle` | diseñado en `API_CONTRACT_LECTURA_2B.md` | — | ver anexo §6 | ver anexo §10 |
 | C `demanda` | diseñado en `API_CONTRACT_LECTURA_2C.md` | — | ver anexo §3 | ver anexo §8 |
 | D `compras` | diseñado en `API_CONTRACT_LECTURA_2D.md` | — | ver anexo §3 | ver anexo §8 |
-| E `alertas` | `price-review.service.ts` (`PriceReviewCase`), `cost-floor.controller.ts:43`, `cost-floor-admin.service.ts:485` | precios detenidos, ventas bajo costo, estado del freno | solo cartas y montos; sin quién compró ni códigos de descuento | «ventas bajo costo»: ¿ya ocurridas o publicables hoy? |
+| E `alertas` | diseñado en `API_CONTRACT_LECTURA_2E.md` | — | ver anexo §5 | ver anexo §10 |
 | F `embudo` | `Order` (`schema.prisma:1712`: `status`, `failureReason`, `shippingFeeCents`) | iniciados, pagados, abandonados, motivo, envío mostrado | solo conteos y sumas por periodo; motivo del catálogo cerrado; rangos de envío si hay < 5 casos | pedidos viejos sin motivo (sin backfill); ¿se guarda el envío visto antes de crear el pedido? NO MEDIDO |
 
 ## 11. Preguntas al dueño (no frenan el lote A)
