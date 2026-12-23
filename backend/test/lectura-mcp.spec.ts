@@ -21,6 +21,23 @@ describe('§LECTURA-MCP · despachador JSON-RPC', () => {
     expect(toolList().every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint)).toBe(true);
   });
 
+  // L2B-Q1: sin estas tres frases el asistente del dueño contesta mal cifras de dinero.
+  const detalle = () => toolList().find((t) => t.name === 'ventas_detalle')!.description;
+
+  it('L2B-Q1 (a): `ventas_detalle` dice cuál es lo devuelto EN TOTAL y que `totales.reembolsoCents` no lo es', () => {
+    expect(detalle()).toContain('Lo devuelto EN TOTAL es `periodo.reembolsoMercanciaCents + periodo.reembolsoEnvioCents`');
+    expect(detalle()).toContain('`totales.reembolsoCents` solo cuenta la mercancía de las filas');
+  });
+
+  it('L2B-Q1 (b): las filas incluyen reembolsados y contracargos, y dónde va el total de contracargos', () => {
+    expect(detalle()).toContain('Piezas, venta y margen de las filas incluyen los pedidos luego reembolsados y los contracargos');
+    expect(detalle()).toContain('los contracargos no se restan en ninguna fila: su total va en `periodo.ventaNetaContracargoCents`');
+  });
+
+  it('L2B-Q1 (c): sin fechas son los últimos 7 días', () => {
+    expect(detalle()).toContain('Sin fechas, son los últimos 7 días');
+  });
+
   it('solo existen los métodos de la lista: lo demás ⇒ -32601; notificación ⇒ 202; sin id y no notificación ⇒ -32600 SIN ejecutar', async () => {
     for (const m of ['resources/list', 'prompts/list', 'tools/delete', 'logging/setLevel', 'completion/complete', '__proto__', 'constructor']) {
       const r = await handleMcpMessage(msg(m), deps);
