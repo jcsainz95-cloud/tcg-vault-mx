@@ -1209,7 +1209,12 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **PA-1 · Códigos de la bandeja (2026-12-17).** `kind`/`reasonCode`/`evidence` fijados en `API_CONTRACT_PRECIOS_AUTO.md` §C (tabla); se adopta lo de backend, se quita G-4 «≤ 105 % de sueltos» (`g4_size`), `on` no se acepta hasta PA-2, la sombra puede leer TCGCSV público con tope y `shadow_pass` sí sale como fila (la regla no actúa en sombra).
 
 ## §EVIDENCIA-FALLA · Evidencia ilegible y empate (2026-12-23; EVM-S1/S2; contrato `API_CONTRACT_EVIDENCIA_FALLA.md`, PE-16..23; sin migración)
-- **Compra cerrada, venta abierta.** Ilegible con `on` ⇒ no se ofrece precio de compra (dinero que sale y no vuelve); la venta sigue con la fila o la referencia guardada, porque cerrar ahí tumbaría catálogo y pago. Residual aceptado: una pieza sin fila puede salir con un precio mayor que el ancla (la referencia guardada no la lleva si la regla nunca pudo escribirla).
+- **Compra cerrada, venta abierta.** Ilegible con `on` ⇒ no se ofrece precio de compra (dinero que sale y no vuelve); la venta sigue con la fila o la referencia guardada, porque cerrar ahí tumbaría catálogo y pago. «Fila» = fila vigente. Residual aceptado: sin fila vigente se cobra la referencia guardada; con `listado` nunca es menor que con evidencia, con `alto` una `sin_respaldo` puede salir al mid (más barata). Cerrar la venta se descartó: con la fórmula desactualizada sería todo el catálogo.
+- **Bounty apagado, precio a mano no** (PE-16): con referencia `null` el bounty pierde su tope de mercado; el monto a mano es absoluto con o sin evidencia. `sospechosa` sin ancla sigue como hoy (bounty entero, HECHOS «sin mercado»): se pregunta, no se cambia.
+- **Reintento cada hora, no cada tic** (PE-19): mismo estado `failed`, sin estado nuevo; 96 reescrituras completas al día no aportan.
+- **Escritor** (PE-18): no se pide escribir en una transacción abortada ni savepoints; `off`/`shadow` quedan como hoy.
+- **Desempate:** se quitó `cardProductId` (no observable).
+- **Filas aparte, leídas y NO MEDIDAS:** `versions[]` de liga/patrón sin ancla de compra, y se congelan en la solicitud (`buylist.service.ts:2773`); las piezas congeladas cuentan como `skippedCount` (`listing-price.service.ts:776`), así que `formulaTick` (`:1079`) no escribiría la versión de fórmula mientras exista una, con evidencia legible.
 - **El escritor entra en el lote** (PE-18) aunque seguridad no lo listó: si escribe el market al fallar la lectura, la «referencia guardada» deja de ser segura.
 - **El candado no se salta ni libera** (PE-20). Se descartó usar el factor 1.5 para todas las cartas: abriría casos en masa.
 - **Sin correo** (PE-21): el lote no agrega textos; quedan registro, bitácora y corrida `failed`.
