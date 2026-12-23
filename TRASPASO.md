@@ -1543,6 +1543,33 @@ que traer esta rama).
   FALTA LANZAR `qa` de «ventas detalle» (B-1..B-11 contra servidor real + la etiqueta en «Acceso de lectura»): en cuanto
   haya hueco pesado. ⛔ Mientras mide, nadie construye en `lectura2-b`.
   CORRIENDO AHORA (2 pesados): `frontend` GEMELAS (ada530fd0e702fee1) y `seguridad-lead` «ventas detalle».**
+  **· 09:18 UTC del 23, GEMELAS: `frontend` ada530fd0e702fee1 (ya ≈246k: NO reanudar; 36 min) entregó `156edc4d` (14
+  archivos +555/−58; nuevos `TwinHeldNotice.tsx`, `use-held-exit.ts`, `guest-3ds-return.ts`, `use-account-owner.ts`) +
+  `99a5e7bb` (STATUS, 141 líneas; solo cambió su sección). Verificado por mí: copia limpia; nada fuera de `frontend/` +
+  STATUS; tope y censo rc=0; `DESIGN_SYSTEM.md` intacto (10,239 B); `GuestCheckoutView.tsx` 1379 líneas (+1); temporales
+  borrados; leí `guest-3ds-return.ts` (compara `payment_intent` con el registro; no lee el secreto), el cambio de
+  `TrackingPageClient.tsx` (borra de la URL `token`, `payment_intent`, `payment_intent_client_secret` y `redirect_status`)
+  y `use-account-owner.ts`; SUBIDO (remoto `claude/gemelas-invitado` = `99a5e7bb`). Dicho por él: rojo previo 13 de 44
+  vitest y 2 de 2 e2e nuevos; mutaciones rojas: pagar con retenida 3, 3DS sin borrar la entrada 2, `payment_intent` ajeno
+  1, no cerrar al cambiar de usuario 3, borrar todas en el `201` 1; verde `checkout/` + paridad 501/501, `tsc` 0, eslint 0,
+  Playwright simulado 6/6 y 18/18 (×3); servidor real con doble de Stripe: GI-8 3/3, GI-9 2/2 + 2/2, GI-10 3/3 + 3/3,
+  GI-1a 3/3, GI-1b 3/3 y a 9 s 3/3, GI-3 a 360 px 3/3 (barra 75.5), GI-5 dos pestañas 3/3, GI-6 3/3 + 3/3, compra de
+  invitado 3/3 y con cuenta 3/3. NO MEDIDO: Stripe real, 3DS con redirección real, cambio de cuenta con la pantalla
+  SPEI, Safari/Firefox, teléfono real, lector de pantalla, baterías completas. DEJÓ 2 PUNTOS ABIERTOS (al cerrar sesión
+  el invitado ve «ya no está disponible» la pieza apartada por el pedido pendiente de la cuenta —conducta de hoy—; quitar
+  las cartas de un deck retenido deja que su paquete se quite solo con aviso) Y 2 DECISIONES PROPIAS (rehace la vista al
+  salir la cuenta también sin ventana y vacía la caché de consultas; en la vuelta de 3DS borra las entradas que comparten
+  esas piezas).
+  · 09:20 UTC, LANZADOS A LA VEZ: (a) `arquitecto` NUEVO a794049b0d2c19ade sobre `99a5e7bb` para ratificar esos 4 puntos en
+  una frase cada uno (TOPE DEL ANEXO GEMELAS SUBIDO POR MÍ A 8,192 B; mide 7,549; le prohibí compactar); AL VOLVER: medir,
+  leer diff, commitear yo; si no pide cambio de código ⇒ deltas de `qa` y `seguridad-lead` de GEMELAS en cuanto haya
+  hueco (agentes NUEVOS, encargo estrecho: GI-8/9/10, lista con «Quitar», textos, 360 px, regresión; URL de vuelta
+  forjada, secreto en la URL, cambio de sesión, borrado por ids compartidos, `removeQueries`); si pide cambio ⇒ `frontend`
+  NUEVO primero. (b) `qa` NUEVO de «ventas detalle» ae47181a95d495cf2 sobre `807fe632` (carpeta `scratchpad/qa-l2b`,
+  base `/var/tmp/qa-l2b-pg`, puertos 55000-55999): B-1..B-11, caja negra con SQL propio, cuadres, uso real y la etiqueta
+  del panel.
+  CORRIENDO AHORA (2 pesados): `seguridad-lead` (ad1f00241752d30a1, desde 09:04) y `qa` de «ventas detalle»; el arquitecto
+  de GEMELAS es ligero.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
