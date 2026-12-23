@@ -560,6 +560,24 @@ que traer esta rama).
   a6b1e047b8d35c4fa sobre `78584241` (`/var/tmp/qa-folio2-pg`, puertos 58000-58999, carpeta `…/scratchpad/qa-folio2/`).
   FALTA LANZAR cuando haya hueco pesado: delta de `seguridad-lead` de FOLIO (tamaño y tiempo con 3,000 + 3,000, coste de la
   descarga, mutaciones FF-C1, 401/403, sin datos personales) y `frontend` de SPEI. Pesados ahora: `backend` SPEI + `qa` FOLIO.**
+  **· 00:10 UTC (ya 2026-12-23), SPEI-PANTALLA, `backend` a8a9a99fa8fa0a580 ENTREGÓ en `spei-be`: `ee317a7a` (7 archivos,
+  +274/−137: `guest-checkout.service.ts` −53 netas, `spei.templates.ts`, `contacto-recoger.e2e-spec.ts`,
+  `spei-pantalla.e2e-spec.ts`, NUEVO `spei-session-pool.e2e-spec.ts`, `lak-spei.units.spec.ts`, `orders.spei-live.spec.ts`) +
+  `d903431a` (STATUS, 141 líneas). Medido por mí: copia limpia, `spei.service.ts` intacto, `node_modules` y base borrados; avance
+  rápido de la copia de SPEI a `d903431a` (`merge --ff-only claude/spei-be`), tope y censo rc=0. DICHO POR ÉL: SP-22 12/12
+  rojas ⇒ 13/13 verdes; SP-23 1/4 roja (invitado con datos cambiados) ⇒ 4/4 (confirmó que la cuenta no leía Stripe dentro);
+  SP-25 6/6 (el código ya era correcto, rojas solo al mutar); SP-27 1/1; mutaciones 7/7; e2e spei + contacto + invitado 10
+  suites 286/286; unit 12036/12045 (9 rojas por SU entorno: `pii-crypto`, `health.stripe-mode`); `tsc` 0; eslint 0. Pruebas
+  cambiadas: SP-12 (8 casos de `contacto-recoger` pasan de `200` corregido a `409`), SP-14 (corrección antes del pago ⇒ 409;
+  «liquidado ⇒ compra nueva» añadida), SP-15 (retiradas 3 unitarias de `updateLiveContact` y 6 de `sameShipTarget`, función
+  eliminada). CUENTA + SPEI vigente + otra dirección (medido 1/1): la sesión no lleva dirección; `200 reused`, mismo pedido y
+  CLABE, `shippingAddressSnapshot` `null` antes y después; `pickup_lak` ⇒ `422`: sin regla nueva. OJO (leído por él, NO medido,
+  conducta PREVIA y presente en tarjeta): al sustituir un pedido propio de TARJETA, `supersedeOwnOrder` llama a Stripe DENTRO de
+  la transacción ⇒ el mismo riesgo de agotar conexiones que SPS-2 podría existir HOY en producción en los reintentos con
+  tarjeta: pedírselo MEDIR a `seguridad-lead` en el delta de SPEI; si se confirma, lote propio y decírselo al dueño.
+  EN CURSO: `frontend` a34133f5f450045e0 (reanudado) en la copia de SPEI: SP-24, SP-26, SP-28. DESPUÉS: medir, subir a
+  `claude/spei-pantalla`, deltas. La copia `spei-be` y su rama local `claude/spei-be` ya no hacen falta: borrar al cerrar
+  (`git worktree remove /home/user/tcg-vault-mx/.claude/worktrees/spei-be`). Pesados ahora: `qa` FOLIO + `frontend` SPEI.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
