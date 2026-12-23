@@ -2709,3 +2709,11 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   Fila nueva `AJUSTE-LEGADO-SIN-RESPONDER` (NO MEDIDO): el pago no mira un ajuste vivo y el barrido de 7 días rechaza por `adjustmentSentAt`
   solo; se mide en la compuerta de seguridad de M5-POR-PAGAR.
   En la copia `spei-antes` ya hay commits del constructor (`9209f2ff` código, `d0dbad3a` STATUS); su informe aún no llega.
+
+- **16:23 UTC 12-23 — SPEI-ANTES L1 ENTREGADO** (`backend` a8c5dc77501ac0368, ≈163k): `9209f2ff` + STATUS `d0dbad3a`, `30597438`; verificado y
+  SUBIDO (CI corriendo en `30597438`; el commit de código lleva `[skip ci]` por error del constructor, la cabeza no). `arquitecto` NUEVO
+  a62809f141cb5e2d4 ratifica 3 puntos (solo DECISIONES o edición en su sitio; el anexo está en 90/90 líneas). Su commit queda LOCAL
+  hasta que termine el CI (un push cancela la corrida). Luego `qa` (pesada) ∥ `seguridad-lead` (con freno). Fila nueva
+  `CANDADO-G-INTERMITENTE` (devops, en cola): el candado de secretos da rc 0, 1, 0 sobre el mismo árbol.
+  CORRIENDO AHORA: `backend` L2 segunda vuelta ad88d34536c31a790 (pesado), `backend` L5 a3ca530c5599ef549 (con freno), `arquitecto`
+  a62809f141cb5e2d4. HUECOS: al volver el arquitecto, las dos compuertas de SPEI L1. M5-POR-PAGAR (`b8167ae7`) espera hueco.
