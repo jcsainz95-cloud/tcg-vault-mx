@@ -14,10 +14,12 @@ MCP `ventas_detalle` y `GET /api/v1/lectura/ventas-detalle`, ambas por un métod
 |---|---|
 | `preset`, `from`, `to` | los de `ventas`, con su `resolvePeriod` (`sales-period.ts:227`; últimos 7 días, máx. `SALES_MAX_DAYS`) |
 | `tipo`, `texto`, `sinCosto` | como L2 §4 |
-| `orden` | `dia` (def., reciente primero) \| `venta` \| `piezas` (mayor primero) \| `margen` (menor primero, `null` al final). Desempate: `dia` descendente y huella del artículo, **nunca hora ni id de venta** |
+| `orden` | `dia` (def., reciente primero) \| `venta` \| `piezas` (mayor primero) \| `margen` (por `margenCents`, no el de tras reembolso; menor primero, `null` al final). Desempate: `dia` descendente y huella del artículo, **nunca hora ni id de venta** |
 | `limit`, `cursor` | 1-100 (50); opaco como L2 §4, clave derivada propia: cursor de otra herramienta, orden, filtros o fechas ⇒ `400` |
 
 `preset` relativo que cambia de día entre páginas ⇒ `400`.
+
+§0-Q (`transcrita`): `preset`, `tipo`, `sinCosto` clase L; `orden` clase ORDEN. REST ignora un parámetro desconocido, como `inventario` (no es falla); MCP lo rechaza.
 
 **Turno:** comparte con `inventario` **el mismo** (`first-page-turn.ts`; hoy privado, `lectura-inventario.service.ts:53`: pasa a proveedor común), porque también lee mucho y protege el checkout; espera, `429` y `Retry-After` de L2 §6. No llama a `inventario` con el turno tomado (se bloquearía). Lecturas por lotes, sin N+1; MCP ≤ 200 KB, si no `isError` pidiendo `limit` o periodo menor (`lectura-mcp.ts:208`).
 
@@ -34,12 +36,13 @@ Fila: `dia` + identidad de L2 §5 (`tipo, cardId, nombre, numero, set, acabado, 
 | `piezasSinCosto`, `ventaNetaSinCostoCents` | regla «sin costo» de L2 §5 (`hasKnownCost`) y su venta |
 | `margenCents` | `ventaNetaCents − ventaNetaSinCostoCents − costoNetoCents`; ninguna con costo ⇒ `null` |
 | `reembolsoCents` | mercancía neta devuelta **ese día** (§4) |
-| `margenTrasReembolsoCents` | `margenCents − reembolsoCents`; `null` si `margenCents` lo es |
+| `reembolsoSinCostoCents` | parte de `reembolsoCents` de piezas sin costo (§4, `hasKnownCost`) |
+| `margenTrasReembolsoCents` | `(margenCents ?? 0) − (reembolsoCents − reembolsoSinCostoCents)`; `null` solo si `margenCents` es `null` y esa resta es `0` |
 | `quedan`, `apartadas` | **hoy**, `bucketOf` (L2 §2); agotado = `0`. Se repiten por día: no se suman |
 
-**Costo desconocido:** se marca y no entra al margen, porque contarlo como 0 inflaría la ganancia. Capturarlo después corrige días pasados.
+**Costo desconocido:** se marca y no entra al margen, porque contarlo como 0 inflaría la ganancia. Capturarlo después corrige días pasados. Devolver una pieza sin costo no baja el margen: su venta nunca entró.
 
-`totales` = `{piezas, ventaNetaCents, costoNetoCents, ventaNetaSinCostoCents, piezasSinCosto, margenCents, reembolsoCents, margenTrasReembolsoCents}` de todo lo filtrado (mismas reglas de `null`); solo 1.ª página.
+`totales` = `{piezas, ventaNetaCents, costoNetoCents, ventaNetaSinCostoCents, piezasSinCosto, margenCents, reembolsoCents, reembolsoSinCostoCents, margenTrasReembolsoCents}` de todo lo filtrado (mismas reglas de `null`); solo 1.ª página. Σ filas = `totales` en los 9, con `null` como `0`.
 
 ## 4. Reembolsos
 - **Restan en el día del reembolso**, nunca en el de la venta: regla R-3 de `ventas` (`sales-figures.ts:98`), así un periodo cerrado no cambia.
@@ -77,11 +80,12 @@ Nunca: pedido, folio, hora, cliente, comprador invitado/cuenta, destino, código
 - B-8: claves ≡ `lectura-keys.json`; nada de lo prohibido en §6.
 - B-9: 0 escrituras salvo `lastUsedAt`/`AuditLog`; con 5 000 renglones, 1.ª página < 10 s.
 - B-10: 8 peticiones mezcladas con `inventario` ⇒ nunca 2 calculando; `200` o `429`, 0 `5xx`; turno libre tras error.
+- B-11: venta sin costo devuelta el mismo día ⇒ margen y tras `null`; otro día ⇒ fila `piezas:0`, ambos `0`. Fila mixta (ventas 1000 con costo 300 y 500 sin él, ambas devueltas) ⇒ margen 700, `reembolsoSinCostoCents` 500, tras −300. Venta sin costo y devolución `r` con costo en una fila ⇒ `null` y `−r`.
 
 **Ataques (`seguridad-lead`):** llave marketing/JWT/revocada; argumentos extra o repetidos; cursor forjado o cruzado; `texto` hostil; acaparar el turno con periodos máximos; reconstruir un pedido o persona con orden, paginación o filtros; ids en cursor, errores o auditoría.
 
 ## 9. Tareas
-- **backend:** §1-§6, B-1..10, candados de L2 §8.
+- **backend:** §1-§6, B-1..11, candados de L2 §8.
 - **frontend:** `'ventas-detalle'` en `ROUTE_KEYS` (`LecturaAccessSection.tsx:26`), etiqueta es/en y entradilla.
 - **devops:** nada.
 
