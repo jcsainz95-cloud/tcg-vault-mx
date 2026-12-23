@@ -1965,6 +1965,30 @@ que traer esta rama).
   CORRIENDO AHORA (2 pesados): `backend` lote C (af5bde1a13427a99a: diagnóstico de memoria y luego a-b-c) y `qa`
   GEMELAS; más `seguridad-lead` GEMELAS (ligero). EN COLA para el próximo hueco pesado: `qa` + `seguridad-lead` de
   SPEI-TTL-24 (`3c82cbe6`); después las compuertas del lote C.**
+  **· 11:38 UTC del 23, GEMELAS, MICRO-DELTA DE SEGURIDAD: `seguridad-lead` (af564ce541d59fd50, ≈218k; 7 min; pasada
+  ligera) sobre `a3c7d03f` ⇒ SEGURIDAD APROBADO CON CONDICIONES (sin cambio: DEP-1, PR 210) · CALIDAD APROBADO CON
+  OBSERVACIONES; sus veredictos SE EXTIENDEN; 0 hallazgos nuevos; GEM-Q5 y GEM-Q7 cerrados por código y vitest (en
+  navegador lo mide `qa`). STATUS `b50d5c12` VERIFICADO POR MÍ (solo `docs/STATUS.md` +3/−3; 140 líneas; tope y censo
+  rc=0; `scratchpad/sec-gem3` borrada). ⛔ SIN SUBIR A PROPÓSITO: la corrida de CI de `a3c7d03f` es la única medida de
+  vitest y Playwright COMPLETOS de la 3.ª ronda y un push la cancela (medido 11:39: 26 verdes, 19 en curso, 4 rojas
+  = `npm-audit`, `sast-ok`, `trivy-fs`, `trivy-image`, las conocidas de DEP-1, iguales que en `d11c9cc2`). Se sube
+  junto con el STATUS de `qa`, o antes si esa corrida termina. Dicho por él (leído, no en navegador): cada ataque del
+  delta anterior sigue igual (la coincidencia por PI no cambia, solo el orden: `guest-3ds-return.ts:24-27`;
+  `use-account-owner.ts` y `guest-attempts.ts` intactos); el efecto que saca paquetes NO puede quitar uno legítimo por
+  hidratación (un solo estado: `lib/local-store.ts` `useStoredValue`) ni, por las rutas de alta leídas, desde otra
+  pestaña (las cartas se guardan antes que el paquete: `DeckAvailability.tsx:86-92,123-127`); la propagación real
+  entre pestañas queda NO MEDIDA por él (la mide `qa`); `dropBundles` conserva la regla (`drop-bundles.ts:22-35`); un
+  paquete huérfano no se cotiza ni deja pagar ⇒ no hay cobro de un paquete retirado. Mutaciones (de 456): sin
+  `useOrphanBundles` 3 rojas; orden de 3DS invertido 1; sin `keep` 3; soltar con cotización vieja 1. NO MEDIDO:
+  navegador, `next build`, Playwright, pila real.
+  · 11:39 UTC, SPEI-TTL-24: LANZADA `seguridad-lead` NUEVA (ac9d68b0ed87c5869) sobre `3c82cbe6`, como TERCER trabajo con
+  freno propio (jest con 1 worker y solo con carga < 3 y ≥ 5 GB; su Postgres con `ulimit -v 3000000`); carpeta
+  `scratchpad/sec-ttl24`, base `/var/tmp/sec-ttl24-pg`, puertos 57500-57999. Le pedí además: atacar el paso de datos
+  caso por caso en `psql`, si la migración puede tumbar el despliegue, los bordes 24/25/168 h de los recordatorios, y
+  PARA QUÉ sirve el enlace del invitado después de pagar (su vida bajó de 10 a 8 días: si con eso un invitado que ya
+  pagó se queda sin ver su pedido, es hallazgo). FALTA `qa` de SPEI-TTL-24 (cuando se libere un hueco pesado).
+  CORRIENDO AHORA: `backend` lote C (af5bde1a13427a99a, pesado), `qa` GEMELAS (aeff35bb8201fa7a0, pesado) y
+  `seguridad-lead` SPEI-TTL-24 (tercero, con freno).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
