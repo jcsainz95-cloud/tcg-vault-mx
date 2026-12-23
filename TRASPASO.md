@@ -2777,3 +2777,8 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   Corriendo (3): `qa` L2, `qa` SPEI L1 (pesadas), `frontend` M5-POR-PAGAR. Carga 7.78 a las 17:12 UTC ⇒ NO lanzar otro pesado
   hasta que termine una `qa`. CI 17:12 UTC: 211 41 verdes 0 rojas (55 en cola o curso); 212 90 verdes, solo las 4 de DEP-1 rojas
   (la repetición de `home-perf` ya no está roja), 3 en curso; L2 33 verdes 0 rojas; SPEI 29 verdes y las 4 de DEP-1.
+- 17:18 UTC: §AJUSTE-LEGADO diseñado y subido (`f2f4e9e9`, `claude/ajuste-legado`, 0 corridas). Construye `backend` cuando cierren las
+  compuertas de M5-POR-PAGAR. Línea 41 del anexo de M5-POR-PAGAR retocada por el arquitecto y SIN commitear en `m5-por-pagar`
+  (commitearla con `-- docs/API_CONTRACT_M5_POR_PAGAR.md` cuando entregue el `frontend`). Borrador de la PR de L2 REHECHO con la
+  segunda vuelta (`scratchpad/pr/body_evidencia_l2.md`, 60 líneas; copia vieja `.v1.bak`; faltan 4 marcas: calidad ×2, CI y enlaces).
+  Al dueño se le dijo en el chat el caso confirmado del pago con ajuste sin responder (regla de la fila).
