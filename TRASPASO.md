@@ -862,6 +862,38 @@ que traer esta rama).
   · 02:36 UTC: subida también `claude/piso-decks` = `52ea1451` (panel fase 1; el CI corre su vitest completo, compilación y
   e2e: mirar el resultado antes de la fase pesada local; el servidor del piso aún no está en esa rama). Disco 02:36 UTC: 22 GB
   libres, copias 16 GB.**
+  **· 03:02 UTC del 23, §PISO-DECKS SERVIDOR ENTREGADO, VERIFICADO Y UNIDO. `backend` a8f6d90bd516f015c (reanudable, ≈326k:
+  contexto grande) en `piso-be`: `c5c92530` (código, 19 archivos) + `9463e324` (STATUS 130); copia limpia, tope y censo rc=0, sin
+  cambios en `backend/prisma`, `/var/tmp/be-piso-pg` borrado (medido). Leí los cambios fuera de los sitios previstos:
+  `catalog.service.ts` solo recibe un cliente de transacción opcional; tres pruebas de candado REGISTRAN las puertas nuevas con su
+  porqué (`dyn.listing-price.spec.ts`, `iva-derivacion-cableada.spec.ts`, `dyn-listing-price-dials.e2e-spec.ts` con testigo
+  nuevo), no las aflojan. Dicho por él: rojo al reintroducir defectos y verde después PD-1 3/3, PD-2 1/1, PD-3 3/3, PD-4 2/2,
+  PD-5 2/2, PD-6 1/1, PD-7 1/1, PD-8 1/1, PD-9 3/3; integración nueva 18/18, unitarias nuevas 15/15; integración del área
+  598/599 en 55 suites (la roja `ids-stamped-ingest` falla igual en `2c8fa0e1` EN SU ENTORNO; en CI esa base está verde);
+  unitarias 12007/12010 y los 3 censos actualizados 62/62; `tsc` y eslint limpios. Respuesta de `GET`/`PUT
+  /admin/pricing/decks-floor`: `{ floorCents, generalFloorShownCents, cardCount, deckCount, lastGoodAt }`; inválido 422
+  `VALIDATION_ERROR` `details.field=floorCents`; 403 sin `super_admin`. COTIZAR→PAGAR (leído por él, cuenta; invitado no línea
+  por línea): se cobra el precio vigente al crear la sesión (`orders.service.ts:1900`); un pedido pendiente propio reusado con
+  el mismo carrito (`:1924`) cobra su precio congelado aunque sea menor al piso. NO MEDIDO: e2e completa, navegador, dos
+  instancias, coste del primer reprecio con datos reales.
+  UNIÓN MÍA sin conflicto: copia `piso-decks` = `b3eb9f05` (`merge --no-edit claude/piso-be`; STATUS 129 con las dos secciones;
+  tope y censo rc=0; SIN SUBIR: el remoto `claude/piso-decks` sigue en `52ea1451`).
+  `arquitecto` a63ad50366c2fa59b RESOLVIENDO en `piso-decks` (tope del anexo tras la enmienda: 11,264 B): F1 textos que faltan
+  en §5, F2 «Aplica a…» con piso 0, B1 `lastGoodAt` frente a PD-5, B2 fila congelada por §PRECIO-EVIDENCIA que no baja con dial
+  0, B3 el orden por precio usa `L` (pieza hasta ~4 % sobre MX$23 puede salir antes que una al piso), B4 `override` al subir el
+  mínimo del freno, B5 cotizar→pagar y pedido pendiente reusado, B6 bitácora al crear/editar deck, B7 cron al minuto 17.
+  AL VOLVER: `wc -c`, `check-doc-size`, leer su diff entero, commitearlo yo; si pide cambios de código ⇒ `backend`/`frontend`;
+  después fase pesada de `frontend` (a186fab643a9d6e74) y compuertas `qa` ∥ `seguridad-lead`.
+  · 03:02 UTC, CI: EL AVISO EXTERNO DE `domutils` AHORA DA 4 ROJOS, NO 2. Medido 02:59 UTC en las ramas subidas a las 02:36
+  (`claude/piso-decks` `52ea1451`, `claude/lectura2-b` `fddd1b40`): `npm-audit`, `sast-ok`, `trivy-fs` y `trivy-image`. Causa
+  leída en el log de `trivy-fs` (job 158239591063): CVE-2026-145164 y CVE-2026-145165 en `domutils` 3.2.2 de
+  `backend/package-lock.json` (arreglado en 4.1.0): la base de Trivy recibió el aviso entre las 02:22 UTC (`a2233706` aún daba
+  solo 2 rojos) y las 02:36. LA #210 LO CUBRE (medido: `4abe4da2` trae `domutils` 4.1.2; `2c8fa0e1` trae 3.2.2). La #209 se ve
+  verde porque su corrida es anterior al aviso: una corrida nueva de su cabeza saldría roja en esas 4 ⇒ recomendar al dueño
+  publicar PRIMERO la #210. Toda rama mostrará esos 4 rojos hasta fusionar `production` con la #210.
+  · `measurement-e2e (on)` rojo en `claude/lectura2-b` `fddd1b40` (commit de SOLO dos `.md`): 5.º fallo de la clase (2) de
+  `E2E-MED-LOAD`: `measurement-on.spec.ts:768` (es), `page.goto` agota 60 s; el gemelo en inglés pasó en 6.2 s (job
+  158239567875). Sin re-run: la rama recibirá commits.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
