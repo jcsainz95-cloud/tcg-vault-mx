@@ -66,6 +66,8 @@ export const FUSE_MIN_SAMPLE = 20;
 export const TOP_CHANGES = 10;
 const CACHE_TTL_MS = 30_000;
 const UPSERT_CHUNK = 500;
+/** Ids por sentencia en las lecturas de `infoFor`: el tamaño del SQL no depende del número de pares pedidos. */
+const INFO_CHUNK = 500;
 
 /** Candados consultivos de Postgres (censo PS-132: constante con nombre, valores distintos entre sí). */
 export const PRICE_EVIDENCE_PERSIST_LOCK_KEY = 91_140_001;
@@ -937,24 +939,40 @@ export class PriceEvidenceService {
       } else if (!need.some((n) => n.cardId === p.cardId && n.finish === p.finish)) need.push(p);
     }
     if (need.length > 0) {
-      const rows = await this.prisma.priceEvidence.findMany({
-        where: { OR: need.map((n) => ({ finish: n.finish, cardProduct: { cardId: n.cardId, kind: { not: 'variant' as const } } })), verdict: { in: ['sin_respaldo', 'sin_verificar', 'sospechosa'] } },
-        select: { finish: true, verdict: true, midUsdCents: true, marketUsdCents: true, buyAnchorUsdCents: true, sellOwnAnchorUsdCents: true, cardProduct: { select: { cardId: true } } },
-      });
+      // ⚠️ Nada de `OR` por par filtrando por la relación: Prisma emite un `JOIN "CardProduct"` POR RAMA y la planificación agota la memoria de
+      // Postgres (600 pares ≈ 2 GB por sesión). Primero los productos (sin `variant`) y después su evidencia, por tandas y solo con columnas propias.
+      const cardIds = [...new Set(need.map((n) => n.cardId))];
+      const cardOf = new Map<string, string>(); // cardProductId → cardId
+      for (let i = 0; i < cardIds.length; i += INFO_CHUNK) {
+        const products = await this.prisma.cardProduct.findMany({
+          where: { cardId: { in: cardIds.slice(i, i + INFO_CHUNK) }, kind: { not: 'variant' } },
+          select: { id: true, cardId: true },
+        });
+        for (const p of products) cardOf.set(p.id, p.cardId);
+      }
+      const productIds = [...cardOf.keys()];
+      const finishes = [...new Set(need.map((n) => n.finish))];
       const found = new Map<string, EvidenceInfo>();
-      for (const r of rows) {
-        const k = `${r.cardProduct.cardId}|${r.finish}`;
-        const cur = found.get(k);
-        const info: EvidenceInfo = {
-          verdict: r.verdict as EvidenceVerdict,
-          midUsdCents: r.midUsdCents,
-          marketUsdCents: r.marketUsdCents,
-          buyAnchorUsdCents: r.buyAnchorUsdCents,
-          sellOwnAnchorUsdCents: r.sellOwnAnchorUsdCents,
-          frozen: r.verdict === 'sospechosa',
-        };
-        // Lado seguro entre productos del mismo acabado: el ancla de compra menor (null = sin oferta gana).
-        if (!cur || info.buyAnchorUsdCents == null || (cur.buyAnchorUsdCents != null && info.buyAnchorUsdCents < cur.buyAnchorUsdCents)) found.set(k, info);
+      for (let i = 0; i < productIds.length; i += INFO_CHUNK) {
+        const rows = await this.prisma.priceEvidence.findMany({
+          where: { cardProductId: { in: productIds.slice(i, i + INFO_CHUNK) }, finish: { in: finishes }, verdict: { in: ['sin_respaldo', 'sin_verificar', 'sospechosa'] } },
+          select: { cardProductId: true, finish: true, verdict: true, midUsdCents: true, marketUsdCents: true, buyAnchorUsdCents: true, sellOwnAnchorUsdCents: true },
+        });
+        // La lectura trae el cruce cartas × acabados pedidos; los pares que nadie pidió se quedan fuera abajo (la llave es carta|acabado).
+        for (const r of rows) {
+          const k = `${cardOf.get(r.cardProductId)}|${r.finish}`;
+          const cur = found.get(k);
+          const info: EvidenceInfo = {
+            verdict: r.verdict as EvidenceVerdict,
+            midUsdCents: r.midUsdCents,
+            marketUsdCents: r.marketUsdCents,
+            buyAnchorUsdCents: r.buyAnchorUsdCents,
+            sellOwnAnchorUsdCents: r.sellOwnAnchorUsdCents,
+            frozen: r.verdict === 'sospechosa',
+          };
+          // Lado seguro entre productos del mismo acabado: el ancla de compra menor (null = sin oferta gana).
+          if (!cur || info.buyAnchorUsdCents == null || (cur.buyAnchorUsdCents != null && info.buyAnchorUsdCents < cur.buyAnchorUsdCents)) found.set(k, info);
+        }
       }
       for (const n of need) {
         const k = `${n.cardId}|${n.finish}`;
