@@ -66,3 +66,37 @@ const getSnapshot = () => notice;
 export function useUnavailableNotice(): UnavailableCartItemDTO[] {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
+
+/**
+ * La poda la ve el carrito COMPARTIDO, pero el aviso vive en cada pestaña. Quien poda lo anuncia ANTES de podar, para
+ * que la otra pestaña con esas piezas también lo diga (`API_CONTRACT_GEMELAS.md` GI-5: medido, 2 de 5 quedaban con el
+ * carrito vacío y sin explicación). Solo viajan id y nombre de carta.
+ */
+const PRUNED_KEY = 'tcg.guestPruned';
+
+export function announcePruned(items: UnavailableCartItemDTO[]) {
+  try {
+    const payload = items.map(({ inventoryItemId, cardName }) => ({ inventoryItemId, cardName }));
+    window.localStorage.setItem(PRUNED_KEY, JSON.stringify({ at: `${Date.now()}-${Math.random()}`, items: payload }));
+  } catch {
+    /* sin almacenamiento: cada pestaña avisa solo de lo que ella poda */
+  }
+}
+
+/** Lo que otra pestaña acaba de podar. Mal formado ⇒ se ignora. */
+export function subscribePruned(listener: (items: UnavailableCartItemDTO[]) => void): () => void {
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== PRUNED_KEY || !e.newValue) return;
+    try {
+      const items = (JSON.parse(e.newValue) as { items?: unknown }).items;
+      if (!Array.isArray(items)) return;
+      listener(
+        items.filter((i): i is UnavailableCartItemDTO => typeof i?.inventoryItemId === 'string' && (i.cardName === null || typeof i.cardName === 'string')),
+      );
+    } catch {
+      /* ignorar */
+    }
+  };
+  window.addEventListener('storage', onStorage);
+  return () => window.removeEventListener('storage', onStorage);
+}

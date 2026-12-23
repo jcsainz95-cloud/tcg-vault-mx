@@ -110,6 +110,8 @@ export function CheckoutView() {
   // debe sobrevivir tanto al vaciado del carrito como a que el reclamo cree la sesión.
   const [guestPaid, setGuestPaid] = useState(false);
   const [paid, setPaid] = useState(false);
+  // `API_CONTRACT_GEMELAS.md` §3: con la ventana de tarjeta abierta (aquí o en la vista de invitado) no se cambia de vista.
+  const [guestWindow, setGuestWindow] = useState(false);
   const [creating, setCreating] = useState(false);
   const [session, setSession] = useState<CheckoutSessionResponse | null>(null);
   /**
@@ -244,7 +246,8 @@ export function CheckoutView() {
   }
 
   // §AC (carrito v3): vacío ⇔ sin piezas, sin accesorios y sin paquete (un deck sin paquete no cuenta).
-  if (cart.isEmpty && !paid && !guestPaid) {
+  const accountWindow = !!session?.stripe?.clientSecret && session.payment?.kind !== 'spei';
+  if (cart.isEmpty && !paid && !guestPaid && !guestWindow && !accountWindow) {
     // Carrito vacío — incluido el caso "todo el carrito murió": EmptyState + aviso,
     // NUNCA la pantalla de error genérico ni un botón de reintentar (contrato §4).
     return (
@@ -271,7 +274,7 @@ export function CheckoutView() {
   // Sin sesión → checkout de invitado, en la misma ruta (criterio 45/46). Mientras la
   // sesión no está resuelta (`ready=false`, SSR y primer render) no se pinta ninguna de las
   // dos naturalezas, para no hacer parpadear el flujo equivocado.
-  if (!ready && !guestPaid) {
+  if (!ready && !guestPaid && !guestWindow && !accountWindow) {
     return (
       <div className="gutter py-14" aria-busy="true">
         <p className="font-mono text-sm text-muted">{tc('loading')}</p>
@@ -280,9 +283,10 @@ export function CheckoutView() {
   }
   // `guestPaid` manda sobre la sesión: si el invitado crea cuenta desde el reclamo
   // post-compra, la confirmación NO se desmonta a media conversión (criterios 49/54).
-  if (guestPaid || !isAuthenticated) {
+  if (guestPaid || guestWindow || (!isAuthenticated && !accountWindow)) {
     return (
       <GuestCheckoutView
+        onPaymentWindow={setGuestWindow}
         onPaid={() => setGuestPaid(true)}
         onAccountReady={({ fromVaultUpsell }) => setVaultUpsellDone(fromVaultUpsell)}
       />
@@ -668,7 +672,8 @@ export function CheckoutView() {
         clientSecret={session?.stripe?.clientSecret ?? null}
         returnUrl={`${typeof window !== 'undefined' ? window.location.origin : ''}/${locale}/orders`}
         title={t('payTitle')}
-        amountLabel={data ? formatMoneyCents(data.breakdown.totalCents, locale) : undefined}
+        // La ventana es la foto del pedido: enseña lo que Stripe cobra, aunque el carrito cambie en otra pestaña.
+        amountLabel={session ? formatMoneyCents(session.breakdown.totalCents, locale) : undefined}
         // Paquete A (5): correo de la cuenta y nombre solo si lo escribió el cliente (`nameSource`, v1.67).
         billingDetails={{ email: user?.email, name: user && user.nameSource !== 'derived' ? user.name : undefined }}
         onConfirmed={onConfirmed}
