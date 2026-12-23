@@ -846,6 +846,22 @@ que traer esta rama).
   `arquitecto` a3421f748881ac36b: anexo NUEVO `docs/API_CONTRACT_LECTURA_2B.md` (tope mío 8,192 B) + fila B de
   `API_CONTRACT_LECTURA_2.md` §10 como puntero sin crecer (13,486 B). AL VOLVER: `wc -c`, `check-doc-size`, leer su diff
   entero y commitearlo yo. Se construye cuando haya hueco pesado; se publica después del lote A.**
+  **· 02:36 UTC del 23, CONTRATO DEL LOTE B LISTO Y COMMITEADO POR MÍ: copia `lectura2-b` = `fddd1b40` = remoto
+  `claude/lectura2-b` (subido; su CI mostrará los 2 rojos del aviso). `docs/API_CONTRACT_LECTURA_2B.md` 8,145 B / 92 líneas
+  (tope 8,192); `API_CONTRACT_LECTURA_2.md` 13,289 B (fila B = puntero); `check-doc-size` rc=0; lo leí entero y comprobé con
+  `git grep` que existen los nombres que cita (`groupKeyOf` `lectura-inventario.ts:158`, `FirstPageTurn`
+  `lectura-inventario.service.ts:53`, `resolvePeriod` `sales-period.ts:227`, `SALES_MAX_DAYS` = 366, `allocateByWeight`,
+  `hasKnownCost`, `refundRowsInPeriod` `pnl-core.ts:258`, `ROUTE_KEYS` `LecturaAccessSection.tsx:26`, versión MCP `1.1.0`).
+  DECIDE: una fila por día × artículo idéntico (cartas, gradeadas, sellado; accesorios solo en la suma); centavos MXN sin IVA;
+  costo desconocido se marca y no entra al margen; el reembolso resta el día en que se devuelve; `quedan`/`apartadas` de hoy;
+  cuadres al centavo con `ventas` y `finanzas` (§5.1-5); sin pedido, hora, cliente ni descuento; turno compartido con
+  `inventario`; criterios B-1…B-10. PREGUNTAS AL DUEÑO (no frenan; valen por defecto): P1 sellado por fila y accesorios solo
+  sumados; P2 la devolución resta el día que se devuelve; P3 se muestra el día con una sola carta vendida; P4 venta y costo sin
+  IVA. NO MEDIDO por `arquitecto`: nada ejecutado (cuadres ni rendimiento). CONSTRUCCIÓN: `backend` (pesado) + `frontend`
+  (una clave en `ROUTE_KEYS`, etiqueta y entradilla) en el mismo turno, cuando haya hueco; después `qa` ∥ `seguridad-lead`.
+  · 02:36 UTC: subida también `claude/piso-decks` = `52ea1451` (panel fase 1; el CI corre su vitest completo, compilación y
+  e2e: mirar el resultado antes de la fase pesada local; el servidor del piso aún no está en esa rama). Disco 02:36 UTC: 22 GB
+  libres, copias 16 GB.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
