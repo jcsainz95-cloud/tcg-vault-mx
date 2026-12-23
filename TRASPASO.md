@@ -1880,7 +1880,7 @@ que traer esta rama).
   de `qa` en este archivo; corregí dos frases mías que no coincidían con lo medido y añadí dos límites que faltaban
   (riesgo aceptado: la dirección de regreso del banco queda en el historial del navegador del invitado; GEM-S3, GEM-S2
   y el botón de transferencia a 360 px). Quedan 3 [PENDIENTE]: lo que deje la 3.ª ronda en límites, y su comprobación
-  por seguridad y por calidad. (2) `body_lectura2_c.md` NUEVO (59 líneas): partes estables escritas desde el contrato
+  por seguridad y por calidad. (2) `body_lectura2_c.md` NUEVO (63 líneas, medido con `wc -l`): partes estables escritas desde el contrato
   (leído entero); quedan [PENDIENTE]: confirmar que tienda y panel no cambian, la cifra de C-8, bajos, «No medido» y
   las dos revisiones. (3) `body_spei_ttl_24.md` (47 líneas; ese es el nombre del archivo): quedan bajos, «No medido» y
   las dos revisiones. En él NO prometo corregir nada en producción: si tras publicar la tienda respondiera 72, se le
