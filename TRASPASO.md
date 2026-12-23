@@ -1799,6 +1799,22 @@ que traer esta rama).
   FALTA LANZAR: `backend` del lote C (cuando termine el de SPEI-TTL-24: máximo 2 pesados).
   CORRIENDO AHORA: `backend` SPEI-TTL-24 (a6fc25f4d02720167, pesado, desde 10:33), `frontend` GEMELAS 3.ª ronda
   (pesado) y `frontend` lote C (ligero).**
+  **· 10:46 UTC del 23, LOTE C, FASE LIGERA DE TIENDA HECHA: `frontend` (a87eeeb9b61804ffc, ≈43k; 2 min): `498e27f2`
+  (`'demanda'` en `ROUTE_KEYS`, etiqueta y entradilla es/en, prueba; 4 archivos +34/−5) + `5335769c` (STATUS, 130
+  líneas). VERIFICADO POR MÍ: copia limpia; nada fuera de `frontend/` + STATUS; tope y censo rc=0; `node_modules`
+  borrados; `LecturaAccessSection.tsx:26` ya incluye `'demanda'`. SUBIDO: remoto `claude/lectura2-c` = `5335769c`.
+  Dicho por él: rojas previas 2/65; verde `LecturaAccessSection.test` + paridad 65/65; `tsc` 0; eslint de lo tocado 0.
+  Textos: etiqueta «Demanda sin stock» / «Demand without stock»; la entradilla añade «También la demanda sin stock:
+  cartas agotadas que tus clientes guardan en su lista de deseos o buscan; de las guardadas, además, el precio de
+  mercado y el precio de compra de hoy.» y cambia «No ve datos de clientes» por «No ve datos personales de clientes…:
+  de las búsquedas solo recibe cartas del catálogo y conteos; lo que alguien escribió y no es una carta no se muestra,
+  solo se cuenta.» (más exacto: ahora sí ve conteos de deseos y búsquedas). NO MEDIDO: `next build`, Playwright,
+  vitest completo, entradilla a 390 px (lo cubre `qa`).
+  FALTA: `backend` del lote C (al liberarse un hueco pesado; carpeta `scratchpad/be-l2c`, base `/var/tmp/be-l2c-pg`,
+  puertos 55000-55999; molde = lote B `05d1c773` + `198e826a` + `46e80939`; C-1..C-8 y C-10; `readOnly` por
+  `catalog.service.ts:808,820,835,847` → `listing-price.service.ts:935,954` sin cambiar a los demás llamadores).
+  CORRIENDO AHORA (2 pesados): `backend` SPEI-TTL-24 (a6fc25f4d02720167, desde 10:33) y `frontend` GEMELAS 3.ª ronda
+  (a5ce5a69ef12d1990, desde 10:45).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
