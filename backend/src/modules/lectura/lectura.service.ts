@@ -1,8 +1,8 @@
 /**
  * lectura.service.ts — 🔒 §LECTURA (API_CONTRACT_LECTURA §2). Solo LLAMA a los servicios del panel (⛔ ninguna fórmula nueva):
  * `SalesAnalyticsService.report` (ventas y más vendido), `AdminService.pnlReport` + `FixedCostsService.breakdown` (finanzas),
- * `LecturaInventarioService` (inventario, §LECTURA-2), `LecturaVentasDetalleService` (ventas por carta, §LECTURA-2 lote B)
- * y `LecturaDemandaService` (demanda sin stock, §LECTURA-2 lote C).
+ * `LecturaInventarioService` (inventario, §LECTURA-2), `LecturaVentasDetalleService` (ventas por carta, §LECTURA-2 lote B),
+ * `LecturaDemandaService` (demanda sin stock, §LECTURA-2 lote C) y `LecturaComprasService` (compras a clientes, lote D).
  * Cada lectura exitosa deja `lectura.read` en `AuditLog` (tokenId, ruta, periodo, filas, ip); ⛔ nunca el claro, el hash ni la cabecera.
  */
 import { Injectable } from '@nestjs/common';
@@ -21,6 +21,7 @@ import { LecturaVentasDetalleService } from './lectura-ventas-detalle.service';
 import { parseVentasDetalleQuery, type VentasDetalleRawQuery } from './lectura-ventas-detalle';
 import { LecturaDemandaService } from './lectura-demanda.service';
 import type { DemandaRawQuery } from './lectura-demanda';
+import { LecturaComprasService } from './lectura-compras.service';
 import { toMexicoCityDateKey } from '../../common/business-days';
 
 export interface LecturaReadCtx {
@@ -40,6 +41,7 @@ export class LecturaService {
     private readonly stock: LecturaInventarioService,
     private readonly detail: LecturaVentasDetalleService,
     private readonly demand: LecturaDemandaService,
+    private readonly buyIns: LecturaComprasService,
   ) {}
 
   private async record(ctx: LecturaReadCtx, route: string, period: string, rows: number): Promise<void> {
@@ -101,6 +103,13 @@ export class LecturaService {
   async demanda(q: DemandaRawQuery, ctx: LecturaReadCtx, now = new Date()) {
     const out = await this.demand.build(q, now);
     await this.record(ctx, 'demanda', toMexicoCityDateKey(now), out.filas.length);
+    return out;
+  }
+
+  /** `GET /lectura/compras` (§LECTURA-2 lote D): solicitudes de venta agregadas; `period` = día de México, `rows` = grupos. */
+  async compras(ctx: LecturaReadCtx, now = new Date()) {
+    const out = await this.buyIns.build(now);
+    await this.record(ctx, 'compras', toMexicoCityDateKey(now), out.grupos.length);
     return out;
   }
 }
