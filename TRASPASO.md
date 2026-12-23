@@ -2903,3 +2903,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 22:12 UTC: AGENTES VIVOS (4, tope): `devops` candado a65d9b488a160588e, `backend` L3 R11 a33d90771a579ade9, `backend` ajustes a5e835b3d34974c1a (reanudado, pasos 3-7),
   `frontend` E-10 a7a800dd0a05b36d1. Arquitecto de ajustes aaeaf997d1912c6f9 ≈213k: NO reanudar. `claude/ajuste-legado` = `b86536cb` (subida, sin CI: cabezas con `[skip ci]`).
   213 sigue abierta y `clean` (22:12). Al terminar el `backend` de L3: compuertas de L3 (prioridad) aunque haya que esperar a que cierre E-10 o el candado.
+- 22:13 UTC: 212 y 214 con CI 103/103 en sus cabezas pero `dirty` por `docs/STATUS.md`; se unen tras la 213 (fila M5-VIVAS). 213 abierta y `clean` (22:12).
