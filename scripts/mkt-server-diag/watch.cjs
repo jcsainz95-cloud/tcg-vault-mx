@@ -8,13 +8,14 @@
  * Disparos: petición abierta > ABIERTA_S · latido parado > LATIDO_S · silencio > SILENCIO_S.
  * ⛔ No lee cmdline ni environ de ningún proceso.
  *
- *     node watch.cjs <carpeta que se sube> <carpeta cruda> <puerto>
+ *     node watch.cjs <carpeta que se sube> <carpeta cruda> <puerto> [más puertos para `ss`…]
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const [dir, crudo, puerto] = process.argv.slice(2);
+const [dir, crudo, ...puertos] = process.argv.slice(2);
+const de = new Set(puertos.map(Number));
 const num = (v, d) => (Number(v) > 0 ? Number(v) : d);
 const ABIERTA_S = num(process.env.MKT_DIAG_STALL_OPEN_S, 20);
 const LATIDO_S = num(process.env.MKT_DIAG_STALL_HB_S, 10);
@@ -24,6 +25,8 @@ const MAX_FOTOS = 8;
 
 const log = path.join(dir, 'requests.ndjson');
 const abiertas = new Map();
+const salientes = new Map();
+let vivos = null;
 let leido = 0;
 let resto = '';
 let pid = null;
@@ -62,11 +65,17 @@ function leeRegistro() {
       informe = o.informe === true;
       ultimoLatido = t;
       abiertas.clear();
+      salientes.clear();
     } else if (o.t === 'latido') ultimoLatido = t;
     else if (o.t === 'req') {
       ultimaPeticion = t;
       abiertas.set(o.id, { id: o.id, c: o.c, m: o.m, p: o.p, desde: o.at });
     } else if (o.t === 'cierre') abiertas.delete(o.id);
+    else if (o.t === 'sockets') vivos = { at: o.at, vivos: o.vivos };
+    else if (o.t === 'sal-inicio') salientes.set(o.s, { s: o.s, via: o.via, destino: o.destino, m: o.m, p: o.p, desde: o.at });
+    else if (o.t === 'sal-enviada' && salientes.has(o.s)) salientes.get(o.s).enviada = true;
+    else if (o.t === 'sal-cabeceras' && salientes.has(o.s)) salientes.get(o.s).status = o.status;
+    else if (o.t === 'sal-fin' || o.t === 'sal-error') salientes.delete(o.s);
   }
 }
 
@@ -125,7 +134,7 @@ function procNet() {
       const c = l.trim().split(/\s+/);
       if (c.length < 5) continue;
       const [local, remoto] = [c[1], c[2]].map((x) => parseInt(x.split(':')[1], 16));
-      if (local !== Number(puerto) && remoto !== Number(puerto)) continue;
+      if (!de.has(local) && !de.has(remoto)) continue;
       const [tx, rx] = c[4].split(':').map((x) => parseInt(x, 16));
       salida.push(`${estados[c[3]] || c[3]} ${rx} ${tx} :${local} :${remoto}`);
     }
@@ -134,13 +143,17 @@ function procNet() {
 }
 
 function sockets() {
-  try {
-    const salida = execFileSync('ss', ['-tanpo'], { encoding: 'utf8', timeout: 5000 }).split('\n');
-    const de = new RegExp(`:${puerto}(\\s|$)`);
-    return [salida[0], ...salida.filter((l) => de.test(l))];
-  } catch {
-    return procNet();
+  const delPuerto = new RegExp(`:(${[...de].join('|')})(\\s|$)`);
+  // Con `-i -O` cada socket trae en su línea los bytes recibidos/enviados según el kernel.
+  for (const args of [['-tanpoiO'], ['-tanpo']]) {
+    try {
+      const salida = execFileSync('ss', args, { encoding: 'utf8', timeout: 5000 }).split('\n');
+      return [salida[0], ...salida.filter((l) => delPuerto.test(l))];
+    } catch {
+      /* `ss` sin esa opción, o sin `ss` */
+    }
   }
+  return procNet();
 }
 
 /** Lista blanca: del informe de Node solo sale esto (nunca entorno, línea de comandos ni red). */
@@ -192,6 +205,8 @@ async function foto(motivos) {
     at: new Date().toISOString(),
     motivos,
     peticionesAbiertas: [...abiertas.values()],
+    salientesAbiertas: [...salientes.values()],
+    socketsDelServidor: vivos,
     loadavg: lee('/proc/loadavg'),
     presion: Object.fromEntries(['cpu', 'memory', 'io'].map((k) => [k, lee(`/proc/pressure/${k}`)])),
     memoria: lineasDe('/proc/meminfo', /^(MemTotal|MemFree|MemAvailable|SwapTotal|SwapFree)/),
@@ -213,6 +228,8 @@ async function tic() {
     if (pid) {
       const viejas = [...abiertas.values()].filter((r) => ahora - Date.parse(r.desde) > ABIERTA_S * 1000);
       if (viejas.length) motivos.push(`${viejas.length} petición(es) abierta(s) > ${ABIERTA_S} s`);
+      const fuera = [...salientes.values()].filter((r) => ahora - Date.parse(r.desde) > ABIERTA_S * 1000);
+      if (fuera.length) motivos.push(`${fuera.length} saliente(s) sin terminar > ${ABIERTA_S} s`);
       if (ahora - ultimoLatido > LATIDO_S * 1000) motivos.push(`latido parado > ${LATIDO_S} s`);
       if (ultimaPeticion && ahora - ultimaPeticion > SILENCIO_S * 1000) motivos.push(`sin peticiones nuevas > ${SILENCIO_S} s`);
     }

@@ -55,9 +55,22 @@ if [ "$MODO" != on ] || [ -z "$DIAG" ]; then
   exit $?
 fi
 
-rm -rf "$DIAG"; mkdir -p "$DIAG"
+# EML-S2: esta carpeta se BORRA. Solo una ruta absoluta, fuera del repo, y vacía/inexistente o creada
+# por este guion (marcador oculto, que upload-artifact no sube).
+MARCA=.mkt-diag-propia
+no_vale() { echo "::error title=MKT_SERVER_DIAG_DIR no vale::$1 No se ha borrado nada."; exit 2; }
+[[ "$DIAG" == /* ]] || no_vale "debe ser una ruta absoluta."
+[ ! -L "$DIAG" ] || no_vale "es un enlace simbólico."
+DIAG="$(realpath -m -- "$DIAG")"; REPO="$(realpath -- "$ROOT_DIR")"
+case "$DIAG/" in "$REPO"/*) no_vale "está dentro del repositorio." ;; esac
+case "$REPO/" in "${DIAG%/}"/*) no_vale "contiene al repositorio." ;; esac
+if [ -e "$DIAG" ]; then
+  [ -d "$DIAG" ] || no_vale "existe y no es una carpeta."
+  [ -f "$DIAG/$MARCA" ] || [ -z "$(ls -A -- "$DIAG")" ] || no_vale "tiene contenido que este guion no creó."
+fi
+rm -rf -- "$DIAG"; mkdir -p -- "$DIAG"; : > "$DIAG/$MARCA"
 CRUDO="$(mktemp -d -t mkt-diag-crudo-XXXXXX)"   # informes de Node sin filtrar: nunca se suben
-node "$ROOT_DIR/scripts/mkt-server-diag/watch.cjs" "$DIAG" "$CRUDO" "${E2E_MKT_ON_PORT:-3007}" &
+node "$ROOT_DIR/scripts/mkt-server-diag/watch.cjs" "$DIAG" "$CRUDO" "${E2E_MKT_ON_PORT:-3007}" "${E2E_MKT_ON_API_PORT:-3017}" &
 VIGIA=$!
 trap 'kill "$VIGIA" 2>/dev/null; rm -rf "$CRUDO"' EXIT
 
@@ -67,12 +80,17 @@ NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--require=$ROOT_DIR/scripts/mkt-ser
 rc=$?
 
 kill "$VIGIA" 2>/dev/null; wait "$VIGIA" 2>/dev/null
+# En verde la carpeta se borra: esta línea es lo único que dice que el gancho siguió enganchado.
+cuenta() { grep -c "\"t\":\"$1\"" "$DIAG/requests.ndjson" 2>/dev/null || true; }
+NREQ="$(cuenta req)"; NSAL="$(cuenta sal-inicio)"
+NFOTOS="$(find "$DIAG" -name 'snapshot-??.json' | wc -l)"
+echo "[mkt-diag] ${NREQ:-0} peticiones, ${NSAL:-0} salientes, $NFOTOS fotos"
+[ "${NREQ:-0}" -gt 0 ] \
+  || echo "::warning title=E2E-MED-LOAD sin registro::el servidor no registró ninguna petición (¿no llegó a arrancar o el gancho dejó de engancharse?)."
 if [ "$rc" -eq 0 ] && [ "${MKT_SERVER_DIAG_KEEP:-}" != 1 ]; then
   rm -rf "$DIAG"
   exit 0
 fi
 { echo "rc=$rc"; date -u +%FT%TZ; echo "loadavg: $(cat /proc/loadavg)"; grep -E '^Mem(Total|Available)' /proc/meminfo; } > "$DIAG/final.txt"
-grep -q '"t":"start"' "$DIAG/requests.ndjson" 2>/dev/null \
-  || echo "::warning title=E2E-MED-LOAD sin registro::el servidor no dejó requests.ndjson (¿no llegó a arrancar o el gancho dejó de engancharse?)."
 if ! "$ROOT_DIR/scripts/check-mkt-diag-artifact.sh" "$DIAG"; then rm -rf "$DIAG"; fi
 exit "$rc"
