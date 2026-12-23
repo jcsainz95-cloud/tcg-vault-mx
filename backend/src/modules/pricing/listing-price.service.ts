@@ -924,10 +924,13 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     }
   }
 
-  /** §EVIDENCIA-L3 R2 — solo `P`, los diales, la corrida y la fecha; misma guarda `computedAt` que `writeRow`. */
+  /**
+   * §EVIDENCIA-L3 R2 — solo `P`, los diales, la corrida y la fecha; misma guarda `computedAt` que `writeRow`. A44: como es una escritura PARCIAL,
+   * exige además la base y el mínimo con los que se calculó `P`; si otro escritor los cambió entre leer y escribir, 0 filas (nunca su base con este `P`).
+   */
   private async writeConserved(tx: Prisma.TransactionClient, row: ListingPrice, runId: string, computedAt: Date): Promise<void> {
     await tx.listingPrice.updateMany({
-      where: { inventoryItemId: row.inventoryItemId, computedAt: { lte: computedAt } },
+      where: { inventoryItemId: row.inventoryItemId, computedAt: { lte: computedAt }, listPriceCents: row.listPriceCents, fixedDisplayCents: row.fixedDisplayCents },
       data: { unitPriceCents: row.unitPriceCents, ivaRatePct: row.ivaRatePct, ivaTransferPct: row.ivaTransferPct, runId, computedAt },
     });
   }

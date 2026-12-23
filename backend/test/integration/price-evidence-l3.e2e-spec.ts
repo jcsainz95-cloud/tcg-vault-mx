@@ -771,4 +771,40 @@ describe('E2E — §EVIDENCIA-L3: piezas conservadas, cambio de fórmula y preci
       await dropOrder(id, held.orderId);
     }
   });
+
+  // ───────────────────────────── A44 la escritura de la conservada exige lo leído ─────────────────────────────
+
+  /** Corre `daily` sobre la pieza y, ENTRE que el escritor lee su fila y la escribe, otro escritor (otra conexión) hace `between`. */
+  async function runWithWriterInBetween(id: string, between: () => Promise<unknown>) {
+    const read = lp.rowsFor.bind(lp);
+    let done = false;
+    const spy = jest.spyOn(lp, 'rowsFor').mockImplementation(async (ids, db) => {
+      const rows = await read(ids, db);
+      if (!done && db != null && rows.has(id)) {
+        done = true;
+        await between();
+      }
+      return rows;
+    });
+    try {
+      const r = await run([id], 'daily');
+      expect(done).toBe(true);
+      return r;
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it.each([
+    ['la base', { listPriceCents: 80_000, unitPriceCents: 97_000 }],
+    ['el mínimo', { fixedDisplayCents: MIN_P, unitPriceCents: MIN_P }],
+  ] as const)('A44 entre leer y escribir cambia %s de la conservada ⇒ 0 filas: la fila queda como la dejó el otro escritor', async (_what, change) => {
+    const w = await pair();
+    await setting('stripe_fee_pct', 0.05);
+    let left: unknown;
+    await runWithWriterInBetween(w.conserved, async () => {
+      left = await h.prisma.listingPrice.update({ where: { inventoryItemId: w.conserved }, data: change });
+    });
+    expect(await row(w.conserved)).toEqual(left);
+  });
 });
