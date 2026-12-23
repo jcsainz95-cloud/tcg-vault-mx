@@ -119,10 +119,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · §SPEI-PANTALLA 3.ª ronda (SP-29, 30, 31; SPQ-CAL2) · `6c987c53`, rama `claude/spei-be`, sin push · pendiente qa + seguridad-lead
-- Cerrados: SPQ-7 (SP-29, `spei.service.ts` `blockForResponse`: todo bloque `payment` fija lo que falta al responder), SPS-4 (SP-30: vencido sin bloque ni llamada a Stripe), SP-31 backend (buzón en los correos pendiente, recordatorio y parcial), SPQ-CAL2. Sin migración. La ronda anterior (SPS-1, 2, 3; SPQ-9) sigue en pie.
-- Medido: rojo previo 14/14 (5 e2e + 9 unit) y 14/14 verde; 11 suites e2e spei/bóveda/contacto/invitado 301 + 2 saltadas; unit payments, orders, mail y área 429/429; tsc 0; eslint de lo tocado 0.
-- Abierto: el correo recordatorio dice «lo que falta» según Stripe, sin el tope del pedido (`spei.service.ts`, job de recordatorio; SP-29 solo cubre el bloque `payment`). NO MEDIDO: Stripe real; batería e2e completa (CI).
+## Backend (backend) — 2026-12-23 · POOL-T1 (`API_CONTRACT_POOL_T1.md`) · `02b190d2`, rama `claude/pool-t1`, sin push · pendiente qa + seguridad-lead
+- Hecho: ninguna espera a Stripe ni al PI ajeno con la transacción abierta (`orders/close-before-supersede.ts`; `supersedeOwnOrder` y las dos `session`). Sin migración ni cambio de API. §SPEI-PANTALLA 3.ª ronda (SP-29/30/31) va debajo, en esta base.
+- Medido (PG/Redis propios, Stripe doble): `pool-t1-supersede` 24/24 (2/2 corridas); sin el arreglo 14 rojas de 24, las otras 10 (conducta que ya existía) caen con mutantes; mutantes 11/11. 59 suites e2e de checkout 1116/1116; unit 12055/12055; tsc 0; eslint 0.
+- Abierto (arquitecto): PT-2 pide 200/201 para «un invitado ×5», pero salen 201 + 4×`409 ITEM_UNAVAILABLE` (su token señala al pedido viejo), igual que antes del arreglo. Otras llamadas a Stripe en transacción, sin tocar: `spei.service.ts:413` y `:553` (saldo del Customer).
+- NO MEDIDO: Stripe real (incl. cancelar dos veces a la vez o confirmar un PI cancelado), `connection_limit` de producción, CI.
 
 ## Frontend (frontend) — 2026-12-23 · §CONTACTO lote 1 (`API_CONTRACT_CONTACTO.md` §3) · rama `claude/contacto-lote1`, sin push · pendiente qa + seguridad-lead
 - Tienda: recoger en persona pide el mismo formulario que a domicilio («Tus datos»), manda `shippingAddress` y no cotiza; cambiar de entrega no borra. Rechazos del servidor por `code` y campo (400/422 igual): bajo la casilla y en un aviso con foco «No se cobró nada», con salto al campo (`guest-server-errors.ts`; lee `details.field` y el `details.message[]` del pipe). Motivo de PAGAR por correo sin confirmar ⇒ «Ir a la casilla». Invisibles rechazados en el nombre.
