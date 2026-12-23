@@ -12,8 +12,8 @@ import { chooseNeighborhood } from './utils/address';
  *           · dial `tcg.mock.checkoutPiState=processing` ⇒ `409 PAYMENT_IN_PROGRESS` con bloqueo,
  *             enlace al pedido y «Reintentar en un momento» (que vuelve a llamar)
  *  invitado · el `checkoutToken` va a sessionStorage y el reintento lo manda ⇒ `200 reused`
- *           · sin token (otra pestaña / perdido) la reserva propia es «ajena» ⇒ `ITEM_UNAVAILABLE`
- *             ⇒ la poda de siempre (§4-R.3, R-7)
+ *           · sin token (otra pestaña / perdido) la reserva propia es «ajena» para el servidor: retenida
+ *             mientras este navegador tenga anotado el intento; sin la anotación, la poda de siempre
  *
  * Mock-only, y el motivo está MEDIDO (H-4, QA): contra este stack `POST /checkout/session` responde
  * `503 PAYMENT_PROVIDER_UNAVAILABLE` (sin claves de Stripe) y deja el pedido `failed` sin reserva,
@@ -146,7 +146,7 @@ test.describe('checkout de invitado · el token es la llave del reintento (§4-R
     await fillGuestForm(page);
   });
 
-  test('con token en sessionStorage el reintento REUSA; sin token la reserva propia es «ajena» y se poda', async ({ page }) => {
+  test('con token en sessionStorage el reintento REUSA; sin token queda retenida, y sin anotación se poda', async ({ page }) => {
     await payAndCloseModal(page);
     const stored = await page.evaluate(() => window.sessionStorage.getItem('tcg.guestCheckoutRetry'));
     expect(stored).not.toBeNull();
@@ -164,9 +164,15 @@ test.describe('checkout de invitado · el token es la llave del reintento (§4-R
     await expect(page.getByTestId('own-reservation-active')).toContainText(/reservado a tu nombre/);
     await expect(page.getByTestId('unavailable-notice')).toHaveCount(0);
 
-    // Token perdido (otra pestaña, sesión cerrada ⇒ estado fresco): el quote va sin reclamo, la
-    // reserva propia es «ajena» (R-7) y la poda de siempre actúa desde el primer fetch.
+    // Token perdido (otra pestaña): para el servidor la reserva es «ajena» (R-7), pero este navegador anotó que la
+    // apartó un pago suyo (`API_CONTRACT_GEMELAS.md` §2) ⇒ no se poda y se dice por qué.
     await page.evaluate(() => window.sessionStorage.removeItem('tcg.guestCheckoutRetry'));
+    await page.reload();
+    await expect(page.getByTestId('twin-held')).toBeVisible();
+    await expect(page.getByTestId('unavailable-notice')).toHaveCount(0);
+
+    // Sin esa anotación (otro navegador): la poda de siempre actúa desde el primer fetch.
+    await page.evaluate(() => Object.keys(window.localStorage).filter((k) => k.startsWith('tcg.guestAttempt.')).forEach((k) => window.localStorage.removeItem(k)));
     await page.reload();
     await expect(page.getByTestId('unavailable-notice')).toContainText('ya no está disponible y se quitó de tu carrito');
     await expect(page.getByTestId('own-reservation-active')).toHaveCount(0);

@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { trackGuestOrder } from '@/lib/api';
+import { useCart } from '@/lib/cart';
+import { consumeGuest3dsReturn } from '../(storefront)/checkout/guest-3ds-return';
 import { ApiClientError } from '@/lib/api-client';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
@@ -20,6 +22,9 @@ import { TrackingLinkNeutralState } from './TrackingLinkNeutralState';
  *  3. Se **borra de la URL** con `history.replaceState` para no dejarlo en el historial ni
  *     en el `Referer` al navegar. Nunca se guarda en localStorage ni se loguea.
  *
+ * También es donde vuelve el 3DS del invitado (`API_CONTRACT_GEMELAS.md` §2): se atiende antes de limpiar la URL, y los
+ * parámetros de Stripe (incluido el `client_secret`) se borran de la barra junto con el token.
+ *
  * Estados: skeleton mientras carga · pantalla NEUTRA para cualquier fallo del token
  * (404/410/429 y cualquier otro < 500: un solo mensaje, sin eco del `errorCode`) · reintento
  * genérico solo para fallo de red/servidor.
@@ -31,16 +36,20 @@ export function TrackingPageClient() {
   const [resendRequested, setResendRequested] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date>(() => new Date());
 
+  const { prune, removeAccessory, removeDeckPull } = useCart(); // estables (useCallback sin deps)
+
   useEffect(() => {
     const url = new URL(window.location.href);
+    consumeGuest3dsReturn(url.searchParams, { prune, removeAccessory, removeDeckPull });
     const fromUrl = url.searchParams.get('token');
-    if (fromUrl) {
-      setToken(fromUrl);
-      url.searchParams.delete('token');
+    if (fromUrl) setToken(fromUrl);
+    const sensitive = ['token', 'payment_intent', 'payment_intent_client_secret', 'redirect_status'];
+    if (sensitive.some((key) => url.searchParams.has(key))) {
+      sensitive.forEach((key) => url.searchParams.delete(key));
       window.history.replaceState(null, '', url.pathname + url.search + url.hash);
     }
     setTokenReady(true);
-  }, []);
+  }, [prune, removeAccessory, removeDeckPull]);
 
   const query = useQuery({
     queryKey: ['guest-order-track'],

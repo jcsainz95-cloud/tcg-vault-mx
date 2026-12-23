@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocale, useTranslations } from 'next-intl';
 import { createCheckoutSession, getCheckoutQuote, getPublicShippingRule } from '@/lib/api';
@@ -23,6 +23,8 @@ import { StripePaymentModal } from '@/components/domain/StripePaymentModal';
 import { trackAddPaymentInfo, trackBeginCheckout, trackPurchase } from '@/lib/measurement/ecommerce';
 import { EmailNotVerifiedNotice } from '@/components/domain/EmailNotVerifiedNotice';
 import { useSession } from '@/lib/session';
+import { useAccountOwner } from './use-account-owner';
+import { useOrphanBundles } from './drop-bundles';
 import { GuestCheckoutView } from './GuestCheckoutView';
 import { UnavailableItemsNotice } from './UnavailableItemsNotice';
 import { PricePendingNotice } from './PricePendingNotice';
@@ -91,6 +93,17 @@ function sameCart(prevIds: unknown, ids: string[]): boolean {
 }
 
 export function CheckoutView() {
+  // `API_CONTRACT_GEMELAS.md` §3: si la cuenta sale o cambia, todo se rehace: estado nuevo y sin caché del anterior.
+  const queryClient = useQueryClient();
+  const [epoch, setEpoch] = useState(0);
+  const rebuild = useCallback(() => {
+    queryClient.removeQueries();
+    setEpoch((n) => n + 1);
+  }, [queryClient]);
+  return <CheckoutViewOfOwner key={epoch} onAccountGone={rebuild} />;
+}
+
+function CheckoutViewOfOwner({ onAccountGone }: { onAccountGone: () => void }) {
   const t = useTranslations('checkout');
   const tn = useTranslations('nav');
   const tc = useTranslations('common');
@@ -98,6 +111,7 @@ export function CheckoutView() {
   const locale = useLocale() as AppLocale;
   const getMessage = useErrorMessage();
   const cart = useCart();
+  const orphaned = useOrphanBundles(cart);
   const { isAuthenticated, ready, user } = useSession();
   // §BOVEDA-DIRECCION §4: con cuenta se compra a bóveda y eso pide una dirección utilizable en la libreta.
   const vaultAddress = useVaultAddress(ready && isAuthenticated);
@@ -110,7 +124,10 @@ export function CheckoutView() {
   // debe sobrevivir tanto al vaciado del carrito como a que el reclamo cree la sesión.
   const [guestPaid, setGuestPaid] = useState(false);
   const [paid, setPaid] = useState(false);
+  // `API_CONTRACT_GEMELAS.md` §3: con la ventana de tarjeta abierta (aquí o en la vista de invitado) no se cambia de vista.
+  const [guestWindow, setGuestWindow] = useState(false);
   const [creating, setCreating] = useState(false);
+  useAccountOwner({ ready, userId: user?.id ?? null, guestFlow: guestWindow || guestPaid, onGone: onAccountGone });
   const [session, setSession] = useState<CheckoutSessionResponse | null>(null);
   /**
    * v1.68: el último desenlace de `POST /checkout/session`, SEPARADO de `session` (que es el
@@ -158,7 +175,7 @@ export function CheckoutView() {
     queryFn: () => fetchQuote(codeForQuote ?? undefined),
     // Solo con sesión: `/checkout/quote` es `customer` y un invitado cotiza por
     // `/checkout/guest/quote` (contrato §4-G.0-3). Así no se dispara un 401 inútil.
-    enabled: (cart.ids.length > 0 || hasExtras) && ready && isAuthenticated,
+    enabled: !orphaned && (cart.ids.length > 0 || hasExtras) && ready && isAuthenticated,
     // §DSC: al aplicar/quitar un código (MISMO carrito) se conserva el desglose anterior mientras llega el nuevo, para no
     // desmontar el resumen. Si cambió el carrito, la conducta de hoy (sin placeholder: la poda lee datos frescos).
     placeholderData: (prev, prevQuery) => (prevQuery && sameCart(prevQuery.queryKey[1], cart.ids) ? prev : undefined),
@@ -243,8 +260,10 @@ export function CheckoutView() {
     );
   }
 
-  // §AC (carrito v3): vacío ⇔ sin piezas, sin accesorios y sin paquete (un deck sin paquete no cuenta).
-  if (cart.isEmpty && !paid && !guestPaid) {
+  // §AC (carrito v3): vacío ⇔ sin piezas, sin accesorios y sin paquete (un deck sin paquete no cuenta). Un paquete
+  // sin piezas ni accesorios ya está saliendo (`useOrphanBundles`).
+  const accountWindow = !!session?.stripe?.clientSecret && session.payment?.kind !== 'spei';
+  if ((cart.isEmpty || orphaned) && !paid && !guestPaid && !guestWindow && !accountWindow) {
     // Carrito vacío — incluido el caso "todo el carrito murió": EmptyState + aviso,
     // NUNCA la pantalla de error genérico ni un botón de reintentar (contrato §4).
     return (
@@ -271,7 +290,7 @@ export function CheckoutView() {
   // Sin sesión → checkout de invitado, en la misma ruta (criterio 45/46). Mientras la
   // sesión no está resuelta (`ready=false`, SSR y primer render) no se pinta ninguna de las
   // dos naturalezas, para no hacer parpadear el flujo equivocado.
-  if (!ready && !guestPaid) {
+  if (!ready && !guestPaid && !guestWindow && !accountWindow) {
     return (
       <div className="gutter py-14" aria-busy="true">
         <p className="font-mono text-sm text-muted">{tc('loading')}</p>
@@ -280,9 +299,10 @@ export function CheckoutView() {
   }
   // `guestPaid` manda sobre la sesión: si el invitado crea cuenta desde el reclamo
   // post-compra, la confirmación NO se desmonta a media conversión (criterios 49/54).
-  if (guestPaid || !isAuthenticated) {
+  if (guestPaid || guestWindow || (!isAuthenticated && !accountWindow)) {
     return (
       <GuestCheckoutView
+        onPaymentWindow={setGuestWindow}
         onPaid={() => setGuestPaid(true)}
         onAccountReady={({ fromVaultUpsell }) => setVaultUpsellDone(fromVaultUpsell)}
       />
@@ -668,7 +688,8 @@ export function CheckoutView() {
         clientSecret={session?.stripe?.clientSecret ?? null}
         returnUrl={`${typeof window !== 'undefined' ? window.location.origin : ''}/${locale}/orders`}
         title={t('payTitle')}
-        amountLabel={data ? formatMoneyCents(data.breakdown.totalCents, locale) : undefined}
+        // La ventana es la foto del pedido: enseña lo que Stripe cobra, aunque el carrito cambie en otra pestaña.
+        amountLabel={session ? formatMoneyCents(session.breakdown.totalCents, locale) : undefined}
         // Paquete A (5): correo de la cuenta y nombre solo si lo escribió el cliente (`nameSource`, v1.67).
         billingDetails={{ email: user?.email, name: user && user.nameSource !== 'derived' ? user.name : undefined }}
         onConfirmed={onConfirmed}

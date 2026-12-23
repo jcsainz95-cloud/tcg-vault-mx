@@ -14,8 +14,10 @@ export interface CheckoutPayBarProps {
   blockedReason?: string | null;
   /** N1: la salida del bloqueo (p. ej. «Elegir envío a domicilio»), a un toque junto a su explicación. */
   blockedAction?: { label: string; onClick: () => void };
-  /** Importe de «TOTAL», ya formateado (cotización antes de la sesión; F-SP-5). */
-  totalLabel: string;
+  /** Importe de «TOTAL», ya formateado (cotización antes de la sesión; F-SP-5). `null` = nada cobrable: sin total ni desglose. */
+  totalLabel: string | null;
+  /** Id del aviso fuera de la barra que explica por qué PAGAR está apagado (`API_CONTRACT_GEMELAS.md` §4). */
+  describedBy?: string;
   /** Texto del botón (`Pagar` / `Preparando…`). */
   payLabel: string;
   loading: boolean;
@@ -51,6 +53,7 @@ export function CheckoutPayBar({
   blockedReason,
   blockedAction,
   totalLabel,
+  describedBy,
   payLabel,
   loading,
   disabled,
@@ -135,7 +138,7 @@ export function CheckoutPayBar({
       className="fixed inset-x-0 bottom-0 z-30 border-t border-border-strong bg-bg px-5 pt-2"
       style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
     >
-      {open && (
+      {open && totalLabel !== null && (
         <div
           id={regionId}
           role="region"
@@ -169,7 +172,7 @@ export function CheckoutPayBar({
             </button>
           )}
         </div>
-      ) : (
+      ) : totalLabel === null ? null : (
         <button
           ref={toggleRef}
           type="button"
@@ -212,6 +215,8 @@ export function CheckoutPayBar({
             </span>
             <span className="sr-only">{open ? t('bar.hideBreakdown') : t('bar.showBreakdown')}</span>
           </button>
+        ) : totalLabel === null ? (
+          <div />
         ) : (
           <div className="min-w-0">
             <p className="eyebrow">{t('bar.total')}</p>
@@ -224,7 +229,7 @@ export function CheckoutPayBar({
           variant="accent"
           loading={loading}
           disabled={disabled}
-          aria-describedby={blockedReason ? blockedId : undefined}
+          aria-describedby={blockedReason ? blockedId : describedBy}
           onClick={onPay}
           // Menor del informe N1: apagado no solo por color — regla discontinua además del cursor (§15.9).
           className={cn('min-h-[48px] min-w-[120px] shrink-0 tracking-eyebrow', disabled && !loading && 'border-dashed')}

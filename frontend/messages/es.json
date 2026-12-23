@@ -685,6 +685,13 @@
         "alreadyClaimedNeutral": "No fue posible vincular este pedido."
       }
     },
+    "twin": {
+      "held": "Lo que falta está apartado por un pago que empezaste en este navegador. Sigue en tu carrito y aquí no se cobró nada. Si abriste el pago en otra pestaña, termínalo ahí; si no, podrás intentar de nuevo a más tardar a las {time} (hora de la Ciudad de México).",
+      "heldNoTime": "Lo que falta está apartado por un pago que empezaste en este navegador. Sigue en tu carrito y aquí no se cobró nada. Si abriste el pago en otra pestaña, termínalo ahí; si no, podrás intentar de nuevo en una hora y cuarto como máximo.",
+      "remove": "Quitar",
+      "unnamed": "Producto apartado",
+      "removeHint": "Para pagar lo demás ahora, quita lo apartado."
+    },
     "retry": {
       "reused": "Recuperamos tu reserva anterior ({orderNumber}): es el mismo pedido y el mismo cobro, no se duplica nada.",
       "superseded": "{count, plural, one {Tu intento anterior se canceló} other {Tus # intentos anteriores se cancelaron}}: este pedido lo sustituye y solo se cobra este.",
@@ -693,7 +700,7 @@
       "expired": "La reserva venció. Al pagar volveremos a intentar reservar estas piezas.",
       "viewOrder": "Ver pedido {orderNumber}",
       "retrySoon": "Reintentar en un momento",
-      "ownActive": "Este carrito ya está reservado a tu nombre ({orderNumber}): al pagar recuperas ese mismo pedido, sin cobro doble.",
+      "ownActive": "Este carrito ya está reservado a tu nombre ({orderNumber}), sin cobro doble: si no cambiaste nada, al pagar recuperas ese pedido; si cambiaste algo, uno nuevo lo sustituye.",
       "ownExpired": "Tu reserva anterior ({orderNumber}) venció: al pagar se renovará con un pedido nuevo y el intento anterior se cancela.",
       "speiWaiting": "Tu pedido {orderNumber} se paga por transferencia y no se cambió nada. Si ya transferiste el total, no pagues otra vez: te avisaremos por correo. Si no, hazlo antes del {date}.",
       "speiWaitingNoDate": "Tu pedido {orderNumber} se paga por transferencia y no se cambió nada. Si ya transferiste el total, no pagues otra vez: te avisaremos por correo. Si no, hazlo antes de que venza el plazo.",

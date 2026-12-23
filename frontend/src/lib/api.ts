@@ -8416,6 +8416,10 @@ export async function getGuestCheckoutQuote(
       },
     });
   }
+  // MOCK §AC.4: como el servidor (`CartNotEmpty`), sin piezas NI accesorios no se cotiza, aunque viaje un paquete.
+  if (inventoryItemIds.length === 0 && !extras?.accessoryLines?.length) {
+    throw new ApiClientError(400, { code: 'VALIDATION_ERROR', message: 'the cart is empty (no pieces and no accessories)' });
+  }
   // MOCK v1.21.3-quote-prune: MISMA poda por ítem que getCheckoutQuote (§4-G.1 comparte
   // la norma con §4). Carrito 100 % muerto ⇒ breakdown en CEROS con shippingFeeCents: 0.
   const unavailableItems: UnavailableCartItemDTO[] = inventoryItemIds

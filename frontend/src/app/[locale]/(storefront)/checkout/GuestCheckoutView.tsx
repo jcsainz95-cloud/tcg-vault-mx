@@ -15,7 +15,7 @@ import { useCart } from '@/lib/cart';
 import { formatMoneyCents } from '@/lib/format';
 import { cn } from '@/lib/cn';
 import type { AppLocale } from '@/i18n/routing';
-import type { GuestAddressInput, GuestCheckoutQuoteResponse, GuestCheckoutSessionResponse, PaymentMethodKind, UnavailableBundleDTO } from '@/types/contract';
+import type { GuestAddressInput, GuestCheckoutQuoteResponse, GuestCheckoutSessionResponse, PaymentMethodKind } from '@/types/contract';
 import { Banner } from '@/components/ui/Banner';
 import { AccessoryCartLines } from './AccessoryCartLines';
 import { AccessoryCartNotices } from './AccessoryCartNotices';
@@ -43,8 +43,8 @@ import { DISCOUNT_QUOTE_GC_MS, useDiscountCode } from '@/components/domain/useDi
 import { UnavailableItemsNotice } from './UnavailableItemsNotice';
 import { PricePendingNotice } from './PricePendingNotice';
 import { usePricePendingFocus } from './use-price-pending-focus';
-import { pricePendingIds, rememberQuotedNames } from './price-pending';
-import { pruneCandidates, pushUnavailableNotice } from './unavailable-notice';
+import { pricePendingIds, quotedNameOf, rememberQuotedNames } from './price-pending';
+import { announcePruned, pruneCandidates, pushUnavailableNotice, subscribePruned } from './unavailable-notice';
 import {
   CheckoutRetryNotice,
   PaymentInProgressNotice,
@@ -61,6 +61,13 @@ import {
   type GuestField,
   type GuestFormState,
 } from './guest-validation';
+import { dropGuestAttempt, dropGuestAttemptsFor, readGuestAttempts, reserveGuestAttempt, startGuestAttempt, type GuestAttempt } from './guest-attempts';
+import { useTwinHold } from './use-twin-hold';
+import { dropBundles } from './drop-bundles';
+import { TwinHeldNotice } from './TwinHeldNotice';
+import { heldItemsOf } from './twin-hold';
+import { useHeldExit } from './use-held-exit';
+import { formatReservationTime } from './reservation-clock';
 import { TrustStrip } from '../_shared/TrustStrip';
 
 export interface GuestCheckoutViewProps {
@@ -72,6 +79,11 @@ export interface GuestCheckoutViewProps {
    * localStorage y el desglose se re-cotiza, no se reinicia (criterio 46/48).
    */
   onAccountReady: (options: { fromVaultUpsell: boolean }) => void;
+  /**
+   * `API_CONTRACT_GEMELAS.md` §3: la ventana de tarjeta está abierta ⇒ el padre no cambia de vista
+   * (ni por carrito vacío ni porque otra pestaña inició sesión).
+   */
+  onPaymentWindow?: (open: boolean) => void;
 }
 
 /**
@@ -89,7 +101,7 @@ export interface GuestCheckoutViewProps {
  * con explicación. Sin él (otra pestaña, token vencido) la reserva propia cuenta como ajena y la
  * respuesta es la de hoy (`ITEM_UNAVAILABLE` ⇒ poda), a propósito: un correo no es identidad.
  */
-export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewProps) {
+export function GuestCheckoutView({ onPaid, onAccountReady, onPaymentWindow }: GuestCheckoutViewProps) {
   const t = useTranslations('checkout');
   const locale = useLocale() as AppLocale;
   const getMessage = useErrorMessage();
@@ -141,6 +153,12 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   const tacc = useTranslations('checkout.accessories');
   const tsq = useTranslations('checkout.shippingQuote');
   const [paid, setPaid] = useState<GuestCheckoutSessionResponse | null>(null);
+  /** Lo que llevaba la sesión cuya ventana está abierta (el carrito puede cambiar en otra pestaña). */
+  const sessionAttempt = useRef<GuestAttempt | null>(null);
+  const windowOpen = !!session?.stripe?.clientSecret && session.payment?.kind !== 'spei';
+  useEffect(() => {
+    onPaymentWindow?.(windowOpen);
+  }, [windowOpen, onPaymentWindow]);
   /**
    * §CONTACTO §3.1: lo que la sesión rechazó de la dirección, ya traducido, por casilla. Se pinta bajo su campo y en
    * el aviso junto a PAGAR; se retira al tocar esa casilla. ⛔ Sin `422` geográficos (§M4-SHIP.19.25).
@@ -294,29 +312,55 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   const pendingIds = pricePendingIds(query.error, cart.ids);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const armPendingFocus = usePricePendingFocus({ pendingCount: pendingIds.length, settled: !query.isFetching, headingRef: titleRef });
-  const { prune } = cart; // estable (useCallback sin deps)
+  const { prune, deckPulls: localPulls } = cart; // `prune` es estable (useCallback sin deps)
+  const twin = useTwinHold({ quote: query.data, pulls: localPulls, stale: query.isPlaceholderData, refetch: query.refetch });
+  const { keeper, attempts } = twin;
+  const held = twin.hold.keys.size > 0;
+  const heldShown = held && !creating; // §4: oculto mientras `creating`
+  const { heldRef, focusHeld, removeHeld } = useHeldExit({
+    shown: heldShown,
+    titleRef,
+    cart,
+    onRemoved: () => {
+      setOutcome(null);
+      setPayError(null);
+      setAccessoryPayError(null);
+    },
+  });
+
+  const cartIdsRef = useRef(cart.ids);
+  cartIdsRef.current = cart.ids;
+  useEffect(() => subscribePruned((items) => pushUnavailableNotice(items.filter((i) => cartIdsRef.current.includes(i.inventoryItemId)))), []);
+  const quoteData = query.data;
+  const quotedAt = query.dataUpdatedAt;
+  const quoteIsPlaceholder = query.isPlaceholderData;
   useEffect(() => {
-    if (!unavailable || unavailable.length === 0) return;
+    if (!quoteData || quoteIsPlaceholder || !unavailable || unavailable.length === 0) return;
+    // `API_CONTRACT_GEMELAS.md` §2: lo que apartó un pago de ESTE navegador no se poda.
+    const keep = keeper(quoteData, quotedAt, localPulls);
     // v1.68.1 §4-R.5: `reservedByYou` nunca se poda (ver `CheckoutView`).
-    const dead = pruneCandidates(unavailable, quoteItems);
+    const dead = pruneCandidates(unavailable, quoteItems).filter((u) => !keep(`piece:${u.inventoryItemId}`));
     if (dead.length === 0) return;
     pushUnavailableNotice(dead);
+    announcePruned(dead); // ANTES de podar: la otra pestaña aún tiene las piezas y también lo dice
     prune(dead.map((u) => u.inventoryItemId));
-  }, [unavailable, quoteItems, prune]);
+    // `attempts`: la poda se reevalúa al cambiar el registro (también desde otra pestaña).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unavailable, quoteItems, prune, attempts, quotedAt, quoteIsPlaceholder, keeper]);
 
   /**
    * §AC-UX.5 / AC-F18 — el carrito SE CORRIGE SOLO con lo que dice el servidor, y el aviso lo cuenta. Efecto
    * idempotente (como la poda de piezas): tras corregir, la clave cambia, se re-cotiza y la respuesta nueva ya no
    * trae nada que corregir. Un `deckPull` sin paquete que se invalida se quita en silencio (no se perdió nada).
    */
-  const quoteData = query.data;
-  const { removeAccessory, setAccessoryQty, removeDeckPull, deckPulls: localPulls } = cart;
-  const quoteIsPlaceholder = query.isPlaceholderData;
+  const { removeAccessory, setAccessoryQty, removeDeckPull } = cart;
   useEffect(() => {
     // Una respuesta de una clave anterior (`keepPreviousData`) no describe el carrito de ahora: sus `index` no casan.
     if (!quoteData || quoteIsPlaceholder) return;
+    const keep = keeper(quoteData, quotedAt, localPulls);
     const out: AccessoryNotice[] = [];
     for (const u of quoteData.unavailableAccessories ?? []) {
+      if (keep(`accessory:${u.accessoryId}`)) continue;
       if (u.reason === 'insufficient' && (u.availableQty ?? 0) > 0) {
         setAccessoryQty(u.accessoryId, u.availableQty!);
         out.push({ kind: 'insufficient', accessoryId: u.accessoryId, name: u.name, availableQty: u.availableQty! });
@@ -325,27 +369,11 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         out.push({ kind: 'removed', reason: u.reason === 'insufficient' ? 'sold_out' : u.reason, accessoryId: u.accessoryId, name: u.name });
       }
     }
-    // v1.86.3 (§AC.19.4, AC-F21): cada `unavailableBundles[i].index` es la posición en los `deckPulls` que se
-    // mandaron, y esos salen de `cart.deckPulls` en el mismo orden (`quotePulls`). ⛔ Sin emparejar por `deckSlug`
-    // (un `invalid_token` no lo trae) ni por «el que la respuesta no nombra». El aviso lo decide el
-    // `withEnergyBundle` de la respuesta: un `deckPull` sin paquete sale en silencio (no se perdió nada).
-    const targets = new Map<string, { pull: (typeof localPulls)[number]; bad: UnavailableBundleDTO }>();
-    for (const b of quoteData.unavailableBundles ?? []) {
-      if (b.reason === 'duplicate') continue; // el carrito ya es único por deck; quitar por slug borraría el bueno
-      const local = localPulls[b.index];
-      if (!local || targets.has(local.slug)) continue;
-      targets.set(local.slug, { pull: local, bad: b });
-    }
-    for (const { pull, bad: b } of targets.values()) {
-      removeDeckPull(pull.slug);
-      if (b.withEnergyBundle && b.reason !== 'duplicate') {
-        out.push({ kind: 'bundle', reason: b.reason, slug: pull.slug, deckName: pull.deckName ?? null });
-      }
-    }
     pushAccessoryNotices(out);
+    dropBundles(quoteData.unavailableBundles ?? [], localPulls, removeDeckPull, (slug) => keep(`bundle:${slug}`));
     // `localPulls` se lee al llegar la respuesta; no debe re-disparar la corrección por sí solo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quoteData, quoteIsPlaceholder, removeAccessory, setAccessoryQty, removeDeckPull]);
+  }, [quoteData, quoteIsPlaceholder, removeAccessory, setAccessoryQty, removeDeckPull, attempts, quotedAt, keeper]);
 
   // §AC-UX.7: «El envío cambió a {amount}…» entre dos cotizaciones; se borra en la siguiente sin cambio.
   const prevShipping = useRef<number | undefined>(undefined);
@@ -370,6 +398,13 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
     // `codeForQuote` se lee junto con la respuesta; no debe re-disparar el efecto por sí solo.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quoteData]);
+
+  // `API_CONTRACT_GEMELAS.md` §2: con algo retenido la cotización está incompleta; su envío no es un «cambió a» (ni MX$0.00).
+  useEffect(() => {
+    if (!held) return;
+    setShippingChangedTo(null);
+    prevShipping.current = undefined;
+  }, [held, quoteData]);
 
   // §ENV3: el aviso de «cotización cambió» vive hasta que el cliente cambia el CP o el carrito.
   useEffect(() => {
@@ -507,15 +542,23 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
     shipButtonRef.current?.focus();
   }
 
+  // `API_CONTRACT_GEMELAS.md` §2/§4: algo retenido ⇒ aviso y PAGAR apagado; sin nada cobrable, sin total.
+  const nothingChargeable =
+    held && !!query.data && query.data.items.length + (query.data.accessoryLines?.length ?? 0) + (query.data.energyBundles?.length ?? 0) === 0;
+  const heldTime = twin.hold.latest?.reservedUntil ? formatReservationTime(twin.hold.latest.expiresAt, locale) : '';
   /** Bloqueos de PAGO que son CONDICIONES (no errores de campo): §15.4 y §15.9. */
   const vaultBlocked = upsellOpen || destination === 'vault';
-  const payBlockedReason: string | null = vaultBlocked
+  const payBlockedReason: string | null = held
+    ? null // el motivo es el aviso de «retenido», que va aparte (no cabe en la barra móvil)
+    : vaultBlocked
     ? t('guest.payBlocked.vault')
     : errors.emailConfirmed
       ? t('guest.payBlocked.email')
       : null;
   // El motivo junto a PAGAR apagado lleva a lo que falta (la bóveda, a envío; el correo, a su casilla).
-  const payBlockedAction = vaultBlocked
+  const payBlockedAction = held
+    ? undefined
+    : vaultBlocked
     ? { label: t('guest.payBlocked.vaultAction'), onClick: () => backToShip() }
     : errors.emailConfirmed
       ? { label: t('guest.payBlocked.emailAction'), onClick: () => focusField('emailConfirmed') }
@@ -524,7 +567,8 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   const rejectedList = FIELD_ORDER.filter((f): f is ServerField => f in serverErrors);
 
   async function pay() {
-    if (payInFlight.current) return;
+    if (payInFlight.current || held) return;
+    focusHeld.current = true;
     setSubmitAttempted(true);
     setSubmitAttemptId((n) => n + 1);
     setPayError(null);
@@ -557,6 +601,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
     setPaymentInProgress(null);
     setAccessoryPayError(null);
     let sentBundlePulls: typeof cart.deckPulls = [];
+    let attempt: GuestAttempt | null = null;
     try {
       // §4-R.3: el token del intento anterior (si sigue vivo) es el reclamo de la reserva propia.
       const retryOfCheckoutToken = readGuestRetryToken() ?? undefined;
@@ -564,6 +609,12 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       // llevan paquete), no en el carrito: se guarda para traducirlo.
       sentBundlePulls = cart.deckPulls.filter((p) => p.withEnergyBundle);
       const sessionPulls = sentBundlePulls.map((p) => ({ pullToken: p.token, withEnergyBundle: true }));
+      // `API_CONTRACT_GEMELAS.md` §2: el intento se anota ANTES de pedir la sesión (otra pestaña no debe podar).
+      attempt = startGuestAttempt({
+        inventoryItemIds: cart.ids,
+        accessoryIds: accessoryLines.map((a) => a.accessoryId),
+        deckSlugs: sentBundlePulls.map((p) => p.slug),
+      });
       const res = await createGuestCheckoutSession({
         inventoryItemIds: cart.ids,
         email: form.email.trim(),
@@ -584,6 +635,9 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       });
       // El token recién emitido (también en el `200` de reuso) sustituye al anterior: es la
       // llave del reintento siguiente, con su propio vencimiento.
+      reserveGuestAttempt(attempt, res.reservedUntil, res.stripe?.paymentIntentId);
+      focusHeld.current = false; // el PAGAR no terminó en retenido: un aviso posterior no roba el foco
+      sessionAttempt.current = attempt;
       const emailUsed = form.email.trim().toLowerCase();
       saveGuestRetryToken(res.checkoutToken, res.checkoutTokenExpiresAt, emailUsed);
       setRetry({ token: res.checkoutToken, email: emailUsed });
@@ -594,6 +648,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         setRetry(null);
         onPaid();
         cart.clear();
+        dropGuestAttemptsFor(attempt); // después de vaciar: otra pestaña no debe leer «se quitaron»
         setSpeiOrder(res);
         return;
       }
@@ -611,6 +666,9 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         trackAddPaymentInfo(res.breakdown, (query.data ?? quote)?.items);
       }
     } catch (e) {
+      // §2: rechazo del servidor (4xx, 503) ⇒ fuera SOLO la entrada propia, antes de recotizar. Sin respuesta o `500`, se queda.
+      const refused = e instanceof ApiClientError && ((e.status >= 400 && e.status < 500) || e.status === 503);
+      if (attempt && refused) dropGuestAttempt(attempt);
       const rejected = e instanceof ApiClientError ? serverRejectedFields(e.code, e.details) : [];
       // 💰 §DSC.6 / C12: `422 DISCOUNT_CODE_*` o `429` ⇒ la sesión no creó nada y NO se cobró. El código se quita con
       // aviso, la clave cambia y la cotización nueva pinta el total sin código antes de volver a pulsar.
@@ -675,8 +733,13 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       ) {
         // 💰 §AC.4 / §AC-UX.5: la sesión valida ANTES de crear nada ⇒ «No se cobró nada» es verdad. El carrito se
         // corrige y la clave nueva re-cotiza sola.
-        setAccessoryPayError(accessoryPayErrorOf(e, sentBundlePulls));
-        setRejectionId((n) => n + 1);
+        if (heldByThisBrowser(e, sentBundlePulls)) {
+          // Lo apartó un pago de este navegador: ni se corrige el carrito ni «no se pudo»; la cotización lo dice.
+          await query.refetch();
+        } else {
+          setAccessoryPayError(accessoryPayErrorOf(e, sentBundlePulls));
+          setRejectionId((n) => n + 1);
+        }
       } else if (
         e instanceof ApiClientError &&
         (e.code === 'ITEM_UNAVAILABLE' || e.code === 'NOT_FOUND')
@@ -719,6 +782,25 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
         <p className="mt-2 text-sm leading-relaxed text-text">{tacc('vaultNotice', { n, amount: formatMoneyCents(amount, locale) })}</p>
       </div>
     );
+  }
+
+  /** §2: ¿la falta de existencias que rechazó la sesión es de algo anotado en otro intento de este navegador? */
+  function heldByThisBrowser(e: ApiClientError, sentBundlePulls: typeof cart.deckPulls): boolean {
+    const d = e.details ?? {};
+    const others = readGuestAttempts();
+    const bundleHeld = (slug: string | undefined) => !!slug && others.some((a) => a.deckSlugs.includes(slug));
+    if (e.code === 'ENERGY_BUNDLE_INVALID') {
+      const byIndex = typeof d.index === 'number' ? sentBundlePulls[d.index]?.slug : undefined;
+      const slug = byIndex ?? (typeof d.deckSlug === 'string' ? d.deckSlug : undefined);
+      if (d.reason === 'insufficient_stock') return bundleHeld(slug);
+      // Las cartas del deck apartadas por otro intento de este navegador (ver `twinHoldOf`).
+      return d.reason === 'deck_incomplete' && !!slug && others.some((a) => a.deckSlugs.includes(slug) && a.inventoryItemIds.some((id) => cart.ids.includes(id)));
+    }
+    if (e.code !== 'ACCESSORY_INSUFFICIENT_STOCK' || typeof d.accessoryId !== 'string') return false;
+    const id = d.accessoryId;
+    if (others.some((a) => a.accessoryIds.includes(id))) return true;
+    const owner = (query.data?.energyBundles ?? []).find((b) => b.energies.some((x) => x.accessoryId === id));
+    return bundleHeld(owner?.deckSlug);
   }
 
   /** §AC-UX.5 «Errores al pagar»: corrige el carrito y devuelve el texto (⛔ sin cifras propias). */
@@ -769,6 +851,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
     setRetry(null);
     onPaid();
     cart.clear();
+    if (sessionAttempt.current) dropGuestAttemptsFor(sessionAttempt.current); // después de vaciar (ver SPEI)
     setPaid(created);
     // §MKT.H.4: `purchase` del navegador solo con `succeeded` sin redirección (id `p_<Order.id>`).
     // ⛔ AL FINAL, después de todo el estado de dinero (TL R1): la medición nunca va delante del cobro.
@@ -779,7 +862,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   // 💰 F-SP-5 (AC-F9): el importe del botón es el de la SESIÓN; sin sesión, sin importe.
   const payLabel = creating
     ? t('preparing')
-    : outcome
+    : outcome && !held
       ? t('pay', { amount: formatMoneyCents(outcome.breakdown.totalCents, locale) })
       : useSpei
         ? t('paymentMethod.speiPay')
@@ -788,7 +871,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   // formulario incompleto no se deshabilita: el botón sigue explicando qué falta (N-3).
   const shipPending =
     destination === 'ship' && !formHasErrors && (!ruleKnown || (v3On && shipQuote.status !== 'ready') || (shippingQuoteId != null && query.isPlaceholderData));
-  const payDisabled = !!payBlockedReason || !!paymentInProgress || shipPending;
+  const payDisabled = held || !!payBlockedReason || !!paymentInProgress || shipPending;
 
   // §DSC-UX.2: el descuento solo se pinta con envío a domicilio (el desglose de bóveda es el de hoy).
   const shownDiscount = destination !== 'vault' ? dsc.applied : null;
@@ -812,7 +895,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
   // `boxFeeApplies`) o un servidor que mande null (fuera de contrato)—: la falta nunca se calcula aquí.
   const remaining = data?.shippingRule?.kind != null ? data.shippingRule.freeShippingRemainingCents : null;
 
-  const breakdownNode = data ? (
+  const breakdownNode = data && !nothingChargeable ? (
     <>
       {destination === 'ship' && v3On && ruleKnown && <ShippingQuoteLine
           state={shipQuote}
@@ -860,18 +943,18 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
             </ul>
           </div>
         )}
-        {payError && (
+        {payError && !held && (
           <p role="alert" className="mt-6 font-mono text-xs text-accent [overflow-wrap:anywhere]">
             {payError}
           </p>
         )}
-        {accessoryPayError && (
+        {accessoryPayError && !held && (
           <Banner variant="danger" role="alert" className="mt-6">
             {accessoryPayError}
           </Banner>
         )}
       </div>
-      {!payError && formIncompleteMessage && (
+      {!payError && !held && formIncompleteMessage && (
         <p role="alert" className="mt-6 font-mono text-xs text-accent [overflow-wrap:anywhere]">
           {firstMissing ? (
             <button type="button" onClick={() => focusField(firstMissing)} className="min-h-[44px] text-left underline underline-offset-4">
@@ -882,7 +965,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
           )}
         </p>
       )}
-      {speiFailed && payError && (
+      {speiFailed && payError && !held && (
         <button
           type="button"
           onClick={() => {
@@ -897,7 +980,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       )}
       {/* v1.68: reuso / sustitución / cuenta atrás de la reserva (§4-R.3). */}
       {/* SP-20: con el aviso del 409 de transferencia visible no se apila el de la reserva propia (mismo enlace). */}
-      <CheckoutRetryNotice guest outcome={paymentInProgress?.spei && notice?.own?.spei ? null : notice} className="mt-6" />
+      <CheckoutRetryNotice guest outcome={held || (paymentInProgress?.spei && notice?.own?.spei) ? null : notice} className="mt-6" />
       {paymentInProgress && (
         <PaymentInProgressNotice
           guest
@@ -923,6 +1006,16 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
           de carga de la re-cotización que la propia poda dispara. */}
       <UnavailableItemsNotice className="gutter mb-6 max-w-[680px]" />
       <AccessoryCartNotices className="gutter mb-6 max-w-[680px]" />
+      {/* `API_CONTRACT_GEMELAS.md` §4: por qué no se puede pagar aquí. PAGAR lo referencia (`aria-describedby`). */}
+      <TwinHeldNotice
+        ref={heldRef}
+        id={HELD_ID}
+        visible={heldShown}
+        message={heldTime ? t('twin.held', { time: heldTime }) : t('twin.heldNoTime')}
+        items={heldItemsOf(query.data, twin.hold.keys, cart, quotedNameOf)}
+        hint={!nothingChargeable}
+        onRemove={removeHeld}
+      />
 
       {pendingIds.length > 0 && <PricePendingNotice ids={pendingIds} onRemove={(id) => { armPendingFocus(); cart.remove(id); }} className="gutter mb-6 max-w-[680px]" />}
       <QueryState
@@ -1012,7 +1105,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
                   <span className="min-w-0 flex-1">
                     <span className={destinationLabelClass(destination === 'ship')}>{t('destination.ship')}</span>
                   </span>
-                  {shippingFeeLabel && !isPickup && (
+                  {shippingFeeLabel && !isPickup && !nothingChargeable && (
                     <span className="tabular shrink-0 font-mono text-[11px] text-muted">
                       {t('destination.shipFeeHint', { amount: shippingFeeLabel })}
                     </span>
@@ -1080,7 +1173,7 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
               </section>
               {/* T9 (§DSC-UX.2): el número es el del servidor, medido sobre la mercancía YA descontada; se anuncia. */}
               <div aria-live="polite">
-                {destination === 'ship' && remaining != null && remaining > 0 && (
+                {destination === 'ship' && !nothingChargeable && remaining != null && remaining > 0 && (
                   <p data-testid="free-shipping-remaining" className="mt-2 font-mono text-xs text-muted">
                     {t('freeShippingRemaining', { remaining: formatMoneyCents(remaining, locale) })}
                   </p>
@@ -1147,14 +1240,18 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
             {isDesktop && (
               <aside className="gutter h-fit min-w-0 pb-14 pt-8 lg:sticky lg:top-[var(--app-header-h,0px)] lg:px-10">
                 {/* Artboard: cabecera «Resumen» con regla fuerte de cierre. */}
-                <h2 className="eyebrow border-b border-border-strong pb-4 text-text">{t('summary')}</h2>
-                <div className="mt-5">{breakdownNode}</div>
+                {breakdownNode && (
+                  <>
+                    <h2 className="eyebrow border-b border-border-strong pb-4 text-text">{t('summary')}</h2>
+                    <div className="mt-5">{breakdownNode}</div>
+                  </>
+                )}
                 {notices}
                 <Button
                   variant="accent"
                   loading={creating}
                   disabled={payDisabled}
-                  aria-describedby={payBlockedReason ? 'pay-blocked-note' : undefined}
+                  aria-describedby={heldShown ? HELD_ID : payBlockedReason ? 'pay-blocked-note' : undefined}
                   onClick={pay}
                   // Menor del informe N1: apagado no solo por color — regla discontinua además del cursor (§15.9).
                   className={cn('mt-7 min-h-[54px] w-full tracking-eyebrow', payDisabled && !creating && 'border-dashed')}
@@ -1189,9 +1286,14 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
       {data && !isDesktop && (
         <CheckoutPayBar
           summaryLine={barLine}
+          describedBy={heldShown ? HELD_ID : undefined}
           blockedReason={payBlockedReason}
           blockedAction={payBlockedAction}
-          totalLabel={formatMoneyCents((outcome?.breakdown ?? activeBreakdown ?? data.breakdown).totalCents, locale)}
+          totalLabel={
+            nothingChargeable
+              ? null
+              : formatMoneyCents(((held ? undefined : outcome?.breakdown) ?? activeBreakdown ?? data.breakdown).totalCents, locale)
+          }
           payLabel={creating ? t('preparing') : useSpei ? t('paymentMethod.speiPay') : t('payNoAmount')}
           loading={creating}
           disabled={payDisabled}
@@ -1229,6 +1331,8 @@ export function GuestCheckoutView({ onPaid, onAccountReady }: GuestCheckoutViewP
     </div>
   );
 }
+
+const HELD_ID = 'checkout-twin-held';
 
 /**
  * N1: la marca de la opción de destino (§6.4: control visual de 20 px, `primary` al marcar). Anillo vacío / anillo con
