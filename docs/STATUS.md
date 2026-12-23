@@ -117,12 +117,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · §AJUSTE-LEGADO: reglas 0-7 y 9 commiteadas; detenido en §3 por 1 unitaria roja · rama `claude/ajuste-legado`, sin push · NO publicable
-- **Lo decide diseño:** `buylist-sweep.seven-rules.spec.ts` «regla 5 — ajuste sin responder a 7 días» ROJA (espera 1 rechazo, 0): con la regla 5 plana (§3) su doble ya evalúa `offerSentAt: null` y `base()` no trae el campo; §3 no lista esa suite. Probado en una copia temporal (borrada): añadir `offerSentAt: null` a su `base()` ⇒ 38/38.
-- Medido: unit 12024/12025 (la roja de arriba; entorno sin llaves); integración `ajuste-legado` + `reject-items` 36/36 (BRJ-8 (a) y (b) en verde con la 2.ª barrera en `SellRequest`, mismas aserciones); `tsc` 0; eslint de lo tocado 0 (`--max-old-space-size=6144`); caso nuevo de `m5r` rojo sin la regla 2 (1/14) y verde con ella.
-- Falta: AL-15, AL-16, AL-17, `isPayable` `true` en AL-10, mutaciones y regresión de integración (`buylist*`, m5, barrido, pago) sobre esta cabeza. El último commit sigue con `[skip ci]`.
-- Por ratificar: (1) `reject-items` y la decisión comparten un cuerpo (tx + `FOR UPDATE`), el censo de `serializable-retry.guard` sigue en 37; (2) si el ajuste a media operación cambia el importe, sale `409 PAYOUT_CHANGED` y el reintento da `REVISION_PENDING` (leído; lo cubrirá AL-17).
-- NO MEDIDO: S2 por pantalla (qa); filas en la tienda con total y sin precios.
+## Backend (backend) — 2026-12-23 · §AJUSTE-LEGADO construido (reglas 0-7 y 9, AL-1..17) · rama `claude/ajuste-legado`, sin push · pendiente qa + seguridad-lead
+- Medido: unit 691/691 suites, 12025/12025 (entorno sin llaves); integración de `buylist*`, `ajuste-legado`, SPEI, barridos, avisos y lo que toca `/admin/buylist` 59/59 suites, 2157/2157 (8 tandas; no es la batería entera); `tsc` 0; eslint de lo tocado 0 (`--max-old-space-size=6144`).
+- Mutaciones: cada «Rojo:» de AL-1..13, 15..17 y las dos de la regla 9 caen, salvo AL-6 tal como está escrito: sin estado ni `paidAt` en el `where` sigue 30/30 verde (lo cubre `closedAt: null`); quitando además `closedAt`, AL-6 rojo.
+- Por ratificar: (1) `reject-items` y la decisión comparten un cuerpo (tx + `FOR UPDATE`), el censo de `serializable-retry.guard` sigue en 37; (2) si el ajuste a media operación cambia el importe, sale `409 PAYOUT_CHANGED` y el reintento da `REVISION_PENDING` (AL-17).
+- NO MEDIDO: S2 por pantalla (qa); filas en la tienda con total y sin precios; CI de la rama.
 
 ## Frontend (frontend) — 2026-12-23 · §M5-POR-PAGAR reglas 1-3 y 5-7 (MP-1..7, 9..11) · rama `claude/m5-por-pagar`, sin push · pendiente qa + seguridad-lead
 - `m5TabOf` (`M5View.tsx`) es la única decisión de pestaña: «Por pagar» ⇔ `isPayable === true` en estado vivo. Claves nuevas `admin.m5.payUnconfirmed` y `readyToPay`. El servidor falso ahora recalcula `approvedTotalCents` al decidir una carta.
