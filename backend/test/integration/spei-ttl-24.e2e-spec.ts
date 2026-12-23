@@ -134,10 +134,14 @@ describe('E2E — SPEI: apartado de 24 h (SPEI-23/24)', () => {
   });
 
   describe('SPEI-23 — paso de datos de la migración', () => {
-    it('SPEI-23: fila sembrada (72, sin autor) ⇒ 24 y UNA entrada de bitácora; la 2.ª corrida toca 0 filas', async () => {
-      await setTtl(72);
+    // Sembrada = autor nulo o `'seed'` (lo que escribe `prisma/seed.ts`); nadie la guardó a mano.
+    it.each([
+      ['sin autor', null],
+      ["con autor 'seed'", 'seed'],
+    ])('SPEI-23: fila sembrada (72, %s) ⇒ 24 y UNA entrada de bitácora; la 2.ª corrida toca 0 filas', async (_n, by) => {
+      await setTtl(72, by);
       expect(await migrate()).toBe(1);
-      expect(await ttlRow()).toMatchObject({ valueJson: 24, updatedBy: null });
+      expect(await ttlRow()).toMatchObject({ valueJson: 24, updatedBy: by });
       const log = await audits();
       expect(log).toHaveLength(1);
       expect(log[0]).toMatchObject({ entityType: 'ConfigSetting', entityId: KEY, actorUserId: null, before: { value: 72 }, after: { value: 24 } });
@@ -147,8 +151,9 @@ describe('E2E — SPEI: apartado de 24 h (SPEI-23/24)', () => {
     });
 
     it.each([
-      ['72 guardado por una persona', 72, 'un-super-admin'],
+      ['72 guardado por una persona (uuid)', 72, '3f8b2c1e-9a4d-4e6f-b7a2-5c1d0e9f8a7b'],
       ['48 sin autor', 48, null],
+      ["48 con autor 'seed'", 48, 'seed'],
     ])('SPEI-23: se respeta %s (0 filas, sin bitácora)', async (_n, value, by) => {
       await setTtl(value, by);
       expect(await migrate()).toBe(0);
