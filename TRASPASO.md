@@ -2862,3 +2862,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   a1e02dd0c04888640 (63000-63249; única que compila la tienda). `qa` L3 terminó (`259eceab`). `evidencia-l3` y `spei-antes` SUBIDAS (0 sin subir).
   SIGUE: commitear la ratificación del arquitecto L3 (QA-L3-1/2) y lanzar `backend` L3 (S7, R10/A43, A44, QA-L3-1, huecos L3-S-4; carpeta
   `be-evl3c`, datos `/var/tmp/be-evl3c-pg`, puertos 61500-61999). Luego re-medición del delta por las dos compuertas.
+- 19:49 UTC: CUATRO AGENTES (tope): `backend` ajustes a1dc13d17aab2ecd1 (62000-62499), `backend` lote E ace885dc08d163d55 (62500-62999),
+  `qa` delta SPEI a1e02dd0c04888640 (63000-63249; única que compila la tienda), `backend` L3 arreglos abe05aa58b69a58d8 (61500-61999).
+  `evidencia-l3` = `c1b4c18b` SUBIDA. EN COLA: `devops` CANDADO-G; `frontend` ligero de lote E (E-10); compuertas de ajustes y del delta de L3;
+  `frontend` L5; L4. Al llegar cada informe: `git status` y `git log` en su copia, líneas de STATUS, rc, carpetas y puertos (`/proc/net/tcp`).
