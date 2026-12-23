@@ -1133,6 +1133,25 @@ que traer esta rama).
   PESADOS AHORA: `backend` PD-S1 (a8122dc0c8ef976fb, desde 05:11 UTC). Hueco 2 RESERVADO para el constructor de GEMELAS (la
   compilación de la tienda está libre). ORDEN DE PUBLICACIÓN ACTUALIZADO: … SPEI-PANTALLA → POOL-T1 → GEMELAS-INVITADO →
   SPEI-TTL-24 → PISO-DECKS → LECTURA-2B…**
+  **· 05:42 UTC del 23, GEMELAS-INVITADO: `arquitecto` (a719bfc43690a5127, ≈103k) entregó el contrato; VERIFICADO Y
+  COMMITEADO POR MÍ: `a533f64d` en `gemelas` (anexo nuevo `docs/API_CONTRACT_GEMELAS.md` 5,039 B de 5,120, 55 líneas;
+  `API_CONTRACT_POOL_T1.md` baja a 6,683 B; `check-doc-size` rc=0; diff leído entero; nombres comprobados con `git grep`:
+  `reservedByYou`, `UnavailableCartItemDTO`, `payError`, `CheckoutView.tsx:247`, clave `checkout.retry.ownActive`;
+  `accessoryIds` y `deckSlugs` son campos NUEVOS del registro). SUBIDO: remoto `claude/gemelas-invitado` = `a533f64d`.
+  REGLA: solo tienda, el servidor no cambia. La tienda anota en `localStorage`, SIN secretos y ANTES de pedir la sesión de
+  invitado, lo que este navegador está intentando pagar; lo que el servidor da por no disponible y está en ese registro queda
+  «retenido»: no se poda, se avisa (`checkout.twin.held` / `heldNoTime`) y PAGAR queda apagado; una ventana de pago abierta no
+  se desmonta porque cambie el carrito (invitado y cuenta). La perdedora sigue en `409` y no recibe el cobro de la ganadora.
+  Entra POOL-Q3 (solo texto: `checkout.retry.ownActive` reescrito); POOL-Q2 queda fuera. Criterios GI-1…GI-7 con k/N, candado
+  (vitest + Playwright con dos páginas) y ataques en §6. LÍMITE ACEPTADO: si otra persona toma la pieza tras liberarse el
+  pedido propio, se ve retenida hasta `expiresAt` (≤ 76 min), sin cobro. Sin pregunta para el dueño.
+  · 05:44 UTC: `frontend` a9ee916f50ece193c LANZADO sobre `a533f64d` en `gemelas` (PESADO, fase completa con la única `next
+  build`; `/var/tmp/fe-gemelas-pg`, puertos 56000-56999). Aviso que le di: `docs/DESIGN_SYSTEM.md` mide 10,239 B en esa rama
+  (a 1 B del tope): no se toca. AL VOLVER: verificar (copia limpia, STATUS ≤ 150 —está en 144—, tope y censo rc=0, sin
+  `backend/`), subir ⇒ `qa` (navegador, dos pestañas, GI-1…GI-7) + `seguridad-lead` (§6).
+  PESADOS AHORA (2 de 2): `backend` PD-S1 (a8122dc0c8ef976fb, desde 05:11 UTC) + `frontend` GEMELAS. Cola al liberarse un
+  hueco: delta `seguridad-lead` de PISO-DECKS → delta `qa` de PISO-DECKS → compuertas de GEMELAS → `backend` de LECTURA-2B →
+  SPEI-TTL-24 → CONTACTO-L2.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
