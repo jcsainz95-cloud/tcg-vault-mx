@@ -2051,6 +2051,23 @@ que traer esta rama).
   cuando esté en verde. Los dos puntos abiertos (empate y errores mudos) van a lote propio con `arquitecto`.
   GEMELAS: a las 12:08 UTC la corrida de `a3c7d03f` seguía con 1 en curso (`backend-e2e (2/2)`, arrancó 11:35:22; la
   anterior tardó 26.5 min); `b50d5c12` + `93e4bbf6` SIGUEN SIN SUBIR hasta que termine.**
+  **· 12:12 UTC del 23: (1) GEMELAS SUBIDA: la corrida de `a3c7d03f` cerró 12:10 UTC con 47 verdes + las 4 rojas conocidas
+  de DEP-1 (`npm-audit`, `sast-ok`, `trivy-fs`, `trivy-image`); empujé `b50d5c12` + `93e4bbf6` (remoto
+  `claude/gemelas-invitado` = `93e4bbf6`; corrida nueva en curso, solo STATUS de diferencia).
+  (2) SPEI-TTL-24: `seguridad-lead` (ac9d68b0ed87c5869, ≈135k) APROBÓ CON CONDICIONES sobre `3c82cbe6`; STATUS `405c4478`
+  verificado, SIN SUBIR (espera a `qa`). Dicho por él: datos 12/12; dos corridas a la vez 30/30 una bitácora; guardado
+  en curso respetado 30/30; plazos 24/25/168; pedido viejo de 72 conserva su fecha; avisos 30/30; API 401/403/403/422;
+  86/86 + 203/203 e2e, unit 404/404, `tsc` 0; mutantes 8 de 10 en rojo (0 rojas: sin filtro `"key"` y enlace de correo
+  sin +7 d ⇒ TTL-1); invitado pagado conserva enlace de 90 días. Aviso suyo: un `speiTtlHours: 24` público puede ser el
+  respaldo si `publicInfo()` falla (`guest-checkout.service.ts:451`) ⇒ al publicar, medir DOS veces con > 60 s.
+  (3) ⚠️ CI ROJO DEL LOTE SPEI-TTL-24 (`3c82cbe6`): 45 verdes y 6 rojas = las 4 de DEP-1 + `backend-e2e (1/2)` y su
+  agregador `e2e-ok`. Registro bajado y leído (`scratchpad/ci-ttl24/job.log`): 1 suite de 159 (1 prueba de 2,510),
+  `photo-stock.e2e-spec.ts:428` FS-12 huella congelada de migraciones; causa: el lote añade una migración y no actualizó
+  `FROZEN_MIGRATIONS_SHA` (`:413`). Mandado a `qa` SPEI-TTL-24 (a44bad95bab3fd315, en curso) para que lo reporte y busque
+  otras huellas. DESPUÉS de `qa`: `backend` (a6fc25f4d02720167) actualiza la huella. `body_spei_ttl_24.md` ya trae lo de
+  seguridad (quedan [PENDIENTE] de calidad y «No medido»).
+  CORRIENDO AHORA (3): `qa` SPEI-TTL-24, `seguridad-lead` EVIDENCIA (ac282eab099ce40b8) y `qa` EVIDENCIA
+  (ab62533137b94fedb, con freno).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
