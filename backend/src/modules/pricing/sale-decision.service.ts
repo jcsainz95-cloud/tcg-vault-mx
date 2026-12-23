@@ -165,6 +165,8 @@ export interface SaleDecisionBatch {
    * registrada. `COST_FLOOR_OFF` ⇒ decisión CRUDA (sin freno): con ella se mide `Pm` y se calcula la cola de publicación.
    */
   costFloor?: CostFloorContext;
+  /** §EVIDENCIA-FALLA PE-17: la evidencia de precio no se pudo leer (las `refs` son las guardadas, sin ancla). Lo lee el reprecio (PE-19). */
+  evidenceUnreadable?: boolean;
 }
 
 /**
@@ -225,12 +227,24 @@ export class SaleDecisionService {
    * candado (un caso vigente sigue mandando con su base) y solo a lo `priced` (un `pending` no se inventa). `sin_verificar` no entra aquí: su pieza
    * propia conserva la fila que ya tiene (`ListingPriceService`).
    */
-  private async applyEvidenceSellAnchor(keys: readonly { cardId: string; productType: ProductType; gradeKey: string; finish: Finish }[], refs: Map<string, PriceInfo>): Promise<void> {
+  private async applyEvidenceSellAnchor(
+    keys: readonly { cardId: string; productType: ProductType; gradeKey: string; finish: Finish }[],
+    refs: Map<string, PriceInfo>,
+    mark?: { evidenceUnreadable?: boolean },
+  ): Promise<void> {
     if (!this.evidence) return;
     const raw = keys.filter((k) => k.productType === 'raw');
     if (raw.length === 0) return;
+    let info: Awaited<ReturnType<PriceEvidenceService['infoFor']>>;
     try {
-      const info = await this.evidence.infoFor(raw.map((k) => ({ cardId: k.cardId, finish: k.finish })));
+      info = await this.evidence.infoFor(raw.map((k) => ({ cardId: k.cardId, finish: k.finish })));
+    } catch (e) {
+      // §EVIDENCIA-FALLA PE-17: nunca 500: rige la referencia guardada (con su retención) y el lote queda marcado.
+      if (mark) mark.evidenceUnreadable = true;
+      await this.evidence.signalUnreadable('venta', e);
+      return;
+    }
+    try {
       if (info.size === 0) return;
       const fx = await this.pricing.fxSnapshotSafe();
       if (!fx) return;
@@ -271,7 +285,11 @@ export class SaleDecisionService {
    * fila congela (§DYN.5.5) salen del mismo número. ⛔ Solo el cuerpo de venta: los demás lectores de `getReferencesBatch`
    * (bóveda, portafolio, cotizador, admin) no cambian.
    */
-  async loadReferences(items: readonly VersionPiece[], stamps: ReadonlyMap<number, StampRef> = new Map()): Promise<Map<string, PriceInfo>> {
+  async loadReferences(
+    items: readonly VersionPiece[],
+    stamps: ReadonlyMap<number, StampRef> = new Map(),
+    mark?: { evidenceUnreadable?: boolean },
+  ): Promise<Map<string, PriceInfo>> {
     const keys = items.flatMap((i): { cardId: string; productType: ProductType; gradeKey: string; finish: Finish }[] => {
       // v1.116⟨ids⟩: una pieza de liga no lee la referencia de la carta base (I-2).
       // §ALTA-LIGA-2: SALVO la versión de liga MANUAL (productId < 0): mientras no tenga mercado propio hereda el de la normal, y
@@ -281,7 +299,7 @@ export class SaleDecisionService {
       return k ? [k] : [];
     });
     const refs = await this.pricing.getReferencesBatch(keys);
-    await this.applyEvidenceSellAnchor(keys, refs);
+    await this.applyEvidenceSellAnchor(keys, refs, mark);
     // El sellado no tiene candado (§DYN.5.9): un lote solo de sellado no consulta casos.
     const lockable = keys.filter((k) => k.productType !== 'sealed');
     if (lockable.length > 0) {
@@ -356,7 +374,8 @@ export class SaleDecisionService {
     // v1.116⟨ids⟩ (§IDS.2): versiones del lote — productos de liga, sus referencias, productos separados y X (v1.116.4: un cuerpo,
     // `loadVersionInputs`, el mismo que lee la puerta de patrimonio).
     const { stamps, stampedRefs, spanishPct, separateProducts } = await this.loadVersionInputs(items);
-    const refs = await this.loadReferences(items, stamps);
+    const mark: { evidenceUnreadable?: boolean } = {};
+    const refs = await this.loadReferences(items, stamps, mark);
     // v1.28 (P-18, §4.26b): overrides de variante EN LOTE — solo raw/graded que DERIVAN su precio (sin precio a mano).
     // v1.116⟨ids⟩ (§IDS.2, D-IDS-L): y solo (en, sin liga) — el override es de la inglesa.
     const variantOverrides = !derives ? new Map<string, VariantPriceOverride>() : await this.pricing.getVariantOverridesBatch(
@@ -368,7 +387,7 @@ export class SaleDecisionService {
           return gk ? [{ cardId: i.cardId, productType: i.productType, gradeKey: gk, finish: i.finish }] : [];
         }),
     );
-    return { curve, premiumFloorPolicy, sealedSpreads, refs, variantOverrides, stamps, stampedRefs, spanishPct, separateProducts, costFloor: hoisted?.costFloor ?? (await this.costFloorContextFor(items)) };
+    return { curve, premiumFloorPolicy, sealedSpreads, refs, variantOverrides, stamps, stampedRefs, spanishPct, separateProducts, ...mark, costFloor: hoisted?.costFloor ?? (await this.costFloorContextFor(items)) };
   }
 
   /**

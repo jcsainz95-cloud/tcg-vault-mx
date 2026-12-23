@@ -59,6 +59,10 @@ export function formulaVersionOf(d: { stripeFeePct: number; ivaRatePct: number }
   return createHash('sha1').update(`d9|${d.stripeFeePct}|${d.ivaRatePct}`).digest('hex');
 }
 
+/** §EVIDENCIA-FALLA PE-19: `ListingPriceRun.error` de una corrida con la evidencia ilegible, y cada cuánto la relanzan los tics. */
+export const EVIDENCE_UNREADABLE_RUN_ERROR = 'price_evidence_unreadable';
+export const EVIDENCE_UNREADABLE_RETRY_MS = 60 * 60_000;
+
 /** §DYN.5.3: lotes de 500 piezas por transacción. */
 export const LISTING_PRICE_BATCH_SIZE = 500;
 /** §DYN.5.10 (v1.114.4): una `ListingPriceRun` sin fila que la cite se poda pasados estos días (constante, no dial). */
@@ -655,25 +659,44 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
 
   // ───────────────────────────────────────────── escritor ─────────────────────────────────────────────
 
-  /** §PRECIO-EVIDENCIA PE-4/PE-6: ids de las piezas propias del lote con fila vigente cuyo acabado quedó congelado por la evidencia. */
-  private async frozenWithRow(chunk: readonly SaleItem[], batch: SaleDecisionBatch): Promise<Set<string>> {
-    if (!this.evidence) return new Set();
-    try {
-      // El precio a mano gana: una pieza con precio propio o con override de variante (M-30) se reprecia siempre.
-      const raw = chunk.filter((c) => {
-        if (c.productType !== 'raw' || manualSaleOf(c) != null) return false;
-        const k = this.decider.refKeyOf(c);
-        return k == null || !batch.variantOverrides.has(variantKey(k));
-      });
-      if (raw.length === 0) return new Set();
-      const frozen = await this.evidence.frozenOwnKeys(raw.map((c) => ({ cardId: c.cardId, finish: c.finish })));
-      if (frozen.size === 0) return new Set();
-      const cand = raw.filter((c) => frozen.has(`${c.cardId}|${c.finish}`));
-      const rows = await this.prisma.listingPrice.findMany({ where: { inventoryItemId: { in: cand.map((c) => c.id) } }, select: { inventoryItemId: true } });
-      return new Set(rows.map((r) => r.inventoryItemId));
-    } catch {
-      return new Set();
+  /**
+   * §PRECIO-EVIDENCIA PE-4/PE-6: ids de las piezas propias del lote con fila vigente cuyo acabado quedó congelado por la evidencia.
+   * §EVIDENCIA-FALLA PE-19: si la evidencia no se pudo leer (en `loadBatch` o aquí), TODA raw con fila y sin precio a mano ni override la conserva.
+   */
+  private async frozenWithRow(chunk: readonly SaleItem[], batch: SaleDecisionBatch): Promise<{ ids: Set<string>; unreadable: boolean }> {
+    let unreadable = batch.evidenceUnreadable === true;
+    if (!this.evidence) return { ids: new Set(), unreadable };
+    // El precio a mano gana: una pieza con precio propio o con override de variante (M-30) se reprecia siempre.
+    const raw = chunk.filter((c) => {
+      if (c.productType !== 'raw' || manualSaleOf(c) != null) return false;
+      const k = this.decider.refKeyOf(c);
+      return k == null || !batch.variantOverrides.has(variantKey(k));
+    });
+    if (raw.length === 0) return { ids: new Set(), unreadable };
+    let cand = raw;
+    let cause: unknown;
+    if (!unreadable) {
+      try {
+        const frozen = await this.evidence.frozenOwnKeys(raw.map((c) => ({ cardId: c.cardId, finish: c.finish })));
+        cand = raw.filter((c) => frozen.has(`${c.cardId}|${c.finish}`));
+      } catch (e) {
+        unreadable = true;
+        cause = e;
+      }
     }
+    // `loadBatch` ya dio la señal de `venta`; esta es la del reprecio (las filas que se conservan).
+    if (unreadable) await this.evidence.signalUnreadable('reprecio', cause ?? new Error('loadBatch'));
+    if (cand.length === 0) return { ids: new Set(), unreadable };
+    const rows = await this.prisma.listingPrice.findMany({ where: { inventoryItemId: { in: cand.map((c) => c.id) } }, select: { inventoryItemId: true } });
+    return { ids: new Set(rows.map((r) => r.inventoryItemId)), unreadable };
+  }
+
+  /** §EVIDENCIA-FALLA PE-19: ¿la última corrida que falló por evidencia ilegible empezó hace menos de 60 min? (reloj de la BD, el de `startedAt`). */
+  private async unreadableRunRecently(): Promise<boolean> {
+    const last = await this.prisma.listingPriceRun.findFirst({ where: { error: EVIDENCE_UNREADABLE_RUN_ERROR }, orderBy: { startedAt: 'desc' }, select: { startedAt: true } });
+    if (!last) return false;
+    const [{ now }] = await this.prisma.$queryRaw<{ now: Date }[]>`SELECT statement_timestamp() AS now`;
+    return now.getTime() - last.startedAt.getTime() < EVIDENCE_UNREADABLE_RETRY_MS;
   }
 
   private async runNow(
@@ -695,6 +718,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     let heldN = 0;
     let skipped = 0;
     let scope = 0;
+    let evidenceUnreadable = false;
     const deferred: { items: SaleItem[]; stale: string[]; keys: string[] }[] = [];
     try {
       // §PISO-COSTO F1: los diales del freno, UNA lectura por corrida (`off` ⇒ ni se evalúa ni se aplica nada).
@@ -752,7 +776,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
         }
         // §PRECIO-EVIDENCIA PE-4/PE-6: piezas propias cuyo acabado está `sin_verificar` (o sin señal creíble): CONSERVAN su fila (ni suben ni bajan);
         // sin fila, se precian como siempre (con el mid, el lado seguro). Solo en modo `on`; con `off` el conjunto es vacío.
-        const frozenIds = await this.frozenWithRow(chunk, batch);
+        const { ids: frozenIds, unreadable } = await this.frozenWithRow(chunk, batch);
+        evidenceUnreadable ||= unreadable;
         await this.prisma.$transaction(
           async (tx) => {
             await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LISTING_PRICE_LOCK_KEY})`;
@@ -809,14 +834,16 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
           await tx.listingPrice.deleteMany({ where: { inventoryItemId: { in: stale }, computedAt: { lt: startedAt } } });
         });
       }
+      // §EVIDENCIA-FALLA PE-19: el resto del lote se procesó, pero la corrida queda `failed` (se reintenta).
+      const status = evidenceUnreadable ? ('failed' as const) : ('ok' as const);
       await this.prisma.listingPriceRun.update({
         where: { id: run.id },
-        data: { status: 'ok', scopeItemCount: scope, pricedCount: priced, pendingCount: pending, finishedAt: new Date() },
+        data: { status, scopeItemCount: scope, pricedCount: priced, pendingCount: pending, finishedAt: new Date(), ...(evidenceUnreadable ? { error: EVIDENCE_UNREADABLE_RUN_ERROR } : {}) },
       });
       this.logger.log(
         `listing-price ${trigger}: ${scope} piezas (${priced} priced, ${pending} pending, ${skipped} saltadas por SKIP LOCKED), día ${businessDate}.`,
       );
-      return { runId: run.id, trigger, status: 'ok', scopeItemCount: scope, pricedCount: priced, pendingCount: pending, skippedCount: skipped, heldCount: heldN };
+      return { runId: run.id, trigger, status, scopeItemCount: scope, pricedCount: priced, pendingCount: pending, skippedCount: skipped, heldCount: heldN };
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       this.logger.error(
@@ -1068,6 +1095,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
         this.resetFormulaStaleCache();
         return { status: 'current' };
       }
+      if (await this.unreadableRunRecently()) return { status: 'failed' }; // PE-19: máx. un reintento por hora
       return await this.prisma.$transaction(
         async (tx) => {
           const [{ ok }] = await tx.$queryRaw<{ ok: boolean }[]>`SELECT pg_try_advisory_xact_lock(${FORMULA_RECALC_LOCK_KEY}) AS ok`;
@@ -1120,6 +1148,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     const day = ListingPriceService.dailyDayAt(now, hour);
     if (now.getTime() < portadaEffectiveFrom(day, hour).getTime() - DAILY_RUN_LEAD_MS) return { status: 'waiting', businessDate: day };
     if (await this.hasDailyOk(day)) return { status: 'exists', businessDate: day };
+    if (await this.unreadableRunRecently()) return { status: 'failed', businessDate: day }; // PE-19: máx. un reintento por hora
     const res = await this.run('daily', undefined, { businessDate: day });
     // §DYN.5.10 — una vez por día de portada, tras su `daily` ok: la poda de corridas viejas sin fila. Su fallo no tumba el tic.
     if (res.status === 'ok') void this.formulaTick();

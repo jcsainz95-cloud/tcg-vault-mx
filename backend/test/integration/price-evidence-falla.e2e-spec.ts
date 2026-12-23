@@ -10,9 +10,10 @@ import { E2E_USERS } from '../../prisma/e2e-fixtures';
 import { PriceIngestService } from '../../src/modules/pricing/price-ingest.service';
 import { PricingService } from '../../src/modules/pricing/pricing.service';
 import { PriceEvidenceService } from '../../src/modules/pricing/price-evidence.service';
-import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
+import { LISTING_PRICE_FORMULA_VERSION_KEY, ListingPriceService } from '../../src/modules/pricing/listing-price.service';
 import { usdToMxnCents } from '../../src/common/money';
-import { releaseTcgcsvRow } from '../../src/modules/pricing/providers/tcgcsv-group-match';
+import { CardProductResolverService } from '../../src/modules/catalog/card-product-resolver.service';
+import { resetEvidenceSignal } from '../../src/modules/pricing/price-evidence-signal';
 import { evidenceEmittedUsd } from '../../src/modules/pricing/price-evidence-writer';
 import { FakePpt, FakeTcgcsv, Fixture, addProduct, cleanup, newFixture, withFakes } from './helpers/price-evidence-kit';
 
@@ -24,6 +25,7 @@ const FX = { rate: 20, bufferPct: 0 };
 const CLABE = '012345678901234567';
 const AUDIT_ALARM = 'pricing.evidence_alarm';
 const RUN_ERROR = 'price_evidence_unreadable';
+const TOUCHED_SETTINGS = ['price_evidence_mode', 'price_provider', 'thin_market_sell_policy', 'price_evidence_max_suspects'];
 
 describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', () => {
   let h: E2EHarness;
@@ -32,6 +34,7 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
   let evidence: PriceEvidenceService;
   let lp: ListingPriceService;
   let customerToken: string;
+  let prevSettings: { key: string; valueJson: unknown }[] = [];
   let addressId: string;
   const tcgcsv = new FakeTcgcsv();
   const ppt = new FakePpt();
@@ -169,12 +172,6 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
     });
     return { status: r.status, results: r.body.results };
   };
-  const request = (cardId: string) =>
-    h.api<{ quotedTotalCents?: number; items?: { quotedPriceCents: number | null }[] }>('POST', '/buylist/requests', {
-      token: customerToken,
-      json: { items: [{ cardId, productType: 'raw', rawCondition: 'NM', finish: 'holofoil' }], clabe: CLABE, addressId },
-    });
-
   const alarms = () => h.prisma.auditLog.findMany({ where: { action: AUDIT_ALARM, entityId: { startsWith: 'unreadable:' } } });
   const signalWarns = (consumer: string) => warns.filter((w) => w.includes('evidencia ilegible') && w.includes(consumer));
 
@@ -185,6 +182,7 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
     h = await E2EHarness.create(withFakes(tcgcsv, ppt));
     await seedE2E(h.prisma);
     await repairTable().catch(() => undefined);
+    prevSettings = await h.prisma.configSetting.findMany({ where: { key: { in: TOUCHED_SETTINGS } }, select: { key: true, valueJson: true } });
     ingest = h.app.get(PriceIngestService);
     pricing = h.app.get(PricingService);
     evidence = h.app.get(PriceEvidenceService);
@@ -207,6 +205,8 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
     await h.prisma.auditLog.deleteMany({ where: { action: AUDIT_ALARM } });
     await h.prisma.priceEvidenceBudget.deleteMany({});
     warns.length = 0;
+    resetEvidenceSignal();
+    await h.prisma.listingPriceRun.updateMany({ where: { error: RUN_ERROR }, data: { error: null } });
     await mode('on');
     await setting('thin_market_sell_policy', 'listado');
     await setting('price_evidence_max_suspects', 150);
@@ -220,59 +220,90 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
       await h.prisma.priceEvidence.deleteMany({});
       await h.prisma.auditLog.deleteMany({ where: { action: AUDIT_ALARM } });
       await cleanup(h.prisma, fixtures);
+      // Los ajustes son GLOBALES para las demás suites: se dejan como estaban.
+      await h.prisma.configSetting.deleteMany({ where: { key: { in: TOUCHED_SETTINGS } } });
+      for (const r of prevSettings) await h.prisma.configSetting.create({ data: { key: r.key, valueJson: r.valueJson as never } });
       await h.close();
     }
   });
 
   // ───────────────────────────── A23 compra ─────────────────────────────
-  it('A23 quote y quote/batch con la evidencia ilegible: 200, precio_pendiente, sin monto (set_base y productId)', async () => {
-    const a = await world('sin_respaldo');
-    const s = await separate(a.cardId, 'sin_respaldo');
-    const sus = await world('sospechosa', MARKET_MXN, { buyAnchorUsdCents: null, sellOwnAnchorUsdCents: null });
-    const healthy = [await buy(a.cardId), await buy(a.cardId, s.productId), await buy(sus.cardId)];
-    const got = await broken(async () => ({
-      one: [await buy(a.cardId), await buy(a.cardId, s.productId), await buy(sus.cardId)],
-      batch: await buyBatch([{ cardId: a.cardId }, { cardId: a.cardId, productId: s.productId }, { cardId: sus.cardId }]),
-    }));
-    // eslint-disable-next-line no-console
-    console.log('[medida A23] oferta legible', healthy, 'ilegible', got.one);
-    expect(got.one).toEqual([null, null, null]);
+  /** Cinco líneas: sin precio a mano, `productId`, con bounty 60000, a mano 55000, a mano + bounty. */
+  async function buyWorlds() {
+    const plain = await world('sin_respaldo');
+    const sep = await separate(plain.cardId, 'sin_respaldo');
+    const bounty = await world('sin_respaldo');
+    await setOverride(bounty.cardId, { bountyEnabled: true, bountyPriceCents: 60_000 });
+    const manual = await world('sin_respaldo');
+    await setOverride(manual.cardId, { buyOverrideCents: 55_000 });
+    const both = await world('sin_respaldo');
+    await setOverride(both.cardId, { buyOverrideCents: 55_000, bountyEnabled: true, bountyPriceCents: 60_000 });
+    const items: { cardId: string; productId?: number }[] = [
+      { cardId: plain.cardId },
+      { cardId: plain.cardId, productId: sep.productId },
+      { cardId: bounty.cardId },
+      { cardId: manual.cardId },
+      { cardId: both.cardId },
+    ];
+    return { plain, bounty, manual, both, items };
+  }
+  const NO_EVIDENCE = [null, null, null, 55_000, 55_000];
+  const quoteAll = async (items: { cardId: string; productId?: number }[]) => {
+    const out: (number | string | null)[] = [];
+    for (const i of items) out.push(await buy(i.cardId, i.productId));
+    return out;
+  };
+  const statusesOf = (amounts: (number | null)[]) => amounts.map((c) => [true, c == null ? 'precio_pendiente' : 'cotizada', c]);
+
+  it('A23 quote y quote/batch con la evidencia ilegible: 200; sin precio a mano `precio_pendiente` sin monto (también con bounty); a mano 55000', async () => {
+    const w = await buyWorlds();
+    const got = await broken(async () => ({ one: await quoteAll(w.items), batch: await buyBatch(w.items) }));
+    expect(got.one).toEqual(NO_EVIDENCE);
     expect(got.batch.status).toBe(200);
-    expect(got.batch.results.map((r) => [r.ok, r.quote.status, r.quote.quotedPriceCents, r.referencePrice.status])).toEqual(
-      Array(3).fill([true, 'precio_pendiente', null, 'pending']),
-    );
+    expect(got.batch.results.map((r) => [r.ok, r.quote.status, r.quote.quotedPriceCents])).toEqual(statusesOf(NO_EVIDENCE));
+    expect(got.batch.results.slice(0, 3).map((r) => r.referencePrice.status)).toEqual(['pending', 'pending', 'pending']);
   });
 
-  it('A23 con evidencia legible y sin tipo de cambio: sin monto', async () => {
-    const a = await world('sin_respaldo');
+  it('A23 con evidencia legible y sin tipo de cambio: igual (sin monto, bounty apagado; a mano 55000)', async () => {
+    const w = await buyWorlds();
     const spy = jest.spyOn(pricing, 'fxSnapshotSafe').mockResolvedValue(null);
     try {
-      expect(await buy(a.cardId)).toBeNull();
+      expect(await quoteAll(w.items)).toEqual(NO_EVIDENCE);
     } finally {
       spy.mockRestore();
     }
   });
 
-  // La línea que sostiene el total lleva precio de compra a mano (ver MEDIDA 2.b): punto ABIERTO de contrato.
-  it('A23 la solicitud con la evidencia ilegible: la línea sin evidencia no congela monto, no crea PendingPriceEntry ni llama a settlePendingForVariant', async () => {
-    const a = await world('sin_respaldo');
-    const manual = await world('sin_respaldo');
-    await setOverride(manual.cardId, { buyOverrideCents: 55_000 });
+  it('A23 con evidencia legible nada cambia: una `sospechosa` sin referencia de compra y con bounty paga el bounty', async () => {
+    const a = await world('sospechosa', MARKET_MXN, { buyAnchorUsdCents: null, sellOwnAnchorUsdCents: null });
+    await setOverride(a.cardId, { bountyEnabled: true, bountyPriceCents: 60_000 });
+    expect(await buy(a.cardId)).toBe(60_000);
+  });
+
+  it('A23 la solicitud con la evidencia ilegible: no congela el bounty, no crea PendingPriceEntry ni llama a settlePendingForVariant', async () => {
+    const w = await buyWorlds();
+    // Una línea pendiente exige INE (cierre Fase 0.3): el vendedor ya la tiene en archivo.
+    const { id: userId } = await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email }, select: { id: true } });
+    const prev = await h.prisma.kycProfile.findUnique({ where: { userId }, select: { ineFrontKey: true, ineBackKey: true } });
+    const keys = { ineFrontKey: `ine/${userId}/pef-front.jpg`, ineBackKey: `ine/${userId}/pef-back.jpg` };
+    await h.prisma.kycProfile.upsert({ where: { userId }, create: { userId, ...keys }, update: keys });
     const settle = jest.spyOn(pricing, 'settlePendingForVariant');
     try {
+      const cards = [w.manual.cardId, w.bounty.cardId, w.plain.cardId];
       const res = await broken(() =>
         h.api('POST', '/buylist/requests', {
           token: customerToken,
-          json: { items: [manual.cardId, a.cardId].map((cardId) => ({ cardId, productType: 'raw', rawCondition: 'NM', finish: 'holofoil' })), clabe: CLABE, addressId },
+          json: { items: cards.map((cardId) => ({ cardId, productType: 'raw', rawCondition: 'NM', finish: 'holofoil' })), clabe: CLABE, addressId },
         }),
       );
-      expect(res.status).toBe(201);
-      const items = await h.prisma.sellRequestItem.findMany({ where: { cardId: a.cardId } });
-      expect(items.map((i) => i.quotedPriceCents)).toEqual([null]);
-      expect(await h.prisma.pendingPriceEntry.count({ where: { cardId: a.cardId } })).toBe(0);
-      expect(settle.mock.calls.filter((c) => (c[1] as { cardId: string }).cardId === a.cardId)).toHaveLength(0);
+      expect([res.status, res.body.error ?? null]).toEqual([201, null]);
+      const items = await h.prisma.sellRequestItem.findMany({ where: { cardId: { in: cards } } });
+      expect(cards.map((c) => items.find((i) => i.cardId === c)?.quotedPriceCents ?? null)).toEqual([55_000, null, null]);
+      expect(await h.prisma.pendingPriceEntry.count({ where: { cardId: { in: cards } } })).toBe(0);
+      expect(settle.mock.calls.filter((c) => cards.includes((c[1] as { cardId: string }).cardId))).toHaveLength(0);
     } finally {
       settle.mockRestore();
+      await h.prisma.kycProfile.update({ where: { userId }, data: { ineFrontKey: prev?.ineFrontKey ?? null, ineBackKey: prev?.ineBackKey ?? null } });
     }
   });
 
@@ -315,8 +346,41 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
     expect(typeof got[2]).toBe('number');
   });
 
+  it('A24 con fila NO vigente (fórmula desactualizada): 200 y en vivo con la referencia guardada', async () => {
+    const a = await world('sin_respaldo');
+    const id = await ownItem(a.cardId);
+    await runFor([id]);
+    const control = await world(null);
+    const expected = await listing(await ownItem(control.cardId));
+    const spy = jest.spyOn(lp, 'isFormulaStale').mockResolvedValue(true);
+    try {
+      const got = await broken(async () => [await listing(id), await sheet(a.cardId, id), await cart(id)]);
+      expect(got[0]).toBe(expected);
+      expect(got[1]).toBe(expected);
+      expect(typeof got[2]).toBe('number');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('A24 sin fila y con caso vigente: la referencia guardada entra CON su retención; sin referencia, PRICE_PENDING (nunca 500)', async () => {
+    const a = await world('sin_respaldo');
+    await openCase(a.cardId, MARKET_MXN, MID_MXN, 1);
+    const id = await ownItem(a.cardId);
+    const control = await world(null, MID_MXN);
+    const expected = await listing(await ownItem(control.cardId));
+    await dropRows([id]);
+    expect(await broken(() => listing(id))).toBe(expected);
+    const none = await world('sin_respaldo');
+    await h.prisma.priceReference.deleteMany({ where: { cardId: none.cardId } });
+    const nid = await ownItem(none.cardId);
+    await dropRows([nid]);
+    const got = await broken(async () => [await cart(nid), await sheet(none.cardId, nid)]);
+    expect(got).toEqual(['HTTP 422', null]);
+  });
+
   // ───────────────────────────── A25 escritor ─────────────────────────────
-  it('A25 `findUnique` falla: `on` ⇒ 0 (no se escribe); `off` y `shadow` ⇒ null (se escribe lo que trae)', async () => {
+  it('A25 (a) `findUnique` falla por error inyectado, `tx` sana: `on` ⇒ 0 (no se escribe); `off` y `shadow` ⇒ null (se escribe lo que trae)', async () => {
     for (const m of ['on', 'off', 'shadow'] as const) {
       const prisma = {
         priceEvidence: { findUnique: async () => Promise.reject(new Error('boom')) },
@@ -327,7 +391,7 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
     }
   });
 
-  it('MEDIDA A25/PE-23: barrido REAL con la tabla ilegible (el escritor corre dentro de una transacción)', async () => {
+  it('A25 (b) tabla ilegible REAL (escritor dentro de una transacción): 0 referencias escritas en los tres modos', async () => {
     const out: unknown[] = [];
     for (const m of ['on', 'off', 'shadow'] as const) {
       await mode(m);
@@ -339,8 +403,7 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
       const err = await broken(() => ingest.ingestSetByExternalId(fx.setExternalId, FX).then(() => 'sin error', (e: Error) => (/25P02/.test(e.message) ? 'transacción abortada (25P02)' : e.name)));
       out.push([m, err, 'referencias escritas', await h.prisma.priceReference.count({ where: { cardId: p.cardId } })]);
     }
-    // eslint-disable-next-line no-console
-    console.log('[medida A25 barrido real]', JSON.stringify(out));
+    expect(out.map((o) => (o as unknown[])[3])).toEqual([0, 0, 0]);
   });
 
   // ───────────────────────────── A26 reprecio ─────────────────────────────
@@ -397,6 +460,39 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
     }
   });
 
+  const ageUnreadableRuns = (minutes: number) =>
+    h.prisma.listingPriceRun.updateMany({ where: { error: RUN_ERROR }, data: { startedAt: new Date(Date.now() - minutes * 60_000) } });
+  const unreadableRuns = () => h.prisma.listingPriceRun.count({ where: { error: RUN_ERROR } });
+
+  it.each([
+    ['dailyTick', async () => {
+      await h.prisma.listingPriceRun.updateMany({ where: { trigger: 'daily', status: 'ok' }, data: { status: 'failed' } });
+      return () => lp.dailyTick(new Date());
+    }],
+    ['formulaTick', async () => {
+      await h.prisma.configSetting.upsert({ where: { key: LISTING_PRICE_FORMULA_VERSION_KEY }, create: { key: LISTING_PRICE_FORMULA_VERSION_KEY, valueJson: { v: 'vieja' } }, update: { valueJson: { v: 'vieja' } } });
+      lp.resetFormulaStaleCache();
+      return () => lp.formulaTick();
+    }],
+  ] as const)('A26 %s: a los 15 min no relanza; a los 60 sí', async (_name, arm) => {
+    const w = await frozenWorld();
+    const tick = await arm();
+    await h.prisma.listingPriceRun.updateMany({ where: { error: RUN_ERROR }, data: { error: null } });
+    await broken(async () => {
+      await tick();
+      expect(await unreadableRuns()).toBe(1);
+      await ageUnreadableRuns(15);
+      await tick();
+      expect(await unreadableRuns()).toBe(1);
+      await ageUnreadableRuns(61);
+      await tick();
+      expect(await unreadableRuns()).toBe(2);
+    });
+    expect(w.ids).toHaveLength(4);
+    await h.prisma.listingPriceRun.updateMany({ where: { error: RUN_ERROR }, data: { error: null } });
+    await lp.formulaTick();
+  });
+
   // ───────────────────────────── A27 candado del set ─────────────────────────────
   const key = (cardId: string) => ({ cardId, productType: 'raw' as const, gradeKey: 'raw:NM', finish: 'holofoil' as const });
   const sweep = (cardId: string) => (ingest as unknown as { runPriceCandado(k: ReturnType<typeof key>[]): Promise<void> }).runPriceCandado([key(cardId)]);
@@ -434,28 +530,81 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
   });
 
   // ───────────────────────────── A28 señal ─────────────────────────────
-  it('A28 cada consumidor deja `warn` y alarma; 100 peticiones ⇒ 1 `warn` por consumidor y 1 fila', async () => {
+  const unreadableWarns = () => warns.filter((w) => w.includes('evidencia ilegible'));
+  async function consumers() {
     const a = await world('sin_respaldo');
     const id = await ownItem(a.cardId);
-    const p = await world(null);
-    warns.length = 0;
-    await broken(async () => {
-      for (let i = 0; i < 100; i += 1) await buyBatch([{ cardId: a.cardId }]).catch(() => undefined);
-      for (let i = 0; i < 100; i += 1) {
+    return {
+      a,
+      id,
+      compra: async () => void (await buyBatch([{ cardId: a.cardId }])),
+      venta: async () => {
         await dropRows([id]);
         await listing(id);
-      }
-      await runFor([id]);
-      const input = releaseTcgcsvRow({ groupId: null, via: 'confirmed' }, false, { marketCents: MARKET_USD, currency: 'USD' as const, source: 'tcgcsv_singles' as const })!;
-      await pricing.persistMarketReference(p.cardId, 'holofoil', input, FX, p.cardProductId).catch(() => undefined);
-      await sweep(a.cardId);
+      },
+      reprecio: async () => void (await runFor([id])),
+      candado: async () => sweep(a.cardId),
+    };
+  }
+
+  it.each(['compra', 'venta', 'reprecio', 'candado'] as const)('A28 el consumidor %s deja su `warn` y la alarma del día', async (name) => {
+    const c = await consumers();
+    await runFor([c.id]);
+    resetEvidenceSignal();
+    warns.length = 0;
+    await h.prisma.auditLog.deleteMany({ where: { action: AUDIT_ALARM } });
+    await broken(c[name]);
+    expect(signalWarns(name)).toHaveLength(1);
+    expect((await alarms()).map((r) => r.entityId)).toEqual([`unreadable:${new Date().toISOString().slice(0, 10)}`]);
+    for (const w of unreadableWarns()) expect(w).not.toMatch(/PriceEvidence"|does not exist|\n/);
+  });
+
+  it('A28 (PE-18) el escritor deja solo `warn`, sin alarma', async () => {
+    const got: string[] = [];
+    const prisma = { priceEvidence: { findUnique: async () => Promise.reject(new TypeError('dato-secreto')) }, configSetting: h.prisma.configSetting };
+    const call = () => evidenceEmittedUsd({ prisma: prisma as never, settings: { getRaw: async () => 'on' }, warn: (m) => got.push(m) }, randomUUID(), 'holofoil', MARKET_USD);
+    for (let i = 0; i < 100; i += 1) await call();
+    expect(got).toHaveLength(1);
+    expect(got[0]).toContain('evidencia ilegible en escritor (TypeError)');
+    expect(got[0]).not.toContain('dato-secreto');
+    expect(await alarms()).toHaveLength(0);
+  });
+
+  it('A28 (PE-18) el escritor del resolver de catálogo también deja su `warn`', async () => {
+    const resolver = h.app.get(CardProductResolverService) as unknown as {
+      upsertVariantPrice(row: Record<string, unknown>, fx: typeof FX, db: unknown): Promise<void>;
+    };
+    const written: unknown[] = [];
+    const db = {
+      $executeRaw: async () => 0,
+      $queryRaw: async () => [],
+      priceReference: { findUnique: async () => null, findFirst: async () => null, create: async (a: unknown) => written.push(a), upsert: async (a: unknown) => written.push(a) },
+      priceEvidence: { findUnique: async () => Promise.reject(new TypeError('x')) },
+      configSetting: h.prisma.configSetting,
+    };
+    await resolver.upsertVariantPrice({ cardId: randomUUID(), cardProductId: randomUUID(), finish: 'holofoil', marketUsdCents: MARKET_USD }, FX, db);
+    expect(signalWarns('escritor')).toHaveLength(1);
+    expect(written).toHaveLength(0);
+  });
+
+  it('A28 100 peticiones ⇒ 1 `warn` por consumidor y 1 fila; pasados 10 min avisa otra vez, sin segunda fila', async () => {
+    const c = await consumers();
+    warns.length = 0;
+    await broken(async () => {
+      for (let i = 0; i < 100; i += 1) await c.compra();
+      for (let i = 0; i < 100; i += 1) await c.venta();
     });
-    for (const consumer of ['compra', 'venta', 'escritor', 'reprecio', 'candado']) {
-      expect([consumer, signalWarns(consumer).length]).toEqual([consumer, 1]);
+    expect([signalWarns('compra').length, signalWarns('venta').length]).toEqual([1, 1]);
+    expect(await alarms()).toHaveLength(1);
+    const t = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(t + 11 * 60_000);
+    try {
+      await broken(c.compra);
+    } finally {
+      clock.mockRestore();
     }
-    expect(warns.filter((w) => w.includes('evidencia ilegible')).every((w) => !w.includes('PriceEvidence') && !w.includes('does not exist'))).toBe(true);
-    const rows = await alarms();
-    expect(rows.map((r) => r.entityId)).toEqual([`unreadable:${new Date().toISOString().slice(0, 10)}`]);
+    expect(signalWarns('compra')).toHaveLength(2);
+    expect(await alarms()).toHaveLength(1);
   });
 
   it('PE-23 `off`/`shadow` con la evidencia ilegible: todo como hoy y sin señal', async () => {
@@ -497,6 +646,8 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
     ['(5) market menor', [r({ market: 900 }), r({ market: 800 })], 1, false, false],
     ['empate total', [r({}), r({})], 0, false, false],
     ['null en los tres anclajes', [r({ buy: null, sellA: null, mid: null, market: 900 }), r({ buy: null, sellA: null, mid: null, market: 800 })], 1, false, true],
+    ['alguna `sin_verificar` congela la propia aunque no mande', [r({ buy: 300 }), r({ verdict: 'sin_verificar', buy: 900 })], 0, false, true],
+    ['alguna sin ancla de venta congela la propia aunque no mande', [r({ buy: 300 }), r({ buy: 900, sellA: null })], 0, false, true],
     ['frozen de la que NO manda', [r({ buy: 300 }), r({ verdict: 'sospechosa', buy: 900 })], 0, true, false],
   ];
 
@@ -575,39 +726,6 @@ describe('E2E — §EVIDENCIA-FALLA: evidencia de precio ilegible y empates', ()
       expect((await evidence.infoForVariant(a.cardId, 'holofoil'))?.buyAnchorUsdCents).toBe(1);
     } finally {
       clock.mockRestore();
-    }
-  });
-
-  // ───────────────────────────── medidas 2.b ─────────────────────────────
-  it('MEDIDA 2.b: referencia de compra `null` (mismo camino que PE-16) con bounty o precio de compra a mano', async () => {
-    const noAnchor = { buyAnchorUsdCents: null, sellOwnAnchorUsdCents: null, midUsdCents: null };
-    const plain = await world('sin_respaldo', MARKET_MXN, noAnchor);
-    const bounty = await world('sin_respaldo', MARKET_MXN, noAnchor);
-    await setOverride(bounty.cardId, { bountyEnabled: true, bountyPriceCents: 60_000 });
-    const manual = await world('sin_respaldo', MARKET_MXN, noAnchor);
-    await setOverride(manual.cardId, { buyOverrideCents: 55_000 });
-    const got = [await buy(plain.cardId), await buy(bounty.cardId), await buy(manual.cardId)];
-    const req = await request(bounty.cardId);
-    // eslint-disable-next-line no-console
-    console.log('[medida 2.b] sin bounty / con bounty 60000 / con precio a mano 55000 =', got, '· solicitud con bounty:', req.status, req.body.quotedTotalCents);
-    const alone = await request(plain.cardId);
-    // eslint-disable-next-line no-console
-    console.log('[medida 2.b] solicitud con UNA línea sin referencia:', alone.status, JSON.stringify(alone.body).slice(0, 200));
-    expect(got[0]).toBeNull();
-  });
-
-  it('MEDIDA 2.a: con fila pero fórmula desactualizada (`currentRowsFor` no usa filas)', async () => {
-    const a = await world('sin_respaldo');
-    const id = await ownItem(a.cardId);
-    await runFor([id]);
-    const before = await listing(id);
-    const spy = jest.spyOn(lp, 'isFormulaStale').mockResolvedValue(true);
-    try {
-      const after = await broken(() => listing(id));
-      // eslint-disable-next-line no-console
-      console.log('[medida 2.a fila + fórmula desactualizada] legible', before, 'ilegible', after, 'fila', await rowPrice(id));
-    } finally {
-      spy.mockRestore();
     }
   });
 });

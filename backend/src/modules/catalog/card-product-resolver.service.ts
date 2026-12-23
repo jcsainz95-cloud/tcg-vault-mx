@@ -650,7 +650,7 @@ export class CardProductResolverService {
     // §PRECIO-EVIDENCIA PE-8: el MISMO punto único que `persistMarketReference` decide qué se escribe (con `on` y corte, el mid; sin mid, nada).
     let usdCents = marketUsdCents;
     if (this.settings) {
-      const emitted = await evidenceEmittedUsd({ prisma: db, settings: this.settings }, cardProductId, finish, marketUsdCents);
+      const emitted = await evidenceEmittedUsd({ prisma: db, settings: this.settings, warn: (m) => this.logger.warn(m) }, cardProductId, finish, marketUsdCents);
       if (emitted === 0) return;
       usdCents = emitted ?? marketUsdCents;
     }

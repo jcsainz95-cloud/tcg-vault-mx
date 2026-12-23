@@ -1314,9 +1314,17 @@ export class PriceIngestService {
       }
       const detail = await this.pricing.arbiterDetailForKeys(keys);
       // §PRECIO-EVIDENCIA PE-8: las filas que hoy llevan el mid (`sin_respaldo`/`sin_verificar`, solo en `on`) usan el freno de la evidencia.
-      const evInfo = this.evidence
-        ? await this.evidence.infoFor(keys.filter((k) => k.productType === 'raw').map((k) => ({ cardId: k.cardId, finish: k.finish })))
-        : new Map<string, EvidenceInfo>();
+      // §EVIDENCIA-FALLA PE-20: con la evidencia ilegible el candado NO se salta: usa `price_jump_factor` y solo RETIENE.
+      let evInfo = new Map<string, EvidenceInfo>();
+      let unreadable = false;
+      if (this.evidence) {
+        try {
+          evInfo = await this.evidence.infoFor(keys.filter((k) => k.productType === 'raw').map((k) => ({ cardId: k.cardId, finish: k.finish })));
+        } catch (e) {
+          unreadable = true;
+          await this.evidence.signalUnreadable('candado', e);
+        }
+      }
       const evFx = evInfo.size > 0 ? await this.pricing.fxSnapshotSafe() : null;
       for (const key of keys) {
         const d = detail.get(variantKey(key));
@@ -1325,7 +1333,10 @@ export class PriceIngestService {
         let decision = decideLock(d.result, d.baselineMxnCents, info ? EVIDENCE_JUMP_FACTOR : jump);
         let brake: EvidenceBrakeOpts | undefined;
         const cand = d.result.robustMarketMxnCents;
-        if (info?.frozen) {
+        if (unreadable && key.productType === 'raw') {
+          if (!decision.openCase) continue; // ni cierra ni libera casos
+          brake = { noExpire: true };
+        } else if (info?.frozen) {
           // C1 (PE-14): fila congelada (sospechosa sin veredicto vigente): hoy no se publicó nada suyo; el freno no libera ningún candidato retenido.
           brake = { noExpire: true };
         } else if (info && info.midUsdCents != null && evFx) {
