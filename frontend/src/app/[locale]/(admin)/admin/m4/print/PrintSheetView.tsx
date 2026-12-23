@@ -62,7 +62,8 @@ export function PrintSheetView({ destination, shipmentId, placementId }: { desti
           <ol className="flex flex-col gap-8">
             {orders.map((o: PreparationOrderDTO) => {
               const key = o.destination === 'ship' ? o.shipmentId : o.placementId;
-              const name = o.customer.fullName?.trim() || t('nameMissing.tag');
+              const pickup = o.destination === 'ship' && o.fulfillment === 'pickup_lak';
+              const name = o.customer.fullName?.trim() || (pickup && o.orderId ? tm4('pickupContact.printNoName') : t('nameMissing.tag'));
               return (
                 <li key={key} className="break-inside-avoid border-t border-border pt-4" data-testid={`print-order-${key}`}>
                   <h2 className="flex flex-wrap items-baseline gap-2">
@@ -74,12 +75,18 @@ export function PrintSheetView({ destination, shipmentId, placementId }: { desti
                         {t('shipmentRef')} <span className="tabular">{o.folio}</span>
                       </span>
                     )}
-                    <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{t(`destination.${o.destination}`)}</span>
+                    <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{pickup ? tm4('pickupContact.toHandOver') : t(`destination.${o.destination}`)}</span>
                   </h2>
                   <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm text-text">
                     <dt className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{ts('print.customer')}</dt>
                     <dd>{name}</dd>
-                    {o.destination === 'ship' ? (
+                    {pickup ? (
+                      // §CONTACTO §3.3: la hoja de un pedido para recoger no lleva dirección.
+                      <>
+                        <dt className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{tm4('pickupContact.delivery')}</dt>
+                        <dd data-testid={`print-pickup-${key}`}>{tm4('pickupContact.here')}</dd>
+                      </>
+                    ) : o.destination === 'ship' ? (
                       <>
                         <dt className="font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{ts('print.address')}</dt>
                         <dd>

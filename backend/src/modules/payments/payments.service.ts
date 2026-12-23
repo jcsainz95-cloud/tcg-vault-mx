@@ -735,11 +735,14 @@ export class PaymentsService {
       });
       let shipmentId = existing?.id ?? null;
       if (!existing) {
+        // 💰 §SPEI-PANTALLA §2.2: el invitado puede corregir sus datos mientras el pedido espera la transferencia (solo SPEI). Se
+        // releen AQUÍ, con la fila ya tomada por el CAS de arriba: `order` se leyó antes de la tx y la guía saldría con los viejos.
+        const fresh = order.paymentMethod === 'spei' ? await tx.order.findUnique({ where: { id: order.id }, select: { shippingAddressSnapshot: true } }) : null;
         const createdShipment = await tx.shipmentRequest.create({
           data: {
             userId: null,
             orderId: order.id,
-            addressSnapshot: (order.shippingAddressSnapshot ?? {}) as Prisma.InputJsonValue,
+            addressSnapshot: (fresh?.shippingAddressSnapshot ?? order.shippingAddressSnapshot ?? {}) as Prisma.InputJsonValue,
             status: 'picking',
             pickingAt: now,
             // CERO a propósito (ver arriba): el ingreso del envío ya está en Order.shippingFeeCents.

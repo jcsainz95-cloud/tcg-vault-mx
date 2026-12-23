@@ -118,6 +118,8 @@ export function TrackingLinkNeutralState({ token }: TrackingLinkNeutralStateProp
         {t('title')}
       </h1>
       <p className="rule-note mt-6 text-[15px] leading-[1.7] text-muted">{t('body')}</p>
+      {/* SP-26: para todo rechazo por igual (no revela si el enlace existió). */}
+      <p className="mt-4 text-[15px] leading-[1.7] text-text">{t('reopenEmail')}</p>
 
       {sent ? (
         <div className="mt-8">

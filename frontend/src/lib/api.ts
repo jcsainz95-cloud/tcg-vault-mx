@@ -18,6 +18,7 @@ import {
 import { setStoredUser, patchStoredUser, getStoredUser, markIntentionalLogout } from './session';
 import * as fx from './mock/fixtures';
 import * as mirrorMock from './mock/mirror';
+import { mockSpeiConflict, mockSpeiOrders, mockSpeiOwn, mockSpeiTracking, rememberMockSpeiOrder } from './api/lak-spei-mock';
 import { fetchVaultPhysicalInventory } from './api/vault-physical';
 import { MOCK_LEAGUE, mockApplyLeague } from './mock/buylist-league';
 import { mockUnlinkedPrice, mockLinkRepair, mockLinkExceptions, mockLinkConfirm, mockSetAutoLink, mockFinishReview, mockFinishDecision, mockSetCards, mockCardConfirm, mockAutoLinkRuns } from './mock/link-repair';
@@ -392,6 +393,7 @@ import type {
   ShippingPackageDTO,
   ConsignmentNotesSearchDTO,
 } from '@/types/contract';
+import { mockGuestPickupQueue, mockGuestSessionReject, mockPickupGuiaRows, mockVoidPickupRowLabel } from './api/mock-contacto';
 import * as m4ship from './mock/m4-ship';
 import * as sdx from './mock/skydropx';
 import * as spendMock from './mock/spend-alerts';
@@ -1430,7 +1432,7 @@ export async function getCheckoutQuote(
     // devuelve los precios de la orden (§4-R.5), aquí salen los del catálogo (misma cifra en fixtures).
     breakdown: items.length === 0 ? zeroBreakdown() : computeBreakdown(subtotal - (applied?.discountCents ?? 0)),
     unavailableItems,
-    ownReservation: mockReservation.mockOwnReservation(inventoryItemIds, caller),
+    ownReservation: mockSpeiOwn(mockReservation.mockOwnReservation(inventoryItemIds, caller)),
     // §DSC.6 / I-1: la llave solo existe si el request trajo código.
     ...(dsc ? { discount: dsc.dto } : {}),
   });
@@ -1537,6 +1539,9 @@ export async function createCheckoutSession(
   const customer = `user:${caller.kind === 'customer' ? caller.userId : 'anon'}`;
   const dsc = mockVaultDiscount(items, discountCode, customer);
   if (dsc && !dsc.applied) throw mockDiscountSessionError(dsc.dto);
+  // §SPEI-PANTALLA §2: antes que la sustitución; cero escrituras.
+  const speiConflict = caller.kind === 'customer' ? mockSpeiConflict(caller.userId, inventoryItemIds, options?.paymentMethod === 'spei') : null;
+  if (speiConflict) throw new ApiClientError(409, { code: 'PAYMENT_IN_PROGRESS', message: 'SPEI transfer pending', details: speiConflict });
   // v1.68 (§4-R.2): la tabla de decisión del reintento del MISMO cliente (`lib/mock/reservation`).
   const out = mockCheckoutSessionOutcome(inventoryItemIds, caller, subtotal - (dsc?.applied?.discountCents ?? 0), null);
   if (dsc?.applied) {
@@ -1553,7 +1558,9 @@ export async function createCheckoutSession(
   if (options?.paymentMethod === 'spei') {
     if (!mockSpeiAvailable()) throw new ApiClientError(409, { code: 'SPEI_UNAVAILABLE', message: 'SPEI is not available' });
     const { stripe: _card, ...rest } = out;
-    return delay({ ...rest, payment: mockSpeiPayment(out.breakdown.totalCents, out.orderNumber ?? 'TCG-000123'), ...(dsc?.applied ? { discount: dsc.dto } : {}) });
+    const spei = { ...rest, payment: mockSpeiPayment(out.breakdown.totalCents, out.orderNumber ?? 'TCG-000123'), ...(dsc?.applied ? { discount: dsc.dto } : {}) };
+    if (caller.kind === 'customer') rememberMockSpeiOrder(caller.userId, spei, inventoryItemIds);
+    return delay(spei);
   }
   return delay(dsc?.applied ? { ...out, discount: dsc.dto } : out);
 }
@@ -1643,7 +1650,7 @@ export async function getOrders(): Promise<Paginated<OrderSummaryDTO>> {
     settledAt: '2026-09-25T10:00:00Z',
     accessoryUnits: mirrorMock.MIRROR_ORDER_ACCESSORY_LINES.reduce((a, l) => a + l.quantity, 0), // §BOVEDA-WA-ACC_3 (BWA-75)
   };
-  const data = [directShip, ...fx.mockOrders].map((o) => mockPublicStatusOf(mockProjectOrder(o)));
+  const data = [...(mockSpeiOrders(getStoredUser()?.id ?? null) as unknown as OrderSummaryDTO[]), ...[directShip, ...fx.mockOrders].map((o) => mockPublicStatusOf(mockProjectOrder(o)))];
   return delay({ data, page: 1, pageSize: 20, total: data.length });
 }
 
@@ -1718,6 +1725,8 @@ function mockDiscountedOrderDetail(): OrderDetailDTO {
 
 export async function getOrder(orderId: string): Promise<OrderDetailDTO> {
   if (!(MOCKS_BUILD && config.useMocks)) return apiRequest<OrderDetailDTO>(`/orders/${orderId}`);
+  const speiMock = mockSpeiOrders(getStoredUser()?.id ?? null).find((o) => o.id === orderId);
+  if (speiMock) return delay(speiMock);
   // v1.51-c: `ord-9003` sirve el acta con `cardSnapshot` INCOMPLETO (§5.2.9). El simulador
   // tiene que poder producir lo que el backend puede producir de verdad; servir siempre el
   // blob completo es lo que dejó pasar la línea muda hasta que QA la sirvió a mano.
@@ -2180,10 +2189,13 @@ export interface AdminShipmentsFilters {
  * pendiente). ⭐ Una fuente para la lista y para `workQueue.shipping` del tablero (§19.35.5: «el MISMO cuerpo»).
  */
 function mockLiveAdminShipments(): AdminShipmentDTO[] {
-  return fx.mockAdminShipments.map((s) => {
-    const live = m4ship.mockShipStatusOf(s.id);
-    return sdx.mockDecorateAdminShipment({ ...s, ...(m4ship.mockShipAdminAdditions(s.id) ?? {}), ...(live ? { status: live } : {}) });
-  });
+  return [
+    ...fx.mockAdminShipments.map((s) => {
+      const live = m4ship.mockShipStatusOf(s.id);
+      return sdx.mockDecorateAdminShipment({ ...s, ...(m4ship.mockShipAdminAdditions(s.id) ?? {}), ...(live ? { status: live } : {}) });
+    }),
+    ...mockPickupGuiaRows(), // §CONTACTO §3.3 (opt-in)
+  ];
 }
 
 export async function getAdminShipments(
@@ -2312,6 +2324,7 @@ export async function getAdminPreparationQueue(
     // MOCK §M4-SHIP.19.20: dirección corregida, `labelPending` y `labelAlert` del servidor falso de Skydropx.
     ...m4ship.mockShipPreparationQueue().map(sdx.mockDecoratePrep),
     ...fx.mockVaultPreparationQueue(),
+    ...mockGuestPickupQueue(), // §CONTACTO (opt-in)
   ];
   return delay(
     sortPreparationOrders(all.filter((o) => !filters.destination || o.destination === filters.destination)),
@@ -2771,6 +2784,8 @@ export async function fetchShipmentLabelPdf(shipmentId: string): Promise<BlobRes
 /** `POST /admin/shipments/:id/label/cancel` (§19.8, operador+): cancelar y re-emitir (o reintentar la cancelación). */
 export async function cancelShipmentLabel(shipmentId: string, reason: string): Promise<CancelShipmentLabelRes> {
   if (!(MOCKS_BUILD && config.useMocks)) return apiRequest<CancelShipmentLabelRes>(`/admin/shipments/${shipmentId}/label/cancel`, { method: 'POST', body: { reason } });
+  const pickupRow = mockVoidPickupRowLabel(shipmentId); // §CONTACTO §3.3
+  if (pickupRow) return delay({ outcome: 'cancelled' as const, shipment: pickupRow });
   return mockSdx(() => {
     const res = sdx.mockCancelLabel(mockLiveAdminRow(shipmentId));
     m4ship.mockSetShipStatus(shipmentId, 'picking');
@@ -8614,8 +8629,11 @@ export async function createGuestCheckoutSession(
       details: { upsell: true, reason: 'VAULT_REQUIRES_ACCOUNT' },
     });
   }
+  const reject = mockGuestSessionReject();
+  if (reject) throw new ApiClientError(400, { ...reject, message: reject.code });
   const pickupLak = input.fulfillment === 'pickup_lak';
-  if (!pickupLak && input.shippingAddress?.country !== 'MX') {
+  // §CONTACTO §3.1: la dirección es obligatoria también para recoger en persona.
+  if (input.shippingAddress?.country !== 'MX') {
     throw new ApiClientError(422, { code: 'ADDRESS_NOT_MX', message: 'Address must be in Mexico' });
   }
   if (input.paymentMethod === 'spei' && !mockSpeiAvailable()) {
@@ -8743,7 +8761,7 @@ export async function trackGuestOrder(token: string): Promise<GuestOrderTracking
   const discountCents = applied?.discountCents ?? 0;
   const subtotal = S - discountCents;
   const shipped = token.includes('shipped');
-  return delay<GuestOrderTrackingDTO>({
+  return delay<GuestOrderTrackingDTO>(mockSpeiTracking(token, {
     orderNumber: 'TCG-000123',
     status: shipped ? 'enviado' : 'preparando',
     placedAt: '2026-08-16T18:20:00.000Z',
@@ -8783,7 +8801,7 @@ export async function trackGuestOrder(token: string): Promise<GuestOrderTracking
     support: { evidenceContact: 'soporte@tcghunt.mx', disputeWindowDays: 7 },
     // Relativo al reloj (enlace de correo = 90 días): una fecha fija caducaba sola y encendía el aviso de enlace temporal.
     tokenExpiresAt: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString(),
-  });
+  }));
 }
 
 /**

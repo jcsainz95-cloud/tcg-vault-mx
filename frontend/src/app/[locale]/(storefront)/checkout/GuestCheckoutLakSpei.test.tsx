@@ -3,13 +3,14 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/test/render';
 import * as api from '@/lib/api';
+import { fillGuestDetails } from '@/test/guest-details';
 import { guestQuote } from '@/test/accessories.testkit';
 import { CONTACT_PHONE } from '@/lib/about';
 import type { GuestCheckoutQuoteResponse, GuestCheckoutSessionResponse, PublicShippingRuleDTO } from '@/types/contract';
 
 /**
  * §LAK / §SPEI (docs/API_CONTRACT_LAK_SPEI.md; LAK-1, LAK-2, LAK-3, LAK-7, SPEI-1, SPEI-17, SPEI-21): el checkout de invitado
- * ofrece «Recoger en persona (con cita)» sin dirección y SPEI solo si el servidor lo dice; la pantalla de SPEI muestra CLABE,
+ * ofrece «Recoger en persona (con cita)» (con los datos de siempre, §CONTACTO) y SPEI solo si el servidor lo dice; la pantalla de SPEI muestra CLABE,
  * banco, referencia, monto exacto y vigencia; el enlace de cita sale de `CONTACT_PHONE` con el folio.
  */
 vi.mock('@/i18n/navigation', () => ({
@@ -74,6 +75,7 @@ beforeEach(() => {
 async function fillEmailAndTerms(user: ReturnType<typeof userEvent.setup>) {
   await user.type(await screen.findByLabelText('Correo electrónico'), 'juan@dominio.com');
   await user.click(screen.getByRole('checkbox', { name: /Confirmo que/ }));
+  await fillGuestDetails(user);
   await user.click(screen.getByRole('checkbox', { name: /Acepto los términos/ }));
 }
 
@@ -96,7 +98,7 @@ describe.each(['desktop', 'mobile'] as const)('§LAK / §SPEI en el checkout de 
     expect(screen.queryByText(/OXXO/i)).not.toBeInTheDocument();
   });
 
-  it('LAK-2/LAK-3: «Recoger en persona» pide solo correo y términos, cotiza con `fulfillment` y paga sin dirección', async () => {
+  it('LAK-2/LAK-3: «Recoger en persona» cotiza con `fulfillment` y paga con nombre, celular y dirección, sin cotizar envío', async () => {
     vi.spyOn(api, 'getPublicShippingRule').mockResolvedValue(RULE);
     const session = vi.spyOn(api, 'createGuestCheckoutSession').mockResolvedValue({
       ...SPEI_SESSION,
@@ -120,7 +122,7 @@ describe.each(['desktop', 'mobile'] as const)('§LAK / §SPEI en el checkout de 
     await waitFor(() => expect(session).toHaveBeenCalledTimes(1));
     const body = session.mock.calls[0]![0];
     expect(body.fulfillment).toBe('pickup_lak');
-    expect(body).not.toHaveProperty('shippingAddress');
+    expect(body.shippingAddress).toMatchObject({ recipientFirstName: 'Persona', recipientLastName: 'Ficticia', phone: '5512345670', line1: 'Calle Inventada 10', postalCode: '03100', country: 'MX' });
     expect(body).not.toHaveProperty('shippingQuoteId');
     expect(body).not.toHaveProperty('paymentMethod');
   });
@@ -225,8 +227,8 @@ describe.each(['desktop', 'mobile'] as const)('§LAK / §SPEI en el checkout de 
     await user.click(await screen.findByTestId('payment-method-spei'));
     await user.type(await screen.findByLabelText('Correo electrónico'), 'juan@dominio.com');
     await user.click(screen.getByRole('checkbox', { name: /Confirmo que/ }));
-    // dirección completa no requerida aquí: se elige Lak para no llenar el domicilio
     await user.click(screen.getByTestId('destination-pickup'));
+    await fillGuestDetails(user);
     await user.click(screen.getByRole('checkbox', { name: /Acepto los términos/ }));
     const pay = screen.getAllByRole('button', { name: /Obtener datos de transferencia/ }).at(-1)!;
     await waitFor(() => expect(pay).toBeEnabled());

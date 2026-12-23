@@ -1,11 +1,15 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import type { AppLocale } from '@/i18n/routing';
 import { Link } from '@/i18n/navigation';
 import { Button } from '@/components/ui/Button';
+import { formatDateTimeMx } from '@/lib/format';
 import { formatRemaining, formatReservationTime, remainingMs } from './reservation-clock';
 import { useRemainingMs } from './use-reservation-clock';
+import { useSpeiLapsed } from './spei-lapsed';
+import { revealAndFocus } from './VaultAddressSection';
 
 /**
  * Contrato v1.68 (§4-R) — lo que el cliente tiene que saber tras `POST /checkout[/guest]/session`:
@@ -30,12 +34,25 @@ export interface CheckoutRetryOutcome {
    * ya está reservado a tu nombre» (viva) o «tu reserva venció: al pagar se renovará» (vencida sin
    * barrer ⇒ la sesión SUSTITUYE, nunca la trata como ajena).
    */
-  own?: { expired: boolean };
+  own?: { expired: boolean; spei?: boolean };
 }
 
-export function CheckoutRetryNotice({ outcome, className }: { outcome: CheckoutRetryOutcome | null; className?: string }) {
+export function CheckoutRetryNotice({ outcome, className, guest = false }: { outcome: CheckoutRetryOutcome | null; className?: string; guest?: boolean }) {
   const t = useTranslations('checkout.retry');
+  const lapsed = useSpeiLapsed(outcome?.own?.spei ? outcome.reservedUntil : undefined);
   if (!outcome) return null;
+  // §SPEI-PANTALLA SP-13: la reserva propia es una transferencia vigente ⇒ ni «al pagar recuperas…» ni cuenta atrás.
+  // «Pagar» sigue activo (el servidor decide). Vencida, los textos de siempre.
+  if (outcome.own?.spei && !outcome.own.expired && !lapsed) {
+    return (
+      <div className={className} data-testid="checkout-retry-notice">
+        <p role="status" className="text-sm leading-relaxed text-text" data-testid="own-reservation-spei">
+          {t('speiOwn', { orderNumber: outcome.orderNumber ?? outcome.orderId })}
+        </p>
+        <SpeiWayToData guest={guest} orderId={outcome.orderId} />
+      </div>
+    );
+  }
   const superseded = outcome.supersededOrderIds?.length ?? 0;
   const showReused = outcome.reused === true;
   const showOwn = !!outcome.own;
@@ -102,7 +119,39 @@ export function ReservationCountdown({ reservedUntil, className }: { reservedUnt
   );
 }
 
+/** Dónde están los datos de la transferencia: con cuenta, el pedido; al invitado, su correo. */
+function SpeiWayToData({ guest, orderId }: { guest: boolean; orderId?: string }) {
+  const t = useTranslations('checkout.retry');
+  if (guest) return <p className="mt-2 text-sm leading-relaxed text-muted">{t('speiEmail')}</p>;
+  if (!orderId) return null;
+  return (
+    <Link href={`/orders/${orderId}`} className="mt-2 inline-flex min-h-[44px] items-center text-sm text-accent underline underline-offset-4 hover:text-text">
+      {t('speiSee')}
+    </Link>
+  );
+}
+
+/** Lo que se lee de `details` del `409 PAYMENT_IN_PROGRESS` (a la defensiva). `spei` ⇒ transferencia vigente. */
+export interface PaymentInProgress {
+  orderId?: string;
+  orderNumber?: string;
+  spei?: { expiresAt?: string };
+}
+
+export function paymentInProgressOf(details: Record<string, unknown> | null | undefined): PaymentInProgress {
+  const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
+  const d = details ?? {};
+  return {
+    orderId: text(d.orderId),
+    orderNumber: text(d.orderNumber),
+    ...(d.paymentMethod === 'spei' ? { spei: { expiresAt: text(d.paymentExpiresAt) } } : {}),
+  };
+}
+
 /**
+ * §SPEI-PANTALLA §2: con `spei` es otro bloqueo — un SPEI vigente no se sustituye. Folio y plazo, sin «Reintentar»
+ * (no se resuelve en segundos); con cuenta lleva a los datos, al invitado se le dice en qué correo están.
+ *
  * `409 PAYMENT_IN_PROGRESS` (§4-R.2): el PI del intento anterior ya está `processing`/`succeeded`,
  * así que el servidor NO crea otro (cero escritura). Es un BLOQUEO con explicación, no un error
  * genérico: dice por qué («no se cobra dos veces»), lleva al pedido cuando hay cuenta
@@ -116,6 +165,7 @@ export function PaymentInProgressNotice({
   retrying,
   onRetry,
   className,
+  spei,
 }: {
   orderId?: string;
   orderNumber?: string;
@@ -123,13 +173,40 @@ export function PaymentInProgressNotice({
   retrying: boolean;
   onRetry: () => void;
   className?: string;
+  spei?: PaymentInProgress['spei'];
 }) {
   const t = useTranslations('checkout.retry');
+  const locale = useLocale() as AppLocale;
+  // SP-16: cada 409 de transferencia (`spei` es un objeto nuevo en cada uno) lleva el foco y la vista a su aviso.
+  const speiRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (spei) revealAndFocus(speiRef.current, 'center');
+  }, [spei]);
   // ⚠️ El MENSAJE del `409` sale del catálogo de errores (`error.PAYMENT_IN_PROGRESS[_GUEST]`), no
   // de `checkout.retry`: §26 — el copy de un código del contrato vive en un solo sitio, por código,
   // y no en la pantalla que lo recibe (SB-D5/I3). Lo que sí es de esta pantalla son las AFORDANCIAS
   // (ver el pedido, reintentar), que no son copy de error sino salidas.
   const tError = useTranslations('error');
+  if (spei) {
+    const folio = orderNumber ?? orderId ?? '';
+    return (
+      <div
+        ref={speiRef}
+        tabIndex={-1}
+        role="alert"
+        className={`outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent ${className ?? ''}`}
+        data-testid="payment-in-progress"
+      >
+        <p className="text-sm leading-relaxed text-text">
+          {spei.expiresAt
+            ? // SP-21: en español la fecha ya acaba en punto («p.m.») y la frase pone el suyo.
+              t('speiWaiting', { orderNumber: folio, date: formatDateTimeMx(spei.expiresAt, locale).replace(/\.$/, '') })
+            : t('speiWaitingNoDate', { orderNumber: folio })}
+        </p>
+        <SpeiWayToData guest={guest} orderId={orderId} />
+      </div>
+    );
+  }
   return (
     <div role="alert" className={className} data-testid="payment-in-progress">
       <p className="text-sm leading-relaxed text-text">

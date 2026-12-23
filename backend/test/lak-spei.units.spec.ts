@@ -18,6 +18,7 @@ import {
   speiReturnNote,
   speiReturnTemplate,
 } from '../src/modules/payments/spei/spei.templates';
+import * as supportContactModule from '../src/modules/mail/support-contact';
 import { orderRefundedTemplate } from '../src/modules/orders/mail/order-notice.templates';
 import { refundNoticeTemplate } from '../src/modules/payments/refunds/mail/refund-notice.templates';
 import { SETTING_DEFAULTS, SETTING_VALIDATORS, SettingKey } from '../src/modules/settings/settings.constants';
@@ -193,6 +194,91 @@ describe('textos de México (correos)', () => {
     expect(m.html).toContain('646180110400000007');
     expect(m.text).toMatch(/antes del .*2026/);
   });
+  describe('SP-31: el buzón de soporte en los tres correos de instrucciones', () => {
+    const mails = {
+      pendiente: (l: 'es' | 'en') => speiInstructionsTemplate(instr, l),
+      recordatorio: (l: 'es' | 'en') => speiReminderTemplate({ ...instr, hoursLeft: 24 }, l),
+      parcial: (l: 'es' | 'en') => speiPartialTemplate({ ...instr, receivedCents: 100 }, l),
+    };
+    const kinds = Object.keys(mails) as (keyof typeof mails)[];
+    const phrase = (l: 'es' | 'en', to: string) =>
+      l === 'es' ? `Si un dato de entrega está mal, escríbenos a ${to} con tu número de pedido.` : `If a delivery detail is wrong, write to ${to} with your order number.`;
+    const prev = process.env.SUPPORT_EMAIL;
+    afterEach(() => {
+      if (prev === undefined) delete process.env.SUPPORT_EMAIL;
+      else process.env.SUPPORT_EMAIL = prev;
+      jest.restoreAllMocks();
+    });
+
+    it.each(kinds)('%s: la frase, texto y HTML, es y en, con el buzón vigente', (kind) => {
+      process.env.SUPPORT_EMAIL = 'buzon-prueba@example.test';
+      for (const l of ['es', 'en'] as const) {
+        const m = mails[kind](l);
+        expect(m.text).toContain(phrase(l, 'buzon-prueba@example.test'));
+        expect(m.html).toContain(phrase(l, 'buzon-prueba@example.test'));
+      }
+    });
+
+    it.each(kinds)('%s: el buzón va escapado en el HTML', (kind) => {
+      process.env.SUPPORT_EMAIL = '<b>x</b>@example.test';
+      const m = mails[kind]('es');
+      expect(m.html).toContain(phrase('es', '&lt;b&gt;x&lt;/b&gt;@example.test'));
+      expect(m.html).not.toContain('<b>x</b>');
+    });
+
+    it.each(kinds)('%s: sin buzón se omite SOLO esa frase', (kind) => {
+      for (const l of ['es', 'en'] as const) {
+        process.env.SUPPORT_EMAIL = 'buzon-prueba@example.test';
+        const full = mails[kind](l);
+        expect(full.text).toContain(phrase(l, 'buzon-prueba@example.test'));
+        const spy = jest.spyOn(supportContactModule, 'supportContact').mockReturnValue('');
+        const bare = mails[kind](l);
+        spy.mockRestore();
+        expect(bare.text).not.toMatch(/dato de entrega|delivery detail/);
+        expect(bare.html).not.toMatch(/dato de entrega|delivery detail/);
+        expect(bare.text).toBe(full.text.replace(`\n\n${phrase(l, 'buzon-prueba@example.test')}`, ''));
+      }
+    });
+  });
+
+  it('SP-27: en el texto plano cada enlace lleva su rótulo (es y en)', () => {
+    const lines = (l: 'es' | 'en') => speiInstructionsTemplate(instr, l).text.split('\n');
+    expect(lines('es')).toEqual(expect.arrayContaining([`Ver mi pedido: ${instr.orderUrl}`, `Instrucciones de Stripe: ${instr.hostedInstructionsUrl}`]));
+    expect(lines('en')).toEqual(expect.arrayContaining([`See my order: ${instr.orderUrl}`, `Stripe instructions: ${instr.hostedInstructionsUrl}`]));
+  });
+  describe('SP-21: la fecha límite con hora no deja «..»', () => {
+    // Fechas FIJAS (CDMX): 1:12 p.m. y 9:05 a.m. En es-MX la hora ya termina en punto; en en-US no.
+    const at = [new Date('2026-03-05T19:12:00Z'), new Date('2026-03-05T15:05:00Z')];
+    const mails = {
+      instrucciones: (expiresAt: Date, l: 'es' | 'en') => speiInstructionsTemplate({ ...instr, expiresAt }, l),
+      recordatorio: (expiresAt: Date, l: 'es' | 'en') => speiReminderTemplate({ ...instr, expiresAt, hoursLeft: 6 }, l),
+      parcial: (expiresAt: Date, l: 'es' | 'en') => speiPartialTemplate({ ...instr, expiresAt, receivedCents: 100 }, l),
+    };
+    const deadline = { es: String.raw`5 de marzo de 2026 a las (1:12\s[p]\.\s?m\.|9:05\s[a]\.\s?m\.)`, en: String.raw`March 5, 2026 at (1:12\sPM|9:05\sAM)\.` };
+    const next = { es: ' Reservamos tus piezas', en: ' We hold your items' };
+
+    it.each(Object.keys(mails) as (keyof typeof mails)[])('%s (texto y HTML, es y en)', (kind) => {
+      for (const d of at) {
+        for (const l of ['es', 'en'] as const) {
+          const m = mails[kind](d, l);
+          for (const body of [m.text, m.html!]) {
+            expect(body).toMatch(new RegExp(deadline[l] + next[l]));
+            expect(body).not.toMatch(/[ap]\.\s?m\.\./i);
+          }
+        }
+      }
+    });
+
+    it('preencabezado del correo de instrucciones: un solo punto tras la hora', () => {
+      for (const d of at) {
+        for (const l of ['es', 'en'] as const) {
+          const html = mails.instrucciones(d, l).html!;
+          const before = l === 'es' ? 'por SPEI antes del ' : 'by SPEI before ';
+          expect(html).toMatch(new RegExp(before + deadline[l] + '&zwnj;'));
+        }
+      }
+    });
+  });
   it('SPEI-21: con pickup el correo de instrucciones NO lleva botón de cita (llega al confirmar el pago)', () => {
     const m = speiInstructionsTemplate({ ...instr, pickup: true }, 'es');
     expect(m.html).not.toContain('wa.me');
@@ -218,7 +304,7 @@ describe('textos de México (correos)', () => {
       expect(r.text).toContain('$73.00');
       expect(r.text).toContain('5 días hábiles');
     }
-    expect(speiExpiredTemplate({ orderNumber: 'TCG-1', returningCents: 7300 }, 'es').text).toContain('Devolvemos tu transferencia');
+    expect(speiExpiredTemplate({ orderNumber: 'TCG-1' }, 'es').text).not.toContain('Devolvemos');
   });
   it('SPEI-18: el reembolso de un pedido pagado por SPEI dice «cuenta desde la que pagaste; hasta 5 días hábiles» y el de tarjeta sigue igual', () => {
     const spei = orderRefundedTemplate({ orderId: 'o1', orderNumber: 'TCG-1', totalCents: 12300, viaSpei: true }, 'es');

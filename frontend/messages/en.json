@@ -565,12 +565,16 @@
         "confirmReset": "You changed the email: confirm it again before paying."
       },
       "payBlocked": {
+        "emailAction": "Go to checkbox",
         "email": "To pay, confirm that your email is correct.",
         "vault": "To pay, create your account or choose home delivery.",
         "vaultAction": "Choose home delivery",
         "address": "To pay, complete your shipping address in Mexico.",
         "terms": "To pay, accept the terms."
       },
+      "rejected": "Nothing was charged. Check:",
+      "rejectedGeneric": "Nothing was charged. {message}",
+      "serverFieldInvalid": "Check this field.",
       "optionalFold": "Unit and references (optional)",
       "shippingGroupMx": "SHIPPING TO MEXICO"
     },
@@ -585,7 +589,9 @@
       "option": "Pick up in person (by appointment)",
       "free": "Free",
       "place": "{name} · {address}",
-      "hint": "You schedule your appointment on WhatsApp after paying. Without an appointment we can't hand it over. We don't ask for a shipping address.",
+      "hint": "You schedule your appointment on WhatsApp after paying. Without an appointment we can't hand it over. We ask for your name, mobile number and address so we can reach you; nothing is shipped.",
+      "detailsTitle": "Your details",
+      "formIncomplete": "To pay, complete your details.",
       "breakdownLabel": "Pick up in person (by appointment)",
       "breakdownFree": "Free",
       "bar": "Pick up in person · free",
@@ -631,7 +637,15 @@
       "statusPaid": "Paid",
       "partialBody": "We received {received}; {remaining} is missing. Complete it with another transfer to the same CLABE and reference.",
       "emailNote": "We also emailed you these instructions.",
-      "trackCta": "View my order"
+      "guestReturn": "To see these details again, open the \"Pending transfer\" email and tap \"See my order\". Do not place another order.",
+      "deliveryFix": "If a delivery detail is wrong, write to {contact} with your order number.",
+      "trackCta": "View my order",
+      "accountKept": "If you leave this page, you can find these details in “Purchases & sales”, under order {order}.",
+      "pendingTitle": "You have an order waiting for your transfer",
+      "pendingLink": "See transfer details for order {order}",
+      "loadFailed": "We couldn't load the transfer details. Your order is still on hold; try again or check the email we sent you.",
+      "retry": "Try again",
+      "lapsed": "The deadline has passed: do not transfer"
     },
     "vaultUpsell": {
       "eyebrow": "VAULT",
@@ -680,7 +694,12 @@
       "viewOrder": "View order {orderNumber}",
       "retrySoon": "Retry in a moment",
       "ownActive": "This cart is already reserved for you ({orderNumber}): paying resumes that same order, with no double charge.",
-      "ownExpired": "Your previous reservation ({orderNumber}) expired: paying renews it with a new order and cancels the previous attempt."
+      "ownExpired": "Your previous reservation ({orderNumber}) expired: paying renews it with a new order and cancels the previous attempt.",
+      "speiWaiting": "Order {orderNumber} is paid by bank transfer and nothing was changed. If you already sent the full amount, do not pay again: we will email you. If not, send it before {date}.",
+      "speiWaitingNoDate": "Order {orderNumber} is paid by bank transfer and nothing was changed. If you already sent the full amount, do not pay again: we will email you. If not, send it before the deadline.",
+      "speiSee": "See transfer details",
+      "speiEmail": "The details are in the \"Pending transfer\" email.",
+      "speiOwn": "These items are in your order {orderNumber}, which is waiting for your transfer."
     },
     "subtotalHintProducts": "Sale price of your products.",
     "payNoAmount": "Pay",
@@ -1569,7 +1588,10 @@
       "expired": "The reservation expired: resuming renews it with a new order.",
       "cartReplaced": "Your cart is replaced with the pieces of this order.",
       "loading": "Recovering…",
-      "error": "We could not recover the pieces of this order. Please try again."
+      "error": "We could not recover the pieces of this order. Please try again.",
+      "speiWaiting": "Waiting for your transfer · by {date}",
+      "speiWaitingNoDate": "Waiting for your transfer",
+      "speiSee": "See transfer details"
     },
     "refundedPartial": "We refunded {amount} from this order.",
     "shipment": {
@@ -3637,6 +3659,19 @@
       "whatsappNone": "No WhatsApp",
       "whatsappAria": "Message {name} on WhatsApp about order {folio}",
       "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
+      "pickupContact": {
+        "guiaSkydropx": "Picked up in person. Press “Void label”, then “Delivered in person”.",
+        "guiaManual": "Picked up in person: the label recorded earlier isn't used. When you hand it over, press “Delivered in person”.",
+        "stepPack": "Step 2 of 2 · Pack and hand over in person",
+        "unprepareBody": "The marks stay as they are and become editable again. Cards already refunded or with a “To replace” case stay locked: that money or that debt is already out. No card moves. To hand it over you'll have to mark it as prepared again.",
+        "here": "Picks up in person",
+        "toHandOver": "To hand over",
+        "delivery": "Delivery",
+        "noData": "Order placed before we asked for name and mobile. The customer books by WhatsApp; if they haven't written, email them.",
+        "mailSubject": "Tu pedido {folio} en TCG HUNT",
+        "printNoName": "No name (earlier order)",
+        "addressTitle": "Customer address (picks up in person: nothing is shipped)"
+      },
       "whatsappMsgLak": "Hola {name}, te escribimos de TCG HUNT para agendar la entrega de tu pedido {folio} en Lak Rincón Deli.",
       "whatsappMsgVault": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda (pedido {folio}).",
       "whatsappMsgVaultNoOrder": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda.",
@@ -4319,6 +4354,9 @@
         "refreshOff": "Skydropx is turned off: tracking isn't refreshed.",
         "cancel": {
           "cta": "Cancel label and buy another",
+          "pickupCta": "Void label",
+          "pickupBody": "It's cancelled in Skydropx and the balance comes back; if Skydropx doesn't return all of it, the difference is recorded as an adjustment in “Finance”. The order isn't cancelled: it goes back to “prepared” so you can hand it over in person. No other label is bought and the customer gets no email for voiding it.",
+          "pickupDone": "Label voided. Hand the order over with “Delivered in person”.",
           "title": "Cancel label {number}?",
           "body": "It's cancelled in Skydropx and the balance comes back; if Skydropx doesn't return all of it, the difference is recorded as an adjustment in “Finance”. The shipment isn't cancelled: it goes back to “prepared” and you buy another label. The customer will get the email with the new label.",
           "reason": "Why you're cancelling it (required)",
@@ -11844,6 +11882,14 @@
     "mockPayAmount": "Pay {amount} (simulated)"
   },
   "addresses": {
+    "pickup": {
+      "phoneHint": "10 digits. We use it to arrange your pickup on WhatsApp.",
+      "manualHint": "Type it as it appears on an electricity or water bill.",
+      "cpNotInCatalog": "We don’t have the neighborhood list for postal code {cp}. If it’s correct, type your neighborhood, municipality and state.",
+      "manualAllIntro": "Type your neighborhood, municipality and state.",
+      "references": "References (optional)",
+      "referencesHint": "Up to {max} characters."
+    },
     "title": "Shipping addresses",
     "add": "Add",
     "emptyTitle": "No addresses",
@@ -11921,6 +11967,16 @@
     "statusLabel": "STATUS",
     "itemsLabel": "ITEMS",
     "totalPaidLabel": "TOTAL PAID",
+    "totalOrderLabel": "ORDER TOTAL",
+    "unpaid": {
+      "waiting": "Your payment has not been recorded yet. If you already sent the full amount, do not pay again: we will email you. If not, use the details below before the deadline.",
+      "waitingNoDetails": "Your payment has not been recorded yet. If you already sent the full amount, do not pay again: we will email you. If not, the details are in the \"Pending transfer\" email.",
+      "partial": "We received only part of it: your order is not paid yet. Send only the remaining amount before the deadline.",
+      "partialNoDetails": "We received only part of it: your order is not paid yet. Open the link in your email again in a few minutes to see the remaining amount.",
+      "lapsed": "If you already sent it, we will review your payment; for questions, write to {contact} with your order number.",
+      "pending": "Your payment has not been recorded yet. For questions, write to {contact} with your order number.",
+      "cancelled": "This order was cancelled and is not paid. Do not pay or send a transfer. If you already did, write to {contact} with your order number."
+    },
     "paymentLabel": "PAYMENT",
     "trackingLabel": "TRACKING",
     "trackingPending": "PENDING",
@@ -11937,7 +11993,7 @@
     "copied": "Copied",
     "copyTracking": "Copy tracking number",
     "supportNote": "Check with support quoting your order number.",
-    "speiExpiredNote": "We did not receive your transfer in time and released the items. If you transferred afterwards, we will refund the money automatically to your originating account.",
+    "speiExpiredNote": "The deadline passed and we released the items. Do not send the transfer. If you already did, we will review your payment and return your money; for questions, write to {contact} with your order number.",
     "resendCta": "Email the link to me again",
     "createAccountCta": "Create an account and save this order",
     "createAccountHint": "Use the same email where you received this link.",
@@ -11945,6 +12001,7 @@
     "neutral": {
       "title": "This link no longer works",
       "body": "For security, tracking links expire. We can send you a new one to the email you used for the purchase.",
+      "reopenEmail": "If you have your order email, open its link again.",
       "submit": "Email me a new link",
       "noLinkCta": "I don't have the link",
       "manualIntro": "Enter the email you used at checkout and the order number from your confirmation.",

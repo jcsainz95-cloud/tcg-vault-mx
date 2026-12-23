@@ -336,6 +336,14 @@ const nextConfig = {
           { key: 'Cache-Control', value: 'no-store' },
         ],
       })),
+      // SPEI-PANTALLA SP-28: `/pedido?token=` es el camino de vuelta a la transferencia ⇒ sin `Referer` y sin caché.
+      ...['/:locale(es|en)/pedido', '/pedido'].map((source) => ({
+        source,
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      })),
       ...TOKEN_PAGE_SOURCES.map((source) => ({
         source,
         headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],

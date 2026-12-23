@@ -122,13 +122,13 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       const off = await h.api('GET', '/checkout/shipping-rule');
       expect(off.body.pickupLak.enabled).toBe(false);
       const itemId = await mkItem();
-      const res = await session({ inventoryItemIds: [itemId], fulfillment: 'pickup_lak' });
+      const res = await session({ inventoryItemIds: [itemId], fulfillment: 'pickup_lak', shippingAddress: ADDRESS });
       expect(res.status).toBe(409);
       expect(res.body.error.code).toBe('PICKUP_DISABLED');
       expect((await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: itemId } })).status).toBe('listed'); // nada se reservó
     });
 
-    it('LAK-2/3/4: pickup_lak sin dirección ni CP, envío 0, 0 llamadas de cotización, snapshot free=pickup; omitir `fulfillment` ⇒ `ship` y la dirección sigue siendo obligatoria', async () => {
+    it('LAK-2/3/4: pickup_lak con datos de contacto (§CONTACTO), envío 0, 0 llamadas de cotización, snapshot free=pickup; omitir `fulfillment` ⇒ `ship` y la dirección sigue siendo obligatoria', async () => {
       await setSetting('ship_v3_enabled', 'on');
       const quote = h.app.get(ShippingQuoteService);
       const spies = [jest.spyOn(quote, 'quote'), jest.spyOn(quote, 'gate'), jest.spyOn(quote, 'view')];
@@ -137,7 +137,7 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
         const q = await h.api('POST', '/checkout/guest/quote', { json: { inventoryItemIds: [itemId], fulfillment: 'pickup_lak' } });
         expect(q.status).toBe(200);
         expect(q.body.breakdown.shippingFeeCents).toBe(0);
-        const res = await session({ inventoryItemIds: [itemId], fulfillment: 'pickup_lak' }); // SIN shippingAddress, sin CP, sin cotización
+        const res = await session({ inventoryItemIds: [itemId], fulfillment: 'pickup_lak', shippingAddress: ADDRESS }); // sin cotización
         expect(res.status).toBe(201);
         expect(res.body.fulfillment).toBe('pickup_lak');
         expect(res.body.breakdown.shippingFeeCents).toBe(0);
@@ -146,7 +146,7 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
         expect(res.body.breakdown.totalCents).toBe(res.body.breakdown.subtotalCents + res.body.breakdown.processingFeeCents);
         expect(h.stripe.createdIntents.find((i) => i.metadata.orderId === res.body.orderId)!.amountCents).toBe(res.body.breakdown.totalCents);
         const order = await orderRow(res.body.orderId);
-        expect(order).toMatchObject({ fulfillment: 'pickup_lak', shippingFeeCents: 0, shippingAddressSnapshot: { pickup: 'lak' }, shippingQuoteSnapshot: { free: 'pickup' } });
+        expect(order).toMatchObject({ fulfillment: 'pickup_lak', shippingFeeCents: 0, shippingAddressSnapshot: { pickup: 'lak', recipientName: 'Juan Pérez López', phone: ADDRESS.phone, address: { line1: ADDRESS.line1, postalCode: ADDRESS.postalCode } }, shippingQuoteSnapshot: { free: 'pickup' } });
         for (const s of spies) expect(s).not.toHaveBeenCalled(); // LAK-2: ni Skydropx ni el motor §ENV3
         // LAK-4: sin `fulfillment` = envío (regresión).
         await clearSetting('ship_v3_enabled'); // LAK-4: la regla fija de siempre
@@ -173,7 +173,7 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
     it('LAK-6/7/9: pagado ⇒ correo con «Cómo recoger» (enlace wa.me con el folio, sin guía), «Preparado» ⇒ 1 correo «listo», «Entregado en persona» ⇒ entregado, 1 correo, 0 AG-25; 2 pulsaciones ⇒ 1', async () => {
       const em = email();
       const itemId = await mkItem();
-      const res = await session({ inventoryItemIds: [itemId], email: em, fulfillment: 'pickup_lak' });
+      const res = await session({ inventoryItemIds: [itemId], email: em, fulfillment: 'pickup_lak', shippingAddress: ADDRESS });
       expect(res.status).toBe(201);
       const orderId = res.body.orderId as string;
       const folio = res.body.orderNumber as string;
@@ -281,7 +281,7 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
 
     it('un fallo del correo libera la marca y el siguiente ciclo reintenta (nunca un correo perdido ni dos)', async () => {
       const em = email();
-      const r = await session({ inventoryItemIds: [await mkItem()], email: em, fulfillment: 'pickup_lak' });
+      const r = await session({ inventoryItemIds: [await mkItem()], email: em, fulfillment: 'pickup_lak', shippingAddress: ADDRESS });
       await h.sendStripeWebhook({ type: 'payment_intent.succeeded', data: { object: { id: r.body.stripe.paymentIntentId, amount: r.body.breakdown.totalCents, currency: 'mxn' } } });
       await h.prisma.order.update({ where: { id: r.body.orderId }, data: { settledAt: new Date(Date.now() - 8 * DAY) } });
       const pickup = h.app.get(PickupService);
@@ -296,7 +296,7 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
 
     it('LAK-11/12: recordatorios a 7 y 14 días (1 correo c/u, sin duplicar) y a 30 días `pickup_overdue` SIN cancelar ni reembolsar', async () => {
       const em = email();
-      const r = await session({ inventoryItemIds: [await mkItem()], email: em, fulfillment: 'pickup_lak' });
+      const r = await session({ inventoryItemIds: [await mkItem()], email: em, fulfillment: 'pickup_lak', shippingAddress: ADDRESS });
       await h.sendStripeWebhook({ type: 'payment_intent.succeeded', data: { object: { id: r.body.stripe.paymentIntentId, amount: r.body.breakdown.totalCents, currency: 'mxn' } } });
       const orderId = r.body.orderId as string;
       const pickup = h.app.get(PickupService);
@@ -438,17 +438,21 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       expect([...h.stripe.speiCustomers.keys()].filter((k) => k === `cus-order-${order.id}`)).toHaveLength(1);
     });
 
-    it('SPEI-4 (sustitución): cambiar de método sobre la misma reserva cancela el PI anterior y crea el nuevo', async () => {
+    it('SPEI-4 (sustitución, §SPEI-PANTALLA §2): de tarjeta a SPEI cancela el PI de tarjeta; de SPEI vigente a tarjeta ⇒ 409 y nada se toca', async () => {
       const em = email();
       const itemId = await mkItem();
-      const first = await session({ inventoryItemIds: [itemId], email: em, shippingAddress: ADDRESS, paymentMethod: 'spei' });
+      const first = await session({ inventoryItemIds: [itemId], email: em, shippingAddress: ADDRESS });
       expect(first.status).toBe(201);
-      const second = await session({ inventoryItemIds: [itemId], email: em, shippingAddress: ADDRESS, retryOfCheckoutToken: first.body.checkoutToken });
+      const second = await session({ inventoryItemIds: [itemId], email: em, shippingAddress: ADDRESS, paymentMethod: 'spei', retryOfCheckoutToken: first.body.checkoutToken });
       expect(second.status).toBe(201);
       expect(second.body.supersededOrderIds).toContain(first.body.orderId);
       expect((await orderRow(first.body.orderId)).status).toBe('failed');
-      expect(h.stripe.canceledIntents).toContain((await orderRow(first.body.orderId)).stripePaymentIntentId);
-      expect(second.body.stripe.clientSecret).toBeTruthy();
+      expect(h.stripe.canceledIntents).toContain(first.body.stripe.paymentIntentId);
+      const third = await session({ inventoryItemIds: [itemId], email: em, shippingAddress: ADDRESS, retryOfCheckoutToken: second.body.checkoutToken });
+      expect([third.status, third.body.error.code]).toEqual([409, 'PAYMENT_IN_PROGRESS']);
+      const kept = await orderRow(second.body.orderId);
+      expect(kept.status).toBe('pending');
+      expect(h.stripe.canceledIntents).not.toContain(kept.stripePaymentIntentId);
     });
 
     it('SPEI-20: el 4.º pedido SPEI pendiente del mismo correo ⇒ 409 SPEI_PENDING_LIMIT (y por IP)', async () => {
@@ -806,7 +810,7 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
   describe('§SPEI + §LAK combinados (SPEI-21) y anti-regresión', () => {
     it('SPEI-21: pickup_lak + SPEI ⇒ el correo de instrucciones NO lleva el botón de cita; el de confirmación de pago SÍ', async () => {
       const em = email();
-      const res = await session({ inventoryItemIds: [await mkItem()], email: em, fulfillment: 'pickup_lak', paymentMethod: 'spei' });
+      const res = await session({ inventoryItemIds: [await mkItem()], email: em, fulfillment: 'pickup_lak', paymentMethod: 'spei', shippingAddress: ADDRESS });
       expect(res.status).toBe(201);
       expect(res.body.breakdown.shippingFeeCents).toBe(0);
       const instr = mailsTo(em).find((m) => m.subject.includes('Transferencia pendiente'))!;

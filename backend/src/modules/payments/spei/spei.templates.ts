@@ -12,6 +12,7 @@ import {
   totalsRows,
 } from '../../buylist/mail-shell';
 import { MailMessage } from '../../mail/mail.port';
+import { supportContact } from '../../mail/support-contact';
 import { LAK_PICKUP } from '../../orders/lak-pickup';
 
 /**
@@ -29,6 +30,9 @@ export function mxn(cents: number, l: Locale): string {
 function when(d: Date, l: Locale): string {
   return new Intl.DateTimeFormat(l === 'en' ? 'en-US' : 'es-MX', { dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Mexico_City' }).format(d);
 }
+
+/** SP-21: cierra una frase que acaba en fecha y hora; es-MX ya termina en «p.m.» y no lleva un segundo punto. */
+const closed = (s: string): string => (s.endsWith('.') ? s : `${s}.`);
 
 const WHY = {
   es: 'Recibes este correo porque hiciste un pedido con nosotros.',
@@ -72,13 +76,20 @@ function instructionsBlocks(p: SpeiInstructionsMailParams, l: Locale): { blocks:
     `${es ? 'Monto exacto' : 'Exact amount'}: ${amount}`,
   ];
   const note = es
-    ? `Haz la transferencia por el monto exacto antes del ${deadline}. Reservamos tus piezas hasta entonces.`
-    : `Make the transfer for the exact amount before ${deadline}. We hold your items until then.`;
+    ? `Haz la transferencia por el monto exacto antes del ${closed(deadline)} Reservamos tus piezas hasta entonces.`
+    : `Make the transfer for the exact amount before ${closed(deadline)} We hold your items until then.`;
   const pickupNote = p.pickup
     ? es
       ? 'Cuando confirmemos tu pago te mandamos el botón para agendar tu cita de recogida.'
       : 'Once your payment is confirmed we will send you the button to schedule your pickup appointment.'
     : '';
+  // SP-31: el buzón lo da el resolutor único; sin buzón se omite SOLO esta frase (el HTML lo escapa `smallPrintRow`).
+  const contact = supportContact();
+  const contactNote = !contact
+    ? ''
+    : es
+      ? `Si un dato de entrega está mal, escríbenos a ${contact} con tu número de pedido.`
+      : `If a delivery detail is wrong, write to ${contact} with your order number.`;
   return {
     blocks: [
       proseRow(note),
@@ -88,10 +99,21 @@ function instructionsBlocks(p: SpeiInstructionsMailParams, l: Locale): { blocks:
       monoRow(p.clabe),
       spacerRow(16),
       ...(pickupNote ? [smallPrintRow(pickupNote), spacerRow(16)] : []),
+      ...(contactNote ? [smallPrintRow(contactNote), spacerRow(16)] : []),
       ...(p.hostedInstructionsUrl ? [ctaRows(p.hostedInstructionsUrl, es ? 'VER INSTRUCCIONES DE STRIPE' : 'SEE STRIPE INSTRUCTIONS', 'ink'), spacerRow(16)] : []),
       ctaRows(p.orderUrl, es ? 'VER MI PEDIDO' : 'SEE MY ORDER', 'ink'),
     ],
-    text: [note, '', ...lines, ...(pickupNote ? ['', pickupNote] : []), ...(p.hostedInstructionsUrl ? ['', p.hostedInstructionsUrl] : []), '', p.orderUrl],
+    // SP-27: en texto plano cada enlace lleva su rótulo.
+    text: [
+      note,
+      '',
+      ...lines,
+      ...(pickupNote ? ['', pickupNote] : []),
+      ...(contactNote ? ['', contactNote] : []),
+      ...(p.hostedInstructionsUrl ? ['', `${es ? 'Instrucciones de Stripe' : 'Stripe instructions'}: ${p.hostedInstructionsUrl}`] : []),
+      '',
+      `${es ? 'Ver mi pedido' : 'See my order'}: ${p.orderUrl}`,
+    ],
   };
 }
 
@@ -103,7 +125,7 @@ export function speiInstructionsTemplate(p: SpeiInstructionsMailParams, locale?:
   const { blocks, text } = instructionsBlocks(p, l);
   return {
     subject: es ? `${BRAND} — Transferencia pendiente de tu pedido ${p.orderNumber}` : `${BRAND} — Pending transfer for your order ${p.orderNumber}`,
-    html: wrap(l, title, es ? `Paga tu pedido ${p.orderNumber} por SPEI antes del ${when(p.expiresAt, l)}.` : `Pay order ${p.orderNumber} by SPEI before ${when(p.expiresAt, l)}.`, [
+    html: wrap(l, title, closed(es ? `Paga tu pedido ${p.orderNumber} por SPEI antes del ${when(p.expiresAt, l)}` : `Pay order ${p.orderNumber} by SPEI before ${when(p.expiresAt, l)}`), [
       eyebrowRow(es ? 'TU PEDIDO' : 'YOUR ORDER', p.orderNumber),
       headingRow(title, 22),
       spacerRow(24),
@@ -151,15 +173,14 @@ export function speiPartialTemplate(p: SpeiInstructionsMailParams & { receivedCe
 
 // ------------------------------------------------------------------ vencido / devolución
 
-/** Pedido vencido sin pago (o con pago que se devuelve): un solo correo, «reintenta». */
-export function speiExpiredTemplate(p: { orderNumber: string; retryUrl?: string | null; returningCents?: number }, locale?: string | null): Omit<MailMessage, 'to'> {
+/** Pedido vencido sin pago completo: un solo correo, «reintenta». No promete devolución (§SPEI-NADA-SALE-SOLO). */
+export function speiExpiredTemplate(p: { orderNumber: string; retryUrl?: string | null }, locale?: string | null): Omit<MailMessage, 'to'> {
   const l = norm(locale);
   const es = l === 'es';
   const title = es ? 'Tu pedido venció' : 'Your order expired';
   const intro = es
     ? `No recibimos la transferencia completa de tu pedido ${p.orderNumber} a tiempo, así que liberamos las piezas.`
     : `We did not receive the full transfer for your order ${p.orderNumber} in time, so we released the items.`;
-  const ret = p.returningCents && p.returningCents > 0 ? (es ? `Devolvemos tu transferencia (${mxn(p.returningCents, l)}). ${speiReturnNote(l)}` : `We are returning your transfer (${mxn(p.returningCents, l)}). ${speiReturnNote(l)}`) : '';
   const again = es ? 'Si todavía las quieres, puedes intentarlo de nuevo.' : 'If you still want them, you can try again.';
   return {
     subject: es ? `${BRAND} — Tu pedido ${p.orderNumber} venció` : `${BRAND} — Your order ${p.orderNumber} expired`,
@@ -168,12 +189,11 @@ export function speiExpiredTemplate(p: { orderNumber: string; retryUrl?: string 
       headingRow(title, 22),
       spacerRow(24),
       proseRow(intro),
-      ...(ret ? [spacerRow(16), proseRow(ret)] : []),
       spacerRow(16),
       proseRow(again),
       ...(p.retryUrl ? [spacerRow(24), ctaRows(p.retryUrl, es ? 'INTENTAR DE NUEVO' : 'TRY AGAIN', 'ink')] : []),
     ]),
-    text: [title, '', intro, ...(ret ? ['', ret] : []), '', again, ...(p.retryUrl ? ['', p.retryUrl] : []), '', BRAND].join('\n'),
+    text: [title, '', intro, '', again, ...(p.retryUrl ? ['', p.retryUrl] : []), '', BRAND].join('\n'),
   };
 }
 

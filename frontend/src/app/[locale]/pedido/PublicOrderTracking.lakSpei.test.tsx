@@ -43,7 +43,7 @@ const BASE: GuestOrderTrackingDTO = {
     reference: '0000321',
     amountCents: 104_500,
     amountRemainingCents: 104_500,
-    expiresAt: '2026-12-14T18:00:00.000Z',
+    expiresAt: '2999-01-01T18:00:00.000Z',
   },
   fulfillment: 'pickup_lak',
 };
@@ -62,6 +62,14 @@ describe('PublicOrderTracking · SPEI y Lak', () => {
     expect(screen.getByTestId('spei-clabe')).toHaveTextContent('646180000000000008');
     expect(screen.queryByTestId('lak-whatsapp')).not.toBeInTheDocument();
     expect(screen.queryByText(/Envío a/)).not.toBeInTheDocument();
+  });
+
+  it('SP-4: plazo vencido y aún pendiente ⇒ «no transfieras», sin CLABE ni «Copiar»', () => {
+    renderTracking({ paymentExpiresAt: '2020-01-01T00:00:00.000Z' });
+    expect(screen.getByTestId('tracking-status-label')).toHaveTextContent('VENCIÓ');
+    expect(screen.getByTestId('spei-lapsed')).toHaveTextContent('El plazo venció: no transfieras');
+    expect(screen.queryByTestId('spei-clabe')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copiar CLABE' })).not.toBeInTheDocument();
   });
 
   it('pago parcial: etiqueta y faltante del servidor', () => {
@@ -93,7 +101,10 @@ describe('PublicOrderTracking · SPEI y Lak', () => {
   it('SPEI vencido: «Venció», explicación de devolución y sin CLABE', () => {
     renderTracking({ status: 'cancelado', paymentExpiresAt: '2026-12-10T18:00:00.000Z' });
     expect(screen.getByTestId('tracking-status-label')).toHaveTextContent('VENCIÓ');
-    expect(screen.getByTestId('tracking-spei-expired')).toHaveTextContent('No recibimos tu transferencia a tiempo');
+    expect(screen.getByTestId('tracking-spei-expired')).toHaveTextContent(
+      'El plazo venció y liberamos las piezas. No transfieras. Si ya transferiste, revisaremos tu pago y te devolveremos el dinero; para dudas, escríbenos a e@ejemplo.test con tu número de pedido.',
+    );
+    expect(screen.getByTestId('tracking-spei-expired')).not.toHaveTextContent('automáticamente');
     expect(screen.queryByTestId('spei-clabe')).not.toBeInTheDocument();
   });
 

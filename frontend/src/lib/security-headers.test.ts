@@ -72,8 +72,16 @@ describe('CTA-F8 · páginas con token: sin Referer y sin medición', () => {
     expect(h['x-frame-options']).toBe('DENY');
   });
 
+  it.each(['/es/pedido', '/en/pedido', '/pedido'])('%s (SP-28) ⇒ no-referrer + no-store', async (p) => {
+    const h = await headersFor(p);
+    expect(h['referrer-policy']).toBe('no-referrer');
+    expect(h['cache-control']).toBe('no-store');
+    expect(h['x-frame-options']).toBe('DENY');
+  });
+
   it.each([
     '/es',
+    '/es/pedidox',
     '/es/catalog',
     '/en/checkout',
     '/es/login',

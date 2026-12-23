@@ -1,6 +1,6 @@
 # §LECTURA-MCP — Conector de Claude (servidor MCP de solo lectura) sobre §LECTURA (anexo; dueño 2026-12-12: «Sí, pídeselo»)
 
-Gates: `qa` + `seguridad-lead` (dinero + token de máquina). Extiende `API_CONTRACT_LECTURA.md` (LEC-n); allí se reemplaza su §5 «REST primero». Convenciones: centavos MXN enteros, errores `{code,message,details}` en REST.
+Gates: `qa` + `seguridad-lead` (dinero + token de máquina). Extiende `API_CONTRACT_LECTURA.md` (LEC-n); allí se reemplaza su §5 «REST primero». Convenciones: centavos MXN enteros, errores `{code,message,details}` en REST. Ampliación (`inventario` y siguientes): `API_CONTRACT_LECTURA_2.md`.
 
 ## 1. Qué es y por qué
 La app de Claude solo acepta **servidores MCP** como «custom connector», no una API suelta. Se añade UNA ruta, `POST /api/v1/lectura/mcp`, que habla MCP y es una envoltura fina de las 3 rutas de §LECTURA: llama a los MISMOS servicios (`SalesAnalyticsService.report()`, `AdminService.pnlReport()` + `FixedCostsService.breakdown()`), así que la paridad es por construcción (⛔ ninguna cifra ni fórmula nueva). Las rutas REST siguen vivas (curl del asistente).

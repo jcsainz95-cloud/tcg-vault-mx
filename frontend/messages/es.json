@@ -565,12 +565,16 @@
         "confirmReset": "Cambiaste el correo: vuelve a confirmarlo antes de pagar."
       },
       "payBlocked": {
+        "emailAction": "Ir a la casilla",
         "email": "Para pagar, confirma que tu correo es correcto.",
         "vault": "Para pagar, crea tu cuenta o elige envío a domicilio.",
         "vaultAction": "Elegir envío a domicilio",
         "address": "Para pagar, completa tu dirección de envío en México.",
         "terms": "Para pagar, acepta los términos."
       },
+      "rejected": "No se cobró nada. Revisa:",
+      "rejectedGeneric": "No se cobró nada. {message}",
+      "serverFieldInvalid": "Revisa este dato.",
       "optionalFold": "Interior y referencias (opcional)",
       "shippingGroupMx": "ENVÍO A MÉXICO"
     },
@@ -585,7 +589,9 @@
       "option": "Recoger en persona (con cita)",
       "free": "Gratis",
       "place": "{name} · {address}",
-      "hint": "Agendas tu cita por WhatsApp después de pagar. Sin cita no podemos entregarte. No pedimos dirección de envío.",
+      "hint": "Agendas tu cita por WhatsApp después de pagar. Sin cita no podemos entregarte. Te pedimos nombre, celular y domicilio para coordinar contigo; no se envía nada.",
+      "detailsTitle": "Tus datos",
+      "formIncomplete": "Para pagar, completa tus datos.",
       "breakdownLabel": "Recoger en persona (con cita)",
       "breakdownFree": "Gratis",
       "bar": "Recoger en persona · gratis",
@@ -631,7 +637,15 @@
       "statusPaid": "Pagado",
       "partialBody": "Recibimos {received}; faltan {remaining}. Completa con otra transferencia a la misma CLABE y referencia.",
       "emailNote": "También te enviamos estas instrucciones por correo.",
-      "trackCta": "Ver mi pedido"
+      "guestReturn": "Para volver a estos datos, abre el correo \"Transferencia pendiente\" y toca \"Ver mi pedido\". No hagas otro pedido.",
+      "deliveryFix": "Si un dato de entrega está mal, escríbenos a {contact} con tu número de pedido.",
+      "trackCta": "Ver mi pedido",
+      "accountKept": "Si sales de esta página, encuentras estos datos en «Compras y ventas», en el pedido {order}.",
+      "pendingTitle": "Tienes un pedido esperando tu transferencia",
+      "pendingLink": "Ver datos de transferencia del pedido {order}",
+      "loadFailed": "No pudimos cargar los datos de la transferencia. Tu pedido sigue apartado; inténtalo de nuevo o revisa el correo que te enviamos.",
+      "retry": "Reintentar",
+      "lapsed": "El plazo venció: no transfieras"
     },
     "vaultUpsell": {
       "eyebrow": "BÓVEDA",
@@ -680,7 +694,12 @@
       "viewOrder": "Ver pedido {orderNumber}",
       "retrySoon": "Reintentar en un momento",
       "ownActive": "Este carrito ya está reservado a tu nombre ({orderNumber}): al pagar recuperas ese mismo pedido, sin cobro doble.",
-      "ownExpired": "Tu reserva anterior ({orderNumber}) venció: al pagar se renovará con un pedido nuevo y el intento anterior se cancela."
+      "ownExpired": "Tu reserva anterior ({orderNumber}) venció: al pagar se renovará con un pedido nuevo y el intento anterior se cancela.",
+      "speiWaiting": "Tu pedido {orderNumber} se paga por transferencia y no se cambió nada. Si ya transferiste el total, no pagues otra vez: te avisaremos por correo. Si no, hazlo antes del {date}.",
+      "speiWaitingNoDate": "Tu pedido {orderNumber} se paga por transferencia y no se cambió nada. Si ya transferiste el total, no pagues otra vez: te avisaremos por correo. Si no, hazlo antes de que venza el plazo.",
+      "speiSee": "Ver datos para transferir",
+      "speiEmail": "Los datos están en el correo \"Transferencia pendiente\".",
+      "speiOwn": "Estas piezas están en tu pedido {orderNumber}, que espera tu transferencia."
     },
     "subtotalHintProducts": "Precio de venta de tus productos.",
     "payNoAmount": "Pagar",
@@ -1569,7 +1588,10 @@
       "expired": "La reserva venció: al reanudar se renovará con un pedido nuevo.",
       "cartReplaced": "Tu carrito se sustituye por las piezas de este pedido.",
       "loading": "Recuperando…",
-      "error": "No pudimos recuperar las piezas de este pedido. Inténtalo de nuevo."
+      "error": "No pudimos recuperar las piezas de este pedido. Inténtalo de nuevo.",
+      "speiWaiting": "Esperando tu transferencia · antes del {date}",
+      "speiWaitingNoDate": "Esperando tu transferencia",
+      "speiSee": "Ver datos para transferir"
     },
     "refundedPartial": "Te devolvimos {amount} de este pedido.",
     "shipment": {
@@ -3637,6 +3659,19 @@
       "whatsappNone": "Sin WhatsApp",
       "whatsappAria": "Escribir por WhatsApp a {name} sobre el pedido {folio}",
       "whatsappMsg": "Hola {name}, te escribimos de TCG HUNT sobre tu pedido {folio}.",
+      "pickupContact": {
+        "guiaSkydropx": "Se recoge en persona. Pulsa «Anular guía» y después «Entregado en persona».",
+        "guiaManual": "Se recoge en persona: la guía anotada antes no se usa. Cuando lo entregues, pulsa «Entregado en persona».",
+        "stepPack": "Paso 2 de 2 · Empaca y entrégalo en persona",
+        "unprepareBody": "Las marcas se quedan como están y vuelven a poder corregirse. Las cartas ya reembolsadas o con caso «Por reponer» quedan fijas: ese dinero o esa deuda ya salió. No se mueve ninguna carta. Para entregarlo tendrás que darlo por preparado otra vez.",
+        "here": "Recoge en persona",
+        "toHandOver": "Para entregar",
+        "delivery": "Entrega",
+        "noData": "Pedido hecho antes de pedir nombre y celular. El cliente agenda su cita por WhatsApp; si no ha escrito, escríbele a su correo.",
+        "mailSubject": "Tu pedido {folio} en TCG HUNT",
+        "printNoName": "Sin nombre (pedido anterior)",
+        "addressTitle": "Domicilio del cliente (recoge en persona: no se envía)"
+      },
       "whatsappMsgLak": "Hola {name}, te escribimos de TCG HUNT para agendar la entrega de tu pedido {folio} en Lak Rincón Deli.",
       "whatsappMsgVault": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda (pedido {folio}).",
       "whatsappMsgVaultNoOrder": "Hola {name}, te escribimos de TCG HUNT sobre tu bóveda.",
@@ -4319,6 +4354,9 @@
         "refreshOff": "Skydropx está apagado: el rastreo no se actualiza.",
         "cancel": {
           "cta": "Cancelar guía y comprar otra",
+          "pickupCta": "Anular guía",
+          "pickupBody": "Se cancela en Skydropx y el saldo regresa; si Skydropx no devuelve todo, la diferencia queda como ajuste en «Finanzas». El pedido no se cancela: vuelve a «preparado» para que lo entregues en persona. No se compra otra guía y el cliente no recibe correo por anularla.",
+          "pickupDone": "Guía anulada. Entrega el pedido con «Entregado en persona».",
           "title": "¿Cancelar la guía {number}?",
           "body": "Se cancela en Skydropx y el saldo regresa; si Skydropx no devuelve todo, la diferencia queda como ajuste en «Finanzas». El envío no se cancela: vuelve a «preparado» y compras otra guía. El cliente recibirá el correo con la guía nueva.",
           "reason": "Por qué la cancelas (obligatorio)",
@@ -11844,6 +11882,14 @@
     "mockPayAmount": "Pagar {amount} (simulado)"
   },
   "addresses": {
+    "pickup": {
+      "phoneHint": "10 dígitos. Lo usamos para coordinar contigo la entrega por WhatsApp.",
+      "manualHint": "Escríbela como aparece en un recibo de luz o de agua.",
+      "cpNotInCatalog": "No tenemos la lista de colonias del CP {cp}. Si está bien escrito, escribe tu colonia, municipio y estado.",
+      "manualAllIntro": "Escribe tu colonia, municipio y estado.",
+      "references": "Referencias (opcional)",
+      "referencesHint": "Hasta {max} caracteres."
+    },
     "title": "Direcciones de envío",
     "add": "Agregar",
     "emptyTitle": "Sin direcciones",
@@ -11921,6 +11967,16 @@
     "statusLabel": "ESTADO",
     "itemsLabel": "ARTÍCULOS",
     "totalPaidLabel": "TOTAL PAGADO",
+    "totalOrderLabel": "TOTAL DEL PEDIDO",
+    "unpaid": {
+      "waiting": "Tu pago aún no está registrado. Si ya transferiste el total, no pagues otra vez: te avisaremos por correo. Si no, usa los datos de abajo antes de que venza el plazo.",
+      "waitingNoDetails": "Tu pago aún no está registrado. Si ya transferiste el total, no pagues otra vez: te avisaremos por correo. Si no, los datos están en el correo \"Transferencia pendiente\".",
+      "partial": "Recibimos solo una parte: tu pedido aún no está pagado. Transfiere solo lo que falta antes de que venza el plazo.",
+      "partialNoDetails": "Recibimos solo una parte: tu pedido aún no está pagado. Abre de nuevo el enlace de tu correo en unos minutos para ver cuánto falta.",
+      "lapsed": "Si ya transferiste, revisaremos tu pago; para dudas, escríbenos a {contact} con tu número de pedido.",
+      "pending": "Tu pago aún no está registrado. Para dudas, escríbenos a {contact} con tu número de pedido.",
+      "cancelled": "Este pedido se canceló y no está pagado. No pagues ni transfieras. Si ya lo hiciste, escríbenos a {contact} con tu número de pedido."
+    },
     "paymentLabel": "PAGO",
     "trackingLabel": "GUÍA",
     "trackingPending": "PENDIENTE",
@@ -11937,7 +11993,7 @@
     "copied": "Copiado",
     "copyTracking": "Copiar guía",
     "supportNote": "Consulta con soporte citando tu número de pedido.",
-    "speiExpiredNote": "No recibimos tu transferencia a tiempo y liberamos las piezas. Si transferiste después, te devolvemos el dinero automáticamente a tu cuenta de origen.",
+    "speiExpiredNote": "El plazo venció y liberamos las piezas. No transfieras. Si ya transferiste, revisaremos tu pago y te devolveremos el dinero; para dudas, escríbenos a {contact} con tu número de pedido.",
     "resendCta": "Reenviar el enlace a mi correo",
     "createAccountCta": "Crear cuenta y guardar este pedido",
     "createAccountHint": "Usa el mismo correo donde recibiste este enlace.",
@@ -11945,6 +12001,7 @@
     "neutral": {
       "title": "Este enlace ya no funciona",
       "body": "Por seguridad, los enlaces de seguimiento caducan. Podemos enviarte uno nuevo al correo con el que hiciste la compra.",
+      "reopenEmail": "Si tienes el correo de tu pedido, abre de nuevo su enlace.",
       "submit": "Enviarme un enlace nuevo",
       "noLinkCta": "No tengo el enlace",
       "manualIntro": "Escribe el correo con el que compraste y el número de pedido de tu confirmación.",

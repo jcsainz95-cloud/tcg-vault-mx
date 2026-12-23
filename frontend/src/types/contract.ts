@@ -1480,6 +1480,8 @@ export interface OwnReservationDTO {
   reservedUntil: string;
   expired: boolean;
   coversCart: boolean;
+  /** §SPEI-PANTALLA SP-13: con `spei` sin vencer, el aviso es «espera tu transferencia». Ausente = `card`. */
+  paymentMethod?: PaymentMethodKind;
 }
 
 /**
@@ -1624,6 +1626,11 @@ export interface OrderDetailDTO {
   settledAt?: string;
   /** v1.68 (§4-R.5): solo con `status: 'pending'` (ver `OrderSummaryDTO.reservedUntil`). */
   reservedUntil?: string;
+  /** §SPEI B.3 (`GET /orders/:id`, aditivos): `payment` solo mientras `pending` con `spei` (`OrderSummaryDTO.payment`). */
+  paymentMethod?: PaymentMethodKind;
+  payment?: SpeiPaymentDTO;
+  speiReceivedCents?: number;
+  paymentExpiresAt?: string;
   /**
    * v1.80.2 (§M4-SHIP.16) — `CustomerOrderDetailAdditions`, aditivo: la pantalla titula con
    * `publicStatus` (⛔ nunca con `status`: «LIQUIDADA» es un término interno de dinero) y pinta el
@@ -3509,7 +3516,7 @@ export interface AdminOrderDetailDTO {
    * Dirección de envío congelada al cobrar (`Order.shippingAddressSnapshot`, viaja en `...cols` de
    * `admin-orders.controller.ts`). Con «Recoger en persona» es `{ pickup: 'lak' }`; ⛔ no se pinta.
    */
-  shippingAddressSnapshot?: Partial<Pick<AddressDTO, 'recipientName' | 'line1' | 'line2' | 'neighborhood' | 'city' | 'state' | 'postalCode' | 'country' | 'phone'>> | { pickup?: string } | null;
+  shippingAddressSnapshot?: Partial<Pick<AddressDTO, 'recipientName' | 'line1' | 'line2' | 'neighborhood' | 'city' | 'state' | 'postalCode' | 'country' | 'phone'>> | { pickup?: string; recipientName?: string; phone?: string; address?: Partial<AddressDTO> } | null;
   /** §LAK A.2: dirección de Lak (mismo cuerpo que el cliente; solo en pedidos a recoger no entregados). */
   pickup?: OrderPickupDTO;
   /** El total, el subtotal y el IVA de la orden. ⛔ No hay `totalCents` en la raíz del detalle. */
@@ -8715,8 +8722,8 @@ export interface GuestCheckoutSessionRequest {
   inventoryItemIds: string[];
   /** OBLIGATORIO. El backend lo normaliza (trim + lowercase). */
   email: string;
-  /** Obligatoria salvo con `fulfillment:'pickup_lak'` (§LAK A.1.3: sin dirección, CP ni teléfono de envío). */
-  shippingAddress?: GuestAddressInput;
+  /** §CONTACTO §3.1: obligatoria SIEMPRE (también con `pickup_lak`, donde no se envía nada ni se cotiza). */
+  shippingAddress: GuestAddressInput;
   locale?: Locale;
   /** aceptación explícita de ventas finales + aviso de privacidad */
   acceptedTerms: true;
@@ -8737,7 +8744,7 @@ export interface GuestCheckoutSessionRequest {
   deckPulls?: DeckPullInput[];
   /** 💰 §DSC.6 (v1.110): opcional, ≤ 40; vacío ⇒ como ausente. */
   discountCode?: string;
-  /** §LAK A.2: `'pickup_lak'` ⇒ envío 0, sin dirección ni cotización. Ausente = `ship`. */
+  /** §LAK A.2: `'pickup_lak'` ⇒ envío 0 y sin cotización (la dirección sí viaja, §CONTACTO). Ausente = `ship`. */
   fulfillment?: OrderFulfillment;
   /** §SPEI B.3: `'spei'` solo si la sesión pública dijo `speiAvailable`. Ausente = `card`. */
   paymentMethod?: PaymentMethodKind;

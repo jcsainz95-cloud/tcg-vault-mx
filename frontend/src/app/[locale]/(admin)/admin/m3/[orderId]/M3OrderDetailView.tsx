@@ -33,6 +33,7 @@ import { useFinishLabel } from '@/lib/finish-label';
 import { RefundDeliveredItemDialog, type DeliveredRefundTarget } from '../RefundDeliveredItemDialog';
 import { RefundAccessoryLineDialog, type AccessoryRefundTarget } from '../RefundAccessoryLineDialog';
 import { WhatsappButton } from '../../m4/WhatsappButton';
+import { PickupNoData } from '../../m4/PickupNoData';
 import { energyBreakdown } from '@/lib/accessories';
 
 const DASH = '—';
@@ -77,6 +78,42 @@ function ShipToBlock({ order }: { order: AdminOrderDetailDTO }) {
             </p>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+/** §CONTACTO §3.4: quién recoge y su domicilio (anidado en el snapshot: no se envía nada a él). */
+function PickupCustomerBlock({ order }: { order: AdminOrderDetailDTO }) {
+  const tm4 = useTranslations('admin.m4');
+  const s = (order.shippingAddressSnapshot ?? {}) as Record<string, unknown>;
+  const text = (o: Record<string, unknown>, k: string) => (typeof o[k] === 'string' ? (o[k] as string).trim() : '');
+  const name = text(s, 'recipientName');
+  const phone = text(s, 'phone');
+  const a = s.address !== null && typeof s.address === 'object' ? (s.address as Record<string, unknown>) : null;
+  const folio = order.orderNumber ?? order.id;
+  if (!name && !phone) {
+    return <PickupNoData email={order.customer?.email ?? order.guestEmail} folio={folio} testId="m3-pickup-nodata" />;
+  }
+  return (
+    <div className="flex flex-col gap-1" data-testid="m3-pickup-customer">
+      {name && <p>{name}</p>}
+      {phone && (
+        <p>
+          <span className={LABEL}>{tm4('phone')}</span> <span className="tabular">{phone}</span>
+          <WhatsappButton phone={phone} recipientName={name} folio={folio} isLak testId="m3-whatsapp" />
+        </p>
+      )}
+      {a && (
+        <div className="flex flex-col gap-1" data-testid="m3-pickup-address">
+          <span className={LABEL}>{tm4('pickupContact.addressTitle')}</span>
+          <p className="[overflow-wrap:anywhere]">{[text(a, 'line1'), text(a, 'line2'), text(a, 'neighborhood')].filter(Boolean).join(', ') || DASH}</p>
+          <p>
+            {[text(a, 'city'), text(a, 'state')].filter(Boolean).join(', ')} · <span className={LABEL}>{tm4('postalCode')}</span>{' '}
+            <span className="tabular">{text(a, 'postalCode') || DASH}</span>
+          </p>
+          {text(a, 'references') && <p className="[overflow-wrap:anywhere]">{text(a, 'references')}</p>}
+        </div>
       )}
     </div>
   );
@@ -307,6 +344,7 @@ export function M3OrderDetailView({ orderId }: { orderId: string }) {
                     <span className={LABEL}>{td('shipTo')}</span>
                     <p data-testid="m3-ship-to-pickup">{td('shipToPickup')}</p>
                     {o.pickup?.address && <p className="[overflow-wrap:anywhere]">{o.pickup.address}</p>}
+                    <PickupCustomerBlock order={o} />
                   </div>
                 )}
                 {/* 💰 §DSC-UX.5 / §DSC.6 (914): fila «Código» del pedido en Ventas; la de «Descuento (CÓDIGO)» va en el desglose. */}

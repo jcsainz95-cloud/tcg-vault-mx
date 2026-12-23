@@ -2,13 +2,16 @@
 
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { useRouter } from '@/i18n/navigation';
+import { Link, useRouter } from '@/i18n/navigation';
 import { getOrder } from '@/lib/api';
 import { useCart } from '@/lib/cart';
+import { formatDateTimeMx } from '@/lib/format';
+import type { PaymentMethodKind } from '@/types/contract';
 import type { AppLocale } from '@/i18n/routing';
 import { Button } from '@/components/ui/Button';
 import { formatReservationTime } from '../checkout/reservation-clock';
 import { useRemainingMs } from '../checkout/use-reservation-clock';
+import { useSpeiLapsed } from '../checkout/spei-lapsed';
 
 /**
  * «Reanudar pago» (contrato v1.68, §4-R.5). **No hay endpoint de reanudar: reanudar ES
@@ -29,9 +32,11 @@ export interface ResumableOrder {
   id: string;
   status: string;
   reservedUntil?: string;
+  paymentMethod?: PaymentMethodKind;
+  paymentExpiresAt?: string;
 }
 
-export function ResumePaymentAction({ order, className }: { order: ResumableOrder; className?: string }) {
+export function ResumePaymentAction({ order, className, onDetail }: { order: ResumableOrder; className?: string; onDetail?: boolean }) {
   const t = useTranslations('orders.resume');
   const locale = useLocale() as AppLocale;
   const router = useRouter();
@@ -44,6 +49,10 @@ export function ResumePaymentAction({ order, className }: { order: ResumableOrde
   const left = useRemainingMs(order.reservedUntil);
 
   if (order.status !== 'pending') return null;
+  // §SPEI-PANTALLA SP-5: una transferencia no se «reanuda» (pagar con tarjeta la pisaría).
+  if (order.paymentMethod === 'spei') {
+    return <SpeiWaiting expiresAt={order.paymentExpiresAt} href={onDetail ? null : `/orders/${order.id}`} className={className} />;
+  }
   if (left === null) return null;
 
   async function resume() {
@@ -82,6 +91,30 @@ export function ResumePaymentAction({ order, className }: { order: ResumableOrde
         <p role="alert" className="mt-2 font-mono text-[11px] text-accent">
           {t('error')}
         </p>
+      )}
+    </div>
+  );
+}
+
+/** SP-5: el plazo; el enlace solo en la lista (el detalle ya enseña los datos) y solo mientras esté vigente. */
+function SpeiWaiting({ expiresAt, href, className }: { expiresAt?: string; href: string | null; className?: string }) {
+  const t = useTranslations('orders.resume');
+  const tSpei = useTranslations('checkout.spei');
+  const locale = useLocale() as AppLocale;
+  const lapsed = useSpeiLapsed(expiresAt);
+  return (
+    <div className={className} data-testid="spei-waiting">
+      <p className="text-[12px] leading-relaxed text-text">
+        {lapsed
+          ? tSpei('lapsed')
+          : expiresAt
+            ? t('speiWaiting', { date: formatDateTimeMx(expiresAt, locale) })
+            : t('speiWaitingNoDate')}
+      </p>
+      {!lapsed && href && (
+        <Link href={href} className="inline-flex min-h-[44px] items-center text-sm text-accent underline underline-offset-4 hover:text-text">
+          {t('speiSee')}
+        </Link>
       )}
     </div>
   );

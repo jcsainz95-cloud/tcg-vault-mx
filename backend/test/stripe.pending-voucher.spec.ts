@@ -18,9 +18,9 @@ describe('StripeService.getPendingVoucherExpiry', () => {
     const r = jest.fn(async () => ({ status: 'requires_action', next_action: { oxxo_display_details: { expires_after: at } } }));
     expect((await svc(r).getPendingVoucherExpiry('pi_x'))!.getTime()).toBe(at * 1000);
   });
-  it('transferencia bancaria pendiente ⇒ su vencimiento', async () => {
-    const r = jest.fn(async () => ({ status: 'requires_action', next_action: { display_bank_transfer_instructions: { expires_at: at } } }));
-    expect((await svc(r).getPendingVoucherExpiry('pi_x'))!.getTime()).toBe(at * 1000);
+  it('transferencia bancaria pendiente ⇒ null: Stripe no le pone vencimiento (lo lleva `Order.paymentExpiresAt`, §SPEI-PANTALLA)', async () => {
+    const r = jest.fn(async () => ({ status: 'requires_action', next_action: { display_bank_transfer_instructions: { reference: 'r', hosted_instructions_url: 'u', expires_at: at } } }));
+    expect(await svc(r).getPendingVoucherExpiry('pi_x')).toBeNull();
   });
   it('tarjeta (requires_payment_method / 3DS sin voucher) o cualquier otro estado ⇒ null', async () => {
     for (const status of ['requires_payment_method', 'processing', 'succeeded', 'canceled']) {

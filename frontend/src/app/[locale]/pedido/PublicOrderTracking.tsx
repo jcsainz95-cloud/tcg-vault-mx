@@ -18,6 +18,7 @@ import { useVersionText } from '@/components/domain/VersionText';
 import { SupportContact } from '@/components/domain/SupportContact';
 import { LakAppointment } from '../(storefront)/checkout/LakAppointment';
 import { SpeiInstructions } from '../(storefront)/checkout/SpeiInstructions';
+import { SpeiLapsedNotice, useSpeiLapsed } from '../(storefront)/checkout/spei-lapsed';
 import { speiUiStatus } from '@/lib/api/lak-spei';
 import {
   TRACKING_STATUS_KEY,
@@ -70,10 +71,32 @@ export function PublicOrderTracking({
   const isSpei = data.paymentMethod === 'spei';
   const speiPending = isSpei && data.status === 'pendiente_pago';
   const speiStatus = speiUiStatus(!speiPending, data.speiReceivedCents);
-  // «Venció»: cancelado + SPEI + `paymentExpiresAt` pasado (sin estado nuevo en el servidor). Sin CLABE.
-  const speiExpired =
-    isSpei && data.status === 'cancelado' && !!data.paymentExpiresAt && Date.parse(data.paymentExpiresAt) <= Date.now();
-  const statusLabel = speiExpired
+  // §SPEI-PANTALLA SP-4: plazo vencido y aún pendiente (antes del barrido): sin CLABE, «no transfieras».
+  const speiLapsed = useSpeiLapsed(data.paymentExpiresAt ?? data.payment?.expiresAt) && speiPending;
+  // SP-24: sin pagar nunca se dice «pagado» ni se manda a soporte sin más; cada caso tiene su nota.
+  const unpaid = !data.paidAt;
+  const cancelledUnpaid = unpaid && data.status === 'cancelado';
+  // «Venció»: cancelado sin pagar + SPEI + `paymentExpiresAt` pasado (sin estado nuevo en el servidor). Sin CLABE.
+  const speiExpired = cancelledUnpaid && isSpei && !!data.paymentExpiresAt && Date.parse(data.paymentExpiresAt) <= Date.now();
+  // SP-31: el buzón lo manda el servidor en el propio DTO.
+  const contact = data.support.evidenceContact;
+  const hasSpeiBlock = !!(
+    data.payment?.kind === 'spei' && data.payment.clabe && data.payment.bankName && data.payment.reference && data.payment.expiresAt
+  );
+  const unpaidNote = speiExpired
+    ? 'speiExpiredNote'
+    : cancelledUnpaid
+    ? 'unpaid.cancelled'
+    : data.status !== 'pendiente_pago' || !unpaid
+    ? null
+    : speiLapsed
+    ? 'unpaid.lapsed'
+    : !isSpei
+    ? 'unpaid.pending'
+    : speiStatus === 'partial'
+    ? hasSpeiBlock ? 'unpaid.partial' : 'unpaid.partialNoDetails'
+    : hasSpeiBlock ? 'unpaid.waiting' : 'unpaid.waitingNoDetails';
+  const statusLabel = speiExpired || speiLapsed
     ? tRoot('status.tracking.expired')
     : speiPending
     ? tRoot(speiStatus === 'partial' ? 'status.tracking.partialPayment' : 'status.tracking.waitingTransfer')
@@ -144,21 +167,28 @@ export function PublicOrderTracking({
           </div>
         ) : (
           // Reembolsado / cancelado / en revisión: sin detalles del proceso (§15.6).
-          <p className="mt-4 text-sm leading-relaxed text-muted" data-testid={speiExpired ? 'tracking-spei-expired' : undefined}>
-            {speiExpired ? t('speiExpiredNote') : t('supportNote')}
+          <p className="mt-4 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]" data-testid={speiExpired ? 'tracking-spei-expired' : undefined}>
+            {t(unpaidNote ?? 'supportNote', { contact })}
+          </p>
+        )}
+        {/* SP-31: en todo SPEI pendiente de pago; sin buzón se omite solo esta frase. */}
+        {speiPending && unpaid && contact && (
+          <p data-testid="tracking-delivery-fix" className="mt-4 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">
+            {tRoot('checkout.spei.deliveryFix', { contact })}
           </p>
         )}
       </section>
 
       {/* §SPEI B.1.11: con el pedido pendiente y SPEI, el bloque de instrucciones SOLO si `payment.kind==='spei'` (pagado con tarjeta es {brand,last4}). */}
-      {speiPending && data.payment?.kind === 'spei' && data.payment.clabe && data.payment.bankName && data.payment.reference && data.payment.expiresAt && (
+      {speiLapsed && <SpeiLapsedNotice className="mt-10" />}
+      {speiPending && !speiLapsed && hasSpeiBlock && data.payment?.kind === 'spei' && (
         <SpeiInstructions
-          clabe={data.payment.clabe}
-          bankName={data.payment.bankName}
-          reference={data.payment.reference}
+          clabe={data.payment.clabe!}
+          bankName={data.payment.bankName!}
+          reference={data.payment.reference!}
           amountCents={data.payment.amountCents ?? data.breakdown.totalCents}
           amountRemainingCents={data.payment.amountRemainingCents ?? data.breakdown.totalCents}
-          expiresAt={data.payment.expiresAt}
+          expiresAt={data.payment.expiresAt!}
           hostedInstructionsUrl={data.payment.hostedInstructionsUrl}
           status={speiStatus}
           receivedCents={data.speiReceivedCents}
@@ -247,18 +277,24 @@ export function PublicOrderTracking({
         )}
       </section>
 
-      {/* 5 · Total pagado — el mismo desglose que recibió por correo, en solo lectura. */}
+      {/* 5 · Total (SP-24: «pagado» solo con `paidAt`) — el mismo desglose que recibió por correo, en solo lectura. */}
       <section aria-labelledby="tracking-total" className="mt-10 border-t border-border pt-8">
         <h2 id="tracking-total" className="eyebrow">
-          {t('totalPaidLabel')}
+          {t(unpaid ? 'totalOrderLabel' : 'totalPaidLabel')}
         </h2>
         <div className="mt-4 max-w-[420px]">
-          <AmountBreakdown breakdown={data.breakdown} variant="purchase" discount={appliedDiscountOfOrder(data.breakdown, data.discount)} />
+          <AmountBreakdown
+            breakdown={data.breakdown}
+            variant="purchase"
+            discount={appliedDiscountOfOrder(data.breakdown, data.discount)}
+            // Vencido o cancelado sin pagar: ya no hay nada «a pagar».
+            totalLabel={cancelledUnpaid || speiLapsed ? tRoot('common.total') : undefined}
+          />
         </div>
       </section>
 
       {/* 6 · Pago: una sola línea. Nada más que marca + terminación (criterio 51). */}
-      {isSpei && !speiPending && (
+      {isSpei && !unpaid && (
         <section aria-labelledby="tracking-payment" className="mt-10 border-t border-border pt-8">
           <h2 id="tracking-payment" className="eyebrow">
             {t('paymentLabel')}
@@ -266,7 +302,7 @@ export function PublicOrderTracking({
           <p className="mt-3 font-mono text-[13px] uppercase tracking-label text-text">{t('paidWithSpei')}</p>
         </section>
       )}
-      {data.payment?.last4 && (
+      {!unpaid && data.payment?.last4 && (
         <section aria-labelledby="tracking-payment" className="mt-10 border-t border-border pt-8">
           <h2 id="tracking-payment" className="eyebrow">
             {t('paymentLabel')}

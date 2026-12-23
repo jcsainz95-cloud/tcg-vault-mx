@@ -175,6 +175,13 @@ describe('PaymentsService — settle de un pedido direct_ship', () => {
     expect(created.shipments[0].items.create).toEqual([{ inventoryItemId: 'item-1' }]);
   });
 
+  it('§SPEI-PANTALLA §2.2: pedido SPEI ⇒ la guía usa los datos RELEÍDOS en la tx (el invitado pudo corregirlos tras la lectura)', async () => {
+    const { svc, tx, created } = build({ order: { ...GUEST_ORDER, paymentMethod: 'spei' } });
+    tx.order.findUnique = jest.fn(async () => ({ shippingAddressSnapshot: { city: 'CDMX', recipientName: 'Nombre Corregido' } }));
+    await svc.onPaymentSucceeded(PI);
+    expect(created.shipments[0].addressSnapshot).toEqual({ city: 'CDMX', recipientName: 'Nombre Corregido' });
+  });
+
   it('el envío de fulfillment lleva montos en CERO (el ingreso ya está en Order.shippingFeeCents)', async () => {
     const { svc, created } = build();
     await svc.onPaymentSucceeded(PI);
