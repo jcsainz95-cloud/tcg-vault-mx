@@ -2866,3 +2866,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   `qa` delta SPEI a1e02dd0c04888640 (63000-63249; única que compila la tienda), `backend` L3 arreglos abe05aa58b69a58d8 (61500-61999).
   `evidencia-l3` = `c1b4c18b` SUBIDA. EN COLA: `devops` CANDADO-G; `frontend` ligero de lote E (E-10); compuertas de ajustes y del delta de L3;
   `frontend` L5; L4. Al llegar cada informe: `git status` y `git log` en su copia, líneas de STATUS, rc, carpetas y puertos (`/proc/net/tcp`).
+- 20:23 UTC: AGENTES: `backend` ajustes a1dc13d17aab2ecd1, `qa` delta SPEI a1e02dd0c04888640, `backend` L3 arreglos abe05aa58b69a58d8,
+  `devops` candado a65d9b488a160588e (copia `candado-g`), `arquitecto` lote E af9fa914b0cd3b9d9 (no cuenta). Lote E: `backend` terminó
+  (`8a08e10c`, `32187554`, SUBIDO) y paró por 11 pruebas viejas. Carga 20:21 UTC: 2.95; disco 11 GB libres (85%): si baja de 8 GB, borrar
+  `scratchpad/qa-deps` (2.4 GB) y `/var/tmp/qa-deps-pg`.
