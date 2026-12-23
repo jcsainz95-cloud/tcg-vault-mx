@@ -2309,6 +2309,12 @@ que traer esta rama).
   `COMPRA-REVISION-SOLO-COTIZA` (el candado de «Por revisar» solo frena la cotización, no la solicitud ni la vitrina).
   En pantalla la vitrina de la tienda se llama «Top Bounties» (`es.json:318`); «Bounties» es el menú del panel.
   `body_evidencia_l2.md` ya lleva servidor y seguridad (quedan 3 PENDIENTE de calidad y 1 AL ABRIR).**
+  **· 15:43 UTC del 23: LOTE D: `qa` APROBÓ CON OBSERVACIONES (STATUS `72540da5`); `seguridad-lead` de D lanzada con freno
+  (af3ca118a65426bca; puertos 60000-60499). QA-LD1 ALTA = `M5-VIVAS` (ya arreglado, espera la #209); QA-LD2 MEDIA →
+  `M5-POR-PAGAR` (lo pagable hoy sale en «Verificando», no en «Por pagar»); bajos → `LECTURA-2D-BAJOS`.
+  `body_lectura2_d.md` ya lleva servidor, calidad y «dónde se ve cada número» (queda seguridad y AL ABRIR).
+  CORRIENDO AHORA: `qa` L2 af76975776e0798cd y `backend` SPEI-ANTES L1 a8c5dc77501ac0368 (pesados), `seguridad-lead`
+  lote D af3ca118a65426bca (con freno).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
