@@ -91,7 +91,7 @@ Base de producción: se lee **solo** `status ∈ {in_stock, listed, reserved}` (
 | Lote · herramienta | Sale de | Campos previstos | Datos personales / cómo se evitan | Dudas |
 |---|---|---|---|---|
 | B `ventas_detalle` | diseñado en `API_CONTRACT_LECTURA_2B.md` | — | ver anexo §6 | ver anexo §10 |
-| C `demanda` | `demand/demand-gaps.service.ts` (`GET /admin/reports/demand-gaps`) | carta, deseos, personas y días de búsqueda, mercado, compra de hoy | **los términos sin carta son texto escrito por clientes: no se emiten** (solo conteo); solo nombre canónico de carta/Pokémon; mínimo de personas | ¿mínimo 2 o 3 personas? |
+| C `demanda` | diseñado en `API_CONTRACT_LECTURA_2C.md` | — | ver anexo §3 | ver anexo §8 |
 | D `compras` | `SellRequest` (`schema.prisma:2646`), `admin-buylist.controller.ts:48` | por estado: solicitudes, ofrecido, pagado, % de mercado, días sin respuesta | sin id, folio, nombre, CLABE, INE, dirección, notas ni fotos; solo agregados por estado y antigüedad | quién debe la respuesta en cada estado; % contra mercado de cuándo |
 | E `alertas` | `price-review.service.ts` (`PriceReviewCase`), `cost-floor.controller.ts:43`, `cost-floor-admin.service.ts:485` | precios detenidos, ventas bajo costo, estado del freno | solo cartas y montos; sin quién compró ni códigos de descuento | «ventas bajo costo»: ¿ya ocurridas o publicables hoy? |
 | F `embudo` | `Order` (`schema.prisma:1712`: `status`, `failureReason`, `shippingFeeCents`) | iniciados, pagados, abandonados, motivo, envío mostrado | solo conteos y sumas por periodo; motivo del catálogo cerrado; rangos de envío si hay < 5 casos | pedidos viejos sin motivo (sin backfill); ¿se guarda el envío visto antes de crear el pedido? NO MEDIDO |
