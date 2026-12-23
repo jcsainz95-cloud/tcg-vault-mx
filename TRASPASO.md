@@ -2915,3 +2915,4 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 22:51 UTC: SEGURIDAD APROBÓ L3 (`e8a4046c`, local; L3-S-1 CERRADO). Falta `qa` L3 aa230c49318d65d79. AL TERMINAR `qa` Y EL CI DE `930e5b67`: en la copia `evidencia-l3`
   (1) traer mis notas (`git checkout claude/notas-179796294425957 -- HECHOS.md PENDIENTES.md TRASPASO.md`, commit), (2) unir `origin/production`, (3) un solo push con cabeza SIN `[skip ci]`,
   (4) pedir a seguridad (a5f0112c6f938ee35, ≈150k) que corrija su línea «hoy no existe» del candado, (5) redactar `body_evidencia_l3.md` y abrir la PR. Condición para «Activa»: fila nueva al final de HECHOS.
+- 22:53 UTC: borrador de la PR de L3 listo en el scratchpad (`pr/body_evidencia_l3.md`, 58 líneas): faltan SOLO los renglones marcados PENDIENTE-QA y PENDIENTE-CI (grep antes de abrir la PR).
