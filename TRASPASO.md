@@ -2858,3 +2858,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   (62500-62999). `evidencia-l3` = `abf6e78d` SUBIDA (contrato R10; 0 corridas). `spei-antes`: `e06652fd` SIN SUBIR (esperar a que termine el CI de
   `fbd55ad4`; a `qa` del delta pedirle `[skip ci]` en su STATUS para subir ambos sin corrida nueva). EN COLA al terminar `qa` L3: `backend` L3
   (S7, R10/A43, A44, huecos L3-S-4) y `qa` delta SPEI (63000-63249); luego `devops` CANDADO-G (rama propia desde `4abe4da2`).
+- 19:47 UTC: AGENTES: `backend` ajustes a1dc13d17aab2ecd1 (62000-62499), `backend` lote E ace885dc08d163d55 (62500-62999), `qa` delta SPEI
+  a1e02dd0c04888640 (63000-63249; única que compila la tienda). `qa` L3 terminó (`259eceab`). `evidencia-l3` y `spei-antes` SUBIDAS (0 sin subir).
+  SIGUE: commitear la ratificación del arquitecto L3 (QA-L3-1/2) y lanzar `backend` L3 (S7, R10/A43, A44, QA-L3-1, huecos L3-S-4; carpeta
+  `be-evl3c`, datos `/var/tmp/be-evl3c-pg`, puertos 61500-61999). Luego re-medición del delta por las dos compuertas.
