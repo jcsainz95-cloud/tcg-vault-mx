@@ -109,14 +109,14 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-22 · §BOVEDA-DIRECCION (`API_CONTRACT_BOVEDA_DIRECCION.md`) · PR 208 abierta · BD-Q1 cerrado por qa · arreglo de CI sin push
-- `orders/vault-address.ts` en `createSession`, tras el rechazo de `pickup_lak` y antes de cualquier efecto: `422 ADDRESS_REQUIRED` (nuevo) / `RECIPIENT_NAME_REQUIRED` / `ADDRESS_INCOMPLETE`. Reglas compartidas con el retiro (`users/address-rules.ts`; `shipments` las llama). Sin migración, dial ni job; importes y `shippingAddressSnapshot` sin cambio.
-- **BD-Q1 (solo pruebas):** `boveda-direccion.e2e-spec.ts` escribe ella misma el sondeo SPEI en `beforeAll`. Redis vacío y suite sola: antes 21/22 (`409`), después 22/22 en 3/3. Ninguna otra suite tocada en `94413dc1` paga con `spei` contra la app.
-- Medido tras el arreglo: tanda de checkout 33 suites 608/608 (Redis vacío al empezar); unit 11995/11995; lint y typecheck limpios (ambos con `--max-old-space-size=8192`).
-- Contrato (arquitecto): el §2 llama «400» al rechazo de `pickup_lak`; el servidor responde `422 VALIDATION_ERROR` desde antes de este lote (no se tocó).
-- **CI PR 208 (solo pruebas):** `stripe-in-tx-pool.e2e-spec.ts` creaba clientes sin dirección (2 rojas, `422`); ahora la siembra: 3/3 en 3 corridas. Barrido de rechazos por dirección (registro temporal en copia, 61 suites de checkout, 1039/1039, + unitarias): solo los provocan las pruebas de la propia regla; 0 verdes falsos.
-- NO MEDIDO: integración completa en una sola corrida local; CI sobre este arreglo; carrera borrar↔pagar en el orden «borra antes de leer» (20/20 rondas leyeron antes).
-- §PROMO-NOMBRE: sin cambios; sigue pendiente del gate.
+## Backend (backend) — 2026-12-23 · EVIDENCIA-MEMORIA (urgente, `pricing`) · rama `claude/evidencia-memoria`, sin push · pendiente qa + seguridad-lead
+- `PriceEvidenceService.infoFor`: el `OR` por par sobre la relación (un JOIN por rama) pasa a dos lecturas por tandas de 500 (`CardProduct` sin `variant`, luego `PriceEvidence`). Misma regla, caché y orden; sin esquema ni contrato.
+- Sesión de Postgres (`ulimit -v 3000000`), memoria extra y tiempo con 100 / 500 / 1,300 pares: antes 76 MB 358 ms / 1417 MB 7.0 s / sin memoria; después 0 MB 7 ms / 1 MB 16 ms / 1 MB 46 ms.
+- Medido: `price-evidence-infofor` 4/4 (antes 2 rojas de 4); integración evidencia+buylist+dyn+photo-stock+pdb 40 suites 661/661; unit 692 suites, 12044 (9 rojas por mi entorno; sus 2 suites 35/35 sin él); tsc y eslint 0; 6 mutaciones, todas rojas.
+- **Para seguridad-lead (sin cambiar):** si `infoFor` falla, venta (`sale-decision`), pieza propia (`listing-price`) y cotizador (`buylist`) siguen SIN evidencia y sin log; el candado de ingesta se salta el set con solo un `warn`.
+- Previo, sin cambiar: entre productos empatados en ancla de compra gana el orden de lectura de la base (no fijado).
+- Mismo patrón en el resto de `src` (`OR` armado con `.map`): 0 casos que filtren por relación dentro de la rama.
+- NO MEDIDO: integración completa; producción; memoria de los `OR` por columnas propias con miles de ramas; PR 208 y §PROMO-NOMBRE (sin cambios aquí).
 
 ## Frontend (frontend) — 2026-12-22 · §BOVEDA-DIRECCION (dirección al comprar a bóveda), con BD-Q3 y BD-Q4 corregidos · local, sin push · pendiente re-medición de qa
 - `checkout/VaultAddressSection.tsx` («Tu dirección» en `CheckoutView` con cuenta): sin dirección MX alta en la página; incompleta o sin destinatario «Completar dirección»; utilizable resumen + enlace a `/account#addresses`. «Pagar» apagado con motivo (`aria-describedby`; en móvil, en la barra con salida al formulario). Los tres `422` se pintan ahí y releen la libreta. Invitado sin cambio. Claves `checkout.address.*` (9, ES/EN). **BD-Q4:** el motivo junto a «Pagar» (escritorio) es un botón que desplaza a «Tu dirección» y le da el foco (sin animación con `prefers-reduced-motion`). **BD-Q3:** tras el `422` el aviso se centra en la ventana y recibe el foco. `error.ADDRESS_INCOMPLETE` dice «tu dirección» (no hay selector).
