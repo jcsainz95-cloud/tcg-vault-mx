@@ -2826,3 +2826,8 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 18:25 UTC: §AJUSTE-LEGADO: contrato con REGLA 0 (pago de más) guardado `8a03cac5` (subido, 0 corridas) y `backend`
   ac4d2af2ea661a7ce REANUDADO (mide S3 y S4; regla 0 primero). Corriendo (3): `backend` SPEI, `backend` L3, `backend` ajustes.
   PR 214: 7 revisiones en curso. `frontend` de L5 en espera de hueco (prioridad a los lotes de dinero).
+- 18:28 UTC: PR 214: el borrador local `scratchpad/pr/body_m5_por_pagar.md` (52 líneas) ya trae DOS LÍMITES NUEVOS (cierre a
+  30 días de lo pagable; monto inflado por una vía fuera de pantalla) SIN ENVIAR: al terminar su CI, actualizar además la línea
+  «Revisiones automáticas» y enviar todo en UN solo PATCH (comparar ignorando el pie). Borrador nuevo de la PR del lote de
+  ajustes: `scratchpad/pr/body_ajuste_legado.md` (53 líneas, 8 marcas «AL ABRIR»). El aviso de GitHub de las 18:17 era mi
+  propia respuesta al analizador (5036757775): sin acción.
