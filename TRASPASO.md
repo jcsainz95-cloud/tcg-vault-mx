@@ -2810,3 +2810,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   corridas); `backend` nuevo afd6bce3e351d725b construye R9/A41 (mide S6 antes), R1/A42 y A40. «Por pagar»: seguridad APROBÓ
   (`46250e9d`, local); falta `qa` (ae06929ff4b79b07d). Corriendo (3): `qa` M5PP, `backend` SPEI a8372038a80357a38, `backend` L3.
   Al entregar `qa` M5PP: arquitecto de §AJUSTE-LEGADO (MP-S3: no son solo filas viejas) + `devops` (línea base del censo).
+- 18:13 UTC: **PR 214 («Por pagar») ABIERTA y suscrita** (cabeza `41265c53`, CI en curso; va tras la 212). Calidad y seguridad la
+  aprobaron sobre `78456393`. §AJUSTE-LEGADO: diseño revisado (MP-S3) y DEVUELTO al arquitecto a702986ffe9f7decf con el abandono a
+  30 días de lo pagable (fila nueva `BARRIDO-ABANDONA-PAGABLE`) y el supuesto de la `skip`; al volver: medir (topes 42 / 5,120),
+  commit `[skip ci]`, unir `41265c53` en `claude/ajuste-legado`, lanzar `backend`. Corriendo (2): `backend` SPEI y `backend` L3.
