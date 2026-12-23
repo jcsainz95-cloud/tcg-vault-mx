@@ -1337,6 +1337,22 @@ que traer esta rama).
   quiere cambiar CUÁNDO sale el correo, para y va al arquitecto). AL VOLVER: verificar, subir ⇒ micro-delta de `qa` (los dos
   correos, camino del dueño) y micro-delta de `seguridad-lead` (solo el diff del correo: escapado, sin datos nuevos) ⇒ LISTA.
   PESADOS AHORA (2 de 2): `frontend` GEMELAS arreglo corto (ada530fd0e702fee1, desde 07:27 UTC) + `backend` PD-Q5.**
+  **· 07:34 UTC del 23, §PISO-DECKS: `backend` (a5eafe67909db9de2, ≈142k) corrigió PD-Q5 + PD-Q6: `dc038ac0` (SOLO dos
+  frases de `backend/src/modules/decks-meta/decks-floor-mail.ts` + pruebas, +36/−2; diff leído entero por mí) + `e4a84d91`
+  (STATUS, 144 líneas; secciones ajenas intactas; copia limpia; tope y censo rc=0; base y `node_modules` borrados; SUBIDO:
+  remoto `claude/piso-decks` = `e4a84d91`). TEXTOS NUEVOS: PD-Q5 «Cuando preparé este aviso, tu piso de decks estaba en 0
+  (apagado). Si ya volviste a escribir tu precio mínimo, no tienes que hacer nada más; si no, entra a «Catálogo y precios» ›
+  «Curva de precio» › «Piso para cartas de decks» y vuelve a ponerlo.»; PD-Q6 «Como tus decks ya cambiaron mucho, de una vez
+  o poco a poco, no las bajé: en tu tienda siguen a no menos de MX$23. Las cartas nuevas de tus decks sí entran.» Dicho por
+  él: rojo previo e2e 2/42 y unit 1/22; después e2e 42/42 y unit 22/22; `tsc` 0; eslint de lo tocado 0; la frase vieja de
+  PD-Q5 enrojece 2. Sin tocar: la vista previa del correo dice «Tus precios no bajaron…» (en un cambio acumulado solo es
+  cierto para las cartas de ese aviso). NO MEDIDO: correo real, producción, lint completo, regresión del área.
+  · 07:35 UTC: MICRO-DELTAS LANZADOS sobre `e4a84d91`, los dos reanudados: `qa` a871ebaf5b223468c (servidor real;
+  `scratchpad/qa3`, `/var/tmp/qa3-pg`, puertos 59000-59999: camino del dueño, los dos textos, la vista previa, candado) y
+  `seguridad-lead` a8531a09e43863567 (LIGERO: solo el diff y la unitaria; `scratchpad/seg4`). SI LOS DOS APRUEBAN ⇒ §PISO-DECKS
+  LISTA ⇒ terminar `scratchpad/pr/body_piso_decks.md` (sección de calidad y la frase de seguridad «en la versión final»).
+  PESADOS AHORA (2 de 2): `frontend` GEMELAS arreglo corto (ada530fd0e702fee1, desde 07:27 UTC) + micro-delta de `qa` de
+  PISO; el de seguridad es ligero.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
