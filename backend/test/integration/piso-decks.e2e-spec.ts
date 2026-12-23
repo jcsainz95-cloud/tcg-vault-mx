@@ -8,6 +8,7 @@ import { createWshWorld, WshPerson, WshWorld } from './helpers/wishlist-db';
 import { computeCartBreakdown, computeDirectShipBreakdown } from '../../src/common/money';
 import { costSkuKeyOf } from '../../src/modules/inventory/cost-capture';
 import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
+import { PriceEvidenceService } from '../../src/modules/pricing/price-evidence.service';
 import { DecksFloorService } from '../../src/modules/pricing/decks-floor.service';
 import { DecksFloorSyncService } from '../../src/modules/decks-meta/decks-floor-sync.service';
 import { DecksMetaService } from '../../src/modules/decks-meta/decks-meta.service';
@@ -98,7 +99,7 @@ beforeAll(async () => {
   lp = w.h.app.get(ListingPriceService);
   floor = w.h.app.get(DecksFloorService);
   sync = w.h.app.get(DecksFloorSyncService);
-  for (const key of ['pricing_curve', 'decks_floor_cents', 'decks_floor_membership', 'decks_name_equiv_enabled', 'decks_meta_autofetch', ...Object.keys(DIALS)]) {
+  for (const key of ['pricing_curve', 'decks_floor_cents', 'decks_floor_membership', 'decks_name_equiv_enabled', 'decks_meta_autofetch', 'price_evidence_mode', ...Object.keys(DIALS)]) {
     before.set(key, (await w.h.prisma.configSetting.findUnique({ where: { key } }))?.valueJson);
   }
   for (const [k, v] of Object.entries(DIALS)) await w.setDial(k, v);
@@ -552,5 +553,93 @@ describe('§PISO-DECKS', () => {
       expect((await api('PUT', '/admin/settings', w.adminToken, body)).status).toBe(422);
     }
     expect(await stored()).toEqual(was);
+  });
+
+  it('PD-12: fila congelada escrita con piso — con dial 0 sigue en F (exhibido = cobrado); descongelada, baja en la siguiente corrida', async () => {
+    const evidence = w.h.app.get(PriceEvidenceService);
+    await rawDial(F);
+    await sync.sync();
+    await settle();
+    // `kept` se queda a la venta; las dos `sold*` se apartan al cobrar; `control` es de otra carta, sin evidencia.
+    const kept = await w.piece(card.special.id, { listCents: null });
+    const soldAccount = await w.piece(card.special.id, { listCents: null });
+    const soldGuest = await w.piece(card.special.id, { listCents: null });
+    const control = await w.piece(card.trainer.id, { listCents: null });
+    const frozenPieces = [kept, soldAccount, soldGuest];
+    const mine = [...frozenPieces, control];
+    const written = async (id: string) => {
+      const r = (await row(id))!;
+      return [r.unitPriceCents, r.priceBasis, r.computedAt.getTime()] as const;
+    };
+
+    // (a) fila del día escrita CON piso (la curva da menos de F).
+    await lp.run('dial_change', mine);
+    const before0 = await Promise.all(frozenPieces.map(written));
+    expect(before0.map(([p, basis]) => [p, basis])).toEqual(frozenPieces.map(() => [F, 'floor']));
+    expect((await row(control))!.unitPriceCents).toBe(F);
+
+    const product = await w.h.prisma.cardProduct.create({
+      data: { cardId: card.special.id, tcgplayerProductId: 1_000_000_000 + Math.floor(Math.random() * 900_000_000), name: `PD12 ${w.run}`, finishes: ['normal'] },
+    });
+    try {
+      // (b) §PRECIO-EVIDENCIA: acabado `sin_verificar` en modo `on` ⇒ la fila queda congelada.
+      await w.h.prisma.priceEvidence.create({
+        data: { cardProductId: product.id, finish: 'normal', marketUsdCents: 10, midUsdCents: 10, buyAnchorUsdCents: 10, sellOwnAnchorUsdCents: 10, verdict: 'sin_verificar', verdictSince: new Date(), capturedDate: new Date() },
+      });
+      await w.setDial('price_evidence_mode', 'on');
+      evidence.resetCache();
+      expect([...(await evidence.frozenOwnKeys([{ cardId: card.special.id, finish: 'normal' }]))]).toEqual([`${card.special.id}|normal`]);
+
+      // (c) dial a 0 por la ruta del panel + corrida: las congeladas no se reescriben; la de control sí baja.
+      expect((await putFloor(0)).status).toBe(200);
+      await settle();
+      const run = await lp.run('dial_change', mine);
+      // Mismo monto, base y `computedAt`: ni la corrida del panel ni ésta las reescribieron.
+      expect(await Promise.all(frozenPieces.map(written))).toEqual(before0);
+      expect([run.status, run.skippedCount]).toEqual(['ok', frozenPieces.length]);
+      const general = (await row(control))!.unitPriceCents!;
+      expect(general).toBeLessThan(F);
+      expect(await shownListing(control)).toBe(general);
+
+      // (d) lo EXHIBIDO (ficha de la pieza, ficha de la carta, cotización) es lo que COBRA la sesión.
+      const units = (await api('GET', `/catalog/cards/${card.special.id}`)).body.units as { inventoryItemId: string; displayPriceCents: number }[];
+      const inCard = (id: string) => units.find((u) => u.inventoryItemId === id)?.displayPriceCents;
+      const client = await w.customer();
+      const quoted = async (url: string, id: string, token?: string) => {
+        const q = await api('POST', url, token, { inventoryItemIds: [id] });
+        expect(q.status).toBe(200);
+        return q.body.items[0].unitPriceCents as number;
+      };
+      const charged = async (id: string) => (await w.h.prisma.orderItem.findFirstOrThrow({ where: { inventoryItemId: id } })).unitPriceCents;
+
+      const seenAccount = [await shownListing(soldAccount), inCard(soldAccount), await quoted('/checkout/quote', soldAccount, client.token)];
+      expect(seenAccount).toEqual([F, F, F]);
+      const s = await api('POST', '/checkout/session', client.token, { inventoryItemIds: [soldAccount] });
+      expect([s.status, s.body.breakdown.subtotalCents, await charged(soldAccount)]).toEqual([201, seenAccount[2], seenAccount[2]]);
+
+      const seenGuest = [await shownListing(soldGuest), inCard(soldGuest), await quoted('/checkout/guest/quote', soldGuest)];
+      expect(seenGuest).toEqual([F, F, F]);
+      const gs = await api('POST', '/checkout/guest/session', undefined, {
+        inventoryItemIds: [soldGuest],
+        email: `pd12-${w.run}@example.com`,
+        shippingAddress: SHIPPING_ADDRESS,
+        acceptedTerms: true,
+      });
+      expect([gs.status, gs.body.breakdown.subtotalCents, await charged(soldGuest)]).toEqual([201, seenGuest[2], seenGuest[2]]);
+
+      // (e) descongelada ⇒ la SIGUIENTE corrida la baja al precio general; antes de ella se sigue viendo F.
+      await w.h.prisma.priceEvidence.updateMany({ where: { cardProductId: product.id }, data: { verdict: 'coherente' } });
+      evidence.resetCache();
+      expect(await shownListing(kept)).toBe(F);
+      await lp.run('dial_change', [kept]);
+      expect((await row(kept))!.unitPriceCents).toBe(general);
+      expect([await shownListing(kept), await quoted('/checkout/quote', kept, client.token)]).toEqual([general, general]);
+    } finally {
+      await w.h.prisma.cardProduct.delete({ where: { id: product.id } });
+      await w.setDial('price_evidence_mode', 'off');
+      evidence.resetCache();
+      await rawDial(F);
+      await settle();
+    }
   });
 });
