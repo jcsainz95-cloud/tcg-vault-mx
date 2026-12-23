@@ -726,6 +726,17 @@ que traer esta rama).
   2027-01-31. DEBO al `arquitecto` (su archivo, no el mío) una línea en `docs/DECISIONES.md` al construir: «POOL-T1 (reabre
   P-80): sustituir con tarjeta cancela el cobro viejo FUERA de la transacción y la rehace; ninguna espera a Stripe con conexión
   tomada. Norma: `API_CONTRACT_POOL_T1.md`.»**
+  **· 01:23 UTC del 23, CI-PC37 = LISTA: `qa` a404d84fd8aa8ef67 sobre `b7c558e6` ⇒ APROBADO CON OBSERVACIONES, 0 bloqueantes
+  (STATUS `ccce6d33` en la copia `ci-pc37`, 131 líneas; copia limpia, tope y censo rc=0; subido `claude/ci-pc37` = `ccce6d33`
+  a las 01:22 UTC; base y carpeta de `qa` borradas, medido). Dicho por `qa`: no debilita (mismos topes, percentil, rutas y
+  siembra; 0 aserciones quitadas; el p95 toma la 38.ª de 40); mutaciones sobre el producto, rojo/corridas: conteo +200 ms 3/3,
+  conteo 1 de 10 lentas 3/3, conteo 1 de 40 0/3, listado +1 s 2/2, listado 1 de 10 3/3, listado 1 de 40 0/3; estabilidad 10/10
+  (carga 2.0-4.2) + 1/1 a carga 7.3; margen ≥ 365 ms bajo 800 y ≥ 90 ms bajo 150. Bajos: CP37-O1 y CP37-O2 (fila nueva
+  `CI-PC37-BAJOS`). NO MEDIDO: repetición en el CI, saturación extrema. Cuerpo de su PR redactado en
+  `/tmp/claude-0/s/336600705582/scratchpad/pr/body_ci_pc37.md`. PR propia cuando la #210 esté en `production` (antes su CI
+  trae los 2 rojos del aviso): fusionar `production` en la copia `ci-pc37`, CI verde, abrir, suscribirse.
+  · 01:23 UTC: carga 7.4 con `backend` + `frontend` de la 3.ª ronda de SPEI construyendo (13 GB libres); ambos tienen orden de
+  esperar con carga alta. No lanzar nada pesado más hasta que entreguen.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
