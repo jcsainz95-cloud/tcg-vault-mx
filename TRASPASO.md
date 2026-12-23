@@ -600,6 +600,33 @@ que traer esta rama).
   (vacío n.º 2 si no hay novedad; parar tras el n.º 3 y decirlo una vez). CI de `claude/folio-ficha` `78584241` TERMINÓ: 49
   verdes + SOLO `npm-audit` y `sast-ok` rojos (los conocidos) ⇒ ya se puede subir la cabeza local con los STATUS cuando entregue
   el delta de seguridad (un solo push).**
+  **· 00:34 UTC del 23, FOLIO-FICHA = LISTA (las dos compuertas aprobaron `78584241`). Delta de `seguridad-lead`
+  a52f5fd63d556e301 (STATUS `eecf1402`, 134 líneas; copia limpia; tope y censo rc=0; su base borrada): SEGURIDAD APROBADO CON
+  OBSERVACIONES (del lote 0 críticos/altos/medios) · CALIDAD APROBADO CON OBSERVACIONES. CERRADOS FF-S3 (19,999 piezas en 147 ms;
+  `d42c04d7` 143-175, `d6a054eb` 1,095-1,475; la prueba de coste cae con el código cuadrático), FF-S4 en la ficha y FF-C1 (15/15
+  mutaciones). CSV byte a byte igual a `d42c04d7`; 401/403 correctos; `failureReason` es lista cerrada sin datos sensibles; e2e
+  33/33, unit 44/44, vitest del lote 29/29, `tsc` 0; sin `inert` pegado al fallar el render o desmontar; no hay `accesskey`.
+  FF-S2 queda BAJO residual (`inventory-log.facts.ts:93-96`: con 3,000 + 3,000 la respuesta baja de 467,605 a 10,206 B y tarda
+  69-136 ms, pero la base se lee entera: con 40 a la vez otra petición espera mediana 0.5-1.2 s, máx. 2.4 s; va con
+  `FOLIO-INDICES`). NUEVO FF-S5 BAJO (frontend): con la ficha abierta el contenedor de avisos queda `inert` (`Toast.tsx:137`,
+  `Modal.tsx:33`); dos ventanas aisladas a la vez destaparían el fondo (`Modal.tsx:28-37`; hoy solo hay una). DEP-1 = el aviso
+  externo: bloquea la PR hasta que entre la #210. NO MEDIDO: producción y volumen real, si un cliente puede inflar los pedidos
+  de una pieza, CI, navegador propio, lector de pantalla, suites completas, lint, Semgrep, trivy. Subida la cabeza con los
+  veredictos: `claude/folio-ficha` = `eecf1402` (00:32 UTC; su CI correrá ≈30 min con los 2 rojos conocidos). PR en su turno
+  (tras §LECTURA-2 A): fusionar `production`, CI verde, cuerpo por redactar. Bajos en la fila `FOLIO-BAJOS`.
+  · 00:34 UTC, SPEI-PANTALLA, ronda de corrección COMPLETA Y SUBIDA: `frontend` a34133f5f450045e0 entregó `4589e2cc` (13
+  archivos, +273/−18: `PublicOrderTracking.tsx`, `TrackingLinkNeutralState.tsx`, `AmountBreakdown.tsx`, `next.config.mjs`,
+  mensajes, `lak-spei-mock.ts`, `security-headers.test.ts`, 2 pruebas nuevas, e2e `lak-spei.spec.ts`). DICHO POR ÉL: rojo previo
+  SP-24 14/14, SP-26 4/4, SP-28 3/3, Playwright 20/24 rojos antes; vitest 7992 (13 omitidos), Playwright SPEI + invitado 51/51,
+  `tsc` 0, paridad 10304/10304, censo en baseline, `next build` 0; `curl -sI` sobre `next start`: `/es/pedido` y `/en/pedido`
+  200 y `/pedido` 307, las tres con `no-referrer` + `no-store`; `/reintentar` igual. Avisó: 1 error de lint PREVIO en
+  `next.config.mjs:292` (`useMocksBuild`, línea ajena); y fuera del contrato, un cancelado sin pagar que NO es por plazo aún
+  dice «Consulta con soporte» (se lo pedí juzgar a `qa`). Medido por mí: copia limpia, STATUS 141, tope y censo rc=0; subido
+  `claude/spei-pantalla` = `4589e2cc` (00:33 UTC). Ronda = `git diff 838b699a..4589e2cc -- backend frontend` (19 archivos,
+  +546/−154). EN CURSO los dos deltas sobre `4589e2cc`: `qa` NUEVO aafa06fc5e68e1fb4 (`/var/tmp/qa-spei3-pg`, puertos
+  58000-58999) y `seguridad-lead` NUEVO af2f309672344fcdc (`/var/tmp/seg-spei3-pg`, puertos 57000-57999); a seguridad le pedí
+  además, APARTE, medir la sustitución de pedidos de TARJETA con Stripe lento (conducta previa, viva en producción), y si
+  `200`/`409` sirve de oráculo de los datos guardados. Pesados ahora: esos dos (tope).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
