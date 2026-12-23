@@ -1,5 +1,6 @@
 'use client';
 
+import { normalizeNamePart } from '@/lib/person-name/validate';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
@@ -63,8 +64,9 @@ export function PhoneGateForm({ user: userProp }: { user?: UserDTO | null } = {}
   const needPhone = user?.phoneRequired === true || !needName;
   const nameForm = usePersonNameForm(
     {
-      firstName: user?.nameSuggestion?.firstName ?? user?.firstName ?? '',
-      lastName: user?.nameSuggestion?.lastName ?? user?.lastName ?? '',
+      // §CONTACTO §2: el prellenado llega sin invisibles (solo invisibles ⇒ casilla vacía).
+      firstName: normalizeNamePart(user?.nameSuggestion?.firstName ?? user?.firstName ?? ''),
+      lastName: normalizeNamePart(user?.nameSuggestion?.lastName ?? user?.lastName ?? ''),
     },
     { email: user?.email, username: user?.username },
   );

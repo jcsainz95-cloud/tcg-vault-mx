@@ -19,6 +19,7 @@ import {
 } from 'class-validator';
 import { GUEST_MAX_ITEMS } from '../guest-checkout.constants';
 import { DISCOUNT_CODE_MAX } from './orders.dto';
+import { stripInvisibles } from '../../users/person-name';
 import { ADDRESS_LIMITS, POSTAL_CODE_PATTERN } from '../../users/address-rules';
 import { AccessoryLineInput, AccessoryLinesField, CartNotEmpty, DeckPullInput, DeckPullsField } from './accessory-cart.dto';
 
@@ -77,6 +78,27 @@ export class GuestAddressInput {
   @IsOptional() recipientLastName?: unknown;
   /** ⭐ v1.81 (§M4-SHIP.19.5): referencias para el repartidor, opcional, ≤ 70 (va a la guía). */
   @IsOptional() @IsString() @MaxLength(ADDRESS_LIMITS.references) references?: string;
+}
+
+/** §CONTACTO §2: borra los invisibles y recorta ANTES de validar y de guardar; lo que quede vacío falla como vacío. */
+const CleanText = () => Transform(({ value }) => (typeof value === 'string' ? stripInvisibles(value).trim() : value));
+
+/**
+ * §CONTACTO §3.1 — la dirección de `session` (a domicilio Y al recoger): calle, colonia, ciudad y estado van limpios, y la calle
+ * es 1..200. Clase aparte porque `quote` no cambia (no persiste nada).
+ * ⚠️ Un validador declarado aquí ANULA los heredados de esa propiedad (class-validator): `line1` repite los suyos completos.
+ * Colonia, ciudad y estado solo añaden la limpieza y conservan los de `GuestAddressInput`.
+ */
+export class GuestSessionAddressInput extends GuestAddressInput {
+  @CleanText()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(ADDRESS_LIMITS.line1)
+  declare line1: string;
+
+  @CleanText() declare neighborhood: string;
+  @CleanText() declare city: string;
+  @CleanText() declare state: string;
 }
 
 /**
@@ -151,14 +173,13 @@ export class GuestSessionDto {
    * OBLIGATORIA. `@IsDefined()` es imprescindible: `@ValidateNested()` a solas NO falla cuando el
    * valor es `undefined` (class-validator lo omite), y el pedido llegaría al servicio sin dirección.
    */
-  // §LAK A.2: con `fulfillment:'pickup_lak'` NO se pide dirección, CP ni teléfono de envío (si viene, se ignora).
-  @ValidateIf((o: GuestSessionDto) => o.fulfillment !== 'pickup_lak')
+  // §CONTACTO §3.1: también al recoger en persona (nombre, celular y domicilio para coordinar; no se envía nada).
   @IsDefined()
   @ValidateNested()
-  @Type(() => GuestAddressInput)
-  shippingAddress?: GuestAddressInput;
+  @Type(() => GuestSessionAddressInput)
+  shippingAddress?: GuestSessionAddressInput;
 
-  /** §LAK A.2: `'pickup_lak'` ⇒ envío 0, sin dirección ni cotización. Ausente = `ship` (compatibilidad). */
+  /** §LAK A.2: `'pickup_lak'` ⇒ envío 0, sin cotización. Ausente = `ship` (compatibilidad). */
   @IsOptional() @IsIn(['ship', 'pickup_lak']) fulfillment?: 'ship' | 'pickup_lak';
 
   /** §SPEI B.3: `'spei'` solo si la sesión pública dijo `speiAvailable` (si no ⇒ `409 SPEI_UNAVAILABLE`). Ausente = `card`. */

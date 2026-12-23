@@ -127,7 +127,7 @@ export const privacyNoticeEs: LegalDocument = {
           items: [
             '**Si creas una cuenta:** correo, nombre, contraseña (la guardamos cifrada de forma irreversible; nadie puede leerla) y, si lo das, teléfono. Si entras con Google: correo, nombre, identificador de Google y foto de perfil.',
             '**Para entregarte:** nombre de quien recibe, dirección y teléfono.',
-            '**Si compras sin cuenta:** correo, nombre de quien recibe, teléfono y dirección de envío.',
+            '**Si compras sin cuenta:** correo, nombre de quien recibe, teléfono y dirección (también si recoges en persona, para coordinar la entrega).',
             '**Al pagar:** **no recibimos ni guardamos los datos de tu tarjeta**; los capturas directamente en el formulario de nuestro procesador de pagos, Stripe. Solo conservamos la marca de la tarjeta y sus últimos 4 dígitos.',
             '**Si pides factura:** RFC, nombre o razón social, régimen fiscal, uso de CFDI, código postal y correo de facturación.',
             '**Si nos vendes cartas:** tu **CLABE** interbancaria y tu **nombre legal** (para pagarte a tu nombre) y, cuando el monto lo requiere, **imagen de tu INE por ambos lados**.',
