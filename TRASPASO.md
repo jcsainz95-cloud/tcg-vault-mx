@@ -744,6 +744,22 @@ que traer esta rama).
   masivo corre a las 00:00 y 12:00 UTC por defecto (`backend/src/jobs/scheduler.service.ts:320-321`; el horario real de
   producción NO está medido) ⇒ la corrida del 12-23 00:00 UTC podía no haber terminado. Segunda comprobación programada:
   `trig_01U4ca39S1eE4Q8MxW7eoqEP` a las 04:35 UTC del 23. Dicho al dueño en este cierre. No se tocó nada en producción.**
+  **· 01:34 UTC del 23, SPEI-PANTALLA 3.ª ronda, `frontend` ae8e42b539c8aa56b ENTREGÓ en la copia de SPEI: `99d28eb7` (11
+  archivos +146/−36: `GuestSpeiScreen.tsx`, `PublicOrderTracking.tsx`, mensajes es/en, `lib/api/lak-spei-mock.ts` + su prueba,
+  `e2e/lak-spei.spec.ts`, pruebas `sp17`, `sp24`, `lakSpei`, `OrderDetailView.spei`) + `7fbf5b76` (STATUS, 139 líneas). MEDIDO
+  por mí: copia limpia, tope y censo rc=0, subido `claude/spei-pantalla` = `7fbf5b76`. Dicho por él: rojo previo 13/16 pruebas
+  nuevas (las otras 3 son guardas); 150/150 en lo tocado; vitest 8008 (13 omitidas); `tsc` 0; lint sin errores; paridad
+  10306/10306; censo en baseline; Playwright `lak-spei` + `guest-checkout` + `spei-cuenta` 55/55 con su única `next build`.
+  Además: «venció» ya exige no tener `paidAt` (`PublicOrderTracking.tsx:80`; antes un cancelado YA pagado podía leer «no
+  transfieras»). SP-30: la tienda ya mostraba el aviso de plazo vencido; solo cambió el mock. NO MEDIDO: `postbuild`, servidor
+  real, Playwright completo, lector de pantalla; el caso E2E nuevo (4 pruebas) no se midió en rojo. AVISOS: (a) contrato corto:
+  el servidor no dice POR QUÉ se canceló ⇒ un SPEI cancelado antes del plazo y abierto después muestra la nota de «venció y
+  liberamos las piezas» (`PublicOrderTracking.tsx:80`) ⇒ a `qa` para juzgar y a `SPEI-BAJOS` (arquitecto); (b) siguen sin canal,
+  FUERA del camino de la transferencia: `track.supportNote` (`/pedido` reembolsado o en revisión) y «Estamos revisando…
+  escríbenos» (`frontend/src/components/domain/OrderShipmentBlock.tsx:59`) ⇒ fila nueva `TEXTOS-SIN-CANAL`. (c) el hueco si
+  `evidenceContact` llegara vacío es teórico: `supportContact()` siempre devuelve algo
+  (`backend/src/modules/mail/support-contact.ts:26-31`, con valor por defecto), leído por mí. FALTA: `backend` ada6d78a9f154e6c1
+  (sigue en `spei-be`); luego fusión mía de `claude/spei-be` en la copia de SPEI y deltas.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
