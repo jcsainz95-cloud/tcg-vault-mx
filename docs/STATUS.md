@@ -117,12 +117,12 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · §AJUSTE-LEGADO regla 0 construida y DETENIDA: pruebas existentes en rojo · rama `claude/ajuste-legado`, sin push · NO publicable
-- Regla 0: `countingLineWhere`/`isCountingLine` (`sell-request-states.ts`); `recompute` suma solo eso; `pay-spei` deriva y sella el total de las líneas (sin línea: `422`); `isPayable` lo exige; `OFFER_LINE_NULL` limpia `approvedPriceCents`. `ajuste-legado.e2e-spec.ts` 10/10 (antes 9 rojas), mutaciones 6/6 rojas, `tsc` 0.
-- **PENDIENTE de autorización (no se tocaron):** unit 14 suites / 76 rojas por la regla 0: 75 son dobles que no modelan líneas y 1 (`buylist.reject.spec.ts`, BL-1) afirma el `where` viejo del recálculo. Integración `buylist-cycle` (17): fila sembrada con total 10000 y líneas sin precio; hoy `422 VALIDATION_ERROR` en vez de `BUYLIST_LIMIT_EXCEEDED`.
-- Rojas ajenas, iguales sin el cambio: `health.stripe-mode` 1 (entorno local), `staff-without-email` STF-26.
-- S3: 0 pagables legítimas sin líneas que cuenten (42 suites de pago y siembras; solo 2 filas fabricadas por BD). S4: 4/4, nunca de más. En la tienda, filas con total y sin líneas con precio dejarían de ser pagables: NO MEDIDO.
-- Sin construir: reglas 1-7 (AL-1..9, AL-11 y el `isPayable` `true` de AL-10). S1 sigue vivo. S2 por pantalla: NO MEDIDO (qa).
+## Backend (backend) — 2026-12-23 · §AJUSTE-LEGADO regla 0 construida; quedan 3 unitarias rojas que decide diseño · rama `claude/ajuste-legado`, sin push · NO publicable
+- Regla 0: `countingLineWhere`/`isCountingLine` (`sell-request-states.ts`); `recompute`, `pay-spei` (deriva y sella; sin línea `422`), `isPayable` y `OFFER_LINE_NULL`. Dobles viejos con precio por línea (`test/helpers/counting-lines-double.ts`).
+- Medido: unit 12019/12023; integración de pago 43 suites 1878/1878; `tsc` 0; lint 0; `ajuste-legado.e2e-spec.ts` 10/10.
+- **Rojas 3, `buylist.pay-spei-where-composition.spec.ts`** (B1 ventana, B1 mutación, §M5-V.8 assert 9): el total releído es `null`, así que no hay línea permitida; la regla 0 responde `422` antes del `updateMany` que esas pruebas inspeccionan (no sale dinero). Medido y revertido: con líneas por el total de la lectura vieja (40000) la suite da 17/17; el contrato §3 no lo permite hoy.
+- Roja ajena: `health.stripe-mode` 1 (mismo rojo con `src` de `8a03cac5`). STF-26 salió roja dos veces antes y verde en la última: intermitente, causa NO MEDIDA.
+- **Queda para el siguiente constructor:** reglas 1 a 7, AL-1 a AL-9, AL-11 y el `isPayable` `true` de AL-10. S1 sigue vivo. S2 por pantalla: NO MEDIDO (qa). Filas en la tienda con total y sin precios: NO MEDIDO.
 
 ## Frontend (frontend) — 2026-12-23 · §M5-POR-PAGAR reglas 1-3 y 5-7 (MP-1..7, 9..11) · rama `claude/m5-por-pagar`, sin push · pendiente qa + seguridad-lead
 - `m5TabOf` (`M5View.tsx`) es la única decisión de pestaña: «Por pagar» ⇔ `isPayable === true` en estado vivo. Claves nuevas `admin.m5.payUnconfirmed` y `readyToPay`. El servidor falso ahora recalcula `approvedTotalCents` al decidir una carta.
