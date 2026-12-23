@@ -117,11 +117,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · §M5-POR-PAGAR regla 4, MP-8 (`3de552a1`) · rama `claude/m5-por-pagar`, sin push · pendiente qa + seguridad-lead
-- `isPayable` del panel es `false` además con `paidAt`, con `closedAt` o con ajuste sin responder (`adjustmentSentAt` y alguna línea `ajustada`): `sell-request-states.ts`, `isPayableSellRequestWithItems`. `pay-spei` y `isPayableSellRequest` sin cambio; sin migración.
-- Medido: MP-8 `buylist-por-pagar.e2e-spec.ts` 4/4 (antes 3/4 rojas; 5/5 mutaciones en rojo); 31 suites de integración de lista y pago 1699/1699; unit 691 suites 12023/12023; tsc 0; eslint de los 3 archivos 0. S1 se cumple.
-- ABIERTO (dinero, para arquitecto y seguridad-lead): `pay-spei` SÍ paga una solicitud con ajuste sin responder fuera del ciclo (`offerSentAt` nulo): medido 200, `pagada`, con el precio ajustado sin el «sí» del vendedor. Cuántas hay en producción: NO MEDIDO.
-- NO MEDIDO: datos de producción, CI. Previos de §CONTACTO (publicado, PR 209): CT-S4, CT-Q3, CT-Q4, CT-Q5; `sdx-d2d-orphans` e `ids-stamped-ingest` rojas solas en este entorno.
+## Backend (backend) — 2026-12-23 · §AJUSTE-LEGADO DETENIDO en la medición previa (`c6bd2d87`), sin cambios de código · rama `claude/ajuste-legado`, sin push · decide arquitecto
+- S1 se reproduce 1/1: pagable sin pagar (`verificacion`, neto 32000), recibida hace 31 días ⇒ el barrido la deja `abandonada`, `paidAt` nulo.
+- **S2 ALTO, dinero (vivo hoy): se paga DE MÁS 4/4 por API.** `adjust` sobre `cotizada` (200) → oferta con esa línea `skip` y la otra `buy` 50000 → recibir, verificar, aprobar. Debido 32000 (50000 − 18000). `pay-spei` con 32000 ⇒ `409 PAYOUT_CHANGED`; con su `currentNetCents` ⇒ `200`, `pagada`. Ajuste a 50000: se sellan 82000 (+50000, 2/2); a 80000: 112000 (+80000, 2/2). Causa: la `skip` conserva `approvedPriceCents` y `recomputeApprovedTotal` (`buylist.service.ts:9375-9384`) la suma; `brutoConsumado` (`buylist-aml.ts:158`) prefiere ese total.
+- Para el contrato: hoy `isPayable` es `false` en ese caso (la `ajustada` sellada lo apaga); la regla 1 / AL-10 lo pondría en `true` y el panel ofrecería ese pago inflado. Arreglar el total antes o junto con la regla 1.
+- NO MEDIDO: S2 por pantalla (qa), filas así en la tienda, reglas 1-7 (no construidas), CI.
 
 ## Frontend (frontend) — 2026-12-23 · §M5-POR-PAGAR reglas 1-3 y 5-7 (MP-1..7, 9..11) · rama `claude/m5-por-pagar`, sin push · pendiente qa + seguridad-lead
 - `m5TabOf` (`M5View.tsx`) es la única decisión de pestaña: «Por pagar» ⇔ `isPayable === true` en estado vivo. Claves nuevas `admin.m5.payUnconfirmed` y `readyToPay`. El servidor falso ahora recalcula `approvedTotalCents` al decidir una carta.
