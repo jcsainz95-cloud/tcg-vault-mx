@@ -111,7 +111,7 @@
 
 ## Backend (backend) — 2026-12-23 · §PISO-DECKS (`API_CONTRACT_PISO_DECKS.md`) · `claude/piso-be` `c5c92530` · local, sin push · pendiente qa + seguridad-lead
 - `applyDecksFloor` (`pricing/decks-floor.ts`) al final de `decideBody` y tras cada `applyCostFloor`; job `decks-floor-sync`; `GET/PUT /admin/pricing/decks-floor`; sin migración.
-- Medido: `piso-decks` e2e 18/18 + unit 15/15 (rojo con el piso anulado: 10/18 y 3/15); integración del área 598/599 en 55 suites (la roja, `ids-stamped-ingest`, igual en la base `2c8fa0e1`); unit 12007/12010, las 3 eran censos, ya actualizados (3 suites 62/62); tsc y eslint de lo tocado limpios.
+- Medido: `piso-decks` e2e 19/19 (incluye PD-12) + unit 15/15 (rojo con el piso anulado: 10/18 y 3/15); integración del área 598/599 en 55 suites (la roja, `ids-stamped-ingest`, igual en la base `2c8fa0e1`); unit 12007/12010, las 3 eran censos, ya actualizados (3 suites 62/62); tsc y eslint de lo tocado limpios.
 - Abierto: (1) una fila congelada por §PRECIO-EVIDENCIA escrita con piso no baja con dial `0` hasta descongelarse; (2) `lastGoodAt` se refresca como mucho cada hora (para que el 2.º sync no escriba); (3) orden por precio y «desde» usan `L`: una pieza hasta ~4 % sobre MX$23 puede salir antes que una al piso; (4) alta/edición de decks ahora deja bitácora `decks_meta.deck.curate|update`.
 - Cotizar→pagar: se cobra el precio vigente al crear la sesión (sin comparar con lo cotizado); reusar un pedido pendiente conserva el congelado.
 - NO MEDIDO: e2e completa, navegador, dos instancias a la vez, coste del primer reprecio con datos reales.
