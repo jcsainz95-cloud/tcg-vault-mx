@@ -154,6 +154,7 @@ import { HEADLINE_AREAS } from '../../src/modules/admin/reports-a/headline';
 import { BUYLIST_SERIES_GROUP_BY_VALUES } from '../../src/modules/admin/reports-a/reports-a.controller';
 import { PERIOD_KIND_VALUES, SALES_GROUP_BY_VALUES, SALES_PRESET_VALUES, SALES_TOP_SORT_VALUES } from '../../src/modules/sales-analytics/sales-period';
 import { INVENTARIO_ORDENES, INVENTARIO_SIN_COSTO, INVENTARIO_TIPOS } from '../../src/modules/lectura/lectura-inventario';
+import { VENTAS_DETALLE_ORDENES } from '../../src/modules/lectura/lectura-ventas-detalle';
 // 💰 v1.86.5⟨accesorios⟩ (§AC.11): dominio L `true | false` de `?active=`/`?soldOut=` del panel de accesorios.
 import { ACCESSORY_BOOLEAN_FILTER_VALUES } from '../../src/modules/accessories/accessory-input';
 // 💰 rev v1.87⟨wishlist⟩ (§WSH.8): `?sort=`/`?dir=` de la lista de compra del dueño (y su CSV).
@@ -407,6 +408,14 @@ const OBS_TOP: Obs = {
 const OBS_INV: Obs = {
   huella: (res) => JSON.stringify([(res.body as unknown as { filas?: unknown }).filas, (res.body as unknown as { totalFilas?: number }).totalFilas]),
   hayDatos: (res) => ((res.body as unknown as { filas?: unknown[] })?.filas?.length ?? 0) > 0,
+};
+/** 💰 §LECTURA-2 lote B — `GET /lectura/ventas-detalle`: fechas, filas y conteo (⛔ sin `calculadoEn` ni el eco de `orden`). */
+const OBS_DETALLE: Obs = {
+  huella: (res) => {
+    const b = res.body as unknown as { desde?: string; hasta?: string; filas?: unknown; totalFilas?: number };
+    return JSON.stringify([b.desde, b.hasta, b.filas, b.totalFilas]);
+  },
+  hayDatos: (res) => (res.body as unknown as { desde?: string })?.desde != null,
 };
 /** 💰 §REPORTES-CEO F2b — `GET /admin/reports/finance/pnl` y `/pnl/series`: el cuerpo entero (`kind`, `groupBy` y `line` lo cambian). */
 /** ⭐ §PISO-COSTO F3 — `GET /admin/cost-floor/skus`: la lista mezclada `{items, total}`; se observa QUIÉN sale (kind:id) y el total del filtro, no los campos vivos. */
@@ -994,6 +1003,11 @@ const REGISTRO: readonly AxisRow[] = [
   { route: 'GET /lectura/inventario', param: 'tipo', clazz: 'L', allowed: INVENTARIO_TIPOS, valid: 'sellado', alterno: 'cartas', obs: OBS_INV, auth: 'lectura', echoValue: false },
   { route: 'GET /lectura/inventario', param: 'sinCosto', clazz: 'L', allowed: INVENTARIO_SIN_COSTO, valid: 'true', alterno: 'false', obs: OBS_INV, auth: 'lectura', echoValue: false },
   { route: 'GET /lectura/inventario', param: 'orden', clazz: 'ORDEN', allowed: INVENTARIO_ORDENES, valid: 'nombre', alterno: 'disponibles', obs: OBS_INV, auth: 'lectura', echoValue: false },
+  // §LECTURA-2 lote B: dominios cerrados de `ventas-detalle` (API_CONTRACT_LECTURA_2B §2); el anexo los declara (`transcrita`).
+  { route: 'GET /lectura/ventas-detalle', param: 'preset', clazz: 'L', allowed: SALES_PRESET_VALUES, valid: 'last30', alterno: 'today', obs: OBS_DETALLE, auth: 'lectura', echoValue: false },
+  { route: 'GET /lectura/ventas-detalle', param: 'tipo', clazz: 'L', allowed: INVENTARIO_TIPOS, valid: 'sellado', alterno: 'cartas', obs: OBS_DETALLE, auth: 'lectura', echoValue: false, extra: () => CEQ1_DETALLE_RANGE },
+  { route: 'GET /lectura/ventas-detalle', param: 'sinCosto', clazz: 'L', allowed: INVENTARIO_SIN_COSTO, valid: 'true', alterno: 'false', obs: OBS_DETALLE, auth: 'lectura', echoValue: false, extra: () => CEQ1_DETALLE_RANGE },
+  { route: 'GET /lectura/ventas-detalle', param: 'orden', clazz: 'ORDEN', allowed: VENTAS_DETALLE_ORDENES, valid: 'venta', alterno: 'dia', obs: OBS_DETALLE, auth: 'lectura', echoValue: false, extra: () => CEQ1_DETALLE_RANGE },
   // 💰 §REPORTES-CEO F2b (API_CONTRACT_REPORTES §3): clase L como sus hermanas de ventas y del P&L plano; `from`/`to`/`count`/`asOf` son fechas y un entero (no enums).
   { route: 'GET /admin/reports/finance/pnl', param: 'kind', clazz: 'L', allowed: PERIOD_KIND_VALUES, valid: 'month', alterno: 'span', obs: OBS_FIN_PNL, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-07' },
   { route: 'GET /admin/reports/finance/pnl/series', param: 'groupBy', clazz: 'L', allowed: SERIES_GROUP_BY_VALUES, valid: 'week', alterno: 'day', obs: OBS_FIN_SERIES, auth: 'admin', echoValue: false, extra: () => 'from=2021-03-01&to=2021-03-14' },
@@ -1162,6 +1176,8 @@ const BASURA = 'no_soy_un_token_valido';
  *    del seed.
  */
 const CEQ1_SET_EXTERNAL_ID = 'ceq1-fixture-set';
+// §LECTURA-2 lote B — dos días propios con venta para `GET /lectura/ventas-detalle`.
+const CEQ1_DETALLE_RANGE = 'from=2023-06-05&to=2023-06-06';
 const CEQ1_SEALED_PRODUCT_IDS = [990001, 990002];
 const CEQ1_BOUNTY_PRICES = [50_000, 900_000];
 // ⭐ `EQ-D2` — DOS sets propios para `GET /admin/inventory/sealed-price-status?state=`: uno `unmapped`
@@ -1218,6 +1234,8 @@ async function limpiarFixture(h: E2EHarness): Promise<void> {
   await h.prisma.speiExcess.deleteMany({ where: { stripeCustomerId: { in: CEQ1_SPEI_CUSTOMERS } } });
   // ⭐ §PISO-COSTO F3 — los dos SKU del fixture (s), por prefijo de `skuKey`.
   await h.prisma.costFloorSku.deleteMany({ where: { skuKey: { startsWith: 'CEQ1-CF-' } } });
+  await h.prisma.orderItem.deleteMany({ where: { order: { orderNumber: { startsWith: 'CEQ1-VD-' } } } });
+  await h.prisma.order.deleteMany({ where: { orderNumber: { startsWith: 'CEQ1-VD-' } } });
   await h.prisma.inventoryItem.deleteMany({ where: { folio: { startsWith: 'CEQ1-' } } });
   // ⭐ `EQ-D1` LOTE 2 — cartas del índice master set: DESPUÉS de sus piezas (FK `cardId`), ANTES de sus
   //    sets (FK `setId`). Barrido por `externalId` prefijo `CEQ1-`.
@@ -1281,6 +1299,24 @@ async function sembrarFixture(h: E2EHarness): Promise<Ctx> {
       { folio: 'CEQ1-SELLADO-2', cardId: card.id, productType: 'sealed', sealedSubtype: 'etb', sealedCondition: 'minor_box_damage', status: 'listed', ownerType: 'platform', listPriceCents: 567_800, acquisitionType: 'compra' },
     ],
   });
+
+  // (t) §LECTURA-2 lote B · `GET /lectura/ventas-detalle?tipo=|sinCosto=|orden=` — el 5 de junio de 2023 un sellado y una carta SIN costo
+  //     (venta grande); el 6, una carta con costo (venta chica) ⇒ `dia` y `venta` dan órdenes distintos.
+  for (const [n, settledAt, items] of [
+    [1, new Date('2023-06-05T18:00:00Z'), [{ productType: 'sealed' as const, unit: 90_000, cost: 1000 }, { productType: 'raw' as const, unit: 80_000, cost: null }]],
+    [2, new Date('2023-06-06T18:00:00Z'), [{ productType: 'raw' as const, unit: 100, cost: 50 }]],
+  ] as const) {
+    const total = items.reduce((a, i) => a + i.unit, 0);
+    const sold = await h.prisma.order.create({
+      data: { orderNumber: `CEQ1-VD-${n}`, userId: cliente.id, status: 'settled', settledAt, subtotalCents: total, processingFeeCents: 0, ivaCents: 0, totalCents: total, priceConvention: 'IVA_EXCLUSIVE', feeConvention: 'FEE_ON_TOP' },
+    });
+    for (const [i, it] of items.entries()) {
+      const piece = await h.prisma.inventoryItem.create({
+        data: { folio: `CEQ1-VD-${n}-${i}`, cardId: card.id, productType: it.productType, ...(it.productType === 'sealed' ? { sealedSubtype: 'box' as const, sealedCondition: 'mint' as const } : { rawCondition: 'NM' as const }), status: 'delivered', acquisitionType: 'compra', acquisitionCostCents: it.cost },
+      });
+      await h.prisma.orderItem.create({ data: { orderId: sold.id, inventoryItemId: piece.id, cardSnapshot: {}, unitPriceCents: it.unit } });
+    }
+  }
 
   // (c) `GET /admin/pricing/bounties?state=` · `?finish=` · `?sort=` — dos filas M-30 en ESTADOS y
   //     acabados distintos. El `state` NO es columna: se deriva (`bounty-state.ts:56`), así que se
@@ -1807,6 +1843,7 @@ describe('⭐ `C-EQ-1` — conformidad §0-Q, tabla-dirigida por HTTP', () => {
     }
     // Máximo 3 tokens activos (LEC-15): `inventario` comparte el de `mas-vendido`.
     lecturaTokens['GET /lectura/inventario'] = lecturaTokens['GET /lectura/mas-vendido'];
+    lecturaTokens['GET /lectura/ventas-detalle'] = lecturaTokens['GET /lectura/finanzas'];
     const ml = await h.api<{ token: string }>('POST', '/admin/card-show/mostrador/link', { token: adminToken, json: {} });
     expect(ml.status).toBe(201);
     mostradorToken = ml.body.token;
@@ -2380,7 +2417,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // §CS-CONTACTOS-ORDEN CSC-5 — 134 → **136** y 26 fijo: `sort` de `GET /admin/card-show/contacts` y de su `export.csv` (clase ORDEN, anexo ⇒ `transcrita`).
     // ⭐ C-EQ-1 §SPEI-NADA-SALE-SOLO — 137 → **139** y 26 fijo: `status` y `reason` de `GET /admin/spei-excesses` (clase E, `transcrita`: API_CONTRACT_SPEI_EXCEDENTE §3, 9a7a249e).
     // ⭐ §LECTURA-2 — 139 → **142** y 26 fijo: `tipo`, `sinCosto` (clase L) y `orden` (clase ORDEN) de `GET /lectura/inventario`, `transcrita` (API_CONTRACT_LECTURA_2 §4).
-    expect(REGISTRO.length).toBe(142);
+    // ⭐ §LECTURA-2 lote B — 142 → **146** y 26 fijo: `preset`, `tipo`, `sinCosto` (clase L) y `orden` (ORDEN) de `GET /lectura/ventas-detalle`, `transcrita` (API_CONTRACT_LECTURA_2B §2).
+    expect(REGISTRO.length).toBe(146);
     expect(REGISTRO.filter((r) => r.filaEn0Q === 'PENDIENTE-ARQUITECTO')).toHaveLength(26);
     // PSA-ACABADO: 95 → 96 y 18 → 19 — `?finish=` del DELETE de estimados (SELECTOR, dominio `Finish`; contrato §4 vigente, fila de §0-Q aún no escrita).
     // Medido el 2026-09-13 (`D-EQ-2`): 22 ejes de dominio cerrado sin clase en §0-Q, y 2 rutas con
@@ -2483,7 +2521,8 @@ describe('⭐⭐ `C-EQ-1` — DESCUBRIMIENTO: ningún `@Query` sin clase declara
     // `GET /admin/lectura/accesos` (1-200): días MX y enteros acotados, no conjuntos de tokens. Los SIETE ejes de dominio cerrado (`preset`/`groupBy`/`topSort`/`kind`) van al `REGISTRO`.
     // ⭐ §LECTURA-2 — 172 → **177** (ratificado, API_CONTRACT_LECTURA_2 §4): `texto`, `diasMin`, `disponiblesMax`, `limit` y `cursor` de
     // `GET /lectura/inventario`: texto libre, enteros acotados y cursor opaco; ninguno es un conjunto de tokens.
-    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(177);
+    // ⭐ §LECTURA-2 lote B — 177 → **182** (API_CONTRACT_LECTURA_2B §2): `from`, `to`, `texto`, `limit` y `cursor` de `GET /lectura/ventas-detalle`.
+    expect(NO_ENUM_POR_RUTA.length).toBeLessThanOrEqual(182);
     // ⭐⭐ `R2a` — LA QUINTA PUERTA, que era la única sin techo Y la única que cruza por NOMBRE.
     //
     // `QA-M5` lo demostró con mutación (no leyendo): endpoint nuevo con `@Query('q')` + `@Query('date')`

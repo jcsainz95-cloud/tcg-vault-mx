@@ -20,6 +20,7 @@ import {
   type LightPiece,
   type PieceFacts,
 } from '../src/modules/lectura/lectura-inventario';
+import { FirstPageTurn } from '../src/modules/lectura/first-page-turn';
 import { LecturaInventarioService } from '../src/modules/lectura/lectura-inventario.service';
 import { LecturaService } from '../src/modules/lectura/lectura.service';
 import { SalesAnalyticsService } from '../src/modules/sales-analytics/sales-analytics.service';
@@ -170,6 +171,7 @@ function harness(pieces: LightPiece[], market: (id: string) => number | null = (
     listingPrices as never,
     patrimony as never,
     { get: () => 'unit-secret' } as never,
+    new FirstPageTurn(),
   );
   return { service, salesCalls, valueCalls, findMany };
 }
@@ -247,7 +249,7 @@ describe('§LECTURA-2 · servicio', () => {
 
   it('LecturaService.inventario audita route `inventario`, period = día de México y rows = filas devueltas; un 400 no audita', async () => {
     const audit = { log: jest.fn() };
-    const s = new LecturaService({} as never, {} as never, {} as never, audit as never, harness(catalog()).service);
+    const s = new LecturaService({} as never, {} as never, {} as never, audit as never, harness(catalog()).service, {} as never);
     await s.inventario({ limit: '2' }, { tokenId: 't1' }, new Date('2026-03-11T05:00:00Z'));
     expect(audit.log.mock.calls[0][0]).toMatchObject({ action: 'lectura.read', entityId: 't1', after: { route: 'inventario', period: '2026-03-10', rows: 2 } });
     await expect(s.inventario({ limit: '500' }, { tokenId: 't1' })).rejects.toBeDefined();
@@ -463,7 +465,7 @@ describe('§LECTURA-2 §7 · tope de mas_vendido', () => {
 
   it('masVendido pide a report() su `limit` (10 por omisión) y ventas no pide ninguno', async () => {
     const report = jest.fn(async () => ({ period: { from: 'a', to: 'b' }, rows: [], top: { sort: 'net', cards: [], sets: [], sealed: [] } }));
-    const s = new LecturaService({ report } as never, {} as never, {} as never, { log: jest.fn() } as never, {} as never);
+    const s = new LecturaService({ report } as never, {} as never, {} as never, { log: jest.fn() } as never, {} as never, {} as never);
     await s.masVendido({ limit: '50' }, { tokenId: 't' });
     await s.masVendido({}, { tokenId: 't' });
     await s.ventas({}, { tokenId: 't' });

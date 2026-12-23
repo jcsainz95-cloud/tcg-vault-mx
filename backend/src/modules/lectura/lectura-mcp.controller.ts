@@ -70,6 +70,11 @@ export class LecturaMcpController {
           { tipo: str(a.tipo), texto: str(a.texto), sinCosto: text(a.sinCosto), diasMin: text(a.diasMin), disponiblesMax: text(a.disponiblesMax), orden: str(a.orden), limit: text(a.limit), cursor: str(a.cursor) },
           ctx,
         );
+      case 'ventas_detalle':
+        return this.lectura.ventasDetalle(
+          { preset: str(a.preset), from: str(a.from), to: str(a.to), tipo: str(a.tipo), texto: str(a.texto), sinCosto: text(a.sinCosto), orden: str(a.orden), limit: text(a.limit), cursor: str(a.cursor) },
+          ctx,
+        );
     }
   }
 }

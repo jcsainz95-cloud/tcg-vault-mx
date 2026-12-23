@@ -234,6 +234,85 @@
         "idempotentHint": true,
         "openWorldHint": false
       }
+    },
+    {
+      "name": "ventas_detalle",
+      "description": "Ventas por carta (o producto sellado): una fila por día de México y artículo idéntico, con piezas, venta neta, costo, margen, reembolsos de ese día y cuántas quedan hoy. Montos en centavos MXN enteros, sin IVA. Las piezas sin costo se cuentan aparte (`piezasSinCosto`, `ventaNetaSinCostoCents`) y no entran al margen; null = no se sabe. Un reembolso resta el día en que se devuelve, no el de la venta. `quedan` y `apartadas` son de hoy y se repiten en cada día: no los sumes. Los accesorios no tienen fila: solo suman en `periodo`, que ignora los filtros. `totales` y `periodo` viajan en la primera página. Sin datos de clientes. Máx. 366 días.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "preset": {
+            "type": "string",
+            "enum": [
+              "today",
+              "yesterday",
+              "last7",
+              "last30",
+              "this_month",
+              "last_month",
+              "custom"
+            ],
+            "description": "Periodo predefinido; con `custom` hay que dar from y to."
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Primer día (YYYY-MM-DD, día de México, inclusivo)."
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Último día (YYYY-MM-DD, día de México, inclusivo)."
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "cartas",
+              "sellado"
+            ],
+            "description": "Todo, solo cartas (sin gradear y gradeadas) o solo sellado."
+          },
+          "texto": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Parte del nombre, del set o del número."
+          },
+          "sinCosto": {
+            "type": "boolean",
+            "description": "Solo filas con alguna pieza vendida sin costo capturado."
+          },
+          "orden": {
+            "type": "string",
+            "enum": [
+              "dia",
+              "venta",
+              "piezas",
+              "margen"
+            ],
+            "description": "dia (reciente primero, por omisión), venta (mayor primero), piezas (más primero) o margen (menor primero)."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Filas por página (1-100; por omisión 50)."
+          },
+          "cursor": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "El `siguienteCursor` de la página anterior, con las mismas fechas, orden y filtros."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
     }
   ]
 }

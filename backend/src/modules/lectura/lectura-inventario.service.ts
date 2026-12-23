@@ -49,8 +49,6 @@ export const INVENTARIO_RETRY_AFTER_SECONDS = 5;
 @Injectable()
 export class LecturaInventarioService {
   private readonly cursorKey: Buffer;
-  /** Un solo `inventario` calculándose a la vez (por proceso), con o sin cursor: lee TODO el inventario y comparte proceso con el checkout. */
-  private readonly turn = new FirstPageTurn();
   /** Solo las pruebas lo cambian. */
   turnWaitMs = INVENTARIO_TURN_WAIT_MS;
 
@@ -60,6 +58,8 @@ export class LecturaInventarioService {
     private readonly listingPrices: ListingPriceService,
     private readonly patrimony: PatrimonyValuationService,
     config: ConfigService,
+    /** Un solo `inventario` o `ventas_detalle` calculándose a la vez (por proceso), con o sin cursor: comparten proceso con el checkout. */
+    private readonly turn: FirstPageTurn,
   ) {
     // Clave DERIVADA (no un secreto nuevo); sin secreto configurado, una por proceso (los cursores no sobreviven al reinicio).
     const secret = (config.get<string>('JWT_ACCESS_SECRET') ?? '').trim() || randomBytes(32).toString('hex');

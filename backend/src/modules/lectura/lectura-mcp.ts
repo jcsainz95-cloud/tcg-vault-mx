@@ -6,6 +6,7 @@
  */
 import { BusinessException } from '../../common/business.exception';
 import { INVENTARIO_CURSOR_MAX, INVENTARIO_ORDENES, INVENTARIO_TEXTO_MAX, INVENTARIO_TIPOS } from './lectura-inventario';
+import { VENTAS_DETALLE_LIMIT_MAX, VENTAS_DETALLE_ORDENES } from './lectura-ventas-detalle';
 import { PERIOD_KIND_VALUES, SALES_GROUP_BY_VALUES, SALES_PRESET_VALUES, SALES_TOP_SORT_VALUES } from '../sales-analytics/sales-period';
 
 export const MCP_SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
@@ -14,12 +15,12 @@ export const MCP_MAX_BODY_BYTES = 16 * 1024;
 /** Respuesta ≤ ~200 KB: si un rango la superara ⇒ `isError:true` pidiendo uno menor. */
 export const MCP_MAX_RESULT_BYTES = 200 * 1024;
 export const MCP_SERVER_NAME = 'tcg-hunt-lectura';
-export const MCP_SERVER_VERSION = '1.1.0';
-export const MCP_INSTRUCTIONS = 'Solo lectura de ventas, finanzas e inventario de TCG HUNT; dinero en centavos MXN; días de México; sin datos personales.';
+export const MCP_SERVER_VERSION = '1.2.0';
+export const MCP_INSTRUCTIONS = 'Solo lectura de ventas, ventas por carta (`ventas_detalle`), finanzas e inventario de TCG HUNT; dinero en centavos MXN; días de México; sin datos personales.';
 
 export const JSONRPC = { PARSE: -32700, INVALID_REQUEST: -32600, METHOD_NOT_FOUND: -32601, INVALID_PARAMS: -32602, INTERNAL: -32603 } as const;
 
-export type ToolName = 'ventas' | 'finanzas' | 'mas_vendido' | 'inventario';
+export type ToolName = 'ventas' | 'finanzas' | 'mas_vendido' | 'inventario' | 'ventas_detalle';
 type ParamKind = 'string' | 'integer' | 'boolean';
 interface ParamSpec {
   type: ParamKind;
@@ -44,7 +45,7 @@ const PRESET: ParamSpec = { type: 'string', enum: SALES_PRESET_VALUES, descripti
 const TOP_SORT: ParamSpec = { type: 'string', enum: SALES_TOP_SORT_VALUES, description: 'Orden del más vendido: venta neta o piezas.' };
 const KIND: ParamSpec = { type: 'string', enum: PERIOD_KIND_VALUES, description: 'Tipo de periodo (para la comparación con el periodo anterior).' };
 
-/** Las 4 herramientas (LMCP-2, §LECTURA-2 L2-2). Las tres primeras `description` son textuales del contrato §LECTURA-MCP §4. */
+/** Las 5 herramientas (LMCP-2, §LECTURA-2 L2-2 y B-1). Las tres primeras `description` son textuales del contrato §LECTURA-MCP §4. */
 export const TOOLS: readonly ToolSpec[] = [
   {
     name: 'ventas',
@@ -93,6 +94,23 @@ export const TOOLS: readonly ToolSpec[] = [
       orden: { type: 'string', enum: INVENTARIO_ORDENES, description: 'dias (más viejo primero, por omisión), disponibles (menos primero), costo (mayor primero) o nombre.' },
       limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Filas por página (1-100; por omisión 50).' },
       cursor: { type: 'string', maxLength: INVENTARIO_CURSOR_MAX, description: 'El `siguienteCursor` de la página anterior, con el mismo orden y filtros.' },
+    },
+    required: [],
+  },
+  {
+    name: 'ventas_detalle',
+    description:
+      'Ventas por carta (o producto sellado): una fila por día de México y artículo idéntico, con piezas, venta neta, costo, margen, reembolsos de ese día y cuántas quedan hoy. Montos en centavos MXN enteros, sin IVA. Las piezas sin costo se cuentan aparte (`piezasSinCosto`, `ventaNetaSinCostoCents`) y no entran al margen; null = no se sabe. Un reembolso resta el día en que se devuelve, no el de la venta. `quedan` y `apartadas` son de hoy y se repiten en cada día: no los sumes. Los accesorios no tienen fila: solo suman en `periodo`, que ignora los filtros. `totales` y `periodo` viajan en la primera página. Sin datos de clientes. Máx. 366 días.',
+    params: {
+      preset: PRESET,
+      from: FROM,
+      to: TO,
+      tipo: { type: 'string', enum: INVENTARIO_TIPOS, description: 'Todo, solo cartas (sin gradear y gradeadas) o solo sellado.' },
+      texto: { type: 'string', maxLength: INVENTARIO_TEXTO_MAX, description: 'Parte del nombre, del set o del número.' },
+      sinCosto: { type: 'boolean', description: 'Solo filas con alguna pieza vendida sin costo capturado.' },
+      orden: { type: 'string', enum: VENTAS_DETALLE_ORDENES, description: 'dia (reciente primero, por omisión), venta (mayor primero), piezas (más primero) o margen (menor primero).' },
+      limit: { type: 'integer', minimum: 1, maximum: VENTAS_DETALLE_LIMIT_MAX, description: 'Filas por página (1-100; por omisión 50).' },
+      cursor: { type: 'string', maxLength: INVENTARIO_CURSOR_MAX, description: 'El `siguienteCursor` de la página anterior, con las mismas fechas, orden y filtros.' },
     },
     required: [],
   },
@@ -205,7 +223,7 @@ export async function handleMcpMessage(msg: unknown, deps: McpDeps, onInternal?:
           const out = await deps.callTool(tool.name, v.args);
           const text = JSON.stringify(out);
           if (Buffer.byteLength(text, 'utf8') > MCP_MAX_RESULT_BYTES) {
-            const ask = tool.name === 'inventario' ? 'ask for a smaller limit' : 'ask for a shorter period';
+            const ask = tool.name === 'inventario' ? 'ask for a smaller limit' : tool.name === 'ventas_detalle' ? 'ask for a smaller limit or a shorter period' : 'ask for a shorter period';
             return { ...toolError(id, JSON.stringify({ code: 'VALIDATION_ERROR', message: `result too large; ${ask}` })), method, tool: tool.name };
           }
           return { ...rpcResult(id, { content: [{ type: 'text', text }], isError: false }), method, tool: tool.name };

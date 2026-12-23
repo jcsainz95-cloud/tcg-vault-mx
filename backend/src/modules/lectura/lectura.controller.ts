@@ -5,6 +5,7 @@
  *   GET /lectura/finanzas     → `{ pnl, fixedCosts }` (`GET /admin/finance/pnl` + desglose de gastos fijos, sin notas ni ids)
  *   GET /lectura/mas-vendido  → `{ period, sort, cards, sets, sealed }` (el bloque `top` de ventas, recortado a `limit`)
  *   GET /lectura/inventario   → §LECTURA-2 lote A: solo inventario de la tienda (filas agrupadas y totales)
+ *   GET /lectura/ventas-detalle → §LECTURA-2 lote B: ventas por día y artículo (venta neta, costo, margen, lo que queda)
  *
  * `@Public()` (salta `JwtAuthGuard`) + `FinanceReaderTokenGuard` (token `finance-reader`; ni JWT ni marketing). ⛔ Ningún verbo de
  * escritura. Cada query se declara con `@Query('<nombre>')` (candado `C-EQ-1`). `no-store` + `noindex`.
@@ -18,6 +19,16 @@ import { LecturaService, type LecturaReadCtx } from './lectura.service';
 import { singleQuery } from './lectura-projection';
 
 const ctxOf = (req: LecturaTokenRequest): LecturaReadCtx => ({ tokenId: req.lecturaToken!.id, ip: req.ip });
+
+/** §6: el `429` del turno lleva `Retry-After`, igual que el del guard. */
+async function withRetryAfter<T>(res: Response, read: () => Promise<T>): Promise<T> {
+  try {
+    return await read();
+  } catch (e) {
+    if (e instanceof BusinessException && e.code === 'RATE_LIMITED') res.setHeader('Retry-After', String(e.details.retryAfterSeconds));
+    throw e;
+  }
+}
 
 @Controller('lectura')
 @Public()
@@ -80,12 +91,26 @@ export class LecturaController {
     @Query('cursor') cursor?: string,
   ) {
     singleQuery(req.query);
-    try {
-      return await this.lectura.inventario({ tipo, texto, sinCosto, diasMin, disponiblesMax, orden, limit, cursor }, ctxOf(req));
-    } catch (e) {
-      // §6: el `429` del turno lleva `Retry-After`, igual que el del guard.
-      if (e instanceof BusinessException && e.code === 'RATE_LIMITED') res.setHeader('Retry-After', String(e.details.retryAfterSeconds));
-      throw e;
-    }
+    return withRetryAfter(res, () => this.lectura.inventario({ tipo, texto, sinCosto, diasMin, disponiblesMax, orden, limit, cursor }, ctxOf(req)));
+  }
+
+  @Get('ventas-detalle')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex')
+  async ventasDetalle(
+    @Req() req: LecturaTokenRequest,
+    @Res({ passthrough: true }) res: Response,
+    @Query('preset') preset?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('tipo') tipo?: string,
+    @Query('texto') texto?: string,
+    @Query('sinCosto') sinCosto?: string,
+    @Query('orden') orden?: string,
+    @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
+  ) {
+    singleQuery(req.query);
+    return withRetryAfter(res, () => this.lectura.ventasDetalle({ preset, from, to, tipo, texto, sinCosto, orden, limit, cursor }, ctxOf(req)));
   }
 }

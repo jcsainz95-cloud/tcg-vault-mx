@@ -117,7 +117,7 @@ const sumPnl = (parts: Iterable<PnlComponents>): PnlComponents => {
 };
 
 /** R-2 (§15.3): los estados de un pedido cobrado. */
-const SOLD_STATUSES: OrderStatus[] = ['settled', 'refunded', 'chargeback'];
+export const SOLD_STATUSES: OrderStatus[] = ['settled', 'refunded', 'chargeback'];
 
 const round1 = (x: number | null) => (x === null ? null : Math.round(x * 10) / 10);
 

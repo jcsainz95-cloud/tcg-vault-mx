@@ -99,10 +99,10 @@ export interface InventarioQuery {
   cursor: string | null;
 }
 
-const bad = (field: string, message: string) => BusinessException.badRequest('VALIDATION_ERROR', message, { field });
-const blank = (v: unknown): boolean => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+export const bad = (field: string, message: string) => BusinessException.badRequest('VALIDATION_ERROR', message, { field });
+export const blank = (v: unknown): boolean => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
 
-function intParam(field: string, raw: unknown, min: number, max: number): number | null {
+export function intParam(field: string, raw: unknown, min: number, max: number): number | null {
   if (blank(raw)) return null;
   const s = typeof raw === 'string' ? raw.trim() : '';
   const n = /^\d{1,6}$/.test(s) ? Number(s) : NaN;
@@ -110,15 +110,18 @@ function intParam(field: string, raw: unknown, min: number, max: number): number
   return n;
 }
 
+/** `texto` (§4): recortado, ≤ 80 caracteres; en blanco ⇒ sin filtro. */
+export function parseTexto(raw: unknown): string | null {
+  if (blank(raw)) return null;
+  if (typeof raw !== 'string' || [...raw].length > INVENTARIO_TEXTO_MAX) throw bad('texto', `texto must be at most ${INVENTARIO_TEXTO_MAX} characters`);
+  return raw.trim();
+}
+
 /** UN solo punto de validación para REST y MCP. ⛔ Los mensajes nunca repiten lo que escribió el usuario en `texto`/`cursor`. */
 export function parseInventarioQuery(q: InventarioRawQuery): InventarioQuery {
   const tipo = parseEnumFilter('tipo', q.tipo, INVENTARIO_TIPOS) ?? 'todo';
   const orden = parseEnumFilter('orden', q.orden, INVENTARIO_ORDENES) ?? 'dias';
-  let texto: string | null = null;
-  if (!blank(q.texto)) {
-    if (typeof q.texto !== 'string' || [...q.texto].length > INVENTARIO_TEXTO_MAX) throw bad('texto', `texto must be at most ${INVENTARIO_TEXTO_MAX} characters`);
-    texto = q.texto.trim();
-  }
+  const texto = parseTexto(q.texto);
   const sinCosto = parseEnumFilter('sinCosto', q.sinCosto, INVENTARIO_SIN_COSTO) === 'true';
   let cursor: string | null = null;
   if (!blank(q.cursor)) {
@@ -216,7 +219,26 @@ export interface Group {
   dias: { max: number; min: number; altaMasAntigua: string; altaMasReciente: string };
 }
 
-const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex').slice(0, 32);
+export const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex').slice(0, 32);
+
+/** §5 identidad de un artículo (la de la fila de `inventario` y de `ventas_detalle`), tomada de su pieza representante. */
+export function articleIdentityOf(rep: LightPiece) {
+  const tipo: ProductType = rep.productType;
+  const sealed = tipo === 'sealed';
+  return {
+    tipo,
+    cardId: sealed ? null : rep.cardId,
+    nombre: pieceDisplayIdentityOf(rep).name,
+    numero: sealed ? null : rep.card.number,
+    set: (sealed ? rep.sealedProduct?.set.name : undefined) ?? rep.card.set.name,
+    acabado: sealed ? null : (rep.finish as Finish),
+    condicion: tipo === 'raw' ? rep.rawCondition : sealed ? rep.sealedCondition : null,
+    gradeadora: tipo === 'graded' ? rep.gradingCompany : null,
+    grado: tipo === 'graded' ? rep.gradeValue : null,
+    idioma: rep.language as CardLanguage,
+    version: sealed ? null : versionOf(rep).label,
+  };
+}
 
 export function buildGroups(pieces: readonly LightPiece[], today: string): Group[] {
   const byKey = new Map<string, LightPiece[]>();
@@ -231,7 +253,7 @@ export function buildGroups(pieces: readonly LightPiece[], today: string): Group
   for (const [key, list] of byKey) {
     list.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1));
     const rep = list[0];
-    const sealed = rep.productType === 'sealed';
+    const identity = articleIdentityOf(rep);
     const altaMasAntigua = toMexicoCityDateKey(rep.createdAt);
     const altaMasReciente = toMexicoCityDateKey(list[list.length - 1].createdAt);
     const age = (ymd: string) => Math.max(0, daysBetween(ymd, today));
@@ -251,10 +273,10 @@ export function buildGroups(pieces: readonly LightPiece[], today: string): Group
     out.push({
       keyHash: sha(key),
       pieces: list,
-      nombre: pieceDisplayIdentityOf(rep).name,
-      numero: sealed ? null : rep.card.number,
-      set: (sealed ? rep.sealedProduct?.set.name : undefined) ?? rep.card.set.name,
-      version: sealed ? null : versionOf(rep).label,
+      nombre: identity.nombre,
+      numero: identity.numero,
+      set: identity.set,
+      version: identity.version,
       disponibles,
       disponiblesPublicadas: publicadas,
       apartadas,
@@ -268,15 +290,23 @@ export function buildGroups(pieces: readonly LightPiece[], today: string): Group
 
 const fold = (s: string) => s.normalize('NFC').toLocaleLowerCase('es');
 
+/** `tipo` y `texto` de una fila (`needle` = `texto` ya plegado con `tcgFold`). La comparten `inventario` y `ventas_detalle`. */
+export function matchesTipoTexto(
+  r: { tipo: ProductType; nombre: string; set: string; numero: string | null },
+  tipo: (typeof INVENTARIO_TIPOS)[number],
+  needle: string | null,
+): boolean {
+  if (tipo === 'cartas' && r.tipo === 'sealed') return false;
+  if (tipo === 'sellado' && r.tipo !== 'sealed') return false;
+  // `contiene` en memoria: ni SQL ni expresión regular, así que no hay comodines que escapar.
+  return needle == null || tcgFold(r.nombre).includes(needle) || tcgFold(r.set).includes(needle) || (r.numero != null && tcgFold(r.numero).includes(needle));
+}
+
 export function filterGroups(groups: readonly Group[], q: InventarioQuery): Group[] {
   // `texto` ignora mayúsculas y acentos (`tcgFold`, la misma del buscador); el orden por nombre no cambia.
   const needle = q.texto == null ? null : tcgFold(q.texto);
   return groups.filter((g) => {
-    const sealed = g.pieces[0].productType === 'sealed';
-    if (q.tipo === 'cartas' && sealed) return false;
-    if (q.tipo === 'sellado' && !sealed) return false;
-    // `contiene` en memoria: ni SQL ni expresión regular, así que no hay comodines que escapar.
-    if (needle != null && !tcgFold(g.nombre).includes(needle) && !tcgFold(g.set).includes(needle) && !(g.numero != null && tcgFold(g.numero).includes(needle))) return false;
+    if (!matchesTipoTexto({ tipo: g.pieces[0].productType, nombre: g.nombre, set: g.set, numero: g.numero }, q.tipo, needle)) return false;
     if (q.sinCosto && g.costo.piezasSinCosto < 1) return false;
     if (q.diasMin != null && g.dias.max < q.diasMin) return false;
     if (q.disponiblesMax != null && g.disponibles > q.disponiblesMax) return false;
@@ -424,21 +454,8 @@ export function marketBlockOf(g: Group, facts: Facts) {
 }
 
 export function rowOf(g: Group, facts: Facts) {
-  const rep = g.pieces[0];
-  const tipo: ProductType = rep.productType;
-  const sealed = tipo === 'sealed';
   return {
-    tipo,
-    cardId: sealed ? null : rep.cardId,
-    nombre: g.nombre,
-    numero: g.numero,
-    set: g.set,
-    acabado: sealed ? null : (rep.finish as Finish),
-    condicion: tipo === 'raw' ? rep.rawCondition : sealed ? rep.sealedCondition : null,
-    gradeadora: tipo === 'graded' ? rep.gradingCompany : null,
-    grado: tipo === 'graded' ? rep.gradeValue : null,
-    idioma: rep.language as CardLanguage,
-    version: g.version,
+    ...articleIdentityOf(g.pieces[0]),
     disponibles: g.disponibles,
     disponiblesPublicadas: g.disponiblesPublicadas,
     apartadas: g.apartadas,

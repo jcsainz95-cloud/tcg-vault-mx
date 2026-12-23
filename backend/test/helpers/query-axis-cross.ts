@@ -286,6 +286,12 @@ export const NO_ENUM_POR_RUTA: readonly string[] = [
   'GET /lectura/mas-vendido::from',
   'GET /lectura/mas-vendido::to',
   'GET /lectura/mas-vendido::limit',
+  // §LECTURA-2 lote B (API_CONTRACT_LECTURA_2B §2): días MX, texto libre, entero acotado y cursor opaco de `ventas-detalle`.
+  'GET /lectura/ventas-detalle::from',
+  'GET /lectura/ventas-detalle::to',
+  'GET /lectura/ventas-detalle::texto',
+  'GET /lectura/ventas-detalle::limit',
+  'GET /lectura/ventas-detalle::cursor',
   // §LECTURA-2 lote A (API_CONTRACT_LECTURA_2 §4, ratificado): texto libre, enteros acotados y cursor opaco.
   'GET /lectura/inventario::texto',
   'GET /lectura/inventario::diasMin',
