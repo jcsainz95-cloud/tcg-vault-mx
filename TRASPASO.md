@@ -1257,6 +1257,17 @@ que traer esta rama).
   en `cardId` reales los entrenadores pesan más (varias impresiones por nombre) y casi todos son compartidos, así que el
   seguro saltaría aún más tarde.
   PESADOS AHORA (2 de 2): `frontend` GEMELAS (a9ee916f50ece193c, desde 05:44 UTC, única `next build`) + delta de `qa` de PISO.**
+  **· 07:17 UTC del 23, MEDIDO POR MÍ (ligero, mientras miden): (1) PR #210 `4abe4da2` y PR #209 `6f8dddc3`: abiertas, sin
+  conflicto (`mergeable_state: clean`), 103/103 revisiones en verde cada una; `production` = `2c8fa0e1` (sin cambios). CI de
+  ramas: `pool-t1` `a0a22916` 48 verdes + 3 rojos; `gemelas-invitado` `a533f64d` 46 + 4; `lectura2-b` `901a1f71` 47 + 4;
+  `piso-decks` `fbbe6e0a` en curso (33 verdes + 2 rojos). TODOS los rojos son el aviso de `domutils` (`npm-audit`, `sast-ok`,
+  `trivy-fs`, `trivy-image`), que quita la #210. (2) CUENTA DUEÑA (de ella depende el correo del seguro contra desplomes):
+  la migración `backend/prisma/migrations/20261009120000_m68_gas_1_spend_control/migration.sql:259-262` marcó SOLA
+  `User.isOwner` si había EXACTAMENTE un súper-admin activo con correo; el dueño dijo «Solo la mía» (HECHOS:64). En
+  producción sigue NO MEDIDO, pero el dueño lo comprueba en su panel: «Usuarios» → su cuenta → «Ver ficha» ⇒ debe leer «Es tu
+  cuenta de dueño: …» (`frontend/src/app/[locale]/(admin)/admin/m6/M6View.tsx:612`, clave `ownerAccountSelf`). Ya está dicho
+  así en `scratchpad/pr/body_piso_decks.md`. (3) Borrador NUEVO `scratchpad/pr/body_gemelas.md` (título propuesto «Un invitado
+  que paga en dos pestañas ya no pierde su carrito ni su pago»; faltan las cifras de las dos revisiones y los bajos).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
