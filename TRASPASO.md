@@ -1507,6 +1507,24 @@ que traer esta rama).
   BORRADORES: `scratchpad/pr/body_lectura2_b.md` (NUEVO, esqueleto con [PENDIENTE]) y `body_gemelas.md` (actualizado con
   «Siempre hay salida», cierre de sesión y vuelta del banco; faltan las cifras finales).
   CORRIENDO AHORA: `frontend` GEMELAS (ada530fd0e702fee1; pesado) y el `arquitecto` de «ventas detalle» (ligero).**
+  **· 08:50 UTC del 23, §LECTURA-2 B, ENMIENDA DEL CONTRATO: `arquitecto` a53bc3f5504634c58 (≈63k; reanudable) decidió las 4
+  dudas. Verificado por mí: anexo 8,990 B de 9,216 (96 líneas; `check-doc-size` rc=0); diff leído entero (+10/−5); una línea
+  en DECISIONES; nombres comprobados en `lectura-ventas-detalle.ts` (`Cell` :121, `ArticleDay` :142, `moneyOf` :157,
+  `buildVentasDetalle` :165, `hasKnownCost` :208, `totalsOfRows` :263, `detailRowOf` :341) y en la prueba (:413 y el bucle Σ
+  de :478, que hoy omite `margenTrasReembolsoCents`); aritmética del ejemplo B-11 repasada por mí (1000 con costo 300 + 500
+  sin costo, ambas devueltas ⇒ margen 700, sin costo 500, tras −300) ⇒ commit MÍO `540ec762`, SUBIDO (remoto
+  `claude/lectura2-b` = `540ec762`). LA REGLA: (1) 💰 devolver una pieza sin costo NO baja el margen (su venta nunca entró):
+  campo nuevo `reembolsoSinCostoCents` (fila y `totales`, nunca `null`) y `margenTrasReembolsoCents = (margenCents ?? 0) −
+  (reembolsoCents − reembolsoSinCostoCents)`, `null` solo si el margen es `null` y esa resta es 0; Σ filas = `totales` en
+  los 9 campos; los cuadres §5 no cambian; (2) `orden=margen` va por `margenCents` (ratificado); (3) REST ignora un
+  parámetro desconocido y MCP lo rechaza (ratificado: no es falla); (4) §0-Q: `preset`, `tipo`, `sinCosto` clase L y
+  `orden` clase ORDEN; criterio nuevo B-11.
+  · 08:49 UTC: `backend` NUEVO a1043de8332c745d0 sobre `540ec762` (carpeta `scratchpad/be-l2b2`, base `/var/tmp/be-l2b2-pg`,
+  puertos 57000-57999): B-11 en rojo primero, el campo, la fórmula, Σ en el bucle de la prueba, 4 mutaciones, cuadres y
+  regresión. AL VOLVER: verificar (limpio; solo `backend/` + su STATUS; sin esquema ni migración; STATUS ≤ 150; tope y
+  censo rc=0; `backend/node_modules` copiados y temporales borrados), subir ⇒ `qa` + `seguridad-lead` de «ventas detalle»
+  cuando haya hueco pesado (la tienda de GEMELAS ocupa uno) ⇒ completar `scratchpad/pr/body_lectura2_b.md`.
+  CORRIENDO AHORA (2 pesados): `frontend` GEMELAS (ada530fd0e702fee1) y `backend` «ventas detalle» (a1043de8332c745d0).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
