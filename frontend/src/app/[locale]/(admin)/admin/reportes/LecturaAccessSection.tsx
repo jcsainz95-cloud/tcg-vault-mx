@@ -23,7 +23,7 @@ const EXPIRES_SOON_DAYS = 30;
 const DAY = 86_400_000;
 
 const CONNECTOR_URL = `${SITE_URL}/api/lectura/mcp`;
-const ROUTE_KEYS = new Set(['ventas', 'finanzas', 'mas-vendido', 'inventario']);
+const ROUTE_KEYS = new Set(['ventas', 'finanzas', 'mas-vendido', 'inventario', 'ventas-detalle']);
 
 export function LecturaAccessSection() {
   const t = useTranslations('admin.reports.settings.lectura');

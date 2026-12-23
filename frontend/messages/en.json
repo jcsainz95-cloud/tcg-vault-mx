@@ -8997,7 +8997,7 @@
         "title": "Report settings",
         "lectura": {
           "title": "Read access",
-          "lede": "Let your AI assistant look at your sales, finances and inventory, read-only. It cannot see customer data or change anything. You can cut it off any time.",
+          "lede": "Let your AI assistant look at your sales, finances and inventory, read-only. That includes sales by card: for each card or sealed product sold and each day, the pieces, sales, cost and margin. It cannot see customer data or change anything. You can cut it off any time.",
           "connector": {
             "title": "Address to connect your assistant (Claude)",
             "copy": "Copy",
@@ -9059,7 +9059,7 @@
             "empty": "Nobody has read data with these accesses yet.",
             "error": "Could not load the recent accesses.",
             "noName": "No name",
-            "route": { "ventas": "Sales", "finanzas": "Finance", "mas-vendido": "Best sellers", "inventario": "Inventory" }
+            "route": { "ventas": "Sales", "finanzas": "Finance", "mas-vendido": "Best sellers", "inventario": "Inventory", "ventas-detalle": "Sales by card" }
           }
         },
         "intro": "Here you decide when a number needs attention, what your goal is and what you see on the Board. It applies immediately to every period.",

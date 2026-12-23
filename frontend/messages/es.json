@@ -8997,7 +8997,7 @@
         "title": "Ajustes de reportes",
         "lectura": {
           "title": "Acceso de lectura",
-          "lede": "Deja que tu asistente de IA consulte tus ventas, finanzas e inventario, solo para leer. No ve datos de clientes ni puede cambiar nada. Puedes cortarlo cuando quieras.",
+          "lede": "Deja que tu asistente de IA consulte tus ventas, finanzas e inventario, solo para leer. Incluye las ventas por carta: por cada carta o producto sellado vendido y por día, las piezas, la venta, el costo y el margen. No ve datos de clientes ni puede cambiar nada. Puedes cortarlo cuando quieras.",
           "connector": {
             "title": "Dirección para conectar tu asistente (Claude)",
             "copy": "Copiar",
@@ -9059,7 +9059,7 @@
             "empty": "Todavía nadie ha leído datos con estos accesos.",
             "error": "No se pudieron cargar los accesos recientes.",
             "noName": "Sin nombre",
-            "route": { "ventas": "Ventas", "finanzas": "Finanzas", "mas-vendido": "Más vendido", "inventario": "Inventario" }
+            "route": { "ventas": "Ventas", "finanzas": "Finanzas", "mas-vendido": "Más vendido", "inventario": "Inventario", "ventas-detalle": "Ventas por carta" }
           }
         },
         "intro": "Aquí decides cuándo un número pide atención, cuál es tu meta y qué ves en la Junta. Se aplica de inmediato a todos los periodos.",
