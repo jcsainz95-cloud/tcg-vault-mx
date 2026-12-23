@@ -7,6 +7,7 @@ import { pinBuylistEsDialsOff } from './helpers/buylist-es-dials';
 import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_CARDS, E2E_USERS } from '../../prisma/e2e-fixtures';
 import { BuylistService } from '../../src/modules/buylist/buylist.service';
+import { diferida, esperarBloqueoDeFila } from './helpers/row-lock-barrier';
 
 /** CLABE válida (18 dígitos). */
 const CLABE = '012345678901234567';
@@ -22,6 +23,10 @@ describe('E2E — §AJUSTE-LEGADO', () => {
   let adminId: string;
   let cardId: string;
   let addressId: string;
+  const created: string[] = [];
+  /** La base es compartida: lo de este archivo no puede seguir contando para los topes del vendedor de prueba. */
+  const release = (ids: string[]) =>
+    h.prisma.sellRequest.updateMany({ where: { id: { in: ids } }, data: { status: 'rechazada', closedAt: new Date() } });
 
   const post = (path: string, token: string, json?: Record<string, unknown>) => h.api('POST', path, { token, json });
   const decide = (itemId: string, json: Record<string, unknown>) =>
@@ -47,6 +52,7 @@ describe('E2E — §AJUSTE-LEGADO', () => {
     });
     expect(res.status).toBe(201);
     const srId = (res.body as { sellRequestId: string }).sellRequestId;
+    created.push(srId);
     const ids = (await detail(srId)).items.map((i: { id: string }) => i.id);
     return { srId, ids };
   }
@@ -112,6 +118,7 @@ describe('E2E — §AJUSTE-LEGADO', () => {
   });
 
   afterAll(async () => {
+    await release(created);
     await restoreEsDials?.();
     await h?.close();
   });
@@ -220,5 +227,136 @@ describe('E2E — §AJUSTE-LEGADO', () => {
       const row = await rowOf(srId);
       expect([row.payoutNetCents, row.approvedTotalCents]).toEqual([120, 120]);
     });
+  });
+
+  describe('S5 · AL-14 — rechazar una línea contra pagar la solicitud: nunca se paga una rechazada', () => {
+    const LINE = 5_000;
+
+    /** Fila sin oferta, recibida, verificada y con sus dos líneas aprobadas (pagable por 2 × LINE). */
+    async function payable(): Promise<{ srId: string; ids: string[] }> {
+      const { srId, ids } = await create(2);
+      await h.prisma.sellRequest.update({
+        where: { id: srId },
+        data: { status: 'verificacion', receivedAt: new Date(), verifiedAt: new Date(), approvedTotalCents: 2 * LINE },
+      });
+      await h.prisma.sellRequestItem.updateMany({
+        where: { sellRequestId: srId },
+        data: { itemStatus: 'aprobada', approvedPriceCents: LINE },
+      });
+      return { srId, ids };
+    }
+    const reject = (itemId: string) =>
+      decide(itemId, { decision: 'reject', reasonCode: 'other', reason: 'no llegó como se declaró' });
+    /** Lo que quedó: ¿se pagó una rechazada? El sello tiene que ser la suma de las líneas que cuentan. */
+    async function outcome(srId: string, itemId: string) {
+      const row = await rowOf(srId);
+      const lines = await linesOf(srId);
+      const counting = lines
+        .filter((l) => l.itemStatus !== 'rechazada')
+        .reduce((n, l) => n + (l.approvedPriceCents ?? 0), 0);
+      const rejected = lines.find((l) => l.id === itemId)!.itemStatus === 'rechazada';
+      const paid = row.status === 'pagada';
+      return {
+        paid,
+        rejected,
+        paidRejected: paid && (rejected || row.payoutNetCents !== counting || row.approvedTotalCents !== counting),
+      };
+    }
+    it('30 intentos a la vez: 0 rechazadas pagadas', async () => {
+      const tally: Record<string, number> = {};
+      let bad = 0;
+      for (let i = 0; i < 30; i++) {
+        const { srId, ids } = await payable();
+        const rej = () => reject(ids[0]);
+        const p = () => pay(srId, 2 * LINE);
+        const [a, b] = await Promise.all(i % 2 === 0 ? [rej(), p()] : [p(), rej()]);
+        const [r, paid] = i % 2 === 0 ? [a, b] : [b, a];
+        const o = await outcome(srId, ids[0]);
+        const key = `pay=${paid.status} reject=${r.status} pagada=${o.paid} rechazada=${o.rejected}`;
+        tally[key] = (tally[key] ?? 0) + 1;
+        if (o.paidRejected) bad++;
+        expect([200, 409, 422, 503]).toContain(paid.status);
+        expect([200, 409, 503]).toContain(r.status);
+        await release([srId]);
+      }
+      // eslint-disable-next-line no-console
+      console.log(`S5 30 a la vez: rechazadas pagadas ${bad}/30`, tally);
+      expect(bad).toBe(0);
+    }, 180_000);
+
+    it('forzado: el rechazo confirma entre que el pago lee las líneas y escribe la solicitud (candado de fila)', async () => {
+      const { srId, ids } = await payable();
+      const lock = diferida();
+      const locked = diferida();
+      // La prueba toma la fila `SellRequest`: el pago lee las líneas y se queda esperando en su `UPDATE`.
+      const holder = h.prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${srId} FOR UPDATE`;
+          locked.abrir();
+          await lock.promesa;
+        },
+        { timeout: 20_000 },
+      );
+      await locked.promesa;
+      let paying: ReturnType<typeof pay>;
+      let rejecting: ReturnType<typeof reject>;
+      let committedBeforeWrite = false;
+      try {
+      paying = pay(srId, 2 * LINE).then((res) => res);
+      await esperarBloqueoDeFila(h.prisma, 'SellRequest', 1);
+      rejecting = reject(ids[0]).then((res) => res);
+      // Hasta que el rechazo confirme su línea, o (con una sola transacción) se forme detrás del pago.
+      for (let i = 0; i < 80; i++) {
+        committedBeforeWrite = (await linesOf(srId)).some((l) => l.id === ids[0] && l.itemStatus === 'rechazada');
+        if (committedBeforeWrite) break;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      await esperarBloqueoDeFila(h.prisma, 'SellRequest', 2);
+      } finally {
+        lock.abrir();
+        await holder;
+      }
+      const [paid, rejected] = await Promise.all([paying, rejecting]);
+      const o = await outcome(srId, ids[0]);
+      // eslint-disable-next-line no-console
+      console.log('S5 forzado (candado)', { committedBeforeWrite, pay: paid.status, reject: rejected.status, ...o });
+      expect(o.paidRejected).toBe(false);
+      // Regla 9: el pago llegó primero a la fila; la decisión reintenta, la ve `pagada` y no escribe.
+      expect([paid.status, rejected.status]).toEqual([200, 409]);
+      expect(errorOf(rejected).code).toBe('NO_LIVE_ADJUSTMENT');
+      await release([srId]);
+    }, 60_000);
+
+    it('forzado: el rechazo entero responde entre que el pago lee las líneas y escribe ⇒ 409 PAYOUT_CHANGED', async () => {
+      const { srId, ids } = await payable();
+      const svc = h.app.get(BuylistService) as any;
+      const read = diferida();
+      const go = diferida();
+      const original = svc.monthCommittedGrossPaidCentsTx.bind(svc);
+      // Ese acumulado se lee DESPUÉS de sumar las líneas y ANTES del `UPDATE`: ahí se detiene el primer intento.
+      const spy = jest.spyOn(svc, 'monthCommittedGrossPaidCentsTx').mockImplementationOnce(async (...args: unknown[]) => {
+        read.abrir();
+        await go.promesa;
+        return original(...args);
+      });
+      try {
+        const paying = pay(srId, 2 * LINE).then((res) => res);
+        await read.promesa;
+        const rejected = await reject(ids[0]);
+        go.abrir();
+        const paid = await paying;
+        const o = await outcome(srId, ids[0]);
+        // eslint-disable-next-line no-console
+        console.log('S5 forzado (en proceso)', { pay: paid.status, reject: rejected.status, ...o });
+        expect(rejected.status).toBe(200);
+        expect(o.paidRejected).toBe(false);
+        expect(paid.status).toBe(409);
+        expect(errorOf(paid).code).toBe('PAYOUT_CHANGED');
+      } finally {
+        go.abrir();
+        spy.mockRestore();
+      }
+      await release([srId]);
+    }, 60_000);
   });
 });
