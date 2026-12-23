@@ -2077,6 +2077,20 @@ que traer esta rama).
   compuertas (queda 1 [PENDIENTE]: veredicto final de calidad).
   CORRIENDO AHORA (3): `seguridad-lead` EVIDENCIA (ac282eab099ce40b8, 55000-55999), `qa` EVIDENCIA
   (ab62533137b94fedb, con freno, 56000-56999) y `backend` SPEI-TTL-24 (ligero).**
+  **· 12:33 UTC del 23: (1) SPEI-TTL-24: `backend` corrigió TTL-Q1 (`24c5107b` solo pruebas + STATUS `f0ce7470`), verificado
+  y subido 12:32 UTC (CI de `f0ce7470` en curso). 12:33 UTC reanudadas las dos compuertas en micro-delta ligero: `qa`
+  (a44bad95bab3fd315; `scratchpad/qa-ttl24`, 58000-58999) y `seguridad-lead` (ac9d68b0ed87c5869; `scratchpad/sec-ttl24`,
+  57500-57999). Al aprobar: verificar sus STATUS, subir, CI verde (salvo DEP-1), cerrar `body_spei_ttl_24.md`.
+  (2) CI DE LA RAMA URGENTE (`b0dfd9bd`, medido 12:29 UTC): 46 verdes, 1 omitida, 2 en curso y 1 ROJA =
+  `measurement-e2e (on)`: es el intermitente `E2E-MED-LOAD` (6.ª vez; `measurement-on.spec.ts:768` (en), `page.goto`
+  60 s), NO lo causa el lote (solo backend). Bajé la grabación del navegador y la leí: evidencia nueva en la fila
+  `E2E-MED-LOAD` (la 4.ª navegación seguida, primer ancho ≥ sm, deja el DOCUMENTO sin terminar ⇒ el servidor de Next
+  no cierra la respuesta). DEP-1 ya NO sale rojo en esta rama (contiene la PR 210). Al subir los STATUS de las
+  compuertas habrá corrida nueva; si vuelve a salir este intermitente, UN re-run como máximo
+  (`gh api -X POST repos/…/actions/runs/<run_id>/rerun-failed-jobs`). PENDIENTE: encargar a `frontend` la causa raíz
+  del intermitente cuando la máquina quede libre.
+  CORRIENDO AHORA (4, dos de ellos ligeros): `seguridad-lead` EVIDENCIA, `qa` EVIDENCIA (con freno), `qa` y
+  `seguridad-lead` micro-delta SPEI-TTL-24.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
