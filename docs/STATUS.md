@@ -117,12 +117,14 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · §AJUSTE-LEGADO regla 0 construida; quedan 3 unitarias rojas que decide diseño · rama `claude/ajuste-legado`, sin push · NO publicable
-- Regla 0: `countingLineWhere`/`isCountingLine` (`sell-request-states.ts`); `recompute`, `pay-spei` (deriva y sella; sin línea `422`), `isPayable` y `OFFER_LINE_NULL`. Dobles viejos con precio por línea (`test/helpers/counting-lines-double.ts`).
-- Medido: unit 12019/12023; integración de pago 43 suites 1878/1878; `tsc` 0; lint 0; `ajuste-legado.e2e-spec.ts` 10/10.
-- **Rojas 3, `buylist.pay-spei-where-composition.spec.ts`** (B1 ventana, B1 mutación, §M5-V.8 assert 9): el total releído es `null`, así que no hay línea permitida; la regla 0 responde `422` antes del `updateMany` que esas pruebas inspeccionan (no sale dinero). Medido y revertido: con líneas por el total de la lectura vieja (40000) la suite da 17/17; el contrato §3 no lo permite hoy.
-- Roja ajena: `health.stripe-mode` 1 (mismo rojo con `src` de `8a03cac5`). STF-26 salió roja dos veces antes y verde en la última: intermitente, causa NO MEDIDA.
-- **Queda para el siguiente constructor:** reglas 1 a 7, AL-1 a AL-9, AL-11 y el `isPayable` `true` de AL-10. S1 sigue vivo. S2 por pantalla: NO MEDIDO (qa). Filas en la tienda con total y sin precios: NO MEDIDO.
+## Backend (backend) — 2026-12-23 · §AJUSTE-LEGADO: regla 9 construida; reglas 1-7 listas en parche, detenidas por pruebas existentes · rama `claude/ajuste-legado`, sin push · NO publicable
+- Commits: `2b084085` (las 3 de §3 + caso sin líneas), `e129d571` (regla 9). S5 antes: forzado 1/1 pagaba la línea rechazada, 30 a la vez 0/30; después: 0/30 y 0/2 forzados.
+- **ROJO commiteado:** `buylist-reject-items.e2e-spec.ts` BRJ-8 (a) y (b): su barrera espera a la aprobación en `SellRequestItem`; con la regla 9 espera antes en `SellRequest` (13/13 sin ella). La barrera colgada arrastra otras 3 de la suite y el resto de la corrida.
+- Medido en `e129d571`: unit 12024/12024; integración 52 suites 2136/2136 (sin reject-items, 8 aprobadas aparte); `tsc` 0; lint 0 (con `--max-old-space-size=6144`; sin él, sin memoria).
+- **Reglas 1-7:** NO commiteadas; parche (sesión) `/tmp/claude-0/s/336600705582/scratchpad/ajuste-legado-reglas-1a7.patch`. Con él: `ajuste-legado` 23/23, mutaciones 14/14; integración solo roja reject-items (la de arriba).
+- **Lo decide diseño (25 unitarias rojas con el parche):** `respond-guard` 10 (el doble no entiende `items.some`); `m5p` 5, `m5t` 2, `amount-cas` 2, `security` 1 (filas sin `offerSentAt`/`adjustmentSentAt`); `sweep.write-predicate` 3 y `closedat` 1 (cambia el `where` de reglas 5 y 7); `m5r` 1 (afirma que `adjust` sin recepción pasa: contrario a la regla 2). Cambio exacto de los dobles: NO MEDIDO.
+- Por ratificar: (1) `reject-items` y la decisión comparten un cuerpo (tx + `FOR UPDATE`), así el censo de `serializable-retry.guard` sigue en 37; (2) si el ajuste que entra a media operación cambia el importe, sale `409 PAYOUT_CHANGED` y el reintento del operador ya da `REVISION_PENDING` (leído).
+- NO MEDIDO: S2 por pantalla (qa); filas en la tienda con total y sin precios.
 
 ## Frontend (frontend) — 2026-12-23 · §M5-POR-PAGAR reglas 1-3 y 5-7 (MP-1..7, 9..11) · rama `claude/m5-por-pagar`, sin push · pendiente qa + seguridad-lead
 - `m5TabOf` (`M5View.tsx`) es la única decisión de pestaña: «Por pagar» ⇔ `isPayable === true` en estado vivo. Claves nuevas `admin.m5.payUnconfirmed` y `readyToPay`. El servidor falso ahora recalcula `approvedTotalCents` al decidir una carta.
