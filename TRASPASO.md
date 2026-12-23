@@ -894,6 +894,26 @@ que traer esta rama).
   · `measurement-e2e (on)` rojo en `claude/lectura2-b` `fddd1b40` (commit de SOLO dos `.md`): 5.º fallo de la clase (2) de
   `E2E-MED-LOAD`: `measurement-on.spec.ts:768` (es), `page.goto` agota 60 s; el gemelo en inglés pasó en 6.2 s (job
   158239567875). Sin re-run: la rama recibirá commits.**
+  **· 03:05 UTC del 23, §PISO-DECKS: ENMIENDA DEL CONTRATO COMMITEADA POR MÍ (`610389cd` en la copia `piso-decks`; anexo
+  10,955 B / 91 líneas, tope 11,264; `check-doc-size` rc=0; leí el diff entero; + 1 línea al final de `docs/DECISIONES.md`).
+  `arquitecto` a63ad50366c2fa59b RESOLVIÓ: F1 textos ratificados por referencia a sus claves (`admin.m2.curve.decksFloor.*`);
+  F2 con piso 0 no se muestra «Aplica a…» ni «Aún no se ha calculado…» (PD-11, cambio de `frontend`); B1 `lastGoodAt` se
+  reescribe como mucho cada hora (fusible desfasado ≤ 2 h; PD-5 = «dos syncs con < 1 h»); B2 LA FILA CONGELADA POR
+  §PRECIO-EVIDENCIA MANDA SOBRE LA REVERSA: escrita con piso sigue en `F` aunque el dial baje, la carta salga o se revierta la
+  PR, hasta descongelarse o tener precio a mano (PD-12; PREGUNTA NUEVA AL DUEÑO §9-4, por defecto sí: «Si apagas o bajas el
+  piso, unas pocas cartas cuyo acabado aún no está confirmado pueden seguir a MX$23 hasta que se confirme o les escribas un
+  precio. ¿Está bien?»); B3 límite aceptado `ORDEN-L` (el orden por precio y «la más barata» comparan `L`: una pieza hasta ~4 %
+  sobre el piso, ~MX$1, puede salir antes que una al piso; se cobra lo mostrado); B4 ratificado; B5 esperado: un pedido
+  pendiente reusado conserva su precio (tarjeta: 60 min que cada reintento renueva, SIN TOPE; SPEI hasta su plazo); B6 bitácora
+  `decks_meta.deck.curate|update` en el contrato; B7 sin texto. NO MEDIDO por él: cuántas filas quedan congeladas y cuánto
+  tardan; tope del reintento de invitado. DECIRLO EN LA PR: «cómo se revierte» NO es total (las congeladas se quedan en MX$23).
+  EN CURSO desde las 03:05 UTC: (1) `backend` NUEVO a69d30c54991b9eb8 en `piso-be` (adelantada por mí con `merge --ff-only` a
+  `610389cd`): SOLO la prueba de PD-12 con mutación y «exhibido = cobrado» (`/var/tmp/be-piso2-pg`); (2) `frontend`
+  a186fab643a9d6e74 REANUDADO en `piso-decks`: PD-11 + FASE PESADA (vitest completo, UNA `next build`, Playwright contra el
+  servidor real; `/var/tmp/fe-piso-pg`, puertos 56000-56999). Su fase 1 `52ea1451` pasó `frontend` y `frontend-e2e` en el CI
+  (03:04 UTC: 44 verdes + los 4 del aviso + 1 en curso). AL VOLVER LOS DOS: verificar, unir `claude/piso-be` en `piso-decks`,
+  subir, y compuertas `qa` ∥ `seguridad-lead` sobre la cabeza unida (diff `2c8fa0e1..HEAD`; zona `pricing`). Pesados ahora:
+  `backend` POOL-T1 (sigue; 12 archivos sin commitear a las 03:03) + `frontend` PISO; el de PD-12 es mediano.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
