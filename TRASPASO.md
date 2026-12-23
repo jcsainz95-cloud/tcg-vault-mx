@@ -2870,3 +2870,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   `devops` candado a65d9b488a160588e (copia `candado-g`), `arquitecto` lote E af9fa914b0cd3b9d9 (no cuenta). Lote E: `backend` terminó
   (`8a08e10c`, `32187554`, SUBIDO) y paró por 11 pruebas viejas. Carga 20:21 UTC: 2.95; disco 11 GB libres (85%): si baja de 8 GB, borrar
   `scratchpad/qa-deps` (2.4 GB) y `/var/tmp/qa-deps-pg`.
+- 20:25 UTC: lote E ratificado (`9c8aef8a`, SUBIDO). EN COLA por hueco (4 agentes vivos: ajustes, `qa` SPEI, `backend` L3, `devops` candado;
+  memoria disponible 8 GB, carga 3.1): `backend` NUEVO lote E (cambio mecánico de pruebas + modo en español; `be-lecte2`, 62500-62999).
+  DATO ÚTIL PARA EL DUEÑO: el encendido automático de «Precios con evidencia» no ocurre si él ya guardó un modo (`price-evidence.service.ts:760`).
