@@ -1426,6 +1426,14 @@ que traer esta rama).
   `frontend/`; `/var/tmp/be-l2b-pg`, puertos 57000-57999. AL VOLVER: verificar, subir ⇒ fase pesada del `frontend` (si la
   hay; reanudar a7a3e8432be438c6c) ⇒ `qa` + `seguridad-lead`.
   CORRIENDO AHORA (2 pesados): `qa` GEMELAS (ab499380c9689f3ba, desde 07:39 UTC) + `backend` LECTURA-2B.**
+  **· 08:28 UTC del 23, CHEQUEO DE RESPALDO n.º 3 de las PR #210 y #209 (`trig_01B7WrBE3KXW6geDWfhvtseb`, ya disparado):
+  VACÍO. Medido: #210 `4abe4da2` y #209 `6f8dddc3` abiertas, `mergeable_state: clean`, 0 comentarios, 0 comentarios de
+  revisión, 0 revisiones; `production` = `2c8fa0e1`; revisiones automáticas 100/100 en verde en la 1.ª página de cada una
+  (a las 07:15 UTC: 103/103). TRES VACÍOS SEGUIDOS ⇒ PARO: ⛔ NO SE REARMA EL CHEQUEO POR RELOJ. Suscripción a eventos de
+  las dos reconfirmada (08:28 UTC; `subscribe_pr_activity` es idempotente): cuando el dueño pulse el botón llega el evento y
+  sigo el plan (tras la 210: `unsubscribe`, cada rama lista fusiona `production`, abrir la PR de CI-PC37, borrar
+  `scratchpad/qa-deps` + `/var/tmp/qa-deps-pg` y la copia `deps-h1`; tras la 209: `unsubscribe` y M5-VIVAS). YA SE LE DIJO AL
+  DUEÑO UNA VEZ (no repetirlo).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
