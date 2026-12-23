@@ -845,7 +845,7 @@ else
     mkdir -p "$IMGDIR/$(dirname "$rel")"
     cp "$ROOT_DIR/$rel" "$IMGDIR/$rel"
     COPIADOS=$((COPIADOS+1))
-  done < <(grep -oE '^COPY --chown=[^ ]+ [^ ]+' "$ROOT_DIR/Dockerfile.backend" | awk '{print $3}' | grep -E '^(scripts|security)/')
+  done <<< "$(grep -oE '^COPY --chown=[^ ]+ [^ ]+' "$ROOT_DIR/Dockerfile.backend" | awk '{print $3}' | grep -E '^(scripts|security)/')"
 
   # (2) El entorno del contenedor, renderizado por el cliente de compose.
   ( cd "$ROOT_DIR" && env -i PATH="$PATH" HOME="$HOME" \
@@ -920,6 +920,25 @@ print('\n'.join('export %s=%s' % (k, shlex.quote('' if v is None else str(v))) f
       fi
     fi
   fi
+fi
+
+# --- CANDADO-G-INTERMITENTE: el candado no vuelve a usar `< <(…)` ------------
+# Con PID reciclado, bash 5.2 entrega al siguiente comando el código guardado de una
+# sustitución de procesos (rojo a ratos, o verde falso). El porqué está en la cabecera
+# del guion. Un solo `awk`, sin tubería. Se prueba también contra una copia plantada.
+usa_procsub() { awk '!/^[[:space:]]*#/ && /[<>]\(/ { f=1 } END { exit !f }' "$1"; }
+guion="$ROOT_DIR/scripts/check-secret-defaults.sh"
+plantado="$BASE/con-procsub.sh"
+{ cat "$guion"; printf 'while read -r x; do :; done < <(true)\n'; } > "$plantado"
+if usa_procsub "$guion"; then
+  bad "check-secret-defaults.sh usa sustitución de procesos: vuelve el rojo a ratos. Usa \`< fichero\` o \`<<< \"\$(…)\"\`."
+else
+  ok "el candado no usa sustitución de procesos (sin códigos de salida heredados por PID)."
+fi
+if usa_procsub "$plantado"; then
+  ok "copia con \`< <(true)\` plantado — se detecta."
+else
+  bad "copia con \`< <(true)\` plantado — NO se detecta: esta vigilancia está ciega."
 fi
 
 TOTAL=$((PASADAS+FALLOS))

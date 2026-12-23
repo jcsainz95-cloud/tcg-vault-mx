@@ -74,6 +74,13 @@
 # =============================================================================
 set -uo pipefail
 
+# ⛔ NADA de sustitución de procesos (`< <(…)`) en este guion (CANDADO-G-INTERMITENTE).
+# bash 5.2 guarda el código de salida de cada una junto a su PID; cuando la máquina
+# recicla ese PID (`pid_max` 32768), un `grep` posterior hereda el código VIEJO. Medido:
+# `grep -q` sin coincidencia devolviendo 0, y el bloque (G) dando por exigentes composes
+# sin ningún `:?` → rojo a ratos (y, al revés, podría dar un verde falso).
+# Se usa `< fichero` o `<<< "$(…)"`, que no dejan código guardado. Lo vigila el canario.
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [ "${1:-}" = "--root" ] && [ -n "${2:-}" ]; then
   ROOT_DIR="$(cd "$2" && pwd)"
@@ -260,7 +267,7 @@ for f in docker-compose*.yml; do
         nota "Formas admitidas: \`\${$var:?mensaje}\` (obligatoria) o \`\${$var:-}\` (vacío declarado)."
         A_MAL=$((A_MAL+1))
       fi
-    done < <(defaults_con_literal "$linea")
+    done <<< "$(defaults_con_literal "$linea")"
 
     # A.2 — `CLAVE: literal` (sin `${…}`): un secreto escrito a pelo.
     if [[ "$linea" =~ ^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*):[[:space:]]+(.+)$ ]]; then
@@ -282,7 +289,7 @@ for f in docker-compose*.yml; do
         A_MAL=$((A_MAL+1))
       fi
     fi
-  done < <(cat "$f")
+  done < "$f"
 done
 [ "$A_MAL" -eq 0 ] && ok "Ningún compose entrega un valor de secreto: todos exigen (\`:?\`) o declaran vacío."
 
@@ -317,7 +324,7 @@ for f in .github/workflows/*.yml .github/workflows/*.yaml; do
       nota "En CI usa \`./scripts/secrets-preflight.sh github-env >> \"\$GITHUB_ENV\"\`: aleatorio por corrida."
       B_MAL=$((B_MAL+1))
     fi
-  done < <(cat "$f")
+  done < "$f"
 done
 [ "$B_MAL" -eq 0 ] && ok "Ningún workflow escribe un secreto ni deja un respaldo literal."
 
@@ -326,7 +333,7 @@ done
 # =============================================================================
 printf '\n\033[1m(C) scripts/ y Dockerfile* — ni \`\${VAR:-literal}\` ni \`export VAR=literal\`\033[0m\n'
 C_MAL=0
-mapfile -t CFILES < <(ls scripts/*.sh security/scripts/*.sh Dockerfile* 2>/dev/null)
+mapfile -t CFILES <<< "$(ls scripts/*.sh security/scripts/*.sh Dockerfile* 2>/dev/null)"
 for f in "${CFILES[@]:-}"; do
   [ -f "$f" ] || continue
   es_autoreferente "$f" && continue
@@ -344,7 +351,7 @@ for f in "${CFILES[@]:-}"; do
         nota "Un arnés que se apaña con un secreto del repo es un arnés que prueba otra cosa."
         C_MAL=$((C_MAL+1))
       fi
-    done < <(defaults_con_literal "$linea")
+    done <<< "$(defaults_con_literal "$linea")"
 
     # `export VAR=literal` / `ENV VAR=literal` / `ARG VAR=literal`
     if [[ "$linea" =~ ^[[:space:]]*(export|ENV|ARG)[[:space:]]+([A-Za-z_][A-Za-z0-9_]*)=(.*)$ ]]; then
@@ -366,9 +373,9 @@ for f in "${CFILES[@]:-}"; do
           mal "$f:$n — \`$var=$val\` es un secreto escrito en el repo (sin \`export\` sigue siendo un valor publicado)."
           C_MAL=$((C_MAL+1))
         fi
-      done < <(asignaciones_peladas "$linea")
+      done <<< "$(asignaciones_peladas "$linea")"
     fi
-  done < <(cat "$f")
+  done < "$f"
 done
 [ "$C_MAL" -eq 0 ] && ok "Ningún script ni Dockerfile lleva un secreto escrito."
 
@@ -377,7 +384,7 @@ done
 # =============================================================================
 printf '\n\033[1m(C-bis) Ninguna URL versionada lleva \`usuario:contrasena@\` escrito\033[0m\n'
 CB_MAL=0
-mapfile -t UFILES < <(ls docker-compose*.yml scripts/*.sh security/scripts/*.sh Dockerfile* .env.example 2>/dev/null; ls .github/workflows/*.yml 2>/dev/null)
+mapfile -t UFILES <<< "$(ls docker-compose*.yml scripts/*.sh security/scripts/*.sh Dockerfile* .env.example 2>/dev/null; ls .github/workflows/*.yml 2>/dev/null)"
 for f in "${UFILES[@]:-}"; do
   [ -f "$f" ] || continue
   es_autoreferente "$f" && continue
@@ -396,7 +403,7 @@ for f in "${UFILES[@]:-}"; do
       nota "Interpola: \`postgresql://usuario:\${SU_PASSWORD}@host/base\`."
       CB_MAL=$((CB_MAL+1))
     fi
-  done < <(cat "$f")
+  done < "$f"
 done
 [ "$CB_MAL" -eq 0 ] && ok "Ninguna URL versionada lleva credenciales dentro."
 
@@ -433,9 +440,9 @@ fi
 printf '\n\033[1m(D.2) Ningún .env.* versionado (salvo .env.example) lleva un secreto\033[0m\n'
 D2_MAL=0; D2_VISTOS=0
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  mapfile -t ENVFILES < <(git ls-files -z '.env*' '*/.env*' 2>/dev/null | tr '\0' '\n' | grep -v node_modules || true)
+  mapfile -t ENVFILES <<< "$(git ls-files -z '.env*' '*/.env*' 2>/dev/null | tr '\0' '\n' | grep -v node_modules || true)"
 else
-  mapfile -t ENVFILES < <(find . -maxdepth 3 -name '.env*' -type f -not -path '*/node_modules/*' -not -path './.git/*' 2>/dev/null | sed 's|^\./||' || true)
+  mapfile -t ENVFILES <<< "$(find . -maxdepth 3 -name '.env*' -type f -not -path '*/node_modules/*' -not -path './.git/*' 2>/dev/null | sed 's|^\./||' || true)"
 fi
 for f in "${ENVFILES[@]:-}"; do
   [ -n "$f" ] && [ -f "$f" ] || continue
@@ -509,7 +516,7 @@ if [ "${#COMPOSES_EXIGENTES[@]}" -eq 0 ]; then
   mal "Ningún compose exige secretos con \`:?\`: o se revirtió el arreglo, o este bloque perdió su blanco."
   G_MAL=1
 else
-  mapfile -t GFILES < <(ls .github/workflows/*.yml scripts/*.sh security/scripts/*.sh 2>/dev/null)
+  mapfile -t GFILES <<< "$(ls .github/workflows/*.yml scripts/*.sh security/scripts/*.sh 2>/dev/null)"
   for f in "${GFILES[@]:-}"; do
     [ -f "$f" ] || continue
     es_autoreferente "$f" && continue
@@ -546,7 +553,7 @@ else
           [ "$ce" = "$objetivo" ] && LEVANTA=1
         done
       fi
-    done < <(cat "$f")
+    done < "$f"
     [ "$LEVANTA" -eq 1 ] || continue
     G_VISTOS=$((G_VISTOS+1))
     if grep -qE 'secrets-preflight\.sh|webhook-secret-preflight\.sh' "$f"; then
@@ -583,10 +590,10 @@ printf '\n\033[1m(F) Inventario: literales de secreto en código de otros dueño
 F_MAL=0; F_VISTOS=0
 hash_de() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  mapfile -t FFILES < <(git ls-files 'backend/**/*.ts' 'frontend/**/*.ts' 'backend/**/*.js' 2>/dev/null | grep -v node_modules || true)
+  mapfile -t FFILES <<< "$(git ls-files 'backend/**/*.ts' 'frontend/**/*.ts' 'backend/**/*.js' 2>/dev/null | grep -v node_modules || true)"
 else
   # Copia sin git (el canario). Mismo blanco, otra forma de enumerarlo.
-  mapfile -t FFILES < <(find backend frontend -type f \( -name '*.ts' -o -name '*.js' \) -not -path '*/node_modules/*' 2>/dev/null || true)
+  mapfile -t FFILES <<< "$(find backend frontend -type f \( -name '*.ts' -o -name '*.js' \) -not -path '*/node_modules/*' 2>/dev/null || true)"
 fi
 for f in "${FFILES[@]:-}"; do
   [ -f "$f" ] || continue
@@ -613,7 +620,7 @@ for f in "${FFILES[@]:-}"; do
       nota "(./scripts/gen-published-secrets-manifest.sh) y enruta el borrado del literal a $dueno."
       F_MAL=$((F_MAL+1))
     fi
-  done < <(grep -nE "(\|\||\?\?)[[:space:]]*['\"]" "$f" 2>/dev/null || true)
+  done <<< "$(grep -nE "(\|\||\?\?)[[:space:]]*['\"]" "$f" 2>/dev/null || true)"
 done
 if [ "$F_VISTOS" -eq 0 ]; then
   ok "No queda ningún respaldo literal de secreto en backend/ ni frontend/."
@@ -653,9 +660,9 @@ h_excluido() {
 }
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   # `-co --exclude-standard`: lo versionado Y lo nuevo sin ignorar (se caza antes del commit).
-  mapfile -t HFILES < <(git ls-files -co --exclude-standard 2>/dev/null | grep -v '/node_modules/' || true)
+  mapfile -t HFILES <<< "$(git ls-files -co --exclude-standard 2>/dev/null | grep -v '/node_modules/' || true)"
 else
-  mapfile -t HFILES < <(find . -type f -not -path '*/node_modules/*' -not -path './.git/*' 2>/dev/null | sed 's|^\./||' || true)
+  mapfile -t HFILES <<< "$(find . -type f -not -path '*/node_modules/*' -not -path './.git/*' 2>/dev/null | sed 's|^\./||' || true)"
 fi
 HMIRAR=()
 for f in "${HFILES[@]:-}"; do
@@ -677,7 +684,7 @@ while IFS=: read -r f n val; do
     nota "Si es ficción, que se delate: menos de 24 caracteres tras el prefijo, o \`…\`/\`<…>\`."
   fi
   H_MAL=$((H_MAL+1))
-done < <( [ "$H_MIRADOS" -gt 0 ] && printf '%s\0' "${HMIRAR[@]}" | xargs -0 grep -IHonE "$RE_STRIPE_LIVE" 2>/dev/null || true )
+done <<< "$([ "$H_MIRADOS" -gt 0 ] && printf '%s\0' "${HMIRAR[@]}" | xargs -0 grep -IHonE "$RE_STRIPE_LIVE" 2>/dev/null || true)"
 if [ "$H_MIRADOS" -eq 0 ]; then
   mal "El bloque (H) no miró ningún fichero: se quedó sin blanco."
 elif [ "$H_MAL" -eq 0 ]; then

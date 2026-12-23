@@ -53,6 +53,10 @@
   el entorno). **IP:** `req.ip` = salida de Vercel ⇒ el tope 10 fallos/10 min es compartido con el conector (el de 120/h es por token).
 - **Dependencias** (SC-5, 2026-12-02): next/eslint-config-next 15.5.29; `qs` override `~6.16.2`. `npm audit --omit=dev`: front
   1→0, back 4→2. Queda `@nestjs/core` ≤11.1.17 (GHSA-36xv-jgw5-4q75): solo se arregla en 11.1.18+, mayor (hoy 10.4.22) ⇒ arquitecto.
+- **CANDADO-G-INTERMITENTE** (2026-12-23, `check-secret-defaults.sh`): causa = bash 5.2.21 guarda el código de salida de cada `< <(…)` y, al reciclarse el PID
+  (`pid_max` 32768 aquí), un `grep` posterior lo hereda (rojo a ratos o VERDE FALSO). Quitadas las 19 (+1 del canario); el canario (85/85) vigila que no vuelvan.
+  Antes 5/18 rojos; después 0/12 (+0/4 con `pid_max` 400). ABIERTO BAJO (devops, 2027-01-31): otros guiones de `scripts/`/`security/` usan `< <(…)` (entre ellos
+  `check-stripe-webhook-failclosed.sh` y `check-skydropx-spend-lock.sh`, 6 líneas cada uno); si les afecta: NO MEDIDO.
 
 - **§SEGURO-DIN medición (2026-12-20)**: `run-prod-probe.sh run --only M-SD` (nuevo; solo cotiza, lista blanca intacta; `test` 7/7). 78 peticiones, `balanceUnchanged:true`, rc 0. Curva = 1 % del valor hasta 5,000; desde 5,500 1 % + 70 (no plana; 10,000 → 170; 25,000 → 320); acepta no redondos, <2,500 y >10,000. Tabla y respuestas M-SD-1..7 en `docs/specs/SEGURO_DIN_CURVA_MEDIDA.md`. NO MEDIDO: reutilización a +15/+60 min.
 ## Seguridad — hallazgos ABIERTOS (seguridad-lead) — §BOVEDA-DIRECCION sha `c730924c`: seguridad APROBADO (0 críticos/altos/medios) · calidad APROBADO CON OBSERVACIONES (solo bajos; BD-Q1 cerrado); §PARSE5 sha `7bbeac1b`: seguridad APROBADO (0 críticos/altos/medios) · calidad APROBADO CON OBSERVACIONES; §PROMO-NOMBRE sha `dbd7c73c`: seguridad APROBADO (0 críticos/altos/medios) · calidad APROBADO CON OBSERVACIONES; previos vigentes: §BURBUJAS 973209fa (APROBADO / CON OBSERVACIONES), §SEGURO-DIN (1 medio SD-S1)
