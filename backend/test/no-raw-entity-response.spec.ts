@@ -9,6 +9,7 @@ import { SettingsService } from '../src/modules/settings/settings.service';
 import { UsersService } from '../src/modules/users/users.service';
 import { PiiCryptoService } from '../src/common/crypto/pii-crypto.service';
 import { UploadsService } from '../src/modules/uploads/uploads.service';
+import { aggregateOfApprovedLines } from './helpers/counting-lines-double';
 
 /**
  * v2.1.9 · S49-M1 / R1 / R4 — **ningún endpoint devuelve una entidad Prisma cruda.**
@@ -89,6 +90,7 @@ function buildBuylist(row: Record<string, unknown>) {
     sellRequestItem: {
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       findMany: jest.fn().mockResolvedValue([]),
+      aggregate: aggregateOfApprovedLines(() => sellRequestRow().approvedTotalCents),
     },
     $transaction: jest.fn(async (cb: any) => cb(prisma)),
   };

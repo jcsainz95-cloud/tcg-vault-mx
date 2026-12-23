@@ -14,6 +14,7 @@ import {
   clavesPlanas,
   matchesWhere,
 } from './helpers/prisma-where';
+import { aggregateOfApprovedLines } from './helpers/counting-lines-double';
 
 /**
  * `buylist.pay-spei-where-composition.spec.ts` — **v1.61.1 · `B1`: EL `where` QUE DE VERDAD SE LE
@@ -116,10 +117,7 @@ function harness(row: Row, opts: { staleFirstRead?: Row } = {}) {
     sellRequestItem: {
       updateMany: jest.fn(async () => ({ count: 0 })),
       findMany: jest.fn(async () => []),
-      aggregate: jest.fn(async () => ({
-        _sum: { approvedPriceCents: null },
-        _count: { approvedPriceCents: 0 },
-      })),
+      aggregate: aggregateOfApprovedLines(() => state.approvedTotalCents),
     },
     kycProfile: { findUnique: jest.fn(async () => null) },
   };
