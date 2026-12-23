@@ -1229,3 +1229,32 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Fuente única (`sell-request-states.ts`).** Manda para «ajuste sin responder» (memoria, `where` y negado) en pestaña, pago, barrido y respuesta, y `payableWhere()` delega en él. `payableUnpaidWhere` repite en forma `where` la regla «todo lo comprado tiene veredicto» de `pendingBuyDecisionItemIds`; si divergen manda la de memoria (AL-11 cruza las dos). No es la pestaña «Por pagar», que además exige línea que cuente, a propósito.
 - **NO MEDIDO.** En el barrido, una línea resuelta en el mismo instante en que vence el plazo de 7 días podría no verse en el `where` de relación; no es peor que hoy.
 
+## §EVIDENCIA-FALLA · Evidencia ilegible y empate (2026-12-23; EVM-S1/S2; contrato `API_CONTRACT_EVIDENCIA_FALLA.md`, PE-16..23; sin migración)
+- **Compra cerrada, venta abierta.** Ilegible con `on` ⇒ no se ofrece precio de compra (dinero que sale y no vuelve); la venta sigue con la fila o la referencia guardada, porque cerrar ahí tumbaría catálogo y pago. «Fila» = fila vigente. Residual aceptado: sin fila vigente se cobra la referencia guardada; con `listado` nunca es menor que con evidencia, con `alto` una `sin_respaldo` puede salir al mid (más barata). Cerrar la venta se descartó: con la fórmula desactualizada sería todo el catálogo.
+- **Bounty apagado, precio a mano no** (PE-16): con referencia `null` el bounty pierde su tope de mercado; el monto a mano es absoluto con o sin evidencia. `sospechosa` sin ancla sigue como hoy (bounty entero, HECHOS «sin mercado»): se pregunta, no se cambia.
+- **Reintento cada hora, no cada tic** (PE-19): mismo estado `failed`, sin estado nuevo; 96 reescrituras completas al día no aportan.
+- **Escritor** (PE-18): no se pide escribir en una transacción abortada ni savepoints; `off`/`shadow` quedan como hoy.
+- **Desempate:** se quitó `cardProductId` (no observable).
+- **Filas aparte, leídas y NO MEDIDAS:** `versions[]` de liga/patrón sin ancla de compra, y se congelan en la solicitud (`buylist.service.ts:2773`); las piezas congeladas cuentan como `skippedCount` (`listing-price.service.ts:776`), así que `formulaTick` (`:1079`) no escribiría la versión de fórmula mientras exista una, con evidencia legible.
+- **El escritor entra en el lote** (PE-18) aunque seguridad no lo listó: si escribe el market al fallar la lectura, la «referencia guardada» deja de ser segura.
+- **El candado no se salta ni libera** (PE-20). Se descartó usar el factor 1.5 para todas las cartas: abriría casos en masa.
+- **Sin correo** (PE-21): el lote no agrega textos; quedan registro, bitácora y corrida `failed`.
+- **Empate** (PE-22): orden total por campos y, al final, `cardProductId`; el congelado se decide sobre todas las filas, para que ganar el ancla de compra no descongele una pieza.
+
+### §EVIDENCIA-FALLA, ratificación (2026-12-23)
+- **Escritor con `tx` abortada: sin `warn` propio; el código queda.** Con la relectura fallida no se conoce el modo, y la lectura de evidencia ocurre también con `off`/`shadow` (`price-evidence-writer.ts:33`): avisar ahí contradiría PE-23. El error original se relanza. El `warn` de A28 para el escritor se exige solo con la `tx` sana (A25a); A25b no exige señal.
+- **Freno de PE-19 compartido por cualquier disparador: ratificado.** Es «la última corrida con ese error». Reparada la tabla no nacen más corridas con ese error, así que la espera de `dailyTick`/`formulaTick` no pasa de 60 min.
+- **Fuera de este lote, a lote aparte:** (a) `formulaTick` con piezas congeladas: medido por el constructor 4/4 `partial`, versión sin escribir y pieza con fila 40,000 exhibida a 22,400 centavos (sustituye el «NO MEDIDAS» de arriba para este punto; es dinero, va primero); (b) `versions[]` y `/buylist/bounties` sin evidencia ni PE-16; (c) freno de costo con mercado sin ancla durante la falla, **NO MEDIDO**.
+
+### §EVIDENCIA-FALLA, segunda ratificación: QA-EF1 y QA-EF2/EVF-S1 (2026-12-23; en este lote)
+- **Solo el precio de VENTA fijo saca de «conservada»** (PE-19). Bounty y compra no fijan venta. Vale también con evidencia legible (una sola definición); ahí suma piezas al defecto de `formulaTick` hasta L3, que ya impide «Activa».
+- **Durante la falla no se persiste precio de raw sin precio fijo**, en vez de escribir y recalcular al reparar: eso pedía detectar la reparación y una corrida más; sin fila, el lector se corrige solo. Lote sin publicar: no hay filas que migrar.
+- **`alto`: no se deja pendiente.** Apagaría la venta de toda raw sin fila; queda el residual de PE-17, acotado a la duración de la falla.
+- **`missing_row` con el freno de 60 min** (A26d): sin él, cada visita a una raw sin fila creaba una corrida `failed`. Se frena por la última corrida fallida y no por la marca del lector: el cobro no la tiene y no cubre que falle solo `frozenOwnKeys`. Costo: tras reparar el precio se ve bien al instante, pero la fila llega hasta 60 min después.
+- **Residuales, NO MEDIDOS:** visitas simultáneas pueden dejar una corrida más en cola; una raw con `sellOverrideCents` y sin fila espera lo mismo (su precio en vivo es el fijo); un precio a mano retirado durante la falla deja su fila hasta la corrida posterior a la reparación.
+
+### §EVIDENCIA-FALLA, lo resuelto por el constructor en `3ec59c63` (2026-12-23)
+- **Freno de `missing_row` al vaciar la cola: ratificado** (PE-19 corregido). La petición no consulta nada, cubre lector y cobro en un solo sitio y filtra también lo encolado mientras corría la primera corrida fallida (ya no vale el residual de las visitas simultáneas). Lo descartado lo reencola la visita siguiente.
+- **Override de venta solo en inglés sin liga y > 0: ratificado.** Es lo que lee el precio (`sale-decision.service.ts:380-384,659-661`; `common/money.ts:227`): una pieza en español o de liga no usa ese override, su precio depende de la evidencia y se conserva.
+- **Ajuste de A26: ratificado** (la fila que esperaba ya no nace, A26c). Fijar a mano la versión de fórmula en esas pruebas es provisional hasta L3, que lo retira.
+- **L3:** R1 toma `hasFixedSalePrice`, las citas de línea se actualizan a `3ec59c63` y A31 pide retirar la versión fijada a mano.
