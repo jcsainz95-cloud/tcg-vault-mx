@@ -130,13 +130,16 @@
 - NO MEDIDO: servidor real, lector de pantalla (incl. si anuncia dos veces el aviso: `role="alert"` + foco), Safari/Firefox, Playwright de la suite tras la corrección. Abierto fuera de lote: SPEI-PANTALLA y BD-Q2.
 - §BURBUJAS pasada 2: sin cambios; pendiente del gate qa + seguridad-lead.
 
-- **E2E-MED-LOAD: instrumentado, causa SIN encontrar** (2026-12-23, rama `claude/e2e-med-load`, sin push; NO es arreglo). Solo modo
-  `on`: `scripts/mkt-server-diag/hook.cjs` (por `NODE_OPTIONS`, activo solo en `next start`) registra conexiones, peticiones sin query y
-  latido; `watch.cjs` fotografía el atasco EN VIVO (petición > 20 s, latido > 10 s o silencio > 20 s: `ss`/`/proc`/informe de Node filtrado).
-  Si el paso falla sube `server-diag-measurement-on` (puerta `check-mkt-diag-artifact.sh`); en verde se borra. Canario
-  `mkt-server-diag-canary.sh` 29/29 (Node 22 y 24). Local: 39/39; con `kill -STOP` 1 roja/38 y 5 fotos; suma de pruebas sin 117/130 s, con
-  125/124 s (2 corridas por lado). Lectura: petición sin `req` = no llegó al servidor (H2); `req` sin `fin` = colgada dentro (H3 si además
-  para el latido); `conn-cerrada`/`clientError` junto al atasco = H1. **NO MEDIDO:** en Actions (runner con `ss`), cuelgue real.
+- **E2E-MED-LOAD: instrumentado, causa SIN encontrar** (2026-12-23, rama `claude/e2e-med-load`; NO es arreglo). CI de `d039c3ae`
+  medido: 48 verdes, 1 omitido, 2 rojos (`stripe-webhook-failclosed` por el manifiesto de literales + `ci-ok`); `measurement-e2e (on)`
+  39 passed. Lo que sigue (corrección de EML-S1/S2/C1/C2 y de ese rojo) está en local, **sin push**: `hook.cjs` añade bytes por socket
+  y salientes (`fetch`/`http`: inicio, enviada, cabeceras, fin/error) y recorta rutas; `ss` de los dos puertos; el guion solo borra
+  carpetas suyas y dice «N peticiones, M salientes, F fotos»; canario 73/73 (Node 22 y 24), 18 mutantes en rojo; `check-secret-defaults.sh`
+  rc 0 en la 2.ª corrida (la 1.ª, bajo carga, marcó `dast-selftest.sh`, no tocado: 1/2, sin investigar). Local: 39/39, 6060 peticiones,
+  90 salientes, 0 fotos, suma de pruebas 137,6 s (1 corrida, carga ajena no controlada: costo NO CONCLUIDO; antes 117/130 sin, 125/124 con).
+  En mocks la SSR de `/catalog` NO llama al stub (`api.ts:561`): si el documento se cuelga, los salientes pueden salir vacíos. EML-S1
+  abierto: secretos < 6 caracteres, sin forma conocida fuera del entorno, variables con otro nombre, hex/troceado, secreto corto en la ruta.
+  **NO MEDIDO:** esta versión en Actions, la rama `ss` sobre el runner, un cuelgue real.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
