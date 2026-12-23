@@ -7,7 +7,7 @@ Tope 2027-01-05. Encender es del dueño. Completa `SPEI_PANTALLA` §2.5 y §6, `
 | 1 | L1 vencido sin barrer | backend | Pone la guarda de correo que L3 usa |
 | 2 | L2 saldo fuera de la transacción | backend | El más delicado; no depende de L1 |
 | 3 | L3 reintento del correo y SA-Q2 | backend | Después de L1 |
-| aparte | L4 bóveda sin pago | frontend | En paralelo |
+| aparte | L4 bóveda sin pago y texto del 409 | frontend | En paralelo |
 | aparte | L5 barra a 360 px | frontend | En paralelo; puede nacer de `production` |
 
 L1–L3 tocan `spei.service.ts`: se construyen en serie. Se publica de uno en uno.
@@ -72,6 +72,7 @@ Hoy `OrderShipmentBlock.tsx:41-53` dice «En tu bóveda» (`es.json:1614`) con s
 En `pending` y `failed` tampoco se pintan `order-vault-status` ni `order-vault-pieces`.
 - E1 Cada fila, es/en: fuera de `settled`, 0 «En tu bóveda»/«In your vault». Quitar la condición de `status`.
 - E2 `settled` (también con reembolso parcial) sin cambio. Ocultar el bloque siempre.
+- E3 `error.ORDER_SUPERSEDED` (es/en) deja de decir «Tu carrito cambió»: textos en `DECISIONES` (SPEI-ANTES L1, ratificación). Volver al viejo ⇒ rojo.
 ## 5. L5 — Barra de pago a 360 px (`PAGO-BARRA-360-SPEI`)
 Solo acomodo: **directo a `frontend`**, sin regla de contrato (`CheckoutPayBar.tsx:194-231`).
 - F1 360 px, es, transferencia, invitado y cuenta: total entero (`scrollWidth ≤ clientWidth`), sin cruzarse con la caja del botón ni scroll horizontal; en inglés y a 390, sin recortes. Rojo antes del arreglo; quitarlo lo devuelve a rojo.
