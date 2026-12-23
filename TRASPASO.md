@@ -2834,3 +2834,8 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 18:57 UTC: PR 214: CI terminado (95 verdes de 103; 8 rojas = solo DEP-1), cuerpo actualizado y enviado; `unstable` hasta que
   se publique la 210. 210, 211 y 213 siguen `open` y `clean`; `production` = `8151cd05`. Sin más chequeos programados para la 214
   (quedan los de las 22:15 y 00:10 UTC sobre «Precios con evidencia»). Corriendo (3): `backend` SPEI, `backend` L3, `backend` ajustes.
+- 18:58 UTC: LECCIÓN DE MEDICIÓN: en esta máquina NO están `ss` ni `netstat` (medido con `command -v`); mis comprobaciones de
+  «puertos limpios» hechas con `ss … 2>/dev/null` desde las 18:18 UTC salían en 0 SIN medir nada. Lo que sí probaba la limpieza era
+  la carpeta de datos borrada (`ls -d /var/tmp/<nombre>-pg`). Desde ahora los puertos se miden con `python3` leyendo
+  `/proc/net/tcp` (estado `0A`), y los Postgres vivos con `ps -eo args` buscando `-D /var/tmp/…`. Medido 18:58 UTC: en escucha
+  60010 y 60020 (L3), 62111 y 62222 (ajustes), 63110 y 63111 (SPEI); 61000-61499 libre.
