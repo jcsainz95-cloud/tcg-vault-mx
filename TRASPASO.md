@@ -2702,3 +2702,10 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   CORRIENDO AHORA: `backend` SPEI-ANTES L1 a8c5dc77501ac0368 y `backend` L2 segunda vuelta ad88d34536c31a790 (pesados), `backend` L5
   a3ca530c5599ef549 (con freno), `arquitecto` M5-POR-PAGAR a702986ffe9f7decf (no cuenta). SIGUIENTE HUECO PESADO: compuertas de SPEI L1
   (una pesada y otra con freno) y, al cerrar la segunda vuelta de L2, sus dos compuertas ANTES que nada.
+
+- **16:19 UTC 12-23 — CONTRATO M5-POR-PAGAR `b8167ae7`** (copia `.claude/worktrees/m5-por-pagar`, rama `claude/m5-por-pagar` desde `8edea56a`,
+  subida; arquitecto a702986ffe9f7decf ≈133k). Le devolví S2/S3 (supuestos sobre datos reales, no medibles) y los cerró con regla: el
+  `isPayable` publicado exige sin `paidAt`, sin `closedAt` y sin ajuste sin responder. Sin construir (falta hueco): `backend` ∥ `frontend`.
+  Fila nueva `AJUSTE-LEGADO-SIN-RESPONDER` (NO MEDIDO): el pago no mira un ajuste vivo y el barrido de 7 días rechaza por `adjustmentSentAt`
+  solo; se mide en la compuerta de seguridad de M5-POR-PAGAR.
+  En la copia `spei-antes` ya hay commits del constructor (`9209f2ff` código, `d0dbad3a` STATUS); su informe aún no llega.
