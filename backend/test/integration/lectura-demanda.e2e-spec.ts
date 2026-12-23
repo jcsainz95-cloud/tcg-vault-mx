@@ -9,6 +9,9 @@ import { join } from 'path';
 import { Logger } from '@nestjs/common';
 import { createWshWorld, type WshCard, type WshWorld } from './helpers/wishlist-db';
 import { toMexicoCityDateKey } from '../../src/common/business-days';
+import { MarketingSearchMissService } from '../../src/modules/marketing/marketing-search-miss.service';
+import { MarketingSearchVocabulary } from '../../src/modules/marketing/marketing-search-vocabulary';
+import { DemandMatchService } from '../../src/modules/demand/demand-match.service';
 import { ListingPriceService } from '../../src/modules/pricing/listing-price.service';
 import { CatalogService } from '../../src/modules/catalog/catalog.service';
 import { WishlistDemandService } from '../../src/modules/wishlist/wishlist-demand.service';
@@ -27,6 +30,10 @@ const TERM_COVERED = `zzcentinela-cubierta${L}`;
 const TERM_POKE = `mewzz${L}`;
 const POKE_NAME = `Mewzz${L}`;
 const SENTINEL = /zzcentinela/i;
+/** Especie inventada y la errata que un cliente «teclea» (una letra de más, como «gengarr»). */
+const SPECIES = `Gengar${L}`;
+const TYPED = `gengar${L}r`;
+const NOBODY = `Nadie${L}`;
 let ipSeq = 0;
 const freshIp = () => `198.51.${140 + Math.floor(ipSeq / 250)}.${(ipSeq++ % 250) + 1}`;
 
@@ -123,6 +130,8 @@ describe('E2E — §LECTURA-2 lote C: demanda', () => {
     await mkCard(`Zzcentinela huerfana${L} voz`);
     await mkCard(`${POKE_NAME} V`);
     await mkCard(`${POKE_NAME} VMAX`);
+    await mkCard(`${SPECIES} V`);
+    await mkCard(`${SPECIES} VMAX`);
     await w.h.prisma.marketingApiToken.updateMany({ where: { scope: 'finance-reader', revokedAt: null }, data: { revokedAt: new Date() } });
     const r = await w.h.api('POST', '/admin/lectura/tokens', { token: w.adminToken, json: { label: 'e2e demanda' } });
     expect(r.status).toBe(201);
@@ -253,7 +262,19 @@ describe('E2E — §LECTURA-2 lote C: demanda', () => {
     expect((await ok()).fuentes.ultimoCruce).toBe('2026-01-02T03:04:05.000Z');
   });
 
-  it('C-3: los términos centinela (sin carta y cubierto) no salen en REST, MCP, errores, logs ni auditoría; claves ≡ lectura-keys.json', async () => {
+  it('C-3: los términos centinela (sin carta y cubierto) y la errata cruzada no salen en REST, MCP, errores, logs ni auditoría; claves ≡ lectura-keys.json', async () => {
+    // La errata: un término que `demand-match` cruza por parecido con la especie del catálogo (5 personas, 2 días: califica para el cruce).
+    // El filtro de vocabulario la descartaría al leer; se le deja pasar para medir el cruce por parecido.
+    const vocabulary = w.h.app.get(MarketingSearchVocabulary);
+    const allows = vocabulary.allows.bind(vocabulary);
+    const vocab = jest.spyOn(vocabulary, 'allows').mockImplementation(async (t: string, now?: number) => t === TYPED || allows(t, now));
+    await seedTerm(TYPED, [3, 2]);
+    await w.h.app.get(DemandMatchService).run();
+    expect(await w.h.prisma.demandTermMatch.findUniqueOrThrow({ where: { termNormalized: TYPED }, select: { status: true, matchedName: true } })).toEqual({ status: 'pokemon', matchedName: SPECIES });
+    // Un nombre guardado que hoy ninguna carta contiene.
+    await w.h.prisma.demandTermMatch.create({ data: { termNormalized: `viejo${L}`, status: 'pokemon', matchedName: NOBODY, matchedAt: new Date() } });
+    await seedTerm(`viejo${L}`, [9, 9]);
+    // Después del cruce: el término sin carta se siembra cuando `demand-match` ya corrió (si no, lo ligaría a la carta del vocabulario).
     await seedWorld();
     // Control: el panel SÍ ve los dos textos (si no, la prueba no mediría nada).
     expect(JSON.stringify(await panel('?limit=200'))).toContain(TERM_LOOSE);
@@ -281,11 +302,25 @@ describe('E2E — §LECTURA-2 lote C: demanda', () => {
       texts.push(both.text);
     } finally {
       spies.forEach((s) => s.mockRestore());
+      vocab.mockRestore();
     }
+    const after = await (async () => {
+      const v = jest.spyOn(vocabulary, 'allows').mockImplementation(async (t: string, now?: number) => t === TYPED || allows(t, now));
+      try {
+        return await ok('limit=200');
+      } finally {
+        v.mockRestore();
+      }
+    })();
+    expect(after.filas.find((f) => f.nombre === SPECIES)).toMatchObject({ tipo: 'pokemon', cardId: null, personas: 5 });
+    expect(after.filas.map((f) => f.nombre)).not.toContain(NOBODY);
     const audit = await w.h.prisma.auditLog.findMany({ where: { action: 'lectura.read', entityId: tokenIds[0] } });
     expect(audit.length).toBeGreaterThan(0);
     expect(logged.length).toBeGreaterThan(0); // control: la captura de logs sí ve algo
-    for (const t of [...texts, ...logged, JSON.stringify(audit)]) expect(t).not.toMatch(SENTINEL);
+    for (const t of [...texts, ...logged, JSON.stringify(audit), JSON.stringify(after)]) {
+      expect(t).not.toMatch(SENTINEL);
+      expect(t.toLowerCase()).not.toContain(TYPED);
+    }
 
     const out = await ok('limit=200');
     expect([...keyPaths(out)].sort()).toEqual(JSON.parse(readFileSync(KEYS_FIXTURE, 'utf8')).demanda);
@@ -334,6 +369,14 @@ describe('E2E — §LECTURA-2 lote C: demanda', () => {
     wl.mockRestore();
     expect([noWish.fuentes.deseos, noWish.fuentes.busquedas, noWish.terminosSinCarta]).toEqual(['error', 'ok', 1]);
     expect(row(noWish, s.both)).toMatchObject({ deseos: null, personas: 5, preciosCalculados: false, mercadoCents: null, compraHoyCents: null });
+    // La lectura de términos falla DESPUÉS de las búsquedas por carta: lo leído (> 0) se emite como mínimo; los ceros son `null`.
+    const terms = jest.spyOn(w.h.app.get(MarketingSearchMissService), 'readAllForDemand').mockResolvedValueOnce(null);
+    const partial = await ok('limit=200');
+    terms.mockRestore();
+    expect([partial.fuentes.busquedas, partial.terminosSinCarta]).toEqual(['error', null]);
+    expect(row(partial, s.both)).toMatchObject({ deseos: 2, personas: 5, diasConDosOMas: 2 });
+    expect(row(partial, s.searchOnly)).toMatchObject({ personas: 1, diasConDosOMas: null });
+    expect(row(partial, s.wishOnly)).toMatchObject({ personas: null, diasConDosOMas: null });
     // Fuente en `ok`: el 0 es medido.
     expect(row(await ok('limit=200'), s.searchOnly)).toMatchObject({ deseos: 0, personas: 1, diasConDosOMas: 0 });
 

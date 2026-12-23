@@ -48,7 +48,9 @@ describe('§LECTURA-MCP · despachador JSON-RPC', () => {
     const init = await handleMcpMessage(msg('initialize', { protocolVersion: '2025-06-18' }), deps);
     expect(init.status === 200 && (init.body.result as { instructions: string }).instructions).toContain('`demanda`');
     const desc = toolList().find((t) => t.name === 'demanda')?.description ?? '';
-    for (const s of ['solo lo agotado', '`personas`', '`null` no es 0', 'una fuente caída no es cero', 'una copia NM']) expect(desc).toContain(s);
+    for (const s of ['solo lo agotado', '`personas`', '`null` no es 0', 'una copia NM']) expect(desc).toContain(s);
+    // §2: textual del contrato (con una fuente caída las cifras son un mínimo).
+    expect(desc).toContain('Si una fuente de `fuentes` no está en `ok`, la lista y `totalFilas` están incompletas, `puntaje`, `senalBaja` y el orden son parciales y toda cifra de esa fuente es un mínimo, nunca el total; una fuente caída no es cero.');
     for (const a of [{ sort: 'score' }, { dir: 'asc' }, { cursor: 'x' }, { limit: '5' }, { orden: 2 }, { direccion: true }]) {
       const r = await handleMcpMessage(msg('tools/call', { name: 'demanda', arguments: a }), deps);
       expect([JSON.stringify(a), r.status === 200 && (r.body.error as { code: number }).code]).toEqual([JSON.stringify(a), -32602]);
