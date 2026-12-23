@@ -2154,6 +2154,13 @@ que traer esta rama).
   Lote D espera máquina para `backend` ∥ `frontend`. `arquitecto` lote D reanudable: a900ac045606285bc (≈177k).
   CORRIENDO AHORA (3): `qa` EVIDENCIA-MEMORIA (pesado, con freno), `backend` EVIDENCIA-L2 (pesado), `devops` E2E-MED-LOAD
   (con freno).**
+  **· 13:29 UTC del 23, EVIDENCIA-L2: `backend` se detuvo antes de construir con 5 puntos de contrato medidos (fila
+  `EVIDENCIA-FALLA-MUDA`): commits locales `4820a1e7` (pruebas en rojo) + `67e65d5a` (STATUS), SIN subir. Los llevé al
+  `arquitecto` (aea18010b69dbc1d4, reanudado). AL ENTREGAR: medir anexo (tope 6,144 B / 60 líneas), leer diff, comprobar
+  nombres, commitear yo y REANUDAR `backend` (a749092568ad3e669) para construir; después `qa` ∥ `seguridad-lead`.
+  Borradores nuevos: `scratchpad/pr/body_evidencia_l2.md` (6 [PENDIENTE]) y `body_e2e_med_load.md`.
+  CORRIENDO AHORA (3): `qa` EVIDENCIA-MEMORIA (pesado, con freno, desde 12:07), `devops` E2E-MED-LOAD (con freno) y
+  `arquitecto` EVIDENCIA-L2 (ligero). Lote D espera máquina.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
