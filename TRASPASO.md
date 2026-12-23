@@ -2889,3 +2889,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   211 y 213 `clean`. Sin respuesta aún a «¿Ya guardaste «Apagada»?».
 - 21:31 UTC: EL DUEÑO PUBLICÓ LA 211 (21:29:25 UTC, `c3931183`). 213 `clean` (medido 21:31:28): le dije que sí puede publicarla sin la 212.
   212 y 214 `dirty` solo por `docs/STATUS.md`: se unen con `production` DESPUÉS de la 213, una vez (fila M5-VIVAS). Suscritas: 212, 213, 214.
+- 21:40 UTC: AGENTES VIVOS (4, tope): `devops` candado a65d9b488a160588e, `backend` lote E a99147a1f215015aa, `backend` L3 R11 a33d90771a579ade9,
+  `backend` ajustes a5e835b3d34974c1a. `qa` SPEI terminó (aprobado con observaciones; verificado y subido). CI de `claude/evidencia-l3` @ `5d090d8e`: 50 verdes, 1 en cola
+  (21:40): cuando termine, subir SOLO el contrato con `git push origin 0ee0d6e5:refs/heads/claude/evidencia-l3` (el constructor trabaja encima; no subir su trabajo a medias).
+  213 sigue abierta y `clean`. Tras la 213: unir `production` en 212 y 214 (STATUS con `--ours`).
