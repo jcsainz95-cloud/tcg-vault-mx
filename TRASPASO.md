@@ -2905,3 +2905,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   213 sigue abierta y `clean` (22:12). Al terminar el `backend` de L3: compuertas de L3 (prioridad) aunque haya que esperar a que cierre E-10 o el candado.
 - 22:13 UTC: 212 y 214 con CI 103/103 en sus cabezas pero `dirty` por `docs/STATUS.md`; se unen tras la 213 (fila M5-VIVAS). 213 abierta y `clean` (22:12).
 - 22:15 UTC: chequeo de las 22:15 hecho; sonda NO activa (5,380,298); aviso único al teléfono ENVIADO (no repetir). Pregunta abierta sigue sin respuesta.
+- 22:27 UTC: AGENTES VIVOS: `seguridad-lead` L3 a5f0112c6f938ee35, `qa` L3 aa230c49318d65d79, `backend` ajustes a5e835b3d34974c1a (pasos 3-7), `devops` candado a65d9b488a160588e,
+  y `backend` L3 a33d90771a579ade9 solo para UNA línea de STATUS (al volver: verificar y subir `claude/evidencia-l3`, un push ⇒ CI). `claude/lectura2-e` = `60d275e5` subida (CI en curso).
+  EN COLA tras L3: L4 (`backend`), pantalla de L5 (reanudar `frontend` ac733493742c67b81), compuertas de ajustes y de lote E.
