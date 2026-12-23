@@ -578,6 +578,23 @@ que traer esta rama).
   EN CURSO: `frontend` a34133f5f450045e0 (reanudado) en la copia de SPEI: SP-24, SP-26, SP-28. DESPUÉS: medir, subir a
   `claude/spei-pantalla`, deltas. La copia `spei-be` y su rama local `claude/spei-be` ya no hacen falta: borrar al cerrar
   (`git worktree remove /home/user/tcg-vault-mx/.claude/worktrees/spei-be`). Pesados ahora: `qa` FOLIO + `frontend` SPEI.**
+  **· 00:19 UTC, FOLIO-FICHA, delta de `qa` a6b1e047b8d35c4fa sobre `78584241` (STATUS `32aec9b9` en la copia unificada, 135
+  líneas, SIN SUBIR; copia limpia; tope y censo rc=0; su base borrada): APROBADO CON OBSERVACIONES, 0 bloqueantes, 0 medios.
+  FF-Q1 CERRADO (200 Tab + 200 Shift+Tab, 0 fuera; 0 escrituras y base igual; el control sobre `d6a054eb` SÍ publica), FF-Q2 y
+  FF-Q3 CERRADOS. La página no queda «muerta» al cerrar (Escape, X, fondo, botón, atrás, dos seguidas, `?folio=`); 4 ventanas
+  comparadas idénticas a `d6a054eb`; FF-10, FF-11 y FF-13 a FF-16 cumplen; CSV byte a byte igual (6 consultas). Doble venta, el
+  operador lee: «TCG-QA-0062 · pagado» y debajo «TCG-QA-0061 · creado 5 nov · no pagado · Pago cancelado» (o «No terminó de
+  pagar»), luego los movimientos recientes primero: se entiende qué pasó y por qué. Vitest 29/29, jest `inventory-log` 44/44, e2e
+  `folio-ficha` 14/14, mock 5/5, mutaciones 9/9. BAJOS NUEVOS: FF-Q4 (frontend, `M1View.tsx:193-196`: con búsqueda lenta, una
+  ventana abierta antes de que llegue la ficha queda encima pero `inert`; el primer clic cierra la ficha y el segundo ya
+  obedece) y FF-Q5 (arquitecto, `piece-history.ts:75`: «2 nov · reembolsado» muestra la fecha del PAGO; la del reembolso solo
+  está en Movimientos). Previos (frontend, bajos): la X dice «Close» en español (`Modal.tsx:111`) y Escape en «Merma» cierra
+  también el cajón. NO MEDIDO: cancelado/vencido/reembolso por flujo real en ESTA pasada (sembrados directo en base), lector de
+  pantalla, contraste, Safari/Firefox, teléfono real, suites completas, CI, producción.
+  CI de `78584241` a las 00:18 UTC: 47 verdes, 2 rojos conocidos (`npm-audit`, `sast-ok`), falta `backend-e2e (1/2)`.
+  EN CURSO: delta de `seguridad-lead` NUEVO a52f5fd63d556e301 sobre `78584241` (`/var/tmp/seg-folio2-pg`, puertos 57000-57999,
+  carpeta `…/scratchpad/seg-folio2/`). Si aprueba: FOLIO-FICHA queda LISTA (subir la cabeza local con los STATUS cuando acabe su
+  CI; PR en su turno de la cola, tras §LECTURA-2 A). Pesados ahora: `frontend` SPEI + `seguridad-lead` FOLIO.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
