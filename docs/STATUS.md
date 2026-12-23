@@ -112,10 +112,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · §LECTURA-2 lote C (`demanda`, código `ddf76fdf`) · rama `claude/lectura2-c`, sin push · falta `qa` + `seguridad-lead`
+## Backend (backend) — 2026-12-23 · §LECTURA-2 lote C (`demanda`, código `ddf76fdf` + ajustes (a)/(b) posteriores) · rama `claude/lectura2-c`, sin push · falta `qa` + `seguridad-lead`
 - Hecho: `API_CONTRACT_LECTURA_2C.md` §1-§5 y C-10 (L2B-Q2). MCP `demanda` + `GET /lectura/demanda`, sin texto de lo buscado, turno compartido, conector 1.3.0 (6 herramientas), sin schema. `readOnly` opcional por `salesFor`; tienda y panel siguen encolando (C-6).
 - Medido (PG/Redis propios): `lectura*` + `demand-gaps` e2e 102/102; `enum-query-axes` 1255/1255; unit entera 692/692 suites (12 053); tsc 0; eslint de lo tocado 0. Antes del código: 8/8 e2e y 4/12 de `lectura-mcp.spec` en rojo. Mutaciones 8/8 rojas.
-- C-8 (300 deseadas + 1 000 buscadas, base local): 1.2-2.0 s. 70 suites e2e de catálogo/precios/lectura en una corrida: 66 verdes; las 4 rojas, verdes aparte (`lectura`: snapshot corregido; `buscador-carga` y `graded-estimate-seed-gem`: con base recién creada; `lectura-demanda`: el núcleo mató a Postgres por memoria justo antes).
+- C-8 (300 deseadas + 1 000 buscadas, base local, sin evidencia `on`): 1.2-2.0 s. 70 suites e2e: 70/70 (955) en base recién migrada. ⛔ (c) lotes de 300 Pokémon SIN construir: cae sobre el hallazgo de memoria.
+- ⛔ HALLAZGO PREVIO AL LOTE (1aa74079, en `production`): con `price_evidence_mode=on`, `price-evidence.service.ts:941` arma un OR con un JOIN por (carta, acabado): 500 pares = 1.4 GB por sesión de Postgres, 800 > 3 GB, 1 264 ≈ 9 GB (tumbó la base local). Lo alcanza `GET /catalog/cards` sin sesión cuando hay muchas piezas sin fila de precio; `sale-decision.service.ts` se traga el error y precia sin el ancla. Decide el orquestador.
 - NO MEDIDO: producción, conector real en Claude, volumen real, > 300 Pokémon buscados (tope del panel), réplicas (turno por proceso), batería de integración entera.
 - Vigente de antes: §LECTURA-2 lote A (L2-S1..S3 cerrados; `0ff1de18`). §CONTACTO lote 1 (`164e7428`): NO MEDIDO Stripe/Skydropx reales; fuera CT-S4, CT-Q3..Q5. Solas, `sdx-d2d-orphans` 4/9 e `ids-stamped-ingest` 1/2 rojas (ajeno, causa NO MEDIDA).
 
