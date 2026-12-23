@@ -1711,6 +1711,36 @@ que traer esta rama).
   de `demand/demand-gaps.service.ts`; duda: mínimo 2 o 3 personas) EN CUANTO el lote B tenga cabeza final.
   CORRIENDO AHORA: `seguridad-lead` delta GEMELAS (af564ce541d59fd50, pesado, desde 09:48), `backend` SPEI-TTL-24
   (pesado) y `qa` micro-delta L2B (medio, corto).**
+  **· 10:36 UTC del 23, §LECTURA-2 B = ✅ LISTA PARA PUBLICAR (cabeza `2a667401`, código `46e80939`; rama remota
+  `claude/lectura2-b` = `2a667401`). MICRO-DELTA DE `qa` (aad9f999beb0399c1, ≈63k; 7 min): **APROBADO; L2B-Q1 CERRADO.**
+  STATUS `2a667401` (130 líneas; un renglón; tope y censo rc=0; sin procesos en sus puertos; carpetas borradas: medido;
+  SUBIDO). Dicho por él (servidor propio, MCP y REST 2/2): siguiendo SOLO la descripción, devuelto 8,328 = `ventas`
+  (`totales.reembolsoCents` 6,035), venta `periodo` 45,001 = `ventas`, sin fechas 7 días; solo texto (versión `1.2.0`,
+  `tools/list` 5, esquemas iguales); `lectura-mcp.spec` 10/10, unit 54/54, integración 62/62; quitar cada frase 3/3
+  rojas (2 unit + 1 integración). NUEVO L2B-Q2 BAJO (backend, 2027-01-31): la descripción no nombra
+  `periodo.ventaNetaCents` como la venta total; `totales.ventaNetaCents` deja fuera accesorios (42,001 contra 45,001).
+  MI DECISIÓN: L2B-Q2 NO se arregla en el lote B (otra vuelta de constructor + dos comprobaciones por una frase que el
+  texto ya deja deducir: «Los accesorios no tienen fila: solo suman en `periodo`»); VIAJA EN EL LOTE C, que toca el
+  mismo texto, fixture y prueba (va en el encargo del `arquitecto`, punto 8). Fila `LECTURA-2B-BAJOS`.
+  `scratchpad/pr/body_lectura2_b.md` TERMINADO (56 líneas, 7,203 B; 0 [PENDIENTE]; falta solo «[AL ABRIR: …]»).
+  Condición para publicar: antes la PR #210 (DEP-1). Preguntas por defecto al dueño: P1-P4 del anexo.
+  · 10:35 UTC, LIMPIEZA DE DISCO (14 GB ⇒ 21 GB libres): borradas las copias de `node_modules` (ignoradas por git, sin
+  procesos usándolas; las copias quedaron con 0 cambios) de 10 copias de lotes terminados: `agent-a039210b…`,
+  `agent-a2c7904e…`, `agent-a34133f5…`, `agent-aabac305…` (frontend), `agent-a5f32144…`, `agent-a722f15d…`,
+  `agent-aa639594…`, `ci-pc37`, `pool-t1` (backend) y `lectura2-b` (frontend). QUEDAN con `node_modules`: la copia
+  principal (fuente para `cp -a`), `gemelas` (las dos), `deps-h1`, `deps-seguridad` y `spei-ttl-24` (en uso).
+  · 10:38 UTC, LOTE C DEL CONECTOR (`demanda`) EN DISEÑO: copia NUEVA `.claude/worktrees/lectura2-c` (rama
+  `claude/lectura2-c`, base `2a667401`); `arquitecto` NUEVO (a0cf9273453727e36) escribe `docs/API_CONTRACT_LECTURA_2C.md`
+  (tope mío 8,192 B), actualiza la fila C de `API_CONTRACT_LECTURA_2.md` §10 (hoy 13,289 B: no puede crecer) y una línea
+  al final de DECISIONES. Pedido literal: HECHOS:608 «c) demanda: el reporte de demanda sin stock del panel, con lista
+  de deseos, búsquedas, mercado y precio de compra de hoy.» Fuente: `demand/demand-gaps.service.ts` (en pantalla
+  «Demanda sin stock», `messages/es.json:8450`); contrato vigente `docs/API_CONTRACT_DEMANDA.md` (68 líneas); umbrales
+  que ya existen: `DEMAND_SIGNAL_MIN_PEOPLE = 5`, `_MIN_DAYS = 2`, `_MIN_PEOPLE_PER_DAY = 2` (`demand.constants.ts:47-49`).
+  AL VOLVER: medir `wc -c`, `check-doc-size`, leer el diff entero, comprobar con `git grep` los nombres que cite,
+  commitear yo (`git add` de la ruta nueva + `git commit -- <rutas>`), subir la rama; luego `backend` ∥ `frontend`
+  (respetando 2 pesados).
+  CORRIENDO AHORA: `seguridad-lead` delta GEMELAS (af564ce541d59fd50, pesado, desde 09:48), `backend` SPEI-TTL-24
+  (a6fc25f4d02720167, pesado, desde 10:33) y `arquitecto` lote C (ligero).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
