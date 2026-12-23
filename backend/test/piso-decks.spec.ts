@@ -2,7 +2,15 @@
  * piso-decks.spec.ts — §PISO-DECKS (API_CONTRACT_PISO_DECKS §1, §4, §5): las funciones puras, la composición con el freno de costo
  * (PD-8) y la lectura con caché del dial y la pertenencia (§4).
  */
-import { applyDecksFloor, DecksFloorContext, isValidDecksFloorCents } from '../src/modules/pricing/decks-floor';
+import {
+  applyDecksFloor,
+  decideDecksFloorMembership,
+  DecksFloorContext,
+  DecksFloorMembership,
+  isValidDecksFloorCents,
+  parseDecksFloorMembership,
+} from '../src/modules/pricing/decks-floor';
+import { decksFloorMail } from '../src/modules/decks-meta/decks-floor-mail';
 import { applyCostFloor, CostFloorContext } from '../src/modules/pricing/cost-floor';
 import { DecksFloorService } from '../src/modules/pricing/decks-floor.service';
 import { listEquivalentCentsOf } from '../src/common/money';
@@ -108,5 +116,51 @@ describe('§PISO-DECKS §4 — lectura del dial y la pertenencia (caché ≤ 60 
     expect((await make(jest.fn().mockResolvedValue(rows(2350, ['c1']))).context()).floorCents).toBe(2300);
     const empty = await make(jest.fn().mockResolvedValue([])).context();
     expect([empty.floorCents, empty.cardIds.size]).toEqual([2300, 0]);
+  });
+});
+
+describe('§PISO-DECKS §4 — desplome (regla pura) y la fila guardada', () => {
+  const DAY = 24 * 3_600_000;
+  const t0 = new Date('2026-12-01T12:00:00.000Z');
+  const later = (days: number) => new Date(t0.getTime() + days * DAY);
+  const ids = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => `c${String(a + i).padStart(3, '0')}`);
+  const calc = (cardIds: string[]) => ({ cardIds, deckCount: 2 });
+  const old: DecksFloorMembership = { cardIds: ids(0, 10), deckCount: 2, lastGoodAt: t0.toISOString() };
+
+  it('una fila sin `ref` se sigue leyendo; `ref: null` se conserva; un `hold` deforme se ignora sin perder la fila', () => {
+    expect(parseDecksFloorMembership(old)).toEqual(old);
+    expect(parseDecksFloorMembership({ ...old, ref: null })).toEqual({ ...old, ref: null });
+    const full = {
+      ...old,
+      ref: { cardIds: ids(0, 10), at: t0.toISOString() },
+      hold: { since: t0.toISOString(), readySince: null, mailedAt: null },
+      notice: { at: t0.toISOString(), removedIds: ['c1'], byOwner: false },
+    };
+    expect(parseDecksFloorMembership(full)).toEqual(full);
+    expect(parseDecksFloorMembership({ ...old, hold: { since: 'ayer' }, ref: { cardIds: 'x' } })).toEqual(old);
+  });
+
+  it('70 % exacto se aplica; bajo 70 % retiene la unión; con el piso en 0 se aplica', () => {
+    expect(decideDecksFloorMembership(old, calc(ids(0, 7)), later(0), false)!.cardIds).toEqual(ids(0, 7));
+    const held = decideDecksFloorMembership(old, calc([...ids(0, 6), 'x']), later(0), false)!;
+    expect([held.cardIds, held.hold!.readySince]).toEqual([[...ids(0, 10), 'x'], t0.toISOString()]);
+    const off = decideDecksFloorMembership(old, calc(ids(0, 1)), later(0), true)!;
+    expect([off.cardIds, off.hold, off.ref!.cardIds]).toEqual([ids(0, 1), undefined, ids(0, 1)]);
+  });
+
+  it('sin nada guardado y sin cartas no hay nada que guardar; con guardada y 0 cartas, retiene', () => {
+    expect(decideDecksFloorMembership(null, calc([]), t0, false)).toBeNull();
+    expect(decideDecksFloorMembership(old, calc([]), t0, false)!.cardIds).toEqual(ids(0, 10));
+  });
+
+  it('el correo: singular y plural; muchas ⇒ el número y unos ejemplos; dice si entra solo y cuándo', () => {
+    const held = decksFloorMail({ kind: 'held', floorCents: 2300, count: 1234, sample: ['A', 'B'], since: t0.toISOString(), readySince: t0.toISOString() });
+    expect(held.subject).toBe('TCG HUNT: detuve la salida de 1,234 cartas del piso de decks');
+    expect(held.text).toContain('Algunas de ellas: A; B.');
+    expect(held.text).toContain('entra solo el 15 de diciembre de 2026');
+    expect(held.text).toContain('MX$23');
+    const one = decksFloorMail({ kind: 'applied', floorCents: 2300, count: 1, sample: ['A'], at: t0.toISOString(), byOwner: true });
+    expect(one.subject).toBe('TCG HUNT: 1 carta salió del piso de decks');
+    expect(one.text).toContain('lo confirmaste desde el panel');
   });
 });

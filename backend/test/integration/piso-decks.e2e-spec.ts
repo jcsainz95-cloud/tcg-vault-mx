@@ -81,6 +81,10 @@ async function rawDial(v: number) {
 }
 const ids = (...k: CardKey[]) => k.map((x) => piece[x]);
 const all = () => Object.values(piece);
+/** El dial de nombre por SU puerta (súper-admin): cambiarlo acepta lo retenido (§4 «Desplome»). */
+async function setEquiv(v: boolean) {
+  expect((await api('PUT', '/admin/settings', w.adminToken, { decksNameEquivEnabled: v })).status).toBe(200);
+}
 async function settle() {
   await lp.idle();
 }
@@ -174,13 +178,13 @@ describe('§PISO-DECKS', () => {
   });
 
   it('PD-4: con `decks_name_equiv_enabled` apagado no entran los equivalentes', async () => {
-    await w.setDial('decks_name_equiv_enabled', false);
+    await setEquiv(false);
     await sync.sync();
     const m = (await membership())!;
     expect(m.cardIds).toContain(card.trainer.id);
     expect(m.cardIds).not.toContain(card.trainerAlt.id);
     expect(m.cardIds).not.toContain(card.specialAlt.id);
-    await w.setDial('decks_name_equiv_enabled', true);
+    await setEquiv(true);
     await sync.sync();
     expect((await membership())!.cardIds).toContain(card.trainerAlt.id);
     await recompute();
@@ -430,15 +434,22 @@ describe('§PISO-DECKS', () => {
   });
 
   it('PD-5: disparos — edición en admin (auditada), refresco aplicado, dial de nombre y el job del planificador', async () => {
+    // Un deck de UNA carta: pausarlo saca esa carta. Pausar el grande sería un desplome y se retiene (PD-13).
+    const small = await mkDeck(`pd-small-${w.run}`, [card.outside.id]);
     await sync.sync();
-    const off = await api('PUT', `/admin/decks-meta/${deckId}`, w.operatorToken, { pausedByOperator: true });
+    expect((await membership())!.cardIds).toContain(card.outside.id);
+    const off = await api('PUT', `/admin/decks-meta/${small}`, w.operatorToken, { pausedByOperator: true });
     expect(off.status).toBe(200);
-    expect((await w.h.prisma.auditLog.count({ where: { action: 'decks_meta.deck.update', entityId: deckId } }))).toBeGreaterThan(0);
+    expect((await w.h.prisma.auditLog.count({ where: { action: 'decks_meta.deck.update', entityId: small } }))).toBeGreaterThan(0);
+    await sync.sync();
     await settle();
-    // El deck de costo (PD-8) sigue publicado: la carta del deck pausado sale.
-    expect((await membership())!.cardIds).not.toContain(card.poke.id);
-    await api('PUT', `/admin/decks-meta/${deckId}`, w.operatorToken, { pausedByOperator: false });
-    expect((await membership())!.cardIds).toContain(card.poke.id);
+    expect((await membership())!.cardIds).not.toContain(card.outside.id);
+    await api('PUT', `/admin/decks-meta/${small}`, w.operatorToken, { pausedByOperator: false });
+    await sync.sync();
+    expect((await membership())!.cardIds).toContain(card.outside.id);
+    await api('PUT', `/admin/decks-meta/${small}`, w.operatorToken, { pausedByOperator: true });
+    await sync.sync();
+    await settle();
 
     const spy = jest.spyOn(sync, 'sync');
     const refresh = w.h.app.get(DecksMetaRefreshService);
@@ -464,7 +475,7 @@ describe('§PISO-DECKS', () => {
     }
   });
 
-  it('PD-6: fusible — 0 decks o excepción conservan la pertenencia; a los 28 días y un instante se vacía', async () => {
+  it('PD-6: fusible — una excepción conserva la pertenencia y a los 28 días y un instante se vacía; 0 decks retiene sin caducar', async () => {
     await sync.sync();
     const good = (await membership())!;
     const at = (ms: number) => new Date(Date.parse(good.lastGoodAt) + ms);
@@ -475,19 +486,23 @@ describe('§PISO-DECKS', () => {
       expect(await sync.sync(at(1000))).toEqual({ status: 'failed', changedCardIds: [] });
       expect((await sync.sync(at(DAYS28))).status).toBe('failed');
       expect(await membership()).toEqual(good);
-      boom.mockRestore();
-      await w.h.prisma.metaDeck.updateMany({ where: { id: { in: published.map((d) => d.id) } }, data: { published: false } });
-      expect((await sync.sync(at(DAYS28))).status).toBe('fused');
-      expect(await membership()).toEqual(good);
-      floor.invalidate();
-      expect(await shownListing(piece.poke)).toBe(F);
       const gone = await sync.sync(at(DAYS28 + 1));
       expect(gone.status).toBe('expired');
       expect(gone.changedCardIds).toEqual(good.cardIds);
       expect(await membership()).toEqual({ cardIds: [], deckCount: 0, lastGoodAt: good.lastGoodAt });
       await settle();
       expect((await row(piece.poke))!.unitPriceCents).toBeLessThan(F);
-      expect((await sync.sync(at(DAYS28 + 2))).status).toBe('unchanged');
+      expect(await sync.sync(at(DAYS28 + 2))).toEqual({ status: 'failed', changedCardIds: [] }); // ya vacía: no vuelve a escribir
+
+      // 0 decks ya no es fusible: es desplome (se retiene sin caducar).
+      boom.mockRestore();
+      await sync.sync(at(DAYS28 + 3));
+      expect((await membership())!.cardIds).toEqual(good.cardIds);
+      await w.h.prisma.metaDeck.updateMany({ where: { id: { in: published.map((d) => d.id) } }, data: { published: false } });
+      await sync.sync(at(2 * DAYS28));
+      expect((await membership())!.cardIds).toEqual(good.cardIds);
+      floor.invalidate();
+      expect(await shownListing(piece.poke)).toBe(F);
     } finally {
       boom.mockRestore();
       await w.h.prisma.metaDeck.updateMany({ where: { id: { in: published.map((d) => d.id) } }, data: { published: true } });

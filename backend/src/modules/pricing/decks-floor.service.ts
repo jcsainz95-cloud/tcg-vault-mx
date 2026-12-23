@@ -15,6 +15,7 @@ import { SettingKey } from '../settings/settings.constants';
 import {
   DECKS_FLOOR_DEFAULT_CENTS,
   DECKS_FLOOR_MEMBERSHIP_KEY,
+  DECKS_FLOOR_SYNC_LOCK_KEY,
   DecksFloorContext,
   DecksFloorMembership,
   DecksFloorSource,
@@ -128,6 +129,15 @@ export class DecksFloorService implements OnModuleInit, DecksFloorSource {
       if (stored === floorCents) return false;
       const valueJson = floorCents as unknown as Prisma.InputJsonValue;
       await tx.configSetting.upsert({ where: { key }, create: { key, valueJson, updatedBy: actor.id }, update: { valueJson, updatedBy: actor.id } });
+      // §4 «Desplome»: guardar `0` acepta lo retenido. En la MISMA transacción: reponer el piso antes de que corra el sync no lo pierde.
+      // Solo marca el ancla (`ref: null`); lo guardado lo sigue escribiendo el sync, que este método dispara al avisar.
+      if (floorCents === 0) {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${DECKS_FLOOR_SYNC_LOCK_KEY})`;
+        const where = { key: DECKS_FLOOR_MEMBERSHIP_KEY };
+        const current = await tx.configSetting.findUnique({ where });
+        const m = current ? parseDecksFloorMembership(current.valueJson) : null;
+        if (m) await tx.configSetting.update({ where, data: { valueJson: { ...m, ref: null } as unknown as Prisma.InputJsonValue } });
+      }
       await this.audit.log(
         {
           actorUserId: actor.id,
@@ -141,7 +151,7 @@ export class DecksFloorService implements OnModuleInit, DecksFloorSource {
         tx,
       );
       return true;
-    });
+    }, { timeout: 60_000, maxWait: 10_000 }); // con `0` espera al sync que esté escribiendo
     if (changed) {
       this.invalidate();
       this.settings.notifyKeysWritten([key]);
