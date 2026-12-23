@@ -1000,6 +1000,28 @@ que traer esta rama).
   FALTA `seguridad-lead` de PISO-DECKS (cuando termine el de POOL-T1). · 04:30 UTC: `qa` de POOL-T1 a763c5524661ebc94 LANZADO
   sobre `223aa5e1` (`scratchpad/qa-pool`, `/var/tmp/qa-pool-pg`, puertos 59000-59999; única `next build`); `seguridad-lead` de
   POOL-T1 a738f3529e8577caf sigue midiendo. CI de `223aa5e1`: 48 verdes + `sast-ok`, `trivy-fs`, `npm-audit` (el aviso).**
+  **· 04:34 UTC del 23, POOL-T1: `seguridad-lead` APRUEBA `223aa5e1` (a738f3529e8577caf, ≈184k; STATUS `5e4b566d` en `pool-t1`,
+  143 líneas, copia limpia, tope y censo rc=0, base y carpeta borradas: medido; SUBIDO: remoto `claude/pool-t1` = `5e4b566d`).
+  SEGURIDAD APROBADO CON CONDICIONES (única condición DEP-1 = PR #210; 0 críticos/altos/medios; EL MEDIO DEL POOL QUEDA
+  CERRADO); CALIDAD APROBADO CON OBSERVACIONES. Dicho por él: ANTES (`f7245b83`) cliente ajeno `500` a los 10.0 s en 6/6 con
+  Stripe fallando a 12/24 s, y 8.1 s de espera con Stripe lento 9 s; DESPUÉS (`223aa5e1`) `201` en 27-72 ms en 9/9, ningún
+  `500`, los propios `503` a 15.1 s; con 40 reintentos el ajeno 28-50 ms. Dinero: carreras 0/30 con defecto (dos pestañas, pago
+  del viejo, cancelado + barrido, reuso, tercero, fallos 30 %, cobro tardío); quitando la exigencia del cierre ⇒ dos cobros
+  pagables 30/30 y 13/30 (las pruebas lo cazan); ninguna llamada a Stripe dentro de transacción en tarjeta; sin abuso ni fugas
+  nuevas. e2e 24/24 y 57/57, unit `orders.` 112/112, `tsc`/eslint 0; mutantes propios 10 en rojo, 2 no dejan terminar la
+  suite, 1 equivalente; las 6 pruebas adaptadas conservan su propiedad; el límite de las gemelas de invitado, como está
+  escrito. BAJOS (fila nueva `POOL-T1-BAJOS`): PT1-S1 (backend, 2027-02-28): la cancelación abandonada puede salir DESPUÉS del
+  `503` y matar un secreto ya reentregado (`close-before-supersede.ts:65-77,139`, `orders.service.ts:1132-1139`; 3/3 forzado;
+  sin cobro; se sana al reintentar); PT1-S2 (backend + arquitecto, 2027-03-31; PREVIO, igual en la base): `payment_failed`
+  suelta el pedido sin cancelar su cobro (`payments.service.ts:881-883`): al cambiar el carrito quedan DOS cobros pagables
+  (30/30); solo si el cliente paga además el formulario viejo, y ese pago tardío cae en I-4; PT1-CAL (backend, 2027-03-31): la
+  señal interna saldría como `500` fuera del bucle; la condición de reuso difiere entre cuenta e invitado. NO MEDIDO: Stripe
+  real (cancelar dos veces a la vez, confirmar un cobro cancelado, latencias), `connection_limit` de producción, navegador,
+  CI, `SPEI-SALDO-EN-TX`, varias instancias. FALTA `qa` de POOL-T1 (a763c5524661ebc94, midiendo desde las 04:29 UTC).
+  · 04:34 UTC: `seguridad-lead` de §PISO-DECKS a2fa7884ed07fe864 LANZADO sobre `caf2258a` (SOLO SERVIDOR; `scratchpad/seg-piso`,
+  `/var/tmp/seg-piso-pg`, puertos 58000-58999). Pesados ahora: `qa` POOL-T1 (única `next build`) + `seguridad-lead` PISO.
+  AL VOLVER CADA UNA: verificar su commit de STATUS, subir la rama, y si las dos del lote aprueban ⇒ lote LISTO: redactar su
+  cuerpo de PR en `scratchpad/pr/` (`body_pool_t1.md`, `body_piso_decks.md`).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
