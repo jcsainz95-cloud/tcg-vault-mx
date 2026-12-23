@@ -1022,6 +1022,13 @@ que traer esta rama).
   `/var/tmp/seg-piso-pg`, puertos 58000-58999). Pesados ahora: `qa` POOL-T1 (única `next build`) + `seguridad-lead` PISO.
   AL VOLVER CADA UNA: verificar su commit de STATUS, subir la rama, y si las dos del lote aprueban ⇒ lote LISTO: redactar su
   cuerpo de PR en `scratchpad/pr/` (`body_pool_t1.md`, `body_piso_decks.md`).**
+  **· 04:35 UTC del 23: BORRADORES DE PR YA REDACTADOS con lo medido hasta ahora:
+  `/tmp/claude-0/s/336600705582/scratchpad/pr/body_piso_decks.md` (título propuesto: «Piso de MX$23 para las cartas de los
+  decks publicados»; ABRE diciendo que AL PUBLICAR SUBEN PRECIOS; trae las 4 decisiones del dueño; hueco «[PENDIENTE: veredicto
+  y cifras]» de `seguridad-lead`) y `/tmp/claude-0/s/336600705582/scratchpad/pr/body_pool_t1.md` (título propuesto:
+  «Reintentar el pago con tarjeta ya no puede dejar sin servicio a otros clientes»; hueco de `qa`). Ambos con el hueco «[AL
+  ABRIR: …]». Nombres de pantalla medidos en `es.json`: `/admin/m2` = «Catálogo y precios» › «Curva de precio» ›
+  «Constantes» › «Piso de venta».**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
