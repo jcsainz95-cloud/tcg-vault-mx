@@ -2182,6 +2182,15 @@ que traer esta rama).
   211 → (EVIDENCIA-L2 cuando esté) → 209. Sin skills `steward`/`babysit` en esa rama (medido: no hay `.claude/skills`).
   CORRIENDO AHORA (2): `backend` EVIDENCIA-L2 (pesado) y `devops` E2E-MED-LOAD (con freno). HAY HUECO para un pesado más:
   lote D `backend` ∥ `frontend`.**
+  **· 13:38 UTC del 23: LANZADO el lote D (`backend` a7cfee26bc36ac7f4 pesado + `frontend` a977a6e669b0dd79c ligero, misma
+  copia `lectura2-d`). `body_evidencia_l2.md` ajustado a la enmienda (Bounties se pausan, precio a mano sigue, reintento
+  por hora, residual según «Cartas raras tuyas sin mercado claro», 4 preguntas; quedan 6 [PENDIENTE]). Nombres de pantalla
+  medidos hoy: «Bounties» (`es.json:6174`); en «Precios con evidencia», leyenda «Cartas raras tuyas sin mercado claro» con
+  «Precio anunciado (como en las apps de mercado)» (= `listado`, el valor de fábrica) y «Venta más alta de los últimos 90
+  días» (= `alto`).
+  CORRIENDO AHORA (4): `backend` EVIDENCIA-L2 (pesado, prioridad), `backend` lote D (pesado), `devops` E2E-MED-LOAD (con
+  freno) y `frontend` lote D (ligero). MÁQUINA LLENA: no lanzar más hasta que entregue uno. CI en curso: PR 211
+  (`3fb1140f`), `claude/evidencia-l2` (`870a29c3`), `claude/lectura2-d` (`ae00a14c`), `claude/e2e-med-load` (`d039c3ae`).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
