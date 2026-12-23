@@ -14,7 +14,8 @@ Sobre §M5-POR-PAGAR. **Solo backend (`buylist`); sin pantalla, esquema ni migra
 5. **Barrido (`buylist-sweep.service.ts:411-416`):** vence a 7 días solo lo de la regla 1; lectura y escritura comparten `where`.
 6. **`respond` (`:3449`):** exige lo mismo; si no, `409 NO_LIVE_ADJUSTMENT`.
 7. **Abandono a 30 días (`:441-452`):** `NOT` el `where` de «pagable sin pagar» (con la regla 1 y **sin** el término de líneas que cuentan: con total guardado no se cierra solo); lectura y escritura lo comparten.
-8. Pantalla: ya trata `REVISION_PENDING` (`revisionPendingPay`).
+8. Pantalla: sin cambios (`revisionPendingPay`).
+9. **Solo si S5 falla; antes de 1-7.** `PATCH …/decision` (incluido `adjust`): **una** transacción como `reject-items` (`runSerializable`, `FOR UPDATE` de `SellRequest`, línea, recálculo); correos después. El que pierde no escribe ni da `500`: `pay-spei` choca (40001/P2034), `runSerializable` reintenta y relee: `409 PAYOUT_CHANGED` o `422`; agotado, `503 BUSY_TRY_AGAIN`. Decidir en `pagada`: `409 NO_LIVE_ADJUSTMENT`. Ya actualizan la solicitud: `reject-items`, `respond`, emitir/cancelar oferta, `receive`, `verify`. Las bajas no, pero solo tocan líneas sin decidir (impiden pagar).
 
 ## 2. Criterios (prueba roja primero; «viejo» = `offerSentAt` nulo)
 - **AL-1** Viejo sin responder, pagar: 30/30 `409`; sin `pagada`, correo ni bounty. Rojo: sin regla 3.
@@ -26,21 +27,24 @@ Sobre §M5-POR-PAGAR. **Solo backend (`buylist`); sin pantalla, esquema ni migra
 - **AL-7** `respond` sobre AL-3: `409`. Rojo: sin regla 6.
 - **AL-8** `adjust` en `cotizada`, `aceptada`, `en_transito`: 3/3 `422`, nada cambia. Rojo: regla 2 solo en `approve`.
 - **AL-9** Con oferta, `verificacion`, sello de 8 días: rechazadas 0/2; resuelta paga `200`, sin resolver `422 ITEMS_NOT_DECIDED`. Rojo: barrido sin `offerSentAt: null`.
-- **AL-10** S2 (ajuste 50000 y 80000), total inflado guardado: `isPayable` `true`, neto 32000. Con 82000/112000: `409 PAYOUT_CHANGED {currentNetCents:32000}`, sin escribir. Con 32000: `200`, sella 32000 y total 50000. Sin monto: la API da `400` (es obligatorio); solo llamando al servicio sella 32000. Rojo: sumar la `skip` al pagar.
+- **AL-10** S2 (ajuste 50000 y 80000), total inflado guardado: `isPayable` `true`, neto 32000. Con 82000/112000: `409 PAYOUT_CHANGED {currentNetCents:32000}`, sin escribir. Con 32000: `200`, sella 32000 y total 50000. Sin monto: `400` por API; 32000 solo llamando al servicio. Rojo: sumar la `skip` al pagar.
 - **AL-11** Hace 31 días: `verificacion` y `aprobada` pagables siguen 2/2; `recibida`, sin decidir ni aprobado, `abandonada` 3/3; con total y sin precios, sigue. Rojo: sin `NOT`, excluir toda `verificacion`, o exigir línea que cuente.
 - **AL-12** Compradas rechazadas y `skip` con precio: `isPayable` `false`, `422`. Rojo: sumar la `skip`.
 - **AL-13** Decidir en S2 guarda 50000; `offerDecision` nulo paga como hoy. Rojo: `recompute` sin filtro; `not: 'skip'` sin `OR`.
+- **AL-14** Rechazo contra pago, 30 y 1 forzado (entre leer y escribir): nunca se paga una rechazada ni queda `pagada` sin línea `aprobada` confirmada antes; sellado = líneas que cuentan al confirmar. Rojo hoy (leído): el forzado.
 
 ## 3. Pruebas que ya estaban
-La aplicación no produce total guardado sin precios por línea: esos dobles son artificiales. **Se permite solo:**
+Dobles con total y sin precios: artificiales. **Se permite solo:**
 - En dobles y en la fila sembrada de `buylist-cycle`: `approvedPriceCents` (`aprobada`) en líneas que sumen **exactamente** el total ya puesto (el releído al pagar), y el doble de `sellRequestItem.aggregate` que lo sume.
 - En BL-1 (`buylist.reject.spec.ts`): añadir al `where` esperado el `OR` de `offerDecision`.
 - ⛔ Tocar importes, códigos u otras aserciones; borrar o saltar pruebas. Si algo sigue rojo, PARAR.
+- En `buylist.pay-spei-where-composition.spec.ts` (B1 ventana, mutación y assert 9): `aggregate` da 40000 (lo leído antes del rechazo) con la fila ya en `null`; aserciones intactas. Caso nuevo: `aggregate` `null` ⇒ `422`, sin `updateMany`.
+- **S5, antes de 1-7:** medir AL-14. Si falla (≥1/31), **no parar:** construir la 9 y repetirlo; PARAR solo si aún se paga una rechazada. Si no falla, no construirla y decirlo.
 - En compuerta: `qa` mide S2 por pantalla (paga 32000, nunca 82000 ni 112000); `seguridad-lead`, la carrera de `pay-spei` contra rechazo o aprobación de línea (nunca se paga una rechazada).
 
 ## 4. AUTO, reversa, límites, fuera
 - Se corrige al pagar, sin saneo ni mano. Reversa: revertir el commit.
-- Límites: en filas viejas «Total aprobado» se ve inflado hasta pagar; lo ya pagado o rechazado no se toca; cuántas hay: NO MEDIDO. Una fila escrita a mano en la base (total sin precios) no sale en «Por pagar» y queda abierta, sin alerta; reaprobar sus cartas le pondría precio (NO MEDIDO).
+- Límites: en filas viejas «Total aprobado» se ve inflado hasta pagar; lo ya pagado o rechazado no se toca; cuántas hay: NO MEDIDO. Una fila escrita a mano (total sin precios) no sale en «Por pagar» y queda abierta, sin alerta; reaprobar sus cartas le pondría precio (NO MEDIDO).
 - Fuera: MP-S4 (antes 2027-01-31); MP-Q4 (`frontend`, 2027-01-31); lo no pagable se abandona a 30 días.
 - **Pregunta 1:** si las cartas llegaron y en 30 días no acabamos de revisarlas, ¿se cierra sola como «abandonada»? Por defecto: sí, como hoy.
 - **Pregunta 2:** ¿revisar si alguna venta ya pagada salió de más? Por defecto: no.
