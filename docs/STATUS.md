@@ -117,10 +117,11 @@
 - NO MEDIDO: e2e completa, navegador, dos instancias a la vez, coste del primer reprecio con datos reales.
 - §BOVEDA-DIRECCION y §PROMO-NOMBRE: sin cambios.
 
-## Frontend (frontend) — 2026-12-23 · §PISO-DECKS fase 1 (`6650d7ef`) · local, sin push · FALTA la fase pesada
-- Editor de la curva: bloque «Piso para cartas de decks» (`m2/curve/DecksFloorSection.tsx`, `lib/api/decks-floor.ts` con mock) y «El guardado se ve en la tienda a {amount}» bajo «Piso de venta». Solo `super_admin` (sin el rol no se pinta ni se pide). `lastGoodAt` `null` ⇒ «Aún no se ha calculado a qué cartas aplica.».
-- Medido: vitest `m2/curve` + `M2View` + `i18n-parity` + `error-audience` 151/151; sin el arreglo 12 rojas de 13; tsc y lint 0; paridad es/en 10266/10266.
-- NO MEDIDO (fase pesada): vitest completo, `next build`, Playwright/navegador (ES/EN, móvil), servidor real.
+## Frontend (frontend) — 2026-12-23 · §PISO-DECKS completo (PD-10, PD-11, fase pesada) · local, sin push
+- Editor de la curva: bloque «Piso para cartas de decks» (solo `super_admin`; con piso 0 no sale «Aplica a…») y «El guardado se ve en la tienda a {amount}» bajo «Piso de venta».
+- Medido: vitest completo 7862 + 13 saltadas; tsc y lint 0; paridad 10266/10266; censo E2E en baseline; `next build` 0. `e2e/decks-floor.spec.ts` contra servidor real 9/9 (es/en, 390/1366) y en mock (`next dev`) 9/9 + `pricing-curve` 10/10.
+- Abierto: a 390 px el editor de la curva desborda 19 px en horizontal, igual sin el bloque ni el texto nuevos; causa NO MEDIDA. Menor: «Aplica a 1 cartas de 1 decks» (texto ratificado sin plural).
+- NO MEDIDO: mock sobre `next build`, lector de pantalla, Safari/Firefox, producción.
 - §BOVEDA-DIRECCION: pendiente re-medición de qa; abierto SPEI-PANTALLA y BD-Q2. §BURBUJAS pasada 2: pendiente del gate qa + seguridad-lead.
 
 ## Cierre de stream / release (devops)
