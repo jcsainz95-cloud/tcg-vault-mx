@@ -2771,3 +2771,9 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   `backend` de L3 (cuando entregue `qa` de L2): medir S1-S5 y además (i) si una fila de VENTA puede tener base `bounty` (si sí, PARAR),
   (ii) qué pasa si falla la lectura del override en el lector; reusar `isOwnerPriceDecision` (`cost-floor.ts:79-81`); R7 rige
   también en `off`/`shadow` (el modo vivo): criterio de no regresión para las compuertas.
+- 17:14 UTC: `backend` de M5-POR-PAGAR ENTREGÓ (`3de552a1` + STATUS `0569c90c`, local): verificado. Confirmó por medición el
+  punto (1) de `AJUSTE-LEGADO-SIN-RESPONDER` (el pago acepta una solicitud con ajuste sin responder, camino antiguo) ⇒ arquitecto
+  a702986ffe9f7decf diseña lote propio en la copia nueva `ajuste-legado` (rama `claude/ajuste-legado` desde `0569c90c`).
+  Corriendo (3): `qa` L2, `qa` SPEI L1 (pesadas), `frontend` M5-POR-PAGAR. Carga 7.78 a las 17:12 UTC ⇒ NO lanzar otro pesado
+  hasta que termine una `qa`. CI 17:12 UTC: 211 41 verdes 0 rojas (55 en cola o curso); 212 90 verdes, solo las 4 de DEP-1 rojas
+  (la repetición de `home-perf` ya no está roja), 3 en curso; L2 33 verdes 0 rojas; SPEI 29 verdes y las 4 de DEP-1.
