@@ -2246,6 +2246,14 @@ que traer esta rama).
   aprobó la micro-pasada (STATUS `ad67c7c1`; EML-S3 bajo aceptado) y la rama quedó SUBIDA en `ad67c7c1`: medir su CI.
   CORRIENDO AHORA (2): `backend` EVIDENCIA-L2 (pesado, prioridad) y `backend` lote D (pesado). Hay hueco para pasadas
   ligeras; el siguiente pesado será `qa` ∥ `seguridad-lead` de EVIDENCIA-L2 cuando entregue su `backend`.**
+  **· 14:26 UTC del 23: (1) LOTE D CONSTRUIDO (`8bdcf99b` → STATUS `2292bbd9`, verificado, sin subir); cinco puntos que
+  el constructor resolvió solo están con un `arquitecto` nuevo (a161e4ab9e9784892) para ratificar ANTES de las
+  compuertas; al volver: commit mío de la ratificación y `qa` ∥ `seguridad-lead` de D CON FRENO. (2) Fila nueva
+  `SPEI-ANTES`: copia `spei-antes` (rama `claude/spei-antes`, base `1290915c` = SPEI-TTL-24 + GEMELAS unidas por mí) y
+  `arquitecto` a9f5c0f0cbb3f20c8 diseñando `docs/API_CONTRACT_SPEI_ANTES.md` (tope 12,800 B / 90 líneas). (3) Borradores
+  de PR al día: `body_e2e_med_load.md` (0 pendientes, 1 «AL ABRIR») y `body_lectura2_d.md` (6 pendientes). (4) CI de
+  `claude/e2e-med-load` @ `ad67c7c1` corriendo (14:20 UTC: 31 verdes, 17 en curso, 0 rojas): medir el final.
+  CORRIENDO AHORA: `backend` EVIDENCIA-L2 (pesado, prioridad) + dos `arquitecto` ligeros (ratificación D y SPEI-ANTES).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
