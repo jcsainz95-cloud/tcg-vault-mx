@@ -964,6 +964,21 @@ que traer esta rama).
   POOL-T1 (cuando `qa` PISO libere la compilación). ⛔ Nada se commitea en `piso-decks` ni `pool-t1` salvo los STATUS de las
   compuertas. SIGUIENTE RONDA: `qa` POOL-T1 + `seguridad-lead` PISO. Después, en cola de constructor: SPEI-TTL-24 (contrato
   listo: `API_CONTRACT_SPEI_EXCEDENTE.md` §1 y SPEI-23/24; base = cabeza de POOL-T1) y §LECTURA-2 B (`fddd1b40`).**
+  **· 04:28 UTC del 23. (1) 2.º REINICIO DE LA MÁQUINA: `uptime -s` = 03:29:13 UTC (el 1.º fue a las 00:50:33). Esta vez NO
+  había sobrecarga: carga 0.34 a las 03:22 y 15 GB libres a las 03:21, con las dos compuertas recién lanzadas; además el
+  entorno anuncia otro núcleo (`fc-v4990` → `fc-v5705`) ⇒ apunta a la plataforma, no a memoria; causa NO MEDIDA. Sobrevivieron
+  scratchpad, copias y `/var/tmp`. Las DOS COMPUERTAS SIGUEN VIVAS (medido 04:26 UTC: `seguridad-lead` POOL-T1 corriendo jest
+  en `scratchpad/seg-pool`, `qa` PISO reiniciando su servidor en `scratchpad/qa-piso`; sus Postgres y Redis arrancaron tras el
+  reinicio); copias `piso-decks` (`af418a32`) y `pool-t1` (`223aa5e1`) limpias. Disco 18 GB libres. Se mantiene «una sola
+  compilación de la tienda a la vez» por prudencia.
+  (2) CHEQUEO DE RESPALDO DE LAS PR (04:26 UTC): #210 (`4abe4da2`) y #209 (`6f8dddc3`) abiertas, `clean`, 0 comentarios, 0
+  revisiones; `production` = `2c8fa0e1` ⇒ VACÍO n.º 2; rearmado `trig_01B7WrBE3KXW6geDWfhvtseb` para las 08:28 UTC (si sigue
+  igual es el n.º 3: PARAR y decírselo al dueño una vez).
+  (3) «PRECIOS CON EVIDENCIA», 2.ª COMPROBACIÓN (04:27 UTC, adelantada 8 min; `trig_01U4ca39S1eE4Q8MxW7eoqEP` BORRADO):
+  `POST /buylist/quote/batch` del Umbreon ⇒ http 200, oferta 5,375,231 centavos, referencia 7,678,902, `priceBasis` market ⇒
+  SIGUE SIN ENCENDERSE (igual que a la 01:30 UTC). Siguiente oportunidad automática: corrida del 2026-12-24 00:00 UTC (horario
+  de producción NO MEDIDO). Pedirle al dueño que mire su correo («Precios: mañana cambian N precios» o «Precios: la revisión
+  nueva no se encendió sola») y Configuración → «Precios con evidencia». No toqué producción ni leí su correo.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
