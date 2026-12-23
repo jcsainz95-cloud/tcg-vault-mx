@@ -1216,6 +1216,20 @@ que traer esta rama).
   dos correos, y qué dice el bloque del panel durante una retención). Para la PR: decir que el correo va a la cuenta marcada
   como dueña (`user.isOwner`) y que en producción eso está NO MEDIDO.
   PESADOS AHORA (2 de 2): `frontend` GEMELAS (a9ee916f50ece193c, desde 05:44 UTC, única `next build`) + `backend` PD-S6.**
+  **· 06:52 UTC del 23, §PISO-DECKS: `backend` (a5eafe67909db9de2, ≈121k) arregló PD-S6 + PD-S8: `d48d395d` (5 archivos de
+  `backend/`, +258/−12) + `fb0418f8` (STATUS, 145 líneas). VERIFICADO POR MÍ: copia limpia, sin cambios en `prisma`,
+  `frontend` ni contrato, tope y censo rc=0, base y `node_modules` borrados; SUBIDO: remoto `claude/piso-decks` = `fb0418f8`.
+  Dicho por él: PD-16 rojo previo 5/5 e2e + 2/2 unit; `piso-decks*` e2e 41/41 (5/5 corridas) y unit 21/21; área unit
+  1851/1851 (106 suites) y e2e 327/327 (24 suites); `tsc` y lint 0. Rojas por mutación (e2e+unit): sin tope 2+0; borrar
+  `lastHeldMailAt` al cerrar 2+1; sin disparo en `update` 4+0; sin disparo en el alta 1+0; sin candado del correo 1+0; perder
+  `notice` al retener 2+1; no sumar avisos 1+1; marcar solo con retención abierta 1+0. Las pruebas de PD-S8 ya pasaban con el
+  código anterior (su rojo se vio por mutación). NO MEDIDO: producción, correo real, dos procesos separados, envío de más de
+  60 s, integración completa. ⚠ AVISO PARA TODOS LOS ENCARGOS: en la copia `piso-decks` el filtro `jest piso-decks` corre
+  TODA la batería (la ruta de la copia contiene ese nombre): usar `test/integration/piso-decks`.
+  · 06:53 UTC: MICRO-DELTA de `seguridad-lead` a8531a09e43863567 LANZADO sobre `fb0418f8` (solo servidor; `scratchpad/seg3`,
+  `/var/tmp/seg3-pg`, puertos 58000-58999): ¿PD-S6 y PD-S8 cerrados?, ¿el tope sirve para callar un incidente? DESPUÉS, con
+  hueco pesado: DELTA de `qa` sobre la cabeza final. Mientras miden, NADIE construye en `piso-decks`.
+  PESADOS AHORA (2 de 2): `frontend` GEMELAS (a9ee916f50ece193c, desde 05:44 UTC) + micro-delta de seguridad de PISO.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
