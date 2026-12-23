@@ -2277,6 +2277,13 @@ que traer esta rama).
   EVIDENCIA-L3 (copia nueva desde la cabeza de L2; `arquitecto` primero). CONSEJO AL DUEÑO CAMBIA: publicar 210+211 NO
   basta; HOY, antes de las 6 pm, «Apagada» + «Guardar modo» (guardar el mismo valor no cuenta: `settings.service.ts:
   737-748`); luego, si quiere el reporte, «Vigilando» + «Guardar modo». Recordatorio de las 22:15 UTC ya ajustado a eso.**
+  **· 14:43 UTC del 23: EVIDENCIA-L2 ratificado (`915408da`, sin cambio de código), SUBIDO y con `qa` af76975776e0798cd ∥
+  `seguridad-lead` a937a69ff110dde9a midiendo (prioridad de máquina). EVIDENCIA-L3 (fórmula con congeladas): copia
+  `evidencia-l3` desde `915408da`, `arquitecto` a062b7a75a1bfaf37 diseñando. PRECISIÓN: el defecto de L3 solo se dispara
+  si cambia la comisión de Stripe o el IVA (`formulaVersionOf`, `listing-price.service.ts:58`) con el modo activo y
+  alguna pieza congelada; no con cualquier constante.
+  CORRIENDO AHORA: `qa` L2 + `seguridad-lead` L2 (pesados, prioridad), `qa` lote D (pesado, con freno), `arquitecto` L3
+  (ligero). PENDIENTE DE LANZAR: `seguridad-lead` lote D (cuando terminen las de L2).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
