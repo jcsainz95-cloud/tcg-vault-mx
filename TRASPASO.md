@@ -2785,3 +2785,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 17:25 UTC: `qa` de L2 APROBÓ CON OBSERVACIONES (`2f4e46ef`). L2 con las dos compuertas cerradas. Unión local `940574cc` con la
   cabeza de la 211 (trae `production`); SUBIR cuando termine el CI de `ced747b5` y ABRIR LA PR de L2 (cuerpo listo). `backend` de L3
   lanzado (a521d067e1460432d). Corriendo (3): `qa` SPEI L1 (pesada), `backend` L3 (pesado), `frontend` M5-POR-PAGAR (freno).
+- 17:27 UTC: **PR 213 abierta y suscrita** (L2, `940574cc`). PRs abiertas: 210 (lista), 211 (CI en curso), 212 (CI; queda verde tras
+  la 210), 213 (CI en curso). Reglas de vigilancia: las mismas de 210-212. L3 en construcción encima de L2 (`evidencia-l3`):
+  cuando entregue, unir ahí la cabeza de L2 (`940574cc`) antes de subir.
