@@ -2896,3 +2896,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 21:50 UTC: AGENTES VIVOS (3): `devops` candado a65d9b488a160588e, `backend` L3 R11 a33d90771a579ade9, `backend` ajustes a5e835b3d34974c1a.
   EN COLA: `frontend` E-10 de lote E (lanzar con carga menor de 5; carpeta `fe-lecte`). CI de `claude/evidencia-l3` @ `5d090d8e`: completed/success: 51.
   213 sigue abierta; tras ella, unir `production` en 212 y 214.
+- 21:55 UTC: contrato L3 `0ee0d6e5` SUBIDO (CI de `5d090d8e` 51/51). Encargos que siguen, ingredientes: L3 en la fila EVIDENCIA-BOVEDA-PIERDE-PRECIO;
+  ajustes: `qa` mide S2 por pantalla (paga 32000, nunca 82000 ni 112000) y dónde aparece el botón de ajustar; `seguridad-lead` la carrera de `pay-spei`
+  contra rechazo o aprobación de línea y los verbos que ya actualizan la solicitud (`912418c9`, línea 18 del contrato: `reject-items`, `respond`, emitir/cancelar oferta, `receive`, `verify`).
+  Al terminar el `backend` de L3: lanzar `seguridad-lead` y `qa` de L3 con freno (el `backend` de ajustes sigue); E-10 espera.
