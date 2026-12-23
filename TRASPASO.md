@@ -627,6 +627,12 @@ que traer esta rama).
   58000-58999) y `seguridad-lead` NUEVO af2f309672344fcdc (`/var/tmp/seg-spei3-pg`, puertos 57000-57999); a seguridad le pedí
   además, APARTE, medir la sustitución de pedidos de TARJETA con Stripe lento (conducta previa, viva en producción), y si
   `200`/`409` sirve de oráculo de los datos guardados. Pesados ahora: esos dos (tope).**
+  **· 00:35 UTC del 23: redactado el cuerpo de la PR de FOLIO-FICHA en
+  `/tmp/claude-0/s/336600705582/scratchpad/pr/body_folio_ficha.md` (título propuesto: «Buscar por folio» muestra el origen y el
+  historial de la pieza). Nombres de pantalla medidos en `es.json` de la copia: M1 = «Inventario (editar)», la ficha = «Detalle de
+  pieza», bloques «Origen» e «Historial» (Pedidos, Envíos, Movimientos), «Proveedores › Acuerdos», motivos «Pago cancelado», «No
+  terminó de pagar», «El banco rechazó el pago». Queda «[AL ABRIR: confirmar el verde de la cabeza final, ya con `production`
+  fusionada]». Al abrirla, releer cada cifra contra STATUS `eecf1402`/`32aec9b9`.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
