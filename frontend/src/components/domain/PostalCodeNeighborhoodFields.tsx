@@ -20,6 +20,8 @@ export interface PostalCodeNeighborhoodFieldsProps {
   /** Municipio y estado: los del CP con lista; los tecleados en «todo a mano». */
   onCity: (city: string) => void;
   onState: (state: string) => void;
+  /** §CONTACTO §3.5: al recoger en persona las ayudas no hablan de envío. */
+  pickup?: boolean;
   /** El modo vigente (§43.18m.1): quien monta valida con el texto de ese modo (§43.18m.7). */
   onModeChange?: (mode: NeighborhoodMode) => void;
   /** Errores ya decididos por quien monta (validación local o respuesta del servidor). */
@@ -70,6 +72,7 @@ export const PostalCodeNeighborhoodFields = forwardRef<HTMLInputElement | HTMLSe
       onNeighborhood,
       onCity,
       onState,
+      pickup = false,
       onModeChange,
       postalCodeError,
       neighborhoodError,
@@ -117,7 +120,7 @@ export const PostalCodeNeighborhoodFields = forwardRef<HTMLInputElement | HTMLSe
       mode !== 'pending' ? null : !lookup.cpComplete ? t('geo.cpFirst') : lookup.loading ? t('geo.loading', { cp }) : null;
     // «Todo a mano»: el texto que lo explica (⛔ no es un error, CA-7). Si lo eligió el cliente, el neutro.
     const intro =
-      mode === 'manualAll' ? (geo.manualAllChosen ? t('geo.manualAllIntro') : t('geo.cpNotInCatalog', { cp })) : null;
+      mode === 'manualAll' ? (geo.manualAllChosen ? t(pickup ? 'pickup.manualAllIntro' : 'geo.manualAllIntro') : t(pickup ? 'pickup.cpNotInCatalog' : 'geo.cpNotInCatalog', { cp })) : null;
     const describedBy =
       [reason ? reasonId : null, intro ? introId : null, neighborhoodError ? errId : null, manual ? hintId : null]
         .filter(Boolean)
@@ -225,7 +228,7 @@ export const PostalCodeNeighborhoodFields = forwardRef<HTMLInputElement | HTMLSe
           )}
           {manual && (
             <p id={hintId} className="font-mono text-xs text-muted">
-              {t('geo.manualHint')}
+              {t(pickup ? 'pickup.manualHint' : 'geo.manualHint')}
             </p>
           )}
           {exit}

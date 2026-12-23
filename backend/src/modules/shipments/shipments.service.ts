@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { isPickupShipment, PICKUP_HAS_NO_LABEL } from './pickup-shipment';
 import { customerEmailOrBlank } from '../../common/customer-email';
 import {
   Address,
@@ -2068,7 +2069,9 @@ export class ShipmentsService {
     // §BOVEDA-LAK: el retiro que se RECOGE no tiene guía ni paquetería: `guia|enviado` ⇒ 409 (se entrega con «Entregado en persona»); y como NO
     // se pagó nada, sí se puede cancelar desde `picking` (BLK-9: vuelve a custodia solo lo no reembolsado ni faltante, `returnWithdrawnToCustody`).
     const isPickup = shipment.fulfillment === 'pickup_lak';
-    if (isPickup && (to === 'guia' || to === 'enviado')) {
+    // §CONTACTO §3.3: `guia|enviado` se niega mirando el envío Y el pedido; el permiso de cancelar desde `picking` (abajo) sigue
+    // siendo SOLO del retiro de bóveda (`isPickup`), que no se pagó.
+    if ((to === 'guia' || to === 'enviado') && (await isPickupShipment(this.prisma, shipment))) {
       throw BusinessException.conflict('CONFLICT', `Invalid transition ${shipment.status} -> ${to}: a pickup shipment has no label`);
     }
     if (to === 'cancelado' && (shipment.status === 'picking' || shipment.status === 'guia') && !(isPickup && shipment.status === 'picking')) {
@@ -2175,7 +2178,7 @@ export class ShipmentsService {
 
   /**
    * ⭐💰 §PERSONA (DECISIONES §PERSONA) — «Entregado en persona»: `picking` (preparado, SIN guía) ⇒ `entregado` con
-   * `labelSource='in_person'`. ⛔ `TRANSITIONS` y `PATCH …/status` no cambian: un cuerpo aparte. Candado de la fila primero;
+   * `labelSource='in_person'`. §CONTACTO (CT-10): también `guia` si se recoge y la guía es a mano o sin origen. ⛔ `TRANSITIONS` y `PATCH …/status` no cambian: un cuerpo aparte. Candado de la fila primero;
    * guardas de `assertCanAdvance(…,'enviado')` bajo el candado; CAS con TODA la precondición en el `WHERE`; piezas en la MISMA tx
    * (directo: `picking→shipped` y `shipped→delivered`, `shippedAt` queda NULL; retiro: `in_custody→withdrawn`, una sola vez, §RETIRO-SALIDA).
    * Repetición sobre un envío ya `entregado`+`in_person` ⇒ 200 idempotente (`won:false`, sin correo). El aviso `AV-20` sale
@@ -2190,13 +2193,16 @@ export class ShipmentsService {
         await tx.$queryRaw`SELECT id FROM "ShipmentRequest" WHERE id = ${id} FOR UPDATE`;
         const cur = await tx.shipmentRequest.findUniqueOrThrow({ where: { id } });
         if (cur.status === 'entregado' && cur.labelSource === 'in_person') return { won: false, row: toAdminShipmentRow(cur), feeChargedCents: 0, folio: null, deliveredAt: null };
+        // §CONTACTO §3.3 (CT-10): lo que se recoge y ya quedó en `guia` (guía anotada a mano) SÍ se entrega; esa guía no se usa.
+        const unusedGuide = cur.status === 'guia' && (await isPickupShipment(tx, cur));
         // `guia` ya es «tiene guía» (compra o captura a mano): el código con nombre, no un CONFLICT genérico.
-        if (cur.status === 'guia') throw BusinessException.conflict('SHIPMENT_HAS_LABEL', 'Shipment already has a label or a label purchase in progress');
-        if (cur.status !== 'picking') {
+        if (cur.status === 'guia' && !unusedGuide) throw BusinessException.conflict('SHIPMENT_HAS_LABEL', 'Shipment already has a label or a label purchase in progress');
+        if (cur.status !== 'picking' && !unusedGuide) {
           throw BusinessException.conflict('CONFLICT', `Invalid transition ${cur.status} -> entregado`);
         }
         if (cur.preparedAt === null) throw BusinessException.conflict('SHIPMENT_NOT_PREPARED', 'Shipment is not prepared');
-        if (cur.labelSource !== null || cur.providerShipmentId !== null || cur.trackingNumber !== null || cur.labelProcessingSince !== null) {
+        const labelled = unusedGuide ? cur.labelSource !== null && cur.labelSource !== 'manual' : cur.labelSource !== null || cur.trackingNumber !== null;
+        if (labelled || cur.providerShipmentId !== null || cur.labelProcessingSince !== null) {
           throw BusinessException.conflict('SHIPMENT_HAS_LABEL', 'Shipment already has a label or a label purchase in progress');
         }
         await this.requirePrep().assertCanAdvance(tx, id, 'enviado');
@@ -2204,15 +2210,15 @@ export class ShipmentsService {
         const claimed = await tx.shipmentRequest.updateMany({
           where: {
             id,
-            status: 'picking',
+            status: cur.status,
             preparedAt: { not: null },
-            labelSource: null,
             providerShipmentId: null,
-            trackingNumber: null,
             labelProcessingSince: null,
+            ...(unusedGuide ? { OR: [{ labelSource: null }, { labelSource: 'manual' }] } : { labelSource: null, trackingNumber: null }),
           },
           data: {
             status: 'entregado',
+            ...(unusedGuide ? { carrier: null, trackingNumber: null } : {}),
             deliveredAt: now,
             labelSource: 'in_person',
             // §BOVEDA-LAK (4.3): el sello del comprobante lo pone el servidor, en la MISMA escritura que gana la entrega.
@@ -2227,7 +2233,16 @@ export class ShipmentsService {
         const updated = await tx.shipmentRequest.findUniqueOrThrow({ where: { id } });
         // «Quién» (QA-PER-AUDIT): la bitácora va en la MISMA tx; si no se puede escribir, no hay entrega a medias y el reintento la hace.
         await tx.auditLog.create({
-          data: { actorUserId: actor.id, actorRole: actor.role, action: 'shipment.delivered_in_person', entityType: 'ShipmentRequest', entityId: id, after: { to: 'entregado', labelSource: 'in_person' } },
+          data: {
+            actorUserId: actor.id,
+            actorRole: actor.role,
+            action: 'shipment.delivered_in_person',
+            entityType: 'ShipmentRequest',
+            entityId: id,
+            // La guía que no se usó queda SOLO aquí (la fila la pierde).
+            ...(unusedGuide ? { before: { status: cur.status, labelSource: cur.labelSource, carrier: cur.carrier, trackingNumber: cur.trackingNumber } } : {}),
+            after: { to: 'entregado', labelSource: 'in_person' },
+          },
         });
         // Flete COBRADO (lectura para AG-25): retiro ⇒ la fila del envío; directo ⇒ la `Order` (la fila lleva 0 a propósito).
         const fee =
@@ -2340,7 +2355,7 @@ export class ShipmentsService {
     to: 'enviado' | 'entregado',
     at: { now: Date; deliveredAt?: Date },
   ): Promise<{ shipped: boolean; delivered: boolean }> {
-    const row = await tx.shipmentRequest.findUniqueOrThrow({ where: { id }, select: { status: true, userId: true, orderId: true, ...LABEL_SUBJECT_SELECT } });
+    const row = await tx.shipmentRequest.findUniqueOrThrow({ where: { id }, select: { status: true, userId: true, orderId: true, fulfillment: true, ...LABEL_SUBJECT_SELECT } });
     // ⭐ rev BSD-1 (§BSD.4.2, I-BSD-6): para «Salida de hoy» y el rastreo una guía de ENTRADA no existe (⛔ `enviado`/
     // `entregado` sobre ella: CHECK `shipment_inbound_status`). Los llamadores ya tratan el `404` como rechazo, sin abortar.
     if (isBuylistInbound(row)) throw BusinessException.notFound();
@@ -2352,6 +2367,8 @@ export class ShipmentsService {
     let shipped = false;
     let delivered = false;
     if (row.status === 'guia') {
+      // §CONTACTO §3.3: «Salida de hoy» y el rastreo tampoco marcan `enviado` algo que se recoge (dato anterior con guía a mano).
+      if (await isPickupShipment(tx, row)) throw BusinessException.conflict('CONFLICT', PICKUP_HAS_NO_LABEL);
       // D-1 (gate techlead sobre 31af0883): sin `ShipmentPrepService` la guarda NO se salta — falla ruidoso.
       await this.requirePrep().assertCanAdvance(tx, id, 'enviado');
       const moved = await tx.shipmentRequest.updateMany({ where: { id, status: 'guia' }, data: { status: 'enviado', shippedAt: at.now } });
@@ -2518,7 +2535,7 @@ export class ShipmentsService {
     const shipment = await this.prisma.shipmentRequest.findUnique({ where: { id } });
     if (!shipment) throw BusinessException.notFound();
     // §BOVEDA-LAK: un retiro que se RECOGE no tiene guía (la CHECK de la base también lo impide).
-    if (shipment.fulfillment === 'pickup_lak') throw BusinessException.conflict('CONFLICT', 'A pickup shipment has no label');
+    if (await isPickupShipment(this.prisma, shipment)) throw BusinessException.conflict('CONFLICT', PICKUP_HAS_NO_LABEL);
     const allowed = ShipmentsService.TRANSITIONS[shipment.status] ?? [];
     // `guia` alcanzable ⇒ la captura AVANZA. Ya en `guia`/posterior ⇒ se conserva el estado. De un
     // terminal del que no sale nada y que no es `guia`/posterior (`cancelado`) ⇒ 409.
