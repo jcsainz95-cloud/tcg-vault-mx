@@ -1216,3 +1216,12 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
   - Razones de % de mercado: una línea entra solo con precio y mercado, igual al cotizar que al ofertar; sin eso el mismo dato daba 4,995 o 5,000 bps.
   - `porPagarCents` sale de `projectPayoutNetCents` (la función del panel): `ofrecidoNetoCents` puede superar lo que se va a depositar.
 
+## §LECTURA-2D, ratificación (2026-12-23)
+
+Sobre `8bdcf99b`. Ratificado sin cambio de código; no medí en ejecución (sin Bash), solo lectura de código.
+- **`cerradasDesde`** es el día de México `YYYY-MM-DD`, no una fecha-hora. Para comparar con el panel, `from` = las 00:00 de México de ese día en ISO (la fecha sola se leería como medianoche UTC).
+- **`motivos[]`** salen todos, también con 0: forma fija.
+- **`pocosVendedores`**: la propia fila cuenta como cifra (sus `solicitudes`), así que 1 o 2 vendedores marcan aunque los montos sean 0; una fila vacía no marca. Con 3 o más en la fila, cada cifra cuenta solo a quien le aporta (`lectura-compras.ts:184-219`).
+- **Toda pagable da `isFinal=true`**, por el flujo: en el ciclo de oferta, pagable exige toda línea `buy` con veredicto (`sell-request-states.ts:256-268`). Sin `offerSentAt` no hay líneas `buy` que lleguen a recibirse: el borrador por autorizar las escribe en `cotizada` (`buylist.service.ts:5505-5557`) y `en_transito` sale solo de `aceptada` (`:6862-6864`), que sale de la oferta enviada (`:5945`). `aprobada` solo se escribe con `offerSentAt` nulo (`:3441,3460`). La baja viva se clasifica antes, en `por_responder_cambio`. Si un dato rompiera esto, `porPagarCents` sigue siendo el `netCents` proyectado, el mismo que muestra el panel (§5).
+- **Errores sin mensaje ni traza** (`lectura-compras.service.ts:77-81`): aceptado como regla del lote (D-6); cuesta diagnóstico, quedan clase y código. Extenderlo a `inventario`, `ventas_detalle` y `demanda` va como pendiente aparte, fuera de este lote.
+

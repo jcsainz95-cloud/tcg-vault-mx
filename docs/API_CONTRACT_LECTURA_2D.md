@@ -8,7 +8,7 @@ MCP `compras` y `GET /api/v1/lectura/compras`, por un método de `LecturaService
 **Sin parámetros** (MCP rechaza cualquiera; REST los ignora). Universo fijo: **abiertas, todas**, tengan la edad que tengan; **cerradas** (`pagada`, `rechazada`, `abandonada`, `expirada`; `sell-request-states.ts:44-61`) **creadas** desde el día 1, hora de México, de hace 11 meses (12 meses con el actual).
 
 ## 2. Salida
-`{ calculadoEn, cerradasDesde, grupos[6], porEstado[11] }`. `porEstado` = `{estado, solicitudes, …dinero}` por cada `SellRequestStatus` (`schema.prisma:314-326`), ceros incluidos. Dinero: centavos MXN enteros.
+`{ calculadoEn, cerradasDesde, grupos[6], porEstado[11] }` (`cerradasDesde`: día MX `YYYY-MM-DD`). `porEstado` = `{estado, solicitudes, …dinero}` por cada `SellRequestStatus` (`schema.prisma:314-326`), ceros incluidos. Dinero: centavos MXN enteros.
 
 Cada solicitud cae en un solo `motivo`; gana la primera fila que case:
 
@@ -27,7 +27,7 @@ Cada solicitud cae en un solo `motivo`; gana la primera fila que case:
 | `en_camino` | `en_transito` | `en_transito` | `shipmentConfirmedAt` |
 | `tienda` | `por_revisar` | `recibida`, `verificacion` | `receivedAt` |
 
-Fecha ausente ⇒ `createdAt`. **Días** = días de calendario de México entre esa fecha y hoy (`mx-day.ts`). Motivo abierto: `{motivo, solicitudes, antiguedad:{d0a2, d3a7, d8a14, d15omas}}`, solo conteos; cerrado: sin `antiguedad`.
+Fecha ausente ⇒ `createdAt`. **Días** = días de calendario de México entre esa fecha y hoy (`mx-day.ts`). Motivo abierto: `{motivo, solicitudes, antiguedad:{d0a2, d3a7, d8a14, d15omas}}`, solo conteos; cerrado: sin `antiguedad`. Salen todos, ceros incluidos.
 
 **Cada grupo:** `{grupo, solicitudes, motivos[], …dinero}`. **`…dinero`** (igual en grupo y estado): `{cotizadoCents, conOferta, ofrecidoBrutoCents, ofrecidoNetoCents, porPagarCents, pagadoCents, pagadasSinMonto, pctCotizadoBps, pctOfertaBps, lineasSinMercado, pocosVendedores}`.
 
@@ -55,7 +55,7 @@ Fecha ausente ⇒ `createdAt`. **Días** = días de calendario de México entre 
 - **Cero escrituras** salvo `lastUsedAt` y `AuditLog`.
 
 ## 5. Coherencia con el panel
-«Solicitudes de venta» (M5, `GET /admin/buylist`): `porEstado` = `total` de `?status=X` (estado crudo); en cerradas, con `from` = `cerradasDesde` **como fecha-hora ISO**. Montos de `porEstado` = suma de esos campos en todas sus páginas. `por_pagar` = filas `isPayable=true` más las `aprobada` sin él, quitando las de `por_responder_cambio`; `porPagarCents` = su `payout.netCents`. `por_mandar_guia` = `awaitingGuide=true` sin las que ya avisaron envío.
+«Solicitudes de venta» (M5, `GET /admin/buylist`): `porEstado` = `total` de `?status=X` (estado crudo); en cerradas, con `from` = `cerradasDesde` **como fecha-hora ISO** (00:00 MX). Montos de `porEstado` = suma de esos campos en todas sus páginas. `por_pagar` = filas `isPayable=true` más las `aprobada` sin él, quitando las de `por_responder_cambio`; `porPagarCents` = su `payout.netCents`. `por_mandar_guia` = `awaitingGuide=true` sin las que ya avisaron envío.
 Diferencias legítimas: el panel cuenta horas y aquí días de México; en «Cerradas» no corta a 12 meses; `ventas` agrupa por día de pago.
 
 ## 6. Aceptación
