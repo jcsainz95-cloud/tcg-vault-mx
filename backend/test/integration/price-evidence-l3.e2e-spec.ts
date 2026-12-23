@@ -772,6 +772,102 @@ describe('E2E — §EVIDENCIA-L3: piezas conservadas, cambio de fórmula y preci
     }
   });
 
+  // ───────────────────────────── A46 un cambio de precio alcanza a la apartada (R11) ─────────────────────────────
+
+  /** Pieza cuyo precio lo fija el dueño: por variante (`sellOverrideCents`) o por producto sellado. `reprice` usa la ruta real; `P` literal antes y después. */
+  async function priced(kind: 'variante' | 'sellado') {
+    const w = await world(null);
+    if (kind === 'variante') {
+      const id = await ownItem(w.cardId);
+      await putSellOverride(w.cardId, 12_000);
+      await run([id]);
+      return { id, before: 14_600, after: 24_300, reprice: () => putSellOverride(w.cardId, 20_000), extra: () => ownItem(w.cardId), drop: async () => undefined };
+    }
+    const sp = await h.prisma.sealedProduct.create({
+      data: {
+        setId: fixtures[fixtures.length - 1].setId, tcgplayerProductId: 800_000_000 + Math.floor(Math.random() * 99_999_999), tcgplayerGroupId: 1,
+        name: `ETB L3 ${randomUUID().slice(0, 6)}`, subtype: 'etb', ownerDisplayPriceCents: 100_000,
+      },
+    });
+    const piece = async () => {
+      const id = await ownItem(w.cardId);
+      await h.prisma.inventoryItem.update({ where: { id }, data: { productType: 'sealed', rawCondition: null, finish: 'normal', sealedSubtype: 'etb', sealedCondition: 'mint', sealedProductId: sp.id, sealedProductName: sp.name } });
+      return id;
+    };
+    const id = await piece();
+    await run([id]);
+    return {
+      id,
+      before: 100_000,
+      after: 150_000,
+      reprice: async () => {
+        const r = await h.api('PUT', `/admin/inventory/sealed-products/${sp.id}/sale-price`, { token: admin, json: { displayPriceCents: 150_000, expectedDisplayPriceCents: 100_000 } });
+        expect([r.status, r.status === 200 ? null : r.body]).toEqual([200, null]);
+      },
+      extra: piece,
+      drop: async () => {
+        await h.prisma.listingPrice.deleteMany({ where: { inventoryItem: { sealedProductId: sp.id } } });
+        await h.prisma.inventoryItem.deleteMany({ where: { sealedProductId: sp.id } });
+        await h.prisma.sealedProduct.delete({ where: { id: sp.id } });
+      },
+    };
+  }
+
+  it.each([
+    ['off', 'variante', 'vault'], ['on', 'variante', 'vault'], ['off', 'sellado', 'vault'], ['on', 'sellado', 'vault'],
+    ['off', 'variante', 'ship'], ['on', 'variante', 'ship'], ['off', 'sellado', 'ship'], ['on', 'sellado', 'ship'],
+  ] as const)('A46 `%s`, %s, apartada (%s) + `daily` + precio nuevo (solo lo encolado) + soltar ⇒ ficha y cobro = precio nuevo', async (m, kind, to) => {
+    await mode(m);
+    const w = await priced(kind);
+    let orderId: string | undefined;
+    try {
+      expect([await sale(w.id), await charge(w.id)]).toEqual([w.before, w.before]);
+      const held = await hold(w.id, to);
+      orderId = held.orderId;
+      expect(held.line).toBe(w.before);
+      expect((await run(undefined, 'daily')).status).toBe('ok');
+      await w.reprice();
+      await lp.idle();
+      const during = await rowPrice(w.id);
+      await h.app.get(OrdersService).releaseReservation(held.orderId, [w.id]);
+      await lp.idle();
+      expect([await sale(w.id), await charge(w.id), await listing(w.id), await cart(w.id)]).toEqual([w.after, w.after, w.after, w.after]);
+      expect(during).toBe(w.after);
+    } finally {
+      await lp.idle();
+      if (orderId) await dropOrder(w.id, orderId);
+      await w.drop();
+    }
+  });
+
+  it.each(['variante', 'sellado'] as const)('A46 (%s) una pieza de cliente NO apartada (`in_custody` con fila) ni una apartada a bóveda SIN fila se encolan', async (kind) => {
+    const w = await priced(kind);
+    try {
+      const custody = await w.extra();
+      const noRow = await w.extra();
+      await run([custody]);
+      expect(await rowPrice(custody)).toBe(w.before);
+      const ownerUserId = (await h.prisma.user.findUniqueOrThrow({ where: { email: E2E_USERS.customer.email } })).id;
+      await h.prisma.inventoryItem.update({ where: { id: custody }, data: { status: 'in_custody', ownerType: 'customer', ownerUserId } });
+      await h.prisma.inventoryItem.update({ where: { id: noRow }, data: { status: 'reserved', ownerType: 'customer', ownerUserId } });
+      await h.prisma.listingPrice.deleteMany({ where: { inventoryItemId: noRow } });
+      const enqueue = jest.spyOn(lp, 'enqueue');
+      try {
+        await w.reprice();
+        await lp.idle();
+        const queued = enqueue.mock.calls.flatMap(([, ids]) => ids ?? []);
+        expect([queued.includes(w.id), queued.includes(custody), queued.includes(noRow)]).toEqual([true, false, false]);
+      } finally {
+        enqueue.mockRestore();
+      }
+    } finally {
+      await lp.idle();
+      await h.prisma.listingPrice.deleteMany({ where: { inventoryItem: { ownerType: 'customer', cardId: { in: fixtures[fixtures.length - 1].cardIds } } } });
+      await h.prisma.inventoryItem.deleteMany({ where: { ownerType: 'customer', cardId: { in: fixtures[fixtures.length - 1].cardIds } } });
+      await w.drop();
+    }
+  });
+
   // ───────────────────────────── A44 la escritura de la conservada exige lo leído ─────────────────────────────
 
   /** Corre `daily` sobre la pieza y, ENTRE que el escritor lee su fila y la escribe, otro escritor (otra conexión) hace `between`. */
