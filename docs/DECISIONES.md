@@ -1225,8 +1225,23 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Freno de PE-19 compartido por cualquier disparador: ratificado.** Es «la última corrida con ese error». Reparada la tabla no nacen más corridas con ese error, así que la espera de `dailyTick`/`formulaTick` no pasa de 60 min.
 - **Fuera de este lote, a lote aparte:** (a) `formulaTick` con piezas congeladas: medido por el constructor 4/4 `partial`, versión sin escribir y pieza con fila 40,000 exhibida a 22,400 centavos (sustituye el «NO MEDIDAS» de arriba para este punto; es dinero, va primero); (b) `versions[]` y `/buylist/bounties` sin evidencia ni PE-16; (c) freno de costo con mercado sin ancla durante la falla, **NO MEDIDO**.
 
+<<<<<<< HEAD
 ## §EVIDENCIA-L3 · Cambio de fórmula con piezas congeladas (2026-12-23; contrato `API_CONTRACT_EVIDENCIA_L3.md`; sin migración)
 - **Elegido:** la congelada conserva su precio base (`listPriceCents`) y se le vuelven a aplicar IVA y comisión vigentes, en el escritor y en el lector mientras la fórmula esté desactualizada. Deja de contar como saltada.
 - **Descartado:** dejar la fila intacta y no contarla (con la versión escrita se cobraría con la fórmula vieja, contra D9-6); arreglar solo el escritor (entre el cambio y el tic la pieza se vendería en vivo al mid: 22,400 en vez de su precio conservado); escribir la versión con `partial` (haría vigentes filas viejas de piezas bloqueadas).
 - **Defecto a confirmar por el dueño:** al cambiar IVA o comisión, las piezas que conservan precio también se actualizan.
+=======
+### §EVIDENCIA-FALLA, segunda ratificación: QA-EF1 y QA-EF2/EVF-S1 (2026-12-23; en este lote)
+- **Solo el precio de VENTA fijo saca de «conservada»** (PE-19). Bounty y compra no fijan venta. Vale también con evidencia legible (una sola definición); ahí suma piezas al defecto de `formulaTick` hasta L3, que ya impide «Activa».
+- **Durante la falla no se persiste precio de raw sin precio fijo**, en vez de escribir y recalcular al reparar: eso pedía detectar la reparación y una corrida más; sin fila, el lector se corrige solo. Lote sin publicar: no hay filas que migrar.
+- **`alto`: no se deja pendiente.** Apagaría la venta de toda raw sin fila; queda el residual de PE-17, acotado a la duración de la falla.
+- **`missing_row` con el freno de 60 min** (A26d): sin él, cada visita a una raw sin fila creaba una corrida `failed`. Se frena por la última corrida fallida y no por la marca del lector: el cobro no la tiene y no cubre que falle solo `frozenOwnKeys`. Costo: tras reparar el precio se ve bien al instante, pero la fila llega hasta 60 min después.
+- **Residuales, NO MEDIDOS:** visitas simultáneas pueden dejar una corrida más en cola; una raw con `sellOverrideCents` y sin fila espera lo mismo (su precio en vivo es el fijo); un precio a mano retirado durante la falla deja su fila hasta la corrida posterior a la reparación.
+
+### §EVIDENCIA-FALLA, lo resuelto por el constructor en `3ec59c63` (2026-12-23)
+- **Freno de `missing_row` al vaciar la cola: ratificado** (PE-19 corregido). La petición no consulta nada, cubre lector y cobro en un solo sitio y filtra también lo encolado mientras corría la primera corrida fallida (ya no vale el residual de las visitas simultáneas). Lo descartado lo reencola la visita siguiente.
+- **Override de venta solo en inglés sin liga y > 0: ratificado.** Es lo que lee el precio (`sale-decision.service.ts:380-384,659-661`; `common/money.ts:227`): una pieza en español o de liga no usa ese override, su precio depende de la evidencia y se conserva.
+- **Ajuste de A26: ratificado** (la fila que esperaba ya no nace, A26c). Fijar a mano la versión de fórmula en esas pruebas es provisional hasta L3, que lo retira.
+- **L3:** R1 toma `hasFixedSalePrice`, las citas de línea se actualizan a `3ec59c63` y A31 pide retirar la versión fijada a mano.
+>>>>>>> claude/evidencia-l2
 
