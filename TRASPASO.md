@@ -1484,6 +1484,29 @@ que traer esta rama).
   y regresión) y `seguridad-lead` (reanudar a1da0b4fda2e2ed49, ≈189k, o nuevo: URL de vuelta forjada, secreto en la URL,
   cambio de sesión, el borrado por ids compartidos) ⇒ terminar `scratchpad/pr/body_gemelas.md`.
   CORRIENDO AHORA (2 pesados): `backend` LECTURA-2B (a319c3449beff2a57, desde 08:25 UTC) y `frontend` GEMELAS.**
+  **· 08:45 UTC del 23, §LECTURA-2 B («ventas detalle»): `backend` (a319c3449beff2a57, ≈287k: NO reanudar) entregó
+  `05d1c773` (20 archivos +1613/−66; nuevos `lectura-ventas-detalle.ts`, `.service.ts` y su e2e) + `3a236685` (STATUS, 127
+  líneas). Verificado por mí: copia limpia; nada fuera de `backend/` + STATUS; sin esquema, migración ni tienda; tope y censo
+  rc=0; su base borrada; SUBIDO (remoto `claude/lectura2-b` = `3a236685`). Dicho por él: B-1..B-10 rojo 11/11 ⇒ verde 11/11
+  (el rojo lo midió DESPUÉS de escribir el código, contra el `src` de `901a1f71`); `test/integration/lectura` 61/61,
+  `test/lectura` 51/51, `C-EQ-1` 1231/1231, specs que escanean `src/` 1521/1521, `sales-analytics` 40/40; `tsc` 0 (con 4 GB
+  de heap), eslint 0. Cuadre §5 en centavos: venta 59,818 = `ventas`; filas 56,036 + fuera 3,782; menos contracargo 5,000 =
+  `finanzas` 54,818; costo 22,279 = `finanzas`; reembolso 28,192 + envío 1,000 = 29,192; filas 26,821 + fuera 1,371.
+  Mutaciones rojas: reembolso no resta 3, id en la salida 1, argumento de más 1, cuadre sin accesorios 1, cursor ajeno 2.
+  Tiempo (2,500 pedidos, 5,000 renglones, 250 reembolsos): 1.ª página 497 ms, 2.ª 457 ms; sin índice nuevo. NO MEDIDO:
+  producción, conector real, réplicas, batería entera, 366 días con volumen, ventas simultáneas a la lectura.
+  SUS 4 DUDAS DE REGLA (STATUS línea 115) + LO QUE VI YO AL LEER `lectura-ventas-detalle.ts:157-162,263-285`: (1) 💰 margen
+  tras devolución con costo desconocido: fila sin costo ⇒ `null`, pero `totales` sí resta su devolución (Σ filas ≠ total,
+  choca con B-7); además la fila de solo devolución (`piezas: 0`) resta la devolución entera aunque la venta original no
+  tuviera costo, y la fila mixta resta devoluciones de piezas que nunca entraron al margen; (2) `orden=margen` usa
+  `margenCents`; (3) REST ignora parámetros desconocidos (MCP los rechaza); (4) clases §0-Q de los 4 ejes.
+  · 08:47 UTC: `arquitecto` NUEVO a53bc3f5504634c58 sobre `3a236685` (TOPE DEL ANEXO `API_CONTRACT_LECTURA_2B.md` SUBIDO POR
+  MÍ A 9,216 B; mide 8,145). AL VOLVER: medir, `check-doc-size`, leer diff, `git grep`, commitear yo ⇒ `backend` NUEVO con
+  encargo estrecho (la regla del margen) ⇒ `qa` + `seguridad-lead` cuando haya hueco pesado. No hace falta fase pesada
+  aparte de `frontend`: su parte (`ventas-detalle` en «Acceso de lectura») ya está en `aec85b04`; la mide `qa`.
+  BORRADORES: `scratchpad/pr/body_lectura2_b.md` (NUEVO, esqueleto con [PENDIENTE]) y `body_gemelas.md` (actualizado con
+  «Siempre hay salida», cierre de sesión y vuelta del banco; faltan las cifras finales).
+  CORRIENDO AHORA: `frontend` GEMELAS (ada530fd0e702fee1; pesado) y el `arquitecto` de «ventas detalle» (ligero).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
