@@ -1525,6 +1525,24 @@ que traer esta rama).
   censo rc=0; `backend/node_modules` copiados y temporales borrados), subir ⇒ `qa` + `seguridad-lead` de «ventas detalle»
   cuando haya hueco pesado (la tienda de GEMELAS ocupa uno) ⇒ completar `scratchpad/pr/body_lectura2_b.md`.
   CORRIENDO AHORA (2 pesados): `frontend` GEMELAS (ada530fd0e702fee1) y `backend` «ventas detalle» (a1043de8332c745d0).**
+  **· 09:02 UTC del 23, §LECTURA-2 B: `backend` a1043de8332c745d0 (≈104k; 13 min) entregó `198e826a` (6 archivos +70/−12)
+  + `807fe632` (STATUS, 126 líneas). Verificado por mí: copia limpia; nada fuera de `backend/` + STATUS; sin esquema,
+  migración ni tienda; tope y censo rc=0; base, carpeta y `node_modules` borrados; fórmula y frase del conector leídas;
+  SUBIDO (remoto `claude/lectura2-b` = `807fe632`). Dicho por él: rojas previas `ventas_detalle` 4/12 (B-5, B-7, B-8,
+  B-11) y snapshot MCP 1/7; verde `test/integration/lectura` 62/62, `test/lectura` 51/51; mutaciones 4/4 rojas (fórmula
+  vieja 2, `null` en la fila de solo devolución 1, sin el campo en `totales` 4, fila mixta toda «sin costo» 1); cuadres
+  B-2 iguales al centavo (venta 59,818; devoluciones 29,192; ingreso de finanzas 54,818; costo 22,279);
+  `enum-query-axes` + `sales-analytics` 1256/1256; unitaria entera 12,039/12,048 (las 9 rojas, verdes al repetir: 8
+  `pii-crypto` por las claves de SU entorno inventado y 1 del censo); `tsc` y eslint 0. OJO: halló que el censo
+  `BSD-B23` (`backend/test/bsd.reader-census.spec.ts`) estaba ROJO desde `05d1c773` aunque el primer constructor dio por
+  verdes las specs que escanean `src/`; lo corrigió clasificando `refundsIn#findMany#1` como clase K (misma que
+  `pnlLinesBuckets#findMany#2`): se lo pedí comprobar a seguridad.
+  · 09:04 UTC: `seguridad-lead` NUEVO ad1f00241752d30a1 sobre `807fe632` (carpeta `scratchpad/sec-l2b`, base
+  `/var/tmp/sec-l2b-pg`, puertos 56000-56999): acceso, privacidad (más allá del riesgo aceptado P3), cursor, entrada,
+  turno compartido con volumen y efecto en el resto de la tienda, cuadres y B-11, solo lectura, MCP, calidad y el censo.
+  FALTA LANZAR `qa` de «ventas detalle» (B-1..B-11 contra servidor real + la etiqueta en «Acceso de lectura»): en cuanto
+  haya hueco pesado. ⛔ Mientras mide, nadie construye en `lectura2-b`.
+  CORRIENDO AHORA (2 pesados): `frontend` GEMELAS (ada530fd0e702fee1) y `seguridad-lead` «ventas detalle».**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
