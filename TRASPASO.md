@@ -1063,6 +1063,42 @@ que traer esta rama).
   PESADOS AHORA: solo `qa` de POOL-T1 (a763c5524661ebc94, desde 04:29 UTC, única `next build`). Copia `piso-be` BORRADA
   (`git worktree remove`; limpia y contenida en `piso-decks`: medido). CI 05:03 UTC: `claude/pool-t1` `5e4b566d` 46 verdes +
   3 rojos (el aviso) + 1 en curso; `claude/piso-decks` `bb5ddcc1` en curso (34 verdes, 3 rojos, 11 en curso).**
+  **· 05:07 UTC del 23, §PISO-DECKS: `arquitecto` (aa84600edaf24febd, ≈72k) entregó la enmienda de PD-S1; VERIFICADA Y
+  COMMITEADA POR MÍ: `c7d22b15` en `piso-decks` (anexo 12,234 B de 12,288: ⛔ ya no le caben bytes; 101 líneas;
+  `check-doc-size` rc=0; diff leído entero; nombres comprobados con `git grep`: `CatalogStaleAlertService`, `ownerRecipients`,
+  `MAIL_PORT`, `decks_name_equiv_enabled`, `parseDecksFloorMembership`, listener `decks-floor-sync.service.ts:48`). REGLA
+  «DESPLOME» (§4, con el dial > 0): `R` = ancla, `C` = cálculo; si sobreviven menos del 70 % de las cartas del ancla (incluye
+  `C` vacío) se RETIENE: se escribe guardada ∪ `C` (nada sale, lo nuevo entra). El ancla se renueva solo con ≥ 28 días y ≥ 80 %
+  de coincidencia. `C` se aplica solo tras 14 días seguidos retenido con tamaño ≥ 70 % del ancla (rotación que reemplaza); si
+  solo encoge, nunca solo. Aceptan al instante: guardar el piso en `0` (y reponerlo) o cambiar `decks_name_equiv_enabled`.
+  Correo al dueño al retener, cada 7 días y al aplicarse. Estado en la misma clave (`ref`, `hold`); sin migración ni pantalla
+  nueva. El fusible de 28 días queda SOLO para excepciones (0 decks ahora es desplome). Criterios PD-13 (candado e2e), PD-14
+  (pasos chicos), PD-15 (rotación); PD-6 ajustado; ataque nuevo en §8; PD-S5 corregido en §3 (MX$24 +4.3 %, MX$25 +8.7 %);
+  PREGUNTA NUEVA AL DUEÑO §9-5 (por defecto sí): «Si de golpe salen más de 3 de cada 10 cartas de deck, siguen a MX$23 y te
+  escribo. Si otras las reemplazan, el cambio entra solo en 14 días; si solo desaparecen, esperan a que apagues y enciendas
+  el piso. ¿Está bien?» Para caber recortó texto explicativo ya aprobado (la consecuencia «rige al leer» de §1, la razón de
+  «solo la impresión», «un refresco que falla no mueve nada», la nota de `PISO-TEXTO` y la cita de HECHOS +28 %): ninguna
+  regla ni criterio; la nota de `PISO-TEXTO` la pasé a su fila. Límites que él mismo deja a `seguridad-lead`: un relleno del
+  mismo tamaño entra a los 14 días (con correos); gota a gota dentro del 30 %. NO MEDIDO: si el cambio semanal normal dispara
+  retenciones. Las dos puertas de aceptación son hoy solo de `super_admin` (LEÍDO por mí: `settings.controller.ts:62` clase
+  con `@MoneyOut()` y `common/guards/money-out.guard.ts:32`; `PUT /admin/pricing/decks-floor` 24/24 rechazos, de seguridad).
+  · 05:11 UTC: `backend` a8122dc0c8ef976fb LANZADO sobre `c7d22b15` en `piso-decks` (PESADO; `/var/tmp/be-piso-pg`, puertos
+  57000-57999). Le di dos precisiones mías: al aplicarse a los 14 días el ancla pasa a ser `C`; y el `GET` del panel no debe
+  engañar durante una retención. AL VOLVER: verificar (copia limpia, STATUS ≤ 150 —está en 146—, tope y censo, sin `prisma` ni
+  `frontend`), subir, y DELTA DE LAS DOS COMPUERTAS con agentes nuevos y encargo estrecho: `seguridad-lead` (§8 «Desplome»:
+  por pasos, con relleno, moviendo el ancla, aceptando sin `super_admin`; y que no rompa lo ya medido) y `qa` (PD-6, PD-13,
+  PD-14, PD-15, el texto del correo y qué dice el bloque del panel durante una retención). Borrador de la PR: ya trae el
+  «seguro contra desplomes» y la 5.ª decisión, con la marca [CONFIRMAR CON LO MEDIDO].
+  · §LECTURA-2 B, panel FASE LIGERA HECHA: `frontend` (a7a3e8432be438c6c, ≈50k) ⇒ `aec85b04` (4 archivos +20/−5) + `901a1f71`
+  (STATUS, 126 líneas); copia limpia, tope y censo rc=0 (medido); SUBIDO: remoto `claude/lectura2-b` = `901a1f71`. CORRECCIÓN
+  A MI ENCARGO: en «Acceso de lectura» NO hay casilla por consulta: la llave cubre todas las consultas y al crearla solo
+  viaja `label`; `ROUTE_KEYS` solo sirve para ETIQUETAR los accesos recientes (`lectura.recent.route`). Etiqueta «Ventas por
+  carta» / «Sales by card»; frase nueva de la entradilla (es): «Incluye las ventas por carta: por cada carta o producto
+  sellado vendido y por día, las piezas, la venta, el costo y el margen.» Dicho por él: rojo previo 2/12, verde 63/63
+  (componente 12/12 + paridad 51/51), `tsc` 0, eslint 0. FALTA: el `backend` del lote (siguiente hueco pesado) y la fase
+  pesada del panel (vitest completo, `next build`, Playwright). `frontend/node_modules` queda copiado en esa copia.
+  PESADOS AHORA (2 de 2): `qa` POOL-T1 (a763c5524661ebc94, única `next build`) + `backend` PD-S1. Nada más pesado hasta que
+  vuelva uno. Después, en orden: delta de compuertas de PISO-DECKS → `backend` de LECTURA-2B → SPEI-TTL-24 → CONTACTO-L2.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
