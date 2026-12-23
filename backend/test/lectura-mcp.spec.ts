@@ -14,10 +14,10 @@ const msg = (method: string, params?: unknown, id: unknown = 1) => ({ jsonrpc: '
 describe('§LECTURA-MCP · despachador JSON-RPC', () => {
   beforeEach(() => (calls.length = 0));
 
-  it('tools/list == snapshot revisado, 6 herramientas de solo lectura y sin verbos de escritura', async () => {
+  it('tools/list == snapshot revisado, 7 herramientas de solo lectura y sin verbos de escritura', async () => {
     const r = await handleMcpMessage(msg('tools/list'), deps);
     expect(r.status === 200 && (r.body.result as { tools: unknown }).tools).toEqual(JSON.parse(readFileSync(join(__dirname, 'integration/fixtures/lectura-mcp-tools.json'), 'utf8')).tools);
-    expect(toolList().map((t) => t.name)).toEqual(['ventas', 'finanzas', 'mas_vendido', 'inventario', 'ventas_detalle', 'demanda']);
+    expect(toolList().map((t) => t.name)).toEqual(['ventas', 'finanzas', 'mas_vendido', 'inventario', 'ventas_detalle', 'demanda', 'compras']);
     expect(toolList().every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint)).toBe(true);
   });
 
@@ -92,7 +92,7 @@ describe('§LECTURA-MCP · despachador JSON-RPC', () => {
   it('§LECTURA-2: initialize 1.3.0 y nombra inventario; `inventario` valida boolean/integer y pide un limit menor si se excede', async () => {
     const init = await handleMcpMessage(msg('initialize', { protocolVersion: '2025-06-18' }), deps);
     const r0 = init.status === 200 ? (init.body.result as { serverInfo: { version: string }; instructions: string }) : undefined;
-    expect([r0?.serverInfo.version, r0?.instructions.includes('inventario')]).toEqual(['1.3.0', true]);
+    expect([r0?.serverInfo.version, r0?.instructions.includes('inventario')]).toEqual(['1.4.0', true]);
     for (const a of [{ sinCosto: 'true' }, { sinCosto: 1 }, { diasMin: '3' }, { limit: 2.5 }, { where: {} }, { ownerType: 'customer' }]) {
       const r = await handleMcpMessage(msg('tools/call', { name: 'inventario', arguments: a }), deps);
       expect([JSON.stringify(a), r.status === 200 && (r.body.error as { code: number }).code]).toEqual([JSON.stringify(a), -32602]);
@@ -138,6 +138,6 @@ describe('§LECTURA-MCP · despachador JSON-RPC', () => {
     expect(isAllowedMcpOrigin(undefined)).toBe(true);
     for (const o of ['https://claude.ai', 'https://claude.com', 'https://mcp.anthropic.com']) expect(isAllowedMcpOrigin(o)).toBe(true);
     for (const o of ['', 'null', 'http://claude.ai', 'https://claude.ai.evil.example', 'https://evilclaude.ai', 'https://anthropic.com', 'https://x.anthropic.com.evil.example', 'https://claude.ai/', 'https://user@claude.ai', 'https://claude.ai:8443']) expect([o, isAllowedMcpOrigin(o)]).toEqual([o, false]);
-    expect(TOOLS.length).toBe(6);
+    expect(TOOLS.length).toBe(7);
   });
 });

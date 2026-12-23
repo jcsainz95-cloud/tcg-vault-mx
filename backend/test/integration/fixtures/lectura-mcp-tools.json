@@ -340,11 +340,27 @@
           },
           "limit": {
             "type": "integer",
-            "description": "Cuántas filas (1-200; por omisión 100).",
             "minimum": 1,
-            "maximum": 200
+            "maximum": 200,
+            "description": "Cuántas filas (1-200; por omisión 100)."
           }
         },
+        "required": [],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "compras",
+      "description": "Compras a clientes (solicitudes de venta a la tienda), solo agregados: por grupo (quién debe la respuesta, con motivo y antigüedad en días de México) y por estado, con montos en centavos MXN. Entran todas las abiertas y las cerradas creadas desde `cerradasDesde` (12 meses): creadas en la ventana, no pagadas en ella (lo pagado por día está en `ventas`). Lo que falta por pagar está en el grupo `por_pagar`, no en el estado `aprobada`, y su monto es `porPagarCents`. `cotizadoCents` es lo que dio la web al pedir; `ofrecidoBrutoCents` y `ofrecidoNetoCents` son la oferta enviada, antes de revisar las cartas; `pagadoCents` es lo transferido. `pctCotizadoBps` y `pctOfertaBps` son precio entre el mercado guardado en ese momento (4000 = 40 %); las líneas sin mercado se cuentan en `lineasSinMercado` y no entran. `null` no es 0: ahí no aplica o no hay con qué calcular. `pocosVendedores` = alguna cifra de la fila viene de solo 1 o 2 vendedores. Sin datos de clientes ni cartas. Sin parámetros.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
         "required": [],
         "additionalProperties": false
       },

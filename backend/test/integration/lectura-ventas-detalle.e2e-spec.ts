@@ -237,18 +237,18 @@ describe('E2E — §LECTURA-2 lote B: ventas-detalle', () => {
     await h.close();
   });
 
-  it('B-1: tools/list = 6 solo lectura, 1.3.0, instructions nombra ventas_detalle; MCP ≡ REST; auditoría; argumentos cerrados; 401', async () => {
+  it('B-1: tools/list = 7 solo lectura, 1.4.0, instructions nombra ventas_detalle; MCP ≡ REST; auditoría; argumentos cerrados; 401', async () => {
     const set = await mkSet('mcp');
     const card = await mkCard(set.id, 'Paridad VD');
     await mkSale({ at: mx('2023-07-03', 12), items: [{ card: card.id, unit: 1000 }] });
 
     const list = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     const tools = list.body.result.tools as any[];
-    expect(tools.map((t) => t.name)).toEqual(['ventas', 'finanzas', 'mas_vendido', 'inventario', 'ventas_detalle', 'demanda']);
+    expect(tools.map((t) => t.name)).toEqual(['ventas', 'finanzas', 'mas_vendido', 'inventario', 'ventas_detalle', 'demanda', 'compras']);
     expect(tools.every((t) => t.annotations.readOnlyHint === true && t.inputSchema.additionalProperties === false)).toBe(true);
     expect(Object.keys(tools[4].inputSchema.properties).sort()).toEqual(['cursor', 'from', 'limit', 'orden', 'preset', 'sinCosto', 'texto', 'tipo', 'to']);
     const init = await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
-    expect(init.body.result.serverInfo.version).toBe('1.3.0');
+    expect(init.body.result.serverInfo.version).toBe('1.4.0');
     expect(init.body.result.instructions).toContain('ventas_detalle');
 
     const rest = await ok(range('2023-07-03', '2023-07-03', 'sinCosto=false'));

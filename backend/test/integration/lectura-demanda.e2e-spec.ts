@@ -150,15 +150,15 @@ describe('E2E — §LECTURA-2 lote C: demanda', () => {
     await w.close();
   });
 
-  it('C-1: tools/list = 6 solo lectura, 1.3.0, instructions nombra demanda; MCP ≡ REST; auditoría; argumentos cerrados; 400 y 401', async () => {
+  it('C-1: tools/list = 7 solo lectura, 1.4.0, instructions nombra demanda; MCP ≡ REST; auditoría; argumentos cerrados; 400 y 401', async () => {
     await seedWorld();
     const list = await rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     const tools = list.body.result.tools as any[];
-    expect(tools.map((t) => t.name)).toEqual(['ventas', 'finanzas', 'mas_vendido', 'inventario', 'ventas_detalle', 'demanda']);
+    expect(tools.map((t) => t.name)).toEqual(['ventas', 'finanzas', 'mas_vendido', 'inventario', 'ventas_detalle', 'demanda', 'compras']);
     expect(tools.every((t) => t.annotations.readOnlyHint === true && t.inputSchema.additionalProperties === false)).toBe(true);
     expect(Object.keys(tools[5].inputSchema.properties).sort()).toEqual(['direccion', 'limit', 'orden']);
     const init = await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
-    expect(init.body.result.serverInfo.version).toBe('1.3.0');
+    expect(init.body.result.serverInfo.version).toBe('1.4.0');
     expect(init.body.result.instructions).toContain('`demanda`');
 
     const rest = await ok('orden=busquedas&direccion=asc&limit=3');
