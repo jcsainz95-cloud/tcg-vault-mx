@@ -100,6 +100,15 @@ export const DAILY_RUN_LEAD_MS = 60 * 60_000;
 /** Estados en alcance: el `isSellable` del checkout (`ownerType = platform ∧ status ∈ {listed, in_stock}`, §DYN.5.2). */
 const SCOPE_STATUSES = ['listed', 'in_stock'] as const;
 
+/**
+ * §EVIDENCIA-L3 R11 — las piezas que un cambio de precio reencola (`enqueueVariant` y `enqueueWhere`, todos los modos): las de la tienda, o las apartadas
+ * que YA tienen fila (a bóveda ya son `customer` y al soltarse vuelven a venta). Una `customer` no apartada (`in_custody`…) no se encola.
+ * ⛔ Una sola constante para los dos recolectores; se une con `AND` al filtro de cada uno.
+ */
+const REPRICE_SCOPE_WHERE: Prisma.InventoryItemWhereInput = {
+  OR: [{ ownerType: 'platform' }, { status: 'reserved', listingPrice: { isNot: null } }],
+};
+
 /** R10 — el apartado a bóveda se trata como los demás apartados: el freno mira SU fila como la de una pieza de la tienda (⛔ no entra en mercado ni costo). */
 const asStorePiece = (item: SaleItem): SaleItem =>
   item.status === 'reserved' && item.ownerType !== 'platform' ? { ...item, ownerType: 'platform' } : item;
@@ -369,13 +378,13 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
   }
 
   /**
-   * Encola el cálculo de las piezas de plataforma que cumplan `where` (override de variante, precio del producto sellado:
-   * las piezas afectadas, §DYN.5.3 `manual_price`). Nunca lanza: un fallo de la lectura se loguea.
+   * Encola el cálculo de las piezas de `REPRICE_SCOPE_WHERE` (plataforma, o apartadas con fila) que cumplan `where` (precio del
+   * producto sellado, cambio de costo: las piezas afectadas, §DYN.5.3 `manual_price`). Nunca lanza: un fallo de la lectura se loguea.
    */
   enqueueWhere(trigger: ListingPriceRunTrigger, where: Prisma.InventoryItemWhereInput): Promise<unknown> {
     // En la cadena (no suelto): `idle()` espera también a esta lectura, y su corrida va detrás de las anteriores.
     this.chain = this.chain
-      .then(() => this.prisma.inventoryItem.findMany({ where: { ...where, ownerType: 'platform' }, select: { id: true } }))
+      .then(() => this.prisma.inventoryItem.findMany({ where: { AND: [where, REPRICE_SCOPE_WHERE] }, select: { id: true } }))
       .then((rows) => {
         void this.enqueue(trigger, rows.map((r) => r.id));
       })
@@ -635,7 +644,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
 
   /**
    * 💰 v1.113.3 (§DYN.5.3 `manual_price`) — encola el cálculo SOLO de las piezas que leen esta variante: las de plataforma
-   * cuya clave de referencia (`SaleDecisionService.refKeyOf`: sellado ⇒ la de mercado `sealed:tcg:<id>` en `normal`; resto ⇒
+   * (o apartadas con fila, `REPRICE_SCOPE_WHERE`) cuya clave de referencia (`SaleDecisionService.refKeyOf`: sellado ⇒ la de mercado `sealed:tcg:<id>` en `normal`; resto ⇒
    * `gradeKey` + acabado) es exactamente la escrita. Precio a mano por variante, override de `POST /admin/pricing/override` y
    * la cola de revisión (`manual`, `accept`). v1.114 (§DYN.5.9): `review_open` con `onlyWithRow` — solo las piezas que YA
    * tienen fila (una sin fila se precia en vivo, ya con la retención). Nunca lanza: un fallo de la lectura se loguea.
@@ -645,10 +654,10 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       .then(() =>
         this.prisma.inventoryItem.findMany({
           where: {
-            ownerType: 'platform',
             cardId: v.cardId,
             productType: v.productType,
             ...(opts.onlyWithRow ? { listingPrice: { isNot: null } } : {}),
+            AND: [REPRICE_SCOPE_WHERE],
           },
           include: { card: { include: { set: true } }, ...SEALED_SALE_PRICE_INCLUDE },
         }),
