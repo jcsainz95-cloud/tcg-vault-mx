@@ -2893,3 +2893,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   `backend` ajustes a5e835b3d34974c1a. `qa` SPEI terminó (aprobado con observaciones; verificado y subido). CI de `claude/evidencia-l3` @ `5d090d8e`: 50 verdes, 1 en cola
   (21:40): cuando termine, subir SOLO el contrato con `git push origin 0ee0d6e5:refs/heads/claude/evidencia-l3` (el constructor trabaja encima; no subir su trabajo a medias).
   213 sigue abierta y `clean`. Tras la 213: unir `production` en 212 y 214 (STATUS con `--ours`).
+- 21:50 UTC: AGENTES VIVOS (3): `devops` candado a65d9b488a160588e, `backend` L3 R11 a33d90771a579ade9, `backend` ajustes a5e835b3d34974c1a.
+  EN COLA: `frontend` E-10 de lote E (lanzar con carga menor de 5; carpeta `fe-lecte`). CI de `claude/evidencia-l3` @ `5d090d8e`: completed/success: 51.
+  213 sigue abierta; tras ella, unir `production` en 212 y 214.
