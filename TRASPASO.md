@@ -1656,8 +1656,8 @@ que traer esta rama).
   MIS DECISIONES: (1) GEM-Q5 se arregla antes de publicar (HECHOS:305), con GEM-Q7 en la misma pasada (es una prueba del
   propio código del lote); `frontend` NUEVO (el anterior va en ≈246k) CUANDO TERMINE el delta de `seguridad-lead`, que
   sigue midiendo en esa copia (⛔ no construir antes) y cuyos hallazgos irán en la misma pasada; después, micro-deltas.
-  (2) GEM-Q6 NO entra a GEMELAS (HECHOS:537: no se agrega alcance; no es urgencia de dinero: el total se cobra bien y se
-  ve en el resumen): fila propia `PAGO-BARRA-360-SPEI`, lote aparte que nace de `production`; decírselo al dueño.
+  (2) GEM-Q6 NO entra a GEMELAS (HECHOS:537: no se agrega alcance; no es urgencia de dinero: es un defecto de acomodo
+  en pantalla, no de importes; si el total se lee en otro punto de la página a 360 px: NO MEDIDO): fila propia `PAGO-BARRA-360-SPEI`, lote aparte que nace de `production`; decírselo al dueño.
   · 10:25 UTC: `backend` de «ventas detalle» REANUDADO (a1043de8332c745d0) sobre `8e28894c` para L2B-Q1 (tres frases en la
   descripción de la herramienta + candado en `lectura-mcp.spec.ts` y el fixture; carpeta `scratchpad/be-l2b3`, base
   `/var/tmp/be-l2b3-pg`, puertos 57000-57999). AL VOLVER: verificar, subir ⇒ micro-deltas de `qa` (reanudar
