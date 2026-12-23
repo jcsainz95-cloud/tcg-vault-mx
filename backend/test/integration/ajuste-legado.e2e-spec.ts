@@ -8,6 +8,7 @@ import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_CARDS, E2E_USERS } from '../../prisma/e2e-fixtures';
 import { BuylistService } from '../../src/modules/buylist/buylist.service';
 import { diferida, esperarBloqueoDeFila } from './helpers/row-lock-barrier';
+import { BuylistSweepJobService } from '../../src/jobs/buylist-sweep.service';
 
 /** CLABE válida (18 dígitos). */
 const CLABE = '012345678901234567';
@@ -50,7 +51,7 @@ describe('E2E — §AJUSTE-LEGADO', () => {
       clabe: CLABE,
       addressId,
     });
-    expect(res.status).toBe(201);
+    expect([res.status, res.status === 201 ? '' : res.body]).toEqual([201, '']);
     const srId = (res.body as { sellRequestId: string }).sellRequestId;
     created.push(srId);
     const ids = (await detail(srId)).items.map((i: { id: string }) => i.id);
@@ -358,5 +359,199 @@ describe('E2E — §AJUSTE-LEGADO', () => {
       }
       await release([srId]);
     }, 60_000);
+  });
+
+  describe('reglas 1 a 7 — ajuste sin responder, recepción y barrido', () => {
+    const LINE = 5_000;
+    const DAY = 24 * 3600 * 1000;
+    const ago = (days: number) => new Date(Date.now() - days * DAY);
+    const svc = () => h.app.get(BuylistService) as any;
+    const sweep = () => h.app.get(BuylistSweepJobService).run(new Date());
+    const respond = (srId: string, decision: string) => post(`/buylist/requests/${srId}/respond`, cus, { decision });
+    const payNet = (srId: string) => pay(srId, 2 * LINE);
+    // El tope mensual del vendedor de prueba cuenta todo lo vivo y lo pagado: cada caso empieza sin lo anterior.
+    beforeEach(() => release(created));
+    afterEach(() => jest.restoreAllMocks());
+
+    /**
+     * Fila SIN oferta, recibida y verificada, con dos líneas. `second` = estado de la segunda; `sent` = sello del
+     * ajuste (las filas así son anteriores a la regla 2: se fabrican con los campos que dejaba `adjust`).
+     */
+    async function legacy(second: 'aprobada' | 'ajustada', sent: Date | null): Promise<{ srId: string; ids: string[] }> {
+      const { srId, ids } = await create(2);
+      await h.prisma.sellRequestItem.updateMany({
+        where: { sellRequestId: srId },
+        data: { itemStatus: 'aprobada', approvedPriceCents: LINE },
+      });
+      await h.prisma.sellRequestItem.update({ where: { id: ids[1] }, data: { itemStatus: second } });
+      await h.prisma.sellRequest.update({
+        where: { id: srId },
+        data: {
+          status: 'verificacion',
+          receivedAt: new Date(),
+          verifiedAt: new Date(),
+          approvedTotalCents: 2 * LINE,
+          adjustmentSentAt: sent,
+        },
+      });
+      return { srId, ids };
+    }
+    const revisionPending = (res: { status: number; body: unknown }, itemIds: string[]) => {
+      expect(res.status).toBe(409);
+      expect(errorOf(res).code).toBe('REVISION_PENDING');
+      expect(errorOf(res).details).toEqual({ itemIds });
+    };
+    /** Detiene el primer pago después de sumar las líneas y antes de escribir. */
+    async function whilePaying(srId: string, act: () => Promise<void>) {
+      const read = diferida();
+      const go = diferida();
+      const original = svc().monthCommittedGrossPaidCentsTx.bind(svc());
+      const spy = jest.spyOn(svc(), 'monthCommittedGrossPaidCentsTx').mockImplementationOnce(async (...args: unknown[]) => {
+        read.abrir();
+        await go.promesa;
+        return original(...args);
+      });
+      try {
+        const paying = payNet(srId).then((res) => res);
+        await read.promesa;
+        await act();
+        go.abrir();
+        return await paying;
+      } finally {
+        go.abrir();
+        spy.mockRestore();
+      }
+    }
+
+    it('AL-1: ajuste sin responder ⇒ 30/30 `409 REVISION_PENDING`; sin `pagada`, correo ni bounty', async () => {
+      const { srId, ids } = await legacy('ajustada', new Date());
+      const mail = jest.spyOn(svc(), 'claimAndNotifySellRequest');
+      const bounty = jest.spyOn(svc(), 'countBountyAcquisitionsTx');
+      const before = await snapshot(srId);
+      const results = await Promise.all(Array.from({ length: 30 }, () => payNet(srId)));
+      for (const res of results) revisionPending(res, [ids[1]]);
+      expect(await snapshot(srId)).toBe(before);
+      expect([mail.mock.calls.length, bounty.mock.calls.length]).toEqual([0, 0]);
+      expect((await detail(srId)).isPayable).toBe(false);
+      mail.mockRestore();
+      bounty.mockRestore();
+      await release([srId]);
+    });
+
+    it('AL-2: un ajuste que entra a media operación ⇒ `REVISION_PENDING`, no sale dinero', async () => {
+      const { srId, ids } = await legacy('aprobada', null);
+      const paid = await whilePaying(srId, async () => {
+        expect((await decide(ids[1], { decision: 'adjust', approvedPriceCents: LINE })).status).toBe(200);
+      });
+      revisionPending(paid, [ids[1]]);
+      expect((await rowOf(srId)).status).toBe('verificacion');
+      expect((await rowOf(srId)).payoutNetCents).toBeNull();
+      await release([srId]);
+    });
+
+    it('AL-3: sello puesto y la línea ya aprobada ⇒ paga `200`', async () => {
+      const { srId } = await legacy('aprobada', new Date());
+      expect((await detail(srId)).isPayable).toBe(true);
+      expect((await payNet(srId)).status).toBe(200);
+      expect((await rowOf(srId)).payoutNetCents).toBe(2 * LINE);
+      await release([srId]);
+    });
+
+    it('AL-4: esa misma fila a los 8 días queda intacta', async () => {
+      const { srId } = await legacy('aprobada', ago(8));
+      const before = await snapshot(srId);
+      await sweep();
+      expect(await snapshot(srId)).toBe(before);
+      await release([srId]);
+    });
+
+    it('AL-5: sin responder, a los 8 días `rechazada`; a los 6, no', async () => {
+      const old = await legacy('ajustada', ago(8));
+      const young = await legacy('ajustada', ago(6));
+      await sweep();
+      expect((await rowOf(old.srId)).status).toBe('rechazada');
+      expect((await rowOf(young.srId)).status).toBe('verificacion');
+      await release([old.srId, young.srId]);
+    });
+
+    it('AL-6: dos pagos a la vez sobre AL-3 ⇒ un pago y un correo', async () => {
+      const { srId } = await legacy('aprobada', new Date());
+      const mail = jest.spyOn(svc(), 'claimAndNotifySellRequest');
+      const results = await Promise.all([payNet(srId), payNet(srId)]);
+      expect(results.filter((r) => r.status === 200).length).toBeGreaterThanOrEqual(1);
+      expect((await rowOf(srId)).status).toBe('pagada');
+      expect(mail.mock.calls.length).toBe(1);
+      mail.mockRestore();
+      await release([srId]);
+    });
+
+    it('AL-7: `respond` sobre AL-3 ⇒ `409 NO_LIVE_ADJUSTMENT`, nada cambia', async () => {
+      const { srId } = await legacy('aprobada', new Date());
+      const before = await snapshot(srId);
+      for (const decision of ['accept', 'decline']) {
+        const res = await respond(srId, decision);
+        expect(res.status).toBe(409);
+        expect(errorOf(res).code).toBe('NO_LIVE_ADJUSTMENT');
+      }
+      expect(await snapshot(srId)).toBe(before);
+      await release([srId]);
+    });
+
+    it('AL-8: `adjust` en `cotizada`, `aceptada` y `en_transito` ⇒ 3/3 `422`, nada cambia', async () => {
+      for (const status of ['cotizada', 'aceptada', 'en_transito'] as const) {
+        const { srId, ids } = await create(1);
+        await h.prisma.sellRequest.update({ where: { id: srId }, data: { status } });
+        const before = await snapshot(srId);
+        const res = await decide(ids[0], { decision: 'adjust', approvedPriceCents: LINE });
+        expect(res.status).toBe(422);
+        expect(errorOf(res).code).toBe('REQUEST_NOT_RECEIVED');
+        expect(errorOf(res).details).toEqual({ sellRequestId: srId, status });
+        expect(await snapshot(srId)).toBe(before);
+        await release([srId]);
+      }
+    });
+
+    it('AL-9: con oferta y sello de 8 días no vence; resuelta paga, sin resolver `422 ITEMS_NOT_DECIDED`', async () => {
+      const done = await s2Legacy(80_000);
+      const open = await s2Legacy(80_000);
+      await h.prisma.sellRequestItem.update({ where: { id: open.ids[0] }, data: { itemStatus: 'ajustada' } });
+      await h.prisma.sellRequest.updateMany({
+        where: { id: { in: [done.srId, open.srId] } },
+        data: { adjustmentSentAt: ago(8) },
+      });
+      await sweep();
+      expect([(await rowOf(done.srId)).status, (await rowOf(open.srId)).status]).toEqual(['verificacion', 'verificacion']);
+      expect((await pay(done.srId, done.net)).status).toBe(200);
+      const res = await pay(open.srId, open.net);
+      expect(res.status).toBe(422);
+      expect(errorOf(res).code).toBe('ITEMS_NOT_DECIDED');
+      await release([done.srId, open.srId]);
+    });
+
+    it('AL-11: a los 31 días lo pagable sigue (2/2), lo no pagable se abandona (3/3) y con total sin precios sigue', async () => {
+      const verif = await legacy('aprobada', null);
+      const approved = await legacy('aprobada', null);
+      await h.prisma.sellRequest.update({ where: { id: approved.srId }, data: { status: 'aprobada' } });
+      const received = await legacy('aprobada', null);
+      await h.prisma.sellRequest.update({ where: { id: received.srId }, data: { status: 'recibida' } });
+      // Sin decidir: con oferta y una línea comprada sin veredicto.
+      const undecided = await legacy('aprobada', null);
+      await h.prisma.sellRequest.update({ where: { id: undecided.srId }, data: { offerSentAt: ago(32) } });
+      await h.prisma.sellRequestItem.updateMany({ where: { sellRequestId: undecided.srId }, data: { offerDecision: 'buy' } });
+      await h.prisma.sellRequestItem.update({ where: { id: undecided.ids[1] }, data: { itemStatus: 'verificacion' } });
+      const unapproved = await legacy('aprobada', null);
+      await h.prisma.sellRequest.update({ where: { id: unapproved.srId }, data: { approvedTotalCents: null } });
+      const artificial = await legacy('aprobada', null);
+      await h.prisma.sellRequestItem.updateMany({ where: { sellRequestId: artificial.srId }, data: { approvedPriceCents: null } });
+      const all = [verif, approved, received, undecided, unapproved, artificial].map((r) => r.srId);
+      await h.prisma.sellRequest.updateMany({ where: { id: { in: all } }, data: { receivedAt: ago(31) } });
+
+      await sweep();
+
+      const statuses = [];
+      for (const id of all) statuses.push((await rowOf(id)).status);
+      expect(statuses).toEqual(['verificacion', 'aprobada', 'abandonada', 'abandonada', 'abandonada', 'verificacion']);
+      await release(all);
+    });
   });
 });

@@ -122,12 +122,15 @@ import {
   isPayableSellRequest,
   isPayableSellRequestWithItems,
   countingLineWhere,
+  noUnansweredAdjustmentWhere,
+  payableScalarWhere,
+  unansweredAdjustmentItemIds,
+  unansweredAdjustmentWhere,
   pendingBuyDecisionItemIds,
   isTerminalSellRequestStatus,
   SELL_REQUEST_COMMITTED_STATES,
   SELL_REQUEST_IN_TRANSIT_STATES,
   SELL_REQUEST_LIVE_STATES,
-  SELL_REQUEST_PAYABLE_STATES,
   SELL_REQUEST_VERIFYING_STATES,
 } from '../../common/sell-request-states';
 // v1.51 (M-46, §4.39c sitios 2+3) — el acumulado mensual de compromiso, en un solo cuerpo.
@@ -3454,11 +3457,10 @@ export class BuylistService implements OnModuleInit {
           // colgada de una lectura previa que una carrera pueda invalidar.
           userId,
           closedAt: null,
-          adjustmentSentAt: { not: null },
           status: { in: [...SELL_REQUEST_LIVE_ADJUSTMENT_STATES] },
-          // ✅ v1.51.5 (§4.39b.3, criterio 150): la CUARTA condición. En el ciclo de oferta el precio
-          // es vinculante desde el correo y NO se ajusta después (D2/D9) — ni por esta puerta.
-          offerSentAt: null,
+          // §AJUSTE-LEGADO regla 6: solo se responde un AJUSTE SIN RESPONDER (regla 1) — sello, sin oferta (§4.39b.3,
+          // criterio 150: en el ciclo el precio es vinculante) y alguna línea `ajustada`.
+          ...unansweredAdjustmentWhere(),
         },
         data,
       });
@@ -8511,18 +8513,7 @@ export class BuylistService implements OnModuleInit {
    * **Ni un peso sale de una fila con `receivedAt IS NULL`.**
    */
   private payableWhere(): Prisma.SellRequestWhereInput {
-    return {
-      status: { in: [...SELL_REQUEST_PAYABLE_STATES] },
-      receivedAt: { not: null },
-      verifiedAt: { not: null },
-      // ⚠️⚠️ v1.61 · **§M5-V (V-a) — «y aprobamos ALGO».** Es **la guarda**, no el aviso: sin ella una
-      // solicitud con TODAS sus líneas compradas rechazadas y ≥1 `skip` —que impide la
-      // auto-transición a `rechazada`— **paga `max(0, offerGrossCents − fee)` por CERO cartas**.
-      // Medido en vivo contra Postgres real (`BACKEND_NOTES` §0.45.1), no derivado.
-      // ⛔ **`{ not: null }`, JAMÁS `{ gt: 0 }`**: el depósito de cero de D40 / criterio 140 tiene
-      // `approvedTotalCents = 0` **con líneas aprobadas** y **se sigue pagando**.
-      approvedTotalCents: { not: null },
-    };
+    return payableScalarWhere();
   }
 
   /**
@@ -8785,10 +8776,11 @@ export class BuylistService implements OnModuleInit {
     // 💰 rev BSD-1.3 punto 1 — en `aceptada` las cartas NO han llegado: rechazarlas mandaría el correo de cartas rechazadas,
     // con su motivo y los relojes de devolución, sobre cartas que nunca recibimos. Cerrar una `aceptada` es «Declinar».
     if (decision === 'reject' && status === 'aceptada') throw this.rejectOnAcceptedError(parent.id);
-    if (decision !== 'approve' || parent.receivedAt != null) return;
+    // §AJUSTE-LEGADO regla 2: ajustar un precio también afirma algo sobre una carta que tenemos en la mano.
+    if (decision === 'reject' || parent.receivedAt != null) return;
     throw BusinessException.validation(
       'REQUEST_NOT_RECEIVED',
-      'This sell request has no record of receipt: its lines cannot be approved',
+      'This sell request has no record of receipt: its lines cannot be approved or adjusted',
       // Nombra la SOLICITUD, no la línea, porque el remedio es sobre la solicitud: `POST …/receive`.
       // *El error nombra la palanca.*
       { sellRequestId: parent.id, status },
@@ -9051,10 +9043,9 @@ export class BuylistService implements OnModuleInit {
     };
     // ⚠️⚠️ v1.58 · §M5-R (BL-39) — **LA GUARDA REAL: el `where` del `updateMany`, con `count === 1`.**
     // El pre-check de arriba da el error honesto; **lo que impide que una carta ajena llegue a
-    // `aprobada` es esto**. Solo `approve`: `reject` (que tiene su propio `updateMany` más abajo) es
-    // la dirección segura y `adjust` no lo gana — R.3.
-    const receivedWhere: Prisma.SellRequestWhereInput =
-      decision === 'approve' ? { receivedAt: { not: null } } : {};
+    // `aprobada` es esto**. `approve` y `adjust` (§AJUSTE-LEGADO regla 2); `reject` (que tiene su propio
+    // `updateMany` más abajo) es la dirección segura.
+    const receivedWhere: Prisma.SellRequestWhereInput = decision !== 'reject' ? { receivedAt: { not: null } } : {};
 
     // ------- §BUYLIST-ES F3 §4.1: la versión recibida se decide ANTES del veredicto (CAS, una vez). Una baja `version_mismatch` es la decisión: la línea
     // queda a la espera del «sí» del vendedor y NO se aprueba ni ajusta en la misma llamada. -------
@@ -11214,6 +11205,15 @@ export class BuylistService implements OnModuleInit {
     }
   }
 
+  /** §AJUSTE-LEGADO reglas 3 y 4 — el mismo `409` en las dos guardas de `pay-spei`. */
+  private static unansweredAdjustmentConflict(itemIds: string[]): BusinessException {
+    return BusinessException.conflict(
+      'REVISION_PENDING',
+      'A price revision is waiting for the seller; payment waits for their answer',
+      { itemIds },
+    );
+  }
+
   /**
    * Pago SPEI manual (super_admin, money-out). Precondición: aprobada + verificada.
    * API_CONTRACT §M5, PROJECT criterio 26.
@@ -11311,6 +11311,9 @@ export class BuylistService implements OnModuleInit {
         { itemIds: pendingRevisionItemIds },
       );
     }
+    // §AJUSTE-LEGADO regla 3: un ajuste de una solicitud sin oferta que el vendedor no ha respondido tampoco se paga.
+    const unansweredItemIds = unansweredAdjustmentItemIds(req, req.items ?? []);
+    if (unansweredItemIds.length > 0) throw BuylistService.unansweredAdjustmentConflict(unansweredItemIds);
     const pendingDecisionItemIds = pendingBuyDecisionItemIds(req, req.items ?? []);
     if (pendingDecisionItemIds.length > 0) {
       throw BusinessException.validation(
@@ -11488,6 +11491,8 @@ export class BuylistService implements OnModuleInit {
               this.payableWhere(),
               // §M5-T / BL-35 (P1): los dos hechos que NO se deshacen moviendo un estado.
               { paidAt: null, closedAt: null },
+              // §AJUSTE-LEGADO regla 3: un ajuste que entró a media operación. ⛔ No va en `payableWhere()`.
+              noUnansweredAdjustmentWhere(),
               // B-2: CAS sobre las CUATRO columnas de las que sale el dinero, con el valor releído.
               {
                 approvedTotalCents: fresh.approvedTotalCents,
@@ -11576,6 +11581,9 @@ export class BuylistService implements OnModuleInit {
           { status: current.status, closedAt: current.closedAt },
         );
       }
+      // §AJUSTE-LEGADO regla 4: lo que frenó fue un ajuste sin responder ⇒ se dice eso, no «el monto cambió».
+      const lateItemIds = current ? unansweredAdjustmentItemIds(current, current.items ?? []) : [];
+      if (lateItemIds.length > 0) throw BuylistService.unansweredAdjustmentConflict(lateItemIds);
       if (current && isPayableSellRequest(current)) {
         throw BusinessException.conflict(
           'CONFLICT',

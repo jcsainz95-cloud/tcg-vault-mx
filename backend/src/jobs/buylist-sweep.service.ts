@@ -15,6 +15,7 @@ import {
   SellExpiredKind,
 } from '../modules/buylist/buylist-mail.templates';
 import { addBusinessDays, businessDaysSince } from '../common/business-days';
+import { payableUnpaidWhere, unansweredAdjustmentWhere } from '../common/sell-request-states';
 import { SELL_REQUEST_LIVE_ADJUSTMENT_STATES } from '../modules/buylist/buylist-reject.constants';
 import { closeInboundShipment, InboundCloseResult, needsGuideCancelTask } from '../modules/shipments/inbound-close';
 import { afterAutoCloseVia } from '../modules/shipments/label-auto-close';
@@ -402,7 +403,7 @@ export class BuylistSweepJobService {
   // Reglas 5 y 6 — las dos legacy (5 sin cambio, 6 RE-ANCLADA)
   // =========================================================================================
 
-  /** Regla 5 — ajuste enviado sin respuesta a los 7 días naturales. **Sin cambio**, sin correo. */
+  /** Regla 5 — ajuste sin responder (§AJUSTE-LEGADO regla 1) a los 7 días naturales, sin correo. */
   private async expireUnansweredAdjustments(now: Date): Promise<number> {
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
     // ⚠️ B-1: el MISMO predicado lee y escribe. `closedAt: null` **solo** dejaba pasar la respuesta al
@@ -412,6 +413,8 @@ export class BuylistSweepJobService {
       // §4.39c: el set del ajuste vivo sale de la constante, no de un literal.
       status: { in: [...SELL_REQUEST_LIVE_ADJUSTMENT_STATES] },
       closedAt: null,
+      // §AJUSTE-LEGADO regla 5: vence SOLO el ajuste sin responder; aprobada o rechazada la línea, el sello no cierra.
+      ...unansweredAdjustmentWhere(),
       adjustmentSentAt: { not: null, lte: sevenDaysAgo },
     };
     const rows = await this.prisma.sellRequest.findMany({ where, select: { id: true } });
@@ -442,6 +445,8 @@ export class BuylistSweepJobService {
       status: { in: ['recibida', 'verificacion', 'aprobada'] },
       closedAt: null,
       receivedAt: { not: null, lte: thirtyDaysAgo },
+      // §AJUSTE-LEGADO regla 7: lo que ya está listo para pagarse no es abandono del vendedor: le debemos nosotros.
+      NOT: payableUnpaidWhere(),
     };
     const rows = await this.prisma.sellRequest.findMany({ where, select: { id: true } });
     let n = 0;
