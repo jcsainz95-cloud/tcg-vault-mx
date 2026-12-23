@@ -633,6 +633,34 @@ que traer esta rama).
   pieza», bloques «Origen» e «Historial» (Pedidos, Envíos, Movimientos), «Proveedores › Acuerdos», motivos «Pago cancelado», «No
   terminó de pagar», «El banco rechazó el pago». Queda «[AL ABRIR: confirmar el verde de la cabeza final, ya con `production`
   fusionada]». Al abrirla, releer cada cifra contra STATUS `eecf1402`/`32aec9b9`.**
+  **· 00:57 UTC del 23, LA MÁQUINA SE REINICIÓ a las 00:50:33 UTC (`uptime -s`), con las dos compuertas de SPEI a la vez (cada
+  una con su `next build`, Nest, Postgres y Chromium): causa NO MEDIDA (sospecha: memoria). Sobrevivieron el scratchpad (los
+  cuerpos de PR), las copias y `/var/tmp`; la copia principal quedó limpia y subida. REGLA NUEVA: como mucho UNA compilación de
+  la tienda (`next build`) a la vez; decirlo en los encargos.
+  · 00:57 UTC, SPEI-PANTALLA, 2.º delta de `qa` aafa06fc5e68e1fb4 sobre `4589e2cc` (STATUS `f49a7847` en la copia de SPEI, 140
+  líneas, SIN SUBIR): APROBADO CON OBSERVACIONES, 0 bloqueantes; CERRADOS SPQ-6, SPQ-8 y SPQ-9. Con pila real: `/pedido` 11
+  estados × es/en × 390/1366 = 44/44 y nada sin pagar dice «pagado»; el invitado pide, cierra, abre el correo y paga 12/12;
+  cambiar datos con el token ⇒ `409` sin escribir 32/32, datos iguales `200 reused` 4/4; SP-7, 14, 16, 26, 27, 28 y tarjeta
+  (invitado y cuenta) bien; vitest 113/113, unit 45/45, e2e servidor 110/110, mutaciones 6/6. La máquina se reinició a media
+  pasada (ya medido lo de pila real); repitió el mock en verde. HALLAZGOS: SPQ-7 SUBE A MEDIO (backend): hasta 30 s tras abonar
+  500, la pantalla dice «Transfiere solo lo que falta» y muestra MX$1,493 cuando faltan 993 (2/2): quien la siga paga 500 de más
+  (`backend/src/modules/payments/spei/spei.service.ts:229-234,260-276`). SPQ-10 MEDIO (arquitecto, regla AUTO): el dato de
+  entrega mal lo corrige el dueño a mano y la excepción está en el contrato, no en `PROJECT.md`; solo la pantalla de
+  instrucciones dice «escríbenos» (`GuestSpeiScreen.tsx:92`), sin canal; ni el correo ni `/pedido` lo dicen. SPQ-11 BAJO
+  (frontend + arquitecto): el cancelado sin pagar que no es por plazo aún dice «Consulta con soporte» y «Total a pagar»
+  (`PublicOrderTracking.tsx:167,281`). NO MEDIDO por `qa`: Stripe y correo reales, teléfono, Safari/Firefox, lector de pantalla,
+  si el panel deja corregir el dato al hacer la guía.
+  MEDIDO POR MÍ (leyendo): el panel SÍ permite corregir la dirección del envío: `PUT /admin/shipments/:id/address`
+  (`backend/src/modules/shipments/admin-shipments.controller.ts:246`) y `PROJECT.md:44` («el operador elige paquetería y puede
+  corregir la dirección (auditado)»); la regla AUTO es `PROJECT.md:66` («Todo AUTO; lo manual es excepción con costo») y `:68`
+  («manual solo KYC, SPEI, empaque»). No ejecutado.
+  MI DECISIÓN (HECHOS:305): TERCERA ronda corta de SPEI cuando entregue `seguridad-lead` af2f309672344fcdc (sigue midiendo; no
+  se toca la copia): `arquitecto` (regla de «faltan» sin dato viejo; dónde se le dice al invitado a qué correo escribir, en
+  pantalla, correo y `/pedido`; SPQ-11; y si hace falta una línea en `PROJECT.md`), `backend` (SPQ-7 en `spei.service.ts` + el
+  texto del correo), `frontend` (textos), y deltas.
+  · 00:57 UTC, CI-PC37: revisión corta de `qa` a404d84fd8aa8ef67 EN CURSO sobre `b7c558e6` (`/var/tmp/qa-pc37-pg`, puertos
+  56000-56999; sin navegador ni compilación): ¿debilita la prueba?, mutaciones sobre el producto, 10 corridas, margen. Escribe
+  STATUS en la copia `ci-pc37`. Pesados ahora: `seguridad-lead` SPEI + `qa` CI-PC37 (este, ligero).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
