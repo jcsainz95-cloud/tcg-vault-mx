@@ -2143,6 +2143,12 @@ que traer esta rama).
   CORRIENDO AHORA (4; dos pesados): `qa` EVIDENCIA-MEMORIA (con freno), `backend` EVIDENCIA-L2, `seguridad-lead` ligera
   E2E-MED-LOAD y `arquitecto` LECTURA lote D. AL TERMINAR `backend` L2: verificar, y los puntos de contrato que deje
   abiertos van al `arquitecto` (aea18010b69dbc1d4) ANTES de `qa` ∥ `seguridad-lead`.**
+  **· 13:22 UTC del 23: (1) E2E-MED-LOAD: seguridad APROBÓ `d039c3ae` (STATUS `87104b91`, sin subir) con EML-C2 MEDIO de
+  calidad + 3 bajos ⇒ DEVUELTOS a `devops` (a84a840fe57a07185, reanudado, con freno). (2) LECTURA lote D: contrato entregado
+  y DEVUELTO al `arquitecto` (a900ac045606285bc, reanudado) para no ocultar montos con < 3 vendedores (medido: 2 compras
+  pagadas en 90 días; precedente `HECHOS.md:432`); SIN commitear todavía (en la copia `lectura2-d` hay 2 modificados + 1 nuevo).
+  CORRIENDO AHORA (5; dos pesados): `qa` EVIDENCIA-MEMORIA (con freno, desde 12:07), `backend` EVIDENCIA-L2, `devops`
+  E2E-MED-LOAD (con freno), `arquitecto` lote D. (El quinto era la pasada ligera de seguridad, ya terminada: son 4.)**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
