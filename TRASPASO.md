@@ -2881,3 +2881,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 21:21 UTC: AGENTES VIVOS (4, tope): `qa` delta SPEI a1e02dd0c04888640, `devops` candado a65d9b488a160588e, `backend` lote E a99147a1f215015aa,
   `backend` L3 R11 a33d90771a579ade9. EN COLA al liberarse un hueco: `backend` NUEVO de ajustes (contrato `7cf4299d`; fila AJUSTE-LEGADO-SIN-RESPONDER).
   `claude/evidencia-l3`: commit local `0ee0d6e5` sin subir a propósito (CI de `5d090d8e` en curso). El dueño preguntó por la 210 (qué pasó y quién la pidió): contestado.
+- 21:24 UTC: EL DUEÑO PUBLICÓ LA 210 (21:18:35 UTC, `0980debd`). PR abiertas: 211 `clean` (`4cb4bc97`), 213 `clean` (`940574cc`), 212 (`162b65be`) y 214 (`40bb6f77`)
+  recién unidas con `production`, CI en curso: al llegar sus eventos, medir en la cabeza y AVISAR EN VERDE. Falta volver a medir las revisiones y el despliegue
+  sobre `0980debd`. Siguen suscritas 211, 212, 213 y 214. Pregunta abierta sin contestar: si ya guardó «Apagada» (avisos de las 22:15 y 00:10 UTC vigentes).
