@@ -17,9 +17,9 @@ vi.mock('@/i18n/navigation', () => ({
 vi.mock('@/components/domain/StripePaymentModal', () => ({ StripePaymentModal: () => null }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
-  return { ...actual, createGuestCheckoutSession: vi.fn(), getPublicShippingRule: vi.fn() };
+  return { ...actual, createGuestCheckoutSession: vi.fn(), getPublicShippingRule: vi.fn(), getSupportContact: vi.fn() };
 });
-import { createGuestCheckoutSession, getPublicShippingRule } from '@/lib/api';
+import { createGuestCheckoutSession, getPublicShippingRule, getSupportContact } from '@/lib/api';
 import { CheckoutView } from './CheckoutView';
 import { GuestSpeiScreen } from './GuestSpeiScreen';
 import { GUEST_RETRY_TOKEN_KEY } from './guest-retry-token';
@@ -34,6 +34,7 @@ beforeEach(() => {
   window.localStorage.setItem('tcg.cart', JSON.stringify({ ids: ['inv-1002'], updatedAt: Date.now() }));
   setStoredUser(null);
   document.documentElement.scrollTop = 500;
+  vi.mocked(getSupportContact).mockResolvedValue({ contact: 'buzon@prueba.test' });
 });
 
 describe.each(['es', 'en'] as const)('pantalla del invitado (%s)', (locale) => {
@@ -47,13 +48,22 @@ describe.each(['es', 'en'] as const)('pantalla del invitado (%s)', (locale) => {
     expect(screen.getByRole('button', { name: m.checkout.confirmation.copyOrderNumber })).toHaveFocus();
   });
 
-  it('SP-18: bajo la nota del correo, cómo volver (literal del contrato)', () => {
+  it('SP-18/31: bajo la nota del correo, cómo volver y a dónde escribir (literal del contrato)', async () => {
     renderWithProviders(<GuestSpeiScreen orderNumber="TCG-000777" email="juan@dominio.com" payment={payment} trackToken="tok" />, locale);
+    await screen.findByText(/buzon@prueba\.test/);
     expect(screen.getByTestId('spei-guest-return')).toHaveTextContent(
       locale === 'es'
-        ? 'Para volver a estos datos, abre el correo "Transferencia pendiente" y toca "Ver mi pedido". No hagas otro pedido. Si un dato de entrega está mal, escríbenos con tu número de pedido.'
-        : 'To see these details again, open the "Pending transfer" email and tap "See my order". Do not place another order. If a delivery detail is wrong, contact us with your order number.',
+        ? 'Para volver a estos datos, abre el correo "Transferencia pendiente" y toca "Ver mi pedido". No hagas otro pedido. Si un dato de entrega está mal, escríbenos a buzon@prueba.test con tu número de pedido.'
+        : 'To see these details again, open the "Pending transfer" email and tap "See my order". Do not place another order. If a delivery detail is wrong, write to buzon@prueba.test with your order number.',
     );
+  });
+
+  it('SP-31: sin buzón aún cargado se omite solo la frase del dato de entrega', () => {
+    vi.mocked(getSupportContact).mockReturnValue(new Promise(() => {}));
+    renderWithProviders(<GuestSpeiScreen orderNumber="TCG-000777" payment={payment} trackToken="tok" />, locale);
+    const note = screen.getByTestId('spei-guest-return').textContent!;
+    expect(note).toBe(m.checkout.spei.guestReturn);
+    expect(note).not.toMatch(/\{contact\}|dato de entrega|delivery detail/);
   });
 
   it('con cuenta: ni el texto de invitado ni el foco en el título', () => {

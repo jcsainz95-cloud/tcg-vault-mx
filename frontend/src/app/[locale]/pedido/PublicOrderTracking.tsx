@@ -73,16 +73,20 @@ export function PublicOrderTracking({
   const speiStatus = speiUiStatus(!speiPending, data.speiReceivedCents);
   // §SPEI-PANTALLA SP-4: plazo vencido y aún pendiente (antes del barrido): sin CLABE, «no transfieras».
   const speiLapsed = useSpeiLapsed(data.paymentExpiresAt ?? data.payment?.expiresAt) && speiPending;
-  // «Venció»: cancelado + SPEI + `paymentExpiresAt` pasado (sin estado nuevo en el servidor). Sin CLABE.
-  const speiExpired =
-    isSpei && data.status === 'cancelado' && !!data.paymentExpiresAt && Date.parse(data.paymentExpiresAt) <= Date.now();
   // SP-24: sin pagar nunca se dice «pagado» ni se manda a soporte sin más; cada caso tiene su nota.
   const unpaid = !data.paidAt;
+  const cancelledUnpaid = unpaid && data.status === 'cancelado';
+  // «Venció»: cancelado sin pagar + SPEI + `paymentExpiresAt` pasado (sin estado nuevo en el servidor). Sin CLABE.
+  const speiExpired = cancelledUnpaid && isSpei && !!data.paymentExpiresAt && Date.parse(data.paymentExpiresAt) <= Date.now();
+  // SP-31: el buzón lo manda el servidor en el propio DTO.
+  const contact = data.support.evidenceContact;
   const hasSpeiBlock = !!(
     data.payment?.kind === 'spei' && data.payment.clabe && data.payment.bankName && data.payment.reference && data.payment.expiresAt
   );
   const unpaidNote = speiExpired
     ? 'speiExpiredNote'
+    : cancelledUnpaid
+    ? 'unpaid.cancelled'
     : data.status !== 'pendiente_pago' || !unpaid
     ? null
     : speiLapsed
@@ -163,8 +167,14 @@ export function PublicOrderTracking({
           </div>
         ) : (
           // Reembolsado / cancelado / en revisión: sin detalles del proceso (§15.6).
-          <p className="mt-4 text-sm leading-relaxed text-muted" data-testid={speiExpired ? 'tracking-spei-expired' : undefined}>
-            {t(unpaidNote ?? 'supportNote')}
+          <p className="mt-4 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]" data-testid={speiExpired ? 'tracking-spei-expired' : undefined}>
+            {t(unpaidNote ?? 'supportNote', { contact })}
+          </p>
+        )}
+        {/* SP-31: en todo SPEI pendiente de pago; sin buzón se omite solo esta frase. */}
+        {speiPending && unpaid && contact && (
+          <p data-testid="tracking-delivery-fix" className="mt-4 text-sm leading-relaxed text-muted [overflow-wrap:anywhere]">
+            {tRoot('checkout.spei.deliveryFix', { contact })}
           </p>
         )}
       </section>
@@ -277,8 +287,8 @@ export function PublicOrderTracking({
             breakdown={data.breakdown}
             variant="purchase"
             discount={appliedDiscountOfOrder(data.breakdown, data.discount)}
-            // Vencido o cancelado por plazo: ya no hay nada «a pagar».
-            totalLabel={speiExpired || speiLapsed ? tRoot('common.total') : undefined}
+            // Vencido o cancelado sin pagar: ya no hay nada «a pagar».
+            totalLabel={cancelledUnpaid || speiLapsed ? tRoot('common.total') : undefined}
           />
         </div>
       </section>

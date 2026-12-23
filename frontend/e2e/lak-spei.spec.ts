@@ -129,6 +129,7 @@ test.describe('§SPEI · /pedido sin pagar', () => {
     { name: 'parcial', token: 'mock-spei-partial', note: { es: 'Recibimos solo una parte', en: 'We received only part of it' }, unpaid: true },
     { name: 'vencido', token: 'mock-spei-lapsed', note: { es: 'Si ya transferiste, revisaremos tu pago', en: 'If you already sent it' }, unpaid: true },
     { name: 'cancelado', token: 'mock-spei-cancel', note: { es: 'liberamos las piezas', en: 'we released the items' }, unpaid: true },
+    { name: 'cancelado antes del plazo', token: 'mock-spei-void', note: { es: 'se canceló y no está pagado', en: 'was cancelled and is not paid' }, unpaid: true },
     { name: 'pagado', token: 'mock-demo-token', note: null, unpaid: false },
   ];
   for (const width of [390, 1366]) {

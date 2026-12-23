@@ -69,6 +69,14 @@ describe('detalle del pedido · transferencia SPEI', () => {
     expect(screen.queryByRole('button', { name: es.checkout.spei.copy })).toBeNull();
   });
 
+  it('SP-30: vencido y el servidor ya no manda `payment` ⇒ «no transfieras», no «no se pudieron leer»', async () => {
+    await orderWith({ status: 'pending', paymentMethod: 'spei', payment: undefined, paymentExpiresAt: '2020-01-01T00:00:00Z' });
+    expect(screen.getByTestId('spei-lapsed')).toHaveTextContent(es.checkout.spei.lapsed);
+    expect(screen.queryByTestId('order-spei-unavailable')).toBeNull();
+    expect(screen.queryByText(es.checkout.spei.loadFailed)).toBeNull();
+    expect(screen.queryByRole('button', { name: es.checkout.spei.retry })).toBeNull();
+  });
+
   it('SP-5: sin «Reanudar pago»; el plazo, sin enlace (los datos ya están arriba)', async () => {
     await orderWith({ status: 'pending', paymentMethod: 'spei', payment, reservedUntil: payment.expiresAt, paymentExpiresAt: payment.expiresAt });
     expect(screen.queryByRole('button', { name: es.orders.resume.cta })).toBeNull();

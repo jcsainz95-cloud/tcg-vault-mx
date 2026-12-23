@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Link } from '@/i18n/navigation';
 import { Button } from '@/components/ui/Button';
+import { useSupportContact } from '@/hooks/useSupportContact';
 import type { LakPickupDTO, SpeiPaymentDTO } from '@/types/contract';
 import { LakAppointment } from './LakAppointment';
 import { SpeiInstructions } from './SpeiInstructions';
@@ -30,6 +31,7 @@ export function GuestSpeiScreen({ orderNumber, email, payment, pickup, trackToke
   const t = useTranslations('checkout.spei');
   const tc = useTranslations('checkout.confirmation');
   const [copied, setCopied] = useState(false);
+  const { contact } = useSupportContact();
   const titleRef = useRef<HTMLHeadingElement>(null);
   // SP-17: el invitado venía del pie del formulario y el botón desaparece (foco en `body`). Se sube sin animación y el
   // foco va al título; el primer Tab cae en «Copiar» el número. Con cuenta el foco es de las instrucciones (SP-1).
@@ -86,10 +88,11 @@ export function GuestSpeiScreen({ orderNumber, email, payment, pickup, trackToke
         </p>
       )}
       {email && <p className="mt-6 max-w-[560px] text-xs leading-relaxed text-muted [overflow-wrap:anywhere]">{t('emailNote')} {email}</p>}
-      {/* SP-18: el navegador no guarda nada (equipo compartido): se vuelve por el correo. */}
+      {/* SP-18: el navegador no guarda nada (equipo compartido): se vuelve por el correo. SP-31: sin buzón, sin esa frase. */}
       {!accountOrders && (
-        <p data-testid="spei-guest-return" className="mt-3 max-w-[560px] text-sm leading-relaxed text-text">
+        <p data-testid="spei-guest-return" className="mt-3 max-w-[560px] text-sm leading-relaxed text-text [overflow-wrap:anywhere]">
           {t('guestReturn')}
+          {contact ? ` ${t('deliveryFix', { contact })}` : null}
         </p>
       )}
 

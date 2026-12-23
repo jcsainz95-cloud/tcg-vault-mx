@@ -44,7 +44,10 @@ export function rememberMockSpeiOrder(userId: string, s: CheckoutSessionResponse
 }
 
 export function mockSpeiOrders(userId: string | null): OrderDetailDTO[] {
-  return read().filter((o) => o.mockUserId === userId);
+  return read()
+    .filter((o) => o.mockUserId === userId)
+    // SP-30: un pendiente vencido sale sin bloque `payment` (ni CLABE ni enlace); el plazo sigue viajando.
+    .map((o) => (Date.parse(o.paymentExpiresAt ?? '') <= Date.now() ? { ...o, payment: undefined } : o));
 }
 
 /**
@@ -74,7 +77,7 @@ export function mockSpeiOwn(own: OwnReservationDTO | null): OwnReservationDTO | 
  * pagado que arma `trackGuestOrder` y le quita el pago; el backend es quien decide de verdad.
  */
 export function mockSpeiTracking(token: string, paid: GuestOrderTrackingDTO): GuestOrderTrackingDTO {
-  const state = /^mock-spei-(waiting|partial|lapsed|cancel)/.exec(token)?.[1];
+  const state = /^mock-spei-(waiting|partial|lapsed|cancel|void)/.exec(token)?.[1];
   if (!state) return paid;
   const expiresAt = new Date(Date.now() + (state === 'lapsed' || state === 'cancel' ? -1 : 24) * 3_600_000).toISOString();
   const total = paid.breakdown.totalCents;
@@ -82,12 +85,13 @@ export function mockSpeiTracking(token: string, paid: GuestOrderTrackingDTO): Gu
   return {
     ...paid,
     paidAt: undefined,
-    status: state === 'cancel' ? 'cancelado' : 'pendiente_pago',
+    status: state === 'cancel' || state === 'void' ? 'cancelado' : 'pendiente_pago',
     paymentMethod: 'spei',
     paymentExpiresAt: expiresAt,
     speiReceivedCents: received || undefined,
     payment:
-      state === 'cancel'
+      // SP-30: cancelado o vencido ⇒ sin datos de pago. `void` = cancelado antes del plazo (SP-24).
+      state === 'cancel' || state === 'void' || state === 'lapsed'
         ? undefined
         : { kind: 'spei', clabe: '646180000000000008', bankName: 'STP (mock)', reference: '0000123', amountCents: total, amountRemainingCents: total - received, expiresAt },
   };
