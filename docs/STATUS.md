@@ -117,11 +117,10 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · §SPEI-PANTALLA ronda de corrección (SP-22, 23, 25, 27) · rama `claude/spei-be`, sin push · pendiente re-medición de qa + seguridad-lead
-- SPS-1: el invitado ya no corrige datos; con SPEI vigente, otro nombre, celular, dirección o CP ⇒ 409 sin escribir (fuera `updateLiveContact` y `order.contact_updated`). SPS-2: el reuso ya no lee Stripe dentro de la transacción. SPQ-9: enlaces rotulados en el texto plano. SPS-3: pruebas de token muerto y de recalcular existencias. Sin migración.
-- Medido: unit completa 12036/12045 (las 9 rojas eran de mi archivo de entorno: `pii-crypto` + `health.stripe-mode` sin él 35/35); 10 suites e2e spei, contacto e invitado 286/286; tsc 0, eslint de lo tocado 0; 7/7 mutaciones en rojo.
-- Cuenta con SPEI vigente: la compra a bóveda no manda dirección; cambiar la de la libreta ⇒ 200 reused, misma CLABE, snapshot `null`; `pickup_lak` ⇒ 422 `VALIDATION_ERROR` sin escribir (medido 1/1).
-- NO MEDIDO: Stripe real; batería e2e completa (la corre CI). §CONTACTO lote 1: sigue sin medir Skydropx real; fuera de ronda CT-S4, CT-Q3…Q5. SPS-4 y SPQ-7 siguen abiertos.
+## Backend (backend) — 2026-12-23 · §SPEI-PANTALLA 3.ª ronda (SP-29, 30, 31; SPQ-CAL2) · `6c987c53`, rama `claude/spei-be`, sin push · pendiente qa + seguridad-lead
+- Cerrados: SPQ-7 (SP-29, `spei.service.ts` `blockForResponse`: todo bloque `payment` fija lo que falta al responder), SPS-4 (SP-30: vencido sin bloque ni llamada a Stripe), SP-31 backend (buzón en los correos pendiente, recordatorio y parcial), SPQ-CAL2. Sin migración. La ronda anterior (SPS-1, 2, 3; SPQ-9) sigue en pie.
+- Medido: rojo previo 14/14 (5 e2e + 9 unit) y 14/14 verde; 11 suites e2e spei/bóveda/contacto/invitado 301 + 2 saltadas; unit payments, orders, mail y área 429/429; tsc 0; eslint de lo tocado 0.
+- Abierto: el correo recordatorio dice «lo que falta» según Stripe, sin el tope del pedido (`spei.service.ts`, job de recordatorio; SP-29 solo cubre el bloque `payment`). NO MEDIDO: Stripe real; batería e2e completa (CI).
 
 ## Frontend (frontend) — 2026-12-22 · §CONTACTO lote 1 (`API_CONTRACT_CONTACTO.md` §3) · rama `claude/contacto-lote1`, sin push · pendiente qa + seguridad-lead
 - Tienda: recoger en persona pide el mismo formulario que a domicilio («Tus datos»), manda `shippingAddress` y no cotiza; cambiar de entrega no borra. Rechazos del servidor por `code` y campo (400/422 igual): bajo la casilla y en un aviso con foco «No se cobró nada», con salto al campo (`guest-server-errors.ts`; lee `details.field` y el `details.message[]` del pipe). Motivo de PAGAR por correo sin confirmar ⇒ «Ir a la casilla». Invisibles rechazados en el nombre.
