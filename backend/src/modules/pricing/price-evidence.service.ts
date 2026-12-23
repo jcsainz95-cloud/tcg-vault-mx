@@ -26,6 +26,7 @@ import {
   ThinMarketSellPolicy,
 } from '../settings/settings.constants';
 import { AuditService } from '../audit/audit.service';
+import { AUDIT_ALARM, EvidenceConsumer, signalEvidenceUnreadable } from './price-evidence-signal';
 import { MAIL_PORT, MailPort } from '../mail/mail.port';
 import { appUrl, ctaRows, eyebrowRow, headingRow, mailShell, proseRow, spacerRow } from '../buylist/mail-shell';
 import { OWNER_SELECT, isOwnerAccount } from '../spend-alerts/owner';
@@ -82,7 +83,7 @@ export const AUDIT_FUSE = 'pricing.evidence_fuse';
 export const AUDIT_PREVIEW = 'pricing.evidence_preview';
 export const AUDIT_CUT_MAIL = 'pricing.evidence_cut_mail';
 export const AUDIT_PROMOTED = 'pricing.evidence_promoted';
-export const AUDIT_ALARM = 'pricing.evidence_alarm';
+export { AUDIT_ALARM };
 const REASON_TEXT: Record<string, string> = {
   suspects_over_cap: 'más cartas con precio fuera de lo normal que el tope permitido',
   non_suspect_change: 'una carta normal habría cambiado de precio',
@@ -105,9 +106,31 @@ export interface EvidenceInfo {
   marketUsdCents: number;
   buyAnchorUsdCents: number | null;
   sellOwnAnchorUsdCents: number | null;
-  /** C1: sospechosa sin veredicto vigente en `on`: congelada (el freno no libera ningún candidato suyo). */
+  /** C1: sospechosa sin veredicto vigente en `on`: congelada (el freno no libera ningún candidato suyo). PE-22: basta con que ALGUNA fila del par lo sea. */
   frozen?: boolean;
+  /** PE-22: ALGUNA fila del par es `sin_verificar` o no tiene ancla de venta ⇒ la pieza propia conserva su precio. */
+  ownFrozen?: boolean;
 }
+
+const VERDICT_RANK: Record<string, number> = { sospechosa: 0, sin_verificar: 1, sin_respaldo: 2 };
+/** `null` primero; luego menor. */
+const nullFirst = (a: number | null, b: number | null): number => (a === b ? 0 : a == null ? -1 : b == null ? 1 : a - b);
+
+/**
+ * §EVIDENCIA-FALLA PE-22 — entre productos del mismo (carta, acabado) manda la fila que ordena primero. Orden TOTAL sobre lo que se emite: un empate en
+ * los cinco criterios son filas idénticas, así que nada depende del orden de lectura, de la tanda ni de la caché.
+ */
+function compareEvidence(a: EvidenceInfo, b: EvidenceInfo): number {
+  return (
+    nullFirst(a.buyAnchorUsdCents, b.buyAnchorUsdCents) ||
+    VERDICT_RANK[a.verdict] - VERDICT_RANK[b.verdict] ||
+    nullFirst(a.sellOwnAnchorUsdCents, b.sellOwnAnchorUsdCents) ||
+    nullFirst(a.midUsdCents, b.midUsdCents) ||
+    a.marketUsdCents - b.marketUsdCents
+  );
+}
+
+const ownFrozenRow = (r: { verdict: string; sellOwnAnchorUsdCents: number | null }): boolean => r.verdict === 'sin_verificar' || r.sellOwnAnchorUsdCents == null;
 
 /** `GET /admin/pricing/evidence/status` (PE-15, DTO EXACTO). */
 export interface PriceEvidenceStatusDto {
@@ -968,10 +991,14 @@ export class PriceEvidenceService {
             marketUsdCents: r.marketUsdCents,
             buyAnchorUsdCents: r.buyAnchorUsdCents,
             sellOwnAnchorUsdCents: r.sellOwnAnchorUsdCents,
-            frozen: r.verdict === 'sospechosa',
           };
-          // Lado seguro entre productos del mismo acabado: el ancla de compra menor (null = sin oferta gana).
-          if (!cur || info.buyAnchorUsdCents == null || (cur.buyAnchorUsdCents != null && info.buyAnchorUsdCents < cur.buyAnchorUsdCents)) found.set(k, info);
+          // PE-22: la fila que manda (lado seguro, orden total); `frozen` y `ownFrozen` miran TODAS las filas del par.
+          const winner = !cur || compareEvidence(info, cur) < 0 ? info : cur;
+          found.set(k, {
+            ...winner,
+            frozen: (cur?.frozen ?? false) || r.verdict === 'sospechosa',
+            ownFrozen: (cur?.ownFrozen ?? false) || ownFrozenRow(r),
+          });
         }
       }
       for (const n of need) {
@@ -982,6 +1009,11 @@ export class PriceEvidenceService {
       }
     }
     return out;
+  }
+
+  /** §EVIDENCIA-FALLA PE-21: la señal de «evidencia ilegible» de un consumidor, con la alarma del día. No lanza. */
+  async signalUnreadable(consumer: EvidenceConsumer, error: unknown): Promise<void> {
+    await signalEvidenceUnreadable(consumer, error, { warn: (m) => this.logger.warn(m), prisma: this.prisma });
   }
 
   /** La evidencia de (carta, acabado) en `on` (o `null`): la llave del mapa de `infoFor` queda DENTRO de este servicio. */
@@ -996,6 +1028,7 @@ export class PriceEvidenceService {
     if (!r || (!isCutVerdict(r.verdict) && r.verdict !== 'sospechosa')) return null;
     return {
       frozen: r.verdict === 'sospechosa',
+      ownFrozen: ownFrozenRow(r),
       verdict: r.verdict as EvidenceVerdict,
       midUsdCents: r.midUsdCents,
       marketUsdCents: r.marketUsdCents,
@@ -1008,7 +1041,7 @@ export class PriceEvidenceService {
   async frozenOwnKeys(pairs: readonly { cardId: string; finish: Finish }[]): Promise<Set<string>> {
     const frozen = new Set<string>();
     for (const [k, i] of await this.infoFor(pairs)) {
-      if (i.verdict === 'sin_verificar' || i.sellOwnAnchorUsdCents == null) frozen.add(k);
+      if (i.ownFrozen) frozen.add(k);
     }
     return frozen;
   }

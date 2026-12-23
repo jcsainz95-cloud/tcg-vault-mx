@@ -88,6 +88,7 @@ describe('§PRECIO-EVIDENCIA · infoFor: mismo resultado y consulta acotada', ()
     buyAnchorUsdCents: buy,
     sellOwnAnchorUsdCents: sell,
     frozen: verdict === 'sospechosa',
+    ownFrozen: verdict === 'sin_verificar' || sell == null,
   });
 
   async function matrix() {
