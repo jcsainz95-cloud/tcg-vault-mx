@@ -130,6 +130,7 @@ describe('E2E — §AJUSTE-LEGADO', () => {
         const { srId, net } = await s2Legacy(adjusted);
         expect((await rowOf(srId)).approvedTotalCents).toBe(OFFERED + adjusted);
         expect((await detail(srId)).payout.netCents).toBe(net);
+        expect((await detail(srId)).isPayable).toBe(true);
 
         const before = await snapshot(srId);
         const inflated = net + adjusted;
@@ -552,6 +553,73 @@ describe('E2E — §AJUSTE-LEGADO', () => {
       for (const id of all) statuses.push((await rowOf(id)).status);
       expect(statuses).toEqual(['verificacion', 'aprobada', 'abandonada', 'abandonada', 'abandonada', 'verificacion']);
       await release(all);
+    });
+
+    /** Los tres verbos de la decisión por carta, con un importe distinto del que tiene la línea. */
+    const VERBS = [
+      ['approve', { decision: 'approve', approvedPriceCents: 7_000 }],
+      ['adjust', { decision: 'adjust', approvedPriceCents: 4_000 }],
+      ['reject', { decision: 'reject', reasonCode: 'other', reason: 'no llegó como se declaró' }],
+    ] as const;
+
+    it.each(VERBS)('AL-15 (%s): el recálculo falla una vez ⇒ `5xx` con línea, total y sello intactos', async (_verb, body) => {
+      const { srId, ids } = await legacy('aprobada', null);
+      const before = await snapshot(srId);
+      const spy = jest
+        .spyOn(svc(), 'countingLinesTotalCents')
+        .mockImplementationOnce(() => Promise.reject(new Error('fallo forzado del recálculo')));
+      const res = await decide(ids[0], { ...body });
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(Math.floor(res.status / 100)).toBe(5);
+      expect(await snapshot(srId)).toBe(before);
+      await release([srId]);
+    });
+
+    it.each(VERBS)('AL-16 (%s): la decisión espera la solicitud sin haber tomado su línea; al soltar, `200`', async (_verb, body) => {
+      const { srId, ids } = await legacy('aprobada', null);
+      const locked = diferida();
+      const go = diferida();
+      const holder = h.prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "SellRequest" WHERE id = ${srId} FOR UPDATE`;
+          locked.abrir();
+          await go.promesa;
+        },
+        { timeout: 20_000 },
+      );
+      await locked.promesa;
+      let deciding: ReturnType<typeof decide> | undefined;
+      try {
+        deciding = decide(ids[0], { ...body }).then((res) => res);
+        await esperarBloqueoDeFila(h.prisma, 'SellRequest', 1);
+        // `NOWAIT`: si la decisión ya tuviera la línea tomada, esto fallaría con 55P03.
+        const free = await h.prisma.$transaction(
+          (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id FROM "SellRequestItem" WHERE id = ${ids[0]} FOR UPDATE NOWAIT`,
+        );
+        expect(free).toEqual([{ id: ids[0] }]);
+      } finally {
+        go.abrir();
+        await holder;
+        await deciding;
+      }
+      expect((await deciding!).status).toBe(200);
+      await release([srId]);
+    }, 60_000);
+
+    it('AL-17: ajuste a otro importe a media operación ⇒ `409 PAYOUT_CHANGED` sin escribir; pagar el nuevo neto, `409 REVISION_PENDING`', async () => {
+      const { srId, ids } = await legacy('aprobada', null);
+      let afterAdjust = '';
+      const paid = await whilePaying(srId, async () => {
+        expect((await decide(ids[1], { decision: 'adjust', approvedPriceCents: 6_000 })).status).toBe(200);
+        afterAdjust = await snapshot(srId);
+      });
+      expect(paid.status).toBe(409);
+      expect(errorOf(paid).code).toBe('PAYOUT_CHANGED');
+      expect(errorOf(paid).details).toMatchObject({ currentNetCents: LINE + 6_000 });
+      expect(await snapshot(srId)).toBe(afterAdjust);
+      revisionPending(await pay(srId, LINE + 6_000), [ids[1]]);
+      expect(await snapshot(srId)).toBe(afterAdjust);
+      await release([srId]);
     });
   });
 });
