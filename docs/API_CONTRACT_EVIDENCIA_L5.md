@@ -11,6 +11,7 @@
 3. Salir a `off`/`shadow` funciona sin `status`. Pasar a `on` sin `status` sigue bloqueado (`enable.countError`).
 4. **Aviso** (solo dueño, si `readFailure` no es `null`): arriba de Inicio (`AdminDashboard.tsx`), con enlace a `/admin/m10#precios-evidencia`, y arriba de la sección, sin enlace. Consulta al abrir y cada 5 min; clave bajo `PRICE_EVIDENCE_KEY` (guardar la refresca). Sin botón de cerrar. Si `health` falla, no se pinta.
 5. Se quita solo: modo distinto de `on`, o `now=false` sin registro en 24 h.
+6. **Llegada con `#precios-evidencia`** (lo de arriba carga después y empuja la sección): desplazar hasta ella (`instant`, sin animación; `scroll-mt-24`) y repetir mientras la página crezca. Se suelta para siempre al primer `wheel`, `touchstart`, `pointerdown` o `keydown` desde que monta «Configuración», o a los 10 s. Sin `#`, nada se mueve.
 
 ## Textos (`admin.m10.priceEvidence.failure.*`)
 `now=true`:
@@ -32,14 +33,13 @@ Enlace: «Ver y cambiar el modo» / «View and change mode».
 6. Ajustes `off` y `status` mockeado en `on`: marca «Apagada». Rojo: leer `s.mode`.
 7. Aviso en Inicio y sección con cada variante; una cuenta no dueña no lo pide. Rojo: no montar uno, o quitar `isOwner`.
 8. Con el reloj, desaparece a los 5 min de que `health` dé `null`. Rojo: quitar `refetchInterval`.
-9. Playwright es y en, a 390 px y 1280 px: aviso entero, sin scroll horizontal, «Guardar modo» pulsable. Rojo: `whitespace-nowrap` en el cuerpo, o falta una clave `en`.
+9. Playwright es y en, 390 y 1280 px, desde el enlace de Inicio y con lo de arriba retrasado ≥ 1 s: al dejar de crecer, título «Precios con evidencia» y aviso entero en la ventana; sin scroll horizontal; «Guardar modo» pulsable; tras `wheel`, crecer no reposiciona. Rojo: un solo `scrollIntoView`, no soltar, `whitespace-nowrap` o falta una clave `en`. `health`, `status` 500 y el retraso: interruptores `localStorage` solo bajo `NEXT_PUBLIC_USE_MOCKS` (`frontend/src/lib/api/photo-mock.ts:25`); fuera de esa compilación no existen.
 
 ## AUTO y reversa
 Lo disparan el panel y la señal PE-21; vale para cualquier set. Límite: el dueño lo ve al abrir el panel. Reversa: revertir el commit; no quedan datos.
 
 ## Pregunta al dueño (rige el valor por defecto)
-¿Si la apagas durante una falla, quieres que se vuelva a encender sola al arreglarse? **No**: la enciendes tú (hacerlo solo sería otro lote).
+¿Si la apagas durante una falla, quieres que se vuelva a encender sola al arreglarse? **No**: la enciendes tú.
 
-## Supuestos a medir antes de construir (si uno falla, PARAR)
-(a) Roto, `GET /admin/settings` responde 200. (b) La rotura de QA-EF3 hace lanzar `findFirst()`. (c) Con esa rotura, una cotización deja la fila `unreadable:`. (d) El enlace con `#` cae en la sección.
-**No se puede saber:** cuánto duró la falla (un registro por día).
+## Límites medidos
+La regla 6, medida solo en simulado. No se sabe cuánto duró la falla (un registro por día).
