@@ -1225,3 +1225,10 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Freno de PE-19 compartido por cualquier disparador: ratificado.** Es «la última corrida con ese error». Reparada la tabla no nacen más corridas con ese error, así que la espera de `dailyTick`/`formulaTick` no pasa de 60 min.
 - **Fuera de este lote, a lote aparte:** (a) `formulaTick` con piezas congeladas: medido por el constructor 4/4 `partial`, versión sin escribir y pieza con fila 40,000 exhibida a 22,400 centavos (sustituye el «NO MEDIDAS» de arriba para este punto; es dinero, va primero); (b) `versions[]` y `/buylist/bounties` sin evidencia ni PE-16; (c) freno de costo con mercado sin ancla durante la falla, **NO MEDIDO**.
 
+### §EVIDENCIA-FALLA, segunda ratificación: QA-EF1 y QA-EF2/EVF-S1 (2026-12-23; en este lote)
+- **Solo el precio de VENTA fijo saca de «conservada»** (PE-19). Bounty y compra no fijan venta. Vale también con evidencia legible (una sola definición); ahí suma piezas al defecto de `formulaTick` hasta L3, que ya impide «Activa».
+- **Durante la falla no se persiste precio de raw sin precio fijo**, en vez de escribir y recalcular al reparar: eso pedía detectar la reparación y una corrida más; sin fila, el lector se corrige solo. Lote sin publicar: no hay filas que migrar.
+- **`alto`: no se deja pendiente.** Apagaría la venta de toda raw sin fila; queda el residual de PE-17, acotado a la duración de la falla.
+- **`missing_row` con el freno de 60 min** (A26d): sin él, cada visita a una raw sin fila creaba una corrida `failed`. Se frena por la última corrida fallida y no por la marca del lector: el cobro no la tiene y no cubre que falle solo `frozenOwnKeys`. Costo: tras reparar el precio se ve bien al instante, pero la fila llega hasta 60 min después.
+- **Residuales, NO MEDIDOS:** visitas simultáneas pueden dejar una corrida más en cola; una raw con `sellOverrideCents` y sin fila espera lo mismo (su precio en vivo es el fijo); un precio a mano retirado durante la falla deja su fila hasta la corrida posterior a la reparación.
+
