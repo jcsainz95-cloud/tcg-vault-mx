@@ -12,6 +12,7 @@ import {
   totalsRows,
 } from '../../buylist/mail-shell';
 import { MailMessage } from '../../mail/mail.port';
+import { supportContact } from '../../mail/support-contact';
 import { LAK_PICKUP } from '../../orders/lak-pickup';
 
 /**
@@ -82,6 +83,13 @@ function instructionsBlocks(p: SpeiInstructionsMailParams, l: Locale): { blocks:
       ? 'Cuando confirmemos tu pago te mandamos el botón para agendar tu cita de recogida.'
       : 'Once your payment is confirmed we will send you the button to schedule your pickup appointment.'
     : '';
+  // SP-31: el buzón lo da el resolutor único; sin buzón se omite SOLO esta frase (el HTML lo escapa `smallPrintRow`).
+  const contact = supportContact();
+  const contactNote = !contact
+    ? ''
+    : es
+      ? `Si un dato de entrega está mal, escríbenos a ${contact} con tu número de pedido.`
+      : `If a delivery detail is wrong, write to ${contact} with your order number.`;
   return {
     blocks: [
       proseRow(note),
@@ -91,6 +99,7 @@ function instructionsBlocks(p: SpeiInstructionsMailParams, l: Locale): { blocks:
       monoRow(p.clabe),
       spacerRow(16),
       ...(pickupNote ? [smallPrintRow(pickupNote), spacerRow(16)] : []),
+      ...(contactNote ? [smallPrintRow(contactNote), spacerRow(16)] : []),
       ...(p.hostedInstructionsUrl ? [ctaRows(p.hostedInstructionsUrl, es ? 'VER INSTRUCCIONES DE STRIPE' : 'SEE STRIPE INSTRUCTIONS', 'ink'), spacerRow(16)] : []),
       ctaRows(p.orderUrl, es ? 'VER MI PEDIDO' : 'SEE MY ORDER', 'ink'),
     ],
@@ -100,6 +109,7 @@ function instructionsBlocks(p: SpeiInstructionsMailParams, l: Locale): { blocks:
       '',
       ...lines,
       ...(pickupNote ? ['', pickupNote] : []),
+      ...(contactNote ? ['', contactNote] : []),
       ...(p.hostedInstructionsUrl ? ['', `${es ? 'Instrucciones de Stripe' : 'Stripe instructions'}: ${p.hostedInstructionsUrl}`] : []),
       '',
       `${es ? 'Ver mi pedido' : 'See my order'}: ${p.orderUrl}`,

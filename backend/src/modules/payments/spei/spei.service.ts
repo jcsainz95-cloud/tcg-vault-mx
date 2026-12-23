@@ -86,6 +86,11 @@ export function speiBlockOf(order: { totalCents: number; paymentExpiresAt: Date 
   };
 }
 
+/** SP-30: vencido (`paymentExpiresAt ≤ ahora`) ⇒ sin bloque `payment`, aunque el barrido aún no lo haya cancelado. */
+function speiExpired(order: { paymentExpiresAt: Date | null }): boolean {
+  return order.paymentExpiresAt !== null && order.paymentExpiresAt.getTime() <= Date.now();
+}
+
 /** Movimientos del saldo del Customer que disparan la lectura (entradas y SALIDAS: I-3b, el piso baja antes de que llegue dinero nuevo). Tipos de la doc de Stripe (NO MEDIDO contra la doc en vivo). */
 const BALANCE_READ_TYPES = new Set(['funded', 'unapplied_from_payment', 'return_canceled', 'return_initiated', 'refunded_from_payment', 'applied_to_payment', 'funding_reversed', 'adjusted_for_overdraft']);
 
@@ -221,22 +226,33 @@ export class SpeiService {
 
   // ============================================================ lectura de instrucciones
 
-  /** El bloque `payment` de un pedido SPEI `pending` (instrucciones frescas de Stripe, caché 30 s). `null` si no se pudo leer. */
+  /** El bloque `payment` de un pedido SPEI `pending` vigente (instrucciones de Stripe, caché 30 s; `blockForResponse` fija lo que falta). `null` si venció o no se pudo leer. */
   async paymentBlockOf(order: { id: string; status: string; paymentMethod: string; stripePaymentIntentId: string | null; totalCents: number; paymentExpiresAt: Date | null }): Promise<SpeiPaymentBlock | null> {
     if (order.paymentMethod !== 'spei' || order.status !== 'pending' || !order.stripePaymentIntentId) return null;
+    if (speiExpired(order)) return null;
     const key = `spei:instr:${order.stripePaymentIntentId}`;
     try {
       const hit = await this.cache.get(key);
-      if (hit) return JSON.parse(hit) as SpeiPaymentBlock;
+      if (hit) return await this.blockForResponse(order.id, JSON.parse(hit) as SpeiPaymentBlock);
       const read = await this.stripe.retrieveSpeiPayment(order.stripePaymentIntentId);
       if (!read.instructions) return null;
       const block = speiBlockOf(order, read.instructions);
       await this.cache.set(key, JSON.stringify(block), 30);
-      return block;
+      return await this.blockForResponse(order.id, block);
     } catch (e) {
       this.logger.warn(`spei: no se pudieron leer las instrucciones de ${order.id} (${e instanceof Error ? e.name : 'error'})`);
       return null;
     }
+  }
+
+  /**
+   * SP-29 / SP-30: TODO bloque `payment` (copia, lectura fresca o `reused`) pasa por aquí al responder. Lo que falta es el MENOR entre lo que dice
+   * Stripe y `totalCents − speiReceivedCents` leído del pedido AHORA (la copia sola nunca decide); un pedido vencido no recibe bloque.
+   */
+  async blockForResponse(orderId: string, block: SpeiPaymentBlock): Promise<SpeiPaymentBlock | null> {
+    const row = await this.prisma.order.findUnique({ where: { id: orderId }, select: { totalCents: true, speiReceivedCents: true, paymentExpiresAt: true } });
+    if (!row || speiExpired(row)) return null;
+    return { ...block, amountRemainingCents: Math.max(0, Math.min(block.amountRemainingCents, row.totalCents - row.speiReceivedCents)) };
   }
 
   /** Tras crear el pedido: el correo «Transferencia pendiente» (CLABE, banco, referencia, monto exacto, plazo, enlace de Stripe). Best-effort, UNO por pedido. */

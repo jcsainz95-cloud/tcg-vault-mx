@@ -8,6 +8,7 @@ import { BovedaAccDb, Cust } from './helpers/boveda-acc-db';
 import { OrderReservationSweepJobService } from '../../src/jobs/order-reservation-sweep.service';
 import { SpeiJobsService } from '../../src/modules/payments/spei/spei-jobs.service';
 import { SpeiService } from '../../src/modules/payments/spei/spei.service';
+import { SPEI_CACHE, SpeiCache } from '../../src/modules/payments/spei/spei-cache';
 import { PaymentsService } from '../../src/modules/payments/payments.service';
 import { ShippingQuoteService } from '../../src/modules/shipping-quote/shipping-quote.service';
 import { ADDRESS } from './helpers/accessories-b-db';
@@ -520,5 +521,102 @@ describe('E2E — §SPEI-PANTALLA: un SPEI vigente no se sustituye', () => {
     for (let i = 0; i < 3; i++) await speiOrder(c, [await mkItem()]);
     expect(code(await spei(c, [await mkItem()]))).toBe('409:SPEI_PENDING_LIMIT');
     expect(await pendingOf(c.user.id)).toBe(3);
+  });
+
+  // ------------------------------------------------------------------------------------------------ SP-29 / SP-30
+  describe('SP-29 / SP-30 — el bloque `payment` se fija al responder', () => {
+    const TOTAL = 149_300;
+    const PAID = 50_000;
+    const cache = () => h.app.get<SpeiCache>(SPEI_CACHE);
+    const cacheKey = (pi: string) => `spei:instr:${pi}`;
+    const dropCopy = (key: string) => cache().set(key, '', 1); // una cadena vacía no es copia
+    /** Pedido SPEI de MX$1,493.00 (un accesorio; el invitado recoge en persona) con su lectura de detalle / `/pedido` y el reuso. */
+    const speiOf = async (who: 'cuenta' | 'invitado') => {
+      const acc = await fx.acc.mkAccessory({ priceCents: TOTAL, stockQty: 10 });
+      const cart = { accessoryLines: [{ accessoryId: acc.id, quantity: 1 }], paymentMethod: 'spei' };
+      if (who === 'cuenta') {
+        const c = await fx.customer('29');
+        const first = await card(c, [], cart);
+        expect([first.status, first.body.error]).toEqual([201, undefined]);
+        return {
+          first,
+          order: await orderRow(first.body.orderId),
+          read: () => h.api('GET', `/orders/${first.body.orderId}`, { token: c.token }),
+          reuse: () => card(c, [], cart),
+        };
+      }
+      const em = guestMail();
+      const pickup = { ...cart, fulfillment: 'pickup_lak' };
+      const first = await guest(em, pickup);
+      expect(first.status).toBe(201);
+      let token: string = first.body.checkoutToken;
+      return {
+        first,
+        order: await orderRow(first.body.orderId),
+        read: () => h.api('POST', '/orders/guest/track', { json: { token } }),
+        reuse: async () => {
+          const r = await guest(em, { ...pickup, retryOfCheckoutToken: token });
+          token = r.body.checkoutToken ?? token;
+          return r;
+        },
+      };
+    };
+
+    it.each(['cuenta', 'invitado'] as const)('SP-29 %s (3/3): abono de 50,000 con la copia caliente ⇒ 99,300 en la primera lectura, aun reponiendo la copia vieja', async (who) => {
+      for (let i = 0; i < 3; i++) {
+        const s = await speiOf(who);
+        expect(s.order.totalCents).toBe(TOTAL);
+        const key = cacheKey(s.order.stripePaymentIntentId!);
+        await dropCopy(key);
+        const before = await s.read();
+        expect([before.status, before.body.payment.amountRemainingCents]).toEqual([200, TOTAL]);
+        const stale = (await cache().get(key))!;
+        expect(stale).toBeTruthy();
+        h.stripe.fundSpei(s.order.stripeCustomerId!, PAID);
+        expect((await h.sendStripeWebhook({ type: 'payment_intent.partially_funded', data: { object: h.stripe.rawSpeiPi(s.order.stripePaymentIntentId!) } })).status).toBe(200);
+        expect((await orderRow(s.order.id)).speiReceivedCents).toBe(PAID);
+        await cache().set(key, stale, 30); // la carrera: una lectura en vuelo repone la copia vieja DESPUÉS del aviso
+        const after = await s.read();
+        expect([after.status, after.body.payment.amountRemainingCents, after.body.payment.amountCents]).toEqual([200, TOTAL - PAID, TOTAL]);
+        const reused = await s.reuse();
+        expect([reused.status, reused.body.reused, reused.body.payment.amountRemainingCents]).toEqual([200, true, TOTAL - PAID]);
+      }
+    });
+
+    it('SP-29: gana el MENOR — Stripe atrasado frente al pedido (lectura fresca) y aviso aún sin llegar', async () => {
+      const lagging = await speiOf('cuenta');
+      await h.prisma.order.update({ where: { id: lagging.order.id }, data: { speiReceivedCents: PAID } });
+      await dropCopy(cacheKey(lagging.order.stripePaymentIntentId!));
+      expect((await lagging.read()).body.payment.amountRemainingCents).toBe(TOTAL - PAID);
+
+      const unnotified = await speiOf('cuenta');
+      h.stripe.fundSpei(unnotified.order.stripeCustomerId!, PAID);
+      await dropCopy(cacheKey(unnotified.order.stripePaymentIntentId!));
+      expect((await unnotified.read()).body.payment.amountRemainingCents).toBe(TOTAL - PAID);
+      expect((await orderRow(unnotified.order.id)).speiReceivedCents).toBe(0);
+    });
+
+    it.each(['cuenta', 'invitado'] as const)('SP-30 %s: vencido hace 1 s ⇒ 200 sin bloque ni CLABE (copia caliente o fría) y sin llamar a Stripe', async (who) => {
+      const s = await speiOf(who);
+      const { clabe, hostedInstructionsUrl } = s.first.body.payment;
+      const key = cacheKey(s.order.stripePaymentIntentId!);
+      expect((await s.read()).body.payment.clabe).toBe(clabe);
+      expect(await cache().get(key)).toBeTruthy();
+      const expiresAt = new Date(Date.now() - 1000);
+      await h.prisma.order.update({ where: { id: s.order.id }, data: { paymentExpiresAt: expiresAt } });
+      const spy = jest.spyOn(h.stripe, 'retrieveSpeiPayment');
+      try {
+        for (const state of ['copia caliente', 'sin copia']) {
+          if (state === 'sin copia') await dropCopy(key);
+          const res = await s.read();
+          expect([state, res.status, res.body.payment, res.body.paymentExpiresAt]).toEqual([state, 200, undefined, expiresAt.toISOString()]);
+          expect(JSON.stringify(res.body)).not.toContain(clabe);
+          expect(JSON.stringify(res.body)).not.toContain(hostedInstructionsUrl);
+        }
+        expect(spy).not.toHaveBeenCalled();
+      } finally {
+        spy.mockRestore();
+      }
+    });
   });
 });

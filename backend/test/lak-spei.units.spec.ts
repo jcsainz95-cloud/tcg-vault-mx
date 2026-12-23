@@ -18,6 +18,7 @@ import {
   speiReturnNote,
   speiReturnTemplate,
 } from '../src/modules/payments/spei/spei.templates';
+import * as supportContactModule from '../src/modules/mail/support-contact';
 import { orderRefundedTemplate } from '../src/modules/orders/mail/order-notice.templates';
 import { refundNoticeTemplate } from '../src/modules/payments/refunds/mail/refund-notice.templates';
 import { SETTING_DEFAULTS, SETTING_VALIDATORS, SettingKey } from '../src/modules/settings/settings.constants';
@@ -193,6 +194,53 @@ describe('textos de México (correos)', () => {
     expect(m.html).toContain('646180110400000007');
     expect(m.text).toMatch(/antes del .*2026/);
   });
+  describe('SP-31: el buzón de soporte en los tres correos de instrucciones', () => {
+    const mails = {
+      pendiente: (l: 'es' | 'en') => speiInstructionsTemplate(instr, l),
+      recordatorio: (l: 'es' | 'en') => speiReminderTemplate({ ...instr, hoursLeft: 24 }, l),
+      parcial: (l: 'es' | 'en') => speiPartialTemplate({ ...instr, receivedCents: 100 }, l),
+    };
+    const kinds = Object.keys(mails) as (keyof typeof mails)[];
+    const phrase = (l: 'es' | 'en', to: string) =>
+      l === 'es' ? `Si un dato de entrega está mal, escríbenos a ${to} con tu número de pedido.` : `If a delivery detail is wrong, write to ${to} with your order number.`;
+    const prev = process.env.SUPPORT_EMAIL;
+    afterEach(() => {
+      if (prev === undefined) delete process.env.SUPPORT_EMAIL;
+      else process.env.SUPPORT_EMAIL = prev;
+      jest.restoreAllMocks();
+    });
+
+    it.each(kinds)('%s: la frase, texto y HTML, es y en, con el buzón vigente', (kind) => {
+      process.env.SUPPORT_EMAIL = 'buzon-prueba@example.test';
+      for (const l of ['es', 'en'] as const) {
+        const m = mails[kind](l);
+        expect(m.text).toContain(phrase(l, 'buzon-prueba@example.test'));
+        expect(m.html).toContain(phrase(l, 'buzon-prueba@example.test'));
+      }
+    });
+
+    it.each(kinds)('%s: el buzón va escapado en el HTML', (kind) => {
+      process.env.SUPPORT_EMAIL = '<b>x</b>@example.test';
+      const m = mails[kind]('es');
+      expect(m.html).toContain(phrase('es', '&lt;b&gt;x&lt;/b&gt;@example.test'));
+      expect(m.html).not.toContain('<b>x</b>');
+    });
+
+    it.each(kinds)('%s: sin buzón se omite SOLO esa frase', (kind) => {
+      for (const l of ['es', 'en'] as const) {
+        process.env.SUPPORT_EMAIL = 'buzon-prueba@example.test';
+        const full = mails[kind](l);
+        expect(full.text).toContain(phrase(l, 'buzon-prueba@example.test'));
+        const spy = jest.spyOn(supportContactModule, 'supportContact').mockReturnValue('');
+        const bare = mails[kind](l);
+        spy.mockRestore();
+        expect(bare.text).not.toMatch(/dato de entrega|delivery detail/);
+        expect(bare.html).not.toMatch(/dato de entrega|delivery detail/);
+        expect(bare.text).toBe(full.text.replace(`\n\n${phrase(l, 'buzon-prueba@example.test')}`, ''));
+      }
+    });
+  });
+
   it('SP-27: en el texto plano cada enlace lleva su rótulo (es y en)', () => {
     const lines = (l: 'es' | 'en') => speiInstructionsTemplate(instr, l).text.split('\n');
     expect(lines('es')).toEqual(expect.arrayContaining([`Ver mi pedido: ${instr.orderUrl}`, `Instrucciones de Stripe: ${instr.hostedInstructionsUrl}`]));
