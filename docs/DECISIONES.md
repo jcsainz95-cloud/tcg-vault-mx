@@ -1266,3 +1266,9 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 ## §EVIDENCIA-L3 · Hallazgos bajos de qa (2026-12-23; QA-L3-1 y QA-L3-2)
 - **QA-L3-1, dentro (R8, A45):** la página de la carta responde `200` sin la pieza. El `500` sale de la sonda `pricePending` (`baseVersionPending`), que repite la lectura que falló. Descartado: `404` de la carta (la carta existe) y `pricePending:true` (afirmaría «sin precio de mercado» sin saberlo).
 - **QA-L3-2, todo a deuda 2027-01-31:** el carrito precia línea por línea (`orders.service.ts`, `buildLines([item])`), así que leer en tanda no es local a `pricing`: cambia la ruta de cobro y reabre compuertas. No altera importes.
+
+## §EVIDENCIA-L3 · Precio cambiado con la pieza apartada a bóveda (2026-12-23; R11; segunda ratificación)
+- **Elegido, dentro del lote:** los dos recolectores del reencolado incluyen las `reserved` con fila. La corrida ya las recalcula (R10); lo que falta es pedírsela: la fila conserva el precio viejo porque el cambio posterior a la última corrida completa solo reencola piezas `platform`. Ocurre en todos los modos, así que publicar R10 sin esto empeora el cobro aun sin pasar a «Activa».
+- **Descartado:** deuda con fecha (cobro de menos que R10 agrava); tocar la corrida (no es la causa); recalcular al soltar (muchas rutas de liberación y ventana hasta la corrida).
+- **DYN-B22:** protege que una variante no reencole piezas ajenas a la tienda; la protección queda en el `where` exacto (`toEqual`) y en A46 (`in_custody` no se encola).
+- **Ratificado:** `asStorePiece` (R10), `409` sin `cost_floor_held` (R9), A24 enmendada por R5 y `pricedCount` (R2).
