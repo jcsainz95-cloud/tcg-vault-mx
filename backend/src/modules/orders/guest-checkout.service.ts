@@ -17,6 +17,7 @@ import { StripeService } from '../payments/stripe.service';
 import { OrdersService, OwnReservation } from './orders.service';
 import { frozenDirectShipBreakdownOf, frozenShippingRuleOf } from './frozen-breakdown';
 import { RESERVATION_TX_OPTIONS, lockReservationGate, reservedUntilFrom } from './reservation';
+import { assertGuestRetryNotClaimed, recordGuestRetryClaim } from './guest-retry-claim';
 import { LAK_PICKUP, pickupDtoOf } from './lak-pickup';
 import { SpeiPaymentBlock, SpeiService } from '../payments/spei/spei.service';
 import { OrderAccessTokenService } from './order-access-token.service';
@@ -538,9 +539,12 @@ export class GuestCheckoutService {
 
     // v1.68 (§4-R.3): la reserva PROPIA existe SOLO si el body trae `retryOfCheckoutToken` válido
     // que resuelve a una orden `pending` de ESTE correo. Sin reclamo ⇒ conducta de hoy, literal.
-    const claimedOrderId = dto.retryOfCheckoutToken
-      ? await this.resolveRetryClaim(dto.retryOfCheckoutToken, guestEmail)
+    const tokenOrder = dto.retryOfCheckoutToken
+      ? await this.resolveRetryToken(dto.retryOfCheckoutToken, guestEmail)
       : null;
+    const claimedOrderId = tokenOrder?.status === 'pending' ? tokenOrder.id : null;
+    // §SPEI-ANTES V-7: sin piezas, el pedido del token (en CUALQUIER estado) es donde se anota y se mira el reintento.
+    const retryAnchorId = dto.inventoryItemIds.length === 0 ? (tokenOrder?.id ?? null) : null;
 
     // ⛔ v1.68.1: el precio, FUERA de la transacción (misma razón que la ruta de bóveda: dentro, cada
     // checkout pediría una segunda conexión para `PricingService` y N concurrentes agotan el pool).
@@ -594,6 +598,8 @@ export class GuestCheckoutService {
         // prueba el token) → releer por el mismo tx → decidir → escribir.
         await lockReservationGate(tx, { guestEmail });
         const now = new Date();
+        // §SPEI-ANTES V-7: antes de decidir nada (409 ⇒ cero escrituras).
+        if (retryAnchorId) await assertGuestRetryNotClaimed(tx, retryAnchorId, now);
         const ownAll: OwnReservation[] = claimedOrderId
           ? await this.ownGuestReservations(tx, dto.inventoryItemIds, claimedOrderId, now)
           : [];
@@ -766,6 +772,7 @@ export class GuestCheckoutService {
           ...visitColumnsData(measurementColumns),
           },
         });
+        if (retryAnchorId) await recordGuestRetryClaim(tx, retryAnchorId, order.id, now);
         // Reserva ATÓMICA por el helper COMPARTIDO con el checkout de bóveda (T2): mismas guardias
         // (`ownerType='platform'` + estado vendible + `count===1`) y, desde v1.68, el DUEÑO (esta
         // orden) y el vencimiento. La diferencia de esta ruta es el `null`: NO se escribe titularidad,
@@ -974,14 +981,20 @@ export class GuestCheckoutService {
    * identidad (cualquiera puede teclearlo); el token ya es «la llave de ese pedido» (§4-G.7a).
    */
   private async resolveRetryClaim(clearToken: string, guestEmail: string): Promise<string | null> {
+    const order = await this.resolveRetryToken(clearToken, guestEmail);
+    return order?.status === 'pending' ? order.id : null;
+  }
+
+  /** El pedido de un token VÁLIDO de ESTE correo, en cualquier estado (§SPEI-ANTES V-7 lo usa también ya ). */
+  private async resolveRetryToken(clearToken: string, guestEmail: string): Promise<{ id: string; status: string } | null> {
     const v = await this.tokens.validate(clearToken);
     if (!v.ok) return null;
     const order = await this.prisma.order.findUnique({
       where: { id: v.token.orderId },
       select: { id: true, status: true, guestEmail: true },
     });
-    if (!order || order.status !== 'pending' || order.guestEmail !== guestEmail) return null;
-    return order.id;
+    if (!order || order.guestEmail !== guestEmail) return null;
+    return order;
   }
 
   // ------------------------------------------------------------------ track

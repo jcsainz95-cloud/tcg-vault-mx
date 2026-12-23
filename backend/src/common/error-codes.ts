@@ -247,6 +247,7 @@ export const ErrorCode = {
   // §BOVEDA-COBRADA-SIN-PIEZAS R1(a) — la orden de ESTE intento ya no es vigente (otra petición del mismo cliente la sustituyó
   // mientras se creaba su PaymentIntent). El PI recién creado se cancela y su `clientSecret` ⛔ nunca se entrega. El front
   // recarga el carrito. 409. Audiencia: cliente.
+  // §SPEI-ANTES V-7: también el invitado sin piezas cuyo token ya creó un pedido  hace < 2 min (cero escrituras, sin details).
   ORDER_SUPERSEDED: 'ORDER_SUPERSEDED',
 
   // Inventory (M1) — WS-E hardening
