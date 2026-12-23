@@ -815,6 +815,9 @@ que traer esta rama).
   dueño P-SP-1, P-SP-2, P-SP-3 y los límites). Copia `spei-be` BORRADA (`git worktree remove`; ya estaba dentro de la copia de
   SPEI). PR en su turno: necesita la #209 y la #210 en `production`; la rama nació de un commit ANTERIOR a la cabeza de la 209
   (medido: `6f8dddc3` no es ancestro) ⇒ al fusionar `production` puede haber conflicto: código ⇒ rol dueño.**
+  **· 02:22 UTC del 23: CI de `9131b217` TERMINADO = 49 verdes + SOLO `npm-audit` y `sast-ok` (el aviso externo; se quitan con
+  la #210 en `production`). Subidos los dos commits de STATUS: `claude/spei-pantalla` = `a2233706` (solo `docs/STATUS.md`
+  respecto a `9131b217`). Recordatorio `trig_01EnCJNHW6Aqz1DzitRZ7iZb` atendido. Sigue en curso solo el `backend` de POOL-T1.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
