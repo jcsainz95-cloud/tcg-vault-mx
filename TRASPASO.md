@@ -2887,3 +2887,5 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 21:29 UTC: el dueño confirmó la 210 en su tienda (HECHOS, última fila). 21:29 UTC: revisiones sobre `0980debd` 45 verdes, 7 saltadas, 8 sin terminar, 0 rojas;
   salud 200. CI de la 212 (`162b65be`: 20 verdes, 73 sin terminar) y de la 214 (`40bb6f77`: 2 verdes, 85 sin terminar) EN COLA de corredores: tardará más de 40 min.
   211 y 213 `clean`. Sin respuesta aún a «¿Ya guardaste «Apagada»?».
+- 21:31 UTC: EL DUEÑO PUBLICÓ LA 211 (21:29:25 UTC, `c3931183`). 213 `clean` (medido 21:31:28): le dije que sí puede publicarla sin la 212.
+  212 y 214 `dirty` solo por `docs/STATUS.md`: se unen con `production` DESPUÉS de la 213, una vez (fila M5-VIVAS). Suscritas: 212, 213, 214.
