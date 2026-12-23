@@ -125,13 +125,13 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · §PISO-DECKS (`API_CONTRACT_PISO_DECKS.md`) · `claude/piso-be` `c5c92530` · local, sin push · pendiente qa + seguridad-lead
-- `applyDecksFloor` (`pricing/decks-floor.ts`) al final de `decideBody` y tras cada `applyCostFloor`; job `decks-floor-sync`; `GET/PUT /admin/pricing/decks-floor`; sin migración.
-- Medido: `piso-decks` e2e 19/19 (incluye PD-12) + unit 15/15 (rojo con el piso anulado: 10/18 y 3/15); integración del área 598/599 en 55 suites (la roja, `ids-stamped-ingest`, igual en la base `2c8fa0e1`); unit 12007/12010, las 3 eran censos, ya actualizados (3 suites 62/62); tsc y eslint de lo tocado limpios.
-- Abierto: (1) una fila congelada por §PRECIO-EVIDENCIA escrita con piso no baja con dial `0` hasta descongelarse; (2) `lastGoodAt` se refresca como mucho cada hora (para que el 2.º sync no escriba); (3) orden por precio y «desde» usan `L`: una pieza hasta ~4 % sobre MX$23 puede salir antes que una al piso; (4) alta/edición de decks ahora deja bitácora `decks_meta.deck.curate|update`.
-- Cotizar→pagar: se cobra el precio vigente al crear la sesión (sin comparar con lo cotizado); reusar un pedido pendiente conserva el congelado.
-- NO MEDIDO: e2e completa, navegador, dos instancias a la vez, coste del primer reprecio con datos reales.
-- §BOVEDA-DIRECCION y §PROMO-NOMBRE: sin cambios.
+## Backend (backend) — 2026-12-23 · §PISO-DECKS + «Desplome» (PD-S1) (`API_CONTRACT_PISO_DECKS.md`) · `claude/piso-decks` · local, sin push · pendiente qa + seguridad-lead
+- `applyDecksFloor` al final de `decideBody` y tras cada `applyCostFloor`; job `decks-floor-sync`; `GET/PUT /admin/pricing/decks-floor`; sin migración. Desplome: retención/ancla en `decks_floor_membership` (`ref`, `hold`, `notice`), correo al dueño aparte del sync.
+- Medido: `piso-decks*` e2e 33/33 (PD-6, PD-13..15; rojo previo 13/32) + unit 19/19; integración pricing/decks/settings 388/388 (31 suites); unit del área 3249/3249 (154); tsc y eslint de lo tocado limpios. Mutaciones: sin umbral 13 rojas, contra la anterior 5, ancla antes 3, sin correo 7, sin marca al poner 0 1, fusible vaciando retenida 1.
+- Aceptan solo `super_admin`: piso en `0` o `decks_name_equiv_enabled` (operador `403` por ambas puertas, con prueba). En retención el `GET` da `cardCount` = cartas con piso y `deckCount` = decks publicados y sin pausa hoy.
+- Límites: el ancla tarda ≥ 28 días en crecer (cartas nuevas sin protección antes); con varios dueños, un fallo a medias repite el correo a todos. Siguen PD-S2..S4.
+- Abierto: (1) fila congelada por §PRECIO-EVIDENCIA escrita con piso no baja con dial `0` hasta descongelarse; (2) orden por precio y «desde» usan `L`; (3) cotizar→pagar cobra el precio vigente; pedido pendiente reusado, el congelado.
+- NO MEDIDO: integración completa, navegador, correo real, dos instancias a la vez, coste con datos reales.
 
 ## Frontend (frontend) — 2026-12-23 · §PISO-DECKS completo (PD-10, PD-11, fase pesada) · local, sin push
 - Editor de la curva: bloque «Piso para cartas de decks» (solo `super_admin`; con piso 0 no sale «Aplica a…») y «El guardado se ve en la tienda a {amount}» bajo «Piso de venta».
