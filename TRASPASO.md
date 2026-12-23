@@ -2262,6 +2262,13 @@ que traer esta rama).
   CORRIENDO AHORA (2 pesados): `backend` EVIDENCIA-L2 (prioridad) y `qa` lote D (con freno). AL ENTREGAR EL `backend`
   DE EVIDENCIA-L2: verificar → puntos abiertos al arquitecto → fusionar `3fb1140f` en su copia → `qa` ∥
   `seguridad-lead` (puertos 61000-61999) → subir.**
+  **· 14:32 UTC del 23, «PRECIOS CON EVIDENCIA» EN PRODUCCIÓN, MEDIDO 14:32:18 UTC por la sonda pública: `POST
+  /api/v1/buylist/quote/batch` con `{"items":[{"cardId":"2dfd4542-a0df-4f10-9d35-09902d5823a1","productType":"raw",
+  "rawCondition":"NM","finish":"holofoil"}]}` ⇒ http 200, `quotedPriceCents` 5,380,298, referencia 7,686,140 ⇒ TODAVÍA
+  NO ACTIVA; salud 200. DOS CHEQUEOS PROPIOS PROGRAMADOS: `trig_01L7fAnAGg7T8A6pgFrDZt1q` (22:15 UTC = 4:15 pm CDMX: si la
+  211 no está publicada y el dueño no escribió, UNA notificación recordando «Apagada» + «Guardar modo» antes de las 6 pm)
+  y `trig_01X2rKqjVHvp6ZohixarzZGW` (00:10 UTC del 24 = 6:10 pm CDMX: medir si se activó). Cancelarlos con
+  `delete_trigger` si el dueño publica 210 + 211 + EVIDENCIA-L2 o dice que ya guardó el modo a mano.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
