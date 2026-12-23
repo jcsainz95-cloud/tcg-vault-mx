@@ -119,10 +119,10 @@
 - NO MEDIDO: producción, conector real en Claude, réplicas (turno por proceso), batería de integración entera, periodo de 366 días con volumen, ventas concurrentes durante la lectura.
 - Vigente de antes: §LECTURA-2 lote A (L2-S1..S3 cerrados; `0ff1de18`). §CONTACTO lote 1 (`164e7428`): NO MEDIDO Stripe/Skydropx reales; fuera CT-S4, CT-Q3..Q5. Solas, `sdx-d2d-orphans` 4/9 e `ids-stamped-ingest` 1/2 rojas (ajeno, causa NO MEDIDA).
 
-## Frontend (frontend) — 2026-12-23 · §LECTURA-2 lote B (`API_CONTRACT_LECTURA_2B.md` §9) · rama `claude/lectura2-b`, sin push · fase ligera, falta fase pesada
-- «Acceso de lectura»: `ventas-detalle` se pinta como «Ventas por carta» / «Sales by card» y la entradilla dice qué ve. No hay permiso por consulta: la llave cubre todas y el alta solo manda `label`.
-- Medido: `LecturaAccessSection.test` + `i18n-parity` 63/63 (rojo previo 2/12), tsc 0, eslint de lo tocado 0. NO MEDIDO: `next build`, Playwright, vitest completo, servidor del lote (sin construir).
-- Heredado abierto: §CONTACTO lote 1 (privacidad solo en español; NO MEDIDO servidor real, lector de pantalla, Safari/Firefox); BD-Q2, BD-Q3, BD-Q4, SPEI-PANTALLA; §BURBUJAS pasada 2 pendiente del gate.
+## Frontend (frontend) — 2026-12-23 · §LECTURA-2 lote C (`API_CONTRACT_LECTURA_2C.md` §7, `498e27f2`) · rama `claude/lectura2-c`, sin push · fase ligera
+- «Acceso de lectura»: `demanda` se pinta como «Demanda sin stock» / «Demand without stock» y la entradilla dice qué ve (cartas del catálogo y conteos; el texto libre solo se cuenta). La etiqueta de `ventas-detalle` (lote B) la midió `qa`.
+- Medido: `LecturaAccessSection.test` + `i18n-parity` 65/65 (rojo previo 2/65), tsc 0, eslint de lo tocado 0; `npm run lint` con 1 aviso ajeno (`NotifyForm.tsx:121`). NO MEDIDO: `next build`, Playwright, vitest completo, servidor del lote, ancho de 390 px con la entradilla nueva.
+- Heredado abierto: §CONTACTO lote 1 (privacidad solo en español; NO MEDIDO servidor real, lector de pantalla, Safari/Firefox); BD-Q2, BD-Q3, BD-Q4, SPEI-PANTALLA; §BURBUJAS pasada 2 pendiente del gate; L2-Q3 (tabla de accesos desborda a 390 px).
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
