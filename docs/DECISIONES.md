@@ -1247,3 +1247,8 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Elegido:** una fila raw `priced` con `priceBasis='override'`, sin `fixedDisplayCents` y sin precio fijo vigente no es vigente: ni se sirve ni se conserva. Sin esquema; la carta toma el precio de «sin fila» (PE-4).
 - **Descartado:** borrar la fila al retirar el precio (obliga a cada ruta a acordarse y no cubre la corrida en vuelo); arreglar solo el escritor (durante la falla seguiría el precio retirado); columna nueva o guardar el precio anterior (esquema, sin necesidad).
 - **En L3 y no aparte:** misma función y misma definición de «conservada» que L3 aún no construye; separarlo tocaría las mismas líneas dos veces con dos rondas de compuertas, y las dos cosas bloquean «Activa» (HECHOS:537: una sola cosa, «lo que hace una carta congelada»).
+
+## §EVIDENCIA-L3, ratificación y apartado (2026-12-23; sin migración)
+- **Ratificado:** falla cerrada si no se puede saber si un precio se retiró (R8; el cliente ve «no disponible», no un error); la conservada con fórmula vieja sale a su precio base aun con evidencia ilegible (PE-17/A24 enmendados); cuenta en `pricedCount`.
+- **R9, dentro de L3:** el apartado con freno `on` lee la fila cruda y, con R7, una retirada se saltaría las guardas de costo (vender bajo costo) o se rechazaría sin motivo. La ventana la abre L3 (antes se cobraba el precio viejo y el guardado coincidía): se arregla antes de publicar (HECHOS:305) y es dinero (excepción de HECHOS:537). **Fuera:** la etiqueta del panel (`inventory.service.ts`), solo vista y se corrige al reescribir.
+- **R1:** una fila de otra llave no se conserva: por lectura, se reescribía sin quedar vigente y cada visita volvería a encolar `missing_row` (NO MEDIDO; lo mide A42).
