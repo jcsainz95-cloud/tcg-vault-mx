@@ -8997,7 +8997,7 @@
         "title": "Report settings",
         "lectura": {
           "title": "Read access",
-          "lede": "Let your AI assistant look at your sales, finances and inventory, read-only. That includes sales by card: for each card or sealed product sold and each day, the pieces, sales, cost and margin. Also demand without stock: sold-out cards your customers save to their wishlist or search for; saved ones also come with the market price and today's buy price. And customer buy-ins: buy requests by status, amounts offered and paid, percentage against market and age of the open ones, with no customer or card data. It cannot see customers' personal data or change anything: from searches it only gets catalog cards and counts; anything typed that is not a card is not shown, only counted. You can cut it off any time.",
+          "lede": "Let your AI assistant look at your sales, finances and inventory, read-only. That includes sales by card: for each card or sealed product sold and each day, the pieces, sales, cost and margin. Also demand without stock: sold-out cards your customers save to their wishlist or search for; saved ones also come with the market price and today's buy price. And customer buy-ins: sell requests by status, amounts offered and paid, percentage against market and age of the open ones, with no customer or card data. It cannot see customers' personal data or change anything: from searches it only gets catalog cards and counts; anything typed that is not a card is not shown, only counted. You can cut it off any time.",
           "connector": {
             "title": "Address to connect your assistant (Claude)",
             "copy": "Copy",

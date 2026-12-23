@@ -115,8 +115,8 @@ describe('Acceso de lectura (LEC-18)', () => {
   );
 
   it.each([
-    ['es', 'Compras a clientes', 'compras a clientes: solicitudes de compra por estado, montos ofrecidos y pagados, porcentaje contra mercado y antigüedad de las abiertas, sin datos de clientes ni cartas'],
-    ['en', 'Customer buy-ins', 'customer buy-ins: buy requests by status, amounts offered and paid, percentage against market and age of the open ones, with no customer or card data'],
+    ['es', 'Compras a clientes', 'compras a clientes: solicitudes de venta por estado, montos ofrecidos y pagados, porcentaje contra mercado y antigüedad de las abiertas, sin datos de clientes ni cartas'],
+    ['en', 'Customer buy-ins', 'customer buy-ins: sell requests by status, amounts offered and paid, percentage against market and age of the open ones, with no customer or card data'],
   ] as const)(
     '§LECTURA-2D (%s): un acceso a las compras se pinta con su etiqueta, no con la clave cruda, y la entradilla dice qué ve',
     async (locale, label, lede) => {
