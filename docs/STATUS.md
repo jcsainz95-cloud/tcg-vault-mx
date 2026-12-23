@@ -118,12 +118,12 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · §LECTURA-2 lote E (`alertas`, `API_CONTRACT_LECTURA_2E.md`, código `8a08e10c`) · rama `claude/lectura2-e`, sin push · ⛔ NO listo: espera permiso para tocar pruebas viejas
-- Hecho: §1-§7, E-1..E-9. MCP `alertas` + `GET /lectura/alertas`, 1.5.0 (8 herramientas), solo lectura, sin schema. El freno sale de `CostFloorAdminService.listPage` (extraída de `list()`, misma conducta); §11.6 cumplido sin escribir.
-- ⛔ 11 pruebas de lotes A-D en rojo y SIN tocar: unit `lectura-mcp.spec` 3; e2e `lectura-mcp` 4 (LMCP-1, 2, 12 y 9 en cascada), `compras` D-1, `demanda` C-1, `ventas-detalle` B-1, `lectura` LEC-9. Cambio mecánico: sumar `alertas` (lista, `instructions`, foto `lectura-mcp-tools.json`, excluirla en LEC-9), 1.4.0→1.5.0, `TOOLS.length` 8. En copias temporales ya borradas: e2e 63/63 y unit en verde; las 7 herramientas previas de la foto, idénticas.
-- Medido (PG/Redis propios): E-1..9 11/11 (antes 11/11 rojas), mutaciones 11/11 rojas; `lectura*`+`piso-costo*`+`ball-costfloor`+`enum-query-axes` 1471/1479; unit 12051/12054; tsc 0 (con heap de 4 GB); eslint de lo tocado 0. 5 000 piezas: petición en 60 ms (encendido) y 150-170 ms (prueba).
-- Por ratificar: `porEvidencia.modo` viaja `off|shadow|on`; en `apagado` `totalFilas` es null; los casos de revisión no guardan idioma (`null`); en el freno, producto sin `condicion` y pieza con `piezasSinCosto`/`costoDudoso` null; `instructions` nombra `alertas`.
-- ⛔ Ajeno: `check-secret-defaults.sh` rc=1 por `security/scripts/dast-selftest.sh` (compose sin preflight; devops). HALLAZGO previo, en `production`: con `price_evidence_mode=on`, `price-evidence.service.ts:941` (500 pares = 1.4 GB por sesión de Postgres; lo alcanza `GET /catalog/cards`). Decide el orquestador.
+## Backend (backend) — 2026-12-23 · §LECTURA-2 lote E (`alertas`, `API_CONTRACT_LECTURA_2E.md`, código `8a08e10c` + `9af03d82`) · rama `claude/lectura2-e`, sin push · LISTO para `qa` y `seguridad-lead`
+- Hecho: §1-§7, E-1..E-9. MCP `alertas` + `GET /lectura/alertas`, 1.5.0 (8 herramientas), solo lectura, sin schema. El freno sale de `CostFloorAdminService.listPage` (extraída de `list()`, misma conducta). `porEvidencia.modo` sale `apagada|vigilando|activa`.
+- Pruebas de lotes A-D al día solo con lo de §12 (`6827a118`): las 11 que estaban rojas, en verde; ningún importe ni otra aserción tocados.
+- Medido (PG/Redis propios, entorno limpio): unit 12054/12054 (sin `STRIPE_SECRET_KEY` en el entorno; con una puesta falla 1 de `health.stripe-mode`); e2e `lectura*`+`piso-costo*`+`ball-costfloor`+`enum-query-axes` 1479/1479; tsc 0 (heap 4 GB); eslint de lo tocado 0; `check-secret-defaults.sh` rc=0. E-4 roja antes del cambio y al revertirlo, verde con él.
+- Del constructor anterior, no repetido: mutaciones E-1..9 11/11 rojas; 5 000 piezas en 60 ms (encendido) y 150-170 ms (prueba).
+- ⛔ HALLAZGO previo, en `production` (no repetido): con `price_evidence_mode=on`, `price-evidence.service.ts:941` (500 pares = 1.4 GB por sesión de Postgres; lo alcanza `GET /catalog/cards`). Decide el orquestador.
 - NO MEDIDO: producción y supuestos §11.1-5, conector real en Claude, volumen real, réplicas, batería e2e entera, E-10 (frontend).
 
 ## Frontend (frontend) — 2026-12-23 · §LECTURA-2 lote D (`API_CONTRACT_LECTURA_2D.md` §7 y D-9, `a0bafaab`) · rama `claude/lectura2-d`, sin push · fase ligera
