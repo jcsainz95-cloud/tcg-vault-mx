@@ -13,7 +13,7 @@ Salida `{calculadoEn, dia, preciosDetenidos, ventasBajoCosto, frenoCosto}`. Cent
 | su fila | Carta + `{estado, ultimoSanoCents, propuestoCents, dias}`: `baselineMxnCents`, `proposedMxnCents` (`schema.prisma:1674-1676`); días desde `chainStartedAt ?? createdAt`; más viejo primero |
 | `sinPrecio.venta` `{entradas, porMotivo, totalFilas, filas}` | `PendingPriceEntry` `open`, `context=inventory` (`P/pricing.service.ts:3864-3894`); motivo `no_market`, `premium_at_floor` o `desconocido`. Fila: Carta + `{motivo, dias}` |
 | `sinPrecio.compra` `{entradas, porMotivo}` | ídem, `context=buylist`; **sin filas** |
-| `porEvidencia` `{modo, detenidos}` | `price_evidence_mode`; con `on`, `PriceEvidence` `verdict='sospechosa'` (no se escribe precio nuevo, `P/price-evidence-writer.ts:38`); si no, `null` |
+| `porEvidencia` `{modo, detenidos}` | `price_evidence_mode` `off`\|`shadow`\|`on` sale `apagada`\|`vigilando`\|`activa`; con `on`, `PriceEvidence` `verdict='sospechosa'` (no se escribe precio nuevo, `P/price-evidence-writer.ts:38`); si no, `null` |
 
 `ultimoSanoCents` es la base del freno, no siempre el precio de tienda (el de a mano gana, `P/pricing.service.ts:1077-1078`).
 
@@ -83,4 +83,7 @@ Consulta propia con lista blanca de columnas, por lotes de 500, sin N+1; turno c
 3. Que las entradas `open` de `PendingPriceEntry` no sean en su mayoría de cartas que ya tienen precio.
 4. Cuántos renglones vendidos en 30 días tienen costo (si casi ninguno, el bloque dice poco).
 5. `price_evidence_mode` real y cuántas `sospechosa` hay.
-6. Que las piezas propias frenadas se lean sin escribir (`ownerPieces` es privado, `CAS:377`; puede pedir exportarlo).
+
+## 12. Pruebas que ya estaban y ratificaciones
+- En las 11 rojas de A-D solo se permite: `'alertas'` al final de las listas y su frase en `instructions`; `1.4.0`→`1.5.0`; `TOOLS.length` 7→8; esas cifras en sus títulos; en `lectura-mcp-tools.json`, solo la entrada nueva; en LEC-9, apartar `alertas` como los otros lotes y exigir `alertas.length > 0` (su forma la cierra E-8). Nada más: ni importes u otras aserciones, ni borrar o saltar.
+- Ratificado: con `apagado`, `totalFilas` `null`; casos con `idioma` `null` (no se guarda); en el freno, producto sin `condicion` y pieza con `piezasSinCosto` y `costoDudoso` `null`; `instructions` nombra `alertas`.

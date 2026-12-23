@@ -1226,3 +1226,10 @@ Sobre `8bdcf99b`. Ratificado sin cambio de código; no medí en ejecución (sin 
 - **Toda pagable da `isFinal=true`**, por el flujo: en el ciclo de oferta, pagable exige toda línea `buy` con veredicto (`sell-request-states.ts:256-268`). Sin `offerSentAt` no hay líneas `buy` que lleguen a recibirse: el borrador por autorizar las escribe en `cotizada` (`buylist.service.ts:5505-5557`) y `en_transito` sale solo de `aceptada` (`:6862-6864`), que sale de la oferta enviada (`:5945`). `aprobada` solo se escribe con `offerSentAt` nulo (`:3441,3460`). La baja viva se clasifica antes, en `por_responder_cambio`. Si un dato rompiera esto, `porPagarCents` sigue siendo el `netCents` proyectado, el mismo que muestra el panel (§5).
 - **Errores sin mensaje ni traza** (`lectura-compras.service.ts:77-81`): aceptado como regla del lote (D-6); cuesta diagnóstico, quedan clase y código. Extenderlo a `inventario`, `ventas_detalle` y `demanda` va como pendiente aparte, fuera de este lote.
 
+## §LECTURA-2E, ratificación (2026-12-23)
+
+Sobre `8a08e10c`; solo lectura de código, sin ejecutar.
+- **Pruebas viejas:** se permite únicamente lo de `API_CONTRACT_LECTURA_2E.md` §12 (son los candados que L2 ya declara ampliables por herramienta nueva). `alertas` se aparta de LEC-9 porque LEC-9 mide las rutas del panel; su forma cerrada la prueba E-8 contra `lectura-keys.json`.
+- **`porEvidencia.modo`** cambia a `apagada`\|`vigilando`\|`activa`: el resto de la salida va en español (`frenoCosto.modo` ya se traduce) y son los nombres de la pantalla. Lo demás «por ratificar», sin cambio.
+- **Lotes A, B y freno:** en los fragmentos tocados (`articleIdentityOf` solo cambia de tipo, `saleSharesOf` extraída, `ordersIn` hecha pública) no cambia ninguna salida; `list()` = `listPage()` + «descuentos bajo costo» en la página 1, igual que antes.
+
