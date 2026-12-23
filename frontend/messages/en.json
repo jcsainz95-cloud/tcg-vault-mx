@@ -5994,13 +5994,26 @@
         "title": "Price curve",
         "lead": "Price comes only from each card's market value. Rarity and finish no longer take part in the math. Each curve is a list of points you define: between two points the value is interpolated in a straight line; before the first and after the last it stays flat. Changes take effect without republishing and are logged.",
         "footerNote": "On save, the catalog is repriced on the next calculation · manual prices (overrides) are left untouched · it is logged.",
+        "decksFloor": {
+          "title": "Deck card floor",
+          "hint": "Minimum store price per piece for cards in published decks. Manual prices are not changed. 0 = off.",
+          "applies": "Applies to {cards} cards from {decks} decks.",
+          "confirm": "Deck cards will sell for at least {amount}. Save?",
+          "confirmOff": "The deck card floor will be removed. Save?",
+          "save": "Save",
+          "saved": "Deck card floor saved.",
+          "neverComputed": "Which cards it applies to has not been calculated yet.",
+          "invalid": "Enter 0 or a whole-peso amount from MX$1 to MX$200.",
+          "rejected": "Nothing was saved. Enter 0 or a whole-peso amount from MX$1 to MX$200."
+        },
         "constants": {
           "title": "Constants",
           "floorLabel": "Sale floor",
           "floorHint": "No card is listed below this price, even if its market value is lower.",
           "floorGuardrailHint": "A premium-rarity card that lands on the floor is not listed: it goes to the pending-price queue so you can review its market.",
           "binLabel": "Buy minimum",
-          "binHint": "We never pay less than this, even if the percentage yields less."
+          "binHint": "We never pay less than this, even if the percentage yields less.",
+          "floorShownInStore": "The saved value shows in the store as {amount}."
         },
         "sale": {
           "title": "Sale",

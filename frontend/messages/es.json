@@ -5994,13 +5994,26 @@
         "title": "Curva de precio",
         "lead": "El precio sale solo del valor de mercado de cada carta. La rareza y el acabado ya no intervienen en el cálculo. Cada curva es una lista de puntos que tú defines: entre dos puntos el valor se interpola en línea recta; antes del primero y después del último se mantiene plano. Los cambios surten efecto sin publicar de nuevo y quedan en bitácora.",
         "footerNote": "Al guardar, el catálogo se repricia en el siguiente cálculo · los precios manuales (override) no se tocan · queda en bitácora.",
+        "decksFloor": {
+          "title": "Piso para cartas de decks",
+          "hint": "Precio mínimo en la tienda, por pieza, de las cartas de los decks publicados. No cambia precios escritos a mano. 0 = apagado.",
+          "applies": "Aplica a {cards} cartas de {decks} decks.",
+          "confirm": "Las cartas de decks se venderán a no menos de {amount}. ¿Guardar?",
+          "confirmOff": "Se quitará el piso de decks. ¿Guardar?",
+          "save": "Guardar",
+          "saved": "Piso de decks guardado.",
+          "neverComputed": "Aún no se ha calculado a qué cartas aplica.",
+          "invalid": "Escribe 0 o un monto en pesos sin centavos, de MX$1 a MX$200.",
+          "rejected": "No se guardó nada. Escribe 0 o un monto en pesos sin centavos, de MX$1 a MX$200."
+        },
         "constants": {
           "title": "Constantes",
           "floorLabel": "Piso de venta",
           "floorHint": "Ninguna carta se publica por debajo de este precio, aunque su mercado sea menor.",
           "floorGuardrailHint": "Una carta de rareza premium que aterrice en el piso no se publica: pasa a la cola de precio pendiente para que revises su mercado.",
           "binLabel": "Mínimo de compra",
-          "binHint": "Nunca pagamos menos que esto, aunque el porcentaje dé menos."
+          "binHint": "Nunca pagamos menos que esto, aunque el porcentaje dé menos.",
+          "floorShownInStore": "El guardado se ve en la tienda a {amount}."
         },
         "sale": {
           "title": "Venta",

@@ -6,11 +6,13 @@ import { useLocale, useTranslations } from 'next-intl';
 import { getPricingCurve, updatePricingCurve } from '@/lib/api';
 import type { PricingCurveDTO } from '@/types/contract';
 import type { AppLocale } from '@/i18n/routing';
+import { DECKS_FLOOR_KEY, getDecksFloor } from '@/lib/api/decks-floor';
 import { formatMoneyCents } from '@/lib/format';
 import { useRole } from '@/lib/role';
 import { Banner } from '@/components/ui/Banner';
 import { Button } from '@/components/ui/Button';
 import { QueryState, useErrorMessage } from '@/components/ui/QueryState';
+import { DecksFloorSection } from './DecksFloorSection';
 import { CurvePointsTable } from './CurvePointsTable';
 import { CurvePreview } from './CurvePreview';
 import { CurveDiffDialog } from './CurveDiffDialog';
@@ -74,6 +76,9 @@ export function PricingCurveSection() {
   const { isSuperAdmin } = useRole();
 
   const curve = useQuery({ queryKey: ['pricing-curve'], queryFn: getPricingCurve });
+
+  // §PISO-DECKS `PISO-TEXTO`: cómo se ve en la tienda el piso GUARDADO (lo calcula el servidor).
+  const decksFloor = useQuery({ queryKey: DECKS_FLOOR_KEY, queryFn: getDecksFloor, enabled: isSuperAdmin });
 
   const [draft, setDraft] = useState<CurveDraft | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, FieldErrorCode | undefined>>({});
@@ -193,6 +198,7 @@ export function PricingCurveSection() {
       setDraft(draftFromCurve(res));
       qc.setQueryData(['pricing-curve'], res);
       // El efecto se ve sin recargar: el precio se resuelve en LECTURA, no está persistido.
+      qc.invalidateQueries({ queryKey: DECKS_FLOOR_KEY });
       qc.invalidateQueries({ queryKey: ['pending-prices'] });
       qc.invalidateQueries({ queryKey: ['master-set-binder'] });
       qc.invalidateQueries({ queryKey: ['master-sets'] });
@@ -489,7 +495,17 @@ export function PricingCurveSection() {
                       }}
                       invalid={violation?.code === 'BIN_ABOVE_FLOOR'}
                       error={constantError(draft.floorRaw)}
-                      hints={[t('constants.floorHint'), t('constants.floorGuardrailHint')]}
+                      hints={[
+                        t('constants.floorHint'),
+                        t('constants.floorGuardrailHint'),
+                        ...(decksFloor.data
+                          ? [
+                              t('constants.floorShownInStore', {
+                                amount: formatMoneyCents(decksFloor.data.generalFloorShownCents, locale),
+                              }),
+                            ]
+                          : []),
+                      ]}
                     />
                     <ConstantField
                       id="curve-bin"
@@ -503,6 +519,9 @@ export function PricingCurveSection() {
                       error={constantError(draft.binRaw)}
                       hints={[t('constants.binHint')]}
                     />
+                  </div>
+                  <div className="mt-6">
+                    <DecksFloorSection />
                   </div>
                 </section>
 
