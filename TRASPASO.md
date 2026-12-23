@@ -1152,6 +1152,34 @@ que traer esta rama).
   PESADOS AHORA (2 de 2): `backend` PD-S1 (a8122dc0c8ef976fb, desde 05:11 UTC) + `frontend` GEMELAS. Cola al liberarse un
   hueco: delta `seguridad-lead` de PISO-DECKS → delta `qa` de PISO-DECKS → compuertas de GEMELAS → `backend` de LECTURA-2B →
   SPEI-TTL-24 → CONTACTO-L2.**
+  **· 06:02 UTC del 23, §PISO-DECKS: `backend` (a8122dc0c8ef976fb, ≈161k) construyó el seguro contra desplomes: `5d11910c`
+  (7 archivos de `backend/`, +808/−50: `decks-meta/decks-floor-sync.service.ts`, `decks-meta/decks-floor-mail.ts` NUEVO,
+  `pricing/decks-floor.ts`, `pricing/decks-floor.service.ts`, prueba nueva `test/integration/piso-decks-desplome.e2e-spec.ts`
+  (424 líneas) y ajustes en `piso-decks.e2e-spec.ts` y `piso-decks.spec.ts`) + `6916e828` (STATUS, 146 líneas). VERIFICADO
+  POR MÍ: copia limpia, sin cambios en `backend/prisma` ni `frontend`, tope y censo rc=0, base y `node_modules` borrados;
+  SUBIDO: remoto `claude/piso-decks` = `6916e828`. Dicho por él: rojo previo → verde PD-6 1/1, PD-13 3/3, PD-14 3/3, PD-15
+  3/3; `piso-decks*` e2e 33/33, unit 19/19; mutaciones rojas (de 33): sin umbral 13, contra la anterior en vez del ancla 5,
+  ancla antes de tiempo 3, sin correo 7, sin marca al poner 0 1, fusible vaciando una retenida 1, esperando el envío 2.
+  Candado: solo dos puertas de aceptación y ambas de `super_admin`; el operador recibe 403 al poner el piso en 0 o 100 y al
+  cambiar `decks_name_equiv_enabled` por `/admin/settings`, y la retención sigue. Regresión: integración
+  pricing/decks/settings 388/388 (31 suites), unit del área 3249/3249, `tsc` y eslint limpios. AJUSTÓ PD-4 y PD-5 (ahora
+  cambian el dial por su puerta y pausan un deck de 1 carta, porque pausar el grande ya se retiene). CORREO al retener:
+  asunto «TCG HUNT: detuve la salida de {N cartas} del piso de decks»; cuerpo: desde cuándo, cuántas, hasta 5 ejemplos, que
+  siguen a no menos de MX$23, si entra solo y en qué fecha o si espera a que lo confirme, cómo confirmar («Catálogo y
+  precios» › «Curva de precio» › «Piso para cartas de decks», escribir 0 y guardar, volver a escribir MX$23 y guardar; «Hazlo
+  de corrido: mientras esté en 0, ninguna carta de deck tiene precio mínimo») y recordatorio cada 7 días. Correo al aplicarse:
+  «TCG HUNT: {N cartas} salieron del piso de decks». `GET` en retención: `cardCount` = cartas que de verdad tienen piso;
+  `deckCount` = decks publicados y sin pausa hoy (puede ser 0 con 100 cartas). Decisiones suyas dentro de la clave: `ref:
+  null` marca la aceptación (atómica con el `0`) y `notice` guarda el aviso de «aplicado» pendiente; el correo sale aparte del
+  sync. Límites que declara: el ancla tarda ≥ 28 días en crecer; con varios dueños un envío fallido a medias repite a todos;
+  cambiar el dial de nombres escribiendo la base a mano no acepta. NO MEDIDO: integración completa, navegador, envío real de
+  correo, dos instancias, producción.
+  · 06:03 UTC: DELTA de `seguridad-lead` a8d16bf9fee2f8296 LANZADO sobre `6916e828` (SOLO SERVIDOR; `scratchpad/seg-piso2`,
+  `/var/tmp/seg-piso2-pg`, puertos 58000-58999). Mientras mide, NADIE construye en `piso-decks`. FALTA después el DELTA de
+  `qa` (PD-4, PD-5, PD-6, PD-13, PD-14, PD-15, texto de los dos correos y qué dice el bloque del panel durante una retención:
+  puede decir «Aplica a 100 cartas de 0 decks»), cuando haya hueco pesado.
+  PESADOS AHORA (2 de 2): `frontend` GEMELAS (a9ee916f50ece193c, desde 05:44 UTC, con la única `next build`) + delta
+  `seguridad-lead` de PISO.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
