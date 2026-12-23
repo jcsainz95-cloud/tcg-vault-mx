@@ -2094,7 +2094,7 @@ que traer esta rama).
   **· 12:37 UTC del 23, SPEI-TTL-24 LISTA: `qa` micro-delta APROBADO sobre `f0ce7470` (STATUS `49f7af5c`) y `seguridad-lead`
   extiende sus dos veredictos (STATUS `048fce6f`); TTL-Q1 y TTL-1 CERRADOS; ambos verificados y subidos 12:36 UTC (remoto
   `claude/spei-ttl-24` = `048fce6f`; CI nuevo en curso; `npm-audit` saldrá rojo por DEP-1 hasta que la rama fusione
-  `production` con la 210). `body_spei_ttl_24.md` SIN [PENDIENTE] (49 líneas). Pasa a la cola de publicación en su turno
+  `production` con la 210). `body_spei_ttl_24.md` SIN [PENDIENTE] (47 líneas, medido con `wc -l`). Pasa a la cola de publicación en su turno
   (después de GEMELAS-INVITADO). Reanudables: `backend` a6fc25f4d02720167 (≈149k), `qa` a44bad95bab3fd315 (≈179k),
   `seguridad-lead` ac9d68b0ed87c5869 (≈149k).
   CORRIENDO AHORA (2): `seguridad-lead` EVIDENCIA (ac282eab099ce40b8) y `qa` EVIDENCIA (ab62533137b94fedb, con freno).
