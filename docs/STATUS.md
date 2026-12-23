@@ -129,10 +129,10 @@
 - NO MEDIDO: Stripe real (incl. cancelar dos veces a la vez o confirmar un PI cancelado), `connection_limit` de producción, CI.
 
 ## Frontend (frontend) — 2026-12-23 · GEMELAS-INVITADO (`API_CONTRACT_GEMELAS.md`; POOL-Q1 y POOL-Q3) · rama `claude/gemelas-invitado`, sin push · pendiente qa + seguridad-lead
-- Hecho §2–§4 (solo tienda): `checkout/guest-attempts.ts` + `twin-hold.ts`/`use-twin-hold.ts`; ventana de tarjeta que no se desmonta; textos es/en. Candado `CheckoutTwins.test.tsx` (31) + `e2e/checkout-twins.spec.ts` (4): 4/4 roturas del contrato rojas en ambos.
-- Medido (Nest+PG+Redis propios, Stripe doble, `next build`, Chromium 1366): GI-1/2/3 20/20 · GI-4 3/3 + 3/3 · GI-5 5/5 (una pestaña) y 15/15 (dos) · GI-6 3/3 invitado y 3/3 cuenta · GI-7 2/2 · simultáneo con accesorio y paquete 5/5. Vitest completo 8027 + 13 omitidas, tsc 0, lint 0 errores, censo rc=0.
-- Anuncio de poda como lo pide §2 (se borra; máx. 100, sin repetidos, nombre ≤ 200): 6 pruebas rojas antes, `checkout/` + paridad 424/424; mutaciones (no borrar 1, sin tope 2, sin quitar repetidos 2). Mocks `next build`: spec 12/12 (×3), GI-5 dos pestañas 15/15, GI-3 a 360 px (barra 75.5 px). No re-medido contra backend real tras este ajuste.
-- NO MEDIDO: Stripe real (incl. rechazo de un PI `canceled` en la ventana vieja), 3DS con redirección, Safari/Firefox, teléfono real, lector de pantalla, Playwright completo (CI).
+- Hecho §2–§4 (solo tienda), con GEM-Q1, GEM-S1 y GEM-Q2: lo retenido se lista con «Quitar» (`TwinHeldNotice`, `use-held-exit`), vuelta de 3DS en `/pedido` (`guest-3ds-return`), la cuenta que sale o cambia rehace el checkout (`use-account-owner`), región viva. Candado `CheckoutTwins.test.tsx` (44) + `e2e/checkout-twins.spec.ts` (6).
+- Segundo arreglo: rojo previo 13 vitest y 2 e2e; `checkout/` + paridad 501/501, tsc 0, lint 0; mutaciones (retenida dentro 3, 3DS sin borrar 2, `payment_intent` ajeno 1, sin cerrar al cambiar usuario 3, borrar todo en `201` 1); mocks 18/18. Real (Nest+PG+Redis propios, `TestStripeService`, Stripe.js doble): GI-1a, 1b, 1b a 9 s, 3 a 360 px (barra 75.5), 5 (dos), 6 (invitado, cuenta), 8, 10 (×2 casos) y compra invitado y cuenta 3/3; GI-9 2/2 + 2/2.
+- Para arquitecto: (1) al salir la cuenta, el invitado ve «ya no disponible» la pieza apartada por su pedido pendiente y se quita (como hoy); (2) al quitar las cartas de un deck retenido, su paquete sigue la vía de hoy (leído, NO MEDIDO); (3) el rehacer aplica a la cuenta también sin ventana abierta.
+- NO MEDIDO: Stripe real, 3DS con redirección real (se simuló la URL), cambio de cuenta con SPEI a la vista, Safari/Firefox, teléfono real, lector de pantalla, vitest completo y Playwright completo (CI).
 - Siguen de §CONTACTO lote 1: aviso de privacidad solo en español; NO MEDIDO servidor real. §SPEI-PANTALLA: sin canal aún en `supportNote` e `inReview`. §BOVEDA-DIRECCION: abierto BD-Q2.
 
 ## Cierre de stream / release (devops)
