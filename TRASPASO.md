@@ -2678,3 +2678,18 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   con las llaves a la vista; son los mismos paquetes fijados de siempre y no hay indicio de fuga, pero no se repite). Con la máquina ocupada por las
   compuertas, los constructores van en dos fases: fase 1 sin base (`tsc`, lint, unitarias sueltas) y fase 2 con base propia cuando haya hueco.
   `seguridad-lead` tardó 6 minutos en su pasada de §CONTACTO: su hueco pesado se libera pronto.
+
+- **16:11 UTC 12-23 — DOS COMPUERTAS ENTREGARON Y UN LOTE NUEVO.**
+  (1) EVIDENCIA-L2: `qa` APROBADO CON OBSERVACIONES sobre `915408da` (STATUS `f5ee892c`, 134 líneas, verificado: copia limpia, temporales
+  y puertos 61000-61499 limpios); CI de `915408da` 51/51. Hallazgos: QA-EF1 y QA-EF2 MEDIAS (regla del reprecio durante la falla), QA-EF3
+  MEDIA (panel), QA-EF4/EF5 BAJAS. Decidí ARREGLAR ANTES DE PUBLICAR (HECHOS:305): el `arquitecto` (a2759098f1e704f8b, ≈95k) escribió la
+  SEGUNDA RATIFICACIÓN; le devolví un caso (con la regla nueva cada visita a una raw sin fila creaba una corrida fallida) y añadió el freno
+  de 60 min a `missing_row`; anexo 7,138 B / 35 líneas (tope subido por mí a 7,168 B / 60), commit `c7141c1f` [skip ci], subido (0 corridas).
+  `backend` NUEVO (ad88d34536c31a790; carpeta `be-evl2b`, `/var/tmp/be-evl2b-pg`, puertos 63000-63499) construye: `frozenWithRow`, freno en
+  `salesFor`/`chargeDecisionsFor`, A26b/A26c/A26d y QA-EF4. AL ENTREGAR: verificar (S1-S4, solo `backend/` + STATUS, rc), subir, y relanzar
+  `qa` ∥ `seguridad-lead` NUEVOS sobre la cabeza; luego PR. L3 se construye DESPUÉS de esta vuelta (misma función) y su R1 hay que
+  retocarla (arquitecto: «raw con fila, sin precio a mano ni `sellOverrideCents`» y sus citas `:666-691`).
+  (2) LOTE D: `seguridad-lead` aprobó con la condición DEP-1 (publicar tras la #210); STATUS `c23dff38` subido; cuerpo de PR completo.
+  (3) EVIDENCIA-L5 (QA-EF3): contrato `2dda5d33` en `claude/evidencia-l5` (copia `.claude/worktrees/evidencia-l5`, desde `896da4a1`),
+  arquitecto a57459f53c7370256 (≈91k). Sin construir.
+  CORRIENDO AHORA: `backend` SPEI-ANTES L1 a8c5dc77501ac0368 y `backend` L2 segunda vuelta ad88d34536c31a790 (los dos pesados).
