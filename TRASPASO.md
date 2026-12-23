@@ -2723,3 +2723,25 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   (a8c5dc77501ac0368) para A5. CORRIENDO AHORA: `backend` L2 segunda vuelta ad88d34536c31a790 y `backend` SPEI L1/A5 a8c5dc77501ac0368
   (pesados), `backend` L5 a3ca530c5599ef549 (con freno). EN COLA POR HUECO: compuertas de L2 (primero), compuertas de SPEI L1,
   `frontend` de L5, `backend` ∥ `frontend` de M5-POR-PAGAR (`b8167ae7`), L3 (tras L2), lote E (`cfbd38d2`).
+
+## 16:50 UTC 12-23 — La #209 se publicó; PR 212 abierta; conflicto de la 211 resuelto; compuertas de L2 y M5-POR-PAGAR en marcha
+- **#209 PUBLICADA por el dueño 16:32:11 UTC** (`production` = `8151cd05`; despliegues `success`; salud 200). HECHOS: última fila.
+  **La pregunta abierta de la 209 queda CERRADA por su acción: no repetirla.** Pregunta de cierre vigente desde ahora (hasta que
+  conteste): «¿Ya guardaste «Apagada» en «Precios con evidencia»?» (de su respuesta depende cancelar los dos avisos programados).
+- **PR 212 = M5-VIVAS** (`claude/m5-vivas` = `7f9466e1`), abierta y SUSCRITA. Rojas esperadas: solo las 4 de DEP-1 hasta que se
+  publique la #210 y se una `production`. **PR 211**: conflicto en `docs/STATUS.md` resuelto con `4cb4bc97` (CI en curso).
+  **PR 210**: `clean` en `4abe4da2`. Tres botones esperan: 210 (primero), 211 (urgente), 212.
+- **Seguridad SAST de `production` (`8151cd05`) salió `failure`**: esperado mientras no entre la #210 (DEP-1); pendiente de
+  confirmar que sus trabajos rojos son solo esos.
+- **Corriendo (4, el tope):** `qa` L2 ad211580265eb5cdd y `seguridad-lead` L2 a1b37ce87dc32ec3f (pesados, sobre `ced747b5`);
+  `backend` M5-POR-PAGAR a55e1faf7ef870fc5 y `frontend` M5-POR-PAGAR a144dbec16c2eb9ca (con freno, misma copia).
+- **En cola por hueco, en este orden:** reanudar `frontend` de L5 (ac733493742c67b81; contrato `7e9c676d`); compuertas de SPEI L1
+  (`fa68bc0c`); `backend` de L3 (tras las compuertas de L2; rama `992f2ead`); lote E (`cfbd38d2`); `devops` candado intermitente.
+- **CI en curso:** `ced747b5` (L2), `fa68bc0c` (SPEI), `7f9466e1` (212), `4cb4bc97` (211), `8151cd05` (production).
+- **Lecciones:** (1) encadenar SIEMPRE con `&&` el script de resolución y el commit: una aserción fallida no detuvo `git add` +
+  commit + push y subí una fusión con marcas de choque (`d46bac59`, corregida en `992f2ead`). Ayuda: `scratchpad/_resolve.py`
+  (`show` / `apply ours|theirs|ours+theirs|theirs+ours`). (2) A los agentes ya no se les dicta la línea `Co-Authored-By`:
+  firman con la de su propio modelo (uno la cambió por su cuenta: correcto) más la línea `Claude-Session`.
+  (3) No se sondea «recoger sin datos» contra producción: si el despliegue no hubiera terminado, crearía un pedido real.
+- **Agentes reanudables nuevos:** arquitecto L2 a2759098f1e704f8b (≈120k); arquitecto L5 a57459f53c7370256 (≈104k);
+  `backend` SPEI a8c5dc77501ac0368 (≈184k); `backend` L2 2.ª vuelta ad88d34536c31a790 (≈153k); `backend` L5 a3ca530c5599ef549 (≈103k).
