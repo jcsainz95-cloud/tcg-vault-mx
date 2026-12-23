@@ -133,11 +133,14 @@ export function DecksFloorSection() {
                 {t('invalid')}
               </span>
             )}
-            <p className="text-xs text-muted" data-testid="decks-floor-applies">
-              {data.lastGoodAt === null
-                ? t('neverComputed')
-                : t('applies', { cards: data.cardCount, decks: data.deckCount })}
-            </p>
+            {/* PD-11: apagado (lo GUARDADO, no lo tecleado) no aplica a ninguna carta. */}
+            {data.floorCents > 0 && (
+              <p className="text-xs text-muted" data-testid="decks-floor-applies">
+                {data.lastGoodAt === null
+                  ? t('neverComputed')
+                  : t('applies', { cards: data.cardCount, decks: data.deckCount })}
+              </p>
+            )}
             {save.isSuccess && (
               <Banner variant="success" role="status">
                 {t('saved')}

@@ -129,6 +129,32 @@ describe('PD-10 · bloque «Piso para cartas de decks»', () => {
     expect((await ready()).textContent).toBe(L.es.neverComputed);
   });
 
+  it.each(['es', 'en'] as const)('PD-11 %s: con el piso guardado en 0 no sale «Aplica a…» ni «Aún no se ha calculado…»', async (loc) => {
+    for (const lastGoodAt of ['2026-12-22T12:00:00.000Z', null]) {
+      get.mockResolvedValue(dto({ floorCents: 0, lastGoodAt }));
+      const view = renderWithProviders(<DecksFloorSection />, loc);
+      await screen.findByTestId('decks-floor-save');
+      expect(screen.queryByTestId('decks-floor-applies')).toBeNull();
+      expect(screen.queryByText(L[loc].neverComputed)).toBeNull();
+      view.unmount();
+    }
+  });
+
+  it('PD-11: manda lo GUARDADO — teclear 0 no la esconde; guardar 0 sí, y volver a poner piso la trae', async () => {
+    put.mockResolvedValueOnce(dto({ floorCents: 0 })).mockResolvedValueOnce(dto({ floorCents: 2300 }));
+    renderWithProviders(<DecksFloorSection />);
+    await ready();
+    type('0');
+    expect(screen.getByTestId('decks-floor-applies')).toBeTruthy();
+    fireEvent.click(saveButton());
+    fireEvent.click(screen.getByTestId('decks-floor-confirm'));
+    await waitFor(() => expect(screen.queryByTestId('decks-floor-applies')).toBeNull());
+    type('23');
+    fireEvent.click(saveButton());
+    fireEvent.click(screen.getByTestId('decks-floor-confirm'));
+    expect(await ready()).toBeTruthy();
+  });
+
   it('sin super_admin no se pinta el bloque ni se pide el dial (tampoco desde el editor de la curva)', async () => {
     role.isSuperAdmin = false;
     renderWithProviders(
