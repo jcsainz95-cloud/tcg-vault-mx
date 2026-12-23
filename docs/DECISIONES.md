@@ -1208,3 +1208,10 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **D8 (cierre).** Conciliación servidor↔pantalla cerrada (CB-1..CB-10 hechas): foto, buylist, `setCode`, pedido y correos coinciden con el contrato; el detalle de la tabla original vive en git.
 - **PA-1 · Códigos de la bandeja (2026-12-17).** `kind`/`reasonCode`/`evidence` fijados en `API_CONTRACT_PRECIOS_AUTO.md` §C (tabla); se adopta lo de backend, se quita G-4 «≤ 105 % de sueltos» (`g4_size`), `on` no se acepta hasta PA-2, la sombra puede leer TCGCSV público con tope y `shadow_pass` sí sale como fila (la regla no actúa en sombra).
 
+## §EVIDENCIA-FALLA · Evidencia ilegible y empate (2026-12-23; EVM-S1/S2; contrato `API_CONTRACT_EVIDENCIA_FALLA.md`, PE-16..23; sin migración)
+- **Compra cerrada, venta abierta.** Ilegible con `on` ⇒ no se ofrece precio de compra (dinero que sale y no vuelve); la venta sigue con la fila o la referencia guardada, porque cerrar ahí tumbaría catálogo y pago. Residual aceptado: una pieza sin fila puede salir con un precio mayor que el ancla (la referencia guardada no la lleva si la regla nunca pudo escribirla).
+- **El escritor entra en el lote** (PE-18) aunque seguridad no lo listó: si escribe el market al fallar la lectura, la «referencia guardada» deja de ser segura.
+- **El candado no se salta ni libera** (PE-20). Se descartó usar el factor 1.5 para todas las cartas: abriría casos en masa.
+- **Sin correo** (PE-21): el lote no agrega textos; quedan registro, bitácora y corrida `failed`.
+- **Empate** (PE-22): orden total por campos y, al final, `cardProductId`; el congelado se decide sobre todas las filas, para que ganar el ancla de compra no descongele una pieza.
+
