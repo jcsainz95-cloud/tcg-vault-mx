@@ -40,7 +40,7 @@ e2e `connection_limit=5&pool_timeout=10`; en CI no puede saltarse.
 
 ## 4. Límites conocidos (fuera de este lote)
 - `SPEI-SALDO-EN-TX` (anotado 2026-12-23; **se cierra antes de encender transferencias**, hoy apagadas): leen el saldo en Stripe (hasta 3 × 8 s) dentro de una `tx` de 60 s `spei.service.ts:413` y `:553`. `:413` (`markBalance`) usa candado bloqueante: cada evento simultáneo retiene una conexión, también el que espera; con pool de 5, cinco lo agotan. `:553` («Devolver») usa `try`: una por saldo distinto pulsado a la vez. Deducido del código, NO MEDIDO.
-- `POOL-T1-GEMELAS-INVITADO`: la pestaña perdedora (o quien perdió la respuesta) sigue con el token muerto; al recotizar puede leer «ya no está disponible y se quitó de tu carrito» sobre piezas que aparta su propio pedido nuevo, hasta que venza la reserva. Sin cobro doble. En la misma pestaña el doble clic no manda dos (`payInFlight`). NO MEDIDO en navegador.
+- `POOL-T1-GEMELAS-INVITADO` (medido, STATUS POOL-Q1): la perdedora vaciaba el carrito compartido 15/15 y la ganadora perdía su ventana de pago 4/4; nadie pagaba en 60 min. Sin cobro doble. Se cierra en `API_CONTRACT_GEMELAS.md`; la respuesta del servidor no cambia.
 
 **Compuertas:** `qa` y `seguridad-lead` (`orders`, `payments`).
 **AUTO:** ocurre en la petición; I-5 y webhooks sanan sin botón. Excepción ya existente: la devolución de I-4.
