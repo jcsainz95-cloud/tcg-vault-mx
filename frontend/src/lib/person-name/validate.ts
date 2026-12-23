@@ -30,9 +30,12 @@ export const NAME_REJECT_LIST: readonly string[] = [
 
 const PATTERN = /^[\p{L}\p{M}]+(?:[ '-][\p{L}\p{M}]+)*$/u;
 
-/** trim + espacios colapsados + `’`→`'`. Es lo que se guarda y lo que se envía. */
+/** §CONTACTO §2: caracteres invisibles (U+200B, U+3164, U+115F, selectores de variación…): se BORRAN, no se rechazan. */
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
+
+/** sin invisibles + trim + espacios colapsados + `’`→`'`. Es lo que se guarda y lo que se envía. */
 export function normalizeNamePart(raw: string): string {
-  return raw.normalize('NFC').replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim();
+  return raw.replace(INVISIBLE, '').normalize('NFC').replace(/[’‘`´]/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 /** minúsculas, sin acentos, solo letras a–z (para comparar). */

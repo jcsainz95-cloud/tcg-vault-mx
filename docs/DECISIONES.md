@@ -1247,3 +1247,33 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Elegido:** un solo lector de evidencia para todo número de compra, con la llave de la fila de mercado (el patrón usa la suya, no la de la reverse normal). La marca en `versionMarkets` significa «congelado con ancla» (solo en `on`); sin ella (previa al lote, o creada en `off`/`shadow`), recibir otra versión con evidencia de corte paga el menor entre lo congelado y la cotización de hoy.
 - **Descartado:** suponer que el modo nunca estuvo activo (se enciende solo, HECHOS:620); recalcular todo lo congelado (cambia montos ya prometidos); backfill o columna nueva (no hace falta); marcar en todo modo (lo congelado en `shadow` se pagaría sin ancla al activar).
 - **Residual (EVF-S2), defecto a confirmar por el dueño:** sin poder comprobar precios, el precio a mano se ofrece aunque la carta tenga bounty.
+
+## §EVIDENCIA-L3 · Precio fijo retirado en una conservada (2026-12-23; EVF-S6; dentro de L3, R7)
+- **Elegido:** una fila raw `priced` con `priceBasis='override'`, sin `fixedDisplayCents` y sin precio fijo vigente no es vigente: ni se sirve ni se conserva. Sin esquema; la carta toma el precio de «sin fila» (PE-4).
+- **Descartado:** borrar la fila al retirar el precio (obliga a cada ruta a acordarse y no cubre la corrida en vuelo); arreglar solo el escritor (durante la falla seguiría el precio retirado); columna nueva o guardar el precio anterior (esquema, sin necesidad).
+- **En L3 y no aparte:** misma función y misma definición de «conservada» que L3 aún no construye; separarlo tocaría las mismas líneas dos veces con dos rondas de compuertas, y las dos cosas bloquean «Activa» (HECHOS:537: una sola cosa, «lo que hace una carta congelada»).
+
+## §EVIDENCIA-L3, ratificación y apartado (2026-12-23; sin migración)
+- **Ratificado:** falla cerrada si no se puede saber si un precio se retiró (R8; el cliente ve «no disponible», no un error); la conservada con fórmula vieja sale a su precio base aun con evidencia ilegible (PE-17/A24 enmendados); cuenta en `pricedCount`.
+- **R9, dentro de L3:** el apartado con freno `on` lee la fila cruda y, con R7, una retirada se saltaría las guardas de costo (vender bajo costo) o se rechazaría sin motivo. La ventana la abre L3 (antes se cobraba el precio viejo y el guardado coincidía): se arregla antes de publicar (HECHOS:305) y es dinero (excepción de HECHOS:537). **Fuera:** la etiqueta del panel (`inventory.service.ts`), solo vista y se corrige al reescribir.
+- **R1:** una fila de otra llave no se conserva: por lectura, se reescribía sin quedar vigente y cada visita volvería a encolar `missing_row` (NO MEDIDO; lo mide A42).
+
+## §EVIDENCIA-L3 · Falla de lectura en el apartado (2026-12-23; R9; ratifica lo construido)
+- **Elegido:** si no se puede leer el precio fijo dentro del apartado, `409 ITEM_UNAVAILABLE` sin `cost_floor_held` y cae la compra entera.
+- **Descartado:** marcarlo como `cost_floor_held` (afirmaría un veredicto del freno que no hubo y esa marca activa rutas de «pieza frenada»: omitir la línea o reusar el precio congelado); omitir solo la pieza (cambiaría el total dentro de la reserva); `500`.
+
+## §EVIDENCIA-L3 · Apartado a bóveda y fila de precio (2026-12-23; R10; L3-S-1 ALTO)
+- **Elegido:** la rama `reserved` con fila del alcance de la corrida deja de exigir `ownerType='platform'`; la apartada a bóveda se trata como la apartada para envío y no pierde su fila. Cubre toda salida de un apartado.
+- **Descartado:** no borrar filas fuera de alcance (una pieza normal volvería con un precio viejo); guardar el precio en el pedido y restaurarlo al soltar (cada ruta de liberación tendría que acordarse).
+- **Fuera, deuda 2027-01-31:** reversa de venta liquidada y `lost|damaged` recuperada (exigen dinero movido o personal; conservar su fila obligaría a recalcular piezas vendidas). L3-S-2: saber CUÁL precio fijo pide comparar importes en lector, escritor y apartado; es previo y la siguiente corrida lo corrige sola.
+- **L3-S-3, dentro:** criterio A44 (una línea en `writeConserved`, la función que ya se toca); sin regla nueva.
+
+## §EVIDENCIA-L3 · Hallazgos bajos de qa (2026-12-23; QA-L3-1 y QA-L3-2)
+- **QA-L3-1, dentro (R8, A45):** la página de la carta responde `200` sin la pieza. El `500` sale de la sonda `pricePending` (`baseVersionPending`), que repite la lectura que falló. Descartado: `404` de la carta (la carta existe) y `pricePending:true` (afirmaría «sin precio de mercado» sin saberlo).
+- **QA-L3-2, todo a deuda 2027-01-31:** el carrito precia línea por línea (`orders.service.ts`, `buildLines([item])`), así que leer en tanda no es local a `pricing`: cambia la ruta de cobro y reabre compuertas. No altera importes.
+
+## §EVIDENCIA-L3 · Precio cambiado con la pieza apartada a bóveda (2026-12-23; R11; segunda ratificación)
+- **Elegido, dentro del lote:** los dos recolectores del reencolado incluyen las `reserved` con fila. La corrida ya las recalcula (R10); lo que falta es pedírsela: la fila conserva el precio viejo porque el cambio posterior a la última corrida completa solo reencola piezas `platform`. Ocurre en todos los modos, así que publicar R10 sin esto empeora el cobro aun sin pasar a «Activa».
+- **Descartado:** deuda con fecha (cobro de menos que R10 agrava); tocar la corrida (no es la causa); recalcular al soltar (muchas rutas de liberación y ventana hasta la corrida).
+- **DYN-B22:** protege que una variante no reencole piezas ajenas a la tienda; la protección queda en el `where` exacto (`toEqual`) y en A46 (`in_custody` no se encola).
+- **Ratificado:** `asStorePiece` (R10), `409` sin `cost_floor_held` (R9), A24 enmendada por R5 y `pricedCount` (R2).

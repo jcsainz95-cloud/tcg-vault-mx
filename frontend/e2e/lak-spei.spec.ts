@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { t } from './utils/i18n';
 import { mockOnly } from './utils/auth';
+import { fillGuestDetails } from './utils/guest-details';
 
 /**
  * §LAK / §SPEI (docs/API_CONTRACT_LAK_SPEI.md; LAK-1/2/3/7, SPEI-1/17/21) a 390 px, con el servidor falso. El interruptor de SPEI se
@@ -29,13 +30,14 @@ async function toCheckout(page: Page) {
 }
 
 test.describe('§LAK · recoger en Lak (con cita)', () => {
-  test('checkout de invitado: sin dirección, desglose «Recoger en persona · gratis» y sin desborde', async ({ page }) => {
+  test('checkout de invitado: «Tus datos», desglose «Recoger en persona · gratis» y sin desborde', async ({ page }) => {
     await toCheckout(page);
     await page.getByTestId('destination-pickup').click();
     await expect(page.getByTestId('destination-pickup')).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('pickup-details')).toContainText('Pico de Verapaz 435');
-    // LAK-2: ni CP ni calle: el grupo de dirección está oculto.
-    await expect(page.locator('#guest-shipping-group')).toBeHidden();
+    // §CONTACTO: quien recoge llena el mismo formulario que a domicilio.
+    await expect(page.locator('#guest-shipping-group')).toHaveText(t('es', 'checkout.pickupLak.detailsTitle'));
+    await fillGuestDetails(page, 'es');
     await page.getByRole('checkbox', { name: /Acepto los términos/ }).check();
     // A 390 px el desglose vive tras la barra de pago: la línea de la barra dice «Recoger en persona · gratis».
     await expect(page.getByText(t('es', 'checkout.pickupLak.bar'))).toBeVisible();
@@ -56,6 +58,7 @@ test.describe('§SPEI · transferencia', () => {
     await toCheckout(page);
     await page.getByTestId('destination-pickup').click();
     await page.getByTestId('payment-method-spei').click();
+    await fillGuestDetails(page, 'es');
     await page.getByRole('checkbox', { name: /Acepto los términos/ }).check();
     await page.getByRole('button', { name: t('es', 'checkout.paymentMethod.speiPay') }).last().click();
     const screen = page.getByTestId('spei-screen');

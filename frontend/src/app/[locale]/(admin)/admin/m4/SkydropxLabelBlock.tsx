@@ -34,6 +34,7 @@ export function SkydropxLabelBlock({ shipment }: { shipment: AdminShipmentDTO })
   const label = shipment.label;
   if (!label) return null;
   const ref = shipment.orderNumber ?? shipment.id;
+  const pickup = shipment.fulfillment === 'pickup_lak';
   const carrierStatusLabel = (s: CarrierStatus | null) => (s && tCarrier.has(s) ? tCarrier(s) : null);
   const status = carrierStatusLabel(label.carrierStatus);
   const cancellable = (label.carrierStatus === null || label.carrierStatus === 'created') && (shipment.status === 'picking' || shipment.status === 'guia');
@@ -94,7 +95,7 @@ export function SkydropxLabelBlock({ shipment }: { shipment: AdminShipmentDTO })
         <RefreshButton shipmentId={shipment.id} onNotice={setNotice} />
         {cancellable && (
           <Button size="sm" variant="ghost" onClick={() => setCancelOpen(true)}>
-            {t('cancel.cta')}
+            {t(pickup ? 'cancel.pickupCta' : 'cancel.cta')}
           </Button>
         )}
       </div>
@@ -106,6 +107,7 @@ export function SkydropxLabelBlock({ shipment }: { shipment: AdminShipmentDTO })
       <CancelLabelDialog
         open={cancelOpen}
         variant="reissue"
+        pickup={pickup}
         shipmentId={shipment.id}
         trackingNumber={label.trackingNumber ?? t('noNumber')}
         onClose={() => setCancelOpen(false)}
