@@ -144,6 +144,11 @@ export interface PriceEvidenceStatusDto {
   fuseTripped: boolean;
 }
 
+/** `GET /admin/pricing/evidence/health` (§EVIDENCIA-L5, forma EXACTA del contrato). */
+export interface PriceEvidenceHealthDto {
+  readFailure: null | { now: boolean; recordedAt: string | null };
+}
+
 interface PriorRow {
   id: string;
   cardProductId: string;
@@ -1044,6 +1049,35 @@ export class PriceEvidenceService {
       if (i.ownFrozen) frozen.add(k);
     }
     return frozen;
+  }
+
+  // ─────────────────────────────── falla de lectura (§EVIDENCIA-L5) ───────────────────────────────
+
+  /**
+   * §EVIDENCIA-L5 regla 1: lo que alimenta el aviso del panel. Solo lee. Fuera de `on` no toca evidencia ni bitácora. `now` = la prueba de ahora
+   * (todas las columnas) lanza; `recordedAt` = la alarma `unreadable:` más nueva de las últimas 24 h (otras alarmas comparten la acción). Si la
+   * bitácora no se puede leer, `recordedAt: null`, nunca un error.
+   */
+  async readHealth(): Promise<PriceEvidenceHealthDto> {
+    if ((await this.mode()) !== 'on') return { readFailure: null };
+    let now = false;
+    try {
+      await this.prisma.priceEvidence.findFirst();
+    } catch {
+      now = true;
+    }
+    let recordedAt: string | null = null;
+    try {
+      const last = await this.prisma.auditLog.findFirst({
+        where: { action: AUDIT_ALARM, entityId: { startsWith: 'unreadable:' }, createdAt: { gte: new Date(Date.now() - 86_400_000) } },
+        orderBy: { createdAt: 'desc' },
+        select: { createdAt: true },
+      });
+      recordedAt = last?.createdAt.toISOString() ?? null;
+    } catch (e) {
+      this.logger.warn(`price-evidence: no se pudo leer la bitácora de fallas (${e instanceof Error ? e.name : 'error'})`);
+    }
+    return { readFailure: now || recordedAt !== null ? { now, recordedAt } : null };
   }
 
   // ─────────────────────────────── estado (PE-15) ───────────────────────────────
