@@ -2068,6 +2068,15 @@ que traer esta rama).
   seguridad (quedan [PENDIENTE] de calidad y «No medido»).
   CORRIENDO AHORA (3): `qa` SPEI-TTL-24, `seguridad-lead` EVIDENCIA (ac282eab099ce40b8) y `qa` EVIDENCIA
   (ab62533137b94fedb, con freno).**
+  **· 12:29 UTC del 23, SPEI-TTL-24: `qa` (a44bad95bab3fd315, ≈167k) RECHAZÓ `3c82cbe6` solo por TTL-Q1 (la huella de
+  migraciones); todo lo demás cumple (cifras en la fila `SPEI-TTL-24`). STATUS `b7b373cb` verificado. 12:29 UTC DEVUELTO a
+  `backend` (a6fc25f4d02720167 reanudado; carpeta `scratchpad/be-ttl24`, base `/var/tmp/be-ttl24-pg`, puertos
+  57500-57999): actualizar `FROZEN_MIGRATIONS_SHA` (`photo-stock.e2e-spec.ts:413`) y el comentario de `:431`; de paso y
+  solo si sale barato, los dos candados de TTL-1; ⛔ `src/`, migración, esquema. Copia `spei-ttl-24` = `b7b373cb`
+  (remoto sigue en `3c82cbe6`: se sube TODO junto tras el arreglo). `body_spei_ttl_24.md` con lo medido por las dos
+  compuertas (queda 1 [PENDIENTE]: veredicto final de calidad).
+  CORRIENDO AHORA (3): `seguridad-lead` EVIDENCIA (ac282eab099ce40b8, 55000-55999), `qa` EVIDENCIA
+  (ab62533137b94fedb, con freno, 56000-56999) y `backend` SPEI-TTL-24 (ligero).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
