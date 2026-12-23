@@ -81,6 +81,8 @@ function baseRow(over: Row = {}): Row {
     offerShippingFeeCents: null,
     payoutNetCents: null,
     createdAt: new Date('2026-09-01T00:00:00Z'),
+    offerSentAt: null,
+    adjustmentSentAt: null,
     items: [],
     user: null,
     ...over,

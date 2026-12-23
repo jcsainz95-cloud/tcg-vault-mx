@@ -106,6 +106,8 @@ const PAGABLE = (over: Row = {}): Row => ({
   offerGrossCents: null,
   approvedTotalCents: null,
   offerShippingFeeCents: null,
+  offerSentAt: null,
+  adjustmentSentAt: null,
   ...over,
 });
 

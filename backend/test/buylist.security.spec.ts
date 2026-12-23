@@ -323,6 +323,8 @@ describe('BuylistService.paySpei — SEC-M5 idempotencia + guardia de estado', (
       offerShippingFeeCents: null,
       paidAt: null,
       closedAt: null,
+      offerSentAt: null,
+      adjustmentSentAt: null,
     };
     const prisma: any = {
       // v2.1.6 (AML-1, §4.36.6a): `paySpei` re-verifica el tope MENSUAL contra el dinero que SALE.

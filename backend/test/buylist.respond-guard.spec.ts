@@ -85,7 +85,12 @@ function fakeDb(row: Record<string, unknown>, opts: { readDelayMs?: number } = {
       }),
       updateMany: jest.fn(async ({ where, data }: any) => {
         guardWheres.push(where);
-        const hit = Object.entries(where).every(([k, cond]) => matches(state[k], cond));
+        const hit = Object.entries(where).every(([k, cond]) =>
+          // §AJUSTE-LEGADO regla 6: la relación `items.some` se evalúa contra la línea `ajustada` de este escenario.
+          k === 'items'
+            ? [{ itemStatus: 'ajustada' }].some((i) => matches(i.itemStatus, (cond as any).some.itemStatus))
+            : matches(state[k], cond),
+        );
         if (!hit) return { count: 0 };
         Object.assign(state, data);
         return { count: 1 };
