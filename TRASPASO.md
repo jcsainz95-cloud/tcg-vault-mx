@@ -1604,6 +1604,32 @@ que traer esta rama).
   pago» tras cerrar sesión, textos, 360/1366 px y regresión corta. FALTA LANZAR el delta de `seguridad-lead` de GEMELAS
   (cuando termine `qa` de «ventas detalle»; puertos 59000-59999, carpeta `sec-gem2`).
   CORRIENDO AHORA (2 pesados): `qa` «ventas detalle» (ae47181a95d495cf2, desde 09:20) y `qa` delta GEMELAS.**
+  **· 09:46 UTC del 23, §LECTURA-2 B: `qa` (ae47181a95d495cf2, ≈205k; 25 min) sobre `807fe632`: **APROBADO CON
+  OBSERVACIONES; 0 bloqueantes, 0 medios, 1 bajo nuevo (L2B-Q1).** STATUS `8e28894c` (130 líneas; solo STATUS; tope y
+  censo rc=0; sin procesos en sus puertos; carpetas borradas: medido; SUBIDO: remoto `claude/lectura2-b` = `8e28894c`).
+  Dicho por él (servidor real propio, MCP y REST): B-1 9/9 MCP = REST; B-2 los cinco cuadres; B-3 cumple; B-4 3/3; B-5
+  1/1; B-6 238/238; B-7 4/4 órdenes y 14/14 `400`; B-8 48/48 claves y 0 datos prohibidos; B-9 0 escrituras ajenas; B-10
+  una sola calculando 9/9 y turno libre 10/10; B-11 4/4. Cuadres de su siembra (centavos): venta 394,692 = `ventas`;
+  menos contracargo = `finanzas` 353,099; costo 196,261 = `finanzas`; devuelto 35,965 = `ventas` (con más reembolsos,
+  37,229 = 37,229). Contra su SQL propio, campo por campo, 0 diferencias: 231 filas y 5,130 con volumen, en los 4
+  órdenes paginando. 1.ª página con 5,000 renglones 0.36-0.48 s; 8 a la vez con 20,000 piezas: 4 `200`, 4 `429`, 0
+  `5xx`. Candado: unit 51/51, integración 62/62; sus 4 mutaciones enrojecen 1, 1, 1 y 2. Tienda: «Ventas por carta» /
+  «Sales by card» a 1366 y 390 px 4/4. L2B-Q1 BAJO (backend, 2027-01-31; STATUS línea 95): la descripción de la
+  herramienta (`lectura-mcp.ts:101-104`) no dice que (a) lo devuelto en total es `periodo.reembolsoMercanciaCents +
+  reembolsoEnvioCents` (`totales.reembolsoCents` deja fuera accesorios y lo sin artículo: 34,713 contra 37,229), (b)
+  piezas, venta y margen incluyen contracargos y pedidos reembolsados, (c) sin fechas son 7 días. Incidencia: el control
+  automático le negó un comando que mataba un proceso buscado por nombre; siguió con bases nuevas y detuvo solo sus
+  PIDs. NO MEDIDO: producción, asistente real, CI, batería completa, ventas por checkout (sembró en la base), réplicas.
+  QUEDÓ en la copia `lectura2-b` un `frontend/node_modules` (ignorado por git): borrarlo si falta disco.
+  MI DECISIÓN SOBRE L2B-Q1: aunque es bajo, SE ARREGLA ANTES DE PUBLICAR: son tres frases y, sin ellas, el asistente del
+  dueño daría mal «cuánto devolví» (34,713 en vez de 37,229) y contaría contracargos como venta; no retrasa nada (el lote
+  está lejos en la fila). PLAN: `backend` (reanudar a1043de8332c745d0, ≈104k, que conoce `lectura-mcp.ts`, el fixture
+  `lectura-mcp-tools.json` y `lectura-mcp.spec.ts`) EN CUANTO HAYA HUECO ⇒ micro-deltas de `qa` y `seguridad-lead` ⇒
+  completar `scratchpad/pr/body_lectura2_b.md` (ya tiene la regla; faltan las cifras de las dos revisiones).
+  · 09:48 UTC: delta de `seguridad-lead` de GEMELAS LANZADO (NUEVO af564ce541d59fd50) sobre `7801321c` (carpeta
+  `scratchpad/sec-gem2`, base `/var/tmp/sec-gem2-pg`, puertos 59000-59999): URL de vuelta forjada, secreto en la URL,
+  `paymentIntentId` en el registro, «Quitar» y pago, cambio de sesión, nombres hostiles, regresión y calidad.
+  CORRIENDO AHORA (2 pesados): `qa` delta GEMELAS (aeff35bb8201fa7a0, desde 09:31) y `seguridad-lead` delta GEMELAS.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
