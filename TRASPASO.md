@@ -797,6 +797,24 @@ que traer esta rama).
   en la base unida: `closePaymentIntent` `orders.service.ts:1131`, `supersedeOwnOrder` `:1246`, `paymentIntentForReuse` `:1317`
   (`:2099`), invitado `guest-checkout.service.ts:661`. Pesados ahora: `qa` SPEI (con la única compilación) + `backend` POOL-T1.
   Si `qa` de SPEI pide un cambio de servidor, POOL-T1 lo recibe después con otra fusión.**
+  **· 02:07 UTC del 23, SPEI-PANTALLA = LISTA. 3.er delta de `qa` ad389002560f12b40 sobre `9131b217` (STATUS `a2233706` en la
+  copia de SPEI, 139 líneas; copia limpia, tope y censo rc=0; base y carpeta borradas, medido): APROBADO CON OBSERVACIONES, 0
+  bloqueantes, 0 medios, 2 bajos. CERRADOS SPQ-7 (MX$993 en la primera lectura: invitado 3/3, cuenta 3/3), SPS-4 (sin CLABE en
+  cuerpo ni pantalla 4/4), SPQ-10 (pantalla del invitado 4/4; tres correos HTML y texto es/en; `/pedido` con el buzón de prueba)
+  y SPQ-11 (nota nueva y «Total», tarjeta y SPEI, es/en × 390/1366; los pagados no dicen «no transfieras»). Regresión: paga 2/2,
+  `reused` 2/2, `409` 2/2, tarjeta de invitado 1/1; e2e servidor 115/115, unit 46/46, vitest 100/100; mutación de SP-29 roja 2/2.
+  El recordatorio tras abonar MX$500 dice MX$993 (2/2): sin defecto. BAJOS (a `SPEI-BAJOS`): SPQ-12 (backend + frontend,
+  2027-01-31; mismo caso que SPS-6: vencido sin barrer, volver a pedir ⇒ `503` «No pudimos generar… intenta de nuevo», no
+  «venció», `orders.service.ts:1714`; cuenta 2/2 e INVITADO con su `checkoutToken` también `503` 2/2: DISCREPA de SPS-6, que
+  decía que el invitado recibe pedido nuevo) y SPQ-13 (backend + arquitecto, 2027-03-31: cancelado desde fuera antes del plazo y
+  abierto después dice «venció», `PublicOrderTracking.tsx:80`; solo por `payment_intent.canceled`, `payments.service.ts:237`,
+  leído). NO MEDIDO: Stripe y correo reales, teléfono, Safari/Firefox, lector de pantalla, Playwright completo, producción.
+  AMBAS COMPUERTAS APRUEBAN `9131b217`. CI de `9131b217` a las 02:06 UTC: 45 verdes + los 2 rojos del aviso + 3 corriendo
+  (`backend-e2e` 1/2 y 2/2, `frontend-e2e`) ⇒ los dos commits de STATUS (`f144ae28`, `a2233706`) se suben cuando terminen.
+  Cuerpo de su PR redactado: `/tmp/claude-0/s/336600705582/scratchpad/pr/body_spei_pantalla.md` (con las TRES decisiones del
+  dueño P-SP-1, P-SP-2, P-SP-3 y los límites). Copia `spei-be` BORRADA (`git worktree remove`; ya estaba dentro de la copia de
+  SPEI). PR en su turno: necesita la #209 y la #210 en `production`; la rama nació de un commit ANTERIOR a la cabeza de la 209
+  (medido: `6f8dddc3` no es ancestro) ⇒ al fusionar `production` puede haber conflicto: código ⇒ rol dueño.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
