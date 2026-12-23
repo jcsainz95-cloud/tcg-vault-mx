@@ -2910,3 +2910,5 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   EN COLA tras L3: L4 (`backend`), pantalla de L5 (reanudar `frontend` ac733493742c67b81), compuertas de ajustes y de lote E.
 - 22:27 UTC: `claude/evidencia-l3` SUBIDA en `930e5b67` (solo cambia una línea de STATUS sobre `08d730e4`, que es lo que miden las compuertas; cabeza sin `[skip ci]` ⇒ CI en curso: medir).
   El `backend` de L3 a33d90771a579ade9 terminó (≈96k, reanudable si las compuertas devuelven hallazgos). NO empujar a esa rama mientras corre su CI.
+- 22:30 UTC: EL DUEÑO PUBLICÓ LA 213 (22:25:12 UTC, `87a9b96b`). 212 = `fb5bf4f1` y 214 = `58c5791b` unidas con `production` y subidas (CI en curso; suscritas: 212 y 214).
+  Publicadas hoy: 210, 211, 213. Siguiente en su turno: L3 (en compuertas; al abrir su PR unir `production`, que no trae cambios de archivos sobre `940574cc`).
