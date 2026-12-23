@@ -122,10 +122,10 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · SPEI-TTL-24 (`API_CONTRACT_SPEI_EXCEDENTE.md` §1) · `456ec7fd`, rama `claude/spei-ttl-24`, sin push · pendiente qa + seguridad-lead
-- Hecho: el apartado SPEI nace en 24 h (fuente única `SETTING_DEFAULTS`); el aviso de 24 h solo sale si el plazo del pedido > 24 h; migración de datos `20270116000000_spei_ttl_24h`. Sin cambio de `schema.prisma`. Base local con 72 sin autor: 1 fila y 1 bitácora; 2.ª corrida 0.
-- Medido (PG/Redis propios, Stripe doble): antes del cambio 10 rojas; 8 suites e2e 248/248; unit 12047/12055 y los 8 de `pii-crypto` (mi entorno ponía las llaves) verdes sin ellas; tsc 0; eslint 0. Mutantes: default 72 ⇒ 7 rojas; sin `updatedBy IS NULL` ⇒ 1; sin la condición del aviso ⇒ 1.
-- Abierto (arquitecto, antes de encender SPEI): `prisma/seed.ts:48` siembra con `updatedBy='seed'`, no nulo ⇒ una fila así con 72 NO se migra. Fila de producción: NO MEDIDO (revisar `ttlHours` en `GET /admin/spei/status`). Frontend: mock `lib/api.ts:8348` y `shipping-rule.parity.test.ts:211` siguen en 72.
+## Backend (backend) — 2026-12-23 · SPEI-TTL-24 (`API_CONTRACT_SPEI_EXCEDENTE.md` §1) · `456ec7fd` + `04a434b6`, rama `claude/spei-ttl-24`, sin push · pendiente qa + seguridad-lead
+- Hecho: el apartado SPEI nace en 24 h (fuente única `SETTING_DEFAULTS`); el aviso de 24 h solo sale si el plazo del pedido > 24 h; migración de datos `20270116000000_spei_ttl_24h`. Sin cambio de `schema.prisma`. Mueve el 72 con autor nulo o `'seed'`: en base local, 1 fila y 1 bitácora; 2.ª corrida 0.
+- Medido (PG/Redis propios, Stripe doble): antes del primer cambio 10 rojas y del de `'seed'` 1; 8 suites e2e 248/248 (en `456ec7fd`); tras `'seed'`, `spei-ttl-24`+`lak-spei*` 86/86; unit 12047/12055 y los 8 de `pii-crypto` (mi entorno ponía las llaves) verdes sin ellas; tsc 0; eslint 0. Mutantes: default 72 ⇒ 7 rojas; sin `'seed'`, sin condición de autor o sin la del aviso ⇒ 1 cada uno.
+- Para `frontend`: el simulador sigue en 72 (`frontend/src/lib/api.ts:8348`, `shipping-rule.parity.test.ts:211`) y el panel no tiene control para este ajuste. Tras publicar: `GET /api/v1/checkout/shipping-rule` debe dar `speiTtlHours: 24` (fila de producción NO MEDIDA).
 - POOL-T1 (`02b190d2`), sigue abierto para arquitecto: PT-2 (201 + 4×409 en «un invitado ×5»); Stripe en transacción en `spei.service.ts` (saldo del Customer). NO MEDIDO: Stripe real, CI.
 
 ## Frontend (frontend) — 2026-12-23 · §CONTACTO lote 1 (`API_CONTRACT_CONTACTO.md` §3) · rama `claude/contacto-lote1`, sin push · pendiente qa + seguridad-lead
