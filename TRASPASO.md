@@ -1859,6 +1859,21 @@ que traer esta rama).
   `scratchpad/pr/body_spei_ttl_24.md` (faltan bajos, «No medido» y las dos revisiones).
   CORRIENDO AHORA: `frontend` GEMELAS 3.ª ronda (a5ce5a69ef12d1990, pesado, desde 10:45), `backend` lote C
   (af5bde1a13427a99a, pesado, desde 10:50) y `backend` SPEI-TTL-24 (ajuste corto).**
+  **· 10:55 UTC del 23, SPEI-TTL-24 LISTO PARA COMPUERTAS: `backend` (a6fc25f4d02720167, ≈137k; 2 min): `04a434b6`
+  (migración editada en su sitio: `AND ("updatedBy" IS NULL OR "updatedBy" = 'seed')`, y su prueba; 2 archivos
+  +13/−7) + `3c82cbe6` (STATUS, 144 líneas). VERIFICADO POR MÍ: copia limpia; nada fuera de `backend/` + STATUS; tope y
+  censo rc=0; temporales y `node_modules` borrados; condición leída en `migration.sql:8`. SUBIDO: remoto
+  `claude/spei-ttl-24` = `3c82cbe6`. Dicho por él: rojo previo 1/14 (el 72 con `'seed'`); verde `spei-ttl-24` +
+  `lak-spei*` 86/86 (3 suites); `tsc` y eslint 0; mutaciones: sin `OR … 'seed'` ⇒ 1 roja, sin la condición de autor ⇒ 1
+  roja. NO repitió las otras 5 suites e2e ni la unit tras este cambio (solo SQL y su prueba). NO MEDIDO: la fila en
+  producción, Stripe real, CI.
+  FALTA: `qa` + `seguridad-lead` de SPEI-TTL-24 sobre `3c82cbe6` (código `456ec7fd` + `04a434b6`; contrato `f88d7210`),
+  EN CUANTO HAYA HUECO PESADO (carpetas `scratchpad/qa-ttl24` y `sec-ttl24`, bases `/var/tmp/qa-ttl24-pg` y
+  `/var/tmp/sec-ttl24-pg`, puertos 57000-57499 y 57500-57999; sin compilar la tienda salvo que haga falta: el lote no
+  toca `frontend/`). Orden de uso de los huecos: micro-deltas de GEMELAS (va antes en la fila), compuertas de
+  SPEI-TTL-24, compuertas del lote C.
+  CORRIENDO AHORA (2 pesados): `frontend` GEMELAS 3.ª ronda (a5ce5a69ef12d1990, desde 10:45) y `backend` lote C
+  (af5bde1a13427a99a, desde 10:50).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
