@@ -1885,6 +1885,41 @@ que traer esta rama).
   las dos revisiones. (3) `body_spei_ttl_24.md` (47 líneas; ese es el nombre del archivo): quedan bajos, «No medido» y
   las dos revisiones. En él NO prometo corregir nada en producción: si tras publicar la tienda respondiera 72, se le
   dice al dueño y se le prepara el cambio para que lo apruebe.**
+  **· 11:19 UTC del 23, LOTE C (`demanda`) CONSTRUIDO, CON UN HALLAZGO MÍO ABIERTO: `backend` (af5bde1a13427a99a,
+  ≈273k; 30 min): `ddf76fdf` (20 archivos +891/−47: `lectura-demanda.ts` y `lectura-demanda.service.ts` nuevos; un
+  `readOnly` opcional en `catalog.service.ts`, `demand-gaps.service.ts` y `wishlist-demand.service.ts`; e2e NUEVO
+  `lectura-demanda.e2e-spec.ts` de 543 líneas; fixtures y `lectura-mcp.spec.ts`) + `3a3fdb0e` (STATUS, 130 líneas).
+  VERIFICADO POR MÍ: copia limpia; nada fuera de `backend/` + STATUS; `backend/prisma` sin tocar; tope y censo rc=0;
+  temporales y `node_modules` borrados; sin procesos en 55000-55999. SUBIDO: remoto `claude/lectura2-c` = `3a3fdb0e`.
+  Dicho por él: rojas previas e2e 8/8 y `lectura-mcp.spec` 4/12; verde `lectura*` + `demand-gaps` e2e 102/102,
+  `enum-query-axes` 1,255/1,255, unit entera 692/692 suites (12,053), `tsc` y eslint 0; C-8 (300 deseadas + 1,000
+  buscadas) 1.2-2.0 s en su base; mutaciones todas rojas (fila de término 2; cortar antes de quitar términos 1; sin
+  `readOnly` en la cadena o en cada eslabón 1 cada una; sin turno 1; sin la frase de C-10 2). `salesFor` no cambió;
+  C-6 prueba que panel, catálogo y `GET /catalog/cards/:id` siguen encolando. NO MEDIDO: producción, el conector real,
+  volumen real, réplicas, la batería de integración entera.
+  HALLAZGO MÍO (su informe decía «el núcleo mató a Postgres por memoria» como si fuera del entorno): `dmesg` MEDIDO por
+  mí ⇒ TRES procesos de Postgres muertos por memoria en 75 s: 11:13:09 UTC (9,199 MB de RSS anónima), 11:13:39
+  (11,884 MB) y 11:14:24 (10,228 MB). Cada uno es UNA sesión de su base que llegó a ≈10 GB en menos de 30 s, tres
+  veces seguidas ⇒ consulta desbocada y reproducible, no mala suerte. (La base del otro agente, pid 11589, siguió viva.)
+  Pasó dentro de su corrida de 70 suites e2e de catálogo/precios/lectura (66 verdes; 4 rojas que «pasaron aparte»:
+  `lectura.e2e` por snapshot, `buscador-carga` y `graded-estimate-seed-gem` «con base recién creada», y
+  `lectura-demanda`). CAUSA: NO MEDIDA. No se sabe si es código de este lote, código que ya corre en producción (el
+  reporte del panel, el cruce diario, el buscador) o solo una prueba. HASTA SABERLO NO HAY COMPUERTAS DEL LOTE C.
+  TRES PUNTOS DE CONTRATO ABIERTOS (suyos): (a) el nombre de las filas `pokemon` es `DemandTermMatch.matchedName`, que
+  el cruce diario guardó (`demand-match.service.ts:62-86`: `matchedName = r.name` de `matcher.resolve(term)`), no se
+  relee del catálogo al responder ⇒ hay que cerrar leyendo `resolve` que nunca es texto del cliente; (b) con búsquedas
+  en `error` a media lectura, las cifras > 0 ya leídas se emiten y solo los 0 van `null`; (c) el panel topa en 300
+  nombres de Pokémon y `totalFilas` no avisa.
+  · 11:24 UTC, LANZADOS: (1) `backend` REANUDADO (af5bde1a13427a99a) para la CAUSA RAÍZ: decir qué corría a las 11:13 o
+  reproducirlo con Postgres acotado (`ulimit -v 3000000`) para que deje la sentencia en el log; clasificar (i) de este
+  lote ⇒ arreglar con prueba; (ii) ya en producción ⇒ NO arreglar aquí, decírmelo (decido yo: sería urgencia de
+  seguridad y se le dice al dueño); (iii) solo de pruebas ⇒ demostrarlo. (2) `arquitecto` NUEVO (ae8237a2d6ffecc5e,
+  ligero) en la misma copia para (a), (b) y (c): anexo con tope 9,216 B y 90 líneas (lo subí de 8,192: hoy 8,030).
+  AL VOLVER EL ARQUITECTO: medir, leer diff, comprobar nombres, commitear yo SOLO sus dos rutas y mandarle al `backend`
+  (mensaje a su sesión) lo que cambie de código. (3) Aviso al `frontend` de GEMELAS de la ventana 11:13-11:14, por si
+  alguna corrida suya coincidió.
+  CORRIENDO AHORA (2 pesados): `frontend` GEMELAS 3.ª ronda (a5ce5a69ef12d1990, desde 10:45) y `backend` lote C
+  (diagnóstico); más el `arquitecto` del lote C (ligero). EN COLA: compuertas de SPEI-TTL-24 (`3c82cbe6`).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
