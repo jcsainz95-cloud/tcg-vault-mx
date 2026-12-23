@@ -2748,3 +2748,9 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 16:52 UTC: en la PR 212 `home-perf` (push) cayó por 13 ms de LCP contra el trinquete (fila `HOME-PERF-MARGEN`); la corrida de
   pull_request del mismo sha salió verde. Repetición única lanzada (corrida 51383075428). Sonda de producción 16:51:58 UTC: NO ACTIVA
   (cotiza 5,380,298; referencia 7,686,140; `market`) tras el redespliegue de la 209; salud 200.
+- 16:54 UTC: PR 212, comentario ÚNICO puesto (id 8001090360; lo exigen las reglas de vigilancia): las 4 rojas de DEP-1 también
+  están rojas en la base (`Security SAST` de `production` `8151cd05`, corrida 51382745773: mismos 4 trabajos y mismo mensaje de
+  `npm audit`, comprobado en los dos registros) y su arreglo es la #210; `home-perf` con una repetición en curso. NO volver a
+  comentar esos fallos; solo si `home-perf` cae otra vez. No se porta la #210 dentro de la 212 (HECHOS:537, una cosa por publicación).
+  Comprobación programada `trig_01SF2YkbPNmNytmMkb5FVKQ4` a las 17:35 UTC (CI de 211, 212, L2 y SPEI; si la 211 queda verde:
+  actualizar su cuerpo y avisar al dueño). Siguen los dos avisos de «Precios con evidencia» (22:15 y 00:10 UTC).
