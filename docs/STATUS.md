@@ -108,12 +108,11 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · §LECTURA-2 lote B (`ventas_detalle`, código `05d1c773`) · rama `claude/lectura2-b`, sin push · falta qa + seguridad-lead
-- Hecho: §1-§6 de `API_CONTRACT_LECTURA_2B.md`, MCP + `GET /lectura/ventas-detalle`, conector 1.2.0 (5 herramientas), turno compartido con `inventario`. Solo lectura; sin schema ni migración; no hace falta índice.
-- Medido (Postgres/Redis propios): `test/integration/lectura` 61/61 (B-1..B-10 estaban 11/11 rojas sobre `901a1f71`), `test/lectura` 51/51, `C-EQ-1` 1231/1231, specs que escanean `src/` 1521/1521, `sales-analytics` 40/40, tsc y eslint 0. Mutaciones (rojas): reembolso no resta 3, id en la salida 1, argumento de más 1, cuadre sin accesorios 1, cursor ajeno 2.
-- Tiempo con 2 500 pedidos, 5 000 renglones, 250 reembolsos, 30 días: 1.ª página 497 ms, 2.ª 457 ms.
-- Para `arquitecto`: (1) fila sin costo con reembolso: su `margenTrasReembolsoCents` es `null`, pero `totales` sí resta ese reembolso (Σ filas ≠ total en ese caso); (2) `orden=margen` usa `margenCents`, no el de tras reembolso; (3) REST ignora un parámetro desconocido, como `inventario` (MCP lo rechaza); (4) ratificar clases §0-Q de los 4 ejes nuevos.
-- NO MEDIDO: producción, conector real en Claude, réplicas (turno por proceso), batería entera, periodo de 366 días con volumen, ventas concurrentes durante la lectura (no es una sola instantánea).
+## Backend (backend) — 2026-12-23 · §LECTURA-2 lote B (`ventas_detalle`, código `198e826a`) · rama `claude/lectura2-b`, sin push · falta qa + seguridad-lead
+- Hecho: §1-§6 de `API_CONTRACT_LECTURA_2B.md` con la enmienda `540ec762`: `reembolsoSinCostoCents` por fila y en `totales`; devolver una pieza sin costo no baja el margen; Σ filas = `totales` (9 campos). Conector 1.2.0, solo lectura, sin schema ni migración.
+- Medido (Postgres/Redis propios): `test/integration/lectura` 62/62 (antes del cambio: 4/12 de `ventas_detalle` y 1 del snapshot MCP en rojo), `test/lectura` 51/51, `enum-query-axes` + `sales-analytics` integración 1256/1256, unitaria entera 12 039/12 048 (las 9: 8 de `pii-crypto` por las claves PII de mi entorno, sin ellas 25/25; 1 del censo BSD-B23, corregido, 13/13), tsc y eslint 0. Mutaciones 4/4 rojas.
+- Las 4 dudas para `arquitecto` quedan resueltas por `540ec762`. Sin puntos abiertos nuevos.
+- NO MEDIDO: producción, conector real en Claude, réplicas (turno por proceso), batería de integración entera, periodo de 366 días con volumen, ventas concurrentes durante la lectura.
 - Vigente de antes: §LECTURA-2 lote A (L2-S1..S3 cerrados; `0ff1de18`). §CONTACTO lote 1 (`164e7428`): NO MEDIDO Stripe/Skydropx reales; fuera CT-S4, CT-Q3..Q5. Solas, `sdx-d2d-orphans` 4/9 e `ids-stamped-ingest` 1/2 rojas (ajeno, causa NO MEDIDA).
 
 ## Frontend (frontend) — 2026-12-23 · §LECTURA-2 lote B (`API_CONTRACT_LECTURA_2B.md` §9) · rama `claude/lectura2-b`, sin push · fase ligera, falta fase pesada
