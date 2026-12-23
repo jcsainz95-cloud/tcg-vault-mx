@@ -2,6 +2,7 @@
  * spei-ttl-24.e2e-spec.ts — SPEI-23 / SPEI-24 (API_CONTRACT_SPEI_EXCEDENTE §1): una transferencia aparta las piezas 24 h.
  * Postgres REAL + app Nest REAL + Stripe SIMULADO. La migración se prueba ejecutando SU `migration.sql` sobre filas fabricadas.
  */
+import { createHash } from 'crypto';
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { E2EHarness } from './helpers/e2e-app';
@@ -12,6 +13,7 @@ import { seedE2E } from '../../prisma/seed-e2e';
 import { E2E_FOLIOS, E2E_USERS } from '../../prisma/e2e-fixtures';
 import { SpeiJobsService } from '../../src/modules/payments/spei/spei-jobs.service';
 import { SpeiService } from '../../src/modules/payments/spei/spei.service';
+import { SpeiMailService } from '../../src/modules/payments/spei/spei-mail.service';
 
 const RUN = Date.now().toString(36);
 const HOUR = 3_600_000;
@@ -161,6 +163,22 @@ describe('E2E — SPEI: apartado de 24 h (SPEI-23/24)', () => {
       expect(await audits()).toHaveLength(0);
     });
 
+    it('SPEI-23: solo toca SU clave: otro ajuste que valga 72 sembrado queda intacto', async () => {
+      const others = [
+        { key: `ttl24.otra.${RUN}.a`, valueJson: 72, updatedBy: null },
+        { key: `ttl24.otra.${RUN}.b`, valueJson: 72, updatedBy: 'seed' },
+      ];
+      await h.prisma.configSetting.createMany({ data: others });
+      try {
+        expect(await migrate()).toBe(0);
+        const rows = await h.prisma.configSetting.findMany({ where: { key: { startsWith: `ttl24.otra.${RUN}.` } }, orderBy: { key: 'asc' } });
+        expect(rows.map((r) => ({ key: r.key, valueJson: r.valueJson, updatedBy: r.updatedBy }))).toEqual(others);
+        expect(await audits()).toHaveLength(0);
+      } finally {
+        await h.prisma.configSetting.deleteMany({ where: { key: { startsWith: `ttl24.otra.${RUN}.` } } });
+      }
+    });
+
     it('SPEI-23: sin fila no crea nada', async () => {
       expect(await migrate()).toBe(0);
       expect(await ttlRow()).toBeNull();
@@ -173,6 +191,20 @@ describe('E2E — SPEI: apartado de 24 h (SPEI-23/24)', () => {
       expect(plazoHours(order)).toBeGreaterThan(71);
       expect(await migrate()).toBe(1);
       expect((await orderRow(order.id)).paymentExpiresAt).toEqual(order.paymentExpiresAt);
+    });
+  });
+
+  describe('SPEI-23 — el enlace del correo vive el plazo + 7 días', () => {
+    it.each([24, 48])('SPEI-23: plazo %i h ⇒ el enlace de invitado que sale en el correo caduca a plazo + 7 días', async (ttl) => {
+      await setTtl(ttl, 'un-super-admin');
+      const { order } = await guestOrder();
+      const t0 = Date.now();
+      const url = await h.app.get(SpeiMailService).orderUrlOf(order, 'es');
+      const clear = new URL(url).searchParams.get('token')!;
+      const row = await h.prisma.orderAccessToken.findUniqueOrThrow({ where: { tokenHash: createHash('sha256').update(clear).digest('hex') } });
+      const lifeHours = (row.expiresAt.getTime() - t0) / HOUR;
+      expect(lifeHours).toBeGreaterThan(ttl + 7 * 24 - 1 / 60);
+      expect(lifeHours).toBeLessThan(ttl + 7 * 24 + 1 / 60);
     });
   });
 
