@@ -90,7 +90,7 @@ Base de producción: se lee **solo** `status ∈ {in_stock, listed, reserved}` (
 ## 10. Lotes B a F (solo ruta; cada uno se diseña en su pasada)
 | Lote · herramienta | Sale de | Campos previstos | Datos personales / cómo se evitan | Dudas |
 |---|---|---|---|---|
-| B `ventas_detalle` | renglones R-2 de `sales-analytics.service.ts:369-422`; costo por línea en `admin/pnl-lines.ts:222`; «quedan» = §2 | carta, día, piezas, venta neta, costo, margen, quedan | sin pedido, hora ni cliente; agrupado por carta y día | costo desconocido y reembolsos en el margen |
+| B `ventas_detalle` | diseñado en `API_CONTRACT_LECTURA_2B.md` | — | ver anexo §6 | ver anexo §10 |
 | C `demanda` | `demand/demand-gaps.service.ts` (`GET /admin/reports/demand-gaps`) | carta, deseos, personas y días de búsqueda, mercado, compra de hoy | **los términos sin carta son texto escrito por clientes: no se emiten** (solo conteo); solo nombre canónico de carta/Pokémon; mínimo de personas | ¿mínimo 2 o 3 personas? |
 | D `compras` | `SellRequest` (`schema.prisma:2646`), `admin-buylist.controller.ts:48` | por estado: solicitudes, ofrecido, pagado, % de mercado, días sin respuesta | sin id, folio, nombre, CLABE, INE, dirección, notas ni fotos; solo agregados por estado y antigüedad | quién debe la respuesta en cada estado; % contra mercado de cuándo |
 | E `alertas` | `price-review.service.ts` (`PriceReviewCase`), `cost-floor.controller.ts:43`, `cost-floor-admin.service.ts:485` | precios detenidos, ventas bajo costo, estado del freno | solo cartas y montos; sin quién compró ni códigos de descuento | «ventas bajo costo»: ¿ya ocurridas o publicables hoy? |
