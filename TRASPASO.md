@@ -2900,3 +2900,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   ajustes: `qa` mide S2 por pantalla (paga 32000, nunca 82000 ni 112000) y dónde aparece el botón de ajustar; `seguridad-lead` la carrera de `pay-spei`
   contra rechazo o aprobación de línea y los verbos que ya actualizan la solicitud (`912418c9`, línea 18 del contrato: `reject-items`, `respond`, emitir/cancelar oferta, `receive`, `verify`).
   Al terminar el `backend` de L3: lanzar `seguridad-lead` y `qa` de L3 con freno (el `backend` de ajustes sigue); E-10 espera.
+- 22:12 UTC: AGENTES VIVOS (4, tope): `devops` candado a65d9b488a160588e, `backend` L3 R11 a33d90771a579ade9, `backend` ajustes a5e835b3d34974c1a (reanudado, pasos 3-7),
+  `frontend` E-10 a7a800dd0a05b36d1. Arquitecto de ajustes aaeaf997d1912c6f9 ≈213k: NO reanudar. `claude/ajuste-legado` = `b86536cb` (subida, sin CI: cabezas con `[skip ci]`).
+  213 sigue abierta y `clean` (22:12). Al terminar el `backend` de L3: compuertas de L3 (prioridad) aunque haya que esperar a que cierre E-10 o el candado.
