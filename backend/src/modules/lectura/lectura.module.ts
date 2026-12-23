@@ -18,6 +18,7 @@ import { PricingModule } from '../pricing/pricing.module';
 import { DemandModule } from '../demand/demand.module';
 import { LecturaDemandaService } from './lectura-demanda.service';
 import { LecturaComprasService } from './lectura-compras.service';
+import { LecturaAlertasService } from './lectura-alertas.service';
 import { SettingsModule } from '../settings/settings.module';
 import { LecturaTokenAdminService } from './lectura-token-admin.service';
 import { FinanceReaderTokenGuard } from './finance-reader-token.guard';
@@ -25,6 +26,6 @@ import { FinanceReaderTokenGuard } from './finance-reader-token.guard';
 @Module({
   imports: [SalesAnalyticsModule, AdminModule, MarketingModule, PricingModule, SettingsModule, DemandModule],
   controllers: [LecturaController, LecturaMcpController, LecturaAdminController],
-  providers: [LecturaService, FirstPageTurn, LecturaInventarioService, LecturaVentasDetalleService, LecturaDemandaService, LecturaComprasService, LecturaTokenAdminService, FinanceReaderTokenGuard],
+  providers: [LecturaService, FirstPageTurn, LecturaInventarioService, LecturaVentasDetalleService, LecturaDemandaService, LecturaComprasService, LecturaAlertasService, LecturaTokenAdminService, FinanceReaderTokenGuard],
 })
 export class LecturaModule {}

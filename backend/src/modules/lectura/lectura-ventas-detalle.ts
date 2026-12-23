@@ -168,6 +168,16 @@ function moneyOf(c: Omit<Cell, 'dia' | 'key'>) {
   return { costoNetoCents, margenCents, margenTrasReembolsoCents: margenCents == null && resta === 0 ? null : (margenCents ?? 0) - resta };
 }
 
+/** El reparto de la venta neta de un pedido (§3): mismos ids que `mix.byProductType`, accesorios incluidos, por lo cobrado. */
+export function saleSharesOf(o: SoldOrder): { net: number; share: Map<string, number> } {
+  const net = netRevenueCents(o);
+  const share = allocateByWeight(net, [
+    ...o.items.map((it) => ({ id: it.id, w: it.unitPriceCents })),
+    ...o.accessoryLines.map((l) => ({ id: `acc:${l.id}`, w: l.unitPriceCents * l.quantity })),
+  ]);
+  return { net, share };
+}
+
 /** Filas (día × artículo) y el cuadre del periodo, sin filtros. */
 export function buildVentasDetalle(orders: readonly SoldOrder[], refunds: readonly AttributedRefund[]): { rows: ArticleDay[]; periodo: Periodo } {
   const cells = new Map<string, Cell>();
@@ -197,14 +207,9 @@ export function buildVentasDetalle(orders: readonly SoldOrder[], refunds: readon
 
   for (const o of orders) {
     const dia = toMexicoCityDateKey(o.settledAt);
-    const net = netRevenueCents(o);
+    const { net, share } = saleSharesOf(o);
     periodo.ventaNetaCents += net;
     if (o.status === 'chargeback') periodo.ventaNetaContracargoCents += net;
-    // Mismo reparto y mismos ids que `mix.byProductType`: accesorios incluidos, por lo cobrado.
-    const share = allocateByWeight(net, [
-      ...o.items.map((it) => ({ id: it.id, w: it.unitPriceCents })),
-      ...o.accessoryLines.map((l) => ({ id: `acc:${l.id}`, w: l.unitPriceCents * l.quantity })),
-    ]);
     if (share.size === 0) periodo.ventaNetaFueraDeFilasCents += net;
     for (const l of o.accessoryLines) periodo.ventaNetaFueraDeFilasCents += share.get(`acc:${l.id}`)!;
     for (const it of o.items) {

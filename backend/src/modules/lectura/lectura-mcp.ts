@@ -17,12 +17,12 @@ export const MCP_MAX_BODY_BYTES = 16 * 1024;
 /** Respuesta ≤ ~200 KB: si un rango la superara ⇒ `isError:true` pidiendo uno menor. */
 export const MCP_MAX_RESULT_BYTES = 200 * 1024;
 export const MCP_SERVER_NAME = 'tcg-hunt-lectura';
-export const MCP_SERVER_VERSION = '1.4.0';
-export const MCP_INSTRUCTIONS = 'Solo lectura de ventas, ventas por carta (`ventas_detalle`), demanda sin stock (`demanda`), compras a clientes (`compras`), finanzas e inventario de TCG HUNT; dinero en centavos MXN; días de México; sin datos personales.';
+export const MCP_SERVER_VERSION = '1.5.0';
+export const MCP_INSTRUCTIONS = 'Solo lectura de ventas, ventas por carta (`ventas_detalle`), demanda sin stock (`demanda`), compras a clientes (`compras`), alertas de precios y costo (`alertas`), finanzas e inventario de TCG HUNT; dinero en centavos MXN; días de México; sin datos personales.';
 
 export const JSONRPC = { PARSE: -32700, INVALID_REQUEST: -32600, METHOD_NOT_FOUND: -32601, INVALID_PARAMS: -32602, INTERNAL: -32603 } as const;
 
-export type ToolName = 'ventas' | 'finanzas' | 'mas_vendido' | 'inventario' | 'ventas_detalle' | 'demanda' | 'compras';
+export type ToolName = 'ventas' | 'finanzas' | 'mas_vendido' | 'inventario' | 'ventas_detalle' | 'demanda' | 'compras' | 'alertas';
 type ParamKind = 'string' | 'integer' | 'boolean';
 interface ParamSpec {
   type: ParamKind;
@@ -47,7 +47,7 @@ const PRESET: ParamSpec = { type: 'string', enum: SALES_PRESET_VALUES, descripti
 const TOP_SORT: ParamSpec = { type: 'string', enum: SALES_TOP_SORT_VALUES, description: 'Orden del más vendido: venta neta o piezas.' };
 const KIND: ParamSpec = { type: 'string', enum: PERIOD_KIND_VALUES, description: 'Tipo de periodo (para la comparación con el periodo anterior).' };
 
-/** Las 7 herramientas (LMCP-2, §LECTURA-2 L2-2, B-1, C-1 y D-1). Las tres primeras `description` son textuales del contrato §LECTURA-MCP §4. */
+/** Las 8 herramientas (LMCP-2, §LECTURA-2 L2-2, B-1, C-1, D-1 y E-1). Las tres primeras `description` son textuales del contrato §LECTURA-MCP §4. */
 export const TOOLS: readonly ToolSpec[] = [
   {
     name: 'ventas',
@@ -131,6 +131,13 @@ export const TOOLS: readonly ToolSpec[] = [
     name: 'compras',
     description:
       'Compras a clientes (solicitudes de venta a la tienda), solo agregados: por grupo (quién debe la respuesta, con motivo y antigüedad en días de México) y por estado, con montos en centavos MXN. Entran todas las abiertas y las cerradas creadas desde `cerradasDesde` (12 meses): creadas en la ventana, no pagadas en ella (lo pagado por día está en `ventas`). Lo que falta por pagar está en el grupo `por_pagar`, no en el estado `aprobada`, y su monto es `porPagarCents`. `cotizadoCents` es lo que dio la web al pedir; `ofrecidoBrutoCents` y `ofrecidoNetoCents` son la oferta enviada, antes de revisar las cartas; `pagadoCents` es lo transferido. `pctCotizadoBps` y `pctOfertaBps` son precio entre el mercado guardado en ese momento (4000 = 40 %); las líneas sin mercado se cuentan en `lineasSinMercado` y no entran. `null` no es 0: ahí no aplica o no hay con qué calcular. `pocosVendedores` = alguna cifra de la fila viene de solo 1 o 2 vendedores. Sin datos de clientes ni cartas. Sin parámetros.',
+    params: {},
+    required: [],
+  },
+  {
+    name: 'alertas',
+    description:
+      'Alertas de precios y costo hoy, en tres bloques; montos en centavos MXN enteros; `null` = no se sabe o no aplica; cada lista trae máx. 50 filas y `totalFilas`, los conteos y sumas cubren todo. (1) `preciosDetenidos`: tres cosas distintas que NO se suman: `porRevisar` (saltos de precio: `casos` por revisar y `conservados`, ambos retienen; `ultimoSanoCents` es la base del freno, no siempre el precio de la tienda), `sinPrecio` (`venta` = inventario sin precio, `compra` = solo conteos) y `porEvidencia` (precios sin ventas que los respalden; `detenidos` es null si el modo no es `on`). (2) `ventasBajoCosto`: ventas YA ocurridas en los últimos 30 días; cada renglón se juzga solo (venta neta menor que su costo neto, sin IVA, envío ni comisión); lo vendido sin costo capturado nunca entra y se cuenta aparte en `piezasSinCosto`. (3) `frenoCosto`: la pantalla «Frenadas por costo»; en `modo` `prueba` lo «frenado» SIGUE a la venta; en `apagado` solo hay modo, parámetros y piezas sin costo. Sin datos de clientes. Sin parámetros.',
     params: {},
     required: [],
   },

@@ -146,7 +146,7 @@ export function parseInventarioQuery(q: InventarioRawQuery): InventarioQuery {
  * §3: el `cardProductId` distingue versión solo si es liga, patrón, promo o Deck Exclusive; otro (set base, «other», alterno sin
  * patrón) es la MISMA carta que sin él. `version` es legible y nunca un código.
  */
-function versionOf(p: LightPiece): { productId: number | null; label: string | null } {
+function versionOf(p: IdentityPiece): { productId: number | null; label: string | null } {
   const c = p.cardProduct;
   if (c != null) {
     const productId = p.cardProductId;
@@ -221,8 +221,14 @@ export interface Group {
 
 export const sha = (s: string) => createHash('sha256').update(s, 'utf8').digest('hex').slice(0, 32);
 
+/** Lo que define la identidad de un artículo (una pieza entera, o lo que sabe de él una cola o un SKU: `alertas`). */
+export type IdentityPiece = Pick<
+  LightPiece,
+  'productType' | 'cardId' | 'card' | 'sealedProduct' | 'sealedProductName' | 'finish' | 'rawCondition' | 'sealedCondition' | 'gradingCompany' | 'gradeValue' | 'language' | 'cardProductId' | 'cardProduct'
+>;
+
 /** §5 identidad de un artículo (la de la fila de `inventario` y de `ventas_detalle`), tomada de su pieza representante. */
-export function articleIdentityOf(rep: LightPiece) {
+export function articleIdentityOf(rep: IdentityPiece) {
   const tipo: ProductType = rep.productType;
   const sealed = tipo === 'sealed';
   return {

@@ -189,6 +189,20 @@ export class CostFloorAdminService {
 
   async list(status: 'blocked' | 'released' | 'all', page: number, kind: 'sku' | 'piece' | 'all' = 'all'): Promise<CostFloorListDTO> {
     const cfg = await this.floor.config();
+    const out = await this.listPage(cfg, status, page, kind);
+    if (page === 1) {
+      const disc = await this.discountBelowCost(cfg);
+      out.discountBelowCost = disc.items;
+      out.totals.discountBelowCostCount = disc.count;
+    }
+    return out;
+  }
+
+  /**
+   * La lista SIN «descuentos bajo costo» (que trae pedidos y códigos): encabezado y filas. La leen `list()` y la herramienta `alertas`
+   * (API_CONTRACT_LECTURA_2E §4: coherencia con la pantalla por construcción). ⛔ Solo lee.
+   */
+  async listPage(cfg: CostFloorConfig, status: 'blocked' | 'released' | 'all', page: number, kind: 'sku' | 'piece' | 'all'): Promise<CostFloorListDTO> {
     const wantSku = kind !== 'piece';
     const wantPiece = kind !== 'sku';
     const skuWhere: Prisma.CostFloorSkuWhereInput = status === 'all' ? {} : { status };
@@ -236,11 +250,6 @@ export class CostFloorAdminService {
       pageSize: COST_FLOOR_PAGE_SIZE,
       total: sorted.length,
     };
-    if (page === 1) {
-      const disc = await this.discountBelowCost(cfg);
-      out.discountBelowCost = disc.items;
-      out.totals.discountBelowCostCount = disc.count;
-    }
     return out;
   }
 

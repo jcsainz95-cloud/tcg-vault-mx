@@ -2,10 +2,11 @@
  * lectura.service.ts — 🔒 §LECTURA (API_CONTRACT_LECTURA §2). Solo LLAMA a los servicios del panel (⛔ ninguna fórmula nueva):
  * `SalesAnalyticsService.report` (ventas y más vendido), `AdminService.pnlReport` + `FixedCostsService.breakdown` (finanzas),
  * `LecturaInventarioService` (inventario, §LECTURA-2), `LecturaVentasDetalleService` (ventas por carta, §LECTURA-2 lote B),
- * `LecturaDemandaService` (demanda sin stock, §LECTURA-2 lote C) y `LecturaComprasService` (compras a clientes, lote D).
+ * `LecturaDemandaService` (demanda sin stock, §LECTURA-2 lote C), `LecturaComprasService` (compras a clientes, lote D) y
+ * `LecturaAlertasService` (precios detenidos, ventas bajo costo y freno por costo, lote E).
  * Cada lectura exitosa deja `lectura.read` en `AuditLog` (tokenId, ruta, periodo, filas, ip); ⛔ nunca el claro, el hash ni la cabecera.
  */
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { SalesAnalyticsService } from '../sales-analytics/sales-analytics.service';
 import { AdminService } from '../admin/admin.service';
 import { FixedCostsService } from '../admin/reports-a/fixed-costs.service';
@@ -23,6 +24,7 @@ import { LecturaDemandaService } from './lectura-demanda.service';
 import type { DemandaRawQuery } from './lectura-demanda';
 import { LecturaComprasService } from './lectura-compras.service';
 import { toMexicoCityDateKey } from '../../common/business-days';
+import { LecturaAlertasService } from './lectura-alertas.service';
 
 export interface LecturaReadCtx {
   tokenId: string;
@@ -43,6 +45,10 @@ export class LecturaService {
     private readonly demand: LecturaDemandaService,
     private readonly buyIns: LecturaComprasService,
   ) {}
+
+  /** Inyectado por propiedad: la lista del constructor la arma por posición `test/lectura-inventario.spec.ts`. */
+  @Inject(LecturaAlertasService)
+  private readonly alerts!: LecturaAlertasService;
 
   private async record(ctx: LecturaReadCtx, route: string, period: string, rows: number): Promise<void> {
     await this.audit.log({
@@ -110,6 +116,15 @@ export class LecturaService {
   async compras(ctx: LecturaReadCtx, now = new Date()) {
     const out = await this.buyIns.build(now);
     await this.record(ctx, 'compras', toMexicoCityDateKey(now), out.grupos.length);
+    return out;
+  }
+
+  /** `GET /lectura/alertas` (§LECTURA-2 lote E): `period` = día de México, `rows` = filas devueltas en sus cuatro listas. */
+  async alertas(ctx: LecturaReadCtx, now = new Date()) {
+    const out = await this.alerts.build(now);
+    const { porRevisar, sinPrecio } = out.preciosDetenidos;
+    const rows = porRevisar.filas.length + sinPrecio.venta.filas.length + out.ventasBajoCosto.filas.length + out.frenoCosto.filas.length;
+    await this.record(ctx, 'alertas', out.dia, rows);
     return out;
   }
 }

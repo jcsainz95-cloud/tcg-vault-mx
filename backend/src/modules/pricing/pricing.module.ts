@@ -150,6 +150,7 @@ import { SpendAlertsModule } from '../spend-alerts/spend-alerts.module';
     PatrimonyValuationService,
     ListingPriceService,
     CostFloorService,
+    CostFloorAdminService, // §LECTURA-2 lote E: `alertas` lee `listPage` (solo lectura)
     StampedIngestService,
     AutoLinkPriceGate,
     ManualVersionMergeService,

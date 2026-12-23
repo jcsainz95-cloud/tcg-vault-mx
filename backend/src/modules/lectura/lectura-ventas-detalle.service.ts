@@ -95,8 +95,8 @@ export class LecturaVentasDetalleService {
     };
   }
 
-  /** Los pedidos cobrados del periodo con sus renglones (los mismos que suma `ventas`, también reembolsados y contracargos). */
-  private async ordersIn(range: { gte: Date; lt: Date }): Promise<SoldOrder[]> {
+  /** Los pedidos cobrados del periodo con sus renglones (los mismos que suma `ventas`, también reembolsados y contracargos). Lo lee también `alertas`. */
+  async ordersIn(range: { gte: Date; lt: Date }): Promise<SoldOrder[]> {
     const orders = await this.prisma.order.findMany({
       where: { settledAt: range, status: { in: SOLD_STATUSES } },
       select: {

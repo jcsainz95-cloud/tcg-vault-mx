@@ -8,6 +8,7 @@
  *   GET /lectura/ventas-detalle → §LECTURA-2 lote B: ventas por día y artículo (venta neta, costo, margen, lo que queda)
  *   GET /lectura/demanda      → §LECTURA-2 lote C: «Demanda sin stock» (sin el texto de lo buscado)
  *   GET /lectura/compras      → §LECTURA-2 lote D: compras a clientes, solo agregados (sin parámetros: lo que venga se ignora)
+ *   GET /lectura/alertas      → §LECTURA-2 lote E: precios detenidos, ventas bajo costo y freno por costo (sin parámetros)
  *
  * `@Public()` (salta `JwtAuthGuard`) + `FinanceReaderTokenGuard` (token `finance-reader`; ni JWT ni marketing). ⛔ Ningún verbo de
  * escritura. Cada query se declara con `@Query('<nombre>')` (candado `C-EQ-1`). `no-store` + `noindex`.
@@ -135,5 +136,12 @@ export class LecturaController {
   @Header('X-Robots-Tag', 'noindex')
   async compras(@Req() req: LecturaTokenRequest, @Res({ passthrough: true }) res: Response) {
     return withRetryAfter(res, () => this.lectura.compras(ctxOf(req)));
+  }
+
+  @Get('alertas')
+  @Header('Cache-Control', 'no-store')
+  @Header('X-Robots-Tag', 'noindex')
+  async alertas(@Req() req: LecturaTokenRequest, @Res({ passthrough: true }) res: Response) {
+    return withRetryAfter(res, () => this.lectura.alertas(ctxOf(req)));
   }
 }

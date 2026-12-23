@@ -79,6 +79,8 @@ export class LecturaMcpController {
         return this.lectura.demanda({ orden: str(a.orden), direccion: str(a.direccion), limit: text(a.limit) }, ctx);
       case 'compras':
         return this.lectura.compras(ctx);
+      case 'alertas':
+        return this.lectura.alertas(ctx);
     }
   }
 }
