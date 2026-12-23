@@ -778,6 +778,25 @@ que traer esta rama).
   su sección de STATUS en la copia de SPEI. Pesados ahora: esos dos (tope). Carga al lanzarlos 0.65, 15 GB libres.
   SI APRUEBAN: SPEI-PANTALLA = LISTA; redactar `/tmp/claude-0/s/336600705582/scratchpad/pr/body_spei_pantalla.md` (con P-SP-1,
   P-SP-2 y P-SP-3 como preguntas al dueño) y arrancar el `backend` de POOL-T1 en copia propia sobre la cabeza de SPEI.**
+  **· 02:00 UTC del 23, SPEI-PANTALLA, 3.er delta de `seguridad-lead` a6e64749a8e353ca5 sobre `9131b217` (STATUS `f144ae28` en
+  la copia de SPEI, 140 líneas, SIN SUBIR: hay una corrida de CI en curso sobre `9131b217` y `qa` sigue midiendo): SEGURIDAD
+  APROBADO CON CONDICIONES (0 críticos/altos/medios del lote; la condición es DEP-1 = PR #210 antes de fusionar), CALIDAD
+  APROBADO CON OBSERVACIONES; SPS-4 CERRADO. Dicho por él: SP-29 30/30 carreras (180 lecturas: solo valor viejo o nuevo, 30/30
+  correctas después; dos abonos, aviso tardío y recibido ≥ total bien); SP-30 sin CLABE en detalle, lista, `track` y reenvío, 0
+  lecturas a Stripe, borde exacto bien; SP-31 buzón hostil escapado en 6/6 correos y fuera de cabeceras; mutantes en rojo 4/4
+  (sobreviven 2 redundantes); e2e del área 202/202 (con SP-23 y SP-22), unit 12054/12054, `tsc` 0. Aceptado: antes de llegar el
+  aviso la copia (≤ 30 s) muestra el total; el recordatorio lee Stripe fresco (sin riesgo). BAJOS NUEVOS (a `SPEI-BAJOS`): SPS-6
+  (backend, antes de encender, máx. 2027-01-05: CUENTA con SPEI vencido sin barrer que repite el carrito ⇒ `503` hasta el
+  barrido ≤ 15 min, `orders.service.ts:2090`, 1/1), SPS-7 (arquitecto + backend, 2027-03-31: si Stripe DEVUELVE un abono parcial
+  la pantalla pide de menos, `spei.service.ts:255,291`, 1/1 con doble; no lo provoca el cliente), SPS-8 (backend, antes de
+  encender, máx. 2027-01-05, previo al delta: abono parcial sobre un vencido sin barrer manda correo con CLABE,
+  `spei.service.ts:276`, 1/1). NO MEDIDO: Stripe/correo reales, textos de `frontend/`, navegador, CI. Borró base y carpeta.
+  · 02:00 UTC, POOL-T1 EN CONSTRUCCIÓN: fusión mía en la copia `pool-t1` (`merge --no-edit f144ae28`, sin conflicto) ⇒
+  `f7245b83` = `production` + SPEI-PANTALLA + contrato; STATUS 140, tope y censo rc=0; SIN SUBIR (se sube con la entrega).
+  `backend` a2a76ac7833f942ce en esa copia (`/var/tmp/be-pool-pg`, puertos 55000-55999): tareas §4 y PT-1…PT-9. Líneas reales
+  en la base unida: `closePaymentIntent` `orders.service.ts:1131`, `supersedeOwnOrder` `:1246`, `paymentIntentForReuse` `:1317`
+  (`:2099`), invitado `guest-checkout.service.ts:661`. Pesados ahora: `qa` SPEI (con la única compilación) + `backend` POOL-T1.
+  Si `qa` de SPEI pide un cambio de servidor, POOL-T1 lo recibe después con otra fusión.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
