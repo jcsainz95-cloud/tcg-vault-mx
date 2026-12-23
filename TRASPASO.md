@@ -1874,6 +1874,17 @@ que traer esta rama).
   SPEI-TTL-24, compuertas del lote C.
   CORRIENDO AHORA (2 pesados): `frontend` GEMELAS 3.ª ronda (a5ce5a69ef12d1990, desde 10:45) y `backend` lote C
   (af5bde1a13427a99a, desde 10:50).**
+  **· 10:59 UTC del 23, BORRADORES DE PR (en `scratchpad/pr/`), mientras corren los dos pesados: (1) `body_gemelas.md`
+  (60 líneas, 7,682 B): cifras de seguridad y de calidad YA PUESTAS y cotejadas renglón por renglón contra STATUS
+  `d11c9cc2` (:58-61 y :100-104), el contrato (GI-1…GI-10, `API_CONTRACT_GEMELAS.md:46-55`) y la nota de la 1.ª ronda
+  de `qa` en este archivo; corregí dos frases mías que no coincidían con lo medido y añadí dos límites que faltaban
+  (riesgo aceptado: la dirección de regreso del banco queda en el historial del navegador del invitado; GEM-S3, GEM-S2
+  y el botón de transferencia a 360 px). Quedan 3 [PENDIENTE]: lo que deje la 3.ª ronda en límites, y su comprobación
+  por seguridad y por calidad. (2) `body_lectura2_c.md` NUEVO (59 líneas): partes estables escritas desde el contrato
+  (leído entero); quedan [PENDIENTE]: confirmar que tienda y panel no cambian, la cifra de C-8, bajos, «No medido» y
+  las dos revisiones. (3) `body_spei_ttl_24.md` (47 líneas; ese es el nombre del archivo): quedan bajos, «No medido» y
+  las dos revisiones. En él NO prometo corregir nada en producción: si tras publicar la tienda respondiera 72, se le
+  dice al dueño y se le prepara el cambio para que lo apruebe.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
