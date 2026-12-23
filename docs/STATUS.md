@@ -112,10 +112,10 @@
 | TL-ALTA-1 | Sin foco/aviso de error en la captura de idioma/versión: `useIdsCapture.ts:73,79`, `ids-capture.ts:145,161` (y ficha original) | frontend | 2026-11-06 | ver `docs/archive/TECH_DEBT.md` TL-ALTA-1 |
 | Registro histórico | 172 filas en `docs/archive/TECH_DEBT.md` (sin re-medir): se migran aquí **solo** al tocar su módulo | dueño del módulo | 2026-11-06 | — |
 
-## Backend (backend) — 2026-12-23 · §LECTURA-2 lote B (`ventas_detalle`, código `198e826a`) · rama `claude/lectura2-b`, sin push · falta qa + seguridad-lead
+## Backend (backend) — 2026-12-23 · §LECTURA-2 lote B (`ventas_detalle`, código `198e826a` + texto `46e80939`) · rama `claude/lectura2-b`, sin push · qa y seguridad-lead aprobaron `807fe632`; falta micro-delta de L2B-Q1
 - Hecho: §1-§6 de `API_CONTRACT_LECTURA_2B.md` con la enmienda `540ec762`: `reembolsoSinCostoCents` por fila y en `totales`; devolver una pieza sin costo no baja el margen; Σ filas = `totales` (9 campos). Conector 1.2.0, solo lectura, sin schema ni migración.
 - Medido (Postgres/Redis propios): `test/integration/lectura` 62/62 (antes del cambio: 4/12 de `ventas_detalle` y 1 del snapshot MCP en rojo), `test/lectura` 51/51, `enum-query-axes` + `sales-analytics` integración 1256/1256, unitaria entera 12 039/12 048 (las 9: 8 de `pii-crypto` por las claves PII de mi entorno, sin ellas 25/25; 1 del censo BSD-B23, corregido, 13/13), tsc y eslint 0. Mutaciones 4/4 rojas.
-- Las 4 dudas para `arquitecto` quedan resueltas por `540ec762`. Sin puntos abiertos nuevos.
+- L2B-Q1 atendido (solo la descripción de `ventas_detalle`), a la espera del micro-delta: `test/lectura-mcp.spec` 3/10 rojas antes, 10/10 después; quitar cada frase enrojece 2; `test/lectura` 54/54, `test/integration/lectura` 62/62, tsc y eslint del módulo 0. NO MEDIDO: cómo responde Claude con el texto nuevo. Las 4 dudas de `arquitecto`, resueltas por `540ec762`.
 - NO MEDIDO: producción, conector real en Claude, réplicas (turno por proceso), batería de integración entera, periodo de 366 días con volumen, ventas concurrentes durante la lectura.
 - Vigente de antes: §LECTURA-2 lote A (L2-S1..S3 cerrados; `0ff1de18`). §CONTACTO lote 1 (`164e7428`): NO MEDIDO Stripe/Skydropx reales; fuera CT-S4, CT-Q3..Q5. Solas, `sdx-d2d-orphans` 4/9 e `ids-stamped-ingest` 1/2 rojas (ajeno, causa NO MEDIDA).
 
