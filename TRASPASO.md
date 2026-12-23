@@ -2798,3 +2798,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   comprobación programada ≈18:30 UTC (213 y M5-POR-PAGAR; si sale vacía, no reprogramar). SA-Q1 de SPEI diseñado (`930bf127` local
   en `spei-antes`; subir con `[skip ci]` cuando termine `e2e-ok` de `fa68bc0c`). Pendiente al liberarse plaza: `devops` sube la
   línea base del censo de pruebas saltadas en `m5-por-pagar`; `backend` arregla SA-Q1 cuando entregue seguridad de SPEI L1.
+- 17:49 UTC: `seguridad-lead` SPEI L1 APROBÓ CON CONDICIONES (`f05c51dd`, local). SA-S1 = SA-Q1 también con tarjeta ⇒ arquitecto
+  a62809f141cb5e2d4 ajusta A6. Al volver: medir, commit `[skip ci]`, subir `claude/spei-antes` (0 corridas), lanzar `backend`
+  (V-7/A6 + SA-S2, SA-S3, SA-Q4; carpeta `be-spei1b`, puertos 63000-63499). Corriendo (3): `backend` L3, `qa` y `seguridad-lead`
+  de M5-POR-PAGAR. `devops` del censo de «Por pagar»: cuando cierren sus compuertas.
