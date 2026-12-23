@@ -335,7 +335,7 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       spei().resetPublicMemo();
       const rule = await h.api('GET', '/checkout/shipping-rule');
       expect(rule.body.speiAvailable).toBe(false);
-      expect(rule.body.speiTtlHours).toBe(72);
+      expect(rule.body.speiTtlHours).toBe(24); // SPEI-23 (HECHOS 2026-12-13; antes 72)
       const itemId = await mkItem();
       const res = await session({ inventoryItemIds: [itemId], shippingAddress: ADDRESS, paymentMethod: 'spei' });
       expect(res.status).toBe(409);
@@ -372,7 +372,7 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
   });
 
   describe('§SPEI — el pedido y su reserva (SPEI-4/5/6/17/20)', () => {
-    it('SPEI-4/5/6/17: Customer por pedido + PI customer_balance; sin `clientSecret`; reserva 72 h y la pieza no se vende a otro; tarjeta sigue a 60 min; mismo checkout ⇒ mismo PI y mismo Customer', async () => {
+    it('SPEI-4/5/6/17: Customer por pedido + PI customer_balance; sin `clientSecret`; reserva 24 h y la pieza no se vende a otro; tarjeta sigue a 60 min; mismo checkout ⇒ mismo PI y mismo Customer', async () => {
       const em = email();
       const itemId = await mkItem();
       const t0 = Date.now();
@@ -384,9 +384,9 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       const order = await orderRow(res.body.orderId);
       expect(order).toMatchObject({ paymentMethod: 'spei', status: 'pending', speiReceivedCents: 0 });
       expect(order.stripeCustomerId).toMatch(/^cus_/);
-      // Reserva 72 h (SPEI-6) hasta `paymentExpiresAt`.
-      expect(order.paymentExpiresAt!.getTime() - t0).toBeGreaterThan(72 * HOUR - 60_000);
-      expect(order.paymentExpiresAt!.getTime() - t0).toBeLessThan(72 * HOUR + 60_000);
+      // Reserva 24 h (SPEI-6; SPEI-23, antes 72) hasta `paymentExpiresAt`.
+      expect(order.paymentExpiresAt!.getTime() - t0).toBeGreaterThan(24 * HOUR - 60_000);
+      expect(order.paymentExpiresAt!.getTime() - t0).toBeLessThan(24 * HOUR + 60_000);
       const piece = await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: itemId } });
       expect(piece.status).toBe('reserved');
       expect(piece.reservedUntil!.getTime()).toBe(order.paymentExpiresAt!.getTime());
@@ -419,7 +419,8 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
       expect(instr[0].text).toContain(res.body.payment.reference);
       expect(instr[0].text).toContain('https://payments.stripe.test/instructions/');
       // La página sigue accesible TODO el plazo: el token del pedido vive ≥ ttl + 7 días y el seguimiento trae las instrucciones.
-      expect(new Date(res.body.checkoutTokenExpiresAt).getTime() - t0).toBeGreaterThan((72 + 7 * 24) * HOUR - 60_000);
+      expect(new Date(res.body.checkoutTokenExpiresAt).getTime() - t0).toBeGreaterThan((24 + 7 * 24) * HOUR - 60_000); // vida del enlace = plazo + 7 días (antes 72 + 7×24)
+      expect(new Date(res.body.checkoutTokenExpiresAt).getTime() - t0).toBeLessThan((24 + 7 * 24) * HOUR + 60_000);
       const track = await h.api('POST', '/orders/guest/track', { json: { token: res.body.checkoutToken } });
       expect(track.status).toBe(200);
       expect(track.body.payment).toMatchObject({ kind: 'spei', clabe: '646180110400000007', amountRemainingCents: order.totalCents });
@@ -555,8 +556,11 @@ describe('E2E — §LAK recoger en Lak + §SPEI transferencia', () => {
 
   describe('§SPEI — vencimiento, recordatorios y carreras (SPEI-7/8)', () => {
     it('SPEI-8: recordatorios a 24 h y 6 h (1 correo cada uno; re-ejecutar el barrido no duplica)', async () => {
+      // SPEI-24: el aviso de 24 h solo existe con un plazo > 24 h; se fija 72 a propósito (ya no es el default).
+      await setSetting('spei_reservation_ttl_hours', 72);
       const o = await speiOrder();
-      await h.prisma.order.update({ where: { id: o.orderId }, data: { paymentExpiresAt: new Date(Date.now() + 20 * HOUR) } });
+      // Queden 20 h de un plazo de 72: `createdAt` retrocede con el vencimiento.
+      await h.prisma.order.update({ where: { id: o.orderId }, data: { createdAt: new Date(Date.now() - 52 * HOUR), paymentExpiresAt: new Date(Date.now() + 20 * HOUR) } });
       await sweep();
       await sweep();
       expect(mailsTo(o.email).filter((m) => m.subject.includes('vence en 24 h'))).toHaveLength(1);

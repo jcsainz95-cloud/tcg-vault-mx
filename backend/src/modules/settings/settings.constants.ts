@@ -830,7 +830,8 @@ export const SETTING_DEFAULTS: Record<SettingKeyType, unknown> = {
   [SettingKey.ORDER_RECOVERY_EMAIL_ENABLED]: true,
   [SettingKey.LAK_PICKUP_ENABLED]: true,
   [SettingKey.SPEI_MODE]: 'auto',
-  [SettingKey.SPEI_RESERVATION_TTL_HOURS]: 72,
+  // §SPEI (HECHOS 2026-12-13): ÚNICA fuente del 24 en el código. La fila sembrada con 72 la mueve la migración `20270116000000_spei_ttl_24h`.
+  [SettingKey.SPEI_RESERVATION_TTL_HOURS]: 24,
   [SettingKey.SPEI_MAX_PENDING_GLOBAL]: 30,
   [SettingKey.CARD_SHOW_JAKOMI_COLLAB]: true,
 };

@@ -334,7 +334,7 @@ describe('ajustes nuevos (super_admin, @MoneyOut)', () => {
   it('defaults y validadores', () => {
     expect(SETTING_DEFAULTS[SettingKey.LAK_PICKUP_ENABLED]).toBe(true);
     expect(SETTING_DEFAULTS[SettingKey.SPEI_MODE]).toBe('auto');
-    expect(SETTING_DEFAULTS[SettingKey.SPEI_RESERVATION_TTL_HOURS]).toBe(72);
+    expect(SETTING_DEFAULTS[SettingKey.SPEI_RESERVATION_TTL_HOURS]).toBe(24);
     const v = SETTING_VALIDATORS;
     expect(v[SettingKey.SPEI_MODE]('auto')).toBeNull();
     expect(v[SettingKey.SPEI_MODE]('off')).toBeNull();

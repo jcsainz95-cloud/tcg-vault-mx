@@ -774,18 +774,22 @@ export class SpeiService {
     return { scanned: seen.size, marked, notified };
   }
 
-  /** Recordatorios a 24 h y 6 h antes de vencer. Idempotente por pedido y escalón (`OrderNotice`). */
+  /** Recordatorios a 24 h y 6 h antes de vencer (el de 24 h, solo si el plazo DEL PEDIDO pasa de 24 h). Idempotente por pedido y escalón (`OrderNotice`). */
   async sendReminders(now = new Date()): Promise<{ sent: number }> {
     const horizon = new Date(now.getTime() + SPEI_REMINDER_HOURS[0] * 3_600_000);
     const orders = await this.prisma.order.findMany({
       where: { paymentMethod: 'spei', status: 'pending', paymentExpiresAt: { gt: now, lte: horizon } },
-      select: { id: true, orderNumber: true, userId: true, guestEmail: true, locale: true, paymentExpiresAt: true, stripePaymentIntentId: true, fulfillment: true },
+      select: { id: true, orderNumber: true, userId: true, guestEmail: true, locale: true, createdAt: true, paymentExpiresAt: true, stripePaymentIntentId: true, fulfillment: true },
       take: 200,
     });
     let sent = 0;
     for (const o of orders) {
       const left = (o.paymentExpiresAt as Date).getTime() - now.getTime();
       const stage: 24 | 6 = left <= 6 * 3_600_000 ? 6 : 24;
+      // SPEI-24: con un plazo de 24 h o menos, el aviso de 24 h coincidiría con «Transferencia pendiente» y se omite. Se redondea a horas
+      // (el ajuste es entero) porque `createdAt` y `paymentExpiresAt` salen de dos lecturas de reloj distintas.
+      const termHours = Math.round(((o.paymentExpiresAt as Date).getTime() - o.createdAt.getTime()) / 3_600_000);
+      if (stage === 24 && termHours <= SPEI_REMINDER_HOURS[0]) continue;
       if (!o.stripePaymentIntentId) continue;
       const read = await this.stripe.retrieveSpeiPayment(o.stripePaymentIntentId).catch(() => null);
       if (!read?.instructions || read.status !== 'requires_action') continue;

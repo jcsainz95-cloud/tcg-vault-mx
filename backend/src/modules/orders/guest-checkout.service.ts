@@ -12,7 +12,7 @@ import { pieceDisplayIdentityOf } from '../../common/piece-display-identity';
 import { PRICE_CONVENTION_OF_NEW_ROWS, FEE_CONVENTION_OF_NEW_ROWS, BreakdownDTO, computeCartBreakdown, DirectShipBreakdownDTO } from '../../common/money';
 import type { IvaDials } from '../../common/money';
 import { SettingsService } from '../settings/settings.service';
-import { SettingKey } from '../settings/settings.constants';
+import { SETTING_DEFAULTS, SettingKey } from '../settings/settings.constants';
 import { StripeService } from '../payments/stripe.service';
 import { OrdersService, OwnReservation } from './orders.service';
 import { frozenDirectShipBreakdownOf, frozenShippingRuleOf } from './frozen-breakdown';
@@ -448,7 +448,7 @@ export class GuestCheckoutService {
       pickupLak: { enabled: (await this.settings.get<boolean>(SettingKey.LAK_PICKUP_ENABLED)) !== false, name: LAK_PICKUP.name, address: LAK_PICKUP.address },
       // §SPEI B.3: `false` ⇒ el frontend NO pinta la opción (caché 60 s).
       speiAvailable: spei?.speiAvailable ?? false,
-      speiTtlHours: spei?.speiTtlHours ?? 72,
+      speiTtlHours: spei?.speiTtlHours ?? (SETTING_DEFAULTS[SettingKey.SPEI_RESERVATION_TTL_HOURS] as number),
     };
   }
 
@@ -707,7 +707,7 @@ export class GuestCheckoutService {
         const boxSnapshot = part ? boxSnapshotOf(choice, baseFeeCents, part.units) : null;
         // v1.68.1: por el `tx` (una sola conexión por checkout; ver `OrdersService.nextOrderNumber`).
         const orderNumber = await this.orders.nextOrderNumber(tx);
-        // §SPEI regla 6: mínimo MX$10 / máximo MX$999,999.99 ANTES de reservar; la reserva de una transferencia vive `spei_reservation_ttl_hours` (72 h).
+        // §SPEI regla 6: mínimo MX$10 / máximo MX$999,999.99 ANTES de reservar; la reserva de una transferencia vive `spei_reservation_ttl_hours` (24 h por defecto).
         if (speiPrep) this.orders.assertSpeiAmount(breakdown.totalCents);
         const reservedUntil = speiPrep ? new Date(now.getTime() + speiPrep.ttlHours * 3_600_000) : reservedUntilFrom(now);
 

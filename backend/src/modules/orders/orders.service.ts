@@ -1506,7 +1506,7 @@ export class OrdersService {
     now: Date,
   ): Promise<void> {
     try {
-      // §SPEI: el tope de 24 h se cuenta desde el vencimiento propio del pedido (72 h por defecto), no desde los 60 min de tarjeta.
+      // §SPEI: el tope de 24 h se cuenta desde el vencimiento propio del pedido (24 h por defecto), no desde los 60 min de tarjeta.
       const baseMs = order.paymentExpiresAt ? order.paymentExpiresAt.getTime() : order.createdAt.getTime() + ORDER_RESERVATION_TTL_MIN * 60 * 1000;
       const cap = new Date(baseMs + 24 * 3600 * 1000);
       const next = new Date(Math.min(now.getTime() + 10 * 60 * 1000, cap.getTime()));
@@ -2001,7 +2001,7 @@ export class OrdersService {
       // en la secuencia es inocuo, un número duplicado no). Solo se consume si se crea orden, y se pide
       // POR EL `tx` (v1.68.1: no gasta una segunda conexión del pool).
       const orderNumber = await this.nextOrderNumber(tx);
-      // §SPEI regla 6: la reserva de una transferencia vive `spei_reservation_ttl_hours` (72 h); la de tarjeta, 60 min.
+      // §SPEI regla 6: la reserva de una transferencia vive `spei_reservation_ttl_hours` (24 h por defecto); la de tarjeta, 60 min.
       if (speiPrep) this.assertSpeiAmount(breakdown.totalCents);
       const reservedUntil = speiPrep ? new Date(now.getTime() + speiPrep.ttlHours * 3_600_000) : reservedUntilFrom(now);
 
