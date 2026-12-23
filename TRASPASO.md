@@ -1099,6 +1099,40 @@ que traer esta rama).
   pesada del panel (vitest completo, `next build`, Playwright). `frontend/node_modules` queda copiado en esa copia.
   PESADOS AHORA (2 de 2): `qa` POOL-T1 (a763c5524661ebc94, única `next build`) + `backend` PD-S1. Nada más pesado hasta que
   vuelva uno. Después, en orden: delta de compuertas de PISO-DECKS → `backend` de LECTURA-2B → SPEI-TTL-24 → CONTACTO-L2.**
+  **· 05:38 UTC del 23, POOL-T1: `qa` (a763c5524661ebc94, ≈205k) APRUEBA CON OBSERVACIONES `223aa5e1`: 0 bloqueantes, 1 MEDIO
+  PREVIO (POOL-Q1), 3 bajos. STATUS `c7f1e934` + `a0a22916` en `pool-t1` (144 líneas; sección de seguridad intacta; copia
+  limpia; tope y censo rc=0; base y carpeta borradas: medido; SUBIDO: remoto `claude/pool-t1` = `a0a22916`). Dicho por él
+  (stack real, Stripe doble): con Stripe bien NADA cambia (es/en, invitado y cuenta): 201 → 200 mismo cobro → 201 con el viejo
+  cancelado antes del nuevo, 54-120 ms; código de 1 uso bien aun tras 3 fallos; «Reanudar pago» 18/18. Cancelación a 9 s: paga
+  a los 9.1 s (4/4). Caído o 9+9 s: `503` a los 15.0-15.1 s con «No pudimos contactar al procesador de pago. Inténtalo de
+  nuevo en unos minutos.» / «We couldn't reach the payment processor. Try again in a few minutes.», sin cobro, reserva
+  intacta, reintento `201`; mismo carrito `503` a 24 s (dentro del contrato). Cliente ajeno 49-101 ms en navegador y 19-46 ms
+  por API, ningún `500`. PT-5 6/6 y 4/4, PT-6 6/6, PT-7 5/5 y 5/5, PT-8 `503` a 15 s; sin cobro doble. Suite nueva + pool
+  27/27, td4 verde, unit 48/48, área de pago 28 suites 487/487; las adaptadas no perdieron propiedades; mutación (cancelar
+  dentro de la transacción) ⇒ 10/39 e2e y 1/48 unit en rojo. NO MEDIDO: Stripe real, teléfono, Safari/Firefox, contraste,
+  pool de producción, barrido sanando la huérfana (lo cubre jest), SPEI-en-tx, batería completa, CI.
+  POOL-Q1 MEDIO (frontend + arquitecto; PREVIO, base igual 5/5; STATUS línea 104): el límite `POOL-T1-GEMELAS-INVITADO` es
+  PEOR que lo escrito en §4: invitado que reintenta el pago en dos pestañas a la vez ⇒ la perdedora (`409`) lee «2 piezas de
+  tu carrito ya no están disponibles y se quitaron… Tu carrito está vacío» (carrito vacío 15/15), y como el carrito es
+  compartido la GANADORA pierde su ventana de pago (4/4): nadie puede pagar, piezas apartadas 60 min, re-agregarlas las vuelve
+  a quitar; un solo cobro vivo, sin cobro doble (`frontend/src/app/[locale]/(storefront)/checkout/GuestCheckoutView.tsx:288`).
+  BAJOS (⇒ `POOL-T1-BAJOS`, 2027-01-31): POOL-Q2 hasta 15-24 s solo «PREPARANDO…»; POOL-Q3 (previo) con carrito ampliado el
+  aviso dice «al pagar recuperas ese mismo pedido» y lo sustituye (2/2); POOL-Q4 `stripe-in-tx-pool.e2e-spec.ts` aún titula
+  «DENTRO de la tx» y sigue verde con el mutante: no es candado.
+  MI DECISIÓN: POOL-T1 QUEDA LISTA (las dos compuertas aprueban el código del lote: seguridad 0 medios; calidad 0 bloqueantes
+  y su medio NO es del lote: es de la tienda y ya está en producción). El medio se arregla YA como LOTE PROPIO
+  `GEMELAS-INVITADO`, que se publica JUSTO DESPUÉS de POOL-T1 (HECHOS:305 «arregla antes de publicar» + HECHOS:537 «una cosa
+  por publicación; no se agrega alcance a un lote en revisión»). Copia nueva `.claude/worktrees/gemelas`, rama
+  `claude/gemelas-invitado` desde `a0a22916`.
+  · 05:40 UTC: `arquitecto` a719bfc43690a5127 LANZADO en `gemelas` (anexo nuevo `docs/API_CONTRACT_GEMELAS.md`, tope 5,120 B;
+  corrige la línea 43 de `API_CONTRACT_POOL_T1.md`, que está a 384 B de su tope; línea en DECISIONES). AL VOLVER: `wc -c` de
+  los dos anexos, `check-doc-size`, leer su diff entero, `git grep` de nombres, commitear yo ⇒ constructores (`frontend`; y
+  `backend` solo si el contrato lo pide) en el hueco pesado libre ⇒ `qa` (navegador, dos pestañas) + `seguridad-lead` (zona
+  `orders`). Borrador `scratchpad/pr/body_pool_t1.md` COMPLETO (45 líneas, 5,099 B; solo falta el hueco «[AL ABRIR: …]»): ya
+  dice la verdad de las dos pestañas y que se arregla en la solicitud siguiente.
+  PESADOS AHORA: `backend` PD-S1 (a8122dc0c8ef976fb, desde 05:11 UTC). Hueco 2 RESERVADO para el constructor de GEMELAS (la
+  compilación de la tienda está libre). ORDEN DE PUBLICACIÓN ACTUALIZADO: … SPEI-PANTALLA → POOL-T1 → GEMELAS-INVITADO →
+  SPEI-TTL-24 → PISO-DECKS → LECTURA-2B…**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
