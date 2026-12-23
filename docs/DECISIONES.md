@@ -1230,3 +1230,8 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Descartado:** dejar la fila intacta y no contarla (con la versión escrita se cobraría con la fórmula vieja, contra D9-6); arreglar solo el escritor (entre el cambio y el tic la pieza se vendería en vivo al mid: 22,400 en vez de su precio conservado); escribir la versión con `partial` (haría vigentes filas viejas de piezas bloqueadas).
 - **Defecto a confirmar por el dueño:** al cambiar IVA o comisión, las piezas que conservan precio también se actualizan.
 
+## §EVIDENCIA-L4 · La compra anuncia lo que paga (2026-12-23; contrato `API_CONTRACT_EVIDENCIA_L4.md`; sin migración)
+- **Elegido:** un solo lector de evidencia para todo número de compra, con la llave de la fila de mercado (el patrón usa la suya, no la de la reverse normal). La marca en `versionMarkets` significa «congelado con ancla» (solo en `on`); sin ella (previa al lote, o creada en `off`/`shadow`), recibir otra versión con evidencia de corte paga el menor entre lo congelado y la cotización de hoy.
+- **Descartado:** suponer que el modo nunca estuvo activo (se enciende solo, HECHOS:620); recalcular todo lo congelado (cambia montos ya prometidos); backfill o columna nueva (no hace falta); marcar en todo modo (lo congelado en `shadow` se pagaría sin ancla al activar).
+- **Residual (EVF-S2), defecto a confirmar por el dueño:** sin poder comprobar precios, el precio a mano se ofrece aunque la carta tenga bounty.
+
