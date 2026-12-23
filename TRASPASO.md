@@ -2100,6 +2100,15 @@ que traer esta rama).
   CORRIENDO AHORA (2): `seguridad-lead` EVIDENCIA (ac282eab099ce40b8) y `qa` EVIDENCIA (ab62533137b94fedb, con freno).
   HAY UN HUECO: se puede lanzar `frontend` para la causa raíz de `E2E-MED-LOAD` (pesado: compila la tienda) SOLO si la
   carga lo permite y ningún otro `next build` corre.**
+  **· 12:39 UTC del 23, `E2E-MED-LOAD`: releí la fila (historia del 20: siempre la 4.ª navegación; `frontend` 0/150 en
+  local; el paso siguiente definido era INSTRUMENTAR el job, de `devops`) ⇒ en vez de `frontend` LANCÉ `devops`
+  (a84a840fe57a07185, tercero, con freno para su única validación local; copia nueva `.claude/worktrees/e2e-med-load`,
+  rama `claude/e2e-med-load` desde `4abe4da2`; carpeta `scratchpad/dev-medload`, puertos 57500-57999). CI-PC37 no choca
+  (solo toca `backend/test/integration/piso-costo-rendimiento.e2e-spec.ts` + STATUS; medido). Evidencia del fallo de hoy
+  en `scratchpad/ci-evmem/` (`job.log` y `art/report.zip` con la grabación). Al terminar: verificar, `seguridad-lead`
+  (los artefactos de un repo público no deben llevar entorno), subir y PR propia en su turno.
+  CORRIENDO AHORA (3): `seguridad-lead` EVIDENCIA (ac282eab099ce40b8), `qa` EVIDENCIA (ab62533137b94fedb, con freno) y
+  `devops` E2E-MED-LOAD.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
