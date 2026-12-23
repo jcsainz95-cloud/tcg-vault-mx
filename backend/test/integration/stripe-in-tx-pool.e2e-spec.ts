@@ -3,7 +3,11 @@
  * pool que la cancelación de Stripe viva DENTRO de la transacción del checkout?** Propiedad:
  * backend. Contra Postgres REAL, con el pool de CI.
  *
- * ### El defecto que se mide (no se supone)
+ * 💰 POOL-T1 (API_CONTRACT_POOL_T1): **ya corregido** — la cancelación corre fuera de la transacción. Lo de abajo describe
+ * el defecto que este instrumento medía; se conserva como instrumento (y su aserción de dinero). El candado de la
+ * conducta nueva es `pool-t1-supersede.e2e-spec.ts`.
+ *
+ * ### El defecto que se medía (no se supone)
  * `OrdersService.supersedeOwnOrder` (`orders.service.ts:868-870`) llama `closePaymentIntent()` —HTTP
  * a Stripe— **dentro** del `$transaction` que sostiene (a) la conexión de Prisma y (b) el
  * `pg_advisory_xact_lock` por cliente. Esa transacción tiene `timeout: 30_000`

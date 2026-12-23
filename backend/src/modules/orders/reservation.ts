@@ -135,9 +135,9 @@ export async function lockReservationGate(
 
 /**
  * Opciones de la transacción interactiva del checkout (§4-R.2). La transacción SOSTIENE la puerta
- * por cliente mientras (a) espera al que la tenía, (b) precia el carrito y (c) —en la sustitución—
- * cancela el PaymentIntent viejo en Stripe. El default de Prisma (5 s) es corto para eso; ninguna
- * de las tres es lenta en condiciones normales, pero un timeout aquí aborta con rollback (cero
- * escritura), nunca deja medio estado.
+ * por cliente mientras (a) espera al que la tenía y (b) decide y escribe. 💰 API_CONTRACT_POOL_T1 §1:
+ * ⛔ dentro no se habla con Stripe ni se espera el PI de otra petición — la sustitución se deshace y
+ * cierra fuera (`close-before-supersede.ts`). El default de Prisma (5 s) queda corto para la cola de
+ * la puerta; un timeout aquí aborta con rollback (cero escritura), nunca deja medio estado.
  */
 export const RESERVATION_TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 } as const;

@@ -235,15 +235,20 @@ describe('💰 LIVE-4 · TD-4 — CAS en los tres escritores de `failed` (Postgr
     });
   });
 
+  /**
+   * POOL-T1: el recorrido entero de la sustitución (señal en la `tx`, cierre fuera, otra `tx`). La foto de la orden se
+   * toma UNA vez: la segunda `tx` llega al CAS creyéndola `pending`, que es lo que TD4-2 mide.
+   */
+  const sustituir = (own: Parameters<OrdersService['supersedeOwnOrder']>[1]) =>
+    orders.closingOutsideTx((state) => h.prisma.$transaction((tx) => orders.supersedeOwnOrder(tx, own, state)));
+
   describe('TD4-2 · sustitución — la vieja se liquida (o reembolsa) mientras se cancela su PI', () => {
     it.each<['settled' | 'refunded']>([['settled'], ['refunded']])('→ %s ⇒ la vieja NO pasa a `failed`; nada lanza', async (a) => {
       const o = await mk(2, 'vault');
       const st = moverAlCancelar(o, a);
       const order = await h.prisma.order.findUniqueOrThrow({ where: { id: o.order.id }, include: { items: true } });
       expect(order.status).toBe('pending');
-      await h.prisma.$transaction((tx) =>
-        orders.supersedeOwnOrder(tx, { order, heldItemIds: o.items.map((i) => i.id), heldAlive: true }),
-      );
+      await sustituir({ order, heldItemIds: o.items.map((i) => i.id), heldAlive: true });
       expect(st.n).toBe(1);
       const d = await foto(o);
       expect(d.order.status).toBe(a);
@@ -253,7 +258,7 @@ describe('💰 LIVE-4 · TD-4 — CAS en los tres escritores de `failed` (Postgr
     it('control: sin otro escritor ⇒ la vieja `failed` y sus piezas `listed`', async () => {
       const o = await mk(1, 'vault');
       const order = await h.prisma.order.findUniqueOrThrow({ where: { id: o.order.id }, include: { items: true } });
-      await h.prisma.$transaction((tx) => orders.supersedeOwnOrder(tx, { order, heldItemIds: [o.items[0].id], heldAlive: true }));
+      await sustituir({ order, heldItemIds: [o.items[0].id], heldAlive: true });
       const d = await foto(o);
       expect([d.order.status, d.items[0].status]).toEqual(['failed', 'listed']);
     });

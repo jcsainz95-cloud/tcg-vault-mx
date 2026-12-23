@@ -44,6 +44,7 @@ import { supportContact } from '../mail/support-contact';
 import { DecksMetaService } from '../decks-meta/decks-meta.service';
 import { sameLooseCart } from './accessory-cart';
 import { splitLiveSpei } from './spei-live';
+import { PiCloseState } from './close-before-supersede';
 import { reserveAccessories } from './accessory-stock';
 import { BoxChoice, boxSnapshotOf } from './box-fit';
 import {
@@ -572,7 +573,7 @@ export class GuestCheckoutService {
     const code = normalizeDiscountCode(dto.discountCode);
     const throttleKeys = code !== null ? await this.discounts.openAttempt({ ip: requestIp ?? null, email: guestEmail }) : [];
 
-    const runTx = () => this.prisma.$transaction(
+    const runTx = (closes: PiCloseState) => this.prisma.$transaction(
       async (
         tx,
       ): Promise<
@@ -626,6 +627,8 @@ export class GuestCheckoutService {
         const dialsT = sq ? dialsWithQuotedFee(shipDials, sq.feeCents) : shipDials;
         // Carrito, código, entrega y método: lo que todo reuso exige.
         const sameCartAndTerms = async (o: OwnReservation) =>
+          // POOL-T1 §1: una orden cuyo PI ya cerró esta petición nunca se reusa.
+          !closes.closedPaymentIntentIds.has(o.order.stripePaymentIntentId ?? '') &&
           this.orders.isReusable(o, dto.inventoryItemIds) &&
           (await this.sameAccessoryCart(tx, o.order.id, part)) &&
           (await sameCodeAsOrder(tx, o.order.id, code)) &&
@@ -658,7 +661,7 @@ export class GuestCheckoutService {
         if (own.length < ownAll.length) part = await partWith(own);
         const supersededOrderIds: string[] = [];
         for (const o of own) {
-          await this.orders.supersedeOwnOrder(tx, o);
+          await this.orders.supersedeOwnOrder(tx, o, closes);
           supersededOrderIds.push(o.order.id);
         }
         // §SPEI regla 6: máx. 3 pendientes por correo y por IP (tras sustituir las propias, que ya no cuentan).
@@ -790,9 +793,23 @@ export class GuestCheckoutService {
       RESERVATION_TX_OPTIONS,
     );
     // §DSC.6: el genérico y el `not_applicable` cuentan como intento; se anotan FUERA de la tx deshecha.
-    let outcome: Awaited<ReturnType<typeof runTx>>;
+    // 💰 POOL-T1: la `tx` y el reuso van dentro del bucle; los intentos de código, los precios y `tokens.issue`, una vez. En el
+    // REUSO (§4-R.3) es el MISMO PaymentIntent de la orden: no se crea otro. La metadata del invitado no lleva `userId` (no hay
+    // usuario) y marca `guest:'true'` para distinguir el pedido en el dashboard de Stripe.
+    const metadataOf = (orderId: string) => ({ orderId, kind: 'order', guest: 'true' });
+    const looped = async () =>
+      this.orders.closingOutsideTx(async (closes) => {
+        const attempt = () => runTx(closes);
+        const outcome = code !== null ? await this.discounts.countingAttempts(code, throttleKeys, attempt) : await attempt();
+        const reusedStripe =
+          outcome.kind === 'reused' && !speiPrep
+            ? await this.orders.paymentIntentForReuse(outcome.order, metadataOf(outcome.order.id), dto.inventoryItemIds)
+            : null;
+        return { outcome, reusedStripe };
+      });
+    let closed: Awaited<ReturnType<typeof looped>>;
     try {
-      outcome = code !== null ? await this.discounts.countingAttempts(code, throttleKeys, runTx) : await runTx();
+      closed = await looped();
     } catch (e) {
       if (e instanceof ShipQuoteStale && this.shipQuotes) {
         // La cotización nueva SALE de la tx (puede llamar a Skydropx): el cliente ve el precio nuevo y reconfirma.
@@ -802,12 +819,10 @@ export class GuestCheckoutService {
       throw e;
     }
 
+    const { outcome, reusedStripe } = closed.result;
     const order = outcome.order;
-    // A2: crear PI + compensar si el proveedor falla + persistir el id, por el helper COMPARTIDO
-    // (T2). Lo único propio de esta ruta es la metadata: sin `userId` (no hay usuario) y con
-    // `guest:'true'` para distinguir el pedido en el dashboard de Stripe. En el REUSO (§4-R.3) es el
-    // MISMO PaymentIntent de la orden: no se crea otro.
-    const metadata = { orderId: order.id, kind: 'order', guest: 'true' };
+    // A2: crear PI + compensar si el proveedor falla + persistir el id, por el helper COMPARTIDO (T2).
+    const metadata = metadataOf(order.id);
     // §SPEI: la transferencia NO lleva `clientSecret`; el cliente recibe las instrucciones (`payment`) y el PI queda esperando `succeeded`.
     let speiPayment: Awaited<ReturnType<OrdersService['speiPaymentOf']>> | undefined;
     let stripe: { paymentIntentId: string; clientSecret: string } | undefined;
@@ -830,7 +845,7 @@ export class GuestCheckoutService {
     } else {
       stripe =
         outcome.kind === 'reused'
-          ? await this.orders.paymentIntentForReuse(order, metadata, dto.inventoryItemIds)
+          ? (reusedStripe as { paymentIntentId: string; clientSecret: string })
           : await this.orders
               .attachPaymentIntent({
                 orderId: order.id,
@@ -875,7 +890,8 @@ export class GuestCheckoutService {
       // v1.68 (§4-R.3, ADITIVO)
       reused: outcome.kind === 'reused',
       reservedUntil: outcome.reservedUntil,
-      supersededOrderIds: outcome.kind === 'reused' ? [] : outcome.supersededOrderIds,
+      // I-9: lo cerrado aquí cuenta como sustituido aunque su webhook lo haya soltado antes de la última vuelta.
+      supersededOrderIds: outcome.kind === 'reused' ? [] : [...new Set([...closed.state.closedOrderIds, ...outcome.supersededOrderIds])],
       // 💰 v1.86⟨accesorios⟩ (§AC.4, §AC.19.4, aditivo): lo CREADO (en el reuso, lo de la orden reusada). ⛔ Sin
       // `energyBundleOffers` ni `unavailableBundles`: la sesión no ofrece.
       ...(await this.sessionAccessoryResponse(order, outcome.part, outcome.kind === 'created' ? { choice: outcome.choice, unitDiscount: outcome.unitDiscount } : null)),

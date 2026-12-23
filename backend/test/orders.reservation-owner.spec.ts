@@ -125,6 +125,13 @@ describe('OrdersService.isReusable — REUSO solo con el MISMO carrito, retenido
   });
 });
 
+/**
+ * POOL-T1: la sustitución ya no cancela dentro de la `tx` — pide el cierre (`NeedsPiClose`) y el bucle lo hace fuera y
+ * vuelve a intentar. Las propiedades R-4 se miden sobre el recorrido entero (señal → cierre → sustitución).
+ */
+const supersede = (svc: OrdersService, prisma: any, o: ReturnType<typeof own>) =>
+  svc.closingOutsideTx((state) => svc.supersedeOwnOrder(prisma, o, state));
+
 describe('OrdersService.supersedeOwnOrder — cancelar ANTES de liberar; sin `canceled` no se escribe (R-4)', () => {
   it('PI cancelado ⇒ libera con la guarda de dueño (releaseReservationData) y marca la vieja failed', async () => {
     const cancelPaymentIntent = jest.fn(async () => ({ status: 'canceled' }));
@@ -132,7 +139,7 @@ describe('OrdersService.supersedeOwnOrder — cancelar ANTES de liberar; sin `ca
     const calls: string[] = [];
     prisma.inventoryItem.updateMany.mockImplementation(async () => (calls.push('release'), { count: 1 }));
     cancelPaymentIntent.mockImplementation(async () => (calls.push('cancel'), { status: 'canceled' }));
-    await svc.supersedeOwnOrder(prisma, own({ items: ['x', 'y'] }));
+    await supersede(svc, prisma, own({ items: ['x', 'y'] }));
     expect(calls).toEqual(['cancel', 'release']);
     expect(prisma.inventoryItem.updateMany).toHaveBeenCalledWith({
       where: { id: { in: ['x', 'y'] }, ...reservationGuard('o1') },
@@ -150,7 +157,7 @@ describe('OrdersService.supersedeOwnOrder — cancelar ANTES de liberar; sin `ca
         }),
         getPaymentIntentStatus: jest.fn(async () => status),
       });
-      await expect(svc.supersedeOwnOrder(prisma, own())).rejects.toMatchObject({
+      await expect(supersede(svc, prisma, own())).rejects.toMatchObject({
         code: 'PAYMENT_IN_PROGRESS',
         details: { orderId: 'o1', orderNumber: 'TCG-000001' },
       });
@@ -166,7 +173,7 @@ describe('OrdersService.supersedeOwnOrder — cancelar ANTES de liberar; sin `ca
       }),
       getPaymentIntentStatus: jest.fn(async () => null),
     });
-    await expect(svc.supersedeOwnOrder(prisma, own())).rejects.toMatchObject({
+    await expect(supersede(svc, prisma, own())).rejects.toMatchObject({
       code: 'PAYMENT_PROVIDER_UNAVAILABLE',
     });
     expect(prisma.inventoryItem.updateMany).not.toHaveBeenCalled();
@@ -179,16 +186,27 @@ describe('OrdersService.supersedeOwnOrder — cancelar ANTES de liberar; sin `ca
       }),
       getPaymentIntentStatus: jest.fn(async () => 'canceled'),
     });
-    await svc.supersedeOwnOrder(prisma, own());
+    await supersede(svc, prisma, own());
     expect(prisma.order.updateMany).toHaveBeenCalled();
   });
 
   it('orden pending SIN PI (Stripe falló al crearlo) ⇒ se sustituye sin llamar a Stripe', async () => {
     const cancelPaymentIntent = jest.fn();
     const { svc, prisma } = buildOrders({ cancelPaymentIntent });
-    await svc.supersedeOwnOrder(prisma, own({ pi: null }));
+    await supersede(svc, prisma, own({ pi: null }));
     expect(cancelPaymentIntent).not.toHaveBeenCalled();
     expect(prisma.order.updateMany).toHaveBeenCalled();
+  });
+
+  it('POOL-T1: sin un cierre hecho por ESTA petición, el paso de dentro de la `tx` no llama a Stripe ni escribe: lanza la señal', async () => {
+    const cancelPaymentIntent = jest.fn();
+    const getPendingVoucherExpiry = jest.fn(async () => null);
+    const { svc, prisma } = buildOrders({ cancelPaymentIntent, getPendingVoucherExpiry });
+    await expect(svc.supersedeOwnOrder(prisma, own())).rejects.toMatchObject({ name: 'NeedsPiClose', orderId: 'o1', paymentIntentId: 'pi_1' });
+    expect(cancelPaymentIntent).not.toHaveBeenCalled();
+    expect(getPendingVoucherExpiry).not.toHaveBeenCalled();
+    expect(prisma.order.updateMany).not.toHaveBeenCalled();
+    expect(prisma.inventoryItem.updateMany).not.toHaveBeenCalled();
   });
 });
 

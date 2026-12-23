@@ -90,11 +90,17 @@ describe('TD4-1 · releaseReservation — CAS `pending → failed`; si no casa, 
   });
 });
 
+/** POOL-T1: el recorrido entero — señal dentro de la `tx`, cierre fuera y segundo intento. */
+const supersede = (svc: OrdersService, prisma: any) => {
+  const o = own();
+  return svc.closingOutsideTx((state) => svc.supersedeOwnOrder(prisma, o, state));
+};
+
 describe('TD4-2 · supersedeOwnOrder — la vieja pasó a `settled`/`refunded` tras la lectura', () => {
   it('PI cancelado pero el CAS no casa ⇒ no libera, no reescribe, no lanza', async () => {
     const cancelPaymentIntent = jest.fn(async () => ({ status: 'canceled' }));
     const { svc, prisma, calls } = build(0, { cancelPaymentIntent });
-    await expect(svc.supersedeOwnOrder(prisma, own())).resolves.toBeUndefined();
+    await expect(supersede(svc, prisma)).resolves.toMatchObject({ result: undefined });
     expect(cancelPaymentIntent).toHaveBeenCalledWith('pi_1');
     expect(prisma.order.updateMany).toHaveBeenCalledWith(CAS('o1'));
     expect(prisma.inventoryItem.updateMany).not.toHaveBeenCalled();
@@ -106,7 +112,7 @@ describe('TD4-2 · supersedeOwnOrder — la vieja pasó a `settled`/`refunded` t
   it('control: count 1 ⇒ CAS y liberación con la guarda', async () => {
     const cancelPaymentIntent = jest.fn(async () => ({ status: 'canceled' }));
     const { svc, prisma, calls } = build(1, { cancelPaymentIntent });
-    await svc.supersedeOwnOrder(prisma, own());
+    await supersede(svc, prisma);
     expect(calls[0]).toBe('order.cas');
     expect(prisma.inventoryItem.updateMany).toHaveBeenCalledWith({
       where: { id: { in: ['x', 'y'] }, ...reservationGuard('o1') },

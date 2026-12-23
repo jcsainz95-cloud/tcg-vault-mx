@@ -176,33 +176,15 @@ export class StripeService implements OnModuleInit {
       this.client = new Stripe(key ?? 'sk_test_dummy', {
         apiVersion: '2024-06-20' as Stripe.LatestApiVersion,
         maxNetworkRetries: 2, // B1: reintentos de red para fallos transitorios.
-        // ⭐⭐ I3 (techlead + QA, 2026-09-11) — **el proveedor NO decide cuánto dura nuestra
-        // transacción.** `OrdersService.supersedeOwnOrder` cancela el PaymentIntent viejo DENTRO
-        // del `$transaction` del checkout, que sostiene la conexión de Prisma y el
-        // `pg_advisory_xact_lock` por cliente y tiene `timeout: 30_000`
-        // (`orders/reservation.ts` · `RESERVATION_TX_OPTIONS`). Aquí NO había `timeout`, y el
-        // default del SDK son **80 000 ms** (medido: `new Stripe(...).getApiField('timeout') ===
-        // 80000`) — **2.6× el techo de la transacción**, y por intento: con `maxNetworkRetries: 2`
-        // una cancelación patológica podía retener conexión y candado muchísimo más de lo que la
-        // propia transacción tolera, mientras el resto de los checkouts espera un hueco del pool.
+        // ⭐⭐ I3 (techlead + QA, 2026-09-11) — techo por intento: el default del SDK son **80 000 ms** (medido), y con
+        // `maxNetworkRetries: 2` una llamada patológica duraba muchísimo más que cualquier petición nuestra. `TIMEOUT_MS`
+        // = 8 s por intento; peor caso 3 × 8 s = 24 s.
         //
-        // `TIMEOUT_MS` = 8 s por intento. La ARITMÉTICA que importa, y va explícita porque es la
-        // que hace que esto sea una cota y no un deseo: peor caso = 3 intentos (1 +
-        // `maxNetworkRetries: 2`) × 8 s = **24 s < 30 s** del `timeout` de la transacción. O sea:
-        // la transacción SIEMPRE gana al SDK, y un Stripe lento aborta la sustitución con rollback
-        // (CERO escritura, el cliente reintenta) en vez de arrastrar al pool entero. No cambia
-        // ningún flujo feliz: la latencia p99 de `cancel`/`create` está muy por debajo de 8 s.
-        //
-        // MEDIDO (2026-09-11, `stripe-in-tx-pool.e2e-spec.ts`, `connection_limit=5`,
-        // `pool_timeout=10`): con N=6 sustituciones concurrentes de clientes distintos y 2 s de
-        // latencia inyectada ⇒ 0/6 quinientos y 0/6 timeouts de pool (3/3 tiradas), pared ~4.15 s
-        // (dos oleadas de 2 s: las conexiones SÍ se retienen toda la latencia). Con 12 s —por
-        // encima del `pool_timeout`— ⇒ **1/6 `500` por `Timed out fetching a new connection`,
-        // 3/3 tiradas**. El mecanismo es real; esto lo ACOTA.
-        //
-        // ⛔ Lo que esto NO hace: sacar la cancelación de la transacción. Eso es cambio de diseño
-        // (§4.48.2 — «cancelar antes de crear» es lo que impide dos PI cobrando la misma pieza) y
-        // le corresponde al arquitecto. Esto ACOTA el peor caso; no lo elimina.
+        // 💰 API_CONTRACT_POOL_T1 §1: la cancelación ya **no** vive dentro de ninguna transacción — la sustitución se
+        // deshace (`NeedsPiClose`), cierra el PI fuera y vuelve a empezar (`orders/close-before-supersede.ts`), y cada
+        // petición espera como mucho 15 s (`CLOSE_WAIT_TOTAL_MS`). Un Stripe lento ya no retiene conexiones del pool
+        // por esta vía; este `timeout` sigue acotando la llamada abandonada y las demás.
+        // Candado: `test/integration/pool-t1-supersede.e2e-spec.ts`.
         timeout: StripeService.TIMEOUT_MS,
       });
     }

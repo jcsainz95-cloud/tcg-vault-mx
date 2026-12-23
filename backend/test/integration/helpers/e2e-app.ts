@@ -93,6 +93,8 @@ export class TestStripeService extends StripeService {
   /** §BOVEDA-COBRADA-SIN-PIEZAS (punto 2): el doble no tiene vouchers; el test los guioniza con `voucherUntil`. */
   public voucherUntil: Date | null = null;
   async getPendingVoucherExpiry(_paymentIntentId: string): Promise<Date | null> {
+    await this.slowRead();
+    if (this.stripeDown) return null; // como el real: un fallo de lectura ⇒ `null`
     return this.voucherUntil;
   }
 
@@ -123,6 +125,8 @@ export class TestStripeService extends StripeService {
   async retrievePaymentIntent(
     paymentIntentId: string,
   ): Promise<{ id: string; status: string; clientSecret: string }> {
+    await this.slowRead();
+    if (this.stripeDown) throw new Error('e2e: Stripe down');
     return {
       id: paymentIntentId,
       status: this.canceledIntents.includes(paymentIntentId) ? 'canceled' : 'requires_payment_method',
@@ -250,18 +254,25 @@ export class TestStripeService extends StripeService {
   /**
    * ⭐ **H-3 / I3 — RETARDO INYECTABLE de la cancelación (latencia de Stripe).**
    *
-   * `supersedeOwnOrder` cancela el PaymentIntent **dentro** del `$transaction` que retiene la
-   * conexión y el `pg_advisory_xact_lock` (`RESERVATION_TX_OPTIONS.timeout = 30_000`). El doble
-   * por defecto responde en microsegundos, así que **por sí solo nunca ejercita la propiedad que
-   * importa**: cuánto tiempo una sustitución mantiene ocupada una conexión del pool esperando a
-   * un tercero. Con este dial se mide (ver `stripe-in-tx-pool.e2e-spec.ts`).
+   * El doble por defecto responde en microsegundos, así que por sí solo nunca ejercita cuánto retiene
+   * una petición mientras espera a un tercero (`stripe-in-tx-pool`, `pool-t1-supersede`).
    */
   public cancelDelayMs = 0;
+  /**
+   * POOL-T1 — Stripe CAÍDO tras el retardo: la cancelación LANZA y la lectura de estado (también la del
+   * voucher y la del reuso) no responde nada útil. `readDelayMs` retrasa esas lecturas.
+   */
+  public stripeDown = false;
+  public readDelayMs = 0;
+  private async slowRead(): Promise<void> {
+    if (this.readDelayMs > 0) await new Promise((r) => setTimeout(r, this.readDelayMs));
+  }
 
   async cancelPaymentIntent(paymentIntentId: string): Promise<{ status: string }> {
     if (this.cancelDelayMs > 0) {
       await new Promise((r) => setTimeout(r, this.cancelDelayMs));
     }
+    if (this.stripeDown) throw new Error('e2e: Stripe down');
     this.callLog.push(`cancel:${paymentIntentId}`);
     const spei = this.speiIntents.get(paymentIntentId);
     if (spei) {
@@ -446,6 +457,8 @@ export class TestStripeService extends StripeService {
   }
 
   async getPaymentIntentStatus(paymentIntentId: string): Promise<string | null> {
+    await this.slowRead();
+    if (this.stripeDown) return null; // como el real: no se pudo consultar
     const spei = this.speiIntents.get(paymentIntentId);
     if (spei) return spei.status;
     switch (this.cancelOutcome) {

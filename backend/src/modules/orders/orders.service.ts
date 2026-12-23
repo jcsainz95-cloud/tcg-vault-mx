@@ -65,6 +65,7 @@ import {
 import { reserveAccessories } from './accessory-stock';
 import { accountAccessoryResponse, hasAccessoryCart, ownAccessoryOrderIds, ownAccessoryReservations, sameAccessoryCartOf } from './account-accessory-cart';
 import { PI_ATTACH_WINDOW_MS, isProtectedSpei, speiInProgress, splitLiveSpei } from './spei-live';
+import { CLOSE_WAIT_TOTAL_MS, closingOutsideTx, NeedsPiClose, newPiCloseState, PiCloseState } from './close-before-supersede';
 import { frozenPieceDiscountsOf, orderDiscountOf, sameCodeAsOrder } from '../discounts/redemption';
 import { representableOrThrow as representableOrThrowPure } from './representable';
 import { normalizeEmail } from './guest-privacy';
@@ -1230,20 +1231,33 @@ export class OrdersService {
   }
 
   /**
-   * ⭐⭐ v1.68 (§4-R.2 fila SUSTITUCIÓN) — sustituye UNA orden propia, EN ESTE ORDEN: (1) cancelar su
-   * PaymentIntent en Stripe y comprobar que quedó `canceled` (B3); (2) liberar sus piezas guardadas
-   * por `reservedByOrderId = vieja.id` y marcar la orden `failed`. Todo dentro del `tx` que tiene la
-   * puerta: si (1) no confirma, se LANZA y la transacción se deshace ⇒ **cero escritura**.
-   *  - `processing` | `succeeded` | `requires_capture` ⇒ `409 PAYMENT_IN_PROGRESS` (el pago puede o ya
-   *    se consumó; el front lleva al cliente a ese pedido).
-   *  - estado indeterminable ⇒ `503 PAYMENT_PROVIDER_UNAVAILABLE` (reintentar; nada cambió).
+   * ⭐⭐ v1.68 (§4-R.2 fila SUSTITUCIÓN) — sustituye UNA orden propia, EN ESTE ORDEN: (1) su PaymentIntent
+   * queda `canceled` (B3); (2) liberar sus piezas guardadas por `reservedByOrderId = vieja.id` y marcar la
+   * orden `failed`.
+   * 💰 API_CONTRACT_POOL_T1 §1: aquí dentro (con el `tx` y la puerta) **no se habla con Stripe ni se espera**. Si
+   * el PI no está entre los ya cerrados por esta petición (`state`) —o la orden es reciente y aún no lo tiene— se
+   * lanza {@link NeedsPiClose}: la transacción se deshace ⇒ **cero escritura**, y `closingOutsideTx` cierra o espera
+   * fuera y vuelve a intentar desde cero.
    * ⛔ El PI NUEVO se crea DESPUÉS del commit (`attachPaymentIntent`): «cancelar antes de crear»
    * (candado R-4).
    */
   /** Tope de la espera de R1(b); las pruebas lo bajan a 0 para forzar el atajo (sustituir sin esperar). */
   supersedeWaitMaxMs = SUPERSEDE_WAIT_MAX_MS;
 
-  async supersedeOwnOrder(tx: Prisma.TransactionClient, own: OwnReservation): Promise<void> {
+  /** 💰 POOL-T1 §1: corre `attempt` cerrando FUERA de la transacción lo que la sustitución pida. */
+  closingOutsideTx<T>(attempt: (state: PiCloseState) => Promise<T>): Promise<{ result: T; state: PiCloseState }> {
+    return closingOutsideTx(
+      {
+        closePaymentIntent: (id) => this.closePaymentIntent(id),
+        readOrder: (id) => this.prisma.order.findUnique({ where: { id }, select: { status: true, stripePaymentIntentId: true } }),
+        attachWaitMaxMs: this.supersedeWaitMaxMs,
+        totalWaitMs: CLOSE_WAIT_TOTAL_MS,
+      },
+      attempt,
+    );
+  }
+
+  async supersedeOwnOrder(tx: Prisma.TransactionClient, own: OwnReservation, state: PiCloseState = newPiCloseState()): Promise<void> {
     let { order } = own;
     // 💰 §SPEI-PANTALLA §2.4 — última guarda: un SPEI vigente no se sustituye, venga de donde venga la llamada. Se relee por el
     // `tx`: el PI pudo adjuntarse después de la lectura de `own`.
@@ -1256,45 +1270,24 @@ export class OrdersService {
       if (fresh?.stripePaymentIntentId) order = { ...order, stripePaymentIntentId: fresh.stripePaymentIntentId };
     }
     // §BOVEDA-COBRADA-SIN-PIEZAS R1(b): una orden `pending` SIN PI adjunto y de menos de 2 min es la de una petición que aún está
-    // hablando con Stripe: se ESPERA (máx. 5 s) a que lo adjunte para cancelarlo con el flujo normal. Pasado el plazo se sustituye
-    // igual: el CAS de `attachPaymentIntent` (R1a) hace perder a la petición lenta (cancela su PI y responde 409).
-    if (!order.stripePaymentIntentId && Date.now() - order.createdAt.getTime() < SUPERSEDE_WAIT_AGE_MS) {
-      const deadline = Date.now() + this.supersedeWaitMaxMs;
-      while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 100));
-        const fresh = await tx.order.findUnique({ where: { id: order.id }, select: { stripePaymentIntentId: true, status: true } });
-        if (fresh?.status !== 'pending') return; // otro escritor ya la movió: nada que sustituir
-        if (fresh.stripePaymentIntentId) {
-          order = { ...order, stripePaymentIntentId: fresh.stripePaymentIntentId };
-          break;
-        }
-      }
+    // hablando con Stripe: se ESPERA (máx. 5 s, FUERA de la tx) a que lo adjunte para cancelarlo con el flujo normal. Pasado el plazo se
+    // sustituye igual: la relectura de abajo y el CAS de `attachPaymentIntent` (R1a) hacen perder a la petición lenta.
+    const pi = order.stripePaymentIntentId;
+    if (!pi && Date.now() - order.createdAt.getTime() < SUPERSEDE_WAIT_AGE_MS && !state.waivedOrderIds.has(order.id)) {
+      throw new NeedsPiClose(order.id, order.orderNumber, null);
     }
-    if (order.stripePaymentIntentId) {
-      const closed = await this.closePaymentIntent(order.stripePaymentIntentId);
-      if (!closed.closed) {
-        if (
-          closed.status === 'processing' ||
-          closed.status === 'succeeded' ||
-          closed.status === 'requires_capture' ||
-          closed.status === 'requires_action' // voucher / transferencia vigente (punto 2)
-        ) {
-          throw BusinessException.conflict(
-            'PAYMENT_IN_PROGRESS',
-            `The payment of order ${order.orderNumber ?? order.id} is in progress; nothing was changed.`,
-            { orderId: order.id, orderNumber: order.orderNumber },
-          );
-        }
-        throw BusinessException.retriable(
-          'PAYMENT_PROVIDER_UNAVAILABLE',
-          'Could not confirm the cancellation of the previous PaymentIntent; nothing was changed. Please retry.',
-        );
-      }
-    }
+    if (pi && !state.closedPaymentIntentIds.has(pi)) throw new NeedsPiClose(order.id, order.orderNumber, pi);
     // 💰 v1.84 LIVE-4 (TD-4, §14.4): CAS `pending → failed` PRIMERO. La lectura de la vieja fue SIN candado de fila y
     // B3 (arriba) habla con Stripe entre medias: si otro escritor la movió, ⛔ no se suelta nada y no se lanza (la
     // reserva nueva choca después con `ITEM_UNAVAILABLE` si las piezas ya no están libres).
     if (!(await failPendingOrder(tx, order.id, { reason: 'superseded' }))) return;
+    // POOL-T1 §1.4: con la fila ya bloqueada por el CAS, ¿la petición lenta adjuntó su PI mientras tanto? Entonces se cierra primero
+    // (la señal deshace este CAS).
+    if (!pi) {
+      const fresh = await tx.order.findUnique({ where: { id: order.id }, select: { stripePaymentIntentId: true } });
+      const late = fresh?.stripePaymentIntentId;
+      if (late && !state.closedPaymentIntentIds.has(late)) throw new NeedsPiClose(order.id, order.orderNumber, late);
+    }
     await tx.inventoryItem.updateMany({
       where: {
         id: { in: order.items.map((i) => i.inventoryItemId) },
@@ -1313,6 +1306,8 @@ export class OrdersService {
    * falló al crearlo y la compensación no llegó): se crea ahora con la MISMA clave server-side
    * (`pi-order-<id>`) ⇒ sigue siendo UN PI por orden. Un fallo de red aquí NO libera nada: la reserva
    * queda intacta y se responde 503 para reintentar.
+   * 💰 POOL-T1 I-8: un PI que se lee `canceled` ⛔ no entrega su `clientSecret`: se lanza {@link NeedsPiClose} y la orden se
+   * sustituye en la misma petición (llamar siempre dentro de `closingOutsideTx`).
    */
   async paymentIntentForReuse(
     order: Order,
@@ -1341,9 +1336,9 @@ export class OrdersService {
       });
       return { paymentIntentId: created.id, clientSecret: created.clientSecret };
     }
+    let pi: { id: string; status: string; clientSecret: string };
     try {
-      const pi = await this.stripe.retrievePaymentIntent(order.stripePaymentIntentId);
-      return { paymentIntentId: pi.id, clientSecret: pi.clientSecret };
+      pi = await this.stripe.retrievePaymentIntent(order.stripePaymentIntentId);
     } catch (e) {
       if (e instanceof BusinessException) throw e;
       throw BusinessException.retriable(
@@ -1351,6 +1346,8 @@ export class OrdersService {
         'Payment provider unavailable; your reservation is intact. Please retry.',
       );
     }
+    if (pi.status === 'canceled') throw new NeedsPiClose(order.id, order.orderNumber, pi.id, true);
+    return { paymentIntentId: pi.id, clientSecret: pi.clientSecret };
   }
 
   /**
@@ -1919,7 +1916,7 @@ export class OrdersService {
     const pulls = opts.deckPulls ?? [];
     const withAccessories = hasAccessoryCart(opts);
 
-    const runTx = () => this.prisma.$transaction(async (tx): Promise<SessionOutcome> => {
+    const runTx = (closes: PiCloseState) => this.prisma.$transaction(async (tx): Promise<SessionOutcome> => {
       await lockReservationGate(tx, { userId });
       const now = new Date();
       const ownByItems = await this.findOwnLiveReservations(tx, inventoryItemIds, { userId }, now);
@@ -1938,6 +1935,8 @@ export class OrdersService {
           : null;
       let part = await partWith(ownAll);
       const isSameCheckout = async (o: OwnReservation) =>
+        // POOL-T1 §1: una orden cuyo PI ya cerró esta petición nunca se reusa.
+        !closes.closedPaymentIntentIds.has(o.order.stripePaymentIntentId ?? '') &&
         this.isReusable(o, inventoryItemIds) &&
         (await sameAccessoryCartOf(tx, o.order.id, part)) &&
         (await sameCodeAsOrder(tx, o.order.id, code)) &&
@@ -1959,7 +1958,7 @@ export class OrdersService {
       if (own.length < ownAll.length) part = await partWith(own);
       const supersededOrderIds: string[] = [];
       for (const o of own) {
-        await this.supersedeOwnOrder(tx, o);
+        await this.supersedeOwnOrder(tx, o, closes);
         supersededOrderIds.push(o.order.id);
       }
       // §SPEI regla 6: máx. 3 pendientes por cuenta y por IP (tras sustituir las propias, que ya no cuentan).
@@ -2074,7 +2073,19 @@ export class OrdersService {
       };
     }, RESERVATION_TX_OPTIONS);
     // §DSC.6: el genérico y el `not_applicable` cuentan como intento; se anotan FUERA de la tx deshecha.
-    const outcome = code !== null ? await this.requireDiscounts().countingAttempts(code, throttleKeys, runTx) : await runTx();
+    // 💰 POOL-T1: la `tx` y el reuso van dentro del bucle; los intentos de código, los precios y el resto, una vez.
+    const { result, state } = await this.closingOutsideTx(async (closes) => {
+      const attempt = () => runTx(closes);
+      const outcome = code !== null ? await this.requireDiscounts().countingAttempts(code, throttleKeys, attempt) : await attempt();
+      const reusedStripe =
+        outcome.kind === 'reused' && outcome.order.paymentMethod !== 'spei'
+          ? await this.paymentIntentForReuse(outcome.order, { orderId: outcome.order.id, userId, kind: 'order' }, inventoryItemIds)
+          : null;
+      return { outcome, reusedStripe };
+    });
+    const { outcome, reusedStripe } = result;
+    // I-9: lo cerrado aquí cuenta como sustituido aunque su webhook lo haya soltado antes de la última vuelta.
+    const superseded = (ids: string[]) => [...new Set([...state.closedOrderIds, ...ids])];
     const discount = code !== null ? await this.requireDiscounts().appliedOfOrder(this.prisma, outcome.order) : null;
     // 💰 §BOVEDA-WA-ACC (2.1): la parte aditiva (renglones y paquetes CONGELADOS) solo cuando la petición lleva accesorios.
     const accFields = withAccessories
@@ -2096,11 +2107,7 @@ export class OrdersService {
       };
     }
     if (outcome.kind === 'reused') {
-      const stripe = await this.paymentIntentForReuse(
-        outcome.order,
-        { orderId: outcome.order.id, userId, kind: 'order' },
-        inventoryItemIds,
-      );
+      const stripe = reusedStripe as { paymentIntentId: string; clientSecret: string };
       return {
         orderId: outcome.order.id,
         orderNumber: outcome.order.orderNumber,
@@ -2132,13 +2139,13 @@ export class OrdersService {
         payment: speiPayment,
         reused: false,
         reservedUntil: outcome.reservedUntil,
-        supersededOrderIds: outcome.supersededOrderIds,
+        supersededOrderIds: superseded(outcome.supersededOrderIds),
         ...(discount ? { discount } : {}),
         ...accFields,
       };
     }
     // A2 (cierra BE-7): crear PI + compensar si falla + persistir el id (helper compartido, T2).
-    // R-4: el PI NUEVO se crea DESPUÉS de haber cancelado y confirmado el viejo (dentro del tx).
+    // R-4: el PI NUEVO se crea DESPUÉS de haber cancelado y confirmado el viejo (POOL-T1: fuera de la tx, antes de su commit).
     const pi = await this.attachPaymentIntent({
       orderId: outcome.order.id,
       amountCents: outcome.breakdown.totalCents,
@@ -2153,7 +2160,7 @@ export class OrdersService {
       stripe: { paymentIntentId: pi.id, clientSecret: pi.clientSecret },
       reused: false,
       reservedUntil: outcome.reservedUntil,
-      supersededOrderIds: outcome.supersededOrderIds,
+      supersededOrderIds: superseded(outcome.supersededOrderIds),
       ...(discount ? { discount } : {}),
       ...accFields,
     };

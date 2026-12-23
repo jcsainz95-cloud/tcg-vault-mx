@@ -114,7 +114,9 @@ describe('supersedeOwnOrder — guarda §2.4: un SPEI vigente no se cancela veng
   it('vencido ⇒ se sustituye como hoy', async () => {
     const o = order({ paymentExpiresAt: new Date(Date.now() - 1000) });
     const { svc, prisma, stripe } = build(o);
-    await svc.supersedeOwnOrder(prisma as never, { order: { ...o, items: [] } as never, heldItemIds: [], heldAlive: false });
+    const own = { order: { ...o, items: [] } as never, heldItemIds: [], heldAlive: false };
+    // POOL-T1: señal dentro de la `tx`, cierre fuera y segundo intento.
+    await svc.closingOutsideTx((state) => svc.supersedeOwnOrder(prisma as never, own, state));
     expect(stripe.cancelPaymentIntent).toHaveBeenCalledWith('pi_1');
     expect(prisma.order.updateMany).toHaveBeenCalled();
   });
