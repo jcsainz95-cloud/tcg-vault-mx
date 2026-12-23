@@ -4447,6 +4447,11 @@
       },
       "searchLabel": "Search request",
       "listChanged": "The list changed while loading. Refresh the page.",
+      "payUnconfirmed": "Couldn’t confirm what is ready to pay. Refresh the page.",
+      "readyToPay": {
+        "notice": "Request {id} is ready to pay.",
+        "go": "Go to “To pay”"
+      },
       "emptyTab": "No requests in this stage.",
       "emptySearch": "No request matches the search.",
       "seller": "Seller",

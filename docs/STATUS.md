@@ -122,10 +122,11 @@
 - ABIERTO (dinero, para arquitecto y seguridad-lead): `pay-spei` SÍ paga una solicitud con ajuste sin responder fuera del ciclo (`offerSentAt` nulo): medido 200, `pagada`, con el precio ajustado sin el «sí» del vendedor. Cuántas hay en producción: NO MEDIDO.
 - NO MEDIDO: datos de producción, CI. Previos de §CONTACTO (publicado, PR 209): CT-S4, CT-Q3, CT-Q4, CT-Q5; `sdx-d2d-orphans` e `ids-stamped-ingest` rojas solas en este entorno.
 
-## Frontend (frontend) — 2026-12-22 · §M5-VIVAS ronda 3 (reglas 1-8, MV-12; solo pantalla) · sin push · pendiente re-medición qa + seguridad-lead
-- Todas las vivas (`m5/live-requests.ts`). Detalle de una `aceptada` solo con «Opciones de guía», una ficha a la vez; en `label_unknown` sin detalle sale `releaseCheck` (prop `releaseNotice` de `LabelAlertBlock`; M4 no la pasa).
-- Medido: vitest completo en 2 mitades 7937 + 13 saltadas, tsc 0, lint m4/m5 sin errores (1 aviso previo `InPersonDialog.tsx:53`), i18n 10285/10285, censo E2E en baseline. MV-12 rojo previo 5/5. Playwright mocks 25/25 medido en ronda 2, no repetido. NO MEDIDO: servidor real, `next build`, CI.
-- Deuda 2027-01-31: MV-S5 (`signal`), MV-Q3 (alto de la pestaña), MV-Q4 (botón en el aviso). §CONTACTO lote 1: aviso de privacidad solo en español; abiertos previos SPEI-PANTALLA, BD-Q2.
+## Frontend (frontend) — 2026-12-23 · §M5-POR-PAGAR reglas 1-3 y 5-7 (MP-1..7, 9..11) · rama `claude/m5-por-pagar`, sin push · pendiente qa + seguridad-lead
+- `m5TabOf` (`M5View.tsx`) es la única decisión de pestaña: «Por pagar» ⇔ `isPayable === true` en estado vivo. Claves nuevas `admin.m5.payUnconfirmed` y `readyToPay`. El servidor falso ahora recalcula `approvedTotalCents` al decidir una carta.
+- Medido: vitest completo 7949 + 13 saltadas, tsc 0, lint sin avisos nuevos, Playwright mocks (`m5-por-pagar`, `m5-transitions`, `admin`) 24/24. NO MEDIDO: servidor real, `next build`, CI, aviso «no se pudo confirmar» en navegador (el servidor falso siempre manda el dato; lo mide qa).
+- Para qa: a 390 px la página de M5 ya se desborda por la tabla de «Colas del ciclo» (ajeno a este lote; MP-11 mide pestañas y aviso, no la página).
+- Deuda 2027-01-31: MV-S5 (`signal`), MV-Q3, MV-Q4; §CONTACTO lote 1: aviso de privacidad solo en español; previos SPEI-PANTALLA, BD-Q2.
 
 ## Cierre de stream / release (devops)
 Último publicado: `production` = `5db6984e` (PR #121, 2026-11-05). `main` va **587 commits detrás** de `production`
