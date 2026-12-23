@@ -7,6 +7,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import type { PaymentsService } from '../payments.service';
 import { SettingsService } from '../../settings/settings.service';
 import { SettingKey } from '../../settings/settings.constants';
+import { speiDeadlinePassed } from '../../orders/spei-live';
 import { SpeiCapability, SpeiInstructions, StripeService, speiInstructionsOf } from '../stripe.service';
 import { SPEI_CACHE, SpeiCache } from './spei-cache';
 import { SpeiMailService } from './spei-mail.service';
@@ -84,11 +85,6 @@ export function speiBlockOf(order: { totalCents: number; paymentExpiresAt: Date 
     expiresAt: (order.paymentExpiresAt ?? new Date()).toISOString(),
     ...(i.hostedInstructionsUrl ? { hostedInstructionsUrl: i.hostedInstructionsUrl } : {}),
   };
-}
-
-/** SP-30: vencido (`paymentExpiresAt ≤ ahora`) ⇒ sin bloque `payment`, aunque el barrido aún no lo haya cancelado. */
-function speiExpired(order: { paymentExpiresAt: Date | null }): boolean {
-  return order.paymentExpiresAt !== null && order.paymentExpiresAt.getTime() <= Date.now();
 }
 
 /** Movimientos del saldo del Customer que disparan la lectura (entradas y SALIDAS: I-3b, el piso baja antes de que llegue dinero nuevo). Tipos de la doc de Stripe (NO MEDIDO contra la doc en vivo). */
@@ -229,7 +225,7 @@ export class SpeiService {
   /** El bloque `payment` de un pedido SPEI `pending` vigente (instrucciones de Stripe, caché 30 s; `blockForResponse` fija lo que falta). `null` si venció o no se pudo leer. */
   async paymentBlockOf(order: { id: string; status: string; paymentMethod: string; stripePaymentIntentId: string | null; totalCents: number; paymentExpiresAt: Date | null }): Promise<SpeiPaymentBlock | null> {
     if (order.paymentMethod !== 'spei' || order.status !== 'pending' || !order.stripePaymentIntentId) return null;
-    if (speiExpired(order)) return null;
+    if (speiDeadlinePassed(order)) return null;
     const key = `spei:instr:${order.stripePaymentIntentId}`;
     try {
       const hit = await this.cache.get(key);
@@ -251,7 +247,7 @@ export class SpeiService {
    */
   async blockForResponse(orderId: string, block: SpeiPaymentBlock): Promise<SpeiPaymentBlock | null> {
     const row = await this.prisma.order.findUnique({ where: { id: orderId }, select: { totalCents: true, speiReceivedCents: true, paymentExpiresAt: true } });
-    if (!row || speiExpired(row)) return null;
+    if (!row || speiDeadlinePassed(row)) return null;
     return { ...block, amountRemainingCents: Math.max(0, Math.min(block.amountRemainingCents, row.totalCents - row.speiReceivedCents)) };
   }
 

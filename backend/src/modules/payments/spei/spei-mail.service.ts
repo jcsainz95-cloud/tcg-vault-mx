@@ -30,7 +30,11 @@ export interface NoticeOrder {
   userId: string | null;
   guestEmail: string | null;
   locale: string | null;
-  paymentExpiresAt?: Date | null;
+}
+
+/** Un pedido al que se le puede mandar la CLABE: el plazo es obligatorio (SA-Q4), sin él la guarda del plazo cumplido no aplica. */
+export interface ClabeNoticeOrder extends NoticeOrder {
+  paymentExpiresAt: Date | null;
 }
 
 /**
@@ -98,7 +102,7 @@ export class SpeiMailService {
   }
 
   private async paramsOf(
-    order: NoticeOrder,
+    order: ClabeNoticeOrder,
     locale: string | null,
     i: { clabe: string; bankName: string; reference: string; amountRemainingCents: number; hostedInstructionsUrl: string | null },
     pickup: boolean,
@@ -120,12 +124,12 @@ export class SpeiMailService {
    * §SPEI-ANTES V-5 — guarda ÚNICA de los correos que llevan CLABE (pendiente, recordatorio, parcial): con el plazo cumplido no sale
    * ninguno y no se deja `OrderNotice`. Todo correo nuevo con CLABE pasa por aquí.
    */
-  private async sendWithClabe(order: NoticeOrder, kind: string, ref: string, build: () => Promise<MailBody | null>): Promise<void> {
+  private async sendWithClabe(order: ClabeNoticeOrder, kind: string, ref: string, build: () => Promise<MailBody | null>): Promise<void> {
     if (speiDeadlinePassed(order)) return;
     await this.sendOnce(order.id, kind, ref, build);
   }
 
-  async sendInstructions(order: NoticeOrder, i: Parameters<SpeiMailService['paramsOf']>[2], pickup: boolean): Promise<void> {
+  async sendInstructions(order: ClabeNoticeOrder, i: Parameters<SpeiMailService['paramsOf']>[2], pickup: boolean): Promise<void> {
     await this.sendWithClabe(order, 'spei_instructions', '', async () => {
       const to = await this.recipientOf(order);
       if (!to) return null;
@@ -133,7 +137,7 @@ export class SpeiMailService {
     });
   }
 
-  async sendReminder(order: NoticeOrder, hoursLeft: 24 | 6, i: Parameters<SpeiMailService['paramsOf']>[2], pickup: boolean): Promise<void> {
+  async sendReminder(order: ClabeNoticeOrder, hoursLeft: 24 | 6, i: Parameters<SpeiMailService['paramsOf']>[2], pickup: boolean): Promise<void> {
     await this.sendWithClabe(order, `spei_remind_${hoursLeft}h`, '', async () => {
       const to = await this.recipientOf(order);
       if (!to) return null;
@@ -141,7 +145,7 @@ export class SpeiMailService {
     });
   }
 
-  async sendPartial(order: NoticeOrder, receivedCents: number, i: Parameters<SpeiMailService['paramsOf']>[2], pickup: boolean): Promise<void> {
+  async sendPartial(order: ClabeNoticeOrder, receivedCents: number, i: Parameters<SpeiMailService['paramsOf']>[2], pickup: boolean): Promise<void> {
     await this.sendWithClabe(order, 'spei_partial', String(receivedCents), async () => {
       const to = await this.recipientOf(order);
       if (!to) return null;

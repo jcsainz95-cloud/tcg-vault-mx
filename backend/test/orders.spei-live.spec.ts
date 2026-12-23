@@ -2,7 +2,9 @@
  * §SPEI-PANTALLA §2 (docs/API_CONTRACT_SPEI_PANTALLA.md) — un SPEI vigente NO se sustituye. Unitarias de `orders/spei-live.ts` y de
  * la guarda dentro de `supersedeOwnOrder`. El camino por HTTP (SP-6…10 y ataques) está en `integration/spei-pantalla.e2e-spec.ts`.
  */
-import { PI_ATTACH_WINDOW_MS, SpeiLiveOrder, isProtectedSpei, splitLiveSpei } from '../src/modules/orders/spei-live';
+import { readdirSync, readFileSync, statSync } from 'fs';
+import { join, relative } from 'path';
+import { PI_ATTACH_WINDOW_MS, SpeiLiveOrder, isProtectedSpei, speiDeadlinePassed, splitLiveSpei } from '../src/modules/orders/spei-live';
 import { OrdersService, OwnReservation } from '../src/modules/orders/orders.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { SettingsService } from '../src/modules/settings/settings.service';
@@ -34,6 +36,28 @@ describe('isProtectedSpei — vigente = pending + spei + paymentExpiresAt > ahor
     ['sin PI y creado hace ≥ 2 min (nunca hubo CLABE)', { stripePaymentIntentId: null, createdAt: new Date(NOW.getTime() - PI_ATTACH_WINDOW_MS) }, false],
   ] as [string, Partial<SpeiLiveOrder>, boolean][])('%s ⇒ %s', (_n, over, expected) => {
     expect(isProtectedSpei(order(over), NOW.getTime())).toBe(expected);
+  });
+});
+
+// §SPEI-ANTES (SA-S2): «plazo cumplido» se decide en UN sitio; quien lo necesite llama a `speiDeadlinePassed`.
+describe('speiDeadlinePassed — la única regla de «plazo cumplido»', () => {
+  it.each([
+    ['= ahora', NOW, true],
+    ['1 ms después', new Date(NOW.getTime() + 1), false],
+    ['1 ms antes', new Date(NOW.getTime() - 1), true],
+    ['sin plazo', null, false],
+  ] as [string, Date | null, boolean][])('%s ⇒ %s', (_n, paymentExpiresAt, expected) => {
+    expect(speiDeadlinePassed({ paymentExpiresAt }, NOW.getTime())).toBe(expected);
+  });
+
+  it('nadie más en `src/` compara `paymentExpiresAt` contra el reloj', () => {
+    const src = join(__dirname, '..', 'src');
+    const files = (dir: string): string[] =>
+      readdirSync(dir).flatMap((n) => (statSync(join(dir, n)).isDirectory() ? files(join(dir, n)) : n.endsWith('.ts') && !n.endsWith('.spec.ts') ? [join(dir, n)] : []));
+    const copies = files(src)
+      .filter((f) => /paymentExpiresAt[!?)]*\.getTime\(\)\s*[<>]/.test(readFileSync(f, 'utf8')))
+      .map((f) => relative(src, f));
+    expect(copies).toEqual(['modules/orders/spei-live.ts']);
   });
 });
 
@@ -119,5 +143,25 @@ describe('supersedeOwnOrder — guarda §2.4: un SPEI vigente no se cancela veng
     await svc.closingOutsideTx((state) => svc.supersedeOwnOrder(prisma as never, own, state));
     expect(stripe.cancelPaymentIntent).toHaveBeenCalledWith('pi_1');
     expect(prisma.order.updateMany).toHaveBeenCalled();
+  });
+
+  // §SPEI-ANTES V-2 (SA-S3): las dos señales de una transferencia vencida SIN PI en `own` dicen que venció (cambia el error si
+  // Stripe no deja cancelar: `503` y no `409`).
+  describe('vencido sin PI en la lectura de `own` ⇒ la señal de cierre lleva `expiredSpei`', () => {
+    const expired = (createdAt: Date) => order({ paymentExpiresAt: new Date(Date.now() - 1000), stripePaymentIntentId: null, createdAt });
+    const ownOf = (o: SpeiLiveOrder) => ({ order: { ...o, items: [] } as never, heldItemIds: [], heldAlive: false });
+
+    it('recién creado (hay que esperar su PI)', async () => {
+      const o = expired(new Date());
+      const { svc, prisma } = build(o);
+      await expect(svc.supersedeOwnOrder(prisma as never, ownOf(o))).rejects.toMatchObject({ name: 'NeedsPiClose', paymentIntentId: null, expiredSpei: true });
+    });
+
+    it('el PI apareció tras el CAS', async () => {
+      const o = expired(new Date(Date.now() - 600_000));
+      const { svc, prisma } = build(o);
+      prisma.order.findUnique.mockResolvedValueOnce(o).mockResolvedValueOnce({ ...o, stripePaymentIntentId: 'pi_late' });
+      await expect(svc.supersedeOwnOrder(prisma as never, ownOf(o))).rejects.toMatchObject({ name: 'NeedsPiClose', paymentIntentId: 'pi_late', expiredSpei: true });
+    });
   });
 });
