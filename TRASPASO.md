@@ -2161,6 +2161,11 @@ que traer esta rama).
   Borradores nuevos: `scratchpad/pr/body_evidencia_l2.md` (6 [PENDIENTE]) y `body_e2e_med_load.md`.
   CORRIENDO AHORA (3): `qa` EVIDENCIA-MEMORIA (pesado, con freno, desde 12:07), `devops` E2E-MED-LOAD (con freno) y
   `arquitecto` EVIDENCIA-L2 (ligero). Lote D espera máquina.**
+  **· 13:31 UTC del 23: CI de E2E-MED-LOAD `d039c3ae` ROJO por el propio lote: `stripe-webhook-failclosed` (paso
+  `check-secret-defaults.sh`: manifiesto `security/secretos-publicados.sha256` desfasado por los literales del canario);
+  causa leída en el registro y devuelta a `devops` (mensaje encolado, misma pasada). REGLA NUEVA PARA ENCARGOS: lote que
+  añada cadenas con forma de secreto ⇒ correr `./scripts/check-secret-defaults.sh`. CI de los dos contratos subidos
+  (`870a29c3`, `ae00a14c`): en curso; en `lectura2-d` saldrán las 4 de DEP-1 (no trae la 210).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
