@@ -2767,3 +2767,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - **Cola por hueco:** `backend` L3 (pesado, tras `qa` L2 y el diseño de EVF-S6) → compuertas de M5-POR-PAGAR al entregar sus
   constructores → `seguridad-lead` SPEI L1 → `frontend` L5 (ac733493742c67b81, contrato `7e9c676d`) → lote E → `devops` candado.
 - Al dueño se le dijo EVF-S6 en llano. Pregunta de cierre vigente: «¿Ya guardaste «Apagada» en «Precios con evidencia»?»
+- 17:05 UTC: EVF-S6 diseñado DENTRO de L3 (`7d0a6eb8` en `claude/evidencia-l3`, subido): R7 + R3 nuevo + A38/A39 + S5. Encargo del
+  `backend` de L3 (cuando entregue `qa` de L2): medir S1-S5 y además (i) si una fila de VENTA puede tener base `bounty` (si sí, PARAR),
+  (ii) qué pasa si falla la lectura del override en el lector; reusar `isOwnerPriceDecision` (`cost-floor.ts:79-81`); R7 rige
+  también en `off`/`shadow` (el modo vivo): criterio de no regresión para las compuertas.
