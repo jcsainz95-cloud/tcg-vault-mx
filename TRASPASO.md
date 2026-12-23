@@ -2831,3 +2831,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   «Revisiones automáticas» y enviar todo en UN solo PATCH (comparar ignorando el pie). Borrador nuevo de la PR del lote de
   ajustes: `scratchpad/pr/body_ajuste_legado.md` (53 líneas, 8 marcas «AL ABRIR»). El aviso de GitHub de las 18:17 era mi
   propia respuesta al analizador (5036757775): sin acción.
+- 18:57 UTC: PR 214: CI terminado (95 verdes de 103; 8 rojas = solo DEP-1), cuerpo actualizado y enviado; `unstable` hasta que
+  se publique la 210. 210, 211 y 213 siguen `open` y `clean`; `production` = `8151cd05`. Sin más chequeos programados para la 214
+  (quedan los de las 22:15 y 00:10 UTC sobre «Precios con evidencia»). Corriendo (3): `backend` SPEI, `backend` L3, `backend` ajustes.
