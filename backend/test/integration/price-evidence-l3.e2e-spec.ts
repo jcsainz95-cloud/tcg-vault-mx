@@ -859,4 +859,96 @@ describe('E2E — §EVIDENCIA-L3: piezas conservadas, cambio de fórmula y preci
       expect([r.body.listings.map((l) => l.displayPriceCents), r.body.versions.map((v) => v.fromPriceCents), await listed(w.cardId)]).toEqual([[price], [price], [price]]);
     });
   });
+
+  // ───────────────────────────── huecos que dejó la compuerta de seguridad (L3-S-4) ─────────────────────────────
+
+  it('L3-S-4 fórmula vieja: una congelada a la que le pusieron precio fijo (corrida sin llegar) NO sale de su fila recalculada', async () => {
+    const w = await pair();
+    await h.prisma.variantPriceOverride.create({ data: { cardId: w.card.cardId, productType: 'raw', gradeKey: 'raw:NM', finish: 'holofoil', sellOverrideCents: 70_000 } });
+    await setting('stripe_fee_pct', 0.05);
+    const expected = (await live(w.conserved)) as number;
+    expect(expected).not.toBe(P_STRIPE_5);
+    expect([await sale(w.conserved), await charge(w.conserved), await listing(w.conserved), await cart(w.conserved)]).toEqual([expected, expected, expected, expected]);
+  });
+
+  it('L3-S-4 la conservada no pisa la fila que dejó una corrida que empezó DESPUÉS (`computedAt`)', async () => {
+    const w = await pair();
+    await setting('stripe_fee_pct', 0.05);
+    let left: unknown;
+    await runWithWriterInBetween(w.conserved, async () => {
+      left = await h.prisma.listingPrice.update({ where: { inventoryItemId: w.conserved }, data: { computedAt: new Date(Date.now() + 3_600_000), unitPriceCents: 55_555 } });
+    });
+    expect(await row(w.conserved)).toEqual(left);
+  });
+
+  it('L3-S-4 la conservada cuenta en `pricedCount`', async () => {
+    const w = await pair();
+    const r = await run([w.conserved, w.normal]);
+    expect([r.status, r.pricedCount, r.pendingCount]).toEqual(['ok', 2, 0]);
+  });
+
+  it('L3-S-4 el escritor lee la fila de las conservadas dentro de su `tx`', async () => {
+    const w = await pair();
+    const spy = jest.spyOn(lp, 'rowsFor');
+    try {
+      await run([w.conserved]);
+      const dbs = spy.mock.calls.map(([, db]) => (db == null ? 'sin tx' : '$transaction' in db ? 'fuera de tx' : 'tx'));
+      expect(dbs).toEqual(['tx']);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('L3-S-4 el apartado lee el precio fijo por SU `tx`: ve el retiro que esa transacción acaba de hacer', async () => {
+    const w = await unrewritten('sellOverrideCents', 'wins');
+    await skuState(w.cardId, 'blocked');
+    const piece = await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: w.id } });
+    const priced = { id: w.id, folio: piece.folio, language: piece.language, cardProductId: null, listPriceCents: null, gradingCompany: null, gradeValue: null };
+    const undo = new Error('deshacer');
+    let outcome = 'reserved';
+    await expect(
+      h.prisma.$transaction(async (tx) => {
+        await tx.variantPriceOverride.deleteMany({ where: { cardId: w.cardId } });
+        try {
+          await h.app.get(CostFloorService).assertReservable(tx, [priced as never]);
+        } catch (e) {
+          outcome = isCostFloorHeld(e) ? 'cost_floor_held' : String(e);
+        }
+        throw undo; // nada de esto queda escrito
+      }),
+    ).rejects.toBe(undo);
+    expect(outcome).toBe('cost_floor_held');
+  });
+
+  it('L3-S-4 los avisos de la falla llevan clase y código del error, nunca su mensaje', async () => {
+    const boom = Object.assign(new Error('correo@cliente.example'), { code: 'P2021' });
+    const warned = async (arrange: () => jest.SpyInstance, act: () => Promise<unknown>) => {
+      const warn = jest.spyOn(Logger.prototype, 'warn');
+      warn.mockClear();
+      const spy = arrange();
+      try {
+        await act();
+      } finally {
+        spy.mockRestore();
+      }
+      const lines = warn.mock.calls.map(([m]) => String(m));
+      expect(lines.filter((m) => m.includes('correo@cliente'))).toEqual([]);
+      return lines.filter((m) => m.includes('Error P2021')).map((m) => m.split(':').slice(0, 2).join(':'));
+    };
+    const overrides = () => jest.spyOn(pricing, 'getVariantOverridesBatch').mockRejectedValue(boom);
+
+    const c = await pair();
+    await setting('stripe_fee_pct', 0.05);
+    expect((await warned(() => jest.spyOn(lp, 'rowsFor').mockRejectedValue(boom), () => sale(c.conserved)))[0]).toContain('conservadas');
+    for (const [k, v] of Object.entries(DIALS)) await setting(k, v);
+    await pinFormula();
+
+    const w = await askingPiece();
+    expect((await warned(overrides, () => sale(w.id)))[0]).toContain('precio fijo');
+    expect((await warned(overrides, () => page(w.cardId))).join(' | ')).toContain('pricePending');
+
+    const r = await unrewritten('precio a mano', 'wins');
+    await r.retire();
+    expect((await warned(overrides, () => reserve(r.id))).join(' | ')).toContain('reserva rechazada');
+  });
 });
