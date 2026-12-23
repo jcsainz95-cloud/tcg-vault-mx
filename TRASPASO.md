@@ -1570,6 +1570,18 @@ que traer esta rama).
   del panel.
   CORRIENDO AHORA (2 pesados): `seguridad-lead` (ad1f00241752d30a1, desde 09:04) y `qa` de «ventas detalle»; el arquitecto
   de GEMELAS es ligero.**
+  **· 09:21 UTC del 23, GEMELAS, RATIFICACIÓN: `arquitecto` a794049b0d2c19ade (≈35k; reanudable) ratificó los 4 puntos SIN
+  pedir cambio de código. Verificado por mí: anexo 7,991 B de 8,192 (65 líneas; `check-doc-size` rc=0); diff palabra por
+  palabra: SOLO 5 frases añadidas, nada quitado; una línea en DECISIONES; nombres comprobados (`twin-hold.ts:78-80`,
+  `CheckoutView.tsx:98-102`) ⇒ commit MÍO `7801321c`, SUBIDO (remoto `claude/gemelas-invitado` = `7801321c`). QUEDÓ ESCRITO:
+  §2 la vuelta de 3DS borra también las entradas que compartan esos ids; quitadas las cartas de un deck retenido, su
+  paquete sale como hoy, con aviso (NO MEDIDO: lo mide `qa`, va en GI-8); §3 la vista se rehace y vacía la caché de
+  consultas al salir o cambiar la cuenta aun sin ventana; §6 límite aceptado: al salir la cuenta, lo apartado por su
+  pedido pendiente sale del carrito de invitado («ya no está disponible») y se retoma entrando, con «Reanudar pago».
+  GEMELAS = cabeza `7801321c`, código `156edc4d`: LISTA PARA LOS DELTAS de `qa` y `seguridad-lead`, que ESPERAN HUECO (los
+  dos pesados los ocupan las compuertas de «ventas detalle»). En cuanto termine una: lanzar primero el delta de `qa` de
+  GEMELAS y luego el de `seguridad-lead` (agentes NUEVOS; puertos 58000-58999 y 59000-59999; carpetas `qa-gem2` y
+  `sec-gem2`). ⛔ Nadie construye en `gemelas` ni en `lectura2-b` mientras miden.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
