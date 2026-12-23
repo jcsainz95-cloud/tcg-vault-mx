@@ -1310,6 +1310,33 @@ que traer esta rama).
   verde, 360 px, GI-5 en dos pestañas; `/var/tmp/fe2-gemelas-pg`, puertos 56000-56999; una `next build` como mucho). AL
   VOLVER: verificar, subir ⇒ `qa` GEMELAS + `seguridad-lead` GEMELAS (cada una en su hueco, una sola `next build` a la vez).
   PESADOS AHORA (2 de 2): delta de `qa` de PISO (a871ebaf5b223468c, desde 07:15 UTC) + `frontend` GEMELAS (arreglo corto).**
+  **· 07:31 UTC del 23, §PISO-DECKS: DELTA de `qa` (a871ebaf5b223468c, ≈142k; 16 min) sobre `fbbe6e0a`: **APROBADO CON
+  OBSERVACIONES, 0 bloqueantes, 1 MEDIO (PD-Q5)**. STATUS `dbd80ff6` (144 líneas; copia limpia; sección de seguridad
+  intacta; tope y censo rc=0; base y carpeta borradas: medido; SUBIDO: remoto `claude/piso-decks` = `dbd80ff6`). Dicho por
+  él, contra servidor real: PD-13 (también a 29 días; 70 aplica, 69 retiene), PD-14, PD-15 (antes de 14 días 99/99
+  retenidas; después salen con correo; piso en 0 aplica ya), PD-16 (10 ciclos = 1 correo), PD-4, PD-5, PD-6, PD-1 (12/12;
+  cotización = sesión = doble de Stripe) y primer arranque 254/254 solo: CUMPLEN. jest 21/21 + 41/41; mutaciones 2/2 rojas.
+  CAMINO DEL CORREO al pie de la letra: aplica 10/10 y llega «aplicado» 10/10; precios bien; las cartas quedan sin piso lo
+  que se tarde entre los dos guardados (probado 0-15 s) y vuelve en ≤ 0.32 s con 100 cartas. **PD-Q5 MEDIO (backend,
+  2027-01-15; STATUS línea 103; candado e2e «0, sync, 2300 ⇒ el correo no dice apagado»): el «aplicado» llega diciendo «Tu
+  piso de decks está en 0 (apagado)» con el piso ya repuesto, 5/5 con 3-15 s entre guardados y 1/5 sin pausa
+  (`backend/src/modules/decks-meta/decks-floor-mail.ts:49`).** BAJOS (2027-01-31): PD-Q6 (backend; `:33-35`): en cambios
+  acumulados el correo dice «cambiaron mucho de golpe» y cuenta 14-27 de ~250, o 1; PD-Q8 (backend; `:54`): solo español;
+  PD-Q7 (frontend; `DecksFloorSection.tsx:141`): en retención el panel dice «Aplica a 99 cartas de 0 decks» y no menciona la
+  retención. Siguen PD-Q1..Q4. Fechas del correo en día de CDMX (correctas; sin hora); los tres nombres de la ruta del panel
+  existen exactos en `messages/es.json`. CAMBIO NORMAL (21 decks sintéticos, 254 cartas): pausar 1/2/3/5 saca 2.8/5.5/9.4/
+  15 % (mediana), cambiar 2×2 5.5 %; retiene 0/10 en servidor y 0/1000 en modelo; de golpe retiene desde ≈10 decks de 21
+  (65/1000; con 12, 1000/1000). ⚠ ACUMULADO SEMANA A SEMANA (función real, 26 semanas, N=20): 1 deck/semana 0/20; 2/semana
+  18/20 (1.ª en la semana 13; 1.8 retenciones por semestre); 3/semana 20/20 (semana 5; 3.1). Entran solas a los 14 días; no
+  es defecto según contrato, pero EL DUEÑO DEBE SABER QUE HABRÁ CORREOS (ya escrito en `scratchpad/pr/body_piso_decks.md`).
+  NO MEDIDO: navegador (la tienda no cambió), correo real y su HTML, tic horario en reloj, refresco y rotación reales de
+  Limitless, dos instancias, escala de producción, E2E completa.
+  · 07:32 UTC, MI DECISIÓN: PD-Q5 (medio) se arregla antes de publicar (HECHOS:305) y, con él, PD-Q6 SOLO si es cambio de
+  texto (misma función del mismo correo). PD-Q7 y PD-Q8 van a `PISO-BAJOS`. `backend` a5eafe67909db9de2 REANUDADO sobre
+  `dbd80ff6` (propuesta: decir en pasado y condicional que el piso estaba en 0 al aplicar; sin cambiar cuándo se envía; si
+  quiere cambiar CUÁNDO sale el correo, para y va al arquitecto). AL VOLVER: verificar, subir ⇒ micro-delta de `qa` (los dos
+  correos, camino del dueño) y micro-delta de `seguridad-lead` (solo el diff del correo: escapado, sin datos nuevos) ⇒ LISTA.
+  PESADOS AHORA (2 de 2): `frontend` GEMELAS arreglo corto (ada530fd0e702fee1, desde 07:27 UTC) + `backend` PD-Q5.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
