@@ -1989,6 +1989,39 @@ que traer esta rama).
   pagó se queda sin ver su pedido, es hallazgo). FALTA `qa` de SPEI-TTL-24 (cuando se libere un hueco pesado).
   CORRIENDO AHORA: `backend` lote C (af5bde1a13427a99a, pesado), `qa` GEMELAS (aeff35bb8201fa7a0, pesado) y
   `seguridad-lead` SPEI-TTL-24 (tercero, con freno).**
+  **· 11:43 UTC del 23, ⚠️ CAUSA RAÍZ DE LA MEMORIA: NO ES DEL LOTE C, ES UN DEFECTO YA PUBLICADO (`EVIDENCIA-MEMORIA`,
+  fila nueva arriba en PENDIENTES). `backend` (af5bde1a13427a99a, ya ≈333k: NO reanudar más) lo reprodujo con Postgres
+  acotado a 3 GB: `price-evidence.service.ts:941` (`infoFor`) arma `OR: need.map(… cardProduct: { cardId, kind } …)` y
+  Prisma emite un `LEFT JOIN "CardProduct"` por par; 799 joins = sentencia de 250 KB y 2.8 GB en `MessageContext`
+  (planificación; con `PriceEvidence` vacía). Cifras suyas: 100 pares 72 MB, 300 = 491 MB, 500 = 1.4 GB, 600 = 2.0 GB,
+  800 > 3 GB; 1,264 ≈ 9 GB (lo que mató). En su corrida lo dispararon `buscador-carga` (1,264 pares) y
+  `graded-estimate-seed-gem` (864) con el modo en `on` y piezas sin fila de precio (corría con `--runInBand`); las 70
+  suites sobre base recién migrada: 70/70 sin reproducir (pico 138 MB). LEÍDO POR MÍ en `origin/production`
+  (`2c8fa0e1`): `infoFor` (:927-960) sale antes si el modo no es `on`; llamadores `sale-decision.service.ts:233`
+  (dentro de `try`), `price-ingest.service.ts:1318`, `buylist.service.ts:1412` (público; `BUYLIST_QUOTE_BATCH_MAX = 50`
+  en `dto/buylist.dto.ts:42`; `.catch(() => undefined)`), `price-evidence.service.ts:971,992`; autopromoción
+  `promotionCalendar` (:740-768: sin `ownerSet`, sin promoción previa, ayer válida, ≥ 2 días válidos, sin violaciones
+  ⇒ `settings.update({ priceEvidenceMode: 'on' })`); `price_evidence_owner_set` solo se marca si el dueño guarda un
+  modo DISTINTO del vigente (`settings.service.ts:737-748`); modos del panel: «Apagada», «Vigilando (no cambia
+  precios)», «Activa»; botón «Guardar modo». PRODUCCIÓN MEDIDA 11:47 UTC: Umbreon 5,380,298 centavos, referencia
+  7,686,140, `priceBasis` market ⇒ SIGUE SIN ENCENDERSE; salud 200 en 0.26 s. NO MEDIDO: memoria de la base de
+  producción, pares por tanda allí, por qué no se ha encendido sola.
+  LOTE C tras esto: (a)/(b) hechos `b188f041` (4 archivos +50/−5: frase textual en `lectura-mcp.ts` + fixture + pruebas
+  de C-3 y C-5) + STATUS `1e057210` (131 líneas); VERIFICADO (copia limpia; nada fuera; rc=0; temporales borrados) y
+  SUBIDO (remoto `claude/lectura2-c` = `1e057210`). Dicho por él: (b) rojo previo 2/12; las pruebas de (a) y C-5
+  pasan sin código nuevo y se vieron rojas por mutación; `lectura*` + `demand-gaps` e2e 102/102, unit 100/100, `tsc` y
+  eslint 0. (c) SIN CONSTRUIR (pasa por `cardIdsWithSellable` → mismo camino). LOTE C ESPERA al arreglo urgente.
+  · 11:49 UTC, ARREGLO URGENTE LANZADO: copia NUEVA `.claude/worktrees/evidencia-memoria`, rama
+  `claude/evidencia-memoria` creada desde `origin/claude/deps-seguridad` (`4abe4da2` = production + PR 210, para que
+  su CI salga verde; `backend/src/modules/pricing` idéntico a production: medido). `backend` NUEVO (a10a30e2665eda49b,
+  pesado; carpeta `scratchpad/be-evmem`, base `/var/tmp/be-evmem-pg`, puertos 55000-55999): prueba de EQUIVALENCIA
+  (no cambia ningún precio) + prueba de FORMA (1,300 pares sin JOIN por par) en rojo primero; arreglo mínimo en
+  `infoFor` (dos pasos por `IN`, en tandas); tabla de memoria/tiempo antes y después; lista clasificada de los otros
+  11 `OR: x.map(` de `backend/src`; qué pasa hoy cuando `infoFor` falla en cada llamador (no lo cambia). DESPUÉS: `qa`
+  + `seguridad-lead`; PR propia a `production` POR DELANTE DE TODO (decirle al dueño: primero la 210, luego esta);
+  texto en `scratchpad/pr/body_evidencia_memoria.md` (por crear). El lote C y `demanda` van encima.
+  CORRIENDO AHORA (2 pesados): `backend` EVIDENCIA-MEMORIA y `qa` GEMELAS (aeff35bb8201fa7a0); más `seguridad-lead`
+  SPEI-TTL-24 (ac9d68b0ed87c5869, tercero con freno). EN COLA: `qa` SPEI-TTL-24; lote C (c) y sus compuertas.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
