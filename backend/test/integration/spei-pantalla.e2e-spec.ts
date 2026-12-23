@@ -11,6 +11,7 @@ import { SpeiService } from '../../src/modules/payments/spei/spei.service';
 import { PaymentsService } from '../../src/modules/payments/payments.service';
 import { ShippingQuoteService } from '../../src/modules/shipping-quote/shipping-quote.service';
 import { ADDRESS } from './helpers/accessories-b-db';
+import { MAIL_PORT, MailPort } from '../../src/modules/mail/mail.port';
 
 const RUN = `sp${Date.now().toString(36)}`;
 const N = Number(process.env.SPEI_RACE_N ?? 10);
@@ -299,8 +300,8 @@ describe('E2E — §SPEI-PANTALLA: un SPEI vigente no se sustituye', () => {
     expect([after.orders, after.canceled]).toEqual([before.orders, before.canceled]);
   });
 
-  // ------------------------------------------------------------------------------------------------ §2.2 (SP-12) y SP-13
-  describe('§2.2 — corregir datos del invitado', () => {
+  // ------------------------------------------------------------------------------------------------ §2.2 (SP-22, SP-14) y SP-13
+  describe('§2.2 — el invitado NO corrige datos', () => {
     const address = (over: Record<string, unknown> = {}) => ({ ...ADDRESS, ...over });
     const speiGuest = async (extra: Record<string, unknown> = {}) => {
       const em = guestMail();
@@ -308,26 +309,79 @@ describe('E2E — §SPEI-PANTALLA: un SPEI vigente no se sustituye', () => {
       const body = { inventoryItemIds: [a], paymentMethod: 'spei', ...extra };
       const first = await guest(em, body);
       expect(first.status).toBe(201);
-      return { em, a, first, body: { ...body, retryOfCheckoutToken: first.body.checkoutToken }, row: await orderRow(first.body.orderId) };
+      return { em, a, first, body: { ...body, retryOfCheckoutToken: first.body.checkoutToken as string }, row: await orderRow(first.body.orderId) };
     };
     const phoneOf = async (id: string) => ((await orderRow(id)).shippingAddressSnapshot as any).phone as string;
     const succeeded = (pi: string) => h.sendStripeWebhook({ type: 'payment_intent.succeeded', data: { object: h.stripe.rawSpeiPi(pi) } });
 
-    it('con envío por CP: otra cotización al mismo costo ⇒ 200; a otro costo con datos nuevos ⇒ 409; con los datos iguales ⇒ 200', async () => {
+    /** El pedido, sus piezas, su bitácora, sus enlaces y los cobros: nada de esto cambia con un 409. */
+    const footprint = async (orderId: string, itemId: string) => ({
+      order: await orderRow(orderId),
+      item: await h.prisma.inventoryItem.findUniqueOrThrow({ where: { id: itemId } }),
+      audit: await h.prisma.auditLog.count({ where: { entityId: orderId } }),
+      tokens: await h.prisma.orderAccessToken.count({ where: { orderId } }),
+      canceled: h.stripe.canceledIntents.length,
+      created: h.stripe.createdIntents.length,
+      spei: h.stripe.speiCreateCalls.length,
+    });
+    /** El token que viaja en el correo «Transferencia pendiente» (botón «Ver mi pedido»). */
+    const emailedToken = async (act: () => Promise<unknown>) => {
+      const mail = h.app.get<MailPort>(MAIL_PORT);
+      const sent = jest.spyOn(mail, 'send');
+      try {
+        await act();
+        const text = sent.mock.calls.map((c) => c[0].text ?? '').join('\n');
+        return decodeURIComponent(/\/pedido\?token=([^\s]+)/.exec(text)![1]);
+      } finally {
+        sent.mockRestore();
+      }
+    };
+
+    const CHANGES: [string, Record<string, unknown>][] = [
+      ['nombre', { recipientFirstName: 'Persona' }],
+      ['celular', { phone: '5587654321' }],
+      ['calle', { line1: 'Calle Distinta 200' }],
+      ['colonia', { neighborhood: 'Colonia Distinta' }],
+      ['referencia', { references: 'Puerta roja' }],
+      ['CP', { postalCode: '64000' }],
+    ];
+
+    it.each([
+      ['a domicilio', 'ship', 'del correo'],
+      ['a domicilio', 'ship', 'de checkout'],
+      ['para recoger', 'pickup_lak', 'del correo'],
+      ['para recoger', 'pickup_lak', 'de checkout'],
+    ])('SP-22 %s (%s) con el token %s: cambiar nombre, celular, calle, colonia, referencia o CP ⇒ 409 y 0 escrituras; iguales ⇒ 200, misma CLABE', async (_n, fulfillment, kind) => {
+      let g!: Awaited<ReturnType<typeof speiGuest>>;
+      const fromMail = await emailedToken(async () => {
+        g = await speiGuest({ fulfillment });
+      });
+      const body = { ...g.body, retryOfCheckoutToken: kind === 'del correo' ? fromMail : g.body.retryOfCheckoutToken };
+      const before = await footprint(g.row.id, g.a);
+      for (const [name, change] of CHANGES) {
+        const res = await guest(g.em, { ...body, shippingAddress: address(change) });
+        expect([name, code(res)]).toEqual([name, '409:PAYMENT_IN_PROGRESS']);
+        await expect409(res, g.row);
+        expect([name, await footprint(g.row.id, g.a)]).toEqual([name, before]);
+      }
+      const same = await guest(g.em, body);
+      expect([same.status, same.body.reused, same.body.orderId]).toEqual([200, true, g.row.id]);
+      expect(same.body.payment).toEqual(g.first.body.payment);
+      expect((await orderRow(g.row.id)).shippingAddressSnapshot).toEqual(g.row.shippingAddressSnapshot);
+    });
+
+    it('con envío por CP: con los datos iguales, una cotización más cara ⇒ 200 y el importe congelado; con datos nuevos ⇒ 409', async () => {
       await h.prisma.configSetting.create({ data: { key: 'ship_v3_enabled', valueJson: 'on' } });
       let fee = 17_500;
       let n = 0;
       const gate = jest.spyOn(h.app.get(ShippingQuoteService), 'gate').mockImplementation(() => ({ ok: true, feeCents: fee, snapshot: { serviceCode: 'ground', marginCents: 0, quotedAt: new Date(Date.now() + ++n).toISOString() } as never }));
       try {
         const g = await speiGuest();
-        expect((await guest(g.em, g.body)).status).toBe(200); // datos iguales, cotización nueva
-        expect((await guest(g.em, { ...g.body, shippingAddress: address({ phone: '5587654321' }) })).status).toBe(200);
         fee = 19_900;
         const before = await snapshot();
         await expect409(await guest(g.em, { ...g.body, shippingAddress: address({ phone: '5599999999' }) }), g.row);
         expect(await snapshot()).toEqual(before);
-        expect(await phoneOf(g.row.id)).toBe('5587654321');
-        const same = await guest(g.em, { ...g.body, shippingAddress: address({ phone: '5587654321' }) });
+        const same = await guest(g.em, g.body);
         expect([same.status, same.body.breakdown.totalCents]).toEqual([200, g.row.totalCents]);
       } finally {
         gate.mockRestore();
@@ -352,44 +406,42 @@ describe('E2E — §SPEI-PANTALLA: un SPEI vigente no se sustituye', () => {
     };
     const shipmentPhone = async (orderId: string) => ((await h.prisma.shipmentRequest.findFirstOrThrow({ where: { orderId } })).addressSnapshot as any).phone as string;
 
-    it('SP-14: corrección confirmada antes de ganar el pago (el webhook ya había leído el pedido) ⇒ la guía sale con los datos CORREGIDOS', async () => {
-      const g = await speiGuest();
-      const pi = g.row.stripePaymentIntentId as string;
-      // El evento llega como cobrado, pero el doble aún entrega las instrucciones: la corrección alcanza a confirmarse.
-      const paid = { ...h.stripe.rawSpeiPi(pi), status: 'succeeded', amount_received: g.row.totalCents, next_action: null };
-      const fix = await payWithInterleave(
-        () => h.sendStripeWebhook({ type: 'payment_intent.succeeded', data: { object: paid } }),
-        () => guest(g.em, { ...g.body, shippingAddress: address({ phone: '5587654321' }) }),
-      );
-      expect(fix.status).toBe(200);
-      expect([await phoneOf(g.row.id), await shipmentPhone(g.row.id)]).toEqual(['5587654321', '5587654321']);
-    });
-
-    it('SP-14: con el dinero ya en Stripe (instrucciones ilegibles) ⇒ 409 y NADA cambia: pedido y guía con los datos de antes', async () => {
+    it('SP-14: un cambio de datos mientras se liquida el pago ⇒ 409; pedido y guía con los datos de antes', async () => {
       const g = await speiGuest();
       h.stripe.fundSpei(g.row.stripeCustomerId as string, g.row.totalCents);
-      const fix = await payWithInterleave(
+      const change = await payWithInterleave(
         () => succeeded(g.row.stripePaymentIntentId as string),
         () => guest(g.em, { ...g.body, shippingAddress: address({ phone: '5587654321' }) }),
       );
-      expect(code(fix)).toBe('409:PAYMENT_IN_PROGRESS');
+      expect(code(change)).toBe('409:PAYMENT_IN_PROGRESS');
       expect([await phoneOf(g.row.id), await shipmentPhone(g.row.id)]).toEqual([ADDRESS.phone, ADDRESS.phone]);
-      expect(await h.prisma.auditLog.count({ where: { action: 'order.contact_updated', entityId: g.row.id } })).toBe(0);
     });
 
-    it(`§5: corrección ∥ webhook de pago, ${N} veces ⇒ si la corrección dijo 200, el pedido y la guía llevan el dato nuevo; si no, ninguno`, async () => {
+    it('SP-14: con el token y el pedido ya liquidado ⇒ compra nueva; el pedido pagado y su envío, intactos', async () => {
+      const g = await speiGuest();
+      h.stripe.fundSpei(g.row.stripeCustomerId as string, g.row.totalCents);
+      expect((await succeeded(g.row.stripePaymentIntentId as string)).status).toBe(200);
+      const paid = await orderRow(g.row.id);
+      const changed = address({ phone: '5587654321' });
+      expect(code(await guest(g.em, { ...g.body, shippingAddress: changed }))).toBe('409:ITEM_UNAVAILABLE');
+      const next = await guest(g.em, { ...g.body, inventoryItemIds: [await mkItem()], shippingAddress: changed });
+      expect([next.status, next.body.reused, next.body.supersededOrderIds]).toEqual([201, false, []]);
+      expect(next.body.orderId).not.toBe(g.row.id);
+      expect(await orderRow(g.row.id)).toEqual(paid);
+      expect(await shipmentPhone(g.row.id)).toBe(ADDRESS.phone);
+    });
+
+    it(`§5: cambio de datos ∥ webhook de pago, ${N} veces ⇒ nunca 200 sobre ese pedido; pedido y guía con los datos de antes`, async () => {
       const outcomes: string[] = [];
       let ok = 0;
       for (let i = 0; i < N; i++) {
         await h.prisma.order.updateMany({ where: { paymentMethod: 'spei', status: 'pending' }, data: { status: 'failed', failureReason: 'canceled', failedAt: new Date() } });
         const g = await speiGuest();
         h.stripe.fundSpei(g.row.stripeCustomerId as string, g.row.totalCents);
-        const [fix, paid] = await Promise.all([guest(g.em, { ...g.body, shippingAddress: address({ phone: '5587654321' }) }), succeeded(g.row.stripePaymentIntentId as string)]);
-        outcomes.push(`${code(fix)}|${paid.status}`);
-        const shipment = await h.prisma.shipmentRequest.findFirstOrThrow({ where: { orderId: g.row.id } });
-        const phones = [await phoneOf(g.row.id), (shipment.addressSnapshot as any).phone];
-        const expected = fix.status === 200 && fix.body.orderId === g.row.id ? '5587654321' : ADDRESS.phone;
-        if (paid.status === 200 && phones.every((p) => p === expected)) ok++;
+        const [change, paid] = await Promise.all([guest(g.em, { ...g.body, shippingAddress: address({ phone: '5587654321' }) }), succeeded(g.row.stripePaymentIntentId as string)]);
+        outcomes.push(`${code(change)}|${paid.status}`);
+        const phones = [await phoneOf(g.row.id), await shipmentPhone(g.row.id)];
+        if (change.status === 409 && paid.status === 200 && phones.every((p) => p === ADDRESS.phone)) ok++;
       }
       // eslint-disable-next-line no-console
       console.log(`[SPEI-PANTALLA CONTACT RACE] ${ok}/${N} · ${outcomes.join(' · ')}`);
@@ -409,6 +461,46 @@ describe('E2E — §SPEI-PANTALLA: un SPEI vigente no se sustituye', () => {
         expect(code(res)).toBe('409:ITEM_UNAVAILABLE');
       }
       expect((await orderRow(victim.row.id)).shippingAddressSnapshot).toEqual(victim.row.shippingAddressSnapshot);
+    });
+
+    // SP-25: el reclamo de propiedad exige un token VIVO (`resolveRetryClaim`).
+    it.each(['vencido', 'revocado'].flatMap((st) => ['spei', 'card'].map((m) => [st, m] as const)))('SP-25: token %s (pedido %s) no reclama nada ⇒ ITEM_UNAVAILABLE, sin reuso ni sustitución', async (state, method) => {
+      const g = await speiGuest({ paymentMethod: method });
+      await h.prisma.orderAccessToken.updateMany({ where: { orderId: g.row.id }, data: state === 'vencido' ? { expiresAt: new Date(Date.now() - 1000) } : { revokedAt: new Date() } });
+      const before = await footprint(g.row.id, g.a);
+      for (const extra of [{}, { shippingAddress: address({ phone: '5587654321' }) }]) {
+        const res = await guest(g.em, { ...g.body, ...extra });
+        expect(code(res)).toBe('409:ITEM_UNAVAILABLE');
+        expect(JSON.stringify(res.body)).not.toContain(g.row.orderNumber);
+        expect(await footprint(g.row.id, g.a)).toEqual(before);
+      }
+      const q = await h.api('POST', '/checkout/guest/quote', { json: { inventoryItemIds: [g.a], retryOfCheckoutToken: g.body.retryOfCheckoutToken, email: g.em } });
+      expect(q.body.ownReservation ?? null).toBeNull();
+    });
+
+    // SP-25: lo apartado por el SPEI que se queda no cuenta como disponible (se recalcula antes de crear el pedido nuevo).
+    it.each(['cuenta', 'invitado'])('SP-25 %s: paquete de energías con las energías apartadas por el SPEI vigente ⇒ 422 sin existencias, nada se toca', async (who) => {
+      const fire = await fx.acc.setEnergy('fire', { stockQty: 8, unitCostCents: 200 });
+      const deck = await fx.acc.mkDeck({ cards: 2, energies: [{ rawName: 'Basic Fire Energy', quantity: 8 }] });
+      const pieces = [await mkItem(), await mkItem()];
+      const wantsBundle = { inventoryItemIds: pieces, deckPulls: [{ pullToken: fx.acc.token(deck, pieces), withEnergyBundle: true }] };
+      const held = { accessoryLines: [{ accessoryId: fire, quantity: 8 }] };
+      let next: () => Promise<{ status: number; body: any }>;
+      if (who === 'cuenta') {
+        const c = await fx.customer('25');
+        await speiOrder(c, [await mkItem()], held);
+        next = () => card(c, pieces, { deckPulls: wantsBundle.deckPulls });
+      } else {
+        const g = await speiGuest(held);
+        next = () => guest(g.em, { ...wantsBundle, retryOfCheckoutToken: g.body.retryOfCheckoutToken });
+      }
+      const before = await snapshot();
+      const res = await next();
+      expect(code(res)).toBe('422:ENERGY_BUNDLE_INVALID');
+      expect(res.body.error.details).toEqual({ index: 0, deckSlug: deck.slug, reason: 'insufficient_stock' });
+      expect(await snapshot()).toEqual(before);
+      expect(await fx.acc.stockOf(fire)).toEqual({ stockQty: 8, reservedQty: 8 });
+      expect(await itemStatus(pieces)).toEqual(['listed', 'listed']);
     });
 
     it('SP-13: `ownReservation` de la cotización (cuenta e invitado) dice el método de pago', async () => {

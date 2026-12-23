@@ -193,6 +193,11 @@ describe('textos de México (correos)', () => {
     expect(m.html).toContain('646180110400000007');
     expect(m.text).toMatch(/antes del .*2026/);
   });
+  it('SP-27: en el texto plano cada enlace lleva su rótulo (es y en)', () => {
+    const lines = (l: 'es' | 'en') => speiInstructionsTemplate(instr, l).text.split('\n');
+    expect(lines('es')).toEqual(expect.arrayContaining([`Ver mi pedido: ${instr.orderUrl}`, `Instrucciones de Stripe: ${instr.hostedInstructionsUrl}`]));
+    expect(lines('en')).toEqual(expect.arrayContaining([`See my order: ${instr.orderUrl}`, `Stripe instructions: ${instr.hostedInstructionsUrl}`]));
+  });
   describe('SP-21: la fecha límite con hora no deja «..»', () => {
     // Fechas FIJAS (CDMX): 1:12 p.m. y 9:05 a.m. En es-MX la hora ya termina en punto; en en-US no.
     const at = [new Date('2026-03-05T19:12:00Z'), new Date('2026-03-05T15:05:00Z')];

@@ -30,7 +30,7 @@ import { ShipCartInput, shipProfileOf } from '../shipping-quote/ship-profile';
 import { ShippingQuoteRequestDto, shippingQuoteCartDtoOf } from './dto/shipping-quote.dto';
 import { blankToNull } from '../users/address-rules';
 import { GuestQuoteDto, GuestResendLinkDto, GuestSessionDto } from './dto/guest-checkout.dto';
-import { ADDRESS_KEYS, flatContactOf, pickupSnapshotOf, sameGuestContact } from './guest-contact-snapshot';
+import { ADDRESS_KEYS, pickupSnapshotOf, sameGuestContact } from './guest-contact-snapshot';
 import { maskEmail, maskPostalCode, maskRecipientName, normalizeEmail } from './guest-privacy';
 import {
   DAY_MS,
@@ -43,7 +43,7 @@ import {
 import { supportContact } from '../mail/support-contact';
 import { DecksMetaService } from '../decks-meta/decks-meta.service';
 import { sameLooseCart } from './accessory-cart';
-import { speiInProgress, splitLiveSpei } from './spei-live';
+import { splitLiveSpei } from './spei-live';
 import { reserveAccessories } from './accessory-stock';
 import { BoxChoice, boxSnapshotOf } from './box-fit';
 import {
@@ -141,18 +141,6 @@ function sameShipQuote(frozen: unknown, now: { snapshot: unknown } | null): bool
   // Sobre el umbral sin cotización: mismo perfil basta (no hay token que comparar).
   if (f.free === 'threshold' && n.free === 'threshold') return profile(f) === profile(n);
   return f.serviceCode === n.serviceCode && f.marginCents === n.marginCents && f.quotedAt === n.quotedAt && profile(f) === profile(n);
-}
-
-/**
- * §SPEI-PANTALLA §2.2 — a domicilio, corregir datos exige el MISMO CP y el MISMO costo de envío que lo congelado. Con envío gratis
- * (umbral o código, mismo carrito y código) el costo sigue siendo 0; sin cotización por CP el importe del pedido no depende de la
- * dirección.
- */
-export function sameShipTarget(order: Order, sent: object, quote: { feeCents: number } | null): boolean {
-  const cp = (s: unknown) => (flatContactOf(s) as { postalCode?: unknown } | null)?.postalCode;
-  if (cp(order.shippingAddressSnapshot) !== cp(sent)) return false;
-  const frozen = order.shippingQuoteSnapshot as { free?: unknown } | null;
-  return quote === null || !!frozen?.free || quote.feeCents === order.shippingFeeCents;
 }
 
 /**
@@ -588,8 +576,7 @@ export class GuestCheckoutService {
       async (
         tx,
       ): Promise<
-        // `speiBlock`: las instrucciones leídas ANTES de corregir datos (§2.2); la respuesta no las vuelve a pedir.
-        | { kind: 'reused'; order: Order; reservedUntil: Date; part: SessionAccessoryPart | null; speiBlock?: SpeiPaymentBlock }
+        | { kind: 'reused'; order: Order; reservedUntil: Date; part: SessionAccessoryPart | null }
         | {
             kind: 'created';
             order: Order;
@@ -649,10 +636,9 @@ export class GuestCheckoutService {
         // §CONTACTO §3.1: fuera del SPEI vigente, el reuso exige el MISMO nombre, celular, dirección y cotización; si no, se sustituye.
         const isSameCheckout = async (o: OwnReservation) =>
           (await sameCartAndTerms(o)) && sameContact(o) && (pickup || sameShipQuote(o.order.shippingQuoteSnapshot, sq));
-        // 💰 §SPEI-PANTALLA §2.1-2.2: el SPEI vigente conserva importe y cobro. Con los datos iguales basta; si cambian nombre,
-        // celular o dirección, a domicilio exige además el mismo CP y el mismo costo de envío (entonces se corrigen abajo).
-        const isSameLiveCheckout = async (o: OwnReservation) =>
-          (await sameCartAndTerms(o)) && (sameContact(o) || pickup || sameShipTarget(o.order, addressSnapshot, sq));
+        // 💰 §SPEI-PANTALLA §2.1-2.2 (SP-22): el SPEI vigente conserva importe y cobro aunque la cotización cambie. ⛔ El invitado NO
+        // corrige datos (el token viaja en el correo): si cambia nombre, celular o dirección no es «el mismo» ⇒ 409 sin escribir.
+        const isSameLiveCheckout = async (o: OwnReservation) => (await sameCartAndTerms(o)) && sameContact(o);
         // 💰 §SPEI-PANTALLA §2: ANTES del bucle de sustitución — un SPEI vigente se reusa, da 409 (aunque cambien la entrega, el
         // contacto o el código) o queda intacto.
         const spei = await splitLiveSpei(ownAll, {
@@ -664,12 +650,9 @@ export class GuestCheckoutService {
         const own = spei.replaceable;
         const reuse = spei.reuse ?? (own.length === 1 && (await isSameCheckout(own[0])) ? own[0] : null);
         if (reuse) {
-          // §2.2 «Corregir datos»: solo el SPEI vigente llega aquí con datos distintos. ⛔ El pedido ANTES que las piezas: es el
-          // orden de candados del settle (webhook de pago), así la corrección en paralelo no produce un abrazo mortal.
-          const speiBlock = spei.reuse && !sameContact(spei.reuse) ? await this.updateLiveContact(tx, spei.reuse.order, addressSnapshot) : undefined;
           // `renewReservation` renueva piezas y renglones de accesorio (§AC.6 (3)).
           const reservedUntil = await this.orders.renewReservation(tx, reuse.order.id, now);
-          return { kind: 'reused', order: reuse.order, reservedUntil, part, speiBlock };
+          return { kind: 'reused', order: reuse.order, reservedUntil, part };
         }
         // §2.3: lo apartado por un SPEI que se queda NO cuenta como disponible.
         if (own.length < ownAll.length) part = await partWith(own);
@@ -830,7 +813,8 @@ export class GuestCheckoutService {
     let stripe: { paymentIntentId: string; clientSecret: string } | undefined;
     if (speiPrep) {
       if (outcome.kind === 'reused') {
-        speiPayment = outcome.speiBlock ?? (await this.orders.requireSpeiPayment(order));
+        // SP-23: Stripe se lee AQUÍ, con la transacción ya cerrada.
+        speiPayment = await this.orders.requireSpeiPayment(order);
       } else {
         const attached = await this.orders.attachSpeiPaymentIntent({
           orderId: order.id,
@@ -898,25 +882,6 @@ export class GuestCheckoutService {
       // 💰 v1.110 (§DSC.6): `applied` ⇒ la respuesta de hoy + `discount`; sin código, ni el campo (I-1).
       ...(discount ? { discount } : {}),
     };
-  }
-
-  /**
-   * 💰 §SPEI-PANTALLA §2.2 — corrige nombre, celular y dirección de un pedido que espera transferencia, sin tocar cobro, importe ni
-   * plazo. Escritura condicionada a `pending`: si el pago (o el barrido) lo movió entretanto ⇒ `409`, y no se cambia nada.
-   * SP-14: ANTES de escribir se leen las instrucciones que la respuesta tiene que llevar. Si ya no se leen (el dinero llegó a
-   * Stripe y el webhook aún no liquida, o Stripe no contesta) ⇒ el mismo `409`: ⛔ nunca escribir y luego responder error.
-   * La auditoría NO guarda valores (datos personales).
-   */
-  private async updateLiveContact(tx: Prisma.TransactionClient, order: Order, addressSnapshot: object): Promise<SpeiPaymentBlock> {
-    const block = await this.orders.speiPaymentOf(order);
-    if (!block) throw speiInProgress(order);
-    const { count } = await tx.order.updateMany({
-      where: { id: order.id, status: 'pending' },
-      data: { shippingAddressSnapshot: addressSnapshot as Prisma.InputJsonValue },
-    });
-    if (count !== 1) throw speiInProgress(order);
-    await tx.auditLog.create({ data: { actorUserId: null, actorRole: null, action: 'order.contact_updated', entityType: 'Order', entityId: order.id } });
-    return block;
   }
 
   /**

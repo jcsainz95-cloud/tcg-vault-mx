@@ -94,7 +94,16 @@ function instructionsBlocks(p: SpeiInstructionsMailParams, l: Locale): { blocks:
       ...(p.hostedInstructionsUrl ? [ctaRows(p.hostedInstructionsUrl, es ? 'VER INSTRUCCIONES DE STRIPE' : 'SEE STRIPE INSTRUCTIONS', 'ink'), spacerRow(16)] : []),
       ctaRows(p.orderUrl, es ? 'VER MI PEDIDO' : 'SEE MY ORDER', 'ink'),
     ],
-    text: [note, '', ...lines, ...(pickupNote ? ['', pickupNote] : []), ...(p.hostedInstructionsUrl ? ['', p.hostedInstructionsUrl] : []), '', p.orderUrl],
+    // SP-27: en texto plano cada enlace lleva su rótulo.
+    text: [
+      note,
+      '',
+      ...lines,
+      ...(pickupNote ? ['', pickupNote] : []),
+      ...(p.hostedInstructionsUrl ? ['', `${es ? 'Instrucciones de Stripe' : 'Stripe instructions'}: ${p.hostedInstructionsUrl}`] : []),
+      '',
+      `${es ? 'Ver mi pedido' : 'See my order'}: ${p.orderUrl}`,
+    ],
   };
 }
 

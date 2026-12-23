@@ -329,16 +329,12 @@ describe('E2E — §CONTACTO: recoger en persona con nombre, celular y direcció
       expect((await orderRow(next.body.orderId)).shippingAddressSnapshot).toMatchObject({ recipientName: NAME, phone: PHONE });
     });
 
-    // §SPEI-PANTALLA SP-12: el SPEI vigente no se sustituye; nombre, celular y dirección se corrigen EN el pedido.
-    describe('SP-12 — SPEI vigente: corregir datos', () => {
+    // §SPEI-PANTALLA SP-22: el SPEI vigente no se sustituye y el invitado NO corrige datos (el token viaja en el correo).
+    describe('SP-22 — SPEI vigente: no se corrigen datos', () => {
       // El tope de SPEI pendientes por IP (3) no es lo que se mide aquí.
       beforeEach(async () => {
         await h.prisma.order.updateMany({ where: { paymentMethod: 'spei', status: 'pending', guestEmail: { contains: RUN } }, data: { status: 'failed', failureReason: 'canceled', failedAt: new Date() } });
       });
-      const flatOf = (o: { shippingAddressSnapshot: unknown }) => {
-        const snap = o.shippingAddressSnapshot as any;
-        return { ...(snap.address ?? snap), recipientName: snap.recipientName, phone: snap.phone };
-      };
       const speiFirst = async (fulfillment: string) => {
         const body = { inventoryItemIds: [await mkItem()], email: email(), fulfillment, shippingAddress: ADDRESS, paymentMethod: 'spei' };
         const first = await session(body);
@@ -346,21 +342,13 @@ describe('E2E — §CONTACTO: recoger en persona con nombre, celular y direcció
         return { body: { ...body, retryOfCheckoutToken: first.body.checkoutToken }, first, row: await orderRow(first.body.orderId) };
       };
 
-      it.each(['ship', 'pickup_lak'].flatMap((f) => changes.map(([n, c]) => [f, n, c] as const)))('%s, %s ⇒ 200 reused: mismo cobro sin cancelar, importe y plazo iguales, datos nuevos y auditoría sin valores', async (fulfillment, _n, change) => {
+      it.each(['ship', 'pickup_lak'].flatMap((f) => changes.map(([n, c]) => [f, n, c] as const)))('%s, %s ⇒ 409: datos, cobro, importe y plazo iguales, sin bitácora', async (fulfillment, _n, change) => {
         const { body, row } = await speiFirst(fulfillment);
         const next = await session({ ...body, shippingAddress: { ...ADDRESS, ...change } });
-        expect([next.status, next.body.reused, next.body.orderId]).toEqual([200, true, row.id]);
-        const after = await orderRow(row.id);
-        expect([after.status, after.stripePaymentIntentId, after.totalCents, after.paymentExpiresAt]).toEqual(['pending', row.stripePaymentIntentId, row.totalCents, row.paymentExpiresAt]);
+        expect([next.status, next.body.error?.code, next.body.error?.details?.orderId]).toEqual([409, 'PAYMENT_IN_PROGRESS', row.id]);
+        expect(await orderRow(row.id)).toEqual(row);
         expect(h.stripe.canceledIntents).not.toContain(row.stripePaymentIntentId);
-        const flat = flatOf(after);
-        if ('phone' in change) expect(flat.phone).toBe(change.phone);
-        if ('recipientFirstName' in change) expect(flat.recipientName).toBe(`Persona ${ADDRESS.recipientLastName}`);
-        if ('line1' in change) expect(flat.line1).toBe(change.line1);
-        if ('references' in change) expect(flat.references).toBe(change.references);
-        const audit = await h.prisma.auditLog.findMany({ where: { action: 'order.contact_updated', entityId: row.id } });
-        expect(audit).toHaveLength(1);
-        expect([audit[0].before, audit[0].after]).toEqual([null, null]);
+        expect(await h.prisma.auditLog.count({ where: { action: 'order.contact_updated', entityId: row.id } })).toBe(0);
       });
 
       it('otro CP, otra entrega u otro código ⇒ 409 y los datos intactos', async () => {
