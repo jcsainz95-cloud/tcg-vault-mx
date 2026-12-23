@@ -95,7 +95,7 @@ function baseRow(over: Row = {}): Row {
  * pre-check lo tape. Las lecturas posteriores (`fresh` y el backstop del `!paid`) ven el estado
  * nuevo, como en una carrera real.
  */
-function harness(row: Row, opts: { staleFirstRead?: Row } = {}) {
+function harness(row: Row, opts: { staleFirstRead?: Row; linesTotalCents?: number | null } = {}) {
   const state: Row = { ...row };
   const writes: { where: Row; data: Row }[] = [];
   let reads = 0;
@@ -117,7 +117,9 @@ function harness(row: Row, opts: { staleFirstRead?: Row } = {}) {
     sellRequestItem: {
       updateMany: jest.fn(async () => ({ count: 0 })),
       findMany: jest.fn(async () => []),
-      aggregate: aggregateOfApprovedLines(() => state.approvedTotalCents),
+      aggregate: aggregateOfApprovedLines(() =>
+        'linesTotalCents' in opts ? opts.linesTotalCents : state.approvedTotalCents,
+      ),
     },
     kycProfile: { findUnique: jest.fn(async () => null) },
   };
@@ -163,7 +165,8 @@ describe('⚠️⚠️ B1 — la ventana B-2 con el aprobado en `null`: `BL-45` 
   const carrera = () =>
     harness(
       baseRow({ approvedTotalCents: null, offerGrossCents: 90_000, offerShippingFeeCents: 18_000 }),
-      { staleFirstRead: { approvedTotalCents: 40_000 } },
+      // §AJUSTE-LEGADO §3: las líneas se suman ANTES del rechazo (40000) y la fila ya está en `null`.
+      { staleFirstRead: { approvedTotalCents: 40_000 }, linesTotalCents: 40_000 },
     );
 
   it('B1 · LA VENTANA: el aprobado se vuelve `null` entre el pre-check y la escritura ⇒ NO SALE UN PESO', async () => {
@@ -201,6 +204,17 @@ describe('⚠️⚠️ B1 — la ventana B-2 con el aprobado en `null`: `BL-45` 
     expect(matchesWhere(h.state, sinVa(w))).toBe(true);
   });
 
+  it('§AJUSTE-LEGADO regla 0: `aggregate` en `null` (ninguna línea cuenta) ⇒ 422, sin `updateMany`', async () => {
+    const h = harness(baseRow(), { linesTotalCents: null });
+    const err = await h.svc.paySpei('sr-1', 'SPEI-SIN-LINEAS', 'admin').catch((e) => e);
+
+    expect(err).toBeInstanceOf(BusinessException);
+    expect((err as BusinessException).getStatus()).toBe(422);
+    expect((err as any).code).toBe('VALIDATION_ERROR');
+    expect(h.prisma.sellRequest.updateMany).not.toHaveBeenCalled();
+    expect(h.state.status).toBe('verificacion');
+  });
+
   it('⛔ ninguna clave plana del `where` compuesto pisa una de un fragmento (la regla de B1)', async () => {
     // La causa raíz no fue «faltó un término»: fue **componer con spread**. Un spread no avisa
     // cuando lo pisan; un `AND` no puede pisar. Esta regla es general y no depende de qué términos
@@ -229,7 +243,7 @@ describe('§M5-V.8 assert 9 — la paridad, pero sobre el `where` COMPUESTO (no 
     // volvería verde con la guarda ausente. *El barrido tiene que mirar el eje sin máscara.*
     const h = harness(
       baseRow({ approvedTotalCents: null }),
-      { staleFirstRead: { approvedTotalCents: 40_000 } },
+      { staleFirstRead: { approvedTotalCents: 40_000 }, linesTotalCents: 40_000 },
     );
     await h.svc.paySpei('sr-1', 'SPEI-ASSERT9', 'admin').catch(() => undefined);
     const w = statusWrite(h.writes)!.where;
