@@ -1353,6 +1353,13 @@ que traer esta rama).
   LISTA ⇒ terminar `scratchpad/pr/body_piso_decks.md` (sección de calidad y la frase de seguridad «en la versión final»).
   PESADOS AHORA (2 de 2): `frontend` GEMELAS arreglo corto (ada530fd0e702fee1, desde 07:27 UTC) + micro-delta de `qa` de
   PISO; el de seguridad es ligero.**
+  **· 07:35 UTC del 23, §PISO-DECKS: micro-delta de `seguridad-lead` (a8531a09e43863567, ≈127k) sobre `e4a84d91`: EXTIENDE SU
+  VEREDICTO: **SEGURIDAD APROBADO (0 críticos/altos/medios; aparte DEP-1), CALIDAD APROBADO CON OBSERVACIONES**. STATUS
+  `99c8ff92` (144 líneas; encabezado de su sección ya dice `e4a84d91`; carpeta temporal borrada: medido; SUBIDO: remoto
+  `claude/piso-decks` = `99c8ff92`). Dicho por él: el diff es solo texto del correo (dos frases + pruebas), sin rama, dato ni
+  destinatario nuevo, escapado intacto, sin datos nuevos de clientes ni de la tienda; las frases son fijas y no inducen a
+  dejar el piso en 0; unit `test/piso-decks.spec.ts` 22/22. NO MEDIDO por él: la e2e nueva ni el envío real. FALTA SOLO el
+  micro-delta de `qa` (a871ebaf5b223468c, en curso; al volver, su commit de STATUS va ENCIMA de `99c8ff92`: verificar y subir).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
