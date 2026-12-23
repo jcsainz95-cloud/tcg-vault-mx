@@ -2269,6 +2269,14 @@ que traer esta rama).
   211 no está publicada y el dueño no escribió, UNA notificación recordando «Apagada» + «Guardar modo» antes de las 6 pm)
   y `trig_01X2rKqjVHvp6ZohixarzZGW` (00:10 UTC del 24 = 6:10 pm CDMX: medir si se activó). Cancelarlos con
   `delete_trigger` si el dueño publica 210 + 211 + EVIDENCIA-L2 o dice que ya guardó el modo a mano.**
+  **· 14:40 UTC del 23, ⭐ EVIDENCIA-L2 CONSTRUIDO (`2bed4d69` → STATUS `d21508a1` → unión de `3fb1140f` = `3558e4aa`;
+  verificado; sin subir). Un punto abierto (el escritor no deja `warn` con la transacción abortada) está con el
+  `arquitecto` a2759098f1e704f8b; al volver: commit, UN push, `qa` ∥ `seguridad-lead` de L2. ⚠ TERCER DEFECTO, YA
+  MEDIDO (`EVIDENCIA-FORMULA-CONGELADAS`): con modo activo y una pieza congelada, tras un cambio de constantes el
+  recálculo nunca termina y la tienda queda en precio en vivo (pieza con fila 40,000 exhibida a 22,400) ⇒ LOTE APARTE
+  EVIDENCIA-L3 (copia nueva desde la cabeza de L2; `arquitecto` primero). CONSEJO AL DUEÑO CAMBIA: publicar 210+211 NO
+  basta; HOY, antes de las 6 pm, «Apagada» + «Guardar modo» (guardar el mismo valor no cuenta: `settings.service.ts:
+  737-748`); luego, si quiere el reporte, «Vigilando» + «Guardar modo». Recordatorio de las 22:15 UTC ya ajustado a eso.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
