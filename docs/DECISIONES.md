@@ -1235,3 +1235,8 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Descartado:** suponer que el modo nunca estuvo activo (se enciende solo, HECHOS:620); recalcular todo lo congelado (cambia montos ya prometidos); backfill o columna nueva (no hace falta); marcar en todo modo (lo congelado en `shadow` se pagaría sin ancla al activar).
 - **Residual (EVF-S2), defecto a confirmar por el dueño:** sin poder comprobar precios, el precio a mano se ofrece aunque la carta tenga bounty.
 
+## §EVIDENCIA-L5 · La falla de evidencia se ve en el panel (2026-12-23; contrato `API_CONTRACT_EVIDENCIA_L5.md`; sin migración)
+- **Elegido:** el selector lee el modo de los ajustes (lo que el `PUT` escribe) y ya no depende del informe; un `health` aparte, solo dueño, alimenta el aviso de Inicio (`AdminDashboard.tsx`) y de la sección (prueba de lectura de ahora más la alarma PE-21 de 24 h).
+- **Descartado:** `status` degradado con `200` (cifras en cero mentirían y con `null` cambia su tipo); deducir la falla de cualquier `500` (culparía a la evidencia de una falla de red); apagar la comprobación sola al fallar (contradice «compra cerrada» de L2); correo (L2, pregunta 3: No).
+- **Límite aceptado:** el dueño se entera al abrir el panel.
+

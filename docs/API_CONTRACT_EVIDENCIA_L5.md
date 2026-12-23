@@ -1,0 +1,45 @@
+# §EVIDENCIA-L5 · La falla de evidencia se ve en el panel (amplía PE-15, PE-21; QA-EF3)
+
+**Sin migración.** qa + seguridad-lead. Fuera: piezas congeladas (L3), compra (L4), reprecio durante la falla (L2), correo. `S/` = `frontend/src/app/[locale]/(admin)/admin/m10/sections/PriceEvidenceSection.tsx`.
+
+## Contrato HTTP (nuevo; `status` y `PUT /admin/settings` no cambian)
+`GET /admin/pricing/evidence/health`, solo dueño (igual que `status`; otro ⇒ 403). `200 { readFailure: null | { now: boolean, recordedAt: string | null } }`. No escribe nada.
+
+## Reglas
+1. **backend.** Modo distinto de `on`: `null`, sin leer evidencia ni bitácora. En `on`: `now` = lanza `priceEvidence.findFirst()` (todas las columnas); `recordedAt` = `createdAt` más nuevo, de las últimas 24 h, con `action='pricing.evidence_alarm'` **y** `entityId` que empieza con `unreadable:` (otras alarmas comparten la acción, `price-evidence.service.ts:801`). Sin ninguna de las dos: `null`. Si falla la bitácora: `recordedAt: null`, nunca `500`.
+2. **frontend.** Selector y «Guardar modo» salen del `QueryState` de `status` (`S/:125`). El modo vigente y lo que decide `onSaveMode` vienen de `GET /admin/settings` (consulta `['admin-settings']`). Sin ese dato: error con reintento, nunca un modo supuesto. Informe y política siguen como hoy.
+3. Salir a `off`/`shadow` funciona sin `status`. Pasar a `on` sin `status` sigue bloqueado (`enable.countError`).
+4. **Aviso** (solo dueño, si `readFailure` no es `null`): arriba de Inicio (`AdminDashboard.tsx`), con enlace a `/admin/m10#precios-evidencia`, y arriba de la sección, sin enlace. Consulta al abrir y cada 5 min; clave bajo `PRICE_EVIDENCE_KEY` (guardar la refresca). Sin botón de cerrar. Si `health` falla, no se pinta.
+5. Se quita solo: modo distinto de `on`, o `now=false` sin registro en 24 h.
+
+## Textos (`admin.m10.priceEvidence.failure.*`)
+`now=true`:
+- es: **La tienda no puede comprobar los precios ahora.** Mientras dure, no ofrece precio de compra en cartas sueltas (salvo tu precio de compra a mano) y los bounties quedan en pausa. La venta sigue con el último precio guardado. Se reanuda sola al arreglarse. Si la apagas, los precios se calculan como antes, sin revisar ventas, y no se vuelve a encender sola.
+- en: **The store can't check prices right now.** While this lasts, no buy price is offered on single cards (except your manual buy price) and bounties are paused. Sales continue at the last saved price. It resumes on its own once fixed. If you turn it off, prices are calculated as before, without checking sales, and it won't turn back on by itself.
+
+`now=false`:
+- es: **Hubo una falla al comprobar precios.** Registrada: {when}. La prueba de ahora sí funcionó. Mientras duró, la compra de cartas sueltas quedó sin precio (salvo el tuyo a mano), los bounties en pausa y la venta con el último precio guardado.
+- en: **There was a problem checking prices.** Recorded: {when}. The check just now worked. While it lasted, single cards had no buy price (except your manual one), bounties were paused and sales used the last saved price.
+
+Enlace: «Ver y cambiar el modo» / «View and change mode».
+
+## Aceptación (mutación ⇒ rojo; «romper» = `PriceEvidence` ilegible)
+1. Romper en `on`: `health` 200 con `now=true`. Rojo: quitar el `try` de la prueba.
+2. `off`/`shadow`, roto y con registro: `null`, sin aviso. Rojo: quitar el retorno por modo.
+3. Reparado con registro de hace 1 h: `now=false` con fecha; de hace 25 h, o solo una alarma de otro motivo: `null`. Rojo: quitar el filtro de 24 h o el de `unreadable:`.
+4. `health` con otra `super_admin`: 403. Rojo: quitar `isOwnerAccount`.
+5. Con `status` en 500 y ajustes en `on`: «Activa» marcada; elegir «Apagada», confirmar y guardar manda `priceEvidenceMode:'off'`; el aviso desaparece sin recargar. Rojo: devolver el selector al `QueryState`.
+6. Ajustes `off` y `status` mockeado en `on`: marca «Apagada». Rojo: leer `s.mode`.
+7. Aviso en Inicio y sección con cada variante; una cuenta no dueña no lo pide. Rojo: no montar uno, o quitar `isOwner`.
+8. Con el reloj, desaparece a los 5 min de que `health` dé `null`. Rojo: quitar `refetchInterval`.
+9. Playwright es y en, a 390 px y 1280 px: aviso entero, sin scroll horizontal, «Guardar modo» pulsable. Rojo: `whitespace-nowrap` en el cuerpo, o falta una clave `en`.
+
+## AUTO y reversa
+Lo disparan el panel y la señal PE-21; vale para cualquier set. Límite: el dueño lo ve al abrir el panel. Reversa: revertir el commit; no quedan datos.
+
+## Pregunta al dueño (rige el valor por defecto)
+¿Si la apagas durante una falla, quieres que se vuelva a encender sola al arreglarse? **No**: la enciendes tú (hacerlo solo sería otro lote).
+
+## Supuestos a medir antes de construir (si uno falla, PARAR)
+(a) Roto, `GET /admin/settings` responde 200. (b) La rotura de QA-EF3 hace lanzar `findFirst()`. (c) Con esa rotura, una cotización deja la fila `unreadable:`. (d) El enlace con `#` cae en la sección.
+**No se puede saber:** cuánto duró la falla (un registro por día).
