@@ -2195,6 +2195,13 @@ que traer esta rama).
   13:38 UTC: PR 211 5 verdes / 4 en curso / 35 en cola, 0 rojas; `evidencia-l2` (contrato) 42 verdes, 5 en curso, 0 rojas;
   `lectura2-d` (contrato) las 4 rojas de DEP-1 esperadas (`npm-audit`, `sast-ok`, `trivy-fs`, `trivy-image`); `e2e-med-load`
   sus 2 rojas de causa conocida. Carga 4.9 con los cuatro agentes.**
+  **· 13:42 UTC del 23: lote D panel LISTO (`a0bafaab` → `5a0c590c` → `cdb22591`, sin push; detalle en la fila
+  `LECTURA-2-BF`); `body_lectura2_d.md` con 6 «PENDIENTE» (medido). COPIA NUEVA `.claude/worktrees/lectura2-e` (rama
+  `claude/lectura2-e` desde `ae00a14c`, sin subir) con `arquitecto` a4c67f24534de9cc8 diseñando el lote E `alertas`.
+  LECCIÓN: nombrar las cosas en los encargos con el nombre de pantalla MEDIDO («Solicitudes de venta», no «solicitudes de
+  compra»).
+  CORRIENDO AHORA (4): `backend` EVIDENCIA-L2 (pesado, prioridad), `backend` lote D (pesado), `devops` E2E-MED-LOAD (con
+  freno) y `arquitecto` lote E (ligero).**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
