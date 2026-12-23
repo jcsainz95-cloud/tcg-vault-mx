@@ -3,8 +3,8 @@
 Anexo de `API_CONTRACT_LAK_SPEI.md` §B (reglas 3, 6, 9, 14). Fuentes: HECHOS 2026-12-13: «déjalo en 24 horas, lo de la devolución si pagan de más quítalo, solo márcamelo»; y última fila de `HECHOS.md` (6a1f276d): **en SPEI ninguna devolución es automática** (amplía la anterior a todos los casos). Dinero en centavos MXN. Gates: qa + seguridad-lead (payments). Todo cambio de `schema.prisma` pasa por el arquitecto; la migración es **aditiva**.
 
 ## 1. Apartado de 24 h
-- `spei_reservation_ttl_hours`: default **24** (rango 24–168 sin cambio). Semilla `settings.constants.ts:792` y fallback `?? 72` de `guest-checkout.service.ts:448` pasan a 24. Los pedidos ya creados conservan su `paymentExpiresAt`.
-- **Paso de datos único** en una migración (idempotente): fila con `valueJson = 72` **y `updatedBy IS NULL`** (= sembrada, nadie la guardó a mano; un PUT escribe el actor, `settings.service.ts:729`) ⇒ 24; cualquier otro valor, o con actor, se respeta. Deja `auditLog` `settings.spei_ttl_migrated` y reporta en STATUS cuántas filas tocó.
+- `spei_reservation_ttl_hours`: default **24** (rango 24–168 sin cambio), en la semilla y en el respaldo de la regla pública. Los pedidos ya creados conservan su `paymentExpiresAt`.
+- **Paso de datos único** en una migración (idempotente): fila con `valueJson = 72` y **`updatedBy` nulo o `'seed'`** (sembrada: `prisma/seed.ts:47` escribe `'seed'`; un PUT escribe el id uuid del usuario, `settings.service.ts:731-732`) ⇒ 24. Otro valor o autor se respeta (el panel no tiene este campo). Deja `auditLog` `settings.spei_ttl_migrated`; STATUS dice cuántas filas tocó. Tras publicar: `GET /api/v1/checkout/shipping-rule` ⇒ `speiTtlHours: 24`; si no, el equipo lo corrige.
 - Recordatorio de 24 h (regla 7): solo si `paymentExpiresAt − createdAt > 24 h`; con TTL 24 coincidiría con el correo «Transferencia pendiente» y se omite. El de 6 h sí sale.
 
 ## 2. Regla 14 — Saldo a favor del cliente (reglas 9 y 3)
@@ -40,7 +40,7 @@ Anexo de `API_CONTRACT_LAK_SPEI.md` §B (reglas 3, 6, 9, 14). Fuentes: HECHOS 20
 
 ## 5. Criterios (continúan SPEI-1…22 de `API_CONTRACT_LAK_SPEI.md`)
 - SPEI-12 (enmendado) y SPEI-6 (24 h) viven en el anexo LAK_SPEI.
-- SPEI-23 `spei_reservation_ttl_hours` nace en 24; la migración pone 24 solo si vale 72 con `updatedBy` nulo, es idempotente (2.ª corrida: 0 filas) y respeta cualquier otro valor.
+- SPEI-23 `spei_reservation_ttl_hours` nace en 24; la migración pone 24 solo si vale 72 con `updatedBy` nulo o `'seed'`, es idempotente (2.ª corrida: 0 filas), respeta otro valor u otro autor y sin fila no crea nada.
 - SPEI-24 Con TTL 24 h no sale recordatorio de 24 h; el de 6 h sí, 1 vez.
 - SPEI-25 (enmendado 6a1f276d) Clasificación: saldo > 0 ⇒ `SpeiExcess open` con `reason` correcto (`excess` con `paidAt`; `partial_expired`; `late`; `orphan`) y **0** `SpeiBalanceReturn` nuevas ni llamadas de devolución; PI abierto ⇒ nada; PI `succeeded` sin pedido pagado ⇒ paga y luego marca como `excess`.
 - SPEI-26 N eventos paralelos o repetidos sobre un excedente ⇒ **1** fila abierta (monto = saldo leído en el candado), 1 correo al dueño.
