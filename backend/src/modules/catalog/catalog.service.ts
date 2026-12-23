@@ -1775,10 +1775,10 @@ export class CatalogService {
    * Solo catálogo: no toca inventario ni precio. La igualdad por nombre normalizado y las guardas las decide `decks-meta`
    * (función pura) sobre estas filas.
    */
-  async findCardsByNames(names: string[]) {
+  async findCardsByNames(names: string[], db: Prisma.TransactionClient = this.prisma) {
     const uniq = [...new Set(names)].filter((n) => !!n);
     if (uniq.length === 0) return [];
-    return this.prisma.card.findMany({
+    return db.card.findMany({
       where: { name: { in: uniq }, supertype: { in: ['Trainer', 'Energy'] } },
       select: {
         id: true,

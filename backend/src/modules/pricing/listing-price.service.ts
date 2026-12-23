@@ -42,6 +42,7 @@ import {
   SaleItem,
 } from './sale-decision.service';
 import { applyCostFloor, COST_FLOOR_OFF, CostFloorContext, CostFloorHeldException, isCostFloorHeld, isMarketDecision, isOwnerPriceDecision, skuKeyOfItem } from './cost-floor';
+import { applyDecksFloor, DECKS_FLOOR_OFF, DecksFloorContext } from './decks-floor';
 import { CostFloorService } from './cost-floor.service';
 import { registerStockChangeSink } from './stock-change';
 
@@ -205,6 +206,11 @@ export function applyCostFloorToSale(s: PieceSale, item: SaleItem, ctx: CostFloo
   }
 }
 
+/** §PISO-DECKS — el piso de decks sobre una venta ya decidida, SIEMPRE después del freno de costo. */
+export function applyDecksFloorToSale(s: PieceSale, item: SaleItem, ctx: DecksFloorContext, dials: IvaDials): PieceSale {
+  return s.kind === 'priced' ? { ...s, decision: applyDecksFloor(s.decision, item, ctx, dials) } : s;
+}
+
 /** Las piezas con PRECIO DEL DUEÑO (pieza, override, bounty) de un lote ya decidido CRUDO (sin freno): su `Po` y su fuente. Las `reserved` no entran (A5). */
 export function ownerEntriesOf(items: readonly SaleItem[], sales: ReadonlyMap<string, PieceSale>): { pieceId: string; skuKey: string; source: 'piece' | 'override' | 'bounty'; po: number }[] {
   const out: { pieceId: string; skuKey: string; source: 'piece' | 'override' | 'bounty'; po: number }[] = [];
@@ -221,6 +227,11 @@ export function ownerEntriesOf(items: readonly SaleItem[], sales: ReadonlyMap<st
 /** El contexto del freno de estas piezas; un decisor sin la capacidad (dobles unitarios) ⇒ apagado. Función suelta: los unitarios prestan los métodos con `.call`. */
 async function costFloorCtxOf(decider: SaleDecisionService | undefined, items: readonly SaleItem[]): Promise<CostFloorContext> {
   return decider?.costFloorContextFor ? decider.costFloorContextFor(items) : COST_FLOOR_OFF;
+}
+
+/** Como `costFloorCtxOf`, para el piso de decks (dobles sin la capacidad ⇒ apagado). */
+async function decksFloorCtxOf(decider: SaleDecisionService | undefined): Promise<DecksFloorContext> {
+  return decider?.decksFloorContext ? decider.decksFloorContext() : DECKS_FLOOR_OFF;
 }
 
 /** ⭐ M8 (B-1): lo que `prepareCostFloorEval` lee ANTES de abrir la tx de `publish` (mercado por SKU y piezas con precio del dueño). */
@@ -746,7 +757,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
           for (const [id, sv] of sales) {
             const it = byId.get(id)!;
             const pm = sv.kind === 'priced' ? await this.decider.releasedOwnerPm(sv.decision, it, cfCtx, dials, { ...batch, costFloor: COST_FLOOR_OFF }) : null;
-            next.set(id, applyCostFloorToSale(sv, it, cfCtx, dials, pm));
+            next.set(id, applyDecksFloorToSale(applyCostFloorToSale(sv, it, cfCtx, dials, pm), it, batch.decksFloor ?? DECKS_FLOOR_OFF, dials));
           }
           sales = next;
         }
@@ -936,6 +947,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     // 💰 v1.116.5: solo la fila VIGENTE (una de otra versión o grado = sin fila ⇒ vivo + `missing_row`).
     const cf = await costFloorCtxOf(this?.decider, items);
     const rows = await this.currentRowsFor(items, cf);
+    const decks = await decksFloorCtxOf(this?.decider);
     const out = new Map<string, PieceSale>();
     const missing: SaleItem[] = [];
     for (const item of items) {
@@ -944,7 +956,8 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       else if (row.status === 'pending') out.set(item.id, { kind: 'pending', reference: referenceOfRow(row) });
       else if (row.status === 'held') out.set(item.id, { kind: 'held', reference: referenceOfRow(row) });
       // La fila también pasa por el freno: una fila vieja (de antes de que el SKU se frenara) JAMÁS se ofrece a mercado (PC-6b).
-      else out.set(item.id, applyCostFloorToSale({ kind: 'priced', decision: decisionOfRow(row, item), from: 'row', reference: referenceOfRow(row) }, item, cf, dials));
+      // §PISO-DECKS: y por el piso de decks, así subir el dial o entrar a un deck rige al leer, sin esperar la corrida.
+      else out.set(item.id, applyDecksFloorToSale(applyCostFloorToSale({ kind: 'priced', decision: decisionOfRow(row, item), from: 'row', reference: referenceOfRow(row) }, item, cf, dials), item, decks, dials));
     }
     if (missing.length > 0) {
       // Las entradas del cuerpo, izadas SOLO para las piezas sin fila (con fila no se lee curva, política ni override).
@@ -969,6 +982,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
     // 💰 v1.116.5: la MISMA fila vigente que exhibe `salesFor` (exhibido = cobrado). ⛔ `rowsFor` aquí cobraría la de otra versión.
     const cf = await costFloorCtxOf(this?.decider, items);
     const rows = await this.currentRowsFor(items, cf);
+    const decks = await decksFloorCtxOf(this?.decider);
     const out: SaleDecision[] = [];
     const missing: string[] = [];
     // 💰 v1.116⟨ids⟩ (§IDS.5): el `422 PRICE_PENDING` de hoy + `details.items: [{ inventoryItemId, version }]` (aditivo: nombra
@@ -990,7 +1004,7 @@ export class ListingPriceService implements OnApplicationBootstrap, OnModuleDest
       // §PISO-COSTO F1: `held` ⇒ «pieza no disponible» (no `PRICE_PENDING`): la línea no se cobra.
       if (row?.status === 'held') throw new CostFloorHeldException(skuKeyOfItem(item) ?? item.id, item.folio);
       if (row) {
-        out.push(applyCostFloor(decisionOfRow(row, item), item, cf, dials));
+        out.push(applyDecksFloor(applyCostFloor(decisionOfRow(row, item), item, cf, dials), item, decks, dials));
       } else {
         try {
           out.push(await this.decider.decide(item, dials));

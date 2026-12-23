@@ -29,6 +29,8 @@ import {
   SettingKey,
   SettingKeyType,
 } from '../../src/modules/settings/settings.constants';
+import { DecksFloorService } from '../../src/modules/pricing/decks-floor.service';
+import { DECKS_FLOOR_MEMBERSHIP_KEY } from '../../src/modules/pricing/decks-floor';
 import { SEALED_SALE_PRICE_INCLUDE } from '../../src/common/money';
 import { DEFAULT_GRADING_COST_TIERS } from '../../src/common/graded-estimate';
 import { SPEND_ALERT_CODES } from '../../src/modules/settings/shipping-dials';
@@ -164,6 +166,8 @@ describe('E2E — DYN-B17: completitud de PRICE_AFFECTING_SETTING_KEYS (§DYN.5.
 
   /** La salida del cuerpo único sobre TODO el fixture, con los diales que haya ahora en la BD. */
   async function snapshot(): Promise<string> {
+    // §PISO-DECKS: el dial se escribe directo en la BD ⇒ se olvida la caché (≤ 60 s) antes de medir.
+    h.app.get(DecksFloorService).invalidate();
     const dials = await settings.getIvaDials();
     const items = (await h.prisma.inventoryItem.findMany({
       where: { id: { in: itemIds } },
@@ -231,7 +235,14 @@ describe('E2E — DYN-B17: completitud de PRICE_AFFECTING_SETTING_KEYS (§DYN.5.
     }
     // (6) v1.116⟨ids⟩ (§IDS.7, IDS-B16): testigo de `spanish_market_pct` — una pieza ESPAÑOLA de la carta (1).
     await item(k1, { language: 'es' });
-    for (const [key, value] of FIXTURE_DIALS) {
+    // (7) §PISO-DECKS: testigo de `decks_floor_cents` — una carta barata que está en la pertenencia.
+    const k7 = await card(7, 'Common');
+    await item(k7, {});
+    await h.prisma.priceReference.create({
+      data: { cardId: k7, productType: 'raw', gradeKey: 'raw:NM', finish: 'normal', source: 'tcgcsv_singles', priceUsdCents: 30, priceMxnCents: 550, capturedDate: today(), refKind: 'market' },
+    });
+    const membership = { cardIds: [k7], deckCount: 1, lastGoodAt: new Date().toISOString() };
+    for (const [key, value] of [...FIXTURE_DIALS, [DECKS_FLOOR_MEMBERSHIP_KEY, membership] as [string, Prisma.InputJsonValue]]) {
       before.set(key, (await h.prisma.configSetting.findUnique({ where: { key } }))?.valueJson);
       await h.prisma.configSetting.upsert({ where: { key }, create: { key, valueJson: value }, update: { valueJson: value } });
     }
@@ -248,13 +259,14 @@ describe('E2E — DYN-B17: completitud de PRICE_AFFECTING_SETTING_KEYS (§DYN.5.
       await h.prisma.pendingPriceEntry.deleteMany({ where: { cardId: { in: cardIds } } });
       await h.prisma.card.deleteMany({ where: { id: { in: cardIds } } });
       await h.prisma.cardSet.deleteMany({ where: { id: setId } });
+      h.app.get(DecksFloorService).invalidate();
       await h.close();
     }
   });
 
   it('el fixture ejercita las ramas: hay precio de mercado, pendiente por guardarraíl y sellado preciado', async () => {
     const s = JSON.parse(await snapshot()) as unknown[][];
-    expect(s).toHaveLength(6);
+    expect(s).toHaveLength(7);
     expect(s[0][3]).toBe('market');
     expect(s[1][1]).toBe('pending');
     expect(s.slice(2).every((r) => typeof r[1] === 'number')).toBe(true);

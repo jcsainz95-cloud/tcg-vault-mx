@@ -56,6 +56,7 @@ import { MarketingAccessLogService } from '../modules/marketing/marketing-access
 import { FeaturedService } from '../modules/catalog/featured.service';
 import { PaymentsService } from '../modules/payments/payments.service';
 import { ListingPriceService } from '../modules/pricing/listing-price.service';
+import { DecksFloorSyncService } from '../modules/decks-meta/decks-floor-sync.service';
 
 const QUEUE_NAME = 'tcg-daily';
 /**
@@ -219,6 +220,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly shipmentPrep?: ShipmentPrepService,
     // §PROMO-NOMBRE: corrige productos `promo` por su propio nombre; corre dentro de `pattern-reclassify`. Al final y `@Optional()`.
     @Optional() private readonly promoNameCorrection?: PromoNameCorrectionService,
+    // §PISO-DECKS §4: `decks-floor-sync` cada hora. Al final (listas posicionales de los specs).
+    @Optional() private readonly decksFloorSync?: DecksFloorSyncService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -457,6 +460,13 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
       await this.queue.add('listing-price-formula', {}, this.repeatEvery('listing-price-formula', '*/10 * * * *'));
     } else {
       this.logger.error('Scheduler: ListingPriceService NO está inyectado; listing-price-formula no queda programado.');
+    }
+
+    // §PISO-DECKS §4: la pertenencia del piso de decks, cada hora (toma cartas nuevas de sets importados).
+    if (this.decksFloorSync) {
+      await this.queue.add('decks-floor-sync', {}, this.repeatEvery('decks-floor-sync', '17 * * * *'));
+    } else {
+      this.logger.error('Scheduler: DecksFloorSyncService NO está inyectado; decks-floor-sync no queda programado.');
     }
 
     // §PEDIDOS-FALLIDOS §4: `order-recovery-mail` cada 10 min (idempotente: reserva con CAS por pedido).
@@ -758,6 +768,8 @@ export class SchedulerService implements OnModuleInit, OnModuleDestroy {
         return this.cardShowContactsSync?.run() ?? null;
       case 'card-show-announce-notice':
         return this.cardShowNotices?.run() ?? null;
+      case 'decks-floor-sync':
+        return this.decksFloorSync?.sync() ?? null;
       case 'listing-price-formula':
         return this.listingPrices?.formulaTick() ?? null;
       default:
