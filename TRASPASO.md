@@ -688,6 +688,44 @@ que traer esta rama).
   §6 reescrito. Tope del anexo SUBIDO por mí a 13,312 B para esta enmienda. Después: `backend` en la copia `spei-be` (existe,
   limpia, SIN `node_modules`: llevarla antes con `merge --ff-only` a la cabeza de la copia de SPEI) ∥ `frontend` en la copia de
   SPEI; luego deltas cortos, con UNA sola compilación de la tienda a la vez.**
+  **· 01:14 UTC del 23, SPEI-PANTALLA 3.ª ENMIENDA COMMITEADA (commit MÍO `b59475d7` en la copia de SPEI, subido a
+  `claude/spei-pantalla`; del `arquitecto` a74a3954b9857865d; leí el diff entero, +18/−12): anexo 84 líneas, 14,227 B. No
+  cupo en 13,312 B y no recortó reglas ⇒ TOPE DEL ANEXO (convención mía) = 14,336 B. `check-doc-size` rc=0. Reglas nuevas:
+  SP-29 💰 («lo que falta» de todo bloque `payment` se fija al responder: el menor entre Stripe y `totalCents −
+  speiReceivedCents` del pedido; la copia nunca decide sola), SP-30 (pendiente vencido: el servidor no entrega bloque `payment`
+  ni llama a Stripe; reloj del navegador atrasado ve «sin bloque», aceptado ≤ 15 min), SP-31 (`{contact}` = buzón de soporte
+  vigente: backend `supportContact()`, tienda `useSupportContact()`, `/pedido` `support.evidenceContact`; la frase de SP-18 va
+  también en los tres correos de `instructionsBlocks` y en `/pedido` de todo `spei` pendiente; sin buzón se omite solo esa
+  frase), SP-24 con el cancelado sin pagar NO por plazo («Este pedido se canceló y no está pagado. No pagues ni transfieras…»)
+  y «Total» en todo cancelado; SP-11/18/24 con `{contact}`; §6 reescrito (deuda: salen SPS-4 y SPQ-7). `PROJECT.md` NO se toca:
+  `:44` y `:68` cubren corregir dirección y destinatario a domicilio. P-SP-2 AHORA DICE (medido por el `arquitecto`,
+  `backend/src/modules/shipments/shipment-address.service.ts:52-63,213-215`; comprobado por mí con `sed`): el CELULAR, y el nombre
+  y celular de quien RECOGE, NO se editan en el panel ⇒ el dueño los atiende a mano al entregar. PREGUNTA PARA EL DUEÑO (va en el
+  cuerpo de la PR de SPEI-PANTALLA con P-SP-1 y P-SP-3; candidata a CONTACTO-L2): ¿le basta, o quiere que se puedan corregir?
+  Nombres de código comprobados por mí con `git grep`: `supportContact(`, `useSupportContact(`, `evidenceContact`,
+  `instructionsBlocks` (`spei.templates.ts:67,115,133,153`).
+  · 01:14 UTC, 3.ª RONDA EN CONSTRUCCIÓN: `backend` ada6d78a9f154e6c1 en la copia `spei-be` (llevada por mí con `merge
+  --ff-only` a `b59475d7`; `/var/tmp/be-spei3-pg`, puertos 55000-55999): SP-29, SP-30, la frase de SP-31 en los correos y
+  SPQ-CAL2. `frontend` ae8e42b539c8aa56b en la copia de SPEI: SP-31 en pantalla y `/pedido`, el cancelado de SP-24, y prueba de
+  que sin bloque y vencido se ve SP-4 y no «Reintentar»; fase pesada solo con carga < 5 y ≥ 6 GB. AL TERMINAR: `git status`/`log`
+  en cada copia; traer `claude/spei-be` a la copia de SPEI (`merge`; si no es ff, fusión mía sin rutas; choque en STATUS ⇒
+  seleccionar una versión tal cual); STATUS ≤ 150, tope y censo rc=0; subir; deltas cortos `qa` ∥ `seguridad-lead` (UNA sola
+  compilación de la tienda a la vez: escalonar).
+  · 01:14 UTC, POOL-T1 CONTRATO COMMITEADO: `458d449e` en la copia `pool-t1`, subido como rama NUEVA `claude/pool-t1`
+  (`docs/API_CONTRACT_POOL_T1.md`, 51 líneas, 6,093 B de 6,144; del `arquitecto` ad590e214509559c2; lo leí entero;
+  `check-doc-size` rc=0). DECISIÓN: ninguna espera a Stripe con una transacción abierta: `supersedeOwnOrder` lanza una señal
+  interna (rollback, cero escrituras), se cancela FUERA con plazo total de 15 s (⇒ `503`) y se rehace la transacción desde cero.
+  De P-80 queda «cancelar antes de crear» y la huérfana sanable; se retira el riesgo aceptado de agotar conexiones. Invariantes
+  I-1…I-10, criterios PT-1…PT-9 (PT-1 = el candado de seguridad). Sin migración, job, ajuste ni frontend; para el cliente: con
+  Stripe caído ve «reintenta» en vez de error y los demás compran normal. HUECO NUEVO leído por el `arquitecto` (NO medido): hoy
+  «volver a pagar» entrega el `clientSecret` sin mirar si ese cobro ya está cancelado (`orders.service.ts:1331-1333` en
+  `2c8fa0e1`) ⇒ I-8. NO MEDIDO: Stripe real con cobro cancelado, cancelaciones simultáneas, `connection_limit` de producción.
+  MI DECISIÓN DE ORDEN (tarea 5 del contrato: «parte de una base que ya tenga SPEI-PANTALLA»; ambos tocan `supersedeOwnOrder`,
+  función de dinero): POOL-T1 se CONSTRUYE sobre la cabeza de SPEI-PANTALLA cuando cierre su 3.ª ronda (copia propia: llevar
+  `claude/pool-t1` con `merge` de la rama de SPEI), no desde `production`; se publica DESPUÉS de SPEI-PANTALLA. Caduca
+  2027-01-31. DEBO al `arquitecto` (su archivo, no el mío) una línea en `docs/DECISIONES.md` al construir: «POOL-T1 (reabre
+  P-80): sustituir con tarjeta cancela el cobro viejo FUERA de la transacción y la rehace; ninguna espera a Stripe con conexión
+  tomada. Norma: `API_CONTRACT_POOL_T1.md`.»**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
