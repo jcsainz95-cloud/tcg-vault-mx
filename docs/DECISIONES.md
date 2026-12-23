@@ -1220,3 +1220,8 @@ Si llega inglés cuando se declaró español (o liga cuando se declaró normal) 
 - **Sin correo** (PE-21): el lote no agrega textos; quedan registro, bitácora y corrida `failed`.
 - **Empate** (PE-22): orden total por campos y, al final, `cardProductId`; el congelado se decide sobre todas las filas, para que ganar el ancla de compra no descongele una pieza.
 
+### §EVIDENCIA-FALLA, ratificación (2026-12-23)
+- **Escritor con `tx` abortada: sin `warn` propio; el código queda.** Con la relectura fallida no se conoce el modo, y la lectura de evidencia ocurre también con `off`/`shadow` (`price-evidence-writer.ts:33`): avisar ahí contradiría PE-23. El error original se relanza. El `warn` de A28 para el escritor se exige solo con la `tx` sana (A25a); A25b no exige señal.
+- **Freno de PE-19 compartido por cualquier disparador: ratificado.** Es «la última corrida con ese error». Reparada la tabla no nacen más corridas con ese error, así que la espera de `dailyTick`/`formulaTick` no pasa de 60 min.
+- **Fuera de este lote, a lote aparte:** (a) `formulaTick` con piezas congeladas: medido por el constructor 4/4 `partial`, versión sin escribir y pieza con fila 40,000 exhibida a 22,400 centavos (sustituye el «NO MEDIDAS» de arriba para este punto; es dinero, va primero); (b) `versions[]` y `/buylist/bounties` sin evidencia ni PE-16; (c) freno de costo con mercado sin ancla durante la falla, **NO MEDIDO**.
+
