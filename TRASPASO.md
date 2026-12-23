@@ -2878,3 +2878,6 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   arquitectos (no cuentan): ajustes aaeaf997d1912c6f9 (nuevo) y L3 a073abc9283f4c186 (reanudado). Terminaron y están verificados: `backend` ajustes
   (paró: 27 pruebas viejas) y `backend` L3 (listo con una decisión de dinero abierta). CI en curso en `claude/evidencia-l3` @ `5d090d8e`: no empujar ahí.
   PR abiertas medidas 21:02 UTC: 210, 211 y 213 `clean`; 212 y 214 `unstable` (solo DEP-1). 213 contiene a 211 y 210; 214 contiene a 212; 212 NO contiene a 210 (medido).
+- 21:21 UTC: AGENTES VIVOS (4, tope): `qa` delta SPEI a1e02dd0c04888640, `devops` candado a65d9b488a160588e, `backend` lote E a99147a1f215015aa,
+  `backend` L3 R11 a33d90771a579ade9. EN COLA al liberarse un hueco: `backend` NUEVO de ajustes (contrato `7cf4299d`; fila AJUSTE-LEGADO-SIN-RESPONDER).
+  `claude/evidencia-l3`: commit local `0ee0d6e5` sin subir a propósito (CI de `5d090d8e` en curso). El dueño preguntó por la 210 (qué pasó y quién la pidió): contestado.
