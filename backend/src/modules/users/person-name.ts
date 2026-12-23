@@ -68,10 +68,18 @@ const REASON_MESSAGE: Record<NameReason, string> = {
   repeated: 'Escribe tu nombre real, no letras repetidas',
 };
 
-/** Colapsa espacios, recorta y normaliza `’`→`'`. No-string ⇒ `''`. */
+/**
+ * §CONTACTO §2: BORRA (no rechaza) lo que no se ve (U+200B, U+3164, U+115F, U+180x, selectores de variación…), que
+ * `\p{L}`/`\p{M}` dan por bueno. Lo usan el nombre (aquí) y la dirección de `session`.
+ */
+export function stripInvisibles(s: string): string {
+  return s.replace(/\p{Default_Ignorable_Code_Point}/gu, '');
+}
+
+/** Borra invisibles, colapsa espacios, recorta y normaliza `’`→`'`. No-string ⇒ `''`. */
 export function normalizeNamePart(raw: unknown): string {
   if (typeof raw !== 'string') return '';
-  return raw.normalize('NFC').replace(/[‘’ʼ]/g, "'").replace(/\s+/g, ' ').trim();
+  return stripInvisibles(raw).normalize('NFC').replace(/[‘’ʼ]/g, "'").replace(/\s+/g, ' ').trim();
 }
 
 /** minúsculas, sin acentos, solo letras a-z (quita dígitos y no-letras). */

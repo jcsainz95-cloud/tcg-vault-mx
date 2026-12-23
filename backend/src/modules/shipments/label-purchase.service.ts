@@ -44,6 +44,7 @@ import { LABEL_VERIFY_CONFIG, LabelVerifyConfig, SKYDROPX_PURCHASE_LOCK_KEY, inf
 import { checkLabelLimits, LabelLimit } from './label-spend';
 import { LabelOptionsDTO, asRate } from './label-view';
 import { labelSourceOf } from './label-source';
+import { isPickupShipment, PICKUP_HAS_NO_LABEL } from './pickup-shipment';
 import { shipmentAddressMissing } from './shipment-address-missing';
 import { LABEL_SUBJECT_SELECT, LabelSubject, labelSubjectOf, lockSubjectRows } from './label-subject';
 import {
@@ -387,6 +388,8 @@ export class ShipmentLabelService {
         const sr = await tx.sellRequest.findUniqueOrThrow({ where: { id: subject.sellRequestId }, select: INBOUND_SELL_REQUEST_GUARD_SELECT });
         assertInboundOpenForLabel(row, sr, subject.openStatus);
       } else {
+        // §CONTACTO §3.3: lo que se recoge no compra guía (ni seguro).
+        if (await isPickupShipment(tx, row)) throw BusinessException.conflict('CONFLICT', PICKUP_HAS_NO_LABEL);
         // 2. «Ya tiene guía» primero (PS-73: repetir tras `labeled` ⇒ `409 SHIPMENT_ALREADY_LABELED`, aunque ya esté en `guia`),
         // luego las guardas de §19.6 (las MISMAS funciones), y la compra en curso es `200 in_progress` (doble clic).
         const labelSource0 = labelSourceOf(row);
