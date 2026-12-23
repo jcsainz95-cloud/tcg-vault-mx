@@ -760,6 +760,24 @@ que traer esta rama).
   `evidenceContact` llegara vacío es teórico: `supportContact()` siempre devuelve algo
   (`backend/src/modules/mail/support-contact.ts:26-31`, con valor por defecto), leído por mí. FALTA: `backend` ada6d78a9f154e6c1
   (sigue en `spei-be`); luego fusión mía de `claude/spei-be` en la copia de SPEI y deltas.**
+  **· 01:45 UTC del 23, SPEI-PANTALLA 3.ª ronda, `backend` ada6d78a9f154e6c1 ENTREGÓ en `spei-be`: `6c987c53` (6 archivos
+  +180/−7: `orders.service.ts` +5, `payments/spei/spei.service.ts` +22, `spei.templates.ts` +10, `contacto-recoger.e2e-spec.ts`,
+  `spei-pantalla.e2e-spec.ts` +98, `lak-spei.units.spec.ts` +48) + `c4e38f29` (STATUS). Dicho por él: SP-29 en
+  `spei.service.ts:252` (`blockForResponse`: copia, lectura fresca y `reused`; lo usa `orders.service.ts:1771`); SP-30 en
+  `spei.service.ts:90,232` (vencido sin bloque y sin llamar a Stripe); SP-31 en `spei.templates.ts:87-112`; SPQ-CAL2 quitadas las
+  2 aserciones; rojo previo 14/14 (5 e2e, 9 unit) ⇒ verde 14/14; 11 suites e2e del área 301 + 2 saltadas; unit
+  payments/orders/mail 429/429; `tsc` 0; eslint de lo tocado 0. AVISOS: su primer filtro lanzó la batería completa por error y
+  la detuvo a medias; NO CUBIERTO: el correo recordatorio toma «lo que falta» solo de Stripe (`spei.service.ts` ~805; no es
+  bloque `payment`) ⇒ pedido juzgar a las dos compuertas. Borró base, Redis y `node_modules` (medido).
+  FUSIÓN MÍA sin conflicto (`merge --no-edit claude/spei-be` en la copia de SPEI) ⇒ `9131b217`; STATUS 138 líneas, sin
+  marcas de conflicto, tope y censo rc=0; subido `claude/spei-pantalla` = `9131b217` a las 01:43 UTC. Ronda 3 =
+  `git diff 4589e2cc..9131b217 -- backend frontend` (17 archivos, +326/−43).
+  · 01:45 UTC, TERCEROS DELTAS EN CURSO sobre `9131b217`: `qa` ad389002560f12b40 (pila real + la ÚNICA compilación de la
+  tienda; `/var/tmp/qa-spei4-pg`, puertos 58000-58999; scratchpad `qa-spei4/`) y `seguridad-lead` a6e64749a8e353ca5 (SOLO
+  servidor, sin compilar ni navegador; `/var/tmp/seg-spei4-pg`, puertos 57000-57999; scratchpad `seg-spei4/`). Ambos escriben
+  su sección de STATUS en la copia de SPEI. Pesados ahora: esos dos (tope). Carga al lanzarlos 0.65, 15 GB libres.
+  SI APRUEBAN: SPEI-PANTALLA = LISTA; redactar `/tmp/claude-0/s/336600705582/scratchpad/pr/body_spei_pantalla.md` (con P-SP-1,
+  P-SP-2 y P-SP-3 como preguntas al dueño) y arrancar el `backend` de POOL-T1 en copia propia sobre la cabeza de SPEI.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
