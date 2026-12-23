@@ -464,6 +464,7 @@
     ".filas[].piezasSinCosto",
     ".filas[].quedan",
     ".filas[].reembolsoCents",
+    ".filas[].reembolsoSinCostoCents",
     ".filas[].set",
     ".filas[].tipo",
     ".filas[].ventaNetaCents",
@@ -488,6 +489,7 @@
     ".totales.piezas",
     ".totales.piezasSinCosto",
     ".totales.reembolsoCents",
+    ".totales.reembolsoSinCostoCents",
     ".totales.ventaNetaCents",
     ".totales.ventaNetaSinCostoCents"
   ]

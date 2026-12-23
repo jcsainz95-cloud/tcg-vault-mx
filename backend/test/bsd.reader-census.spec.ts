@@ -42,6 +42,8 @@ const CENSUS: Record<string, readonly [Clase, string]> = {
   'src/modules/admin/pnl-lines.ts pnlLinesBuckets#findMany#2': [K, 'por id: el pedido al que se atribuye un reembolso `shipment_fee` (no recorre envíos por tipo)'],
   'src/modules/admin/pnl-core.ts pnlBuckets#findMany#1': [O, 'P&L de M7 y analítica (§BSD.5): una guía de entrada en `guia` NO es costo de envío de venta'],
   'src/modules/admin/pnl-core.ts buylistRowsInPeriod#findMany#1': [I, 'P&L de M7 y analítica (§BSD.16 (a), BSD-1.3 punto 6): costo de las guías de Skydropx de ENTRADA'],
+  // §LECTURA-2 lote B (`ventas_detalle`): mismo caso que `pnlLinesBuckets#findMany#2`.
+  'src/modules/lectura/lectura-ventas-detalle.service.ts refundsIn#findMany#1': [K, 'por id: el pedido al que se atribuye un reembolso que solo nombra el envío (no recorre envíos por tipo)'],
   // §FICHA-CLIENTE: la ficha del cliente lista SUS retiros y envíos directos (la guía de entrada no es de ventas ni lleva userId).
   'src/modules/admin/customer-overview.service.ts overview#groupBy#1': [O, 'ficha del cliente: conteo de sus envíos por estado (`shipmentsOfCustomer` ⇒ OUTBOUND_ONLY)'],
   'src/modules/admin/customer-overview.service.ts overview#findMany#1': [O, 'ficha del cliente: últimos 5 retiros/envíos directos con rastreo (`shipmentsOfCustomer` ⇒ OUTBOUND_ONLY)'],

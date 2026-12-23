@@ -1,5 +1,5 @@
 /**
- * lectura-ventas-detalle.e2e-spec.ts — 🔒💰 §LECTURA-2 lote B (API_CONTRACT_LECTURA_2B §8, B-1..B-10) por HTTP contra Postgres
+ * lectura-ventas-detalle.e2e-spec.ts — 🔒💰 §LECTURA-2 lote B (API_CONTRACT_LECTURA_2B §8, B-1..B-11) por HTTP contra Postgres
  * REAL, sin mocks de guards, pipes, filtro ni Prisma. Todo lo sembrado cuelga de sets `VD-L2 …` (prefijo `l2-vd-`) y de pedidos
  * `L2-VD-…`, en fechas de 2023 que ninguna otra suite usa; se borra al final.
  */
@@ -410,13 +410,47 @@ describe('E2E — §LECTURA-2 lote B: ventas-detalle', () => {
     const row = (n: string) => out.filas.find((r) => r.nombre === n)!;
     expect(row('Costos VD')).toMatchObject({ piezas: 5, ventaNetaCents: 5000, costoNetoCents: 187, piezasSinCosto: 2, ventaNetaSinCostoCents: 2000, margenCents: 2813, reembolsoCents: 0, margenTrasReembolsoCents: 2813 });
     expect(row('Ciega VD')).toMatchObject({ piezas: 1, ventaNetaCents: 700, costoNetoCents: null, piezasSinCosto: 1, ventaNetaSinCostoCents: 700, margenCents: null, margenTrasReembolsoCents: null });
-    expect(out.totales).toEqual({ piezas: 6, ventaNetaCents: 5700, costoNetoCents: 187, ventaNetaSinCostoCents: 2700, piezasSinCosto: 3, margenCents: 2813, reembolsoCents: 0, margenTrasReembolsoCents: 2813 });
+    expect(out.totales).toEqual({ piezas: 6, ventaNetaCents: 5700, costoNetoCents: 187, ventaNetaSinCostoCents: 2700, piezasSinCosto: 3, margenCents: 2813, reembolsoCents: 0, reembolsoSinCostoCents: 0, margenTrasReembolsoCents: 2813 });
     expect((await ok(range('2023-09-18', '2023-09-18', 'sinCosto=true&texto=ciega'))).totales).toMatchObject({ piezas: 1, costoNetoCents: null, margenCents: null, margenTrasReembolsoCents: null });
     expect((await ok(range('2023-09-18', '2023-09-18', 'sinCosto=true'))).totalFilas).toBe(2);
     // capturar el costo después corrige el día pasado
     await h.prisma.inventoryItem.update({ where: { id: ob.items[0].pieceId }, data: { acquisitionCostCents: 200 } });
     expect((await ok(range('2023-09-18', '2023-09-18', 'texto=ciega'))).filas[0]).toMatchObject({ costoNetoCents: 200, margenCents: 500, piezasSinCosto: 0 });
     expect((await ok(range('2023-09-18', '2023-09-18', 'sinCosto=true'))).totalFilas).toBe(1);
+  });
+
+  it('B-11: la devolución de una pieza sin costo no baja el margen (reembolsoSinCostoCents) y Σ filas = totales', async () => {
+    const set = await mkSet('devsc');
+    const [a, b, c, d] = await Promise.all(['Misma fecha', 'Otra fecha', 'Mixta', 'Cruzada'].map((n) => mkCard(set.id, `${n} VD`)));
+    const sinCosto = { acquisitionCostCents: null };
+    const conCosto = { acquisitionCostCents: 300 };
+    const oa = await mkSale({ at: mx('2023-09-25', 12), items: [{ card: a.id, unit: 500, over: sinCosto }] });
+    const ob = await mkSale({ at: mx('2023-09-25', 12), items: [{ card: b.id, unit: 500, over: sinCosto }] });
+    const od = await mkSale({ at: mx('2023-09-25', 12), items: [{ card: d.id, unit: 1000, over: conCosto }] });
+    const oc = await mkSale({ at: mx('2023-09-27', 12), items: [{ card: c.id, unit: 1000, over: conCosto }, { card: c.id, unit: 500, over: sinCosto }] });
+    await mkSale({ at: mx('2023-09-28', 12), items: [{ card: d.id, unit: 500, over: sinCosto }] });
+    await mkRefund(mx('2023-09-25', 13), { orderId: oa.id, orderItemId: oa.items[0].id, merchandiseCents: 580, merchandiseIvaCents: 80 });
+    await mkRefund(mx('2023-09-26', 13), { orderId: ob.id, orderItemId: ob.items[0].id, merchandiseCents: 580, merchandiseIvaCents: 80 });
+    // del pedido entero: repartido por lo cobrado (1000 a la pieza con costo, 500 a la otra)
+    await mkRefund(mx('2023-09-27', 13), { kind: 'order_full', orderId: oc.id, merchandiseCents: 1740, merchandiseIvaCents: 240 });
+    await mkRefund(mx('2023-09-28', 13), { orderId: od.id, orderItemId: od.items[0].id, merchandiseCents: 812, merchandiseIvaCents: 112 });
+
+    const out = await ok(range('2023-09-25', '2023-09-28'));
+    const pick = (r: Row) => [r.nombre, r.dia, r.piezas, r.margenCents, r.reembolsoCents, r.reembolsoSinCostoCents, r.margenTrasReembolsoCents];
+    const rows = Object.fromEntries(out.filas.map((r) => [`${r.nombre} ${r.dia}`, pick(r).slice(2)]));
+    expect(rows).toEqual({
+      // [piezas, margen, reembolso, reembolso sin costo, margen tras reembolso]
+      'Misma fecha VD 2023-09-25': [1, null, 500, 500, null],
+      'Otra fecha VD 2023-09-25': [1, null, 0, 0, null],
+      'Otra fecha VD 2023-09-26': [0, 0, 500, 500, 0],
+      'Mixta VD 2023-09-27': [2, 700, 1500, 500, -300],
+      'Cruzada VD 2023-09-25': [1, 700, 0, 0, 700],
+      'Cruzada VD 2023-09-28': [1, null, 700, 0, -700],
+    });
+    expect(out.totales).toEqual({ piezas: 6, ventaNetaCents: 4000, costoNetoCents: 600, ventaNetaSinCostoCents: 2000, piezasSinCosto: 4, margenCents: 1400, reembolsoCents: 3200, reembolsoSinCostoCents: 1500, margenTrasReembolsoCents: -300 });
+    for (const k of Object.keys(out.totales)) expect([k, out.filas.reduce((s, r) => s + (r[k] ?? 0), 0)]).toEqual([k, out.totales[k]]);
+    // lo filtrado sin nada de costo ni resta: `null`, no `0`
+    expect((await ok(range('2023-09-25', '2023-09-28', 'texto=misma+fecha'))).totales).toMatchObject({ margenCents: null, reembolsoCents: 500, reembolsoSinCostoCents: 500, margenTrasReembolsoCents: null });
   });
 
   it('B-6: quedan/apartadas = `inventario`; agotado 0; la pieza de cliente pagada no cuenta', async () => {
@@ -449,17 +483,21 @@ describe('E2E — §LECTURA-2 lote B: ventas-detalle', () => {
   it('B-7: en los 4 órdenes cada fila una vez; Σ filas = totales; limit 101 y cursor ajeno/alterado ⇒ 400', async () => {
     const set = await mkSet('pag');
     const days = ['2023-10-02', '2023-10-03', '2023-10-04'];
+    const sales = new Map<string, Awaited<ReturnType<typeof mkSale>>>();
     for (let i = 0; i < 7; i++) {
       const card = await mkCard(set.id, `Pagé ${i}`, String(200 + i));
       for (const [d, day] of days.entries()) {
         if ((i + d) % 3 === 0) continue;
         const n = 1 + ((i + d) % 2);
-        await mkSale({ at: mx(day, 12), items: Array.from({ length: n }, () => ({ card: card.id, unit: 1000 + 100 * (i % 3), over: { acquisitionCostCents: i === 4 ? null : 100 * (i % 4), costExplicit: true } })) });
+        sales.set(`${i}-${d}`, await mkSale({ at: mx(day, 12), items: Array.from({ length: n }, () => ({ card: card.id, unit: 1000 + 100 * (i % 3), over: { acquisitionCostCents: i === 4 ? null : 100 * (i % 4), costExplicit: true } })) }));
       }
     }
+    // una devolución de pieza sin costo (i=4) y otra con costo (i=1), el mismo día de su venta
+    for (const sale of [sales.get('4-0')!, sales.get('1-0')!]) await mkRefund(mx(days[0], 13), { orderId: sale.id, orderItemId: sale.items[0].id, merchandiseCents: 1160, merchandiseIvaCents: 160 });
     const base = 'from=2023-10-02&to=2023-10-04&texto=vd-l2+pag';
     const all = await ok(`${base}&limit=100`);
     expect([all.totalFilas, all.filas.length, all.siguienteCursor]).toEqual([14, 14, null]);
+    expect([all.totales.reembolsoCents, all.totales.reembolsoSinCostoCents]).toEqual([2000, 1000]);
     for (const orden of ['dia', 'venta', 'piezas', 'margen']) {
       const seen: Row[] = [];
       let cursor: string | null = null;
@@ -475,7 +513,7 @@ describe('E2E — §LECTURA-2 lote B: ventas-detalle', () => {
         pages += 1;
       } while (cursor && pages < 10);
       expect([orden, pages, seen.length, new Set(seen.map((r) => `${r.dia}|${r.numero}`)).size]).toEqual([orden, 4, 14, 14]);
-      for (const k of ['piezas', 'ventaNetaCents', 'costoNetoCents', 'ventaNetaSinCostoCents', 'piezasSinCosto', 'margenCents', 'reembolsoCents']) {
+      for (const k of ['piezas', 'ventaNetaCents', 'costoNetoCents', 'ventaNetaSinCostoCents', 'piezasSinCosto', 'margenCents', 'reembolsoCents', 'reembolsoSinCostoCents', 'margenTrasReembolsoCents']) {
         expect([k, seen.reduce((s, r) => s + (r[k] ?? 0), 0)]).toEqual([k, all.totales[k]]);
       }
       // orden y desempate: valor principal, y a igualdad el día más reciente primero

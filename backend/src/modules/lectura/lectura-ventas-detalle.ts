@@ -127,6 +127,7 @@ interface Cell {
   piezasSinCosto: number;
   ventaNetaSinCostoCents: number;
   reembolsoCents: number;
+  reembolsoSinCostoCents: number;
 }
 
 export interface Periodo {
@@ -150,15 +151,21 @@ export interface ArticleDay extends ReturnType<typeof articleIdentityOf> {
   ventaNetaSinCostoCents: number;
   margenCents: number | null;
   reembolsoCents: number;
+  /** La parte de `reembolsoCents` de piezas sin costo: su venta nunca entró al margen. */
+  reembolsoSinCostoCents: number;
   margenTrasReembolsoCents: number | null;
 }
 
-/** «Ninguna pieza con costo» ⇒ `null`; sin piezas vendidas (solo reembolso) ⇒ `0`, que es un hecho. */
-function moneyOf(c: { piezas: number; piezasSinCosto: number; ventaNetaCents: number; ventaNetaSinCostoCents: number; costoCents: number; reembolsoCents: number }) {
+/**
+ * «Ninguna pieza con costo» ⇒ `null`; sin piezas vendidas (solo reembolso) ⇒ `0`, que es un hecho. Del margen solo se resta lo
+ * devuelto de piezas CON costo; «tras reembolso» es `null` solo si no hay margen ni nada que restar (así Σ filas = `totales`).
+ */
+function moneyOf(c: Omit<Cell, 'dia' | 'key'>) {
   const unknown = c.piezas > 0 && c.piezasSinCosto === c.piezas;
   const costoNetoCents = unknown ? null : c.costoCents;
   const margenCents = unknown ? null : c.ventaNetaCents - c.ventaNetaSinCostoCents - c.costoCents;
-  return { costoNetoCents, margenCents, margenTrasReembolsoCents: margenCents == null ? null : margenCents - c.reembolsoCents };
+  const resta = c.reembolsoCents - c.reembolsoSinCostoCents;
+  return { costoNetoCents, margenCents, margenTrasReembolsoCents: margenCents == null && resta === 0 ? null : (margenCents ?? 0) - resta };
 }
 
 /** Filas (día × artículo) y el cuadre del periodo, sin filtros. */
@@ -173,7 +180,7 @@ export function buildVentasDetalle(orders: readonly SoldOrder[], refunds: readon
     const id = `${dia}${key}`;
     let cell = cells.get(id);
     if (!cell) {
-      cell = { dia, key, piezas: 0, ventaNetaCents: 0, costoCents: 0, piezasSinCosto: 0, ventaNetaSinCostoCents: 0, reembolsoCents: 0 };
+      cell = { dia, key, piezas: 0, ventaNetaCents: 0, costoCents: 0, piezasSinCosto: 0, ventaNetaSinCostoCents: 0, reembolsoCents: 0, reembolsoSinCostoCents: 0 };
       cells.set(id, cell);
     }
     return cell;
@@ -226,8 +233,13 @@ export function buildVentasDetalle(orders: readonly SoldOrder[], refunds: readon
     const dia = toMexicoCityDateKey(row.at!);
     const toCell = (piece: LightPiece | null, cents: number) => {
       if (cents === 0) return;
-      if (piece) cellOf(dia, piece).reembolsoCents += cents;
-      else periodo.reembolsoFueraDeFilasCents += cents;
+      if (!piece) {
+        periodo.reembolsoFueraDeFilasCents += cents;
+        return;
+      }
+      const cell = cellOf(dia, piece);
+      cell.reembolsoCents += cents;
+      if (!hasKnownCost(piece)) cell.reembolsoSinCostoCents += cents;
     };
     if (target == null) toCell(null, row.merchNetCents);
     else if ('piece' in target) toCell(target.piece, row.merchNetCents);
@@ -248,6 +260,7 @@ export function buildVentasDetalle(orders: readonly SoldOrder[], refunds: readon
       ventaNetaSinCostoCents: c.ventaNetaSinCostoCents,
       margenCents: m.margenCents,
       reembolsoCents: c.reembolsoCents,
+      reembolsoSinCostoCents: c.reembolsoSinCostoCents,
       margenTrasReembolsoCents: m.margenTrasReembolsoCents,
     };
   });
@@ -269,6 +282,7 @@ export function totalsOfRows(rows: readonly ArticleDay[]) {
     piezasSinCosto: sum((r) => r.piezasSinCosto),
     ventaNetaSinCostoCents: sum((r) => r.ventaNetaSinCostoCents),
     reembolsoCents: sum((r) => r.reembolsoCents),
+    reembolsoSinCostoCents: sum((r) => r.reembolsoSinCostoCents),
   };
   const m = moneyOf(c);
   return {
@@ -279,6 +293,7 @@ export function totalsOfRows(rows: readonly ArticleDay[]) {
     piezasSinCosto: c.piezasSinCosto,
     margenCents: m.margenCents,
     reembolsoCents: c.reembolsoCents,
+    reembolsoSinCostoCents: c.reembolsoSinCostoCents,
     margenTrasReembolsoCents: m.margenTrasReembolsoCents,
   };
 }
@@ -359,6 +374,7 @@ export function detailRowOf(r: ArticleDay, stock: Stock) {
     ventaNetaSinCostoCents: r.ventaNetaSinCostoCents,
     margenCents: r.margenCents,
     reembolsoCents: r.reembolsoCents,
+    reembolsoSinCostoCents: r.reembolsoSinCostoCents,
     margenTrasReembolsoCents: r.margenTrasReembolsoCents,
     quedan: stock.quedan,
     apartadas: stock.apartadas,
