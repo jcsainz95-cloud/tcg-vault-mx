@@ -2873,3 +2873,8 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
 - 20:25 UTC: lote E ratificado (`9c8aef8a`, SUBIDO). EN COLA por hueco (4 agentes vivos: ajustes, `qa` SPEI, `backend` L3, `devops` candado;
   memoria disponible 8 GB, carga 3.1): `backend` NUEVO lote E (cambio mecánico de pruebas + modo en español; `be-lecte2`, 62500-62999).
   DATO ÚTIL PARA EL DUEÑO: el encendido automático de «Precios con evidencia» no ocurre si él ya guardó un modo (`price-evidence.service.ts:760`).
+- 21:13 UTC: el dueño volvió al chat (≈21:00 UTC): pidió resumen de todo y, sobre todo, qué trae cada publicación abierta y qué le toca (HECHOS, última fila).
+  AGENTES VIVOS: `qa` delta SPEI a1e02dd0c04888640, `devops` candado a65d9b488a160588e, `backend` lote E a99147a1f215015aa (`be-lecte2`, 62500-62999);
+  arquitectos (no cuentan): ajustes aaeaf997d1912c6f9 (nuevo) y L3 a073abc9283f4c186 (reanudado). Terminaron y están verificados: `backend` ajustes
+  (paró: 27 pruebas viejas) y `backend` L3 (listo con una decisión de dinero abierta). CI en curso en `claude/evidencia-l3` @ `5d090d8e`: no empujar ahí.
+  PR abiertas medidas 21:02 UTC: 210, 211 y 213 `clean`; 212 y 214 `unstable` (solo DEP-1). 213 contiene a 211 y 210; 214 contiene a 212; 212 NO contiene a 210 (medido).

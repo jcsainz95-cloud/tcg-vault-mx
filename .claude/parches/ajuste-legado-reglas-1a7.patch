@@ -1,0 +1,490 @@
+diff --git a/backend/src/common/sell-request-states.ts b/backend/src/common/sell-request-states.ts
+index 0e297544..76464b8e 100644
+--- a/backend/src/common/sell-request-states.ts
++++ b/backend/src/common/sell-request-states.ts
+@@ -289,6 +289,70 @@ export function isCountingLine(i: {
+   return i.approvedPriceCents != null && i.itemStatus !== 'rechazada' && i.offerDecision !== 'skip';
+ }
+ 
++/**
++ * **§AJUSTE-LEGADO regla 1 — AJUSTE SIN RESPONDER**, UNA sola definición: fuera del ciclo de oferta (`offerSentAt`
++ * nulo), con el ajuste enviado (`adjustmentSentAt`) y alguna línea aún `ajustada`. El sello solo no basta: aprobar o
++ * rechazar la línea no lo limpia. Con oferta mandan `ITEMS_NOT_DECIDED` y `REVISION_PENDING`.
++ * Aquí la forma `where`; `unansweredAdjustmentItemIds` es la forma en memoria y `noUnansweredAdjustmentWhere` la negada.
++ */
++export function unansweredAdjustmentWhere(): Prisma.SellRequestWhereInput {
++  return {
++    offerSentAt: null,
++    adjustmentSentAt: { not: null },
++    items: { some: { itemStatus: 'ajustada' } },
++  };
++}
++
++/** La negación de `unansweredAdjustmentWhere()`, escrita como `OR` de las negaciones (sin `NOT` sobre varias claves). */
++export function noUnansweredAdjustmentWhere(): Prisma.SellRequestWhereInput {
++  return {
++    OR: [{ offerSentAt: { not: null } }, { adjustmentSentAt: null }, { items: { none: { itemStatus: 'ajustada' } } }],
++  };
++}
++
++/** Regla 1 en memoria: los ids de las líneas `ajustada` sin respuesta (vacío = no hay ajuste pendiente). */
++export function unansweredAdjustmentItemIds(
++  sr: { offerSentAt?: Date | null; adjustmentSentAt?: Date | null },
++  items: readonly { id: string; itemStatus: SellItemStatus }[],
++): string[] {
++  if (sr.offerSentAt != null || sr.adjustmentSentAt == null) return [];
++  return items.filter((i) => i.itemStatus === 'ajustada').map((i) => i.id);
++}
++
++/** La traducción a `where` de `isPayableSellRequest` (los términos escalares). */
++export function payableScalarWhere(): Prisma.SellRequestWhereInput {
++  return {
++    status: { in: [...SELL_REQUEST_PAYABLE_STATES] },
++    receivedAt: { not: null },
++    verifiedAt: { not: null },
++    // ⚠️⚠️ v1.61 · **§M5-V (V-a) — «y aprobamos ALGO».** Es **la guarda**, no el aviso: sin ella una solicitud con
++    // TODAS sus líneas compradas rechazadas y ≥1 `skip` **paga `max(0, offerGrossCents − fee)` por CERO cartas**
++    // (`BACKEND_NOTES` §0.45.1). ⛔ **`{ not: null }`, JAMÁS `{ gt: 0 }`**: el depósito de cero de D40 se paga.
++    approvedTotalCents: { not: null },
++  };
++}
++
++/**
++ * **§AJUSTE-LEGADO regla 7 — «pagable sin pagar»**: lo que el abandono a 30 días NO puede cerrar (la deuda es
++ * nuestra). Es `isPayable` **sin** el término de líneas que cuentan: una fila con total guardado no se cierra sola.
++ */
++export function payableUnpaidWhere(): Prisma.SellRequestWhereInput {
++  return {
++    AND: [
++      payableScalarWhere(),
++      { paidAt: null, closedAt: null },
++      noUnansweredAdjustmentWhere(),
++      // V-b: fuera del ciclo no aplica; dentro, ninguna línea comprada sin veredicto.
++      {
++        OR: [
++          { offerSentAt: null },
++          { items: { none: { offerDecision: 'buy', itemStatus: { notIn: [...SELL_ITEM_VERDICT_STATES] } } } },
++        ],
++      },
++    ],
++  };
++}
++
+ /**
+  * ⚠️⚠️ v1.61 · **§M5-V.5 — EL `isPayable` QUE PUBLICA EL DTO: LOS DOS TÉRMINOS, UN SOLO CUERPO.**
+  *
+@@ -303,9 +367,8 @@ export function isCountingLine(i: {
+  * traer las líneas**, y el compilador se lo cobra.
+  *
+  * **§M5-POR-PAGAR regla 4** — además, lo que el panel no puede ofrecer pagar: ya pagada (`paidAt`), ya cerrada
+- * (`closedAt`) o con un **ajuste sin responder** = `adjustmentSentAt` **y** alguna línea `ajustada`. El sello solo
+- * no basta: aprobar o rechazar la línea no lo limpia, y escondería una pagable. Los tres campos son obligatorios por
+- * el mismo motivo que `items`. No entran en `isPayableSellRequest`: la guarda de `pay-spei` no cambia.
++ * (`closedAt`) o con un **ajuste sin responder** (§AJUSTE-LEGADO regla 1, `unansweredAdjustmentItemIds`). Los tres
++ * campos son obligatorios por el mismo motivo que `items`.
+  */
+ export function isPayableSellRequestWithItems(
+   sr: {
+@@ -325,12 +388,11 @@ export function isPayableSellRequestWithItems(
+     approvedPriceCents?: number | null;
+   }[],
+ ): boolean {
+-  const unansweredAdjustment = sr.adjustmentSentAt != null && items.some((i) => i.itemStatus === 'ajustada');
+   return (
+     isPayableSellRequest(sr) &&
+     sr.paidAt == null &&
+     sr.closedAt == null &&
+-    !unansweredAdjustment &&
++    unansweredAdjustmentItemIds(sr, items).length === 0 &&
+     // §AJUSTE-LEGADO regla 0: sin ninguna línea que cuente no hay nada que pagar (`pay-spei` responde 422).
+     items.some(isCountingLine) &&
+     pendingBuyDecisionItemIds(sr, items).length === 0
+diff --git a/backend/src/jobs/buylist-sweep.service.ts b/backend/src/jobs/buylist-sweep.service.ts
+index c0cfdcc6..a176c74b 100644
+--- a/backend/src/jobs/buylist-sweep.service.ts
++++ b/backend/src/jobs/buylist-sweep.service.ts
+@@ -15,6 +15,7 @@ import {
+   SellExpiredKind,
+ } from '../modules/buylist/buylist-mail.templates';
+ import { addBusinessDays, businessDaysSince } from '../common/business-days';
++import { payableUnpaidWhere, unansweredAdjustmentWhere } from '../common/sell-request-states';
+ import { SELL_REQUEST_LIVE_ADJUSTMENT_STATES } from '../modules/buylist/buylist-reject.constants';
+ import { closeInboundShipment, InboundCloseResult, needsGuideCancelTask } from '../modules/shipments/inbound-close';
+ import { afterAutoCloseVia } from '../modules/shipments/label-auto-close';
+@@ -402,7 +403,7 @@ export class BuylistSweepJobService {
+   // Reglas 5 y 6 — las dos legacy (5 sin cambio, 6 RE-ANCLADA)
+   // =========================================================================================
+ 
+-  /** Regla 5 — ajuste enviado sin respuesta a los 7 días naturales. **Sin cambio**, sin correo. */
++  /** Regla 5 — ajuste sin responder (§AJUSTE-LEGADO regla 1) a los 7 días naturales, sin correo. */
+   private async expireUnansweredAdjustments(now: Date): Promise<number> {
+     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
+     // ⚠️ B-1: el MISMO predicado lee y escribe. `closedAt: null` **solo** dejaba pasar la respuesta al
+@@ -412,7 +413,8 @@ export class BuylistSweepJobService {
+       // §4.39c: el set del ajuste vivo sale de la constante, no de un literal.
+       status: { in: [...SELL_REQUEST_LIVE_ADJUSTMENT_STATES] },
+       closedAt: null,
+-      adjustmentSentAt: { not: null, lte: sevenDaysAgo },
++      // §AJUSTE-LEGADO regla 5: vence SOLO el ajuste sin responder; aprobada o rechazada la línea, el sello no cierra.
++      AND: [unansweredAdjustmentWhere(), { adjustmentSentAt: { lte: sevenDaysAgo } }],
+     };
+     const rows = await this.prisma.sellRequest.findMany({ where, select: { id: true } });
+     let n = 0;
+@@ -442,6 +444,8 @@ export class BuylistSweepJobService {
+       status: { in: ['recibida', 'verificacion', 'aprobada'] },
+       closedAt: null,
+       receivedAt: { not: null, lte: thirtyDaysAgo },
++      // §AJUSTE-LEGADO regla 7: lo que ya está listo para pagarse no es abandono del vendedor: le debemos nosotros.
++      NOT: payableUnpaidWhere(),
+     };
+     const rows = await this.prisma.sellRequest.findMany({ where, select: { id: true } });
+     let n = 0;
+diff --git a/backend/src/modules/buylist/buylist.service.ts b/backend/src/modules/buylist/buylist.service.ts
+index 9b46dba8..dfcb00f1 100644
+--- a/backend/src/modules/buylist/buylist.service.ts
++++ b/backend/src/modules/buylist/buylist.service.ts
+@@ -122,12 +122,15 @@ import {
+   isPayableSellRequest,
+   isPayableSellRequestWithItems,
+   countingLineWhere,
++  noUnansweredAdjustmentWhere,
++  payableScalarWhere,
++  unansweredAdjustmentItemIds,
++  unansweredAdjustmentWhere,
+   pendingBuyDecisionItemIds,
+   isTerminalSellRequestStatus,
+   SELL_REQUEST_COMMITTED_STATES,
+   SELL_REQUEST_IN_TRANSIT_STATES,
+   SELL_REQUEST_LIVE_STATES,
+-  SELL_REQUEST_PAYABLE_STATES,
+   SELL_REQUEST_VERIFYING_STATES,
+ } from '../../common/sell-request-states';
+ // v1.51 (M-46, §4.39c sitios 2+3) — el acumulado mensual de compromiso, en un solo cuerpo.
+@@ -3454,11 +3457,10 @@ export class BuylistService implements OnModuleInit {
+           // colgada de una lectura previa que una carrera pueda invalidar.
+           userId,
+           closedAt: null,
+-          adjustmentSentAt: { not: null },
+           status: { in: [...SELL_REQUEST_LIVE_ADJUSTMENT_STATES] },
+-          // ✅ v1.51.5 (§4.39b.3, criterio 150): la CUARTA condición. En el ciclo de oferta el precio
+-          // es vinculante desde el correo y NO se ajusta después (D2/D9) — ni por esta puerta.
+-          offerSentAt: null,
++          // §AJUSTE-LEGADO regla 6: solo se responde un AJUSTE SIN RESPONDER (regla 1) — sello, sin oferta (§4.39b.3,
++          // criterio 150: en el ciclo el precio es vinculante) y alguna línea `ajustada`.
++          ...unansweredAdjustmentWhere(),
+         },
+         data,
+       });
+@@ -8511,18 +8513,7 @@ export class BuylistService implements OnModuleInit {
+    * **Ni un peso sale de una fila con `receivedAt IS NULL`.**
+    */
+   private payableWhere(): Prisma.SellRequestWhereInput {
+-    return {
+-      status: { in: [...SELL_REQUEST_PAYABLE_STATES] },
+-      receivedAt: { not: null },
+-      verifiedAt: { not: null },
+-      // ⚠️⚠️ v1.61 · **§M5-V (V-a) — «y aprobamos ALGO».** Es **la guarda**, no el aviso: sin ella una
+-      // solicitud con TODAS sus líneas compradas rechazadas y ≥1 `skip` —que impide la
+-      // auto-transición a `rechazada`— **paga `max(0, offerGrossCents − fee)` por CERO cartas**.
+-      // Medido en vivo contra Postgres real (`BACKEND_NOTES` §0.45.1), no derivado.
+-      // ⛔ **`{ not: null }`, JAMÁS `{ gt: 0 }`**: el depósito de cero de D40 / criterio 140 tiene
+-      // `approvedTotalCents = 0` **con líneas aprobadas** y **se sigue pagando**.
+-      approvedTotalCents: { not: null },
+-    };
++    return payableScalarWhere();
+   }
+ 
+   /**
+@@ -8785,10 +8776,11 @@ export class BuylistService implements OnModuleInit {
+     // 💰 rev BSD-1.3 punto 1 — en `aceptada` las cartas NO han llegado: rechazarlas mandaría el correo de cartas rechazadas,
+     // con su motivo y los relojes de devolución, sobre cartas que nunca recibimos. Cerrar una `aceptada` es «Declinar».
+     if (decision === 'reject' && status === 'aceptada') throw this.rejectOnAcceptedError(parent.id);
+-    if (decision !== 'approve' || parent.receivedAt != null) return;
++    // §AJUSTE-LEGADO regla 2: ajustar un precio también afirma algo sobre una carta que tenemos en la mano.
++    if (decision === 'reject' || parent.receivedAt != null) return;
+     throw BusinessException.validation(
+       'REQUEST_NOT_RECEIVED',
+-      'This sell request has no record of receipt: its lines cannot be approved',
++      'This sell request has no record of receipt: its lines cannot be approved or adjusted',
+       // Nombra la SOLICITUD, no la línea, porque el remedio es sobre la solicitud: `POST …/receive`.
+       // *El error nombra la palanca.*
+       { sellRequestId: parent.id, status },
+@@ -9051,10 +9043,9 @@ export class BuylistService implements OnModuleInit {
+     };
+     // ⚠️⚠️ v1.58 · §M5-R (BL-39) — **LA GUARDA REAL: el `where` del `updateMany`, con `count === 1`.**
+     // El pre-check de arriba da el error honesto; **lo que impide que una carta ajena llegue a
+-    // `aprobada` es esto**. Solo `approve`: `reject` (que tiene su propio `updateMany` más abajo) es
+-    // la dirección segura y `adjust` no lo gana — R.3.
+-    const receivedWhere: Prisma.SellRequestWhereInput =
+-      decision === 'approve' ? { receivedAt: { not: null } } : {};
++    // `aprobada` es esto**. `approve` y `adjust` (§AJUSTE-LEGADO regla 2); `reject` (que tiene su propio
++    // `updateMany` más abajo) es la dirección segura.
++    const receivedWhere: Prisma.SellRequestWhereInput = decision !== 'reject' ? { receivedAt: { not: null } } : {};
+ 
+     // ------- §BUYLIST-ES F3 §4.1: la versión recibida se decide ANTES del veredicto (CAS, una vez). Una baja `version_mismatch` es la decisión: la línea
+     // queda a la espera del «sí» del vendedor y NO se aprueba ni ajusta en la misma llamada. -------
+@@ -11214,6 +11205,15 @@ export class BuylistService implements OnModuleInit {
+     }
+   }
+ 
++  /** §AJUSTE-LEGADO reglas 3 y 4 — el mismo `409` en las dos guardas de `pay-spei`. */
++  private static unansweredAdjustmentConflict(itemIds: string[]): BusinessException {
++    return BusinessException.conflict(
++      'REVISION_PENDING',
++      'A price revision is waiting for the seller; payment waits for their answer',
++      { itemIds },
++    );
++  }
++
+   /**
+    * Pago SPEI manual (super_admin, money-out). Precondición: aprobada + verificada.
+    * API_CONTRACT §M5, PROJECT criterio 26.
+@@ -11311,6 +11311,9 @@ export class BuylistService implements OnModuleInit {
+         { itemIds: pendingRevisionItemIds },
+       );
+     }
++    // §AJUSTE-LEGADO regla 3: un ajuste de una solicitud sin oferta que el vendedor no ha respondido tampoco se paga.
++    const unansweredItemIds = unansweredAdjustmentItemIds(req, req.items ?? []);
++    if (unansweredItemIds.length > 0) throw BuylistService.unansweredAdjustmentConflict(unansweredItemIds);
+     const pendingDecisionItemIds = pendingBuyDecisionItemIds(req, req.items ?? []);
+     if (pendingDecisionItemIds.length > 0) {
+       throw BusinessException.validation(
+@@ -11488,6 +11491,8 @@ export class BuylistService implements OnModuleInit {
+               this.payableWhere(),
+               // §M5-T / BL-35 (P1): los dos hechos que NO se deshacen moviendo un estado.
+               { paidAt: null, closedAt: null },
++              // §AJUSTE-LEGADO regla 3: un ajuste que entró a media operación. ⛔ No va en `payableWhere()`.
++              noUnansweredAdjustmentWhere(),
+               // B-2: CAS sobre las CUATRO columnas de las que sale el dinero, con el valor releído.
+               {
+                 approvedTotalCents: fresh.approvedTotalCents,
+@@ -11576,6 +11581,9 @@ export class BuylistService implements OnModuleInit {
+           { status: current.status, closedAt: current.closedAt },
+         );
+       }
++      // §AJUSTE-LEGADO regla 4: lo que frenó fue un ajuste sin responder ⇒ se dice eso, no «el monto cambió».
++      const lateItemIds = current ? unansweredAdjustmentItemIds(current, current.items ?? []) : [];
++      if (lateItemIds.length > 0) throw BuylistService.unansweredAdjustmentConflict(lateItemIds);
+       if (current && isPayableSellRequest(current)) {
+         throw BusinessException.conflict(
+           'CONFLICT',
+diff --git a/backend/test/integration/ajuste-legado.e2e-spec.ts b/backend/test/integration/ajuste-legado.e2e-spec.ts
+index df802e40..7bb671e1 100644
+--- a/backend/test/integration/ajuste-legado.e2e-spec.ts
++++ b/backend/test/integration/ajuste-legado.e2e-spec.ts
+@@ -8,6 +8,7 @@ import { seedE2E } from '../../prisma/seed-e2e';
+ import { E2E_CARDS, E2E_USERS } from '../../prisma/e2e-fixtures';
+ import { BuylistService } from '../../src/modules/buylist/buylist.service';
+ import { diferida, esperarBloqueoDeFila } from './helpers/row-lock-barrier';
++import { BuylistSweepJobService } from '../../src/jobs/buylist-sweep.service';
+ 
+ /** CLABE válida (18 dígitos). */
+ const CLABE = '012345678901234567';
+@@ -50,7 +51,7 @@ describe('E2E — §AJUSTE-LEGADO', () => {
+       clabe: CLABE,
+       addressId,
+     });
+-    expect(res.status).toBe(201);
++    expect([res.status, res.status === 201 ? '' : res.body]).toEqual([201, '']);
+     const srId = (res.body as { sellRequestId: string }).sellRequestId;
+     created.push(srId);
+     const ids = (await detail(srId)).items.map((i: { id: string }) => i.id);
+@@ -359,4 +360,198 @@ describe('E2E — §AJUSTE-LEGADO', () => {
+       await release([srId]);
+     }, 60_000);
+   });
++
++  describe('reglas 1 a 7 — ajuste sin responder, recepción y barrido', () => {
++    const LINE = 5_000;
++    const DAY = 24 * 3600 * 1000;
++    const ago = (days: number) => new Date(Date.now() - days * DAY);
++    const svc = () => h.app.get(BuylistService) as any;
++    const sweep = () => h.app.get(BuylistSweepJobService).run(new Date());
++    const respond = (srId: string, decision: string) => post(`/buylist/requests/${srId}/respond`, cus, { decision });
++    const payNet = (srId: string) => pay(srId, 2 * LINE);
++    // El tope mensual del vendedor de prueba cuenta todo lo vivo y lo pagado: cada caso empieza sin lo anterior.
++    beforeEach(() => release(created));
++    afterEach(() => jest.restoreAllMocks());
++
++    /**
++     * Fila SIN oferta, recibida y verificada, con dos líneas. `second` = estado de la segunda; `sent` = sello del
++     * ajuste (las filas así son anteriores a la regla 2: se fabrican con los campos que dejaba `adjust`).
++     */
++    async function legacy(second: 'aprobada' | 'ajustada', sent: Date | null): Promise<{ srId: string; ids: string[] }> {
++      const { srId, ids } = await create(2);
++      await h.prisma.sellRequestItem.updateMany({
++        where: { sellRequestId: srId },
++        data: { itemStatus: 'aprobada', approvedPriceCents: LINE },
++      });
++      await h.prisma.sellRequestItem.update({ where: { id: ids[1] }, data: { itemStatus: second } });
++      await h.prisma.sellRequest.update({
++        where: { id: srId },
++        data: {
++          status: 'verificacion',
++          receivedAt: new Date(),
++          verifiedAt: new Date(),
++          approvedTotalCents: 2 * LINE,
++          adjustmentSentAt: sent,
++        },
++      });
++      return { srId, ids };
++    }
++    const revisionPending = (res: { status: number; body: unknown }, itemIds: string[]) => {
++      expect(res.status).toBe(409);
++      expect(errorOf(res).code).toBe('REVISION_PENDING');
++      expect(errorOf(res).details).toEqual({ itemIds });
++    };
++    /** Detiene el primer pago después de sumar las líneas y antes de escribir. */
++    async function whilePaying(srId: string, act: () => Promise<void>) {
++      const read = diferida();
++      const go = diferida();
++      const original = svc().monthCommittedGrossPaidCentsTx.bind(svc());
++      const spy = jest.spyOn(svc(), 'monthCommittedGrossPaidCentsTx').mockImplementationOnce(async (...args: unknown[]) => {
++        read.abrir();
++        await go.promesa;
++        return original(...args);
++      });
++      try {
++        const paying = payNet(srId).then((res) => res);
++        await read.promesa;
++        await act();
++        go.abrir();
++        return await paying;
++      } finally {
++        go.abrir();
++        spy.mockRestore();
++      }
++    }
++
++    it('AL-1: ajuste sin responder ⇒ 30/30 `409 REVISION_PENDING`; sin `pagada`, correo ni bounty', async () => {
++      const { srId, ids } = await legacy('ajustada', new Date());
++      const mail = jest.spyOn(svc(), 'claimAndNotifySellRequest');
++      const bounty = jest.spyOn(svc(), 'countBountyAcquisitionsTx');
++      const before = await snapshot(srId);
++      const results = await Promise.all(Array.from({ length: 30 }, () => payNet(srId)));
++      for (const res of results) revisionPending(res, [ids[1]]);
++      expect(await snapshot(srId)).toBe(before);
++      expect([mail.mock.calls.length, bounty.mock.calls.length]).toEqual([0, 0]);
++      expect((await detail(srId)).isPayable).toBe(false);
++      mail.mockRestore();
++      bounty.mockRestore();
++      await release([srId]);
++    });
++
++    it('AL-2: un ajuste que entra a media operación ⇒ `REVISION_PENDING`, no sale dinero', async () => {
++      const { srId, ids } = await legacy('aprobada', null);
++      const paid = await whilePaying(srId, async () => {
++        expect((await decide(ids[1], { decision: 'adjust', approvedPriceCents: LINE })).status).toBe(200);
++      });
++      revisionPending(paid, [ids[1]]);
++      expect((await rowOf(srId)).status).toBe('verificacion');
++      expect((await rowOf(srId)).payoutNetCents).toBeNull();
++      await release([srId]);
++    });
++
++    it('AL-3: sello puesto y la línea ya aprobada ⇒ paga `200`', async () => {
++      const { srId } = await legacy('aprobada', new Date());
++      expect((await detail(srId)).isPayable).toBe(true);
++      expect((await payNet(srId)).status).toBe(200);
++      expect((await rowOf(srId)).payoutNetCents).toBe(2 * LINE);
++      await release([srId]);
++    });
++
++    it('AL-4: esa misma fila a los 8 días queda intacta', async () => {
++      const { srId } = await legacy('aprobada', ago(8));
++      const before = await snapshot(srId);
++      await sweep();
++      expect(await snapshot(srId)).toBe(before);
++      await release([srId]);
++    });
++
++    it('AL-5: sin responder, a los 8 días `rechazada`; a los 6, no', async () => {
++      const old = await legacy('ajustada', ago(8));
++      const young = await legacy('ajustada', ago(6));
++      await sweep();
++      expect((await rowOf(old.srId)).status).toBe('rechazada');
++      expect((await rowOf(young.srId)).status).toBe('verificacion');
++      await release([old.srId, young.srId]);
++    });
++
++    it('AL-6: dos pagos a la vez sobre AL-3 ⇒ un pago y un correo', async () => {
++      const { srId } = await legacy('aprobada', new Date());
++      const mail = jest.spyOn(svc(), 'claimAndNotifySellRequest');
++      const results = await Promise.all([payNet(srId), payNet(srId)]);
++      expect(results.filter((r) => r.status === 200).length).toBeGreaterThanOrEqual(1);
++      expect((await rowOf(srId)).status).toBe('pagada');
++      expect(mail.mock.calls.length).toBe(1);
++      mail.mockRestore();
++      await release([srId]);
++    });
++
++    it('AL-7: `respond` sobre AL-3 ⇒ `409 NO_LIVE_ADJUSTMENT`, nada cambia', async () => {
++      const { srId } = await legacy('aprobada', new Date());
++      const before = await snapshot(srId);
++      for (const decision of ['accept', 'decline']) {
++        const res = await respond(srId, decision);
++        expect(res.status).toBe(409);
++        expect(errorOf(res).code).toBe('NO_LIVE_ADJUSTMENT');
++      }
++      expect(await snapshot(srId)).toBe(before);
++      await release([srId]);
++    });
++
++    it('AL-8: `adjust` en `cotizada`, `aceptada` y `en_transito` ⇒ 3/3 `422`, nada cambia', async () => {
++      for (const status of ['cotizada', 'aceptada', 'en_transito'] as const) {
++        const { srId, ids } = await create(1);
++        await h.prisma.sellRequest.update({ where: { id: srId }, data: { status } });
++        const before = await snapshot(srId);
++        const res = await decide(ids[0], { decision: 'adjust', approvedPriceCents: LINE });
++        expect(res.status).toBe(422);
++        expect(errorOf(res).code).toBe('REQUEST_NOT_RECEIVED');
++        expect(errorOf(res).details).toEqual({ sellRequestId: srId, status });
++        expect(await snapshot(srId)).toBe(before);
++        await release([srId]);
++      }
++    });
++
++    it('AL-9: con oferta y sello de 8 días no vence; resuelta paga, sin resolver `422 ITEMS_NOT_DECIDED`', async () => {
++      const done = await s2Legacy(80_000);
++      const open = await s2Legacy(80_000);
++      await h.prisma.sellRequestItem.update({ where: { id: open.ids[0] }, data: { itemStatus: 'ajustada' } });
++      await h.prisma.sellRequest.updateMany({
++        where: { id: { in: [done.srId, open.srId] } },
++        data: { adjustmentSentAt: ago(8) },
++      });
++      await sweep();
++      expect([(await rowOf(done.srId)).status, (await rowOf(open.srId)).status]).toEqual(['verificacion', 'verificacion']);
++      expect((await pay(done.srId, done.net)).status).toBe(200);
++      const res = await pay(open.srId, open.net);
++      expect(res.status).toBe(422);
++      expect(errorOf(res).code).toBe('ITEMS_NOT_DECIDED');
++      await release([done.srId, open.srId]);
++    });
++
++    it('AL-11: a los 31 días lo pagable sigue (2/2), lo no pagable se abandona (3/3) y con total sin precios sigue', async () => {
++      const verif = await legacy('aprobada', null);
++      const approved = await legacy('aprobada', null);
++      await h.prisma.sellRequest.update({ where: { id: approved.srId }, data: { status: 'aprobada' } });
++      const received = await legacy('aprobada', null);
++      await h.prisma.sellRequest.update({ where: { id: received.srId }, data: { status: 'recibida' } });
++      // Sin decidir: con oferta y una línea comprada sin veredicto.
++      const undecided = await legacy('aprobada', null);
++      await h.prisma.sellRequest.update({ where: { id: undecided.srId }, data: { offerSentAt: ago(32) } });
++      await h.prisma.sellRequestItem.updateMany({ where: { sellRequestId: undecided.srId }, data: { offerDecision: 'buy' } });
++      await h.prisma.sellRequestItem.update({ where: { id: undecided.ids[1] }, data: { itemStatus: 'verificacion' } });
++      const unapproved = await legacy('aprobada', null);
++      await h.prisma.sellRequest.update({ where: { id: unapproved.srId }, data: { approvedTotalCents: null } });
++      const artificial = await legacy('aprobada', null);
++      await h.prisma.sellRequestItem.updateMany({ where: { sellRequestId: artificial.srId }, data: { approvedPriceCents: null } });
++      const all = [verif, approved, received, undecided, unapproved, artificial].map((r) => r.srId);
++      await h.prisma.sellRequest.updateMany({ where: { id: { in: all } }, data: { receivedAt: ago(31) } });
++
++      await sweep();
++
++      const statuses = [];
++      for (const id of all) statuses.push((await rowOf(id)).status);
++      expect(statuses).toEqual(['verificacion', 'aprobada', 'abandonada', 'abandonada', 'abandonada', 'verificacion']);
++      await release(all);
++    });
++  });
+ });
