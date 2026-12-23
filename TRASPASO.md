@@ -2846,3 +2846,7 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   `seguridad-lead` a4af0e3b79fe764f5). (2) SPEI L1: entregado (`8c2b94c1`, `37071cf8`, `d8024e39`, sin subir), arquitecto
   a62809f141cb5e2d4 ratificando. (3) §AJUSTE-LEGADO: regla 0 construida (`8b34e816`, `07e9dd6c`, sin subir) y parado por pruebas
   existentes en rojo; arquitecto acaecce7cbda71208 decidiendo. No empujar a `claude/evidencia-l3` hasta que termine su CI.
+- 19:13 UTC: CUATRO AGENTES CORRIENDO (tope): `qa` L3 a96007be20a886d34, `seguridad-lead` L3 a4af0e3b79fe764f5,
+  `seguridad-lead` delta SPEI abb310d4348e717b0, `backend` ajustes ac4d2af2ea661a7ce (cierra regla 0). CI en curso en
+  `claude/evidencia-l3` (`dd61a090`) y `claude/spei-antes` (`fbd55ad4`): no empujar a esas ramas hasta que terminen.
+  En cola: `qa` delta SPEI (tras `qa` L3), `backend` NUEVO reglas 1-7 de ajustes (tras el cierre de la regla 0), `frontend` L5.
