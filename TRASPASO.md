@@ -2717,3 +2717,9 @@ entorno limpio (`env -i` + archivo propio) y, si no se miden, con los jobs apaga
   `CANDADO-G-INTERMITENTE` (devops, en cola): el candado de secretos da rc 0, 1, 0 sobre el mismo árbol.
   CORRIENDO AHORA: `backend` L2 segunda vuelta ad88d34536c31a790 (pesado), `backend` L5 a3ca530c5599ef549 (con freno), `arquitecto`
   a62809f141cb5e2d4. HUECOS: al volver el arquitecto, las dos compuertas de SPEI L1. M5-POR-PAGAR (`b8167ae7`) espera hueco.
+
+- **16:25 UTC 12-23 — SPEI-ANTES L1: ratificación `4bb86d59` (LOCAL) y A5 en construcción.** `arquitecto` a62809f141cb5e2d4 (≈79k): P1/P2
+  ratificados, P3 enmendado (vencida + cancelación fallida + `requires_action` ⇒ 503 reintentable, no 409). Reanudé al constructor de L1
+  (a8c5dc77501ac0368) para A5. CORRIENDO AHORA: `backend` L2 segunda vuelta ad88d34536c31a790 y `backend` SPEI L1/A5 a8c5dc77501ac0368
+  (pesados), `backend` L5 a3ca530c5599ef549 (con freno). EN COLA POR HUECO: compuertas de L2 (primero), compuertas de SPEI L1,
+  `frontend` de L5, `backend` ∥ `frontend` de M5-POR-PAGAR (`b8167ae7`), L3 (tras L2), lote E (`cfbd38d2`).
