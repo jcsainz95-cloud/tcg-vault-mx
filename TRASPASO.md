@@ -2166,6 +2166,14 @@ que traer esta rama).
   causa leída en el registro y devuelta a `devops` (mensaje encolado, misma pasada). REGLA NUEVA PARA ENCARGOS: lote que
   añada cadenas con forma de secreto ⇒ correr `./scripts/check-secret-defaults.sh`. CI de los dos contratos subidos
   (`870a29c3`, `ae00a14c`): en curso; en `lectura2-d` saldrán las 4 de DEP-1 (no trae la 210).**
+  **· 13:33 UTC del 23, EVIDENCIA-L2: contrato enmendado `107aaba8` (5,875 B / 32 líneas; resumen en la fila
+  `EVIDENCIA-FALLA-MUDA`) y `backend` REANUDADO para construir (a749092568ad3e669). Dos filas NUEVAS, leídas y no
+  medidas, ambas «antes de `on`»: `EVIDENCIA-LIGA-SIN-ANCLA` (versiones de liga/patrón sin ancla de compra) y
+  `EVIDENCIA-FORMULA-CONGELADAS` (una pieza congelada impediría terminar un cambio de fórmula). Ya son CUATRO motivos para
+  que el modo no pase a `on`: memoria, falla muda, empate y estas dos por medir. Rama local `claude/evidencia-l2` =
+  `107aaba8` (remoto `870a29c3`: no subir pruebas rojas; se sube cuando esté construido).
+  CORRIENDO AHORA (3): `qa` EVIDENCIA-MEMORIA (pesado, con freno, desde 12:07), `backend` EVIDENCIA-L2 (pesado) y `devops`
+  E2E-MED-LOAD (con freno). Lote D espera máquina.**
   **· §BITACORA lote 1: `backend` a722f15d8fd106dfd corrigió (`32785373` + `f74c41ea`): BI-13, BI-14, BI-15, BI-Q2; unit 12065/12065, e2e
   19/19 (con ejes 1194/1194), ablaciones 8/8; memoria con 20 descargas a la vez 1881 ⇒ 484 MB; consulta pública 17.66 ⇒ 0.67 s. Cuerpo:
   `{"error":{"code":"EXPORT_BUSY","message":…,"details":{"retryAfterSeconds":10}}}` + `Retry-After: 10` (cuadra con el panel
